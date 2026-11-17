@@ -562,3 +562,16 @@ func TestCSSBoundRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// Unsetting z-index in the inspector clears zIndexSet along with zIndex,
+// so add and paint keep agreeing.
+func TestInspectorUnsetZIndex(t *testing.T) {
+	var unset *node
+	coreNewTester(func(c *context) {
+		unset = coreBox(c).Size(20, 20).ZIndex(3)
+		unsetStyle(unset, "z-index")
+	}, 60, 60)
+	if unset.zIndex != 0 || unset.zIndexSet {
+		t.Errorf("the style unset leaves zIndex=%d zIndexSet=%t", unset.zIndex, unset.zIndexSet)
+	}
+}
