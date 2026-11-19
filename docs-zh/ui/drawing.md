@@ -1,6 +1,6 @@
 # 绘制与动画
 
-`Draw` 在元素背景之后绘制，`DrawOver` 在子元素之后绘制，均使用以窗口 DIP 为单位的 `*ui.Painter`：`Fill`、`FillGradient`、`FillConicGradient` 和 `FillRadialGradient` 用于填充矩形，`Stroke` 和 `StrokeDashed` 用于描边；还有 `Shadow`、`Line`（水平或垂直）、`Image`、`Clip` 和 `ClipPath`。`FillPath` 和 `StrokePath` 用于填充和描画直线、曲线组成的路径，渐变版本为 `FillPathGradient` 和 `StrokePathGradient`；文本可用 `Text` 绘制，或用 `RichText` 绘制不同样式的文本段，先用 `MeasureText` 测量即可居中或对齐：
+`Draw` 在元素背景之后绘制，`DrawOver` 在子元素之后绘制，均使用以窗口 DIP 为单位的 `*ui.Painter`：`Fill`、`FillGradient`、`FillConicGradient` 和 `FillRadialGradient` 用于填充矩形，`Stroke` 和 `StrokeDashed` 用于描边；还有 `Shadow` 和 `InsetShadow`（各角半径不同时用 `FillRadii`、`ShadowRadii` 和 `InsetShadowRadii`）、`Line`（水平或垂直）、`Image`、`Clip` 和 `ClipPath`。`FillPath` 和 `StrokePath` 用于填充和描画直线、曲线组成的路径，渐变版本为 `FillPathGradient` 和 `StrokePathGradient`；文本可用 `Text` 绘制，或用 `RichText` 绘制不同样式的文本段，先用 `MeasureText` 测量即可居中或对齐：
 
 ```go
 ui.Box(c).Height(120).Draw(func(p *ui.Painter, r ui.Rect) {

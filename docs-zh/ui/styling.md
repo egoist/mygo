@@ -17,7 +17,7 @@ ui.Column(c).Padding(18).Gap(12).Radius(10).
   	InsetShadow(0, 0, 1, 0, ui.RGBA(255, 255, 255, 0.2))
   ```
 
-  `NoShadow()` 会移除之前添加的所有阴影，如 `box-shadow: none`，可用于去掉辅助函数返回的卡片自带的阴影；之后仍可重新添加阴影。[过渡](transitions.md#移动的是什么)会在阴影变化时以淡入淡出衔接。
+  `NoShadow()` 会移除之前添加的所有阴影，如 `box-shadow: none`，可用于去掉辅助函数返回的卡片自带的阴影；之后仍可重新添加阴影。[过渡](transitions.md#移动的是什么)会在阴影变化时以淡入淡出衔接。在[绘制](drawing.md)中，`Painter.Shadow` 和 `Painter.InsetShadow` 为矩形绘制同样的阴影，内阴影位于给定宽度的边框之内，与 `Stroke` 绘制的边框一致；`ShadowRadii` 和 `InsetShadowRadii` 为各角半径不同的矩形绘制这些阴影。
 - **渐变和条纹。** `Gradient(from, to, angle)` 用线性渐变填充盒子；`LinearGradient` 还可用 `Start`、`End` 指定颜色在线上的位置，选择在 Oklab 而非 sRGB 中混色以保持亮度，或通过 `Stops` 指定任意多个色标，每个色标为 `GradientStop{Color, At}`，位置范围为 0 到 1。`ConicGradient` 让色标围绕一个点分布，如 CSS 的 `conic-gradient()`（SwiftUI 的 `AngularGradient`）：以 `Center` 为中心（默认是盒子中心），从 `Angle` 开始，角度从正上方顺时针计算，以度为单位。`RadialGradient` 让色标从 `Center` 向外呈圆形扩散，如 CSS 的 `radial-gradient()`（SwiftUI 和 Flutter 的 `RadialGradient`）：中心处为 0，距中心 `Radius` DIP 处为 1，未指定半径时取到盒子最远角的距离，如 CSS 的 `farthest-corner`；中心之前使用首个颜色，半径之外使用末尾颜色，可用于辉光、聚光和暗角：
 
   ```go

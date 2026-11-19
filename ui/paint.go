@@ -1727,21 +1727,23 @@ func (p *Painter) ShadowRadii(r Rect, radii [4]float32, x, y, blur, spread float
 }
 
 // InsetShadow paints the inner shadow of a rounded rectangle as
-// Element.InsetShadow does inside an element's padding edge: only inside
-// r, around a hole offset by x and y and shrunk by spread DIPs, blurred
-// by blur, as CSS's box-shadow: inset. Over a background, it edges a
-// surface from the inside. Inside a border, pass the padding box: r less
-// the border's width, which Stroke and elements round to whole device
-// pixels (Painter.Scale).
-func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c Color) {
-	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, [4]float32{}, shadow{x, y, blur, spread, c, true})
+// Element.InsetShadow does: inside r, rounded by radius, and within a
+// border along its edge, border DIPs wide as Stroke draws one (0 for
+// none); around a hole offset by x and y and shrunk by spread DIPs,
+// blurred by blur, as CSS's box-shadow: inset. Within a border, the
+// shadow's edge and corners are the border's inner ones, as for an
+// element: the border's width rounded to whole device pixels, as Stroke
+// rounds it, and the radius less it. Over a background, it edges a
+// surface from the inside.
+func (p *Painter) InsetShadow(r Rect, radius, border, x, y, blur, spread float32, c Color) {
+	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, [4]float32{border, border, border, border}, shadow{x, y, blur, spread, c, true})
 }
 
 // InsetShadowRadii paints the inner shadow of a rounded rectangle whose
 // corners have radii of their own, clockwise from the top left, as
 // InsetShadow paints one of a single radius.
-func (p *Painter) InsetShadowRadii(r Rect, radii [4]float32, x, y, blur, spread float32, c Color) {
-	p.insetShadow(r, radii, [4]float32{}, shadow{x, y, blur, spread, c, true})
+func (p *Painter) InsetShadowRadii(r Rect, radii [4]float32, border, x, y, blur, spread float32, c Color) {
+	p.insetShadow(r, radii, [4]float32{border, border, border, border}, shadow{x, y, blur, spread, c, true})
 }
 
 // shadow paints the shadow sh of box, rounded by rad, outside box, as
