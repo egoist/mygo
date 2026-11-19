@@ -174,14 +174,14 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 }
 
 // GlyphShadow paints the shadow sh (NewTextShadow) of glyphs that Shape
-// made, placed from x on the baseline at y as Glyphs places them, and
-// nothing of the glyphs: the shapes of the glyphs, as Glyphs draws them
-// in the shadow's color, offset and blurred as Element.TextShadow casts
-// them. Painted before Glyphs, it goes under them; called once for each
-// shadow, the last first, it paints a list of shadows as CSS's
-// text-shadow does. It paints the same with the glyphs drawn in a
-// transparent color, or not drawn at all.
-func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, sh TextShadow) {
+// made, drawn in color c, placed from x on the baseline at y as Glyphs
+// places them, and nothing of the glyphs: the shapes of the glyphs as
+// Glyphs draws them in c, offset and blurred, as Element.TextShadow casts
+// those of text of that color. Painted before Glyphs, it goes under them;
+// called once for each shadow, the last first, it paints a list of
+// shadows as CSS's text-shadow does. A transparent c casts the shadow of
+// glyphs left undrawn, as of transparent text.
+func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c Color, sh TextShadow) {
 	// A shadow that paints is one NewTextShadow made, which linked
 	// shadowGlyph.
 	if sh.color.A == 0 || len(glyphs) == 0 {
@@ -202,9 +202,10 @@ func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, sh TextShadow) {
 		gs = glyphSpace{scale: p.scale, q: 1}
 	}
 	s := gs.scale
-	shade := text.ShadeOf(sh.color.R, sh.color.G, sh.color.B)
-	c := sh.color.Alpha(p.opacity)
-	color, wide := c.scene(), p.glyphWide(c)
+	// The glyphs blurred are those of the text's color, as for elements.
+	shade := text.ShadeOf(c.R, c.G, c.B)
+	sc := sh.color.Alpha(p.opacity)
+	color, wide := sc.scene(), p.glyphWide(sc)
 	// The blur reaches three sigmas, of half the blur each.
 	reach := sh.blur * 1.5
 	left, right := (p.clip.X-reach)*s, (p.clip.X+p.clip.W+reach)*s

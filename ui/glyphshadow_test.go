@@ -19,8 +19,8 @@ func TestGlyphShadow(t *testing.T) {
 		coreBox(c).Size(300, 100).Draw(func(p *Painter, r Rect) {
 			x, y := r.X+20, r.Y+20+font.Metrics().Ascent
 			// CSS's text-shadow: 5px 7px 4px red, -3px 2px blue.
-			p.GlyphShadow(glyphs, x, y, NewTextShadow(-3, 2, 0, blue))
-			p.GlyphShadow(glyphs, x, y, NewTextShadow(5, 7, 4, red))
+			p.GlyphShadow(glyphs, x, y, black, NewTextShadow(-3, 2, 0, blue))
+			p.GlyphShadow(glyphs, x, y, black, NewTextShadow(5, 7, 4, red))
 			p.Glyphs(glyphs, x, y, black)
 		})
 	}, 300, 100)
@@ -29,7 +29,7 @@ func TestGlyphShadow(t *testing.T) {
 	if len(reds) != 2 || len(blues) != 2 || len(fills) != 2 || !under || !bluesUnder {
 		t.Fatalf("%d red shadows, %d blue, %d fills, under them: %v, %v; want 2, 2, 2, true, true", len(reds), len(blues), len(fills), under, bluesUnder)
 	}
-	if !before(tt, blue, red) {
+	if !glyphsPaintBefore(tt, blue, red) {
 		t.Error("the red shadow paints under the blue one")
 	}
 	for i, f := range fills {
@@ -47,9 +47,9 @@ func TestGlyphShadow(t *testing.T) {
 	}
 }
 
-// before tells whether the first glyph of color a paints before the
-// first of color b.
-func before(tt *Tester, a, b Color) bool {
+// glyphsPaintBefore tells whether the first glyph of color a paints
+// before the first of color b.
+func glyphsPaintBefore(tt *Tester, a, b Color) bool {
 	for _, op := range tt.h.last.Ops {
 		if op.Kind != scene.OpGlyphs {
 			continue
@@ -67,14 +67,13 @@ func before(tt *Tester, a, b Color) bool {
 }
 
 // TestGlyphShadowAsText casts the shadow of glyphs where an element's
-// text casts it from its own: the same mask, as far from the glyph, dark
-// and light.
+// text casts it from its own: the same mask, as far from the glyph, for
+// light text with a dark shadow and dark text with a light one, whose
+// glyphs the system's font smoothing draws apart.
 func TestGlyphShadowAsText(t *testing.T) {
-	// Colors of the same shade, so that the glyphs the shadows blur are
-	// the same.
 	for _, k := range []struct{ fill, shadow Color }{
-		{RGB(0, 0, 0), RGB(0, 0, 64)},
-		{RGB(255, 255, 255), RGB(250, 250, 255)},
+		{RGB(255, 255, 255), RGB(0, 0, 64)},
+		{RGB(0, 0, 0), RGB(250, 250, 255)},
 	} {
 		font := Font{Size: 32}
 		element := coreNewTester(func(c *context) {
@@ -84,7 +83,7 @@ func TestGlyphShadowAsText(t *testing.T) {
 		painter := coreNewTester(func(c *context) {
 			coreBox(c).Size(300, 100).Draw(func(p *Painter, r Rect) {
 				x, y := r.X+20, r.Y+20+font.Metrics().Ascent
-				p.GlyphShadow(glyphs, x, y, NewTextShadow(5, 7, 4, k.shadow))
+				p.GlyphShadow(glyphs, x, y, k.fill, NewTextShadow(5, 7, 4, k.shadow))
 				p.Glyphs(glyphs, x, y, k.fill)
 			})
 		}, 300, 100)
@@ -124,7 +123,8 @@ func maskCoverage(tt *Tester, g scene.Glyph) int {
 // renders its text's, pixel for pixel: scaled, faded, with marks off the
 // baseline, at whole and fractional places and scales.
 func TestGlyphShadowLikeText(t *testing.T) {
-	black, shadow := RGB(0, 0, 0), RGB(0, 0, 64)
+	// A light shadow of dark text, and of transparent text.
+	shadow := RGB(255, 200, 0)
 	wraps := []struct {
 		name string
 		fn   func(c *context, inner func())
@@ -134,39 +134,41 @@ func TestGlyphShadowLikeText(t *testing.T) {
 		// One child and no background: the painter fades what it paints.
 		{"faded", func(c *context, inner func()) { coreBox(c).Fill().Opacity(0.5).Children(inner) }},
 	}
-	for _, s := range []string{"Hg", "x̃ q̣̃ ǫ́"} {
-		for _, scale := range []float32{1, 1.5, 2} {
-			for _, w := range wraps {
-				var n *node
-				tt := coreNewTester(func(c *context) {
-					w.fn(c, func() {
-						n = coreText(c, s).Margin(20.3).FontSize(32).TextColor(black).TextShadow(2.5, 3.25, 4, shadow)
-					})
-				}, 300, 150)
-				tt.SetScale(scale)
-				element := tt.Image()
-				line := &n.tl.Lines[0]
-				x, y := n.x+n.contentX()+line.X, n.y+n.contentY()+line.Baseline
-				glyphs := Shape(s, Font{Size: 32})
-				painter := coreRender(func(c *context) {
-					w.fn(c, func() {
-						coreBox(c).Fill().Draw(func(p *Painter, r Rect) {
-							p.GlyphShadow(glyphs, x, y, NewTextShadow(2.5, 3.25, 4, shadow))
-							p.Glyphs(glyphs, x, y, black)
+	for _, fill := range []Color{RGB(0, 0, 0), {}} {
+		for _, s := range []string{"Hg", "x̃ q̣̃ ǫ́"} {
+			for _, scale := range []float32{1, 1.5, 2} {
+				for _, w := range wraps {
+					var n *node
+					tt := coreNewTester(func(c *context) {
+						w.fn(c, func() {
+							n = coreText(c, s).Margin(20.3).FontSize(32).TextColor(fill).TextShadow(2.5, 3.25, 4, shadow)
 						})
-					})
-				}, 300, 150, scale)
-				if d, at := differ(element, painter); d > 0 {
-					t.Errorf("%q %s at scale %v: %d pixels differ from the element's, the first at %v", s, w.name, scale, d, at)
+					}, 300, 150)
+					tt.SetScale(scale)
+					element := tt.Image()
+					line := &n.tl.Lines[0]
+					x, y := n.x+n.contentX()+line.X, n.y+n.contentY()+line.Baseline
+					glyphs := Shape(s, Font{Size: 32})
+					painter := coreRender(func(c *context) {
+						w.fn(c, func() {
+							coreBox(c).Fill().Draw(func(p *Painter, r Rect) {
+								p.GlyphShadow(glyphs, x, y, fill, NewTextShadow(2.5, 3.25, 4, shadow))
+								p.Glyphs(glyphs, x, y, fill)
+							})
+						})
+					}, 300, 150, scale)
+					if d, at := countDifferentPixels(element, painter); d > 0 {
+						t.Errorf("%v %q %s at scale %v: %d pixels differ from the element's, the first at %v", fill, s, w.name, scale, d, at)
+					}
 				}
 			}
 		}
 	}
 }
 
-// differ returns how many pixels of a and b differ, and where the first
-// does.
-func differ(a, b *image.RGBA) (n int, at image.Point) {
+// countDifferentPixels returns how many pixels of a and b differ, and
+// where the first does.
+func countDifferentPixels(a, b *image.RGBA) (n int, at image.Point) {
 	for y := a.Rect.Min.Y; y < a.Rect.Max.Y; y++ {
 		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
 			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
@@ -189,7 +191,7 @@ func TestGlyphShadowFaded(t *testing.T) {
 		img := coreRender(func(c *context) {
 			coreBox(c).Fill().Background(RGB(255, 255, 255)).Children(func() {
 				coreBox(c).Fill().Opacity(opacity).Draw(func(p *Painter, r Rect) {
-					p.GlyphShadow(glyphs, 10, 10+font.Metrics().Ascent, NewTextShadow(0, 0, 0, RGB(255, 0, 0)))
+					p.GlyphShadow(glyphs, 10, 10+font.Metrics().Ascent, RGB(0, 0, 0), NewTextShadow(0, 0, 0, RGB(255, 0, 0)))
 				})
 			})
 		}, 80, 90, 1)
@@ -211,43 +213,53 @@ func TestGlyphShadowFaded(t *testing.T) {
 // of a glyph outside it, and blurred into it from beyond its edge.
 func TestGlyphShadowClipped(t *testing.T) {
 	glyphs := Shape("H", Font{Size: 40})
-	reds := func(view func(p *Painter)) int {
-		img := coreRender(func(c *context) {
+	red := RGB(255, 0, 0)
+	clip := Rect{100, 0, 100, 100}
+	var scale float32
+	frame := func(sh TextShadow) *Tester {
+		return coreNewTester(func(c *context) {
 			coreBox(c).Fill().Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
-				p.Clip(Rect{100, 0, 100, 100}, 0, func() { view(p) })
+				scale = p.Scale()
+				p.Clip(clip, 0, func() { p.GlyphShadow(glyphs, 0, 60, Color{}, sh) })
 			})
-		}, 300, 100, 1)
-		n := 0
-		for x := 100; x < 200; x++ {
-			for y := 0; y < 100; y++ {
-				if c := img.RGBAAt(x, y); c.G < 250 {
-					n++
-				}
+		}, 300, 100)
+	}
+	// The glyph left of the clip, its shadow in it: red pixels there.
+	img := frame(NewTextShadow(110, 0, 0, red)).Image()
+	n := 0
+	for x := 100; x < 200; x++ {
+		for y := 0; y < 100; y++ {
+			if c := img.RGBAAt(x, y); c.G < 128 {
+				n++
 			}
 		}
-		return n
 	}
-	red := RGB(255, 0, 0)
-	// The glyph left of the clip, its shadow in it.
-	if n := reds(func(p *Painter) { p.GlyphShadow(glyphs, 10, 60, NewTextShadow(110, 0, 0, red)) }); n == 0 {
+	if n == 0 {
 		t.Error("the shadow of a glyph left of the clip does not show in it")
 	}
-	// The shadow's glyph right of the clip, its blur reaching into it.
-	if n := reds(func(p *Painter) { p.GlyphShadow(glyphs, 0, 60, NewTextShadow(204, 0, 8, red)) }); n == 0 {
-		t.Error("the blur of a shadow right of the clip does not reach into it")
+	// The shadow's pen a pixel right of the clip: its mask, wider by
+	// three sigmas each side than the glyph's ink, reaches into the clip
+	// whatever the font's side bearing, if it is painted.
+	tt := frame(NewTextShadow(clip.X+clip.W+1, 0, 16, red))
+	shadows, _, _ := strokesAndFills(tt, red, Color{})
+	if len(shadows) != 1 {
+		t.Fatalf("%d shadows of a glyph whose blur reaches into the clip, want 1", len(shadows))
+	}
+	if s := shadows[0]; s.X >= (clip.X+clip.W)*scale {
+		t.Errorf("the shadow's mask starts at %v, right of the clip", s.X)
 	}
 }
 
 // TestGlyphShadowFontShade blurs the glyphs of Font.Thicken and
-// Font.Antialiased as they are drawn, whatever the shadow's color.
+// Font.Antialiased as they are drawn, whatever the text's color.
 func TestGlyphShadowFontShade(t *testing.T) {
 	for _, font := range []Font{{Size: 15, Antialiased: true}, {Size: 15, Thicken: true}} {
 		glyphs := Shape("Hamburg", font)
 		dark, light := RGB(0, 0, 64), RGB(250, 250, 255)
 		tt := coreNewTester(func(c *context) {
 			coreBox(c).Fill().Draw(func(p *Painter, r Rect) {
-				p.GlyphShadow(glyphs, 10, 20, NewTextShadow(0, 0, 0, dark))
-				p.GlyphShadow(glyphs, 10, 50, NewTextShadow(0, 0, 0, light))
+				p.GlyphShadow(glyphs, 10, 20, dark, NewTextShadow(0, 0, 0, dark))
+				p.GlyphShadow(glyphs, 10, 50, light, NewTextShadow(0, 0, 0, light))
 			})
 		}, 200, 80)
 		darks, lights, _ := strokesAndFills(tt, dark, light)
@@ -269,7 +281,7 @@ func TestGlyphShadowAlone(t *testing.T) {
 	glyphs := Shape("H", font)
 	img := coreRender(func(c *context) {
 		coreBox(c).Fill().Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
-			p.GlyphShadow(glyphs, r.X+10, r.Y+10+font.Metrics().Ascent, NewTextShadow(50, 0, 0, RGB(255, 0, 0)))
+			p.GlyphShadow(glyphs, r.X+10, r.Y+10+font.Metrics().Ascent, Color{}, NewTextShadow(50, 0, 0, RGB(255, 0, 0)))
 		})
 	}, 140, 70, 1)
 	var glyph, shadow int

@@ -56,7 +56,7 @@ ui.RichText(c, ui.Span{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, t.Accent)
 ```
 
 A drawing casts several shadows of the glyphs it shapes with
-`Painter.GlyphShadow`, whatever their fill (see [Shaping
+`Painter.GlyphShadow`, of transparent ones too (see [Shaping
 text](drawing.md#shaping-text)).
 
 `TabSize(n)` puts tab stops every `n` spaces of the font from the start of

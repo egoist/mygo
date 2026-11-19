@@ -184,6 +184,21 @@ ui.Box(c).Height(20).Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
+`Painter.GlyphShadow` 只绘制字形的阴影，阴影由 `ui.NewTextShadow` 创建，与 `Element.TextShadow` 为给定颜色的文本投下的阴影相同：把字形的形状偏移并模糊，用阴影的颜色绘制。颜色透明时，绘制的是未画出的字形的阴影。每个阴影调用一次，从最后一个开始，在 `Glyphs` 之前调用，就能像 CSS 的 `text-shadow` 那样绘制一组阴影：
+
+```go
+// text-shadow: 0 1px 2px black, 0 0 12px gold
+shadows := []ui.TextShadow{ui.NewTextShadow(0, 1, 2, ui.RGB(0, 0, 0)), ui.NewTextShadow(0, 0, 12, ui.RGB(255, 215, 0))}
+ui.Box(c).Height(40).Draw(func(p *ui.Painter, r ui.Rect) {
+	x, y := r.X, r.Y+font.Metrics().Ascent
+	white := ui.RGB(255, 255, 255)
+	for i := len(shadows) - 1; i >= 0; i-- {
+		p.GlyphShadow(glyphs, x, y, white, shadows[i])
+	}
+	p.Glyphs(glyphs, x, y, white)
+})
+```
+
 ## 动画
 
 `Element.Animate` 返回逐渐缓动到目标的值，并持续请求绘制，直到到达目标：
