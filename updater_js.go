@@ -68,6 +68,8 @@ func relaunchNow() {}
 
 func cleanUpdateLeftovers() {}
 
+func installStagedUpdate(relaunch bool, args []string) bool { return false }
+
 // RolledBack returns "": the browser does not update apps.
 func (u *UpdaterModule) RolledBack() string { return "" }
 
