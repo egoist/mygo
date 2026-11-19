@@ -24,7 +24,9 @@ var systemEndsProcess = runtime.GOOS == "ios" || runtime.GOOS == "android"
 var termGrace = 2 * time.Second
 
 // quitOnSignals makes SIGINT and SIGTERM quit the application like Quit, so
-// quit listeners run (and can cancel). A second signal exits right away.
+// quit listeners run (and can cancel). A second signal exits right away,
+// starting first the process that installs a staged update, which the app
+// otherwise starts as it finishes.
 // Where the system ends apps, SIGTERM ends the process instead.
 func quitOnSignals() {
 	ch := make(chan os.Signal, 1)
@@ -42,6 +44,7 @@ func quitOnSignals() {
 		}
 		App.Quit()
 		s = <-ch
+		installStagedUpdate(false, nil)
 		os.Exit(128 + int(s.(syscall.Signal)))
 	}()
 }
