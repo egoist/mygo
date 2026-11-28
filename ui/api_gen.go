@@ -4008,6 +4008,22 @@ func (_handle Element) Blur(sigma float32) Element {
 	return wrapElement(_node.Blur(sigma))
 }
 
+// GradedBlur blurs the element, with its children, by sigma DIPs where g's
+// alpha is opaque, by less where it is translucent and not at all where it is
+// transparent, one blur per level of the mask. It is what a bar over a
+// scrolling list wants: the rows blur and dissolve as they slide under it,
+// without a surface painted over them, so a translucent window keeps blending
+// with what is behind it.
+func (_handle Element) GradedBlur(sigma float32, g LinearGradient) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.GradedBlur(sigma, g))
+}
+
 // Bold sets a bold font weight.
 func (_handle Element) Bold() Element {
 	_node := _handle.node()

@@ -138,10 +138,94 @@ func (p *Painter) paintEffect(e *node) bool {
 		e.effect.PaintEffect(p, box, cv.region(w, h), Point{box.X*s - x0, box.Y*s - y0})
 		return true
 	}
+	if e.blurMask != nil && e.blur > 0 {
+		p.layerGradedBlur(e, cv, x0, y0, w, h, p.opacity*e.fade(), e.blur*s, *e.blurMask)
+		return true
+	}
 	// The canvas, blurred unless kept alone, in its pixels, where it was
 	// drawn from, faded with e's opacity as one image (paintGroup).
 	p.layerOp(cv, x0, y0, w, h, p.opacity*e.fade(), e.blur*s, q, still)
 	return true
+}
+
+// gradedBlurLevels is how many blurs a graded blur blends: the sharp
+// content, then 3/4, 1/2 and 1/4 of its sigma, each drawn where the mask is
+// more opaque than the one before, so one cross-fades into the next.
+const gradedBlurLevels = 4
+
+// layerGradedBlur draws e's layer as GradedBlur asks: the content into a
+// second canvas once per blur level, each level masked to the part of g
+// where its blur shows, then that canvas once, with e's opacity and mask.
+//
+// The levels composite into a canvas of their own rather than onto p, so
+// that the element's fade and mask apply to the result once: drawn one by
+// one onto p, each would fade what is under it again, and a translucent
+// window would show the content's edges through a haze of them.
+func (p *Painter) layerGradedBlur(e *node, cv *Canvas, x0, y0 float32, w, h int, opacity, blur float32, g LinearGradient) {
+	s := p.scale
+	dst := e.st.blurLayer
+	switch {
+	case dst == nil:
+		dst = NewCanvas(layerSide(w), layerSide(h))
+		e.st.blurLayer = dst
+	case dst.img.W < w || dst.img.H < h || dst.img.W-w >= 2*effectLayerStep || dst.img.H-h >= 2*effectLayerStep:
+		dst.resize(layerSide(w), layerSide(h))
+	}
+	dst.img.Transient = true
+	// The element's box in the layer's space, where the mask's line runs.
+	box := Rect{X: e.x - x0/s, Y: e.y - y0/s, W: e.w, H: e.h}
+	dst.drawPart(p, s, w, h, func(cp *Painter) {
+		cp.layerOp(cv, 0, 0, w, h, 1, 0, 1, false)
+		for i := 1; i < gradedBlurLevels; i++ {
+			t := float32(i) / float32(gradedBlurLevels-1)
+			op := scene.Op{Kind: scene.OpPushClip, Rect: cp.snap(box)}
+			cp.gradient(&op, blurBand(g, t))
+			cp.add(op)
+			cp.layerOp(cv, 0, 0, w, h, 1, blur*t, 1, false)
+			cp.add(scene.Op{Kind: scene.OpPopClip})
+		}
+	})
+	p.layerOp(dst, x0, y0, w, h, opacity, 0, 1, false)
+}
+
+// blurBand returns g with its alpha made the band where t of a graded
+// blur's sigma shows: none below the band, all above it, blended across
+// it, as a step of the blur that the levels cross-fade over.
+func blurBand(g LinearGradient, t float32) LinearGradient {
+	a0, a1 := float32(g.From.A)/255, float32(g.To.A)/255
+	start, end := g.Start, g.End
+	if start == 0 && end == 0 {
+		end = 1
+	}
+	d := float32(0.5) / float32(gradedBlurLevels-1)
+	band := LinearGradient{Angle: g.Angle}
+	if a1 == a0 {
+		// The mask is one alpha: the blur is not graded.
+		band.Start, band.End = 0, 0
+		if a0 >= t {
+			band.From, band.To = RGB(0, 0, 0), RGB(0, 0, 0)
+		} else {
+			band.From, band.To = Transparent, Transparent
+		}
+		return band
+	}
+	pos := func(want float32) float32 {
+		u := (want - a0) / (a1 - a0)
+		u = min(max(u, 0), 1)
+		return start + u*(end-start)
+	}
+	// Where the mask's alpha falls to lo and rises to hi: the band shows
+	// t of the blur between them, its ends in whichever order they lie
+	// along the mask's line.
+	lo, hi := pos(t-d), pos(t+d)
+	if lo < hi {
+		band.From, band.To = Transparent, RGB(0, 0, 0)
+		band.Start, band.End = lo, hi
+	} else {
+		band.From, band.To = RGB(0, 0, 0), Transparent
+		band.Start, band.End = hi, lo
+	}
+	return band
 }
 
 // layer returns e's state's canvas, made or resized to hold the pixels

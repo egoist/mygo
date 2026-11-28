@@ -805,7 +805,10 @@ type state struct {
 	// with what is inside it, what it painted last overlapped, so that it
 	// paints into the layer at once rather than flat first (checkFlat).
 	effectLayer *Canvas
-	grouped     bool
+	// blurLayer is the composite of a graded blur's levels, kept as
+	// effectLayer is.
+	blurLayer *Canvas
+	grouped   bool
 	// scales are the scales its text and its layer rasterized at, once a
 	// transform scaled them (glyphSpace, layerScale).
 	scales *scaleWatches

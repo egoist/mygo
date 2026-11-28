@@ -518,8 +518,12 @@ type node struct {
 	grads *gradients
 	// clipping is how the element clips and masks all it paints
 	// (ClipInset, MaskLinearGradient), which few elements do.
-	clipping   *clipping
-	blur       float32
+	clipping *clipping
+	blur     float32
+	// blurMask, with blur, varies the blur along a gradient: blur where
+	// the mask is opaque, less where it is translucent, none where it is
+	// transparent (GradedBlur).
+	blurMask   *LinearGradient
 	opacity    float32
 	opacitySet bool
 	undimmed   bool // kept at its opacity while disabled (DimDisabled)
@@ -1703,7 +1707,26 @@ func (e *node) BorderConicGradient(g ConicGradient) *node {
 // into a bitmap first, as Effect does, about 3 sigma larger each way, and
 // an element with an Effect draws through it instead. Hit testing, focus
 // and accessibility do not change: only what shows.
-func (e *node) Blur(sigma float32) *node { e.blur = max(sigma, 0); return e }
+func (e *node) Blur(sigma float32) *node { e.blur, e.blurMask = max(sigma, 0), nil; return e }
+
+// GradedBlur blurs the element, with its children, by sigma DIPs where g's
+// alpha is opaque, by less where it is translucent and not at all where it is
+// transparent, as CSS's mask-image and filter: blur() do together, one blur
+// per level of the mask. It is what a bar over a scrolling list wants: the
+// rows blur and dissolve as they slide under it, without a surface painted
+// over them, so a translucent window keeps blending with what is behind it.
+//
+//	top := ui.RGB(0, 0, 0)
+//	list.GradedBlur(8, ui.LinearGradient{Angle: 180,
+//		Stops: []ui.GradientStop{{top, 0}, {top, 0.15}, {ui.Transparent, 0.30}}})
+//
+// The element renders into a bitmap, as Effect and Blur do, and an element
+// with an Effect or a Mask of layers draws through them instead: only what
+// shows changes.
+func (e *node) GradedBlur(sigma float32, g LinearGradient) *node {
+	e.blur, e.blurMask = max(sigma, 0), &g
+	return e
+}
 
 // Stripes draws stripes of c over the background, width DIPs wide with
 // gap DIPs between them, running at angle degrees clockwise from upwards:
