@@ -93,7 +93,12 @@ panics where the second key was given, as apps only log it.
   view once at a given scale. Inputs and `tt.Frame` run the frames the
   view asks for until it asks for no more, or 20 of them:
   `tt.FramePending` tells whether it still asks, as a view that animates
-  or never settles does.
+  or never settles does. Given `ui.TesterOptions{StopRepeats: true}`,
+  `NewTesterWith` has them end, too, at a frame that shows what the one
+  before it did while only what moves asks for more, as what moves waits
+  for `tt.Advance`; given `DrawOnRead: true`, it draws a frame's pixels
+  only as `tt.Image()` reads them, so that a test reading none draws
+  none.
 - **Time.** A tester has a clock of its own, `tt.Now()`, which stands
   still until `tt.Advance(d)` moves it on by `d`, running the frames due
   meanwhile at their times: one each refresh while something moves, and
