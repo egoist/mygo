@@ -59,6 +59,26 @@ func TestDecode(t *testing.T) {
 	}
 }
 
+func TestDamagedAfterDecodedFrame(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Layer II header after a valid frame makes go-mp3 return a decoding
+	// error after it has already produced samples for the earlier frame.
+	badFrame := []byte{0xff, 0xfd, 0x90, 0x00}
+	for name, input := range map[string][]byte{
+		"at end":    append(append([]byte{}, data[:252]...), badFrame...),
+		"in middle": append(append(append([]byte{}, data[:252]...), badFrame...), data[252:]...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := audio.DecodeSound(input); err == nil {
+				t.Fatal("decoded damaged audio without reporting the frame error")
+			}
+		})
+	}
+}
+
 // A damaged frame, on which go-mp3 indexes out of range, is an error, not
 // a panic of the app.
 func TestDamaged(t *testing.T) {
