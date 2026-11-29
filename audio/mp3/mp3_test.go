@@ -2,6 +2,7 @@ package mp3
 
 import (
 	"bytes"
+	"io"
 	"math"
 	"os"
 	"strings"
@@ -76,6 +77,33 @@ func TestDamagedAfterDecodedFrame(t *testing.T) {
 				t.Fatal("decoded damaged audio without reporting the frame error")
 			}
 		})
+	}
+}
+
+// A read that decoded samples before a bad frame reports the error with
+// them, rather than reporting the samples as a complete decode.
+func TestPartialReadKeepsTheError(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Layer II header after a valid frame fails the read that had already
+	// decoded that frame's samples.
+	badFrame := []byte{0xff, 0xfd, 0x90, 0x00}
+	d, name, err := audio.NewDecoder(bytes.NewReader(append(append([]byte{}, data[:252]...), badFrame...)))
+	if err != nil || name != "mp3" {
+		t.Fatal(name, err)
+	}
+	buf := make([]float32, 4096)
+	n, err := d.Read(buf)
+	if n == 0 {
+		t.Fatalf("read %d samples with the error: %v", n, err)
+	}
+	if err == nil {
+		t.Fatal("a read that ended in a bad frame reported no error")
+	}
+	if err == io.EOF {
+		t.Fatalf("the bad frame read as a clean end: %v", err)
 	}
 }
 
