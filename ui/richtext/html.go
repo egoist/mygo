@@ -111,13 +111,15 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 		case st.CodeBlock:
 			b.WriteString("<pre><code>")
 			empty := false
-			for ; i < len(paras) && paras[i].Style.CodeBlock; i++ {
+			// One block per depth: a code paragraph dedented out of a list
+			// item is not a line of the block under it.
+			for ; i < len(paras) && paras[i].Style.CodeBlock && paras[i].Style.Indent == st.Indent; i++ {
 				empty = true
 				for _, r := range paras[i].Runs {
 					b.WriteString(html.EscapeString(r.Text))
 					empty = empty && r.Text == ""
 				}
-				if i+1 < len(paras) && paras[i+1].Style.CodeBlock {
+				if i+1 < len(paras) && paras[i+1].Style.CodeBlock && paras[i+1].Style.Indent == st.Indent {
 					b.WriteByte('\n')
 				}
 			}
