@@ -433,7 +433,7 @@ func (d *DiffState) LineTop(side DiffSide, line int) float64 {
 			}
 			return rowsTop(h, nl)
 		}
-		top, _ := d.deletedLineRows(line)
+		top, _ := d.deletedLineRows(line, d.shownLines(d.eds[1].view.text, false))
 		return top
 	}
 	return rowsTop(h, line)
@@ -486,7 +486,7 @@ func blockTop(h *heights, line int, below bool, is func(b *block) bool) (float64
 
 // deletedLineRows returns the top and bottom of a deleted line's text
 // in the unified view's block for its change.
-func (d *DiffState) deletedLineRows(line int) (top, bottom float64) {
+func (d *DiffState) deletedLineRows(line, newLines int) (top, bottom float64) {
 	ed := &d.eds[1]
 	h := &ed.view.heights
 	i := d.model.oldHunkAfter(line)
@@ -494,7 +494,7 @@ func (d *DiffState) deletedLineRows(line int) (top, bottom float64) {
 		return h.total(), h.total()
 	}
 	hk := d.model.hunks[i]
-	at, below := deletedAt(hk.B0, d.shownLines(ed.view.text, false))
+	at, below := deletedAt(hk.B0, newLines)
 	// An edit since the last frame can leave the block at its former
 	// position or with a different range. Use the last layout's tops.
 	var blk block

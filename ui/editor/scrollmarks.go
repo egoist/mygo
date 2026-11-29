@@ -26,18 +26,21 @@ const maxScrollMarks = 2000
 // rows on both sides. In a unified diff this includes the old rows
 // displayed above their replacements, even if the new side is empty.
 func (d *DiffState) paintDiffScrollMarks(ct *Theme, mark func(float64, float64, ui.Color)) {
+	// Find the last shown new line once. In unified mode each deletion
+	// needs it to tell whether its block is above or below its anchor.
+	newLines := d.shownLines(d.eds[1].view.text, false)
 	for _, h := range d.model.hunks[:min(len(d.model.hunks), maxScrollMarks)] {
 		if h.A0 == h.A1 {
-			top, bottom := d.scrollMarkRows(DiffNew, h.B0, h.B1)
+			top, bottom := d.scrollMarkRows(DiffNew, h.B0, h.B1, newLines)
 			mark(top, bottom, ct.Added)
 			continue
 		}
-		top, bottom := d.scrollMarkRows(DiffOld, h.A0, h.A1)
+		top, bottom := d.scrollMarkRows(DiffOld, h.A0, h.A1, newLines)
 		if h.B0 == h.B1 {
 			mark(top, bottom, ct.Deleted)
 			continue
 		}
-		newTop, newBottom := d.scrollMarkRows(DiffNew, h.B0, h.B1)
+		newTop, newBottom := d.scrollMarkRows(DiffNew, h.B0, h.B1, newLines)
 		mark(min(top, newTop), max(bottom, newBottom), ct.Modified)
 	}
 }
@@ -54,16 +57,16 @@ func (d *DiffState) paintAppScrollMarks(mark func(float64, float64, ui.Color)) {
 		}
 		start, end := max(0, m.Start), min(count[m.Side], m.End)
 		if start < end {
-			top, bottom := d.scrollMarkRows(m.Side, start, end)
+			top, bottom := d.scrollMarkRows(m.Side, start, end, count[DiffNew])
 			mark(top, bottom, m.Color)
 		}
 	}
 }
 
-func (d *DiffState) scrollMarkRows(side DiffSide, start, end int) (float64, float64) {
-	top, bottom := d.scrollMarkRow(side, start)
+func (d *DiffState) scrollMarkRows(side DiffSide, start, end, newLines int) (float64, float64) {
+	top, bottom := d.scrollMarkRow(side, start, newLines)
 	if end > start+1 {
-		_, bottom = d.scrollMarkRow(side, end-1)
+		_, bottom = d.scrollMarkRow(side, end-1, newLines)
 	}
 	return top, bottom
 }
@@ -71,7 +74,7 @@ func (d *DiffState) scrollMarkRows(side DiffSide, start, end int) (float64, floa
 // scrollMarkRow uses the same laid-out geometry as LineTop, and adds
 // the end of the last wrapped row. A hidden line marks its separator
 // without filling the separator's height.
-func (d *DiffState) scrollMarkRow(side DiffSide, line int) (float64, float64) {
+func (d *DiffState) scrollMarkRow(side DiffSide, line, newLines int) (float64, float64) {
 	h := &d.eds[1].view.heights
 	if side == DiffOld {
 		if d.Layout != DiffUnified {
@@ -79,7 +82,7 @@ func (d *DiffState) scrollMarkRow(side DiffSide, line int) (float64, float64) {
 		} else if newLine, ok := d.model.newLineOf(line); ok {
 			line = newLine
 		} else {
-			return d.deletedLineRows(line)
+			return d.deletedLineRows(line, newLines)
 		}
 	}
 	g := h.geometry(line)
