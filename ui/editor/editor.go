@@ -72,6 +72,7 @@ type options struct {
 	// NoScrollbars). scrollbar is how the bars look (Scrollbar).
 	keepScrollbars, hideScrollbars bool
 	scrollbar                      ui.ScrollbarStyle
+	scrollMarks                    []ScrollMark
 	// minDigits is how many digits the gutter has room for at least.
 	minDigits int
 	// sharedScroll scrolls the sides of a split diff together.

@@ -68,6 +68,11 @@ type DiffState struct {
 	// bars stay with the pointer away, or are taken away with their room.
 	KeepScrollbars bool
 	NoScrollbars   bool
+	// ScrollMarks adds app marks, such as review comments, to the
+	// shared vertical scroll bar. Both sides use the diff's row
+	// positions, including collapsed context and unified deletions. The
+	// first 2,000 marks draw in order beneath the thumb.
+	ScrollMarks []DiffScrollMark
 	// Font, LineHeight, TabSize and Theme are those of State.
 	Font       ui.Font
 	LineHeight float32
@@ -428,7 +433,8 @@ func (d *DiffState) LineTop(side DiffSide, line int) float64 {
 			}
 			return rowsTop(h, nl)
 		}
-		return d.deletedTop(line)
+		top, _ := d.deletedLineRows(line)
+		return top
 	}
 	return rowsTop(h, line)
 }
@@ -478,30 +484,32 @@ func blockTop(h *heights, line int, below bool, is func(b *block) bool) (float64
 	return 0, false
 }
 
-// deletedTop returns the top of a deleted line of the old text in a
-// unified view, in the block of the deleted lines of its change.
-func (d *DiffState) deletedTop(line int) float64 {
+// deletedLineRows returns the top and bottom of a deleted line's text
+// in the unified view's block for its change.
+func (d *DiffState) deletedLineRows(line int) (top, bottom float64) {
 	ed := &d.eds[1]
 	h := &ed.view.heights
-	n := d.shownLines(ed.view.text, false)
-	for i, hk := range d.model.hunks {
-		if line < hk.A0 || line >= hk.A1 {
-			continue
-		}
-		at, below := deletedAt(hk.B0, n)
-		// The line's top in the block by the tops prepare kept with it,
-		// which an edit since the last frame leaves as they were.
-		var blk block
-		top, ok := blockTop(h, at, below, func(b *block) bool {
-			blk = *b
-			return b.kind == blockDeleted && b.hunk == i
-		})
-		if !ok || line < blk.from || line >= blk.to {
-			return h.geometry(at).rows
-		}
-		return top + d.deletedTops[blk.hunk][line-blk.from]
+	i := d.model.oldHunkAfter(line)
+	if i >= len(d.model.hunks) || line < d.model.hunks[i].A0 {
+		return h.total(), h.total()
 	}
-	return h.total()
+	hk := d.model.hunks[i]
+	at, below := deletedAt(hk.B0, d.shownLines(ed.view.text, false))
+	// An edit since the last frame can leave the block at its former
+	// position or with a different range. Use the last layout's tops.
+	var blk block
+	top, ok := blockTop(h, at, below, func(b *block) bool {
+		blk = *b
+		return b.kind == blockDeleted && b.hunk == i
+	})
+	if !ok || line < blk.from || line >= blk.to {
+		y := h.geometry(at).rows
+		return y, y
+	}
+	tops := d.deletedTops[i]
+	row := line - blk.from
+	height := float64(ed.view.lineHeight) * float64(d.oldView.heights.wraps.rows(line))
+	return top + tops[row], top + min(tops[row]+height, tops[row+1])
 }
 
 // Run runs a command in the editor of the active side (ActiveSide), as
