@@ -3,9 +3,11 @@
 package mygo
 
 import (
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -186,5 +188,110 @@ func TestSwapFilesKeepsTheRunningExecutable(t *testing.T) {
 	}
 	if want := []string{"New Name.exe"}; !slices.Equal(list, want) {
 		t.Errorf("after the update the list names %q, want %q", list, want)
+	}
+}
+
+func updaterSwapWriteFile(t *testing.T, root, name, content string) {
+	t.Helper()
+	path := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func updaterSwapTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	contents := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			contents[name] = "directory"
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err == nil {
+			contents[name] = string(data)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contents
+}
+
+func TestUpdaterSwapFilesRollback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		newEntry string
+		replaced string
+	}{
+		{name: "new file", newEntry: "a-new"},
+		{name: "new and replaced files", newEntry: "a-new", replaced: "b-existing"},
+		{name: "new and replaced directories", newEntry: "a-new/resource", replaced: "b-existing/resource"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			incoming, target := t.TempDir(), t.TempDir()
+			updaterSwapWriteFile(t, incoming, tc.newEntry, "new entry")
+			if tc.replaced != "" {
+				updaterSwapWriteFile(t, target, tc.replaced, "old content")
+				updaterSwapWriteFile(t, incoming, tc.replaced, "replacement content")
+			}
+			updaterSwapWriteFile(t, target, "c-existing", "original content")
+			updaterSwapWriteFile(t, incoming, "c-existing", "new content")
+			updaterSwapWriteFile(t, target, "untouched", "preserved content")
+			// A nonempty directory at the backup path forces the later rename to fail.
+			aside := ".c-existing.old-" + strconv.Itoa(os.Getpid())
+			updaterSwapWriteFile(t, target, filepath.Join(aside, "occupied"), "preserved backup")
+			before := updaterSwapTree(t, target)
+
+			if err := swapFiles(incoming, target); err == nil {
+				t.Fatal("swapFiles succeeded despite the blocked backup path")
+			}
+			if after := updaterSwapTree(t, target); !reflect.DeepEqual(after, before) {
+				t.Fatalf("failed update changed the installed tree:\n got: %v\nwant: %v", after, before)
+			}
+		})
+	}
+}
+
+func TestUpdaterSwapFilesSuccess(t *testing.T) {
+	incoming, target := t.TempDir(), t.TempDir()
+	updaterSwapWriteFile(t, incoming, "new-file", "new entry")
+	updaterSwapWriteFile(t, incoming, "existing", "replacement content")
+	updaterSwapWriteFile(t, incoming, "resources/asset", "new asset")
+	updaterSwapWriteFile(t, target, "existing", "original content")
+	updaterSwapWriteFile(t, target, "resources/old-asset", "old asset")
+	want := updaterSwapTree(t, incoming)
+	updaterSwapWriteFile(t, target, "untouched", "preserved content")
+	want["untouched"] = "preserved content"
+	want[update.FileList] = "existing\nnew-file\nresources\n"
+
+	if err := swapFiles(incoming, target); err != nil {
+		t.Fatal(err)
+	}
+	if got := updaterSwapTree(t, target); !reflect.DeepEqual(got, want) {
+		t.Fatalf("installed tree = %v, want %v", got, want)
+	}
+}
+
+func TestUpdaterSwapFilesEmpty(t *testing.T) {
+	incoming, target := t.TempDir(), t.TempDir()
+	updaterSwapWriteFile(t, target, "existing", "original content")
+	before := updaterSwapTree(t, target)
+	if err := swapFiles(incoming, target); err == nil {
+		t.Fatal("swapFiles accepted an empty update")
+	}
+	if after := updaterSwapTree(t, target); !reflect.DeepEqual(after, before) {
+		t.Fatalf("empty update changed the installed tree: got %v, want %v", after, before)
 	}
 }
