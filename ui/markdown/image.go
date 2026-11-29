@@ -67,30 +67,31 @@ func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
 	if url == "" {
 		return nil
 	}
+	load := o.LoadImage
 	v, loaded := o.images.Load(url)
 	if !loaded {
-		load := o.LoadImage
 		if load == nil {
 			return nil
 		}
 		v, loaded = o.images.LoadOrStore(url, &imageEntry{})
-		if !loaded {
-			e, services := v.(*imageEntry), c.Services()
-			go func() {
-				src, err := load(url)
-				// Only fill the entry this load started for. SetImage
-				// may already have replaced or removed it.
-				e.mu.Lock()
-				e.src, e.err, e.done = src, err, true
-				e.mu.Unlock()
-				services.Invalidate()
-			}()
-		}
 	}
 	e := v.(*imageEntry)
+	if !loaded {
+		services := c.Services()
+		go func() {
+			src, err := load(url)
+			// Only fill the entry this load started for. SetImage
+			// may already have replaced or removed it.
+			e.mu.Lock()
+			e.src, e.err, e.done = src, err, true
+			e.mu.Unlock()
+			services.Invalidate()
+		}()
+	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.src
+	src := e.src
+	e.mu.Unlock()
+	return src
 }
 
 // images builds a paragraph of images alone: each as large as it is, at
