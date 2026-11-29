@@ -19,6 +19,24 @@ type imageEntry struct {
 	done bool
 }
 
+// SetImage stores an image at url for views that share o. They show it
+// on their next build, even without LoadImage. A load already in flight
+// cannot replace it when it finishes.
+//
+// A nil src removes the entry, so LoadImage can load it again. An empty
+// url is ignored. SetImage can run on any goroutine. Use
+// ui.Services.Invalidate to redraw a window that already shows the image.
+func (o *Options) SetImage(url string, src ui.ImageSource) {
+	if url == "" {
+		return
+	}
+	if src == nil {
+		o.images.Delete(url)
+		return
+	}
+	o.images.Store(url, &imageEntry{src: src, done: true})
+}
+
 // FileImages returns a LoadImage for the files of directory dir, which
 // paths without a scheme are relative to: PNG, JPEG, GIF, WebP, BMP and
 // SVG. Other addresses do not load.
@@ -46,21 +64,30 @@ func FileImages(dir string) func(url string) (ui.ImageSource, error) {
 // first time.
 func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
 	o := st.o
-	if o.LoadImage == nil || url == "" {
+	if url == "" {
 		return nil
 	}
-	v, loaded := o.images.LoadOrStore(url, &imageEntry{})
-	e := v.(*imageEntry)
+	v, loaded := o.images.Load(url)
 	if !loaded {
-		load, services := o.LoadImage, c.Services()
-		go func() {
-			src, err := load(url)
-			e.mu.Lock()
-			e.src, e.err, e.done = src, err, true
-			e.mu.Unlock()
-			services.Invalidate()
-		}()
+		load := o.LoadImage
+		if load == nil {
+			return nil
+		}
+		v, loaded = o.images.LoadOrStore(url, &imageEntry{})
+		if !loaded {
+			e, services := v.(*imageEntry), c.Services()
+			go func() {
+				src, err := load(url)
+				// Only fill the entry this load started for. SetImage
+				// may already have replaced or removed it.
+				e.mu.Lock()
+				e.src, e.err, e.done = src, err, true
+				e.mu.Unlock()
+				services.Invalidate()
+			}()
+		}
 	}
+	e := v.(*imageEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.src

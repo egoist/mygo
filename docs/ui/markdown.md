@@ -263,15 +263,21 @@ above in `Theme.Link`: to match a link `LinkColor` colors, draw it in
 the color `LinkColor` gives the same destination. A paragraph whose
 colors change builds anew, asking for its icons again.
 
-Images show their description until `LoadImage` loads them, on a
-goroutine of their own; without it, they stay descriptions, as a view
-loads nothing from the network by itself. `FileImages(dir)` loads the
-files of a directory. A paragraph of images alone shows them as large
-as they are, at most as wide as the view.
+A paragraph of images alone shows them at their natural size, up to the
+width of the view. Images first use the cache shared by views with the
+same `Options`. On a cache miss, the description shows while `LoadImage`
+loads the image on a goroutine. Without a loader, the description stays.
+`FileImages(dir)` loads local files.
 
 ```go
 app.md.LoadImage = markdown.FileImages(filepath.Dir(app.path))
 ```
+
+Use `app.md.SetImage(url, src)` to supply an already decoded image,
+including in views with no loader. It replaces the cached entry even if
+a load is in flight. Pass `nil` to forget an entry, so a later build
+can load it again. For windows that already show the image,
+`ui.Services.Invalidate` requests a redraw.
 
 ## Task lists
 
