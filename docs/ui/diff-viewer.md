@@ -66,9 +66,11 @@ the final newline adds the empty line after it, where typing goes.
   takes, half when 0. The user drags the line between the sides to change
   it, or moves it with the arrows once Tab gave it the focus, as a
   [split view](split.md)'s divider; each side keeps its gutter and 12
-  columns of text, and a view too narrow for both shows halves, keeping
-  the share for when it is wide again. Keep it in the app's settings to
-  show the sides as the user left them:
+  columns of text, or `SideMin` DIPs where the app asks for more, as for
+  cards shown by a side's lines: the divider stops there, and its range
+  ends there. A view too narrow for both shows halves, keeping the share
+  for when it is wide again. Keep it in the app's settings to show the
+  sides as the user left them:
 
   ```go
   app.diff.SplitPercent = app.settings.DiffSplit // 0 the first time: halves
