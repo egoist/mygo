@@ -6937,6 +6937,11 @@ func (_handle Element) Orientation(o Orientation) Element {
 //	if panel.OverlayShortcut(0, ui.KeyEscape) {
 //		app.open = false
 //	}
+//
+// An inert element, which ignores input and is hidden from assistive
+// technology (IgnoreInput and AccessHidden), or is inside one, as built so
+// far, gets none: a popover an app still draws as it closes leaves Escape
+// to the overlay under it. A tooltip, which ignores input alone, takes it.
 func (_handle Element) OverlayShortcut(mods Modifiers, key Key) bool {
 	_node := _handle.node()
 	if _node == nil {

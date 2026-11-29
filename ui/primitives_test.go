@@ -756,6 +756,169 @@ func TestEscapeClosesTheInnerPopover(t *testing.T) {
 	}
 }
 
+// An inert popover, which ignores input and is hidden from assistive
+// technology, as one an app still draws as it closes, takes no Escape, nor
+// does an element inside an inert overlay: the overlay under them does. One
+// that only ignores input, as a tooltip, or is only hidden, still takes it.
+func TestEscapePassesInertOverlays(t *testing.T) {
+	sheet, pop, ignores, hidden, boxed, inner := true, true, false, false, false, 0
+	tt := coreNewTester(func(c *context) {
+		if sheet {
+			coreOverlay(c, func() {
+				if coreBox(c).Absolute().Left(0).Top(100).Size(200, 100).OverlayShortcut(0, KeyEscape) {
+					sheet = false
+				}
+			})
+		}
+		b := coreButtonBase(c).Size(60, 20).Label("status")
+		corePopoverBase(c, b, &pop, func(panel *node) { panel.Size(80, 40).IgnoreInput(ignores).AccessHidden(hidden) })
+		if boxed {
+			coreOverlay(c, func() {
+				coreBox(c).Absolute().Left(100).Top(0).Size(40, 40).IgnoreInput(true).AccessHidden(true).Children(func() {
+					if coreBox(c).Size(20, 20).OverlayShortcut(0, KeyEscape) {
+						inner++
+					}
+				})
+			})
+		}
+	}, 300, 300)
+	tt.Key(0, KeyEscape)
+	if pop || !sheet {
+		t.Fatalf("Escape over a popover taking input: the popover open %v, the sheet %v", pop, sheet)
+	}
+	for _, alone := range []struct{ ignores, hidden bool }{{true, false}, {false, true}} {
+		pop, ignores, hidden = true, alone.ignores, alone.hidden
+		tt.Frame()
+		tt.Key(0, KeyEscape)
+		if pop || !sheet {
+			t.Fatalf("Escape over a popover ignoring input %v, hidden %v: the popover open %v, the sheet %v", ignores, hidden, pop, sheet)
+		}
+	}
+	pop, ignores, hidden = true, true, true
+	tt.Frame()
+	tt.Key(0, KeyEscape)
+	if !pop || sheet {
+		t.Errorf("Escape over an inert popover: the popover open %v, the sheet %v", pop, sheet)
+	}
+	pop, sheet, boxed = false, true, true
+	tt.Frame()
+	tt.Key(0, KeyEscape)
+	if sheet || inner != 0 {
+		t.Errorf("Escape over an inert overlay: the sheet %v, the element inside it took %d", sheet, inner)
+	}
+}
+
+// An Escape the frame before routed to a popover, which no longer takes it
+// as it turns inert, goes to the overlay under it, and not to a key
+// handler of the popover's own.
+func TestEscapeLeftByAPopoverTurningInert(t *testing.T) {
+	sheet, pop, closing, own := true, true, false, 0
+	tt := coreNewTester(func(c *context) {
+		if sheet {
+			coreOverlay(c, func() {
+				if coreBox(c).Absolute().Left(0).Top(100).Size(200, 100).OverlayShortcut(0, KeyEscape) {
+					sheet = false
+				}
+			})
+		}
+		b := coreButtonBase(c).Size(60, 20).Label("status")
+		corePopoverBase(c, b, &pop, func(panel *node) {
+			panel.Size(80, 40).IgnoreInput(closing).AccessHidden(closing)
+			wrapElement(panel).OnShortcut(0, KeyEscape, func() { own++ })
+		})
+	}, 300, 300)
+	tt.Frame()
+	closing = true
+	tt.Key(0, KeyEscape)
+	tt.Frame()
+	if !pop || sheet || own != 0 {
+		t.Errorf("Escape as the popover turns inert: the popover open %v, the sheet %v, its own handler ran %d times", pop, sheet, own)
+	}
+}
+
+// Keys that overlays turning inert in one build leave go on in the order
+// they came: Down then Enter, which two closing popovers leave, move the
+// highlight of the menu under them before Enter chooses.
+func TestKeysLeftByInertOverlaysKeepTheirOrder(t *testing.T) {
+	closing, highlight, chosen := false, 0, -1
+	tt := coreNewTester(func(c *context) {
+		coreOverlay(c, func() {
+			menu := coreBox(c).Absolute().Left(0).Top(100).Size(200, 100)
+			if menu.OverlayShortcut(0, KeyDown) {
+				highlight++
+			}
+			if menu.OverlayShortcut(0, KeyEnter) {
+				chosen = highlight
+			}
+		})
+		for _, k := range []Key{KeyEnter, KeyDown} {
+			coreOverlay(c, func() {
+				coreBox(c).Absolute().Left(0).Top(0).Size(40, 40).IgnoreInput(closing).AccessHidden(closing).OverlayShortcut(0, k)
+			})
+		}
+	}, 300, 300)
+	tt.Frame()
+	closing = true
+	for _, k := range []Key{KeyDown, KeyEnter} {
+		tt.rt.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(k)})
+		tt.rt.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(k)})
+	}
+	tt.settle()
+	if highlight != 1 || chosen != 1 {
+		t.Errorf("Down then Enter as two overlays turn inert: the highlight at %d, row %d chosen, want 1 and 1", highlight, chosen)
+	}
+}
+
+// An Escape retried for a popover that turns inert as it comes goes on to
+// the overlay under it, though retried once already: the first frame it
+// came to built the shortcuts it is for.
+func TestRetriedEscapeLeftByAnInertPopover(t *testing.T) {
+	handles, sheet, pop := false, true, true
+	var live uint64
+	tt := coreNewTester(func(c *context) {
+		if !handles {
+			return
+		}
+		if live == 0 {
+			live = c.rt.frame
+		}
+		if sheet {
+			coreOverlay(c, func() {
+				if coreBox(c).Absolute().Left(0).Top(100).Size(200, 100).OverlayShortcut(0, KeyEscape) {
+					sheet = false
+				}
+			})
+		}
+		inert := c.rt.frame > live
+		b := coreButtonBase(c).Size(60, 20).Label("status")
+		corePopoverBase(c, b, &pop, func(panel *node) { panel.Size(80, 40).IgnoreInput(inert).AccessHidden(inert) })
+	}, 300, 300)
+	handles = true
+	tt.Key(0, KeyEscape)
+	tt.Frame()
+	if sheet || !pop || tt.h.escapes != 0 {
+		t.Errorf("a retried Escape the popover leaves: the sheet open %v, the popover open %v, the window took %d", sheet, pop, tt.h.escapes)
+	}
+}
+
+// A key that overlays turning inert and live by turns keep leaving is
+// retried a few times, not on and on.
+func TestKeyLeftByInertOverlaysRetriedAFewTimes(t *testing.T) {
+	tt := coreNewTester(func(c *context) {
+		for i := range 2 {
+			inert := (int(c.rt.frame)+i)%2 == 0
+			coreOverlay(c, func() {
+				coreBox(c).Absolute().Left(0).Top(0).Size(40, 40).IgnoreInput(inert).AccessHidden(inert).OverlayShortcut(0, KeyEscape)
+			})
+		}
+	}, 200, 100)
+	before := tt.rt.frame
+	tt.Key(0, KeyEscape)
+	if n := tt.rt.frame - before; n > 2*(maxHandOns+1) {
+		t.Fatalf("one Escape that inert overlays keep leaving ran %d frames", n)
+	}
+}
+
 // TestAttachToInlineText attaches a card below a link inside a paragraph.
 func TestAttachToInlineText(t *testing.T) {
 	tt := coreNewTester(func(c *context) {

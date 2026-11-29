@@ -1212,7 +1212,7 @@ func (rt *engine) keyDownPhysical(mods Modifiers, key, physical Key, code KeyCod
 		return true
 	}
 	rt.observeFocus(InputEvent{Kind: InputKeyDown, Key: key, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat})
-	k := keyEvent{mods, key, repeat}
+	k := keyEvent{mods: mods, key: key, repeat: repeat}
 	if key == KeyEscape && mods == 0 && rt.dragCancel() {
 		rt.keyHandled = true
 		return true
@@ -1433,7 +1433,7 @@ func (rt *engine) routeKeys() {
 	chain := rt.focusChain()
 	wentBack := false
 	route := func(k keyEvent, retried bool) bool {
-		r := shortcutReg{mods: k.mods, key: k.key, retried: retried, repeat: k.repeat}
+		r := shortcutReg{mods: k.mods, key: k.key, retried: retried, repeat: k.repeat, handed: k.handed}
 		if target, found := routeKey(rt.regs, chain, k); found {
 			if slices.ContainsFunc(rt.delivered, func(d shortcutReg) bool { return d.id == target }) {
 				return false
@@ -1518,8 +1518,8 @@ func (rt *engine) settleKeys() {
 	}
 	chain := rt.focusChain()
 	for _, r := range rt.unrouted {
-		k := keyEvent{r.mods, r.key, r.repeat}
-		if _, found := routeKey(rt.nextRegs, chain, k); found && !r.retried {
+		k := keyEvent{mods: r.mods, key: r.key, repeat: r.repeat, handed: r.handed}
+		if _, found := routeKey(rt.nextRegs, chain, k); found && (!r.retried || r.left && r.handed <= maxHandOns) {
 			rt.retried = append(rt.retried, k) // runFrame asks for the frame
 		} else if !found && k.mods == 0 && k.key == KeyEscape {
 			rt.host.escape()
@@ -1550,7 +1550,7 @@ func (rt *engine) register(r shortcutReg) bool {
 	id, mods, key := r.id, r.mods, r.key
 	rt.nextRegs = append(rt.nextRegs, r)
 	for i, d := range rt.delivered {
-		if d.id == id && d.mods == mods && d.key == key {
+		if d.id == id && d.mods == mods && d.key == key && !d.left {
 			rt.delivered = append(rt.delivered[:i], rt.delivered[i+1:]...)
 			rt.consumed, rt.shortcutRepeat = true, d.repeat
 			return true

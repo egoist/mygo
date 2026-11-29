@@ -713,6 +713,10 @@ type shortcutReg struct {
 	// repeat marks a key delivered that came as the auto-repeat of a key
 	// held down.
 	repeat bool
+	// left marks a key delivered to an overlay that turned inert, which no
+	// shortcut takes (leaveKey); handed counts the overlays that left it.
+	left   bool
+	handed uint8
 }
 
 type keyEvent struct {
@@ -720,6 +724,8 @@ type keyEvent struct {
 	key  Key
 	// repeat marks the auto-repeat of a key held down.
 	repeat bool
+	// handed is shortcutReg's, for a key retried.
+	handed uint8
 }
 
 func newRuntime(view func(*context), h host) *engine {
