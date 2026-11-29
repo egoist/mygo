@@ -297,6 +297,10 @@ type IOS struct {
 	// needs the capability Associated Domains, and each host an
 	// apple-app-site-association file.
 	AssociatedDomains []string `json:"associatedDomains"`
+	// DarkIcon and TintedIcon are optional PNGs for the iOS 18 and later
+	// Home Screen. They use icon as the default appearance.
+	DarkIcon   string `json:"darkIcon"`
+	TintedIcon string `json:"tintedIcon"`
 	// LaunchScreen is what the system shows while the app starts (default:
 	// the system background).
 	LaunchScreen *IOSLaunchScreen `json:"launchScreen"`
@@ -587,6 +591,9 @@ func (c *Config) validate() error {
 // validateMobile checks the sections of phones, which say what the stores
 // and the systems would refuse only much later.
 func (c *Config) validateMobile() error {
+	if c.Icon == "" && (c.IOS.DarkIcon != "" || c.IOS.TintedIcon != "") {
+		return errors.New("ios.darkIcon and ios.tintedIcon need a default icon (icon or resources/icon.png)")
+	}
 	for _, d := range c.IOS.AssociatedDomains {
 		// A value with a service keeps it; its host may name a mode, as
 		// applinks:example.com?mode=developer.
