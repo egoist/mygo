@@ -282,7 +282,11 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
   one, is boxed. The controls of bidirectional text are left out of
   inlays and replacements, which reorder nothing of the line around them.
   Diffs show the boxes on both sides, and unified diffs in deleted lines
-  too. Hovers, completions, signature help and other popups show text
+  too. A box covers where the character's glyph shows, in each visual
+  run, so one between right-to-left and left-to-right text covers neither.
+  Where the text engine gives it no room, as Core Text does to the
+  whitespace ending a right-to-left line, the box is a column wide over
+  the letter beside it. Hovers, completions, signature help and other popups show text
   apart from the lines and box nothing. `NoInvisibleCharacters` (of
   `State` and of `DiffState`) leaves them all to the font.
 - `WrapGuides` draws guides at columns, as 80 and 100; `NoIndentGuides`

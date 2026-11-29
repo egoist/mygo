@@ -27,10 +27,12 @@ type view struct {
 	hlGen    int         // counts the highlighters the view had
 	readOnly bool
 	// invisibles boxes invisible characters (setInvisibles), and
-	// markSteps counts the segments and spaces paintInvisibles went
-	// through, for tests.
-	invisibles bool
-	markSteps  int
+	// markSteps counts the segments, spaces and glyphs paintInvisibles
+	// went through, for tests. boxes and markScratch are its scratch.
+	invisibles  bool
+	markSteps   int
+	boxes       []ui.Rect
+	markScratch []markRunes
 
 	font       ui.Font
 	style      text.Style

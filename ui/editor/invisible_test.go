@@ -2,12 +2,14 @@ package editor
 
 import (
 	"image/color"
+	"math"
 	"slices"
 	"strings"
 	"testing"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/unicode/norm"
 )
@@ -27,16 +29,38 @@ func invisibleTest(t *testing.T, text string, opts func(*State)) *editorTest {
 	return ct
 }
 
-// outlined reports whether the last frame drew red between offsets a and
-// b, which show on one row.
+// outlined reports whether the last frame drew red where the characters
+// from offset a to b show, on a line's first row: in the text engine's
+// selection of them, or a column either side of their caret when it gives
+// them no room.
 func (ct *editorTest) outlined(a, b int) bool {
 	ct.t.Helper()
-	ra, ok1 := ct.st.Rect(a)
-	rb, ok2 := ct.st.Rect(b)
-	if !ok1 || !ok2 {
-		ct.t.Fatalf("offsets %d and %d don't show", a, b)
+	rects := ct.glyphRects(a, b)
+	if len(rects) == 0 {
+		r, ok := ct.st.Rect(a)
+		if !ok {
+			ct.t.Fatalf("offset %d doesn't show", a)
+		}
+		cw := ct.st.ed.view.charWidth
+		rects = []ui.Rect{{X: r.X - cw, Y: r.Y, W: 2 * cw, H: r.H}}
 	}
-	return hasColor(ct.tt, red, min(ra.X, rb.X), max(ra.X, rb.X), ra.Y, ra.Y+ra.H)
+	for _, r := range rects {
+		if hasColor(ct.tt, red, r.X-1, r.X+r.W+1, r.Y, r.Y+r.H) {
+			return true
+		}
+	}
+	return false
+}
+
+// drew reports whether the last frame drew a color is reports where the
+// characters from offset a to b show, by the text engine's selection.
+func (ct *editorTest) drew(is func(color.RGBA) bool, a, b int) bool {
+	for _, r := range ct.glyphRects(a, b) {
+		if hasColor(ct.tt, is, r.X, r.X+r.W, r.Y, r.Y+r.H) {
+			return true
+		}
+	}
+	return false
 }
 
 func red(c color.RGBA) bool  { return c.R > 200 && c.G < 90 && c.B < 90 }
@@ -85,7 +109,7 @@ func TestBidiControlsReorderNothing(t *testing.T) {
 	}
 	r0, _ := ct.st.Rect(at)
 	r1, _ := ct.st.Rect(at + len("\u202e"))
-	if cw := ct.st.ed.view.charWidth; r1.X-r0.X != cw {
+	if cw := ct.st.ed.view.charWidth; math.Abs(float64(r1.X-r0.X-cw)) > 0.5 {
 		t.Fatalf("the override is %v DIPs wide, want a column, %v", r1.X-r0.X, cw)
 	}
 	if !ct.outlined(at, at+len("\u202e")) {
@@ -306,9 +330,7 @@ func TestDiagnosticFromInsideABox(t *testing.T) {
 	ct := invisibleTest(t, text, func(st *State) { st.Theme.Error = ui.RGB(0, 0, 255) })
 	ct.st.SetDiagnostics(ct.st.Buffer.Version(), []Diagnostic{{Start: 3, End: 5, Severity: SeverityError}})
 	ct.tt.Frame()
-	a, _ := ct.st.Rect(2)
-	b, _ := ct.st.Rect(5)
-	if !hasColor(ct.tt, blue, a.X, b.X, a.Y, a.Y+a.H) {
+	if !ct.drew(blue, 2, 5) {
 		t.Fatal("the diagnostic does not show under the box")
 	}
 }
@@ -335,11 +357,7 @@ func TestCaretAcrossABox(t *testing.T) {
 func TestSelectionAndMatchCoverTheBox(t *testing.T) {
 	text := "x\nab\u200bcd"
 	at := strings.Index(text, "\u200b")
-	covered := func(ct *editorTest) bool {
-		a, _ := ct.st.Rect(at)
-		b, _ := ct.st.Rect(at + len("\u200b"))
-		return hasColor(ct.tt, blue, a.X, b.X, a.Y, a.Y+a.H)
-	}
+	covered := func(ct *editorTest) bool { return ct.drew(blue, at, at+len("\u200b")) }
 	ct := invisibleTest(t, text, func(st *State) { st.Theme.Selection = ui.RGB(0, 0, 255) })
 	ct.st.Select(at, at+len("\u200b"))
 	ct.tt.Frame()
@@ -386,5 +404,111 @@ func TestViramas(t *testing.T) {
 		if want := norm.NFC.PropertiesString(string(r)).CCC() == 9; isVirama(r) != want {
 			t.Fatalf("U+%04X: isVirama %v, want %v", r, !want, want)
 		}
+	}
+}
+
+// coreTextSpaces shapes a right-to-left paragraph's trailing whitespace
+// as Core Text does: it hangs off the line's left end with no advance, so
+// its carets are those of the line's start (macOS CI on #2501).
+func coreTextSpaces(sys *text.System, p text.Params) *text.Layout {
+	l := sys.Shape(p)
+	out := *l
+	out.Lines = slices.Clone(l.Lines)
+	for li := range out.Lines {
+		line := &out.Lines[li]
+		trail := line.End
+		for trail > line.Start && unicode.IsSpace(l.Runes[trail-1]) {
+			trail--
+		}
+		if !line.RTL || trail == line.End || len(line.Glyphs) == 0 {
+			continue
+		}
+		gs := slices.Clone(line.Glyphs)
+		left, hung := gs[0].X, float32(0)
+		for k := range gs {
+			if gs[k].Cluster >= trail {
+				hung += gs[k].Advance
+				gs[k].X, gs[k].Advance = left, 0
+			}
+		}
+		for k := range gs {
+			if gs[k].Cluster < trail {
+				gs[k].X -= hung
+			}
+		}
+		line.Glyphs = gs
+		line.Width -= hung
+	}
+	return &out
+}
+
+// redSpan returns the left and right of the red the last frame of tt drew
+// in the DIPs from y0 to y1, and whether it drew any.
+func redSpan(tt *ui.Tester, y0, y1 float32) (left, right float32, ok bool) {
+	img := tt.Image()
+	s := float32(img.Bounds().Dx()) / 600
+	lo, hi := img.Bounds().Dx(), -1
+	for y := int(y0 * s); y < int(y1*s); y++ {
+		for x := range img.Bounds().Dx() {
+			if red(img.RGBAAt(x, y)) {
+				lo, hi = min(lo, x), max(hi, x)
+			}
+		}
+	}
+	return float32(lo) / s, float32(hi+1) / s, hi >= 0
+}
+
+// glyphRects returns where the characters from offset a to b show, on
+// their line's first row, in the window, by the text engine's selection of
+// them: a rectangle a visual run.
+func (ct *editorTest) glyphRects(a, b int) []ui.Rect {
+	v := &ct.st.ed.view
+	l := v.line(v.text.LineOf(a))
+	row := &l.rows[0]
+	at, _ := ct.st.Rect(l.start)
+	ox := at.X - v.xOf(l, row, l.toDisp(0, false))
+	a, b = a-l.start, b-l.start
+	rects := v.rangeRects(l, row, l.toDisp(a, false), l.toDisp(b, false), nil)
+	for i := range rects {
+		rects[i].X += ox
+		rects[i].Y = at.Y
+	}
+	return rects
+}
+
+// A box beside right-to-left text is a column wide, in view, and covers
+// none of the letters around it. Where the text engine gives the
+// character no room of its own, as Core Text does to the whitespace
+// ending a right-to-left line, it is still a column wide and in view,
+// over the letter beside it.
+func TestBoxesBesideRightToLeftText(t *testing.T) {
+	for _, coreText := range []bool{false, true} {
+		t.Run(map[bool]string{false: "native", true: "Core Text"}[coreText], func(t *testing.T) {
+			if coreText {
+				useShaper(t, coreTextSpaces)
+			}
+			for _, line := range []string{"\u0645\u200c", "\u0645\u200b", "\u0645\u00a0", "\u0645\u200cx", "\u0645\u200bx"} {
+				ct := invisibleTest(t, line, nil)
+				cw := ct.st.ed.view.charWidth
+				r0, _ := ct.st.Rect(0)
+				left, right, ok := redSpan(ct.tt, r0.Y, r0.Y+r0.H)
+				if start := ct.st.TextX(); !ok || right-left < cw-1 || left < start-2 {
+					t.Errorf("%+q: the box spans %v to %v, want a column, %v, from the text's start, %v", line, left, right, cw, start)
+				}
+				if coreText && !strings.HasSuffix(line, "x") {
+					continue
+				}
+				_, size := utf8.DecodeRuneInString(line)
+				letters := ct.glyphRects(0, size)
+				if strings.HasSuffix(line, "x") {
+					letters = append(letters, ct.glyphRects(len(line)-1, len(line))...)
+				}
+				for _, g := range letters {
+					if hasColor(ct.tt, red, g.X+2, g.X+g.W-2, g.Y, g.Y+g.H) {
+						t.Errorf("%+q: the box covers the letter at %v, %v wide", line, g.X, g.W)
+					}
+				}
+			}
+		})
 	}
 }

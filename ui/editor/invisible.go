@@ -7,7 +7,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -330,8 +329,7 @@ func inFlag(s string, i int) bool {
 }
 
 // paintInvisibles outlines in c the boxes of the invisible characters
-// and the odd spaces of row, in the pieces of it in view, going through
-// each segment and space there once.
+// and the odd spaces of row, in the pieces of it in view.
 func (v *view) paintInvisibles(p *ui.Painter, l *lineLayout, row *rowLayout, ox, y float32, c ui.Color) {
 	if l.segs == nil && len(l.spaces) == 0 {
 		return
@@ -343,26 +341,82 @@ func (v *view) paintInvisibles(p *ui.Painter, l *lineLayout, row *rowLayout, ox,
 		if px+pc.width < clip.X-64 || px > clip.X+clip.W+64 {
 			continue
 		}
-		var lay *text.Layout
-		at, runes := pc.from, 0
-		v.marksIn(l, pc.from, pc.to, func(a, b int) {
-			if lay == nil {
-				lay = v.piece(l, pc)
-			}
-			ra, rb := a-pc.from, b-pc.from
-			if !pc.ascii {
-				runes += utf8.RuneCountInString(l.disp[at:a])
-				at = a
-				ra, rb = runes, runes+utf8.RuneCountInString(l.disp[a:b])
-			}
-			xa, _, _ := lay.Caret(ra)
-			xb, _, _ := lay.Caret(rb)
-			if xb < xa {
-				xa, xb = xb, xa
-			}
-			p.Stroke(ui.Rect{X: px + xa, Y: y + 1, W: xb - xa, H: l.rowHeight - 2}, c, 2, 1)
-		})
+		v.boxes = v.boxesIn(l, pc, v.boxes[:0])
+		for _, b := range v.boxes {
+			p.Stroke(ui.Rect{X: px + b.X, Y: y + 1, W: b.W, H: l.rowHeight - 2}, c, 2, 1)
+		}
 	}
+}
+
+// markRunes are the runes of a piece's layout a box or an odd space
+// shows as, from and to, and whether a glyph showed it.
+type markRunes struct {
+	from, to int
+	shown    bool
+}
+
+// boxesIn appends the x and width, in piece pc, of each box and odd space
+// in it, going through its segments, spaces and glyphs once. Each is
+// where the glyphs of its runes show, a rectangle a visual run, as
+// Layout.Selection takes them: the carets of its two ends are apart at a
+// bidi boundary. Where the text engine gives it no room, as Core Text does
+// to the whitespace ending a right-to-left line, it is a column wide from
+// its caret, toward the line's end but within the piece: over the letter
+// beside it rather than out of view.
+func (v *view) boxesIn(l *lineLayout, pc *rowPiece, dst []ui.Rect) []ui.Rect {
+	marks := v.markScratch[:0]
+	at, runes := pc.from, 0
+	v.marksIn(l, pc.from, pc.to, func(a, b int) {
+		ra, rb := a-pc.from, b-pc.from
+		if !pc.ascii {
+			runes += utf8.RuneCountInString(l.disp[at:a])
+			at = a
+			ra, rb = runes, runes+utf8.RuneCountInString(l.disp[a:b])
+		}
+		marks = append(marks, markRunes{from: ra, to: rb})
+	})
+	v.markScratch = marks
+	if len(marks) == 0 {
+		return dst
+	}
+	lay := v.piece(l, pc)
+	for li := range lay.Lines {
+		gs := lay.Lines[li].Glyphs
+		for i := 0; i < len(gs); {
+			first := gs[i]
+			x0, x1 := first.X, first.X+first.Advance
+			for i++; i < len(gs) && gs[i].Cluster == first.Cluster && gs[i].Runes == first.Runes; i++ {
+				x0, x1 = min(x0, gs[i].X), max(x1, gs[i].X+gs[i].Advance)
+			}
+			v.markSteps++
+			if first.Runes <= 0 {
+				continue
+			}
+			end := first.Cluster + first.Runes
+			k := sort.Search(len(marks), func(k int) bool { return marks[k].to > first.Cluster })
+			for ; k < len(marks) && marks[k].from < end; k++ {
+				a, z := max(marks[k].from, first.Cluster), min(marks[k].to, end)
+				left, right := float32(a-first.Cluster)/float32(first.Runes), float32(z-first.Cluster)/float32(first.Runes)
+				if first.RTL {
+					left, right = 1-right, 1-left
+				}
+				if w := (right - left) * (x1 - x0); w >= 1 {
+					dst = append(dst, ui.Rect{X: x0 + left*(x1-x0), W: w})
+					marks[k].shown = true
+				}
+			}
+		}
+	}
+	for _, m := range marks {
+		if !m.shown {
+			x, _, _ := lay.Caret(m.from)
+			if lay.Lines[lay.LineAt(m.from)].RTL {
+				x = max(x-v.charWidth, 0)
+			}
+			dst = append(dst, ui.Rect{X: x, W: v.charWidth})
+		}
+	}
+	return dst
 }
 
 // marksIn calls fn with the displayed bytes, from a to b, of each box and
