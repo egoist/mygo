@@ -770,7 +770,7 @@ func TestMixDoesNotAllocate(t *testing.T) {
 	}
 }
 
-type fakeDecoder struct{ Decoder }
+type fakeDecoder struct{}
 
 func (d fakeDecoder) SampleRate() int             { return 44100 }
 func (d fakeDecoder) Channels() int               { return 2 }
