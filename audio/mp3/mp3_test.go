@@ -107,6 +107,32 @@ func TestPartialReadKeepsTheError(t *testing.T) {
 	}
 }
 
+// An ordinary end of the file is still reported on the next read, not as
+// an error with the last samples.
+func TestEndAfterSamplesIsDeferred(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, name, err := audio.NewDecoder(bytes.NewReader(data))
+	if err != nil || name != "mp3" {
+		t.Fatal(name, err)
+	}
+	// A buffer that holds the whole file, so that its read ends at the end
+	// of the file.
+	buf := make([]float32, 1<<20)
+	n, err := d.Read(buf)
+	if err != nil {
+		t.Fatalf("the read that decoded the whole file reported %v", err)
+	}
+	if n == 0 {
+		t.Fatal("decoded no samples")
+	}
+	if _, err := d.Read(buf); err != io.EOF {
+		t.Fatalf("the read after the end of the file reported %v", err)
+	}
+}
+
 // A damaged frame, on which go-mp3 indexes out of range, is an error, not
 // a panic of the app.
 func TestDamaged(t *testing.T) {
