@@ -14,10 +14,15 @@ import (
 // destination can read it. Use DroppedFiles or DropData to take files.
 func (e *node) FileDragHover() bool {
 	rt := e.c.rt
-	if rt.fileHover == nil {
-		rt.fileHover = &fileHoverState{update: updateFileHover, observers: make(map[uint64]struct{})}
+	if rt.observeFileHover == nil {
+		h := &fileHoverState{observers: make(map[uint64]struct{})}
+		rt.observeFileHover, rt.updateFileHover = h.observe, h.update
 	}
-	h := rt.fileHover
+	return rt.observeFileHover(e)
+}
+
+func (h *fileHoverState) observe(e *node) bool {
+	rt := e.c.rt
 	if h.frame != rt.frame || h.pass != rt.pass {
 		clear(h.observers)
 		h.frame, h.pass = rt.frame, rt.pass
@@ -30,9 +35,6 @@ func (e *node) FileDragHover() bool {
 }
 
 type fileHoverState struct {
-	// Installed when the view first asks, keeping the implementation
-	// out of apps that never watch a file drag.
-	update        func(*engine, platform.SurfaceEventKind, float64, float64, *platform.DataDragEvent) bool
 	frame         uint64
 	pass          int
 	observers     map[uint64]struct{}
@@ -41,10 +43,9 @@ type fileHoverState struct {
 	over, scratch []uint64
 }
 
-// updateFileHover follows offers and resolves observers against the last
+// update follows offers and resolves observers against the last
 // committed hit tree. SurfaceFrame rechecks a stationary drag after layout.
-func updateFileHover(rt *engine, kind platform.SurfaceEventKind, x, y float64, drag *platform.DataDragEvent) bool {
-	h := rt.fileHover
+func (h *fileHoverState) update(rt *engine, kind platform.SurfaceEventKind, x, y float64, drag *platform.DataDragEvent) bool {
 	built := h.frame == rt.frame && h.pass == rt.pass && len(h.observers) != 0
 	zoom := float64(rt.zoomFactor())
 	switch kind {

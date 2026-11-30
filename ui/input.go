@@ -199,8 +199,8 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 		rt.pointerCancel(button)
 		rt.focusChanged()
 	case platform.FileDragOver, platform.FileDragLeave, platform.FileDrop, platform.DataDragOver, platform.DataDragLeave, platform.DataDrop:
-		hover := rt.fileHover
-		changed := hover != nil && hover.update(rt, ev.Kind, ev.X, ev.Y, ev.Drag)
+		update := rt.updateFileHover
+		changed := update != nil && update(rt, ev.Kind, ev.X, ev.Y, ev.Drag)
 		switch ev.Kind {
 		case platform.FileDragOver:
 			taken = rt.fileDrag(x, y)
