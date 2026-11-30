@@ -141,12 +141,16 @@ func (e *node) takes(accepts func(any) bool) {
 	e.st.accepts = accepts
 }
 
-// valueTarget returns the innermost element at (x, y) taking value.
+// valueTarget returns the innermost element at (x, y) taking value, or
+// the list whose rows value reorders when the pointer leaves its box.
 func (rt *engine) valueTarget(x, y float32, value any) uint64 {
 	for _, id := range rt.hitChain(x, y) {
 		if s := rt.states[id]; s != nil && s.flags&flagValueDrop != 0 && s.flags&flagDisabled == 0 && s.accepts != nil && s.accepts(value) {
 			return id
 		}
+	}
+	if d, ok := value.(*rowDrag); ok && d.s.frame.e != nil {
+		return d.s.frame.e.id
 	}
 	return 0
 }
