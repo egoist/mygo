@@ -386,9 +386,6 @@ func registerAppDelegate() {
 		method("observeValueForKeyPath:ofObject:change:context:", func(self id, _ objc.SEL, keyPath, object, change id, ctx uintptr) {
 			if goString(keyPath) == "effectiveAppearance" {
 				theBackend.refreshSystemBackings()
-				for _, w := range theBackend.byDelegate {
-					w.syncPopoverAppearance()
-				}
 				theBackend.h.ThemeChanged()
 			}
 		}),

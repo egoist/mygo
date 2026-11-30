@@ -69,7 +69,6 @@ func (w *window) createPopover(content NSRect) {
 	w.popoverController = alloc("NSViewController")
 	send(w.popoverController, "setView:", uintptr(w.view))
 	w.popover = w.b.takePopover()
-	w.syncPopoverAppearance()
 	send(w.popover, "setContentViewController:", uintptr(w.popoverController))
 	msgSetSize(w.popover, sel("setContentSize:"), content.Size)
 	behavior := uintptr(popoverBehaviorApplicationDefined)
@@ -79,12 +78,6 @@ func (w *window) createPopover(content NSRect) {
 	send(w.popover, "setBehavior:", behavior)
 	send(w.popover, "setDelegate:", uintptr(w.delegate))
 	w.register()
-}
-
-func (w *window) syncPopoverAppearance() {
-	if w.popover != 0 {
-		send(w.popover, "setAppearance:", uintptr(send(w.b.app, "effectiveAppearance")))
-	}
 }
 
 // popoverAnchor returns the view the popover shows from, the anchor in it
@@ -124,7 +117,7 @@ func (w *window) showPopover() {
 	}
 	// A status item's contrast appearance can differ from the app's theme.
 	// Give the whole popover (including its arrow) the content's appearance.
-	w.syncPopoverAppearance()
+	send(w.popover, "setAppearance:", uintptr(send(w.b.app, "effectiveAppearance")))
 	if w.flyout.Tray != nil {
 		// The popover of a menu bar app takes the keyboard of an app the
 		// user did not activate, as AppKit's own status items' do.
