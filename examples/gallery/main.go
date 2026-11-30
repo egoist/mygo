@@ -2012,7 +2012,7 @@ func (g *gallery) overlays(c *ui.Context) {
 					g.cardDid = "Deleted"
 				}
 			}
-			card := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(2, 2, 2, 12).Radius(t.Radius).Border(1, t.Border).Focusable().Label("Card")
+			card := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(2).PaddingStart(12).Radius(t.Radius).Border(1, t.Border).Focusable().Label("Card")
 			card.PopoverMenu(cardMenu)
 			card.Children(func() {
 				label := "Right-click me"
@@ -2040,7 +2040,8 @@ func (g *gallery) overlays(c *ui.Context) {
 		})
 	})
 	ui.Textf(c, "%d notes. Undo in the toast brings a deleted one back.", g.notes).FontSize(12).TextColor(t.TextMuted)
-	if ui.AlertDialog(c, &g.alert, "Delete “Notes”?", "This deletes the note on all your devices. You can't undo this.", "Cancel", "Delete") == 1 {
+	if ui.AlertDialogButtons(c, &g.alert, "Delete “Notes”?", "This deletes the note on all your devices. You can't undo this.",
+		ui.AlertButton{Label: "Cancel"}, ui.AlertButton{Label: "Delete", Destructive: true}) == 1 {
 		g.notes--
 		c.Toast("Note deleted")
 	}

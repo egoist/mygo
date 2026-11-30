@@ -36,6 +36,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Inspector", Content: ui.View(app.view)
 | `Content` | 显示 MyGo 绘制的[原生 UI](ui/README.md)，而不是页面 |
 | `Width`, `Height` | 窗口的尺寸；使用 `UseContentSize` 时则是其所显示内容的尺寸 |
 | `X`, `Y` | 左上角；两者都为 0 时窗口居中 |
+| `Position` | 左上角，0, 0 也按原样放置：窗口不会居中，并忽略 `X`、`Y` |
 | `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` | 调整大小的限制；0 表示没有限制 |
 | `FitContent` | 按页面内容的大小设置页面区域，并在上面的限制内跟随它，如同[浮出窗口](#让浮出窗口适应其内容) |
 | `StateKey` | 在此键下记住窗口的边界和状态，见[下文](#记住窗口的位置) |
@@ -49,11 +50,11 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Inspector", Content: ui.View(app.view)
 | `HideWindowButtons` | 让隐藏式标题栏的窗口按钮不显示，并保留其可调整大小的上边缘、阴影和圆角：页面绘制自己的按钮，并调用 `Minimize`、`Maximize`、`Unmaximize` 和 `Close` |
 | `Transparent`, `Vibrancy` | 透明窗口，以及透明页面或[原生 UI](ui/windows.md) 背后的材质（macOS、Windows 11 22H2）：`VibrancyGlass` 和 `VibrancyGlassClear` 是 macOS 26 的 Liquid Glass。在 Windows 上，原生 UI 的透明窗口在未绘制任何内容的地方会透出背后的内容，而带材质的窗口没有菜单栏：Alt 和 F10 会以弹出菜单打开它的菜单 |
 | `VibrancyTint` | 为 Liquid Glass 着色，使用 CSS 语法，如 `"rgba(0, 122, 255, 0.3)"` 或 `"light-dark(...)"`；其他材质和平台会忽略它（macOS 26）。`SetVibrancyTint` 之后可以更改它 |
-| `CornerRadius` | 给无边框窗口加圆角：在 macOS 上，其内容和材质会被裁切到这些圆角；Windows 11 则会给它加上自己的圆角 |
+| `CornerRadius` | 给无边框窗口加圆角：在 macOS 上，其内容和材质会被裁切到这些圆角；Windows 11 则会给它加上自己的圆角。Windows 10 和 Linux 的窗口保持直角，`Transparent` 的无边框窗口由原生 UI 自己把每帧裁切到这个半径；在 Linux 上，隐藏标题栏的 `Transparent` 窗口也是如此 |
 | `BackgroundColor` | 在页面绘制之前填充窗口，使用 CSS 语法，如 `"#1e1e1e"`，或 `"light-dark(#f5f5f7, #1e1e1e)"` 以跟随外观 |
 | `Opacity` | 0 到 1 之间 |
 | `IgnoreMouseEvents` | 创建窗口时就让鼠标穿透到它背后的内容，如同之后调用 `SetIgnoreMouseEvents(true)`（见[点击穿透窗口](#点击穿透窗口)） |
-| `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFullScreen`, `DisableShadow` | 去掉相应能力。在 Wayland 下的 Linux 上，`DisableShadow` 让无边框窗口或隐藏式标题栏去掉 GTK 在它们周围绘制的阴影和边框 |
+| `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFullScreen`, `DisableShadow` | 去掉相应能力。在 Wayland 下的 Linux 上，`DisableShadow` 让无边框窗口或隐藏式标题栏去掉 GTK 在它们周围绘制的阴影和边框。在 Windows 上，同时设置 `DisableShadow` 和 `DisableResize`、且没有 `CornerRadius` 的无边框窗口不显示任何系统的东西：它可以是任意大小，小于 Windows 给带标题栏的窗口保留的 136×39 像素，面板也保持直角 |
 | `AlwaysOnTop` | 让窗口保持在其他窗口之上；在 Wayland 下仅限不在任务栏中的无边框窗口，见[点击穿透窗口](#点击穿透窗口) |
 | `SkipTaskbar` | 让窗口不出现在任务栏中（Linux、Windows） |
 | `AutoHideMenuBar` | 只在键盘焦点进入菜单栏时（按 Alt 或 F10）显示菜单栏（Linux、Windows），见[菜单栏](menus.md#菜单栏) |
@@ -420,7 +421,7 @@ mygo.App.WhenReady(func() {
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| 窗口 | 一个带不激活样式的 `NSPanel`，从不是主窗口 | 一个工具窗口（`_NET_WM_WINDOW_TYPE_UTILITY`），保持在上面，不出现在任务栏和分页器中；Wayland 下是覆盖层的绘制表面（gtk-layer-shell） | 一个置顶的工具窗口（`WS_EX_TOOLWINDOW`），由一个隐藏窗口拥有，因此从不会有任务栏按钮，带 Windows 11 的圆角 |
+| 窗口 | 一个带不激活样式的 `NSPanel`，从不是主窗口 | 一个工具窗口（`_NET_WM_WINDOW_TYPE_UTILITY`），保持在上面，不出现在任务栏和分页器中；Wayland 下是覆盖层的绘制表面（gtk-layer-shell） | 一个置顶的工具窗口（`WS_EX_TOOLWINDOW`），由一个隐藏窗口拥有，因此从不会有任务栏按钮，带 Windows 11 的圆角，同时设置 `DisableShadow` 和 `DisableResize` 的无边框面板除外 |
 | 工作区 | 每个 Space，作为全屏辅助窗口（`CanJoinAllSpaces`、`FullScreenAuxiliary`），不在 Mission Control 和窗口循环中 | 每个工作区（粘性） | 它显示所在的虚拟桌面 |
 | 键盘 | 键窗口，应用保持非活动 | 活动窗口；在层 shell 的绘制表面上，显示期间独占 | 前台窗口，全局快捷键的按键让它取得 |
 
@@ -595,6 +596,10 @@ mygo.NewWindow(mygo.WindowOptions{
 | Windows | 触摸屏上的滑动（`IsSwipeNavigationEnabled`） | 触摸屏的捏合（`IsPinchZoomEnabled`）；没有 `ICoreWebView2Settings5` 的 WebView2 Runtime 总是缩放 |
 
 WebKitGTK 和 WebView2 默认开启捏合，WebView2 还默认开启滑动：除非页面要求，MyGo 会关闭它们。
+
+### 表单自动填充
+
+WebView2 会记住输入到页面字段里的内容，并在字段聚焦时给出建议。MyGo 会关掉这项（`ICoreWebView2Settings4` 的 `IsGeneralAutofillEnabled`），因为 WKWebView 和 WebKitGTK 不保留表单历史。这个设置属于会话，所以同一个会话里的每个页面都是关着的，窗口页面和 [web view](ui/web-view.md) 页面都一样。没有 Settings4 的 WebView2 Runtime（1.0.902.49 之前）保持它自己的行为，即开启。密码保存保持关闭，这已经是 WebView2 的默认值。
 
 ### 用户的缩放
 

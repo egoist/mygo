@@ -938,6 +938,9 @@ func NewTray(opts TrayOptions) (*Tray, error) {
 		}
 		if len(opts.Icon) > 0 {
 			if err = t.native.SetImage(opts.Icon, opts.IconIsTemplate); err != nil {
+				// The icon is not returned, so nothing could remove it.
+				t.native.Destroy()
+				t.native = nil
 				return
 			}
 		}
@@ -1007,6 +1010,13 @@ func (t *Tray) PopUpMenu() {
 // Bounds returns the position of the icon on screen. macOS shows a menu bar
 // item on each display: Bounds is the one the user last clicked, so a window
 // placed against it, as a flyout, goes on the display the user clicked.
+//
+// Bounds is empty where the icon has no place on screen to report: on
+// Linux, whose panels never say where their icons are, and on Windows for
+// an icon the user keeps in the notification area's overflow while that
+// flyout is closed. An empty Bounds does not mean the icon is gone: MyGo
+// adds every icon again when the notification area restarts, so don't
+// rebuild the tray on it.
 func (t *Tray) Bounds() Rectangle {
 	return onMainValue(func() Rectangle {
 		if t.native == nil {
@@ -1162,6 +1172,8 @@ func NotificationsSupported() bool {
 // which leaves WebView2 out, reports false.
 func WebViewAvailable() bool { return backend().WebViewAvailable() }
 
+var notificationImagesOnce sync.Once
+
 // NewNotification creates a notification; call Show to display it.
 func NewNotification(opts NotificationOptions) *Notification {
 	id := opts.ID
@@ -1171,7 +1183,7 @@ func NewNotification(opts NotificationOptions) *Notification {
 	}
 	opts.Image = slices.Clone(opts.Image)
 	if len(opts.Image) > 0 {
-		linkNotificationImages()
+		notificationImagesOnce.Do(linkNotificationImages)
 	}
 	if opts.Sender != nil {
 		sender := *opts.Sender
