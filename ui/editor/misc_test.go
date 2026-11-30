@@ -63,8 +63,9 @@ func TestSubwordBreakBack(t *testing.T) {
 		c, next rune
 		want    bool
 	}{
-		{'e', 'B', true},  // caseBreak -> caseBreak
+		{'e', 'B', true},  // a lower letter, then an upper one
 		{'B', 'e', false}, // inside a Camel run
+		{'A', 'B', false}, // inside an upper run, as in HTTP
 		{'_', 'a', true},  // after an underscore run
 		{'a', '_', true},  // before one
 		{'_', '_', false}, // inside one
