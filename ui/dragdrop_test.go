@@ -177,6 +177,30 @@ func TestListReorder(t *testing.T) {
 	if len(moves) != 5 || !slices.Equal(moves[4], []int{0, 6}) || items[5] != "b" {
 		t.Errorf("drop below list: moves %v, items %q", moves, items)
 	}
+
+	// Beside the list, as over a sidebar, the rows have no place.
+	items = []string{"a", "b", "c", "d", "e", "f"}
+	moves = nil
+	tt = coreNewTester(func(c *context) {
+		coreRow(c).Fill().Children(func() {
+			coreBox(c).Size(100, 400)
+			coreList(c, &s, len(items), func(i int) {
+				coreText(c, items[i]).Padding(8)
+			}).Grow(1)
+		})
+	}, 300, 400)
+	b, _ = tt.Find("b")
+	e, _ = tt.Find("e")
+	tt.Press(b.X, b.Y+b.H/2)
+	tt.Move(b.X, b.Y)
+	tt.Move(50, e.Y)
+	if tt.rt.drag == nil || tt.rt.drag.over != 0 {
+		t.Errorf("the rows over the sidebar are over %v", tt.rt.drag)
+	}
+	tt.Release(50, e.Y)
+	if len(moves) != 0 {
+		t.Errorf("rows dropped beside the list moved: %v", moves)
+	}
 }
 
 // A list's rows dragged out with DragRows drag the value it makes of them,
