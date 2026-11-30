@@ -97,6 +97,38 @@ func (u *UpdaterModule) SetSource(s UpdateSource) {
 	updateSource.Store(&s)
 }
 
+// customUpdateClient holds a configured client with the updater's redirect
+// policy installed. A nil pointer selects the system-proxy client.
+var customUpdateClient atomic.Pointer[http.Client]
+
+// SetHTTPClient configures the client used by the built-in update feed; nil
+// restores the system-proxy client. The updater still requires HTTPS (except
+// for loopback) and checks redirects before and after the client's policy.
+// It takes a copy of client; its transport controls the response header timeout
+// in place of the default client's timeout. The transport and cookie jar must
+// be safe for concurrent use. It may be called from any goroutine. Like other
+// methods taking net/http types, SetHTTPClient is unavailable in browsers.
+func (u *UpdaterModule) SetHTTPClient(client *http.Client) {
+	if client == nil {
+		customUpdateClient.Store(nil)
+		return
+	}
+	c := *client
+	policy := c.CheckRedirect
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkRedirect(req, via); err != nil {
+			return err
+		}
+		if policy != nil {
+			if err := policy(req, via); err != nil {
+				return err
+			}
+		}
+		return checkRedirect(req, via)
+	}
+	customUpdateClient.Store(&c)
+}
+
 // ErrUpdatesDisabled is returned by Check for builds without updates:
 // development builds, and builds of apps without updates in mygo.config.ts.
 var ErrUpdatesDisabled = errors.New("mygo: updates are not enabled for this build")
@@ -713,15 +745,16 @@ func isUpdateLeftover(name string, pid int) bool {
 }
 
 // httpGet fetches a URL over HTTPS (or plain HTTP from the loopback
-// interface, for tests), through the system's proxy (package netproxy).
+// interface, for tests), through the configured client or the system's proxy
+// (package netproxy).
 // A failure that a moment may mend, as a gateway timing out in front of
 // the store of a release's assets, is tried again (httpRetries).
 //
 // The deadlines of the request are these: the headers must arrive within
-// httpHeaderTimeout, and a body that sends nothing for httpStallTimeout is
-// given up. Without them a connection that the network dropped without a
-// reset holds the caller until the socket times out, which keepalive may
-// never do, and a check in the background has no window to cancel it from
+// httpHeaderTimeout with the default client, and a body that sends nothing
+// for httpStallTimeout is given up. Without them a connection that the network
+// dropped without a reset holds the caller until the socket times out, which
+// keepalive may never do. A background check has no window to cancel it from
 // and keeps the updater from scheduling the next one.
 func httpGet(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 	u, err := url.Parse(rawURL)
@@ -793,6 +826,9 @@ var updateHTTPClient struct {
 }
 
 func httpClient() *http.Client {
+	if client := customUpdateClient.Load(); client != nil {
+		return client
+	}
 	updateHTTPClient.once.Do(func() { updateHTTPClient.client = newHTTPClient() })
 	return updateHTTPClient.client
 }
