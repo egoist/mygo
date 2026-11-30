@@ -531,7 +531,7 @@ func uninstallerSigning(c *Config, tool string) (script string, env []string, er
 		return "", nil, nil
 	}
 	if major, minor := nsisVersion(tool); major < 3 || major == 3 && minor < 8 {
-		return "", nil, fmt.Errorf("signing Uninstall.exe requires NSIS 3.08 or later: %s", tool)
+		return "", nil, fmt.Errorf("signing Uninstall.exe needs NSIS 3.08 or later, not %s: update NSIS", tool)
 	}
 	self, err := os.Executable()
 	if err != nil {
