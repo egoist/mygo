@@ -64,6 +64,7 @@ type window struct {
 
 	minW, minH, maxW, maxH int // DIPs
 	aspect                 float64
+	sizing                 func(r *rect, edge uint32) // set by SetAspectRatio, so only apps that call it link the aspect math
 	movable, closable      bool
 	frameless              bool
 	hiddenTitleBar         bool        // a TitleBarStyle that hides the caption
@@ -624,9 +625,9 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		return 0, true
 	case wmSizing:
-		if w.aspect > 0 {
-			w.sizingAspect((*rect)(native(lp)), uint32(wp))
-			return 0, true
+		if w.aspect > 0 && w.sizing != nil {
+			w.sizing((*rect)(native(lp)), uint32(wp))
+			return 1, true // TRUE: processed
 		}
 	case wmDpiChanged:
 		r := (*rect)(native(lp))
@@ -1077,7 +1078,13 @@ func (w *window) ContentBounds() platform.Rect {
 
 func (w *window) SetMinimumSize(s platform.Size) { w.minW, w.minH = s.Width, s.Height }
 func (w *window) SetMaximumSize(s platform.Size) { w.maxW, w.maxH = s.Width, s.Height }
-func (w *window) SetAspectRatio(ratio float64)   { w.aspect = ratio }
+
+func (w *window) SetAspectRatio(ratio float64) {
+	w.aspect = ratio
+	if w.sizing == nil {
+		w.sizing = w.sizingAspect
+	}
+}
 
 func (w *window) setStyle(bits uint32, on bool) {
 	style := windowLong(w.hwnd, gwlStyle)
