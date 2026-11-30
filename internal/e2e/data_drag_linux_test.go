@@ -29,16 +29,7 @@ func gtkPressSource(t *testing.T, w *mygo.Window) {
 	}
 	eventually(t, "the source pointer press", func() bool {
 		ready := false
-		mygo.RunOnMain(func() {
-			ready = linux.TestDataDragReady(w.NativeHandle())
-			if !ready {
-				// A previous drag's X11 grab can outlive its result.
-				// Retry the press until the source receives it.
-				linux.TestPressButton(false)
-				linux.TestMoveSurfacePointer(w.NativeHandle(), 30, 30)
-				linux.TestPressButton(true)
-			}
-		})
+		mygo.RunOnMain(func() { ready = linux.TestDataDragReady(w.NativeHandle()) })
 		return ready
 	})
 }
@@ -151,9 +142,38 @@ func TestNativeGTKDataDrag(t *testing.T) {
 	}
 }
 
+// gtkFileDragSource waits for the source to receive regular pointer
+// motion before pressing. The preceding native drag can still own the
+// X11 grab when its result arrives.
+func gtkFileDragSource(t *testing.T) (*mygo.Window, func()) {
+	t.Helper()
+	var pointerOver atomic.Bool
+	w := newWindow(t, mygo.WindowOptions{Title: "GTK file source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) {
+		pointerOver.Store(ui.Box(c).Fill().Hovered())
+	})})
+	return w, func() {
+		eventually(t, "the source window to show", w.IsVisible)
+		attempt := 0
+		eventually(t, "pointer motion reaching the source", func() bool {
+			if pointerOver.Load() {
+				return true
+			}
+			var supported bool
+			x := float64(30 + attempt%2)
+			mygo.RunOnMain(func() { supported = linux.TestMoveSurfacePointer(w.NativeHandle(), x, 30) })
+			if !supported {
+				t.Skip("GTK drag tracking needs X11 and XTEST")
+			}
+			attempt++
+			return false
+		})
+		gtkPressSource(t, w)
+	}
+}
+
 func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
 	var over, ready atomic.Bool
-	source := newWindow(t, mygo.WindowOptions{Title: "GTK file source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) { ui.Box(c).Fill() })})
+	source, press := gtkFileDragSource(t)
 	target := newWindow(t, mygo.WindowOptions{Title: "GTK file hover", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) {
 		over.Store(ui.Box(c).Fill().FileDragHover())
 		ready.Store(true)
@@ -162,7 +182,7 @@ func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
 		mygo.RunOnMain(func() { linux.TestCancelDataDrag(source.NativeHandle()); linux.TestPressButton(false) })
 	})
 	eventually(t, "the passive destination to show", func() bool { return ready.Load() && target.IsVisible() })
-	gtkPressSource(t, source)
+	press()
 	var reads atomic.Int32
 	data := transfer.New(transfer.NewItem(transfer.Lazy(transfer.URIList, func() ([]byte, error) {
 		reads.Add(1)
@@ -196,7 +216,7 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 	var shown, over, ready atomic.Bool
 	var deliveries atomic.Int32
 	dropped := make(chan []string, 1)
-	source := newWindow(t, mygo.WindowOptions{Title: "GTK file source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) { ui.Box(c).Fill() })})
+	source, press := gtkFileDragSource(t)
 	target := newWindow(t, mygo.WindowOptions{Title: "GTK file drawer", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) {
 		drawer := ui.Column(c).Size(12, 160)
 		visible := drawer.FileDragHover()
@@ -218,7 +238,7 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 		mygo.RunOnMain(func() { linux.TestCancelDataDrag(source.NativeHandle()); linux.TestPressButton(false) })
 	})
 	eventually(t, "the drawer window to show", func() bool { return ready.Load() && target.IsVisible() })
-	gtkPressSource(t, source)
+	press()
 	path := filepath.Join(t.TempDir(), "example.txt")
 	data, err := transfer.FileData(path)
 	if err != nil {

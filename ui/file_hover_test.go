@@ -198,3 +198,29 @@ func TestFileDragHoverFollowsContentZoom(t *testing.T) {
 		t.Fatal("zooming the box under the stationary drag did not restore hover")
 	}
 }
+
+func TestFileDragHoverDoesNotResumeAnUntrackedDrag(t *testing.T) {
+	observing := true
+	var hovered bool
+	tt := NewTester(func(c *Context) {
+		box := Box(c).Fill()
+		if observing {
+			hovered = box.FileDragHover()
+		}
+	}, 100, 100)
+
+	observing = false
+	tt.Frame()
+	drag := &platform.DataDragEvent{HasFiles: true}
+	if tt.send2(platform.SurfaceEvent{Kind: platform.DataDragOver, X: 30, Y: 30, Drag: drag}) || drag.TrackHover {
+		t.Fatal("a file offer was accepted or tracked without an observer")
+	}
+	// The desktop window handler can also forward the legacy file event.
+	// With neither an observer nor a destination, GTK can omit drag-leave.
+	tt.DragFiles(30, 30)
+	observing = true
+	tt.Frame()
+	if hovered {
+		t.Fatal("the new observer picked up a drag for which leave was not tracked")
+	}
+}

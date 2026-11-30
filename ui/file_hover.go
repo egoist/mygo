@@ -27,11 +27,8 @@ func (h *fileHoverState) observe(e *node) bool {
 		clear(h.observers)
 		h.frame, h.pass = rt.frame, rt.pass
 	}
-	if e.IsDisabled() {
-		return false
-	}
 	h.observers[e.id] = struct{}{}
-	return slices.Contains(h.over, e.id)
+	return !e.IsDisabled() && slices.Contains(h.over, e.id)
 }
 
 type fileHoverState struct {
@@ -51,11 +48,13 @@ func (h *fileHoverState) update(rt *engine, kind platform.SurfaceEventKind, x, y
 	switch kind {
 	case platform.FileDragOver, platform.DataDragOver:
 		h.x, h.y = x*zoom, y*zoom
-		h.active = x >= 0 && y >= 0
+		// An unobserved drag may never deliver a leave on GTK. Avoid
+		// reviving that position if an observer is built later.
+		h.active = built && x >= 0 && y >= 0
 		if kind == platform.DataDragOver {
 			h.active = h.active && drag != nil && (drag.HasFiles || slices.Contains(drag.Offer.Formats, transfer.FileList))
 			if drag != nil {
-				drag.TrackHover = h.active && built
+				drag.TrackHover = h.active
 			}
 		}
 	case platform.SurfaceFrame:
