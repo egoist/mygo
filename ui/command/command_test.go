@@ -172,6 +172,21 @@ func TestItemsDoNotScroll(t *testing.T) {
 	if s.scroll.Y != before {
 		t.Fatalf("items moved the scroll from %v to %v", before, s.scroll.Y)
 	}
+	// An item inserted above the choice moves its index, not the choice.
+	items = append([]Item{{ID: "new", Title: "Command new"}}, items...)
+	tt.Frame()
+	if got := s.items[s.matches[s.selected].index].ID; got != "0" {
+		t.Fatalf("the choice moved to %q", got)
+	}
+	if s.scroll.Y != before {
+		t.Fatalf("an insert above the choice moved the scroll from %v to %v", before, s.scroll.Y)
+	}
+	// Removing the chosen item scrolls to the new choice.
+	items = slices.DeleteFunc(items, func(it Item) bool { return it.ID == "0" })
+	tt.Frame()
+	if s.scroll.Y >= before {
+		t.Fatalf("removing the chosen item left the scroll at %v", s.scroll.Y)
+	}
 }
 
 func TestFuzzyWordStarts(t *testing.T) {

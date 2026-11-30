@@ -214,7 +214,6 @@ func (s *State) refresh(items []Item, force bool) {
 	if !force && !changed && !queryChanged {
 		return
 	}
-	prev := s.selected
 	selected := ""
 	if !force && !queryChanged && s.selected >= 0 && s.selected < len(s.matches) {
 		selected = s.items[s.matches[s.selected].index].ID
@@ -261,8 +260,9 @@ func (s *State) refresh(items []Item, force bool) {
 		}
 	}
 	// Scroll only when the choice itself moves, not when items arrive while
-	// the user is reading another part of the list.
-	if s.selected != prev || force || queryChanged {
+	// the user is reading another part of the list, nor when an item
+	// inserted or removed above it only moves its index.
+	if force || queryChanged || selected == "" || s.selected < 0 || s.items[s.matches[s.selected].index].ID != selected {
 		s.focus = true
 	}
 }
