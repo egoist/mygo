@@ -1,14 +1,18 @@
 package editor
 
 import (
+	"fmt"
+	"image/color"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/diff"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -274,6 +278,177 @@ func TestDiffViewerLineSelection(t *testing.T) {
 	}
 }
 
+// Dragging over the numbers of lines selects the lines it goes over,
+// from the one pressed, back above it too, and reports each change.
+func TestDiffViewerLineSelectionDrag(t *testing.T) {
+	var got []DiffLineRange
+	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nB\nC\nD\ne\n"), Layout: DiffSplit, ExpandUnchanged: true,
+		LineSelection: true, OnLineSelection: func(r DiffLineRange) { got = append(got, r) }}
+	// What the app sees of the drag as it builds each frame.
+	dragging := false
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill(); dragging = d.DraggingLines() }, 800, 400)
+	tt.Frame()
+	ed := &d.eds[1]
+	mid := func(line int) float32 {
+		return float32(ed.view.heights.geometry(line).rows-ed.scrollY) + ed.view.lineHeight/2
+	}
+	x := ed.r.X + ed.gutterW - 8
+	tt.Press(x, mid(2))
+	tt.Move(x, mid(4))
+	if r, ok := d.SelectedLines(); !ok || r != (DiffLineRange{DiffNew, 2, 4}) {
+		t.Fatalf("dragged down to %+v %v, want new lines 2 to 4", r, ok)
+	}
+	if !dragging {
+		t.Fatal("DraggingLines is false while the drag is held")
+	}
+	tt.Move(x, mid(0))
+	tt.Release(x, mid(0))
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffNew, 0, 2}) {
+		t.Fatalf("dragged back up to %+v, want new lines 0 to 2", r)
+	}
+	if dragging {
+		t.Fatal("the frame of the release still sees DraggingLines")
+	}
+	if want := []DiffLineRange{{DiffNew, 2, 2}, {DiffNew, 2, 4}, {DiffNew, 0, 2}}; !slices.Equal(got, want) {
+		t.Fatalf("reported %+v, want %+v", got, want)
+	}
+	// The pointer moving after the release selects nothing more.
+	tt.Move(x, mid(4))
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffNew, 0, 2}) {
+		t.Fatalf("a move after the release selected %+v", r)
+	}
+	// The old side's numbers drag the same way.
+	old := &d.eds[0]
+	tt.Press(old.r.X+old.gutterW-8, mid(1))
+	tt.Move(old.r.X+old.gutterW-8, mid(3))
+	tt.Release(old.r.X+old.gutterW-8, mid(3))
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffOld, 1, 3}) {
+		t.Fatalf("old side dragged to %+v, want old lines 1 to 3", r)
+	}
+}
+
+// Shift-click moves an end, and a drag from there keeps the other end.
+func TestDiffViewerLineSelectionShiftDrag(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\nf\n"), New: NewBuffer("A\nB\nC\nD\nE\nF\n"), Layout: DiffSplit, ExpandUnchanged: true, LineSelection: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 400)
+	tt.Frame()
+	ed := &d.eds[1]
+	mid := func(line int) float32 {
+		return float32(ed.view.heights.geometry(line).rows-ed.scrollY) + ed.view.lineHeight/2
+	}
+	x := ed.r.X + ed.gutterW - 8
+	tt.ClickAt(x, mid(2))
+	// The editor's own events, as the tester presses with no modifiers.
+	shiftDrag := func(from, to int) {
+		lx := ed.gutterW - 8
+		ed.input(ui.InputEvent{Kind: ui.InputPointerDown, X: lx, Y: mid(from), Mods: ui.Shift, Clicks: 1})
+		ed.input(ui.InputEvent{Kind: ui.InputPointerMove, X: lx, Y: mid(to)})
+		ed.input(ui.InputEvent{Kind: ui.InputPointerUp, X: lx, Y: mid(to)})
+	}
+	shiftDrag(4, 5)
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffNew, 2, 5}) {
+		t.Fatalf("selected %+v, want new lines 2 to 5", r)
+	}
+	shiftDrag(0, 3)
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffNew, 3, 5}) {
+		t.Fatalf("selected %+v, want new lines 3 to 5", r)
+	}
+}
+
+// A unified view's deleted lines show their selection as the lines of
+// the text do: their background and gutter tinted.
+func TestDiffViewerLineSelectionPaintsDeleted(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nX\nY\ne\n"), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 600, 400)
+	tt.Frame()
+	ed := &d.eds[1]
+	lh := ed.view.lineHeight
+	top := float32(ed.view.heights.geometry(1).top - ed.scrollY)
+	// The colors of old line i's text, past its characters, and gutter.
+	colors := func(i int) (text, gutter color.RGBA) {
+		img := tt.Image()
+		s := float32(img.Bounds().Dx()) / 600
+		y := int((top + lh*(float32(i-1)+0.5)) * s)
+		return img.RGBAAt(int(400*s), y), img.RGBAAt(int(4*s)+int(8*s), y)
+	}
+	t1, g1 := colors(1)
+	t2, g2 := colors(2)
+	if t1 != t2 || g1 != g2 {
+		t.Fatalf("unselected deleted lines differ: %v %v, %v %v", t1, g1, t2, g2)
+	}
+	tt.ClickAt(ed.gutterW-8, top+lh/2) // old line 1, "b"
+	if r, ok := d.SelectedLines(); !ok || r != (DiffLineRange{DiffOld, 1, 1}) {
+		t.Fatalf("selected %+v %v, want old line 1", r, ok)
+	}
+	s1, sg1 := colors(1)
+	if s1 == t1 || sg1 == g1 {
+		t.Fatalf("selected deleted line painted %v %v, as unselected %v %v", s1, sg1, t1, g1)
+	}
+	if c, g := colors(2); c != t2 || g != g2 {
+		t.Fatalf("the line below changed to %v %v", c, g)
+	}
+}
+
+// In a unified view a drag from a deleted line selects the deleted lines
+// it goes over, and the added lines below them leave the selection be.
+func TestDiffViewerLineSelectionDragDeleted(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\ne\n"), New: NewBuffer("a\nX\nY\ne\n"), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 600, 400)
+	tt.Frame()
+	ed := &d.eds[1]
+	above, _ := ed.view.heights.blocksOf(1)
+	if len(above) == 0 || above[0].kind != blockDeleted {
+		t.Fatalf("no deleted block: %+v", above)
+	}
+	lh := ed.view.lineHeight
+	top := float32(ed.view.heights.geometry(1).top - ed.scrollY)
+	x := ed.gutterW - 8
+	tt.Press(x, top+lh/2)  // old line 1, "b"
+	tt.Move(x, top+lh*2.5) // old line 3, "d"
+	if r, ok := d.SelectedLines(); !ok || r != (DiffLineRange{DiffOld, 1, 3}) {
+		t.Fatalf("dragged to %+v %v, want old lines 1 to 3", r, ok)
+	}
+	tt.Move(x, float32(ed.view.heights.geometry(2).rows-ed.scrollY)+lh/2) // new line 2, "Y"
+	tt.Release(x, float32(ed.view.heights.geometry(2).rows-ed.scrollY)+lh/2)
+	if r, _ := d.SelectedLines(); r != (DiffLineRange{DiffOld, 1, 3}) {
+		t.Fatalf("an added line changed the selection to %+v", r)
+	}
+}
+
+// A drag held below the view scrolls it and selects the lines that come
+// into view, and only up and down.
+func TestDiffViewerLineSelectionDragAutoscroll(t *testing.T) {
+	var old, nw strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&old, "line %d %s\n", i, strings.Repeat("x", 200))
+		if i == 100 {
+			fmt.Fprintf(&nw, "changed %s\n", strings.Repeat("x", 200))
+			continue
+		}
+		fmt.Fprintf(&nw, "line %d %s\n", i, strings.Repeat("x", 200))
+	}
+	d := &DiffState{Old: NewBuffer(old.String()), New: NewBuffer(nw.String()), Layout: DiffUnified, ExpandUnchanged: true, LineSelection: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 600, 300)
+	tt.Frame()
+	ed := &d.eds[1]
+	ed.scrollX = 40
+	y := float32(ed.view.heights.geometry(0).rows-ed.scrollY) + ed.view.lineHeight/2
+	x := ed.gutterW - 8
+	tt.Press(x, y)
+	tt.Move(x, 340)
+	tt.Advance(time.Second)
+	tt.Release(x, 340)
+	if ed.scrollY <= 0 {
+		t.Fatal("holding the drag below the view did not scroll")
+	}
+	if ed.scrollX != 40 {
+		t.Fatalf("the drag scrolled sideways to %v", ed.scrollX)
+	}
+	if r, _ := d.SelectedLines(); r.Side != DiffNew || r.Start != 0 || r.End < 20 {
+		t.Fatalf("selected %+v, want new lines from 0 past the first view", r)
+	}
+}
+
 // A press on the divider focuses it where the user scrolled the page: a
 // diff the page's scroll view cuts stays put.
 func TestDiffDividerPressKeepsThePageScroll(t *testing.T) {
@@ -503,6 +678,137 @@ func TestDiffScrollsOverSeparator(t *testing.T) {
 	}
 }
 
+// A diff's find matches the lines it shows: the lines a gap collapses
+// hold no matches, and the matches come and go as the user expands and
+// collapses the gaps, in both layouts.
+func TestDiffFindMatchesTheShownLines(t *testing.T) {
+	var a []string
+	for i := range 600 {
+		a = append(a, "line "+strconv.Itoa(i))
+	}
+	b := append([]string(nil), a...)
+	b[0] = "changed"
+	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n"))}
+		d.Layout = layout
+		tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+		tt.Frame()
+		tt.Frame()
+		d.Find("line 500")
+		tt.Frame()
+		if ed := &d.eds[1]; len(ed.find.matches) != 0 {
+			t.Fatalf("%v: matches in the collapsed lines: %v", layout, ed.find.matches)
+		}
+		d.ExpandAll()
+		tt.Frame()
+		tt.Frame()
+		ed := &d.eds[1]
+		if len(ed.find.matches) == 0 || ed.find.matches[0].start != ed.view.text.LineStart(500) {
+			t.Fatalf("%v: no match in the lines the expand shows: %v", layout, ed.find.matches)
+		}
+		d.CollapseAll()
+		tt.Frame()
+		tt.Frame()
+		if ed := &d.eds[1]; len(ed.find.matches) != 0 {
+			t.Fatalf("%v: matches stayed over the collapsed lines: %v", layout, ed.find.matches)
+		}
+		// The shown lines keep matching: the change, in view from the start.
+		d.Find("changed")
+		tt.Frame()
+		if ed := &d.eds[1]; len(ed.find.matches) != 1 {
+			t.Fatalf("%v: the shown change matched %v, want once", layout, ed.find.matches)
+		}
+		// A regular expression's anchors hold at the shown lines' own
+		// ends: three line starts hold "line", one line ends in "3", and
+		// the collapsed lines' worth of both hold nothing.
+		d.eds[1].find.regex = true
+		d.Find(`^line`)
+		tt.Frame()
+		ed = &d.eds[1]
+		if len(ed.find.matches) != 3 || ed.find.matches[0].start != ed.view.text.LineStart(1) {
+			t.Fatalf("%v: ^line matched %v, want the three shown line starts", layout, ed.find.matches)
+		}
+		d.Find(`3$`)
+		tt.Frame()
+		if ed := &d.eds[1]; len(ed.find.matches) != 1 {
+			t.Fatalf("%v: 3$ matched %v, want the shown line's own end", layout, ed.find.matches)
+		}
+		d.Find(`a*`)
+		tt.Frame()
+		// a* holds the one a of "changed" and skips its empties.
+		ed = &d.eds[1]
+		if len(ed.find.matches) != 1 || ed.find.matches[0].start != ed.view.text.LineStart(0)+2 {
+			t.Fatalf("%v: a* matched %v, want the shown change's a", layout, ed.find.matches)
+		}
+		d.Find(`\bline\b`)
+		tt.Frame()
+		// \b holds at the line ends: three whole words of line.
+		if len(ed.find.matches) != 3 {
+			t.Fatalf("%v: \\bline\\b matched %v, want the three shown lines", layout, ed.find.matches)
+		}
+	}
+	// The old side finds by its own hidden lines: the same query over the
+	// same gap of its text (split).
+	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n"))}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	tt.Frame()
+	tt.Frame()
+	d.oldActive = true
+	d.Find("line 500")
+	tt.Frame()
+	if ed := d.editorOf(DiffOld); len(ed.find.matches) != 0 {
+		t.Fatalf("the old side matched the collapsed lines: %v", ed.find.matches)
+	}
+	d.ExpandAll()
+	tt.Frame()
+	tt.Frame()
+	if ed := d.editorOf(DiffOld); len(ed.find.matches) == 0 {
+		t.Fatal("the old side found nothing in the lines the expand shows")
+	}
+}
+
+// Typing in a shown line of an editable diff, with gaps before and after
+// it, searches the touched lines by their own: no panic, and the matches
+// are those of a search of the whole text.
+func TestDiffSearchLinesOfAnEdit(t *testing.T) {
+	var a []string
+	for i := range 600 {
+		a = append(a, "line "+strconv.Itoa(i))
+	}
+	b := append([]string(nil), a...)
+	b[300] = "changed"
+	d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Editable: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	tt.Frame()
+	tt.Frame()
+	d.Find("line 30")
+	tt.Frame()
+	// Type in a shown line: 301, a line of context the gaps leave shown
+	// before and after.
+	off := d.eds[1].view.text.LineStart(301)
+	d.New.Edit(Edit{Start: off, End: off + 1, Text: "x"})
+	tt.Frame()
+	ed := &d.eds[1]
+	f := &ed.find
+	// Searching only the lines the edit touched (searchLines) holds the
+	// same matches as the whole text has: the edited line is dirty, of
+	// the version the view is at, and the gaps around it lie past the
+	// line's window — the path where the hidden spans search a slice of
+	// the text.
+	f.version = ed.view.version
+	f.hiddenVer = ed.o.decor.(*diffSide).hideV
+	f.dirty = []lineSpan{{301, 302}}
+	tt.Frame()
+	got := slices.Clone(f.matches)
+	// The matches are those of a search of the whole text. The edit also
+	// widens the hunk around it, and the context's own matches with it.
+	f.stale = true
+	tt.Frame()
+	if !slices.Equal(got, f.matches) {
+		t.Fatalf("the touched lines matched %v, a full search %v", got, f.matches)
+	}
+}
+
 // A filler's stripes are those in sight, however high it is, at -45°
 // every 8 DIPs from its bottom-left corner, which they keep to as it
 // scrolls.
@@ -562,6 +868,7 @@ func TestDiffViewerFillerHatched(t *testing.T) {
 	nw.WriteString("z\n")
 	d := &DiffState{Old: NewBuffer("a\nz\n"), New: NewBuffer(nw.String()), Layout: DiffSplit}
 	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 900, 500)
+	waitCompared(t, tt, d)
 	tt.SetScale(2)
 	tt.Frame()
 	ed := &d.eds[0]
@@ -819,6 +1126,161 @@ func TestDiffLineTop(t *testing.T) {
 		}
 		if got, want := d.LineTop(DiffOld, len(a)), d.LineTop(DiffNew, len(b)); got != want {
 			t.Errorf("layout %v: the old side ends at %v, the new at %v", layout, got, want)
+		}
+	}
+}
+
+// A file added or deleted has an empty side, which shows no line: the diff
+// is as high as the other side's lines, which LineTop of either side's
+// count of lines tells, 0 for the empty one.
+func TestDiffEmptySideShowsNoLine(t *testing.T) {
+	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+		for _, text := range []string{"a\nb\nc\n", "a\nb\nc"} {
+			for _, deleted := range []bool{true, false} {
+				d := &DiffState{Old: NewBuffer(text), New: NewBuffer(""), Layout: layout, FitContent: true}
+				oldN, newN := 3, 0
+				what := "deleted"
+				if !deleted {
+					d.Old, d.New = NewBuffer(""), NewBuffer(text)
+					oldN, newN = 0, 3
+					what = "added"
+				}
+				tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).FillWidth() }, 800, 600)
+				tt.Frame()
+				tt.Frame()
+				want := 3 * float64(d.eds[1].view.lineHeight)
+				if got := d.ViewportHeight(); got != want {
+					t.Errorf("layout %v, %q %s: the diff is %v high, want %v", layout, text, what, got, want)
+				}
+				if a, b := d.LineTop(DiffOld, oldN), d.LineTop(DiffNew, newN); a != want || b != want {
+					t.Errorf("layout %v, %q %s: the old side ends at %v, the new at %v, want %v", layout, text, what, a, b, want)
+				}
+				// As a minimap takes the height, from the buffer's lines.
+				if a, b := d.LineTop(DiffOld, d.Old.LineCount()), d.LineTop(DiffNew, d.New.LineCount()); a != want || b != want {
+					t.Errorf("layout %v, %q %s: past the buffers' lines, the old side at %v, the new at %v, want %v", layout, text, what, a, b, want)
+				}
+			}
+		}
+	}
+}
+
+// Each line of a file deleted is at its own top, as what an app shows by a
+// line is placed: in a unified view, among the deleted lines above the
+// empty text's hidden line, whether the texts are compared or a patch
+// shows them under its hunk's header.
+func TestDiffDeletedFileLineTop(t *testing.T) {
+	patch, err := ParsePatch("diff --git a/x.go b/x.go\ndeleted file mode 100644\n--- a/x.go\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n-b\n-c\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+		for _, fromPatch := range []bool{false, true} {
+			d, top := &DiffState{Old: NewBuffer("a\nb\nc\n"), Layout: layout}, 0.0
+			if fromPatch {
+				d.SetPatch(patch[0])
+				top = diffSeparatorHeight
+			}
+			tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+			tt.Frame()
+			tt.Frame()
+			lh := float64(d.eds[1].view.lineHeight)
+			for line := range 3 {
+				if got, want := d.LineTop(DiffOld, line), top+float64(line)*lh; got != want {
+					t.Errorf("layout %v, patch %v: deleted line %d at %v, want %v", layout, fromPatch, line, got, want)
+				}
+			}
+		}
+	}
+}
+
+// A file of one empty line, added or deleted, shows that line, numbered 1,
+// as git does, whether its texts are compared or a patch shows it: the
+// patch's text of it is as empty as one with no line, but has the line.
+func TestDiffOneEmptyLine(t *testing.T) {
+	added, err := ParsePatch("diff --git a/x b/x\nnew file mode 100644\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := ParsePatch("diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		old, new string
+		patch    []FilePatch
+		role     ui.Role
+		number   [2]string // read in a split view, and in a unified one
+	}{
+		{"added", "", "\n", nil, ui.RoleInsertion, [2]string{"Line 1", "Line 1"}},
+		{"added patch", "", "", added, ui.RoleInsertion, [2]string{"Line 1", "Line 1"}},
+		{"deleted", "\n", "", nil, ui.RoleDeletion, [2]string{"Line 1", "Old line 1"}},
+		{"deleted patch", "", "", deleted, ui.RoleDeletion, [2]string{"Line 1", "Old line 1"}},
+	} {
+		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+			d, top := &DiffState{Old: NewBuffer(c.old), New: NewBuffer(c.new), Layout: layout, FitContent: true}, 0.0
+			if c.patch != nil {
+				d.SetPatch(c.patch[0])
+				top = diffSeparatorHeight
+			}
+			tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).FillWidth() }, 800, 600)
+			tt.Frame()
+			tt.Frame()
+			lh := float64(d.eds[1].view.lineHeight)
+			if a, b := d.LineTop(DiffOld, d.Old.LineCount()), d.LineTop(DiffNew, d.New.LineCount()); a != top+lh || b != top+lh {
+				t.Errorf("%s, layout %v: the old side ends at %v, the new at %v, want %v", c.name, layout, a, b, top+lh)
+			}
+			line, ok := tt.AccessByRole(c.role, "")
+			if !ok || line.Description != c.number[layout] || float64(line.Bounds.Y) != top || float64(line.Bounds.H) != lh {
+				t.Errorf("%s, layout %v: the line is read %q at %+v (%v), want %q at %v", c.name, layout, line.Description, line.Bounds, ok, c.number[layout], top)
+			}
+		}
+	}
+}
+
+// A patch's empty line with lines added around it stands across from the
+// same line of the new text in a split view.
+func TestDiffSplitAlignsAPatchsEmptyLine(t *testing.T) {
+	p, err := ParsePatch("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,3 @@\n+before\n \n+after\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &DiffState{}
+	d.SetPatch(p[0])
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	tt.Frame()
+	tt.Frame()
+	if a, b := d.LineTop(DiffOld, 0), d.LineTop(DiffNew, 1); a != b || b <= diffSeparatorHeight {
+		t.Errorf("the empty line at %v on the old side, at %v on the new", a, b)
+	}
+}
+
+// A patch's texts that Revert or Accept edits are compared as any texts:
+// an empty one has no line, on either side, though the patch's had one.
+func TestDiffPatchEditedToEmpty(t *testing.T) {
+	for _, c := range []struct {
+		name, patch string
+		edit        func(d *DiffState)
+	}{
+		{"reverted", "@@ -0,0 +1 @@\n+x\n", func(d *DiffState) { d.Revert(0) }},
+		{"reverted to a blank line", "@@ -1 +1 @@\n-\n+x\n", func(d *DiffState) { d.Revert(0) }},
+		{"accepted", "@@ -1 +1 @@\n-x\n+\n", func(d *DiffState) { d.Accept(0) }},
+	} {
+		p, err := ParsePatch("diff --git a/x b/x\n--- a/x\n+++ b/x\n" + c.patch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+			d := &DiffState{Layout: layout, FitContent: true}
+			d.SetPatch(p[0])
+			tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).FillWidth() }, 800, 600)
+			tt.Frame()
+			c.edit(d)
+			tt.Frame()
+			tt.Frame()
+			if a, b := d.LineTop(DiffOld, 1), d.LineTop(DiffNew, 1); d.Old.Len()+d.New.Len() != 0 || a != diffSeparatorHeight || b != diffSeparatorHeight {
+				t.Errorf("%s, layout %v: to %q and %q, the old side ends at %v, the new at %v, want both at %v", c.name, layout, d.Old.String(), d.New.String(), a, b, diffSeparatorHeight)
+			}
 		}
 	}
 }
@@ -1097,6 +1559,41 @@ func TestDiffSplitDrag(t *testing.T) {
 	}
 }
 
+// The line between the sides crosses the separators, which span both:
+// it is drawn over them, and dragged from over them as from over the
+// lines.
+func TestDiffSplitLineCrossesSeparators(t *testing.T) {
+	var old strings.Builder
+	for i := range 40 {
+		old.WriteString("line " + strconv.Itoa(i) + "\n")
+	}
+	nw := strings.Replace(strings.Replace(old.String(), "line 2\n", "line two\n", 1), "line 37\n", "line thirty-seven\n", 1)
+	d := &DiffState{Old: NewBuffer(old.String()), New: NewBuffer(nw), Layout: DiffSplit}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 901, 600)
+	waitCompared(t, tt, d)
+	var sep ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleGroup && strings.HasSuffix(a.Name, "unmodified lines") {
+			sep = a
+		}
+	}
+	if sep.Bounds.H == 0 {
+		t.Fatalf("no separator in %q", tt.Texts())
+	}
+	img := tt.Image()
+	line := img.RGBAAt(450, int(d.eds[0].r.Y+d.eds[0].view.lineHeight/2))
+	y := sep.Bounds.Y + sep.Bounds.H/2
+	if got := img.RGBAAt(450, int(y)); got != line {
+		t.Fatalf("over the separator the line is drawn %v, over the lines %v", got, line)
+	}
+	tt.Press(450.5, y)
+	tt.Move(540.5, y)
+	tt.Release(540.5, y)
+	if d.SplitPercent != 60 {
+		t.Fatalf("dragged from over the separator to 540 of 900 DIPs, SplitPercent is %v", d.SplitPercent)
+	}
+}
+
 // Tab goes from the old side to the line between the sides and on to the
 // new side, and the arrows move the line.
 func TestDiffSplitKeys(t *testing.T) {
@@ -1210,12 +1707,40 @@ func TestDiffSplitHeaderKeepsToOldSide(t *testing.T) {
 	tt.Move(0, 200)
 	tt.Release(0, 200)
 	tt.Frame()
-	old, _, _ := sideWidths(d)
+	old, _, newX := sideWidths(d)
 	if old > 200 {
 		t.Fatalf("dragged to the left edge, the old side is %v wide", old)
 	}
-	if r := headerBox(tt); r.X+r.W > old {
-		t.Fatalf("the header's text spans %v to %v, past the old side's right edge at %v", r.X, r.X+r.W, old)
+	sep, ok := tt.AccessByRole(ui.RoleGroup, header)
+	if !ok {
+		t.Fatalf("no separator %q in %q", header, tt.Texts())
+	}
+	img := tt.Image()
+	s := float32(img.Bounds().Dx()) / 901
+	barMidY := int((sep.Bounds.Y + sep.Bounds.H/2) * s)
+	barBg := img.RGBAAt(int((sep.Bounds.X+sep.Bounds.W-20)*s), barMidY)
+	edBg := img.RGBAAt(int((newX+20)*s), int((sep.Bounds.Y+sep.Bounds.H+10)*s))
+	if barBg == edBg {
+		t.Fatalf("the header bar does not span the new side: bar=%v, editor=%v", barBg, edBg)
+	}
+	y0, y1 := int((sep.Bounds.Y+6)*s), int((sep.Bounds.Y+sep.Bounds.H-6)*s)
+	oldInk := false
+	for py := y0; py < y1; py++ {
+		for px := int(6 * s); px < int(old*s); px++ {
+			if img.RGBAAt(px, py) != barBg {
+				oldInk = true
+				break
+			}
+		}
+		for px := int((newX + 1) * s); px < int((sep.Bounds.X+sep.Bounds.W-12)*s); px++ {
+			if got := img.RGBAAt(px, py); got != barBg {
+				t.Fatalf("the header's text drew at (%v, %v) past the old side's right edge %v: %v != %v",
+					float32(px)/s, float32(py)/s, old, got, barBg)
+			}
+		}
+	}
+	if !oldInk {
+		t.Fatal("the header's text drew nothing on the old side")
 	}
 
 	// Unified, nothing cuts it: it is as wide as in a view twice as wide.
@@ -1424,5 +1949,216 @@ func TestDiffViewForgetsDeletedLines(t *testing.T) {
 	}
 	if n := len(ov.shaped.cur) + len(ov.shaped.prev); n > 600 {
 		t.Errorf("%d shaped rows of 2,000 deleted lines still kept", n)
+	}
+}
+
+// largeDiffTexts returns texts of n lines each, past what is compared on
+// the main thread, every 50th line changed.
+func largeDiffTexts(n int) (string, string) {
+	var a, b strings.Builder
+	for i := range n {
+		line := "\tvalue := compute(" + strconv.Itoa(i) + ")\n"
+		a.WriteString(line)
+		if i%50 == 7 {
+			line = "\tvalue := computeAgain(" + strconv.Itoa(i) + ")\n"
+		}
+		b.WriteString(line)
+	}
+	return a.String(), b.String()
+}
+
+// holdDiffs keeps the comparisons started off the main thread, for the
+// test to run when it chooses.
+func holdDiffs(t *testing.T) *[]func() {
+	var jobs []func()
+	prev := startDiff
+	startDiff = func(job func()) { jobs = append(jobs, job) }
+	t.Cleanup(func() { startDiff = prev })
+	return &jobs
+}
+
+// waitCompared waits for a comparison of d off the main thread to be
+// done and the window to draw it.
+func waitCompared(t *testing.T, tt *ui.Tester, d *DiffState) {
+	t.Helper()
+	for d.Comparing() {
+		wait.Until(t, "the window to draw again after the comparison", tt.FramePending)
+		tt.Frame()
+	}
+}
+
+// syncHunks returns the hunks of old and nw compared on the spot, as
+// with no window.
+func syncHunks(old, nw string, editable bool) []DiffHunk {
+	return (&DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Editable: editable}).Hunks()
+}
+
+// A large diff is compared off the main thread: its first frame shows the
+// texts without changes, and the window draws again with them once the
+// comparison is done (#1812).
+func TestDiffLargeComparesOffMainThread(t *testing.T) {
+	jobs := holdDiffs(t)
+	old, nw := largeDiffTexts(diffSyncLines)
+	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	if len(*jobs) != 1 {
+		t.Fatalf("%d comparisons started off the main thread, want 1", len(*jobs))
+	}
+	if !d.Comparing() || len(d.Hunks()) != 0 {
+		t.Fatalf("comparing %v with %d hunks before the comparison ran, want true with none", d.Comparing(), len(d.Hunks()))
+	}
+	// Hidden: only the empty line after each final newline.
+	for i, s := range d.sides {
+		if h := s.hidden(); len(h) != 1 || h[0].from != diffSyncLines {
+			t.Fatalf("side %d hides %v while compared, want the texts whole", i, h)
+		}
+	}
+	go (*jobs)[0]()
+	wait.Until(t, "the window to draw again after the comparison", tt.FramePending)
+	tt.Frame()
+	if d.Comparing() {
+		t.Fatal("still comparing after the comparison was done")
+	}
+	if got, want := d.Hunks(), syncHunks(old, nw, false); !slices.Equal(got, want) || len(got) != diffSyncLines/50 {
+		t.Fatalf("hunks %v, want %v", got, want)
+	}
+	if len(d.sides[1].hidden()) < 2 {
+		t.Fatalf("hidden %v after the comparison, want unchanged lines collapsed", d.sides[1].hidden())
+	}
+	// Small texts are compared at once.
+	d.Old, d.New = NewBuffer("a\nb\n"), NewBuffer("a\nc\n")
+	tt.Frame()
+	if len(*jobs) != 1 || d.Comparing() || len(d.Hunks()) != 1 {
+		t.Fatalf("small texts: %d comparisons started, comparing %v, hunks %v", len(*jobs), d.Comparing(), d.Hunks())
+	}
+}
+
+// Large texts no window shows are compared at once, as for an app's
+// Hunks with no view.
+func TestDiffLargeWithoutWindow(t *testing.T) {
+	jobs := holdDiffs(t)
+	old, nw := largeDiffTexts(diffSyncLines)
+	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw)}
+	if n := len(d.Hunks()); n != diffSyncLines/50 || d.Comparing() || len(*jobs) != 0 {
+		t.Fatalf("%d hunks, comparing %v, %d comparisons started", n, d.Comparing(), len(*jobs))
+	}
+}
+
+// Edits while a large diff is compared: of the new text, the result is
+// taken and the edits compared again around them; of the old text, the
+// result is dropped for a comparison of the old text as it is; of other
+// buffers, it is dropped.
+func TestDiffLargeEditedWhileComparing(t *testing.T) {
+	jobs := holdDiffs(t)
+	old, nw := largeDiffTexts(diffSyncLines)
+	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Editable: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	d.New.Edit(Edit{Start: 0, End: 0, Text: "added\n"})
+	tt.Frame()
+	d.New.Edit(Edit{Start: d.New.Len(), End: d.New.Len(), Text: "last\n"})
+	tt.Frame()
+	if len(*jobs) != 1 || !d.Comparing() {
+		t.Fatalf("%d comparisons started, comparing %v, want 1, true", len(*jobs), d.Comparing())
+	}
+	(*jobs)[0]()
+	tt.Frame()
+	if got, want := d.Hunks(), syncHunks(old, d.New.String(), true); d.Comparing() || !slices.Equal(got, want) {
+		t.Fatalf("after editing the new text: comparing %v, hunks %v, want %v", d.Comparing(), got, want)
+	}
+
+	// The old text edited: the comparison started before is stale.
+	d.Old.Edit(Edit{Start: 0, End: 0, Text: "x\n"}) // compared anew
+	tt.Frame()
+	d.Old.Edit(Edit{Start: 0, End: 0, Text: "y\n"}) // and anew
+	tt.Frame()
+	if len(*jobs) != 3 {
+		t.Fatalf("%d comparisons started, want 3", len(*jobs))
+	}
+	(*jobs)[1]()
+	tt.Frame()
+	if !d.Comparing() || len(d.Hunks()) != 0 {
+		t.Fatalf("a stale comparison was taken: comparing %v, hunks %v", d.Comparing(), d.Hunks())
+	}
+	(*jobs)[2]()
+	tt.Frame()
+	if got, want := d.Hunks(), syncHunks(d.Old.String(), d.New.String(), true); d.Comparing() || !slices.Equal(got, want) {
+		t.Fatalf("after editing the old text: comparing %v, hunks %v, want %v", d.Comparing(), got, want)
+	}
+
+	// Other buffers: the comparison of the ones before is dropped.
+	d.Old.Edit(Edit{Start: 0, End: 0, Text: "z\n"})
+	tt.Frame()
+	d.Old, d.New = NewBuffer("a\n"), NewBuffer("b\n")
+	tt.Frame()
+	(*jobs)[3]()
+	tt.Frame()
+	if got := d.Hunks(); len(got) != 1 || got[0] != (DiffHunk{0, 1, 0, 1}) {
+		t.Fatalf("hunks %v of other buffers, want one", got)
+	}
+}
+
+// Typing in a large editable diff while it is compared on a goroutine, a
+// test for the race detector: the result is of the texts as they are.
+func TestDiffLargeTypingWhileComparing(t *testing.T) {
+	old, nw := largeDiffTexts(diffSyncLines)
+	d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Editable: true}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+	for i := 0; i < 20 && d.Comparing(); i++ {
+		d.New.Edit(Edit{Start: 0, End: 0, Text: strconv.Itoa(i) + "\n"})
+		tt.Frame()
+	}
+	waitCompared(t, tt, d)
+	if got, want := d.Hunks(), syncHunks(old, d.New.String(), true); !slices.Equal(got, want) {
+		t.Fatalf("hunks %v, want %v", got, want)
+	}
+}
+
+// With ScrollPastEnd, GoToHunk brings the last change to the middle of the
+// view, where without it the view stops at the last line; Focus then gives
+// the side its caret's editor the keyboard.
+func TestDiffScrollPastEndAndFocus(t *testing.T) {
+	var a []string
+	for i := range 200 {
+		a = append(a, "line "+strconv.Itoa(i))
+	}
+	b := append([]string(nil), a...)
+	b[198] = "changed"
+	for _, past := range []bool{false, true} {
+		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+			d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")),
+				Layout: layout, ExpandUnchanged: true, ScrollPastEnd: past}
+			tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 600)
+			tt.Frame()
+			d.GoToHunk(0)
+			d.Focus()
+			tt.Frame()
+			tt.Frame()
+			end := d.LineTop(DiffNew, d.New.LineCount()) - d.ViewportHeight()
+			if y := d.ScrollY(); past != (y > end) {
+				t.Errorf("layout %v, ScrollPastEnd %v: ScrollY %v, the last line's bottom at %v", layout, past, y, end)
+			}
+			if !d.eds[1].focused {
+				t.Errorf("layout %v: Focus left the new side without the keyboard", layout)
+			}
+		}
+	}
+}
+
+// A unified view shows lines deleted from the end of a text that ends with
+// a newline under its last line shown, not on the empty line after the
+// newline, which a diff that is not editable hides.
+func TestDiffViewDeletionAfterFinalNewline(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\n"), Layout: DiffUnified}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 600, 300)
+	tt.Frame()
+	tt.Frame()
+	_, below := d.eds[1].view.heights.blocksOf(0)
+	if !slices.ContainsFunc(below, func(b block) bool { return b.kind == blockDeleted && b.from == 1 && b.to == 3 }) {
+		t.Fatalf("the deleted lines are not under the last line: %+v", below)
+	}
+	// LineTop finds them there, each a line below the one before.
+	lh := d.LineTop(DiffOld, 1)
+	if lh <= 0 || d.LineTop(DiffOld, 2) != 2*lh || d.LineTop(DiffNew, 1) != 3*lh {
+		t.Fatalf("the tops of the old lines 1 and 2 and the end are %v, %v and %v", lh, d.LineTop(DiffOld, 2), d.LineTop(DiffNew, 1))
 	}
 }
