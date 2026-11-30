@@ -153,22 +153,30 @@ func gtkFileDragSource(t *testing.T) (*mygo.Window, func()) {
 	})})
 	return w, func() {
 		eventually(t, "the source window to show", w.IsVisible)
-		attempt := 0
-		eventually(t, "pointer motion reaching the source", func() bool {
-			if pointerOver.Load() {
-				return true
-			}
-			var supported bool
-			x := float64(30 + attempt%2)
-			mygo.RunOnMain(func() { supported = linux.TestMoveSurfacePointer(w.NativeHandle(), x, 30) })
-			if !supported {
-				t.Skip("GTK drag tracking needs X11 and XTEST")
-			}
-			attempt++
-			return false
-		})
+		gtkMoveUntil(t, w, 30, 30, "pointer motion reaching the source", pointerOver.Load)
 		gtkPressSource(t, w)
 	}
+}
+
+// gtkMoveUntil keeps moving while GTK initializes or releases its input
+// grab. XTEST must change the coordinate to generate a fresh motion event.
+func gtkMoveUntil(t *testing.T, w *mygo.Window, x, y float64, what string, observed func() bool) {
+	t.Helper()
+	attempt := 0
+	eventually(t, what, func() bool {
+		if observed() {
+			return true
+		}
+		var supported bool
+		mygo.RunOnMain(func() {
+			supported = linux.TestMoveSurfacePointer(w.NativeHandle(), x, y+float64(attempt%2))
+		})
+		if !supported {
+			t.Skip("GTK drag tracking needs X11 and XTEST")
+		}
+		attempt++
+		return false
+	})
 }
 
 func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
@@ -196,12 +204,9 @@ func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
 	if !started {
 		t.Fatal("GTK source did not start")
 	}
-	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 60, 60) })
-	eventually(t, "the passive destination hover", over.Load)
-	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(source.NativeHandle(), 60, 60) })
-	eventually(t, "the passive destination losing hover", func() bool { return !over.Load() })
-	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 60, 60) })
-	eventually(t, "the passive destination regaining hover", over.Load)
+	gtkMoveUntil(t, target, 60, 60, "the passive destination hover", over.Load)
+	gtkMoveUntil(t, source, 60, 60, "the passive destination losing hover", func() bool { return !over.Load() })
+	gtkMoveUntil(t, target, 60, 60, "the passive destination regaining hover", over.Load)
 	mygo.RunOnMain(func() { linux.TestPressButton(false) })
 	if r := gtkDragResult(t, result); r.Operation != transfer.None || !r.Canceled || r.Err != nil {
 		t.Errorf("release over the passive destination returned %+v", r)
@@ -252,12 +257,10 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 	if !started {
 		t.Fatal("GTK source did not start")
 	}
-	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 6, 60) })
 	// Wait for the target revealed by the first motion before aiming at
 	// the interior of the expanded drawer.
-	eventually(t, "the drawer to open", shown.Load)
-	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 80, 60) })
-	eventually(t, "the drawer's accepting zone", over.Load)
+	gtkMoveUntil(t, target, 6, 60, "the drawer to open", shown.Load)
+	gtkMoveUntil(t, target, 80, 60, "the drawer's accepting zone", over.Load)
 	mygo.RunOnMain(func() { linux.TestPressButton(false) })
 	if r := gtkDragResult(t, result); r.Operation != transfer.Copy || r.Canceled || r.Err != nil {
 		t.Fatalf("releasing over the drawer returned %+v", r)
