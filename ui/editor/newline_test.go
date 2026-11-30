@@ -22,8 +22,8 @@ func TestNewlineAbove(t *testing.T) {
 	}
 }
 
-// newlineBelow starts a line below the caret's; a line whose language
-// increases the indent indents the new line one more.
+// newlineBelow starts a line below the caret's and puts the caret on
+// it.
 func TestNewlineBelow(t *testing.T) {
 	ct := newEditorTest(t, "", "hello\nworld")
 	ed := &ct.st.ed
