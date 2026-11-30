@@ -235,19 +235,26 @@ func (d *decoder) SetPosition(frame int64) error {
 
 // fragments has the decoder find a fragmented file's packets as it needs
 // them, a fragment at a time, walking the boxes after the movie header. A
-// read that fails is the error of more's caller, not the end of the file.
+// read that fails is the error of more's caller, not the end of the file,
+// unless the file ends there: one cut short plays what it has.
 func (d *decoder) fragments(t *track, size int64, frames func(int64) int64) {
 	off := t.Next
 	var h [16]byte
+	failed := func(err error) (bool, error) {
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return false, nil
+		}
+		return false, err
+	}
 	d.more = func() (bool, error) {
 		for off+8 <= size {
 			if _, err := d.r.ReadAt(h[:8], off); err != nil {
-				return false, err
+				return failed(err)
 			}
 			n, head := int64(binary.BigEndian.Uint32(h[:])), int64(8)
 			if n == 1 {
 				if _, err := d.r.ReadAt(h[8:], off+8); err != nil {
-					return false, err
+					return failed(err)
 				}
 				n, head = int64(binary.BigEndian.Uint64(h[8:])), 16
 			}
@@ -264,7 +271,8 @@ func (d *decoder) fragments(t *track, size int64, frames func(int64) int64) {
 			}
 			moof := make([]byte, n-head)
 			if _, err := d.r.ReadAt(moof, at+head); err != nil {
-				return false, err
+				off = at // read it again if asked again
+				return failed(err)
 			}
 			found := len(t.Sizes)
 			if err := t.fragment(moof, at); err != nil {
