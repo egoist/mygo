@@ -148,11 +148,23 @@ type WindowOptions struct {
 	// ui.Context.TitleBar are then zero.
 	HideWindowButtons bool
 
-	DisableResize     bool
-	DisableMove       bool
-	DisableMinimize   bool
-	DisableMaximize   bool
-	DisableClose      bool
+	DisableResize   bool
+	DisableMove     bool
+	DisableMinimize bool
+	DisableMaximize bool
+	DisableClose    bool
+	// DisableFocus keeps the window from becoming the key or active window
+	// and from activating the application when shown or clicked.
+	// Focus becomes a no-op and IsFocused stays false. Because the window
+	// never takes keyboard focus, it cannot receive text input.
+	//
+	// On macOS, the window is created as a non-activating NSPanel that
+	// cannot become key; on Windows it uses WS_EX_NOACTIVATE, returns
+	// MA_NOACTIVATE on WM_MOUSEACTIVATE, skips SetFocus on clicks, and
+	// shows without activating; on Linux it sets gtk_window_set_accept_focus(false),
+	// keeps layer-shell keyboard interactivity at NONE, and shows inactive.
+	// Web and mobile ignore it. Flyouts follow FlyoutOptions.Focusable instead.
+	DisableFocus      bool
 	DisableFullScreen bool
 	DisableShadow     bool
 	AlwaysOnTop       bool
@@ -801,7 +813,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		Minimizable:       !o.DisableMinimize,
 		Maximizable:       !o.DisableMaximize,
 		Closable:          !o.DisableClose,
-		Focusable:         true,
+		Focusable:         !o.DisableFocus,
 		Fullscreenable:    !o.DisableFullScreen,
 		AlwaysOnTop:       o.AlwaysOnTop,
 		FullScreen:        o.FullScreen,
