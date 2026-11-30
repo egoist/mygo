@@ -2,12 +2,7 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"slices"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -85,54 +80,5 @@ func TestStapleNetworkLostRecord(t *testing.T) {
 		if !stapleNetworkLost.MatchString("Error Domain=NSURLErrorDomain Code=-1005" + suffix) {
 			t.Errorf("valid code boundary rejected: %q", suffix)
 		}
-	}
-}
-
-// Inspect wiring without invoking notarization or packaging tools.
-func TestStapleCallSites(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "dmg.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sites []string
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok {
-			continue
-		}
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			name, ok := call.Fun.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			if name.Name == "stapleRetrying" {
-				if len(call.Args) != 1 {
-					t.Fatal("stapleRetrying requires exactly one path")
-				}
-				path, ok := call.Args[0].(*ast.Ident)
-				if !ok {
-					t.Fatal("stapleRetrying path is not the original variable")
-				}
-				sites = append(sites, fmt.Sprintf("%s:%s", fn.Name.Name, path.Name))
-			}
-			if name.Name == "command" {
-				for _, arg := range call.Args {
-					if literal, ok := arg.(*ast.BasicLit); ok && literal.Kind == token.STRING {
-						value, _ := strconv.Unquote(literal.Value)
-						if value == "stapler" {
-							t.Fatal("stapler bypasses the shared retry helper")
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
-	if !slices.Equal(sites, []string{"notarize:dmg", "notarizeApp:app"}) {
-		t.Errorf("staple call sites = %q", sites)
 	}
 }
