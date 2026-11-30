@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	_ "github.com/egoist/mygo/audio/aac"
 	"github.com/egoist/mygo/audio"
+	_ "github.com/egoist/mygo/audio/aac"
 	"github.com/egoist/mygo/audio/internal/audiotest"
 )
 
