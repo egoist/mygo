@@ -2,6 +2,7 @@ package mp3
 
 import (
 	"bytes"
+	"io"
 	"math"
 	"os"
 	"strings"
@@ -56,6 +57,53 @@ func TestDecode(t *testing.T) {
 	}
 	if f := float64(zc) / 2 / (float64(n/2) / 44100); math.Abs(f-440) > 5 {
 		t.Errorf("decoded %v Hz from frame 10000", f)
+	}
+}
+
+func TestDamagedAfterDecodedFrame(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Layer II header after a valid frame makes go-mp3 return a decoding
+	// error after it has already produced samples for the earlier frame.
+	badFrame := []byte{0xff, 0xfd, 0x90, 0x00}
+	for name, input := range map[string][]byte{
+		"at end":    append(append([]byte{}, data[:252]...), badFrame...),
+		"in middle": append(append(append([]byte{}, data[:252]...), badFrame...), data[252:]...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := audio.DecodeSound(input); err == nil {
+				t.Fatal("decoded damaged audio without reporting the frame error")
+			}
+		})
+	}
+}
+
+// A read that decoded samples before a bad frame reports the error with
+// them, rather than reporting the samples as a complete decode.
+func TestPartialReadKeepsTheError(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Layer II header after a valid frame fails the read that had already
+	// decoded that frame's samples.
+	badFrame := []byte{0xff, 0xfd, 0x90, 0x00}
+	d, name, err := audio.NewDecoder(bytes.NewReader(append(append([]byte{}, data[:252]...), badFrame...)))
+	if err != nil || name != "mp3" {
+		t.Fatal(name, err)
+	}
+	buf := make([]float32, 4096)
+	n, err := d.Read(buf)
+	if n == 0 {
+		t.Fatalf("read %d samples with the error: %v", n, err)
+	}
+	if err == nil {
+		t.Fatal("a read that ended in a bad frame reported no error")
+	}
+	if err == io.EOF {
+		t.Fatalf("the bad frame read as a clean end: %v", err)
 	}
 }
 
