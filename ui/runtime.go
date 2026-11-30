@@ -667,6 +667,7 @@ type engine struct {
 		id, prev uint64
 		base     int
 	}
+	fileHover *fileHoverState
 }
 
 // scrollDrag is the scroll bar thumb being dragged: where the pointer
@@ -961,6 +962,11 @@ func (rt *engine) runFrame() {
 		if rt.dataOver != over {
 			rt.dataOver, rt.animating = over, true
 		}
+	}
+	// A drawer can open or a scroll can move content under a file drag
+	// without the drag moving. Rebuild if an observer's answer changed.
+	if h := rt.fileHover; h != nil && h.update(rt, platform.SurfaceFrame, 0, 0, nil) {
+		rt.animating = true
 	}
 	rt.commitFocusBindings()
 	clear(rt.texts)
@@ -1610,6 +1616,7 @@ func (rt *engine) close() {
 		rt.host.cancelDataDrag()
 	}
 	rt.drag, rt.incoming = nil, nil
+	rt.fileHover = nil
 	for _, s := range rt.states {
 		if s.textAdapter != nil {
 			s.textAdapter.release()

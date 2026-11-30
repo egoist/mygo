@@ -504,6 +504,28 @@ if zone.FileDragOver() {
 }
 ```
 
+Read `FileDragHover` as the view builds to react to a native drag that
+advertises files. The topmost element under the drag and its ancestors
+can observe it. The answer follows layout changes under a stationary
+pointer and clears when the drag leaves or after the drop is delivered.
+Disabled elements report false.
+Drop acceptance, copy or move negotiation, and file reads stay with the
+drop target.
+
+A sidebar can observe one container that covers its edge and its expanded
+drawer. The drawer stays open for the build that reads the dropped files.
+
+```go
+sidebar := ui.Column(c).Size(12, 160)
+if sidebar.FileDragHover() {
+	sidebar.Width(260).Children(func() {
+		if files := ui.Box(c).Fill().DroppedFiles(); files != nil {
+			app.files = files
+		}
+	})
+}
+```
+
 A `Tester` drops files with `DropFiles`, and holds them over a point with
 `DragFiles`, which reports whether an element there takes them, until
 `DragFilesOut` drags them out of the window.

@@ -444,6 +444,25 @@ if zone.FileDragOver() {
 }
 ```
 
+构建视图时可用 `FileDragHover` 观察声明包含文件的原生拖动。拖动位置命中的
+最上层元素及其祖先都可以观察到它。即使指针停在原地，结果也会随布局变化；
+拖动离开或文件交付后，状态会清除。禁用的元素返回 `false`。是否接受文件、
+协商复制或移动以及读取文件，都由接收区域处理。
+
+侧栏可以用同一个容器观察折叠时的边缘和展开后的抽屉。接收文件的那一帧仍会
+以展开状态构建抽屉。
+
+```go
+sidebar := ui.Column(c).Size(12, 160)
+if sidebar.FileDragHover() {
+	sidebar.Width(260).Children(func() {
+		if files := ui.Box(c).Fill().DroppedFiles(); files != nil {
+			app.files = files
+		}
+	})
+}
+```
+
 在窗口内或窗口之间拖动的值，以及与其他应用交换的序列化数据，属于
 [拖放](drag-and-drop.md)。
 

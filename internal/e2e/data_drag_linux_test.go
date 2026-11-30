@@ -141,6 +141,111 @@ func TestNativeGTKDataDrag(t *testing.T) {
 	}
 }
 
+func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
+	var over, ready atomic.Bool
+	source := newWindow(t, mygo.WindowOptions{Title: "GTK file source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) { ui.Box(c).Fill() })})
+	target := newWindow(t, mygo.WindowOptions{Title: "GTK file hover", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) {
+		over.Store(ui.Box(c).Fill().FileDragHover())
+		ready.Store(true)
+	})})
+	t.Cleanup(func() {
+		mygo.RunOnMain(func() { linux.TestCancelDataDrag(source.NativeHandle()); linux.TestPressButton(false) })
+	})
+	eventually(t, "the passive destination frame", ready.Load)
+	gtkPressSource(t, source)
+	var reads atomic.Int32
+	data := transfer.New(transfer.NewItem(transfer.Lazy(transfer.URIList, func() ([]byte, error) {
+		reads.Add(1)
+		return []byte("file:///tmp/example.txt\r\n"), nil
+	})))
+	result := make(chan transfer.Result, 1)
+	var started bool
+	mygo.RunOnMain(func() {
+		started = linux.TestStartSerializedDrag(source.NativeHandle(), data, transfer.Copy, func(r transfer.Result) { result <- r })
+	})
+	if !started {
+		t.Fatal("GTK source did not start")
+	}
+	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 60, 60) })
+	eventually(t, "the passive destination hover", over.Load)
+	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(source.NativeHandle(), 60, 60) })
+	eventually(t, "the passive destination losing hover", func() bool { return !over.Load() })
+	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 60, 60) })
+	eventually(t, "the passive destination regaining hover", over.Load)
+	mygo.RunOnMain(func() { linux.TestPressButton(false) })
+	if r := gtkDragResult(t, result); r.Operation != transfer.None || !r.Canceled || r.Err != nil {
+		t.Errorf("release over the passive destination returned %+v", r)
+	}
+	eventually(t, "the passive destination clearing hover on release", func() bool { return !over.Load() })
+	if n := reads.Load(); n != 0 {
+		t.Errorf("file provider was called %d times without a drop target", n)
+	}
+}
+
+func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
+	var shown, over, ready atomic.Bool
+	var deliveries atomic.Int32
+	dropped := make(chan []string, 1)
+	source := newWindow(t, mygo.WindowOptions{Title: "GTK file source", X: 30, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) { ui.Box(c).Fill() })})
+	target := newWindow(t, mygo.WindowOptions{Title: "GTK file drawer", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func(c *ui.Context) {
+		drawer := ui.Column(c).Size(12, 160)
+		visible := drawer.FileDragHover()
+		if visible {
+			drawer.Width(160).Children(func() {
+				zone := ui.Box(c).Fill()
+				over.Store(zone.FileDragOver())
+				if files := zone.DroppedFiles(); len(files) > 0 && deliveries.Add(1) == 1 {
+					dropped <- files
+				}
+			})
+		} else {
+			over.Store(false)
+		}
+		shown.Store(visible)
+		ready.Store(true)
+	})})
+	t.Cleanup(func() {
+		mygo.RunOnMain(func() { linux.TestCancelDataDrag(source.NativeHandle()); linux.TestPressButton(false) })
+	})
+	eventually(t, "the drawer's first frame", ready.Load)
+	gtkPressSource(t, source)
+	path := filepath.Join(t.TempDir(), "example.txt")
+	data, err := transfer.FileData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan transfer.Result, 1)
+	var started bool
+	mygo.RunOnMain(func() {
+		started = linux.TestStartSerializedDrag(source.NativeHandle(), data, transfer.Copy, func(r transfer.Result) { result <- r })
+	})
+	if !started {
+		t.Fatal("GTK source did not start")
+	}
+	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 6, 60) })
+	// Wait for the target revealed by the first motion before aiming at
+	// the interior of the expanded drawer.
+	eventually(t, "the drawer to open", shown.Load)
+	mygo.RunOnMain(func() { linux.TestMoveSurfacePointer(target.NativeHandle(), 80, 60) })
+	eventually(t, "the drawer's accepting zone", over.Load)
+	mygo.RunOnMain(func() { linux.TestPressButton(false) })
+	if r := gtkDragResult(t, result); r.Operation != transfer.Copy || r.Canceled || r.Err != nil {
+		t.Fatalf("releasing over the drawer returned %+v", r)
+	}
+	select {
+	case files := <-dropped:
+		if !slices.Equal(files, []string{path}) {
+			t.Errorf("drawer received %q, want %q", files, path)
+		}
+	case <-time.After(wait.Guard):
+		t.Fatal("GTK accepted the file but the drawer did not receive it")
+	}
+	eventually(t, "the drawer to close after delivery", func() bool { return !shown.Load() })
+	if n := deliveries.Load(); n != 1 {
+		t.Errorf("the drawer received %d drops, want 1", n)
+	}
+}
+
 func TestNativeGTKDragCancellationCleanup(t *testing.T) {
 	for _, destroy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "cancel", true: "source destruction"}[destroy], func(t *testing.T) {
