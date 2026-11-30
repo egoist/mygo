@@ -1,4 +1,6 @@
+import { execFile, execFileSync } from "node:child_process"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -6,6 +8,7 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { docsDemo } from "./docs-demo.ts"
 import { llmsDocs } from "./llms.ts"
+import { showcase } from "./showcase.ts"
 
 const repo = (file: string) => new URL(`../${file}`, import.meta.url)
 
@@ -30,6 +33,46 @@ export default defineConfig({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    // /api/showcase, which the Worker serves in production, during `vite dev`.
+    {
+      name: "showcase",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          const response = await showcase(new Request(`http://localhost${req.url}`, { method: req.method }), { waitUntil() {} })
+          if (!response) return next()
+          res.statusCode = response.status
+          response.headers.forEach((value, name) => res.setHeader(name, value))
+          res.end(Buffer.from(await response.arrayBuffer()))
+        })
+      },
+    },
+    // /api/contributors.json, the history the /contributors page draws,
+    // during `vite dev`: this checkout's, as scripts/contributors.ts writes
+    // it, once for each commit checked out. Production fetches the one
+    // .github/workflows/contributors.yml publishes.
+    {
+      name: "contributors",
+      configureServer(server) {
+        const root = path.resolve(import.meta.dirname, "..")
+        let cached: { head: string; json: Promise<Buffer> } | null = null
+        server.middlewares.use((req, res, next) => {
+          if (req.url?.split("?")[0] !== "/api/contributors.json") return next()
+          const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim()
+          if (cached?.head !== head) cached = { head, json: contributors(root) }
+          cached.json.then(
+            (body) => {
+              res.setHeader("Content-Type", "application/json")
+              res.end(body)
+            },
+            (err: Error) => {
+              cached = null
+              res.statusCode = 500
+              res.end(err.message)
+            }
+          )
+        })
+      },
+    },
     llmsDocs(path.resolve(import.meta.dirname, "..")),
     docsDemo(path.resolve(import.meta.dirname, "..")),
     tailwindcss(),
@@ -51,3 +94,15 @@ export default defineConfig({
     viteReact(),
   ],
 })
+
+/** The history scripts/contributors.ts writes of the repository at root. */
+function contributors(root: string): Promise<Buffer> {
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mygo-contributors-")), "contributors.json")
+  return new Promise((resolve, reject) => {
+    execFile("bun", ["scripts/contributors.ts", "--out", out], { cwd: root }, (err, _stdout, stderr) => {
+      if (err) return reject(new Error(`scripts/contributors.ts: ${stderr || err.message}`))
+      resolve(fs.readFileSync(out))
+      fs.rmSync(path.dirname(out), { recursive: true, force: true })
+    })
+  })
+}

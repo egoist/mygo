@@ -106,6 +106,17 @@ func (_handle *Route) View(c *Context, fn func(r *Route)) Element {
 	return wrapElement(_e)
 }
 
+// InSystemStack reports whether the system shows r's pages as its own
+// stack of screens (SystemStack), with its navigation bar: the view then
+// shows no bar of its own over them, nor a back button.
+func (_handle *Router) InSystemStack(c *Context) bool {
+	_ctx := c.build()
+	if _ctx == nil {
+		return false
+	}
+	return _handle.coreInSystemStack(_ctx)
+}
+
 // View builds the page shown with fn, in a column taking the room it is
 // given, and returns the column. As a page slides in, it builds the one
 // going away too, which takes neither the pointer nor the keyboard.
@@ -558,6 +569,18 @@ func (_handle *Context) Router() *Router {
 	return _ctx.Router()
 }
 
+// SafeArea returns how far in from each edge of the window what the system
+// draws covers it, in DIPs: a phone's bars, its cutout and the keyboard. The
+// window's root keeps its content inside them; what draws in the Overlay, as
+// a sheet, or under them, reads them here.
+func (_handle *Context) SafeArea() (float32, float32, float32, float32) {
+	_ctx := _handle.build()
+	if _ctx == nil {
+		return 0, 0, 0, 0
+	}
+	return _ctx.SafeArea()
+}
+
 // SetMenuPresentation sets how the window shows its popup menus: those of
 // ContextMenu and Menu, the menus MyGo's widgets build with them, as a
 // table's header and cell menus, and the editing menu of text inputs and
@@ -909,11 +932,12 @@ func AccordionItem(c *Context, title string, open *bool, fn func()) Element {
 // the frame Escape closes it, and -1 otherwise. An alert that must be
 // answered stays open by setting *open back to true on AlertDismissed.
 // Assistive technology sees an alert named by title and described by
-// message.
+// message. AlertDialogButtons marks an action that deletes data as
+// destructive.
 //
-//	switch ui.AlertDialog(c, &app.asking, "Delete “Notes”?", "You can't undo this.", "Cancel", "Delete") {
+//	switch ui.AlertDialog(c, &app.asking, "Save changes?", "Your changes are lost if you don't save them.", "Don't Save", "Save") {
 //	case 1:
-//		app.delete()
+//		app.save()
 //	}
 func AlertDialog(c *Context, open *bool, title string, message string, buttons ...string) int {
 	_ctx := c.build()
@@ -921,6 +945,25 @@ func AlertDialog(c *Context, open *bool, title string, message string, buttons .
 		return 0
 	}
 	return coreAlertDialog(_ctx, open, title, message, buttons...)
+}
+
+// AlertDialogButtons shows an alert as AlertDialog does, with buttons
+// that may be destructive: the default, in the accent color, with the
+// focus, which Enter clicks, is the last button that is not, as Cancel
+// beside Delete, and an alert with only destructive buttons has none, the
+// alert holding the focus.
+//
+//	switch ui.AlertDialogButtons(c, &app.asking, "Delete “Notes”?", "You can't undo this.",
+//		ui.AlertButton{Label: "Cancel"}, ui.AlertButton{Label: "Delete", Destructive: true}) {
+//	case 1:
+//		app.delete()
+//	}
+func AlertDialogButtons(c *Context, open *bool, title string, message string, buttons ...AlertButton) int {
+	_ctx := c.build()
+	if _ctx == nil {
+		return 0
+	}
+	return coreAlertDialogButtons(_ctx, open, title, message, buttons...)
 }
 
 // Autocomplete creates a text input editing *value, which suggests below
@@ -1329,6 +1372,7 @@ func DataDragOver(e Element, options transfer.DropOptions) (transfer.Offer, bool
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return coreDataDragOver(e.nodeFor(_ctx.rt), options)
 }
 
@@ -1412,6 +1456,7 @@ func DragOver[T any](e Element) (T, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return coreDragOver[T](e.nodeFor(_ctx.rt))
 }
 
@@ -1428,6 +1473,7 @@ func Drop[T any](e Element) (T, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return coreDrop[T](e.nodeFor(_ctx.rt))
 }
 
@@ -1441,6 +1487,7 @@ func DropData(e Element, options transfer.DropOptions) (transfer.Drop, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return coreDropData(e.nodeFor(_ctx.rt), options)
 }
 
@@ -1448,7 +1495,9 @@ func DropData(e Element, options transfer.DropOptions) (transfer.Drop, bool) {
 // file's name in Finder: a double click on it, or Enter while it has the
 // focus, shows a text input of it, with the text before its extension
 // selected. Enter keeps what was typed, as moving the focus away does, and
-// Escape goes back; Changed reports a new value.
+// Escape goes back; Changed reports a new value. A click on the text takes
+// the focus and goes on where it would on a Text, to a card around it that
+// takes clicks (Clicked), which chooses what the text names.
 //
 // In a List's or a Table's rows, the list keeps the focus and the text
 // takes none: Enter on macOS, and F2, edit the text of the row chosen,
@@ -1690,6 +1739,7 @@ func Local[T any](e Element, key any, init func() T) *T {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return coreLocal[T](e.nodeFor(_ctx.rt), key, init)
 }
 
@@ -1722,7 +1772,9 @@ func Local[T any](e Element, key any, init func() T) *T {
 // Right opens a submenu and Left closes it, the other way round right to
 // left (Direction); Enter and Space choose an item, Escape closes the
 // submenu on top, and Tab and a press outside the menu close it. The
-// pointer highlights the item it moves onto, opening its submenu.
+// pointer highlights the item it moves onto, opening its submenu, but for
+// those it crosses heading for a submenu that shows, which stays open
+// until the pointer rests on one of them (menuAimGrace).
 // Assistive technology sees a menu button, expanded while its menu shows,
 // and a menu of items, check box items and radio items. PopoverMenuButton
 // draws its menu with these parts, in the theme's look.
@@ -1825,6 +1877,11 @@ func NativeView(c *Context, v PlatformView) Element {
 	return wrapElement(_e)
 }
 
+// NewRecorder returns a Recorder of view, in frames of the size o gives.
+func NewRecorder(view func(c *Context), o RecorderOptions) *Recorder {
+	return coreNewRecorder(func(c *context) { view(makeContext(c)) }, o)
+}
+
 // NewTester starts testing view in a window of width×height DIPs. Two
 // elements given one key under one parent make it panic where the second
 // was given, as apps only log it.
@@ -1865,12 +1922,13 @@ func NumberInput(c *Context, value *float64, lo float64, hi float64, step float6
 // children's children with Option (Alt). row builds the content of an
 // item's row, after its arrow; Gap, Padding and the rest are a List's.
 //
-// The outline builds only the rows in view, as a List does, so trees of
-// any size are as fast as small ones. With s.List.Selected or Selection,
-// rows are chosen as a List's, and while the outline has the focus, Right
-// opens the item chosen or goes to its first child, and Left closes it or
-// goes to its parent, with Option on macOS and Shift elsewhere, as in GTK,
-// opening and closing all inside.
+// The outline builds only the rows in view, as a List does. It walks the
+// open items in every frame, unless s.Generation tells it when children
+// changes, which keeps trees of any size as fast as small ones. With
+// s.List.Selected or Selection, rows are chosen as a List's, and while
+// the outline has the focus, Right opens the item chosen or goes to its
+// first child, and Left closes it or goes to its parent, with Option on
+// macOS and Shift elsewhere, as in GTK, opening and closing all inside.
 //
 //	app.files.List.Selected = &app.file
 //	ui.Outline(c, &app.files, []string{"/"}, func(dir string) []string {
@@ -2467,7 +2525,11 @@ func Spinner(c *Context) Element {
 // divider keeps 40 DIPs from either edge. With less room than that, first
 // gives way, keeping *size for when there is room again. Changed reports a
 // move. Right to left (Direction), first is on the right. SplitReset makes
-// a double click on the divider put first back at a size the app chooses.
+// a double click on the divider put first back at a size the app chooses,
+// and SplitSecond makes *size the width of second instead, as a panel at
+// the end of a window takes. SplitGap spaces the panes apart by a number
+// of DIPs without drawing the 1 DIP divider line, including 0 for flush
+// panes, and SplitLimits gives either pane a minimum and a maximum size.
 //
 //	ui.Split(c, &app.sidebar, app.files, app.editor).Fill()
 func Split(c *Context, size *float32, first func(), second func()) Element {
@@ -2635,7 +2697,8 @@ func SwitchBase(c *Context, on *bool) Element {
 // reports the new layout once the user lets go, or once a double click
 // fits a column to its cells, for the app to save. Columns wider
 // than the table scroll sideways, the header with them. With s.Sort, a
-// click on the header of a Sortable column sorts the rows by it; with
+// click on the header of a Sortable column sorts the rows by it, as Enter
+// and Space do on the header Tab reached; with
 // s.SortBy, a Cmd-click or a Shift-click sorts by it after the others;
 // with s.HeaderMenu, the header has a context menu.
 //
@@ -3058,7 +3121,9 @@ func Toolbar(c *Context, fn func()) Element {
 // or presses it, as a menu or popover of anchor opens, and with Escape,
 // until the pointer comes back or the focus does; it does not show while
 // that menu or popover shows. Over elements inside one another, the
-// innermost one's tip shows; one shows at a time.
+// innermost one's tip shows; one shows at a time. A disabled anchor shows
+// its tip under the pointer too, to tell why it is disabled, as AppKit's
+// and GTK's do, while it takes no click and no focus.
 //
 // The tip goes above anchor, centered, or below it where there is no room
 // above; fn may place it elsewhere with AttachTo, as after it:
@@ -3434,6 +3499,24 @@ func (_handle Element) Access(fn func(n *platform.AccessNode)) Element {
 	return wrapElement(_node.Access(fn))
 }
 
+// AccessChildren has fn add nodes of its own inside the element's, after
+// Access's fn described it and before the elements inside it, only while
+// assistive technology reads the window: what stands for parts of the
+// element that are no elements, as the lines a diff viewer shows, each
+// read as added or deleted. fn reads the element's node, parent, and adds
+// each node with add, whose Parent it sets; their IDs must be no
+// element's, and the same for the same part from frame to frame. Actions
+// on them do nothing. As Access, it takes the module's internal type.
+func (_handle Element) AccessChildren(fn func(parent *platform.AccessNode, add func(arg0 platform.AccessNode))) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.AccessChildren(fn))
+}
+
 // AccessDisabled tells assistive technology that the element and those
 // inside it are unavailable when off is true, as HTML's aria-disabled
 // does, while they keep the keyboard focus, their place in the Tab order,
@@ -3584,6 +3667,7 @@ func (_handle Element) Animate(key any, target float32, d time.Duration) float32
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Animate(key, target, d)
 }
 
@@ -3600,6 +3684,7 @@ func (_handle Element) AnimateColor(key any, target Color, a Animation) Color {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.AnimateColor(key, target, a)
 }
 
@@ -3658,6 +3743,7 @@ func (_handle Element) AnimateTo(key any, target float32, a Animation) float32 {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.AnimateTo(key, target, a)
 }
 
@@ -3670,6 +3756,7 @@ func (_handle Element) AnimateWith(key any, target float32, d time.Duration, eas
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.AnimateWith(key, target, d, ease)
 }
 
@@ -3683,6 +3770,7 @@ func (_handle Element) Arrived(key any) bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Arrived(key)
 }
 
@@ -3777,6 +3865,7 @@ func (_handle Element) AttachedAnchors() (Anchor, Anchor) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.AttachedAnchors()
 }
 
@@ -3816,15 +3905,44 @@ func (_handle Element) AutoComplete(kind AutoComplete) Element {
 }
 
 // AutoFocus gives the element the keyboard focus in the frame it appears,
-// as the first field of a dialog.
-func (_handle Element) AutoFocus() Element {
+// as the first field of a dialog. Its options, as Focus's, keep the scroll
+// where the user left it with PreventScroll.
+func (_handle Element) AutoFocus(options ...FocusOptions) Element {
 	_node := _handle.node()
 	if _node == nil {
 		return Element{}
 	}
 	_ctx := _node.c
 	_ = _ctx
-	return wrapElement(_node.AutoFocus())
+	_node.markStateRead()
+	return wrapElement(_node.AutoFocus(options...))
+}
+
+// Autocorrect turns an on-screen keyboard's corrections and suggestions on
+// or off for a text input, on by default where the keyboard has them.
+func (_handle Element) Autocorrect(on bool) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.Autocorrect(on))
+}
+
+// Autofill tells the system what a text input holds, for it to offer it
+// from its passwords and contacts, as with iOS's Passwords above the
+// keyboard.
+func (_handle Element) Autofill(k AutofillKind) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.Autofill(k))
 }
 
 // BackfaceHidden hides the element, and takes it from the pointer, while
@@ -4054,6 +4172,7 @@ func (_handle Element) Bounds() Rect {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Bounds()
 }
 
@@ -4071,6 +4190,7 @@ func (_handle Element) Browse() Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Browse())
 }
 
@@ -4095,26 +4215,35 @@ func (_handle Element) Busy(on bool) Element {
 // as a card of gradients, blurred images and large shadows, under or
 // around a drawing that moves. A frame redrawing where something above or
 // next to it changed then draws the bitmap there, not each of its layers,
-// and moving, scaling or rotating the element (Translate, Scale, Rotate,
-// AnimatePose) moves the bitmap, not what it holds.
+// and moving or rotating the element (Translate, Rotate, AnimatePose)
+// moves the bitmap, not what it holds.
 //
-// The bitmap is the size of the element's box at the window's scale, and
-// of what it and those inside it paint around it: shadows, focus rings,
-// and children beyond the box that it does not clip, as Draw callbacks
-// paint (within the box and the shadows' reach). It is drawn again when
-// what the subtree paints changes: built anew with other content, laid
-// out at another size, at another scale or in another theme, or as
-// something inside it moves on its own (Painter.AnimationFrame, a pose,
-// a transition), as then it is every frame. Painting the window still
-// paints the subtree, to tell; frames that only paint the drawings that
-// asked for them (Painter.AnimationFrame, Painter.After) do not.
+// The bitmap holds the element's box, and what it and those inside it
+// paint around it: shadows, focus rings, and children beyond the box that
+// it does not clip, as Draw callbacks paint (within the box and the
+// shadows' reach), in the pixels it shows on: at the window's scale times
+// the scale the element's transform draws it at (Scale, AnimatePose,
+// Transition's ScaleContent), so that scaled up it is as sharp as the
+// subtree laid out larger. At rest it is drawn at that scale itself, on
+// whole pixels where the transform only scales and moves it; while the
+// scale changes, as an animation grows it, at steps of about 9% (at or
+// above the scale), drawn again only as the scale crosses one, and once
+// more at the scale itself in the frame after it stops. It is drawn
+// again, too, when what the subtree paints changes: built anew with other
+// content, laid out at another size, at another window scale or in
+// another theme, or as something inside it moves on its own
+// (Painter.AnimationFrame, a pose, a transition), as then it is every
+// frame. Painting the window still paints the subtree, to tell; frames
+// that only paint the drawings that asked for them
+// (Painter.AnimationFrame, Painter.After) do not.
 //
 // As in an effect's bitmap (Effect), its text is smoothed in grayscale
 // where the subtree paints no opaque background under it, web views
 // inside it do not show, and a subtree larger than 8192 pixels across is
-// drawn as it is. The bitmap is drawn at the window's scale, so that
-// turned, or scaled up by a transform, it shows a little softer than the
-// shapes it holds would.
+// drawn as it is. A bitmap drawn larger than the window's scale is at
+// most 4096 pixels across, and 8 times the window's scale: beyond, it is
+// stretched as before. Turned, skewed or in perspective, the bitmap is
+// resampled, and shows a little softer than the shapes it holds would.
 func (_handle Element) Cache() Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -4123,6 +4252,18 @@ func (_handle Element) Cache() Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.Cache())
+}
+
+// Capitalize sets what an on-screen keyboard capitalizes as one types.
+func (_handle Element) Capitalize(c Capitalization) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.Capitalize(c))
 }
 
 // CaretColor sets the color of the insertion caret of the text inputs in
@@ -4150,6 +4291,7 @@ func (_handle Element) CaretWidth(width float32) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.CaretWidth(width))
 }
 
@@ -4173,6 +4315,7 @@ func (_handle Element) Changed() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Changed()
 }
 
@@ -4226,6 +4369,7 @@ func (_handle Element) ClickModifiers() Modifiers {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.ClickModifiers()
 }
 
@@ -4238,6 +4382,7 @@ func (_handle Element) Clicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.Clicked()
 }
@@ -4251,6 +4396,7 @@ func (_handle Element) Clicks() int {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.Clicks()
 }
@@ -4426,6 +4572,7 @@ func (_handle Element) Composing() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Composing()
 }
 
@@ -4503,6 +4650,7 @@ func (_handle Element) ContextMenu(build func(m *Menu)) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.ContextMenu(build))
 }
 
@@ -4738,6 +4886,7 @@ func (_handle Element) DoubleClicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.DoubleClicked()
 }
@@ -4754,6 +4903,7 @@ func (_handle Element) Drag(value any) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Drag(value))
 }
 
@@ -4768,6 +4918,7 @@ func (_handle Element) DragData(data transfer.Data, options ...transfer.DragOpti
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.DragData(data, options...))
 }
 
@@ -4781,6 +4932,7 @@ func (_handle Element) DragDataFrom(data func() transfer.Data, options ...transf
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.DragDataFrom(data, options...))
 }
 
@@ -4797,6 +4949,7 @@ func (_handle Element) DragEnded() (float32, float32, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.DragEnded()
 }
 
@@ -4812,6 +4965,7 @@ func (_handle Element) DragMissed() (Point, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.DragMissed()
 }
 
@@ -4828,6 +4982,7 @@ func (_handle Element) DragOffset() Point {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.DragOffset()
 }
 
@@ -4842,6 +4997,7 @@ func (_handle Element) DragVelocity() (float32, float32) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.DragVelocity()
 }
 
@@ -4887,6 +5043,7 @@ func (_handle Element) Draggable(offset *Point, o DraggableOptions) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Draggable(offset, o))
 }
 
@@ -4902,6 +5059,7 @@ func (_handle Element) Dragged() (float32, float32, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Dragged()
 }
 
@@ -4914,6 +5072,7 @@ func (_handle Element) Dragging() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Dragging()
 }
 
@@ -4970,6 +5129,7 @@ func (_handle Element) DroppedFiles() []string {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.DroppedFiles()
 }
 
@@ -5088,6 +5248,7 @@ func (_handle Element) FileDragOver() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.FileDragOver()
 }
 
@@ -5170,10 +5331,11 @@ func (_handle Element) FixedLineHeight(v float32) Element {
 // Focus gives the element the keyboard focus. Called in every frame, it
 // keeps it there; AutoFocus gives it once. A field around an input, as
 // SearchField's, gives it to its input, where typing goes. When the focus
-// moves to it, it scrolls the containers around it as little as shows it,
-// as Tab does and the web's focus() does; ScrollIntoView lines it up
-// otherwise. While a pointer button is held it scrolls nothing: what a
-// press focuses, as the line a grip moves, is under the pointer.
+// moves to it, it scrolls the containers around it as little as shows it
+// with room for its focus ring, as Tab does and the web's focus() does;
+// ScrollIntoView lines it up otherwise. While a pointer button is held it
+// scrolls nothing: what a press focuses, as the line a grip moves, is
+// under the pointer.
 //
 // Its options, as the web's focus() options, keep the scroll where the
 // user left it: the focus returned to a cell of a grid when a dialog
@@ -5187,6 +5349,7 @@ func (_handle Element) Focus(options ...FocusOptions) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Focus(options...))
 }
 
@@ -5288,6 +5451,7 @@ func (_handle Element) FocusVisible() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.FocusVisible()
 }
 
@@ -5300,6 +5464,7 @@ func (_handle Element) FocusWithin() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.FocusWithin()
 }
 
@@ -5323,6 +5488,7 @@ func (_handle Element) Focused() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Focused()
 }
 
@@ -5622,6 +5788,7 @@ func (_handle Element) Hovered() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Hovered()
 }
 
@@ -5633,6 +5800,7 @@ func (_handle Element) ID() uint64 {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.ID()
 }
 
@@ -5689,6 +5857,7 @@ func (_handle Element) InView() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.InView()
 }
 
@@ -5713,6 +5882,7 @@ func (_handle Element) InViewAmount(amount float32, margin ...float32) bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.InViewAmount(amount, margin...)
 }
 
@@ -5732,6 +5902,7 @@ func (_handle Element) InViewMargin(margin ...float32) bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.InViewMargin(margin...)
 }
 
@@ -5836,6 +6007,7 @@ func (_handle Element) Jump(key any, value float32) float32 {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Jump(key, value)
 }
 
@@ -5939,6 +6111,19 @@ func (_handle Element) KeyShortcuts(mods Modifiers, key Key) Element {
 	return wrapElement(_node.KeyShortcuts(mods, key))
 }
 
+// Keyboard chooses the on-screen keyboard's layout for a text input, on
+// phones and tablets.
+func (_handle Element) Keyboard(k KeyboardType) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.Keyboard(k))
+}
+
 // Keyframes plays a sequence, holding its last value when done. It starts
 // on the first call, with the first frame's value. Keep the element and
 // key stable, and change Run when changing the sequence. Only active
@@ -5952,6 +6137,7 @@ func (_handle Element) Keyframes(key any, frames []Keyframe, options ...Keyframe
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Keyframes(key, frames, options...)
 }
 
@@ -6024,6 +6210,7 @@ func (_handle Element) LayoutBounds() Rect {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.LayoutBounds()
 }
 
@@ -6107,6 +6294,7 @@ func (_handle Element) Lines(min int, max int) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Lines(min, max))
 }
 
@@ -6118,7 +6306,22 @@ func (_handle Element) LocalToWindow(x float32, y float32) (float32, float32) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.LocalToWindow(x, y)
+}
+
+// LongPressed reports whether a finger held the element still for half a
+// second since the last frame, on a touch screen. The press then clicks
+// nothing as it lifts.
+func (_handle Element) LongPressed() bool {
+	_node := _handle.node()
+	if _node == nil {
+		return false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.LongPressed()
 }
 
 // Loop returns the progress of an animation that starts over every
@@ -6134,6 +6337,7 @@ func (_handle Element) Loop(key any, period time.Duration, ease Easing) float32 
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Loop(key, period, ease)
 }
 
@@ -6311,6 +6515,7 @@ func (_handle Element) MaxLength(n int) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.MaxLength(n))
 }
 
@@ -6388,6 +6593,7 @@ func (_handle Element) Menu(build func(m *Menu)) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Menu(build))
 }
 
@@ -6476,6 +6682,7 @@ func (_handle Element) Multiline(on bool) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Multiline(on))
 }
 
@@ -6510,6 +6717,14 @@ func (_handle Element) NoShadow() Element {
 
 // NoWrap keeps each line of the element's text whole, breaking it only at
 // newlines, even where it overflows the element.
+//
+// On a TextArea (TextAreaBase, TextAreaBuffer), it keeps each line the
+// user types whole too, as a list of URLs or a code snippet holds one
+// item a line: a line wider than the area scrolls sideways, with the
+// wheel (Shift and the wheel with a mouse), the touchpad and a horizontal
+// scroll bar, and the caret stays in view as the user types, moves it or
+// drags a selection past a side. Without it, a text area wraps its lines
+// at its width. A TextInput keeps its line whole anyway.
 func (_handle Element) NoWrap() Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -6612,6 +6827,7 @@ func (_handle Element) OnPaste(fn func(text string) bool) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.OnPaste(fn))
 }
 
@@ -6654,6 +6870,7 @@ func (_handle Element) OnTextKey(fn func(k TextKey) bool) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.OnTextKey(fn))
 }
 
@@ -6685,6 +6902,7 @@ func (_handle Element) OnUnmount(fn func()) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.OnUnmount(fn))
 }
 
@@ -6831,6 +7049,7 @@ func (_handle Element) Password() Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Password())
 }
 
@@ -6856,6 +7075,7 @@ func (_handle Element) Placeholder(s string) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Placeholder(s))
 }
 
@@ -6869,6 +7089,7 @@ func (_handle Element) PlaceholderColor(color Color) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.PlaceholderColor(color))
 }
 
@@ -6883,6 +7104,7 @@ func (_handle Element) PointerPosition() (float32, float32, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.PointerPosition()
 }
 
@@ -6909,25 +7131,33 @@ func (_handle Element) PointerPosition() (float32, float32, bool) {
 //	})
 //
 // The menu takes the focus as it opens and gives it back as it closes, to
-// the element that had it. Up and Down move among its items, past those
-// disabled, as do Home, End and typing the first letters of an item;
-// Right opens a submenu and Left closes it, the other way round right to
-// left (Direction); Enter and Space choose an item, Escape closes the
-// submenu on top, and a press outside the menu closes it. It shows below
-// and after where it opened, and on the other side where the window has
-// no room. Assistive technology sees a menu of items, check box items and
-// radio items, as the system's. ContextMenuBase is such a menu without a
-// look, for items of a layout of one's own.
+// the element that had it. Up and Down move among its items, as do Home,
+// End and typing the first letters of an item: past those disabled, as
+// macOS's and Linux's menus do, and onto them on Windows, as its menus do.
+// A disabled item shows its Tooltip as the pointer rests on it, and
+// choosing it does nothing. Right opens a submenu and Left closes it, the
+// other way round right to left (Direction); Enter and Space choose an
+// item, Escape closes the submenu on top, and a press outside the menu
+// closes it. It shows below and after where it opened, and on the other
+// side where the window has no room. Assistive technology sees a menu of
+// items, check box items and radio items, as the system's. ContextMenuBase
+// is such a menu without a look, for items of a layout of one's own.
 //
 // PopoverMenuButton draws the menu of a menu button so.
-func (_handle Element) PopoverMenu(build func(m *Menu)) Element {
+//
+// Its options style the panel of the menu and of its submenus, and the
+// rows of their items, as a menu button's (PopoverMenuOptions): a context
+// menu that unfolds from where it opened, as the app's drawn menu buttons
+// do.
+func (_handle Element) PopoverMenu(build func(m *Menu), options ...PopoverMenuOptions) Element {
 	_node := _handle.node()
 	if _node == nil {
 		return Element{}
 	}
 	_ctx := _node.c
 	_ = _ctx
-	return wrapElement(_node.PopoverMenu(build))
+	_node.markStateRead()
+	return wrapElement(_node.PopoverMenu(build, options...))
 }
 
 // PopoverMenuButton makes the element a menu button, as Menu does, whose
@@ -6972,6 +7202,7 @@ func (_handle Element) PopoverMenuButton(build func(m *Menu), options ...Popover
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.PopoverMenuButton(build, options...))
 }
 
@@ -7045,11 +7276,13 @@ func (_handle Element) PressCanceled() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.PressCanceled()
 }
 
 // Pressed reports whether the element is being pressed with the pointer's
-// primary button, unless it is disabled. A press of another button, as a
+// primary button, or, focused, held down with Space, which clicks it as
+// it goes up, unless it is disabled. A press of another button, as a
 // right-click's, is no press here, as CSS's :active and drags on the web
 // have it: PressedButton tells which button presses the element.
 func (_handle Element) Pressed() bool {
@@ -7059,6 +7292,7 @@ func (_handle Element) Pressed() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Pressed()
 }
 
@@ -7076,6 +7310,7 @@ func (_handle Element) PressedButton() (int, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.PressedButton()
 }
 
@@ -7109,6 +7344,7 @@ func (_handle Element) PressedOutside() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.PressedOutside()
 }
 
@@ -7126,6 +7362,7 @@ func (_handle Element) PressedPointer() (PointerType, float32, bool) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.PressedPointer()
 }
 
@@ -7142,6 +7379,30 @@ func (_handle Element) Pretty() Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.Pretty())
+}
+
+// PullToRefresh lets a finger pull a scroll container's content past its top
+// to refresh it, as with iOS's UIRefreshControl and Android's swipe to
+// refresh, each drawn as on its system: an indicator shows, spinning while
+// s.Refreshing. It reports whether the finger just asked to refresh: fetch
+// what's new, and set s.Refreshing to false.
+//
+//	list := ui.Scroll(c).Fill()
+//	if list.PullToRefresh(&app.refresh) {
+//		go func() {
+//			items := fetch()
+//			win.Update(func() { app.items, app.refresh.Refreshing = items, false })
+//		}()
+//	}
+func (_handle Element) PullToRefresh(s *RefreshState) bool {
+	_node := _handle.node()
+	if _node == nil {
+		return false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.PullToRefresh(s)
 }
 
 // Query binds *q to the text being typed in a TokenField's input, for an
@@ -7171,6 +7432,7 @@ func (_handle Element) Query(q *string) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Query(q))
 }
 
@@ -7237,6 +7499,7 @@ func (_handle Element) ReadOnly(on bool) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.ReadOnly(on))
 }
 
@@ -7259,7 +7522,22 @@ func (_handle Element) ReplaceText(start int, end int, s string) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.ReplaceText(start, end, s))
+}
+
+// ReturnKey sets what the return key of an on-screen keyboard says, for a
+// single-line input. It submits the input as Enter does; ReturnNext moves
+// the focus on as well.
+func (_handle Element) ReturnKey(k ReturnKeyType) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.ReturnKey(k))
 }
 
 // Reverse lays the children out in the other direction: a Row from right
@@ -7294,6 +7572,7 @@ func (_handle Element) RightClicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.RightClicked()
 }
@@ -7406,7 +7685,9 @@ func (_handle Element) Row() Element {
 // RowDoubleClicked, as on the systems' own lists. Assistive technology
 // pressing the row, without the pointer, reports it to the first element
 // asking. In a list that does not choose its rows, asking makes the row
-// take the click.
+// take the click. Outside the rows of a List or a Table it reports
+// nothing, which a Tester makes a panic and an app logs once: Clicked is
+// the element's own click there.
 //
 //	ui.List(c, &app.files, len(app.names), func(i int) {
 //		if ui.Text(c, app.names[i]).Padding(6, 12).FillWidth().RowClicked() {
@@ -7420,6 +7701,7 @@ func (_handle Element) RowClicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.RowClicked()
 }
 
@@ -7442,7 +7724,9 @@ func (_handle Element) RowCount(n int) Element {
 // RowDoubleClicked reports, while a row of a List or a Table builds, that
 // the row was double-clicked since the last frame with the pointer over the
 // element: a cell sees its row's double click this way and leaves the click
-// to the row, which chooses, where DoubleClicked would take it.
+// to the row, which chooses, where DoubleClicked would take it. Outside
+// the rows of a List or a Table it reports nothing, which a Tester makes a
+// panic and an app logs once.
 //
 //	ui.Table(c, &app.list, cols, len(app.rows), func(row, col int) {
 //		cell := ui.Box(c).FillWidth().Children(func() { ui.Text(c, app.rows[row][col]) })
@@ -7457,6 +7741,7 @@ func (_handle Element) RowDoubleClicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.RowDoubleClicked()
 }
 
@@ -7555,9 +7840,10 @@ func (_handle Element) Scale(x float32, y float32) Element {
 
 // ScrollIntoView scrolls the containers around the element as little as
 // shows it, once the frame is laid out: an element added in this frame
-// comes into view with it. Call it in the frame it should come into view,
-// as when it is added or chosen: in every frame, it would keep the user
-// from scrolling it away.
+// comes into view with it, and one with the keyboard focus with room for
+// its focus ring. Call it in the frame it should come into view, as when
+// it is added or chosen: in every frame, it would keep the user from
+// scrolling it away.
 //
 // Its options line the element up elsewhere in the containers, or glide
 // there, as the web's scrollIntoView options do: the current match of a
@@ -7720,8 +8006,8 @@ func (_handle Element) Search() Element {
 }
 
 // Selectable lets the user select and copy text by dragging, double-clicking
-// a word, triple-clicking a line, or using Shift with the arrows. Its context
-// menu has Copy and Select All; Cmd+C copies the selection.
+// a word, triple-clicking a paragraph, or using Shift with the arrows. Its
+// context menu has Copy and Select All; Cmd+C copies the selection.
 //
 // On a container, its Text and RichText descendants share one selection.
 // Copy joins their selected text with newlines, in the order they were built.
@@ -7763,7 +8049,30 @@ func (_handle Element) SelectedTexts() []SelectedText {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.SelectedTexts()
+}
+
+// Selecting reports whether the pointer is selecting text of a Selectable
+// container, or of a Selectable paragraph alone: pressed on its text and
+// held down, until it lets go. Unlike Pressed, it leaves the element as
+// it is, and its text selectable: once it turns false, the selection is
+// the one the user made, as an app that offers what to do with the
+// selection shows it as the button goes up.
+//
+//	sel := text.SelectedTexts()
+//	if len(sel) > 0 && !text.Selecting() {
+//		// a button beside the selection
+//	}
+func (_handle Element) Selecting() bool {
+	_node := _handle.node()
+	if _node == nil {
+		return false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.Selecting()
 }
 
 // SelectionColor sets the highlight of selected text in the element and
@@ -7789,6 +8098,7 @@ func (_handle Element) SetChanged() Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.SetChanged())
 }
 
@@ -7802,6 +8112,7 @@ func (_handle Element) SetTextSelection(start int, end int) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.SetTextSelection(start, end))
 }
 
@@ -7815,6 +8126,7 @@ func (_handle Element) Settled(key any) bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Settled(key)
 }
 
@@ -7841,6 +8153,7 @@ func (_handle Element) Shortcut(mods Modifiers, key Key) bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.Shortcut(mods, key)
 }
@@ -7945,12 +8258,64 @@ func (_handle Element) Sort(dir SortDirection) Element {
 	return wrapElement(_node.Sort(dir))
 }
 
+// SplitGap spaces the two panes of a Split apart by v DIPs without drawing
+// the 1 DIP divider line between them, as two cards side by side or panes
+// that draw their own edges: SplitGap(0) puts them flush with no line, and
+// a positive v leaves that room between them, where the resize handle sits.
+//
+//	ui.Split(c, &app.sidebar, app.files, app.editor).SplitGap(8).Fill()
+func (_handle Element) SplitGap(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.SplitGap(v))
+}
+
+// SplitLimits gives the panes of a Split a minimum and a maximum size, in
+// DIPs whichever the split's unit: the divider stops where a pane would
+// leave its limits, as it stops 40 DIPs from either edge, both as the user
+// drags it and as the arrows move it, and the panes keep within them as
+// the room changes. Where the limits can't all hold, or don't fill the
+// room:
+//
+//   - a pane's minimum wins over its maximum;
+//   - when the room is smaller than both minimums together, both panes
+//     keep them and overflow the end of the split, which the window, or
+//     a Clip around it, cuts: give the window a minimum size that holds
+//     them;
+//   - when the room is larger than both maximums together, both panes
+//     keep them and the rest of the room, after the second, stays empty.
+//
+// A size outside the limits is kept, and shown within them, until the
+// user moves the divider. As with SplitReset, the input applies the limits
+// of the build before, and the layout those of this build.
+//
+//	// A side panel between 280 and 480 DIPs wide, after a chat no
+//	// narrower than 360.
+//	ui.Split(c, &app.chatWidth, app.chat, app.panel).SplitLimits(ui.SplitLimits{
+//		FirstMin: 360, SecondMin: 280, SecondMax: 480,
+//	})
+func (_handle Element) SplitLimits(l SplitLimits) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.SplitLimits(l))
+}
+
 // SplitReset makes a double click on the divider of a Split put the first
-// pane at v, in the split's own unit: DIPs for Split and SplitVertical, a
-// percentage for SplitPercent and SplitVerticalPercent. A split without it
-// keeps its size on a double click. The value is kept even when the window
-// is too small to show it, so the pane takes it back when there is room
-// again.
+// pane at v, or the second with SplitSecond, in the split's own unit: DIPs
+// for Split and SplitVertical, a percentage for SplitPercent and
+// SplitVerticalPercent. A split without it keeps its size on a double
+// click. The value is kept even when the window is too small to show it,
+// so the pane takes it back when there is room again.
 //
 //	ui.Split(c, &app.sidebar, app.files, app.editor).SplitReset(220)
 func (_handle Element) SplitReset(v float32) Element {
@@ -7960,7 +8325,31 @@ func (_handle Element) SplitReset(v float32) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.SplitReset(v))
+}
+
+// SplitSecond makes *size of a Split the size of its second pane rather
+// than its first's, the pane on the right of Split (on the left right to
+// left) and at the bottom of SplitVertical, as a chat's list of members or
+// an inspector at the end of a window, or a terminal under an editor: the
+// first pane then takes the rest of the room. The divider, its arrows and
+// the 40 DIPs it keeps from either edge stay as they are; with less room,
+// the first pane gives way down to its 40 DIPs, then the second, keeping
+// *size for when there is room again. SplitReset puts the second pane at
+// its value. Of SplitPercent and SplitVerticalPercent, *p is the second
+// pane's percentage of the room.
+//
+//	ui.Split(c, &app.membersWidth, app.chat, app.members).SplitSecond().Fill()
+func (_handle Element) SplitSecond() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return wrapElement(_node.SplitSecond())
 }
 
 // Spring returns a value following target with a spring, as AnimateTo
@@ -7972,6 +8361,7 @@ func (_handle Element) Spring(key any, target float32, options ...SpringOptions)
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Spring(key, target, options...)
 }
 
@@ -8012,6 +8402,7 @@ func (_handle Element) Step(step float64) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Step(step))
 }
 
@@ -8091,6 +8482,7 @@ func (_handle Element) Submitted() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Submitted()
 }
 
@@ -8148,6 +8540,7 @@ func (_handle Element) TextAnchorCaret() (int, int) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.TextAnchorCaret()
 }
 
@@ -8166,7 +8559,11 @@ func (_handle Element) TextBackground(c Color) Element {
 // TextCaret has the element take text from the system's input methods
 // while it has the keyboard focus, with their composition at r, the caret,
 // relative to the element's box: candidate windows show there. Its
-// InputText and Compose events (HandleInput) bring the text.
+// InputText and Compose events (HandleInput) bring the text. A key that
+// types text comes first, as InputKeyDown, and its text after it even when
+// fn took the key: the input method has it, which an Option chord types a
+// character with on macOS (Option+F, ƒ), so an element acting on such a
+// key itself drops the InputText that follows it.
 func (_handle Element) TextCaret(r Rect) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -8202,6 +8599,7 @@ func (_handle Element) TextRanges(ranges ...TextRange) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.TextRanges(ranges...))
 }
 
@@ -8215,6 +8613,7 @@ func (_handle Element) TextSelection() (int, int) {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.TextSelection()
 }
 
@@ -8284,6 +8683,7 @@ func (_handle Element) Timeline(key any, o TimelineOptions) *Timeline {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Timeline(key, o)
 }
 
@@ -8327,6 +8727,41 @@ func (_handle Element) TopPercent(p float32) Element {
 	return wrapElement(_node.TopPercent(p))
 }
 
+// Touches returns the fingers on a touchscreen that landed on the element
+// or on an element inside it, every one down and those that lifted or
+// were canceled since the last build, in the order they landed, unless the
+// element is disabled. Each keeps its ID for as long as it touches, so that
+// a view tells them apart and recognizes gestures of its own, as a
+// whiteboard turning the page as four fingers swipe or clearing it as five
+// tap:
+//
+//	for _, t := range canvas.Touches() {
+//		switch t.Phase {
+//		case ui.TouchBegan, ui.TouchMoved:
+//			strokes.Draw(t.ID, t.X, t.Y)
+//		case ui.TouchEnded, ui.TouchCanceled:
+//			strokes.End(t.ID)
+//		}
+//	}
+//
+// The fingers still do what they do without it, which apps that do not ask
+// see alone: a tap clicks, one finger scrolls, two pinch. The window
+// follows its fingers once a view asks: those down before, and lifting
+// later, are not told of. Windows, Linux and browsers report touches;
+// macOS has no touchscreens, and a trackpad's fingers, which are not points
+// on the screen, report none. Elements asking for them get a frame
+// whenever a finger lands, moves or lifts.
+func (_handle Element) Touches() []Touch {
+	_node := _handle.node()
+	if _node == nil {
+		return nil
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.Touches()
+}
+
 // TrackLines keeps in l where the text area lays out its lines.
 func (_handle Element) TrackLines(l *TextLines) Element {
 	_node := _handle.node()
@@ -8335,6 +8770,7 @@ func (_handle Element) TrackLines(l *TextLines) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.TrackLines(l))
 }
 
@@ -8359,6 +8795,7 @@ func (_handle Element) TrackScroll(s *ScrollState) Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.TrackScroll(s))
 }
 
@@ -8424,6 +8861,7 @@ func (_handle Element) Transitioning() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Transitioning()
 }
 
@@ -8476,7 +8914,8 @@ func (_handle Element) TranslateZ(z float32) Element {
 // cuts in the middle of its last line rather than at its end, so that it
 // keeps both its start and its end, about as wide each, in the room
 // layout gives it: a list of files shows "src/components/…/picker.go",
-// whose folder and file's name both show.
+// whose folder and file's name both show. TruncateStart, with it, cuts
+// the start instead.
 func (_handle Element) TruncateMiddle() Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -8485,6 +8924,47 @@ func (_handle Element) TruncateMiddle() Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.TruncateMiddle())
+}
+
+// TruncateStart puts the ellipsis of text that SingleLine or MaxLines
+// cuts at the start of its last line rather than at its end, so that it
+// keeps as much of its end as fits the room layout gives it: a list of
+// files shows "…/theme/picker.go", whose file's name and nearest folders
+// show where its start does not matter. With TruncateMiddle too, the
+// start is cut.
+func (_handle Element) TruncateStart() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.TruncateStart())
+}
+
+// Truncated reports whether the previous frame cut the element's text
+// with an ellipsis, as MaxLines and SingleLine do when it does not fit,
+// or text inside it, as a Button's label: as Bounds, it is false for an
+// element the previous frame lacked. Its full text can show as a
+// tooltip only when it is cut, as the web's title with text-overflow:
+// ellipsis:
+//
+//	t := ui.Text(c, name).MaxLines(1)
+//	if t.Truncated() {
+//		t.Tooltip(name)
+//	}
+//
+// Text that NoWrap lets overflow, or a clip hides, is not cut; nor is a
+// text input's, or a popup's attached to the element.
+func (_handle Element) Truncated() bool {
+	_node := _handle.node()
+	if _node == nil {
+		return false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.Truncated()
 }
 
 // Underline underlines text.
@@ -8548,6 +9028,7 @@ func (_handle Element) Velocity(key any) float32 {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.Velocity(key)
 }
 
@@ -8562,6 +9043,7 @@ func (_handle Element) Vertical() Element {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return wrapElement(_node.Vertical())
 }
 
@@ -8609,6 +9091,7 @@ func (_handle Element) WindowDoubleClicked() bool {
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	_ctx.rt.applyInputs()
 	return _node.WindowDoubleClicked()
 }
@@ -8622,6 +9105,7 @@ func (_handle Element) WindowToLocal(x float32, y float32) (float32, float32, bo
 	}
 	_ctx := _node.c
 	_ = _ctx
+	_node.markStateRead()
 	return _node.WindowToLocal(x, y)
 }
 
@@ -8808,8 +9292,8 @@ func (_handle TabsParts) Tab(i int) Element {
 }
 
 // ActionButton creates a button without a look, as ButtonBase does, that
-// runs the toast's OnAction and closes it. Give it children, as the
-// toast's Action.
+// runs the toast's OnAction and closes it, unless OnAction added a toast
+// with its ID. Give it children, as the toast's Action.
 func (_handle ToastParts) ActionButton() Element {
 	_parts := _handle.resolve()
 	if _parts == nil {
