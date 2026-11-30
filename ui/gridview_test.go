@@ -71,6 +71,44 @@ func TestGridView(t *testing.T) {
 	}
 }
 
+func TestGridViewDropInRowGap(t *testing.T) {
+	var s GridState
+	coreNewTester(func(c *context) {
+		coreGridView(c, &s, 12, 100, 60, func(i int) {
+			coreTextf(c, "Photo %d", i)
+		}).Grow(1)
+	}, 448, 300)
+	var first, next *state
+	for id, i := range s.cells {
+		if i == 0 {
+			first = s.cellState(id)
+		} else if i == s.cols {
+			next = s.cellState(id)
+		}
+	}
+	if first == nil || next == nil {
+		t.Fatal("first two rows are not visible")
+	}
+	gap := next.y - (first.y + first.h)
+	if gap <= 0 {
+		t.Fatal("rows have no gap")
+	}
+	for _, tc := range []struct {
+		y    float32
+		want int
+	}{
+		{first.y + first.h + gap/4, 0},
+		{next.y - gap/4, s.cols},
+		{first.y - 1, 0},
+		{next.y + 2*(next.h+gap), 12},
+	} {
+		to, _, _ := s.dropAt(first.x+first.w/4, tc.y, 12)
+		if to != tc.want {
+			t.Errorf("drop at y=%v chose %d; want %d", tc.y, to, tc.want)
+		}
+	}
+}
+
 func TestGridViewChoosesSeveral(t *testing.T) {
 	sel := -1
 	var chosen Selection[string]

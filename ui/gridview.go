@@ -222,20 +222,26 @@ func (s *GridState) reorder(e *node, n int, gap float32) {
 
 // dropAt returns the item before which items dropped at (x, y) go, and
 // the cell of the last frame the line showing it goes beside, and on which
-// side: the cell under the pointer, or the nearest in its row.
+// side: the nearest cell, including when the pointer is between rows.
 func (s *GridState) dropAt(x, y float32, n int) (to int, cell uint64, after bool) {
-	best, dist := -1, float32(-1)
+	best := -1
+	var distX, distY float32
+	below := true
 	for id, i := range s.cells {
 		st := s.cellState(id)
-		if st == nil || y < st.y || y >= st.y+st.h {
+		if st == nil {
 			continue
 		}
-		d := abs(x - (st.x + st.w/2))
-		if best < 0 || d < dist {
-			best, dist, cell = i, d, id
+		if y < st.y+st.h {
+			below = false
+		}
+		dy := max(st.y-y, y-(st.y+st.h), 0)
+		dx := abs(x - (st.x + st.w/2))
+		if best < 0 || dy < distY || (dy == distY && (dx < distX || (dx == distX && i < best))) {
+			best, distX, distY, cell = i, dx, dy, id
 		}
 	}
-	if best < 0 {
+	if best < 0 || below {
 		// Below the cells: past the last.
 		for id, i := range s.cells {
 			if i == n-1 {
