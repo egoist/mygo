@@ -885,6 +885,18 @@ func TestMaterial(handle uintptr) (class string, style int, radius float64, acti
 	return class, style, radius, active
 }
 
+// TestWindowClasses returns the class of a window and of its theme frame,
+// MyGo's corner classes (corners.go) only for a titled window given a
+// CornerRadius.
+func TestWindowClasses(handle uintptr) (window, frame string) {
+	win := id(handle)
+	window = goString(send(win, "className"))
+	if v := send(send(win, "contentView"), "superview"); v != 0 {
+		frame = goString(send(v, "className"))
+	}
+	return window, frame
+}
+
 // TestMaterialState returns the NSVisualEffectState of a window's
 // material, -1 for none or glass.
 func TestMaterialState(handle uintptr) int {

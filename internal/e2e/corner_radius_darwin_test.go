@@ -3,9 +3,11 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/darwin"
 )
 
 // TestCornerRadius reads the corners macOS rounds windows with: a titled window's the system's, larger with
@@ -22,6 +24,18 @@ func TestCornerRadius(t *testing.T) {
 	own := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, TitleBarStyle: mygo.TitleBarHiddenInset, CornerRadius: 12})
 	if r := own.CornerRadius(); r != 12 {
 		t.Errorf("titled with CornerRadius 12: %v", r)
+	}
+	// Only a titled window given a radius has the classes that override
+	// AppKit's private methods.
+	for _, c := range []struct {
+		w     *mygo.Window
+		yours bool
+	}{{plain, false}, {inset, false}, {own, true}} {
+		var window, frame string
+		mygo.RunOnMain(func() { window, frame = darwin.TestWindowClasses(c.w.NativeHandle()) })
+		if got := strings.HasPrefix(window, "MyGoCorners") && strings.HasPrefix(frame, "MyGoCorners"); got != c.yours {
+			t.Errorf("window %s with theme frame %s: corner classes %v, want %v", window, frame, got, c.yours)
+		}
 	}
 	rounded := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, CornerRadius: 12})
 	if r := rounded.CornerRadius(); r != 12 {
