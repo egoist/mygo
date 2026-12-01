@@ -1278,29 +1278,32 @@ win.Page().OnDownloadDone(func(d *mygo.Download) {
 })
 ```
 
-`DownloadEvent.Download` is the running download's handle, the same object
-`OnDownloadDone` receives: `OnProgress` reports the bytes received of the
-total the server announced (0 when unknown), and `Pause`, `Resume` and
-`Cancel` control it:
+`DownloadEvent.Download` is the download, the same `*Download`
+`OnDownloadDone` receives. `mygo.ControlDownload` returns its controls:
+`OnProgress` reports the bytes received of the total the server announced
+(0 when unknown), and `Pause`, `Resume` and `Cancel` control it:
 
 ```go
 win.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
-	e.Download.OnProgress(func(received, total int64) {
+	c := mygo.ControlDownload(e.Download)
+	c.OnProgress(func(received, total int64) {
 		updateBar(received, total)
 	})
-	pauseButton.OnClick(func() { e.Download.Pause() })
+	pauseButton.OnClick(func() { c.Pause() })
 })
 ```
 
+The controls are a function rather than methods of `Download` so that
+apps that never control a download link none of their code.
 Downloads of the app's own schemes, which MyGo serves itself, pause and
 resume everywhere; of the engine's downloads, only Windows can pause and
 resume them: macOS's WKWebView and Linux's WebKitGTK can only cancel, and
 `Pause` returns `ErrUnsupported` there. `Pause`, `Resume` and `Cancel`
 act on a running download: called from the `OnWillDownload` listener,
-before the download registered, they reach nothing, while `OnProgress`
-can be called there. A canceled download ends with an
-error that wraps `mygo.ErrDownloadCanceled`, so an app can tell it from a
-failure. A failed download ends with `Err` set.
+before the download registered, they reach nothing (prevent the event to
+cancel it there), while `OnProgress` can be called there. A canceled
+download ends with an error that wraps `mygo.ErrDownloadCanceled`, so an
+app can tell it from a failure. A failed download ends with `Err` set.
 
 ### Permissions
 

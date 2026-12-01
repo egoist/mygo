@@ -77,9 +77,13 @@ func TestDownloadProgressAndControl(t *testing.T) {
 		t.Fatalf("DownloadEvent.Download = %+v, want the download of https://x/big at %q", handle, path)
 	}
 
+	c := ControlDownload(handle)
+	if ControlDownload(handle) != c {
+		t.Error("ControlDownload returned other controls for the same download")
+	}
 	var progress [][2]int64
-	handle.OnProgress(func(received, total int64) { progress = append(progress, [2]int64{received, total}) })
-	defer handle.OnProgress(func(int64, int64) {})()
+	c.OnProgress(func(received, total int64) { progress = append(progress, [2]int64{received, total}) })
+	defer c.OnProgress(func(int64, int64) {})()
 	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 100, 500) })
 	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 500, 500) })
 	onMain(func() { fw.H.DownloadProgress("https://x/other", path, 1, 1) }) // not this download
@@ -87,13 +91,13 @@ func TestDownloadProgressAndControl(t *testing.T) {
 		t.Errorf("progress = %v, want [[100 500] [500 500]]", progress)
 	}
 
-	if err := handle.Pause(); err != nil {
+	if err := c.Pause(); err != nil {
 		t.Errorf("Pause: %v", err)
 	}
-	if err := handle.Resume(); err != nil {
+	if err := c.Resume(); err != nil {
 		t.Errorf("Resume: %v", err)
 	}
-	handle.Cancel()
+	c.Cancel()
 	controls := onMainValue(func() []string {
 		return append([]string(nil), fw.DownloadControls...)
 	})
@@ -196,9 +200,10 @@ func TestSchemeDownloadCanceled(t *testing.T) {
 	first := make(chan struct{}, 1)
 	off := w.Page().OnWillDownload(func(e *DownloadEvent) {
 		e.Path = filepath.Join(dir, "big.bin")
-		e.Download.OnProgress(func(received, total int64) {
+		c := ControlDownload(e.Download)
+		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
-				e.Download.Cancel()
+				c.Cancel()
 				first <- struct{}{}
 			}
 		})
@@ -245,11 +250,12 @@ func startPausedSchemeDownload(t *testing.T) (*Window, *fake.Window, chan struct
 	paused := make(chan struct{}, 1)
 	off := w.Page().OnWillDownload(func(e *DownloadEvent) {
 		e.Path = filepath.Join(dir, "big.bin")
-		e.Download.OnProgress(func(received, total int64) {
+		c := ControlDownload(e.Download)
+		c.OnProgress(func(received, total int64) {
 			select {
 			case <-paused:
 			default:
-				if err := e.Download.Pause(); err == nil {
+				if err := c.Pause(); err == nil {
 					close(paused)
 				}
 			}
@@ -357,11 +363,11 @@ func TestSchemeDownloadControlsLater(t *testing.T) {
 	onMain(func() { fw.H.SchemeDownload("dllater://localhost/a") })
 	d := wait.For(t, "the download to start", started)
 	wait.For(t, "the first write", wrote)
-	if err := d.Pause(); err != nil {
+	if err := ControlDownload(d).Pause(); err != nil {
 		t.Fatal(err)
 	}
 	close(more)
-	if err := d.Resume(); err != nil {
+	if err := ControlDownload(d).Resume(); err != nil {
 		t.Fatal(err)
 	}
 	if got := wait.For(t, "the download to end", done); got != d || got.Err != nil {
@@ -370,7 +376,7 @@ func TestSchemeDownloadControlsLater(t *testing.T) {
 	if b, err := os.ReadFile(d.Path); err != nil || len(b) != chunk*chunks {
 		t.Fatalf("saved %d bytes (%v), want %d", len(b), err, chunk*chunks)
 	}
-	if err := d.Pause(); err == nil {
+	if err := ControlDownload(d).Pause(); err == nil {
 		t.Error("Pause of an ended download returned no error")
 	}
 
@@ -378,7 +384,7 @@ func TestSchemeDownloadControlsLater(t *testing.T) {
 	onMain(func() { fw.H.SchemeDownload("dllater://localhost/b") })
 	d = wait.For(t, "the second download to start", started)
 	wait.For(t, "its first write", wrote)
-	d.Cancel()
+	ControlDownload(d).Cancel()
 	close(more)
 	if got := wait.For(t, "the canceled download to end", done); !errors.Is(got.Err, ErrDownloadCanceled) {
 		t.Fatalf("Err = %v, want ErrDownloadCanceled", got.Err)
@@ -397,8 +403,9 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var seen [][2]int64
 	defer w.Page().OnWillDownload(func(e *DownloadEvent) {
-		e.Download.OnProgress(func(received, total int64) { seen = append(seen, [2]int64{received, total}) })
-		e.Download.OnProgress(func(int64, int64) {})
+		c := ControlDownload(e.Download)
+		c.OnProgress(func(received, total int64) { seen = append(seen, [2]int64{received, total}) })
+		c.OnProgress(func(int64, int64) {})
 	})()
 	controls := func() []string {
 		return onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
@@ -436,7 +443,7 @@ func TestWebViewDownloadControls(t *testing.T) {
 	if handle == nil {
 		t.Fatal("the web view's page heard of no download")
 	}
-	handle.Cancel()
+	ControlDownload(handle).Cancel()
 	controls := func(fw *fake.Window) []string {
 		return onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
 	}

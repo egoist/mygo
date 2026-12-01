@@ -790,13 +790,29 @@ func (w *window) downloadFor(url, path string) id {
 	return 0
 }
 
-// ControlDownload cancels or watches a download. Pausing a WKDownload
+// downloadControl is ControlDownload's code, which LinkDownloadControls
+// links: the backend's methods are linked into every app, and only call
+// it.
+var downloadControl func(w *window, url, path string, action platform.DownloadAction) error
+
+// LinkDownloadControls links the code of download controls, when the app
+// first controls a download.
+func LinkDownloadControls() { downloadControl = controlDownload }
+
+func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+	if downloadControl == nil {
+		return platform.ErrUnsupported
+	}
+	return downloadControl(w, url, path, action)
+}
+
+// controlDownload cancels or watches a download. Pausing a WKDownload
 // would be cancel: keeping its resume data, then -[WKWebView
 // resumeDownloadFromResumeData:completionHandler:] (macOS 11.3+), which
 // hands a new WKDownload to re-key, set the delegate of and observe
 // again. MyGo does not do that yet, so pausing and resuming are
 // unsupported.
-func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+func controlDownload(w *window, url, path string, action platform.DownloadAction) error {
 	if action == platform.DownloadPause || action == platform.DownloadResume {
 		return platform.ErrUnsupported
 	}

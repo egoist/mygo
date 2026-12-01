@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/schemehost"
@@ -447,8 +446,8 @@ func downloadScheme(h *windowHandler, rawURL string) {
 		}
 		return // canceled
 	}
-	if hooks := downloadHooks.Load(); hooks != nil && hooks.write != nil && rw.ctl != nil && rw.err == nil {
-		rw.err = hooks.write(rw, true)
+	if c := downloadControls.Load(); c != nil && c.write != nil && rw.dl != nil && rw.err == nil {
+		rw.err = c.write(rw, true)
 	}
 	if err := rw.file.Close(); rw.err == nil {
 		rw.err = err
@@ -461,7 +460,7 @@ func downloadScheme(h *windowHandler, rawURL string) {
 
 // downloadWriter writes a response into the file OnWillDownload chose.
 // A scheme download is the app's own handler served into a file, so its
-// controls (downloadControls) report what it wrote and hold its Write
+// controls (DownloadControl) report what it wrote and hold its Write
 // while it is paused.
 type downloadWriter struct {
 	h        *windowHandler
@@ -471,7 +470,7 @@ type downloadWriter struct {
 	path     string
 	file     *os.File
 	err      error
-	ctl      *atomic.Value // its Download's controls, nil when nobody listens
+	dl       *Download // nil when nobody listens
 	received int64
 }
 
@@ -495,7 +494,7 @@ func (d *downloadWriter) WriteHeader(status int) {
 			name = path.Base(u.Path)
 		}
 	}
-	onMain(func() { d.path, d.ctl = startDownload(d.h.w, d.url, name, true) })
+	onMain(func() { d.path, d.dl = startDownload(d.h.w, d.url, name, true) })
 	if d.path == "" {
 		return
 	}
@@ -507,8 +506,8 @@ func (d *downloadWriter) WriteHeader(status int) {
 
 func (d *downloadWriter) Write(b []byte) (int, error) {
 	d.WriteHeader(http.StatusOK)
-	if hooks := downloadHooks.Load(); hooks != nil && hooks.write != nil && d.ctl != nil && d.file != nil && d.err == nil {
-		d.err = hooks.write(d, false)
+	if c := downloadControls.Load(); c != nil && c.write != nil && d.dl != nil && d.file != nil && d.err == nil {
+		d.err = c.write(d, false)
 	}
 	if d.file == nil || d.err != nil {
 		return len(b), nil // canceled: drain
@@ -521,10 +520,10 @@ func (d *downloadWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// schemeDownloadHooks adds the hook of scheme downloads' writers.
-func schemeDownloadHooks(hooks *downloadHookFuncs) {
-	hooks.write = func(w *downloadWriter, final bool) error {
-		c, _ := w.ctl.Load().(*downloadControls)
+// schemeDownloadControls adds the hook of scheme downloads' writers.
+func schemeDownloadControls(controls *downloadControlFuncs) {
+	controls.write = func(w *downloadWriter, final bool) error {
+		c := w.dl.control()
 		if c == nil {
 			return nil
 		}

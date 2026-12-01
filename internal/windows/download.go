@@ -42,10 +42,26 @@ func (w *window) finishDownload(op uintptr, err error) {
 	}
 }
 
-// ControlDownload pauses, resumes, cancels or watches a download. A
+// downloadControl is ControlDownload's code, which LinkDownloadControls
+// links: the backend's methods are linked into every app, and only call
+// it.
+var downloadControl func(w *window, url, path string, action platform.DownloadAction) error
+
+// LinkDownloadControls links the code of download controls, when the app
+// first controls a download.
+func LinkDownloadControls() { downloadControl = controlDownload }
+
+func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+	if downloadControl == nil {
+		return platform.ErrUnsupported
+	}
+	return downloadControl(w, url, path, action)
+}
+
+// controlDownload pauses, resumes, cancels or watches a download. A
 // paused one is interrupted with the user-paused reason, which Resume
 // continues.
-func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+func controlDownload(w *window, url, path string, action platform.DownloadAction) error {
 	op := w.downloadOperation(url, path)
 	if op == 0 {
 		return platform.ErrNoDownload

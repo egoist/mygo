@@ -15,6 +15,8 @@ func linkNotificationImages() { darwin.LinkNotificationImages() }
 
 func linkContentRules() { darwin.LinkContentRules() }
 
+func linkDownloadControls() { darwin.LinkDownloadControls() }
+
 func linkNowPlaying() { darwin.LinkNowPlaying() }
 
 func linkMenuIcons() { darwin.LinkMenuIcons() }

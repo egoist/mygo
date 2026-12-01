@@ -473,9 +473,9 @@ type Window struct {
 	// canceledEarly holds the calls the current page canceled before
 	// their calls made them, with the page's token.
 	canceledEarly map[int64]string
-	// downloadEvents holds the *downloadEvents of OnWillDownload and
-	// OnDownloadDone, which the first of them makes.
-	downloadEvents atomic.Value
+	// downloads are the downloads its page's listeners heard of that have
+	// not ended (main thread).
+	downloads []*Download
 
 	outMu    sync.Mutex
 	outbox   []message
@@ -494,6 +494,8 @@ type Window struct {
 	onReadyToShow      listeners[func()]
 	onResize           listeners[func()]
 	onFileDrop         listeners[func(*FileDropEvent)]
+	onWillDownload     listeners[func(*DownloadEvent)]
+	onDownloadDone     listeners[func(*Download)]
 	onMove             listeners[func()]
 	onMaximize         listeners[func()]
 	onUnmaximize       listeners[func()]

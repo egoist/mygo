@@ -11,6 +11,8 @@ func newBackend() platform.Backend { return win.New() }
 
 func linkContentRules() { win.LinkContentRules() }
 
+func linkDownloadControls() { win.LinkDownloadControls() }
+
 func linkNowPlaying() { win.LinkNowPlaying() }
 
 func linkNotificationImages() { win.LinkNotificationImages() }

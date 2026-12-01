@@ -69,15 +69,16 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	dir := t.TempDir()
 	var events, badTotal, outOfOrder atomic.Int32
 	var last atomic.Int64
-	var handle atomic.Pointer[mygo.Download]
+	var handle atomic.Pointer[mygo.DownloadControl]
 	paused := make(chan error, 1)
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
-		handle.Store(e.Download)
-		e.Download.OnProgress(func(received, total int64) {
+		c := mygo.ControlDownload(e.Download)
+		handle.Store(c)
+		c.OnProgress(func(received, total int64) {
 			if events.Add(1) == 1 {
-				paused <- e.Download.Pause()
+				paused <- c.Pause()
 			}
 			if total != downloadSize {
 				badTotal.Add(1)
@@ -122,9 +123,10 @@ func downloadCancelCase(t *testing.T, url, name string) {
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
-		e.Download.OnProgress(func(received, total int64) {
+		c := mygo.ControlDownload(e.Download)
+		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
-				e.Download.Cancel()
+				c.Cancel()
 			}
 		})
 	})
