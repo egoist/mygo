@@ -4085,7 +4085,10 @@ either.
   copy of the node it showed (`ghostOf`), with states of their own and
   nothing referring to the app's state; the node itself goes back to the
   pool, and the identity takes a node of its own when the element comes
-  back. The parent's `ChildExit` in the frame it goes
+  back. A node read as it showed (`readsAsShown`) keeps the nodes inside
+  it as they showed too (`keepShown`): their states give them up, the
+  elements built again inside take others, and they go back to the pool
+  with it. The parent's `ChildExit` in the frame it goes
   (`context.childExits`) takes the place of its `Exit`. An element
   appearing with `AfterExits` waits unseen (`transition.held`,
   `flagInvisible`) while copies leave under its parent (`ghosts`, which

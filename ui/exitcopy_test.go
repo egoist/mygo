@@ -48,22 +48,110 @@ func TestExitCopyKeepsWhatTheElementShowed(t *testing.T) {
 			}
 			// Once the copy is gone, the node it was taken of is back in
 			// the pool: the pool holds the nodes of the tree alone.
-			for range 3 {
-				*now = now.Add(time.Second)
-				tt.Frame()
-			}
-			n := 0
-			var count func(e *node)
-			count = func(e *node) {
-				n++
-				for c := e.first; c != nil; c = c.next {
-					count(c)
+			poolHoldsTheTreeAlone(t, tt, now)
+		})
+	}
+}
+
+// The copy keeps what was inside the element as it showed, too: the
+// elements built again inside the one built in its place take other
+// nodes than those the copy is taken of.
+func TestExitCopyKeepsWhatWasInsideTheElement(t *testing.T) {
+	for _, keyed := range []string{"place", "early", "late"} {
+		t.Run(keyed, func(t *testing.T) {
+			first := true
+			tt, now := clockTester(func(c *context) {
+				coreColumn(c).Children(func() {
+					if keyed == "early" {
+						c.nextKey, c.keySet = "k", true
+					}
+					box := coreColumn(c)
+					if first {
+						box.Transition(ElementTransition{Exit: &Motion{Opacity: 0}})
+					}
+					if keyed == "late" {
+						box.Key("k")
+					}
+					word := "after"
+					if first {
+						word = "before"
+					}
+					box.Children(func() {
+						coreRow(c).Children(func() { coreText(c, word) })
+					})
+				})
+			}, 200, 100)
+			first = false
+			*now = now.Add(10 * time.Millisecond)
+			tt.Frame()
+			var ghost, live *node
+			for e := tt.rt.c.root.first.first; e != nil; e = e.next {
+				if e.leaving != 0 {
+					ghost = e
+				} else {
+					live = e
 				}
 			}
-			count(tt.rt.c.root)
-			if int(tt.rt.c.used) != n || len(tt.rt.loose) != 0 {
-				t.Fatalf("the pool holds %d nodes (%d loose) for a tree of %d", tt.rt.c.used, len(tt.rt.loose), n)
+			text := func(e *node) string {
+				if e == nil || e.first == nil || e.first.first == nil {
+					return ""
+				}
+				return e.first.first.text
 			}
+			if ghost == nil || live == nil {
+				t.Fatal("no copy going beside the element built in its place")
+			}
+			if text(ghost) != "before" || text(live) != "after" {
+				t.Fatalf("the copy going holds %q and the element in its place %q, want \"before\" and \"after\"", text(ghost), text(live))
+			}
+			poolHoldsTheTreeAlone(t, tt, now)
 		})
+	}
+}
+
+// A drawing that reads its element as it paints, which it may do in the
+// pass that built it alone, is not the copy's: the copy paints what the
+// element showed in the frames after.
+func TestExitCopyPaintsWhatTheElementDrew(t *testing.T) {
+	first := true
+	tt := NewTester(func(c *Context) {
+		Column(c).Children(func() {
+			box := Column(c)
+			if first {
+				box.Transition(ElementTransition{Exit: &Motion{Opacity: 0}, ExitDuration: 300 * time.Millisecond})
+			}
+			box.Children(func() {
+				f := Text(c, "field")
+				if !first {
+					f.DrawOver(func(p *Painter, r Rect) { _ = f.IsDisabled() })
+				}
+			})
+		})
+	}, 200, 100)
+	first = false
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+}
+
+// poolHoldsTheTreeAlone lets the copies going end, and checks that the
+// pool holds the nodes of the tree and no more.
+func poolHoldsTheTreeAlone(t *testing.T, tt *Tester, now *time.Time) {
+	t.Helper()
+	for range 3 {
+		*now = now.Add(time.Second)
+		tt.Frame()
+	}
+	n := 0
+	var count func(e *node)
+	count = func(e *node) {
+		n++
+		for c := e.first; c != nil; c = c.next {
+			count(c)
+		}
+	}
+	count(tt.rt.c.root)
+	if int(tt.rt.c.used) != n || len(tt.rt.loose) != 0 {
+		t.Fatalf("the pool holds %d nodes (%d loose) for a tree of %d", tt.rt.c.used, len(tt.rt.loose), n)
 	}
 }

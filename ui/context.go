@@ -30,6 +30,8 @@ type context struct {
 	// which shrank does not keep the room of the large one.
 	chunks    [][]node
 	chunkFree []uint32
+	// full is how many chunks at the front of the pool have no free place.
+	full int
 	// used is how many places of the pool are taken, by the nodes that
 	// live and by those a frame is building.
 	used int32
@@ -103,7 +105,7 @@ func (c *context) take(st *state) *node {
 		// as it is, and goes back to the pool when nothing keeps it any
 		// more; the element takes a node from the pool.
 		st.node = nil
-		c.rt.loose = append(c.rt.loose, n)
+		c.keepShown(n)
 		e = c.pooled()
 	} else if n != nil {
 		// The node the state kept: the element comes back to it, which
@@ -126,10 +128,12 @@ func (c *context) take(st *state) *node {
 // of the pool and the room behind them is the only room a view which
 // grew needs.
 func (c *context) pooled() *node {
-	for ci, free := range c.chunkFree {
+	for ci := c.full; ci < len(c.chunkFree); ci++ {
+		free := c.chunkFree[ci]
 		if free == 0 {
 			continue
 		}
+		c.full = ci
 		j := bits.TrailingZeros32(free)
 		c.chunkFree[ci] = free & (free - 1)
 		e := &c.chunks[ci][j]
@@ -138,6 +142,7 @@ func (c *context) pooled() *node {
 		return e
 	}
 	ci := len(c.chunks)
+	c.full = ci
 	c.chunks = append(c.chunks, make([]node, chunkSize))
 	c.chunkFree = append(c.chunkFree, allFree)
 	e := &c.chunks[ci][0]
@@ -177,7 +182,36 @@ func (c *context) freeNode(e *node) {
 	c.clear(e)
 	e.slot = -1
 	c.chunkFree[at/chunkSize] |= 1 << (at % chunkSize)
+	c.full = min(c.full, int(at/chunkSize))
 	c.used--
+}
+
+// keepShown keeps n as its element showed, with the nodes inside it: their
+// states give them up, so that the elements built again inside the
+// element take other nodes, and they go back to the pool with n (finish).
+func (c *context) keepShown(n *node) {
+	c.rt.loose = append(c.rt.loose, n)
+	letGoInside(n)
+}
+
+func letGoInside(n *node) {
+	for d := n.first; d != nil; d = d.next {
+		if d.st != nil && d.st.node == d {
+			d.st.node = nil
+		}
+		letGoInside(d)
+	}
+}
+
+// freeInside gives the nodes inside a node kept as it showed back to the
+// pool.
+func (c *context) freeInside(n *node) {
+	for d := n.first; d != nil; {
+		next := d.next
+		c.freeInside(d)
+		c.freeNode(d)
+		d = next
+	}
 }
 
 // trim gives up the room of the chunks at the end of the pool whose
@@ -278,6 +312,7 @@ func (c *context) finish() {
 			// in which nothing keeps it any more.
 			kept = append(kept, e)
 		} else {
+			c.freeInside(e)
 			c.freeNode(e)
 		}
 	}
@@ -1221,11 +1256,16 @@ func (rt *engine) buildState(e *node) {
 		// (the element built in its place has no Transition), and takes
 		// the element's own node if it is built with one (animateLayout);
 		// either way the one it had goes back to the pool.
-		if rt.holdsNode(s.node) {
+		switch {
+		case rt.readsAsShown(s, s.node):
+			rt.c.keepShown(s.node)
+		case rt.holdsNode(s.node):
 			// Something keeps the node: it goes back to the pool when
-			// nothing keeps it any more.
+			// nothing keeps it any more. What was inside it is built again
+			// in the nodes it had, the element's now.
+			s.node.first, s.node.last = nil, nil
 			rt.loose = append(rt.loose, s.node)
-		} else {
+		default:
 			rt.c.freeNode(s.node)
 		}
 	}
