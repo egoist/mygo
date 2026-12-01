@@ -4,9 +4,7 @@ package mygo
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"sync"
@@ -50,11 +48,11 @@ var middlewares struct {
 	chain []Middleware
 }
 
-// chainRunner runs a call's middleware chain. Apps that never call
-// Intercept link none of it: method.call reaches it through runners, which
-// only Intercept sets.
+// chainRunner runs a call's middleware chain around the method. Apps that
+// never call Intercept link none of it: method.call reaches it through
+// runners, which only Intercept sets.
 type chainRunner struct {
-	run func(w *Window, m *method, page, parent context.Context, token string, args []rawValue) (any, error)
+	run func(ctx context.Context, m *method, in []reflect.Value) (any, error)
 }
 
 var runners atomic.Pointer[chainRunner]
@@ -73,83 +71,31 @@ func Intercept(ms ...Middleware) {
 	}
 }
 
-// runMiddleware decodes the call, then runs the chain around the method:
-// the same decoding method.call does, which the no-middleware path keeps to
-// itself so it allocates nothing more than before Intercept existed.
-// Each step's next runs the rest of the chain at most once, and a nil
-// context stands for the call's own.
-func runMiddleware(w *Window, m *method, page, parent context.Context, token string, args []rawValue) (any, error) {
-	ctx, cancel := parent, context.CancelFunc(nil)
-	var chans []*channel
-	if m.streams {
-		ctx, cancel = context.WithCancel(parent)
-	}
-	defer func() {
-		for _, c := range chans {
-			c.close(closedByGo)
-		}
-		if cancel != nil {
-			cancel()
-		}
-	}()
-	in := make([]reflect.Value, 0, len(m.params)+1)
-	if m.ctx {
-		in = append(in, reflect.ValueOf(ctx))
-	}
-	last := len(m.params) - 1
-	for i, t := range m.params {
-		if m.chans[i] {
-			var id int64
-			if i < len(args) {
-				_ = json.Unmarshal(args[i], &id)
-			}
-			if id <= 0 {
-				return nil, fmt.Errorf("invalid argument %d: not a Channel", i+1)
-			}
-			c := w.newChannel(page, ctx, cancel, id, token)
-			chans = append(chans, c)
-			v := reflect.New(t.Elem())
-			v.Interface().(channelParam).init(c)
-			in = append(in, v)
-			continue
-		}
-		if m.variadic && i == last {
-			for j := i; j < len(args); j++ {
-				v, err := decodeArg(args[j], t.Elem(), j)
-				if err != nil {
-					return nil, err
-				}
-				in = append(in, v)
-			}
-			break
-		}
-		if i >= len(args) {
-			in = append(in, reflect.Zero(t))
-			continue
-		}
-		v, err := decodeArg(args[i], t, i)
-		if err != nil {
-			return nil, err
-		}
-		in = append(in, v)
-	}
-	invoke := func(nextCtx context.Context) (any, error) { return m.invoke(nextCtx, in) }
+// runMiddleware runs the chain around the method, whose arguments
+// method.call decoded into in (led by the call's context when the method
+// takes one). Each step's next runs the rest of the chain at most once,
+// and a nil context stands for the call's own.
+func runMiddleware(ctx context.Context, m *method, in []reflect.Value) (any, error) {
 	middlewares.RLock()
 	chain := middlewares.chain
 	middlewares.RUnlock()
 	if len(chain) == 0 {
-		return invoke(ctx)
+		return m.invoke(in)
 	}
-	call := Call{Method: m.service + "." + m.name}
 	off := 0
 	if m.ctx {
 		off = 1
 	}
-	call.Args = make([]any, len(in)-off)
+	call := Call{Method: m.service + "." + m.name, Args: make([]any, len(in)-off)}
 	for i, v := range in[off:] {
 		call.Args[i] = v.Interface()
 	}
-	run := invoke
+	run := func(ctx context.Context) (any, error) {
+		if m.ctx {
+			in[0] = reflect.ValueOf(ctx)
+		}
+		return m.invoke(in)
+	}
 	for i := len(chain) - 1; i >= 0; i-- {
 		mw, next := chain[i], run
 		run = func(ctx context.Context) (any, error) {
@@ -166,21 +112,4 @@ func runMiddleware(w *Window, m *method, page, parent context.Context, token str
 		}
 	}
 	return run(ctx)
-}
-
-// invoke calls the method with ctx, the innermost step of a chain.
-func (m *method) invoke(ctx context.Context, in []reflect.Value) (any, error) {
-	if m.ctx {
-		in[0] = reflect.ValueOf(ctx)
-	}
-	out := m.fn.Call(in)
-	if m.hasErr {
-		if e := out[len(out)-1]; !e.IsNil() {
-			return nil, e.Interface().(error)
-		}
-	}
-	if m.result != nil {
-		return out[0].Interface(), nil
-	}
-	return nil, nil
 }

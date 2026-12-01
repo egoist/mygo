@@ -307,3 +307,92 @@ func TestInterceptConcurrentWithCalls(t *testing.T) {
 		t.Errorf("the method ran %d times, want 160", len(svc.calls))
 	}
 }
+
+type mwPoint struct{ X, Y int }
+
+type mwKinds struct{}
+
+// All takes a parameter of each kind method.call decodes: the context, a
+// value, a struct, a pointer, a channel and a variadic tail.
+func (mwKinds) All(ctx context.Context, n int, p mwPoint, ptr *string, ch *Channel[string], rest ...string) (string, error) {
+	if err := ch.Send("streamed"); err != nil {
+		return "", err
+	}
+	v, _ := ctx.Value(mwKey{}).(string)
+	return fmt.Sprintf("%d %d,%d %s %v %s", n, p.X, p.Y, *ptr, rest, v), nil
+}
+
+// Missing takes two values; the page passes only the first.
+func (mwKinds) Missing(a, b int) int { return a*10 + b }
+
+func TestMiddlewareAroundEachParameterKind(t *testing.T) {
+	resetMiddleware(t)
+	bindForTest(t, "MwKinds", mwKinds{})
+	var calls []Call
+	Intercept(func(ctx context.Context, call Call, next func(context.Context) (any, error)) (any, error) {
+		calls = append(calls, call)
+		return next(context.WithValue(ctx, mwKey{}, "mw"))
+	})
+	_, fw := testWindow(t, WindowOptions{})
+
+	page(fw, `{"t":"call","id":1,"k":"tok","m":"MwKinds.All","a":[7,{"X":1,"Y":2},"p",5,"a","b"]}`)
+	reply := received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(1) })
+	if reply["ok"] != true || reply["v"] != "7 1,2 p [a b] mw" {
+		t.Errorf("reply = %v, want ok with 7 1,2 p [a b] mw", reply)
+	}
+	var streamed, ended bool
+	for _, m := range pageMessages(t, fw) {
+		if m["t"] == "chan" && m["c"] == float64(5) {
+			if m["end"] == true {
+				ended = true
+			} else if m["p"] == "streamed" {
+				streamed = true
+			}
+		}
+	}
+	if !streamed || !ended {
+		t.Errorf("channel: streamed %v, closed %v; want both", streamed, ended)
+	}
+
+	page(fw, `{"t":"call","id":2,"k":"tok","m":"MwKinds.Missing","a":[4]}`)
+	reply = received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(2) })
+	if reply["ok"] != true || reply["v"] != float64(40) {
+		t.Errorf("reply = %v, want 40", reply)
+	}
+
+	if len(calls) != 2 {
+		t.Fatalf("middleware saw %d calls, want 2", len(calls))
+	}
+	args := calls[0].Args
+	if calls[0].Method != "MwKinds.All" || len(args) != 6 {
+		t.Fatalf("Call = %+v, want MwKinds.All with 6 arguments", calls[0])
+	}
+	if args[0] != 7 || args[1] != (mwPoint{1, 2}) || *args[2].(*string) != "p" || args[4] != "a" || args[5] != "b" {
+		t.Errorf("Args = %v", args)
+	}
+	if _, ok := args[3].(*Channel[string]); !ok {
+		t.Errorf("Args[3] = %T, want *Channel[string]", args[3])
+	}
+	if a := calls[1].Args; len(a) != 2 || a[0] != 4 || a[1] != 0 {
+		t.Errorf("Missing's Args = %v, want [4 0]", a)
+	}
+}
+
+func TestMiddlewareDecodeErrorSkipsChain(t *testing.T) {
+	resetMiddleware(t)
+	bindForTest(t, "MwBadArgs", mwKinds{})
+	ran := false
+	Intercept(func(ctx context.Context, call Call, next func(context.Context) (any, error)) (any, error) {
+		ran = true
+		return next(ctx)
+	})
+	_, fw := testWindow(t, WindowOptions{})
+	page(fw, `{"t":"call","id":1,"k":"tok","m":"MwBadArgs.Missing","a":["x"]}`)
+	reply := received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(1) })
+	if reply["ok"] != false || !strings.Contains(reply["e"].(string), "invalid argument 1") {
+		t.Errorf("reply = %v, want an invalid argument", reply)
+	}
+	if ran {
+		t.Error("middleware ran for arguments that did not decode")
+	}
+}
