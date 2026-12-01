@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/color"
 	"log"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -462,6 +463,10 @@ type Window struct {
 	// closedEarly holds the channels the current page closed before
 	// their calls made them, with the page's token.
 	closedEarly map[int64]string
+	// sourceStates holds the page-to-Go streams of the current page: its
+	// state, which the sources' hook registers. It is opaque so a window
+	// without sources names none of their types.
+	sourceStates any
 	// cancels are the calls of the current page that it may cancel, by
 	// the page's id for them, with the page's token.
 	cancels map[int64]pageCancel
@@ -1336,6 +1341,24 @@ func (w *Window) SetMaximumSize(width, height int) {
 	w.do(func(n platform.Window) { n.SetMaximumSize(platform.Size{Width: width, Height: height}) })
 }
 
+// SetAspectRatio keeps the window's content at a width/height ratio while
+// the user resizes it, as a video player keeps its picture's shape:
+//
+//	win.SetAspectRatio(16.0 / 9.0)
+//	win.SetAspectRatio(0) // free resizing again
+//
+// The ratio must be positive and finite; 0 removes the constraint. It
+// applies to interactive resizing only: SetBounds, maximizing and full
+// screen are not constrained. On Linux the window manager honors it on
+// X11; a Wayland compositor may not.
+func (w *Window) SetAspectRatio(ratio float64) {
+	// Validate in the caller's goroutine so mistakes point at the call.
+	if ratio < 0 || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
+		panic(fmt.Sprintf("mygo: SetAspectRatio: ratio must be positive and finite, or 0, got %v", ratio))
+	}
+	w.do(func(n platform.Window) { n.SetAspectRatio(ratio) })
+}
+
 // SetResizable sets whether the user can resize the window.
 func (w *Window) SetResizable(v bool) { w.do(func(n platform.Window) { n.SetResizable(v) }) }
 
@@ -2053,6 +2076,7 @@ func (w *Window) resetPage() {
 	w.pageCtx, w.pageCancel = ctx, cancel
 	w.channels = nil // they close with the previous page's context
 	w.closedEarly = nil
+	w.sourceStates = nil // they close with the previous page's context
 	w.cancels = nil
 	w.ran = nil
 	w.canceledEarly = nil
@@ -2367,6 +2391,7 @@ func (h *windowHandler) Closed() {
 	if w.native == nil {
 		return
 	}
+	stopDownloads(w)
 	w.cancelDataDrag()
 	w.destroyWebViews()
 	w.detachContent()
