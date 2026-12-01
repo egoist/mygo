@@ -201,7 +201,22 @@ mygo keygen [flags]
 
 ## mygo doctor
 
+```sh
+mygo doctor [--json]
+```
+
 检查开发机器：Go、Bun 和平台的 webview，有 Web 前端的项目需要它们（Linux 上的这类项目还需要 GTK 3；`linux.webview` 为 `false` 的项目则不需要 WebKitGTK）；还有可选功能的工具：用于 Windows 安装程序的 NSIS（`mygo build` 在 Windows 上下载它）、用于为 Windows 应用签名的 `signtool` 或 `osslsigncode`、用于 `-upload` 的 `gh`，以及用于为 macOS 应用签名的 Developer ID 身份。
+
+在 CI 或编辑器集成中可用 `--json` 向标准输出写入一个 JSON 对象。对象包含 `schemaVersion`（当前为 `1`）、`platform`（`GOOS`）、`arch`（`GOARCH`）、`ok`（所有必需检查是否通过）和 `checks` 数组。每项检查包含与文本报告标签一致的 `name`、`status` 以及供人阅读的 `detail`。
+
+| 状态 | 含义 |
+|---|---|
+| `pass` | 检查通过。 |
+| `fail` | 必需检查失败。 |
+| `warn` | 移动端开发检查发现问题。 |
+| `skip` | 检查不适用，或缺少可选工具。 |
+
+脚本可以用 `ok` 和 `status` 判断结果。必需检查失败时，命令仍会输出完整报告，并以状态码 1 退出。所有必需检查都通过时，即使有警告或跳过项，退出状态码也为 0。
 
 ## mygo version
 
