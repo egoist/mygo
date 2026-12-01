@@ -5261,6 +5261,22 @@ func (_handle Element) Expanded(open bool) Element {
 	return wrapElement(_node.Expanded(open))
 }
 
+// FileDragHover reports whether a native drag offering files is over e
+// or a descendant in the topmost hit chain. Read it as the view builds
+// to highlight or reveal UI during a drag. Disabled elements report false.
+// Hover holds through the build that delivers a drop so that a revealed
+// destination can read it. Use DroppedFiles or DropData to take files.
+func (_handle Element) FileDragHover() bool {
+	_node := _handle.node()
+	if _node == nil {
+		return false
+	}
+	_ctx := _node.c
+	_ = _ctx
+	_node.markStateRead()
+	return _node.FileDragHover()
+}
+
 // FileDragOver reports whether files dragged from another app are over
 // the element, which takes them if they are dropped, for showing it would.
 func (_handle Element) FileDragOver() bool {

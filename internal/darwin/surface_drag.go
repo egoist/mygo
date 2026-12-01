@@ -322,6 +322,9 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 		return s.send(platform.SurfaceEvent{Kind: kind, Drag: d})
 	}
 	if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Drag: d}) {
+		if kind == platform.DataDrop && d.TrackHover {
+			s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: d})
+		}
 		return false
 	}
 	s.dragOperation = d.Operation

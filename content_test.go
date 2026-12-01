@@ -359,10 +359,15 @@ func testContentTitleBar(t *testing.T, style TitleBarStyle) {
 // listeners.
 func TestContentFileDrop(t *testing.T) {
 	var zone []string
+	var hovered bool
 	view := func(c *ui.Context) {
-		if files := ui.Box(c).Size(100, 50).DroppedFiles(); files != nil {
-			zone = files
-		}
+		observer := ui.Column(c).Fill()
+		hovered = observer.FileDragHover()
+		observer.Children(func() {
+			if files := ui.Box(c).Size(100, 50).DroppedFiles(); files != nil {
+				zone = files
+			}
+		})
 	}
 	w, _, s := contentWindow(t, view)
 	send := func(ev platform.SurfaceEvent) (taken bool) {
@@ -374,6 +379,9 @@ func TestContentFileDrop(t *testing.T) {
 	}
 	if send(platform.SurfaceEvent{Kind: platform.FileDragOver, X: 200, Y: 150}) {
 		t.Error("a window without OnFileDrop listeners took files outside of its drop zone")
+	}
+	if !hovered {
+		t.Error("the passive observer missed the drag outside the drop zone")
 	}
 	if !send(platform.SurfaceEvent{Kind: platform.FileDragOver, X: 20, Y: 20}) {
 		t.Error("the drop zone did not take files")

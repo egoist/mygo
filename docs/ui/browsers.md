@@ -82,11 +82,11 @@ the title of the window opened last is the page's.
   the tab's history, in the URL's fragment, as `#/notes/42`: the browser's
   back and forward buttons go through its pages, and a link to a page, or
   a reload, opens the app there.
-- **Files dropped** on a window: `DroppedFiles`, `FileDragOver` and
-  `OnFileDrop` work as on desktops. Browsers give no paths, so the
-  backend reads the files as they drop and keeps them at paths of its own,
-  as `/mygo-drop/3/photo.png`, which `os.Open`, `os.ReadFile`, `os.Stat`
-  and `os.ReadDir` read; the files of the last 16 drops stay.
+- **Files dropped** on a window: `DroppedFiles`, `FileDragOver`,
+  `FileDragHover` and `OnFileDrop` work as on desktops. Browsers give no
+  paths, so the backend reads files as they drop and keeps them at paths
+  of its own, as `/mygo-drop/3/photo.png`, which `os.Open`, `os.ReadFile`,
+  `os.Stat` and `os.ReadDir` read. The files of the last 16 drops stay.
 - **Context menus** show as menus of HTML on the page.
 - **Dark mode**, reduced motion and more contrast follow the browser's
   settings, and change with them. A page can choose the appearance itself

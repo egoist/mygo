@@ -84,11 +84,13 @@ func loadDrops() {
 		d, _ := gtkOffer(context)
 		taken := s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: float64(x), Y: float64(y), Drag: d})
 		gdkDragStatus(context, gtkOperations(d.Operation), time)
-		return taken
+		// GTK sends drag-leave only to a widget that handled drag-motion.
+		// The negotiated action above still decides whether a drop is allowed.
+		return taken || d.TrackHover
 	})
 	cbSurfaceDragLeave = purego.NewCallback(func(widget, context ptr, time uint32, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: &platform.DataDragEvent{}})
+			s.dataDragLeave()
 		}
 	})
 	cbSurfaceDragDrop = purego.NewCallback(func(widget, context ptr, x, y int32, time uint32, data ptr) bool {
@@ -98,6 +100,11 @@ func loadDrops() {
 		}
 		d, targets := gtkOffer(context)
 		if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: float64(x), Y: float64(y), Drag: d}) {
+			// GTK already sent drag-leave before this drop preflight, which
+			// can restore an observed hover even when it declines the drop.
+			if d.TrackHover {
+				s.dataDragLeave()
+			}
 			return false
 		}
 		if len(d.Data.Formats()) > 0 {
@@ -114,6 +121,9 @@ func loadDrops() {
 			}
 		}
 		if len(drop.pending) == 0 {
+			if d.TrackHover {
+				s.dataDragLeave()
+			}
 			gtkDragFinish(context, false, false, time)
 			gObjectUnref(drop.context)
 			return true
@@ -162,6 +172,8 @@ func loadDrops() {
 		if !drop.failed {
 			drop.event.Data = transfer.New(transfer.NewItem(drop.reps...))
 			taken = s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: drop.x, Y: drop.y, Drag: drop.event})
+		} else if drop.event.TrackHover {
+			s.dataDragLeave()
 		}
 		gtkDragFinish(context, taken, taken && drop.event.Operation == transfer.Move, drop.time)
 		gObjectUnref(drop.context)
@@ -373,6 +385,11 @@ func (s *surface) cancelPendingDrop() {
 		gObjectUnref(d.context)
 	}
 }
+
+func (s *surface) dataDragLeave() {
+	s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: &platform.DataDragEvent{}})
+}
+
 func (s *surface) fileDragOver(x, y float64) bool {
 	return s.send(platform.SurfaceEvent{Kind: platform.FileDragOver, X: x, Y: y})
 }

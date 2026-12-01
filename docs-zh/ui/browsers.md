@@ -55,7 +55,7 @@ cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 - **文本** 来自浏览器：浏览器负责查找字体、为字体缺少的字形回退并完成字形排布，就像处理它自己的页面一样：`system-ui` 是系统字体，与页面中的一样。换行与文字段的顺序（bidi）处处与 `text` 包一致。文本绘制不使用次像素抗锯齿。
 - **输入**：指针及点击次数、滚轮和触摸板、按键、输入法，以及通过浏览器复制、剪切和粘贴的剪贴板文本。输入法在插入点处的不可见文本区域中组合文本。视图将浏览器视为非 macOS 平台；在 Mac 上，会将 ⌘ 映射为快捷键中的 Control。Mac 上的浏览器不报告按住 ⌘ 期间其他键的松开事件，因此这些键会在 ⌘ 松开时一并视为松开（[`c.KeyDown`](input.md#按住的键)）。
 - **路由器。** 窗口显示的第一个[路由器](navigation.md)跟随标签页的历史，记录在 URL 的片段中，如 `#/notes/42`：浏览器的后退和前进按钮会在它的页面之间切换，指向某个页面的链接或重新加载会在这里打开应用。
-- **拖到窗口上的文件**：`DroppedFiles`、`FileDragOver` 和 `OnFileDrop` 与桌面上一样工作。浏览器不提供路径，因此后端在文件放下时读取它们，并存放在自己的路径下，如 `/mygo-drop/3/photo.png`，`os.Open`、`os.ReadFile`、`os.Stat` 和 `os.ReadDir` 会读取这些路径；最近 16 次拖放的文件会保留下来。
+- **拖到窗口上的文件**：`DroppedFiles`、`FileDragOver`、`FileDragHover` 和 `OnFileDrop` 与桌面上一样工作。浏览器不提供路径，因此后端在文件放下时读取它们，并存放在自己的路径下，如 `/mygo-drop/3/photo.png`，`os.Open`、`os.ReadFile`、`os.Stat` 和 `os.ReadDir` 会读取这些路径；最近 16 次拖放的文件会保留下来。
 - **上下文菜单**显示为页面上的 HTML 菜单。
 - **深色模式**、减少动效和更高对比度跟随浏览器设置，并随之改变。页面也可以在自己的根元素上用 `data-mygo-theme="dark"` 或 `"light"` 自行选择外观；嵌入应用的页面若想给它单独的主题，也会这样做（框架的 `prefers-color-scheme` 跟随浏览器，而不是它周围的页面）。
 - `Dialog.Message` 用浏览器的 `alert` 和 `confirm` 询问，`Shell.OpenExternal` 会打开一个新标签页。

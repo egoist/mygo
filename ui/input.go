@@ -198,18 +198,26 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 		}
 		rt.pointerCancel(button)
 		rt.focusChanged()
-	case platform.FileDragOver:
-		taken = rt.fileDrag(x, y)
-	case platform.FileDragLeave:
-		rt.fileDrag(-1, -1)
-	case platform.FileDrop:
-		taken = rt.fileDrop(x, y, ev.Files)
-	case platform.DataDragOver:
-		taken = rt.dataDragOver(x, y, ev.Drag)
-	case platform.DataDragLeave:
-		rt.clearDataOver()
-	case platform.DataDrop:
-		taken = rt.dataDrop(x, y, ev.Drag)
+	case platform.FileDragOver, platform.FileDragLeave, platform.FileDrop, platform.DataDragOver, platform.DataDragLeave, platform.DataDrop:
+		update := rt.updateFileHover
+		changed := update != nil && update(rt, ev.Kind, ev.X, ev.Y, ev.Drag)
+		switch ev.Kind {
+		case platform.FileDragOver:
+			taken = rt.fileDrag(x, y)
+		case platform.FileDragLeave:
+			rt.fileDrag(-1, -1)
+		case platform.FileDrop:
+			taken = rt.fileDrop(x, y, ev.Files)
+		case platform.DataDragOver:
+			taken = rt.dataDragOver(x, y, ev.Drag)
+		case platform.DataDragLeave:
+			rt.clearDataOver()
+		case platform.DataDrop:
+			taken = rt.dataDrop(x, y, ev.Drag)
+		}
+		if changed && !rt.buildAsked {
+			rt.requestFrame()
+		}
 	case platform.AccessibilityOn:
 		rt.accessibilityOn()
 	case platform.AccessAction:
