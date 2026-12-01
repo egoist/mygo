@@ -1365,18 +1365,13 @@ func (w *window) focusable() bool {
 }
 
 func (w *window) Show() {
+	if !w.focusable() {
+		w.ShowInactive()
+		return
+	}
 	if w.surface != nil && w.surface.cloaked && w.surface.drawn && !w.IsVisible() {
 		w.surface.uncloak()
 		defer w.surface.fillUnder()
-	}
-	if !w.focusable() {
-		if w.showMaximized {
-			w.showMaximized = false
-			procShowWindow.Call(w.hwnd, swShowMaximized)
-			return
-		}
-		procShowWindow.Call(w.hwnd, swShowNoActivate)
-		return
 	}
 	if w.showMaximized {
 		w.showMaximized = false
