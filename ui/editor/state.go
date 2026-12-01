@@ -37,6 +37,10 @@ type State struct {
 	// LineNumbers shows the numbers of lines in the gutter, absolute by
 	// default.
 	LineNumbers LineNumbers
+	// GutterDigits is the minimum number of digits reserved for line numbers.
+	// Values below three use the default of three. The gutter still grows
+	// when line numbers need more digits.
+	GutterDigits int
 	// ReadOnly makes the text selectable and copyable, not editable.
 	ReadOnly bool
 	// Whitespace says where spaces and tabs show as dots and arrows:
@@ -62,9 +66,9 @@ type State struct {
 	NoFolding bool
 	// NoActiveLine stops highlighting the lines with a caret.
 	NoActiveLine bool
-	// CursorShape is the shape of the carets: bars by default, or blocks
-	// over the character after them, as Vim's normal mode has, or
-	// underlines, as its pending operators do.
+	// CursorShape is the shape of the carets: bars by default, blocks
+	// over the character after them, as Vim's normal mode has,
+	// underlines, as its pending operators do, or none to hide them.
 	CursorShape CursorShape
 	// FitContent makes the editor as high as its lines, to show in a
 	// scroll view or a list, rather than scrolling them itself. The
@@ -224,6 +228,9 @@ const (
 	CursorBlock
 	// CursorUnderline underlines the character after the caret.
 	CursorUnderline
+	// CursorNone hides the carets without arming the blink timer, as
+	// when the app draws its own carets over the editor.
+	CursorNone
 )
 
 // GutterMark marks a line in the gutter.
@@ -267,7 +274,7 @@ func (st *State) options() options {
 		backgrounds: st.LineBackgrounds, textBgs: st.TextBackgrounds, diffBase: st.DiffBase, onCompletion: st.OnCompletion, onHover: st.OnHover, onDefinition: st.OnDefinition,
 		hoverDelay: st.HoverDelay, noPointerHover: st.NoPointerHover,
 		noDefinitionClick: st.NoDefinitionClick, noDefinitionLink: st.NoDefinitionLink,
-		onGutterClick: st.OnGutterClick, contextMenu: st.ContextMenu, onInput: st.OnInput, noInputMethod: st.NoInputMethod, minDigits: 3,
+		onGutterClick: st.OnGutterClick, contextMenu: st.ContextMenu, onInput: st.OnInput, noInputMethod: st.NoInputMethod, minDigits: max(3, st.GutterDigits),
 		renderFindBar: st.RenderFindBar, renderGoToLine: st.RenderGoToLine,
 		renderCompletions: st.RenderCompletions, renderHover: st.RenderHover,
 	}
@@ -348,9 +355,12 @@ func (st *State) GoTo(p Pos) {
 	st.ed.askRevealNow(off)
 }
 
-// ScrollTo scrolls a line to the top of the editor.
+// ScrollTo scrolls a line to the top of the editor. The position asked
+// for stands, as SetScrollY's does, though the editor is there already:
+// it drops a pending reveal of the selections.
 func (st *State) ScrollTo(line int) {
 	st.ensure()
+	st.ed.reveal = revealNone
 	st.ed.setScroll(st.ed.view.heights.top(line))
 }
 
@@ -361,6 +371,7 @@ func (st *State) ScrollY() float64 { return st.ed.scrollY }
 
 func (st *State) SetScrollY(y float64) {
 	st.ensure()
+	st.ed.reveal = revealNone
 	st.ed.setScroll(y)
 }
 
@@ -381,6 +392,13 @@ func (st *State) LineTop(line int) float64 {
 	st.ensure()
 	return st.ed.view.heights.top(line)
 }
+
+// TextX returns where the text starts in the editor's box, right of the
+// gutter, in DIPs, as the last frame laid it out. Unlike a Rect, it stays
+// as the text scrolls sideways: what belongs to a line rather than to a
+// place in it, as a mark beside its number, is drawn left of TextX at the
+// Y of the line's Rect.
+func (st *State) TextX() float32 { return st.ed.textX }
 
 // Rect returns where the caret at byte offset off shows, in DIPs from the
 // top left of the editor's box, as the last frame laid it out, and whether
