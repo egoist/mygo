@@ -10,6 +10,28 @@ import (
 	time "time"
 )
 
+// Emphasized reports whether the List, Table or Outline using s shows its
+// chosen rows and cells in the accent, with the accent's text color: while
+// it has the focus, or a menu or popover opened from it does, and always
+// with KeepAccent or a ChosenColor (which they show in, with ChosenText);
+// otherwise they show in gray, with the text's own color.
+// It has the same lifetime as Focused. Builders of cells, of an Outline's
+// items and of rows given to List as a function read it, with what tells
+// them they are chosen, for text of a color of its own to show on the
+// accent, as ListRow.Emphasized tells a row of Rows:
+//
+//	color := c.Theme().TextMuted
+//	if app.grid.CellSelected(row, col) && app.grid.Emphasized(c) {
+//		color = c.Theme().AccentText
+//	}
+func (_handle *ListState) Emphasized(c *Context) bool {
+	_ctx := c.build()
+	if _ctx == nil {
+		return false
+	}
+	return _handle.coreEmphasized(_ctx)
+}
+
 // Focus gives the list the keyboard focus and reports whether it was
 // built in the current pass of c. A pending focus request can wait until
 // a hidden list returns:
@@ -932,11 +954,12 @@ func AccordionItem(c *Context, title string, open *bool, fn func()) Element {
 // the frame Escape closes it, and -1 otherwise. An alert that must be
 // answered stays open by setting *open back to true on AlertDismissed.
 // Assistive technology sees an alert named by title and described by
-// message.
+// message. AlertDialogButtons marks an action that deletes data as
+// destructive.
 //
-//	switch ui.AlertDialog(c, &app.asking, "Delete “Notes”?", "You can't undo this.", "Cancel", "Delete") {
+//	switch ui.AlertDialog(c, &app.asking, "Save changes?", "Your changes are lost if you don't save them.", "Don't Save", "Save") {
 //	case 1:
-//		app.delete()
+//		app.save()
 //	}
 func AlertDialog(c *Context, open *bool, title string, message string, buttons ...string) int {
 	_ctx := c.build()
@@ -944,6 +967,25 @@ func AlertDialog(c *Context, open *bool, title string, message string, buttons .
 		return 0
 	}
 	return coreAlertDialog(_ctx, open, title, message, buttons...)
+}
+
+// AlertDialogButtons shows an alert as AlertDialog does, with buttons
+// that may be destructive: the default, in the accent color, with the
+// focus, which Enter clicks, is the last button that is not, as Cancel
+// beside Delete, and an alert with only destructive buttons has none, the
+// alert holding the focus.
+//
+//	switch ui.AlertDialogButtons(c, &app.asking, "Delete “Notes”?", "You can't undo this.",
+//		ui.AlertButton{Label: "Cancel"}, ui.AlertButton{Label: "Delete", Destructive: true}) {
+//	case 1:
+//		app.delete()
+//	}
+func AlertDialogButtons(c *Context, open *bool, title string, message string, buttons ...AlertButton) int {
+	_ctx := c.build()
+	if _ctx == nil {
+		return 0
+	}
+	return coreAlertDialogButtons(_ctx, open, title, message, buttons...)
 }
 
 // Autocomplete creates a text input editing *value, which suggests below
@@ -3101,7 +3143,9 @@ func Toolbar(c *Context, fn func()) Element {
 // or presses it, as a menu or popover of anchor opens, and with Escape,
 // until the pointer comes back or the focus does; it does not show while
 // that menu or popover shows. Over elements inside one another, the
-// innermost one's tip shows; one shows at a time.
+// innermost one's tip shows; one shows at a time. A disabled anchor shows
+// its tip under the pointer too, to tell why it is disabled, as AppKit's
+// and GTK's do, while it takes no click and no focus.
 //
 // The tip goes above anchor, centered, or below it where there is no room
 // above; fn may place it elsewhere with AttachTo, as after it:
@@ -6331,6 +6375,17 @@ func (_handle Element) Margin(v ...float32) Element {
 	return wrapElement(_node.Margin(v...))
 }
 
+// MarginBottom sets only the bottom margin.
+func (_handle Element) MarginBottom(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.MarginBottom(v))
+}
+
 func (_handle Element) MarginEnd(v float32) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -6339,6 +6394,28 @@ func (_handle Element) MarginEnd(v float32) Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.MarginEnd(v))
+}
+
+// MarginLeft sets only the margin on the physical left edge.
+func (_handle Element) MarginLeft(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.MarginLeft(v))
+}
+
+// MarginRight sets only the margin on the physical right edge.
+func (_handle Element) MarginRight(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.MarginRight(v))
 }
 
 // MarginStart and MarginEnd set the margin on the side lines start and
@@ -6352,6 +6429,17 @@ func (_handle Element) MarginStart(v float32) Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.MarginStart(v))
+}
+
+// MarginTop sets only the top margin.
+func (_handle Element) MarginTop(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.MarginTop(v))
 }
 
 // MarginX sets the left and right margins.
@@ -6960,6 +7048,17 @@ func (_handle Element) Padding(v ...float32) Element {
 	return wrapElement(_node.Padding(v...))
 }
 
+// PaddingBottom sets only the bottom padding.
+func (_handle Element) PaddingBottom(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.PaddingBottom(v))
+}
+
 func (_handle Element) PaddingEnd(v float32) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -6968,6 +7067,28 @@ func (_handle Element) PaddingEnd(v float32) Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.PaddingEnd(v))
+}
+
+// PaddingLeft sets only the padding on the physical left edge.
+func (_handle Element) PaddingLeft(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.PaddingLeft(v))
+}
+
+// PaddingRight sets only the padding on the physical right edge.
+func (_handle Element) PaddingRight(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.PaddingRight(v))
 }
 
 // PaddingStart sets the padding on the side lines start: the left, or
@@ -6981,6 +7102,17 @@ func (_handle Element) PaddingStart(v float32) Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.PaddingStart(v))
+}
+
+// PaddingTop sets only the top padding.
+func (_handle Element) PaddingTop(v float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.PaddingTop(v))
 }
 
 // PaddingX sets the left and right padding.
@@ -8537,7 +8669,11 @@ func (_handle Element) TextBackground(c Color) Element {
 // TextCaret has the element take text from the system's input methods
 // while it has the keyboard focus, with their composition at r, the caret,
 // relative to the element's box: candidate windows show there. Its
-// InputText and Compose events (HandleInput) bring the text.
+// InputText and Compose events (HandleInput) bring the text. A key that
+// types text comes first, as InputKeyDown, and its text after it even when
+// fn took the key: the input method has it, which an Option chord types a
+// character with on macOS (Option+F, ƒ), so an element acting on such a
+// key itself drops the InputText that follows it.
 func (_handle Element) TextCaret(r Rect) Element {
 	_node := _handle.node()
 	if _node == nil {

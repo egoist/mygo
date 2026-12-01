@@ -57,7 +57,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `HideWindowButtons` | hides the window buttons of a hidden title bar, which keeps its resizing top edge, shadow and corners: the page draws its own and calls `Minimize`, `Maximize`, `Unmaximize` and `Close` |
 | `Transparent`, `Vibrancy` | a transparent window, and the material behind a transparent page or [native UI](ui/windows.md) (macOS, Windows 11 22H2): `VibrancyGlass` and `VibrancyGlassClear` are macOS 26's Liquid Glass. On Windows, a transparent window of native UI shows what is behind it where it draws nothing, and a window with a material has no menu bar: Alt and F10 open its menus in a popup |
 | `VibrancyTint` | tints Liquid Glass, in CSS syntax such as `"rgba(0, 122, 255, 0.3)"` or `"light-dark(...)"`; other materials and platforms ignore it (macOS 26). `SetVibrancyTint` changes it later |
-| `CornerRadius` | rounds a frameless window's corners: its content and material are cut to them on macOS, and Windows 11 gives it its own rounded corners |
+| `CornerRadius` | rounds a frameless window's corners: its content and material are cut to them on macOS, and Windows 11 gives it its own rounded corners. On Windows 10 and Linux, whose windows keep square corners, a `Transparent` one's native UI cuts its frames to the radius, as does a `Transparent` window's with a hidden title bar on Linux |
 | `BackgroundColor` | fills the window until the page paints, in CSS syntax such as `"#1e1e1e"`, or `"light-dark(#f5f5f7, #1e1e1e)"` to follow the appearance |
 | `Opacity` | between 0 and 1 |
 | `IgnoreMouseEvents` | creates the window letting the mouse through to what is behind it, as `SetIgnoreMouseEvents(true)` does later (see [click-through windows](#click-through-windows)) |
@@ -273,7 +273,8 @@ Other properties:
 
 - `SetTitle`, `SetResizable`, `SetMovable`, `SetMinimizable`,
   `SetMaximizable`, `SetClosable`, `SetMinimumSize`, `SetMaximumSize`,
-  `SetAlwaysOnTop`, `SetOpacity`, `SetHasShadow`, `SetBackgroundColor` and
+  `SetAspectRatio`, `SetAlwaysOnTop`, `SetOpacity`, `SetHasShadow`,
+  `SetBackgroundColor` and
   `SetVibrancy` change what the options set. On Windows, `SetVibrancy`
   changes the material of a window created with one, and shows none in
   other windows. On Linux, a window keeps the shadow it was created with
@@ -319,6 +320,11 @@ Other properties:
 - `FlashFrame(true)` asks for attention: the taskbar button flashes
   (Windows), the window is marked urgent (Linux) or the Dock icon bounces
   (macOS).
+- `SetAspectRatio(16.0 / 9.0)` keeps the content at a width/height ratio
+  while the user resizes the window, as a video player keeps its picture's
+  shape; `SetAspectRatio(0)` frees it again. `SetBounds`, maximizing and
+  full screen are not constrained. On Linux the window manager honors the
+  ratio on X11; a Wayland compositor may not.
 - `SetThumbBar` puts a thumbnail toolbar under the window's live preview
   in the taskbar (Windows): a row of up to 7 small buttons, each with a
   PNG icon, a tooltip and a state:
@@ -705,7 +711,7 @@ How each platform shows them:
 |---|---|---|---|
 | window | an `NSPanel` with the nonactivating style, never the main window | a utility window (`_NET_WM_WINDOW_TYPE_UTILITY`), kept above, out of the taskbar and the pager; a surface of the overlay layer under Wayland (gtk-layer-shell) | a topmost tool window (`WS_EX_TOOLWINDOW`), owned by a hidden window, so it never has a taskbar button, with Windows 11's rounded corners, but frameless with `DisableShadow` and `DisableResize` |
 | workspaces | every Space, as a full-screen auxiliary (`CanJoinAllSpaces`, `FullScreenAuxiliary`), out of Mission Control and the window cycle | every workspace (sticky) | the virtual desktop it shows on |
-| keyboard | the key window, the app staying inactive | the active window; on a layer surface, exclusively while it shows | the foreground window, which the key press of a global shortcut lets it take |
+| keyboard | the key window, the app staying inactive | the active window; on a layer surface, exclusively while it shows, or on demand when `ShowInactive` shows it, which on KWin it asks for only at the first press on it | the foreground window, which the key press of a global shortcut lets it take |
 
 Under Wayland, where apps neither place nor raise their windows, a panel
 is a surface of the layer shell where the compositor speaks the protocol

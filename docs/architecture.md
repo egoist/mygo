@@ -851,8 +851,9 @@ features GTK 4 lacks become X11-only code beside it.
   nothing GDI draws: it has no menu bar, like a window without a caption,
   and the buttons of its hidden title bar, layered without a bitmap too,
   show their pixels through DirectComposition (`compositor.go`), on a
-  Direct3D 11 device the windows share (`internal/gpu/d3d11/device`,
-  which links none of the renderer). A device found invalid after a
+  Direct3D 11 device shared with the native window renderers
+  (`internal/gpu/d3d11/device`, which links none of the renderer).
+  With WARP the compositor has its own device. A device found invalid after a
   failed draw, or whose GPU device signals its removed event
   (`ID3D11Device4::RegisterDeviceRemovedEvent`, waited for by a
   goroutine), is made again, and every window's buttons draw again;
@@ -2338,6 +2339,8 @@ as in Tauri:
   binary; like deep links, files of those extensions among the launch
   arguments and those a second instance forwards reach `OnOpenFile`
   (paths relative to the working directory, and file URLs from `%U`).
+  `App.SetFileExtensions` adds a process-local list to these argument
+  matches. Each batch uses one snapshot of the running app's list.
 - Downloads (`downloads.go`): links with `download`, and responses a page
   cannot show or that are attachments, become downloads. `OnWillDownload`
   gets the URL, the suggested name and a default path in Downloads (a
@@ -2523,14 +2526,20 @@ as in Tauri:
   it by its size request, not its default size. It asks for the keyboard
   exclusively while it shows: compositors give none to an on-demand
   surface as it maps, and Sway takes it back from one that goes from
-  exclusive to on demand. Neither Linux nor Windows shows the application
-  menu in a panel. A frameless window that is `AlwaysOnTop` and
+  exclusive to on demand. One that `ShowInactive` shows takes it on
+  demand, which Sway gives at a press on a surface already on demand,
+  but on KWin, which activates such a surface as it maps, none until the
+  first press on it (`layerPressed`, KWin then activating it), as an
+  exclusive one would take the keyboard from the app the user types in
+  (`layerMode`). Neither Linux nor Windows shows the application menu in
+  a panel. A frameless window that is `AlwaysOnTop` and
   `SkipTaskbar`, nobody's child (`overlayWindow`), is a surface of the
   overlay layer too where it can be (`initOverlay`), since Wayland ignores
   keep-above: its exclusive zone is -1, so that its margins count from the
   output's edges whatever the desktop's panels reserve, and it asks for
-  the keyboard only on demand (not at all before gtk-layer-shell 0.6), as
-  it floats over the app the user types in. The compositor moves and
+  the keyboard only on demand, on KWin after a first press when it shows
+  inactive (not at all before gtk-layer-shell 0.6), as it floats over the
+  app the user types in. The compositor moves and
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
@@ -2784,6 +2793,14 @@ file, from each `moof`'s `trun` as playing reaches it, with the length
 from the `sidx`; AAC's packets it places 1024 frames apart whatever their
 durations say, since that is what each decodes to, and a seek decodes one
 packet before the one it lands in, whose sound overlaps it.
+
+WAV is written as well as read (`WriteWAV`): 16-bit PCM in the sound's own
+rate and channels, a canonical 44-byte header of RIFF, `fmt ` and `data`
+chunks, and the samples clipped to -1 and 1 rather than wrapped, which a sound
+mixed past full scale would otherwise do, and which clicks. Nothing of the
+mixer or the output is needed for it, so a tool that generates effects has no
+app to run: an hour at 48 kHz in stereo is 691 MB, which is why `WriteWAV`
+takes an `io.Writer` and converts 8 KB at a time.
 
 ## Watching files (`watch.go`)
 
@@ -4724,11 +4741,18 @@ either.
   outermost block open after the last complete line (`restart`), which
   CommonMark makes sound: no rule looks ahead, and those rewriting an
   earlier block touch only open ones; the partial last line never decides
-  what is closed. Definitions made or unmade parse anew the inlines of the
-  blocks that looked their labels up, and the inlines of blocks parsed
-  again are reused when their text is the same. An edit parses from the
-  top-level block before it until a top-level block starts with nothing
-  open (`quiet`) where one did, and splices the old ones after, shifted.
+  what is closed. Front matter (`ExtFrontmatter`, opt-in) is the one
+  exception, since its closing fence, which may come later, decides whether
+  the first lines are front matter: `parse` looks for it before the block
+  parser runs when it starts at the top, and `parseTail` and `edit` ask
+  `frontmatterArrived`, which searches only the text not searched before
+  (`fmScanned`), and parse from the top when it has come; a closing fence
+  whose line may still grow does so too. Definitions made or unmade parse
+  anew the inlines of the blocks that looked their labels up, and the
+  inlines of blocks parsed again are reused when their text is the same. An
+  edit parses from the top-level block before it until a top-level block
+  starts with nothing open (`quiet`) where one did, and splices the old ones
+  after, shifted.
   Streaming completes the tail's inlines from the openers the parser left
   (`heal.go`) and holds back lines that may still change. The view keeps
   the document in its root's local state and the spans of each paragraph
@@ -4745,8 +4769,13 @@ either.
   (`ParseMarkdown`). `HTML` escapes the raw tags a browser reads to their
   end, which is cmark-gfm's tagfilter (`ExtTagFilter`, in `GFM` and so in
   `Default`), so that what an app copies as HTML carries no `<script>`
-  into what pastes it. Links open in the system only when `ui.SafeToOpen`
-  allows them, in both. Tasks' check boxes are boxes of `RoleCheckBox`,
+  into what pastes it. Front matter's collapsible view is reached through
+  a callback set by `Options.EnableFrontmatter`, never directly from
+  the default block renderer: setting `parser.ExtFrontmatter` alone reads
+  metadata without linking that UI. Copying metadata alone resolves its
+  owning view through nested `ShareSelection` views and escapes it as
+  code in the clipboard's HTML. Links open in the system only when
+  `ui.SafeToOpen` allows them, in both. Tasks' check boxes are boxes of `RoleCheckBox`,
   read-only, or, with `Options.OnTask`, focusable and named by the plain
   text of their item's first paragraph, kept by block while its start,
   end and revision stay, so that a steady frame makes no name. The line
@@ -5562,8 +5591,9 @@ either.
     corners and as smooth as the glyph; color glyphs stroke their alpha.
     Cached with the glyphs, under a key with the width, and drawn by
     every renderer as any mask glyph, all of a text's before its glyphs
-    (`paint-order: stroke fill`). `TextStroke` links it, so that apps that
-    stroke no text do not.
+    (`paint-order: stroke fill`). `TextStroke` and `NewTextStroke`, which
+    a `Span`'s `Stroke` takes, link it, so that apps that stroke no text
+    do not.
   - *Shadows.* `TextShadow` and `Span.Shadow` draw each glyph's shadow
     as a mask of its own (`System.ShadowGlyph`), the glyph's coverage
     (the alpha of a color glyph) blurred in Go by a separable Gaussian
@@ -5915,14 +5945,15 @@ either.
     context (`shared.go`), with the shaders, input layout and states, which
     never change: a device costs the driver tens of megabytes, which a
     window each would multiply (#1517). Each keeps its swap chain and what
-    its frames change, and the device goes with the last of them. They draw
+    its frames change. On hardware the Windows compositor borrows the
+    same device, which goes with its last borrower. They draw
     on the main thread, each frame binding all it draws with; the device is
     multithread protected (`ID3D10Multithread`) all the same, so that DXGI's
     calls on a swap chain from another thread are serialized with the
-    context's. A renderer made after the device was removed makes a new
-    one; those holding the old one fail their next frame (`Render`), and
-    their windows make them again on the new one, as after any failed
-    frame. A device made with WARP gives way the same way to one on the GPU
+    context's. The compositor or a renderer can first detect device
+    removal. Renderers holding the old device fail their next frame
+    (`Render`), and their windows make them again on the new one, as
+    after any failed frame. A device made with WARP gives way the same way to one on the GPU
     once a renderer made can make one, as a window drawing in software
     tries from time to time. It draws
     into a flip-model swap
