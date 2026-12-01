@@ -95,7 +95,10 @@ const (
 
 	gstStateChangeAsync = 2
 
-	gstFormatTime = 3
+	gstFormatTime    = 3
+	gstFormatPercent = 5
+
+	gstBufferingDownload = 1
 
 	gstSeekFlagFlush    = 1
 	gstSeekFlagAccurate = 2
@@ -121,9 +124,21 @@ const (
 	// gstMessageTypeOffset is where a GstMessage keeps its type, after
 	// its GstMiniObject (GST_MESSAGE_TYPE).
 	gstMessageTypeOffset = 64
+	// gstMessageSrcOffset is where it keeps its source, after its type
+	// and timestamp (GST_MESSAGE_SRC).
+	gstMessageSrcOffset = gstMessageTypeOffset + 16
 	// gstBufferPTSOffset is where a GstBuffer keeps its PTS, after its
 	// GstMiniObject and pool (GST_BUFFER_PTS).
 	gstBufferPTSOffset = 72
+)
+
+// Asked for a download's buffering, as a buffering message of one may be
+// stale (downloadBuffering).
+var (
+	gstMessageParseBufferingStats func(msg uintptr, mode, avgIn, avgOut *int32, left *int64)
+	gstQueryNewBuffering          func(format int32) uintptr
+	gstQueryParseBufferingPercent func(query uintptr, busy, percent *int32)
+	gstElementQuery               func(el, query uintptr) bool
 )
 
 // gValue is a GValue: its type, and two words of value.
@@ -168,6 +183,10 @@ func loadGStreamer() error {
 		purego.RegisterLibFunc(&gstBusTimedPopFiltered, gst, "gst_bus_timed_pop_filtered")
 		purego.RegisterLibFunc(&gstMessageParseError, gst, "gst_message_parse_error")
 		purego.RegisterLibFunc(&gstMessageParseBuffering, gst, "gst_message_parse_buffering")
+		purego.RegisterLibFunc(&gstMessageParseBufferingStats, gst, "gst_message_parse_buffering_stats")
+		purego.RegisterLibFunc(&gstQueryNewBuffering, gst, "gst_query_new_buffering")
+		purego.RegisterLibFunc(&gstQueryParseBufferingPercent, gst, "gst_query_parse_buffering_percent")
+		purego.RegisterLibFunc(&gstElementQuery, gst, "gst_element_query")
 		purego.RegisterLibFunc(&gstMiniObjectUnref, gst, "gst_mini_object_unref")
 		purego.RegisterLibFunc(&gstObjectUnref, gst, "gst_object_unref")
 		purego.RegisterLibFunc(&gstElementSeek, gst, "gst_element_seek")
@@ -621,6 +640,9 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		var percent int32
 		gstMessageParseBuffering(msg, &percent)
 		e.buffering = percent < 100
+		if busy, ok := downloadBuffering(msg); ok {
+			e.buffering = busy
+		}
 		switch {
 		case e.buffering && e.state == media.Ready:
 			e.state = media.Buffering
@@ -634,6 +656,32 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 	if e.wake != nil {
 		go e.wake()
 	}
+}
+
+// downloadBuffering reports whether the element that posted a buffering
+// message of a download, as the playbin's download buffer of a video over
+// HTTP, buffers now, which the message may no longer tell: that element
+// works the message out under its lock and posts it after, so the threads
+// that write what came and read what the demuxer asks for can post theirs
+// in the wrong order, the last a stale one under 100%, as when a demuxer
+// reads the end of a short file the instant all of it came. It posts no
+// other, and a video taken as buffering for good would never play.
+func downloadBuffering(msg uintptr) (busy, ok bool) {
+	var mode, in, out int32
+	var left int64
+	gstMessageParseBufferingStats(msg, &mode, &in, &out, &left)
+	src := *(*uintptr)(unsafe.Add(cptr(msg), gstMessageSrcOffset))
+	if mode != gstBufferingDownload || src == 0 {
+		return false, false
+	}
+	q := gstQueryNewBuffering(gstFormatPercent)
+	defer gstMiniObjectUnref(q)
+	if !gstElementQuery(src, q) {
+		return false, false
+	}
+	var b, percent int32
+	gstQueryParseBufferingPercent(q, &b, &percent)
+	return b != 0, true
 }
 
 // missingDecoder is the media type of a missing-plugin message of a
