@@ -35,6 +35,9 @@ type Span struct {
 	UnderlineOffset float32
 	// Background highlights the span, as search results are.
 	Background Color
+	// The border of a text input range's background.
+	backgroundBorder      Color
+	backgroundBorderWidth float32
 	// Radius rounds the corners of the Background, which then hugs the
 	// span's glyphs, a little wider than them, rather than filling the
 	// line, as code within text shows.
@@ -556,10 +559,19 @@ func (sp *spanPaint) backgrounds(p *Painter, line *text.Line, x, y float32) {
 		saved := p.transform
 		p.transform = saved.Mul(p.inlineTransform(line.Glyphs[i].Cluster))
 		defer func() { p.transform = saved }()
-		if k < 0 || sp.spans[k].Background.A == 0 {
+		if k < 0 {
 			return
 		}
-		if s := &sp.spans[k]; s.Radius > 0 || s.PaddingX > 0 || s.PaddingY > 0 || s.PaddingStart > 0 {
+		s := &sp.spans[k]
+		border := s.backgroundBorderWidth
+		if s.backgroundBorder.A == 0 {
+			border = 0
+		}
+		if s.Background.A == 0 && border <= 0 {
+			return
+		}
+		r := Rect{x + x0, y + line.Y, x1 - x0, line.Height}
+		if s.Radius > 0 || s.PaddingX > 0 || s.PaddingY > 0 || s.PaddingStart > 0 {
 			size := line.Glyphs[i].Size
 			px := min(size*0.22, s.Radius)
 			if s.PaddingX > 0 || s.PaddingY > 0 || s.PaddingStart > 0 {
@@ -573,10 +585,10 @@ func (sp *spanPaint) backgrounds(p *Painter, line *text.Line, x, y float32) {
 			}
 			py := max(s.PaddingY, 0)
 			base := line.Baseline - s.BaselineShift
-			p.Fill(Rect{x + x0 - pl, y + base - size*0.98 - py, x1 - x0 + pl + pr, size*1.32 + 2*py}, s.Background, s.Radius)
-			return
+			r = Rect{x + x0 - pl, y + base - size*0.98 - py, x1 - x0 + pl + pr, size*1.32 + 2*py}
 		}
-		p.Fill(Rect{x + x0, y + line.Y, x1 - x0, line.Height}, sp.spans[k].Background, 0)
+		radius := max(s.Radius, 0)
+		p.fill(r, [4]float32{radius, radius, radius, radius}, s.Background, border, s.backgroundBorder)
 	})
 }
 

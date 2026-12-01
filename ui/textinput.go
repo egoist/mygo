@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/text"
 
 	transfer "github.com/egoist/mygo/transfer"
 )
@@ -633,22 +634,36 @@ func (e *node) Unselectable() *node {
 	return e
 }
 
-// TextRange styles runes Start up to End of a text input's text: their
-// color, when its alpha is not zero, and their weight, when Weight is set,
-// as a message field shows the mentions in what is typed.
+// TextRange styles runes Start up to End of a text input's text, as a
+// message field shows the mentions in what is typed.
 type TextRange struct {
 	Start, End int
 	Color      Color
 	Weight     int
+	// Background fills the range and Radius rounds its corners.
+	Background Color
+	Radius     float32
+	// BorderWidth strokes the inside edge in DIPs with BorderColor.
+	BorderWidth float32
+	BorderColor Color
+	// PaddingX adds room in DIPs to either side of each line's part of
+	// the range, as Span.PaddingX does.
+	PaddingX float32
+}
+
+func (r TextRange) hasBox() bool {
+	return r.Background.A > 0 || r.PaddingX > 0 || r.BorderWidth > 0 && r.BorderColor.A > 0
 }
 
 // TextRanges styles runs of a text input's text, in the frames that call
 // it. Ranges may overlap and nest, as the attributes of an attributed
 // string do: where they do, each of Color and Weight is that of the last
-// range given that sets it, across the calls of the frame. They follow the
-// text as it is: an app that finds them in the text finds them again as it
-// changes. A password shows none; an input method's composition shows
-// unstyled between them.
+// range given that sets it. The box (background, border, radius and
+// padding) comes from the last range with a fill, border or padding.
+// Each resulting run draws its own box on each line it covers. They
+// follow the text as it is: an app that finds them in the text finds them
+// again as it changes. A password shows none, and an input method's
+// composition shows unstyled between them.
 func (e *node) TextRanges(ranges ...TextRange) *node {
 	ed := e.st.editor
 	if ed == nil || e.flags&flagEditable == 0 {
@@ -656,6 +671,10 @@ func (e *node) TextRanges(ranges ...TextRange) *node {
 	}
 	for _, r := range ranges {
 		if r.End > r.Start {
+			if r.PaddingX > 0 {
+				ed.padCarets = (*text.Layout).EnablePaddedCarets
+			}
+			ed.rangeStyle = (*editor).styleInReach
 			ed.ranges = append(ed.ranges, r)
 			ed.apart = false
 		}
@@ -668,11 +687,11 @@ type rangeMerge struct {
 	given          []TextRange
 	points, starts []int
 	all, colors    rangeHeap
-	weights        rangeHeap
+	weights, boxes rangeHeap
 }
 
 // sortRanges splits the ranges into runs apart, sorted by start, where
-// each of Color and Weight is that of the last range given setting it, as
+// each of Color, Weight and the box takes the last range setting it, as
 // TextRanges says, once the frame has given them all: a frame calling
 // TextRanges for each range merges them once. It takes O(n log n) for n
 // ranges: a sweep over their ends, with the ranges covering it on heaps
@@ -689,7 +708,9 @@ func (ed *editor) sortRanges() {
 	points = slices.Compact(points)
 	slices.SortFunc(starts, func(a, b int) int { return given[a].Start - given[b].Start })
 	m.all, m.colors, m.weights = m.all[:0], m.colors[:0], m.weights[:0]
+	m.boxes = m.boxes[:0]
 	out, next := ed.ranges[:0], 0
+	lastBox := -1
 	for k := 0; k+1 < len(points); k++ {
 		from, to := points[k], points[k+1]
 		for ; next < len(starts) && given[starts[next]].Start <= from; next++ {
@@ -700,6 +721,9 @@ func (ed *editor) sortRanges() {
 			}
 			if given[i].Weight != 0 {
 				m.weights.push(i)
+			}
+			if given[i].hasBox() {
+				m.boxes.push(i)
 			}
 		}
 		if _, ok := m.all.top(given, from); !ok {
@@ -712,11 +736,22 @@ func (ed *editor) sortRanges() {
 		if i, ok := m.weights.top(given, from); ok {
 			r.Weight = given[i].Weight
 		}
-		if n := len(out); n > 0 && out[n-1].End == from && out[n-1].Color == r.Color && out[n-1].Weight == r.Weight {
-			out[n-1].End = to // a run as one, as an attributed string's
-			continue
+		box := -1
+		if i, ok := m.boxes.top(given, from); ok {
+			box = i
+			b := given[i]
+			r.Background, r.Radius, r.PaddingX = b.Background, b.Radius, b.PaddingX
+			r.BorderWidth, r.BorderColor = b.BorderWidth, b.BorderColor
+		}
+		if n := len(out); n > 0 && box == lastBox {
+			prev := &out[n-1]
+			if prev.End == from && prev.Color == r.Color && prev.Weight == r.Weight {
+				prev.End = to
+				continue
+			}
 		}
 		out = append(out, r)
+		lastBox = box
 	}
 	m.given, m.points, m.starts = given[:0], points[:0], starts[:0]
 	ed.ranges, ed.apart = out, true

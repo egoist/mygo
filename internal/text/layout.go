@@ -380,6 +380,7 @@ type Layout struct {
 	// included, Height the sum of the line heights.
 	Width, Height float32
 	boundaries    []int // retained whole-grapheme offsets for visual navigation
+	caretPadding  func(line *Line, at, next int) (left, right float32)
 	// Truncated reports that MaxLines cut the text.
 	Truncated bool
 }

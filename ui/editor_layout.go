@@ -69,6 +69,9 @@ func (ed *editor) shapeInput(params text.Params) *text.Layout {
 	gen := ed.sys.Generation()
 	if ed.layout == nil || ed.layout.Params != params || ed.layoutGeneration != gen {
 		ed.layout = ed.sys.Shape(params)
+		if ed.padCarets != nil && params.Spans != "" {
+			ed.padCarets(ed.layout)
+		}
 		ed.layoutGeneration = gen
 		ed.layoutVersion, ed.layoutCompose, ed.layoutPassword = ed.buf.version, ed.compose, ed.password
 	}
@@ -222,21 +225,30 @@ func (e *node) paintInput(p *Painter) {
 }
 
 // rangeSpans returns the TextRanges in runes start up to end of the text,
-// from start: the spans of their weights for the layout ("" when none
-// sets one), and how to paint their colors (nil when none sets one). An
+// from start: their weights and padding for layout, and how to paint
+// their colors and boxes. An
 // input method's composition at the caret, between start and end, sits
 // unstyled between the runs, and those after it move past it. What it
 // returns to paint is the editor's, good until the next call.
 func (ed *editor) rangeSpans(start, end int) (string, *spanPaint) {
-	return ed.spansOf(ed.inReach(start), start, end)
+	if len(ed.ranges) == 0 {
+		return "", nil
+	}
+	return ed.rangeStyle(ed, start, end, true)
 }
 
-// rangeKey returns the spans of the weights of the TextRanges in runes
-// start up to end, as rangeSpans does, without how to paint them: a
-// layout needs no more, and a text without weights costs nothing.
+// rangeKey returns the layout spans of the TextRanges in runes start
+// up to end. A text without weights or padding needs no layout spans.
 func (ed *editor) rangeKey(start, end int) string {
-	key, _ := ed.styleRanges(ed.inReach(start), start, end, false)
+	if len(ed.ranges) == 0 {
+		return ""
+	}
+	key, _ := ed.rangeStyle(ed, start, end, false)
 	return key
+}
+
+func (ed *editor) styleInReach(start, end int, paint bool) (string, *spanPaint) {
+	return ed.styleRanges(ed.inReach(start), start, end, paint)
 }
 
 // inReach returns the ranges from the first that can reach rune start.
@@ -254,26 +266,20 @@ func (ed *editor) inReach(start int) []TextRange {
 	return ed.ranges[first:]
 }
 
-// spansOf is rangeSpans of ranges, sorted and apart: those from the first
-// starting at end or later are out of reach.
-func (ed *editor) spansOf(ranges []TextRange, start, end int) (string, *spanPaint) {
-	return ed.styleRanges(ranges, start, end, true)
-}
-
-// styleRanges is spansOf, building how to paint the ranges only if paint
-// is set. Without it, it builds nothing unless a range sets a weight.
+// styleRanges builds layout spans and, if paint is set, paint styles
+// for the sorted ranges. Only weight and padding require layout spans.
 func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (string, *spanPaint) {
 	reach := len(ranges)
 	if !paint {
-		weighted := false
+		shapes := false
 		for i, r := range ranges {
 			if r.Start >= end {
 				reach = i
 				break
 			}
-			weighted = weighted || r.Weight > 0 && max(r.Start, start) < min(r.End, end)
+			shapes = shapes || (r.Weight > 0 || r.PaddingX > 0) && max(r.Start, start) < min(r.End, end)
 		}
-		if !weighted {
+		if !shapes {
 			return "", nil
 		}
 	}
@@ -307,13 +313,16 @@ func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (s
 				spans = append(spans, Span{})
 			}
 		}
-		styles = append(styles, text.Span{End: to, Weight: r.Weight})
+		styles = append(styles, text.Span{End: to, Weight: r.Weight, PaddingX: max(r.PaddingX, 0)})
 		if paint {
-			spans = append(spans, Span{Color: r.Color, Weight: r.Weight})
+			spans = append(spans, Span{
+				Color: r.Color, Weight: r.Weight, Background: r.Background, Radius: r.Radius, PaddingX: r.PaddingX,
+				backgroundBorder: r.BorderColor, backgroundBorderWidth: r.BorderWidth,
+			})
 		}
 		at = to
 	}
-	weighted, colored := false, false
+	shapes, paints := false, false
 	for _, r := range ranges[:reach] {
 		if r.Start >= end {
 			break
@@ -328,17 +337,17 @@ func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (s
 		} else {
 			add(local(from, true), local(to, false), r)
 		}
-		weighted = weighted || r.Weight > 0
-		colored = colored || r.Color.A > 0
+		shapes = shapes || r.Weight > 0 || r.PaddingX > 0
+		paints = paints || r.Color.A > 0 || r.Background.A > 0 || r.BorderWidth > 0 && r.BorderColor.A > 0
 	}
 	key := ""
-	if weighted {
+	if shapes {
 		key = text.EncodeSpans(styles)
 	}
 	var sp *spanPaint
 	if paint {
 		ed.paintStyles, ed.paintSpans = styles, spans
-		if colored {
+		if paints {
 			ed.painted = spanPaint{spans: spans, styles: styles}
 			sp = &ed.painted
 		}

@@ -93,13 +93,17 @@ ui.TextArea(c, &app.notes).Height(160)
 A `TextInput` too narrow for its text keeps the caret in view while it has
 the focus, and shows the start of its text without it.
 
-`TextRanges` colors runs of the text, and sets their weight, in the frames
-that call it, as a message field shows the mentions in what is typed:
+`TextRanges` styles runs of the text in the frames that call it, as a
+message field tags the mentions in what is typed:
 
 ```go
 in := ui.TextAreaBase(c, &app.draft).Lines(1, 8)
 for _, m := range mentions(app.draft) {
-	in.TextRanges(ui.TextRange{Start: m.start, End: m.end, Color: m.color, Weight: 600})
+	in.TextRanges(ui.TextRange{
+		Start: m.start, End: m.end, Color: m.color, Weight: 600,
+		Background: t.Surface, Radius: 4, PaddingX: 5,
+		BorderWidth: 1, BorderColor: t.Border,
+	})
 }
 ```
 
@@ -116,6 +120,13 @@ in.TextRanges(
 	ui.TextRange{Start: 10, End: 16, Color: t.Accent},
 )
 ```
+
+`Background`, `Radius`, `BorderWidth`, `BorderColor` and `PaddingX` style
+an inline box. Where ranges overlap, the box comes from the last range
+that supplies a visible fill, a visible border or positive padding. Each
+resulting run draws its box on each line it covers. Horizontal padding
+takes room when the line wraps and is included in the caret and selection
+geometry. Editing and copying use the same text you bound to the input.
 
 A password shows none. While an input method composes, its text sits
 unstyled at the caret and the ranges keep their style around it.
