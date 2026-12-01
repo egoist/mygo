@@ -1492,14 +1492,17 @@ closes it when the method returns, before the reply is queued. The page
 fills it with `src-push` and ends it with `src-end`, which ends the
 sending, not the call: `Recv` returns `io.EOF` once the values are taken,
 and the method still returns its result. Values and ends that arrive
-before the call's goroutine made its source wait in `Window.earlySources`
+before the call's goroutine made its source wait in the window's `sourceStore`
 (bounded, reset with the page) and are queued, in order, when it does;
 `handleMessage` routes them under the window lock so none slips past the
 creation. The page going away cancels the call, which `Recv` reports.
 
 Flow control mirrors the channel's, reversed: the method acknowledges
 every half MiB it took (`src-ack`), and the page's `send` waits while more
-than a MiB is unacknowledged. Values are decoded on the call's goroutine,
+than a MiB is unacknowledged. Both sides count a value as its JSON text
+(the page in UTF-16 units, Go in UTF-8 bytes, never fewer) plus 64 for its
+envelope (`sourceEnvelope`), so a window of tiny values holds about 16,000
+of them, not half a million. Values are decoded on the call's goroutine,
 not the main thread, which only queues their raw bytes.
 
 ### Eval

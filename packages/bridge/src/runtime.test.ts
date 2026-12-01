@@ -409,16 +409,27 @@ describe("sources", () => {
     await p;
   });
 
-  test("short values fill no window with the messages around them", async () => {
-    // Go counts the values it takes and acknowledges them; a page that
-    // counted its messages would fill the window at 20,000 of one
-    // character, before Go had taken a quarter of it, and wait forever.
-    const { sent, runtime } = setup();
+  test("short values count their envelope, not the messages around them", async () => {
+    // Each value counts its text and 64, as Go counts it: a window holds
+    // about 16,000 values of one character, not 350,000, and a page that
+    // counted its whole messages would stall before Go acknowledged.
+    const { sent, runtime, internal } = setup();
     const src = runtime.source<string>();
     runtime.call("Svc.Upload", src);
+    const { k } = sent[0] as CallMsg;
+    const pushes = () => sent.filter((m) => m.t === "src-push").length;
+    const size = JSON.stringify("x").length + 64;
+    const window = 1 << 20;
     const sends: Promise<void>[] = [];
     for (let i = 0; i < 30_000; i++) sends.push(src.send("x"));
-    expect(sent.filter((m) => m.t === "src-push").length).toBe(30_000);
+    const first = Math.ceil(window / size);
+    expect(pushes()).toBe(first);
+    // Go acknowledges once it took half a window by the same count.
+    const half = Math.ceil(window / 2 / size);
+    internal.receive({ t: "src-ack", c: 1, k, n: half });
+    expect(pushes()).toBe(first + half);
+    internal.receive({ t: "src-ack", c: 1, k, n: 30_000 });
+    expect(pushes()).toBe(30_000);
     for (const s of sends) await s;
   });
 

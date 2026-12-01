@@ -184,10 +184,17 @@ func hasSource(t reflect.Type, seen map[reflect.Type]bool) bool {
 	return false
 }
 
-// sourceWindow is how much of a source's text, in UTF-16 units as the page
-// counts it, may wait for the method to take it. The method acknowledges
-// what it took, once every half window.
+// sourceWindow is how much of a source's values may wait for the method to
+// take them, as the page counts them: each value's text, in UTF-16 units,
+// plus sourceEnvelope. The method acknowledges what it took, once every
+// half window.
 const sourceWindow = 1 << 20
+
+// sourceEnvelope is what each value counts beyond its text, on both sides,
+// for what holding it costs whatever its size: without it a window of
+// empty values is half a million of them, some 20 MB of Go memory. It
+// keeps a window to about 16,000 values.
+const sourceEnvelope = 64
 
 // source is a Source of any type: the stream of one call's argument, which
 // the page fills.
@@ -279,10 +286,11 @@ func (w *Window) newSource(page, ctx context.Context, id int64, token string) *s
 	return s
 }
 
-// maxEarlySourceBytes is how much text one source may hold before its
-// call makes it. Flow control is a window as the page counts it, in UTF-16
-// units of the values, and nothing is acknowledged before the source exists;
-// Go counts their UTF-8 bytes, at most three times as many.
+// maxEarlySourceBytes is how much one source may hold before its call
+// makes it, counted with each value's sourceEnvelope. Flow control is a
+// window as the page counts it, in UTF-16 units of the values plus their
+// envelopes, and nothing is acknowledged before the source exists; Go
+// counts their UTF-8 bytes, at most three times as many.
 const maxEarlySourceBytes = 3*sourceWindow + 64<<10
 
 // maxEarlySourceIDs bounds the sources that may wait for their calls at
@@ -388,7 +396,7 @@ func (w *Window) sourceMessage(id int64, token string, raw []byte, end bool) {
 			w.markSourceGone(st, id)
 			return
 		}
-		early.bytes += len(raw)
+		early.bytes += len(raw) + sourceEnvelope
 	}
 	early.values = append(early.values, earlySourceValue{token: token, raw: bytes.Clone(raw), end: end})
 }
@@ -427,8 +435,8 @@ func (s *source) recv() ([]byte, error) {
 		s.queue = s.queue[1:]
 		// The page counts a value's text in UTF-16 units and this counts its
 		// UTF-8 bytes, at most three times as many: for other scripts the
-		// acknowledgment comes sooner, never later.
-		s.taken += int64(len(e.raw))
+		// acknowledgment comes sooner, never later. Both add the envelope.
+		s.taken += int64(len(e.raw)) + sourceEnvelope
 		var ack []byte
 		if s.taken-s.asked >= sourceWindow/2 {
 			s.asked = s.taken

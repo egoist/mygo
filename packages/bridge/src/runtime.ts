@@ -312,11 +312,13 @@ export function createRuntime(
 
   // How many bytes of values may wait for the method to take them, as
   // Go's sourceWindow. A value counts as its own text, in the UTF-16 units
-  // this counts, which is what Go counts in its bytes: a message's envelope
-  // is the page's business, and a page sending short values has many of
-  // them, so counting it would fill the window before Go had taken a
-  // quarter and no acknowledgment would come.
+  // this counts, which is what Go counts in its bytes, plus
+  // sourceEnvelope on both sides for what holding any value costs: without
+  // it a window holds half a million empty values. The message around a
+  // value is not counted, so Go's count is never below this one and the
+  // acknowledgment comes in time.
   const sourceWindow = 1 << 20;
+  const sourceEnvelope = 64;
 
   const source = <T>(): Source<T> => {
     let closed = false;
@@ -374,9 +376,9 @@ export function createRuntime(
         }
         const n = ++seq;
         // The value's own text, which is what Go counts when the method
-        // takes it: what the page sends around it is not a value.
+        // takes it, and the envelope both sides add.
         const text = JSON.stringify(value);
-        const size = text === undefined ? 0 : text.length;
+        const size = (text === undefined ? 0 : text.length) + sourceEnvelope;
         const body =
           text === undefined
             ? `{"t":"src-push","c":${state.id},"k":${quotedToken}}`

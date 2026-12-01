@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -293,7 +294,7 @@ func TestSourceEarlyWindowEnd(t *testing.T) {
 	w.sourceMessage(7, "tok", nil, true)
 	wait.For(t, "the call to end", startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.Collect","a":[7]}`))
 	if out := sourceOutbox(w); !strings.Contains(out, `"ok":true`) {
-		t.Errorf("outbox = %q, want the method to get the values", out[:200])
+		t.Errorf("outbox = %q, want the method to get the values", out[:min(len(out), 200)])
 	}
 }
 
@@ -316,5 +317,62 @@ func TestSourceIdReusedAfterNavigation(t *testing.T) {
 	wait.For(t, "the new call to end", done)
 	if out := sourceOutbox(w); !strings.Contains(out, `"v":"a"`) {
 		t.Errorf("outbox = %q, want the new page's call to get its value", out)
+	}
+}
+
+// Tiny values count their envelope: a page fills its window with about
+// 16,000 empty ones, not half a million, and Go's early buffer fails a
+// source past a bounded number of them.
+func TestSourceTinyValuesAreBounded(t *testing.T) {
+	sourceServiceFor(t)
+	w := &Window{}
+	sourceWindowSetup(w)
+	empty := []byte(`""`)
+	// What the page may send without an acknowledgment, as runtime.ts
+	// counts: while less than a window is unacknowledged.
+	perPage := (sourceWindow + len(empty) + sourceEnvelope - 1) / (len(empty) + sourceEnvelope)
+	if perPage > 16_000 {
+		t.Fatalf("a window holds %d empty values, want at most 16,000", perPage)
+	}
+	gone := func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		st, _ := w.sourceStates.(*sourceStore)
+		return st != nil && st.gone[7]
+	}
+	n := 0
+	for ; !gone(); n++ {
+		if n > maxEarlySourceBytes/sourceEnvelope+1 {
+			t.Fatalf("Go held %d empty values early and still takes more", n)
+		}
+		w.sourceMessage(7, "tok", empty, false)
+	}
+	// A page within its window is never failed: Go's count of the same
+	// values is never below the page's.
+	if n <= perPage {
+		t.Errorf("Go failed the source after %d empty values; a page may send %d", n, perPage)
+	}
+}
+
+// Go acknowledges tiny values by the same count as the page, so a page
+// sending them is never left waiting: the ack comes once the method took
+// half a window of them.
+func TestSourceTinyValuesAcknowledged(t *testing.T) {
+	svc := sourceServiceFor(t)
+	svc.started = make(chan struct{})
+	w := &Window{}
+	sourceWindowSetup(w)
+	done := startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.Collect","a":[7]}`)
+	wait.For(t, "the call to start", svc.started)
+	// As runtime.ts counts "x": its text, 3, and the envelope.
+	half := (sourceWindow/2 + 3 + sourceEnvelope - 1) / (3 + sourceEnvelope)
+	for range half {
+		w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"x"}`)
+	}
+	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	wait.For(t, "the call to end", done)
+	want := fmt.Sprintf(`{"t":"src-ack","c":7,"k":"tok","n":%d}`, half)
+	if out := sourceOutbox(w); !strings.Contains(out, want) {
+		t.Errorf("outbox has no %s", want)
 	}
 }

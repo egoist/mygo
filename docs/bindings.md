@@ -429,8 +429,9 @@ await done; // rejects if Save returned an error
 - The page's `close()` ends the sending, not the call: the method still
   returns its result, which arrives after. The source closes when the
   method returns too, or calls `Close`: `send` rejects from then on.
-- `send` waits while the method has more than a MiB of values yet to take,
-  so a page faster than the method does not pile them up in memory.
+- `send` waits while the method has more than a MiB of values yet to take
+  (each counts its JSON text plus 64), so a page faster than the method
+  does not pile them up in memory.
 - Navigating away and closing the window cancel the call: `Recv` returns
   the context's error.
 
