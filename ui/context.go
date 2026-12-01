@@ -70,6 +70,7 @@ type context struct {
 	// and dividers those drawing lines between their children.
 	transitions []transitionUse
 	dividers    []dividers
+	splits      []splitBuild
 	// childExits are the Exits that elements gave their children going
 	// in this frame (ChildExit).
 	childExits []childExit
@@ -141,6 +142,8 @@ func (c *context) reset(now time.Time, w, h float32) {
 	c.sortedUses = c.sortedUses[:0]
 	clear(c.dividers)
 	c.dividers = c.dividers[:0]
+	clear(c.splits)
+	c.splits = c.splits[:0]
 	clear(c.childExits)
 	c.childExits = c.childExits[:0]
 	c.router, c.routers, c.inert = nil, 0, false
@@ -530,7 +533,10 @@ func (c *context) Invalidate() { c.rt.host.invalidate() }
 // it, for something moving. Call it in every frame while it moves. A
 // drawing that moves while the layout stays asks with
 // Painter.AnimationFrame instead, whose frames do not build the view.
-func (c *context) AnimationFrame() { c.rt.animating = true }
+func (c *context) AnimationFrame() {
+	c.rt.animating = true
+	c.rt.frameAhead()
+}
 
 // DisableAnimations makes the values that animate in this frame
 // (AnimateTo, Animate, Spring), the element transitions and the pages of
@@ -719,6 +725,9 @@ type state struct {
 	// invisible tells that the element showed nothing in the last frame,
 	// wherever it was: invisible, inert or hidden (InViewMargin).
 	invisible bool
+	// truncated tells that MaxLines or SingleLine cut the element's text
+	// in the last frame, or text inside it (Truncated).
+	truncated bool
 	// view is what InView and its kin read, once an element asks for it
 	// (watchView), for the frame that rebuilds the view when it changes.
 	view *viewWatch
@@ -773,6 +782,10 @@ type state struct {
 	// handleDoubleClick tells that the element, a DragWindow handle,
 	// takes its double click (WindowDoubleClicked).
 	handleDoubleClick bool
+	// passClick tells that the element, an EditableText outside a list,
+	// leaves the first click of a series to the interactive element
+	// around it, and takes the second, which makes its double click.
+	passClick bool
 	// activeDescendant is the element that has the keyboard focus while
 	// this one does (ActiveDescendant), 0 for none.
 	activeDescendant uint64

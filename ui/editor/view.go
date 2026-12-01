@@ -67,6 +67,20 @@ type view struct {
 	replHidden              []lineSpan
 	replHiddenOK            bool
 	contents                int
+	// replVersion changes only when replacement layout or source changes.
+	replVersion uint64
+	// blocks are the app's elements between lines, sorted by where they
+	// go (State.SetBlocks), and blockScratch the slice the next are kept
+	// in; nextBlock is the last id given. rows are what they take in the
+	// heights, as of rowsHeight, rowsFolded and rowsRepls, unless block
+	// identity, order, line, placement or effective height changed.
+	blocks, blockScratch appBlocks
+	nextBlock            int
+	rows                 []block
+	rowsHeight           float32
+	rowsFolded           []lineSpan // independent snapshot of the fold cache
+	rowsRepls            uint64
+	blocksStale          bool
 
 	lines  lineCache
 	shaped shapeCache
@@ -244,6 +258,20 @@ func orShared(sys *text.System) *text.System {
 		return text.Shared()
 	}
 	return sys
+}
+
+// keep holds l, a layout the cache gave, as if this frame had asked for
+// it: a piece of a line laid out in an earlier frame does not ask for its
+// shape as it shows, which would leave the cache and be shaped again when
+// an edit lays the lines out anew.
+func (c *shapeCache) keep(l *text.Layout) {
+	if l.Params.Style != c.style {
+		return
+	}
+	if c.cur == nil {
+		c.cur = map[shapeKey]*text.Layout{}
+	}
+	c.cur[shapeKey{l.Params.Text, l.Params.Spans}] = l
 }
 
 func (c *shapeCache) endFrame() {
@@ -529,6 +557,8 @@ func (v *view) sync(moved func(cs []change)) bool {
 			v.inlays[i].at = mapOffset(v.inlays[i].at, cs, biasRight)
 		}
 		v.moveRepls(cs)
+		v.moveBlocks(cs)
+		v.settleBlocks()
 		v.moveLineStyles(cs)
 		v.settleLineStyles()
 		if moved != nil {
@@ -547,11 +577,13 @@ func (v *view) sync(moved func(cs []change)) bool {
 			v.inlays[i].at = mapOffset(v.inlays[i].at, cs, biasRight)
 		}
 		v.moveRepls(cs)
+		v.moveBlocks(cs)
 		v.moveLineStyles(cs)
 		if moved != nil {
 			moved(cs)
 		}
 	}
+	v.settleBlocks()
 	v.settleLineStyles()
 	v.measured.trim(text.LineCount())
 	v.heights.setLines(text.LineCount())
@@ -1199,7 +1231,9 @@ func (v *view) piece(l *lineLayout, p *rowPiece) *text.Layout {
 	if l.owner != nil && l.owner != v {
 		return l.owner.piece(l, p)
 	}
-	if p.l == nil {
+	if p.l != nil {
+		v.shaped.keep(p.l)
+	} else {
 		p.l = v.shaped.getSpans(l.disp[p.from:p.to], v.spansOf(l, p.from, p.to), v.style)
 		// The text engine may set a piece's characters farther apart than
 		// their advances, which placed the pieces, add up to, as Core Text

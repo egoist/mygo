@@ -22,6 +22,35 @@ func (v *view) paint(p *ui.Painter, r ui.Rect) {
 		v.clipped = false
 	}
 	v.layout(w, h)
+	// Text scrolled partly out of the box is cut at its edges, not painted
+	// over what is around it or over the editor's border and corners:
+	// Element.Clip hides only what children draw, and the editor paints on
+	// itself.
+	b := v.border
+	p.Clip(ui.Rect{X: r.X + b, Y: r.Y + b, W: r.W - 2*b, H: r.H - 2*b}, max(v.radius-b, 0), func() { v.paintText(p, r, w) })
+	// The scroll bar as a scroll container's: while the pointer is over
+	// the editor or drags its thumb, or as the theme's style shows it.
+	if !v.opts.NoScrollbar {
+		v.barStyle = ui.ScrollbarStyle{}.Resolve(p.Theme())
+		bar := v.bar()
+		bar.Box.X, bar.Box.Y = r.X, r.Y
+		// Shown as the editor scrolls, the bar takes its hover color only
+		// with the pointer on it, as a scroll container's.
+		hovered := v.inView
+		if v.barStyle.Show == ui.ScrollbarsWhileScrolling {
+			hovered = v.overBar
+		}
+		if bar.Fade = v.barFade.Fade(p, v.barStyle.Show, ui.Point{Y: bar.Offset}, v.inView, v.overBar, v.thumb); bar.Fade < 1 {
+			p.Scrollbar(bar, ui.ScrollbarState{Hovered: hovered, Dragging: v.thumb})
+		}
+	}
+	v.moved()
+}
+
+// paintText paints the text of the box r, w wide inside its padding: the
+// placeholder, the paragraphs in view with their decorations, selection,
+// attachments and markers, the composition and the caret.
+func (v *view) paintText(p *ui.Painter, r ui.Rect, w float32) {
 	ox, oy := r.X+v.padX, r.Y+v.padY
 	look := &v.look
 	if v.shown.Len() == 0 && v.compose == "" && v.opts.Placeholder != "" {
@@ -84,23 +113,6 @@ func (v *view) paint(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: ox + cx, Y: oy + float32(cy-v.scroll), W: max(1/scale, 1), H: ch}, look.Caret, 0)
 		}
 	}
-	// The scroll bar as a scroll container's: while the pointer is over
-	// the editor or drags its thumb, or as the theme's style shows it.
-	if !v.opts.NoScrollbar {
-		v.barStyle = ui.ScrollbarStyle{}.Resolve(p.Theme())
-		bar := v.bar()
-		bar.Box.X, bar.Box.Y = r.X, r.Y
-		// Shown as the editor scrolls, the bar takes its hover color only
-		// with the pointer on it, as a scroll container's.
-		hovered := v.inView
-		if v.barStyle.Show == ui.ScrollbarsWhileScrolling {
-			hovered = v.overBar
-		}
-		if bar.Fade = v.barFade.Fade(p, v.barStyle.Show, ui.Point{Y: bar.Offset}, v.inView, v.overBar, v.thumb); bar.Fade < 1 {
-			p.Scrollbar(bar, ui.ScrollbarState{Hovered: hovered, Dragging: v.thumb})
-		}
-	}
-	v.moved()
 }
 
 // paintBlock paints what a paragraph of style st shows behind its text:
@@ -177,7 +189,7 @@ func (v *view) paintBlock(p *ui.Painter, i int, st ParagraphStyle, x, top, heigh
 // paintMarker paints the marker of an item of a list: its bullet, its
 // number, or its check box.
 func (v *view) paintMarker(p *ui.Painter, i int, st ParagraphStyle, pv *paraView, x, y float32) {
-	if st.List == NoList {
+	if st.List == NoList || v.opts.NoMarker != nil && v.opts.NoMarker(i, st) {
 		return
 	}
 	look := &v.look
