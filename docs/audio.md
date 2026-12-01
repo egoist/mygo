@@ -45,7 +45,7 @@ sound's players need no closing.
 `ReadPeaks` reads a decoder to EOF and keeps the minimum and maximum of
 each group of frames. It holds a read buffer and the peaks, which you can
 draw as vertical bars in an editor or playback timeline. The extrema span
-all channels, preserving sharp transients even when opposite signals in
+the channels a player plays (the first two), preserving sharp transients even when opposite signals in
 two channels would cancel in a downmix.
 
 Use a file opened separately from playback. For a long recording,

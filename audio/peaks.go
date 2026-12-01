@@ -6,7 +6,8 @@ import (
 )
 
 // Peak holds the minimum and maximum amplitudes over a group of audio
-// frames, across all channels. Both values are in [-1, 1].
+// frames, across the channels a player plays (the first two). Both values
+// are in [-1, 1].
 type Peak struct {
 	Min, Max float32
 }
@@ -28,6 +29,8 @@ func ReadPeaks(d Decoder, framesPerPeak int) ([]Peak, int64, error) {
 	if channels <= 0 {
 		return nil, 0, errors.New("audio: decoder of no channels")
 	}
+	// Players play the first two channels: so does the waveform.
+	keep := min(channels, 2)
 	// Read into whole frames. The decoder may give fewer than requested.
 	buf := make([]float32, max(4096/channels, 1)*channels)
 	var peaks []Peak
@@ -46,12 +49,14 @@ func ReadPeaks(d Decoder, framesPerPeak int) ([]Peak, int64, error) {
 		for samples := buf[:n]; len(samples) > 0; {
 			count := min(len(samples)/channels, framesPerPeak-pending)
 			end := count * channels
-			for _, sample := range samples[:end] {
-				if sample != sample {
-					sample = 0
+			for i := 0; i < end; i += channels {
+				for _, sample := range samples[i : i+keep] {
+					if sample != sample {
+						sample = 0
+					}
+					peak.Min = min(peak.Min, sample)
+					peak.Max = max(peak.Max, sample)
 				}
-				peak.Min = min(peak.Min, sample)
-				peak.Max = max(peak.Max, sample)
 			}
 			samples = samples[end:]
 			pending += count

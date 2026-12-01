@@ -78,6 +78,21 @@ func TestReadPeaksAcrossReads(t *testing.T) {
 	}
 }
 
+func TestReadPeaksPlayedChannels(t *testing.T) {
+	// Four channels: players play the first two, so the others don't count.
+	samples := []float32{0.25, -0.5, 1, -1, 0.125, 0.5, -1, 1}
+	d := &peakTestDecoder{genDecoder: genDecoder{ch: 4, length: -1}}
+	d.read = func(buf []float32) (int, error) {
+		n := copy(buf, samples)
+		samples = samples[n:]
+		return n, io.EOF
+	}
+	got, frames, err := ReadPeaks(d, 2)
+	if want := []Peak{{-0.5, 0.5}}; !slices.Equal(got, want) || frames != 2 || err != nil {
+		t.Fatalf("ReadPeaks = %v, %d frames, %v, want %v and 2 frames", got, frames, err, want)
+	}
+}
+
 func TestReadPeaksErrors(t *testing.T) {
 	failure := errors.New("read failure")
 	for _, tc := range []struct {

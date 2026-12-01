@@ -2703,7 +2703,7 @@ it modulo the length for `Position`. A stream's decoder sleeps until a
 quarter of its ring is free.
 
 `ReadPeaks` runs a decoder independently of playback and keeps the
-extrema across all channels in fixed groups of source frames. It holds
+extrema across the played channels in fixed groups of source frames. It holds
 one read buffer plus the resulting peaks. The decoded frame count gives
 the exact end of the waveform even with an unknown length or partial
 last group.
