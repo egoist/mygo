@@ -268,12 +268,14 @@ type editor struct {
 	diags    []Diagnostic
 	gitDiff  *gitDiff
 	brackets bracketCache
-	// indent, indentOK, indentSets and indentBuf are the indentation
-	// DetectIndent read of the text, kept until the text is set again.
+	// indent and indentOK are the indentation DetectIndent read of the
+	// text, kept until the text is set again (indentSets of indentBuf) or
+	// its language changes (indentLang), which is the word on a tie.
 	indent      Indentation
 	indentOK    bool
 	indentSets  uint64
 	indentBuf   *Buffer
+	indentLang  *Language
 	indentKnown bool
 
 	// placed are the elements of replacements and blocks the last build
@@ -404,14 +406,13 @@ func (ed *editor) detectIndent() (Indentation, bool) {
 	if b == nil {
 		return Indentation{}, false
 	}
-	sets := b.setCount()
-	if ed.indentKnown && ed.indentBuf == b && ed.indentSets == sets {
+	sets, l := b.setCount(), b.Language()
+	if ed.indentKnown && ed.indentBuf == b && ed.indentSets == sets && ed.indentLang == l {
 		return ed.indent, ed.indentOK
 	}
 	s := b.Snapshot()
-	l := ed.language()
 	ed.indent, ed.indentOK = detectIndent(s.Slice(0, min(s.Len(), indentSample)), l != nil && l.HardTabs)
-	ed.indentBuf, ed.indentSets, ed.indentKnown = b, sets, true
+	ed.indentBuf, ed.indentSets, ed.indentLang, ed.indentKnown = b, sets, l, true
 	return ed.indent, ed.indentOK
 }
 

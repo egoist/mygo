@@ -253,8 +253,8 @@ func TestIndentDetectKeepsTheLanguagesTabs(t *testing.T) {
 }
 
 func TestIndentDetectFollowsTheText(t *testing.T) {
-	// Editing the text changes what it indents with, and the editor reads
-	// it again: the version of the buffer is what the read is kept for.
+	// Setting the text changes what it indents with, and the editor reads
+	// it again: the read is kept until the buffer's text is set.
 	ct := newDetectTest(t, "python", "def f():|")
 	ct.key(0, ui.KeyEnter)
 	ct.want("def f():\n    |")
@@ -265,4 +265,26 @@ func TestIndentDetectFollowsTheText(t *testing.T) {
 	ct.tt.Frame()
 	ct.key(0, ui.KeyEnter)
 	ct.want("def f():\n  return 1\n\ndef g():\n  |")
+}
+
+func TestIndentDetectFollowsTheLanguage(t *testing.T) {
+	// The language is the word on a text that only leans, so the read
+	// follows it: a Go text that ties tabs and spaces, shown before its
+	// language is known, keeps Go's tabs once it is.
+	text := "func f() {\n\tif x {\n}\n\nvar page = `\n  <div>\n`\n"
+	ct := newDetectTest(t, "", text+"|")
+	ct.st.Buffer.SetLanguage(LanguageNamed("go"))
+	ct.tt.Frame()
+	ct.st.SetSelections(Selection{Anchor: len("func f() {\n\tif x {"), Head: len("func f() {\n\tif x {")})
+	ct.key(0, ui.KeyEnter)
+	ct.want("func f() {\n\tif x {\n\t\t|\n}\n\nvar page = `\n  <div>\n`\n")
+	// And the other way round: without its language, the tie is spaces,
+	// 2 wide as the HTML's step, which Tab on the blank line inserts.
+	ct = newDetectTest(t, "go", text+"|")
+	ct.st.Buffer.SetLanguage(nil)
+	ct.tt.Frame()
+	at := len("func f() {\n\tif x {\n}\n")
+	ct.st.SetSelections(Selection{Anchor: at, Head: at})
+	ct.key(0, ui.KeyTab)
+	ct.want("func f() {\n\tif x {\n}\n  |\nvar page = `\n  <div>\n`\n")
 }
