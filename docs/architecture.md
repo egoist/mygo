@@ -1421,7 +1421,10 @@ navigated away can never resolve a promise of the new page.
    main thread.
 2. `handleCall` decodes the envelope with `encoding/json/v2`, looks up the
    method, decodes each argument into the parameter type, calls it and
-   encodes the result. What the page sends is decoded with
+   encodes the result. The call runs inside the chain `Intercept`
+   registered (`middleware.go`), outermost first, after the trust checks
+   and the decoding; with no middleware the chain is the call alone. What
+   the page sends is decoded with
    `decodeOptions`: half of a surrogate pair, which a JavaScript string
    may hold and JSON.stringify writes as an escape, becomes U+FFFD
    instead of failing the envelope, which would leave the call without a
@@ -2701,6 +2704,12 @@ of volume and pan) over 5 ms on every change, pause and resume. Looping
 happens in the source, so a loop has no gap; the voice counts frames past
 it modulo the length for `Position`. A stream's decoder sleeps until a
 quarter of its ring is free.
+
+`ReadPeaks` runs a decoder independently of playback and keeps the
+extrema across the played channels in fixed groups of source frames. It holds
+one read buffer plus the resulting peaks. The decoded frame count gives
+the exact end of the waveform even with an unknown length or partial
+last group.
 
 Up to one source frame an output frame, a voice interpolates with a
 Catmull-Rom spline. Faster (a sound above 48 kHz, or one sped up), a spline
