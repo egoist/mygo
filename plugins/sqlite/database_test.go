@@ -251,7 +251,7 @@ func TestInterruptedBeforeStatement(t *testing.T) {
 				conn.Interrupt() // the connection's Close waits for the query
 				t.Fatal("the query went on")
 			}
-			if err := <-closed; err != nil {
+			if err := wait.For(t, "the close to end", closed); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -347,7 +347,7 @@ func TestDiskReadOnlyAndBusy(t *testing.T) {
 	<-locked
 	defer func() {
 		close(release)
-		if err := <-done; err != nil {
+		if err := wait.For(t, "the write to end", done); err != nil {
 			t.Error(err)
 		}
 	}()
