@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 )
 
@@ -480,5 +481,71 @@ func TestWebViewDownloadControls(t *testing.T) {
 	}
 	if got := controls(onMainValue(func() *fake.Window { return host.native.(*fake.Window) })); len(got) != 0 {
 		t.Errorf("the host window's controls = %v, want none", got)
+	}
+}
+
+// A listener that runs the event loop, as a save dialog does, may hear of
+// other downloads before it returns: each keeps its own controls, and an
+// engine's download started there is not taken for the scheme download
+// being announced.
+func TestDownloadControlsNested(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	wrote := make(chan struct{})
+	more := make(chan struct{})
+	if err := Protocol.HandleFunc("dlnested", func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Disposition", `attachment; filename="outer.bin"`)
+		rw.Write(make([]byte, 1<<10))
+		wrote <- struct{}{}
+		<-more
+		rw.Write(make([]byte, 1<<10))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer Protocol.Unhandle("dlnested")
+	var outer, inner *DownloadControl
+	var innerPath string
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) {
+		c := ControlDownload(e)
+		if e.URL == "https://x/inner" {
+			inner = c
+			return
+		}
+		outer = c
+		// The dialog's event loop hears of another download.
+		innerPath = fw.H.DownloadStarted("https://x/inner", "inner.bin")
+	})()
+	done := make(chan *Download, 2)
+	defer w.Page().OnDownloadDone(func(d *Download) { done <- d })()
+
+	onMain(func() { fw.H.SchemeDownload("dlnested://localhost/outer") })
+	wait.For(t, "the first write", wrote)
+	if outer == nil || inner == nil || outer == inner {
+		t.Fatalf("controls: outer %p, inner %p", outer, inner)
+	}
+	if err := inner.Pause(); err != nil {
+		t.Errorf("inner Pause: %v", err)
+	}
+	if err := outer.Pause(); err != nil {
+		t.Errorf("outer Pause: %v", err)
+	}
+	// Only the engine's download reaches the engine.
+	got := onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
+	if want := []string{"pause https://x/inner " + innerPath}; !slices.Equal(got, want) {
+		t.Errorf("controls = %v, want %v", got, want)
+	}
+	close(more)
+	if err := outer.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if d := wait.For(t, "the scheme download to end", done); d.Err != nil || d.URL != "dlnested://localhost/outer" {
+		t.Fatalf("ended %+v", d)
+	}
+	onMain(func() { fw.H.DownloadFinished("https://x/inner", innerPath, platform.ErrDownloadCanceled) })
+	inner.Cancel() // ended: nothing to cancel
+	if d := wait.For(t, "the engine's download to end", done); !errors.Is(d.Err, ErrDownloadCanceled) || errors.Unwrap(d.Err) != nil {
+		t.Errorf("Err = %v, want ErrDownloadCanceled itself (platform's equals it)", d.Err)
 	}
 }

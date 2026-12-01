@@ -56,18 +56,16 @@ func (p *Page) OnDownloadDone(fn func(d *Download)) (off func()) {
 	return p.w.onDownloadDone.add(fn, false)
 }
 
+// DownloadStarted asks the listeners where to save a download, and
+// returns where, "" to cancel it. A scheme download's writer calls it with
+// servingScheme set, and takes its controls' write from schemeControl.
 func (h *windowHandler) DownloadStarted(url, suggested string) string {
-	path, _ := startDownload(h.w, url, suggested, false)
-	return path
-}
-
-// startDownload asks the listeners where to save a download, and returns
-// where, "" to cancel it, and its controls, nil unless the app controls it;
-// served tells that the core serves it itself (downloadWriter). Main
-// thread.
-func startDownload(w *Window, url, suggested string, served bool) (string, func(*downloadWriter, int) error) {
+	// A listener that runs the event loop (a dialog) may start others.
+	served := servingScheme
+	servingScheme = false
+	w := h.w
 	if w.untrusted && w.onWillDownload.len() == 0 {
-		return "", nil
+		return ""
 	}
 	name := filepath.Base(filepath.Clean("/" + strings.ReplaceAll(suggested, `\`, "/")))
 	if name == "/" || name == "." || name == "" {
@@ -78,15 +76,24 @@ func startDownload(w *Window, url, suggested string, served bool) (string, func(
 		e.Path = uniquePath(filepath.Join(dir, name))
 	}
 	fire1(&w.onWillDownload, e)
-	if e.prevented || e.Path == "" {
-		return "", nil
+	path := e.Path
+	if e.prevented {
+		path = ""
 	}
-	var ctl func(*downloadWriter, int) error
 	if c := downloadControls.Load(); c != nil {
-		ctl = c.started(w, e, served)
+		c.started(w, e, path, served)
 	}
-	return e.Path, ctl
+	return path
 }
+
+// servingScheme tells DownloadStarted that the core serves the download
+// itself (downloadWriter), whose controls' write it leaves in
+// schemeControl, nil unless the app controls it: a func, so that what
+// every app runs names none of the controls' types. Main thread.
+var (
+	servingScheme bool
+	schemeControl func(w *downloadWriter, n int) error
+)
 
 func (h *windowHandler) DownloadFinished(url, path string, err error) {
 	if c := downloadControls.Load(); c != nil {
@@ -142,8 +149,9 @@ type DownloadControl struct {
 	// asked to report its progress (DownloadWatch).
 	canceled, watch, watched atomic.Bool
 	// written is the bytes of a scheme download its writer wrote, reported
-	// the bytes it reported last (its writer's goroutine).
-	written, reported int64
+	// the bytes it reported last, length the Content-Length its handler
+	// announced (its writer's goroutine, until the download ends).
+	written, reported, length int64
 
 	// mu guards a scheme download's state: paused holds its writer until
 	// wake closes, which Resume and stop do; stopped ends it.
@@ -196,10 +204,10 @@ var downloadControls atomic.Pointer[downloadControlFuncs]
 
 type downloadControlFuncs struct {
 	// started registers the controls of e, a download that runs from now
-	// on, and returns their write (DownloadControl.write), as a scheme
-	// download's writer calls it, nil when the app made none: a func, so
-	// that what every app runs names none of the controls' types.
-	started func(w *Window, e *DownloadEvent, served bool) func(*downloadWriter, int) error
+	// on saved at path, "" when it was canceled, if the app made any; for
+	// a download the core serves (servingScheme), it leaves their write
+	// in schemeControl.
+	started func(w *Window, e *DownloadEvent, path string, served bool)
 	// ended returns how w's download of url saved at path ended,
 	// wrapping ErrDownloadCanceled when the app canceled it.
 	ended func(w *Window, url, path string, err error) error
@@ -245,23 +253,26 @@ func linkDownloadControlFuncs() {
 	}
 	controlNativeDownload = linkNativeDownloadControls(downloadProgressed)
 	c := &downloadControlFuncs{
-		started: func(w *Window, e *DownloadEvent, served bool) func(*downloadWriter, int) error {
+		started: func(w *Window, e *DownloadEvent, path string, served bool) {
 			var c *DownloadControl
-			for _, a := range announcedDownloads {
+			for i, a := range announcedDownloads {
 				if a.e == e {
-					c = a
-					a.e = nil
+					c, a.e = a, nil
+					last := len(announcedDownloads) - 1
+					announcedDownloads[i] = announcedDownloads[last]
+					announcedDownloads[last] = nil
+					announcedDownloads = announcedDownloads[:last]
+					break
 				}
 			}
-			clear(announcedDownloads)
-			announcedDownloads = announcedDownloads[:0]
-			if c == nil {
-				return nil
+			if c == nil || path == "" {
+				return
 			}
-			c.w, c.url, c.path = w, e.URL, e.Path
+			c.w, c.url, c.path = w, e.URL, path
 			state := uint32(downloadRunning)
 			if served {
 				state |= downloadServed
+				schemeControl = c.write
 			}
 			c.state.Store(state)
 			controlledDownloads = append(controlledDownloads, c)
@@ -270,7 +281,6 @@ func linkDownloadControlFuncs() {
 				// returned: watch it on the next turn.
 				postMain(c.watchEngine)
 			}
-			return c.write
 		},
 		ended: func(w *Window, url, path string, err error) error {
 			i := findControlled(w, url, path)
@@ -282,7 +292,12 @@ func linkDownloadControlFuncs() {
 			controlledDownloads[i] = controlledDownloads[last]
 			controlledDownloads[last] = nil
 			controlledDownloads = controlledDownloads[:last]
-			c.state.Store(0)
+			state := c.state.Swap(0)
+			if state&downloadServed != 0 && err == nil && c.written != c.reported {
+				// The last bytes of a scheme download, short of 64 KiB.
+				c.received, c.total = c.written, c.length
+				fire(&c.onProgress)
+			}
 			if err != nil && c.canceled.Load() && !errors.Is(err, ErrDownloadCanceled) {
 				err = fmt.Errorf("%w: %w", ErrDownloadCanceled, err)
 			}
@@ -378,13 +393,13 @@ func (c *DownloadControl) Cancel() {
 
 // engine has the engine pause, resume, cancel or watch the download.
 func (c *DownloadControl) engine(action platform.DownloadAction) (err error) {
-	err = platform.ErrUnsupported
+	err = platform.ErrNoDownload // the window went away
 	c.w.do(func(n platform.Window) {
 		var p platform.Page = n
 		if v, ok := n.(*webViewNative); ok {
 			p = v.web // a web view's download is its own engine's
 		}
-		if controlNativeDownload != nil {
+		if err = platform.ErrUnsupported; controlNativeDownload != nil {
 			err = controlNativeDownload(p, c.url, c.path, action)
 		}
 	})

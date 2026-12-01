@@ -446,9 +446,6 @@ func downloadScheme(h *windowHandler, rawURL string) {
 		}
 		return // canceled
 	}
-	if rw.ctl != nil && rw.err == nil {
-		rw.err = rw.ctl(rw, -1)
-	}
 	if err := rw.file.Close(); rw.err == nil {
 		rw.err = err
 	}
@@ -494,7 +491,11 @@ func (d *downloadWriter) WriteHeader(status int) {
 			name = path.Base(u.Path)
 		}
 	}
-	onMain(func() { d.path, d.ctl = startDownload(d.h.w, d.url, name, true) })
+	onMain(func() {
+		servingScheme = true // DownloadStarted resets it
+		d.path = d.h.DownloadStarted(d.url, name)
+		d.ctl, schemeControl = schemeControl, nil
+	})
 	if d.path == "" {
 		return
 	}
@@ -506,11 +507,13 @@ func (d *downloadWriter) WriteHeader(status int) {
 
 func (d *downloadWriter) Write(b []byte) (int, error) {
 	d.WriteHeader(http.StatusOK)
-	if d.ctl != nil && d.file != nil && d.err == nil {
-		d.err = d.ctl(d, len(b))
-	}
 	if d.file == nil || d.err != nil {
 		return len(b), nil // canceled: drain
+	}
+	if d.ctl != nil {
+		if d.err = d.ctl(d, len(b)); d.err != nil {
+			return len(b), nil
+		}
 	}
 	n, err := d.file.Write(b)
 	if err != nil {
@@ -520,13 +523,12 @@ func (d *downloadWriter) Write(b []byte) (int, error) {
 }
 
 // write runs before each write of n bytes of a scheme download, on its
-// writer's goroutine, and with n -1 once its handler returned: it holds
-// the writer while the download is paused, returns ErrDownloadCanceled
-// once it was canceled, and reports the progress.
+// writer's goroutine: it holds the writer while the download is paused,
+// returns ErrDownloadCanceled once it was canceled, and reports the
+// progress every 64 KiB; the end reports the rest (ended).
 func (c *DownloadControl) write(w *downloadWriter, n int) error {
-	final := n < 0
 	c.mu.Lock()
-	for !final && c.paused && !c.stopped {
+	for c.paused && !c.stopped {
 		wake := c.wake
 		c.mu.Unlock()
 		<-wake
@@ -537,14 +539,13 @@ func (c *DownloadControl) write(w *downloadWriter, n int) error {
 	if stopped {
 		return ErrDownloadCanceled
 	}
-	// Every 64 KiB, and the last, which can stop short of the total.
-	if !final {
-		c.written += int64(n)
+	if c.written == 0 {
+		c.length, _ = strconv.ParseInt(w.header.Get("Content-Length"), 10, 64)
 	}
-	if final || c.written-c.reported >= 64<<10 {
+	c.written += int64(n)
+	if c.written-c.reported >= 64<<10 {
 		c.reported = c.written
-		received := c.written
-		total, _ := strconv.ParseInt(w.header.Get("Content-Length"), 10, 64)
+		received, total := c.written, c.length
 		postMain(func() { downloadProgressed(w.h, w.url, w.path, received, total) })
 	}
 	return nil
