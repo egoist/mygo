@@ -371,8 +371,8 @@ func TestSingleInstanceBeforeReady(t *testing.T) {
 	}
 	// Queued file arguments use the receiver's configuration when it
 	// delivers them, even if the configuration changed after forwarding.
-	App.SetFileExtensions([]string{"note"})
-	defer App.SetFileExtensions(nil)
+	App.SetFileExtensions("note")
+	defer App.SetFileExtensions()
 	onMain(func() {
 		App.mu.Lock()
 		App.ready = true
