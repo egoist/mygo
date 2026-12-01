@@ -609,10 +609,10 @@ func encodeEvent(name string, payload any) (message, error) {
 // itself, so a page can do no more than its frame could do from Go, and an
 // untrusted page reaches none of them (handleCall refuses it first).
 //
-// The service is bound when a window first has a page to call it, as the
-// menus reach linkedDocuments when they are used: a window of native UI has
-// no page, and keeps none of these methods, the eight a title bar calls
-// included.
+// The service is bound when a window first has a page to call it, so an app
+// whose windows are all native UI never builds its method table. It only
+// saves that work at run time: the closures stay in every binary, as
+// pageScripts, which binds them, is reachable from NewWindow.
 var windowControls sync.Once
 
 func bindWindowControls() {

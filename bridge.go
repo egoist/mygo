@@ -72,8 +72,10 @@ const preferencesScriptIndex = 1
 // pageScripts are the scripts a page of the window gets at document start:
 // the bridge, the preferences of the page and the preload script.
 //
-// The window controls a page calls are bound here, once, for a window that
-// has a page: a window of native UI has none, and keeps none of them.
+// The window controls a page calls are bound here, once, the first time a
+// window has a page, so an app of native UI alone never builds their
+// method table at run time. The linker keeps their code all the same, as
+// pageScripts is reachable from NewWindow.
 func (w *Window) pageScripts() []platform.UserScript {
 	if !w.content {
 		bindWindowControls()

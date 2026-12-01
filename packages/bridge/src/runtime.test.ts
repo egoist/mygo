@@ -83,6 +83,17 @@ describe("call", () => {
     ]);
   });
 
+  test("a length that is not a finite number is refused", async () => {
+    // JSON sends NaN and Infinity as null, which Go decodes as 0: a window
+    // 0 wide. The bridge refuses them instead of sending anything.
+    const { sent, runtime } = setup();
+    await expect(runtime.window.setSize(Number.NaN, 400)).rejects.toThrow(TypeError);
+    await expect(runtime.window.setSize(600, Number.POSITIVE_INFINITY)).rejects.toThrow(TypeError);
+    await expect(runtime.window.setPosition("10" as unknown as number, 20)).rejects.toThrow(TypeError);
+    await expect(runtime.window.setPosition(10, undefined as unknown as number)).rejects.toThrow(TypeError);
+    expect(sent).toEqual([]);
+  });
+
   test("bounds are read back as they are", () => {
     const { sent, runtime } = setup();
     runtime.window.getBounds();

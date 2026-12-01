@@ -23,7 +23,7 @@ import type {
   WindowControls,
 } from "./types";
 
-export type { CallOptions, Direction, LocaleChange, Platform, Runtime, ThemePreferences, WindowControls } from "./types";
+export type { CallOptions, Direction, LocaleChange, Platform, Runtime, ThemePreferences, WindowBounds, WindowControls } from "./types";
 
 declare global {
   interface Window {

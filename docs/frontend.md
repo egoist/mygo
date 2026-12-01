@@ -332,9 +332,10 @@ is, `getBounds()` says where and how big it is, `setFullScreen(on)` and
 `setAlwaysOnTop(on)` say where it goes, and `setSize(width, height)` and
 `setPosition(x, y)` place it, title bar included; `center()` centers it on
 the screen it is on and `focus()` brings it forward. The lengths are DIPs,
-as the window's own are, and one that is not whole is rounded to the
-nearest. A window in full screen keeps its size and position, and Wayland
-compositors place windows themselves, so they ignore `setPosition` there.
+as the window's own are: one that is not whole is rounded to the nearest,
+and one that is not a finite number is refused with a `TypeError`. A
+window in full screen keeps its size and position, and Wayland compositors
+place windows themselves, so they ignore `setPosition` there.
 
 The property is inherited: `no-drag` excludes parts of a region again, and
 buttons, links, inputs and other interactive elements inside a region stay

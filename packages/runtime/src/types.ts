@@ -51,11 +51,11 @@ export interface WindowControls {
    * The window's frame, in DIPs: the x and y of its top left corner on the
    * screen it is on, and its width and height, title bar included.
    */
-  getBounds(): Promise<Rectangle>;
+  getBounds(): Promise<WindowBounds>;
 }
 
-/** A rectangle in DIPs. */
-export interface Rectangle {
+/** A window's frame in DIPs, as `WindowControls.getBounds` reads it. */
+export interface WindowBounds {
   x: number;
   y: number;
   width: number;
