@@ -92,8 +92,18 @@ whatever the clipboard had; moving lines up or down moves their endings
 with them. A line ending in `\r` followed by an empty line ending in `\n`
 would be written `\r\n`, which reads back as one line break, so the empty
 line's break becomes `\r\n`. Undo and redo put endings back with the text.
-`LineEnding` says which ending most lines have, and `SetLineEnding`
-converts every line to one.
+`LineEnding` says which ending most lines have, `MixedLineEndings`
+whether the lines' endings differ, and `SetLineEnding` converts every
+line to one. Both read counts the buffer keeps, without a scan of the
+text, so a status bar can show "Mixed" or the ending, as Notepad++'s does,
+and offer the conversion:
+
+```go
+ending := map[string]string{"\n": "LF", "\r\n": "CRLF", "\r": "CR"}[buf.LineEnding()]
+if buf.MixedLineEndings() {
+	ending = "Mixed"
+}
+```
 
 The text is a persistent tree of chunks, as Zed's rope: an edit copies a
 few kilobytes and a path of the tree, whatever the size of the document,
@@ -280,8 +290,10 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
 - `CursorShape` paints carets as bars (`CursorBar`), as blocks over the
   character after them (`CursorBlock`), as Vim's normal mode does,
   translucent so that the character shows and outlined while the editor
-  hasn't the keyboard, or as underlines (`CursorUnderline`), as its
-  pending operators do.
+  hasn't the keyboard, as underlines (`CursorUnderline`), as its
+  pending operators do, or not at all (`CursorNone`), for apps that draw
+  their own: no blink timer runs, and `Rect` and input methods still
+  place the carets.
 - `DiffBase` is the text the buffer's changes show against in the gutter,
   as the file in Git: bars mark the lines added and changed, and a mark
   where lines were deleted. Cmd+F8 goes to the next change, and Cmd+Alt+Z
@@ -296,7 +308,7 @@ its name or else the `#!` line its text opens with, as
 them. The editor knows Go, JavaScript,
 TypeScript, JSON, Python, Rust, C, C++, Java, Kotlin, Scala, Swift, Dart,
 C#, shell scripts, YAML, TOML, SQL, R, Ruby, Lua, PHP, CSS, HTML, ERB,
-Svelte, XML, Markdown, diffs, Dockerfiles, Makefiles, Protocol Buffers,
+Svelte, Astro, XML, Markdown, diffs, Dockerfiles, Makefiles, Protocol Buffers,
 GraphQL, Zig, Nix, Jinja templates and HCL (Terraform).
 A template's text is in the language its name gives before the template's
 extension: `LanguageFor` highlights `compose.yaml.j2` as Jinja in YAML,
@@ -438,7 +450,10 @@ app.code.SetDiagnostics(buf.Version(), app.lsp.Diagnostics())
   top left of the editor's box as the last frame laid it out, and whether
   its line shows (a line a fold hides does not). An app draws what belongs
   to a range of the text from the `Rect` of its first and last offsets, as a
-  frame around it, in an element's `DrawOver`.
+  frame around it, in an element's `DrawOver`. `TextX` is where the text
+  starts, right of the gutter; unlike a `Rect`, it stays as the text
+  scrolls sideways, for what belongs beside a line rather than in it, as a
+  mark by its number.
 
 ## Replacing ranges
 
