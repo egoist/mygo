@@ -15,7 +15,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -162,23 +161,8 @@ func compareFields(a, b string) int {
 		case ynum:
 			return 1
 		}
-		xn, xerr := strconv.Atoi(x)
-		yn, yerr := strconv.Atoi(y)
-		switch {
-		case xerr == nil && yerr == nil:
-			if xn < yn {
-				return -1
-			}
-			if xn > yn {
-				return 1
-			}
-		case xerr == nil:
-			return -1 // numbers sort before words
-		case yerr == nil:
-			return 1
-		default:
-			return strings.Compare(x, y)
-		}
+		// Identifiers with letters or hyphens compare in ASCII order.
+		return strings.Compare(x, y)
 	}
 	return 0
 }
