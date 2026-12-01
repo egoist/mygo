@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,6 +79,7 @@ func TestDownloadProgressAndControl(t *testing.T) {
 
 	var progress [][2]int64
 	handle.OnProgress(func(received, total int64) { progress = append(progress, [2]int64{received, total}) })
+	defer handle.OnProgress(func(int64, int64) {})()
 	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 100, 500) })
 	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 500, 500) })
 	onMain(func() { fw.H.DownloadProgress("https://x/other", path, 1, 1) }) // not this download
@@ -95,8 +97,9 @@ func TestDownloadProgressAndControl(t *testing.T) {
 	controls := onMainValue(func() []string {
 		return append([]string(nil), fw.DownloadControls...)
 	})
-	want := []string{"pause https://x/big " + path, "resume https://x/big " + path, "cancel https://x/big " + path}
-	if len(controls) != 3 || controls[0] != want[0] || controls[1] != want[1] || controls[2] != want[2] {
+	// OnProgress has the engine watch it: once, though it is called twice.
+	want := []string{"watch https://x/big " + path, "pause https://x/big " + path, "resume https://x/big " + path, "cancel https://x/big " + path}
+	if !slices.Equal(controls, want) {
 		t.Errorf("controls = %v, want %v", controls, want)
 	}
 
@@ -320,4 +323,101 @@ func TestDownloadSchemeCaller(t *testing.T) {
 		}
 		off()
 	}
+}
+
+// Controls made after a scheme download started, from outside its
+// listeners (a button, say), still reach its writer: Pause holds the
+// handler, Resume lets it finish whole, and a Cancel of another one ends
+// it with ErrDownloadCanceled.
+func TestSchemeDownloadControlsLater(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	const chunk, chunks = 1 << 10, 4
+	wrote := make(chan struct{})
+	more := make(chan struct{})
+	if err := Protocol.HandleFunc("dllater", func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Disposition", `attachment; filename="later.bin"`)
+		rw.Write(make([]byte, chunk))
+		wrote <- struct{}{}
+		<-more
+		for range chunks - 1 {
+			rw.Write(make([]byte, chunk))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer Protocol.Unhandle("dllater")
+	started := make(chan *Download, 1)
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) { started <- e.Download })()
+	done := make(chan *Download, 1)
+	defer w.Page().OnDownloadDone(func(d *Download) { done <- d })()
+
+	onMain(func() { fw.H.SchemeDownload("dllater://localhost/a") })
+	d := wait.For(t, "the download to start", started)
+	wait.For(t, "the first write", wrote)
+	if err := d.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	close(more)
+	if err := d.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if got := wait.For(t, "the download to end", done); got != d || got.Err != nil {
+		t.Fatalf("ended %p with %v, want %p with no error", got, got.Err, d)
+	}
+	if b, err := os.ReadFile(d.Path); err != nil || len(b) != chunk*chunks {
+		t.Fatalf("saved %d bytes (%v), want %d", len(b), err, chunk*chunks)
+	}
+	if err := d.Pause(); err == nil {
+		t.Error("Pause of an ended download returned no error")
+	}
+
+	more = make(chan struct{})
+	onMain(func() { fw.H.SchemeDownload("dllater://localhost/b") })
+	d = wait.For(t, "the second download to start", started)
+	wait.For(t, "its first write", wrote)
+	d.Cancel()
+	close(more)
+	if got := wait.For(t, "the canceled download to end", done); !errors.Is(got.Err, ErrDownloadCanceled) {
+		t.Fatalf("Err = %v, want ErrDownloadCanceled", got.Err)
+	}
+	if _, err := os.Stat(d.Path); !os.IsNotExist(err) {
+		t.Errorf("the canceled download's file was left behind (%v)", err)
+	}
+}
+
+// An OnProgress from the OnWillDownload listener, before the backend
+// keeps the download, has the engine watch it once it does.
+func TestDownloadWatchedFromListener(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	var seen [][2]int64
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) {
+		e.Download.OnProgress(func(received, total int64) { seen = append(seen, [2]int64{received, total}) })
+		e.Download.OnProgress(func(int64, int64) {})
+	})()
+	controls := func() []string {
+		return onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
+	}
+	var path string
+	// Asked in the same turn, the engine would not know the download yet.
+	if early := onMainValue(func() []string {
+		path = fw.H.DownloadStarted("https://x/w", "w.bin")
+		return controls()
+	}); len(early) != 0 {
+		t.Fatalf("controls before the backend kept the download = %v", early)
+	}
+	onMain(func() {}) // the next turn of the main loop
+	if got, want := controls(), []string{"watch https://x/w " + path}; !slices.Equal(got, want) {
+		t.Fatalf("controls = %v, want %v", got, want)
+	}
+	onMain(func() { fw.H.DownloadProgress("https://x/w", path, 1, 2) })
+	if len(seen) != 1 || seen[0] != [2]int64{1, 2} {
+		t.Errorf("progress = %v, want [[1 2]]", seen)
+	}
+	onMain(func() { fw.H.DownloadFinished("https://x/w", path, nil) })
 }

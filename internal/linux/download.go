@@ -13,9 +13,9 @@ import (
 
 // Downloads: the web context reports them, WebKit asks each where to save
 // the file, and reports how it ended ("failed" comes before "finished").
-// Progress comes from the estimated-progress property's notifications,
-// read as bytes received of the response's content length. WebKitGTK
-// cannot pause a download, only cancel it.
+// Progress of a watched download comes from the estimated-progress
+// property's notifications, read as bytes received of the response's
+// content length. WebKitGTK cannot pause a download, only cancel it.
 
 type download struct {
 	w         *window
@@ -54,17 +54,7 @@ func initDownloadCallbacks() {
 		}
 		webkitDownloadSetAllowOverwrite(d, true)
 		webkitDownloadSetDestination(d, cs((&url.URL{Scheme: "file", Path: dl.path}).String()))
-		connect(d, "notify::estimated-progress", cbDownloadProgress, 0)
 		return true
-	})
-	cbDownloadProgress = purego.NewCallback(func(d, pspec, data ptr) {
-		if dl := downloads[d]; dl != nil && dl.path != "" {
-			var total uint64
-			if resp := webkitDownloadGetResponse(d); resp != 0 {
-				total = webkitURIResponseGetContentLength(resp)
-			}
-			dl.w.h.DownloadProgress(dl.url, dl.path, int64(webkitDownloadGetReceivedDataLength(d)), int64(total))
-		}
 	})
 	cbDownloadFailed = purego.NewCallback(func(d, gerr, data ptr) {
 		if dl := downloads[d]; dl != nil {
@@ -99,16 +89,31 @@ func downloadFor(url, path string) ptr {
 	return 0
 }
 
-func (w *window) PauseDownload(string, string) error {
-	return fmt.Errorf("mygo: pausing a download: %w", platform.ErrUnsupported)
-}
-
-func (w *window) ResumeDownload(string, string) error {
-	return fmt.Errorf("mygo: resuming a download: %w", platform.ErrUnsupported)
-}
-
-func (w *window) CancelDownload(url, path string) {
-	if d := downloadFor(url, path); d != 0 {
-		webkitDownloadCancel(d)
+// ControlDownload cancels or watches a download; WebKitGTK cannot pause
+// one.
+func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+	if action == platform.DownloadPause || action == platform.DownloadResume {
+		return platform.ErrUnsupported
 	}
+	d := downloadFor(url, path)
+	if d == 0 {
+		return platform.ErrNoDownload
+	}
+	if action == platform.DownloadCancel {
+		webkitDownloadCancel(d)
+		return nil
+	}
+	if cbDownloadProgress == 0 { // the first watch: made once, as callbacks are
+		cbDownloadProgress = purego.NewCallback(func(d, pspec, data ptr) {
+			if dl := downloads[d]; dl != nil && dl.path != "" {
+				var total uint64
+				if resp := webkitDownloadGetResponse(d); resp != 0 {
+					total = webkitURIResponseGetContentLength(resp)
+				}
+				dl.w.h.DownloadProgress(dl.url, dl.path, int64(webkitDownloadGetReceivedDataLength(d)), int64(total))
+			}
+		})
+	}
+	connect(d, "notify::estimated-progress", cbDownloadProgress, 0)
+	return nil
 }

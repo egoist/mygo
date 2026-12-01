@@ -640,8 +640,8 @@ type Window struct {
 	InputRegion []platform.Rect
 	// ThumbBar is what SetThumbBar set last.
 	ThumbBar []platform.ThumbButton
-	// DownloadControls records the PauseDownload, ResumeDownload and
-	// CancelDownload calls, as "pause <url> <path>" and so on.
+	// DownloadControls records the ControlDownload calls, as
+	// "pause <url> <path>", "resume …", "cancel …" and "watch …".
 	DownloadControls []string
 	// AsyncFunction answers CallAsyncFunction.
 	AsyncFunction func(body string) (string, error)
@@ -888,24 +888,11 @@ func (w *Window) CapturePage(cb func([]byte, error)) {
 }
 func (w *Window) Print()                             {}
 
-func (w *Window) PauseDownload(url, path string) error {
+func (w *Window) ControlDownload(url, path string, action platform.DownloadAction) error {
 	w.mu.Lock()
-	w.DownloadControls = append(w.DownloadControls, "pause "+url+" "+path)
+	w.DownloadControls = append(w.DownloadControls, [...]string{"pause", "resume", "cancel", "watch"}[action]+" "+url+" "+path)
 	w.mu.Unlock()
 	return nil
-}
-
-func (w *Window) ResumeDownload(url, path string) error {
-	w.mu.Lock()
-	w.DownloadControls = append(w.DownloadControls, "resume "+url+" "+path)
-	w.mu.Unlock()
-	return nil
-}
-
-func (w *Window) CancelDownload(url, path string) {
-	w.mu.Lock()
-	w.DownloadControls = append(w.DownloadControls, "cancel "+url+" "+path)
-	w.mu.Unlock()
 }
 
 // TogglePictureInPicture moves the page's video into picture in picture

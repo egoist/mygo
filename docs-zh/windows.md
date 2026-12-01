@@ -831,6 +831,19 @@ win.Page().OnDownloadDone(func(d *mygo.Download) {
 })
 ```
 
+`DownloadEvent.Download` 是运行中下载的句柄，也是 `OnDownloadDone` 收到的同一个对象：`OnProgress` 报告已收到的字节数和服务器声明的总数（未知时为 0），`Pause`、`Resume` 和 `Cancel` 控制下载：
+
+```go
+win.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
+	e.Download.OnProgress(func(received, total int64) {
+		updateBar(received, total)
+	})
+	pauseButton.OnClick(func() { e.Download.Pause() })
+})
+```
+
+应用自己协议的下载由 MyGo 自己提供，在各平台都能暂停和恢复；引擎的下载只有 Windows 能暂停和恢复：macOS 的 WKWebView 和 Linux 的 WebKitGTK 只能取消，在那里 `Pause` 返回 `ErrUnsupported`。`Pause`、`Resume` 和 `Cancel` 作用于运行中的下载：在 `OnWillDownload` 监听器中、下载登记之前调用它们不起作用，而 `OnProgress` 可以在那里调用。被取消的下载以包装了 `mygo.ErrDownloadCanceled` 的错误结束，应用可以借此区分取消和失败。失败的下载结束时会设置 `Err`。
+
 ### 权限
 
 页面可以请求摄像头、麦克风、位置或通知权限。默认情况下，应用自己的页面（包括使用自定义协议的页面，见[信任](frontend.md#信任)）会获准，其他页面则会被拒绝。设置 `Page.SetPermissionHandler` 后，由该处理器决定是否授权；它在主线程上运行：

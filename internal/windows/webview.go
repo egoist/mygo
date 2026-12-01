@@ -527,8 +527,8 @@ func (w *window) navigationCompleted(_, args uintptr) {
 }
 
 // downloadStarting asks where to save a download, instead of WebView2's own
-// download UI, keeps its operation for progress and control, and reports
-// when it ended. What custom schemes serve comes from the app itself, so
+// download UI, keeps its operation for ControlDownload, and reports when
+// it ended. What custom schemes serve comes from the app itself, so
 // it is downloaded from there.
 func (w *window) downloadStarting(_, args uintptr) {
 	var op uintptr
@@ -554,20 +554,8 @@ func (w *window) downloadStarting(_, args uintptr) {
 	}
 	os.Remove(path) // a file there is replaced
 	comCall(args, dlStartPutResultFilePath, uintptr(unsafe.Pointer(u16(path))))
-	key := downloadKey{uri, path}
-	if w.downloads == nil {
-		w.downloads = map[downloadKey]uintptr{}
-	}
-	w.downloads[key] = op // the map owns the operation's reference
+	w.downloads = append(w.downloads, download{uri, path, op}) // owns op's reference
 	var tok int64
-	withHandler(func(sender, _ uintptr) {
-		var received, total int64
-		comCall(sender, dlOpGetBytesReceived, uintptr(unsafe.Pointer(&received)))
-		comCall(sender, dlOpGetTotalBytesToReceive, uintptr(unsafe.Pointer(&total)))
-		w.h.DownloadProgress(uri, path, received, total)
-	}, func(h uintptr) uintptr {
-		return comCall(op, dlOpAddBytesReceivedChanged, h, uintptr(unsafe.Pointer(&tok)))
-	})
 	withHandler(func(sender, _ uintptr) {
 		var state, reason int32
 		comCall(sender, dlOpGetState, uintptr(unsafe.Pointer(&state)))
@@ -577,9 +565,9 @@ func (w *window) downloadStarting(_, args uintptr) {
 			if reason == dlInterruptUserPaused {
 				return // Pause puts it here; Resume continues it
 			}
-			w.finishDownload(key, fmt.Errorf("mygo: download interrupted (reason %d)", reason))
+			w.finishDownload(op, fmt.Errorf("mygo: download interrupted (reason %d)", reason))
 		case 2: // completed
-			w.finishDownload(key, nil)
+			w.finishDownload(op, nil)
 		}
 	}, func(h uintptr) uintptr { return comCall(op, dlOpAddStateChanged, h, uintptr(unsafe.Pointer(&tok))) })
 }

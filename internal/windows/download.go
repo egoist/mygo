@@ -3,55 +3,68 @@
 package windows
 
 import (
-	"errors"
+	"unsafe"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
-// downloadKey identifies a download in progress: its URL and the path it
-// is saved to, as the core keys them.
-type downloadKey struct{ url, path string }
+// download is a download in progress: its URL and the path it is saved
+// to, as the core knows them, and its ICoreWebView2DownloadOperation, a
+// reference the window owns until the download ends.
+type download struct {
+	url, path string
+	op        uintptr
+}
 
 // downloadOperation returns the ICoreWebView2DownloadOperation of the
 // download of url saved at path, or 0 when none is running.
 func (w *window) downloadOperation(url, path string) uintptr {
-	return w.downloads[downloadKey{url, path}]
-}
-
-// finishDownload forgets a download that ended, releases its operation
-// and reports how it ended.
-func (w *window) finishDownload(key downloadKey, err error) {
-	op := w.downloads[key]
-	if op == 0 {
-		return
+	for _, d := range w.downloads {
+		if d.url == url && d.path == path {
+			return d.op
+		}
 	}
-	delete(w.downloads, key)
-	release(op)
-	w.h.DownloadFinished(key.url, key.path, err)
+	return 0
 }
 
-func (w *window) PauseDownload(url, path string) error {
+// finishDownload forgets the download of op, which ended, releases its
+// operation and reports how it ended.
+func (w *window) finishDownload(op uintptr, err error) {
+	for i, d := range w.downloads {
+		if d.op == op {
+			last := len(w.downloads) - 1
+			w.downloads[i] = w.downloads[last]
+			w.downloads = w.downloads[:last]
+			release(op)
+			w.h.DownloadFinished(d.url, d.path, err)
+			return
+		}
+	}
+}
+
+// ControlDownload pauses, resumes, cancels or watches a download. A
+// paused one is interrupted with the user-paused reason, which Resume
+// continues.
+func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
 	op := w.downloadOperation(url, path)
 	if op == 0 {
-		return errors.New("mygo: no such download in progress")
+		return platform.ErrNoDownload
 	}
-	if r := comCall(op, dlOpPause); failed(r) {
-		return hresultError("ICoreWebView2DownloadOperation.Pause", r)
+	if action == platform.DownloadWatch {
+		var tok int64
+		withHandler(func(sender, _ uintptr) {
+			var received, total int64
+			comCall(sender, dlOpGetBytesReceived, uintptr(unsafe.Pointer(&received)))
+			comCall(sender, dlOpGetTotalBytesToReceive, uintptr(unsafe.Pointer(&total)))
+			w.h.DownloadProgress(url, path, received, total)
+		}, func(h uintptr) uintptr {
+			return comCall(op, dlOpAddBytesReceivedChanged, h, uintptr(unsafe.Pointer(&tok)))
+		})
+		return nil
+	}
+	method := [...]int{dlOpPause, dlOpResume, dlOpCancel}[action]
+	if r := comCall(op, method); failed(r) {
+		return hresultError("ICoreWebView2DownloadOperation."+[...]string{"Pause", "Resume", "Cancel"}[action], r)
 	}
 	return nil
-}
-
-func (w *window) ResumeDownload(url, path string) error {
-	op := w.downloadOperation(url, path)
-	if op == 0 {
-		return errors.New("mygo: no such download in progress")
-	}
-	if r := comCall(op, dlOpResume); failed(r) {
-		return hresultError("ICoreWebView2DownloadOperation.Resume", r)
-	}
-	return nil
-}
-
-func (w *window) CancelDownload(url, path string) {
-	if op := w.downloadOperation(url, path); op != 0 {
-		comCall(op, dlOpCancel)
-	}
 }

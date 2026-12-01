@@ -21,6 +21,10 @@ import (
 // and the core does not wrap it twice.
 var ErrDownloadCanceled = errors.New("mygo: download canceled")
 
+// ErrNoDownload is what Page.ControlDownload returns for a download that
+// is not running.
+var ErrNoDownload = errors.New("mygo: no such download in progress")
+
 // ErrUnsupported is returned by features the current backend cannot provide.
 // It is errors.ErrUnsupported too (errors.Is), which apps check.
 var ErrUnsupported error = unsupportedError{}
@@ -837,15 +841,26 @@ type Page interface {
 	// "drop" message); backends record the paths before the page sees it.
 	DroppedFiles() []string
 	Print()
-	// PauseDownload, ResumeDownload and CancelDownload control the
-	// download of url saved at path, which DownloadStarted reported.
-	// Pause and Resume return ErrUnsupported where the engine cannot
-	// pause (WKWebView, WebKitGTK), and an error when no such download
-	// is running.
-	PauseDownload(url, path string) error
-	ResumeDownload(url, path string) error
-	CancelDownload(url, path string)
+	// ControlDownload pauses, resumes, cancels or watches the download of
+	// url saved at path, which DownloadStarted reported. Pausing and
+	// resuming return ErrUnsupported where the engine cannot pause
+	// (WKWebView, WebKitGTK); it returns ErrNoDownload when no such
+	// download is running.
+	ControlDownload(url, path string, action DownloadAction) error
 }
+
+// DownloadAction is what Page.ControlDownload does to a download.
+type DownloadAction int
+
+const (
+	DownloadPause DownloadAction = iota
+	DownloadResume
+	DownloadCancel
+	// DownloadWatch has the backend report the download's progress
+	// (WindowHandler.DownloadProgress) from then on, once: backends
+	// report none of a download nobody watches.
+	DownloadWatch
+)
 
 // CaptureKind is a kind of device a page captures (Page.CaptureState).
 type CaptureKind int

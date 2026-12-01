@@ -721,25 +721,62 @@ func (w *window) stopObserving() {
 	}
 }
 
+// forgetDownload drops a download that ended, its progress observers and
+// the reference decideDestination took: the download is used outside
+// WebKit's callbacks (cancel, progress), so it must be held. The reference
+// goes to the pool, not straight back: cancel: may call the delegate
+// synchronously, and WebKit still uses the download while it does.
+func (w *window) forgetDownload(download id) {
+	if watched := watchedDownloads; watched != nil {
+		watched.forget(w, download)
+	}
+	delete(w.downloads, download)
+	autorelease(download)
+}
+
+// watchedDownloads are the downloads whose progress ControlDownload
+// watches, by KVO of their NSProgress; nil until it watches one, so that
+// apps that never do link none of it.
+var watchedDownloads interface {
+	progressed(w *window, download id)
+	forget(w *window, download id)
+}
+
+// downloadWatches is watchedDownloads' set.
+type downloadWatches map[id]bool
+
 // downloadProgressKeys are the key paths of a WKDownload's NSProgress
 // whose changes report the download's progress.
-var downloadProgressKeys = []string{"progress.completedUnitCount", "progress.totalUnitCount"}
+var downloadProgressKeys = [...]string{"progress.completedUnitCount", "progress.totalUnitCount"}
 
-func (w *window) unobserveDownload(download id) {
-	for _, key := range downloadProgressKeys {
-		send(download, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString(key)))
+func (ws downloadWatches) watch(w *window, download id) {
+	if !ws[download] {
+		ws[download] = true
+		for _, key := range downloadProgressKeys {
+			send(download, "addObserver:forKeyPath:options:context:", uintptr(w.delegate), uintptr(nsString(key)), 0, 0)
+		}
 	}
 }
 
-// forgetDownload drops a download that ended, removing its progress
-// observers and the reference decideDestination took: the download is
-// used outside WebKit's callbacks (progress, cancel), so it must be held.
-// The reference goes to the pool, not straight back: cancel: may call the
-// delegate synchronously, and WebKit still uses the download while it does.
-func (w *window) forgetDownload(download id) {
-	w.unobserveDownload(download)
-	delete(w.downloads, download)
-	autorelease(download)
+func (ws downloadWatches) progressed(w *window, download id) {
+	if d, ok := w.downloads[download]; ok && ws[download] {
+		progress := send(download, "progress")
+		received := int64(send(progress, "completedUnitCount"))
+		total := int64(send(progress, "totalUnitCount"))
+		if total < 0 {
+			total = 0 // NSProgress counts -1 as unknown
+		}
+		w.h.DownloadProgress(d[0], d[1], received, total)
+	}
+}
+
+func (ws downloadWatches) forget(w *window, download id) {
+	if ws[download] {
+		delete(ws, download)
+		for _, key := range downloadProgressKeys {
+			send(download, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString(key)))
+		}
+	}
 }
 
 // downloadFor returns the WKDownload of url saved at path, or 0 when none
@@ -753,35 +790,44 @@ func (w *window) downloadFor(url, path string) id {
 	return 0
 }
 
-// Pausing a WKDownload would be cancel: keeping its resume data, then
-// -[WKWebView resumeDownloadFromResumeData:completionHandler:] (macOS
-// 11.3+), which hands a new WKDownload to re-key, set the delegate of and
-// observe again. MyGo does not do that yet, so Pause and Resume say so.
-func (w *window) PauseDownload(string, string) error {
-	return fmt.Errorf("mygo: pausing a download: %w", platform.ErrUnsupported)
-}
-
-func (w *window) ResumeDownload(string, string) error {
-	return fmt.Errorf("mygo: resuming a download: %w", platform.ErrUnsupported)
-}
-
-func (w *window) CancelDownload(url, path string) {
-	if d := w.downloadFor(url, path); d != 0 {
-		// cancel: takes a handler for the resume data; nil discards it.
-		send(d, "cancel:", 0)
-		// WKDownload does not tell its delegate that a cancel ended it
-		// (CI's macOS runner: no didFailWithError after cancel:), so the
-		// end is reported here, on the next main-loop turn so the KVO
-		// notification this may run inside finishes first. A delegate
-		// callback that ends it sooner finds the entry gone, and this
-		// finds it gone too: neither reports twice.
-		theBackend.post(func() {
-			if w.downloadFor(url, path) == d {
-				w.forgetDownload(d)
-				w.h.DownloadFinished(url, path, platform.ErrDownloadCanceled)
-			}
-		})
+// ControlDownload cancels or watches a download. Pausing a WKDownload
+// would be cancel: keeping its resume data, then -[WKWebView
+// resumeDownloadFromResumeData:completionHandler:] (macOS 11.3+), which
+// hands a new WKDownload to re-key, set the delegate of and observe
+// again. MyGo does not do that yet, so pausing and resuming are
+// unsupported.
+func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
+	if action == platform.DownloadPause || action == platform.DownloadResume {
+		return platform.ErrUnsupported
 	}
+	d := w.downloadFor(url, path)
+	if d == 0 {
+		return platform.ErrNoDownload
+	}
+	if action == platform.DownloadWatch {
+		watched, _ := watchedDownloads.(downloadWatches)
+		if watched == nil {
+			watched = downloadWatches{}
+			watchedDownloads = watched
+		}
+		watched.watch(w, d)
+		return nil
+	}
+	// cancel: takes a handler for the resume data; nil discards it.
+	send(d, "cancel:", 0)
+	// WKDownload does not tell its delegate that a cancel ended it (CI's
+	// macOS runner: no didFailWithError after cancel:), so the end is
+	// reported here, on the next main-loop turn so the KVO notification
+	// this may run inside finishes first. A delegate callback that ends it
+	// sooner finds the entry gone, and this finds it gone too: neither
+	// reports twice.
+	theBackend.post(func() {
+		if w.downloadFor(url, path) == d {
+			w.forgetDownload(d)
+			w.h.DownloadFinished(url, path, platform.ErrDownloadCanceled)
+		}
+	})
+	return nil
 }
 
 func nsColor(c platform.Color) id {
@@ -2733,15 +2779,9 @@ func registerWindowClasses() {
 				case "effectiveAppearance":
 					// AppKit lays the title bar out again after telling us.
 					b().post(w.layoutTrafficLights)
-				case "progress.completedUnitCount", "progress.totalUnitCount":
-					if d, ok := w.downloads[object]; ok {
-						progress := send(object, "progress")
-						received := int64(send(progress, "completedUnitCount"))
-						total := int64(send(progress, "totalUnitCount"))
-						if total < 0 {
-							total = 0 // NSProgress counts -1 as unknown
-						}
-						w.h.DownloadProgress(d[0], d[1], received, total)
+				default:
+					if watched := watchedDownloads; watched != nil {
+						watched.progressed(w, object)
 					}
 				}
 			}),
@@ -2825,9 +2865,6 @@ func registerWindowClasses() {
 				os.Remove(path)          // WebKit refuses to replace a file
 				send(download, "retain") // held until forgetDownload, for use outside the callbacks
 				w.downloads[download] = [2]string{url, path}
-				for _, key := range downloadProgressKeys {
-					send(download, "addObserver:forKeyPath:options:context:", uintptr(self), uintptr(nsString(key)), 0, 0)
-				}
 				withPool(func() { callBlock(handler, uintptr(send(class("NSURL"), "fileURLWithPath:", uintptr(nsString(path))))) })
 			}),
 			method("downloadDidFinish:", func(self id, _ objc.SEL, download id) {

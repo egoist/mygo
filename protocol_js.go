@@ -23,3 +23,8 @@ func (p *ProtocolModule) schemes() []string { return nil }
 func (h *windowHandler) SchemeRequest(req *platform.SchemeRequest) {}
 
 func (h *windowHandler) SchemeDownload(rawURL string) {}
+
+// downloadWriter serves scheme downloads, which browsers have none of.
+type downloadWriter struct{}
+
+func schemeDownloadHooks(*downloadHookFuncs) {}
