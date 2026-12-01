@@ -415,6 +415,11 @@ type node struct {
 	// what a measuring pass resolved for its in-flow children, which a
 	// commit pass at the same size uses instead of building them again.
 	hold int32
+	// baseline marks the child whose baseline its row takes as its own
+	// (boxBaseline), as the label of a check box or a radio button rather
+	// than the bottom of the box before it. It fills the padding after
+	// hold, before layoutStyle.
+	baseline bool
 
 	// layoutStyle holds what lays the element out. What the layout reads of
 	// every child a container walks comes first in it — the text, the kind
@@ -477,6 +482,9 @@ type node struct {
 	// handleDoubleClick marks a DragWindow handle whose double click the
 	// view takes (WindowDoubleClicked) rather than the window.
 	handleDoubleClick bool
+	// passClick marks an EditableText outside a list, which leaves the
+	// first click of a series to what is around it, as a Text does.
+	passClick bool
 	// accessHidden leaves it and the elements inside it out of what
 	// assistive technology reads, while they still show and take input
 	// (AccessHidden).
@@ -649,14 +657,14 @@ type node struct {
 	// technology, and takes the keys for: the list, or its Table.
 	// popover is the anchor of the panel of a popover. barsFrom supplies
 	// the scroll bar settings, as a table does for the list of its rows.
-	popover        *node
+	popover        elementRef
 	list           *listFrame
 	listRow        bool
 	keepScrollbars bool
 	// hiddenScrollbars holds the axes hidden by ScrollbarAxes and the
 	// independent Scrollbars(false) override.
 	hiddenScrollbars uint32
-	barsFrom         *node
+	barsFrom         elementRef
 	rowIndex         int
 	rowsOf           *listFrame
 	// snap is how the element, a scroll container, snaps (ScrollSnap), and
@@ -672,7 +680,7 @@ type node struct {
 	// placeOn is a sibling, laid out in the parent's flow, whose box an
 	// absolute element's insets are measured from instead of the parent's.
 	// A split uses it to keep its handle on the divider.
-	placeOn *node
+	placeOn elementRef
 	// overflow is set on a toolbar, whose layout notes there the controls
 	// it had no room for, and takes them out of the flow, collapsed.
 	overflow  *[]toolbarItem
@@ -686,8 +694,8 @@ type node struct {
 	// field around an input; setPos and setSize say which option of how
 	// many it is; choosesItems marks a popup whose options are chosen, and
 	// search a search field.
-	activeDescendant *node
-	nameFrom         *node
+	activeDescendant elementRef
+	nameFrom         elementRef
 	// nameJoin makes the element's name nameFrom's followed by its Label,
 	// as a range slider's knobs; labelledBy makes it nameFrom's in place
 	// of its Label (LabelledBy).
@@ -695,7 +703,7 @@ type node struct {
 	// focusTo is the element taking the focus that Focus and AutoFocus
 	// give this one, and whose focus Focused reports: the input of the box
 	// around it (field).
-	focusTo         *node
+	focusTo         elementRef
 	setPos, setSize int
 	choosesItems    bool
 	search          bool
@@ -709,8 +717,8 @@ type node struct {
 	// readOnly and multiline are what a text box with no editor of
 	// MyGo's reports (ReadOnly, Multiline).
 	readOnly, multiline bool
-	describedBy         []*node
-	errorMessage        []*node
+	describedBy         []elementRef
+	errorMessage        []elementRef
 	// field is set on a Field, form on a Form, whose layout makes its
 	// labels as wide as the widest.
 	field *fieldParts
@@ -721,7 +729,7 @@ type node struct {
 	// its rows; sort is the order a table's column header shows: 1
 	// ascending, 2 descending, 3 another (SortDirection).
 	rowMinW float32
-	followX *node
+	followX elementRef
 	sort    int8
 	// colFit fits a column of a table to its cells as it lays out.
 	colFit *tableFit
@@ -740,7 +748,7 @@ type node struct {
 	// which popupSet marks the app as having said, over a menu button's
 	// PopupMenu.
 	roleDescription string
-	controls        []*node
+	controls        []elementRef
 	hasPopup        Popup
 	popupSet        bool
 	tl              *text.Layout
@@ -782,8 +790,9 @@ type node struct {
 	// each element of a chunk then begins on one, and a walk of a
 	// container's children reads a child's box and style in the same lines
 	// whichever child it is on, rather than in one more line of most of
-	// them.
-	_ [2]uint32
+	// them. A reference is sixteen bytes where a pointer was, so what grew
+	// here is padded out to the next line.
+	_ [4]uint32
 }
 
 // measure is the height of an element at a width (naturalHeight).
@@ -1069,6 +1078,26 @@ func (e *node) PaddingX(v float32) *node { e.pad[1], e.pad[3] = v, v; e.logical 
 // PaddingY sets the top and bottom padding.
 func (e *node) PaddingY(v float32) *node { e.pad[0], e.pad[2] = v, v; return e }
 
+// PaddingTop sets only the top padding.
+func (e *node) PaddingTop(v float32) *node { e.pad[0] = v; return e }
+
+// PaddingRight sets only the padding on the physical right edge.
+func (e *node) PaddingRight(v float32) *node {
+	e.pad[1] = v
+	e.unlog(1, logPad)
+	return e
+}
+
+// PaddingBottom sets only the bottom padding.
+func (e *node) PaddingBottom(v float32) *node { e.pad[2] = v; return e }
+
+// PaddingLeft sets only the padding on the physical left edge.
+func (e *node) PaddingLeft(v float32) *node {
+	e.pad[3] = v
+	e.unlog(3, logPad)
+	return e
+}
+
 // Margin sets the space around the element, as Padding does. Auto
 // margins take the free space on their side.
 func (e *node) Margin(v ...float32) *node { e.margin = edges(v); e.logical &^= logMargin; return e }
@@ -1082,6 +1111,26 @@ func (e *node) MarginX(v float32) *node {
 
 // MarginY sets the top and bottom margins.
 func (e *node) MarginY(v float32) *node { e.margin[0], e.margin[2] = v, v; return e }
+
+// MarginTop sets only the top margin.
+func (e *node) MarginTop(v float32) *node { e.margin[0] = v; return e }
+
+// MarginRight sets only the margin on the physical right edge.
+func (e *node) MarginRight(v float32) *node {
+	e.margin[1] = v
+	e.unlog(1, logMargin)
+	return e
+}
+
+// MarginBottom sets only the bottom margin.
+func (e *node) MarginBottom(v float32) *node { e.margin[2] = v; return e }
+
+// MarginLeft sets only the margin on the physical left edge.
+func (e *node) MarginLeft(v float32) *node {
+	e.margin[3] = v
+	e.unlog(3, logMargin)
+	return e
+}
 
 // ScrollbarInsets moves a scroll container's scroll bars in from its
 // edges, CSS style as Padding: the vertical bar runs from top DIPs below
@@ -1416,7 +1465,7 @@ func (e *node) AttachTo(target *node, at, self Anchor) *node {
 	}
 	e.markAbsolute()
 	e.attach = attachment(1 + min(at, AnchorBottomEnd)*15 + min(self, AnchorBottomEnd))
-	e.popover = target
+	e.popover = refTo(target)
 	if e.dir&dirSet == 0 {
 		// Built in an Overlay, it reads as what it is attached to.
 		e.setDir(target.rtl(), false)
@@ -2045,7 +2094,30 @@ func (e *node) SingleLine() *node { e.single = true; e.maxLines = 1; return e }
 
 // NoWrap keeps each line of the element's text whole, breaking it only at
 // newlines, even where it overflows the element.
-func (e *node) NoWrap() *node { e.noWrap = true; return e }
+//
+// On a TextArea (TextAreaBase, TextAreaBuffer), it keeps each line the
+// user types whole too, as a list of URLs or a code snippet holds one
+// item a line: a line wider than the area scrolls sideways, with the
+// wheel (Shift and the wheel with a mouse), the touchpad and a horizontal
+// scroll bar, and the caret stays in view as the user types, moves it or
+// drags a selection past a side. Without it, a text area wraps its lines
+// at its width. A TextInput keeps its line whole anyway.
+func (e *node) NoWrap() *node { e.setNoWrap(true); return e }
+
+// setNoWrap sets NoWrap, and has a text area, which then scrolls
+// sideways, scroll that way too.
+func (e *node) setNoWrap(on bool) {
+	e.noWrap = on
+	// By the control it is, not its state, so that Key may follow.
+	if e.kind != kindInput || e.widget != "TextArea" && e.widget != "TextAreaBuffer" {
+		return
+	}
+	if on {
+		e.flags |= flagScrollX
+	} else {
+		e.flags &^= flagScrollX
+	}
+}
 
 // Balance wraps the element's text in lines of about the same length, as
 // CSS's text-wrap: balance does: a heading or a short callout that takes
@@ -2160,7 +2232,18 @@ func (e *node) markStateRead() {
 }
 
 // Focusable lets the element take the keyboard focus, by a click or Tab.
-func (e *node) Focusable() *node { e.flags |= flagFocusable; return e }
+func (e *node) Focusable() *node { e.focusTarget().flags |= flagFocusable; return e }
+
+// focusTarget follows compound fields (such as SearchField) to their inner input.
+func (e *node) focusTarget() *node {
+	if e == nil {
+		return e
+	}
+	if f := e.resolve(e.focusTo); f != nil && f != e {
+		return f.focusTarget()
+	}
+	return e
+}
 
 // TabStop makes the element focusable, and sets whether Tab and Shift+Tab
 // stop at it, as they do at a Focusable element. One that is no tab stop
@@ -2209,7 +2292,7 @@ func (e *node) WindowDoubleClicked() bool {
 // counts; elsewhere it does nothing.
 func (e *node) MaximizeButton() *node {
 	e.maximizeButton = true
-	placeMaximizeButton = sendMaximizeButton
+	linkMaximizeButton()
 	return e
 }
 
@@ -2314,6 +2397,22 @@ func (e *node) Bounds() Rect {
 	s := e.st
 	return transformRect(s.world, Rect{s.x, s.y, s.w, s.h})
 }
+
+// Truncated reports whether the previous frame cut the element's text
+// with an ellipsis, as MaxLines and SingleLine do when it does not fit,
+// or text inside it, as a Button's label: as Bounds, it is false for an
+// element the previous frame lacked. Its full text can show as a
+// tooltip only when it is cut, as the web's title with text-overflow:
+// ellipsis:
+//
+//	t := ui.Text(c, name).MaxLines(1)
+//	if t.Truncated() {
+//		t.Tooltip(name)
+//	}
+//
+// Text that NoWrap lets overflow, or a clip hides, is not cut; nor is a
+// text input's, or a popup's attached to the element.
+func (e *node) Truncated() bool { return e.hasState() && e.st.truncated }
 
 // add appends a child.
 func (e *node) add(child *node) {
