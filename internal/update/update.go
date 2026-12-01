@@ -142,8 +142,6 @@ func compareFields(a, b string) int {
 		if i < len(bf) {
 			y = bf[i]
 		}
-		xn, xerr := strconv.Atoi(x)
-		yn, yerr := strconv.Atoi(y)
 		switch {
 		case x == y:
 			continue
@@ -151,6 +149,22 @@ func compareFields(a, b string) int {
 			return -1
 		case y == "":
 			return 1
+		}
+		// Semantic version numbers have no size limit. Compare decimal
+		// strings directly so a field too large for an int is still a
+		// number, both against another number and against a word.
+		xnum, ynum := decimal(x), decimal(y)
+		switch {
+		case xnum && ynum:
+			return compareDecimal(x, y)
+		case xnum:
+			return -1 // numbers sort before words
+		case ynum:
+			return 1
+		}
+		xn, xerr := strconv.Atoi(x)
+		yn, yerr := strconv.Atoi(y)
+		switch {
 		case xerr == nil && yerr == nil:
 			if xn < yn {
 				return -1
@@ -167,6 +181,37 @@ func compareFields(a, b string) int {
 		}
 	}
 	return 0
+}
+
+// decimal reports whether s is a non-empty string of decimal digits.
+func decimal(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// compareDecimal compares two strings of decimal digits numerically.
+func compareDecimal(a, b string) int {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	if a == "" {
+		a = "0"
+	}
+	if b == "" {
+		b = "0"
+	}
+	if len(a) != len(b) {
+		if len(a) < len(b) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a, b)
 }
 
 // WriteArchive writes the entries of dir (files, directories and symbolic
