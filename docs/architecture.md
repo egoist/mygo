@@ -2234,6 +2234,14 @@ as in Tauri:
   a window maximized: `zoom:` on macOS, `gtk_window_maximize` before
   mapping on Linux, `SW_SHOWMAXIMIZED` on the first show on Windows, where
   `Maximize` on a hidden window also waits for it to be shown.
+  On macOS, one that starts in full screen (`WindowOptions.FullScreen`)
+  goes there on the main loop's next turn after it is first ordered in
+  (`enterFullScreenLater`), as `toggleFullScreen:` shows a hidden window;
+  `IsFullScreen` reports it in full screen until then, for its saved
+  state. `App.SetActivationPolicy` waits for a window on its way into full
+  screen (`enteringFullScreen`, from `windowWillEnterFullScreen:` until it
+  is there, fails or closes): AppKit leaves the window on a Space that
+  does not show where the Dock icon hides meanwhile (#2642).
 - Deep links (`deeplink.go`). `mygo build` and `mygo dev` link the name,
   version, identifier and `urlSchemes` of the configuration into the binary
   (`-X …packageName=…`), which is how Linux builds know them (`IsPackaged`,
