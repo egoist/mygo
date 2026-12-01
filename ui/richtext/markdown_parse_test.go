@@ -60,8 +60,8 @@ func TestParseMarkdown(t *testing.T) {
 			para(ParagraphStyle{List: Tasks, Checked: true, Quote: true}, Run{Text: "done"}),
 			para(ParagraphStyle{List: Bullets, Indent: 1, Quote: true}, Run{Text: "nested"}),
 		)},
-		{"a  \nb", TextOf(para(ParagraphStyle{}, Run{Text: "a"}), para(ParagraphStyle{}, Run{Text: "b"}))},
-		{"1. a\\\n   b", TextOf(para(ParagraphStyle{List: Numbers}, Run{Text: "a"}), para(ParagraphStyle{Indent: 1}, Run{Text: "b"}))},
+		{"a  \nb", TextOf(para(ParagraphStyle{}, Run{Text: "a" + string(LineSeparator) + "b"}))},
+		{"1. a\\\n   b", TextOf(para(ParagraphStyle{List: Numbers}, Run{Text: "a" + string(LineSeparator) + "b"}))},
 		{"| a | b |\n|---|---|\n| 1 | **2** |", TextOf(
 			para(ParagraphStyle{}, Run{Text: "a\tb", Attributes: bold}),
 			para(ParagraphStyle{}, Run{Text: "1\t"}, Run{Text: "2", Attributes: bold}),
@@ -251,8 +251,7 @@ func TestParseMarkdownEdgeCases(t *testing.T) {
 			src:  "> l1\n>\n> > - **first**  \n> >   second\n> >\n> > > l3",
 			want: TextOf(
 				para(ParagraphStyle{Quote: true}, Run{Text: "l1"}),
-				para(ParagraphStyle{List: Bullets, Quote: true, QuoteDepth: 2}, Run{Text: "first", Attributes: bold}),
-				para(ParagraphStyle{Indent: 1, Quote: true, QuoteDepth: 2}, Run{Text: "second"}),
+				para(ParagraphStyle{List: Bullets, Quote: true, QuoteDepth: 2}, Run{Text: "first", Attributes: bold}, Run{Text: "\u2028second"}),
 				para(ParagraphStyle{Quote: true, QuoteDepth: 3}, Run{Text: "l3"}),
 			),
 		},
@@ -272,18 +271,16 @@ func TestParseMarkdownEdgeCases(t *testing.T) {
 			name: "hard_breaks_and_trailing_marks",
 			src:  "**a<br>b** and `c`<br>**d**<br>",
 			want: TextOf(
-				para(ParagraphStyle{}, Run{Text: "a", Attributes: bold}),
-				para(ParagraphStyle{}, Run{Text: "b", Attributes: bold}, Run{Text: " and "}, Run{Text: "c", Attributes: code}),
-				para(ParagraphStyle{}, Run{Text: "d", Attributes: bold}),
-				para(ParagraphStyle{}),
+				para(ParagraphStyle{}, Run{Text: "a\u2028b", Attributes: bold}, Run{Text: " and "}, Run{Text: "c", Attributes: code},
+					Run{Text: "\u2028"}, Run{Text: "d", Attributes: bold}, Run{Text: "\u2028"}),
 			),
 		},
 		{
 			name: "table_breaks_in_header_and_cells",
 			src:  "| **a<br>b** | c |\n|---|---|\n| **x**<br> | *y* |\n| | |",
 			want: TextOf(
-				para(ParagraphStyle{}, Run{Text: "a\nb\tc", Attributes: bold}),
-				para(ParagraphStyle{}, Run{Text: "x", Attributes: bold}, Run{Text: "\n\t"}, Run{Text: "y", Attributes: italic}),
+				para(ParagraphStyle{}, Run{Text: "a\u2028b\tc", Attributes: bold}),
+				para(ParagraphStyle{}, Run{Text: "x", Attributes: bold}, Run{Text: "\u2028\t"}, Run{Text: "y", Attributes: italic}),
 				para(ParagraphStyle{}, Run{Text: "\t"}),
 			),
 		},
@@ -299,8 +296,7 @@ func TestParseMarkdownEdgeCases(t *testing.T) {
 			src:  "See[^a][^b][^empty].\n\n[^a]: first<br>second\n\n[^b]:\n    ```\n    ```\n\n[^empty]:\n",
 			want: TextOf(
 				para(ParagraphStyle{}, Run{Text: "See[a][b][empty]."}),
-				para(ParagraphStyle{}, Run{Text: "[a] first"}),
-				para(ParagraphStyle{}, Run{Text: "second"}),
+				para(ParagraphStyle{}, Run{Text: "[a] first\u2028second"}),
 				para(ParagraphStyle{CodeBlock: true}, Run{Text: "[b] "}),
 			),
 		},

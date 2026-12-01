@@ -318,8 +318,8 @@ func (m *mdReader) bareTask(i int) (checked, ok bool) {
 }
 
 // inlinePara adds a paragraph of inlines in style st; a hard line break
-// starts another, indented under a list item rather than an item of its
-// own.
+// is a LineSeparator in it, and a newline starts another paragraph,
+// indented under a list item rather than an item of its own.
 func (m *mdReader) inlinePara(st ParagraphStyle, in []parser.Inline) {
 	m.b.start(st)
 	m.html = [4]int{}
@@ -365,7 +365,7 @@ func (m *mdReader) inlines(in []parser.Inline, from, to int, a Attributes, emit 
 		case parser.SoftBreak:
 			add(" ", a)
 		case parser.LineBreak:
-			add("\n", a)
+			add(string(LineSeparator), a)
 		case parser.Code:
 			x.Code = true
 			add(n.Text, x)
@@ -409,7 +409,7 @@ func (m *mdReader) tag(s string, a Attributes, emit func(string, Attributes)) {
 	which := -1
 	switch name {
 	case "br":
-		emit("\n", a)
+		emit(string(LineSeparator), a)
 		return
 	case "u", "ins":
 		which = 0
