@@ -326,8 +326,9 @@ maximizeButton.onclick = () => currentWindow.toggleMaximize();
 closeButton.onclick = () => currentWindow.close();
 ```
 
-A page can ask more of its window, all of it what `Window` offers Go:
-`isMinimized()`, `isFullScreen()` and `isFocused()` say where the window
+A page can ask more of its window, all of it what `Window` offers Go,
+once the app calls `mygo.BindWindowControls()` (until then these reject):
+only apps that call it link these controls. `isMinimized()`, `isFullScreen()` and `isFocused()` say where the window
 is, `getBounds()` says where and how big it is, `setFullScreen(on)` and
 `setAlwaysOnTop(on)` say where it goes, and `setSize(width, height)` and
 `setPosition(x, y)` place it, title bar included; `center()` centers it on

@@ -211,7 +211,7 @@ maximizeButton.onclick = () => currentWindow.toggleMaximize();
 closeButton.onclick = () => currentWindow.close();
 ```
 
-页面还可以向自己的窗口要求更多，这些都是 `Window` 给 Go 的能力：`isMinimized()`、`isFullScreen()` 和 `isFocused()` 告诉窗口现在在哪，`getBounds()` 告诉它在哪里、有多大，`setFullScreen(on)` 和 `setAlwaysOnTop(on)` 决定它去哪，`setSize(width, height)` 和 `setPosition(x, y)` 放置它（含标题栏）；`center()` 把它放到所在屏幕的中央，`focus()` 把它提到前面。长度以 DIP 为单位，和窗口自己的长度一样，不是整数的会四舍五入到最近的整数，不是有限数的会以 `TypeError` 拒绝。全屏中的窗口保持自己的大小和位置，Wayland 合成器自己摆放窗口，因此在那里忽略 `setPosition`。
+应用在 Go 中调用 `mygo.BindWindowControls()` 之后（在此之前它们会被拒绝），页面还可以向自己的窗口要求更多，这些都是 `Window` 给 Go 的能力；只有调用了它的应用才会链接这些控制：`isMinimized()`、`isFullScreen()` 和 `isFocused()` 告诉窗口现在在哪，`getBounds()` 告诉它在哪里、有多大，`setFullScreen(on)` 和 `setAlwaysOnTop(on)` 决定它去哪，`setSize(width, height)` 和 `setPosition(x, y)` 放置它（含标题栏）；`center()` 把它放到所在屏幕的中央，`focus()` 把它提到前面。长度以 DIP 为单位，和窗口自己的长度一样，不是整数的会四舍五入到最近的整数，不是有限数的会以 `TypeError` 拒绝。全屏中的窗口保持自己的大小和位置，Wayland 合成器自己摆放窗口，因此在那里忽略 `setPosition`。
 
 该属性会被继承：`no-drag` 可以把区域中的部分重新排除在外，区域内的按钮、链接、输入框和其他交互元素仍然可以点击。双击区域的效果与双击标题栏相同。
 

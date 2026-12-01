@@ -196,17 +196,30 @@ type namedFunc struct {
 func register(s *service) error {
 	ipc.Lock()
 	defer ipc.Unlock()
-	for _, x := range ipc.services {
-		if x.name == s.name {
-			return fmt.Errorf("mygo: a service named %s is already bound", s.name)
-		}
-	}
 	if ipc.methods == nil {
 		ipc.methods = map[string]*method{}
 	}
-	ipc.services = append(ipc.services, s)
+	if x := serviceNamed(s.name); x == nil {
+		ipc.services = append(ipc.services, s)
+	} else if x.internal && s.internal {
+		// MyGo's own services may be bound in parts, as mygo:window is.
+		x.methods = append(x.methods, s.methods...)
+	} else {
+		return fmt.Errorf("mygo: a service named %s is already bound", s.name)
+	}
 	for _, m := range s.methods {
 		ipc.methods[s.name+"."+m.name] = m
+	}
+	return nil
+}
+
+// serviceNamed returns the bound service of that name, or nil. ipc must be
+// locked.
+func serviceNamed(name string) *service {
+	for _, x := range ipc.services {
+		if x.name == name {
+			return x
+		}
 	}
 	return nil
 }
@@ -601,41 +614,64 @@ func encodeEvent(name string, payload any) (message, error) {
 	return message{b, p, closeBrace}, nil
 }
 
-// The service mygo:window backs window.mygo.window in the page.
-//
-// It is what a page that draws its own title bar needs, and what any page
-// needs to ask its own window where it is: the calls that set and report
-// geometry, focus, stacking and full screen. They are the methods of Window
-// itself, so a page can do no more than its frame could do from Go, and an
+// The service mygo:window backs window.mygo.window in the page: the
+// controls of the page's own window. They are the methods of Window itself,
+// so a page can do no more than its frame could do from Go, and an
 // untrusted page reaches none of them (handleCall refuses it first).
 //
-// The service is bound when a window first has a page to call it, so an app
-// whose windows are all native UI never builds its method table. It only
-// saves that work at run time: the closures stay in every binary, as
-// pageScripts, which binds them, is reachable from NewWindow.
+// Those of a title bar a page draws itself are bound in every app, the
+// first time a window has a page, so an app of native UI alone never builds
+// their method table at run time; the linker keeps them all the same, as
+// pageScripts, which binds them, is reachable from NewWindow. Those that
+// place the window, which reach more of Window and of the backends, are
+// bound by BindWindowControls. Each signature shares one closure (winDo,
+// winIs, winSet, winXY), which bindFuncs calls through reflect.
+var titleBarControls sync.Once
+
+func bindTitleBarControls() {
+	titleBarControls.Do(func() {
+		err := bindFuncs("mygo:window",
+			namedFunc{"Minimize", winDo((*Window).Minimize)},
+			namedFunc{"Maximize", winDo((*Window).Maximize)},
+			namedFunc{"Unmaximize", winDo((*Window).Unmaximize)},
+			namedFunc{"ToggleMaximize", winDo((*Window).ToggleMaximize)},
+			namedFunc{"IsMaximized", winIs((*Window).IsMaximized)},
+			namedFunc{"ToggleFullScreen", winDo((*Window).ToggleFullScreen)},
+			namedFunc{"Close", winDo((*Window).Close)},
+			namedFunc{"SetTitle", func(ctx context.Context, title string) { CallerWindow(ctx).SetTitle(title) }},
+		)
+		if err != nil {
+			panic(err)
+		}
+	})
+}
+
 var windowControls sync.Once
 
-func bindWindowControls() {
+// BindWindowControls lets pages place their own windows: it binds the
+// controls of currentWindow (mygo-runtime) beyond a title bar's, which
+// are setSize, setPosition, getBounds, center, focus, isFocused,
+// isMinimized, setFullScreen, isFullScreen, setAlwaysOnTop and
+// isAlwaysOnTop. Each does what the Window method of its name does to the
+// calling page's window, in DIPs; without BindWindowControls they reject.
+// A title bar's controls (minimize, maximize, unmaximize, toggleMaximize,
+// isMaximized, toggleFullScreen, close and setTitle) need no call.
+//
+// Only apps that call it link these controls, as Bind links what it binds.
+// It is safe from any goroutine, and calls after the first do nothing.
+func BindWindowControls() {
 	windowControls.Do(func() {
 		err := bindFuncs("mygo:window",
-			namedFunc{"Minimize", func(ctx context.Context) { CallerWindow(ctx).Minimize() }},
-			namedFunc{"Maximize", func(ctx context.Context) { CallerWindow(ctx).Maximize() }},
-			namedFunc{"Unmaximize", func(ctx context.Context) { CallerWindow(ctx).Unmaximize() }},
-			namedFunc{"ToggleMaximize", func(ctx context.Context) { CallerWindow(ctx).ToggleMaximize() }},
-			namedFunc{"IsMaximized", func(ctx context.Context) bool { return CallerWindow(ctx).IsMaximized() }},
-			namedFunc{"IsMinimized", func(ctx context.Context) bool { return CallerWindow(ctx).IsMinimized() }},
-			namedFunc{"ToggleFullScreen", func(ctx context.Context) { CallerWindow(ctx).ToggleFullScreen() }},
-			namedFunc{"SetFullScreen", func(ctx context.Context, on bool) { CallerWindow(ctx).SetFullScreen(on) }},
-			namedFunc{"IsFullScreen", func(ctx context.Context) bool { return CallerWindow(ctx).IsFullScreen() }},
-			namedFunc{"Close", func(ctx context.Context) { CallerWindow(ctx).Close() }},
-			namedFunc{"SetTitle", func(ctx context.Context, title string) { CallerWindow(ctx).SetTitle(title) }},
-			namedFunc{"Focus", func(ctx context.Context) { CallerWindow(ctx).Focus() }},
-			namedFunc{"IsFocused", func(ctx context.Context) bool { return CallerWindow(ctx).IsFocused() }},
-			namedFunc{"SetSize", func(ctx context.Context, width, height int) { CallerWindow(ctx).SetSize(width, height) }},
-			namedFunc{"SetPosition", func(ctx context.Context, x, y int) { CallerWindow(ctx).SetPosition(x, y) }},
-			namedFunc{"Center", func(ctx context.Context) { CallerWindow(ctx).Center() }},
-			namedFunc{"SetAlwaysOnTop", func(ctx context.Context, on bool) { CallerWindow(ctx).SetAlwaysOnTop(on) }},
-			namedFunc{"IsAlwaysOnTop", func(ctx context.Context) bool { return CallerWindow(ctx).IsAlwaysOnTop() }},
+			namedFunc{"IsMinimized", winIs((*Window).IsMinimized)},
+			namedFunc{"SetFullScreen", winSet((*Window).SetFullScreen)},
+			namedFunc{"IsFullScreen", winIs((*Window).IsFullScreen)},
+			namedFunc{"Focus", winDo((*Window).Focus)},
+			namedFunc{"IsFocused", winIs((*Window).IsFocused)},
+			namedFunc{"SetSize", winXY((*Window).SetSize)},
+			namedFunc{"SetPosition", winXY((*Window).SetPosition)},
+			namedFunc{"Center", winDo((*Window).Center)},
+			namedFunc{"SetAlwaysOnTop", winSet((*Window).SetAlwaysOnTop)},
+			namedFunc{"IsAlwaysOnTop", winIs((*Window).IsAlwaysOnTop)},
 			namedFunc{"GetBounds", func(ctx context.Context) pageBounds {
 				r := CallerWindow(ctx).Bounds()
 				return pageBounds{X: r.X, Y: r.Y, Width: r.Width, Height: r.Height}
@@ -645,6 +681,24 @@ func bindWindowControls() {
 			panic(err)
 		}
 	})
+}
+
+// winDo, winIs, winSet and winXY make a method of the calling window one of
+// mygo:window.
+func winDo(f func(*Window)) func(context.Context) {
+	return func(ctx context.Context) { f(CallerWindow(ctx)) }
+}
+
+func winIs(f func(*Window) bool) func(context.Context) bool {
+	return func(ctx context.Context) bool { return f(CallerWindow(ctx)) }
+}
+
+func winSet(f func(*Window, bool)) func(context.Context, bool) {
+	return func(ctx context.Context, on bool) { f(CallerWindow(ctx), on) }
+}
+
+func winXY(f func(*Window, int, int)) func(context.Context, int, int) {
+	return func(ctx context.Context, a, b int) { f(CallerWindow(ctx), a, b) }
 }
 
 // pageBounds is a window's frame as a page reads it, in DIPs: the rectangle

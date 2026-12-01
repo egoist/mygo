@@ -14,7 +14,10 @@ export interface LocaleChange {
 
 /**
  * Controls for the window hosting the page, handy for custom title bars, and
- * for a page that places its window itself.
+ * for a page that places its window itself. A title bar's (`minimize`,
+ * `maximize`, `unmaximize`, `toggleMaximize`, `isMaximized`,
+ * `toggleFullScreen`, `close` and `setTitle`) always work; the others reject
+ * unless the app calls `mygo.BindWindowControls()` in Go.
  */
 export interface WindowControls {
   minimize(): Promise<void>;

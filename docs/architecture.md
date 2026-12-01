@@ -1451,7 +1451,12 @@ since the linker cannot tell which it calls: about 2.5 MB of a native UI
 app. So only apps that call `Bind` (or `Use` a plugin with a service) link
 it. MyGo's own service, `mygo:window` behind `window.mygo.window`, is bound
 by `bindFuncs`, from funcs, without it; `go build -ldflags=-dumpdep`
-prints `<ReflectMethod>` on what does it.
+prints `<ReflectMethod>` on what does it. Its title bar's controls are
+linked into every app, as the window's first page binds them; those that
+place the window (`setSize`, `getBounds`, …) reach more of `Window` and of
+the backend, so `BindWindowControls`, which an app calls, binds them into
+the same service (`register` lets MyGo's own services be bound in parts).
+Each signature shares one closure (`winDo`, `winIs`, …).
 
 JSON options (`jsonOptions` in `ipc.go`) are shared by calls and events:
 json/v2 defaults (nil slices encode as `[]`, case-sensitive names),
