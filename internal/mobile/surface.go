@@ -408,7 +408,7 @@ func (s *surface) touch(e *wire.TouchEvent) {
 			s.taps = 1
 		}
 		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: e.X, Y: e.Y, Touch: true})
-		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: e.X, Y: e.Y, Clicks: s.taps, Touch: true})
+		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: e.X, Y: e.Y, Clicks: s.taps, Touch: true, TouchTime: e.Time})
 	case "move":
 		if _, ok := s.fingers[e.Pointer]; !ok {
 			return
@@ -425,7 +425,7 @@ func (s *surface) touch(e *wire.TouchEvent) {
 			return
 		}
 		if s.touching && e.Pointer == s.primary {
-			s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: e.X, Y: e.Y, Touch: true})
+			s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: e.X, Y: e.Y, Touch: true, TouchTime: e.Time})
 		}
 	case "up", "cancel":
 		delete(s.fingers, e.Pointer)
@@ -442,7 +442,7 @@ func (s *surface) touch(e *wire.TouchEvent) {
 			s.cancel()
 			return
 		}
-		s.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: e.X, Y: e.Y, Clicks: s.taps, Touch: true})
+		s.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: e.X, Y: e.Y, Clicks: s.taps, Touch: true, TouchTime: e.Time})
 		s.send(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
 		s.lastTapX, s.lastTapY, s.lastTapTime = e.X, e.Y, e.Time
 	}
