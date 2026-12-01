@@ -129,6 +129,17 @@ ui.List(c, &app.list, len(app.messages), func(i int) {
 The [chat example](../../examples/markdown-chat) streams canned replies
 in this way.
 
+### Line breaks
+
+CommonMark reads a single newline within a paragraph as a space, so the
+lines of a message written as a list of short lines run together.
+`Options.PreserveLineBreaks` shows them as the line breaks they are, as
+the chat apps show them: a paragraph's lines keep their own lines, in
+the lists and quotes of the document alike, and the text copied keeps
+them. The Markdown copied keeps them as hard breaks, so that what is
+pasted elsewhere shows them too. The source of the document is
+untouched.
+
 ## Selecting and copying
 
 A view's text is one selection across its blocks, as in a browser. Copy
