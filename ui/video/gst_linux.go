@@ -294,9 +294,11 @@ type gstEngine struct {
 	// it did. A seek waits for those, as a seek asked for while another
 	// goes is dropped by matroskademux reading a stream (HTTP, in push
 	// mode), and as the pipeline's ASYNC_DONE tells neither which it ends.
-	prerolled  bool
-	seeking    bool
-	changing   bool
+	prerolled bool
+	seeking   bool
+	changing  bool
+	// playing is whether the pipeline was last asked to play.
+	playing    bool
 	seekTo     time.Duration
 	seekSet    bool
 	rate       float64
@@ -583,6 +585,8 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		if e.seekSet || first && e.rate != 1 {
 			e.seekLocked(e.seekTo)
 		}
+		// It plays once it settled (applyState).
+		e.applyState()
 	case gstMessageEOS:
 		if e.state == media.Loading && !e.sinkHadPicture() {
 			// It played to its end, and no picture reached the sink, as
@@ -682,15 +686,30 @@ func goString(p *byte) string {
 
 // applyState plays the pipeline when the player plays it, unless a
 // stream fills its buffer.
+//
+// It plays only once it settled: prerolled, with no seek or change of its
+// state under way, whose end applies it again (handle). A pipeline asked
+// to play while it prerolls goes on to play by itself once it prerolled,
+// on a thread of GStreamer's, and a pause asked for meanwhile, as a
+// player paused as soon as it shows its first picture is, could leave it
+// waiting for good for a preroll that never came, its seeks with it.
 func (e *gstEngine) applyState() {
 	if e.closed {
 		return
 	}
-
-	state := int32(gstStatePaused)
 	if e.wantPlay && !e.buffering && e.state != media.Ended && e.state != media.Failed {
-		state = gstStatePlaying
+		if e.prerolled && !e.seeking && !e.changing {
+			e.setState(gstStatePlaying)
+		}
+		return
 	}
+	e.setState(gstStatePaused)
+}
+
+// setState asks the pipeline for state, noting a change it completes
+// later.
+func (e *gstEngine) setState(state int32) {
+	e.playing = state == gstStatePlaying
 	if gstElementSetState(e.pipe, state) == gstStateChangeAsync {
 		e.changing = true
 	}
@@ -789,12 +808,19 @@ func (e *gstEngine) Seek(d time.Duration) {
 // seekLocked seeks the pipeline to d at the rate, or keeps d for once it
 // prerolled, or prerolled again: of the seeks asked for meanwhile, as a
 // slider dragged asks for them, the last goes.
+//
+// A pipeline that plays pauses first: one seeking as it plays prerolls
+// again and goes on to play by itself, as one asked to play while it
+// prerolls does (applyState). It plays again once the seek ended.
 func (e *gstEngine) seekLocked(d time.Duration) {
 	if e.closed {
 		return
 	}
 	e.seekTo, e.seekSet = d, true
 	e.lastPosNs = int64(d)
+	if e.playing {
+		e.setState(gstStatePaused)
+	}
 	if !e.prerolled || e.seeking || e.changing {
 		return
 	}
