@@ -397,7 +397,8 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 		in = append(in, v)
 	}
 	// Middleware wraps only the invocation: the arguments decode once,
-	// here, whatever their kind, and channels close in the defer above.
+	// here, whatever their kind, and channels and sources close in the
+	// defers above.
 	// It gets a copy of in, which keeps in from escaping to the heap on
 	// the path of apps without middleware.
 	if r := runners.Load(); r != nil {
