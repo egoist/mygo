@@ -26,15 +26,23 @@ func TestCornerRadius(t *testing.T) {
 		t.Errorf("titled with CornerRadius 12: %v", r)
 	}
 	// Only a titled window given a radius has the classes that override
-	// AppKit's private methods.
+	// AppKit's private methods: its window class always, its theme frame's
+	// where AppKit asks the frame for its corners (not on macOS 26.7).
 	for _, c := range []struct {
 		w     *mygo.Window
 		yours bool
 	}{{plain, false}, {inset, false}, {own, true}} {
 		var window, frame string
-		mygo.RunOnMain(func() { window, frame = darwin.TestWindowClasses(c.w.NativeHandle()) })
-		if got := strings.HasPrefix(window, "MyGoCorners") && strings.HasPrefix(frame, "MyGoCorners"); got != c.yours {
-			t.Errorf("window %s with theme frame %s: corner classes %v, want %v", window, frame, got, c.yours)
+		var asked bool
+		mygo.RunOnMain(func() { window, frame, asked = darwin.TestWindowClasses(c.w.NativeHandle()) })
+		if got := strings.HasPrefix(window, "MyGoCorners"); got != c.yours {
+			t.Errorf("window %s: corner class %v, want %v", window, got, c.yours)
+		}
+		if got, want := strings.HasPrefix(frame, "MyGoCorners"), c.yours && asked; got != want {
+			t.Errorf("window %s with theme frame %s (asked for corners: %v): corner frame %v, want %v", window, frame, asked, got, want)
+		}
+		if c.yours && !asked {
+			t.Logf("theme frame %s has no corners to override: the system's are drawn", frame)
 		}
 	}
 	rounded := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200, Frameless: true, CornerRadius: 12})
