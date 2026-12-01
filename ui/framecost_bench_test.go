@@ -201,3 +201,16 @@ func BenchmarkLiveRows3000KeyedLateChange(b *testing.B) {
 func BenchmarkLiveRows3000KeyedEarlyChange(b *testing.B) {
 	benchRows(b, 3000, false, rowsKeyedEarly, changeLabel)
 }
+
+// BenchmarkLiveRows1000KeyedLateChange is BenchmarkLiveRows3000KeyedLateChange
+// with 1,000 rows: with it, how the cost of rows keyed late grows with
+// their number.
+func BenchmarkLiveRows1000KeyedLateChange(b *testing.B) {
+	benchRows(b, 1000, false, rowsKeyedLate, changeLabel)
+}
+
+// BenchmarkLiveRows1000KeyedEarlyChange is BenchmarkLiveRows3000KeyedEarlyChange
+// with 1,000 rows.
+func BenchmarkLiveRows1000KeyedEarlyChange(b *testing.B) {
+	benchRows(b, 1000, false, rowsKeyedEarly, changeLabel)
+}
