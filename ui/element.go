@@ -2192,7 +2192,18 @@ func (e *node) markStateRead() {
 }
 
 // Focusable lets the element take the keyboard focus, by a click or Tab.
-func (e *node) Focusable() *node { e.flags |= flagFocusable; return e }
+func (e *node) Focusable() *node { e.focusTarget().flags |= flagFocusable; return e }
+
+// focusTarget follows compound fields (such as SearchField) to their inner input.
+func (e *node) focusTarget() *node {
+	if e == nil {
+		return e
+	}
+	if f := e.resolve(e.focusTo); f != nil && f != e {
+		return f.focusTarget()
+	}
+	return e
+}
 
 // TabStop makes the element focusable, and sets whether Tab and Shift+Tab
 // stop at it, as they do at a Focusable element. One that is no tab stop

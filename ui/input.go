@@ -91,7 +91,9 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 	case platform.SurfaceFrame:
 		rt.surfaceFrame()
 	case platform.SurfaceResize:
-		rt.requestFrame()
+		// A native layout can resize the surface while a frame is building.
+		// The replacement frame must survive requestFrame's inFrame guard.
+		rt.changed()
 	case platform.SurfaceShown:
 		// A video goes on from where it stood out of sight.
 		rt.shown = rt.now()
@@ -2014,7 +2016,7 @@ func (e *node) FocusWithin() bool {
 	}
 	rt := e.c.rt
 	rt.withinRead = true
-	if rt.insp.isForced(e.id, forceFocusWithin) {
+	if rt.insp.isForced(e.id, forceFocusWithin) || e.Focused() {
 		return true
 	}
 	for s := rt.states[rt.focused]; s != nil; s = rt.states[s.parent] {
