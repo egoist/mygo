@@ -118,7 +118,10 @@ type window struct {
 	// a window was modal to it as it showed (holdPopover); popoverShown
 	// whether its surface was last told that some of it shows
 	// (tellPopoverOcclusion).
-	popover, popoverController  id
+	popover, popoverController id
+	// popoverBackground is the layer-backed view a BackgroundColor popover
+	// fills, under the content's safe area, so the arrow takes the color.
+	popoverBackground           id
 	popoverClosing, popoverHeld bool
 	popoverShown                bool
 	// ignoreMouse is SetIgnoreMouseEvents', and inputRegion
@@ -1522,6 +1525,9 @@ func (w *window) SetBackgroundColor(c platform.Color) {
 			w.systemBacking = false
 			release(w.backing)
 			w.backing = retain(nsColor(c))
+		case w.popoverBackground != 0:
+			// A BackgroundColor popover's arrow takes the color too.
+			w.setPopoverBackground(c)
 		case w.radius > 0:
 			// The window stays clear, its corners cut off (roundContent).
 			w.systemBacking = false
