@@ -273,7 +273,8 @@ Other properties:
 
 - `SetTitle`, `SetResizable`, `SetMovable`, `SetMinimizable`,
   `SetMaximizable`, `SetClosable`, `SetMinimumSize`, `SetMaximumSize`,
-  `SetAlwaysOnTop`, `SetOpacity`, `SetHasShadow`, `SetBackgroundColor` and
+  `SetAspectRatio`, `SetAlwaysOnTop`, `SetOpacity`, `SetHasShadow`,
+  `SetBackgroundColor` and
   `SetVibrancy` change what the options set. On Windows, `SetVibrancy`
   changes the material of a window created with one, and shows none in
   other windows. On Linux, a window keeps the shadow it was created with
@@ -319,6 +320,11 @@ Other properties:
 - `FlashFrame(true)` asks for attention: the taskbar button flashes
   (Windows), the window is marked urgent (Linux) or the Dock icon bounces
   (macOS).
+- `SetAspectRatio(16.0 / 9.0)` keeps the content at a width/height ratio
+  while the user resizes the window, as a video player keeps its picture's
+  shape; `SetAspectRatio(0)` frees it again. `SetBounds`, maximizing and
+  full screen are not constrained. On Linux the window manager honors the
+  ratio on X11; a Wayland compositor may not.
 - `SetThumbBar` puts a thumbnail toolbar under the window's live preview
   in the taskbar (Windows): a row of up to 7 small buttons, each with a
   PNG icon, a tooltip and a state:
@@ -1271,6 +1277,37 @@ win.Page().OnDownloadDone(func(d *mygo.Download) {
 	}
 })
 ```
+
+`mygo.ControlDownload` returns the controls of the download an event
+announces, as WebView2's `DownloadStarting` and Electron's `will-download`
+hand theirs out: `OnProgress` reports the bytes received of the total the
+server announced (0 when unknown), and `Pause`, `Resume` and `Cancel`
+control it. Call it from the `OnWillDownload` listener, which can keep the
+controls for later:
+
+```go
+win.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
+	c := mygo.ControlDownload(e)
+	c.OnProgress(func(received, total int64) {
+		updateBar(received, total)
+	})
+	pauseButton.OnClick(func() { c.Pause() })
+	cancelButton.OnClick(c.Cancel)
+})
+```
+
+The controls are a function rather than methods of `DownloadEvent` so that
+apps that never control a download link none of their code.
+Downloads of the app's own schemes, which MyGo serves itself, pause and
+resume everywhere; of the engine's downloads, only Windows can pause and
+resume them: macOS's WKWebView and Linux's WebKitGTK can only cancel, and
+`Pause` returns `ErrUnsupported` there. The controls act once the download
+runs: `Pause`, `Resume` and `Cancel` reach nothing in the listener (prevent
+the event to cancel the download there), nor after it ended, while
+`OnProgress` can be called there. `OnDownloadDone` still reports how it
+ended: a canceled download with an error that wraps
+`mygo.ErrDownloadCanceled`, so an app can tell it from a failure. A
+failed download ends with `Err` set.
 
 ### Permissions
 
