@@ -74,7 +74,7 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
-		c := mygo.ControlDownload(e.Download)
+		c := mygo.ControlDownload(e)
 		handle.Store(c)
 		c.OnProgress(func(received, total int64) {
 			if events.Add(1) == 1 {
@@ -123,7 +123,7 @@ func downloadCancelCase(t *testing.T, url, name string) {
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
-		c := mygo.ControlDownload(e.Download)
+		c := mygo.ControlDownload(e)
 		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
 				c.Cancel()

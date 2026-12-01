@@ -321,9 +321,6 @@ func (n *webViewNative) CloseDevTools()         { n.web.CloseDevTools() }
 func (n *webViewNative) IsDevToolsOpened() bool { return n.web.IsDevToolsOpened() }
 func (n *webViewNative) DroppedFiles() []string { return n.web.DroppedFiles() }
 func (n *webViewNative) Print()                 { n.web.Print() }
-func (n *webViewNative) ControlDownload(url, path string, action platform.DownloadAction) error {
-	return n.web.ControlDownload(url, path, action)
-}
 func (n *webViewNative) CapturePage(cb func([]byte, error)) {
 	n.web.CapturePage(cb)
 }

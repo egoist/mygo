@@ -473,9 +473,6 @@ type Window struct {
 	// canceledEarly holds the calls the current page canceled before
 	// their calls made them, with the page's token.
 	canceledEarly map[int64]string
-	// downloads are the downloads its page's listeners heard of that have
-	// not ended (main thread).
-	downloads []*Download
 
 	outMu    sync.Mutex
 	outbox   []message
@@ -2389,7 +2386,7 @@ func (h *windowHandler) Closed() {
 	if w.native == nil {
 		return
 	}
-	w.stopDownloads()
+	stopDownloads(w)
 	w.cancelDataDrag()
 	w.destroyWebViews()
 	w.detachContent()

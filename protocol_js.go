@@ -27,4 +27,5 @@ func (h *windowHandler) SchemeDownload(rawURL string) {}
 // downloadWriter serves scheme downloads, which browsers have none of.
 type downloadWriter struct{}
 
-func schemeDownloadControls(*downloadControlFuncs) {}
+// write serves no scheme download.
+func (c *DownloadControl) write(*downloadWriter, int) error { return nil }

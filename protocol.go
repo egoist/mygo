@@ -446,8 +446,8 @@ func downloadScheme(h *windowHandler, rawURL string) {
 		}
 		return // canceled
 	}
-	if c := downloadControls.Load(); c != nil && c.write != nil && rw.dl != nil && rw.err == nil {
-		rw.err = c.write(rw, true)
+	if rw.ctl != nil && rw.err == nil {
+		rw.err = rw.ctl(rw, -1)
 	}
 	if err := rw.file.Close(); rw.err == nil {
 		rw.err = err
@@ -463,15 +463,15 @@ func downloadScheme(h *windowHandler, rawURL string) {
 // controls (DownloadControl) report what it wrote and hold its Write
 // while it is paused.
 type downloadWriter struct {
-	h        *windowHandler
-	url      string
-	header   http.Header
-	wrote    bool
-	path     string
-	file     *os.File
-	err      error
-	dl       *Download // nil when nobody listens
-	received int64
+	h      *windowHandler
+	url    string
+	header http.Header
+	wrote  bool
+	path   string
+	file   *os.File
+	err    error
+	// ctl is its controls' write, nil unless the app controls it.
+	ctl func(w *downloadWriter, n int) error
 }
 
 func (d *downloadWriter) Header() http.Header { return d.header }
@@ -494,7 +494,7 @@ func (d *downloadWriter) WriteHeader(status int) {
 			name = path.Base(u.Path)
 		}
 	}
-	onMain(func() { d.path, d.dl = startDownload(d.h.w, d.url, name, true) })
+	onMain(func() { d.path, d.ctl = startDownload(d.h.w, d.url, name, true) })
 	if d.path == "" {
 		return
 	}
@@ -506,8 +506,8 @@ func (d *downloadWriter) WriteHeader(status int) {
 
 func (d *downloadWriter) Write(b []byte) (int, error) {
 	d.WriteHeader(http.StatusOK)
-	if c := downloadControls.Load(); c != nil && c.write != nil && d.dl != nil && d.file != nil && d.err == nil {
-		d.err = c.write(d, false)
+	if d.ctl != nil && d.file != nil && d.err == nil {
+		d.err = d.ctl(d, len(b))
 	}
 	if d.file == nil || d.err != nil {
 		return len(b), nil // canceled: drain
@@ -516,36 +516,36 @@ func (d *downloadWriter) Write(b []byte) (int, error) {
 	if err != nil {
 		d.err = err
 	}
-	d.received += int64(n)
 	return n, err
 }
 
-// schemeDownloadControls adds the hook of scheme downloads' writers.
-func schemeDownloadControls(controls *downloadControlFuncs) {
-	controls.write = func(w *downloadWriter, final bool) error {
-		c := w.dl.control()
-		if c == nil {
-			return nil
-		}
-		c.mu.Lock()
-		for !final && c.paused && !c.stopped {
-			wake := c.wake
-			c.mu.Unlock()
-			<-wake
-			c.mu.Lock()
-		}
-		stopped := c.stopped
+// write runs before each write of n bytes of a scheme download, on its
+// writer's goroutine, and with n -1 once its handler returned: it holds
+// the writer while the download is paused, returns ErrDownloadCanceled
+// once it was canceled, and reports the progress.
+func (c *DownloadControl) write(w *downloadWriter, n int) error {
+	final := n < 0
+	c.mu.Lock()
+	for !final && c.paused && !c.stopped {
+		wake := c.wake
 		c.mu.Unlock()
-		if stopped {
-			return ErrDownloadCanceled
-		}
-		// Every 64 KiB, and the last, which can stop short of the total.
-		if final || w.received-c.reported >= 64<<10 {
-			c.reported = w.received
-			received := w.received
-			total, _ := strconv.ParseInt(w.header.Get("Content-Length"), 10, 64)
-			postMain(func() { w.h.DownloadProgress(w.url, w.path, received, total) })
-		}
-		return nil
+		<-wake
+		c.mu.Lock()
 	}
+	stopped := c.stopped
+	c.mu.Unlock()
+	if stopped {
+		return ErrDownloadCanceled
+	}
+	// Every 64 KiB, and the last, which can stop short of the total.
+	if !final {
+		c.written += int64(n)
+	}
+	if final || c.written-c.reported >= 64<<10 {
+		c.reported = c.written
+		received := c.written
+		total, _ := strconv.ParseInt(w.header.Get("Content-Length"), 10, 64)
+		postMain(func() { downloadProgressed(w.h, w.url, w.path, received, total) })
+	}
+	return nil
 }

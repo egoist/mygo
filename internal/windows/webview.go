@@ -554,10 +554,16 @@ func (w *window) downloadStarting(_, args uintptr) {
 	}
 	os.Remove(path) // a file there is replaced
 	comCall(args, dlStartPutResultFilePath, uintptr(unsafe.Pointer(u16(path))))
-	w.downloads = append(w.downloads, download{uri, path, op}) // owns op's reference
+	// Once the app controls downloads, the window keeps their operations,
+	// which owns op's reference.
+	kept := keptDownloads.keep != nil
+	if kept {
+		keptDownloads.keep(w, uri, path, op)
+	}
 	var tok int64
 	withHandler(func(sender, _ uintptr) {
 		var state, reason int32
+		var err error
 		comCall(sender, dlOpGetState, uintptr(unsafe.Pointer(&state)))
 		switch state {
 		case 1: // interrupted
@@ -565,11 +571,19 @@ func (w *window) downloadStarting(_, args uintptr) {
 			if reason == dlInterruptUserPaused {
 				return // Pause puts it here; Resume continues it
 			}
-			w.finishDownload(op, fmt.Errorf("mygo: download interrupted (reason %d)", reason))
+			err = fmt.Errorf("mygo: download interrupted (reason %d)", reason)
 		case 2: // completed
-			w.finishDownload(op, nil)
+		default:
+			return
 		}
+		if kept {
+			keptDownloads.forget(w, op)
+		}
+		w.h.DownloadFinished(uri, path, err)
 	}, func(h uintptr) uintptr { return comCall(op, dlOpAddStateChanged, h, uintptr(unsafe.Pointer(&tok))) })
+	if !kept {
+		release(op)
+	}
 }
 
 // permissionRequested decides camera, microphone, location and notification

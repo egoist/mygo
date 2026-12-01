@@ -11,7 +11,9 @@ func newBackend() platform.Backend { return linux.New() }
 
 func linkContentRules() { linux.LinkContentRules() }
 
-func linkDownloadControls() { linux.LinkDownloadControls() }
+func linkDownloadControls(progress platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {
+	return linux.LinkDownloadControls(progress)
+}
 
 func linkNowPlaying() { linux.LinkNowPlaying() }
 

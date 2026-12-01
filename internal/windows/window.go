@@ -79,7 +79,6 @@ type window struct {
 	reframing              bool     // SetFullScreen is changing the frame
 	showMaximized          bool     // on the first show (WindowOptions.Maximized)
 	dropped                []string // DroppedFiles
-	downloads              []download
 	skipTaskbar            bool
 	progress               struct {
 		state string
@@ -1149,10 +1148,9 @@ func (w *window) cleanup() {
 		delete(w.calls, id)
 		cb("", errDestroyed)
 	}
-	for _, d := range w.downloads {
-		release(d.op)
+	if keptDownloads.clear != nil {
+		keptDownloads.clear(w)
 	}
-	w.downloads = nil
 	w.failPending(errDestroyed)
 	if w.caption != nil {
 		w.caption.forget()

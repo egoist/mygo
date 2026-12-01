@@ -888,6 +888,9 @@ func (w *Window) CapturePage(cb func([]byte, error)) {
 }
 func (w *Window) Print()                             {}
 
+// ControlDownload records a control of a download, as the backends'
+// download controls (platform.DownloadAction) do it; tests link it in
+// their place.
 func (w *Window) ControlDownload(url, path string, action platform.DownloadAction) error {
 	w.mu.Lock()
 	w.DownloadControls = append(w.DownloadControls, [...]string{"pause", "resume", "cancel", "watch"}[action]+" "+url+" "+path)

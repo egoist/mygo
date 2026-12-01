@@ -2,4 +2,10 @@
 
 package mygo
 
-func linkDownloadControls() {}
+import "github.com/egoist/mygo/internal/platform"
+
+// linkDownloadControls returns no download controls: browsers and phones
+// have none (ErrUnsupported).
+func linkDownloadControls(platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {
+	return nil
+}

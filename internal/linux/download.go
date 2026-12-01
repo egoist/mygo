@@ -28,6 +28,11 @@ var (
 	downloadsHooked bool
 
 	cbDownloadStarted, cbDownloadDestination, cbDownloadProgress, cbDownloadFinished, cbDownloadFailed ptr
+
+	// Bound on the first watch of a download's progress.
+	webkitDownloadGetResponse           func(d ptr) ptr
+	webkitDownloadGetReceivedDataLength func(d ptr) uint64
+	webkitURIResponseGetContentLength   func(r ptr) uint64
 )
 
 func initDownloadCallbacks() {
@@ -89,20 +94,22 @@ func downloadFor(url, path string) ptr {
 	return 0
 }
 
-// downloadControl is ControlDownload's code, which LinkDownloadControls
-// links: the backend's methods are linked into every app, and only call
-// it.
-var downloadControl func(url, path string, action platform.DownloadAction) error
+// downloadProgress reports the progress of watched downloads, which
+// LinkDownloadControls is given.
+var downloadProgress platform.DownloadProgress
 
-// LinkDownloadControls links the code of download controls, when the app
-// first controls a download.
-func LinkDownloadControls() { downloadControl = controlDownload }
-
-func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
-	if downloadControl == nil {
-		return platform.ErrUnsupported
+// LinkDownloadControls returns the download controls of a window's or a
+// web view's page (platform.DownloadAction), when the app first controls
+// a download: no method of the backend reaches them, so that apps that
+// never do link none of them.
+func LinkDownloadControls(progress platform.DownloadProgress) func(p platform.Page, url, path string, action platform.DownloadAction) error {
+	downloadProgress = progress
+	return func(p platform.Page, url, path string, action platform.DownloadAction) error {
+		if _, ok := p.(*window); !ok {
+			return platform.ErrUnsupported
+		}
+		return controlDownload(url, path, action)
 	}
-	return downloadControl(url, path, action)
 }
 
 // controlDownload cancels or watches a download; WebKitGTK cannot pause
@@ -120,13 +127,16 @@ func controlDownload(url, path string, action platform.DownloadAction) error {
 		return nil
 	}
 	if cbDownloadProgress == 0 { // the first watch: made once, as callbacks are
+		bind(libWebKit, &webkitDownloadGetResponse, "webkit_download_get_response")
+		bind(libWebKit, &webkitDownloadGetReceivedDataLength, "webkit_download_get_received_data_length")
+		bind(libWebKit, &webkitURIResponseGetContentLength, "webkit_uri_response_get_content_length")
 		cbDownloadProgress = purego.NewCallback(func(d, pspec, data ptr) {
 			if dl := downloads[d]; dl != nil && dl.path != "" {
 				var total uint64
 				if resp := webkitDownloadGetResponse(d); resp != 0 {
 					total = webkitURIResponseGetContentLength(resp)
 				}
-				dl.w.h.DownloadProgress(dl.url, dl.path, int64(webkitDownloadGetReceivedDataLength(d)), int64(total))
+				downloadProgress(dl.w.h, dl.url, dl.path, int64(webkitDownloadGetReceivedDataLength(d)), int64(total))
 			}
 		})
 	}

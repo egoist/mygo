@@ -8,61 +8,97 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 )
 
-// download is a download in progress: its URL and the path it is saved
-// to, as the core knows them, and its ICoreWebView2DownloadOperation, a
-// reference the window owns until the download ends.
-type download struct {
+// keptDownload is a download in progress of a window: its URL and the
+// path it is saved to, as the core knows them, and its
+// ICoreWebView2DownloadOperation, a reference kept until the download
+// ends.
+type keptDownload struct {
+	w         *window
 	url, path string
 	op        uintptr
 }
 
-// downloadOperation returns the ICoreWebView2DownloadOperation of the
+// keptDownloads keeps the operations of downloads from when the app first
+// controls one (LinkDownloadControls): before, a download's operation is
+// released once it started, so that apps that never control one keep
+// none. Main thread.
+var keptDownloads struct {
+	keep   func(w *window, url, path string, op uintptr)
+	forget func(w *window, op uintptr)
+	clear  func(w *window)
+	list   []keptDownload
+}
+
+// downloadOperation returns the ICoreWebView2DownloadOperation of w's
 // download of url saved at path, or 0 when none is running.
-func (w *window) downloadOperation(url, path string) uintptr {
-	for _, d := range w.downloads {
-		if d.url == url && d.path == path {
+func downloadOperation(w *window, url, path string) uintptr {
+	for _, d := range keptDownloads.list {
+		if d.w == w && d.url == url && d.path == path {
 			return d.op
 		}
 	}
 	return 0
 }
 
-// finishDownload forgets the download of op, which ended, releases its
-// operation and reports how it ended.
-func (w *window) finishDownload(op uintptr, err error) {
-	for i, d := range w.downloads {
-		if d.op == op {
-			last := len(w.downloads) - 1
-			w.downloads[i] = w.downloads[last]
-			w.downloads = w.downloads[:last]
+func keepDownload(w *window, url, path string, op uintptr) {
+	keptDownloads.list = append(keptDownloads.list, keptDownload{w, url, path, op})
+}
+
+// forgetDownload forgets w's download of op, which ended, and releases
+// its operation.
+func forgetDownload(w *window, op uintptr) {
+	list := keptDownloads.list
+	for i, d := range list {
+		if d.w == w && d.op == op {
+			last := len(list) - 1
+			list[i] = list[last]
+			list[last] = keptDownload{}
+			keptDownloads.list = list[:last]
 			release(op)
-			w.h.DownloadFinished(d.url, d.path, err)
 			return
 		}
 	}
 }
 
-// downloadControl is ControlDownload's code, which LinkDownloadControls
-// links: the backend's methods are linked into every app, and only call
-// it.
-var downloadControl func(w *window, url, path string, action platform.DownloadAction) error
-
-// LinkDownloadControls links the code of download controls, when the app
-// first controls a download.
-func LinkDownloadControls() { downloadControl = controlDownload }
-
-func (w *window) ControlDownload(url, path string, action platform.DownloadAction) error {
-	if downloadControl == nil {
-		return platform.ErrUnsupported
+// clearDownloads releases the operations of w, going away.
+func clearDownloads(w *window) {
+	list := keptDownloads.list[:0]
+	for _, d := range keptDownloads.list {
+		if d.w == w {
+			release(d.op)
+		} else {
+			list = append(list, d)
+		}
 	}
-	return downloadControl(w, url, path, action)
+	clear(keptDownloads.list[len(list):])
+	keptDownloads.list = list
+}
+
+// downloadProgress reports the progress of watched downloads, which
+// LinkDownloadControls is given.
+var downloadProgress platform.DownloadProgress
+
+// LinkDownloadControls returns the download controls of a window's or a
+// web view's page (platform.DownloadAction), when the app first controls
+// a download: no method of the backend reaches them, so that apps that
+// never do link none of them.
+func LinkDownloadControls(progress platform.DownloadProgress) func(p platform.Page, url, path string, action platform.DownloadAction) error {
+	downloadProgress = progress
+	keptDownloads.keep, keptDownloads.forget, keptDownloads.clear = keepDownload, forgetDownload, clearDownloads
+	return func(p platform.Page, url, path string, action platform.DownloadAction) error {
+		w, ok := p.(*window)
+		if !ok {
+			return platform.ErrUnsupported
+		}
+		return controlDownload(w, url, path, action)
+	}
 }
 
 // controlDownload pauses, resumes, cancels or watches a download. A
 // paused one is interrupted with the user-paused reason, which Resume
 // continues.
 func controlDownload(w *window, url, path string, action platform.DownloadAction) error {
-	op := w.downloadOperation(url, path)
+	op := downloadOperation(w, url, path)
 	if op == 0 {
 		return platform.ErrNoDownload
 	}
@@ -72,7 +108,7 @@ func controlDownload(w *window, url, path string, action platform.DownloadAction
 			var received, total int64
 			comCall(sender, dlOpGetBytesReceived, uintptr(unsafe.Pointer(&received)))
 			comCall(sender, dlOpGetTotalBytesToReceive, uintptr(unsafe.Pointer(&total)))
-			w.h.DownloadProgress(url, path, received, total)
+			downloadProgress(w.h, url, path, received, total)
 		}, func(h uintptr) uintptr {
 			return comCall(op, dlOpAddBytesReceivedChanged, h, uintptr(unsafe.Pointer(&tok)))
 		})

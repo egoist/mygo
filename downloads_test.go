@@ -69,24 +69,24 @@ func TestDownloadProgressAndControl(t *testing.T) {
 	defer App.SetPath(PathDownloads, "")
 	w, fw := testWindow(t, WindowOptions{})
 
-	var handle *Download
-	off := w.Page().OnWillDownload(func(e *DownloadEvent) { handle = e.Download })
+	var c *DownloadControl
+	off := w.Page().OnWillDownload(func(e *DownloadEvent) {
+		if c = ControlDownload(e); ControlDownload(e) != c {
+			t.Error("ControlDownload returned other controls for the same event")
+		}
+	})
 	defer off()
 	path := onMainValue(func() string { return fw.H.DownloadStarted("https://x/big", "big.bin") })
-	if handle == nil || handle.URL != "https://x/big" || handle.Path != path {
-		t.Fatalf("DownloadEvent.Download = %+v, want the download of https://x/big at %q", handle, path)
+	if c == nil {
+		t.Fatal("no download was heard of")
 	}
-
-	c := ControlDownload(handle)
-	if ControlDownload(handle) != c {
-		t.Error("ControlDownload returned other controls for the same download")
-	}
+	onMain(func() {}) // nothing to watch yet: the next turn of the main loop
 	var progress [][2]int64
 	c.OnProgress(func(received, total int64) { progress = append(progress, [2]int64{received, total}) })
 	defer c.OnProgress(func(int64, int64) {})()
-	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 100, 500) })
-	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 500, 500) })
-	onMain(func() { fw.H.DownloadProgress("https://x/other", path, 1, 1) }) // not this download
+	onMain(func() { downloadProgressed(fw.H, "https://x/big", path, 100, 500) })
+	onMain(func() { downloadProgressed(fw.H, "https://x/big", path, 500, 500) })
+	onMain(func() { downloadProgressed(fw.H, "https://x/other", path, 1, 1) }) // not this download
 	if len(progress) != 2 || progress[0] != [2]int64{100, 500} || progress[1] != [2]int64{500, 500} {
 		t.Errorf("progress = %v, want [[100 500] [500 500]]", progress)
 	}
@@ -113,8 +113,8 @@ func TestDownloadProgressAndControl(t *testing.T) {
 	onMain(func() { fw.H.DownloadFinished("https://x/big", path, stopped) })
 	select {
 	case d := <-done:
-		if d != handle {
-			t.Error("OnDownloadDone got a different object than DownloadEvent.Download")
+		if d.URL != "https://x/big" || d.Path != path {
+			t.Errorf("OnDownloadDone got %+v, want the download of https://x/big at %q", d, path)
 		}
 		if !errors.Is(d.Err, stopped) || !errors.Is(d.Err, ErrDownloadCanceled) {
 			t.Errorf("Err = %v, want %v and ErrDownloadCanceled", d.Err, stopped)
@@ -122,10 +122,36 @@ func TestDownloadProgressAndControl(t *testing.T) {
 	case <-time.After(wait.Guard):
 		t.Fatal("the download did not end")
 	}
-	// Progress of an ended download reaches no listener.
-	onMain(func() { fw.H.DownloadProgress("https://x/big", path, 600, 500) })
+	// Progress of an ended download reaches no listener, nor do controls.
+	onMain(func() { downloadProgressed(fw.H, "https://x/big", path, 600, 500) })
 	if len(progress) != 2 {
 		t.Errorf("progress after the end = %v", progress)
+	}
+	if err := c.Pause(); err == nil {
+		t.Error("Pause of an ended download returned no error")
+	}
+}
+
+// Controls made in a listener whose event another listener prevents, or
+// made by a page that never got to download, control nothing.
+func TestDownloadControlPrevented(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	var c *DownloadControl
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) { c = ControlDownload(e) })()
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) { e.PreventDefault() })()
+	if path := onMainValue(func() string { return fw.H.DownloadStarted("https://x/no", "no.bin") }); path != "" {
+		t.Fatalf("a prevented download goes to %q", path)
+	}
+	if err := c.Pause(); err == nil {
+		t.Error("Pause of a prevented download returned no error")
+	}
+	c.Cancel()
+	c.OnProgress(func(int64, int64) {})
+	if got := onMainValue(func() []string { return fw.DownloadControls }); len(got) != 0 {
+		t.Errorf("controls of a prevented download reached the engine: %v", got)
 	}
 }
 
@@ -200,7 +226,7 @@ func TestSchemeDownloadCanceled(t *testing.T) {
 	first := make(chan struct{}, 1)
 	off := w.Page().OnWillDownload(func(e *DownloadEvent) {
 		e.Path = filepath.Join(dir, "big.bin")
-		c := ControlDownload(e.Download)
+		c := ControlDownload(e)
 		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
 				c.Cancel()
@@ -250,7 +276,7 @@ func startPausedSchemeDownload(t *testing.T) (*Window, *fake.Window, chan struct
 	paused := make(chan struct{}, 1)
 	off := w.Page().OnWillDownload(func(e *DownloadEvent) {
 		e.Path = filepath.Join(dir, "big.bin")
-		c := ControlDownload(e.Download)
+		c := ControlDownload(e)
 		c.OnProgress(func(received, total int64) {
 			select {
 			case <-paused:
@@ -331,10 +357,10 @@ func TestDownloadSchemeCaller(t *testing.T) {
 	}
 }
 
-// Controls made after a scheme download started, from outside its
-// listeners (a button, say), still reach its writer: Pause holds the
-// handler, Resume lets it finish whole, and a Cancel of another one ends
-// it with ErrDownloadCanceled.
+// Controls the listener kept, used later from outside it (a button, say),
+// reach a scheme download's writer: Pause holds the handler, Resume lets
+// it finish whole, and a Cancel of another one ends it with
+// ErrDownloadCanceled.
 func TestSchemeDownloadControlsLater(t *testing.T) {
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
@@ -355,41 +381,43 @@ func TestSchemeDownloadControlsLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer Protocol.Unhandle("dllater")
-	started := make(chan *Download, 1)
-	defer w.Page().OnWillDownload(func(e *DownloadEvent) { started <- e.Download })()
+	started := make(chan *DownloadControl, 1)
+	defer w.Page().OnWillDownload(func(e *DownloadEvent) { started <- ControlDownload(e) })()
 	done := make(chan *Download, 1)
 	defer w.Page().OnDownloadDone(func(d *Download) { done <- d })()
 
 	onMain(func() { fw.H.SchemeDownload("dllater://localhost/a") })
-	d := wait.For(t, "the download to start", started)
+	c := wait.For(t, "the download to start", started)
 	wait.For(t, "the first write", wrote)
-	if err := ControlDownload(d).Pause(); err != nil {
+	if err := c.Pause(); err != nil {
 		t.Fatal(err)
 	}
 	close(more)
-	if err := ControlDownload(d).Resume(); err != nil {
+	if err := c.Resume(); err != nil {
 		t.Fatal(err)
 	}
-	if got := wait.For(t, "the download to end", done); got != d || got.Err != nil {
-		t.Fatalf("ended %p with %v, want %p with no error", got, got.Err, d)
+	got := wait.For(t, "the download to end", done)
+	if got.Err != nil {
+		t.Fatalf("ended with %v, want no error", got.Err)
 	}
-	if b, err := os.ReadFile(d.Path); err != nil || len(b) != chunk*chunks {
+	if b, err := os.ReadFile(got.Path); err != nil || len(b) != chunk*chunks {
 		t.Fatalf("saved %d bytes (%v), want %d", len(b), err, chunk*chunks)
 	}
-	if err := ControlDownload(d).Pause(); err == nil {
+	if err := c.Pause(); err == nil {
 		t.Error("Pause of an ended download returned no error")
 	}
 
 	more = make(chan struct{})
 	onMain(func() { fw.H.SchemeDownload("dllater://localhost/b") })
-	d = wait.For(t, "the second download to start", started)
+	c = wait.For(t, "the second download to start", started)
 	wait.For(t, "its first write", wrote)
-	ControlDownload(d).Cancel()
+	c.Cancel()
 	close(more)
-	if got := wait.For(t, "the canceled download to end", done); !errors.Is(got.Err, ErrDownloadCanceled) {
+	got = wait.For(t, "the canceled download to end", done)
+	if !errors.Is(got.Err, ErrDownloadCanceled) {
 		t.Fatalf("Err = %v, want ErrDownloadCanceled", got.Err)
 	}
-	if _, err := os.Stat(d.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(got.Path); !os.IsNotExist(err) {
 		t.Errorf("the canceled download's file was left behind (%v)", err)
 	}
 }
@@ -403,7 +431,7 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var seen [][2]int64
 	defer w.Page().OnWillDownload(func(e *DownloadEvent) {
-		c := ControlDownload(e.Download)
+		c := ControlDownload(e)
 		c.OnProgress(func(received, total int64) { seen = append(seen, [2]int64{received, total}) })
 		c.OnProgress(func(int64, int64) {})
 	})()
@@ -422,7 +450,7 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 	if got, want := controls(), []string{"watch https://x/w " + path}; !slices.Equal(got, want) {
 		t.Fatalf("controls = %v, want %v", got, want)
 	}
-	onMain(func() { fw.H.DownloadProgress("https://x/w", path, 1, 2) })
+	onMain(func() { downloadProgressed(fw.H, "https://x/w", path, 1, 2) })
 	if len(seen) != 1 || seen[0] != [2]int64{1, 2} {
 		t.Errorf("progress = %v, want [[1 2]]", seen)
 	}
@@ -437,13 +465,13 @@ func TestWebViewDownloadControls(t *testing.T) {
 	defer App.SetPath(PathDownloads, "")
 	show := true
 	host, v, _, fv := webViewWindow(t, &show)
-	var handle *Download
-	defer v.Page().OnWillDownload(func(e *DownloadEvent) { handle = e.Download })()
+	var c *DownloadControl
+	defer v.Page().OnWillDownload(func(e *DownloadEvent) { c = ControlDownload(e) })()
 	path := onMainValue(func() string { return fv.H.DownloadStarted("https://x/v", "v.bin") })
-	if handle == nil {
+	if c == nil {
 		t.Fatal("the web view's page heard of no download")
 	}
-	ControlDownload(handle).Cancel()
+	c.Cancel()
 	controls := func(fw *fake.Window) []string {
 		return onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
 	}

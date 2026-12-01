@@ -421,10 +421,6 @@ func (w *window) IsDevToolsOpened() bool                                      { 
 func (w *window) DroppedFiles() []string                                      { return nil }
 func (w *window) Print()                                                      {}
 
-func (w *window) ControlDownload(string, string, platform.DownloadAction) error {
-	return platform.ErrUnsupported
-}
-
 func (w *window) CapturePage(cb func([]byte, error)) {
 	req := w.b.request(func(r wire.Reader) {
 		var e wire.CapturedEvent
