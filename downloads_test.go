@@ -421,3 +421,29 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 	}
 	onMain(func() { fw.H.DownloadFinished("https://x/w", path, nil) })
 }
+
+// A web view's download is the web view's engine's: its controls reach
+// that, not the page of the window it shows in.
+func TestWebViewDownloadControls(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	show := true
+	host, v, _, fv := webViewWindow(t, &show)
+	var handle *Download
+	defer v.Page().OnWillDownload(func(e *DownloadEvent) { handle = e.Download })()
+	path := onMainValue(func() string { return fv.H.DownloadStarted("https://x/v", "v.bin") })
+	if handle == nil {
+		t.Fatal("the web view's page heard of no download")
+	}
+	handle.Cancel()
+	controls := func(fw *fake.Window) []string {
+		return onMainValue(func() []string { return append([]string(nil), fw.DownloadControls...) })
+	}
+	if got, want := controls(fv.Window), []string{"cancel https://x/v " + path}; !slices.Equal(got, want) {
+		t.Errorf("the web view's controls = %v, want %v", got, want)
+	}
+	if got := controls(onMainValue(func() *fake.Window { return host.native.(*fake.Window) })); len(got) != 0 {
+		t.Errorf("the host window's controls = %v, want none", got)
+	}
+}
