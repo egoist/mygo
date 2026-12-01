@@ -14,7 +14,8 @@ type InlineKind uint8
 const (
 	// Text is literal text, in Text.
 	Text InlineKind = iota
-	// SoftBreak is a line ending within a paragraph, shown as a space.
+	// SoftBreak is a line ending within a paragraph, shown as a space by
+	// default.
 	SoftBreak
 	// LineBreak is a hard line break.
 	LineBreak

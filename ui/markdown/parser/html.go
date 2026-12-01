@@ -8,17 +8,24 @@ import (
 // HTML returns the document as HTML, as cmark-gfm renders it, raw HTML
 // included as written, but for the tags ExtTagFilter escapes.
 func (d *Document) HTML() string {
-	var w htmlWriter
-	w.d = d
+	return d.HTMLWithSoftBreaks(nil)
+}
+
+// HTMLWithSoftBreaks renders HTML like [Document.HTML], with a <br> for
+// each soft break whose source byte offset preserve accepts. A nil
+// preserve keeps the default rendering.
+func (d *Document) HTMLWithSoftBreaks(preserve func(offset int) bool) string {
+	w := htmlWriter{d: d, preserveSoftBreak: preserve}
 	w.blocks(0)
 	w.footnotes()
 	return w.b.String()
 }
 
 type htmlWriter struct {
-	d     *Document
-	b     strings.Builder
-	notes []string // footnote labels in the order of their first reference
+	d                 *Document
+	b                 strings.Builder
+	notes             []string // footnote labels in the order of their first reference
+	preserveSoftBreak func(offset int) bool
 }
 
 func (w *htmlWriter) cr() {
@@ -236,6 +243,9 @@ func (w *htmlWriter) inline(in []Inline, from, to int) {
 			// resolves them.
 			escapeHTML(&w.b, n.Text)
 		case SoftBreak:
+			if w.preserveSoftBreak != nil && w.preserveSoftBreak(n.Start) {
+				w.b.WriteString("<br />")
+			}
 			w.b.WriteString("\n")
 		case LineBreak:
 			w.b.WriteString("<br />\n")

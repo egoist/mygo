@@ -85,6 +85,8 @@ ui.List(c, &app.list, len(app.messages), func(i int) {
 
 视图中的文本是一个跨所有块的选区，如在浏览器中那样。复制会把选中的文本放到剪贴板，段落之间有空行，列表项各占一行，表格单元格以制表符分隔；它会以 HTML 格式复制，以便连同格式粘贴到[富文本编辑器](rich-text-editor.md)、邮件或文字处理软件中；也会以 Markdown 格式复制（`transfer.Markdown`）。上下文菜单中的 `Copy as Markdown`，以及 Shift+Cmd+C（Linux 和 Windows 上为 Shift+Ctrl+C），会复制选区的源文本，补全它截断的强调、代码和链接；没有选区时则复制整个文稿。回复流入时，文本会保持选区。
 
+将 `Options.PreserveSoftBreaks` 设为 true，文本中的单个换行就会显示为同一段落内的换行。此选项适用于 `View` 和 `Stream`，包括列表和块引用里的段落。空行仍然划分段落。复制为纯文本和 HTML 时会保留这些换行，Markdown 格式仍使用源文本。默认情况下，软换行显示为空格。
+
 `ShareSelection` 把选区交给视图周围的 `Selectable` 容器，例如跨越聊天各条消息的一个选区。
 
 ## 链接和图像

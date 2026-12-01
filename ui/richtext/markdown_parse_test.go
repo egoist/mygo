@@ -204,6 +204,30 @@ func TestPasteFromMarkdownView(t *testing.T) {
 	}
 }
 
+func TestPasteSoftBreakFromMarkdownView(t *testing.T) {
+	o := markdown.Options{PreserveSoftBreaks: true}
+	view := ui.NewTester(func(c *ui.Context) {
+		markdown.View(c, "**First**\nSecond", &o)
+	}, 500, 300)
+	r, ok := view.Find("First\nSecond")
+	if !ok {
+		t.Fatal("no Markdown text")
+	}
+	view.ClickAt(r.X+2, r.Y+r.H/4)
+	view.Command("selectAll")
+	view.Command("copy")
+
+	doc := NewDocument(Text{})
+	editor, _ := richTester(t, doc)
+	editor.SetClipboardData(view.ClipboardData())
+	editor.Key(ui.Cmd, ui.KeyV)
+	want := TextOf(
+		Paragraph{Runs: []Run{{Text: "First", Attributes: Attributes{Weight: 700}}}},
+		Paragraph{Runs: []Run{{Text: "Second"}}},
+	)
+	assertExactText(t, "pasted soft break", doc.Text(), want)
+}
+
 // assertExactText checks that got and want match in invariants, plain text,
 // paragraph styles, runs, and trailing end-of-paragraph attributes.
 func assertExactText(t *testing.T, name string, got, want Text) {

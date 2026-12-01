@@ -89,6 +89,8 @@ type spanBuilder struct {
 	cur   *piece
 	fade  func(src int) float32 // the opacity of text at a source offset, while revealing
 	style spanStyle
+
+	preserveSoftBreaks bool
 	// html is the stack of inline HTML tags open, as <b>.
 	html []string
 	// notes numbers footnotes by their definitions' order.
@@ -311,10 +313,12 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 		case parser.Text:
 			exact := n.End-n.Start == len(n.Text) && sb.d.Source()[n.Start:n.End] == n.Text
 			sb.addText(n, exact, sb.htmlStyle(s), link)
-		case parser.SoftBreak:
-			sb.add(" ", n.Start, n.End, false, s, link)
-		case parser.LineBreak:
-			sb.add("\n", n.Start, n.End, false, s, link)
+		case parser.SoftBreak, parser.LineBreak:
+			text := "\n"
+			if n.Kind == parser.SoftBreak && !sb.preserveSoftBreaks {
+				text = " "
+			}
+			sb.add(text, n.Start, n.End, false, s, link)
 		case parser.Mention, parser.Reference:
 			exact := n.End-n.Start == len(n.Text) && sb.d.Source()[n.Start:n.End] == n.Text
 			dest, ok := "", false
