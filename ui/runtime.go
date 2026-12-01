@@ -316,8 +316,9 @@ type engine struct {
 	trans map[uint64]*transition
 	// loose are the nodes of the elements that took a node of their own,
 	// another element of the pass having their key, and those of the
-	// elements that took the node their identity kept: they go back to
-	// the pool when the frame ends.
+	// elements that took the node their identity kept, and those kept as
+	// the element showed (readsAsShown): they go back to the pool at the
+	// end of the first frame in which nothing keeps them (finish).
 	loose []*node
 	// matches moves the elements of a Transition's Match, once one has
 	// one (match.go).
@@ -1502,6 +1503,25 @@ func (rt *engine) holdsNode(n *node) bool {
 		return true
 	}
 	return rt.matchesHolds(n)
+}
+
+// readsAsShown reports whether something reads the node n, which the
+// state st kept, as the element it was built for showed in the frame
+// before, after the element is built again: a transition whose Exit
+// copies it if the element goes, or a record the matcher kept
+// (matchRec.kept). The element built again for its identity is built in
+// another node, so that n stays as it showed. Both are of elements given
+// a Transition, which keep it in trec: the elements without one, most of
+// them, read no map.
+func (rt *engine) readsAsShown(st *state, n *node) bool {
+	r := st.trec
+	if r == nil {
+		return false
+	}
+	if r.elem == n && r.t.Exit != nil && rt.trans[n.id] == r {
+		return true
+	}
+	return rt.matches != nil && rt.matches.readsAsShown(n)
 }
 
 // keptAlive reports whether a state the frame did not build is in a page

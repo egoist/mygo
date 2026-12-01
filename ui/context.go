@@ -94,10 +94,21 @@ const allFree = 1<<chunkSize - 1
 // from the pool.
 func (c *context) take(st *state) *node {
 	var e *node
-	if st.node != nil {
+	if n := st.node; n != nil && c.rt.readsAsShown(st, n) {
+		// Something reads the node as the element showed in the frame
+		// before: a transition with an Exit, to copy it if the element
+		// goes (it goes though its identity is built again, when the
+		// element built in its place has no Transition), or the
+		// matcher, for the look of the element it noted. The node stays
+		// as it is, and goes back to the pool when nothing keeps it any
+		// more; the element takes a node from the pool.
+		st.node = nil
+		c.rt.loose = append(c.rt.loose, n)
+		e = c.pooled()
+	} else if n != nil {
 		// The node the state kept: the element comes back to it, which
 		// holds what the element built before.
-		e, st.node = st.node, nil
+		e, st.node = n, nil
 		c.clear(e)
 	} else {
 		// A node from the pool: it was cleared when it went back there.
@@ -260,13 +271,18 @@ func (c *context) reset(now time.Time, w, h float32) {
 // back to the pool. What still keeps one — a transition's copy going with
 // its Exit, the matcher's record of an element it noted — keeps it.
 func (c *context) finish() {
+	kept := c.rt.loose[:0]
 	for _, e := range c.rt.loose {
-		if !c.rt.holdsNode(e) {
+		if c.rt.holdsNode(e) {
+			// Still kept: it goes back to the pool at the end of a frame
+			// in which nothing keeps it any more.
+			kept = append(kept, e)
+		} else {
 			c.freeNode(e)
 		}
 	}
-	clear(c.rt.loose)
-	c.rt.loose = c.rt.loose[:0]
+	clear(c.rt.loose[len(kept):])
+	c.rt.loose = kept
 	c.trim()
 }
 
@@ -383,6 +399,10 @@ func (c *context) rekey(e *node, k any) *node {
 		// key is twice.
 		rt.duplicateKey(id, k)
 		e.key = k
+		if rt.insp.open {
+			// The inspector's tree shows the key it was given.
+			rt.insp.noteKey(e.id, k)
+		}
 		return e
 	}
 	rt.unlook(e.st)
@@ -1196,12 +1216,11 @@ func (rt *engine) buildState(e *node) {
 	rt.nbuilt++
 	if s.node != nil && s.node != e {
 		// The state kept another node, of the element that had this
-		// identity before: a transition keeps it, to copy it as its
-		// Exit says if the element goes, and takes the element's own
-		// from now on; either way the one it had goes back to the pool.
-		if r := rt.trans[s.id]; r != nil && r.elem == s.node {
-			r.elem = e
-		}
+		// identity before. A transition that keeps it copies it as its
+		// Exit says, if the element goes though its identity is built
+		// (the element built in its place has no Transition), and takes
+		// the element's own node if it is built with one (animateLayout);
+		// either way the one it had goes back to the pool.
 		if rt.holdsNode(s.node) {
 			// Something keeps the node: it goes back to the pool when
 			// nothing keeps it any more.

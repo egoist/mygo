@@ -38,6 +38,11 @@ type matcher interface {
 	// holds reports whether the matcher keeps the node n, as the element
 	// it noted showed.
 	holds(n *node) bool
+	// readsAsShown reports whether the matcher reads what the node n
+	// holds, as the element it noted showed in the frame before (a
+	// record it kept, matchRec.kept): the element built again for its
+	// identity takes another node, so that n stays as it showed.
+	readsAsShown(n *node) bool
 	// keeps reports whether the matcher keeps the node n, as the element
 	// it noted showed: the state that held it gives it up, and the
 	// matcher frees it when it forgets the element.
@@ -145,6 +150,17 @@ type matchRec struct {
 func (m *matches) holds(n *node) bool {
 	for _, rec := range m.matched {
 		if rec.node == n {
+			return true
+		}
+	}
+	return false
+}
+
+// readsAsShown reports whether a record the matcher kept (matchRec.kept)
+// is of the node n, whose look it reads as the element showed.
+func (m *matches) readsAsShown(n *node) bool {
+	for _, rec := range m.matched {
+		if rec.node == n && rec.kept {
 			return true
 		}
 	}
