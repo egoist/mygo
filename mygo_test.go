@@ -84,9 +84,15 @@ func TestMain(m *testing.M) {
 	App.SetName("MyGoTest")
 	// Keep running when tests close their windows.
 	App.OnWindowAllClosed(func() {})
-	App.WhenReady(func() {
-		go func() { os.Exit(m.Run()) }()
-	})
+	if ext := os.Getenv("MYGO_TEST_FILE_EXTENSION"); ext != "" {
+		App.SetFileExtensions(ext)
+		App.OnOpenFile(func(path string) { fmt.Println(path) })
+		whenLaunched(func() { os.Exit(0) })
+	} else {
+		App.WhenReady(func() {
+			go func() { os.Exit(m.Run()) }()
+		})
+	}
 	if err := App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -98,11 +104,17 @@ func testWindow(t *testing.T, opts WindowOptions) (*Window, *fake.Window) {
 	t.Helper()
 	w := NewWindow(opts)
 	t.Cleanup(w.Destroy)
-	wins := fb.Windows()
-	fw := wins[len(wins)-1]
+	fw := fakeWindow(w)
 	// Like a page loaded with LoadHTML.
 	onMain(func() { fw.H.NavigationCommitted("about:blank") })
 	return w, fw
+}
+
+// fakeWindow returns the fake native window of w. Not the backend's last
+// window: what a test before left running, as a document it had opened,
+// can create one at any time.
+func fakeWindow(w *Window) *fake.Window {
+	return onMainValue(func() *fake.Window { return w.native.(*fake.Window) })
 }
 
 // readyWindow is testWindow for a window whose page is loaded.
@@ -294,6 +306,21 @@ func TestInputRegion(t *testing.T) {
 	w.SetInputRegion(nil)
 	if got := region(); got != nil {
 		t.Errorf("region %v, want nil", got)
+	}
+}
+
+func TestWindowPosition(t *testing.T) {
+	_, fw := testWindow(t, WindowOptions{Position: &Point{}})
+	if o := fw.Opts; o.X != 0 || o.Y != 0 || o.Center {
+		t.Errorf("at %d,%d, centered %v; want 0,0 as given", o.X, o.Y, o.Center)
+	}
+	_, fw = testWindow(t, WindowOptions{X: 10, Y: 20, Position: &Point{X: 30, Y: 40}})
+	if o := fw.Opts; o.X != 30 || o.Y != 40 || o.Center {
+		t.Errorf("at %d,%d, centered %v; want Position over X and Y", o.X, o.Y, o.Center)
+	}
+	_, fw = testWindow(t, WindowOptions{})
+	if o := fw.Opts; !o.Center {
+		t.Error("the zero value is not centered")
 	}
 }
 
@@ -1477,7 +1504,12 @@ func TestEvalAfterQuit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"while stopping: " + errLoopStopped.Error() + "\n", "stopped: " + errDestroyed.Error() + "\n"} {
+	for _, want := range []string{
+		"while stopping: " + errLoopStopped.Error() + "\n",
+		"stopped: " + errDestroyed.Error() + "\n",
+		"capture while stopping: " + errLoopStopped.Error() + "\n",
+		"capture stopped: " + errDestroyed.Error() + "\n",
+	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
@@ -1496,6 +1528,8 @@ func evalAfterQuit() {
 		}
 		_, err := w.Page().Eval("1")
 		fmt.Printf("%s: %v\n", when, err)
+		_, err = w.CapturePage()
+		fmt.Printf("capture %s: %v\n", when, err)
 	}
 	fb.IgnoresQuit = true
 	stopGrace = 0

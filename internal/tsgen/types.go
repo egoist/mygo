@@ -44,8 +44,9 @@ func special(t reflect.Type) (string, bool) {
 	if implements(t, textMarshaler) || implements(t, textAppender) {
 		return "string", true
 	}
-	if (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) && t.Elem().Kind() == reflect.Uint8 {
-		// Byte slices and arrays are base64 strings.
+	if (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) && t.Elem() == reflect.TypeFor[byte]() {
+		// Byte slices and arrays are base64 strings, those of a named type
+		// of bytes are arrays.
 		return "string", true
 	}
 	return "", false
@@ -82,7 +83,7 @@ func validate(t reflect.Type, seen map[reflect.Type]bool) error {
 		return validate(t.Elem(), seen)
 	case reflect.Map:
 		k := t.Key()
-		if k.Kind() != reflect.String && !isNumber(k.Kind()) && !implements(k, textMarshaler) {
+		if k.Kind() != reflect.String && !isNumber(k.Kind()) && !implements(k, textMarshaler) && !implements(k, textAppender) {
 			return fmt.Errorf("map key type %s cannot be encoded as JSON", k)
 		}
 		return validate(t.Elem(), seen)

@@ -208,8 +208,8 @@ type engine struct {
 	// journal keeps the built values of the fields written after the
 	// build (journal.go).
 	journal journal
-	// built are the states the pass being built looked up (lookState), in
-	// the order it did, and nbuilt how many of states it built: endPass
+	// built are the states the pass being built built a node for
+	// (buildState), in the order it did, and nbuilt how many of them: endPass
 	// forgets the input of those alone, and prune looks for states to
 	// forget only when the pass built fewer than there are, so that what
 	// a frame costs after its view built follows what it built, not
@@ -349,6 +349,9 @@ type engine struct {
 	dirOverride uint8
 	dupKeys     map[uint64]bool
 	lateKeys    map[uint64]bool
+	// outsideRows are the elements that asked RowClicked or
+	// RowDoubleClicked outside a row, reported once each.
+	outsideRows map[uint64]bool
 	warnings    []string
 	// strict makes mistakes found while building panic, as duplicate keys
 	// do in a Tester.
@@ -415,6 +418,9 @@ type engine struct {
 	// value, which takes the press as it moves (dragMove), or 0.
 	pressDragger uint64
 	focused      uint64
+	// spacePressed is the focused button that Space holds down, which
+	// it clicks as it goes up (keySpacePress), or 0.
+	spacePressed uint64
 	// texts are selectable paragraphs in build order; selection spans those
 	// of one Selectable container (textselection.go).
 	texts        []*state
@@ -458,6 +464,9 @@ type engine struct {
 	toastPass    int
 	// mods are the modifiers of the last pointer event.
 	mods Modifiers
+	// keyHandled tells that the last key down went to a handler, which
+	// acted on it, rather than to the text input keeping it to type.
+	keyHandled bool
 
 	consumed bool
 	// animating is set as a frame builds when something moves, for another
@@ -795,8 +804,8 @@ func (rt *engine) runFrame() {
 	rt.repaintRate, rt.repaintFull, rt.untracked = 0, false, false
 	rt.routeKeys()
 	rt.glideWheels(now)
-	if touchFrame != nil {
-		touchFrame(rt, now)
+	if touch := touchFuncs.Load(); touch != nil {
+		touch.frame(rt, now)
 	}
 	rt.glideSnaps(now)
 	if d := rt.drag; d != nil {
@@ -926,13 +935,13 @@ func (rt *engine) runFrame() {
 	}
 	rt.stats.lap(phaseBuild)
 	rt.insp.lap(0)
-	if insetRoot != nil {
-		insetRoot(rt, root)
+	if touch := touchFuncs.Load(); touch != nil {
+		touch.insetRoot(rt, root)
 	}
 	layoutTree(root, appW, rt.insp.contentHeight(w, h))
 	rt.measureFit(root)
-	if extendScrolls != nil {
-		extendScrolls(rt, root, h)
+	if touch := touchFuncs.Load(); touch != nil {
+		touch.extendScrolls(rt, root, h)
 	}
 	if checkBuilt != nil {
 		checkBuilt(rt, builtLaidOut)
@@ -1716,8 +1725,8 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	var base scene.Affine
 	if e.parent != nil && e != e.c.overlay {
 		base = e.parent.world
-		if contentStretch != nil && e.parent.scrolls() {
-			base = contentStretch(base, e.parent)
+		if touch := touchFuncs.Load(); touch != nil && e.parent.scrolls() {
+			base = touch.contentStretch(base, e.parent)
 		}
 		e.world = base.Mul(e.world)
 	}
@@ -1741,6 +1750,9 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 		clip = rt.lift()
 	}
 	s.x, s.y, s.w, s.h = e.x, e.y, e.w, e.h
+	// Its own text cut, unless hidden; text inside it adds to it as it
+	// commits below.
+	s.truncated = e.kind == kindText && e.tl != nil && e.tl.Truncated && !rt.commitHidden
 	if e.parent != nil {
 		s.parent = e.parent.id
 	} else {
@@ -1752,10 +1764,7 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 		s.refresh, s.longPress = nil, false
 	}
 	s.rtl = e.rtl()
-	s.anchor = 0
-	if e.popover != nil {
-		s.anchor = e.popover.id
-	}
+	s.anchor = e.popover.id
 	if e.parent != nil && e.parent.st.flags&flagDisabled != 0 {
 		// Disabled with the element around it, which may have been
 		// disabled after building it, as a Fieldset.
@@ -1763,12 +1772,10 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	}
 	s.ignoreInput = e.ignoreInput || e.parent != nil && e.parent.st.ignoreInput
 	s.handleDoubleClick = e.handleDoubleClick
+	s.passClick = e.passClick
 	s.accessHidden = e.accessHidden || e.flags&flagInert != 0 || e.parent != nil && e.parent.st.accessHidden
 	s.accessDisabled = e.accessDisabled || e.parent != nil && e.parent.st.accessDisabled
-	s.activeDescendant = 0
-	if d := e.activeDescendant; d != nil {
-		s.activeDescendant = d.id
-	}
+	s.activeDescendant = e.activeDescendant.id
 	s.cursor, s.tip = e.cursor, e.tip
 	s.webView = e.webView
 	s.role, s.focusHighlights = e.role, e.focusHighlights
@@ -1799,8 +1806,8 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 		s.contentW, s.contentH = e.contentW, e.contentH
 		s.barInset = e.barInset
 		source := e
-		if e.barsFrom != nil {
-			source = e.barsFrom
+		if b := e.resolve(e.barsFrom); b != nil {
+			source = b
 		}
 		if source.hiddenScrollbars&hideAllScrollbars != 0 {
 			barFlags = 0
@@ -1876,7 +1883,7 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 		rt.hits = append(rt.hits, hit{s, Rect{e.x, e.y, e.w, e.h}, e.flags})
 	}
 	label := e.label
-	if f := e.nameFrom; f != nil && (label == "" || e.labelledBy && f.nameOf() != "") {
+	if f := e.resolve(e.nameFrom); f != nil && (label == "" || e.labelledBy && f.nameOf() != "") {
 		label = f.nameOf() // an input, named by its field or its label
 	}
 	if (label != "" || e.kind == kindText) && !invisible {
@@ -1914,8 +1921,12 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	// Sticky ones are in the flow for the focus, and paint among the
 	// absolute ones, where their hits go.
 	// A child with a z-index moves its hits to where it paints.
-	if e.zOrder && e != e.c.overlay && zCommit != nil {
-		zCommit(rt, e, clip, invisible)
+	var zo *zOrdering
+	if e.zOrder && e != e.c.overlay {
+		zo = zByZ.Load()
+	}
+	if zo != nil {
+		zo.commit(rt, e, clip, invisible)
 	} else {
 		var stuckBuf [4][2]int
 		stuck := stuckBuf[:0]
@@ -1941,6 +1952,12 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	}
 	if lifting {
 		rt.lift()
+	}
+	if s.truncated && e.parent != nil && e != e.c.overlay {
+		// Text cut inside the element, as a button's label, cuts its own
+		// (Truncated); an overlay's popups are no part of what they are
+		// attached to.
+		e.parent.st.truncated = true
 	}
 	e.setInk(vis)
 	if e.hidden {
