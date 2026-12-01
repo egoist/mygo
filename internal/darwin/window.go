@@ -996,6 +996,12 @@ func (w *window) SetContentBounds(r platform.Rect) {
 }
 
 func (w *window) ContentBounds() platform.Rect {
+	if w.popoverBackground != 0 && w.win != 0 {
+		// The popover's content view reaches into the arrow's region: the
+		// content is the view in its safe area.
+		inWindow := msgConvertRectView(w.view, sel("convertRect:toView:"), NSRect{Size: msgRect(w.view, sel("bounds")).Size}, 0)
+		return rectFromMac(msgRectToRect(w.win, sel("convertRectToScreen:"), inWindow))
+	}
 	frame := msgRect(w.win, sel("frame"))
 	return rectFromMac(msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame))
 }

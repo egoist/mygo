@@ -129,7 +129,7 @@ func (w *window) fitPopoverContent(size platform.Size) {
 		}
 		send(w.popoverBackground, "layoutSubtreeIfNeeded")
 		cur := msgSize(w.popover, sel("contentSize"))
-		safe := msgRect(send(w.popoverBackground, "safeAreaLayoutGuide"), sel("layoutFrame")).Size
+		safe := msgRect(w.popoverBackground, sel("safeAreaRect")).Size
 		if safe.Width > 0 && safe.Height > 0 {
 			want.Width += cur.Width - safe.Width
 			want.Height += cur.Height - safe.Height
