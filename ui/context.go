@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/internal/platform"
 	"hash/maphash"
 	"reflect"
 	"time"
@@ -69,6 +70,7 @@ type context struct {
 	// and dividers those drawing lines between their children.
 	transitions []transitionUse
 	dividers    []dividers
+	splits      []splitBuild
 	// childExits are the Exits that elements gave their children going
 	// in this frame (ChildExit).
 	childExits []childExit
@@ -140,6 +142,8 @@ func (c *context) reset(now time.Time, w, h float32) {
 	c.sortedUses = c.sortedUses[:0]
 	clear(c.dividers)
 	c.dividers = c.dividers[:0]
+	clear(c.splits)
+	c.splits = c.splits[:0]
 	clear(c.childExits)
 	c.childExits = c.childExits[:0]
 	c.router, c.routers, c.inert = nil, 0, false
@@ -149,6 +153,7 @@ func (c *context) reset(now time.Time, w, h float32) {
 	root.kind = kindBox
 	root.width, root.height = px(w), px(h)
 	root.st = c.rt.stateFor(root.id)
+	c.rt.buildState(root, false)
 	root.bg = c.theme.Background
 	root.ts = textStyle{set: setColor | setSize | setFamily, color: c.theme.Text, size: c.theme.FontSize, family: c.theme.Font}
 	if c.rt.lang != "" {
@@ -211,6 +216,20 @@ func trimArena(chunks [][]node, used, dirty int) [][]node {
 // overlayID is the ID of the layer of overlays.
 var overlayID = mix(1, 0x6f7665726c6179)
 
+// What an opener opens over the window is keyed under its id, as a menu's
+// panels are (mix(trigger.id, level+1)) and its point (mix(trigger.id,
+// 0)): a popover's panel and the backdrop taking the presses outside it, a
+// tooltip's tip, and the options of a combo box. Their kinds stay apart
+// from a menu's levels and from one another, so what one opener builds
+// never takes the identity, and the hover and the focus, of what another
+// built in its place (toast.go).
+const (
+	popoverPanelKey uint64 = 1<<56 + iota + 1
+	popoverBackdropKey
+	tooltipTipKey
+	optionsPanelKey
+)
+
 // overlayRoot returns the layer above the window's content that Overlay
 // builds into; the frame adds it to the root once the view returns.
 func (c *context) overlayRoot() *node {
@@ -222,8 +241,10 @@ func (c *context) overlayRoot() *node {
 		o.flags = flagAbsolute | flagPassThrough
 		o.dir = c.root.dir
 		o.inset = [4]length{px(0), px(0), px(0), px(0)}
+		o.insetSet = true
 		o.depth = 1
 		o.st = c.rt.stateFor(o.id)
+		c.rt.buildState(o, false)
 		c.overlay = o
 	}
 	return c.overlay
@@ -257,6 +278,7 @@ func (c *context) newElement(k kind) *node {
 	if keyed && built {
 		c.rt.duplicateKey(e.id, e.key)
 	}
+	c.rt.buildState(e, built)
 	if c.rt.insp.open && e.id == c.rt.insp.selected {
 		c.rt.insp.noteSource()
 	}
@@ -272,6 +294,9 @@ func (c *context) rekey(e *node, k any) {
 	}
 	id := keyedID(parent, k)
 	rt := c.rt
+	if e.stateRead {
+		rt.lateKey(id, k)
+	}
 	if id != e.id {
 		rt.unlook(e.st)
 	}
@@ -281,6 +306,7 @@ func (c *context) rekey(e *node, k any) {
 		rt.duplicateKey(id, k)
 	}
 	e.id, e.st, e.key = id, st, k
+	rt.buildState(e, built)
 	if rt.insp.open {
 		rt.insp.noteKey(id, k)
 		if id == rt.insp.selected {
@@ -419,6 +445,23 @@ func (e *node) theme() *Theme {
 // Size returns the size of the window's content in DIPs.
 func (c *context) Size() (width, height float32) { return c.w, c.h }
 
+// SafeArea returns how far in from each edge of the window what the system
+// draws covers it, in DIPs: a phone's bars, its cutout and the keyboard. The
+// window's root keeps its content inside them; what draws in the Overlay, as
+// a sheet, or under them, reads them here.
+func (c *context) SafeArea() (top, right, bottom, left float32) {
+	h, ok := c.rt.host.(interface{ insets() platform.Insets })
+	if !ok {
+		return 0, 0, 0, 0
+	}
+	in := h.insets()
+	z := float32(1)
+	if c.rt.zoomed() {
+		z = c.rt.contentZoom
+	}
+	return float32(in.Top) / z, float32(in.Right) / z, float32(in.Bottom) / z, float32(in.Left) / z
+}
+
 // TitleBar is the room the window controls take at the top of a window
 // with a hidden title bar, in DIPs: they sit in a band of Height along the
 // top edge, Left wide from the left edge and Right wide from the right,
@@ -508,7 +551,10 @@ func (c *context) Invalidate() { c.rt.host.invalidate() }
 // it, for something moving. Call it in every frame while it moves. A
 // drawing that moves while the layout stays asks with
 // Painter.AnimationFrame instead, whose frames do not build the view.
-func (c *context) AnimationFrame() { c.rt.animating = true }
+func (c *context) AnimationFrame() {
+	c.rt.animating = true
+	c.rt.frameAhead()
+}
 
 // DisableAnimations makes the values that animate in this frame
 // (AnimateTo, Animate, Spring), the element transitions and the pages of
@@ -644,6 +690,7 @@ func (c *context) ShortcutRepeated() bool { return c.rt.shortcutRepeat }
 // closed, and Close's error is ignored. Keep a value the element must not
 // close, as one the app shares, in the app's state.
 func coreLocal[T any](e *node, key any, init func() T) *T {
+	e.markStateRead()
 	v, made := keepLocal(e.st, key, init)
 	if made {
 		closeWithState(e.st, v)
@@ -665,6 +712,9 @@ func keepLocal[T any](st *state, key any, init func() T) (v *T, made bool) {
 	}
 	v = new(T)
 	*v = init()
+	if restoreLocal != nil {
+		restoreLocal(st, key, v)
+	}
 	st.locals[key] = v
 	return v, true
 }
@@ -693,6 +743,9 @@ type state struct {
 	// invisible tells that the element showed nothing in the last frame,
 	// wherever it was: invisible, inert or hidden (InViewMargin).
 	invisible bool
+	// truncated tells that MaxLines or SingleLine cut the element's text
+	// in the last frame, or text inside it (Truncated).
+	truncated bool
 	// view is what InView and its kin read, once an element asks for it
 	// (watchView), for the frame that rebuilds the view when it changes.
 	view *viewWatch
@@ -712,11 +765,17 @@ type state struct {
 	selfClip   Rect
 	selfRadius float32
 	id         uint64
-	seen       uint64
-	pass       int    // the pass of the frame that built it last
-	born       uint64 // the frame that first built the element
-	// lookedSeen and lookedPass are seen and pass before the last
-	// lookup (lookState), 0 for a state it created.
+	// seen and pass are the frame and pass whose node built it last
+	// (buildState): the state is alive while they are the engine's. node
+	// is that node's serial, which references to the element resolve to
+	// (elementRef), 0 while none of the pass stands for it: a number, so
+	// that the state keeps no node of the frame once it goes (#1281).
+	seen uint64
+	pass int    // the pass of the frame that built it last
+	born uint64 // the frame that first built the element: its incarnation
+	node uint32
+	// lookedSeen and lookedPass are seen and pass before the last build
+	// (buildState), 0 for a state it created.
 	lookedSeen uint64
 	lookedPass int
 	// lay is what the element's last layout was (layoutcache.go), and
@@ -747,6 +806,10 @@ type state struct {
 	// handleDoubleClick tells that the element, a DragWindow handle,
 	// takes its double click (WindowDoubleClicked).
 	handleDoubleClick bool
+	// passClick tells that the element, an EditableText outside a list,
+	// leaves the first click of a series to the interactive element
+	// around it, and takes the second, which makes its double click.
+	passClick bool
 	// activeDescendant is the element that has the keyboard focus while
 	// this one does (ActiveDescendant), 0 for none.
 	activeDescendant uint64
@@ -767,6 +830,9 @@ type state struct {
 	// paints into the layer at once rather than flat first (checkFlat).
 	effectLayer *Canvas
 	grouped     bool
+	// scales are the scales its text and its layer rasterized at, once a
+	// transform scaled them (glyphSpace, layerScale).
+	scales *scaleWatches
 	// ink is what the element and those inside it painted into its layer
 	// in frame inkFrame, in its own space, and lastInk what they painted
 	// in a frame before (keepInk): the layer of a frame holds lastInk, as
@@ -832,8 +898,21 @@ type state struct {
 	// scrollX and scrollY are float64, as the content a List scrolls
 	// may be taller than float32 counts to a fraction of a DIP.
 	scrollX, scrollY float64
-	contentW         float64
-	contentH         float64
+	// A finger past the content's ends: how far the content shows past
+	// them across and down (the sign says which end), how far the finger
+	// went, how fast it springs back, and until when its indicator shows.
+	over, overRaw, overV [2]float32
+	barsUntil            time.Time
+	// refresh is the pull to refresh of the container (PullToRefresh).
+	refresh      *RefreshState
+	refreshFired bool
+	// longPress says the element asks for long presses (LongPressed), and
+	// longPressed that a finger held it since the last frame.
+	longPress, longPressed bool
+	// fingersFrame is the frame that last asked for longPress or refresh.
+	fingersFrame uint64
+	contentW     float64
+	contentH     float64
 	// barInset is the element's ScrollbarInsets, and barStyle how its
 	// scroll bars look, its ScrollbarStyle with the theme's zero fields
 	// filled in.
@@ -928,6 +1007,9 @@ type state struct {
 	caret       Rect
 	takesText   bool
 	noIME       bool
+	// traits describe the element's text to on-screen keyboards, as this
+	// frame set them.
+	traits platform.TextTraits
 	// copyData is what a Selectable container's selection copies as
 	// (CopyData).
 	copyData func(parts []SelectedText) transfer.Data
@@ -949,13 +1031,49 @@ type shortcut struct {
 	key  Key
 }
 
+// elementRef names an element another refers to — its anchor, what names
+// it, describes or controls it — by its id plus the incarnation of its
+// state (born), so that it names that element alone: when its state is
+// pruned and another element takes the id, the reference resolves to
+// nothing, not to that element. Zero refers to none.
+type elementRef struct {
+	id   uint64
+	born uint64
+}
+
+// refTo is the reference to e from another element.
+func refTo(e *node) elementRef {
+	if e == nil {
+		return elementRef{}
+	}
+	return elementRef{id: e.id, born: e.st.born}
+}
+
+// resolve returns the node of the element r names, or nil while the
+// element it named is gone: no node of this pass stands for it, or its
+// state was pruned and another element took its id.
+func (e *node) resolve(r elementRef) *node {
+	if r.id == 0 {
+		return nil
+	}
+	rt := e.c.rt
+	s := rt.states[r.id]
+	if s == nil || s.born != r.born || s.seen != rt.frame || s.pass != rt.pass || s.node == 0 {
+		return nil
+	}
+	return rt.nodeAt(s.node - 1)
+}
+
 func (rt *engine) stateFor(id uint64) *state {
 	s, _ := rt.lookState(id)
 	return s
 }
 
-// lookState returns the state of the element id as stateFor does, and
-// whether the pass built an element with that ID already.
+// lookState returns the state of the element id, and whether a node
+// built with that id stamped it this pass already: a duplicate of a key
+// under the same parent. It only finds or makes the state; what makes
+// the state alive is a node built for it (buildState), which is what
+// prune reads.
 func (rt *engine) lookState(id uint64) (s *state, built bool) {
 	s = rt.states[id]
 	if s == nil {
@@ -969,21 +1087,36 @@ func (rt *engine) lookState(id uint64) (s *state, built bool) {
 			s = &state{id: id, born: rt.frame}
 		}
 		rt.states[id] = s
+		if restoreElement != nil {
+			s.rt = rt
+			restoreElement(rt, s)
+		}
 	} else {
 		built = s.seen == rt.frame && s.pass == rt.pass
 	}
+	s.rt = rt
+	return s, built
+}
+
+// buildState notes that a node e was built for its state this pass: the
+// state is alive until a pass builds another, references to the element
+// resolve to e (elementRef), and what the element drags and takes as it
+// builds goes anew. built tells that a node of this id was already built
+// this pass (a duplicate key), so that this one is not counted in
+// rt.built again.
+func (rt *engine) buildState(e *node, built bool) {
+	s := e.st
 	if !built {
 		rt.built = append(rt.built, s)
 		rt.nbuilt++
 	}
-	s.rt = rt
 	s.lookedSeen, s.lookedPass = s.seen, s.pass
 	s.seen, s.pass = rt.frame, rt.pass
+	s.node = uint32(e.serial)
 	s.hoverBuilt = false
 	// What the element drags and takes, as this pass asks.
 	s.dragValue, s.dragFn, s.accepts = nil, nil, nil
 	s.dataSource, s.dataTarget = nil, nil
-	return s, built
 }
 
 // unlook undoes the lookup of s by an element that Key gave another
@@ -996,10 +1129,13 @@ func (rt *engine) lookState(id uint64) (s *state, built bool) {
 func (rt *engine) unlook(s *state) {
 	if s.lookedSeen != 0 {
 		if s.lookedSeen != rt.frame || s.lookedPass != rt.pass {
-			// This lookup counted it built (lookState).
+			// This build counted it built (buildState).
 			rt.nbuilt--
 		}
 		s.seen, s.pass = s.lookedSeen, s.lookedPass
+		// No node of this pass stands for the element the lookup took
+		// the place of, which references resolve to (elementRef).
+		s.node = 0
 		return
 	}
 	rt.nbuilt--

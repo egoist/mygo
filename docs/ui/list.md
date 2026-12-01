@@ -75,6 +75,12 @@ behaves and to move it:
   for the next layout alone: call it in the frame a click opens a fold in
   the last message, and the line clicked stays under the pointer rather
   than following the end as the row grows.
+- `MoveAnimation`, with a `Key`, makes the rows glide to their places as
+  rows come, go or move around them, rather than jump there: the rows
+  below a row that went close its gap, those below rows that came open
+  theirs, and rows a `ScrollTo` in the same frame brings into view come
+  in with them, as new items sliding in at the top of a feed. Scrolling
+  moves the rows at once, as does a desktop asking for less motion.
 - `Header` names the rows heading sections: the header of the section at
   the top stays pinned there while its rows scroll under it, until the next
   header pushes it away. Give headers a background.
@@ -89,7 +95,8 @@ building the list.
 
 - `Selected` lets a click, or Up, Down, Home and End while the list has the
   keyboard focus (and Page Up and Page Down on Linux and Windows), choose a
-  row, which shows in the accent color; the list's `Changed` reports a new
+  row, which shows in the accent color while the list has the focus and
+  in gray otherwise ([below](#the-focus)); the list's `Changed` reports a new
   choice, and `Submitted` a double click or Enter. `-1` is no row chosen.
   With a `Key`, the choice follows its item as rows are added, removed or
   sorted, and becomes `-1` when its item leaves the rows. The list writes
@@ -121,6 +128,18 @@ if app.colRow >= 0 { // -1 once another table's columns replaced the chosen one
 When the same list shows another set of rows, as another table's, start
 its state afresh (`app.list = ui.ListState{}`) so that it forgets the item
 chosen before and the place it scrolled to.
+
+Rows chosen show in the accent, with `AccentText` on it. `ChosenColor` fills
+them with a color of your own and `ChosenText` colors what they hold, as a
+quiet gray in a file tree beside an editor, where the accent would be loud;
+an [outline](outline.md)'s arrows take `ChosenText` too. With `ChosenColor`
+alone, the rows keep the theme's `Text`. `ChosenColor` stays in a window not
+drawn as active, where the accent fades, and while the list does not have
+the focus, where the accent goes gray ([below](#the-focus)).
+
+```go
+app.list.ChosenColor = ui.Hex("#3a3a3c")
+```
 
 Files to choose several of, by their paths:
 
@@ -214,7 +233,11 @@ the choice report none, nor does a Shift- or Cmd-click extending it. A double
 click reports its first click with `RowClicked` and its second with
 `RowDoubleClicked`, as the systems' lists do. Assistive technology pressing
 the row reports it to the first element of the row asking, and in a list
-that does not choose its rows, asking makes the row take the click.
+that does not choose its rows, asking makes the row take the click. Outside
+the rows of a list or a table, no row takes a click for them to report:
+they report nothing there, which a `Tester` makes a panic where they were
+asked and an app logs once. `Clicked` and `DoubleClicked` are an element's
+own clicks there.
 
 ```go
 ui.List(c, &app.sidebar, len(app.pages), func(i int) {
@@ -259,8 +282,9 @@ In a list that chooses no rows, `Pressed` makes the row take the press.
 `ui.End` of the list, `ScrollIntoView(row)` scrolls as little as shows it,
 and `ScrollToEnd` scrolls to the end, rows not built yet included: the list
 scrolls as the frame is laid out, to where the row is once measured.
-`Visible` returns the first and last rows in view and `AtEnd` whether the
-end shows, to load more as the list nears the end of what was loaded.
+`Visible` returns the first and last rows in view in the last frame and
+`AtEnd` whether the end showed, for what the view shows, as a button to jump
+to the latest message.
 
 A chat:
 
@@ -278,6 +302,41 @@ ui.List(c, &app.chat, len(app.messages), func(i int) {
 	message(c, app.messages[i])
 }).Grow(1).Justify(ui.End)
 ```
+
+## Loading more
+
+A list paging in a long collection, from a database or the network, as the
+user nears the end of what was loaded, loads the next page in
+`EndReached`, rather than reading `Visible` as it builds: the list calls it
+once a frame is laid out in which the user's scrolling (the wheel, a
+touchpad, the scroll bar, the keys, a drag) brought the rows in view within
+`NearEnd` rows of the end (0 for the last row alone), with the last row in
+view. Start the load there, off the UI thread: the frame goes on with the
+rows it has, and those loaded show in the frames after.
+
+```go
+app.list.Key = func(i int) any { return app.chats[i].ID }
+app.list.NearEnd = 20
+app.list.EndReached = func(last int) {
+	if app.more && !app.loading {
+		app.loading = true
+		go app.loadPage(len(app.chats)) // appends the page on the UI thread
+	}
+}
+ui.List(c, &app.list, len(app.chats), func(i int) {
+	chatRow(c, app.chats[i])
+}).Grow(1)
+```
+
+It is called as the rows in view come near the end, not in every frame while
+they stay there. Once they left it, or the rows changed in number, as when a
+page was added, the user's next scroll near the end calls it again: a page
+arriving does not call it by itself, so a list never loads page after page
+on its own. Only the user's scrolling calls it: `ScrollTo`,
+`ScrollIntoView` and `ScrollToEnd` (a notification opening a message far
+down, say), the list showing first, being resized or built at another
+height, and rows sorted again do not. A list whose first page does not fill
+it cannot be scrolled, so load a first page taller than the list.
 
 ## Reordering
 
@@ -319,6 +378,21 @@ if paths, ok := ui.Drop[[]string](row); ok {
 Return nil for rows that do not drag. A list cannot both `Reorder` and
 `DragRows`.
 
+A copy of the row follows the pointer, and covers the row it is over. With
+`DragLabel`, a label naming what is dragged follows below and to the right
+of the pointer instead, leaving the row it would drop on readable, as in a
+tree of folders. Several rows dragged show their number on its corner.
+Return "" for rows that keep the copy:
+
+```go
+app.files.DragLabel = func(rows []int) string {
+	return app.names[rows[0]] // the first of them, with the number on its corner
+}
+```
+
+The label shows while the rows are dragged within the window; a drag
+leaving it with `DragData` shows the system's drag image.
+
 See [drag and drop](drag-and-drop.md).
 
 ## The focus
@@ -331,12 +405,29 @@ list is hidden:
 app.list.Handle.OnShortcut(c, ui.Cmd, ui.KeyK, app.openCurrentFile)
 ui.List(c.Key("files"), &app.list, len(app.files)).Grow(1).
     Rows(func(row ui.ListRow) {
-        text := ui.Text(row.Context, app.files[row.Index].Name).Padding(6, 12)
-        if row.Selected() && row.ListFocused() {
-            text.TextColor(c.Theme().Accent)
-        }
+        ui.Column(row.Context).Padding(6, 12).Children(func() {
+            ui.Text(row.Context, app.files[row.Index].Name)
+            dir := ui.Text(row.Context, app.files[row.Index].Dir).TextColor(c.Theme().TextMuted)
+            if row.Emphasized() {
+                dir.TextColor(c.Theme().AccentText)
+            }
+        })
     })
 ```
+
+Chosen rows show in the accent, with the accent's text color, only while
+the list or something in it has the focus, or a menu or popover opened from
+it does (a dialog takes the keys, and the list goes gray); in a list
+without it they show in the theme's `SurfacePressed`, a gray, with the
+text's own color, as AppKit's tables and the [sidebar](sidebar.md) do. With
+two lists on screen, as a history and the files of the commit chosen in it,
+the one the keys move is the one in the accent. Text given a color of its
+own follows `row.Emphasized()`, as above, to show on the accent; a Table's
+cells, an Outline's items and rows given to `List` as a function read
+`ListState.Emphasized(c)` with what tells them they are chosen.
+`KeepAccent` keeps the accent without the focus, for a list whose keys
+another control takes, as the results under a launcher's search field; a
+list with a `ChosenColor` keeps it.
 
 Call `app.list.Handle.Focus()` on the UI thread to request focus, or
 `Focus(c)` to select a window explicitly. `Focused(c)` reports focus on the

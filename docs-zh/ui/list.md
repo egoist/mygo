@@ -51,7 +51,7 @@ head.ScrollWith(list)
 
 ## 选择行
 
-- `Selected` 启用行选择：单击，或在列表具有键盘焦点时按 Up、Down、Home 和 End（Linux 和 Windows 上还有 Page Up 和 Page Down），即可选中一行，以强调色显示；列表的 `Changed` 报告选择变化，`Submitted` 报告双击或 Enter。`-1` 表示未选中任何行。有 `Key` 时，添加、移除或排序行后，选择仍跟随原条目；条目离开列表时则变为 `-1`。列表会在本次构建中立即写入该值，因此在列表之后构建的内容（例如读取所选行的详情面板）必须处理 `-1`，将其视为未选择。没有 `Key` 时，选择仍停留在原索引。
+- `Selected` 启用行选择：单击，或在列表具有键盘焦点时按 Up、Down、Home 和 End（Linux 和 Windows 上还有 Page Up 和 Page Down），即可选中一行，列表有焦点时以强调色显示，否则显示为灰色（[见下文](#焦点)）；列表的 `Changed` 报告选择变化，`Submitted` 报告双击或 Enter。`-1` 表示未选中任何行。有 `Key` 时，添加、移除或排序行后，选择仍跟随原条目；条目离开列表时则变为 `-1`。列表会在本次构建中立即写入该值，因此在列表之后构建的内容（例如读取所选行的详情面板）必须处理 `-1`，将其视为未选择。没有 `Key` 时，选择仍停留在原索引。
 - `Selection` 让用户选择多行，保存在一个 `ui.Selection[K]` 中，有 `Key` 时按条目的键，没有时按索引：点击选择一行，Cmd 点击（Linux 和 Windows 上 Ctrl 点击）添加一行或把它移出选择，Shift 点击，或按住 Shift 配合方向键，会选择从最后选中的那一行到当前行的范围；Cmd+A 全选。在 Linux 和 Windows 上，Ctrl 加方向键只移动而不选择，Ctrl+Space 添加或移除当前行。同时设置的 `Selected` 是最后选择的那一行。
 
 一个表格和它下方所选行的编辑器：
@@ -68,6 +68,12 @@ if app.colRow >= 0 { // -1 once another table's columns replaced the chosen one
 ```
 
 当同一个列表显示另一组行时，例如换成另一个表格的数据，应重新初始化状态（`app.list = ui.ListState{}`），清除原来的选择和滚动位置。
+
+选中的行以强调色显示，文字为 `AccentText`。`ChosenColor` 用你自己的颜色填充选中行，`ChosenText` 设置行内内容的颜色，例如编辑器旁的文件树用低调的灰色，避免强调色过于醒目；[大纲](outline.md)的箭头也使用 `ChosenText`。只设置 `ChosenColor` 时，行内保持主题的 `Text` 颜色。窗口未以活动状态绘制时强调色会变淡，列表没有焦点时强调色会变灰（见[下文](#焦点)），`ChosenColor` 则都保持不变。
+
+```go
+app.list.ChosenColor = ui.Hex("#3a3a3c")
+```
 
 按路径选择多个文件：
 
@@ -126,7 +132,7 @@ ui.List(c, &app.list, len(app.files), func(i int) {
 })
 ```
 
-`RowClicked` 以同样方式报告单击，适用于单击即执行操作的行，例如文件列表打开文件，或侧边栏打开页面，无需在行内放置按钮拦截点击：点击由行接收，因此按首字母定位、屏幕阅读器和 `Tester.Click` 都使用行的 `Label`。每次不带修饰键的鼠标主键单击都会报告，包括单击已选中的行，此时 `Changed` 不会报告变化。用方向键移动选择，或用 Shift、Cmd 单击扩展选择则不会报告。双击时，第一次点击由 `RowClicked` 报告，第二次由 `RowDoubleClicked` 报告，与系统列表一致。辅助技术激活行时，行内第一个查询 `RowClicked` 的元素会收到报告；在不启用行选择的列表中，查询该方法也会让行接收点击。
+`RowClicked` 以同样方式报告单击，适用于单击即执行操作的行，例如文件列表打开文件，或侧边栏打开页面，无需在行内放置按钮拦截点击：点击由行接收，因此按首字母定位、屏幕阅读器和 `Tester.Click` 都使用行的 `Label`。每次不带修饰键的鼠标主键单击都会报告，包括单击已选中的行，此时 `Changed` 不会报告变化。用方向键移动选择，或用 Shift、Cmd 单击扩展选择则不会报告。双击时，第一次点击由 `RowClicked` 报告，第二次由 `RowDoubleClicked` 报告，与系统列表一致。辅助技术激活行时，行内第一个查询 `RowClicked` 的元素会收到报告；在不启用行选择的列表中，查询该方法也会让行接收点击。在列表或表格的行之外，没有行接收点击，这两个方法什么也不会报告：`Tester` 会在调用处 panic，应用则记录一次日志。在那里请用元素自己的 `Clicked` 和 `DoubleClicked`。
 
 ```go
 ui.List(c, &app.sidebar, len(app.pages), func(i int) {
@@ -161,7 +167,7 @@ ui.List(c, &app.chats, len(app.items)).Grow(1).Rows(func(row ui.ListRow) {
 
 ## 滚动
 
-`ScrollTo(row, align)` 把一行显示在列表的 `ui.Start`、`ui.Center` 或 `ui.End` 处，`ScrollIntoView(row)` 以最少的滚动显示它，`ScrollToEnd` 则滚到末尾，包括尚未构建的行：列表会在布局这一帧时滚动到行测量后所在的位置。`Visible` 返回视口中的第一行和最后一行，`AtEnd` 说明末尾是否显示，用于在列表接近已加载内容的末尾时加载更多。
+`ScrollTo(row, align)` 把一行显示在列表的 `ui.Start`、`ui.Center` 或 `ui.End` 处，`ScrollIntoView(row)` 以最少的滚动显示它，`ScrollToEnd` 则滚到末尾，包括尚未构建的行：列表会在布局这一帧时滚动到行测量后所在的位置。`Visible` 返回上一帧视口中的第一行和最后一行，`AtEnd` 说明上一帧末尾是否显示，用于视图要显示的内容，比如一个跳到最新消息的按钮。
 
 一个聊天：
 
@@ -179,6 +185,26 @@ ui.List(c, &app.chat, len(app.messages), func(i int) {
 	message(c, app.messages[i])
 }).Grow(1).Justify(ui.End)
 ```
+
+## 加载更多
+
+从数据库或网络分页加载长集合的列表，在用户接近已加载内容的末尾时，应在 `EndReached` 中加载下一页，而不是在构建时读取 `Visible`：当某一帧布局完成、且用户的滚动（滚轮、触控板、滚动条、按键、拖动）让视口中的行进入距末尾 `NearEnd` 行以内（0 表示只有最后一行）时，列表会调用它，并传入视口中的最后一行。在回调中开始加载，并在 UI 线程之外进行：这一帧会继续使用已有的行，加载到的行会在之后的帧中显示。
+
+```go
+app.list.Key = func(i int) any { return app.chats[i].ID }
+app.list.NearEnd = 20
+app.list.EndReached = func(last int) {
+	if app.more && !app.loading {
+		app.loading = true
+		go app.loadPage(len(app.chats)) // appends the page on the UI thread
+	}
+}
+ui.List(c, &app.list, len(app.chats), func(i int) {
+	chatRow(c, app.chats[i])
+}).Grow(1)
+```
+
+它在视口中的行接近末尾时调用一次，而不是在行停留在那里时每帧都调用。行离开末尾附近之后，或行数发生变化（例如加入了一页）之后，要等用户再次滚动到末尾附近才会再次调用：新加入一页本身不会触发它，所以列表不会自己一页接一页地加载。只有用户的滚动会触发它：`ScrollTo`、`ScrollIntoView` 和 `ScrollToEnd`（比如通知打开了很靠下的一条消息）、列表首次显示、改变大小或以另一个高度重新构建，以及行重新排序都不会触发。第一页没有填满列表时，列表无法滚动，因此第一页应比列表更高。
 
 ## 重新排序
 
@@ -218,12 +244,17 @@ if paths, ok := ui.Drop[[]string](row); ok {
 app.list.Handle.OnShortcut(c, ui.Cmd, ui.KeyK, app.openCurrentFile)
 ui.List(c.Key("files"), &app.list, len(app.files)).Grow(1).
     Rows(func(row ui.ListRow) {
-        text := ui.Text(row.Context, app.files[row.Index].Name).Padding(6, 12)
-        if row.Selected() && row.ListFocused() {
-            text.TextColor(c.Theme().Accent)
-        }
+        ui.Column(row.Context).Padding(6, 12).Children(func() {
+            ui.Text(row.Context, app.files[row.Index].Name)
+            dir := ui.Text(row.Context, app.files[row.Index].Dir).TextColor(c.Theme().TextMuted)
+            if row.Emphasized() {
+                dir.TextColor(c.Theme().AccentText)
+            }
+        })
     })
 ```
+
+只有当列表或其中的内容具有焦点，或者从列表打开的菜单或弹出面板具有焦点时（对话框会接管按键，列表随之变灰），选中的行才以强调色及其文字颜色显示；列表没有焦点时，选中的行使用主题的 `SurfacePressed`（一种灰色）并保留文字本身的颜色，这与 AppKit 的表格和[侧边栏](sidebar.md)一致。屏幕上有两个列表时，例如提交历史和所选提交的文件列表，键盘操作的那个列表会以强调色显示。设置了自定义颜色的文字跟随 `row.Emphasized()`，如上例所示，以便在强调色上清晰可见；表格的单元格、大纲的条目，以及以函数形式交给 `List` 的行，则结合各自是否选中，读取 `ListState.Emphasized(c)`。`KeepAccent` 让列表没有焦点时也保持强调色，适用于由其他控件接收按键的列表，例如启动器搜索框下方的结果列表；设置了 `ChosenColor` 的列表也保持它。
 
 在 UI 线程上调用 `app.list.Handle.Focus()` 请求焦点，或用 `Focus(c)` 显式选择一个窗口。`Focused(c)` 报告焦点在列表上，`FocusWithin(c)` 则把它的后代也算在内。只有该句柄对应的控件存在且启用时，句柄的快捷键动作才会在构建之后运行。
 
