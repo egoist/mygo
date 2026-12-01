@@ -50,7 +50,8 @@ type Download struct {
 	state atomic.Uint32
 	// ctl holds the download's *downloadControls, which the first
 	// OnProgress, Pause, Resume or Cancel makes: a Value, so that the
-	// type of Download leads to none of their types.
+	// type of Download leads to none of their types. A scheme download's
+	// writer holds it too.
 	ctl atomic.Value
 }
 
@@ -60,21 +61,30 @@ const (
 	downloadServed
 )
 
-// downloadHooks is how what every download runs through (DownloadProgress,
-// DownloadFinished, a window's teardown, downloadWriter) reaches the
-// controls. The first OnProgress, Pause, Resume or Cancel sets it
-// (Download.controls), so apps that never call them don't link them.
+// downloadHooks is how what every app runs when a page downloads
+// (DownloadStarted, DownloadProgress, DownloadFinished, a window's
+// teardown, downloadWriter) reaches the listeners, the Download they get
+// and its controls. The first OnWillDownload or OnDownloadDone sets the
+// listeners' (listenDownloads), the first OnProgress, Pause, Resume or
+// Cancel the controls' (Download.controls): apps that never call them
+// link none of it.
 var downloadHooks atomic.Pointer[downloadHookFuncs]
 
 type downloadHookFuncs struct {
-	// progress tells the listeners of the window's download of url saved
-	// at path; ended returns how d ended, wrapping ErrDownloadCanceled
-	// when the app canceled it; stop lets the writers of the window's
-	// scheme downloads go, paused or not, as the window goes away. All
-	// run on the main thread.
+	// start, finish and closed are the listeners' (startHeardDownload,
+	// finishHeardDownload, closeHeardDownloads).
+	start  func(w *Window, url, suggested string, scheme bool) (string, *atomic.Value)
+	finish func(w *Window, url, path string, err error)
+	closed func(w *Window)
+
+	// The controls' hooks, nil until there are controls. progress tells
+	// the listeners of the window's download of url saved at path; ended
+	// returns how d ended, wrapping ErrDownloadCanceled when the app
+	// canceled it; stop lets the writer of a scheme download go, paused
+	// or not, as its window goes away. All run on the main thread.
 	progress func(w *Window, url, path string, received, total int64)
 	ended    func(d *Download, err error) error
-	stop     func(w *Window)
+	stop     func(d *Download)
 	// started runs once d registered (main thread): an OnProgress called
 	// before, from the OnWillDownload listener, has the engine watch it.
 	started func(d *Download)
@@ -89,10 +99,10 @@ type downloadHookFuncs struct {
 // controls makes d's controls, and tells whether d is a scheme download
 // and is running.
 func (d *Download) controls() (c *downloadControls, scheme, running bool) {
-	if downloadHooks.Load() == nil {
+	for old := downloadHooks.Load(); old == nil || old.progress == nil; old = downloadHooks.Load() {
 		hooks := &downloadHookFuncs{
 			progress: func(w *Window, url, path string, received, total int64) {
-				if _, d := w.download(url, path); d != nil {
+				if _, _, d := findDownload(w, url, path); d != nil {
 					if c := d.control(); c != nil {
 						c.received, c.total = received, total
 						fire(&c.onProgress)
@@ -105,11 +115,9 @@ func (d *Download) controls() (c *downloadControls, scheme, running bool) {
 				}
 				return err
 			},
-			stop: func(w *Window) {
-				for _, d := range w.downloads {
-					if c := d.control(); c != nil {
-						c.stop()
-					}
+			stop: func(d *Download) {
+				if c := d.control(); c != nil {
+					c.stop()
 				}
 			},
 			started: func(d *Download) {
@@ -120,8 +128,11 @@ func (d *Download) controls() (c *downloadControls, scheme, running bool) {
 				}
 			},
 		}
+		if old != nil {
+			hooks.start, hooks.finish, hooks.closed = old.start, old.finish, old.closed
+		}
 		schemeDownloadHooks(hooks)
-		downloadHooks.CompareAndSwap(nil, hooks)
+		downloadHooks.CompareAndSwap(old, hooks)
 	}
 	d.ctl.CompareAndSwap(nil, &downloadControls{})
 	state := d.state.Load()
@@ -258,92 +269,179 @@ func (c *downloadControls) stop() {
 // Downloads directory, and those of an untrusted page
 // (PageOptions.Untrusted) are canceled.
 func (p *Page) OnWillDownload(fn func(e *DownloadEvent)) (off func()) {
-	return p.w.onWillDownload.add(fn, false)
+	return p.w.listenDownloads().will.add(fn, false)
 }
 
 // OnDownloadDone is called when a download ended.
 func (p *Page) OnDownloadDone(fn func(d *Download)) (off func()) {
-	return p.w.onDownloadDone.add(fn, false)
+	return p.w.listenDownloads().done.add(fn, false)
 }
 
-// download returns the window's download of url saved at path, which
-// numbered names keep apart, or nil when none is running.
-func (w *Window) download(url, path string) (int, *Download) {
-	for i, d := range w.downloads {
-		if d.URL == url && d.Path == path {
-			return i, d
+// downloadEvents are a window's download listeners, which the first
+// OnWillDownload or OnDownloadDone makes, and the downloads they heard of
+// that have not ended (running, main thread). The window holds them in an
+// atomic.Value, so that its type leads to none of the download types.
+type downloadEvents struct {
+	will    listeners[func(*DownloadEvent)]
+	done    listeners[func(*Download)]
+	running []*Download
+}
+
+// listenDownloads returns w's download listeners, made on first use.
+func (w *Window) listenDownloads() *downloadEvents {
+	for old := downloadHooks.Load(); old == nil || old.start == nil; old = downloadHooks.Load() {
+		hooks := &downloadHookFuncs{}
+		if old != nil {
+			*hooks = *old
 		}
+		hooks.start, hooks.finish, hooks.closed = startHeardDownload, finishHeardDownload, closeHeardDownloads
+		downloadHooks.CompareAndSwap(old, hooks)
 	}
-	return -1, nil
+	w.downloadEvents.CompareAndSwap(nil, &downloadEvents{})
+	return w.downloadListeners()
+}
+
+// downloadListeners returns w's download listeners, nil when none were
+// ever added.
+func (w *Window) downloadListeners() *downloadEvents {
+	l, _ := w.downloadEvents.Load().(*downloadEvents)
+	return l
 }
 
 func (h *windowHandler) DownloadStarted(url, suggested string) string {
-	path, _ := h.startDownload(url, suggested, false)
+	path, _ := startDownload(h.w, url, suggested, false)
 	return path
 }
 
-// startDownload asks the listeners where to save a download, and
-// registers it, as a scheme download the core serves itself with scheme.
-func (h *windowHandler) startDownload(url, suggested string, scheme bool) (string, *Download) {
-	if h.w.untrusted && h.w.onWillDownload.len() == 0 {
+// startDownload returns where to save a download, "" to cancel it, and the
+// Value of its controls (Download.ctl), nil when nobody listens; scheme
+// tells that the core serves it itself (downloadWriter).
+func startDownload(w *Window, url, suggested string, scheme bool) (string, *atomic.Value) {
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.start != nil {
+		return hooks.start(w, url, suggested, scheme)
+	}
+	if w.untrusted {
 		return "", nil
 	}
-	name := filepath.Base(filepath.Clean("/" + strings.ReplaceAll(suggested, `\`, "/")))
-	if name == "/" || name == "." || name == "" {
-		name = "download"
+	return defaultDownloadPath(downloadName(suggested)), nil
+}
+
+// startHeardDownload is startDownload once an app listens: it asks the
+// listeners where to save the download, and registers it.
+func startHeardDownload(w *Window, url, suggested string, scheme bool) (string, *atomic.Value) {
+	l := w.downloadListeners()
+	if l == nil { // another window's page listens
+		if w.untrusted {
+			return "", nil
+		}
+		return defaultDownloadPath(downloadName(suggested)), nil
 	}
-	e := &DownloadEvent{URL: url, SuggestedName: name}
-	if dir, err := App.Path(PathDownloads); err == nil && os.MkdirAll(dir, 0o755) == nil {
-		e.Path = uniquePath(filepath.Join(dir, name))
+	if w.untrusted && l.will.len() == 0 {
+		return "", nil
 	}
-	d := &Download{URL: url, w: h.w}
+	name := downloadName(suggested)
+	e := &DownloadEvent{URL: url, SuggestedName: name, Path: defaultDownloadPath(name)}
+	d := &Download{URL: url, w: w}
 	e.Download = d
-	fire1(&h.w.onWillDownload, e)
+	fire1(&l.will, e)
 	if e.prevented || e.Path == "" {
 		return "", nil
 	}
 	d.Path = e.Path
-	h.w.downloads = append(h.w.downloads, d)
+	l.running = append(l.running, d)
 	state := uint32(downloadRunning)
 	if scheme {
 		state |= downloadServed
 	}
 	d.state.Store(state)
-	if hooks := downloadHooks.Load(); hooks != nil {
+	if hooks := downloadHooks.Load(); hooks.started != nil {
 		hooks.started(d)
 	}
-	return e.Path, d
+	return e.Path, &d.ctl
+}
+
+// downloadName is the file name of a download the page or the server
+// suggests, without directories.
+func downloadName(suggested string) string {
+	name := filepath.Base(filepath.Clean("/" + strings.ReplaceAll(suggested, `\`, "/")))
+	if name == "/" || name == "." || name == "" {
+		name = "download"
+	}
+	return name
+}
+
+// defaultDownloadPath is where a download of name goes without listeners:
+// the Downloads directory, numbered when a file has that name.
+func defaultDownloadPath(name string) string {
+	if dir, err := App.Path(PathDownloads); err == nil && os.MkdirAll(dir, 0o755) == nil {
+		return uniquePath(filepath.Join(dir, name))
+	}
+	return ""
+}
+
+// findDownload returns w's running download of url saved at path, which
+// numbered names keep apart, and its index in l.running; l is nil when
+// w's page never listened.
+func findDownload(w *Window, url, path string) (l *downloadEvents, i int, d *Download) {
+	if l = w.downloadListeners(); l != nil {
+		for i, d := range l.running {
+			if d.URL == url && d.Path == path {
+				return l, i, d
+			}
+		}
+	}
+	return l, -1, nil
 }
 
 func (h *windowHandler) DownloadProgress(url, path string, received, total int64) {
-	if hooks := downloadHooks.Load(); hooks != nil {
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.progress != nil {
 		hooks.progress(h.w, url, path, received, total)
 	}
 }
 
 func (h *windowHandler) DownloadFinished(url, path string, err error) {
-	i, d := h.w.download(url, path)
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.start != nil {
+		hooks.finish(h.w, url, path, err)
+	}
+}
+
+// finishHeardDownload tells the listeners how a download ended.
+func finishHeardDownload(w *Window, url, path string, err error) {
+	l, i, d := findDownload(w, url, path)
+	if l == nil {
+		return // another window's page listens
+	}
 	if d != nil {
-		last := len(h.w.downloads) - 1
-		h.w.downloads[i] = h.w.downloads[last]
-		h.w.downloads[last] = nil
-		h.w.downloads = h.w.downloads[:last]
+		last := len(l.running) - 1
+		l.running[i] = l.running[last]
+		l.running[last] = nil
+		l.running = l.running[:last]
 	} else {
-		d = &Download{URL: url, Path: path, w: h.w}
+		d = &Download{URL: url, Path: path, w: w}
 	}
 	d.state.Store(0)
-	if hooks := downloadHooks.Load(); hooks != nil {
+	if hooks := downloadHooks.Load(); hooks.ended != nil {
 		err = hooks.ended(d, err)
 	}
 	d.Err = err
-	fire1(&h.w.onDownloadDone, d)
+	fire1(&l.done, d)
 }
 
-// stopDownloads lets the writers of the window's scheme downloads go,
-// which a paused download holds: the window is going away.
+// stopDownloads lets the window's downloads go: it is going away.
 func (w *Window) stopDownloads() {
-	if hooks := downloadHooks.Load(); hooks != nil {
-		hooks.stop(w)
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.start != nil {
+		hooks.closed(w)
+	}
+}
+
+// closeHeardDownloads lets the writers of w's scheme downloads go, which
+// a paused one holds: w is going away.
+func closeHeardDownloads(w *Window) {
+	hooks := downloadHooks.Load()
+	if l := w.downloadListeners(); l != nil && hooks.stop != nil {
+		for _, d := range l.running {
+			hooks.stop(d)
+		}
 	}
 }
 

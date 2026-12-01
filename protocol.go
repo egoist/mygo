@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/schemehost"
@@ -446,7 +447,7 @@ func downloadScheme(h *windowHandler, rawURL string) {
 		}
 		return // canceled
 	}
-	if hooks := downloadHooks.Load(); hooks != nil && rw.err == nil {
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.write != nil && rw.ctl != nil && rw.err == nil {
 		rw.err = hooks.write(rw, true)
 	}
 	if err := rw.file.Close(); rw.err == nil {
@@ -470,7 +471,7 @@ type downloadWriter struct {
 	path     string
 	file     *os.File
 	err      error
-	dl       *Download
+	ctl      *atomic.Value // its Download's controls, nil when nobody listens
 	received int64
 }
 
@@ -494,7 +495,7 @@ func (d *downloadWriter) WriteHeader(status int) {
 			name = path.Base(u.Path)
 		}
 	}
-	onMain(func() { d.path, d.dl = d.h.startDownload(d.url, name, true) })
+	onMain(func() { d.path, d.ctl = startDownload(d.h.w, d.url, name, true) })
 	if d.path == "" {
 		return
 	}
@@ -506,7 +507,7 @@ func (d *downloadWriter) WriteHeader(status int) {
 
 func (d *downloadWriter) Write(b []byte) (int, error) {
 	d.WriteHeader(http.StatusOK)
-	if hooks := downloadHooks.Load(); hooks != nil && d.file != nil && d.err == nil {
+	if hooks := downloadHooks.Load(); hooks != nil && hooks.write != nil && d.ctl != nil && d.file != nil && d.err == nil {
 		d.err = hooks.write(d, false)
 	}
 	if d.file == nil || d.err != nil {
@@ -523,7 +524,7 @@ func (d *downloadWriter) Write(b []byte) (int, error) {
 // schemeDownloadHooks adds the hook of scheme downloads' writers.
 func schemeDownloadHooks(hooks *downloadHookFuncs) {
 	hooks.write = func(w *downloadWriter, final bool) error {
-		c := w.dl.control()
+		c, _ := w.ctl.Load().(*downloadControls)
 		if c == nil {
 			return nil
 		}
