@@ -486,6 +486,55 @@ func TestCheckErrors(t *testing.T) {
 	waitDone(t, done)
 }
 
+func TestErrorDetail(t *testing.T) {
+	var seen []error
+	h := newHarness(t, Options{ErrorDetail: func(err error) string {
+		seen = append(seen, err)
+		return "the update server is unreachable"
+	}})
+	h.result = func(context.Context) (*release, error) { return nil, errors.New("offline") }
+	done := h.begin(true)
+	s := h.shown()
+	v := waitView(t, s, "Update Error!")
+	if v.Detail != "the update server is unreachable" {
+		t.Errorf("detail %q", v.Detail)
+	}
+	s.Respond(v.Prompt, actionOK, false)
+	waitDone(t, done)
+	if len(seen) != 1 || seen[0].Error() != "offline" {
+		t.Errorf("the errors %v", seen)
+	}
+
+	h.result = func(context.Context) (*release, error) {
+		return newRelease("2.0.0", func(context.Context, func(int64, int64)) error {
+			return errors.New("bad signature")
+		}), nil
+	}
+	done = h.begin(true)
+	s = h.shown()
+	v = waitView(t, s, "A new version of")
+	s.Respond(v.Prompt, actionInstall, false)
+	v = waitView(t, s, "Update Error!")
+	if v.Detail != "the update server is unreachable" {
+		t.Errorf("detail %q", v.Detail)
+	}
+	s.Respond(v.Prompt, actionOK, false)
+	waitDone(t, done)
+}
+
+func TestErrorDetailHidden(t *testing.T) {
+	h := newHarness(t, Options{ErrorDetail: func(error) string { return "" }})
+	h.result = func(context.Context) (*release, error) { return nil, errors.New("offline") }
+	done := h.begin(true)
+	s := h.shown()
+	v := waitView(t, s, "Update Error!")
+	if v.Detail != "" {
+		t.Errorf("detail %q", v.Detail)
+	}
+	s.Respond(v.Prompt, actionOK, false)
+	waitDone(t, done)
+}
+
 func TestUnavailable(t *testing.T) {
 	h := newHarness(t, Options{})
 	enabled = func() bool { return false }
