@@ -259,7 +259,7 @@ func (ed *editor) autoPair(t string) bool {
 		ed.autoclosed = slices.DeleteFunc(ed.autoclosed, func(a autoclose) bool { return a.close == t && closers[a.at] })
 		ed.sels = sels
 		ed.reveal = max(ed.reveal, revealFit)
-	ed.keepScrollX = false
+		ed.keepScrollX = false
 		return true
 	}
 	var pair *BracketPair
