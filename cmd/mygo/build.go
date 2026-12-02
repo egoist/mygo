@@ -496,16 +496,21 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 // update files, which install.sh installs and updates from, and returns
 // their paths.
 func writeLinuxPackages(c *Config, stage, target, goarch string, installed []string) ([]string, error) {
+	// The Linux packages the app's own packages name in their manifests.
+	manifests, err := c.linuxManifests(goarch)
+	if err != nil {
+		return nil, err
+	}
 	var written []string
 	if _, ok := debArch[goarch]; ok && c.Linux.builds("deb") {
-		deb, err := writeDeb(c, stage, c.slug(), goarch, installed)
+		deb, err := writeDeb(c, stage, c.slug(), goarch, installed, manifests)
 		if err != nil {
 			return nil, err
 		}
 		written = append(written, deb)
 	}
 	if _, ok := rpmArch[goarch]; ok && c.Linux.builds("rpm") {
-		rpm, err := writeRpm(c, stage, c.slug(), goarch, installed)
+		rpm, err := writeRpm(c, stage, c.slug(), goarch, installed, manifests)
 		if err != nil {
 			return nil, err
 		}
@@ -520,7 +525,7 @@ func writeLinuxPackages(c *Config, stage, target, goarch string, installed []str
 	// has it.
 	if _, ok := archArch[goarch]; ok && c.Linux.builds("pkgbuild") {
 		archive := files[slices.IndexFunc(files, func(f string) bool { return strings.HasSuffix(f, ".tar.gz") })]
-		pkg, err := writePKGBUILD(c, stage, c.slug(), goarch, installed, archive)
+		pkg, err := writePKGBUILD(c, stage, c.slug(), goarch, installed, archive, manifests)
 		if err != nil {
 			return nil, err
 		}

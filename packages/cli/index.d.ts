@@ -445,7 +445,10 @@ export interface LinuxConfig {
   comment?: string;
   /** The categories of the desktop entry (default: `["Utility"]`). */
   categories?: string[];
-  /** Packages the app needs besides GTK and WebKitGTK, by package format or as Debian packages mapped to Arch Linux and RPM where MyGo knows them. */
+  /**
+   * Packages the app needs besides GTK and WebKitGTK, by package format or as Debian packages mapped to Arch Linux and RPM where MyGo knows them.
+   * The packages the app imports name the Linux packages they need in their manifests, which the build merges in.
+   */
   depends?: string[] | LinuxDepends;
   /**
    * `false` for an app that shows no web page, in a window or a `ui.WebView`,
