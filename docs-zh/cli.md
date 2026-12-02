@@ -133,6 +133,20 @@ mygo i18n check [dir]
 
 检查应用的[消息目录](i18n.md#检查消息目录)：它列出消息目录的错误，例如无法解析的消息或翻译中添加的参数，以及警告，例如缺少翻译，并在有错误时以状态 1 退出。
 
+## mygo vet
+
+`mygo vet [dir]` 先运行 Go vet，再检查原生 UI 构建值的生命周期。
+目录默认为当前目录。生命周期规则见 [UI 迁移指南](ui/migration.md)。
+
+编辑器和 CI 可用 `mygo vet -json [dir]` 将两项检查的结果汇总为 stdout 上的
+一个 JSON 对象。`schemaVersion` 为 `1`。`go` 是 `go vet -json` 的非空报告数组，
+按 Go 包 ID 和分析器名称分组。诊断、分析器错误和建议修复保留 Go 工具链的格式。
+`nativeUI` 数组的每一项包含 `package`、`file`、`line`、`column` 和 `message`。
+行号和列号从 1 开始计数，列号以字节为单位，与 Go 源码位置一致。
+
+检查通过时，两个数组均为空。检查完成但发现问题时，仍会输出完整报告，退出码为 1。
+检查无法完成时，命令以状态码 1 退出，错误写入 stderr，此时 stdout 无报告。
+
 ## mygo native
 
 与原生模块一样是实验性的：这些命令及其标志可能在任何发布版本中改变。这些命令用于[原生模块](native-modules.md)——用 Swift、Kotlin、Rust 或 Zig 实现的 Go 接口，按平台构建成一个库（在手机上随应用构建）——以及包用 `ffi` 绑定的 C 库（[自己绑定一个 C 库](native-modules.md#自己绑定-c-库)）。`[module dir]` 默认为当前目录。
