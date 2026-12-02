@@ -3,6 +3,7 @@ package markdown
 import (
 	"image"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -186,12 +187,18 @@ func TestHighContrastLinkUnderline(t *testing.T) {
 		t.Fatalf("no link in %q", tt.Texts())
 	}
 	under := ui.Rect{X: link.X, Y: link.Y + link.H*0.75, W: link.W, H: link.H * 0.5}
-	inkBelow := func() int { return tintedPixels(tt.Image(), under, ink) }
-	before := inkBelow()
+	initial := tt.Image()
+	before := tintedPixels(initial, under, ink)
+	drawsText := runtime.GOOS != "js" || tintedPixels(initial, link, ink) > 0
 	tt.SetPreferences(ui.Preferences{HighContrast: true})
-	if got := inkBelow(); got <= before {
-		t.Errorf("at rest, high contrast drew %d pixels under the link, %d before", got, before)
-	}
+	t.Run("underline pixels", func(t *testing.T) {
+		if !drawsText {
+			t.Skip("the headless WebAssembly text engine does not rasterize text")
+		}
+		if got := tintedPixels(tt.Image(), under, ink); got <= before {
+			t.Errorf("at rest, high contrast drew %d pixels under the link, %d before", got, before)
+		}
+	})
 	if got, ok := tt.Find("the guide"); !ok || got != link {
 		t.Errorf("link bounds in high contrast: %v, want %v", got, link)
 	}
