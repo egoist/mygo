@@ -127,6 +127,49 @@ func TestRouterSystemStack(t *testing.T) {
 	}
 }
 
+// A page that asks to hide the bar of tabs tells the surface so: the flag
+// goes with the screen of the page, past the window's own, which the bar
+// belongs to.
+func TestRouterSystemStackHideTabs(t *testing.T) {
+	enableTouch()
+	s := &stackHost{can: true, moves: true}
+	r := NewRouter("/")
+	r.SystemStack = true
+	tt := coreNewTester(func(c *context) {
+		r.coreView(c, func(rt *Route) {
+			switch {
+			case rt.Match("/"):
+				rt.Title("Home")
+			case rt.Match("/notes"):
+				rt.Title("Notes")
+				rt.HideTabs()
+			}
+			coreBox(c).Fill()
+		})
+	}, 400, 600)
+	tt.h.stack = s
+	tt.Frame()
+	r.Push("/notes")
+	tt.Frame()
+	last := s.stacks[len(s.stacks)-1]
+	if len(last) != 2 {
+		t.Fatalf("the stack holds %d screens, want 2", len(last))
+	}
+	if last[0].HideTabs {
+		t.Errorf("the window's own page hides the bar of tabs")
+	}
+	if !last[1].HideTabs {
+		t.Errorf("the page that asked does not hide the bar of tabs")
+	}
+	// Going back takes the flag away with the page.
+	r.Back()
+	tt.Frame()
+	last = s.stacks[len(s.stacks)-1]
+	if len(last) != 1 || last[0].HideTabs {
+		t.Errorf("back: stack %+v", last)
+	}
+}
+
 // Where the system shows the bar but leaves the pages to the content, as on
 // Android, the router slides them and takes the system's back gesture.
 func TestRouterSystemStackStill(t *testing.T) {

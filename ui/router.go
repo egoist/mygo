@@ -131,6 +131,9 @@ type routeEntry struct {
 	// Route.View takes, -1 for other pages and those not built yet.
 	layouts []int
 	title   string
+	// hideTabs tells that the bar of tabs hides while the entry's page
+	// shows, as UIKit's hidesBottomBarWhenPushed.
+	hideTabs bool
 	// key tells the entry's screen apart in a system's stack, 0 until it
 	// shows in one (Router.entryKey).
 	key uint64
@@ -523,6 +526,15 @@ func (r *Route) Query(name string) string { return queryOf(r.entry.loc, name) }
 // BackButton and ForwardButton list it. Inside a layout, the title of the
 // page inside names the entry of the history.
 func (r *Route) Title(title string) { r.entry.title = title }
+
+// HideTabs hides the bar of tabs while the page shows, as UIKit's
+// hidesBottomBarWhenPushed: on a phone, in a bar of tabs, the bar goes away
+// while the page shows, and comes back when the router goes back to a page
+// that does not hide it. It has no effect on desktops, which have no bar of
+// tabs, nor on a router without SystemStack, whose pages the content shows
+// itself. The router's first page shows in the window itself, which the bar
+// of tabs belongs to: it does not hide it.
+func (r *Route) HideTabs() { r.entry.hideTabs = true }
 
 // Page returns the element holding the page, a column filling the router,
 // for its style.
