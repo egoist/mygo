@@ -47,13 +47,39 @@ func (l *Layout) EnablePaddedCarets() {
 		return
 	}
 	l.caretPadding = func(line *Line, at, next int) (left, right float32) {
+		b := lineBox{spans, line.Start, line.End, line.RTL}
 		g := line.Glyphs[at]
 		k := spanIndex(spans, g.Cluster)
-		if at == 0 || spanIndex(spans, line.Glyphs[at-1].Cluster) != k {
-			left = padSide(spans, k, true, g.RTL)
+		if at == 0 {
+			left = b.pad(k, true, g.RTL)
+		} else if j := spanIndex(spans, line.Glyphs[at-1].Cluster); j != k && !joined(spans, j, k) {
+			left = b.pad(k, true, g.RTL)
 		}
-		if next == len(line.Glyphs) || spanIndex(spans, line.Glyphs[next].Cluster) != k {
-			right = padSide(spans, k, false, g.RTL)
+		if next == len(line.Glyphs) {
+			right = b.pad(k, false, g.RTL)
+		} else if j := spanIndex(spans, line.Glyphs[next].Cluster); j != k && !joined(spans, k, j) {
+			right = b.pad(k, false, g.RTL)
+		}
+		if k < len(spans) && spans[k].Slice {
+			// A box's padding is its start's and end's: the caret at the
+			// cluster's edge has it only when it is that caret, which a
+			// right-to-left cluster at the box's end in left-to-right text
+			// is not.
+			first, last := boxRunes(spans, k)
+			start, end := spanStart(spans, first), spans[last].End
+			atLeft, atRight := g.Cluster, g.Cluster+g.Runes
+			if g.RTL {
+				atLeft, atRight = atRight, atLeft
+			}
+			if line.RTL {
+				start, end = end, start
+			}
+			if atLeft != start {
+				left = 0
+			}
+			if atRight != end {
+				right = 0
+			}
 		}
 		return
 	}

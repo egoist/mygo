@@ -686,10 +686,19 @@ func (p *Painter) borders(w [4]float32) [4]float32 {
 
 // fill paints a rounded rectangle with a solid border of bw DIPs.
 func (p *Painter) fill(r Rect, radius [4]float32, bg Color, bw float32, bc Color) {
+	p.fillSides(r, radius, bg, [4]float32{bw, bw, bw, bw}, bc)
+}
+
+// fillSides is fill with a border of its own width on each side: the top,
+// right, bottom and left, none where it is 0.
+func (p *Painter) fillSides(r Rect, radius [4]float32, bg Color, bw [4]float32, bc Color) {
 	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners, Color: bg.scene(), BorderColor: bc.scene(), Opacity: p.opacity}
 	var drawn Color // the border's, if any
-	if bw > 0 {
-		op.Border = p.borders([4]float32{bw, bw, bw, bw})
+	if bw[0] > 0 || bw[1] > 0 || bw[2] > 0 || bw[3] > 0 {
+		for i := range bw {
+			bw[i] = max(bw[i], 0)
+		}
+		op.Border = p.borders(bw)
 		drawn = bc
 	}
 	op.Wide = p.wide(bg, Color{}, drawn)

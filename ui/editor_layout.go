@@ -306,14 +306,21 @@ func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (s
 		styles = make([]text.Span, 0, 2*reach+1)
 	}
 	at := 0
-	add := func(from, to int, r TextRange) {
+	// add adds the run of r from from to to, which carries r's box on past
+	// its start or end when openStart or openEnd: one box, padded only at
+	// its ends (text.Span.Slice).
+	add := func(from, to int, r TextRange, openStart, openEnd bool) {
 		if from > at {
 			styles = append(styles, text.Span{End: from})
 			if paint {
 				spans = append(spans, Span{})
 			}
 		}
-		styles = append(styles, text.Span{End: to, Weight: r.Weight, PaddingX: max(r.PaddingX, 0)})
+		style := text.Span{End: to, Weight: r.Weight, PaddingX: max(r.PaddingX, 0)}
+		if r.box != 0 {
+			style.Slice, style.OpenStart, style.OpenEnd = true, openStart, openEnd
+		}
+		styles = append(styles, style)
 		if paint {
 			spans = append(spans, Span{
 				Color: r.Color, Weight: r.Weight, Background: r.Background, Radius: r.Radius, PaddingX: r.PaddingX,
@@ -323,7 +330,7 @@ func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (s
 		at = to
 	}
 	shapes, paints := false, false
-	for _, r := range ranges[:reach] {
+	for k, r := range ranges[:reach] {
 		if r.Start >= end {
 			break
 		}
@@ -331,11 +338,21 @@ func (ed *editor) styleRanges(ranges []TextRange, start, end int, paint bool) (s
 		if from >= to {
 			continue
 		}
+		// The box goes on before start or after end, on the lines of the
+		// paragraphs around, and into the runs of the box beside.
+		openStart := from > r.Start || r.joined
+		openEnd := to < r.End || k+1 < len(ranges) && ranges[k+1].joined && ranges[k+1].Start == r.End
 		if from < caret && caret < to {
-			add(local(from, true), local(caret, false), r)
-			add(local(caret, true), local(to, false), r)
+			add(local(from, true), local(caret, false), r, openStart, true)
+			if r.box != 0 {
+				// A composition inside a box is in it, unstyled otherwise.
+				in := TextRange{Background: r.Background, Radius: r.Radius, PaddingX: r.PaddingX,
+					BorderWidth: r.BorderWidth, BorderColor: r.BorderColor, box: r.box}
+				add(local(caret, false), local(caret, true), in, true, true)
+			}
+			add(local(caret, true), local(to, false), r, true, openEnd)
 		} else {
-			add(local(from, true), local(to, false), r)
+			add(local(from, true), local(to, false), r, openStart, openEnd)
 		}
 		shapes = shapes || r.Weight > 0 || r.PaddingX > 0
 		paints = paints || r.Color.A > 0 || r.Background.A > 0 || r.BorderWidth > 0 && r.BorderColor.A > 0

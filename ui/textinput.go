@@ -646,9 +646,17 @@ type TextRange struct {
 	// BorderWidth strokes the inside edge in DIPs with BorderColor.
 	BorderWidth float32
 	BorderColor Color
-	// PaddingX adds room in DIPs to either side of each line's part of
-	// the range, as Span.PaddingX does.
+	// PaddingX adds room in DIPs before the range's first rune and after
+	// its last, inside its box, as CSS's inline boxes with
+	// box-decoration-break: slice: where a line breaks inside the range,
+	// its box goes on to the next line with no padding or border there.
 	PaddingX float32
+
+	// box is the given range, counted from 1, whose box a run of
+	// sortRanges draws: runs of one range's box draw one box. joined is
+	// set where it carries the box of the run before it on.
+	box    int
+	joined bool
 }
 
 func (r TextRange) hasBox() bool {
@@ -659,11 +667,13 @@ func (r TextRange) hasBox() bool {
 // it. Ranges may overlap and nest, as the attributes of an attributed
 // string do: where they do, each of Color and Weight is that of the last
 // range given that sets it. The box (background, border, radius and
-// padding) comes from the last range with a fill, border or padding.
-// Each resulting run draws its own box on each line it covers. They
-// follow the text as it is: an app that finds them in the text finds them
-// again as it changes. A password shows none, and an input method's
-// composition shows unstyled between them.
+// padding) comes from the last range with a fill, border or padding, and
+// each range draws its box as one, whatever colors and weights other
+// ranges give its runes, as a CSS inline box with box-decoration-break:
+// slice; ranges side by side draw a box each. They follow the text as it
+// is: an app that finds them in the text finds them again as it changes.
+// A password shows none. An input method's composition shows unstyled
+// between them, or inside a box when it is inside the box's range.
 func (e *node) TextRanges(ranges ...TextRange) *node {
 	ed := e.st.editor
 	if ed == nil || e.flags&flagEditable == 0 {
@@ -710,7 +720,6 @@ func (ed *editor) sortRanges() {
 	m.all, m.colors, m.weights = m.all[:0], m.colors[:0], m.weights[:0]
 	m.boxes = m.boxes[:0]
 	out, next := ed.ranges[:0], 0
-	lastBox := -1
 	for k := 0; k+1 < len(points); k++ {
 		from, to := points[k], points[k+1]
 		for ; next < len(starts) && given[starts[next]].Start <= from; next++ {
@@ -736,22 +745,20 @@ func (ed *editor) sortRanges() {
 		if i, ok := m.weights.top(given, from); ok {
 			r.Weight = given[i].Weight
 		}
-		box := -1
 		if i, ok := m.boxes.top(given, from); ok {
-			box = i
 			b := given[i]
 			r.Background, r.Radius, r.PaddingX = b.Background, b.Radius, b.PaddingX
 			r.BorderWidth, r.BorderColor = b.BorderWidth, b.BorderColor
+			r.box = i + 1
 		}
-		if n := len(out); n > 0 && box == lastBox {
-			prev := &out[n-1]
-			if prev.End == from && prev.Color == r.Color && prev.Weight == r.Weight {
-				prev.End = to
+		if n := len(out); n > 0 && out[n-1].End == from && out[n-1].box == r.box {
+			if prev := &out[n-1]; prev.Color == r.Color && prev.Weight == r.Weight {
+				prev.End = to // a run as one, as an attributed string's
 				continue
 			}
+			r.joined = r.box != 0 // another run of the same box
 		}
 		out = append(out, r)
-		lastBox = box
 	}
 	m.given, m.points, m.starts = given[:0], points[:0], starts[:0]
 	ed.ranges, ed.apart = out, true

@@ -98,9 +98,9 @@ func TestSortRangesKeepsBoxBoundaries(t *testing.T) {
 	ed := &editor{ranges: given}
 	ed.sortRanges()
 	want := []TextRange{
-		{Start: 0, End: 2, Color: ink, Background: fill, PaddingX: 4},
-		{Start: 2, End: 3, Color: ink, Background: fill, PaddingX: 4},
-		{Start: 3, End: 4, Color: ink, PaddingX: 6},
+		{Start: 0, End: 2, Color: ink, Background: fill, PaddingX: 4, box: 1},
+		{Start: 2, End: 3, Color: ink, Background: fill, PaddingX: 4, box: 2},
+		{Start: 3, End: 4, Color: ink, PaddingX: 6, box: 4},
 	}
 	if !slices.Equal(ed.ranges, want) {
 		t.Errorf("merged to %v, want %v", ed.ranges, want)

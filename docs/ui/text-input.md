@@ -123,13 +123,19 @@ in.TextRanges(
 
 `Background`, `Radius`, `BorderWidth`, `BorderColor` and `PaddingX` style
 an inline box. Where ranges overlap, the box comes from the last range
-that supplies a visible fill, a visible border or positive padding. Each
-resulting run draws its box on each line it covers. Horizontal padding
-takes room when the line wraps and is included in the caret and selection
-geometry. Editing and copying use the same text you bound to the input.
+that supplies a visible fill, a visible border or positive padding. A
+range draws its box as one, as CSS draws an inline box with
+`box-decoration-break: slice`: other ranges coloring or weighting runes
+inside it don't split it, its padding, border and rounded corners are only
+at its start and end, and where a line or paragraph breaks inside it, it
+goes on to the next line, open on that side. Ranges side by side draw a
+box each. Horizontal padding takes room when the line wraps and is
+included in the caret and selection geometry. Editing and copying use the
+same text you bound to the input.
 
 A password shows none. While an input method composes, its text sits
-unstyled at the caret and the ranges keep their style around it.
+unstyled at the caret and the ranges keep their style around it; inside a
+range's box, it shows in the box.
 
 A text area is at least a few lines high and grows with its text; given a
 height, it scrolls within it, with the wheel and a scroll bar, and keeps
