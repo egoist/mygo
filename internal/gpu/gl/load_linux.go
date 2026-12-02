@@ -25,13 +25,16 @@ var (
 
 func load() error {
 	loadOnce.Do(func() {
-		if hasHostContext() {
-			errLoad = loadHost()
+		contextMu.Lock()
+		h := hostCtx.Load()
+		if h == nil {
+			loadedNative = true
+		}
+		contextMu.Unlock()
+		if h != nil {
+			errLoad = h.load()
 			return
 		}
-		contextMu.Lock()
-		loadedNative = true
-		contextMu.Unlock()
 		lib, err := purego.Dlopen("libepoxy.so.0", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
 			errLoad = fmt.Errorf("gl: cannot load libepoxy: %w", err)
@@ -203,8 +206,8 @@ func direct(lib uintptr) {
 // currentContext returns EGL's current context, which the renderer was
 // made in.
 func currentContext() uintptr {
-	if hasHostContext() {
-		return hostCurrentContext()
+	if h := hostCtx.Load(); h != nil {
+		return h.currentContext()
 	}
 	if eglCurrentContext == nil {
 		return 0
@@ -215,16 +218,16 @@ func currentContext() uintptr {
 // contextVersion returns the version of the current context, major × 10 +
 // minor, and whether it is OpenGL ES.
 func contextVersion() (version int32, es bool) {
-	if hasHostContext() {
-		return hostContextVersion()
+	if h := hostCtx.Load(); h != nil {
+		return h.contextVersion()
 	}
 	return epoxyGLVersion(), !epoxyIsDesktopGL()
 }
 
 // hasExtension reports whether the current context has an extension.
 func hasExtension(name string) bool {
-	if hasHostContext() {
-		return hostHasExtension(name)
+	if h := hostCtx.Load(); h != nil {
+		return h.hasExtension(name)
 	}
 	return epoxyHasExtension(name)
 }

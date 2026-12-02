@@ -1,3 +1,5 @@
+//go:build js || darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
+
 // Package gl draws scenes with OpenGL 3.3, OpenGL ES 3.0 or WebGL 2 into
 // the framebuffer bound when Render is called: a canvas's (package web),
 // an Android window's surface, or, in tests on Linux, an offscreen
@@ -672,7 +674,10 @@ func (r *Renderer) elementTexture(img *scene.Image, s *scene.Surface) uintptr {
 	if texture := r.videoTexture(img, s); texture != 0 {
 		return texture
 	}
-	return r.fallbackElementTexture(img, s)
+	if r.colorOut != nil {
+		return r.colorOut.fallbackElementTexture(img, s)
+	}
+	return r.uploadedElementTexture(img, s)
 }
 
 func (r *Renderer) uploadedElementTexture(img *scene.Image, s *scene.Surface) uintptr {
@@ -719,21 +724,29 @@ func (r *Renderer) chromaTexture(img *scene.Image) uintptr {
 
 // Render draws s into the bound framebuffer, which is s.Width×s.Height
 // device pixels.
-func (r *Renderer) Render(s *scene.Scene) (err error) {
-	if r.video != nil || r.colorOut != nil || videoSamplerFactory.Load() != nil {
-		defer func() {
-			if r.frameErr != nil {
-				err = errors.Join(err, r.frameErr)
-				r.frameErr = nil
-			}
-			if r.video != nil {
-				err = r.video.endFrame(err)
-			}
-			if err != nil {
-				r.Invalidate()
-			}
-		}()
+func (r *Renderer) Render(s *scene.Scene) error {
+	err := r.render(s)
+	if r.video != nil || r.colorOut != nil || r.frameErr != nil || (err != nil && videoSamplerFactory.Load() != nil) {
+		err = finishRender(r, err)
 	}
+	return err
+}
+
+func finishRender(r *Renderer, err error) error {
+	if r.frameErr != nil {
+		err = errors.Join(err, r.frameErr)
+		r.frameErr = nil
+	}
+	if r.video != nil {
+		err = r.video.endFrame(err)
+	}
+	if err != nil {
+		r.Invalidate()
+	}
+	return err
+}
+
+func (r *Renderer) render(s *scene.Scene) error {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil
 	}
@@ -892,7 +905,7 @@ func (r *Renderer) drawCanvas(c *scene.Image) error {
 			delete(r.canvasTex, t.tex)
 			glDeleteTextures(1, &t.tex)
 		}
-		t.tex, t.w, t.h = r.newRenderTexture(c.W, c.H), c.W, c.H
+		t.tex, t.w, t.h = newRenderTexture(r, c.W, c.H), c.W, c.H
 		r.canvasTex[t.tex] = true
 		if t.fb == 0 {
 			glGenFramebuffers(1, &t.fb)
@@ -966,7 +979,9 @@ func (r *Renderer) buildScene(s *scene.Scene, b *gpu.Builder) (*scene.Scene, err
 		// frame, as the Differ finds it (gpu.Builder.Differ).
 		b.Differ = &r.diff
 	}
-	r.prepareWideBuilder(b)
+	if r.colorOut != nil {
+		r.colorOut.prepareWideBuilder(b)
+	}
 	b.BlurredImage, b.Chroma = r.blurImage, r.chromaTexture
 	s = b.Build(s, r.imageTexture)
 	b.BlurredImage, b.Chroma = nil, nil
@@ -1071,7 +1086,9 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, part *gpu.Part) err
 				glUniform2f(r.effects[bt.Effect].uSize, float32(s.Width), float32(s.Height))
 			}
 		}
-		r.bindWide(program)
+		if r.colorOut != nil {
+			r.colorOut.bindWide(program)
+		}
 		if r.bindVideo(bt.Image, want, s.Width, s.Height) {
 			bound = bt.Image
 		} else if bt.Image != 0 && bt.Image != bound {
@@ -1220,7 +1237,7 @@ func (r *Renderer) blurImage(img *scene.Image, bk scene.Backdrop) uintptr {
 	defer glBindFramebuffer(glFramebuffer, uint32(fb))
 	for i := range r.blurTmp {
 		if t := &r.blurTmp[i]; t.w < w || t.h < h {
-			if r.fitRenderTarget(t, max(w, t.w), max(h, t.h)) != nil {
+			if fitRenderTarget(r, t, max(w, t.w), max(h, t.h)) != nil {
 				return 0
 			}
 		}
@@ -1230,7 +1247,7 @@ func (r *Renderer) blurImage(img *scene.Image, bk scene.Backdrop) uintptr {
 	}
 	out := &r.blurred[r.used]
 	r.used++
-	if r.fitRenderTarget(out, w, h) != nil {
+	if fitRenderTarget(r, out, w, h) != nil {
 		return 0
 	}
 	glDisable(glBlend)
@@ -1276,7 +1293,9 @@ func (r *Renderer) passInto(t *target, w, h int) {
 // unit 2, the images', active.
 func (r *Renderer) bindState(s *scene.Scene) {
 	glUseProgram(r.program)
-	r.bindWide(r.program)
+	if r.colorOut != nil {
+		r.colorOut.bindWide(r.program)
+	}
 	glUniform2f(r.uSize, float32(s.Width), float32(s.Height))
 	glBindVertexArray(r.vao)
 	glBindBuffer(glArrayBuffer, r.buf)
@@ -1371,7 +1390,7 @@ func (r *Renderer) fitBackdrop(b *gpu.Builder) error {
 		if r.grab.tex != 0 {
 			glDeleteTextures(1, &r.grab.tex)
 		}
-		r.grab = texture{tex: r.newRenderTexture(aw, ah), w: aw, h: ah}
+		r.grab = texture{tex: newRenderTexture(r, aw, ah), w: aw, h: ah}
 	}
 	if w <= r.backdrop[0].w && h <= r.backdrop[0].h {
 		return nil
@@ -1382,7 +1401,7 @@ func (r *Renderer) fitBackdrop(b *gpu.Builder) error {
 		if t.tex != 0 {
 			glDeleteTextures(1, &t.tex)
 		}
-		*t = texture{tex: r.newRenderTexture(w, h), w: w, h: h}
+		*t = texture{tex: newRenderTexture(r, w, h), w: w, h: h}
 		if r.backdropFB[i] == 0 {
 			glGenFramebuffers(1, &r.backdropFB[i])
 		}
@@ -1601,33 +1620,14 @@ func (r *Renderer) clearVideo(current bool) {
 	}
 }
 
-func (r *Renderer) fallbackElementTexture(img *scene.Image, s *scene.Surface) uintptr {
-	if r.colorOut != nil {
-		return r.colorOut.fallbackElementTexture(img, s)
-	}
-	return r.uploadedElementTexture(img, s)
-}
-
-func (r *Renderer) prepareWideBuilder(b *gpu.Builder) {
-	if r.colorOut != nil {
-		r.colorOut.prepareWideBuilder(b)
-	}
-}
-
-func (r *Renderer) bindWide(program uint32) {
-	if r.colorOut != nil {
-		r.colorOut.bindWide(program)
-	}
-}
-
-func (r *Renderer) newRenderTexture(w, h int) uint32 {
+func newRenderTexture(r *Renderer, w, h int) uint32 {
 	if r.colorOut != nil {
 		return r.colorOut.newRenderTexture(w, h)
 	}
 	return newTexture(glRGBA8, glRGBA, w, h, nil, 0)
 }
 
-func (r *Renderer) fitRenderTarget(t *target, w, h int) error {
+func fitRenderTarget(r *Renderer, t *target, w, h int) error {
 	if r.colorOut != nil {
 		return r.colorOut.fitRenderTarget(t, w, h)
 	}

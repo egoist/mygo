@@ -38,3 +38,11 @@ func TakeBackend(fallback func() Backend) Backend {
 	installedBackend = fallback()
 	return installedBackend
 }
+
+// CurrentBackend returns the process backend once installed or initialized,
+// or nil before then.
+func CurrentBackend() Backend {
+	backendMu.Lock()
+	defer backendMu.Unlock()
+	return installedBackend
+}

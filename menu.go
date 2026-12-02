@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image/png"
 	"runtime"
@@ -240,22 +241,22 @@ func (m *Menu) Items() []*MenuItem {
 	return append([]*MenuItem(nil), m.items...)
 }
 
-// ActivateMenuItem chooses an item by its visible labels, ignoring & mnemonics.
+// Activate chooses an item by its visible labels, ignoring & mnemonics.
 // It checks the whole path's visibility and enabled state, then performs the
 // role, checkbox/radio update and Click on the UI thread with win as its owner.
-func ActivateMenuItem(m *Menu, win *Window, path ...string) error {
+func (m *Menu) Activate(win *Window, path ...string) error {
 	if len(path) == 0 {
-		return fmt.Errorf("mygo: no menu item")
+		return errors.New("mygo: no menu item")
 	}
 	for _, label := range path {
 		if label == "" {
-			return fmt.Errorf("mygo: empty menu path segment")
+			return errors.New("mygo: empty menu path segment")
 		}
 	}
 	var err error
 	onMain(func() {
 		var it *MenuItem
-		it, err = m.itemAtPath(path)
+		it, err = menuItemAtPath(m, path)
 		if err == nil {
 			menuItemClicked(it.uid, win)
 			runtime.KeepAlive(it)
@@ -264,38 +265,43 @@ func ActivateMenuItem(m *Menu, win *Window, path ...string) error {
 	return err
 }
 
-func (m *Menu) itemAtPath(path []string) (*MenuItem, error) {
+func menuItemAtPath(m *Menu, path []string) (*MenuItem, error) {
 	menuMu.Lock()
-	defer menuMu.Unlock()
+	var it *MenuItem
+	var err error
 	if m == nil {
-		return nil, fmt.Errorf("mygo: window has no menu bar")
-	}
-	for i, label := range path {
-		var found *MenuItem
-		for _, it := range m.items {
-			if !it.Hidden && it.Type != MenuItemSeparator && strings.ReplaceAll(it.Label, "&", "") == label {
-				found = it
-				break
+		err = errors.New("mygo: window has no menu bar")
+	} else {
+		for i, label := range path {
+			var found *MenuItem
+			for _, cand := range m.items {
+				if !cand.Hidden && cand.Type != MenuItemSeparator && strings.ReplaceAll(cand.Label, "&", "") == label {
+					found = cand
+					break
+				}
 			}
-		}
-		if found == nil {
-			return nil, fmt.Errorf("mygo: no menu item %q", label)
-		}
-		if found.Disabled {
-			return nil, fmt.Errorf("mygo: menu item %q is disabled", label)
-		}
-		if i == len(path)-1 {
-			if found.sub != nil || found.Type == MenuItemSubmenu {
-				return nil, fmt.Errorf("mygo: menu item %q is a submenu", label)
+			switch {
+			case found == nil:
+				err = fmt.Errorf("mygo: no menu item %q", label)
+			case found.Disabled:
+				err = fmt.Errorf("mygo: menu item %q is disabled", label)
+			case i == len(path)-1:
+				if found.sub != nil || found.Type == MenuItemSubmenu {
+					err = fmt.Errorf("mygo: menu item %q is a submenu", label)
+				} else {
+					it = found
+				}
+			case found.sub == nil:
+				err = fmt.Errorf("mygo: menu %q has no submenu", label)
+			default:
+				m = found.sub
+				continue
 			}
-			return found, nil
+			break
 		}
-		if found.sub == nil {
-			return nil, fmt.Errorf("mygo: menu %q has no submenu", label)
-		}
-		m = found.sub
 	}
-	return nil, fmt.Errorf("mygo: no menu item")
+	menuMu.Unlock()
+	return it, err
 }
 
 // Append adds items at the end of the menu.

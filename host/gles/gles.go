@@ -1,7 +1,10 @@
-//go:build !js
+//go:build darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
 
 // Package gles adapts MyGo's OpenGL ES 3 scene renderer to an external host's
 // GLES context. Native context ownership and presentation remain in the host.
+//
+// This package is unstable: it tracks MyGo's internal GL renderer with no
+// compatibility promise across releases.
 package gles
 
 import (

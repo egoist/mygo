@@ -1,15 +1,44 @@
-//go:build !js && !android && !(linux && (amd64 || arm64))
+//go:build darwin || windows || (freebsd && cgo) || (netbsd && cgo) || (linux && !android && !(amd64 || arm64))
 
 package gl
 
+import "errors"
+
 func load() error {
 	loadOnce.Do(func() {
-		errLoad = loadHost()
+		if h := hostCtx.Load(); h != nil {
+			errLoad = h.load()
+			return
+		}
+		errLoad = errors.New("gl: GLES context was not installed")
 	})
 	return errLoad
 }
 
-func currentContext() uintptr       { return hostCurrentContext() }
-func contextVersion() (int32, bool) { return hostContextVersion() }
-func hasExtension(name string) bool { return hostHasExtension(name) }
-func hasContext() bool              { return hostHasContext() }
+func currentContext() uintptr {
+	if h := hostCtx.Load(); h != nil {
+		return h.currentContext()
+	}
+	return 0
+}
+
+func contextVersion() (int32, bool) {
+	if h := hostCtx.Load(); h != nil {
+		return h.contextVersion()
+	}
+	return 0, true
+}
+
+func hasExtension(name string) bool {
+	if h := hostCtx.Load(); h != nil {
+		return h.hasExtension(name)
+	}
+	return false
+}
+
+func hasContext() bool {
+	if h := hostCtx.Load(); h != nil {
+		return h.hasContext()
+	}
+	return false
+}

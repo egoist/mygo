@@ -47,7 +47,7 @@ func hostedTestHelper() {
 	if err := host.Use(b); err != nil {
 		panic(err)
 	}
-	menus, ok := platform.Current().(host.MenuAutomation)
+	menus, ok := platform.CurrentBackend().(host.MenuAutomation)
 	if !ok {
 		panic("installed backend lost optional menu automation")
 	}
@@ -114,10 +114,10 @@ func TestBackendMenuModelActivation(t *testing.T) {
 	if w.Menu() != m {
 		t.Fatal("window menu accessor lost its menu")
 	}
-	if err := ActivateMenuItem(m, w, "File", "Check"); err != nil || clicks != 1 {
+	if err := m.Activate(w, "File", "Check"); err != nil || clicks != 1 {
 		t.Fatalf("checkbox: clicks=%d err=%v", clicks, err)
 	}
-	if err := ActivateMenuItem(m, w, "File", "Minimize"); err != nil || !w.IsMinimized() {
+	if err := m.Activate(w, "File", "Minimize"); err != nil || !w.IsMinimized() {
 		t.Fatalf("role: minimized=%v err=%v", w.IsMinimized(), err)
 	}
 	for _, tc := range []struct {
@@ -132,15 +132,15 @@ func TestBackendMenuModelActivation(t *testing.T) {
 		{[]string{"File", "Hidden"}, `no menu item "Hidden"`},
 		{[]string{"File", "Check", "Child"}, `"Check" has no submenu`},
 	} {
-		if err := ActivateMenuItem(m, w, tc.path...); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := m.Activate(w, tc.path...); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("path %q: %v, want %s", tc.path, err, tc.want)
 		}
 	}
 	m.Items()[0].SetEnabled(false)
-	if err := ActivateMenuItem(m, w, "File", "Check"); err == nil || clicks != 1 {
+	if err := m.Activate(w, "File", "Check"); err == nil || clicks != 1 {
 		t.Fatalf("disabled parent: clicks=%d err=%v", clicks, err)
 	}
-	if err := ActivateMenuItem(nil, w, "File"); err == nil || !strings.Contains(err.Error(), "no menu bar") {
+	if err := (*Menu)(nil).Activate(w, "File"); err == nil || !strings.Contains(err.Error(), "no menu bar") {
 		t.Fatalf("missing menu: %v", err)
 	}
 }

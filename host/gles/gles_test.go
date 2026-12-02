@@ -1,4 +1,4 @@
-//go:build !js
+//go:build darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
 
 package gles_test
 

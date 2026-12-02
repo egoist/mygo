@@ -1,3 +1,5 @@
+//go:build js || darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
+
 package gl
 
 import (
