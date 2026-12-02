@@ -296,6 +296,9 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
   13 DIPs, 1.5 times as high, by default.
 - `NoAutoClose`, `NoFolding`, `NoActiveLine` and `NoScrollPastEnd` turn
   those behaviors off. `Placeholder` shows while the buffer is empty.
+- Set `NoExtendCommentsAtEnd` to leave a line comment when pressing Enter
+  at its end. The new line keeps its indentation. Pressing Enter before
+  remaining comment text still keeps that text commented.
 - `ScrollMargin` sets how many lines to keep above and below the
   caret when scrolling it into view. Zero uses three lines, a positive
   value sets that many lines, and a negative value removes the margin.
