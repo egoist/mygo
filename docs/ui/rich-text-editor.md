@@ -552,8 +552,9 @@ element, so that it may take the Return itself.
 
 The paragraph is as high as the element was laid out at, from the frame
 after, and as high as the attachment's `Height` until it is laid out the
-first time. An attachment that is not alone in its paragraph is shown as
-an image or a drawing is, and its element is not built.
+first time. An attachment that is not alone in its paragraph, or is alone
+in a row of a table, is shown as an image or a drawing is, and its element
+is not built.
 
 An attachment with `KeepBuilt` has its element built whether its paragraph
 is in view or not: an element that fills in while the text is scrolled away

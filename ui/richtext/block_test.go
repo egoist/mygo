@@ -742,3 +742,41 @@ func cardParagraphs(n int, built *int) []Paragraph {
 	}
 	return paras
 }
+
+// An attachment alone in a row of a table is shown in its cell, as an
+// image or a drawing is: the row is laid out as the table's, and the
+// element isn't built over it.
+func TestBlockNotInTableRow(t *testing.T) {
+	built := 0
+	at := &Attachment{Name: "Card", Element: func(c *ui.Context, width float32) ui.Element {
+		built++
+		return ui.Box(c).Height(80).Label("Card element")
+	}}
+	row := Paragraph{
+		Style: ParagraphStyle{Row: BodyRow},
+		Runs:  []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}},
+	}
+	text := TextOf(para("Before"), Paragraph{Style: ParagraphStyle{Row: HeaderRow}, Runs: []Run{{Text: "A\tB"}}}, row, para("After"))
+	if text.blocks != 0 {
+		t.Fatalf("the text counts %d blocks", text.blocks)
+	}
+	doc := NewDocument(text)
+	tt := blockTester(t, doc)
+	tt.Frame()
+	if built != 0 {
+		t.Fatalf("the element was built %d times", built)
+	}
+	if _, ok := tt.Find("Card element"); ok {
+		t.Fatal("the element is shown over the row")
+	}
+	if boxes := doc.VisibleParagraphs(); len(boxes) != 4 || boxes[2].Height >= 80 {
+		t.Fatalf("the row is laid out as the element: %v", boxes)
+	}
+	// Made a paragraph of its own, the attachment is a block again.
+	doc.SetText(doc.Text().FormatParagraphs(doc.Text().Len()-len("After")-2, doc.Text().Len()-len("After")-2, func(s *ParagraphStyle) { s.Row = NoRow }))
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("Card element"); !ok || built == 0 {
+		t.Fatal("the attachment out of the table isn't a block")
+	}
+}

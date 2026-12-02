@@ -40,9 +40,11 @@ type keptBlock struct {
 }
 
 // blockAttachment returns the attachment of the paragraph, when it is one
-// alone in it, with an element to build.
+// alone in it, with an element to build. A row of a table is not a block:
+// its cells are laid out as the table's, and an attachment alone in one is
+// shown in its cell, as an image or a drawing is.
 func blockAttachment(para *richPara) *Attachment {
-	if para.n != 1 || len(para.runs) == 0 {
+	if para.n != 1 || len(para.runs) == 0 || para.style.Row != NoRow {
 		return nil
 	}
 	r := para.runs[0]
