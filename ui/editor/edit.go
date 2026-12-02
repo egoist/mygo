@@ -355,6 +355,38 @@ func (ed *editor) tokenAt(off int) TokenKind {
 	return kindAt(l.toks, max(off-l.start-1, 0))
 }
 
+// inLineComment reports whether off is inside a line comment, rather than
+// a block comment or a string that happens to hold the line comment's marker.
+func (ed *editor) inLineComment(off int) bool {
+	l := ed.language()
+	if l == nil || l.LineComment == "" || l.Tokenizer == nil {
+		return false
+	}
+	v := &ed.view
+	v.followHighlighter()
+	line := v.text.LineOf(off)
+	start := v.text.LineStart(line)
+	text := v.text.Line(line)
+	if kindAt(v.lineTokens(line, text), max(off-start-1, 0)) != TokenComment {
+		return false
+	}
+	before := text[:max(0, min(off-start, len(text)))]
+	marker := strings.LastIndex(before, l.LineComment)
+	if marker < 0 || l.BlockComment[0] != "" && strings.HasPrefix(text[marker:], l.BlockComment[0]) {
+		return false
+	}
+	// The prefix before a real line comment ends in code. Tokenizing it
+	// from the state the line starts in tells a marker inside a multiline
+	// string or block comment from one that starts a line comment.
+	var state uint64
+	if h, ok := v.hl.(*tokenHighlighter); ok {
+		state, _ = h.stateOf(line)
+	}
+	var end uint64
+	v.tokScratch, end = l.Tokenizer.Tokenize(text[:marker], state, v.tokScratch[:0])
+	return end == 0
+}
+
 // afterTyping asks for completions as a word is typed.
 func (ed *editor) afterTyping(t string) {
 	if ed.o.onCompletion == nil {
@@ -604,9 +636,14 @@ func (ed *editor) newline() bool {
 			next = outdentOnce(next, ed.tabSize())
 		}
 		// Return in a line comment goes on with it, as Zed's
-		// extend_comment_on_newline.
+		// extend_comment_on_newline. Splitting a trailing comment must
+		// keep its remainder commented; at the line's end, leave the
+		// default alone.
 		l := ed.language()
 		lineComment := l != nil && l.LineComment != "" && strings.HasPrefix(strings.TrimLeft(before, " \t"), l.LineComment)
+		if !lineComment && l != nil && strings.TrimSpace(after) != "" && ed.inLineComment(s.start()) {
+			lineComment = true
+		}
 		if lineComment {
 			next = indent + l.LineComment + " "
 		}
