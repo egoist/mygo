@@ -779,6 +779,17 @@ func (t *tray) SetTitle(title string) {
 // it chooses.
 func (t *tray) SetTitleMonospaced(bool) {}
 
+// SetImageSize falls back to SetImage: panels size tray icons themselves.
+func (t *tray) SetImageSize(png []byte, template bool, _, _ int) error {
+	return t.SetImage(png, template)
+}
+
+// SetAccessibilityLabel does nothing: AppIndicator has no separate label.
+func (t *tray) SetAccessibilityLabel(string) {}
+
+// SetFileDropEnabled does nothing: tray file drops are macOS-only.
+func (t *tray) SetFileDropEnabled(bool) {}
+
 // SetToolTip sets the hover text. The title is what panels show when they
 // fall back to it, and setting it announces NewTitle alone: a host that
 // caches the ToolTip property, such as quickshell, would go on showing the

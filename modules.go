@@ -910,13 +910,17 @@ type Tray struct {
 	onClick      listeners[func()]
 	onRight      listeners[func()]
 	onAppearance listeners[func()]
+	onFileDrag   listeners[func(bool)]
+	onFileDrop   listeners[func([]string)]
 }
 
 type trayHandler struct{ t *Tray }
 
-func (h trayHandler) Clicked()           { fire(&h.t.onClick) }
-func (h trayHandler) RightClicked()      { fire(&h.t.onRight) }
-func (h trayHandler) AppearanceChanged() { fire(&h.t.onAppearance) }
+func (h trayHandler) Clicked()                    { fire(&h.t.onClick) }
+func (h trayHandler) RightClicked()               { fire(&h.t.onRight) }
+func (h trayHandler) AppearanceChanged()          { fire(&h.t.onAppearance) }
+func (h trayHandler) FileDragOver(over bool)      { fire1(&h.t.onFileDrag, over) }
+func (h trayHandler) FilesDropped(paths []string) { fire1(&h.t.onFileDrop, paths) }
 
 // NewTray adds an icon to the menu bar or notification area. It must be
 // called after the application is ready.
@@ -980,6 +984,46 @@ func (t *Tray) SetIcon(png []byte, template bool) error {
 	t.do(func(n platform.Tray) { err = n.SetImage(png, template) })
 	return err
 }
+
+// SetIconSize replaces the icon with a PNG image at an explicit logical size
+// in points (macOS). Width must be between 1 and 240 and height between 1 and
+// 22; passing an empty png clears the image on macOS. On Windows and Linux it
+// falls back to SetIcon.
+func (t *Tray) SetIconSize(png []byte, template bool, width, height int) error {
+	if width < 1 || width > 240 || height < 1 || height > 22 {
+		return errors.New("mygo: tray image dimensions exceed limits")
+	}
+	var err error
+	t.do(func(n platform.Tray) { err = n.SetImageSize(png, template, width, height) })
+	return err
+}
+
+// SetAccessibilityLabel sets the accessibility label describing an image-only
+// status item (macOS). Other platforms ignore it.
+func (t *Tray) SetAccessibilityLabel(label string) {
+	t.do(func(n platform.Tray) { n.SetAccessibilityLabel(label) })
+}
+
+var trayFileDropOnce sync.Once
+
+// SetFileDropEnabled opts this status icon into native file drops (macOS).
+// Other platforms leave the icon unchanged.
+func (t *Tray) SetFileDropEnabled(enabled bool) {
+	t.do(func(n platform.Tray) {
+		if enabled {
+			trayFileDropOnce.Do(linkTrayFileDrop)
+		}
+		n.SetFileDropEnabled(enabled)
+	})
+}
+
+// OnFileDragOver observes file drag entry and exit over this status icon
+// when file drops are enabled (macOS).
+func (t *Tray) OnFileDragOver(fn func(bool)) func() { return t.onFileDrag.add(fn, false) }
+
+// OnFileDrop receives local file paths dropped onto this status icon when
+// file drops are enabled (macOS).
+func (t *Tray) OnFileDrop(fn func([]string)) func() { return t.onFileDrop.add(fn, false) }
 
 // SetTitle sets the text next to the icon (macOS). Its digits all have
 // the same width, so a number that changes, such as a rate, keeps the

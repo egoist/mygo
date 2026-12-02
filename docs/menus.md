@@ -495,6 +495,13 @@ tray.OnAppearanceChange(draw)
 draw()
 ```
 
+On macOS, `Tray.SetAccessibilityLabel` gives an image-only status item a VoiceOver
+description, `Tray.SetIconSize(png, template, width, height)` sets an image at
+explicit logical dimensions in points (up to 240×22; empty `png` clears the
+image, and Windows and Linux fall back to `SetIcon`), and
+`Tray.SetFileDropEnabled(true)` lets users drag local files onto the status
+icon with `OnFileDragOver` and `OnFileDrop` callbacks.
+
 `Tray.PopUpMenu` opens the menu set with `SetMenu` programmatically. On
 macOS, AppKit places it below the status item and highlights its button
 while the menu is open. On Windows 11 it opens as the system's tray menus

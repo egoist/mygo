@@ -266,6 +266,8 @@ tray.OnAppearanceChange(draw)
 draw()
 ```
 
+在 macOS 上，`Tray.SetAccessibilityLabel` 为纯图标状态栏项提供旁白（VoiceOver）描述，`Tray.SetIconSize(png, template, width, height)` 按指定逻辑点数设置图像尺寸（上限 240×22；空 `png` 清除图像，Windows 和 Linux 上回退到 `SetIcon`），`Tray.SetFileDropEnabled(true)` 允许用户将本地文件拖放到状态栏图标并通过 `OnFileDragOver`、`OnFileDrop` 接收事件。
+
 `Tray.PopUpMenu` 以编程方式打开用 `SetMenu` 设置的菜单。在 macOS 上，AppKit 把它放在状态项下方，并在菜单打开时高亮其按钮。在 Windows 11 上，它像系统托盘菜单那样打开，以图标为中心，位于任务栏上方一点（如果任务栏在另一条边上，则位于它旁边）；在 Windows 10 上，以及对于任务栏溢出区域中的图标，在指针处打开。要只在右键单击时显示菜单而保留主单击可用，在 `OnRightClick` 中设置菜单，调用 `PopUpMenu`，然后在调用返回后用 `SetMenu(nil)` 清除它。
 
 `Tray.Bounds` 是图标在屏幕上的位置。在 macOS 上它是状态项的框架；在 Linux 上它总是空的，因为面板从不报告图标的位置；在 Windows 上，被用户收进通知区域溢出区的图标，在那个浮出区关闭时 `Bounds` 为空。`Bounds` 为空并不表示图标没了：Explorer 重启时，MyGo 会重新添加每个图标，所以应用从不需要重建托盘。
