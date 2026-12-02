@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"hash/maphash"
 	"slices"
 	"strings"
 	"unicode"
@@ -481,14 +482,11 @@ func (ed *editor) copy(cut bool) {
 		text.WriteString(p)
 	}
 	clip := text.String()
-	// Single-selection, non-whole-line copies need no metadata on paste;
-	// oversized copies also skip the cache so package-level lastClip does
-	// not retain large buffers.
-	if (len(pieces) > 1 || len(whole) > 0 && whole[0]) && len(clip) <= maxLastClip {
-		lastClip = clipboard{text: clip, pieces: pieces, lines: whole}
-	} else {
-		lastClip = clipboard{}
+	lens := make([]int, len(pieces))
+	for i, p := range pieces {
+		lens[i] = len(p)
 	}
+	lastClip = clipboard{size: len(clip), sum: maphash.String(clipSeed, clip), pieces: lens, lines: whole}
 	ed.services.WriteClipboard(clip)
 	if cut && !ed.o.readOnly {
 		ed.apply(edits, editOther, nil)
@@ -509,10 +507,11 @@ func (ed *editor) paste(text string, splitLines bool) {
 	pieces := []string{text}
 	whole := []bool{false}
 	clip := lastClip
+	copied := clip.holds(text)
 	switch {
-	case clip.text == text && len(clip.pieces) == len(ed.sels):
-		pieces, whole = clip.pieces, clip.lines
-	case clip.text == text && !slices.Contains(clip.lines, false):
+	case copied && len(clip.pieces) == len(ed.sels):
+		pieces, whole = clip.split(text), clip.lines
+	case copied && !slices.Contains(clip.lines, false):
 		// Whole lines, from one caret or several: pasted as lines above
 		// each caret's, as Zed's.
 		whole = []bool{true}

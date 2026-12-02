@@ -757,39 +757,41 @@ func TestCodeEditorMultiCursorPaste(t *testing.T) {
 		dst.want("xa\nb|\nyc\nd|")
 	})
 
-	t.Run("single-selection-clears-lastclip", func(t *testing.T) {
-		// Copy a whole line, then copy the same text as a normal selection:
-		// lastClip must be cleared so pasting inserts inline, not as a line.
+	t.Run("selection-of-copied-text", func(t *testing.T) {
+		// A whole line copied, then the same text copied as a selection,
+		// pastes inline: the clipboard is what was copied last.
 		ct := newEditorTest(t, "", "o|ne\ntwo")
 		ct.key(ui.Cmd, ui.KeyC)
-		if lastClip.text == "" {
-			t.Fatal("whole-line copy did not populate lastClip")
-		}
 		ct.st.Select(0, 4) // "one\n"
 		ct.key(ui.Cmd, ui.KeyC)
-		if lastClip.text != "" || lastClip.pieces != nil || lastClip.lines != nil {
-			t.Fatalf("single-selection copy retained lastClip: %+v", lastClip)
-		}
 		dst := newEditorTest(t, "", "a|b")
 		dst.tt.SetClipboard(ct.tt.Clipboard())
 		dst.key(ui.Cmd, ui.KeyV)
 		dst.want("aone\n|b")
 	})
 
-	t.Run("oversized-copy-skips-lastclip", func(t *testing.T) {
-		seed := newEditorTest(t, "", "o|ne\ntwo")
-		seed.key(ui.Cmd, ui.KeyC)
-		if lastClip.text == "" {
-			t.Fatal("setup: whole-line copy did not populate lastClip")
-		}
-		big := strings.Repeat("x", maxLastClip+1)
-		ct := newEditorTest(t, "", "|"+big)
-		ct.key(ui.Cmd, ui.KeyC)
-		if got := ct.tt.Clipboard(); got != big+"\n" {
+	t.Run("other-text-of-same-length", func(t *testing.T) {
+		// Text from elsewhere as long as what was copied pastes as itself.
+		src := newEditorTest(t, "", "o|ne\ntwo")
+		src.key(ui.Cmd, ui.KeyC)
+		dst := newEditorTest(t, "", "a|b")
+		dst.tt.SetClipboard("six\n")
+		dst.key(ui.Cmd, ui.KeyV)
+		dst.want("asix\n|b")
+	})
+
+	t.Run("large-whole-line", func(t *testing.T) {
+		big := strings.Repeat("x", 2<<20)
+		src := newEditorTest(t, "", "|"+big)
+		src.key(ui.Cmd, ui.KeyC)
+		if got := src.tt.Clipboard(); got != big+"\n" {
 			t.Fatalf("clipboard len = %d, want %d", len(got), len(big)+1)
 		}
-		if lastClip.text != "" || lastClip.pieces != nil || lastClip.lines != nil {
-			t.Fatalf("oversized whole-line copy retained lastClip of len %d", len(lastClip.text))
+		dst := newEditorTest(t, "", "a|b")
+		dst.tt.SetClipboard(src.tt.Clipboard())
+		dst.key(ui.Cmd, ui.KeyV)
+		if got, want := written(t, dst.st.Buffer), big+"\nab"; got != want {
+			t.Fatalf("pasted %d bytes, want the line above: %d", len(got), len(want))
 		}
 	})
 }
