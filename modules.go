@@ -985,13 +985,15 @@ func (t *Tray) SetIcon(png []byte, template bool) error {
 	return err
 }
 
-// SetIconSize replaces the icon with a PNG image at an explicit logical size
-// in points (macOS). Width must be between 1 and 240 and height between 1 and
-// 22; passing an empty png clears the image on macOS. On Windows and Linux it
-// falls back to SetIcon.
+// SetIconSize replaces the icon with a PNG image drawn at width × height
+// points (macOS), where SetIcon scales the image to 18 points tall: for
+// icons of another size, or of a width that changes, such as a sparkline.
+// The image's pixels may be at any density: a 2x PNG of 64 × 22 points is
+// 128 × 44 pixels. An empty png removes the image, leaving the title alone.
+// On Windows and Linux, which size tray icons themselves, it is SetIcon.
 func (t *Tray) SetIconSize(png []byte, template bool, width, height int) error {
-	if width < 1 || width > 240 || height < 1 || height > 22 {
-		return errors.New("mygo: tray image dimensions exceed limits")
+	if width < 1 || height < 1 {
+		return errors.New("mygo: Tray.SetIconSize: size must be positive")
 	}
 	var err error
 	t.do(func(n platform.Tray) { err = n.SetImageSize(png, template, width, height) })

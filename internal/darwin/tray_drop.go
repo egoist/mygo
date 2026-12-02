@@ -69,22 +69,15 @@ func registerTrayDropView() {
 				}
 				defer trayFileDragHover(t, false)
 				pb := send(info, "draggingPasteboard")
-				items := arrayItems(send(pb, "pasteboardItems"))
-				if len(items) == 0 || len(items) > 64 {
-					return false
-				}
 				var data []transfer.Item
-				bytes := 0
-				for _, item := range items {
-					url := goString(send(item, "stringForType:", uintptr(nsString("public.file-url"))))
-					bytes += len(url)
-					if url == "" || bytes > 64<<10 {
-						return false
+				for _, item := range arrayItems(send(pb, "pasteboardItems")) {
+					// Items that aren't files, such as a promised file, are left out.
+					if url := goString(send(item, "stringForType:", uintptr(nsString("public.file-url")))); url != "" {
+						data = append(data, transfer.NewItem(transfer.Bytes(transfer.FileList, filePathURLBytes([]byte(url)))))
 					}
-					data = append(data, transfer.NewItem(transfer.Bytes(transfer.FileList, filePathURLBytes([]byte(url)))))
 				}
 				paths, err := transfer.New(data...).Files()
-				if err != nil || len(paths) != len(items) {
+				if err != nil || len(paths) == 0 {
 					return false
 				}
 				if t.h != nil {
