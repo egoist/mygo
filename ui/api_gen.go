@@ -1728,6 +1728,7 @@ func Image(c *Context, src ImageSource) Element {
 // scheme, as "/notes/42" or "edit", goes there in the router (Push).
 // Inside a RichText it is a link within the paragraph; give it an empty
 // label and Children to style parts of its text.
+// Links are underlined on hover or when the user requests high contrast.
 func Link(c *Context, label string, url string) Element {
 	_ctx := c.build()
 	if _ctx == nil {

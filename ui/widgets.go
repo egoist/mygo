@@ -197,6 +197,7 @@ func styleButtonFace(b *node) {
 // scheme, as "/notes/42" or "edit", goes there in the router (Push).
 // Inside a RichText it is a link within the paragraph; give it an empty
 // label and Children to style parts of its text.
+// Links are underlined on hover or when the user requests high contrast.
 func coreLink(c *context, label, url string) *node {
 	t := c.theme
 	e := coreText(c, label).TextColor(t.Accent).Cursor(CursorPointer).Focusable()
@@ -210,7 +211,7 @@ func coreLink(c *context, label, url string) *node {
 				c.rt.host.openURL(url, nil)
 			}
 		}
-		if e.Hovered() {
+		if e.Hovered() || !e.ts.underline && c.Preferences().HighContrast {
 			// Whole, through descenders: a link's URL is mostly slashes
 			// and letters below the baseline, which skipping ink cuts up.
 			e.Underline()

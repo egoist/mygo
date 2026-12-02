@@ -176,6 +176,32 @@ func TestLinkColorDraws(t *testing.T) {
 	}
 }
 
+func TestHighContrastLinkUnderline(t *testing.T) {
+	const src = "Read [the guide](https://go.dev) first."
+	ink := ui.RGB(0, 0, 0)
+	o := &Options{Theme: &Theme{Text: ink, Link: ink}}
+	tt := ui.NewTester(func(c *ui.Context) { View(c, src, o) }, 300, 80)
+	link, ok := tt.Find("the guide")
+	if !ok {
+		t.Fatalf("no link in %q", tt.Texts())
+	}
+	under := ui.Rect{X: link.X, Y: link.Y + link.H*0.75, W: link.W, H: link.H * 0.5}
+	inkBelow := func() int { return tintedPixels(tt.Image(), under, ink) }
+	before := inkBelow()
+	tt.SetPreferences(ui.Preferences{HighContrast: true})
+	if got := inkBelow(); got <= before {
+		t.Errorf("at rest, high contrast drew %d pixels under the link, %d before", got, before)
+	}
+	if got, ok := tt.Find("the guide"); !ok || got != link {
+		t.Errorf("link bounds in high contrast: %v, want %v", got, link)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.OpenedURLs(); len(got) != 1 || got[0] != "https://go.dev" {
+		t.Errorf("activating the high contrast link opened %q", got)
+	}
+}
+
 // TestLinkColorFollows colors a paragraph's links anew when LinkColor
 // answers otherwise, or is set or cleared, while the source stays.
 func TestLinkColorFollows(t *testing.T) {

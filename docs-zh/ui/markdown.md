@@ -89,6 +89,8 @@ ui.List(c, &app.list, len(app.messages), func(i int) {
 
 ## 链接和图像
 
+系统请求高对比度时，链接在静止状态下也会显示下划线。
+
 指向 `http`、`https` 和 `mailto` 地址的链接按 `ui.SafeToOpen` 判断是否安全，与富文本编辑器一致；这些链接的打开方式与[链接](link.md)控件相同，并在工具提示中显示地址。不带协议前缀的路径由包含该视图的路由器处理；`#a-heading` 会滚动到对应锚点的标题（`Slug`）；其他协议（如 `javascript:`）的链接不执行任何操作。设置 `OnLink` 后，则由它处理所有链接点击：
 
 ```go

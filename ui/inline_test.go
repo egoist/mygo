@@ -195,9 +195,8 @@ func TestInlineOnlyText(t *testing.T) {
 	}, 100, 100, 1)
 }
 
-// A link's hover underline is solid for the text inside it, as the spans
-// of a RichText in a Link, which Markdown's links are; an underline of
-// one's own is not.
+// A link's default underline is solid on hover and in high contrast,
+// including for the spans of a RichText inside it, as in Markdown.
 func TestLinkHoverSolidUnderline(t *testing.T) {
 	var para, link *node
 	tt := coreNewTester(func(c *context) {
@@ -206,6 +205,7 @@ func TestLinkHoverSolidUnderline(t *testing.T) {
 			link = coreLink(c, "", "https://example.com/gypsy")
 			link.Children(func() { coreRichText(c, Span{Text: "example.com/gypsy", Weight: 700}) })
 			coreText(c, " or ").Underline()
+			coreLink(c, "styled", "").DottedUnderline()
 		})
 	}, 400, 100)
 	spans := func() map[string]Span {
@@ -218,8 +218,20 @@ func TestLinkHoverSolidUnderline(t *testing.T) {
 	if s := spans()["example.com/gypsy"]; s.Underline || s.solid {
 		t.Errorf("the link's text at rest: %+v", s)
 	}
-	tt.Move(center(link.frags[0]))
+	tt.SetPreferences(Preferences{HighContrast: true})
 	got := spans()
+	if s := got["example.com/gypsy"]; !s.Underline || !s.solid {
+		t.Errorf("the link's text at rest in high contrast: %+v", s)
+	}
+	if s := got["styled"]; s.Underline || !s.DottedUnderline || s.solid {
+		t.Errorf("the explicitly styled link at rest: %+v", s)
+	}
+	tt.SetPreferences(Preferences{})
+	if s := spans()["example.com/gypsy"]; s.Underline || s.solid {
+		t.Errorf("the link's text after turning high contrast off: %+v", s)
+	}
+	tt.Move(center(link.frags[0]))
+	got = spans()
 	if s := got["example.com/gypsy"]; !s.Underline || !s.solid {
 		t.Errorf("the hovered link's text: %+v", s)
 	}
