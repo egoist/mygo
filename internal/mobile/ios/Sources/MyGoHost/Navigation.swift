@@ -300,20 +300,14 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
             hide = hide || h
             want.append((titles[i], i < keys.count ? keys[i] : "", hide))
         }
+        // A screen's flag stays as it was pushed: UIKit reads it as the
+        // stack moves, as Go does (Route.HideTabs).
         var common = 0
-        var tabsChanged = false
         while common < old.count, common < want.count, old[common].key == want[common].1 {
             old[common].title = want[common].0
-            if old[common].hidesBottomBarWhenPushed != want[common].2 {
-                old[common].hidesBottomBarWhenPushed = want[common].2
-                tabsChanged = true
-            }
             common += 1
         }
-        if common == old.count, common == want.count {
-            if tabsChanged { refreshTabs(nav) }
-            return // titles alone
-        }
+        if common == old.count, common == want.count { return } // titles alone
         let top: ScreenController = old.last ?? wc
         let fresh = want[common...].map { RouteController(w, key: $0.1, title: $0.0, hideTabs: $0.2) }
         let now = Array(old[..<common]) + fresh
@@ -343,13 +337,6 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
             self.uncover(vc)
             w.isHidden = false
         }
-    }
-
-    /// refreshTabs tells the bar of tabs to hide or show again: UIKit takes
-    /// the bar's hiding from the screen the stack moves to, so a screen that
-    /// asks while it is shown needs the stack to move to tell.
-    private func refreshTabs(_ nav: UINavigationController) {
-        nav.setViewControllers(nav.viewControllers, animated: false)
     }
 
     /// cover leaves in vc a snapshot of what the window shows, over it.

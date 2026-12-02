@@ -533,8 +533,14 @@ func (r *Route) Title(title string) { r.entry.title = title }
 // that does not hide it. It has no effect on desktops, which have no bar of
 // tabs, nor on a router without SystemStack, whose pages the content shows
 // itself. The router's first page shows in the window itself, which the bar
-// of tabs belongs to: it does not hide it.
-func (r *Route) HideTabs() { r.entry.hideTabs = true }
+// of tabs belongs to: it does not hide it. As with UIKit, the page asks as
+// it goes onto the stack: calling HideTabs later, or no longer calling it,
+// changes nothing while the page stays there.
+func (r *Route) HideTabs() {
+	if r.entry.key == 0 {
+		r.entry.hideTabs = true
+	}
+}
 
 // Page returns the element holding the page, a column filling the router,
 // for its style.
@@ -813,6 +819,11 @@ func (r *Router) page(c *context, parent *Route, e *routeEntry, fn func(*Route),
 		c.inert = true
 	} else {
 		c.router = r
+	}
+	if route.level == 0 && e.key == 0 {
+		// Until the page goes onto the system's stack, it asks again each
+		// time it builds (Route.HideTabs).
+		e.hideTabs = false
 	}
 	pg.Children(func() { fn(route) })
 	c.router, c.inert = saved, inert

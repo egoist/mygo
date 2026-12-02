@@ -135,6 +135,7 @@ func TestRouterSystemStackHideTabs(t *testing.T) {
 	s := &stackHost{can: true, moves: true}
 	r := NewRouter("/")
 	r.SystemStack = true
+	hide := true
 	tt := coreNewTester(func(c *context) {
 		r.coreView(c, func(rt *Route) {
 			switch {
@@ -142,7 +143,9 @@ func TestRouterSystemStackHideTabs(t *testing.T) {
 				rt.Title("Home")
 			case rt.Match("/notes"):
 				rt.Title("Notes")
-				rt.HideTabs()
+				if hide {
+					rt.HideTabs()
+				}
 			}
 			coreBox(c).Fill()
 		})
@@ -161,12 +164,25 @@ func TestRouterSystemStackHideTabs(t *testing.T) {
 	if !last[1].HideTabs {
 		t.Errorf("the page that asked does not hide the bar of tabs")
 	}
+	// As UIKit's hidesBottomBarWhenPushed, the page asks as it goes onto
+	// the stack: no longer asking changes nothing while it stays there.
+	hide = false
+	tt.Frame()
+	if last = s.stacks[len(s.stacks)-1]; len(last) != 2 || !last[1].HideTabs {
+		t.Errorf("the page no longer asks while shown: stack %+v", last)
+	}
 	// Going back takes the flag away with the page.
 	r.Back()
 	tt.Frame()
 	last = s.stacks[len(s.stacks)-1]
 	if len(last) != 1 || last[0].HideTabs {
 		t.Errorf("back: stack %+v", last)
+	}
+	// Pushed again, the page asks again.
+	r.Push("/notes")
+	tt.Frame()
+	if last = s.stacks[len(s.stacks)-1]; len(last) != 2 || last[1].HideTabs {
+		t.Errorf("pushed again, not asking: stack %+v", last)
 	}
 }
 
