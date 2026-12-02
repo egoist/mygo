@@ -227,6 +227,24 @@ func (ed *textEdit) SetTextSelection(r TextInputRange) {
 	ed.moved()
 }
 
+// SetSelection moves the selection, honoring Reversed direction for native IMEs
+// (TextSelectionClient).
+func (ed *textEdit) SetSelection(s TextInputSelection) bool {
+	ed.commitComposition()
+	ed.tx = false
+	r := platform.NormalizeTextRange(s.Range)
+	root := ed.doc.Root()
+	a, z := rope.RuneOfUnit(root, r.Start), rope.RuneOfUnit(root, r.End)
+	if s.Reversed {
+		ed.anchor, ed.caret = z, a
+	} else {
+		ed.anchor, ed.caret = a, z
+	}
+	ed.goal = false
+	ed.moved()
+	return true
+}
+
 // docRune returns the rune of the text at rune v of the document, and the
 // paragraph holding it.
 func (ed *textEdit) docRune(v int) int {

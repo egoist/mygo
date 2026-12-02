@@ -1,4 +1,4 @@
-//go:build (amd64 || arm64) && !android
+//go:build !mygo_host && (amd64 || arm64) && !android
 
 package shader
 

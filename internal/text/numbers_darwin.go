@@ -1,3 +1,5 @@
+//go:build !mygo_host
+
 package text
 
 // Core Text's short printable ASCII strings (including numbers), put together

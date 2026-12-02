@@ -1,4 +1,4 @@
-//go:build !ios
+//go:build !mygo_host && !ios
 
 package shader
 

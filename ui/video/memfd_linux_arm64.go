@@ -1,4 +1,4 @@
-//go:build linux && !android && arm64
+//go:build !mygo_host && linux && !android && arm64
 
 package video
 

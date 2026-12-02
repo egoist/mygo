@@ -1,4 +1,4 @@
-//go:build !(darwin && !ios) && !windows
+//go:build mygo_host || (!(darwin && !ios) && !windows)
 
 package shader
 

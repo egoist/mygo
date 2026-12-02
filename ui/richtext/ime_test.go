@@ -524,3 +524,21 @@ func TestRichTextComposeDropped(t *testing.T) {
 		t.Fatalf("text %q", got)
 	}
 }
+
+func TestIMEDirectionalSelection(t *testing.T) {
+	doc := NewDocument(NewText("hello world"))
+	tt, _ := richTester(t, doc)
+	tt.Frame()
+	ed := doc.shown
+	client, ok := any(ed).(ui.TextSelectionClient)
+	if !ok {
+		t.Fatal("richtext editor does not implement ui.TextSelectionClient")
+	}
+	if !client.SetSelection(ui.TextInputSelection{Range: ui.TextInputRange{Start: 2, End: 5}, Reversed: true}) {
+		t.Fatal("SetSelection returned false")
+	}
+	got := ed.Selection()
+	if got.Range != (ui.TextInputRange{Start: 2, End: 5}) || !got.Reversed {
+		t.Fatalf("reversed selection = %+v, want {2..5, reversed}", got)
+	}
+}

@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build !mygo_host && darwin && !ios
 
 package render
 

@@ -256,6 +256,20 @@ func (ed *editor) SetTextSelection(r ui.TextInputRange) {
 	ed.setSel(ed.runeOfUnits(r.Start), ed.runeOfUnits(r.End), text.Downstream)
 }
 
+// SetSelection moves the selection, honoring Reversed direction for native IMEs
+// (ui.TextSelectionClient).
+func (ed *editor) SetSelection(s ui.TextInputSelection) bool {
+	start, end := max(s.Range.Start, 0), max(s.Range.End, 0)
+	if start > end {
+		start, end = end, start
+	}
+	if s.Reversed {
+		start, end = end, start
+	}
+	ed.SetTextSelection(ui.TextInputRange{Start: start, End: end})
+	return true
+}
+
 // BoundsForRange returns the box of range r of the text with the
 // composition, from the top left of the editor: the caret's at its start,
 // as wide as the range on that line. It reports false when the range's

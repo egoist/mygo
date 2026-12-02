@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build !mygo_host && linux && amd64
 
 package video
 

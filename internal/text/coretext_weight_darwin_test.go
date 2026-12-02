@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build !mygo_host && darwin
 
 package text
 

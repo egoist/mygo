@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build !mygo_host && linux && !android && (arm64 || amd64)
 
 package audio
 

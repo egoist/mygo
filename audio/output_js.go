@@ -1,3 +1,5 @@
+//go:build !mygo_host
+
 package audio
 
 import (

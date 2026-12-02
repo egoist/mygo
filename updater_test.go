@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,10 +26,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/internal/update"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/netproxy"
 )
 
 // updateServer serves a signed update whose app holds main with content,
@@ -584,6 +587,46 @@ func TestHTTPGetHeaderTimeout(t *testing.T) {
 	if _, err := httpGet(t.Context(), srv.URL+"/file"); err == nil || !strings.Contains(err.Error(), "no response within") {
 		t.Fatalf("a server that never answers, through the app's client: %v", err)
 	}
+}
+
+func TestHTTPGetHeaderTimeoutWrappedTransport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		defer func(r []time.Duration, d time.Duration) {
+			httpRetries, httpHeaderTimeout = r, d
+		}(httpRetries, httpHeaderTimeout)
+		httpRetries = []time.Duration{time.Millisecond}
+		httpHeaderTimeout = 50 * time.Millisecond
+
+		var requests atomic.Int32
+		var servers sync.WaitGroup
+		release := netproxy.UseTransport(func(base *http.Transport) http.RoundTripper {
+			transport := base.Clone()
+			transport.DialContext = func(context.Context, string, string) (net.Conn, error) {
+				requests.Add(1)
+				client, server := net.Pipe()
+				servers.Add(1)
+				go func() { defer servers.Done(); defer server.Close(); _, _ = io.Copy(io.Discard, server) }()
+				return client, nil
+			}
+			return transport
+		})
+		defer release()
+
+		start := time.Now()
+		_, err := httpGet(t.Context(), "http://127.0.0.1/file")
+		if err == nil || !strings.Contains(err.Error(), "no response within") {
+			t.Fatalf("missing response-header timeout: %v", err)
+		}
+		servers.Wait()
+		if requests.Load() != 2 {
+			t.Fatalf("requests: %d, want initial attempt plus retry", requests.Load())
+		}
+		// Synctest advances virtual time only after the pipe readers block; this
+		// checks the configured deadline without a wall-clock scheduling assertion.
+		if elapsed := time.Since(start); elapsed != 101*time.Millisecond {
+			t.Fatalf("virtual header deadlines: %v", elapsed)
+		}
+	})
 }
 
 // A body that stops arriving is given up on, rather than blocking the read

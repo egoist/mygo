@@ -299,6 +299,36 @@ func (a *clientEditor) SetTextSelection(r platform.TextRange) {
 	}
 }
 
+// TextSelectionClient is an optional native IME selection extension of a text
+// input client. Ranges retain the same UTF-16 representation as TextInputClient.
+type TextSelectionClient interface{ SetSelection(TextInputSelection) bool }
+
+func (a *clientEditor) SetSelection(s platform.TextSelection) bool {
+	c := a.client()
+	if c == nil {
+		return false
+	}
+	if setter, ok := c.(TextSelectionClient); ok {
+		var okSet bool
+		a.e.handle(func() { okSet = setter.SetSelection(s) })
+		if okSet {
+			a.changed()
+			return true
+		}
+		return false
+	}
+	if setter, ok := c.(TextInputSelectionSetter); ok {
+		r := platform.NormalizeTextRange(s.Range)
+		if s.Reversed {
+			r.Start, r.End = r.End, r.Start
+		}
+		a.e.handle(func() { setter.SetTextSelection(r) })
+		a.changed()
+		return true
+	}
+	return false
+}
+
 // accessEdit does what assistive technology asks of the client's text,
 // as of a text input's: replace it all (AccessSetValue), type over the
 // selection (AccessInsertText), or select a range of it
