@@ -69,7 +69,7 @@ app.diff.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
 }
 ```
 
-`ActiveSide` 是当前具有键盘焦点的一侧，或最后拥有焦点的一侧：分栏视图中默认是新侧，直到旧侧获得焦点。`Cursor` 和 `CursorPos` 返回该侧最新插入符的偏移和位置，和代码编辑器一样；`CurrentHunk` 返回插入符所在的更改，此时 `inside` 为 true，否则返回它前面的最后一处更改，在第一处之前则为 -1，就像“5 处中的第 2 处”的计数。`GoToHunk` 会移动该插入符，因此“下一处更改”可以从那里继续。`Run` 会在对应编辑器中像按键一样运行命令，`Find` 会按查询打开查找栏，就像菜单先接收按键的应用里菜单项所做的那样：
+`ActiveSide` 是当前具有键盘焦点的一侧，或最后拥有焦点的一侧：分栏视图中默认是新侧，直到旧侧获得焦点。`Cursor` 和 `CursorPos` 返回该侧最新插入符的偏移和位置，和代码编辑器一样；`CurrentHunk` 返回插入符所在的更改，此时 `inside` 为 true，否则返回它前面的最后一处更改，在第一处之前则为 -1，就像“5 处中的第 2 处”的计数。`GoToHunk` 会移动该插入符，因此“下一处更改”可以从那里继续。`Run` 会在对应编辑器中像按键一样运行命令，`Find` 会按查询打开查找栏，`FindQuery` 和 `SetFindQuery` 则可在不打开查找栏的情况下读取活跃侧的查找条件或同步设置两侧的查找条件，就像菜单先接收按键的应用里菜单项所做的那样：
 
 ```go
 if ui.Button(c, "Find").Clicked() {

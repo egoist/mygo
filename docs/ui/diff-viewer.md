@@ -168,8 +168,10 @@ it, and leaves the keyboard where it was: `Focus` gives it to the diff, to
 its active side, as the frame is next built, so that its caret shows and its
 keys work after a button or a menu item moved the caret. A button that
 `KeepFocus`es leaves the keyboard in the diff by itself, when it was there.
-`Run` runs a command in its editor as its key would, and `Find` opens
-its find bar on a query, as an app's menu items do where the menu takes
+`Run` runs a command in its editor as its key would, `Find` opens
+its find bar on a query, and `FindQuery` / `SetFindQuery` read the
+active side's find query and options or set them on both sides without
+opening a bar, as an app's menu items do where the menu takes
 the keys first:
 
 ```go
