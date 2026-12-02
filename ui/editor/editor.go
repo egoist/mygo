@@ -292,6 +292,8 @@ type editor struct {
 // clipboard's text. Editors build on the main thread.
 var lastClip clipboard
 
+const maxLastClip = 1 << 20
+
 type clipboard struct {
 	text   string
 	pieces []string

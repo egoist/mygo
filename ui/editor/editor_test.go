@@ -756,6 +756,42 @@ func TestCodeEditorMultiCursorPaste(t *testing.T) {
 		dst.key(ui.Cmd, ui.KeyV)
 		dst.want("xa\nb|\nyc\nd|")
 	})
+
+	t.Run("single-selection-clears-lastclip", func(t *testing.T) {
+		// Copy a whole line, then copy the same text as a normal selection:
+		// lastClip must be cleared so pasting inserts inline, not as a line.
+		ct := newEditorTest(t, "", "o|ne\ntwo")
+		ct.key(ui.Cmd, ui.KeyC)
+		if lastClip.text == "" {
+			t.Fatal("whole-line copy did not populate lastClip")
+		}
+		ct.st.Select(0, 4) // "one\n"
+		ct.key(ui.Cmd, ui.KeyC)
+		if lastClip.text != "" || lastClip.pieces != nil || lastClip.lines != nil {
+			t.Fatalf("single-selection copy retained lastClip: %+v", lastClip)
+		}
+		dst := newEditorTest(t, "", "a|b")
+		dst.tt.SetClipboard(ct.tt.Clipboard())
+		dst.key(ui.Cmd, ui.KeyV)
+		dst.want("aone\n|b")
+	})
+
+	t.Run("oversized-copy-skips-lastclip", func(t *testing.T) {
+		seed := newEditorTest(t, "", "o|ne\ntwo")
+		seed.key(ui.Cmd, ui.KeyC)
+		if lastClip.text == "" {
+			t.Fatal("setup: whole-line copy did not populate lastClip")
+		}
+		big := strings.Repeat("x", maxLastClip+1)
+		ct := newEditorTest(t, "", "|"+big)
+		ct.key(ui.Cmd, ui.KeyC)
+		if got := ct.tt.Clipboard(); got != big+"\n" {
+			t.Fatalf("clipboard len = %d, want %d", len(got), len(big)+1)
+		}
+		if lastClip.text != "" || lastClip.pieces != nil || lastClip.lines != nil {
+			t.Fatalf("oversized whole-line copy retained lastClip of len %d", len(lastClip.text))
+		}
+	})
 }
 
 func TestCodeEditorComposition(t *testing.T) {

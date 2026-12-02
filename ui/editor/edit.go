@@ -480,8 +480,16 @@ func (ed *editor) copy(cut bool) {
 		}
 		text.WriteString(p)
 	}
-	lastClip = clipboard{text: text.String(), pieces: pieces, lines: whole}
-	ed.services.WriteClipboard(lastClip.text)
+	clip := text.String()
+	// Single-selection, non-whole-line copies need no metadata on paste;
+	// oversized copies also skip the cache so package-level lastClip does
+	// not retain large buffers.
+	if (len(pieces) > 1 || len(whole) > 0 && whole[0]) && len(clip) <= maxLastClip {
+		lastClip = clipboard{text: clip, pieces: pieces, lines: whole}
+	} else {
+		lastClip = clipboard{}
+	}
+	ed.services.WriteClipboard(clip)
 	if cut && !ed.o.readOnly {
 		ed.apply(edits, editOther, nil)
 	}
