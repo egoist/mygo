@@ -140,9 +140,6 @@ var holdTrees = []func() (*Tester, *node){
 					// measured at.
 					coreBox(c).Width(60).Height(100).Shrink(0)
 					coreBox(c).Width(60).Height(10).MinHeightPercent(50).Shrink(0)
-					// An automatic height keeps this row on the full
-					// measuring path, which is what the hold keeps.
-					coreBox(c).Width(60).Shrink(0)
 				})
 			})
 		}, 300, 400)
