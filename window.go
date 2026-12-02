@@ -147,8 +147,10 @@ type WindowOptions struct {
 	// and Close; the --mygo-titlebar-* CSS variables and
 	// ui.Context.TitleBar are then zero.
 	HideWindowButtons bool
-	// HideTabsWhenPushed hides the mobile tab bar while this window is
-	// pushed over a tab's window. It has no effect on desktops.
+	// HideTabsWhenPushed hides the bar of tabs on phones while this window,
+	// pushed (Window.Push) onto a tab's stack, is on it, with the windows
+	// pushed over it, as UIKit's hidesBottomBarWhenPushed. It has no effect
+	// on desktops.
 	HideTabsWhenPushed bool
 
 	DisableResize     bool

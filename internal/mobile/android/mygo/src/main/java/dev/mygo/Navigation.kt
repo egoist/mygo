@@ -88,9 +88,14 @@ object Navigation {
     val tabs = HashMap<Long, Tabs>()
     private val root get() = HostImpl.root
 
+    /**
+     * The bar of tabs hides while a window in the stack in front asked it to
+     * when pushed: as UIKit's hidesBottomBarWhenPushed, until that window
+     * goes off the stack, whatever is pushed over it.
+     */
     private fun updateTabsVisibility(t: Tabs) {
-        val top = t.stacks.getOrNull(t.selected)?.pages?.lastOrNull()
-        val visibility = if (top?.hideTabsWhenPushed == true) View.GONE else View.VISIBLE
+        val hide = t.stacks.getOrNull(t.selected)?.pages?.any { it.hideTabsWhenPushed } == true
+        val visibility = if (hide) View.GONE else View.VISIBLE
         if (t.bar.visibility != visibility) {
             t.bar.visibility = visibility
             insetsChanged()
