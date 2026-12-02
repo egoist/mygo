@@ -23,7 +23,7 @@ import com.google.android.material.color.DynamicColors
 
 object Navigation {
     /** A window's page in a stack: its toolbar, when it has one, over it. */
-    class Page(val window: HostWindow, var toolbar: Bar?, val view: LinearLayout)
+    class Page(val window: HostWindow, var toolbar: Bar?, val view: LinearLayout, var hideTabsWhenPushed: Boolean = false)
 
     /**
      * A page's toolbar. It reaches under the status bar, and under the
@@ -79,6 +79,7 @@ object Navigation {
             for ((k, s) in stacks.withIndex()) s.visibility = if (k == i) View.VISIBLE else View.GONE
             if (bar.selectedItemId != i) bar.selectedItemId = i
             for (p in stacks[i].pages) p.window.reportSize()
+            updateTabsVisibility(this)
             HostImpl.updateBack() // the stack in front changed
         }
     }
@@ -86,6 +87,15 @@ object Navigation {
     private val stacks = HashMap<Long, Stack>() // by window
     val tabs = HashMap<Long, Tabs>()
     private val root get() = HostImpl.root
+
+    private fun updateTabsVisibility(t: Tabs) {
+        val top = t.stacks.getOrNull(t.selected)?.pages?.lastOrNull()
+        val visibility = if (top?.hideTabsWhenPushed == true) View.GONE else View.VISIBLE
+        if (t.bar.visibility != visibility) {
+            t.bar.visibility = visibility
+            insetsChanged()
+        }
+    }
 
     /** A context with Material 3's theme, and the wallpaper's colors where the system has them. */
     fun material(context: Context): Context =
@@ -194,7 +204,7 @@ object Navigation {
         s.pages.removeAll { it.window === w }
     }
 
-    fun push(w: HostWindow, parent: HostWindow, title: String, animated: Boolean) {
+    fun push(w: HostWindow, parent: HostWindow, title: String, animated: Boolean, hideTabs: Boolean) {
         val s = stacks[parent.id] ?: run {
             show(parent)
             stacks[parent.id]!!
@@ -202,10 +212,11 @@ object Navigation {
         val at = s.pages.indexOfFirst { it.window === parent }
         if (at >= 0 && at < s.pages.size - 1) truncate(s, at + 1, false)
         val below = s.pages.lastOrNull()
-        val p = page(w, title, true)
+        val p = page(w, title, true).apply { hideTabsWhenPushed = hideTabs }
         s.pages.add(p)
         stacks[w.id] = s
         s.addView(p.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        s.tabs?.let { updateTabsVisibility(it) }
         insetsChanged()
         tint(w)
         if (animated && s.width > 0) {
@@ -231,6 +242,7 @@ object Navigation {
         below?.view?.visibility = View.VISIBLE
         below?.view?.translationX = 0f
         below?.window?.let { tint(it) }
+        s.tabs?.let { updateTabsVisibility(it) }
         for ((k, p) in gone.withIndex()) {
             stacks.remove(p.window.id)
             val last = k == gone.size - 1
