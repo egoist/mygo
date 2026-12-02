@@ -153,8 +153,8 @@ func TestTrayAccessibilitySizeAndFileDrop(t *testing.T) {
 		t.Fatalf("AccessibilityLabel = %q, want %q", got, "Upload shelf")
 	}
 
-	// Out-of-bounds logical sizes are rejected without reaching the backend.
-	for _, dims := range [][2]int{{0, 18}, {241, 18}, {18, 0}, {18, 23}} {
+	// Sizes that aren't positive are rejected without reaching the backend.
+	for _, dims := range [][2]int{{0, 18}, {-1, 18}, {18, 0}, {18, -22}} {
 		if err := tray.SetIconSize([]byte("png"), true, dims[0], dims[1]); err == nil {
 			t.Errorf("SetIconSize(%d, %d) = nil, want error", dims[0], dims[1])
 		}

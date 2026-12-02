@@ -495,12 +495,20 @@ tray.OnAppearanceChange(draw)
 draw()
 ```
 
-On macOS, `Tray.SetAccessibilityLabel` gives an image-only status item a VoiceOver
-description, `Tray.SetIconSize(png, template, width, height)` sets an image at
-explicit logical dimensions in points (up to 240×22; empty `png` clears the
-image, and Windows and Linux fall back to `SetIcon`), and
-`Tray.SetFileDropEnabled(true)` lets users drag local files onto the status
-icon with `OnFileDragOver` and `OnFileDrop` callbacks.
+`SetIcon` draws the image 18 points tall on macOS. For another size, or a
+width that changes as the app runs, such as a sparkline of a rate,
+`Tray.SetIconSize(png, template, width, height)` draws it at that many points,
+whatever the PNG's pixel density; an empty `png` removes the image and leaves
+the title. Windows and Linux size tray icons themselves: there it is `SetIcon`.
+
+An icon with no title needs words for VoiceOver: `Tray.SetAccessibilityLabel`
+gives them (macOS; Windows reads the tooltip).
+
+`Tray.SetFileDropEnabled(true)` lets users drop files from Finder onto the icon
+(macOS), for a file shelf or a quick upload. `OnFileDragOver` tells when files
+are dragged over it or away, and the icon highlights meanwhile; `OnFileDrop`
+gets the files' paths. The files are copied, never moved: the app reads them
+where they are.
 
 `Tray.PopUpMenu` opens the menu set with `SetMenu` programmatically. On
 macOS, AppKit places it below the status item and highlights its button
