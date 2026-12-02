@@ -128,6 +128,7 @@ go tool mygo dev
 ```
 
 Read the [documentation](docs/README.md).
+For external platform hosts, see [external host backends](docs/host-backends.md).
 
 ## License
 

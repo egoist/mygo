@@ -1,4 +1,4 @@
-//go:build !(darwin && !ios) && !windows && !(linux && !android && (amd64 || arm64))
+//go:build mygo_host || (!(darwin && !ios) && !windows && !(linux && !android && (amd64 || arm64)))
 
 package render
 

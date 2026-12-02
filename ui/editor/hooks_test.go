@@ -378,4 +378,16 @@ func TestKeyboardMovesSelection(t *testing.T) {
 		t.Fatal("the composition is still marked after the keyboard moved the selection")
 	}
 	ct.want("[a]aXaaaa\naaaにaaa\naaaaaa")
+
+	client, ok := any(&ct.st.ed).(ui.TextSelectionClient)
+	if !ok {
+		t.Fatal("the editor does not implement ui.TextSelectionClient")
+	}
+	if !client.SetSelection(ui.TextInputSelection{Range: ui.TextInputRange{Start: 1, End: 4}, Reversed: true}) {
+		t.Fatal("SetSelection returned false")
+	}
+	got := ct.st.ed.Selection()
+	if got.Range != (ui.TextInputRange{Start: 1, End: 4}) || !got.Reversed {
+		t.Fatalf("reversed selection = %+v, want {1..4, reversed}", got)
+	}
 }

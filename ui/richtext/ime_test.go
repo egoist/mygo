@@ -106,3 +106,20 @@ func TestBoundsForRangeLineBreak(t *testing.T) {
 		t.Fatalf("collapsed caret at wrap with upstream affinity: rect=%+v, want on line 0 (Y=%v)", atWrapCaret, line0.Y)
 	}
 }
+
+func TestIMEDirectionalSelection(t *testing.T) {
+	doc := NewDocument(NewText("hello world"))
+	richTester(t, doc)
+	v := doc.shownIn.Value()
+	client, ok := any(v).(ui.TextSelectionClient)
+	if !ok {
+		t.Fatal("richtext view does not implement ui.TextSelectionClient")
+	}
+	if !client.SetSelection(ui.TextInputSelection{Range: ui.TextInputRange{Start: 2, End: 5}, Reversed: true}) {
+		t.Fatal("SetSelection returned false")
+	}
+	got := v.Selection()
+	if got.Range != (ui.TextInputRange{Start: 2, End: 5}) || !got.Reversed {
+		t.Fatalf("reversed selection = %+v, want {2..5, reversed}", got)
+	}
+}

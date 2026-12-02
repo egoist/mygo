@@ -7,6 +7,9 @@ uniform sampler2D uBackdrop;
 
 // What an effect reads of its instance.
 struct Effect {
+#ifdef MYGO_WIDE_COLOR
+	bool wide;
+#endif
 	vec4 rect;	// x, y, width, height in pixels
 	vec4 radii; // top-left, top-right, bottom-right, bottom-left, circular
 	vec4 p0, p1, p2, p3, p4;
@@ -43,7 +46,11 @@ vec3 sampleBackdrop(Effect e, vec2 q) {
 void main() {
 	Frame fr = frameOf();
 	vec2 p = vPoint.xy;
-	Effect e = Effect(vRect, abs(vRadii), vInner, vColor, vColor2, vBorder, vGrad, vWidths, vParams.z,
+	Effect e = Effect(
+#ifdef MYGO_WIDE_COLOR
+					  uWide,
+#endif
+					  vRect, abs(vRadii), vInner, vColor, vColor2, vBorder, vGrad, vWidths, vParams.z,
 					  vTransform0, vTransform1, vTransform2);
 	if (vParams.y > 0.5) {
 		// A mask glyph a shader fills (scene.EffectOp.Glyphs), as the

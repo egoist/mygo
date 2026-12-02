@@ -1,4 +1,4 @@
-//go:build ios || android
+//go:build !mygo_host && (ios || android)
 
 package mygo
 

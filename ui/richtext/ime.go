@@ -192,6 +192,20 @@ func (v *view) SetTextSelection(r ui.TextInputRange) {
 	v.publish()
 }
 
+// SetSelection moves the selection, honoring Reversed direction for native IMEs
+// (ui.TextSelectionClient).
+func (v *view) SetSelection(s ui.TextInputSelection) bool {
+	start, end := max(s.Range.Start, 0), max(s.Range.End, 0)
+	if start > end {
+		start, end = end, start
+	}
+	if s.Reversed {
+		start, end = end, start
+	}
+	v.SetTextSelection(ui.TextInputRange{Start: start, End: end})
+	return true
+}
+
 func (v *view) UnmarkText() {
 	transaction := v.composing
 	v.commitCompose()

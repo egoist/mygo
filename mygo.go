@@ -73,6 +73,7 @@ func init() {
 	// Cocoa, GTK and Win32 all require the UI to live on the thread that
 	// started the process. Keep the main goroutine there.
 	runtime.LockOSThread()
+	platform.Current = backend
 }
 
 var (
@@ -82,6 +83,6 @@ var (
 
 // backend returns the platform backend, creating it on first use.
 func backend() platform.Backend {
-	backendOnce.Do(func() { theBackend = newBackend() })
+	backendOnce.Do(func() { theBackend = platform.TakeBackend(newBackend) })
 	return theBackend
 }

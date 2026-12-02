@@ -851,6 +851,20 @@ func (ed *editor) SetTextSelection(r ui.TextInputRange) {
 	ed.setSels([]sel{ed.newSel(t.FromUTF16(r.Start), t.FromUTF16(r.End))}, revealFit)
 }
 
+// SetSelection moves the selection, honoring Reversed direction for native IMEs
+// (ui.TextSelectionClient).
+func (ed *editor) SetSelection(s ui.TextInputSelection) bool {
+	start, end := max(s.Range.Start, 0), max(s.Range.End, 0)
+	if start > end {
+		start, end = end, start
+	}
+	if s.Reversed {
+		start, end = end, start
+	}
+	ed.SetTextSelection(ui.TextInputRange{Start: start, End: end})
+	return true
+}
+
 func (ed *editor) BoundsForRange(r ui.TextInputRange) (ui.Rect, ui.TextInputRange, bool) {
 	ed.sync()
 	t := &ed.view.text
