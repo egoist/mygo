@@ -12,13 +12,16 @@ const glExtensions = 0x1F03
 
 func load() error {
 	loadOnce.Do(func() {
-		if hasHostContext() {
-			errLoad = loadHost()
+		contextMu.Lock()
+		h := hostCtx.Load()
+		if h == nil {
+			loadedNative = true
+		}
+		contextMu.Unlock()
+		if h != nil {
+			errLoad = h.load()
 			return
 		}
-		contextMu.Lock()
-		loadedNative = true
-		contextMu.Unlock()
 		lib, err := purego.Dlopen("libGLESv3.so", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
 			errLoad = fmt.Errorf("gl: cannot load libGLESv3: %w", err)
@@ -113,8 +116,8 @@ func load() error {
 }
 
 func currentContext() uintptr {
-	if hasHostContext() {
-		return hostCurrentContext()
+	if h := hostCtx.Load(); h != nil {
+		return h.currentContext()
 	}
 	if eglGetCurrentContext == nil {
 		return 0
@@ -125,8 +128,8 @@ func currentContext() uintptr {
 // contextVersion returns the version of the current context, major × 10 +
 // minor: always OpenGL ES on Android, as "OpenGL ES 3.2 ...".
 func contextVersion() (version int32, es bool) {
-	if hasHostContext() {
-		return hostContextVersion()
+	if h := hostCtx.Load(); h != nil {
+		return h.contextVersion()
 	}
 	v := strings.TrimPrefix(versionString(), "OpenGL ES ")
 	var major, minor int32
@@ -136,8 +139,8 @@ func contextVersion() (version int32, es bool) {
 
 // hasExtension reports whether the current context has an extension.
 func hasExtension(name string) bool {
-	if hasHostContext() {
-		return hostHasExtension(name)
+	if h := hostCtx.Load(); h != nil {
+		return h.hasExtension(name)
 	}
 	for _, e := range strings.Fields(goString(glGetString(glExtensions))) {
 		if e == name {
@@ -149,8 +152,8 @@ func hasExtension(name string) bool {
 
 // hasContext reports whether a context is current.
 func hasContext() bool {
-	if hasHostContext() {
-		return hostHasContext()
+	if h := hostCtx.Load(); h != nil {
+		return h.hasContext()
 	}
 	return currentContext() != 0
 }

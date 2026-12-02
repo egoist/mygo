@@ -5,6 +5,9 @@
 // host's serial UI thread; only methods documented as thread-safe may be called
 // from other goroutines.
 //
+// This package is unstable: it tracks internal/platform with no compatibility
+// promise across releases.
+//
 // Ordinary applications that do not import package host link none of it.
 package host
 

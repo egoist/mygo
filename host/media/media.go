@@ -1,5 +1,8 @@
 // Package media exposes the optional video engine contract to external hosts.
 // Installing a factory opens no player and starts no polling or worker.
+//
+// This package is unstable: it tracks internal/media with no compatibility
+// promise across releases.
 package media
 
 import "github.com/egoist/mygo/internal/media"

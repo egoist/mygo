@@ -1,4 +1,7 @@
 // Package text supplies the optional native font-provider extension for external hosts.
+//
+// This package is unstable: it tracks internal/text with no compatibility
+// promise across releases.
 package text
 
 import (

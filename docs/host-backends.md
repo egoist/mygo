@@ -1,5 +1,10 @@
 # External host backends
 
+> **Unstable:** Package `host` and its subpackages track MyGo's internal
+> contracts (`internal/platform`, `internal/scene`, `internal/gpu`,
+> `internal/text`, `internal/media`, `internal/gpu/gl`) with no compatibility
+> promise across releases.
+
 An external platform adapter installs `host.Backend` using `host.Use` before
 any MyGo API initializes the platform. Installation is process-wide and cannot
 be replaced after first use. Build with `-tags mygo_host` to exclude MyGo's
@@ -28,9 +33,10 @@ Native UI uses separate, optional subpackages under `host/`:
   `WideGamutSurface`, and a renderer or surface may implement `render.Capturer`
   for screenshots (see below).
 - `host/gles`: reuse MyGo's GLES 3 scene renderer through a context's `Resolve`
-  and `Identity` on any non-JS target (no `mygo_host` build tag required). The
-  host must make its context current for construction, drawing and release, and
-  owns presenting and context lifetime.
+  and `Identity` on targets supported by purego (macOS, Linux, Windows, Android,
+  and cgo FreeBSD/NetBSD; no `mygo_host` build tag required). The host must make
+  its context current for construction, drawing and release, and owns presenting
+  and context lifetime.
 - `host/scene`: generated aliases of `internal/scene` for host renderers.
 - `host/media`: install `UseFactory(func(Source) (Engine, error))` for
   `ui/video.Open`, `OpenURL` and `OpenData` under `-tags mygo_host`. Sources
@@ -151,7 +157,7 @@ is the window's native handle, and the path contains its visible labels, such
 as `[]string{"File", "Open"}`. Calls run on the UI thread after path validation;
 the backend checks availability and returns failures to the caller. Without
 this hook, `mygo_host` builds use `Window.Menu()`, falling back to `App.Menu()`
-when nil. The core's `mygo.ActivateMenuItem(menu, window, path...)` resolves
+when nil. The core's `menu.Activate(window, path...)` resolves
 labels without `&` mnemonics, rejects hidden, disabled and submenu targets,
 and dispatches normal roles, checkbox/radio changes and click callbacks.
 An explicit empty window menu does not fall back to the application menu.

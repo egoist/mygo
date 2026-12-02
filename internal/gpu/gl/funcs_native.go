@@ -1,4 +1,4 @@
-//go:build !js
+//go:build darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
 
 package gl
 
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -83,10 +84,17 @@ var (
 	glBlitFramebuffer                     func(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1 int32, mask, filter uint32)
 )
 
+type hostContext struct {
+	load           func() error
+	currentContext func() uintptr
+	contextVersion func() (int32, bool)
+	hasExtension   func(string) bool
+	hasContext     func() bool
+}
+
 var (
-	contextMu   sync.Mutex
-	resolveProc func(string) uintptr
-	contextID   func() uintptr
+	contextMu sync.Mutex
+	hostCtx   atomic.Pointer[hostContext]
 )
 
 // UseContext selects an external host's EGL/GLES function resolver and current-
@@ -102,29 +110,22 @@ func UseContext(resolve func(string) uintptr, identity func() uintptr) error {
 	if loadedNative {
 		return fmt.Errorf("gl: GL loader already initialized")
 	}
-	if resolveProc == nil {
-		resolveProc = resolve
-		contextID = identity
+	if hostCtx.Load() == nil {
+		hostCtx.Store(&hostContext{
+			load:           func() error { return loadHost(resolve) },
+			currentContext: identity,
+			contextVersion: hostContextVersion,
+			hasExtension:   hostHasExtension,
+			hasContext:     hostHasContext,
+		})
 	}
 	return nil
 }
 
-func hasHostContext() bool {
-	contextMu.Lock()
-	ok := resolveProc != nil
-	contextMu.Unlock()
-	return ok
-}
-
-func loadHost() error {
-	contextMu.Lock()
-	defer contextMu.Unlock()
-	if resolveProc == nil {
-		return fmt.Errorf("gl: GLES context was not installed")
-	}
+func loadHost(resolve func(string) uintptr) error {
 	var missing []string
 	gl := func(f any, name string) {
-		p := resolveProc(name)
+		p := resolve(name)
 		if p == 0 {
 			missing = append(missing, name)
 			return
@@ -198,16 +199,6 @@ func loadHost() error {
 		return fmt.Errorf("gl: GLES context lacks %s", strings.Join(missing, ", "))
 	}
 	return nil
-}
-
-func hostCurrentContext() uintptr {
-	contextMu.Lock()
-	id := contextID
-	contextMu.Unlock()
-	if id == nil {
-		return 0
-	}
-	return id()
 }
 
 func hostContextVersion() (int32, bool) {

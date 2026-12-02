@@ -623,14 +623,12 @@ func TestColorBufferFormatsAndResizeOnANGLE(t *testing.T) {
 		t.Fatal("resize retained stale contents")
 	}
 	// A host without a current context gets a clean error and can retry later.
-	contextMu.Lock()
-	saved := contextID
-	contextID = func() uintptr { return 0 }
-	contextMu.Unlock()
+	saved := hostCtx.Load()
+	without := *saved
+	without.currentContext = func() uintptr { return 0 }
+	hostCtx.Store(&without)
 	err := c.Render(sc)
-	contextMu.Lock()
-	contextID = saved
-	contextMu.Unlock()
+	hostCtx.Store(saved)
 	if !errors.Is(err, errNoContext) {
 		t.Fatal("missing context", err)
 	}

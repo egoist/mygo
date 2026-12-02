@@ -18,12 +18,12 @@ func chooseMenuItem(w *mygo.Window, path []string) error {
 			return errorf(codeInvalid, "menu path has an empty segment")
 		}
 	}
-	if b, ok := platform.Current().(platform.MenuAutomation); ok {
+	if b, ok := platform.CurrentBackend().(platform.MenuAutomation); ok {
 		return b.ActivateMenuItem(w.NativeHandle(), path)
 	}
 	m := w.Menu()
 	if m == nil {
 		m = mygo.App.Menu()
 	}
-	return mygo.ActivateMenuItem(m, w, path...)
+	return m.Activate(w, path...)
 }
