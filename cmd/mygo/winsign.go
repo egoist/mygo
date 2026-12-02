@@ -54,18 +54,20 @@ type Windows struct {
 	// customUnConfirmShow and customUnConfirmLeave make and handle the
 	// uninstaller's pages (see nsisHooks).
 	InstallerInclude string `json:"installerInclude"`
-	// PackageIdentity associates the Win32 executable with a separately
-	// registered external-location MSIX (sparse) package via an <msix>
-	// element in the embedded application manifest.
+	// PackageIdentity is an external-location MSIX (sparse) package that
+	// the app registers apart: the executable's manifest names it in an
+	// <msix> element, so that Windows gives the executable its identity, as
+	// widgets and other package-only APIs need.
 	PackageIdentity *WindowsPackageIdentity `json:"packageIdentity"`
 }
 
-// WindowsPackageIdentity identifies an external-location MSIX package in
-// the Win32 application manifest.
+// WindowsPackageIdentity is an external-location MSIX package, as its
+// AppxManifest.xml names it: its Identity's Name and Publisher, and the Id
+// of its Application for the executable.
 type WindowsPackageIdentity struct {
 	Name          string `json:"name"`
 	Publisher     string `json:"publisher"`
-	ApplicationID string `json:"applicationID"`
+	ApplicationID string `json:"applicationId"`
 }
 
 func (w *Windows) signs() bool { return w.Certificate != "" || w.SignCommand != "" }

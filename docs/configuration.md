@@ -139,7 +139,7 @@ See [macOS](distribution.md#macos).
 | `signCommand` | | instead of `certificate`, a command that signs a file, with `%1` for its path |
 | `timestampUrl` | `http://timestamp.digicert.com` | the time stamping server of `certificate` |
 | `installerInclude` | | an NSIS script that the installer includes, e.g. `build/installer.nsh`, whose `customInit`, `customInstall`, `customUnInstallBefore` and `customUnInstall` macros run when the installer starts, at the end of the install, in the uninstall right after closing the app (before deleting shortcuts and registry keys), and in the uninstall before the app's folder is removed; `customUnPage` adds an uninstaller page before the confirm page, and `customUnConfirmShow` and `customUnConfirmLeave` run on the confirm page. See [installer hooks](distribution.md#installer-hooks) |
-| `packageIdentity` | | external-location MSIX (sparse) package identity (`{ name, publisher, applicationID }`) declared as an `<msix>` element in the embedded Win32 application manifest |
+| `packageIdentity` | | external-location MSIX (sparse) package identity (`{ name, publisher, applicationId }`) declared as an `<msix>` element in the embedded Win32 application manifest |
 
 See [Windows](distribution.md#windows).
 

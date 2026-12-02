@@ -313,14 +313,21 @@ export interface WindowsConfig {
    */
   installerInclude?: string;
   /**
-   * External-location MSIX (sparse) package identity declared as an `<msix>`
-   * element in the embedded Win32 application manifest.
+   * The identity of an external-location MSIX (sparse) package that the app
+   * registers apart, declared in an `<msix>` element of the executable's
+   * manifest, so that Windows gives the executable the package's identity.
    */
-  packageIdentity?: {
-    name: string;
-    publisher: string;
-    applicationID: string;
-  };
+  packageIdentity?: WindowsPackageIdentity;
+}
+
+/** An external-location MSIX package, as its `AppxManifest.xml` names it. */
+export interface WindowsPackageIdentity {
+  /** The package's name, its `Identity` element's `Name`. */
+  name: string;
+  /** The package's publisher, its `Identity` element's `Publisher`, e.g. `CN=Example`. */
+  publisher: string;
+  /** The `Id` of the package's `Application` element for the executable. */
+  applicationId: string;
 }
 
 /** Linux packaging. */

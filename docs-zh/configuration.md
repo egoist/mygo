@@ -130,7 +130,7 @@ export default defineConfig({
 | `signCommand` | | 代替 `certificate` 的签名命令，`%1` 表示文件路径 |
 | `timestampUrl` | `http://timestamp.digicert.com` | `certificate` 的时间戳服务器 |
 | `installerInclude` | | 安装程序会包含的 NSIS 脚本，例如 `build/installer.nsh`，其 `customInit`、`customInstall`、`customUnInstallBefore` 和 `customUnInstall` 宏分别在安装程序启动时、安装结束时、卸载关闭应用后（删除快捷方式与注册表键之前），以及移除应用文件夹之前运行；`customUnPage` 在确认页之前添加一个卸载程序页面，`customUnConfirmShow` 和 `customUnConfirmLeave` 在确认页上运行。见[安装程序钩子](distribution.md#安装程序钩子) |
-| `packageIdentity` | | 外部位置 MSIX（稀疏包）身份信息（`{ name, publisher, applicationID }`），作为 `<msix>` 元素写入内嵌的 Win32 应用清单 |
+| `packageIdentity` | | 外部位置 MSIX（稀疏包）身份信息（`{ name, publisher, applicationId }`），作为 `<msix>` 元素写入内嵌的 Win32 应用清单 |
 
 见 [Windows](distribution.md#windows)。
 

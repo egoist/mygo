@@ -58,7 +58,7 @@ func TestConfigValidatePackageIdentity(t *testing.T) {
 	for name, id := range map[string]*WindowsPackageIdentity{
 		"missing name":          {Publisher: "CN=Example", ApplicationID: "App"},
 		"missing publisher":     {Name: "Example.Demo", ApplicationID: "App"},
-		"missing applicationID": {Name: "Example.Demo", Publisher: "CN=Example"},
+		"missing applicationId": {Name: "Example.Demo", Publisher: "CN=Example"},
 		"control char":          {Name: "Example\nDemo", Publisher: "CN=Example", ApplicationID: "App"},
 	} {
 		c := &Config{

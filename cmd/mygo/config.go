@@ -531,7 +531,7 @@ func (c *Config) validate() error {
 	}
 	if id := c.Windows.PackageIdentity; id != nil {
 		if strings.TrimSpace(id.Name) == "" || strings.TrimSpace(id.Publisher) == "" || strings.TrimSpace(id.ApplicationID) == "" {
-			return errors.New("windows.packageIdentity needs name, publisher and applicationID")
+			return errors.New("windows.packageIdentity needs name, publisher and applicationId")
 		}
 		for _, v := range []string{id.Name, id.Publisher, id.ApplicationID} {
 			if strings.ContainsFunc(v, unicode.IsControl) {
