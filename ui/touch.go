@@ -172,8 +172,9 @@ type touchPan struct {
 	// which its landing hid.
 	menuBefore bool
 	// samples are its last positions, for its speed as it lifts.
-	samples [6]touchSample
-	n       int
+	samples   [6]touchSample
+	n         int
+	hostTimed bool
 }
 
 type touchSample struct {
@@ -194,10 +195,11 @@ type fling struct {
 // it took the event, which the mouse's handling then skips.
 func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 	t := &rt.touch
+	now := rt.now()
 	switch ev.Kind {
 	case platform.PointerDown:
-		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, at: rt.now(), aimX: t.aimX, aimY: t.aimY}
-		t.sample(rt.now(), x, y)
+		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, at: now, aimX: t.aimX, aimY: t.aimY}
+		t.sample(now, ev.TouchTime, x, y)
 		rt.catchBounces()
 		// The edit menu goes as a finger lands anywhere but on it, which
 		// takes its own touches; a hold or a handle let go brings it back.
@@ -244,7 +246,7 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 		}
 		if t.edge {
 			rt.moveEdgeSwipe(t, x)
-			t.sample(rt.now(), x, y)
+			t.sample(now, ev.TouchTime, x, y)
 			return true
 		}
 		if !t.panning {
@@ -284,7 +286,7 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 		}
 		dx, dy := t.lx-x, t.ly-y
 		t.lx, t.ly = x, y
-		t.sample(rt.now(), x, y)
+		t.sample(now, ev.TouchTime, x, y)
 		rt.pan(t.target, t.axes, t.x0, t.y0, dx, dy, false)
 		return true
 	case platform.PointerUp:
@@ -314,8 +316,8 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 			return false
 		}
 		if was.edge {
-			t.sample(rt.now(), x, y)
-			vx, _ := t.velocity(rt.now())
+			t.sample(now, ev.TouchTime, x, y)
+			vx, _ := t.velocity()
 			rt.endEdgeSwipe(-vx)
 			return true
 		}
@@ -329,8 +331,8 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 			rt.afterTap(&was)
 			return false
 		}
-		t.sample(rt.now(), x, y)
-		vx, vy := t.velocity(rt.now())
+		t.sample(now, ev.TouchTime, x, y)
+		vx, vy := t.velocity()
 		v := flingVelocity(Point{vx, vy})
 		vx, vy = v.X, v.Y
 		s := rt.states[was.target]
@@ -348,7 +350,7 @@ func (rt *engine) touchEvent(ev platform.SurfaceEvent, x, y float32) bool {
 			// The content moves slower than the finger, on the band.
 			rt.startBounce(s, vx*s.bandSlope(0), vy*s.bandSlope(1))
 		} else if math.Hypot(float64(vx), float64(vy)) > flingStop && !rt.preferences().ReduceMotion {
-			rt.flinging = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: rt.now()}
+			rt.flinging = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: now}
 			rt.requestFrame()
 		}
 		return true
@@ -473,7 +475,15 @@ func (rt *engine) pressNow(t touchPan) {
 	rt.pointerDown(t.x0, t.y0, 0, rt.mods, max(t.clicks, 1))
 }
 
-func (t *touchPan) sample(now time.Time, x, y float32) {
+func (t *touchPan) sample(now time.Time, hostTime float64, x, y float32) {
+	hostTimed := hostTime > 0
+	if hostTimed {
+		now = time.Unix(0, int64(hostTime*float64(time.Second)))
+	}
+	// The host clock and the arrival clock have different origins.
+	if hostTimed != t.hostTimed {
+		t.n, t.hostTimed = 0, hostTimed
+	}
 	copy(t.samples[1:], t.samples[:len(t.samples)-1])
 	t.samples[0] = touchSample{now, x, y}
 	t.n = min(t.n+1, len(t.samples))
@@ -481,17 +491,17 @@ func (t *touchPan) sample(now time.Time, x, y float32) {
 
 // velocity is the finger's speed over its last tenth of a second, in DIPs
 // a second the content moves: against the finger.
-func (t *touchPan) velocity(now time.Time) (float32, float32) {
+func (t *touchPan) velocity() (float32, float32) {
 	last := t.samples[0]
 	first := last
 	for i := 1; i < t.n; i++ {
-		if now.Sub(t.samples[i].t) > 100*time.Millisecond {
+		if last.t.Sub(t.samples[i].t) > 100*time.Millisecond {
 			break
 		}
 		first = t.samples[i]
 	}
 	dt := float32(last.t.Sub(first.t).Seconds())
-	if dt <= 0 || now.Sub(last.t) > 100*time.Millisecond {
+	if dt <= 0 {
 		return 0, 0
 	}
 	return (first.x - last.x) / dt, (first.y - last.y) / dt

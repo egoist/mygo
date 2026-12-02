@@ -678,6 +678,8 @@ type SurfaceEvent struct {
 	// has no hover: a drag of one pans what scrolls under it, and no
 	// pointer stays over the content after it lifts.
 	Touch bool
+	// TouchTime is the host's monotonic time in seconds, or zero if unavailable.
+	TouchTime float64
 	// Paced marks a SurfaceFrame of frames following each other at the
 	// display's refreshes (PacedSurface): the content may draw it later,
 	// once the display can take it, which it tells by returning true from
