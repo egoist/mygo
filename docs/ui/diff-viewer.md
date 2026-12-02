@@ -168,10 +168,8 @@ it, and leaves the keyboard where it was: `Focus` gives it to the diff, to
 its active side, as the frame is next built, so that its caret shows and its
 keys work after a button or a menu item moved the caret. A button that
 `KeepFocus`es leaves the keyboard in the diff by itself, when it was there.
-`Run` runs a command in its editor as its key would, `Find` opens
-its find bar on a query, and `FindQuery` / `SetFindQuery` read the
-active side's find query and options or set them on both sides without
-opening a bar, as an app's menu items do where the menu takes
+`Run` runs a command in its editor as its key would, and `Find` opens
+its find bar on a query, as an app's menu items do where the menu takes
 the keys first:
 
 ```go
@@ -192,6 +190,12 @@ if inside && ui.Button(c, "Revert this change").Clicked() {
 	app.diff.Revert(i)
 }
 ```
+
+`FindQuery` reads the active side's find query and options, and
+`SetFindQuery` sets them on both sides, so that switching sides keeps
+them, without opening a find bar or moving a selection: an app that
+shares one query between its tabs, as Cmd+G does in any of them, sets it
+on each tab's diff or editor.
 
 `ScrollY` is how far the diff is scrolled, in DIPs, and `ViewportHeight`
 how high the part of it in view is, as the last frame laid them out,

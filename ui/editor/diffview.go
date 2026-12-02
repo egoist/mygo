@@ -535,7 +535,8 @@ func (d *DiffState) SetFindQuery(q FindQuery) {
 
 // ActiveSide returns the side that has the keyboard, or had it last: the
 // new side before either had it, and in a unified view. Cursor,
-// CursorPos, CurrentHunk, GoToHunk, Run and Find act in its editor.
+// CursorPos, CurrentHunk, GoToHunk, Run, Find and FindQuery act in its
+// editor.
 func (d *DiffState) ActiveSide() DiffSide {
 	if d.oldActive && d.Layout == DiffSplit {
 		return DiffOld
