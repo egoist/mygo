@@ -302,14 +302,25 @@ export interface WindowsConfig {
   timestampUrl?: string;
   /**
    * An NSIS script that the installer includes, e.g. `build/installer.nsh`:
-   * the macros it defines among `customInit`, `customInstall` and
-   * `customUnInstall` run when the installer starts, at the end of the
-   * install, and in the uninstall before the app's folder is removed;
-   * `customUnPage` (left with `customUnPageLeave`) adds an uninstaller
-   * page before the confirm page, and `customUnConfirmShow` and
-   * `customUnConfirmLeave` run as the confirm page shows and is left.
+   * the macros it defines among `customInit`, `customInstall`,
+   * `customUnInstallBefore` and `customUnInstall` run when the installer
+   * starts, at the end of the install, in the uninstall right after closing
+   * the app (before deleting shortcuts and registry keys), and in the
+   * uninstall before the app's folder is removed; `customUnPage` (left with
+   * `customUnPageLeave`) adds an uninstaller page before the confirm page,
+   * and `customUnConfirmShow` and `customUnConfirmLeave` run as the confirm
+   * page shows and is left.
    */
   installerInclude?: string;
+  /**
+   * External-location MSIX (sparse) package identity declared as an `<msix>`
+   * element in the embedded Win32 application manifest.
+   */
+  packageIdentity?: {
+    name: string;
+    publisher: string;
+    applicationID: string;
+  };
 }
 
 /** Linux packaging. */
