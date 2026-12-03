@@ -3,10 +3,13 @@
 package darwin
 
 import (
+	"bytes"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ebitengine/purego/objc"
 
@@ -164,12 +167,30 @@ func registerMenuTarget() {
 	// NSMenu keeps key events in its tracking loop: it highlights the item
 	// itself, so the view follows the highlight from the menu's delegate
 	// whether the mouse or the keyboard moved it.
+	//
+	// It builds a tray's menu too, from the menu the app set last, as AppKit
+	// is about to show it (menuNeedsUpdate:), and frees its items once it
+	// closed (trayMenus).
 	classDef("MyGoMenuHighlight", "NSObject", nil, []objc.MethodDef{
+		method("menuNeedsUpdate:", func(self id, _ objc.SEL, menu id) {
+			if t := trayMenus[menu]; t != nil {
+				t.fillMenu()
+			}
+		}),
 		method("menu:willHighlightItem:", func(self id, _ objc.SEL, menu, item id) {
 			highlightKeepOpenViews(menu, item)
 		}),
 		method("menuDidClose:", func(self id, _ objc.SEL, menu id) {
 			highlightKeepOpenViews(menu, 0)
+			if t := trayMenus[menu]; t != nil {
+				// AppKit sends the chosen item's action after this.
+				fills := t.fills
+				t.b.post(func() {
+					if t.fills == fills { // it didn't open again
+						t.freeMenu()
+					}
+				})
+			}
 		}),
 	})
 	menuHighlightDelegate = send(send(class("MyGoMenuHighlight"), "alloc"), "init")
@@ -295,6 +316,12 @@ type menuMetrics struct {
 // buildMenu creates an autoreleased NSMenu.
 func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 	menu := autorelease(send(send(class("NSMenu"), "alloc"), "initWithTitle:", uintptr(nsString(title))))
+	b.fillMenu(menu, m, owner)
+	return menu
+}
+
+// fillMenu adds the items of m to the empty menu.
+func (b *Backend) fillMenu(menu id, m *platform.Menu, owner int) {
 	send(menu, "setAutoenablesItems:", boolArg(slices.ContainsFunc(m.Items, validatesItem)))
 	badgeStart, badgeWidth := badgeColumn(m)
 	keepOpenStart, keepOpenWidth, keepOpenView, keepOpenLabelX := keepOpenMetrics(m)
@@ -303,10 +330,11 @@ func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 		keepOpenStart: keepOpenStart, keepOpenWidth: keepOpenWidth,
 		keepOpenView: keepOpenView, keepOpenLabelX: keepOpenLabelX,
 	}
+	// NSMenu sizes itself from its titles, which a view replaces: without
+	// this, it cuts the right of the views off. A tray's menu, filled again
+	// at each opening, may have had views before.
+	msgSetFloat(menu, sel("setMinimumWidth:"), keepOpenView)
 	if keepOpenView > 0 {
-		// NSMenu sizes itself from its titles, which a view replaces: without
-		// this, it cuts the right of the views off.
-		msgSetFloat(menu, sel("setMinimumWidth:"), keepOpenView)
 		if menuHighlightDelegate != 0 {
 			send(menu, "setDelegate:", uintptr(menuHighlightDelegate))
 		}
@@ -322,8 +350,9 @@ func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 		item := b.buildItem(it, owner, metrics)
 		send(menu, "addItem:", uintptr(item))
 		if it.Role == "zoomIn" {
-			// Also accept Cmd+= (no shift) like other macOS apps.
-			alt := b.buildItem(&platform.MenuItem{ID: it.ID, Label: it.Label, Role: it.Role, Accelerator: "CmdOrCtrl+=", Enabled: it.Enabled}, owner, menuMetrics{})
+			// Also accept Cmd+= (no shift) like other macOS apps, while the
+			// item keeps the shortcut of its role (zoomInTwinAccelerator).
+			alt := b.buildItem(&platform.MenuItem{ID: it.ID, Label: it.Label, Role: it.Role, Accelerator: zoomInTwinAccelerator(it.Accelerator), Enabled: it.Enabled}, owner, menuMetrics{})
 			send(alt, "setHidden:", 1)
 			if respondsTo(alt, "setAllowsKeyEquivalentWhenHidden:") {
 				send(alt, "setAllowsKeyEquivalentWhenHidden:", 1)
@@ -331,7 +360,17 @@ func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 			send(menu, "addItem:", uintptr(alt))
 		}
 	}
-	return menu
+}
+
+// zoomInTwinAccelerator returns the shortcut of the hidden twin of a "Zoom
+// In" item of shortcut acc: Cmd+= while the item has Cmd+Plus, its role's
+// shortcut, and none once the app gives it another or none, which leaves
+// Cmd+= to the command the app gives it (#2620).
+func zoomInTwinAccelerator(acc string) string {
+	if key, mods := keyEquivalent(acc); key == "+" && mods == 1<<20 {
+		return "CmdOrCtrl+="
+	}
+	return ""
 }
 
 func (b *Backend) buildItem(it *platform.MenuItem, owner int, metrics menuMetrics) id {
@@ -1353,12 +1392,20 @@ func iconImage(ic *platform.MenuIcon) id {
 }
 
 func (b *Backend) UpdateMenuItem(it *platform.MenuItem) {
+	// A tray's menu is built from the menu kept as it opens.
+	for _, t := range b.trays {
+		t.menu.Apply(it)
+	}
 	withPool(func() {
 		key, mods := keyEquivalent(it.Accelerator)
 		for _, n := range itemsByID[it.ID] {
-			// The hidden Cmd+= twin of "Zoom In" only follows the enabled state.
+			// The hidden Cmd+= twin of "Zoom In" follows the enabled state,
+			// and has Cmd+= only while the item has its role's shortcut.
 			if it.Role == "zoomIn" && sendBool(n.item, "isHidden") && respondsTo(n.item, "allowsKeyEquivalentWhenHidden") &&
 				sendBool(n.item, "allowsKeyEquivalentWhenHidden") {
+				twinKey, twinMods := keyEquivalent(zoomInTwinAccelerator(it.Accelerator))
+				send(n.item, "setKeyEquivalent:", uintptr(nsString(twinKey)))
+				send(n.item, "setKeyEquivalentModifierMask:", uintptr(twinMods))
 				send(n.item, "setEnabled:", boolArg(it.Enabled))
 				continue
 			}
@@ -1466,13 +1513,14 @@ func keyEquivalent(acc string) (string, uint) {
 	if a.Has(accelerator.Shift) {
 		mods |= 1 << 17
 	}
-	if len(a.Key) == 1 {
+	// A character key is one code point, of one byte or more ("é").
+	if utf8.RuneCountInString(a.Key) == 1 {
 		// AppKit matches a lower case letter with Shift in the mask to the
 		// press without Shift too: Command-W would choose an item of
 		// Shift-Command-W. The upper case letter, as Shift types it, matches
 		// the shifted press alone.
-		if k := a.Key[0]; a.Has(accelerator.Shift) && k >= 'a' && k <= 'z' {
-			return string(k - 'a' + 'A'), mods
+		if r, _ := utf8.DecodeRuneInString(a.Key); a.Has(accelerator.Shift) && unicode.IsLower(r) {
+			return string(unicode.ToUpper(r)), mods
 		}
 		return a.Key, mods
 	}
@@ -1502,6 +1550,15 @@ type tray struct {
 	item   id
 	button id
 	owner  int
+	// menu is the menu the app set (SetMenu), kept up to date
+	// (UpdateMenuItem), and nsMenu the status item's NSMenu, which has items
+	// only while it shows: menuNeedsUpdate: builds them from menu, and they
+	// are freed once it closed, as Windows builds a tray's menu as it opens.
+	// A menu that doesn't show costs nothing to set or update. fills counts
+	// the times it was built.
+	menu   *platform.Menu
+	nsMenu id
+	fills  int
 	// autosave is the item's autosave name (SetID), under which macOS
 	// keeps its place in the menu bar.
 	autosave string
@@ -1509,6 +1566,12 @@ type tray struct {
 	dark bool
 	// mono draws the title in the monospaced font (SetTitleMonospaced).
 	mono bool
+	// image, title and tip are what the button shows, the setters doing
+	// nothing when given them again: apps refresh them on a timer.
+	image             []byte
+	template, imageOK bool
+	title, tip        string
+	titleOK, tipOK    bool
 	// clicked is where on screen the copy of the item that the user last
 	// clicked is, and of the frame the item's window had then. macOS 26
 	// shows a menu bar item on each display from one window, which is on
@@ -1561,7 +1624,11 @@ func registerTrayTarget() {
 	})
 }
 
-var trayTarget id
+var (
+	trayTarget id
+	// trayMenus is the trays by the NSMenu of their status item.
+	trayMenus = map[id]*tray{}
+)
 
 func (b *Backend) NewTray(_ string, h platform.TrayHandler) (platform.Tray, error) {
 	if trayTarget == 0 {
@@ -1607,6 +1674,9 @@ func (t *tray) SetID(name string) {
 }
 
 func (t *tray) SetImage(png []byte, template bool) error {
+	if t.imageOK && t.template == template && bytes.Equal(t.image, png) {
+		return nil
+	}
 	var err error
 	withPool(func() {
 		img := autorelease(send(send(class("NSImage"), "alloc"), "initWithData:", uintptr(nsData(png))))
@@ -1622,6 +1692,7 @@ func (t *tray) SetImage(png []byte, template bool) error {
 		send(img, "setTemplate:", boolArg(template))
 		send(t.button, "setImage:", uintptr(img))
 	})
+	t.image, t.template, t.imageOK = bytes.Clone(png), template, err == nil
 	return err
 }
 
@@ -1631,13 +1702,20 @@ func (t *tray) SetTitle(title string) {
 	if t.mono {
 		title = strings.ReplaceAll(title, "\u2007", " ")
 	}
+	if t.titleOK && t.title == title {
+		return
+	}
+	t.title, t.titleOK = title, true
 	withPool(func() { send(t.button, "setTitle:", uintptr(nsString(title))) })
 }
 
 // SetTitleMonospaced draws the titles set from here on in the system's
 // monospaced font, or in its font again.
 func (t *tray) SetTitleMonospaced(on bool) {
-	t.mono = on
+	if on == t.mono {
+		return
+	}
+	t.mono, t.titleOK = on, false
 	withPool(t.setTitleFont)
 }
 
@@ -1660,18 +1738,56 @@ func (t *tray) setTitleFont() {
 }
 
 func (t *tray) SetToolTip(tip string) {
+	if t.tipOK && t.tip == tip {
+		return
+	}
+	t.tip, t.tipOK = tip, true
 	withPool(func() { send(t.button, "setToolTip:", uintptr(nsString(tip))) })
 }
 
+// SetMenu keeps the menu to build as it opens. A menu that shows keeps
+// its items until it closes: an item's handler, which may set the menu,
+// runs while its view handles the click (KeepOpen).
 func (t *tray) SetMenu(m *platform.Menu) {
-	withPool(func() {
-		dropOwner(t.owner)
-		if m == nil {
+	t.menu = m
+	switch {
+	case m == nil && t.nsMenu != 0:
+		withPool(func() {
 			send(t.item, "setMenu:", 0)
-			return
+			t.freeMenu()
+		})
+		delete(trayMenus, t.nsMenu)
+		release(t.nsMenu)
+		t.nsMenu = 0
+	case m != nil && t.nsMenu == 0:
+		withPool(func() {
+			t.nsMenu = send(send(class("NSMenu"), "alloc"), "initWithTitle:", uintptr(nsString("")))
+			send(t.nsMenu, "setDelegate:", uintptr(menuHighlightDelegate))
+			send(t.item, "setMenu:", uintptr(t.nsMenu))
+		})
+		trayMenus[t.nsMenu] = t
+	}
+}
+
+// fillMenu gives the status item's menu the items of the menu kept, as
+// AppKit is about to show it.
+func (t *tray) fillMenu() {
+	t.fills++
+	withPool(func() {
+		t.freeMenu()
+		if t.menu != nil {
+			t.b.fillMenu(t.nsMenu, t.menu, t.owner)
 		}
-		send(t.item, "setMenu:", uintptr(t.b.buildMenu(m, "", t.owner)))
 	})
+}
+
+// freeMenu removes the items of the status item's menu.
+func (t *tray) freeMenu() {
+	if t.nsMenu == 0 {
+		return
+	}
+	dropOwner(t.owner)
+	send(t.nsMenu, "removeAllItems")
 }
 
 // SetActivatable does nothing: AppKit reports its clicks itself.
@@ -1777,6 +1893,7 @@ func (t *tray) Destroy() {
 			pos = retain(send(send(class("NSUserDefaults"), "standardUserDefaults"), "objectForKey:", uintptr(key)))
 		}
 		send(t.button, "removeObserver:forKeyPath:", uintptr(trayTarget), uintptr(nsString("effectiveAppearance")))
+		t.SetMenu(nil)
 		dropOwner(t.owner)
 		send(send(class("NSStatusBar"), "systemStatusBar"), "removeStatusItem:", uintptr(t.item))
 		release(t.item)

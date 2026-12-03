@@ -28,6 +28,10 @@ import (
 type Text struct {
 	text  *rope.Node
 	paras *seq[richPara]
+	// blocks counts the paragraphs that are blocks: an attachment alone
+	// in a paragraph, with an element to build. An editor of a text
+	// without any pays no walk of it to find them.
+	blocks int
 }
 
 // Attributes are the attributes of a run of an Text. What
@@ -93,6 +97,23 @@ type Attachment struct {
 	// Draw draws the attachment in r, instead of Image, as an app's chip
 	// for a mention or a file.
 	Draw func(p *ui.Painter, r ui.Rect)
+	// Element builds what the attachment shows, as a block of its own:
+	// the paragraph the attachment is alone in shows the element instead
+	// of a line of text, as wide as the text is and as high as the
+	// element is, as a card or a chart of the app's. The editor builds
+	// it in the frames the paragraph is in view, and the text below it
+	// moves as it is high: the paragraph takes the height the element was
+	// laid out at, from the frame after, and Height until it is laid
+	// out, and while it is out of view.
+	//
+	// An attachment that is not alone in its paragraph is shown as an
+	// image or a drawing is, and its element is not built.
+	Element func(c *ui.Context, width float32) ui.Element
+	// KeepBuilt builds the element whether the paragraph is in view or not:
+	// an element that fills in while the text is scrolled away keeps its
+	// state and its height, and the text comes back to it as it was. The
+	// editor builds the elements of the paragraphs in view anyway.
+	KeepBuilt bool
 	// Data is the app's.
 	Data any
 }
@@ -142,6 +163,16 @@ func (s ParagraphStyle) normalized() ParagraphStyle {
 	if s.List != Tasks {
 		s.Checked = false
 	}
+	if s.Row > BodyRow {
+		s.Row = NoRow
+	}
+	if s.Row != NoRow {
+		// A row is a row, nothing else: a heading's or an item's style
+		// goes, as a cell can't be one.
+		s.Heading, s.List, s.Checked, s.CodeBlock = 0, NoList, false, false
+	} else {
+		s.Columns = ""
+	}
 	return s
 }
 
@@ -169,6 +200,16 @@ type ParagraphStyle struct {
 	// independent of Indent, which remains the nesting level of a list item.
 	QuoteDepth int  `json:"quoteDepth,omitempty"`
 	CodeBlock  bool `json:"codeBlock,omitempty"`
+	// Row makes the paragraph a row of a table, its cells apart by tabs
+	// (U+0009), a cell's lines by line separators (U+2028): a HeaderRow
+	// starts a table, and the BodyRows right after it are its rows, as
+	// paragraphs of code next to each other are one block. The header's
+	// text shows bold without being bold.
+	Row TableRow `json:"row,omitempty"`
+	// Columns aligns a row's table's columns, a letter each, as a
+	// Markdown table's delimiter row: 'l', 'c', 'r', or '-' for none. Its
+	// length is how many columns the table has. Every row holds it.
+	Columns string `json:"columns,omitempty"`
 	// ID is the app's name for the paragraph, the key of what it keeps
 	// about it, which the editor does not show. It stays with the
 	// paragraph's text as it is edited (see Text.Replace): a paragraph
@@ -285,7 +326,7 @@ func TextOf(paragraphs ...Paragraph) Text {
 		lines = append(lines, line.String())
 		paras = append(paras, newPara(p.Style, appendRun(runs, attrRun{1, last.extending()})))
 	}
-	return Text{text: rope.Build(strings.Join(lines, "\n")), paras: seqBuild(paras)}
+	return Text{text: rope.Build(strings.Join(lines, "\n")), paras: seqBuild(paras), blocks: countBlocks(paras)}
 }
 
 // appendRuns appends the runs of s with attributes a: an object
@@ -531,7 +572,7 @@ func (t Text) Slice(start, end int) Text {
 	})
 	_, rest := rope.Split(t.text, rope.ByteOfRune(t.text, start))
 	mid, _ := rope.Split(rest, rope.ByteOfRune(rest, end-start))
-	return Text{text: mid, paras: seqBuild(paras)}
+	return Text{text: mid, paras: seqBuild(paras), blocks: countBlocks(paras)}
 }
 
 // Replace returns the text with the runes from start to end replaced by
@@ -617,8 +658,9 @@ func (t Text) Replace(start, end int, with Text) Text {
 	left, rest := rope.Split(t.text, rope.ByteOfRune(t.text, start))
 	_, right := rope.Split(rest, rope.ByteOfRune(rest, end-start))
 	return Text{
-		text:  rope.Join(rope.Join(left, with.text), right),
-		paras: seqReplace(s, pa, pz+1, out),
+		text:   rope.Join(rope.Join(left, with.text), right),
+		paras:  seqReplace(s, pa, pz+1, out),
+		blocks: t.blocks - countBlocksIn(s, pa, pz) + countBlocks(out),
 	}
 }
 
@@ -637,7 +679,7 @@ func (t Text) ReplaceString(start, end int, s string, a Attributes) Text {
 		}
 		rest = after
 	}
-	return t.Replace(start, end, Text{text: rope.Build(s), paras: seqBuild(frag)})
+	return t.Replace(start, end, Text{text: rope.Build(s), paras: seqBuild(frag), blocks: countBlocks(frag)})
 }
 
 // Insert returns the text with with inserted at rune i.
@@ -695,7 +737,7 @@ func (t Text) Format(start, end int, fn func(a *Attributes)) Text {
 	if !changed {
 		return t
 	}
-	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out)}
+	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out), blocks: t.blocks - countBlocksIn(t.seq(), pa, pz) + countBlocks(out)}
 }
 
 // FormatParagraphs returns the text with fn changing the styles of the
@@ -722,7 +764,7 @@ func (t Text) formatParas(pa, pz int, fn func(p *ParagraphStyle)) Text {
 	if !changed {
 		return t
 	}
-	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out)}
+	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out), blocks: t.blocks - countBlocksIn(t.seq(), pa, pz) + countBlocks(out)}
 }
 
 // paragraphSpan returns the paragraphs a selection from start to end
