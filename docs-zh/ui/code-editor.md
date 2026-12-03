@@ -126,6 +126,8 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
   ```
 - `Font` 和 `LineHeight` 设置文本：默认是系统的等宽字体，13 DIP，行高为字号的 1.5 倍。
 - `NoAutoClose`、`NoFolding`、`NoActiveLine` 和 `NoScrollPastEnd` 关闭这些行为。`Placeholder` 在缓冲区为空时显示。
+- 启用 `NoExtendCommentsAtEnd` 后，在行注释末尾按回车会退出注释，新行保留缩进。
+  如果光标后还有注释文本，拆行会保留该文本的注释符。
 - `ScrollMargin` 设置将插入符滚动到可见区域时，上下保留的行数。0 使用默认的 3 行，正数指定行数，负数表示不留空间。视口较小时，留白随之缩小。到达滚动边界时不再延伸。
 
   ```go
