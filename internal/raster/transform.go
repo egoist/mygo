@@ -3,6 +3,7 @@ package raster
 import (
 	"github.com/egoist/mygo/internal/scene"
 	"math"
+	"runtime"
 )
 
 // Contains tests the interior of a rounded clip, using the same continuous
@@ -454,17 +455,32 @@ func (r *renderer) transformedGlyphs(op *scene.Op) {
 			continue
 		}
 		box := scene.Rect{X: float32(math.Round(float64(g.X))), Y: float32(math.Round(float64(g.Y))), W: float32(g.UW), H: float32(g.VH)}
+		// An animation reuses a mask at a nearby scale. Average the
+		// part of that mask covered by each display pixel, so strokes
+		// don't grow in steps as their edges cross the sampling grid.
+		dx, dy := abs(inv.A), abs(inv.D)
+		area := runtime.GOOS == "windows" && !g.Colored && m.B == 0 && m.C == 0 && !m.Perspective() &&
+			(dx != 1 || dy != 1) && dx >= 0.995 && dx <= 1.1 && dy >= 0.995 && dy <= 1.1
 		shape := newShape(box, [4]float32{})
 		x0, y0, x1, y1 := r.pixelBounds(m.Bounds(box))
 		for y := y0; y < y1; y++ {
 			for x := x0; x < x1; x++ {
 				wx, wy := float32(x)+0.5, float32(y)+0.5
-				cov := r.clipCoverage(x, y) * transformedCoverage(&shape, m, inv, wx, wy)
+				cov := r.clipCoverage(x, y)
+				if !area {
+					cov *= transformedCoverage(&shape, m, inv, wx, wy)
+				}
 				if cov <= 0 {
 					continue
 				}
 				lx, ly := inv.Point(wx, wy)
-				a := atlasSample(atlas, float32(g.U)+lx-box.X, float32(g.V)+ly-box.Y, int(g.U), int(g.V), int(g.UW), int(g.VH))
+				var a [4]float32
+				u, v := lx-box.X, ly-box.Y
+				if area {
+					a = atlasArea(atlas, u, v, dx, dy, int(g.U), int(g.V), int(g.UW), int(g.VH))
+				} else {
+					a = atlasSample(atlas, float32(g.U)+u, float32(g.V)+v, int(g.U), int(g.V), int(g.UW), int(g.VH))
+				}
 				tint := g.Color.Premul(1)
 				if pt != nil {
 					tint = pt.at(lx, ly)
@@ -512,6 +528,21 @@ func atlasSample(a *scene.Atlas, u, v float32, ax, ay, w, h int) [4]float32 {
 			}
 			for k := range a.BPP {
 				c[k] += float32(a.Pix[(sy*a.W+sx)*a.BPP+k]) / 255 * weight
+			}
+		}
+	}
+	return c
+}
+
+func atlasArea(a *scene.Atlas, u, v, du, dv float32, ax, ay, w, h int) (c [4]float32) {
+	x0, y0, x1, y1 := u-du/2, v-dv/2, u+du/2, v+dv/2
+	for y := max(0, int(math.Floor(float64(y0)))); y < min(h, int(math.Ceil(float64(y1)))); y++ {
+		wy := min(float32(y+1), y1) - max(float32(y), y0)
+		for x := max(0, int(math.Floor(float64(x0)))); x < min(w, int(math.Ceil(float64(x1)))); x++ {
+			wx := min(float32(x+1), x1) - max(float32(x), x0)
+			weight := (wx * wy) / (du * dv * 255)
+			for k := range a.BPP {
+				c[k] += float32(a.Pix[((ay+y)*a.W+ax+x)*a.BPP+k]) * weight
 			}
 		}
 	}
