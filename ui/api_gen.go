@@ -3135,6 +3135,23 @@ func Toolbar(c *Context, fn func()) Element {
 	return wrapElement(_e)
 }
 
+// ToolbarWithOverflow creates a Toolbar that also offers commands that
+// always belong in its overflow menu. build adds them after any controls
+// that did not fit, including any separator between the two groups. It
+// runs when the menu opens and again when an item is chosen, as in
+// Element.Menu. A nil build is equivalent to Toolbar; pass nil when
+// there are no commands to add.
+func ToolbarWithOverflow(c *Context, fn func(), build func(m *Menu)) Element {
+	_ctx := c.build()
+	if _ctx == nil {
+		return Element{}
+	}
+	_ctx.rt.beginBuild()
+	_e := coreToolbarWithOverflow(_ctx, fn, build)
+	_ctx.rt.endBuild()
+	return wrapElement(_e)
+}
+
 // TooltipBase shows a tip without a look by anchor: fn styles the tip and
 // builds its content. It shows once the pointer has rested on anchor for
 // 0.6 seconds, at once as anchor gets the keyboard focus from the

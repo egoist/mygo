@@ -694,8 +694,9 @@ type node struct {
 	placeOn elementRef
 	// overflow is set on a toolbar, whose layout notes there the controls
 	// it had no room for, and takes them out of the flow, collapsed.
-	overflow  *[]toolbarItem
-	collapsed bool
+	overflow            *[]toolbarItem
+	hasOverflowCommands bool
+	collapsed           bool
 	// segment marks a segment of a segmented control or a group of
 	// toggles.
 	segment bool
