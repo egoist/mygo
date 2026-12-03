@@ -2,6 +2,8 @@ package mygo
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"image/png"
 	"runtime"
 	"slices"
@@ -237,6 +239,69 @@ func (m *Menu) Items() []*MenuItem {
 	menuMu.Lock()
 	defer menuMu.Unlock()
 	return append([]*MenuItem(nil), m.items...)
+}
+
+// Activate chooses an item by its visible labels, ignoring & mnemonics.
+// It checks the whole path's visibility and enabled state, then performs the
+// role, checkbox/radio update and Click on the UI thread with win as its owner.
+func (m *Menu) Activate(win *Window, path ...string) error {
+	if len(path) == 0 {
+		return errors.New("mygo: no menu item")
+	}
+	for _, label := range path {
+		if label == "" {
+			return errors.New("mygo: empty menu path segment")
+		}
+	}
+	var err error
+	onMain(func() {
+		var it *MenuItem
+		it, err = menuItemAtPath(m, path)
+		if err == nil {
+			menuItemClicked(it.uid, win)
+			runtime.KeepAlive(it)
+		}
+	})
+	return err
+}
+
+func menuItemAtPath(m *Menu, path []string) (*MenuItem, error) {
+	menuMu.Lock()
+	var it *MenuItem
+	var err error
+	if m == nil {
+		err = errors.New("mygo: window has no menu bar")
+	} else {
+		for i, label := range path {
+			var found *MenuItem
+			for _, cand := range m.items {
+				if !cand.Hidden && cand.Type != MenuItemSeparator && strings.ReplaceAll(cand.Label, "&", "") == label {
+					found = cand
+					break
+				}
+			}
+			switch {
+			case found == nil:
+				err = fmt.Errorf("mygo: no menu item %q", label)
+			case found.Disabled:
+				err = fmt.Errorf("mygo: menu item %q is disabled", label)
+			case i == len(path)-1:
+				if found.sub != nil || found.Type == MenuItemSubmenu {
+					err = fmt.Errorf("mygo: menu item %q is a submenu", label)
+				} else {
+					it = found
+				}
+			case found.sub == nil:
+				err = fmt.Errorf("mygo: menu %q has no submenu", label)
+			default:
+				m = found.sub
+				continue
+			}
+			break
+		}
+	}
+	menuMu.Unlock()
+	return it, err
 }
 
 // Append adds items at the end of the menu.

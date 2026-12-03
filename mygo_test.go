@@ -40,11 +40,15 @@ var fb *fake.Backend
 // TestMain runs the application on the main goroutine with the fake
 // backend, like a real program, and the tests on another goroutine.
 func TestMain(m *testing.M) {
+	if os.Getenv("MYGO_TEST_HOSTED") == "1" {
+		hostedTestHelper()
+		return
+	}
 	if os.Getenv("MYGO_TEST_SECOND_INSTANCE") == "1" {
 		// Helper process for TestSingleInstance. Only an instance that
 		// hands over passes the foreground on (Windows).
 		helper := fake.New()
-		backendOnce.Do(func() { theBackend = helper })
+		_ = platform.InstallBackend(helper)
 		packageIdentifier = os.Getenv("MYGO_TEST_IDENTIFIER")
 		App.SetName(cmp.Or(os.Getenv("MYGO_TEST_INSTANCE_NAME"), "MyGoTest"))
 		singleInstanceTestHelper(helper)
@@ -63,7 +67,7 @@ func TestMain(m *testing.M) {
 		panic("mygo test crash")
 	}
 	fb = fake.New()
-	backendOnce.Do(func() { theBackend = fb })
+	_ = platform.InstallBackend(fb)
 	// The fake backend's download controls, which record what they do.
 	linkNativeDownloadControls = func(platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {
 		return func(p platform.Page, url, path string, action platform.DownloadAction) error {

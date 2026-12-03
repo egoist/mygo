@@ -3871,6 +3871,16 @@ either.
   GPU to GPU. NV12 is converted in the shaders' YUV image class (the
   matrix in the instance's params, the chroma in texture slot 10 or 11),
   which the CPU renderer samples the same way (`raster.sampleNV12`).
+  External GLES hosts can import an owned external decoder texture with
+  `host/gles.UseVideoSampler` (see [External host backends](host-backends.md)).
+  Ordinary images sample it directly; blur and shader image inputs convert on
+  demand. Its lease survives all reads within `Render` and is released before
+  that call returns. The normal renderer tone maps external HDR samples to SDR.
+  Hosts can opt into `gles.NewColor`: RGBA16F intermediates preserve extended
+  sRGB through canvases, effects and video before conversion to a host-negotiated
+  P3, extended-sRGB or BT.2020 PQ output. Unsupported import requires a
+  float uploader or an explicit SDR fallback; window color negotiation stays
+  in the host. See [External host backends](host-backends.md).
   `Bitmap.UpdateYUV` shows an app's own frames so (`YUVImage.surface`):
   NV12's planes as they are, and I420's with its Cb and Cr interleaved
   into a plane of NV12's chroma that the bitmap keeps, a quarter of the

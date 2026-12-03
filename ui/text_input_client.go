@@ -185,3 +185,31 @@ func (a *textInputAdapter) SetTextSelection(r platform.TextRange) {
 type TextInputSelectionSetter interface {
 	SetTextSelection(TextInputRange)
 }
+
+// TextSelectionClient is an optional native IME selection extension of a text
+// input client. Ranges retain the same UTF-16 representation as TextInputClient.
+type TextSelectionClient interface{ SetSelection(TextInputSelection) bool }
+
+func (a *textInputAdapter) SetSelection(s platform.TextSelection) bool {
+	c, _ := a.client()
+	if c == nil {
+		return false
+	}
+	if setter, ok := c.(TextSelectionClient); ok {
+		if setter.SetSelection(s) {
+			a.changed()
+			return true
+		}
+		return false
+	}
+	if setter, ok := c.(TextInputSelectionSetter); ok {
+		r := platform.NormalizeTextRange(s.Range)
+		if s.Reversed {
+			r.Start, r.End = r.End, r.Start
+		}
+		setter.SetTextSelection(r)
+		a.changed()
+		return true
+	}
+	return false
+}

@@ -82,6 +82,6 @@ var (
 
 // backend returns the platform backend, creating it on first use.
 func backend() platform.Backend {
-	backendOnce.Do(func() { theBackend = newBackend() })
+	backendOnce.Do(func() { theBackend = platform.TakeBackend(newBackend) })
 	return theBackend
 }

@@ -1,3 +1,5 @@
+//go:build !mygo_host
+
 package text
 
 // Core Text's numbers, put together from their characters (numbers.go).

@@ -1,4 +1,4 @@
-//go:build (linux && !android && (amd64 || arm64)) || js || android
+//go:build js || darwin || linux || windows || (freebsd && cgo) || (netbsd && cgo)
 
 package gl
 

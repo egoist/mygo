@@ -1,4 +1,4 @@
-//go:build windows && (amd64 || arm64) && !mygo_noinspector
+//go:build !mygo_host && windows && (amd64 || arm64) && !mygo_noinspector
 
 package automation
 

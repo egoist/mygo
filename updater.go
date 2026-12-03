@@ -873,7 +873,10 @@ func httpClient() *http.Client {
 }
 
 func newHTTPClient() *http.Client {
-	return &http.Client{Transport: netproxy.Transport().Clone(), CheckRedirect: checkRedirect}
+	return &http.Client{
+		Transport:     netproxy.WrapTransport(netproxy.Transport().Clone()),
+		CheckRedirect: checkRedirect,
+	}
 }
 
 // checkRedirect follows a redirect of an update's request only to HTTPS,

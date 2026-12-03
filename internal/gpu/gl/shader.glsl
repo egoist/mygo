@@ -94,6 +94,7 @@ void main() {
 
 #endif
 
+// MYGO_FRAGMENT_START
 #if defined(FRAGMENT) || defined(EFFECT)
 
 flat in vec4 vTransform0;
@@ -120,6 +121,10 @@ uniform sampler2D uClipMask;
 // the color, straight sRGB, then its place and its color in Oklab.
 uniform highp sampler2D uStops;
 uniform vec2 uSize; // the frame's size in pixels
+#ifdef MYGO_WIDE_COLOR
+uniform bool uWide;
+vec3 wideClamp(vec3 c) { return uWide ? c : clamp(c, 0.0, 1.0); }
+#endif
 
 // The color and, for dual-source blending, the source's alpha of each
 // channel. Without it, subpixel glyphs take the mean of their subpixels.
@@ -349,12 +354,22 @@ float boxShadow(vec2 p, vec4 rect, float sigma, float corner) {
 }
 
 vec3 toLinear(vec3 c) {
+#ifdef MYGO_WIDE_COLOR
+	vec3 a = abs(c);
+	return sign(c) * mix(pow((a + 0.055) / 1.055, vec3(2.4)), a / 12.92, lessThanEqual(a, vec3(0.04045)));
+#else
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+#endif
 }
 
 vec3 toSRGB(vec3 c) {
+#ifdef MYGO_WIDE_COLOR
+	vec3 a = abs(c);
+	return sign(c) * mix(1.055 * pow(a, vec3(1.0 / 2.4)) - 0.055, 12.92 * a, lessThanEqual(a, vec3(0.0031308)));
+#else
 	return mix(1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, c * 12.92,
 			   lessThanEqual(c, vec3(0.0031308)));
+#endif
 }
 
 vec3 cbrt3(vec3 v) { return sign(v) * pow(abs(v), vec3(1.0 / 3.0)); }
@@ -425,7 +440,11 @@ vec4 stopsAt(vec4 c2, float t, bool lab) {
 	if (alpha <= 0.0) {
 		return vec4(0.0);
 	}
+#ifdef MYGO_WIDE_COLOR
+	return vec4(wideClamp(fromOklab(mix(ap.yzw * a.a, bp.yzw * b.a, f) / alpha)) * alpha, alpha);
+#else
 	return vec4(clamp(fromOklab(mix(ap.yzw * a.a, bp.yzw * b.a, f) / alpha), 0.0, 1.0) * alpha, alpha);
+#endif
 }
 
 // paint returns the premultiplied color at p of plain color, a gradient
@@ -458,7 +477,11 @@ vec4 paint(vec2 p, float mode, vec4 rect, vec4 c1, vec4 c2, vec4 g) {
 			return vec4(mix(c1.rgb * c1.a, c2.rgb * c2.a, t), a);
 		}
 		vec3 lab = mix(oklab(c1.rgb) * c1.a, oklab(c2.rgb) * c2.a, t);
+#ifdef MYGO_WIDE_COLOR
+		return a > 0.0 ? vec4(wideClamp(fromOklab(lab / a)) * a, a) : vec4(0.0);
+#else
 		return a > 0.0 ? vec4(clamp(fromOklab(lab / a), 0.0, 1.0) * a, a) : vec4(0.0);
+#endif
 	}
 	float s = dot(p - rect.xy, g.xy);
 	float phase = s - g.w * floor(s / g.w);
@@ -616,7 +639,11 @@ void main() {
 				res.rgb = vec3(dot(res.rgb, vec3(0.2126, 0.7152, 0.0722)));
 			}
 		} else {
+#ifdef MYGO_VIDEO_EXTERNAL
+			res = sampleVideo(tex, vWidths, vParams.z, dtex);
+#else
 			res = sampleImage(uImage, tex, vWidths, vParams.z, dtex);
+#endif
 			if (vParams.y > 0.5) {
 				res.rgb = vec3(dot(res.rgb, vec3(0.2126, 0.7152, 0.0722)));
 			}
@@ -656,6 +683,7 @@ void main() {
 }
 
 #endif
+// MYGO_FRAGMENT_END
 
 // The passes computing the backdrop of an effect draw a quad over their
 // target, scissored to the texels they compute, and address texels by
