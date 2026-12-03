@@ -570,6 +570,22 @@ func TestCodeEditorHoverDelay(t *testing.T) {
 	}
 }
 
+// The pointer's first rest asks for a hover at the text's very start too.
+func TestCodeEditorHoverAtStart(t *testing.T) {
+	st := &State{Buffer: NewBuffer("SELECT 1\n")}
+	var asked []int
+	st.OnHover = func(r HoverRequest) { asked = append(asked, r.Offset) }
+	tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill() }, 600, 300)
+	tt.Frame()
+	ed := &st.ed
+	tt.Move(ed.textX+ed.view.charWidth/4, float32(-ed.scrollY)+ed.view.lineHeight/2)
+	tt.Advance(time.Hour)
+	tt.Frame()
+	if len(asked) != 1 || asked[0] != 0 {
+		t.Fatalf("resting on the first character asked for %v", asked)
+	}
+}
+
 // With NoPointerHover the resting pointer asks for no hover, nor shows a
 // diagnostic's; ShowHover, from the keys, still asks.
 func TestCodeEditorNoPointerHover(t *testing.T) {
@@ -664,6 +680,112 @@ func TestCodeEditorNoDefinitionClick(t *testing.T) {
 	tt.Frame()
 	if len(asked) != 1 || asked[0] != 2 {
 		t.Fatalf("Cmd+click went to the definitions at %v, not at 2", asked)
+	}
+}
+
+func TestCodeEditorMultiCursorModifier(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		opt      ui.Modifiers
+		multiMod ui.Modifiers
+		defMod   ui.Modifiers
+	}{
+		{name: "default-alt", opt: 0, multiMod: ui.Alt, defMod: ui.Cmd},
+		{name: "explicit-alt", opt: ui.Alt, multiMod: ui.Alt, defMod: ui.Cmd},
+		{name: "cmd", opt: ui.Cmd, multiMod: ui.Cmd, defMod: ui.Alt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []int
+			st := &State{
+				Buffer:              NewBuffer("abcd\nefgh\nijkl"),
+				MultiCursorModifier: tc.opt,
+				OnDefinition:        func(off int) { asked = append(asked, off) },
+			}
+			tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill() }, 600, 300)
+			tt.Frame()
+			pointOf := func(off int) (float32, float32) {
+				r, ok := st.Rect(off)
+				if !ok {
+					t.Fatalf("Rect(%d) not visible", off)
+				}
+				return r.X, r.Y + r.H/2
+			}
+
+			// Add caret at line 1 col 0, then remove it with the same modifier.
+			st.Select(0, 0)
+			tt.Frame()
+			x1, y1 := pointOf(5) // "e"
+			tt.ClickAtWith(tc.multiMod, x1, y1)
+			tt.Frame()
+			if sels := st.Selections(); len(sels) != 2 || sels[0].Head != 0 || sels[1].Head != 5 {
+				t.Fatalf("add caret sels = %+v, want carets at 0 and 5", sels)
+			}
+			tt.Advance(time.Second)
+			tt.ClickAtWith(tc.multiMod, x1, y1)
+			tt.Frame()
+			if sels := st.Selections(); len(sels) != 1 || sels[0].Head != 0 {
+				t.Fatalf("remove caret sels = %+v, want caret at 0", sels)
+			}
+
+			// Column drag with multiMod|Shift via full pointer dispatch.
+			tt.Advance(time.Second)
+			xs, ys := pointOf(1)  // line 0 col 1
+			xe, ye := pointOf(12) // line 2 col 2
+			tt.HoldModifiers(tc.multiMod | ui.Shift)
+			tt.Press(xs, ys)
+			tt.Move(xe, ye)
+			tt.Release(xe, ye)
+			tt.HoldModifiers(0)
+			if sels := st.Selections(); len(sels) != 3 || sels[0] != (Selection{1, 2}) || sels[1] != (Selection{6, 7}) || sels[2] != (Selection{11, 12}) {
+				t.Fatalf("column drag sels = %+v, want [1..2, 6..7, 11..12]", sels)
+			}
+
+			// Definition link and click follow defMod, not multiMod.
+			x0, y0 := pointOf(1)
+			tt.Move(x0, y0)
+			tt.HoldModifiers(tc.multiMod)
+			tt.Frame()
+			if st.ed.link != ([2]int{}) {
+				t.Fatalf("link %v shown while holding multiMod", st.ed.link)
+			}
+			tt.HoldModifiers(tc.defMod)
+			tt.Frame()
+			if st.ed.link != [2]int{0, 4} || tt.Cursor() != ui.CursorPointer {
+				t.Fatalf("link %v cursor %v while holding defMod", st.ed.link, tt.Cursor())
+			}
+			tt.Advance(time.Second)
+			tt.ClickAtWith(tc.defMod, x0, y0)
+			tt.Frame()
+			if len(asked) != 1 || asked[0] != 1 {
+				t.Fatalf("definition click asked = %v, want [1]", asked)
+			}
+
+			// NoDefinitionClick disables defMod click without affecting multiMod.
+			st.NoDefinitionClick = true
+			tt.Frame()
+			asked = nil
+			tt.Advance(time.Second)
+			tt.ClickAtWith(tc.defMod, x0, y0)
+			tt.Frame()
+			if len(asked) != 0 {
+				t.Fatalf("NoDefinitionClick still called OnDefinition: %v", asked)
+			}
+		})
+	}
+
+	// DiffState forwards MultiCursorModifier to both sides.
+	d := &DiffState{
+		Old:                 NewBuffer("abcd\nefgh"),
+		New:                 NewBuffer("abcd\nefgh"),
+		Layout:              DiffSplit,
+		MultiCursorModifier: ui.Cmd,
+	}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 300)
+	tt.Frame()
+	for i := range d.eds {
+		if got := d.eds[i].multiCursorMod(); got != ui.Cmd {
+			t.Fatalf("diff side %d multiCursorMod = %v, want ui.Cmd", i, got)
+		}
 	}
 }
 
