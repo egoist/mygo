@@ -38,23 +38,68 @@ func (e *node) scrolls() bool { return e.flags&(flagScrollX|flagScrollY) != 0 }
 // clampW and clampH apply the min and max sizes.
 func (e *node) clampW(w, cbW float32) float32 {
 	if v, ok := e.maxW.upper(base(cbW)); ok {
-		w = min(w, v)
+		w = fmin(w, v)
 	}
 	if v, ok := e.minW.lower(base(cbW)); ok {
-		w = max(w, v)
+		w = fmax(w, v)
 	}
 	// No narrower than its padding and border, as in CSS.
-	return max(w, e.padX())
+	return fmax(w, e.padX())
 }
 
 func (e *node) clampH(h, cbH float32) float32 {
 	if v, ok := e.maxH.upper(base(cbH)); ok {
-		h = min(h, v)
+		h = fmin(h, v)
 	}
 	if v, ok := e.minH.lower(base(cbH)); ok {
-		h = max(h, v)
+		h = fmax(h, v)
 	}
-	return max(h, e.padY())
+	return fmax(h, e.padY())
+}
+
+// fmax and fmin are max and min for two float32. The builtins keep NaN
+// and the sign of a zero right at five to nine instructions a call; the
+// layout compares mostly non-negative values. Two operands that are not
+// negative (NaN fails the test) are compared as bit patterns with the
+// sign dropped, which order as the values do, and anything else is left
+// to the builtin. Equal operands come back as the first, but two zeros
+// (the one pair whose patterns differ while the values tie) go through
+// an add that keeps the builtin's sign: a+b is +0 unless both are -0,
+// and its negated form is -0 if either is.
+func fmax(a, b float32) float32 {
+	if a >= 0 && b >= 0 {
+		ab := math.Float32bits(a) << 1
+		bk := math.Float32bits(b) << 1
+		if ab > bk {
+			return a
+		}
+		if bk > ab {
+			return b
+		}
+		if ab == 0 {
+			return a + b
+		}
+		return a
+	}
+	return max(a, b)
+}
+
+func fmin(a, b float32) float32 {
+	if a >= 0 && b >= 0 {
+		ab := math.Float32bits(a) << 1
+		bk := math.Float32bits(b) << 1
+		if ab < bk {
+			return a
+		}
+		if bk < ab {
+			return b
+		}
+		if ab == 0 {
+			return -((-a) + (-b))
+		}
+		return a
+	}
+	return min(a, b)
 }
 
 // base turns an unknown size into the -1 length.resolve takes for it.
@@ -441,10 +486,10 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 				if b, ok := ch.basis.resolve(-1); ok {
 					b = ch.clampW(b, inf)
 					if ch.grow == 0 {
-						cw = max(min(cw, b), autoMinWidth(ch))
+						cw = fmax(fmin(cw, b), autoMinWidth(ch))
 					}
 					if ch.shrink == 0 {
-						cw = max(cw, b)
+						cw = fmax(cw, b)
 					}
 				}
 			}
@@ -453,7 +498,7 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 				w += cw
 				n++
 			} else {
-				w = max(w, cw)
+				w = fmax(w, cw)
 			}
 		}
 		if e.row && n > 1 && (maxContent || !e.wrap) {
@@ -472,16 +517,16 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 // its width.
 func autoMinWidth(c *node) float32 {
 	if v, ok := c.minW.lower(-1); ok {
-		return max(v, c.padX())
+		return fmax(v, c.padX())
 	}
 	if c.scrolls() || c.flags&flagClipX != 0 {
 		return c.padX()
 	}
 	w := intrinsic(c, false)
 	if v, ok := c.width.resolve(-1); ok {
-		w = min(w, v)
+		w = fmin(w, v)
 	}
-	return max(w, c.padX())
+	return fmax(w, c.padX())
 }
 
 // fitWidth returns the width of an element sized by its content within
@@ -500,7 +545,7 @@ func fitWidth(e *node, avail, cbW float32) float32 {
 		return e.clampW(mx, cbW)
 	}
 	mn := intrinsic(e, false)
-	return e.clampW(min(mx, max(mn, avail)), cbW)
+	return e.clampW(fmin(mx, fmax(mn, avail)), cbW)
 }
 
 // heightAt returns the height of the element when it is w wide, against
@@ -557,7 +602,7 @@ func naturalHeight(e *node, w, cbH float32) float32 {
 func contentHeight(e *node, cw float32) float32 {
 	switch e.kind {
 	case kindText:
-		return e.textLayout(max(cw, 1)).Height
+		return e.textLayout(fmax(cw, 1)).Height
 	case kindImage, kindIcon:
 		if w, h := e.intrinsicSize(); w > 0 {
 			return cw * h / w
@@ -571,7 +616,7 @@ func contentHeight(e *node, cw float32) float32 {
 			// A List is as high as all its rows, as far as the heights known
 			// tell, whichever it built.
 			s := f.s
-			return float32(s.heights.top(f.n, float64(max(e.gapY, 0))) - float64(max(e.gapY, 0)))
+			return float32(s.heights.top(f.n, float64(fmax(e.gapY, 0))) - float64(fmax(e.gapY, 0)))
 		}
 	}
 	if e.first == nil {
@@ -610,7 +655,7 @@ func definiteRowHeight(e *node) (float32, bool) {
 		if isAuto(bottom) {
 			bottom = 0
 		}
-		h = max(h, c.clampH(v, inf)+top+bottom)
+		h = fmax(h, c.clampH(v, inf)+top+bottom)
 	}
 	return h, flexed
 }
@@ -654,12 +699,12 @@ func layoutBox(e *node, w, h float32) {
 // computeBox gives the element its size and lays out its content.
 func computeBox(e *node, w, h float32) {
 	e.w, e.h = w, h
-	cw, ch := max(w-e.padX(), 0), max(h-e.padY(), 0)
+	cw, ch := fmax(w-e.padX(), 0), fmax(h-e.padY(), 0)
 	switch e.kind {
 	case kindText:
 		// Lists may build paragraphs while laying out, after the view's pass.
 		e.prepareSelectable()
-		e.tl = e.textLayout(max(cw, 1))
+		e.tl = e.textLayout(fmax(cw, 1))
 		if ed := e.st.editor; ed != nil && e.flags&flagSelectable != 0 {
 			// Selectable text hit-tests and selects in what it shows.
 			ed.layout = e.tl
@@ -707,8 +752,8 @@ func computeBox(e *node, w, h float32) {
 		alignBaselines(e)
 	}
 	if e.scrolls() {
-		e.contentW = float64(max(uw, cw) + e.padX())
-		e.contentH = float64(max(uh, ch) + e.padY())
+		e.contentW = float64(fmax(uw, cw) + e.padX())
+		e.contentH = float64(fmax(uh, ch) + e.padY())
 	}
 	layoutAbsolute(e)
 }
@@ -1106,9 +1151,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				} else if !c.scrolls() && c.flags&flagClipX == 0 {
 					intr := intrinsic(c, false)
 					it = &scratch.items[idx]
-					it.minMain = min(intr, it.maxMain)
+					it.minMain = fmin(intr, it.maxMain)
 					if owns {
-						it.minMain = min(it.minMain, own)
+						it.minMain = fmin(it.minMain, own)
 					}
 				}
 			} else {
@@ -1120,9 +1165,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				} else if !c.scrolls() && c.flags&flagClipY == 0 && c.grow == 0 {
 					hgt := heightAt(c, it.cross, inf)
 					it = &scratch.items[idx]
-					it.minMain = min(hgt, it.maxMain)
+					it.minMain = fmin(hgt, it.maxMain)
 					if owns {
-						it.minMain = min(it.minMain, own)
+						it.minMain = fmin(it.minMain, own)
 					}
 				}
 			}
@@ -1131,13 +1176,13 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				pad = c.padX()
 			}
 			// No size along it goes below the padding and border, as in CSS.
-			it.base = max(it.base, pad)
-			it.minMain, it.maxMain = max(it.minMain, pad), max(it.maxMain, pad)
-			it.hyp = max(it.minMain, min(it.base, it.maxMain))
+			it.base = fmax(it.base, pad)
+			it.minMain, it.maxMain = fmax(it.minMain, pad), fmax(it.maxMain, pad)
+			it.hyp = fmax(it.minMain, fmin(it.base, it.maxMain))
 			// What it shrinks by is what it has of its own, less its
 			// padding and border (CSS flexbox §9.7): the passes that
 			// resolve the flexible lengths read it in the item.
-			it.shrink = c.shrink * max(it.base-pad, 0)
+			it.shrink = c.shrink * fmax(it.base-pad, 0)
 			baselines = baselines || c.self == Baseline
 			// The line the item is on, broken as the items come: the
 			// items of a line are read again by the passes that follow,
@@ -1230,7 +1275,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			if !it.has(flagCrossKnown) {
 				it.cross = heightAt(it.e, it.main, ch)
 			}
-			ln.cross = max(ln.cross, it.cross+it.marginCr)
+			ln.cross = fmax(ln.cross, it.cross+it.marginCr)
 		}
 		// The items aligned by their baselines line them up: the line
 		// is as high as the highest baseline above and the deepest
@@ -1259,12 +1304,12 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				it.baseline = c.m(3)
 			}
 			it.flags |= flagByBase
-			ascent = max(ascent, it.baseline)
-			descent = max(descent, it.cross+it.marginCr-it.baseline)
+			ascent = fmax(ascent, it.baseline)
+			descent = fmax(descent, it.cross+it.marginCr-it.baseline)
 		}
 		if finite(-ascent) {
 			ln.baseline = ascent
-			ln.cross = max(ln.cross, ascent+descent)
+			ln.cross = fmax(ln.cross, ascent+descent)
 		}
 	}
 	if len(lines) == 1 && finite(crossSize) && !e.wrap {
@@ -1289,7 +1334,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 				linesCross = crossSize
 			}
 		} else {
-			crossStart, crossBetween = justifyOffsets(ac, max(free, 0), len(lines))
+			crossStart, crossBetween = justifyOffsets(ac, fmax(free, 0), len(lines))
 			if free < 0 && (ac == Center || ac == End) {
 				crossStart, _ = justifyOffsets(ac, free, len(lines))
 			}
@@ -1298,7 +1343,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	// The size the lines take.
 	var usedMain float32
 	for _, ln := range lines {
-		usedMain = max(usedMain, ln.main)
+		usedMain = fmax(usedMain, ln.main)
 	}
 	usedCross := linesCross
 	if row {
@@ -1338,7 +1383,7 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	crossPos := crossStart
 	for _, ln := range lines {
 		its := items[ln.start:ln.end]
-		free := max(contentMain-ln.main, 0)
+		free := fmax(contentMain-ln.main, 0)
 		// Automatic margins take the free space first.
 		autos := 0
 		if taken || autoMain {
@@ -1399,9 +1444,9 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 			free := ln.cross - it.cross - it.marginCr
 			switch autoS, autoE := it.auto&autoStartC != 0, it.auto&autoEndC != 0; {
 			case autoS && autoE:
-				crossOff = max(free, 0) / 2
+				crossOff = fmax(free, 0) / 2
 			case autoS:
-				crossOff = max(free, 0)
+				crossOff = fmax(free, 0)
 			case autoE:
 			case it.has(flagByBase):
 				crossOff = ln.baseline - it.baseline
@@ -1577,7 +1622,7 @@ func resolveFlexible(its []flexItem, space float32, growing bool, gaps float32) 
 			} else {
 				it.main = it.base + free*it.shrink/sum
 			}
-			clamped := max(it.minMain, min(it.main, it.maxMain))
+			clamped := fmax(it.minMain, fmin(it.main, it.maxMain))
 			// How far clamping moved it, and which way: the rounds after
 			// this one freeze the items clamped the way the total moved.
 			it.flags &^= flagUp | flagDown
@@ -1707,9 +1752,9 @@ func layoutAbsolute(e *node) {
 			free := pw - left - right - w - c.marginX()
 			switch autoL, autoR := isAuto(c.margin[3]), isAuto(c.margin[1]); {
 			case autoL && autoR:
-				x += max(free, 0) / 2
+				x += fmax(free, 0) / 2
 			case autoL:
-				x += max(free, 0)
+				x += fmax(free, 0)
 			case !autoR && rtl:
 				x += free
 			}
@@ -1721,9 +1766,9 @@ func layoutAbsolute(e *node) {
 			free := ph - top - bottom - h - c.marginY()
 			switch autoT, autoB := isAuto(c.margin[0]), isAuto(c.margin[2]); {
 			case autoT && autoB:
-				y += max(free, 0) / 2
+				y += fmax(free, 0) / 2
 			case autoT:
-				y += max(free, 0)
+				y += fmax(free, 0)
 			}
 		}
 		c.x, c.y = e.border[3]+ox+x, e.border[0]+oy+y
@@ -1751,7 +1796,7 @@ func attachTo(c, e, p *node, pw, ph float32) {
 	// select's long list of options, scrolls, and children that shrink,
 	// as a scroll container inside a panel of SelectBase's, fit.
 	_, ay, _, sy := c.attachFractions()
-	h = min(h, roomAlong(t.Y, t.H, beside(ay, sy), c.m(0)+c.m(2), c.c.h, c.windowEdge()))
+	h = fmin(h, roomAlong(t.Y, t.H, beside(ay, sy), c.m(0)+c.m(2), c.c.h, c.windowEdge()))
 	c.x, c.y = attachedAt(c, e, t, pw, ph, w, h)
 	layoutBox(c, w, h)
 }
@@ -1842,9 +1887,9 @@ func (c *node) windowEdge() float32 {
 func roomAlong(t0, tsize float32, beside bool, margins, limit, edge float32) float32 {
 	room := limit - 2*edge - margins
 	if beside {
-		room = max(t0, limit-(t0+tsize)) - edge - margins
+		room = fmax(t0, limit-(t0+tsize)) - edge - margins
 	}
-	return max(room, 0)
+	return fmax(room, 0)
 }
 
 // beside reports whether an element with its point at fraction self on
@@ -1859,7 +1904,7 @@ func beside(at, self float32) bool { return at == 1 && self == 0 || at == 0 && s
 func alongTarget(t0, tsize, at, self, size, off, limit, edge float32) (p float32, flipped bool) {
 	pos := func(at, self, off float32) float32 { return t0 + at*tsize - self*size + off }
 	over := func(p float32) float32 {
-		return max(0, edge-p) + max(0, p+size-(limit-edge))
+		return fmax(0, edge-p) + fmax(0, p+size-(limit-edge))
 	}
 	p = pos(at, self, off)
 	if over(p) > 0 {
@@ -1868,7 +1913,7 @@ func alongTarget(t0, tsize, at, self, size, off, limit, edge float32) (p float32
 		}
 	}
 	if !beside(at, self) && over(p) > 0 {
-		p = max(edge, min(p, limit-edge-size))
+		p = fmax(edge, fmin(p, limit-edge-size))
 	}
 	return p, flipped
 }
