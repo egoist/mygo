@@ -590,7 +590,7 @@ func TestNullOutput(t *testing.T) {
 		mu.Unlock()
 	}()
 	failure := errors.New("no device here")
-	openOutput = func(time.Duration) (device, int, error) { return nil, 0, failure }
+	openOutput = func(time.Duration, int) (device, int, int, error) { return nil, 0, 0, failure }
 	defer func() { openOutput = openDevice }()
 	p := NewSound(sampleRate, 1, make([]float32, sampleRate/10)).Play()
 	// How long it takes is TestNullDeviceKeepsTime's: a minute only
@@ -610,9 +610,9 @@ func TestNullOutput(t *testing.T) {
 func TestSetLatencyReopens(t *testing.T) {
 	setup(t)
 	opened := make(chan time.Duration, 8)
-	openOutput = func(ahead time.Duration) (device, int, error) {
+	openOutput = func(ahead time.Duration, rate int) (device, int, int, error) {
 		opened <- ahead
-		return pacedDevice{}, nullFrames, nil
+		return pacedDevice{}, nullFrames, rate, nil
 	}
 	defer func() { openOutput = openDevice }()
 	mu.Lock()
@@ -642,13 +642,108 @@ type pacedDevice struct{}
 func (pacedDevice) write([]float32) error { time.Sleep(time.Millisecond); return nil }
 func (pacedDevice) close()                {}
 
+// The output opens at the rate of the voice that starts it, so that a
+// sound of 44.1 kHz is not resampled to 48 kHz first.
+func TestOutputOpensAtTheVoiceRate(t *testing.T) {
+	setup(t)
+	opened := make(chan int, 8)
+	openOutput = func(ahead time.Duration, rate int) (device, int, int, error) {
+		opened <- rate
+		return pacedDevice{}, nullFrames, rate, nil
+	}
+	defer func() { openOutput = openDevice }()
+	mu.Lock()
+	testMode = false
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		testMode = true
+		mu.Unlock()
+	}()
+	p := NewSound(44100, 1, make([]float32, 44100)).NewPlayer().SetLoop(true)
+	p.Play()
+	defer p.Close()
+	if got := wait.For(t, "the output to open", opened); got != 44100 {
+		t.Errorf("opened at %d Hz, want 44100", got)
+	}
+	wait.Until(t, "the output's rate", func() bool { return OutputRate() == 44100 })
+}
+
+// A player the app marks primary takes the output's rate, and the output
+// opens again when another player becomes primary at another rate.
+func TestPrimaryTakesTheOutputRate(t *testing.T) {
+	setup(t)
+	opened := make(chan int, 8)
+	openOutput = func(ahead time.Duration, rate int) (device, int, int, error) {
+		opened <- rate
+		return pacedDevice{}, nullFrames, rate, nil
+	}
+	defer func() { openOutput = openDevice }()
+	mu.Lock()
+	testMode = false
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		testMode = true
+		mu.Unlock()
+	}()
+	snd := NewSound(48000, 1, make([]float32, 48000)).NewPlayer().SetLoop(true)
+	snd.Play()
+	defer snd.Close()
+	if got := wait.For(t, "the output to open", opened); got != 48000 {
+		t.Errorf("opened at %d Hz, want 48000", got)
+	}
+	// A stream at another rate, marked primary, takes the output over.
+	music := NewSound(44100, 1, make([]float32, 44100)).NewPlayer().SetLoop(true)
+	music.SetPrimary(true)
+	music.Play()
+	defer music.Close()
+	if got := wait.For(t, "the output to open again", opened); got != 44100 {
+		t.Errorf("opened again at %d Hz, want 44100", got)
+	}
+}
+
+// The mixer mixes at the rate the output plays at: a voice of that rate
+// has its frames for the output's frames, and one of another rate is
+// resampled into them.
+func TestMixesAtTheOutputRate(t *testing.T) {
+	setup(t)
+	samples := ramp(1000)
+	p := NewSound(44100, 1, samples).NewPlayer()
+	p.Play()
+	// One frame more than the voice has: it ends with them.
+	out := make([]float32, 1001*channels)
+	mu.Lock()
+	mixLocked(out, 44100)
+	mu.Unlock()
+	for i, s := range samples {
+		if !near(out[2*i], s) {
+			t.Fatalf("at 44100: frame %d = %v, want %v", i, out[2*i], s)
+		}
+	}
+	if p.Playing() {
+		t.Error("at 44100: the voice did not end with its frames")
+	}
+	// At another rate, the same voice takes more of the output's frames.
+	setup(t)
+	p = NewSound(44100, 1, samples).NewPlayer()
+	p.Play()
+	out = make([]float32, 1001*channels)
+	mu.Lock()
+	mixLocked(out, 48000)
+	mu.Unlock()
+	if !p.Playing() {
+		t.Error("at 48000: the voice ended before its frames")
+	}
+}
+
 // A null device takes as long as what it plays would, on a clock of its
 // own here, does not hurry to catch up once behind, and fails after a
 // while for the device to be tried again.
 func TestNullDeviceKeepsTime(t *testing.T) {
 	start := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 	clock := start
-	d := newNullDevice(true)
+	d := newNullDevice(true, sampleRate)
 	d.next, d.retry = start, start.Add(2*time.Second)
 	d.now = func() time.Time { return clock }
 	d.sleep = func(dt time.Duration) { clock = clock.Add(max(dt, 0)) }

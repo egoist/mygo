@@ -4,6 +4,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,13 +21,25 @@ type device interface {
 // idleClose is how long the output stays open with nothing playing.
 const idleClose = 5 * time.Second
 
+// openDeviceFunc opens the system's output to play at the rate asked for,
+// and reports the rate it plays at, which is the one asked for unless the
+// device has a rate of its own.
+type openDeviceFunc func(ahead time.Duration, rate int) (dev device, frames int, at int, err error)
+
 var (
-	openOutput = openDevice // tests replace it
+	openOutput openDeviceFunc = openDevice // tests replace it
 
 	wake     = make(chan struct{}, 1)
 	runOnce  sync.Once
 	testMode bool // tests mix by hand
 )
+
+// outputRate is the rate the output plays at, 0 while it is closed.
+var outputRate atomic.Int64
+
+// OutputRate returns the rate the output plays at, or 0 while no output
+// is open.
+func OutputRate() int { return int(outputRate.Load()) }
 
 // wakeOutput starts the output, or tells it a voice started. The caller
 // holds mu.
@@ -47,16 +60,24 @@ func active() bool {
 	return len(voices) > 0 && !testMode
 }
 
-// mixFor mixes into buf for an output open at latency lat, and reports
-// whether anything plays; ok is false, and it mixes nothing, once tests
-// mix by hand or the latency changed.
-func mixFor(buf []float32, lat Latency) (busy, ok bool) {
+// wantedRate returns the rate the output should play at, or 0 when nothing
+// plays.
+func wantedRate() int {
+	mu.Lock()
+	defer mu.Unlock()
+	return wantedRateLocked()
+}
+
+// mixFor mixes into buf for an output open at latency lat and playing at
+// the rate at, and reports whether anything plays; ok is false, and it
+// mixes nothing, once tests mix by hand or the latency changed.
+func mixFor(buf []float32, lat Latency, at int) (busy, ok bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	if testMode || latency != lat {
 		return false, false
 	}
-	return mixLocked(buf), true
+	return mixLocked(buf, at), true
 }
 
 // run opens the device while anything plays, and mixes into it.
@@ -66,21 +87,35 @@ func run() {
 			<-wake
 		}
 		lat := outputLatency()
-		dev, n, err := openOutput(lat.ahead())
+		want := wantedRate()
+		if want == 0 {
+			want = sampleRate
+		}
+		dev, n, at, err := openOutput(lat.ahead(), want)
+		if err != nil && want != sampleRate {
+			// The device does not take that rate: the default one will.
+			dev, n, at, err = openOutput(lat.ahead(), sampleRate)
+		}
 		if err != nil {
 			setErr(err)
-			dev, n = newNullDevice(err != errUnsupported), nullFrames
+			dev, n, at = newNullDevice(err != errUnsupported, want), max(2, want/100), want
 			// It holds nothing: what it takes is heard as it takes it.
 			setHeld(0)
 		} else {
 			setErr(nil)
-			setHeld(int64(lat.ahead() * sampleRate / time.Second))
+			setHeld(int64(float64(lat.ahead()) * float64(at) / float64(time.Second)))
 		}
+		outputRate.Store(int64(at))
 		buf := make([]float32, n*channels)
 		idle := time.Duration(0)
-		per := frames(int64(n), sampleRate)
+		per := frames(int64(n), at)
 		for {
-			busy, ok := mixFor(buf, lat)
+			if r := wantedRate(); r != 0 && r != want {
+				// Another voice is what the output follows now, at another
+				// rate: it opens again at that rate.
+				break
+			}
+			busy, ok := mixFor(buf, lat, at)
 			if !ok {
 				break
 			}
@@ -97,6 +132,7 @@ func run() {
 				break
 			}
 		}
+		outputRate.Store(0)
 		dev.close()
 	}
 }
@@ -110,6 +146,7 @@ const nullFrames = sampleRate / 100
 // have. One standing in for a device that failed to open fails after a
 // while, so that the output tries the device again.
 type nullDevice struct {
+	rate  int
 	next  time.Time
 	retry time.Time
 	// now and sleep are its clock, which tests replace.
@@ -117,8 +154,8 @@ type nullDevice struct {
 	sleep func(time.Duration)
 }
 
-func newNullDevice(retry bool) *nullDevice {
-	d := &nullDevice{next: time.Now(), now: time.Now, sleep: time.Sleep}
+func newNullDevice(retry bool, rate int) *nullDevice {
+	d := &nullDevice{rate: rate, next: time.Now(), now: time.Now, sleep: time.Sleep}
 	if retry {
 		d.retry = d.next.Add(2 * time.Second)
 	}
@@ -136,7 +173,7 @@ func (d *nullDevice) write(samples []float32) error {
 		// Behind, as after a sleep: don't hurry to catch up.
 		d.next = now
 	}
-	d.next = d.next.Add(frames(int64(len(samples)/channels), sampleRate))
+	d.next = d.next.Add(frames(int64(len(samples)/channels), d.rate))
 	d.sleep(d.next.Sub(d.now()))
 	return nil
 }
