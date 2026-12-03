@@ -96,7 +96,7 @@ func (rt *engine) paint(root *node, w, h, scale float32) {
 		// size shows (platform.BackgroundSurface).
 		s.Background = root.bg.scene()
 	}
-	// A window whose system does not round its corners (Windows 10) cuts
+	// A window whose system does not round its corners (Windows 10, Linux) cuts
 	// its frames to the radius here, through the clip that both the raster
 	// and the GPU renderers antialias (scene.OpPushClip's radii), so that
 	// what it draws outside the corners is not shown either way. The
@@ -696,6 +696,22 @@ func (p *Painter) fill(r Rect, radius [4]float32, bg Color, bw float32, bc Color
 	p.add(op)
 }
 
+// fillSides is fill with a border of its own width on each side: the top,
+// right, bottom and left, none where it is 0.
+func (p *Painter) fillSides(r Rect, radius [4]float32, bg Color, bw [4]float32, bc Color) {
+	op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: p.radii(radius), Continuous: continuousCorners, Color: bg.scene(), BorderColor: bc.scene(), Opacity: p.opacity}
+	var drawn Color // the border's, if any
+	if bw[0] > 0 || bw[1] > 0 || bw[2] > 0 || bw[3] > 0 {
+		for i := range bw {
+			bw[i] = max(bw[i], 0)
+		}
+		op.Border = p.borders(bw)
+		drawn = bc
+	}
+	op.Wide = p.wide(bg, Color{}, drawn)
+	p.add(op)
+}
+
 // background paints the background of an element, and its border with it
 // unless withBorder is false.
 func (p *Painter) background(e *node, box Rect, withBorder bool) {
@@ -1120,7 +1136,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		// The engine's, whose buffers each text reuses.
 		run = &p.rt.glyphRun
 		run.ids, run.pens, run.glyphs = run.ids[:0], run.pens[:0], run.glyphs[:0]
-		run.scale = s
+		run.scale, run.hint = s, gs.hint()
 	}
 	for li := range l.Lines {
 		line := &l.Lines[li]
@@ -1143,7 +1159,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 					glyphShade = text.ShadeOf(glyphColor.R, glyphColor.G, glyphColor.B)
 				}
 			}
-			gi := sys.Glyph(g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves)
+			gi := sys.Glyph(g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves, gs.hint())
 			if !gi.OK {
 				continue
 			}
@@ -1179,7 +1195,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 // textStrokeLinks publishes the paint and glyph lookup used for strokes.
 type textStrokeLinks struct {
 	paint func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
-	glyph func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, width float32) text.GlyphImage
+	glyph func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque, hint bool, width float32) text.GlyphImage
 }
 
 var (
@@ -1236,7 +1252,7 @@ func (p *Painter) textStrokes(l *text.Layout, x, y float32, color Color, ts text
 			if width <= 0 || stroke.A == 0 {
 				continue
 			}
-			gi := strokeGlyph(sys, g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves, width*s)
+			gi := strokeGlyph(sys, g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves, gs.hint(), width*s)
 			if !gi.OK {
 				continue
 			}
@@ -1257,7 +1273,7 @@ func (p *Painter) textStrokes(l *text.Layout, x, y float32, color Color, ts text
 // textShadowLinks publishes the paint and glyph lookup used for shadows.
 type textShadowLinks struct {
 	paint func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
-	glyph func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, sigma float32) text.GlyphImage
+	glyph func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque, hint bool, sigma float32) text.GlyphImage
 }
 
 var (
@@ -1322,7 +1338,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 				continue
 			}
 			pen := gx*s + gs.dx
-			gi := shadowGlyph(sys, g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves, sh.blur/2*s)
+			gi := shadowGlyph(sys, g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves, gs.hint(), sh.blur/2*s)
 			if !gi.OK {
 				continue
 			}
@@ -1358,8 +1374,10 @@ func glyphBaseline(sys *text.System, g *text.Glyph, line *text.Line, y, baseline
 // system's text stack draws them joined (System.JoinsGlyphs).
 type glyphRun struct {
 	font *text.Font
-	// scale is the pixels a DIP its glyphs rasterize at (glyphSpace).
+	// scale is the pixels a DIP its glyphs rasterize at, and hint
+	// whether they fit the pixel grid there (glyphSpace).
 	scale  float32
+	hint   bool
 	shade  text.Shade
 	ids    []uint32
 	pens   []float32
@@ -1392,7 +1410,7 @@ func (r *glyphRun) flush(p *Painter) {
 	case n == 1:
 		p.s.Glyphs = append(p.s.Glyphs, r.glyphs[0])
 	case n > 1:
-		gi := p.rt.text.GlyphRun(r.font, r.ids, r.pens, r.scale, r.shade, p.opaque)
+		gi := p.rt.text.GlyphRun(r.font, r.ids, r.pens, r.scale, r.shade, p.opaque, r.hint)
 		if !gi.OK {
 			p.s.Glyphs = append(p.s.Glyphs, r.glyphs...)
 			break
