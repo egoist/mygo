@@ -93,6 +93,12 @@ type headless struct {
 	dragData    transfer.Data
 	dragLocal   any
 	dragOptions transfer.DragOptions
+	// onRead draws a frame's pixels as Image reads them rather than as
+	// the frame is presented (TesterOptions.DrawOnRead), and undrawn
+	// tells that img does not hold last's yet.
+	onRead, undrawn bool
+	// requests counts the engine's requests for a frame (requestFrame).
+	requests int
 	// webViews are where the last frame showing web views showed them;
 	// tabbedInto the web view Tab gave the keyboard last, from its end
 	// when tabbedBack.
@@ -126,7 +132,14 @@ func (h *headless) textSystem() *text.System {
 }
 func (h *headless) present(s *scene.Scene) {
 	h.last = s
-	h.img.Render(s)
+	if !h.onRead {
+		h.img.Render(s)
+		return
+	}
+	// The layers of effects and of Cache keep no atlases of their own
+	// (Canvas.keep): they are drawn in the frame that paints them.
+	h.img.DrawCanvases(s)
+	h.undrawn = true
 }
 func (h *headless) afterTimer(at time.Time) {
 	h.afterAt = at
@@ -135,7 +148,7 @@ func (h *headless) afterTimer(at time.Time) {
 	}
 }
 func (h *headless) framePath() string                          { return "drawn in memory" }
-func (h *headless) requestFrame()                              { h.requested.Store(true) }
+func (h *headless) requestFrame()                              { h.requests++; h.requested.Store(true) }
 func (h *headless) repaintTimer(at time.Time)                  { h.repaintAt = at }
 func (h *headless) setCursor(c Cursor)                         { h.cursor = c }
 func (h *headless) setTextInput(t platform.TextInputState)     { h.ime = t }
@@ -256,8 +269,25 @@ func (h *headless) placeGlass([]platform.GlassPlacement)           {}
 func (h *headless) tabIntoWebView(v NativeWebView, back bool)      { h.tabbedInto, h.tabbedBack = v, back }
 func (h *headless) platformWebView(NativeWebView) platform.WebView { return nil }
 func (h *headless) image() *image.RGBA {
-	m := &h.img.Image
-	return &image.RGBA{Pix: m.RGBA(), Stride: 4 * m.W, Rect: image.Rect(0, 0, m.W, m.H)}
+	m := h.pixels()
+	img := &image.RGBA{Pix: m.RGBA(), Stride: 4 * m.W, Rect: image.Rect(0, 0, m.W, m.H)}
+	if h.onRead {
+		// Nothing of the frame, its pixels or its images, stays until the
+		// next read, which draws it again.
+		h.img.Release()
+		h.undrawn = true
+	}
+	return img
+}
+
+// pixels returns the last frame's pixels, drawing them first if no read
+// did since it was presented.
+func (h *headless) pixels() *raster.Image {
+	if h.undrawn {
+		h.undrawn = false
+		h.img.Render(h.last)
+	}
+	return &h.img.Image
 }
 
 // Render draws a frame of view in a window of width×height DIPs at scale
@@ -295,6 +325,11 @@ type Tester struct {
 	// textLeft gives the window's text system back to the Testers after
 	// this one as it ends (keepText).
 	textLeft runtime.Cleanup
+	// stopRepeats ends a settle at a frame of motion shown again
+	// (TesterOptions.StopRepeats), and shown is what the last frame it
+	// ran showed.
+	stopRepeats bool
+	shown       frameShown
 }
 
 // NewTester starts testing view in a window of width×height DIPs. Two
@@ -320,6 +355,26 @@ type TesterOptions struct {
 	// reads the time (Painter.Now, Context.Now) draws the same pixels.
 	// The zero time starts it at the system's time, as NewTester does.
 	Now time.Time
+	// StopRepeats has inputs and Frame end their frames at one that shows
+	// what the frame before it showed, when only what moves asks for the
+	// next, rather than run up to 20 that show the same: as the clock
+	// stands still, what moves waits for Advance. Showing the same is
+	// painting the same scene (a layer drawn anew each frame, as a blur's,
+	// counts as a change), with the same texts, boxes, focus, caret,
+	// pointer shape, announcements and, with UseScreenReader, the same
+	// accessibility tree. A view whose frames show the same while what
+	// they lead to changes, as one taking in samples another goroutine
+	// sends, or one building on what a layout found (the rows a list
+	// shows, an offset it clamped), needs Advance or more Frames.
+	StopRepeats bool
+	// DrawOnRead draws the window's pixels only as the test reads them
+	// (Image), between frames, from the last frame's scene, rather than as
+	// each frame is presented: frames still build, lay out and paint, and
+	// draw their canvases, and a test that reads no pixels draws none of
+	// the window. An image changed after the last frame, as a bitmap's
+	// Update or a video whose player closed, may read changed. Benchmarks
+	// of what frames cost to draw leave it off.
+	DrawOnRead bool
 }
 
 // NewTesterWith starts testing view in a window of width×height DIPs, as
@@ -329,12 +384,13 @@ type TesterOptions struct {
 func coreNewTesterWith(view func(c *context), width, height int, o TesterOptions) *Tester {
 	// The window's text system is one an earlier Tester left, or its own
 	// (testerTexts).
-	h := &headless{w: float32(width), h: float32(height), scale: 1, prefs: platformPreferences(o.Preferences), dark: o.Dark, text: takeTesterText()}
+	h := &headless{w: float32(width), h: float32(height), scale: 1, prefs: platformPreferences(o.Preferences), dark: o.Dark, text: takeTesterText(),
+		onRead: o.DrawOnRead}
 	now := o.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	t := &Tester{rt: newRuntime(view, h), h: h, now: now}
+	t := &Tester{rt: newRuntime(view, h), h: h, now: now, stopRepeats: o.StopRepeats}
 	t.keepText()
 	t.rt.clock = t.Now
 	h.clock = t.Now
@@ -346,18 +402,35 @@ func coreNewTesterWith(view func(c *context), width, height int, o TesterOptions
 	return t
 }
 
-// settle runs frames until the view asks for no more, or 20 of them.
+// settle runs frames until the view asks for no more, or 20 of them, or,
+// with TesterOptions.StopRepeats, until one that only motion asked for
+// shows what the one before it showed.
 func (t *Tester) settle() {
 	t.frameAt = t.Now()
+	if t.stopRepeats {
+		defer t.shown.forget()
+	}
 	for i := 0; i < 20; i++ {
 		t.h.requested.Store(false)
 		t.h.invalidated.Store(false)
 		t.runLater()
+		requests := t.h.requests
 		t.rt.runFrame()
-		if !t.asked() {
+		if !t.asked() || t.stopRepeats && t.shown.repeated(t) && t.onlyMotionAsks(t.h.requests-requests) {
 			return
 		}
 	}
+}
+
+// onlyMotionAsks reports whether only what moves (AnimationFrame,
+// AnimateTo, a transition) asked for the next frame, given the requests
+// for one the frame made: the one its end makes while something moves
+// alone, none as InView makes when what it read changes; no drawing to
+// paint again, which may work a slice a frame, as the editor's
+// highlighting does; no Invalidate, and no callback to run after it.
+func (t *Tester) onlyMotionAsks(requests int) bool {
+	rt, h := t.rt, t.h
+	return rt.animating && !h.hidden && requests == 1 && !rt.repainting && !h.invalidated.Load() && len(h.later) == 0
 }
 
 // asked reports whether the view asked for a frame.

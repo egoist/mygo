@@ -16,10 +16,11 @@ type canvasScratch struct {
 	rs    []renderer
 }
 
-// drawCanvases draws into their pixels the canvases s draws anew or shows,
-// those changed since, each before the canvases and the scene that show
-// it.
-func (r *Renderer) drawCanvases(s *scene.Scene) {
+// DrawCanvases draws into their pixels the canvases s draws anew or
+// shows, those changed since, each before the canvases and the scene that
+// show it: Render does it first, and a renderer that draws s later, or
+// never, does it as s is painted.
+func (r *Renderer) DrawCanvases(s *scene.Scene) {
 	s.EachCanvas(func(c *scene.Image) {
 		if c.PixVersion == c.Version() && len(c.Pix) == 4*c.W*c.H {
 			return

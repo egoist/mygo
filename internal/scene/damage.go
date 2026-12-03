@@ -491,6 +491,16 @@ func (d *Differ) Remember(s *Scene) {
 	d.color.set(s.ColorAtlas)
 }
 
+// Forget forgets the last scene and lets go of the images, effects and
+// atlases it drew, keeping the room it took for the next.
+func (d *Differ) Forget() {
+	d.valid = false
+	clear(d.ops[:cap(d.ops)])
+	clear(d.effects[:cap(d.effects)])
+	d.ops, d.effects = d.ops[:0], d.effects[:0]
+	d.mask, d.color = atlasMark{}, atlasMark{}
+}
+
 // Release forgets the last scene and lets go of what it kept.
 func (d *Differ) Release() {
 	reach, wide := d.Reach, d.Wide

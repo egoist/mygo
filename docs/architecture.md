@@ -6419,7 +6419,16 @@ either.
   (`ui/headless.go`) with the CPU renderer, at its own time
   (`engine.clock`), which stands still until `Tester.Advance` moves it.
   Its host runs no timer; it notes their deadlines, and `Advance` runs
-  the frames due. `Tester.Access` and `AccessByRole`
+  the frames due. With `TesterOptions.StopRepeats`, a settle ends at a
+  frame that shows what the one before it showed (the same scene by
+  `scene.Differ`, labels, hit boxes, focus, caret, cursor,
+  announcements, and a screen reader's tree; `ui/tester_settle.go`)
+  when only motion asked for the next: the one request for a frame
+  `next` makes while something moves (`headless.requests` counts them),
+  and no repaint, `Invalidate` or callback, which may do work a frame at
+  a time. With `TesterOptions.DrawOnRead`, a frame's canvases are drawn
+  as it is presented and the window's pixels as `Image` reads them.
+  `Tester.Access` and `AccessByRole`
   (`ui/tester_access.go`) build the last frame's accessibility tree on
   demand, as `accessTree` does for a window, and give its nodes as
   `AccessInfo`: the role an element was given (`node.role`), so that
