@@ -1735,6 +1735,62 @@ func TestDiffSplitMinimum(t *testing.T) {
 	}
 }
 
+// SideMin keeps each side of a split view at least that wide: the line
+// stops there as it is dragged and as the arrows move it, which its range
+// says to assistive technology, and a share past it shows there and is
+// kept.
+func TestDiffSplitSideMin(t *testing.T) {
+	d := splitDiff(false)
+	d.SideMin = 270
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 901, 400)
+	tt.Frame()
+	ed := &d.eds[0]
+	least := ed.textX + diffMinColumns*ed.view.charWidth + ed.trackWidth() + 4
+	if least >= d.SideMin {
+		t.Fatal("a side's own least room is not under SideMin")
+	}
+	if div, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || div.Min != 270 || div.Max != 630 || div.Now != 450 {
+		t.Fatalf("the line's range is %v to %v, at %v (%v), want 270 to 630, at 450", div.Min, div.Max, div.Now, ok)
+	}
+	tt.Press(450.5, 200)
+	tt.Move(0, 200)
+	tt.Release(0, 200)
+	if a, b, _ := sideWidths(d); a != 270 || b != 630 {
+		t.Fatalf("dragged to the left edge, the sides are %v and %v wide, want the old one 270", a, b)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if a, _, _ := sideWidths(d); a != 270 {
+		t.Fatalf("Left at the stop: the old side is %v wide", a)
+	}
+	tt.Press(270.5, 200)
+	tt.Move(900, 200)
+	tt.Release(900, 200)
+	if a, b, _ := sideWidths(d); a != 630 || b != 270 {
+		t.Fatalf("dragged to the right edge, the sides are %v and %v wide, want the new one 270", a, b)
+	}
+	if div, _ := tt.AccessByRole(ui.RoleSplitter, ""); div.Now != 630 {
+		t.Fatalf("at the right stop, the line reads %v", div.Now)
+	}
+	d.SplitPercent = 10
+	tt.Frame()
+	if a, _, _ := sideWidths(d); a != 270 || d.SplitPercent != 10 {
+		t.Fatalf("at 10%%, the old side is %v wide, the share %v", a, d.SplitPercent)
+	}
+	// Too narrow for both: halves, the share kept.
+	tt.SetSize(501, 400)
+	tt.Frame()
+	if a, b, _ := sideWidths(d); a != 250 || b != 250 || d.SplitPercent != 10 {
+		t.Fatalf("in 501 DIPs, the sides are %v and %v wide, the share %v", a, b, d.SplitPercent)
+	}
+	// One that is not a number keeps none.
+	d.SideMin = float32(math.NaN())
+	tt.SetSize(901, 400)
+	tt.Frame()
+	if div, _ := tt.AccessByRole(ui.RoleSplitter, ""); div.Min != float64(least) || div.Max != float64(900-least) {
+		t.Fatalf("with a NaN SideMin, the line's range is %v to %v, want %v to %v", div.Min, div.Max, least, 900-least)
+	}
+}
+
 // A hunk's header in a split diff keeps to the old side, cut at the line
 // between the sides wherever that is dragged, though its bar spans both;
 // a unified diff shows it whole.

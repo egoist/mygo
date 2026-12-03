@@ -27,9 +27,17 @@ type DiffState struct {
 	// between the sides to change it, or moves it with the arrows once it
 	// has the keyboard focus, as ui.SplitPercent's divider, and the app
 	// keeps it to show the sides as the user left them. Each side keeps
-	// the room of its gutter and 12 columns of text, where the view is
-	// wide enough for both, and the share is kept for when it is again.
+	// the room of its gutter and 12 columns of text, or SideMin, where the
+	// view is wide enough for both, and the share is kept for when it is
+	// again.
 	SplitPercent float32
+	// SideMin is the least width of each side of a split view, in DIPs,
+	// as for the cards an app shows by a side's lines: the line between
+	// the sides stops there, as the user drags it and as the arrows move
+	// it, and its range, which assistive technology reads, ends there; a
+	// share past it shows there, and is kept. Under a side's own least
+	// room it changes nothing.
+	SideMin float32
 	// Editable lets the new text be edited where it shows, with all an
 	// editor does; the diff follows as it is typed. It also shows the empty
 	// line after each text's final newline, where typing adds a line,
@@ -822,9 +830,12 @@ func (s *diffSplit) widths(w float32) [2]float32 {
 
 // sideMin returns the least width of a side of a split view: its gutter
 // and diffMinColumns columns of text, as its editor was last laid out,
-// and at least what ui.Split keeps of a pane.
+// and at least what ui.Split keeps of a pane, and SideMin.
 func (d *DiffState) sideMin(t *ui.Theme) float32 {
 	m := t.Space(10)
+	if d.SideMin > m { // false for NaN, which max would keep
+		m = d.SideMin
+	}
 	for i := range d.eds {
 		ed := &d.eds[i]
 		m = max(m, ed.textX+diffMinColumns*ed.view.charWidth+ed.trackWidth()+4)
