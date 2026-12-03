@@ -345,12 +345,33 @@ to the configuration.
 
 ## mygo doctor
 
+```sh
+mygo doctor [--json]
+```
+
 Checks the development machine: Go, Bun and the webview of the platform,
 which projects with a web frontend need (on Linux GTK 3 too, and not
 WebKitGTK in a project whose `linux.webview` is `false`), and the tools of optional
 features: NSIS for Windows installers (which `mygo build` downloads on
 Windows), `signtool` or `osslsigncode` for signing Windows apps, `gh` for
 `-upload`, and Developer ID identities for signing macOS apps.
+
+Use `--json` in CI or editor integrations. It writes one JSON object to
+standard output. The object has `schemaVersion` (currently `1`),
+`platform` (`GOOS`), `arch` (`GOARCH`), `ok` (whether all required checks
+passed), and a `checks` array. Each check has a `name` that matches its
+text report label, a `status` and a human-readable `detail`.
+
+| Status | Meaning |
+|---|---|
+| `pass` | The check passed. |
+| `fail` | A required check failed. |
+| `warn` | A mobile development check reported a problem. |
+| `skip` | The check was inapplicable or an optional tool was missing. |
+
+Use `ok` and `status` for decisions in scripts. A failed required check
+still produces the full report and exits with status 1. The command exits
+with status 0 when all required checks pass, even with warnings or skips.
 
 ## mygo version
 
