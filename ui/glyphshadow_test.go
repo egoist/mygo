@@ -4,9 +4,11 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/text"
 )
 
 // TestGlyphShadow paints two shadows of glyphs a Painter draws, under
@@ -209,44 +211,103 @@ func TestGlyphShadowFaded(t *testing.T) {
 	}
 }
 
-// TestGlyphShadowClipped paints the shadows that reach into the clip:
-// of a glyph outside it, and blurred into it from beyond its edge.
+// TestGlyphShadowClipped paints the shadows that reach into the clip: of
+// glyphs outside it, and blurred into it from beyond its edges.
 func TestGlyphShadowClipped(t *testing.T) {
 	glyphs := Shape("H", Font{Size: 40})
 	red := RGB(255, 0, 0)
 	clip := Rect{100, 0, 100, 100}
 	var scale float32
-	frame := func(sh TextShadow) *Tester {
+	frame := func(x, moved float32, sh TextShadow) *Tester {
 		return coreNewTester(func(c *context) {
 			coreBox(c).Fill().Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
 				scale = p.Scale()
-				p.Clip(clip, 0, func() { p.GlyphShadow(glyphs, 0, 60, Color{}, sh) })
+				p.Clip(clip, 0, func() {
+					p.Transform(Translation(moved, 0), 0, 0, func() { p.GlyphShadow(glyphs, x, 60, Color{}, sh) })
+				})
 			})
 		}, 300, 100)
 	}
-	// The glyph left of the clip, its shadow in it: red pixels there.
-	img := frame(NewTextShadow(110, 0, 0, red)).Image()
-	n := 0
-	for x := 100; x < 200; x++ {
-		for y := 0; y < 100; y++ {
-			if c := img.RGBAAt(x, y); c.G < 128 {
-				n++
+	// The glyph outside the clip, its shadow in it: red pixels there.
+	for _, k := range []struct {
+		name               string
+		x, moved, shadowed float32
+	}{
+		{"left of the clip", 0, 0, 120},
+		{"right of the clip", 300, 0, -180},
+		{"a transform moves into the clip", 1000, -880, 0},
+	} {
+		img := frame(k.x, k.moved, NewTextShadow(k.shadowed, 0, 0, red)).Image()
+		n := 0
+		for x := 100; x < 200; x++ {
+			for y := 0; y < 100; y++ {
+				if c := img.RGBAAt(x, y); c.G < 128 {
+					n++
+				}
 			}
 		}
+		if n == 0 {
+			t.Errorf("the shadow of a glyph %s does not show in it", k.name)
+		}
 	}
-	if n == 0 {
-		t.Error("the shadow of a glyph left of the clip does not show in it")
+	// The shadow's advance 80 DIPs beyond each edge of the clip, its blur
+	// reaching 96: its mask, wider by that each side than the glyph's ink,
+	// reaches into the clip unless the font's side bearing is past 16.
+	for _, x := range []float32{clip.X - 80 - glyphs[0].Advance, clip.X + clip.W + 80} {
+		tt := frame(0, 0, NewTextShadow(x, 0, 64, red))
+		shadows, _, _ := strokesAndFills(tt, red, Color{})
+		if len(shadows) != 1 {
+			t.Errorf("%d shadows from %v of a glyph whose blur reaches into the clip, want 1", len(shadows), x)
+			continue
+		}
+		if s := shadows[0]; s.X >= (clip.X+clip.W)*scale || s.X+s.W <= clip.X*scale {
+			t.Errorf("the mask of the shadow from %v spans %v to %v, outside the clip", x, s.X, s.X+s.W)
+		}
 	}
-	// The shadow's pen a pixel right of the clip: its mask, wider by
-	// three sigmas each side than the glyph's ink, reaches into the clip
-	// whatever the font's side bearing, if it is painted.
-	tt := frame(NewTextShadow(clip.X+clip.W+1, 0, 16, red))
-	shadows, _, _ := strokesAndFills(tt, red, Color{})
-	if len(shadows) != 1 {
-		t.Fatalf("%d shadows of a glyph whose blur reaches into the clip, want 1", len(shadows))
+}
+
+// TestGlyphShadowAsks asks the text system for the masks an element's
+// shadow asks for: of the same scale, shade, antialiasing, hinting and
+// blur, laid out and under a transform that scales them, whose glyphs do
+// not fit the pixel grid. Core Text does not hint, so no pixels tell there.
+func TestGlyphShadowAsks(t *testing.T) {
+	type ask struct {
+		id           uint32
+		scale        float32
+		shade        text.Shade
+		opaque, hint bool
+		sigma        float32
 	}
-	if s := shadows[0]; s.X >= (clip.X+clip.W)*scale {
-		t.Errorf("the shadow's mask starts at %v, right of the clip", s.X)
+	var asks []ask
+	// Light text with a dark shadow, whose shades differ.
+	fill := RGB(255, 255, 255)
+	sh := NewTextShadow(2, 3, 4, RGB(0, 0, 64))
+	// Not in parallel with other tests, as every Painter reads the links.
+	linked := textShadowFuncs.Load()
+	t.Cleanup(func() { textShadowFuncs.Store(linked) })
+	textShadowFuncs.Store(&textShadowLinks{paint: linked.paint, glyph: func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque, hint bool, sigma float32) text.GlyphImage {
+		asks = append(asks, ask{id, scale, shade, opaque, hint, sigma})
+		return linked.glyph(s, f, id, scale, x, shade, opaque, hint, sigma)
+	}})
+	glyphs := Shape("Hg", Font{Size: 32})
+	for _, k := range []float32{1, 1.7} {
+		drawn := func(inner func(c *context)) []ask {
+			asks = nil
+			coreNewTester(func(c *context) {
+				coreBox(c).Fill().Scale(k, k).Children(func() { inner(c) })
+			}, 300, 150)
+			return asks
+		}
+		want := drawn(func(c *context) { coreText(c, "Hg").FontSize(32).TextColor(fill).TextShadow(2, 3, 4, sh.color) })
+		got := drawn(func(c *context) {
+			coreBox(c).Fill().Draw(func(p *Painter, r Rect) { p.GlyphShadow(glyphs, r.X, r.Y+40, fill, sh) })
+		})
+		if len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("scaled by %v: asks for %+v, want the element's %+v", k, got, want)
+		}
+		if len(want) > 0 && want[0].hint != (k == 1) {
+			t.Errorf("scaled by %v: the element's hint is %v", k, want[0].hint)
+		}
 	}
 }
 

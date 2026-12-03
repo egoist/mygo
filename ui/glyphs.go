@@ -180,7 +180,7 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 // those of text of that color. Painted before Glyphs, it goes under them;
 // called once for each shadow, the last first, it paints a list of
 // shadows as CSS's text-shadow does. A transparent c casts the shadow of
-// glyphs left undrawn, as of transparent text.
+// glyphs left undrawn, as a Text element of a transparent color does.
 func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c Color, sh TextShadow) {
 	// A shadow that paints is one NewTextShadow made, which linked its
 	// painting.
