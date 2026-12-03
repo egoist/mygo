@@ -1163,7 +1163,7 @@ func leaving(e *node) *state {
 		e.themed = &t
 	}
 	e.poseSet = false // it keeps the pose it had
-	e.tl, e.nmeasure, e.leafOK, e.intrOK, e.lay = nil, 0, false, 0, 0
+	e.tl, e.nmeasure, e.leafOK, e.intrOK, e.lay = nil, 0, 0, 0, 0
 	e.flags = e.flags&^(flagModal|flagPage|flagFocusTarget) | flagInert
 	return &st
 }

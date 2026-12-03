@@ -348,11 +348,11 @@ func keepBox(e *node, w, h float32, start uint64) {
 type heldText struct {
 	gen uint64
 	// leaf holds the max-content and min-content widths of the text laid
-	// out by leafKey, and by leafSingle, when leafOK.
+	// out by leafKey, and by leafSingle, those leafOK has.
 	leafKey    text.Params
 	leaf       [2]float32
 	leafSingle bool
-	leafOK     bool
+	leafOK     uint8 // 1 the max-content width, 2 the min-content width
 	// at are the last layouts at widths, next the one to replace.
 	at   [2]*text.Layout
 	next uint8
@@ -384,30 +384,50 @@ func (t *heldText) emptied() *heldText {
 	return t
 }
 
-// textWidths measures the max-content and min-content widths of e's text.
-func (e *node) textWidths() [2]float32 {
+// textWidth measures the max-content or min-content width of e's text.
+// The min-content width lays the text out again at its narrowest, a line
+// a word, which most texts never need: one whose max-content width fits
+// where it is is not asked for it. So it is laid out only when asked for.
+func (e *node) textWidth(maxContent bool) float32 {
 	p := e.textParams(0)
 	p.MaxLines = 0
 	t := e.heldText()
-	if t != nil && t.leafOK && t.leafSingle == e.single && sameParams(&t.leafKey, &p) {
-		return t.leaf
+	if t != nil && t.leafOK != 0 && (t.leafSingle != e.single || !sameParams(&t.leafKey, &p)) {
+		t.leafOK = 0
 	}
 	sys := e.c.rt.text
-	l := sys.Layout(p)
-	w := [2]float32{l.Width, 0}
-	switch {
-	case e.noWrap:
-		w[1] = w[0]
-	case !e.single:
-		p.Width, p.NoBreakWords = 1, true
-		w[1] = sys.Layout(p).Width
-	}
-	if t != nil {
+	if t == nil || t.leafOK == 0 {
+		l := sys.Layout(p)
+		if t == nil {
+			if maxContent {
+				return l.Width
+			}
+			return e.narrowest(p, l.Width)
+		}
 		// The layout's parameters own their strings, where the element's
 		// text may be a slice of a large document.
-		t.leafKey, t.leafSingle, t.leaf, t.leafOK = l.Params, e.single, w, true
+		t.leafKey, t.leafSingle, t.leaf, t.leafOK = l.Params, e.single, [2]float32{l.Width, 0}, 1
 	}
-	return w
+	if maxContent {
+		return t.leaf[0]
+	}
+	if t.leafOK&2 == 0 {
+		t.leaf[1], t.leafOK = e.narrowest(p, t.leaf[0]), t.leafOK|2
+	}
+	return t.leaf[1]
+}
+
+// narrowest returns the min-content width of e's text laid out by p,
+// whose max-content width is maxW.
+func (e *node) narrowest(p text.Params, maxW float32) float32 {
+	switch {
+	case e.noWrap:
+		return maxW
+	case !e.single:
+		p.Width, p.NoBreakWords = 1, true
+		return e.c.rt.text.Layout(p).Width
+	}
+	return 0
 }
 
 // textLayout returns the layout of e's text at a content width.

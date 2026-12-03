@@ -820,7 +820,7 @@ type measured struct {
 	measures [4]measure
 	nmeasure int
 	leaf     [2]float32 // the max-content and min-content widths of text
-	leafOK   bool
+	leafOK   uint8      // 1 leaf[0] is measured, 2 leaf[1]
 	// intr holds the max-content and min-content widths of the element
 	// (intrinsic), measured once a frame, intrOK which of them it holds.
 	intr   [2]float32

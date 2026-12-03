@@ -316,31 +316,39 @@ func (e *node) resolvedText() textStyle {
 	return out
 }
 
-// leafWidths returns the max-content and min-content widths of the
-// element's own content (text, image, input), without padding.
-func (e *node) leafWidths() (maxW, minW float32) {
+// leafWidth returns the max-content or min-content width of the element's
+// own content (text, image, input), without padding.
+func (e *node) leafWidth(maxContent bool) float32 {
 	switch e.kind {
 	case kindText:
 		if e.text == "" {
-			return 0, 0
+			return 0
 		}
-		// Measured once a frame: the layout asks for both widths a few
+		// Measured once a frame: the layout asks for the widths a few
 		// times.
-		if !e.leafOK {
-			e.leaf, e.leafOK = e.textWidths(), true
+		i := b2i(!maxContent)
+		if e.leafOK&(1<<i) == 0 {
+			e.leaf[i] = e.textWidth(maxContent)
+			e.leafOK |= 1 << i
 		}
-		return e.leaf[0], e.leaf[1]
+		return e.leaf[i]
 	case kindImage:
+		if !maxContent {
+			return 0
+		}
 		w, _ := e.intrinsicSize()
-		return w, 0
+		return w
 	case kindIcon:
 		// Icons keep their size where room is short, as text does.
 		w, _ := e.intrinsicSize()
-		return w, w
+		return w
 	case kindInput:
-		return 200, 0
+		if !maxContent {
+			return 0
+		}
+		return 200
 	}
-	return 0, 0
+	return 0
 }
 
 // intrinsic returns the element's max-content or min-content width, its
@@ -404,17 +412,15 @@ func (e *node) forgetIntrinsic() {
 func measureIntrinsic(e *node, maxContent bool) float32 {
 	var w float32
 	switch {
+	case !maxContent && e.kind == kindBox && e.scrolls():
+		// A box that scrolls is no narrower for its content: what does not
+		// fit scrolls. Its content is not measured for a width it does not
+		// use, which for a List would be every row it shows, and the text
+		// of each at its narrowest.
 	case e.kind != kindBox:
-		mx, mn := e.leafWidths()
-		w = mn
-		if maxContent {
-			w = mx
-		}
+		w = e.leafWidth(maxContent)
 	case e.grid:
 		w = gridIntrinsic(e, maxContent)
-		if !maxContent && e.scrolls() {
-			w = 0
-		}
 	default:
 		n := 0
 		// A toolbar's overflow button is chrome, not content: it shows only
@@ -459,9 +465,6 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 		if e.row && n > 1 && (maxContent || !e.wrap) {
 			w += e.gapX * float32(n-1)
 		}
-		if !maxContent && e.scrolls() {
-			w = 0
-		}
 	}
 	return w + e.padX()
 }
@@ -496,7 +499,10 @@ func fitWidth(e *node, avail, cbW float32) float32 {
 		}
 	}
 	mx := intrinsic(e, true)
-	if !finite(avail) {
+	if !finite(avail) || mx <= avail {
+		// Where its max-content width fits, min(mx, max(mn, avail)) is
+		// mx whatever its min-content width: that is not measured, which
+		// for text is laid out again at its narrowest.
 		return e.clampW(mx, cbW)
 	}
 	mn := intrinsic(e, false)
