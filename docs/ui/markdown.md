@@ -147,6 +147,8 @@ the view, as one across a chat's messages.
 
 ## Links and images
 
+When the system requests high contrast, links are underlined even at rest.
+
 Links to `http`, `https` and `mailto` addresses (`ui.SafeToOpen`, as the
 rich text editor opens them) open as a [link](link.md)'s do, and show their address in a tooltip; a path
 without a scheme goes there in the router around the view; `#a-heading`
