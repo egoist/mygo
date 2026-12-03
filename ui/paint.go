@@ -394,7 +394,7 @@ func (p *Painter) element(e *node) {
 	}
 	saved := p.opacity
 	if (e.flags&flagDisabled != 0 || e.unavailable) && !e.undimmed && !p.Theme().DisableAutoDimming {
-		p.opacity *= 0.5
+		p.opacity *= p.Theme().disabledOpacity()
 	}
 	// In its layer (paintEffect, paintGroup), the layer takes its fade.
 	if !e.effecting || e.effect != nil {

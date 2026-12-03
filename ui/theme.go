@@ -13,6 +13,10 @@ type Theme struct {
 	// opting in must provide their own disabled colors; input, focus and
 	// accessibility still use the element's disabled state.
 	DisableAutoDimming bool
+	// DisabledOpacity is the opacity disabled elements dim to, as a
+	// design system's disabled controls fade to theirs; 0, or a value
+	// outside (0, 1], is half.
+	DisabledOpacity float32
 	// Background fills the window.
 	Background Color
 	// Surface is the face of buttons, inputs and other controls;
@@ -243,4 +247,13 @@ func DarkTheme() *Theme {
 		Spacing:         4,
 		FontSize:        defaultFontSize(),
 	}
+}
+
+// disabledOpacity is the opacity a disabled element dims to: the theme's
+// DisabledOpacity, or half.
+func (t *Theme) disabledOpacity() float32 {
+	if t == nil || t.DisabledOpacity <= 0 || t.DisabledOpacity > 1 {
+		return 0.5
+	}
+	return t.DisabledOpacity
 }

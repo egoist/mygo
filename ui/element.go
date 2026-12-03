@@ -1655,7 +1655,7 @@ func (e *node) AccessHidden(hide bool) *node { e.accessHidden = hide; return e }
 // ignores while it is unavailable, and it does not dim it, which the view
 // styles itself if it wants. Assistive technology focuses it, but neither
 // presses nor edits it. Disabled does all of it at once: no clicks, no
-// focus, and half the opacity.
+// focus, and the theme's DisabledOpacity, half by default.
 func (e *node) AccessDisabled(off bool) *node { e.accessDisabled = off; return e }
 
 // Hidden hides the element and its children when hide is true, as CSS's
@@ -2192,9 +2192,10 @@ func (e *node) TruncateStart() *node {
 func (e *node) Label(s string) *node { e.label = s; return e }
 
 // Disabled disables the element and those inside it when d is true: they
-// report no clicks, take no focus, and show at half their opacity, unless
-// DimDisabled turns that off. AccessDisabled keeps their clicks and their
-// focus, for what assistive technology must still reach.
+// report no clicks, take no focus, and show at the theme's
+// DisabledOpacity, half by default, unless DimDisabled turns that off.
+// AccessDisabled keeps their clicks and their focus, for what assistive
+// technology must still reach.
 func (e *node) Disabled(d bool) *node {
 	if d {
 		e.flags |= flagDisabled
@@ -2204,12 +2205,12 @@ func (e *node) Disabled(d bool) *node {
 	return e
 }
 
-// DimDisabled sets whether the element shows at half its opacity, with
-// what is inside it, while Disabled disables it, as it does by default,
-// bases too; an element disabled by one around it dims with that one. A
-// widget of your own that shows being disabled in a look of its own, as
-// a card that keeps the reason it is unavailable readable, turns it off
-// and styles itself while IsDisabled.
+// DimDisabled sets whether the element shows at the theme's
+// DisabledOpacity, with what is inside it, while Disabled disables it,
+// as it does by default, bases too; an element disabled by one around it
+// dims with that one. A widget of your own that shows being disabled in a
+// look of its own, as a card that keeps the reason it is unavailable
+// readable, turns it off and styles itself while IsDisabled.
 func (e *node) DimDisabled(dim bool) *node { e.undimmed = !dim; return e }
 
 // IsDisabled reports whether the element or an ancestor is disabled.

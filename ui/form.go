@@ -121,7 +121,7 @@ func coreField(c *context, label string, fn func()) *node {
 	l.labels(ctrl)
 	l.styleFn = func(l *node) {
 		if ctrl.IsDisabled() && !l.IsDisabled() {
-			l.Opacity(0.5)
+			l.Opacity(l.theme().disabledOpacity())
 		}
 	}
 	return f

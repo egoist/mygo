@@ -3565,7 +3565,7 @@ func (_handle Element) AccessChildren(fn func(parent *platform.AccessNode, add f
 // ignores while it is unavailable, and it does not dim it, which the view
 // styles itself if it wants. Assistive technology focuses it, but neither
 // presses nor edits it. Disabled does all of it at once: no clicks, no
-// focus, and half the opacity.
+// focus, and the theme's DisabledOpacity, half by default.
 func (_handle Element) AccessDisabled(off bool) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -4808,12 +4808,12 @@ func (_handle Element) Description(s string) Element {
 	return wrapElement(_node.Description(s))
 }
 
-// DimDisabled sets whether the element shows at half its opacity, with
-// what is inside it, while Disabled disables it, as it does by default,
-// bases too; an element disabled by one around it dims with that one. A
-// widget of your own that shows being disabled in a look of its own, as
-// a card that keeps the reason it is unavailable readable, turns it off
-// and styles itself while IsDisabled.
+// DimDisabled sets whether the element shows at the theme's
+// DisabledOpacity, with what is inside it, while Disabled disables it,
+// as it does by default, bases too; an element disabled by one around it
+// dims with that one. A widget of your own that shows being disabled in a
+// look of its own, as a card that keeps the reason it is unavailable
+// readable, turns it off and styles itself while IsDisabled.
 func (_handle Element) DimDisabled(dim bool) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -4846,9 +4846,10 @@ func (_handle Element) Direction(d Direction) Element {
 }
 
 // Disabled disables the element and those inside it when d is true: they
-// report no clicks, take no focus, and show at half their opacity, unless
-// DimDisabled turns that off. AccessDisabled keeps their clicks and their
-// focus, for what assistive technology must still reach.
+// report no clicks, take no focus, and show at the theme's
+// DisabledOpacity, half by default, unless DimDisabled turns that off.
+// AccessDisabled keeps their clicks and their focus, for what assistive
+// technology must still reach.
 func (_handle Element) Disabled(d bool) Element {
 	_node := _handle.node()
 	if _node == nil {
