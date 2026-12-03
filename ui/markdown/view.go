@@ -98,8 +98,8 @@ type Options struct {
 	// hand, fetching the rest in the background.
 	Preview func(c *ui.Context, dest string) func(tip ui.Element)
 	// LoadImage loads the image at url, on a goroutine of its own, for the
-	// views to show; until it has, they show its description. Without
-	// it, images show as their descriptions. FileImages loads files.
+	// views to show. Until it has, they show its description. FileImages
+	// loads files. SetImage supplies decoded images without using LoadImage.
 	LoadImage func(url string) (ui.ImageSource, error)
 
 	// CodeBlock, when set, builds code blocks in place of DefaultCodeBlock,
