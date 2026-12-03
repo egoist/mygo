@@ -126,6 +126,30 @@ area.Draw(func(p *ui.Painter, r ui.Rect) {
 
 用 `Context.AnimationFrame` 请求帧，并集中处理自上一帧以来到达的样本，不要每收到一个样本就请求重绘。`examples/chart-streaming` 滚动显示三条各含 15,000 个样本的波形，每条每秒接收 1,000 个样本；`-mode path` 和 `-mode raw` 用 `StrokePath` 绘制，以便比较。
 
+## 直方图
+
+`chart.Histogram(samples, edges)` 统计相邻边界之间的样本，依次返回每个区间的 `Lo`、`Hi` 和 `Count`，包括空区间。每个区间都包含下界，只有最后一个区间也包含上界。超出边界范围或非有限的样本会被忽略。边界至少有两个，且必须为有限值并严格递增。边界无效时返回 `nil`。
+
+比较多批数据时可以复用同一组边界，例如比较一次改动前后的请求延迟分布。区间等宽时，柱高和柱面积均与样本数成正比。区间宽度不等时，若希望由柱面积表示样本数，可将柱高设为 `float64(bin.Count) / (bin.Hi - bin.Lo)`。
+
+```go
+edges := []float64{0, 10, 20, 30, 40}
+bins := chart.Histogram(app.latencyMs, edges)
+peak := 1
+for _, bin := range bins {
+	peak = max(peak, bin.Count)
+}
+x := chart.NewLinear(edges[0], edges[len(edges)-1])
+y := chart.NewLinear(0, float64(peak)).Nice(4)
+chart.Plot(c, chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(4)}, func(_ ui.Element) {
+	for _, bin := range bins {
+		chart.Rect(c, x.Span(bin.Lo, bin.Hi), y.Span(0, float64(bin.Count))).
+			Background(c.Theme().Accent).
+			Label(fmt.Sprintf("%g–%g 毫秒，%d 个样本", bin.Lo, bin.Hi, bin.Count))
+	}
+}).Label("请求延迟（毫秒）").Height(200)
+```
+
 ## 堆叠
 
 `chart.Stack(series, how)` 把各系列堆叠起来，就像堆叠柱和堆叠区域那样：`series[s][i]` 是第 s 个系列的第 i 个值，结果的 `[s][i]` 是它在第 i 个堆叠中所占的 `Segment`。`chart.StackStandard` 把正值从 0 向上堆叠，负值从 0 向下堆叠；`chart.StackNormalized` 按堆叠总和的比例堆叠，范围从 0 到 1；`chart.StackCenter` 围绕 0 堆叠，形成流图。
