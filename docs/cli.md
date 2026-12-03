@@ -87,6 +87,24 @@ including local edits to those files. Other skills and extra custom files
 are preserved. Upgrade the CLI, then run the command again to refresh its
 guidance.
 
+## mygo vet
+
+`mygo vet [dir]` runs Go vet and then checks native UI build lifetimes.
+The directory defaults to the current directory. See the [UI migration
+guide](ui/migration.md) for the lifetime rules.
+
+Use `mygo vet -json [dir]` in editors and CI to collect findings from both
+checks in one JSON object on stdout. Its `schemaVersion` is `1`.
+`go` is an array of non-empty reports from `go vet -json`, grouped by Go
+package ID and analyzer name. Analyzer diagnostics, errors and suggested
+fixes retain the Go toolchain's format. `nativeUI` contains objects with
+`package`, `file`, `line`, `column`, and `message`. Line and column are
+1-based, with columns counted in bytes, as in Go source positions.
+
+Both arrays are empty on a clean run. A complete report with findings exits
+with status 1. If a check cannot complete, the command exits with status 1
+and prints the error to stderr without writing a report.
+
 ## mygo dev
 
 ```
@@ -177,7 +195,7 @@ content so that it can be cached for good, and the icon. See
 | Flag | |
 |---|---|
 | `-platform` | comma separated `GOOS/GOARCH` targets, e.g. `darwin/universal,windows/amd64,linux/amd64`, or `web` (default: this machine's) |
-| `-debug` | keeps development features, such as the web inspector and the [inspector of native UI](ui/inspector.md) |
+| `-debug` | keeps development features, such as the web inspector and the [inspector of native UI](ui/inspector.md), and makes Android's APK debuggable (`adb shell run-as`, a debugger), signed as a release build |
 | `-o` | the output directory (default: `out` of the configuration) |
 | `-sign` | the macOS signing identity (default: `macos.signingIdentity`) |
 | `-skip-build-command` | does not run `buildCommand` |
@@ -185,6 +203,8 @@ content so that it can be cached for good, and the icon. See
 | `-skip-notarize` | does not notarize, even with `macos.notarize` set |
 | `-skip-installer` | does not make Windows installers, nor download NSIS for them (nor `install.ps1`, which runs the installer) |
 | `-upload` | uploads the installers and updates to a draft GitHub release of the version (`updates.github`), with `gh`, or to the bucket of `updates.s3` |
+| `-version` | the version of the build, in place of the configuration's `version`, as a release's tag gives it: `-version "$(git describe --tags)"` (its prefix is dropped: `updates.tagPrefix`, or else a leading `v`) |
+| `-max-size` | fails the build when a compiled program (an executable, Android's library or the WebAssembly of browsers, not iOS's archive) is larger than this many MB, a budget of the app's size (default: none) |
 
 ## mygo generate
 
@@ -206,13 +226,18 @@ after the directory (`src/locales.ts`). Errors in the catalogs stop it.
 ## mygo i18n check
 
 ```
-mygo i18n check [dir]
+mygo i18n check [-generated] [dir]
 ```
 
 Checks the app's [catalogs](i18n.md#checking-the-catalogs): it lists their
 errors, such as messages that do not parse or arguments a translation adds,
 and their warnings, such as missing translations, and exits with status 1
 when there are errors.
+
+Use `-generated` in CI to also check `catalog_gen.go` and, for an app
+with a frontend, the TypeScript catalog module next to the configured
+bindings. The check compares them with the output rendered in memory
+and exits with status 1 if a file is missing or out of date.
 
 ## mygo native
 

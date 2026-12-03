@@ -169,6 +169,37 @@ func TestPageGestures(t *testing.T) {
 	}
 }
 
+// TestPageZoomControl passes ZoomControl to the backend for a window's
+// page and a web view's, off unless asked for.
+func TestPageZoomControl(t *testing.T) {
+	_, fw := testWindow(t, WindowOptions{})
+	if fw.Opts.ZoomControl {
+		t.Error("the user zooms a window's page by default")
+	}
+	_, fw = testWindow(t, WindowOptions{Page: PageOptions{ZoomControl: true}})
+	if !fw.Opts.ZoomControl {
+		t.Error("a window's page asked for ZoomControl, which the backend did not get")
+	}
+
+	w, _, s := contentWindow(t, func(c *ui.Context) {})
+	if _, err := w.NewWebView(WebViewOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.NewWebView(WebViewOptions{Page: PageOptions{ZoomControl: true}}); err != nil {
+		t.Fatal(err)
+	}
+	views := s.WebViews()
+	if len(views) != 2 {
+		t.Fatalf("%d web views", len(views))
+	}
+	if views[0].Opts.ZoomControl {
+		t.Error("the user zooms a web view by default")
+	}
+	if !views[1].Opts.ZoomControl {
+		t.Error("a web view asked for ZoomControl, which the backend did not get")
+	}
+}
+
 func TestWebViewNeedsContent(t *testing.T) {
 	w, _ := testWindow(t, WindowOptions{})
 	if _, err := w.NewWebView(WebViewOptions{}); !errors.Is(err, errNoContent) {
@@ -224,6 +255,52 @@ func TestWebViewPlaced(t *testing.T) {
 	w2.Destroy()
 	if !v2.IsDestroyed() || !fv2.IsClosed() {
 		t.Error("closing the window left its web view")
+	}
+}
+
+func TestWebViewLocalClosesOnUnmount(t *testing.T) {
+	var owner *Window
+	var view *WebView
+	var createErr error
+	mounted, hidden := true, false
+	w, _, s := contentWindow(t, func(c *ui.Context) {
+		if owner == nil || !mounted {
+			return
+		}
+		container := ui.Column(c).Fill().Hidden(hidden)
+		web := ui.Local(container, "web", func() *WebView {
+			view, createErr = owner.NewWebView(WebViewOptions{})
+			return view
+		})
+		container.Children(func() {
+			ui.WebView(c, *web).Grow(1)
+		})
+	})
+	draw := func(change func()) {
+		w.Update(change)
+		onMain(func() { s.Frame() })
+	}
+	draw(func() { owner = w })
+	if createErr != nil {
+		t.Fatal(createErr)
+	}
+	views := s.WebViews()
+	if len(views) != 1 || !views[0].Shown {
+		t.Fatalf("want a visible web view, got %d web views", len(views))
+	}
+	native := views[0]
+
+	draw(func() { hidden = true })
+	if native.Shown || native.IsClosed() || view.IsDestroyed() {
+		t.Fatal("a hidden web view should keep its page")
+	}
+	draw(func() { hidden = false })
+	if views := s.WebViews(); len(views) != 1 || views[0] != native || !native.Shown {
+		t.Fatal("showing the element again should reuse the web view")
+	}
+	draw(func() { mounted = false })
+	if !native.IsClosed() || !view.IsDestroyed() || len(s.WebViews()) != 0 {
+		t.Fatal("removing the element should close its local web view")
 	}
 }
 

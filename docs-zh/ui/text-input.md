@@ -60,12 +60,16 @@ ui.TextArea(c, &app.notes).Height(160)
 
 `TextInput` 若窄到放不下文本，有焦点时会让光标保持在视图内，没有焦点时则显示文本开头。
 
-`TextRanges` 在调用它的帧中为文本中的连续片段着色并设置字重，例如消息输入框在输入内容中显示提及：
+`TextRanges` 在调用它的帧中为文本片段设置样式，例如在消息输入框中将提及显示为行内标签。
 
 ```go
 in := ui.TextAreaBase(c, &app.draft).Lines(1, 8)
 for _, m := range mentions(app.draft) {
-	in.TextRanges(ui.TextRange{Start: m.start, End: m.end, Color: m.color, Weight: 600})
+	in.TextRanges(ui.TextRange{
+		Start: m.start, End: m.end, Color: m.color, Weight: 600,
+		Background: t.Surface, Radius: 4, PaddingX: 5,
+		BorderWidth: 1, BorderColor: t.Border,
+	})
 }
 ```
 
@@ -78,12 +82,20 @@ in.TextRanges(
 )
 ```
 
-密码输入框不显示任何范围。输入法组合时，组合文本以无样式显示在光标处，范围在它周围保持原有样式。
+`Background`、`Radius`、`BorderWidth`、`BorderColor` 和 `PaddingX` 设置行内标签的样式。范围重叠时，标签取最后一个设置了可见填充、可见边框或正留白的范围。一个范围只绘制一个标签，如同 CSS 以 `box-decoration-break: slice` 绘制行内框：其他范围为其中的字符设置颜色或字重不会把它拆开，留白、边框和圆角只出现在它的开头和结尾；在它中间折行或换段时，标签延续到下一行，断开的一侧不封口。相邻的范围各自绘制标签。水平留白参与折行以及光标和选区的定位。编辑和复制使用绑定到输入框的文本。
+
+密码输入框不显示任何范围。输入法组合时，组合文本以无样式显示在光标处，范围在它周围保持原有样式；组合文本位于某个范围的标签内部时，显示在标签中。
 
 文本区域至少有数行高，并随文本增长；指定高度后，它就在其中滚动，可用滚轮和滚动条，光标移动时保持在视图内。`Lines(min, max)` 让它按文本在当前宽度下换行后的高度伸展，从 `min` 行到 `max` 行，超过后就滚动，例如消息输入框随输入内容增长：
 
 ```go
 ui.TextArea(c, &app.draft).Lines(1, 8)
+```
+
+文本区域按自身宽度自动换行。`NoWrap` 则让每一行保持完整，只在文本的换行符处断行，适合每行一项的文本，例如 URL 列表、配置文件片段或代码片段。比文本区域更宽的行可以横向滚动，用触控板、按住 Shift 滚动鼠标滚轮或拖动水平滚动条都可以；用户输入、移动光标或把选区拖过边缘时，光标都保持在视图内：
+
+```go
+ui.TextArea(c, &app.urls).NoWrap().Height(160)
 ```
 
 文本区域只排版视口中的段落，并在段落变化前复用排版结果，因此即使容纳数十万行的日志或源文件，输入仍然流畅。
