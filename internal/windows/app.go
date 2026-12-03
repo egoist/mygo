@@ -222,8 +222,11 @@ func (b *Backend) Signal() {
 func (b *Backend) post(fn func()) {
 	b.postedMu.Lock()
 	b.posted = append(b.posted, fn)
+	first := len(b.posted) == 1
 	b.postedMu.Unlock()
-	postMessage(b.appHwnd, wmAppRun, 0, 0)
+	if first {
+		postMessage(b.appHwnd, wmAppRun, 0, 0)
+	}
 }
 
 func (b *Backend) runPosted() {
@@ -585,9 +588,18 @@ func (a appController) Unhide() {
 	a.b.hidden = nil
 }
 
-func (a appController) IsHidden() bool        { return len(a.b.hidden) > 0 }
-func (a appController) SetBadge(label string) { a.b.badge = label }
-func (a appController) Badge() string         { return a.b.badge }
+func (a appController) IsHidden() bool { return len(a.b.hidden) > 0 }
+func (a appController) SetBadge(label string) {
+	a.b.badge = label
+	if badgeApply == nil {
+		return
+	}
+	for _, w := range a.b.windows {
+		badgeApply(w)
+	}
+}
+
+func (a appController) Badge() string { return a.b.badge }
 
 // IsActive reports whether the window in front is one of the app's.
 func (a appController) IsActive() bool {

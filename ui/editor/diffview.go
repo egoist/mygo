@@ -17,7 +17,8 @@ type DiffState struct {
 	// Old and New are the texts compared; empty buffers are made when
 	// nil. New is the one edited when Editable, and can be the buffer of
 	// an editor's too: an edit in either shows in both. An empty text has
-	// no lines, as of a file added or deleted: its side numbers none.
+	// no lines, as of a file added or deleted: its side shows and numbers
+	// none, unless Editable, where typing starts on the line it shows.
 	Old, New *Buffer
 	// Layout shows the texts side by side, or one over the other.
 	Layout DiffLayout
@@ -74,6 +75,9 @@ type DiffState struct {
 	Theme      *Theme
 	// Bindings add key bindings to the editors of the sides.
 	Bindings []Binding
+	// MultiCursorModifier is State's MultiCursorModifier, applied to both
+	// sides.
+	MultiCursorModifier ui.Modifiers
 	// HunkActions shows Revert and Keep on the change under the pointer,
 	// or the caret's, which put the old lines back in New, or make the
 	// new lines Old's, as an agent's changes are reviewed.
@@ -482,20 +486,12 @@ func blockTop(h *heights, line int, below bool, is func(b *block) bool) (float64
 func (d *DiffState) deletedTop(line int) float64 {
 	ed := &d.eds[1]
 	h := &ed.view.heights
-	n := d.shownLines(ed.view.text)
+	n := d.shownLines(ed.view.text, false)
 	for i, hk := range d.model.hunks {
 		if line < hk.A0 || line >= hk.A1 {
 			continue
 		}
-		// Where prepare put the block: above the change's first new line,
-		// or below the last line the diff shows.
-		at, below := hk.B0, false
-		if at >= n {
-			at, below = n-1, true
-		}
-		if at < 0 {
-			return 0
-		}
+		at, below := deletedAt(hk.B0, n)
 		// The line's top in the block by the tops prepare kept with it,
 		// which an edit since the last frame leaves as they were.
 		var blk block
@@ -528,9 +524,22 @@ func (d *DiffState) Find(query string) {
 	f.step(ed, 1)
 }
 
+// FindQuery returns the find query and options of the active side
+// (ActiveSide).
+func (d *DiffState) FindQuery() FindQuery { return d.eds[d.ActiveSide()].find.queryState() }
+
+// SetFindQuery sets what FindNext and FindPrevious search for on both
+// sides, without opening a find bar or moving the selection.
+func (d *DiffState) SetFindQuery(q FindQuery) {
+	for i := range d.eds {
+		d.eds[i].find.setQuery(q)
+	}
+}
+
 // ActiveSide returns the side that has the keyboard, or had it last: the
 // new side before either had it, and in a unified view. Cursor,
-// CursorPos, CurrentHunk, GoToHunk, Run and Find act in its editor.
+// CursorPos, CurrentHunk, GoToHunk, Run, Find and FindQuery act in its
+// editor.
 func (d *DiffState) ActiveSide() DiffSide {
 	if d.oldActive && d.Layout == DiffSplit {
 		return DiffOld
@@ -600,7 +609,7 @@ func (d *DiffState) sideOptions(old bool) options {
 	o := options{
 		readOnly: old || !d.Editable, font: d.Font, lineHeight: d.LineHeight, tabSize: d.TabSize,
 		wrap: d.Wrap, lineNumbers: LineNumbersOn, whitespace: WhitespaceNone, autoClose: true,
-		theme: d.Theme, bindings: d.Bindings, fitContent: d.FitContent, minDigits: digits,
+		theme: d.Theme, bindings: d.Bindings, multiCursorModifier: d.MultiCursorModifier, fitContent: d.FitContent, minDigits: digits,
 		scrollPastEnd:  d.ScrollPastEnd && !d.FitContent,
 		keepScrollbars: d.KeepScrollbars, hideScrollbars: d.NoScrollbars,
 		renderFindBar: d.RenderFindBar, renderGoToLine: d.RenderGoToLine,
