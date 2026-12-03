@@ -223,6 +223,39 @@ arrived since the last one, rather than invalidating per sample.
 1,000 a second each; `-mode path` and `-mode raw` draw them with
 `StrokePath`, to compare.
 
+## Histograms
+
+`chart.Histogram(samples, edges)` counts observations between adjacent
+edges and returns each interval's `Lo`, `Hi`, and `Count`, including empty
+intervals. Each bin includes its lower edge. Only the last bin also
+includes its upper edge. Samples outside the outer edges and nonfinite
+samples are ignored. The edges must be finite and strictly increasing,
+with at least two entries. Invalid edges return `nil`.
+
+Reuse the same edges to compare distributions, such as request latencies
+before and after a change. With equal-width bins, each bar's height and
+area are proportional to its count. For unequal widths, use
+`float64(bin.Count) / (bin.Hi - bin.Lo)` as the height if the area should
+represent the count.
+
+```go
+edges := []float64{0, 10, 20, 30, 40}
+bins := chart.Histogram(app.latencyMs, edges)
+peak := 1
+for _, bin := range bins {
+	peak = max(peak, bin.Count)
+}
+x := chart.NewLinear(edges[0], edges[len(edges)-1])
+y := chart.NewLinear(0, float64(peak)).Nice(4)
+chart.Plot(c, chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(4)}, func(_ ui.Element) {
+	for _, bin := range bins {
+		chart.Rect(c, x.Span(bin.Lo, bin.Hi), y.Span(0, float64(bin.Count))).
+			Background(c.Theme().Accent).
+			Label(fmt.Sprintf("%g–%g ms, %d samples", bin.Lo, bin.Hi, bin.Count))
+	}
+}).Label("Request latency in milliseconds").Height(200)
+```
+
 ## Stacks
 
 `chart.Stack(series, how)` piles series up, as stacked bars and areas show
