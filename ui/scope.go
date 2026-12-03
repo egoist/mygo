@@ -139,7 +139,7 @@ func (rt *engine) overlayShortcut(e *node, mods Modifiers, key Key) bool {
 	id := e.id
 	rt.nextRegs = append(rt.nextRegs, shortcutReg{id: id, mods: mods, key: key, overlay: true, serial: e.serial})
 	for i, d := range rt.delivered {
-		if d.id == id && d.mods == mods && d.key == key {
+		if d.id == id && d.mods == mods && d.key == key && !d.left {
 			rt.delivered = append(rt.delivered[:i], rt.delivered[i+1:]...)
 			rt.consumed, rt.shortcutRepeat = true, d.repeat
 			return true
@@ -147,6 +147,25 @@ func (rt *engine) overlayShortcut(e *node, mods Modifiers, key Key) bool {
 	}
 	return false
 }
+
+// leaveKey marks a key the frame delivered to overlay id, which turned
+// inert, as left: no shortcut takes it, and it goes back with the keys no
+// shortcut took, in the order they came (endPass), to be retried for the
+// overlay under it, though retried before (settleKeys).
+func (rt *engine) leaveKey(id uint64, mods Modifiers, key Key) {
+	for i := range rt.delivered {
+		if d := &rt.delivered[i]; d.id == id && d.mods == mods && d.key == key && !d.left {
+			d.left = true
+			d.handed++
+			return
+		}
+	}
+}
+
+// maxHandOns is how many inert overlays may leave a key, each having it
+// retried once more: a view making overlays inert and live by turns
+// cannot keep a key going.
+const maxHandOns = 3
 
 // openOverlay notes, as overlay id opens, opener, the element that had
 // the focus before it was built, to give it back as the overlay closes
@@ -217,11 +236,30 @@ func (e *node) Modal() *node {
 //	if panel.OverlayShortcut(0, ui.KeyEscape) {
 //		app.open = false
 //	}
+//
+// An inert element, which ignores input and is hidden from assistive
+// technology (IgnoreInput and AccessHidden), or is inside one, as built so
+// far, gets none: a popover an app still draws as it closes leaves Escape
+// to the overlay under it. A tooltip, which ignores input alone, takes it.
 func (e *node) OverlayShortcut(mods Modifiers, key Key) bool {
 	if !e.hasState() || e.c.inert {
 		return false
 	}
+	if e.inertAsBuilt() {
+		e.c.rt.leaveKey(e.id, mods, key)
+		return false
+	}
 	return e.c.rt.overlayShortcut(e, mods, key)
+}
+
+// inertAsBuilt reports whether the element, or those around it, ignore
+// input and are hidden from assistive technology.
+func (e *node) inertAsBuilt() bool {
+	ignores, hidden := false, false
+	for ; e != nil; e = e.parent {
+		ignores, hidden = ignores || e.ignoreInput, hidden || e.accessHidden
+	}
+	return ignores && hidden
 }
 
 // PressedOutside reports whether the pointer went down since the last

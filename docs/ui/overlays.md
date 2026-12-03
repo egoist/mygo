@@ -117,7 +117,10 @@ menus, are built from what those are made of:
   the press opening it in the same frame.
 - `OverlayShortcut` takes the keys the focused element and those around it
   leave, wherever the focus is, the overlay built last first, as Escape
-  closing the one on top.
+  closing the one on top. An inert overlay, which ignores input and is
+  hidden from screen readers (`IgnoreInput` and `AccessHidden`), as a
+  popover still drawn as it closes, takes none: they go to the one under
+  it. A tooltip, which ignores input alone, still closes on Escape.
 - `Modal` makes an element a dialog's backdrop: the focus moves into it
   and stays there, the window's shortcuts outside it wait, and screen
   readers see only it and what is above it.
