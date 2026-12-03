@@ -193,3 +193,34 @@ func TestAnchorBlockFollowsLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestViewAnchorDuplicateHeadings checks that headings of the same text
+// take numbered anchors in document order, as GitHub's: the second
+// "Install" is #install-1, and a slug a heading already has is skipped.
+func TestViewAnchorDuplicateHeadings(t *testing.T) {
+	spacer := strings.Repeat("Spacer paragraph.\n\n", 30)
+	source := spacer + "## Install\n\n" + spacer + "## Install 1\n\n" + spacer + "## Install\n\n" + spacer + "## Install\n\n" + spacer
+	scrollFor := func(anchor string) float32 {
+		var scroll ui.ScrollState
+		o := Options{Anchor: anchor}
+		ui.NewTester(func(c *ui.Context) {
+			c.DisableAnimations()
+			ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() { View(c, source, &o) })
+		}, 400, 160)
+		return scroll.Y
+	}
+	// GitHub's: install, install-1 (the heading "Install 1"), then the
+	// second "Install" skips install-1 and takes install-2, the third
+	// install-3.
+	var last float32
+	for _, a := range []string{"#install", "#install-1", "#install-2", "#install-3"} {
+		y := scrollFor(a)
+		if y <= last {
+			t.Fatalf("%s scrolls to %g, want past %g", a, y, last)
+		}
+		last = y
+	}
+	if y := scrollFor("#install-4"); y != 0 {
+		t.Errorf("#install-4 scrolls to %g, want no heading", y)
+	}
+}

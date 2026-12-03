@@ -821,12 +821,25 @@ func (st *viewState) anchorNamed(name string) int {
 	return st.headingNamed(name)
 }
 
-// headingNamed returns the heading whose slug, as GitHub makes it, is
-// name, or -1.
+// headingNamed returns the heading whose anchor, as GitHub makes it, is
+// name, or -1: headings of the same slug after the first take -1, -2 and
+// on, in document order, skipping one another heading already has.
 func (st *viewState) headingNamed(name string) int {
 	d := st.doc
+	name = strings.ToLower(name)
+	seen := map[string]int{}
 	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind == parser.Heading && Slug(parser.PlainText(d.Inlines(i))) == strings.ToLower(name) {
+		if d.Block(i).Kind != parser.Heading {
+			continue
+		}
+		slug := Slug(parser.PlainText(d.Inlines(i)))
+		anchor := slug
+		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
+			seen[slug]++
+			anchor = slug + "-" + itoa(seen[slug])
+		}
+		seen[anchor] = 0
+		if anchor == name {
 			return i
 		}
 	}
