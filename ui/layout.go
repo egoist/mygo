@@ -1225,13 +1225,20 @@ func flexLayout(e *node, cw, ch float32, commit bool) (usedW, usedH float32) {
 	// Cross sizes: natural ones first, then stretched ones fill the line.
 	for li := range lines {
 		ln := &lines[li]
+		// The line's cross size is kept in a local as the items are read:
+		// heightAt may lay out a container, and the compiler cannot see
+		// that leaves the line alone, so it reads the line's field again
+		// after each call. The maximum is taken in the same order, so the
+		// size is the same.
+		cross := ln.cross
 		for i := ln.start; i < ln.end; i++ {
 			it := &items[i]
 			if !it.has(flagCrossKnown) {
 				it.cross = heightAt(it.e, it.main, ch)
 			}
-			ln.cross = max(ln.cross, it.cross+it.marginCr)
+			cross = max(cross, it.cross+it.marginCr)
 		}
+		ln.cross = cross
 		// The items aligned by their baselines line them up: the line
 		// is as high as the highest baseline above and the deepest
 		// descent below.
