@@ -625,6 +625,22 @@ func (_handle *Context) SetMenuPresentation(p MenuPresentation) {
 	_ctx.SetMenuPresentation(p)
 }
 
+// SetReduceMotion asks for less motion in the window whatever the desktop
+// says, as an app's own setting for it: Preferences.ReduceMotion is then
+// true, and what follows it does as under the desktop's Reduce Motion:
+// values go to their targets at once, transitions fade without moving,
+// and fades marked NonMotion still play. false follows the desktop again.
+// It stays until set again; a frame that changes it builds again.
+//
+//	c.SetReduceMotion(app.settings.ReduceMotion)
+func (_handle *Context) SetReduceMotion(on bool) {
+	_ctx := _handle.build()
+	if _ctx == nil {
+		return
+	}
+	_ctx.SetReduceMotion(on)
+}
+
 // SetTheme makes the frame use t, for the window's root and the widgets
 // created after the call. Inside the children of a Themed, which keep its
 // theme, t is for the root and the widgets after the Themed.

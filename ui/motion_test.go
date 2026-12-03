@@ -137,6 +137,48 @@ func TestMotionReducedMidFlightAndInfiniteSequences(t *testing.T) {
 	}
 }
 
+// SetReduceMotion asks for less motion as an app's own setting, as the
+// desktop's Reduce Motion does: Preferences say so, a move goes to its
+// target at once while a NonMotion fade still plays, and false follows the
+// desktop again.
+func TestMotionSetReduceMotion(t *testing.T) {
+	target, less := float32(0), true
+	var move, fade float32
+	var prefs Preferences
+	tt, now := motionTester(func(c *context) {
+		c.SetReduceMotion(less)
+		prefs = c.Preferences()
+		e := coreBox(c)
+		a := Animation{Duration: 100 * time.Millisecond, Ease: Linear}
+		move = e.AnimateTo("move", target, a)
+		a.NonMotion = true
+		fade = e.AnimateTo("fade", target, a)
+	})
+	if !prefs.ReduceMotion {
+		t.Fatal("SetReduceMotion(true): Preferences do not ask for less motion")
+	}
+	target = 1
+	tt.Frame()
+	*now = now.Add(50 * time.Millisecond)
+	tt.Frame()
+	closeFloat(t, move, 1)
+	closeFloat(t, fade, 0.5)
+	less, target = false, 0
+	*now = now.Add(time.Second)
+	tt.Frame()
+	*now = now.Add(50 * time.Millisecond)
+	tt.Frame()
+	if prefs.ReduceMotion {
+		t.Fatal("SetReduceMotion(false): Preferences still ask for less motion")
+	}
+	closeFloat(t, move, 0.5)
+	// The desktop's ask stays: the app cannot take it back.
+	tt.SetPreferences(Preferences{ReduceMotion: true})
+	if !prefs.ReduceMotion {
+		t.Fatal("SetReduceMotion(false) took back the desktop's ask for less motion")
+	}
+}
+
 func TestMotionNonMotionAnimatesWithLessMotion(t *testing.T) {
 	// A crossfade the view drives says it moves nothing: with less motion,
 	// it still fades, and still settles, where a move jumps at once.
