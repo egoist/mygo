@@ -1241,8 +1241,11 @@ func (rt *engine) buildState(e *node) {
 		// Exit says, if the element goes though its identity is built
 		// (the element built in its place has no Transition), and takes
 		// the element's own node if it is built with one (animateLayout);
-		// either way the one it had goes back to the pool.
-		if rt.holdsNode(s.node) {
+		// either way the one it had goes back to the pool. So does a node
+		// still in the tree of an element of the pass before that a
+		// transition copies if it goes (shownUnder), as take keeps it: an
+		// element given its Key after it was built comes here instead.
+		if rt.holdsNode(s.node) || rt.c.shownUnder(s.node, e.parent) {
 			// Something keeps the node: it goes back to the pool when
 			// nothing keeps it any more.
 			rt.loose = append(rt.loose, s.node)
