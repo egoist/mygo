@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestPopoverIsKeyedByItsOpener checks that what an opener opens over the
 // window is keyed under it (toast.go): it keeps its identity and its state
@@ -138,5 +141,125 @@ func TestOptionsAreKeyedByTheirInput(t *testing.T) {
 	}
 	if panelTwo.st.born <= before {
 		t.Error("the second input's options took a state older than their build")
+	}
+}
+
+// TestKeyedPopoversOfOneOpener checks that the keys their callers give
+// tell the popovers of one opener apart, as a row's card and its menu:
+// when one closes, the other keeps its identity, and so the focus in it.
+// The same key under another opener is another popover, whose backdrop
+// and panel stay apart.
+func TestKeyedPopoversOfOneOpener(t *testing.T) {
+	card, menu, other := true, true, true
+	text := ""
+	var cardPanel, menuPanel, otherPanel, input *node
+	tt := coreNewTester(func(c *context) {
+		cardPanel, menuPanel, otherPanel, input = nil, nil, nil, nil
+		row := coreButton(c, "row")
+		next := coreButton(c, "next")
+		keyed := func(key string, anchor *node, open *bool, modal bool, fn func(panel *node)) *node {
+			if !*open {
+				return nil
+			}
+			c.nextKey, c.keySet = key, true
+			return popover(c, anchor, open, modal, fn)
+		}
+		cardPanel = keyed("card", row, &card, false, func(panel *node) { panel.Size(50, 50) })
+		menuPanel = keyed("menu", row, &menu, false, func(panel *node) {
+			panel.Size(200, 80)
+			input = coreTextInput(c, &text)
+		})
+		otherPanel = keyed("menu", next, &other, true, func(panel *node) { panel.Size(50, 50) })
+	}, 400, 300)
+	if cardPanel.id == menuPanel.id || menuPanel.id == otherPanel.id {
+		t.Fatal("two popovers share an identity")
+	}
+	id, inputID := menuPanel.id, input.id
+	tt.rt.focused = inputID
+	tt.Frame()
+	card = false
+	tt.Frame()
+	if cardPanel != nil {
+		t.Fatal("the card still shows")
+	}
+	if menuPanel.id != id || input.id != inputID {
+		t.Error("the menu took another identity as the card closed")
+	}
+	if tt.rt.focused != inputID {
+		t.Error("the menu's input lost the focus as the card closed")
+	}
+}
+
+// TestPopoversOfOneOpenerWithoutKeys checks that popovers of one opener
+// without keys stay apart too, the backdrops of modal ones included, as
+// a select's popup and a popover on its trigger.
+func TestPopoversOfOneOpenerWithoutKeys(t *testing.T) {
+	open := []bool{true, true, true}
+	var over []*node
+	tt := coreNewTester(func(c *context) {
+		over = over[:0]
+		one := coreButton(c, "one")
+		for i, modal := range []bool{true, false, true} {
+			popover(c, one, &open[i], modal, func(panel *node) { panel.Size(50, 50) })
+		}
+		for e := c.overlayRoot().first; e != nil; e = e.next {
+			over = append(over, e)
+		}
+	}, 400, 300)
+	ids := func() []uint64 {
+		var ids []uint64
+		for _, e := range over {
+			ids = append(ids, e.id)
+		}
+		return ids
+	}
+	first := ids()
+	if len(first) != 5 {
+		t.Fatalf("the popovers hold %d overlays, not three panels and two backdrops", len(first))
+	}
+	for i, id := range first {
+		if slices.Contains(first[:i], id) {
+			t.Errorf("overlay %d shares its identity with one before it", i)
+		}
+	}
+	tt.Frame()
+	if !slices.Equal(ids(), first) {
+		t.Error("the popovers did not keep their identities while they show")
+	}
+}
+
+// TestPopoversGivenOneKeyTwice checks that giving two popovers of one
+// opener the same key is still a mistake that a Tester panics for.
+func TestPopoversGivenOneKeyTwice(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("two popovers of one opener took the same key")
+		}
+	}()
+	a, b := true, true
+	coreNewTester(func(c *context) {
+		one := coreButton(c, "one")
+		for _, open := range []*bool{&a, &b} {
+			c.nextKey, c.keySet = "menu", true
+			corePopoverBase(c, one, open, func(panel *node) { panel.Size(50, 50) })
+		}
+	}, 400, 300)
+}
+
+// TestTipsOfOneOpener checks that two tips of one element stay apart, as
+// one a widget has and one the app adds.
+func TestTipsOfOneOpener(t *testing.T) {
+	var a, b *node
+	tt := coreNewTester(func(c *context) {
+		one := coreButton(c, "one")
+		a = coreTooltipBase(c, one, func(tip *node) { tip.Label("a") })
+		b = coreTooltipBase(c, one, func(tip *node) { tip.Label("b") })
+	}, 400, 300)
+	tt.Key(0, KeyTab)
+	if a == nil || b == nil {
+		t.Fatal("the focus does not show both tips")
+	}
+	if a.id == b.id {
+		t.Error("the two tips share an identity")
 	}
 }

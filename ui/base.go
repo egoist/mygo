@@ -663,9 +663,11 @@ func popover(c *context, anchor *node, open *bool, modal bool, fn func(panel *no
 	coreOverlay(c, func() {
 		// What the anchor opens is keyed under it, as a menu's panels: the
 		// backdrop taking the presses outside it and the panel take no
-		// other opener's identity (toast.go).
+		// other opener's identity (toast.go), nor another popover's of the
+		// anchor.
+		key := c.openedKey(anchor)
 		if modal {
-			back := coreBox(c).Key(mix(anchor.id, popoverBackdropKey)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
+			back := coreBox(c).Key(key(popoverBackdropKey)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 			back.flags |= flagClickable
 			back.popover = refTo(anchor)
 			if back.Clicked() {
@@ -673,7 +675,7 @@ func popover(c *context, anchor *node, open *bool, modal bool, fn func(panel *no
 				dismissed = true
 			}
 		}
-		panel = coreBox(c).Key(mix(anchor.id, popoverPanelKey)).Role(RolePopup).AttachTo(anchor, AnchorBottomStart, AnchorTopStart)
+		panel = coreBox(c).Key(key(popoverPanelKey)).Role(RolePopup).AttachTo(anchor, AnchorBottomStart, AnchorTopStart)
 		// Presses on it stay in it.
 		panel.flags |= flagClickable
 		panel.Children(func() { fn(panel) })

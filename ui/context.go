@@ -326,6 +326,30 @@ const (
 	optionsPanelKey
 )
 
+// openedKey returns a function giving the key of each kind of element that
+// anchor opens over the window. An opener may have several of a kind, as a
+// row its menu and its card: the key given with Context.Key, which it
+// takes, tells them apart, and without one the order they are built in.
+func (c *context) openedKey(anchor *node) func(kind uint64) uint64 {
+	if c.keySet {
+		// Apart from the ID of anchor's child of that key, which may be an
+		// opener too.
+		under := keyedID(mix(anchor.id, 1<<56), c.nextKey)
+		c.keySet, c.nextKey = false, nil
+		return func(kind uint64) uint64 { return mix(under, kind) }
+	}
+	return func(kind uint64) uint64 {
+		k := mix(anchor.id, kind)
+		for {
+			s := c.rt.states[keyedID(overlayID, k)]
+			if s == nil || s.seen != c.rt.frame || s.pass != c.rt.pass {
+				return k
+			}
+			k = mix(k, kind)
+		}
+	}
+}
+
 // overlayRoot returns the layer above the window's content that Overlay
 // builds into; the frame adds it to the root once the view returns.
 func (c *context) overlayRoot() *node {
