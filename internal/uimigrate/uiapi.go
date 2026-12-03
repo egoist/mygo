@@ -114,6 +114,7 @@ var uiResults = map[string]string{
 	"ToggleGroup":          "Element",
 	"TokenField":           "Element",
 	"Toolbar":              "Element",
+	"ToolbarWithOverflow":  "Element",
 	"TooltipBase":          "Element",
 	"Tree":                 "Element",
 	"TreeBase":             "TreeParts",
