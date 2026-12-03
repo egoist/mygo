@@ -64,6 +64,8 @@ type window struct {
 	reloadAdopted bool
 
 	minW, minH, maxW, maxH int // DIPs
+	aspect                 float64
+	sizing                 func(r *rect, edge uint32) // set by SetAspectRatio, so only apps that call it link the aspect math
 	movable, closable      bool
 	frameless              bool
 	hiddenTitleBar         bool        // a TitleBarStyle that hides the caption
@@ -92,6 +94,9 @@ type window struct {
 	// taskbarButton is whether Explorer has sent TaskbarButtonCreated for
 	// the window's current taskbar button.
 	taskbarButton bool
+	// badgeShown is whether the shell took the app's badge as the overlay
+	// of the window's taskbar button.
+	badgeShown bool
 	// placing is the rectangle, in pixels, that place is moving the window
 	// to, already in the DPI of its display: WM_DPICHANGED keeps it.
 	placing *rect
@@ -137,9 +142,11 @@ type window struct {
 	ignoreMouse bool
 	// inputRegion is SetInputRegion's (input_region.go), nil for none;
 	// through tells that the window lets the mouse through
-	// (WS_EX_TRANSPARENT), as it or SetIgnoreMouseEvents set it last.
-	inputRegion []platform.Rect
-	through     bool
+	// (WS_EX_TRANSPARENT), as it or SetIgnoreMouseEvents set it last;
+	// regionPolling tracks whether timerInputRegion is currently armed.
+	inputRegion   []platform.Rect
+	through       bool
+	regionPolling bool
 
 	menu    *platform.Menu // menu bar
 	hmenu   uintptr
@@ -228,10 +235,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		return nil, errors.New("mygo: cannot create a window")
 	}
 	b.windows[w.hwnd] = w
-	if o.Panel || o.Frameless && o.CornerRadius > 0 {
-		// Windows 11 gives tool windows the small corners of menus, and
-		// frameless windows none: rounded, they take its own corners,
-		// whatever the radius.
+	if w.roundsCorners(o.Resizable) {
 		w.roundFlyout()
 	}
 	if o.Flyout != nil {
@@ -344,6 +348,9 @@ func (w *window) styles() (style, ex uint32) {
 	if !o.Focusable {
 		ex |= wsExNoActivate
 	}
+	if w.drawsAll(o.Resizable) {
+		style = style&^wsCaption | wsPopup
+	}
 	if o.Panel {
 		// Out of the taskbar and Alt+Tab, on whichever virtual desktop
 		// is current as it shows, and above other apps' windows. Without
@@ -356,6 +363,78 @@ func (w *window) styles() (style, ex uint32) {
 		ex |= wsExNoRedirect
 	}
 	return style, ex
+}
+
+// drawsAll reports a window that shows nothing of the system's around
+// what it draws: frameless, without a shadow, rounded corners or a size
+// the user changes, as a button or a badge over other apps' windows, which
+// takes the shape and the size of its content. It is a popup (WS_POPUP):
+// Windows gives every overlapped window a caption (WS_CAPTION), even one
+// whose style has none, and keeps a window with a caption at least as
+// large as the caption and its buttons, 136 by 39 pixels at 100%,
+// whatever WM_GETMINMAXINFO answers. Nor does a panel take Windows 11's
+// rounded corners (roundsCorners), which come with a border and a shadow.
+func (w *window) drawsAll(resizable bool) bool {
+	o := w.opts
+	return w.frameless && !w.shadow && !resizable && o.CornerRadius <= 0 && o.Flyout == nil
+}
+
+// roundsCorners reports whether DWM rounds the window's corners. Windows
+// 11 gives tool windows the small corners of menus, and frameless windows
+// none: rounded, they take its own corners, whatever the radius.
+func (w *window) roundsCorners(resizable bool) bool {
+	o := w.opts
+	return o.Panel && !w.drawsAll(resizable) || o.Frameless && o.CornerRadius > 0
+}
+
+// keepSizeLimits holds a popup (drawsAll) within its minimum and maximum
+// sizes, which DefWindowProc applies (WM_GETMINMAXINFO) only to windows
+// with a caption or borders to resize by.
+func (w *window) keepSizeLimits(pos *windowPos) {
+	if pos.Flags&swpNoSize != 0 || w.fullScreen || w.opts.Flyout != nil || !w.hasStyle(wsPopup) || w.hasStyle(wsThickFrame) {
+		return
+	}
+	dpi := dpiOf(w.hwnd)
+	pos.CX = clampPx(pos.CX, w.minW, w.maxW, dpi)
+	pos.CY = clampPx(pos.CY, w.minH, w.maxH, dpi)
+}
+
+// clampPx holds v within min and max DIPs at dpi, 0 meaning no limit.
+func clampPx(v int32, min, max, dpi int) int32 {
+	if max > 0 && v > toPx(max, dpi) {
+		v = toPx(max, dpi)
+	}
+	if min > 0 && v < toPx(min, dpi) {
+		v = toPx(min, dpi)
+	}
+	return v
+}
+
+// fitStyle makes the window a popup while it draws all it shows, and
+// gives it its caption back, and a panel its corners, once a shadow or
+// borders to resize it by make it show the system's frame again.
+func (w *window) fitStyle() {
+	if w.opts.Flyout != nil || w.fullScreen {
+		return
+	}
+	resizable := w.IsResizable()
+	popup := w.drawsAll(resizable)
+	if popup == w.hasStyle(wsPopup) {
+		return
+	}
+	style := windowLong(w.hwnd, gwlStyle)
+	if popup {
+		style = style&^wsCaption | wsPopup
+	} else {
+		style = style&^wsPopup | wsCaption
+	}
+	setWindowLong(w.hwnd, gwlStyle, style)
+	pref := int32(dwmwcpDefault)
+	if w.roundsCorners(resizable) {
+		pref = dwmwcpRound
+	}
+	procDwmSetWindowAttribute.Call(w.hwnd, dwmwaWindowCornerPreference, uintptr(unsafe.Pointer(&pref)), 4)
+	procSetWindowPos.Call(w.hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
 }
 
 // placeInitially sizes and positions a new window, in the DPI of the
@@ -566,6 +645,9 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			return r, true
 		}
 	}
+	if m == wmMouseActivate && !w.focusable() {
+		return maNoActivate, true
+	}
 	if m == wmMouseActivate && (w.ownsFocusableFlyout() || !w.active && w.opts.ConsumeActivationClick && loword(lp) == htClient) {
 		if w.surface != nil {
 			w.surface.eatActivationRelease(hiword(lp))
@@ -714,12 +796,20 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			info.MaxTrackSize.Y = toPx(w.maxH, dpi)
 		}
 		return 0, true
+	case wmSizing:
+		if w.aspect > 0 && w.sizing != nil {
+			w.sizing((*rect)(native(lp)), uint32(wp))
+			return 1, true // TRUE: processed
+		}
 	case wmDpiChanged:
 		r := (*rect)(native(lp))
 		if w.placing != nil {
 			r = w.placing
 		}
 		procSetWindowPos.Call(w.hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoZOrder|swpNoActivate)
+		if badgeApply != nil && w.b.badge != "" {
+			badgeApply(w) // drawn at the new DPI
+		}
 		return 0, true
 	case wmNCCalcSize:
 		if w.captionless() && wp != 0 && !w.fullScreen {
@@ -754,6 +844,7 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			w.surface.showing()
 		}
 		w.maximizeInWorkArea(pos)
+		w.keepSizeLimits(pos)
 		if !w.movable {
 			pos.Flags |= swpNoMove
 		}
@@ -827,12 +918,18 @@ func (w *window) sized(kind uintptr) {
 	case sizeMinimized:
 		if w.state != sizeMinimized {
 			w.state = sizeMinimized
+			if inputRegionShown != nil {
+				inputRegionShown(w, false)
+			}
 			w.h.Minimized()
 		}
 	case sizeMaximized:
 		w.fitWorkArea()
 		if w.state != sizeMaximized {
 			if w.state == sizeMinimized {
+				if inputRegionShown != nil {
+					inputRegionShown(w, !w.hidden)
+				}
 				w.h.Restored()
 			}
 			w.state = sizeMaximized
@@ -841,6 +938,9 @@ func (w *window) sized(kind uintptr) {
 	case sizeRestored:
 		switch w.state {
 		case sizeMinimized:
+			if inputRegionShown != nil {
+				inputRegionShown(w, !w.hidden)
+			}
 			w.h.Restored()
 		case sizeMaximized:
 			w.h.Unmaximized()
@@ -1062,6 +1162,9 @@ func (w *window) cleanup() {
 		delete(w.calls, id)
 		cb("", errDestroyed)
 	}
+	if keptDownloads.clear != nil {
+		keptDownloads.clear(w)
+	}
 	w.failPending(errDestroyed)
 	if w.caption != nil {
 		w.caption.forget()
@@ -1175,6 +1278,13 @@ func (w *window) ContentBounds() platform.Rect {
 func (w *window) SetMinimumSize(s platform.Size) { w.minW, w.minH = s.Width, s.Height }
 func (w *window) SetMaximumSize(s platform.Size) { w.maxW, w.maxH = s.Width, s.Height }
 
+func (w *window) SetAspectRatio(ratio float64) {
+	w.aspect = ratio
+	if w.sizing == nil {
+		w.sizing = w.sizingAspect
+	}
+}
+
 func (w *window) setStyle(bits uint32, on bool) {
 	style := windowLong(w.hwnd, gwlStyle)
 	if on {
@@ -1204,6 +1314,7 @@ func (w *window) SetResizable(v bool) {
 		bits |= wsMaximizeBox
 	}
 	w.setStyle(bits, v)
+	w.fitStyle()
 	if w.captionless() && w.shadow && w.opts.Flyout == nil {
 		// Without borders, the window needs its frame extended for its
 		// shadow, which with borders it may not have (frameBorder).
@@ -1254,14 +1365,24 @@ func (w *window) SetAlwaysOnTop(v bool) {
 
 func (w *window) IsAlwaysOnTop() bool { return windowLong(w.hwnd, gwlExStyle)&wsExTopmost != 0 }
 
+func (w *window) focusable() bool {
+	if w.opts == nil {
+		return true
+	}
+	if f := w.opts.Flyout; f != nil {
+		return f.Focusable
+	}
+	return w.opts.Focusable
+}
+
 func (w *window) Show() {
+	if !w.focusable() {
+		w.ShowInactive()
+		return
+	}
 	if w.surface != nil && w.surface.cloaked && w.surface.drawn && !w.IsVisible() {
 		w.surface.uncloak()
 		defer w.surface.fillUnder()
-	}
-	if f := w.opts.Flyout; f != nil && !f.Focusable {
-		procShowWindow.Call(w.hwnd, swShowNoActivate)
-		return
 	}
 	if w.showMaximized {
 		w.showMaximized = false
@@ -1278,9 +1399,14 @@ func (w *window) ShowInactive() {
 		defer w.surface.fillUnder()
 	}
 	if w.showMaximized {
-		// Maximizing activates the window; there is no inactive variant.
 		w.showMaximized = false
-		procShowWindow.Call(w.hwnd, swShowMaximized)
+		if theBackend.background {
+			w.behindForeground()
+		}
+		w.showMaximizedInactive()
+		if theBackend.background {
+			w.behindForeground()
+		}
 		return
 	}
 	if !theBackend.background {
@@ -1325,6 +1451,9 @@ func (w *window) Focus() {
 		w.Show() // never activated
 		return
 	}
+	if !w.focusable() {
+		return
+	}
 	if w.IsMinimized() {
 		procShowWindow.Call(w.hwnd, swRestore)
 	}
@@ -1341,6 +1470,9 @@ func (w *window) Blur() {
 }
 
 func (w *window) IsFocused() bool {
+	if !w.focusable() {
+		return false
+	}
 	if w.host != nil {
 		return w.focused
 	}
@@ -1356,7 +1488,7 @@ func (w *window) CornerRadius() float64 {
 	if w.host != nil || !windows11() || w.fullScreen || w.IsMaximized() {
 		return 0
 	}
-	if w.frameless && !w.opts.Panel && w.opts.CornerRadius <= 0 {
+	if w.frameless && !w.roundsCorners(w.IsResizable()) {
 		return 0
 	}
 	return 8
@@ -1452,6 +1584,7 @@ func (w *window) setFullScreen(v bool, byApp bool) {
 		w.attachMenu()
 		procSetWindowPlacement.Call(w.hwnd, uintptr(unsafe.Pointer(&w.saved.placement)))
 		procSetWindowPos.Call(w.hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpFrameChanged)
+		w.fitStyle() // to a shadow given or taken in full screen
 	}
 	w.reframing = false
 	kind := uintptr(sizeRestored)
@@ -1548,6 +1681,7 @@ func (w *window) updateLayered() {
 // along the top of the client area.
 func (w *window) SetHasShadow(v bool) {
 	w.shadow = v
+	w.fitStyle()
 	w.applyTransparentFramePolicy()
 	if !w.captionless() || w.vibrancy != "" {
 		return

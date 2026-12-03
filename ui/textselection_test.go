@@ -811,3 +811,99 @@ func TestContentTransitionSelectionPaintOrder(t *testing.T) {
 		tt.rt.close()
 	}
 }
+
+// TestSelectableSelecting checks that Selecting holds while the pointer
+// selects text, in a container and on a paragraph alone, turns false as
+// it lets go with the selection made, and keeps the text selectable.
+func TestSelectableSelecting(t *testing.T) {
+	const first, second = "Alpha beta", "Gamma delta"
+	for _, shared := range []bool{true, false} {
+		var selecting bool
+		tt := coreNewTester(func(c *context) {
+			if shared {
+				selecting = coreColumn(c).Selectable().Padding(12).Gap(8).Children(func() {
+					coreText(c, first)
+					coreText(c, second)
+				}).Selecting()
+			} else {
+				selecting = coreText(c, first+"\n"+second).Selectable().Selecting()
+			}
+		}, 300, 150)
+		from, to, at := first, second, 3
+		if !shared {
+			from, to, at = first+"\n"+second, first+"\n"+second, len(first)+4
+		}
+		x0, y0 := selectableAt(t, tt, from, 2)
+		x1, y1 := selectableAt(t, tt, to, at)
+		if selecting {
+			t.Fatalf("shared=%v: selecting before a press", shared)
+		}
+		tt.Press(x0, y0)
+		if !selecting {
+			t.Errorf("shared=%v: not selecting while pressed", shared)
+		}
+		tt.Move(x1, y1)
+		if !selecting {
+			t.Errorf("shared=%v: not selecting while dragging", shared)
+		}
+		tt.Release(x1, y1)
+		if selecting {
+			t.Errorf("shared=%v: still selecting after the release", shared)
+		}
+		tt.Key(Cmd, KeyC)
+		if want := "pha beta\nGam"; tt.Clipboard() != want {
+			t.Errorf("shared=%v: copied %q, want %q", shared, tt.Clipboard(), want)
+		}
+	}
+}
+
+// A selection stays drawn while the context menu drawn in the window, opened
+// on it, holds the focus, as a native menu leaves it; Escape gives it back.
+func TestSelectionShowsUnderItsPopoverMenu(t *testing.T) {
+	highlight := RGB(255, 200, 0)
+	tt := coreNewTester(func(c *context) {
+		coreColumn(c).Padding(20).Children(func() {
+			col := coreColumn(c).Selectable().SelectionColor(highlight).Children(func() { coreText(c, "Selected words") })
+			col.PopoverMenu(func(m *Menu) {
+				m.Item("Quote")
+				m.EditItems()
+			})
+		})
+	}, 300, 300)
+	// The left of the selected words, which the menu opened right of them never covers.
+	painted := func() bool {
+		r, _ := tt.Find("Selected words")
+		img := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H/2-1); y++ {
+			for x := int(r.X); x < int(r.X+r.W*0.25); x++ {
+				if p := img.RGBAAt(x, y); p.R == highlight.R && p.G == highlight.G && p.B == highlight.B {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	selectBetween(t, tt, "Selected words", 0, "Selected words", 14)
+	if !painted() {
+		t.Fatal("the selection is not drawn")
+	}
+	r, _ := tt.Find("Selected words")
+	tt.RightClickAt(r.X+r.W*0.3, r.Y+r.H/2)
+	tt.Frame()
+	if len(tt.Menu()) == 0 {
+		t.Fatal("no menu")
+	}
+	if !painted() {
+		t.Error("the selection is not drawn under its menu")
+	}
+	tt.Key(0, KeyDown) // the menu keeps the keys
+	tt.Key(0, KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if len(tt.Menu()) != 0 {
+		t.Errorf("Escape left the menu open: %q", tt.Menu())
+	}
+	if !painted() {
+		t.Error("the selection is not drawn after the menu")
+	}
+}

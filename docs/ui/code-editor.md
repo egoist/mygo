@@ -171,13 +171,15 @@ if ui.Button(c, "Format").Clicked() {
 `Selections`, `SetSelections`, `Select`, `Cursor` and `CursorPos` read
 and set the carets and selections, `Insert` types at each of them, `GoTo`
 moves the caret to a position and `ScrollTo` shows a line. `Find` opens
-the find bar on a query and `FindMatches` counts its matches; `Fold`,
+the find bar on a query and `FindMatches` counts its matches, while
+`FindQuery` and `SetFindQuery` read and set the find query and options
+without opening the bar or moving the selection; `Fold`,
 `Unfold` and `Folded` fold lines, and `FoldImports` the first run of
 imports, as an editor can on opening a file; `Focused` reports whether the editor has
 the keyboard focus, and `VisibleLines` the first and last lines the last
-frame showed, as a half page of Vim's moves by. `ScrollY` and
-`SetScrollY` read and set how far the lines are scrolled, in DIPs,
-`ViewportHeight` how high the part of them in view is, and `LineTop`
+frame showed, as a half page of Vim's moves by. `ScrollY`, `SetScrollY`,
+`ScrollX` and `SetScrollX` read and set how far the lines are scrolled
+up and sideways, in DIPs, `ViewportHeight` how high the part of them in view is, and `LineTop`
 where a line starts, below the first, `LineTop` of the count of lines
 being the height of them all: editors side by side scroll together with
 them, an app draws what joins their lines, as the bands between the
@@ -232,6 +234,10 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
 - `LineNumbers` shows the gutter's numbers, absolute, relative to the
   caret's line, or not at all; `GutterMarks` put dots of a color by lines,
   as breakpoints, and `OnGutterClick` reports clicks on numbers.
+  `GutterDigits` reserves room for that many digits of line numbers at
+  least, three when zero, as Monaco's `lineNumbersMinChars`: 1 or 2 make a
+  narrower gutter, more keep the text from moving as the lines pass 999.
+  The gutter still grows when numbers need more digits.
 - `LineBackgrounds` fill lines, from `First` to `Last`, with a color under
   the text and the selections, as the statement a key would run; the
   gutter keeps its own, and lines a fold hides take no room to fill. They
@@ -246,7 +252,18 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
   where they are as the text is edited, cut to its end until computed
   again when the buffer's `Version` changes.
 - `TabSize` and `Indent` set indentation: tabs or spaces, as the
-  language's files usually have them when zero (Go's tabs).
+  language's files usually have them when zero (Go's tabs). `IndentDetect`
+  takes both from the text itself, as `DetectIndent` reads them: the style
+  most of its indented lines use, and the step those lines take, of 2, 3,
+  4 and 8 columns. A language whose files are written with tabs keeps them
+  unless spaces are more than twice as many of the text's indented lines,
+  which a Go file embedding HTML is the case of. The editor reads the text
+  when its buffer is set, not on every edit, so a pasted block of another
+  style does not change the tab width of the buffer as it is typed. A text
+  with no indented line yet, as a new file's, keeps the language's.
+  `DetectIndent` is exported for the text of no editor, as a formatter's or
+  a language server's; its `Style` is `IndentAuto` when no line of the text
+  is indented.
 - `Whitespace` shows spaces and tabs as dots and arrows: within selections
   by default, everywhere, at the ends of lines, or nowhere.
 - `WrapGuides` draws guides at columns, as 80 and 100; `NoIndentGuides`
@@ -290,8 +307,10 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
 - `CursorShape` paints carets as bars (`CursorBar`), as blocks over the
   character after them (`CursorBlock`), as Vim's normal mode does,
   translucent so that the character shows and outlined while the editor
-  hasn't the keyboard, or as underlines (`CursorUnderline`), as its
-  pending operators do.
+  hasn't the keyboard, as underlines (`CursorUnderline`), as its
+  pending operators do, or not at all (`CursorNone`), for apps that draw
+  their own: no blink timer runs, and `Rect` and input methods still
+  place the carets.
 - `DiffBase` is the text the buffer's changes show against in the gutter,
   as the file in Git: bars mark the lines added and changed, and a mark
   where lines were deleted. Cmd+F8 goes to the next change, and Cmd+Alt+Z
@@ -306,7 +325,7 @@ its name or else the `#!` line its text opens with, as
 them. The editor knows Go, JavaScript,
 TypeScript, JSON, Python, Rust, C, C++, Java, Kotlin, Scala, Swift, Dart,
 C#, shell scripts, YAML, TOML, SQL, R, Ruby, Lua, PHP, CSS, HTML, ERB,
-Svelte, Astro, XML, Markdown, diffs, Dockerfiles, Makefiles, Protocol Buffers,
+Svelte, XML, Markdown, diffs, Dockerfiles, Makefiles, Protocol Buffers,
 GraphQL, Zig, Nix, Jinja templates and HCL (Terraform).
 A template's text is in the language its name gives before the template's
 extension: `LanguageFor` highlights `compose.yaml.j2` as Jinja in YAML,
@@ -433,11 +452,16 @@ app.code.SetDiagnostics(buf.Version(), app.lsp.Diagnostics())
 - `SetInlays` shows inlay hints, text in the lines that is not theirs, as
   the types of variables; `SetSuggestion` shows text after the caret as a
   suggestion, which Tab accepts, as an AI's.
-- `OnDefinition` is called for Cmd+click and F12 on a word. With Cmd
-  held, the word under the pointer shows as a link.
-  `NoDefinitionClick` leaves Cmd+click to the editor's other clicks, link
-  and all, and F12 and the context menu still go to the definition;
-  `NoDefinitionLink` keeps Cmd+click but shows no link.
+- `OnDefinition` is called for Cmd+click (by default; Alt+click when
+  `MultiCursorModifier` is `ui.Cmd`) and F12 on a word. Holding the
+  definition modifier shows the word under the pointer as a link.
+  `NoDefinitionClick` disables the definition click and link (leaving
+  clicks to the editor's other gestures), while F12 and the context menu
+  still go to the definition; `NoDefinitionLink` keeps the definition
+  click without showing a link. `MultiCursorModifier` switches which
+  modifier adds or removes carets (and with Shift drags columns) between
+  `ui.Alt` (the default) and `ui.Cmd`, moving `OnDefinition`'s click and
+  link to `ui.Alt`.
 - `ShowPopup` shows a panel the app builds below the caret at an offset,
   as the usages or implementations a go to finds, to choose one from. It
   takes the keyboard as it opens, for the app's own keys
@@ -451,7 +475,9 @@ app.code.SetDiagnostics(buf.Version(), app.lsp.Diagnostics())
   frame around it, in an element's `DrawOver`. `TextX` is where the text
   starts, right of the gutter; unlike a `Rect`, it stays as the text
   scrolls sideways, for what belongs beside a line rather than in it, as a
-  mark by its number.
+  mark by its number. `OffsetAt` is `Rect`'s inverse: given a point in the
+  same coordinates (as `OnInput`'s pointer events give), it returns the
+  byte offset there and whether the point is over the text.
 
 ## Replacing ranges
 
