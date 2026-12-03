@@ -278,6 +278,17 @@ app.code.OnInput = func(ev ui.InputEvent) bool {
   away, as a scroll container's `KeepScrollbars`; `NoScrollbars` takes
   the bars away, with their room, the wheel and the keys still
   scrolling.
+- `ScrollMarks` adds bookmarks or other app marks to the vertical scroll
+  bar. Each mark colors a zero-based, end-exclusive range of lines.
+  Update the ranges when editing moves the lines they refer to. Marks
+  share a lane with diagnostics, which draw over them.
+
+  ```go
+  st.ScrollMarks = []editor.ScrollMark{
+      {Start: 24, End: 25, Color: bookmarkColor},
+  }
+  ```
+
 - `Scrollbar` styles the scroll bars, as a theme's `ScrollbarStyle`: their
   track and thumb colors, widths, corners and shortest thumb. Its zero
   fields follow the theme's; its `TrackWidth` is 10 DIPs when 0, unless the

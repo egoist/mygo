@@ -102,6 +102,23 @@ the final newline adds the empty line after it, where typing goes.
 - `KeepScrollbars` and `NoScrollbars` are those of the code editor: the
   scroll bar stays with the pointer away, so that a diff filling the
   window shows how far down it is, or goes, with its room.
+- The vertical scroll bar marks changes from both sides, using the
+  theme's `Added`, `Deleted` and `Modified` colors. Click or drag its
+  track to navigate. Use `ScrollMarks` to add app marks, such as review
+  comments, on either side. Each range is zero-based and end-exclusive.
+  Marks follow collapsed context, wrapping and unified deletions. Use
+  indices in the current side's buffer, which for `SetPatch` contains
+  the lines of the patch. Update the ranges when editing moves the lines
+  they refer to.
+
+  ```go
+  d.ScrollMarks = []editor.DiffScrollMark{
+      {Side: editor.DiffOld, Start: 12, End: 13, Color: commentColor},
+  }
+  ```
+
+  With `FitContent`, the surrounding container handles scrolling, so the
+  diff has no vertical track for marks.
 - `ScrollPastEnd` lets the lines scroll up until the last is at the top,
   as the code editor's do unless `NoScrollPastEnd`, so that `GoToHunk` can
   bring a change near the end to the middle of the view; it has no effect
