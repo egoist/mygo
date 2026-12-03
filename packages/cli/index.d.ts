@@ -356,6 +356,10 @@ export interface IOSConfig {
    * provisioning profile needs the capability Associated Domains.
    */
   associatedDomains?: string[];
+  /** A PNG for the dark Home Screen appearance on iOS 18 and later. Requires a default icon. */
+  darkIcon?: string;
+  /** A grayscale PNG for the tinted Home Screen appearance on iOS 18 and later. Requires a default icon. */
+  tintedIcon?: string;
   /** What the system shows while the app starts (default: the system background). */
   launchScreen?: IOSLaunchScreen;
   /** The app's `UIBackgroundModes`, as `audio`, `fetch` or `remote-notification`, with those its plugins ask for. */

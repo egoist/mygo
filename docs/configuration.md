@@ -169,6 +169,8 @@ See [Linux](distribution.md#linux).
 | `orientations` | both | the orientations the app turns to on iPhones, `portrait` and `landscape`; iPads take every one |
 | `multipleWindows` | `false` | lets `WindowOptions.OwnScene` open windows of the system's own on iPad |
 | `associatedDomains` | | the hosts of universal links, as `example.com`, which reach `App.OnOpenURL`; the profile needs the capability Associated Domains |
+| `darkIcon` | | a PNG for the dark Home Screen appearance on iOS 18 and later, alongside the default `icon` |
+| `tintedIcon` | | a grayscale PNG for the tinted Home Screen appearance on iOS 18 and later, alongside the default `icon` |
 | `launchScreen` | | what shows as the app launches: `background`, a color, and `image`, a file |
 | `backgroundModes` | | the app's `UIBackgroundModes`, as `audio`, with those its plugins ask for |
 | `extensions` | | prebuilt app extensions, as a Network Extension, each `path`, its `.appex`, and `provisioningProfile`: copied into `PlugIns/` and signed with their own profiles (see [App extensions](mobile/building.md#app-extensions)) |
