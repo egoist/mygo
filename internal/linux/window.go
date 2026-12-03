@@ -85,8 +85,10 @@ type window struct {
 	layer   bool
 	layerAt *platform.Point
 	// overlay tells that the layer surface is an always-on-top window
-	// (initOverlay), which never takes the keyboard by itself.
-	overlay bool
+	// (initOverlay), which never takes the keyboard by itself. layerWaits
+	// tells that it showed inactive, taking the keyboard at the first press.
+	overlay    bool
+	layerWaits bool
 
 	closed       bool
 	programmatic bool
@@ -126,6 +128,7 @@ type window struct {
 	x, y, w, hgt      int32
 	minW, minH        int32
 	maxW, maxH        int32
+	aspect            float64
 
 	// activationResize holds the latest bounds asked for while a window
 	// drawing with GL on Wayland is not focused, and activationPrevious the
@@ -226,6 +229,9 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 	if o.SkipTaskbar {
 		gtkWindowSetSkipTaskbarHint(w.win, true)
 	}
+	if !o.Focusable && o.Flyout == nil {
+		gtkWindowSetAcceptFocus(w.win, false)
+	}
 	if o.Opacity > 0 && o.Opacity < 1 {
 		gtkWidgetSetOpacity(w.win, o.Opacity)
 	}
@@ -299,12 +305,13 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 	if w.web != 0 {
 		b.byWebView[w.web] = w
 	}
-	if o.Frameless && !w.csd && o.Flyout == nil && !w.layer && b.announceCSD != nil {
+	if (o.Frameless || w.hiddenTitleBar() && !b.compositorDecorates) && !w.csd && o.Flyout == nil && !w.layer && b.announceCSD != nil {
 		// GTK asks a Wayland compositor that speaks
 		// org_kde_kwin_server_decoration (KWin, COSMIC, Sway…) to decorate
 		// every window it does not decorate itself, an undecorated one
 		// too: say the window decorates itself, before it is mapped, so
-		// that the compositor draws no title bar.
+		// that the compositor draws no title bar. A hidden title bar keeps
+		// a tiling compositor's decorations (titlebar.go).
 		gtkWidgetRealize(w.win)
 		b.announceCSD(gtkWidgetGetWindow(w.win))
 	}
@@ -424,6 +431,10 @@ func (w *window) applyGeometry() {
 			g.MaxHeight = 1 << 20
 		}
 		mask |= 1 << 2 // GDK_HINT_MAX_SIZE
+	}
+	if w.aspect > 0 {
+		g.MinAspect, g.MaxAspect = w.aspect, w.aspect
+		mask |= 1 << 4 // GDK_HINT_ASPECT
 	}
 	gtkWindowSetGeometryHints(w.win, 0, &g, mask)
 }
@@ -671,6 +682,11 @@ func (w *window) SetMaximumSize(s platform.Size) {
 	w.applyGeometry()
 }
 
+func (w *window) SetAspectRatio(ratio float64) {
+	w.aspect = ratio
+	w.applyGeometry()
+}
+
 func (w *window) SetResizable(v bool) {
 	if !v {
 		// Keep the size it has or was given (see SetBounds).
@@ -716,6 +732,10 @@ func (w *window) IsAlwaysOnTop() bool { return w.overlay || w.keepAbove || w.sta
 func (w *window) Show() {
 	if w.opts.Flyout != nil {
 		w.showFlyout(w.flyout.Focusable)
+		return
+	}
+	if !w.opts.Focusable {
+		w.ShowInactive()
 		return
 	}
 	if w.layer {
@@ -796,6 +816,9 @@ func (w *window) Focus() {
 		w.showFlyout(w.flyout.Focusable)
 		return
 	}
+	if !w.opts.Focusable {
+		return
+	}
 	w.enterFlyout()
 	w.b.dismissFlyouts(w)
 	if w.layer {
@@ -805,8 +828,13 @@ func (w *window) Focus() {
 	gtkWindowPresent(w.win)
 }
 
-func (w *window) Blur()           {}
-func (w *window) IsFocused() bool { return gtkWindowIsActive(w.win) }
+func (w *window) Blur() {}
+func (w *window) IsFocused() bool {
+	if !w.opts.Focusable {
+		return false
+	}
+	return gtkWindowIsActive(w.win)
+}
 
 // CornerRadius is 0: the window manager draws the corners, and GTK does
 // not tell their radius.
@@ -1148,8 +1176,8 @@ func (w *window) undecorated() bool { return w.opts.Frameless || w.hiddenTitleBa
 //   - Overlays on a layer surface (initOverlay), which the compositor puts
 //     without them too, and resizes through no edges of GTK's: the page's
 //     edges resize them (moveLayer).
-//   - A hidden title bar where the compositor decorates windows itself
-//     (KWin): it keeps the compositor's title bar, with the buttons.
+//   - A hidden title bar where a tiling compositor decorates windows
+//     itself (Hyprland, Sway): it keeps what the compositor draws.
 //   - X11, where Mutter puts its shadow around opaque undecorated windows
 //     as it composites, and where a window that decorates itself has its
 //     shadow inside its X window, which Bounds, SetBounds and the frame
@@ -1919,6 +1947,7 @@ func initWindowCallbacks() {
 			// A web view's page drags the window it is in (StartDrag).
 			w = w.top()
 		}
+		w.layerPressed()
 		w.altAlone = false
 		// GdkEventButton: time 20, button 52, x_root 64, y_root 72.
 		w.press.time = field[uint32](event, 20)

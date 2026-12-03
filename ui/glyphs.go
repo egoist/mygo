@@ -129,7 +129,7 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 	left, right := p.clip.X*s, (p.clip.X+p.clip.W)*s
 	var run *glyphRun
 	if sys.JoinsGlyphs() {
-		run = &glyphRun{scale: s}
+		run = &glyphRun{scale: s, hint: gs.hint()}
 	}
 	for _, g := range glyphs {
 		if g.font == nil {
@@ -146,7 +146,7 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 		} else if g.flat {
 			shade = text.Flat
 		}
-		gi := sys.Glyph(g.font, g.id, s, pen, shade, p.opaque)
+		gi := sys.Glyph(g.font, g.id, s, pen, shade, p.opaque, gs.hint())
 		if !gi.OK {
 			continue
 		}
@@ -182,9 +182,10 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 // shadows as CSS's text-shadow does. A transparent c casts the shadow of
 // glyphs left undrawn, as of transparent text.
 func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c Color, sh TextShadow) {
-	// A shadow that paints is one NewTextShadow made, which linked
-	// shadowGlyph.
-	if sh.color.A == 0 || len(glyphs) == 0 {
+	// A shadow that paints is one NewTextShadow made, which linked its
+	// painting.
+	links := textShadowFuncs.Load()
+	if links == nil || sh.color.A == 0 || len(glyphs) == 0 {
 		return
 	}
 	sys := p.rt.text
@@ -224,7 +225,7 @@ func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c Color, sh TextShad
 		} else if g.flat {
 			shade = text.Flat
 		}
-		gi := shadowGlyph(sys, g.font, g.id, s, pen, shade, p.opaque, sh.blur/2*s)
+		gi := links.glyph(sys, g.font, g.id, s, pen, shade, p.opaque, gs.hint(), sh.blur/2*s)
 		if !gi.OK {
 			continue
 		}
@@ -261,7 +262,7 @@ func (p *Painter) TextLine(l *text.Layout, x, y float32, color func(cluster int)
 	if sys.JoinsGlyphs() {
 		run = &p.rt.glyphRun
 		run.ids, run.pens, run.glyphs = run.ids[:0], run.pens[:0], run.glyphs[:0]
-		run.scale = s
+		run.scale, run.hint = s, gs.hint()
 	}
 	line := &l.Lines[0]
 	for _, g := range line.Glyphs {
@@ -272,7 +273,7 @@ func (p *Painter) TextLine(l *text.Layout, x, y float32, color func(cluster int)
 		}
 		c := color(g.Cluster)
 		shade := text.ShadeOf(c.R, c.G, c.B)
-		gi := sys.Glyph(g.Font, g.ID, s, pen, shade, p.opaque)
+		gi := sys.Glyph(g.Font, g.ID, s, pen, shade, p.opaque, gs.hint())
 		if !gi.OK {
 			continue
 		}

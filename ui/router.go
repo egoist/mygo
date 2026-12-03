@@ -3,10 +3,11 @@ package ui
 import (
 	"net/url"
 	"path"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
 // Router keeps the history of the pages of a window, or of a part of one,
@@ -130,6 +131,9 @@ type routeEntry struct {
 	// Route.View takes, -1 for other pages and those not built yet.
 	layouts []int
 	title   string
+	// hideTabs tells that the bar of tabs hides while the entry's page
+	// shows, as UIKit's hidesBottomBarWhenPushed.
+	hideTabs bool
 	// key tells the entry's screen apart in a system's stack, 0 until it
 	// shows in one (Router.entryKey).
 	key uint64
@@ -209,7 +213,7 @@ func (r *Router) pageAt(e *routeEntry, level int) uint64 {
 
 // resolve returns the location of target, relative to the page shown as
 // a link in a web page is: its path made absolute and clean, and its
-// query.
+// query. p is the path, escaped.
 func (r *Router) resolve(target string) (loc, p string, ok bool) {
 	ref, err := url.Parse(target)
 	if err != nil {
@@ -220,18 +224,35 @@ func (r *Router) resolve(target string) (loc, p string, ok bool) {
 		base, _ = url.Parse(r.entries[r.at].loc)
 	}
 	u := base.ResolveReference(ref)
-	p = path.Clean("/" + u.Path)
-	return (&url.URL{Path: p, RawQuery: u.RawQuery}).String(), p, true
+	p = path.Clean("/" + escapeParts(u.EscapedPath()))
+	loc = p
+	if u.RawQuery != "" {
+		loc += "?" + u.RawQuery
+	}
+	return loc, p, true
 }
 
-// shared returns the pages of entry e that an entry of path p shares, with
-// what they take of the path: all of them for the same path, else those
-// of the layouts whose part of the path p keeps.
+// escapeParts escapes each part of an escaped path anew, all the same way
+// however they were, an escaped slash staying one.
+func escapeParts(escaped string) string {
+	parts := strings.Split(escaped, "/")
+	for i, s := range parts {
+		if s, err := url.PathUnescape(s); err == nil {
+			u := url.URL{Path: "/" + s}
+			parts[i] = strings.ReplaceAll(u.EscapedPath()[1:], "/", "%2F")
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// shared returns the pages of entry e that an entry of path p, escaped,
+// shares, with what they take of the path: all of them for the same path,
+// else those of the layouts whose part of the path p keeps.
 func shared(e *routeEntry, p string) ([]uint64, []int) {
-	if p == pathOf(e.loc) {
+	if p == escapedPathOf(e.loc) {
 		return slices.Clone(e.pages), slices.Clone(e.layouts)
 	}
-	parts, from := pathParts(p), pathParts(pathOf(e.loc))
+	parts, from := pathParts(p), pathParts(escapedPathOf(e.loc))
 	n := 0
 	for n < len(e.pages) && n < len(e.layouts) {
 		k := e.layouts[n]
@@ -284,7 +305,7 @@ func (r *Router) Replace(target string) {
 	} else {
 		old := r.entries[r.at]
 		e.pages, e.layouts = shared(old, p)
-		if p == pathOf(old.loc) {
+		if p == escapedPathOf(old.loc) {
 			e.title = old.title
 		}
 		r.entries[r.at] = e
@@ -378,6 +399,14 @@ func isPath(target string) bool {
 func pathOf(loc string) string {
 	if u, err := url.Parse(loc); err == nil {
 		return u.Path
+	}
+	return loc
+}
+
+// escapedPathOf returns the path of a location, escaped.
+func escapedPathOf(loc string) string {
+	if u, err := url.Parse(loc); err == nil {
+		return u.EscapedPath()
 	}
 	return loc
 }
@@ -498,6 +527,21 @@ func (r *Route) Query(name string) string { return queryOf(r.entry.loc, name) }
 // page inside names the entry of the history.
 func (r *Route) Title(title string) { r.entry.title = title }
 
+// HideTabs hides the bar of tabs while the page shows, as UIKit's
+// hidesBottomBarWhenPushed: on a phone, in a bar of tabs, the bar goes away
+// while the page shows, and comes back when the router goes back to a page
+// that does not hide it. It has no effect on desktops, which have no bar of
+// tabs, nor on a router without SystemStack, whose pages the content shows
+// itself. The router's first page shows in the window itself, which the bar
+// of tabs belongs to: it does not hide it. As with UIKit, the page asks as
+// it goes onto the stack: calling HideTabs later, or no longer calling it,
+// changes nothing while the page stays there.
+func (r *Route) HideTabs() {
+	if r.entry.key == 0 {
+		r.entry.hideTabs = true
+	}
+}
+
 // Page returns the element holding the page, a column filling the router,
 // for its style.
 func (r *Route) corePage() *node {
@@ -561,7 +605,7 @@ func (r *Router) coreView(c *context, fn func(r *Route)) *node {
 	}
 	r.keys(c, box)
 	r.noteStack(c)
-	if touchFrame != nil && c.routers == 1 {
+	if touchFuncs.Load() != nil && c.routers == 1 {
 		r.noteBack(c)
 	}
 	r.build(c, box, &r.view, nil, fn)
@@ -662,7 +706,7 @@ func (r *Router) keys(c *context, box *node) {
 	// Right right to left, as in browsers.
 	left, right := box.arrows()
 	back, forward := [2]shortcut{{0, KeyBack}, {Alt, left}}, [2]shortcut{{0, KeyForward}, {Alt, right}}
-	if runtime.GOOS == "darwin" {
+	if platform.MacKeys {
 		back[1], forward[1] = shortcut{Super, KeyBracketLeft}, shortcut{Super, KeyBracketRight}
 	}
 	// Only while there is somewhere to go: the keys are the window's
@@ -775,6 +819,11 @@ func (r *Router) page(c *context, parent *Route, e *routeEntry, fn func(*Route),
 		c.inert = true
 	} else {
 		c.router = r
+	}
+	if route.level == 0 && e.key == 0 {
+		// Until the page goes onto the system's stack, it asks again each
+		// time it builds (Route.HideTabs).
+		e.hideTabs = false
 	}
 	pg.Children(func() { fn(route) })
 	c.router, c.inert = saved, inert

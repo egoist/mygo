@@ -26,11 +26,17 @@ mygo.App.WhenReady(func() {
 A tab names an SF Symbol for iOS and gives a PNG for Android (and for iOS
 without a symbol), drawn as a template in the bar's colors. The back
 button, iOS's swipe from the left edge and Android's back pop a pushed
-window, which closes it; `Window.Pop` does too. On iOS the bars float
+window, which closes it; `Window.Pop` does too. A window pushed with
+`WindowOptions.HideTabsWhenPushed` hides the bar of tabs until it is
+popped, for a screen that wants the whole height (an editor, a
+terminal, a chat), as UIKit's `hidesBottomBarWhenPushed`. On iOS the bars float
 over native UI, whose lists scroll on beneath the tab bar's glass; on
-Android the bars take the color of the window's background. On desktops
-the windows are windows: `Tabs.Select` shows one, and a pushed window
-shows as one. `examples/tabs` shows both, with a page in one of its tabs.
+Android the bars take the color of the window's background. `Tabs.SetTitle`
+changes a tab's title after the fact, for an app whose language changes
+without restarting (`App.SetLocale`); on desktops it does nothing. On
+desktops the windows are windows: `Tabs.Select` shows one, and a pushed
+window shows as one. `examples/tabs` shows both, with a page in one of its
+tabs.
 
 A `ui.Router` can show its pages as the system's stack instead, in one
 window: with `SystemStack` set, the history up to the page shown is the
@@ -64,11 +70,15 @@ func (app *notes) view(c *ui.Context) {
 }
 ```
 
-The router's View fills the window. On iOS the window keeps one surface,
-which goes with the page shown: the screens beneath hold a snapshot of
-their page as it last showed, which a finger going back uncovers, and
-the page shows live again once back. `examples/gallery` shows its
-pages so on phones.
+The router's View fills the window. A page that wants the whole height
+asks for it with `Route.HideTabs()`, as `WindowOptions.HideTabsWhenPushed`
+does for a pushed window: the bar of tabs hides while the page shows, and
+comes back when the router goes back to a page that does not hide it. As
+with UIKit, the page asks as it goes onto the stack. On iOS the window
+keeps one surface, which goes with the page shown: the screens beneath
+hold a snapshot of their page as it last showed, which a finger going
+back uncovers, and the page shows live again once back.
+`examples/gallery` shows its pages so on phones.
 
 On iPad a window can be a window of the system's own, beside the app's others, with
 `"ios": {"multipleWindows": true}` in `mygo.json`:

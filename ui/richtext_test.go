@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestRichText(t *testing.T) {
 		return n, widest
 	}
 	isRed := func(r, g, b uint8) bool { return r > 200 && g < 80 && b < 80 }
-	isBlue := func(r, g, b uint8) bool { return b > 200 && r < 80 && g < 80 }
+	isBlue := func(r, g, b uint8) bool { return tinted(color.RGBA{r, g, b, 255}, blue) }
 	if n, _ := count(rich, isRed); n < 30 {
 		t.Errorf("%d red pixels in the red span", n)
 	}
@@ -63,7 +64,7 @@ func TestMeasureTextAgain(t *testing.T) {
 	if again, _ := c.MeasureText(0, Span{Text: "000"}); again != short || long <= short || bold <= short {
 		t.Errorf("widths %v, %v, %v, then %v", short, long, bold, again)
 	}
-	if n := testing.AllocsPerRun(20, func() { c.MeasureText(0, Span{Text: "000"}, Span{Text: "1", Weight: 700}) }); n != 0 {
+	if n := allocsPerRun(t, 20, func() { c.MeasureText(0, Span{Text: "000"}, Span{Text: "1", Weight: 700}) }); n != 0 {
 		t.Errorf("measuring the same spans allocates %v times", n)
 	}
 }
@@ -282,7 +283,7 @@ func TestPainterRichTextKeepsSpans(t *testing.T) {
 	check("first frame")
 	tt.Frame()
 	check("steady frame")
-	if n := testing.AllocsPerRun(20, tt.Frame); n > 2 {
+	if n := allocsPerRun(t, 20, tt.Frame); n > 2 {
 		t.Errorf("a steady frame of %d rich texts allocates %.0f times", lines, n)
 	}
 	rl.swap = true

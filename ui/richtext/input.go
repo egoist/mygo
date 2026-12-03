@@ -1,8 +1,9 @@
 package richtext
 
 import (
-	"runtime"
+	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/ui"
@@ -144,14 +145,18 @@ func (v *view) grapheme(i, dir int) int {
 	if dir > 0 && i >= pe {
 		return min(i+1, n)
 	}
-	pv := v.paraLayout(p)
-	u := pv.units[min(v.local(p, i), len(pv.units)-1)]
+	aff := ui.TextDownstream
 	if dir < 0 {
-		u = pv.layout.PreviousBoundary(u)
-	} else {
-		u = pv.layout.NextBoundary(u)
+		aff = ui.TextUpstream
 	}
-	return v.global(p, pv.runeOfUnit(u))
+	layout, units, l, start := v.graphemeAt(p, v.local(p, i), aff)
+	u := units[l]
+	if dir < 0 {
+		u = layout.PreviousBoundary(u)
+	} else {
+		u = layout.NextBoundary(u)
+	}
+	return v.global(p, start+runeOfUnit(units, u))
 }
 
 // visual returns the caret one grapheme left (dir < 0) or right on screen,
@@ -161,17 +166,25 @@ func (v *view) grapheme(i, dir int) int {
 // the start of the next), and a step between them is a move.
 func (v *view) visual(dir int) (int, ui.TextAffinity) {
 	p := v.shown.paraAt(v.caret)
-	pv := v.paraLayout(p)
-	l := min(v.local(p, v.caret), len(pv.units)-1)
-	pos := ui.TextCaretPosition{Index: pv.units[l], Affinity: v.affinity}
-	next := pv.layout.MoveCaret(pos, dir)
+	local := v.local(p, v.caret)
+	aff := v.affinity
+	layout, units, l, start := v.graphemeAt(p, local, aff)
+	if dir < 0 && l == 0 && start > 0 {
+		aff = ui.TextUpstream
+		layout, units, l, start = v.graphemeAt(p, local, aff)
+	} else if dir > 0 && l == len(units)-1 && start+l < v.displayLen(p) {
+		aff = ui.TextDownstream
+		layout, units, l, start = v.graphemeAt(p, local, aff)
+	}
+	pos := ui.TextCaretPosition{Index: units[l], Affinity: aff}
+	next := layout.MoveCaret(pos, dir)
 	if next == pos {
 		if dir < 0 {
 			return max(v.shown.paraStart(p)-1, 0), ui.TextDownstream
 		}
 		return min(v.shown.paraStart(p)+v.para(p).n+1, v.shown.Len()), ui.TextDownstream
 	}
-	return v.global(p, pv.runeOfUnit(next.Index)), next.Affinity
+	return v.global(p, start+runeOfUnit(units, next.Index)), next.Affinity
 }
 
 // vertical moves the caret up or down lines, keeping its x.
@@ -237,7 +250,7 @@ func (v *view) key(key ui.Key, mods ui.Modifiers) bool {
 	if cmd, ok := shortcut(key, mods); ok {
 		return v.run(cmd)
 	}
-	mac := runtime.GOOS == "darwin"
+	mac := platform.MacKeys
 	shift := mods&ui.Shift != 0
 	m := mods &^ ui.Shift
 	if mac && m == ui.Ctrl {
@@ -433,12 +446,20 @@ func (v *view) key(key ui.Key, mods ui.Modifiers) bool {
 		if m != 0 {
 			return false
 		}
+		if v.focusBlock() {
+			// The element of the block takes the focus, as a card's does.
+			return true
+		}
 		v.enter()
 		return true
 	case ui.KeyTab:
 		switch {
 		case m != 0:
 			return false
+		case v.focusBlock():
+			return true
+		case st.Row != NoRow:
+			return v.tableTab(shift)
 		case st.List != NoList:
 			if shift {
 				return v.run("outdent")
@@ -453,12 +474,27 @@ func (v *view) key(key ui.Key, mods ui.Modifiers) bool {
 	return false
 }
 
+// observe watches the input of the editor and of what is in it: the
+// Escape that brings the focus back from a block to the text. The key
+// reaches the element that has the focus alone, so the editor watches it
+// as it watches the focus.
+func (v *view) observe(ev ui.InputEvent) {
+	if ev.Kind != ui.InputKeyDown || ev.Key != ui.KeyEscape {
+		return
+	}
+	// The key is not taken here: the element that has the focus sees it
+	// first, and a control in a card may use it for what it is doing. The
+	// editor brings the focus back to the text in the frame it builds,
+	// wherever in the card the focus was.
+	v.escape = true
+}
+
 // shortcut returns the command a key with mods runs: ⌘B, ⌘I, ⌘U, ⇧⌘X, ⌘E,
 // ⌘K, ⇧⌘7, ⇧⌘8, ⇧⌘L, ⌘], ⌘[, ⌘{, ⌘|, ⌘} and ⌥⌘0–6 on macOS, as Pages,
 // Notes and Google Docs have them, with Control in place of Command
 // elsewhere, where Ctrl+L, Ctrl+E, Ctrl+R align, as in Word.
 func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
-	mac := runtime.GOOS == "darwin"
+	mac := platform.MacKeys
 	switch mods {
 	case ui.Cmd:
 		switch key {
@@ -604,6 +640,8 @@ func (v *view) press(ev ui.InputEvent) bool {
 	if ev.Clicks == 1 && ev.Mods&ui.Shift == 0 {
 		v.pressLink = v.linkAt(x, y)
 	}
+	// The press is the text's: it drags a selection, as it does over the
+	// text.
 	v.dragging = true
 	v.hasDesired = false
 	v.dragUnit = min(max(ev.Clicks, 1), 3)
@@ -699,31 +737,97 @@ func (v *view) release(ev ui.InputEvent) bool {
 	return true
 }
 
-// Attachments occupy one rune, but either half of their drawn box opens
-// the link. Keep nearest-caret hit testing for selection alone.
+// Links are hit only where their text or attachment is drawn; nearest-caret
+// hit testing is for placing the selection.
 func (v *view) linkAt(x float32, y float64) string {
-	p, l, _ := v.layoutPositionAt(x, y)
+	if len(v.paras) == 0 || y < 0 {
+		return ""
+	}
+	p, _, _ := v.layoutPositionAt(x, y)
 	if p < 0 {
 		return ""
 	}
-	pv := v.paraLayout(p)
+	para := v.para(p)
+	if para.n == 0 {
+		return ""
+	}
+	cAt, cLen := para.n+1, 0
+	if v.compose != "" && v.shown.paraAt(v.caret) == p {
+		cAt = v.caret - v.shown.paraStart(p)
+		cLen = utf8.RuneCountInString(v.compose)
+	}
+	var paraH float32
+	clipStart, clipEnd := 0, para.n+cLen
+	if v.chunked(p) {
+		v.paraLayout(p)
+		paraH = v.paras[p].h
+	} else {
+		paraH = v.paraLayout(p).h
+	}
+	top := v.hs.top(p)
+	if y < top || y >= top+float64(paraH) {
+		return ""
+	}
 	ox, oy := v.origin(p)
-	for _, object := range pv.layout.Objects() {
-		if object.Rect.Contains(x-ox, float32(y-oy)) {
-			at := pv.runeOfUnit(object.Index)
+	lx, ly := x-ox, float32(y-oy)
+	if v.chunked(p) {
+		k := v.chunkAtY(p, ly)
+		c := v.ready(p, k)
+		clipStart, clipEnd = c.start, c.end
+	}
+	for _, object := range v.objects(p) {
+		if object.rect.Contains(lx, ly) {
+			at := object.at
 			start := v.caret - v.shown.paraStart(p)
-			if v.compose != "" && v.shown.paraAt(v.caret) == p && at >= start && at < start+len([]rune(v.compose)) {
+			if v.compose != "" && v.shown.paraAt(v.caret) == p && at >= start && at < start+cLen {
 				return ""
 			}
 			return v.shown.AttributesAt(v.global(p, at)).Link
 		}
 	}
-	i := v.global(p, l)
-	if i < v.shown.Len() {
-		a := v.shown.AttributesAt(i)
-		if a.Attachment == nil {
-			return a.Link
+	hit := func(from, to int) bool {
+		from = max(from, clipStart)
+		to = min(to, clipEnd)
+		if from >= to {
+			return false
 		}
+		for _, r := range v.selectionRects(p, from, to) {
+			if r.Contains(lx, ly) {
+				return true
+			}
+		}
+		return false
+	}
+	hitDoc := func(a, z int) bool {
+		if cLen == 0 || z <= cAt {
+			return hit(a, z)
+		}
+		if a >= cAt {
+			return hit(a+cLen, z+cLen)
+		}
+		return hit(a, cAt) || hit(cAt+cLen, z+cLen)
+	}
+	at, spanStart := 0, 0
+	link := ""
+	for _, r := range para.runs {
+		end := min(at+r.n, para.n)
+		url := ""
+		if r.a.Attachment == nil {
+			url = r.a.Link
+		}
+		if url != link {
+			if link != "" && hitDoc(spanStart, at) {
+				return link
+			}
+			spanStart, link = at, url
+		}
+		at = end
+		if at >= para.n {
+			break
+		}
+	}
+	if link != "" && hitDoc(spanStart, at) {
+		return link
 	}
 	return ""
 }
