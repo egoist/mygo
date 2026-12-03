@@ -417,13 +417,10 @@ func measureIntrinsic(e *node, maxContent bool) float32 {
 		}
 	default:
 		n := 0
-		// A toolbar's overflow button is chrome, not content: it shows only
-		// when controls overflow, so it must not widen the toolbar when
-		// everything fits. Skipping it here (rather than relying on its
-		// collapsed state) also keeps the measured width stable across
-		// frames, as the button collapses and reappears during layout.
+		// The overflow button only needs intrinsic space when it shows
+		// even if all toolbar controls fit.
 		var more *node
-		if e.overflow != nil {
+		if e.overflow != nil && !e.hasOverflowCommands {
 			for ch := e.first; ch != nil; ch = ch.next {
 				more = ch
 			}

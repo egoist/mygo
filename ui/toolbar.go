@@ -29,12 +29,27 @@ type toolbarItem struct {
 //		}
 //	}).Label("Format")
 func coreToolbar(c *context, fn func()) *node {
+	return toolbar(c, fn, nil)
+}
+
+// ToolbarWithOverflow creates a Toolbar that also offers commands that
+// always belong in its overflow menu. build adds them after any controls
+// that did not fit, including any separator between the two groups. It
+// runs when the menu opens and again when an item is chosen, as in
+// Element.Menu. A nil build is equivalent to Toolbar; pass nil when
+// there are no commands to add.
+func coreToolbarWithOverflow(c *context, fn func(), build func(m *Menu)) *node {
+	return toolbar(c, fn, build)
+}
+
+func toolbar(c *context, fn func(), build func(m *Menu)) *node {
 	t := c.theme
 	tb := coreRow(c).AlignItems(Center).Gap(t.Space(1)).Padding(t.Space(1)).MinWidth(0)
 	tb.widget, tb.role = "Toolbar", RoleToolbar
 	tb.FocusGroup(Horizontal)
 	items := coreLocal(tb, "overflow", func() []toolbarItem { return nil })
 	tb.overflow = items
+	tb.hasOverflowCommands = build != nil
 	tb.special = true // it lays its own controls out
 	saved := c.buttons
 	c.buttons = toolbarButtons
@@ -69,6 +84,9 @@ func coreToolbar(c *context, fn func()) *node {
 					}
 				}
 			}
+			if build != nil {
+				build(m)
+			}
 		})
 	})
 	c.buttons = saved
@@ -95,7 +113,7 @@ func chevrons(c *context) {
 
 // layoutToolbar takes out of the flow the controls of a toolbar cw wide
 // that do not fit, from the last, and notes them for its overflow menu,
-// whose button, its last child, shows only then.
+// whose button, its last child, also shows when the caller adds commands.
 func (e *node) layoutToolbar(cw float32) {
 	var kids []*node
 	for ch := e.first; ch != nil; ch = ch.next {
@@ -123,9 +141,12 @@ func (e *node) layoutToolbar(cw float32) {
 		}
 		total += width(ch)
 	}
+	room := cw
+	if e.hasOverflowCommands || total > cw+0.5 {
+		room -= width(more) + e.gapX
+	}
 	fits := len(items)
-	if total > cw+0.5 {
-		room := cw - width(more) - e.gapX
+	if total > room+0.5 {
 		used := float32(0)
 		for fits = 0; fits < len(items); fits++ {
 			w := width(items[fits])
@@ -163,7 +184,7 @@ func (e *node) layoutToolbar(cw float32) {
 		}
 	}
 	*e.overflow = list
-	if fits == len(items) {
+	if fits == len(items) && !e.hasOverflowCommands {
 		collapse(more)
 	}
 }

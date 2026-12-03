@@ -59,3 +59,56 @@ func TestToolbarOverflowLeavesOutHidden(t *testing.T) {
 		})
 	}
 }
+
+func TestToolbarWithOverflow(t *testing.T) {
+	for _, presentation := range []struct {
+		name string
+		mode MenuPresentation
+	}{
+		{"system", SystemMenus},
+		{"popover", PopoverMenus},
+	} {
+		t.Run(presentation.name, func(t *testing.T) {
+			prints, resets := 0, 0
+			tt := NewTester(func(c *Context) {
+				c.SetMenuPresentation(presentation.mode)
+				ToolbarWithOverflow(c, func() {
+					Button(c, "Open").Width(55)
+					if Button(c, "Print").Width(55).Clicked() {
+						prints++
+					}
+				}, func(m *Menu) {
+					m.Item("Settings")
+					m.Separator()
+					if m.Item("Reset layout").ID("reset").Chosen() {
+						resets++
+					}
+				}).Padding(0).Fill()
+			}, 400, 160)
+			checkMenu := func(want ...string) {
+				t.Helper()
+				if err := tt.Click("More"); err != nil {
+					t.Fatal(err)
+				}
+				if got := tt.Menu(); !slices.Equal(got, want) {
+					t.Fatalf("menu = %q, want %q", got, want)
+				}
+			}
+
+			checkMenu("Settings", "-", "Reset layout")
+			if err := tt.ChooseMenuItem("Reset layout"); err != nil {
+				t.Fatal(err)
+			}
+			// Both primary controls fit without More. Reserving its room
+			// moves Print into the menu.
+			tt.SetSize(120, 160)
+			checkMenu("Print", "Settings", "-", "Reset layout")
+			if err := tt.ChooseMenuItem("Print"); err != nil {
+				t.Fatal(err)
+			}
+			if prints != 1 || resets != 1 {
+				t.Fatalf("prints = %d, resets = %d, want one of each", prints, resets)
+			}
+		})
+	}
+}

@@ -34,6 +34,21 @@ Controls that do not fit go, from the last, into a menu at the toolbar's
 end, where choosing one clicks it, toggles a toggle, or opens a menu
 button's menu.
 
+Use `ui.ToolbarWithOverflow` to put commands in the same menu even when
+all toolbar controls fit. The menu shows those commands after any
+controls that did not fit. Pass `nil` for the menu builder when there
+are no extra commands.
+
+```go
+ui.ToolbarWithOverflow(c, func() {
+	ui.Button(c, "Open")
+}, func(m *ui.Menu) {
+	if m.Item("Reset layout").Chosen() {
+		app.resetLayout()
+	}
+})
+```
+
 ## Accessibility
 
 Assistive technology sees a toolbar, which `Label` names, holding its
