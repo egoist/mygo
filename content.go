@@ -103,6 +103,7 @@ func (w *Window) attachContent(content Content) {
 	if f := w.fit; f != nil && f.native != nil && w.flyout != nil {
 		f.native(w, w.conn)
 	}
+	attachReload(w.conn)
 	content.AttachContent(w.conn)
 }
 

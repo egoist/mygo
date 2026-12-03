@@ -268,6 +268,10 @@ func (c *context) reset(now time.Time, w, h float32) {
 	root := c.take(st, nil)
 	root.c = c
 	root.id = rootID
+	// The window's elements are named from the root's name, and an
+	// overlay's from its layer's: an element at the same place in an
+	// overlay is not the element the window has there.
+	root.reloadNameRoot()
 	root.kind = kindBox
 	root.width, root.height = px(w), px(h)
 	root.st = st
@@ -334,6 +338,7 @@ func (c *context) overlayRoot() *node {
 		o := c.take(st, nil)
 		o.c = c
 		o.id = overlayID
+		o.reloadNameRoot()
 		o.kind = kindBox
 		o.flags = flagAbsolute | flagPassThrough
 		o.dir = c.root.dir
@@ -358,7 +363,8 @@ func (c *context) newElement(k kind) *node {
 	}
 
 	p := c.parent
-	place := mix(p.id, uint64(p.nchild)+uint64(k)<<56)
+	slot := uint64(p.nchild) + uint64(k)<<56
+	place := mix(p.id, slot)
 	id := place
 	dir := p.dir &^ dirSet
 	keyed := c.keySet
@@ -384,8 +390,17 @@ func (c *context) newElement(k kind) *node {
 	e.dir = dir
 	e.key = key
 	e.st = st
+	// The same name in the next build of the same view (reload.go).
+	if id != place {
+		c.rt.reloadNameKey(e, p, key)
+	} else {
+		c.rt.reloadNamePlace(e, p, slot)
+	}
 	p.add(e)
 	c.rt.buildState(e)
+	// The element appears in this frame: name it, and give it back what the
+	// build before this one kept of it (reload.go).
+	c.rt.reloadBorn(e)
 	if c.rt.insp.open && e.id == c.rt.insp.selected {
 		c.rt.insp.noteSource()
 	}
@@ -412,6 +427,7 @@ func (c *context) rekey(e *node, k any) *node {
 		// The element has the key already.
 		return e
 	}
+	rt.reloadNameKey(e, e.parent, k)
 	st, built := rt.lookState(id)
 	if built {
 		// Another element of the pass has the key under the same parent:
@@ -428,6 +444,9 @@ func (c *context) rekey(e *node, k any) *node {
 	rt.unlook(e.st)
 	e.id, e.st, e.key = id, st, k
 	rt.buildState(e)
+	// The element appears in this frame: name it, and give it back what the
+	// build before this one kept of it (reload.go).
+	rt.reloadBorn(e)
 	if rt.insp.open {
 		rt.insp.noteKey(id, k)
 		if id == rt.insp.selected {
@@ -1046,6 +1065,9 @@ type state struct {
 	// track is the ScrollState of the last frame's element, which events
 	// that scroll it update (scrollTo).
 	track *ScrollState
+	// stateReload names the element across a reload of mygo dev, and holds
+	// what a reload keeps of it until the element is built again (reload.go).
+	stateReload
 	// wheel is the notches of a mouse wheel on their way through the
 	// content (wheelScroll).
 	wheel *wheelGlide

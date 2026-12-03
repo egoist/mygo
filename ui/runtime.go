@@ -205,6 +205,8 @@ type engine struct {
 	noHitFilter bool
 
 	states map[uint64]*state
+	// engineReload is what a reload of mygo dev keeps (reload.go).
+	engineReload
 	// journal keeps the built values of the fields written after the
 	// build (journal.go).
 	journal journal

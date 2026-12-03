@@ -110,6 +110,7 @@ jobs:
             GOOS=$os go vet ./...
             # Production builds leave the inspector of native UI out.
             GOOS=$os go vet -tags mygo_noinspector ./...
+            GOOS=$os go vet -tags mygo_hot .
           done
           # Native-UI-only Windows apps can leave WebView2 out, with the
           # strings antivirus heuristics flag.

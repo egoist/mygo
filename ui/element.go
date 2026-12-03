@@ -805,8 +805,10 @@ type node struct {
 	// container's children reads a child's box and style in the same lines
 	// whichever child it is on, rather than in one more line of most of
 	// them. A reference is sixteen bytes where a pointer was, so what grew
-	// here is padded out to the next line.
-	_ [3]uint32
+	// here is padded out to the next line: nodeReload, which names the
+	// element across a reload of mygo dev (reload.go) in builds with the
+	// developer tools, and is only padding in the others.
+	nodeReload
 }
 
 // measure is the height of an element at a width (naturalHeight).
