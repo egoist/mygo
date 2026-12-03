@@ -20,6 +20,10 @@ type Options struct {
 	Theme *Theme
 	// Extensions is the syntax read beyond CommonMark: Default when zero.
 	Extensions parser.Extensions
+	// PreserveSoftBreaks shows a single source newline within text as
+	// a line break in the same paragraph. Plain text and HTML copies
+	// keep the break. By default it shows as a space.
+	PreserveSoftBreaks bool
 
 	// LinkMenu, when set, builds the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
@@ -316,6 +320,12 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 	root := ui.Column(c)
 	st := *ui.Local(root, stateKey{}, newState)
 	st.o = o
+	if st.sb.preserveSoftBreaks != o.PreserveSoftBreaks {
+		st.sb.preserveSoftBreaks = o.PreserveSoftBreaks
+		for i := range st.paras {
+			st.paras[i].ok = false
+		}
+	}
 	ext := o.Extensions
 	if ext == 0 {
 		ext = parser.Default

@@ -3,6 +3,7 @@ package markdown
 import (
 	"html"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -82,7 +83,8 @@ func (st *viewState) writeText(b *strings.Builder, inf elemInfo, p ui.SelectedTe
 // copyData returns the selection as Copy puts it on the clipboard: as
 // text, as HTML and as Markdown.
 func (st *viewState) copyData(parts []ui.SelectedText) transfer.Data {
-	md := st.copyMarkdown(parts)
+	var breaks []softBreakRange
+	md := st.selectionMarkdown(parts, &breaks, 0)
 	text := st.copyText(parts)
 	var body string
 	if owner, fm := st.inFrontmatter(parts); owner != nil {
@@ -95,7 +97,14 @@ func (st *viewState) copyData(parts []ui.SelectedText) transfer.Data {
 		// not any.
 		d := parser.New(st.doc.Extensions() &^ parser.ExtFrontmatter)
 		d.Set(md)
-		body = d.HTML()
+		var preserve func(int) bool
+		if len(breaks) != 0 {
+			preserve = func(offset int) bool {
+				i := sort.Search(len(breaks), func(i int) bool { return offset < breaks[i].end })
+				return i < len(breaks) && breaks[i].start <= offset
+			}
+		}
+		body = d.HTMLWithSoftBreaks(preserve)
 	}
 	return transfer.New(transfer.NewItem(
 		transfer.Bytes(transfer.Text, []byte(text)),
@@ -236,25 +245,41 @@ func (st *viewState) srcAt(inf elemInfo, r int, end bool) int {
 // as those views copy them, each as the Markdown of its own source,
 // between this one's.
 func (st *viewState) copyMarkdown(parts []ui.SelectedText) string {
+	return st.selectionMarkdown(parts, nil, 0)
+}
+
+// softBreakRange records the byte range of a view's contribution to the
+// copied Markdown when its soft breaks should be kept in HTML. Shared
+// selections can span views with different options.
+type softBreakRange struct{ start, end int }
+
+func (st *viewState) selectionMarkdown(parts []ui.SelectedText, breaks *[]softBreakRange, offset int) string {
+	var md string
 	if len(parts) == 0 {
-		return st.doc.Source()
-	}
-	runs := st.runs(parts)
-	if len(runs) == 1 && runs[0].st == st {
-		// This view's alone, with what it does not know at its ends.
-		return st.ownMarkdown(parts)
-	}
-	if len(runs) == 0 {
-		return st.copyText(parts)
-	}
-	var b strings.Builder
-	for k, r := range runs {
-		if k > 0 {
-			b.WriteString(st.separator(runs[k-1].last, r.first))
+		md = st.doc.Source()
+	} else {
+		runs := st.runs(parts)
+		switch {
+		case len(runs) == 1 && runs[0].st == st:
+			// This view's alone, with what it does not know at its ends.
+			md = st.ownMarkdown(parts)
+		case len(runs) == 0:
+			return st.copyText(parts)
+		default:
+			var b strings.Builder
+			for k, r := range runs {
+				if k > 0 {
+					b.WriteString(st.separator(runs[k-1].last, r.first))
+				}
+				b.WriteString(r.st.selectionMarkdown(parts[r.from:r.to], breaks, offset+b.Len()))
+			}
+			return b.String()
 		}
-		b.WriteString(r.st.copyMarkdown(parts[r.from:r.to]))
 	}
-	return b.String()
+	if breaks != nil && st.sb.preserveSoftBreaks && md != "" {
+		*breaks = append(*breaks, softBreakRange{offset, offset + len(md)})
+	}
+	return md
 }
 
 // mdRun is a run of selected parts that one view copies as Markdown:
