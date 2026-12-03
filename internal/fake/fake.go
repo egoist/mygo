@@ -1604,15 +1604,19 @@ type tray struct {
 	b *Backend
 	h platform.TrayHandler
 	// What the icon was told, in the order of the calls.
-	id              string
-	image           []byte
-	imageIsTemplate bool
-	title           string
-	toolTip         string
-	menu            *platform.Menu
-	activatable     bool
-	popUps          int
-	destroyed       bool
+	id                 string
+	image              []byte
+	imageIsTemplate    bool
+	imageWidth         int
+	imageHeight        int
+	accessibilityLabel string
+	fileDropEnabled    bool
+	title              string
+	toolTip            string
+	menu               *platform.Menu
+	activatable        bool
+	popUps             int
+	destroyed          bool
 }
 
 func (t *tray) Dark() bool {
@@ -1641,8 +1645,27 @@ func (t *tray) SetImage(png []byte, template bool) error {
 	if t.b.TrayImageError != nil {
 		return t.b.TrayImageError
 	}
-	t.image, t.imageIsTemplate = png, template
+	t.image, t.imageIsTemplate, t.imageWidth, t.imageHeight = png, template, 0, 0
 	return nil
+}
+func (t *tray) SetImageSize(png []byte, template bool, width, height int) error {
+	t.b.mu.Lock()
+	defer t.b.mu.Unlock()
+	if t.b.TrayImageError != nil {
+		return t.b.TrayImageError
+	}
+	t.image, t.imageIsTemplate, t.imageWidth, t.imageHeight = png, template, width, height
+	return nil
+}
+func (t *tray) SetAccessibilityLabel(label string) {
+	t.b.mu.Lock()
+	defer t.b.mu.Unlock()
+	t.accessibilityLabel = label
+}
+func (t *tray) SetFileDropEnabled(enabled bool) {
+	t.b.mu.Lock()
+	defer t.b.mu.Unlock()
+	t.fileDropEnabled = enabled
 }
 func (t *tray) SetTitle(title string) {
 	t.b.mu.Lock()
@@ -1681,15 +1704,19 @@ func (t *tray) Destroy() {
 
 // TrayState is what a fake tray icon was told.
 type TrayState struct {
-	ID              string
-	Image           []byte
-	ImageIsTemplate bool
-	Title           string
-	ToolTip         string
-	Menu            *platform.Menu
-	Activatable     bool
-	PopUps          int
-	Destroyed       bool
+	ID                 string
+	Image              []byte
+	ImageIsTemplate    bool
+	ImageWidth         int
+	ImageHeight        int
+	AccessibilityLabel string
+	FileDropEnabled    bool
+	Title              string
+	ToolTip            string
+	Menu               *platform.Menu
+	Activatable        bool
+	PopUps             int
+	Destroyed          bool
 }
 
 // TrayStates returns what each tray icon was told, in the order they
@@ -1701,6 +1728,8 @@ func (b *Backend) TrayStates() []TrayState {
 	for i, t := range b.trayOrder {
 		states[i] = TrayState{
 			ID: t.id, Image: t.image, ImageIsTemplate: t.imageIsTemplate,
+			ImageWidth: t.imageWidth, ImageHeight: t.imageHeight,
+			AccessibilityLabel: t.accessibilityLabel, FileDropEnabled: t.fileDropEnabled,
 			Title: t.title, ToolTip: t.toolTip, Menu: t.menu,
 			Activatable: t.activatable, PopUps: t.popUps, Destroyed: t.destroyed,
 		}
@@ -1731,6 +1760,30 @@ func (b *Backend) RightClickTray(i int) {
 	b.mu.Unlock()
 	if h != nil {
 		h.RightClicked()
+	}
+}
+
+func (b *Backend) DragFilesOverTray(i int, over bool) {
+	b.mu.Lock()
+	var h platform.TrayHandler
+	if i >= 0 && i < len(b.trayOrder) && b.trayOrder[i].fileDropEnabled {
+		h = b.trayOrder[i].h
+	}
+	b.mu.Unlock()
+	if h != nil {
+		h.FileDragOver(over)
+	}
+}
+
+func (b *Backend) DropFilesOnTray(i int, paths []string) {
+	b.mu.Lock()
+	var h platform.TrayHandler
+	if i >= 0 && i < len(b.trayOrder) && b.trayOrder[i].fileDropEnabled {
+		h = b.trayOrder[i].h
+	}
+	b.mu.Unlock()
+	if h != nil {
+		h.FilesDropped(paths)
 	}
 }
 

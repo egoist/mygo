@@ -29,3 +29,5 @@ func linkNowPlaying() { darwin.LinkNowPlaying() }
 func linkMenuIcons() { darwin.LinkMenuIcons() }
 
 func linkContextMenus() { darwin.LinkContextMenus() }
+
+func linkTrayFileDrop() { darwin.LinkTrayFileDrop() }
