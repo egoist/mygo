@@ -150,7 +150,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 		if l.ch.keepOnMenu {
 			return
 		}
-		j := tb.columnAt(e.pointer.X)
+		j := tb.columnAt(e.pointer)
 		if j >= 0 && s.look.st.on && tb.inBlock(j) {
 			return
 		}
@@ -347,9 +347,10 @@ func (tb *TableElement[T, K]) fixCells(c ColumnRange) ColumnRange {
 	return c
 }
 
-// columnAt returns the column whose cells are at the window's x, the
-// nearest when x is past them, or -1.
-func (tb *TableElement[T, K]) columnAt(x float32) int {
+// columnAt returns the column whose cells are at the window's point p,
+// as the table shows them under the poses around it, the nearest when p
+// is past them, or -1.
+func (tb *TableElement[T, K]) columnAt(p Point) int {
 	t := tb.t
 	e := t.e
 	h := t.head
@@ -358,8 +359,8 @@ func (tb *TableElement[T, K]) columnAt(x float32) int {
 	}
 	g := t.geom(h.rowW)
 	b := e.absRect(h.holder)
-	// Where x is among the columns from the start of their row.
-	lx := x - b.X
+	// Where p is among the columns from the start of their row.
+	lx := e.unpose(h.holder, p).X - b.X
 	if e.rtlAt(h.holder) {
 		lx = b.W - lx
 	}
@@ -393,7 +394,7 @@ func (tb *TableElement[T, K]) cellPointer(r *vrow[T, K], ev PointerEvent) {
 	}
 	switch ev.Kind {
 	case PointerPress:
-		j := tb.columnAt(ev.Window.X)
+		j := tb.columnAt(ev.Window)
 		if j < 0 {
 			return
 		}
@@ -425,7 +426,7 @@ func (tb *TableElement[T, K]) cellDragTo(x float32) {
 	if c.All || from < 0 {
 		return // whole rows, from a row header
 	}
-	to := tb.columnAt(x)
+	to := tb.columnAt(Point{x, t.e.pointer.Y})
 	if to < 0 {
 		return
 	}

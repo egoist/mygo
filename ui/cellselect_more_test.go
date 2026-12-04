@@ -128,6 +128,22 @@ func TestCellSelectClickWithoutPressKeepsColumns(t *testing.T) {
 	s.want(t, "assistive technology pressing row 4", []int{4}, ColumnRange{Cursor: "B", Anchor: "B"}, []string{"B"})
 }
 
+// A click chooses the cell under the pointer as the table shows it, moved
+// by a pose of an element around it.
+func TestCellSelectUnderTransform(t *testing.T) {
+	rows, cells := NewSet[int](), NewSignal(ColumnRange{})
+	cols := []TableColumn{{Title: "A", Width: 100, Fixed: true}, {Title: "B", Width: 100, Fixed: true}, {Title: "C", Width: 100, Fixed: true}}
+	var tb *TableElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill, Pose: style.Pose{X: -60}}).Children(func() {
+			tb = Table(ints(6), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(rows).CellSelect(cells)
+		})
+	}, 400, 300)
+	s := &sheet{tt: tt, tb: tb, rows: rows, cells: cells}
+	tt.Click("r1c1")
+	s.want(t, "click r1c1 moved 60 left", []int{1}, ColumnRange{Cursor: "B", Anchor: "B"}, []string{"B"})
+}
+
 // A drag over the row headers chooses whole rows though their column has
 // no title, which makes its ID "".
 func TestCellSelectRowHeaderDragUntitled(t *testing.T) {
