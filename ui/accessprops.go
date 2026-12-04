@@ -277,8 +277,11 @@ func (e *engine) siblingKeyed(id nodeID, k any) bool {
 	var walk func(nodeID)
 	walk = func(c nodeID) {
 		for ; c != 0 && !found; c = e.n(c).next {
-			if c == id || e.n(c).flags&flagRemoved != 0 {
+			if c == id || e.n(c).flags&(flagRemoved|flagExiting) != 0 {
 				continue
+			}
+			if e.replacing != 0 && e.n(c).parent == e.replacing && c != e.building {
+				continue // what a Dynamic making its elements anew replaces
 			}
 			if x := e.ext[c]; x != nil && sameKey(x.key, k) {
 				found = true

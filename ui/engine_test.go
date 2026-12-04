@@ -1,9 +1,13 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
+	"log"
+	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -213,6 +217,31 @@ func TestDynamic(t *testing.T) {
 	tt.Frame()
 	if got := tt.Texts(); !slices.Equal(got, []string{"0", "1", "2"}) {
 		t.Errorf("texts %q", got)
+	}
+}
+
+// A Dynamic making its keyed elements anew logs no key given twice: the
+// elements it replaces stayed beside the new ones as they were made, and
+// were taken for their siblings.
+func TestDynamicKeysOnce(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	n := NewSignal(2)
+	tt := NewTester(func() {
+		Dynamic(func() {
+			for i := range n.Get() {
+				Textf("%d", i).Key(i)
+			}
+		})
+	}, 200, 200)
+	n.Set(3)
+	tt.Frame()
+	if got := tt.Texts(); !slices.Equal(got, []string{"0", "1", "2"}) {
+		t.Errorf("texts %q", got)
+	}
+	if strings.Contains(out.String(), "given twice") {
+		t.Errorf("logged %s", out.String())
 	}
 }
 
