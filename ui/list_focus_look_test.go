@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -202,5 +203,114 @@ func TestTableCellsGrayWithoutFocus(t *testing.T) {
 		if bg != style.Palette.SurfacePressed || fg.IsSet() {
 			t.Fatalf("table without the focus: the cell shows %v, its text %v", bg, fg)
 		}
+	}
+}
+
+// TestListAccentFollowsFocusWithin checks that a chosen row keeps the
+// accent while the focus is on something inside the list, as a field in a
+// row, or in a menu opened from one of its rows; a dialog opened from the
+// list takes the keys, and the list goes gray.
+func TestListAccentFollowsFocusWithin(t *testing.T) {
+	sel := NewSignal(1)
+	other, name := NewSignal(""), NewSignal("")
+	dialog := NewSignal(false)
+	texts := []*Signal[string]{NewSignal("r0"), NewSignal("r1"), NewSignal("r2")}
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			TextInput(other).Label("other")
+			l = List(ints(3), self, func(i int, r ListRow) {
+				Textf("row %d", i)
+				TextInput(texts[i]).Label(fmt.Sprintf("field %d", i)).Style(Style{Width: style.Px(80)})
+				PopoverMenuButton(fmt.Sprintf("menu %d", i), func(m *Menu) { m.Item("Rename") })
+			}).Select(sel)
+		})
+		Dialog(dialog, func(Element) {
+			TextInput(name).Label("name").AutoFocus()
+		})
+	}, 400, 300)
+	tt.SetReduceMotion(true)
+	bg := func() style.Color { b, _ := sbRowLook(tt, l, 1); return b }
+	if err := tt.Click("other"); err != nil {
+		t.Fatal(err)
+	}
+	if bg() != style.Palette.SurfacePressed {
+		t.Fatalf("focus outside: r1 shows %v", bg())
+	}
+	if err := tt.Click("field 1"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("field 1") || bg() != style.Palette.Accent {
+		t.Fatalf("focus in a row's field: r1 shows %v (field focused %v)", bg(), tt.Focused("field 1"))
+	}
+	if err := tt.Click("menu 1"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Rename") {
+		t.Fatalf("no menu; texts %q", tt.Texts())
+	}
+	tt.Key(0, KeyDown) // the menu takes the focus
+	if bg() != style.Palette.Accent {
+		t.Errorf("a menu opened from a row: r1 shows %v", bg())
+	}
+	tt.Key(0, KeyEscape)
+	if err := tt.Click("row 1"); err != nil {
+		t.Fatal(err)
+	}
+	dialog.Set(true)
+	tt.Frame()
+	if !tt.Focused("name") || bg() != style.Palette.SurfacePressed {
+		t.Errorf("a dialog opened from the list: name focused %v, r1 shows %v", tt.Focused("name"), bg())
+	}
+}
+
+// TestListAccentWithContextMenu checks that a list keeps its accent while
+// a context menu drawn at the point a row was right-clicked has the focus,
+// and a submenu of it, whose panels attach to a point by the row and to an
+// item of the menu rather than to the row itself.
+func TestListAccentWithContextMenu(t *testing.T) {
+	sel, other := NewSignal(0), NewSignal("")
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			TextInput(other).Label("other")
+			l = List(ints(3), self, func(i int, r ListRow) {
+				// The list's row holds the element the menu opens from.
+				Row().Style(Style{Padding: style.Pad(4)}).Children(func() { Textf("row %d", i) }).PopoverMenu(func(m *Menu) {
+					m.Item("Copy")
+					m.Submenu("Share", func(m *Menu) { m.Item("Mail") })
+				})
+			}).Select(sel)
+		})
+	}, 400, 300)
+	tt.SetReduceMotion(true)
+	if err := tt.Click("row 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.RightClick("row 1"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Copy") {
+		t.Fatalf("no context menu; texts %q", tt.Texts())
+	}
+	tt.Key(0, KeyDown)
+	wantFocus(t, tt, "Copy")
+	if bg, _ := sbRowLook(tt, l, sel.Peek()); sel.Peek() != 1 || bg != style.Palette.Accent {
+		t.Errorf("a context menu opened from a row: row %d shows %v", sel.Peek(), bg)
+	}
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyRight)
+	wantFocus(t, tt, "Mail")
+	if bg, _ := sbRowLook(tt, l, sel.Peek()); bg != style.Palette.Accent {
+		t.Errorf("its submenu: row %d shows %v", sel.Peek(), bg)
+	}
+	// Closed, with the focus elsewhere, the list goes gray.
+	tt.Key(0, KeyEscape)
+	tt.Key(0, KeyEscape)
+	if err := tt.Click("other"); err != nil {
+		t.Fatal(err)
+	}
+	if bg, _ := sbRowLook(tt, l, sel.Peek()); bg != style.Palette.SurfacePressed {
+		t.Errorf("the focus elsewhere: row %d shows %v", sel.Peek(), bg)
 	}
 }

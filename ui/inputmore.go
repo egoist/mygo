@@ -45,6 +45,9 @@ type inputState struct {
 	observing    int
 	// overlayList is the overlays' shortcuts (OverlayShortcut).
 	overlayList *[]*overlayShortcut
+	// owners are told, by element, whether the focus is theirs as it
+	// moves (followFocusOwned).
+	owners map[nodeID]func(bool)
 }
 
 // more returns the window's inputState, made on first use.

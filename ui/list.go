@@ -216,7 +216,9 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 		c.e.mark(r.node, dirtyAccess)
 	}
 	l.setRowStyle(rowStyle)
-	el.OnFocus(func(on bool) { l.focus.Set(on) })
+	// The accent stays while the focus is in a row, or in a menu opened
+	// from one.
+	c.e.followFocusOwned(el.id, l.focus.Set)
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
 			return true

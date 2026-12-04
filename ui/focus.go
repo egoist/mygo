@@ -452,6 +452,60 @@ func (e *engine) anchorOf(root nodeID) nodeID {
 	return 0
 }
 
+// focusOwned reports whether the keyboard focus is on id, inside it, or
+// in a menu or popover opened from it or from an element inside it: a
+// list keeps its accent while a menu opened from a row has the keys, as
+// the platforms' lists do. A modal layer, as a dialog, takes the keys
+// from it.
+func (e *engine) focusOwned(id nodeID) bool {
+	at := e.focused
+	for range 1000 { // against cycles of anchors
+		if at == 0 || e.n(at).flags&flagRemoved != 0 {
+			return false
+		}
+		if at == id {
+			return true
+		}
+		next := e.n(at).parent
+		if next == 0 {
+			for _, l := range e.layers {
+				if l.root != at {
+					continue
+				}
+				if l.flags&layerModal != 0 {
+					return false
+				}
+				switch {
+				case l.anchor != 0 && e.alive(l.anchor, l.anchorGen):
+					next = l.anchor
+				case l.from != 0 && e.alive(l.from, l.fromGen):
+					next = l.from
+				}
+				break
+			}
+		}
+		at = next
+	}
+	return false
+}
+
+// followFocusOwned tells fn whether the focus is id's (focusOwned) as it
+// moves, for as long as the component calling it lasts.
+func (e *engine) followFocusOwned(id nodeID, fn func(bool)) {
+	st := e.more()
+	if st.owners == nil {
+		st.owners = map[nodeID]func(bool){}
+		e.focusMoved = append(e.focusMoved, func(_, _ nodeID) {
+			for id, fn := range st.owners {
+				on := e.focusOwned(id)
+				e.handle(func() { fn(on) })
+			}
+		})
+	}
+	st.owners[id] = fn
+	reactive.OnCleanup(func() { delete(st.owners, id) })
+}
+
 // leadsTo reports whether id is target, inside it, or in an overlay
 // attached to it or to an element inside it.
 func (e *engine) leadsTo(id, target nodeID) bool {
