@@ -1045,6 +1045,17 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 		}
 		return float64(v.size(row))
 	}
+	// pad is the header of row i's section, pinned at the top of the view
+	// while it shows the row (Header): the row shows below it.
+	pad := 0.0
+	if v.header != nil && !v.header(i) {
+		for h := i - 1; h >= 0 && i-h <= 1000; h-- {
+			if v.header(h) {
+				pad = measure(h)
+				break
+			}
+		}
+	}
 	if align == 0 {
 		// As little as shows it.
 		y := v.top(i) - v.top(v.anchor) - v.off
@@ -1053,7 +1064,7 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 		}
 		hi := measure(i)
 		switch {
-		case i < v.anchor || i == v.anchor && v.off > 0 || y < 0:
+		case i < v.anchor || i == v.anchor && v.off > 0 || y < pad:
 			align = style.Start
 		case y+hi > H:
 			align = style.End
@@ -1063,7 +1074,13 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
 	}
 	switch align {
 	case style.Start:
-		v.anchor, v.off = i, 0
+		// pad above it, the rows above measured as they come.
+		acc, j := pad, i
+		for acc > 0 && j > 0 {
+			j--
+			acc -= measure(j) + gap
+		}
+		v.anchor, v.off = j, max(-acc, 0)
 	case style.End, style.Center:
 		room := H
 		if align == style.Center {

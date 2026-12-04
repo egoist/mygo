@@ -95,3 +95,32 @@ func TestListMoveAnimationRevealsAtOnce(t *testing.T) {
 		t.Error("scrolled to item 5: the list still animates")
 	}
 }
+
+// The header pinned at the top of a list with a MoveAnimation stays
+// there as the rows under it glide.
+func TestListMoveAnimationKeepsTheHeaderPinned(t *testing.T) {
+	m := laNewMoveList(t, 60, func(id int) bool { return id%10 == 0 })
+	m.l.ScrollTo(11, style.Start)
+	m.tt.Frame()
+	if y := m.at(10); y != 0 {
+		t.Fatalf("scrolled: the header of item 10 at %v", y)
+	}
+	// Rows above the view go: the rows in view stay with their items, and
+	// the header with them.
+	m.set(slices.DeleteFunc(slices.Clone(m.ids.Peek()), func(id int) bool { return id >= 1 && id <= 3 }))
+	if y := m.at(10); y != 0 {
+		t.Errorf("rows went above: the header of item 10 at %v", y)
+	}
+	// Rows in view go: the rows below glide up under the header.
+	m.set(slices.DeleteFunc(slices.Clone(m.ids.Peek()), func(id int) bool { return id == 12 || id == 13 }))
+	if m.at(14) == 80 {
+		t.Fatal("the rows did not glide")
+	}
+	if y := m.at(10); y != 0 {
+		t.Errorf("rows gliding: the header of item 10 at %v", y)
+	}
+	m.tt.Advance(time.Second)
+	if y, z := m.at(10), m.at(14); y != 0 || z != 80 {
+		t.Errorf("done: the header of item 10 at %v, item 14 at %v", y, z)
+	}
+}

@@ -9,6 +9,38 @@ import (
 // laSection is a header of 24 DIPs every 21 rows, which are 30 high.
 func laSection(i int) bool { return i%21 == 0 }
 
+func laSectionRow(i int, r ListRow) {
+	if laSection(i) {
+		Box().Style(Style{Height: style.Px(24), Background: style.RGB(200, 200, 200)}).Children(func() {
+			Textf("Section %d", i/21)
+		})
+		return
+	}
+	Box().Style(Style{Height: style.Px(30)})
+}
+
+// Scrolled to a row, and moving the choice above the view, the row shows
+// below its section's header pinned at the top, not under it.
+func TestListRowsShowBelowThePinnedHeader(t *testing.T) {
+	sel := NewSignal(300)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(2100), self, laSectionRow).Header(laSection).Select(sel).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	l.ScrollTo(300, style.Start)
+	tt.Frame()
+	if r, _ := rowBox(l, 300); r.Y != 24 {
+		t.Errorf("ScrollTo(300, Start) put it at %v, not under its section's header", r.Y)
+	}
+	tt.e.setFocus(l.id, true)
+	for k := 1; k <= 5; k++ {
+		tt.Key(0, KeyUp)
+		if r, _ := rowBox(l, sel.Peek()); sel.Peek() != 300-k || r.Y < 24 {
+			t.Fatalf("Up %d times: chose %d, at %v", k, sel.Peek(), r.Y)
+		}
+	}
+}
+
 // A click on the pinned header reaches it once, though rows come every
 // frame.
 func TestListPinnedHeaderHandlesAClickOnce(t *testing.T) {
