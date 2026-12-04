@@ -232,8 +232,8 @@ var contextMethods = set(
 	"Modifiers", "NativeGlassSupported", "Now", "OpenURL", "OpenURLThen", "Post",
 	"Preferences", "Region", "Root", "SafeArea", "SetMenuPresentation", "SetTheme",
 	"SetThemes", "SetTooltipStyle", "SetZoom", "ShapeText", "ShortcutRepeated", "Size",
-	"Theme", "TitleBar", "Toast", "ToastAction", "Vibrancy", "WindowActive", "WindowHidden",
-	"WriteClipboard", "WriteClipboardThen", "Zoom",
+	"TextSystem", "Theme", "TitleBar", "Toast", "ToastAction", "Vibrancy", "WindowActive",
+	"WindowHidden", "WriteClipboard", "WriteClipboardThen", "Zoom",
 )
 
 // stylesElsewhere are 0.x's style methods that some elements of 1.0 have

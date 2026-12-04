@@ -56,6 +56,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 		mountHook(st)
 	}
 	ed.c, ed.st, ed.opts = c, st, opts
+	ed.view.sys = c.TextSystem()
 	ed.texts = l10n.In(c.Locale())
 	ed.uiTheme = c.Theme()
 	ed.init(buf, opts(), c.Theme())

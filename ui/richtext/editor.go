@@ -250,7 +250,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if doc == nil {
 		panic("richtext: Editor requires a non-nil Document")
 	}
-	ed := &editor{doc: doc, c: c, ts: text.Shared(), paras: map[uint64]*paraView{}, rows: map[uint64]*paraView{},
+	ed := &editor{doc: doc, c: c, ts: c.TextSystem(), paras: map[uint64]*paraView{}, rows: map[uint64]*paraView{},
 		affinity: text.Downstream}
 	if len(options) > 0 {
 		ed.opts = options[0]

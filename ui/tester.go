@@ -206,6 +206,9 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		setup(h)
 	}
 	e := newEngine(h)
+	// A text system of its own, as cold as a new app's, whatever the
+	// tests before drew (testerTexts).
+	useTesterText(e)
 	if h.fingers {
 		e.enableTouch()
 	}
