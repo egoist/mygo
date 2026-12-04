@@ -853,6 +853,13 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	if (k.Key == KeyContextMenu && k.Mods == 0 || k.Key == KeyF10 && k.Mods == Shift) && e.focused != 0 {
+		if e.rowMenu != nil {
+			// In a list, the row chosen takes it, with the menu below the
+			// row, as a right-click on the row would.
+			if m, at := e.rowMenu(e, e.focused); m != 0 && e.contextMenu(m, at, true) {
+				return true
+			}
+		}
 		r := e.absRect(e.focused)
 		if e.contextMenu(e.focused, Point{r.X, r.Y + min(r.H, 32)}, true) {
 			return true

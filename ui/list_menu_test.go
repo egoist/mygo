@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -61,6 +62,47 @@ func laMenuList(menuRow *int) func(l *ListElement[int, int]) {
 	}
 }
 
+// The menu key, and Shift+F10, open the context menu of the row chosen
+// in the focused list, below the row, as a right-click on it opens it at
+// the pointer.
+func TestMenuKeyOpensChosenRowsMenu(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		t.Run(fmt.Sprint("several ", multi), func(t *testing.T) {
+			menuRow := -1
+			tt := NewTester(func() {
+				l := List(ints(6), self, func(i int, r ListRow) {
+					Textf("Row %d", i)
+					r.Element().ContextMenu(func(m *Menu) {
+						menuRow = i
+						m.Item("Delete")
+					})
+				}).RowHeight(30)
+				if multi {
+					l.SelectMany(NewSet[int]())
+				} else {
+					l.Select(NewSignal(-1))
+				}
+				laMenuList(&menuRow)(l)
+			}, 300, 300)
+			tt.Click("Row 2")
+			tt.Key(0, KeyDown)
+			tt.Key(0, KeyContextMenu)
+			if got := tt.Menu(); !slices.Equal(got, []string{"Delete"}) || menuRow != 3 {
+				t.Fatalf("the menu key opened %q for row %d, want Row 3's", got, menuRow)
+			}
+			row := tt.e.absRect(nodeOfRowAt(tt, 3))
+			if at := tt.h.menuAt; at.X < row.X-1 || at.X > row.X+row.W || at.Y < row.Y+row.H-1 || at.Y > row.Y+row.H+8 {
+				t.Errorf("the menu at %v, not below Row 3 at %+v", at, row)
+			}
+			tt.CloseMenu()
+			tt.Key(Shift, KeyF10)
+			if err := tt.ChooseMenuItem("Delete"); err != nil || menuRow != 3 {
+				t.Fatalf("Shift+F10: %v, row %d", err, menuRow)
+			}
+		})
+	}
+}
+
 // Without a row chosen, the menu key opens the list's own menu.
 func TestMenuKeyWithoutChosenRow(t *testing.T) {
 	menuRow := -1
@@ -75,6 +117,27 @@ func TestMenuKeyWithoutChosenRow(t *testing.T) {
 	tt.Key(0, KeyContextMenu)
 	if got := tt.Menu(); !slices.Equal(got, []string{"New"}) {
 		t.Fatalf("the menu key opened %q, want the list's", got)
+	}
+}
+
+// In a Table, the menu key opens the menu of the chosen row's cells.
+func TestMenuKeyOpensChosenTableRowsMenu(t *testing.T) {
+	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
+	menuRow := -1
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Table(ints(4), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
+				Select(NewSignal(-1)).
+				CellMenu(func(m *Menu, row, col int) {
+					menuRow = row
+					m.Item("Open")
+				})
+		})
+	}, 400, 300)
+	tt.Click("r1c0")
+	tt.Key(0, KeyContextMenu)
+	if got := tt.Menu(); !slices.Equal(got, []string{"Open"}) || menuRow != 1 {
+		t.Fatalf("the menu key opened %q for row %d, want r1's", got, menuRow)
 	}
 }
 

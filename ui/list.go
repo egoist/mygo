@@ -226,7 +226,67 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 		return l.ch.keyDown(k) || v.pageKeys(k)
 	})
 	c.e.x(el.id).widget = rowEditHost(l)
+	if c.e.rowMenu == nil {
+		c.e.rowMenu = chosenRowMenu
+	}
 	return l
+}
+
+// menuRower is a collection whose row chosen takes the menu key.
+type menuRower interface{ menuRow() nodeID }
+
+// menuRow returns the row chosen that the keys move from, if it is made.
+func (l *ListElement[T, K]) menuRow() nodeID {
+	i, ok := l.ch.cursor()
+	if !ok || i >= l.v.n {
+		return 0
+	}
+	k := l.ch.key(i)
+	if r := l.v.rows[k]; r != nil && reactive.Untrack(func() bool { return l.ch.chosen(k) }) {
+		return r.node
+	}
+	return 0
+}
+
+// chosenRowMenu is the engine's rowMenu: in the focused list, the
+// outermost element with a context menu in the row chosen, and below
+// the row, where its menu opens.
+func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
+	x := e.ext[focused]
+	if x == nil {
+		return 0, Point{}
+	}
+	mr, ok := x.widget.(menuRower)
+	if !ok {
+		return 0, Point{}
+	}
+	row := mr.menuRow()
+	if row == 0 {
+		return 0, Point{}
+	}
+	// Breadth first, for the outermost.
+	level := []nodeID{row}
+	for len(level) > 0 {
+		var next []nodeID
+		for _, at := range level {
+			if e.n(at).flags&(flagDisabled|flagRemoved|flagHidden) != 0 {
+				continue
+			}
+			if x := e.ext[at]; x != nil && x.onMenu != nil {
+				r := e.absRect(row)
+				p := Point{r.X, r.Y + r.H}
+				if e.rtlAt(row) {
+					p.X += r.W
+				}
+				return at, p
+			}
+			for c := e.n(at).first; c != 0; c = e.n(c).next {
+				next = append(next, c)
+			}
+		}
+		level = next
+	}
+	return 0, Point{}
 }
 
 // setRowStyle sets the styles of the rows, chosen or not.

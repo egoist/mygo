@@ -155,6 +155,10 @@ type engine struct {
 	// menuGone says a menuPress found its row's item gone since the row
 	// was placed, for the menu not to open (contextMenu).
 	menuGone bool
+	// rowMenu returns, for the menu key, the element with the context menu
+	// of the row chosen in the focused collection, and where the menu
+	// opens: set by the first List made.
+	rowMenu func(e *engine, focused nodeID) (nodeID, Point)
 	// inertRoots are elements in sight that take neither the pointer nor the
 	// keyboard, as a Router's page going away.
 	inertRoots []nodeID
