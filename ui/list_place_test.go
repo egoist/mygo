@@ -1,0 +1,361 @@
+package ui
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/style"
+)
+
+// laVaried is the height of row i of the tests of this file, rows of
+// heights from 20 to 64.
+// laFlat is a style without padding, for lists and rows whose places the
+// tests count.
+var laFlat = Style{Padding: style.Pad(0), Align: style.Start}
+
+func laVaried(i int) float32 { return float32(20 + i*7%45) }
+
+// laBoxRow makes a row of the height h(i).
+func laBoxRow(h func(int) float32) func(i int, r ListRow) {
+	return func(i int, r ListRow) { Box().Style(Style{Height: style.Px(h(i))}) }
+}
+
+// Rows above the view growing, as the list measures them, leave the rows
+// in view where they are; scrolled back up through them, the list
+// reaches its start exactly.
+func TestListKeepsPlaceAsRowsAboveChange(t *testing.T) {
+	grow := NewSignal[float32](0)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			h := func() Style { return Style{Height: style.Px(30)} }
+			if i < 40 {
+				h = func() Style { return Style{Height: style.Px(30 + grow.Get())} }
+			}
+			Box().Style(h).Children(func() { Textf("Row %d", i) })
+		}).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	l.ScrollTo(45, style.Start)
+	tt.Frame()
+	before, _ := rowBox(l, 50)
+	grow.Set(25)
+	tt.Frame()
+	if r, _ := rowBox(l, 50); r != before {
+		t.Errorf("rows above grew: row 50 moved from %v to %v", before, r)
+	}
+	tt.MoveTo(Point{100, 100})
+	for range 100 {
+		tt.Scroll(Point{100, 100}, 0, -40)
+		checkRows(t, l)
+	}
+	if r, _ := rowBox(l, 0); r.Y != 0 || l.v.anchor != 0 || l.v.off != 0 {
+		t.Errorf("at the top: row 0 at %v, row %d first, %v into it", r.Y, l.v.anchor, l.v.off)
+	}
+}
+
+// Rows follow each other a gap apart, inside the list's padding and
+// border, through to the end, where the content is as tall as all of
+// them.
+func TestListGapAndPadding(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(100), self, laBoxRow(laVaried)).Style(Style{
+			Gap: 6, Padding: style.Pad(12, 4), BorderWidth: 1, BorderColor: style.RGB(0, 0, 0),
+		}).RowStyle(laFlat)
+	}, 300, 400)
+	if r, _ := rowBox(l, 0); r.Y != 13 || r.X != 5 || r.W != 300-10 {
+		t.Errorf("row 0 is at %v", r)
+	}
+	checkRows(t, l)
+	var sum float32
+	for i := range 100 {
+		sum += laVaried(i)
+	}
+	tt.MoveTo(Point{100, 100})
+	for range 1000 {
+		if l.AtEnd() {
+			break
+		}
+		tt.Scroll(Point{100, 100}, 0, 100)
+		checkRows(t, l)
+	}
+	if want := float32(sum + 6*99); l.ContentHeight() != want {
+		t.Errorf("the rows are %v high, not %v", l.ContentHeight(), want)
+	}
+	if r, _ := rowBox(l, 99); r.Y+r.H != 400-13 {
+		t.Errorf("at the end, the last row ends at %v", r.Y+r.H)
+	}
+}
+
+// A ScrollState scrolled before the list shows starts it there.
+func TestListTrackScrollBeforeTheFirstFrame(t *testing.T) {
+	sc := NewScrollState()
+	sc.ScrollTo(0, 10000)
+	tt := NewTester(func() {
+		List(ints(1000), self, textRow).RowHeight(20).Style(laFlat).RowStyle(laFlat).TrackScroll(sc)
+	}, 300, 400)
+	if r, ok := tt.Find("Row 500"); !ok || r.Y != 0 || sc.Y() != 10000 {
+		t.Errorf("set to 10000 before the list showed: row 500 at %v (%v), the state %v", r.Y, ok, sc.Y())
+	}
+}
+
+// The focus, kept in a row scrolled far out of view, comes into view in
+// one frame without a gap among the rows.
+func TestListRevealsAFarRowWithoutAGap(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Row().Style(Style{Height: style.Px(float32(40 + i%3*10))}).Children(func() { Button(fmt.Sprint("Button ", i)) })
+		}).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	if err := tt.Click("Button 3"); err != nil {
+		t.Fatal(err)
+	}
+	focus := tt.e.focused
+	l.ScrollTo(250, style.Start)
+	tt.Frame()
+	if first, _ := l.Visible(); first < 200 {
+		t.Fatalf("scrolled to row %d", first)
+	}
+	tt.e.reveal(focus)
+	tt.Frame()
+	checkRows(t, l)
+	if f := tt.e.absRect(focus); tt.e.focused != focus || f.Y < -0.01 || f.Y+f.H > 400.01 {
+		t.Errorf("the focus is at %+v", f)
+	}
+}
+
+// Tab through the rows' buttons scrolls each into view.
+func TestListTabRevealsRows(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(1000), self, func(i int, r ListRow) {
+			Row().Style(Style{Height: style.Px(float32(44 + i%3*10))}).Children(func() { Button(fmt.Sprint("Button ", i)) })
+		}).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	for k := range 60 {
+		tt.Key(0, KeyTab)
+		f := tt.e.absRect(tt.e.focused)
+		if tt.e.focused == 0 || f.Y < 0 || f.Y+f.H > 400 {
+			t.Fatalf("Tab %d: the focus is at %+v", k, f)
+		}
+		checkRows(t, l)
+	}
+	if first, _ := l.Visible(); first < 40 {
+		t.Errorf("tabbed through 60 rows, the list shows row %d first", first)
+	}
+}
+
+// laThumb returns the middle of the list's vertical thumb.
+func laThumb(tt *Tester, l Element) (Point, scrollGeometry) {
+	g := tt.e.barGeometry(l.node(), tt.e.absRect(l.node()))
+	return Point{g.v.X + g.v.W/2, g.v.Y + g.v.H/2}, g
+}
+
+// A drag of the thumb to the bottom of its track shows the last row at
+// the list's bottom, through rows of varied heights.
+func TestListScrollBarDragReachesTheEnd(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(5000), self, laBoxRow(laVaried)).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	tt.MoveTo(Point{150, 200})
+	at, g := laThumb(tt, l.Element)
+	if !g.vertical {
+		t.Fatal("no bar")
+	}
+	tt.MoveTo(at)
+	tt.Press(at, 0)
+	for k := 1; k <= 40; k++ {
+		tt.MoveTo(Point{at.X, at.Y + float32(k)*10})
+		checkRows(t, l)
+	}
+	tt.Release(Point{at.X, at.Y + 400})
+	if r, _ := rowBox(l, 4999); !l.AtEnd() || r.Y+r.H != 400 {
+		t.Errorf("dragged to the end: at the end %v, the last row ends at %v", l.AtEnd(), r.Y+r.H)
+	}
+}
+
+// A list made anew with a new ScrollState, as an app shows other rows,
+// starts at its start, though the list before it was scrolled.
+func TestListNewStateStartsAtTheStart(t *testing.T) {
+	page := NewSignal(0)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Dynamic(func() {
+			page.Get()
+			l = List(ints(1000), self, laBoxRow(laVaried)).Style(laFlat).RowStyle(laFlat)
+			l.TrackScroll(NewScrollState())
+		})
+	}, 300, 400)
+	l.ScrollTo(500, style.Start)
+	tt.Frame()
+	if first, _ := l.Visible(); first < 400 {
+		t.Fatalf("scrolled to row %d", first)
+	}
+	page.Set(1)
+	tt.Frame()
+	if first, _ := l.Visible(); first != 0 {
+		t.Errorf("a new ScrollState shows row %d first", first)
+	}
+	checkRows(t, l)
+}
+
+// One list showing the place of each page, a ScrollState a page.
+func TestListOfManyStates(t *testing.T) {
+	pages := [2]*ScrollState{NewScrollState(), NewScrollState()}
+	page := NewSignal(0)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Dynamic(func() {
+			p := page.Get()
+			l = List(ints(1000), self, func(i int, r ListRow) {
+				Textf("Page %d row %d", p, i)
+			}).RowHeight(20).Style(laFlat).RowStyle(laFlat)
+			l.TrackScroll(pages[p])
+		})
+	}, 300, 400)
+	l.ScrollTo(500, style.Start)
+	tt.Frame()
+	page.Set(1)
+	tt.Frame()
+	if r, ok := tt.Find("Page 1 row 0"); !ok || r.Y != 0 {
+		t.Errorf("page 1 shows from %v (%v)", r.Y, ok)
+	}
+	page.Set(0)
+	tt.Frame()
+	if r, ok := tt.Find("Page 0 row 500"); !ok || r.Y != 0 {
+		t.Errorf("back on page 0: row 500 at %v (%v)", r.Y, ok)
+	}
+}
+
+// A list moved to another window, as a tab torn off into its own, keeps
+// its place through its ScrollState.
+func TestListStateMovesToAnotherWindow(t *testing.T) {
+	sc := NewScrollState()
+	list := func() {
+		List(ints(1000), self, textRow).RowHeight(20).Style(laFlat).RowStyle(laFlat).TrackScroll(sc)
+	}
+	first := NewTester(list, 200, 200)
+	sc.ScrollTo(0, 200*20)
+	first.Frame()
+	if r, ok := first.Find("Row 200"); !ok || r.Y != 0 {
+		t.Fatalf("scrolled to row 200: at %v (%v)", r.Y, ok)
+	}
+	second := NewTester(list, 200, 200)
+	if r, ok := second.Find("Row 200"); !ok || r.Y != 0 {
+		t.Errorf("the moved list shows row 200 at %v (%v)", r.Y, ok)
+	}
+}
+
+// The heights kept by blocks against heights kept row by row.
+func TestListHeights(t *testing.T) {
+	const n = 1000
+	hs := rowHeights{def: 32}
+	hs.resize(n)
+	want := make([]float64, n)
+	known := make([]bool, n)
+	model := func(i int) float64 {
+		if known[i] {
+			return want[i]
+		}
+		sum, count := 0.0, 0
+		for j := range n {
+			if known[j] {
+				sum += want[j]
+				count++
+			}
+		}
+		if count == 0 {
+			return 32
+		}
+		return sum / float64(count)
+	}
+	check := func(step string) {
+		t.Helper()
+		for i := 0; i <= hs.n; i += 37 {
+			top := 0.0
+			for j := range i {
+				top += model(j) + 2
+			}
+			if d := hs.top(i, 2) - top; d > 1e-6 || d < -1e-6 {
+				t.Fatalf("%s: row %d starts at %v, not %v", step, i, hs.top(i, 2), top)
+			}
+			if i < hs.n {
+				if r := hs.rowAt(top+model(i)/2, 2); r != i {
+					t.Fatalf("%s: the middle of row %d is row %d", step, i, r)
+				}
+			}
+		}
+	}
+	check("unmeasured")
+	for k := range 300 {
+		i := k * 7919 % n
+		h := float32(10 + k%13)
+		hs.set(i, h)
+		want[i], known[i] = float64(h), true
+	}
+	check("measured")
+	hs.resize(500)
+	for i := 500; i < n; i++ {
+		known[i] = false
+	}
+	if hs.top(1000, 0) != hs.top(500, 0) {
+		t.Error("resized: rows past the end")
+	}
+	check("resized")
+	hs.clear()
+	if hs.estimate() != 32 || hs.top(10, 0) != 320 {
+		t.Errorf("cleared: estimate %v", hs.estimate())
+	}
+}
+
+// A list following its end starts there, among rows of varied heights.
+func TestListFollowEndStartsAtTheEnd(t *testing.T) {
+	var l *ListElement[int, int]
+	NewTester(func() {
+		l = List(ints(1000), self, laBoxRow(laVaried)).Style(laFlat).RowStyle(laFlat).FollowEnd()
+	}, 300, 400)
+	if r, _ := rowBox(l, 999); r.Y+r.H != 400 || !l.AtEnd() {
+		t.Errorf("the first frame: the last row ends at %v, at the end %v", r.Y+r.H, l.AtEnd())
+	}
+	checkRows(t, l)
+}
+
+// A list grown taller, as a banner above it closes and the window
+// grows, shows rows to its end without telling EndReached, which only
+// the user's scrolling calls; nor does a list whose rows fit it from the
+// start.
+func TestListEndReachedNotByResizing(t *testing.T) {
+	banner := NewSignal(true)
+	var reached []int
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Height: style.Fill}).Children(func() {
+			Show(banner, func() { Box().Style(Style{Height: style.Px(300), NoShrink: true}) })
+			l = List(ints(100), self, textRow).RowHeight(20).Style(Style{Grow: 1, Padding: style.Pad(0)}).RowStyle(laFlat).
+				EndReached(func(last int) { reached = append(reached, last) })
+		})
+	}, 300, 400)
+	tt.MoveTo(Point{100, 350})
+	for range 6 {
+		tt.Scroll(Point{100, 350}, 0, 100)
+	}
+	if _, last := l.Visible(); last >= 90 {
+		t.Fatalf("rows to %d in view", last)
+	}
+	banner.Set(false)
+	tt.Frame()
+	tt.Resize(300, 2400)
+	tt.Frame()
+	if _, last := l.Visible(); last != 100 || len(reached) != 0 {
+		t.Fatalf("the list grew taller, rows to %d in view: called with %v", last, reached)
+	}
+	var short []int
+	NewTester(func() {
+		List(ints(5), self, textRow).RowHeight(20).EndReached(func(last int) { short = append(short, last) })
+	}, 300, 400)
+	if len(short) != 0 {
+		t.Errorf("five rows: called with %v", short)
+	}
+}

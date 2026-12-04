@@ -75,7 +75,7 @@ func checkRows[T any, K comparable](t *testing.T, l *ListElement[T, K]) {
 	_ = pl
 	top, bottom := view.Y+pt, view.Y+view.H-pb
 	first, last := 0, len(idx)-1
-	for first < last && boxes[first].Y+boxes[first].H <= top {
+	for first < last && boxes[first].Y+boxes[first].H+gap <= top {
 		first++
 	}
 	if boxes[first].Y > top+0.01 {

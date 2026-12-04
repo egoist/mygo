@@ -1,0 +1,97 @@
+package ui
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+)
+
+// laMoveList is a list of rows 40 high, of the items ids, in a view 400
+// high, with a MoveAnimation of a linear 200 ms.
+type laMoveList struct {
+	t   *testing.T
+	ids *Signal[[]int]
+	l   *ListElement[int, int]
+	tt  *Tester
+}
+
+func laNewMoveList(t *testing.T, n int, header func(id int) bool) *laMoveList {
+	m := &laMoveList{t: t, ids: NewSignalFunc(ints(n), nil)}
+	m.tt = NewTester(func() {
+		m.l = List(m.ids, self, func(id int, r ListRow) {
+			Box().Style(Style{Height: style.Px(40)}).Children(func() { Textf("Item %d", id) })
+		}).Style(laFlat).RowStyle(laFlat).MoveAnimation(Animation{Duration: 200 * time.Millisecond, Ease: Linear})
+		if header != nil {
+			m.l.Header(header)
+		}
+	}, 300, 400)
+	return m
+}
+
+// set changes the items and lays them out.
+func (m *laMoveList) set(ids []int) {
+	m.ids.Set(ids)
+	m.tt.Frame()
+}
+
+// at returns where the row of item id shows, from the list's top.
+func (m *laMoveList) at(id int) float32 {
+	m.t.Helper()
+	for _, r := range m.l.v.rows {
+		if r.key == id {
+			return m.tt.e.shownBox(r.node).Y
+		}
+	}
+	m.t.Fatalf("item %d is not shown", id)
+	return 0
+}
+
+// A list with a MoveAnimation whose rows are laid out again unchanged
+// leaves them in place, and asks for no frames.
+func TestListMoveAnimationKeepsRowsInPlace(t *testing.T) {
+	m := laNewMoveList(t, 30, nil)
+	m.set(slices.Clone(m.ids.Peek()))
+	for _, id := range []int{0, 5, 9} {
+		if y, want := m.at(id), float32(40*id); y != want {
+			t.Errorf("item %d at %v, want %v", id, y, want)
+		}
+	}
+	if m.tt.Animating() || m.tt.FrameRequested() {
+		t.Error("rows in place still ask for frames")
+	}
+}
+
+// Rows going in the frame the user scrolls glide from where the scroll
+// alone would show them: the rows the change leaves in place scroll as
+// the others.
+func TestListMoveAnimationWhileScrolling(t *testing.T) {
+	m := laNewMoveList(t, 50, nil)
+	m.ids.Set(slices.DeleteFunc(slices.Clone(m.ids.Peek()), func(id int) bool { return id == 2 }))
+	m.tt.MoveTo(Point{100, 100})
+	m.tt.Scroll(Point{100, 100}, 0, 40)
+	// Item 1 stays, scrolled up by 40; item 3, which closes the gap of
+	// item 2, shows where the scroll alone would have it.
+	if a, b := m.at(1), m.at(3); a != 0 || b < 60 || b > 80 {
+		t.Fatalf("scrolled as a row went: item 1 at %v, item 3 at %v", a, b)
+	}
+	m.tt.Advance(time.Second)
+	if a, b := m.at(1), m.at(3); a != 0 || b != 40 {
+		t.Errorf("done: item 1 at %v, item 3 at %v", a, b)
+	}
+}
+
+// Moving through the rows without rows coming or going scrolls at once,
+// as without a MoveAnimation.
+func TestListMoveAnimationRevealsAtOnce(t *testing.T) {
+	m := laNewMoveList(t, 50, nil)
+	m.l.ScrollTo(5, style.Start)
+	m.tt.Frame()
+	if y := m.at(5); y != 0 {
+		t.Errorf("scrolled to item 5: it shows at %v", y)
+	}
+	if m.tt.Animating() {
+		t.Error("scrolled to item 5: the list still animates")
+	}
+}
