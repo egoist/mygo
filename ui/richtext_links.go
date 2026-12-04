@@ -74,6 +74,21 @@ func (tn *textNode) takeLinks() {
 	}
 	x.accessIn = tn.accessLinks
 	spanLinkAction = linkAction
+	// Beside its links, a text that selects nothing takes no press: it
+	// goes to what holds the text, as a row the text names a link in.
+	if in := e.inputOf(tn.id); in.hit == nil {
+		in.hit = tn.takes
+	}
+}
+
+// takes reports whether the text takes the pointer at (x, y), in the window,
+// in its box r: over a link or a run with a tooltip, or anywhere when it
+// selects.
+func (tn *textNode) takes(x, y float32, r Rect) bool {
+	if tn.selectable || !tn.unselectable && tn.e.selScopeAround(tn.id) != nil {
+		return true
+	}
+	return tn.linkAt(x-r.X, y-r.Y) >= 0
 }
 
 // focusLink puts the keyboard's focus on link k of the text.

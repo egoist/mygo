@@ -115,3 +115,28 @@ func TestRichTextLinksAccess(t *testing.T) {
 		t.Fatalf("opened %q", tt.OpenedURLs())
 	}
 }
+
+// A press beside the links of a text that selects nothing goes to what holds
+// it, and one on a link to the link: the text took every press in its box,
+// so a song's row that named its artist in a link couldn't be clicked beside
+// the name.
+func TestRichTextLinksLetPressesThrough(t *testing.T) {
+	rows, artists := 0, 0
+	tt := NewTester(func() {
+		ButtonBase().Label("row").OnClick(func() { rows++ }).Style(Style{Width: 300, Padding: style.Pad(10)}).Children(func() {
+			RichText(func() {
+				Text("by ")
+				Text("Artist").OnClick(func() { artists++ })
+			}).Label("artists").Style(Style{Width: style.Fill})
+		})
+	}, 400, 100)
+	r, _ := tt.Find("artists")
+	tt.ClickAt(Point{r.X + r.W - 10, r.Y + r.H/2})
+	if rows != 1 || artists != 0 {
+		t.Fatalf("beside the link: the row took %d, the link %d", rows, artists)
+	}
+	tt.ClickAt(Point{r.X + 30, r.Y + r.H/2})
+	if rows != 1 || artists != 1 {
+		t.Fatalf("on the link: the row took %d, the link %d", rows, artists)
+	}
+}
