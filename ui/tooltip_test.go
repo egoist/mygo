@@ -41,10 +41,15 @@ func TestTooltipBase(t *testing.T) {
 	if r := tip.Bounds(); r.Y+r.H > s.Y+0.5 || abs32(r.X+r.W/2-(s.X+s.W/2)) > 0.5 {
 		t.Errorf("the tip is at %v, not above the anchor %v", r, s)
 	}
-	// Moving to the next one shows its tip at once.
+	// Moving to the next one shows its tip after the short switch dwell
+	// (faster than the initial delay, without flashing on a shared edge).
 	o, _ := tt.Find("open")
 	tt.Move(o.X+o.W/2, o.Y+o.H/2)
 	tick(16 * time.Millisecond)
+	if !tt.HasText("Saves the file") || tt.HasText("Opens a file") {
+		t.Errorf("before switch dwell: texts %q", tt.Texts())
+	}
+	tick(tooltipSwitch)
 	if !tt.HasText("Opens a file") || tt.HasText("Saves the file") {
 		t.Errorf("moving along: texts %q", tt.Texts())
 	}
@@ -284,6 +289,60 @@ func TestTooltipDisabledMenuItemAndHistory(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestTooltipSwitchNoFlashOnSharedEdge checks that trembling across the
+// shared edge between two adjacent elements with tips does not flash their
+// tips back and forth on every frame, while resting on the next element
+// still switches promptly once the switch dwell elapses.
+func TestTooltipSwitchNoFlashOnSharedEdge(t *testing.T) {
+	tt, now := clockTester(func(c *context) {
+		coreColumn(c).Padding(40).Children(func() {
+			coreButton(c, "First").Label("first").Tooltip("First tip")
+			coreButton(c, "Second").Label("second").Tooltip("Second tip")
+		})
+	}, 400, 300)
+	tick := ticker(tt, now)
+	first, ok := tt.Find("first")
+	if !ok {
+		t.Fatal("first button not found")
+	}
+	second, ok := tt.Find("second")
+	if !ok {
+		t.Fatal("second button not found")
+	}
+	x := first.X + first.W/2
+	above := first.Y + first.H - 0.5
+	below := second.Y + 0.5
+
+	// Rest on the first row so its tip shows.
+	tt.Move(x, above)
+	tick(time.Second)
+	if !tt.HasText("First tip") || tt.HasText("Second tip") {
+		t.Fatalf("expected First tip; texts %q", tt.Texts())
+	}
+
+	// Tremble back and forth across the shared edge every 16 ms: the first
+	// tip stays shown instead of flashing between the two.
+	for i := range 6 {
+		if i%2 == 0 {
+			tt.Move(x, below)
+		} else {
+			tt.Move(x, above)
+		}
+		tick(16 * time.Millisecond)
+		if !tt.HasText("First tip") || tt.HasText("Second tip") {
+			t.Fatalf("step %d: tip flashed on shared edge; texts %q", i, tt.Texts())
+		}
+	}
+
+	// Settling on the second row switches to its tip after 120 ms (well
+	// under the 600 ms cold delay).
+	tt.Move(x, below)
+	tick(130 * time.Millisecond)
+	if !tt.HasText("Second tip") || tt.HasText("First tip") {
+		t.Fatalf("expected Second tip after settling; texts %q", tt.Texts())
+	}
 }
 
 // TestTooltipAnchored checks that the tip of Tooltip goes by its element,
