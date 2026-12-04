@@ -338,3 +338,28 @@ func TestDragSelecting(t *testing.T) {
 		t.Fatal("drag selecting after the release")
 	}
 }
+
+// A list running under a bar floating over its end, which its scroll
+// bars keep clear of (ScrollbarInsets), scrolls as a drag choosing rows
+// nears the bar, not only once it reaches the list's own edge.
+func TestDragSelectScrollsAboveBar(t *testing.T) {
+	set := NewSet[int]()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			l = List(ints(200), self, textRow).SelectMany(set).DragSelect().
+				Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0, 0, 84)})
+			l.ScrollbarInsets(style.Pad(0, 0, 84, 0))
+			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Bottom: style.Px(0), Width: style.Px(300), Height: style.Px(84), Background: style.Hex("#000")})
+		})
+	}, 300, 300)
+	p := sbAt(t, tt, "Row 1")
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	tt.MoveTo(Point{p.X, 300 - 84 - 8})
+	tt.Advance(16 * time.Millisecond)
+	if f, _ := l.Visible(); f == 0 && l.v.off <= 0 {
+		t.Errorf("held just above the bar: did not scroll")
+	}
+	tt.Release(Point{p.X, 300 - 84 - 8})
+}

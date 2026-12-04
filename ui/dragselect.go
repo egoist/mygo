@@ -173,8 +173,16 @@ func (l *ListElement[T, K]) dragScroll() {
 	if !d.on || d.cancel != nil {
 		return
 	}
+	// The edges are those its scroll bars keep clear of (ScrollbarInsets),
+	// as a bar floating over its end.
+	e := l.c.e
 	b := l.Bounds()
-	dy := dragScrollSpeed(d.at.Y-b.Y, b.H)
+	top, h := b.Y, b.H
+	if x := e.ext[l.id]; x != nil && x.bars != nil {
+		in := x.bars.inset.Physical(e.rtlAt(l.id))
+		top, h = top+in.Top, h-in.Top-in.Bottom
+	}
+	dy := dragScrollSpeed(d.at.Y-top, h)
 	moved := dy != 0 && l.v.scrollBy(float64(dy))
 	if a := l.across; a != nil && l.v.side != nil {
 		// Choosing cells, near the sides of the columns that scroll
@@ -188,7 +196,7 @@ func (l *ListElement[T, K]) dragScroll() {
 		return
 	}
 	l.v.noteUser()
-	d.cancel = l.c.e.schedule(16*time.Millisecond, func() {
+	d.cancel = e.schedule(16*time.Millisecond, func() {
 		d.cancel = nil
 		if !l.Valid() || !d.on {
 			return
