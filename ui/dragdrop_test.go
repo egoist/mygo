@@ -137,6 +137,45 @@ func TestDragRowsNilKeepsButtonClick(t *testing.T) {
 	}
 }
 
+// A source made no more, as one in a view that went away while it was
+// dragged, goes on: its copy follows the pointer, and it drops where it
+// is let go of.
+func TestDragSourceGone(t *testing.T) {
+	var dropped []string
+	shown := NewSignal(true)
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+			Show(shown, func() {
+				tcBox("Source", 100, 40).Drag("hello").Style(Style{Background: style.RGB(255, 0, 0)})
+			}, func() {
+				tcBox("Other", 100, 40)
+			})
+			tcBox("Target", 200, 100).OnDrop(func(v string, _ Point) { dropped = append(dropped, v) })
+		})
+	}, 400, 400)
+	src, target := tcRect(tt, "Source"), tcRect(tt, "Target")
+	tt.Press(Point{src.X + 10, src.Y + 10}, 0)
+	tt.MoveTo(Point{src.X + 30, src.Y + 30})
+	shown.Set(false)
+	tt.Frame()
+	if _, ok := tt.Find("Source"); ok {
+		t.Fatal("the source is still made")
+	}
+	tt.MoveTo(Point{target.X + 20, target.Y + 20})
+	if c := tt.Image().RGBAAt(int(target.X+40), int(target.Y+20)); c.R < 150 || c.G > 100 {
+		t.Errorf("no copy of the source under the pointer: %v", c)
+	}
+	tt.Release(Point{target.X + 20, target.Y + 20})
+	if !slices.Equal(dropped, []string{"hello"}) {
+		t.Fatalf("dropped %q", dropped)
+	}
+	// It is forgotten once let go of.
+	tt.Frame()
+	if c := tt.Image().RGBAAt(int(target.X+40), int(target.Y+20)); c.R > 150 && c.G < 100 {
+		t.Errorf("the copy stays after the drop: %v", c)
+	}
+}
+
 // An element takes values of several types, an OnDrop for each.
 func TestDropSeveralTypes(t *testing.T) {
 	var words []string

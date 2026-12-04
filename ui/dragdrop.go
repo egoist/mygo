@@ -129,6 +129,9 @@ type valueDrag struct {
 	// says the system drags it.
 	off    Point
 	native bool
+	// kept says its source went as it was dragged, which keep keeps out
+	// of the tree until the drag ends, for its copy to follow the pointer.
+	kept bool
 }
 
 // shownValue is a value dragged with what shows of it beyond the copy of
@@ -387,10 +390,27 @@ func (d *dragger) end(a *valueDrag) {
 	if s := d.source(a.src); s != nil && s.dragging != nil {
 		e.handle(func() { s.dragging(false) })
 	}
+	if a.kept {
+		e.retire(a.src)
+	}
 	if !e.closed {
 		e.wake()
 		e.mark(e.root, dirtyPaint)
 	}
+}
+
+// keep keeps id, the source of the value dragged within the window, which
+// goes as it is dragged, out of the tree until the drag ends, for its copy
+// to follow the pointer: it reports whether it did.
+func (d *dragger) keep(id nodeID) bool {
+	a := d.active
+	if a == nil || a.native || a.src != id || a.gen != d.e.n(id).gen {
+		return false
+	}
+	d.e.detach(id)
+	d.e.gone(id)
+	a.kept = true
+	return true
 }
 
 // escape gives up the drag going on.
