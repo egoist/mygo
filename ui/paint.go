@@ -529,7 +529,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
-	savedOpaque, savedPin, under := p.opaque, p.pin, len(p.under)
+	savedOpaque, savedPin, savedUnder, under := p.opaque, p.pin, p.under, len(p.under)
 	// pushed counts the clips it pushed: its collapsing's, its own.
 	pushed := 0
 	defer func() {
@@ -537,7 +537,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.popClip()
 		}
 		p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
-		p.opaque, p.pin, p.under = savedOpaque, savedPin, p.under[:under]
+		p.opaque, p.pin, p.under = savedOpaque, savedPin, savedUnder[:under]
 	}()
 	p.id = id
 	xe := e.ext[id]
@@ -549,7 +549,13 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	// element renders unposed, unclipped and opaque: the layer takes its
 	// pose, clip and opacity.
 	inLayer := p.layerOf == id
-	if !inLayer {
+	if inLayer {
+		// Into its layer, clear until it paints: only the backgrounds
+		// painted in it lie under its glyphs, not those under the layer,
+		// which an effect, as a shader filling the text, reads as
+		// coverage.
+		p.under = p.under[len(p.under):]
+	} else {
 		own := float32(1)
 		if o, ok := st.Opacity.Value(); ok {
 			own = o
