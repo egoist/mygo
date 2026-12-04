@@ -237,6 +237,48 @@ func TestTableHeaderMenuPastTheColumns(t *testing.T) {
 	}
 }
 
+// Columns writes the layout once per gesture: a double click on an edge
+// fits the column once, and not again when it fits; a drag that leaves
+// a column where it was, and a click on a header that does not sort,
+// write nothing.
+func TestTableColumnsSavedOncePerGesture(t *testing.T) {
+	layout := NewSignalFunc(TableLayout{}, TableLayout.Equal)
+	saves := 0
+	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80}}
+	tt, _ := tableOf(cols, []string{"a.txt"}, 500, func(tb *TableElement[int, int]) {
+		tb.Columns(layout)
+		Effect(func() {
+			layout.Get()
+			saves++
+		})
+	})
+	expect := func(n int, what string) {
+		t.Helper()
+		if saves-1 != n {
+			t.Fatalf("%s: saved %d times, want %d (%+v)", what, saves-1, n, layout.Peek())
+		}
+	}
+	kind := head(t, tt, "Kind")
+	y := kind.Center().Y
+	edge := kind.X + kind.W - 2
+	tt.ClickCount(Point{edge, y}, 1)
+	tt.ClickCount(Point{edge, y}, 2)
+	expect(1, "fitted")
+	kind = head(t, tt, "Kind")
+	edge = kind.X + kind.W - 2
+	tt.ClickCount(Point{edge, y}, 1)
+	tt.ClickCount(Point{edge, y}, 2)
+	expect(1, "fitted again")
+	// A drag that leaves the column where it was.
+	dragX(tt, kind.X+20, y, -5, -10)
+	if got := layout.Peek().Order; len(got) != 0 && got[1] != "Kind" {
+		t.Fatalf("Kind moved: %q", got)
+	}
+	expect(1, "dragged in place")
+	tt.Click("Size")
+	expect(1, "clicked")
+}
+
 // Set with SortBy, Sort follows its first column, also as the app sets
 // SortBy itself.
 func TestTableSortFollowsSortBy(t *testing.T) {

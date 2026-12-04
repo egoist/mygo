@@ -755,8 +755,17 @@ func (t *tableCore) edgePointer(j int, ev PointerEvent) {
 		t.setWidth(j, r.from+dx)
 	case PointerRelease, PointerCancel:
 		if r.on && r.col == j {
-			was := r.was
+			was, from := r.was, r.from
 			*r = tableResize{}
+			if w, ok := t.width(j); !ok || w == from {
+				// The column is as it was: the widths the press gave the
+				// columns before it go too, and nothing changed.
+				if !t.lay.Equal(was) {
+					t.lay = was
+					t.changed()
+				}
+				return
+			}
 			if !t.lay.Equal(was) {
 				t.commit()
 			}
