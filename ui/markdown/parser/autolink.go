@@ -331,9 +331,38 @@ func findEmail(data string) (a, b int, mailto, ok bool) {
 			offset += maxRewind + 1
 			continue
 		}
+		if auto && !realAddress(data, base-rewind, base, base+linkEnd) {
+			offset = base + linkEnd
+			continue
+		}
 		return base - rewind, base + linkEnd, auto, true
 	}
 	return
+}
+
+// realAddress reports whether data[a:b], its @ at at, found without
+// mailto: or xmpp:, reads as an email address rather than part of a file
+// name or path: not after a slash or a backslash ("/tmp/a@b.com" is a
+// file), and not ending in a file extension that isn't a domain people
+// use for mail ("Shot 8.20 PM@2x.png", "notes@v2.md").
+func realAddress(data string, a, at, b int) bool {
+	if a > 0 && (data[a-1] == '/' || data[a-1] == '\\') {
+		return false
+	}
+	domain := strings.TrimRight(data[at+1:b], ".")
+	tld := strings.ToLower(domain[strings.LastIndexByte(domain, '.')+1:])
+	return !fileExtensions[tld]
+}
+
+// fileExtensions are file name endings found after an @ in a file name,
+// which aren't domains people's addresses are at.
+var fileExtensions = map[string]bool{
+	"png": true, "jpg": true, "jpeg": true, "gif": true, "webp": true, "heic": true, "svg": true, "tiff": true,
+	"bmp": true, "ico": true, "pdf": true, "txt": true, "md": true, "json": true, "yaml": true, "yml": true,
+	"toml": true, "html": true, "htm": true, "css": true, "js": true, "ts": true, "tsx": true, "jsx": true,
+	"go": true, "py": true, "rs": true, "swift": true, "sh": true, "log": true, "csv": true, "patch": true,
+	"diff": true, "mov": true, "mp4": true, "m4a": true, "mp3": true, "wav": true, "zip": true, "tar": true,
+	"gz": true, "dmg": true, "lock": true, "xml": true, "plist": true,
 }
 
 // validProtocol reports whether protocol ends rewind bytes before the @
