@@ -67,6 +67,10 @@ type vrow[T any, K comparable] struct {
 	// seen, for MoveAnimation.
 	at   float32
 	seen uint32
+	// moved is the layout that placed it first after the items changed,
+	// and slid how far from its place it showed then, for MoveAnimation.
+	moved uint32
+	slid  float32
 }
 
 func (r *vrow[T, K]) index() int {
@@ -562,9 +566,20 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 // put places row r at y in the view, h high.
 func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32) {
 	at := y0 + float32(y)
-	if v.move != nil && r.seen != 0 && r.seen != v.gen && r.at != at && v.e.motion != nil {
-		// The items changed: it glides from where it showed.
-		v.e.motion.slide(v.e, r.node, 0, r.at-at, *v.move)
+	if v.move != nil && v.e.motion != nil {
+		switch {
+		case r.seen == 0:
+			r.moved, r.slid = 0, 0
+		case r.seen != v.gen:
+			// The items changed: it glides from where it showed, through
+			// the places this layout puts it at.
+			r.moved, r.slid = v.pass, 0
+		}
+		if r.moved == v.pass && r.seen != 0 && r.at != at {
+			d := r.at - at
+			v.e.motion.slide(v.e, r.node, 0, d, *v.move)
+			r.slid += d
+		}
 	}
 	r.at, r.seen = at, v.gen
 	v.e.place(r.node, x0, at)

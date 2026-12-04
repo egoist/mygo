@@ -63,6 +63,29 @@ func TestListMoveAnimationKeepsRowsInPlace(t *testing.T) {
 	}
 }
 
+// A list showing its end keeps it in place as a row in view goes: the
+// rows above it glide down over its gap, those below stay.
+func TestListMoveAnimationAtTheEnd(t *testing.T) {
+	m := laNewMoveList(t, 50, nil)
+	m.l.ScrollToEnd()
+	m.tt.Frame()
+	if a, b := m.at(44), m.at(46); a != 160 || b != 240 {
+		t.Fatalf("at the end: item 44 at %v, item 46 at %v", a, b)
+	}
+	m.set(slices.DeleteFunc(slices.Clone(m.ids.Peek()), func(id int) bool { return id == 45 }))
+	if a, b := m.at(44), m.at(46); a > 170 || b != 240 {
+		t.Fatalf("a row went: item 44 at %v, item 46 at %v", a, b)
+	}
+	m.tt.Advance(50 * time.Millisecond)
+	if a := m.at(44); !(a > 160 && a < 200) {
+		t.Errorf("on the way, item 44 at %v", a)
+	}
+	m.tt.Advance(time.Second)
+	if a, b := m.at(44), m.at(46); a != 200 || b != 240 {
+		t.Errorf("done: item 44 at %v, item 46 at %v", a, b)
+	}
+}
+
 // Rows going in the frame the user scrolls glide from where the scroll
 // alone would show them: the rows the change leaves in place scroll as
 // the others.
