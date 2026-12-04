@@ -36,6 +36,7 @@ type OutlineTableElement[T any, K comparable] struct {
 //			}
 //		}).Select(app.chosen)
 func OutlineTable[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children func(T) []T, columns []TableColumn, cell func(item T, col int)) *OutlineTableElement[T, K] {
+	key = hashableKey(key)
 	c := cur()
 	o := &OutlineTableElement[T, K]{}
 	// mounting is the row whose cells are being made, for the first to

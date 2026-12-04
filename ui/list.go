@@ -186,6 +186,7 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 
 // newList makes a list without its rows' content.
 func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Style) *ListElement[T, K] {
+	key = hashableKey(key)
 	v, el := newVirtual(c, key, style)
 	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
 	v.same = sameItem[T]()

@@ -93,3 +93,47 @@ func TestBaselineCheckboxLabel(t *testing.T) {
 		})
 	}
 }
+
+// A child of a row aligned by baselines keeps the size the row gives it
+// when a sibling of the row changes. Measuring the row lays the child out
+// at its own size to find its baseline; the row, its size the same, was
+// not laid out again to give the child back its size, and a control
+// growing in it was left 0 wide.
+func TestBaselineRowKeepsChildSizes(t *testing.T) {
+	around := map[string]func(func()){
+		"a column as wide as it may be": func(f func()) {
+			Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Center}).Children(func() {
+				Column().Style(Style{MaxWidth: 280}).Children(f)
+			})
+		},
+		"a column growing in a row": func(f func()) {
+			Row().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
+				Column().Style(Style{Grow: 1}).Children(f)
+			})
+		},
+	}
+	for name, wrap := range around {
+		shown := NewSignal(false)
+		var control Element
+		tt := NewTester(func() {
+			wrap(func() {
+				Row().Style(Style{Width: sty.Fill, Align: sty.Baseline}).Children(func() {
+					Text("Name")
+					control = Row().Style(Style{Grow: 1, Height: 20}).Children(func() {
+						Box().Style(Style{Grow: 1, Height: 10})
+					})
+				})
+				Show(shown, func() { Text("Wrong") })
+			})
+		}, 300, 200)
+		want := tt.e.absRect(control.node())
+		if want.W < 150 {
+			t.Fatalf("in %s, the control is %v, want it to grow", name, want)
+		}
+		shown.Set(true)
+		tt.Frame()
+		if got := tt.e.absRect(control.node()); got.W != want.W || got.X != want.X {
+			t.Errorf("in %s, a sibling of the row shown, the control is %v, want %v wide at %v", name, got, want.W, want.X)
+		}
+	}
+}

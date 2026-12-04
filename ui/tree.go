@@ -375,6 +375,7 @@ func TreeBase[T any, K comparable, V ListValue[T]](roots V, key func(T) K, child
 }
 
 func tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow), look bool) *TreeElement[T, K] {
+	key = hashableKey(key)
 	ls, rs := Style{}, Style{}
 	if look {
 		ls, rs = listStyle, treeRowStyle

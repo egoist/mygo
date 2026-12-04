@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -104,4 +105,43 @@ func rowsIn(tt *Tester) int {
 	}
 	walk(col)
 	return n
+}
+
+// A key Go cannot compare, as a slice in an any, keys its row by its
+// value, as it prints: its row stays as the items change, and keys of
+// other values keep rows of their own. It panicked inside the engine,
+// hashing the key. Lists key their rows the same way, and grids and trees
+// take such keys.
+func TestUncomparableKeys(t *testing.T) {
+	one, two := []int{1}, []int{2}
+	items := NewSignalFunc([]any{one, two}, nil)
+	made, listed := 0, 0
+	key := func(k any) any { return k }
+	tt := NewTester(func() {
+		keyedRows[any, any](items, key, &made)()
+		List(items, key, func(any, ListRow) { listed++; Text("item") }).Style(Style{Height: 100})
+		GridView(items, key, func(any, ListRow) { Text("cell") }).Style(Style{Height: 100})
+		Tree(items, key, func(any) []any { return nil }, func(any, TreeRow) { Text("node") }).Style(Style{Height: 100})
+	}, 300, 600)
+	if made != 2 || rowsIn(tt) != 2 {
+		t.Fatalf("slice keys: %d rows made, %d shown", made, rowsIn(tt))
+	}
+	items.Set([]any{[]int{2}, []int{1}})
+	tt.Frame()
+	if made != 2 || rowsIn(tt) != 2 {
+		t.Errorf("the same keys, moved: %d rows made, %d shown", made, rowsIn(tt))
+	}
+	if listed != 2 {
+		t.Errorf("the same keys, moved: %d items listed, want the 2 first", listed)
+	}
+	for _, s := range []string{"item", "cell", "node"} {
+		if n := len(slices.DeleteFunc(tt.Texts(), func(t string) bool { return t != s })); n != 2 {
+			t.Errorf("%d of %q shown, want 2", n, s)
+		}
+	}
+	items.Set([]any{[]int{2}, []int{3}})
+	tt.Frame()
+	if made != 3 || rowsIn(tt) != 2 {
+		t.Errorf("a key of another value: %d rows made, %d shown", made, rowsIn(tt))
+	}
 }

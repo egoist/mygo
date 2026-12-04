@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -270,6 +271,53 @@ func sameItem[T any]() func(a, b T) bool {
 	}
 }
 
+// printedKey is a key Go can't hash, as a slice in an any, by its type
+// and value printed.
+type printedKey string
+
+// hashableKey returns key, giving a key Go can't hash, as a slice in an
+// any, as a printedKey of its value, which keys the rows of For and the
+// collections as maps take their keys; a map would panic on it. Only a
+// key of an interface type can hold one, so other keys pass as they are.
+func hashableKey[T any, K comparable](key func(T) K) func(T) K {
+	if reflect.TypeFor[K]().Kind() != reflect.Interface {
+		return key
+	}
+	return func(item T) K {
+		k := key(item)
+		if hashable(k) {
+			return k
+		}
+		p, ok := any(printedKey(fmt.Sprintf("%T:%v", k, k))).(K)
+		if !ok {
+			panic(fmt.Sprintf("ui: a key of %T, which Go can't compare, in a %v", k, reflect.TypeFor[K]()))
+		}
+		return p
+	}
+}
+
+// hashable reports whether k can key a map, which a slice, a map or a
+// func can't, nor a struct or an array holding one in an interface.
+func hashable(k any) (ok bool) {
+	t := reflect.TypeOf(k)
+	if t == nil {
+		return true
+	}
+	if !t.Comparable() {
+		return false
+	}
+	if kind := t.Kind(); kind != reflect.Struct && kind != reflect.Array {
+		return true
+	}
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	_ = k == k
+	return true
+}
+
 // makeRow makes r's elements with fn, in its owner. When fn panics (an
 // Errored around takes it, and runs the For again), what it made goes,
 // the row with it, and the panic goes on.
@@ -294,8 +342,10 @@ func makeRow[T any](e *engine, r *forRow[T], fn func()) {
 // == tells, or reflect.DeepEqual for items == can't compare; keep
 // what changes of an item in signals of its own to change only what shows
 // it. Rows of keys not equal to themselves, as a NaN, are kept by their
-// order among such keys.
+// order among such keys. A key Go can't compare, as a slice in an any,
+// keys its row by its value, as it prints.
 func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T)) {
+	key = hashableKey(key)
 	c := here()
 	id := c.group()
 	e := c.e

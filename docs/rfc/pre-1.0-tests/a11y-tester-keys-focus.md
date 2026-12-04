@@ -87,7 +87,7 @@ in a window drawn inactive, as Theme documents.
 - TestPointerKeysFollowTheirObjects (ui/key_test.go): ported → TestPointerKeysFollowTheirObjects (ui/key_test.go): For keyed by pointers
 - TestKeysOfDifferentTypesDiffer (ui/key_test.go): ported → TestKeysOfDifferentTypesDiffer (ui/key_test.go): For keyed by any
 - TestNaNKeys (ui/key_test.go): regression fixed → TestNaNKeys (ui/key_test.go): For keyed by a NaN made its rows anew on each change and then looped its group's children, hanging layout
-- TestUncomparableKeys (ui/key_test.go): not ported: For's keys are of a comparable type, which the compiler checks; a slice key does not compile
+- TestUncomparableKeys (ui/key_test.go): regression fixed → TestUncomparableKeys (ui/key_test.go): For, List, GridView, Tree and OutlineTable keyed by an interface type panicked inside the engine on a key Go can't compare, as a slice in an any; such a key keys its row by its value printed, as pre-1.0's keyHash did
 - TestKeysAllocateNothing (ui/key_test.go): not ported: 1.0 keys no element per frame (keyedID is gone); For keys its rows once, as the items change
 - TestKeysHeldWhateverHasTheFocus (ui/keys_held_test.go): ported → TestKeysHeldWhateverHasTheFocus (ui/keys_held_test.go)
 - TestKeysHeldByPosition (ui/keys_held_test.go): regression fixed → TestKeysHeldByPosition (ui/keys_held_test.go): a key stayed held when its release named no key, a key no shortcut names was held, and none held read as an empty slice

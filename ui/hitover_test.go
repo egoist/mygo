@@ -50,3 +50,35 @@ func TestDeepHitLikeHit(t *testing.T) {
 		t.Error("found the container that lets the pointer through")
 	}
 }
+
+// A press on a child out of its clickable parent's box, which takes no
+// press itself, goes to the parent, as a press on it inside the box does,
+// and so does the hover. It reached nothing: only what the box held
+// found its clickable parent.
+func TestPressOutOfAClickableParentReachesIt(t *testing.T) {
+	clicks := 0
+	var parent Element
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+			parent = Box().Style(Style{Width: 100, Height: 40}).OnClick(func() { clicks++ }).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: 150, Top: 0, Width: 40, Height: 40})
+				Box().Style(Style{Width: 40, Height: 80, NoShrink: true})
+			})
+		})
+	}, 300, 200)
+	for _, p := range []Point{{170, 20}, {20, 60}} {
+		clicks = 0
+		tt.ClickAt(p)
+		if clicks != 1 {
+			t.Errorf("a press at %v, on a child out of its clickable parent, clicked it %d times, want 1", p, clicks)
+		}
+		if h := tt.e.hit(p); h != parent.node() {
+			t.Errorf("at %v hit %d, want the clickable parent %d", p, h, parent.node())
+		}
+	}
+	clicks = 0
+	tt.ClickAt(Point{120, 20})
+	if clicks != 0 {
+		t.Errorf("a press beside the children, out of the parent, clicked it %d times", clicks)
+	}
+}
