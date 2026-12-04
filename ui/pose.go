@@ -60,11 +60,16 @@ func poseMatrix(p *style.Pose, r Rect, dx, dy float32) (scene.Affine, bool) {
 // as the plane has z = 0 and its z is not shown, only the rows and columns
 // of x, y and w count.
 func pose3D(p *style.Pose, m scene.Affine) scene.Affine {
-	sy, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
-	sx, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
+	sy, cy := sincosDeg(p.RotateY)
+	sx, cx := sincosDeg(p.RotateX)
 	var k float64
 	if p.Perspective > 0 {
 		k = -1 / float64(p.Perspective)
+		if cy == 0 || cx == 0 {
+			// Edge-on, a line, which the map's translations would
+			// round into one of no width that has an inverse.
+			return scene.Affine{Set: true}
+		}
 	}
 	// q, by rows of x, y and w, has 0 where the plane's z and w are 0.
 	q0, q1, q4, q6, q7, q8 := cy, sy*sx, cx, -k*sy, k*cy*sx, k*float64(p.Z)+1
@@ -98,4 +103,21 @@ func pose3D(p *style.Pose, m scene.Affine) scene.Affine {
 		r.Behind = true
 	}
 	return r
+}
+
+// sincosDeg returns the sine and the cosine of deg degrees, exact at
+// whole quarter turns, as scene.Rotation turns: a plane turned edge-on is
+// a line, which nothing is under, not one a rounding error wide.
+func sincosDeg(deg float32) (sin, cos float64) {
+	switch math.Remainder(float64(deg), 360) {
+	case 0:
+		return 0, 1
+	case 90:
+		return 1, 0
+	case -90:
+		return -1, 0
+	case 180, -180:
+		return 0, -1
+	}
+	return math.Sincos(float64(deg) * math.Pi / 180)
 }

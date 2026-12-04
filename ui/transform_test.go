@@ -384,6 +384,34 @@ func TestSingularTransformIsInvisibleAndDoesNotHit(t *testing.T) {
 	}
 }
 
+// An element turned edge-on, a quarter turn around either axis in 3D,
+// with or without perspective, is a line: it takes no clicks, nor does
+// what is inside it, and has no inverse, as pre-1.0's collapsed
+// transforms (Scaling(0, 1), whose Scale of 0 a Pose leaves unset).
+func TestEdgeOnPoseDoesNotHit(t *testing.T) {
+	for _, pose := range []style.Pose{{RotateY: 90}, {RotateX: -90}, {RotateY: 450, Perspective: 800}, {RotateX: 90, Perspective: 400}} {
+		var e Element
+		clicks := 0
+		tt := NewTester(func() {
+			e = Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50, Background: style.RGB(255, 0, 0), Pose: pose}).Children(func() {
+				Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50})
+			})
+		}, 200, 100)
+		for _, p := range []Point{{50, 25}, {50.2, 25.2}, {49.8, 24.8}} {
+			tt.ClickAt(p)
+		}
+		if clicks != 0 {
+			t.Errorf("%+v: the box turned edge-on took %d clicks", pose, clicks)
+		}
+		if _, _, ok := e.WindowToLocal(50, 25); ok {
+			t.Errorf("%+v: the box turned edge-on has an inverse", pose)
+		}
+		if px := tt.Image().RGBAAt(50, 25); px == (color.RGBA{255, 0, 0, 255}) {
+			t.Errorf("%+v: the box turned edge-on drew", pose)
+		}
+	}
+}
+
 // An element standing in a text's lines, posed, shows its words and takes
 // the pointer where its pose moves it. (Before 1.0 a text inside a text
 // was such an element; in a RichText it is a run of the paragraph's words,
