@@ -536,6 +536,10 @@ type WindowOptions struct {
 	// text fields (macOS, WKPreferences.tabFocusesLinks); the other
 	// platforms reach them already.
 	TabFocusesLinks bool
+	// Untrusted is mygo.PageOptions.Untrusted: a file:// page of it may
+	// not read other file:// URLs by fetch or XMLHttpRequest
+	// (allowFileAccessFromFileURLs off), only load them as subresources.
+	Untrusted bool
 	// NoBackgroundThrottling keeps the page running at full speed while
 	// its window is hidden, minimized or covered
 	// (mygo.PageOptions.BackgroundThrottling): its timers unthrottled, its

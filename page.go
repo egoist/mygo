@@ -400,6 +400,10 @@ type PageOptions struct {
 	//     SetPermissionHandler, SetWindowOpenHandler, OnWillDownload or
 	//     OnWillNavigate decide.
 	//
+	// A local file it loads (Page.LoadFile) may use the files of its
+	// folder as stylesheets, scripts and images, but not read them, nor
+	// any other file, with fetch or XMLHttpRequest.
+	//
 	// Its requests to custom schemes reach their handlers, which tell it
 	// with CallerPage(r.Context()), but it cannot read the responses of
 	// other origins than its own.

@@ -346,7 +346,7 @@ func (w *window) createWebView() {
 
 	settings := webkitWebViewGetSettings(w.web)
 	webkitSettingsSetEnableDeveloperExtras(settings, o.DevTools)
-	webkitSettingsSetAllowFileAccessFromFileURLs(settings, true)
+	webkitSettingsSetAllowFileAccessFromFileURLs(settings, !o.Untrusted)
 	webkitSettingsSetJavascriptCanAccessClipboard(settings, true)
 	if o.UserAgent != "" {
 		webkitSettingsSetUserAgent(settings, cs(userAgentWithSuffix(o.UserAgent, o.UserAgentSuffix)))
