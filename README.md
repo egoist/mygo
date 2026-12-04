@@ -129,6 +129,17 @@ go tool mygo dev
 
 Read the [documentation](docs/README.md).
 
+## Agent skills marketplace
+
+Agent skills for MyGo (CLI workflow, native UI maintenance, native modules,
+and app automation) live in this repo's marketplace at
+[`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json).
+
+Add `egoist/mygo` as a marketplace in your coding agent, then install the
+`mygo` plugin (`mygo@mygo`). Claude Code and Codex both understand that
+layout. App projects can also install the bundled maintenance and
+native-module skills with `mygo install-skills`.
+
 ## License
 
 MIT
