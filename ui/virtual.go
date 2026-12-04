@@ -341,6 +341,12 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
 		return false
 	}
+	if v.stale {
+		// The items changed since the rows were placed, as older messages
+		// load in the frame the wheel scrolls: the anchor finds its item
+		// first, and the wheel moves from there.
+		v.sync()
+	}
 	gap := float64(v.gap)
 	if dy > float64(v.h)*4 || -dy > float64(v.h)*4 {
 		// Far: from the offsets known and estimated.

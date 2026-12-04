@@ -87,6 +87,35 @@ func TestListGapAndPadding(t *testing.T) {
 	}
 }
 
+// Older items loading above in the frame the wheel scrolls, as while the
+// user scrolls up: the rows shown move by the wheel alone.
+func TestListScrollAndRowsAboveInOneFrame(t *testing.T) {
+	ids := make([]int, 200)
+	for i := range ids {
+		ids[i] = 1000 + i
+	}
+	items := NewSignalFunc(ids, nil)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, func(id int, r ListRow) {
+			Box().Style(Style{Height: style.Px(30)}).Children(func() { Textf("Item %d", id) })
+		})
+	}, 300, 400)
+	l.ScrollTo(100, style.Start)
+	tt.Frame()
+	tt.MoveTo(Point{100, 100})
+	before, _ := tt.Find("Item 1101")
+	older := make([]int, 50)
+	for i := range older {
+		older[i] = 500 + i
+	}
+	items.Set(append(older, ids...))
+	tt.Scroll(Point{100, 100}, 0, 10)
+	if r, ok := tt.Find("Item 1101"); !ok || r.Y != before.Y-10 {
+		t.Errorf("50 rows above and 10 DIPs down: item 1101 went from %v to %v (%v)", before, r, ok)
+	}
+}
+
 // A ScrollState scrolled before the list shows starts it there.
 func TestListTrackScrollBeforeTheFirstFrame(t *testing.T) {
 	sc := NewScrollState()
