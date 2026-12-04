@@ -59,6 +59,20 @@ if buf.MixedLineEndings() {
 }
 ```
 
+应用可以用 `Snapshot.LineEndingAt(i)` 读取每行原始的行尾。没有行尾时返回空字符串。`EditWithLineEndings` 保存替换文本 `Text` 中提供的行尾，字节偏移仍与 `Edit` 一样按统一成 LF 的文本计算。下面用两个替换交换带行尾的前两行，遇到空行时也能保持两个换行独立。
+
+```go
+s := buf.Snapshot()
+if s.LineEndingAt(1) != "" {
+	buf.EditWithLineEndings(
+		editor.Edit{Start: 0, End: s.LineStart(1), Text: s.Line(1) + s.LineEndingAt(1)},
+		editor.Edit{Start: s.LineStart(1), End: s.LineStart(2), Text: s.Line(0) + s.LineEndingAt(0)},
+	)
+}
+```
+
+显式提供的行尾会随文件保存，也可以撤销。即使只改了行尾，这条规则仍适用。`Edit` 和 `Set` 则和粘贴一样，按顺序沿用被替换的行尾，之后沿用编辑位置的行尾。
+
 文本是持久化的块树，和 Zed 的 rope 一样：一次编辑只复制几 KB 的数据和树中的一条路径，与文稿大小无关，每个版本都与前一版本共享其余部分。撤销会保留回退每个步骤所需的编辑，`Snapshot` 是缓冲区变化时保持不变的版本，其他 goroutine 无需锁就能读取。缓冲区的方法可以从任何 goroutine 安全调用；修改时用 `Window.Update`，窗口才会显示变化。
 
 ## 编辑
