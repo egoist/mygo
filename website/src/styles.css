@@ -154,7 +154,9 @@ html:lang(zh) * {
 
 /* The column of every page, between two hairlines. */
 @utility frame {
-  @apply mx-auto w-full max-w-6xl border-x;
+  /* As wide as laravel.com's: 1280px at most, and 4rem clear of the
+     window's edges on wide screens. */
+  @apply mx-auto w-full max-w-7xl border-x lg:w-[calc(100%-8rem)];
 }
 
 /* The small caps of the page: section numbers, captions, keys. */
