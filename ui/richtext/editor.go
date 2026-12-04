@@ -264,6 +264,10 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
 		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
 		HoldRow(ed.heldLine).
+		// The elements of blocks are made as they come into what the
+		// scroll containers around an editor as tall as its text show,
+		// not all of them.
+		MadeWhileShown(func(k rowKey) bool { return k.block }).
 		OnWidth(func(w float32) {
 			// The rows' width, before they are made: a block's element is
 			// made for it.

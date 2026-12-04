@@ -45,6 +45,12 @@ in `Style`), not a `ScrollView`, where it would expand to all its rows up to
   until some are measured.
 - `Overscan(n)` sets how many rows to keep built beyond each edge of the view
   (`2` by default).
+- `MadeWhileShown(fn)` builds the rows of the items for which `fn` reports
+  true only while they show inside the scroll containers and clips around the
+  list, or are within a screen of it: costly rows of a list as tall as its
+  rows in a page that scrolls as a whole, as the blocks of a rich text editor
+  as tall as its text. Out of view such a row keeps the height it had when
+  last built (or that of those built).
 - `RowStyle(st)` merges a `ui.Style` over the list's default row style. Set it
   before the list shows; chosen rows merge the selection style over it.
 

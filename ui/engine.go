@@ -120,13 +120,15 @@ type engine struct {
 	windowing nodeID
 	// placeShown has the Placers that place what shows of their elements
 	// place again where that changed (Element.Shown, which sets it, so
-	// that apps without them do not link it).
+	// that apps without them do not link it), and the lists making rows
+	// while they show (ListElement.MadeWhileShown).
 	placeShown func() bool
-	// follow adds a Placer to those placeShown places: v is its layout,
-	// and shown what it showed when it last placed. No field of the
-	// engine names the placer's type, so that apps without Placers do not
-	// link them.
-	follow  func(id nodeID, v virtualLayout, shown *Rect)
+	// follow adds a Placer, or a list making rows while they show, to
+	// those placeShown places: v is its layout, and stale reports whether
+	// what shows of it changed from what it last placed for. No field of
+	// the engine names the placer's type, so that apps without Placers do
+	// not link them.
+	follow  func(id nodeID, v virtualLayout, stale func(shown Rect) bool)
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*picture
