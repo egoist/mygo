@@ -216,7 +216,12 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 	}
 	enableEffects()
 	start := len(p.s.Ops)
+	// Glyphs the shader fills are masks of their coverage, which subpixel
+	// glyphs, rasterized for the background under them, are not.
+	opaque := p.opaque
+	p.opaque = false
 	fn()
+	p.opaque = opaque
 	origin := p.snap(box)
 	at := p.xf
 	tail := append([]scene.Op(nil), p.s.Ops[start:]...)
