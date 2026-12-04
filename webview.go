@@ -336,6 +336,9 @@ func (n *webViewNative) CapturePage(cb func([]byte, error)) {
 func (n *webViewNative) PrintToPDF(opts platform.PDFOptions, cb func([]byte, error)) {
 	n.web.PrintToPDF(opts, cb)
 }
+func (n *webViewNative) SetNetworkConditions(c platform.NetworkConditions, cb func(error)) {
+	n.web.SetNetworkConditions(c, cb)
+}
 func (n *webViewNative) CaptureState(kind platform.CaptureKind) platform.CaptureState {
 	return n.web.CaptureState(kind)
 }

@@ -55,7 +55,9 @@ and `ScrollToContainer`, which gives the wheel over the page to the
 native UI around it ([below](#scrolling-the-native-ui-around-it)).
 `WebView.Page` returns its page, whose methods are a window's page's:
 `LoadURL`, `LoadHTML`, `Eval`, `GoBack`, `OnDidNavigate`, `OnWillNavigate`
-and the others. `Focus` gives it the keyboard, `SetBackgroundColor`
+and the others. On Windows, `SetNetworkConditions` can simulate offline,
+latency and throughput for this page alone. `Focus` gives it the keyboard,
+`SetBackgroundColor`
 changes the color it fills with, as when the app's own theme changes
 (one given as `light-dark(<light>, <dark>)` follows the appearance by
 itself), `CapturePage` takes a screenshot of its page, and `Destroy`

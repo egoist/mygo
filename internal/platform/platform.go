@@ -843,6 +843,10 @@ type Page interface {
 	CapturePage(cb func(png []byte, err error))
 	// PrintToPDF renders the page as a PDF document.
 	PrintToPDF(opts PDFOptions, cb func(pdf []byte, err error))
+	// SetNetworkConditions changes how the page's network behaves, and calls
+	// cb once the backend has applied it or cannot. The zero value restores
+	// normal networking. cb runs on the main thread, maybe before this returns.
+	SetNetworkConditions(conditions NetworkConditions, cb func(err error))
 	// DroppedFiles returns the paths of the files of the latest drop on
 	// the page and forgets them. The page reports the drop itself (a
 	// "drop" message); backends record the paths before the page sees it.
@@ -1515,6 +1519,18 @@ type PDFOptions struct {
 	PageWidth, PageHeight                            float64
 	MarginTop, MarginRight, MarginBottom, MarginLeft float64
 	Background                                       bool
+}
+
+// NetworkConditions configures Page.SetNetworkConditions. The zero value
+// restores normal networking.
+type NetworkConditions struct {
+	Offline bool
+	// Latency is the minimum delay applied to network requests.
+	Latency time.Duration
+	// DownloadThroughput and UploadThroughput limit bytes per second; zero
+	// means unlimited.
+	DownloadThroughput int64
+	UploadThroughput   int64
 }
 
 // Power reports power and session events and keeps the computer awake.

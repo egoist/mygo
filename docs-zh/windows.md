@@ -814,6 +814,36 @@ png, err := win.CapturePage() // what the window shows, as a PNG
 
 PDF 的文本会像页面的文本一样复制和搜索。在 macOS 上，WebKit 打印的 PDF 会为许多汉字命名部首，例如用 ⼈（U+2F08）表示 人，系统字体会用相同的字形绘制它们。`PrintToPDF` 向已安装的字体询问其字形是哪些字符，并向 PDF 追加修正后的文本映射，同时不改变 PDF 页面的外观。未安装字体中的文本（如 Web 字体）保留部首。
 
+### 网络条件
+
+`Page.SetNetworkConditions` 为一个页面模拟离线连接、延迟以及上传或下载带宽限制。它作用于该页面的导航和子资源，不影响计算机的网络或其他页面，并在页面导航后继续有效，直到被新的条件替换。零值恢复正常网络：
+
+```go
+page := win.Page()
+if err := page.SetNetworkConditions(mygo.NetworkConditions{
+	Offline:            false,
+	Latency:            200 * time.Millisecond,
+	DownloadThroughput: 1 << 20,
+	UploadThroughput:   256 << 10,
+}); err != nil {
+	log.Println(err)
+}
+defer page.SetNetworkConditions(mygo.NetworkConditions{})
+```
+
+零值还会关闭这些条件所需的 DevTools Network 域，使页面恢复到调用 `SetNetworkConditions` 之前的状态。
+
+离线只作用于经过网络的请求。应用通过 `app://` 等自定义 scheme 提供的页面和资源由应用在网络栈之前直接响应，因此在页面离线时仍会加载；这让测试工具可以继续操作自己的前端。`navigator.onLine` 跟随模拟状态。
+
+`Network.emulateNetworkConditionsByRule` 和 `Network.overrideNetworkState` 是实验性 DevTools 方法，需要较新的 WebView2 Runtime；旧版本会返回协议错误。
+
+[Web 视图](ui/web-view.md)的页面也提供此方法，并拥有各自的网络条件。它可以从任意 goroutine 调用，并等待后端应用条件。
+
+| 平台 | 网络条件 |
+|---|---|
+| Windows | WebView2 在页面目标上调用 DevTools `Network.emulateNetworkConditionsByRule` 处理请求，并调用 `Network.overrideNetworkState` 处理 `navigator.onLine`；零值调用 `Network.disable`，应用自有自定义 scheme 的响应不经过模拟 |
+| macOS、Linux、浏览器和手机 | `errors.ErrUnsupported` |
+
 ### 下载
 
 页面在跟随带 `download` 属性的链接，或收到无法显示的响应（如附件）时下载文件。默认情况下文件进入“下载”目录，使用页面或服务器建议的名称。`OnWillDownload` 选择另一个路径或取消下载，`OnDownloadDone` 报告它如何结束：

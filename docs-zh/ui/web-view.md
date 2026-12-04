@@ -38,7 +38,7 @@ func main() {
 
 ## 创建 web 视图
 
-`Window.NewWebView` 为显示 `Content` 的窗口创建 web 视图，窗口关闭时它也随之关闭。选项包括页面选项（`Page`，与窗口的 `PageOptions` 相同）、要加载的 `URL`、页面绘制前使用的填充色 `BackgroundColor`、`Transparent`（通过页面的透明部分显示窗口背景或材质，因为原生 UI 不会在 web 视图下方绘制内容），以及 `ScrollToContainer`（将页面上的滚轮事件交给周围的原生 UI，[见下文](#滚动周围的原生-ui)）。`WebView.Page` 返回其页面，提供与窗口页面相同的方法：`LoadURL`、`LoadHTML`、`Eval`、`GoBack`、`OnDidNavigate`、`OnWillNavigate` 等。`Focus` 让页面获得键盘焦点；`SetBackgroundColor` 更改填充色，例如在应用主题变化时调用（使用 `light-dark(<light>, <dark>)` 指定的颜色会自动跟随外观）；`CapturePage` 截取页面；`Destroy` 关闭 web 视图。
+`Window.NewWebView` 为显示 `Content` 的窗口创建 web 视图，窗口关闭时它也随之关闭。选项包括页面选项（`Page`，与窗口的 `PageOptions` 相同）、要加载的 `URL`、页面绘制前使用的填充色 `BackgroundColor`、`Transparent`（通过页面的透明部分显示窗口背景或材质，因为原生 UI 不会在 web 视图下方绘制内容），以及 `ScrollToContainer`（将页面上的滚轮事件交给周围的原生 UI，[见下文](#滚动周围的原生-ui)）。`WebView.Page` 返回其页面，提供与窗口页面相同的方法：`LoadURL`、`LoadHTML`、`Eval`、`GoBack`、`OnDidNavigate`、`OnWillNavigate` 等。在 Windows 上，`SetNetworkConditions` 可以单独为这个页面模拟离线、延迟和带宽限制。`Focus` 让页面获得键盘焦点；`SetBackgroundColor` 更改填充色，例如在应用主题变化时调用（使用 `light-dark(<light>, <dark>)` 指定的颜色会自动跟随外观）；`CapturePage` 截取页面；`Destroy` 关闭 web 视图。
 
 web 视图会像窗口一样信任应用自己的页面，包括使用自定义协议（scheme）的页面：把第三方或用户提供的 HTML 放在[不受信任的页面](../frontend.md#不受信任的页面)中（`PageOptions.Untrusted`），或让它来自不信任的来源，参见[信任](../frontend.md#信任)。
 

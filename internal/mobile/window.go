@@ -433,3 +433,7 @@ func (w *window) CapturePage(cb func([]byte, error)) {
 func (w *window) PrintToPDF(_ platform.PDFOptions, cb func([]byte, error)) {
 	cb(nil, platform.ErrUnsupported)
 }
+
+func (w *window) SetNetworkConditions(_ platform.NetworkConditions, cb func(error)) {
+	cb(platform.Unsupported("mygo: network conditions are not supported on phones"))
+}

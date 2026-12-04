@@ -1571,6 +1571,10 @@ func (w *window) decideResponse(decision ptr) bool {
 	return true
 }
 
+func (w *window) SetNetworkConditions(_ platform.NetworkConditions, cb func(error)) {
+	cb(platform.Unsupported("mygo: network conditions are not supported on Linux"))
+}
+
 // printJobs holds the PrintToPDF operations running.
 var printJobs = map[ptr]*printJob{}
 

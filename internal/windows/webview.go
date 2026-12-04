@@ -1330,6 +1330,86 @@ func hglobalBytes(stream uintptr) []byte {
 
 func (w *window) Print() { w.Eval("window.print()") }
 
+func networkConditionsValues(c platform.NetworkConditions) map[string]any {
+	download, upload := c.DownloadThroughput, c.UploadThroughput
+	if download == 0 {
+		download = -1
+	}
+	if upload == 0 {
+		upload = -1
+	}
+	return map[string]any{
+		"offline":            c.Offline,
+		"latency":            float64(c.Latency) / float64(time.Millisecond),
+		"downloadThroughput": download,
+		"uploadThroughput":   upload,
+	}
+}
+
+func networkConditionsParams(c platform.NetworkConditions) string {
+	params, _ := json.Marshal(networkConditionsValues(c))
+	return string(params)
+}
+
+func networkConditionsRuleParams(c platform.NetworkConditions) string {
+	rules := []any{}
+	if c != (platform.NetworkConditions{}) {
+		conditions := networkConditionsValues(c)
+		conditions["urlPattern"] = ""
+		rules = append(rules, conditions)
+	}
+	params, _ := json.Marshal(map[string]any{"matchedNetworkConditions": rules})
+	return string(params)
+}
+
+func (w *window) SetNetworkConditions(c platform.NetworkConditions, cb func(error)) {
+	params := networkConditionsParams(c)
+	ruleParams := networkConditionsRuleParams(c)
+	reset := c == (platform.NetworkConditions{})
+	restore := func() {
+		if !reset {
+			cb(nil)
+			return
+		}
+		// Network.enable otherwise stays on after the conditions are gone.
+		w.devtools("Network.disable", "{}", func(res string, err error) {
+			if err != nil {
+				cb(fmt.Errorf("mygo: setting network conditions: %w", devtoolsFailure("Network.disable", res, err)))
+				return
+			}
+			cb(nil)
+		})
+	}
+	override := func() {
+		w.devtools("Network.overrideNetworkState", params, func(res string, err error) {
+			if err != nil {
+				cb(fmt.Errorf("mygo: setting network conditions: %w", devtoolsFailure("Network.overrideNetworkState", res, err)))
+				return
+			}
+			restore()
+		})
+	}
+	emulate := func() {
+		w.devtools("Network.emulateNetworkConditionsByRule", ruleParams, func(res string, err error) {
+			if err != nil {
+				cb(fmt.Errorf("mygo: setting network conditions: %w", devtoolsFailure("Network.emulateNetworkConditionsByRule", res, err)))
+				return
+			}
+			override()
+		})
+	}
+	w.withWebViewOr(func() {
+		// WebView2 applies emulation only after the Network domain is enabled.
+		w.devtools("Network.enable", "{}", func(res string, err error) {
+			if err != nil {
+				cb(fmt.Errorf("mygo: setting network conditions: %w", devtoolsFailure("Network.enable", res, err)))
+				return
+			}
+			emulate()
+		})
+	}, cb)
+}
+
 // PrintToPDF uses the DevTools protocol, like Chromium's headless mode.
 func (w *window) PrintToPDF(o platform.PDFOptions, cb func([]byte, error)) {
 	params, _ := json.Marshal(map[string]any{
