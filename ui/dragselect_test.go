@@ -406,3 +406,21 @@ func TestPressChoosesInDragAndCellLists(t *testing.T) {
 	s.want(t, "CellSelect: press on r4c2", []int{4}, ColumnRange{Cursor: "B", Anchor: "B"}, []string{"B"})
 	s.tt.Release(c)
 }
+
+// A drag chooses the rows under the pointer as the list shows them, moved
+// by a pose of an element around it.
+func TestDragSelectUnderTransform(t *testing.T) {
+	set := NewSet[int]()
+	tt := NewTester(func() {
+		Box().Style(Style{Grow: 1, Width: style.Fill, Pose: style.Pose{Y: -40}}).Children(func() {
+			List(ints(20), self, textRow).SelectMany(set).DragSelect()
+		})
+	}, 300, 400)
+	p := sbAt(t, tt, "Row 2")
+	y5 := sbAt(t, tt, "Row 5").Y
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 6})
+	tt.MoveTo(Point{p.X, y5})
+	tt.Release(Point{p.X, y5})
+	sbChosen(t, set, 2, 3, 4, 5)
+}

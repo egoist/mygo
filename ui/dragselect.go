@@ -113,6 +113,9 @@ func (l *ListElement[T, K]) endDrag() {
 // dragTo chooses the rows from the pivot to the one at the window's y, in
 // place of those the drag chose before.
 func (l *ListElement[T, K]) dragTo(y float32) {
+	// Where the rows are laid out, under the poses of the list and those
+	// around it.
+	y = l.c.e.unpose(l.id, Point{l.drag.at.X, y}).Y
 	to := l.rowAt(y)
 	if to < 0 || l.v.header != nil && l.v.header(to) {
 		return
