@@ -12,6 +12,9 @@ const (
 	// theme's TooltipDelay changes.
 	tooltipDelay = 600 * time.Millisecond
 	tooltipWarm  = 400 * time.Millisecond
+	// tooltipSwitch is how long the pointer rests on another element
+	// before its tip takes the place of one showing (showTooltip).
+	tooltipSwitch = 120 * time.Millisecond
 )
 
 // tooltips is which element's tip shows, which the frame decides once
@@ -259,6 +262,7 @@ func (rt *engine) showTooltip(c *context) uint64 {
 	if focus == t.dismissed {
 		focus = 0
 	}
+	prev, prevByFocus := t.shown, t.byFocus
 	t.shown, t.byFocus = 0, false
 	switch {
 	case focus != 0 && (hover == 0 || !t.focusSince.Before(t.hoverSince)):
@@ -268,6 +272,16 @@ func (rt *engine) showTooltip(c *context) uint64 {
 		warm := !t.lastShown.IsZero() && t.hoverSince.Sub(t.lastShown) <= s.tipWarm
 		if wait := s.tipDelay - now.Sub(t.hoverSince); wait > 0 && !warm {
 			rt.scheduleAt(now.Add(wait))
+			break
+		}
+		// From one tip to the next, the pointer rests on the next a moment
+		// first: on the edge between two elements, a pointer that trembles
+		// by a fraction of a point would show their tips by turns, a frame
+		// each. The tip that showed stays until then.
+		if since := now.Sub(t.hoverSince); prev != 0 && prev != hover && !prevByFocus && since < tooltipSwitch &&
+			prev != t.dismissed && tipped(prev) {
+			rt.scheduleAt(t.hoverSince.Add(tooltipSwitch))
+			t.shown = prev
 			break
 		}
 		t.shown = hover
