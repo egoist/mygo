@@ -200,9 +200,11 @@ on the screen's pixels, as text laid out there does. While the scale
 changes, as an animation grows a word of lyrics, glyphs rasterize at steps
 of 2^(1/8) (about 9%) at or above it, a few sizes for the whole
 animation rather than one a frame, and at the scale itself from the frame
-after it stops. A `Cache()` bitmap, and the layer of a group faded with
-`Opacity`, renders at the same scale. Glyphs under the transform left to
-them are sampled bilinearly, and transformed text uses grayscale
+after it stops. The baseline comes to rest on those pixels over a few
+frames instead of jumping when the scale stops. A `Cache()` bitmap, and the
+layer of a group faded with `Opacity`, renders at the same scale. Glyphs
+under the transform left to them are sampled bilinearly, and transformed
+text uses grayscale
 coverage. GPU antialiasing follows the CPU renderer in device-pixel
 coordinates. To zoom a whole window, use the content's zoom
 (`Context.SetZoom`, see [Windows](windows.md#zoom)), which lays it out

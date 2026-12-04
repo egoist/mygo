@@ -124,12 +124,15 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	c = c.Alpha(p.opacity)
 	color := c.scene()
-	baseline := sys.Baseline(y*s + gs.dy)
+	baseline, baselineShift := gs.baseline(sys, y)
 	start := int32(len(p.s.Glyphs))
 	left, right := p.clip.X*s, (p.clip.X+p.clip.W)*s
 	var run *glyphRun
 	if sys.JoinsGlyphs() {
 		run = &glyphRun{scale: s, hint: gs.hint()}
+		if gs.moveQ > 0 && gs.settle > 0 && gs.settle < 1 {
+			run = nil
+		}
 	}
 	for _, g := range glyphs {
 		if g.font == nil {
@@ -150,14 +153,17 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c Color) {
 		if !gi.OK {
 			continue
 		}
-		gb := baseline
+		gb, gbShift := baseline, baselineShift
 		if g.y != 0 {
-			gb = sys.Baseline((y+g.y)*s + gs.dy)
+			gb, gbShift = gs.baseline(sys, y+g.y)
 		}
+		placed := gb + gbShift
+		gb, gbShift = round(placed), placed-round(placed)
 		sg := scene.Glyph{
 			X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 			U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-			Color: color, Wide: p.glyphWide(c), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
+			Transform: gs.placedTransform(p, 0, false, gbShift),
+			Color:     color, Wide: p.glyphWide(c), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 		}
 		if run != nil {
 			run.add(p, text.Glyph{Font: g.font, ID: g.id}, gi, pen, sg, shade, gb)
@@ -188,7 +194,7 @@ func (p *Painter) TextLine(l *text.Layout, x, y float32, color func(cluster int)
 		gs = p.glyphSpaceAt(x+l.Lines[0].Width/2, y, l.Params.Style.FontSize(), false)
 	}
 	s := gs.scale
-	baseline := sys.Baseline(y*s + gs.dy)
+	baseline, baselineShift := gs.baseline(sys, y)
 	left, right := p.clip.X*s, (p.clip.X+p.clip.W)*s
 	start := int32(len(p.s.Glyphs))
 	var run *glyphRun
@@ -196,6 +202,9 @@ func (p *Painter) TextLine(l *text.Layout, x, y float32, color func(cluster int)
 		run = &p.rt.glyphRun
 		run.ids, run.pens, run.glyphs = run.ids[:0], run.pens[:0], run.glyphs[:0]
 		run.scale, run.hint = s, gs.hint()
+		if gs.moveQ > 0 && gs.settle > 0 && gs.settle < 1 {
+			run = nil
+		}
 	}
 	line := &l.Lines[0]
 	for _, g := range line.Glyphs {
@@ -212,11 +221,14 @@ func (p *Painter) TextLine(l *text.Layout, x, y float32, color func(cluster int)
 		}
 		c = c.Alpha(p.opacity)
 		// y is the line's baseline: the layout's lies Baseline below it.
-		gb := glyphBaseline(sys, &g, line, y-line.Baseline, baseline, gs)
+		gb, gbShift := glyphBaseline(sys, &g, line, y-line.Baseline, baseline, baselineShift, gs)
+		placed := gb + gbShift
+		gb, gbShift = round(placed), placed-round(placed)
 		sg := scene.Glyph{
 			X: float32(math.Floor(float64(pen))) + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
 			U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-			Color: c.scene(), Wide: p.glyphWide(c), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
+			Transform: gs.placedTransform(p, g.Cluster, false, gbShift),
+			Color:     c.scene(), Wide: p.glyphWide(c), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 		}
 		if run != nil {
 			run.add(p, text.Glyph{Font: g.Font, ID: g.ID}, gi, pen, sg, shade, gb)
