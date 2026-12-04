@@ -67,8 +67,37 @@ func (p Preferences) AnyHover() bool { return !p.NoAnyHover }
 // A frame follows their changes.
 func (c *context) Preferences() Preferences { return c.rt.preferences() }
 
-// preferences returns the desktop's settings, read once until they change.
+// SetReduceMotion asks for less motion in the window whatever the desktop
+// says, as an app's own setting for it: Preferences.ReduceMotion is then
+// true, and what follows it does as under the desktop's Reduce Motion:
+// values go to their targets at once, transitions fade without moving,
+// and fades marked NonMotion still play. false follows the desktop again.
+// It stays until set again; a frame that changes it builds again.
+//
+//	c.SetReduceMotion(app.settings.ReduceMotion)
+func (c *context) SetReduceMotion(on bool) { c.rt.setReduceMotion(on) }
+
+func (rt *engine) setReduceMotion(on bool) {
+	if on == rt.lessMotion {
+		return
+	}
+	rt.lessMotion = on
+	rt.changed()
+}
+
+// preferences returns the desktop's settings, read once until they change,
+// with the app's ask for less motion (SetReduceMotion).
 func (rt *engine) preferences() Preferences {
+	p := rt.desktopPreferences()
+	if rt.lessMotion {
+		p.ReduceMotion = true
+	}
+	return p
+}
+
+// desktopPreferences returns the desktop's settings, read once until they
+// change.
+func (rt *engine) desktopPreferences() Preferences {
 	if !rt.prefsKnown {
 		p := rt.host.preferences()
 		rt.prefs = Preferences{

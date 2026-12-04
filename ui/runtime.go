@@ -612,6 +612,8 @@ type engine struct {
 	// prefs are the desktop's preferences, read once until they change.
 	prefs      Preferences
 	prefsKnown bool
+	// lessMotion is the app's own ask for less motion (SetReduceMotion).
+	lessMotion bool
 	// lang is the language the app shows, read as each frame starts.
 	lang string
 	// fmtRegion and fmtLocale are the formats the controls write dates
