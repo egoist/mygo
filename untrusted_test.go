@@ -184,3 +184,21 @@ func TestUntrustedSchemeRequests(t *testing.T) {
 		t.Errorf("an untrusted page got CORS headers %v", got)
 	}
 }
+
+// PageOptions.Untrusted reaches platform.WindowOptions.Untrusted for both
+// top-level windows and embedded web views so backends can disable
+// allowFileAccessFromFileURLs on untrusted file:// pages.
+func TestUntrustedPlatformOption(t *testing.T) {
+	_, fwTrusted := testWindow(t, WindowOptions{})
+	if fwTrusted.Opts.Untrusted {
+		t.Error("default window set platform.WindowOptions.Untrusted")
+	}
+	_, fwUntrusted := testWindow(t, WindowOptions{Page: PageOptions{Untrusted: true}})
+	if !fwUntrusted.Opts.Untrusted {
+		t.Error("untrusted window did not set platform.WindowOptions.Untrusted")
+	}
+	_, _, fv := untrustedWebView(t)
+	if !fv.Opts.Untrusted {
+		t.Error("untrusted web view did not set platform.WindowOptions.Untrusted")
+	}
+}

@@ -546,7 +546,7 @@ func (w *window) createWebView(content NSRect) {
 	}
 	prefs := send(cfg, "preferences")
 	send(prefs, "setValue:forKey:", uintptr(nsBool(o.DevTools)), uintptr(nsString("developerExtrasEnabled")))
-	send(prefs, "setValue:forKey:", uintptr(nsBool(true)), uintptr(nsString("allowFileAccessFromFileURLs")))
+	send(prefs, "setValue:forKey:", uintptr(nsBool(!o.Untrusted)), uintptr(nsString("allowFileAccessFromFileURLs")))
 	if respondsTo(prefs, "setElementFullscreenEnabled:") {
 		send(prefs, "setElementFullscreenEnabled:", 1)
 	}
