@@ -243,15 +243,19 @@ type view struct {
 	opening     string
 	openingPath bool
 	// copying is the selection a release ended with Options.CopyOnSelect,
-	// and rightClick what a secondary click does, done once t.mu is
-	// released, as opening is.
-	copying    string
-	rightClick RightClickAction
-	scrolled   float32 // vertical scrolling not yet a whole row
-	scrolledX  float32 // horizontal, while a program takes the mouse
-	zoomed     float32 // wheel with the zoom modifier not yet a notch
-	scrollZoom bool    // a touchpad scroll gesture zooms, from how it began
-	ticking    bool    // an autoscroll tick is due
+	// rightClick what a secondary click does, and middlePaste a middle
+	// press's paste with Options.MiddleClickPaste, done once t.mu is
+	// released, as opening is. middleHeld keeps the rest of that press,
+	// to its release, from anyone else.
+	copying     string
+	rightClick  RightClickAction
+	middlePaste bool
+	middleHeld  bool
+	scrolled    float32 // vertical scrolling not yet a whole row
+	scrolledX   float32 // horizontal, while a program takes the mouse
+	zoomed      float32 // wheel with the zoom modifier not yet a notch
+	scrollZoom  bool    // a touchpad scroll gesture zooms, from how it began
+	ticking     bool    // an autoscroll tick is due
 
 	// reads are the program's reads of the clipboard waiting to be
 	// answered; clipPrompt is the one the terminal's own prompt asks
@@ -666,6 +670,12 @@ func (v *view) input(ev ui.InputEvent) bool {
 				v.clearSelection()
 				v.paste()
 			}
+		}
+		if v.middlePaste {
+			// Outside pointerEvent's lock, as the right click's paste.
+			v.middlePaste = false
+			v.clearSelection()
+			v.paste()
 		}
 		return took
 	case ui.InputScroll:
@@ -1098,6 +1108,13 @@ func (v *view) pointerEvent(ev ui.InputEvent) bool {
 		v.linkPress = ev.Kind != ui.InputPointerUp
 		return true
 	}
+	if v.middleHeld && (ev.Button == 2 || ev.Kind == ui.InputPointerMove) {
+		// The press pasted: its moves and its release are no one else's,
+		// even when a program takes the mouse or Shift is let go before
+		// the button comes up.
+		v.middleHeld = ev.Kind != ui.InputPointerUp
+		return true
+	}
 	if v.scrollbarEvent(ev) {
 		return true
 	}
@@ -1115,6 +1132,11 @@ func (v *view) pointerEvent(ev ui.InputEvent) bool {
 	tracking := t.term.MouseTracking() && ev.Mods&ui.Shift == 0
 	if tracking && !v.selecting || v.reporting {
 		return v.report(ev)
+	}
+	if ev.Kind == ui.InputPointerDown && ev.Button == 2 && t.opts.MiddleClickPaste {
+		// input does it once the lock is released.
+		v.middlePaste, v.middleHeld = true, true
+		return true
 	}
 	if v.gesture == nil {
 		g, err := vt.NewGesture(uint64(500*time.Millisecond), 5*float64(v.scale))

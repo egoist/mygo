@@ -234,6 +234,12 @@ term, err := terminal.New(terminal.Options{
   selection, or paste when there is none, as Windows Terminal) or
   `RightClickIgnore`. Copying lets go of the selection. A program that
   takes the mouse still gets the click, unless Shift is held.
+- `MiddleClickPaste` pastes the clipboard as the middle button goes down,
+  as the paste keys do (`OnPaste` first, bracketed when the program asks),
+  and lets go of the selection. It is the clipboard, not Linux's
+  selection clipboard, which native UI has none of. A program that takes
+  the mouse still gets the click, unless Shift is held; the press keeps
+  its release, even when Shift is let go first.
 - `NoClipboardWrite` keeps programs from writing to the clipboard (OSC 52
   and OSC 5522), as Ghostty's `clipboard-write = deny`; reads are governed
   by `ClipboardRead`, and what a paste offers a program is still answered.
