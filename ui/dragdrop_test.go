@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -297,5 +298,55 @@ func TestListReorderTakesOtherDrops(t *testing.T) {
 	tcDrag(tt, Point{a.X, a.Center().Y}, Point{c.X, c.Y + c.H})
 	if len(moves) != 1 || !slices.Equal(moves[0], []int{0, 3}) {
 		t.Errorf("moves %v", moves)
+	}
+}
+
+// A list running under bars floating over its ends, which its scroll bars
+// keep clear of (ScrollbarInsets), scrolls as a row dragged nears a bar,
+// and on over it, where the row still drops.
+func TestListReorderScrollsUnderBars(t *testing.T) {
+	var moves [][]int
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			l = List(ints(60), self, func(i int, _ ListRow) {
+				Text(fmt.Sprint("row ", i)).Style(Style{Padding: style.Pad(8)})
+			}).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(64, 0, 84, 0)}).
+				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) })
+			l.ScrollbarInsets(style.Pad(64, 0, 84, 0))
+			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Px(300), Height: style.Px(64), Background: style.RGBA(0, 0, 0, 0.01)})
+			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Bottom: style.Px(0), Width: style.Px(300), Height: style.Px(84), Background: style.RGBA(0, 0, 0, 0.01)})
+		})
+	}, 300, 400)
+	r := tcRect(tt, "row 2")
+	pos := func() float32 { return float32(l.v.top(l.v.anchor) + l.v.off) }
+	hold := func(y float32) float32 {
+		was := pos()
+		tt.MoveTo(Point{r.X + 10, y})
+		for range 10 {
+			tt.Advance(16 * time.Millisecond)
+		}
+		return pos() - was
+	}
+	tt.Press(Point{r.X + 10, r.Center().Y}, 0)
+	tt.MoveTo(Point{r.X + 10, r.Y})
+	if d := hold(150); d != 0 {
+		t.Fatalf("held in the middle, the list scrolled %v", d)
+	}
+	near := hold(400 - 84 - 8)
+	over := hold(400 - 20)
+	if near <= 0 || over <= near {
+		t.Fatalf("held above the bottom bar the list scrolled %v, over it %v", near, over)
+	}
+	if dr := tt.e.madeDrops(); dr == nil || dr.valueOver != l.id {
+		t.Fatal("over the bottom bar, the rows are not over the list")
+	}
+	if up := hold(20); up >= 0 {
+		t.Fatalf("over the top bar the list scrolled %v", up)
+	}
+	hold(400 - 20)
+	tt.Release(Point{r.X + 10, 400 - 20})
+	if len(moves) != 1 || moves[0][1] <= 8 {
+		t.Errorf("dropped over the bottom bar after scrolling: moves %v", moves)
 	}
 }

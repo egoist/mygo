@@ -313,10 +313,31 @@ func (d *dragger) over(p Point) {
 	if dr == nil {
 		return
 	}
-	v := d.active.value
-	id, _ := dr.at(p, func(r *dropRecord) bool { return r.takesValue(v) })
-	d.setOver(id, v)
+	id, _ := d.target(dr, p)
+	d.setOver(id, d.active.value)
 }
+
+// target returns the element taking the value dragged at p, and its
+// record: the innermost under p, or else the one its shower keeps.
+func (d *dragger) target(dr *drops, p Point) (nodeID, *dropRecord) {
+	a := d.active
+	takes := func(r *dropRecord) bool { return r.takesValue(a.value) }
+	id, r := dr.at(p, takes)
+	if k, ok := a.shower.(targetKeeper); ok && id == 0 {
+		if t := k.keeps(p); t != 0 {
+			if r = dr.record(t); r != nil && takes(r) {
+				return t, r
+			}
+		}
+	}
+	return id, r
+}
+
+// targetKeeper is a dragShower whose value goes on to the element keeps
+// returns when nothing under p takes it, 0 for none: rows a list reorders
+// keep it as their target above or below it, or over a bar covering its
+// end.
+type targetKeeper interface{ keeps(p Point) nodeID }
 
 // reover finds the element taking the value dragged within the window
 // under the pointer after a frame moved things, as one made under a
@@ -362,7 +383,7 @@ func (d *dragger) release(p Point, canceled bool) bool {
 	e := d.e
 	var target *dropRecord
 	if dr := e.madeDrops(); dr != nil && !canceled {
-		_, target = dr.at(p, func(r *dropRecord) bool { return r.takesValue(a.value) })
+		_, target = d.target(dr, p)
 	}
 	s := d.source(a.src)
 	d.end(a)
