@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"testing"
 	"time"
@@ -348,5 +349,79 @@ func TestListReorderScrollsUnderBars(t *testing.T) {
 	tt.Release(Point{r.X + 10, 400 - 20})
 	if len(moves) != 1 || moves[0][1] <= 8 {
 		t.Errorf("dropped over the bottom bar after scrolling: moves %v", moves)
+	}
+}
+
+// tcDragOut drags row a of a list of four, whose rows DragLabel names
+// label, onto row d, and returns the image as it is dragged, where the
+// pointer is, and the color of the label's box.
+func tcDragOut(t *testing.T, label string) (img *image.RGBA, x, y float32, surface style.Color) {
+	items := []string{"a", "b", "c", "d"}
+	tt := NewTester(func() {
+		List(items, func(s string) string { return s }, func(s string, _ ListRow) {
+			Row().Style(Style{Height: style.Px(40)}).Children(func() { Text(s) })
+		}).Style(Style{Height: style.Px(300), Grow: 0}).
+			DragRows(func(rows []int) any { return items[rows[0]] }).
+			DragLabel(func([]int) string { return label })
+	}, 500, 400)
+	from, to := tcRect(tt, "a"), tcRect(tt, "d")
+	x, y0, y := float32(40), from.Center().Y, to.Center().Y
+	tt.Press(Point{x, y0}, 0)
+	for k := 1; k <= 4; k++ {
+		tt.MoveTo(Point{x, y0 + (y-y0)*float32(k)/4})
+	}
+	t.Cleanup(func() { tt.Release(Point{x, y}) })
+	return tt.Image(), x, y, tt.e.theme.Resolve(style.Palette.Surface)
+}
+
+// A label in a right to left script draws within its box, which is as
+// wide as the text, not at the right of the width it wraps at.
+func TestListDragLabelRTL(t *testing.T) {
+	img, x, y, surface := tcDragOut(t, "قاعدة البيانات")
+	isSurface := func(px int) bool {
+		c := img.RGBAAt(px, int(y)+16)
+		near := func(a, b uint8) bool { return a+6 >= b && b+6 >= a }
+		return near(c.R, surface.R) && near(c.G, surface.G) && near(c.B, surface.B)
+	}
+	right := int(x) + 20
+	for right < 500 && isSurface(right+1) {
+		right++
+	}
+	inked := func(from, to int) bool {
+		for px := from; px < to; px++ {
+			for py := int(y) + 10; py < int(y)+40; py++ {
+				if c := img.RGBAAt(px, py); c.R < 100 && c.G < 100 && c.B < 100 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !inked(int(x)+14, right) {
+		t.Error("no text in the label")
+	}
+	if inked(right+4, 500) {
+		t.Errorf("text right of the label, which ends at %d", right)
+	}
+}
+
+// A label too long for the width of a tooltip stays on one line, cut.
+func TestListDragLabelOneLine(t *testing.T) {
+	img, x, y, surface := tcDragOut(t, "Database rows and a long name going on past the width of a tooltip, which it cuts")
+	near := func(a, b uint8) bool { return a+6 >= b && b+6 >= a }
+	isSurface := func(py int) bool {
+		c := img.RGBAAt(int(x)+16, py)
+		return near(c.R, surface.R) && near(c.G, surface.G) && near(c.B, surface.B)
+	}
+	top := int(y) + 12
+	if !isSurface(top) {
+		t.Fatalf("no label below the pointer: %v", img.RGBAAt(int(x)+16, top))
+	}
+	bottom := top
+	for bottom < 400 && isSurface(bottom+1) {
+		bottom++
+	}
+	if h := bottom - top; h > 30 {
+		t.Errorf("the label is %d DIPs high, more than a line", h)
 	}
 }

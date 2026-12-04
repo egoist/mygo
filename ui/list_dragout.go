@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
+)
 
 // DragRows lets the user drag rows out of the list, to drop them
 // elsewhere, as files into a folder: the rows chosen, when the row
@@ -78,7 +81,10 @@ func (d *outDrag) dragPaint(p *Painter) {
 	e := d.e
 	const padX, padY, radius = 8, 5, 5
 	w := max(min(320, e.width-2*padX), 40)
-	l := p.ShapeText(d.label, Style{FontSize: 12, MaxLines: 1, NoWrap: true}, w)
+	// On one line, aligned to the left of its box, which is as wide as
+	// the text: right to left text would align to the right of the width
+	// it wraps at, outside the box.
+	l := e.text.Layout(text.Params{Text: d.label, Style: shapeStyle(Style{}, e.theme.Font, 12), Width: w, MaxLines: 1, Align: text.Left})
 	lw := min(l.Width, w)
 	r := Rect{d.p.X + 14, d.p.Y + 10, lw + 2*padX, l.Height + 2*padY}
 	if r.X+r.W > e.width {
