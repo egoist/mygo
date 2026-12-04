@@ -112,6 +112,11 @@ type engine struct {
 	// containers it is over, which show their bars, hitScroller where
 	// hitIn finds it.
 	under, hitScroller nodeID
+	// hitOver tells hitIn that the pointer is over the box of a node
+	// inside the one it tests, which takes the pointer though it takes
+	// no press, as a label out of its clickable row's box: the press goes
+	// to the row.
+	hitOver bool
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine
