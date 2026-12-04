@@ -1842,7 +1842,15 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	s.accessHidden = e.accessHidden || e.flags&flagInert != 0 || e.parent != nil && e.parent.st.accessHidden
 	s.accessDisabled = e.accessDisabled || e.parent != nil && e.parent.st.accessDisabled
 	s.activeDescendant = e.activeDescendant.id
-	s.cursor, s.tip = e.cursor, e.tip
+	s.cursor = e.cursor
+	tipped := e.tip
+	if e.tipWhenTruncated {
+		tipped = tipped && e.tl != nil && e.tl.Truncated && !rt.commitHidden
+		if s.tip != tipped {
+			rt.animating = true
+		}
+	}
+	s.tip = tipped
 	s.webView = e.webView
 	s.role, s.focusHighlights = e.role, e.focusHighlights
 	s.input, s.caret, s.takesText, s.noIME, s.softKeys = e.inputFn, e.caret, e.takesText, e.noIME, e.softKeys

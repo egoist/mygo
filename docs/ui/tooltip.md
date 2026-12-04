@@ -48,6 +48,11 @@ it is pressed or clicked.
 
 Text that `MaxLines` or `SingleLine` cuts can show its full text as its
 tip only while it is cut, which `Truncated` reports ([Text](text.md)).
+For an element's own text, `TooltipWhenTruncated` adds that tip directly:
+
+```go
+ui.Text(c, name).MaxLines(1).TooltipWhenTruncated()
+```
 
 The tip takes the theme's `Inverse` and `InverseText` colors, its text and
 background turned over unless the theme sets them (see

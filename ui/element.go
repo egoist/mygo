@@ -623,7 +623,8 @@ type node struct {
 	// says; 0 to find it from the element.
 	orient Orientation
 	// tip marks an element with a tooltip (TooltipBase).
-	tip bool
+	tip              bool
+	tipWhenTruncated bool
 	// highlighted is set on the option of a select the pointer or the
 	// arrows are on, and keepOpen on an item of a menu that leaves the
 	// menu open as it is chosen (KeepOpen). focusHighlights marks an
@@ -2426,6 +2427,18 @@ func (e *node) Bounds() Rect {
 // Text that NoWrap lets overflow, or a clip hides, is not cut; nor is a
 // text input's, or a popup's attached to the element.
 func (e *node) Truncated() bool { return e.hasState() && e.st.truncated }
+
+// TooltipWhenTruncated shows the element's own text as a tooltip only while
+// MaxLines or SingleLine cuts it. It has no effect on an element without text
+// of its own, or on text that fits. The tooltip follows the same delay and
+// focus rules as Tooltip.
+func (e *node) TooltipWhenTruncated() *node {
+	if e.kind != kindText || e.text == "" {
+		return e
+	}
+	e.tipWhenTruncated = true
+	return e.Tooltip(e.text)
+}
 
 // add appends a child.
 func (e *node) add(child *node) {

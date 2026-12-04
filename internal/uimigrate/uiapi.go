@@ -404,6 +404,7 @@ var elementChains = map[string]bool{
 	"TextShadow":           true,
 	"TextStroke":           true,
 	"Tooltip":              true,
+	"TooltipWhenTruncated": true,
 	"Top":                  true,
 	"TopPercent":           true,
 	"TrackLines":           true,

@@ -54,6 +54,12 @@ if t.Truncated() {
 }
 ```
 
+对于元素自身的文本，也可以直接使用 `TooltipWhenTruncated`：
+
+```go
+ui.Text(c, name).MaxLines(1).TooltipWhenTruncated()
+```
+
 `Pretty` 避免段落的最后一行只剩一个词，实现了 CSS 的 `text-wrap: pretty` 至少具备的功能：从前一行挪一个词到末行，并尽量利用这两行的宽度，更前面的行保持不变。这样末行就不止一个词，也不影响段落其余部分。如果前一行没有多余的词，例如只有一个长词，就保持原样。`TextShape.Pretty` 为 `ShapeRichTextWith` 提供相同行为。
 
 `Selectable` 让用户用指针、Shift 和方向键选择文本，并复制它，例如错误消息或要粘贴到别处的标识符。

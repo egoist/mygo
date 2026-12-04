@@ -104,6 +104,12 @@ if t.Truncated() {
 }
 ```
 
+For an element's own text, `TooltipWhenTruncated` does this directly:
+
+```go
+ui.Text(c, name).MaxLines(1).TooltipWhenTruncated()
+```
+
 `Pretty` keeps the last line of each paragraph from holding a single
 word, as CSS's `text-wrap: pretty` does at least: the line before gives it
 a word, wrapped as wide as that leaves the two, and the lines before stay

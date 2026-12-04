@@ -8820,6 +8820,20 @@ func (_handle Element) Tooltip(s string) Element {
 	return wrapElement(_node.Tooltip(s))
 }
 
+// TooltipWhenTruncated shows the element's own text as a tooltip only while
+// MaxLines or SingleLine cuts it. It has no effect on an element without text
+// of its own, or on text that fits. The tooltip follows the same delay and
+// focus rules as Tooltip.
+func (_handle Element) TooltipWhenTruncated() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.TooltipWhenTruncated())
+}
+
 // Top, Right, Bottom and Left place an Absolute element. On an element in
 // its parent's layout, they move it from where the layout put it, as CSS's
 // relative positioning does, without moving its siblings.
