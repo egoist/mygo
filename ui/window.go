@@ -123,6 +123,7 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 		h.direction()
 		e.wake()
 	}
+	conn.Handle = e.handle
 	conn.LocaleChanged = func() {
 		e.setLanguage(h.locale())
 		if fn := e.localeChanged; fn != nil {

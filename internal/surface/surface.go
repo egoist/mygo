@@ -78,6 +78,10 @@ type Conn struct {
 	// Post runs fn on the main thread soon, unless the window has closed;
 	// it is safe from any goroutine.
 	Post func(fn func())
+	// Handle runs fn, on the main thread, as the content runs an event
+	// handler: with its context current, untracked, the writes of its
+	// signals batched (Window.Update); the content sets it.
+	Handle func(fn func())
 	// PostMain runs fn on the main thread soon, whatever window shows,
 	// and reports false once the app has quit, which drops it;
 	// IsMainThread reports whether the caller runs on the main thread.

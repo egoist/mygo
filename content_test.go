@@ -212,6 +212,38 @@ func TestContentInvalidateAndUpdate(t *testing.T) {
 	}
 }
 
+// TestContentUpdateIsAHandler checks that Update runs its function as an
+// event handler of the Content: with the window's context current, which
+// panicked, and its writes batched, so that an effect reading two signals
+// it sets runs once, not once for each.
+func TestContentUpdateIsAHandler(t *testing.T) {
+	x, y := ui.NewSignal(0), ui.NewSignal(0)
+	runs := 0
+	view := func() {
+		ui.Effect(func() {
+			x.Get()
+			y.Get()
+			runs++
+		})
+		ui.Text("x")
+	}
+	w, _, s := contentWindow(t, view)
+	before := runs
+	current := make(chan bool, 1)
+	w.Update(func() {
+		x.Set(1)
+		y.Set(1)
+		current <- ui.Current() != nil
+	})
+	frame(s)
+	if !<-current {
+		t.Error("no context current in Update")
+	}
+	if runs-before != 1 {
+		t.Errorf("the effect ran %d times for one Update", runs-before)
+	}
+}
+
 // TestContentTitleBar checks that native UI gets the room the window
 // controls of a hidden title bar take, and a frame when it changes.
 func TestContentTitleBar(t *testing.T) {

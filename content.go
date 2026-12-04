@@ -170,8 +170,11 @@ func (w *Window) Invalidate() {
 }
 
 // Update runs fn on the main thread, where the window's Content and its
-// signals live, then wakes the Content for its next frame. Goroutines
-// change the signals the interface shows through it:
+// signals live, as the Content runs an event handler: with the window's
+// context current (ui.Current), and the writes of its signals batched, so
+// that what they wake runs once, as fn returns. Then it wakes the Content
+// for its next frame. Goroutines change the signals the interface shows
+// through it:
 //
 //	go func() {
 //		items := load()
@@ -185,7 +188,11 @@ func (w *Window) Invalidate() {
 // sets it in every Update and only its changes lay out and paint.
 func (w *Window) Update(fn func()) {
 	postMain(func() {
-		fn()
+		if c := w.conn; c != nil && c.Handle != nil {
+			c.Handle(fn)
+		} else {
+			fn()
+		}
 		w.contentChanged()
 	})
 }
