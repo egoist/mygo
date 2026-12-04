@@ -415,6 +415,9 @@ func (d *dragger) end(a *valueDrag) {
 	}
 	d.setOver(0, a.value)
 	if dr := e.madeDrops(); dr != nil {
+		// The system's drag over the window, which this one is, ends with
+		// it, and so does its scrolling.
+		dr.stopEdge()
 		dr.clearData()
 	}
 	if s := d.source(a.src); s != nil && s.dragging != nil {

@@ -216,6 +216,76 @@ func TestNativeDragEdgeScrollSameWindow(t *testing.T) {
 	}
 }
 
+// The system's drag over its own window scrolls it near an edge, over
+// what takes none of it too, and stops away from the edge, as it leaves,
+// at the end of the content and as Escape gives the drag up.
+func TestNativeDragEdgeScrollStops(t *testing.T) {
+	s := NewScrollState()
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill, Gap: 0, Padding: style.Pad(0)}).Children(func() {
+			Box().Style(Style{Width: style.Px(200), Height: style.Px(40), NoShrink: true}).Drag("payload").DragData(transfer.TextData("payload"))
+			// It takes pictures, not the text dragged.
+			Box().Style(Style{Width: style.Px(200), Height: style.Px(1000), NoShrink: true}).
+				OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.PNG}}, func(transfer.Drop) {})
+		})
+	}, 200, 200)
+	tcBeginDataDrag(tt)
+	if tt.DataDrag() == nil {
+		t.Fatal("no drag of data")
+	}
+	s.ScrollTo(0, 200)
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != 200 {
+		t.Fatalf("the source scrolled to %v without the drag over it", s.Y())
+	}
+	d := &platform.DataDragEvent{Offer: transfer.Offer{Formats: []transfer.Format{transfer.Text}, Operations: transfer.Copy}}
+	tcDataEvent(tt, platform.DataDragOver, Point{50, 1}, d)
+	tt.Advance(16 * time.Millisecond)
+	if s.Y() >= 200 {
+		t.Fatal("near the top it did not scroll up")
+	}
+	// edging says it scrolls for the drag a step a frame.
+	edging := func() bool { dr := tt.e.madeDrops(); return dr != nil && dr.scrolling != nil }
+	for _, ev := range []platform.SurfaceEvent{
+		{Kind: platform.DataDragOver, X: 50, Y: 100, Drag: d},
+		{Kind: platform.DataDragLeave},
+	} {
+		tt.send(ev)
+		y := s.Y()
+		tt.Advance(100 * time.Millisecond)
+		if s.Y() != y || edging() {
+			t.Fatalf("event %v: it scrolled on from %v to %v", ev.Kind, y, s.Y())
+		}
+	}
+	// Leaving from an edge, the source's drag going on.
+	tcDataEvent(tt, platform.DataDragOver, Point{50, 199}, d)
+	tt.Advance(16 * time.Millisecond)
+	tt.send(platform.SurfaceEvent{Kind: platform.DataDragLeave})
+	y := s.Y()
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != y || tt.DataDrag() == nil || edging() {
+		t.Fatalf("leaving from the edge: it scrolled from %v to %v", y, s.Y())
+	}
+	// At the end, it settles.
+	tcDataEvent(tt, platform.DataDragOver, Point{50, 199}, d)
+	for range 200 {
+		tt.Frame()
+	}
+	y = s.Y()
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != y || edging() {
+		t.Fatalf("at the end it scrolled on from %v to %v", y, s.Y())
+	}
+	// Escape gives the drag up, and its scrolling.
+	tcDataEvent(tt, platform.DataDragOver, Point{50, 1}, d)
+	tt.Key(0, KeyEscape)
+	y = s.Y()
+	tt.Advance(100 * time.Millisecond)
+	if s.Y() != y || tt.DataDrag() != nil || edging() {
+		t.Fatalf("after Escape it scrolled from %v to %v", y, s.Y())
+	}
+}
+
 // An element taking data refuses formats and operations it does not take,
 // takes none while disabled, and data that fails to read drops nothing.
 func TestNativeDestinationRejectsMismatchDisabledAndFailedData(t *testing.T) {
