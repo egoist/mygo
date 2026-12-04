@@ -374,6 +374,9 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32) (float32, float32)
 			continue
 		}
 		cw, ch := e.measure(c, iw, ih)
+		if w, h, ok := stretchedRatio(s, cs, iw, ih); ok {
+			cw, ch = w, h
+		}
 		if row && !wrap {
 			cw, ch = e.floored(c, cs, cw, ch, iw, ih)
 		}
@@ -641,6 +644,38 @@ type flexLine struct {
 	base       float32
 }
 
+// stretchedRatio returns the size of cs's element, a child of a column of
+// style s whose content box is iw×ih, where it has an aspect ratio and
+// neither side set, and the column stretches it across: as wide as the
+// column but for its margins, its height following, as CSS's. ok is false
+// for any other, and in a row, where its width follows its height.
+func stretchedRatio(s, cs *Style, iw, ih float32) (w, h float32, ok bool) {
+	ar := cs.AspectRatio
+	if ar <= 0 || iw >= inf || s.Direction == style.Horizontal || s.Wrap || s.WrapReverse {
+		return 0, 0, false
+	}
+	align := cs.AlignSelf
+	if align == 0 {
+		align = s.Align
+	}
+	if align != 0 && align != style.Stretch {
+		return 0, 0, false
+	}
+	if _, set := cs.Width.Resolve(iw); set {
+		return 0, 0, false
+	}
+	if _, set := cs.Height.Resolve(ih); set {
+		return 0, 0, false
+	}
+	ml, mr := cs.Margin.Left, cs.Margin.Right
+	if style.IsAutoMargin(ml) || style.IsAutoMargin(mr) {
+		// Automatic margins across place it rather than stretch it.
+		return 0, 0, false
+	}
+	w = clampSize(max(iw-ml-mr, 0), cs.MinWidth, cs.MaxWidth, iw)
+	return w, clampSize(w/ar, cs.MinHeight, cs.MaxHeight, ih), true
+}
+
 // spread returns where the first of n things goes in room free, and the
 // room between them, as a places them.
 func spread(a style.Align, free float32, n int) (start, between float32) {
@@ -730,6 +765,9 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			continue
 		}
 		cw, ch := e.measure(c, mw, mh)
+		if w, h, ok := stretchedRatio(s, cs, mw, mh); ok {
+			cw, ch = w, h
+		}
 		if row && !wrap {
 			cw, ch = e.floored(c, cs, cw, ch, mw, mh)
 		}

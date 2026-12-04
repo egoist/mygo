@@ -189,6 +189,33 @@ func TestLayoutAspectRatio(t *testing.T) {
 
 func s160() sty.Length { return 160 }
 
+// An element with an aspect ratio and neither side set that a column
+// stretches across takes the column's width, its height following, as
+// CSS's: a card's square cover over its name, in a column or a grid's
+// cell. A row doesn't stretch it: its width follows its height.
+func TestLayoutAspectRatioStretched(t *testing.T) {
+	b, _ := boxesOf(t, func() {
+		Column().Style(Style{Width: 200}).Children(func() {
+			cellBox("square", Style{AspectRatio: 1})
+			cellBox("inset", Style{AspectRatio: 2, Margin: sty.Pad(0, 20)})
+			cellBox("start", Style{AspectRatio: 1, AlignSelf: sty.Start})
+		})
+		Box().Style(Style{Width: 400, GapX: 20, Columns: sty.Repeat(2, sty.Fr(1))}).Children(func() {
+			Column().Children(func() {
+				cellBox("card", Style{AspectRatio: 1})
+				cellBox("name", Style{Height: 10})
+			})
+		})
+	}, 500, 900, "square", "inset", "start", "card", "name")
+	checkBoxes(t, b, map[string]Rect{
+		"square": {0, 0, 200, 200},
+		"inset":  {20, 200, 160, 80},
+		"start":  {0, 280, 0, 0},
+		"card":   {0, 280, 190, 190},
+		"name":   {0, 470, 190, 10},
+	})
+}
+
 // Logical padding, Start and End take the start of the lines: the left,
 // or the right right to left.
 func TestLayoutLogicalEdges(t *testing.T) {

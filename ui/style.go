@@ -63,7 +63,8 @@ type Style struct {
 	yieldGrow uint8
 	// AspectRatio makes the element's height its width divided by it, or
 	// its width its height times it when only the height is known, as
-	// CSS's aspect-ratio: 16.0 / 9 for a video.
+	// CSS's aspect-ratio: 16.0 / 9 for a video. With neither set, a column
+	// that stretches it gives it its width: a card's square cover.
 	AspectRatio float32
 	// Align places the children across the direction (Stretch by
 	// default), Justify along it; AlignSelf places the element in its
