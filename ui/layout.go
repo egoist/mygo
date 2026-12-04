@@ -432,6 +432,11 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (fl
 			if a := cs.AlignSelf; a == style.Baseline || a == 0 && s.Align == style.Baseline {
 				// Its baseline, laid out to find it, lines up with the
 				// others'.
+				if cn := e.n(c); cn.laid && (cn.w != cw || cn.h != ch) {
+					// At another size than its row gave it: the row lays
+					// out again to give it back.
+					e.relaid(id)
+				}
 				e.arrange(c, cw, ch)
 				b, ok := e.baselineOf(c)
 				if !ok {
@@ -555,6 +560,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		return
 	}
 	e.stats.Arranged++
+	outer := e.arranging
+	e.arranging = id
+	defer func() { e.arranging = outer }()
 	if n.flags&flagVirtual != 0 {
 		n.dirty &^= dirtyWindow
 		e.ext[id].virt.layout(true)
@@ -1385,6 +1393,26 @@ func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
 // outOfFlow reports whether the style takes its element out of its
 // parent's flow: Absolute, or attached.
 func (s *Style) outOfFlow() bool { return s.Position == style.Absolute || s.Attach != 0 }
+
+// relaid marks id, a row whose children measuring it laid out at sizes
+// other than those it gives them, to lay out again, and the nodes around
+// it up to the one arranging them, or the virtual container placing them,
+// which arranges them after measuring them: the row, though its size
+// stays, gives its children theirs back. The nodes around the one
+// arranging, laid out already, are left alone.
+func (e *engine) relaid(id nodeID) {
+	n := e.n(id)
+	n.dirty |= dirtyLayout
+	for p := n.parent; p != 0 && p != e.arranging; p = e.n(p).parent {
+		pn := e.n(p)
+		if pn.flags&flagVirtual != 0 {
+			break
+		}
+		if pn.kind != kindGroup {
+			pn.dirty |= dirtyLayout << 16
+		}
+	}
+}
 
 // baselineOf returns how far below the top of id, as laid out, its first
 // baseline is, as CSS's: that of its first line of text, or of its first
