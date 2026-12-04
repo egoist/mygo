@@ -84,7 +84,7 @@ func (l *ListElement[T, K]) dragPointer(i int, ev PointerEvent) {
 				if d.add && !l.ch.set.PeekHas(l.ch.key(d.from)) {
 					l.ch.set.Add(l.ch.key(d.from))
 				}
-				l.ch.pivot, l.ch.span = d.from, 0
+				l.ch.setPivot(d.from)
 			}
 		}
 		d.at = ev.Window
@@ -112,7 +112,7 @@ func (l *ListElement[T, K]) dragTo(y float32) {
 		return
 	}
 	ch := l.ch
-	n, s, p := ch.count(), ch.set, ch.pivot
+	n, s, p := ch.count(), ch.set, ch.pivotAt()
 	if p < 0 || p >= n {
 		return
 	}

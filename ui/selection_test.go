@@ -351,3 +351,60 @@ func TestPressedInsideLeavesThePress(t *testing.T) {
 		t.Fatalf("a press elsewhere counted: %v", pressed)
 	}
 }
+
+func TestListChoiceOfSeveralFollowsItsItems(t *testing.T) {
+	items := NewSignalFunc([]string{"a", "b", "c", "d", "e", "f", "g", "h"}, nil)
+	set := NewSet[string]()
+	tt := NewTester(func() {
+		List(items, func(s string) string { return s }, func(s string, r ListRow) { Text(s) }).
+			RowHeight(30).SelectMany(set).RowLabel(func(s string) string { return s })
+	}, 300, 400)
+	tt.Click("c")
+	clickWith(tt, "e", Shift)
+	sbChosen(t, set, "c", "d", "e")
+	items.Set(append([]string{"x", "y"}, items.Peek()...))
+	tt.Frame()
+	// Shift goes on from where it was, at c, the keys from e.
+	tt.Key(Shift, KeyDown)
+	sbChosen(t, set, "c", "d", "e", "f")
+	var shown []string
+	for _, n := range tt.Access().Nodes {
+		if n.Role == platform.RoleListItem && n.States&platform.AccessSelected != 0 {
+			shown = append(shown, n.Label)
+		}
+	}
+	if !slices.Equal(shown, []string{"c", "d", "e", "f"}) {
+		t.Errorf("the rows shown chosen are %q", shown)
+	}
+}
+
+// TestListKeepOffset sorts a keyed list again under its place: the list
+// goes along with the item at its top, as the choice and the row Shift
+// chooses from follow their items.
+func TestListKeepOffset(t *testing.T) {
+	ids := make([]int, 200)
+	for i := range ids {
+		ids[i] = 1000 + i
+	}
+	items := NewSignalFunc(ids, nil)
+	set := NewSet[int]()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, func(id int, r ListRow) { Textf("Item %d", id) }).RowHeight(30).SelectMany(set)
+	}, 300, 400)
+	l.ScrollTo(100, style.Start)
+	tt.Frame()
+	tt.Click("Item 1102")
+	sbChosen(t, set, 1102)
+	first, _ := l.Visible()
+	rev := slices.Clone(ids)
+	slices.Reverse(rev)
+	items.Set(rev)
+	tt.Frame()
+	if f, _ := l.Visible(); f != len(ids)-1-first {
+		t.Errorf("sorted again, the first row in view is %d, not %d", f, len(ids)-1-first)
+	}
+	// Shift chooses from item 1102, now at row 97, to item 1099.
+	clickWith(tt, "Item 1099", Shift)
+	sbChosen(t, set, 1099, 1100, 1101, 1102)
+}

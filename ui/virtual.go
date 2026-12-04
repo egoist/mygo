@@ -1018,8 +1018,11 @@ type choice[K comparable] struct {
 	at    int
 	atKey K
 	ok    bool
-	// pivot is the item Shift chooses from, span how far it last chose.
+	// pivot is the item Shift chooses from, of key pivotKey, which it
+	// follows; span how far it last chose.
 	pivot, span int
+	pivotKey    K
+	pivoted     bool
 	// keepOnMenu leaves the items chosen as they are for a right-click
 	// (MenuKeepsSelection).
 	keepOnMenu bool
@@ -1080,11 +1083,39 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 		ch.sel.Set(k)
 	}
 	if pivot {
-		ch.pivot, ch.span = i, 0
+		ch.setPivot(i)
 	}
 	if ch.show != nil {
 		ch.show(i)
 	}
+}
+
+// setPivot makes item i the one Shift chooses from.
+func (ch *choice[K]) setPivot(i int) {
+	ch.pivot, ch.pivotKey, ch.pivoted, ch.span = i, ch.key(i), true, 0
+}
+
+// pivotAt returns where the item Shift chooses from is now, looking for
+// its key near where it was when the items changed, or -1 when it is no
+// longer there.
+func (ch *choice[K]) pivotAt() int {
+	n, p := ch.count(), ch.pivot
+	if !ch.pivoted || p < 0 || p < n && ch.key(p) == ch.pivotKey {
+		return p
+	}
+	from := min(p, n-1)
+	for d := 0; from-d >= 0 || from+d < n; d++ {
+		if j := from + d; j < n && ch.key(j) == ch.pivotKey {
+			ch.pivot = j
+			return j
+		}
+		if j := from - d; d > 0 && j >= 0 && ch.key(j) == ch.pivotKey {
+			ch.pivot = j
+			return j
+		}
+	}
+	ch.pivot = -1
+	return -1
 }
 
 // choose makes item i the choice, alone.
@@ -1112,7 +1143,7 @@ func (ch *choice[K]) toggle(i int) {
 // unless keep.
 func (ch *choice[K]) extend(i int, keep bool) {
 	n, s := ch.count(), ch.set
-	p := ch.pivot
+	p := ch.pivotAt()
 	if p < 0 || p >= n {
 		ch.choose(i)
 		return
