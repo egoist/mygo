@@ -687,6 +687,7 @@ func TestBuildResources(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
+	t.Parallel()
 	dir := testModule(t, map[string]string{
 		"main.go":                                "package main\n\nimport \"github.com/egoist/mygo\"\n\nfunc main() { mygo.App.Run() }\n",
 		"mygo.json":                              `{"name": "Res App", "resources": ["extra.txt"], "resourcesExclude": ["**/*.psd"]}`,

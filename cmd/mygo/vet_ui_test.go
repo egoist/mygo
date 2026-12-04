@@ -13,6 +13,9 @@ func TestVetUIJSON(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
+	// Compiling the vetted packages is the slow part, and the test touches
+	// no shared state, so it runs beside the other compile-bound tests.
+	t.Parallel()
 	const badPrintf = "package lib\nimport \"fmt\"\nfunc F() { fmt.Printf(\"%d\", \"text\") }\n"
 	const selfAssignment = "func G(x int) { x = x }\n"
 	for _, tc := range []struct {
@@ -120,6 +123,7 @@ func TestVetUICgo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
+	t.Parallel()
 	if out, err := exec.Command("go", "env", "CGO_ENABLED", "CC").Output(); err != nil {
 		t.Fatal(err)
 	} else if env := strings.Fields(string(out)); len(env) < 2 || env[0] != "1" {
@@ -165,6 +169,7 @@ func TestVetUIPGO(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
+	t.Parallel()
 	dir := testModule(t, map[string]string{
 		"main.go":      "package main\n\nimport \"github.com/egoist/mygo/ui\"\n\nvar saved ui.Element\n\nfunc main() { _ = saved }\n",
 		"default.pgo":  "",                                                  // an empty profile is a valid one
