@@ -58,7 +58,8 @@ func (r TreeRow) Depth() int { return r.t.depth() }
 // reading it follows it.
 func (r TreeRow) Expanded() bool { return r.t.open() }
 
-// HasChildren reports whether the item has children.
+// HasChildren reports whether the item has children, or may, as an empty
+// folder: whether children gave it a slice that is not nil.
 func (r TreeRow) HasChildren() bool { return r.t.hasChildren() }
 
 // Toggle shows the item's children, or hides them.
@@ -127,8 +128,8 @@ func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], 
 		walk = func(items []T, depth int32) {
 			for p, it := range items {
 				kids := children(it)
-				out = append(out, treeEntry[T]{item: it, depth: depth, pos: int32(p), size: int32(len(items)), kids: len(kids) > 0})
-				if len(kids) > 0 && open.Has(key(it)) {
+				out = append(out, treeEntry[T]{item: it, depth: depth, pos: int32(p), size: int32(len(items)), kids: kids != nil})
+				if kids != nil && open.Has(key(it)) {
 					walk(kids, depth+1)
 				}
 			}
@@ -259,7 +260,7 @@ func (t *treeModel[T, K]) setOpen(item T, open, all bool) {
 		var walk func(items []T)
 		walk = func(items []T) {
 			for _, it := range items {
-				if kids := t.children(it); len(kids) > 0 {
+				if kids := t.children(it); kids != nil {
 					set.Set(t.key(it), open)
 					walk(kids)
 				}
@@ -310,7 +311,10 @@ func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
 	case k.Key == KeyRight && en.kids && (!open.PeekHas(k0) || all):
 		t.setOpen(en.item, true, all)
 	case k.Key == KeyRight && en.kids:
-		l.ch.choose(i + 1)
+		// To the first child, unless the item, open, has none.
+		if i+1 < len(l.items) && l.items[i+1].depth > en.depth {
+			l.ch.choose(i + 1)
+		}
 	case k.Key == KeyLeft && en.kids && (open.PeekHas(k0) || all):
 		t.setOpen(en.item, false, all)
 	case k.Key == KeyLeft:
@@ -334,7 +338,9 @@ type TreeElement[T any, K comparable] struct {
 // of an item, those of an item expanded showing under it, indented. It is
 // a List of the items that show, keyed by key, so only those in view are
 // made: trees of a million items are as fast as small ones. row makes the
-// content of an item's row, after the arrow that expands it.
+// content of an item's row, after the arrow that expands it. An item
+// whose children are nil has no arrow; one whose children are none but
+// not nil, as an empty folder, has one.
 //
 // While the tree has the focus, Up and Down choose the items around, Home
 // and End the first and the last, Right expands the item chosen or goes

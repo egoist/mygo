@@ -203,7 +203,8 @@ func TestTreeKeys(t *testing.T) {
 
 // TestOutlinePrefix leaves the start of a tree's rows to the app: its
 // arrow opens and closes the item, at the depth it says, and the tree adds
-// no indentation or arrow of its own.
+// no indentation or arrow of its own; an empty folder, whose children are
+// none but not nil, has an arrow too.
 func TestOutlinePrefix(t *testing.T) {
 	open := NewSet[string]()
 	tt := NewTester(func() {
@@ -241,5 +242,15 @@ func TestOutlinePrefix(t *testing.T) {
 	}
 	if open.PeekHas("src") || tt.HasText("main.go") {
 		t.Fatal("a second click on the arrow left src open")
+	}
+	// Assistive technology opens and closes it as before.
+	n := accessNode(t, accessOn(tt), RoleTreeItem, "docs")
+	if n.Level != 1 || n.States&platform.AccessExpandable == 0 {
+		t.Errorf("docs: %+v", n)
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: platform.AccessExpand})
+	tt.Frame()
+	if !open.PeekHas("docs") {
+		t.Error("expanding docs for assistive technology")
 	}
 }

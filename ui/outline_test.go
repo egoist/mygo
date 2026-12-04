@@ -110,7 +110,7 @@ func TestTreeExpandAll(t *testing.T) {
 		{"src", 1, platform.AccessExpandable | platform.AccessExpanded},
 		{"ui", 2, platform.AccessExpandable | platform.AccessExpanded},
 		{"list.go", 3, 0},
-		{"docs", 1, 0},
+		{"docs", 1, platform.AccessExpandable},
 		{"README.md", 1, 0},
 	} {
 		n := accessNode(t, tree, RoleTreeItem, want.name)
