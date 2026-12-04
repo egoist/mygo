@@ -363,3 +363,46 @@ func TestDragSelectScrollsAboveBar(t *testing.T) {
 	}
 	tt.Release(Point{p.X, 300 - 84 - 8})
 }
+
+// In a list with DragSelect, and a table choosing cells, a press on a row
+// or a cell not chosen chooses it as the pointer goes down; a press on one
+// chosen waits for the release, which keeps a drag of the choice.
+func TestPressChoosesInDragAndCellLists(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	p := sbAt(t, tt, "Row 3")
+	tt.Press(p, 0)
+	sbChosen(t, set, 3)
+	tt.Release(p)
+	sbChosen(t, set, 3)
+	p5 := sbAt(t, tt, "Row 5")
+	tt.Press(p5, Cmd)
+	sbChosen(t, set, 3, 5)
+	tt.HoldModifiers(Cmd)
+	tt.Release(p5)
+	tt.HoldModifiers(0)
+	sbChosen(t, set, 3, 5)
+	tt.Press(p, 0)
+	if got := chosenKeys(set); !slices.Equal(got, []int{3, 5}) {
+		t.Fatalf("DragSelect: a press on chosen Row 3 changed the choice before the release: %v", got)
+	}
+	tt.Release(p)
+	sbChosen(t, set, 3)
+	// A drag from a row chosen among others chooses from it, alone.
+	tt.Press(p5, Cmd)
+	tt.HoldModifiers(Cmd)
+	tt.Release(p5)
+	tt.HoldModifiers(0)
+	tt.Press(p, 0)
+	p4 := sbAt(t, tt, "Row 4")
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	tt.MoveTo(p4)
+	sbChosen(t, set, 3, 4)
+	tt.Release(p4)
+	sbChosen(t, set, 3, 4)
+
+	s := cellTable(8, 3, 0, nil)
+	c := textBox(s.tt, "r4c2").Center()
+	s.tt.Press(c, 0)
+	s.want(t, "CellSelect: press on r4c2", []int{4}, ColumnRange{Cursor: "B", Anchor: "B"}, []string{"B"})
+	s.tt.Release(c)
+}

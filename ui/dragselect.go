@@ -78,6 +78,12 @@ func (l *ListElement[T, K]) dragPointer(i int, ev PointerEvent) {
 				return
 			}
 			d.on = true
+			if l.held {
+				// The press on a row chosen waited for the release: the
+				// drag goes from it, alone.
+				l.held = false
+				l.ch.choose(d.from)
+			}
 			if !d.extend {
 				// The press chose the row, or toggled it with Cmd: the
 				// drag goes from it, chosen.

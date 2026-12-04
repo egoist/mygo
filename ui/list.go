@@ -268,8 +268,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		if l.v.header != nil && l.v.header(r.i) {
 			return
 		}
-		if (l.reorder != nil || l.out != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
-			// Dragging the rows chosen keeps them.
+		if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
+			// Dragging the rows chosen keeps them; a click on one of them
+			// chooses it alone as the pointer goes up.
 			l.held = true
 			return
 		}
