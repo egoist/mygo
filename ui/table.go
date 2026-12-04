@@ -550,6 +550,8 @@ func (tb *TableElement[T, K]) Select(sel *Signal[K]) *TableElement[T, K] {
 // does.
 func (tb *TableElement[T, K]) SelectMany(set *Set[K]) *TableElement[T, K] {
 	tb.Rows.SelectMany(set)
+	// Assistive technology reads the table as choosing several rows.
+	tb.c.e.x(tb.id).states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return tb
 }
 

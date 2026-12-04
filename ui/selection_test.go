@@ -431,3 +431,24 @@ func TestListTypeToChooseLeavesShortcuts(t *testing.T) {
 		t.Errorf("typed %q", l.ch.typed)
 	}
 }
+
+func TestTableChoosesSeveral(t *testing.T) {
+	set := NewSet[int]()
+	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
+	tt := NewTester(func() {
+		Table(ints(50), self, cols, func(row, col int) {
+			if col == 0 {
+				Textf("File %d", row)
+			} else {
+				Textf("%d KB", row)
+			}
+		}).SelectMany(set)
+	}, 400, 400)
+	tt.Click("File 1")
+	clickWith(tt, "File 3", Shift)
+	clickWith(tt, "File 6", Cmd)
+	sbChosen(t, set, 1, 2, 3, 6)
+	if n := accessNode(t, tt.Access(), platform.RoleTable, ""); n.States&platform.AccessMultiselectable == 0 {
+		t.Errorf("the table: %+v", n)
+	}
+}
