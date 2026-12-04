@@ -24,8 +24,9 @@ type Tester struct {
 	h    *testHost
 	now  time.Time
 	from int
-	// writesFrom is the first of ownedWrites that are this Tester's.
-	writesFrom int
+	// writesFrom is the first of ownedWrites that are this Tester's, and
+	// staticFrom of staticEffects.
+	writesFrom, staticFrom int
 	// held are the modifier keys held for the pointer's events
 	// (HoldModifiers).
 	held Modifiers
@@ -170,13 +171,16 @@ func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func
 }
 
 // untrackedReads are the reads reported (UntrackedRead) while Testers
-// ran, and ownedWrites the writes reported (WriteInOwnedScope).
-var untrackedReads, ownedWrites []string
+// ran, ownedWrites the writes reported (WriteInOwnedScope), and
+// staticEffects the Watches and Effects that read nothing
+// (reportStatic).
+var untrackedReads, ownedWrites, staticEffects []string
 
 // watchGraph has the graph report to the Testers.
 func watchGraph() {
 	reactive.UntrackedRead = reportUntracked
 	reactive.WriteInOwnedScope = reportOwnedWrite
+	reportStatic = reportStaticEffect
 }
 
 // NewTester makes view in a window of width×height DIPs, and lays out and
@@ -197,7 +201,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		e.enableTouch()
 	}
 	e.setSize(width, height, e.scale)
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites)}
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects)}
 	h.clock = t.now
 	e.mount(view)
 	t.Frame()
@@ -208,6 +212,14 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 func reportUntracked() {
 	if at := untrackedAt(); at != "" {
 		untrackedReads = append(untrackedReads, at)
+	}
+}
+
+// reportStaticEffect notes where a Watch or Effect was made whose first
+// run read no signal.
+func reportStaticEffect(string) {
+	if at := untrackedAt(); at != "" {
+		staticEffects = append(staticEffects, at)
 	}
 }
 
@@ -248,7 +260,19 @@ func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 // (Signal.OwnedWrite for the few that do not).
 func (t *Tester) OwnedWrites() []string { return ownedWrites[t.writesFrom:] }
 
-// Frame lays out and paints a frame, after running what was posted.
+// StaticEffects returns where the view made a Watch or an Effect whose
+// first run read no signal, since the Tester was made: it depends on
+// nothing, so it never runs again. It is what a compute that returns
+// early on a plain Go value before reading any signal does
+// (if !dragging { return }; x := pos.Get()).
+func (t *Tester) StaticEffects() []string { return staticEffects[t.staticFrom:] }
+
+// Frame runs what was posted, moves the clock on by 16 ms, runs the
+// timers due by then, and lays out and paints a frame. Every step of a
+// Tester that sends input or changes the window (Click, MoveTo, Press,
+// Release, Key, Type, Resize…) ends with one, so each moves the clock
+// on by 16 ms: a drag of five moves takes 80 ms, which a velocity
+// measured from it reflects.
 func (t *Tester) Frame() {
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
@@ -265,8 +289,8 @@ func (t *Tester) Frame() {
 }
 
 // Advance moves the Tester's clock on by d, running what was due by then,
-// and makes a frame: the way to wait in tests, which never wait on the
-// wall clock.
+// and makes a frame, which moves it on by 16 ms more (Frame): the way to
+// wait in tests, which never wait on the wall clock.
 func (t *Tester) Advance(d time.Duration) {
 	t.now = t.now.Add(d)
 	t.Frame()
@@ -286,10 +310,27 @@ func (t *Tester) Stats() Stats {
 	return s
 }
 
-// find returns the first node, in tree order, whose label or text is s.
+// find returns the first node whose label or text is s, as findAll
+// orders them.
 func (t *Tester) find(s string) nodeID {
-	e := t.e
 	var found nodeID
+	t.walkLabeled(s, func(id nodeID) bool { found = id; return true })
+	return found
+}
+
+// findAll returns the nodes whose label or text is s: those of the
+// layers on top first, each in tree order.
+func (t *Tester) findAll(s string) []nodeID {
+	var out []nodeID
+	t.walkLabeled(s, func(id nodeID) bool { out = append(out, id); return false })
+	return out
+}
+
+// walkLabeled calls fn with each node shown whose label or text is s,
+// those of the layers on top first, each in tree order, until fn
+// returns true.
+func (t *Tester) walkLabeled(s string, fn func(nodeID) bool) {
+	e := t.e
 	var walk func(nodeID) bool
 	walk = func(id nodeID) bool {
 		n := e.n(id)
@@ -297,8 +338,9 @@ func (t *Tester) find(s string) nodeID {
 			return false
 		}
 		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s {
-			found = id
-			return true
+			if fn(id) {
+				return true
+			}
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
 			if walk(c) {
@@ -310,30 +352,86 @@ func (t *Tester) find(s string) nodeID {
 	// The layers on top first: what shows above is what a user reaches.
 	for i := len(e.layers) - 1; i >= 0; i-- {
 		if walk(e.layers[i].root) {
-			return found
+			return
 		}
 	}
 	walk(e.root)
-	return found
 }
 
-// Find returns the box of the element labeled or showing s.
+// Find returns the box of the element labeled or showing s, in the
+// window's DIPs, as it shows: moved, scaled and turned by the poses and
+// transitions of it and its ancestors (a Draggable's offset, an Enter
+// on its way), as Element.Bounds has it. With several, it is the first
+// of the layers on top (a dialog, a toast), else the first in tree
+// order.
 func (t *Tester) Find(s string) (Rect, bool) {
 	id := t.find(s)
 	if id == 0 {
 		return Rect{}, false
 	}
-	return t.e.windowRect(t.e.absRect(id)), true
+	return t.e.windowRect(t.e.shownBox(id)), true
 }
 
-// Click clicks the middle of the element labeled or showing s.
+// Click clicks the middle of the element labeled or showing s, as it
+// shows (Find). Of several, it clicks the one a user means: the first,
+// in Find's order, that takes clicks (a button, a row with OnClick, a
+// field, or what is inside one, as a button's text) and that a click at
+// its middle reaches, nothing covering it; else the first that takes no
+// clicks and that nothing taking clicks covers, as a text. So a button
+// is clicked rather than a toast showing the same words. It returns an
+// error, sending nothing, when no element shows s or every one is
+// covered; ClickAt clicks a point whatever is there.
 func (t *Tester) Click(s string) error {
-	r, ok := t.Find(s)
-	if !ok {
-		return fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	id, err := t.clickTarget(s)
+	if err != nil {
+		return err
 	}
-	t.ClickAt(r.Center())
+	t.ClickAt(t.e.windowRect(t.e.shownBox(id)).Center())
 	return nil
+}
+
+// clickTarget returns the element Click clicks for s.
+func (t *Tester) clickTarget(s string) (nodeID, error) {
+	e := t.e
+	ids := t.findAll(s)
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	}
+	var plain nodeID
+	for _, id := range ids {
+		r := e.shownBox(id)
+		if r.W <= 0 || r.H <= 0 {
+			continue
+		}
+		h := e.hit(r.Center())
+		e.hitScroller = 0
+		want, got := e.pressTarget(id), e.pressTarget(h)
+		if e.n(id).kind == kindRun && h != 0 && h == e.paraOf(e.n(id).parent) {
+			// A run of a RichText: its paragraph takes the press, for it.
+			got = want
+		}
+		if want != 0 && got == want {
+			return id, nil
+		}
+		if want == 0 && got == 0 && plain == 0 {
+			plain = id
+		}
+	}
+	if plain != 0 {
+		return plain, nil
+	}
+	return 0, fmt.Errorf("ui: no element labeled %q takes a click at its middle: another covers it, or it has no size", s)
+}
+
+// pressTarget returns what a press on id goes to: the innermost of it
+// and its ancestors that takes presses or the focus, 0 for none.
+func (e *engine) pressTarget(id nodeID) nodeID {
+	for ; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&(flagClickable|flagFocusable|flagTextInput) != 0 {
+			return id
+		}
+	}
+	return 0
 }
 
 // ClickAt presses and releases the pointer at p.
@@ -564,10 +662,25 @@ func (t *Tester) Texts() []string {
 	return out
 }
 
-// HasText reports whether the window shows s.
+// HasText reports whether the window shows a text that is s, whole: a
+// Text, or a RichText's paragraph, as Texts lists them. A whole match
+// keeps a test that something is gone sound: "page /a" is not shown
+// while "page /a/b" is. HasTextContaining matches part of a text.
 func (t *Tester) HasText(s string) bool {
 	for _, x := range t.Texts() {
 		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// HasTextContaining reports whether the window shows a text containing
+// s: a word of a sentence, or a number in a label ("3 items" in
+// "Deleted 3 items"). It is what HasText was before MyGo 1.0.
+func (t *Tester) HasTextContaining(s string) bool {
+	for _, x := range t.Texts() {
+		if strings.Contains(x, s) {
 			return true
 		}
 	}

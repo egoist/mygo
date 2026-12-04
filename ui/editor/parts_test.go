@@ -636,6 +636,8 @@ func TestCodeEditorHoverInteractive(t *testing.T) {
 	y := float32(ed.view.heights.geometry(2).rows-ed.scrollY) + ed.view.lineHeight/2
 	tt.Move(ed.textX+80, y)
 	tt.Advance(time.Hour)
+	// Where it rests, its Enter over.
+	tt.Advance(time.Second)
 	r, ok := tt.Find("func bar() int")
 	if !ok {
 		t.Fatalf("no hover: %q", tt.Texts())

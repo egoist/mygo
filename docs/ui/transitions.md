@@ -142,6 +142,23 @@ rendered while animating to `Exit`, taking no layout room, no pointer or
 keyboard input, and hidden from assistive technology; a `Dialog`'s
 backdrop fades automatically with its panel.
 
+The layout of what leaves:
+
+- **It takes no room.** As it starts leaving, its siblings are laid out
+  as if it were gone, at once: they move into its place in that frame (or
+  glide there, if their `Transition` animates `Position`), while it is
+  painted where it was laid out last, over or under them, as its `Exit`
+  takes it. A list whose leaving row should push the others as it goes
+  gives that row `Collapse` in its `Exit`, which hands its room back over
+  the animation instead.
+- **Only what has an `Exit` and a `Transition` lingers.** An element
+  without them goes in the frame it is removed (what is inside a leaving
+  element goes with it, as it shows).
+- **`ChildExit` applies only to children that have an `Exit`.** It
+  replaces the `Exit` they leave to, not whether they leave animated: a
+  child without an `Exit` and a `Transition` goes at once under a
+  `ChildExit` as elsewhere.
+
 - `Style.Collapse` in an `Enter` or `Exit` takes the element's room away
   along its parent's direction, its content clipped rather than laid out
   smaller, so it grows in and collapses out, moving its siblings; as a

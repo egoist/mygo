@@ -63,7 +63,7 @@ mygo install-skills [dir]
 
 ## mygo vet
 
-`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间、视图主体中、`Effect` 中或从 goroutine 写入信号，在处理器之外调用 `ui.Refresh`，`For` 的键不稳定，以及 `ui.Style` 中什么也不设置的零值。目录默认为当前目录。[UI 迁移指南](ui/migration.md#用-mygo-vet-检查)解释了每项检查以及应该怎么改。
+`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间、视图主体中、`Effect` 中或从 goroutine 写入信号，在处理器之外调用 `ui.Refresh`，`ui.Watch` 或 `ui.Effect` 在读取任何信号之前因普通变量而返回（之后再也不会运行），`For` 的键不稳定，以及 `ui.Style` 中什么也不设置的零值。目录默认为当前目录。[UI 迁移指南](ui/migration.md#用-mygo-vet-检查)解释了每项检查以及应该怎么改。
 
 编辑器和 CI 可用 `mygo vet -json [dir]` 将两项检查的结果汇总为 stdout 上的
 一个 JSON 对象。`schemaVersion` 为 `1`。`go` 是 `go vet -json` 的非空报告数组，

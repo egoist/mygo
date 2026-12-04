@@ -82,6 +82,16 @@ func catch(n *node) {
 	}
 }
 
+// Static reports whether the effect's last run ran through having read
+// nothing tracked: nothing will run it again, as Watch.Static.
+func (e *Effect) Static() bool { return static(&e.n) }
+
+// static reports whether n, a memo or effect that ran, depends on
+// nothing: not disposed, not waiting or failed, and no sources.
+func static(n *node) bool {
+	return n.deps == nil && n.flags&(disposed|dirty) == 0 && n.status&unsettled == 0 && n.run != 0
+}
+
 // Dispose stops the effect and disposes what it made.
 func (e *Effect) Dispose() { disposeNode(&e.n) }
 

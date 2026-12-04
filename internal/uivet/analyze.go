@@ -126,8 +126,12 @@ type analysis struct {
 	// owned are the variables and fields holding a signal opted in to
 	// writes where the graph would report them (Signal.OwnedWrite).
 	owned map[types.Object]bool
-	out   []Diagnostic
-	seen  map[token.Pos]bool
+	// assigned are the variables and fields assigned after they are
+	// declared (=, op=, ++): state a function reading them may find
+	// changed.
+	assigned map[types.Object]bool
+	out      []Diagnostic
+	seen     map[token.Pos]bool
 }
 
 // Analyze checks one type-checked package.
@@ -144,6 +148,7 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 		objRoles: map[types.Object]result{},
 		makes:    map[*ast.FuncDecl]int8{},
 		owned:    map[types.Object]bool{},
+		assigned: map[types.Object]bool{},
 		seen:     map[token.Pos]bool{},
 	}
 	for _, f := range files {
@@ -162,7 +167,14 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 				if obj, ok := info.Defs[n.Name].(*types.Func); ok {
 					a.decls[obj] = n
 				}
+			case *ast.IncDecStmt:
+				a.noteAssigned(n.X)
 			case *ast.AssignStmt:
+				if n.Tok != token.DEFINE {
+					for _, lhs := range n.Lhs {
+						a.noteAssigned(lhs)
+					}
+				}
 				if len(n.Lhs) == len(n.Rhs) {
 					for i, rhs := range n.Rhs {
 						if a.ownedWrite(rhs) {
@@ -240,6 +252,22 @@ func (a *analysis) noteOwned(e ast.Expr) {
 		a.owned[obj] = true
 	} else if obj := a.info.Uses[id]; obj != nil {
 		a.owned[obj] = true
+	}
+}
+
+// noteAssigned notes the variable or field e names as assigned.
+func (a *analysis) noteAssigned(e ast.Expr) {
+	var id *ast.Ident
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		id = x
+	case *ast.SelectorExpr:
+		id = x.Sel
+	default:
+		return
+	}
+	if obj := a.info.Uses[id]; obj != nil {
+		a.assigned[obj] = true
 	}
 }
 
@@ -905,6 +933,10 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			case roleGoroutine:
 				a.report(call.Pos(), "ui.Refresh in a goroutine: an async value belongs to the main thread; take c := ui.Current() before the goroutine starts and refresh it in c.Post")
 			}
+		case "Watch", "WatchFunc", "Effect":
+			if len(call.Args) > 0 {
+				a.checkEarlyReturn(fn.Name(), call.Args[0])
+			}
 		case "NewSignal", "NewSignalFunc", "NewMemo", "NewMemoFunc":
 			if a.context(call, false) == roleTracked {
 				a.report(call.Pos(), "ui.%s in a binding makes a new one each time the binding runs, losing its value: make it in the component's body", fn.Name())
@@ -933,6 +965,86 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 		}
 	}
 	a.checkKey(call, fn)
+}
+
+// checkEarlyReturn checks the function a Watch computes or an Effect
+// runs for a return, first thing, on a plain variable that changes: when
+// the first run takes it, the function has read no signal, depends on
+// nothing, and never runs again, so that it never sees the variable
+// change either. Only the plainest shape is reported, to be sure of it:
+// an if statement first in the function, whose condition calls nothing
+// and reads a variable or field captured from outside that is assigned
+// somewhere, whose body calls nothing and returns, followed by a read of
+// a signal.
+func (a *analysis) checkEarlyReturn(name string, arg ast.Expr) {
+	lit, ok := ast.Unparen(arg).(*ast.FuncLit)
+	if !ok || len(lit.Body.List) < 2 {
+		return
+	}
+	stmt, ok := lit.Body.List[0].(*ast.IfStmt)
+	if !ok || stmt.Init != nil || stmt.Else != nil || len(stmt.Body.List) == 0 || calls(stmt.Cond) || calls(stmt.Body) {
+		return
+	}
+	if _, ok := stmt.Body.List[len(stmt.Body.List)-1].(*ast.ReturnStmt); !ok {
+		return
+	}
+	var plain ast.Expr
+	ast.Inspect(stmt.Cond, func(n ast.Node) bool {
+		if plain != nil {
+			return false
+		}
+		var id *ast.Ident
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			id = x.Sel
+		case *ast.Ident:
+			id = x
+		default:
+			return true
+		}
+		if v, ok := a.info.Uses[id].(*types.Var); ok && a.assigned[v] && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
+			plain = n.(ast.Expr)
+			return false
+		}
+		return true
+	})
+	if plain == nil {
+		return
+	}
+	reads := false
+	for _, st := range lit.Body.List[1:] {
+		ast.Inspect(st, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if fn := a.callee(call); fn != nil {
+					if read, _ := reactiveMethod(fn); read {
+						reads = true
+					}
+				}
+			}
+			return !reads
+		})
+	}
+	if !reads {
+		return
+	}
+	a.report(stmt.Pos(), "ui.%s returns on %s before reading any signal: if its first run returns here, it has read no signal, depends on nothing and never runs again, not even when %s changes; read the signals it follows first, or keep %s in a signal", name, a.src(plain), a.src(plain), a.src(plain))
+}
+
+// calls reports whether n calls anything but len.
+func calls(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := ast.Unparen(call.Fun).(*ast.Ident); !ok || id.Name != "len" {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // checkKey checks the key function of For and the collections: a key is

@@ -133,6 +133,20 @@ ui.Watch(selectedID.Get, func(id, prev string) {
 
 `ui.Effect(fn)` 在一步之中读取并行动，它读取的每个信号都会让它订阅：用于边读边做的工作，例如把一个值画到窗口之外的某处。它不可以写入信号；读取未就绪的异步值时，它在那里停下（只完成了一部分），值到来时再次运行。
 
+**计算只跟随它上一次运行读取的内容。** `Watch` 的 compute、`Effect`、记忆值或绑定，只有在上一次运行读取过的信号或记忆值变化时才会再次运行。它读取的普通 Go 值不会被跟随，所以在读取任何信号之前因这样的值而返回的 compute，可能最终什么也不依赖：
+
+```go
+dragging := false // a plain value, set by a pointer handler
+ui.Watch(func() ui.Point {
+	if !dragging {
+		return ui.Point{} // the first run returns here: it read no signal
+	}
+	return pos.Get()
+}, func(p, _ ui.Point) { fling(p) }) // runs once, and never again
+```
+
+它的第一次运行什么也没读，所以之后再也没有东西会让它运行，即使 `dragging` 变为 true、`pos` 在变化也不会。先读取它要跟随的信号（先 `p := pos.Get()`，再做判断），或者把这个普通值放进信号（`dragging := ui.NewSignal(false)`），compute 就会跟随它。1.0 之前，视图每帧都运行，会再次读取这样的值；1.0 中没有东西会这样做。第一次运行没有读取任何信号的 `Watch` 或 `Effect` 会在开发时报告：日志和检查器的 **Issues** 给出它的创建位置，`ui.Tester` 的 `StaticEffects()` 返回这些位置，`mygo vet` 会标出上面这种简单形式（在任何读取之前，对一个代码中会被赋值的捕获变量做 `if` 判断并返回）。元素属性的绑定不会报告：取决于元素创建时就固定下来的值的样式（`if header { … }`）是常量的函数，没有问题。什么也不读的记忆值是一个常量，也不会报告。
+
 **信号在事件处理器和 `Watch` 的 apply 中写入。** 在组件主体、`Effect`、记忆值或绑定中写入是一个错误，开发时由响应式图报告：检查器会列出它（每个位置一次），`ui.Tester` 的 `OwnedWrites()` 返回每次发生的位置，`mygo vet` 会找出它在代码中能看到的那些。`ui.Untrack` 并不能让这样的写入变得合理。应该：
 
 - 在创建信号时就给它值（`ui.NewSignal(v)`），

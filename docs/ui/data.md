@@ -208,6 +208,36 @@ something outside the window. It may not write signals; when it reads an
 async value not ready it stops there, part done, and runs again as the
 value lands.
 
+**A computation follows what its last run read, and nothing else.** A
+`Watch`'s compute, an `Effect`, a memo or a binding runs again only when a
+signal or memo its last run read changes. A plain Go value it reads is not
+followed, so a compute that returns on one before it reads any signal can
+end up depending on nothing:
+
+```go
+dragging := false // a plain value, set by a pointer handler
+ui.Watch(func() ui.Point {
+	if !dragging {
+		return ui.Point{} // the first run returns here: it read no signal
+	}
+	return pos.Get()
+}, func(p, _ ui.Point) { fling(p) }) // runs once, and never again
+```
+
+Its first run read nothing, so nothing will ever run it again, not even
+once `dragging` is true and `pos` moves. Read the signals it follows first
+(`p := pos.Get()`, then the test), or keep the plain value in a signal
+(`dragging := ui.NewSignal(false)`), which the compute then follows. Before
+1.0 the view ran every frame and read such values again; in 1.0 nothing
+does. A `Watch` or `Effect` whose first run reads no signal is reported in
+development: the log and the inspector's **Issues** say where it was made,
+a `ui.Tester`'s `StaticEffects()` returns those places, and `mygo vet`
+flags the plain shape above (an `if` on a captured variable the code
+assigns, returning before any read). Bindings of element properties are
+not reported: a style of a value fixed as the element is made
+(`if header { … }`) is a function of constants, and fine. A memo that
+reads nothing is a constant, and not reported either.
+
 **Signals are written in event handlers and in a `Watch`'s apply.** A write
 in a component's body, an `Effect`, a memo or a binding is a mistake the
 graph reports in development: the inspector lists it (once per place), a

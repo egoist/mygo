@@ -68,6 +68,9 @@ router.Transition = ui.PageFade
 - **布局给出的信息在视图主体中是空的。** `el.Bounds()`、`el.Shown()`、`el.InView(…)` 和 `el.Truncated()` 描述上一帧；视图在第一帧之前运行。在处理器、绑定或副作用中读取它们。
 - **行函数每行只运行一次。** `ListRow.Index()` 和 `Selected()` 在绑定中会被跟随；在行函数的主体中读取，得到的是行创建时的值。
 - **`Recorder.Frame(at, fn)` 不再构建视图。** 视图只运行一次；`fn` 在帧之前修改状态，什么也没改变的帧返回前一帧的场景。
+- **在读取信号之前因普通值而返回的 watch 再也不会运行。** 旧的视图每帧都运行，所以 `if !dragging { return }` 会在下一帧再次读取 `dragging`。`ui.Watch` 的 compute、`Effect` 或记忆值只跟随上一次运行读取过的信号：第一次运行就因普通 Go 值而返回的，什么信号也没读，什么也不依赖，之后再也不会运行，即使 `dragging` 变为 true 也不会。先读取信号，或把这个值放进信号（见[副作用](data.md#副作用以及信号在哪里写入)）。开发构建会记录这样的 `Watch` 或 `Effect` 及其创建位置，`Tester.StaticEffects()` 返回这些位置，`mygo vet` 会标出这种简单形式。
+- **`Tester.HasText(s)` 匹配整个文本。** 旧的会匹配文本的一部分：`HasText("3 items")` 对 “Deleted 3 items” 为 true。要这样匹配，用 `tt.HasTextContaining(s)`；`HasText` 现在能区分 “page /a” 和 “page /a/b”，测试某个东西已经消失时需要这一点。
+- **`Tester` 的时钟从一个固定时刻开始**：`time.Unix(1_000_000, 0)`，而不是当前时间，读取时间的代码（`c.Now`、`Painter.Now`）每次运行结果都相同。`TesterOptions.Now` 可以让它从别的时刻开始。每个发送输入的步骤都以一帧结束，把时钟推进 16 ms；`Advance(d)` 推进 `d` 再加上这一帧。
 
 在 `ui` 之外的包中（见 [`ui` 之外的包](#ui-之外的包)）：
 
@@ -126,6 +129,7 @@ router.Transition = ui.PageFade
 - **在 goroutine 或 `init` 中调用 `ui.Current()`。** 在窗口的线程之外调用它会 panic：在视图中、启动 goroutine 之前获取它，再用 `Post` 投递回来。
 - **在处理器之外写入。** 在绑定运行时设置信号会导致循环或闪烁；在视图主体或 `Effect` 中设置会在应用运行时被报告（`Tester.OwnedWrites`）；在 goroutine 中设置则会产生竞争。在处理器或 `Watch` 的 apply 中写入，在创建信号时就给它值，或用 `Post` 投递写入。在主体或副作用中调用 `ui.Refresh` 同样会被报告。
 - **在绑定中创建信号。** 在属性的函数中调用 `ui.NewSignal`，每次变化都会创建一个新信号。
+- **在读取信号之前就返回的 watch。** `ui.Watch` 的 compute 或 `ui.Effect` 一开始就用 `if` 判断一个在别处被赋值的捕获变量并返回，此前没有读取任何信号：如果第一次运行在那里返回，它就什么也不依赖，之后再也不会运行。只会标出这种简单形式（调用了函数的条件可能读取了信号）；它是 `Tester.StaticEffects` 的静态对应。
 - **不稳定的 `For` 键。** 常量键，或函数所得条目的地址，会让每一行都相同，或每次都是新的一行。
 - **`ui.Style` 中的零值。** 设为 0 的字段什么也不设置：省略它，或者对零长度使用 `s.Px(0)`。
 
@@ -609,7 +613,8 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.KeyDown(k)`、`tt.KeyUp(k)`、`KeyRepeat`、`KeyAt`、`TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`、`tt.KeyRelease(mods, k)`、`tt.Key(mods, k)`、`tt.Type(text)` |
 | `tt.TouchDown`、`TouchMove`、`TouchUp`、`TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`、`ClickAtWith`、`CancelPress` | `tt.Press(p, mods)` 和 `tt.Release(p)` |
-| `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟）、`tt.FrameRequested()` |
+| `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
+| `tt.HasText(s)`，文本的一部分 | `tt.HasTextContaining(s)`；`HasText` 匹配整个文本 |
 | `tt.TextCaret()`、`tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
 | `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态；`RecorderOptions.Direction` 和 `FrameRate` 已移除 |
@@ -897,10 +902,11 @@ ui.Spans(tokens)
   ```
 
   有意只读取一次信号时（例如初始化局部状态），用 `sig.Peek()` 或 `ui.Untrack(...)`。
+- **在读取信号之前因普通值而返回。** compute 以 `if !dragging { return }` 开头、`dragging` 是普通 Go 变量的 `ui.Watch`，在 `dragging` 为 false 时不读取任何信号，因此什么也不依赖，之后再也不会运行。先读取信号，或把 `dragging` 变成信号。`Tester.StaticEffects()` 返回这类 `Watch` 或 `Effect` 的创建位置。
 - **`ui.Style` 中的零值表示“未设置”。** 要显式设置零，用 `s.Px(0)`、`s.Pad(0)`、`s.Frac(0)`、`s.Transparent` 或 `s.Pose{Scale: 1}`。
 - **在视图之外创建元素。** 在 `OnClick` 处理器或 goroutine 中调用 `ui.Text(...)` 或 `ui.Button(...)` 会 panic。应修改信号，让 `Show`、`For` 或 `Dynamic` 更新这棵树。
 - **信号中的切片和映射。** `ui.NewSignal` 要求可比较的类型。用 `ui.NewSignalFunc(init, equal)`（或传 `nil`，每次 `Set` 都通知）；使用相等函数时，修改之前先克隆，这样 `Set` 才能看到一个不同的值。
 
 ## 验证
 
-在 `ui.Tester` 上运行你的测试套件，在每个 UI 测试结束时断言 `len(tt.Untracked()) == 0`，在热路径上检查 `tt.Stats()`（见[性能](performance.md#计数预算)），并在 CI 中运行 `mygo vet`（见上文）。
+在 `ui.Tester` 上运行你的测试套件，在每个 UI 测试结束时断言 `len(tt.Untracked()) == 0`（以及 `tt.StaticEffects()`、`tt.OwnedWrites()` 为空），在热路径上检查 `tt.Stats()`（见[性能](performance.md#计数预算)），并在 CI 中运行 `mygo vet`（见上文）。

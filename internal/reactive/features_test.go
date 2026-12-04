@@ -177,3 +177,41 @@ func TestThrow(t *testing.T) {
 	}()
 	NewRoot().Throw("lost")
 }
+
+// Static tells a watch or effect whose run read nothing tracked, which
+// nothing will run again, from one that follows a signal.
+func TestStatic(t *testing.T) {
+	s := NewSignal(1)
+	plain := false
+	w := NewWatch(func() int {
+		if !plain {
+			return 0
+		}
+		return s.Get()
+	}, func(int, int) {}, nil)
+	if !w.Static() {
+		t.Error("a watch that read nothing is not Static")
+	}
+	w2 := NewWatch(s.Get, func(int, int) {}, nil)
+	if w2.Static() {
+		t.Error("a watch reading a signal is Static")
+	}
+	e := NewEffect(func() { Untrack(s.Get) })
+	if !e.Static() {
+		t.Error("an effect that read only untracked is not Static")
+	}
+	e2 := NewEffect(func() { s.Get() })
+	if e2.Static() {
+		t.Error("an effect reading a signal is Static")
+	}
+	a := NewAsync[int]()
+	e3 := NewEffect(func() { a.Get() })
+	if e3.Static() {
+		t.Error("an effect waiting for an Async is Static")
+	}
+	w.Dispose()
+	w2.Dispose()
+	e.Dispose()
+	e2.Dispose()
+	e3.Dispose()
+}

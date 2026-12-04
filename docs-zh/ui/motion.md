@@ -55,6 +55,8 @@ stiff := ui.Animation{Spring: ui.SpringOptions{Stiffness: 400, Damping: 30}}
 fade := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseInOut}
 ```
 
+弹簧的 `Duration` 是它的**周期**，与 SwiftUI 的 `duration` 相同：弹簧在没有阻尼时摆动一次所需的时间，而不是它静止下来所需的时间。`Bounce` 为 0 的弹簧大约在 `Duration` 的四分之三处走完 95% 的路程，在约 `Duration` 处走完 99%，之后慢慢走完剩下的部分，约在 `Duration` 的一倍半时静止（`SettleTime()` 给出具体时刻）。因此 300 ms 的弹簧比 300 ms 的缓入缓出曲线更快，后者在 150 ms 时才走到一半；弹簧的 `Duration` 要按看起来的效果来选，而不是照搬曲线的时长。
+
 `SpringOptions.Progress(t)` 和 `SpringOptions.SettleTime()` 直接计算弹簧（例如逐帧渲染视频时）。
 
 ## 姿态
@@ -94,10 +96,10 @@ ui.Box().Style(func() ui.Style {
 `Style.Enter` 和 `Style.Exit` 为 `Show`、`For`、`Dynamic` 和浮层（`Popover`、`Dialog`）中出现和消失的元素添加动画：
 
 - **`Enter`** 在元素挂载到已存在的父元素中时，作为起始状态合并到元素的样式之上（初始页面或一次性打开的对话框不会触发每个子元素的 `Enter`）。
-- **`Exit`** 是元素被移除时的目标样式。离场期间，元素仍在原处绘制，但不占布局空间，不接收指针输入、键盘焦点，也不参与辅助功能，直到它的轨道到达 `Exit` 样式时才被移除。
+- **`Exit`** 是元素被移除时的目标样式。离场期间，元素仍在原处绘制，但不占布局空间，不接收指针输入、键盘焦点，也不参与辅助功能，直到它的轨道到达 `Exit` 样式时才被移除。它开始离开的那一帧，兄弟元素就占据它的空间（如果兄弟元素的 `Transition` 为 `Position` 设置了动画，则滑过去）；`Exit` 中的 `Style.Collapse` 则在动画过程中逐渐交还空间。没有 `Exit` 和 `Transition` 的元素会立即消失。
 - 在 `ui.Dialog` 上，给面板设置 `Transition`、`Enter` 和 `Exit`，背板会自动随之淡入淡出。
 - `Enter` 或 `Exit` 中的 `Style.Collapse` 让元素沿父元素的方向展开进入、收起离开，并推动兄弟元素；`Style.Blur` 则经过一次模糊。
-- `Transition.ExitDuration`、`ExitEase` 和 `ExitDelay` 让离场与入场分别计时；`AfterExits` 让出现的元素等到正在离开的兄弟元素消失后再出现；`Element.ChildExit` 让离开的子元素在离开时采用一个当时选定的样式，例如向导的页面朝着把它送走的那一步的方向离开。
+- `Transition.ExitDuration`、`ExitEase` 和 `ExitDelay` 让离场与入场分别计时；`AfterExits` 让出现的元素等到正在离开的兄弟元素消失后再出现；`Element.ChildExit` 让离开的子元素在离开时采用一个当时选定的样式，例如向导的页面朝着把它送走的那一步的方向离开。它只作用于自己有 `Exit`（以及 `Transition`）的子元素：没有的会立即消失。
 - `For` 的某行在离开期间其键又回来时，它从当前显示的位置回来。
 
 ```go

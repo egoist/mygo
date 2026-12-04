@@ -25,7 +25,9 @@ func TestCounter(t *testing.T) {
 }
 ```
 
-元素按 `Label` 查找，文本元素则按其文本查找：`tt.Click("Close")`、`tt.Find("Volume")`、`tt.Focused("Name")`。查找先搜索上层（对话框、浮层、菜单），再搜索主视图，并跳过隐藏和正在离场的元素。`Click`、`Hover`、`Focus` 和 `RightClick` 作用于 `Find(s)` 的中心，找不到匹配的元素时返回错误；`ClickAt`、`RightClickAt`、`MoveTo`、`Press` 和 `Release` 在明确的 `ui.Point` 坐标上发送输入。
+元素按 `Label` 查找，文本元素则按其文本查找：`tt.Click("Close")`、`tt.Find("Volume")`、`tt.Focused("Name")`。查找先搜索上层（对话框、浮层、菜单、toast），再搜索主视图，并跳过隐藏和正在离场的元素。`Find(s)` 返回元素**显示**所在的框，与 `Element.Bounds` 相同：经过它和祖先的姿态、`Draggable` 的偏移，以及正在进行的 `Enter` 或过渡的移动、缩放和旋转。因此测试被拖动或摆放了姿态的元素时，不需要 `Ref` 就能找到它；要得到布局放置它的位置，先让动效停下（`tt.Advance(time.Second)`）。
+
+`Click`、`Hover`、`Focus` 和 `RightClick` 作用于这个框的中心，找不到匹配的元素时返回错误。有多个元素显示 `s` 时，`Click` 点击用户想点的那个：按 `Find` 的顺序，第一个接收点击（按钮、带 `OnClick` 的行、文本框，或位于其中的内容，如按钮的文本）且点击其中心能到达、没有被遮住的元素；否则是第一个不接收点击、也没有被接收点击的元素遮住的元素。因此点击的是标签为“Save”的按钮，而不是视图上方显示“Save”的 toast。所有匹配都被遮住时（被对话框的背景遮罩、弹出框遮住），`Click` 返回错误，不发送任何输入；`ClickAt`、`RightClickAt`、`MoveTo`、`Press` 和 `Release` 在明确的 `ui.Point` 坐标上发送输入，不管那里是什么。
 
 ## 测试器能做什么
 
@@ -35,8 +37,8 @@ func TestCounter(t *testing.T) {
 - **键盘和文本。** `tt.Key(mods, key)`、`tt.KeyUp(mods, key)`、`tt.KeyPress(mods, key)` 和 `tt.KeyRelease(mods, key)`（设置 `KeyEvent.Physical`）、`tt.Type(s)`（把文本提交到获得焦点的元素）、`tt.Compose(s, caret)`（输入法预编辑组合）、`tt.Command(name)`（“编辑”和“格式”菜单命令，如 `"copy"` 或 `"bold"`）、`tt.Focus(s)`、`tt.Focused(s)`、`tt.TextInputState()`、`tt.Clipboard()`、`tt.SetClipboard(s)`、`tt.ClipboardData()`、`tt.SetClipboardData(d)`，以及让剪贴板写入和打开 URL 以 `err` 失败的 `tt.FailClipboard(err)` 和 `tt.FailOpenURL(err)`（用于 `WriteClipboardThen` 和 `OpenURLThen`）。
 - **菜单。** `tt.RightClick` 打开上下文菜单；`tt.Menu()` 列出正在显示的系统菜单的标签（分隔线为 `"-"`），`tt.SystemMenu()` 返回该菜单，`tt.ChooseMenuItem("Move to", "Archive")` 激活一个菜单项，`tt.CloseMenu()` 关闭菜单。`tt.SetSystemMenus(false)` 切换为在窗口中绘制的菜单，与浏览器中相同。
 - **窗口。** `tt.Resize(w, h)`、`tt.SetScale(s)`、`tt.SetDark(dark)`、`tt.SetPreferences(pr)`、`tt.SetReduceMotion(on)`、`tt.SetLocale(tag)`、`tt.SetFocused(on)`（窗口获得或失去键盘焦点）、`tt.SetTitleBar(bar)`、`tt.SetVibrancy(on)`、`tt.SetNativeGlass(on)`、`tt.SetInsets(top, right, bottom, left)`、`tt.WindowDrags()`、`tt.TitleBarDoubleClicks()`、`tt.MaximizeButton()` 和 `tt.DragRegionAt(p)`。
-- **显示的内容。** `tt.Texts()`、`tt.HasText(s)`、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.WebViewAt(p)`（在 `p` 处接收指针的 [Web 视图](web-view.md)，没有则为 nil）、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
-- **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它保持不动，直到 `tt.Advance(d)` 把它向前推进 `d` 并运行一帧：测试中永远不要 sleep，而是推进时钟。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
+- **显示的内容。** `tt.Texts()`、`tt.HasText(s)`（某个文本整体就是 `s`）、`tt.HasTextContaining(s)`（某个文本包含 `s`）、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.WebViewAt(p)`（在 `p` 处接收指针的 [Web 视图](web-view.md)，没有则为 nil）、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
+- **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），把时钟推进 16 ms，运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它从一个固定时刻 `time.Unix(1_000_000, 0)` 开始，而不是当前时间（因此哪天运行结果都一样；`TesterOptions.Now` 可以让它从别的时刻开始），并且保持不动，直到某一步推进它：测试中永远不要 sleep，而是推进时钟。`tt.Advance(d)` 把它推进 `d` 后再运行一帧，所以共推进 `d` + 16 ms；**每个发送输入或改变窗口的步骤（`Click`、`MoveTo`、`Press`、`Release`、`Key`、`Type`、`Resize`……）都以一帧结束，把时钟推进 16 ms**：五次移动的拖动耗时 80 ms，由它测出的速度（抛掷、甩动）也会反映这一点。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
 
   ```go
   tt := ui.NewTester(panelView, 320, 240)
@@ -47,6 +49,15 @@ func TestCounter(t *testing.T) {
   	t.Error("the panel keeps asking for frames")
   }
   ```
+
+每个工具回答各自的问题：
+
+| 问题 | 工具 |
+|---|---|
+| 有东西在动吗？ | `tt.Animating()`：过渡、帧循环（`OnFrame`）、动画值、时间线 |
+| 窗口现在会自己再画一帧吗？ | `tt.FrameRequested()`：上一帧请求了下一帧，或有回调被投递。等待中的定时器（`c.After`、工具提示的延迟、toast 的显示时间）在到期之前不请求帧，所以只在等定时器的窗口是静止的，这时它为 false |
+| 有安排在之后的事吗？ | `tt.Timers()` 统计已设置的定时器，`tt.NextTimer()` 给出离第一个到期还有多久：也就是要 `Advance` 多少 |
+| 有多少帧做了工作？ | 比较前后的 `tt.Stats().Frames`：它统计布局或绘制了东西的帧，而不是测试器运行的帧（无事可做的 `tt.Frame()` 不计数）。帧预算这样统计，帧中的工作量看 `Stats` 的其他计数 |
 
 ## 工作预算和未追踪的读取
 
@@ -64,7 +75,7 @@ if after.Made != before.Made {
 }
 ```
 
-`tt.Untracked()` 返回自测试器创建以来，在视图主体中、任何绑定或 effect 之外读取信号的文件和行号，这些读取只运行一次，永远不会更新。在测试末尾检查 `tt.Untracked()`，可以发现忘记写的闭包或缺少的 `Peek()` 调用。
+`tt.Untracked()` 返回自测试器创建以来，在视图主体中、任何绑定或 effect 之外读取信号的文件和行号，这些读取只运行一次，永远不会更新。在测试末尾检查 `tt.Untracked()`，可以发现忘记写的闭包或缺少的 `Peek()` 调用。`tt.OwnedWrites()` 返回在主体、`Effect`、记忆值或绑定中写入信号的位置；`tt.StaticEffects()` 返回第一次运行没有读取任何信号、因而永远不会再运行的 `ui.Watch` 或 `ui.Effect` 的创建位置：也就是在读取任何信号之前，因一个普通 Go 值而返回的计算（[数据](data.md#副作用以及信号在哪里写入)）。
 
 ## 辅助功能
 

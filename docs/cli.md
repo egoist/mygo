@@ -95,8 +95,9 @@ body outside any binding, elements made outside a view (in a handler, a
 goroutine, `init` or a package variable), `Draw` reading signals,
 `ui.Current()` in a goroutine, signals written while a binding runs, in
 a view's body, in an `Effect` or from a goroutine, `ui.Refresh` outside
-a handler, unstable `For` keys and zeros in `ui.Style` that set
-nothing. The directory defaults to the current directory. The [UI
+a handler, a `ui.Watch` or `ui.Effect` returning on a plain variable
+before it reads any signal (which then never runs again), unstable `For`
+keys and zeros in `ui.Style` that set nothing. The directory defaults to the current directory. The [UI
 migration guide](ui/migration.md#checking-with-mygo-vet) explains each
 check and what to do instead.
 

@@ -82,6 +82,15 @@ stiff := ui.Animation{Spring: ui.SpringOptions{Stiffness: 400, Damping: 30}}
 fade := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseInOut}
 ```
 
+A spring's `Duration` is its **period**, as SwiftUI's `duration`: the time
+one swing of the spring would take undamped, not the time it takes to
+come to rest. A spring of `Bounce` 0 covers 95% of its way in about three
+quarters of `Duration` and 99% in about `Duration`, then creeps the rest,
+resting after about one and a half times `Duration` (`SettleTime()` tells
+when). So a spring of 300 ms is quicker than a 300 ms curve easing in
+and out, which is halfway there at 150 ms; pick a spring's `Duration` by
+how it looks, not from a curve's.
+
 `SpringOptions.Progress(t)` and `SpringOptions.SettleTime()` evaluate a
 spring directly (for example, when driving frame-by-frame video renders).
 
@@ -134,7 +143,11 @@ in `Show`, `For`, `Dynamic` and overlays (`Popover`, `Dialog`):
 - **`Exit`** is the target style when the element is removed. While
   exiting, the element stays painted in place — taking no layout room,
   pointer input, keyboard focus or accessibility — until its tracks reach
-  the `Exit` style, when it is removed.
+  the `Exit` style, when it is removed. Its siblings take its room in the
+  frame it starts leaving (gliding there if their `Transition` animates
+  `Position`); `Style.Collapse` in its `Exit` gives the room back over the
+  animation instead. An element without an `Exit` and a `Transition` goes
+  at once.
 - On `ui.Dialog`, giving the panel `Transition`, `Enter` and `Exit`
   automatically fades the backdrop in and out alongside it.
 - `Style.Collapse` in an `Enter` or `Exit` grows the element in and
@@ -144,7 +157,9 @@ in `Show`, `For`, `Dynamic` and overlays (`Popover`, `Dialog`):
   apart from the way in; `AfterExits` holds an element appearing while
   its siblings leave until they are gone; `Element.ChildExit` sends the
   children leaving to a style chosen as they go, as a wizard's page
-  going the way of the step that sent it away.
+  going the way of the step that sent it away. It applies only to
+  children that have an `Exit` of their own (and a `Transition`): one
+  without goes at once.
 - A row of a `For` whose key comes back while it leaves comes back from
   where it shows.
 

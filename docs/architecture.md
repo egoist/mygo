@@ -3708,7 +3708,11 @@ closed window is retained.
     status bit); reading a signal with an active owner but no observer
     (e.g., directly in a component body) calls `reactive.UntrackedRead`.
     Development builds' inspector and `Tester` (`Untracked`,
-    `OwnedWrites`) report both with the caller's file and line.
+    `OwnedWrites`) report both with the caller's file and line, and a
+    `ui.Watch` or `ui.Effect` whose first run read nothing tracked
+    (`Watch.Static`, `Effect.Static`), which nothing will run again
+    (`StaticEffects`); bindings of properties are not reported, as a
+    function of values fixed at creation is fine there.
   - *Control flow, resources, and implicit parent stack.* Structural updates
     use `kindGroup` nodes (`ui/flow.go`, invisible layout-transparent groups
     flattened by `firstKid`/`nextKid`, like CSS `display: contents`): `Show`

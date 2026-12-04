@@ -1328,7 +1328,14 @@ func (t *Tester) Animating() bool {
 }
 
 // FrameRequested reports whether the window asked for a frame after its
-// last one: while something moves, and never at rest.
+// last one, or has functions posted (Context.Post) waiting to run: while
+// something moves, and never at rest. A timer (Context.After, a
+// tooltip's delay, a toast's time) asks for no frame until it is due, so
+// a window waiting only for one is at rest and FrameRequested is false:
+// Timers and NextTimer tell of those. Nor does it count frames: for a
+// budget of frames, compare Stats().Frames before and after, which counts
+// the frames that laid out or painted something (a frame with nothing to
+// do counts none).
 func (t *Tester) FrameRequested() bool { return t.h.asked || t.h.pending() }
 
 // SetReduceMotion says whether the desktop asks for less motion, as

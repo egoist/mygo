@@ -75,15 +75,27 @@ func NewSelector[K comparable](src Reader[K]) *Selector[K] { return reactive.New
 // instead. Made in a window, fn runs with the window's context current
 // (Current).
 func Effect(fn func()) {
+	var e *reactive.Effect
 	if c := top; c != &outside {
-		reactive.NewEffect(func() {
+		e = reactive.NewEffect(func() {
 			defer c.enter()()
 			fn()
 		})
-		return
+	} else {
+		e = reactive.NewEffect(fn)
 	}
-	reactive.NewEffect(fn)
+	if reportStatic != nil && e.Static() {
+		reportStatic("an Effect")
+	}
 }
+
+// reportStatic, set in development builds (the inspector) and Tester, is
+// told of a Watch or Effect whose first run read no signal: it depends on
+// nothing, and nothing will run it again. what names it. Bindings of
+// element properties are not reported: a style that depends on a plain
+// value fixed as the element is made (if header { … }) is a function of
+// constants, and fine.
+var reportStatic func(what string)
 
 // Watch runs compute now and whenever what it reads changes, and apply
 // with compute's value and the one before it, now and whenever the value
@@ -109,17 +121,21 @@ func WatchFunc[T any](compute func() T, apply func(v, prev T), equal func(a, b T
 }
 
 func watch[T any](compute func() T, apply func(v, prev T), equal func(a, b T) bool) {
+	var w *reactive.Watch[T]
 	if c := top; c != &outside {
-		reactive.NewWatch(func() T {
+		w = reactive.NewWatch(func() T {
 			defer c.enter()()
 			return compute()
 		}, func(v, prev T) {
 			defer c.enter()()
 			apply(v, prev)
 		}, equal)
-		return
+	} else {
+		w = reactive.NewWatch(compute, apply, equal)
 	}
-	reactive.NewWatch(compute, apply, equal)
+	if reportStatic != nil && w.Static() {
+		reportStatic("a Watch")
+	}
 }
 
 // Untrack runs fn without following what it reads.

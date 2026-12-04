@@ -206,6 +206,9 @@ func attachInspector(h *windowHost) {
 	if reactive.WriteInOwnedScope == nil {
 		reactive.WriteInOwnedScope = inspectOwnedWrite
 	}
+	if reportStatic == nil {
+		reportStatic = inspectStatic
+	}
 }
 
 func newInspector(e *engine) *inspector {
@@ -977,6 +980,31 @@ func inspectOwnedWrite() {
 	u.seen[at]++
 }
 
+// inspStatic are the places that made a Watch or Effect reading no
+// signal, in windows: each once, in order.
+var inspStatic struct {
+	seen  map[string]bool
+	order []string
+}
+
+// inspectStatic notes, and logs once, a Watch or Effect whose first run
+// read no signal.
+func inspectStatic(what string) {
+	at := untrackedAt()
+	if at == "" {
+		return
+	}
+	u := &inspStatic
+	if u.seen == nil {
+		u.seen = map[string]bool{}
+	}
+	if !u.seen[at] {
+		u.seen[at] = true
+		u.order = append(u.order, at)
+		log.Printf("mygo: %s makes %s whose first run read no signal: it depends on nothing, so it never runs again (a compute that returns early on a plain Go value before reading a signal never sees that signal: read the signal first, or keep the value in a signal)", at, what)
+	}
+}
+
 // listIssues returns what the Issues tab lists.
 func (in *inspector) listIssues() []string {
 	var out []string
@@ -991,6 +1019,11 @@ func (in *inspector) listIssues() []string {
 	}
 	for _, at := range inspOwnedWrites.order {
 		if s := "A signal is written at " + at + " while a component's body, a memo or an effect runs, which should only read."; !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, at := range inspStatic.order {
+		if s := "A Watch or Effect made at " + at + " read no signal in its first run: it depends on nothing, so it never runs again."; !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}

@@ -30,11 +30,25 @@ func TestCounter(t *testing.T) {
 
 Elements are found by their `Label`, or by their text for text elements:
 `tt.Click("Close")`, `tt.Find("Volume")`, `tt.Focused("Name")`. Lookups
-search layers on top (dialogs, popovers, menus) before the main view,
-skipping hidden and exiting elements. `Click`, `Hover`, `Focus` and
-`RightClick` target the center of `Find(s)` and return an error if no
-matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
-`Release` send input at explicit `ui.Point` coordinates.
+search layers on top (dialogs, popovers, menus, toasts) before the main
+view, skipping hidden and exiting elements. `Find(s)` returns the box the
+element **shows** in, as `Element.Bounds` does: moved, scaled and turned by
+the poses of it and its ancestors, a `Draggable`'s offset, and an `Enter`
+or a transition on its way. So a test of something dragged or posed needs
+no `Ref` to find it; for where the layout put it, settle the motion first
+(`tt.Advance(time.Second)`).
+
+`Click`, `Hover`, `Focus` and `RightClick` target the center of that box
+and return an error if no matching element exists. When several elements
+show `s`, `Click` clicks the one a user means: the first, in `Find`'s
+order, that takes clicks (a button, a row with `OnClick`, a field, or
+what is inside one, as a button's text) and that a click at its center
+reaches, nothing covering it; else the first that takes no clicks and
+that nothing taking clicks covers. A button labeled "Save" is clicked
+rather than a toast saying "Save" above the view. When every match is
+covered (by a dialog's backdrop, a popup), `Click` returns an error and
+sends nothing; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and `Release`
+send input at explicit `ui.Point` coordinates, whatever is there.
 
 ## What a tester does
 
@@ -82,18 +96,26 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   `tt.SetInsets(top, right, bottom, left)`, `tt.WindowDrags()`,
   `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
   `tt.DragRegionAt(p)`.
-- **What it shows.** `tt.Texts()`, `tt.HasText(s)`, `tt.Find(s)`,
+- **What it shows.** `tt.Texts()`, `tt.HasText(s)` (a text that is `s`,
+  whole), `tt.HasTextContaining(s)` (a text with `s` in it), `tt.Find(s)`,
   `tt.Checked(s)`, `tt.Cursor()`, `tt.OpenedURLs()`, `tt.WebViewAt(p)`
   (the [web view](web-view.md) taking the pointer at `p`, nil for none),
   `tt.Access()` (the accessibility tree), `tt.Image()` (renders the last frame to an
   `*image.RGBA` on the CPU), and `ui.Render(view, w, h, scale)` (renders
   a single frame without keeping a tester).
 - **Frames and time.** `tt.Frame()` drains posted callbacks (`c.Post`),
-  runs due timers (`c.After`), and lays out and paints a frame. A tester
-  has a virtual clock that stands still until `tt.Advance(d)` moves it
-  forward by `d` and runs a frame: never sleep in tests, advance the
-  clock instead. `tt.Animating()` reports whether transitions are moving
-  and `tt.FrameRequested()` whether the last frame asked for another (or
+  moves the clock on by 16 ms, runs due timers (`c.After`), and lays out
+  and paints a frame. A tester has a virtual clock that starts at a fixed
+  time, `time.Unix(1_000_000, 0)`, not the current time (so a run on any
+  day does the same; `TesterOptions.Now` starts it elsewhere), and stands
+  still until a step moves it: never sleep in tests, advance the clock
+  instead. `tt.Advance(d)` moves it by `d` and then runs a frame, so by
+  `d` + 16 ms, and **every step that sends input or changes the window
+  (`Click`, `MoveTo`, `Press`, `Release`, `Key`, `Type`, `Resize`…) ends
+  with a frame, moving the clock on by 16 ms**: a drag of five moves
+  takes 80 ms, which a velocity measured from it (a throw, a fling)
+  reflects. `tt.Animating()` reports whether transitions are moving and
+  `tt.FrameRequested()` whether the last frame asked for another (or
   callbacks were posted):
 
   ```go
@@ -105,6 +127,15 @@ matching element exists; `ClickAt`, `RightClickAt`, `MoveTo`, `Press` and
   	t.Error("the panel keeps asking for frames")
   }
   ```
+
+Each tool answers its own question:
+
+| Question | Tool |
+|---|---|
+| Is anything moving? | `tt.Animating()`: transitions, frame loops (`OnFrame`), animated values, timelines |
+| Will the window draw again on its own, now? | `tt.FrameRequested()`: the last frame asked for another, or callbacks are posted. A timer waiting (`c.After`, a tooltip's delay, a toast's time) asks for no frame until it is due, so a window waiting only for one is at rest and this is false |
+| Is something scheduled for later? | `tt.Timers()` counts the timers set, and `tt.NextTimer()` says how long until the first is due: what to `Advance` by |
+| How many frames did work? | `tt.Stats().Frames`, compared before and after: it counts the frames that laid out or painted something, not the frames a tester ran (`tt.Frame()` with nothing to do counts none). Count a frame budget this way, and the other `Stats` counts for the work in them |
 
 ## Work budgets and untracked reads
 
@@ -132,6 +163,11 @@ if after.Made != before.Made {
 in a view body outside any binding or effect since the tester was
 created — reads that run once and never update. Checking `tt.Untracked()`
 at the end of a test catches forgotten closures or missing `Peek()` calls.
+`tt.OwnedWrites()` returns where signals were written in a body, an
+`Effect`, a memo or a binding, and `tt.StaticEffects()` where a
+`ui.Watch` or `ui.Effect` was made whose first run read no signal, so
+that it never runs again: a compute that returns on a plain Go value
+before reading any signal ([data](data.md#effects-and-where-signals-are-written)).
 
 ## Accessibility
 

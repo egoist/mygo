@@ -89,6 +89,12 @@ func (w *Watch[T]) read() T {
 	return v
 }
 
+// Static reports whether the watch's last run of compute ran through
+// having read nothing tracked: nothing will run it again. Checked right
+// after NewWatch, it tells a compute that returned early on a plain value
+// before reading the signal it meant to follow.
+func (w *Watch[T]) Static() bool { return w.applied && static(&w.n) }
+
 // Dispose stops the watch, and disposes what apply made.
 func (w *Watch[T]) Dispose() { disposeNode(&w.n) }
 

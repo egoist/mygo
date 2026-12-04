@@ -107,6 +107,8 @@ func TestPopoverMenuButtonPlacement(t *testing.T) {
 			if err := tt.Click("Actions"); err != nil {
 				t.Fatal(err)
 			}
+			// Where it rests, its Enter over.
+			tt.Advance(time.Second)
 			btn, ok := tt.AccessByRole(RoleMenuButton, "Actions")
 			if !ok {
 				t.Fatal("no menu button")

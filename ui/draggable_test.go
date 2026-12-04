@@ -88,8 +88,11 @@ func TestDraggableThrowsToASnap(t *testing.T) {
 	for tt.Animating() {
 		tt.Frame()
 	}
-	if r, _ := tt.Find("card"); r.X != 0 {
+	if r := tt.e.absRect(tt.find("card")); r.X != 0 {
 		t.Fatalf("the drag moved the card's layout to %v", r.X)
+	}
+	if r, _ := tt.Find("card"); r.X != 300 {
+		t.Fatalf("the card shows at %v, not where its offset rests", r.X)
 	}
 	tt.Frame()
 	if tt.FrameRequested() {

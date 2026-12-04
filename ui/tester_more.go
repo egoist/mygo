@@ -111,3 +111,19 @@ func (h *testHost) openURLThen(url string, done func(error)) {
 // Timers returns how many timers are set (Context.After) and have neither
 // run nor been cancelled: what a component sets, it cancels as it goes.
 func (t *Tester) Timers() int { return len(t.e.timers) }
+
+// NextTimer returns how long, on the Tester's clock, until the first of
+// the timers set (Timers) is due, and false when none is set: what to
+// Advance by for it to run.
+func (t *Tester) NextTimer() (time.Duration, bool) {
+	if len(t.e.timers) == 0 {
+		return 0, false
+	}
+	first := t.e.timers[0].at
+	for _, x := range t.e.timers[1:] {
+		if x.at.Before(first) {
+			first = x.at
+		}
+	}
+	return max(first.Sub(t.now), 0), true
+}

@@ -117,6 +117,26 @@ These compile as they are, or nearly, and do something else:
 - **`Recorder.Frame(at, fn)` no longer builds the view.** The view runs
   once; `fn` changes state before the frame, and a frame that changes
   nothing returns the scene of the frame before.
+- **A watch that returns on a plain value before reading a signal never
+  runs again.** The old view ran every frame, so
+  `if !dragging { return }` read `dragging` again in the next one. A
+  `ui.Watch`'s compute, an `Effect` or a memo follows only the signals
+  its last run read: one whose first run returns on a plain Go value
+  has read none, depends on nothing, and never runs again, even once
+  `dragging` is true. Read the signals first, or keep the value in a
+  signal (see [Effects](data.md#effects-and-where-signals-are-written)).
+  Development builds log such a `Watch` or `Effect` with where it was
+  made, `Tester.StaticEffects()` returns those places, and `mygo vet`
+  flags the plain shape.
+- **`Tester.HasText(s)` matches a whole text.** The old one matched part
+  of one: `HasText("3 items")` was true of "Deleted 3 items". Use
+  `tt.HasTextContaining(s)` for that; `HasText` now tells "page /a" from
+  "page /a/b", which a test that something is gone needs.
+- **The `Tester`'s clock starts at a fixed time**, `time.Unix(1_000_000,
+  0)`, not the current time: what reads the time (`c.Now`,
+  `Painter.Now`) does the same on every run. `TesterOptions.Now` starts
+  it elsewhere. Every step that sends input ends with a frame that moves
+  it on by 16 ms, and `Advance(d)` moves it by `d` and that frame.
 
 In the packages beyond `ui` (see [Packages beyond
 `ui`](#packages-beyond-ui)):
@@ -282,6 +302,13 @@ finding has a file and a line:
   reported too.
 - **Signals made in a binding.** `ui.NewSignal` in a property's function
   makes a new signal on every change.
+- **Watches returning before they read a signal.** A `ui.Watch`'s
+  compute or a `ui.Effect` that starts with an `if` on a captured
+  variable the code assigns elsewhere, and returns, before reading any
+  signal: when its first run returns there it depends on nothing and
+  never runs again. Only that plain shape is flagged (a condition that
+  calls a function may read a signal); the static twin of
+  `Tester.StaticEffects`.
 - **Unstable `For` keys.** A constant key, or the address of the item
   the function was given, makes every row the same or a new one each
   time.
@@ -878,7 +905,8 @@ the window's:
 | `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyRepeat`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
 | `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith`, `CancelPress` | `tt.Press(p, mods)` and `tt.Release(p)` |
-| `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock), `tt.FrameRequested()` |
+| `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
+| `tt.HasText(s)`, a part of a text | `tt.HasTextContaining(s)`; `HasText` matches a whole text |
 | `tt.TextCaret()`, `tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
 | `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |
@@ -1304,6 +1332,12 @@ inside a handler/effect. Capture `c` before launching a goroutine.
 
   When reading a signal once on purpose (for example, initializing local
   state), use `sig.Peek()` or `ui.Untrack(...)`.
+- **Returning on a plain value before reading a signal.** A
+  `ui.Watch` whose compute begins `if !dragging { return }`, with
+  `dragging` a plain Go variable, reads no signal when `dragging` is
+  false, so it depends on nothing and never runs again. Read the signals
+  first, or make `dragging` a signal. `Tester.StaticEffects()` returns
+  where such a `Watch` or `Effect` was made.
 - **Zero values in `ui.Style` mean "not set".** To set an explicit zero,
   use `s.Px(0)`, `s.Pad(0)`, `s.Frac(0)`, `s.Transparent` or
   `s.Pose{Scale: 1}`.
@@ -1318,7 +1352,8 @@ inside a handler/effect. Capture `c` before launching a goroutine.
 
 ## Verification
 
-Run your test suite on `ui.Tester`, assert `len(tt.Untracked()) == 0` at
-the end of every UI test, and check `tt.Stats()` on hot paths (see
+Run your test suite on `ui.Tester`, assert `len(tt.Untracked()) == 0`
+(and `tt.StaticEffects()`, `tt.OwnedWrites()` empty) at the end of every
+UI test, and check `tt.Stats()` on hot paths (see
 [Performance](performance.md#count-budgets)), and run `mygo vet` (above)
 in CI.

@@ -125,7 +125,7 @@ func TestComboboxBase(t *testing.T) {
 		t.Errorf("announced %q", got)
 	}
 	// Leaving the input closes the options.
-	tt.Click("Elsewhere")
+	tt.ClickAt(Point{390, 390}) // Elsewhere: the options cover its button
 	if tt.HasText("No fonts match") || cb.Open() {
 		t.Error("the options stay as the input loses the focus")
 	}

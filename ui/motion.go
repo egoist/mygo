@@ -49,9 +49,13 @@ const defaultSpringDuration = 500 * time.Millisecond
 // SpringOptions describe a spring, as one perceives it or physically.
 //
 // Duration and Bounce describe it as SwiftUI and Motion do: Duration is
-// about how long it takes to arrive (500 ms when zero), and Bounce how much
-// it overshoots, from 0, settling without overshooting, toward 1, bouncing
-// for ever; below 0 it arrives more slowly still.
+// the spring's period (500 ms when zero), the time one swing would take
+// undamped, and not the time it takes to come to rest, nor a curve's
+// duration: with Bounce 0 it covers 95% of its way in about three
+// quarters of Duration and rests after about one and a half
+// (SettleTime). Bounce is how much it overshoots, from 0, settling
+// without overshooting, toward 1, bouncing for ever; below 0 it arrives
+// more slowly still.
 //
 // Mass, Stiffness and Damping describe it physically instead, as react
 // spring does (1, 170 and 26 when zero), when Stiffness or Damping is set;
@@ -66,6 +70,8 @@ const defaultSpringDuration = 500 * time.Millisecond
 // has: a fling's, as Project tells where it comes to rest. A Transition's
 // spring keeps the speed of what it moves, and does not read it.
 type SpringOptions struct {
+	// Duration is the spring's period, as SwiftUI's duration: not how
+	// long it takes to rest (see SettleTime).
 	Duration                 time.Duration
 	Bounce                   float64
 	Mass, Stiffness, Damping float64

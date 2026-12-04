@@ -173,8 +173,12 @@ func TestDialog(t *testing.T) {
 			t.Error("assistive technology sees behind the dialog")
 		}
 	}
-	// A click behind is the backdrop's, which closes the dialog.
-	tt.Click("Behind")
+	// A click behind is the backdrop's, which closes the dialog: Click
+	// says the backdrop covers it.
+	if err := tt.Click("Behind"); err == nil {
+		t.Error("Click clicked a button the dialog's backdrop covers")
+	}
+	tt.ClickAt(box(t, tt, "Behind").Center())
 	if len(got) != 0 || open.Peek() {
 		t.Errorf("behind the dialog: %q, open %v", got, open.Peek())
 	}
