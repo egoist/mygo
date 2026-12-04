@@ -229,6 +229,11 @@ Create colors with package `style`:
 var calloutBg = s.LightDark(s.Hex("#fef3c7"), s.Hex("#422006"))
 ```
 
+A pair mixes on each side: `calloutBg.Mix(s.Hex("#ffffff"), 0.2)` is
+another pair, of the light color mixed and of the dark one (mix it once,
+too). A `s.Palette` token has no color of its own to mix: resolve it
+first.
+
 Both `s.Palette` tokens and `s.LightDark` pairs resolve automatically in
 `ui.Style` and `ui.Painter`. When custom code needs concrete RGBA values,
 call `theme.Resolve(c)`:

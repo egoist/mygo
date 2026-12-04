@@ -104,9 +104,16 @@ func (c Color) Alpha(a float32) Color {
 	return c
 }
 
-// Mix returns the color t of the way from c to o, in sRGB.
+// Mix returns the color t of the way from c to o, in sRGB. A color of
+// LightDark mixes on each side, light with light and dark with dark, into
+// another pair of LightDark (which takes one of the pairs it tells apart:
+// mix such colors once, not in each frame). A color of Palette mixes as
+// black: resolve it first (ui.Theme.Resolve).
 func (c Color) Mix(o Color, t float32) Color {
 	t = max(0, min(t, 1))
+	if cl, cd, ol, od, ok := sidesOf(c, o); ok {
+		return LightDark(cl.Mix(ol, t), cd.Mix(od, t))
+	}
 	m := func(a, b uint8) uint8 { return uint8(float32(a)*(1-t) + float32(b)*t + 0.5) }
 	if c.wide.ok() || o.wide.ok() {
 		// The wide colors mix, so that the mix draws the same on every
@@ -127,6 +134,25 @@ func (c Color) Token() int {
 		return 0
 	}
 	return int(c.token)
+}
+
+// sides returns the light and dark colors c shows as, its alpha
+// multiplying theirs, and whether it is a pair of LightDark: else c, c.
+func (c Color) sides() (light, dark Color, ok bool) {
+	l, d, ok := c.Pair()
+	if !ok {
+		return c, c, false
+	}
+	a := float32(c.A) / 255
+	return l.Alpha(a), d.Alpha(a), true
+}
+
+// sidesOf returns the sides of c and of o, and whether either is a pair
+// of LightDark, which a mix of them is then.
+func sidesOf(c, o Color) (cl, cd, ol, od Color, ok bool) {
+	cl, cd, okc := c.sides()
+	ol, od, oko := o.sides()
+	return cl, cd, ol, od, okc || oko
 }
 
 // Pair returns the light and dark colors of a color LightDark made, and

@@ -143,3 +143,26 @@ func TestMixOklab(t *testing.T) {
 		t.Errorf("fading in from transparent in Oklab = %+v", m)
 	}
 }
+
+// A color of LightDark mixes light with light and dark with dark, into a
+// pair: it mixed as black, its own channels being unset, and showed one
+// gray in both appearances.
+func TestMixLightDark(t *testing.T) {
+	red, blue, white := Hex("#ff0000"), Hex("#0000ff"), Hex("#ffffff")
+	ld := LightDark(red, blue)
+	for _, c := range []struct {
+		name        string
+		mix         Color
+		light, dark Color
+	}{
+		{"Mix", ld.Mix(white, 0.5), red.Mix(white, 0.5), blue.Mix(white, 0.5)},
+		{"Mix of the other", white.Mix(ld, 0.5), white.Mix(red, 0.5), white.Mix(blue, 0.5)},
+		{"MixOklab", ld.MixOklab(white, 0.5), red.MixOklab(white, 0.5), blue.MixOklab(white, 0.5)},
+		{"Mix of a pair faded", ld.Alpha(0.5).Mix(white, 0), red.Alpha(0.5), blue.Alpha(0.5)},
+	} {
+		light, dark, ok := c.mix.Pair()
+		if !ok || light != c.light || dark != c.dark {
+			t.Errorf("%s: %v / %v (a pair: %v), want %v / %v", c.name, light, dark, ok, c.light, c.dark)
+		}
+	}
+}

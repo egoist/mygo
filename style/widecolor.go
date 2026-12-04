@@ -128,11 +128,15 @@ func (c Color) extended() (r, g, b float32) {
 // saturation, where Mix's, in sRGB, is duller and darker. A mix outside
 // the sRGB gamut holds its wide color, as a color from Oklch does. As in
 // CSS, the colors mix with premultiplied alpha: a color mixed with
-// Transparent keeps its hue and fades, rather than darkening. Colors of
-// the theme mix as their light colors: resolve them first
-// (ui.Theme.Resolve).
+// Transparent keeps its hue and fades, rather than darkening. A color of
+// LightDark mixes on each side, as Mix's does; a color of Palette mixes
+// as black: resolve it first (ui.Theme.Resolve).
 func (c Color) MixOklab(o Color, t float32) Color {
-	return mixPremultiplied(c, o, max(0, min(t, 1)), true)
+	t = max(0, min(t, 1))
+	if cl, cd, ol, od, ok := sidesOf(c, o); ok {
+		return LightDark(cl.MixOklab(ol, t), cd.MixOklab(od, t))
+	}
+	return mixPremultiplied(c, o, t, true)
 }
 
 // mixPremultiplied returns the color k of the way from a to b, mixed with
