@@ -349,8 +349,14 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 	}
 	gap := float64(v.gap)
 	if dy > float64(v.h)*4 || -dy > float64(v.h)*4 {
-		// Far: from the offsets known and estimated.
-		v.moveTo(v.top(v.anchor) + v.off + dy)
+		// Far: from the offsets known and estimated. To the end as
+		// estimated or past it, as End does, the last row shows at the
+		// bottom, measured as the rows are placed.
+		if to := v.top(v.anchor) + v.off + dy; dy > 0 && to >= v.total()-float64(v.h)-0.5 {
+			v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+		} else {
+			v.moveTo(to)
+		}
 	} else {
 		// Near: row by row from the anchor, so that rows measured since
 		// they were estimated do not move the view.

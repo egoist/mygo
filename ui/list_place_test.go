@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -113,6 +114,37 @@ func TestListScrollAndRowsAboveInOneFrame(t *testing.T) {
 	tt.Scroll(Point{100, 100}, 0, 10)
 	if r, ok := tt.Find("Item 1101"); !ok || r.Y != before.Y-10 {
 		t.Errorf("50 rows above and 10 DIPs down: item 1101 went from %v to %v (%v)", before, r, ok)
+	}
+}
+
+// End, and a ScrollState scrolled past the end, show the last row at the
+// bottom, though the last rows are taller than the heights known
+// estimate them.
+func TestListEndShowsTheEnd(t *testing.T) {
+	sc := NewScrollState()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(2000), self, laBoxRow(func(i int) float32 {
+			if i >= 1000 {
+				return 100
+			}
+			return 20
+		})).Style(laFlat).RowStyle(laFlat)
+		l.TrackScroll(sc)
+	}, 300, 400)
+	tt.MoveTo(Point{100, 100})
+	tt.Key(0, KeyEnd)
+	if r, _ := rowBox(l, 1999); !l.AtEnd() || r.Y+r.H != 400 {
+		t.Errorf("End: at the end %v, the last row ends at %v", l.AtEnd(), r.Y+r.H)
+	}
+	tt.Key(0, KeyHome)
+	if first, _ := l.Visible(); first != 0 {
+		t.Fatalf("Home: row %d first", first)
+	}
+	sc.ScrollTo(0, math.MaxFloat32)
+	tt.Frame()
+	if r, _ := rowBox(l, 1999); !l.AtEnd() || r.Y+r.H != 400 {
+		t.Errorf("ScrollState at the end: at the end %v, the last row ends at %v", l.AtEnd(), r.Y+r.H)
 	}
 }
 
