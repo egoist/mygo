@@ -3954,8 +3954,10 @@ either.
   painting, `Painter.owner`, counted by `engine.paintFrames`); while it
   changes it is `scaleBucket`'s, the step of 2^(1/8) at or above it, and
   the frame it changes in asks for one more, so that glyphs rasterize a
-  few times in an animation, not once a frame, and exactly at rest. A
-  layer kept by `Cache`, or a group's (`paintGroup`), renders the same way
+  few times in an animation, not once a frame, and exactly at rest. The
+  baseline comes to rest on the frame's pixels over a few frames instead
+  of jumping when the scale stops. A layer kept by `Cache`, or a group's
+  (`paintGroup`), renders the same way
   (`layerScale`): at the window's scale times that, at most 4096 pixels
   across, drawn `Scaling(1/q)` under the element's transform, and on
   whole pixels at rest where that leaves only a translation (`layerOp`).

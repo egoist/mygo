@@ -44,6 +44,12 @@ const (
 // that bucket rather than the one above it: within rounding.
 const scaleSlack = 0.05
 
+// baselineSettleStep is how much of the way from a moving baseline's
+// continuous place to its resting pixels it covers in each frame after
+// the scale stops. Four frames keep a stop from moving text by a whole
+// pixel at once, however far its baseline was from a resting pixel.
+const baselineSettleStep = 0.25
+
 // transformScale returns by how much m, a transform in DIPs, draws larger
 // around (x, y): its derivative's largest stretch there, the factor of a
 // uniform scale, the larger of two. A projective map's derivative changes
@@ -98,9 +104,14 @@ type scaleWatches struct {
 // and, for a layer, where its transform put its origin in each (at,
 // lastAt), in DIPs.
 type scaleWatch struct {
-	frame      uint64
-	k, last    float32
-	at, lastAt [2]float32
+	frame       uint64
+	k, last     float32
+	at, lastAt  [2]float32
+	changed     bool
+	q, lastQ    float32
+	settle      float32
+	settleQ     float32
+	settleFrame uint64
 }
 
 // note notes k, and at, as the frame's, the first time the frame asks.
@@ -108,6 +119,7 @@ func (w *scaleWatch) note(frame uint64, k float32, at [2]float32) (first bool) {
 	if w.frame == frame {
 		return false
 	}
+	w.changed = w.frame != 0 && w.k != k
 	if w.frame != 0 {
 		w.last, w.lastAt = w.k, w.at
 	}
@@ -124,8 +136,9 @@ func (p *Painter) rasterScale(w *scaleWatch, k, most float32, at [2]float32) (q 
 	k = max(k, minRasterScale)
 	most = min(max(most, 1), maxRasterScale)
 	exact = true
+	first := false
 	if w != nil {
-		first := w.note(p.rt.paintFrames, k, at)
+		first = w.note(p.rt.paintFrames, k, at)
 		last := w.last
 		if last == 0 && p.owner.born != p.rt.frame {
 			last = 1 // unscaled until now, as no transform scaled it
@@ -145,10 +158,15 @@ func (p *Painter) rasterScale(w *scaleWatch, k, most float32, at [2]float32) (q 
 	if !exact {
 		k = scaleBucket(k)
 	}
+	q = min(k, most)
 	if unscaled(k) {
-		return 1, exact
+		q = 1
 	}
-	return min(k, most), exact && k <= most
+	exact = exact && k <= most
+	if w != nil && first {
+		w.lastQ, w.q = w.q, q
+	}
+	return q, exact
 }
 
 // watches returns the watches of p's owner, made the first time.
@@ -172,6 +190,12 @@ type glyphSpace struct {
 	scale, q float32
 	dx, dy   float32
 	screen   bool
+	// settle is how far a moving baseline has come toward its resting
+	// pixels. frameScale and frameY map its raster pixels back to the
+	// frame when a pure scale and move leaves a residual transform.
+	settle             float32
+	frameScale, frameY float32
+	moveQ              float32
 }
 
 // glyphSpace returns where the glyphs of l, laid out from (x, y), lie and
@@ -179,7 +203,7 @@ type glyphSpace struct {
 // transforms move glyphs of l. Without a transform scaling them, they lie
 // in the painter's pixels, at its scale, as they always did.
 func (p *Painter) glyphSpace(l *text.Layout, x, y float32, moves bool) glyphSpace {
-	if !p.transform.Set || l == nil {
+	if l == nil || (!p.transform.Set && (p.owner == nil || p.owner.scales == nil)) {
 		return glyphSpace{scale: p.scale, q: 1}
 	}
 	return p.glyphSpaceAt(x+l.Width/2, y+l.Height/2, l.Params.Style.FontSize(), moves)
@@ -190,7 +214,12 @@ func (p *Painter) glyphSpaceAt(x, y, size float32, moves bool) glyphSpace {
 	gs := glyphSpace{scale: p.scale, q: 1}
 	m := p.transform
 	if !m.Set {
-		return gs
+		if p.owner == nil || p.owner.scales == nil {
+			return gs
+		}
+		// An animation can end at identity, represented by an unset matrix.
+		// Keep watching it until the baseline has reached the frame's pixels.
+		m = scene.Affine{A: 1, D: 1, Set: true}
 	}
 	k := transformScale(m, x, y)
 	if unscaled(k) && (p.owner == nil || p.owner.scales == nil) {
@@ -205,11 +234,45 @@ func (p *Painter) glyphSpaceAt(x, y, size float32, moves bool) glyphSpace {
 		most = maxGlyphEm / px
 	}
 	q, exact := p.rasterScale(w, k, most, [2]float32{})
+	pure := !moves && !m.Perspective() && m.A == m.D && m.A > 0 && m.B == 0 && m.C == 0
+	if w != nil && pure && w.settleFrame != p.rt.paintFrames {
+		w.settleFrame = p.rt.paintFrames
+		switch {
+		case w.last == 0:
+			if p.owner.born == p.rt.frame {
+				w.settle = 1 // born at rest, already on the frame's pixels
+			} else {
+				w.settle = 0 // was unscaled until now
+			}
+		case w.changed:
+			w.settle, w.settleQ = 0, 0
+		case w.settle < 1:
+			if w.settle == 0 {
+				w.settleQ = w.lastQ
+			}
+			w.settle = min(1, w.settle+baselineSettleStep)
+		}
+		if w.settle < 1 {
+			p.rt.repainting = true
+			p.asks()
+		}
+	}
 	if q == 1 {
+		if exact && pure && m.A == 1 && w != nil && w.settle >= 1 {
+			// Back at one: the glyphs lie where they show, as text laid
+			// out there, rather than under a transform that only moves.
+			gs.screen = true
+			gs.dx, gs.dy = m.X*p.scale, m.Y*p.scale
+		} else if pure && w != nil {
+			gs.settle, gs.frameScale, gs.frameY, gs.moveQ = w.settle, k, m.Y*p.scale, w.settleQ
+		}
 		return gs
 	}
 	gs.scale, gs.q = p.scale*q, q
-	if exact && !moves && m.A == q && m.D == q && m.B == 0 && m.C == 0 && !m.Perspective() {
+	if pure && w != nil {
+		gs.settle, gs.frameScale, gs.frameY, gs.moveQ = w.settle, k, m.Y*p.scale, w.settleQ
+	}
+	if exact && pure && m.A == q && w != nil && w.settle >= 1 {
 		// Only scaled by q and moved: the glyphs lie where they show.
 		gs.screen = true
 		gs.dx, gs.dy = m.X*p.scale, m.Y*p.scale
@@ -223,6 +286,36 @@ func (p *Painter) glyphSpaceAt(x, y, size float32, moves bool) glyphSpace {
 // pixels as the scale does, rather than with it (#2708).
 func (gs glyphSpace) hint() bool { return gs.q == 1 }
 
+// baseline returns the raster row of a baseline y DIPs from the top. At
+// rest it is on the frame's pixels; while a pure scale settles it moves
+// there over a few frames instead of jumping from the bucket's pixels.
+func (gs glyphSpace) baseline(sys *text.System, y float32) (row, shift float32) {
+	raw := y*gs.scale + gs.dy
+	if gs.screen {
+		return sys.Baseline(raw), 0
+	}
+	if gs.frameScale > 0 {
+		moving := gs.frameY + sys.Baseline(raw)*gs.frameScale/gs.q
+		if gs.moveQ > 0 && gs.settle < 1 {
+			// The last moving frame rasterized on moveQ's grid. Keep
+			// that baseline as the start of the settle, even though this
+			// frame rasterizes at q itself.
+			previous := y * (gs.scale / gs.q) * gs.moveQ
+			moving = gs.frameY + sys.Baseline(previous)*gs.frameScale/gs.moveQ
+		}
+		frame := moving
+		if gs.settle > 0 {
+			resting := sys.Baseline(gs.frameY + raw*gs.frameScale/gs.q)
+			frame = moving + (resting-moving)*gs.settle
+		}
+		row = (frame - gs.frameY) * gs.q / gs.frameScale
+	} else {
+		row = sys.Baseline(raw)
+	}
+	shift = row - round(row)
+	return round(row), shift
+}
+
 // inlineTransform returns the transform of the glyph of cluster as
 // Painter.inlineTransform moves it, in the painter's pixels, for the glyph
 // rasterized in gs: none, unless moves tells that inline transforms move
@@ -234,6 +327,16 @@ func (gs glyphSpace) inlineTransform(p *Painter, cluster int, moves bool) scene.
 	// In gs's pixels: as the inline element's transform in DIPs is in
 	// the painter's pixels, at gs's scale rather than the painter's.
 	return p.inlineTransform(cluster).Pixels(gs.scale)
+}
+
+// placedTransform carries a baseline's subpixel remainder on the glyph,
+// where every renderer can keep it even though glyph rows are whole.
+func (gs glyphSpace) placedTransform(p *Painter, cluster int, moves bool, shift float32) scene.Affine {
+	m := gs.inlineTransform(p, cluster, moves)
+	if shift != 0 {
+		m = m.Mul(scene.Translation(0, shift))
+	}
+	return m
 }
 
 // add adds op, of glyphs rasterized in gs, to p's scene: under p's

@@ -25,12 +25,17 @@ type paintPart struct {
 	after      bool
 	box        Rect
 	start, end int
-	painter    Painter
-	under      []opaqueBox
-	holes      []Rect
+	// glyphStart and glyphEnd are where it painted the frame's glyphs,
+	// separately from its ordinary operations.
+	glyphStart, glyphEnd int
+	painter              Painter
+	under                []opaqueBox
+	holes                []Rect
 	// from and to are where it painted the frame being painted, at the
-	// end of the scene's operations.
-	from, to int
+	// end of the scene's operations; glyphFrom and glyphTo the same for
+	// its glyphs.
+	from, to           int
+	glyphFrom, glyphTo int
 }
 
 // draw calls e's Draw callback (DrawOver's when after) with box, noting
@@ -46,7 +51,7 @@ func (p *Painter) draw(e *node, box Rect, after bool) {
 		return
 	}
 	rt := p.rt
-	start, state, uses := len(p.s.Ops), *p, rt.text.TransientUses()
+	start, glyphStart, state, uses := len(p.s.Ops), len(p.s.Glyphs), *p, rt.text.TransientUses()
 	// Layers of paths drawn on the CPU end where a part does, which is
 	// painted again alone (pathSpill).
 	sp := &rt.paths.spill
@@ -59,7 +64,8 @@ func (p *Painter) draw(e *node, box Rect, after bool) {
 	if p.asked {
 		rt.partTransient += rt.text.TransientUses() - uses
 		sp.inParts += sp.opened - opened
-		rt.drawn = append(rt.drawn, paintPart{e: e, after: after, box: box, start: start, end: len(p.s.Ops), painter: state,
+		rt.drawn = append(rt.drawn, paintPart{e: e, after: after, box: box, start: start, end: len(p.s.Ops),
+			glyphStart: glyphStart, glyphEnd: len(p.s.Glyphs), painter: state,
 			under: append([]opaqueBox(nil), state.under...), holes: append([]Rect(nil), state.holes...)})
 	}
 }
@@ -103,7 +109,7 @@ func (rt *engine) repaintParts() bool {
 	defer func() { rt.painting = false }()
 	rt.partPaints++
 	rt.paths.spill.beginPaint()
-	n := len(s.Ops)
+	n, ng := len(s.Ops), len(s.Glyphs)
 	// The canvases the last frame drew are drawn: those the parts draw
 	// anew are this frame's.
 	clear(s.Canvases)
@@ -120,26 +126,58 @@ func (rt *engine) repaintParts() bool {
 		}
 		// A part that no longer asks to be painted again stays, as what
 		// it painted last stays in the scene.
-		pt.from = len(s.Ops)
+		pt.from, pt.glyphFrom = len(s.Ops), len(s.Glyphs)
 		p.drawing, p.asked = true, false
 		rt.paths.spill.run++
 		fn(p, pt.box)
 		rt.paths.spill.run++
 		p.drawing = false
-		pt.to = len(s.Ops)
+		pt.to, pt.glyphTo = len(s.Ops), len(s.Glyphs)
 		rt.under, rt.holes = p.under[:0], p.holes[:0]
 	}
-	ops, last := rt.partOps[:0], 0
+	// Rebuild operations and glyphs together. Each unchanged span and each
+	// newly painted part has its own offset into the rebuilt glyph slice.
+	ops, glyphs := rt.partOps[:0], rt.partGlyphs[:0]
+	lastOp, lastGlyph := 0, 0
+	appendSpan := func(opFrom, opTo, glyphFrom, glyphTo int) {
+		start := len(ops)
+		ops = append(ops, s.Ops[opFrom:opTo]...)
+		shiftGlyphOps(s, ops[start:], int32(len(glyphs)-glyphFrom))
+		glyphs = append(glyphs, s.Glyphs[glyphFrom:glyphTo]...)
+	}
 	for i := range rt.drawn {
 		pt := &rt.drawn[i]
-		ops = append(ops, s.Ops[last:pt.start]...)
-		start := len(ops)
-		ops = append(ops, s.Ops[pt.from:pt.to]...)
-		last, pt.start, pt.end = pt.end, start, len(ops)
+		appendSpan(lastOp, pt.start, lastGlyph, pt.glyphStart)
+		opStart, glyphStart := len(ops), len(glyphs)
+		appendSpan(pt.from, pt.to, pt.glyphFrom, pt.glyphTo)
+		lastOp, pt.start, pt.end = pt.end, opStart, len(ops)
+		lastGlyph, pt.glyphStart, pt.glyphEnd = pt.glyphEnd, glyphStart, len(glyphs)
 	}
-	ops = append(ops, s.Ops[last:n]...)
+	appendSpan(lastOp, n, lastGlyph, ng)
 	clear(s.Ops)
+	clear(s.Glyphs)
 	rt.partOps, s.Ops = s.Ops[:0], ops
+	rt.partGlyphs, s.Glyphs = s.Glyphs[:0], glyphs
 	rt.finishSpills()
 	return true
+}
+
+// shiftGlyphOps moves the glyph ranges of a span to its new place.
+func shiftGlyphOps(s *scene.Scene, ops []scene.Op, delta int32) {
+	if delta == 0 {
+		return
+	}
+	for i := range ops {
+		op := &ops[i]
+		switch op.Kind {
+		case scene.OpGlyphs:
+			op.Start += delta
+			op.End += delta
+		case scene.OpEffect:
+			if fx := &s.Effects[op.Start]; fx.Masked() {
+				fx.Glyphs[0] += delta
+				fx.Glyphs[1] += delta
+			}
+		}
+	}
 }

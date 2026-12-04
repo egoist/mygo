@@ -524,8 +524,9 @@ type engine struct {
 	// that asked to be painted again (paintPart), and untracked tells that
 	// something else asked, or that painting the parts alone would not do:
 	// the window is painted whole. partsBase is how much data the scene
-	// held painted whole (sceneData), partOps the operations of the scene
-	// painted before, and partPaints counts the frames painted in parts;
+	// held painted whole (sceneData), partOps and partGlyphs the operations
+	// and glyphs of the scene painted before, and partPaints counts the
+	// frames painted in parts;
 	// noParts paints every frame whole, for tests that compare. atlases
 	// are the generations of the glyph atlases the scene was painted with,
 	// partTransient how many masks of the atlas's transient room the parts
@@ -538,6 +539,7 @@ type engine struct {
 	partTransient uint64
 	transient     bool
 	partOps       []scene.Op
+	partGlyphs    []scene.Glyph
 	partPaints    int
 	noParts       bool
 	paceEvery     int
