@@ -188,7 +188,7 @@ func (rt *engine) dragMove(x, y float32) {
 	}
 	d := rt.drag
 	if d == nil {
-		px, py := s.world.Point(s.x+s.pressX, s.y+s.pressY)
+		px, py := s.drag.ox, s.drag.oy
 		dx, dy := x-px, y-py
 		if dx*dx+dy*dy < dragStart*dragStart {
 			return
@@ -301,7 +301,7 @@ func (rt *engine) handPress(x, y float32) (*state, countedDrag) {
 	if a == nil || rt.drag != nil || !a.drags() {
 		return nil, countedDrag{}
 	}
-	px, py := s.world.Point(s.x+s.pressX, s.y+s.pressY)
+	px, py := s.drag.ox, s.drag.oy
 	if dx, dy := x-px, y-py; dx*dx+dy*dy < dragStart*dragStart {
 		return nil, countedDrag{}
 	}
@@ -313,7 +313,8 @@ func (rt *engine) handPress(x, y float32) (*state, countedDrag) {
 	rt.pressed, rt.pressDragger = a, 0
 	s.pressed = false
 	a.pressed, a.pressButton, a.pressMods, a.pressPending = true, s.pressButton, s.pressMods, true
-	a.pressX, a.pressY = a.local(px, py)
+	lx, ly := s.world.Point(s.x+s.pressX, s.y+s.pressY)
+	a.pressX, a.pressY = a.local(lx, ly)
 	a.drag.reset(rt.now(), px, py)
 	return a, v
 }

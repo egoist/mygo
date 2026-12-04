@@ -872,3 +872,97 @@ func TestGridReorderTakesOtherDrops(t *testing.T) {
 		t.Errorf("moves %v", moves)
 	}
 }
+
+// Pressing a control inside a reorderable row while layout shifts by >= 4 DIP
+// without moving the pointer must still click the control, not start a drag.
+func TestReorderRowButtonClickWhenLayoutShifts(t *testing.T) {
+	for _, shift := range []float32{0, 3, 4, 10} {
+		clicks, reorders := 0, 0
+		var banner float32
+		state := ListState{
+			Reorder: func(rows []int, to int) { reorders++ },
+		}
+		tt := NewTester(func(c *Context) {
+			Column(c).Children(func() {
+				Box(c).Height(banner)
+				List(c, &state, 3).Height(200).Rows(func(row ListRow) {
+					if Button(row.Context, fmt.Sprintf("Row %d", row.Index)).Clicked() {
+						clicks++
+					}
+				})
+			})
+		}, 300, 400)
+		defer tt.rt.close()
+
+		r, ok := tt.Find("Row 1")
+		if !ok {
+			t.Fatalf("shift %v: Row 1 not found", shift)
+		}
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		tt.Press(x, y)
+		banner = shift
+		tt.Frame()
+		tt.Move(x, y)
+		tt.Release(x, y)
+		if clicks != 1 || reorders != 0 {
+			t.Errorf("layout shift %v DIP: clicks=%d reorders=%d, want 1, 0", shift, clicks, reorders)
+		}
+	}
+
+	// Moving the pointer by >= dragStart after a layout shift still drags and reorders.
+	var moves [][]int
+	var banner float32
+	state := ListState{
+		Reorder: func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) },
+	}
+	tt := NewTester(func(c *Context) {
+		Column(c).Children(func() {
+			Box(c).Height(banner)
+			List(c, &state, 3).Height(200).Rows(func(row ListRow) {
+				Button(row.Context, fmt.Sprintf("Row %d", row.Index))
+			})
+		})
+	}, 300, 400)
+	defer tt.rt.close()
+
+	r0, _ := tt.Find("Row 0")
+	r2, _ := tt.Find("Row 2")
+	tt.Press(r0.X+r0.W/2, r0.Y+r0.H/2)
+	banner = 10
+	tt.Frame()
+	tt.Move(r0.X+r0.W/2, r2.Y+10+r2.H)
+	tt.Release(r0.X+r0.W/2, r2.Y+10+r2.H)
+	if len(moves) != 1 || !slices.Equal(moves[0], []int{0, 3}) {
+		t.Errorf("drag after shift: moves=%v, want [[0 3]]", moves)
+	}
+}
+
+// Pressing a draggable element directly while layout shifts by >= 4 DIP
+// without moving the pointer must not start a drag.
+func TestDragSelfDoesNotStartWhenLayoutShifts(t *testing.T) {
+	clicks := 0
+	var banner float32
+	tt := NewTester(func(c *Context) {
+		Column(c).Children(func() {
+			Box(c).Height(banner)
+			if Box(c).Size(120, 40).Label("Card").Drag("card").Clicked() {
+				clicks++
+			}
+		})
+	}, 300, 200)
+	defer tt.rt.close()
+
+	card, _ := tt.Find("Card")
+	x, y := card.X+card.W/2, card.Y+card.H/2
+	tt.Press(x, y)
+	banner = 10
+	tt.Frame()
+	tt.Move(x, y)
+	if tt.rt.drag != nil {
+		t.Error("drag started when only layout shifted and pointer did not move")
+	}
+	tt.Release(x, y)
+	if clicks != 1 {
+		t.Errorf("clicks=%d after layout shift without pointer move, want 1", clicks)
+	}
+}
