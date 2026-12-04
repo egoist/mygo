@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -91,70 +93,144 @@ func SwitchBase(on *Signal[bool]) Element {
 }
 
 // SliderBase returns a slider without a look, setting value between lo
-// and hi: a press or a drag on it sets the value at the pointer, across
-// its width from its start (its right, right to left); while it has the
-// focus, the arrows move it by a twentieth of the range (Left lowering
-// it, but right to left), Page Up and Page Down by a fifth, Home and End
-// to the ends; and assistive technology sees a slider of its range and
-// value, which it can set and step. Draw it from value, as with Draw:
+// and hi: a press or a drag of the primary button on it sets the value at
+// the pointer, across its width from its start (its right, right to
+// left), or up its height from the bottom when it is Vertical; while it
+// has the focus, the arrows move it by a step (Left and Down lower it,
+// but Left raises it across right to left), Page Up and Page Down by a
+// large step,
+// Home and End to the ends; and assistive technology sees a slider of its
+// range, value, step and orientation, which it can set and step. lo and
+// hi take a number, or a function, signal or memo giving one, which the
+// slider follows; a value left outside a range that changed stays until
+// the slider sets it. Draw it from value, as with Draw:
 //
 //	sl := ui.SliderBase(volume, 0, 1).Style(ui.Style{Height: 20, Width: 160})
 //	sl.Draw(func(p *ui.Painter, r ui.Rect) { app.drawTrack(p, r, volume.Peek()) })
 //	ui.Effect(func() { volume.Get(); sl.Repaint() })
-func SliderBase(value *Signal[float64], lo, hi float64) Element {
+//
+// options, at most one, make it vertical and give it steps:
+//
+//	ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
+//		Style(ui.Style{Width: 24, Height: 160})
+func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...SliderOptions) Element {
+	if len(options) > 1 {
+		panic("ui: SliderBase takes at most one SliderOptions")
+	}
+	var o SliderOptions
+	if len(options) > 0 {
+		o = options[0]
+	}
+	if o.Step < 0 || o.LargeStep < 0 {
+		panic("ui: SliderBase's Step and LargeStep must not be negative")
+	}
 	c := here()
 	el := c.add(kindBox).Focusable().Role(RoleSlider)
 	e := c.e
 	id := el.id
-	set := func(x, w float32) {
-		f := float64(max(0, min(x/max(w, 1), 1)))
-		value.Set(lo + f*(hi-lo))
+	vertical := o.Orientation == Vertical
+	if vertical {
+		el.Orientation(Vertical)
 	}
+	if o.Step > 0 {
+		el.Step(o.Step)
+	}
+	// The range, as lo and hi say now.
+	var from, to float64
+	tell := func() {
+		if e.n(id).flags&flagRemoved != 0 {
+			return
+		}
+		x := e.x(id)
+		x.min, x.max, x.now = from, to, value.Peek()
+		e.mark(id, dirtyAccess)
+	}
+	bindFloat(lo, func(v float64) { from = v; tell() })
+	bindFloat(hi, func(v float64) { to = v; tell() })
+	set := func(v float64) { value.Set(snap(max(from, min(v, to)), from, to, o.Step)) }
 	el.OnPointer(func(ev PointerEvent) {
-		if (ev.Kind == PointerPress || ev.Kind == PointerMove) && ev.Button == 0 {
-			x, w := ev.X, e.n(id).w
+		if ev.Kind != PointerPress && ev.Kind != PointerMove || ev.Button != 0 {
+			// The primary button's alone, as the system's sliders.
+			return
+		}
+		n := e.n(id)
+		var f float32
+		if vertical {
+			// From the bottom up.
+			f = 1 - ev.Y/max(n.h, 1)
+		} else {
+			f = ev.X / max(n.w, 1)
 			if e.rtlAt(id) {
 				// Right to left, it runs from the right.
-				x = w - x
+				f = 1 - f
 			}
-			set(x, w)
 		}
+		set(from + float64(max(0, min(f, 1)))*(to-from))
 	})
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
 			return false
 		}
-		step := (hi - lo) / 20
+		step := o.Step
+		if step <= 0 {
+			step = (to - from) / 20
+		}
+		large := o.LargeStep
+		if large <= 0 {
+			// A fifth of the range, in steps.
+			large = (to - from) / 5
+			if o.Step > 0 {
+				large = max(o.Step, math.Round(large/o.Step)*o.Step)
+			}
+		}
+		key := k.Key
+		if !vertical {
+			// Right to left, Left raises it; up and down it stays.
+			key = e.lineKey(id, key)
+		}
 		v := value.Peek()
-		switch e.lineKey(id, k.Key) {
+		switch key {
 		case KeyLeft, KeyDown:
 			v -= step
 		case KeyRight, KeyUp:
 			v += step
 		case KeyPageDown:
-			v -= step * 4
+			v -= large
 		case KeyPageUp:
-			v += step * 4
+			v += large
 		case KeyHome:
-			v = lo
+			v = from
 		case KeyEnd:
-			v = hi
+			v = to
 		default:
 			return false
 		}
-		value.Set(max(lo, min(v, hi)))
+		set(v)
 		return true
 	})
 	Effect(func() {
-		v := value.Get()
-		if e.n(id).flags&flagRemoved != 0 {
-			return
-		}
-		x := e.x(id)
-		x.min, x.max, x.now = lo, hi, v
-		e.mark(id, dirtyAccess)
+		value.Get()
+		tell()
 	})
 	return el
+}
+
+// SliderOptions are how a SliderBase runs and steps, as Base UI's
+// slider's orientation, step and largeStep.
+type SliderOptions struct {
+	// Orientation is the way it runs: Vertical goes up, from lo at the
+	// bottom to hi at the top, the arrows Up and Right raising it, as
+	// Base UI's and the system's vertical sliders; zero, as Horizontal,
+	// it runs across.
+	Orientation Orientation
+	// Step, unless 0, makes its values lo and the multiples of Step from
+	// it, up to hi, as StepSlider's: a press or a drag snaps to them, and
+	// the arrows move by one. When 0, it takes any value, and the arrows
+	// move it by a twentieth of the range.
+	Step float64
+	// LargeStep is how far Page Up and Page Down move it: a fifth of the
+	// range, in steps, when 0.
+	LargeStep float64
 }
 
 // TextInputBase returns a one-line text field without a look, editing

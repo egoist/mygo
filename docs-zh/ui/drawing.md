@@ -211,7 +211,19 @@ ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 `Draw` 动画只绘制该元素及其祖先，不运行绑定，也不重新布局；元素被滚出视图或窗口不可见时，它便停止请求帧。
 
-`p.AnimationFrameRate(fps)` 是用于以下绘制的 `AnimationFrame`：每秒 `fps` 帧时看起来与按显示器刷新率一样流畅，例如转动的唱片、缓慢的波浪或电平表。窗口按这个频率重绘它，而不是每次刷新都重绘（ProMotion 显示器上每秒 120 次），并在可以的地方（macOS）让显示器也按这个频率刷新，以节省电量。这个频率会向上取整为显示器能均匀显示的值：120 Hz 显示器上为每秒 60、40 或 30 帧。窗口按其中请求最快的频率绘制。对于每帧推进状态的模拟和绘制，用调用 `Repaint` 的帧循环（`ui.OnFrame`，见[动效](motion.md#帧循环)）。
+`p.AnimationFrameRate(fps)` 是用于以下绘制的 `AnimationFrame`：每秒 `fps` 帧时看起来与按显示器刷新率一样流畅，例如转动的唱片、缓慢的波浪或电平表。窗口按这个频率重绘它，而不是每次刷新都重绘（ProMotion 显示器上每秒 120 次），并在可以的地方（macOS）让显示器也按这个频率刷新，以节省电量。这个频率会向上取整为显示器能均匀显示的值：120 Hz 显示器上为每秒 60、40 或 30 帧。窗口按其中请求最快的频率绘制。
+
+`p.RepaintAfter(d)` 在 `d` 之后重绘元素，用于到那时才变化的绘制，例如显示分钟的时钟，或每秒走 8 步的加载指示器：那一帧只重绘它，不运行绑定，也不布局。每次 `Draw` 绘制时都调用它，为下一次变化做准备；一次绘制中请求的多个时间，以最早的为准。测试用 `tt.Advance(d)` 推进时间：
+
+```go
+ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
+	now := p.Now()
+	app.drawClock(p, r, now)
+	p.RepaintAfter(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
+})
+```
+
+对于每帧推进状态的模拟和绘制，用调用 `Repaint` 的帧循环（`ui.OnFrame`，见[动效](motion.md#帧循环)）。
 
 自定义材质和 GPU 着色器见 [`Element.Material`](styling.md#材质和效果)、[着色器](shaders.md)和 [Liquid Glass](../plugins/glass.md)。样式上的声明式过渡见[动效](motion.md)。
 

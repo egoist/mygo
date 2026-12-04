@@ -131,6 +131,7 @@ var pill = ui.Style{
 - `s.Transparent`（明确设置的透明色，与零值 `s.Color{}` 不同）。
 - `c.Alpha(a)` 缩放 alpha，同时保留主题令牌。
 - `c.Mix(other, t)` 在 sRGB 中混合两种颜色，`c.MixOklab(other, t)` 在 Oklab 中混合，如 CSS 的 `color-mix(in oklab)`：两种饱和颜色之间的中间色更明亮。
+- `c.Over(base)` 按渲染器混合颜色的方式把 `c` 画在 `base` 之上（source-over）：`s.RGBA(0, 0, 0, 0.06).Over(card)` 就是半透明的悬停色叠在卡片上呈现出的不透明颜色。底色半透明时，结果的不透明度是两者叠加后的不透明度。
 - `s.Oklch(l, c, h)` 和 `s.P3(r, g, b)` 创建超出 sRGB 的颜色，如 CSS 的 `oklch()` 和 `color(display-p3)`。屏幕显示广色域的窗口（如 Mac 的 Display P3）在 GPU 上按原样绘制它们，包括填充、边框、阴影、渐变、文本和着色器的 uniform；在其他地方以及 CPU 上，它们绘制为最接近的 sRGB 颜色。
 
 ### 主题令牌和自适应颜色对
@@ -141,6 +142,8 @@ var pill = ui.Style{
 ```go
 var calloutBg = s.LightDark(s.Hex("#fef3c7"), s.Hex("#422006"))
 ```
+
+颜色对按两侧分别混合：`calloutBg.Mix(s.Hex("#ffffff"), 0.2)` 是另一个颜色对，由混合后的浅色和深色组成（同样只混合一次）；`Over` 把颜色对画在某个颜色之上，或把某个颜色画在颜色对之上，也按两侧分别计算。`s.Palette` 令牌本身没有可供混合的颜色：先解析它。
 
 `s.Palette` 令牌和 `s.LightDark` 颜色对在 `ui.Style` 和 `ui.Painter` 中都会自动解析。自定义代码需要具体的 RGBA 值时，调用 `theme.Resolve(c)`：
 

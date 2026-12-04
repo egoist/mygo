@@ -26,7 +26,15 @@ ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(ui.Style{Width: 280})
 
 ## 样式
 
-滑块默认高 20 DIP（有刻度线时为 28），宽至少 80 DIP；`Style` 合并到这一外观之上（`Width`、`Grow`），`Disabled` 接受布尔值，或给出它的信号、memo 或函数。要按自己的设计绘制滑块，`ui.SliderBase(value, lo, hi)` 具有指针操作、按键和滑块的角色，但什么都不绘制：根据 `value` 自行绘制（见[自定义控件](custom-widgets.md#无外观的基础)）。
+滑块默认高 20 DIP（有刻度线时为 28），宽至少 80 DIP；`Style` 合并到这一外观之上（`Width`、`Grow`），`Disabled` 接受布尔值，或给出它的信号、memo 或函数。要按自己的设计绘制滑块，`ui.SliderBase(value, lo, hi)` 具有指针操作、按键和滑块的角色，但什么都不绘制：根据 `value` 自行绘制（见[自定义控件](custom-widgets.md#无外观的基础)）。它的 `lo` 和 `hi` 接受数字，或给出数字的信号、memo 或函数，并跟随其变化，例如进度条的总时长。`ui.SliderOptions` 与 Base UI 滑块的属性对应，可以让它竖直向上（`Orientation: ui.Vertical`，`lo` 在底部，Up 和 Right 增大它），也可以让它按步长取值（`Step`，按下或拖动时吸附到步长，方向键每次移动一步；`LargeStep` 用于 Page Up 和 Page Down）：
+
+```go
+ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
+	Label("Gain").Style(ui.Style{Width: 24, Height: 160}).
+	Draw(func(p *ui.Painter, r ui.Rect) { app.drawFader(p, r, app.gain.Peek()) })
+```
+
+只有主按钮能移动滑块。传给它的 `OnPointer` 或 `OnKey` 在它自己的处理器之前运行；它自己的处理器仍然会拖动滑块，并接收应用的处理器没有处理的按键（见[输入](input.md#指针)）。
 
 ## 辅助功能
 

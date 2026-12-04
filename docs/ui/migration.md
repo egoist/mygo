@@ -132,8 +132,7 @@ In the packages beyond `ui` (see [Packages beyond
   path no longer goes through the surrounding `ui.Router`.
 - **`ui/richtext`'s `Document` is for the main thread.** It had a mutex;
   post edits from goroutines with `c.Post`.
-- **`ui/mobile`: `Zoom.Rotation` is in degrees**, not radians. `Ink`
-  takes the element's `OnPointer`, in place of the one the app gave it.
+- **`ui/mobile`: `Zoom.Rotation` is in degrees**, not radians.
 - **`ui/netimage.Image(url)` loads the URL it was made with.** It no longer
   follows a URL that changes: key the element by the URL.
 - **`plugins/glass`: `Group.Merge` 0 means 24**, the default blend; a
@@ -172,7 +171,8 @@ It rewrites what is mechanical:
   the file). A length of 0 becomes `s.Px(0)` and a transparent color
   `s.Transparent`.
 - Names that moved follow: `ui.Hex`, `ui.RGBA`, the alignments and the
-  other values of package `style`; the theme's colors (`t.Surface`,
+  other values of package `style`, whose colors keep their methods
+  (`Alpha`, `Mix`, `Over`); the theme's colors (`t.Surface`,
   `c.Theme().Accent`) become `s.Palette`'s. Renamed elements take their
   new names (`ui.Scroll` is `ui.ScrollView`, `ui.Progress` is
   `ui.ProgressBar`).
@@ -645,7 +645,8 @@ t.List.Children(func() {
 | `ui.FindBar(c, &open, &query, matches, &current)` | `ui.FindBar(open, query, func() int { … }, current)`, returning nothing |
 | `ui.Image(c, src)` with `src ui.ImageSource` | `ui.Image(func() ui.ImageSource { return src })`: `Image` takes a `*ui.Bitmap`, `*ui.SVG` or texture, or a function, signal or memo of an `ImageSource`, not an interface value |
 | `ui.Video(c, player)` | `ui.Video(player)`, an `*ui.ImageElement` |
-| `el.Draggable(&offset, opts)`, `Axis: ui.Horizontal` | `el.Draggable(offset, opts)` with a `*ui.Signal[ui.Point]`, `Axis: s.Horizontal` |
+| `el.Draggable(&offset, opts)`, `Axis: ui.Horizontal` | `el.Draggable(offset, opts)` with a `*ui.Signal[ui.Point]`, `Axis: s.Horizontal`; `Shown` follows where it shows as it glides, `OnSettle` tells it came to rest |
+| `ui.SliderBase(c, &v, lo, hi).Step(st).Vertical()` | `ui.SliderBase(v, lo, hi, ui.SliderOptions{Step: st, Orientation: ui.Vertical})`; `lo` and `hi` may be signals or functions |
 | `el.PullToRefresh(&state)` returning true | `el.PullToRefresh(refreshing, fn)` |
 | `el.FocusBind(&field, value)`, `ui.FocusedValue(c, &field)` | `el.FocusBind(sig, value)`; read the signal |
 | `el.Ref(&ref)` with a `ui.Ref` | `el.Ref(&el2)` with a `ui.Element` |
@@ -828,7 +829,7 @@ Most style methods are a field of `ui.Style` of the same name, and
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
 | `p.Transform(t, ox, oy, fn)` with a `ui.Transform` | `p.Transform(m.Around(ox, oy), fn)` with a `ui.Matrix` |
 | `ui.RotationX`, `RotationY`, `Translation3D`, `TranslationZ`, `Perspective` | 3D is an element's `s.Pose` |
-| `p.After(d)` | `p.RepaintNext()` while it animates, or `c.After(d, el.Repaint)` |
+| `p.After(d)` | `p.RepaintAfter(d)`, which `mygo migrate-ui` writes; `p.RepaintNext()` while it animates |
 | `p.ImageRegion(b, src, dst, opts)` | the options are optional |
 | `r.Contains(x, y)` | `r.Contains(ui.Point{X: x, Y: y})` |
 | `el.Effect(fx)` with a `ui.Effect` | the same with a `ui.ElementEffect` |
@@ -1043,8 +1044,7 @@ zoom.Set(mobile.Zoom{})
 `SwipeAction.Color`) are `style.Color` values whose zero means the
 default, not pointers. `ListRow(…).Clicked()` is `.OnClick(fn)`, and
 the `Changed()` of `BottomBar` and `Wheel` is a `ui.Watch` on the
-signal. `Ink`
-takes the element's `OnPointer`. On Material, `DatePicker` shows
+signal. On Material, `DatePicker` shows
 wheels, not a calendar.
 
 #### Command palette, charts, network images
@@ -1137,7 +1137,10 @@ gone: an event handler's writes apply together as it returns, and
 `ui.NewResource` and `NewResourceFunc` are `ui.NewAsync` and
 `NewAsyncFunc`, read with `Get` inside `ui.Loading` and `ui.Errored`
 (which was `ui.ErrorBoundary`); `ui.IsPending` and `ui.Refresh` replace
-`Loading()` and `Refetch()` (see [Data](data.md)).
+`Loading()` and `Refetch()` (see [Data](data.md)). `OnPointer` and
+`OnKey` add to what an element did with the pointer and the keys, rather
+than replace it: a slider, a `Draggable` or `mobile.Ink` given an
+`OnPointer` keeps working, the app's handler running first.
 
 ## Rich text
 

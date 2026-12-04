@@ -22,6 +22,61 @@ func (p *Painter) AnimationFrame() {
 	}
 }
 
+// RepaintAfter paints the element whose Draw function paints again d
+// from now, for a drawing that changes then and not before, as a clock
+// showing minutes, a spinner stepping 8 times a second or a caret that
+// blinks: unless something else paints it sooner, that frame paints it
+// alone, running no binding and laying nothing out. Call it from Draw
+// each time it paints, for the next change; the earliest of the times
+// asked for in one painting wins. An element out of view is not painted,
+// so it asks for none until it comes back into view. For a drawing that
+// moves in every frame, AnimationFrame or AnimationFrameRate.
+//
+//	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
+//		now := p.Now()
+//		app.drawClock(p, r, now)
+//		p.RepaintAfter(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
+//	})
+//
+// Tests move the time with Tester.Advance.
+func (p *Painter) RepaintAfter(d time.Duration) {
+	if p.at == 0 || p.copying {
+		return
+	}
+	e := p.e
+	rt, _ := e.repaints.(*repaintTimers)
+	if rt == nil {
+		rt = &repaintTimers{due: map[nodeID]repaintTimer{}}
+		e.repaints = rt
+	}
+	id, gen := p.at, e.n(p.at).gen
+	at := e.time().Add(max(d, 0))
+	if t, ok := rt.due[id]; ok {
+		if t.gen == gen && !at.Before(t.at) {
+			return // a timer paints it as soon already
+		}
+		t.cancel()
+	}
+	cancel := e.schedule(at.Sub(e.clock()), func() {
+		delete(rt.due, id)
+		if e.alive(id, gen) {
+			e.mark(id, dirtyPaint)
+		}
+	})
+	rt.due[id] = repaintTimer{gen: gen, at: at, cancel: cancel}
+}
+
+// repaintTimers are the timers of the drawings that asked to paint again
+// later (RepaintAfter), by element: an *repaintTimers on the engine, made
+// by the first of them.
+type repaintTimers struct{ due map[nodeID]repaintTimer }
+
+type repaintTimer struct {
+	gen    uint32
+	at     time.Time
+	cancel func()
+}
+
 // Now returns the time of the frame being painted.
 func (p *Painter) Now() time.Time {
 	if p.e.now.IsZero() {

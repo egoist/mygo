@@ -75,7 +75,7 @@ router.Transition = ui.PageFade
 - **`ui/command`：用 `command.NewState()` 创建状态。** `Open` 和 `Query` 是信号，零值的 `command.State` 会 panic。
 - **`ui/markdown` 在每个块显示时读取它的选项**，并且每个块只运行一次 `CodeBlock` 和 `Code`。没有 `OnLink` 时，指向路径的链接不再经过外围的 `ui.Router`。
 - **`ui/richtext` 的 `Document` 用于主线程。** 它以前有互斥锁；在 goroutine 中用 `c.Post` 投递编辑。
-- **`ui/mobile`：`Zoom.Rotation` 以度为单位**，而不是弧度。`Ink` 接收元素的 `OnPointer`，取代应用传给它的那个。
+- **`ui/mobile`：`Zoom.Rotation` 以度为单位**，而不是弧度。
 - **`ui/netimage.Image(url)` 加载创建它时的 URL。** 它不再跟随变化的 URL：用 URL 作为元素的键。
 - **`plugins/glass`：`Group.Merge` 为 0 表示 24**，即默认的融合程度；负的 `Merge` 让窗格保持分开，就像以前的 0。
 - **`plugins/render`：合成的视图只运行一次**，而不是每帧都运行：随帧变化的内容放进绑定，变化的音量用 `VolumeFunc`。
@@ -90,7 +90,7 @@ router.Transition = ui.PageFade
 
 - 去掉 `c *ui.Context` 参数，以及 `ui` 调用和你自己接收上下文的函数的 `c` 参数（`ui.Box(c)` 变成 `ui.Box()`）。仍在使用 `c` 的视图以 `c := ui.Current()` 开头。
 - 元素上的一串样式方法变成一个 `ui.Style` 字面量：`.Padding(16).Gap(8).Bold()` 变成 `.Style(ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold})`，并把 `style` 包导入为 `s`（文件中 `s` 已被占用时则用包名）。长度 0 变成 `s.Px(0)`，透明色变成 `s.Transparent`。
-- 移动了位置的名称随之更改：`ui.Hex`、`ui.RGBA`、各种对齐方式以及 `style` 包的其他值；主题的颜色（`t.Surface`、`c.Theme().Accent`）变成 `s.Palette` 的颜色。改名的元素换用新名称（`ui.Scroll` 改为 `ui.ScrollView`，`ui.Progress` 改为 `ui.ProgressBar`）。
+- 移动了位置的名称随之更改：`ui.Hex`、`ui.RGBA`、各种对齐方式以及 `style` 包的其他值，颜色保留它们的方法（`Alpha`、`Mix`、`Over`）；主题的颜色（`t.Surface`、`c.Theme().Accent`）变成 `s.Palette` 的颜色。改名的元素换用新名称（`ui.Scroll` 改为 `ui.ScrollView`，`ui.Progress` 改为 `ui.ProgressBar`）。
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
@@ -404,7 +404,8 @@ t.List.Children(func() {
 | `ui.FindBar(c, &open, &query, matches, &current)` | `ui.FindBar(open, query, func() int { … }, current)`，不返回任何东西 |
 | `ui.Image(c, src)`，其中 `src ui.ImageSource` | `ui.Image(func() ui.ImageSource { return src })`：`Image` 接收 `*ui.Bitmap`、`*ui.SVG` 或纹理，或 `ImageSource` 的函数、信号或记忆值，而不是接口值 |
 | `ui.Video(c, player)` | `ui.Video(player)`，一个 `*ui.ImageElement` |
-| `el.Draggable(&offset, opts)`、`Axis: ui.Horizontal` | `el.Draggable(offset, opts)`，接收 `*ui.Signal[ui.Point]`，`Axis: s.Horizontal` |
+| `el.Draggable(&offset, opts)`、`Axis: ui.Horizontal` | `el.Draggable(offset, opts)`，接收 `*ui.Signal[ui.Point]`，`Axis: s.Horizontal`；`Shown` 跟随它滑动时显示的位置，`OnSettle` 告知它已停下 |
+| `ui.SliderBase(c, &v, lo, hi).Step(st).Vertical()` | `ui.SliderBase(v, lo, hi, ui.SliderOptions{Step: st, Orientation: ui.Vertical})`；`lo` 和 `hi` 可以是信号或函数 |
 | `el.PullToRefresh(&state)` 返回 true | `el.PullToRefresh(refreshing, fn)` |
 | `el.FocusBind(&field, value)`、`ui.FocusedValue(c, &field)` | `el.FocusBind(sig, value)`；读取信号 |
 | `el.Ref(&ref)`，接收 `ui.Ref` | `el.Ref(&el2)`，接收 `ui.Element` |
@@ -569,7 +570,7 @@ card := ui.Style{
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`，一个半径 |
 | `p.Transform(t, ox, oy, fn)`，接收 `ui.Transform` | `p.Transform(m.Around(ox, oy), fn)`，接收 `ui.Matrix` |
 | `ui.RotationX`、`RotationY`、`Translation3D`、`TranslationZ`、`Perspective` | 三维变换用元素的 `s.Pose` |
-| `p.After(d)` | 动画期间用 `p.RepaintNext()`，或 `c.After(d, el.Repaint)` |
+| `p.After(d)` | `p.RepaintAfter(d)`，由 `mygo migrate-ui` 改写；动画期间用 `p.RepaintNext()` |
 | `p.ImageRegion(b, src, dst, opts)` | 选项是可选的 |
 | `r.Contains(x, y)` | `r.Contains(ui.Point{X: x, Y: y})` |
 | 接收 `ui.Effect` 的 `el.Effect(fx)` | 不变，接收 `ui.ElementEffect` |
@@ -718,7 +719,7 @@ mobile.Switch(wifi, "Wi-Fi")
 zoom.Set(mobile.Zoom{})
 ```
 
-`Zoom.Rotation` 以度为单位（以前是弧度）。可选的颜色（`SheetOptions.Background`、`TopBarOptions.Background`、`SwipeAction.Color`）是 `style.Color` 值，零值表示默认值，而不是指针。`ListRow(…).Clicked()` 变成 `.OnClick(fn)`，`BottomBar` 和 `Wheel` 的 `Changed()` 变成对信号的 `ui.Watch`。`Ink` 接收元素的 `OnPointer`。在 Material 上，`DatePicker` 显示滚轮，而不是日历。
+`Zoom.Rotation` 以度为单位（以前是弧度）。可选的颜色（`SheetOptions.Background`、`TopBarOptions.Background`、`SwipeAction.Color`）是 `style.Color` 值，零值表示默认值，而不是指针。`ListRow(…).Clicked()` 变成 `.OnClick(fn)`，`BottomBar` 和 `Wheel` 的 `Changed()` 变成对信号的 `ui.Watch`。在 Material 上，`DatePicker` 显示滚轮，而不是日历。
 
 #### 命令面板、图表、网络图片
 
@@ -782,7 +783,7 @@ View: func(f render.Frame) {
 
 ### 从 1.0 的早期构建迁移
 
-仅适用于基于 1.0 分支的某个构建编写的应用。`ui.Batch` 已移除：事件处理器的写入在它返回时一起应用，`ui.Flush()` 在后面的代码需要时应用它们。`ui.NewResource` 和 `NewResourceFunc` 变成 `ui.NewAsync` 和 `NewAsyncFunc`，在 `ui.Loading` 和 `ui.Errored`（以前是 `ui.ErrorBoundary`）中用 `Get` 读取；`ui.IsPending` 和 `ui.Refresh` 取代 `Loading()` 和 `Refetch()`（见[数据](data.md)）。
+仅适用于基于 1.0 分支的某个构建编写的应用。`ui.Batch` 已移除：事件处理器的写入在它返回时一起应用，`ui.Flush()` 在后面的代码需要时应用它们。`ui.NewResource` 和 `NewResourceFunc` 变成 `ui.NewAsync` 和 `NewAsyncFunc`，在 `ui.Loading` 和 `ui.Errored`（以前是 `ui.ErrorBoundary`）中用 `Get` 读取；`ui.IsPending` 和 `ui.Refresh` 取代 `Loading()` 和 `Refetch()`（见[数据](data.md)）。`OnPointer` 和 `OnKey` 是在元素已有的指针和按键处理之上追加，而不是取代它：带有 `OnPointer` 的滑块、`Draggable` 或 `mobile.Ink` 照常工作，应用的处理器先运行。
 
 ## 富文本
 

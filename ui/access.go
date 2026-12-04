@@ -541,13 +541,14 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 	case platform.AccessScrollIntoView:
 		e.reveal(id)
 	case platform.AccessIncrement, platform.AccessDecrement:
-		// Sliders step right and left, steppers up and down, as their keys
-		// do while they have the focus.
+		// Sliders step right and left, steppers and vertical sliders up
+		// and down, as their keys do while they have the focus.
 		e.setFocus(id, true)
 		// Right to left, Left raises a slider, as its keys read
 		// (lineKey).
 		up, down := e.lineKey(id, KeyRight), e.lineKey(id, KeyLeft)
-		if x != nil && x.role == platform.RoleStepper {
+		if x != nil && (x.role == platform.RoleStepper || e.toldVertical(x)) {
+			// Steppers, and sliders going up, up and down.
 			up, down = KeyUp, KeyDown
 		}
 		k := up
@@ -618,4 +619,16 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.setFocus(id, true)
 		}
 	}
+}
+
+// toldVertical reports whether the app told assistive technology that the
+// element runs up and down (Element.Orientation), as a vertical
+// SliderBase.
+func (e *engine) toldVertical(x *nodeExt) bool {
+	if x.props == nil {
+		return false
+	}
+	var an platform.AccessNode
+	x.props.describe(&an)
+	return an.States&platform.AccessVertical != 0
 }

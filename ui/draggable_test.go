@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -151,5 +152,122 @@ func TestProjectAndRubberband(t *testing.T) {
 	}
 	if Rubberband(50, 0, 100, 200) != 50 {
 		t.Fatal("within, it moved")
+	}
+}
+
+// A throw is buildable from the options alone: OnDragEnd tells the
+// release's velocity, Snap chooses where the projection rests, Shown
+// follows where the element shows as it glides there, frame by frame,
+// and OnSettle tells its arrival, once.
+func TestDraggableThrowShowsAndSettles(t *testing.T) {
+	offset := NewSignal(Point{})
+	shown := NewSignal(Point{})
+	var thrown Point
+	var settled []Point
+	shownRuns := 0
+	clicks := 0
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
+			Box().Label("card").Style(Style{Width: 50, Height: 50}).
+				OnClick(func() { clicks++ }).
+				Draggable(offset, DraggableOptions{
+					Axis: style.Horizontal, Bounds: &Rect{W: 300},
+					// Covers 100 apart.
+					Snap:      func(p Point) Point { return Point{X: float32(math.Round(float64(p.X)/100)) * 100} },
+					Shown:     shown,
+					OnDragEnd: func(v Point) { thrown = v },
+					OnSettle:  func(at Point) { settled = append(settled, at) },
+				})
+			Text("").Style(func() Style {
+				shown.Get()
+				shownRuns++
+				return Style{}
+			})
+		})
+	}, 400, 200)
+	tt.PressButton(Point{25, 25}, 0, 1)
+	tt.MoveTo(Point{35, 25})
+	tt.MoveTo(Point{45, 25})
+	if shown.Peek() != (Point{X: 20}) {
+		t.Fatalf("dragged, it shows at %v", shown.Peek())
+	}
+	tt.ReleaseButton(Point{65, 25}, 0)
+	if thrown.X <= 0 || len(settled) != 0 {
+		t.Fatalf("thrown at %v, settled %v at once", thrown, settled)
+	}
+	to := offset.Peek()
+	if to.X < 100 || to.X != float32(math.Round(float64(to.X)/100))*100 {
+		t.Fatalf("the throw goes to %v, not a cover past the next", to)
+	}
+	// Frame by frame, it shows on the way, running the bindings reading
+	// Shown and laying nothing out.
+	last := shown.Peek()
+	frames := 0
+	for tt.Animating() {
+		before := tt.Stats()
+		runs := shownRuns
+		tt.Frame()
+		frames++
+		if tt.Stats().Measured != before.Measured {
+			t.Fatal("a frame of the glide laid out")
+		}
+		if now := shown.Peek(); now != last && shownRuns == runs {
+			t.Fatal("Shown moved without running its binding")
+		}
+		last = shown.Peek()
+		if frames > 600 {
+			t.Fatal("it never rests")
+		}
+	}
+	if frames < 3 || len(settled) != 1 || settled[0] != to || shown.Peek() != to {
+		t.Fatalf("after %d frames, settled %v, shows %v, want %v", frames, settled, shown.Peek(), to)
+	}
+	if clicks != 0 {
+		t.Fatal("the throw clicked it")
+	}
+	// Sent elsewhere by the app, it settles there; caught on the way, it
+	// does not, until let go and at rest.
+	offset.Set(Point{})
+	tt.Frame()
+	tt.Frame()
+	r := shown.Peek()
+	tt.PressButton(Point{r.X + 25, 25}, 0, 1)
+	tt.Frame()
+	if tt.Animating() || len(settled) != 1 {
+		t.Fatalf("caught, it moves (%v) or settled %v", tt.Animating(), settled)
+	}
+	// Let go, it goes to the cover nearest where it was caught.
+	tt.ReleaseButton(Point{r.X + 25, 25}, 0)
+	for tt.Animating() {
+		tt.Frame()
+	}
+	if len(settled) != 2 || settled[1] != offset.Peek() || settled[1] != shown.Peek() {
+		t.Fatalf("caught and let go, settled %v, at %v", settled, offset.Peek())
+	}
+	// Less motion: it jumps there, and settles at once.
+	tt.SetReduceMotion(true)
+	offset.Set(Point{X: 200})
+	tt.Frame()
+	if len(settled) != 3 || settled[2] != (Point{X: 200}) || shown.Peek() != (Point{X: 200}) {
+		t.Fatalf("with less motion, settled %v, shows %v", settled, shown.Peek())
+	}
+}
+
+// An OnPointer given before or after Draggable runs, and the element
+// still drags.
+func TestDraggableKeepsOnPointer(t *testing.T) {
+	offset := NewSignal(Point{})
+	var before, after int
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
+			Box().Label("card").Style(Style{Width: 50, Height: 50}).
+				OnPointer(func(PointerEvent) { before++ }).
+				Draggable(offset, DraggableOptions{}).
+				OnPointer(func(PointerEvent) { after++ })
+		})
+	}, 400, 200)
+	tt.Drag(Point{25, 25}, Point{125, 25})
+	if before == 0 || before != after || offset.Peek().X != 100 {
+		t.Fatalf("the handlers ran %d and %d times, the offset is %v", before, after, offset.Peek())
 	}
 }

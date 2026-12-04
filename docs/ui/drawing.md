@@ -328,7 +328,24 @@ rather than at each refresh (120 a second on ProMotion displays), and
 has the display refresh as often where it can (macOS), for less power.
 The rate rounds up to one the display shows evenly: 60, 40 or 30 a
 second of a 120 Hz display's. The window draws at the fastest anything
-in it asks for. For
+in it asks for.
+
+`p.RepaintAfter(d)` paints the element again `d` from now, for a drawing
+that changes then and not before, as a clock showing minutes or a
+spinner stepping 8 times a second: that frame paints it alone, without
+running bindings or laying out. Call it each time `Draw` paints, for
+the next change; the earliest time asked for in one painting wins.
+Tests move the time with `tt.Advance(d)`:
+
+```go
+ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
+	now := p.Now()
+	app.drawClock(p, r, now)
+	p.RepaintAfter(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
+})
+```
+
+For
 simulations and drawings that step state every frame, use a frame loop
 (`ui.OnFrame`, see [Motion](motion.md#frame-loops)) that calls
 `Repaint`.

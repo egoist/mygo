@@ -149,6 +149,9 @@ type engine struct {
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
+	// pressButton is the button pressing what is pressed, which its
+	// moves tell (PointerEvent.Button).
+	pressButton int
 	// inertRoots are elements in sight that take neither the pointer nor the
 	// keyboard, as a Router's page going away.
 	inertRoots []nodeID
@@ -289,10 +292,11 @@ type engine struct {
 	// matches are the elements with a Match, a *matchTable (match.go);
 	// inViews those telling whether they show, an *inViews (inview.go),
 	// truncs whether their text is cut, a *truncations (truncated.go),
-	// pacing the drawings asking for a rate, a *pacer (framerate.go), and
-	// inMotion those telling whether they move, a *transitionings
-	// (transitioning.go).
-	matches, inViews, truncs, pacing, inMotion any
+	// pacing the drawings asking for a rate, a *pacer (framerate.go),
+	// repaints those asking to paint again later, a *repaintTimers
+	// (animate.go), and inMotion those telling whether they move, a
+	// *transitionings (transitioning.go).
+	matches, inViews, truncs, pacing, repaints, inMotion any
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture
@@ -1255,12 +1259,44 @@ func (el Element) OnPress(fn func(down bool)) Element {
 
 // OnPointer runs fn with the presses, moves and releases of the pointer
 // on the element. A press on it captures the pointer until its release.
+//
+// fn runs before what the element did with the pointer already, which
+// still runs after it, as Base UI merges an app's handlers with its
+// components' own: a slider (Slider, SliderBase) or a Draggable given an
+// OnPointer still drags. Two OnPointer run the last given first.
 func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).onPointer = fn
+		x := el.c.e.x(id)
+		x.onPointer = beforePointer(fn, x.onPointer)
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
+}
+
+// beforePointer returns a pointer handler running fn, then then, if any.
+func beforePointer(fn, then func(PointerEvent)) func(PointerEvent) {
+	if then == nil {
+		return fn
+	}
+	if fn == nil {
+		return then
+	}
+	return func(ev PointerEvent) {
+		fn(ev)
+		then(ev)
+	}
+}
+
+// beforeKey returns a key handler running fn, then then, if any, unless
+// fn took the key.
+func beforeKey(fn, then func(KeyEvent) bool) func(KeyEvent) bool {
+	if then == nil {
+		return fn
+	}
+	if fn == nil {
+		return then
+	}
+	return func(k KeyEvent) bool { return fn(k) || then(k) }
 }
 
 // OnPointerMove runs fn as the pointer moves over the element, or over
@@ -1278,9 +1314,16 @@ func (el Element) OnPointerMove(fn func(x, y float32)) Element {
 // OnKey runs fn with the keys pressed while the element has the focus;
 // fn reports whether it took the key, which otherwise goes to the
 // element's parent.
+//
+// fn runs before what the element did with keys already, which gets the
+// keys fn does not take, as Base UI merges an app's handlers with its
+// components' own: an OnKey taking Space from a slider leaves it the
+// arrows, and returning true for a key keeps it from the slider. Two
+// OnKey run the last given first.
 func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).onKey = fn
+		x := el.c.e.x(id)
+		x.onKey = beforeKey(fn, x.onKey)
 	}
 	return el
 }

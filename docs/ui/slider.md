@@ -40,7 +40,23 @@ over that look (`Width`, `Grow`), and `Disabled` takes a bool, signal, memo
 or function giving one. For a slider of your own design,
 `ui.SliderBase(value, lo, hi)` has the pointer, the keys and the
 slider's role, and draws nothing: draw it from `value` (see
-[custom widgets](custom-widgets.md#headless-bases)).
+[custom widgets](custom-widgets.md#headless-bases)). Its `lo` and `hi`
+take a number, or a signal, memo or function giving one, which it
+follows, as a seek bar's duration. A `ui.SliderOptions`, as Base UI's
+slider's props, makes it go up (`Orientation: ui.Vertical`, from `lo` at
+the bottom, Up and Right raising it) and step (`Step`, which a press or a
+drag snaps to and the arrows move by; `LargeStep` for Page Up and Page
+Down):
+
+```go
+ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
+	Label("Gain").Style(ui.Style{Width: 24, Height: 160}).
+	Draw(func(p *ui.Painter, r ui.Rect) { app.drawFader(p, r, app.gain.Peek()) })
+```
+
+Only the primary button moves a slider. An `OnPointer` or `OnKey` given
+to it runs before its own, which still drags it and takes the keys the
+app's does not (see [Input](input.md#the-pointer)).
 
 ## Accessibility
 

@@ -149,7 +149,7 @@ ui.ButtonBase().Label("Close").OnClick(close).
 |---|---|
 | `ButtonBase()` | 按钮 |
 | `CheckboxBase(checked)`、`CheckboxStateBase(state)`、`SwitchBase(on)` | 方框，打开时为 `Checked`；`CheckboxStateBase` 可以是混合状态（`CheckOff`、`CheckOn`、`CheckMixed`） |
-| `SliderBase(value, lo, hi)` | 滑块，由指针和按键设置；根据 `value` 绘制它 |
+| `SliderBase(value, lo, hi, options)` | 滑块，由指针和按键设置，横向或竖直向上（`SliderOptions{Orientation, Step, LargeStep}`）；根据 `value` 绘制它 |
 | `TextInputBase(value)`、`TextAreaBase(value)` | 文本框，编辑方式与 `TextInput` 和 `TextArea` 相同 |
 | `TabsBase(selected)` | `List`，以及每个标签页的 `Tab()` |
 | `SegmentedBase(selected)` | `Group`，以及每个分段的 `Segment()` |

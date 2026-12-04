@@ -42,14 +42,19 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   releases (`PointerPress`, `PointerMove`, `PointerRelease`,
   `PointerCancel`). Pressing an element captures the pointer until
   release or cancel. `PointerEvent` carries `X` and `Y` in the element's
-  box, `Window` (`ui.Point`), `Button` (0 primary, 1 secondary, 2 middle),
+  box, `Window` (`ui.Point`), `Button` (0 primary, 1 secondary, 2 middle;
+  the moves of a press tell the button pressing),
   `Clicks` (1 single, 2 double, …) and `Mods`. A canceled press
   (`PointerCancel`, for example when the system or a menu steals the
   pointer) does not trigger `OnClick`. `Pointer` tells the device
   (`ui.PointerMouse`, `ui.PointerPen`, `ui.PointerTouch`) and `Pressure`
   how hard it presses, from 0 to 1: a pen's own pressure, 0.5 for a
   device that cannot tell, and 0 once released, as the web's
-  `PointerEvent.pressure`.
+  `PointerEvent.pressure`. Given to a widget that handles the pointer
+  itself (a slider, a `Draggable`, a base), it runs before the widget's
+  own handler, which still runs, as Base UI merges an app's handlers with
+  its components': a slider given an `OnPointer` still drags. Of two
+  `OnPointer` on one element, the last given runs first.
 - **`OnPointerMove(func(x, y float32))`** runs as the unpressed pointer
   moves over the element or its children (and again if modifier keys
   change while resting), with `(x, y)` in the element's box.
@@ -203,7 +208,10 @@ ui.Shortcut(ui.Cmd, ui.KeyS, save)
 `Element.OnKey(func(ui.KeyEvent) bool)` receives key presses while the
 element or a descendant has focus, bubbling from the focused element up to
 its ancestors. Return `true` to consume the key, or `false` to let it
-bubble to parents, shortcuts and Tab navigation.
+bubble to parents, shortcuts and Tab navigation. Given to a widget that
+takes keys itself, as a slider, it runs first, and the keys it returns
+`false` for go on to the widget's own handler: returning `true` keeps a
+key from the widget.
 
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` receives key releases the same
 way (for example, games tracking held keys).

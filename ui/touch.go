@@ -707,7 +707,7 @@ func (f *fingers) pressOn(id nodeID) {
 	e, t := f.e, &f.t
 	p := Point{t.x0, t.y0}
 	e.pointer, e.pointerIn = p, true
-	e.pressed = id
+	e.pressed, e.pressButton = id, 0
 	e.setState(id, statePressed, true)
 	e.pointerTo(id, PointerPress, p, 0, 1)
 }

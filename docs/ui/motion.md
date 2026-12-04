@@ -201,10 +201,29 @@ ui.Box().Style(sheet).Draggable(offset, ui.DraggableOptions{
 ```
 
 `OnDragEnd` gets the pointer's velocity as it lets go, and `Dragging`
-follows whether it drags. `ui.Project(value, velocity)` returns where a
-throw comes to rest and `ui.Rubberband(value, lo, hi, size)` holds a
-value as iOS holds content pulled past its edges, for gestures of your
-own.
+follows whether it drags. The offset is where the element goes; `Shown`,
+a `*ui.Signal[ui.Point]`, follows where it shows, under the pointer and
+then frame by frame as it glides to rest, as Framer Motion's `x` and `y`
+motion values, and `OnSettle` runs as it comes to rest there, as
+`onDragTransitionEnd`. A cover flow flung through its covers needs no
+`OnPointer` of its own:
+
+```go
+at, shown := ui.NewSignal(ui.Point{}), ui.NewSignal(ui.Point{})
+ui.Row().Style(coverRow).Draggable(at, ui.DraggableOptions{
+	Axis:     s.Horizontal,
+	Bounds:   &ui.Rect{X: -float32(len(covers)-1) * coverW, W: float32(len(covers)-1) * coverW},
+	Snap:     func(p ui.Point) ui.Point { return ui.Point{X: float32(math.Round(float64(p.X/coverW))) * coverW} },
+	Shown:    shown,                                       // the covers turn by it as it glides
+	OnSettle: func(p ui.Point) { app.current.Set(int(-p.X / coverW)) },
+})
+```
+
+Each frame of the glide runs only the bindings that read `Shown`; a
+press catches the element on the way, and `OnSettle` waits for it to
+rest. `ui.Project(value, velocity)` returns where a throw comes to rest
+and `ui.Rubberband(value, lo, hi, size)` holds a value as iOS holds
+content pulled past its edges, for gestures of your own.
 
 ## In view and scrolling
 

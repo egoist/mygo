@@ -37,6 +37,19 @@ type DraggableOptions struct {
 	// pointer's velocity then, in DIPs per second along the element's
 	// axes: where the throw goes (Project).
 	OnDragEnd func(velocity Point)
+	// Shown, if set, follows where the element shows from its place:
+	// under the pointer as it drags, then frame by frame as it glides to
+	// rest, where offset is already where it goes, as Framer Motion's x
+	// and y motion values. A cover flow turns its covers by it as a
+	// fling glides. Each frame it moves runs the bindings that read it,
+	// and only those.
+	Shown *Signal[Point]
+	// OnSettle runs as the element comes to rest where it went, once let
+	// go or sent elsewhere by offset, with where it rests, as Framer
+	// Motion's onDragTransitionEnd: a press catching it on the way, or
+	// another place to go, puts it off until it rests. While the desktop
+	// asks for less motion, it runs as the element jumps there.
+	OnSettle func(at Point)
 }
 
 // Nearest returns a Snap (DraggableOptions) that chooses the nearest of
@@ -85,7 +98,14 @@ type dragState struct {
 }
 
 // dragOffset is where a Draggable element shows from its place.
-type dragOffset struct{ x, y float32 }
+type dragOffset struct {
+	x, y float32
+	// moved, unless nil, hears that the element moved, and whether it
+	// came to rest, after it was let go or sent elsewhere
+	// (DraggableOptions.Shown and OnSettle): the frames going to rest
+	// (engine.tick) tell it.
+	moved func(rest bool)
+}
 
 type dragSample struct {
 	at time.Time
@@ -103,8 +123,8 @@ type dragSample struct {
 // pointer runs the element's own binding of offset and those of the app
 // that read it, and the element goes to rest in frames that only paint. A
 // press that drags it is no click; a press catches it as it moves. While
-// the desktop asks for less motion, it goes to rest at once. Draggable
-// takes the element's OnPointer.
+// the desktop asks for less motion, it goes to rest at once. An OnPointer
+// of the element still runs, before the drag's.
 //
 //	ui.Box().Style(sheet).Draggable(offset, ui.DraggableOptions{
 //		Axis:   s.Vertical,
@@ -130,17 +150,32 @@ func (el Element) Draggable(offset *Signal[Point], o DraggableOptions) Element {
 		offset = NewSignal(Point{})
 	}
 	d := &dragState{o: o, set: offset.Set}
+	if o.Shown != nil || o.OnSettle != nil {
+		d.moved = func(rest bool) {
+			at := Point{d.x, d.y}
+			if o.Shown != nil {
+				o.Shown.Set(at)
+			}
+			if rest && o.OnSettle != nil {
+				o.OnSettle(at)
+			}
+		}
+	}
 	m := e.motionOf(id)
 	m.drag = &d.dragOffset
 	n := e.n(id)
 	n.flags |= flagClickable | flagPosed
-	e.x(id).onPointer = func(ev PointerEvent) { e.dragPointer(id, d, ev) }
+	// After an OnPointer given before, as one given after runs first.
+	x := e.x(id)
+	x.onPointer = beforePointer(x.onPointer, func(ev PointerEvent) { e.dragPointer(id, d, ev) })
 	reactive.Bind(offset.Get, func(p Point) {
 		if d.dragging || p == d.rest {
 			return
 		}
 		// Where the app sends it: going on at the speed it has.
-		e.dragTo(id, d, p, Point{}, true)
+		if e.dragTo(id, d, p, Point{}, true) {
+			d.tell(e, true)
+		}
 	})
 	// Gone as the pointer drags it, it drags no more.
 	reactive.OnCleanup(func() {
@@ -224,11 +259,14 @@ func (e *engine) dragPointer(id nodeID, d *dragState, ev PointerEvent) {
 		} else if d.o.Snap != nil {
 			to = d.axes(d.o.Snap(d.clamp(Point{Project(shown.X, v.X), Project(shown.Y, v.Y)})), shown)
 		}
-		e.dragTo(id, d, to, v, false)
+		arrived := e.dragTo(id, d, to, v, false)
 		d.set(to)
 		// After, so that an offset it sets is where it goes.
 		if dragged && d.o.OnDragEnd != nil {
 			d.o.OnDragEnd(v)
+		}
+		if arrived {
+			d.tell(e, true)
 		}
 	}
 }
@@ -326,17 +364,30 @@ func (d *dragState) show(e *engine, id nodeID, p Point) {
 	d.x, d.y = p.X, p.Y
 	e.moved++
 	e.markTree(id, dirtyPaint)
+	d.tell(e, false)
+}
+
+// tell tells what follows the element (moved) where it shows, and
+// whether it came to rest, as a handler: what the engine keeps, written
+// from the frames and from the binding of offset.
+func (d *dragOffset) tell(e *engine, rest bool) {
+	if d.moved != nil {
+		e.handle(func() { d.moved(rest) })
+	}
 }
 
 // dragTo sends id to rest at p, going at v, or at the speed it has
-// going elsewhere with keep, as an offset the app sets as it flies.
-func (e *engine) dragTo(id nodeID, d *dragState, p, v Point, keep bool) {
+// going elsewhere with keep, as an offset the app sets as it flies. It
+// reports whether id jumped there, laid out, as when the desktop asks for
+// less motion, rather than going.
+func (e *engine) dragTo(id nodeID, d *dragState, p, v Point, keep bool) (arrived bool) {
 	d.rest = p
 	m := e.motionOf(id)
-	if e.reduceMotion || e.instant || e.n(id).flags&flagRemoved != 0 || !e.n(id).laid {
+	n := e.n(id)
+	if e.reduceMotion || e.instant || n.flags&flagRemoved != 0 || !n.laid {
 		m.tracks[propDrag] = nil
 		d.show(e, id, p)
-		return
+		return n.flags&flagRemoved == 0 && n.laid
 	}
 	now := e.clock()
 	t := m.tracks[propDrag]
@@ -351,4 +402,5 @@ func (e *engine) dragTo(id nodeID, d *dragState, p, v Point, keep bool) {
 	t.velocity[0], t.velocity[1] = float64(v.X), float64(v.Y)
 	t.to([]float64{float64(p.X), float64(p.Y)}, d.o.Animation, now)
 	e.startMoving(id, m)
+	return false
 }

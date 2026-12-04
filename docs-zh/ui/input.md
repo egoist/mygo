@@ -24,7 +24,7 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 
 - **`OnClick(func())`** 在元素内松开主按钮时运行，在元素具有焦点时按 Enter 或 Space 时运行（非文本元素），或在被辅助技术激活时运行。
 - **`OnHover(func(in bool))`** 在指针进入元素时以 `true` 运行，离开时以 `false` 运行。如果只是悬停时的外观变化，最好在 `ui.Style` 上使用 `Hover: &ui.Style{...}`，它不需要处理器或绑定。
-- **`OnPointer(func(ui.PointerEvent))`** 在按下、移动和松开时运行（`PointerPress`、`PointerMove`、`PointerRelease`、`PointerCancel`）。按下元素会捕获指针，直到松开或取消。`PointerEvent` 带有元素盒子中的 `X` 和 `Y`、`Window`（`ui.Point`）、`Button`（0 为主按钮，1 为辅助按钮，2 为中键）、`Clicks`（1 为单击，2 为双击，……）和 `Mods`。被取消的按下（`PointerCancel`，例如系统或菜单抢走了指针）不会触发 `OnClick`。`Pointer` 说明是哪种设备（`ui.PointerMouse`、`ui.PointerPen`、`ui.PointerTouch`），`Pressure` 说明按得多重，从 0 到 1：笔自己的压力，无法感知压力的设备为 0.5，松开后为 0，与 Web 的 `PointerEvent.pressure` 相同。
+- **`OnPointer(func(ui.PointerEvent))`** 在按下、移动和松开时运行（`PointerPress`、`PointerMove`、`PointerRelease`、`PointerCancel`）。按下元素会捕获指针，直到松开或取消。`PointerEvent` 带有元素盒子中的 `X` 和 `Y`、`Window`（`ui.Point`）、`Button`（0 为主按钮，1 为辅助按钮，2 为中键；按下后的移动带有按下的那个按钮）、`Clicks`（1 为单击，2 为双击，……）和 `Mods`。被取消的按下（`PointerCancel`，例如系统或菜单抢走了指针）不会触发 `OnClick`。`Pointer` 说明是哪种设备（`ui.PointerMouse`、`ui.PointerPen`、`ui.PointerTouch`），`Pressure` 说明按得多重，从 0 到 1：笔自己的压力，无法感知压力的设备为 0.5，松开后为 0，与 Web 的 `PointerEvent.pressure` 相同。传给自己处理指针的控件（滑块、`Draggable`、基础控件）时，它在控件自己的处理器之前运行，控件自己的处理器仍然运行，如同 Base UI 把应用的处理器与组件自己的处理器合并：带有 `OnPointer` 的滑块仍然可以拖动。同一元素上有两个 `OnPointer` 时，后给的先运行。
 - **`OnPointerMove(func(x, y float32))`** 在未按下的指针移过元素或其子元素时运行（指针静止时修饰键变化也会再次运行），`(x, y)` 位于元素的盒子中。
 - **`c.Modifiers()`** 返回截至上一个输入事件时按住的修饰键（`ui.Shift`、`ui.Ctrl`、`ui.Alt`、`ui.Super`、`ui.Cmd`）。
 - **`OnPressOutside(func())`** 在指针于元素、其子元素以及附着在它们上的浮层之外按下时运行（对于浮层中的元素，浮层所附着的元素也不算外部）；这次按下会继续交给指针下的东西。**`OnPressInside(func())`** 在内部按下时运行，但不会从被按下的东西那里拿走这次按下。
@@ -128,7 +128,7 @@ ui.Shortcut(ui.Cmd, ui.KeyS, save)
 
 ## 元素上的按键
 
-`Element.OnKey(func(ui.KeyEvent) bool)` 在元素或其后代具有焦点时接收按键，从具有焦点的元素向上冒泡到其祖先。返回 `true` 消耗该键，返回 `false` 则让它继续冒泡到父元素、快捷键和 Tab 导航。
+`Element.OnKey(func(ui.KeyEvent) bool)` 在元素或其后代具有焦点时接收按键，从具有焦点的元素向上冒泡到其祖先。返回 `true` 消耗该键，返回 `false` 则让它继续冒泡到父元素、快捷键和 Tab 导航。传给自己处理按键的控件（如滑块）时，它先运行，它返回 `false` 的按键继续交给控件自己的处理器：返回 `true` 可以让控件收不到这个键。
 
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` 以同样方式接收按键松开（例如游戏跟踪按住的键）。
 

@@ -138,7 +138,20 @@ ui.Box().Style(sheet).Draggable(offset, ui.DraggableOptions{
 })
 ```
 
-`OnDragEnd` 得到松开时指针的速度，`Dragging` 跟随是否正在拖动。`ui.Project(value, velocity)` 返回抛掷最终停下的位置，`ui.Rubberband(value, lo, hi, size)` 像 iOS 处理拉过边缘的内容那样约束一个值，供你实现自己的手势。
+`OnDragEnd` 得到松开时指针的速度，`Dragging` 跟随是否正在拖动。偏移量是元素要去的位置；`Shown` 是一个 `*ui.Signal[ui.Point]`，跟随元素显示的位置：拖动时在指针下，松开后在滑向静止位置的过程中逐帧更新，如同 Framer Motion 的 `x` 和 `y` motion value；元素在那里停下时运行 `OnSettle`，如同 `onDragTransitionEnd`。在封面之间甩动的 cover flow 不需要自己的 `OnPointer`：
+
+```go
+at, shown := ui.NewSignal(ui.Point{}), ui.NewSignal(ui.Point{})
+ui.Row().Style(coverRow).Draggable(at, ui.DraggableOptions{
+	Axis:     s.Horizontal,
+	Bounds:   &ui.Rect{X: -float32(len(covers)-1) * coverW, W: float32(len(covers)-1) * coverW},
+	Snap:     func(p ui.Point) ui.Point { return ui.Point{X: float32(math.Round(float64(p.X/coverW))) * coverW} },
+	Shown:    shown,                                       // the covers turn by it as it glides
+	OnSettle: func(p ui.Point) { app.current.Set(int(-p.X / coverW)) },
+})
+```
+
+滑动的每一帧只运行读取 `Shown` 的绑定；途中的按下会接住元素，`OnSettle` 会等到它停下才运行。`ui.Project(value, velocity)` 返回抛掷最终停下的位置，`ui.Rubberband(value, lo, hi, size)` 像 iOS 处理拉过边缘的内容那样约束一个值，供你实现自己的手势。
 
 ## 进入视图和滚动
 

@@ -1467,6 +1467,10 @@ func (m *migration) rewriteMethod(call *ast.CallExpr, fun ast.Expr) ast.Expr {
 		around := &ast.CallExpr{Fun: &ast.SelectorExpr{X: a[0], Sel: &ast.Ident{Name: "Around", NamePos: a[1].Pos()}}, Lparen: a[1].Pos(), Args: []ast.Expr{a[1], a[2]}, Rparen: a[2].End()}
 		call.Args = []ast.Expr{around, a[3]}
 		return call
+	case m.isPainter(sel.X) && name == "After" && len(a) == 1:
+		// p.After(d) → p.RepaintAfter(d).
+		sel.Sel = &ast.Ident{Name: "RepaintAfter", NamePos: sel.Sel.Pos()}
+		return call
 	case m.isPainter(sel.X) && name == "FocusRing" && len(a) == 2:
 		if lit, ok := a[1].(*ast.CompositeLit); ok {
 			m.todo(call, "p.FocusRing takes one radius in 1.0, not four: p.FocusRing(r, radius) (was "+exprString(lit)+")")

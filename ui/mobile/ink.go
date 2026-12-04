@@ -19,8 +19,8 @@ var inkGrowing, inkFading *ui.Transition
 
 // Ink draws Material's ripple, with the elements c makes, over the element as it is pressed, spreading
 // from where the finger went down, and returns it. It hears the element's
-// presses with OnPointer, which it takes; the element clips the ripple to
-// its box, cut to radius.
+// presses with an OnPointer of its own, the element's others still
+// running; the element clips the ripple to its box, cut to radius.
 func Ink(el ui.Element) ui.Element {
 	c := ui.Current()
 	if inkGrowing == nil {

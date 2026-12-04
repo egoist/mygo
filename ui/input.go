@@ -63,6 +63,10 @@ type PointerEvent struct {
 	// window.
 	X, Y   float32
 	Window Point
+	// Button is the button pressed or released: 0 the primary, 1 the
+	// secondary, 2 the middle. The moves of a press tell the button
+	// pressing, which is how a drag tells the primary button from the
+	// others.
 	Button int
 	Clicks int
 	Mods   Modifiers
@@ -362,7 +366,9 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		return
 	}
 	if e.pressed != 0 {
-		e.pointerTo(e.pressed, PointerMove, p, 0, 0)
+		// The moves of a press tell the button pressing, as a slider
+		// moves for the primary button's alone.
+		e.pointerTo(e.pressed, PointerMove, p, e.pressButton, 0)
 		return
 	}
 	e.hoverAt(p)
@@ -627,7 +633,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if target == 0 {
 		return
 	}
-	e.pressed = target
+	e.pressed, e.pressButton = target, button
 	e.pressTaken = false
 	if button == 0 {
 		e.setState(target, statePressed, true)

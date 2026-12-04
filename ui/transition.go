@@ -917,6 +917,10 @@ func (e *engine) tick(now time.Time) {
 	list := e.moving
 	e.moving = nil
 	var done []nodeID
+	// glides are the Draggable elements going to rest that tell where
+	// they show (DraggableOptions.Shown, OnSettle), with whether they
+	// came to rest.
+	var glides []dragGlide
 	for _, r := range list {
 		n := e.n(r.id)
 		if n.gen != r.gen || n.flags&(flagRemoved|flagMoving) != flagMoving {
@@ -925,6 +929,7 @@ func (e *engine) tick(now time.Time) {
 		m := e.ext[r.id].motion
 		size := false
 		rest := true
+		glide := m.drag != nil && m.drag.moved != nil && m.tracks[propDrag] != nil
 		if m.held {
 			if e.siblingsLeave(r.id) {
 				e.moving = append(e.moving, r)
@@ -962,6 +967,9 @@ func (e *engine) tick(now time.Time) {
 			}
 		}
 		m.show(e.style(r.id))
+		if glide {
+			glides = append(glides, dragGlide{m.drag, m.tracks[propDrag] == nil})
+		}
 		ms, _ := m.match.(*matchState)
 		if ms != nil && !ms.start && m.tracks[propSize] == nil && m.tracks[propPosition] == nil {
 			m.match = nil
@@ -991,6 +999,17 @@ func (e *engine) tick(now time.Time) {
 	for _, id := range done {
 		e.finishExit(id)
 	}
+	// After the tracks moved: what they tell may move others.
+	for _, g := range glides {
+		g.d.tell(e, g.rest)
+	}
+}
+
+// dragGlide is a Draggable element going to rest in a frame, and whether
+// it came to rest (engine.tick).
+type dragGlide struct {
+	d    *dragOffset
+	rest bool
 }
 
 // enters reports whether id, being made, comes in with its Enter: when

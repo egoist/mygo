@@ -402,6 +402,18 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		}}}
 		return call
 	}
+	if (name == "Step" && len(call.Args) == 1 || name == "Vertical" && len(call.Args) == 0) && m.rootName(sel.X) == "SliderBase" {
+		// ui.SliderBase(…).Step(st).Vertical() → ui.SliderBase(…,
+		// ui.SliderOptions{Step: st, Orientation: ui.Vertical}).
+		if base := m.rootCall(sel.X); base != nil {
+			f := &ast.KeyValueExpr{Key: ast.NewIdent("Orientation"), Value: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("Vertical")}}
+			if name == "Step" {
+				f = &ast.KeyValueExpr{Key: ast.NewIdent("Step"), Value: call.Args[0]}
+			}
+			m.sliderOptions(base).Elts = append(m.sliderOptions(base).Elts, f)
+			return sel.X
+		}
+	}
 	if name == "Draggable" && len(call.Args) == 2 {
 		if u, ok := call.Args[0].(*ast.UnaryExpr); ok && u.Op == token.AND {
 			m.todo(call, ".Draggable takes a *ui.Signal[ui.Point] in 1.0, not a pointer: keep "+exprString(u.X)+" in a signal and pass it")
@@ -804,4 +816,36 @@ func (m *migration) topLevel(spec *ast.ValueSpec) bool {
 		}
 	}
 	return false
+}
+
+// rootCall returns the call of ui that the chain e starts with, nil for
+// none.
+func (m *migration) rootCall(e ast.Expr) *ast.CallExpr {
+	for {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return nil
+		}
+		if m.isUI(call.Fun, "") {
+			return call
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return nil
+		}
+		e = sel.X
+	}
+}
+
+// sliderOptions returns the ui.SliderOptions literal ending the arguments
+// of a call of ui.SliderBase, added if it has none.
+func (m *migration) sliderOptions(call *ast.CallExpr) *ast.CompositeLit {
+	if n := len(call.Args); n > 0 {
+		if lit, ok := call.Args[n-1].(*ast.CompositeLit); ok && m.isUI(lit.Type, "SliderOptions") {
+			return lit
+		}
+	}
+	lit := &ast.CompositeLit{Type: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("SliderOptions")}, Lbrace: call.Rparen, Rbrace: call.Rparen}
+	call.Args = append(call.Args, lit)
+	return lit
 }

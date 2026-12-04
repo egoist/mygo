@@ -208,7 +208,7 @@ A base of one element returns it; a base of several returns its parts
 |---|---|
 | `ButtonBase()` | the button |
 | `CheckboxBase(checked)`, `CheckboxStateBase(state)`, `SwitchBase(on)` | the box, `Checked` while on; `CheckboxStateBase` can be mixed (`CheckOff`, `CheckOn`, `CheckMixed`) |
-| `SliderBase(value, lo, hi)` | the slider, set by the pointer and the keys; draw it from `value` |
+| `SliderBase(value, lo, hi, options)` | the slider, set by the pointer and the keys, across or up (`SliderOptions{Orientation, Step, LargeStep}`); draw it from `value` |
 | `TextInputBase(value)`, `TextAreaBase(value)` | the field, editing as `TextInput` and `TextArea` do |
 | `TabsBase(selected)` | `List`, and `Tab()` for each tab |
 | `SegmentedBase(selected)` | `Group`, and `Segment()` for each segment |

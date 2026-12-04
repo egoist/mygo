@@ -205,6 +205,10 @@ Create colors with package `style`:
 - `c.Mix(other, t)` mixes two colors in sRGB, and `c.MixOklab(other, t)`
   in Oklab, as CSS's `color-mix(in oklab)`: brighter between saturated
   colors.
+- `c.Over(base)` paints `c` over `base` as the renderers blend them
+  (source-over): `s.RGBA(0, 0, 0, 0.06).Over(card)` is the opaque color
+  a translucent hover shows as over the card. Over a translucent base,
+  the result is as opaque as the two together.
 - `s.Oklch(l, c, h)` and `s.P3(r, g, b)` make colors that reach beyond
   sRGB, as CSS's `oklch()` and `color(display-p3)`. A window whose screen
   shows a wide gamut (a Mac's Display P3) draws them as they are, on the
@@ -231,8 +235,9 @@ var calloutBg = s.LightDark(s.Hex("#fef3c7"), s.Hex("#422006"))
 
 A pair mixes on each side: `calloutBg.Mix(s.Hex("#ffffff"), 0.2)` is
 another pair, of the light color mixed and of the dark one (mix it once,
-too). A `s.Palette` token has no color of its own to mix: resolve it
-first.
+too), and `Over` paints a pair over a color, or a color over a pair, on
+each side the same way. A `s.Palette` token has no color of its own to
+mix: resolve it first.
 
 Both `s.Palette` tokens and `s.LightDark` pairs resolve automatically in
 `ui.Style` and `ui.Painter`. When custom code needs concrete RGBA values,

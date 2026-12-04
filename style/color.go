@@ -126,6 +126,31 @@ func (c Color) Mix(o Color, t float32) Color {
 	return Color{R: m(c.R, o.R), G: m(c.G, o.G), B: m(c.B, o.B), A: m(c.A, o.A), set: true}
 }
 
+// Over returns c painted over base, as CSS and the renderers paint one
+// color over another (source-over): over an opaque base, the color a
+// translucent hover shows as over the surface it tints, opaque itself.
+// The result is as opaque as the two together. A color of LightDark
+// composites on each side, light over light and dark over dark, into
+// another pair of LightDark, as Mix does; a color of Palette composites
+// as black: resolve it first (ui.Theme.Resolve).
+//
+//	hover := s.RGBA(0, 0, 0, 0.06).Over(card) // card's color, a little darker
+func (c Color) Over(base Color) Color {
+	if cl, cd, bl, bd, ok := sidesOf(c, base); ok {
+		return LightDark(cl.Over(bl), cd.Over(bd))
+	}
+	ca, ba := float32(c.A)/255, float32(base.A)/255
+	a := ca + ba*(1-ca)
+	if a <= 0 {
+		return Transparent
+	}
+	// What shows of base through c weighs this much of the straight
+	// colors.
+	o := c.Mix(base, ba*(1-ca)/a)
+	o.A = alphaByte(a)
+	return o
+}
+
 // Token returns which color of Palette c is: its field's index in
 // Colors plus one, 0 when c is not one. The theme shows that field's
 // color, its alpha multiplied by c.A/255.

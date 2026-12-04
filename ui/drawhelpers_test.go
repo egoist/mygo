@@ -216,3 +216,57 @@ func TestAnimationFrameRate(t *testing.T) {
 		t.Errorf("at rest: told %v, frame asked %v", tt.h.frameRate, tt.FrameRequested())
 	}
 }
+
+// RepaintAfter paints a drawing again once its time comes, on the
+// window's clock, and in no frame before: the earliest time asked for
+// wins, and an element that went asks for nothing.
+func TestRepaintAfter(t *testing.T) {
+	draws := 0
+	after := []time.Duration{time.Second}
+	show := NewSignal(true)
+	tt := NewTester(func() {
+		Show(show.Get, func() {
+			Box().Style(Style{Width: style.Px(20), Height: style.Px(20)}).Draw(func(p *Painter, r Rect) {
+				draws++
+				for _, d := range after {
+					p.RepaintAfter(d)
+				}
+			})
+		})
+	}, 100, 100)
+	if draws != 1 {
+		t.Fatalf("painted %d times at first", draws)
+	}
+	before := tt.Stats()
+	tt.Advance(500 * time.Millisecond)
+	if draws != 1 {
+		t.Fatal("painted again before its time")
+	}
+	tt.Advance(500 * time.Millisecond)
+	if draws != 2 {
+		t.Fatalf("painted %d times once its time came, want 2", draws)
+	}
+	if d := tt.Stats(); d.Bindings != before.Bindings || d.Measured != before.Measured {
+		t.Fatal("repainting ran bindings or laid out")
+	}
+	// Two times asked for in one painting: the earlier.
+	after = []time.Duration{time.Second, 100 * time.Millisecond}
+	tt.Advance(time.Second)
+	if draws != 3 {
+		t.Fatalf("painted %d times, want 3", draws)
+	}
+	tt.Advance(100 * time.Millisecond)
+	if draws != 4 {
+		t.Fatalf("the earlier time did not paint it: %d", draws)
+	}
+	// Gone, it paints no more, and nothing waits for it.
+	after = []time.Duration{time.Second}
+	tt.Advance(100 * time.Millisecond)
+	show.Set(false)
+	tt.Frame()
+	n := draws
+	tt.Advance(2 * time.Second)
+	if draws != n || tt.FrameRequested() {
+		t.Fatalf("gone, it painted %d more times, asking for frames: %v", draws-n, tt.FrameRequested())
+	}
+}
