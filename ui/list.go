@@ -552,6 +552,19 @@ func (l *ListElement[T, K]) FollowAnimation(a Animation) *ListElement[T, K] {
 	return l
 }
 
+// HoldPlace keeps a list following its end (FollowEnd) where it is in its
+// next layout, rather than following the end, as a fold opening in the
+// last message of a chat does, for the line clicked to stay under the
+// pointer: call it as the rows change. The list follows its end again
+// once it shows it, as when the user scrolls back to it.
+func (l *ListElement[T, K]) HoldPlace() {
+	if l.Valid() {
+		l.v.following, l.v.lagFrom = false, 0
+		// For the next layout, which follows on if nothing grew.
+		l.c.e.mark(l.id, dirtyWindow)
+	}
+}
+
 // AtEnd reports whether the list showed its end in its last frame: a
 // binding reading it follows it, as a button to the latest message shown
 // while the list is scrolled away from it.

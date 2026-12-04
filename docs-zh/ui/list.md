@@ -93,6 +93,7 @@ ui.Button(func() string { return fmt.Sprintf("Delete %d", chosen.Len()) }).
 
 - `list.AtEnd()` 报告列表在上一帧是否显示了末尾；读取它的绑定会跟随它。
 - `list.ScrollToEnd()` 滚动到末尾，设置了 `FollowEnd` 的列表随之再次跟随。
+- `list.HoldPlace()` 让列表在下一次布局中停在原处而不跟随末尾，比如最后一条消息中展开折叠内容时，让点击的那一行留在指针下；列表再次显示末尾后恢复跟随。
 
 ```go
 var list *ui.ListElement[Message, int]

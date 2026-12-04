@@ -151,6 +151,10 @@ start one. Where the desktop asks for less motion the end shows at once.
   frame; a binding reading it follows it.
 - `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
   follows again.
+- `list.HoldPlace()` keeps the list where it is in its next layout rather
+  than following the end, as a fold opening in the last message does, for
+  the line clicked to stay under the pointer; it follows again once it
+  shows the end.
 
 ```go
 var list *ui.ListElement[Message, int]
