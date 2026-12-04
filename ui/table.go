@@ -122,6 +122,10 @@ type TableElement[T any, K comparable] struct {
 	// look how it shows.
 	cells *Signal[ColumnRange]
 	look  CellsStyle
+	// inCell is the element holding the focus inside the rows, as an
+	// editor in a cell, for the cells to show as they hold it
+	// (CellSelect); 0 for none.
+	inCell *Signal[nodeID]
 	// outline leaves Left and Right to an OutlineTable's rows, which they
 	// expand and collapse.
 	outline bool

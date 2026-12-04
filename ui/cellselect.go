@@ -59,6 +59,8 @@ type cellState struct {
 	on, cur, focus bool
 	cells          ColumnRange
 	ver            int
+	// inCell is what holds the focus inside the rows (TableElement.inCell).
+	inCell nodeID
 }
 
 // CellSelect makes the table choose a block of cells, as a spreadsheet:
@@ -96,6 +98,22 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 			tb.styleRow(r, s)
 		}
 	}
+	// A cell whose editor takes the focus shows what it holds: the list
+	// keeps its focus (followFocusOwned), so the cells follow what in
+	// them has it.
+	tb.inCell = NewSignal(nodeID(0))
+	if st := e.more(); st.owners != nil {
+		if owned := st.owners[l.id]; owned != nil {
+			st.owners[l.id] = func(on bool) {
+				owned(on)
+				in := e.focused
+				if in == l.id || !e.inside(in, l.id) {
+					in = 0
+				}
+				tb.inCell.Set(in)
+			}
+		}
+	}
 	keys := e.x(l.id).onKey
 	l.OnKey(func(k KeyEvent) bool { return tb.cellKeys(k, keys) })
 	// The Cursor names a column shown that is not a RowHeader column, and
@@ -127,7 +145,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	s.look = &cellLook{border: make([]style.Color, len(t.cols))}
 	k := r.key
 	reactive.Bind(func() cellState {
-		return cellState{on: l.ch.chosen(k), cur: l.ch.sel.Get() == k, focus: l.focus.Get(), cells: tb.cells.Get(), ver: t.verSig.Get()}
+		return cellState{on: l.ch.chosen(k), cur: l.ch.sel.Get() == k, focus: l.focus.Get(), cells: tb.cells.Get(), ver: t.verSig.Get(), inCell: tb.inCell.Get()}
 	}, func(st cellState) {
 		if e.n(r.node).flags&flagRemoved != 0 {
 			return
