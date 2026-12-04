@@ -714,7 +714,7 @@ func (v *view) draw(p *ui.Painter, r ui.Rect) {
 		}
 	}
 	v.drawImages(p, belowText, ox, oy)
-	cur, curColor, curText, block := v.cursorRect(ox, oy, cw, ch)
+	cur, curColor, curText, block := v.cursorRect(p, ox, oy, cw, ch)
 	if block {
 		p.Fill(cur, curColor, 0)
 	}
@@ -898,16 +898,23 @@ func (v *view) linkColor(line *rowCache, a, b int) ui.Color {
 	return color(v.colors.Foreground)
 }
 
+const blinkPeriod = 600 * time.Millisecond
+
 // cursorRect returns the cursor's rectangle and colors, and whether it is
 // a filled block, whose text shows in the cursor's text color. A cursor
-// that does not show has an empty rectangle.
-func (v *view) cursorRect(ox, oy, cw, ch float32) (r ui.Rect, c, text ui.Color, block bool) {
+// that does not show has an empty rectangle. If it blinks, request a paint
+// for the next change of phase.
+func (v *view) cursorRect(p *ui.Painter, ox, oy, cw, ch float32) (r ui.Rect, c, text ui.Color, block bool) {
 	cu := v.cursor
 	if !cu.InView || !cu.Visible || v.preedit != "" {
 		return
 	}
-	if v.focused && cu.Blinking && time.Since(v.blinkStart)%(2*blinkPeriod) >= blinkPeriod {
-		return
+	if v.focused && cu.Blinking {
+		since := max(0, p.Now().Sub(v.blinkStart))
+		p.After(blinkPeriod - since%blinkPeriod)
+		if since%(2*blinkPeriod) >= blinkPeriod {
+			return
+		}
 	}
 	c = color(v.colors.Foreground)
 	if v.colors.HasCursor {

@@ -131,7 +131,7 @@ func cursorOf(shape int) ui.Cursor {
 // showing it.
 func (t *Terminal) viewOf(c *ui.Context) *view {
 	if t.v == nil {
-		t.v = &view{t: t, blinkStart: time.Now()}
+		t.v = &view{t: t, blinkStart: c.Now()}
 		t.v.shaped.init(4096)
 	}
 	v := t.v
@@ -379,17 +379,10 @@ func (v *view) build(c *ui.Context, e ui.Element) {
 			v.preedit, v.pending = "", nil
 		}
 	}
-	// The cursor blinks, every 600 ms, while the terminal has the focus.
-	if v.focused && v.cursor.Blinking && v.cursor.Visible {
-		since := c.Now().Sub(v.blinkStart)
-		c.After(blinkPeriod - since%blinkPeriod)
-	}
 	if v.ticking {
 		c.After(40 * time.Millisecond)
 	}
 }
-
-const blinkPeriod = 600 * time.Millisecond
 
 // answerReads answers the program's reads of the clipboard as the frame
 // builds, in order, since an OSC 52 reply doesn't tell which read it
@@ -615,7 +608,7 @@ func (v *view) input(ev ui.InputEvent) bool {
 	case ui.InputKeyUp:
 		return v.keyUp(ev)
 	case ui.InputText:
-		v.typed(ev.Text)
+		v.typed(ev.Text, ev.Time)
 		return true
 	case ui.InputCompose:
 		if p := v.pending; p != nil && p.sent {
@@ -730,7 +723,7 @@ func (v *view) keyDown(ev ui.InputEvent) bool {
 	if ev.Repeat {
 		action = vt.KeyRepeat
 	}
-	v.sendKey(vt.KeyEvent{Action: action, Key: k, Mods: vtMods(mods), Text: text, Unshifted: unshifted})
+	v.sendKey(vt.KeyEvent{Action: action, Key: k, Mods: vtMods(mods), Text: text, Unshifted: unshifted}, ev.Time)
 	return true
 }
 
@@ -852,13 +845,13 @@ func (v *view) keyUp(ev ui.InputEvent) bool {
 				text = shiftedText(ev.Key, p.unshifted)
 			}
 		}
-		v.sendKey(vt.KeyEvent{Action: action, Key: p.key, Mods: vtMods(p.mods), Text: text, Unshifted: p.unshifted})
+		v.sendKey(vt.KeyEvent{Action: action, Key: p.key, Mods: vtMods(p.mods), Text: text, Unshifted: p.unshifted}, ev.Time)
 	}
 	return v.encodeKey(vt.KeyEvent{Action: vt.KeyRelease, Key: k, Mods: vtMods(ev.Mods), Unshifted: unshifted}, false)
 }
 
 // typed sends text typed or committed by an input method.
-func (v *view) typed(text string) {
+func (v *view) typed(text string, at time.Time) {
 	v.preedit = ""
 	p := v.pending
 	v.pending = nil
@@ -870,7 +863,7 @@ func (v *view) typed(text string) {
 		// text on Linux.
 		r, size := utf8.DecodeRuneInString(text)
 		if size != len(text) || r == utf8.RuneError {
-			v.sendText(text)
+			v.sendText(text, at)
 			return
 		}
 		k, unshifted, shift := keyOfRune(r)
@@ -881,7 +874,7 @@ func (v *view) typed(text string) {
 		p = &pendingKey{key: k, unshifted: unshifted, mods: mods}
 	}
 	if utf8.RuneCountInString(text) > 1 {
-		v.sendText(text)
+		v.sendText(text, at)
 		return
 	}
 	mods := p.mods
@@ -900,14 +893,14 @@ func (v *view) typed(text string) {
 	if p.repeat {
 		action = vt.KeyRepeat
 	}
-	v.sendKey(vt.KeyEvent{Action: action, Key: p.key, Mods: vtMods(mods), Consumed: consumed, Text: text, Unshifted: p.unshifted})
+	v.sendKey(vt.KeyEvent{Action: action, Key: p.key, Mods: vtMods(mods), Consumed: consumed, Text: text, Unshifted: p.unshifted}, at)
 }
 
 // sendKey sends a key, scrolling to the bottom and clearing the selection
 // as Ghostty does when it sends something.
-func (v *view) sendKey(k vt.KeyEvent) {
+func (v *view) sendKey(k vt.KeyEvent, at time.Time) {
 	if v.encodeKey(k, true) {
-		v.blinkStart = time.Now()
+		v.blinkStart = at
 	}
 }
 
@@ -960,7 +953,7 @@ func controlKey(k vt.KeyEvent) []byte {
 }
 
 // sendText sends text that is no key, as of an input method.
-func (v *view) sendText(text string) {
+func (v *view) sendText(text string, at time.Time) {
 	t := v.t
 	t.mu.Lock()
 	if t.term != nil {
@@ -969,7 +962,7 @@ func (v *view) sendText(text string) {
 	}
 	t.mu.Unlock()
 	t.Send([]byte(text))
-	v.blinkStart = time.Now()
+	v.blinkStart = at
 }
 
 // copy copies the selection, letting go of it with clear, and reports
