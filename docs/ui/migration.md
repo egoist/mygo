@@ -71,11 +71,6 @@ These compile as they are, or nearly, and do something else:
 - **`p.Stroke(r, color, radius, width)` is `p.Border(r, color, width,
   radius)`.** Radius and width swap places, both `float32`: rename the
   call and the border is as wide as its corners were round.
-- **`ui.ButtonBase()` is a column.** The old one was a row centering its
-  children; 1.0's lays them out as a `Box` does, top to bottom. A button
-  of an icon and a label stacks them, and a row of a song, its columns,
-  each as wide as its content. Give it `Direction: s.Horizontal, Align:
-  s.Center, Justify: s.Center` where it was a row.
 - **`Tab()` and `Segment()` take no index.** `TabsParts.Tab(i)` and
   `SegmentedParts.Segment(i)` are `Tab()` and `Segment()`: the first call
   makes tab 0, the next tab 1. Make them in the order of the indexes.
@@ -192,9 +187,6 @@ It rewrites what is mechanical:
   `.Style(…)` goes after the methods of the element's own type, such as
   a text input's `.Placeholder(…)` (see [Methods of one kind of element
   come first](#methods-of-one-kind-of-element-come-first)).
-- `ui.ButtonBase(c)` gets the old one's row, `Direction: s.Horizontal,
-  Align: s.Center, Justify: s.Center`, under what its chain says, as
-  `.Column()`.
 - `ui.ScrollHorizontal(c)` and `ui.ScrollBoth(c)` become a
   `ui.ScrollView()` with `Direction: s.Horizontal, Overflow: s.ScrollX`,
   or `Overflow: s.ScrollBoth`.

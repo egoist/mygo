@@ -9,32 +9,45 @@ import (
 // element, or the parts of one (…Parts), with the behavior, the keys and
 // what assistive technology reads, which the app styles and fills. The
 // built-in widgets are their bases with the theme's look: Button is
-// ButtonBase with a background, a border and a text.
+// ButtonBase with a background, a border and a text. A base that holds a
+// label beside something, as a button, a check box, a trigger, an item or
+// a tab, is a row, which the app's Style can make a column.
 
 // ButtonBase returns a button without a look: an element that takes the
 // focus, which a click, Enter or Space activates (OnClick), and that
 // assistive technology sees as a button, named by the texts inside it
-// unless Label names it. Give it children and a Style:
+// unless Label names it. It is a row centering what it holds. Give it
+// children and a Style:
 //
 //	ui.ButtonBase().Label("Close").OnClick(close).
 //		Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
 //		Children(func() { ui.Icon(xmark) })
 func ButtonBase() Element { return buttonBase(here()) }
 
-func buttonBase(c *Context) Element { return c.add(kindBox).Focusable().Role(RoleButton) }
+func buttonBase(c *Context) Element {
+	return c.add(kindBox).baseStyle(centeredRow).Focusable().Role(RoleButton)
+}
+
+// The bases of what holds a label beside an icon, a check mark or a
+// chevron are rows, as they were before 1.0, and a button's centers what
+// it holds: a Style the app gives merges over these.
+var (
+	rowBase     = Style{Direction: style.Horizontal, Align: style.Center}
+	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center}
+)
 
 // CheckboxBase returns a check box without a look: an element that takes
 // the focus, whose click, Enter or Space turns checked on and off, which
 // is checked for its Checked style and to assistive technology while
-// checked is true. Draw its box from checked, and give it a Label or a
-// text.
+// checked is true. It is a row. Draw its box from checked, and give it a
+// Label or a text.
 //
-//	ui.CheckboxBase(agree).Style(ui.Style{Direction: s.Horizontal, Gap: 6}).Children(func() {
+//	ui.CheckboxBase(agree).Style(ui.Style{Gap: 6}).Children(func() {
 //		app.box(agree)
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).Focusable().Role(RoleCheckBox).Checked(checked)
+	el := here().add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -60,7 +73,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(RoleCheckBox).Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {

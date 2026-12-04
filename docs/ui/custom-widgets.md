@@ -220,6 +220,12 @@ A base of one element returns it; a base of several returns its parts
 | `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
 | `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
 
+A base that holds a label beside something is a row, as it was before
+1.0: `ButtonBase` (centering what it holds) and so a menu's or a select's
+`Trigger`, `CheckboxBase`, the `Item` of a menu, a select or a combobox,
+and the `List` and `Group` of tabs and segments and each `Tab()` and
+`Segment()`. A `Style` with `Direction: s.Vertical` makes one a column.
+
 States show through the style: `Checked` on a chosen tab, a checked box
 or an option chosen, `Focused` on the highlighted item of a menu or a
 select, `Checked` on the highlighted option of a combobox, whose field

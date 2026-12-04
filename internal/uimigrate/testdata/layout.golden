@@ -37,10 +37,3 @@ func shrinking() ui.Element {
 	ui.Text("count").Style(ui.Style{NoShrink: true})
 	return ui.Row()
 }
-
-// The old ButtonBase was a row centering its children; a chain saying
-// otherwise wins.
-func buttons() {
-	ui.ButtonBase().Style(ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.Center, Gap: 8}).Label("Play")
-	ui.ButtonBase().Style(ui.Style{Direction: s.Vertical, Align: s.Stretch, Justify: s.Start, Gap: 10}).Key("card")
-}

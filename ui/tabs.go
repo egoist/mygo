@@ -156,7 +156,7 @@ func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole)
 	cb := &choiceBase{c: c, selected: selected, sel: NewSelector[int](selected), itemRole: itemRole}
 	// One stop of Tab, on the choice, as WAI-ARIA's tabs and radio
 	// groups are: the arrows move among them.
-	cb.row = c.add(kindBox).Role(role).FocusGroup(Horizontal | Vertical)
+	cb.row = c.add(kindBox).baseStyle(Style{Direction: style.Horizontal}).Role(role).FocusGroup(Horizontal | Vertical)
 	e := c.e
 	cb.row.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
@@ -191,7 +191,7 @@ func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole)
 // item makes the next choice, in the current parent.
 func (cb *choiceBase) item() Element {
 	i := len(cb.items)
-	item := here().add(kindBox).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
+	item := here().add(kindBox).baseStyle(rowBase).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
 	item.OnClick(func() { cb.choose(i, 1, false) })
 	cb.items = append(cb.items, item)
 	return item

@@ -197,7 +197,7 @@ func (cb *ComboboxParts) Popup(fn func(panel Element), place ...Placement) {
 func (cb *ComboboxParts) Item(value string) Element {
 	c := here()
 	e := cb.e
-	el := c.add(kindBox).Role(RoleOption)
+	el := c.add(kindBox).baseStyle(rowBase).Role(RoleOption)
 	id := el.id
 	e.x(id).keepFocus = true
 	cb.items[id] = value
