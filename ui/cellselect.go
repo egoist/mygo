@@ -206,6 +206,8 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	col := &t.cols[j]
 	on := st.on && (col.RowHeader && st.cells.All || !col.RowHeader && tb.inBlockOf(st.cells, j))
 	at := st.cur && st.focus && !col.RowHeader && col.id() == st.cells.Cursor
+	// Assistive technology hears it chosen, whatever it shows.
+	chosen := on
 	if e.focused != 0 && e.focused != id && e.inside(e.focused, id) {
 		// A cell holding the focus, as an editor in it, shows what it
 		// holds.
@@ -257,7 +259,7 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	x := e.x(id)
 	was := x.states
 	x.states |= accessSelectable
-	if on {
+	if chosen {
 		x.states |= accessSelected
 	} else {
 		x.states &^= accessSelected

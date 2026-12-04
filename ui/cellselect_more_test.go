@@ -21,6 +21,60 @@ func TestCellSelectClickColumnIsWherePressed(t *testing.T) {
 	s.want(t, "click r1c1, the pointer on r1c3 by the frame", []int{1}, ColumnRange{Cursor: "A", Anchor: "A"}, []string{"A"})
 }
 
+// The cells of the block show as chosen rows do, in the accent under
+// their text, which takes the accent's text color; a cell holding the
+// focus, as an editor in it, shows as it is, without the cursor's border,
+// and still tells assistive technology it is chosen.
+func TestCellSelectBlockLooksChosen(t *testing.T) {
+	rows, cells := NewSet[int](), NewSignal(ColumnRange{})
+	value := NewSignal("edit")
+	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}, {Title: "B"}}
+	var tb *TableElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			tb = Table(ints(4), self, cols, func(row, col int) {
+				if row == 1 && col == 1 {
+					TextInputBase(value).Label("editor").Style(Style{Width: style.Fill})
+					return
+				}
+				Textf("r%dc%d", row, col)
+			}).SelectMany(rows).CellSelect(cells)
+		})
+	}, 400, 300)
+	tt.Click("r1c2")
+	tt.Key(Shift, KeyLeft)
+	if c := cells.Peek(); c != (ColumnRange{Cursor: "A", Anchor: "B"}) {
+		t.Fatalf("cells %+v", c)
+	}
+	edit, plain := cellNode(tt, "editor"), cellNode(tt, "r1c2")
+	border := func() style.Color { return tb.t.strips[nodeOfRow(tb.Rows, 1)].look.border[1] }
+	chosen := func(id nodeID) bool {
+		st := tt.e.style(id)
+		return st.Background == style.Palette.Accent && st.TextColor == style.Palette.AccentText
+	}
+	selected := func(id nodeID) bool { return tt.e.x(id).states&accessSelected != 0 }
+	if !chosen(edit) || !chosen(plain) {
+		t.Fatal("the block's cells do not show as chosen")
+	}
+	if !border().IsSet() {
+		t.Fatal("the cursor's cell has no border")
+	}
+	tt.ClickAt(tt.e.absRect(edit).Center())
+	if !tt.Focused("editor") {
+		t.Fatal("the editor did not take the focus")
+	}
+	if chosen(edit) || border().IsSet() {
+		t.Error("the focused editor's cell shows as chosen or has the border")
+	}
+	if !selected(edit) {
+		t.Error("the focused editor's cell is not chosen for assistive technology")
+	}
+	// The other cells of the block stay chosen.
+	if !selected(plain) || !tb.CellSelected(1, 2) || !tt.e.style(plain).Background.IsSet() {
+		t.Errorf("the other cells of the block are no longer chosen: cells %+v, rows %v", cells.Peek(), rows.PeekKeys())
+	}
+}
+
 // Whole rows chosen show their row header chosen, in the accent's text
 // and to assistive technology; a block of some columns leaves it as it
 // is.
