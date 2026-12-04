@@ -453,6 +453,11 @@ func (t *Tester) timerDue(at, armed time.Time) (time.Time, bool) {
 }
 
 func (t *Tester) send(ev platform.SurfaceEvent) {
+	t.dispatch(ev)
+	t.settle()
+}
+
+func (t *Tester) dispatch(ev platform.SurfaceEvent) {
 	switch ev.Kind {
 	case platform.PointerMove, platform.PointerDown, platform.PointerUp:
 		ev.Pointer, ev.Pressure = platform.PointerKind(t.pointer), float64(t.pressure)
@@ -471,11 +476,9 @@ func (t *Tester) send(ev platform.SurfaceEvent) {
 	}
 	if ev.Kind == platform.KeyPressed && t.composingKey(ev.Mods) {
 		// The input method's, as a platform's filter keeps it.
-		t.settle()
 		return
 	}
 	t.rt.event(ev)
-	t.settle()
 }
 
 // composingKey reports whether a key pressed with mods goes to the input
@@ -986,16 +989,17 @@ func (t *Tester) FingerMove(x, y float32) {
 	t.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(x), Y: float64(y), Touch: true})
 }
 
-// FingerUp lifts the finger at (x, y).
+// FingerUp lifts the finger at (x, y). As on a phone, the pointer has
+// already left when the next frame handles the click.
 func (t *Tester) FingerUp(x, y float32) {
-	t.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(x), Y: float64(y), Clicks: 1, Touch: true})
+	t.dispatch(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(x), Y: float64(y), Clicks: 1, Touch: true})
 	t.send(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
 }
 
 // FingerCancel ends the finger as the system does when it takes it away: as a
 // system gesture starts, or a call comes.
 func (t *Tester) FingerCancel() {
-	t.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: -1e6, Y: -1e6, Touch: true, Canceled: true})
+	t.dispatch(platform.SurfaceEvent{Kind: platform.PointerUp, X: -1e6, Y: -1e6, Touch: true, Canceled: true})
 	t.send(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
 }
 
