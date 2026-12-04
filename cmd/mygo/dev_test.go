@@ -230,6 +230,7 @@ func TestDevLaunchInheritedOutput(t *testing.T) {
 }
 
 func TestWatcher(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// put writes a file in dir at once, as editors save files: the watcher
 	// must not see it, or the directories made for it, half written, which
