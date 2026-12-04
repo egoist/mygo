@@ -70,13 +70,7 @@ func textInputBase(c *context, value *string, multiline bool) *node {
 // as SearchField, TokenField and Combobox, it shows in the field's input,
 // in place of the field's own: SearchField shows Search without one.
 func (e *node) Placeholder(s string) *node {
-	in := e
-	if in.st.editor == nil {
-		if f := e.resolve(e.focusTo); f != nil {
-			in = f
-		}
-	}
-	if in.st.editor != nil {
+	if in := e.fieldInput(); in.st.editor != nil {
 		in.st.editor.placeholder = s
 	}
 	return e
@@ -148,9 +142,24 @@ func (e *node) Multiline(on bool) *node {
 // what fits at the caret, and replacing a selection takes what fits in its
 // place. A value the app sets is not cut. n <= 0 means no limit.
 // Like ReadOnly, it holds for the input that comes until the next frame.
+// On a field around an input, as SearchField, TokenField and Combobox, it
+// limits the field's input.
 func (e *node) MaxLength(n int) *node {
-	if ed := e.st.editor; ed != nil && e.flags&flagEditable != 0 {
-		ed.maxLength = n
+	if in := e.fieldInput(); in.st.editor != nil && in.flags&flagEditable != 0 {
+		in.st.editor.maxLength = n
+	}
+	return e
+}
+
+// fieldInput is the text input of e for the setters that take one: e
+// itself, or, on a field around an input that has no editor of its own,
+// as SearchField, TokenField and Combobox, the input it focuses
+// (focusTo), as Placeholder finds it.
+func (e *node) fieldInput() *node {
+	if e.st.editor == nil {
+		if f := e.resolve(e.focusTo); f != nil {
+			return f
+		}
 	}
 	return e
 }
@@ -162,7 +171,9 @@ func (e *node) MaxLength(n int) *node {
 // whether it took the paste; a paste taken changes nothing, its selection
 // and undo history included, as when a web page prevents a paste's
 // default and attaches a large block instead of inserting it. Like
-// ReadOnly, it holds for the input that comes until the next frame.
+// ReadOnly, it holds for the input that comes until the next frame. On a
+// field around an input, as SearchField, TokenField and Combobox, fn sees
+// the pastes into the field's input.
 //
 // fn runs between frames, where an Element kept from the view is no
 // longer valid, and the input writes what it holds over its bound value,
@@ -186,8 +197,8 @@ func (e *node) MaxLength(n int) *node {
 //		app.insert = ""
 //	}
 func (e *node) OnPaste(fn func(text string) bool) *node {
-	if ed := e.st.editor; ed != nil && e.flags&flagEditable != 0 {
-		ed.onPaste = fn
+	if in := e.fieldInput(); in.st.editor != nil && in.flags&flagEditable != 0 {
+		in.st.editor.onPaste = fn
 	}
 	return e
 }
@@ -209,7 +220,9 @@ func (e *node) OnPaste(fn func(text string) bool) *node {
 // window or an element around the focus handles as a Shortcut go to the
 // shortcut first, as with HandleInput, unless the input edits with them,
 // as with Enter and the arrows. Like ReadOnly, OnTextKey holds for the
-// input that comes until the next frame.
+// input that comes until the next frame. On a field around an input, as
+// SearchField, TokenField and Combobox, fn sees the keys pressed in the
+// field's input.
 //
 // fn runs between frames, where an Element kept from the view is no longer
 // valid: it reads and replaces the text through k instead, as a chat
@@ -225,8 +238,8 @@ func (e *node) OnPaste(fn func(text string) bool) *node {
 //		return true
 //	})
 func (e *node) OnTextKey(fn func(k TextKey) bool) *node {
-	if ed := e.st.editor; ed != nil && e.flags&flagEditable != 0 {
-		ed.onTextKey = fn
+	if in := e.fieldInput(); in.st.editor != nil && in.flags&flagEditable != 0 {
+		in.st.editor.onTextKey = fn
 	}
 	return e
 }

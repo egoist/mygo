@@ -58,6 +58,8 @@ ui.TextArea(c, &app.notes).Height(160)
   })
   ```
 
+在包裹输入框的字段上，如 `SearchField`、`TokenField` 或 `Combobox`，`MaxLength`、`OnPaste` 和 `OnTextKey` 与 `Placeholder` 一样作用于该输入框。
+
 `TextInput` 若窄到放不下文本，有焦点时会让光标保持在视图内，没有焦点时则显示文本开头。
 
 `TextRanges` 在调用它的帧中为文本片段设置样式，例如在消息输入框中将提及显示为行内标签。
