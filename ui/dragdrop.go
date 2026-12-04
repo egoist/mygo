@@ -431,10 +431,16 @@ func (d *dragger) end(a *valueDrag) {
 
 // keep keeps id, the source of the value dragged within the window, which
 // goes as it is dragged, out of the tree until the drag ends, for its copy
-// to follow the pointer: it reports whether it did.
+// to follow the pointer: it reports whether it did. The system's drag of
+// data of a source going is given up.
 func (d *dragger) keep(id nodeID) bool {
 	a := d.active
-	if a == nil || a.native || a.src != id || a.gen != d.e.n(id).gen {
+	if a == nil || a.src != id || a.gen != d.e.n(id).gen {
+		return false
+	}
+	if a.native {
+		// The system's drag of a source gone is given up.
+		d.escape()
 		return false
 	}
 	d.e.detach(id)

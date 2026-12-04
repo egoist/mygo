@@ -101,6 +101,40 @@ func TestNativeTypedDropKeepsGoValue(t *testing.T) {
 	source.FinishDataDrag(transfer.Result{Operation: d.Operation})
 }
 
+// Escape, or the source going, gives the system's drag up, once.
+func TestNativeDragCancellationAndSourceRemoval(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		t.Run(map[bool]string{false: "escape", true: "source removal"}[remove], func(t *testing.T) {
+			show := NewSignal(true)
+			var results []transfer.Result
+			tt := NewTester(func() {
+				Show(show, func() {
+					Box().Style(Style{Width: style.Px(80), Height: style.Px(40)}).
+						DragData(transfer.TextData("a"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+				})
+			}, 200, 200)
+			tcBeginDataDrag(tt)
+			if tt.DataDrag() == nil {
+				t.Fatal("no drag of data")
+			}
+			if remove {
+				show.Set(false)
+				tt.Frame()
+			} else {
+				tt.Key(0, KeyEscape)
+			}
+			tt.Release(Point{80, 80})
+			tt.FinishDataDrag(transfer.Result{Operation: transfer.Copy})
+			if len(results) != 1 || !results[0].Canceled || tt.DataDrag() != nil {
+				t.Fatalf("results %+v", results)
+			}
+			if d, ok := tt.e.gesture.(*dragger); ok && d.active != nil {
+				t.Fatal("the drag goes on")
+			}
+		})
+	}
+}
+
 // A value dragged as data too in its own window comes back as the
 // system's drag over it: near an edge of a scroll container the container
 // scrolls a step a frame while the pointer stands still, the target under
