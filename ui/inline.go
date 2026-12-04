@@ -38,6 +38,13 @@ type inliner interface {
 	// runRect returns the box of run id's words in the window, around
 	// all of its lines (richtext_compose.go).
 	runRect(id nodeID) Rect
+	// posed reports whether a run of text id has a pose, which may show
+	// its words out of the text's box (richtext_pose.go).
+	posed(id nodeID) bool
+	// posedAt reports whether p, in the window, is on the words of a run
+	// of text id, whose box is r, that its pose shows there, and that
+	// the pointer interacts with.
+	posedAt(id nodeID, p Point, r Rect) bool
 	// runChanged has the paragraph of run id make its spans again, as
 	// the run's text, style or presence changed.
 	runChanged(id nodeID)

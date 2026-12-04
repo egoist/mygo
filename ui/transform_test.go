@@ -424,6 +424,54 @@ func TestInlineTransformMovesGlyphsAndInteraction(t *testing.T) {
 	}
 }
 
+// A run of a RichText posed, as pre-1.0's inline text was, paints its
+// words, their background and their underline where its pose shows them,
+// and takes the clicks there, not where the layout put them.
+func TestRichTextRunPose(t *testing.T) {
+	clicks := 0
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Before ")
+			Text("LINK").Label("link").OnClick(func() { clicks++ }).
+				Style(Style{TextColor: style.RGB(230, 0, 0), Background: style.RGB(255, 240, 0), Underline: true, Pose: style.Pose{X: 50, Y: 30, Rotate: 8}})
+		}).Style(Style{Position: style.Absolute, Left: style.Px(30), Top: style.Px(30), FontSize: 22})
+	}, 300, 180)
+	id := tt.find("link")
+	laid := tt.e.absRect(id)
+	r, _ := tt.Find("link")
+	if r.X < laid.X+40 || r.Y < laid.Y+20 {
+		t.Errorf("the posed run shows at %v, laid out at %v", r, laid)
+	}
+	img := tt.Image()
+	count := func(in Rect, of func(c color.RGBA) bool) int {
+		n := 0
+		for y := int(in.Y); y < int(in.Y+in.H); y++ {
+			for x := int(in.X); x < int(in.X+in.W); x++ {
+				if of(img.RGBAAt(x, y)) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	red := func(c color.RGBA) bool { return c.R > 180 && c.G < 80 }
+	yellow := func(c color.RGBA) bool { return c.R > 230 && c.G > 220 && c.B < 40 }
+	if count(r, red) == 0 || count(r, yellow) == 0 {
+		t.Error("the run's words and background do not show where its pose puts them")
+	}
+	if n := count(laid, func(c color.RGBA) bool { return red(c) || yellow(c) }); n > 0 {
+		t.Errorf("%d pixels of the run show where the layout put it", n)
+	}
+	tt.ClickAt(Point{laid.X + laid.W/2, laid.Y + laid.H/2})
+	if clicks != 0 {
+		t.Error("the run took a click where the layout put it, away from its pose")
+	}
+	tt.ClickAt(r.Center())
+	if clicks != 1 {
+		t.Error("the posed run took no click where it shows")
+	}
+}
+
 // A box gliding to where the layout moved it, turning as it goes, shows
 // and paints on its way, and leaves nothing where it was.
 func TestTransformUpdatesDamageAndTransitionGeometry(t *testing.T) {

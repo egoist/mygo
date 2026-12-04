@@ -75,7 +75,11 @@ type glyphLook struct {
 func (g *glyphLook) at(cluster int) (style.Color, TextShadow, TextStroke) {
 	fill, sh, st := g.ts.color, g.ts.shadow, g.ts.stroke
 	if g.tn != nil {
-		if k := g.tn.spanAt(cluster); k >= 0 {
+		k := g.tn.spanAt(cluster)
+		if g.tn.skips(k) {
+			return style.Color{}, TextShadow{}, TextStroke{} // painted in another part
+		}
+		if k >= 0 {
 			ss := &g.tn.spans[k].Style
 			fill = g.colors[k]
 			if ss.TextShadow != (TextShadow{}) {
@@ -284,6 +288,10 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 	start := 0
 	hugging := false
 	for k := range tn.spans {
+		if tn.skips(k) {
+			start = tn.ends[k]
+			continue
+		}
 		st := tn.spanStyle(k)
 		if st.Background.IsSet() {
 			if tn.hugs(k, &st) {
@@ -302,7 +310,7 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		tn.glyphRuns(line, func(k, i, j int, x0, x1 float32) {
-			if k < 0 {
+			if k < 0 || tn.skips(k) {
 				return
 			}
 			st := tn.spanStyle(k)

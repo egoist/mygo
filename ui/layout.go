@@ -1580,6 +1580,11 @@ func (e *engine) noteOverflow(id nodeID) {
 		over = cn.x < 0 || cn.y < 0 || cn.x+cn.w > n.w || cn.y+cn.h > n.h ||
 			cn.flags&(flagOverflows|flagPosed|flagMoving) != 0
 	}
+	if !over && n.kind == kindText && e.inline != nil && n.first != 0 {
+		// Its runs, out of the flow, show their words where their poses
+		// put them.
+		over = e.inline.posed(id)
+	}
 	n = e.n(id)
 	if over {
 		n.flags |= flagOverflows

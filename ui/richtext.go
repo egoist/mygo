@@ -180,6 +180,12 @@ type textNode struct {
 	hover, press, fl int
 	// tips says runs have tooltips (richtext_tips.go).
 	tips bool
+	// posed are the runs with a pose as the text paints, which then
+	// paints in parts (parted): the runs without one (part 0), then
+	// each posed run (richtext_pose.go).
+	posed  []posedRun
+	parted bool
+	part   nodeID
 
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
@@ -399,10 +405,20 @@ func (tn *textNode) linkAt(x, y float32) int {
 		return -1
 	}
 	lay, l, t := tn.layout()
+	if k := tn.posedLinkAt(lay, l, t, x, y); k >= 0 {
+		return k
+	}
+	posed := tn.composed && tn.e.n(tn.id).flags&flagOverflows != 0
 	x, y = x-l, y-t
 	start := 0
 	for k := range tn.spans {
 		end := tn.ends[k]
+		if posed && k < len(tn.runs) && tn.runPosed(tn.runs[k]) {
+			if _, ok := tn.runPose(tn.runs[k], lay, l, t); ok {
+				start = end
+				continue // its words show where its pose puts them
+			}
+		}
 		if tn.active(k) {
 			for _, r := range lay.Selection(start, end) {
 				if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
@@ -689,11 +705,20 @@ func (tn *textNode) selShown() (int, int, bool) {
 }
 
 // paintText paints the selection, the runs' backgrounds, the glyphs in
-// the runs' colors, and their lines.
+// the runs' colors, and their lines: in parts, where runs have a pose.
 func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
+	if tn.posed = tn.posedRuns(tn.posed[:0], l, x, y); len(tn.posed) > 0 {
+		tn.paintParts(p, l, x, y, ts)
+		return
+	}
+	tn.paintAll(p, l, x, y, ts)
+}
+
+// paintAll paints the text, or the part of it painting (skips).
+func (tn *textNode) paintAll(p *Painter, l *text.Layout, x, y float32, ts *textStyle) {
 	// The text's background, the runs', the selection over them, and the
 	// glyphs and their lines over it.
-	if ts.background.IsSet() {
+	if ts.background.IsSet() && tn.part == 0 {
 		p.textBackground(l, x, y, ts.background)
 	}
 	if len(tn.spans) > 0 {
@@ -712,7 +737,11 @@ func (tn *textNode) paintText(p *Painter, l *text.Layout, x, y float32, ts *text
 	// runs that have them, as only apps that make them link.
 	p.glyphEffects(l, x, y, &glyphLook{ts: ts, tn: tn, colors: colors}, tn.shadows, tn.strokes)
 	p.glyphs(l, x, y, ts.color, func(cluster int) (style.Color, bool) {
-		if k := tn.spanAt(cluster); k >= 0 {
+		k := tn.spanAt(cluster)
+		if tn.skips(k) {
+			return style.Transparent, true // painted in another part
+		}
+		if k >= 0 {
 			return colors[k], true
 		}
 		return style.Color{}, false
@@ -729,9 +758,11 @@ func (tn *textNode) paintSelection(p *Painter, l *text.Layout, x, y float32, ts 
 		return
 	}
 	sel := ts.selectionColor()
-	for _, r := range l.Selection(a, b) {
-		p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
-	}
+	tn.selParts(a, b, func(a, b int) {
+		for _, r := range l.Selection(a, b) {
+			p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, sel, 0)
+		}
+	})
 }
 
 // colors returns the colors of the runs, in a text of ts.
@@ -754,6 +785,10 @@ func (tn *textNode) colors(ts *textStyle) []style.Color {
 func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *textStyle, colors []style.Color) {
 	start := 0
 	for k := range tn.spans {
+		if tn.skips(k) {
+			start = tn.ends[k]
+			continue
+		}
 		st := tn.spanStyle(k)
 		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
 		if d := st.lines(ts.lines); d.fancy() {
