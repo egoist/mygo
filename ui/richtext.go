@@ -110,7 +110,8 @@ type TextShadow struct {
 }
 
 // NewTextShadow returns the shadow of the shapes of glyphs, offset by x
-// and y DIPs and blurred by blur, in c, for a Span's Shadow:
+// and y DIPs and blurred by blur, in c, for Painter.GlyphShadow and for a
+// Span's Shadow:
 //
 //	ui.Span{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, t.Accent)}
 //

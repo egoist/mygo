@@ -31,6 +31,8 @@ ui.Text(c, "Golden hour").TextColor(ui.RGB(255, 255, 255)).TextShadow(0, 1, 4, u
 ui.RichText(c, ui.Span{Text: "Sale", Shadow: ui.NewTextShadow(0, 2, 3, t.Accent)})
 ```
 
+绘图时可用 `Painter.GlyphShadow` 为自己塑形的字形投下多个阴影，透明的字形也可以（见[排版文本](drawing.md#排版文本)）。
+
 `TabSize(n)` 从每行开头起，按字体中 `n` 个空格的间隔设置制表位，和 CSS 的 `tab-size` 一样，这样代码块中的制表符会缩进 2 列或 4 列；如果不设置，制表符就停在系统文本栈默认放置的位置，各系统并不相同：
 
 ```go
