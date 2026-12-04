@@ -37,6 +37,9 @@ type Backend struct {
 	posted   []func()
 
 	windows map[uintptr]*window // by HWND
+	// uncloaked tells that a window uncloaked since the test hooks last
+	// waited for DWM to compose it (awaitShown).
+	uncloaked bool
 	// languages are those SetLanguages told: the first is the language
 	// of the WebView2 environment, once made.
 	languages []string
