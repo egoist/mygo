@@ -125,8 +125,13 @@ func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.Acc
 func (e *engine) accessTree() *platform.AccessTree {
 	t := &platform.AccessTree{Focus: uint64(e.focused)}
 	if x := e.ext[e.focused]; x != nil {
-		// The child it has assistive technology focus, as a calendar's day.
-		if h, ok := x.rel.(activeHolder); ok {
+		// The child it has assistive technology focus, as a calendar's
+		// day, or the row of a list the keys move from.
+		h, ok := x.rel.(activeHolder)
+		if !ok {
+			h, ok = x.virt.(activeHolder)
+		}
+		if ok {
 			if id := h.activeNode(); id != 0 && e.shown(id) {
 				t.Focus = uint64(id)
 			}

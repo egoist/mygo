@@ -183,6 +183,9 @@ type virtual[T any, K comparable] struct {
 	// end calls EndReached as the user's scrolling brings the rows in
 	// view near the end.
 	end *endReach
+	// cursor, when set, returns the row the keys move from, which has
+	// assistive technology's focus while the view has the keyboard's.
+	cursor func() (int, bool)
 
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
@@ -221,6 +224,21 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style Style) (
 		}
 	})
 	return v, el
+}
+
+// activeNode returns the node of the row the keys move from, if made.
+func (v *virtual[T, K]) activeNode() nodeID {
+	if v.cursor == nil {
+		return 0
+	}
+	i, ok := v.cursor()
+	if !ok || i >= v.n {
+		return 0
+	}
+	if r := v.rows[v.keyOf(v.at(i))]; r != nil && r.pass == v.pass {
+		return r.node
+	}
+	return 0
 }
 
 // setItems shows n rows, whose items at gives.

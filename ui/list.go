@@ -198,6 +198,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 	}
 	l.ch.step = stepList(l.ch.count, v.page)
 	v.selected = l.ch.chosen
+	v.cursor = l.ch.cursor
 	v.placed = func(r *vrow[T, K]) {
 		x := c.e.x(r.node)
 		x.posInSet, x.setSize = r.i+1, v.n

@@ -452,3 +452,33 @@ func TestTableChoosesSeveral(t *testing.T) {
 		t.Errorf("the table: %+v", n)
 	}
 }
+
+func TestAccessibilityOfListsChoosingSeveral(t *testing.T) {
+	set := NewSet[int]()
+	tt := NewTester(sbSeveral(set, nil), 300, 400)
+	tt.Click("Row 2")
+	clickWith(tt, "Row 4", Shift)
+	tree := tt.Access()
+	if l := accessNode(t, tree, platform.RoleList, ""); l.States&platform.AccessMultiselectable == 0 {
+		t.Errorf("the list: %+v", l)
+	}
+	var chosen []int
+	for _, n := range tree.Nodes {
+		if n.Role == platform.RoleListItem && n.States&platform.AccessSelected != 0 {
+			chosen = append(chosen, n.PosInSet-1)
+		}
+	}
+	if !slices.Equal(chosen, []int{2, 3, 4}) {
+		t.Errorf("assistive technology sees %v chosen", chosen)
+	}
+	// The focus is on the row last chosen.
+	var focus platform.AccessNode
+	for _, n := range tree.Nodes {
+		if n.ID == tree.Focus {
+			focus = n
+		}
+	}
+	if focus.PosInSet != 5 {
+		t.Errorf("the focus is on %+v", focus)
+	}
+}
