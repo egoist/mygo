@@ -218,6 +218,32 @@ func TestListScrollBarDragFollowsThePointerAsEstimatesChange(t *testing.T) {
 	}
 }
 
+// A list made again, as a page shown again, keeps its place in a
+// ScrollState; one made without a state, or with a new one, starts at its
+// start.
+func TestListKeepsPlaceWhenBuiltAnew(t *testing.T) {
+	sc := NewScrollState()
+	show := NewSignal(true)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Show(show, func() {
+			l = List(ints(1000), self, laBoxRow(laVaried)).Style(laFlat).RowStyle(laFlat)
+			l.TrackScroll(sc)
+		}, func() { Text("Another page") })
+	}, 300, 400)
+	l.ScrollTo(500, style.Start)
+	tt.Frame()
+	before, _ := rowBox(l, 500)
+	show.Set(false)
+	tt.Frame()
+	show.Set(true)
+	tt.Frame()
+	if r, ok := rowBox(l, 500); !ok || r != before {
+		t.Errorf("shown again: row 500 moved from %v to %v (%v)", before, r, ok)
+	}
+	checkRows(t, l)
+}
+
 // A list made anew with a new ScrollState, as an app shows other rows,
 // starts at its start, though the list before it was scrolled.
 func TestListNewStateStartsAtTheStart(t *testing.T) {

@@ -326,6 +326,16 @@ func (v *virtual[T, K]) moveTo(y float64) {
 	v.keyed = false
 }
 
+// rowPlace returns the row at the top of the view and how far into it
+// the view starts, which a ScrollState keeps.
+func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
+
+// setRowPlace shows row i at the top of the view, off DIPs into it.
+func (v *virtual[T, K]) setRowPlace(i int, off float64) {
+	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+}
+
 // scrollBy moves the view by dy, as far as the content goes as known.
 func (v *virtual[T, K]) scrollBy(dy float64) bool {
 	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {

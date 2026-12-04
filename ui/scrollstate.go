@@ -24,6 +24,27 @@ type ScrollState struct {
 	want   bool
 	wantAt [2]float32
 	wantA  []Animation
+	// row is the row of a virtual list at the top of its view, and
+	// how far into it, as the last frame showed it: bound to a list
+	// again, the state shows that row there (wantRow), as the offset
+	// alone, estimated over rows not measured, would not.
+	row     rowPlace
+	wantRow bool
+}
+
+// rowPlace is where a virtual list shows its rows: row i at the top of
+// its view, off DIPs into it.
+type rowPlace struct {
+	i   int
+	off float64
+	ok  bool
+}
+
+// rowPlacer is a virtual list, which tells and takes where it shows its
+// rows by row (rowPlace).
+type rowPlacer interface {
+	rowPlace() (i int, off float64)
+	setRowPlace(i int, off float64)
 }
 
 // scrollPlace is where a container scrolls, as ScrollState reads it.
@@ -63,7 +84,7 @@ func (s *ScrollState) ScrollTo(x, y float32, a ...Animation) {
 	if math.IsNaN(float64(x)) || math.IsNaN(float64(y)) {
 		panic("ui: ScrollTo to NaN")
 	}
-	s.want, s.wantAt, s.wantA = true, [2]float32{x, y}, a
+	s.want, s.wantAt, s.wantA, s.wantRow = true, [2]float32{x, y}, a, false
 	if id := s.el.node(); id != 0 {
 		s.el.c.e.mark(id, dirtyPaint)
 	}
@@ -84,6 +105,7 @@ func (el Element) TrackScroll(s *ScrollState) Element {
 	if !s.want {
 		if p := s.place.Peek(); p.x != 0 || p.y != 0 {
 			s.want, s.wantAt, s.wantA = true, [2]float32{p.x, p.y}, nil
+			s.wantRow = s.row.ok
 		}
 	}
 	t, _ := e.tracks.(*scrollTracks)
@@ -150,6 +172,13 @@ func (e *engine) scrollLimits(id nodeID) (x, y, maxX, maxY float32, rtl bool) {
 
 // apply scrolls the container as ScrollTo asked.
 func (s *ScrollState) apply(e *engine, id nodeID) {
+	if rp, ok := e.x(id).virt.(rowPlacer); ok && s.wantRow && virtualList(e.x(id)) != nil {
+		// A list shown again: the row it showed at the top, where it was.
+		s.want, s.wantA, s.wantRow = false, nil, false
+		rp.setRowPlace(s.row.i, s.row.off)
+		e.layout()
+		return
+	}
 	_, _, maxX, maxY, rtl := e.scrollLimits(id)
 	x, y := max(0, min(s.wantAt[0], maxX)), max(0, min(s.wantAt[1], maxY))
 	if rtl {
@@ -169,6 +198,12 @@ func (s *ScrollState) write(e *engine, id nodeID) {
 	x, y, maxX, maxY, rtl := e.scrollLimits(id)
 	if rtl {
 		x = maxX - x
+	}
+	if rp, ok := e.ext[id].virt.(rowPlacer); ok {
+		s.row.i, s.row.off = rp.rowPlace()
+		s.row.ok = true
+	} else {
+		s.row = rowPlace{}
 	}
 	m := e.ext[id].motion
 	moving := e.n(id).flags&flagMoving != 0 && m != nil && m.tracks[propScroll] != nil
