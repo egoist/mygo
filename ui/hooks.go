@@ -301,11 +301,11 @@ func (p *Painter) Decorate(l *text.Layout, x, y float32, from, to int, c style.C
 // for what an app sizes before it shows, as a chip drawn in a rich text.
 // Paint it with Painter.Text.
 func ShapeText(s string, st Style, width float32) *text.Layout {
-	ts := text.Style{Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight), Italic: st.Italic, LineHeight: st.LineHeight}
-	if ts.Size == 0 {
-		ts.Size = defaultFontSize()
+	size := st.FontSize
+	if size == 0 {
+		size = defaultFontSize()
 	}
-	return text.Shared().Layout(text.Params{Text: s, Style: ts, Width: width})
+	return text.Shared().Layout(text.Params{Text: s, Style: shapeStyle(st, st.Font, size), Width: width})
 }
 
 // ScrollEvent is the wheel or a touchpad scrolling over an element.

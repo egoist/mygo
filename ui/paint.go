@@ -990,16 +990,28 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 	}
 }
 
+// shapeStyle is the text style a text of st lays out in, in the family
+// fam at size.
+func shapeStyle(st Style, fam string, size float32) text.Style {
+	lh := st.LineHeight
+	if st.FixedLineHeight > 0 {
+		lh = st.FixedLineHeight / size
+	}
+	return text.Style{Family: fam, Size: size, Weight: int(st.FontWeight), Italic: st.Italic, LineHeight: lh,
+		LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
+}
+
 // ShapeText lays text out in a style, wrapping at width (0 for none), to
-// paint with Painter.Text.
+// paint with Painter.Text: as a text of that style lays out, its letter
+// spacing and font features with it.
 func (c *Context) ShapeText(s string, st Style, width float32) *text.Layout {
 	e := c.e
-	ts := text.Style{Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight), Italic: st.Italic, LineHeight: st.LineHeight}
-	if ts.Family == "" {
-		ts.Family = e.theme.Font
+	fam, size := st.Font, st.FontSize
+	if fam == "" {
+		fam = e.theme.Font
 	}
-	if ts.Size == 0 {
-		ts.Size = e.theme.FontSize
+	if size == 0 {
+		size = e.theme.FontSize
 	}
-	return e.text.Layout(text.Params{Text: s, Style: ts, Width: width})
+	return e.text.Layout(text.Params{Text: s, Style: shapeStyle(st, fam, size), Width: width})
 }
