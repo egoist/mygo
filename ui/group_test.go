@@ -149,3 +149,120 @@ func TestOpacityGroupComesBack(t *testing.T) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 }
+
+// painted reports whether some pixel of img in r is other than white.
+func painted(img *image.RGBA, r image.Rectangle) bool {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if p := img.RGBAAt(x, y); p.R < 250 || p.G < 250 || p.B < 250 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestOpacityGroupHoldsBlur checks that a group's layer holds the blur of
+// what is inside it, beyond the boxes: it was cut at their edges, which
+// showed a square around a word's glow faded with it. Ported from before
+// 1.0, which had it; 1.0 lost it, and the square came back.
+func TestOpacityGroupHoldsBlur(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 80, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
+				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+				Box().Style(Style{Position: style.Absolute, Left: 40, Top: style.Px(0), Width: 40, Height: 40, Background: red}).Blur(6)
+			})
+		})
+	}, 200, 100)
+	for range 2 {
+		tt.Frame()
+		if !layered(tt) {
+			t.Fatal("overlapping boxes painted flat")
+		}
+		// 8 DIPs right of the boxes, within the blur's 18.
+		if !painted(tt.Image(), image.Rect(146, 40, 150, 60)) {
+			t.Fatal("the blur was cut at the edge of the boxes")
+		}
+	}
+}
+
+// TestOpacityGroupHoldsTextShadow checks that a group's layer holds a
+// text's shadow cast beyond the boxes.
+func TestOpacityGroupHoldsTextShadow(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Left: 20, Top: 30, Width: 40, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
+				Text("Hi").Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), FontSize: 20, TextShadow: NewTextShadow(80, 0, 0, style.RGB(0, 0, 255))})
+			})
+		})
+	}, 200, 100)
+	tt.Frame()
+	if !layered(tt) {
+		t.Fatal("the text over the box painted flat")
+	}
+	if !painted(tt.Image(), image.Rect(100, 30, 140, 70)) {
+		t.Fatal("the text's shadow beyond the boxes was cut")
+	}
+}
+
+// TestCacheHoldsBlur checks that a kept layer (Cache) holds the blur of
+// what is inside it, beyond the boxes.
+func TestCacheHoldsBlur(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 40, Height: 40}).Cache().Children(func() {
+				Box().Style(Style{Width: 40, Height: 40, Background: red}).Blur(6)
+			})
+		})
+	}, 200, 100)
+	for range 2 {
+		tt.Frame()
+		if !painted(tt.Image(), image.Rect(106, 40, 110, 60)) {
+			t.Fatal("the blur was cut at the edge of the boxes")
+		}
+	}
+}
+
+// TestLayerKeepsTransformedChildren checks that a layer (Cache or Blur)
+// of an untransformed element keeps what is scaled or rotated inside it
+// in its place, as it draws without the layer.
+func TestLayerKeepsTransformedChildren(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	layers := map[string]func(e Element) Element{
+		"cache": func(e Element) Element { return e.Cache() },
+		"blur":  func(e Element) Element { return e.Blur(0.5) },
+	}
+	turns := map[string]style.Pose{
+		"scale":  {Scale: 0.5},
+		"rotate": {Rotate: 45},
+	}
+	for ln, layer := range layers {
+		for tn, turn := range turns {
+			tt := NewTester(func() {
+				Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
+					layer(Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 40, Height: 40})).Children(func() {
+						Box().Style(Style{Width: 40, Height: 40, Background: red, Pose: turn})
+					})
+				})
+			}, 200, 100)
+			for range 2 {
+				tt.Frame()
+				img := tt.Image()
+				if p := img.RGBAAt(80, 50); p.R != 255 || p.G > 10 {
+					t.Errorf("%s, %s: at the center %v, want red", ln, tn, p)
+				}
+				if tn == "scale" {
+					if p := img.RGBAAt(64, 34); p.G < 245 {
+						t.Errorf("%s, %s: outside the square %v, want white", ln, tn, p)
+					}
+				}
+			}
+		}
+	}
+}

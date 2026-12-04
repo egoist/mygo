@@ -40,6 +40,9 @@ func (e ScrollEdge) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) 
 	if bg.A == 0 {
 		bg = p.Theme().Background
 	}
+	// As the theme has it: a LightDark pair or a color of the palette
+	// holds no RGB of its own, and the hard edge reads it, toned.
+	bg = p.Theme().Resolve(bg)
 	if p.Preferences().ReduceTransparency {
 		// An opaque bar, in place of what would show through the edge.
 		bg.A = 255

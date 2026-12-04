@@ -53,6 +53,9 @@ func (ed *textEdit) place(w, h, cw float32) {
 		} else if cx < ed.scrollX {
 			ed.scrollX = cx
 		}
+		// Its line is centered in a taller input, as it was before 1.0:
+		// a negative scroll, which everything that reads it follows.
+		ed.scrollY = min(0, (ed.layoutOf(0).Height-h)/2)
 		ed.reveal = false
 		return
 	}

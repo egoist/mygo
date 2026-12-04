@@ -87,6 +87,22 @@ func TestHardScrollEdge(t *testing.T) {
 	}
 }
 
+// A hard edge over a background that differs in light and dark mode, as
+// an app's palette of LightDark pairs, lays the theme's side over the
+// content. It read the pair's own RGB, none, and showed black in light
+// mode: a player bar dark over a light page.
+func TestHardScrollEdgeLightDark(t *testing.T) {
+	tt := edgeOver(ScrollEdge{Hard: true, Background: style.LightDark(style.RGB(255, 255, 255), style.RGB(20, 20, 20))})
+	// As over white, its light side: 212.
+	if got := pixelAt(tt.Image(), 100, 40)[0]; got < 210 || got > 213 {
+		t.Errorf("in light mode, the edge is %d", got)
+	}
+	tt.SetDark(true)
+	if got := pixelAt(tt.Image(), 100, 40)[0]; got > 40 {
+		t.Errorf("in dark mode, the edge is %d", got)
+	}
+}
+
 func TestScrollEdgeString(t *testing.T) {
 	if s := (ScrollEdge{}).String(); s != "scroll-edge soft" {
 		t.Errorf("String: %q", s)

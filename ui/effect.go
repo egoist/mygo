@@ -586,7 +586,8 @@ func (e *engine) forgetPaint(id nodeID) {
 func (e *engine) inkMargin(id nodeID) float32 {
 	const ring = 4 // a focus ring's reach
 	n := e.n(id)
-	m := shadowReach(e.paintStyle(id)) + ring
+	// Its own blur or effect its layer adds.
+	m := e.reach(id, false) + ring
 	st := e.paintStyle(id)
 	if st.Overflow != 0 && st.Overflow != style.Visible {
 		return m
@@ -602,7 +603,7 @@ func (e *engine) inkMargin(id nodeID) float32 {
 			if cn.kind == kindGroup {
 				x, y = ox, oy
 			} else {
-				r := shadowReach(e.paintStyle(c)) + ring
+				r := e.reach(c, true) + ring
 				m = max(m, -(x - r), -(y - r), x+cn.w+r-n.w, y+cn.h+r-n.h)
 				if cst := e.paintStyle(c); cst.Overflow != 0 && cst.Overflow != style.Visible {
 					continue
@@ -613,6 +614,33 @@ func (e *engine) inkMargin(id nodeID) float32 {
 	}
 	walk(n.first, 0, 0)
 	return m
+}
+
+// reach returns how far beyond its box id paints: its shadows, its text's
+// shadows and, with layer, its blur and an effect's margin. A blurred
+// child of an element faded as a group was cut at the group's layer's
+// edge, its blur ending in a hard square around it.
+func (e *engine) reach(id nodeID, layer bool) float32 {
+	st := e.paintStyle(id)
+	r := shadowReach(st)
+	if ts := st.TextShadow; ts.color.IsSet() {
+		r = max(r, abs32(ts.x)+abs32(ts.y)+3*max(ts.blur, 0))
+	}
+	if !layer {
+		return r
+	}
+	blur := max(st.Blur, 0)
+	if x := e.ext[id]; x != nil {
+		if fx, ok := x.fx.(*effectState); ok {
+			if fx.fx != nil {
+				m := fx.fx.EffectMargin()
+				r = max(r, m.X, m.Y)
+			}
+			blur = max(blur, fx.blur)
+		}
+	}
+	// A blur of sigma reaches three of it out, as its layer does.
+	return r + 3*blur
 }
 
 // shadowReach returns how far beyond its box an element of style st casts
