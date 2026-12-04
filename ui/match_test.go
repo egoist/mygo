@@ -915,3 +915,35 @@ func BenchmarkMagicMove(b *testing.B) {
 		})
 	}
 }
+
+// An element flying from another turns the short way round, in 2D and in
+// 3D: from 170 degrees to -170 through 180, not through 0.
+func TestMatchTurnsTheShortWay(t *testing.T) {
+	detail := NewSignal(false)
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
+			Show(detail, func() {
+				Box().Label("hero").Style(with(boxAt(100, 100, 100, 100), func(s *Style) {
+					s.Pose, s.Transition = style.Pose{Rotate: -170, RotateY: -170}, flying
+				}))
+			}, func() {
+				Box().Label("thumb").Style(with(boxAt(100, 100, 100, 100), func(s *Style) {
+					s.Pose, s.Transition = style.Pose{Rotate: 170, RotateY: 170}, flying
+				}))
+			})
+		})
+	}, 400, 300)
+	detail.Set(true)
+	tt.Frame()
+	tt.Advance(34 * time.Millisecond) // 50 ms in
+	hero := tt.find("hero")
+	turned := func(deg float32) float32 { return float32(math.Mod(math.Mod(float64(deg), 360)+360, 360)) }
+	p := tt.e.paintStyle(hero).Pose
+	if !within(turned(p.Rotate), 180, 0.5) || !within(turned(p.RotateY), 180, 0.5) {
+		t.Errorf("halfway, the hero is turned by %v and %v degrees in 3D, not 180: the long way round", p.Rotate, p.RotateY)
+	}
+	settle(tt)
+	if p := tt.e.paintStyle(hero).Pose; p != (style.Pose{Rotate: -170, RotateY: -170}) {
+		t.Errorf("once over, the hero is posed %+v", p)
+	}
+}

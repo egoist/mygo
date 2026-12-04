@@ -513,8 +513,14 @@ func (e *engine) matchStart(id nodeID, m *motionState, tr *Transition, w, h floa
 	size.jump([]float64{float64(ms.from.box.W), float64(ms.from.box.H)}, now)
 	size.to([]float64{float64(w), float64(h)}, tr.Animation, now)
 	m.tracks[propSize] = size
-	// Its look from the other's, from now, as its box.
+	// Its look from the other's, from now, as its box, turning the short
+	// way round: the other's turns, by whole turns, within half a turn of
+	// its own.
 	look := ms.look
+	to := &e.style(id).Pose
+	look.Pose.Rotate = nearTurn(look.Pose.Rotate, to.Rotate)
+	look.Pose.RotateX = nearTurn(look.Pose.RotateX, to.RotateX)
+	look.Pose.RotateY = nearTurn(look.Pose.RotateY, to.RotateY)
 	e.animate(id, &look, e.style(id), tr)
 	if ms.fly {
 		k := &track{}
@@ -698,4 +704,16 @@ func (t *matchTable) hitLifted(e *engine, root nodeID, p Point) nodeID {
 		}
 	}
 	return 0
+}
+
+// nearTurn returns deg, by whole turns, within half a turn of to: the
+// same turn, which a turn from it to to takes the short way round.
+func nearTurn(deg, to float32) float32 {
+	d := math.Mod(float64(deg-to), 360)
+	if d > 180 {
+		d -= 360
+	} else if d < -180 {
+		d += 360
+	}
+	return to + float32(d)
 }
