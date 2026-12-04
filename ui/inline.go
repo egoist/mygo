@@ -185,7 +185,7 @@ func (e *node) spanStyle() (Span, float32) {
 	case e.flags&flagInvisible != 0:
 		alpha = 0
 	case e.flags&flagDisabled != 0 && !e.undimmed && !e.theme().DisableAutoDimming:
-		alpha = 0.5
+		alpha = e.theme().disabledOpacity()
 	}
 	if e.opacitySet {
 		alpha *= e.opacity
