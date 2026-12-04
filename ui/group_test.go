@@ -54,6 +54,33 @@ func TestOpacityGroup(t *testing.T) {
 	}
 }
 
+// TestOpacityGroupKeepsBlur checks that a blurred child of an element
+// faded as a group blurs out past the element's box, as it does
+// unfaded: its layer was as large as its children's shadows reach, not
+// their blur, and cut the blur off at its edge, a square around a
+// blurred word fading on a stage of lyrics.
+func TestOpacityGroupKeepsBlur(t *testing.T) {
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 0, 0)}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Left: 40, Top: 40, Width: 40, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
+				// Two overlapping, for it to fade as a group in a layer.
+				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: style.RGB(255, 255, 255)}).Blur(6)
+				Box().Style(Style{Position: style.Absolute, Left: 10, Top: 10, Width: 20, Height: 20, Background: style.RGB(255, 255, 255)})
+			})
+		})
+	}, 120, 120)
+	img := tt.Image()
+	if !layered(tt) {
+		t.Fatal("the overlapping children painted flat")
+	}
+	// Outside the box by 3 and 8, within three sigma of the blur.
+	for _, d := range []int{3, 8} {
+		if p := img.RGBAAt(40-d, 60); p.R < 4 {
+			t.Errorf("%d left of the faded box, the blur is cut off: %v", d, p)
+		}
+	}
+}
+
 // TestOpacityGroupFlat checks that what fades without overlapping paints
 // flat, each thing faded on its own, as it shows the same: after the
 // first frame, which tells, no layer; and that it paints into its layer
