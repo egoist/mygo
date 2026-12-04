@@ -114,6 +114,14 @@ type engine struct {
 	// containers it is over, which show their bars, hitScroller where
 	// hitIn finds it.
 	under, hitScroller nodeID
+	// hitOver tells hitIn that the pointer is over the box of a node
+	// inside the one it tests, which takes the pointer though it takes
+	// no press, as a label out of its clickable row's box: the press goes
+	// to the row.
+	hitOver bool
+	// arranging is the innermost node arranging its children, which
+	// measuring them may lay out (relaid).
+	arranging nodeID
 	// linesBuf is the stack of the lines of the children being laid out
 	// (Wrap), grid what grids lay out with, made by the first.
 	linesBuf []flexLine
@@ -122,13 +130,15 @@ type engine struct {
 	windowing nodeID
 	// placeShown has the Placers that place what shows of their elements
 	// place again where that changed (Element.Shown, which sets it, so
-	// that apps without them do not link it).
+	// that apps without them do not link it), and the lists making rows
+	// while they show (ListElement.MadeWhileShown).
 	placeShown func() bool
-	// follow adds a Placer to those placeShown places: v is its layout,
-	// and shown what it showed when it last placed. No field of the
-	// engine names the placer's type, so that apps without Placers do not
-	// link them.
-	follow  func(id nodeID, v virtualLayout, shown *Rect)
+	// follow adds a Placer, or a list making rows while they show, to
+	// those placeShown places: v is its layout, and stale reports whether
+	// what shows of it changed from what it last placed for. No field of
+	// the engine names the placer's type, so that apps without Placers do
+	// not link them.
+	follow  func(id nodeID, v virtualLayout, stale func(shown Rect) bool)
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*picture
@@ -144,7 +154,12 @@ type engine struct {
 	// textGen is the text system's atlas generations prev was painted
 	// with: glyphs of another refer to other places in the atlases.
 	textGen [2]uint64
-	theme0  *Theme
+	// tabsUsed and prettyUsed say the window's text system was told to
+	// set tab stops and keep last lines from holding a word alone, as the
+	// first text asked: each window's, which may be its own (a
+	// Recorder's, a Tester's).
+	tabsUsed, prettyUsed bool
+	theme0               *Theme
 
 	hovered, pressed, focused nodeID
 	// spaceHeld is the button with the focus that Space holds down, which

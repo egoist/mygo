@@ -166,6 +166,39 @@ func TestObserveInputSeesPressesInside(t *testing.T) {
 	}
 }
 
+// A release is seen by the elements under the pointer, as the press is,
+// not by those around the element pressed: a child observing inside a
+// row that takes the press sees its release, and a region the pointer
+// left before the release doesn't. The release went to the row pressed
+// and its ancestors only.
+func TestObserveInputSeesReleasesUnderThePointer(t *testing.T) {
+	var child, region []string
+	tt := NewTester(func() {
+		Row().Style(Style{Grow: 1, Align: style.Start}).Children(func() {
+			Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).ObserveInput(observed(&region, "")).Children(func() {
+				Row().Style(Style{Width: style.Px(100), Height: style.Px(40)}).OnClick(func() {}).Children(func() {
+					Box().Style(Style{Width: style.Px(40), Height: style.Px(40)}).ObserveInput(observed(&child, ""))
+				})
+			})
+		})
+	}, 300, 200)
+	tt.Press(Point{20, 30}, 0)
+	tt.Release(Point{20, 30})
+	if want := []string{"press 20,30", "release 20,30"}; !slices.Equal(child, want) {
+		t.Fatalf("the child in the row pressed saw %q, want %q", child, want)
+	}
+	if want := []string{"press 20,30", "release 20,30"}; !slices.Equal(region, want) {
+		t.Fatalf("the region saw %q, want %q", region, want)
+	}
+	child, region = child[:0], region[:0]
+	tt.Press(Point{20, 30}, 0)
+	tt.MoveTo(Point{200, 30})
+	tt.Release(Point{200, 30})
+	if want := []string{"press 20,30"}; !slices.Equal(region, want) || !slices.Equal(child, want) {
+		t.Fatalf("released outside: the region saw %q, the child %q, want %q", region, child, want)
+	}
+}
+
 func TestObserveInputUnusedKeepsNoChain(t *testing.T) {
 	tt := NewTester(func() {
 		TextInput(NewSignal("")).Label("Field")

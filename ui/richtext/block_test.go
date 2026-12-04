@@ -2,7 +2,9 @@ package richtext
 
 import (
 	"fmt"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -171,5 +173,146 @@ func TestBlocksInViewAreMade(t *testing.T) {
 	tt.Scroll(ui.Point{X: 250, Y: 200}, 0, 200)
 	if made <= before || made > before+6 {
 		t.Fatalf("a scroll of 200 DIPs made %d cards", made-before)
+	}
+}
+
+// cardParagraphs returns n paragraphs of a card each, 40 DIPs high,
+// labeled "Card i", counting the cards made in built and those that
+// went in dropped.
+func cardParagraphs(n int, built, dropped *int) []Paragraph {
+	paras := make([]Paragraph, 0, n)
+	for i := range n {
+		paras = append(paras, Paragraph{Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: &Attachment{
+			Name: "Card",
+			Element: func(width float32) ui.Element {
+				*built++
+				ui.OnCleanup(func() { *dropped++ })
+				return ui.Box().Style(ui.Style{Height: 40}).Label(fmt.Sprint("Card ", i))
+			},
+		}}}}})
+	}
+	return paras
+}
+
+// An editor as tall as its text, in a scroll container, makes the blocks
+// the container's clip shows, not all of them: the List of its rows
+// windows by what shows of it, not by its own box alone.
+func TestBlockClippedToTheClip(t *testing.T) {
+	const cards = 40
+	built, dropped := 0, 0
+	doc := NewDocument(TextOf(cardParagraphs(cards, &built, &dropped)...))
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(ui.Style{Height: 200, Width: style.Fill}).Children(func() {
+			Editor(doc).Style(ui.Style{Height: 2000})
+		})
+	}, 500, 400)
+	tt.Frame()
+	if built == 0 {
+		t.Fatal("no card is built")
+	}
+	if built*2 > cards {
+		t.Fatalf("%d cards are built of %d, the clip shows a few", built, cards)
+	}
+}
+
+// clipScroller shows doc in an editor as tall as its text, narrower than
+// the scroll container 300 DIPs high around it, and returns the
+// container's state and step, which scrolls it by dy with the wheel beside
+// the editor and fails the test if a card that showed before and after
+// moved by other than the container did, or more than three screens of
+// cards and a few are made.
+func clipScroller(t *testing.T, doc *Document, cards int, built, dropped *int) (*ui.ScrollState, func(dy float32)) {
+	scroll := ui.NewScrollState()
+	tt := ui.NewTester(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Height: 300, Width: style.Fill}).Children(func() {
+			EditorBase(doc, EditorOptions{NoScrollbar: true}).Style(ui.Style{Width: 400})
+		})
+	}, 500, 300)
+	tt.Frame()
+	// shown returns the cards in the container's view, by label, and
+	// where they are.
+	shown := func() map[string]float32 {
+		at := map[string]float32{}
+		for i := range cards {
+			if r, ok := tt.Find(fmt.Sprint("Card ", i)); ok && r.Y+r.H > 0 && r.Y < 300 {
+				at[fmt.Sprint("Card ", i)] = r.Y
+			}
+		}
+		return at
+	}
+	return scroll, func(dy float32) {
+		t.Helper()
+		before, y0 := shown(), ui.Untrack(scroll.Y)
+		if dy != 0 {
+			tt.Scroll(ui.Point{X: 470, Y: 150}, 0, dy)
+		}
+		tt.Advance(time.Second)
+		moved := ui.Untrack(scroll.Y) - y0
+		after := shown()
+		if len(after) == 0 {
+			t.Fatalf("scrolled to %v, no card shows", ui.Untrack(scroll.Y))
+		}
+		for k, y := range after {
+			if was, ok := before[k]; ok && math.Abs(float64(was-moved-y)) > 0.5 {
+				t.Fatalf("scrolled %v to %v: %s went from %v to %v", moved, ui.Untrack(scroll.Y), k, was, y)
+			}
+		}
+		// What shows and a screen beyond each edge, and half a screen
+		// scrolled before the list places its rows again: 30 cards and
+		// a few.
+		if live := *built - *dropped; live > 36 {
+			t.Fatalf("scrolled to %v: %d cards are made, the view shows about 8", ui.Untrack(scroll.Y), live)
+		}
+	}
+}
+
+// Scrolling the container around an editor as tall as its text makes the
+// blocks as they come into what it shows and drops those that leave it,
+// each made once on the way down, and the blocks that show move by as
+// much as the container scrolled: none jumps as others come and go.
+func TestBlocksFollowTheClipScrolling(t *testing.T) {
+	const cards = 300
+	built, dropped := 0, 0
+	doc := NewDocument(TextOf(cardParagraphs(cards, &built, &dropped)...))
+	scroll, step := clipScroller(t, doc, cards, &built, &dropped)
+	for ui.Untrack(scroll.Y) < ui.Untrack(scroll.MaxY) {
+		step(100)
+	}
+	if built-dropped == 0 || dropped == 0 {
+		t.Fatalf("scrolled to the end, %d cards made and %d dropped", built, dropped)
+	}
+	if built > cards+36 {
+		t.Fatalf("%d cards made on the way down of %d", built, cards)
+	}
+	for ui.Untrack(scroll.Y) > 0 {
+		step(-100)
+	}
+}
+
+// Scrolled far down at once, the blocks above what shows were never made:
+// scrolling up makes them, as high as those made, and the text added
+// below what shows, which has the list forget the heights it measured,
+// moves none of those that show.
+func TestBlocksKeepTheirPlacesAfterAJump(t *testing.T) {
+	const cards = 300
+	built, dropped := 0, 0
+	paras := cardParagraphs(cards, &built, &dropped)
+	for i := 0; i < len(paras); i += 7 {
+		paras[i] = para(fmt.Sprint("Paragraph ", i))
+	}
+	doc := NewDocument(TextOf(paras...))
+	scroll, step := clipScroller(t, doc, cards, &built, &dropped)
+	scroll.ScrollTo(0, ui.Untrack(scroll.MaxY)/2)
+	step(0)
+	for range 5 {
+		step(-100)
+	}
+	doc.Edit(func(e *Edit) {
+		n := e.Text().Len()
+		e.ReplaceString(n, n, "\nmore", Attributes{})
+	})
+	step(0)
+	for range 5 {
+		step(100)
 	}
 }

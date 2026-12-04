@@ -349,19 +349,20 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		if e.pressed == 0 {
 			return
 		}
-		in.Kind, in.Canceled, at = InputPointerUp, true, e.pressed
+		in.Kind, in.Canceled = InputPointerUp, true
 		in.Button, in.Clicks, in.Mods = e.pressButton, 1, e.mods
 		p = e.pointer
+		at = e.deepHit(p)
 	case platform.PointerDown, platform.PointerUp:
 		in.Kind = InputPointerDown
 		if ev.Kind == platform.PointerUp {
 			in.Kind, in.Canceled = InputPointerUp, ev.Canceled
 		}
 		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown)
-		at = e.pressed
-		if at == 0 || ev.Kind == platform.PointerDown {
-			at = e.deepHit(p)
-		}
+		// A press and a release are seen over where the pointer is, as
+		// the elements under it are, not those around the element
+		// pressed.
+		at = e.deepHit(p)
 	default:
 		return
 	}

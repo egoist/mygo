@@ -323,3 +323,38 @@ func TestOutlineTableCellSelectKeys(t *testing.T) {
 		t.Errorf("chose %v", got)
 	}
 }
+
+// A right-click on a cell of a table choosing cells, between a change of
+// the rows and the next frame, chooses the row's item where it went, or
+// nothing where it went away.
+func TestCellSelectRightClickAfterRowsChanged(t *testing.T) {
+	rows := NewSignalFunc([]int{0, 1, 2, 3, 4, 5}, nil)
+	set, cells := NewSet[int](), NewSignal(ColumnRange{})
+	menuOf := -1
+	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}}
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Table(rows, self, cols, func(row, col int) {
+				Textf("r%dc%d", row, col).ContextMenu(func(m *Menu) {
+					menuOf = row
+					m.Item("Copy")
+				})
+			}).SelectMany(set).CellSelect(cells)
+		})
+	}, 400, 300)
+	r5, _ := tt.Find("r5c1")
+	rows.Set([]int{0, 1})
+	tt.RightClickAt(r5.Center())
+	if set.PeekLen() != 0 || tt.Menu() != nil {
+		t.Errorf("right-click on a row gone: chose %v, menu %v", set.PeekKeys(), tt.Menu())
+	}
+	tt.CloseMenu()
+	rows.Set([]int{0, 1, 2, 3})
+	tt.Frame()
+	r1, _ := tt.Find("r1c1")
+	rows.Set([]int{8, 9, 0, 1, 2, 3})
+	tt.RightClickAt(r1.Center())
+	if got := set.PeekKeys(); !slices.Equal(got, []int{1}) || menuOf != 1 || cells.Peek() != (ColumnRange{Cursor: "A", Anchor: "A"}) {
+		t.Errorf("right-click on row 1 with rows added above: chose %v, cells %+v, menu of %d", got, cells.Peek(), menuOf)
+	}
+}

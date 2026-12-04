@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -208,6 +209,11 @@ func TestDecimalInputExact(t *testing.T) {
 	if v.Peek() != "90071992547409.92" {
 		t.Errorf("Down twice: %q", v.Peek())
 	}
+	// Assistive technology reads the value as its text, exactly, and the
+	// step the keys move it by.
+	if n := decimalNode(t, tt, "Amount"); n.Value != "90071992547409.92" || n.Step != 0.01 || n.Min != 0 || n.Max != 1e15 {
+		t.Errorf("the input: %+v", n)
+	}
 }
 
 func TestDecimalInputDecimals(t *testing.T) {
@@ -268,10 +274,13 @@ func TestDecimalInputDecimals(t *testing.T) {
 func TestDecimalInputBounds(t *testing.T) {
 	v := NewSignal("50.00")
 	tt := decimalTester(v, "0", "100", "0.01")
-	for _, s := range []string{"100.01", "-0.01"} {
-		retype(t, tt, "Amount", s)
-		if v.Peek() != "50.00" || !invalid(t, tt, "Amount") {
-			t.Errorf("typed %q: %q", s, v.Peek())
+	for _, c := range []struct{ typed, msg string }{
+		{"100.01", "Enter 100.00 or less"},
+		{"-0.01", "Enter 0.00 or more"},
+	} {
+		retype(t, tt, "Amount", c.typed)
+		if n := decimalNode(t, tt, "Amount"); v.Peek() != "50.00" || !invalid(t, tt, "Amount") || n.Description != c.msg {
+			t.Errorf("typed %q: %q, %+v", c.typed, v.Peek(), n)
 		}
 	}
 	v.Set("99.99")
@@ -279,6 +288,27 @@ func TestDecimalInputBounds(t *testing.T) {
 	tt.Click("Increase")
 	if v.Peek() != "100.00" || !disabled(tt, "Increase") {
 		t.Errorf("Increase from 99.99: %q, disabled %v", v.Peek(), disabled(tt, "Increase"))
+	}
+	// "" is no limit, which assistive technology reads as infinite.
+	w := NewSignal("0")
+	tt = decimalTester(w, "", "", "1")
+	retype(t, tt, "Amount", "-123456789012345678901234567890")
+	if w.Peek() != "-123456789012345678901234567890" {
+		t.Errorf("no limits: %q", w.Peek())
+	}
+	if n := decimalNode(t, tt, "Amount"); !math.IsInf(n.Min, -1) || !math.IsInf(n.Max, 1) || n.Step != 1 {
+		t.Errorf("no limits: %+v", n)
+	}
+	// One limit.
+	x := NewSignal("5.0")
+	tt = decimalTester(x, "", "10.0", "0.5")
+	retype(t, tt, "Amount", "10.5")
+	if n := decimalNode(t, tt, "Amount"); x.Peek() != "5.0" || n.Description != "Enter 10.0 or less" {
+		t.Errorf("above the top: %q, %+v", x.Peek(), n)
+	}
+	retype(t, tt, "Amount", "-1000000000.5")
+	if x.Peek() != "-1000000000.5" {
+		t.Errorf("no bottom: %q", x.Peek())
 	}
 }
 

@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"math"
-	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/text"
@@ -189,8 +188,8 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	if fixed > 0 {
 		lh = fixed / size
 	}
-	if tab > 0 && !tabsUsed.Load() {
-		tabsUsed.Store(true)
+	if tab > 0 && !e.tabsUsed {
+		e.tabsUsed = true
 		e.text.UseTabSize()
 	}
 	out.ts = text.Style{Family: fam, Size: size, Weight: int(weight), Italic: italic, LineHeight: lh, LetterSpacing: ls, Lang: lang,
@@ -198,10 +197,6 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 	out.lineH = lh
 	return out
 }
-
-// tabsUsed and prettyUsed say the text system was told to set tab stops
-// and keep last lines from holding a word alone, as the first text asked.
-var tabsUsed, prettyUsed atomic.Bool
 
 // inheritText takes the rarer text properties of s that out has not
 // taken from an element nearer the text.
@@ -327,8 +322,8 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 	ts := e.textStyleOf(id)
 	p := text.Params{Text: e.texts[id], Style: ts.ts, NoWrap: ts.noWrap, MaxLines: ts.maxLines,
 		Balance: ts.balance, Pretty: ts.pretty, Ellipsis: ts.ellipsis}
-	if p.Pretty && !prettyUsed.Load() {
-		prettyUsed.Store(true)
+	if p.Pretty && !e.prettyUsed {
+		e.prettyUsed = true
 		e.text.UsePretty()
 	}
 	if x := e.ext[id]; x != nil {

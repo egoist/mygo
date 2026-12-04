@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -167,7 +169,8 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 //
 // It grows to the room its parent leaves (Grow 1), or is as high as its
 // rows: give it a parent that bounds it, not a ScrollView, where it would
-// be as high as all its rows and make them all, up to 4,096.
+// be as high as all its rows and make them all, up to 4,096 (but those
+// MadeWhileShown leaves to what the ScrollView shows).
 //
 //	ui.List(app.files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 //		ui.Text(f.Name)
@@ -186,6 +189,7 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 
 // newList makes a list without its rows' content.
 func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Style) *ListElement[T, K] {
+	key = hashableKey(key)
 	v, el := newVirtual(c, key, style)
 	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
 	v.same = sameItem[T]()
@@ -439,6 +443,50 @@ func (l *ListElement[T, K]) EstimatedRowHeight(h float32) *ListElement[T, K] {
 // Tab to reach and assistive technology to read.
 func (l *ListElement[T, K]) Overscan(n int) *ListElement[T, K] {
 	l.v.overscan = max(n, 0)
+	return l
+}
+
+// MadeWhileShown makes the rows of the items for which fn reports true
+// only while they show inside the scroll containers and clips around the
+// list, or are within a screen of it, rather than whenever they are in
+// its own view: costly rows of a list as high as its rows, or higher
+// than what shows of it, in a page that scrolls as a whole, as the cards
+// of an editor as tall as its text. Out of what shows, such a row takes
+// the height it had when last made, or the estimate. The list places its
+// rows again as the containers around it scroll by half a screen.
+func (l *ListElement[T, K]) MadeWhileShown(fn func(item T) bool) *ListElement[T, K] {
+	v := l.v
+	v.whileShown = func(i int) bool { return fn(v.at(i)) }
+	if v.coverFor == nil {
+		// Set here, so that apps without it do not link following what
+		// shows.
+		v.shownH = map[K]float32{}
+		var at Rect
+		follows := false
+		v.coverFor = func(top float32) {
+			e := v.e
+			if !follows {
+				follows = true
+				e.followShown(v.id, v, func(r Rect) bool {
+					if r.Empty() || at.Empty() {
+						return r.Empty() != at.Empty()
+					}
+					m := at.H / 2
+					return abs32(r.Y-at.Y) > m || abs32(r.Y+r.H-at.Y-at.H) > m
+				})
+			}
+			at = e.shownPart(v.id)
+			if at.Empty() {
+				v.cover = [2]float64{math.Inf(1), math.Inf(-1)}
+				return
+			}
+			// A screen beyond each edge of what shows: the rows are made
+			// before they come into it.
+			m := float64(at.H)
+			v.cover = [2]float64{float64(at.Y-top) - m, float64(at.Y+at.H-top) + m}
+		}
+	}
+	v.e.mark(v.id, dirtyWindow)
 	return l
 }
 

@@ -326,6 +326,7 @@ func (s *surface) uncloak() {
 	hr, _, _ := procDwmSetWindowAttribute.Call(s.w.hwnd, dwmwaCloak, uintptr(unsafe.Pointer(&off)), unsafe.Sizeof(off))
 	if !failed(hr) {
 		s.cloaked = false
+		s.w.b.uncloaked = true
 		procKillTimer.Call(s.hwnd, timerUncloak)
 	}
 }

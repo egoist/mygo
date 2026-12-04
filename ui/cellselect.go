@@ -165,14 +165,21 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 		tb.cellPointer(r, ev)
 	}
 	x.menuPress = func() {
-		if l.ch.keepOnMenu {
+		// The rows may have changed since this one was placed: it is its
+		// item's, wherever it went, and opens no menu where it went away.
+		i, ok := l.v.current(r)
+		switch {
+		case !ok:
+			e.menuGone = true
+			return
+		case l.ch.keepOnMenu || l.v.header != nil && l.v.header(i):
 			return
 		}
 		j := tb.columnAt(e.pointer)
 		if j >= 0 && s.look.st.on && tb.inBlock(j) {
 			return
 		}
-		l.ch.choose(r.i)
+		l.ch.choose(i)
 		if j >= 0 {
 			id := t.cols[j].id()
 			tb.cells.Set(ColumnRange{Cursor: id, Anchor: id, All: t.cols[j].RowHeader})
@@ -407,7 +414,10 @@ func (tb *TableElement[T, K]) columnAt(p Point) int {
 func (tb *TableElement[T, K]) cellPointer(r *vrow[T, K], ev PointerEvent) {
 	t := tb.t
 	l := tb.Rows
-	if ev.Button != 0 || l.v.header != nil && l.v.header(r.i) {
+	if ev.Button != 0 {
+		return
+	}
+	if i, ok := l.v.current(r); !ok || l.v.header != nil && l.v.header(i) {
 		return
 	}
 	switch ev.Kind {

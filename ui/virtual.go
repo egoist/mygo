@@ -209,6 +209,19 @@ type virtual[T any, K comparable] struct {
 	// it does, and reports whether it did.
 	choose func(i int) bool
 
+	// whileShown, when set, reports whether row i is made only while it
+	// shows inside the clips around the view, or nearly
+	// (ListElement.MadeWhileShown); shownH holds such rows' heights by
+	// key, as they were last made, for while they are not. cover, which
+	// coverFor sets as the rows are placed, is the part of the view whose
+	// such rows are made, from the top of its content.
+	whileShown func(i int) bool
+	shownH     map[K]float32
+	shownSum   float64
+	shownCount int
+	coverFor   func(top float32)
+	cover      [2]float64
+
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
 	pass  uint32
@@ -598,7 +611,54 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 	if v.fixed == 0 {
 		v.hs.set(r.i, h)
 	}
+	if v.whileShown != nil && v.whileShown(r.i) {
+		old, ok := v.shownH[r.key]
+		if ok {
+			v.shownSum -= float64(old)
+		} else {
+			v.shownCount++
+		}
+		v.shownH[r.key] = h
+		v.shownSum += float64(h)
+	}
 	return h
+}
+
+// outOfCover reports whether row i, at y in the view (its top, or its
+// bottom going up, dir -1), is one made only while it shows and is out of
+// the part of the view whose such rows are made (cover), and the height
+// it takes: as high as it was last made, or as the rows not measured.
+func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
+	if v.whileShown == nil || !v.whileShown(i) {
+		return 0, false
+	}
+	k := v.keyOf(v.at(i))
+	if r := v.rows[k]; r != nil && r.i == i && (r.pass == v.pass || v.holdsFocus(r)) {
+		// Made in this layout, to be measured, it is placed; holding the
+		// focus, it is kept.
+		return 0, false
+	}
+	// Its height as last made, or as the rows like it made were, which
+	// the heights the list forgets as the items change keep.
+	h, set := v.height(i), true
+	if known, ok := v.shownH[k]; ok {
+		h = float64(known)
+	} else if v.shownCount > 0 {
+		h = v.shownSum / float64(v.shownCount)
+	} else {
+		set = false
+	}
+	if set && v.fixed == 0 {
+		v.hs.set(i, float32(h))
+	}
+	top := y
+	if dir < 0 {
+		top = y - h
+	}
+	if top+h >= v.cover[0] && top <= v.cover[1] {
+		return 0, false
+	}
+	return h, true
 }
 
 // full returns the height row r is laid out at.
@@ -713,6 +773,20 @@ func (v *virtual[T, K]) sync() {
 		v.hs.clear()
 	}
 	v.hs.resize(v.n)
+	if len(v.shownH) > 2*v.n+64 {
+		// The heights of rows whose items went.
+		live := make(map[K]float32, v.n)
+		v.shownSum, v.shownCount = 0, 0
+		for i := range v.n {
+			k := v.keyOf(v.at(i))
+			if h, ok := v.shownH[k]; ok {
+				live[k] = h
+				v.shownSum += float64(h)
+				v.shownCount++
+			}
+		}
+		v.shownH = live
+	}
 	if v.keyed && v.n > 0 {
 		// Near where it was: rows came or went above, as older messages
 		// load. Sorted far away, the view stays where it was.
@@ -747,21 +821,26 @@ func (v *virtual[T, K]) current(r *vrow[T, K]) (int, bool) {
 // find returns the index of the item of key k, looking near i first, and
 // then among all with all.
 func (v *virtual[T, K]) find(k K, i int, all bool) (int, bool) {
+	return findKey(v.n, func(j int) K { return v.keyOf(v.at(j)) }, k, i, all)
+}
+
+// findKey returns the index among n of the item of key k, by keyAt,
+// looking near i first, and then among all with all.
+func findKey[K comparable](n int, keyAt func(int) K, k K, i int, all bool) (int, bool) {
 	const near = 1000
 	for d := 0; d <= near; d++ {
-		if j := i + d; j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+		if j := i + d; j >= 0 && j < n && keyAt(j) == k {
 			return j, true
 		}
-		if j := i - d; d > 0 && j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+		if j := i - d; d > 0 && j >= 0 && j < n && keyAt(j) == k {
 			return j, true
 		}
 	}
-	for j := range v.n {
-		if !all {
-			break
-		}
-		if v.keyOf(v.at(j)) == k {
-			return j, true
+	if all {
+		for j := range n {
+			if keyAt(j) == k {
+				return j, true
+			}
 		}
 	}
 	return 0, false
@@ -834,6 +913,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	v.want, v.wantPart = -1, false
 	v.pass++
+	if v.coverFor != nil {
+		v.coverFor(t)
+	}
 	gap := float64(v.gap)
 	H := float64(h)
 	// Down from the anchor, to fill the view and the rows beyond it.
@@ -861,6 +943,10 @@ func (v *virtual[T, K]) layout(full bool) {
 				below++
 			} else {
 				v.last = i + 1
+			}
+			if h, out := v.outOfCover(i, y, 1); out {
+				y += h + gap
+				continue
 			}
 			row := v.row(i)
 			if row == nil {
@@ -910,6 +996,10 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.first = v.anchor
 	}
 	for i := v.anchor - 1; i >= 0 && v.anchor-i <= v.overscan && !pinned; i-- {
+		if h, out := v.outOfCover(i, y, -1); out {
+			y -= h + gap
+			continue
+		}
 		row := v.row(i)
 		if row == nil {
 			continue

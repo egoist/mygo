@@ -250,7 +250,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if doc == nil {
 		panic("richtext: Editor requires a non-nil Document")
 	}
-	ed := &editor{doc: doc, c: c, ts: text.Shared(), paras: map[uint64]*paraView{}, rows: map[uint64]*paraView{},
+	ed := &editor{doc: doc, c: c, ts: c.TextSystem(), paras: map[uint64]*paraView{}, rows: map[uint64]*paraView{},
 		affinity: text.Downstream}
 	if len(options) > 0 {
 		ed.opts = options[0]
@@ -264,6 +264,10 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	ed.list = ui.List(ed.items, func(k rowKey) rowKey { return k }, ed.mount).
 		EstimatedRowHeight(ed.look.size * 1.4).RowStyle(rowStyle).Keep(ed.keptRows).
 		HoldRow(ed.heldLine).
+		// The elements of blocks are made as they come into what the
+		// scroll containers around an editor as tall as its text show,
+		// not all of them.
+		MadeWhileShown(func(k rowKey) bool { return k.block }).
 		OnWidth(func(w float32) {
 			// The rows' width, before they are made: a block's element is
 			// made for it.

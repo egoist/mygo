@@ -260,6 +260,11 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind == kindGroup {
 		cx, cy = ox, oy
 	}
+	// Whether p is over a box inside it, which hitIn of the children
+	// tells; an element taking presses takes those over what it holds
+	// out of its box as well, as they bubble to it.
+	outer := e.hitOver
+	e.hitOver = false
 	if e.zUsed && n.kind != kindGroup && e.zOrdered(id) {
 		// Those painted last first, groups flattened.
 		base := e.zKids(id)
@@ -277,7 +282,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			}
 		}
 	}
-	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+	box := Rect{x, y, n.w, n.h}
+	in := n.kind != kindGroup && (box.Contains(p) || e.hitOver)
+	e.hitOver = outer || e.hitOver || in && e.takesAt(id, p, box)
+	if in && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, box) {
 		return id
 	}
 	if n.kind != kindGroup && (Rect{x, y, n.w, n.h}).Contains(p) && e.ext[id] != nil {
@@ -947,12 +955,29 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		clicks = e.pressClicks[button]
 	}
 	e.pointerTo(id, kind, p, button, clicks)
-	if !canceled && button == 0 && !e.pressTaken && e.absRect(id).Contains(e.unpose(id, p)) {
+	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
 			e.click(x)
 		}
 	}
 	e.rehover()
+}
+
+// holdsAt reports whether p is over what id holds out of its box, as a
+// label out of its clickable row's: a release there clicks it, as one
+// over what it holds in its box does.
+func (e *engine) holdsAt(id nodeID, p Point) bool {
+	if e.n(id).flags&(flagOverflows|flagPosed|flagMoving) == 0 {
+		return false
+	}
+	h := e.hit(p)
+	e.hitScroller = 0
+	for ; h != 0; h = e.n(h).parent {
+		if h == id {
+			return true
+		}
+	}
+	return false
 }
 
 // activate clicks id, as Space or Enter on it does.

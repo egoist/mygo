@@ -1264,6 +1264,13 @@ func shapeStyle(st Style, fam string, size float32) text.Style {
 		LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
 }
 
+// TextSystem returns the window's text system: the shared one, unless the
+// window is a Tester's or a Recorder's, whose own keeps its shaping and
+// its glyph atlases apart from the other windows'. What a widget shapes
+// to paint with Painter.Text, as package editor's lines, it shapes in it,
+// in the window's language.
+func (c *Context) TextSystem() *text.System { return c.e.text }
+
 // ShapeText lays text out in a style, wrapping at width (0 for none), to
 // paint with Painter.Text: as a text of that style lays out, its letter
 // spacing and font features with it.

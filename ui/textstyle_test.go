@@ -334,8 +334,21 @@ func TestUnderlineOffset(t *testing.T) {
 
 // TestTabSize puts the tab stops of texts every so many spaces, set on
 // them or on an element around them.
-func TestTabSize(t *testing.T) {
-	tt := NewTester(func() {
+func TestTabSize(t *testing.T) { checkTabSize(t, NewTester) }
+
+// Each window's text system sets tab stops, though another window's was
+// told to first: a Recorder's, or a Tester's, is its own.
+func TestTabSizeInEachTextSystem(t *testing.T) {
+	NewTester(func() { Text("\tfirst").Style(Style{TabSize: 4}) }, 200, 100)
+	checkTabSize(t, func(view func(), width, height float32) *Tester {
+		return testerOn(text.New(), view, width, height)
+	})
+}
+
+// checkTabSize checks tab stops in a window newTester makes.
+func checkTabSize(t *testing.T, newTester func(view func(), width, height float32) *Tester) {
+	t.Helper()
+	tt := newTester(func() {
 		Column().Style(Style{TabSize: 4, Font: "monospace", Align: style.Start}).Children(func() {
 			Text("    b").Label("four spaces")
 			Text("  b").Label("two spaces")
@@ -431,7 +444,20 @@ func TestBalancedText(t *testing.T) {
 
 // Pretty wraps a paragraph as it would, but for its last line, which takes
 // a word from the line before rather than hold one alone.
-func TestPrettyText(t *testing.T) {
+func TestPrettyText(t *testing.T) { checkPrettyText(t, NewTester) }
+
+// Each window's text system wraps pretty text, though another window's
+// asked for it first: a Recorder's, or a Tester's, is its own.
+func TestPrettyTextInEachTextSystem(t *testing.T) {
+	NewTester(func() { Text("first").Style(Style{Pretty: true}) }, 200, 100)
+	checkPrettyText(t, func(view func(), width, height float32) *Tester {
+		return testerOn(text.New(), view, width, height)
+	})
+}
+
+// checkPrettyText checks pretty text in windows newTester makes.
+func checkPrettyText(t *testing.T, newTester func(view func(), width, height float32) *Tester) {
+	t.Helper()
 	last := func(l *text.Layout) string {
 		line := l.Lines[len(l.Lines)-1]
 		return strings.TrimSpace(string(l.Runes[line.Start:line.End]))
@@ -442,7 +468,7 @@ func TestPrettyText(t *testing.T) {
 	var plain, pretty *text.Layout
 	for n := 8; n <= len(words); n++ {
 		s := strings.Join(words[:n], " ")
-		tt := NewTester(func() {
+		tt := newTester(func() {
 			Column().Style(Style{Width: style.Px(240), Align: style.Start}).Children(func() {
 				Text(s).Label("plain").Style(Style{FontSize: 20})
 				Text(s).Label("pretty").Style(Style{FontSize: 20, Pretty: true})
