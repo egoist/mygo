@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"runtime"
 	"testing"
 	"time"
 
@@ -459,54 +458,60 @@ func TestScaledInlineTransform(t *testing.T) {
 // it rests at each, by a fraction of a pixel a step: not by whole pixels
 // at a few of them, as glyphs fitted to the pixel grid at each size grow
 // where the system's text stack hints them, as on Linux (#2708).
-// DirectWrite draws glyphs at whole pixels per em, even unhinted and
-// under a transform, for fonts that ask for it (Segoe UI's head table):
-// there the stem grows by about 0.75 px each time the size reaches the
-// next whole pixel, so only its final height is checked.
 func TestScaledTextGrowsWithScale(t *testing.T) {
-	steps := runtime.GOOS != "windows"
-	scale := float32(1.02)
-	view := func(c *context) {
-		coreBox(c).Absolute().Size(200, 200).Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
-			p.Transform(Scaling(scale, scale), 100, 100, func() {
-				p.Text(90, 70, "l", 48, RGB(0, 0, 0))
-			})
-		})
-	}
-	tt := newScaleTester(view, 200, 200, 1)
-	// The most ink in a column: the stem's height, in pixels.
-	stem := func() float64 {
-		img := tt.Image()
-		best := 0.0
-		for x := range img.Bounds().Dx() {
-			sum := 0.0
-			for y := range img.Bounds().Dy() {
-				sum += float64(255-img.RGBAAt(x, y).R) / 255
+	testScaledTextGrowsWithScale(t, func(_ *testing.T, tt *scaleTester) *image.RGBA { return tt.Image() })
+}
+
+func testScaledTextGrowsWithScale(t *testing.T, frame func(*testing.T, *scaleTester) *image.RGBA) {
+	for _, moving := range []bool{true, false} {
+		name := "settled"
+		if moving {
+			name = "moving"
+		}
+		t.Run(name, func(t *testing.T) {
+			scale := float32(1.02)
+			tt := newScaleTester(func(c *context) {
+				coreBox(c).Absolute().Size(200, 200).Background(RGB(255, 255, 255)).Draw(func(p *Painter, r Rect) {
+					p.Transform(Scaling(scale, scale), 100, 100, func() {
+						p.Text(90, 70, "l", 48, RGB(0, 0, 0))
+					})
+				})
+			}, 200, 200, 1)
+			// The most ink in a column: the stem's height, in pixels.
+			stem := func() float64 {
+				img := frame(t, tt)
+				best := 0.0
+				for x := range img.Bounds().Dx() {
+					sum := 0.0
+					for y := range img.Bounds().Dy() {
+						sum += float64(255-img.RGBAAt(x, y).R) / 255
+					}
+					best = max(best, sum)
+				}
+				return best
 			}
-			best = max(best, sum)
-		}
-		return best
-	}
-	first := stem()
-	moving, resting := first, first
-	for i := 1; i <= 20; i++ {
-		scale = 1.02 + float32(i)*0.004
-		tt.rt.requestFrame()
-		tt.frame(8 * time.Millisecond) // changed: at its bucket
-		h := stem()
-		if d := math.Abs(h - moving); steps && d > 0.4 {
-			t.Errorf("at %.3f, while scaling, the stem grew %.2f px in a step, from %.2f to %.2f", scale, d, moving, h)
-		}
-		moving = h
-		tt.frame(8 * time.Millisecond) // at rest: at the scale itself
-		h = stem()
-		if d := math.Abs(h - resting); steps && d > 0.4 {
-			t.Errorf("at %.3f, at rest, the stem grew %.2f px in a step, from %.2f to %.2f", scale, d, resting, h)
-		}
-		resting = h
-	}
-	want := first * float64(scale) / 1.02
-	if math.Abs(resting-want) > 0.4 || math.Abs(moving-want) > 0.4 {
-		t.Errorf("at %.3f, the stem is %.2f px while scaling and %.2f at rest: want %.2f, as %.2f at 1.02", scale, moving, resting, want, first)
+			first := stem()
+			last, largest := first, 0.0
+			for i := 1; i <= 20; i++ {
+				scale = 1.02 + float32(i)*0.004
+				tt.rt.requestFrame()
+				tt.frame(8 * time.Millisecond)
+				if !moving {
+					tt.frame(8 * time.Millisecond)
+				}
+				h := stem()
+				d := math.Abs(h - last)
+				largest = max(largest, d)
+				if d > 0.4 {
+					t.Errorf("at %.3f, the stem changed %.2f px in a step, from %.2f to %.2f", scale, d, last, h)
+				}
+				last = h
+			}
+			t.Logf("largest step: %.3f px", largest)
+			want := first * float64(scale) / 1.02
+			if math.Abs(last-want) > 0.4 {
+				t.Errorf("at %.3f, the stem is %.2f px, want %.2f, as %.2f at 1.02", scale, last, want, first)
+			}
+		})
 	}
 }
