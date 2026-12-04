@@ -804,7 +804,11 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			gaps += k.f
 		}
 		total += outer
-		grow += cs.growIn(row)
+		if g := cs.growIn(row); g > 0 {
+			// A Grow below 0 grows nothing, as CSS's flex-grow, rather
+			// than taking from what its siblings share.
+			grow += g
+		}
 		if !cs.NoShrink && !k.sizing {
 			shrinkable += k.main
 		}

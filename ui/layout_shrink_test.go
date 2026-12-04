@@ -153,11 +153,21 @@ func TestGrowStartsFromNone(t *testing.T) {
 				Box().Style(Style{Height: 2000})
 			})
 		})
-	}, 1000, 600)
+		// A Grow below 0 takes nothing from what grows beside it.
+		Column().Style(Style{Width: s(300), Height: s(200)}).Children(func() {
+			Box().Style(Style{Height: 50, Grow: -1})
+			ScrollView().Label("list").Style(Style{Grow: 1}).Children(func() {
+				Box().Style(Style{Height: 2000})
+			})
+		})
+	}, 1000, 800)
 	if r, _ := tt.Find("side"); r.W != 260 {
 		t.Errorf("the sidebar is %v wide", r.W)
 	}
 	if r, _ := tt.Find("header"); r.H != 50 {
 		t.Errorf("the header is %v high", r.H)
+	}
+	if r, _ := tt.Find("list"); r.H != 150 {
+		t.Errorf("the list beside a Grow of -1 is %v high", r.H)
 	}
 }
