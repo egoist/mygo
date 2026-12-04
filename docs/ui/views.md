@@ -422,11 +422,8 @@ change runs before the next frame, so a burst of them paints once.
 ## Development
 
 `mygo dev` rebuilds and restarts the app as its files change, keeping the
-windows' places, scroll positions, routers' pages (with the pages of
-layouts' `Route.View`s) and the values of the signals views make: a
-signal comes back where the same function makes it in the same element,
-while its type stays, and a value larger than 64 KB, as thousands of
-samples, starts as made. `mygo.KeepState` keeps the app's own state. The
+windows' places; views start again as made. `mygo.KeepState` keeps the
+app's own state across restarts. The
 [inspector](inspector.md) shows the tree of elements, their styles, the
 work each frame does, and signals read once. See
 [Performance](performance.md) for what a change costs.

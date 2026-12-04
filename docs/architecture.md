@@ -3892,13 +3892,12 @@ closed window is retained.
   `node.state` directly and restyle/repaint without firing app bindings.
   Opt-in features register hooks on `engine` from their constructors
   (`ui/platform.go`: `engine.on`, `afterFrame`, `pointerGesture`,
-  `toucher`, `devAttach`, `inspectorAttach`) so apps that do not use them
+  `toucher`, `inspectorAttach`) so apps that do not use them
   link none of their code: embedded `WebView`/`NativeView`, `NativeGlass`,
   custom title bars (`TitleBar`, `DragWindow`, `MaximizeButton`), file and
   native data drops/drags (`ui/drop.go`, `ui/dragdrop.go`), multi-touch
   (`ui/touches.go`), phone scroll/fling/rubber-band physics (`ui/touch.go`,
-  linked only on iOS/Android/js via `ui/touch_mobile.go`), and `mygo dev`
-  restart state (`ui/devstate.go`, omitted in release builds).
+  linked only on iOS/Android/js via `ui/touch_mobile.go`).
 - **The inspector** (`ui/inspector.go`, `inspector_panel.go`,
   `inspector_style.go`, `inspector_values.go`, `inspector_overlay.go`;
   docs/ui/inspector.md), as Chrome's developer tools. A window whose

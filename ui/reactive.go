@@ -27,28 +27,13 @@ type Selector[K comparable] = reactive.Selector[K]
 
 // NewSignal returns a signal holding v. Setting an equal value (==) wakes
 // nothing.
-//
-// Under mygo dev, a signal a view makes comes back with the value it had
-// as a change of the code restarts the app, while its type and where it
-// is made stay.
-func NewSignal[T comparable](v T) *Signal[T] {
-	s := reactive.NewSignal(v)
-	if devSignal != nil {
-		devSignal(s)
-	}
-	return s
-}
+func NewSignal[T comparable](v T) *Signal[T] { return reactive.NewSignal(v) }
 
 // NewSignalFunc returns a signal holding v, of a type == does not compare,
 // as a slice: Set wakes nothing when equal reports the values equal, and
-// with a nil equal every Set wakes what reads it. Under mygo dev, it
-// comes back as NewSignal's do.
+// with a nil equal every Set wakes what reads it.
 func NewSignalFunc[T any](v T, equal func(a, b T) bool) *Signal[T] {
-	s := reactive.NewSignalFunc(v, equal)
-	if devSignal != nil {
-		devSignal(s)
-	}
-	return s
+	return reactive.NewSignalFunc(v, equal)
 }
 
 // NewMemo returns a memo of fn, which lasts as long as the element or

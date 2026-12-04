@@ -96,36 +96,6 @@ func Decode(data []byte, v any) (err error) {
 	return nil
 }
 
-// EncodeSignal returns the value s, a pointer to a signal of package reactive
-// (ui.Signal), holds, as Encode returns a pointer to it: nil for anything else.
-func EncodeSignal(s any) ([]byte, error) {
-	v, ok := signalOf(s)
-	if !ok {
-		return nil, nil
-	}
-	return Encode(v.Addr().Interface())
-}
-
-// DecodeSignal sets the value s, a pointer to a signal of package reactive,
-// holds to what data holds, as Decode does, without waking what reads it: for a
-// signal just made.
-func DecodeSignal(data []byte, s any) error {
-	v, ok := signalOf(s)
-	if !ok {
-		return nil
-	}
-	return Decode(data, v.Addr().Interface())
-}
-
-// signalOf returns the value field of s, a pointer to a signal.
-func signalOf(s any) (reflect.Value, bool) {
-	r := reflect.ValueOf(s)
-	if r.Kind() != reflect.Pointer {
-		return reflect.Value{}, false
-	}
-	return signalValue(r)
-}
-
 // pkgOf returns the package a value belongs to: of its element, for a slice or a
 // map of its structs.
 func pkgOf(t reflect.Type) string {

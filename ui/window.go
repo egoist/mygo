@@ -157,9 +157,6 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	e.systemTheme()
 	h.size()
 	h.automate()
-	if devAttach != nil {
-		devAttach(h)
-	}
 	if inspectorBuilt && inspectorAttach != nil {
 		inspectorAttach(h)
 	}

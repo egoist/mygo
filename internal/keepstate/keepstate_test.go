@@ -374,26 +374,3 @@ func TestSignals(t *testing.T) {
 		t.Errorf("read back %s as tab %v, rows %v, in %+v, none %v, count %v", data, dst.tab.Peek(), dst.rows.Peek(), dst.in.Peek(), dst.none, dst.count)
 	}
 }
-
-// TestSignalAlone keeps the value of one signal, and leaves one whose type
-// changed as it was made.
-func TestSignalAlone(t *testing.T) {
-	defer func(m string) { ownModule = m }(ownModule)
-	ownModule = "github.com/egoist/mygo"
-	data, err := EncodeSignal(reactive.NewSignal(inner{Name: "x", count: 2}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	back := reactive.NewSignal(inner{})
-	if err := DecodeSignal(data, back); err != nil || back.Peek() != (inner{Name: "x", count: 2}) {
-		t.Errorf("read back %s as %+v (%v)", data, back.Peek(), err)
-	}
-	other := reactive.NewSignal(42)
-	DecodeSignal(data, other)
-	if other.Peek() != 42 {
-		t.Errorf("an int signal took %s: %v", data, other.Peek())
-	}
-	if data, err := EncodeSignal(&inner{}); data != nil || err != nil {
-		t.Errorf("not a signal, written as %s (%v)", data, err)
-	}
-}

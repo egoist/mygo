@@ -336,9 +336,6 @@ type engine struct {
 	// follows its changes (tracked.go): nil until one is read.
 	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
 
-	// dev is what the window keeps across mygo dev's restarts
-	// (devstate.go).
-	dev *devState
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it
 	// (mygo_noinspector), which link none of it. dock is the width its

@@ -622,9 +622,6 @@ func (r *Router) View(fn func(r *Route)) Element {
 		browserHistory.claim(r, c.e)
 	}
 	r.keys(c)
-	if devRouter != nil {
-		devRouter(r, box)
-	}
 	newRouteView(c, r, box, nil, fn)
 	if c.e.touch != nil {
 		// Fingers take the pages back, and phones show them as the

@@ -28,16 +28,6 @@ func (e *engine) on(kind platform.SurfaceEventKind, fn func(platform.SurfaceEven
 // afterFrame has the engine run fn after each frame it presents.
 func (e *engine) afterFrame(fn func()) { e.framed = append(e.framed, fn) }
 
-// devAttach keeps what a window shows across mygo dev's restarts,
-// devRouter brings a Router back to where it was as its View is made, and
-// devSignal a signal a view makes to the value it had (devstate.go): nil
-// in release builds, which link none of it.
-var (
-	devAttach func(h *windowHost)
-	devRouter func(r *Router, box Element)
-	devSignal func(s any)
-)
-
 // inspectorAttach gives a window whose developer tools are on its
 // inspector (inspector.go): nil in builds without it (mygo_noinspector).
 var inspectorAttach func(h *windowHost)
