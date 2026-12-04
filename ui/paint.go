@@ -59,7 +59,13 @@ func (e *engine) paint() {
 	if len(e.stickies) > 0 {
 		e.unstick()
 	}
+	if e.paths != nil {
+		e.paths.spill.last = false
+	}
 	for try := 0; ; try++ {
+		if e.paths != nil {
+			e.paths.spill.beginPaint()
+		}
 		cur.Reset(pw, ph, scene.Color{})
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
@@ -107,6 +113,10 @@ func (e *engine) paint() {
 		if e.touch != nil {
 			// A text's handles, over all of it.
 			e.touch.paintTop(&e.painter)
+		}
+		if e.paths != nil && len(e.paths.spill.layers) > 0 {
+			// The layers of paths drawn on the CPU hold what they drew.
+			e.finishSpills()
 		}
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
@@ -279,7 +289,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		return
 	}
 	culls, clip := p.culls, p.clip
-	fleeting := e.text.TransientUses()
+	fleeting, spilled := e.text.TransientUses(), e.spilled()
 	// Where id's children painted in the last scene start.
 	childPrev := [3]int32{prevBase[0] + n.opA, prevBase[1] + n.glA, prevBase[2] + n.stA}
 	childPrevOK := prevOK && n.painted
@@ -298,7 +308,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// Whole: nothing of it was left out for being out of view, so that
 	// what it painted can be replayed elsewhere.
 	n.whole = p.culls == culls
-	n.fleeting = e.text.TransientUses() != fleeting
+	// What used masks of the frame alone, or drew into a layer of paths
+	// drawn on the CPU, which a later paint reuses (pathSpill), paints
+	// anew.
+	n.fleeting = e.text.TransientUses() != fleeting || e.spilled() != spilled
 	e.clips[id] = clip
 	n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
 }

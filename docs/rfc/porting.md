@@ -682,8 +682,7 @@ layer whose pose or opacity alone animates paints the layer as it is,
 not what it holds, in each frame (`engine.tick`).
 
 Left: WebP and BMP in `DecodeBitmap` (they would grow every app that decodes:
-an app imports their decoders, as docs/ui/image.md says); the paths' spill into CPU layers past the
-atlas (paths draw in tiles of it); wide colors drawn only inside a
+an app imports their decoders, as docs/ui/image.md says); wide colors drawn only inside a
 layer switch no window to a wide gamut. Effect layers in steps of 64
 pixels came later (see "The last of markdown and the rich text
 editor").
@@ -1120,16 +1119,17 @@ list), `ui/netimage`, `ui/golden`; `examples/markdown-chat`,
 `examples/chart-streaming`. The drawing they needed: paths and
 polylines (above).
 
-Left of them (copying, `ShareSelection`, inline objects, link menus,
+Nothing is left of them (copying, `ShareSelection`, inline objects, link menus,
 anchors, front matter and Reduce Motion for the fade came later: see
 "The last of markdown and the rich text editor"; links' tips with
 `Preview`, code's tab size and images' aspect ratio, "Input methods of
 the rich text editor"; a chart's scales moving between values, its axes
 as a grid and announcing the point chosen, the palette's active
 descendant, the combobox's states for assistive technology and
-netimage's EXIF orientation, "Images, charts and the rest"): the CPU
-layers the old atlas spilled into (paths larger than
-the atlas draw in tiles of it).
+netimage's EXIF orientation, "Images, charts and the rest"; the CPU
+layers the atlas spills paths into, as before 1.0, came back with the
+pre-1.0 tests, path_spill.go: what draws into one paints anew in every
+frame, as the layer is reused).
 
 Left of the collections: dragging rows out, reordering a `Table` or a
 `GridView` by dragging, a Table's cells chosen as a block (`CellSelect`),
