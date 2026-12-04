@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -197,5 +198,48 @@ func TestTreeKeys(t *testing.T) {
 	tt.Key(0, KeyTab)
 	if !tt.Focused("After") {
 		t.Fatal("Tab did not leave the tree")
+	}
+}
+
+// TestOutlinePrefix leaves the start of a tree's rows to the app: its
+// arrow opens and closes the item, at the depth it says, and the tree adds
+// no indentation or arrow of its own.
+func TestOutlinePrefix(t *testing.T) {
+	open := NewSet[string]()
+	tt := NewTester(func() {
+		Tree([]string{"src", "docs", "README.md"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
+			Expanded(open).RowLabel(baseName).
+			Prefix(func(r TreeRow) {
+				Box().Style(Style{Width: style.Px(12 * float32(r.Depth())), NoShrink: true})
+				a := r.Arrow().Style(Style{Width: 16, Height: 16, NoShrink: true})
+				if r.HasChildren() {
+					a.Label(func() string {
+						if r.Expanded() {
+							return fmt.Sprint("close ", r.Depth())
+						}
+						return fmt.Sprint("open ", r.Depth())
+					})
+				}
+			})
+	}, 400, 400)
+	src := textBox(tt, "src")
+	arrow, _ := tt.Find("open 0")
+	if src.X != arrow.X+16 {
+		t.Errorf("src's text at %v, its arrow at %v: want the text right after the 16-wide arrow", src.X, arrow.X)
+	}
+	if err := tt.Click("open 0"); err != nil {
+		t.Fatal(err)
+	}
+	if !open.PeekHas("src") || !tt.HasText("main.go") {
+		t.Fatalf("a click on the Prefix's arrow: open %v, texts %q", open.PeekHas("src"), tt.Texts())
+	}
+	if ui := textBox(tt, "ui"); ui.X != src.X+12 {
+		t.Errorf("src/ui's text at %v, src's at %v: want its prefix 12 wider", ui.X, src.X)
+	}
+	if err := tt.Click("close 0"); err != nil {
+		t.Fatal(err)
+	}
+	if open.PeekHas("src") || tt.HasText("main.go") {
+		t.Fatal("a second click on the arrow left src open")
 	}
 }

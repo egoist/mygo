@@ -439,8 +439,11 @@ func (t *TreeElement[T, K]) Indent(px float32) *TreeElement[T, K] {
 //	})
 func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
-	// The rows of a tree with a Prefix of its own.
-	t.setRowStyle(listRowStyle.With(Style{Gap: 0, Padding: style.Pad(0, 6, 0, 0)}))
+	// The rows of a tree with a Prefix of its own, without a gap after
+	// it: With leaves a Gap of 0 unset.
+	s := listRowStyle
+	s.Gap, s.Padding = 0, style.Pad(0, 6, 0, 0)
+	t.setRowStyle(s)
 	return t
 }
 
