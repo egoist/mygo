@@ -50,7 +50,7 @@ func TestBindingOutlivesElement(t *testing.T) {
 }
 
 // For and List take items of an interface type whose values do not
-// compare, as slices in an any: such an item counts as changed.
+// compare, as slices in an any: such an item changed shows anew.
 func TestForNonComparableInterfaceItems(t *testing.T) {
 	items := NewSignalFunc([]any{[]int{1}}, nil)
 	tt := NewTester(func() {
@@ -61,5 +61,41 @@ func TestForNonComparableInterfaceItems(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("row"); !ok {
 		t.Error("no row")
+	}
+}
+
+// For and List keep the rows of items == can't compare, as a struct
+// holding a slice, while their values stay the same, and make anew only
+// the row of one that changed. Each update made every row anew.
+func TestForKeepsRowsOfUncomparableItems(t *testing.T) {
+	type song struct {
+		id      int
+		artists []string
+	}
+	list := func(second string) []song { return []song{{1, []string{"a"}}, {2, []string{second}}} }
+	items := NewSignalFunc(list("b"), nil)
+	made, listed := map[int]int{}, map[int]int{}
+	tt := NewTester(func() {
+		For(items, func(s song) int { return s.id }, func(s song) {
+			made[s.id]++
+			Text(s.artists[0])
+		})
+		List(items, func(s song) int { return s.id }, func(s song, _ ListRow) {
+			listed[s.id]++
+			Text(s.artists[0])
+		}).Style(Style{Height: 100})
+	}, 300, 300)
+	items.Set(list("b"))
+	tt.Frame()
+	if made[1] != 1 || made[2] != 1 || listed[1] != 1 || listed[2] != 1 {
+		t.Errorf("rows made %v, listed %v for the same items", made, listed)
+	}
+	items.Set(list("c"))
+	tt.Frame()
+	if made[1] != 1 || made[2] != 2 || listed[1] != 1 || listed[2] != 2 {
+		t.Errorf("rows made %v, listed %v after the second changed", made, listed)
+	}
+	if _, ok := tt.Find("c"); !ok {
+		t.Errorf("the changed row isn't shown: %q", tt.Texts())
 	}
 }

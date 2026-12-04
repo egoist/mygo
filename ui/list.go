@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"reflect"
-
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -187,9 +185,7 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Style) *ListElement[T, K] {
 	v, el := newVirtual(c, key, style)
 	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
-	if reflect.TypeFor[T]().Comparable() {
-		v.same = sameItem[T]()
-	}
+	v.same = sameItem[T]()
 	v.at = func(i int) T { return l.items[i] }
 	l.ch = &choice[K]{
 		e:     c.e,

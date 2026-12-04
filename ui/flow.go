@@ -192,16 +192,18 @@ type forRow[T any] struct {
 }
 
 // sameItem returns how For and lists tell an item unchanged: with ==
-// where T compares, else never. Where T holds an interface, its value may
-// not compare (a slice in an any): that item counts as changed.
+// where T compares, and as reflect.DeepEqual where it doesn't (a struct
+// holding a slice) or where an interface in it holds a value that doesn't
+// (a slice in an any). Otherwise each such item would count as changed,
+// and each update make every row anew.
 func sameItem[T any]() func(a, b T) bool {
 	if !reflect.TypeFor[T]().Comparable() {
-		return func(a, b T) bool { return false }
+		return func(a, b T) bool { return reflect.DeepEqual(a, b) }
 	}
 	return func(a, b T) (eq bool) {
 		defer func() {
 			if recover() != nil {
-				eq = false
+				eq = reflect.DeepEqual(a, b)
 			}
 		}()
 		return any(a) == any(b)
@@ -228,7 +230,8 @@ func makeRow[T any](e *engine, r *forRow[T], fn func()) {
 // For makes a row of elements for each item, with row, keyed by key: when
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
-// new ones. A row whose item changed under the same key is made anew; keep
+// new ones. A row whose item changed under the same key is made anew, as
+// == tells, or reflect.DeepEqual for items == can't compare; keep
 // what changes of an item in signals of its own to change only what shows
 // it.
 func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(item T)) {

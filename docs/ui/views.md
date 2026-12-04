@@ -229,7 +229,9 @@ ui.For(files, func(f File) string { return f.Path }, func(f File) {
 })
 ```
 
-A row whose item changed under the same key is made anew. To change only
+A row whose item changed under the same key is made anew: changed as `==`
+says, or `reflect.DeepEqual` for items `==` can't compare, as a struct
+holding a slice, so an item equal to the one before keeps its row. To change only
 what shows a part of an item, keep that part in a signal of its own, as a
 to-do's `Done`, and let the row bind it:
 
