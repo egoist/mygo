@@ -145,3 +145,38 @@ func TestUncomparableKeys(t *testing.T) {
 		t.Errorf("a key of another value: %d rows made, %d shown", made, rowsIn(tt))
 	}
 }
+
+// DynamicOn keyed by a key Go can't compare, as a slice in an any, or
+// not equal to itself, as a NaN, takes it by its value printed, as
+// pre-1.0's keyed elements did: it makes nothing anew while the key
+// prints the same, and panics on none.
+func TestDynamicOnUncomparableKeys(t *testing.T) {
+	slice := NewSignalFunc[any]([]int{1}, nil)
+	nan := NewSignalFunc(math.NaN(), nil)
+	runs, nanRuns := 0, 0
+	tt := NewTester(func() {
+		DynamicOn(slice.Get, func(k any) {
+			runs++
+			Textf("slice %v", k)
+		})
+		DynamicOn(nan.Get, func(f float64) {
+			nanRuns++
+			Textf("float %v", f)
+		})
+	}, 300, 200)
+	if runs != 1 || nanRuns != 1 {
+		t.Fatalf("%d and %d runs", runs, nanRuns)
+	}
+	slice.Set([]int{1})
+	nan.Set(math.NaN())
+	tt.Frame()
+	if runs != 1 || nanRuns != 1 {
+		t.Errorf("the same keys set again: %d and %d runs, want 1 each", runs, nanRuns)
+	}
+	slice.Set([]int{2})
+	nan.Set(1)
+	tt.Frame()
+	if runs != 2 || nanRuns != 2 || !tt.HasText("slice [2]") || !tt.HasText("float 1") {
+		t.Errorf("other keys: %d and %d runs, texts %q", runs, nanRuns, tt.Texts())
+	}
+}

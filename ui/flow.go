@@ -128,9 +128,12 @@ func Dynamic(fn func()) {
 //			settingsView()
 //		}
 //	})
+//
+// A key Go can't compare, as a slice in an any, or one not equal to
+// itself, as a NaN, is the same key as another printing the same.
 func DynamicOn[K comparable](key func() K, fn func(K)) {
 	d := newDynamic(false)
-	m := reactive.NewMemo(key)
+	m := reactive.NewMemoFunc(key, sameDynamicKey[K]())
 	reactive.NewEffect(func() {
 		k := m.Get()
 		d.run(func() { fn(k) })
@@ -294,6 +297,23 @@ func hashableKey[T any, K comparable](key func(T) K) func(T) K {
 		}
 		return p
 	}
+}
+
+// sameDynamicKey returns how DynamicOn tells a key unchanged: with ==, but by
+// their values printed for keys == can't compare, as a slice in an any,
+// or that are not equal to themselves, as a NaN, as pre-1.0 keyed
+// elements.
+func sameDynamicKey[K comparable]() func(a, b K) bool {
+	printed := func(a, b K) bool { return fmt.Sprintf("%T:%v", a, a) == fmt.Sprintf("%T:%v", b, b) }
+	if reflect.TypeFor[K]().Kind() == reflect.Interface {
+		return func(a, b K) bool {
+			if !hashable(a) || !hashable(b) {
+				return printed(a, b)
+			}
+			return a == b || a != a && b != b && printed(a, b)
+		}
+	}
+	return func(a, b K) bool { return a == b || a != a && b != b && printed(a, b) }
 }
 
 // hashable reports whether k can key a map, which a slice, a map or a
