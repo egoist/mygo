@@ -20,6 +20,12 @@ type Options struct {
 	Theme *Theme
 	// Extensions is the syntax read beyond CommonMark: Default when zero.
 	Extensions parser.Extensions
+	// PreserveLineBreaks shows a soft break within a paragraph as a line
+	// break rather than a space, as CommonMark reads it: the lines a
+	// chat's message was written in keep their own lines. The paragraphs
+	// of lists and quotes show them alike, and the text copied keeps
+	// them, the Markdown copied as hard breaks. The source is untouched.
+	PreserveLineBreaks bool
 
 	// LinkMenu, when set, builds the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
@@ -590,7 +596,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	st.doc.Inlines(i) // their revision
 	pc := &st.paras[i]
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if pc.ok && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && st.sameResolved(i, &pc.p) {
+	if pc.ok && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && pc.p.lines == st.o.PreserveLineBreaks && st.sameResolved(i, &pc.p) {
 		return &pc.p
 	}
 	pc.start, pc.end, pc.kind, pc.rev, pc.base, pc.ok = b.Start, b.End, b.Kind, b.Revision(), base, true
@@ -608,6 +614,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
+	sb.lines = st.o.PreserveLineBreaks
 	sb.build(&pc.p, base)
 	return &pc.p
 }

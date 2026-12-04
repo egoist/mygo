@@ -61,6 +61,10 @@ type para struct {
 	// builds anew when it answers otherwise.
 	colored   []coloredLink
 	linkColor bool
+	// lines tells whether the paragraph keeps the lines of its source,
+	// as Options.PreserveLineBreaks says: it builds anew when the option
+	// changes.
+	lines bool
 	// width is the width of its text on one line, once measured.
 	width    float32
 	measured bool
@@ -105,6 +109,9 @@ type spanBuilder struct {
 	// and CodeLink), and resolvers says which of those are set.
 	resolve   func(in parser.Inline) (string, bool)
 	resolvers uint8
+	// lines keeps the lines of a paragraph's source, as
+	// Options.PreserveLineBreaks says.
+	lines bool
 }
 
 // coloredLink is the color Options.LinkColor gave a link to dest.
@@ -127,7 +134,7 @@ func (sb *spanBuilder) colorLink(dest string) Color {
 
 // build makes the paragraph of block i, of base style s.
 func (sb *spanBuilder) build(p *para, base spanStyle) {
-	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil}
+	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil, lines: sb.lines}
 	sb.p = p
 	sb.in = sb.d.Inlines(sb.block)
 	sb.html = sb.html[:0]
@@ -312,7 +319,12 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			exact := n.End-n.Start == len(n.Text) && sb.d.Source()[n.Start:n.End] == n.Text
 			sb.addText(n, exact, sb.htmlStyle(s), link)
 		case parser.SoftBreak:
-			sb.add(" ", n.Start, n.End, false, s, link)
+			if sb.lines {
+				// The line of the source keeps its own line.
+				sb.add("\n", n.Start, n.End, false, s, link)
+			} else {
+				sb.add(" ", n.Start, n.End, false, s, link)
+			}
 		case parser.LineBreak:
 			sb.add("\n", n.Start, n.End, false, s, link)
 		case parser.Mention, parser.Reference:
