@@ -342,10 +342,12 @@ func (e *engine) alloc(k kind) nodeID {
 		e.tcache = append(e.tcache, textCache{})
 		e.ext = append(e.ext, nil)
 		e.clips = append(e.clips, Rect{})
+		e.inks = append(e.inks, inkCache{})
 		id = nodeID(len(e.nodes) - 1)
 	}
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
+	e.inks[id] = inkCache{}
 	e.stats.Made++
 	return id
 }

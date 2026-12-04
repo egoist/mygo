@@ -335,6 +335,13 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		dx, dy := e.stickyShift(id)
 		x, y = x+dx, y+dy
 	}
+	if p.inkOutOfView(id, x, y) {
+		// Out of view, by what it paints: it paints when it comes into it.
+		n.painted = false
+		n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+		p.culls++
+		return
+	}
 	start := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
 	// Left out in part for being out of view, it copies what it painted
 	// only under the clip it painted under: one grown shows more of it.
@@ -645,7 +652,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	if xe != nil && xe.draw != nil {
 		p.at = id
+		from, spilled := len(p.s.Ops), e.spilled()
 		xe.draw(p, box)
+		p.drawnInk(id, box, from, spilled, true)
 	}
 	if n.kind == kindText {
 		l, t, _, _ := st.edges()
@@ -654,7 +663,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	if n.first == 0 {
 		if xe != nil && xe.drawOver != nil {
 			p.at = id
+			from, spilled := len(p.s.Ops), e.spilled()
 			xe.drawOver(p, box)
+			p.drawnInk(id, box, from, spilled, xe.draw == nil)
 		}
 		if xe != nil && xe.rules != nil && xe.rules.debug {
 			e.rules.debug(p, id, x, y)
@@ -738,7 +749,9 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	if xe != nil && xe.drawOver != nil {
 		p.at = id
+		from, spilled := len(p.s.Ops), e.spilled()
 		xe.drawOver(p, box)
+		p.drawnInk(id, box, from, spilled, xe.draw == nil)
 	}
 	if xe != nil && xe.rules != nil && xe.rules.debug {
 		e.rules.debug(p, id, x, y)

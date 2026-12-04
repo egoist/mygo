@@ -122,6 +122,17 @@ func TestPaintCullMatches(t *testing.T) {
 				}
 				t.Fatalf("seed %d, frame %d, after %v: what painting replayed and left out differs from painting all anew", seed, f, log)
 			}
+			// Leaving out nothing by its ink paints the same.
+			noInkCull = true
+			tt.e.markAll(dirtyPaint)
+			tt.Frame()
+			noInkCull = false
+			if !bytes.Equal(got, tt.Image().Pix) {
+				if len(log) > 12 {
+					log = log[len(log)-12:]
+				}
+				t.Fatalf("seed %d, frame %d, after %v: what painting left out by its ink differs from painting all", seed, f, log)
+			}
 		}
 	}
 }

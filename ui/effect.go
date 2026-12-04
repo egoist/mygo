@@ -438,6 +438,7 @@ func (e *engine) layer(id nodeID) *effectState {
 		return p.paintLayer(id, st.(*effectState), x, y)
 	}
 	layerDrawn = effectDrawn
+	layerReach = effectReach
 	st := &effectState{}
 	x.fx = st
 	return st
@@ -579,6 +580,24 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 // content last painted into: set with paintEffect, by the first layer,
 // nil before, so that apps without layers do not link their type.
 var layerDrawn func(fx any) bool
+
+// layerReach returns how far beyond its box fx, a node's nodeExt.fx,
+// reaches, and how much its layer blurs (engine.reach): set with
+// paintEffect, nil before.
+var layerReach func(fx any) (margin, blur float32)
+
+// effectReach is layerReach.
+func effectReach(fx any) (margin, blur float32) {
+	st, ok := fx.(*effectState)
+	if !ok {
+		return 0, 0
+	}
+	if st.fx != nil {
+		m := st.fx.EffectMargin()
+		margin = max(m.X, m.Y)
+	}
+	return margin, st.blur
+}
 
 // effectDrawn is layerDrawn.
 func effectDrawn(fx any) bool {
