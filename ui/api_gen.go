@@ -1799,7 +1799,8 @@ func Local[T any](e Element, key any, init func() T) *T {
 // those it crosses heading for a submenu that shows, which stays open
 // until the pointer rests on one of them (menuAimGrace).
 // Assistive technology sees a menu button, expanded while its menu shows,
-// and a menu of items, check box items and radio items. PopoverMenuButton
+// and a menu named after its trigger (unless the panel has a Label of its
+// own) holding items, check box items and radio items. PopoverMenuButton
 // draws its menu with these parts, in the theme's look.
 func MenuBase(c *Context, open *bool) MenuParts {
 	_ctx := c.build()
@@ -7298,7 +7299,8 @@ func (_handle Element) PopoverMenu(build func(m *Menu), options ...PopoverMenuOp
 // and gives it back as it closes, as there; a press on the element closes
 // it too. Opened by the keyboard, it starts on its first item. Assistive
 // technology sees a menu button, expanded while its menu shows, and the
-// menu as PopoverMenu's. The function PopoverMenuButton is a button with
+// menu, named after the button unless Panel gives it a Label, as
+// PopoverMenu's. The function PopoverMenuButton is a button with
 // such a menu, as MenuButton is one with a menu of the system's, and
 // MenuBase a menu button without a look.
 //

@@ -106,7 +106,8 @@ type PopoverMenuOptions struct {
 // and gives it back as it closes, as there; a press on the element closes
 // it too. Opened by the keyboard, it starts on its first item. Assistive
 // technology sees a menu button, expanded while its menu shows, and the
-// menu as PopoverMenu's. The function PopoverMenuButton is a button with
+// menu, named after the button unless Panel gives it a Label, as
+// PopoverMenu's. The function PopoverMenuButton is a button with
 // such a menu, as MenuButton is one with a menu of the system's, and
 // MenuBase a menu button without a look.
 //
@@ -229,7 +230,7 @@ func (rt *engine) drawsMenuOf(e *node) bool {
 // openDrawnMenuBelow opens the drawn menu of the menu button e below it, as
 // the app asked (PopoverMenuButtonOptions.Open), with no item highlighted.
 func (rt *engine) openDrawnMenuBelow(e *node) {
-	d := &drawnMenu{id: e.id}
+	d := &drawnMenu{id: e.id, button: true}
 	d.menu = menuShown{below: true, opened: rt.frame, levels: []menuLevel{{}}, pointer: [2]float32{rt.pointerX, rt.pointerY}}
 	rt.menu.drawn = d
 }
@@ -369,7 +370,8 @@ func (s *menuShown) openAt(rt *engine, b Rect) {
 // those it crosses heading for a submenu that shows, which stays open
 // until the pointer rests on one of them (menuAimGrace).
 // Assistive technology sees a menu button, expanded while its menu shows,
-// and a menu of items, check box items and radio items. PopoverMenuButton
+// and a menu named after its trigger (unless the panel has a Label of its
+// own) holding items, check box items and radio items. PopoverMenuButton
 // draws its menu with these parts, in the theme's look.
 func coreMenuBase(c *context, open *bool) *menuParts {
 	b := coreButtonBase(c)
@@ -513,9 +515,24 @@ func (m *menuParts) panel(level int, anchor *node, fn func(panel *node)) *node {
 	m.level = level
 	panel.Children(func() { fn(panel) })
 	m.level = saved
-	if level > 0 && panel.label == "" {
-		// Named by the item opening it.
-		panel.Label(menuItemName(anchor))
+	if panel.label == "" && panel.resolve(panel.nameFrom) == nil {
+		switch {
+		case level > 0:
+			// Named by the item opening it.
+			panel.Label(menuItemName(anchor))
+		case m.button:
+			// Named by the menu button opening it (WAI-ARIA Menu Button).
+			// Refresh once the view is built so Label or LabelledBy chained
+			// after PopoverMenuButton, or a Field around it, applies too.
+			fallback := menuItemName(m.Trigger)
+			panel.Label(fallback)
+			trigger := m.Trigger
+			c.onBuilt(func() {
+				if panel.label == fallback && panel.resolve(panel.nameFrom) == nil {
+					panel.Label(menuItemName(trigger))
+				}
+			})
+		}
 	}
 	m.finish(level)
 	return panel
@@ -824,8 +841,14 @@ func (m *menuParts) finish(level int) {
 	}
 }
 
-// menuItemName returns the name of a menu item: its Label, else its text.
+// menuItemName returns the accessible name of a menu item or menu button:
+// its LabelledBy label, its Label, a Field's label, or the text inside it.
 func menuItemName(it *node) string {
+	if f := it.resolve(it.nameFrom); f != nil {
+		if name := f.nameOf(); name != "" && (it.labelledBy || it.label == "") {
+			return name
+		}
+	}
 	if it.label != "" {
 		return it.label
 	}
@@ -1010,6 +1033,9 @@ type drawnMenu struct {
 	// highlighted are the items highlighted as the last pass built the
 	// menu, which the next build's MenuItem.Highlighted reports.
 	highlighted []menuRef
+	// button is set for a menu button's menu (PopoverMenuButton, Menu with
+	// PopoverMenus), not a context menu.
+	button bool
 	// edit is set for the editing menu of a text input or selectable text
 	// (drawEditMenu).
 	edit bool
@@ -1077,12 +1103,13 @@ func menuIconBitmap(ic *platform.MenuIcon, tint Color) *Bitmap {
 	return NewBitmap(out)
 }
 
-// openDrawnMenu opens the drawn menu of e, at the point asked for.
-func (rt *engine) openDrawnMenu(e *node) {
+// openDrawnMenu opens the drawn menu of e, at the point asked for; button is
+// set for a menu button's menu.
+func (rt *engine) openDrawnMenu(e *node, button bool) {
 	if !e.hasState() {
 		return
 	}
-	d := &drawnMenu{id: e.id, text: rt.menu.text}
+	d := &drawnMenu{id: e.id, text: rt.menu.text, button: button}
 	d.menu.openAt(rt, e.Bounds())
 	rt.menu.drawn = d
 }
@@ -1148,7 +1175,7 @@ func (rt *engine) drawnMenuBuilt(e *node, d *drawnMenu, m *Menu) *platform.MenuI
 	c := e.c
 	t := c.theme
 	open := true
-	parts := &menuParts{Trigger: e, c: c, open: &open, s: &d.menu, level: -1}
+	parts := &menuParts{Trigger: e, c: c, open: &open, s: &d.menu, button: d.button, level: -1}
 	var chosen *platform.MenuItem
 	// The item of each row, by the row's element, for the highlight.
 	refs := map[uint64]menuRef{}
