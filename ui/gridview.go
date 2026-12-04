@@ -53,6 +53,7 @@ type GridElement[T any, K comparable] struct {
 //		ui.Text(p.Name)
 //	}).CellSize(140, 120).Select(app.photo)
 func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell func(item T, r ListRow)) *GridElement[T, K] {
+	key = hashableKey(key)
 	c := cur()
 	e := c.e
 	v, el := newVirtual(c, func(ch gridChunk) int { return ch.start }, gridStyle)
