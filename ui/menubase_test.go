@@ -267,7 +267,10 @@ func TestMenuBaseAccessibility(t *testing.T) {
 	if n := accessNode(t, tree, platform.RoleMenuButton, "Actions"); n.States&platform.AccessExpanded == 0 {
 		t.Error("the button is not expanded with its menu open")
 	}
-	menu := accessNode(t, tree, platform.RoleMenu, "")
+	menu := accessNode(t, tree, platform.RoleMenu, "Actions")
+	if menu.Label != "Actions" {
+		t.Errorf("menu label = %q, want Actions", menu.Label)
+	}
 	open := accessNode(t, tree, platform.RoleMenuItem, "Open")
 	if open.PosInSet != 1 || open.SetSize != 4 || tree.Nodes[open.Parent].ID != menu.ID {
 		t.Errorf("Open: %+v", open)
@@ -447,7 +450,10 @@ func TestMenuBaseGroupAccessibility(t *testing.T) {
 	tt := coreNewTester(a.view, 400, 400)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	tree := tt.h.access
-	menu := accessNode(t, tree, platform.RoleMenu, "")
+	menu := accessNode(t, tree, platform.RoleMenu, "Account")
+	if menu.Label != "Account" {
+		t.Errorf("menu label = %q, want Account", menu.Label)
+	}
 	group := accessNode(t, tree, platform.RoleGroup, "Theme")
 	if tree.Nodes[group.Parent].ID != menu.ID {
 		t.Errorf("the group is not in the menu: %+v", group)

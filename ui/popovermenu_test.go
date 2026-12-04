@@ -885,7 +885,10 @@ func TestPopoverMenuButtonAccessibility(t *testing.T) {
 	}
 	wantFocus(t, tt, "Open")
 	tree := tt.h.access
-	menu := accessNode(t, tree, platform.RoleMenu, "")
+	menu := accessNode(t, tree, platform.RoleMenu, "Actions")
+	if menu.Label != "Actions" {
+		t.Errorf("menu label = %q, want Actions", menu.Label)
+	}
 	open := accessNode(t, tree, platform.RoleMenuItem, "Open")
 	if open.PosInSet != 1 || open.SetSize != 5 || tree.Nodes[open.Parent].ID != menu.ID {
 		t.Errorf("Open: %+v", open)

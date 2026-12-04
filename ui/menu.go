@@ -113,7 +113,7 @@ func (e *node) buildMenu(button, drawn bool, build func(m *Menu)) {
 			break
 		}
 		if drawn {
-			rt.openDrawnMenu(e)
+			rt.openDrawnMenu(e, button)
 			break
 		}
 		run := &menuRun{collect: true}
