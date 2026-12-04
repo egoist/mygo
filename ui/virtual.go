@@ -607,6 +607,16 @@ func (v *virtual[T, K]) sync() {
 	}
 }
 
+// current returns the index of row r's item among the items as they are
+// now, which may have changed since the rows were placed, as a click comes
+// between the app's change and the next frame; false if it went.
+func (v *virtual[T, K]) current(r *vrow[T, K]) (int, bool) {
+	if r.i >= 0 && r.i < v.n && v.keyOf(v.at(r.i)) == r.key {
+		return r.i, true
+	}
+	return v.find(r.key, r.i, true)
+}
+
 // find returns the index of the item of key k, looking near i first, and
 // then among all with all.
 func (v *virtual[T, K]) find(k K, i int, all bool) (int, bool) {

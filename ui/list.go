@@ -245,10 +245,16 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e.n(id).flags |= flagClickable
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
+		// The items may have changed since the rows were placed: the row
+		// is its item's, wherever it went.
+		i, ok := l.v.current(r)
+		if !ok && ev.Kind == PointerPress {
+			return
+		}
 		if l.drag != nil && l.reorder == nil && l.out == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
 			// Rows that drag to reorder take a drag from them: a drag
 			// chooses rows only in a list that does not reorder.
-			l.dragPointer(r.i, ev)
+			l.dragPointer(i, ev)
 		}
 		if ev.Button != 0 {
 			return
@@ -257,7 +263,9 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		case PointerRelease:
 			if l.held {
 				l.held = false
-				l.ch.click(r.i, 0)
+				if ok {
+					l.ch.click(i, 0)
+				}
 			}
 			return
 		case PointerCancel:
@@ -267,7 +275,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		default:
 			return
 		}
-		if l.v.header != nil && l.v.header(r.i) {
+		if l.v.header != nil && l.v.header(i) {
 			return
 		}
 		if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
@@ -279,14 +287,18 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 		if l.editors != nil {
 			l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
 		}
-		l.ch.click(r.i, ev.Mods)
+		l.ch.click(i, ev.Mods)
 		if ev.Clicks == 2 && l.ch.activate != nil {
-			l.ch.activate(r.i)
+			l.ch.activate(i)
 		}
 	}
 	x.menuPress = func() {
-		if l.v.header == nil || !l.v.header(r.i) {
-			l.ch.menuPress(r.i)
+		i, ok := l.v.current(r)
+		switch {
+		case !ok:
+			e.menuGone = true
+		case l.v.header == nil || !l.v.header(i):
+			l.ch.menuPress(i)
 		}
 	}
 	if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {

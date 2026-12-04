@@ -152,6 +152,9 @@ type engine struct {
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button).
 	pressButton int
+	// menuGone says a menuPress found its row's item gone since the row
+	// was placed, for the menu not to open (contextMenu).
+	menuGone bool
 	// inertRoots are elements in sight that take neither the pointer nor the
 	// keyboard, as a Router's page going away.
 	inertRoots []nodeID

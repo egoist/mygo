@@ -25,11 +25,17 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 			e.handle(func() {
 				if !keys {
 					// What a right-click chooses, as a row, before the
-					// menu acting on it opens.
+					// menu acting on it opens: none for a row whose item
+					// went since it was placed (menuGone).
+					e.menuGone = false
 					for c := id; c != 0; c = e.n(c).parent {
 						if x := e.ext[c]; x != nil && x.menuPress != nil {
 							x.menuPress()
 						}
+					}
+					if e.menuGone {
+						e.menuGone = false
+						return
 					}
 				}
 				x.onMenu(p, keys)

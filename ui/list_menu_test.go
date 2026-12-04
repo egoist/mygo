@@ -8,6 +8,49 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// A right-click between a change of the items and the next frame chooses
+// by the items the app has then: a row whose item went is not chosen, and
+// opens no menu; a row whose item moved is chosen as its item, with its
+// menu.
+func TestRightClickAfterRowsChanged(t *testing.T) {
+	items := NewSignalFunc([]string{"a", "b", "c", "d", "e"}, nil)
+	set := NewSet[string]()
+	menuRow := ""
+	tt := NewTester(func() {
+		List(items, func(s string) string { return s }, func(s string, r ListRow) {
+			Text("Row " + s)
+			r.Element().ContextMenu(func(m *Menu) {
+				menuRow = s
+				m.Item("Delete")
+			})
+		}).RowHeight(20).SelectMany(set)
+	}, 300, 400)
+	e, _ := tt.Find("Row e")
+	items.Set([]string{"a", "b"})
+	tt.RightClickAt(e.Center())
+	if set.PeekLen() != 0 || tt.Menu() != nil {
+		t.Errorf("right-click on a row gone: chose %v, menu %v", set.PeekKeys(), tt.Menu())
+	}
+	tt.CloseMenu()
+	items.Set([]string{"a", "b", "c", "d"})
+	tt.Frame()
+	b, _ := tt.Find("Row b")
+	items.Set([]string{"x", "y", "a", "b", "c", "d"})
+	tt.RightClickAt(b.Center())
+	if got := set.PeekKeys(); !slices.Equal(got, []string{"b"}) || menuRow != "b" {
+		t.Errorf("right-click on b with rows added above: chose %v, menu of %q", got, menuRow)
+	}
+	tt.CloseMenu()
+	// A click as well.
+	tt.Click("Row a")
+	b, _ = tt.Find("Row b")
+	items.Set([]string{"v", "w", "x", "y", "a", "b", "c", "d"})
+	tt.ClickAt(b.Center())
+	if got := set.PeekKeys(); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("click on b with rows added above: chose %v", got)
+	}
+}
+
 // laMenuList is a list of six rows with menus, and a menu of its own.
 func laMenuList(menuRow *int) func(l *ListElement[int, int]) {
 	return func(l *ListElement[int, int]) {
