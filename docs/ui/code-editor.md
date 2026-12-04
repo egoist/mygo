@@ -105,6 +105,27 @@ if buf.MixedLineEndings() {
 }
 ```
 
+For tools that reorder complete lines, `Snapshot.LineEndingAt(i)` gives
+each line's terminator, with an empty string for a line without one.
+`EditWithLineEndings` takes the endings in each replacement's `Text`.
+Use the same LF-normalized byte offsets as for `Edit`. Here, two
+replacements swap the first two terminated lines and keep their breaks
+distinct, even next to an empty line.
+
+```go
+s := buf.Snapshot()
+if s.LineEndingAt(1) != "" {
+	buf.EditWithLineEndings(
+		editor.Edit{Start: 0, End: s.LineStart(1), Text: s.Line(1) + s.LineEndingAt(1)},
+		editor.Edit{Start: s.LineStart(1), End: s.LineStart(2), Text: s.Line(0) + s.LineEndingAt(0)},
+	)
+}
+```
+
+The explicit endings are saved and undoable, including edits that only
+change line endings. `Edit` and `Set` use the replaced breaks' endings
+in order, then the local line's ending, as pasting does.
+
 The text is a persistent tree of chunks, as Zed's rope: an edit copies a
 few kilobytes and a path of the tree, whatever the size of the document,
 and each version shares the rest with the one before. Undo keeps the edits
