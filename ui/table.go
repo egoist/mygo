@@ -122,6 +122,9 @@ type TableElement[T any, K comparable] struct {
 	// look how it shows.
 	cells *Signal[ColumnRange]
 	look  CellsStyle
+	// outline leaves Left and Right to an OutlineTable's rows, which they
+	// expand and collapse.
+	outline bool
 }
 
 // Table returns a table of items under a header of columns, a row for

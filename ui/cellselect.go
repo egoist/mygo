@@ -466,7 +466,7 @@ func (tb *TableElement[T, K]) cellKeys(k KeyEvent, keys func(KeyEvent) bool) boo
 	e := t.e
 	l := tb.Rows
 	d := 0
-	if k.Mods&^Shift == 0 {
+	if k.Mods&^Shift == 0 && !tb.outline {
 		switch k.Key {
 		case KeyLeft:
 			d = -1

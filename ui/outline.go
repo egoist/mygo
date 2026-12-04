@@ -103,6 +103,16 @@ func (o *OutlineTableElement[T, K]) SelectMany(set *Set[K]) *OutlineTableElement
 	return o
 }
 
+// CellSelect makes the outline choose a block of cells, as a Table's
+// CellSelect does, among the items SelectMany chooses, given first. Left
+// and Right stay the outline's: they expand and collapse the item chosen,
+// and leave the columns as they are.
+func (o *OutlineTableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *OutlineTableElement[T, K] {
+	o.table.outline = true
+	o.table.CellSelect(cells)
+	return o
+}
+
 // OnActivate runs fn with an item double clicked, or chosen when Enter
 // is pressed.
 func (o *OutlineTableElement[T, K]) OnActivate(fn func(item T)) *OutlineTableElement[T, K] {

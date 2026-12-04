@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -292,5 +293,33 @@ func TestCellsStylePartial(t *testing.T) {
 	}
 	if rowBg(s, 1).IsSet() || rowBg(s, 3).IsSet() {
 		t.Errorf("Cell alone: rows 1 and 3 are %v and %v; want none", rowBg(s, 1), rowBg(s, 3))
+	}
+}
+
+// In an OutlineTable choosing cells, Right and Left still expand and
+// collapse the row chosen, and leave the columns as they are.
+func TestOutlineTableCellSelectKeys(t *testing.T) {
+	rows, cells := NewSet[string](), NewSignal(ColumnRange{})
+	open := NewSet[string]()
+	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}}
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			OutlineTable([]string{"src", "docs", "README.md"}, pathKey, outlineKids, cols, func(p string, col int) {
+				Textf("%s/%d", baseName(p), col)
+			}).SelectMany(rows).CellSelect(cells).Expanded(open)
+		})
+	}, 400, 300)
+	tt.Click("src/0")
+	want := ColumnRange{Cursor: "Name", Anchor: "Name"}
+	tt.Key(0, KeyRight)
+	if !open.PeekHas("src") || cells.Peek() != want {
+		t.Fatalf("Right: open %v, cells %+v", open.PeekHas("src"), cells.Peek())
+	}
+	tt.Key(0, KeyLeft)
+	if open.PeekHas("src") || cells.Peek() != want {
+		t.Fatalf("Left: open %v, cells %+v", open.PeekHas("src"), cells.Peek())
+	}
+	if got := rows.PeekKeys(); !slices.Equal(got, []string{"src"}) {
+		t.Errorf("chose %v", got)
 	}
 }
