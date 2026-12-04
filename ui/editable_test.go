@@ -178,3 +178,17 @@ func TestEditableTextPassesClicks(t *testing.T) {
 		t.Errorf("a click on the text: the card heard %d, the text focused %v", clicks, tt.Focused("Card"))
 	}
 }
+
+// With nothing around it that takes clicks, an EditableText keeps its own
+// click.
+func TestEditableTextKeepsItsClickAlone(t *testing.T) {
+	name := NewSignal("Notes")
+	clicks := 0
+	tt := NewTester(func() {
+		EditableText(name).OnClick(func() { clicks++ })
+	}, 400, 300)
+	tt.Click("Notes")
+	if clicks != 1 {
+		t.Fatalf("a click on an EditableText alone: it heard %d clicks, want 1", clicks)
+	}
+}
