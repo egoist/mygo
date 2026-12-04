@@ -16,6 +16,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -230,6 +231,23 @@ var (
 )
 
 func view(c *ui.Context) {
+	if onGlass {
+		// The content on a pane of the system's glass, whose material
+		// leaves a hole in the frames where it shows.
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			ui.Column(c).Grow(1).Radius(16).Material(glass.Glass{Native: true}).Children(func() {
+				content(c)
+			})
+		})
+		return
+	}
+	content(c)
+}
+
+// onGlass puts the content on a pane of the system's glass (-glass).
+var onGlass bool
+
+func content(c *ui.Context) {
 	switch mode {
 	case "type":
 		ui.Column(c).Fill().Padding(16).Children(func() {
@@ -277,8 +295,9 @@ func view(c *ui.Context) {
 // boxes is how many boxes heavy draws.
 var boxes int
 
-func measure(m string, events, warmup, x, y, n int) error {
+func measure(m string, events, warmup, x, y, n int, glassOn bool) error {
 	boxes = n
+	onGlass = glassOn
 	switch m {
 	case "type", "scroll", "drag", "anim", "heavy":
 	default:
