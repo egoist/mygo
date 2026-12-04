@@ -186,6 +186,9 @@ type virtual[T any, K comparable] struct {
 	// cursor, when set, returns the row the keys move from, which has
 	// assistive technology's focus while the view has the keyboard's.
 	cursor func() (int, bool)
+	// choose, when set, chooses row i as assistive technology focusing
+	// it does, and reports whether it did.
+	choose func(i int) bool
 
 	rows  map[K]*vrow[T, K]
 	order []*vrow[T, K]
@@ -239,6 +242,20 @@ func (v *virtual[T, K]) activeNode() nodeID {
 		return r.node
 	}
 	return 0
+}
+
+// focusRow chooses the row of node id, as assistive technology focusing
+// it does.
+func (v *virtual[T, K]) focusRow(id nodeID) bool {
+	if v.choose == nil {
+		return false
+	}
+	for _, r := range v.rows {
+		if r.node == id && r.pass == v.pass {
+			return v.choose(r.i)
+		}
+	}
+	return false
 }
 
 // setItems shows n rows, whose items at gives.

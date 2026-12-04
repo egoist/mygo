@@ -500,6 +500,13 @@ type accessFocuser interface {
 	accessFocus(e *engine, id nodeID) bool
 }
 
+// rowFocuser is a list whose rows assistive technology's focus chooses,
+// as the keys moving to them do: focusRow reports whether it chose row
+// id.
+type rowFocuser interface {
+	focusRow(id nodeID) bool
+}
+
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
@@ -538,6 +545,11 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 	case platform.AccessFocus:
 		if x != nil {
 			if f, ok := x.widget.(accessFocuser); ok && f.accessFocus(e, id) {
+				return
+			}
+		}
+		if px := e.ext[n.parent]; px != nil {
+			if f, ok := px.virt.(rowFocuser); ok && f.focusRow(id) {
 				return
 			}
 		}

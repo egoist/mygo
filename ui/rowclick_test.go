@@ -189,3 +189,41 @@ func TestRowClickedWithoutChoosing(t *testing.T) {
 		t.Fatalf("clicked Item 2: opened %d", opened)
 	}
 }
+
+// In a Table, the cell under the pointer hears the click; assistive
+// technology focusing a row chooses it without a click, and pressing it
+// chooses it.
+func TestRowClickedTableAndAccess(t *testing.T) {
+	sel := NewSignal(-1)
+	cols := []TableColumn{{Title: "A"}, {Title: "B"}}
+	type hit struct{ row, col int }
+	var hits []hit
+	tt := NewTester(func() {
+		Table(ints(4), self, cols, func(row, col int) {
+			Box().Style(sbFill).ObserveInput(func(ev InputEvent) {
+				if ev.Kind == InputPointerDown {
+					hits = append(hits, hit{row, col})
+				}
+			}).Children(func() { Textf("r%dc%d", row, col) })
+		}).Select(sel).RowLabel(func(i int) string { return fmt.Sprint("Line ", i) })
+	}, 400, 300)
+	if err := tt.Click("r2c1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(hits, []hit{{2, 1}}) || sel.Peek() != 2 {
+		t.Fatalf("clicked r2c1: heard %v, chose %d", hits, sel.Peek())
+	}
+	hits = nil
+	row := accessNode(t, tt.Access(), platform.RoleRow, "Line 3")
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: row.ID, Action: platform.AccessFocus})
+	tt.Frame()
+	if len(hits) != 0 || sel.Peek() != 3 {
+		t.Fatalf("focused Line 3 from assistive technology: heard %v, chose %d", hits, sel.Peek())
+	}
+	row = accessNode(t, tt.Access(), platform.RoleRow, "Line 1")
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: row.ID, Action: platform.AccessPress})
+	tt.Frame()
+	if sel.Peek() != 1 {
+		t.Fatalf("pressed Line 1 from assistive technology: chose %d", sel.Peek())
+	}
+}
