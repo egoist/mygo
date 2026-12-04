@@ -491,6 +491,25 @@ func (tb *TableElement[T, K]) Sort(order *Signal[SortOrder]) *TableElement[T, K]
 // items as it says. With Sort too, Sort holds the first.
 func (tb *TableElement[T, K]) SortBy(by *Signal[[]SortOrder]) *TableElement[T, K] {
 	tb.by.Set(by)
+	// Sort holds the first, as the app sets the columns too.
+	type first struct {
+		order SortOrder
+		to    *Signal[SortOrder]
+	}
+	Watch(func() first {
+		var f first
+		if b := tb.by.Get(); b != nil {
+			if v := b.Get(); len(v) > 0 {
+				f.order = v[0]
+			}
+		}
+		f.to = tb.sort.Get()
+		return f
+	}, func(f, _ first) {
+		if f.to != nil && f.to.Peek() != f.order {
+			f.to.Set(f.order)
+		}
+	})
 	return tb
 }
 

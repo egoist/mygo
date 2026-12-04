@@ -237,6 +237,25 @@ func TestTableHeaderMenuPastTheColumns(t *testing.T) {
 	}
 }
 
+// Set with SortBy, Sort follows its first column, also as the app sets
+// SortBy itself.
+func TestTableSortFollowsSortBy(t *testing.T) {
+	by := NewSignalFunc([]SortOrder(nil), nil)
+	first := NewSignal(SortOrder{})
+	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 100, Sortable: true}}
+	tt, _ := tableOf(cols, []string{"a.txt", "b.txt"}, 500, func(tb *TableElement[int, int]) { tb.SortBy(by).Sort(first) })
+	tt.Click("Name")
+	clickWith(tt, "Kind", Shift)
+	if first.Peek() != (SortOrder{Column: "Name"}) || len(by.Peek()) != 2 {
+		t.Fatalf("a click on Name, a Shift-click on Kind: SortBy %+v, Sort %+v", by.Peek(), first.Peek())
+	}
+	by.Set([]SortOrder{{Column: "Kind", Descending: true}})
+	tt.Frame()
+	if first.Peek() != (SortOrder{Column: "Kind", Descending: true}) {
+		t.Errorf("SortBy set by the app: Sort %+v", first.Peek())
+	}
+}
+
 // Frozen columns move like any other: the pinned run is the leading
 // Frozen columns of the order the layout gives, and only a run from the
 // first is pinned. Fixed ones stay where they are.
