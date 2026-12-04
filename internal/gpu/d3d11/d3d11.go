@@ -152,17 +152,64 @@ const (
 // ptr turns an address from native code into a pointer.
 func ptr(a uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&a)) }
 
+func vtblFn(obj uintptr, i int) uintptr {
+	vtbl := *(*uintptr)(ptr(obj))
+	return *(*uintptr)(unsafe.Add(ptr(vtbl), i*int(unsafe.Sizeof(uintptr(0)))))
+}
+
 // call calls method i of a COM object; the pointers passed as uintptr stay
-// valid until it returns.
+// valid until it returns. Cold paths use this variadic helper; per-frame hot
+// paths use the fixed-arity call0..call6 helpers below to avoid escaping the
+// variadic args slice to the heap on every COM call.
 //
 //go:uintptrescapes
 func call(obj uintptr, i int, args ...uintptr) uintptr {
-	vtbl := *(*uintptr)(ptr(obj))
-	fn := *(*uintptr)(unsafe.Add(ptr(vtbl), i*int(unsafe.Sizeof(uintptr(0)))))
 	var a [16]uintptr
 	a[0] = obj
 	n := copy(a[1:], args)
-	r, _, _ := syscall.SyscallN(fn, a[:n+1]...)
+	r, _, _ := syscall.SyscallN(vtblFn(obj, i), a[:n+1]...)
+	return r
+}
+
+//go:uintptrescapes
+func call0(obj uintptr, i int) uintptr {
+	r, _, _ := syscall.Syscall(vtblFn(obj, i), 1, obj, 0, 0)
+	return r
+}
+
+//go:uintptrescapes
+func call1(obj uintptr, i int, a1 uintptr) uintptr {
+	r, _, _ := syscall.Syscall(vtblFn(obj, i), 2, obj, a1, 0)
+	return r
+}
+
+//go:uintptrescapes
+func call2(obj uintptr, i int, a1, a2 uintptr) uintptr {
+	r, _, _ := syscall.Syscall(vtblFn(obj, i), 3, obj, a1, a2)
+	return r
+}
+
+//go:uintptrescapes
+func call3(obj uintptr, i int, a1, a2, a3 uintptr) uintptr {
+	r, _, _ := syscall.Syscall6(vtblFn(obj, i), 4, obj, a1, a2, a3, 0, 0)
+	return r
+}
+
+//go:uintptrescapes
+func call4(obj uintptr, i int, a1, a2, a3, a4 uintptr) uintptr {
+	r, _, _ := syscall.Syscall6(vtblFn(obj, i), 5, obj, a1, a2, a3, a4, 0)
+	return r
+}
+
+//go:uintptrescapes
+func call5(obj uintptr, i int, a1, a2, a3, a4, a5 uintptr) uintptr {
+	r, _, _ := syscall.Syscall6(vtblFn(obj, i), 6, obj, a1, a2, a3, a4, a5)
+	return r
+}
+
+//go:uintptrescapes
+func call6(obj uintptr, i int, a1, a2, a3, a4, a5, a6 uintptr) uintptr {
+	r, _, _ := syscall.Syscall9(vtblFn(obj, i), 7, obj, a1, a2, a3, a4, a5, a6, 0, 0)
 	return r
 }
 
@@ -170,7 +217,7 @@ func failed(hr uintptr) bool { return int32(uint32(hr)) < 0 }
 
 func free(obj *uintptr) {
 	if *obj != 0 {
-		call(*obj, release)
+		call0(*obj, release)
 		*obj = 0
 	}
 }
@@ -712,10 +759,10 @@ func (r *Renderer) clearWhole(rtv uintptr, s *scene.Scene, clear [4]float32) {
 	if beyond && r.ctx1 == 0 {
 		clear = bg
 	}
-	call(r.ctx, ctxClearRenderTargetView, rtv, uintptr(unsafe.Pointer(&clear[0])))
+	call2(r.ctx, ctxClearRenderTargetView, rtv, uintptr(unsafe.Pointer(&clear[0])))
 	if beyond && r.ctx1 != 0 {
 		parts, n := beyondFrame(s.Width, s.Height, r.bw, r.bh)
-		call(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&bg[0])), uintptr(unsafe.Pointer(&parts[0])), uintptr(n))
+		call4(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&bg[0])), uintptr(unsafe.Pointer(&parts[0])), uintptr(n))
 	}
 }
 
@@ -1281,23 +1328,24 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 			r.instCap = capacity
 		}
 		var m mapped
-		if hr := call(r.ctx, ctxMap, r.instBuf, 0, mapWriteDiscard, 0, uintptr(unsafe.Pointer(&m))); failed(hr) {
+		if hr := call5(r.ctx, ctxMap, r.instBuf, 0, mapWriteDiscard, 0, uintptr(unsafe.Pointer(&m))); failed(hr) {
 			return fmt.Errorf("d3d11: cannot map the instance buffer: %#x", uint32(hr))
 		}
 		dst := unsafe.Slice((*gpu.Instance)(ptr(m.Data)), n)
 		copy(dst, b.Instances)
-		call(r.ctx, ctxUnmap, r.instBuf, 0)
+		call2(r.ctx, ctxUnmap, r.instBuf, 0)
 	}
 	globals := [4]float32{float32(s.Width), float32(s.Height), 0, 0}
-	call(r.ctx, ctxUpdateSubresource, r.cbuf, 0, 0, uintptr(unsafe.Pointer(&globals[0])), 0, 0)
+	call6(r.ctx, ctxUpdateSubresource, r.cbuf, 0, 0, uintptr(unsafe.Pointer(&globals[0])), 0, 0)
 
 	ctx := r.ctx
-	call(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&rtv)), 0)
+	call3(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&rtv)), 0)
 	clear := s.Clear.Premul(1)
-	areas := []gpu.Scissor{{Right: int32(s.Width), Bottom: int32(s.Height)}}
+	whole := [1]gpu.Scissor{{Right: int32(s.Width), Bottom: int32(s.Height)}}
+	areas := whole[:]
 	if part != nil {
 		areas = part.Rects
-		call(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&clear[0])), uintptr(unsafe.Pointer(&areas[0])), uintptr(len(areas)))
+		call4(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&clear[0])), uintptr(unsafe.Pointer(&areas[0])), uintptr(len(areas)))
 	} else {
 		r.clearWhole(rtv, s, clear)
 	}
@@ -1306,8 +1354,8 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 			defer r.cost.end(ctx, q)
 		}
 	}
-	call(ctx, ctxRSSetState, r.raster)
-	call(ctx, ctxIASetPrimitiveTopology, topologyTriangleStrip)
+	call1(ctx, ctxRSSetState, r.raster)
+	call1(ctx, ctxIASetPrimitiveTopology, topologyTriangleStrip)
 	r.bindState(s, 0)
 	bound, vs, ps, blend, shaders := uintptr(0), r.vs, r.ps, r.blend, false
 	mask, scissor := ^uintptr(0), gpu.Scissor{} // what no batch has, to bind the first's
@@ -1328,27 +1376,27 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 		}
 		if wantVS != vs {
 			vs = wantVS
-			call(ctx, ctxVSSetShader, vs, 0, 0)
+			call3(ctx, ctxVSSetShader, vs, 0, 0)
 		}
 		if want != ps {
 			ps = want
-			call(ctx, ctxPSSetShader, ps, 0, 0)
+			call3(ctx, ctxPSSetShader, ps, 0, 0)
 		}
 		if wantBlend != blend {
 			blend = wantBlend
-			call(ctx, ctxOMSetBlendState, blend, 0, 0xffffffff)
+			call3(ctx, ctxOMSetBlendState, blend, 0, 0xffffffff)
 		}
 		if bt.Image != 0 && bt.Image != bound {
 			bound = bt.Image
-			call(ctx, ctxPSSetShaderResources, 2, 1, uintptr(unsafe.Pointer(&bound)))
+			call3(ctx, ctxPSSetShaderResources, 2, 1, uintptr(unsafe.Pointer(&bound)))
 			if bt.Chroma != 0 {
 				chroma := bt.Chroma
-				call(ctx, ctxPSSetShaderResources, 11, 1, uintptr(unsafe.Pointer(&chroma)))
+				call3(ctx, ctxPSSetShaderResources, 11, 1, uintptr(unsafe.Pointer(&chroma)))
 			}
 		}
 		if bt.ClipMask != mask {
 			mask = bt.ClipMask
-			call(ctx, ctxPSSetShaderResources, 5, 1, uintptr(unsafe.Pointer(&mask)))
+			call3(ctx, ctxPSSetShaderResources, 5, 1, uintptr(unsafe.Pointer(&mask)))
 		}
 		if bt.Shader != nil {
 			if err := r.bindShader(*bt); err != nil {
@@ -1365,15 +1413,15 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 			}
 			if sc != scissor {
 				scissor = sc
-				call(ctx, ctxRSSetScissorRects, 1, uintptr(unsafe.Pointer(&sc)))
+				call2(ctx, ctxRSSetScissorRects, 1, uintptr(unsafe.Pointer(&sc)))
 			}
-			call(ctx, ctxDrawInstanced, 4, uintptr(bt.Count), 0, uintptr(bt.Start))
+			call4(ctx, ctxDrawInstanced, 4, uintptr(bt.Count), 0, uintptr(bt.Start))
 		}
 	}
 	if shaders {
 		// Images may be drawn into next, as canvases.
 		var none [4]uintptr
-		call(ctx, ctxPSSetShaderResources, 6, 4, uintptr(unsafe.Pointer(&none[0])))
+		call3(ctx, ctxPSSetShaderResources, 6, 4, uintptr(unsafe.Pointer(&none[0])))
 	}
 	return nil
 }
@@ -1524,20 +1572,20 @@ func (r *Renderer) effectShader(e *scene.Effect) uintptr {
 // buffer, with the backdrop of an effect.
 func (r *Renderer) bindState(s *scene.Scene, backdrop uintptr) {
 	ctx := r.ctx
-	call(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&r.drawing)), 0)
+	call3(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&r.drawing)), 0)
 	vp := viewport{W: float32(s.Width), H: float32(s.Height), MaxDepth: 1}
-	call(ctx, ctxRSSetViewports, 1, uintptr(unsafe.Pointer(&vp)))
-	call(ctx, ctxOMSetBlendState, r.blend, 0, 0xffffffff)
-	call(ctx, ctxIASetInputLayout, r.layout)
+	call2(ctx, ctxRSSetViewports, 1, uintptr(unsafe.Pointer(&vp)))
+	call3(ctx, ctxOMSetBlendState, r.blend, 0, 0xffffffff)
+	call1(ctx, ctxIASetInputLayout, r.layout)
 	stride, offset := uint32(gpu.InstanceSize), uint32(0)
-	call(ctx, ctxIASetVertexBuffers, 0, 1, uintptr(unsafe.Pointer(&r.instBuf)), uintptr(unsafe.Pointer(&stride)), uintptr(unsafe.Pointer(&offset)))
-	call(ctx, ctxVSSetShader, r.vs, 0, 0)
-	call(ctx, ctxVSSetConstantBuffers, 0, 1, uintptr(unsafe.Pointer(&r.cbuf)))
-	call(ctx, ctxPSSetShader, r.ps, 0, 0)
-	call(ctx, ctxPSSetSamplers, 0, 1, uintptr(unsafe.Pointer(&r.samp)))
+	call5(ctx, ctxIASetVertexBuffers, 0, 1, uintptr(unsafe.Pointer(&r.instBuf)), uintptr(unsafe.Pointer(&stride)), uintptr(unsafe.Pointer(&offset)))
+	call3(ctx, ctxVSSetShader, r.vs, 0, 0)
+	call3(ctx, ctxVSSetConstantBuffers, 0, 1, uintptr(unsafe.Pointer(&r.cbuf)))
+	call3(ctx, ctxPSSetShader, r.ps, 0, 0)
+	call3(ctx, ctxPSSetSamplers, 0, 1, uintptr(unsafe.Pointer(&r.samp)))
 	views := [4]uintptr{r.mask.srv, r.color.srv, 0, backdrop}
-	call(ctx, ctxPSSetShaderResources, 0, 4, uintptr(unsafe.Pointer(&views[0])))
-	call(ctx, ctxPSSetShaderResources, 10, 1, uintptr(unsafe.Pointer(&r.stopsSRV)))
+	call3(ctx, ctxPSSetShaderResources, 0, 4, uintptr(unsafe.Pointer(&views[0])))
+	call3(ctx, ctxPSSetShaderResources, 10, 1, uintptr(unsafe.Pointer(&r.stopsSRV)))
 }
 
 // syncStops uploads the stops of the gradients b built into r.stops,
@@ -1559,7 +1607,7 @@ func (r *Renderer) syncStops(b *gpu.Builder) error {
 			return err
 		}
 	} else {
-		call(r.ctx, ctxUpdateSubresource, r.stops.tex, 0, 0, uintptr(unsafe.Pointer(&bytes[0])), uintptr(w*16), 0)
+		call6(r.ctx, ctxUpdateSubresource, r.stops.tex, 0, 0, uintptr(unsafe.Pointer(&bytes[0])), uintptr(w*16), 0)
 	}
 	r.stopsSRV = r.stops.srv
 	return nil
