@@ -54,6 +54,21 @@ func TestListKeepsPlaceAsRowsAboveChange(t *testing.T) {
 	}
 }
 
+// A list whose few rows leave room, justified to its end, shows them at
+// its bottom, within its padding.
+func TestListJustifyEnd(t *testing.T) {
+	var l *ListElement[int, int]
+	NewTester(func() {
+		l = List(ints(3), self, laBoxRow(func(int) float32 { return 50 })).
+			Style(Style{Justify: style.End, Padding: style.Pad(8)}).RowStyle(laFlat)
+	}, 300, 400)
+	for i := range 3 {
+		if r, _ := rowBox(l, i); r.Y != 400-8-50*float32(3-i) {
+			t.Errorf("row %d is at %v", i, r.Y)
+		}
+	}
+}
+
 // Rows follow each other a gap apart, inside the list's padding and
 // border, through to the end, where the content is as tall as all of
 // them.

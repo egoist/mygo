@@ -724,8 +724,10 @@ func (v *virtual[T, K]) layout(full bool) {
 	H := float64(h)
 	// Down from the anchor, to fill the view and the rows beyond it.
 	var end int
-	for range 3 {
-		y := -v.off
+	// lead is where Justify puts rows that do not fill the view.
+	lead := 0.0
+	for range 4 {
+		y := lead - v.off
 		i := v.anchor
 		below := 0
 		v.last = v.anchor
@@ -761,6 +763,19 @@ func (v *virtual[T, K]) layout(full bool) {
 			v.off = max(v.off, 0)
 			continue
 		}
+		if lead == 0 && end == v.n && below == 0 && v.anchor == 0 && v.off <= 0 && bottom < H-0.01 {
+			// The rows fit: Justify puts them at the bottom, as a chat's
+			// first messages, or in the middle.
+			switch st.Justify {
+			case style.End:
+				lead = H - bottom
+			case style.Center:
+				lead = (H - bottom) / 2
+			}
+			if lead > 0 {
+				continue
+			}
+		}
 		v.atEnd = end == v.n && bottom <= H+0.01
 		break
 	}
@@ -791,7 +806,7 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 			if row := v.row(i); row != nil {
 				rh := v.size(row)
-				v.put(row, x0, t, v.top(i)-v.top(v.anchor)-v.off, rh)
+				v.put(row, x0, t, lead+v.top(i)-v.top(v.anchor)-v.off, rh)
 			}
 		}
 	}
@@ -804,7 +819,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		case row.i >= 0 && row.i < v.n && v.holdsFocus(row):
 			row.pass = v.pass
 			rh := v.size(row)
-			v.put(row, x0, t, v.top(row.i)-v.top(v.anchor)-v.off, rh)
+			v.put(row, x0, t, lead+v.top(row.i)-v.top(v.anchor)-v.off, rh)
 		default:
 			v.drop(row)
 			continue
