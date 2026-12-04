@@ -608,11 +608,11 @@ func newAtlases() (mask, color *scene.Atlas) {
 // Shared returns the process-wide text system.
 func Shared() *System { return shared() }
 
-// New returns a text system apart from the shared one, as a Tester's
-// window uses: its shaping and its glyph atlases are its own, so windows
-// that draw at the same time, as Testers do in parallel tests, neither
-// race over nor invalidate each other's atlases. An app's windows share
-// Shared.
+// New returns a text system apart from the shared one, as a Tester's or
+// a Recorder's window uses: its shaping and its glyph atlases are its
+// own, so windows that draw at the same time, as Recorders do, neither
+// race over nor invalidate each other's atlases, and a Tester starts with
+// none of what an earlier test drew. An app's windows share Shared.
 func New() *System {
 	s := newSystem()
 	s.apart = true

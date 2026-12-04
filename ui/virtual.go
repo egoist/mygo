@@ -755,21 +755,26 @@ func (v *virtual[T, K]) current(r *vrow[T, K]) (int, bool) {
 // find returns the index of the item of key k, looking near i first, and
 // then among all with all.
 func (v *virtual[T, K]) find(k K, i int, all bool) (int, bool) {
+	return findKey(v.n, func(j int) K { return v.keyOf(v.at(j)) }, k, i, all)
+}
+
+// findKey returns the index among n of the item of key k, by keyAt,
+// looking near i first, and then among all with all.
+func findKey[K comparable](n int, keyAt func(int) K, k K, i int, all bool) (int, bool) {
 	const near = 1000
 	for d := 0; d <= near; d++ {
-		if j := i + d; j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+		if j := i + d; j >= 0 && j < n && keyAt(j) == k {
 			return j, true
 		}
-		if j := i - d; d > 0 && j >= 0 && j < v.n && v.keyOf(v.at(j)) == k {
+		if j := i - d; d > 0 && j >= 0 && j < n && keyAt(j) == k {
 			return j, true
 		}
 	}
-	for j := range v.n {
-		if !all {
-			break
-		}
-		if v.keyOf(v.at(j)) == k {
-			return j, true
+	if all {
+		for j := range n {
+			if keyAt(j) == k {
+				return j, true
+			}
 		}
 	}
 	return 0, false

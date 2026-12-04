@@ -163,6 +163,8 @@ func ColorPicker(color *Signal[style.Color]) Element {
 		// direction, as its colors are: Right and assistive technology's
 		// increment raise the saturation it reads out.
 		sq := c.add(kindBox).baseStyle(colorLooks().colorSquareStyle).Focusable().Role(RoleSlider).Direction(LeftToRight).control()
+		// Its keys move the saturation it reads out, 0 to 100, by 1.
+		sq.Step(1)
 		sq.Label(func() string { return f.texts().Saturation() })
 		sqID := sq.id
 		sq.OnPointer(func(ev PointerEvent) {
@@ -301,7 +303,7 @@ func ColorPicker(color *Signal[style.Color]) Element {
 // track draws.
 func channelSlider(c *Context, name string, top float64, get func() float64, set func(float64), track func(p *Painter, r Rect)) Element {
 	e := c.e
-	el := c.add(kindBox).baseStyle(colorLooks().colorSliderStyle).Focusable().Role(RoleSlider).control().Label(name)
+	el := c.add(kindBox).baseStyle(colorLooks().colorSliderStyle).Focusable().Role(RoleSlider).control().Label(name).Step(top / 100)
 	id := el.id
 	const knob = 12
 	el.OnPointer(func(ev PointerEvent) {

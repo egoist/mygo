@@ -228,7 +228,7 @@ func (s *splitState) access(n *platform.AccessNode) {
 		// The first pane's, which takes what the second leaves.
 		at, lo, hi = s.rest(at, total), s.rest(hi, total), s.rest(lo, total)
 	}
-	n.Min, n.Max, n.Now = float64(lo), float64(hi), float64(at)
+	n.Min, n.Max, n.Now, n.Step = float64(lo), float64(hi), float64(at), splitStep
 	n.Value = strconv.FormatFloat(float64(at), 'f', 0, 64)
 	// It is where the pointer drags it, its handle, as thin as it is.
 	if grip := float64(max(splitGrip, gap)); s.vertical && n.Bounds.H < grip {

@@ -359,6 +359,10 @@ func timeSegmentView(c *Context, f *formats, tm *Signal[time.Time], group Elemen
 	e := c.e
 	seg := c.add(kindBox).baseStyle(timeLooks().timeSegmentStyle).Focusable().Role(RoleStepper).control()
 	id := seg.id
+	if k < 2 {
+		// Up and Down move the hours and the minutes by one.
+		seg.Step(1)
+	}
 	seg.Label(func() string {
 		m := f.texts()
 		switch k {

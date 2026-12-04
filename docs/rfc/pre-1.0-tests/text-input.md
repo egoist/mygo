@@ -28,9 +28,13 @@ are gone, as docs/ui/migration.md records.
 - TestSelectableCopyNothingGoesToShortcuts (ui/copynothing_test.go): regression fixed → TestSelectableCopyNothingGoesToShortcuts (ui/copynothing_test.go): the same, Edit › Copy with nothing selected ran no Cmd+C shortcut
 - TestDecimalInputAppSets (ui/decimal_test.go): regression fixed → TestDecimalInputAppSets (ui/decimal_test.go): the value the app set was rewritten as the input showed it ("2.5" became "2.50")
 - TestDecimalInputChanged (ui/decimal_test.go): ported → TestDecimalInputChanged (ui/decimal_test.go), the value's changes counted by a Watch in place of Changed
+- TestDecimalInputBounds (ui/decimal_test.go): regression fixed → TestDecimalInputBounds (ui/number_test.go): the input told assistive technology no step; the checks of what assistive technology reads, dropped as it was first ported, are back (its messages show below the input only in a Field, so HasText is not)
+- TestDecimalInputDecimals (ui/decimal_test.go): ported → TestDecimalInputDecimals (ui/number_test.go)
+- TestDecimalInputExact (ui/decimal_test.go): regression fixed → TestDecimalInputExact (ui/number_test.go): the input told assistive technology no step (its check of the access node, dropped as it was first ported, is back)
 - TestDecimalInputLimits (ui/decimal_test.go): ported → TestDecimalInputLimits (ui/decimal_test.go)
 - TestDecimalInputOutsideField (ui/decimal_test.go): ported → TestDecimalInputOutsideField (ui/decimal_test.go)
 - TestDecimalInputSteps (ui/decimal_test.go): ported → TestDecimalInputSteps (ui/decimal_test.go)
+- TestDecimalInputWholeNumbers (ui/decimal_test.go): ported → TestDecimalInputWholeNumbers (ui/number_test.go)
 - TestParseDecimal (ui/decimal_test.go): ported → TestParseDecimal (ui/decimal_test.go)
 - TestInputReachesLocalCopies (ui/eager_input_test.go): dropped: components run once, and widgets bind signals in place of local copies compared within a build (retained-ui.md, "Views": Clicked() and bound *strings go); each widget's input reaching its signal is in its own tests (TestRadioGroup, TestCheckbox, TestSelect, TestSlider, TestTextInputWords)
 - TestInputReachesLocalCopiesOfParts (ui/eager_input_test.go): dropped: the same, for a SelectBase's Item; choosing an item sets the select's signal in TestSelect

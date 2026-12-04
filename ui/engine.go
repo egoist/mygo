@@ -146,7 +146,12 @@ type engine struct {
 	// textGen is the text system's atlas generations prev was painted
 	// with: glyphs of another refer to other places in the atlases.
 	textGen [2]uint64
-	theme0  *Theme
+	// tabsUsed and prettyUsed say the window's text system was told to
+	// set tab stops and keep last lines from holding a word alone, as the
+	// first text asked: each window's, which may be its own (a
+	// Recorder's, a Tester's).
+	tabsUsed, prettyUsed bool
+	theme0               *Theme
 
 	hovered, pressed, focused nodeID
 	// spaceHeld is the button with the focus that Space holds down, which
@@ -222,9 +227,9 @@ type engine struct {
 	unfocused bool
 	// byPos are the keys held whose press stood for its place on the
 	// keyboard (byPosition), which their releases stand for too.
-	byPos []Key
-	activeFn  func(on bool)
-	blink     caretBlink
+	byPos    []Key
+	activeFn func(on bool)
+	blink    caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
