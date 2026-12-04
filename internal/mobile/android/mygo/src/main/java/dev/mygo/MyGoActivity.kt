@@ -45,7 +45,7 @@ class MyGoActivity : ComponentActivity() {
         HostImpl.backCallback = back
         HostImpl.updateBack()
         HostImpl.startGo(this, intent)
-        openIntent(intent)
+        openIntent(intent, openURL = savedInstanceState == null)
     }
 
     /**
@@ -71,10 +71,10 @@ class MyGoActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        openIntent(intent)
+        openIntent(intent, openURL = true)
     }
 
-    private fun openIntent(intent: Intent?) {
+    private fun openIntent(intent: Intent?, openURL: Boolean) {
         intent ?: return
         PluginHost.onIntent?.invoke(intent)
         // A notification tapped: once, as the Activity is made again with
@@ -84,7 +84,7 @@ class MyGoActivity : ComponentActivity() {
             Go.send(Event.notificationClicked(it))
         }
         val data = intent.data ?: return
-        if (intent.action == Intent.ACTION_VIEW) Go.send(Event.openURLs(listOf(data.toString())))
+        if (openURL && intent.action == Intent.ACTION_VIEW) Go.send(Event.openURLs(listOf(data.toString())))
     }
 
     override fun onResume() {
