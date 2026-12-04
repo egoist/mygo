@@ -619,6 +619,85 @@ func TestFieldPlaceholder(t *testing.T) {
 	}
 }
 
+// fieldTester builds, named Field, one of the fields around an input, or
+// Autocomplete, which is its input, with set, focuses it, and returns the
+// role of its input.
+func fieldTester(name string, set func(e Element)) (*Tester, platform.AccessRole) {
+	var query, font, city string
+	var tags []string
+	role := platform.RoleComboBox
+	view := map[string]func(c *Context) Element{
+		"SearchField":  func(c *Context) Element { return SearchField(c, &query) },
+		"TokenField":   func(c *Context) Element { return TokenField(c, &tags, []string{"go"}) },
+		"Combobox":     func(c *Context) Element { return Combobox(c, &font, fonts) },
+		"Autocomplete": func(c *Context) Element { return Autocomplete(c, &city, []string{"Paris"}) },
+	}[name]
+	if name == "SearchField" {
+		role = platform.RoleTextField
+	}
+	focus := true
+	tt := NewTester(func(c *Context) {
+		e := view(c).Label("Field").Width(240)
+		set(e)
+		if focus {
+			e.Focus()
+			focus = false
+		}
+	}, 400, 300)
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
+	tt.Frame()
+	return tt, role
+}
+
+// OnTextKey, OnPaste and MaxLength on a field around an input apply to its
+// input, as on a text input.
+func TestFieldTextInputOptions(t *testing.T) {
+	for _, name := range []string{"SearchField", "TokenField", "Combobox", "Autocomplete"} {
+		t.Run(name+"/OnTextKey", func(t *testing.T) {
+			var seen []Key
+			tt, role := fieldTester(name, func(e Element) {
+				e.OnTextKey(func(k TextKey) bool {
+					seen = append(seen, k.Key)
+					return k.Key == KeyY && k.Mods == Cmd
+				})
+			})
+			tt.Type("ab")
+			tt.Key(Cmd, KeyY)
+			tt.Key(0, KeyBackspace) // left: the input takes it
+			if !slices.Equal(seen, []Key{KeyY, KeyBackspace}) {
+				t.Errorf("fn saw %v, want Cmd+Y and Backspace", seen)
+			}
+			if got := accessNode(t, tt.h.access, role, "Field").Value; got != "a" {
+				t.Errorf("the input holds %q after a Backspace fn left, want %q", got, "a")
+			}
+		})
+		t.Run(name+"/OnPaste", func(t *testing.T) {
+			var seen []string
+			tt, role := fieldTester(name, func(e Element) {
+				e.OnPaste(func(s string) bool {
+					seen = append(seen, s)
+					return true
+				})
+			})
+			tt.SetClipboard("pasted")
+			tt.Key(Cmd, KeyV)
+			if !slices.Equal(seen, []string{"pasted"}) {
+				t.Errorf("fn saw %q, want the paste", seen)
+			}
+			if got := accessNode(t, tt.h.access, role, "Field").Value; got != "" {
+				t.Errorf("a paste fn took inserted %q", got)
+			}
+		})
+		t.Run(name+"/MaxLength", func(t *testing.T) {
+			tt, role := fieldTester(name, func(e Element) { e.MaxLength(3) })
+			tt.Type("abcdef")
+			if got := accessNode(t, tt.h.access, role, "Field").Value; got != "abc" {
+				t.Errorf("the input holds %q, want it cut to %q", got, "abc")
+			}
+		})
+	}
+}
+
 // TestComboboxAppChoosesWhileFocused checks that a choice the app sets
 // while the field has the focus shows in it at once, as when it has
 // not, but leaves what the user is typing to filter.

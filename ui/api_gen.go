@@ -6579,6 +6579,8 @@ func (_handle Element) MaxHeightPercent(p float32) Element {
 // what fits at the caret, and replacing a selection takes what fits in its
 // place. A value the app sets is not cut. n <= 0 means no limit.
 // Like ReadOnly, it holds for the input that comes until the next frame.
+// On a field around an input, as SearchField, TokenField and Combobox, it
+// limits the field's input.
 func (_handle Element) MaxLength(n int) Element {
 	_node := _handle.node()
 	if _node == nil {
@@ -6868,7 +6870,9 @@ func (_handle Element) ObserveInput(fn func(ev InputEvent)) Element {
 // whether it took the paste; a paste taken changes nothing, its selection
 // and undo history included, as when a web page prevents a paste's
 // default and attaches a large block instead of inserting it. Like
-// ReadOnly, it holds for the input that comes until the next frame.
+// ReadOnly, it holds for the input that comes until the next frame. On a
+// field around an input, as SearchField, TokenField and Combobox, fn sees
+// the pastes into the field's input.
 //
 // fn runs between frames, where an Element kept from the view is no
 // longer valid, and the input writes what it holds over its bound value,
@@ -6919,7 +6923,9 @@ func (_handle Element) OnPaste(fn func(text string) bool) Element {
 // window or an element around the focus handles as a Shortcut go to the
 // shortcut first, as with HandleInput, unless the input edits with them,
 // as with Enter and the arrows. Like ReadOnly, OnTextKey holds for the
-// input that comes until the next frame.
+// input that comes until the next frame. On a field around an input, as
+// SearchField, TokenField and Combobox, fn sees the keys pressed in the
+// field's input.
 //
 // fn runs between frames, where an Element kept from the view is no longer
 // valid: it reads and replaces the text through k instead, as a chat

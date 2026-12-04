@@ -90,6 +90,10 @@ ui.TextArea(c, &app.notes).Height(160)
   })
   ```
 
+On a field around an input, as a `SearchField`, `TokenField` or
+`Combobox`, `MaxLength`, `OnPaste` and `OnTextKey` apply to that input, as
+`Placeholder` does.
+
 A `TextInput` too narrow for its text keeps the caret in view while it has
 the focus, and shows the start of its text without it.
 
