@@ -4,6 +4,9 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // chosenKeys returns the keys of set, sorted.
@@ -83,5 +86,255 @@ func TestListDragSelectOff(t *testing.T) {
 	tt.Drag(Point{100, 54}, Point{100, 154})
 	if got := chosenKeys(set); !slices.Equal(got, []int{2}) {
 		t.Errorf("chose %v", got)
+	}
+}
+
+// sbDragList is a list of n rows choosing several, with DragSelect, in a
+// window 300 square.
+func sbDragList(n int) (*Tester, *ListElement[int, int], *Set[int]) {
+	set := NewSet[int]()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, textRow).SelectMany(set).DragSelect()
+	}, 300, 300)
+	return tt, l, set
+}
+
+// sbAt returns the middle of the element showing s.
+func sbAt(t *testing.T, tt *Tester, s string) Point {
+	t.Helper()
+	r, ok := tt.Find(s)
+	if !ok {
+		t.Fatalf("no %q", s)
+	}
+	return r.Center()
+}
+
+// Pressing a row and dragging over others chooses the rows between, and
+// the release leaves them chosen, though it comes back to the first row.
+func TestDragSelectRows(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	p := sbAt(t, tt, "Row 1")
+	y4 := sbAt(t, tt, "Row 4").Y
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	tt.MoveTo(Point{p.X, y4})
+	sbChosen(t, set, 1, 2, 3, 4)
+	y2 := sbAt(t, tt, "Row 2").Y
+	tt.MoveTo(Point{p.X, y2})
+	tt.Release(Point{p.X, y2})
+	sbChosen(t, set, 1, 2)
+	// A drag back onto the row pressed does not end as a click on it.
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, y4})
+	tt.MoveTo(p)
+	tt.Release(p)
+	sbChosen(t, set, 1)
+	// Cmd adds the rows dragged over to those chosen.
+	tt.Click("Row 9")
+	tt.Press(p, Cmd)
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	y3 := sbAt(t, tt, "Row 3").Y
+	tt.MoveTo(Point{p.X, y3})
+	tt.Release(Point{p.X, y3})
+	sbChosen(t, set, 1, 2, 3, 9)
+}
+
+// A drag whose moves and release all come between two frames, as when
+// frames are slow, chooses the rows up to where the pointer let go, though
+// it moved on since, before the keys that came after it and unless a press
+// came after it; so does a drag over a table's cells.
+func TestDragSelectBetweenFrames(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	p := sbAt(t, tt, "Row 1")
+	y7, y9 := sbAt(t, tt, "Row 7").Y, sbAt(t, tt, "Row 9").Y
+	event := func(kind platform.SurfaceEventKind, y float32) {
+		ev := platform.SurfaceEvent{Kind: kind, X: float64(p.X), Y: float64(y)}
+		if kind == platform.PointerDown {
+			ev.Clicks = 1
+		}
+		tt.e.event(ev)
+	}
+	drag := func() {
+		event(platform.PointerDown, p.Y)
+		event(platform.PointerMove, y7)
+		event(platform.PointerUp, y7)
+	}
+	drag()
+	event(platform.PointerMove, y9)
+	tt.Frame()
+	sbChosen(t, set, 1, 2, 3, 4, 5, 6, 7)
+	drag()
+	tt.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(KeyDown)})
+	tt.Frame()
+	sbChosen(t, set, 8)
+	drag()
+	event(platform.PointerDown, y9)
+	event(platform.PointerUp, y9)
+	tt.Frame()
+	sbChosen(t, set, 9)
+
+	s := cellTable(8, 3, 0, nil)
+	c1, c2 := textBox(s.tt, "r1c1").Center(), textBox(s.tt, "r4c2").Center()
+	c3 := textBox(s.tt, "r4c3").Center()
+	s.tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(c1.X), Y: float64(c1.Y), Clicks: 1})
+	s.tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(c2.X), Y: float64(c2.Y)})
+	s.tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(c2.X), Y: float64(c2.Y)})
+	s.tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(c3.X), Y: float64(c2.Y)})
+	s.tt.Frame()
+	s.want(t, "dragged r1c1 to r4c2 and released within a frame", []int{1, 2, 3, 4}, ColumnRange{Cursor: "B", Anchor: "A"}, []string{"A", "B"})
+}
+
+// A drag adding to the choice (Cmd) chooses the rows from the one pressed
+// to the one under the pointer besides those chosen before, on every
+// platform: going back takes out the rows it leaves.
+func TestDragSelectAddingShrinksBack(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	tt.Click("Row 9")
+	p := sbAt(t, tt, "Row 1")
+	y5, y2 := sbAt(t, tt, "Row 5").Y, sbAt(t, tt, "Row 2").Y
+	tt.Press(p, Cmd)
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	tt.MoveTo(Point{p.X, y5})
+	sbChosen(t, set, 1, 2, 3, 4, 5, 9)
+	tt.MoveTo(Point{p.X, y2})
+	tt.Release(Point{p.X, y2})
+	sbChosen(t, set, 1, 2, 9)
+}
+
+// Held below the list, the drag scrolls it and goes on choosing, to the
+// end, though the row pressed scrolls out of view.
+func TestDragSelectScrollsAtEdge(t *testing.T) {
+	tt, l, set := sbDragList(200)
+	p := sbAt(t, tt, "Row 1")
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 3})
+	tt.MoveTo(Point{p.X, 299})
+	for range 400 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	got := chosenKeys(set)
+	if !l.DragSelecting() || len(got) != 199 || got[0] != 1 || got[len(got)-1] != 199 {
+		t.Fatalf("held at the bottom edge: drag on %v, chose %d rows (%v…%v)", l.DragSelecting(), len(got), got[:min(2, len(got))], got[max(0, len(got)-2):])
+	}
+	tt.Release(Point{p.X, 299})
+}
+
+// In a list shorter than its two edges, a drag held below its middle
+// scrolls it down and one held above scrolls it up.
+func TestDragSelectShortListScrollsTowardThePointer(t *testing.T) {
+	set := NewSet[int]()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Children(func() {
+			l = List(ints(30), self, textRow).SelectMany(set).DragSelect().Style(Style{Height: style.Px(50), Grow: -1})
+		})
+	}, 300, 300)
+	place := func() float64 { return l.v.top(l.v.anchor) + l.v.off }
+	for _, held := range []struct {
+		y    float32
+		down bool
+	}{{30, true}, {20, false}} {
+		l.ScrollBy(float32(100 - place()))
+		tt.Frame()
+		b := l.Bounds()
+		x, from := b.X+20, place()
+		tt.Press(Point{x, b.Y + 25}, 0)
+		tt.MoveTo(Point{x, b.Y + 25 + 4})
+		tt.MoveTo(Point{x, b.Y + held.y})
+		tt.Frame()
+		if moved := place() - from; held.down && moved <= 0 || !held.down && moved >= 0 {
+			t.Errorf("held %v down a list 50 tall: scrolled by %v", held.y, moved)
+		}
+		tt.Release(Point{x, b.Y + held.y})
+	}
+}
+
+// DragSelect is off in a list that reorders, whose rows a drag moves
+// (porting.md): a drag from a row chooses no rows between.
+func TestDragSelectWithReorderIsOff(t *testing.T) {
+	set := NewSet[int]()
+	var moved []int
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(20), self, textRow).RowHeight(20).SelectMany(set).DragSelect().
+			Reorder(func(rows []int, to int) { moved = append(rows, to) })
+	}, 300, 300)
+	p := sbAt(t, tt, "Row 1")
+	y4 := sbAt(t, tt, "Row 4").Y
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 6})
+	tt.MoveTo(Point{p.X, y4})
+	if l.DragSelecting() || set.PeekLen() > 1 {
+		t.Fatalf("a drag in a list that reorders chose %v, drag selecting %v", chosenKeys(set), l.DragSelecting())
+	}
+	tt.Release(Point{p.X, y4})
+	if len(moved) == 0 {
+		t.Errorf("the drag moved no rows")
+	}
+}
+
+// A press that chose a row but did not end as a click on it, as one
+// dragged away, does not swallow the next click on the row; nor does the
+// release of one row and the press of another in one frame cross them.
+func TestPressChoiceDoesNotSwallowClicks(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	p := sbAt(t, tt, "Row 3")
+	y5 := sbAt(t, tt, "Row 5").Y
+	tt.Press(p, 0)
+	tt.MoveTo(Point{p.X, p.Y + 6})
+	tt.MoveTo(Point{p.X, y5})
+	tt.Release(Point{p.X, y5})
+	sbChosen(t, set, 3, 4, 5)
+	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Clicks: 1})
+	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y)})
+	tt.Frame()
+	sbChosen(t, set, 3)
+
+	y1, y7 := sbAt(t, tt, "Row 1").Y, sbAt(t, tt, "Row 7").Y
+	tt.Press(Point{p.X, y7}, 0)
+	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(y7)})
+	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(y1), Clicks: 1})
+	tt.Frame()
+	tt.Release(Point{p.X, y1})
+	sbChosen(t, set, 1)
+}
+
+// A Shift-press extends the choice, and a drag from it goes on extending
+// from where the choice began rather than starting again from the row.
+func TestShiftPressDragExtends(t *testing.T) {
+	tt, _, set := sbDragList(20)
+	tt.Click("Row 2")
+	p := sbAt(t, tt, "Row 5")
+	y6 := sbAt(t, tt, "Row 6").Y
+	tt.Press(p, Shift)
+	tt.MoveTo(Point{p.X, p.Y + 6})
+	tt.MoveTo(Point{p.X, y6})
+	sbChosen(t, set, 2, 3, 4, 5, 6)
+	tt.Release(Point{p.X, y6})
+	sbChosen(t, set, 2, 3, 4, 5, 6)
+}
+
+// DragSelecting reports a drag choosing rows while the pointer is held,
+// for work to put off until it ends, and not from the release on.
+func TestDragSelecting(t *testing.T) {
+	tt, l, _ := sbDragList(20)
+	if l.DragSelecting() {
+		t.Fatal("drag selecting before any press")
+	}
+	p := sbAt(t, tt, "Row 1")
+	y4 := sbAt(t, tt, "Row 4").Y
+	tt.Press(p, 0)
+	if l.DragSelecting() {
+		t.Fatal("drag selecting on a press that has not moved")
+	}
+	tt.MoveTo(Point{p.X, p.Y + 6})
+	tt.MoveTo(Point{p.X, y4})
+	if !l.DragSelecting() {
+		t.Fatal("not drag selecting while dragging Row 1 to Row 4")
+	}
+	tt.Release(Point{p.X, y4})
+	if l.DragSelecting() {
+		t.Fatal("drag selecting after the release")
 	}
 }

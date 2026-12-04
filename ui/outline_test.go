@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -283,5 +285,287 @@ func TestTreeExpandsForAssistiveTechnology(t *testing.T) {
 	act(platform.AccessCollapse)
 	if open.PeekHas("src") || sel.Peek() != "README.md" {
 		t.Fatalf("collapsing src: open %v, chose %q", open.PeekHas("src"), sel.Peek())
+	}
+}
+
+// A tree of a hundred thousand items under one makes the rows in view;
+// End chooses the last, and the choice follows its item.
+func TestOutlineBuildsWhatShows(t *testing.T) {
+	sel := NewSignal(-1)
+	open := NewSet[int]()
+	const n = 100000
+	kids := make([]int, n)
+	for i := range kids {
+		kids[i] = i + 1
+	}
+	made := 0
+	var tr *TreeElement[int, int]
+	tt := NewTester(func() {
+		tr = Tree([]int{0}, self, func(item int) []int {
+			if item == 0 {
+				return kids
+			}
+			return nil
+		}, func(item int, r TreeRow) {
+			made++
+			Textf("Item %d", item)
+		}).Expanded(open).Select(sel)
+	}, 400, 400)
+	open.Add(0)
+	tt.Frame()
+	if len(tr.items) != n+1 || made == 0 || made > 40 {
+		t.Fatalf("%d rows, made %d", len(tr.items), made)
+	}
+	tt.Click("Item 3")
+	tt.Key(0, KeyEnd)
+	if sel.Peek() != n || !tt.HasText(fmt.Sprintf("Item %d", n)) {
+		t.Errorf("End chose %d", sel.Peek())
+	}
+	tt.Key(0, KeyHome)
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyDown)
+	if sel.Peek() != 2 {
+		t.Fatalf("Home, Down, Down chose %d", sel.Peek())
+	}
+}
+
+// sbBigTree is a tree of folders of files, every folder open, as a
+// change set of a work tree shown whole, with a count of the calls of
+// children.
+type sbBigTree struct {
+	roots, kids []int
+	files       int
+	calls       int
+	tester      *Tester
+	tree        *TreeElement[int, int]
+}
+
+func sbNewBigTree(folders, files int) *sbBigTree {
+	o := &sbBigTree{roots: make([]int, folders), kids: make([]int, folders*files), files: files}
+	open := NewSet[int]()
+	for i := range o.roots {
+		o.roots[i] = i
+		open.Add(i)
+	}
+	for i := range o.kids {
+		o.kids[i] = folders + i
+	}
+	o.tester = NewTester(func() {
+		o.tree = Tree(o.roots, self, o.children, func(item int, r TreeRow) { Textf("Item %d", item) }).Expanded(open)
+	}, 400, 800)
+	return o
+}
+
+func (o *sbBigTree) children(item int) []int {
+	o.calls++
+	if item < len(o.roots) {
+		return o.kids[item*o.files : (item+1)*o.files]
+	}
+	return nil
+}
+
+// A tree keeps its rows while nothing they come from changes: scrolling a
+// tree of thousands of open items calls children for none.
+func TestOutlineKeepsRows(t *testing.T) {
+	o := sbNewBigTree(1000, 20)
+	tt := o.tester
+	o.calls = 0
+	for range 5 {
+		tt.Scroll(Point{200, 400}, 0, 60)
+	}
+	if rows := 1000 * 21; o.calls != 0 || len(o.tree.items) != rows {
+		t.Errorf("%d rows, %d calls of children in 5 frames, want %d and none", len(o.tree.items), o.calls, rows)
+	}
+}
+
+// A tree shows what children returns as what children reads changes,
+// in the next frame.
+func TestOutlineWithoutGenerationFollowsChildren(t *testing.T) {
+	tree := NewSignalFunc(map[string][]string{"a": {"a/1"}}, nil)
+	var tr *TreeElement[string, string]
+	tt := NewTester(func() {
+		tr = Tree([]string{"a"}, pathKey, func(k string) []string { return tree.Get()[k] }, func(k string, r TreeRow) { Text(k) }).
+			Expanded(NewSet("a"))
+	}, 400, 400)
+	tree.Set(map[string][]string{"a": {"a/1", "a/2"}})
+	tt.Frame()
+	if !tt.HasText("a/2") || len(tr.items) != 3 {
+		t.Errorf("a new child: %d rows, shows %q", len(tr.items), tt.Texts())
+	}
+}
+
+// A tree walks its items again when what is expanded, the roots or what
+// children reads change, however they change.
+func TestOutlineGeneration(t *testing.T) {
+	tree := NewSignalFunc(map[string][]string{
+		"a":   {"a/1", "a/b"},
+		"a/b": {"a/b/1"},
+		"c":   {"c/1"},
+		"d":   {},
+	}, nil)
+	roots := NewSignalFunc([]string{"a", "c"}, nil)
+	sel := NewSignal("")
+	open := NewSet[string]()
+	expanded := NewSignalFunc(open, func(a, b *Set[string]) bool { return a == b })
+	var tr *TreeElement[string, string]
+	tt := NewTester(func() {
+		tr = Tree(roots, pathKey, func(k string) []string { return tree.Get()[k] }, func(k string, r TreeRow) { Text(k) }).
+			Select(sel)
+		Effect(func() { tr.Expanded(expanded.Get()) })
+	}, 400, 400)
+	rows := func(step string) {
+		t.Helper()
+		var got []string
+		for _, en := range tr.items {
+			got = append(got, en.item)
+		}
+		if shown := strings.Join(got, " "); shown != step[strings.IndexByte(step, ':')+2:] {
+			t.Fatalf("%s: rows %s", step[:strings.IndexByte(step, ':')], shown)
+		}
+	}
+	rows("at first: a c")
+	// The arrow, the keys and the app open and close items.
+	arrowOf(t, tt, "a", 0)
+	rows("the arrow: a a/1 a/b c")
+	tt.Click("a/b")
+	tt.Key(0, KeyRight)
+	rows("Right: a a/1 a/b a/b/1 c")
+	open.Add("c")
+	tt.Frame()
+	rows("Add: a a/1 a/b a/b/1 c c/1")
+	open.Delete("a")
+	tt.Frame()
+	rows("Delete: a c c/1")
+	open.Clear()
+	tt.Frame()
+	rows("Clear: a c")
+	// Another set in its place.
+	other := NewSet("a")
+	expanded.Set(other)
+	tt.Frame()
+	rows("another set: a a/1 a/b c")
+	expanded.Set(NewSet[string]())
+	tt.Frame()
+	rows("an empty set: a c")
+	// Other roots.
+	roots.Set([]string{"c", "d", "a"})
+	tt.Frame()
+	rows("other roots: c d a")
+	roots.Set([]string{"c", "a", "d"})
+	tt.Frame()
+	rows("roots reordered: c a d")
+	roots.Set([]string{"c", "a"})
+	tt.Frame()
+	rows("fewer roots: c a")
+	// What children reads changing.
+	expanded.Peek().Add("c")
+	tt.Frame()
+	m := tree.Peek()
+	m["c"] = []string{"c/1", "c/2"}
+	tree.Set(maps.Clone(m))
+	tt.Frame()
+	rows("children changed: c c/1 c/2 a")
+}
+
+// The colors of the row chosen: SelectionColor and SelectionTextColor in
+// place of the accent and AccentText, with the tree's arrow in
+// SelectionTextColor; SelectionColor alone keeps the theme's Text on the
+// row. SelectionColor stays in a window not drawn as active, where the
+// accent fades, and in a tree without the focus, where the accent goes
+// gray and SelectionTextColor with it.
+func TestOutlineSelectionColors(t *testing.T) {
+	gray, light := style.Hex("#3a3a3c"), style.Hex("#e5e5ea")
+	for _, tc := range []struct {
+		name        string
+		color, text style.Color
+		// bg and fg are the row's colors, unset for the accent and
+		// AccentText.
+		bg, fg style.Color
+	}{
+		{"by default", style.Color{}, style.Color{}, style.Palette.Accent, style.Palette.AccentText},
+		{"SelectionColor", gray, style.Color{}, gray, style.Palette.Text},
+		{"SelectionColor and SelectionTextColor", gray, light, gray, light},
+		{"SelectionTextColor", style.Color{}, light, style.Palette.Accent, light},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sel := NewSignal("src")
+			var tr *TreeElement[string, string]
+			tt := NewTester(func() {
+				Current().SetTheme(DarkTheme())
+				Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+					tr = Tree([]string{"src", "docs"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
+						Select(sel).Label("Files")
+					if tc.color.IsSet() {
+						tr.SelectionColor(tc.color)
+					}
+					if tc.text.IsSet() {
+						tr.SelectionTextColor(tc.text)
+					}
+					Button("Elsewhere")
+				})
+			}, 300, 200)
+			th := tt.e.theme
+			tt.Focus("Files")
+			row := nodeOfRow(tr.ListElement, 0)
+			check := func(when string, bg, fg style.Color) {
+				t.Helper()
+				st := tt.e.style(row)
+				ink := sbArrowInk(t, tt, row)
+				if st.Background != bg || st.TextColor != fg || !sbNearer(ink, th.Resolve(fg), th.Resolve(style.Palette.TextMuted)) {
+					t.Errorf("%s: the row is %v with text %v and its arrow %v; want %v with text and arrow %v", when, st.Background, st.TextColor, ink, bg, fg)
+				}
+			}
+			check("in an active window", tc.bg, tc.fg)
+			tt.SetWindowActive(false)
+			r := tt.e.windowRect(tt.e.shownBox(row))
+			want := th.Resolve(tc.bg)
+			if !tc.color.IsSet() {
+				want = th.Resolve(th.InactiveAccent)
+			}
+			if got := themePixel(tt, r.X+r.W-4, r.Y+r.H/2); got != want {
+				t.Errorf("in an inactive window: the row paints %v, want %v", got, want)
+			}
+			tt.SetWindowActive(true)
+			tt.Click("Elsewhere")
+			// Without the focus: SelectionColor stays, with SelectionTextColor
+			// or the theme's Text; the accent goes gray, with the text's own
+			// color and a muted arrow, SelectionTextColor or not.
+			st := tt.e.style(row)
+			ink := sbArrowInk(t, tt, row)
+			switch {
+			case tc.color.IsSet():
+				if st.Background != tc.color || st.TextColor != tc.fg || !sbNearer(ink, th.Resolve(tc.fg), th.Resolve(style.Palette.TextMuted)) {
+					t.Errorf("without the focus: the row is %v with text %v and its arrow %v; want %v with text and arrow %v", st.Background, st.TextColor, ink, tc.color, tc.fg)
+				}
+			default:
+				if st.Background != style.Palette.SurfacePressed || st.TextColor.IsSet() || !sbNearer(ink, th.Resolve(style.Palette.TextMuted), th.Resolve(tc.fg)) {
+					t.Errorf("without the focus: the row is %v with text %v and its arrow %v; want the gray, the text's own color and a muted arrow", st.Background, st.TextColor, ink)
+				}
+			}
+		})
+	}
+}
+
+// A leaf cannot expand for assistive technology, an item with children
+// can, and a tree's item expands and collapses without being chosen.
+func TestOutlineExpandsForAssistiveTechnology(t *testing.T) {
+	sel := NewSignal("")
+	open := NewSet[string]()
+	tt := NewTester(func() {
+		Tree([]string{"src", "README.md"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
+			Expanded(open).Select(sel).RowLabel(baseName)
+	}, 400, 400)
+	tree := accessOn(tt)
+	if n := accessNode(t, tree, RoleTreeItem, "README.md"); n.Actions&platform.ActionExpand != 0 {
+		t.Errorf("a file can expand: %+v", n)
+	}
+	n := accessNode(t, tree, RoleTreeItem, "src")
+	if n.Actions&platform.ActionExpand == 0 {
+		t.Fatalf("src cannot expand: %+v", n)
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: platform.AccessExpand})
+	tt.Frame()
+	if !open.PeekHas("src") || sel.Peek() != "" || !tt.HasText("main.go") {
+		t.Fatalf("expanding src: open %v, chose %q", open.PeekHas("src"), sel.Peek())
 	}
 }
