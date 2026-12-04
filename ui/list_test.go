@@ -1681,3 +1681,164 @@ func TestListRowPressedWithoutChoosing(t *testing.T) {
 		t.Errorf("released: row %d reports the press", pressed)
 	}
 }
+
+func TestAutoHeightListFirstFrame(t *testing.T) {
+	// Rows taller than the 32 DIP default estimate: the first frame must
+	// size the list to its measured rows, not the estimate, so content
+	// below does not jump and clicks on the first frame reach the rows.
+	clicked := -1
+	view := func(c *Context) {
+		Column(c).Children(func() {
+			List(c, nil, 3).MaxHeight(400).Rows(func(row ListRow) {
+				if Button(row.Context, fmt.Sprintf("Row %d", row.Index)).Padding(20).Clicked() {
+					clicked = row.Index
+				}
+			})
+			Text(c, "After list")
+		})
+	}
+
+	tt := NewTester(view, 300, 500)
+	defer tt.rt.close()
+	if tt.FramePending() {
+		t.Error("a frame is still pending after initial settle")
+	}
+	first, ok := tt.Find("After list")
+	if !ok {
+		t.Fatal("After list not found on first frame")
+	}
+	tt.Frame()
+	second, _ := tt.Find("After list")
+	if first.Y != second.Y {
+		t.Errorf("content below list moved on second frame: y %v -> %v", first.Y, second.Y)
+	}
+
+	// Click on Row 2 during the first frame.
+	tt2 := NewTester(view, 300, 500)
+	defer tt2.rt.close()
+	r, ok := tt2.Find("Row 2")
+	if !ok || r.H == 0 {
+		t.Fatalf("Row 2 not visible on first frame: ok=%v rect=%+v", ok, r)
+	}
+	clicked = -1
+	tt2.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if clicked != 2 {
+		t.Errorf("click on Row 2 during first frame: clicked row %d, want 2", clicked)
+	}
+
+	// Rows shorter than 32 DIP: the list must not be too tall on frame 1.
+	shortView := func(c *Context) {
+		Column(c).Children(func() {
+			List(c, nil, 3).MaxHeight(400).Rows(func(row ListRow) {
+				Box(row.Context).Height(12)
+			})
+			Text(c, "After short")
+		})
+	}
+	tt3 := NewTester(shortView, 300, 500)
+	defer tt3.rt.close()
+	shortFirst, _ := tt3.Find("After short")
+	tt3.Frame()
+	shortSecond, _ := tt3.Find("After short")
+	if shortFirst.Y != 36 || shortFirst.Y != shortSecond.Y {
+		t.Errorf("short rows: After short y=%v then %v, want 36", shortFirst.Y, shortSecond.Y)
+	}
+}
+
+func TestAutoHeightListLateRowsSettle(t *testing.T) {
+	// Window height 120 causes plan() on frame 1 (32 DIP estimate) to build
+	// only the first ~7 rows; later rows built during layoutList include a
+	// taller row, so the list must settle to the true total height.
+	view := func(c *Context) {
+		Column(c).Children(func() {
+			List(c, nil, 15).MaxHeight(400).Rows(func(row ListRow) {
+				h := float32(10)
+				if row.Index == 14 {
+					h = 80
+				}
+				Box(row.Context).Height(h)
+			})
+			Text(c, "After late")
+		})
+	}
+	tt := NewTester(view, 300, 120)
+	defer tt.rt.close()
+	if tt.FramePending() {
+		t.Error("a frame is still pending after settle")
+	}
+	first, _ := tt.Find("After late")
+	tt.Frame()
+	second, _ := tt.Find("After late")
+	const wantY = 14*10 + 80 // 220
+	if first.Y != wantY || second.Y != wantY {
+		t.Errorf("late tall row: After late y=%v then %v, want %v", first.Y, second.Y, wantY)
+	}
+}
+
+func TestAutoHeightListClampedMaxHeightNoExtraFrame(t *testing.T) {
+	// A tall virtualized list clamped by MaxHeight must not request extra
+	// frames when scrolling measures new rows while total height stays
+	// above MaxHeight.
+	var s ListState
+	view := func(c *Context) {
+		Column(c).Children(func() {
+			List(c, &s, 200).MaxHeight(150).Rows(func(row ListRow) {
+				h := float32(25)
+				if row.Index%7 == 0 {
+					h = 45
+				}
+				Box(row.Context).Height(h)
+			})
+			Text(c, "Footer")
+		})
+	}
+	tt := NewTester(view, 300, 400)
+	defer tt.rt.close()
+	if tt.FramePending() {
+		t.Error("clamped list left a frame pending initially")
+	}
+	footer, _ := tt.Find("Footer")
+	if footer.Y != 150 {
+		t.Errorf("clamped list footer y=%v, want 150", footer.Y)
+	}
+	s.ScrollTo(50, Start)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Error("clamped list left a frame pending after scrolling")
+	}
+	footer2, _ := tt.Find("Footer")
+	if footer2.Y != 150 {
+		t.Errorf("clamped list footer moved after scroll: y=%v, want 150", footer2.Y)
+	}
+}
+
+func TestAutoHeightListRowGrows(t *testing.T) {
+	expanded := false
+	view := func(c *Context) {
+		Column(c).Children(func() {
+			List(c, nil, 3).MaxHeight(400).Rows(func(row ListRow) {
+				h := float32(20)
+				if row.Index == 1 && expanded {
+					h = 60
+				}
+				Box(row.Context).Height(h)
+			})
+			Text(c, "Below")
+		})
+	}
+	tt := NewTester(view, 300, 400)
+	defer tt.rt.close()
+	b1, _ := tt.Find("Below")
+	if b1.Y != 60 {
+		t.Fatalf("initial Below y=%v, want 60", b1.Y)
+	}
+	expanded = true
+	tt.Frame()
+	b2, _ := tt.Find("Below")
+	if b2.Y != 100 {
+		t.Errorf("after row grew: Below y=%v, want 100", b2.Y)
+	}
+	if tt.FramePending() {
+		t.Error("frame still pending after row grew")
+	}
+}

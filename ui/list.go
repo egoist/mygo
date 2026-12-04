@@ -599,6 +599,10 @@ type listFrame struct {
 	// rb is the row being built (Context.row), kept here rather than
 	// allocated for each row.
 	rb rowBuild
+	// autoH is the content height returned by listContentHeight for an
+	// auto-height list in this frame, when autoMeasured is true.
+	autoH        float64
+	autoMeasured bool
 }
 
 type listRow struct {
@@ -1642,6 +1646,49 @@ func (s *ListState) focusedRow(e *node, n int) (int, bool) {
 	return 0, false
 }
 
+// listContentHeight returns the automatic content height of a List at
+// content width cw, measuring the rows already built so the first frame and
+// row height changes size the list without waiting for a follow-up frame.
+func (e *node) listContentHeight(cw float32) float32 {
+	f := e.list
+	s := f.s
+	rw := max(cw, 0)
+	if e.flags&flagScrollX != 0 {
+		rw = max(rw, e.rowMinW)
+	}
+	gap := float64(max(e.gapY, 0))
+	var ch float64
+	switch {
+	case !s.laidOut || rw != s.width:
+		// Measure the built rows at rw without clearing s.heights, in case
+		// this is a probing measure at a width different from layoutList's.
+		if len(f.rows) > 0 {
+			var sum float64
+			for k := range f.rows {
+				sum += float64(heightAt(f.rows[k].e, rw, inf))
+			}
+			avg := sum / float64(len(f.rows))
+			rem := max(f.n-len(f.rows), 0)
+			ch = sum + float64(rem)*avg + float64(f.n-1)*gap
+		} else {
+			ch = s.heights.top(f.n, gap) - gap
+		}
+	default:
+		// Same width as the last layout: update built rows so any row that
+		// grew or shrank takes effect in this frame.
+		for k := range f.rows {
+			r := &f.rows[k]
+			s.heights.set(r.i, heightAt(r.e, rw, inf))
+		}
+		ch = s.heights.top(f.n, gap) - gap
+	}
+	if finite(cw) {
+		f.autoH = ch
+		f.autoMeasured = true
+	}
+	return float32(ch)
+}
+
 // layoutList measures and places the rows of a List w×h from its place,
 // building those missing, pins the header of the section at the top, and
 // sets the size of the content and the offset. Without rows, what else was
@@ -1911,6 +1958,14 @@ func (e *node) layoutList(w, h float32) {
 	st.scrollTo(st.scrollX, scroll)
 	s.inset = inset
 	s.remember(e, first, last, hi == n-1 && end()-glide <= H+0.5, scroll)
+	if f.autoMeasured {
+		after := hs.top(n, gap) - gap
+		boxCH := float64(max(h-e.padY(), 0))
+		const eps = 0.01
+		if math.Abs(after-f.autoH) > eps && !(f.autoH > boxCH+eps && after > boxCH+eps) && !(f.autoH < boxCH-eps && after < boxCH-eps) {
+			rt.animating = true
+		}
+	}
 }
 
 // glideToEnd moves the rows of a list following its end with a
