@@ -110,6 +110,11 @@ func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], 
 	t := &treeModel[T, K]{c: c, l: l, key: key, children: children, indent: treeIndent,
 		expanded: NewSignalFunc(NewSet[K](), func(a, b *Set[K]) bool { return a == b }).OwnedWrite()}
 	l.v.role = RoleTreeItem
+	// A row is its item's at its depth: where the item is among its
+	// siblings, which a reorder changes, is only what placed tells
+	// assistive technology, so the row stays.
+	same := sameItem[T]()
+	l.v.same = func(a, b treeEntry[T]) bool { return a.depth == b.depth && a.kids == b.kids && same(a.item, b.item) }
 	l.v.placed = func(r *vrow[treeEntry[T], K]) {
 		x := e.x(r.node)
 		x.posInSet, x.setSize, x.level = int(r.item.pos)+1, int(r.item.size), int(r.item.depth)+1

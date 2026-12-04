@@ -199,6 +199,9 @@ type virtual[T any, K comparable] struct {
 	// as a table pins its frozen cells; dropped of a row that went.
 	laidRow func(r *vrow[T, K])
 	dropped func(r *vrow[T, K])
+	// swept, when set, is told once a layout dropped the rows that went,
+	// as GridView drops then the cells no row took.
+	swept func()
 	// end calls EndReached as the user's scrolling brings the rows in
 	// view near the end.
 	end *endReach
@@ -519,11 +522,16 @@ func (v *virtual[T, K]) row(i int) *vrow[T, K] {
 		v.drop(r)
 		r = nil
 	}
+	// kept from items before: what placed tells may have changed with
+	// them, as where a tree's item is among its siblings.
+	kept := false
 	if r == nil {
 		r = v.make(i, k, it)
+	} else {
+		kept = r.made != v.gen
 	}
 	r.item, r.made = it, v.gen
-	if r.i != i || r.of != v.n {
+	if r.i != i || r.of != v.n || kept && v.placed != nil {
 		if r.i != i && r.idx != nil {
 			r.idx.Set(i)
 		}
@@ -952,6 +960,9 @@ func (v *virtual[T, K]) layout(full bool) {
 			continue
 		}
 		v.order = append(v.order, row)
+	}
+	if v.swept != nil {
+		v.swept()
 	}
 	// In the order of their items, for Tab and assistive technology.
 	slices.SortFunc(v.order, func(a, b *vrow[T, K]) int { return a.i - b.i })
