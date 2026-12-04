@@ -457,6 +457,9 @@ func (e *engine) retire(id nodeID) {
 		// What follows the focus hears it went nowhere in the next frame
 		// (focusGone), not as what holds it is being taken apart.
 		e.focused, e.focusLost = 0, true
+		if f, ok := e.focusSig.(*reactive.Signal[nodeID]); ok {
+			e.handle(func() { f.Set(0) })
+		}
 		e.mark(e.root, dirtyAccess)
 		e.wake()
 	}

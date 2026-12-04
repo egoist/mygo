@@ -765,6 +765,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		}
 	}
 	e.mark(e.root, dirtyAccess)
+	if f, ok := e.focusSig.(*reactive.Signal[nodeID]); ok {
+		e.handle(func() { f.Set(id) })
+	}
 	if e.tips != nil {
 		e.tips.update()
 	}

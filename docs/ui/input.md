@@ -120,7 +120,9 @@ scrolls enclosing scroll containers just enough to reveal the element.
 
 - `el.Focus()` moves keyboard focus to `el`.
 - `el.Focused()` reports whether `el` currently has focus; `el.FocusWithin()`
-  reports whether `el` or a descendant has focus.
+  reports whether `el` or a descendant has focus. Both read as signals do, so a
+  style function, `Dynamic` or `Watch` that calls them runs again as the focus
+  moves.
 - `el.OnFocus(func(in bool))` runs when `el` gains or loses focus.
 - `el.Disabled(v)` removes the element from focus and input while `v` is
   true.

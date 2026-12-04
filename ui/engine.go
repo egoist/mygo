@@ -68,8 +68,9 @@ type engine struct {
 	}
 	// activeSig, hiddenSig and regionSig are the signals of
 	// Context.WindowActive, WindowHidden and Region, nil until a view
-	// asks (windowstate.go).
-	activeSig, hiddenSig, regionSig any
+	// asks (windowstate.go); focusSig, a *Signal[nodeID], is the focus
+	// Element.Focused and FocusWithin read (hooks.go).
+	activeSig, hiddenSig, regionSig, focusSig any
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool

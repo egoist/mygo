@@ -192,26 +192,39 @@ func (e *engine) command(name string, run bool) bool {
 	return took
 }
 
-// Focused reports whether the element has the keyboard focus.
+// Focused reports whether the element has the keyboard focus. It is read
+// as a signal is: a Style function, Dynamic or Watch that asks runs again
+// as the focus moves.
 func (el Element) Focused() bool {
 	id := el.node()
-	return id != 0 && el.c.e.focused == id
+	return id != 0 && el.c.e.focusNow() == id
 }
 
 // FocusWithin reports whether the element or one inside it has the
-// keyboard focus.
+// keyboard focus, read as a signal is, as Focused is.
 func (el Element) FocusWithin() bool {
 	id := el.node()
 	if id == 0 {
 		return false
 	}
 	e := el.c.e
-	for f := e.focused; f != 0; f = e.n(f).parent {
+	for f := e.focusNow(); f != 0; f = e.n(f).parent {
 		if f == id {
 			return true
 		}
 	}
 	return false
+}
+
+// focusNow returns the element with the focus, read as a signal is: what
+// reads it runs again as the focus moves.
+func (e *engine) focusNow() nodeID {
+	f, ok := e.focusSig.(*reactive.Signal[nodeID])
+	if !ok {
+		f = reactive.NewSignal(e.focused)
+		e.focusSig = f
+	}
+	return f.Get()
 }
 
 // Clipboard is the system's clipboard, for widgets that copy and paste
