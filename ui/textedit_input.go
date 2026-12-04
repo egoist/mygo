@@ -785,6 +785,8 @@ func (ed *textEdit) menuAt(p Point, keys bool) {
 	if keys {
 		return
 	}
+	// Where the input shows p, posed, in the box the layout gave it.
+	p = e.unpose(ed.id, p)
 	r := e.absRect(ed.id)
 	l, t, _, _ := e.style(ed.id).edges()
 	ed.relayout()

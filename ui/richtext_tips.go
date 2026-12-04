@@ -40,6 +40,6 @@ func (tn *textNode) linkTip(k int) (string, func(tip Element), Rect) {
 		start = tn.ends[k-1]
 	}
 	lay, l, top := tn.layout()
-	box := linkBox(lay, tn.e.absRect(tn.id), l, top, start, tn.ends[k], true)
+	box := tn.shownLinkBox(k, linkBox(lay, tn.e.absRect(tn.id), l, top, start, tn.ends[k], true))
 	return s, tn.tipLook(k), box
 }

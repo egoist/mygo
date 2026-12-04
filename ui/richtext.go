@@ -668,6 +668,7 @@ func (tn *textNode) menuAt(p Point, keys bool) {
 	if keys {
 		return
 	}
+	p = e.unpose(tn.id, p) // where the text shows p, posed, in its box
 	r := e.absRect(tn.id)
 	i := tn.indexAt(p.X-r.X, p.Y-r.Y)
 	if a, b := tn.sel(); i < a || i > b || a == b {

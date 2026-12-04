@@ -179,8 +179,8 @@ func (tn *textNode) takeMenus() {
 		case keys && e.focused == id:
 			k = tn.fl
 		case !keys:
-			r := e.absRect(id)
-			k = tn.linkAt(p.X-r.X, p.Y-r.Y)
+			q, r := e.unpose(id, p), e.absRect(id)
+			k = tn.linkAt(q.X-r.X, q.Y-r.Y)
 		}
 		if k >= 0 && k < len(tn.runs) && tn.runs[k] != 0 {
 			if rx := e.ext[tn.runs[k]]; rx != nil && rx.run != nil && rx.run.menu != nil && rx.run.menu(p, keys) {

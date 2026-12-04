@@ -13,6 +13,14 @@ property animates neither Position nor Size (docs/ui/migration.md).
 The fix of Fly, which most of the Match tests found, is its own PR,
 #2837, named on their lines.
 
+Found after the port (#2838's "Seen elsewhere") and fixed with tests of
+their own: a posed text input's and Selectable text's context menu put
+the caret by the press's distance from the layout box, a posed
+RichText's run menus looked for the run there too, and assistive
+technology and tooltips found its links there
+(TestTransformedTextInputMenuAt, TestTransformedTextMenuAt,
+TestTransformedRichTextLinkBoxes in ui/transform_menu_test.go).
+
 - TestMagicMoveScene (ui/match_bench_test.go): regression fixed → TestMagicMoveScene (ui/match_test.go, in #2837): Fly did not lift elements over the window nor have the other go with them
 - TestFlyFromTransformedElements (ui/match_test.go): regression fixed → TestFlyFromTransformedElements (ui/match_test.go, in #2837): a flying element did not come from the other's pose under the poses around it
 - TestFlyInItsLayer (ui/match_test.go): regression fixed → TestFlyInItsLayer (ui/match_test.go, in #2837): a flying element painted in its ancestors' clips rather than over its layer (overlay or window)
