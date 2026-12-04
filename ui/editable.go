@@ -98,9 +98,19 @@ func EditableText(value *Signal[string]) Element {
 	if host != nil {
 		reactive.OnCleanup(host.addEditor(row, &rowEditor{start: start, text: id}))
 	} else {
+		// editPress is a double click's second press, which edits: the
+		// card hears none of it.
+		editPress := false
 		el.OnPointer(func(ev PointerEvent) {
 			if ev.Kind == PointerPress && ev.Button == 0 && ev.Clicks == 2 {
+				editPress = true
 				start()
+				return
+			}
+			if editPress {
+				if ev.Kind == PointerRelease || ev.Kind == PointerCancel {
+					editPress = false
+				}
 				return
 			}
 			// A click goes on to a card around it that takes clicks.

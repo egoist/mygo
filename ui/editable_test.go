@@ -179,6 +179,47 @@ func TestEditableTextPassesClicks(t *testing.T) {
 	}
 }
 
+// Outside a list, an EditableText leaves a click to the element around it
+// that takes clicks, as a card choosing what it names, while it takes the
+// focus, for Enter to edit it, and a double click edits it, its first
+// click the card's.
+func TestEditableTextLeavesClicksToItsContainer(t *testing.T) {
+	name := NewSignal("Notes")
+	clicks := 0
+	tt := NewTester(func() {
+		Column().Style(Style{Padding: style.Pad(12), Align: style.Start}).OnClick(func() { clicks++ }).Children(func() {
+			EditableText(name)
+			Text("3 files")
+		})
+	}, 400, 300)
+	tt.Click("3 files")
+	if clicks != 1 {
+		t.Fatalf("a click on the card's other text: the card heard %d clicks, want 1", clicks)
+	}
+	tt.Advance(time.Second)
+	tt.Click("Notes")
+	if clicks != 2 {
+		t.Fatalf("a click on the name: the card heard %d clicks, want 2", clicks)
+	}
+	tt.Key(0, KeyEnter)
+	tt.Key(Cmd, KeyA)
+	tt.Type("Plan")
+	tt.Key(0, KeyEnter)
+	if name.Peek() != "Plan" {
+		t.Fatalf("a click on the name, then Enter: the name is %q, want it edited", name.Peek())
+	}
+	tt.Advance(time.Second)
+	r := textBox(tt, "Plan")
+	tt.ClickCount(Point{r.X + 5, r.Y + 5}, 1)
+	tt.ClickCount(Point{r.X + 5, r.Y + 5}, 2)
+	tt.Key(Cmd, KeyA)
+	tt.Type("Ideas")
+	tt.Key(0, KeyEnter)
+	if name.Peek() != "Ideas" || clicks != 3 {
+		t.Errorf("a double click on the name: the name is %q, the card heard %d clicks; want it edited, and the first click the card's", name.Peek(), clicks)
+	}
+}
+
 // With nothing around it that takes clicks, an EditableText keeps its own
 // click.
 func TestEditableTextKeepsItsClickAlone(t *testing.T) {
