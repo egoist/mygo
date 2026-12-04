@@ -671,6 +671,10 @@ func (e *engine) close() {
 	}
 	e.closing = false
 	e.closed = true
+	if d, ok := e.gesture.(*dragger); ok {
+		// A drag the window started is given up with it.
+		d.escape()
+	}
 	if e.owner != nil {
 		e.owner.Dispose()
 	}

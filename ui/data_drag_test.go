@@ -135,6 +135,27 @@ func TestNativeDragCancellationAndSourceRemoval(t *testing.T) {
 	}
 }
 
+// Closing the window gives its system's drag up, once.
+func TestNativeDragCloseCancels(t *testing.T) {
+	var results []transfer.Result
+	tt := NewTester(func() {
+		Box().Style(Style{Width: style.Px(80), Height: style.Px(40)}).
+			DragData(transfer.TextData("draft"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+	}, 200, 200)
+	tcBeginDataDrag(tt)
+	if tt.DataDrag() == nil {
+		t.Fatal("no drag of data")
+	}
+	tt.e.close()
+	if len(results) != 1 || !results[0].Canceled || tt.DataDrag() != nil {
+		t.Fatalf("closing the window: results %+v", results)
+	}
+	tt.e.close()
+	if len(results) != 1 {
+		t.Fatalf("closing twice: results %+v", results)
+	}
+}
+
 // A value dragged as data too in its own window comes back as the
 // system's drag over it: near an edge of a scroll container the container
 // scrolls a step a frame while the pointer stands still, the target under
