@@ -48,7 +48,7 @@ ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
 列表是 Tab 的一站。
 
 - `Select(sel)` 允许通过单击，或在具有焦点时按 Up、Down、Home 和 End（macOS 以外还有 Page Up 和 Page Down，在 macOS 上它们只滚动）选择一行。`sel` 是保存所选键的 `*ui.Signal[K]`；设置一个没有条目对应的键，则不选择任何行。
-- `SelectMany(set)` 允许用户选择多行，按键存入 `*ui.Set[K]`（由 `ui.NewSet` 创建）。单击选择一行，Cmd 单击（Linux 和 Windows 上为 Ctrl 单击）切换一行，Shift 单击或 Shift 加方向键扩展选择，Cmd+A 选择全部。在 Linux 和 Windows 上，Ctrl 加方向键移动而不选择，Ctrl+Space 切换所在的行。同时设置了 `Select` 时，`sel` 保存锚点/前导键。
+- `SelectMany(set)` 允许用户选择多行，按键存入 `*ui.Set[K]`（由 `ui.NewSet` 创建）。单击选择一行，Cmd 单击（Linux 和 Windows 上为 Ctrl 单击）切换一行，Shift 单击或 Shift 加方向键扩展选择，Cmd+A 选择全部。在 Linux 和 Windows 上，Ctrl 加方向键移动而不选择，Ctrl+Space 切换所在的行。同时设置了 `Select` 时，`sel` 保存锚点/前导键。`list.ExtendTo(i)` 像 Shift 单击第 `i` 行那样，选择从 Shift 扩展起点到该行的所有行，供应用自己的按键使用。
 - `OnActivate(fn)` 在双击或对选中行按 Enter 时运行 `fn(item)`。
 - `RowLabel(fn)` 为辅助技术命名条目，并在列表具有焦点时启用键入选择。
 - `DragSelect()` 配合 `SelectMany`，让在行上拖动来选择它们：从按下的行到指针下的行，再加上开始时按住 Cmd（Linux 和 Windows 上为 Ctrl）的情况下已选中的行。拖动停在列表顶部或底部附近，或越过它们时，列表会滚动。`list.DragSelecting()` 报告是否正在拖动选择，以便把跟随选择的工作推迟到拖动结束。

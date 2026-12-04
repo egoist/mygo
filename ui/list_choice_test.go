@@ -198,6 +198,26 @@ func TestListChoiceAtTheEnds(t *testing.T) {
 	}
 }
 
+// ExtendTo chooses from the row Shift extends from, as Shift-click does,
+// for an app's own keys.
+func TestExtendToFromPivot(t *testing.T) {
+	set := NewSet[int]()
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(10), self, textRow).RowHeight(20).SelectMany(set)
+	}, 300, 400)
+	tt.Click("Row 2")
+	l.ExtendTo(6)
+	tt.Frame()
+	if got := chosenKeys(set); !slices.Equal(got, []int{2, 3, 4, 5, 6}) {
+		t.Fatalf("ExtendTo(6) from row 2: chose %v", got)
+	}
+	tt.Key(Shift, KeyUp)
+	if got := chosenKeys(set); !slices.Equal(got, []int{2, 3, 4, 5}) {
+		t.Fatalf("then Shift+Up: chose %v", got)
+	}
+}
+
 // Shift extends from the row clicked last, though the app's bindings run
 // on every change of the choice.
 func TestPivotKeptAcrossRebuilds(t *testing.T) {

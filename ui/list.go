@@ -425,6 +425,17 @@ func (l *ListElement[T, K]) MenuKeepsSelection() *ListElement[T, K] {
 	return l
 }
 
+// ExtendTo chooses the rows from the one Shift extends from to row i, as
+// a Shift-click on it does, and makes it the row the keys move from: for
+// keys of the app's own, as one that extends the choice to the last row.
+// It does nothing without SelectMany.
+func (l *ListElement[T, K]) ExtendTo(i int) {
+	if !l.Valid() || l.ch.set == nil || i < 0 || i >= l.ch.count() || l.v.header != nil && l.v.header(i) {
+		return
+	}
+	l.ch.extend(i, false)
+}
+
 // OnActivate runs fn with the item of a row double clicked, or chosen
 // when Enter is pressed.
 func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {

@@ -74,6 +74,8 @@ A list is one stop of Tab.
   the arrows extends the selection, and Cmd+A chooses all. On Linux and
   Windows, Ctrl with the arrows moves without choosing and Ctrl+Space toggles
   the row there. With `Select` set too, `sel` holds the anchor/lead key.
+  `list.ExtendTo(i)` chooses the rows from the one Shift extends from to
+  row `i`, as a Shift-click on it does, for keys of the app's own.
 - `OnActivate(fn)` runs `fn(item)` on a double click or when Enter is pressed
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
