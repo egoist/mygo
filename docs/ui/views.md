@@ -268,7 +268,29 @@ ui.Dynamic(func() {
 ```
 
 Keep a `Dynamic` small: everything it made goes and is made again on
-each change.
+each change. *Every* signal its function reads is such a change, the
+ones read only to make the elements inside too: a window's size read for
+an `Enter` pose remakes the whole part on each resize, and what showed
+plays its `Exit` beside the new copy. Read such values in bindings
+(`.Style(func() ui.Style {...})`, `ui.Text(sig)`), or use
+`ui.DynamicOn`, which follows only a key and makes its elements anew when
+that changes:
+
+```go
+ui.DynamicOn(page.Get, func(p Page) {
+	size := ui.Current().Size().Peek() // read once, remakes nothing
+	switch p {
+	case Home:
+		homeView(size)
+	case Settings:
+		settingsView(size)
+	}
+})
+```
+
+Its function runs as a view's body does: a signal it reads with `Get`
+is reported as read untracked in development, as it never makes the
+elements anew. Read it with `Peek`, or bind it.
 
 ## Events and handlers
 

@@ -245,6 +245,42 @@ func TestDynamicKeysOnce(t *testing.T) {
 	}
 }
 
+// DynamicOn makes its elements anew only when its key changes: a signal
+// read to make them (as a window's size for an Enter pose) remakes
+// nothing, and is reported as read untracked.
+func TestDynamicOn(t *testing.T) {
+	page := NewSignal("a")
+	width := NewSignal(100)
+	runs := 0
+	tt := NewTester(func() {
+		DynamicOn(page.Get, func(p string) {
+			runs++
+			Textf("%s %d", p, width.Get())
+		})
+	}, 200, 200)
+	if runs != 1 || !tt.HasText("a 100") {
+		t.Fatalf("%d runs, texts %q", runs, tt.Texts())
+	}
+	if len(tt.Untracked()) == 0 {
+		t.Error("the read of width in fn was not reported as untracked")
+	}
+	width.Set(200)
+	tt.Frame()
+	if runs != 1 {
+		t.Errorf("%d runs after a signal fn read changed, want 1", runs)
+	}
+	page.Set("a")
+	tt.Frame()
+	if runs != 1 {
+		t.Errorf("%d runs after the key was set to what it was, want 1", runs)
+	}
+	page.Set("b")
+	tt.Frame()
+	if runs != 2 || !slices.Equal(tt.Texts(), []string{"b 200"}) {
+		t.Errorf("%d runs, texts %q after the key changed", runs, tt.Texts())
+	}
+}
+
 func TestClickAndDisabled(t *testing.T) {
 	clicks := 0
 	off := NewSignal(false)

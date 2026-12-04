@@ -80,7 +80,8 @@ last as long as the window. Nothing runs again for every frame.
   a view runs once. `ui.Show(cond, then, otherwise)` shows one branch or
   the other as `cond` changes, `ui.For(items, key, row)` makes a row per
   item and keeps rows by their keys, and `ui.Dynamic(fn)` runs plain Go
-  again when what it read changes.
+  again when what it read changes (`ui.DynamicOn(key, fn)` when only a
+  key should).
 - **Looks are one value.** `ui.Style` holds every visual field; their
   values are in package `style`, imported as `s`: `ui.Style{Width: s.Fill,
   Padding: s.Pad(16), Background: s.Palette.Surface}`. A style is shared

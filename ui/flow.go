@@ -100,80 +100,139 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 // plain if and for over signals than with Show and For. A run that reads
 // an Async not ready, or panics, makes nothing: what the last run made
 // stays until a run goes through.
+//
+// Every signal fn reads makes it run again, those read only to make the
+// elements inside too (a window's size for an Enter pose): each change
+// makes them all anew, and what showed plays its Exit. Read such values
+// in bindings (Style with a func, Text with a signal), or follow only
+// what decides what to show with DynamicOn.
 func Dynamic(fn func()) {
+	d := newDynamic(true)
+	reactive.NewEffect(func() { d.run(fn) })
+}
+
+// DynamicOn makes elements with fn given what key returns, and makes them
+// anew only when that changes: key is tracked, fn is not, as a view's
+// body. It is Dynamic for when what fn reads to make the elements, a
+// window's size for an Enter pose or a value shown once, must not remake
+// them; such reads made in fn are reported as untracked in development,
+// as in any body: Peek them, or bind them.
+//
+//	ui.DynamicOn(page.Get, func(p Page) {
+//		switch p {
+//		case Home:
+//			homeView()
+//		case Settings:
+//			settingsView()
+//		}
+//	})
+func DynamicOn[K comparable](key func() K, fn func(K)) {
+	d := newDynamic(false)
+	m := reactive.NewMemo(key)
+	reactive.NewEffect(func() {
+		k := m.Get()
+		d.run(func() { fn(k) })
+	})
+}
+
+// dynamic is what Dynamic and DynamicOn make into: their group, and the
+// owner of what shows.
+type dynamic struct {
+	c       *Context
+	id      nodeID
+	shown   *reactive.Owner
+	tracked bool
+}
+
+// newDynamic makes a Dynamic's group where the view is, tracking what its
+// function reads or, for DynamicOn, not.
+func newDynamic(tracked bool) *dynamic {
 	c := here()
-	id := c.group()
-	e := c.e
-	var shown *reactive.Owner
+	d := &dynamic{c: c, id: c.group(), tracked: tracked}
 	reactive.OnCleanup(func() {
-		if shown != nil {
-			shown.Dispose()
+		if d.shown != nil {
+			d.shown.Dispose()
 		}
 	})
-	reactive.NewEffect(func() {
-		// Made in an owner of its own, kept only once fn ran through: the
-		// first run in place, the next aside, in a group of their own,
-		// while what showed stays until then.
-		o := reactive.NewRoot()
-		g := id
-		if shown != nil {
-			g = e.alloc(kindGroup)
-			e.stats.Made-- // scaffolding, not an element
-			e.insert(id, g, 0)
-		}
-		done := false
-		defer func() {
-			if !done {
-				untracked(func() {
-					o.Dispose()
-					if g != id {
-						e.remove(g)
-					} else {
-						for k := e.n(id).first; k != 0; {
-							next := e.n(k).next
-							e.remove(k)
-							k = next
-						}
+	return d
+}
+
+// enter runs fn in o: tracked by the effect running, for Dynamic, or as a
+// view's body, for DynamicOn.
+func (d *dynamic) enter(o *reactive.Owner, fn func()) {
+	if d.tracked {
+		o.Within(fn)
+	} else {
+		o.Run(fn)
+	}
+}
+
+// run makes the elements with fn, in place of those shown.
+func (d *dynamic) run(fn func()) {
+	c, id := d.c, d.id
+	e := c.e
+	// Made in an owner of its own, kept only once fn ran through: the
+	// first run in place, the next aside, in a group of their own,
+	// while what showed stays until then.
+	o := reactive.NewRoot()
+	g := id
+	if d.shown != nil {
+		g = e.alloc(kindGroup)
+		e.stats.Made-- // scaffolding, not an element
+		e.insert(id, g, 0)
+	}
+	done := false
+	defer func() {
+		if !done {
+			untracked(func() {
+				o.Dispose()
+				if g != id {
+					e.remove(g)
+				} else {
+					for k := e.n(id).first; k != 0; {
+						next := e.n(k).next
+						e.remove(k)
+						k = next
 					}
-				})
-			}
-		}()
-		if g == id {
-			o.Within(func() { c.in(id, 0, fn) })
-		} else {
-			r, b := e.replacing, e.building
-			e.replacing, e.building = id, g
-			func() {
-				defer func() { e.replacing, e.building = r, b }()
-				o.Within(func() { c.in(g, 0, fn) })
-			}()
-		}
-		done = true
-		untracked(func() {
-			if shown != nil {
-				shown.Dispose()
-			}
-			shown = o
-			if g == id {
-				return
-			}
-			// What showed goes, after its Exit if it has one, and what
-			// fn made takes its place.
-			for k := e.n(id).first; k != 0; {
-				next := e.n(k).next
-				if k != g && e.n(k).flags&flagExiting == 0 {
-					e.depart(k)
 				}
-				k = next
+			})
+		}
+	}()
+	if g == id {
+		d.enter(o, func() { c.in(id, 0, fn) })
+	} else {
+		r, b := e.replacing, e.building
+		e.replacing, e.building = id, g
+		func() {
+			defer func() { e.replacing, e.building = r, b }()
+			d.enter(o, func() { c.in(g, 0, fn) })
+		}()
+	}
+	done = true
+	untracked(func() {
+		if d.shown != nil {
+			d.shown.Dispose()
+		}
+		d.shown = o
+		if g == id {
+			return
+		}
+		// What showed goes, after its Exit if it has one, and what
+		// fn made takes its place.
+		for k := e.n(id).first; k != 0; {
+			next := e.n(k).next
+			if k != g && e.n(k).flags&flagExiting == 0 {
+				e.depart(k)
 			}
-			for k := e.n(g).first; k != 0; {
-				next := e.n(k).next
-				e.unlink(k)
-				e.insert(id, k, 0)
-				k = next
-			}
-			e.remove(g)
-		})
+			k = next
+		}
+		for k := e.n(g).first; k != 0; {
+			next := e.n(k).next
+			e.unlink(k)
+			e.insert(id, k, 0)
+			k = next
+		}
+		e.remove(g)
 	})
 }
 

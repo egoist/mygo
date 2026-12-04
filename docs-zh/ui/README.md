@@ -55,7 +55,7 @@ func main() {
 
 - **状态是信号。** `ui.NewSignal(0)` 保存一个值；`Get` 读取它，`Set` 和 `Update` 修改它。`ui.NewMemo` 从其他值派生出一个值，并保留它，直到那些值变化。
 - **属性会绑定。** 属性接受一个值，或者一个信号、一个 memo、一个返回值的函数：`ui.Text("Hi")` 永远不变，`ui.Text(name)` 跟随信号 `name`，`Disabled(func() bool { return n.Get() == 0 })` 跟随 `n`。信号变化时，只有读取它的属性会重新运行，也只有它们改变的部分会重新布局和绘制。`ui.Textf("%d items", count)` 跟随其参数中的信号。
-- **会变化的结构也是元素。** 视图中普通的 `if` 或 `for` 只运行一次。`ui.Show(cond, then, otherwise)` 随 `cond` 的变化显示一个分支或另一个分支，`ui.For(items, key, row)` 为每一项创建一行，并按键保留各行，`ui.Dynamic(fn)` 在它读取的内容变化时重新运行普通 Go 代码。
+- **会变化的结构也是元素。** 视图中普通的 `if` 或 `for` 只运行一次。`ui.Show(cond, then, otherwise)` 随 `cond` 的变化显示一个分支或另一个分支，`ui.For(items, key, row)` 为每一项创建一行，并按键保留各行，`ui.Dynamic(fn)` 在它读取的内容变化时重新运行普通 Go 代码（只应由一个键决定时用 `ui.DynamicOn(key, fn)`）。
 - **外观是一个值。** `ui.Style` 包含所有视觉字段；字段的值在 `style` 包中，导入为 `s`：`ui.Style{Width: s.Fill, Padding: s.Pad(16), Background: s.Palette.Surface}`。一个样式可以在元素之间共享，用 `With` 合并，并以数据的形式写出它的各个状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）。
 - **事件是处理器。** `OnClick`、`OnKey`、`OnSubmit` 和 `ui.Shortcut` 在帧与帧之间运行，并修改信号。编辑某个值的控件接受该值的信号：`ui.TextInput(draft)`、`ui.Checkbox(done, "Done")`。
 - **窗口的服务**（主题、时钟、剪贴板、toast）是 `*ui.Context` 的方法；在创建视图期间和处理器运行期间，`ui.Current()` 返回这个 `*ui.Context`。

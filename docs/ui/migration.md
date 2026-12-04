@@ -1254,7 +1254,11 @@ state-dependent branches and loops with:
   keys stay mounted and move in place; put mutable per-row fields in
   signals of their own so edits update only the affected property).
 - `ui.Dynamic(func() { ... })` when plain Go `if`/`switch`/`for` is
-  clearer; keep it small, because its whole subtree remounts on change.
+  clearer; keep it small, because its whole subtree remounts on change,
+  and every signal it reads is a change, even one read only to build a
+  child (a window's size for an `Enter` pose). Use
+  `ui.DynamicOn(key, func(k K) { ... })` to remount only when `key`
+  changes.
 - `ui.List`, `ui.Table`, `ui.Tree` and `ui.GridView` for long virtualized
   collections.
 

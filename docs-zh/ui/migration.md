@@ -870,7 +870,7 @@ ui.Spans(tokens)
 
 - `ui.Show(cond, then, otherwise...)`，用于条件子树。
 - `ui.For(items, key, row)`，用于带键的集合（键未变的行保持挂载并就地移动；把每行中可变的字段放进各自的信号，这样编辑只更新受影响的属性）。
-- `ui.Dynamic(func() { ... })`，在普通 Go 的 `if`/`switch`/`for` 更清楚时使用；让它保持小巧，因为变化时它的整棵子树都会重新挂载。
+- `ui.Dynamic(func() { ... })`，在普通 Go 的 `if`/`switch`/`for` 更清楚时使用；让它保持小巧，因为变化时它的整棵子树都会重新挂载，而它读取的每个信号都算作变化，即使只是为了构建子元素而读取（例如为 `Enter` 姿态读取窗口大小）。用 `ui.DynamicOn(key, func(k K) { ... })` 只在 `key` 变化时重新挂载。
 - `ui.List`、`ui.Table`、`ui.Tree` 和 `ui.GridView`，用于很长的虚拟化集合。
 
 ### 4. 把链式样式转换为 `ui.Style` 和 `style` 包

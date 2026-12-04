@@ -23,7 +23,8 @@
 | `ui.Text(sig)`、`ui.Textf("%d", sig)`、`.Disabled(fn)`、`.Style(fn)` | 1 | 只运行这个绑定；先比较结果再标脏 |
 | `ui.NewSelector(sig)` / `ui.NewSet` | 每行 1 个 | 只唤醒成员关系变化的 2 行 |
 | `ui.For(items, key, row)` | 整个列表 1 个 | 保留或移动未变化的键；只挂载新键 |
-| `ui.Dynamic(fn)` | 1 | 拆除并重建 `fn` 中的一切，应保持精简 |
+| `ui.Dynamic(fn)` | 1 | `fn` 读取的任一信号变化时拆除并重建 `fn` 中的一切，应保持精简 |
+| `ui.DynamicOn(key, fn)` | 1 | 仅在 `key` 的值变化时重建 `fn` 中的一切 |
 
 对于长集合，使用虚拟化的控件（`ui.List`、`ui.Table`、`ui.Tree`、`ui.GridView`），它们只挂载视口中的行，而不是一开始就挂载所有条目。
 

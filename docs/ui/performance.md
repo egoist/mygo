@@ -38,7 +38,8 @@ the signals it read on its last run:
 | `ui.Text(sig)`, `ui.Textf("%d", sig)`, `.Disabled(fn)`, `.Style(fn)` | 1 | Runs only that binding; compares result before dirtying |
 | `ui.NewSelector(sig)` / `ui.NewSet` | 1 per row | Wakes only the 2 rows whose membership changed |
 | `ui.For(items, key, row)` | 1 for the list | Keeps/moves unchanged keys; mounts only new keys |
-| `ui.Dynamic(fn)` | 1 | Tears down and remakes everything inside `fn` — keep small |
+| `ui.Dynamic(fn)` | 1 | Tears down and remakes everything inside `fn` on any signal `fn` read — keep small |
+| `ui.DynamicOn(key, fn)` | 1 | Remakes everything inside `fn` only when `key`'s value changes |
 
 For long collections, use virtualized widgets (`ui.List`, `ui.Table`,
 `ui.Tree`, `ui.GridView`), which mount only the rows in view instead of

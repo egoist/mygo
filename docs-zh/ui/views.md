@@ -212,7 +212,21 @@ ui.Dynamic(func() {
 })
 ```
 
-让 `Dynamic` 保持精简：每次变化时，它创建的一切都会被移除并重新创建。
+让 `Dynamic` 保持精简：每次变化时，它创建的一切都会被移除并重新创建。它的函数读取的*每个*信号都算作变化，包括只为创建内部元素而读取的信号：为 `Enter` 姿态读取窗口大小，会在每次调整窗口大小时重建整个部分，而原先显示的内容会在新副本旁播放它的 `Exit`。在绑定中读取这类值（`.Style(func() ui.Style {...})`、`ui.Text(sig)`），或者使用 `ui.DynamicOn`，它只跟随一个键，并在键变化时重新创建其元素：
+
+```go
+ui.DynamicOn(page.Get, func(p Page) {
+	size := ui.Current().Size().Peek() // read once, remakes nothing
+	switch p {
+	case Home:
+		homeView(size)
+	case Settings:
+		settingsView(size)
+	}
+})
+```
+
+它的函数像视图主体一样运行：在开发构建中，它用 `Get` 读取的信号会被报告为未跟踪的读取，因为这种读取永远不会重新创建元素。用 `Peek` 读取它，或者绑定它。
 
 ## 事件和处理器
 
