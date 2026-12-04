@@ -359,6 +359,7 @@ func (tn *textNode) spanStyle(k int) Style {
 	if a, ok := runFade(&st); ok {
 		st.TextColor = fadeColor(st.TextColor, a)
 		st.Background = fadeColor(st.Background, a)
+		st.TextBackground = fadeColor(st.TextBackground, a)
 		st.DecorationColor = fadeColor(st.DecorationColor, a)
 		st.TextShadow.color = fadeColor(st.TextShadow.color, a)
 		st.TextStroke.color = fadeColor(st.TextStroke.color, a)

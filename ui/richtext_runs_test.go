@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -239,5 +240,53 @@ func TestInlineRadiusPadding(t *testing.T) {
 	}
 	if isYellow(x0, top) {
 		t.Errorf("the background's top-left corner at %d,%d is filled: not rounded", x0, top)
+	}
+}
+
+// A run's TextBackground fills behind its words on each line they wrap
+// to, as a marker pen, the way pre-1.0's inline text painted its own and
+// a Text alone fills its lines; the words around it stay clear, and it
+// fades with the run (Invisible).
+func TestRunTextBackground(t *testing.T) {
+	yellow := style.RGB(255, 240, 0)
+	look := NewSignal(Style{TextBackground: yellow})
+	tt := NewTester(func() {
+		Column().Style(Style{Background: style.RGB(255, 255, 255), Padding: style.Pad(10), Align: style.Start}).Children(func() {
+			RichText(func() {
+				Text("Plain words before ")
+				Text("the marked words that wrap onto the lines after").Style(look.Get)
+				Text(" and after.")
+			}).Label("para").Style(Style{FontSize: 16, Width: 160})
+		})
+	}, 400, 300)
+	want := runBoxes(t, tt, "para", 1)
+	if len(want) < 2 {
+		t.Fatalf("the run takes %d lines, want it wrapped", len(want))
+	}
+	got := fillsIn(tt, yellow)
+	if len(got) != len(want) {
+		t.Fatalf("%d fills behind the run, want one on each of its %d lines: %v", len(got), len(want), got)
+	}
+	for i, op := range got {
+		w := want[i]
+		if d := max(abs32(op.Rect.X-w.X), abs32(op.Rect.Y-w.Y), abs32(op.Rect.W-w.W), abs32(op.Rect.H-w.H)); d > 1 {
+			t.Errorf("fill %d at %v,%v %v×%v, the run's words at %v", i, op.Rect.X, op.Rect.Y, op.Rect.W, op.Rect.H, w)
+		}
+	}
+	// Painted: the middle of its first line is yellow, the words before
+	// it are not.
+	img := tt.Image()
+	marked := func(c color.RGBA) bool { return c.R == 255 && c.G == 240 && c.B == 0 }
+	if c := img.RGBAAt(int(want[0].X+want[0].W/2), int(want[0].Y+1)); !marked(c) {
+		t.Errorf("behind the run's first line is %v", c)
+	}
+	before := runBoxes(t, tt, "para", 0)[0]
+	if c := img.RGBAAt(int(before.X+before.W/2), int(before.Y+1)); marked(c) {
+		t.Errorf("behind the words before the run is %v", c)
+	}
+	look.Set(Style{TextBackground: yellow, Invisible: true})
+	tt.Frame()
+	if c := tt.Image().RGBAAt(int(want[0].X+want[0].W/2), int(want[0].Y+1)); marked(c) {
+		t.Errorf("an invisible run's background shows: %v", c)
 	}
 }

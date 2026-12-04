@@ -279,12 +279,18 @@ func (st *Style) padded() bool {
 
 // paintBackgrounds fills behind the runs that have a background: their
 // lines, or, padded or rounded, a box around their glyphs, on each line
-// they take.
+// they take. A run's TextBackground fills its lines under it, as a
+// Text's fills its own.
 func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 	start := 0
 	hugging := false
 	for k := range tn.spans {
 		st := tn.spanStyle(k)
+		if st.TextBackground.IsSet() {
+			for _, r := range l.Selection(start, tn.ends[k]) {
+				p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, st.TextBackground, 0)
+			}
+		}
 		if st.Background.IsSet() {
 			if tn.hugs(k, &st) {
 				hugging = true

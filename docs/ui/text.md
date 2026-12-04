@@ -231,6 +231,9 @@ A run's `Style` also takes what only a run of words has:
 - `BaselineShift` raises it above the baseline, or lowers it when
   negative, for superscripts and subscripts with a smaller `FontSize`.
   The line makes room for it, and its underline goes with it.
+- `TextBackground` fills behind its words on each line they wrap to, a
+  marker pen's highlight, as a `Text` alone fills its lines; it goes
+  under the run's `Background`.
 - `WavyUnderline`, `DottedUnderline`, `DecorationColor`, `TextShadow`,
   `TextStroke` and the other text properties of [Style](#style), on the
   run alone.
