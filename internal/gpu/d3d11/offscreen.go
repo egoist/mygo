@@ -115,14 +115,14 @@ func NewOffscreen(w, h int) (*Offscreen, error) {
 // it is done.
 func (o *Offscreen) Render(s *scene.Scene) (time.Duration, error) {
 	ctx := o.r.ctx
-	call(ctx, ctxBegin, o.disjoint)
-	call(ctx, ctxEnd, o.t0)
+	call1(ctx, ctxBegin, o.disjoint)
+	call1(ctx, ctxEnd, o.t0)
 	if err := o.r.draw(s); err != nil {
 		return 0, err
 	}
-	call(ctx, ctxEnd, o.t1)
-	call(ctx, ctxEnd, o.disjoint)
-	call(ctx, ctxFlush)
+	call1(ctx, ctxEnd, o.t1)
+	call1(ctx, ctxEnd, o.disjoint)
+	call0(ctx, ctxFlush)
 	var clock struct {
 		Frequency uint64
 		Disjoint  int32
@@ -131,7 +131,7 @@ func (o *Offscreen) Render(s *scene.Scene) (time.Duration, error) {
 	var start, end uint64
 	get := func(q uintptr, out unsafe.Pointer, size uintptr) {
 		// S_FALSE, 1, until the GPU gets there.
-		for call(ctx, ctxGetData, q, uintptr(out), size, 0) == 1 {
+		for call4(ctx, ctxGetData, q, uintptr(out), size, 0) == 1 {
 			runtime.Gosched()
 		}
 	}
