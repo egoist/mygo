@@ -137,3 +137,42 @@ func TestExitCopyKeepsTheChildren(t *testing.T) {
 		})
 	}
 }
+
+// The copy of an element going with an Exit holds a child given its Key
+// after it was built, and that child's children, also when a click in
+// it makes the element go in the pass after the one that keyed it
+// (#2751): the node the child's identity kept stays in the tree the copy
+// is made of.
+func TestExitCopyKeepsALateKeyedChild(t *testing.T) {
+	open := true
+	tt, now := clockTester(func(c *context) {
+		if !open {
+			return
+		}
+		panel := coreBox(c).Size(100, 60).Transition(ElementTransition{ExitDuration: 200 * time.Millisecond, Exit: &Motion{Opacity: 0}})
+		panel.Children(func() {
+			item := coreBox(c).Key("item").Size(50, 30).Label("item")
+			item.Children(func() { coreText(c, "inside") })
+			if item.Clicked() {
+				open = false
+			}
+		})
+	}, 200, 120)
+	if err := tt.Click("item"); err != nil {
+		t.Fatal(err)
+	}
+	ghost := tt.rt.c.root.first
+	if ghost == nil || ghost.leaving == 0 {
+		t.Fatal("no copy of the panel going")
+	}
+	if item := ghost.first; item == nil || item.first == nil || item.first.text != "inside" {
+		t.Fatal("the copy going lost the keyed item or what is inside it")
+	}
+	for range 3 {
+		*now = now.Add(time.Second)
+		tt.Frame()
+	}
+	if tt.rt.c.used != 1 || len(tt.rt.loose) != 0 {
+		t.Fatalf("the pool holds %d nodes (%d loose) for the root alone", tt.rt.c.used, len(tt.rt.loose))
+	}
+}
