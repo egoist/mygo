@@ -107,3 +107,28 @@ func TestButtonKeepsItsLabel(t *testing.T) {
 		t.Errorf("with a MinWidth, the button is %v wide (truncated %v), not cut", b.W, truncated.Peek())
 	}
 }
+
+// What scrolls up and down shrinks in a row as what scrolls across does,
+// with the others, its content's words no floor, as CSS's scroll containers:
+// a page scrolling beside a sidebar of a fixed width held at its widest
+// words, and the sidebar shrank to nothing for it.
+func TestScrollViewHasNoFloor(t *testing.T) {
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Box().Label("side").Style(Style{Width: 260})
+			ScrollView().Label("page").Style(Style{Grow: 1}).Children(func() {
+				Row().Children(func() {
+					for range 5 {
+						Text("Supercalifragilisticexpialidocious")
+					}
+				})
+			})
+		})
+	}, 1000, 400)
+	side, _ := tt.Find("side")
+	page, _ := tt.Find("page")
+	// Both shrink in proportion to their sizes, as CSS's flex items do.
+	if side.W < 200 || side.W+page.W > 1000.5 {
+		t.Fatalf("the sidebar is %v wide, the page %v", side.W, page.W)
+	}
+}

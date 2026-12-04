@@ -1134,7 +1134,7 @@ func (e *engine) wrapped(id nodeID) bool {
 // minWidth returns the narrowest id lays out at in a row, CSS's
 // automatic minimum size of a flex item: as wide as its widest word and
 // its children's, its MinWidth when set (MinWidth 0 shrinks it to
-// nothing), and no wider than its Width. What scrolls across, a virtual
+// nothing), and no wider than its Width. What scrolls, a virtual
 // list, a widget sizing its own content and a grid shrink to nothing. pw
 // is the width of the row's content box.
 func (e *engine) minWidth(id nodeID, pw float32) float32 {
@@ -1143,7 +1143,9 @@ func (e *engine) minWidth(id nodeID, pw float32) float32 {
 		return mw
 	}
 	n := e.n(id)
-	if sx, _ := s.scrolls(); sx || n.flags&flagVirtual != 0 || s.isGrid() || e.measurer(id) != nil {
+	// What scrolls, either way, has no floor of its content's, as CSS's
+	// scroll containers: its content scrolls in the room it is given.
+	if sx, sy := s.scrolls(); sx || sy || n.flags&flagVirtual != 0 || s.isGrid() || e.measurer(id) != nil {
 		return 0
 	}
 	w := e.contentMin(id, s)
