@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -91,7 +92,9 @@ func TestButtonKeepsItsLabel(t *testing.T) {
 			kept = Button(label)
 		})
 		Row().Style(Style{Width: s(200), Gap: 8}).Children(func() {
-			Text("Only the rows in view are made; pick one with a click.").Style(Style{Grow: 1})
+			// Not growing, the text starts as wide as it asks, and both
+			// shrink: the button to its MinWidth.
+			Text("Only the rows in view are made; pick one with a click.")
 			cut = Button(label).Style(Style{MinWidth: s(40)})
 			truncated = cut.Truncated()
 		})
@@ -130,5 +133,31 @@ func TestScrollViewHasNoFloor(t *testing.T) {
 	// Both shrink in proportion to their sizes, as CSS's flex items do.
 	if side.W < 200 || side.W+page.W > 1000.5 {
 		t.Fatalf("the sidebar is %v wide, the page %v", side.W, page.W)
+	}
+}
+
+// What grows starts from no size, as before 1.0 (CSS's flex: 1), so what it
+// holds doesn't take room from its siblings of a fixed size: from its
+// content's, a page beside a sidebar narrowed the sidebar by what the page's
+// text asked, and a list under a header made the header shorter.
+func TestGrowStartsFromNone(t *testing.T) {
+	long := strings.Repeat("a page of words that wrap ", 60)
+	tt := NewTester(func() {
+		Row().Style(Style{Width: style.Fill, Height: s(200)}).Children(func() {
+			Box().Label("side").Style(Style{Width: 260})
+			Box().Style(Style{Grow: 1}).Children(func() { Text(long) })
+		})
+		Column().Style(Style{Width: s(300), Height: s(300)}).Children(func() {
+			Box().Label("header").Style(Style{Height: 50})
+			ScrollView().Style(Style{Grow: 1}).Children(func() {
+				Box().Style(Style{Height: 2000})
+			})
+		})
+	}, 1000, 600)
+	if r, _ := tt.Find("side"); r.W != 260 {
+		t.Errorf("the sidebar is %v wide", r.W)
+	}
+	if r, _ := tt.Find("header"); r.H != 50 {
+		t.Errorf("the header is %v high", r.H)
 	}
 }

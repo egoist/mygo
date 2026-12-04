@@ -775,6 +775,16 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 		if row {
 			k.main, k.cross = cw, ch
 		}
+		if !scrollMain && mainSize < inf && cs.growIn(row) > 0 && cs.AspectRatio == 0 && !sizedAlong(cs, row, mainSize) {
+			// As before 1.0, what grows from no size of its own starts
+			// from none (CSS's flex: 1) in a parent of a known size: the
+			// room left is shared by what grows, not by what its content
+			// asks, which would take it from its siblings.
+			if row {
+				k.natural = max(k.main, 1)
+			}
+			k.main = 0
+		}
 		k.margins(cs, row, flipMain, flipCross)
 		if f := e.collapsed(c); f < 1 {
 			// Collapsing: laid out at its size, taking part of its room.
@@ -817,6 +827,13 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			if g := cs.growIn(row); growing && g > 0 {
 				k.main += ln.free * g / ln.grow
 			}
+			if k.natural > k.main {
+				// Given less than its content asks, it keeps its widest
+				// word, as a row's other children do.
+				if f := min(e.minWidth(k.id, iw), k.natural); k.main < f {
+					k.main = f
+				}
+			}
 			align := cs.AlignSelf
 			if align == 0 {
 				align = s.Align
@@ -829,7 +846,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 			} else {
 				k.main = clampSize(k.main, cs.MinHeight, cs.MaxHeight, ih)
 			}
-			if k.main != k.basis {
+			if k.main != k.basis || k.natural > 0 {
 				switch {
 				case cs.AspectRatio > 0:
 					// Its other side follows its ratio.
@@ -1049,6 +1066,22 @@ type kid struct {
 	ms, me, cs, ce float32
 	auto           uint8
 	base           float32
+	// natural is how wide a child of a row growing from none would be,
+	// as its content asks, 0 for the others: one given less is held at
+	// its widest word.
+	natural float32
+}
+
+// sizedAlong reports whether s sets the element's size along its parent's
+// direction, a row's Width or a column's Height, in a parent main wide or
+// high.
+func sizedAlong(s *Style, row bool, main float32) bool {
+	l := s.Height
+	if row {
+		l = s.Width
+	}
+	_, ok := l.Resolve(main)
+	return ok
 }
 
 // shrinkKids shrinks kids by over along the direction, in proportion to
