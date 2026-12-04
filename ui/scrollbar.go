@@ -758,13 +758,37 @@ func (e *engine) dragBar(p Point) {
 	if d.travel <= 0 || d.reach <= 0 {
 		return
 	}
-	to := max(0, min(d.from+(along-d.start)*d.reach/d.travel, d.reach))
+	// A virtual list's content changes size as it measures the rows it
+	// comes to: the thumb goes as far through it as along the track.
+	now := d.reach
+	if xe.virt != nil {
+		if !d.horizontal {
+			_, content, view := xe.virt.bar()
+			now = float32(content - view)
+		} else if sb, ok := xe.virt.(sideBar); ok {
+			_, content, view := sb.barX()
+			now = float32(content - view)
+		}
+	}
+	to := dragTo(d.from, along-d.start, d.travel, d.reach, now)
 	x, y := barOffsets(xe)
 	if d.horizontal {
 		e.scrollBar(d.id, xe, to-x, 0)
 		return
 	}
 	e.scrollBar(d.id, xe, 0, to-y)
+}
+
+// dragTo returns the offset of content whose thumb moved by moved DIPs
+// along a track with travel DIPs of room since the offset was from, the
+// content scrolling as far as reach when the drag started and as far as
+// now: the thumb goes as far through the content as along the track, and
+// the end of the track shows the end.
+func dragTo(from, moved, travel, reach, now float32) float32 {
+	if reach <= 0 || now <= 0 {
+		return 0
+	}
+	return max(0, min(from/reach+moved/travel, 1)) * now
 }
 
 // endBarDrag ends a drag of id's thumb, if one is on its way.

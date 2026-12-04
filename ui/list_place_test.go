@@ -176,6 +176,48 @@ func TestListScrollBarDragReachesTheEnd(t *testing.T) {
 	}
 }
 
+// A drag of the thumb moves through the rows as far as the pointer moves
+// along the track, though the rows measured meanwhile turn out much
+// shorter than estimated from the tall rows at the top.
+func TestListScrollBarDragFollowsThePointerAsEstimatesChange(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(5000), self, laBoxRow(func(i int) float32 {
+			if i < 8 {
+				return 300
+			}
+			return 20
+		})).Style(laFlat).RowStyle(laFlat)
+	}, 300, 400)
+	tt.MoveTo(Point{150, 200})
+	at, g := laThumb(tt, l.Element)
+	travel := g.vTrack.H - g.v.H - 4
+	tt.MoveTo(at)
+	tt.Press(at, 0)
+	last := -1
+	for k := 1; float32(k)*8 < travel; k++ {
+		tt.MoveTo(Point{at.X, at.Y + float32(k)*8})
+		first, _ := l.Visible()
+		if first <= last || l.AtEnd() {
+			t.Fatalf("%.0f%% along the track: the first row in view is %d after %d, at the end %v", 100*float32(k)*8/travel, first, last, l.AtEnd())
+		}
+		last = first
+		checkRows(t, l)
+		// The thumb shows as far along the track as the offset is
+		// through the content.
+		along := float32(k) * 8 / travel
+		off, content, view := l.v.bar()
+		if through := float32(off / (content - view)); abs32(along-through) > 0.02 {
+			t.Errorf("%.0f%% along the track, the offset is %.0f%% through the content", 100*along, 100*through)
+		}
+	}
+	tt.MoveTo(Point{at.X, at.Y + travel})
+	tt.Release(Point{at.X, at.Y + travel})
+	if r, _ := rowBox(l, 4999); !l.AtEnd() || r.Y+r.H != 400 {
+		t.Errorf("dragged to the end: the last row ends at %v", r.Y+r.H)
+	}
+}
+
 // A list made anew with a new ScrollState, as an app shows other rows,
 // starts at its start, though the list before it was scrolled.
 func TestListNewStateStartsAtTheStart(t *testing.T) {
