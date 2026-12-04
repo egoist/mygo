@@ -89,6 +89,9 @@ func (b *Builder) prepare(in *Instance, m scene.Affine, c *clip) bool {
 			return true
 		}
 	}
+	if c.masks && b.prepareLinearClip(in, m, c) {
+		return true
+	}
 	b.preparedMask = b.clipTexture(c, b.clipShapes)
 	if b.preparedMask == 0 {
 		return false
