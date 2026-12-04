@@ -211,10 +211,10 @@ jobs:
         if: steps.sqlitecore-cache.outputs.cache-hit == 'true'
         shell: bash
         run: touch "${{ steps.sqlitecore.outputs.path }}"
-      # cmd/mygo builds and packages apps, which takes the macOS runners
-      # about six minutes and, on a slow one beside the other packages,
-      # past go test's ten: the same tests, more time.
-      - run: go test -timeout ${{ runner.os == 'macOS' && '20m' || '10m' }} ./...
+      # cmd/mygo builds and packages apps, which takes the macOS and
+      # Windows runners about six minutes and, on a slow one beside the
+      # other packages, past go test's ten: the same tests, more time.
+      - run: go test -timeout ${{ runner.os != 'Linux' && '20m' || '10m' }} ./...
       # A Rust crate that the CLI builds and package ffi binds, with the
       # cargo of the runners' images, which go test ./... skips unbuilt.
       - name: Test a native library built from its sources
