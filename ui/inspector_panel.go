@@ -299,6 +299,8 @@ func (in *inspector) describe(id nodeID) inspDetails {
 			s.active = active&statePressed != 0
 		case inspFocused:
 			s.active = active&stateFocused != 0
+		case inspFocusVisible:
+			s.active = active&stateFocusVisible != 0
 		case inspDisabled:
 			s.active = active&stateDisabled != 0
 		case inspChecked:

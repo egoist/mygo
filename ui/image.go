@@ -433,7 +433,7 @@ func (st *imageState) set(src ImageSource) {
 // imageSize returns the style of an Image showing src: its size.
 func imageSize(src ImageSource) Style {
 	s := sizeOf(src)
-	return Style{Width: style.Length(max(s[0], 0.01)), Height: style.Length(max(s[1], 0.01))}
+	return Style{Width: style.Length(max(s[0], 0.01)), Height: style.Length(max(s[1], 0.01)), natural: true}
 }
 
 // resize has the element take the size of src, as its own: but where

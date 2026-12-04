@@ -61,6 +61,10 @@ type Style struct {
 	// yieldGrow says along which axes (1 across, 2 down) the widget's own
 	// Grow gives way to a size the app set.
 	yieldGrow uint8
+	// natural says the widget's Width and Height are the size of what it
+	// shows, an Image's picture's, which give way to the app's insets on
+	// both sides of an axis as an auto size does (composeStyle).
+	natural bool
 	// AspectRatio makes the element's height its width divided by it, or
 	// its width its height times it when only the height is known, as
 	// CSS's aspect-ratio: 16.0 / 9 for a video. With neither set, a column
@@ -267,15 +271,24 @@ type Style struct {
 	CaretWidth float32
 
 	// The styles merged over this one while the element is hovered,
-	// pressed, has the focus, is disabled, checked or invalid (its value
-	// is not valid: Element.Invalid, a Field's Error), in that order.
-	Hover, Pressed, Focused, Disabled, Checked, Invalid *Style
+	// pressed, has the focus, has the focus the keyboard gave it, is
+	// disabled, checked or invalid (its value is not valid:
+	// Element.Invalid, a Field's Error), in that order. FocusVisible is
+	// CSS's :focus-visible, Focused its :focus: a ring or a highlight
+	// that shows as Tab reaches the element, but not as a click does.
+	//
+	// Merging a style over another merges their states' styles field by
+	// field too, as their own fields: the Hover an app gives a Link keeps
+	// its underline. An empty one, &ui.Style{}, takes away the state's
+	// style under it, as a widget's.
+	Hover, Pressed, Focused, FocusVisible, Disabled, Checked, Invalid *Style
 
 	// Transition, a *Transition, animates the changes of the element's
 	// style: of its states', its bindings', the theme's. Enter is the
 	// style merged over this one that the element comes from as it
 	// appears, and Exit the one it goes to as it leaves, with the
-	// Transition.
+	// Transition. They merge as the states' styles do: an empty one
+	// takes a widget's away, as a menu that should not move.
 	Transition  TransitionValue
 	Enter, Exit *Style
 }
@@ -294,6 +307,12 @@ func (s Style) With(o Style) Style {
 // merge puts the fields o sets over those of s: With, without copying
 // the styles, which are large, in and out.
 func (s *Style) merge(o *Style) {
+	s.mergeOwn(o)
+	s.mergeStates(o, nil)
+}
+
+// mergeOwn is merge of all but the states' styles.
+func (s *Style) mergeOwn(o *Style) {
 	if o.Direction != 0 {
 		s.Direction = o.Direction
 	}
@@ -454,33 +473,44 @@ func (s *Style) merge(o *Style) {
 	s.Underline = s.Underline || o.Underline
 	s.Strikethrough = s.Strikethrough || o.Strikethrough
 	s.mergeText(o)
-	if o.Hover != nil {
-		s.Hover = o.Hover
-	}
-	if o.Pressed != nil {
-		s.Pressed = o.Pressed
-	}
-	if o.Focused != nil {
-		s.Focused = o.Focused
-	}
-	if o.Disabled != nil {
-		s.Disabled = o.Disabled
-	}
-	if o.Checked != nil {
-		s.Checked = o.Checked
-	}
-	if o.Invalid != nil {
-		s.Invalid = o.Invalid
-	}
 	if o.Transition != nil {
 		s.Transition = o.Transition
 	}
-	if o.Enter != nil {
-		s.Enter = o.Enter
+}
+
+// mergeStates merges the styles of o's states over those of s, field by
+// field, as merge does s's own: the Hover an app gives a link keeps the
+// link's underline. join, when not nil, makes the style of two merged,
+// the same each time for the same two (styleTable.join).
+func (s *Style) mergeStates(o *Style, join func(a, b *Style) *Style) {
+	if o.Hover == nil && o.Pressed == nil && o.Focused == nil && o.FocusVisible == nil &&
+		o.Disabled == nil && o.Checked == nil && o.Invalid == nil && o.Enter == nil && o.Exit == nil {
+		return
 	}
-	if o.Exit != nil {
-		s.Exit = o.Exit
+	for _, p := range [...]struct{ dst, src **Style }{
+		{&s.Hover, &o.Hover}, {&s.Pressed, &o.Pressed}, {&s.Focused, &o.Focused},
+		{&s.FocusVisible, &o.FocusVisible}, {&s.Disabled, &o.Disabled}, {&s.Checked, &o.Checked},
+		{&s.Invalid, &o.Invalid}, {&s.Enter, &o.Enter}, {&s.Exit, &o.Exit},
+	} {
+		*p.dst = mergeState(*p.dst, *p.src, join)
 	}
+}
+
+// mergeState returns the style of a state, o merged over a: o where a is
+// nil, empty or o itself, and where o is empty, which clears the state's
+// style under it (Hover: &ui.Style{} takes a widget's hover look away).
+func mergeState(a, o *Style, join func(a, b *Style) *Style) *Style {
+	switch {
+	case o == nil:
+		return a
+	case a == nil || a == o || *a == (Style{}) || *o == (Style{}):
+		return o
+	case join != nil:
+		return join(a, o)
+	}
+	m := *a
+	m.merge(o)
+	return &m
 }
 
 // mergeText merges the text fields of o past the commonest, apart from
@@ -583,6 +613,11 @@ type styleTable struct {
 	resolved map[uint64]uint32
 	// logical says a style with sides that swap right to left was made.
 	logical bool
+	// joined are the styles of states merged (join), by the two merged,
+	// so that merging the same styles makes the same style, and one id:
+	// a binding giving the same Hover over a widget's restyles nothing.
+	// Sweeps empty it.
+	joined map[[2]*Style]*Style
 }
 
 // An id's low styleSlotBits are its slot, the rest its generation.
@@ -598,6 +633,30 @@ func newStyleTable() styleTable {
 	var empty Style
 	return styleTable{ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []Style{empty},
 		gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}}
+}
+
+// merge puts o over s, as Style.merge, its states' styles merged the
+// same each time for the same two (joined).
+func (t *styleTable) merge(s, o *Style) {
+	s.mergeOwn(o)
+	s.mergeStates(o, t.join)
+}
+
+// join returns o merged over a, the same style each time for the same
+// two.
+func (t *styleTable) join(a, o *Style) *Style {
+	k := [2]*Style{a, o}
+	if m, ok := t.joined[k]; ok {
+		return m
+	}
+	m := new(Style)
+	*m = *a
+	t.merge(m, o)
+	if t.joined == nil {
+		t.joined = map[[2]*Style]*Style{}
+	}
+	t.joined[k] = m
+	return m
 }
 
 // intern returns the id of s.
@@ -695,6 +754,7 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 		free[slot] = true
 	}
 	clear(t.ids)
+	clear(t.joined)
 	n := 0
 	for slot := range t.list {
 		switch {
@@ -727,7 +787,7 @@ func (s *Style) hash() uint64 {
 		s.FontSize, s.LineHeight,
 	}
 	colors := [...]style.Color{s.Background, s.BorderColor, s.TextColor, s.Shadow.Color}
-	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit}
+	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit}
 	h := styleHash(14695981039346656037)
 	h.add(uint32(s.Direction) | uint32(s.Align)<<8 | uint32(s.Justify)<<16 | uint32(s.Position)<<24)
 	h.add(uint32(s.AlignSelf) | uint32(s.Overflow)<<8 | uint32(s.Cursor)<<16 | uint32(s.TextAlign)<<24)
@@ -778,6 +838,7 @@ func (s *Style) hasStates(states uint8) bool {
 	return states&stateHover != 0 && s.Hover != nil ||
 		states&statePressed != 0 && s.Pressed != nil ||
 		states&(stateFocused|stateFocusVisible) != 0 && s.Focused != nil ||
+		states&stateFocusVisible != 0 && s.FocusVisible != nil ||
 		states&stateDisabled != 0 && s.Disabled != nil ||
 		states&stateChecked != 0 && s.Checked != nil ||
 		states&stateInvalid != 0 && s.Invalid != nil
@@ -795,7 +856,7 @@ func (s *Style) anyLogical() bool {
 	if s.logical() {
 		return true
 	}
-	for _, st := range [...]*Style{s.Hover, s.Pressed, s.Focused, s.Disabled, s.Checked, s.Invalid} {
+	for _, st := range [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid} {
 		if st != nil && st.logical() {
 			return true
 		}
@@ -846,6 +907,9 @@ func (t *styleTable) resolve(id uint32, states uint8, rtl bool) uint32 {
 	if states&stateFocused != 0 && s.Focused != nil {
 		m.merge(s.Focused)
 	}
+	if states&stateFocusVisible != 0 && s.FocusVisible != nil {
+		m.merge(s.FocusVisible)
+	}
 	if states&stateDisabled != 0 && s.Disabled != nil {
 		m.merge(s.Disabled)
 	}
@@ -855,7 +919,7 @@ func (t *styleTable) resolve(id uint32, states uint8, rtl bool) uint32 {
 	if states&stateInvalid != 0 && s.Invalid != nil {
 		m.merge(s.Invalid)
 	}
-	m.Hover, m.Pressed, m.Focused, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil
+	m.Hover, m.Pressed, m.Focused, m.FocusVisible, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil, nil
 	if logical {
 		m.physical(rtl)
 	}

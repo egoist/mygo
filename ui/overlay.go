@@ -157,10 +157,13 @@ func expands(el Element, open func() bool) {
 }
 
 // backdropStyle is the look of a dialog's backdrop, and dialogStyle of
-// its panel.
+// its panel; backdropBase is a DialogBase's backdrop, which centers its
+// panel.
 func backdropStyle() Style {
 	return Style{Align: style.Center, Justify: style.Center, Padding: style.Pad(24), Background: style.RGBA(0, 0, 0, 0.4)}
 }
+
+func backdropBase() Style { return Style{Align: style.Center, Justify: style.Center} }
 
 func dialogStyle() Style {
 	return Style{
@@ -195,10 +198,15 @@ func Dialog(open *Signal[bool], fn func(panel Element)) {
 
 // DialogBase shows a dialog without a look while open is true, as Dialog
 // does: a backdrop over the window, which takes the pointer, holding a
-// panel, which fn gets with it, to style, and fills. A press on the
-// backdrop or Escape sets open to false. It keeps the keyboard as Dialog
-// does, and assistive technology sees only the dialog. Dialog is
-// DialogBase with the theme's look: a dimmed backdrop centering a panel.
+// panel, which fn gets with it, to style, and fills. The backdrop centers
+// the panel, unless its style places it otherwise (its Align and
+// Justify, as a sheet at the bottom), and fades in and out with the
+// panel when the panel's style comes and goes with a Transition (Enter,
+// Exit). A press on the backdrop or Escape sets open to false. It keeps
+// the keyboard as Dialog does, and assistive technology sees only the
+// dialog. fn runs each time it opens, making the panel's content anew,
+// which goes as it closes. Dialog is DialogBase with the theme's look: a
+// dimmed backdrop centering a panel.
 //
 //	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 //		backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
@@ -213,22 +221,24 @@ func DialogBase(open *Signal[bool], fn func(backdrop, panel Element)) {
 	})
 }
 
-// dialog shows a modal layer: a backdrop over the window, holding a panel
-// that fn fills, with the theme's look when look is set.
+// dialog shows a modal layer: a backdrop over the window, centering a
+// panel that fn fills, with the theme's look when look is set.
 func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func(back, panel Element)) {
 	l := &layer{flags: flags, dismiss: func() { open.Set(false) }}
 	c.showLayer(open.Get, l, func(back Element) {
 		panel := c.add(kindBox)
+		backdrop := backdropBase
 		if look {
-			back.baseStyle(backdropStyle())
+			backdrop = backdropStyle
 			panel.baseStyle(dialogStyle().With(overlayMotion()))
 		}
+		back.baseStyle(backdrop())
 		l.panel = panel.id
 		panel.Children(func() { fn(back, panel) })
-		if m := c.e.motion; m != nil && look {
+		if m := c.e.motion; m != nil {
 			// The backdrop fades in and out as the panel comes and goes.
 			if fade, ok := m.fadeWith(c.e.style(panel.id)); ok {
-				back.baseStyle(backdropStyle().With(fade))
+				back.baseStyle(backdrop().With(fade))
 			}
 		}
 	})

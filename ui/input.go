@@ -739,6 +739,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 			e.focusVisible = keyboard
 			e.setState(id, stateFocusVisible, keyboard)
 			e.mark(id, dirtyPaint)
+			if e.wakeFocus != nil {
+				e.wakeFocus(id, id)
+			}
 		}
 		return
 	}
@@ -765,6 +768,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		}
 	}
 	e.mark(e.root, dirtyAccess)
+	if e.wakeFocus != nil {
+		e.wakeFocus(old, id)
+	}
 	if e.tips != nil {
 		e.tips.update()
 	}

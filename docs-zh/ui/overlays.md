@@ -124,7 +124,7 @@ ui.Show(app.unread, func() {
 浮层有无外观的[基础](custom-widgets.md#无外观的基础)，具备它们的行为和辅助技术读取的内容：
 
 - `ui.PopoverBase(anchor, open, fn, place...)`：浮层的面板，由 `fn` 设置样式和填充。
-- `ui.DialogBase(open, fn)`：模态的背板和面板，都由 `fn` 设置样式。
+- `ui.DialogBase(open, fn)`：模态的背板和面板，都由 `fn` 设置样式；背板把面板居中，除非它的样式另有指定，并在面板带有 `Enter` 或 `Exit` 时随它淡入淡出（见[对话框](dialog.md#样式)）。
 - `ui.SelectBase(selected)` 和 `ui.MenuBase(open)`：一个触发器及其选项或菜单项的弹出层，支持子菜单（见[选择器](select.md#无外观)和[菜单按钮](menu-button.md#无外观)）；`ui.ContextMenuBase(target,
   open)` 在指针处打开菜单。
 - `ui.ComboboxBase(text)`：一个文本输入及其选项的弹出层，焦点留在输入框中（见[组合框](combobox.md#无外观)）。

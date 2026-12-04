@@ -81,7 +81,7 @@ func TestFeatures(t *testing.T) {
 		`ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})`,
 		`ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})`,
 		`Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}`,
-		`.PassThrough()`,
+		`.PassThrough(true)`,
 		`panel.OnPressOutside(func() {`,
 		`panel.OverlayShortcut(0, ui.KeyEscape, func() {`,
 		`MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer`,

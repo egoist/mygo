@@ -150,6 +150,52 @@ func (e *engine) takeCommands() {
 	}
 }
 
+// readFocus has the binding, memo or effect running, if any, follow
+// whether id has the focus, shows it or holds it: the node's signal is
+// made as one first reads it, so that moving the focus wakes nothing in
+// a window where none does.
+func (e *engine) readFocus(id nodeID) {
+	if !reactive.Tracking() {
+		return
+	}
+	x := e.x(id)
+	if x.focus == nil {
+		x.focus = reactive.NewSignal(0).OwnedWrite()
+		e.wakeFocus = e.wakeFocusReaders
+	}
+	x.focus.Get()
+}
+
+// wakeFocusReaders wakes what read the focus of old and id, between
+// which it moved, and of the elements around them it came into or left;
+// with old == id, of id alone, whose ring showed or hid (focusVisible):
+// the engine's wakeFocus once something read the focus.
+func (e *engine) wakeFocusReaders(old, id nodeID) {
+	wake := func(f nodeID) {
+		if x := e.ext[f]; x != nil && x.focus != nil {
+			x.focus.Notify()
+		}
+	}
+	if old == id {
+		wake(id)
+		return
+	}
+	if old != 0 && e.n(old).flags&flagRemoved != 0 {
+		old = 0
+	}
+	// Those around both hold it still.
+	for f := old; f != 0; f = e.n(f).parent {
+		if f == old || !e.within(id, f) {
+			wake(f)
+		}
+	}
+	for f := id; f != 0; f = e.n(f).parent {
+		if f == id || !e.within(old, f) {
+			wake(f)
+		}
+	}
+}
+
 // commander is a TextClient that takes the menus' commands.
 type commander interface {
 	Command(name string, run bool) bool
@@ -192,20 +238,28 @@ func (e *engine) command(name string, run bool) bool {
 	return took
 }
 
-// Focused reports whether the element has the keyboard focus.
+// Focused reports whether the element has the keyboard focus. It tracks
+// it, in a binding, a memo or an effect, which run again as it changes:
+//
+//	ui.Text("Editing").Hidden(func() bool { return !input.Focused() })
 func (el Element) Focused() bool {
 	id := el.node()
-	return id != 0 && el.c.e.focused == id
+	if id == 0 {
+		return false
+	}
+	el.c.e.readFocus(id)
+	return el.c.e.focused == id
 }
 
 // FocusWithin reports whether the element or one inside it has the
-// keyboard focus.
+// keyboard focus. It tracks it, as Focused does.
 func (el Element) FocusWithin() bool {
 	id := el.node()
 	if id == 0 {
 		return false
 	}
 	e := el.c.e
+	e.readFocus(id)
 	for f := e.focused; f != 0; f = e.n(f).parent {
 		if f == id {
 			return true

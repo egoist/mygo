@@ -19,7 +19,7 @@ changed signals update, lay out and paint.
 | Plain `if` and `for` in the view body | `ui.Show`, `ui.For`, `ui.Dynamic` |
 | Fluent style methods (`.Padding(16).Gap(8).Bold()`) | `ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold}` with `s "github.com/egoist/mygo/style"` |
 | `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`, `.Wrap()`, `.GapX(8)` | `ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1))}`, `ColumnSpan: 2`, `Wrap: true`, `GapX: 8` on the child's or container's style |
-| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `Hover: &ui.Style{Background: s.Palette.SurfaceHover}` (also `Pressed`, `Focused`, `Disabled`, `Checked`) |
+| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `Hover: &ui.Style{Background: s.Palette.SurfaceHover}` (also `Pressed`, `Focused`, `FocusVisible`, `Disabled`, `Checked`, `Invalid`) |
 | `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`, `s.LightDark(light, dark)`, and `theme.Resolve(c)` |
 | `ui.Handle` + `.Bind(&h)` for identity across frames | `ui.Element` lasts as long as the element (`.Ref(&el)`, `el.Focus()`, `el.Bounds()`, `el.Valid()`) |
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` and `ui.OnCleanup` |
@@ -452,7 +452,7 @@ the theme's colors, which follows the theme without a binding.
 | `c.AnimationFrame()`, `c.Invalidate()` | change a signal; an animated value (`ui.NewAnimated`, `ui.Spring`) or `ui.OnFrame` asks for frames while it moves; `p.RepaintNext()` in a `Draw` |
 | `c.ReadClipboard()` | `c.Clipboard().Text()` (`Data` for other formats; `WriteClipboard` stays) |
 | `c.OnShortcut(mods, key, fn)`, `c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`, which lasts as long as the component making it |
-| `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()` and `el.FocusWithin()` in a binding, or `el.OnFocus(fn)`, on the `ui.Element` itself |
+| `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()`, `el.FocusWithin()` and `el.FocusVisible()` in a binding, which they run again as the focus moves, or `el.OnFocus(fn)`, on the `ui.Element` itself; `Style`'s `Focused` and `FocusVisible` to style it |
 | `c.Router()` | the `*ui.Router` you made, or the `*ui.Route` a page's function gets |
 | `c.MenuPresentation()`, `c.Valid()`, `c.TextSystem()` | gone (`SetMenuPresentation` stays) |
 
@@ -653,6 +653,7 @@ t.List.Children(func() {
 | `el.Browse()` on a calendar | a method of `*ui.CalendarElement` |
 | `el.Mixed()` on a check box | `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
 | `el.IsDisabled()` | gone: read your signal |
+| `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
 | `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
@@ -1138,6 +1139,17 @@ gone: an event handler's writes apply together as it returns, and
 `NewAsyncFunc`, read with `Get` inside `ui.Loading` and `ui.Errored`
 (which was `ui.ErrorBoundary`); `ui.IsPending` and `ui.Refresh` replace
 `Loading()` and `Refetch()` (see [Data](data.md)).
+
+The styles of states (`Hover`, `Pressed`, `Focused`, `Disabled`,
+`Checked`, `Invalid`) and `Enter` and `Exit` merge over a widget's field
+by field, where they replaced it: a `Link` given a `Hover` color keeps
+its underline, and an empty one (`&ui.Style{}`) takes the widget's away
+(see [Styling](styling.md#interactive-states)). `el.Focused()`,
+`FocusWithin()` and `FocusVisible()` are followed in bindings.
+`el.PassThrough()` is `PassThrough(true)`. `DialogBase` centers its panel
+again, as it did before 1.0, and its backdrop fades with a panel that
+has `Enter` or `Exit`. An `Image` placed with insets on both sides of an
+axis fills between them, as before 1.0, unless its style sizes it.
 
 ## Rich text
 

@@ -44,7 +44,7 @@ func (a *app) view() {
 		ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})
 		// TODO(mygo 1.0): a Radius of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Radius stays
 		ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})
-		ui.Box().Style(ui.Style{Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}, BorderWidth: 1, BorderColor: red, Align: style.Center, Justify: style.Center}).PassThrough()
+		ui.Box().Style(ui.Style{Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}, BorderWidth: 1, BorderColor: red, Align: style.Center, Justify: style.Center}).PassThrough(true)
 		ui.Text("one line").Style(ui.Style{MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer})
 		ui.Button("+").Style(ui.Style{Width: 44}).OnClick(func() {
 			a.count++

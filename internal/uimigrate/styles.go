@@ -394,6 +394,11 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		call.Args = []ast.Expr{m.styleCall("Pad", call.Args...)}
 		return call
 	}
+	if name == "PassThrough" && len(call.Args) == 0 {
+		// It takes whether it lets the pointer through, as IgnoreInput.
+		call.Args = []ast.Expr{ast.NewIdent("true")}
+		return call
+	}
 	if name == "Dividers" && len(call.Args) == 2 && !call.Ellipsis.IsValid() {
 		// A width and a color, as a rule.
 		call.Args = []ast.Expr{&ast.CompositeLit{Type: m.styleValue("Rule"), Lbrace: call.Args[0].Pos(), Elts: []ast.Expr{

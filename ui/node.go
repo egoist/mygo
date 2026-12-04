@@ -226,6 +226,10 @@ type nodeExt struct {
 	// a web view's page, under the node at parent.
 	onTabIn  func(back bool)
 	accessIn func(t *platform.AccessTree, parent int)
+	// focus wakes what read whether the node has the focus, shows it or
+	// holds it (Element.Focused, FocusVisible, FocusWithin) as that
+	// changes: made as a binding or a memo first reads it (readFocus).
+	focus *reactive.Signal[int]
 	// keepFocus leaves the focus where it is for a press on the node, as
 	// on a token's remove button beside the field's input, which is no
 	// stop of Tab.

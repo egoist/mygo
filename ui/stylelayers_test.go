@@ -55,3 +55,81 @@ func TestStyleCallsMerge(t *testing.T) {
 		t.Errorf("styles given one after another make %d layers, not one", len(x.layers))
 	}
 }
+
+// The styles of states merge field by field, the app's over the
+// widget's, as their own fields do: a Link the app gives a hover color
+// keeps its underline. An empty one takes the widget's away, and the
+// same styles merged make the same style.
+func TestStateStylesMerge(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	color := NewSignal(red)
+	hovers := map[style.Color]*Style{red: {TextColor: red}, blue: {TextColor: blue}}
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Link("Docs", "").Style(Style{Hover: &Style{TextColor: red}})
+			Link("Bound", "").Style(func() Style { return Style{Hover: hovers[color.Get()]} })
+			Link("Plain", "").Style(Style{Hover: &Style{}})
+			Link("Twice", "").Style(Style{Hover: &Style{TextColor: red}}).Style(Style{Hover: &Style{FontWeight: style.Bold}})
+		})
+	}, 400, 300)
+	hovered := func(label string) *Style {
+		t.Helper()
+		if err := tt.Hover(label); err != nil {
+			t.Fatal(err)
+		}
+		return tt.e.style(tt.find(label))
+	}
+	if s := hovered("Docs"); !s.Underline || s.TextColor != red {
+		t.Errorf("Docs hovered: underline %v, color %v; want the link's underline and the app's red", s.Underline, s.TextColor)
+	}
+	if s := hovered("Plain"); s.Underline {
+		t.Error("Plain hovered: underlined, though an empty Hover takes the link's away")
+	}
+	if s := hovered("Twice"); !s.Underline || s.TextColor != red || s.FontWeight != style.Bold {
+		t.Errorf("Twice hovered: underline %v, color %v, weight %v; want all three", s.Underline, s.TextColor, s.FontWeight)
+	}
+	if s := hovered("Bound"); !s.Underline || s.TextColor != red {
+		t.Errorf("Bound hovered: underline %v, color %v; want the underline and red", s.Underline, s.TextColor)
+	}
+	id := tt.find("Bound")
+	before := tt.e.n(id).style
+	color.Notify() // the binding runs again, giving the same Hover
+	tt.Frame()
+	if after := tt.e.n(id).style; after != before {
+		t.Errorf("the same Hover given again made style %d, not %d", after, before)
+	}
+	color.Set(blue)
+	tt.Frame()
+	if s := tt.e.style(id); !s.Underline || s.TextColor != blue {
+		t.Errorf("Bound hovered once blue: underline %v, color %v; want the underline and blue", s.Underline, s.TextColor)
+	}
+}
+
+// FocusVisible's style shows while the keyboard gave the element the
+// focus, over Focused's, and not while a click did, as CSS's
+// :focus-visible.
+func TestFocusVisibleStyle(t *testing.T) {
+	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
+	var b Element
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Button("First")
+			b = Button("Second").Style(Style{Focused: &Style{Background: red}, FocusVisible: &Style{BorderColor: blue}})
+		})
+	}, 400, 300)
+	id := b.node()
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	if s := tt.e.style(id); s.Background != red || s.BorderColor == blue {
+		t.Errorf("clicked: background %v, border %v; want Focused's red without FocusVisible's blue", s.Background, s.BorderColor)
+	}
+	tt.Key(0, KeyTab)
+	tt.Key(Shift, KeyTab)
+	if tt.e.focused != id {
+		t.Fatal("Shift+Tab did not bring the focus back to Second")
+	}
+	if s := tt.e.style(id); s.Background != red || s.BorderColor != blue {
+		t.Errorf("tabbed to: background %v, border %v; want Focused's red and FocusVisible's blue", s.Background, s.BorderColor)
+	}
+}

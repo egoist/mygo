@@ -107,7 +107,7 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 
 ## 交互状态
 
-交互状态是 `ui.Style` 上的字段，生效期间按以下顺序合并到基础样式之上：`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`。它们不需要绑定或事件处理器：
+交互状态是 `ui.Style` 上的字段，生效期间按以下顺序合并到基础样式之上：`Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`。它们不需要绑定或事件处理器：
 
 ```go
 var pill = ui.Style{
@@ -120,7 +120,24 @@ var pill = ui.Style{
 }
 ```
 
+无论元素怎样获得焦点，`Focused` 都会生效；`FocusVisible` 只在键盘（或辅助技术）给它焦点时生效，如同 CSS 的 `:focus-visible`，合并在 `Focused` 之上。用它做按 Tab 到达元素时显示、点击时不显示的焦点环或高亮：
+
+```go
+var swatch = ui.Style{
+	Radius:       6,
+	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
+}
+```
+
 内置控件在你的样式之下设置自己的基础样式，因此 `ui.Button("Save").Style(pill)` 会合并到按钮的默认样式之上。编写自己的可复用组件时，用 `Element.BaseStyle` 设置默认样式，让调用者可以用 `Element.Style` 覆盖它们。
+
+状态的样式也像基础字段一样逐字段合并，你的在控件的之上。`ui.Link` 悬停时带下划线；给它一个悬停颜色，下划线仍然保留：
+
+```go
+ui.Link("Docs", url).Style(ui.Style{Hover: &ui.Style{TextColor: s.Palette.Text}})
+```
+
+空的状态样式会去掉控件自己的：`Hover: &ui.Style{}` 让链接悬停时没有任何变化，`Enter: &ui.Style{}, Exit: &ui.Style{}` 让菜单打开和关闭时不移动。`Enter` 和 `Exit` 的合并方式与状态相同。
 
 ## 颜色
 

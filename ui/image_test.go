@@ -107,3 +107,31 @@ func TestSVGWithDarkDrawsOnce(t *testing.T) {
 		t.Errorf("%d pictures drawn, want one in each scheme", got)
 	}
 }
+
+// An Image placed with insets on both sides of an axis fills between
+// them, as a box of auto size does, its picture's size giving way; with
+// a size of the app's, or an inset on one side, it keeps it.
+func TestImageStretchesBetweenInsets(t *testing.T) {
+	b := NewBitmap(image.NewRGBA(image.Rect(0, 0, 10, 20)))
+	tt := NewTester(func() {
+		Box().Style(Style{Width: 200, Height: 100}).Children(func() {
+			Image(b).Label("all").Style(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(10), Bottom: style.Px(0), Left: style.Px(10)})
+			Image(b).Label("across").Style(Style{Position: style.Absolute, Top: style.Px(5), Start: style.Px(0), End: style.Px(0)})
+			Image(b).Label("sized").Style(Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0), Width: 30})
+			Image(b).Label("corner").Style(Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0)})
+		})
+	}, 300, 200)
+	for _, c := range []struct {
+		label string
+		want  Rect
+	}{
+		{"all", Rect{10, 0, 180, 100}},
+		{"across", Rect{0, 5, 200, 20}},
+		{"sized", Rect{0, 0, 30, 100}},
+		{"corner", Rect{0, 0, 10, 20}},
+	} {
+		if r, ok := tt.Find(c.label); !ok || r != c.want {
+			t.Errorf("%s: %v, want %v", c.label, r, c.want)
+		}
+	}
+}

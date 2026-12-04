@@ -173,8 +173,9 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 ## Interactive states
 
 Interactive states are fields on `ui.Style` merged over the base style in
-this order while they apply: `Hover`, `Pressed`, `Focused`, `Disabled`,
-`Checked`. They require no bindings or event handlers:
+this order while they apply: `Hover`, `Pressed`, `Focused`,
+`FocusVisible`, `Disabled`, `Checked`, `Invalid`. They require no
+bindings or event handlers:
 
 ```go
 var pill = ui.Style{
@@ -187,10 +188,35 @@ var pill = ui.Style{
 }
 ```
 
+`Focused` applies however the element got the focus; `FocusVisible`
+applies only while the keyboard (or assistive technology) gave it, as
+CSS's `:focus-visible`, merged over `Focused`. Use it for a ring or a
+highlight that shows as Tab reaches the element but not as a click does:
+
+```go
+var swatch = ui.Style{
+	Radius:       6,
+	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
+}
+```
+
 Built-in widgets set their own base style underneath yours, so
 `ui.Button("Save").Style(pill)` merges over the button's defaults. When
 writing a reusable component of your own, set its defaults with
 `Element.BaseStyle` so callers can override them with `Element.Style`.
+
+The styles of states merge field by field too, yours over the widget's,
+as the base fields do. A `ui.Link` is underlined on hover; giving it a
+hover color keeps the underline:
+
+```go
+ui.Link("Docs", url).Style(ui.Style{Hover: &ui.Style{TextColor: s.Palette.Text}})
+```
+
+An empty state style takes the widget's away: `Hover: &ui.Style{}` gives
+a link no hover look, and `Enter: &ui.Style{}, Exit: &ui.Style{}` keeps a
+menu from moving as it opens and closes. `Enter` and `Exit` merge as the
+states do.
 
 ## Colors
 

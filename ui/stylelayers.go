@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // What the app's style of a node is made of (node.styled).
 const (
 	// appNone: no Style call.
@@ -64,7 +66,9 @@ func (e *engine) setLayer(id nodeID, k int, s Style) uint32 {
 	n := e.n(id)
 	if n.styled != appLayers {
 		if n.styled == appStatic && n.app != 0 {
-			s = e.styles.get(n.app).With(s)
+			m := *e.styles.get(n.app)
+			e.styles.merge(&m, &s)
+			s = m
 		}
 		n.app = e.styles.intern(s)
 		return e.composeStyle(id)
@@ -72,13 +76,15 @@ func (e *engine) setLayer(id nodeID, k int, s Style) uint32 {
 	ls := e.ext[id].layers
 	l := &ls[k]
 	if old := uint32(*l); *l&layerBound == 0 && old != 0 {
-		s = e.styles.get(old).With(s)
+		m := *e.styles.get(old)
+		e.styles.merge(&m, &s)
+		s = m
 	}
 	*l = *l&layerBound | uint64(e.styles.intern(s))
 	var app Style
 	for _, l := range ls {
 		if uint32(l) != 0 {
-			app.merge(e.styles.get(uint32(l)))
+			e.styles.merge(&app, e.styles.get(uint32(l)))
 		}
 	}
 	n.app = e.styles.intern(app)
@@ -103,11 +109,22 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 			m.yieldGrow |= 2
 		}
 	}
+	if m.natural && s.Position == style.Absolute && s.Attach == 0 {
+		// The size of an Image's picture gives way to insets on both
+		// sides of an axis, as a box's auto size does: placed with all
+		// four, it fills between them, fitted as its Fit says.
+		if s.Width == 0 && (s.Left != 0 || s.Start != 0) && (s.Right != 0 || s.End != 0) {
+			m.Width = 0
+		}
+		if s.Height == 0 && s.Top != 0 && s.Bottom != 0 {
+			m.Height = 0
+		}
+	}
 	if m.NoShrink && s.MinWidth != 0 {
 		// And its NoShrink to a least width the app sets, as a
 		// button's that keeps its label whole.
 		m.NoShrink = false
 	}
-	m.merge(s)
+	e.styles.merge(&m, s)
 	return e.styles.intern(m)
 }

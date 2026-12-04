@@ -14,13 +14,15 @@ import (
 var box40 = Style{Width: style.Px(40), Height: style.Px(40)}
 
 // TestPassThrough checks that the pointer goes through an element of
-// PassThrough to what is under it, while one inside it still takes it.
+// PassThrough to what is under it, while one inside it still takes it,
+// and that a binding of it lets the pointer through while it reports true.
 func TestPassThrough(t *testing.T) {
-	var under, inside int
+	var under, inside, over int
+	open := NewSignal(true)
 	tt := NewTester(func() {
 		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).Children(func() {
 			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).OnClick(func() { under++ })
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).PassThrough().OnClick(func() { t.Error("the element passing input through took a click") }).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).PassThrough(true).OnClick(func() { t.Error("the element passing input through took a click") }).Children(func() {
 				Box().Style(box40).Label("inside").OnClick(func() { inside++ })
 			})
 		})
@@ -34,6 +36,26 @@ func TestPassThrough(t *testing.T) {
 	}
 	if inside != 1 || under != 1 {
 		t.Fatalf("the element inside took %d clicks, the one under %d", inside, under)
+	}
+
+	// Bound: it takes the pointer while open, and lets it through once
+	// closed.
+	tt = NewTester(func() {
+		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).Children(func() {
+			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).OnClick(func() { under++ })
+			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).
+				PassThrough(func() bool { return !open.Get() }).OnClick(func() { over++ })
+		})
+	}, 300, 300)
+	tt.ClickAt(Point{150, 150})
+	if over != 1 || under != 1 {
+		t.Fatalf("open: the layer took %d clicks, the element under %d; want the layer's", over, under-1)
+	}
+	open.Set(false)
+	tt.Frame()
+	tt.ClickAt(Point{150, 150})
+	if over != 1 || under != 2 {
+		t.Fatalf("closed: the layer took %d clicks, the element under %d; want the one under's", over-1, under-1)
 	}
 }
 

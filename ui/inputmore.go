@@ -96,17 +96,31 @@ func (e *engine) watch(fn func(ev *platform.SurfaceEvent)) {
 	e.watchers = append(e.watchers, fn)
 }
 
-// PassThrough lets the pointer through the element to what is under it:
-// it takes no press, hover or cursor, while the elements inside it take
-// the pointer as they would. The keyboard still reaches it. IgnoreInput
-// lets the pointer and the keyboard through what is inside it too.
+// PassThrough lets the pointer through the element to what is under it
+// while v is true: it takes no press, hover or cursor, while the elements
+// inside it take the pointer as they would. The keyboard still reaches
+// it. IgnoreInput lets the pointer and the keyboard through what is
+// inside it too. Given a function, signal or memo, it follows it, as a
+// layer that lets the pointer through while it closes:
 //
-//	ui.Box().Style(overlay).PassThrough().Children(func() {
+//	ui.Box().Style(overlay).PassThrough(true).Children(func() {
 //		ui.Button("Close").OnClick(close) // still takes the press
 //	})
-func (el Element) PassThrough() Element {
+//	ui.Box().Style(layer).PassThrough(func() bool { return !open.Get() })
+func (el Element) PassThrough[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.inputOf(id).pass = true
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			if el.node() == 0 {
+				return
+			}
+			in := e.inputExtOf(id)
+			if in == nil && !on || in != nil && in.pass == on {
+				return
+			}
+			e.inputOf(id).pass = on
+			e.rehover()
+		})
 	}
 	return el
 }

@@ -71,9 +71,12 @@ Elements deliver pointer events to the innermost target under the pointer:
 a button inside a clickable row takes its own clicks. Secondary clicks (or
 Control-click on macOS) open the innermost `ContextMenu` or `PopoverMenu`.
 
-`PassThrough()` lets the pointer through an element to what is under it
+`PassThrough(true)` lets the pointer through an element to what is under it
 while its children take it as they would, as a floating layer of controls
 over a canvas does; `IgnoreInput(true)` lets it through the children too.
+Both also take a function, signal or memo, which they follow, as a layer
+that lets the pointer through while it closes:
+`PassThrough(func() bool { return !open.Get() })`.
 `HitTest(func(x, y float32, r ui.Rect) bool)` makes the element take the
 pointer only where `fn` says, as SVG's `pointer-events: visiblePainted`,
 so that a ring, a pie's slice or a map's region takes presses, hover and
@@ -120,7 +123,10 @@ scrolls enclosing scroll containers just enough to reveal the element.
 
 - `el.Focus()` moves keyboard focus to `el`.
 - `el.Focused()` reports whether `el` currently has focus; `el.FocusWithin()`
-  reports whether `el` or a descendant has focus.
+  reports whether `el` or a descendant has focus, and `el.FocusVisible()`
+  whether `el` has it from the keyboard. Read in a binding, a memo or an
+  effect, they track the focus: it runs again as the focus comes or goes.
+  To only style the focus, use `Style`'s `Focused` and `FocusVisible`.
 - `el.OnFocus(func(in bool))` runs when `el` gains or loses focus.
 - `el.Disabled(v)` removes the element from focus and input while `v` is
   true.

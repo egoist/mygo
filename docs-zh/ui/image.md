@@ -73,6 +73,15 @@ ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).C
 })
 ```
 
+以 `Position: s.Absolute` 放置、在某个方向两侧都有偏移的图像，会像盒子一样填满两者之间：除非它的样式设置了 `Width` 或 `Height`，图片自身的尺寸在那个方向让位。页面内容后面的背景：
+
+```go
+ui.Image(cover).Fit(ui.Cover).Style(ui.Style{Position: s.Absolute,
+	Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Left: s.Px(0)})
+```
+
+CSS 在这种情况下保留 `<img>` 自身的尺寸；MyGo 把图像当作普通元素，应用没有设置尺寸时由偏移决定它的尺寸。
+
 要随信号变化显示另一张图片，就把来源的函数、信号或 memo（`func() ui.ImageSource`）而不是来源本身交给 `ui.Image`：它会跟随变化，并在样式没有设定尺寸时取所显示图片的尺寸；加上 `ContentTransition`，图片之间会交叉淡入淡出（见[过渡](transitions.md#内容过渡)）。要切换适应方式，把 `ui.Image` 放进 `ui.Dynamic` 或 `ui.Show`。
 
 ## SVG

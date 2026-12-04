@@ -715,3 +715,61 @@ func TestReduceMotionEnterFadesInPlace(t *testing.T) {
 func fracV(f style.Fraction) float32 { v, _ := f.Value(); return v }
 
 func fracSet(f style.Fraction) bool { _, ok := f.Value(); return ok }
+
+// A DialogBase's backdrop centers its panel unless its style places it,
+// and fades with a panel that comes and goes, as Dialog's does; without
+// a Transition of the panel's, it shows at once.
+func TestDialogBaseCentersAndFades(t *testing.T) {
+	open, sheet := NewSignal(false), NewSignal(false)
+	tt := NewTester(func() {
+		DialogBase(open, func(backdrop, panel Element) {
+			panel.Style(Style{Width: 100, Height: 50, Transition: linear, Enter: &Style{Pose: style.Pose{Y: 20}}, Exit: &Style{Opacity: style.Frac(0)}})
+			Text("Sure?")
+		})
+		DialogBase(sheet, func(backdrop, panel Element) {
+			backdrop.Style(Style{Justify: style.End})
+			panel.Style(Style{Width: 100, Height: 50}).Label("sheet")
+		})
+	}, 400, 300)
+	open.Set(true)
+	tt.Frame()
+	root := tt.e.layers[0].root
+	tt.Advance(48 * time.Millisecond)
+	if o := tt.e.paintStyle(root).Opacity; !fracSet(o) || fracV(o) <= 0.1 || fracV(o) >= 0.9 {
+		t.Fatalf("coming in, the backdrop's opacity is %+v", o)
+	}
+	for tt.Animating() {
+		tt.Frame()
+	}
+	if r := tt.e.absRect(tt.e.layers[0].panel); r != (Rect{150, 125, 100, 50}) {
+		t.Errorf("the panel is at %v, not centered", r)
+	}
+	open.Set(false)
+	for tt.Animating() {
+		tt.Frame()
+	}
+	sheet.Set(true)
+	tt.Frame()
+	if o := tt.e.paintStyle(tt.e.layers[0].root).Opacity; fracSet(o) && fracV(o) != 1 {
+		t.Errorf("a backdrop whose panel has no motion shows at %+v", o)
+	}
+	if r, ok := tt.Find("sheet"); !ok || r != (Rect{150, 250, 100, 50}) {
+		t.Errorf("the sheet is at %v, not at the bottom's middle", r)
+	}
+
+	// An empty Enter of the backdrop's keeps it from fading.
+	still := NewSignal(false)
+	tt = NewTester(func() {
+		DialogBase(still, func(backdrop, panel Element) {
+			backdrop.Style(Style{Enter: &Style{}, Exit: &Style{}})
+			panel.Style(Style{Transition: linear, Enter: &Style{Opacity: style.Frac(0)}})
+			Text("Still")
+		})
+	}, 400, 300)
+	still.Set(true)
+	tt.Frame()
+	tt.Advance(48 * time.Millisecond)
+	if o := tt.e.paintStyle(tt.e.layers[0].root).Opacity; fracSet(o) && fracV(o) != 1 {
+		t.Errorf("a backdrop with an empty Enter fades: %+v", o)
+	}
+}

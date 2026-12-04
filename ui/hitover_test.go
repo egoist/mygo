@@ -40,7 +40,7 @@ func TestDeepHitLikeHit(t *testing.T) {
 			})
 			pass = Box().Style(Style{Width: 100, Height: 40}).Children(func() {
 				Box().Style(Style{Width: 40, Height: 40, ZIndex: 1})
-			}).PassThrough()
+			}).PassThrough(true)
 		})
 	}, 300, 200)
 	if h := tt.e.deepHit(Point{170, 20}); h != out.node() {

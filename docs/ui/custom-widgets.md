@@ -183,6 +183,11 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
+A widget that shows the keyboard's focus with a look of its own in place
+of a ring, as a border, turns the ring off and gives its style a
+`FocusVisible` style: `.FocusRing(false).Style(ui.Style{FocusVisible:
+&ui.Style{BorderColor: s.Palette.Focus}})`.
+
 A disabled element fades to its style's `Disabled` opacity;
 `DimDisabled(false)` keeps it opaque, for a widget that shows it is
 disabled with a look of its own.

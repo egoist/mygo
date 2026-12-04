@@ -197,7 +197,9 @@ look, with their behavior and what assistive technology reads:
 - `ui.PopoverBase(anchor, open, fn, place...)`: a popover's panel, which
   `fn` styles and fills.
 - `ui.DialogBase(open, fn)`: a modal backdrop and panel, both for `fn` to
-  style.
+  style, the backdrop centering the panel unless its style places it,
+  and fading with a panel that has `Enter` or `Exit` (see
+  [dialog](dialog.md#style)).
 - `ui.SelectBase(selected)` and `ui.MenuBase(open)`: a trigger and its
   popup of options or items, with submenus (see
   [select](select.md#headless) and

@@ -108,6 +108,19 @@ ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).C
 })
 ```
 
+An image placed with `Position: s.Absolute` and insets on both sides of
+an axis fills between them, as a box does: its picture's size gives way
+there unless its style sets a `Width` or `Height`. A backdrop behind a
+page's content:
+
+```go
+ui.Image(cover).Fit(ui.Cover).Style(ui.Style{Position: s.Absolute,
+	Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Left: s.Px(0)})
+```
+
+CSS keeps an `<img>`'s own size there; MyGo treats an image as any
+element, whose size the insets give when the app sets none.
+
 To show another picture as a signal changes, give `ui.Image` a function,
 signal or memo of its source (`func() ui.ImageSource`) rather than the
 source: it follows it, at the size of the picture it shows unless its

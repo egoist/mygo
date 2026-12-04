@@ -14,7 +14,7 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 | 视图主体中的普通 `if` 和 `for` | `ui.Show`、`ui.For`、`ui.Dynamic` |
 | 链式样式方法（`.Padding(16).Gap(8).Bold()`） | `ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold}`，配合 `s "github.com/egoist/mygo/style"` |
 | `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`、`.Wrap()`、`.GapX(8)` | 在子元素或容器的样式上设置 `ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1))}`、`ColumnSpan: 2`、`Wrap: true`、`GapX: 8` |
-| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `Hover: &ui.Style{Background: s.Palette.SurfaceHover}`（还有 `Pressed`、`Focused`、`Disabled`、`Checked`） |
+| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `Hover: &ui.Style{Background: s.Palette.SurfaceHover}`（还有 `Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`） |
 | `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`、`s.LightDark(light, dark)` 和 `theme.Resolve(c)` |
 | 用 `ui.Handle` + `.Bind(&h)` 跨帧保持标识 | `ui.Element` 与元素存在得一样久（`.Ref(&el)`、`el.Focus()`、`el.Bounds()`、`el.Valid()`） |
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` 和 `ui.OnCleanup` |
@@ -273,7 +273,7 @@ ui.Text("Inbox").Style(func() ui.Style {
 | `c.AnimationFrame()`、`c.Invalidate()` | 修改信号；动画值（`ui.NewAnimated`、`ui.Spring`）或 `ui.OnFrame` 在变化期间请求帧；在 `Draw` 中用 `p.RepaintNext()` |
 | `c.ReadClipboard()` | `c.Clipboard().Text()`（其他格式用 `Data`；`WriteClipboard` 保留） |
 | `c.OnShortcut(mods, key, fn)`、`c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`，它与创建它的组件存在得一样久 |
-| `c.Focused(h)`、`c.FocusWithin(h)`、`c.Resolve(h)` | 在 `ui.Element` 本身上：在绑定中读取 `el.Focused()` 和 `el.FocusWithin()`，或用 `el.OnFocus(fn)` |
+| `c.Focused(h)`、`c.FocusWithin(h)`、`c.Resolve(h)` | 在 `ui.Element` 本身上：在绑定中读取 `el.Focused()`、`el.FocusWithin()` 和 `el.FocusVisible()`，焦点移动时绑定会重新运行，或用 `el.OnFocus(fn)`；用 `Style` 的 `Focused` 和 `FocusVisible` 为焦点设置样式 |
 | `c.Router()` | 你创建的 `*ui.Router`，或页面函数得到的 `*ui.Route` |
 | `c.MenuPresentation()`、`c.Valid()`、`c.TextSystem()` | 已移除（`SetMenuPresentation` 保留） |
 
@@ -412,6 +412,7 @@ t.List.Children(func() {
 | 日历上的 `el.Browse()` | `*ui.CalendarElement` 的方法 |
 | 复选框上的 `el.Mixed()` | `ui.CheckboxState(sig, label)` 配合 `ui.CheckMixed` |
 | `el.IsDisabled()` | 已移除：读取你的信号 |
+| `el.PassThrough()` | `el.PassThrough(true)`，或像 `IgnoreInput` 一样跟随的函数、信号或 memo |
 | `el.ReplaceText(…)`、`el.Composing()` | 已移除：通过 `*ui.TextBuffer`（`TextInputBuffer`）编辑 |
 | `ui.KeyboardType`、`ui.ReturnKeyType`、`ui.Capitalization` | `ui.KeyboardKind`、`ui.ReturnKeyKind`、`ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
@@ -783,6 +784,8 @@ View: func(f render.Frame) {
 ### 从 1.0 的早期构建迁移
 
 仅适用于基于 1.0 分支的某个构建编写的应用。`ui.Batch` 已移除：事件处理器的写入在它返回时一起应用，`ui.Flush()` 在后面的代码需要时应用它们。`ui.NewResource` 和 `NewResourceFunc` 变成 `ui.NewAsync` 和 `NewAsyncFunc`，在 `ui.Loading` 和 `ui.Errored`（以前是 `ui.ErrorBoundary`）中用 `Get` 读取；`ui.IsPending` 和 `ui.Refresh` 取代 `Loading()` 和 `Refetch()`（见[数据](data.md)）。
+
+状态的样式（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`、`Invalid`）以及 `Enter` 和 `Exit` 逐字段合并到控件的之上，而以前是替换它：给 `Link` 一个 `Hover` 颜色时下划线仍然保留，空的样式（`&ui.Style{}`）去掉控件自己的（见[样式](styling.md#交互状态)）。`el.Focused()`、`FocusWithin()` 和 `FocusVisible()` 在绑定中会被跟随。`el.PassThrough()` 变成 `PassThrough(true)`。`DialogBase` 重新像 1.0 之前那样把面板居中，面板带有 `Enter` 或 `Exit` 时背板随它淡入淡出。以在某个方向两侧都有偏移的方式放置的 `Image` 会像 1.0 之前那样填满两者之间，除非它的样式设定了尺寸。
 
 ## 富文本
 

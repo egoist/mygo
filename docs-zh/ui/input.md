@@ -32,7 +32,7 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 
 元素把指针事件交给指针下最内层的目标：可单击的行中的按钮接收它自己的单击。辅助单击（或 macOS 上按住 Control 单击）打开最内层的 `ContextMenu` 或 `PopoverMenu`。
 
-`PassThrough()` 让指针穿过元素到达它下面的东西，而它的子元素照常接收指针，就像画布上方浮动的一层控件；`IgnoreInput(true)` 则让指针也穿过子元素。`HitTest(func(x, y float32, r ui.Rect) bool)` 让元素只在 `fn` 认可的地方接收指针，与 SVG 的 `pointer-events: visiblePainted` 相同，这样圆环、饼图的扇区或地图的区域只在它绘制的地方接收按下、悬停和光标：
+`PassThrough(true)` 让指针穿过元素到达它下面的东西，而它的子元素照常接收指针，就像画布上方浮动的一层控件；`IgnoreInput(true)` 则让指针也穿过子元素。两者也接受函数、signal 或 memo 并跟随它，例如关闭期间让指针穿过的一层：`PassThrough(func() bool { return !open.Get() })`。`HitTest(func(x, y float32, r ui.Rect) bool)` 让元素只在 `fn` 认可的地方接收指针，与 SVG 的 `pointer-events: visiblePainted` 相同，这样圆环、饼图的扇区或地图的区域只在它绘制的地方接收按下、悬停和光标：
 
 ```go
 ring := func(r ui.Rect) *ui.Path {
@@ -72,7 +72,7 @@ ui.Box().Style(ui.Style{Grow: 1}).OnPointer(func(ev ui.PointerEvent) {
 `Focusable()` 让元素在单击时获得焦点，并把它放进 Tab / Shift+Tab 的顺序中。用键盘移动焦点时会绘制焦点环，并让外围的滚动容器滚动到刚好显示该元素。
 
 - `el.Focus()` 把键盘焦点移到 `el`。
-- `el.Focused()` 报告 `el` 当前是否具有焦点；`el.FocusWithin()` 报告 `el` 或其后代是否具有焦点。
+- `el.Focused()` 报告 `el` 当前是否具有焦点；`el.FocusWithin()` 报告 `el` 或其后代是否具有焦点，`el.FocusVisible()` 报告 `el` 的焦点是否来自键盘。在绑定、memo 或 effect 中读取时，它们会跟踪焦点：焦点到来或离开时它会重新运行。只为焦点设置样式时，使用 `Style` 的 `Focused` 和 `FocusVisible`。
 - `el.OnFocus(func(in bool))` 在 `el` 获得或失去焦点时运行。
 - `el.Disabled(v)` 在 `v` 为 true 时让元素不再接收焦点和输入。
 - 元素具有焦点时按 Escape 会让它失去焦点（如果没有其他东西先处理 Escape，例如关闭浮层）。

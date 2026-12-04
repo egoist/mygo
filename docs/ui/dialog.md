@@ -55,15 +55,29 @@ ui.Dialog(open, func(panel ui.Element) {
 If `panel`'s style includes `Enter` or `Exit`
 [transitions](transitions.md), the backdrop fades in and out with it.
 `ui.DialogBase(open, fn)` is a dialog without a look: `fn` styles the
-backdrop and the panel, as a sheet sliding from the bottom:
+backdrop and the panel. The backdrop centers the panel until its style
+says otherwise, as a sheet sliding from the bottom does with `Justify:
+s.End`, and fades with a panel that has `Enter` or `Exit`, as `Dialog`'s
+does:
 
 ```go
 ui.DialogBase(open, func(backdrop, panel ui.Element) {
 	backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
-	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16,
+		Transition: &ui.Transition{Pose: true}, Enter: &ui.Style{Pose: s.Pose{Y: 40}}, Exit: &ui.Style{Pose: s.Pose{Y: 40}}})
 	ui.Text("Share")
 })
 ```
+
+To keep the backdrop from fading, give it `Enter: &ui.Style{}` and
+`Exit: &ui.Style{}`.
+
+`Dialog`, `DialogBase` and the other overlays return nothing, as they show
+only while their signal is true: style, label or key the panel that `fn`
+gets (`panel.Key("share")` for [automation](../plugins/automation.md)).
+`fn` runs each time the dialog opens, so its elements, and the signals
+and memos made in it, are new each time: keep what must outlast a close,
+as a draft, outside it.
 
 ## Beyond the window
 

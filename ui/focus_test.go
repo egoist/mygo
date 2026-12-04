@@ -564,3 +564,62 @@ func TestFocusPreventScroll(t *testing.T) {
 		}
 	}
 }
+
+// Focused, FocusVisible and FocusWithin track the focus in a binding:
+// moving it runs again the bindings that read them, and only those of
+// the elements it came into or left.
+func TestFocusReadsTrack(t *testing.T) {
+	var first, second, group Element
+	runs := 0
+	tt := NewTester(func() {
+		Column().Children(func() {
+			first = Button("First")
+			group = Column().Children(func() {
+				second = Button("Second")
+			})
+			Text(func() string {
+				runs++
+				s := ""
+				if first.Focused() {
+					s += "first "
+				}
+				if second.FocusVisible() {
+					s += "second-ring "
+				} else if second.Focused() {
+					s += "second "
+				}
+				if group.FocusWithin() {
+					s += "within"
+				}
+				return "state: " + s
+			})
+		})
+	}, 400, 300)
+	has := func(want string) {
+		t.Helper()
+		tt.Frame()
+		if !tt.HasText(want) {
+			t.Errorf("want %q in %q", want, tt.Texts())
+		}
+	}
+	has("state: ")
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	has("state: first ")
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	has("state: second within")
+	tt.Key(Shift, KeyTab)
+	tt.Key(0, KeyTab)
+	has("state: second-ring within")
+	before := runs
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	has("state: second within")
+	if runs != before+1 {
+		t.Errorf("a click hiding the ring ran the binding %d times, want once", runs-before)
+	}
+}
