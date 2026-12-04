@@ -68,9 +68,10 @@ type vrow[T any, K comparable] struct {
 	at   float32
 	seen uint32
 	// moved is the layout that placed it first after the items changed,
-	// and slid how far from its place it showed then, for MoveAnimation.
-	moved uint32
-	slid  float32
+	// and slid how far from its place it showed then; fresh is the layout
+	// that placed it first, for MoveAnimation.
+	moved, fresh uint32
+	slid         float32
 }
 
 func (r *vrow[T, K]) index() int {
@@ -569,7 +570,8 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	if v.move != nil && v.e.motion != nil {
 		switch {
 		case r.seen == 0:
-			r.moved, r.slid = 0, 0
+			// Made now: it may come in with the rows beside it (glideIn).
+			r.moved, r.slid, r.fresh = 0, 0, v.pass
 		case r.seen != v.gen:
 			// The items changed: it glides from where it showed, through
 			// the places this layout puts it at.
@@ -586,6 +588,41 @@ func (v *virtual[T, K]) put(r *vrow[T, K], x0, y0 float32, y float64, h float32)
 	v.e.arrange(r.node, v.rowWidth(), h)
 	if v.laidRow != nil {
 		v.laidRow(r)
+	}
+}
+
+// glideIn gives the rows made as the items changed, beyond those that
+// glide, the glide of the nearest of them: rows coming in above the view
+// come down with the rows it showed, rather than show over them. Rows
+// made between them show at their places, as the rows around open their
+// gap. v.order holds the rows placed, in order.
+func (v *virtual[T, K]) glideIn() {
+	lo, hi := -1, -1
+	for k, r := range v.order {
+		if r.moved == v.pass {
+			if lo < 0 {
+				lo = k
+			}
+			hi = k
+		}
+	}
+	if lo < 0 {
+		return
+	}
+	for k, r := range v.order {
+		var d float32
+		switch {
+		case r.fresh != v.pass:
+			continue
+		case k < lo:
+			d = v.order[lo].slid
+		case k > hi:
+			d = v.order[hi].slid
+		}
+		if d != 0 {
+			v.e.motion.slide(v.e, r.node, 0, d, *v.move)
+			r.slid = d
+		}
 	}
 }
 
@@ -745,10 +782,14 @@ func (v *virtual[T, K]) layout(full bool) {
 		y := lead - v.off
 		i := v.anchor
 		below := 0
+		// tail is how far above its place the last row gliding shows
+		// (MoveAnimation): the rows below it, which come up with it,
+		// are made to cover the view.
+		tail := 0.0
 		v.last = v.anchor
 		for ; i < v.n && i-v.anchor < virtualMaxRows; i++ {
 			if y >= H {
-				if below >= v.overscan {
+				if below >= v.overscan && y+tail >= H {
 					break
 				}
 				below++
@@ -761,6 +802,9 @@ func (v *virtual[T, K]) layout(full bool) {
 			}
 			rh := v.size(row)
 			v.put(row, x0, t, y, rh)
+			if row.moved == v.pass {
+				tail = min(float64(row.slid), 0)
+			}
 			y += float64(rh) + gap
 		}
 		end = i
@@ -843,6 +887,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	// In the order of their items, for Tab and assistive technology.
 	slices.SortFunc(v.order, func(a, b *vrow[T, K]) int { return a.i - b.i })
+	if v.move != nil && e.motion != nil {
+		v.glideIn()
+	}
 	var next nodeID
 	if v.stuck != nil {
 		// The header stuck at the top paints over the rows scrolling
