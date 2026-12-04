@@ -148,6 +148,39 @@ func TestListEndShowsTheEnd(t *testing.T) {
 	}
 }
 
+// A chat read upward from its end, through rows never measured, every
+// fifth ten times as tall as the others: the wheel moves the rows by as
+// much as it scrolls, and Page Up by a page less a line.
+func TestListScrollsByTheStepIntoRowsNotMeasured(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(5000), self, laBoxRow(func(i int) float32 {
+			if i%5 == 0 {
+				return 240
+			}
+			return 24
+		})).Style(laFlat).RowStyle(laFlat).FollowEnd()
+	}, 300, 400)
+	tt.MoveTo(Point{100, 100})
+	for k, step := range []float32{-120, -200, -120, -37, -200, -120, -200, -5, -300, -120} {
+		first, _ := l.Visible()
+		before, _ := rowBox(l, first)
+		tt.Scroll(Point{100, 100}, 0, step)
+		if r, _ := rowBox(l, first); r.Y != before.Y-step {
+			t.Fatalf("step %d, %v DIPs: row %d moved from %v to %v", k, step, first, before.Y, r.Y)
+		}
+		checkRows(t, l)
+	}
+	for range 5 {
+		first, _ := l.Visible()
+		before, _ := rowBox(l, first)
+		tt.Key(0, KeyPageUp)
+		if r, _ := rowBox(l, first); r.Y != before.Y+360 {
+			t.Fatalf("Page Up: row %d moved from %v to %v", first, before.Y, r.Y)
+		}
+	}
+}
+
 // A ScrollState scrolled before the list shows starts it there.
 func TestListTrackScrollBeforeTheFirstFrame(t *testing.T) {
 	sc := NewScrollState()

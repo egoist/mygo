@@ -361,15 +361,16 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 		// Near: row by row from the anchor, so that rows measured since
 		// they were estimated do not move the view.
 		v.off += dy
-		for v.off < 0 && v.anchor > 0 {
-			v.anchor--
-			v.off += v.height(v.anchor) + gap
-		}
 		for v.anchor < v.n-1 && v.off >= v.height(v.anchor)+gap {
 			v.off -= v.height(v.anchor) + gap
 			v.anchor++
 		}
-		v.off = max(v.off, 0)
+		if v.anchor == 0 {
+			v.off = max(v.off, 0)
+		}
+		// Up past the anchor, v.off is left below 0: the rows placed
+		// next measure the rows above as they come to them, which may be
+		// far from their estimate.
 		v.keyed = false
 	}
 	v.userMoved = true
@@ -690,6 +691,17 @@ func (v *virtual[T, K]) layout(full bool) {
 	} else {
 		v.anchor = max(0, min(v.anchor, v.n-1))
 	}
+	// Scrolled up past the anchor: the rows above, measured as they come,
+	// so that the rows in view move by as much as the wheel did.
+	for v.off < 0 && v.anchor > 0 {
+		v.anchor--
+		if row := v.row(v.anchor); row != nil {
+			v.off += float64(v.size(row) + v.gap)
+		} else {
+			v.off += v.height(v.anchor) + float64(v.gap)
+		}
+	}
+	v.off = max(v.off, 0)
 	if v.held != nil {
 		v.keepHeld()
 	}
