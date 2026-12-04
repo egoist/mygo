@@ -181,7 +181,9 @@ app.md.LinkMenu = func(m *ui.Menu, url string) {
 
 `Anchor` opens a document at a heading, given its slug with or without
 the `#`: a docs reader that opens `guide.md#install` from a search hit,
-or that comes back where its user was. The view scrolls to it as the
+or that comes back where its user was. As on GitHub, a heading whose
+slug an earlier one has takes `-1`, `-2` and on: the second
+`## Install` is `#install-1`. The view scrolls to it as the
 document shows, as another document replaces it and as `Anchor`
 changes; `AnchorVersion` asks for the same heading again. An `OnLink`
 that handles `#a-heading` links sets it:

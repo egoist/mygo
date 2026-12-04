@@ -110,7 +110,7 @@ app.md.LinkMenu = func(m *ui.Menu, url string) {
 }
 ```
 
-`Anchor` 在某个标题处打开文稿，传入它的 slug（锚点名），可带或不带 `#`：比如一个文档阅读器从搜索结果打开 `guide.md#install`，或回到用户上次所在的位置。视图会在文稿显示时滚动到它，在另一个文稿替换它时以及 `Anchor` 改变时也是如此；`AnchorVersion` 会再次请求同一个标题。处理 `#a-heading` 链接的 `OnLink` 会设置它：
+`Anchor` 在某个标题处打开文稿，传入它的 slug（锚点名），可带或不带 `#`：比如一个文档阅读器从搜索结果打开 `guide.md#install`，或回到用户上次所在的位置。和 GitHub 一样，slug 与前面某个标题相同的标题依次加上 `-1`、`-2` 等：第二个 `## Install` 是 `#install-1`。视图会在文稿显示时滚动到它，在另一个文稿替换它时以及 `Anchor` 改变时也是如此；`AnchorVersion` 会再次请求同一个标题。处理 `#a-heading` 链接的 `OnLink` 会设置它：
 
 ```go
 app.md.OnLink = func(url string) {
