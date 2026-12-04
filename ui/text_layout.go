@@ -129,6 +129,9 @@ type TextShape struct {
 	// Pretty keeps the last line of each paragraph from holding a single
 	// word, as Text's Pretty does.
 	Pretty bool
+	// BreakAll breaks lines between any two graphemes, within words too, as
+	// Text's BreakAll does.
+	BreakAll bool
 }
 
 // ShapeRichTextWith shapes spans as ShapeRichText does, laid out as shape
@@ -147,12 +150,15 @@ func shapeText(s string, font Font, width float32, spans []Span) *TextLayout {
 
 func shapeTextAligned(s string, font Font, shape TextShape, spans []Span) *TextLayout {
 	params := text.Params{Text: s, Style: font.style(), Width: shape.Width, KeepSpaces: true, Spans: encodeSpans(spans), RTL: shape.Direction == RightToLeft,
-		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty}
+		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty, BreakAll: shape.BreakAll}
 	if shape.Justify {
 		text.Shared().UseJustify()
 	}
 	if shape.Pretty {
 		text.Shared().UsePretty()
+	}
+	if shape.BreakAll {
+		text.Shared().UseBreakAll()
 	}
 	switch {
 	case shape.Align == Center:

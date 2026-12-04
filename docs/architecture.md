@@ -5836,7 +5836,12 @@ either.
   is a word alone, bisecting for the widest width at which the line
   before gives it a word and they stay two, at a space
   (`System.prettyLines`), which `Element.Pretty` and a `TextShape` that
-  asks for it link (`System.UsePretty`). The layout cache keys both with
+  asks for it link (`System.UsePretty`). `Params.BreakAll`
+  (`Element.BreakAll`, `TextShape.BreakAll`) breaks lines between any two
+  graphemes in one shared pass (`System.breakAllLines`), linked only when
+  asked for (`System.UseBreakAll`), slicing unbroken shaping on plain runs
+  and reshaping split ligatures, mixed BiDi, joining scripts and tabbed
+  lines so every engine breaks alike. The layout cache keys them with
   the other params, so a build lays it out once.
   Text elements built inside a text (`ui/inline.go`) are inline: the
   paragraph takes their text when its `Children` returns, and their
