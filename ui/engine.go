@@ -713,6 +713,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.rehover()
+	if d, ok := e.gesture.(*dragger); ok {
+		d.reover()
+	}
 	e.tellAccess()
 	e.updateTextInput()
 	if inspectorBuilt && e.insp != nil {

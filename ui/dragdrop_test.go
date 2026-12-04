@@ -176,6 +176,39 @@ func TestDragSourceGone(t *testing.T) {
 	}
 }
 
+// An element taking the value made under a pointer that stands still, as
+// in a view that just showed, is the one the value is over, and takes it.
+func TestDragTargetBuiltUnderPointer(t *testing.T) {
+	var dropped []string
+	over := false
+	shown := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+			tcBox("Source", 100, 40).Drag("hello")
+			Show(shown, func() {
+				tcBox("Target", 200, 100).
+					OnDrop(func(v string, _ Point) { dropped = append(dropped, v) }).
+					OnDragOver(func(_ string, o bool) { over = o })
+			})
+		})
+	}, 400, 400)
+	src := tcRect(tt, "Source")
+	p := Point{src.X + 20, src.Y + src.H + 60}
+	tt.Press(Point{src.X + 10, src.Y + 10}, 0)
+	tt.MoveTo(Point{src.X + 30, src.Y + 30})
+	tt.MoveTo(p)
+	shown.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !over {
+		t.Fatal("the target made under the pointer does not see the value")
+	}
+	tt.Release(p)
+	if !slices.Equal(dropped, []string{"hello"}) {
+		t.Fatalf("dropped %q", dropped)
+	}
+}
+
 // An element takes values of several types, an OnDrop for each.
 func TestDropSeveralTypes(t *testing.T) {
 	var words []string

@@ -318,6 +318,15 @@ func (d *dragger) over(p Point) {
 	d.setOver(id, v)
 }
 
+// reover finds the element taking the value dragged within the window
+// under the pointer after a frame moved things, as one made under a
+// pointer standing still.
+func (d *dragger) reover() {
+	if a := d.active; a != nil && !a.native {
+		d.over(d.e.pointer)
+	}
+}
+
 // setOver makes id the element the value v is dragged over.
 func (d *dragger) setOver(id nodeID, v any) {
 	dr := d.e.madeDrops()
