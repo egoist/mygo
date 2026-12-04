@@ -138,7 +138,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, look *glyphLook) {
 				continue
 			}
 			pen := gx*s + gs.dx
-			gi := sys.ShadowGlyph(g.Font, g.ID, s, pen, text.ShadeOf(fill.R, fill.G, fill.B), false, gs.hint(), sh.blur/2*s)
+			gi := sys.ShadowGlyph(g.Font, g.ID, s, pen, text.ShadeOf(fill.R, fill.G, fill.B), p.lcd(), gs.hint(), sh.blur/2*s)
 			if !gi.OK {
 				continue
 			}
@@ -178,7 +178,7 @@ func (p *Painter) textStrokes(l *text.Layout, x, y float32, look *glyphLook) {
 			}
 			fill = p.e.theme.Resolve(fill)
 			pen := (x+g.X)*s + gs.dx
-			gi := sys.StrokeGlyph(g.Font, g.ID, s, pen, text.ShadeOf(fill.R, fill.G, fill.B), false, gs.hint(), st.width*s)
+			gi := sys.StrokeGlyph(g.Font, g.ID, s, pen, text.ShadeOf(fill.R, fill.G, fill.B), p.lcd(), gs.hint(), st.width*s)
 			if !gi.OK {
 				continue
 			}

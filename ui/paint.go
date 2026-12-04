@@ -80,8 +80,14 @@ func (e *engine) paint() {
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{W: float32(pw), H: float32(ph)}, Radii: scene.Uniform(corner * s)})
 		}
+		under := e.opaqueUnder[:0]
+		if cur.Background.A == 255 {
+			// Under all the window paints, as what it drags and the
+			// layers above it.
+			under = append(under, opaqueBox{r: Rect{0, 0, e.width, e.height}, opaque: true})
+		}
 		e.painter = Painter{e: e, s: cur, prev: prev, scale: s, opacity: 1, reuse: reuse,
-			clip: Rect{0, 0, e.width, e.height}}
+			clip: Rect{0, 0, e.width, e.height}, under: under, holes: e.holes[:0]}
 		e.painter.node(e.root, 0, 0, [3]int32{}, [3]int32{}, true)
 		lift, _ := e.matches.(lifter)
 		if lift != nil {
@@ -121,6 +127,7 @@ func (e *engine) paint() {
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}
+		e.opaqueUnder, e.holes = e.painter.under[:0], e.painter.holes[:0] // kept for the next paint's
 		if try == 2 || !e.text.Full() {
 			break
 		}
@@ -186,6 +193,69 @@ type Painter struct {
 	// lift is the element flying with a Match painted over its layer,
 	// which paints only then (lifter).
 	lift nodeID
+	// opaque tells that the glyphs painted now land on an opaque
+	// background, which subpixel glyphs need (ClearType, LCD): the
+	// root's, covering the window, or that of an element around them, as
+	// a pane beside a sidebar over the window's material. under holds the
+	// boxes of the elements painting with a background around the one
+	// painting, and holes those painted for web views since the frame
+	// began, under which nothing is opaque. pin is the pose under which
+	// glyphs keep subpixels: one that only moves what an element moving
+	// in a transition, or flying, by what is left to its resting pixels,
+	// which renderers make gray while it moves, so that they are the text
+	// at rest once there (Painter.lcd).
+	opaque bool
+	pin    scene.Affine
+	under  []opaqueBox
+	holes  []Rect
+}
+
+// opaqueBox is the box of a background an element painted, and how many
+// holes were painted before it, which it covers. opaque tells that the
+// background was painted whole, not through, as at an element's own
+// opacity.
+type opaqueBox struct {
+	r      Rect
+	holes  int
+	opaque bool
+}
+
+// covered reports whether an opaque background around the element
+// painting holds all of r, when r has an area, and no web view's hole
+// painted since shows there.
+func (p *Painter) covered(r Rect) bool {
+	if r.W <= 0 || r.H <= 0 {
+		return true
+	}
+	for i := len(p.under) - 1; i >= 0; i-- {
+		u := &p.under[i]
+		if !u.opaque {
+			continue
+		}
+		if b := u.r; r.X >= b.X && r.Y >= b.Y && r.X+r.W <= b.X+b.W && r.Y+r.H <= b.Y+b.H {
+			for _, h := range p.holes[u.holes:] {
+				if in := r.Intersect(h); in.W > 0 && in.H > 0 {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// lcd reports whether the glyphs painted now may be subpixel ones: on
+// an opaque background, untransformed or only pinned (Painter.pin).
+func (p *Painter) lcd() bool {
+	return p.opaque && (!p.xf.Set || p.xf == p.pin)
+}
+
+// lcdAt reports whether what paints in box would land on an opaque
+// background, as the painter is now: what an element's glyphs depend on
+// of what is around it, which tells whether what it painted can be
+// copied (Painter.node).
+func (p *Painter) lcdAt(box Rect) bool {
+	return (!p.xf.Set || p.xf == p.pin) && len(p.under) > 0 && p.covered(box.Intersect(p.clip))
 }
 
 // unbounded is a clip that leaves nothing out, under a pose, which moves
@@ -269,8 +339,16 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// Left out in part for being out of view, it copies what it painted
 	// only under the clip it painted under: one grown shows more of it.
 	clean := n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip) && !n.fleeting
+	// Whether what lies under it is opaque, which its glyphs' subpixels
+	// tell (Painter.opaque): a group's, its parent's.
+	lcd := p.lcd()
+	if n.kind != kindGroup {
+		lcd = p.lcdAt(Rect{x, y, n.w, n.h})
+	}
+	clean = clean && n.lcd == lcd
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
+		p.copiedHoles(start[0])
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
 		if !n.whole {
 			p.culls++
@@ -282,6 +360,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		// Moved by whole device pixels, as the rows of a list or the
 		// lines of an editor scrolling: what it painted, translated.
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
+		p.copiedHoles(start[0])
 		// What is inside it moved along: painted where it is now.
 		e.shiftPainted(id, x-n.px, y-n.py)
 		n.px, n.py = x, y
@@ -304,7 +383,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	n = e.n(id)
 	n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
 	n.opN, n.glN, n.stN = int32(len(p.s.Ops))-start[0], int32(len(p.s.Glyphs))-start[1], int32(len(p.s.Stops))-start[2]
-	n.px, n.py, n.painted = x, y, true
+	n.px, n.py, n.painted, n.lcd = x, y, true, lcd
 	// Whole: nothing of it was left out for being out of view, so that
 	// what it painted can be replayed elsewhere.
 	n.whole = p.culls == culls
@@ -410,6 +489,28 @@ func (p *Painter) copy(n *node, prevBase [3]int32) {
 	}
 }
 
+// copiedHoles notes the holes of web views among the ops copied from
+// index from on (Painter.holes): nothing over them is opaque.
+func (p *Painter) copiedHoles(from int32) {
+	if p.e.web == nil {
+		return
+	}
+	for _, op := range p.s.Ops[from:] {
+		if op.Kind == scene.OpHole {
+			p.holes = append(p.holes, holeRect(op, p.scale))
+		}
+	}
+}
+
+// holeRect returns the box of the hole op, in window DIPs.
+func holeRect(op scene.Op, scale float32) Rect {
+	b := op.Rect
+	if op.Transform.Set {
+		b = op.Transform.Bounds(b)
+	}
+	return Rect{b.X / scale, b.Y / scale, b.W / scale, b.H / scale}
+}
+
 // self paints a box or a text at (x, y), then its children.
 func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevOK bool) {
 	e := p.e
@@ -421,6 +522,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	}
 	box := Rect{x, y, n.w, n.h}
 	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
+	savedOpaque, savedPin, under := p.opaque, p.pin, len(p.under)
 	// pushed counts the clips it pushed: its collapsing's, its own.
 	pushed := 0
 	defer func() {
@@ -428,6 +530,7 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			p.popClip()
 		}
 		p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
+		p.opaque, p.pin, p.under = savedOpaque, savedPin, p.under[:under]
 	}()
 	p.id = id
 	xe := e.ext[id]
@@ -453,8 +556,16 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			return
 		}
 		if m, ok := e.matrixOf(id, box); ok {
+			outer := p.xf
 			p.xf = p.xf.Mul(m.Pixels(p.scale))
 			p.clip = posedClip(p.clip, m)
+			// Moving in a transition, or flying, by a translation alone, as
+			// at rest: its glyphs keep their subpixels (Painter.pin).
+			if (!outer.Set || outer == p.pin) && (n.flags&(flagMoving|flagPosed) == flagMoving || p.lift == id) {
+				if _, _, ok := m.Translation(); ok {
+					p.pin = p.xf
+				}
+			}
 		}
 		if cr, ok := e.visiblePart(id, box); ok {
 			// Its back turned, nothing; collapsing, the part of it that
@@ -498,6 +609,13 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 			}
 		}
 	}
+	if bg := e.theme.Resolve(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
+		// Painted whole, its background covers what lies under it.
+		p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
+	}
+	// What it paints lands on an opaque background when all of it that
+	// shows does.
+	p.opaque = p.covered(box.Intersect(p.clip))
 	radii := st.radii()
 	if st.Shadow.Color.IsSet() && !st.Shadow.Inset {
 		p.boxShadow(box, radii, st.Shadow)
@@ -1072,6 +1190,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 	gc := sceneColor(c.Alpha(p.opacity))
 	gw := p.wide(c.Alpha(p.opacity), style.Color{}, style.Color{})
 	base, baseShade, baseWide := gc, shade, gw
+	lcd := p.lcd()
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > p.clip.Y+p.clip.H || y+line.Y+line.Height < p.clip.Y {
@@ -1095,7 +1214,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 					continue
 				}
 			}
-			gi := sys.Glyph(g.Font, g.ID, s, pen, shade, false, gs.hint())
+			gi := sys.Glyph(g.Font, g.ID, s, pen, shade, lcd, gs.hint())
 			if !gi.OK {
 				continue
 			}

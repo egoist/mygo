@@ -76,6 +76,10 @@ type node struct {
 	// kept for that frame alone, as an icon the first time it shows,
 	// which the next frame draws over: it paints anew, not copied.
 	fleeting bool
+	// lcd tells that it painted on an opaque background, where its
+	// glyphs take subpixels (Painter.opaque): what it painted is copied
+	// only on one again.
+	lcd bool
 	// styled tells what the app's style is made of (appStatic and the
 	// others).
 	styled uint8

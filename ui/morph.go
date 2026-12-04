@@ -477,7 +477,7 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 			return
 		}
 		pen, base := (bx+rx)*s, (by+ry)*s
-		origin, baseline := sys.Origin(g.Font, s, pen, false), sys.Baseline(base)
+		origin, baseline := sys.Origin(g.Font, s, pen, p.lcd()), sys.Baseline(base)
 		// Drawn near the size it shows, a quarter of an octave apart, so
 		// that it stretches by 9% at most and the atlas holds few sizes of
 		// it, from a pen on a whole pixel; at its size, as text at rest
@@ -494,7 +494,7 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 		if effect != nil {
 			gi, c = effect(sys, g.Font, g.ID, s*q, at, shade, false, q == 1, effectSize*s*q), e.theme.Resolve(effectColor)
 		} else {
-			gi = sys.Glyph(g.Font, g.ID, s*q, at, shade, false, q == 1)
+			gi = sys.Glyph(g.Font, g.ID, s*q, at, shade, p.lcd() && q == 1, q == 1)
 		}
 		if !gi.OK {
 			return

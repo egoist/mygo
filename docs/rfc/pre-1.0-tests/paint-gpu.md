@@ -87,7 +87,7 @@ its pose's scale is left to do (docs/rfc/porting.md).
 - TestAnimatedPathShowsInEveryFrame (ui/paint_test.go): ported → TestAnimatedPathShowsInEveryFrame (ui/paint_frames_test.go)
 - TestFramesStayWholeWhenTheAtlasFills (ui/paint_test.go): ported → TestFramesStayWholeWhenTheAtlasFills (ui/paint_frames_test.go)
 - TestFramesRedrawOnlyWhatChanged (ui/paint_test.go): ported → TestFramesRedrawOnlyWhatChanged (ui/paint_frames_test.go), a small app in place of the old demo, drawn in parts by raster.Renderer
-- TestOpaqueUnderElements (ui/paint_test.go): not ported: a 1.0 regression left for a PR of its own: glyphs never draw in subpixels (ClearType, LCD) where text lies on an opaque background
+- TestOpaqueUnderElements (ui/paint_test.go): regression fixed → TestOpaqueUnderElements, TestCopiedTextFollowsTheBackgroundUnderIt (ui/opaque_test.go): glyphs never drew in subpixels (ClearType, LCD) where text lies on an opaque background (Painter.opaque, a node's lcd bit for what frames copy)
 - TestPaintCullMatches (ui/paintcull_test.go): regression fixed → TestPaintCullMatches (ui/paint_cull_test.go): edges at negative halves of pixels, replayed where they moved (copyMoved), landed a pixel off what painting anew draws; random trees compared with painting all anew, as 1.0 has no switch to paint without culling
 - TestPaintCullsScrolledRows (ui/paintcull_test.go): not ported: a 1.0 regression left for a PR of its own: only the children of a clipping element are culled, so the rows of a column in a ScrollView all paint, 403 nodes for a window showing 11 rows (pre-1.0 culled by ink bounds)
 - TestPainterTransformCulls (ui/painter_transform_test.go): regression fixed → TestPainterTransformCulls (ui/painter_transform_test.go): ImageRegion drew parts out of view

@@ -121,7 +121,7 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c style.Color) {
 		} else if g.flat {
 			sh = text.Flat
 		}
-		gi := sys.Glyph(g.font, g.id, s, pen, sh, false, gs.hint())
+		gi := sys.Glyph(g.font, g.id, s, pen, sh, p.lcd(), gs.hint())
 		if !gi.OK {
 			continue
 		}

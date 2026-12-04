@@ -274,6 +274,8 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 	}
 	// At the painter's opacity, which add gives it.
 	p.add(scene.Op{Kind: scene.OpHole, Rect: p.snap(b), Radii: e.holeRadii(we.id, r, p.scale), Continuous: continuousCorners})
+	// Nothing over the page is opaque (Painter.covered).
+	p.holes = append(p.holes, holeRect(p.s.Ops[len(p.s.Ops)-1], p.scale))
 	we.faded = false
 	if p.copying {
 		// A copy, as the one a drag paints under the pointer, tells

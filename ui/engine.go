@@ -132,6 +132,10 @@ type engine struct {
 	pictures map[pictureKey]*picture
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
+	// opaqueUnder and holes are the painter's, kept from one paint to the next
+	// (Painter.under).
+	opaqueUnder []opaqueBox
+	holes       []Rect
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
@@ -214,9 +218,9 @@ type engine struct {
 	unfocused bool
 	// byPos are the keys held whose press stood for its place on the
 	// keyboard (byPosition), which their releases stand for too.
-	byPos []Key
-	activeFn  func(on bool)
-	blink     caretBlink
+	byPos    []Key
+	activeFn func(on bool)
+	blink    caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.

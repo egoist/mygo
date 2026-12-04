@@ -145,7 +145,7 @@ The fix of Fly, which most of the Match tests found, is its own PR,
 - TestTransitionHeightFollowsContentWhileWidthFollowsPane (ui/transition_test.go): ported → TestTransitionHeightFollowsContentWhileWidthFollowsPane (ui/transition_more_test.go)
 - TestTransitionMovesElements (ui/transition_test.go): ported → TestTransitionMovesElements (ui/transition_more_test.go)
 - TestTransitionMovesElementsInPopovers (ui/transition_test.go): ported → TestTransitionMovesElementsInPopovers (ui/transition_more_test.go)
-- TestTransitionPinKeepsTextOpaque (ui/transition_test.go): not ported: it checks that pinned text keeps its subpixel glyphs on an opaque background, which 1.0 draws for no text (TestOpaqueUnderElements, left by #2828 for a PR of its own); moving text paints as it does at rest
+- TestTransitionPinKeepsTextOpaque (ui/transition_test.go): regression fixed → TestTransitionPinKeepsTextOpaque (ui/opaque_test.go): text moving in a transition, by a translation alone, lost the subpixel glyphs it rests with on an opaque background, as all text did (Painter.pin)
 - TestTransitionPinsSubtreeToRestingPixels (ui/transition_test.go): ported → TestTransitionPinsSubtreeToRestingPixels (ui/transition_more_test.go)
 - TestTransitionResizesAList (ui/transition_test.go): ported → TestTransitionResizesAList (ui/transition_more_test.go)
 - TestTransitionResizesAndLaysOutContent (ui/transition_test.go): renamed → TestSizeTransitionLaysOutOnTheWay (ui/transition_test.go)
