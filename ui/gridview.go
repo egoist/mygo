@@ -98,6 +98,11 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	}
 	el.OnFocus(func(on bool) { g.focus.Set(on) })
 	el.OnKey(func(k KeyEvent) bool { return g.ch.keyDown(k) || v.pageKeys(k) })
+	// The menu key opens the menu of the item chosen.
+	e.x(el.id).widget = g
+	if e.rowMenu == nil {
+		e.rowMenu = chosenRowMenu
+	}
 	bindItems(items, func(list []T) {
 		g.items = list
 		g.gen++
@@ -126,17 +131,25 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 		if ev.Button != 0 {
 			return
 		}
+		// The items may have changed since the cells were made: the cell
+		// is its item's, wherever it went.
+		i, ok := g.current(j, k)
 		switch ev.Kind {
 		case PointerRelease:
 			if g.held {
 				g.held = false
-				g.ch.click(j, 0)
+				if ok {
+					g.ch.click(i, 0)
+				}
 			}
 			return
 		case PointerCancel:
 			g.held = false
 			return
 		case PointerPress:
+			if !ok {
+				return
+			}
 		default:
 			return
 		}
@@ -145,19 +158,58 @@ func (g *GridElement[T, K]) mountCell(c *Context, j int, cell func(item T, r Lis
 			g.held = true
 			return
 		}
-		g.ch.click(j, ev.Mods)
+		g.ch.click(i, ev.Mods)
 		if ev.Clicks == 2 && g.activate != nil {
-			g.activate(item)
+			g.activate(g.items[i])
 		}
 	})
 	if g.reorder != nil {
-		el.DragFrom(func() any { return g.itemDrag(j) })
+		el.DragFrom(func() any {
+			if i, ok := g.current(j, k); ok {
+				return g.itemDrag(i)
+			}
+			return nil
+		})
 	}
-	e.x(id).menuPress = func() { g.ch.menuPress(j) }
+	e.x(id).menuPress = func() {
+		if i, ok := g.current(j, k); ok {
+			g.ch.menuPress(i)
+		} else {
+			e.menuGone = true
+		}
+	}
 	if g.ch.sel != nil || g.ch.set != nil {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}
 	el.Children(func() { cell(item, ListRow{gridCell[K]{g.ch, j, k, el}}) })
+}
+
+// current returns the index of item k now, whose cell was made as item
+// j: the app may have changed the items since.
+func (g *GridElement[T, K]) current(j int, k K) (int, bool) {
+	return findKey(len(g.items), func(i int) K { return g.key(g.items[i]) }, k, j, true)
+}
+
+// menuRow returns the cell of the item chosen that the keys move from, if
+// it is made, for the menu key (menuRower).
+func (g *GridElement[T, K]) menuRow() nodeID {
+	i, ok := g.ch.cursor()
+	if !ok || i >= len(g.items) || g.cols <= 0 {
+		return 0
+	}
+	k := g.key(g.items[i])
+	r := g.v.rows[i/g.cols*g.cols]
+	if r == nil || r.item.gen != g.gen || !reactive.Untrack(func() bool { return g.ch.chosen(k) }) {
+		return 0
+	}
+	cell := g.c.e.n(r.node).first
+	for range i - r.item.start {
+		if cell == 0 {
+			return 0
+		}
+		cell = g.c.e.n(cell).next
+	}
+	return cell
 }
 
 // gridCell is what a cell's ListRow reads.
