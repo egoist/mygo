@@ -544,27 +544,19 @@ func TestRepaintPartsWhole(t *testing.T) {
 	if tt.rt.partPaints != 0 || statics != n+1 {
 		t.Errorf("a drawing moving in a layer: %d frames in parts, the rest painted %d times", tt.rt.partPaints, statics-n)
 	}
-	// A drawing painting more and more glyphs.
-	k := 1
+	// A scene whose retained data has grown beyond the limit paints whole.
+	// Glyphs of a repainted part are replaced now, rather than accumulating.
 	tt = newRepaintTester(func(c *context) {
 		coreBox(c).Size(190, 90).Draw(func(p *Painter, r Rect) {
 			p.AnimationFrame()
-			for i := range k {
-				p.Text(r.X+float32(i%40)*4, r.Y+10+float32(i/40), "x", 6, RGB(0, 0, 0))
-			}
-			k += 600
+			p.Text(r.X, r.Y, "text", 12, RGB(0, 0, 0))
 		})
 	})
-	whole := 0
-	for range 10 {
-		p := tt.rt.partPaints
-		tt.frame(8 * time.Millisecond)
-		if tt.rt.partPaints == p {
-			whole++
-		}
-	}
-	if whole == 0 {
-		t.Error("a scene growing in parts was never painted whole")
+	tt.rt.partsBase = -partsGrowth
+	before := tt.rt.partPaints
+	tt.frame(8 * time.Millisecond)
+	if tt.rt.partPaints != before {
+		t.Error("a scene over the growth limit was painted in parts")
 	}
 }
 

@@ -203,7 +203,7 @@ type glyphSpace struct {
 // transforms move glyphs of l. Without a transform scaling them, they lie
 // in the painter's pixels, at its scale, as they always did.
 func (p *Painter) glyphSpace(l *text.Layout, x, y float32, moves bool) glyphSpace {
-	if !p.transform.Set || l == nil {
+	if l == nil || (!p.transform.Set && (p.owner == nil || p.owner.scales == nil)) {
 		return glyphSpace{scale: p.scale, q: 1}
 	}
 	return p.glyphSpaceAt(x+l.Width/2, y+l.Height/2, l.Params.Style.FontSize(), moves)
@@ -214,7 +214,12 @@ func (p *Painter) glyphSpaceAt(x, y, size float32, moves bool) glyphSpace {
 	gs := glyphSpace{scale: p.scale, q: 1}
 	m := p.transform
 	if !m.Set {
-		return gs
+		if p.owner == nil || p.owner.scales == nil {
+			return gs
+		}
+		// An animation can end at identity, represented by an unset matrix.
+		// Keep watching it until the baseline has reached the frame's pixels.
+		m = scene.Affine{A: 1, D: 1, Set: true}
 	}
 	k := transformScale(m, x, y)
 	if unscaled(k) && (p.owner == nil || p.owner.scales == nil) {
