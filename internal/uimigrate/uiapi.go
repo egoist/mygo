@@ -385,6 +385,7 @@ var elementChains = map[string]bool{
 	"SnapAlignY":           true,
 	"Sort":                 true,
 	"SplitGap":             true,
+	"SplitHandle":          true,
 	"SplitLimits":          true,
 	"SplitReset":           true,
 	"SplitSecond":          true,
