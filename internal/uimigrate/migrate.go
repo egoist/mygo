@@ -1344,6 +1344,17 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 			out := &ast.CallExpr{Fun: &ast.SelectorExpr{X: view, Sel: &ast.Ident{Name: "Style", NamePos: call.Rparen}}, Lparen: call.Rparen, Args: []ast.Expr{lit}, Rparen: call.Rparen}
 			place(lit, call.Rparen)
 			return out
+		case name == "ButtonBase" && len(call.Args) == 0 && m.old:
+			// The old ui's ButtonBase was a row centering its children;
+			// 1.0's is a column, as a Box is. What the chain says after
+			// it, as .Column(), merges over this.
+			fields := []field{{"Direction", m.styleValue("Horizontal")}, {"Align", m.styleValue("Center")}, {"Justify", m.styleValue("Center")}}
+			lit := &ast.CompositeLit{Type: &ast.SelectorExpr{X: ast.NewIdent(m.ui), Sel: ast.NewIdent("Style")}}
+			m.made[lit] = true
+			m.merge(lit, fields)
+			out := &ast.CallExpr{Fun: &ast.SelectorExpr{X: call, Sel: &ast.Ident{Name: "Style", NamePos: call.Rparen}}, Lparen: call.Rparen, Args: []ast.Expr{lit}, Rparen: call.Rparen}
+			place(lit, call.Rparen)
+			return m.styleChain(out)
 		case name == "Switch" && len(call.Args) == 1:
 			m.todo(call, "ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, \"Label\")")
 		case (name == "TabsBase" || name == "SegmentedBase") && len(call.Args) == 2:

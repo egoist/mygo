@@ -35,3 +35,10 @@ func shrinking(c *ui.Context) ui.Element {
 	ui.Text(c, "count").Shrink(0)
 	return ui.Row(c).Shrink(1)
 }
+
+// The old ButtonBase was a row centering its children; a chain saying
+// otherwise wins.
+func buttons(c *ui.Context) {
+	ui.ButtonBase(c).Gap(8).Label("Play")
+	ui.ButtonBase(c.Key("card")).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start)
+}
