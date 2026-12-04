@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -825,10 +826,23 @@ func (st *viewState) anchorNamed(name string) int {
 // name, or -1.
 func (st *viewState) headingNamed(name string) int {
 	d := st.doc
+	name = strings.ToLower(name)
+	// Reserve every slug, including generated ones: a heading may itself be Install-1.
+	next := make(map[string]int)
 	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind == parser.Heading && Slug(parser.PlainText(d.Inlines(i))) == strings.ToLower(name) {
+		if d.Block(i).Kind != parser.Heading {
+			continue
+		}
+		base := Slug(parser.PlainText(d.Inlines(i)))
+		slug := base
+		for n := next[base]; next[slug] != 0; n++ {
+			slug = base + "-" + strconv.Itoa(n)
+			next[base] = n + 1
+		}
+		if slug == name {
 			return i
 		}
+		next[slug] = 1
 	}
 	return -1
 }
