@@ -10,7 +10,8 @@ package ui
 // and SplitSecond makes *size the width of second instead, as a panel at
 // the end of a window takes. SplitGap spaces the panes apart by a number
 // of DIPs without drawing the 1 DIP divider line, including 0 for flush
-// panes, and SplitLimits gives either pane a minimum and a maximum size.
+// panes, SplitHandle widens the pointer drag handle over the divider, and
+// SplitLimits gives either pane a minimum and a maximum size.
 //
 //	ui.Split(c, &app.sidebar, app.files, app.editor).Fill()
 func coreSplit(c *context, size *float32, first, second func()) *node {
@@ -207,8 +208,9 @@ type splitBuild struct {
 	split, a, div, b, handle *node
 	size                     *float32
 	total, minPane, grip     float32
-	// gap is the room between the panes (SplitGap).
-	gap                         float32
+	// gap is the room between the panes (SplitGap); divSize is the divider
+	// size laid out in this pass (1 until SplitGap sets it).
+	gap, divSize                float32
 	vertical, inPercent, second bool
 	lim                         SplitLimits
 }
@@ -371,18 +373,51 @@ func (e *node) SplitGap(v float32) *node {
 	s.now, s.nowSet = v, true
 	if sb := e.c.splitBuilt(e); sb != nil {
 		sb.div.paintFn = nil
-		handleSize := max(sb.grip, v)
+		sb.divSize = v
 		if sb.vertical {
 			sb.div.Height(v)
-			sb.handle.Top(-(handleSize - v) / 2).Height(handleSize)
 		} else {
 			sb.div.Width(v)
-			sb.handle.Start(-(handleSize - v) / 2).Width(handleSize)
 		}
+		sb.sizeHandle()
 		sb.gap = v
 		sb.acc()
 	}
 	return e
+}
+
+// SplitHandle sets the width (or height for SplitVertical and
+// SplitVerticalPercent) of a Split's pointer drag handle in DIPs, centered
+// on the divider without changing the panes' layout, their minimum sizes, or
+// the arrow step. A zero or negative width uses the default handle size
+// (theme.Space(1.5), 6 DIPs). When combined with SplitGap, the handle is at
+// least as wide as the gap.
+//
+//	ui.Split(c, &app.sidebar, app.files, app.editor).SplitHandle(16).Fill()
+func (e *node) SplitHandle(width float32) *node {
+	if e.widget != "Split" {
+		return e
+	}
+	if sb := e.c.splitBuilt(e); sb != nil {
+		if width > 0 {
+			sb.grip = width
+		} else {
+			sb.grip = e.c.theme.Space(1.5)
+		}
+		sb.sizeHandle()
+	}
+	return e
+}
+
+// sizeHandle sizes and centers the drag handle over the divider for the
+// current grip and divSize.
+func (sb *splitBuild) sizeHandle() {
+	handleSize := max(sb.grip, sb.divSize)
+	if sb.vertical {
+		sb.handle.Top(-(handleSize - sb.divSize) / 2).Height(handleSize)
+	} else {
+		sb.handle.Start(-(handleSize - sb.divSize) / 2).Width(handleSize)
+	}
 }
 
 // splitGapOf returns the SplitGap settings of a split, or nil when it has
@@ -564,6 +599,7 @@ func split(c *context, size *float32, first, second func(), vertical, inPercent 
 				minPane:   minPane,
 				grip:      grip,
 				gap:       gap,
+				divSize:   1,
 				vertical:  vertical,
 				inPercent: inPercent,
 			})

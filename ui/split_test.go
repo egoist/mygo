@@ -339,3 +339,127 @@ func TestSplitGapSamePassAndKey(t *testing.T) {
 		Split(c, &left, func() {}, func() {}).SplitGap(8).Key("late")
 	}, 300, 100)
 }
+
+func TestSplitHandleHorizontalAndVertical(t *testing.T) {
+	left := float32(100)
+	handleW := float32(20)
+	tt := NewTester(func(c *Context) {
+		Split(c, &left, func() {
+			Box(c).Fill().Label("LeftPane")
+		}, func() {
+			Box(c).Fill().Label("RightPane")
+		}).SplitHandle(handleW).Fill()
+	}, 300, 100)
+	defer tt.rt.close()
+
+	// Panes stay at the same layout: 1 DIP divider between 100 and 101.
+	rightPane, _ := tt.Find("RightPane")
+	if rightPane.X != 101 {
+		t.Fatalf("RightPane.X = %v, want 101", rightPane.X)
+	}
+	// Divider center is 100.5; handle spans [90.5, 110.5].
+	tt.Move(108, 50)
+	if tt.Cursor() != CursorResizeEW {
+		t.Fatalf("cursor at x=108 (inside 20 DIP handle) = %v, want CursorResizeEW", tt.Cursor())
+	}
+	tt.Move(113, 50)
+	if tt.Cursor() != CursorDefault {
+		t.Fatalf("cursor at x=113 (outside 20 DIP handle) = %v, want CursorDefault", tt.Cursor())
+	}
+	// Dragging from x=108 (outside default 6 DIP, inside 20 DIP) resizes.
+	tt.Press(108, 50)
+	tt.Move(138, 50)
+	tt.Release(138, 50)
+	if left != 130 {
+		t.Fatalf("left after drag from widened handle = %v, want 130", left)
+	}
+	hSplit, ok := tt.AccessByRole(RoleSplitter, "")
+	if !ok || hSplit.Bounds.W != 20 {
+		t.Fatalf("horizontal RoleSplitter bounds = %+v (ok=%v), want W=20", hSplit.Bounds, ok)
+	}
+
+	// Zero or negative width falls back to default Space(1.5) = 6 DIP.
+	defaultGrip := LightTheme().Space(1.5)
+	for _, w := range []float32{0, -5} {
+		handleW = w
+		tt.Frame()
+		hSplit, _ = tt.AccessByRole(RoleSplitter, "")
+		if hSplit.Bounds.W != defaultGrip {
+			t.Fatalf("SplitHandle(%v) bounds W = %v, want default %v", w, hSplit.Bounds.W, defaultGrip)
+		}
+	}
+
+	// Vertical split.
+	top := float32(60)
+	ttV := NewTester(func(c *Context) {
+		SplitVertical(c, &top, func() {
+			Box(c).Fill()
+		}, func() {
+			Box(c).Fill()
+		}).SplitHandle(16).Fill()
+	}, 200, 160)
+	defer ttV.rt.close()
+	ttV.Move(100, 66)
+	if ttV.Cursor() != CursorResizeNS {
+		t.Fatalf("vertical cursor at y=66 (inside 16 DIP handle) = %v, want CursorResizeNS", ttV.Cursor())
+	}
+	ttV.Press(100, 66)
+	ttV.Move(100, 86)
+	ttV.Release(100, 86)
+	if top != 80 {
+		t.Fatalf("top after vertical drag = %v, want 80", top)
+	}
+	vSplit, ok := ttV.AccessByRole(RoleSplitter, "")
+	if !ok || vSplit.Bounds.H != 16 {
+		t.Fatalf("vertical RoleSplitter bounds = %+v (ok=%v), want H=16", vSplit.Bounds, ok)
+	}
+}
+
+func TestSplitHandleWithSplitGapAndOrder(t *testing.T) {
+	// SplitGap and SplitHandle produce the same handle regardless of call order,
+	// and take max(handle, gap).
+	for _, name := range []string{"gap-then-handle", "handle-then-gap"} {
+		t.Run(name, func(t *testing.T) {
+			left := float32(100)
+			gap, handle := float32(8), float32(16)
+			useGap := true
+			tt := NewTester(func(c *Context) {
+				Box(c).SplitHandle(16) // no-op on non-Split
+				s := Split(c, &left, func() { Box(c).Fill() }, func() { Box(c).Fill() }).Fill()
+				if name == "gap-then-handle" {
+					if useGap {
+						s.SplitGap(gap)
+					}
+					s.SplitHandle(handle)
+				} else {
+					s.SplitHandle(handle)
+					if useGap {
+						s.SplitGap(gap)
+					}
+				}
+			}, 300, 100)
+			defer tt.rt.close()
+
+			sp, ok := tt.AccessByRole(RoleSplitter, "")
+			if !ok || sp.Bounds.W != 16 || sp.Bounds.X != 96 {
+				t.Fatalf("gap=8 handle=16: bounds=%+v (ok=%v), want X=96 W=16", sp.Bounds, ok)
+			}
+
+			// Gap larger than handle: handle is at least as wide as gap.
+			gap, handle = 20, 12
+			tt.Frame()
+			sp, _ = tt.AccessByRole(RoleSplitter, "")
+			if sp.Bounds.W != 20 || sp.Bounds.X != 100 {
+				t.Fatalf("gap=20 handle=12: bounds=%+v, want X=100 W=20", sp.Bounds)
+			}
+
+			// Omitting SplitGap on a later frame centers SplitHandle on the 1 DIP divider.
+			useGap, handle = false, 16
+			tt.Frame()
+			sp, _ = tt.AccessByRole(RoleSplitter, "")
+			if sp.Bounds.W != 16 || sp.Bounds.X != 92.5 {
+				t.Fatalf("after removing SplitGap, handle=16: bounds=%+v, want X=92.5 W=16", sp.Bounds)
+			}
+		})
+	}
+}

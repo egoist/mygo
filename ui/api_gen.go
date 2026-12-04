@@ -2552,7 +2552,8 @@ func Spinner(c *Context) Element {
 // and SplitSecond makes *size the width of second instead, as a panel at
 // the end of a window takes. SplitGap spaces the panes apart by a number
 // of DIPs without drawing the 1 DIP divider line, including 0 for flush
-// panes, and SplitLimits gives either pane a minimum and a maximum size.
+// panes, SplitHandle widens the pointer drag handle over the divider, and
+// SplitLimits gives either pane a minimum and a maximum size.
 //
 //	ui.Split(c, &app.sidebar, app.files, app.editor).Fill()
 func Split(c *Context, size *float32, first func(), second func()) Element {
@@ -2966,7 +2967,10 @@ func Themed(c *Context, t *Theme) Element {
 // date picker: Up and Down step the one with the focus round the clock,
 // digits typed set it, going on to the minutes once the hours are typed,
 // the first letter of a half of the day chooses it, and Left and Right
-// move between them. Changed reports a new time, which keeps the date and
+// move between them. On a touch screen, a tap on the hours or the minutes
+// shows the on-screen keyboard's digits to type them with, and a tap on
+// the half of the day switches it, as UIKit's compact date picker has
+// it. Changed reports a new time, which keeps the date and
 // the location of *tm. Assistive technology sees spin buttons, named
 // after the field's Label and "hours", "minutes" and "AM/PM". It reads
 // left to right in an interface laid out right to left too, as times are
@@ -8388,6 +8392,24 @@ func (_handle Element) SplitGap(v float32) Element {
 	_ = _ctx
 	_node.markStateRead()
 	return wrapElement(_node.SplitGap(v))
+}
+
+// SplitHandle sets the width (or height for SplitVertical and
+// SplitVerticalPercent) of a Split's pointer drag handle in DIPs, centered
+// on the divider without changing the panes' layout, their minimum sizes, or
+// the arrow step. A zero or negative width uses the default handle size
+// (theme.Space(1.5), 6 DIPs). When combined with SplitGap, the handle is at
+// least as wide as the gap.
+//
+//	ui.Split(c, &app.sidebar, app.files, app.editor).SplitHandle(16).Fill()
+func (_handle Element) SplitHandle(width float32) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.SplitHandle(width))
 }
 
 // SplitLimits gives the panes of a Split a minimum and a maximum size, in
