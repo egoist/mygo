@@ -617,7 +617,7 @@ func TestGridMeasures(t *testing.T) {
 			})
 		})
 	}, 400, 300)
-	measured := func(k string) bool { return keyed(tt, k).leafOK }
+	measured := func(k string) bool { return keyed(tt, k).leafOK != 0 }
 	if measured("first") || measured("second") || !measured("sized") {
 		t.Errorf("fixed and Fr columns: measured the first %v, the second %v; Fr columns sized by content: %v", measured("first"), measured("second"), measured("sized"))
 	}

@@ -1283,6 +1283,53 @@ func BenchmarkListScroll(b *testing.B) {
 	}
 }
 
+// BenchmarkListScrollParagraphs scrolls a list of messages, each a name
+// and a paragraph, in the column beside a sidebar, as a chat or a feed is
+// laid out: the row asks the column its min-content width, its automatic
+// minimum, and the column the list in it. A step of 100 scrolls as a
+// wheel does, one of 700 a screen a frame as a fling does. It reports
+// the text layouts a frame makes.
+func BenchmarkListScrollParagraphs(b *testing.B) {
+	words := strings.Fields("the quick brown fox jumps over a lazy dog while seven wizards box and judge")
+	paragraph := func(i int) string {
+		var p strings.Builder
+		for j := range 12 + i%40 {
+			if j > 0 {
+				p.WriteByte(' ')
+			}
+			p.WriteString(words[(i*7+j*3)%len(words)])
+		}
+		fmt.Fprintf(&p, " (%d)", i)
+		return p.String()
+	}
+	for _, step := range []float32{100, 700} {
+		b.Run(fmt.Sprintf("step=%v", step), func(b *testing.B) {
+			var s ListState
+			tt := coreNewTester(func(c *context) {
+				coreRow(c).Fill().AlignItems(Stretch).Children(func() {
+					coreColumn(c).Width(220).Children(func() { coreText(c, "Sidebar") })
+					coreColumn(c).Grow(1).Children(func() {
+						coreText(c, "Title")
+						coreList(c, &s, 100_000, func(i int) {
+							coreColumn(c).Padding(8).Gap(4).Children(func() {
+								coreTextf(c, "Person %d", i%17)
+								coreText(c, paragraph(i))
+							})
+						}).Grow(1)
+					})
+				})
+			}, 980, 720)
+			tt.Move(600, 300)
+			layouts := tt.rt.text.LayoutsMade()
+			b.ReportAllocs()
+			for b.Loop() {
+				tt.Scroll(600, 300, 0, step)
+			}
+			b.ReportMetric(float64(tt.rt.text.LayoutsMade()-layouts)/float64(b.N), "layouts/op")
+		})
+	}
+}
+
 // TestListFollowAnimation checks that a list following its end with a
 // FollowAnimation glides to the end as its last row grows and rows come,
 // and that the user scrolling stops it.
