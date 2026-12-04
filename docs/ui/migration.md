@@ -149,9 +149,10 @@ In the packages beyond `ui` (see [Packages beyond
 `mygo migrate-ui [dir]` rewrites the Go files under the directory (the
 current one by default) from the old API toward 1.0. By default it only
 lists the files it would change and the TODOs it would leave; run it
-again with `-write` to apply them, then review the diff. It skips
-`vendor`, `node_modules`, `build`, `.mygo` and `testdata`, and a second
-run changes nothing.
+again with `-write` to apply them, then review the diff. It skips what
+`go build ./...` leaves out (directories starting with `.` or `_`,
+`testdata`, and other modules, as worktrees kept under the app), and
+`vendor`, `node_modules` and `build`; a second run changes nothing.
 
 It rewrites what is mechanical:
 
@@ -198,6 +199,10 @@ It rewrites what is mechanical:
   and `p.Transform(t, ox, oy, fn)` `p.Transform(t.Around(ox, oy), fn)`.
 - `TabsBase` and `SegmentedBase` lose their count, and `Tab(i)` and
   `Segment(i)` their index.
+- `.Shrink(1)` goes, as elements shrink by default, and `.Shrink(0)`
+  becomes `NoShrink: true`.
+- `plugins/updater/native`'s `Plugin` and `New` become
+  `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes
   `doc.SetAlign(richtext.AlignCenter)`, `richtext.DefaultTheme(t)`
   `richtext.DefaultTheme()`, `glass.NewGroup(c)`

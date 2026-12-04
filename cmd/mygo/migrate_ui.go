@@ -39,11 +39,20 @@ func migrateUI(args []string, stdout io.Writer) error {
 			return err
 		}
 		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "node_modules", "vendor", "build", ".mygo", "testdata":
-				if path != dir {
-					return filepath.SkipDir
-				}
+			if path == dir {
+				return nil
+			}
+			// What go build leaves out of ./... (directories starting
+			// with . or _, testdata and other modules, as worktrees kept
+			// in .claude), and what is not the app's own.
+			name := d.Name()
+			switch {
+			case strings.HasPrefix(name, "."), strings.HasPrefix(name, "_"),
+				name == "node_modules", name == "vendor", name == "build", name == "testdata":
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+				return filepath.SkipDir
 			}
 			return nil
 		}

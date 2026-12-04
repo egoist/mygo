@@ -31,3 +31,9 @@ func fills() ui.Element {
 		ui.Box().Style(ui.Style{Gradient: &ui.LinearGradient{From: blue, To: blue, Angle: 180}})
 	})
 }
+
+func shrinking() ui.Element {
+	ui.Text("title").Style(ui.Style{FontWeight: s.Bold})
+	ui.Text("count").Style(ui.Style{NoShrink: true})
+	return ui.Row()
+}

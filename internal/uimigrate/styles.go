@@ -225,8 +225,13 @@ func init() {
 	}
 	styleMethods["Shrink"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) == 1 {
-			if lit, ok := a[0].(*ast.BasicLit); ok && (lit.Value == "0" || lit.Value == "0.0") {
-				return []field{{"NoShrink", ast.NewIdent("true")}}
+			if lit, ok := a[0].(*ast.BasicLit); ok {
+				switch lit.Value {
+				case "0", "0.0":
+					return []field{{"NoShrink", ast.NewIdent("true")}}
+				case "1", "1.0":
+					return []field{} // elements shrink by default
+				}
 			}
 		}
 		return nil // shrinking by a factor is not in 1.0

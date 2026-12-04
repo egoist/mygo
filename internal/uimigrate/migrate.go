@@ -97,9 +97,18 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 	results := map[string]Result{}
 	for _, name := range names {
 		f := files[name]
+		moved := nativeUpdater(f)
 		alias := importName(f, uiPath)
 		if alias == "" || alias == "_" {
-			results[name] = Result{Source: sources[name]}
+			if !moved {
+				results[name] = Result{Source: sources[name]}
+				continue
+			}
+			var buf bytes.Buffer
+			if err := format.Node(&buf, fs, f); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			results[name] = Result{Source: buf.Bytes(), Changed: true}
 			continue
 		}
 		if alias == "." {
@@ -116,6 +125,66 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		results[name] = Result{Source: src, Changed: !bytes.Equal(src, sources[name]), Notes: notes}
 	}
 	return results, nil
+}
+
+// updaterPath is package updater's path, whose Plugin and New show the
+// window of native UI that package updater/native did before 1.0.
+const updaterPath = "github.com/egoist/mygo/plugins/updater"
+
+// nativeUpdater moves what f takes of package updater/native, which is
+// gone, to package updater, whose Plugin and New are its twins: it reports
+// whether it changed f.
+func nativeUpdater(f *ast.File) bool {
+	native := importName(f, updaterPath+"/native")
+	if native == "" || native == "_" || native == "." {
+		return false
+	}
+	updater := importName(f, updaterPath)
+	keep := updater == "" // the import of native becomes updater's
+	if keep {
+		updater = "updater"
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == native && id.Obj == nil {
+				id.Name = updater
+			}
+		}
+		return true
+	})
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.IMPORT {
+			continue
+		}
+		kept := gd.Specs[:0]
+		for _, spec := range gd.Specs {
+			im := spec.(*ast.ImportSpec)
+			if p, _ := strconv.Unquote(im.Path.Value); p == updaterPath+"/native" {
+				if !keep {
+					continue
+				}
+				im.Path.Value, im.Name = strconv.Quote(updaterPath), nil
+			}
+			kept = append(kept, spec)
+		}
+		gd.Specs = kept
+	}
+	f.Imports = f.Imports[:0]
+	decls := f.Decls[:0]
+	for _, decl := range f.Decls {
+		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.IMPORT {
+			if len(gd.Specs) == 0 {
+				continue
+			}
+			for _, s := range gd.Specs {
+				f.Imports = append(f.Imports, s.(*ast.ImportSpec))
+			}
+		}
+		decls = append(decls, decl)
+	}
+	f.Decls = decls
+	return true
 }
 
 // packageFacts are what a package's files share.
@@ -1511,6 +1580,10 @@ func (m *migration) leftovers() {
 			}
 			if hint, ok := pollHints[name]; ok {
 				m.todo(x, hint)
+				return true
+			}
+			if name == "Shrink" {
+				m.todo(x, "elements shrink by default in 1.0, and Shrink is gone: drop .Shrink(1), and make .Shrink(0) NoShrink: true in the element's Style")
 				return true
 			}
 			if _, ok := styleMethods[name]; ok {
