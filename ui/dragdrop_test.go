@@ -1,0 +1,229 @@
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
+
+// tcDrag presses at from, moves past where a drag starts, to to, and lets
+// go there.
+func tcDrag(tt *Tester, from, to Point) {
+	tt.Press(from, 0)
+	tt.MoveTo(Point{from.X + 8, from.Y + 8})
+	tt.MoveTo(to)
+	tt.Release(to)
+}
+
+// tcRect returns where the element named s is, by its label or text.
+func tcRect(tt *Tester, s string) Rect {
+	r, _ := tt.Find(s)
+	return r
+}
+
+// tcBox makes a box w×h labeled label.
+func tcBox(label string, w, h float32) Element {
+	return Box().Label(label).Style(Style{Width: style.Px(w), Height: style.Px(h), NoShrink: true})
+}
+
+// A press on a control taking clicks alone, inside an element that drags
+// a value, drags that element once it moves, and is no click; a press that
+// does not move clicks the control. Controls taking the pointer's moves,
+// as a text input, keep them.
+func TestDragAroundControls(t *testing.T) {
+	items := []string{"a", "b", "c", "d"}
+	var moves [][]int
+	clicked := ""
+	var dropped []string
+	text := NewSignal("")
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			List(ints(len(items)), self, func(i int, r ListRow) {
+				ButtonBase().Style(Style{Padding: style.Pad(8)}).OnClick(func() { clicked += items[i] }).Children(func() { Text(items[i]) })
+			}).Style(Style{Height: style.Px(200), Grow: 0}).
+				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) })
+			Row().Style(Style{Gap: 8, Padding: style.Pad(8)}).Drag("card").Children(func() {
+				Button("Open")
+				TextInput(text).Label("Note").Style(Style{Width: style.Px(120)})
+			})
+			tcBox("Target", 200, 60).OnDrop(func(v string, _ Point) { dropped = append(dropped, v) })
+		})
+	}, 300, 400)
+	b, d := tcRect(tt, "b"), tcRect(tt, "d")
+	// b's button, below d's middle: before the end.
+	tcDrag(tt, Point{b.X, b.Center().Y}, Point{d.X, d.Y + d.H})
+	if len(moves) != 1 || !slices.Equal(moves[0], []int{1, 4}) || clicked != "" {
+		t.Fatalf("moves %v, clicked %q", moves, clicked)
+	}
+	// A press that does not move clicks the button.
+	tt.Click("a")
+	if clicked != "a" || len(moves) != 1 {
+		t.Errorf("clicked %q, moves %v", clicked, moves)
+	}
+	// A button in an element with Drag drags it.
+	open, target := tcRect(tt, "Open"), tcRect(tt, "Target")
+	tcDrag(tt, Point{open.X + 4, open.Y + 4}, Point{target.X + 20, target.Y + 20})
+	if !slices.Equal(dropped, []string{"card"}) {
+		t.Errorf("dropped %q", dropped)
+	}
+	// A text input keeps the pointer's moves, to choose text.
+	note := tcRect(tt, "Note")
+	tcDrag(tt, Point{note.X + 4, note.Y + 4}, Point{target.X + 20, target.Y + 20})
+	if len(dropped) != 1 {
+		t.Errorf("a text input dragged its row: %q", dropped)
+	}
+}
+
+// A value let go over no element taking it, past the window's edge, tells
+// its source where, once.
+func TestDragMissedPastTheEdge(t *testing.T) {
+	var missed []Point
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+			tcBox("Source", 100, 40).Drag("hello").OnDragMissed(func(at Point) { missed = append(missed, at) })
+			tcBox("Target", 200, 100).OnDrop(func(string, Point) { t.Error("the target took a value let go elsewhere") })
+		})
+	}, 400, 400)
+	src := tcRect(tt, "Source")
+	tcDrag(tt, Point{src.X + 10, src.Y + 10}, Point{450, -30})
+	tt.Frame()
+	if !slices.Equal(missed, []Point{{450, -30}}) {
+		t.Fatalf("let go past the edge: missed %v", missed)
+	}
+}
+
+// A button in a row DragRows leaves out, returning nil, keeps its click
+// when the press moves a little, as far as would start a drag: the row has
+// nothing to drag. A row that drags still takes the press.
+func TestDragRowsNilKeepsButtonClick(t *testing.T) {
+	items := []string{"header", "file"}
+	clicked := 0
+	var dropped []string
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			List(ints(len(items)), self, func(i int, r ListRow) {
+				Row().Style(Style{Padding: style.Pad(8), Gap: 8}).Children(func() {
+					Text(items[i])
+					Button("Add " + items[i]).OnClick(func() {
+						if i == 0 {
+							clicked++
+						}
+					})
+				})
+			}).Style(Style{Height: style.Px(200), Grow: 0}).DragRows(func(rows []int) any {
+				if rows[0] == 0 {
+					return nil
+				}
+				return "file"
+			})
+			tcBox("Target", 200, 60).OnDrop(func(v string, _ Point) { dropped = append(dropped, v) })
+		})
+	}, 300, 400)
+	add := tcRect(tt, "Add header").Center()
+	tt.Press(add, 0)
+	tt.MoveTo(Point{add.X + 3, add.Y + 3})
+	tt.MoveTo(Point{add.X + 6, add.Y + 5})
+	tt.Release(Point{add.X + 6, add.Y + 5})
+	if clicked != 1 {
+		t.Fatalf("a press moving 8 DIPs on a row that does not drag: %d clicks", clicked)
+	}
+	file, target := tcRect(tt, "Add file"), tcRect(tt, "Target")
+	tcDrag(tt, Point{file.X + 4, file.Y + 4}, Point{target.X + 20, target.Y + 20})
+	if !slices.Equal(dropped, []string{"file"}) {
+		t.Errorf("the row that drags dropped %v", dropped)
+	}
+}
+
+// An element takes values of several types, an OnDrop for each.
+func TestDropSeveralTypes(t *testing.T) {
+	var words []string
+	var numbers []int
+	tt := NewTester(func() {
+		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+			tcBox("Word", 100, 40).Drag("hello")
+			tcBox("Number", 100, 40).Drag(7)
+			tcBox("Target", 200, 100).
+				OnDrop(func(v string, _ Point) { words = append(words, v) }).
+				OnDrop(func(v int, _ Point) { numbers = append(numbers, v) })
+		})
+	}, 400, 400)
+	word, number, target := tcRect(tt, "Word"), tcRect(tt, "Number"), tcRect(tt, "Target")
+	tcDrag(tt, Point{word.X + 10, word.Y + 10}, Point{target.X + 20, target.Y + 20})
+	tcDrag(tt, Point{number.X + 10, number.Y + 10}, Point{target.X + 20, target.Y + 20})
+	if !slices.Equal(words, []string{"hello"}) || !slices.Equal(numbers, []int{7}) {
+		t.Errorf("dropped words %q, numbers %v", words, numbers)
+	}
+}
+
+// A grid view's items drop where they were let go, though the pointer
+// moved on before the next frame.
+func TestGridViewReorderWherePressed(t *testing.T) {
+	var moves [][]int
+	tt := gridOf(12, NewSignal(-1), nil, &moves)
+	from, to, five := tcRect(tt, "Item 0"), tcRect(tt, "Item 2"), tcRect(tt, "Item 5")
+	at := Point{to.X + to.W + 20, to.Y}
+	tt.Press(from.Center(), 0)
+	tt.MoveTo(Point{from.X + 20, from.Y})
+	tt.MoveTo(at)
+	tt.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(at.X), Y: float64(at.Y)})
+	tt.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(five.X), Y: float64(five.Y + 80)})
+	tt.Frame()
+	if len(moves) != 1 || !slices.Equal(moves[0], []int{0, 3}) {
+		t.Errorf("moves %v", fmt.Sprint(moves))
+	}
+}
+
+// A grid view that reorders its items takes other values dropped on it
+// too.
+func TestGridReorderTakesOtherDrops(t *testing.T) {
+	var moves [][]int
+	var words []string
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			tcBox("Word", 100, 40).Drag("hello")
+			GridView(ints(12), self, func(i int, _ ListRow) { Textf("Item %d", i) }).CellSize(100, 60).
+				Reorder(func(items []int, to int) { moves = append(moves, append(slices.Clone(items), to)) }).
+				OnDrop(func(v string, _ Point) { words = append(words, v) })
+		})
+	}, 448, 400)
+	word, one := tcRect(tt, "Word"), tcRect(tt, "Item 1")
+	tcDrag(tt, Point{word.X + 10, word.Y + 10}, Point{one.X + 5, one.Y + 5})
+	if !slices.Equal(words, []string{"hello"}) {
+		t.Errorf("the grid took words %q", words)
+	}
+	from, to := tcRect(tt, "Item 0"), tcRect(tt, "Item 2")
+	tt.Drag(from.Center(), Point{to.X + to.W + 20, to.Y})
+	if len(moves) != 1 || !slices.Equal(moves[0], []int{0, 3}) {
+		t.Errorf("moves %v", moves)
+	}
+}
+
+// A list that reorders its rows takes other values dropped on it too.
+func TestListReorderTakesOtherDrops(t *testing.T) {
+	items := []string{"a", "b", "c"}
+	var moves [][]int
+	var words []string
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			tcBox("Word", 100, 40).Drag("hello")
+			List(items, func(s string) string { return s }, func(s string, _ ListRow) {
+				Text(s).Style(Style{Padding: style.Pad(8)})
+			}).Style(Style{Height: style.Px(200), Grow: 0}).
+				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) }).
+				OnDrop(func(v string, _ Point) { words = append(words, v) })
+		})
+	}, 300, 400)
+	word, b := tcRect(tt, "Word"), tcRect(tt, "b")
+	tcDrag(tt, Point{word.X + 10, word.Y + 10}, Point{b.X + 5, b.Y + 5})
+	if !slices.Equal(words, []string{"hello"}) {
+		t.Errorf("the list took words %q", words)
+	}
+	a, c := tcRect(tt, "a"), tcRect(tt, "c")
+	tcDrag(tt, Point{a.X, a.Center().Y}, Point{c.X, c.Y + c.H})
+	if len(moves) != 1 || !slices.Equal(moves[0], []int{0, 3}) {
+		t.Errorf("moves %v", moves)
+	}
+}
