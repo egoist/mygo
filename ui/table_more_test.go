@@ -10,6 +10,58 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// Revealing a column scrolls the table as little as shows it in what the
+// pinned columns leave, at the right right to left; one going back next
+// to them is not left under them.
+func TestCellSelectRevealsColumnsFrozen(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		rows, cells := NewSet[int](), NewSignal(ColumnRange{})
+		cols := make([]TableColumn, 20)
+		for j := range cols {
+			cols[j] = TableColumn{Title: string(rune('A' + j)), Width: 100, Frozen: j < 2}
+		}
+		var tb *TableElement[int, int]
+		tt := NewTester(func() {
+			Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				tb = Table(ints(5), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(rows).CellSelect(cells)
+			})
+		}, 500, 300)
+		away, back := KeyRight, KeyLeft
+		if rtl {
+			tt.SetDirection(RightToLeft)
+			away, back = back, away
+		}
+		tt.Click("r1c0")
+		list := tb.Rows.Bounds()
+		// What the pinned two leave is 300 of the 500.
+		from, to := list.X+200, list.X+list.W
+		if rtl {
+			from, to = list.X, list.X+list.W-200
+		}
+		inView := func(what string) {
+			t.Helper()
+			h := head(t, tt, cells.Peek().Cursor)
+			if h.X < from || h.X+h.W > to {
+				t.Fatalf("rtl %v, %s: cursor %q, its header at %v..%v, out of %v..%v", rtl, what, cells.Peek().Cursor, h.X, h.X+h.W, from, to)
+			}
+		}
+		for range 12 {
+			tt.Key(0, away)
+		}
+		if cells.Peek().Cursor != "M" {
+			t.Fatalf("rtl %v: 12 keys from A: cursor %q", rtl, cells.Peek().Cursor)
+		}
+		inView("12 keys away")
+		for range 10 {
+			tt.Key(0, back)
+		}
+		if cells.Peek().Cursor != "C" {
+			t.Fatalf("rtl %v: 10 keys back: cursor %q", rtl, cells.Peek().Cursor)
+		}
+		inView("10 keys back")
+	}
+}
+
 // A table of files whose names edit in place: F2, or Return on macOS,
 // edits the row chosen, Escape gives up, and a click on the name of the
 // row chosen edits it once a double click is out of the question; the

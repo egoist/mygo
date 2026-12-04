@@ -532,7 +532,7 @@ func (tb *TableElement[T, K]) revealColumn(j int) {
 	if v.side != nil {
 		left = v.side.left(v.w, e.rtlAt(v.id))
 	}
-	v.revealX(l-left+x, g.w[k])
+	v.revealSide(l-left+x, g.w[k], false)
 }
 
 // chooseEveryCell chooses every row and every column, as a click on the
