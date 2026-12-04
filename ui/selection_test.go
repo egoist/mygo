@@ -408,3 +408,26 @@ func TestListKeepOffset(t *testing.T) {
 	clickWith(tt, "Item 1099", Shift)
 	sbChosen(t, set, 1099, 1100, 1101, 1102)
 }
+
+func TestListTypeToChooseLeavesShortcuts(t *testing.T) {
+	names := []string{"Apple", "Banana", "Cherry"}
+	sel := NewSignal("")
+	j := 0
+	var l *ListElement[string, string]
+	tt := NewTester(func() {
+		Shortcut(0, KeyJ, func() { j++ })
+		l = List(names, func(s string) string { return s }, func(s string, r ListRow) { Text(s) }).
+			RowHeight(30).Select(sel).RowLabel(func(s string) string { return s })
+	}, 300, 400)
+	tt.Click("Apple")
+	tt.Key(0, KeyJ)
+	tt.Key(0, KeyB)
+	if j != 1 || sel.Peek() != "Banana" {
+		t.Errorf("the window took J %d times; B chose %q", j, sel.Peek())
+	}
+	// A space starts nothing, but goes on what was typed.
+	tt.Key(0, KeySpace)
+	if l.ch.typed != "b " {
+		t.Errorf("typed %q", l.ch.typed)
+	}
+}

@@ -144,6 +144,17 @@ func (s *shortcut) takes() bool {
 	return on
 }
 
+// shortcutTakes reports whether a shortcut of the window takes k now,
+// which an element typing to choose leaves to it.
+func (e *engine) shortcutTakes(k KeyEvent) bool {
+	for _, s := range e.shortcuts {
+		if s.key == k.Key && s.mods == k.Mods && !e.shortcutHeld(s.at) && s.takes() {
+			return true
+		}
+	}
+	return false
+}
+
 // handle runs an event handler: untracked, outside any owned scope, its
 // changes batched.
 func handle(fn func()) { reactive.Handle(fn) }

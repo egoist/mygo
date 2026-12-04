@@ -1291,12 +1291,19 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 // typeAhead chooses the item whose label starts with the letters typed.
 func (ch *choice[K]) typeAhead(k KeyEvent, cur int, in bool) bool {
 	r := keyRune(k.Key)
-	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 {
+	if k.Key == KeySpace {
+		r = ' '
+	}
+	if ch.label == nil || r == 0 || k.Mods&^Shift != 0 || ch.e.shortcutTakes(k) {
 		return false
 	}
 	now := ch.e.clock().UnixMilli()
 	if now-ch.typedAt > 1000 {
 		ch.typed = ""
+	}
+	// A space goes on what was typed, but starts nothing.
+	if r == ' ' && ch.typed == "" {
+		return false
 	}
 	ch.typedAt = now
 	ch.typed += string(r)
