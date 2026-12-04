@@ -94,6 +94,24 @@ func TestCellSelectRowHeaderDragUntitled(t *testing.T) {
 	s.want(t, "drag the untitled row headers of rows 1 to 3", []int{1, 2, 3}, ColumnRange{Cursor: "A", Anchor: "A", All: true}, []string{"A", "B"})
 }
 
+// CellSelected is false out of range, and in a table with no selection.
+func TestCellSelectedOutOfRange(t *testing.T) {
+	s := cellTable(8, 3, 0, nil)
+	s.tt.Click("r2c0")
+	for _, rc := range [][2]int{{-1, 1}, {8, 1}, {2, 9}, {2, -1}} {
+		if s.tb.CellSelected(rc[0], rc[1]) {
+			t.Errorf("row 2 chosen whole: CellSelected(%d, %d) out of range is true", rc[0], rc[1])
+		}
+	}
+	var none *TableElement[int, int]
+	NewTester(func() {
+		none = Table(ints(4), self, []TableColumn{{Title: "A"}}, func(row, col int) { Textf("n%d", row) })
+	}, 400, 300)
+	if none.CellSelected(0, 0) {
+		t.Error("a table with no selection reports a cell chosen")
+	}
+}
+
 // cursorBorder returns the color of the cursor's border on the cell of
 // row and col, unset for none.
 func (s *sheet) cursorBorder(row, col int) style.Color {

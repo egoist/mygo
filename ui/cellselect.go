@@ -556,7 +556,7 @@ func (tb *TableElement[T, K]) chooseEveryCell() {
 // cell styling what it holds.
 func (tb *TableElement[T, K]) CellSelected(k K, col int) bool {
 	l := tb.Rows
-	if !l.ch.chosen(k) {
+	if col < 0 || col >= len(tb.t.cols) || !l.ch.chosen(k) {
 		return false
 	}
 	if tb.cells == nil {
