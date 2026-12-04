@@ -1276,6 +1276,10 @@ func (ch *choice[K]) pivotAt() int {
 	if !ch.pivoted || p < 0 || p < n && ch.key(p) == ch.pivotKey {
 		return p
 	}
+	if n == 0 {
+		ch.pivot = -1
+		return -1
+	}
 	from := min(p, n-1)
 	for d := 0; from-d >= 0 || from+d < n; d++ {
 		if j := from + d; j < n && ch.key(j) == ch.pivotKey {
