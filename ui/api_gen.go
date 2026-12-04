@@ -2966,7 +2966,10 @@ func Themed(c *Context, t *Theme) Element {
 // date picker: Up and Down step the one with the focus round the clock,
 // digits typed set it, going on to the minutes once the hours are typed,
 // the first letter of a half of the day chooses it, and Left and Right
-// move between them. Changed reports a new time, which keeps the date and
+// move between them. On a touch screen, a tap on the hours or the minutes
+// shows the on-screen keyboard's digits to type them with, and a tap on
+// the half of the day switches it, as UIKit's compact date picker has
+// it. Changed reports a new time, which keeps the date and
 // the location of *tm. Assistive technology sees spin buttons, named
 // after the field's Label and "hours", "minutes" and "AM/PM". It reads
 // left to right in an interface laid out right to left too, as times are
@@ -4201,6 +4204,21 @@ func (_handle Element) Bounds() Rect {
 	_ = _ctx
 	_node.markStateRead()
 	return _node.Bounds()
+}
+
+// BreakAll breaks lines of the element's text between any two graphemes,
+// within words too, as CSS's word-break: break-all does: a dense log line,
+// path or JSON string fills the available width instead of leaving a short
+// line before a long word. Combining sequences and emoji stay intact, and
+// selecting or copying yields the original text.
+func (_handle Element) BreakAll() Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.BreakAll())
 }
 
 // Browse lets the user move about a Calendar without choosing a day: its

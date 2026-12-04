@@ -353,6 +353,7 @@ type layoutStyle struct {
 	noWrap     bool
 	balance    bool
 	pretty     bool
+	breakAll   bool
 	keepSpaces bool
 	middle     bool
 	cutStart   bool
@@ -2149,6 +2150,17 @@ func (e *node) Balance() *node { e.balance = true; return e }
 func (e *node) Pretty() *node {
 	e.c.rt.text.UsePretty()
 	e.pretty = true
+	return e
+}
+
+// BreakAll breaks lines of the element's text between any two graphemes,
+// within words too, as CSS's word-break: break-all does: a dense log line,
+// path or JSON string fills the available width instead of leaving a short
+// line before a long word. Combining sequences and emoji stay intact, and
+// selecting or copying yields the original text.
+func (e *node) BreakAll() *node {
+	e.c.rt.text.UseBreakAll()
+	e.breakAll = true
 	return e
 }
 

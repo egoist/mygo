@@ -128,6 +128,14 @@ type Params struct {
 	// NoBreakWords only breaks lines between words, letting a long word
 	// overflow the width instead of breaking it.
 	NoBreakWords bool
+	// BreakAll breaks lines between any two graphemes, within words too,
+	// as CSS's word-break: break-all does: each line takes as much of the
+	// text as fits Width, but for the whitespace ending it, which hangs.
+	// A grapheme, as a letter with its marks or an emoji, and a ligature
+	// stay whole. It wins over NoBreakWords and over the language's own
+	// breaks (Korean's). It takes effect once System.UseBreakAll was
+	// called.
+	BreakAll bool
 	// Indent moves the first line of the text this many DIPs from the
 	// start of its paragraph's direction, the left or the right, and
 	// wraps it that much narrower, as CSS's text-indent; 0 or less is
@@ -548,6 +556,9 @@ type System struct {
 	// UseTruncateStart was called, so that apps that only cut text at its
 	// end do not link it.
 	inside func(s *System, text []rune, spans []Span, start int, p Params, width float32, rtl bool) (shapedLine, bool)
+	// breakAll is breakAllLines once UseBreakAll was called, so that apps
+	// that never break lines between any graphemes do not link it.
+	breakAll func(s *System, text []rune, style Style, spans []Span, width, indent float32, rtl bool, hy *hyphens) []shapedLine
 }
 
 type markKey struct {
@@ -904,6 +915,14 @@ func (s *System) UsePretty() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pretty = (*System).prettyLines
+}
+
+// UseBreakAll lets layouts break lines between any two graphemes
+// (Params.BreakAll), which package ui calls as an element asks for it.
+func (s *System) UseBreakAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.breakAll = (*System).breakAllLines
 }
 
 // UseTabSize lets layouts set their tab stops (Style.TabSize), which
@@ -1573,7 +1592,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 		if p.NoWrap {
 			width = 0
 		}
-		shaped = s.breakLines(text, p.Style, spans, width, indent, rtl, p.NoBreakWords, hy)
+		shaped = s.breakLines(text, p.Style, spans, width, indent, rtl, p.NoBreakWords, p.BreakAll, hy)
 		if p.Balance && width > 0 && len(shaped) > 1 && !(maxLines > 0 && len(shaped) > maxLines) {
 			shaped = s.balance(text, p, spans, width, indent, rtl, hy, shaped)
 		} else if p.Pretty && s.pretty != nil && width > 0 && len(shaped) > 1 && !(maxLines > 0 && len(shaped) > maxLines) {
@@ -1677,7 +1696,7 @@ func (s *System) balance(text []rune, p Params, spans []Span, width, indent floa
 	lo, hi := min(total/float32(n)/2, width), width
 	for hi-lo > balanceStep {
 		mid := (lo + hi) / 2
-		lines := s.breakLines(text, p.Style, spans, mid, indent, rtl, p.NoBreakWords, hy)
+		lines := s.breakLines(text, p.Style, spans, mid, indent, rtl, p.NoBreakWords, p.BreakAll, hy)
 		if len(lines) <= n {
 			hi, shaped = mid, lines
 		} else {
@@ -1712,7 +1731,7 @@ func (s *System) prettyLines(text []rune, p Params, spans []Span, width, indent 
 	lo, hi := float32(1), width
 	for hi-lo > balanceStep {
 		mid := (lo + hi) / 2
-		lines := s.breakLines(rest, p.Style, restSpans, mid, indent, rtl, p.NoBreakWords, restHy)
+		lines := s.breakLines(rest, p.Style, restSpans, mid, indent, rtl, p.NoBreakWords, p.BreakAll, restHy)
 		if len(lines) == 0 {
 			break
 		}

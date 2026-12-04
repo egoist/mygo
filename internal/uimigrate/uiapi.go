@@ -162,6 +162,7 @@ var elementChains = map[string]bool{
 	"BorderWidth":          true,
 	"Bottom":               true,
 	"BottomPercent":        true,
+	"BreakAll":             true,
 	"Browse":               true,
 	"Busy":                 true,
 	"Cache":                true,
