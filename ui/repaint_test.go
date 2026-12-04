@@ -271,8 +271,10 @@ func TestRepaintPartsAfterAtlasMoved(t *testing.T) {
 			Text(string(latin)).Style(Style{FontSize: float32(size), Width: 8000})
 		}
 	}, 8000, 100)
-	if a.e.text.MaskAtlas.Generation() == a.e.textGen[0] {
-		t.Fatal("the other window made no room in the atlas")
+	// In the mask atlas, or the color one, which holds subpixel glyphs
+	// (ClearType).
+	if !a.e.atlasesMoved() {
+		t.Fatal("the other window made no room in the atlases")
 	}
 	a.Frame()
 	if !bytes.Equal(a.Image().Pix, want) {

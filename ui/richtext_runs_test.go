@@ -218,8 +218,9 @@ func TestInlineRadiusPadding(t *testing.T) {
 		c := img.RGBAAt(x, y)
 		return c.R == 250 && c.G == 220 && c.B == 40
 	}
-	if !isYellow(int(f.X+f.W/2), int(f.Y+f.H/2)) {
-		t.Errorf("the middle of the background is %v", img.RGBAAt(int(f.X+f.W/2), int(f.Y+f.H/2)))
+	// In its padding, where no glyph, nor its subpixel fringe, lies.
+	if !isYellow(int(f.X-6), int(f.Y+f.H/2)) {
+		t.Errorf("the background in the padding is %v", img.RGBAAt(int(f.X-6), int(f.Y+f.H/2)))
 	}
 	x0, top := -1, -1
 	for x := int(f.X) - 20; x < int(f.X+f.W); x++ {

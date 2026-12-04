@@ -217,7 +217,9 @@ func TestTextDecorations(t *testing.T) {
 		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
 	} {
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(tc.view)
+			// Blue text, which no subpixel (ClearType) fringe of makes
+			// reddish.
+			Column().Style(Style{Align: style.Start, TextColor: style.RGB(0, 0, 255)}).Children(tc.view)
 		}, 300, 60)
 		r, _ := tt.Find("t")
 		if n, rows := redsIn(tt.Image(), Rect{r.X, r.Y, r.W, r.H + 4}); !tc.test(n, rows) {
@@ -287,7 +289,7 @@ func TestUnderlineOffset(t *testing.T) {
 	rows := func(view func()) []int {
 		t.Helper()
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(view)
+			Column().Style(Style{Padding: style.Pad(10), Align: style.Start, TextColor: style.RGB(0, 0, 255)}).Children(view)
 		}, 300, 80)
 		r, _ := tt.Find("t")
 		l := layoutOf(t, tt, "t")
