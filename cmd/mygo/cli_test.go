@@ -276,6 +276,7 @@ func TestTemplateSkills(t *testing.T) {
 // TestNativeTemplate writes the template of native UI, which has no
 // frontend, and builds its app and runs its test against this checkout.
 func TestNativeTemplate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	data := templateData{Name: `The "Demo" App`, Slug: "demo-app", Module: "demo-app", Identifier: "com.example.demoapp"}
 	if err := writeTemplate(dir, nativeTemplate, data); err != nil {

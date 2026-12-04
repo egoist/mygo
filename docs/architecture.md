@@ -7063,7 +7063,12 @@ make it work, and phones a fourth:
   `1.2.0`, as a remainder starting with a separator wins), `depends`
   takes per-format `deb`, `rpm` and `arch` lists, or maps a list of
   Debian dependencies through `archPackages` and `rpmPackages`, warning
-  about those they lack, and `options` keeps the executable unstripped. Every
+  about those they lack, and `options` keeps the executable unstripped.
+  The packages of the app name the Linux packages they need in the
+  `linux` key of their `mygo-plugin.json` (`linux_manifest.go`), which
+  the CLI reads from the packages of the app (`packageDirs`): the app
+  depends on what they depend on and recommends what they recommend,
+  and every app recommends the system keyring and the tray icon. Every
   value is quoted for the shell, and `-upload` leaves it out (`uploads`
   takes only known kinds). `linux.formats` chooses which of the three
   packages a build writes (`writeLinuxPackages`), all by default; the

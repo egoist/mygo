@@ -205,7 +205,10 @@ pictures, after seeks too, and its end; "no" fails with `Err`. "Seeks
 miss" are bugs to fix: a seek shows another picture than the one asked
 for. Windows Server has no HEVC, VP9, AV1 or MPEG-2 decoder; Windows 11
 plays them with the Store's video extensions installed. Linux needs
-`gstreamer1.0-plugins-bad` for MPEG-TS, MPEG-PS, HLS and AV1.
+`gstreamer1.0-plugins-bad` for MPEG-TS, MPEG-PS, HLS and AV1. The package
+names the Linux packages it needs in its manifest, so the packages of an
+app that imports it depend on the base and good plugins and recommend the
+rest.
 
 | Container: video                    | macOS                    | iOS (simulator) | Windows                                 | Linux                                      |
 | ----------------------------------- | ------------------------ | --------------- | --------------------------------------- | ------------------------------------------ |
