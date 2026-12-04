@@ -524,7 +524,8 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 and `Selected()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
 `ListFocused` and `PointerPosition` are gone: style rows with the list's
 `.RowStyle(ui.Style{Hover: &ui.Style{…}})`. Chosen rows get the accent,
-or gray while the list lacks the focus (`.SelectionColor` changes it).
+or gray while the list lacks the focus (`.SelectionColor` changes it;
+`ListState.KeepAccent` is `.KeepAccent()`).
 `RowClicked` and `RowDoubleClicked` are `.OnActivate(func(item T))`, for
 Enter and a double click, or a handler on the row's element.
 

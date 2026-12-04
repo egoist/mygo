@@ -160,6 +160,8 @@ ui.List(files, File.Key, fileRow).Select(chosen).
 	SelectionColor(s.Palette.SurfacePressed)
 ```
 
+没有焦点时，选中的行显示为灰色，这样两个列表中按键移动的那个会更醒目。`KeepAccent()` 让它们保持强调色，适用于按键由另一个控件接收的列表，例如启动器搜索框下的结果。
+
 ## 把行拖出
 
 `DragRows(fn)` 让用户把行拖出列表，放到别处：被拖动的行属于已选中的行时，拖动所有选中的行，否则只拖动这一行；拖动的是 `fn` 返回的值，`OnDrop` 和 `OnDragOver` 像接收任何拖动的值一样接收它。列表本身不接收任何值，也不在行之间显示线，因此列表内部的目标（如文件列表中的文件夹）或它周围的目标，无论指针在哪里都会得到这个值。对不能拖动的行返回 nil。列表不能同时使用 `Reorder` 和 `DragRows`。

@@ -63,8 +63,11 @@ type ListElement[T any, K comparable] struct {
 	// items are the items shown.
 	items []T
 	// label names an item, for assistive technology and typing.
-	label    func(T) string
-	focus    *Signal[bool]
+	label func(T) string
+	focus *Signal[bool]
+	// keep shows the chosen rows in the accent without the focus too
+	// (KeepAccent).
+	keep     bool
 	styles   chosenStyles
 	rowStyle Style
 	// selBg and selText color the rows chosen in place of the accent
@@ -218,7 +221,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle Sty
 	l.setRowStyle(rowStyle)
 	// The accent stays while the focus is in a row, or in a menu opened
 	// from one.
-	c.e.followFocusOwned(el.id, l.focus.Set)
+	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
 			return true

@@ -257,6 +257,11 @@ ui.List(files, File.Key, fileRow).Select(chosen).
 	SelectionColor(s.Palette.SurfacePressed)
 ```
 
+Without the focus, chosen rows show in gray, so that of two lists the one
+the keys move stands out. `KeepAccent()` keeps them in the accent, for a
+list whose keys another control takes, as the results under a launcher's
+search field.
+
 ## Dragging rows out
 
 `DragRows(fn)` lets the user drag rows out of the list, to drop them

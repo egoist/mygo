@@ -266,6 +266,19 @@ func (l *ListElement[T, K]) NearEnd(n int) *ListElement[T, K] {
 	return l
 }
 
+// KeepAccent shows the chosen rows in the accent while neither the list
+// nor anything in it has the keyboard focus too. Without it they show
+// there in the theme's SurfacePressed, a gray, with the text's own color,
+// as AppKit's tables do, so that of two lists the one the keys move
+// stands out. Set it for a list whose keys another control takes, as the
+// results under a launcher's search field. A list with a SelectionColor
+// keeps it with or without the focus.
+func (l *ListElement[T, K]) KeepAccent() *ListElement[T, K] {
+	l.keep = true
+	l.focus.Set(true)
+	return l
+}
+
 // SelectionColor fills the rows chosen with c in place of the accent, as
 // a quiet gray in a file tree beside an editor, where the accent would be
 // loud: with or without the focus, and in a window not drawn as active,

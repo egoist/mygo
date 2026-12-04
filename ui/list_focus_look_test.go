@@ -314,3 +314,33 @@ func TestListAccentWithContextMenu(t *testing.T) {
 		t.Errorf("the focus elsewhere: row %d shows %v", sel.Peek(), bg)
 	}
 }
+
+// TestListKeepAccent checks that a list with KeepAccent shows its chosen
+// row in the accent while a search field above it has the focus, as a
+// launcher's results do, where a list without it goes gray.
+func TestListKeepAccent(t *testing.T) {
+	query := NewSignal("")
+	var kept, plain *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			TextInput(query).Label("search")
+			kept = List(ints(3), self, func(i int, r ListRow) { Textf("k%d", i) }).Select(NewSignal(1)).KeepAccent()
+			plain = List(ints(3), self, func(i int, r ListRow) { Textf("p%d", i) }).Select(NewSignal(1))
+		})
+	}, 300, 300)
+	if err := tt.Click("search"); err != nil {
+		t.Fatal(err)
+	}
+	if !sbAccent(tt, kept, 1) || !sbGray(tt, plain, 1) {
+		t.Fatalf("search focused: kept accent %v, plain gray %v", sbAccent(tt, kept, 1), sbGray(tt, plain, 1))
+	}
+	if err := tt.Click("k1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("search"); err != nil {
+		t.Fatal(err)
+	}
+	if !sbAccent(tt, kept, 1) {
+		t.Fatal("focus back to search: the kept list went gray")
+	}
+}

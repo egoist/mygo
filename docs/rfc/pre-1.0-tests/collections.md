@@ -113,7 +113,7 @@ by its content.
 - TestRightClickChoosesRowOutsideSelection (ui/list_test.go): renamed → TestListRightClickChooses (ui/collections_menu_test.go)
 - TestRightClickSingleChoiceKeepsChoice (ui/list_test.go): renamed → TestListRightClickChoosingOne (ui/collections_menu_test.go)
 - TestListStickyHeadersSkipTheChoice (ui/list_test.go): renamed → TestListStickyHeaders (ui/list_follow_test.go)
-- TestListKeepAccent (ui/list_unfocused_test.go): dropped: KeepAccent and Emphasized are gone (porting.md "Left: Emphasized and KeepAccent")
+- TestListKeepAccent (ui/list_unfocused_test.go): regression fixed → TestListKeepAccent (ui/list_focus_look_test.go): KeepAccent was never ported, so a list under a search field went gray; ListElement.KeepAccent is back
 - TestListSelectionGraysWithoutFocus (ui/list_unfocused_test.go): ported → TestListSelectionGraysWithoutFocus (ui/list_focus_look_test.go)
 - TestTableCellsGrayWithoutFocus (ui/list_unfocused_test.go): ported → TestTableCellsGrayWithoutFocus (ui/list_focus_look_test.go)
 - TestTableRowsAndOutlineGrayWithoutFocus (ui/list_unfocused_test.go): ported → TestTableRowsAndOutlineGrayWithoutFocus (ui/list_focus_look_test.go)
