@@ -370,6 +370,12 @@ func setPositions(t *platform.AccessTree) {
 			ok = p.Role == platform.RoleList && p.States&platform.AccessSelectable != 0
 		case platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
 			ok = p.Role == platform.RoleMenu || p.Role == platform.RoleMenuBar
+			if p.Role == platform.RoleGroup && p.Parent >= 0 {
+				// A group of a menu's items (MenuParts.Group), which
+				// count on their own.
+				r := t.Nodes[p.Parent].Role
+				ok = r == platform.RoleMenu || r == platform.RoleMenuBar
+			}
 		case platform.RoleTab:
 			ok = p.Role == platform.RoleTabList
 		}

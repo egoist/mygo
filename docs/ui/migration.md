@@ -619,10 +619,10 @@ panel's function and an optional `ui.Placement`, returning nothing:
 - `MenuParts.CheckItem(checked bool)` is `CheckItem(*ui.Signal[bool])`,
   and `RadioItem(selected bool)` is `RadioItem(sig, value)`: the menu
   checks and sets them. `Submenu(item, fn)` and `SubmenuItem()` are
-  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group` and
-  `Open()` are gone (read your signal); `Close()` and `Separator()` are
-  new. `KeepOpen()` on an item is gone: choosing an item closes the
-  menu, then runs its `OnClick`.
+  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group(fn)`
+  gives its function the row as a `ui.Element`. `Open()` is gone (read
+  your signal); `Close()` and `Separator()` are new. An item's
+  `KeepOpen()` keeps it.
 - `MenuItem.Chosen()` and `Highlighted()` are `OnClick(fn)` and
   `OnHighlight(fn)`. `MenuItemContent.Highlighted` is a `Reader[bool]`;
   its `Context`, `Muted` and `Text` are gone.

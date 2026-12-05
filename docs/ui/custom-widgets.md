@@ -219,7 +219,7 @@ A base of one element returns it; a base of several returns its parts
 | `CollapsibleBase(open)` | `Trigger`, and `Panel(fn)` |
 | `AccordionBase()` | `Root`, and `Item(open)` for each section's `Trigger` and `Panel` |
 | `TreeBase(roots, key, children, row)` | the tree, whose `row` makes the whole row |
-| `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()` |
+| `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()`, `Group(fn)`, `Submenu()`; an item's `KeepOpen()` |
 | `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
 | `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
 | `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |

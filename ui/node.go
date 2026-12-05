@@ -252,8 +252,9 @@ type nodeExt struct {
 	// keepFocus leaves the focus where it is for a press on the node, as
 	// on a token's remove button beside the field's input, which is no
 	// stop of Tab. keepFocusIn leaves it for a press on the node or on
-	// what is inside it (Element.KeepFocus).
-	keepFocus, keepFocusIn bool
+	// what is inside it (Element.KeepFocus). keepOpen leaves a menu open
+	// as the node, its item, is chosen (Element.KeepOpen).
+	keepFocus, keepFocusIn, keepOpen bool
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)

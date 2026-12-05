@@ -1004,7 +1004,6 @@ var methodHints = map[string]string{
 	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
 	"Mixed":                "Mixed is gone: ui.CheckboxState(sig, label) with ui.CheckMixed",
 	"IsDisabled":           "IsDisabled is gone: read the signal you give .Disabled",
-	"KeepOpen":             "KeepOpen is gone: a menu closes as an item is chosen; m.Close() closes it from a handler",
 	"OnShortcut":           "an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
 	"Shortcut":             "an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
 	"Clicks":               "Clicks is gone: read Clicks of .OnPointer's ui.PointerEvent",

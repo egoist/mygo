@@ -49,6 +49,9 @@ type popupBase struct {
 	// tabMoves says Tab, closing the popup, moves on from its trigger, as
 	// from a select's; a menu's gives the focus back to its button.
 	tabMoves bool
+	// groups are the groups of items made in the popup (MenuParts.Group),
+	// which the keys take as one stop each.
+	groups []nodeID
 }
 
 type popupItem struct {
@@ -156,14 +159,14 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		if to != 0 && e.n(to).flags&flagDisabled != 0 {
 			// The choice can't be chosen: the first that can takes the
 			// focus.
-			to = p.step(-1, 1)
+			to = p.edge(1)
 		}
 		switch {
 		case to != 0:
 		case p.start > 0:
-			to = p.step(-1, 1)
+			to = p.edge(1)
 		case p.start < 0:
-			to = p.step(len(p.items), -1)
+			to = p.edge(-1)
 		}
 		if to == 0 {
 			to = panel.id
@@ -206,7 +209,7 @@ func (p *popupBase) openSub(sub *popupBase, keys bool) {
 	if sub.open.Peek() {
 		if keys {
 			sub.sort() // its items as they are now, made or gone since
-			if to := sub.step(-1, 1); to != 0 {
+			if to := sub.edge(1); to != 0 {
 				p.e.setFocus(to, true)
 			}
 		}
@@ -302,6 +305,13 @@ func (p *popupBase) item(role AccessRole, choose func()) Element {
 			return
 		}
 		choose := p.items[i].choose
+		if x := e.ext[id]; x != nil && x.keepOpen {
+			// It leaves the menu open, on it (Element.KeepOpen).
+			if choose != nil {
+				choose()
+			}
+			return
+		}
 		p.closeAll()
 		if choose != nil {
 			choose()
@@ -357,6 +367,108 @@ func (p *popupBase) step(i, dir int) nodeID {
 	return 0
 }
 
+// edge returns where the keys enter the popup's items: the first that
+// can be chosen for dir 1, the last for -1, or a group's item checked
+// (stops), 0 for none.
+func (p *popupBase) edge(dir int) nodeID {
+	if len(p.groups) == 0 {
+		if dir > 0 {
+			return p.step(-1, 1)
+		}
+		return p.step(len(p.items), -1)
+	}
+	stops := p.stops()
+	if len(stops) == 0 {
+		return 0
+	}
+	if dir > 0 {
+		return p.items[stops[0]].id
+	}
+	return p.items[stops[len(stops)-1]].id
+}
+
+// groupOf returns the group (MenuParts.Group) holding the item id, 0
+// for none.
+func (p *popupBase) groupOf(id nodeID) nodeID {
+	g := nodeID(0)
+	for a := p.e.n(id).parent; a != 0 && a != p.panel; a = p.e.n(a).parent {
+		if slices.Contains(p.groups, a) {
+			// The outermost: a group in a group takes its items.
+			g = a
+		}
+	}
+	return g
+}
+
+// stops returns the places among the items of those Up and Down stop
+// at: each that can be chosen in no group, and of each group its item
+// checked, else its first.
+func (p *popupBase) stops() []int {
+	var stops []int
+	prev, first := nodeID(0), true
+	for i, it := range p.items {
+		if p.e.n(it.id).flags&flagDisabled != 0 {
+			continue
+		}
+		g := p.groupOf(it.id)
+		switch {
+		case g == 0 || first || g != prev:
+			stops = append(stops, i)
+		case p.e.n(it.id).state&stateChecked != 0 && p.e.n(p.items[stops[len(stops)-1]].id).state&stateChecked == 0:
+			stops[len(stops)-1] = i
+		}
+		prev, first = g, false
+	}
+	return stops
+}
+
+// groupKey moves the focus of a popup with groups (MenuParts.Group): for
+// Up, Down, Home, End, Page Up and Page Down among its stops, and for
+// Left and Right, as the line runs, within the group of the item at at,
+// round. It returns where to, and whether it took the key.
+func (p *popupBase) groupKey(key Key, at int) (nodeID, bool) {
+	stops := p.stops()
+	n := len(stops)
+	// The stop of the item at at: its own, or its group's.
+	s, g := -1, nodeID(0)
+	if at >= 0 {
+		g = p.groupOf(p.items[at].id)
+		s = slices.IndexFunc(stops, func(i int) bool { return i == at || g != 0 && p.groupOf(p.items[i].id) == g })
+	}
+	stop := func(i int) (nodeID, bool) {
+		if n == 0 {
+			return 0, true
+		}
+		return p.items[stops[(i%n+n)%n]].id, true
+	}
+	switch key {
+	case KeyDown:
+		return stop(s + 1) // from none, the first
+	case KeyUp:
+		return stop(max(s, 0) - 1) // from none, the last
+	case KeyHome, KeyPageUp:
+		return stop(0)
+	case KeyEnd, KeyPageDown:
+		return stop(n - 1)
+	case KeyLeft, KeyRight:
+		if g == 0 {
+			return 0, false
+		}
+		var in []int
+		for i, it := range p.items {
+			if p.e.n(it.id).flags&flagDisabled == 0 && p.groupOf(it.id) == g {
+				in = append(in, i)
+			}
+		}
+		j, d, k := slices.Index(in, at), 1, len(in)
+		if key == KeyLeft {
+			d = -1
+		}
+		return p.items[in[((j+d)%k+k)%k]].id, true
+	}
+	return 0, false
+}
+
 // at returns the place of the item with the focus, -1 for none.
 func (p *popupBase) at() int {
 	for i, it := range p.items {
@@ -380,6 +492,15 @@ func (p *popupBase) key(k KeyEvent) bool {
 	to := nodeID(0)
 	if k.Key == KeyLeft || k.Key == KeyRight {
 		k.Key = e.lineKey(p.panel, k.Key)
+	}
+	if len(p.groups) > 0 {
+		if to, ok := p.groupKey(k.Key, at); ok {
+			if to != 0 {
+				e.setFocus(to, true)
+				e.reveal(to)
+			}
+			return true
+		}
 	}
 	switch k.Key {
 	case KeyDown:
@@ -588,6 +709,47 @@ func (m *MenuParts) Separator() Element {
 
 // Close closes the menu.
 func (m *MenuParts) Close() { m.p.open.Set(false) }
+
+// Group makes a group of the items fn makes in the menu, a row that fn
+// gets to style and name: the keys take it as one item, Up and Down
+// moving onto it at its item checked, else its first, and Left and
+// Right move among its items, round from the last to the first, the
+// other way round right to left, instead of opening and closing
+// submenus. Its items show, take the pointer and are chosen as the
+// others are; a row of radio items that KeepOpen, as a theme's Light,
+// Dark and System, switches it without closing the menu:
+//
+//	m.Group(func(row ui.Element) {
+//		row.Label("Theme").Style(s.Gap(4))
+//		for _, th := range []string{"Light", "Dark", "System"} {
+//			m.RadioItem(app.theme, th).KeepOpen().Style(itemStyle).Children(func() { ui.Text(th) })
+//		}
+//	})
+//
+// Assistive technology sees a group, named by its Label, of the items in
+// it, which it counts on their own. It returns the group.
+func (m *MenuParts) Group(fn func(row Element)) Element {
+	p := m.p
+	g := Row().Role(RoleGroup)
+	id := g.id
+	p.groups = append(p.groups, id)
+	OnCleanup(func() { p.groups = slices.DeleteFunc(p.groups, func(x nodeID) bool { return x == id }) })
+	g.Children(func() { fn(g) })
+	return g
+}
+
+// KeepOpen keeps the menu open as the element, an item of a menu
+// (MenuParts' Item, CheckItem and RadioItem), is chosen: by the pointer,
+// Enter or Space, its OnClick runs and it keeps the focus, which is its
+// highlight, as a check box item flipping a setting one may flip again,
+// or a radio item of a Group switching the theme while the menu shows
+// it.
+func (el Element) KeepOpen() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).keepOpen = true
+	}
+	return el
+}
 
 // Submenu returns the parts of a submenu of the menu, which its Popup
 // function makes: Trigger is an item of the menu that opens the submenu
