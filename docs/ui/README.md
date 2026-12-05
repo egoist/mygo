@@ -233,6 +233,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Calendar](calendar.md): a month choosing a day.
 - [Date input](date-input.md): a date in a field, chosen in a calendar below
   it.
+- [Date range](date-range.md): a range of days, from one to another, in a
+  calendar or a field.
 - [Time input](time-input.md): the time of day, its hours and minutes typed
   or stepped.
 - [Color picker](color-picker.md): a color well, and the picker it opens

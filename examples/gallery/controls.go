@@ -194,6 +194,18 @@ func (g *gallery) controls() {
 			})
 		})
 	})
+	card("Date ranges", func() {
+		stay := ui.NewSignal(ui.DateRange{Start: time.Date(2026, 10, 29, 0, 0, 0, 0, time.Local), End: time.Date(2026, 11, 3, 0, 0, 0, 0, time.Local)})
+		report := ui.NewSignal(ui.DateRange{})
+		ui.Column().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+			ui.Field("Report", func() { ui.DateRangeInput(report) })
+			ui.RangeCalendar(stay).Months(2).Label("Stay")
+			ui.Text(func() string {
+				r := stay.Get()
+				return fmt.Sprintf("%d nights from %s", int(r.End.Sub(r.Start).Round(time.Hour).Hours()/24), r.Start.Format("Monday, January 2"))
+			}).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	})
 	card("Indicators", func() {
 		stars, battery := ui.NewSignal(4), ui.NewSignal(35.0)
 		ui.Row().Style(rangeRow).Children(func() {
