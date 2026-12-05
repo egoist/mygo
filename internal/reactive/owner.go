@@ -354,12 +354,12 @@ func beginBody() bodyReads {
 }
 
 // endBody ends the body that began counting its reads with beginBody,
-// which made what it made in o: where it read the outside value, the
-// outside value hears of it.
+// which made what it made in o: where it read the outside value more
+// than it bound (BindOutside), the outside value hears of it.
 func endBody(o *Owner, outer bodyReads) {
 	b := outBody
 	outBody = outer
-	if ownOutside(b.mark) > 0 && rt.out != nil && rt.out.body != nil && o != nil {
+	if ownOutside(b.mark) > b.bound && rt.out != nil && rt.out.body != nil && o != nil {
 		rt.out.body(o)
 	}
 }

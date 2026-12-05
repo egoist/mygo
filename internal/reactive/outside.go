@@ -62,6 +62,26 @@ func Outside(reads *atomic.Uint64, body func(o *Owner)) (changed func()) {
 	return func() { x.changes.Set(x.changes.Peek() + 1) }
 }
 
+// BindOutside tells that the component's body running bound what it
+// made of a read of the outside value, the read that made reads at least
+// at: what it made follows the value in a binding of its own, as a
+// message said once and shown as it was said is said again (ui), so the
+// read is no reason to make the body anew. It reports whether the read
+// counts as one of the body's own: made as it ran, and while it has more
+// of its own reads than it bound. Called again for a read it bound, it
+// binds that read twice: call it once per read.
+func BindOutside(at uint64) bool {
+	b := &outBody
+	if rt.out == nil || !b.on || !InBody() || at <= b.start {
+		return false
+	}
+	if own := rt.outReads.Load() - rt.outTaken - uint64(b.mark); own <= b.bound {
+		return false
+	}
+	b.bound++
+	return true
+}
+
 // endOutside makes obs, whose run began at m and ends, depend on the
 // outside value where it read it.
 func (x *outside) end(obs *node, m outsideMark) {

@@ -293,6 +293,14 @@ func untracked(fn func()) {
 func bindString[V StringValue](v V, set func(string)) {
 	switch x := any(v).(type) {
 	case string:
+		// A message a body said: in a binding saying it again as the
+		// app's language changes.
+		if sayAgain != nil {
+			if say := sayAgain(x); say != nil {
+				reactive.Bind(say, set)
+				return
+			}
+		}
 		set(x)
 	case func() string, *Signal[string], *Memo[string]:
 		bindValue(x, set)

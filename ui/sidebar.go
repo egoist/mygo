@@ -283,6 +283,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	// Named by what it shows, as a Badge after its label.
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem)
 	it := &sidebarItem{id: id, label: label, level: 1}
+	bindString(label, func(s string) { it.label = s })
 	e.x(el.id).widget = it
 	sb, _ := widgetOf[*sidebarState](e, c.parent)
 	for p := c.parent; p != 0; p = e.n(p).parent {

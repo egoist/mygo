@@ -25,3 +25,11 @@ var LocaleReads atomic.Uint64
 // Translated is set once the app registered a catalog, whose language may
 // change: until then, nothing says messages in another.
 var Translated atomic.Bool
+
+// Said, once set, hears of each message a catalog's function said in the
+// language the app shows (i18n.Say), s, with the function saying it in
+// another language, after the read of the language that counted reads at
+// least at: native UI shows what a view's body said this way in a
+// binding, which says it again as the language changes. It is called on
+// whatever goroutine said the message.
+var Said atomic.Pointer[func(s string, at uint64, say func(locale string) string)]

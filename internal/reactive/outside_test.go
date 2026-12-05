@@ -101,3 +101,42 @@ func TestOutsideEnteredBodies(t *testing.T) {
 		t.Errorf("a body entered in an effect: told of %d times, the effect ran %d times", len(*bodies), runs)
 	}
 }
+
+// A body's read it bound (BindOutside) is no reason to make it anew, one
+// it did not bind is, and a read made before it is none of its own.
+func TestOutsideBoundReads(t *testing.T) {
+	read, _, bodies := useOutside(t)
+	reads := func() uint64 { return rt.outReads.Load() }
+	o := NewRoot()
+	o.Run(func() {
+		read()
+		if !BindOutside(reads()) {
+			t.Error("the body's read was not bound")
+		}
+		if BindOutside(reads()) {
+			t.Error("one read was bound twice")
+		}
+	})
+	if len(*bodies) != 0 {
+		t.Errorf("a body that bound its read was told of: %v", *bodies)
+	}
+	o.Run(func() {
+		read()
+		read()
+		BindOutside(reads())
+	})
+	if len(*bodies) != 1 {
+		t.Errorf("a body with a read it did not bind was told of %d times", len(*bodies))
+	}
+	read()
+	before := reads()
+	o.Run(func() {
+		if BindOutside(before) {
+			t.Error("a read made before the body was bound as its own")
+		}
+	})
+	if BindOutside(reads()) {
+		t.Error("a read outside any body was bound")
+	}
+
+}

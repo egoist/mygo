@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"sync"
+	"unsafe"
+
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/reactive"
 )
@@ -8,9 +12,13 @@ import (
 // The language the app shows, as its catalogs' messages and MyGo's own
 // strings say themselves in it (i18n.Locale): what reads it in a binding,
 // a memo or an effect runs again as it changes, in place, keeping the
-// state of the view and the focus. A view's body that reads it, saying a
-// message once, has its window make the view anew as it changes (mount).
-// Apps that registered no catalog show one language, and follow none.
+// state of the view and the focus. A message a view's body says once
+// (i18n.Say) and shows as it was said, as Text(locales.Title()), is shown
+// in a binding saying it again (bindString), in place too. A body that
+// reads the language otherwise, as Context.Locale, or makes something
+// else of a message, has its window make the view anew as it changes
+// (mount). Apps that registered no catalog show one language, and follow
+// none.
 
 // languageChanged tells what read the app's language that it changed,
 // once a window of an app with catalogs mounted; lastLanguage is the
@@ -33,8 +41,79 @@ func followLanguage(e *engine) {
 			return
 		}
 		languageChanged = reactive.Outside(&i18nlink.LocaleReads, bodyReadLanguage)
+		said := func(s string, at uint64, say func(string) string) { remember(s, at, say) }
+		i18nlink.Said.Store(&said)
+		sayAgain = again
 	}
 	views = append(views, e)
+}
+
+// saidMessage is a message said in the language the app shows (i18n.Say):
+// the string, by where its bytes are, and the function saying it again,
+// after the read of the language that counted reads at least at. bound
+// says a body bound that read (reactive.BindOutside).
+type saidMessage struct {
+	p     *byte
+	n     int
+	at    uint64
+	say   func(string) string
+	bound bool
+}
+
+// The messages said last, newest at saidNext-1, which a body showing one
+// as it was said shows in a binding saying it again: a body shows what it
+// says soon after, and one that keeps more before showing them is made
+// anew as the language changes. Messages are said on any goroutine.
+var (
+	saidMu   sync.Mutex
+	said     [64]saidMessage
+	saidNext int
+)
+
+// sayAgain, set once the app's language may change, returns a function
+// saying s again in the app's language, where s is a message said there
+// (i18n.Say), as it was said: what shows s shows it in a binding of that
+// function. nil where s is none.
+var sayAgain func(s string) func() string
+
+// remember keeps s, a message said by say, for again.
+func remember(s string, at uint64, say func(string) string) {
+	if s == "" {
+		return
+	}
+	saidMu.Lock()
+	said[saidNext%len(said)] = saidMessage{p: unsafe.StringData(s), n: len(s), at: at, say: say}
+	saidNext++
+	saidMu.Unlock()
+}
+
+// again returns the function saying s again, where s is a message said
+// in the app's language as it was said, not a copy or a part of one: the
+// same bytes. In a body, the read of the language that said it is bound,
+// and is no reason to make the body anew (reactive.BindOutside).
+func again(s string) func() string {
+	if s == "" {
+		return nil
+	}
+	p := unsafe.StringData(s)
+	saidMu.Lock()
+	var m *saidMessage
+	for i := 1; i <= len(said) && i <= saidNext; i++ {
+		if x := &said[(saidNext-i)%len(said)]; x.p == p && x.n == len(s) {
+			m = x
+			break
+		}
+	}
+	if m == nil {
+		saidMu.Unlock()
+		return nil
+	}
+	if !m.bound {
+		m.bound = reactive.BindOutside(m.at)
+	}
+	say := m.say
+	saidMu.Unlock()
+	return func() string { return say(i18n.Locale()) }
 }
 
 // bodyReadLanguage marks the window whose view ran body o, which read the

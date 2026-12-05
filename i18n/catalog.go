@@ -466,6 +466,20 @@ func Locale() string {
 	return ""
 }
 
+// Say returns what say says in the language the app shows (Locale): the
+// functions `mygo generate` writes say their messages with it. In native
+// UI (package ui), a message a view's body says this way and shows as it
+// is, as ui.Text(locales.Title()), is said again in place as the language
+// changes, as a binding saying it is. say must be safe to call from any
+// goroutine, and say the same message again given another language.
+func Say(say func(locale string) string) string {
+	s := say(Locale())
+	if h := i18nlink.Said.Load(); h != nil {
+		(*h)(s, i18nlink.LocaleReads.Load(), say)
+	}
+	return s
+}
+
 func init() {
 	i18nlink.NewLibraryCatalog = func(fsys fs.FS, source, namespace string) (any, error) {
 		return newLibraryCatalog(fsys, source, namespace)

@@ -207,12 +207,13 @@ var rt = runtime{outReads: &noReads}
 var outBody bodyReads
 
 // bodyReads is what a component's body read of the outside value: where
-// it began, of the reads (outReads then, and its mark). on says a body
-// counts its reads.
+// it began, of the reads (outReads then, and its mark), and how many of
+// its own reads it bound (BindOutside). on says a body counts its reads.
 type bodyReads struct {
 	on    bool
 	start uint64
 	mark  outsideMark
+	bound uint64
 }
 
 // Stats counts the graph's work, for tests and budgets that count work
