@@ -10,8 +10,10 @@ much as one of a hundred.
 chosen := ui.NewSignal(0)
 
 ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
-	ui.Text(f.Name).Style(s.NoWrap(true), s.Grow(1))
-	ui.Text(f.Size).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 8)).Children(func() {
+		ui.Text(f.Name).Style(s.NoWrap(true), s.Grow(1))
+		ui.Text(f.Size).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	})
 }).Select(chosen).RowLabel(func(f File) string { return f.Name }).
 	OnActivate(openFile).Label("Files")
 ```
@@ -51,8 +53,13 @@ scrolls vertically. Give it a parent that bounds its height (or give it
   rows in a page that scrolls as a whole, as the blocks of a rich text editor
   as tall as its text. Out of view such a row keeps the height it had when
   last built (or that of those built).
-- `RowStyle(attrs...)` merges attributes over the list's default row style. Set it
-  before the list shows; chosen rows merge the selection style over it.
+- `RowStyle(attr)` merges an attribute (several with `s.Of`) over the list's
+  default row style. As before 1.0, a row is a plain box as wide as the
+  list, stacking what the row function makes, without padding, and the list
+  has none: lay a row's parts out in a `ui.Row()` of their own, or style all
+  rows here, as `.RowStyle(s.Of(s.Direction(s.Horizontal), s.Padding(4, 8)))`.
+  Set it before the list shows; chosen rows merge the selection style over
+  it.
 
 To show an empty state when there are no items, switch with `ui.Show`:
 
@@ -66,13 +73,25 @@ ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
 })
 ```
 
-A list lays out only its rows: a child given it with `Children` shows only
-when it is absolute (`s.Position(s.Absolute)`), laid over the list, as over
-any box. One in the flow shows nowhere, which the list logs.
+Or give it to the list with `Children`, as before 1.0: what the list holds
+besides its rows shows, in its flow, only while it has no items. An
+absolute child (`s.Position(s.Absolute)`) lies over the rows, as in any
+box.
+
+```go
+ui.List(results, key, row).Children(func() {
+	ui.Text("No results").Style(s.TextColor(s.Palette.TextMuted))
+})
+```
 
 ## Selection and keyboard
 
 A list is one stop of Tab.
+
+Its rows take presses only when the list does something with them: chooses
+rows (`Select`, `SelectMany`), activates them (`OnActivate`), or drags them
+(`Reorder`, `DragSelect`, `DragRows`). Otherwise a press on a row goes to
+what is around it, as the list's own `OnPointer`, as before 1.0.
 
 - `Select(sel)` lets a click, or Up, Down, Home, and End (plus Page Up and
   Page Down off macOS, where they scroll) while focused, choose a row. `sel`

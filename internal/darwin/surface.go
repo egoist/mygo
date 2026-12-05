@@ -1287,7 +1287,7 @@ func registerSurfaceClass() {
 			}
 		}),
 	}
-	classDef("MyGoSurfaceView", "NSView", []string{"NSTextInputClient"}, append(append(methods, accessViewMethods()...), []objc.MethodDef{
+	classDef("MyGoSurfaceView", "NSView", []string{"NSTextInputClient", "NSTextContent"}, append(append(methods, accessViewMethods()...), []objc.MethodDef{
 		method("isFlipped", func(self id, _ objc.SEL) bool { return true }),
 		// The pointer goes through to the web views under the surface
 		// where the content shows them (webview.go).
@@ -1582,6 +1582,15 @@ func registerSurfaceClass() {
 			}
 		}),
 		method("validAttributesForMarkedText", func(self id, _ objc.SEL) id { return nsArray() }),
+		// NSTextContent: what the system's AutoFill offers the input with
+		// the focus, as a code from a message.
+		method("contentType", func(self id, _ objc.SEL) id {
+			if s := b().surfaceOf(self); s != nil {
+				return s.contentType()
+			}
+			return 0
+		}),
+		method("setContentType:", func(self id, _ objc.SEL, _ id) {}),
 		method("attributedSubstringForProposedRange:actualRange:", func(self id, _ objc.SEL, r nsRange, actual *nsRange) id {
 			if s := b().surfaceOf(self); s != nil {
 				return s.substring(r, actual)

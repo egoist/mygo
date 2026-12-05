@@ -2,7 +2,6 @@ package ui
 
 import (
 	sa "github.com/egoist/mygo/internal/styleattr"
-	"log"
 	"math"
 
 	"github.com/egoist/mygo/internal/gridlayout"
@@ -95,6 +94,11 @@ func (e *engine) window(id nodeID) {
 		n.dirty &^= dirtyWindow
 		if x := e.ext[id]; x != nil && x.virt != nil && n.laid {
 			x.virt.layout(false)
+			if r, ok := x.virt.(rowsOwner); ok && r.empty() != r.laidEmpty() {
+				// Its other children show, or hide, as it empties or
+				// fills (arrangeListExtras).
+				e.mark(id, dirtyLayout)
+			}
 		}
 	}
 	if n = e.n(id); n.dirty&(dirtyWindow<<16) == 0 {
@@ -570,9 +574,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		v := e.ext[id].virt
 		v.layout(true)
 		if r, ok := v.(rowsOwner); ok {
-			// A list's rows are its own; children given it besides lay
-			// out over it, out of the flow, as they would in a box.
-			e.arrangeOutOfFlow(id, e.style(id), w, h, e.rtlAt(id), r)
+			e.arrangeListExtras(id, w, h, r)
 		}
 		return
 	}
@@ -642,8 +644,8 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 
 // arrangeOutOfFlow places id's children out of the flow from the edges
 // inside its border, as CSS places them in the padding box; w and h are
-// id's size. rows, if not nil, lays out id's rows itself: id lays out
-// only those, so any other child in the flow shows nowhere.
+// id's size. rows, if not nil, lays out id's rows itself, which this
+// leaves to it.
 func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, rows rowsOwner) {
 	bt, br, bb, bl := s.borders()
 	pw, ph := max(w-bl-br, 0), max(h-bt-bb, 0)
@@ -653,9 +655,6 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		}
 		cs := e.style(c)
 		if !cs.outOfFlow() {
-			if rows != nil && rows.stray() {
-				log.Print("mygo: a List lays out only its rows: a child given it with Children shows nowhere (switch to an empty state with ui.Show, or make the child absolute to lay it over the list)")
-			}
 			continue
 		}
 		cw, ch := e.measure(c, pw, ph)
@@ -714,9 +713,68 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 // rows, and tells them from children given it besides.
 type rowsOwner interface {
 	isRow(c nodeID) bool
-	// stray reports, the first time only, a child given besides the rows
-	// in the flow, which the layout never places.
-	stray() bool
+	// empty reports whether it has no rows to show, and laidEmpty
+	// whether it had none as its other children were last laid out.
+	empty() bool
+	laidEmpty() bool
+	setLaidEmpty(bool)
+}
+
+// arrangeListExtras lays out the children list id was given besides its
+// rows (Children), w by h being its size. Those out of the flow lie over
+// the rows, as in any box. Those in the flow show only while the list
+// has no rows, as its content, as a message that it is empty: with rows,
+// they are hidden as a toolbar hides what does not fit (nodeExt.over).
+func (e *engine) arrangeListExtras(id nodeID, w, h float32, rows rowsOwner) {
+	empty := rows.empty()
+	rows.setLaidEmpty(empty)
+	s := e.style(id)
+	shows := false
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		shows = e.showListExtra(id, c, empty, rows) || shows
+	}
+	rtl := e.rtlAt(id)
+	if empty && shows {
+		l, t, r, b := s.edges()
+		sx, sy := s.scrolls()
+		e.arrangeFlex(id, s, s.Direction == style.Horizontal, sx, sy, rtl, l, t, max(w-l-r, 0), max(h-t-b, 0))
+	}
+	e.arrangeOutOfFlow(id, s, w, h, rtl, rows)
+}
+
+// showListExtra shows c, a child of list id or inside a group of it, in
+// the flow, while the list has no rows, and hides it while it has, and
+// reports whether c shows in the flow.
+func (e *engine) showListExtra(id, c nodeID, empty bool, rows rowsOwner) bool {
+	n := e.n(c)
+	if n.kind == kindGroup {
+		shows := false
+		for k := n.first; k != 0; k = e.n(k).next {
+			shows = e.showListExtra(id, k, empty, rows) || shows
+		}
+		return shows
+	}
+	if rows.isRow(c) || n.flags&flagRemoved != 0 || e.style(c).outOfFlow() {
+		return false
+	}
+	hidden := n.flags&flagHidden != 0
+	switch {
+	case empty && hidden && e.overHidden(c):
+		n.flags &^= flagHidden
+		e.ext[c].over = false
+		e.mark(c, dirtyLayout|dirtyPaint|dirtyAccess)
+		return true
+	case empty:
+		return !hidden
+	case !hidden:
+		n.flags |= flagHidden
+		e.x(c).over = true
+		if e.focused != 0 && e.within(e.focused, c) {
+			e.setFocus(0, false)
+		}
+		e.mark(id, dirtyPaint|dirtyAccess)
+	}
+	return false
 }
 
 // flexLine is a line of the children of a flex container: those from a
