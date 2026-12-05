@@ -1226,8 +1226,10 @@ func (el Element) ID() uint64 {
 }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one. A Text has none; those of a
-// RichText go in its lines.
+// the elements it makes going into this one, after those it holds
+// already: called again, it adds more, and on a widget with content of
+// its own (a Button's label) its elements follow that content. A Text
+// has none; those of a RichText go in its lines.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)
