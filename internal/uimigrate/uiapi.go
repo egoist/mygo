@@ -226,11 +226,11 @@ var uiMethods = set(
 	"ScrollToEnd", "ScrollWith", "ScrollX", "ScrollbarAxes", "ScrollbarInsets",
 	"ScrollbarStyle", "Scrollbars", "Scrub", "Search", "Second", "Select", "SelectColumns",
 	"SelectMany", "Selectable", "SelectedColumns", "SelectedTexts", "Selecting",
-	"SelectionColor", "SelectionTextColor", "SetTextSelection", "Shown", "Sort", "SortBy",
-	"Step", "Style", "TabStop", "TextClient", "TextInputClient", "TextSelection", "Tooltip",
-	"TooltipTruncated", "TrackScroll", "Transitioning", "TruncateMiddle", "TruncateStart",
-	"Truncated", "Unselectable", "Valid", "Value", "VirtualColumns", "Visible",
-	"WindowToLocal",
+	"SelectionColor", "SelectionTextColor", "SetTextSelection", "Shown", "Size", "Sort",
+	"SortBy", "Step", "Style", "TabStop", "TextClient", "TextInputClient", "TextSelection",
+	"Tooltip", "TooltipTruncated", "TrackScroll", "Transitioning", "TruncateMiddle",
+	"TruncateStart", "Truncated", "Unselectable", "Valid", "Value", "VirtualColumns",
+	"Visible", "WindowToLocal",
 )
 
 // elementFuncs are the functions of package ui returning an element or its parts.

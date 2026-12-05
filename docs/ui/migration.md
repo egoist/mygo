@@ -105,7 +105,9 @@ These compile as they are, or nearly, and do something else:
 - **What the layout tells is empty in a view's body.** `el.Bounds()`,
   `el.Shown()`, `el.InView(…)` and `el.Truncated()` describe the last
   frame; a view runs before the first one. Read them in handlers,
-  bindings or effects.
+  bindings or effects. `el.Bounds()` is read once, followed by nothing:
+  a binding following an element's size reads `el.Size()`, a
+  `ui.Reader[ui.Size]`.
 - **A row function runs once per row.** `ListRow.Index()` and
   `Selected()` are followed in bindings; read in the row function's body
   they are what they were as the row was made.

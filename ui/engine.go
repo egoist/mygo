@@ -368,8 +368,9 @@ type engine struct {
 	// pacing the drawings asking for a rate, a *pacer (framerate.go),
 	// repaints those asking to paint again later, a *repaintTimers
 	// (animate.go), and inMotion those telling whether they move, a
-	// *transitionings (transitioning.go).
-	matches, inViews, truncs, pacing, repaints, inMotion any
+	// *transitionings (transitioning.go), and sizes those telling their
+	// size, a *sizeWatches (elsize.go).
+	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
