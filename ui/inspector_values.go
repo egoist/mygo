@@ -246,6 +246,14 @@ func fmtPose(p style.Transform) string {
 	return valuePkg + "Transform{" + strings.Join(parts, ", ") + "}"
 }
 
+func fmtTransforms(l []style.Transform) string {
+	parts := make([]string, len(l))
+	for i, t := range l {
+		parts[i] = fmtPose(t)
+	}
+	return "[]" + valuePkg + "Transform{" + strings.Join(parts, ", ") + "}"
+}
+
 func fmtTrack(t style.Track) string {
 	kind, v, mn, mc := t.Spec()
 	var b string

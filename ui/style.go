@@ -185,6 +185,9 @@ type cstyle struct {
 	// Pose moves, scales and turns the element and what is inside it
 	// where it paints, after layout, and where the pointer finds it.
 	Pose style.Transform
+	// Transforms are transforms composed in their order, before the
+	// Pose: nil for none (Transforms).
+	Transforms *[]style.Transform
 	// BackfaceHidden hides the element, and takes it from the pointer,
 	// while its Pose turns its back to the viewer, as CSS's
 	// backface-visibility: hidden: the two faces of a card turning over,
@@ -1106,7 +1109,7 @@ func styleDiff(a, b *cstyle) uint32 {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
-		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
+		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose || a.Transforms != b.Transforms ||
 		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
 		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||

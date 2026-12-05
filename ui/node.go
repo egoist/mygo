@@ -699,9 +699,9 @@ func (e *engine) restyle(id nodeID) {
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
-	if b.Pose != (style.Transform{}) {
+	if b.posed() {
 		n.flags |= flagPosed
-		if a.Pose != b.Pose {
+		if a.Pose != b.Pose || a.Transforms != b.Transforms {
 			// Posed, it may reach out of its ancestors' boxes, as laid
 			// out last: hit testing looks for it there.
 			e.overflowUp(id)
@@ -754,7 +754,9 @@ func (e *engine) restyle(id nodeID) {
 // reposes reports whether a change of style from a to b changes the
 // pose or the opacity the element and what is inside it paint with
 // (repose), which lays nothing out.
-func reposes(a, b *cstyle) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
+func reposes(a, b *cstyle) bool {
+	return a.Opacity != b.Opacity || a.Pose != b.Pose || a.Transforms != b.Transforms
+}
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.

@@ -240,6 +240,12 @@ var styleFields = []styleField{
 			return err
 		},
 		unset: func(s *cstyle) { s.Pose = style.Transform{} }},
+	{name: "Transforms", get: func(s *cstyle) (string, bool) {
+		if s.Transforms == nil {
+			return "nil", false
+		}
+		return fmtTransforms(*s.Transforms), true
+	}},
 	boolField("BackfaceHidden", false, func(s *cstyle) *bool { return &s.BackfaceHidden }),
 	boolField("Collapse", false, func(s *cstyle) *bool { return &s.Collapse }),
 	{name: "Cursor",

@@ -1620,12 +1620,13 @@ func (e *engine) collapseBox(id nodeID, row bool, main float32) {
 // hit testing share it.
 func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 	st := e.paintStyle(id)
-	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0) {
+	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0 || st.Transforms != nil) {
 		// Its front faces away from the viewer: its normal, turned by
-		// RotateX and RotateY, points away.
+		// RotateX and RotateY, points away; or its Transforms turn it
+		// away, which the Pose may turn back.
 		_, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
 		_, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
-		if cx*cy < -1e-9 {
+		if (cx*cy < -1e-9) != transformsFaceAway(st) {
 			return Rect{box.X, box.Y, 0, 0}, true
 		}
 	}
