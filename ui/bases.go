@@ -3,7 +3,6 @@ package ui
 import (
 	"math"
 
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -93,18 +92,7 @@ func CheckboxStateBase(state *Signal[CheckState]) Element {
 			setByUser(e, id, state, CheckOn)
 		}
 	})
-	Effect(func() {
-		mixed := state.Get() == CheckMixed
-		if e.n(id).flags&flagRemoved == 0 {
-			x := e.x(id)
-			x.states &^= platform.AccessMixed
-			if mixed {
-				x.states |= platform.AccessMixed
-			}
-			e.mark(id, dirtyAccess)
-		}
-	})
-	return el
+	return el.AccessMixed(func() bool { return state.Get() == CheckMixed })
 }
 
 // SwitchBase returns a switch without a look: a CheckboxBase that
