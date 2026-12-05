@@ -82,31 +82,15 @@ func (r *Handle) focus(name string, selectAll, keepOptions bool, options FocusOp
 	if r == nil {
 		return
 	}
-	if len(window) > 1 {
-		panic("ui: Handle." + name + " accepts one Context")
-	}
-	var b *refState
-	if len(window) == 1 {
-		b = r.binding(window[0].runtime(), true)
-	} else {
+	b := r.focusBinding(name, window, true)
+	if b == nil && len(window) == 0 {
 		s := r.init()
-		for _, candidate := range s.bindings {
-			if candidate.closed || candidate.window.runtime() == nil {
-				continue
-			}
-			if b != nil {
-				panic("ui: Handle." + name + " needs a Context when bound in several windows")
-			}
-			b = candidate
+		if !keepOptions || !s.pending {
+			s.options = options
 		}
-		if b == nil {
-			if !keepOptions || !s.pending {
-				s.options = options
-			}
-			s.pending = true
-			s.pendingSelect = s.pendingSelect || selectAll
-			return
-		}
+		s.pending = true
+		s.pendingSelect = s.pendingSelect || selectAll
+		return
 	}
 	if b != nil && !b.closed {
 		if !keepOptions || !b.requested {
@@ -120,8 +104,56 @@ func (r *Handle) focus(name string, selectAll, keepOptions bool, options FocusOp
 	}
 }
 
+// focusBinding selects an explicit window or the handle's sole open binding.
+func (r *Handle) focusBinding(name string, window []*Context, create bool) *refState {
+	if len(window) > 1 {
+		panic("ui: Handle." + name + " accepts one Context")
+	}
+	if len(window) == 1 {
+		return r.binding(window[0].runtime(), create)
+	}
+	if r.state == nil {
+		return nil
+	}
+	var b *refState
+	for _, candidate := range r.state.bindings {
+		if candidate.closed || candidate.window.runtime() == nil {
+			continue
+		}
+		if b != nil {
+			panic("ui: Handle." + name + " needs a Context when bound in several windows")
+		}
+		b = candidate
+	}
+	return b
+}
+
 // RequestFocus is an alias for Focus.
 func (r *Handle) RequestFocus(window ...*Context) { r.Focus(window...) }
+
+// Unfocus clears the window's keyboard focus if it is on the bound control
+// or inside it. Supply a Context to select a window, as with Focus.
+// An open modal dialog can assign focus within its own controls. Use
+// CancelFocus to cancel a pending request.
+func (r *Handle) Unfocus(window ...*Context) {
+	if r == nil {
+		return
+	}
+	b := r.focusBinding("Unfocus", window, false)
+	if b == nil || b.closed || b.id == 0 {
+		return
+	}
+	rt := b.window.runtime()
+	if !rt.focusWithin(b.id) {
+		return
+	}
+	rt.focused = 0
+	if rt.inFrame {
+		rt.consumed = true
+	} else {
+		rt.requestFrame()
+	}
+}
 
 // CancelFocus cancels pending focus in the selected window, or every binding.
 func (r *Handle) CancelFocus(window ...*Context) {
@@ -183,8 +215,12 @@ func (r Handle) FocusWithin(c *Context) bool {
 		return false
 	}
 	rt.withinRead = true
+	return rt.focusWithin(b.id)
+}
+
+func (rt *engine) focusWithin(id uint64) bool {
 	for s := rt.states[rt.focused]; s != nil; s = rt.states[s.parent] {
-		if s.id == b.id {
+		if s.id == id {
 			return true
 		}
 		if s.parent == 0 {

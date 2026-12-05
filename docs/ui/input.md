@@ -310,9 +310,20 @@ or after it is built. `c.Resolve(app.search)` returns only this pass's element.
 between builds in an input callback. Closing a window cancels its focus
 request.
 
+`Unfocus()` clears the focus when the bound control or a descendant has
+it. This search field gives up the keyboard on Escape when it is empty.
+
+```go
+field := ui.SearchField(c, &app.query).Bind(&app.search)
+if field.Shortcut(0, ui.KeyEscape) && app.query == "" {
+	app.search.Unfocus()
+}
+```
+
 A handle can bind in several windows. Queries take that window's Context;
-use `Focus(c)`, `FocusWith(options, c)`, `SelectAll(c)` or `CancelFocus(c)` to select a window explicitly. The
-no-argument focus form requires at most one open binding.
+use `Focus(c)`, `FocusWith(options, c)`, `SelectAll(c)`, `Unfocus(c)` or
+`CancelFocus(c)` to select a window explicitly. `Focus` and `Unfocus`
+without a Context require at most one open binding.
 
 ## Focus bound to data
 

@@ -272,9 +272,18 @@ ui.TextInput(c.Key("search"), &app.query).Bind(&app.search)
 元素。`app.search.Bounds(c)` 从已提交的帧读取控件边界，输入回调中及
 两次构建之间也可查询。关闭窗口会取消该窗口的焦点请求。
 
+当绑定的控件或其后代拥有焦点时，`Unfocus()` 会清除焦点。这段代码让空搜索框在按下 Escape 时交出键盘焦点。
+
+```go
+field := ui.SearchField(c, &app.query).Bind(&app.search)
+if field.Shortcut(0, ui.KeyEscape) && app.query == "" {
+	app.search.Unfocus()
+}
+```
+
 一个句柄可以在多个窗口中绑定。查询时要用那个窗口的 Context；用 `Focus(c)`、
-`FocusWith(options, c)`、`SelectAll(c)` 或 `CancelFocus(c)` 可以显式选择窗口。不带参数的焦点调用要求至多有一个
-仍有效的窗口绑定。
+`FocusWith(options, c)`、`SelectAll(c)`、`Unfocus(c)` 或 `CancelFocus(c)` 可以显式选择窗口。
+`Focus` 和 `Unfocus` 不带 Context 时，要求至多有一个仍有效的窗口绑定。
 
 ## 绑定到数据的焦点
 
