@@ -133,3 +133,50 @@ func TestStyleConstantsDoNotAllocate(t *testing.T) {
 		t.Fatalf("styling with a bundle and constants allocated %v times", n)
 	}
 }
+
+// A text property an element sets, zero too, wins over its ancestors':
+// s.Italic(false) inside italics is upright.
+func TestStyleTextZeroOverInherited(t *testing.T) {
+	var plain, own Element
+	tt := NewTester(func() {
+		Column().Style(style.Italic(true), style.Underline(true), style.Strikethrough(true), style.LetterSpacing(2), style.NoWrap(true)).Children(func() {
+			plain = Text("inherits")
+			own = Text("its own").Style(style.Italic(false), style.Underline(false), style.Strikethrough(false), style.LetterSpacing(0), style.NoWrap(false))
+		})
+	}, 200, 100)
+	in, mine := tt.e.textStyleOf(plain.node()), tt.e.textStyleOf(own.node())
+	if !in.ts.Italic || !in.underline || !in.strike || in.ts.LetterSpacing != 2 || !in.noWrap {
+		t.Errorf("the text inherits italic %v, underline %v, strike %v, spacing %v, nowrap %v", in.ts.Italic, in.underline, in.strike, in.ts.LetterSpacing, in.noWrap)
+	}
+	if mine.ts.Italic || mine.underline || mine.strike || mine.ts.LetterSpacing != 0 || mine.noWrap {
+		t.Errorf("zeros over the column's: italic %v, underline %v, strike %v, spacing %v, nowrap %v", mine.ts.Italic, mine.underline, mine.strike, mine.ts.LetterSpacing, mine.noWrap)
+	}
+}
+
+// A zero set where none was is a change: the texts inside shape again.
+func TestStyleZeroSetRestyles(t *testing.T) {
+	var on *Signal[bool]
+	var txt Element
+	tt := NewTester(func() {
+		on = NewSignal(false)
+		Column().Style(style.Italic(true)).Children(func() {
+			Column().Style(style.When(on, style.Italic(false))).Children(func() {
+				txt = Text("words")
+			})
+		})
+	}, 200, 100)
+	if !tt.e.textStyleOf(txt.node()).ts.Italic {
+		t.Fatal("the text is not italic")
+	}
+	on.Set(true)
+	tt.Frame()
+	before := tt.Stats()
+	if tt.e.textStyleOf(txt.node()).ts.Italic {
+		t.Fatal("under s.Italic(false), the text is still italic")
+	}
+	on.Set(false)
+	tt.Frame()
+	if d := diff(tt.Stats(), before); d.Shaped == 0 {
+		t.Fatal("taking s.Italic(false) away shaped nothing")
+	}
+}

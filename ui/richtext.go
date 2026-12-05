@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -289,7 +290,7 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		} else {
 			rs = append(rs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || st.LetterSpacing != 0 ||
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.SpacingSet ||
 			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0
 	}
 	enc := ""
@@ -332,7 +333,7 @@ func (tn *textNode) spanParams() string { return tn.enc }
 // padding.
 func (sp *Span) run(st *cstyle, end int) text.Span {
 	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-		Italic: st.Italic, LetterSpacing: st.LetterSpacing,
+		Italic: st.Italic, LetterSpacing: st.LetterSpacing, SpacingSet: st.has(sa.ULetterSpacing),
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
 		BaselineShift: st.BaselineShift}
 	r.PaddingX, r.PaddingStart = st.inlinePadding()
@@ -807,7 +808,14 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 			continue
 		}
 		st := tn.spanStyle(k)
-		under, strike := ts.underline || st.Underline, ts.strike || st.Strikethrough
+		// A span's own, false too, over the text's.
+		under, strike := ts.underline, ts.strike
+		if st.has(sa.UUnderline) {
+			under = st.Underline
+		}
+		if st.has(sa.UStrikethrough) {
+			strike = st.Strikethrough
+		}
 		if d := st.lines(ts.lines); d.fancy() {
 			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
 		} else {

@@ -1110,5 +1110,45 @@ func styleDiff(a, b *cstyle) uint32 {
 	if a.Invisible != b.Invisible {
 		d |= dirtyPaint | dirtyAccess | dirtyInherit
 	}
+	// Units read as set or not, not only by value: an explicit zero
+	// differs from none (s.GapX(0) over Gap, s.Italic(false) over an
+	// ancestor's italics).
+	if masked(a, b, &hasLayout) {
+		d |= dirtyLayout | dirtyPaint
+	}
+	if masked(a, b, &hasText) {
+		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
+	}
+	if masked(a, b, &hasTextPaint) {
+		d |= dirtyPaint | dirtyInherit
+	}
 	return d
+}
+
+// The units read as set or not: by layout, by the texts inside when
+// shaped, and when painted.
+var (
+	hasLayout    = unitMask(sa.UGapX, sa.UGapY)
+	hasText      = unitMask(sa.UItalic, sa.ULetterSpacing, sa.UNoWrap, sa.UTabSize)
+	hasTextPaint = unitMask(sa.UUnderline, sa.UStrikethrough, sa.UWavyUnderline, sa.UDottedUnderline)
+)
+
+// unitMask returns a mask of the units us.
+func unitMask(us ...uint) (m [sa.MaskWords]uint64) {
+	for _, u := range us {
+		m[u/64] |= 1 << (u % 64)
+	}
+	return m
+}
+
+// masked reports whether a and b differ in which of the units of m they
+// set.
+func masked(a, b *cstyle, m *[sa.MaskWords]uint64) bool {
+	ma, mb := sa.Mask(a.p()), sa.Mask(b.p())
+	for i := range m {
+		if (ma[i]^mb[i])&m[i] != 0 {
+			return true
+		}
+	}
+	return false
 }
