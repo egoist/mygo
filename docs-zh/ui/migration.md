@@ -69,7 +69,6 @@ router.Transition = ui.PageFade
 - **行函数每行只运行一次。** `ListRow.Index()` 和 `Selected()` 在绑定中会被跟随；在行函数的主体中读取，得到的是行创建时的值。
 - **`Recorder.Frame(at, fn)` 不再构建视图。** 视图只运行一次；`fn` 在帧之前修改状态，什么也没改变的帧返回前一帧的场景。
 - **在读取信号之前因普通值而返回的 watch 再也不会运行。** 旧的视图每帧都运行，所以 `if !dragging { return }` 会在下一帧再次读取 `dragging`。`ui.Watch` 的 compute、`Effect` 或记忆值只跟随上一次运行读取过的信号：第一次运行就因普通 Go 值而返回的，什么信号也没读，什么也不依赖，之后再也不会运行，即使 `dragging` 变为 true 也不会。先读取信号，或把这个值放进信号（见[副作用](data.md#副作用以及信号在哪里写入)）。开发构建会记录这样的 `Watch` 或 `Effect` 及其创建位置，`Tester.StaticEffects()` 返回这些位置，`mygo vet` 会标出这种简单形式。
-- **`Tester.HasText(s)` 匹配整个文本。** 旧的会匹配文本的一部分：`HasText("3 items")` 对 “Deleted 3 items” 为 true。要这样匹配，用 `tt.HasTextContaining(s)`；`HasText` 现在能区分 “page /a” 和 “page /a/b”，测试某个东西已经消失时需要这一点。
 - **`Tester` 的时钟从一个固定时刻开始**：`time.Unix(1_000_000, 0)`，而不是当前时间，读取时间的代码（`c.Now`、`Painter.Now`）每次运行结果都相同。`TesterOptions.Now` 可以让它从别的时刻开始。每个发送输入的步骤都以一帧结束，把时钟推进 16 ms；`Advance(d)` 推进 `d` 再加上这一帧。
 
 在 `ui` 之外的包中（见 [`ui` 之外的包](#ui-之外的包)）：
@@ -616,7 +615,6 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.TouchDown`、`TouchMove`、`TouchUp`、`TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`、`ClickAtWith`、`CancelPress` | `tt.Press(p, mods)` 和 `tt.Release(p)` |
 | `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
-| `tt.HasText(s)`，文本的一部分 | `tt.HasTextContaining(s)`；`HasText` 匹配整个文本 |
 | `tt.TextCaret()`、`tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
 | `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态；`RecorderOptions.Direction` 和 `FrameRate` 已移除 |

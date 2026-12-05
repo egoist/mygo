@@ -96,8 +96,11 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.SetInsets(top, right, bottom, left)`, `tt.WindowDrags()`,
   `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
   `tt.DragRegionAt(p)`.
-- **What it shows.** `tt.Texts()`, `tt.HasText(s)` (a text that is `s`,
-  whole), `tt.HasTextContaining(s)` (a text with `s` in it), `tt.Find(s)`,
+- **What it shows.** `tt.Texts()` (the texts shown and the elements'
+  labels, not placeholders), `tt.HasText(s)` (a text or a label with `s`
+  in it: "3 items" of "Deleted 3 items"), `tt.HasExactText(s)` (one that
+  is `s`, whole, which a test that "page /a" went while "page /a/b"
+  shows needs), `tt.Find(s)`,
   `tt.Checked(s)`, `tt.Cursor()`, `tt.OpenedURLs()`, `tt.WebViewAt(p)`
   (the [web view](web-view.md) taking the pointer at `p`, nil for none),
   `tt.Access()` (the accessibility tree), `tt.Image()` (renders the last frame to an
@@ -109,8 +112,11 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   time, `time.Unix(1_000_000, 0)`, not the current time (so a run on any
   day does the same; `TesterOptions.Now` starts it elsewhere), and stands
   still until a step moves it: never sleep in tests, advance the clock
-  instead. `tt.Advance(d)` moves it by `d` and then runs a frame, so by
-  `d` + 16 ms, and **every step that sends input or changes the window
+  instead. `tt.Advance(d)` moves it by `d`, running the frames due on the
+  way at their times, as a window draws them: one each 16 ms while
+  something moves or asks for a frame (an animation, a glide, a frame
+  loop), and one as a timer comes due. It then runs a frame, so it moves
+  the clock by `d` + 16 ms in all, and **every step that sends input or changes the window
   (`Click`, `MoveTo`, `Press`, `Release`, `Key`, `Type`, `Resize`…) ends
   with a frame, moving the clock on by 16 ms**: a drag of five moves
   takes 80 ms, which a velocity measured from it (a throw, a fling)

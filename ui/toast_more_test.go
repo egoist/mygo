@@ -25,12 +25,12 @@ func TestToastActionAgain(t *testing.T) {
 	tt.Click("Retry")
 	tt.Frame()
 	if tries != 2 || !tt.HasText("Could not save") {
-		t.Fatalf("after a retry that failed: %d tries, texts %q", tries, tt.Texts())
+		t.Fatalf("after a retry that failed: %d tries, texts %q", tries, shownTexts(tt))
 	}
 	tt.Click("Retry")
 	tt.Frame()
 	if tries != 3 || tt.HasText("Could not save") {
-		t.Errorf("after one that did not: %d tries, texts %q", tries, tt.Texts())
+		t.Errorf("after one that did not: %d tries, texts %q", tries, shownTexts(tt))
 	}
 }
 
@@ -60,7 +60,7 @@ func TestToastAfterDialog(t *testing.T) {
 			tt.Advance(100 * time.Millisecond)
 		}
 		if !tt.HasText("Removed python") {
-			t.Fatalf("later %v: no toast: %q", later, tt.Texts())
+			t.Fatalf("later %v: no toast: %q", later, shownTexts(tt))
 		}
 		if box(t, tt, "Removed python").Contains(tt.e.pointer) {
 			t.Fatalf("later %v: the pointer is on the toast", later)
@@ -81,7 +81,7 @@ func TestToastDescription(t *testing.T) {
 	handle(func() { c.AddToast(Toast{Title: "Upload failed", Description: "The server is not reachable."}) })
 	tt.Frame()
 	if !tt.HasText("Upload failed") || !tt.HasText("The server is not reachable.") {
-		t.Errorf("texts %q", tt.Texts())
+		t.Errorf("texts %q", shownTexts(tt))
 	}
 	if a := tt.Announcements(); !slices.Equal(a, []string{"Upload failed. The server is not reachable."}) {
 		t.Errorf("announcements %q", a)
@@ -142,10 +142,10 @@ func TestToastInBackground(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Minute)
 	if tt.HasText("Downloaded") || !slices.Equal(closed, []string{"Downloaded"}) {
-		t.Fatalf("a minute in the background: texts %q, closed %v", tt.Texts(), closed)
+		t.Fatalf("a minute in the background: texts %q, closed %v", shownTexts(tt), closed)
 	}
 	if !tt.HasText("Saved") {
-		t.Fatalf("a toast shown until closed: texts %q", tt.Texts())
+		t.Fatalf("a toast shown until closed: texts %q", shownTexts(tt))
 	}
 	handle(func() { c.CloseToast("") })
 	tt.Frame()
@@ -160,7 +160,7 @@ func TestToastInBackground(t *testing.T) {
 	tt.MoveTo(Point{399, 1})
 	tt.Advance(toastTimeout + time.Second)
 	if tt.HasText("Restarted") {
-		t.Fatalf("the toast stays after its time: %q", tt.Texts())
+		t.Fatalf("the toast stays after its time: %q", shownTexts(tt))
 	}
 	// The keyboard focus in it stops it while the window has the focus,
 	// and not once the window is in the background.
@@ -183,7 +183,7 @@ func TestToastInBackground(t *testing.T) {
 	tt.SetFocused(false)
 	tt.Advance(2*toastTimeout + time.Second)
 	if tt.HasText("Updated") {
-		t.Fatalf("the keyboard focus held the toast in the background: %q", tt.Texts())
+		t.Fatalf("the keyboard focus held the toast in the background: %q", shownTexts(tt))
 	}
 }
 
@@ -202,7 +202,7 @@ func TestToastManager(t *testing.T) {
 			Text(t.Title)
 		})
 	}, 400, 300)
-	shown := tt.Texts
+	shown := func() []string { return shownTexts(tt) }
 	ids := map[string]string{}
 	handle(func() {
 		for _, s := range []string{"A", "B", "C", "D"} {

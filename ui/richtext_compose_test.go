@@ -22,13 +22,13 @@ func TestRichTextComposes(t *testing.T) {
 			Text(".")
 		}).Label("para")
 	}, 400, 200)
-	if want := []string{"Read the guide, then 2 drafts."}; !slices.Equal(tt.Texts(), want) {
-		t.Fatalf("texts %q, want %q", tt.Texts(), want)
+	if want := []string{"Read the guide, then 2 drafts."}; !slices.Equal(shownTexts(tt), want) {
+		t.Fatalf("texts %q, want %q", shownTexts(tt), want)
 	}
 	n.Set(3)
 	tt.Frame()
-	if want := []string{"Read the guide, then 3 drafts."}; !slices.Equal(tt.Texts(), want) {
-		t.Fatalf("texts %q after the signal changed, want %q", tt.Texts(), want)
+	if want := []string{"Read the guide, then 3 drafts."}; !slices.Equal(shownTexts(tt), want) {
+		t.Fatalf("texts %q after the signal changed, want %q", shownTexts(tt), want)
 	}
 	// The bold run lays out in its own font.
 	id := tt.find("para")
@@ -64,7 +64,7 @@ func TestRichTextFollows(t *testing.T) {
 	}, 400, 200)
 	want := func(s string) {
 		t.Helper()
-		if got := tt.Texts(); !slices.Equal(got, []string{s}) {
+		if got := shownTexts(tt); !slices.Equal(got, []string{s}) {
 			t.Fatalf("texts %q, want %q", got, s)
 		}
 	}
@@ -184,7 +184,7 @@ func TestRichTextRunTooltip(t *testing.T) {
 	}
 	tt.Advance(tooltipDelay * 2)
 	if !tt.HasText("abbreviation") {
-		t.Errorf("no tip over the run: texts %q", tt.Texts())
+		t.Errorf("no tip over the run: texts %q", shownTexts(tt))
 	}
 }
 
@@ -201,8 +201,8 @@ func TestRichTextSpans(t *testing.T) {
 			Spans([]Span{{Text: "alone"}, {Text: " too", Style: style.Italic(true)}})
 		})
 	}, 400, 200)
-	if want := []string{"Run func main", "alone too"}; !slices.Equal(tt.Texts(), want) {
-		t.Fatalf("texts %q, want %q", tt.Texts(), want)
+	if want := []string{"Run func main", "alone too"}; !slices.Equal(shownTexts(tt), want) {
+		t.Fatalf("texts %q, want %q", shownTexts(tt), want)
 	}
 	tn := tt.e.textNode(tt.find("para"))
 	if st := tn.looks[1]; st.Font != "monospace" || st.TextColor != style.RGB(255, 0, 0) {
@@ -210,8 +210,8 @@ func TestRichTextSpans(t *testing.T) {
 	}
 	tokens.Set([]Span{{Text: "var"}})
 	tt.Frame()
-	if want := []string{"Run var", "alone too"}; !slices.Equal(tt.Texts(), want) {
-		t.Fatalf("texts %q after the runs changed, want %q", tt.Texts(), want)
+	if want := []string{"Run var", "alone too"}; !slices.Equal(shownTexts(tt), want) {
+		t.Fatalf("texts %q after the runs changed, want %q", shownTexts(tt), want)
 	}
 }
 
@@ -251,8 +251,8 @@ func TestRichTextNested(t *testing.T) {
 			inner.Set(inner.Peek() + "x")
 		}
 		tt.Frame()
-		if want := []string{"a b " + want + " d"}; !slices.Equal(tt.Texts(), want) {
-			t.Fatalf("change %d: texts %q, want %q", k, tt.Texts(), want)
+		if want := []string{"a b " + want + " d"}; !slices.Equal(shownTexts(tt), want) {
+			t.Fatalf("change %d: texts %q, want %q", k, shownTexts(tt), want)
 		}
 	}
 	tn := tt.e.textNode(tt.find("para"))

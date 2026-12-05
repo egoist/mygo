@@ -123,10 +123,6 @@ These compile as they are, or nearly, and do something else:
   Development builds log such a `Watch` or `Effect` with where it was
   made, `Tester.StaticEffects()` returns those places, and `mygo vet`
   flags the plain shape.
-- **`Tester.HasText(s)` matches a whole text.** The old one matched part
-  of one: `HasText("3 items")` was true of "Deleted 3 items". Use
-  `tt.HasTextContaining(s)` for that; `HasText` now tells "page /a" from
-  "page /a/b", which a test that something is gone needs.
 - **Tests in parallel take turns.** Every view of the process shares
   one graph of signals, so a test that calls `t.Parallel` and uses a
   `Tester`, a `Recorder` or signals calls `ui.TakeTurn(t)` first; it
@@ -908,7 +904,6 @@ the window's:
 | `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith`, `CancelPress` | `tt.Press(p, mods)` and `tt.Release(p)` |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
-| `tt.HasText(s)`, a part of a text | `tt.HasTextContaining(s)`; `HasText` matches a whole text |
 | `tt.TextCaret()`, `tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
 | `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |

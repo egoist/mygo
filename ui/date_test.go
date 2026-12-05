@@ -64,7 +64,7 @@ func TestCalendarBrowse(t *testing.T) {
 		t.Fatalf("paging to the next month chose %s (%d changes)", d.Format("2006-01-02"), *changed)
 	}
 	if !tt.HasText("November 2026") {
-		t.Fatalf("Next month shows %q", tt.Texts())
+		t.Fatalf("Next month shows %q", shownTexts(tt))
 	}
 	// A click chooses.
 	if err := tt.Click("November 12, 2026"); err != nil {
@@ -81,7 +81,7 @@ func TestCalendarBrowse(t *testing.T) {
 		t.Fatalf("Page Down and the arrows chose %v (%d changes)", date.Peek(), *changed)
 	}
 	if !tt.HasText("December 2026") {
-		t.Fatalf("Page Down shows %q", tt.Texts())
+		t.Fatalf("Page Down shows %q", shownTexts(tt))
 	}
 	// Assistive technology reads the day under the keys, the day chosen
 	// marked so.
@@ -102,7 +102,7 @@ func TestCalendarBrowse(t *testing.T) {
 	date.Set(time.Date(2027, 3, 3, 9, 41, 0, 0, time.UTC))
 	tt.Frame()
 	if !tt.HasText("March 2027") || *changed != 3 {
-		t.Fatalf("a date the app set shows %q (%d changes)", tt.Texts(), *changed)
+		t.Fatalf("a date the app set shows %q (%d changes)", shownTexts(tt), *changed)
 	}
 	tt.Key(0, KeyRight)
 	tt.Key(0, KeySpace)
@@ -125,7 +125,7 @@ func TestCalendarBrowsePopover(t *testing.T) {
 	tt.Click("Next month")
 	tt.Click("Next month")
 	if !open.Peek() || !tt.HasText("December 2026") || due.Peek().Month() != time.October {
-		t.Fatalf("paging: open %v, due %v, texts %q", open.Peek(), due.Peek(), tt.Texts())
+		t.Fatalf("paging: open %v, due %v, texts %q", open.Peek(), due.Peek(), shownTexts(tt))
 	}
 	tt.Click("December 24, 2026")
 	if open.Peek() || !sameDay(due.Peek(), time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)) {
@@ -140,7 +140,7 @@ func TestDateInput(t *testing.T) {
 	}, 400, 500)
 	tt.SetRegion(i18n.Region{Locale: "en-US", FirstWeekday: time.Sunday, HourCycle: 12})
 	if !tt.HasText("10/29/2026") {
-		t.Fatalf("shows %q", tt.Texts())
+		t.Fatalf("shows %q", shownTexts(tt))
 	}
 	tree := accessOn(tt)
 	if n := accessNode(t, tree, RolePopUpButton, "Due date"); n.Value != "10/29/2026" || n.States&platform.AccessExpanded != 0 {
@@ -148,16 +148,16 @@ func TestDateInput(t *testing.T) {
 	}
 	tt.Click("10/29/2026")
 	if !tt.HasText("October 2026") || !focusedRole(tt, RoleButton, "October 29, 2026") {
-		t.Fatalf("the calendar did not open with the focus on the date: %q", tt.Texts())
+		t.Fatalf("the calendar did not open with the focus on the date: %q", shownTexts(tt))
 	}
 	tt.Key(0, KeyRight)
 	tt.Key(0, KeyRight)
 	tt.Key(0, KeyEnter)
 	if tt.HasText("October 2026") || !due.Peek().Equal(time.Date(2026, 10, 31, 9, 41, 0, 0, time.UTC)) {
-		t.Fatalf("Enter on the 31st: %v, %q", due.Peek(), tt.Texts())
+		t.Fatalf("Enter on the 31st: %v, %q", due.Peek(), shownTexts(tt))
 	}
 	if !tt.HasText("10/31/2026") || !tt.Focused("10/31/2026") {
-		t.Errorf("after choosing: %q, the input focused %v", tt.Texts(), tt.Focused("10/31/2026"))
+		t.Errorf("after choosing: %q, the input focused %v", shownTexts(tt), tt.Focused("10/31/2026"))
 	}
 	// Down opens it, Escape closes it.
 	tt.Key(0, KeyDown)
@@ -170,7 +170,7 @@ func TestDateInput(t *testing.T) {
 	}
 	tt.SetRegion(i18n.Region{Locale: "en-GB", FirstWeekday: time.Monday, HourCycle: 24})
 	if !tt.HasText("31/10/2026") {
-		t.Errorf("in British formats: %q", tt.Texts())
+		t.Errorf("in British formats: %q", shownTexts(tt))
 	}
 }
 
@@ -183,7 +183,7 @@ func TestTimeInput(t *testing.T) {
 	}, 300, 100)
 	tt.SetRegion(i18n.Region{Locale: "en-GB", FirstWeekday: time.Monday, HourCycle: 24})
 	if !tt.HasText("07") || !tt.HasText("30") {
-		t.Fatalf("shows %q", tt.Texts())
+		t.Fatalf("shows %q", shownTexts(tt))
 	}
 	tt.Click("07")
 	tt.Key(0, KeyUp)
@@ -265,7 +265,7 @@ func TestTimeInput12(t *testing.T) {
 	alarm := NewSignal(time.Date(2026, 10, 4, 7, 30, 0, 0, time.UTC))
 	tt := NewTester(func() { TimeInput(alarm).Label("Alarm") }, 300, 100)
 	tt.SetRegion(i18n.Region{Locale: "en-US", FirstWeekday: time.Sunday, HourCycle: 12})
-	if got := tt.Texts(); !slices.Equal(got, []string{"7", ":", "30", "AM"}) {
+	if got := shownTexts(tt); !slices.Equal(got, []string{"7", ":", "30", "AM"}) {
 		t.Fatalf("shows %q", got)
 	}
 	tt.Click("AM")
@@ -282,7 +282,7 @@ func TestTimeInput12(t *testing.T) {
 		tt.Key(0, KeyDown)
 	}
 	if alarm.Peek().Hour() != 0 || !tt.HasText("12") {
-		t.Fatalf("seven hours down from 7 AM: %v, %q", alarm.Peek(), tt.Texts())
+		t.Fatalf("seven hours down from 7 AM: %v, %q", alarm.Peek(), shownTexts(tt))
 	}
 	tt.Key(0, Key1)
 	tt.Key(0, Key1)
@@ -290,7 +290,7 @@ func TestTimeInput12(t *testing.T) {
 		t.Fatalf("1 and 1: %v", alarm.Peek())
 	}
 	tt.SetLocale("zh-Hans")
-	if got := tt.Texts(); !slices.Equal(got, []string{"上午", "11", ":", "30"}) {
+	if got := shownTexts(tt); !slices.Equal(got, []string{"上午", "11", ":", "30"}) {
 		t.Errorf("in Chinese, shows %q", got)
 	}
 	tree := accessOn(tt)
@@ -304,7 +304,7 @@ func TestCalendarRegion(t *testing.T) {
 	tt := NewTester(func() { Calendar(day) }, 400, 400)
 	tt.SetRegion(i18n.Region{Locale: "en-US", FirstWeekday: time.Sunday, HourCycle: 12})
 	week := func(first string) []string {
-		texts := tt.Texts()
+		texts := shownTexts(tt)
 		i := slices.Index(texts, first)
 		if i < 0 || i+8 > len(texts) {
 			return texts
@@ -322,11 +322,11 @@ func TestCalendarRegion(t *testing.T) {
 	accessNode(t, accessOn(tt), RoleButton, "28 September 2026")
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText("2026年10月") || !tt.HasText("周一") {
-		t.Errorf("in Chinese: %q", tt.Texts())
+		t.Errorf("in Chinese: %q", shownTexts(tt))
 	}
 	tt.SetLocale("fa")
 	if !tt.HasText("۱۵") {
-		t.Errorf("in Persian, the days are not in its digits: %q", tt.Texts())
+		t.Errorf("in Persian, the days are not in its digits: %q", shownTexts(tt))
 	}
 	tt.SetLocale("de")
 	accessNode(t, tt.Access(), RoleButton, "15. Oktober 2026")
@@ -359,7 +359,7 @@ func TestTimeLayout(t *testing.T) {
 	tt.SetLocale("fr-CA")
 	tt.SetRegion(i18n.Region{Locale: "fr-CA", FirstWeekday: time.Sunday, HourCycle: 24})
 	if !tt.HasText(" h ") {
-		t.Errorf("fr-CA: %q", tt.Texts())
+		t.Errorf("fr-CA: %q", shownTexts(tt))
 	}
 }
 
@@ -418,7 +418,7 @@ func TestCalendarMonthEnds(t *testing.T) {
 						tt.Key(0, key)
 					}
 					if month := tc.to.Format("January 2006"); !tt.HasText(month) {
-						t.Fatalf("paging from %s did not show %s: %q", tc.from.Format("2006-01-02"), month, tt.Texts())
+						t.Fatalf("paging from %s did not show %s: %q", tc.from.Format("2006-01-02"), month, shownTexts(tt))
 					}
 					if widget == "Calendar" {
 						if date.Peek() != tc.to || *changed != 1 {
@@ -485,7 +485,7 @@ func TestTimeInputTouchKeyboard(t *testing.T) {
 		t.Helper()
 		r, ok := tt.Find(s)
 		if !ok {
-			t.Fatalf("no %q among %q", s, tt.Texts())
+			t.Fatalf("no %q among %q", s, shownTexts(tt))
 		}
 		tt.FingerDown(r.Center())
 		tt.FingerUp(r.Center())

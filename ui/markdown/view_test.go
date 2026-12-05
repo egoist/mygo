@@ -832,11 +832,9 @@ func TestImages(t *testing.T) {
 	close(release)
 	wait.Until(t, "the image to load", func() bool {
 		tt.Frame()
-		return !tt.HasText("a cat")
+		_, ok := accessNamed(tt, ui.RoleImage, "a cat")
+		return ok
 	})
-	if _, ok := accessNamed(tt, ui.RoleImage, "a cat"); !ok {
-		t.Error("no image named a cat")
-	}
 	// Loaded already, it shows as the view is made: writing no signal
 	// there, and reading none untracked.
 	tt2 := ui.NewTester(func() { View("![a cat](cat.png)\n", o) }, 400, 200)
@@ -862,7 +860,9 @@ func TestImagesKeepTheirAspectRatio(t *testing.T) {
 	tt := ui.NewTester(func() { View("![wide](wide.png)\n\n![small](small.png)\n", o) }, 300, 600)
 	wait.Until(t, "the images to load", func() bool {
 		tt.Frame()
-		return !tt.HasText("wide") && !tt.HasText("small")
+		_, wok := accessNamed(tt, ui.RoleImage, "wide")
+		_, sok := accessNamed(tt, ui.RoleImage, "small")
+		return wok && sok
 	})
 	w, ok := accessNamed(tt, ui.RoleImage, "wide")
 	if !ok || w.Bounds.W > 300 || w.Bounds.W < 200 || math.Abs(float64(w.Bounds.H-w.Bounds.W/2)) > 0.5 {
