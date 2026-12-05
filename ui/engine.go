@@ -192,8 +192,14 @@ type engine struct {
 	// nothing (Draggable).
 	pressTaken bool
 	// pressButton is the button pressing what is pressed, which its
-	// moves tell (PointerEvent.Button).
+	// moves tell (PointerEvent.Button), and pressMods the modifier keys
+	// held as it went down, which its click is made with.
 	pressButton int
+	pressMods   Modifiers
+	// clickMods are the modifier keys of the click whose handlers run,
+	// while clicking: what Modifiers returns then.
+	clickMods Modifiers
+	clicking  bool
 	// countAt is what the last press pressed, noCount for none (a scroll
 	// bar's) and 0 before the first, countBase the system's count of
 	// clicks before its first, and pressClicks the count of the last
