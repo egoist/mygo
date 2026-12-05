@@ -35,6 +35,8 @@ func sidebarLooksOf() *sidebarLooks {
 // sidebarState is a sidebar's: the ID of its item chosen, whether it has
 // the focus, and what was typed of an item's first letters, when.
 type sidebarState struct {
+	e        *engine
+	id       nodeID
 	selected *Signal[string]
 	sel      *Selector[string]
 	focused  *Signal[bool]
@@ -43,6 +45,21 @@ type sidebarState struct {
 }
 
 func (s *sidebarState) describe(n *platform.AccessNode) { n.States |= platform.AccessSelectable }
+
+// activeNode is the item chosen, which has the focus for assistive
+// technology while the sidebar has it, as a list's row chosen does.
+func (s *sidebarState) activeNode() nodeID {
+	var at nodeID
+	sel := s.selected.Peek()
+	s.e.eachShown(s.id, func(n nodeID) {
+		if x := s.e.ext[n]; at == 0 && x != nil {
+			if it, ok := x.widget.(*sidebarItem); ok && it.sb == s && it.id == sel {
+				at = n
+			}
+		}
+	})
+	return at
+}
 
 // sidebarItem is an item's: its ID, its label and how deep it is.
 type sidebarItem struct {
@@ -68,7 +85,13 @@ func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
 	return true
 }
 
-func (it *sidebarItem) describe(n *platform.AccessNode) { n.Level = it.level }
+func (it *sidebarItem) describe(n *platform.AccessNode) {
+	n.Level = it.level
+	if it.sb != nil {
+		// Chosen among the others, focusing it choosing it (accessFocus).
+		n.States |= platform.AccessSelectable | platform.AccessFocusable
+	}
+}
 
 // sidebarSection is a section's header: whether it is open, nil for
 // always.
@@ -107,7 +130,7 @@ func Sidebar(selected *Signal[string], fn func()) Element {
 	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().sidebarStyle).Focusable().Role(RoleTree)
-	st := &sidebarState{selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
+	st := &sidebarState{e: e, id: el.id, selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
 	e.x(el.id).widget = st
 	el.OnFocus(func(on bool) { st.focused.Set(on) })
 	el.OnKey(func(k KeyEvent) bool { return st.key(e, el.id, k) })
@@ -256,7 +279,8 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 func SidebarItem(id string, icon *SVG, label string) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem).Label(label)
+	// Named by what it shows, as a Badge after its label.
+	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem)
 	it := &sidebarItem{id: id, label: label, level: 1}
 	e.x(el.id).widget = it
 	sb, _ := widgetOf[*sidebarState](e, c.parent)

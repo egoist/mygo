@@ -132,6 +132,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 		if !ok {
 			h, ok = x.virt.(activeHolder)
 		}
+		if !ok {
+			// A widget's, as a sidebar's item chosen.
+			h, ok = x.widget.(activeHolder)
+		}
 		if ok {
 			if id := h.activeNode(); id != 0 && e.shown(id) {
 				t.Focus = uint64(id)
@@ -188,10 +192,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
-				if x.role == platform.RoleTab || x.role == platform.RoleTreeItem {
+				if (x.role == platform.RoleTab || x.role == platform.RoleTreeItem) && !e.focusesAsRow(id) {
 					// A tab or an item of a tree told it is selected
 					// (AccessSelected) is, but is not chosen among others,
-					// as a row, a cell or an option is.
+					// as a row, a cell or an option is: but for the rows
+					// of a tree choosing them.
 					an.States &^= platform.AccessSelectable
 				}
 				for _, c := range x.controls {

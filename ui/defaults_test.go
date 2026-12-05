@@ -180,3 +180,23 @@ func TestSidebarSectionHead(t *testing.T) {
 		t.Errorf("the section's title is %v high, want 24 or more", a.Bounds.H)
 	}
 }
+
+// The rows of a tree choosing them are chosen among others, and read as
+// one, named by what they show, as before 1.0.
+func TestTreeRowsSelectableLeaves(t *testing.T) {
+	tt := NewTester(func() {
+		Tree(ints(2), self, func(int) []int { return nil }, func(i int, _ TreeRow) {
+			Textf("item %d", i)
+			Text("note")
+		}).Select(NewSignal(0)).RowHeight(24).Label("tree").Style(style.Height(100))
+	}, 300, 200)
+	row, ok := tt.AccessNamed("item 0 note")
+	if !ok || !row.Selectable || !row.Selected || !row.Focusable {
+		t.Errorf("the first row: %+v", row)
+	}
+	for _, a := range tt.AccessAll() {
+		if a.Role == RoleText {
+			t.Errorf("the text %q of a row reads apart from it", a.Name)
+		}
+	}
+}
