@@ -35,7 +35,7 @@ func TestWindowActiveFadesAccent(t *testing.T) {
 				Switch(NewSignal(true), "").Label("wifi")
 				Slider(NewSignal(1.0), 0, 1).Style(style.Width(100)).Label("volume")
 				ProgressBar(1.0).Style(style.Width(100)).Label("copying")
-				Box().Style(style.Width(100), style.Height(20), style.Background(style.Palette.Accent)).Label("row")
+				Box().Style(style.Width(100), style.Height(20)).Selected(true).Label("row")
 			})
 		})
 	}, 400, 300)
@@ -71,7 +71,11 @@ func TestWindowActiveFadesAccent(t *testing.T) {
 	}
 	tt.SetWindowActive(false)
 	for name, c := range colors() {
-		if want := rgba(light.InactiveAccent); c != want {
+		want := rgba(light.InactiveAccent)
+		if name == "send" {
+			want = rgba(light.Surface) // as other buttons
+		}
+		if c != want {
 			t.Errorf("inactive: %s shows %v, want %v", name, c, want)
 		}
 	}

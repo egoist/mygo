@@ -32,6 +32,12 @@ var (
 			style.Hover(style.Background(style.Palette.AccentHover)),
 			style.Pressed(style.Background(style.Palette.AccentPressed)))
 	}}
+	// In a window whose accent fades (accentFaded), a primary button is
+	// drawn as a plain one, its border inside the padding so that it is as
+	// large as in an active window and nothing around it moves.
+	primaryFadedStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(buttonStyle.get(), style.Padding(buttonPadY-1, buttonPadX-1))
+	}}
 )
 
 // Button returns a button showing label. Set what it does with OnClick.
@@ -42,7 +48,16 @@ func Button[V StringValue](label V) Element {
 // PrimaryButton returns a button for the main action of a view, in the
 // theme's accent.
 func PrimaryButton[V StringValue](label V) Element {
-	return button(here(), label, primaryStyle.get())
+	c := here()
+	el := button(c, label, primaryStyle.get())
+	accentFaded(c, el.id, func(off bool) {
+		if off {
+			el.baseStyle(primaryFadedStyle.get())
+		} else {
+			el.baseStyle(primaryStyle.get())
+		}
+	})
+	return el
 }
 
 func button[V StringValue](c *Context, label V, st style.Attr) Element {

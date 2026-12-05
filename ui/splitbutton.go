@@ -23,8 +23,15 @@ type SplitButtonParts struct {
 	Arrow Element
 }
 
-// splitLooks are the looks of split buttons, under the app's.
-type splitLooks struct{ group, primary, segment, primarySegment, line, primaryLine style.Attr }
+// splitLooks are the looks of split buttons, under the app's: the
+// group's, the segments', the line's between them and the arrow's ink,
+// plain and primary; faded, a primary one's segments in a window whose
+// accent fades (accentFaded), their border inside their padding, as
+// PrimaryButton's.
+type splitLooks struct {
+	group, primary, segment, primarySegment, line, primaryLine style.Attr
+	arrow, ink, primaryInk, fadedButton, fadedArrow            style.Attr
+}
 
 var splitLooksMade *splitLooks
 
@@ -51,6 +58,11 @@ func splitLooksOf() *splitLooks {
 				style.Pressed(style.Background(style.Palette.AccentPressed))),
 			line:        style.Of(style.Width(1), style.NoShrink(true), style.Background(style.Palette.Border)),
 			primaryLine: style.Of(style.Width(1), style.NoShrink(true), style.Background(style.Palette.AccentText.Alpha(0.35))),
+			arrow:       style.Padding(6, 8),
+			ink:         style.TextColor(style.Palette.TextMuted),
+			primaryInk:  style.TextColor(style.Palette.AccentText),
+			fadedButton: style.Of(style.PaddingY(5), style.PaddingStart(13), style.PaddingEnd(14)),
+			fadedArrow:  style.Of(style.PaddingY(5), style.PaddingStart(8), style.PaddingEnd(7)),
 		}
 	})
 }
@@ -95,17 +107,47 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 	if primary {
 		group, segment, line = l.primary, l.primarySegment, l.primaryLine
 	}
+	ink := l.ink
+	if primary {
+		ink = l.primaryInk
+	}
 	g := c.add(kindBox).baseStyle(group).Role(RoleGroup)
 	id := g.id
+	// The segments are square where they meet, rounded inside the
+	// group's border elsewhere.
+	lead, trail := segmentCorners(e, id, 5)
+	if primary {
+		lead, trail = segmentCorners(e, id, 6)
+	}
 	p := SplitButtonParts{Group: g}
+	var mid, icon Element
 	g.Children(func() {
-		p.Button = c.add(kindBox).baseStyle(segment).Focusable().Role(RoleButton).Label(label)
+		p.Button = c.add(kindBox).baseStyle(segment, lead).Focusable().Role(RoleButton).Label(label)
 		p.Button.Children(func() { Text(label) })
-		c.add(kindBox).baseStyle(line)
-		p.Arrow = c.add(kindBox).baseStyle(segment, style.Padding(6, 7, 6, 8)).Focusable().Role(RoleButton).
+		mid = c.add(kindBox).baseStyle(line)
+		p.Arrow = c.add(kindBox).baseStyle(segment, l.arrow, trail).Focusable().Role(RoleButton).
 			Label(l10n.MoreOptions())
-		p.Arrow.Children(func() { chevron(c, chevronDown) })
+		p.Arrow.Children(func() { icon = splitArrow(c).baseStyle(splitArrowStyle.get(), ink) })
 	})
+	if primary {
+		// Drawn as a plain one while the window's accent fades.
+		fadedLead, fadedTrail := segmentCorners(e, id, 5)
+		accentFaded(c, id, func(off bool) {
+			if off {
+				g.baseStyle(l.group)
+				p.Button.baseStyle(l.segment, fadedLead, l.fadedButton)
+				mid.baseStyle(l.line)
+				p.Arrow.baseStyle(l.segment, fadedTrail, l.fadedArrow)
+				icon.baseStyle(splitArrowStyle.get(), l.ink)
+				return
+			}
+			g.baseStyle(group)
+			p.Button.baseStyle(segment, lead)
+			mid.baseStyle(line)
+			p.Arrow.baseStyle(segment, l.arrow, trail)
+			icon.baseStyle(splitArrowStyle.get(), ink)
+		})
+	}
 	e.roveIn(id)
 	arrow := p.Arrow.id
 	// Alt+Down opens the menu from Button, as on a menu button.
@@ -126,4 +168,33 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 		return false
 	})
 	return p
+}
+
+// segmentCorners returns the corners of a split button's leading and
+// trailing segments, rounded by r on their outer sides: on the right of
+// the leading one right to left.
+func segmentCorners(e *engine, group nodeID, r float32) (lead, trail style.Attr) {
+	lead, trail = style.Radius(r, 0, 0, r), style.Radius(0, r, r, 0)
+	if e.rtlAt(group) {
+		lead, trail = trail, lead
+	}
+	return lead, trail
+}
+
+// splitArrowStyle is the box of a split button's arrow, 10 DIPs square.
+var splitArrowStyle = &lazyStyle{make: func() style.Attr {
+	return style.Of(style.Width(10), style.Height(10), style.NoShrink(true), style.AlignSelf(style.Center))
+}}
+
+// splitArrow returns the arrow of a split button, as dropArrow's, in its
+// text color.
+func splitArrow(c *Context) Element {
+	el := c.add(kindBox)
+	e, id := c.e, el.id
+	el.Draw(func(p *Painter, r Rect) {
+		var path Path
+		path.MoveTo(r.X+r.W*0.1, r.Y+r.H*0.3).LineTo(r.X+r.W*0.5, r.Y+r.H*0.7).LineTo(r.X+r.W*0.9, r.Y+r.H*0.3)
+		p.StrokePath(&path, 1.5, e.textStyleOf(id).color)
+	})
+	return el
 }

@@ -32,6 +32,31 @@ func (c *Context) WindowActive() Reader[bool] {
 	return a
 }
 
+// accentFaded runs fn with true while the window draws id's theme with
+// its accent faded (drawnTheme: a window not drawn as active, in a theme
+// whose InactiveAccent is not its Accent), and with false as it draws it
+// in its accent again: a primary button is drawn as a plain one then, as
+// AppKit's default button is.
+func accentFaded(c *Context, id nodeID, fn func(off bool)) {
+	e := c.e
+	active := c.WindowActive()
+	was := false
+	Effect(func() {
+		readChanges(&e.themeSig)
+		t := e.lit
+		if e.themed {
+			if s := e.scopedTheme(id); s != nil {
+				t = s
+			}
+		}
+		off := !active.Get() && t != nil && t.InactiveAccent.IsSet() && t.Resolve(t.InactiveAccent) != t.Resolve(t.Accent)
+		if off != was && e.n(id).flags&flagRemoved == 0 {
+			was = off
+			fn(off)
+		}
+	})
+}
+
 // setActive draws the window active or not: the theme in its accent or in
 // its InactiveAccent, and WindowActive's signal.
 func (e *engine) setActive(on bool) {
