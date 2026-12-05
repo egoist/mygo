@@ -220,6 +220,9 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			style.Disabled(style.Opacity(0.45)),
 			style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))))
 	in.Controls(list.Element)
+	// The field keeps the focus, as a combo box's: Tab passes the list,
+	// whose keys it has.
+	list.TabStop(false)
 	ui.Effect(func() {
 		if chosen.Get() == "" {
 			in.ActiveDescendant(ui.Element{})
