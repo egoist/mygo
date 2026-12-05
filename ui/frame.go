@@ -117,7 +117,12 @@ func (e Element) lookup() *node {
 func (e Element) node() *node {
 	n := e.lookup()
 	if n == nil && e.owner != nil && e.owner.rt != nil && e.owner.rt.handleChecks {
-		e.expired()
+		// Painting an element's exit copy replays the Draw callback of the
+		// pass the element was built in, whose handles are of that pass:
+		// they read as absent rather than panic (issue #2644).
+		if !(e.owner.rt.painting && e.gen != e.owner.generation) {
+			e.expired()
+		}
 	}
 	return n
 }
