@@ -724,7 +724,7 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.OnShortcut(mods, key, fn)`, `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
+| `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnShortcut(mods, key, fn)`, or `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
 | `el.ClickModifiers()` | `ui.Current().Modifiers()` in the element's `OnClick`: the keys held as the click's press went down, none for the keyboard |
 | `el.Clicks()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
 | `el.PointerPosition()` | `el.OnPointerMove(func(x, y float32))`, `el.OnHover(func(in bool))` |

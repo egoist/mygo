@@ -231,6 +231,12 @@ takes keys itself, as a slider, it runs first, and the keys it returns
 `false` for go on to the widget's own handler: returning `true` keeps a
 key from the widget.
 
+`Element.OnShortcut(mods, key, fn)` runs `fn` for one key with exactly
+those modifiers while the focus is on the element or inside it, unless
+what has the focus takes the key first: a shortcut of a panel or an
+editor rather than the window's (`ui.Shortcut`). It is an `OnKey` taking
+that key.
+
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` receives key releases the same
 way (for example, games tracking held keys).
 
