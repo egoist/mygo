@@ -280,6 +280,33 @@ What decides it is what a style becomes when it is a value:
   style keep one entry and a 4-byte id each, and the paint and layout data
   lowered from it are computed once. Comparing two interned styles is
   comparing two ids.
+- **Applying one costs about what the fluent chain did.** A `Style` is
+  752 bytes, and interning it field by field (a hash of its fields, Go's
+  `==`, then merging it over the widget's and interning that again) made
+  `.Style(card)` cost 260 ns per element on an M5, and two calls 580 ns,
+  where 8 fluent calls cost 28 ns. The window's style table now tells
+  styles apart by their bytes: their padding zeroed, their strings by
+  text, a hash that folds the words into eight lanes. It finds a style
+  the same to the byte as one of the last four it interned with one
+  memory compare, and caches by their two ids the merges of a node's
+  layers, the composition of the app's style over the widget's and
+  `styleDiff`'s answer, so that a thousand rows given one style repeat
+  none of that. Mounting and removing 1,000 boxes (`ui/style_bench_test.go`):
+
+  | per box | before | now |
+  | --- | --- | --- |
+  | `Box()` | 29 ns | 29 ns |
+  | `.Style(card)`, a shared variable | 291 ns | 67 ns |
+  | `.Style(card).Style(ui.Style{Width: 40})` | 608 ns | 109 ns |
+  | a literal different for each box | 346 ns | 204 ns |
+  | `.Style(func() ui.Style { … })` | 360 ns, 4 allocations | 132 ns, 2 |
+
+  A binding restyling 1,000 boxes each frame went from 449 µs to 108 µs
+  (a color) and from 574 µs to 198 µs (a width new each frame, as an
+  animated one). What is left of a shared style is one compare of its
+  752 bytes, about 11 ns; moving rare fields behind a pointer would save
+  a few nanoseconds more but change how apps write styles, so `Style`
+  keeps its shape.
 - **States are data.** `ui.Style{Background: …, Hover: &ui.Style{Background:
   …}}` needs no code in the app and no binding.
 - **Themes and variants are values** that apps define, merge

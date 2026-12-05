@@ -653,7 +653,8 @@ func (e *engine) restyle(id nodeID) {
 	if r == n.rstyle {
 		return
 	}
-	a, b := e.styles.get(n.rstyle), e.styles.get(r)
+	was := n.rstyle
+	a, b := e.styles.get(was), e.styles.get(r)
 	n.rstyle = r
 	// A cursor of its own shows over it, over its parent's: the pointer
 	// finds it.
@@ -691,7 +692,7 @@ func (e *engine) restyle(id nodeID) {
 		// grabs, under the pointer that does not move.
 		e.updateCursor()
 	}
-	d := styleDiff(a, b)
+	d := e.styles.diff(was, r)
 	if a.ZIndex != b.ZIndex {
 		// What paints over the web views changed: they look again.
 		e.moved++

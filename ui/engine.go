@@ -1220,35 +1220,49 @@ func (el Element) Style[V StyleValue](v V) Element {
 		return el
 	}
 	e := el.c.e
-	if s, ok := any(v).(Style); ok {
+	if s, ok := any(&v).(*Style); ok {
+		// By pointer: a Style is large to copy.
 		e.setStyle(id, e.setLayer(id, e.addLayer(id, false), s))
 		return el
 	}
 	k := e.addLayer(id, true)
-	set := func(s Style) uint32 {
-		if el.node() == 0 {
-			// Gone, or its id another's: the binding outlived it.
-			return 0
-		}
-		return e.setLayer(id, k, s)
-	}
+	// The bindings' reads hold all they need, and their writes nothing,
+	// which makes a binding two allocations.
 	switch x := any(v).(type) {
 	case func() Style:
-		reactive.Bind(func() uint32 { return set(x()) }, func(s uint32) { el.restyle(s) })
+		reactive.Bind(func() restyled { s := x(); return el.setBound(k, &s) }, restyleTo)
 	case *Signal[Style]:
-		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
+		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
 	case *Memo[Style]:
-		reactive.Bind(func() uint32 { return set(x.Get()) }, func(s uint32) { el.restyle(s) })
+		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
 	default:
-		bindAsync(x, func(s Style) { el.restyle(set(s)) })
+		bindAsync(x, func(s Style) { restyleTo(el.setBound(k, &s)) })
 	}
 	return el
 }
 
-// restyle sets the style a binding of Style interned, while el lasts.
-func (el Element) restyle(s uint32) {
-	if id := el.node(); id != 0 {
-		el.c.e.setStyle(id, s)
+// restyled is the style a binding of Style interned, for the element.
+type restyled struct {
+	el    Element
+	style uint32
+}
+
+// setBound sets layer k of the element's style, which a binding redoes,
+// to *s.
+func (el Element) setBound(k int, s *Style) restyled {
+	id := el.node()
+	if id == 0 {
+		// Gone, or its id another's: the binding outlived it.
+		return restyled{el, 0}
+	}
+	return restyled{el, el.c.e.setLayer(id, k, s)}
+}
+
+// restyleTo sets the style a binding of Style interned, while its
+// element lasts.
+func restyleTo(r restyled) {
+	if id := r.el.node(); id != 0 {
+		r.el.c.e.setStyle(id, r.style)
 	}
 }
 

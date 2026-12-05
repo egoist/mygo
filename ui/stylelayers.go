@@ -59,35 +59,34 @@ func styleLayer(bound bool) uint64 {
 	return 0
 }
 
-// setLayer sets layer k of the app's style of id to s, which a given
+// setLayer sets layer k of the app's style of id to *s, which a given
 // Style merges over, a bound one replaces, and returns the style of id
 // it makes.
-func (e *engine) setLayer(id nodeID, k int, s Style) uint32 {
+func (e *engine) setLayer(id nodeID, k int, s *Style) uint32 {
 	n := e.n(id)
+	t := &e.styles
 	if n.styled != appLayers {
 		if n.styled == appStatic && n.app != 0 {
-			m := *e.styles.get(n.app)
-			e.styles.merge(&m, &s)
-			s = m
+			n.app = t.merged(n.app, t.internp(s))
+		} else {
+			n.app = t.internp(s)
 		}
-		n.app = e.styles.intern(s)
 		return e.composeStyle(id)
 	}
 	ls := e.ext[id].layers
 	l := &ls[k]
+	v := t.internp(s)
 	if old := uint32(*l); *l&layerBound == 0 && old != 0 {
-		m := *e.styles.get(old)
-		e.styles.merge(&m, &s)
-		s = m
+		v = t.merged(old, v)
 	}
-	*l = *l&layerBound | uint64(e.styles.intern(s))
-	var app Style
+	*l = *l&layerBound | uint64(v)
+	var app uint32
 	for _, l := range ls {
 		if uint32(l) != 0 {
-			e.styles.merge(&app, e.styles.get(uint32(l)))
+			app = t.merged(app, uint32(l))
 		}
 	}
-	n.app = e.styles.intern(app)
+	n.app = app
 	return e.composeStyle(id)
 }
 
@@ -99,17 +98,39 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 	if n.app == 0 && (f == 1 || id == e.root) {
 		return n.base
 	}
-	m := *e.styles.get(n.base)
-	if f != 1 && id != e.root && !m.natural {
+	if id == e.root {
+		return e.compose(n.base, n.app, 1)
+	}
+	t := &e.styles
+	if f != t.composedAt {
+		for i := range t.pairs {
+			if t.pairs[i].op == pairCompose {
+				t.pairs[i] = stylePair{}
+			}
+		}
+		t.composedAt = f
+	}
+	p := t.pair(n.base, n.app, pairCompose)
+	if p.id == 0 {
+		p.id = e.compose(n.base, n.app, f) + 1
+	}
+	return p.id - 1
+}
+
+// compose returns the style of app merged over base, base's metrics
+// scaled by f.
+func (e *engine) compose(base, app uint32, f float32) uint32 {
+	m := *e.styles.get(base)
+	if f != 1 && !m.natural {
 		// A widget's metrics are made for the default Spacing of 4, and
 		// follow the theme's, as an app's elements sized with Space do;
 		// the root's padding is the window's insets.
 		m.spaced(f)
 	}
-	if n.app == 0 {
-		return e.styles.intern(m)
+	if app == 0 {
+		return e.styles.internp(&m)
 	}
-	s := e.styles.get(n.app)
+	s := e.styles.get(app)
 	if m.Grow != 0 && s.Grow == 0 {
 		// The widget's own Grow gives way to a size the app sets.
 		if s.Width != 0 {
@@ -136,7 +157,7 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 		m.NoShrink = false
 	}
 	e.styles.merge(&m, s)
-	return e.styles.intern(m)
+	return e.styles.internp(&m)
 }
 
 // spaced scales the room the style sets in DIPs by f: its padding,

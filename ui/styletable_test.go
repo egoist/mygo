@@ -2,7 +2,10 @@ package ui
 
 import (
 	"math"
+	"reflect"
+	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/egoist/mygo/style"
 )
@@ -38,13 +41,15 @@ func TestStyleTableIntern(t *testing.T) {
 			t.Fatalf("id %d holds another style", id)
 		}
 	}
-	// Equal styles share an id, as == takes them: +0 and -0 alike.
-	negZero := float32(math.Copysign(0, -1))
-	if a, b := tb.intern(Style{Gap: 0, Width: 10}), tb.intern(Style{Gap: negZero, Width: 10}); a != b {
-		t.Fatalf("+0 and -0 gaps are ids %d and %d", a, b)
-	}
 	if n := len(tb.list); n != len(styles)+1 {
 		t.Fatalf("the table holds %d styles, not %d", n, len(styles)+1)
+	}
+	// Styles equal by == but not by their bytes take two ids, which
+	// change nothing an element does.
+	negZero := float32(math.Copysign(0, -1))
+	a, b := tb.intern(Style{Gap: 0, Width: 10}), tb.intern(Style{Gap: negZero, Width: 10})
+	if d := styleDiff(tb.get(a), tb.get(b)); d != 0 {
+		t.Fatalf("+0 and -0 gaps differ by %b", d)
 	}
 }
 
@@ -124,4 +129,140 @@ func TestStyleTableBounded(t *testing.T) {
 	if n, most := len(tt.e.styles.list), 2*styleSweepAt+64; n > most {
 		t.Fatalf("the style table holds %d styles, more than %d", n, most)
 	}
+}
+
+// Equal styles have one id however they were made: a literal, merged,
+// copied, set field by field, with garbage between their fields, or with
+// the same text in strings at other addresses.
+func TestStyleTableInternEqual(t *testing.T) {
+	tb := newStyleTable()
+	hover := &Style{Underline: true}
+	want := Style{Gap: 8, Padding: style.Pad(4, 8), Radius: 6, Background: style.Palette.Surface,
+		Width: style.Fill, Font: "Inter", Opacity: style.Frac(0.5), Hover: hover}
+	id := tb.intern(want)
+	merged := Style{Gap: 8, Padding: style.Pad(4, 8), Font: "Inter"}.With(Style{Radius: 6, Background: style.Palette.Surface,
+		Width: style.Fill, Opacity: style.Frac(0.5), Hover: hover})
+	copied := want
+	var fields Style
+	fields.Width = style.Fill
+	fields.Gap = 8
+	fields.Padding = style.Pad(4, 8)
+	fields.Radius = 6
+	fields.Background = style.Palette.Surface
+	fields.Opacity = style.Frac(0.5)
+	fields.Font = strings.Clone("Inter")
+	fields.Hover = hover
+	garbage := want
+	w := garbage.words()
+	for _, p := range styleLayout.pads {
+		w[p.i] |= ^p.keep // what a copy made field by field may leave
+	}
+	for _, s := range []Style{merged, copied, fields, garbage} {
+		if got := tb.intern(s); got != id {
+			t.Fatalf("%+v is id %d, not %d", s, got, id)
+		}
+	}
+	// And through the table's merges, which it keeps by the two merged.
+	a, b := tb.intern(Style{Gap: 8, Padding: style.Pad(4, 8), Font: "Inter"}), tb.intern(Style{Radius: 6,
+		Background: style.Palette.Surface, Width: style.Fill, Opacity: style.Frac(0.5), Hover: hover})
+	for range 2 {
+		if got := tb.merged(a, b); got != id {
+			t.Fatalf("merged, the style is id %d, not %d", got, id)
+		}
+	}
+	if s := *tb.get(id); s != want {
+		t.Fatalf("id %d holds %+v", id, s)
+	}
+}
+
+// Styles that differ in any field, exported or not, have ids of their
+// own, from each other and from the empty style.
+func TestStyleTableInternDifferent(t *testing.T) {
+	tb := newStyleTable()
+	ids := map[uint32]string{tb.intern(Style{}): "the empty style"}
+	ty := reflect.TypeFor[Style]()
+	for i := range ty.NumField() {
+		f := ty.Field(i)
+		for _, s := range styleVariants(f) {
+			id := tb.intern(s)
+			if other, ok := ids[id]; ok {
+				t.Fatalf("a style setting %s is id %d, as %s", f.Name, id, other)
+			}
+			ids[id] = f.Name
+			if again := tb.intern(s); again != id {
+				t.Fatalf("a style setting %s is id %d, then %d", f.Name, id, again)
+			}
+		}
+	}
+}
+
+// styleVariants returns styles that set the field f of Style, each
+// differently.
+func styleVariants(f reflect.StructField) []Style {
+	var out []Style
+	set := func(v any) {
+		var s Style
+		reflect.NewAt(f.Type, unsafe.Add(unsafe.Pointer(&s), f.Offset)).Elem().Set(reflect.ValueOf(v))
+		out = append(out, s)
+	}
+	switch f.Type {
+	case reflect.TypeFor[*Style]():
+		set(&Style{})
+		set(&Style{})
+	case reflect.TypeFor[Gradient]():
+		set(Gradient(&LinearGradient{}))
+		set(Gradient(&RadialGradient{}))
+	case reflect.TypeFor[TransitionValue]():
+		set(TransitionValue(&Transition{}))
+	case reflect.TypeFor[*style.Shadows]():
+		set(&style.Shadows{})
+	case reflect.TypeFor[style.TrackList]():
+		set(style.Tracks(style.Fr(1)))
+		set(style.Tracks(style.Fr(2)))
+	case reflect.TypeFor[string]():
+		set("a")
+		set("b")
+		set("ab")
+	default:
+		// Each byte of the field, set alone, but for padding.
+		for b := range f.Type.Size() {
+			if stylePadding(f.Offset + b) {
+				continue
+			}
+			var s Style
+			*(*byte)(unsafe.Add(unsafe.Pointer(&s), f.Offset+b)) = 1
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// The table's shortcuts, the styles it interned last and the merges it
+// made, name no style a sweep freed.
+func TestStyleTableSweepShortcuts(t *testing.T) {
+	tb := newStyleTable()
+	a, b := tb.intern(Style{Width: 1}), tb.intern(Style{Height: 2})
+	m := tb.merged(a, b)
+	gone := tb.intern(Style{Gap: 3})
+	tb.sweep(func(keep func(uint32)) { keep(a); keep(b) })
+	if again := tb.intern(Style{Gap: 3}); again == gone || tb.get(again).Gap != 3 {
+		t.Fatalf("a swept style interned again is id %d (was %d), holding %+v", again, gone, *tb.get(again))
+	}
+	if again := tb.merged(a, b); again == m || *tb.get(again) != (Style{Width: 1, Height: 2}) {
+		t.Fatalf("a swept merge made again is id %d (was %d), holding %+v", again, m, *tb.get(again))
+	}
+	if tb.intern(Style{Width: 1}) != a || tb.intern(Style{Height: 2}) != b {
+		t.Fatal("a kept style has another id")
+	}
+}
+
+// stylePadding reports whether the byte of a Style at off is padding
+// between fields.
+func stylePadding(off uintptr) bool {
+	for _, p := range styleLayout.pads {
+		if uintptr(p.i) == off/8 {
+			return p.keep>>(off%8*8)&0xff == 0
+		}
+	}
+	return false
 }

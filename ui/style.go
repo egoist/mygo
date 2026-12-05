@@ -1,7 +1,8 @@
 package ui
 
 import (
-	"math"
+	"math/bits"
+	"reflect"
 	"unsafe"
 
 	"github.com/egoist/mygo/style"
@@ -595,6 +596,13 @@ const (
 // gave) are swept between frames (sweep), and their slots made again
 // under a new generation, so that an id kept by mistake past its sweep
 // never names another style.
+//
+// Styles are told apart by their bytes (styleLayout), their strings by
+// their text: applying one costs about what the fluent methods of styles
+// before 1.0 did, a compare of memory, where hashing and comparing a
+// style field by field cost more than all else in making an element.
+// Styles equal by == but not by their bytes (+0 and -0) take two ids,
+// which make an element do nothing again (styleDiff).
 type styleTable struct {
 	// ids finds styles by their hash (Style.hash): it maps a hash to the
 	// last id with it, plus one, and same, by slot, to the id before it
@@ -624,7 +632,31 @@ type styleTable struct {
 	// a binding giving the same Hover over a widget's restyles nothing.
 	// Sweeps empty it.
 	joined map[[2]*Style]*Style
+	// recent are the ids of the styles last interned, plus one, which a
+	// style the same to the byte finds without hashing it: the thousand
+	// rows given one style, or two, each one after the other.
+	recent [4]uint32
+	turn   uint8
+	// pairs are merges (merged), compositions (engine.composeStyle) and
+	// diffs (diff) of two ids, by the two: what a thousand rows each make
+	// again. Sweeps empty it, and a change of the theme's spacing
+	// (composedAt) its compositions.
+	pairs      *[256]stylePair
+	composedAt float32
 }
+
+// A stylePair is an entry of styleTable.pairs: what op made of a and b,
+// an id or styleDiff's bits, plus one.
+type stylePair struct {
+	a, b, op, id uint32
+}
+
+// The ops of stylePair.
+const (
+	pairMerge uint32 = iota
+	pairCompose
+	pairDiff
+)
 
 // An id's low styleSlotBits are its slot, the rest its generation.
 const (
@@ -638,7 +670,7 @@ const (
 func newStyleTable() styleTable {
 	var empty Style
 	return styleTable{ids: map[uint64]uint32{empty.hash(): 1}, same: []uint32{0}, list: []Style{empty},
-		gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}}
+		gens: []uint16{0}, pinned: []bool{true}, next: styleSweepAt, resolved: map[uint64]uint32{}, pairs: new([256]stylePair), composedAt: 1}
 }
 
 // merge puts o over s, as Style.merge, its states' styles merged the
@@ -665,11 +697,63 @@ func (t *styleTable) join(a, o *Style) *Style {
 	return m
 }
 
+// pair returns the entry of pairs for op of a and b, which holds what op
+// made of them when its id is not 0.
+func (t *styleTable) pair(a, b, op uint32) *stylePair {
+	h := (a*0x9e3779b1 ^ b*0x85ebca77 ^ op*0xc2b2ae3d) >> 24
+	p := &t.pairs[h]
+	if p.a != a || p.b != b || p.op != op {
+		*p = stylePair{a: a, b: b, op: op}
+	}
+	return p
+}
+
+// merged returns the id of the style of b merged over that of a, as
+// merge.
+func (t *styleTable) merged(a, b uint32) uint32 {
+	p := t.pair(a, b, pairMerge)
+	if p.id == 0 {
+		m := *t.get(a)
+		t.merge(&m, t.get(b))
+		p.id = t.internp(&m) + 1
+	}
+	return p.id - 1
+}
+
+// diff returns what an element must do again when its style goes from
+// the style of a to that of b (styleDiff).
+func (t *styleTable) diff(a, b uint32) uint32 {
+	p := t.pair(a, b, pairDiff)
+	if p.id == 0 {
+		p.id = styleDiff(t.get(a), t.get(b)) + 1
+	}
+	return p.id - 1
+}
+
 // intern returns the id of s.
-func (t *styleTable) intern(s Style) uint32 {
+func (t *styleTable) intern(s Style) uint32 { return t.internp(&s) }
+
+// internp returns the id of *s, which it copies. It may zero the padding
+// of *s (canon).
+func (t *styleTable) internp(s *Style) uint32 {
+	for _, r := range t.recent {
+		if r != 0 && sameBytes(s, &t.list[(r-1)&styleSlotMask]) {
+			return r - 1
+		}
+	}
+	id := t.find(s)
+	t.recent[t.turn%uint8(len(t.recent))] = id + 1
+	t.turn++
+	return id
+}
+
+// find returns the id of *s, making one if no style is equal to it. It
+// zeroes the padding of *s (canon).
+func (t *styleTable) find(s *Style) uint32 {
+	s.canon()
 	h := s.hash()
 	for i := t.ids[h]; i != 0; i = t.same[(i-1)&styleSlotMask] {
-		if t.list[(i-1)&styleSlotMask] == s {
+		if s.equal(&t.list[(i-1)&styleSlotMask]) {
 			return i - 1
 		}
 	}
@@ -682,13 +766,13 @@ func (t *styleTable) intern(s Style) uint32 {
 		t.free = t.free[:n-1]
 		t.gens[slot] = (t.gens[slot] + 1) & styleGenMask
 		id = slot | uint32(t.gens[slot])<<styleSlotBits
-		t.list[slot], t.same[slot], t.pinned[slot] = s, t.ids[h], false
+		t.list[slot], t.same[slot], t.pinned[slot] = *s, t.ids[h], false
 	} else {
 		id = uint32(len(t.list))
 		if id > styleSlotMask {
 			panic("ui: more than 4M distinct styles in a window")
 		}
-		t.list = append(t.list, s)
+		t.list = append(t.list, *s)
 		t.same = append(t.same, t.ids[h])
 		t.gens = append(t.gens, 0)
 		t.pinned = append(t.pinned, false)
@@ -761,6 +845,8 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 	}
 	clear(t.ids)
 	clear(t.joined)
+	t.recent = [4]uint32{}
+	clear(t.pairs[:])
 	n := 0
 	for slot := range t.list {
 		switch {
@@ -779,53 +865,172 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 	t.grown, t.next = 0, max(styleSweepAt, n)
 }
 
-// hash returns a hash of the fields of s that tell styles apart most
-// often: equal styles hash the same, and the few that differ only in
-// other fields share a hash, which the style table compares them under.
-// Colors hash with what they name: a color of Palette or a pair of
-// LightDark, whose R, G, B and A are not their colors.
-func (s *Style) hash() uint64 {
-	o, _ := s.Opacity.Value()
-	floats := [...]float32{
-		float32(s.Width), float32(s.Height), float32(s.MinWidth), float32(s.MinHeight),
-		s.Padding.Top, s.Padding.Left, s.Gap, s.Grow, float32(s.Top), float32(s.Left),
-		s.BorderWidth, s.Radius, o, s.Pose.X, s.Pose.Y, s.Pose.Scale, s.Pose.Rotate, s.Pose.RotateY,
-		s.FontSize, s.LineHeight,
+// styleWords is the size of a Style in 8-byte words.
+const styleWords = unsafe.Sizeof(Style{}) / 8
+
+// styleLayout is where a Style holds its value, from its type: which
+// bytes of a word are padding between fields (canon zeroes them), where
+// its strings are, which compare by their text, and the spans of bytes
+// between them. Pointers and interfaces compare by address, as == takes
+// them.
+var styleLayout = func() (l struct {
+	// pads are the words with padding, and the bits of their fields'.
+	pads []stylePad
+	// strs are the offsets of the strings; spans the bytes between them.
+	strs  []uintptr
+	spans [][2]uintptr
+	// strWords are where the strings' words go in hash's lanes.
+	strWords []styleWord
+}) {
+	if unsafe.Sizeof(Style{})%8 != 0 || unsafe.Alignof(Style{}) != 8 {
+		panic("ui: Style is not made of whole words")
 	}
-	colors := [...]style.Color{s.Background, s.BorderColor, s.TextColor, s.Shadow.Color}
-	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit}
-	h := styleHash(14695981039346656037)
-	h.add(uint32(s.Direction) | uint32(s.Align)<<8 | uint32(s.Justify)<<16 | uint32(s.Position)<<24)
-	h.add(uint32(s.AlignSelf) | uint32(s.Overflow)<<8 | uint32(s.Cursor)<<16 | uint32(s.TextAlign)<<24)
-	h.add(uint32(s.FontWeight) | uint32(len(s.Font))<<16)
-	for _, v := range floats {
-		h.add(math.Float32bits(v + 0)) // +0 and -0 alike, as == takes them
-	}
-	for _, c := range colors {
-		h.add(uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24)
-		if t := c.Token(); t != 0 {
-			h.add(uint32(t))
-		} else if light, dark, ok := c.Pair(); ok {
-			h.add(colorWord(light))
-			h.add(colorWord(dark))
+	var mask [styleWords]uint64
+	var walk func(t reflect.Type, at uintptr)
+	walk = func(t reflect.Type, at uintptr) {
+		switch t.Kind() {
+		case reflect.Struct:
+			for i := range t.NumField() {
+				f := t.Field(i)
+				walk(f.Type, at+f.Offset)
+			}
+			return
+		case reflect.Array:
+			for i := range t.Len() {
+				walk(t.Elem(), at+uintptr(i)*t.Elem().Size())
+			}
+			return
+		case reflect.String:
+			l.strs = append(l.strs, at)
+		case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+			reflect.Float32, reflect.Float64, reflect.Pointer, reflect.Interface, reflect.UnsafePointer:
+		default:
+			panic("ui: a Style holds a " + t.String())
+		}
+		for b := at; b < at+t.Size(); b++ {
+			mask[b/8] |= 0xff << (b % 8 * 8)
 		}
 	}
-	for _, p := range styles {
-		h.add(uint32(uintptr(unsafe.Pointer(p))))
+	walk(reflect.TypeFor[Style](), 0)
+	for i, m := range mask {
+		if m != ^uint64(0) {
+			l.pads = append(l.pads, stylePad{uint32(i), m})
+		}
 	}
-	return uint64(h)
+	from := uintptr(0)
+	for _, at := range l.strs {
+		l.spans = append(l.spans, [2]uintptr{from, at})
+		from = at + unsafe.Sizeof("")
+		for w := at / 8; w < from/8; w++ {
+			l.strWords = append(l.strWords, styleWordAt(int(w)))
+		}
+	}
+	l.spans = append(l.spans, [2]uintptr{from, unsafe.Sizeof(Style{})})
+	return l
+}()
+
+// A stylePad is a word of a Style with padding: its index, and the bits
+// of the fields in it.
+type stylePad struct {
+	i    uint32
+	keep uint64
 }
 
-// colorWord is a color in a word, for a hash: its R, G, B and A, or which
-// color of Palette it is.
-func colorWord(c style.Color) uint32 {
-	return uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16 | uint32(c.A)<<24 ^ uint32(c.Token())*0x9e3779b1
+// A styleWord is where a word of a Style goes in hash: its lane, and how
+// far later words of the lane turn it.
+type styleWord struct {
+	lane, rot int
 }
 
-// styleHash is FNV-1a over 32-bit words.
-type styleHash uint64
+// styleWordAt returns where word i goes in hash's lanes.
+func styleWordAt(i int) styleWord {
+	steps := (int(styleWords) - 1 - i) / 8 // the lane's words after it
+	return styleWord{i % 8, steps * 7 % 64}
+}
 
-func (h *styleHash) add(v uint32) { *h = (*h ^ styleHash(v)) * 1099511628211 }
+// words returns the words of s.
+func (s *Style) words() *[styleWords]uint64 { return (*[styleWords]uint64)(unsafe.Pointer(s)) }
+
+// canon zeroes the padding between the fields of s, which copies of a
+// style made field by field may not have kept zero, so that equal styles
+// have the same bytes, but for the addresses of their strings.
+func (s *Style) canon() {
+	w := s.words()
+	for _, p := range styleLayout.pads {
+		w[p.i] &= p.keep
+	}
+}
+
+// sameBytes reports whether a and b are the same to the byte, and so
+// equal.
+func sameBytes(a, b *Style) bool {
+	return unsafe.String((*byte)(unsafe.Pointer(a)), unsafe.Sizeof(*a)) ==
+		unsafe.String((*byte)(unsafe.Pointer(b)), unsafe.Sizeof(*b))
+}
+
+// equal reports whether s and o, both canon, are equal: the same bytes
+// but for their strings, which have the same text.
+func (s *Style) equal(o *Style) bool {
+	if sameBytes(s, o) {
+		return true
+	}
+	a, b := unsafe.Pointer(s), unsafe.Pointer(o)
+	for _, sp := range styleLayout.spans {
+		n := sp[1] - sp[0]
+		if unsafe.String((*byte)(unsafe.Add(a, sp[0])), n) != unsafe.String((*byte)(unsafe.Add(b, sp[0])), n) {
+			return false
+		}
+	}
+	for _, at := range styleLayout.strs {
+		if *(*string)(unsafe.Add(a, at)) != *(*string)(unsafe.Add(b, at)) {
+			return false
+		}
+	}
+	return true
+}
+
+// hash returns a hash of s, canon: of its bytes, and its strings' text
+// in place of their addresses, so that equal styles hash the same.
+//
+// It folds the words into eight lanes, turning each lane as it goes, at
+// a cycle a word, then mixes the lanes; equal styles hash the same, and
+// the table compares those that collide.
+func (s *Style) hash() uint64 {
+	w := s.words()
+	var a, b, c, d, e, f, g, h uint64
+	i := 0
+	for ; i+8 <= len(w); i += 8 {
+		a = bits.RotateLeft64(a, 7) ^ w[i]
+		b = bits.RotateLeft64(b, 7) ^ w[i+1]
+		c = bits.RotateLeft64(c, 7) ^ w[i+2]
+		d = bits.RotateLeft64(d, 7) ^ w[i+3]
+		e = bits.RotateLeft64(e, 7) ^ w[i+4]
+		f = bits.RotateLeft64(f, 7) ^ w[i+5]
+		g = bits.RotateLeft64(g, 7) ^ w[i+6]
+		h = bits.RotateLeft64(h, 7) ^ w[i+7]
+	}
+	lanes := [8]uint64{a, b, c, d, e, f, g, h}
+	for ; i < len(w); i++ {
+		lanes[i%8] = bits.RotateLeft64(lanes[i%8], 7) ^ w[i]
+	}
+	// The strings by their text: their words, which fold in as any
+	// other, folded out.
+	for k, at := range styleLayout.strs {
+		p := unsafe.Add(unsafe.Pointer(s), at)
+		for j, sw := range styleLayout.strWords[2*k : 2*k+2] {
+			lanes[sw.lane&7] ^= bits.RotateLeft64(*(*uint64)(unsafe.Add(p, 8*j)), sw.rot)
+		}
+		if str := *(*string)(p); str != "" {
+			lanes[k&7] ^= uint64(len(str)) | uint64(str[0])<<32 | uint64(str[len(str)/2])<<40 | uint64(str[len(str)-1])<<48
+		}
+	}
+	mix := func(x, y uint64) uint64 {
+		hi, lo := bits.Mul64(x^0xa0761d6478bd642f, y^0xe7037ed1a0b428db)
+		return hi ^ lo
+	}
+	return mix(mix(lanes[0], lanes[1])^mix(lanes[2], lanes[3]), mix(lanes[4], lanes[5])^mix(lanes[6], lanes[7]))
+}
 
 // get returns the style of an id.
 func (t *styleTable) get(id uint32) *Style { return &t.list[id&styleSlotMask] }
