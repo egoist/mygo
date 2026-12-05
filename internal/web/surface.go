@@ -860,6 +860,9 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	if mode := inputMode(t); mode != inputMode(s.text) {
 		s.input.Call("setAttribute", "inputmode", mode)
 	}
+	if ac := autocomplete(t); ac != autocomplete(s.text) {
+		s.input.Call("setAttribute", "autocomplete", ac)
+	}
 	s.text = t
 	st := s.input.Get("style")
 	if !t.Active {
@@ -893,6 +896,31 @@ func inputMode(t platform.TextInputState) string {
 		return "search"
 	}
 	return "text"
+}
+
+// autocompletes are the textarea's autocomplete of each AutofillKind,
+// what the browser offers to fill in, as a code from a message.
+var autocompletes = [...]string{
+	platform.AutofillNone:        "off",
+	platform.AutofillUsername:    "username",
+	platform.AutofillPassword:    "current-password",
+	platform.AutofillNewPassword: "new-password",
+	platform.AutofillOneTimeCode: "one-time-code",
+	platform.AutofillEmail:       "email",
+	platform.AutofillName:        "name",
+	platform.AutofillPhone:       "tel",
+	platform.AutofillAddress:     "street-address",
+	platform.AutofillPostalCode:  "postal-code",
+	platform.AutofillCreditCard:  "cc-number",
+}
+
+// autocomplete returns the textarea's autocomplete for t: off while
+// nothing takes text.
+func autocomplete(t platform.TextInputState) string {
+	if k := int(t.Traits.Autofill); t.Active && k < len(autocompletes) {
+		return autocompletes[k]
+	}
+	return "off"
 }
 
 func (s *surface) UpdateAccessibility(*platform.AccessTree)  {}

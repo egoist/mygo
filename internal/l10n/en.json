@@ -984,6 +984,24 @@
       }
     }
   },
+  "codeDigits": "{n}-digit code",
+  "@codeDigits": {
+    "description": "What a one-time code input of n boxes taking digits says while empty, and its name when the app gives none, as \"6-digit code\".",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "codeCharacters": "{n}-character code",
+  "@codeCharacters": {
+    "description": "What a one-time code input of n boxes taking letters and digits says while empty, and its name when the app gives none, as \"8-character code\".",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "desktopShortcut": "Create a desktop shortcut",
   "@desktopShortcut": {
     "description": "Labels the check box on the finish page of an app's Windows installer, which puts a shortcut to the app on the desktop."
