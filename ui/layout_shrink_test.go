@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -170,5 +171,55 @@ func TestGrowStartsFromNone(t *testing.T) {
 	}
 	if r, _ := tt.Find("list"); r.H != 150 {
 		t.Errorf("the list beside a Grow of -1 is %v high", r.H)
+	}
+}
+
+// Texts in a row too narrow for them shrink in proportion to their widths,
+// as CSS's flex items (flex-shrink scaled by the flex base size): each of
+// two or three texts keeps the same share of its width, as before 1.0.
+func TestRowShrinksTextsByTheirWidths(t *testing.T) {
+	sets := [][]string{
+		{"Alpha beta gamma", "Delta epsilon"},
+		{"ab cd ef gh ij kl mn op", "qr st uv"},
+		{"one two three four", "five six", "seven eight nine ten eleven"},
+	}
+	for _, words := range sets {
+		// Measure the texts and their widest words.
+		var texts []Element
+		tt := NewTester(func() {
+			Column().Style(style.Align(style.Start)).Children(func() {
+				for _, w := range words {
+					Row().Children(func() { texts = append(texts, Text(w)) })
+				}
+			})
+		}, 2000, 300)
+		var total, least float32
+		widths := make([]float32, len(words))
+		for i, el := range texts {
+			widths[i] = shapedWidth(tt, el)
+			total += widths[i]
+			least = max(least, widestWordOf(tt, el)/widths[i])
+		}
+		if least > 0.85 {
+			t.Fatalf("%q: a word takes %v of its text", words, least)
+		}
+		// Rows that give them a share of their widths no text's widest
+		// word is past.
+		for _, share := range []float32{least + 0.02, (least + 1) / 2} {
+			texts = nil
+			NewTester(func() {
+				Row().Style(style.Width(s(share*total)), style.Align(style.Start)).Children(func() {
+					for _, w := range words {
+						texts = append(texts, Text(w))
+					}
+				})
+			}, 2000, 300)
+			for i, el := range texts {
+				want := widths[i] * share
+				if got := el.LayoutBounds().W; math.Abs(float64(got-want)) > 1e-2 {
+					t.Errorf("%q at %v: %q is %v wide, want %v of its %v", words, share, words[i], got, share, widths[i])
+				}
+			}
+		}
 	}
 }
