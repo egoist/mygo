@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/internal/gridlayout"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
@@ -115,7 +113,7 @@ func (e *engine) measureWidths(id nodeID) (most, least float32) {
 	switch {
 	case n.kind == kindText:
 		e.textReady(id)
-		most = float32(math.Ceil(float64(e.shape(id, inf).Width)))
+		most = e.shape(id, inf).Width
 		least = e.textLeast(id, most)
 		return most + pad, least + pad
 	case n.flags&flagVirtual != 0:
