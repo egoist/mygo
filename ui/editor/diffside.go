@@ -10,6 +10,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// lineActionsInset is the room a line's actions leave between them and the
+// scroll bar's track, and lineActionsTop between them and their row's top,
+// in DIPs.
+const (
+	lineActionsInset = 6
+	lineActionsTop   = 2
+)
+
 // diffSide shows a side of a diff in an editor.
 type diffSide struct {
 	d       *DiffState
@@ -90,7 +98,7 @@ func (s *diffSide) lineStyle(line int) lineLook {
 // side's text, or a deleted line of a unified view.
 func (s *diffSide) selectedLook(ed *editor, side DiffSide, line int, st lineLook) lineLook {
 	d := s.d
-	if !d.hasSel || d.selected.Side != side || line < d.selected.Start || line > d.selected.End {
+	if !d.lineSelected(side, line) {
 		return st
 	}
 	m := ed.theme.Modified
@@ -493,6 +501,22 @@ func (s *diffSide) buildBlocks(c *ui.Context, ed *editor) {
 				render = DefaultHunkActions
 			}
 			render(c, bar, &DiffHunkActions{Index: i, Hunk: DiffHunk{hk.A0, hk.A1, hk.B0, hk.B1}, d: d})
+		}
+	}
+	// The actions of lines, at the right edge of their rows.
+	if d.RenderLineActions != nil {
+		for _, la := range d.LineActions {
+			if la.Side != side || la.Line < first || la.Line > last || la.Line >= v.text.LineCount() {
+				continue
+			}
+			g := h.geometry(la.Line)
+			if g.hidden {
+				continue
+			}
+			bar := ui.Row(c).Key(fmt.Sprint("line actions ", la.Side, " ", la.Line, " ", la.Key)).Absolute().
+				Right(ed.trackWidth() + lineActionsInset).Top(float32(g.rows-ed.scrollY) + lineActionsTop).
+				Cursor(ui.CursorDefault).KeepFocus().HandleInput(shield)
+			d.RenderLineActions(c, bar, la)
 		}
 	}
 	// The gutter's button, on the line under the pointer.

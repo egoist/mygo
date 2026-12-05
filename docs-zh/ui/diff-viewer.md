@@ -52,6 +52,8 @@ editor.DiffView(c, app.diff).Grow(1).FillWidth()
 
 - `HunkActions` 在指针下（或插入符所在）的更改上显示“还原”和“保留”：“还原”会把旧行放回 `New`，“保留”则让新行成为 `Old` 的内容，就像逐条审查智能体的更改那样。`Revert` 和 `Accept` 可以在应用里做同样的事；`Hunks` 列出各处的更改，`Stats` 统计新增和删除的行数。
 - `LineSelection` 允许点击、拖动或 Shift+点击行号来选择行，`OnLineSelection` 会报告选区，`SelectedLines` 和 `SetSelectedLines` 用于读取和设置选区，例如审查中指向某些行的链接。拖动时从按下的行选到指针所在的行，只在开始拖动的一侧，指针停在视图上方或下方时视图会滚动。拖动过程中 `OnLineSelection` 报告每次变化；`DraggingLines` 报告是否正在拖动，例如暂存这些行的应用可以等松开后再处理。
+- `SetExtraSelectedLines` 会把另外几段行范围也画成选中状态，与 `SetSelectedLines` 保存的那一段并存。它们只改变行的外观：点击和按键仍然只会扩展那一段选区，需要同时保留多个独立选区的应用，可以把那一段当作最近一次的选择。传入 nil 即可清除。
+- `LineActions` 会把 `RenderLineActions` 构建的内容放在某一侧某一行的右边缘，类似合并工具放在冲突标记上的按钮（`DiffLineAction` 包含 `Side`、`Line` 和用来区分各项的 `Key`）。它们不占用额外空间，会随着滚动、编辑和重新换行跟着该行移动；折叠区域里的行没有这些按钮。
 - `OnGutterButton` 在指针所在行的行号栏中显示 + 按钮，例如用于添加评论；单击按钮时会调用该回调，并传入对应行。
 - `Annotations` 在行下方留出空间，供 `RenderAnnotation` 在那里构建内容，例如审查中的评论，每个高度由它自己决定；分栏视图的另一侧会把这块空间留空，以保持行对齐。
 

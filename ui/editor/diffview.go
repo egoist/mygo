@@ -82,6 +82,12 @@ type DiffState struct {
 	// or the caret's, which put the old lines back in New, or make the
 	// new lines Old's, as an agent's changes are reviewed.
 	HunkActions bool
+	// LineActions show what RenderLineActions builds at the right edge of
+	// the row of a line of a side, as the buttons a merge tool puts on a
+	// conflict marker: they take no room of their own and follow the line
+	// as the sides scroll, edit and rewrap.
+	LineActions       []DiffLineAction
+	RenderLineActions func(c *ui.Context, bar ui.Element, a DiffLineAction)
 	// LineSelection lets the numbers of lines be clicked and dragged to
 	// select lines, which OnLineSelection reports. A drag selects from the
 	// line pressed to the one under the pointer, on the side it started
@@ -137,6 +143,9 @@ type DiffState struct {
 	// selAnchor is the line of selected a drag or Shift-click extends
 	// from: the one pressed, or the end Shift-click left in place.
 	selAnchor int
+	// extraSel are further ranges painted as selected, beside the one the
+	// clicks and keys extend; see SetExtraSelectedLines.
+	extraSel []DiffLineRange
 	// oldActive is set while the old side of a split view has the
 	// keyboard, and stays after it goes, until the new side has it.
 	oldActive bool
@@ -217,6 +226,14 @@ type DiffAnnotation struct {
 	Line   int
 	Height float32
 	Key    any
+}
+
+// DiffLineAction is a place for what RenderLineActions builds on the line
+// Line, from 0, of a side. Key tells it from the others.
+type DiffLineAction struct {
+	Side DiffSide
+	Line int
+	Key  any
 }
 
 // DiffHunk is a change: the old lines OldStart to OldEnd, exclusive,
@@ -352,6 +369,27 @@ func (d *DiffState) SetSelectedLines(r DiffLineRange, ok bool) {
 		r.Start, r.End = r.End, r.Start
 	}
 	d.selected, d.hasSel, d.selAnchor = r, ok, r.Start
+}
+
+// SetExtraSelectedLines paints further line ranges as selected, beside the
+// range SetSelectedLines holds. They only change how the lines look: clicks
+// and keys still extend the one range, which a caller that keeps several
+// independent selections uses as the latest. Pass nil to clear them.
+func (d *DiffState) SetExtraSelectedLines(ranges []DiffLineRange) {
+	d.extraSel = append(d.extraSel[:0:0], ranges...)
+}
+
+// lineSelected reports whether a line of a side is painted as selected.
+func (d *DiffState) lineSelected(side DiffSide, line int) bool {
+	if d.hasSel && d.selected.Side == side && line >= d.selected.Start && line <= d.selected.End {
+		return true
+	}
+	for _, r := range d.extraSel {
+		if r.Side == side && line >= r.Start && line <= r.End {
+			return true
+		}
+	}
+	return false
 }
 
 // GoToHunk puts the caret of the active side (ActiveSide) at the start

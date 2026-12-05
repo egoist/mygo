@@ -137,6 +137,16 @@ keystroke. Cmd+F8 and Shift+Cmd+F8 go to the next and previous changes
   held above or below it. `OnLineSelection` reports each change as the
   drag goes; `DraggingLines` reports the drag, so that an app staging the
   lines, say, acts once it is released.
+- `SetExtraSelectedLines` paints further line ranges as selected, beside
+  the one `SetSelectedLines` holds. They only change how the lines look:
+  clicks and keys still extend the one range, which an app that keeps
+  several independent selections uses as the latest. Pass nil to clear
+  them.
+- `LineActions` put what `RenderLineActions` builds at the right edge of
+  the row of a line of a side (`DiffLineAction`: `Side`, `Line` and a
+  `Key` that tells them apart), as the buttons a merge tool puts on a
+  conflict marker. They take no room of their own and follow the line as
+  the sides scroll, edit and rewrap; a line in a collapsed run has none.
 - `OnGutterButton` shows a + on the gutter of the line under the pointer,
   as to comment on it, and is called with the line when it is clicked.
 - `Annotations` leave room under lines for what `RenderAnnotation` builds
