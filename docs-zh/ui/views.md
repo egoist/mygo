@@ -100,6 +100,24 @@ func settingsPane(st *Settings) {
 }
 ```
 
+普通 Go 值形式的状态，例如结构体、记录的切片，或整个替换的服务器回复，放在 **store** 中。`Update` 把值当作草稿（draft）来编辑，之后 store 只唤醒变化部分的读取者；`Select` 像 memo 一样从中派生一个值：
+
+```go
+type Todo struct {
+	ID    int
+	Title string
+	Done  bool
+}
+
+type Model struct{ Todos []Todo }
+
+st := ui.NewStore(Model{})
+st.Update(func(m *Model) { m.Todos = append(m.Todos, Todo{ID: 1, Title: "Milk"}) })
+ui.Textf("%d to do", st.Select(func(m *Model) int { return len(m.Todos) }))
+```
+
+store 如何判断什么变化了，以及 `ui.Each` 如何在 store 上保留它的行，见 [Store](data.md#store)。
+
 `ui.NewMemo` 从信号派生一个值，并保留到这些信号变化为止。它在第一次读取时计算，memo 的读取者只在它的值变化时才被唤醒：
 
 ```go
@@ -181,7 +199,18 @@ ui.For(files, func(f File) string { return f.Path }, func(f File) {
 })
 ```
 
-键不变而条目变了的行会重新创建。要只更改显示条目某一部分的内容，把这部分放在单独的信号中，如待办事项的 `Done`，再让行绑定它：
+行接受的是条目的值，因此键不变而条目变了的行会重新创建：按 `==` 判断是否变化，`==` 不能比较的条目（如包含切片的结构体）用 `reflect.DeepEqual`，因此与之前相等的条目保留它的行。**`ui.Each`** 则保留行：它的行接受条目的 **store**，就像 Solid 2 中带键函数的 `For` 把条目作为访问器（accessor）传入一样，只要键不变就跟随各自的条目。只运行读取了变化部分的绑定，行内的焦点、光标或滚动位置也保持不变。`Select` 读取条目的一部分：
+
+```go
+ui.Each(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
+	ui.Row().Children(func() {
+		ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+		ui.TextInput(ui.NewSignal("")).Label("Note") // keeps what was typed
+	})
+})
+```
+
+在切片的 [store](data.md#store) 上，行的 store 就是 store 中的元素，它的 `Update` 把条目写回那里。`For` 的条目中的信号也可用：把会变的部分（如待办事项的 `Done`）放在单独的信号中，再让行绑定它：
 
 ```go
 type Todo struct {
