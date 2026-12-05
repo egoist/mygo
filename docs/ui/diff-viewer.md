@@ -80,6 +80,15 @@ the final newline adds the empty line after it, where typing goes.
   each scrolls as far as its own lines run past it, and with `Wrap` the
   side wrapping a line in fewer rows leaves the room of the others under
   it.
+- `Connectors` widens the line between the sides of a split view into a
+  column where a band joins each change on the old side to its place on
+  the new one, as an IDE's diff does. The sides then keep their own
+  heights, with no blank filler across from the lines the other adds,
+  and scroll together by the same distance; a side that lacks the lines
+  of a change gets a line across where they would go, leading to the
+  band. The bands take the colors of the lines at their ends, and the
+  change bars of `DiffBars` give way to them. It does nothing in a
+  unified view, and is off by default.
 - `Inline` highlights what changed within changed lines: words, joining
   those one character apart so that a phrase reads as one change
   (`DiffInlineWordAlt`, the default), each word, from the first word to

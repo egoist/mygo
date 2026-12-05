@@ -212,6 +212,194 @@ func TestDiffViewerAlign(t *testing.T) {
 	}
 }
 
+// Connector bands join changes whose sides keep their own heights; the
+// shorter side does not grow a blank filler as high as the longer one.
+func TestDiffViewerConnectorsKeepIndependentHeights(t *testing.T) {
+	d := &DiffState{
+		Old:             NewBuffer("before\none old line\nafter\n"),
+		New:             NewBuffer("before\nfirst new line\nsecond new line\nthird new line\nafter\n"),
+		Connectors:      true,
+		ExpandUnchanged: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		DiffView(c, d).Fill()
+	}, 600, 400)
+	tt.Frame()
+
+	oldHeight := d.eds[0].view.heights.total()
+	newHeight := d.eds[1].view.heights.total()
+	if oldHeight >= newHeight {
+		t.Fatalf("connector diff heights old=%v new=%v, want the shorter side to stay shorter", oldHeight, newHeight)
+	}
+}
+
+// A shorter side gets a transparent tail in the shared scroll range, so a
+// wheel over it keeps moving both sides after its last line has passed.
+func TestDiffViewerConnectorsScrollPastShortSide(t *testing.T) {
+	oldLines := []string{"old 0", "old 1", "old 2", "old 3", "old 4", "old 5", "old 6", "old 7"}
+	newLines := make([]string, 80)
+	for i := range newLines {
+		newLines[i] = "new " + strconv.Itoa(i)
+	}
+	d := &DiffState{
+		Old:             NewBuffer(strings.Join(oldLines, "\n")),
+		New:             NewBuffer(strings.Join(newLines, "\n")),
+		Connectors:      true,
+		ExpandUnchanged: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		DiffView(c, d).Fill()
+	}, 600, 100)
+	tt.Frame()
+	tt.Frame()
+
+	shortEnd := max(0, d.eds[0].view.heights.total()-float64(d.eds[0].viewH))
+	if longEnd := d.eds[1].scrollMax(); shortEnd <= 0 || shortEnd >= longEnd {
+		t.Fatalf("fixture scroll ends short=%v long=%v", shortEnd, longEnd)
+	}
+	d.SetScrollY(shortEnd)
+	tt.Frame()
+	tt.Scroll(100, 50, 0, 40)
+	tt.Frame()
+	if got := d.eds[0].scrollY; got <= shortEnd {
+		t.Fatalf("wheel over the short side stopped at %v, its content end", got)
+	}
+	if d.eds[0].scrollY != d.eds[1].scrollY {
+		t.Fatalf("shared scroll diverged: short=%v long=%v", d.eds[0].scrollY, d.eds[1].scrollY)
+	}
+}
+
+// Without Connectors, the sides of a split view stay as high as each other
+// with a filler, and the line between them is 1 DIP wide; with it, the
+// line is the bridge the bands are drawn in. A unified view has no bridge,
+// whatever Connectors says.
+func TestDiffViewerConnectorsAreOptIn(t *testing.T) {
+	old := "before\none old line\nafter\n"
+	nw := "before\nfirst new line\nsecond new line\nthird new line\nafter\n"
+	build := func(layout DiffLayout, connectors bool) *DiffState {
+		d := &DiffState{
+			Old: NewBuffer(old), New: NewBuffer(nw),
+			Layout: layout, Connectors: connectors, ExpandUnchanged: true,
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			DiffView(c, d).Fill()
+		}, 600, 400)
+		tt.Frame()
+		return d
+	}
+	off := build(DiffSplit, false)
+	if a, b := off.eds[0].view.heights.total(), off.eds[1].view.heights.total(); a != b {
+		t.Fatalf("sides without connectors are %v and %v high, want the same", a, b)
+	}
+	if g := off.split.gapW(); g != 1 {
+		t.Fatalf("gap without connectors = %v, want 1", g)
+	}
+	on := build(DiffSplit, true)
+	if g := on.split.gapW(); g != diffBridgeWidth {
+		t.Fatalf("gap with connectors = %v, want %v", g, float32(diffBridgeWidth))
+	}
+	if on.unaligned() == off.unaligned() {
+		t.Fatal("connectors did not change the layout of a split view")
+	}
+	if u := build(DiffUnified, true); u.unaligned() {
+		t.Fatal("a unified view is laid out as an unaligned split one")
+	}
+}
+
+// The bridge column holds a band for each change: a wedge for lines added,
+// a point on the old side and as high as the lines on the new, tinted like
+// them. Away from the change the column is the background.
+func TestDiffViewerConnectorsPaintTheBand(t *testing.T) {
+	var old, nw []string
+	for i := range 12 {
+		old = append(old, "line "+strconv.Itoa(i))
+	}
+	nw = append(nw, old[:6]...)
+	nw = append(nw, "added 1", "added 2", "added 3")
+	nw = append(nw, old[6:]...)
+	d := &DiffState{
+		Old:             NewBuffer(strings.Join(old, "\n") + "\n"),
+		New:             NewBuffer(strings.Join(nw, "\n") + "\n"),
+		Layout:          DiffSplit,
+		Connectors:      true,
+		ExpandUnchanged: true,
+	}
+	const w, h = 700, 400
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, w, h)
+	tt.Frame()
+	tt.Frame()
+	ed := &d.eds[1]
+	g := ed.view.heights.geometry(7) // the middle added line, on the new side
+	y := float32(g.rows-ed.scrollY) + ed.view.lineHeight/2
+	x0 := d.split.widths(w)[0] // the bridge column's left edge
+	img := tt.Image()
+	sc := float32(img.Bounds().Dx()) / w
+	at := func(x, y float32) color.RGBA { return img.RGBAAt(int(x*sc), int(y*sc)) }
+	farY := float32(h) - 8 // below every line of both sides
+	right := at(x0+diffBridgeWidth-3, y)
+	if bg := at(x0+diffBridgeWidth-3, farY); right == bg {
+		t.Fatalf("no band at the new side's end of the bridge: %v as the background %v", right, bg)
+	}
+	// The wedge is a point where it meets the old side, so the column's left
+	// end is the background beside the added lines.
+	if left, bg := at(x0+2, y), at(x0+2, farY); left != bg {
+		t.Fatalf("the band is %v at its old side's point, want the background %v", left, bg)
+	}
+}
+
+// Connectors go with what else a diff shows: wrapped lines, annotations,
+// collapsed unchanged lines, an editable text and a fitted view. Each keeps
+// the sides' heights independent and the scroll shared.
+func TestDiffViewerConnectorsWithOtherOptions(t *testing.T) {
+	var old, nw []string
+	for i := range 80 {
+		old = append(old, "unchanged line number "+strconv.Itoa(i)+" with enough words to wrap in a narrow view")
+	}
+	nw = append(nw, old[:40]...)
+	nw = append(nw, "added 1", "added 2", "added 3", "added 4")
+	nw = append(nw, old[40:]...)
+	nw[10] = "changed line"
+	for name, set := range map[string]func(d *DiffState){
+		"wrap":      func(d *DiffState) { d.Wrap = true },
+		"collapsed": func(d *DiffState) { d.ExpandUnchanged = false },
+		"editable":  func(d *DiffState) { d.Editable = true },
+		"fit":       func(d *DiffState) { d.FitContent = true },
+		"annotation": func(d *DiffState) {
+			d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 41, Height: 40}}
+			d.RenderAnnotation = func(c *ui.Context, a DiffAnnotation) { ui.Text(c, "note") }
+		},
+	} {
+		d := &DiffState{
+			Old:             NewBuffer(strings.Join(old, "\n") + "\n"),
+			New:             NewBuffer(strings.Join(nw, "\n") + "\n"),
+			Layout:          DiffSplit,
+			Connectors:      true,
+			ExpandUnchanged: true,
+		}
+		set(d)
+		tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 500, 300)
+		tt.Frame()
+		tt.Frame()
+		if !d.unaligned() {
+			t.Fatalf("%s: the split diff is not laid out with connectors", name)
+		}
+		if name == "fit" {
+			continue // a fitted view does not scroll
+		}
+		d.SetScrollY(d.eds[1].scrollMax() / 2)
+		tt.Frame()
+		tt.Frame()
+		if d.eds[0].scrollY < 0 || d.eds[1].scrollY <= 0 {
+			t.Errorf("%s: scrolled to %v and %v", name, d.eds[0].scrollY, d.eds[1].scrollY)
+		}
+		// The new side has the lines added, so the old is not the taller;
+		// a wrapped side's heights are estimates until its lines are shown.
+		if a, b := d.eds[0].view.heights.total(), d.eds[1].view.heights.total(); a > b {
+			t.Errorf("%s: the old side is %v high, taller than the new side's %v", name, a, b)
+		}
+	}
+}
+
 // An annotation of a collapsed line goes with it, on both sides of a
 // split view: the other side leaves it no room, and the lines after it
 // stay in line.

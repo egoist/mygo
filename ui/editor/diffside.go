@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/internal/diff"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,12 +72,22 @@ func (s *diffSide) lineStyle(line int) lineLook {
 			st.bg, st.gutter, st.number = dc.addedLine, dc.addedGutter, dc.added
 			st.bar, st.sign = dc.added, "+"
 		}
+		// With connectors, a change of lines on both sides is blue on both,
+		// as the band between them.
+		if hk := d.model.hunks[s.hunkOf(line)]; d.Connectors && d.Layout == DiffSplit && hk.A1 > hk.A0 && hk.B1 > hk.B0 {
+			st.bg, st.gutter = bridgeTints(ed.theme, dc.modified)
+			st.number, st.bar = dc.modified, dc.modified
+		}
 		if d.NoBackground {
 			st.bg, st.gutter = ui.Color{}, ui.Color{}
 		}
-		if d.Indicators != DiffBars {
+		// The band between the sides marks a change; the bar would double it.
+		if d.Indicators != DiffBars || d.Connectors && d.Layout == DiffSplit {
 			st.bar = ui.Color{}
 		}
+	}
+	if d.unaligned() {
+		s.edges(&st, line, ed)
 	}
 	side := DiffNew
 	if s.old {
@@ -157,6 +168,17 @@ func (s *diffSide) paintBlock(p *ui.Painter, ed *editor, b *block, r ui.Rect, to
 				p.StrokePolyline([][2]float32{from, to}, 1, c)
 			})
 		})
+	case blockAnnotation:
+		// With connectors, what is under a changed line takes its tint, so
+		// that the change reads as one block with the band beside it.
+		if d := s.d; d.Connectors && d.Layout == DiffSplit && s.hunkOf(b.line) >= 0 {
+			if st := s.lineStyle(b.line); st.bg.A != 0 {
+				p.Fill(ui.Rect{X: r.X + ed.gutterW, Y: r.Y, W: r.W - ed.gutterW, H: r.H}, st.bg, 0)
+				if st.gutter.A != 0 {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: ed.gutterW, H: r.H}, st.gutter, 0)
+				}
+			}
+		}
 	case blockDeleted:
 		s.paintDeleted(p, ed, b, r)
 	}
@@ -511,6 +533,35 @@ func (s *diffSide) buildBlocks(c *ui.Context, ed *editor) {
 					d.OnGutterButton(line)
 				}
 			})
+		}
+	}
+}
+
+// edges marks line with the lines across where the other side has lines of
+// a change this side lacks: above it, where they would go before it, or
+// below it, for those after the last line. The band between the sides
+// leads to them.
+func (s *diffSide) edges(st *lineLook, line int, ed *editor) {
+	d := s.d
+	hs := d.model.hunks
+	dc := s.colors(ed)
+	color, start, end := dc.added, func(h *diff.Hunk) int { return h.A0 }, func(h *diff.Hunk) int { return h.A1 }
+	n := ed.view.text.LineCount()
+	if !s.old {
+		color, start, end = dc.deleted, func(h *diff.Hunk) int { return h.B0 }, func(h *diff.Hunk) int { return h.B1 }
+	}
+	// The hunks are in order on both sides: the first at or after line.
+	i := sort.Search(len(hs), func(i int) bool { return start(&hs[i]) >= line })
+	for ; i < len(hs) && start(&hs[i]) == line; i++ {
+		if end(&hs[i]) == line {
+			st.edgeTop = color
+		}
+	}
+	if line == n-1 {
+		for i := sort.Search(len(hs), func(i int) bool { return start(&hs[i]) >= n }); i < len(hs); i++ {
+			if end(&hs[i]) == start(&hs[i]) {
+				st.edgeBottom = color
+			}
 		}
 	}
 }

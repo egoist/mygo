@@ -557,7 +557,7 @@ func (ed *editor) dragScrollbar(ev ui.InputEvent) {
 // among editors.
 func (ed *editor) setScrollShared(y float64) {
 	if s := ed.o.sharedScroll; s != nil {
-		s.scroll(y)
+		s.scroll(ed, y)
 		return
 	}
 	ed.setScroll(y)

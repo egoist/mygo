@@ -48,6 +48,10 @@ type DiffState struct {
 	ContextLines    int
 	ExpansionLines  int
 	ExpandUnchanged bool
+	// Connectors widens the line between the sides of a split view into a
+	// column where a band joins each change on the old side to its place on
+	// the new one, as an IDE's diff does.
+	Connectors bool
 	// NoBackground leaves changed lines without their tint, and
 	// NoLineNumbers the gutter without numbers.
 	NoBackground  bool
@@ -690,6 +694,10 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	}
 	// Side by side: two editors sharing their scroll.
 	d.scroll.eds = []*editor{&d.eds[0], &d.eds[1]}
+	d.split.gap = 1
+	if d.Connectors {
+		d.split.gap = diffBridgeWidth
+	}
 	// The old text on the left, as code reads left to right.
 	row := ui.Row(c).Direction(ui.LeftToRight).Clip()
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -715,7 +723,7 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 			d.eds[i].layout(w[i], r.H, p.Scale())
 		}
 		if !d.FitContent {
-			d.scroll.set(d.scroll.y)
+			d.scroll.reapply()
 			// The new side reveals its carets for both.
 			ed := &d.eds[1]
 			if ed.reveal != revealNone {
@@ -745,7 +753,7 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 			}
 			sides[i] = d.eds[i].build(c, b, o).Basis(0).FillHeight()
 			if i == 0 {
-				div = ui.Box(c).Key("diff divider").Width(1).Shrink(0).FillHeight()
+				div = ui.Box(c).Key("diff divider").Width(d.split.gapW()).Shrink(0).FillHeight()
 			}
 			if d.eds[i].focused {
 				d.oldActive = i == 0
@@ -803,6 +811,8 @@ type diffSplit struct {
 	// grow are the sides' factors of growth as built, by which the frame
 	// lays them out (widths).
 	grow [2]float32
+	// gap is the width of what lies between the sides, as built.
+	gap float32
 }
 
 // widths returns the widths the layout gives the sides in a view w wide,
@@ -810,7 +820,7 @@ type diffSplit struct {
 // grow from nothing, so that the sides are laid out for painting at the
 // widths they are drawn at to the bit.
 func (s *diffSplit) widths(w float32) [2]float32 {
-	free := w - 1
+	free := w - s.gapW()
 	var sum float32
 	sum += s.grow[0]
 	sum += s.grow[1]
@@ -842,7 +852,8 @@ func (d *DiffState) buildDivider(c *ui.Context, ct *Theme, div ui.Element) bool 
 	t := c.Theme()
 	minSide, grip, step := d.sideMin(t), t.Space(1.5), t.Space(2.5)
 	// The room to share, as the last frame drew it: none before.
-	room := max(d.split.width-1, 0)
+	gap := d.split.gapW()
+	room := max(d.split.width-gap, 0)
 	fits := d.split.width > 0 && room >= 2*minSide
 	fit := func(v float32) float32 { return max(minSide, min(v, room-minSide)) }
 	share := min(d.SplitPercent, 100) / 100
@@ -888,7 +899,7 @@ func (d *DiffState) buildDivider(c *ui.Context, ct *Theme, div ui.Element) bool 
 			set(shown + dx)
 		}
 	}
-	handle.Left(shown - (grip-1)/2)
+	handle.Left(shown + (gap-grip)/2)
 	lo, hi := minSide, max(room-minSide, minSide)
 	if !fits {
 		lo, hi = shown, shown
@@ -898,7 +909,22 @@ func (d *DiffState) buildDivider(c *ui.Context, ct *Theme, div ui.Element) bool 
 	if held || handle.Hovered() {
 		line = t.Accent
 	}
-	div.Background(line)
+	if d.Connectors && d.Layout == DiffSplit {
+		bg := ct.Background
+		if bg.A == 0 {
+			bg = t.Background
+		}
+		div.Background(bg)
+		div.Draw(func(p *ui.Painter, r ui.Rect) {
+			d.paintBridge(p, r)
+			if held || handle.Hovered() {
+				x := r.X + r.W/2
+				p.StrokePolyline([][2]float32{{x, r.Y}, {x, r.Y + r.H}}, 1, t.Accent)
+			}
+		})
+	} else {
+		div.Background(line)
+	}
 	handle.Draw(func(p *ui.Painter, r ui.Rect) {
 		if div.FocusVisible() {
 			p.FocusRing(r, [4]float32{})
@@ -1091,6 +1117,7 @@ type diffGeom struct {
 	blocks         int
 	wrapsA, wrapsB uint64
 	total, scroll  float64
+	scrollOld      float64
 }
 
 func (d *DiffState) geom() diffGeom {
@@ -1099,7 +1126,7 @@ func (d *DiffState) geom() diffGeom {
 		a = &d.oldView
 	}
 	b := &d.eds[1]
-	return diffGeom{d.blocksV, a.heights.wraps.version, b.view.heights.wraps.version, b.view.heights.total(), b.scrollY}
+	return diffGeom{d.blocksV, a.heights.wraps.version, b.view.heights.wraps.version, b.view.heights.total(), b.scrollY, d.eds[0].scrollY}
 }
 
 // rebuildIfMoved asks for the view to be built again when laying it out

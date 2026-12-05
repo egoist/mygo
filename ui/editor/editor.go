@@ -88,7 +88,9 @@ type options struct {
 	noDefinitionClick, noDefinitionLink bool
 }
 
-// sharedScroll is the vertical scroll several editors share.
+// sharedScroll is the vertical scroll several editors share: the sides of
+// a split diff scroll together by the same distance, each stopping at its
+// own end where they are not as high as each other (unaligned layouts).
 type sharedScroll struct {
 	y   float64
 	eds []*editor
@@ -100,23 +102,43 @@ func (s *sharedScroll) setX(x float32) {
 	}
 }
 
-func (s *sharedScroll) set(y float64) {
+// scrollMax is the common range of the editors. A shorter one scrolls past
+// its content through a transparent tail, so a wheel over it can still move
+// the others to their end.
+func (s *sharedScroll) scrollMax() float64 {
 	m := 0.0
 	for _, ed := range s.eds {
-		m = max(m, ed.scrollMax())
+		m = max(m, ed.naturalScrollMax())
 	}
+	return m
+}
+
+func (s *sharedScroll) set(y float64) { s.setFor(nil, y) }
+
+// reapply scrolls again to where the sides are, as their heights or the
+// room they have changed.
+func (s *sharedScroll) reapply() { s.set(s.y) }
+
+// setFor scrolls to y, a scroll of ed: by as far as it moved ed, from where
+// the sides are, as one side may be stopped at its end while the other goes
+// on.
+func (s *sharedScroll) setFor(ed *editor, y float64) {
+	if ed != nil {
+		y = s.y + (y - ed.scrollY)
+	}
+	m := s.scrollMax()
 	s.y = max(0, min(y, m))
-	for _, ed := range s.eds {
-		ed.scrollY = s.y
+	for _, e := range s.eds {
+		e.scrollY = s.y
 	}
 }
 
-// scroll scrolls to y as the user asks, dropping every side's pending
+// scroll scrolls to y as the user asks of ed, dropping every side's pending
 // reveal when it moves, as setScroll does. The frame calls set alone,
 // between the reveals it does.
-func (s *sharedScroll) scroll(y float64) {
+func (s *sharedScroll) scroll(ed *editor, y float64) {
 	before := s.y
-	s.set(y)
+	s.setFor(ed, y)
 	if s.y != before {
 		for _, side := range s.eds {
 			side.reveal = revealNone
@@ -139,6 +161,9 @@ type lineLook struct {
 	bar                ui.Color
 	stripes            bool   // the bar is striped, as deletions' are
 	sign               string // "+" or "-" in classic indicators
+	// edgeTop and edgeBottom are lines across the line, where the other
+	// side has lines the side lacks, as of an IDE's diff (unaligned).
+	edgeTop, edgeBottom ui.Color
 }
 
 // diffRange is a range of a line's bytes a diff highlights.
@@ -787,6 +812,15 @@ func (ed *editor) verticalMove(off int, goal float32, rows int) (int, float32) {
 
 // scrollMax returns how far the content scrolls down.
 func (ed *editor) scrollMax() float64 {
+	if s := ed.o.sharedScroll; s != nil {
+		return s.scrollMax()
+	}
+	return ed.naturalScrollMax()
+}
+
+// naturalScrollMax returns how far this editor's own content scrolls down,
+// before a shared scroll adds a transparent tail to match another editor.
+func (ed *editor) naturalScrollMax() float64 {
 	total := ed.view.heights.total()
 	if ed.o.scrollPastEnd {
 		return max(0, total-float64(ed.view.lineHeight))
