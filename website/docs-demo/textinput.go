@@ -114,6 +114,21 @@ func init() {
 		})
 	})
 
+	demo("one-time-code-input", func() {
+		code := ui.NewSignal("")
+		wrong := func() bool { c := code.Get(); return len(c) == 6 && c != "123456" }
+		ui.OneTimeCodeInput(code).Label("Verification code").Invalid(wrong)
+		status(func() string {
+			switch c := code.Get(); {
+			case c == "123456":
+				return "Verified"
+			case wrong():
+				return "That code is wrong: try 123456"
+			}
+			return "Type or paste 123456"
+		})
+	})
+
 	demo("search-field", func() {
 		query := ui.NewSignal("")
 		ui.SearchField(query).Label("Search fruits").Style(field320)

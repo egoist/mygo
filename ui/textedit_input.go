@@ -56,6 +56,14 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	if a > b {
 		a, b = b, a
 	}
+	if ed.code != nil && s != "" {
+		// What the code takes of s, over what it replaces.
+		var ok bool
+		if a, b, s, ok = ed.code.accept(a, b, s); !ok {
+			ed.changed()
+			return
+		}
+	}
 	dropped := false
 	if ed.maxLen > 0 && s != "" {
 		s = ed.fit(a, b, s)
@@ -72,6 +80,9 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	ed.historyStep(k)
 	ed.replace(a, b, s)
 	ed.edited(a+utf8.RuneCountInString(s), k)
+	if ed.code != nil {
+		ed.code.edited()
+	}
 }
 
 // historyStep starts a step of the history for an edit of kind k, unless

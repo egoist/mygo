@@ -252,8 +252,11 @@ type engine struct {
 	layers  []*layer
 	restack bool
 	timers  []*timer
-	// tips shows tooltips, once an element has one (tooltip.go).
-	tips tipper
+	// tips shows tooltips, once an element has one (tooltip.go), and
+	// cards opens preview cards, once an element has one
+	// (previewcard.go): both hear the hover move.
+	tips  tipper
+	cards hoverer
 	// fmts are the regional formats of the controls showing dates and
 	// times, once one shows (formats.go), which localeChanged tells of a
 	// change of the language or the formats.

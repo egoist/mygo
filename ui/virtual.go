@@ -103,9 +103,9 @@ type virtual[T any, K comparable] struct {
 	id nodeID
 	// owner is the component's, which the rows' owners are made under.
 	owner *reactive.Owner
-	// strayed is set once a child besides the rows was found in the
-	// flow, which it logged.
-	strayed bool
+	// wasEmpty is whether it had no rows as the children given it
+	// besides them were last laid out (arrangeListExtras).
+	wasEmpty bool
 
 	// n is how many rows there are, at returns the item of one and keyOf
 	// its key; same reports whether two items show the same, nil when the
@@ -610,13 +610,11 @@ func (v *virtual[T, K]) isRow(c nodeID) bool {
 	return r != nil && r.node == c
 }
 
-// stray reports, the first time only, that the list holds a child in the
-// flow besides its rows.
-func (v *virtual[T, K]) stray() bool {
-	first := !v.strayed
-	v.strayed = true
-	return first
-}
+// empty reports whether the list has no rows to show.
+func (v *virtual[T, K]) empty() bool { return v.n == 0 && len(v.rows) == 0 }
+
+func (v *virtual[T, K]) laidEmpty() bool       { return v.wasEmpty }
+func (v *virtual[T, K]) setLaidEmpty(was bool) { v.wasEmpty = was }
 
 // drop takes a row away, and disposes what it made.
 func (v *virtual[T, K]) drop(r *vrow[T, K]) {

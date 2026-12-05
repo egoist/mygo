@@ -161,9 +161,10 @@ func (t *TokenFieldElement) Label(s string) *TokenFieldElement {
 	return t
 }
 
-// Placeholder shows s in the input while it is empty.
-func (t *TokenFieldElement) Placeholder(s string) *TokenFieldElement {
-	t.input.Placeholder(s)
+// Placeholder shows v in the input while it is empty, following it as
+// TextInputElement.Placeholder does.
+func (t *TokenFieldElement) Placeholder[V StringValue](v V) *TokenFieldElement {
+	t.input.Placeholder(v)
 	return t
 }
 

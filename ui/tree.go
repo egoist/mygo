@@ -19,7 +19,10 @@ type treeEntry[T any] struct {
 
 // The look of trees.
 var (
-	treeRowStyle   = &lazyStyle{make: func() style.Attr { return style.Of(listRowStyle.get(), style.Gap(4), style.Padding(4, 8)) }}
+	treeRowBase = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Radius(5))
+	}}
+	treeRowStyle   = &lazyStyle{make: func() style.Attr { return style.Of(treeRowBase.get(), style.Gap(4), style.Padding(4, 8)) }}
 	treeArrowStyle = &lazyStyle{make: func() style.Attr { return style.Of(style.Width(16), style.Height(16), style.NoShrink(true)) }}
 )
 
@@ -453,7 +456,7 @@ func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
 	// The rows of a tree with a Prefix of its own, without a gap after
 	// it: With leaves a Gap of 0 unset.
-	t.setRowStyle(style.Of(listRowStyle.get(), style.Gap(0), style.Padding(0, 6, 0, 0)))
+	t.setRowStyle(style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0)))
 	return t
 }
 

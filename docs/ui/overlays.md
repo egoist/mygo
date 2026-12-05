@@ -3,7 +3,7 @@
 Overlays render in layers above the window's content:
 [`ui.Dialog`](dialog.md) over a dimmed backdrop,
 [`ui.AlertDialog`](alert-dialog.md), [`ui.Popover`](popover.md) anchored
-beside an element, [`ui.Select`](select.md) and
+beside an element, [`ui.PreviewCard`](preview-card.md), [`ui.Select`](select.md) and
 [`ui.Combobox`](combobox.md) popups, menus drawn in the window
 (`PopoverMenu`, `PopoverMenuButton`, or `c.SetMenuPresentation(ui.PopoverMenus)`),
 [`Element.Tooltip`](tooltip.md), and [`Context.Toast`](toast.md).
@@ -211,6 +211,9 @@ look, with their behavior and what assistive technology reads:
 - `ui.ComboboxBase(text)`: a text input and its popup of options, the
   input keeping the focus (see [combobox](combobox.md#headless)).
 - `ui.TooltipBase(anchor, text, fn)`: a tooltip whose tip `fn` makes.
+- `ui.PreviewCardBase(trigger, fn, options...)`: a preview card's panel,
+  which `fn` styles and fills (see
+  [preview card](preview-card.md#without-a-look)).
 - `ui.ToastViewportBase(viewport, toast)`: the toasts of `c.AddToast` in
   a viewport and toasts of your own (see [toast](toast.md#custom-toasts)).
 

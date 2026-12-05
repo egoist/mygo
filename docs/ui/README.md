@@ -201,6 +201,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
   a number, as in design tools.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
+- [One-time code input](one-time-code-input.md): a code of a box a
+  character, as a sign-in's verification code.
 - [Search field](search-field.md): a field for searching, which Escape
   clears.
 - [Combobox](combobox.md): a field choosing one of a list, which typing
@@ -280,6 +282,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Alert dialog](alert-dialog.md): a question about something important,
   with buttons.
 - [Popover](popover.md): a panel below an element.
+- [Preview card](preview-card.md): a preview of what a link or a mention
+  points to, shown as the pointer rests on it.
 - [Tooltip](tooltip.md): a tip shown as the pointer rests on an element, or
   the keyboard focus comes to it.
 - [Toast](toast.md): a short message near the bottom of the window, with an

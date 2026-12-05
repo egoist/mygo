@@ -97,6 +97,16 @@ func (g *gallery) controls() {
 		})
 		ui.Text("Click a field and press a key with a modifier. Escape stops, Backspace clears; the menus' shortcuts are refused.").Style(muted)
 	})
+	card("Verification code", func() {
+		code := ui.NewSignal("")
+		ui.OneTimeCodeInput(code).Label("Verification code")
+		ui.Text(func() string {
+			if c := code.Get(); len(c) == 6 {
+				return "Code " + c + " entered."
+			}
+			return "Type or paste the code: Backspace deletes, the arrows move between the boxes."
+		}).Style(muted)
+	})
 	card("Drag and drop", func() {
 		tasks := []galleryTask{{"Write the docs", ui.NewSignal(false)}, {"Fix the layout", ui.NewSignal(false)},
 			{"Ship it", ui.NewSignal(false)}, {"Plan the release", ui.NewSignal(true)}}

@@ -25,12 +25,12 @@ type Set[K comparable] = reactive.Set[K]
 // NewSet returns a set holding keys.
 func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
 
-// The look of lists' rows, under the app's RowStyle.
+// The look of lists' rows, under the app's RowStyle. As before 1.0, a
+// list is not padded, and a row is a plain box stacking what the row
+// function makes, as wide as the list, rounded as it shows chosen.
 var (
-	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(4)) }}
-	listRowStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(4, 8), style.Radius(5))
-	}}
+	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1)) }}
+	listRowStyle = &lazyStyle{make: func() style.Attr { return style.Radius(6) }}
 	// Chosen in a collection without the focus, and with it.
 	chosenDim   = &lazyStyle{make: func() style.Attr { return style.Background(style.Palette.SurfacePressed) }}
 	chosenFocus = &lazyStyle{make: func() style.Attr {
@@ -308,12 +308,23 @@ func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
 	l.v.rowStyle = l.styles[0]
 }
 
+// takesPresses reports whether the list's rows do something with a press:
+// choose (which editing a chosen row's text needs too), activate or drag.
+// Otherwise, as before 1.0, they take none, and it goes to what is around
+// them, as the list's own OnPointer.
+func (l *ListElement[T, K]) takesPresses() bool {
+	return l.ch.sel != nil || l.ch.set != nil || l.ch.activate != nil || l.drag != nil ||
+		l.reorder != nil || l.out != nil
+}
+
 // mountRow gives a row being made what makes it a row of the list: its
 // handlers and whether it is chosen.
 func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e := l.c.e
 	id := r.node
-	e.n(id).flags |= flagClickable
+	if l.takesPresses() {
+		e.n(id).flags |= flagClickable
+	}
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
 		// The items may have changed since the rows were placed: the row
