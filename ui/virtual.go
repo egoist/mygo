@@ -103,6 +103,9 @@ type virtual[T any, K comparable] struct {
 	id nodeID
 	// owner is the component's, which the rows' owners are made under.
 	owner *reactive.Owner
+	// strayed is set once a child besides the rows was found in the
+	// flow, which it logged.
+	strayed bool
 
 	// n is how many rows there are, at returns the item of one and keyOf
 	// its key; same reports whether two items show the same, nil when the
@@ -590,6 +593,29 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	e.mark(id, e.n(id).dirty)
 	v.rows[k] = r
 	return r
+}
+
+// isRow reports whether c is one of the rows the list made, rather than
+// a child given it besides.
+func (v *virtual[T, K]) isRow(c nodeID) bool {
+	x := v.e.ext[c]
+	if x == nil {
+		return false
+	}
+	k, ok := x.key.(K)
+	if !ok {
+		return false
+	}
+	r := v.rows[k]
+	return r != nil && r.node == c
+}
+
+// stray reports, the first time only, that the list holds a child in the
+// flow besides its rows.
+func (v *virtual[T, K]) stray() bool {
+	first := !v.strayed
+	v.strayed = true
+	return first
 }
 
 // drop takes a row away, and disposes what it made.

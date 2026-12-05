@@ -197,6 +197,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Text-input primitives](text-input-client.md): text an element of your
   own edits, with the system's input methods and the Edit menu.
 - [Number input](number-input.md): a number in a range, typed or stepped.
+- [Scrub area](scrub-area.md): a label the pointer drags across to change
+  a number, as in design tools.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
 - [Search field](search-field.md): a field for searching, which Escape

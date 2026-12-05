@@ -27,6 +27,7 @@ var (
 	field320   = s.Width(320)
 	fruitChips = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6), s.Justify(s.Center), s.Width(320))
 	notesArea  = s.Of(s.Width(320), s.MaxHeight(96))
+	scrubLabel = s.Of(s.Width(16), s.TextAlign(s.Center), s.TextColor(s.Palette.TextMuted))
 )
 
 func init() {
@@ -63,6 +64,29 @@ func init() {
 		})
 		status(func() string {
 			return fmt.Sprintf("%d copies at %d%% opacity", int(copies.Get()), int(math.Round(opacity.Get()*100)))
+		})
+	})
+
+	// Dragging the labels across changes the numbers beside them: Shift
+	// by ten steps, Alt finer.
+	demo("scrub-area", func() {
+		width, height, scrubbing := ui.NewSignal(320.0), ui.NewSignal(240.0), ui.NewSignal(false)
+		ui.Row().Style(s.Gap(16)).Children(func() {
+			for _, d := range []struct {
+				label, name string
+				v           *ui.Signal[float64]
+			}{{"W", "Width", width}, {"H", "Height", height}} {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(d.label).Style(scrubLabel).Scrub(d.v, 0, 4000, 1, ui.ScrubOptions{Scrubbing: scrubbing})
+					ui.NumberInput(d.v, 0, 4000, 1).Label(d.name).Style(s.Width(140))
+				})
+			}
+		})
+		status(func() string {
+			if scrubbing.Get() {
+				return fmt.Sprintf("Scrubbing: %.0f × %.0f", width.Get(), height.Get())
+			}
+			return fmt.Sprintf("%.0f × %.0f. Drag W or H sideways; Shift moves by ten", width.Get(), height.Get())
 		})
 	})
 

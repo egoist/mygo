@@ -694,11 +694,22 @@ func (t *Tester) RightClickAt(p Point) {
 	t.Frame()
 }
 
-// Focused reports whether the element labeled or showing s, or the one
-// around it that takes the focus, has the keyboard focus.
+// Focused reports whether an element labeled or showing s, or the one
+// around it that takes the focus, has the keyboard focus: any of those
+// so named, as a form's row whose label names its field the same.
 func (t *Tester) Focused(s string) bool {
-	id := t.find(s)
-	if id != 0 && t.e.n(id).kind == kindRun {
+	focused := false
+	t.walkLabeled(s, func(id nodeID) bool {
+		focused = t.holdsFocus(id)
+		return focused
+	})
+	return focused
+}
+
+// holdsFocus reports whether id, or the one around it that takes the
+// focus, has the keyboard focus.
+func (t *Tester) holdsFocus(id nodeID) bool {
+	if t.e.n(id).kind == kindRun {
 		// A link of a RichText: its paragraph has the focus, on it.
 		p := t.e.paraOf(t.e.n(id).parent)
 		if p == 0 || p != t.e.focused {
