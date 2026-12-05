@@ -141,6 +141,10 @@ type textEdit struct {
 	// asked; geo counts the changes of their places.
 	lines *Signal[TextLines]
 	geo   uint64
+	// tr are the TextRanges, nil until given; rangeStyle styles them,
+	// set with them, so that apps without ranges link none of it.
+	tr         *textRanges
+	rangeStyle func(ed *textEdit, start, end int, paint bool) (string, *rangePaint)
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -481,14 +485,25 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 		s = strings.Repeat("•", utf8.RuneCountInString(s))
 	}
 	p := ed.params(s)
-	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style {
+	if ed.rangeStyle != nil {
+		// The weights and padding of the TextRanges.
+		a, b := ed.edges(k)
+		p.Spans, _ = ed.rangeSpans(a, b, false)
+	}
+	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style && pa.l.Params.Spans == p.Spans && p.Spans == "" {
 		// The same text in the same font: only its lines break again.
 		pa.l = ed.e.text.LayoutFrom(pa.l, p)
 	} else {
 		if pa.l == nil {
 			ed.laid++
 		}
-		pa.l = ed.e.text.Layout(p)
+		if p.Spans != "" {
+			// Its own, as its carets take the ranges' padding.
+			pa.l = ed.e.text.Shape(p)
+			pa.l.EnablePaddedCarets()
+		} else {
+			pa.l = ed.e.text.Layout(p)
+		}
 	}
 	ed.e.stats.Shaped++
 	ed.geo++

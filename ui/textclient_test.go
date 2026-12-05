@@ -664,7 +664,7 @@ func TestTextLayoutVisualCaret(t *testing.T) {
 		}
 	}
 	ranges := l.SelectionRanges(TextCaretPosition{Index: 8}, p)
-	if len(ranges) != 2 || ranges[0] != (TextRange{Start: 6, End: 8}) || ranges[1] != (TextRange{Start: 9, End: 10}) {
+	if len(ranges) != 2 || ranges[0] != (RuneRange{Start: 6, End: 8}) || ranges[1] != (RuneRange{Start: 9, End: 10}) {
 		t.Fatal("visual ranges", ranges)
 	}
 	_, y, h := l.CaretAt(TextCaretPosition{Index: 6, Affinity: TextUpstream})

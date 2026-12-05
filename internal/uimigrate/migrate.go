@@ -958,15 +958,13 @@ var methodHints = map[string]string{
 	"Spring":               "animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Value":                "",
 	"Basis":                "Basis is gone: set Width (in a row) or Height (in a column), with Grow",
-	"Translate":            "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
-	"Rotate":               "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
-	"Scale":                "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
-	"AnimatePose":          "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
+	"Translate":            "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
+	"Rotate":               "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
+	"Scale":                "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
+	"AnimatePose":          "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
 	"Transition":           "transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0",
 	"HandleInput":          "HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch",
 	"KeepFocus":            "KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)",
-	"TextRanges":           "TextRanges is gone: an editable text with styled runs is ui/richtext's editor, or ui/editor's highlighting for code",
-	"TrackLines":           "TrackLines is gone: ui/editor's View has line numbers and gutters",
 	"MeasureText":          "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw) and read its Width and Height",
 	"TextLine":             "TextLine is gone: paint the layout with p.TextColored(l, x, y, color, colorAt)",
 	"AnimateWith":          "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.NewAnimated) or animate the element's style with ui.Animate(…) (see docs/ui/migration.md#animation)",
@@ -985,7 +983,7 @@ var methodHints = map[string]string{
 	"Skew":                 "transforms are attributes in 1.0 (s.Skew(x, y)), animated with ui.Animate(…)",
 	"Perspective":          "3D transforms are attributes in 1.0 (s.Perspective)",
 	"TransformOrigin":      "a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)",
-	"Transform":            "an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…})); painting takes a ui.Matrix (p.Transform)",
+	"Transform":            "an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)",
 	"BackfaceHidden":       "BackfaceHidden is an attribute now: s.BackfaceHidden(true)",
 	"ClipInset":            "ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})",
 	"ClipInsetPercent":     "ClipInset is an attribute now: s.ClipInset(s.Inset{…, Percent: true})",
@@ -1703,6 +1701,14 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 		if !chained && len(call.Args) == 0 {
 			m.todo(call, "."+name+"() returns a ui.Reader[bool] in 1.0: read it with Get in a binding")
 		}
+	case "TextRanges":
+		if len(call.Args) != 1 || !isFuncLit(call.Args[0]) {
+			m.todo(call, ".TextRanges takes one list in 1.0 ([]ui.TextRange{…}), or a function, signal or memo giving it, which it follows: given a function of the text, the ranges follow what is typed")
+		}
+	case "TrackLines":
+		if len(call.Args) == 1 {
+			m.todo(call, ".TrackLines() returns a ui.Reader[ui.TextLines] in 1.0: read it with Get in a Draw, and repaint as it changes (ui.Effect(func() { lines.Get(); gutter.Repaint() }))")
+		}
 	case "ScrollIntoView":
 		if len(call.Args) == 0 {
 			m.todo(call, ".ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing")
@@ -1769,6 +1775,8 @@ func (m *migration) flowIn(n ast.Node) {
 }
 
 func isIf(n ast.Node) bool { _, ok := n.(*ast.IfStmt); return ok }
+
+func isFuncLit(n ast.Node) bool { _, ok := n.(*ast.FuncLit); return ok }
 
 // makesElements reports whether n calls ui's functions outside the
 // handlers it holds.

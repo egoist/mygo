@@ -226,13 +226,11 @@ func appView() {
 | `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`，或 `ev.Button == 1` 的 `.OnPointer` |
 | `ui.Local`、`ui.Handle`、`OnUnmount` | 组件中的 `ui.NewSignal`、带 `.Ref(&el)` 的 `ui.Element`、`ui.OnCleanup` |
 | `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`：`toast` 得到每条提示的 `ToastParts`；用 `c.AddToast` 添加提示 |
-| `TextInput(…).TextRanges(…)`（文本输入中带样式的片段） | [`ui/richtext`](rich-text-editor.md) 的编辑器，或代码用 [`ui/editor`](code-editor.md) 的高亮 |
-| `TextArea(…).TrackLines(&lines)`、`ui.TextLines` | `lines := area.TrackLines()`，一个 `ui.Reader[ui.TextLines]`，有同样的 `Count`、`Top`、`Height`、`At` 和 `Rows`，以及文本框的 `Origin` 和 `ScrollY`；在 `Draw` 中读取它，并在它变化时重绘（`ui.Effect(func() { lines.Get(); gutter.Repaint() })`） |
 | `p.MeasureText(width, spans…)`、`c.MeasureText` | `ui.ShapeText(s, style, width)`（在 `Draw` 中用 `p.ShapeText`），以及排版结果的 `Width` 和 `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `s.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
 
-下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
+下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；文本输入和文本区域的 `TextRanges` 接收列表 `.TextRanges([]ui.TextRange{r1, r2})`，或给出它的函数、信号或 memo，并随文本变化而跟随；文本区域的 `TrackLines()` 返回 `ui.Reader[ui.TextLines]`，有同样的 `Count`、`Top`、`Height`、`At` 和 `Rows`，以及文本框的 `Origin` 和 `ScrollY`：在 `Draw` 中读取它，并在它变化时重绘（`ui.Effect(func() { lines.Get(); gutter.Repaint() })`）；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
 
 ## 按领域的变化
 

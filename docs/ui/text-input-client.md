@@ -161,7 +161,7 @@ differ at a bidirectional boundary or a wrapped line. A layout's
 `CaretAt` paints that edge, `PositionAt` keeps it when hit-testing, and
 `MoveCaret(position, direction)` moves one grapheme left (negative) or
 right (positive) as the text shows. `SelectionRanges(anchor, caret)`
-maps a visual selection to `ui.TextRange`s, which can have gaps in
+maps a visual selection to `ui.RuneRange`s, which can have gaps in
 mixed-direction text:
 
 ```go

@@ -260,6 +260,11 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			pl := ed.layoutOf(k)
 			pa, pb := ed.edges(k)
 			y := oy + py
+			_, rp := ed.rangeSpans(pa, pb, true)
+			if rp != nil {
+				// The ranges' boxes, under the selection.
+				rp.boxes(p, pl, ox, y)
+			}
 			if selected && a != b && b >= pa && a <= pb {
 				// Each run selected, apart in the text's order as the
 				// arrows may select them in text of both directions.
@@ -273,7 +278,12 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 					}
 				}
 			}
-			p.Text(pl, ox, y, color)
+			if rp != nil {
+				// The ranges' colors over the text's.
+				p.TextColored(pl, ox, y, color, rp.color)
+			} else {
+				p.Text(pl, ox, y, color)
+			}
 			if k == cp {
 				at := ed.caret - pa
 				for _, s := range pl.Selection(at, at+utf8.RuneCountInString(ed.composing)) {

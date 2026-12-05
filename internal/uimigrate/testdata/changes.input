@@ -49,6 +49,10 @@ func (a *app) view(c *ui.Context) {
 		a.save()
 	}
 	ui.TextInput(c, nil).Focus().Placeholder("Name")
+	ui.TextInput(c, nil).TextRanges(ui.TextRange{Start: 0, End: 3, Weight: 700})
+	var lines ui.TextLines
+	ui.TextArea(c, nil).TrackLines(&lines)
+	ui.Box(c).Translate(10, 0).Rotate(45)
 	if ui.Text(c, "long").Truncated() {
 		a.save()
 	}

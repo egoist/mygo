@@ -61,6 +61,39 @@ caret's: the heights of the others are estimated until they show, so a
 text of many thousands of paragraphs opens, scrolls and takes keys as
 fast as a short one.
 
+## Styled runs
+
+`TextRanges(v)` styles runs of a field's text, as a message field shows
+the mentions in what is typed: each `ui.TextRange` gives runes `Start`
+up to `End` a `Color`, a `Weight`, and a box: a `Background` with
+`Radius`, a border (`BorderWidth`, `BorderColor`) and `PaddingX`, room
+before its first rune and after its last that carets, selections and
+clicks go by. It takes a list, or a function, signal or memo giving one,
+which it follows as the text changes:
+
+```go
+draft := ui.NewSignal("")
+ui.TextInput(draft).TextRanges(func() []ui.TextRange {
+	var out []ui.TextRange
+	for _, m := range mentions(draft.Get()) {
+		out = append(out, ui.TextRange{Start: m.Start, End: m.End,
+			Color: s.Palette.Accent, Background: s.Palette.Selection, Radius: 4, PaddingX: 2})
+	}
+	return out
+})
+```
+
+Ranges count runes and may overlap and nest, as the attributes of an
+attributed string: each of `Color` and `Weight` is that of the last
+range given that sets it, and the box that of the last range with a
+fill, border or padding. A range draws its box as one whatever other
+ranges color its runes, and breaks it where its line wraps or, in a
+`TextArea`, where a newline ends its paragraph, padded and rounded only
+at its ends, as CSS's `box-decoration-break: slice`. Calls add up, the
+ranges of each given after those of the calls before. A password shows
+none, and an input method's composition shows unstyled at the caret, or
+inside the box of a range around it.
+
 ## Painting beside the lines
 
 `TrackLines()` returns a `ui.Reader[ui.TextLines]` of where a

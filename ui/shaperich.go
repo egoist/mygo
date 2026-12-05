@@ -29,8 +29,8 @@ const (
 // selection from one to another holds, apart in mixed-direction text.
 type TextCaretPosition = text.CaretPosition
 
-// TextRange is a range of runes of a layout, from Start to End.
-type TextRange = text.Range
+// RuneRange is a range of runes of a layout, from Start to End.
+type RuneRange = text.Range
 
 // TextShape is how ShapeRichTextWith lays text out.
 type TextShape struct {

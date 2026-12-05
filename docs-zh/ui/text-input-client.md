@@ -93,7 +93,7 @@ layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 
 ## 混合方向文本中的光标
 
-做视觉导航时，保留一个 `ui.TextCaretPosition`（`Index`，以 rune 计，以及 `Affinity`）。`ui.TextDownstream` 把光标显示在其后文本的边缘，`ui.TextUpstream` 显示在其前文本的边缘：在双向文本的边界或换行处两者不同。排版的 `CaretAt` 绘制该边缘，`PositionAt` 在命中测试时保留它，`MoveCaret(position, direction)` 按文本的显示向左（负数）或向右（正数）移动一个字素。`SelectionRanges(anchor, caret)` 把视觉上的选择映射为 `ui.TextRange`，在混合方向文本中它们之间可能有空隙：
+做视觉导航时，保留一个 `ui.TextCaretPosition`（`Index`，以 rune 计，以及 `Affinity`）。`ui.TextDownstream` 把光标显示在其后文本的边缘，`ui.TextUpstream` 显示在其前文本的边缘：在双向文本的边界或换行处两者不同。排版的 `CaretAt` 绘制该边缘，`PositionAt` 在命中测试时保留它，`MoveCaret(position, direction)` 按文本的显示向左（负数）或向右（正数）移动一个字素。`SelectionRanges(anchor, caret)` 把视觉上的选择映射为 `ui.RuneRange`，在混合方向文本中它们之间可能有空隙：
 
 ```go
 caret = layout.MoveCaret(caret, 1)

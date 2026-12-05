@@ -410,8 +410,6 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 | `el.RightClicked()` | `.ContextMenu(func(m *ui.Menu) { … })`, or `.OnPointer` with `ev.Button == 1` |
 | `ui.Local`, `ui.Handle`, `OnUnmount` | `ui.NewSignal` in the component, `ui.Element` with `.Ref(&el)`, `ui.OnCleanup` |
 | `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`: `toast` gets each toast's `ToastParts`; add toasts with `c.AddToast` |
-| `TextInput(…).TextRanges(…)` (styled runs in a text input) | [`ui/richtext`](rich-text-editor.md)'s editor, or [`ui/editor`](code-editor.md)'s highlighting for code |
-| `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | `lines := area.TrackLines()`, a `ui.Reader[ui.TextLines]` with the same `Count`, `Top`, `Height`, `At` and `Rows`, and the area's `Origin` and `ScrollY`; read it in a `Draw` and repaint as it changes (`ui.Effect(func() { lines.Get(); gutter.Repaint() })`) |
 | `p.MeasureText(width, spans…)`, `c.MeasureText` | `ui.ShapeText(s, style, width)` (`p.ShapeText` in a `Draw`) and the layout's `Width` and `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `s.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
@@ -419,7 +417,14 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 These stay, in 1.0's shapes:
 `TruncateMiddle`, `TruncateStart` and `PreserveSpaces` are methods of
 `ui.Element`; `MaxLength` and `OnPaste` of text inputs and areas, with
-`Keyboard`, `ReturnKey` and `Autofill` on areas too; `PlaceholderColor`
+`Keyboard`, `ReturnKey` and `Autofill` on areas too; `TextRanges` of
+text inputs and areas takes a list, `.TextRanges([]ui.TextRange{r1,
+r2})`, or a function, signal or memo giving it, which it follows as the
+text changes; a text area's `TrackLines()` returns a
+`ui.Reader[ui.TextLines]`, with the same `Count`, `Top`, `Height`, `At`
+and `Rows` and the area's `Origin` and `ScrollY`: read it in a `Draw`
+and repaint as it changes (`ui.Effect(func() { lines.Get();
+gutter.Repaint() })`); `PlaceholderColor`
 and `CaretWidth` are style attributes; `CheckboxState`,
 `SelectBaseOpen` (with a `*ui.Signal[bool]`), `TextInputBufferBase`,
 `TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
