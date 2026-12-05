@@ -3756,7 +3756,21 @@ closed window is retained.
   `node.base` holds a widget's base style, `node.style` merges the app's
   `Style` over it, and `node.rstyle` caches the resolved style with active
   interaction states (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`)
-  merged in `styleTable.resolved`. When a style or state changes, `restyle`
+  merged in `styleTable.resolved`. The table tells styles apart by their
+  bytes, not field by field: `styleLayout` (made from `Style`'s type with
+  reflect, once) knows where its padding is, which `canon` zeroes, and its
+  strings, which compare and hash by their text; `Style.hash` folds the
+  words into eight lanes. Pointers (states' styles, gradients, `Shadows`)
+  compare by address, as `==` does. Styles `==` takes as equal but whose
+  bytes differ (+0 and −0, which is all) take two ids and diff to nothing.
+  Applying a style mostly skips even that: `recent` holds the last four
+  ids interned, which a style the same to the byte finds with one memory
+  compare, and `pairs` caches by their two ids the merges of layers
+  (`styleTable.merged`), the compositions of base and app styles
+  (`engine.composeStyle`, cleared when the theme's spacing changes) and
+  `styleDiff`'s results, so that a thousand rows given one style, or the
+  same binding's value, repeat none of the work. Sweeps clear both. When a
+  style or state changes, `restyle`
   diffs the old and new resolved styles (`styleDiff`) and marks only the
   required dirty bits: color/background/radius/shadow/opacity/pose changes
   mark `dirtyPaint` (updating cached text colors in place via `recolor`
