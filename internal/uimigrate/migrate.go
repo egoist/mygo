@@ -993,7 +993,6 @@ var methodHints = map[string]string{
 	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a ui.Gradient (ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: ui.LinearGradient{…}}) in 1.0",
-	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
 	"Mixed":                "Mixed is .AccessMixed(v); a check box of three states is ui.CheckboxState(sig, label) with ui.CheckMixed",
 	"IsDisabled":           "IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled",
 	"Shortcut":             "an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",

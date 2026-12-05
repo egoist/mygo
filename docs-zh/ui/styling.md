@@ -154,6 +154,14 @@ var swatch = s.Of(
 
 `FocusWithin` 在元素或其内部任何元素拥有焦点时生效，如同 CSS 的 `:focus-within`，无论焦点来自点击还是 Tab：例如输入框正在输入时点亮的字段边框。
 
+`Checked` 在元素被选中（`.Checked(v)`）时生效，本身没有外观。`.Selected(v)` 选中元素，并给它主题中表示选择的外观：强调色（窗口未以活动状态绘制时变淡），文字使用强调色上的文字颜色。你自己的 `Checked` 样式绘制在它之上：
+
+```go
+ui.Row().Selected(func() bool { return current.Get() == id }).Children(func() {
+	ui.Text(name)
+})
+```
+
 ### 分组状态
 
 要根据外层元素的状态来设置内层元素的样式，用 `Element.Group()` 把外层元素设为分组，再给内层元素设 `s.GroupHover`、`s.GroupPressed` 或 `s.GroupFocusWithin`，如同 Tailwind 的 `group` 和 `group-hover:`。例如，行被悬停或键盘焦点在行内时才显示的操作按钮：

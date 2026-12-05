@@ -1408,6 +1408,28 @@ func (el Element) Checked[V BoolValue](v V) Element {
 	return el
 }
 
+// Selected shows the element as chosen among its siblings while v is
+// true, as a row of a list: in the accent color, faded in a window not
+// drawn as active. It tells assistive technology so as Checked does. The
+// look is the element's own, under its style: a Checked style the app
+// gives draws over it.
+//
+//	ui.Row().Selected(func() bool { return current.Get() == id })
+func (el Element) Selected[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		n := e.n(id)
+		n.base = e.styles.over(n.base, selectedLook.get())
+		e.setStyle(id, e.composeStyle(id))
+	}
+	return el.Checked(v)
+}
+
+// selectedLook is the look of Selected: the accent while checked.
+var selectedLook = &lazyStyle{make: func() style.Attr {
+	return style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+}}
+
 // OnClick runs fn when the element is clicked, or activated from the
 // keyboard or by assistive technology. It runs between frames, with the
 // changes it makes applied together.

@@ -230,7 +230,7 @@ var uiMethods = set(
 	"RowLabel", "RowStyle", "RowWidth", "ScrollBy", "ScrollIntoView", "ScrollSnap",
 	"ScrollTo", "ScrollToEnd", "ScrollWith", "ScrollX", "ScrollbarAxes", "ScrollbarInsets",
 	"ScrollbarStyle", "Scrollbars", "Scrub", "Search", "Second", "Select", "SelectColumns",
-	"SelectMany", "Selectable", "SelectedColumns", "SelectedTexts", "Selecting",
+	"SelectMany", "Selectable", "Selected", "SelectedColumns", "SelectedTexts", "Selecting",
 	"SelectionColor", "SelectionTextColor", "SetChanged", "SetTextSelection", "Shown",
 	"Size", "Sort", "SortBy", "Step", "Style", "TabStop", "TextClient", "TextInputClient",
 	"TextRanges", "TextSelection", "Tooltip", "TooltipTruncated", "TrackLines",

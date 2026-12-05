@@ -253,6 +253,18 @@ var swatch = s.Of(
 focus, as CSS's `:focus-within`, whether a click or Tab gave it: a
 field's frame lit while its input is typed in.
 
+`Checked` applies while the element is checked (`.Checked(v)`), with no
+look of its own. `.Selected(v)` checks the element and gives it the
+theme's look of a choice: the accent, faded in a window not drawn as
+active, with the accent's text color. A `Checked` style of yours draws
+over it:
+
+```go
+ui.Row().Selected(func() bool { return current.Get() == id }).Children(func() {
+	ui.Text(name)
+})
+```
+
 ### Group states
 
 To style an element by the state of an element around it, make the
