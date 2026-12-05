@@ -189,7 +189,9 @@ of a ring, as a border, turns the ring off and gives its style a
 
 A disabled element fades to its style's `Disabled` opacity;
 `DimDisabled(false)` keeps it opaque, for a widget that shows it is
-disabled with a look of its own.
+disabled with a look of its own: its drawing reads `p.Disabled()`, true
+while it, or an element it is inside, is disabled, and paints again as
+that changes.
 
 ## Headless bases
 

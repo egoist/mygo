@@ -1003,7 +1003,7 @@ var methodHints = map[string]string{
 	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with s.MinHeight and s.MaxHeight",
 	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
 	"Mixed":                "Mixed is gone: ui.CheckboxState(sig, label) with ui.CheckMixed",
-	"IsDisabled":           "IsDisabled is gone: read the signal you give .Disabled",
+	"IsDisabled":           "IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled",
 	"Shortcut":             "an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
 	"Clicks":               "Clicks is gone: read Clicks of .OnPointer's ui.PointerEvent",
 	"ClickModifiers":       "ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with",

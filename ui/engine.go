@@ -200,6 +200,9 @@ type engine struct {
 	// while clicking: what Modifiers returns then.
 	clickMods Modifiers
 	clicking  bool
+	// readsDisabled: a Painter read Disabled, which an element's Disabled
+	// paints again in what is inside it.
+	readsDisabled bool
 	// countAt is what the last press pressed, noCount for none (a scroll
 	// bar's) and 0 before the first, countBase the system's count of
 	// clicks before its first, and pressClicks the count of the last
@@ -1280,6 +1283,7 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 				n.flags &^= flagDisabled
 			}
 			e.setState(id, stateDisabled, on)
+			e.disabledRead(id)
 			// What it draws may read it, and what reads the frames, as a
 			// selection holding its text, looks again; a run's paragraph
 			// takes clicks on its words, or not.

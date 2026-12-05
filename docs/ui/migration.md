@@ -680,7 +680,7 @@ t.List.Children(func() {
 | `el.Query(&q)` on a token field | `Query(sig)`, a method of `*ui.TokenFieldElement` |
 | `el.Browse()` on a calendar | a method of `*ui.CalendarElement` |
 | `el.Mixed()` on a check box | `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
-| `el.IsDisabled()` | gone: read your signal |
+| `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
 | `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
