@@ -99,6 +99,21 @@ func init() {
 		status(func() string { return "Price " + price.Get() + ", " + discount.Get() + "% off" })
 	})
 
+	demo("shortcut-recorder", func() {
+		launcher := ui.NewSignal(ui.KeyShortcut{Mods: ui.Alt, Key: ui.KeySpace})
+		screenshot := ui.NewSignal(ui.KeyShortcut{})
+		ui.Form(func() {
+			ui.Field("Show launcher", func() { ui.ShortcutRecorder(launcher).Label("Show launcher").Style(s.Width(180)) })
+			ui.Field("Screenshot", func() { ui.ShortcutRecorder(screenshot).Label("Screenshot").Style(s.Width(180)) })
+		})
+		status(func() string {
+			if k := launcher.Get(); !k.IsZero() {
+				return "Show launcher: " + k.String()
+			}
+			return "Click a field and press a shortcut"
+		})
+	})
+
 	demo("one-time-code-input", func() {
 		code := ui.NewSignal("")
 		wrong := func() bool { c := code.Get(); return len(c) == 6 && c != "123456" }

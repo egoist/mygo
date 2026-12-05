@@ -27,11 +27,14 @@ var typedMethods = map[string]map[string]bool{
 	"ObjectPosition":   set("Image", "Video"),
 	"OnComplete":       set("OneTimeCodeInput"),
 	"OnPaste":          set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
+	"OnRecording":      set("ShortcutRecorder"),
 	"OnSubmit":         set("Autocomplete", "Combobox", "OneTimeCodeInput", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"OnTextKey":        set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Password":         set("Autocomplete", "Combobox", "SearchField", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
-	"Placeholder":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase", "TokenField"),
+	"Placeholder":      set("Autocomplete", "Combobox", "SearchField", "ShortcutRecorder", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase", "TokenField"),
 	"Query":            set("TokenField"),
+	"Record":           set("ShortcutRecorder"),
+	"Recording":        set("ShortcutRecorder"),
 	"ReplaceText":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Reset":            set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"ReturnKey":        set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
@@ -41,6 +44,7 @@ var typedMethods = map[string]map[string]bool{
 	"TextRanges":       set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"TextSelection":    set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"TrackLines":       set("TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase"),
+	"Validate":         set("ShortcutRecorder"),
 }
 
 // partsMethods are the methods of the parts of 1.0's bases (TabsParts, MenuParts…).

@@ -31,10 +31,8 @@ type Item struct {
 
 // Shortcut is a key with modifiers, drawn as a menu draws one: Cmd and K
 // read "⌘K" on a Mac and "Ctrl+K" elsewhere. The zero value draws nothing.
-type Shortcut struct {
-	Mods ui.Modifiers
-	Key  ui.Key
-}
+// It is ui's KeyShortcut, which a ui.ShortcutRecorder records.
+type Shortcut = ui.KeyShortcut
 
 // State is a palette's state, kept by the app: whether it shows, and what
 // is typed in it. Set Open to show it; closing clears Query, so an app

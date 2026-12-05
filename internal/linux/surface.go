@@ -287,6 +287,9 @@ type surface struct {
 	// access is what assistive technology sees of the content, from the
 	// first time it asks (surface_access.go).
 	access *accessTree
+
+	// capture gives the content every key pressed first (CaptureKeys).
+	capture bool
 }
 
 func (w *window) createSurface() {
@@ -744,6 +747,14 @@ func gdkCursor(c platform.Cursor) ptr {
 	surfaceCursors[c] = cur
 	return cur
 }
+
+// CaptureKeys gives the content every key pressed in the window first:
+// the shortcuts of the app's menu items, which take keys in the capture
+// phase, before the content (installShortcuts), and Alt or F10 showing a
+// menu bar that hides, let the keys go on to it. The rest of the window's
+// keys are in the bubble phase, which a key the content took never
+// reaches.
+func (s *surface) CaptureKeys(on bool) { s.capture = on }
 
 // SetCursor shows c over the content: on the widget showing it, which
 // holds the web views too, whose pages show their own. The resize cursor

@@ -2763,6 +2763,19 @@ get (`Menu.Apply`).
 macOS gets a default menu bar (App, File, Edit, View, Window), which is what
 makes Cmd+C/V/Q work; other platforms get none unless the app sets one.
 
+A shortcut recorder of native UI (`ui.ShortcutRecorder`) takes every key
+first while it records (`platform.KeyCaptureSurface`, which only its code
+calls): macOS's surface adds a local monitor of key downs, made once, that
+sends them to the content before `sendEvent:` runs the menus' key
+equivalents; Windows' skips the app's accelerators and gives
+`DefWindowProc` no key (Alt, F10, Alt+Space); Linux's capture-phase
+shortcut controller and Alt/F10 reveal let the key go on; the web backend
+prevents the browser's defaults and its clipboard shortcuts; phones' hosts
+already give hardware keys to the content first. The recorder refuses a
+shortcut of the window's or the app's menu, which it reads as snapshots
+through `surface.Conn.Menus` (a `surface.MenuShortcuts` held as an `any`,
+so other apps link no method of it).
+
 A page's own context menu (`context_menu.go`, `Page.OnContextMenu`) goes the
 other way: while a listener is set (`WindowHandler.HandlesContextMenu`), the
 backend describes the menu the web view is about to show as a
