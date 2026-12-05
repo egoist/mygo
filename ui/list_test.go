@@ -808,3 +808,31 @@ func TestListChildrenBesidesRows(t *testing.T) {
 	tt.Frame()
 	check("empty again", true)
 }
+
+// Rows of a list that does nothing with a press take none, as before 1.0:
+// the press goes to what is around them, as the list's own OnPointer.
+// Those of a list choosing rows take it.
+func TestListRowsTakePressesWhenUsed(t *testing.T) {
+	for _, choose := range []bool{false, true} {
+		presses := 0
+		sel := NewSignal(-1)
+		tt := NewTester(func() {
+			l := List(ints(5), self, textRow).RowHeight(20)
+			if choose {
+				l.Select(sel)
+			}
+			l.OnPointer(func(ev PointerEvent) {
+				if ev.Kind == PointerPress {
+					presses++
+				}
+			})
+		}, 300, 200)
+		tt.ClickAt(Point{100, 30})
+		switch {
+		case !choose && presses != 1:
+			t.Errorf("a list choosing no rows saw %d presses on a row, want 1", presses)
+		case choose && (sel.Peek() != 1 || presses != 0):
+			t.Errorf("a list choosing rows chose %d and saw %d presses, want row 1 and none", sel.Peek(), presses)
+		}
+	}
+}
