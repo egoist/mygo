@@ -185,12 +185,12 @@ func TestStyleCostTable(t *testing.T) {
 	for _, x := range samples {
 		tb.decode(&all, x)
 	}
-	for u, unit := range sa.Units {
-		if unit.Name[0] >= 'a' && unit.Name[0] <= 'z' {
+	for u, unit := range sa.UnitNames {
+		if unit[0] >= 'a' && unit[0] <= 'z' {
 			continue // internal: set by widgets
 		}
 		if !sa.Has(all.p(), uint(u)) {
-			t.Errorf("no attribute in the cost table sets %s", unit.Name)
+			t.Errorf("no attribute in the cost table sets %s", unit)
 		}
 	}
 

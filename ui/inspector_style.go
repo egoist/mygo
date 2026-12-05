@@ -429,8 +429,8 @@ func fieldUnits(i int) []uint {
 		unitsOf = make([][]uint, len(styleFields))
 		for i := range styleFields {
 			name := styleFields[i].name
-			for u, unit := range sa.Units {
-				rest, ok := strings.CutPrefix(unit.Name, name)
+			for u, unit := range sa.UnitNames {
+				rest, ok := strings.CutPrefix(unit, name)
 				switch {
 				case !ok:
 					continue
@@ -659,7 +659,7 @@ func (in *inspector) changesAsGo() string {
 			b.WriteString(" (" + shortSource(src) + ")")
 		}
 		b.WriteByte('\n')
-		if set != (cstyle{}) {
+		if !set.equal(&cstyle{}) {
 			b.WriteString(".Style(" + styleAttrs(&set) + ")\n")
 		}
 		for _, r := range removed {

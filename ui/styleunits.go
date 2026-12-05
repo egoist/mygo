@@ -13,12 +13,26 @@ import (
 // for edges, set by side (PaddingTop), and a pose, set by part
 // (Translate, Scale). Package styleattr holds them as a table generated
 // from cstyle (internal/styleattr/units.go), which styleUnits derives
-// again as the window's first style table is made: a table out of date
-// panics there, rather than have attributes write in the wrong place.
+// again in TestStyleUnits: a table out of date fails it, rather than
+// have attributes write in the wrong place.
+
+// A namedUnit is a unit with its name (styleattr.UnitNames).
+type namedUnit struct {
+	name string
+	styleattr.Unit
+}
+
+// unit returns the unit named name at off, size bytes large, of kind k.
+func unit(name string, off, size uintptr, k styleattr.UnitKind) namedUnit {
+	if off+size > 0xffff {
+		panic("ui: cstyle's unit " + name + " lies past what styleattr.Unit holds")
+	}
+	return namedUnit{name, styleattr.Unit{Off: uint16(off), Size: uint16(size), Kind: k}}
+}
 
 // styleUnits returns the units of cstyle, in order, its mask's offset,
 // and the words of cstyle that hold pointers.
-func styleUnits() (units []styleattr.Unit, maskAt uintptr, ptrs []bool) {
+func styleUnits() (units []namedUnit, maskAt uintptr, ptrs []bool) {
 	t := reflect.TypeFor[cstyle]()
 	ptrs = make([]bool, t.Size()/8)
 	var mark func(t reflect.Type, at uintptr)
@@ -63,22 +77,24 @@ func styleUnits() (units []styleattr.Unit, maskAt uintptr, ptrs []bool) {
 	for i := range t.NumField() {
 		f := t.Field(i)
 		switch {
+		case f.Type.Size() == 0:
+			// The field that makes cstyle not comparable.
 		case f.Name == "set":
 			maskAt = f.Offset
 		case f.Type == reflect.TypeFor[style.Edges]():
 			for _, side := range [...]string{"Top", "Right", "Bottom", "Left"} {
 				sf, _ := f.Type.FieldByName(side)
-				units = append(units, styleattr.Unit{Name: f.Name + side, Off: f.Offset + sf.Offset, Size: sf.Type.Size()})
+				units = append(units, unit(f.Name+side, f.Offset+sf.Offset, sf.Type.Size(), styleattr.UnitBytes))
 			}
 			sf, _ := f.Type.FieldByName("set")
-			units = append(units, styleattr.Unit{Name: f.Name + "Flags", Off: f.Offset + sf.Offset, Size: f.Type.Size() - sf.Offset})
+			units = append(units, unit(f.Name+"Flags", f.Offset+sf.Offset, f.Type.Size()-sf.Offset, styleattr.UnitBytes))
 		case f.Type == reflect.TypeFor[style.Transform]():
 			for j := range f.Type.NumField() {
 				sf := f.Type.Field(j)
-				units = append(units, styleattr.Unit{Name: "Pose" + sf.Name, Off: f.Offset + sf.Offset, Size: sf.Type.Size()})
+				units = append(units, unit("Pose"+sf.Name, f.Offset+sf.Offset, sf.Type.Size(), styleattr.UnitBytes))
 			}
 		default:
-			units = append(units, styleattr.Unit{Name: f.Name, Off: f.Offset, Size: f.Type.Size(), Kind: kind(f)})
+			units = append(units, unit(f.Name, f.Offset, f.Type.Size(), kind(f)))
 		}
 	}
 	return units, maskAt, ptrs
@@ -93,8 +109,8 @@ func checkStyleUnits() {
 		panic("ui: internal/styleattr/units.go is out of date: go test ./ui -run TestStyleUnits -update")
 	}
 	for i, u := range units {
-		if u != styleattr.Units[i] {
-			panic("ui: internal/styleattr/units.go is out of date at " + u.Name + ": go test ./ui -run TestStyleUnits -update")
+		if u.Unit != styleattr.Units[i] || u.name != styleattr.UnitNames[i] {
+			panic("ui: internal/styleattr/units.go is out of date at " + u.name + ": go test ./ui -run TestStyleUnits -update")
 		}
 	}
 	mem := reflect.TypeFor[styleattr.Mem]()

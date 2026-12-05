@@ -226,7 +226,7 @@ func Enter(attrs ...Attr) Attr { return state(&enterOp, attrs) }
 // transition, as Enter's.
 func Exit(attrs ...Attr) Attr { return state(&exitOp, attrs) }
 
-var whenOp = sa.Op{Name: "When", Kind: sa.KindWhen}
+var whenOp = sa.Op{Name: "When", Kind: sa.KindWhen, Bind: sa.BindWhen}
 
 // When is attrs switched on while cond is true: a bool, or a function,
 // signal or memo of one, which the element follows with one binding,
@@ -279,7 +279,7 @@ func When[C BoolValue](cond C, attrs ...Attr) Attr {
 	return sa.Make(&whenOp, 0, 0, unsafe.Pointer(&sa.When{Src: src, Cond: p, Then: b}))
 }
 
-var dynamicOp = sa.Op{Name: "Dynamic", Kind: sa.KindDynamic}
+var dynamicOp = sa.Op{Name: "Dynamic", Kind: sa.KindDynamic, Bind: sa.BindDynamic}
 
 // AttrValue is what Dynamic takes: attributes, or a function, signal or
 // memo giving them.

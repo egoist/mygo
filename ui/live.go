@@ -51,8 +51,12 @@ type AnimatedPose struct {
 const srcAnimated sa.Src = 1 << 8
 
 var (
-	liveOpacityOp = sa.Op{Name: "LiveOpacity", Kind: sa.KindLive, Mount: mountOpacity}
-	livePoseOp    = sa.Op{Name: "LivePose", Kind: sa.KindLive, Mount: mountPose}
+	liveOpacityOp = sa.Op{Name: "LiveOpacity", Kind: sa.KindLive, Bind: func(h sa.Host, id, gen uint32, x style.Attr) {
+		mountOpacity(hostElement(h, id, gen), x)
+	}}
+	livePoseOp = sa.Op{Name: "LivePose", Kind: sa.KindLive, Bind: func(h sa.Host, id, gen uint32, x style.Attr) {
+		mountPose(hostElement(h, id, gen), x)
+	}}
 )
 
 // The parts of a live value an animated value sets.

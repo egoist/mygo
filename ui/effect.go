@@ -522,7 +522,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	ring := e.focused == id && e.focusVisible
 	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	if !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
-		st.look != look || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
+		!st.look.equal(&look) || st.ring != ring || st.theme != e.theme || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
 		switch img := st.img; {
 		case img == nil:
 			st.img = scene.NewCanvas(layerSide(w), layerSide(h))

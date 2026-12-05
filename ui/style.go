@@ -22,6 +22,11 @@ import (
 // TextAlign, LetterSpacing, Underline, Strikethrough) are inherited by
 // the text inside the element, as in CSS.
 type cstyle struct {
+	// The table compares styles by their bytes (equal), never with ==,
+	// which would link an equality function of every field, kilobytes,
+	// for each type holding one: none is made for a type that cannot be
+	// compared.
+	_ [0]func()
 	// Direction lays the children out side by side (Horizontal) or top to
 	// bottom (Vertical, the default); Reverse lays them out the other way,
 	// a row from its end, a column from its bottom, as CSS's row-reverse

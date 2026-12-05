@@ -3778,20 +3778,32 @@ closed window is retained.
   with `s.Of`, given to `Element.Style(attrs ...s.Attr)` in order, later
   ones winning. An `s.Attr` is four words, `styleattr.Attr{op, a, b, p}`:
   an `*Op` (its name, kind, the unit and offset it writes, and its
-  `Decode`, `Eval` or `Mount`) and its value, in the words or behind `p`.
-  Constructors tell constants apart by a nil `*V` (`switch
-  any((*V)(nil)).(type)`), which boxes nothing, so that a constant
-  attribute allocates nothing, and they name an op's `Eval` only in the
-  cases of functions, signals and memos, so that an app links an
-  attribute's reactive code only if it gives one. Kinds: a plain property
+  `Decode`, `Eval` or `Bind`) and its value, in the words or behind `p`.
+  Constructors tell constants apart by a nil `*V`: they pass
+  `any((*V)(nil))`, which boxes nothing, and the address of their value
+  to their kind's one function (`lenOf`, `colorOf`, `number`), so that a
+  constant attribute allocates nothing and each instantiation, one per
+  GC shape, is a call; they name an op's `Eval` only in the cases of
+  functions, signals and memos, after, which an instantiation for a
+  constant leaves out, so that an app links an attribute's reactive code
+  only if it gives one. Values held in the words (lengths, numbers,
+  flags, enumerations, colors) decode through `styleattr.PutWords`,
+  which writes as many bytes as the unit holds; the others have a
+  `Decode` of their own. Kinds: a plain property
   decodes into the resolved style; a bundle (`s.Of`) is decoded once,
   where it is made, into a `styleattr.Mem`, the resolved style's layout,
   or keeps its parts when some change; a state holds a bundle of
   constants; a reactive attribute, `s.When` and `s.Dynamic` each make one
-  binding in `engine.applyStyle`, writing a layer of the app's style
-  (`x.layers`, `ui/stylelayers.go`); a live one (`ui.LivePose`,
-  `ui.LiveOpacity`) mounts on the paint path, with no binding for an
-  animated value. Nesting that cannot work (a state in a state, a value
+  binding, writing a layer of the app's style (`x.layers`,
+  `ui/stylelayers.go`); a live one (`ui.LivePose`, `ui.LiveOpacity`)
+  mounts on the paint path, with no binding for an animated value.
+  `engine.applyStyle` decodes constants itself and hands the others to
+  their op's `Bind`, which for the attributes of package `style` calls a
+  method of `styleattr.Host` (`BindEval`, `BindWhen`, `BindDynamic`,
+  implemented by `ui.styleHost`, the window's `Context`): the linker
+  keeps a method only where a call of it is, so an app links the
+  binding of a kind of attribute, and `reactive.Bind`'s instantiation
+  for it, only if it makes one. Nesting that cannot work (a state in a state, a value
   that changes in a state or in `s.When`) panics where the attribute is
   made, and `mygo vet` (`internal/uivet`) reports it.
 - **Interned styles** (`ui/style.go`). What attributes resolve to is the
@@ -3799,9 +3811,11 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units and the
-  layout `Mem` shares with `cstyle`, is generated from `cstyle` by `go
-  test ./ui -run TestStyleUnits -update`. Each window's `styleTable`
+  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  offset, a size and a kind each, six bytes; their names in `UnitNames`,
+  which only the inspector and tests read) and the layout `Mem` shares
+  with `cstyle`, is generated from `cstyle` by `go test ./ui -run
+  TestStyleUnits -update`. Each window's `styleTable`
   interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
@@ -3813,8 +3827,11 @@ closed window is retained.
   where its padding is, which `canon` zeroes, and its strings, which
   compare and hash by their text; `cstyle.hash` folds the words into
   eight lanes. Pointers (states' styles, gradients, `Shadows`)
-  compare by address, as `==` does. Styles `==` takes as equal but whose
-  bytes differ (+0 and −0, which is all) take two ids and diff to nothing.
+  compare by address. Styles equal field by field but whose bytes differ
+  (+0 and −0, which is all) take two ids and diff to nothing. `cstyle`
+  cannot be compared with `==` (a `[0]func()` field): the compiler would
+  otherwise make an equality function of its 140 fields, kilobytes, for
+  it and each type holding one; code compares with `cstyle.equal`.
   Applying a style mostly skips even that: `recent` holds the last four
   ids interned, which a style the same to the byte finds with one memory
   compare, and `pairs` caches by their two ids the merges of layers

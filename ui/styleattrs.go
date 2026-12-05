@@ -86,42 +86,69 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 			default:
 				t.merge(run(), (*cstyle)(b.Style))
 			}
-		case sa.KindReactive:
+		default:
+			// Reactive, When, Dynamic and live attributes bind through
+			// their ops (styleHost's methods), which an app links only as
+			// it makes one.
 			flush()
-			k := e.addLayer(id, true)
-			x := x // the closure's own: captured, x would move to the heap for constants too
-			reactive.Bind(func() restyled {
-				t := &el.c.e.styles
-				m := t.take()
-				op.Eval(m.p(), x)
-				v := t.internp(m)
-				t.give()
-				return el.setBound(k, v)
-			}, restyleTo)
-		case sa.KindWhen:
-			flush()
-			k := e.addLayer(id, true)
-			w := (*sa.When)(p)
-			reactive.Bind(func() restyled {
-				v := uint32(0)
-				if sa.Read[bool](w.Src, w.Cond) {
-					v = el.c.e.styles.bundleID(w.Then)
-				}
-				return el.setBound(k, v)
-			}, restyleTo)
-		case sa.KindDynamic:
-			flush()
-			k := e.addLayer(id, true)
-			src, _, fn := sa.Words(x)
-			reactive.Bind(func() restyled {
-				return el.setBound(k, el.c.e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn)))
-			}, restyleTo)
-		case sa.KindLive:
-			flush()
-			op.Mount.(func(Element, style.Attr))(el, x)
+			op.Bind((*styleHost)(el.c), uint32(id), el.gen, x)
 		}
 	}
 	flush()
+}
+
+// styleHost is a window's Context as the host of the attributes that
+// change on its elements (styleattr.Host): their ops reach the bindings
+// below through its methods.
+type styleHost Context
+
+// hostElement returns the element id of generation gen in the window of
+// h, a styleHost.
+func hostElement(h sa.Host, id, gen uint32) Element {
+	return Element{(*Context)(h.(*styleHost)), nodeID(id), gen}
+}
+
+// BindEval binds x, a property given a function, signal or memo, in a
+// layer of its own: the binding writes its one property as what it
+// reads changes.
+func (h *styleHost) BindEval(id, gen uint32, x style.Attr) {
+	el := Element{(*Context)(h), nodeID(id), gen}
+	k := el.c.e.addLayer(el.id, true)
+	op := sa.OpOf(&x)
+	reactive.Bind(func() restyled {
+		t := &el.c.e.styles
+		m := t.take()
+		op.Eval(m.p(), x)
+		v := t.internp(m)
+		t.give()
+		return el.setBound(k, v)
+	}, restyleTo)
+}
+
+// BindWhen binds x, a When: one binding of its condition, switching its
+// attributes, decoded once, on and off.
+func (h *styleHost) BindWhen(id, gen uint32, x style.Attr) {
+	el := Element{(*Context)(h), nodeID(id), gen}
+	k := el.c.e.addLayer(el.id, true)
+	_, _, p := sa.Words(x)
+	w := (*sa.When)(p)
+	reactive.Bind(func() restyled {
+		v := uint32(0)
+		if sa.Read[bool](w.Src, w.Cond) {
+			v = el.c.e.styles.bundleID(w.Then)
+		}
+		return el.setBound(k, v)
+	}, restyleTo)
+}
+
+// BindDynamic binds x, a Dynamic: one binding giving attributes anew.
+func (h *styleHost) BindDynamic(id, gen uint32, x style.Attr) {
+	el := Element{(*Context)(h), nodeID(id), gen}
+	k := el.c.e.addLayer(el.id, true)
+	src, _, fn := sa.Words(x)
+	reactive.Bind(func() restyled {
+		return el.setBound(k, el.c.e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn)))
+	}, restyleTo)
 }
 
 // take returns a scratch style of the table to decode attributes into,

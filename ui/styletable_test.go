@@ -37,7 +37,7 @@ func TestStyleTableIntern(t *testing.T) {
 		if again := tb.styleID(s); again != id {
 			t.Fatalf("%+v is id %d, then %d", s, id, again)
 		}
-		if *tb.get(id) != resolved(s) {
+		if r := resolved(s); !tb.get(id).equal(&r) {
 			t.Fatalf("id %d holds another style", id)
 		}
 	}
@@ -87,7 +87,7 @@ func TestStyleTableSweep(t *testing.T) {
 	if tb.get(held).Width != 1 || tb.get(pinned).Width != 2 || tb.get(hovered).Opacity != style.Frac(0.5) {
 		t.Fatal("a held style was swept")
 	}
-	if *tb.get(gone) != (cstyle{}) || *tb.get(goneHovered) != (cstyle{}) {
+	if !tb.get(gone).equal(&cstyle{}) || !tb.get(goneHovered).equal(&cstyle{}) {
 		t.Fatal("a swept style was kept")
 	}
 	if again := tb.styleID(style.Of(style.Width(1), style.Hover(style.Opacity(0.5)))); again != held {
@@ -172,7 +172,7 @@ func TestStyleTableInternEqual(t *testing.T) {
 			t.Fatalf("merged, the style is id %d, not %d", got, id)
 		}
 	}
-	if s := *tb.get(id); s != wantS {
+	if s := *tb.get(id); !s.equal(&wantS) {
 		t.Fatalf("id %d holds %+v", id, s)
 	}
 }
@@ -250,7 +250,7 @@ func TestStyleTableSweepShortcuts(t *testing.T) {
 	if again := tb.styleID(style.Gap(3)); again == gone || tb.get(again).Gap != 3 {
 		t.Fatalf("a swept style interned again is id %d (was %d), holding %+v", again, gone, *tb.get(again))
 	}
-	if again := tb.merged(a, b); again == m || *tb.get(again) != resolved(style.Width(1), style.Height(2)) {
+	if again := tb.merged(a, b); again == m || !tb.get(again).equal(ptr(resolved(style.Width(1), style.Height(2)))) {
 		t.Fatalf("a swept merge made again is id %d (was %d), holding %+v", again, m, *tb.get(again))
 	}
 	if tb.styleID(style.Width(1)) != a || tb.styleID(style.Height(2)) != b {

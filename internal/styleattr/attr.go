@@ -65,7 +65,7 @@ const (
 	// its Src, p it.
 	KindDynamic
 	// KindLive is an attribute package ui reads as the element mounts
-	// (Op.Mount), as an animated value moving it at paint.
+	// (Op.Bind), as an animated value moving it at paint.
 	KindLive
 )
 
@@ -86,9 +86,32 @@ type Op struct {
 	// Eval reads a reactive attribute's value, tracked, and writes it
 	// into dst.
 	Eval func(dst unsafe.Pointer, x Attr)
-	// Mount is package ui's, for KindLive.
-	Mount any
+	// Bind gives x, an attribute that is not a constant (reactive, When,
+	// Dynamic, live), to the element id of generation gen, through h:
+	// BindEval, BindWhen or BindDynamic, or package ui's own for KindLive.
+	Bind func(h Host, id, gen uint32, x Attr)
 }
+
+// Host is package ui's window, which binds the attributes that change
+// on its elements. The ops of those attributes reach its methods through
+// BindEval, BindWhen and BindDynamic alone, so that an app links the code
+// binding a kind of attribute only as it makes one: an interface's method
+// is linked only where a call of it is.
+type Host interface {
+	BindEval(id, gen uint32, x Attr)
+	BindWhen(id, gen uint32, x Attr)
+	BindDynamic(id, gen uint32, x Attr)
+}
+
+// BindEval binds x, a property given a function, signal or memo: the
+// Bind of reactive ops.
+func BindEval(h Host, id, gen uint32, x Attr) { h.BindEval(id, gen, x) }
+
+// BindWhen binds x, a When: the Bind of its op.
+func BindWhen(h Host, id, gen uint32, x Attr) { h.BindWhen(id, gen, x) }
+
+// BindDynamic binds x, a Dynamic: the Bind of its op.
+func BindDynamic(h Host, id, gen uint32, x Attr) { h.BindDynamic(id, gen, x) }
 
 // Src is where a reactive value comes from.
 type Src uint64
@@ -154,6 +177,30 @@ func Mark(p unsafe.Pointer, u uint) { Mask(p)[u/64] |= 1 << (u % 64) }
 // Empty reports whether the resolved style at p sets nothing.
 func Empty(p unsafe.Pointer) bool { return *Mask(p) == [MaskWords]uint64{} }
 
+// PutWords writes x, a constant whose value its words hold, into the
+// resolved style at p, at its op's offset, and marks its op's unit set:
+// as many low bytes of a as the unit holds, or the bytes of a and b for
+// a unit larger than a word. It is the Decode of the ops of numbers,
+// lengths, flags, enumerations and colors, one function for all of them.
+func PutWords(p unsafe.Pointer, x Attr) {
+	op := x.op
+	at := unsafe.Add(p, op.Off)
+	switch n := Units[op.Unit].Size; n {
+	case 1:
+		*(*uint8)(at) = uint8(x.a)
+	case 2:
+		*(*uint16)(at) = uint16(x.a)
+	case 4:
+		*(*uint32)(at) = uint32(x.a)
+	case 8:
+		*(*uint64)(at) = x.a
+	default:
+		w := [2]uint64{x.a, x.b}
+		copy(unsafe.Slice((*byte)(at), n), unsafe.Slice((*byte)(unsafe.Pointer(&w)), n))
+	}
+	Mark(p, uint(op.Unit))
+}
+
 // Put writes v at off in the resolved style at p, and marks unit u set.
 func Put[T any](p unsafe.Pointer, off uintptr, u uint, v T) {
 	*(*T)(unsafe.Add(p, off)) = v
@@ -216,8 +263,8 @@ func Merge(dst, src unsafe.Pointer, j Joiner) {
 	for w := range m {
 		for set := m[w] & stateUnits[w]; set != 0; set &= set - 1 {
 			u := &Units[w*64+bits.TrailingZeros64(set)]
-			at := (*unsafe.Pointer)(unsafe.Add(dst, u.Off))
-			*at = j.Join(*at, *(*unsafe.Pointer)(unsafe.Add(src, u.Off)))
+			at := (*unsafe.Pointer)(unsafe.Add(dst, uintptr(u.Off)))
+			*at = j.Join(*at, *(*unsafe.Pointer)(unsafe.Add(src, uintptr(u.Off))))
 		}
 		d[w] |= m[w] & stateUnits[w]
 	}
@@ -238,7 +285,7 @@ func HasStates(p unsafe.Pointer) bool {
 // copyUnit copies unit u of src over dst, as its kind says: pointers as
 // pointers, so that the collector sees them written.
 func copyUnit(dst, src unsafe.Pointer, u *Unit) {
-	d, s := unsafe.Add(dst, u.Off), unsafe.Add(src, u.Off)
+	d, s := unsafe.Add(dst, uintptr(u.Off)), unsafe.Add(src, uintptr(u.Off))
 	switch u.Kind {
 	case UnitBytes:
 		switch u.Size {
@@ -267,7 +314,7 @@ func copyUnit(dst, src unsafe.Pointer, u *Unit) {
 // away the sides Borders set).
 func Clear(p unsafe.Pointer, u uint) {
 	un := &Units[u]
-	d := unsafe.Add(p, un.Off)
+	d := unsafe.Add(p, uintptr(un.Off))
 	switch un.Kind {
 	case UnitBytes:
 		clear(unsafe.Slice((*byte)(d), un.Size))
@@ -299,11 +346,12 @@ const (
 )
 
 // A Unit is what merges as one: a property, or a side of edges and a
-// part of a pose, which set apart (PaddingTop, Translate).
+// part of a pose, which set apart (PaddingTop, Translate). It holds no
+// pointer, and its name is apart (UnitNames), which only the inspector
+// and tests read, so that the table is a few bytes a unit.
 type Unit struct {
-	Name string
-	Off  uintptr
-	Size uintptr
+	Off  uint16
+	Size uint16
 	Kind UnitKind
 }
 
@@ -327,7 +375,7 @@ func DropStates(p unsafe.Pointer) {
 		}
 		for set := m[w] & states; set != 0; set &= set - 1 {
 			u := &Units[w*64+bits.TrailingZeros64(set)]
-			*(*unsafe.Pointer)(unsafe.Add(p, u.Off)) = nil
+			*(*unsafe.Pointer)(unsafe.Add(p, uintptr(u.Off))) = nil
 		}
 		m[w] &^= states
 	}
@@ -342,7 +390,7 @@ func EachState(p unsafe.Pointer, fn func(at *unsafe.Pointer)) {
 	m := Mask(p)
 	for w := range m {
 		for set := m[w] & stateUnits[w]; set != 0; set &= set - 1 {
-			fn((*unsafe.Pointer)(unsafe.Add(p, Units[w*64+bits.TrailingZeros64(set)].Off)))
+			fn((*unsafe.Pointer)(unsafe.Add(p, uintptr(Units[w*64+bits.TrailingZeros64(set)].Off))))
 		}
 	}
 }

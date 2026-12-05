@@ -491,7 +491,14 @@ ui.Column().Style(card, s.Width(w), s.When(selected, picked))
 
 Apps pay only for what they use: an op's code is linked when an app
 calls its constructor, and an attribute's reactive code only when it is
-given a function, signal or memo.
+given a function, signal or memo. The engine's bindings of reactive
+attributes, `s.When` and `s.Dynamic` are reached through their ops
+alone (`Op.Bind`, calling a method of the window's `styleattr.Host`),
+so that an app giving only constants links none of them. A constructor
+is a thin generic shell: the constants of a kind of value (a length, a
+color) are read and encoded by one function of the kind, and the
+values held in an attribute's words (numbers, flags, colors) decode
+through one function, `styleattr.PutWords`, driven by the unit's size.
 
 ### Names that collided
 

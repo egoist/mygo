@@ -25,19 +25,23 @@ type kind struct {
 	enc, dec string // encode v (typ) to a, b, p; decode x to a typ
 	// unset is the expression telling v sets nothing, "" for none.
 	unset string
+	// words says that enc writes the value's bits into a (and b, for
+	// a value larger than a word) as its field holds them, so that
+	// sa.PutWords writes it: dec is then not used for constants.
+	words bool
 }
 
 var kinds = map[string]kind{
-	"len": {typ: "Length", constraint: "LengthValue",
+	"len": {typ: "Length", words: true, constraint: "LengthValue",
 		consts: map[string]string{"int": "Px(float32(x))", "float32": "Px(x)", "float64": "Px(float32(x))"},
 		enc:    "a = w32(float32(v))", dec: "Length(f32(a))", unset: "v == 0"},
-	"num": {typ: "float32", constraint: "NumberValue",
+	"num": {typ: "float32", words: true, constraint: "NumberValue",
 		consts: map[string]string{"int": "float32(x)", "float64": "float32(x)"},
 		enc:    "a = w32(v)", dec: "f32(a)"},
-	"int16": {typ: "int", constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int16(int64(a))"},
-	"int":   {typ: "int", constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int(int64(a))"},
-	"bool":  {typ: "bool", constraint: "BoolValue", enc: "if v { a = 1 }", dec: "a != 0"},
-	"color": {typ: "Color", constraint: "ColorValue",
+	"int16": {typ: "int", words: true, constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int16(int64(a))"},
+	"int":   {typ: "int", words: true, constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int(int64(a))"},
+	"bool":  {typ: "bool", words: true, constraint: "BoolValue", enc: "if v { a = 1 }", dec: "a != 0"},
+	"color": {typ: "Color", words: true, constraint: "ColorValue",
 		enc: "a, b = colorWords(v)", dec: "wordsColor(a, b)", unset: "!v.IsSet()"},
 	"string": {typ: "string", constraint: "StringValue",
 		enc: "a, p = uint64(len(v)), unsafe.Pointer(unsafe.StringData(v))", dec: "unsafe.String((*byte)(p), int(a))", unset: `v == ""`},
@@ -47,7 +51,7 @@ var kinds = map[string]kind{
 	"overflow": enumKind("OverflowMode"),
 	"cursor":   enumKind("CursorShape"),
 	"line":     enumKind("LineStyle"),
-	"weight": {typ: "Weight", constraint: "WeightValue", consts: map[string]string{"int": "Weight(x)"},
+	"weight": {typ: "Weight", words: true, constraint: "WeightValue", consts: map[string]string{"int": "Weight(x)"},
 		enc: "a = uint64(int64(v))", dec: "Weight(int64(a))", unset: "v == 0"},
 	"tracks": {typ: "TrackList", constraint: "TracksValue", enc: "p = unsafe.Pointer(v.l)", dec: "TrackList{(*[]Track)(p)}", unset: "v.l == nil"},
 	"inset":  {typ: "Inset", constraint: "InsetValue", enc: "p = unsafe.Pointer(&v)", dec: "*(*Inset)(p)", unset: "!v.IsSet()"},
@@ -58,7 +62,7 @@ func enumKind(t string) kind {
 	if t == "Alignment" {
 		c = "AlignmentValue"
 	}
-	return kind{typ: t, constraint: c, enc: "a = uint64(v)", dec: t + "(a)", unset: "v == 0"}
+	return kind{typ: t, constraint: c, enc: "a = uint64(v)", dec: t + "(a)", unset: "v == 0", words: true}
 }
 
 // reactiveCases returns the reactive types of k's constraint, as a case
@@ -386,28 +390,28 @@ import (
 			read = fmt.Sprintf("reactiveNum(&%sEval, x)", name)
 		}
 		// The constants first, told apart by a nil *V, which boxes
-		// nothing: a constant allocates nothing. The reactive values
-		// after, by v itself, which a constant never reaches.
-		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr {\n\tswitch any((*V)(nil)).(type) {\n", p.fn, wrap(p.doc), p.fn, k.constraint)
-		fmt.Fprintf(&b, "\tcase *%s:\n\t\treturn %sConst(&%sOp, *(*%s)(unsafe.Pointer(&v)))\n", k.typ, helper, name, k.typ)
-		for _, c := range sortedKeys(k.consts) {
-			if c == k.typ {
-				continue
-			}
-			fmt.Fprintf(&b, "\tcase *%s:\n\t\tx := *(*%s)(unsafe.Pointer(&v))\n\t\treturn %sConst(&%sOp, %s)\n", c, c, helper, name, k.consts[c])
-		}
-		fmt.Fprintf(&b, "\t}\n\tswitch x := any(v).(type) {\n\tcase %s:\n\t\treturn %s\n", reactiveCases(k), read)
+		// nothing: a constant allocates nothing. Their kind's one function
+		// reads and encodes them, so that each instantiation is a call. The
+		// reactive values after, by v itself, which a constant never
+		// reaches: its instantiation leaves them out.
+		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr {\n", p.fn, wrap(p.doc), p.fn, k.constraint)
+		fmt.Fprintf(&b, "\tif x, ok := %sOf(&%sOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {\n\t\treturn x\n\t}\n", helper, name)
+		fmt.Fprintf(&b, "\tswitch x := any(v).(type) {\n\tcase %s:\n\t\treturn %s\n", reactiveCases(k), read)
 		if k.typ == "Length" {
 			fmt.Fprintf(&b, "\tcase func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:\n\t\treturn reactiveLength(&%sEval, x)\n", name)
 		}
 		b.WriteString("\t}\n\tpanic(\"unreachable\")\n}\n\n")
 		if p.decode != "" {
 			fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.decode)
-			fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.eval)
+			fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.U%s, Off: sa.Off%s, Eval: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.eval)
 			continue
 		}
-		fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: put%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
-		fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: eval%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
+		decode := "put" + title(helper)
+		if k.words {
+			decode = "sa.PutWords"
+		}
+		fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: %s}\n\n", name, p.fn, p.unit, p.unit, decode)
+		fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.U%s, Off: sa.Off%s, Eval: eval%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
 	}
 	// What Resolve reads: the value of each property of one field.
 	for _, p := range props {
@@ -424,6 +428,73 @@ import (
 		panic(err)
 	}
 	if err := os.WriteFile("attrs_gen.go", src, 0o644); err != nil {
+		panic(err)
+	}
+	writeTest()
+}
+
+// samples are a value of each kind decoded by sa.PutWords, not zero, for
+// the test that the value reads back.
+var samples = map[string]string{
+	"len": "Length(7)", "num": "float32(3.5)", "int16": "3", "int": "3", "bool": "true",
+	"color": "RGB(1, 2, 3)", "weight": "Weight(700)",
+}
+
+// writeTest writes attrs_gen_test.go: that each attribute whose op
+// decodes with sa.PutWords writes a unit as large as its value, and that
+// the value reads back.
+func writeTest() {
+	var b bytes.Buffer
+	b.WriteString(`// Code generated by go generate ./style; DO NOT EDIT.
+
+package style
+
+import (
+	"testing"
+	"unsafe"
+
+	sa "github.com/egoist/mygo/internal/styleattr"
+)
+
+// TestWordsDecode checks that the attributes sa.PutWords decodes write
+// units as large as their values, which read back.
+func TestWordsDecode(t *testing.T) {
+	for _, c := range []struct {
+		op   *sa.Op
+		size uintptr
+	}{
+`)
+	var trips bytes.Buffer
+	for _, p := range props {
+		k := kinds[p.kind]
+		if !k.words {
+			continue
+		}
+		field := k.typ
+		if p.kind == "int16" {
+			field = "int16"
+		}
+		fmt.Fprintf(&b, "\t\t{&%sOp, unsafe.Sizeof(*new(%s))},\n", lower(p.fn), field)
+		v, ok := samples[p.kind]
+		if !ok {
+			v = k.typ + "(1)"
+		}
+		fmt.Fprintf(&trips, "\tif got, want := Resolve(%s(%s)).%s(), %s(%s); got != want {\n\t\tt.Errorf(\"%s(%%v) reads back %%v\", want, got)\n\t}\n", p.fn, v, p.fn, k.typ, v, p.fn)
+	}
+	b.WriteString(`	} {
+		if got := uintptr(sa.Units[c.op.Unit].Size); got != c.size {
+			t.Errorf("%s writes a unit of %d bytes, its value is %d", c.op.Name, got, c.size)
+		}
+	}
+`)
+	b.Write(trips.Bytes())
+	b.WriteString("}\n")
+	src, err := format.Source(b.Bytes())
+	if err != nil {
+		os.WriteFile("attrs_gen_test.go", b.Bytes(), 0o644)
+		panic(err)
+	}
+	if err := os.WriteFile("attrs_gen_test.go", src, 0o644); err != nil {
 		panic(err)
 	}
 }
@@ -481,12 +552,25 @@ func writeHelpers(b *bytes.Buffer, name string, k kind) {
 		fmt.Fprintf(b, "\tif %s {\n\t\treturn Attr{}\n\t}\n", k.unset)
 	}
 	b.WriteString("\tvar a, b uint64\n\tvar p unsafe.Pointer\n\t" + k.enc + "\n\treturn sa.Make(op, a, b, p)\n}\n\n")
+	// The constants of the kind, by t, a nil pointer to the type of the
+	// value at p.
+	fmt.Fprintf(b, "// %sOf returns the attribute of op for the constant at p, of the type t\n// points to, if it is one.\nfunc %sOf(op *sa.Op, t any, p unsafe.Pointer) (Attr, bool) {\n\tswitch t.(type) {\n", h, h)
+	fmt.Fprintf(b, "\tcase *%s:\n\t\treturn %sConst(op, *(*%s)(p)), true\n", t, h, t)
+	for _, c := range sortedKeys(k.consts) {
+		if c == t {
+			continue
+		}
+		fmt.Fprintf(b, "\tcase *%s:\n\t\tx := *(*%s)(p)\n\t\treturn %sConst(op, %s), true\n", c, c, h, k.consts[c])
+	}
+	b.WriteString("\t}\n\treturn Attr{}, false\n}\n\n")
 	// The decoders.
 	field := t
 	if name == "int16" {
 		field = "int16"
 	}
-	fmt.Fprintf(b, "func put%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, b, p := sa.Words(x)\n\t_, _, _ = a, b, p\n\tsa.Put(d, op.Off, uint(op.Unit), %s)\n}\n\n", title(h), k.dec)
+	if !k.words {
+		fmt.Fprintf(b, "func put%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, b, p := sa.Words(x)\n\t_, _, _ = a, b, p\n\tsa.Put(d, op.Off, uint(op.Unit), %s)\n}\n\n", title(h), k.dec)
+	}
 	read := fmt.Sprintf("sa.Read[%s](sa.Src(a), p)", t)
 	switch t {
 	case "float32":

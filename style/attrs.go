@@ -72,13 +72,14 @@ func edgesAttr(op, logical *sa.Op, e Edges) Attr {
 	return sa.Make(op, w32(e.Top)|w32(e.Right)<<32, w32(e.Bottom)|w32(e.Left)<<32, nil)
 }
 
-// constEdges returns the edges *v and more say, as CSS's padding takes
-// them, if *v is a constant.
-func constEdges[V any](v *V, more []float32) (Edges, bool) {
-	if e, ok := is[Edges](v); ok {
-		return e, true
+// constEdges returns the edges the value at p and more say, as CSS's
+// padding takes them, if t, a nil pointer to the value's type, is a
+// constant's.
+func constEdges(t any, p unsafe.Pointer, more []float32) (Edges, bool) {
+	if _, ok := t.(*Edges); ok {
+		return *(*Edges)(p), true
 	}
-	if n, ok := number(v); ok {
+	if n, ok := number(t, p); ok {
 		switch len(more) {
 		case 0:
 			return Pad(n), true
@@ -103,17 +104,31 @@ func is[T, V any](v *V) (T, bool) {
 	return zero, false
 }
 
-// number returns *v if V is a number type, as is does.
-func number[V any](v *V) (float32, bool) {
-	switch any((*V)(nil)).(type) {
+// number returns the number at p if t, a nil pointer to its type, is
+// one of a number type. Constructors pass any((*V)(nil)), which boxes
+// nothing, and the address of their value, so that a constant allocates
+// nothing and each instantiation is a call: one function tells the types
+// apart for all of them.
+func number(t any, p unsafe.Pointer) (float32, bool) {
+	switch t.(type) {
 	case *int:
-		return float32(*(*int)(unsafe.Pointer(v))), true
+		return float32(*(*int)(p)), true
 	case *float32:
-		return *(*float32)(unsafe.Pointer(v)), true
+		return *(*float32)(p), true
 	case *float64:
-		return float32(*(*float64)(unsafe.Pointer(v))), true
+		return float32(*(*float64)(p)), true
 	}
 	return 0, false
+}
+
+// edgesOf returns the attribute of the constant edges at p and more, of
+// op, or of logical for logical edges, if t is a constant's type.
+func edgesOf(op, logical *sa.Op, t any, p unsafe.Pointer, more []float32) (Attr, bool) {
+	e, ok := constEdges(t, p, more)
+	if !ok {
+		return Attr{}, false
+	}
+	return edgesAttr(op, logical, e), true
 }
 
 // edgesReactive returns the attribute of op, reactive edges, for x, a
@@ -174,10 +189,10 @@ var (
 var (
 	paddingOp        = sa.Op{Name: "Padding", Unit: sa.UPaddingTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&padding, d, x, false) }}
 	paddingLogicalOp = sa.Op{Name: "Padding", Unit: sa.UPaddingTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&padding, d, x, true) }}
-	paddingEval      = sa.Op{Name: "Padding", Kind: sa.KindReactive, Unit: sa.UPaddingTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&padding, d, x) }}
+	paddingEval      = sa.Op{Name: "Padding", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPaddingTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&padding, d, x) }}
 	marginOp         = sa.Op{Name: "Margin", Unit: sa.UMarginTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&margin, d, x, false) }}
 	marginLogicalOp  = sa.Op{Name: "Margin", Unit: sa.UMarginTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&margin, d, x, true) }}
-	marginEval       = sa.Op{Name: "Margin", Kind: sa.KindReactive, Unit: sa.UMarginTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&margin, d, x) }}
+	marginEval       = sa.Op{Name: "Margin", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMarginTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&margin, d, x) }}
 	bordersOp        = sa.Op{Name: "BorderWidth", Unit: sa.UBordersTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&borders, d, x, false) }}
 	bordersLogicalOp = sa.Op{Name: "BorderWidth", Unit: sa.UBordersTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&borders, d, x, true) }}
 )
@@ -190,8 +205,8 @@ var (
 // swap right to left, and a function, signal or memo of a number or of
 // Edges. PaddingX, PaddingTop and the others set some sides.
 func Padding[V EdgesValue](v V, more ...float32) Attr {
-	if e, ok := constEdges(&v, more); ok {
-		return edgesAttr(&paddingOp, &paddingLogicalOp, e)
+	if x, ok := edgesOf(&paddingOp, &paddingLogicalOp, any((*V)(nil)), unsafe.Pointer(&v), more); ok {
+		return x
 	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
@@ -205,8 +220,8 @@ func Padding[V EdgesValue](v V, more ...float32) Attr {
 // around it, as Padding takes it: a side of AutoMargin takes the room
 // left on it, as CSS's margin: auto.
 func Margin[V EdgesValue](v V, more ...float32) Attr {
-	if e, ok := constEdges(&v, more); ok {
-		return edgesAttr(&marginOp, &marginLogicalOp, e)
+	if x, ok := edgesOf(&marginOp, &marginLogicalOp, any((*V)(nil)), unsafe.Pointer(&v), more); ok {
+		return x
 	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
@@ -325,7 +340,7 @@ var (
 		a, _, _ := sa.Words(x)
 		putBorderWidth(d, f32(a))
 	}}
-	borderWidthEval = sa.Op{Name: "BorderWidth", Kind: sa.KindReactive, Unit: sa.UBorderWidth, Eval: func(d unsafe.Pointer, x Attr) {
+	borderWidthEval = sa.Op{Name: "BorderWidth", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBorderWidth, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		putBorderWidth(d, readNumber(a, p))
 	}}
@@ -340,16 +355,22 @@ func putBorderWidth(d unsafe.Pointer, v float32) {
 	}
 }
 
+// borderWidthOf returns the attribute of BorderWidth for the constant
+// at p and more, if t is a constant's type.
+func borderWidthOf(t any, p unsafe.Pointer, more []float32) (Attr, bool) {
+	if w, ok := number(t, p); ok && len(more) == 0 {
+		return sa.Make(&borderWidthOp, w32(w), 0, nil), true
+	}
+	return edgesOf(&bordersOp, &bordersLogicalOp, t, p, more)
+}
+
 // BorderWidth outlines the element inside its edges, in DIPs, with
 // BorderColor: one width for every side, or one for each, as Padding
 // takes them (a line below a header: s.BorderWidth(0, 0, 1, 0)). A
 // function, signal or memo gives one width for every side.
 func BorderWidth[V EdgesValue](v V, more ...float32) Attr {
-	if w, ok := number(&v); ok && len(more) == 0 {
-		return sa.Make(&borderWidthOp, w32(w), 0, nil)
-	}
-	if e, ok := constEdges(&v, more); ok {
-		return edgesAttr(&bordersOp, &bordersLogicalOp, e)
+	if x, ok := borderWidthOf(any((*V)(nil)), unsafe.Pointer(&v), more); ok {
+		return x
 	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
@@ -370,7 +391,7 @@ var (
 		sa.Put(d, sa.OffRadius, sa.URadius, f32(a))
 		sa.Clear(d, sa.UCorners)
 	}}
-	radiusEval = sa.Op{Name: "Radius", Kind: sa.KindReactive, Unit: sa.URadius, Eval: func(d unsafe.Pointer, x Attr) {
+	radiusEval = sa.Op{Name: "Radius", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URadius, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		sa.Put(d, sa.OffRadius, sa.URadius, readNumber(a, p))
 		sa.Clear(d, sa.UCorners)
@@ -395,19 +416,8 @@ type CornersValue interface {
 // and bottom left, then the bottom right; or the top left, top right,
 // bottom right and bottom left (s.Radius(12, 12, 0, 0): a sheet's top).
 func Radius[V CornersValue](v V, more ...float32) Attr {
-	if r, ok := number(&v); ok {
-		var c Corners
-		switch len(more) {
-		case 0:
-			return sa.Make(&radiusOp, w32(r), 0, nil)
-		case 1:
-			c = Round(r, more[0])
-		case 2:
-			c = Round(r, more[0], more[1])
-		default:
-			c = Round(r, more[0], more[1], more[2])
-		}
-		return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil)
+	if x, ok := radiusOf(any((*V)(nil)), unsafe.Pointer(&v), more); ok {
+		return x
 	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
@@ -418,6 +428,27 @@ func Radius[V CornersValue](v V, more ...float32) Attr {
 		return reactiveNum(&radiusEval, x)
 	}
 	panic("unreachable")
+}
+
+// radiusOf returns the attribute of Radius for the constant at p and
+// more, if t is a constant's type.
+func radiusOf(t any, p unsafe.Pointer, more []float32) (Attr, bool) {
+	r, ok := number(t, p)
+	if !ok {
+		return Attr{}, false
+	}
+	var c Corners
+	switch len(more) {
+	case 0:
+		return sa.Make(&radiusOp, w32(r), 0, nil), true
+	case 1:
+		c = Round(r, more[0])
+	case 2:
+		c = Round(r, more[0], more[1])
+	default:
+		c = Round(r, more[0], more[1], more[2])
+	}
+	return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil), true
 }
 
 // ShadowValue is what Shadow takes: a shadow, or a function, signal or
@@ -439,7 +470,7 @@ var (
 		sa.Put(d, sa.OffShadow, sa.UShadow, l.first)
 		sa.Put(d, sa.OffShadows, sa.UShadows, l.rest)
 	}}
-	shadowEval = sa.Op{Name: "Shadow", Kind: sa.KindReactive, Unit: sa.UShadow, Eval: func(d unsafe.Pointer, x Attr) {
+	shadowEval = sa.Op{Name: "Shadow", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UShadow, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		sa.Put(d, sa.OffShadow, sa.UShadow, sa.Read[BoxShadow](sa.Src(a), p))
 		sa.Clear(d, sa.UShadows)
@@ -499,7 +530,7 @@ var (
 		_, _, p := sa.Words(x)
 		putPose(d, (*Transform)(p))
 	}}
-	poseEval = sa.Op{Name: "Pose", Kind: sa.KindReactive, Unit: sa.UPoseX, Eval: func(d unsafe.Pointer, x Attr) {
+	poseEval = sa.Op{Name: "Pose", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPoseX, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		t := sa.Read[Transform](sa.Src(a), p)
 		putPose(d, &t)
