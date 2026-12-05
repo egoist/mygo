@@ -328,6 +328,10 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 			return t, true
 		}
 	case *ast.TypeSpec:
+		if m.inUI && x.Name.Name == "Style" {
+			// The engine's resolved style.
+			return "cstyle" + m.splice(&ast.ParenExpr{Lparen: x.Name.End(), X: x.Type, Rparen: x.End() - 1}), true
+		}
 		if m.inUI {
 			m.exportedType = ast.IsExported(x.Name.Name)
 			t := m.splice(x)
@@ -352,6 +356,9 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 		}
 	case *ast.CompositeLit:
 		if x.Type != nil && m.isStyle(x.Type) {
+			if m.inUI && !m.api && len(x.Elts) == 0 {
+				return "cstyle{}", true // the engine's
+			}
 			return m.value(m.literal(x)), true
 		}
 		if x.Type != nil && m.styleContainer(x.Type) {
@@ -366,6 +373,9 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 		}
 	case *ast.StarExpr:
 		if m.isStyle(x.X) {
+			if m.inUI && !m.api {
+				return "*cstyle", true
+			}
 			return m.typeName(), true
 		}
 	case *ast.SelectorExpr:
@@ -407,7 +417,7 @@ func exportedRecv(r *ast.FieldList) bool {
 		t = x.X
 	}
 	id, ok := t.(*ast.Ident)
-	return ok && ast.IsExported(id.Name)
+	return ok && ast.IsExported(id.Name) && id.Name != "Style"
 }
 
 // typeName returns what the type Style becomes here.
@@ -601,12 +611,18 @@ func (m *attrMig) literal(lit *ast.CompositeLit) []string {
 		}
 	}
 	var out []string
+	// A field on a line of its own starts one in the attributes.
+	alone := map[string]bool{}
 	prev := lit.Lbrace
-	for _, e := range lit.Elts {
-		// A field on a line of its own starts one in the attributes.
-		if n := len(out); n > 0 && m.fs.Position(e.Pos()).Line > m.fs.Position(prev).Line {
-			defer markLine(&out, n)
+	add := func(name string, attrs []string) {
+		n := len(out)
+		out = append(out, attrs...)
+		if alone[name] {
+			markLine(&out, n)
 		}
+	}
+	for _, e := range lit.Elts {
+		nl := m.fs.Position(e.Pos()).Line > m.fs.Position(prev).Line
 		prev = e.End()
 		kv, ok := e.(*ast.KeyValueExpr)
 		if !ok {
@@ -614,14 +630,15 @@ func (m *attrMig) literal(lit *ast.CompositeLit) []string {
 			continue
 		}
 		name := kv.Key.(*ast.Ident).Name
+		alone[name] = nl
 		switch name {
 		case "Borders", "Corners", "Shadows":
 			continue // after BorderWidth, Radius and Shadow
 		case "Shadow":
-			out = append(out, m.shadow(kv.Value, byName["Shadows"])...)
+			add(name, m.shadow(kv.Value, byName["Shadows"]))
 			continue
 		}
-		out = append(out, m.field(name, kv.Value, byName)...)
+		add(name, m.field(name, kv.Value, byName))
 		switch name {
 		case "BorderWidth":
 			if v, ok := byName["Borders"]; ok {
@@ -637,13 +654,13 @@ func (m *attrMig) literal(lit *ast.CompositeLit) []string {
 		if v, ok := byName[name]; ok {
 			other := map[string]string{"Borders": "BorderWidth", "Corners": "Radius"}[name]
 			if _, done := byName[other]; !done {
-				out = append(out, m.field(name, v, byName)...)
+				add(name, m.field(name, v, byName))
 			}
 		}
 	}
 	if v, ok := byName["Shadows"]; ok {
 		if _, done := byName["Shadow"]; !done {
-			out = append(out, m.shadow(nil, v)...)
+			add("Shadows", m.shadow(nil, v))
 		}
 	}
 	return out
@@ -935,8 +952,14 @@ func (m *attrMig) shadow(first, rest ast.Expr) []string {
 			}
 			return []string{m.s + ".Shadow(" + join(list) + ", " + more + "...)"}
 		}
+		prev := lit.Lbrace
 		for _, e := range lit.Elts {
-			list = append(list, m.boxShadow(e))
+			sh := m.boxShadow(e)
+			if m.fs.Position(e.Pos()).Line > m.fs.Position(prev).Line {
+				sh = "\n" + sh
+			}
+			list = append(list, sh)
+			prev = e.End()
 		}
 		if len(list) == 0 {
 			list = []string{m.s + ".BoxShadow{}"}
@@ -1163,6 +1186,9 @@ func attrsBlock(block string) (string, bool) {
 		}
 		m := newAttrMigBlock(fs, []byte(src), f)
 		out := string(m.file())
+		if out == src {
+			return block, true
+		}
 		if !strings.HasPrefix(out, prefix) || !strings.HasSuffix(out, suffix) {
 			return "", false
 		}
@@ -1185,10 +1211,19 @@ func gofmtBlock(block, prefix, suffix string) string {
 		return block
 	}
 	s := string(src)
-	if !strings.HasPrefix(s, strings.TrimSuffix(prefix, "\n")) {
-		return block
+	if prefix != "" {
+		// After the prefix's last line, which gofmt may have spaced.
+		lines := strings.SplitAfter(strings.TrimSuffix(prefix, "\n"), "\n")
+		head := lines[len(lines)-1] + "\n"
+		i := strings.Index(s, head)
+		if i < 0 {
+			return block
+		}
+		s = s[i+len(head):]
 	}
-	s = strings.TrimPrefix(s, prefix)
+	if !strings.HasPrefix(block, "\n") {
+		s = strings.TrimLeft(s, "\n")
+	}
 	if suffix != "" {
 		i := strings.LastIndex(s, "}")
 		if i < 0 {
@@ -1200,7 +1235,7 @@ func gofmtBlock(block, prefix, suffix string) string {
 		for _, l := range strings.SplitAfter(s, "\n") {
 			b.WriteString(strings.TrimPrefix(l, "\t"))
 		}
-		s = strings.TrimSuffix(b.String(), "\n") + "\n"
+		s = strings.TrimRight(b.String(), "\n") + "\n"
 		if !strings.HasSuffix(block, "\n") {
 			s = strings.TrimSuffix(s, "\n")
 		}
@@ -1236,6 +1271,9 @@ func join(list []string) string {
 	for i, a := range list {
 		nl := strings.HasPrefix(a, "\n")
 		a = strings.TrimPrefix(a, "\n")
+		if i == 0 && nl {
+			b.WriteString("\n")
+		}
 		if i > 0 {
 			if nl {
 				b.WriteString(",\n")
@@ -1244,6 +1282,10 @@ func join(list []string) string {
 			}
 		}
 		b.WriteString(a)
+	}
+	if len(list) > 0 && strings.HasPrefix(list[0], "\n") {
+		// One a line, as the literal was.
+		b.WriteString(",\n")
 	}
 	return b.String()
 }
