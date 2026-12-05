@@ -1154,7 +1154,10 @@ func (v *virtual[T, K]) layout(full bool) {
 	// measures it before it measures it at the height it gives it.
 	if v.content != before && n.hpass != 0 {
 		_, t, _, b := st.edges()
-		if _, fixed := st.Height.Resolve(inf); !fixed && float32(v.content)+t+b != n.hh {
+		// Only where its box may change: one taller than it was and is
+		// both times, shrunk to the room it has, stays as it is.
+		want := float32(v.content) + t + b
+		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh && (want <= n.h || n.hh <= n.h) {
 			e.mark(v.id, dirtyLayout)
 		}
 	}

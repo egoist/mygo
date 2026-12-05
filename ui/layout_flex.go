@@ -865,7 +865,9 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 // the size the line takes along its main axis, gaps included.
 func resolveFlexible(kids []kid, space float32, growing bool, gaps float32) float32 {
 	main := gaps
-	free, sum := space, float32(0)
+	// The space left is counted in float64: a list a billion DIPs high
+	// shrunk to a window loses its last rows in float32's steps of 64.
+	free, sum := float64(space), float64(0)
 	for i := range kids {
 		k := &kids[i]
 		k.flags &^= kidFrozen
@@ -877,11 +879,11 @@ func resolveFlexible(kids []kid, space float32, growing bool, gaps float32) floa
 		}
 		if factor == 0 || k.has(kidFixed) || (growing && k.base > k.hyp) || (!growing && k.base < k.hyp) {
 			k.flags |= kidFrozen
-			free -= k.main + k.ms + k.me
+			free -= float64(k.main) + float64(k.ms) + float64(k.me)
 			continue
 		}
-		free -= k.base + k.ms + k.me
-		sum += factor
+		free -= float64(k.base) + float64(k.ms) + float64(k.me)
+		sum += float64(factor)
 	}
 	for range kids {
 		if sum == 0 {
@@ -896,9 +898,9 @@ func resolveFlexible(kids []kid, space float32, growing bool, gaps float32) floa
 				continue
 			}
 			if growing {
-				k.main = k.base + free*k.grow/sum
+				k.main = float32(float64(k.base) + free*float64(k.grow)/sum)
 			} else {
-				k.main = k.base + free*k.shrink/sum
+				k.main = float32(float64(k.base) + free*float64(k.shrink)/sum)
 			}
 			clamped := max(k.minMain, min(k.main, k.maxMain))
 			k.flags &^= kidUp | kidDown
@@ -922,17 +924,17 @@ func resolveFlexible(kids []kid, space float32, growing bool, gaps float32) floa
 				k.flags |= kidFrozen
 			}
 		}
-		free, sum = space, 0
+		free, sum = float64(space), 0
 		for i := range kids {
 			k := &kids[i]
 			if k.has(kidFrozen) {
-				free -= k.main + k.ms + k.me
+				free -= float64(k.main) + float64(k.ms) + float64(k.me)
 			} else {
-				free -= k.base + k.ms + k.me
+				free -= float64(k.base) + float64(k.ms) + float64(k.me)
 				if growing {
-					sum += k.grow
+					sum += float64(k.grow)
 				} else {
-					sum += k.shrink
+					sum += float64(k.shrink)
 				}
 			}
 		}
