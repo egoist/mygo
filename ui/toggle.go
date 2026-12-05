@@ -8,7 +8,7 @@ import (
 // toggleLooks are the looks of toggles, radio buttons and check box
 // groups, under the app's, made as the first is.
 type toggleLooks struct {
-	toggle, toggleBase, radio, radioBase, dot, dotOn, group, checks cstyle
+	toggle, toggleBase, radio, radioBase, dot, dotOn, group, checks style.Attr
 }
 
 var toggleLooksMade *toggleLooks
@@ -16,7 +16,7 @@ var toggleLooksMade *toggleLooks
 func toggleLooksOf() *toggleLooks {
 	return looks(&toggleLooksMade, func() *toggleLooks {
 		return &toggleLooks{
-			toggle: style.Of(buttonStyle,
+			toggle: style.Of(buttonStyle.get(),
 				style.NoShrink(true), style.NoWrap(true),
 				style.Checked(style.Background(style.Palette.SurfacePressed))),
 			toggleBase: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)),
@@ -89,8 +89,8 @@ func ToggleGroup(fn func()) *ChoiceElement {
 	// The toggles and buttons fn made take the look of segments, but
 	// for those the app styled.
 	tl := toggleLooksOf()
-	toggle, button := e.styles.intern(tl.toggle), e.styles.intern(buttonStyle)
-	segment := e.styles.intern(style.Of(cl.segment, style.Checked(tl.segmentOn())))
+	toggle, button := e.styles.styleID(tl.toggle), e.styles.styleID(buttonStyle.get())
+	segment := e.styles.styleID(cl.segment)
 	e.eachShown(id, func(n nodeID) {
 		nd := e.n(n)
 		if n == id || nd.base != toggle && nd.base != button {
@@ -107,12 +107,6 @@ func ToggleGroup(fn func()) *ChoiceElement {
 	}
 	el.OnKey(func(k KeyEvent) bool { return e.groupKey(id, k, false) })
 	return ch
-}
-
-// segmentOn is how a toggle that is on looks as a segment: raised from
-// the track, as the segment chosen of a Segmented.
-func (l *toggleLooks) segmentOn() *cstyle {
-	return choiceLooksOf().segment.Checked
 }
 
 // roveIn makes the members of the group id one stop of Tab, the first
@@ -230,7 +224,7 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 			if on.Get() {
 				return l.dotOn
 			}
-			return cstyle{}
+			return style.Attr{}
 		}))
 		// The dot inside, drawn as the style changes repaint it.
 		dot.Draw(func(p *Painter, r Rect) {
@@ -349,7 +343,7 @@ func CheckboxGroup(label string, fn func()) Element {
 			if state.Get() != 0 {
 				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
 			}
-			return cstyle{}
+			return style.Attr{}
 		}))
 		box.Draw(func(p *Painter, r Rect) {
 			if s := state.Peek(); s != 0 {

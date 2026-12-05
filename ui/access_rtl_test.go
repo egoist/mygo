@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // RoleNone leaves out a clickable element, but not its text; a Divider
@@ -75,7 +75,7 @@ func TestTabsOneTabStopAndInvisibleGroupMembers(t *testing.T) {
 		Button("After")
 		Row().FocusGroup(Horizontal).Children(func() {
 			Button("G1")
-			Button("G2").Style(s.Invisible(true))
+			Button("G2").Style(style.Invisible(true))
 			Button("G3")
 		})
 	}, 600, 200)

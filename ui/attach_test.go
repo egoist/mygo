@@ -23,7 +23,7 @@ func TestAttachEdgeMargin(t *testing.T) {
 			}
 			AttachTo(b, pl, func(panel Element) {
 				panel.Label("panel").Style(st)
-				if st.Overflow != 0 {
+				if tall.Get() {
 					Box().Style(style.Height(400), style.NoShrink(true))
 				}
 			})

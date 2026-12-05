@@ -20,10 +20,10 @@ func TestPoseMovesInFramesThatOnlyPaint(t *testing.T) {
 	clicks := 0
 	var card Element
 	tt := NewTester(func() {
-		card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() cstyle {
+		card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(255, 0, 0)), Animate(poseLinear))
 			if lifted.Get() {
-				st.Pose, st.Opacity = style.Transform{X: 100}, style.Frac(0.5)
+				st = style.Of(st, style.X(100), style.Opacity(0.5))
 			}
 			return st
 		}))
@@ -65,10 +65,10 @@ func TestPoseWithoutMotion(t *testing.T) {
 	lifted := NewSignal(false)
 	var card Element
 	tt := NewTester(func() {
-		card = Box().Label("card").Style(style.Dynamic(func() cstyle {
+		card = Box().Label("card").Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(0, 0, 0)), Animate(poseLinear))
 			if lifted.Get() {
-				st.Pose, st.Opacity = style.Transform{Y: -20, Scale: 2}, style.Frac(0)
+				st = style.Of(st, style.Y(-20), style.Scale(2), style.Opacity(0))
 			}
 			return st
 		}))
@@ -93,19 +93,19 @@ func TestNestedPosesInFramesThatOnlyPaint(t *testing.T) {
 	moved := NewSignal(false)
 	var leaf, still Element
 	tt := NewTester(func() {
-		Box().Style(style.Dynamic(func() cstyle {
+		Box().Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 			if moved.Get() {
-				st.Pose = style.Transform{X: 100}
+				st = style.Of(st, style.X(100))
 			}
 			return st
 		})).Children(func() {
 			// A pose at rest inside a moving one, and a moving one inside it.
 			Box().Style(style.Width(40), style.Height(40), Animate(poseLinear), style.X(10)).Children(func() {
-				Box().Style(style.Dynamic(func() cstyle {
+				Box().Style(style.Dynamic(func() style.Attr {
 					st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 					if moved.Get() {
-						st.Pose = style.Transform{Y: 60}
+						st = style.Of(st, style.Y(60))
 					}
 					return st
 				})).Children(func() {
@@ -146,10 +146,10 @@ func TestPoseEntersAfterASecondBuild(t *testing.T) {
 		entered := NewSignal(false)
 		var card Element
 		tt := NewTester(func() {
-			card = Box().Style(style.Dynamic(func() cstyle {
+			card = Box().Style(style.Dynamic(func() style.Attr {
 				st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 				if !entered.Get() {
-					st.Pose, st.Opacity = style.Transform{Y: 8}, style.Frac(0)
+					st = style.Of(st, style.Y(8), style.Opacity(0))
 				}
 				return st
 			}))

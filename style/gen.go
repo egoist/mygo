@@ -36,7 +36,7 @@ var kinds = map[string]kind{
 		enc:    "a = w32(v)", dec: "f32(a)"},
 	"int16": {typ: "int", constraint: "IntValue", enc: "a = uint64(int64(v))", dec: "int16(int64(a))"},
 	"int":   {typ: "int", constraint: "IntValue", enc: "a = uint64(int64(v))", dec: "int(int64(a))"},
-	"bool": {typ: "bool", constraint: "BoolValue", enc: "if v { a = 1 }", dec: "a != 0"},
+	"bool":  {typ: "bool", constraint: "BoolValue", enc: "if v { a = 1 }", dec: "a != 0"},
 	"color": {typ: "Color", constraint: "ColorValue",
 		enc: "a, b = colorWords(v)", dec: "wordsColor(a, b)", unset: "!v.IsSet()"},
 	"string": {typ: "string", constraint: "StringValue",
@@ -50,7 +50,7 @@ var kinds = map[string]kind{
 	"weight": {typ: "Weight", constraint: "WeightValue", consts: map[string]string{"int": "Weight(x)"},
 		enc: "a = uint64(int64(v))", dec: "Weight(int64(a))", unset: "v == 0"},
 	"tracks": {typ: "TrackList", constraint: "TracksValue", enc: "p = unsafe.Pointer(v.l)", dec: "TrackList{(*[]Track)(p)}", unset: "v.l == nil"},
-	"inset": {typ: "Inset", constraint: "InsetValue", enc: "p = unsafe.Pointer(&v)", dec: "*(*Inset)(p)", unset: "!v.IsSet()"},
+	"inset":  {typ: "Inset", constraint: "InsetValue", enc: "p = unsafe.Pointer(&v)", dec: "*(*Inset)(p)", unset: "!v.IsSet()"},
 }
 
 func enumKind(t string) kind {
@@ -59,6 +59,16 @@ func enumKind(t string) kind {
 		c = "AlignmentValue"
 	}
 	return kind{typ: t, constraint: c, enc: "a = uint64(v)", dec: t + "(a)", unset: "v == 0"}
+}
+
+// reactiveCases returns the reactive types of k's constraint, as a case
+// lists them.
+func reactiveCases(k kind) string {
+	cases := "func() " + k.typ + ", *reactive.Signal[" + k.typ + "], *reactive.Memo[" + k.typ + "]"
+	if k.typ == "float32" {
+		cases += ", func() float64, *reactive.Signal[float64], *reactive.Memo[float64]"
+	}
+	return cases
 }
 
 // constraintOf returns the declaration of the constraint of k.
@@ -89,6 +99,14 @@ func sortedKeys(m map[string]string) []string {
 // and the kind of its value, with its doc.
 type prop struct {
 	fn, unit, kind, doc string
+}
+
+// A customProp is a prop whose value its own statements write, in place
+// of its kind's (put and eval): decode a constant's from x, eval a
+// reactive value's read from x.
+type customProp struct {
+	prop
+	decode, eval string
 }
 
 var props = []prop{
@@ -258,6 +276,70 @@ painted on whole device pixels, one at least; a negative width hides
 the caret, as a field drawing its own does.`},
 }
 
+// custom are the attributes of one value written by statements of their
+// own (prop.decode, prop.eval): the sides of edges, the parts of a pose,
+// the opacity and the underlines.
+var custom = []customProp{
+	{prop: prop{fn: "PaddingX", unit: "PaddingLeft", kind: "num", doc: `is the padding on the left and the right, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingX, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingX, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingY", unit: "PaddingTop", kind: "num", doc: `is the padding on the top and the bottom, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingY, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingY, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingTop", unit: "PaddingTop", kind: "num", doc: `is the padding on the top, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingTop, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingTop, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingRight", unit: "PaddingRight", kind: "num", doc: `is the padding on the right, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingRight, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingRight, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingBottom", unit: "PaddingBottom", kind: "num", doc: `is the padding on the bottom, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingBottom, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingBottom, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingLeft", unit: "PaddingLeft", kind: "num", doc: `is the padding on the left, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingLeft, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingLeft, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingStart", unit: "PaddingLeft", kind: "num", doc: `is the padding where lines start, the left, or the right right to left, as CSS's padding-inline-start: it makes the padding's sides logical, its left the start and its right the end.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingStart, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingStart, readNumber(a, p))"},
+	{prop: prop{fn: "PaddingEnd", unit: "PaddingRight", kind: "num", doc: `is the padding where lines end, as PaddingStart.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingEnd, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingEnd, readNumber(a, p))"},
+	{prop: prop{fn: "MarginX", unit: "MarginLeft", kind: "num", doc: `is the margin on the left and the right, the other sides staying: s.MarginX(s.AutoMargin) centers the element across a column.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginX, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginX, readNumber(a, p))"},
+	{prop: prop{fn: "MarginY", unit: "MarginTop", kind: "num", doc: `is the margin on the top and the bottom, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginY, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginY, readNumber(a, p))"},
+	{prop: prop{fn: "MarginTop", unit: "MarginTop", kind: "num", doc: `is the margin on the top, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginTop, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginTop, readNumber(a, p))"},
+	{prop: prop{fn: "MarginRight", unit: "MarginRight", kind: "num", doc: `is the margin on the right, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginRight, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginRight, readNumber(a, p))"},
+	{prop: prop{fn: "MarginBottom", unit: "MarginBottom", kind: "num", doc: `is the margin on the bottom, the other sides staying.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginBottom, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginBottom, readNumber(a, p))"},
+	{prop: prop{fn: "MarginLeft", unit: "MarginLeft", kind: "num", doc: `is the margin on the left, the other sides staying: a row's child with s.MarginLeft(s.AutoMargin) goes to its end with those after it.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginLeft, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginLeft, readNumber(a, p))"},
+	{prop: prop{fn: "MarginStart", unit: "MarginLeft", kind: "num", doc: `is the margin where lines start, as PaddingStart.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginStart, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginStart, readNumber(a, p))"},
+	{prop: prop{fn: "MarginEnd", unit: "MarginRight", kind: "num", doc: `is the margin where lines end, as PaddingStart.`},
+		decode: "a, _, _ := sa.Words(x)\nputSide(d, &marginEnd, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &marginEnd, readNumber(a, p))"},
+	{prop: prop{fn: "Opacity", unit: "Opacity", kind: "num", doc: `fades the element and what is inside it as one group, from 0 (not shown) to 1 (opaque, the default), as CSS's opacity does: what overlaps inside it, children or its own background, renders into a layer drawn at the opacity, rather than each faded through the others. An animated value fades it at paint, with no binding: ui.LiveOpacity.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(f32(a)))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(readNumber(a, p)))"},
+	{prop: prop{fn: "X", unit: "PoseX", kind: "num", doc: `moves the element v DIPs right where it paints (Pose), the pose's other parts staying.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseX, sa.UPoseX, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseX, sa.UPoseX, readNumber(a, p))"},
+	{prop: prop{fn: "Y", unit: "PoseY", kind: "num", doc: `moves the element v DIPs down where it paints (Pose), the pose's other parts staying: s.Enter(s.Opacity(0), s.Y(12)) comes up from below.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseY, sa.UPoseY, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseY, sa.UPoseY, readNumber(a, p))"},
+	{prop: prop{fn: "Scale", unit: "PoseScale", kind: "num", doc: `scales the element by v where it paints (Pose), around its origin: s.Scale(0) shows nothing.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseScale, sa.UPoseScale, scaled(f32(a)))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseScale, sa.UPoseScale, scaled(readNumber(a, p)))"},
+	{prop: prop{fn: "ScaleX", unit: "PoseScaleX", kind: "num", doc: `scales the element horizontally by v more, after Scale.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseScaleX, sa.UPoseScaleX, scaled(f32(a)))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseScaleX, sa.UPoseScaleX, scaled(readNumber(a, p)))"},
+	{prop: prop{fn: "ScaleY", unit: "PoseScaleY", kind: "num", doc: `scales the element vertically by v more, after Scale.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseScaleY, sa.UPoseScaleY, scaled(f32(a)))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseScaleY, sa.UPoseScaleY, scaled(readNumber(a, p)))"},
+	{prop: prop{fn: "Rotate", unit: "PoseRotate", kind: "num", doc: `turns the element by v degrees, clockwise, around its origin (Pose).`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseRotate, sa.UPoseRotate, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseRotate, sa.UPoseRotate, readNumber(a, p))"},
+	{prop: prop{fn: "RotateX", unit: "PoseRotateX", kind: "num", doc: `turns the element in 3D around the horizontal axis through its origin, its top going away for positive degrees, as CSS's rotateX(): see it in Perspective.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseRotateX, sa.UPoseRotateX, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseRotateX, sa.UPoseRotateX, readNumber(a, p))"},
+	{prop: prop{fn: "RotateY", unit: "PoseRotateY", kind: "num", doc: `turns the element in 3D around the vertical axis through its origin, its right side going away for positive degrees, as CSS's rotateY().`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseRotateY, sa.UPoseRotateY, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseRotateY, sa.UPoseRotateY, readNumber(a, p))"},
+	{prop: prop{fn: "TranslateZ", unit: "PoseZ", kind: "num", doc: `moves the element v DIPs toward the viewer, as CSS's translateZ().`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPoseZ, sa.UPoseZ, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPoseZ, sa.UPoseZ, readNumber(a, p))"},
+	{prop: prop{fn: "Perspective", unit: "PosePerspective", kind: "num", doc: `sees the element's 3D pose from v DIPs in front of it (800 looks natural for a card turning over), without which a turn only looks narrower. Each element flattens its 3D pose into its parent's plane, as CSS's flat transform-style.`},
+		decode: "a, _, _ := sa.Words(x)\nsa.Put(d, sa.OffPosePerspective, sa.UPosePerspective, f32(a))", eval: "a, _, p := sa.Words(x)\nsa.Put(d, sa.OffPosePerspective, sa.UPosePerspective, readNumber(a, p))"},
+	{prop: prop{fn: "WavyUnderline", unit: "WavyUnderline", kind: "bool", doc: `underlines the text in a wave, as spell checkers mark a word, over a DottedUnderline.`},
+		decode: "a, _, _ := sa.Words(x)\nputUnderline(d, a != 0, true)", eval: "a, _, p := sa.Words(x)\nputUnderline(d, sa.Read[bool](sa.Src(a), p), true)"},
+	{prop: prop{fn: "DottedUnderline", unit: "DottedUnderline", kind: "bool", doc: `underlines the text in dots, over a WavyUnderline.`},
+		decode: "a, _, _ := sa.Words(x)\nputUnderline(d, a != 0, false)", eval: "a, _, p := sa.Words(x)\nputUnderline(d, sa.Read[bool](sa.Src(a), p), false)"},
+}
+
 func main() {
 	var b bytes.Buffer
 	b.WriteString(`// Code generated by go generate ./style; DO NOT EDIT.
@@ -282,16 +364,38 @@ import (
 		}
 		writeHelpers(&b, name, k)
 	}
+	var all []customProp
 	for _, p := range props {
+		all = append(all, customProp{prop: p})
+	}
+	all = append(all, custom...)
+	for _, p := range all {
 		k := kinds[p.kind]
 		helper := helperName(p.kind)
-		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr { return %sAttr(&%sOps, v) }\n\n", p.fn, wrap(p.doc), p.fn, k.constraint, helper, lower(p.fn))
-		fmt.Fprintf(&b, `var %sOps = [2]sa.Op{
-	{Name: %q, Unit: sa.U%s, Decode: func(d unsafe.Pointer, x *Attr) { put%s(d, sa.Off%s, sa.U%s, x) }},
-	{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Eval: func(d unsafe.Pointer, x *Attr) { eval%s(d, sa.Off%s, sa.U%s, x) }},
-}
-
-`, lower(p.fn), p.fn, p.unit, title(helper), p.unit, p.unit, p.fn, p.unit, title(helper), p.unit, p.unit)
+		name := lower(p.fn)
+		// The reactive op is named only in the cases of reactive values,
+		// which a constant's instantiation leaves out: an app giving
+		// constants links no reactive code.
+		read := fmt.Sprintf("reactiveOf[%s](&%sEval, x)", k.typ, name)
+		if k.typ == "float32" {
+			read = fmt.Sprintf("reactiveNum(&%sEval, x)", name)
+		}
+		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr {\n\tswitch x := any(v).(type) {\n", p.fn, wrap(p.doc), p.fn, k.constraint)
+		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %sConst(&%sOp, x)\n", k.typ, helper, name)
+		for _, c := range sortedKeys(k.consts) {
+			if c == k.typ {
+				continue
+			}
+			fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %sConst(&%sOp, %s)\n", c, helper, name, k.consts[c])
+		}
+		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %s\n\t}\n\tpanic(\"unreachable\")\n}\n\n", reactiveCases(k), read)
+		if p.decode != "" {
+			fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.decode)
+			fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.eval)
+			continue
+		}
+		fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: put%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
+		fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: eval%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
 	}
 	src, err := format.Source(b.Bytes())
 	if err != nil {
@@ -350,40 +454,23 @@ func wrap(doc string) string {
 func writeHelpers(b *bytes.Buffer, name string, k kind) {
 	h := helperName(name)
 	t := k.typ
-	fmt.Fprintf(b, "// %sAttr returns the attribute of ops for v.\nfunc %sAttr[V %s](ops *[2]sa.Op, v V) Attr {\n\tswitch x := any(v).(type) {\n", h, h, k.constraint)
-	fmt.Fprintf(b, "\tcase %s:\n\t\treturn %sConst(ops, x)\n", t, h)
-	for _, c := range sortedKeys(k.consts) {
-		if c == t {
-			continue
-		}
-		fmt.Fprintf(b, "\tcase %s:\n\t\treturn %sConst(ops, %s)\n", c, h, k.consts[c])
-	}
-	fmt.Fprintf(b, "\tcase func() %s:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))\n", t)
-	fmt.Fprintf(b, "\tcase *reactive.Signal[%s]:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))\n", t)
-	fmt.Fprintf(b, "\tcase *reactive.Memo[%s]:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))\n", t)
-	if t == "float32" {
-		fmt.Fprintf(b, "\tcase func() float64:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcFunc)|f64, 0, sa.FuncPtr(x))\n")
-		fmt.Fprintf(b, "\tcase *reactive.Signal[float64]:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcSignal)|f64, 0, unsafe.Pointer(x))\n")
-		fmt.Fprintf(b, "\tcase *reactive.Memo[float64]:\n\t\treturn sa.Make(&ops[1], uint64(sa.SrcMemo)|f64, 0, unsafe.Pointer(x))\n")
-	}
-	b.WriteString("\t}\n\tpanic(\"unreachable\")\n}\n\n")
 	// The constant.
-	fmt.Fprintf(b, "func %sConst(ops *[2]sa.Op, v %s) Attr {\n", h, t)
+	fmt.Fprintf(b, "func %sConst(op *sa.Op, v %s) Attr {\n", h, t)
 	if k.unset != "" {
 		fmt.Fprintf(b, "\tif %s {\n\t\treturn Attr{}\n\t}\n", k.unset)
 	}
-	b.WriteString("\tvar a, b uint64\n\tvar p unsafe.Pointer\n\t" + k.enc + "\n\treturn sa.Make(&ops[0], a, b, p)\n}\n\n")
+	b.WriteString("\tvar a, b uint64\n\tvar p unsafe.Pointer\n\t" + k.enc + "\n\treturn sa.Make(op, a, b, p)\n}\n\n")
 	// The decoders.
 	field := t
 	if name == "int16" {
 		field = "int16"
 	}
-	fmt.Fprintf(b, "func put%s(d unsafe.Pointer, off uintptr, u uint, x *Attr) {\n\ta, b, p := sa.Words(x)\n\t_, _, _ = a, b, p\n\tsa.Put(d, off, u, %s)\n}\n\n", title(h), k.dec)
+	fmt.Fprintf(b, "func put%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, b, p := sa.Words(x)\n\t_, _, _ = a, b, p\n\tsa.Put(d, op.Off, uint(op.Unit), %s)\n}\n\n", title(h), k.dec)
 	read := fmt.Sprintf("sa.Read[%s](sa.Src(a), p)", t)
 	if t == "float32" {
 		read = "readNumber(a, p)"
 	}
-	fmt.Fprintf(b, "func eval%s(d unsafe.Pointer, off uintptr, u uint, x *Attr) {\n\ta, _, p := sa.Words(x)\n\tv := %s\n", title(h), read)
+	fmt.Fprintf(b, "func eval%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, _, p := sa.Words(x)\n\tv := %s\n", title(h), read)
 	if k.unset != "" {
 		fmt.Fprintf(b, "\tif %s {\n\t\treturn\n\t}\n", k.unset)
 	}
@@ -391,5 +478,5 @@ func writeHelpers(b *bytes.Buffer, name string, k kind) {
 	if field != t {
 		conv = field + "(v)"
 	}
-	fmt.Fprintf(b, "\tsa.Put(d, off, u, %s)\n}\n\n", conv)
+	fmt.Fprintf(b, "\tsa.Put(d, op.Off, uint(op.Unit), %s)\n}\n", conv)
 }

@@ -46,7 +46,7 @@ func (e *engine) rowEditHostOf(id nodeID) (rowEditHost, nodeID) {
 
 // editableLooks are the looks of an EditableText: its text, and the input
 // in its place while it is edited, of the same size.
-type editableLooks struct{ box, text, input cstyle }
+type editableLooks struct{ box, text, input style.Attr }
 
 var editableLooksMade *editableLooks
 

@@ -614,7 +614,7 @@ func newEngine(h host) *engine {
 	e.clips = append(e.clips, Rect{})
 	e.inks = append(e.inks, inkCache{})
 	e.root = e.alloc(kindBox)
-	root := e.styles.intern(style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.TextColor(style.Palette.Text)))
+	root := e.styles.styleID(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.TextColor(style.Palette.Text))
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e}
@@ -1224,83 +1224,6 @@ func (el Element) ID() uint64 {
 	}
 	return uint64(el.id)<<32 | uint64(el.gen)
 }
-
-// Style sets the element's style: a Style, or a function, signal or memo
-// giving one, which the element then follows. Each call merges over the
-// ones before it, field by field, as Style.With does, and all of them
-// over the widget's own style: el.Style(card).Style(ui.Style{Width: 340})
-// is a card 340 wide. A binding redoes its own layer as what it reads
-// changes, still under the calls after it.
-func (el Element) Style[V StyleValue](v V) Element {
-	id := el.node()
-	if id == 0 {
-		return el
-	}
-	e := el.c.e
-	if s, ok := any(&v).(*cstyle); ok {
-		// By pointer: a Style is large to copy.
-		e.setStyle(id, e.setLayer(id, e.addLayer(id, false), s))
-		return el
-	}
-	k := e.addLayer(id, true)
-	// The bindings' reads hold all they need, and their writes nothing,
-	// which makes a binding two allocations.
-	switch x := any(v).(type) {
-	case func() cstyle:
-		reactive.Bind(func() restyled { s := x(); return el.setBound(k, &s) }, restyleTo)
-	case *Signal[cstyle]:
-		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
-	case *Memo[cstyle]:
-		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
-	default:
-		bindAsync(x, func(s cstyle) { restyleTo(el.setBound(k, &s)) })
-	}
-	return el
-}
-
-// restyled is the style a binding of Style interned, for the element.
-type restyled struct {
-	el    Element
-	style uint32
-}
-
-// setBound sets layer k of the element's style, which a binding redoes,
-// to *s.
-func (el Element) setBound(k int, s *cstyle) restyled {
-	id := el.node()
-	if id == 0 {
-		// Gone, or its id another's: the binding outlived it.
-		return restyled{el, 0}
-	}
-	return restyled{el, el.c.e.setLayer(id, k, s)}
-}
-
-// restyleTo sets the style a binding of Style interned, while its
-// element lasts.
-func restyleTo(r restyled) {
-	if id := r.el.node(); id != 0 {
-		r.el.c.e.setStyle(id, r.style)
-	}
-}
-
-// baseStyle sets a widget's own style, under the app's: Style merges
-// over it.
-func (el Element) baseStyle(s cstyle) Element {
-	if id := el.node(); id != 0 {
-		e := el.c.e
-		e.n(id).base = e.styles.intern(s)
-		e.setStyle(id, e.composeStyle(id))
-	}
-	return el
-}
-
-// BaseStyle sets the element's own style, which Style merges over, as a
-// widget's: for a component outside package ui that makes an element its
-// caller styles, as a chart's plot and its area. It replaces the base
-// style set before it, and stays under what Style sets, before or after.
-// As a widget's, its paddings, gaps and sizes are made for a Spacing of 4
-// and scale with the window's theme's (Theme.Spacing).
-func (el Element) BaseStyle(s style.Attr) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
 // the elements it makes going into this one. A Text has none; those of a

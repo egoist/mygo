@@ -265,18 +265,19 @@ func (s *splitState) total() float32 {
 
 // along returns a style sizing a box along the split at v DIPs, which
 // it neither grows past nor shrinks under.
-func (s *splitState) along(v float32) style.Attr {
+func (s *splitState) along(v float32) [2]style.Attr {
 	if s.vertical {
-		return style.Of(style.Height(v), style.NoShrink(true))
+		return [2]style.Attr{style.Height(v), style.NoShrink(true)}
 	}
-	return style.Of(style.Width(v), style.NoShrink(true))
+	return [2]style.Attr{style.Width(v), style.NoShrink(true)}
 }
 
 // layout lays the split out anew for its size, limits or gap: its
 // panes are sized in the room it is given (fit).
 func (s *splitState) layout() {
 	e := s.e
-	e.setStyle(s.div, e.styles.intern(s.along(s.gap)))
+	div := s.along(s.gap)
+	e.setStyle(s.div, e.styles.styleID(div[:]...))
 	e.mark(s.div, dirtyAccess)
 	s.placeGrip()
 	e.mark(s.box, dirtyLayout)
@@ -303,9 +304,9 @@ func (s *splitState) fit(iw, ih float32) {
 // size1 gives pane its style, a size along the split, as the split is
 // laid out, before the pane is: arranging it lays it out at that size,
 // and the split's ancestors, being laid out, lay out nothing anew.
-func (s *splitState) size1(pane nodeID, along cstyle) {
+func (s *splitState) size1(pane nodeID, along [2]style.Attr) {
 	e := s.e
-	st := e.styles.intern(style.Of(style.Overflow(style.Clip), along))
+	st := e.styles.styleID(style.Overflow(style.Clip), along[0], along[1])
 	if inspectorBuilt && e.insp != nil {
 		st = e.insp.styled(pane, st)
 	}
@@ -451,5 +452,5 @@ func (s *splitState) placeGrip() {
 	if s.vertical {
 		st = style.Of(style.Position(style.Absolute), style.Top(0), style.Height(grip), style.Left(0), style.Right(0), style.Y(back), style.Cursor(style.CursorResizeNS))
 	}
-	s.e.setStyle(s.grip, s.e.styles.intern(st))
+	s.e.setStyle(s.grip, s.e.styles.styleID(st))
 }

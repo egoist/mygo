@@ -294,7 +294,7 @@ func groupRows(n int, group bool) func() {
 				hovered := NewSignal(false)
 				row.OnHover(hovered.Set).Children(func() {
 					Text(fmt.Sprint("Row ", i)).Style(style.Grow(1))
-					Box().Style(style.Dynamic(func() cstyle {
+					Box().Style(style.Dynamic(func() style.Attr {
 						if hovered.Get() {
 							return shown
 						}

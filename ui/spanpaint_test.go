@@ -121,7 +121,7 @@ func TestSpanLines(t *testing.T) {
 // top and bottom, and rounds it.
 func TestSpanPaddingAndRadius(t *testing.T) {
 	blue := style.RGB(0, 0, 255)
-	width := func(s string, st cstyle) (float32, []scene.Op, *Tester) {
+	width := func(s string, st style.Attr) (float32, []scene.Op, *Tester) {
 		var el Element
 		tt := NewTester(func() {
 			el = RichText(func() {
@@ -144,7 +144,7 @@ func TestSpanPaddingAndRadius(t *testing.T) {
 		t.Errorf("the padded background %v high, the line's %v", h, ph)
 	}
 	started, _, _ := width("site", style.Padding(0, 0, 0, 16))
-	bare, _, _ := width("site", cstyle{})
+	bare, _, _ := width("site", style.Attr{})
 	if started < bare+15 || started > bare+17 {
 		t.Fatalf("padding at the start: %v wide, %v without", started, bare)
 	}

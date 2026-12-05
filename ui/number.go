@@ -11,7 +11,7 @@ import (
 )
 
 // stepStyle is the look of the buttons stepping a number.
-var stepStyle = style.Padding(4, 8)
+var stepStyle = &lazyStyle{make: func() style.Attr { return style.Padding(4, 8) }}
 
 // NumberInput returns a text input editing value as a number between lo
 // and hi, which Up and Down, and the buttons beside it, step by step. What
@@ -103,9 +103,9 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 				text.Set(format(v))
 			}
 		})
-		Button("−").Label("Decrease").Style(stepStyle).
+		Button("−").Label("Decrease").Style(stepStyle.get()).
 			Disabled(func() bool { return value.Get() <= bottom }).OnClick(func() { stepBy(-step) })
-		Button("+").Label("Increase").Style(stepStyle).
+		Button("+").Label("Increase").Style(stepStyle.get()).
 			Disabled(func() bool { return value.Get() >= top }).OnClick(func() { stepBy(step) })
 	})
 	return row
@@ -245,9 +245,9 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 				text.Set(display(s))
 			}
 		})
-		Button("−").Label("Decrease").Style(stepStyle).
+		Button("−").Label("Decrease").Style(stepStyle.get()).
 			Disabled(func() bool { return at(-1) }).OnClick(func() { stepBy(-1) })
-		Button("+").Label("Increase").Style(stepStyle).
+		Button("+").Label("Increase").Style(stepStyle.get()).
 			Disabled(func() bool { return at(1) }).OnClick(func() { stepBy(1) })
 	})
 	return row

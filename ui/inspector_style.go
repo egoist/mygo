@@ -298,7 +298,7 @@ var styleFields = []styleField{
 	floatField("BaselineShift", false, func(s *cstyle) *float32 { return &s.BaselineShift }),
 	colorField("TextBackground", true, func(s *cstyle) *style.Color { return &s.TextBackground }),
 	{name: "TextStroke", text: true,
-		get: func(s *cstyle) (string, bool) { return fmtTextStroke(s.TextStroke), s.TextStroke != TextStroke{} },
+		get: func(s *cstyle) (string, bool) { return fmtTextStroke(s.TextStroke), s.TextStroke != textStroke{} },
 		set: func(s *cstyle, xs []valExpr, _ string) error {
 			x, err := one(xs)
 			if err == nil {
@@ -306,9 +306,9 @@ var styleFields = []styleField{
 			}
 			return err
 		},
-		unset: func(s *cstyle) { s.TextStroke = TextStroke{} }},
+		unset: func(s *cstyle) { s.TextStroke = textStroke{} }},
 	{name: "TextShadow", text: true,
-		get: func(s *cstyle) (string, bool) { return fmtTextShadow(s.TextShadow), s.TextShadow != TextShadow{} },
+		get: func(s *cstyle) (string, bool) { return fmtTextShadow(s.TextShadow), s.TextShadow != textShadow{} },
 		set: func(s *cstyle, xs []valExpr, _ string) error {
 			x, err := one(xs)
 			if err == nil {
@@ -316,7 +316,7 @@ var styleFields = []styleField{
 			}
 			return err
 		},
-		unset: func(s *cstyle) { s.TextShadow = TextShadow{} }},
+		unset: func(s *cstyle) { s.TextShadow = textShadow{} }},
 	stringField("FontFeatures", true, func(s *cstyle) *string { return &s.FontFeatures }),
 	floatField("TabSize", true, func(s *cstyle) *float32 { return &s.TabSize }),
 	boolField("Balance", false, func(s *cstyle) *bool { return &s.Balance }),

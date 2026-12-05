@@ -52,7 +52,7 @@ func TestSelectableInlineParagraphRebuild(t *testing.T) {
 				if bold.Get() {
 					return style.FontWeight(style.Bold)
 				}
-				return cstyle{}
+				return style.Attr{}
 			}))
 		}).Selectable()
 	}, 300, 100)

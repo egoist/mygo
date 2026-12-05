@@ -3,7 +3,9 @@ package ui
 import "github.com/egoist/mygo/style"
 
 // linkStyle is the look of a Link.
-var linkStyle = style.Of(style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
+var linkStyle = &lazyStyle{make: func() style.Attr {
+	return style.Of(style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer), style.Hover(style.Underline(true)))
+}}
 
 // Link returns a text that opens url in the browser when clicked, or
 // activated from the keyboard (Enter or Space while it has the focus). In
@@ -24,7 +26,7 @@ var linkStyle = style.Of(style.TextColor(style.Palette.Accent), style.Cursor(sty
 //	})
 func Link[V StringValue](label V, url string) Element {
 	c := cur()
-	el := Text(label).baseStyle(linkStyle).Focusable().Role(RoleLink)
+	el := Text(label).baseStyle(linkStyle.get()).Focusable().Role(RoleLink)
 	if url != "" {
 		e, id := c.e, el.id
 		if e.n(id).kind == kindRun {

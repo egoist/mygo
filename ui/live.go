@@ -1,44 +1,59 @@
 package ui
 
 import (
+	"math"
+	"unsafe"
+
+	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
-// Paint-time values: an element's Pose and Opacity given apart from its
-// style (Element.Pose, Element.Opacity). Changing one makes no style:
-// it goes straight into what the element paints (its motion state's
-// style, as a transition's tracks do), marks it to paint again and moves
-// its pose for hit testing and assistive technology, laying nothing out.
-// An animated value bound so tells the elements itself as it moves,
-// running no binding; a function, signal or memo runs one small binding
-// that sets the value, and no style.
+// Paint-time values: an element's pose and opacity given apart from its
+// style's (LivePose, LiveOpacity). Changing one makes no style: it goes
+// straight into what the element paints (its motion state's style, as a
+// transition's tracks do), marks it to paint again and moves its pose
+// for hit testing and assistive technology, laying nothing out. An
+// animated value given so tells the elements itself as it moves, running
+// no binding; a function, signal or memo runs one small binding that
+// sets the value, and no style.
 //
 // The engine reaches this code through engine.relive, set by the first
-// element given such a value: apps without link none of it.
+// element given such a value, and the attributes' ops, which only these
+// constructors name: apps without link none of it.
 
-// OpacityValue is what Element.Opacity takes: a fraction, a function,
-// signal or memo giving one, or an animated value, which the element then
+// OpacityValue is what LiveOpacity takes: a fraction, a function, signal
+// or memo giving one, or an animated value, which the element then
 // follows as it moves.
 type OpacityValue interface {
 	~float32 | ~float64 | func() float32 | *Signal[float32] | *Memo[float32] | *Animated
 }
 
-// PoseValue is what Element.Pose takes: a pose, a function, signal or
-// memo giving one, or a LivePose of animated values, which the element
+// PoseValue is what LivePose takes: a pose, a function, signal or memo
+// giving one, or an AnimatedPose of animated values, which the element
 // then follows as they move.
 type PoseValue interface {
-	style.Transform | func() style.Transform | *Signal[style.Transform] | *Memo[style.Transform] | LivePose
+	style.Transform | func() style.Transform | *Signal[style.Transform] | *Memo[style.Transform] | AnimatedPose
 }
 
-// LivePose is a pose whose parts are animated values, for Element.Pose:
+// AnimatedPose is a pose whose parts are animated values, for LivePose:
 // the element follows them as they move, running no binding. A nil part
 // moves nothing.
 //
 //	x := ui.NewAnimated(0, ui.Snappy)
-//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
-type LivePose struct {
+//	ui.Box().Style(card, ui.LivePose(ui.AnimatedPose{X: x}))
+type AnimatedPose struct {
 	X, Y, Scale, Rotate *Animated
 }
+
+// srcAnimated says a live attribute's value is an animated value (or
+// AnimatedPose), past the reactive sources; 0 says a constant.
+const srcAnimated sa.Src = 1 << 8
+
+var (
+	liveOpacityOp = sa.Op{Name: "LiveOpacity", Kind: sa.KindLive, Mount: mountOpacity}
+	livePoseOp    = sa.Op{Name: "LivePose", Kind: sa.KindLive, Mount: mountPose}
+)
 
 // The parts of a live value an animated value sets.
 const (
@@ -125,62 +140,89 @@ func overPose(base, p style.Transform) style.Transform {
 	return r
 }
 
-// Opacity fades the element and what is inside it by v, times its
+// LiveOpacity fades the element and what is inside it by v, times its
 // style's Opacity, at paint: changing it restyles nothing and lays
 // nothing out. An animated value fades it as it moves without running a
 // binding, and a function, signal or memo runs one that only sets the
 // opacity:
 //
 //	pulse := ui.Keyframes(frames, ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true})
-//	ui.Box().Style(card).Opacity(pulse)
+//	ui.Box().Style(card, ui.LiveOpacity(pulse))
 //
 // Under Reduce Motion an animated value goes to its targets at once,
 // unless its Animation or KeyframeOptions say NonMotion, as a fade's
-// should.
-func (el Element) Opacity[V OpacityValue](v V) Element {
-	id := el.node()
-	if id == 0 {
-		return el
+// should. Give it once per element, out of states (Hover, When) and
+// bundles of When.
+func LiveOpacity[V OpacityValue](v V) style.Attr {
+	switch x := any(v).(type) {
+	case *Animated:
+		return sa.Make(&liveOpacityOp, uint64(srcAnimated), 0, unsafe.Pointer(x))
+	case func() float32:
+		return sa.Make(&liveOpacityOp, uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
+	case *Signal[float32]:
+		return sa.Make(&liveOpacityOp, uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
+	case *Memo[float32]:
+		return sa.Make(&liveOpacityOp, uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
 	}
+	return sa.Make(&liveOpacityOp, 0, uint64(math.Float32bits(float32(anyFloat(v)))), nil)
+}
+
+// mountOpacity gives the element el the opacity of x, a LiveOpacity.
+func mountOpacity(el Element, x style.Attr) {
+	id := el.node()
 	e := el.c.e
 	l := e.liveOf(id)
 	l.faded, l.opacity = true, 1
-	set := func(o float32) {
-		if el.node() != 0 {
-			e.setLive(id, liveOpacity, o)
-		}
-	}
-	switch x := any(v).(type) {
-	case *Animated:
-		x.paintTo(e, id, liveOpacity)
-	case func() float32, *Signal[float32], *Memo[float32]:
-		bindValue(x, set)
+	a, b, p := sa.Words(x)
+	switch src := sa.Src(a); src {
+	case srcAnimated:
+		(*Animated)(p).paintTo(e, id, liveOpacity)
+	case 0:
+		e.setLive(id, liveOpacity, math.Float32frombits(uint32(b)))
 	default:
-		set(float32(anyFloat(x)))
+		reactive.Bind(func() float32 { return sa.Read[float32](src, p) }, func(o float32) {
+			if el.node() != 0 {
+				e.setLive(id, liveOpacity, o)
+			}
+		})
 	}
-	return el
 }
 
-// Pose moves, scales and turns the element and what is inside it by v,
-// over its style's Pose, at paint: changing it restyles nothing and lays
-// nothing out, and hit testing and assistive technology find the element
-// where it shows. Its translations and angles add to the style's, its
-// scales multiply the style's, and its origin and perspective, when set,
-// replace the style's, so that a transition of the style's pose, as an
-// Enter, still plays. A LivePose moves it with animated values without
-// running a binding, and a function, signal or memo runs one that only
-// sets the pose:
+// LivePose moves, scales and turns the element and what is inside it by
+// v, over its style's Pose, at paint: changing it restyles nothing and
+// lays nothing out, and hit testing and assistive technology find the
+// element where it shows. Its translations and angles add to the
+// style's, its scales multiply the style's, and its origin and
+// perspective, when set, replace the style's, so that a transition of
+// the style's pose, as an Enter, still plays. An AnimatedPose moves it
+// with animated values without running a binding, and a function, signal
+// or memo runs one that only sets the pose:
 //
 //	x := ui.NewAnimated(0, ui.Snappy)
-//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
-//	ui.Box().Style(card).Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: angle.Get()} })
+//	ui.Box().Style(card, ui.LivePose(ui.AnimatedPose{X: x}))
+//	ui.Box().Style(card, ui.LivePose(func() s.Transform { return s.Transform{X: x.Get(), Rotate: angle.Get()} }))
 //
-// Under Reduce Motion animated values go to their targets at once.
-func (el Element) Pose[V PoseValue](v V) Element {
-	id := el.node()
-	if id == 0 {
-		return el
+// Under Reduce Motion animated values go to their targets at once. Give
+// it once per element, out of states (Hover, When) and bundles of When.
+func LivePose[V PoseValue](v V) style.Attr {
+	switch x := any(v).(type) {
+	case AnimatedPose:
+		return sa.Make(&livePoseOp, uint64(srcAnimated), 0, unsafe.Pointer(&x))
+	case style.Transform:
+		return sa.Make(&livePoseOp, 0, 0, unsafe.Pointer(&x))
+	case func() style.Transform:
+		return sa.Make(&livePoseOp, uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
+	case *Signal[style.Transform]:
+		return sa.Make(&livePoseOp, uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
+	case *Memo[style.Transform]:
+		return sa.Make(&livePoseOp, uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
 	}
+	panic("unreachable")
+}
+
+// mountPose gives the element el the pose of x, a LivePose.
+func mountPose(el Element, x style.Attr) {
+	id := el.node()
 	e := el.c.e
 	l := e.liveOf(id)
 	if !l.posed {
@@ -190,24 +232,24 @@ func (el Element) Pose[V PoseValue](v V) Element {
 		// looks for it there.
 		e.overflowUp(id)
 	}
-	set := func(p style.Transform) {
-		if el.node() != 0 {
-			e.setLivePose(id, p)
-		}
-	}
-	switch x := any(v).(type) {
-	case LivePose:
-		for part, a := range [...]*Animated{liveX: x.X, liveY: x.Y, liveScale: x.Scale, liveRotate: x.Rotate} {
+	a, _, p := sa.Words(x)
+	switch src := sa.Src(a); src {
+	case srcAnimated:
+		ap := (*AnimatedPose)(p)
+		for part, a := range [...]*Animated{liveX: ap.X, liveY: ap.Y, liveScale: ap.Scale, liveRotate: ap.Rotate} {
 			if a != nil {
 				a.paintTo(e, id, part)
 			}
 		}
-	case style.Transform:
-		set(x)
+	case 0:
+		e.setLivePose(id, *(*style.Transform)(p))
 	default:
-		bindValue(x, set)
+		reactive.Bind(func() style.Transform { return sa.Read[style.Transform](src, p) }, func(t style.Transform) {
+			if el.node() != 0 {
+				e.setLivePose(id, t)
+			}
+		})
 	}
-	return el
 }
 
 // liveOf returns the paint-time values of id, made on first use.

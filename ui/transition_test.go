@@ -144,10 +144,10 @@ func TestOpacityBindingAnimatesWithoutBindings(t *testing.T) {
 			for range 20 {
 				Text("row")
 			}
-			Box().Label("fading").Style(style.Dynamic(func() cstyle {
+			Box().Label("fading").Style(style.Dynamic(func() style.Attr {
 				s := style.Of(style.Width(50), style.Height(50), style.Background(style.RGB(0, 0, 0)), Animate(&Transition{Opacity: true}))
 				if !on.Get() {
-					s.Opacity = style.Frac(0)
+					s = style.Of(s, style.Opacity(0))
 				}
 				return s
 			})).Children(func() { Text("inside") })
@@ -243,11 +243,11 @@ func TestPoseTransitionAndReduceMotion(t *testing.T) {
 	for _, reduce := range []bool{false, true} {
 		lifted := NewSignal(false)
 		tt := NewTester(func() {
-			Box().Label("card").Style(style.Dynamic(func() cstyle {
+			Box().Label("card").Style(style.Dynamic(func() style.Attr {
 				s := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(0, 0, 0)), Animate(linear))
 				if lifted.Get() {
-					s.Pose = style.Transform{Y: 100}
-					s.Background = style.RGB(255, 255, 255)
+					s = style.Of(s, style.Y(100))
+					s = style.Of(s, style.Background(style.RGB(255, 255, 255)))
 				}
 				return s
 			}))
@@ -496,10 +496,10 @@ func TestThemeChangeAnimatesColors(t *testing.T) {
 func TestSizeTransitionLaysOutOnTheWay(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("panel").Style(style.Dynamic(func() cstyle {
+		Box().Label("panel").Style(style.Dynamic(func() style.Attr {
 			s := style.Of(style.Width(100), style.Height(20), style.Overflow(style.Clip), Animate(&Transition{Size: true, Animation: linear.Animation}))
 			if open.Get() {
-				s.Height = 120
+				s = style.Of(s, style.Height(120))
 			}
 			return s
 		})).Children(func() {

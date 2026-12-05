@@ -1,6 +1,7 @@
 package ui
 
 import (
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"math"
 
 	"github.com/egoist/mygo/internal/gridlayout"
@@ -501,10 +502,10 @@ func (s *cstyle) isGrid() bool { return s.Columns.Len() > 0 || s.Rows.Len() > 0 
 // vertically.
 func (s *cstyle) gaps() (x, y float32) {
 	x, y = s.Gap, s.Gap
-	if s.GapX != 0 {
+	if s.has(sa.UGapX) {
 		x = s.GapX
 	}
-	if s.GapY != 0 {
+	if s.has(sa.UGapY) {
 		y = s.GapY
 	}
 	return x, y

@@ -152,10 +152,12 @@ func (v *routeView) peekAt(x float32) {
 	v.peekX = x
 	if shown := v.pages[v.shown]; shown != nil {
 		v.still(shown)
-		shown.frame.baseStyle(at(upper, 100*x))
+		st := at(upper, 100*x)
+		shown.frame.baseResolved(&st)
 	}
 	v.still(v.peek.under)
-	v.peek.under.frame.baseStyle(at(lower, -30*(1-x)))
+	st := at(lower, -30*(1-x))
+	v.peek.under.frame.baseResolved(&st)
 }
 
 // still stops what moves page pg: a gesture given up sliding it back.
@@ -179,7 +181,7 @@ func (v *routeView) peekGiveUp() {
 	tr := &Transition{Animation: anim, Pose: true}
 	move := func(pg *routePage, from, to cstyle) {
 		v.still(pg)
-		pg.frame.baseStyle(to)
+		pg.frame.baseResolved(&to)
 		e.animateWith(pg.frame.id, &from, &to, tr, anim)
 	}
 	if shown := v.pages[v.shown]; shown != nil {

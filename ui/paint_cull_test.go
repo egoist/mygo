@@ -12,20 +12,17 @@ import (
 // pcExtras style the random trees' boxes further for painting: moved
 // far, out of their clips and back, turned, scaled, blurred, with wide
 // shadows, and drawings beyond their boxes.
-var pcExtras = []func(st *cstyle) bool{
-	nil,
-	func(st *cstyle) bool { st.Pose = style.Transform{Y: -260}; return false },
-	func(st *cstyle) bool { st.Pose = style.Transform{Y: 340}; return false },
-	func(st *cstyle) bool { st.Pose = style.Transform{X: -420, Y: 15}; return false },
-	func(st *cstyle) bool { st.Pose = style.Transform{Rotate: 30}; return false },
-	func(st *cstyle) bool { st.Pose = style.Transform{ScaleX: 0.5, ScaleY: 3}; return false },
-	func(st *cstyle) bool { st.Blur = 2; return false },
-	func(st *cstyle) bool {
-		st.Shadow = style.BoxShadow{Y: 60, Blur: 30, Spread: 10, Color: style.RGBA(0, 0, 0, 0.4)}
-		return false
-	},
-	func(st *cstyle) bool { st.Background = style.RGB(30, 30, 30); return false },
-	func(st *cstyle) bool { return true }, // draws beyond its box (Repaint)
+var pcExtras = []style.Attr{
+	style.Attr{},
+	style.Y(-260),
+	style.Y(340),
+	style.Translate(-420, 15),
+	style.Rotate(30),
+	style.Pose(style.Transform{ScaleX: 0.5, ScaleY: 3}),
+	style.Blur(2),
+	style.Shadow(style.BoxShadow{Y: 60, Blur: 30, Spread: 10, Color: style.RGBA(0, 0, 0, 0.4)}),
+	style.Background(style.RGB(30, 30, 30)),
+	style.Attr{}, // draws beyond its box (Repaint)
 }
 
 // Painting leaves out what is out of view and replays what it painted
@@ -50,16 +47,14 @@ func TestPaintCullMatches(t *testing.T) {
 		var box func(i, depth int)
 		box = func(i, depth int) {
 			Show(shown[i].Get, func() {
-				el := Column().Style(style.Dynamic(func() cstyle {
+				el := Column().Style(style.Dynamic(func() style.Attr {
 					st := style.Of(style.Width(sizes[i].Get()*2), style.Height(sizes[i].Get()),
 						style.Background(style.RGB(uint8(40+i*5), uint8(200-i*4), 120)), style.Padding(4), style.NoShrink(true))
+					clip := style.Attr{}
 					if i%5 == 0 {
-						st.Overflow = style.Clip
+						clip = style.Overflow(style.Clip)
 					}
-					if f := pcExtras[extras[i].Get()]; f != nil {
-						f(&st)
-					}
-					return st
+					return style.Of(st, clip, pcExtras[extras[i].Get()])
 				}))
 				els[i] = el
 				el.Draw(func(p *Painter, r Rect) {

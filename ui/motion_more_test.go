@@ -66,10 +66,10 @@ func TestPoseSkewsAndScalesAxes(t *testing.T) {
 func TestPoseTurnAnimates(t *testing.T) {
 	flipped := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("card").Style(style.Dynamic(func() cstyle {
+		Box().Label("card").Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Width(100), style.Height(60), style.Background(style.RGB(255, 0, 0)), Animate(linear))
 			if flipped.Get() {
-				st.Pose = style.Transform{RotateY: 180, Perspective: 800}
+				st = style.Of(st, style.Pose(style.Transform{RotateY: 180, Perspective: 800}))
 			}
 			return st
 		}))
@@ -276,7 +276,7 @@ func TestChildExitAndExitTiming(t *testing.T) {
 	page := style.Of(style.Width(100), style.Height(40), Animate(&Transition{Animation: linear.Animation, ExitDuration: 80 * time.Millisecond}),
 		style.Exit(style.X(-40)))
 	tt := NewTester(func() {
-		Box().ChildExit(func() style.Attr { return style.X(40 * dir.Get()) }).Children(func() {
+		Box().ChildExit(style.Dynamic(func() style.Attr { return style.X(40 * dir.Get()) })).Children(func() {
 			Dynamic(func() {
 				Box().Label("page" + string(rune('0'+step.Get()))).Style(page)
 			})

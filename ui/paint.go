@@ -1268,8 +1268,9 @@ func (c *Context) TextSystem() *text.System { return c.e.text }
 // ShapeText lays text out in a style, wrapping at width (0 for none), to
 // paint with Painter.Text: as a text of that style lays out, its letter
 // spacing and font features with it.
-func (c *Context) ShapeText(s string, st style.Attr, width float32) *text.Layout {
+func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *text.Layout {
 	e := c.e
+	st := e.styles.resolveAttrs(attrs)
 	fam, size := st.Font, st.FontSize
 	if fam == "" {
 		fam = e.theme.Font

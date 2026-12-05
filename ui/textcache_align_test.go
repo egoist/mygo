@@ -28,7 +28,7 @@ func TestTextAlignedWiderThanMeasured(t *testing.T) {
 				text := func() {
 					Text("Hi").Label("t").Style(style.TextAlign(c.align), style.FontSize(20))
 					// Wider than the text, which stretches as wide.
-					Column().Children(func() { sized(200, 10, cstyle{}) })
+					Column().Children(func() { sized(200, 10, style.Attr{}) })
 				}
 				outer := Box().Style(style.Columns(style.Tracks(style.FitContent())))
 				if c.rtl {

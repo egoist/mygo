@@ -14,7 +14,7 @@ func TestDeepHitWhatShows(t *testing.T) {
 		Box().Label("under").Style(style.Width(200), style.Height(100)).Children(func() {
 			Box().Label("clipped").Style(style.Position(style.Absolute), style.Width(100), style.Height(100),
 				style.ClipInset(style.Inset{Left: 50, Percent: true})).Children(func() {
-				sized(100, 100, cstyle{}).Label("inside")
+				sized(100, 100, style.Attr{}).Label("inside")
 			})
 			Box().Label("collapsed").Style(style.Position(style.Absolute), style.Left(100), style.Width(100), style.Height(100),
 				style.Collapse(true))

@@ -43,7 +43,7 @@ func tracksOf(t *testing.T, in *inspector, id nodeID) *inspTracks {
 	return tr
 }
 
-func gridView(extra cstyle) func() {
+func gridView(extra style.Attr) func() {
 	return func() {
 		Box().Key("grid").Style(style.Width(340), style.Height(220), style.Columns(style.Tracks(style.Fixed(100), style.Fixed(100))),
 			style.Rows(style.Tracks(style.Fixed(50), style.Fixed(50))), style.GapX(20), style.GapY(10), extra).Children(func() {
@@ -55,7 +55,7 @@ func gridView(extra cstyle) func() {
 }
 
 func TestInspectorShowsGridTracks(t *testing.T) {
-	tt, in := inspected(gridView(cstyle{}))
+	tt, in := inspected(gridView(style.Attr{}))
 	openInspector(tt, in)
 	id := showLayout(t, tt, in, "grid")
 	tr := tracksOf(t, in, id)
@@ -118,7 +118,7 @@ func TestInspectorGridTracksOfACachedLayout(t *testing.T) {
 
 func TestInspectorGridTracksRightToLeft(t *testing.T) {
 	tt, in := inspected(func() {
-		Box().Direction(RightToLeft).Children(func() { gridView(cstyle{})() })
+		Box().Direction(RightToLeft).Children(func() { gridView(style.Attr{})() })
 	})
 	openInspector(tt, in)
 	id := showLayout(t, tt, in, "grid")
@@ -253,7 +253,7 @@ func TestInspectorLayoutBadges(t *testing.T) {
 }
 
 func TestInspectorClosingDropsLayouts(t *testing.T) {
-	tt, in := inspected(gridView(cstyle{}))
+	tt, in := inspected(gridView(style.Attr{}))
 	openInspector(tt, in)
 	showLayout(t, tt, in, "grid")
 	tt.Click("Close")

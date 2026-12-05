@@ -43,10 +43,10 @@ func hoverControls() {
 			Collapsible("More", NewSignal(false), func() { Text("Inside") })
 			// Read by a signal the hover sets.
 			hovered := NewSignal(false)
-			Box().OnHover(hovered.Set).Style(style.Dynamic(func() cstyle {
+			Box().OnHover(hovered.Set).Style(style.Dynamic(func() style.Attr {
 				s := style.Of(style.Width(120), style.Height(24))
 				if hovered.Get() {
-					s.Background = style.RGB(200, 60, 60)
+					s = style.Of(s, style.Background(style.RGB(200, 60, 60)))
 				}
 				return s
 			}))
@@ -117,10 +117,10 @@ func TestHoverReadAsBuiltBuilds(t *testing.T) {
 	hovered := NewSignal(false)
 	tt := NewTester(func() {
 		Column().Style(style.Gap(10), style.Padding(10)).Children(func() {
-			Box().OnHover(hovered.Set).Style(style.Dynamic(func() cstyle {
+			Box().OnHover(hovered.Set).Style(style.Dynamic(func() style.Attr {
 				s := style.Of(style.Width(100), style.Height(30))
 				if hovered.Get() {
-					s.Background = style.RGB(255, 0, 0)
+					s = style.Of(s, style.Background(style.RGB(255, 0, 0)))
 				}
 				return s
 			}))

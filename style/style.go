@@ -144,7 +144,6 @@ type BoxShadow struct {
 	Inset              bool
 }
 
-
 // Corners are the radii of a box's corners, in DIPs: its top left, top
 // right, bottom right and bottom left (Radius given four). Made by Round;
 // the zero Corners are not set.
@@ -247,7 +246,9 @@ type Transform struct {
 }
 
 // Is3D reports whether p turns or moves in 3D, or sees in perspective.
-func (p Transform) Is3D() bool { return p.RotateX != 0 || p.RotateY != 0 || p.Z != 0 || p.Perspective != 0 }
+func (p Transform) Is3D() bool {
+	return p.RotateX != 0 || p.RotateY != 0 || p.Z != 0 || p.Perspective != 0
+}
 
 // Axis is the direction children are laid out in (Direction).
 type Axis uint8

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // Tests of scrolling by the app ported from before 1.0
@@ -19,8 +19,8 @@ func feedTester(feed *ScrollState, view ...*Element) *Tester {
 		if len(view) > 0 {
 			el.Ref(view[0])
 		}
-		el.TrackScroll(feed).Style(s.Width(100), s.Height(100)).Children(func() {
-			Box().Style(s.Width(100), s.Height(1000))
+		el.TrackScroll(feed).Style(style.Width(100), style.Height(100)).Children(func() {
+			Box().Style(style.Width(100), style.Height(1000))
 		})
 	}, 200, 200)
 }

@@ -239,16 +239,13 @@ func (ts *toaster) custom(t *toastEntry) {
 
 // row makes a toast.
 func (ts *toaster) row(t *toastEntry) {
-	st := style.Of(
-		style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(8, 14), style.Radius(8), style.MaxWidth(480),
-		style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
-		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}),
-	)
+	var errorLook style.Attr
 	if t.Type == "error" {
-		st.Background = style.Palette.Danger
-		st.TextColor = style.Palette.AccentText
+		errorLook = style.Of(style.Background(style.Palette.Danger), style.TextColor(style.Palette.AccentText))
 	}
-	Row().Style(st).Role(RoleStatus).Label(t.Title).Children(func() {
+	Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(8, 14), style.Radius(8), style.MaxWidth(480),
+		style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
+		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}), errorLook).Role(RoleStatus).Label(t.Title).Children(func() {
 		Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
 			Text(t.Title).Style(style.FontWeight(style.Medium))
 			if t.Description != "" {

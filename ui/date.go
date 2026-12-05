@@ -10,14 +10,14 @@ import (
 // dateLook is the look of calendars and date inputs, made as the first of them is
 // (lazy).
 type dateLook struct {
-	calendarStyle    cstyle
-	calendarHead     cstyle
-	calendarTitle    cstyle
-	calendarArrow    cstyle
-	calendarWeek     cstyle
-	calendarWeekday  cstyle
-	calendarDayStyle cstyle
-	dateInputStyle   cstyle
+	calendarStyle    style.Attr
+	calendarHead     style.Attr
+	calendarTitle    style.Attr
+	calendarArrow    style.Attr
+	calendarWeek     style.Attr
+	calendarWeekday  style.Attr
+	calendarDayStyle style.Attr
+	dateInputStyle   style.Attr
 }
 
 var dateLookOf lazy[dateLook]
@@ -28,13 +28,13 @@ func dateLooks() *dateLook {
 			calendarStyle:   style.Of(style.Gap(2), style.NoShrink(true), style.Radius(6)),
 			calendarHead:    style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(4), style.Padding(0, 0, 4, 0)),
 			calendarTitle:   style.FontWeight(style.Bold),
-			calendarArrow:   style.Of(buttonStyle, style.Padding(4, 10), style.MinHeight(24)),
+			calendarArrow:   style.Of(buttonStyle.get(), style.Padding(4, 10), style.MinHeight(24)),
 			calendarWeek:    style.Direction(style.Horizontal),
 			calendarWeekday: style.Of(style.Width(32), style.TextAlign(style.Center), style.FontSize(11), style.TextColor(style.Palette.TextMuted)),
 			calendarDayStyle: style.Of(style.Width(32), style.Height(28), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
 				style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))),
-			dateInputStyle: style.Of(buttonStyle, style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(5, 8, 5, 10)),
+			dateInputStyle: style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(5, 8, 5, 10)),
 		}
 	})
 }
@@ -92,8 +92,8 @@ func (cal *CalendarElement) OnChoose(fn func(day time.Time)) *CalendarElement {
 }
 
 // Style sets the calendar's style, as Element.Style does.
-func (cal *CalendarElement) Style[V StyleValue](v V) *CalendarElement {
-	cal.Element.Style(v)
+func (cal *CalendarElement) Style(attrs ...style.Attr) *CalendarElement {
+	cal.Element.Style(attrs...)
 	return cal
 }
 
@@ -215,19 +215,19 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 						})
 					})
 					cell.Checked(func() bool { return chosen.Is(day()) })
-					cell.Style(style.Dynamic(func() cstyle {
+					cell.Style(style.Dynamic(func() style.Attr {
 						n := day()
-						var s cstyle
+						var s [3]style.Attr
 						if dayOf(n).Month() != firstOf(month.Get()).Month() {
-							s.TextColor = style.Palette.TextMuted
+							s[0] = style.TextColor(style.Palette.TextMuted)
 						}
 						if atCursor.Is(n) {
-							s.Background = style.Palette.SurfaceHover
+							s[1] = style.Background(style.Palette.SurfaceHover)
 						}
 						if n == today {
-							s.BorderWidth, s.BorderColor = 1, style.Palette.Accent
+							s[2] = style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Accent))
 						}
-						return s
+						return style.Of(s[:]...)
 					}))
 					cell.OnClick(func() { choose(dayOf(day())) })
 					cell.Children(func() {

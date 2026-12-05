@@ -83,7 +83,7 @@ func TestEffectDrawsItsPart(t *testing.T) {
 func TestEffectLayerClipsOverflow(t *testing.T) {
 	img := NewTester(func() {
 		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10), style.Align(style.Start)).Children(func() {
-			sized(70, 20, cstyle{}).Effect(imageEffect{true}).Children(func() {
+			sized(70, 20, style.Attr{}).Effect(imageEffect{true}).Children(func() {
 				sized(60, 20, style.Of(style.Position(style.Absolute), style.Left(60), style.Background(gRed)))
 			})
 		})

@@ -9,7 +9,7 @@ import (
 // A text that does not wrap, centered or at its end, or cut, lays out
 // anew as its width changes: it shows as one laid out at that width.
 func TestNoWrapTextFollowsItsWidth(t *testing.T) {
-	cases := map[string]cstyle{
+	cases := map[string]style.Attr{
 		"center": style.Of(style.NoWrap(true), style.TextAlign(style.Center)),
 		"end":    style.Of(style.NoWrap(true), style.TextAlign(style.End)),
 		"cut":    style.Of(style.NoWrap(true), style.MaxLines(1)),

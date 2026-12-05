@@ -147,12 +147,12 @@ func newCaretWidthTester(c *caretWidthTest, scale float32) *Tester {
 				return style.Of(style.Width(240), style.Height(60), style.Padding(8), style.NoShrink(true), style.CaretColor(magenta), style.CaretWidth(c.width.Get()))
 			}
 			Show(func() bool { return c.textOnly.Get() }, func() {
-				Text(c.value).Label("caret target").Style(look)
+				Text(c.value).Label("caret target").Style(style.Dynamic(look))
 			}, func() {
 				if c.area {
-					TextArea(c.value).Label("caret target").Style(look).AutoFocus()
+					TextArea(c.value).Label("caret target").Style(style.Dynamic(look)).AutoFocus()
 				} else {
-					TextInput(c.value).Label("caret target").Style(look).AutoFocus()
+					TextInput(c.value).Label("caret target").Style(style.Dynamic(look)).AutoFocus()
 				}
 			})
 			if c.neighbor {

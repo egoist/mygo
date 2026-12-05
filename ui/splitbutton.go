@@ -24,7 +24,7 @@ type SplitButtonParts struct {
 }
 
 // splitLooks are the looks of split buttons, under the app's.
-type splitLooks struct{ group, primary, segment, primarySegment, line, primaryLine cstyle }
+type splitLooks struct{ group, primary, segment, primarySegment, line, primaryLine style.Attr }
 
 var splitLooksMade *splitLooks
 

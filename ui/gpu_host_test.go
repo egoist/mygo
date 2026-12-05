@@ -345,7 +345,7 @@ func TestWindowBackground(t *testing.T) {
 			if transparent.Get() {
 				return style.Background(style.Transparent)
 			}
-			return cstyle{}
+			return style.Attr{}
 		}))
 		Text("Hello")
 	}, func() (gpuRenderer, error) { return g, nil })

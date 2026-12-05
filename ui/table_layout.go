@@ -285,7 +285,7 @@ func (t *tableCore) setPadY(h float32) {
 
 // cellStyle returns the style of the cells of column j: the header's, or
 // with the rows' padding.
-func (t *tableCore) cellStyle(j int) style.Attr {
+func (t *tableCore) cellStyle(j int) [2]style.Attr {
 	var justify style.Alignment
 	switch t.cols[j].Align {
 	case style.Center:
@@ -293,16 +293,15 @@ func (t *tableCore) cellStyle(j int) style.Attr {
 	case style.End:
 		justify = style.End
 	}
-	return style.Of(tableCellStyle, style.Justify(justify))
+	return [2]style.Attr{tableCellStyle.get(), style.Justify(justify)}
 }
 
 // rowCellStyle returns the style of the rows' cells of column j: on one
 // line in rows of a height given, wrapping in rows as high as their
 // cells.
-func (t *tableCore) rowCellStyle(j int) cstyle {
-	s := style.Of(t.cellStyle(j), style.Padding(t.padY, 10))
-	s.NoWrap = t.padY == 0
-	return s
+func (t *tableCore) rowCellStyle(j int) [4]style.Attr {
+	c := t.cellStyle(j)
+	return [4]style.Attr{c[0], c[1], style.Padding(t.padY, 10), style.NoWrap(t.padY == 0)}
 }
 
 // cellMade notes cell id, made for column j in strip s.
@@ -515,9 +514,9 @@ func (t *tableCore) placeNode(id nodeID, x, y, w, h float32) {
 func (s *tableStrip) placeEdges(rtl bool) {
 	t := s.t
 	e := t.e
-	st := e.styles.intern(tableEdgeLTR)
+	st := e.styles.styleID(tableEdgeLTR.get())
 	if rtl {
-		st = e.styles.intern(tableEdgeRTL)
+		st = e.styles.styleID(tableEdgeRTL.get())
 	}
 	last := len(t.ord) - 1
 	for j, id := range s.edges {
@@ -710,7 +709,7 @@ func (t *tableCore) edge(c *Context, j int) {
 	e := t.e
 	// Dragged by the pointer alone, it is nothing to assistive
 	// technology, which reads the header around it as a whole.
-	el := c.add(kindBox).baseStyle(tableEdgeLTR).AccessHidden(true)
+	el := c.add(kindBox).baseStyle(tableEdgeLTR.get()).AccessHidden(true)
 	t.head.edges[j] = el.id
 	el.Draw(func(p *Painter, r Rect) {
 		x := r.X + r.W - 1
@@ -822,7 +821,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 			e.pressTaken = true
 			if id := t.head.cells[j]; id != 0 {
 				// Pressed, and drawn above the headers it goes over.
-				e.setStyle(id, e.styles.intern(style.Of(e.styles.get(e.n(id).base), style.Background(style.Palette.SurfacePressed), style.ZIndex(1))))
+				e.setStyle(id, e.styles.with(e.n(id).base, style.Background(style.Palette.SurfacePressed), style.ZIndex(1)))
 			}
 		}
 		sign := float32(1)

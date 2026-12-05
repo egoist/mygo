@@ -86,15 +86,17 @@ func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layou
 		sp := &spans[i]
 		b.WriteString(sp.Text)
 		end += utf8.RuneCountInString(sp.Text)
-		run := sp.run(end)
+		look := resolved(sp.Style)
+		run := sp.run(&look, end)
 		if k := len(runs) - 1; k >= 0 && sameFont(runs[k], run) {
 			runs[k].End = end
 		} else {
 			runs = append(runs, run)
 		}
 	}
-	ts := text.Style{Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight), Italic: st.Italic,
-		LineHeight: st.LineHeight, LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
+	look := resolved(st)
+	ts := text.Style{Family: look.Font, Size: look.FontSize, Weight: int(look.FontWeight), Italic: look.Italic,
+		LineHeight: look.LineHeight, LetterSpacing: look.LetterSpacing, Features: look.FontFeatures}
 	if ts.Size == 0 {
 		ts.Size = defaultFontSize()
 	}

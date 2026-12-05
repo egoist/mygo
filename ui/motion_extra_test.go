@@ -72,10 +72,10 @@ func TestAnimatedColorInOklab(t *testing.T) {
 func TestWidthTransition(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("panel").Style(style.Dynamic(func() cstyle {
+		Box().Label("panel").Style(style.Dynamic(func() style.Attr {
 			s := style.Of(style.Width(100), style.Height(20), Animate(&Transition{Width: true, Animation: linear.Animation}))
 			if open.Get() {
-				s.Width, s.Height = 180, 60
+				s = style.Of(s, style.Width(180), style.Height(60))
 			}
 			return s
 		}))
@@ -108,10 +108,10 @@ func TestTransitioning(t *testing.T) {
 	var moving Reader[bool]
 	var heard []bool
 	tt := NewTester(func() {
-		b := Box().Style(style.Dynamic(func() cstyle {
+		b := Box().Style(style.Dynamic(func() style.Attr {
 			s := style.Of(style.Width(20), style.Height(20), Animate(linear))
 			if far.Get() {
-				s.Pose = style.Transform{X: 100}
+				s = style.Of(s, style.X(100))
 			}
 			return s
 		}))

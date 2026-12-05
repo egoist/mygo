@@ -309,7 +309,7 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 					Box().Children(func() {
 						s := style.Of(style.Gap(8), style.Padding(10))
 						if tc.hug > 0 {
-							s.MaxHeight = style.Px(tc.hug)
+							s = style.Of(s, style.MaxHeight(tc.hug))
 						}
 						list().Style(s)
 					})

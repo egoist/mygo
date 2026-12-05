@@ -35,11 +35,11 @@ func TestRecorderClock(t *testing.T) {
 	var box Element
 	r := NewRecorder(func() {
 		runs++
-		box = Box().Style(style.Dynamic(func() cstyle {
+		box = Box().Style(style.Dynamic(func() style.Attr {
 			s := style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(0, 0, 0)), style.Opacity(0),
 				Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			if show.Get() {
-				s.Opacity = style.Frac(1)
+				s = style.Of(s, style.Opacity(1))
 			}
 			return s
 		}))
@@ -72,11 +72,11 @@ func TestRecorderClock(t *testing.T) {
 	// The same frames, made again.
 	again := NewSignal(false)
 	r2 := NewRecorder(func() {
-		Box().Style(style.Dynamic(func() cstyle {
+		Box().Style(style.Dynamic(func() style.Attr {
 			s := style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(0, 0, 0)), style.Opacity(0),
 				Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			if again.Get() {
-				s.Opacity = style.Frac(1)
+				s = style.Of(s, style.Opacity(1))
 			}
 			return s
 		}))

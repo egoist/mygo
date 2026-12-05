@@ -57,6 +57,16 @@ type attrMig struct {
 	// the file is in package ui.
 	ui   string
 	inUI bool
+	// called are the expressions called, as the function LivePose is
+	// and the type LivePose is not.
+	called map[ast.Expr]bool
+	// funcs and readers are the variables of functions, and of signals
+	// and memos, giving styles.
+	funcs, readers map[string]bool
+	// makers are the file's functions returning a style.
+	makers map[string]bool
+	// test says the file is a test, whose styles are the app's.
+	test bool
 	// s is its name for package style, and addS says it must import it
 	// so.
 	s    string
@@ -83,6 +93,7 @@ const (
 func newAttrMig(fs *token.FileSet, src []byte, f *ast.File) *attrMig {
 	m := &attrMig{fs: fs, src: src, f: f, vars: map[string]bool{}, resultLits: map[*ast.FuncType]bool{}}
 	m.inUI = f.Name.Name == "ui" && importName(f, uiImport) == ""
+	m.test = strings.HasSuffix(fs.File(f.Pos()).Name(), "_test.go")
 	if !m.inUI {
 		m.ui = importName(f, uiImport)
 		if m.ui == "" || m.ui == "_" || m.ui == "." {
@@ -95,7 +106,9 @@ func newAttrMig(fs *token.FileSet, src []byte, f *ast.File) *attrMig {
 	m.s = importName(f, styleImport)
 	if m.s == "" {
 		m.s = "s"
-		if declares(f, "s") {
+		// Package ui names it style, as its own files do, and a test of
+		// it declares s.
+		if m.inUI || declares(f, "s") {
 			m.s = "style"
 		}
 		m.addS = true
@@ -151,7 +164,18 @@ func (m *attrMig) styleLit(e ast.Expr) (*ast.CompositeLit, bool) {
 // results are literals of it.
 func (m *attrMig) collect() {
 	m.names = map[*ast.Ident]bool{}
+	m.called = map[ast.Expr]bool{}
+	m.funcs, m.readers = map[string]bool{}, map[string]bool{}
+	m.makers = map[string]bool{}
+	for _, d := range m.f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && m.returnsStyle(fd.Type) {
+			m.makers[fd.Name.Name] = true
+		}
+	}
 	ast.Inspect(m.f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			m.called[c.Fun] = true
+		}
 		switch x := n.(type) {
 		case *ast.FuncDecl:
 			m.names[x.Name] = true
@@ -197,10 +221,18 @@ func (m *attrMig) collect() {
 		case *ast.AssignStmt:
 			if x.Tok == token.DEFINE {
 				for i, v := range x.Rhs {
-					if _, ok := m.styleLit(v); ok && i < len(x.Lhs) {
-						if id, ok := x.Lhs[i].(*ast.Ident); ok {
-							m.vars[id.Name] = true
-						}
+					id, ok := x.Lhs[min(i, len(x.Lhs)-1)].(*ast.Ident)
+					if !ok {
+						continue
+					}
+					if _, ok := m.styleLit(v); ok || m.styleCopy(v) {
+						m.vars[id.Name] = true
+					}
+					if m.isStyleFunc(v) {
+						m.funcs[id.Name] = true
+					}
+					if m.styleReader(v) {
+						m.readers[id.Name] = true
 					}
 				}
 			}
@@ -210,6 +242,11 @@ func (m *attrMig) collect() {
 					m.vars[id.Name] = true
 				}
 			}
+			if ft, ok := x.Type.(*ast.FuncType); ok && m.returnsStyle(ft) {
+				for _, id := range x.Names {
+					m.funcs[id.Name] = true
+				}
+			}
 		case *ast.FuncDecl:
 			m.markResults(x.Type, x.Body)
 		case *ast.FuncLit:
@@ -217,7 +254,7 @@ func (m *attrMig) collect() {
 		}
 		return true
 	})
-	if m.inUI {
+	if m.inUI && !m.test {
 		// The engine's styles are not the app's.
 		m.vars = map[string]bool{}
 	}
@@ -303,7 +340,7 @@ func (m *attrMig) splice(n ast.Node) string {
 
 // styleMethods are the methods taking the attributes of a literal
 // themselves.
-var attrMethods = map[string]bool{"Style": true, "BaseStyle": true, "baseStyle": true}
+var attrMethods = map[string]bool{"Style": true, "BaseStyle": true, "baseStyle": true, "ChildExit": true}
 
 // rewrite returns what n becomes, if it is rewritten.
 func (m *attrMig) rewrite(n ast.Node) (string, bool) {
@@ -356,7 +393,7 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 		}
 	case *ast.CompositeLit:
 		if x.Type != nil && m.isStyle(x.Type) {
-			if m.inUI && !m.api && len(x.Elts) == 0 {
+			if m.engine() && len(x.Elts) == 0 {
 				return "cstyle{}", true // the engine's
 			}
 			return m.value(m.literal(x)), true
@@ -373,7 +410,8 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 		}
 	case *ast.StarExpr:
 		if m.isStyle(x.X) {
-			if m.inUI && !m.api {
+			// A *Style in a test of package ui is one the engine resolved.
+			if m.engine() || m.inUI && m.test {
 				return "*cstyle", true
 			}
 			return m.typeName(), true
@@ -389,6 +427,10 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 	case *ast.Ident:
 		if m.isStyle(x) && !m.names[x] {
 			return m.typeName(), true
+		}
+		// The type LivePose, not the function the rewrite calls so.
+		if m.inUI && x.Name == "LivePose" && !m.names[x] && !m.called[x] {
+			return "AnimatedPose", true
 		}
 	case *ast.KeyValueExpr:
 		// A key is a name, not the type.
@@ -420,9 +462,13 @@ func exportedRecv(r *ast.FieldList) bool {
 	return ok && ast.IsExported(id.Name) && id.Name != "Style"
 }
 
+// engine reports whether a Style here is the engine's resolved style:
+// in package ui, out of its API and its tests, which write as apps do.
+func (m *attrMig) engine() bool { return m.inUI && !m.api && !m.test }
+
 // typeName returns what the type Style becomes here.
 func (m *attrMig) typeName() string {
-	if m.inUI && !m.api {
+	if m.engine() {
 		return "cstyle"
 	}
 	return m.s + ".Attr"
@@ -545,8 +591,17 @@ func (m *attrMig) call(c *ast.CallExpr) (string, bool) {
 		var list []string
 		switch a := arg.(type) {
 		case *ast.FuncLit:
-			if a.Type.Results != nil && len(a.Type.Results.List) == 1 && m.isStyle(unstar(a.Type.Results.List[0].Type)) {
+			if m.returnsStyle(a.Type) {
 				list = []string{m.s + ".Dynamic(" + m.render(a) + ")"}
+			}
+		case *ast.Ident:
+			// A function or a signal giving styles.
+			if m.funcs[a.Name] || m.readers[a.Name] {
+				list = []string{m.s + ".Dynamic(" + a.Name + ")"}
+			}
+		case *ast.SelectorExpr:
+			if id, ok := a.X.(*ast.Ident); ok && m.readers[id.Name] && a.Sel.Name == "Get" {
+				list = []string{m.s + ".Dynamic(" + id.Name + ")"}
 			}
 		default:
 			if _, ok := m.styleLit(arg); ok || isStyleCall(m, arg) {
@@ -570,6 +625,60 @@ func (m *attrMig) call(c *ast.CallExpr) (string, bool) {
 	return "", false
 }
 
+// styleCopy reports whether e is a variable of a style, or a call of a
+// function of the file returning one.
+func (m *attrMig) styleCopy(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return m.vars[x.Name]
+	case *ast.CallExpr:
+		id, ok := x.Fun.(*ast.Ident)
+		return ok && m.makers[id.Name]
+	}
+	return false
+}
+
+// returnsStyle reports whether a function of the type t returns a Style
+// alone.
+func (m *attrMig) returnsStyle(t *ast.FuncType) bool {
+	return t.Results != nil && len(t.Results.List) == 1 && len(t.Results.List[0].Names) <= 1 && m.isStyle(unstar(t.Results.List[0].Type))
+}
+
+// isStyleFunc reports whether e is a function literal returning a Style.
+func (m *attrMig) isStyleFunc(e ast.Expr) bool {
+	f, ok := e.(*ast.FuncLit)
+	return ok && m.returnsStyle(f.Type)
+}
+
+// styleReader reports whether e makes a signal or memo of Style:
+// NewSignal(Style{…}), NewSignal[Style](…), NewMemo(func() Style {…}).
+func (m *attrMig) styleReader(e ast.Expr) bool {
+	c, ok := e.(*ast.CallExpr)
+	if !ok || len(c.Args) == 0 {
+		return false
+	}
+	fun := c.Fun
+	var targ ast.Expr
+	if ix, ok := fun.(*ast.IndexExpr); ok {
+		fun, targ = ix.X, ix.Index
+	}
+	name := ""
+	switch f := fun.(type) {
+	case *ast.Ident:
+		name = f.Name
+	case *ast.SelectorExpr:
+		name = f.Sel.Name
+	}
+	if name != "NewSignal" && name != "NewMemo" {
+		return false
+	}
+	if targ != nil {
+		return m.isStyle(targ)
+	}
+	_, lit := m.styleLit(c.Args[0])
+	return lit || m.isStyleFunc(c.Args[0])
+}
+
 // isStyleCall reports whether e is a call of With or Styles.
 func isStyleCall(m *attrMig, e ast.Expr) bool {
 	c, ok := e.(*ast.CallExpr)
@@ -579,25 +688,39 @@ func isStyleCall(m *attrMig, e ast.Expr) bool {
 // assign rewrites a field set on a variable of the type Style into a
 // bundle over it.
 func (m *attrMig) assign(a *ast.AssignStmt) (string, bool) {
-	if len(a.Lhs) != 1 || len(a.Rhs) != 1 || a.Tok != token.ASSIGN {
+	if len(a.Lhs) != len(a.Rhs) || a.Tok != token.ASSIGN {
 		return "", false
 	}
-	sel, ok := a.Lhs[0].(*ast.SelectorExpr)
-	if !ok {
-		return "", false
+	// st.A, st.B, o.C = a, b, c: fields of variables of styles, each
+	// variable a bundle over itself.
+	var names []string
+	attrs := map[string][]string{}
+	for i, l := range a.Lhs {
+		sel, ok := l.(*ast.SelectorExpr)
+		if !ok {
+			return "", false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		if !ok || !m.vars[id.Name] {
+			return "", false
+		}
+		if _, ok := styleFields[sel.Sel.Name]; !ok {
+			return "", false
+		}
+		f := m.field(sel.Sel.Name, a.Rhs[i], nil)
+		if f == nil {
+			return "", false
+		}
+		if _, ok := attrs[id.Name]; !ok {
+			names = append(names, id.Name)
+		}
+		attrs[id.Name] = append(attrs[id.Name], f...)
 	}
-	id, ok := sel.X.(*ast.Ident)
-	if !ok || !m.vars[id.Name] {
-		return "", false
+	var vals []string
+	for _, n := range names {
+		vals = append(vals, m.s+".Of("+join(append([]string{n}, attrs[n]...))+")")
 	}
-	if _, ok := styleFields[sel.Sel.Name]; !ok {
-		return "", false
-	}
-	attrs := m.field(sel.Sel.Name, a.Rhs[0], nil)
-	if attrs == nil {
-		return "", false
-	}
-	return id.Name + " = " + m.s + ".Of(" + join(append([]string{id.Name}, attrs...)) + ")", true
+	return strings.Join(names, ", ") + " = " + strings.Join(vals, ", "), true
 }
 
 // literal returns the attributes of the fields of a Style literal.
@@ -1001,7 +1124,7 @@ func (m *attrMig) renamedType(sel *ast.SelectorExpr) (string, bool) {
 			return "[]" + m.s + ".BoxShadow", true
 		}
 	}
-	if id.Name == m.ui && sel.Sel.Name == "LivePose" {
+	if id.Name == m.ui && sel.Sel.Name == "LivePose" && !m.called[sel] {
 		return m.ui + ".AnimatedPose", true
 	}
 	return "", false

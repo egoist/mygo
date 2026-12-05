@@ -136,8 +136,8 @@ func (o *OutlineTableElement[T, K]) RowHeight(h float32) *OutlineTableElement[T,
 }
 
 // Style sets the element's style, as Element.Style does.
-func (o *OutlineTableElement[T, K]) Style[V StyleValue](v V) *OutlineTableElement[T, K] {
-	o.Element.Style(v)
+func (o *OutlineTableElement[T, K]) Style(attrs ...style.Attr) *OutlineTableElement[T, K] {
+	o.Element.Style(attrs...)
 	return o
 }
 

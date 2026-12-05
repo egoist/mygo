@@ -448,9 +448,7 @@ func imageSize(src ImageSource) style.Attr {
 func (st *imageState) resize(src ImageSource) {
 	e, id := st.e, st.id
 	n := e.n(id)
-	b, size := *e.styles.get(n.base), imageSize(src)
-	b.Width, b.Height = size.Width, size.Height
-	n.base = e.styles.intern(b)
+	n.base = e.styles.with(n.base, imageSize(src))
 	e.setStyle(id, e.composeStyle(id))
 }
 

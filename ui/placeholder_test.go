@@ -48,15 +48,15 @@ func newPlaceholderTester(p *placeholderTest) *Tester {
 				return style.Of(style.Width(200), style.Height(30), style.NoShrink(true), style.PlaceholderColor(p.tint.Get()))
 			}
 			Show(p.textOnly, func() {
-				Text("Plain target text").Label("target input").Style(look)
+				Text("Plain target text").Label("target input").Style(style.Dynamic(look))
 			}, func() {
 				if p.area {
 					in := TextAreaBase(p.value)
-					in.Label("target input").Style(look)
+					in.Label("target input").Style(style.Dynamic(look))
 					Effect(func() { in.Placeholder(p.hint.Get()) })
 				} else {
 					in := TextInputBase(p.value)
-					in.Label("target input").Style(look)
+					in.Label("target input").Style(style.Dynamic(look))
 					Effect(func() { in.Placeholder(p.hint.Get()) })
 				}
 			})

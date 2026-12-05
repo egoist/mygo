@@ -47,7 +47,7 @@ func newDiffScene(diff bool) *diffScene {
 		for j := range 5 + i%16 {
 			s := Span{Text: tokens[(i+j)%len(tokens)], Style: style.TextColor(palette[(i*5+j)%len(palette)])}
 			if j == 3 && i%4 == 1 {
-				s.Style.Background = style.RGBA(46, 160, 67, 0.4)
+				s.Style = style.Of(s.Style, style.Background(style.RGBA(46, 160, 67, 0.4)))
 			}
 			spans = append(spans, s)
 		}

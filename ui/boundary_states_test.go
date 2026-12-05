@@ -263,10 +263,10 @@ func TestAsyncValues(t *testing.T) {
 		t.Errorf("texts %q, want %q", tt.Texts(), want)
 	}
 	// The others compile with one.
-	_ = func(img *Async[ImageSource], icon *Async[*SVG], st *Async[cstyle], hidden *Async[bool], items *Async[[]string], th *Async[*Theme], w *Async[float64]) {
+	_ = func(img *Async[ImageSource], icon *Async[*SVG], hidden *Async[bool], items *Async[[]string], th *Async[*Theme], w *Async[float64]) {
 		Image(img)
 		Icon(icon)
-		Box().Style(st).Hidden(hidden)
+		Box().Hidden(hidden)
 		List(items, func(s string) string { return s }, func(s string, _ ListRow) { Text(s) })
 		Themed(th).Children(func() {})
 		ProgressBar(w)

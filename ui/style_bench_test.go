@@ -56,7 +56,7 @@ func BenchmarkStyleMountVaried(b *testing.B) {
 
 // A function giving the style, which the box then follows.
 func BenchmarkStyleMountBound(b *testing.B) {
-	benchMount(b, func(int) { Box().Style(style.Dynamic(func() cstyle { return benchCard })) })
+	benchMount(b, func(int) { Box().Style(style.Dynamic(func() style.Attr { return benchCard })) })
 }
 
 // benchRestyle runs frames in which a binding of each of n boxes gives

@@ -308,7 +308,7 @@ func Video(p *VideoPlayer) *ImageElement {
 	img := Image(p.bmp)
 	if p.bmp.w == 0 {
 		// Not loaded: its style sizes it.
-		img.baseStyle(cstyle{})
+		img.baseStyle()
 	}
 	e := c.e
 	p.attach(e)

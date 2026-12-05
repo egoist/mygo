@@ -17,20 +17,20 @@ func TestExitTransitionReleasesGroupLayer(t *testing.T) {
 	row := style.Of(style.Direction(style.Horizontal), style.Padding(6, 12), style.Radius(12), style.Background(style.RGB(251, 235, 225)))
 	for _, c := range []struct {
 		name      string
-		row, page cstyle
+		row, page style.Attr
 	}{
 		// The page fades as it goes, and what it holds overlaps: it
 		// paints into a layer of its own.
 		{"the page", row, style.Background(style.RGB(255, 255, 255))},
 		// The rows of the page fade on their own, and each holds a text
 		// over its own background: each paints into a layer of its own.
-		{"what is inside it", style.Of(row, style.Opacity(0.5)), cstyle{}},
+		{"what is inside it", style.Of(row, style.Opacity(0.5)), style.Attr{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			show := NewSignal(true)
 			page := c.page
-			page.Transition = &Transition{Animation: lin100}
-			page.Exit = style.Opacity(0)
+			page = style.Of(page, Animate(&Transition{Animation: lin100}))
+			page = style.Of(page, style.Exit(style.Opacity(0)))
 			tt := NewTester(func() {
 				Show(show, func() {
 					Column().Label("page").Style(page).Children(func() {

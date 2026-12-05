@@ -33,7 +33,7 @@ func TestListKeepsPlaceAsRowsAboveChange(t *testing.T) {
 			if i < 40 {
 				h = func() style.Attr { return style.Height(30 + grow.Get()) }
 			}
-			Box().Style(h).Children(func() { Textf("Row %d", i) })
+			Box().Style(style.Dynamic(h)).Children(func() { Textf("Row %d", i) })
 		}).Style(laFlat).RowStyle(laFlat)
 	}, 300, 400)
 	l.ScrollTo(45, style.Start)

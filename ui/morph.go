@@ -110,7 +110,7 @@ func (e *engine) textColor(id nodeID, ts *textStyle, t *Theme) func(cluster int)
 		if k := tn.spanAt(cluster); k >= 0 {
 			if c := tn.spanStyle(k).TextColor; c.IsSet() {
 				return t.Resolve(c)
-			} else if a, ok := runFade(&tn.spans[k].Style); ok {
+			} else if a, ok := runFade(&tn.looks[k]); ok {
 				return base.Alpha(a)
 			}
 		}
@@ -160,7 +160,7 @@ func (e *engine) startMorph(id nodeID, cm *contentMotion) {
 		pr.oldTN = nil
 		if tn := e.richOf(id); tn != nil {
 			// Its runs as they are, for their lines and highlights.
-			pr.oldTN = &textNode{e: e, id: id, spans: tn.spans, ends: slices.Clone(tn.ends), hover: -1, press: -1, fl: -1,
+			pr.oldTN = &textNode{e: e, id: id, spans: tn.spans, looks: slices.Clone(tn.looks), ends: slices.Clone(tn.ends), hover: -1, press: -1, fl: -1,
 				shadows: tn.shadows, strokes: tn.strokes}
 		}
 	}

@@ -186,10 +186,10 @@ func TestMorphReversesWhereItIs(t *testing.T) {
 func TestMorphTakesOverWhereItIs(t *testing.T) {
 	view := NewSignal(0)
 	words := [...]string{"Daily", "Daily deals", "Daily news"}
-	looks := [...]cstyle{style.Of(style.FontSize(12), style.TextColor(style.RGB(255, 0, 0))), style.Of(style.FontSize(24), style.TextColor(style.RGB(0, 0, 255))),
+	looks := [...]style.Attr{style.Of(style.FontSize(12), style.TextColor(style.RGB(255, 0, 0))), style.Of(style.FontSize(24), style.TextColor(style.RGB(0, 0, 255))),
 		style.Of(style.FontSize(16), style.TextColor(style.RGB(0, 160, 0)))}
 	tt := NewTester(func() {
-		Text(func() string { return words[view.Get()] }).Style(style.Dynamic(func() cstyle { return looks[view.Get()] })).ContentTransition(slow)
+		Text(func() string { return words[view.Get()] }).Style(style.Dynamic(func() style.Attr { return looks[view.Get()] })).ContentTransition(slow)
 	}, 400, 300)
 	view.Set(1)
 	tt.Frame()

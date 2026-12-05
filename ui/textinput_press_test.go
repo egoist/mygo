@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // Typing while the button is still down, as a touchpad's late release
@@ -22,7 +22,7 @@ func TestTypingEndsTheDragOfAPress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			v := NewSignal("85")
 			tt := NewTester(func() {
-				TextInput(v).Label("field").Style(s.Width(200))
+				TextInput(v).Label("field").Style(style.Width(200))
 			}, 300, 100)
 			r := box(t, tt, "field")
 			p := Point{r.X + tc.x, r.Y + r.H/2}

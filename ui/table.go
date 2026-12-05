@@ -69,22 +69,36 @@ type SortOrder struct {
 // background over a line, its columns parted by short lines at their
 // edges, and rows at least 32 high.
 var (
-	tableStyle     = style.Of(style.Grow(1), style.Overflow(style.Clip))
-	tableHeadStyle = style.Of(style.Height(tableRowHeight), style.NoShrink(true), style.Overflow(style.Clip))
-	tableLineStyle = style.Of(style.Height(1), style.NoShrink(true), style.Background(style.Palette.Border))
-	tableBodyStyle = style.Of(style.Overflow(style.Scroll), style.Grow(1))
-	tableRowStyle  = style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch))
-	tableCellStyle = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(6, 10),
-		style.Overflow(style.Clip), style.NoWrap(true))
-	tableTitleStyle   = style.Of(style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
-	tableSectionStyle = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(6, 10),
-		style.Background(style.Palette.Surface), style.FontWeight(style.Semibold), style.NoWrap(true))
-	tableEdgeLTR = style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Right(0), style.Width(tableGrip),
-		style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
-		style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
-	tableEdgeRTL = style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(tableGrip),
-		style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
-		style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
+	tableStyle     = &lazyStyle{make: func() style.Attr { return style.Of(style.Grow(1), style.Overflow(style.Clip)) }}
+	tableHeadStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Height(tableRowHeight), style.NoShrink(true), style.Overflow(style.Clip))
+	}}
+	tableLineStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Height(1), style.NoShrink(true), style.Background(style.Palette.Border))
+	}}
+	tableBodyStyle = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1)) }}
+	tableRowStyle  = &lazyStyle{make: func() style.Attr { return style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch)) }}
+	tableCellStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(6, 10),
+			style.Overflow(style.Clip), style.NoWrap(true))
+	}}
+	tableTitleStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
+	}}
+	tableSectionStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(6, 10),
+			style.Background(style.Palette.Surface), style.FontWeight(style.Semibold), style.NoWrap(true))
+	}}
+	tableEdgeLTR = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Right(0), style.Width(tableGrip),
+			style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
+			style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
+	}}
+	tableEdgeRTL = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(tableGrip),
+			style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
+			style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
+	}}
 )
 
 const (
@@ -162,11 +176,11 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	}
 	t := newTableCore(c, slices.Clone(columns))
 	tb.t = t
-	tb.Element = Column().baseStyle(tableStyle).Role(RoleTable)
+	tb.Element = Column().baseStyle(tableStyle.get()).Role(RoleTable)
 	n := len(columns)
 	e.x(tb.id).access = func(a *platform.AccessNode) { a.ColCount = n }
 	tb.Children(func() {
-		head := c.add(kindBox).baseStyle(tableHeadStyle).Role(RoleRow)
+		head := c.add(kindBox).baseStyle(tableHeadStyle.get()).Role(RoleRow)
 		t.head = t.newStrip(head.id, true)
 		for k := range n {
 			j := t.order()[k]
@@ -180,8 +194,8 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 				tb.headerMenu(m, -1)
 			}
 		})
-		c.add(kindBox).baseStyle(tableLineStyle)
-		rows := newList(c, key, tableBodyStyle, tableRowStyle)
+		c.add(kindBox).baseStyle(tableLineStyle.get())
+		rows := newList(c, key, tableBodyStyle.get(), tableRowStyle.get())
 		tb.Rows = rows
 		rows.Role(RoleGroup)
 		rows.v.fixed = tableRowHeight
@@ -202,7 +216,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 			if tb.section != nil && tb.section(r.item) {
 				// A section's header spans the columns, cell making it as
 				// column 0.
-				c.add(kindBox).baseStyle(tableSectionStyle).Children(func() { cell(r.item, 0) })
+				c.add(kindBox).baseStyle(tableSectionStyle.get()).Children(func() { cell(r.item, 0) })
 				return
 			}
 			s := t.newStrip(r.node, false)
@@ -211,7 +225,8 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 				mk := func() {
 					parent := s.parentOf(j)
 					c.in(parent, 0, func() {
-						el := c.add(kindBox).baseStyle(t.rowCellStyle(j)).Role(RoleCell)
+						rowCell := t.rowCellStyle(j)
+						el := c.add(kindBox).baseStyle(rowCell[:]...).Role(RoleCell)
 						if t.cols[j].RowHeader {
 							el.Role(RoleRowHeader) // naming its row
 						}
@@ -254,7 +269,8 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	col := &t.cols[j]
 	id := col.id()
 	var h Element
-	c.in(t.head.parentOf(j), 0, func() { h = c.add(kindBox).baseStyle(t.cellStyle(j)).Role(RoleColumnHeader).Label(col.Title) })
+	cell := t.cellStyle(j)
+	c.in(t.head.parentOf(j), 0, func() { h = c.add(kindBox).baseStyle(cell[:]...).Role(RoleColumnHeader).Label(col.Title) })
 	t.cellMade(t.head, j, h.id)
 	if tb.heads == nil {
 		tb.heads = make([]Element, len(t.cols))
@@ -263,7 +279,7 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.Children(func() {
 		// The header is named by its title, which needs no node of its own
 		// beside it.
-		Text(col.Title).Style(tableTitleStyle).AccessHidden(true)
+		Text(col.Title).Style(tableTitleStyle.get()).AccessHidden(true)
 		if col.sortable() {
 			tb.sortArrow(c, id)
 		}
@@ -279,7 +295,8 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.OnPointer(func(ev PointerEvent) { t.headPointer(j, ev) })
 	sorts := col.sortable()
 	if sorts || col.RowHeader {
-		e.n(h.id).base = e.styles.intern(style.Of(t.cellStyle(j), style.Hover(style.Background(style.Palette.SurfaceHover))))
+		cell := t.cellStyle(j)
+		e.n(h.id).base = e.styles.styleID(cell[0], cell[1], style.Hover(style.Background(style.Palette.SurfaceHover)))
 		e.setStyle(h.id, e.n(h.id).base)
 	}
 	if col.RowHeader {
@@ -552,7 +569,7 @@ func (tb *TableElement[T, K]) VirtualColumns() *TableElement[T, K] {
 // pointer over them show, as a source list's: a table not filling the
 // window's width, as in a sidebar or a card.
 func (tb *TableElement[T, K]) RoundRows() *TableElement[T, K] {
-	tb.Rows.setRowStyle(style.Of(tableRowStyle, style.Radius(6)))
+	tb.Rows.setRowStyle(style.Of(tableRowStyle.get(), style.Radius(6)))
 	return tb
 }
 
@@ -640,8 +657,8 @@ func (tb *TableElement[T, K]) RowLabel(fn func(T) string) *TableElement[T, K] {
 }
 
 // Style sets the element's style, as Element.Style does.
-func (tb *TableElement[T, K]) Style[V StyleValue](v V) *TableElement[T, K] {
-	tb.Element.Style(v)
+func (tb *TableElement[T, K]) Style(attrs ...style.Attr) *TableElement[T, K] {
+	tb.Element.Style(attrs...)
 	return tb
 }
 

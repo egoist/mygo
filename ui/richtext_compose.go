@@ -2,8 +2,6 @@ package ui
 
 import (
 	"strings"
-
-	"github.com/egoist/mygo/style"
 )
 
 // A RichText is made of the elements inside it (RichText). A Text, Textf,
@@ -87,6 +85,8 @@ func (tn *textNode) compose() {
 	e := tn.e
 	var spans []Span
 	var runs []nodeID
+	var looks []cstyle
+	t := &e.styles
 	tn.slots = tn.slots[:0]
 	at := 0
 	tips, menus := false, false
@@ -107,9 +107,11 @@ func (tn *textNode) compose() {
 				if x != nil && x.run != nil && x.run.off {
 					continue
 				}
-				st := *e.styles.get(n.style)
+				st := *t.get(n.style)
 				if under != nil {
-					st = style.Of(under, st)
+					m := *under
+					t.merge(&m, &st)
+					st = m
 				}
 				if x != nil && x.run != nil && x.run.nest {
 					walk(c, &st)
@@ -117,13 +119,14 @@ func (tn *textNode) compose() {
 				}
 				if x != nil && x.run != nil && x.run.spans {
 					for _, sp := range x.run.list {
-						sp.Style = style.Of(st, sp.Style)
-						spans, runs = append(spans, sp), append(runs, c)
+						look := st
+						t.decodeConst(&look, sp.Style)
+						spans, runs, looks = append(spans, sp), append(runs, c), append(looks, look)
 						at += runeCount(sp.Text)
 					}
 				} else {
 					s := e.texts[c]
-					spans, runs = append(spans, Span{Text: s, Style: st}), append(runs, c)
+					spans, runs, looks = append(spans, Span{Text: s}), append(runs, c), append(looks, st)
 					at += runeCount(s)
 				}
 				if x != nil {
@@ -132,7 +135,7 @@ func (tn *textNode) compose() {
 				}
 			default:
 				// An element in the lines: one object.
-				spans, runs = append(spans, Span{Text: "￼"}), append(runs, 0)
+				spans, runs, looks = append(spans, Span{Text: "￼"}), append(runs, 0), append(looks, cstyle{})
 				tn.slots = append(tn.slots, at)
 				at++
 			}
@@ -150,7 +153,7 @@ func (tn *textNode) compose() {
 			x.content.changeText(e, id, str)
 		}
 	}
-	tn.apply(spans, runs)
+	tn.apply(spans, runs, looks)
 	if tips {
 		tn.tips = true
 		e.n(id).flags |= flagTip | flagHovers

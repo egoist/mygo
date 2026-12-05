@@ -350,7 +350,7 @@ func TestPopoverMenuButtonOpensBelowAndFlips(t *testing.T) {
 		tt := NewTester(func() {
 			st := style.Of(style.Height(style.Fill), style.Padding(10))
 			if bottom {
-				st.Justify = style.End
+				st = style.Of(st, style.Justify(style.End))
 			}
 			Column().Style(st).Children(func() {
 				PopoverMenuButton("Edit", func(m *Menu) {

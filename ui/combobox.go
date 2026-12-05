@@ -207,7 +207,7 @@ func (cb *ComboboxParts) Popup(fn func(panel Element), place ...Placement) {
 func (cb *ComboboxParts) Item(value string) Element {
 	c := here()
 	e := cb.e
-	el := c.add(kindBox).baseStyle(rowBase).Role(RoleOption)
+	el := c.add(kindBox).baseStyle(rowBase.get()).Role(RoleOption)
 	id := el.id
 	e.x(id).keepFocus = true
 	cb.items[id] = value
@@ -420,7 +420,7 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 
 // comboLooks are the looks of the options of Combobox, Autocomplete and
 // TokenField.
-type comboLooks struct{ panel, option cstyle }
+type comboLooks struct{ panel, option style.Attr }
 
 var comboLooksMade *comboLooks
 
@@ -429,7 +429,7 @@ func comboLooksOf() *comboLooks {
 		hi := menuHiStyle()
 		return &comboLooks{
 			panel:  style.Of(menuStyle(), overlayMotion(), style.MaxHeight(280)),
-			option: style.Of(menuRowStyle(), style.Checked(&hi)),
+			option: style.Of(menuRowStyle(), style.Checked(hi)),
 		}
 	})
 }

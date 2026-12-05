@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // TestTokenFieldQueryDebounced: an app looks up what is typed in a token
@@ -18,7 +18,7 @@ func TestTokenFieldQueryDebounced(t *testing.T) {
 	var lookups []string
 	tt := NewTester(func() {
 		c := Current()
-		TokenField(to, found).Label("To").Query(query).Style(s.Width(360))
+		TokenField(to, found).Label("To").Query(query).Style(style.Width(360))
 		var cancel func()
 		Watch(query.Get, func(q, _ string) {
 			if cancel != nil {

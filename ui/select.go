@@ -26,7 +26,7 @@ func readList[T any, V ListValue[T]](v V) []T {
 
 // selectStyle is the look of a select's button.
 func selectStyle() style.Attr {
-	return style.Of(buttonStyle, style.Justify(style.SpaceBetween), style.MinWidth(140))
+	return style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.MinWidth(140))
 }
 
 // Select returns a drop-down choosing one of options into selected: a
@@ -80,7 +80,7 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 // highlighted while it has the focus.
 func optionStyle() style.Attr {
 	hi := menuHiStyle()
-	return style.Of(menuRowStyle(), style.Focused(&hi))
+	return style.Of(menuRowStyle(), style.Focused(hi))
 }
 
 // Combobox returns a field choosing selected among options, as typing

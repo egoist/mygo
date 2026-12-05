@@ -184,7 +184,7 @@ func TestDraggableThrowShowsAndSettles(t *testing.T) {
 			Text("").Style(style.Dynamic(func() style.Attr {
 				shown.Get()
 				shownRuns++
-				return cstyle{}
+				return style.Attr{}
 			}))
 		})
 	}, 400, 200)

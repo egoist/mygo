@@ -660,7 +660,7 @@ func TestInspectorValues(t *testing.T) {
 			t.Errorf("%s: %s reads", tc.field, tc.typed)
 		}
 	}
-	lit := styleLiteral(style.Of(style.Width(style.Fill), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover))))
+	lit := styleLiteral(ptr(resolved(style.Width(style.Fill), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover)))))
 	if want := "ui.Style{Width: s.Fill, Gap: 8, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}"; lit != want {
 		t.Errorf("styleLiteral: %s", lit)
 	}

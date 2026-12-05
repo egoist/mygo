@@ -104,7 +104,7 @@ func TestRTLTextAlign(t *testing.T) {
 		t.Errorf("left to right, Hebrew starts at %v, want at the right as it reads", lo)
 	}
 	// Custom widgets shaping text in the element's direction align so too.
-	l := ShapeRichTextWith([]Span{{Text: "Hi"}}, cstyle{}, TextShape{Width: 300, RTL: true})
+	l := ShapeRichTextWith([]Span{{Text: "Hi"}}, sty.Attr{}, TextShape{Width: 300, RTL: true})
 	if x, _, _ := l.CaretAt(text.CaretPosition{}); x < 250 {
 		t.Errorf("shaped right to left, the text starts at %v, want at the right", x)
 	}

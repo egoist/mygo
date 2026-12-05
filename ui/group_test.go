@@ -124,9 +124,9 @@ func TestOpacityGroupComesBack(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(white)).Children(func() {
 			Box().Style(style.Dynamic(func() style.Attr {
-				o := style.Frac(1)
+				o := float32(1)
 				if faded.Get() {
-					o = style.Frac(0.5)
+					o = 0.5
 				}
 				return style.Of(style.Width(80), style.Height(40), style.Background(red), style.Opacity(o))
 			})).Children(func() {

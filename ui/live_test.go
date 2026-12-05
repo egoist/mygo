@@ -15,7 +15,7 @@ var liveRed = style.RGB(240, 0, 0)
 
 // liveBox makes a 20×20 liveRed box at (10, 10), posed by pose, and counts
 // its clicks.
-func liveBox(clicks *int, pose LivePose) Element {
+func liveBox(clicks *int, pose AnimatedPose) Element {
 	return Box().Label("box").Style(at(10, 10, 20, 20), style.Background(liveRed)).
 		OnClick(func() { *clicks++ }).Style(LivePose(pose))
 }
@@ -192,10 +192,10 @@ func TestLivePoseOverStyle(t *testing.T) {
 	lift := NewSignal(false)
 	tt := NewTester(func() {
 		x = NewAnimated(30, Animation{Duration: time.Second, Ease: Linear})
-		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() cstyle {
+		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Background(liveRed), Animate(&Transition{Pose: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 			if lift.Get() {
-				st.Pose = style.Transform{Y: -8, Scale: 2}
+				st = style.Of(st, style.Y(-8), style.Scale(2))
 			}
 			return st
 		})).Style(LivePose(AnimatedPose{X: x})).Style(LiveOpacity(0.5))
@@ -286,10 +286,10 @@ func TestLivePoseRestyled(t *testing.T) {
 	y := NewSignal(float32(0))
 	glide := NewSignal(false)
 	tt := NewTester(func() {
-		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() cstyle {
+		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Background(liveRed), style.Y(y.Get()))
 			if glide.Get() {
-				st.Transition = &Transition{Pose: true, Animation: Animation{Duration: time.Second, Ease: Linear}}
+				st = style.Of(st, Animate(&Transition{Pose: true, Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			}
 			return st
 		})).Style(LivePose(style.Transform{X: 30}))

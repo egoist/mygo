@@ -20,7 +20,7 @@ func TestListHoldRow(t *testing.T) {
 			if i == 5 {
 				h = func() style.Attr { return style.Height(grow.Get()) }
 			}
-			Box().Style(h).Children(func() { Textf("Row %d", i) })
+			Box().Style(style.Dynamic(h)).Children(func() { Textf("Row %d", i) })
 		}).Style(style.Padding(0)).HoldRow(func() (int, float32, bool) { return hold, 5, hold >= 0 })
 	}, 300, 400)
 	r8, _ := rowBox(l, 8)
@@ -82,7 +82,7 @@ func laNewFold(n int, later bool, anim *Animation, clicked func(l *ListElement[i
 					return style.Height(30)
 				}
 			}
-			Box().Style(h).Children(func() { Text(fmt.Sprint("Message ", i)) })
+			Box().Style(style.Dynamic(h)).Children(func() { Text(fmt.Sprint("Message ", i)) })
 			if i == n-1 {
 				r.Element().OnClick(func() {
 					open := func() {

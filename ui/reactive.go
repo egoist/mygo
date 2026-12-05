@@ -225,12 +225,6 @@ type FloatValue interface {
 	~float32 | ~float64 | ~int | func() float64 | *Signal[float64] | *Memo[float64] | *Async[float64]
 }
 
-// StyleValue is what Style takes: a Style, a function returning one, or a
-// signal, memo or Async of one.
-type StyleValue interface {
-	cstyle | func() cstyle | *Signal[cstyle] | *Memo[cstyle] | *Async[cstyle]
-}
-
 // bindValue calls set with v's value now and whenever it changes. A plain
 // value makes no binding.
 func bindValue[T comparable](v any, set func(T)) {

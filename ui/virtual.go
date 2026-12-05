@@ -244,7 +244,7 @@ type virtual[T any, K comparable] struct {
 }
 
 // newVirtual makes a virtual container in c, of no rows yet.
-func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style cstyle) (*virtual[T, K], Element) {
+func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.Attr) (*virtual[T, K], Element) {
 	el := c.add(kindBox).baseStyle(style).Focusable()
 	e := c.e
 	v := &virtual[T, K]{

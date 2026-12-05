@@ -40,9 +40,9 @@ func TestZIndexAllocs(t *testing.T) {
 		return NewTester(func() {
 			Row().Children(func() {
 				for i := range 20 {
-					var zi int16
+					var zi int
 					if z {
-						zi = int16(20 - i)
+						zi = int(20 - i)
 					}
 					Box().Style(sty.Dynamic(func() sty.Attr {
 						return sty.Of(sty.Width(20), sty.Height(20), sty.NoShrink(true), sty.Margin(0, 0, 0, -5), sty.Background(color.Get()), sty.ZIndex(zi))
@@ -78,7 +78,7 @@ func TestZIndexAllocs(t *testing.T) {
 func TestZIndexExit(t *testing.T) {
 	cases := []struct {
 		name     string
-		z, blueZ int16
+		z, blueZ int
 		flow     bool // the element was in its parent's flow
 		over     bool // it fades over blue, rather than under it
 	}{
@@ -103,7 +103,7 @@ func TestZIndexExit(t *testing.T) {
 						sty.Exit(sty.Opacity(0)),
 						Animate(&Transition{Opacity: true, Animation: Animation{Duration: time.Second, Ease: Linear}}))
 					if !tc.flow {
-						st.Position, st.Left, st.Top = sty.Absolute, sty.Px(0), sty.Px(0)
+						st = sty.Of(st, sty.Position(sty.Absolute), sty.Left(0), sty.Top(0))
 					}
 					Box().Style(st)
 				})
@@ -164,17 +164,17 @@ func TestZIndexWebView(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Start)).Children(func() {
 			Box().Style(sty.Width(100), sty.Height(100)).Children(func() {
-				ButtonBase().Label("badge").Style(sty.Dynamic(func() cstyle {
+				ButtonBase().Label("badge").Style(sty.Dynamic(func() sty.Attr {
 					s := sty.Of(sty.Width(40), sty.Height(40), sty.Margin(0, 0, -40, 0))
 					if !raiseView.Get() {
-						s.ZIndex = 1
+						s = sty.Of(s, sty.ZIndex(1))
 					}
 					return s
 				}))
-				WebView(page).Style(sty.Dynamic(func() cstyle {
+				WebView(page).Style(sty.Dynamic(func() sty.Attr {
 					s := sty.Of(sty.Width(100), sty.Height(100))
 					if raiseView.Get() {
-						s.ZIndex = 1
+						s = sty.Of(s, sty.ZIndex(1))
 					}
 					return s
 				}))

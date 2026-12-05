@@ -8,10 +8,10 @@ import (
 // findLook is the look of find bars, made as the first of them is
 // (lazy).
 type findLook struct {
-	findBarStyle    cstyle
-	findInputStyle  cstyle
-	findStatusStyle cstyle
-	findStepStyle   cstyle
+	findBarStyle    style.Attr
+	findInputStyle  style.Attr
+	findStatusStyle style.Attr
+	findStepStyle   style.Attr
 }
 
 var findLookOf lazy[findLook]
@@ -25,7 +25,7 @@ func findLooks() *findLook {
 			),
 			findInputStyle:  style.Of(style.Grow(1), style.MinWidth(100), style.MaxWidth(360), style.Padding(6, 10, 6, 28)),
 			findStatusStyle: style.Of(style.MinWidth(72), style.TextColor(style.Palette.TextMuted), style.NoWrap(true)),
-			findStepStyle:   style.Of(buttonStyle, style.Padding(6, 8)),
+			findStepStyle:   style.Of(buttonStyle.get(), style.Padding(6, 8)),
 		}
 	})
 }
@@ -72,7 +72,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			Shortcut(prev|mods, next, func() { step(-1) })
 			in := TextInput(query)
 			in.ed.search = true
-			in.baseStyle(inputStyle, findLooks().findInputStyle)
+			in.baseStyle(inputStyle.get(), findLooks().findInputStyle)
 			in.Children(func() { magnifier(c) })
 			in.Label(func() string { return f.texts().Find() })
 			// The placeholder follows the app's language.

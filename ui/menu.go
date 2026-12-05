@@ -42,11 +42,11 @@ type Menu struct {
 	maxSet   bool
 	// style is the app's look of the panel drawn, over the theme's
 	// (Style); styled says it has one.
-	style  cstyle
+	style  style.Attr
 	styled bool
 	// itemStyle styles the rows of its items over the theme's look
 	// (PopoverMenuButtonOptions.Item), when itemStyled.
-	itemStyle  cstyle
+	itemStyle  style.Attr
 	itemStyled bool
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
@@ -105,7 +105,7 @@ func (m *Menu) MaxWidth(w float32) *Menu {
 
 // panelStyle styles the panel of m and of its submenus with st, under the
 // styles they were given.
-func (m *Menu) panelStyle(st cstyle) {
+func (m *Menu) panelStyle(st style.Attr) {
 	if m == nil {
 		return
 	}
@@ -117,7 +117,7 @@ func (m *Menu) panelStyle(st cstyle) {
 
 // item styles the rows of m's items, and of its submenus', with st over
 // the theme's look.
-func (m *Menu) item(st cstyle) {
+func (m *Menu) item(st style.Attr) {
 	if m == nil {
 		return
 	}
@@ -133,9 +133,9 @@ func (m *Menu) item(st cstyle) {
 // Exit; empty Enter and Exit styles turn off the theme's fade). The
 // system's menus take no style from it.
 //
-//	m.Style(ui.Style{Radius: 12, Enter: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: -4}}})
-func (m *Menu) Style(st style.Attr) *Menu {
-	m.style, m.styled = style.Of(m.style, st), true
+//	m.Style(s.Radius(12), s.Enter(s.Opacity(0), s.Y(-4)))
+func (m *Menu) Style(attrs ...style.Attr) *Menu {
+	m.style, m.styled = style.Of(m.style, style.Of(attrs...)), true
 	return m
 }
 
@@ -478,7 +478,7 @@ func PopoverMenuButton(label string, build func(m *Menu), options ...PopoverMenu
 // arrow.
 func menuButton(label string) Element {
 	c := here()
-	b := buttonBase(c).baseStyle(buttonStyle).Label(label)
+	b := buttonBase(c).baseStyle(buttonStyle.get()).Label(label)
 	b.Children(func() {
 		if label != "" {
 			Text(label).baseStyle(style.NoWrap(true), style.MaxLines(1))
@@ -672,13 +672,13 @@ func (t *menuTrigger) show(p Point, keys bool) {
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
 		if o := t.opts; o != nil {
 			dm.l.place = o.Placement
-			if o.Panel != (cstyle{}) {
+			if o.Panel != (style.Attr{}) {
 				m.style, m.styled = style.Of(o.Panel, m.style), true
 				for _, it := range m.items {
 					it.sub.panelStyle(o.Panel)
 				}
 			}
-			if o.Item != (cstyle{}) {
+			if o.Item != (style.Attr{}) {
 				m.item(o.Item)
 			}
 		}
@@ -821,14 +821,11 @@ func (dm *drawnMenu) show(keys bool) {
 // build makes the menu's panel and rows.
 func (dm *drawnMenu) build() {
 	panel := dm.panel
-	st := style.Of(menuStyle(), overlayMotion())
+	var width style.Attr
 	if w := dm.maxWidth(); w > 0 {
-		st.MaxWidth = style.Px(w)
+		width = style.MaxWidth(w)
 	}
-	if dm.m.styled {
-		st = style.Of(st, dm.m.style)
-	}
-	panel.baseStyle(st).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
+	panel.baseStyle(menuStyle(), overlayMotion(), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()
 	if name := dm.name; name != "" {
 		// A submenu is named by its item.
@@ -945,13 +942,13 @@ func (dm *drawnMenu) rowsIn() {
 			x.states |= platform.AccessExpandable
 			expands(row, func() bool { return dm.subAt.Get() == i })
 		}
-		var own cstyle
+		var own style.Attr
 		switch {
 		case it.disabled:
 			// TextMuted is the look of an item that cannot run.
-			own.TextColor = style.Palette.TextMuted
+			own = style.TextColor(style.Palette.TextMuted)
 		case it.danger:
-			own.TextColor = style.Palette.Danger
+			own = style.TextColor(style.Palette.Danger)
 		}
 		row.Style(style.Dynamic(func() style.Attr {
 			if sel.Is(i) && it.disabled {
@@ -959,13 +956,12 @@ func (dm *drawnMenu) rowsIn() {
 				return style.Of(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.TextMuted))
 			}
 			if sel.Is(i) {
-				st := menuHiStyle()
 				// Red where it is legible on the highlight, else the
 				// highlight's text color, as red on the default blue is not.
 				if t := c.Theme(); it.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
-					st.TextColor = style.Palette.Danger
+					return style.Of(menuHiStyle(), style.TextColor(style.Palette.Danger))
 				}
-				return st
+				return menuHiStyle()
 			}
 			return own
 		}))
@@ -1000,9 +996,9 @@ func (dm *drawnMenu) rowsIn() {
 					it.content(MenuItemContent{Highlighted: NewMemo(func() bool { return sel.Is(i) }), Disabled: it.disabled})
 					return
 				}
-				lst := cstyle{}
+				lst := style.Attr{}
 				if dm.maxWidth() > 0 {
-					lst.MaxLines = 1
+					lst = style.MaxLines(1)
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {
@@ -1011,13 +1007,13 @@ func (dm *drawnMenu) rowsIn() {
 				}
 			})
 			if it.trailing != "" {
-				Text(it.trailing).Style(muted)
+				Text(it.trailing).Style(style.Dynamic(muted))
 			}
 			if s := shortcutText(it.mods, it.key); s != "" {
-				Text(s).Style(muted)
+				Text(s).Style(style.Dynamic(muted))
 			}
 			if it.sub != nil {
-				Text("›").Style(muted)
+				Text("›").Style(style.Dynamic(muted))
 			}
 		})
 	}
@@ -1041,7 +1037,7 @@ func (dm *drawnMenu) icon(it *MenuItem, sel *Selector[int], i int) {
 	case it.iconColor.IsSet():
 		box.Style(style.Dynamic(func() style.Attr {
 			if sel.Is(i) {
-				return cstyle{}
+				return style.Attr{}
 			}
 			return style.TextColor(it.iconColor)
 		}))

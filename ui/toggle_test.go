@@ -187,7 +187,7 @@ func TestToggleGroupIsOneTabStop(t *testing.T) {
 	// track.
 	e := tt.e
 	id := tt.find("B")
-	if st := e.styles.get(e.n(id).base); st.Checked == nil || st.Checked.Background != choiceLooksOf().segment.Checked.Background {
+	if st := e.styles.get(e.n(id).base); st.Checked == nil || st.Checked.Background != resolved(choiceLooksOf().segment).Checked.Background {
 		t.Errorf("a toggle in a group looks %+v", st)
 	}
 	g := accessNode(t, tt.Access(), platform.RoleGroup, "Style")

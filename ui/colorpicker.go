@@ -91,14 +91,14 @@ var swatches = [...]struct {
 // colorLook is the look of color pickers and wells, made as the first of them is
 // (lazy).
 type colorLook struct {
-	colorPickerStyle cstyle
-	colorSquareStyle cstyle
-	colorSliderStyle cstyle
-	colorRowStyle    cstyle
-	colorChipStyle   cstyle
-	colorSwatchRow   cstyle
-	colorSwatchStyle cstyle
-	colorWellStyle   cstyle
+	colorPickerStyle style.Attr
+	colorSquareStyle style.Attr
+	colorSliderStyle style.Attr
+	colorRowStyle    style.Attr
+	colorChipStyle   style.Attr
+	colorSwatchRow   style.Attr
+	colorSwatchStyle style.Attr
+	colorWellStyle   style.Attr
 }
 
 var colorLookOf lazy[colorLook]

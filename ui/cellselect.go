@@ -202,7 +202,7 @@ func (tb *TableElement[T, K]) styleRow(r *vrow[T, K], s *tableStrip) {
 	}
 	look := tb.Rows.styles[0]
 	if bg.IsSet() {
-		look = e.styles.intern(style.Of(e.styles.get(look), style.Background(bg)))
+		look = e.styles.with(look, style.Background(bg))
 	}
 	e.setStyle(id, look)
 	x := e.x(id)
@@ -254,7 +254,7 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	var border style.Color
 	switch {
 	case on:
-		look = e.styles.intern(style.Of(e.styles.get(look), style.Background(bg), style.TextColor(fg)))
+		look = e.styles.with(look, style.Background(bg), style.TextColor(fg))
 		if at {
 			// The border in the text's color, on the cell's own.
 			border = fg

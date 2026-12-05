@@ -86,8 +86,8 @@ type textStyle struct {
 	// background fills its lines (TextBackground); stroke and shadow are
 	// its glyphs' (TextStroke, TextShadow).
 	background style.Color
-	stroke     TextStroke
-	shadow     TextShadow
+	stroke     textStroke
+	shadow     textShadow
 	// selection and caret are the colors of its selection and of a text
 	// input's caret, unset for the theme's; placeholder that of an empty
 	// input's placeholder, and caretW its caret's width, 0 for 1.
@@ -217,10 +217,10 @@ func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 	if !out.background.IsSet() {
 		out.background = s.TextBackground
 	}
-	if out.stroke == (TextStroke{}) {
+	if out.stroke == (textStroke{}) {
 		out.stroke = s.TextStroke
 	}
-	if out.shadow == (TextShadow{}) {
+	if out.shadow == (textShadow{}) {
 		out.shadow = s.TextShadow
 	}
 	if !out.selection.IsSet() {

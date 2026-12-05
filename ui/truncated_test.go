@@ -14,7 +14,7 @@ func TestTruncatedCuts(t *testing.T) {
 	long := strings.Repeat("A long name that does not fit ", 4)
 	for _, tc := range []struct {
 		name string
-		cut  cstyle
+		cut  style.Attr
 	}{
 		{"MaxLines", style.MaxLines(1)},
 		{"MaxLines(2)", style.MaxLines(2)},
@@ -25,13 +25,13 @@ func TestTruncatedCuts(t *testing.T) {
 			var cut, fits, plain, empty Reader[bool]
 			tt := NewTester(func() {
 				Column().Style(style.Align(style.Start), style.Overflow(style.Clip)).Children(func() {
-					w := func(st cstyle) func() cstyle {
-						return func() cstyle { st.Width = style.Px(width.Get()); return st }
+					w := func(st style.Attr) func() style.Attr {
+						return func() style.Attr { return style.Of(st, style.Width(width.Get())) }
 					}
-					cut = Text(long).Style(w(tc.cut)).Truncated()
-					fits = Text("Short").Style(w(tc.cut)).Truncated()
-					plain = Text(long).Style(w(cstyle{})).Truncated()
-					empty = Column().Style(w(cstyle{})).Truncated()
+					cut = Text(long).Style(style.Dynamic(w(tc.cut))).Truncated()
+					fits = Text("Short").Style(style.Dynamic(w(tc.cut))).Truncated()
+					plain = Text(long).Style(style.Dynamic(w(style.Attr{}))).Truncated()
+					empty = Column().Style(style.Dynamic(w(style.Attr{}))).Truncated()
 				})
 			}, 400, 300)
 			if !cut.Peek() {

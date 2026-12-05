@@ -22,11 +22,8 @@ func boxAt(x, y, w, h float32) style.Attr {
 	return style.Of(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(w), style.Height(h))
 }
 
-// with returns s with fn's changes.
-func with(s cstyle, fn func(s *cstyle)) cstyle {
-	fn(&s)
-	return s
-}
+// with returns s with more's attributes after its own.
+func with(s, more style.Attr) style.Attr { return style.Of(s, more) }
 
 // leaving reports whether ref, made before, still shows as it leaves.
 func leaving(tt *Tester, ref movingRef) bool {
@@ -71,13 +68,9 @@ func TestMatchMovesTheLook(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(100, 100, 200, 100), func(s *cstyle) {
-					s.Radius, s.TextColor, s.Transition = 20, style.RGB(0, 0, 255), flying
-				}))
+				Box().Label("hero").Style(with(boxAt(100, 100, 200, 100), style.Of(style.Radius(20), style.TextColor(style.RGB(0, 0, 255)), Animate(flying))))
 			}, func() {
-				Box().Label("thumb").Style(with(boxAt(20, 20, 40, 40), func(s *cstyle) {
-					s.Radius, s.Opacity, s.TextColor, s.Pose, s.Transition = 4, style.Frac(0.5), style.RGB(255, 0, 0), style.Transform{Rotate: 90}, flying
-				}))
+				Box().Label("thumb").Style(with(boxAt(20, 20, 40, 40), style.Of(style.Radius(4), style.Opacity(0.5), style.TextColor(style.RGB(255, 0, 0)), style.Rotate(90), Animate(flying))))
 			})
 		})
 	}, 400, 300)
@@ -122,9 +115,7 @@ func TestMatchCrossfades(t *testing.T) {
 				})
 			})
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(200, 100, 200, 100), func(s *cstyle) {
-					s.Background, s.Transition, s.Exit = style.RGB(0, 0, 255), flying, exit
-				}))
+				Box().Label("hero").Style(with(boxAt(200, 100, 200, 100), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying), style.Exit(exit))))
 			})
 		})
 	}, 400, 300)
@@ -164,20 +155,20 @@ func TestMatchPaintsOverTheWindow(t *testing.T) {
 	clicked := ""
 	tt := NewTester(func() {
 		Box().Style(style.Width(300), style.Height(100)).Children(func() {
-			Box().Style(with(boxAt(0, 0, 100, 100), func(s *cstyle) { s.Overflow = style.Clip })).Children(func() {
+			Box().Style(with(boxAt(0, 0, 100, 100), style.Overflow(style.Clip))).Children(func() {
 				Show(func() bool { return !detail.Get() }, func() {
-					Box().Style(with(boxAt(10, 10, 20, 20), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+					Box().Style(with(boxAt(10, 10, 20, 20), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 				})
 			})
-			Box().Style(with(boxAt(150, 0, 150, 100), func(s *cstyle) { s.Overflow = style.Clip })).Children(func() {
+			Box().Style(with(boxAt(150, 0, 150, 100), style.Overflow(style.Clip))).Children(func() {
 				Show(detail, func() {
 					Box().Label("hero").OnClick(func() { clicked = "hero" }).
-						Style(with(boxAt(25, 10, 100, 80), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+						Style(with(boxAt(25, 10, 100, 80), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 				})
 			})
 			// Over both, as later.
 			Box().Label("cover").OnClick(func() { clicked = "cover" }).
-				Style(with(boxAt(100, 0, 50, 100), func(s *cstyle) { s.Background = style.RGB(0, 255, 0) }))
+				Style(with(boxAt(100, 0, 50, 100), style.Background(style.RGB(0, 255, 0))))
 		})
 	}, 300, 100)
 	detail.Set(true)
@@ -236,7 +227,7 @@ func TestMatchMovesItsTextAsOne(t *testing.T) {
 	detail := NewSignal(false)
 	tr := &Transition{Animation: Snappy, Match: matchTile{1}, Fly: true}
 	card := func(x, y float32) {
-		Box().Style(with(boxAt(x, y, 120, 40), func(s *cstyle) { s.Padding, s.Transition = style.Pad(8), tr })).Children(func() {
+		Box().Style(with(boxAt(x, y, 120, 40), style.Of(style.Padding(8), Animate(tr)))).Children(func() {
 			Text("Hello").Style(style.FontSize(14))
 		})
 	}
@@ -316,11 +307,11 @@ func TestMatchScalesContent(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(100, 100, 200, 100), func(s *cstyle) { s.Radius, s.Transition = 20, tr })).Children(func() {
+				Box().Label("hero").Style(with(boxAt(100, 100, 200, 100), style.Of(style.Radius(20), Animate(tr)))).Children(func() {
 					Box().Label("inside").Style(style.Width(200), style.Height(50))
 				})
 			}, func() {
-				Box().Style(with(boxAt(0, 0, 40, 20), func(s *cstyle) { s.Transition = tr }))
+				Box().Style(with(boxAt(0, 0, 40, 20), Animate(tr)))
 			})
 		})
 	}, 400, 300)
@@ -442,7 +433,7 @@ func TestMatchWithoutFly(t *testing.T) {
 					Box().Label("thumb").Style(style.Width(40), style.Height(40), style.Radius(4), style.Opacity(0.5), style.Background(style.RGB(255, 0, 0)), Animate(tr), style.Exit(exit))
 				})
 			})
-			Box().Style(with(boxAt(200, 100, 200, 100), func(s *cstyle) { s.Overflow = style.Clip })).Children(func() {
+			Box().Style(with(boxAt(200, 100, 200, 100), style.Overflow(style.Clip))).Children(func() {
 				Show(detail, func() {
 					Box().Label("hero").Style(style.Width(200), style.Height(100), style.Radius(20), style.Background(style.RGB(0, 0, 255)), Animate(tr))
 				})
@@ -483,15 +474,15 @@ func TestFlyInItsLayer(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(300), style.Height(200)).Children(func() {
 			Show(func() bool { return !open.Get() }, func() {
-				Box().Style(with(boxAt(10, 10, 20, 20), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+				Box().Style(with(boxAt(10, 10, 20, 20), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 			})
 		})
 		Show(open, func() {
 			Overlay(func() {
 				// A backdrop over the window, and the hero on it.
-				Box().Style(with(boxAt(0, 0, 300, 200), func(s *cstyle) { s.Background = style.RGB(0, 255, 0) })).Children(func() {
+				Box().Style(with(boxAt(0, 0, 300, 200), style.Background(style.RGB(0, 255, 0)))).Children(func() {
 					Box().OnClick(func() { clicked = "hero" }).
-						Style(with(boxAt(150, 100, 100, 80), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+						Style(with(boxAt(150, 100, 100, 80), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 				})
 			})
 		})
@@ -514,13 +505,13 @@ func TestFlyInItsLayer(t *testing.T) {
 		Box().Style(style.Width(300), style.Height(200)).Children(func() {
 			Show(open, func() {
 				Box().OnClick(func() { clicked = "hero" }).
-					Style(with(boxAt(150, 100, 100, 80), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+					Style(with(boxAt(150, 100, 100, 80), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 			}, func() {
-				Box().Style(with(boxAt(10, 10, 20, 20), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+				Box().Style(with(boxAt(10, 10, 20, 20), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 			})
 		})
 		Overlay(func() {
-			Box().OnClick(func() { clicked = "cover" }).Style(with(boxAt(100, 0, 20, 200), func(s *cstyle) { s.Background = style.RGB(0, 255, 0) }))
+			Box().OnClick(func() { clicked = "cover" }).Style(with(boxAt(100, 0, 20, 200), style.Background(style.RGB(0, 255, 0))))
 		})
 	}, 300, 200)
 	open.Set(true)
@@ -540,14 +531,11 @@ func TestFlyInItsLayer(t *testing.T) {
 // where that copy has it, fading as it fades.
 func TestFlyRemovedOnItsWay(t *testing.T) {
 	stage := NewSignal(0)
-	page := with(boxAt(100, 100, 200, 100), func(s *cstyle) {
-		s.Transition = &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}
-		s.Exit = style.Opacity(0)
-	})
+	page := with(boxAt(100, 100, 200, 100), style.Of(Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}), style.Exit(style.Opacity(0))))
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(func() bool { return stage.Get() == 0 }, func() {
-				Box().Style(with(boxAt(10, 10, 20, 20), func(s *cstyle) { s.Background, s.Transition = style.RGB(255, 0, 0), flying }))
+				Box().Style(with(boxAt(10, 10, 20, 20), style.Of(style.Background(style.RGB(255, 0, 0)), Animate(flying))))
 			})
 			Show(func() bool { return stage.Get() == 1 }, func() {
 				Box().Style(page).Children(func() {
@@ -596,13 +584,11 @@ func TestFlyFromTransformedElements(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(200, 100, 100, 100), func(s *cstyle) { s.Background, s.Transition = style.RGB(0, 0, 255), flying }))
+				Box().Label("hero").Style(with(boxAt(200, 100, 100, 100), style.Of(style.Background(style.RGB(0, 0, 255)), Animate(flying))))
 			}, func() {
 				// Shown at half its size, from the top left corner.
-				Box().Style(with(boxAt(0, 0, 300, 300), func(s *cstyle) {
-					s.Pose = style.Transform{Scale: 0.5, OriginX: style.Frac(0), OriginY: style.Frac(0)}
-				})).Children(func() {
-					Box().Label("thumb").Style(with(boxAt(100, 100, 40, 40), func(s *cstyle) { s.Background, s.Transition = style.RGB(255, 0, 0), flying }))
+				Box().Style(with(boxAt(0, 0, 300, 300), style.Pose(style.Transform{Scale: 0.5, OriginX: style.Frac(0), OriginY: style.Frac(0)}))).Children(func() {
+					Box().Label("thumb").Style(with(boxAt(100, 100, 40, 40), style.Of(style.Background(style.RGB(255, 0, 0)), Animate(flying))))
 				})
 			})
 		})
@@ -636,11 +622,11 @@ func TestFlyKeepsItsTheme(t *testing.T) {
 		Current().SetTheme(DarkTheme())
 		Themed(&theme).Style(style.Width(400), style.Height(300), style.Background(style.Transparent)).Children(func() {
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(200, 100, 100, 100), func(s *cstyle) { s.Transition = flying })).Children(func() {
+				Box().Label("hero").Style(with(boxAt(200, 100, 100, 100), Animate(flying))).Children(func() {
 					Box().Style(style.Width(100), style.Height(100)).Draw(accent)
 				})
 			}, func() {
-				Box().Label("thumb").Style(with(boxAt(10, 10, 40, 40), func(s *cstyle) { s.Transition = flying })).Children(func() {
+				Box().Label("thumb").Style(with(boxAt(10, 10, 40, 40), Animate(flying))).Children(func() {
 					Box().Style(style.Width(40), style.Height(40)).Draw(accent)
 				})
 			})
@@ -854,7 +840,7 @@ func magicMoveScene(n int, open *Signal[int], match, fly, morph bool) func() {
 				Dynamic(func() {
 					i := open.Get()
 					tileTr, titleTr := transitions(i)
-					Column().Style(with(fade, func(s *cstyle) { s.Padding, s.Gap = style.Pad(24), 16 })).Children(func() {
+					Column().Style(with(fade, style.Of(style.Padding(24), style.Gap(16)))).Children(func() {
 						Box().Style(style.Height(320), style.Radius(16), style.Background(color(i)), Animate(tileTr))
 						Textf("Tile %d at dusk", i).Style(style.FontSize(28), style.FontWeight(style.Bold), Animate(titleTr)).ContentTransition(content)
 						Text("The light goes from the sea to the sky as the sun sets behind the hills, and the boats come in.")
@@ -923,13 +909,9 @@ func TestMatchTurnsTheShortWay(t *testing.T) {
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Box().Label("hero").Style(with(boxAt(100, 100, 100, 100), func(s *cstyle) {
-					s.Pose, s.Transition = style.Transform{Rotate: -170, RotateY: -170}, flying
-				}))
+				Box().Label("hero").Style(with(boxAt(100, 100, 100, 100), style.Of(style.Pose(style.Transform{Rotate: -170, RotateY: -170}), Animate(flying))))
 			}, func() {
-				Box().Label("thumb").Style(with(boxAt(100, 100, 100, 100), func(s *cstyle) {
-					s.Pose, s.Transition = style.Transform{Rotate: 170, RotateY: 170}, flying
-				}))
+				Box().Label("thumb").Style(with(boxAt(100, 100, 100, 100), style.Of(style.Pose(style.Transform{Rotate: 170, RotateY: 170}), Animate(flying))))
 			})
 		})
 	}, 400, 300)

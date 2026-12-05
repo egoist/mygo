@@ -26,7 +26,7 @@ func TestRemovedContentReleasesResources(t *testing.T) {
 				Column().Children(func() {
 					Text("Keep the window alive")
 					Show(show, func() {
-						st := cstyle{}
+						st := style.Attr{}
 						if exits {
 							st = style.Of(style.Exit(style.Opacity(0)), Animate(&Transition{Opacity: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 						}

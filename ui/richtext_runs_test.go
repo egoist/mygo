@@ -46,10 +46,10 @@ func TestInlineStyles(t *testing.T) {
 	if got := len(tn.spans); got != 5 {
 		t.Fatalf("%d runs", got)
 	}
-	if st := tn.spans[1].Style; st.FontWeight != style.Bold {
+	if st := tn.looks[1]; st.FontWeight != style.Bold {
 		t.Errorf("bold run %+v", st)
 	}
-	if st := tn.spans[4].Style; !st.Italic || st.Font != "monospace" || st.Background != gray {
+	if st := tn.looks[4]; !st.Italic || st.Font != "monospace" || st.Background != gray {
 		t.Errorf("code run %+v", st)
 	}
 	// The paragraph's size applies to all of it, and each run has boxes
@@ -136,11 +136,11 @@ func TestLinkHoverSolidUnderline(t *testing.T) {
 // visibility: hidden do, and leave the line's layout as it is.
 func TestInlineFade(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	look := NewSignal(cstyle{})
+	look := NewSignal(style.Attr{})
 	tt := NewTester(func() {
 		Column().Style(style.Background(style.RGB(255, 255, 255)), style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
-				Text("█████").Style(look.Get)
+				Text("█████").Style(style.Dynamic(look))
 				Text(" █")
 			}).Label("para").Style(style.FontSize(40), style.TextColor(black))
 		})
@@ -163,7 +163,7 @@ func TestInlineFade(t *testing.T) {
 	width := box(t, tt, "para").W
 	for _, tc := range []struct {
 		name     string
-		look     cstyle
+		look     style.Attr
 		min, max uint8
 	}{
 		{"Opacity 0", style.Opacity(0), 255, 255},
@@ -197,9 +197,9 @@ func TestInlineRadiusPadding(t *testing.T) {
 					Text("Result: ")
 					look := style.Of(style.Background(yellow), style.Radius(6))
 					if pad {
-						look.Padding = style.Edges{Top: 3, Right: 8, Bottom: 3, Left: 12}
+						look = style.Of(look, style.Padding(style.Edges{Top: 3, Right: 8, Bottom: 3, Left: 12}))
 					}
-					Text("match").Style(look)
+					Text("match").Style(style.Dynamic(look))
 					Text(" after")
 				}).Label("para").Style(style.FontSize(20))
 			})
@@ -255,7 +255,7 @@ func TestRunTextBackground(t *testing.T) {
 		Column().Style(style.Background(style.RGB(255, 255, 255)), style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Plain words before ")
-				Text("the marked words that wrap onto the lines after").Style(look.Get)
+				Text("the marked words that wrap onto the lines after").Style(style.Dynamic(look))
 				Text(" and after.")
 			}).Label("para").Style(style.FontSize(16), style.Width(160))
 		})

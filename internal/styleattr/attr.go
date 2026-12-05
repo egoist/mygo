@@ -15,6 +15,7 @@ package styleattr
 
 import (
 	"math/bits"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -40,7 +41,7 @@ func Make(op *Op, a, b uint64, p unsafe.Pointer) Attr { return Attr{op, a, b, p}
 func OpOf(x *Attr) *Op { return x.op }
 
 // Words returns the value words of x.
-func Words(x *Attr) (a, b uint64, p unsafe.Pointer) { return x.a, x.b, x.p }
+func Words(x Attr) (a, b uint64, p unsafe.Pointer) { return x.a, x.b, x.p }
 
 // Kind is what an op does.
 type Kind uint8
@@ -76,13 +77,15 @@ type Op struct {
 	Name string
 	Kind Kind
 	// Unit is the unit a state's attributes are joined into, and the
-	// first unit a plain op writes.
+	// first unit a plain op writes; Off is its offset in a resolved
+	// style.
 	Unit uint8
+	Off  uintptr
 	// Decode writes the property into dst, a resolved style.
-	Decode func(dst unsafe.Pointer, x *Attr)
+	Decode func(dst unsafe.Pointer, x Attr)
 	// Eval reads a reactive attribute's value, tracked, and writes it
 	// into dst.
-	Eval func(dst unsafe.Pointer, x *Attr)
+	Eval func(dst unsafe.Pointer, x Attr)
 	// Mount is package ui's, for KindLive.
 	Mount any
 }
@@ -121,10 +124,10 @@ type Bundle struct {
 	// that are not constants (reactive, When, Dynamic, live), which an
 	// element mounting it makes bindings of.
 	Parts []Attr
-	// Cache is package ui's: the id of Style in the style table of the
-	// window it was last given in, and that table.
-	Table unsafe.Pointer
-	ID    uint32
+	// Cache is package ui's: the serial number of the style table of the
+	// window it was last given in (not a pointer, which would keep the
+	// window of a package's bundle alive), over the id of Style there.
+	Cache atomic.Uint64
 }
 
 // When is attributes switched on while a condition holds.
@@ -302,4 +305,44 @@ type Unit struct {
 	Off  uintptr
 	Size uintptr
 	Kind UnitKind
+}
+
+// Unset zeroes unit u of the resolved style at p and marks it not set.
+func Unset(p unsafe.Pointer, u uint) {
+	Clear(p, u)
+	Mask(p)[u/64] &^= 1 << (u % 64)
+}
+
+// DropStates takes away the styles of the states of the resolved style
+// at p, as a style resolved for its states has none, keeping its Enter
+// and Exit.
+func DropStates(p unsafe.Pointer) {
+	m := Mask(p)
+	for w := range m {
+		states := stateUnits[w]
+		for _, u := range [...]uint{UEnter, UExit} {
+			if u/64 == uint(w) {
+				states &^= 1 << (u % 64)
+			}
+		}
+		for set := m[w] & states; set != 0; set &= set - 1 {
+			u := &Units[w*64+bits.TrailingZeros64(set)]
+			*(*unsafe.Pointer)(unsafe.Add(p, u.Off)) = nil
+		}
+		m[w] &^= states
+	}
+}
+
+// IsState reports whether unit u is the style of a state, Enter or Exit.
+func IsState(u uint) bool { return stateUnits[u/64]&(1<<(u%64)) != 0 }
+
+// EachState calls fn with the field of each state, Enter and Exit the
+// resolved style p sets.
+func EachState(p unsafe.Pointer, fn func(at *unsafe.Pointer)) {
+	m := Mask(p)
+	for w := range m {
+		for set := m[w] & stateUnits[w]; set != 0; set &= set - 1 {
+			fn((*unsafe.Pointer)(unsafe.Add(p, Units[w*64+bits.TrailingZeros64(set)].Off)))
+		}
+	}
 }

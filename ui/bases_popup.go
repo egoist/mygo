@@ -277,7 +277,7 @@ func (p *popupBase) stopAim() {
 // makes it, and leaves the popup's items as it goes.
 func (p *popupBase) item(role AccessRole, choose func()) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(rowBase).Focusable().Role(role).OnClick(func() {})
+	el := c.add(kindBox).baseStyle(rowBase.get()).Focusable().Role(role).OnClick(func() {})
 	id := el.id
 	e := p.e
 	if p.panel != 0 {

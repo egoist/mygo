@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 func TestFindBar(t *testing.T) {
@@ -21,7 +21,7 @@ func TestFindBar(t *testing.T) {
 	var moves *int
 	tt := NewTester(func() {
 		moves = changes(current)
-		Column().Style(s.Grow(1)).Children(func() {
+		Column().Style(style.Grow(1)).Children(func() {
 			Shortcut(Cmd, KeyF, func() { open.Set(true) })
 			FindBar(open, query, count, current)
 			Text(text)

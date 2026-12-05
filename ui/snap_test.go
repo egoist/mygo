@@ -230,7 +230,7 @@ func TestSnapAlignments(t *testing.T) {
 
 func TestSnapBothAxes(t *testing.T) {
 	s := NewScrollState()
-	grid := func(st cstyle) func() {
+	grid := func(st style.Attr) func() {
 		return func() {
 			Box().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(style.Overflow(style.ScrollBoth), style.Grow(1)).Children(func() {
 				Column().Children(func() {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -140,7 +141,7 @@ type motionEngine interface {
 	leaveLayer(e *engine, l *layer) bool
 	// fadeWith returns a style fading in and out as one with s comes and
 	// goes, if it does.
-	fadeWith(s *cstyle) (cstyle, bool)
+	fadeWith(s *cstyle) (style.Attr, bool)
 	// blur paints id at (x, y) blurred, as its Style.Blur says, and
 	// reports whether it did.
 	blur(p *Painter, id nodeID, x, y float32) bool
@@ -178,10 +179,10 @@ func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {
 	return e.movingMatrix(id, r)
 }
 
-func (motionCode) fadeWith(s *cstyle) (cstyle, bool) {
+func (motionCode) fadeWith(s *cstyle) (style.Attr, bool) {
 	tr := transitionOf(s)
 	if tr == nil || s.Enter == nil && s.Exit == nil {
-		return cstyle{}, false
+		return style.Attr{}, false
 	}
 	fade := style.Opacity(0)
 	return style.Of(Animate(&Transition{Opacity: true, Animation: tr.Animation}), style.Enter(fade), style.Exit(fade)), true
@@ -634,7 +635,8 @@ func (e *engine) transition(id nodeID, a, b *cstyle) {
 		}
 		if b.Enter != nil && n.flags&flagEntering == 0 && e.enters(id) {
 			n.flags |= flagEntering
-			from := style.Of(b, *b.Enter)
+			from := *b
+			from.mergeOwn(b.Enter)
 			if tr.AfterExits && e.siblingsLeave(id) {
 				// Unseen where the layout puts it, until they left.
 				m := e.motionOf(id)
@@ -1278,19 +1280,21 @@ func (e *engine) startExit(id nodeID) bool {
 		if x := e.ext[p]; x != nil && x.childExit != nil {
 			// Where its parent sends the children leaving now, if
 			// anywhere: a zero Style leaves them to their own.
-			if to := x.childExit(); to != (cstyle{}) {
+			if to := x.childExit(); to.set != ([sa.MaskWords]uint64{}) {
 				exit = to
 			}
 		}
 	}
 	if tr.Flip {
-		exit.Pose = e.flipPose(id, exit.Pose)
+		exit.setPose(e.flipPose(id, exit.Pose))
 	}
 	if e.reduceMotion {
 		// Without motion it fades where it is, as an Enter comes.
-		exit.Pose = st.Pose
+		exit.setPose(st.Pose)
 	}
-	to := e.styles.intern(style.Of(st, exit))
+	m := *st
+	m.mergeOwn(&exit)
+	to := e.styles.internp(&m)
 	n.flags |= flagExiting
 	n.rstyle = to
 	e.animateWith(id, st, e.styles.get(to), tr.presence(), tr.exitAnimation())
@@ -1788,35 +1792,31 @@ func (c *Context) DisableAnimations() {
 // (DisableAnimations), for what moves a value of its own.
 func (c *Context) Instant() bool { return c.e.instant }
 
-// ChildExit sends the children leaving the element to v rather than to
-// their own Exit: those with an Exit, as they go. For where the way out
-// is only known as they go, as a wizard's page going the way of the step
-// that sent it away; children already on their way go on as they went.
-// A zero Style leaves them to their own Exit.
+// ChildExit sends the children leaving the element to the attributes
+// given rather than to their own Exit: those with an Exit, as they go.
+// For where the way out is only known as they go, as a wizard's page
+// going the way of the step that sent it away; children already on their
+// way go on as they went. s.Dynamic gives attributes read as a child
+// leaves; none leave the children to their own Exit.
 //
-//	ui.Box().ChildExit(func() ui.Style {
-//		return ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -40 * dir.Get()}}
-//	})
-func (el Element) ChildExit[V StyleValue](v V) Element {
+//	ui.Box().ChildExit(s.Dynamic(func() s.Attr {
+//		return s.Of(s.Opacity(0), s.X(-40*dir.Get()))
+//	}))
+func (el Element) ChildExit(attrs ...style.Attr) Element {
 	id := el.node()
 	if id == 0 {
 		return el
 	}
-	var get func() cstyle
-	switch x := any(v).(type) {
-	case cstyle:
-		get = func() cstyle { return x }
-	case func() cstyle:
-		get = func() cstyle { return Untrack(x) }
-	case *Signal[cstyle]:
-		get = x.Peek
-	case *Memo[cstyle]:
-		get = x.Peek
-	default:
-		if read, ok := asyncRead(x).(func() cstyle); ok {
-			get = func() cstyle { return Untrack(read) }
-		}
+	list := slices.Clone(attrs)
+	t := &el.c.e.styles
+	el.c.e.x(id).childExit = func() cstyle {
+		return Untrack(func() cstyle {
+			var m cstyle
+			for i := range list {
+				t.decodeAll(&m, list[i])
+			}
+			return m
+		})
 	}
-	el.c.e.x(id).childExit = get
 	return el
 }

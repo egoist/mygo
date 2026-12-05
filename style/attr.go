@@ -80,7 +80,7 @@ func static(x *Attr) bool {
 	case op.Kind == sa.KindPlain, op.Kind == sa.KindState:
 		return true
 	case op.Kind == sa.KindBundle:
-		_, _, p := sa.Words(x)
+		_, _, p := sa.Words(*x)
 		return (*sa.Bundle)(p).Parts == nil
 	}
 	return false
@@ -94,10 +94,10 @@ func decodeStatic(m unsafe.Pointer, x *Attr, in string) {
 	if op == nil {
 		return
 	}
-	_, _, p := sa.Words(x)
+	_, _, p := sa.Words(*x)
 	switch op.Kind {
 	case sa.KindPlain:
-		op.Decode(m, x)
+		op.Decode(m, *x)
 	case sa.KindBundle:
 		b := (*sa.Bundle)(p)
 		if in != "" && sa.HasStates(b.Style) {
@@ -108,7 +108,7 @@ func decodeStatic(m unsafe.Pointer, x *Attr, in string) {
 		if in != "" {
 			panic("style: s." + op.Name + " inside s." + in + ": the attributes of a state, Enter or Exit are properties, not states")
 		}
-		at := (*unsafe.Pointer)(unsafe.Add(m, sa.Units[op.Unit].Off))
+		at := (*unsafe.Pointer)(unsafe.Add(m, op.Off))
 		*at = sa.Fresh.Join(*at, (*sa.Bundle)(p).Style)
 		sa.Mark(m, uint(op.Unit))
 	default:
@@ -143,19 +143,19 @@ func state(op *sa.Op, attrs []Attr) Attr {
 
 // The ops of states, Enter and Exit.
 var (
-	hoverOp            = sa.Op{Name: "Hover", Kind: sa.KindState, Unit: sa.UHover}
-	pressedOp          = sa.Op{Name: "Pressed", Kind: sa.KindState, Unit: sa.UPressed}
-	focusedOp          = sa.Op{Name: "Focused", Kind: sa.KindState, Unit: sa.UFocused}
-	focusVisibleOp     = sa.Op{Name: "FocusVisible", Kind: sa.KindState, Unit: sa.UFocusVisible}
-	disabledOp         = sa.Op{Name: "Disabled", Kind: sa.KindState, Unit: sa.UDisabled}
-	checkedOp          = sa.Op{Name: "Checked", Kind: sa.KindState, Unit: sa.UChecked}
-	invalidOp          = sa.Op{Name: "Invalid", Kind: sa.KindState, Unit: sa.UInvalid}
-	focusWithinOp      = sa.Op{Name: "FocusWithin", Kind: sa.KindState, Unit: sa.UFocusWithin}
-	groupHoverOp       = sa.Op{Name: "GroupHover", Kind: sa.KindState, Unit: sa.UGroupHover}
-	groupPressedOp     = sa.Op{Name: "GroupPressed", Kind: sa.KindState, Unit: sa.UGroupPressed}
-	groupFocusWithinOp = sa.Op{Name: "GroupFocusWithin", Kind: sa.KindState, Unit: sa.UGroupFocusWithin}
-	enterOp            = sa.Op{Name: "Enter", Kind: sa.KindState, Unit: sa.UEnter}
-	exitOp             = sa.Op{Name: "Exit", Kind: sa.KindState, Unit: sa.UExit}
+	hoverOp            = sa.Op{Name: "Hover", Kind: sa.KindState, Unit: sa.UHover, Off: sa.OffHover}
+	pressedOp          = sa.Op{Name: "Pressed", Kind: sa.KindState, Unit: sa.UPressed, Off: sa.OffPressed}
+	focusedOp          = sa.Op{Name: "Focused", Kind: sa.KindState, Unit: sa.UFocused, Off: sa.OffFocused}
+	focusVisibleOp     = sa.Op{Name: "FocusVisible", Kind: sa.KindState, Unit: sa.UFocusVisible, Off: sa.OffFocusVisible}
+	disabledOp         = sa.Op{Name: "Disabled", Kind: sa.KindState, Unit: sa.UDisabled, Off: sa.OffDisabled}
+	checkedOp          = sa.Op{Name: "Checked", Kind: sa.KindState, Unit: sa.UChecked, Off: sa.OffChecked}
+	invalidOp          = sa.Op{Name: "Invalid", Kind: sa.KindState, Unit: sa.UInvalid, Off: sa.OffInvalid}
+	focusWithinOp      = sa.Op{Name: "FocusWithin", Kind: sa.KindState, Unit: sa.UFocusWithin, Off: sa.OffFocusWithin}
+	groupHoverOp       = sa.Op{Name: "GroupHover", Kind: sa.KindState, Unit: sa.UGroupHover, Off: sa.OffGroupHover}
+	groupPressedOp     = sa.Op{Name: "GroupPressed", Kind: sa.KindState, Unit: sa.UGroupPressed, Off: sa.OffGroupPressed}
+	groupFocusWithinOp = sa.Op{Name: "GroupFocusWithin", Kind: sa.KindState, Unit: sa.UGroupFocusWithin, Off: sa.OffGroupFocusWithin}
+	enterOp            = sa.Op{Name: "Enter", Kind: sa.KindState, Unit: sa.UEnter, Off: sa.OffEnter}
+	exitOp             = sa.Op{Name: "Exit", Kind: sa.KindState, Unit: sa.UExit, Off: sa.OffExit}
 )
 
 // Hover is attributes the element shows while the pointer is over it,
@@ -259,7 +259,7 @@ func When[C BoolValue](cond C, attrs ...Attr) Attr {
 	case op == nil:
 		b = &sa.Bundle{Style: sa.New()}
 	case op.Kind == sa.KindBundle:
-		_, _, bp := sa.Words(&then)
+		_, _, bp := sa.Words(then)
 		b = (*sa.Bundle)(bp)
 		if b.Parts != nil {
 			for i := range b.Parts {

@@ -80,14 +80,16 @@ func (e *engine) updateTextInput() {
 }
 
 // inputStyle is the look of text inputs and text areas.
-var inputStyle = style.Of(
-	style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), style.Radius(6), style.Overflow(style.Clip),
-	style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
-	style.Hover(style.BorderColor(style.Palette.BorderStrong)),
-	style.Focused(style.BorderColor(style.Palette.Accent)),
-	style.Disabled(style.Opacity(0.45)),
-	style.Invalid(style.BorderColor(style.Palette.Danger)),
-)
+var inputStyle = &lazyStyle{make: func() style.Attr {
+	return style.Of(
+		style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), style.Radius(6), style.Overflow(style.Clip),
+		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
+		style.Hover(style.BorderColor(style.Palette.BorderStrong)),
+		style.Focused(style.BorderColor(style.Palette.Accent)),
+		style.Disabled(style.Opacity(0.45)),
+		style.Invalid(style.BorderColor(style.Palette.Danger)),
+	)
+}}
 
 // TextInput returns a one-line text field editing value. It keeps the
 // caret, the selection and its history of edits itself: typing sets
@@ -104,7 +106,7 @@ var inputStyle = style.Of(
 // keyboard.
 func TextInput(value *Signal[string]) *TextInputElement {
 	t := TextInputBase(value)
-	t.baseStyle(inputStyle)
+	t.baseStyle(inputStyle.get())
 	return t
 }
 
@@ -115,7 +117,7 @@ func TextInputBuffer(buf *TextBuffer) *TextInputElement {
 		panic("ui: TextInputBuffer of a nil TextBuffer")
 	}
 	t := TextInputBufferBase(buf)
-	t.baseStyle(inputStyle)
+	t.baseStyle(inputStyle.get())
 	return t
 }
 

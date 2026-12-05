@@ -215,7 +215,7 @@ func TestSpilledPathsRepaintInParts(t *testing.T) {
 	tt := testerOn(text.New(), func() {
 		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Box().Style(at(0, 2320)).Draw(wires(0, n/2))
-			Box().Style(func() cstyle { s := at(1150, 20); s.Background = style.RGB(230, 40, 20); return s }())
+			Box().Style(at(1150, 20), style.Background(style.RGB(230, 40, 20)))
 			Box().Style(at(0, 2320)).Draw(wires(n/2, n))
 		})
 	}, 2320, 980)

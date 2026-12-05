@@ -157,11 +157,11 @@ func fmtShadow(s style.BoxShadow) string {
 
 // fmtTextStroke and fmtTextShadow write a text's stroke and shadow as the
 // calls making them.
-func fmtTextStroke(t TextStroke) string {
+func fmtTextStroke(t textStroke) string {
 	return stylePkg + "NewTextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
 }
 
-func fmtTextShadow(t TextShadow) string {
+func fmtTextShadow(t textShadow) string {
 	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
 }
 
@@ -935,20 +935,20 @@ func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
 	return nums, c, err
 }
 
-func toTextStroke(x valExpr) (TextStroke, error) {
+func toTextStroke(x valExpr) (textStroke, error) {
 	v, c, err := textCall(x, "NewTextStroke", 2)
 	if err != nil {
-		return TextStroke{}, err
+		return textStroke{}, err
 	}
-	return NewTextStroke(v[0], c), nil
+	return textStroke{width: max(v[0], 0), color: c}, nil
 }
 
-func toTextShadow(x valExpr) (TextShadow, error) {
+func toTextShadow(x valExpr) (textShadow, error) {
 	v, c, err := textCall(x, "NewTextShadow", 4)
 	if err != nil {
-		return TextShadow{}, err
+		return textShadow{}, err
 	}
-	return NewTextShadow(v[0], v[1], v[2], c), nil
+	return textShadow{x: v[0], y: v[1], blur: max(v[2], 0), color: c}, nil
 }
 
 func toPose(x valExpr) (style.Transform, error) {

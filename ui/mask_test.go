@@ -11,7 +11,7 @@ import (
 // clipView is a white window with a red box of 100×60 at (20, 20), with
 // a blue shadow spread by 10 and a green child wider than it, the box
 // styled by clip.
-func clipView(clip func() cstyle) func() {
+func clipView(clip func() style.Attr) func() {
 	return func() {
 		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(20), style.Align(style.Start)).Children(func() {
 			Box().Style(style.Dynamic(func() style.Attr {
@@ -345,13 +345,13 @@ func TestClipPathMaskIsKept(t *testing.T) {
 // it (Overflow) shows what is in it where its pose moves it: the clips
 // are of the same space.
 func TestPosedClipShowsChildren(t *testing.T) {
-	for name, st := range map[string]cstyle{
+	for name, st := range map[string]style.Attr{
 		"inset":    style.ClipInset(style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}),
 		"overflow": style.Of(style.Overflow(style.Clip), style.ClipInset(style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2})),
 		"scroll":   style.Of(style.Overflow(style.Scroll), style.ClipInset(style.Inset{Radius: 4})),
 	} {
 		t.Run(name, func(t *testing.T) {
-			st.Width, st.Height, st.Pose = style.Px(100), style.Px(100), style.Transform{X: 150}
+			st := style.Of(st, style.Width(100), style.Height(100), style.X(150))
 			img := Render(func() {
 				Column().Style(style.Background(gWhite), style.Align(style.Start)).Children(func() {
 					Box().Style(st).Children(func() { sized(100, 100, style.Background(gRed)) })
@@ -373,7 +373,7 @@ func TestPosedClipPath(t *testing.T) {
 	img := Render(func() {
 		Column().Style(style.Background(gWhite), style.Align(style.Start)).Children(func() {
 			Box().Style(style.Width(100), style.Height(100), style.Overflow(style.Clip), style.X(150)).Children(func() {
-				sized(100, 100, cstyle{}).Draw(func(p *Painter, r Rect) {
+				sized(100, 100, style.Attr{}).Draw(func(p *Painter, r Rect) {
 					var path Path
 					path.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
 					p.ClipPath(&path, func() { p.Fill(r, gRed, 0) })

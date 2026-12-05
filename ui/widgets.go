@@ -12,32 +12,36 @@ var (
 	// A button keeps its content whole, as native ones do: it does not
 	// shrink below it, unless the app gives it a MinWidth, and a label
 	// stays on one line, ending in "…" in a button the app made narrower.
-	buttonStyle = style.Of(
-		style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.NoShrink(true),
-		style.Padding(6, 14), style.MinHeight(28), style.Radius(6),
-		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
-		style.Hover(style.Background(style.Palette.SurfaceHover)),
-		style.Pressed(style.Background(style.Palette.SurfacePressed)),
-		style.Disabled(style.Opacity(0.45)),
-	)
-	primaryStyle = style.Of(buttonStyle,
-		style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
-		style.Hover(style.Background(style.Palette.AccentHover)),
-		style.Pressed(style.Background(style.Palette.AccentPressed)))
+	buttonStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(
+			style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.NoShrink(true),
+			style.Padding(6, 14), style.MinHeight(28), style.Radius(6),
+			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.Pressed(style.Background(style.Palette.SurfacePressed)),
+			style.Disabled(style.Opacity(0.45)),
+		)
+	}}
+	primaryStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(buttonStyle.get(),
+			style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+			style.Hover(style.Background(style.Palette.AccentHover)),
+			style.Pressed(style.Background(style.Palette.AccentPressed)))
+	}}
 )
 
 // Button returns a button showing label. Set what it does with OnClick.
 func Button[V StringValue](label V) Element {
-	return button(here(), label, buttonStyle)
+	return button(here(), label, buttonStyle.get())
 }
 
 // PrimaryButton returns a button for the main action of a view, in the
 // theme's accent.
 func PrimaryButton[V StringValue](label V) Element {
-	return button(here(), label, primaryStyle)
+	return button(here(), label, primaryStyle.get())
 }
 
-func button[V StringValue](c *Context, label V, st cstyle) Element {
+func button[V StringValue](c *Context, label V, st style.Attr) Element {
 	el := buttonBase(c).baseStyle(st)
 	// Button("") holds what its children make instead.
 	if s, ok := any(label).(string); !ok || s != "" {
@@ -89,7 +93,7 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 			if state() != CheckOff {
 				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
 			}
-			return cstyle{}
+			return style.Attr{}
 		}))
 		box.Draw(func(p *Painter, r Rect) {
 			if s := Untrack(state); s != CheckOff {

@@ -63,7 +63,7 @@ func TestStyleCallsMerge(t *testing.T) {
 func TestStateStylesMerge(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	color := NewSignal(red)
-	hovers := map[style.Color]*cstyle{red: style.TextColor(red), blue: style.TextColor(blue)}
+	hovers := map[style.Color]style.Attr{red: style.TextColor(red), blue: style.TextColor(blue)}
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Link("Docs", "").Style(style.Hover(style.TextColor(red)))

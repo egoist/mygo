@@ -27,7 +27,7 @@ import (
 func ButtonBase() Element { return buttonBase(here()) }
 
 func buttonBase(c *Context) Element {
-	return c.add(kindBox).baseStyle(centeredRow).Focusable().Role(RoleButton)
+	return c.add(kindBox).baseStyle(centeredRow.get()).Focusable().Role(RoleButton)
 }
 
 // The bases of what holds a label beside an icon, a check mark or a
@@ -36,9 +36,13 @@ func buttonBase(c *Context) Element {
 // short, as a button, a check box or a tab (keptRow): a Style the app
 // gives merges over these.
 var (
-	rowBase     = style.Of(style.Direction(style.Horizontal), style.Align(style.Center))
-	keptRow     = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true))
-	centeredRow = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	rowBase = &lazyStyle{make: func() style.Attr { return style.Of(style.Direction(style.Horizontal), style.Align(style.Center)) }}
+	keptRow = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true))
+	}}
+	centeredRow = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	}}
 )
 
 // CheckboxBase returns a check box without a look: an element that takes
@@ -52,7 +56,7 @@ var (
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(checked)
+	el := here().add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(checked)
 	el.OnClick(func() { checked.Set(!checked.Peek()) })
 	return el
 }
@@ -78,7 +82,7 @@ const (
 func CheckboxStateBase(state *Signal[CheckState]) Element {
 	c := here()
 	e := c.e
-	el := c.add(kindBox).baseStyle(keptRow).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
+	el := c.add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(func() bool { return state.Get() == CheckOn })
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {

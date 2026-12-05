@@ -7,7 +7,7 @@ import (
 
 // choiceLooks are the looks of tabs and segmented controls, under the
 // app's.
-type choiceLooks struct{ tabList, tab, segmented, segment cstyle }
+type choiceLooks struct{ tabList, tab, segmented, segment style.Attr }
 
 var choiceLooksMade *choiceLooks
 
@@ -123,7 +123,7 @@ func (ch *ChoiceElement) FillEqually() *ChoiceElement {
 }
 
 // choices makes a row of choices, labeled labels.
-func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemStyle cstyle, role, itemRole AccessRole) *ChoiceElement {
+func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemStyle style.Attr, role, itemRole AccessRole) *ChoiceElement {
 	cb := newChoiceBase(c, selected, role, itemRole)
 	row := cb.row.baseStyle(rowStyle)
 	ch := &ChoiceElement{Element: row}
@@ -189,7 +189,7 @@ func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole)
 // item makes the next choice, in the current parent.
 func (cb *choiceBase) item() Element {
 	i := len(cb.items)
-	item := here().add(kindBox).baseStyle(keptRow).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
+	item := here().add(kindBox).baseStyle(keptRow.get()).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
 	item.OnClick(func() { cb.choose(i, 1, false) })
 	cb.items = append(cb.items, item)
 	return item

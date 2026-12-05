@@ -15,7 +15,7 @@ import (
 // scaleCard is a card with text and a rule, laid out s times its size,
 // as the cards of #1840: a title, a line of body text and a rule. place
 // places and poses it.
-func scaleCard(s float32, place func() cstyle) Element {
+func scaleCard(s float32, place func() style.Attr) Element {
 	black := style.RGB(0, 0, 0)
 	base := style.Of(style.Width(320*s), style.Height(120*s), style.Background(style.RGB(255, 255, 255)),
 		style.BorderWidth(1*s), style.BorderColor(black), style.Radius(16*s))
@@ -30,7 +30,7 @@ func scaleCard(s float32, place func() cstyle) Element {
 }
 
 // posedAt places a card absolutely at (x, y), posed by pose.
-func posedAt(x, y float32, pose style.Transform) func() cstyle {
+func posedAt(x, y float32, pose style.Transform) func() style.Attr {
 	return func() style.Attr {
 		return style.Of(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Pose(pose))
 	}

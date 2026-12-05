@@ -13,8 +13,8 @@ import (
 var (
 	groupShown  = style.Frac(1)
 	groupHidden = style.Frac(0)
-	groupAction = style.Of(style.Width(20), style.Height(20), style.Opacity(groupHidden),
-		style.GroupHover(style.Opacity(groupShown)))
+	groupAction = style.Of(style.Width(20), style.Height(20), style.Opacity(0),
+		style.GroupHover(style.Opacity(1)))
 	groupRow = style.Of(style.Direction(style.Horizontal), style.Height(30), style.Gap(8))
 )
 
@@ -341,13 +341,13 @@ func TestGroupHoverBudget(t *testing.T) {
 func TestGroupStateOrder(t *testing.T) {
 	tb := newStyleTable()
 	f := func(v float32) style.Fraction { return style.Frac(v) }
-	id := tb.intern(style.Of(
-		style.GroupFocusWithin(style.Opacity(f(0.1)), style.Width(1)),
-		style.GroupHover(style.Opacity(f(0.2))),
-		style.GroupPressed(style.Opacity(f(0.3))),
-		style.FocusWithin(style.Opacity(f(0.4))),
-		style.Hover(style.Opacity(f(0.5))),
-		style.Disabled(style.Opacity(f(0.6))),
+	id := tb.styleID(style.Of(
+		style.GroupFocusWithin(style.Opacity(0.1), style.Width(1)),
+		style.GroupHover(style.Opacity(0.2)),
+		style.GroupPressed(style.Opacity(0.3)),
+		style.FocusWithin(style.Opacity(0.4)),
+		style.Hover(style.Opacity(0.5)),
+		style.Disabled(style.Opacity(0.6)),
 	))
 	for _, c := range []struct {
 		states uint16

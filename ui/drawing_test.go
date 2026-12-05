@@ -36,8 +36,8 @@ func whitePx(c color.RGBA) bool { return c.R > 250 && c.G > 250 && c.B > 250 }
 func redPx(c color.RGBA) bool   { return c.R > 200 && c.G < 40 && c.B < 40 }
 
 // sized returns a box of w×h DIPs with the look st.
-func sized(w, h float32, st cstyle) Element {
-	st.Width, st.Height = style.Px(w), style.Px(h)
+func sized(w, h float32, st style.Attr) Element {
+	st = style.Of(st, style.Width(w), style.Height(h))
 	return Box().Style(st)
 }
 
@@ -524,7 +524,7 @@ func TestNoShadow(t *testing.T) {
 		style.Shadow(style.BoxShadow{Spread: 10, Color: red}, style.BoxShadow{Spread: 10, Color: red, Inset: true}))
 	// A box at (50, 50) to (150, 150): (45, 100) is 5 DIPs outside it, and
 	// (55, 100) 5 DIPs inside.
-	render := func(over ...cstyle) *image.RGBA {
+	render := func(over ...style.Attr) *image.RGBA {
 		return NewTester(func() {
 			e := Box().Style(under)
 			for _, o := range over {

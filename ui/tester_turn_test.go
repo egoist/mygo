@@ -44,7 +44,7 @@ func TestParallelTestsTakeTurns(t *testing.T) {
 						for k := range 2 {
 							// The first is raised above the second, built after it.
 							ButtonBase().Label(fmt.Sprint("raised ", k)).
-								Style(sty.Position(sty.Absolute), sty.Top(0), sty.Left(0), sty.Width(40), sty.Height(40), sty.ZIndex(int16((1-k)*(i+1)))).
+								Style(sty.Position(sty.Absolute), sty.Top(0), sty.Left(0), sty.Width(40), sty.Height(40), sty.ZIndex(int((1-k)*(i+1)))).
 								OnClick(func() { hits = append(hits, k) })
 						}
 					})

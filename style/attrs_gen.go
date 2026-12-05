@@ -15,50 +15,31 @@ type LengthValue interface {
 	Length | int | float32 | float64 | func() Length | *reactive.Signal[Length] | *reactive.Memo[Length]
 }
 
-// lenAttr returns the attribute of ops for v.
-func lenAttr[V LengthValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(ops, x)
-	case int:
-		return lenConst(ops, Px(float32(x)))
-	case float32:
-		return lenConst(ops, Px(x))
-	case float64:
-		return lenConst(ops, Px(float32(x)))
-	case func() Length:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Length]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Length]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func lenConst(ops *[2]sa.Op, v Length) Attr {
+func lenConst(op *sa.Op, v Length) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = w32(float32(v))
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putLen(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putLen(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, Length(f32(a)))
+	sa.Put(d, op.Off, uint(op.Unit), Length(f32(a)))
 }
 
-func evalLen(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalLen(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Length](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // NumberValue is what an attribute of a float32 takes: a float32, or a function, signal or memo
@@ -67,48 +48,25 @@ type NumberValue interface {
 	float32 | int | float64 | func() float32 | *reactive.Signal[float32] | *reactive.Memo[float32] | func() float64 | *reactive.Signal[float64] | *reactive.Memo[float64]
 }
 
-// numAttr returns the attribute of ops for v.
-func numAttr[V NumberValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case float32:
-		return numConst(ops, x)
-	case int:
-		return numConst(ops, float32(x))
-	case float64:
-		return numConst(ops, float32(x))
-	case func() float32:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[float32]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[float32]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	case func() float64:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc)|f64, 0, sa.FuncPtr(x))
-	case *reactive.Signal[float64]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal)|f64, 0, unsafe.Pointer(x))
-	case *reactive.Memo[float64]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo)|f64, 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func numConst(ops *[2]sa.Op, v float32) Attr {
+func numConst(op *sa.Op, v float32) Attr {
 	var a, b uint64
 	var p unsafe.Pointer
 	a = w32(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putNum(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putNum(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, f32(a))
+	sa.Put(d, op.Off, uint(op.Unit), f32(a))
 }
 
-func evalNum(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalNum(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := readNumber(a, p)
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // IntValue is what an attribute of a int takes: a int, or a function, signal or memo
@@ -117,72 +75,45 @@ type IntValue interface {
 	int | func() int | *reactive.Signal[int] | *reactive.Memo[int]
 }
 
-// int16Attr returns the attribute of ops for v.
-func int16Attr[V IntValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(ops, x)
-	case func() int:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[int]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[int]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func int16Const(ops *[2]sa.Op, v int) Attr {
+func int16Const(op *sa.Op, v int) Attr {
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(int64(v))
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putInt16(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putInt16(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, int16(int64(a)))
+	sa.Put(d, op.Off, uint(op.Unit), int16(int64(a)))
 }
 
-func evalInt16(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalInt16(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[int](sa.Src(a), p)
-	sa.Put(d, off, u, int16(v))
+	sa.Put(d, op.Off, uint(op.Unit), int16(v))
 }
-
-// intAttr returns the attribute of ops for v.
-func intAttr[V IntValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return intConst(ops, x)
-	case func() int:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[int]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[int]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func intConst(ops *[2]sa.Op, v int) Attr {
+func intConst(op *sa.Op, v int) Attr {
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(int64(v))
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putInt(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putInt(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, int(int64(a)))
+	sa.Put(d, op.Off, uint(op.Unit), int(int64(a)))
 }
 
-func evalInt(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalInt(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[int](sa.Src(a), p)
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // BoolValue is what an attribute of a bool takes: a bool, or a function, signal or memo
@@ -191,40 +122,27 @@ type BoolValue interface {
 	bool | func() bool | *reactive.Signal[bool] | *reactive.Memo[bool]
 }
 
-// boolAttr returns the attribute of ops for v.
-func boolAttr[V BoolValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case bool:
-		return boolConst(ops, x)
-	case func() bool:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[bool]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[bool]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func boolConst(ops *[2]sa.Op, v bool) Attr {
+func boolConst(op *sa.Op, v bool) Attr {
 	var a, b uint64
 	var p unsafe.Pointer
 	if v {
 		a = 1
 	}
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putBool(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putBool(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, a != 0)
+	sa.Put(d, op.Off, uint(op.Unit), a != 0)
 }
 
-func evalBool(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalBool(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[bool](sa.Src(a), p)
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // ColorValue is what an attribute of a color takes: a Color, or a function, signal or memo
@@ -233,44 +151,31 @@ type ColorValue interface {
 	Color | func() Color | *reactive.Signal[Color] | *reactive.Memo[Color]
 }
 
-// colorAttr returns the attribute of ops for v.
-func colorAttr[V ColorValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Color:
-		return colorConst(ops, x)
-	case func() Color:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Color]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Color]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func colorConst(ops *[2]sa.Op, v Color) Attr {
+func colorConst(op *sa.Op, v Color) Attr {
 	if !v.IsSet() {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a, b = colorWords(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putColor(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putColor(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, wordsColor(a, b))
+	sa.Put(d, op.Off, uint(op.Unit), wordsColor(a, b))
 }
 
-func evalColor(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalColor(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Color](sa.Src(a), p)
 	if !v.IsSet() {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // StringValue is what an attribute of a string takes: a string, or a function, signal or memo
@@ -279,44 +184,31 @@ type StringValue interface {
 	string | func() string | *reactive.Signal[string] | *reactive.Memo[string]
 }
 
-// stringAttr returns the attribute of ops for v.
-func stringAttr[V StringValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case string:
-		return stringConst(ops, x)
-	case func() string:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[string]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[string]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func stringConst(ops *[2]sa.Op, v string) Attr {
+func stringConst(op *sa.Op, v string) Attr {
 	if v == "" {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a, p = uint64(len(v)), unsafe.Pointer(unsafe.StringData(v))
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putString(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putString(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, unsafe.String((*byte)(p), int(a)))
+	sa.Put(d, op.Off, uint(op.Unit), unsafe.String((*byte)(p), int(a)))
 }
 
-func evalString(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalString(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[string](sa.Src(a), p)
 	if v == "" {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // AlignmentValue is what an attribute of a alignment takes: a Alignment, or a function, signal or memo
@@ -325,44 +217,31 @@ type AlignmentValue interface {
 	Alignment | func() Alignment | *reactive.Signal[Alignment] | *reactive.Memo[Alignment]
 }
 
-// alignAttr returns the attribute of ops for v.
-func alignAttr[V AlignmentValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(ops, x)
-	case func() Alignment:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Alignment]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Alignment]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func alignConst(ops *[2]sa.Op, v Alignment) Attr {
+func alignConst(op *sa.Op, v Alignment) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putAlign(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putAlign(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, Alignment(a))
+	sa.Put(d, op.Off, uint(op.Unit), Alignment(a))
 }
 
-func evalAlign(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalAlign(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Alignment](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // AxisValue is what an attribute of a axis takes: a Axis, or a function, signal or memo
@@ -371,44 +250,31 @@ type AxisValue interface {
 	Axis | func() Axis | *reactive.Signal[Axis] | *reactive.Memo[Axis]
 }
 
-// axisAttr returns the attribute of ops for v.
-func axisAttr[V AxisValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Axis:
-		return axisConst(ops, x)
-	case func() Axis:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Axis]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Axis]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func axisConst(ops *[2]sa.Op, v Axis) Attr {
+func axisConst(op *sa.Op, v Axis) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putAxis(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putAxis(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, Axis(a))
+	sa.Put(d, op.Off, uint(op.Unit), Axis(a))
 }
 
-func evalAxis(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalAxis(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Axis](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // PositionValue is what an attribute of a positionMode takes: a PositionMode, or a function, signal or memo
@@ -417,44 +283,31 @@ type PositionValue interface {
 	PositionMode | func() PositionMode | *reactive.Signal[PositionMode] | *reactive.Memo[PositionMode]
 }
 
-// positionAttr returns the attribute of ops for v.
-func positionAttr[V PositionValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case PositionMode:
-		return positionConst(ops, x)
-	case func() PositionMode:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[PositionMode]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[PositionMode]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func positionConst(ops *[2]sa.Op, v PositionMode) Attr {
+func positionConst(op *sa.Op, v PositionMode) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putPosition(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putPosition(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, PositionMode(a))
+	sa.Put(d, op.Off, uint(op.Unit), PositionMode(a))
 }
 
-func evalPosition(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalPosition(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[PositionMode](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // OverflowValue is what an attribute of a overflowMode takes: a OverflowMode, or a function, signal or memo
@@ -463,44 +316,31 @@ type OverflowValue interface {
 	OverflowMode | func() OverflowMode | *reactive.Signal[OverflowMode] | *reactive.Memo[OverflowMode]
 }
 
-// overflowAttr returns the attribute of ops for v.
-func overflowAttr[V OverflowValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case OverflowMode:
-		return overflowConst(ops, x)
-	case func() OverflowMode:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[OverflowMode]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[OverflowMode]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func overflowConst(ops *[2]sa.Op, v OverflowMode) Attr {
+func overflowConst(op *sa.Op, v OverflowMode) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putOverflow(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putOverflow(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, OverflowMode(a))
+	sa.Put(d, op.Off, uint(op.Unit), OverflowMode(a))
 }
 
-func evalOverflow(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalOverflow(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[OverflowMode](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // CursorValue is what an attribute of a cursorShape takes: a CursorShape, or a function, signal or memo
@@ -509,44 +349,31 @@ type CursorValue interface {
 	CursorShape | func() CursorShape | *reactive.Signal[CursorShape] | *reactive.Memo[CursorShape]
 }
 
-// cursorAttr returns the attribute of ops for v.
-func cursorAttr[V CursorValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case CursorShape:
-		return cursorConst(ops, x)
-	case func() CursorShape:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[CursorShape]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[CursorShape]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func cursorConst(ops *[2]sa.Op, v CursorShape) Attr {
+func cursorConst(op *sa.Op, v CursorShape) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putCursor(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putCursor(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, CursorShape(a))
+	sa.Put(d, op.Off, uint(op.Unit), CursorShape(a))
 }
 
-func evalCursor(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalCursor(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[CursorShape](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // LineStyleValue is what an attribute of a lineStyle takes: a LineStyle, or a function, signal or memo
@@ -555,44 +382,31 @@ type LineStyleValue interface {
 	LineStyle | func() LineStyle | *reactive.Signal[LineStyle] | *reactive.Memo[LineStyle]
 }
 
-// lineAttr returns the attribute of ops for v.
-func lineAttr[V LineStyleValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case LineStyle:
-		return lineConst(ops, x)
-	case func() LineStyle:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[LineStyle]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[LineStyle]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func lineConst(ops *[2]sa.Op, v LineStyle) Attr {
+func lineConst(op *sa.Op, v LineStyle) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putLine(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putLine(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, LineStyle(a))
+	sa.Put(d, op.Off, uint(op.Unit), LineStyle(a))
 }
 
-func evalLine(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalLine(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[LineStyle](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // WeightValue is what an attribute of a weight takes: a Weight or a number, or a function, signal or memo
@@ -601,46 +415,31 @@ type WeightValue interface {
 	Weight | int | func() Weight | *reactive.Signal[Weight] | *reactive.Memo[Weight]
 }
 
-// weightAttr returns the attribute of ops for v.
-func weightAttr[V WeightValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Weight:
-		return weightConst(ops, x)
-	case int:
-		return weightConst(ops, Weight(x))
-	case func() Weight:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Weight]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Weight]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func weightConst(ops *[2]sa.Op, v Weight) Attr {
+func weightConst(op *sa.Op, v Weight) Attr {
 	if v == 0 {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	a = uint64(int64(v))
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putWeight(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putWeight(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, Weight(int64(a)))
+	sa.Put(d, op.Off, uint(op.Unit), Weight(int64(a)))
 }
 
-func evalWeight(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalWeight(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Weight](sa.Src(a), p)
 	if v == 0 {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // TracksValue is what an attribute of a trackList takes: a TrackList, or a function, signal or memo
@@ -649,44 +448,31 @@ type TracksValue interface {
 	TrackList | func() TrackList | *reactive.Signal[TrackList] | *reactive.Memo[TrackList]
 }
 
-// tracksAttr returns the attribute of ops for v.
-func tracksAttr[V TracksValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case TrackList:
-		return tracksConst(ops, x)
-	case func() TrackList:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[TrackList]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[TrackList]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func tracksConst(ops *[2]sa.Op, v TrackList) Attr {
+func tracksConst(op *sa.Op, v TrackList) Attr {
 	if v.l == nil {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	p = unsafe.Pointer(v.l)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putTracks(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putTracks(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, TrackList{(*[]Track)(p)})
+	sa.Put(d, op.Off, uint(op.Unit), TrackList{(*[]Track)(p)})
 }
 
-func evalTracks(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalTracks(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[TrackList](sa.Src(a), p)
 	if v.l == nil {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // InsetValue is what an attribute of a inset takes: a Inset, or a function, signal or memo
@@ -695,232 +481,415 @@ type InsetValue interface {
 	Inset | func() Inset | *reactive.Signal[Inset] | *reactive.Memo[Inset]
 }
 
-// insetAttr returns the attribute of ops for v.
-func insetAttr[V InsetValue](ops *[2]sa.Op, v V) Attr {
-	switch x := any(v).(type) {
-	case Inset:
-		return insetConst(ops, x)
-	case func() Inset:
-		return sa.Make(&ops[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Inset]:
-		return sa.Make(&ops[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Inset]:
-		return sa.Make(&ops[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
-	}
-	panic("unreachable")
-}
-
-func insetConst(ops *[2]sa.Op, v Inset) Attr {
+func insetConst(op *sa.Op, v Inset) Attr {
 	if !v.IsSet() {
 		return Attr{}
 	}
 	var a, b uint64
 	var p unsafe.Pointer
 	p = unsafe.Pointer(&v)
-	return sa.Make(&ops[0], a, b, p)
+	return sa.Make(op, a, b, p)
 }
 
-func putInset(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func putInset(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, b, p := sa.Words(x)
 	_, _, _ = a, b, p
-	sa.Put(d, off, u, *(*Inset)(p))
+	sa.Put(d, op.Off, uint(op.Unit), *(*Inset)(p))
 }
 
-func evalInset(d unsafe.Pointer, off uintptr, u uint, x *Attr) {
+func evalInset(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
 	v := sa.Read[Inset](sa.Src(a), p)
 	if !v.IsSet() {
 		return
 	}
-	sa.Put(d, off, u, v)
+	sa.Put(d, op.Off, uint(op.Unit), v)
 }
 
 // Direction lays the children out side by side (Horizontal) or
 // top to bottom (Vertical, the default), as ui.Row and ui.Column do.
-func Direction[V AxisValue](v V) Attr { return axisAttr(&directionOps, v) }
-
-var directionOps = [2]sa.Op{
-	{Name: "Direction", Unit: sa.UDirection, Decode: func(d unsafe.Pointer, x *Attr) { putAxis(d, sa.OffDirection, sa.UDirection, x) }},
-	{Name: "Direction", Kind: sa.KindReactive, Unit: sa.UDirection, Eval: func(d unsafe.Pointer, x *Attr) { evalAxis(d, sa.OffDirection, sa.UDirection, x) }},
+func Direction[V AxisValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Axis:
+		return axisConst(&directionOp, x)
+	case func() Axis, *reactive.Signal[Axis], *reactive.Memo[Axis]:
+		return reactiveOf[Axis](&directionEval, x)
+	}
+	panic("unreachable")
 }
+
+var directionOp = sa.Op{Name: "Direction", Unit: sa.UDirection, Off: sa.OffDirection, Decode: putAxis}
+
+var directionEval = sa.Op{Name: "Direction", Kind: sa.KindReactive, Unit: sa.UDirection, Off: sa.OffDirection, Eval: evalAxis}
 
 // Reverse lays the children out the other way: a row from its
 // end, a column from its bottom, as CSS's row-reverse and column-reverse.
 // Justify's Start is then the end or the bottom.
-func Reverse[V BoolValue](v V) Attr { return boolAttr(&reverseOps, v) }
-
-var reverseOps = [2]sa.Op{
-	{Name: "Reverse", Unit: sa.UReverse, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffReverse, sa.UReverse, x) }},
-	{Name: "Reverse", Kind: sa.KindReactive, Unit: sa.UReverse, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffReverse, sa.UReverse, x) }},
+func Reverse[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&reverseOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&reverseEval, x)
+	}
+	panic("unreachable")
 }
+
+var reverseOp = sa.Op{Name: "Reverse", Unit: sa.UReverse, Off: sa.OffReverse, Decode: putBool}
+
+var reverseEval = sa.Op{Name: "Reverse", Kind: sa.KindReactive, Unit: sa.UReverse, Off: sa.OffReverse, Eval: evalBool}
 
 // Width sizes the element: a number of DIPs, Percent of the
 // parent's content box, Fill (all of it) or Auto (its content's size, the
 // default). s.Width(0) is no width at all.
-func Width[V LengthValue](v V) Attr { return lenAttr(&widthOps, v) }
-
-var widthOps = [2]sa.Op{
-	{Name: "Width", Unit: sa.UWidth, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffWidth, sa.UWidth, x) }},
-	{Name: "Width", Kind: sa.KindReactive, Unit: sa.UWidth, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffWidth, sa.UWidth, x) }},
+func Width[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&widthOp, x)
+	case int:
+		return lenConst(&widthOp, Px(float32(x)))
+	case float32:
+		return lenConst(&widthOp, Px(x))
+	case float64:
+		return lenConst(&widthOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&widthEval, x)
+	}
+	panic("unreachable")
 }
+
+var widthOp = sa.Op{Name: "Width", Unit: sa.UWidth, Off: sa.OffWidth, Decode: putLen}
+
+var widthEval = sa.Op{Name: "Width", Kind: sa.KindReactive, Unit: sa.UWidth, Off: sa.OffWidth, Eval: evalLen}
 
 // Height sizes the element's height, as Width its width.
-func Height[V LengthValue](v V) Attr { return lenAttr(&heightOps, v) }
-
-var heightOps = [2]sa.Op{
-	{Name: "Height", Unit: sa.UHeight, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffHeight, sa.UHeight, x) }},
-	{Name: "Height", Kind: sa.KindReactive, Unit: sa.UHeight, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffHeight, sa.UHeight, x) }},
+func Height[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&heightOp, x)
+	case int:
+		return lenConst(&heightOp, Px(float32(x)))
+	case float32:
+		return lenConst(&heightOp, Px(x))
+	case float64:
+		return lenConst(&heightOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&heightEval, x)
+	}
+	panic("unreachable")
 }
+
+var heightOp = sa.Op{Name: "Height", Unit: sa.UHeight, Off: sa.OffHeight, Decode: putLen}
+
+var heightEval = sa.Op{Name: "Height", Kind: sa.KindReactive, Unit: sa.UHeight, Off: sa.OffHeight, Eval: evalLen}
 
 // MinWidth bounds the element's width from below. In a row, an
 // element shrinks no further than its widest word, or its MinWidth when
 // set (CSS's min-width: auto).
-func MinWidth[V LengthValue](v V) Attr { return lenAttr(&minWidthOps, v) }
-
-var minWidthOps = [2]sa.Op{
-	{Name: "MinWidth", Unit: sa.UMinWidth, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffMinWidth, sa.UMinWidth, x) }},
-	{Name: "MinWidth", Kind: sa.KindReactive, Unit: sa.UMinWidth, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffMinWidth, sa.UMinWidth, x) }},
+func MinWidth[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&minWidthOp, x)
+	case int:
+		return lenConst(&minWidthOp, Px(float32(x)))
+	case float32:
+		return lenConst(&minWidthOp, Px(x))
+	case float64:
+		return lenConst(&minWidthOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&minWidthEval, x)
+	}
+	panic("unreachable")
 }
+
+var minWidthOp = sa.Op{Name: "MinWidth", Unit: sa.UMinWidth, Off: sa.OffMinWidth, Decode: putLen}
+
+var minWidthEval = sa.Op{Name: "MinWidth", Kind: sa.KindReactive, Unit: sa.UMinWidth, Off: sa.OffMinWidth, Eval: evalLen}
 
 // MinHeight bounds the element's height from below.
-func MinHeight[V LengthValue](v V) Attr { return lenAttr(&minHeightOps, v) }
-
-var minHeightOps = [2]sa.Op{
-	{Name: "MinHeight", Unit: sa.UMinHeight, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffMinHeight, sa.UMinHeight, x) }},
-	{Name: "MinHeight", Kind: sa.KindReactive, Unit: sa.UMinHeight, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffMinHeight, sa.UMinHeight, x) }},
+func MinHeight[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&minHeightOp, x)
+	case int:
+		return lenConst(&minHeightOp, Px(float32(x)))
+	case float32:
+		return lenConst(&minHeightOp, Px(x))
+	case float64:
+		return lenConst(&minHeightOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&minHeightEval, x)
+	}
+	panic("unreachable")
 }
+
+var minHeightOp = sa.Op{Name: "MinHeight", Unit: sa.UMinHeight, Off: sa.OffMinHeight, Decode: putLen}
+
+var minHeightEval = sa.Op{Name: "MinHeight", Kind: sa.KindReactive, Unit: sa.UMinHeight, Off: sa.OffMinHeight, Eval: evalLen}
 
 // MaxWidth bounds the element's width from above.
-func MaxWidth[V LengthValue](v V) Attr { return lenAttr(&maxWidthOps, v) }
-
-var maxWidthOps = [2]sa.Op{
-	{Name: "MaxWidth", Unit: sa.UMaxWidth, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffMaxWidth, sa.UMaxWidth, x) }},
-	{Name: "MaxWidth", Kind: sa.KindReactive, Unit: sa.UMaxWidth, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffMaxWidth, sa.UMaxWidth, x) }},
+func MaxWidth[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&maxWidthOp, x)
+	case int:
+		return lenConst(&maxWidthOp, Px(float32(x)))
+	case float32:
+		return lenConst(&maxWidthOp, Px(x))
+	case float64:
+		return lenConst(&maxWidthOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&maxWidthEval, x)
+	}
+	panic("unreachable")
 }
+
+var maxWidthOp = sa.Op{Name: "MaxWidth", Unit: sa.UMaxWidth, Off: sa.OffMaxWidth, Decode: putLen}
+
+var maxWidthEval = sa.Op{Name: "MaxWidth", Kind: sa.KindReactive, Unit: sa.UMaxWidth, Off: sa.OffMaxWidth, Eval: evalLen}
 
 // MaxHeight bounds the element's height from above.
-func MaxHeight[V LengthValue](v V) Attr { return lenAttr(&maxHeightOps, v) }
-
-var maxHeightOps = [2]sa.Op{
-	{Name: "MaxHeight", Unit: sa.UMaxHeight, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffMaxHeight, sa.UMaxHeight, x) }},
-	{Name: "MaxHeight", Kind: sa.KindReactive, Unit: sa.UMaxHeight, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffMaxHeight, sa.UMaxHeight, x) }},
+func MaxHeight[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&maxHeightOp, x)
+	case int:
+		return lenConst(&maxHeightOp, Px(float32(x)))
+	case float32:
+		return lenConst(&maxHeightOp, Px(x))
+	case float64:
+		return lenConst(&maxHeightOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&maxHeightEval, x)
+	}
+	panic("unreachable")
 }
+
+var maxHeightOp = sa.Op{Name: "MaxHeight", Unit: sa.UMaxHeight, Off: sa.OffMaxHeight, Decode: putLen}
+
+var maxHeightEval = sa.Op{Name: "MaxHeight", Kind: sa.KindReactive, Unit: sa.UMaxHeight, Off: sa.OffMaxHeight, Eval: evalLen}
 
 // Gap is the room between the children: along the
 // direction, between the lines of a Wrap, and between the columns and the
 // rows of a grid.
-func Gap[V NumberValue](v V) Attr { return numAttr(&gapOps, v) }
-
-var gapOps = [2]sa.Op{
-	{Name: "Gap", Unit: sa.UGap, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffGap, sa.UGap, x) }},
-	{Name: "Gap", Kind: sa.KindReactive, Unit: sa.UGap, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffGap, sa.UGap, x) }},
+func Gap[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&gapOp, x)
+	case int:
+		return numConst(&gapOp, float32(x))
+	case float64:
+		return numConst(&gapOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&gapEval, x)
+	}
+	panic("unreachable")
 }
+
+var gapOp = sa.Op{Name: "Gap", Unit: sa.UGap, Off: sa.OffGap, Decode: putNum}
+
+var gapEval = sa.Op{Name: "Gap", Kind: sa.KindReactive, Unit: sa.UGap, Off: sa.OffGap, Eval: evalNum}
 
 // GapX is the room between the children horizontally, over
 // Gap: a row's between its children, a column's between its lines.
-func GapX[V NumberValue](v V) Attr { return numAttr(&gapXOps, v) }
-
-var gapXOps = [2]sa.Op{
-	{Name: "GapX", Unit: sa.UGapX, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffGapX, sa.UGapX, x) }},
-	{Name: "GapX", Kind: sa.KindReactive, Unit: sa.UGapX, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffGapX, sa.UGapX, x) }},
+func GapX[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&gapXOp, x)
+	case int:
+		return numConst(&gapXOp, float32(x))
+	case float64:
+		return numConst(&gapXOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&gapXEval, x)
+	}
+	panic("unreachable")
 }
+
+var gapXOp = sa.Op{Name: "GapX", Unit: sa.UGapX, Off: sa.OffGapX, Decode: putNum}
+
+var gapXEval = sa.Op{Name: "GapX", Kind: sa.KindReactive, Unit: sa.UGapX, Off: sa.OffGapX, Eval: evalNum}
 
 // GapY is the room between the children vertically, over
 // Gap.
-func GapY[V NumberValue](v V) Attr { return numAttr(&gapYOps, v) }
-
-var gapYOps = [2]sa.Op{
-	{Name: "GapY", Unit: sa.UGapY, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffGapY, sa.UGapY, x) }},
-	{Name: "GapY", Kind: sa.KindReactive, Unit: sa.UGapY, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffGapY, sa.UGapY, x) }},
+func GapY[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&gapYOp, x)
+	case int:
+		return numConst(&gapYOp, float32(x))
+	case float64:
+		return numConst(&gapYOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&gapYEval, x)
+	}
+	panic("unreachable")
 }
+
+var gapYOp = sa.Op{Name: "GapY", Unit: sa.UGapY, Off: sa.OffGapY, Decode: putNum}
+
+var gapYEval = sa.Op{Name: "GapY", Kind: sa.KindReactive, Unit: sa.UGapY, Off: sa.OffGapY, Eval: evalNum}
 
 // Wrap breaks the children onto more lines where they do
 // not fit along the direction, as chips do, the lines placed across it by
 // AlignContent.
-func Wrap[V BoolValue](v V) Attr { return boolAttr(&wrapOps, v) }
-
-var wrapOps = [2]sa.Op{
-	{Name: "Wrap", Unit: sa.UWrap, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffWrap, sa.UWrap, x) }},
-	{Name: "Wrap", Kind: sa.KindReactive, Unit: sa.UWrap, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffWrap, sa.UWrap, x) }},
+func Wrap[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&wrapOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&wrapEval, x)
+	}
+	panic("unreachable")
 }
+
+var wrapOp = sa.Op{Name: "Wrap", Unit: sa.UWrap, Off: sa.OffWrap, Decode: putBool}
+
+var wrapEval = sa.Op{Name: "Wrap", Kind: sa.KindReactive, Unit: sa.UWrap, Off: sa.OffWrap, Eval: evalBool}
 
 // WrapReverse wraps the children onto lines that stack the other
 // way, up in a row and to the start in a column.
-func WrapReverse[V BoolValue](v V) Attr { return boolAttr(&wrapReverseOps, v) }
-
-var wrapReverseOps = [2]sa.Op{
-	{Name: "WrapReverse", Unit: sa.UWrapReverse, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffWrapReverse, sa.UWrapReverse, x) }},
-	{Name: "WrapReverse", Kind: sa.KindReactive, Unit: sa.UWrapReverse, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffWrapReverse, sa.UWrapReverse, x) }},
+func WrapReverse[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&wrapReverseOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&wrapReverseEval, x)
+	}
+	panic("unreachable")
 }
+
+var wrapReverseOp = sa.Op{Name: "WrapReverse", Unit: sa.UWrapReverse, Off: sa.OffWrapReverse, Decode: putBool}
+
+var wrapReverseEval = sa.Op{Name: "WrapReverse", Kind: sa.KindReactive, Unit: sa.UWrapReverse, Off: sa.OffWrapReverse, Eval: evalBool}
 
 // Grow takes a share of the room left in the parent's
 // direction, in proportion to the other children's. A widget's own Grow,
 // as a list's, gives way to a Width or Height the app sets along the
 // parent's direction, unless the app sets Grow too.
-func Grow[V NumberValue](v V) Attr { return numAttr(&growOps, v) }
-
-var growOps = [2]sa.Op{
-	{Name: "Grow", Unit: sa.UGrow, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffGrow, sa.UGrow, x) }},
-	{Name: "Grow", Kind: sa.KindReactive, Unit: sa.UGrow, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffGrow, sa.UGrow, x) }},
+func Grow[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&growOp, x)
+	case int:
+		return numConst(&growOp, float32(x))
+	case float64:
+		return numConst(&growOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&growEval, x)
+	}
+	panic("unreachable")
 }
+
+var growOp = sa.Op{Name: "Grow", Unit: sa.UGrow, Off: sa.OffGrow, Decode: putNum}
+
+var growEval = sa.Op{Name: "Grow", Kind: sa.KindReactive, Unit: sa.UGrow, Off: sa.OffGrow, Eval: evalNum}
 
 // NoShrink keeps the element from shrinking below its size
 // when the room is short.
-func NoShrink[V BoolValue](v V) Attr { return boolAttr(&noShrinkOps, v) }
-
-var noShrinkOps = [2]sa.Op{
-	{Name: "NoShrink", Unit: sa.UNoShrink, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffNoShrink, sa.UNoShrink, x) }},
-	{Name: "NoShrink", Kind: sa.KindReactive, Unit: sa.UNoShrink, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffNoShrink, sa.UNoShrink, x) }},
+func NoShrink[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&noShrinkOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&noShrinkEval, x)
+	}
+	panic("unreachable")
 }
+
+var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, Off: sa.OffNoShrink, Decode: putBool}
+
+var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Unit: sa.UNoShrink, Off: sa.OffNoShrink, Eval: evalBool}
 
 // AspectRatio makes the element's height its width divided by it,
 // or its width its height times it when only the height is known, as
 // CSS's aspect-ratio: 16.0 / 9 for a video.
-func AspectRatio[V NumberValue](v V) Attr { return numAttr(&aspectRatioOps, v) }
-
-var aspectRatioOps = [2]sa.Op{
-	{Name: "AspectRatio", Unit: sa.UAspectRatio, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffAspectRatio, sa.UAspectRatio, x) }},
-	{Name: "AspectRatio", Kind: sa.KindReactive, Unit: sa.UAspectRatio, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffAspectRatio, sa.UAspectRatio, x) }},
+func AspectRatio[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&aspectRatioOp, x)
+	case int:
+		return numConst(&aspectRatioOp, float32(x))
+	case float64:
+		return numConst(&aspectRatioOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&aspectRatioEval, x)
+	}
+	panic("unreachable")
 }
+
+var aspectRatioOp = sa.Op{Name: "AspectRatio", Unit: sa.UAspectRatio, Off: sa.OffAspectRatio, Decode: putNum}
+
+var aspectRatioEval = sa.Op{Name: "AspectRatio", Kind: sa.KindReactive, Unit: sa.UAspectRatio, Off: sa.OffAspectRatio, Eval: evalNum}
 
 // Align places the children across the direction: Stretch
 // (the default), Start, Center, End or Baseline.
-func Align[V AlignmentValue](v V) Attr { return alignAttr(&alignOps, v) }
-
-var alignOps = [2]sa.Op{
-	{Name: "Align", Unit: sa.UAlign, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffAlign, sa.UAlign, x) }},
-	{Name: "Align", Kind: sa.KindReactive, Unit: sa.UAlign, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffAlign, sa.UAlign, x) }},
+func Align[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&alignOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&alignEval, x)
+	}
+	panic("unreachable")
 }
+
+var alignOp = sa.Op{Name: "Align", Unit: sa.UAlign, Off: sa.OffAlign, Decode: putAlign}
+
+var alignEval = sa.Op{Name: "Align", Kind: sa.KindReactive, Unit: sa.UAlign, Off: sa.OffAlign, Eval: evalAlign}
 
 // Justify places the children along the direction: Start (the
 // default), Center, End, or SpaceBetween, SpaceAround and SpaceEvenly. A
 // grid's Justify places its columns in the room they leave.
-func Justify[V AlignmentValue](v V) Attr { return alignAttr(&justifyOps, v) }
-
-var justifyOps = [2]sa.Op{
-	{Name: "Justify", Unit: sa.UJustify, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffJustify, sa.UJustify, x) }},
-	{Name: "Justify", Kind: sa.KindReactive, Unit: sa.UJustify, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffJustify, sa.UJustify, x) }},
+func Justify[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&justifyOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&justifyEval, x)
+	}
+	panic("unreachable")
 }
+
+var justifyOp = sa.Op{Name: "Justify", Unit: sa.UJustify, Off: sa.OffJustify, Decode: putAlign}
+
+var justifyEval = sa.Op{Name: "Justify", Kind: sa.KindReactive, Unit: sa.UJustify, Off: sa.OffJustify, Eval: evalAlign}
 
 // AlignSelf places the element across its parent's direction,
 // over the parent's Align.
-func AlignSelf[V AlignmentValue](v V) Attr { return alignAttr(&alignSelfOps, v) }
-
-var alignSelfOps = [2]sa.Op{
-	{Name: "AlignSelf", Unit: sa.UAlignSelf, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffAlignSelf, sa.UAlignSelf, x) }},
-	{Name: "AlignSelf", Kind: sa.KindReactive, Unit: sa.UAlignSelf, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffAlignSelf, sa.UAlignSelf, x) }},
+func AlignSelf[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&alignSelfOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&alignSelfEval, x)
+	}
+	panic("unreachable")
 }
+
+var alignSelfOp = sa.Op{Name: "AlignSelf", Unit: sa.UAlignSelf, Off: sa.OffAlignSelf, Decode: putAlign}
+
+var alignSelfEval = sa.Op{Name: "AlignSelf", Kind: sa.KindReactive, Unit: sa.UAlignSelf, Off: sa.OffAlignSelf, Eval: evalAlign}
 
 // AlignContent places the lines of a Wrap across the direction,
 // and a grid's rows down it, in the room they leave: Start by default for
 // lines, and for a grid's rows sharing the room among those that fit
 // their content; Stretch grows the lines to fill it.
-func AlignContent[V AlignmentValue](v V) Attr { return alignAttr(&alignContentOps, v) }
-
-var alignContentOps = [2]sa.Op{
-	{Name: "AlignContent", Unit: sa.UAlignContent, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffAlignContent, sa.UAlignContent, x) }},
-	{Name: "AlignContent", Kind: sa.KindReactive, Unit: sa.UAlignContent, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffAlignContent, sa.UAlignContent, x) }},
+func AlignContent[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&alignContentOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&alignContentEval, x)
+	}
+	panic("unreachable")
 }
+
+var alignContentOp = sa.Op{Name: "AlignContent", Unit: sa.UAlignContent, Off: sa.OffAlignContent, Decode: putAlign}
+
+var alignContentEval = sa.Op{Name: "AlignContent", Kind: sa.KindReactive, Unit: sa.UAlignContent, Off: sa.OffAlignContent, Eval: evalAlign}
 
 // Columns lays the children out in a grid of these columns,
 // as CSS grid does: s.Columns(s.Repeat(3, s.Fr(1))) is three columns of
@@ -928,74 +897,130 @@ var alignContentOps = [2]sa.Op{
 // the rest. The children fill its cells row by row, or go where
 // ColumnStart and RowStart put them, and the grid adds rows, fitting
 // their content, as they need them.
-func Columns[V TracksValue](v V) Attr { return tracksAttr(&columnsOps, v) }
-
-var columnsOps = [2]sa.Op{
-	{Name: "Columns", Unit: sa.UColumns, Decode: func(d unsafe.Pointer, x *Attr) { putTracks(d, sa.OffColumns, sa.UColumns, x) }},
-	{Name: "Columns", Kind: sa.KindReactive, Unit: sa.UColumns, Eval: func(d unsafe.Pointer, x *Attr) { evalTracks(d, sa.OffColumns, sa.UColumns, x) }},
+func Columns[V TracksValue](v V) Attr {
+	switch x := any(v).(type) {
+	case TrackList:
+		return tracksConst(&columnsOp, x)
+	case func() TrackList, *reactive.Signal[TrackList], *reactive.Memo[TrackList]:
+		return reactiveOf[TrackList](&columnsEval, x)
+	}
+	panic("unreachable")
 }
+
+var columnsOp = sa.Op{Name: "Columns", Unit: sa.UColumns, Off: sa.OffColumns, Decode: putTracks}
+
+var columnsEval = sa.Op{Name: "Columns", Kind: sa.KindReactive, Unit: sa.UColumns, Off: sa.OffColumns, Eval: evalTracks}
 
 // Rows sets the rows of a grid, as Columns its columns.
-func Rows[V TracksValue](v V) Attr { return tracksAttr(&rowsOps, v) }
-
-var rowsOps = [2]sa.Op{
-	{Name: "Rows", Unit: sa.URows, Decode: func(d unsafe.Pointer, x *Attr) { putTracks(d, sa.OffRows, sa.URows, x) }},
-	{Name: "Rows", Kind: sa.KindReactive, Unit: sa.URows, Eval: func(d unsafe.Pointer, x *Attr) { evalTracks(d, sa.OffRows, sa.URows, x) }},
+func Rows[V TracksValue](v V) Attr {
+	switch x := any(v).(type) {
+	case TrackList:
+		return tracksConst(&rowsOp, x)
+	case func() TrackList, *reactive.Signal[TrackList], *reactive.Memo[TrackList]:
+		return reactiveOf[TrackList](&rowsEval, x)
+	}
+	panic("unreachable")
 }
+
+var rowsOp = sa.Op{Name: "Rows", Unit: sa.URows, Off: sa.OffRows, Decode: putTracks}
+
+var rowsEval = sa.Op{Name: "Rows", Kind: sa.KindReactive, Unit: sa.URows, Off: sa.OffRows, Eval: evalTracks}
 
 // JustifyItems places a grid's children in their cells
 // horizontally (Stretch by default); Align places them vertically.
-func JustifyItems[V AlignmentValue](v V) Attr { return alignAttr(&justifyItemsOps, v) }
-
-var justifyItemsOps = [2]sa.Op{
-	{Name: "JustifyItems", Unit: sa.UJustifyItems, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffJustifyItems, sa.UJustifyItems, x) }},
-	{Name: "JustifyItems", Kind: sa.KindReactive, Unit: sa.UJustifyItems, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffJustifyItems, sa.UJustifyItems, x) }},
+func JustifyItems[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&justifyItemsOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&justifyItemsEval, x)
+	}
+	panic("unreachable")
 }
+
+var justifyItemsOp = sa.Op{Name: "JustifyItems", Unit: sa.UJustifyItems, Off: sa.OffJustifyItems, Decode: putAlign}
+
+var justifyItemsEval = sa.Op{Name: "JustifyItems", Kind: sa.KindReactive, Unit: sa.UJustifyItems, Off: sa.OffJustifyItems, Eval: evalAlign}
 
 // JustifySelf places the element in its grid cell horizontally,
 // over its grid's JustifyItems, as AlignSelf does vertically.
-func JustifySelf[V AlignmentValue](v V) Attr { return alignAttr(&justifySelfOps, v) }
-
-var justifySelfOps = [2]sa.Op{
-	{Name: "JustifySelf", Unit: sa.UJustifySelf, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffJustifySelf, sa.UJustifySelf, x) }},
-	{Name: "JustifySelf", Kind: sa.KindReactive, Unit: sa.UJustifySelf, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffJustifySelf, sa.UJustifySelf, x) }},
+func JustifySelf[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&justifySelfOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&justifySelfEval, x)
+	}
+	panic("unreachable")
 }
+
+var justifySelfOp = sa.Op{Name: "JustifySelf", Unit: sa.UJustifySelf, Off: sa.OffJustifySelf, Decode: putAlign}
+
+var justifySelfEval = sa.Op{Name: "JustifySelf", Kind: sa.KindReactive, Unit: sa.UJustifySelf, Off: sa.OffJustifySelf, Eval: evalAlign}
 
 // ColumnStart puts the element in a column of its grid, counting
 // from 1.
-func ColumnStart[V IntValue](v V) Attr { return int16Attr(&columnStartOps, v) }
-
-var columnStartOps = [2]sa.Op{
-	{Name: "ColumnStart", Unit: sa.UColumnStart, Decode: func(d unsafe.Pointer, x *Attr) { putInt16(d, sa.OffColumnStart, sa.UColumnStart, x) }},
-	{Name: "ColumnStart", Kind: sa.KindReactive, Unit: sa.UColumnStart, Eval: func(d unsafe.Pointer, x *Attr) { evalInt16(d, sa.OffColumnStart, sa.UColumnStart, x) }},
+func ColumnStart[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return int16Const(&columnStartOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&columnStartEval, x)
+	}
+	panic("unreachable")
 }
+
+var columnStartOp = sa.Op{Name: "ColumnStart", Unit: sa.UColumnStart, Off: sa.OffColumnStart, Decode: putInt16}
+
+var columnStartEval = sa.Op{Name: "ColumnStart", Kind: sa.KindReactive, Unit: sa.UColumnStart, Off: sa.OffColumnStart, Eval: evalInt16}
 
 // RowStart puts the element in a row of its grid, counting
 // from 1.
-func RowStart[V IntValue](v V) Attr { return int16Attr(&rowStartOps, v) }
-
-var rowStartOps = [2]sa.Op{
-	{Name: "RowStart", Unit: sa.URowStart, Decode: func(d unsafe.Pointer, x *Attr) { putInt16(d, sa.OffRowStart, sa.URowStart, x) }},
-	{Name: "RowStart", Kind: sa.KindReactive, Unit: sa.URowStart, Eval: func(d unsafe.Pointer, x *Attr) { evalInt16(d, sa.OffRowStart, sa.URowStart, x) }},
+func RowStart[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return int16Const(&rowStartOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&rowStartEval, x)
+	}
+	panic("unreachable")
 }
+
+var rowStartOp = sa.Op{Name: "RowStart", Unit: sa.URowStart, Off: sa.OffRowStart, Decode: putInt16}
+
+var rowStartEval = sa.Op{Name: "RowStart", Kind: sa.KindReactive, Unit: sa.URowStart, Off: sa.OffRowStart, Eval: evalInt16}
 
 // ColumnSpan makes the element span that many columns of its
 // grid, a negative span every column to the last the grid sets.
-func ColumnSpan[V IntValue](v V) Attr { return int16Attr(&columnSpanOps, v) }
-
-var columnSpanOps = [2]sa.Op{
-	{Name: "ColumnSpan", Unit: sa.UColumnSpan, Decode: func(d unsafe.Pointer, x *Attr) { putInt16(d, sa.OffColumnSpan, sa.UColumnSpan, x) }},
-	{Name: "ColumnSpan", Kind: sa.KindReactive, Unit: sa.UColumnSpan, Eval: func(d unsafe.Pointer, x *Attr) { evalInt16(d, sa.OffColumnSpan, sa.UColumnSpan, x) }},
+func ColumnSpan[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return int16Const(&columnSpanOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&columnSpanEval, x)
+	}
+	panic("unreachable")
 }
+
+var columnSpanOp = sa.Op{Name: "ColumnSpan", Unit: sa.UColumnSpan, Off: sa.OffColumnSpan, Decode: putInt16}
+
+var columnSpanEval = sa.Op{Name: "ColumnSpan", Kind: sa.KindReactive, Unit: sa.UColumnSpan, Off: sa.OffColumnSpan, Eval: evalInt16}
 
 // RowSpan makes the element span that many rows of its grid,
 // as ColumnSpan.
-func RowSpan[V IntValue](v V) Attr { return int16Attr(&rowSpanOps, v) }
-
-var rowSpanOps = [2]sa.Op{
-	{Name: "RowSpan", Unit: sa.URowSpan, Decode: func(d unsafe.Pointer, x *Attr) { putInt16(d, sa.OffRowSpan, sa.URowSpan, x) }},
-	{Name: "RowSpan", Kind: sa.KindReactive, Unit: sa.URowSpan, Eval: func(d unsafe.Pointer, x *Attr) { evalInt16(d, sa.OffRowSpan, sa.URowSpan, x) }},
+func RowSpan[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return int16Const(&rowSpanOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&rowSpanEval, x)
+	}
+	panic("unreachable")
 }
+
+var rowSpanOp = sa.Op{Name: "RowSpan", Unit: sa.URowSpan, Off: sa.OffRowSpan, Decode: putInt16}
+
+var rowSpanEval = sa.Op{Name: "RowSpan", Kind: sa.KindReactive, Unit: sa.URowSpan, Off: sa.OffRowSpan, Eval: evalInt16}
 
 // Position takes the element out of its parent's flow:
 // Absolute places it by Top, Right, Bottom and Left from the parent's
@@ -1004,449 +1029,1615 @@ var rowSpanOps = [2]sa.Op{
 // edges of the scroll containers around it while its parent shows.
 // Otherwise (Relative, the default) Top, Right, Bottom and Left move the
 // element from where its parent's flow puts it, its siblings staying.
-func Position[V PositionValue](v V) Attr { return positionAttr(&positionOps, v) }
-
-var positionOps = [2]sa.Op{
-	{Name: "Position", Unit: sa.UPosition, Decode: func(d unsafe.Pointer, x *Attr) { putPosition(d, sa.OffPosition, sa.UPosition, x) }},
-	{Name: "Position", Kind: sa.KindReactive, Unit: sa.UPosition, Eval: func(d unsafe.Pointer, x *Attr) { evalPosition(d, sa.OffPosition, sa.UPosition, x) }},
+func Position[V PositionValue](v V) Attr {
+	switch x := any(v).(type) {
+	case PositionMode:
+		return positionConst(&positionOp, x)
+	case func() PositionMode, *reactive.Signal[PositionMode], *reactive.Memo[PositionMode]:
+		return reactiveOf[PositionMode](&positionEval, x)
+	}
+	panic("unreachable")
 }
+
+var positionOp = sa.Op{Name: "Position", Unit: sa.UPosition, Off: sa.OffPosition, Decode: putPosition}
+
+var positionEval = sa.Op{Name: "Position", Kind: sa.KindReactive, Unit: sa.UPosition, Off: sa.OffPosition, Eval: evalPosition}
 
 // Top places the element from its parent's top edge
 // (Position).
-func Top[V LengthValue](v V) Attr { return lenAttr(&topOps, v) }
-
-var topOps = [2]sa.Op{
-	{Name: "Top", Unit: sa.UTop, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffTop, sa.UTop, x) }},
-	{Name: "Top", Kind: sa.KindReactive, Unit: sa.UTop, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffTop, sa.UTop, x) }},
+func Top[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&topOp, x)
+	case int:
+		return lenConst(&topOp, Px(float32(x)))
+	case float32:
+		return lenConst(&topOp, Px(x))
+	case float64:
+		return lenConst(&topOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&topEval, x)
+	}
+	panic("unreachable")
 }
+
+var topOp = sa.Op{Name: "Top", Unit: sa.UTop, Off: sa.OffTop, Decode: putLen}
+
+var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Unit: sa.UTop, Off: sa.OffTop, Eval: evalLen}
 
 // Right places the element from its parent's right edge
 // (Position).
-func Right[V LengthValue](v V) Attr { return lenAttr(&rightOps, v) }
-
-var rightOps = [2]sa.Op{
-	{Name: "Right", Unit: sa.URight, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffRight, sa.URight, x) }},
-	{Name: "Right", Kind: sa.KindReactive, Unit: sa.URight, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffRight, sa.URight, x) }},
+func Right[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&rightOp, x)
+	case int:
+		return lenConst(&rightOp, Px(float32(x)))
+	case float32:
+		return lenConst(&rightOp, Px(x))
+	case float64:
+		return lenConst(&rightOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&rightEval, x)
+	}
+	panic("unreachable")
 }
+
+var rightOp = sa.Op{Name: "Right", Unit: sa.URight, Off: sa.OffRight, Decode: putLen}
+
+var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Unit: sa.URight, Off: sa.OffRight, Eval: evalLen}
 
 // Bottom places the element from its parent's bottom edge
 // (Position).
-func Bottom[V LengthValue](v V) Attr { return lenAttr(&bottomOps, v) }
-
-var bottomOps = [2]sa.Op{
-	{Name: "Bottom", Unit: sa.UBottom, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffBottom, sa.UBottom, x) }},
-	{Name: "Bottom", Kind: sa.KindReactive, Unit: sa.UBottom, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffBottom, sa.UBottom, x) }},
+func Bottom[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&bottomOp, x)
+	case int:
+		return lenConst(&bottomOp, Px(float32(x)))
+	case float32:
+		return lenConst(&bottomOp, Px(x))
+	case float64:
+		return lenConst(&bottomOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&bottomEval, x)
+	}
+	panic("unreachable")
 }
+
+var bottomOp = sa.Op{Name: "Bottom", Unit: sa.UBottom, Off: sa.OffBottom, Decode: putLen}
+
+var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalLen}
 
 // Left places the element from its parent's left edge
 // (Position).
-func Left[V LengthValue](v V) Attr { return lenAttr(&leftOps, v) }
-
-var leftOps = [2]sa.Op{
-	{Name: "Left", Unit: sa.ULeft, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffLeft, sa.ULeft, x) }},
-	{Name: "Left", Kind: sa.KindReactive, Unit: sa.ULeft, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffLeft, sa.ULeft, x) }},
+func Left[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&leftOp, x)
+	case int:
+		return lenConst(&leftOp, Px(float32(x)))
+	case float32:
+		return lenConst(&leftOp, Px(x))
+	case float64:
+		return lenConst(&leftOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&leftEval, x)
+	}
+	panic("unreachable")
 }
+
+var leftOp = sa.Op{Name: "Left", Unit: sa.ULeft, Off: sa.OffLeft, Decode: putLen}
+
+var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalLen}
 
 // InsetStart places the element from its parent's edge where
 // lines start: the left, the right right to left, over Left and Right
 // (Position).
-func InsetStart[V LengthValue](v V) Attr { return lenAttr(&insetStartOps, v) }
-
-var insetStartOps = [2]sa.Op{
-	{Name: "InsetStart", Unit: sa.UStart, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffStart, sa.UStart, x) }},
-	{Name: "InsetStart", Kind: sa.KindReactive, Unit: sa.UStart, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffStart, sa.UStart, x) }},
+func InsetStart[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&insetStartOp, x)
+	case int:
+		return lenConst(&insetStartOp, Px(float32(x)))
+	case float32:
+		return lenConst(&insetStartOp, Px(x))
+	case float64:
+		return lenConst(&insetStartOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&insetStartEval, x)
+	}
+	panic("unreachable")
 }
+
+var insetStartOp = sa.Op{Name: "InsetStart", Unit: sa.UStart, Off: sa.OffStart, Decode: putLen}
+
+var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Unit: sa.UStart, Off: sa.OffStart, Eval: evalLen}
 
 // InsetEnd places the element from its parent's edge where
 // lines end: the right, the left right to left, over Left and Right
 // (Position).
-func InsetEnd[V LengthValue](v V) Attr { return lenAttr(&insetEndOps, v) }
-
-var insetEndOps = [2]sa.Op{
-	{Name: "InsetEnd", Unit: sa.UEnd, Decode: func(d unsafe.Pointer, x *Attr) { putLen(d, sa.OffEnd, sa.UEnd, x) }},
-	{Name: "InsetEnd", Kind: sa.KindReactive, Unit: sa.UEnd, Eval: func(d unsafe.Pointer, x *Attr) { evalLen(d, sa.OffEnd, sa.UEnd, x) }},
+func InsetEnd[V LengthValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Length:
+		return lenConst(&insetEndOp, x)
+	case int:
+		return lenConst(&insetEndOp, Px(float32(x)))
+	case float32:
+		return lenConst(&insetEndOp, Px(x))
+	case float64:
+		return lenConst(&insetEndOp, Px(float32(x)))
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&insetEndEval, x)
+	}
+	panic("unreachable")
 }
+
+var insetEndOp = sa.Op{Name: "InsetEnd", Unit: sa.UEnd, Off: sa.OffEnd, Decode: putLen}
+
+var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalLen}
 
 // ZIndex orders the element among its siblings where they
 // paint and take the pointer, as CSS's z-index: a higher value paints
 // above, a negative one under its siblings, still above its parent's
 // background. The layout, Tab and assistive technology follow the tree.
-func ZIndex[V IntValue](v V) Attr { return int16Attr(&zIndexOps, v) }
-
-var zIndexOps = [2]sa.Op{
-	{Name: "ZIndex", Unit: sa.UZIndex, Decode: func(d unsafe.Pointer, x *Attr) { putInt16(d, sa.OffZIndex, sa.UZIndex, x) }},
-	{Name: "ZIndex", Kind: sa.KindReactive, Unit: sa.UZIndex, Eval: func(d unsafe.Pointer, x *Attr) { evalInt16(d, sa.OffZIndex, sa.UZIndex, x) }},
+func ZIndex[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return int16Const(&zIndexOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&zIndexEval, x)
+	}
+	panic("unreachable")
 }
+
+var zIndexOp = sa.Op{Name: "ZIndex", Unit: sa.UZIndex, Off: sa.OffZIndex, Decode: putInt16}
+
+var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Unit: sa.UZIndex, Off: sa.OffZIndex, Eval: evalInt16}
 
 // Overflow is what happens to children that do not fit:
 // Visible shows them past the element's edges (the default), Clip cuts
 // them, and Scroll, ScrollX and ScrollBoth scroll them.
-func Overflow[V OverflowValue](v V) Attr { return overflowAttr(&overflowOps, v) }
-
-var overflowOps = [2]sa.Op{
-	{Name: "Overflow", Unit: sa.UOverflow, Decode: func(d unsafe.Pointer, x *Attr) { putOverflow(d, sa.OffOverflow, sa.UOverflow, x) }},
-	{Name: "Overflow", Kind: sa.KindReactive, Unit: sa.UOverflow, Eval: func(d unsafe.Pointer, x *Attr) { evalOverflow(d, sa.OffOverflow, sa.UOverflow, x) }},
+func Overflow[V OverflowValue](v V) Attr {
+	switch x := any(v).(type) {
+	case OverflowMode:
+		return overflowConst(&overflowOp, x)
+	case func() OverflowMode, *reactive.Signal[OverflowMode], *reactive.Memo[OverflowMode]:
+		return reactiveOf[OverflowMode](&overflowEval, x)
+	}
+	panic("unreachable")
 }
+
+var overflowOp = sa.Op{Name: "Overflow", Unit: sa.UOverflow, Off: sa.OffOverflow, Decode: putOverflow}
+
+var overflowEval = sa.Op{Name: "Overflow", Kind: sa.KindReactive, Unit: sa.UOverflow, Off: sa.OffOverflow, Eval: evalOverflow}
 
 // SnapAlign marks a place where the scroll container around the
 // element comes to rest, if it snaps (Element.ScrollSnap): where the
 // element's Start, Center or End lines up with the container's content
 // box, as CSS's scroll-snap-align.
-func SnapAlign[V AlignmentValue](v V) Attr { return alignAttr(&snapAlignOps, v) }
-
-var snapAlignOps = [2]sa.Op{
-	{Name: "SnapAlign", Unit: sa.USnapAlign, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffSnapAlign, sa.USnapAlign, x) }},
-	{Name: "SnapAlign", Kind: sa.KindReactive, Unit: sa.USnapAlign, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffSnapAlign, sa.USnapAlign, x) }},
+func SnapAlign[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&snapAlignOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&snapAlignEval, x)
+	}
+	panic("unreachable")
 }
+
+var snapAlignOp = sa.Op{Name: "SnapAlign", Unit: sa.USnapAlign, Off: sa.OffSnapAlign, Decode: putAlign}
+
+var snapAlignEval = sa.Op{Name: "SnapAlign", Kind: sa.KindReactive, Unit: sa.USnapAlign, Off: sa.OffSnapAlign, Eval: evalAlign}
 
 // SnapAlignX is SnapAlign on the horizontal axis only.
-func SnapAlignX[V AlignmentValue](v V) Attr { return alignAttr(&snapAlignXOps, v) }
-
-var snapAlignXOps = [2]sa.Op{
-	{Name: "SnapAlignX", Unit: sa.USnapAlignX, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffSnapAlignX, sa.USnapAlignX, x) }},
-	{Name: "SnapAlignX", Kind: sa.KindReactive, Unit: sa.USnapAlignX, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffSnapAlignX, sa.USnapAlignX, x) }},
+func SnapAlignX[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&snapAlignXOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&snapAlignXEval, x)
+	}
+	panic("unreachable")
 }
+
+var snapAlignXOp = sa.Op{Name: "SnapAlignX", Unit: sa.USnapAlignX, Off: sa.OffSnapAlignX, Decode: putAlign}
+
+var snapAlignXEval = sa.Op{Name: "SnapAlignX", Kind: sa.KindReactive, Unit: sa.USnapAlignX, Off: sa.OffSnapAlignX, Eval: evalAlign}
 
 // SnapAlignY is SnapAlign on the vertical axis only.
-func SnapAlignY[V AlignmentValue](v V) Attr { return alignAttr(&snapAlignYOps, v) }
-
-var snapAlignYOps = [2]sa.Op{
-	{Name: "SnapAlignY", Unit: sa.USnapAlignY, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffSnapAlignY, sa.USnapAlignY, x) }},
-	{Name: "SnapAlignY", Kind: sa.KindReactive, Unit: sa.USnapAlignY, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffSnapAlignY, sa.USnapAlignY, x) }},
+func SnapAlignY[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&snapAlignYOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&snapAlignYEval, x)
+	}
+	panic("unreachable")
 }
+
+var snapAlignYOp = sa.Op{Name: "SnapAlignY", Unit: sa.USnapAlignY, Off: sa.OffSnapAlignY, Decode: putAlign}
+
+var snapAlignYEval = sa.Op{Name: "SnapAlignY", Kind: sa.KindReactive, Unit: sa.USnapAlignY, Off: sa.OffSnapAlignY, Eval: evalAlign}
 
 // Invisible hides the element and what is inside it, which keep
 // their room but paint nothing and take neither the pointer, the focus
 // nor assistive technology, as CSS's visibility: hidden. Element.Hidden
 // takes the room away too.
-func Invisible[V BoolValue](v V) Attr { return boolAttr(&invisibleOps, v) }
-
-var invisibleOps = [2]sa.Op{
-	{Name: "Invisible", Unit: sa.UInvisible, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffInvisible, sa.UInvisible, x) }},
-	{Name: "Invisible", Kind: sa.KindReactive, Unit: sa.UInvisible, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffInvisible, sa.UInvisible, x) }},
+func Invisible[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&invisibleOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&invisibleEval, x)
+	}
+	panic("unreachable")
 }
+
+var invisibleOp = sa.Op{Name: "Invisible", Unit: sa.UInvisible, Off: sa.OffInvisible, Decode: putBool}
+
+var invisibleEval = sa.Op{Name: "Invisible", Kind: sa.KindReactive, Unit: sa.UInvisible, Off: sa.OffInvisible, Eval: evalBool}
 
 // Background fills the element.
-func Background[V ColorValue](v V) Attr { return colorAttr(&backgroundOps, v) }
-
-var backgroundOps = [2]sa.Op{
-	{Name: "Background", Unit: sa.UBackground, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffBackground, sa.UBackground, x) }},
-	{Name: "Background", Kind: sa.KindReactive, Unit: sa.UBackground, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffBackground, sa.UBackground, x) }},
+func Background[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&backgroundOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&backgroundEval, x)
+	}
+	panic("unreachable")
 }
+
+var backgroundOp = sa.Op{Name: "Background", Unit: sa.UBackground, Off: sa.OffBackground, Decode: putColor}
+
+var backgroundEval = sa.Op{Name: "Background", Kind: sa.KindReactive, Unit: sa.UBackground, Off: sa.OffBackground, Eval: evalColor}
 
 // BorderStyle draws the border Solid (the default) or Dashed.
-func BorderStyle[V LineStyleValue](v V) Attr { return lineAttr(&borderStyleOps, v) }
-
-var borderStyleOps = [2]sa.Op{
-	{Name: "BorderStyle", Unit: sa.UBorderStyle, Decode: func(d unsafe.Pointer, x *Attr) { putLine(d, sa.OffBorderStyle, sa.UBorderStyle, x) }},
-	{Name: "BorderStyle", Kind: sa.KindReactive, Unit: sa.UBorderStyle, Eval: func(d unsafe.Pointer, x *Attr) { evalLine(d, sa.OffBorderStyle, sa.UBorderStyle, x) }},
+func BorderStyle[V LineStyleValue](v V) Attr {
+	switch x := any(v).(type) {
+	case LineStyle:
+		return lineConst(&borderStyleOp, x)
+	case func() LineStyle, *reactive.Signal[LineStyle], *reactive.Memo[LineStyle]:
+		return reactiveOf[LineStyle](&borderStyleEval, x)
+	}
+	panic("unreachable")
 }
+
+var borderStyleOp = sa.Op{Name: "BorderStyle", Unit: sa.UBorderStyle, Off: sa.OffBorderStyle, Decode: putLine}
+
+var borderStyleEval = sa.Op{Name: "BorderStyle", Kind: sa.KindReactive, Unit: sa.UBorderStyle, Off: sa.OffBorderStyle, Eval: evalLine}
 
 // BorderColor colors the border (BorderWidth).
-func BorderColor[V ColorValue](v V) Attr { return colorAttr(&borderColorOps, v) }
-
-var borderColorOps = [2]sa.Op{
-	{Name: "BorderColor", Unit: sa.UBorderColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffBorderColor, sa.UBorderColor, x) }},
-	{Name: "BorderColor", Kind: sa.KindReactive, Unit: sa.UBorderColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffBorderColor, sa.UBorderColor, x) }},
+func BorderColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&borderColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&borderColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var borderColorOp = sa.Op{Name: "BorderColor", Unit: sa.UBorderColor, Off: sa.OffBorderColor, Decode: putColor}
+
+var borderColorEval = sa.Op{Name: "BorderColor", Kind: sa.KindReactive, Unit: sa.UBorderColor, Off: sa.OffBorderColor, Eval: evalColor}
 
 // ClipInset clips the element and what is inside it, its
 // shadows included, to its box inset by so much on each side, as CSS's
 // clip-path: inset(): what the clip hides takes no clicks.
-func ClipInset[V InsetValue](v V) Attr { return insetAttr(&clipInsetOps, v) }
-
-var clipInsetOps = [2]sa.Op{
-	{Name: "ClipInset", Unit: sa.UClipInset, Decode: func(d unsafe.Pointer, x *Attr) { putInset(d, sa.OffClipInset, sa.UClipInset, x) }},
-	{Name: "ClipInset", Kind: sa.KindReactive, Unit: sa.UClipInset, Eval: func(d unsafe.Pointer, x *Attr) { evalInset(d, sa.OffClipInset, sa.UClipInset, x) }},
+func ClipInset[V InsetValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Inset:
+		return insetConst(&clipInsetOp, x)
+	case func() Inset, *reactive.Signal[Inset], *reactive.Memo[Inset]:
+		return reactiveOf[Inset](&clipInsetEval, x)
+	}
+	panic("unreachable")
 }
+
+var clipInsetOp = sa.Op{Name: "ClipInset", Unit: sa.UClipInset, Off: sa.OffClipInset, Decode: putInset}
+
+var clipInsetEval = sa.Op{Name: "ClipInset", Kind: sa.KindReactive, Unit: sa.UClipInset, Off: sa.OffClipInset, Eval: evalInset}
 
 // BackfaceHidden hides the element, and takes it from the pointer,
 // while its pose turns its back to the viewer, as CSS's
 // backface-visibility: hidden: the two faces of a card turning over, the
 // back turned 180 degrees more than the front, show one at a time.
-func BackfaceHidden[V BoolValue](v V) Attr { return boolAttr(&backfaceHiddenOps, v) }
-
-var backfaceHiddenOps = [2]sa.Op{
-	{Name: "BackfaceHidden", Unit: sa.UBackfaceHidden, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffBackfaceHidden, sa.UBackfaceHidden, x) }},
-	{Name: "BackfaceHidden", Kind: sa.KindReactive, Unit: sa.UBackfaceHidden, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffBackfaceHidden, sa.UBackfaceHidden, x) }},
+func BackfaceHidden[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&backfaceHiddenOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&backfaceHiddenEval, x)
+	}
+	panic("unreachable")
 }
+
+var backfaceHiddenOp = sa.Op{Name: "BackfaceHidden", Unit: sa.UBackfaceHidden, Off: sa.OffBackfaceHidden, Decode: putBool}
+
+var backfaceHiddenEval = sa.Op{Name: "BackfaceHidden", Kind: sa.KindReactive, Unit: sa.UBackfaceHidden, Off: sa.OffBackfaceHidden, Eval: evalBool}
 
 // Collapse takes the element's room along its parent's
 // direction away, its height in a column or its width in a row, its
 // content clipped rather than laid out smaller: in an Enter or an Exit,
 // it grows in and collapses out, moving its siblings, and changing, it
 // opens and closes a panel, with a transition.
-func Collapse[V BoolValue](v V) Attr { return boolAttr(&collapseOps, v) }
-
-var collapseOps = [2]sa.Op{
-	{Name: "Collapse", Unit: sa.UCollapse, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffCollapse, sa.UCollapse, x) }},
-	{Name: "Collapse", Kind: sa.KindReactive, Unit: sa.UCollapse, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffCollapse, sa.UCollapse, x) }},
+func Collapse[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&collapseOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&collapseEval, x)
+	}
+	panic("unreachable")
 }
+
+var collapseOp = sa.Op{Name: "Collapse", Unit: sa.UCollapse, Off: sa.OffCollapse, Decode: putBool}
+
+var collapseEval = sa.Op{Name: "Collapse", Kind: sa.KindReactive, Unit: sa.UCollapse, Off: sa.OffCollapse, Eval: evalBool}
 
 // Cursor is the pointer's shape over the element.
-func Cursor[V CursorValue](v V) Attr { return cursorAttr(&cursorOps, v) }
-
-var cursorOps = [2]sa.Op{
-	{Name: "Cursor", Unit: sa.UCursor, Decode: func(d unsafe.Pointer, x *Attr) { putCursor(d, sa.OffCursor, sa.UCursor, x) }},
-	{Name: "Cursor", Kind: sa.KindReactive, Unit: sa.UCursor, Eval: func(d unsafe.Pointer, x *Attr) { evalCursor(d, sa.OffCursor, sa.UCursor, x) }},
+func Cursor[V CursorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case CursorShape:
+		return cursorConst(&cursorOp, x)
+	case func() CursorShape, *reactive.Signal[CursorShape], *reactive.Memo[CursorShape]:
+		return reactiveOf[CursorShape](&cursorEval, x)
+	}
+	panic("unreachable")
 }
+
+var cursorOp = sa.Op{Name: "Cursor", Unit: sa.UCursor, Off: sa.OffCursor, Decode: putCursor}
+
+var cursorEval = sa.Op{Name: "Cursor", Kind: sa.KindReactive, Unit: sa.UCursor, Off: sa.OffCursor, Eval: evalCursor}
 
 // Blur blurs the element and what is in it by that many
 // DIPs, as an Enter or Exit crossing through a blur. Its code comes with
 // transitions': it blurs in apps with a transition.
-func Blur[V NumberValue](v V) Attr { return numAttr(&blurOps, v) }
-
-var blurOps = [2]sa.Op{
-	{Name: "Blur", Unit: sa.UBlur, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffBlur, sa.UBlur, x) }},
-	{Name: "Blur", Kind: sa.KindReactive, Unit: sa.UBlur, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffBlur, sa.UBlur, x) }},
+func Blur[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&blurOp, x)
+	case int:
+		return numConst(&blurOp, float32(x))
+	case float64:
+		return numConst(&blurOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&blurEval, x)
+	}
+	panic("unreachable")
 }
+
+var blurOp = sa.Op{Name: "Blur", Unit: sa.UBlur, Off: sa.OffBlur, Decode: putNum}
+
+var blurEval = sa.Op{Name: "Blur", Kind: sa.KindReactive, Unit: sa.UBlur, Off: sa.OffBlur, Eval: evalNum}
 
 // Font is the family of the text inside the element (the
 // theme's when no element sets it). Text properties are inherited by the
 // text inside the element, as in CSS.
-func Font[V StringValue](v V) Attr { return stringAttr(&fontOps, v) }
-
-var fontOps = [2]sa.Op{
-	{Name: "Font", Unit: sa.UFont, Decode: func(d unsafe.Pointer, x *Attr) { putString(d, sa.OffFont, sa.UFont, x) }},
-	{Name: "Font", Kind: sa.KindReactive, Unit: sa.UFont, Eval: func(d unsafe.Pointer, x *Attr) { evalString(d, sa.OffFont, sa.UFont, x) }},
+func Font[V StringValue](v V) Attr {
+	switch x := any(v).(type) {
+	case string:
+		return stringConst(&fontOp, x)
+	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
+		return reactiveOf[string](&fontEval, x)
+	}
+	panic("unreachable")
 }
+
+var fontOp = sa.Op{Name: "Font", Unit: sa.UFont, Off: sa.OffFont, Decode: putString}
+
+var fontEval = sa.Op{Name: "Font", Kind: sa.KindReactive, Unit: sa.UFont, Off: sa.OffFont, Eval: evalString}
 
 // FontSize is the size of the text, in DIPs.
-func FontSize[V NumberValue](v V) Attr { return numAttr(&fontSizeOps, v) }
-
-var fontSizeOps = [2]sa.Op{
-	{Name: "FontSize", Unit: sa.UFontSize, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffFontSize, sa.UFontSize, x) }},
-	{Name: "FontSize", Kind: sa.KindReactive, Unit: sa.UFontSize, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffFontSize, sa.UFontSize, x) }},
+func FontSize[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&fontSizeOp, x)
+	case int:
+		return numConst(&fontSizeOp, float32(x))
+	case float64:
+		return numConst(&fontSizeOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&fontSizeEval, x)
+	}
+	panic("unreachable")
 }
+
+var fontSizeOp = sa.Op{Name: "FontSize", Unit: sa.UFontSize, Off: sa.OffFontSize, Decode: putNum}
+
+var fontSizeEval = sa.Op{Name: "FontSize", Kind: sa.KindReactive, Unit: sa.UFontSize, Off: sa.OffFontSize, Eval: evalNum}
 
 // FontWeight is the weight of the text, from 100 to 900: s.Bold,
 // s.Semibold, 500.
-func FontWeight[V WeightValue](v V) Attr { return weightAttr(&fontWeightOps, v) }
-
-var fontWeightOps = [2]sa.Op{
-	{Name: "FontWeight", Unit: sa.UFontWeight, Decode: func(d unsafe.Pointer, x *Attr) { putWeight(d, sa.OffFontWeight, sa.UFontWeight, x) }},
-	{Name: "FontWeight", Kind: sa.KindReactive, Unit: sa.UFontWeight, Eval: func(d unsafe.Pointer, x *Attr) { evalWeight(d, sa.OffFontWeight, sa.UFontWeight, x) }},
+func FontWeight[V WeightValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Weight:
+		return weightConst(&fontWeightOp, x)
+	case int:
+		return weightConst(&fontWeightOp, Weight(x))
+	case func() Weight, *reactive.Signal[Weight], *reactive.Memo[Weight]:
+		return reactiveOf[Weight](&fontWeightEval, x)
+	}
+	panic("unreachable")
 }
+
+var fontWeightOp = sa.Op{Name: "FontWeight", Unit: sa.UFontWeight, Off: sa.OffFontWeight, Decode: putWeight}
+
+var fontWeightEval = sa.Op{Name: "FontWeight", Kind: sa.KindReactive, Unit: sa.UFontWeight, Off: sa.OffFontWeight, Eval: evalWeight}
 
 // Italic slants the text. s.Italic(false) turns off the
 // italics the text inherits.
-func Italic[V BoolValue](v V) Attr { return boolAttr(&italicOps, v) }
-
-var italicOps = [2]sa.Op{
-	{Name: "Italic", Unit: sa.UItalic, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffItalic, sa.UItalic, x) }},
-	{Name: "Italic", Kind: sa.KindReactive, Unit: sa.UItalic, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffItalic, sa.UItalic, x) }},
+func Italic[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&italicOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&italicEval, x)
+	}
+	panic("unreachable")
 }
+
+var italicOp = sa.Op{Name: "Italic", Unit: sa.UItalic, Off: sa.OffItalic, Decode: putBool}
+
+var italicEval = sa.Op{Name: "Italic", Kind: sa.KindReactive, Unit: sa.UItalic, Off: sa.OffItalic, Eval: evalBool}
 
 // TextAlign places the lines of the text: Start (the default),
 // Center or End.
-func TextAlign[V AlignmentValue](v V) Attr { return alignAttr(&textAlignOps, v) }
-
-var textAlignOps = [2]sa.Op{
-	{Name: "TextAlign", Unit: sa.UTextAlign, Decode: func(d unsafe.Pointer, x *Attr) { putAlign(d, sa.OffTextAlign, sa.UTextAlign, x) }},
-	{Name: "TextAlign", Kind: sa.KindReactive, Unit: sa.UTextAlign, Eval: func(d unsafe.Pointer, x *Attr) { evalAlign(d, sa.OffTextAlign, sa.UTextAlign, x) }},
+func TextAlign[V AlignmentValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Alignment:
+		return alignConst(&textAlignOp, x)
+	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
+		return reactiveOf[Alignment](&textAlignEval, x)
+	}
+	panic("unreachable")
 }
+
+var textAlignOp = sa.Op{Name: "TextAlign", Unit: sa.UTextAlign, Off: sa.OffTextAlign, Decode: putAlign}
+
+var textAlignEval = sa.Op{Name: "TextAlign", Kind: sa.KindReactive, Unit: sa.UTextAlign, Off: sa.OffTextAlign, Eval: evalAlign}
 
 // TextColor colors the text.
-func TextColor[V ColorValue](v V) Attr { return colorAttr(&textColorOps, v) }
-
-var textColorOps = [2]sa.Op{
-	{Name: "TextColor", Unit: sa.UTextColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffTextColor, sa.UTextColor, x) }},
-	{Name: "TextColor", Kind: sa.KindReactive, Unit: sa.UTextColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffTextColor, sa.UTextColor, x) }},
+func TextColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&textColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&textColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var textColorOp = sa.Op{Name: "TextColor", Unit: sa.UTextColor, Off: sa.OffTextColor, Decode: putColor}
+
+var textColorEval = sa.Op{Name: "TextColor", Kind: sa.KindReactive, Unit: sa.UTextColor, Off: sa.OffTextColor, Eval: evalColor}
 
 // LineHeight is the height of a line of the text as a multiple
 // of its FontSize.
-func LineHeight[V NumberValue](v V) Attr { return numAttr(&lineHeightOps, v) }
-
-var lineHeightOps = [2]sa.Op{
-	{Name: "LineHeight", Unit: sa.ULineHeight, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffLineHeight, sa.ULineHeight, x) }},
-	{Name: "LineHeight", Kind: sa.KindReactive, Unit: sa.ULineHeight, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffLineHeight, sa.ULineHeight, x) }},
+func LineHeight[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&lineHeightOp, x)
+	case int:
+		return numConst(&lineHeightOp, float32(x))
+	case float64:
+		return numConst(&lineHeightOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&lineHeightEval, x)
+	}
+	panic("unreachable")
 }
+
+var lineHeightOp = sa.Op{Name: "LineHeight", Unit: sa.ULineHeight, Off: sa.OffLineHeight, Decode: putNum}
+
+var lineHeightEval = sa.Op{Name: "LineHeight", Kind: sa.KindReactive, Unit: sa.ULineHeight, Off: sa.OffLineHeight, Eval: evalNum}
 
 // LetterSpacing adds that many DIPs between the letters of the
 // text.
-func LetterSpacing[V NumberValue](v V) Attr { return numAttr(&letterSpacingOps, v) }
-
-var letterSpacingOps = [2]sa.Op{
-	{Name: "LetterSpacing", Unit: sa.ULetterSpacing, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffLetterSpacing, sa.ULetterSpacing, x) }},
-	{Name: "LetterSpacing", Kind: sa.KindReactive, Unit: sa.ULetterSpacing, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffLetterSpacing, sa.ULetterSpacing, x) }},
+func LetterSpacing[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&letterSpacingOp, x)
+	case int:
+		return numConst(&letterSpacingOp, float32(x))
+	case float64:
+		return numConst(&letterSpacingOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&letterSpacingEval, x)
+	}
+	panic("unreachable")
 }
+
+var letterSpacingOp = sa.Op{Name: "LetterSpacing", Unit: sa.ULetterSpacing, Off: sa.OffLetterSpacing, Decode: putNum}
+
+var letterSpacingEval = sa.Op{Name: "LetterSpacing", Kind: sa.KindReactive, Unit: sa.ULetterSpacing, Off: sa.OffLetterSpacing, Eval: evalNum}
 
 // MaxLines cuts the element's text to that many lines, ending
 // it with "…" (Ellipsis).
-func MaxLines[V IntValue](v V) Attr { return intAttr(&maxLinesOps, v) }
-
-var maxLinesOps = [2]sa.Op{
-	{Name: "MaxLines", Unit: sa.UMaxLines, Decode: func(d unsafe.Pointer, x *Attr) { putInt(d, sa.OffMaxLines, sa.UMaxLines, x) }},
-	{Name: "MaxLines", Kind: sa.KindReactive, Unit: sa.UMaxLines, Eval: func(d unsafe.Pointer, x *Attr) { evalInt(d, sa.OffMaxLines, sa.UMaxLines, x) }},
+func MaxLines[V IntValue](v V) Attr {
+	switch x := any(v).(type) {
+	case int:
+		return intConst(&maxLinesOp, x)
+	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
+		return reactiveOf[int](&maxLinesEval, x)
+	}
+	panic("unreachable")
 }
+
+var maxLinesOp = sa.Op{Name: "MaxLines", Unit: sa.UMaxLines, Off: sa.OffMaxLines, Decode: putInt}
+
+var maxLinesEval = sa.Op{Name: "MaxLines", Kind: sa.KindReactive, Unit: sa.UMaxLines, Off: sa.OffMaxLines, Eval: evalInt}
 
 // NoWrap keeps the text on one line per paragraph.
-func NoWrap[V BoolValue](v V) Attr { return boolAttr(&noWrapOps, v) }
-
-var noWrapOps = [2]sa.Op{
-	{Name: "NoWrap", Unit: sa.UNoWrap, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffNoWrap, sa.UNoWrap, x) }},
-	{Name: "NoWrap", Kind: sa.KindReactive, Unit: sa.UNoWrap, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffNoWrap, sa.UNoWrap, x) }},
+func NoWrap[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&noWrapOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&noWrapEval, x)
+	}
+	panic("unreachable")
 }
+
+var noWrapOp = sa.Op{Name: "NoWrap", Unit: sa.UNoWrap, Off: sa.OffNoWrap, Decode: putBool}
+
+var noWrapEval = sa.Op{Name: "NoWrap", Kind: sa.KindReactive, Unit: sa.UNoWrap, Off: sa.OffNoWrap, Eval: evalBool}
 
 // Underline draws a line under the text, as a link's on hover:
 // s.Hover(s.Underline(true)).
-func Underline[V BoolValue](v V) Attr { return boolAttr(&underlineOps, v) }
-
-var underlineOps = [2]sa.Op{
-	{Name: "Underline", Unit: sa.UUnderline, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffUnderline, sa.UUnderline, x) }},
-	{Name: "Underline", Kind: sa.KindReactive, Unit: sa.UUnderline, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffUnderline, sa.UUnderline, x) }},
+func Underline[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&underlineOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&underlineEval, x)
+	}
+	panic("unreachable")
 }
+
+var underlineOp = sa.Op{Name: "Underline", Unit: sa.UUnderline, Off: sa.OffUnderline, Decode: putBool}
+
+var underlineEval = sa.Op{Name: "Underline", Kind: sa.KindReactive, Unit: sa.UUnderline, Off: sa.OffUnderline, Eval: evalBool}
 
 // Strikethrough draws a line through the text.
-func Strikethrough[V BoolValue](v V) Attr { return boolAttr(&strikethroughOps, v) }
-
-var strikethroughOps = [2]sa.Op{
-	{Name: "Strikethrough", Unit: sa.UStrikethrough, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffStrikethrough, sa.UStrikethrough, x) }},
-	{Name: "Strikethrough", Kind: sa.KindReactive, Unit: sa.UStrikethrough, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffStrikethrough, sa.UStrikethrough, x) }},
+func Strikethrough[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&strikethroughOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&strikethroughEval, x)
+	}
+	panic("unreachable")
 }
+
+var strikethroughOp = sa.Op{Name: "Strikethrough", Unit: sa.UStrikethrough, Off: sa.OffStrikethrough, Decode: putBool}
+
+var strikethroughEval = sa.Op{Name: "Strikethrough", Kind: sa.KindReactive, Unit: sa.UStrikethrough, Off: sa.OffStrikethrough, Eval: evalBool}
 
 // FixedLineHeight is the height of a line in DIPs, whatever the font
 // size, over LineHeight: rows of text that line up with a grid.
-func FixedLineHeight[V NumberValue](v V) Attr { return numAttr(&fixedLineHeightOps, v) }
-
-var fixedLineHeightOps = [2]sa.Op{
-	{Name: "FixedLineHeight", Unit: sa.UFixedLineHeight, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffFixedLineHeight, sa.UFixedLineHeight, x) }},
-	{Name: "FixedLineHeight", Kind: sa.KindReactive, Unit: sa.UFixedLineHeight, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffFixedLineHeight, sa.UFixedLineHeight, x) }},
+func FixedLineHeight[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&fixedLineHeightOp, x)
+	case int:
+		return numConst(&fixedLineHeightOp, float32(x))
+	case float64:
+		return numConst(&fixedLineHeightOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&fixedLineHeightEval, x)
+	}
+	panic("unreachable")
 }
+
+var fixedLineHeightOp = sa.Op{Name: "FixedLineHeight", Unit: sa.UFixedLineHeight, Off: sa.OffFixedLineHeight, Decode: putNum}
+
+var fixedLineHeightEval = sa.Op{Name: "FixedLineHeight", Kind: sa.KindReactive, Unit: sa.UFixedLineHeight, Off: sa.OffFixedLineHeight, Eval: evalNum}
 
 // DecorationColor colors the underlines and strikethroughs of the
 // text, as CSS's text-decoration-color.
-func DecorationColor[V ColorValue](v V) Attr { return colorAttr(&decorationColorOps, v) }
-
-var decorationColorOps = [2]sa.Op{
-	{Name: "DecorationColor", Unit: sa.UDecorationColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffDecorationColor, sa.UDecorationColor, x) }},
-	{Name: "DecorationColor", Kind: sa.KindReactive, Unit: sa.UDecorationColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffDecorationColor, sa.UDecorationColor, x) }},
+func DecorationColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&decorationColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&decorationColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var decorationColorOp = sa.Op{Name: "DecorationColor", Unit: sa.UDecorationColor, Off: sa.OffDecorationColor, Decode: putColor}
+
+var decorationColorEval = sa.Op{Name: "DecorationColor", Kind: sa.KindReactive, Unit: sa.UDecorationColor, Off: sa.OffDecorationColor, Eval: evalColor}
 
 // DecorationThickness is the thickness in DIPs of the underlines and
 // strikethroughs of the text, as CSS's text-decoration-thickness.
-func DecorationThickness[V NumberValue](v V) Attr { return numAttr(&decorationThicknessOps, v) }
-
-var decorationThicknessOps = [2]sa.Op{
-	{Name: "DecorationThickness", Unit: sa.UDecorationThickness, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffDecorationThickness, sa.UDecorationThickness, x) }},
-	{Name: "DecorationThickness", Kind: sa.KindReactive, Unit: sa.UDecorationThickness, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffDecorationThickness, sa.UDecorationThickness, x) }},
+func DecorationThickness[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&decorationThicknessOp, x)
+	case int:
+		return numConst(&decorationThicknessOp, float32(x))
+	case float64:
+		return numConst(&decorationThicknessOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&decorationThicknessEval, x)
+	}
+	panic("unreachable")
 }
+
+var decorationThicknessOp = sa.Op{Name: "DecorationThickness", Unit: sa.UDecorationThickness, Off: sa.OffDecorationThickness, Decode: putNum}
+
+var decorationThicknessEval = sa.Op{Name: "DecorationThickness", Kind: sa.KindReactive, Unit: sa.UDecorationThickness, Off: sa.OffDecorationThickness, Eval: evalNum}
 
 // UnderlineOffset puts the underlines of the text that many DIPs
 // below the baseline, or above it when negative, as CSS's
 // text-underline-offset: a link underlined clear of the descenders.
-func UnderlineOffset[V NumberValue](v V) Attr { return numAttr(&underlineOffsetOps, v) }
-
-var underlineOffsetOps = [2]sa.Op{
-	{Name: "UnderlineOffset", Unit: sa.UUnderlineOffset, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffUnderlineOffset, sa.UUnderlineOffset, x) }},
-	{Name: "UnderlineOffset", Kind: sa.KindReactive, Unit: sa.UUnderlineOffset, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffUnderlineOffset, sa.UUnderlineOffset, x) }},
+func UnderlineOffset[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&underlineOffsetOp, x)
+	case int:
+		return numConst(&underlineOffsetOp, float32(x))
+	case float64:
+		return numConst(&underlineOffsetOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&underlineOffsetEval, x)
+	}
+	panic("unreachable")
 }
+
+var underlineOffsetOp = sa.Op{Name: "UnderlineOffset", Unit: sa.UUnderlineOffset, Off: sa.OffUnderlineOffset, Decode: putNum}
+
+var underlineOffsetEval = sa.Op{Name: "UnderlineOffset", Kind: sa.KindReactive, Unit: sa.UUnderlineOffset, Off: sa.OffUnderlineOffset, Eval: evalNum}
 
 // BaselineShift raises a run of a RichText that many DIPs above the
 // baseline, or lowers it when negative, as superscripts and subscripts
 // with a smaller FontSize. The line makes room for it, and its underline
 // and strikethrough go with it. It moves an element in a RichText's lines
 // as much, as CSS's vertical-align. It is not inherited.
-func BaselineShift[V NumberValue](v V) Attr { return numAttr(&baselineShiftOps, v) }
-
-var baselineShiftOps = [2]sa.Op{
-	{Name: "BaselineShift", Unit: sa.UBaselineShift, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffBaselineShift, sa.UBaselineShift, x) }},
-	{Name: "BaselineShift", Kind: sa.KindReactive, Unit: sa.UBaselineShift, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffBaselineShift, sa.UBaselineShift, x) }},
+func BaselineShift[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&baselineShiftOp, x)
+	case int:
+		return numConst(&baselineShiftOp, float32(x))
+	case float64:
+		return numConst(&baselineShiftOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&baselineShiftEval, x)
+	}
+	panic("unreachable")
 }
+
+var baselineShiftOp = sa.Op{Name: "BaselineShift", Unit: sa.UBaselineShift, Off: sa.OffBaselineShift, Decode: putNum}
+
+var baselineShiftEval = sa.Op{Name: "BaselineShift", Kind: sa.KindReactive, Unit: sa.UBaselineShift, Off: sa.OffBaselineShift, Eval: evalNum}
 
 // TextBackground fills the lines of the text behind it, as a
 // highlight.
-func TextBackground[V ColorValue](v V) Attr { return colorAttr(&textBackgroundOps, v) }
-
-var textBackgroundOps = [2]sa.Op{
-	{Name: "TextBackground", Unit: sa.UTextBackground, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffTextBackground, sa.UTextBackground, x) }},
-	{Name: "TextBackground", Kind: sa.KindReactive, Unit: sa.UTextBackground, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffTextBackground, sa.UTextBackground, x) }},
+func TextBackground[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&textBackgroundOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&textBackgroundEval, x)
+	}
+	panic("unreachable")
 }
+
+var textBackgroundOp = sa.Op{Name: "TextBackground", Unit: sa.UTextBackground, Off: sa.OffTextBackground, Decode: putColor}
+
+var textBackgroundEval = sa.Op{Name: "TextBackground", Kind: sa.KindReactive, Unit: sa.UTextBackground, Off: sa.OffTextBackground, Eval: evalColor}
 
 // FontFeatures turns on OpenType features of the font by tag, or
 // sets them with tag=value, comma separated: "tnum" gives digits of one
 // width for numbers that change, "liga=0" turns ligatures off. A font
 // without a feature ignores it.
-func FontFeatures[V StringValue](v V) Attr { return stringAttr(&fontFeaturesOps, v) }
-
-var fontFeaturesOps = [2]sa.Op{
-	{Name: "FontFeatures", Unit: sa.UFontFeatures, Decode: func(d unsafe.Pointer, x *Attr) { putString(d, sa.OffFontFeatures, sa.UFontFeatures, x) }},
-	{Name: "FontFeatures", Kind: sa.KindReactive, Unit: sa.UFontFeatures, Eval: func(d unsafe.Pointer, x *Attr) { evalString(d, sa.OffFontFeatures, sa.UFontFeatures, x) }},
+func FontFeatures[V StringValue](v V) Attr {
+	switch x := any(v).(type) {
+	case string:
+		return stringConst(&fontFeaturesOp, x)
+	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
+		return reactiveOf[string](&fontFeaturesEval, x)
+	}
+	panic("unreachable")
 }
+
+var fontFeaturesOp = sa.Op{Name: "FontFeatures", Unit: sa.UFontFeatures, Off: sa.OffFontFeatures, Decode: putString}
+
+var fontFeaturesEval = sa.Op{Name: "FontFeatures", Kind: sa.KindReactive, Unit: sa.UFontFeatures, Off: sa.OffFontFeatures, Eval: evalString}
 
 // TabSize puts tab stops every that many spaces of the font
 // from the start of each line, as CSS's tab-size. Without it, tabs stop
 // where the system's text stack puts them, which differs between systems.
-func TabSize[V NumberValue](v V) Attr { return numAttr(&tabSizeOps, v) }
-
-var tabSizeOps = [2]sa.Op{
-	{Name: "TabSize", Unit: sa.UTabSize, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffTabSize, sa.UTabSize, x) }},
-	{Name: "TabSize", Kind: sa.KindReactive, Unit: sa.UTabSize, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffTabSize, sa.UTabSize, x) }},
+func TabSize[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&tabSizeOp, x)
+	case int:
+		return numConst(&tabSizeOp, float32(x))
+	case float64:
+		return numConst(&tabSizeOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&tabSizeEval, x)
+	}
+	panic("unreachable")
 }
+
+var tabSizeOp = sa.Op{Name: "TabSize", Unit: sa.UTabSize, Off: sa.OffTabSize, Decode: putNum}
+
+var tabSizeEval = sa.Op{Name: "TabSize", Kind: sa.KindReactive, Unit: sa.UTabSize, Off: sa.OffTabSize, Eval: evalNum}
 
 // Balance wraps the element's text in lines of about the same
 // length, as CSS's text-wrap: balance, a heading of two lines splitting
 // near its middle.
-func Balance[V BoolValue](v V) Attr { return boolAttr(&balanceOps, v) }
-
-var balanceOps = [2]sa.Op{
-	{Name: "Balance", Unit: sa.UBalance, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffBalance, sa.UBalance, x) }},
-	{Name: "Balance", Kind: sa.KindReactive, Unit: sa.UBalance, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffBalance, sa.UBalance, x) }},
+func Balance[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&balanceOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&balanceEval, x)
+	}
+	panic("unreachable")
 }
+
+var balanceOp = sa.Op{Name: "Balance", Unit: sa.UBalance, Off: sa.OffBalance, Decode: putBool}
+
+var balanceEval = sa.Op{Name: "Balance", Kind: sa.KindReactive, Unit: sa.UBalance, Off: sa.OffBalance, Eval: evalBool}
 
 // Pretty keeps the last line of each paragraph of the
 // element's text from holding a single word, as CSS's text-wrap: pretty.
-func Pretty[V BoolValue](v V) Attr { return boolAttr(&prettyOps, v) }
-
-var prettyOps = [2]sa.Op{
-	{Name: "Pretty", Unit: sa.UPretty, Decode: func(d unsafe.Pointer, x *Attr) { putBool(d, sa.OffPretty, sa.UPretty, x) }},
-	{Name: "Pretty", Kind: sa.KindReactive, Unit: sa.UPretty, Eval: func(d unsafe.Pointer, x *Attr) { evalBool(d, sa.OffPretty, sa.UPretty, x) }},
+func Pretty[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&prettyOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&prettyEval, x)
+	}
+	panic("unreachable")
 }
+
+var prettyOp = sa.Op{Name: "Pretty", Unit: sa.UPretty, Off: sa.OffPretty, Decode: putBool}
+
+var prettyEval = sa.Op{Name: "Pretty", Kind: sa.KindReactive, Unit: sa.UPretty, Off: sa.OffPretty, Eval: evalBool}
 
 // Ellipsis ends text that MaxLines cuts in place of "…".
-func Ellipsis[V StringValue](v V) Attr { return stringAttr(&ellipsisOps, v) }
-
-var ellipsisOps = [2]sa.Op{
-	{Name: "Ellipsis", Unit: sa.UEllipsis, Decode: func(d unsafe.Pointer, x *Attr) { putString(d, sa.OffEllipsis, sa.UEllipsis, x) }},
-	{Name: "Ellipsis", Kind: sa.KindReactive, Unit: sa.UEllipsis, Eval: func(d unsafe.Pointer, x *Attr) { evalString(d, sa.OffEllipsis, sa.UEllipsis, x) }},
+func Ellipsis[V StringValue](v V) Attr {
+	switch x := any(v).(type) {
+	case string:
+		return stringConst(&ellipsisOp, x)
+	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
+		return reactiveOf[string](&ellipsisEval, x)
+	}
+	panic("unreachable")
 }
+
+var ellipsisOp = sa.Op{Name: "Ellipsis", Unit: sa.UEllipsis, Off: sa.OffEllipsis, Decode: putString}
+
+var ellipsisEval = sa.Op{Name: "Ellipsis", Kind: sa.KindReactive, Unit: sa.UEllipsis, Off: sa.OffEllipsis, Eval: evalString}
 
 // SelectionColor is the highlight of selected text in place of the
 // theme's Selection, as text on a colored bubble needs one that shows on
 // it.
-func SelectionColor[V ColorValue](v V) Attr { return colorAttr(&selectionColorOps, v) }
-
-var selectionColorOps = [2]sa.Op{
-	{Name: "SelectionColor", Unit: sa.USelectionColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffSelectionColor, sa.USelectionColor, x) }},
-	{Name: "SelectionColor", Kind: sa.KindReactive, Unit: sa.USelectionColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffSelectionColor, sa.USelectionColor, x) }},
+func SelectionColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&selectionColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&selectionColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var selectionColorOp = sa.Op{Name: "SelectionColor", Unit: sa.USelectionColor, Off: sa.OffSelectionColor, Decode: putColor}
+
+var selectionColorEval = sa.Op{Name: "SelectionColor", Kind: sa.KindReactive, Unit: sa.USelectionColor, Off: sa.OffSelectionColor, Eval: evalColor}
 
 // CaretColor is the color of the caret of text inputs, as CSS's
 // caret-color.
-func CaretColor[V ColorValue](v V) Attr { return colorAttr(&caretColorOps, v) }
-
-var caretColorOps = [2]sa.Op{
-	{Name: "CaretColor", Unit: sa.UCaretColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffCaretColor, sa.UCaretColor, x) }},
-	{Name: "CaretColor", Kind: sa.KindReactive, Unit: sa.UCaretColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffCaretColor, sa.UCaretColor, x) }},
+func CaretColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&caretColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&caretColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var caretColorOp = sa.Op{Name: "CaretColor", Unit: sa.UCaretColor, Off: sa.OffCaretColor, Decode: putColor}
+
+var caretColorEval = sa.Op{Name: "CaretColor", Kind: sa.KindReactive, Unit: sa.UCaretColor, Off: sa.OffCaretColor, Eval: evalColor}
 
 // PlaceholderColor is the color of the placeholder an empty input
 // shows, in place of the theme's TextMuted.
-func PlaceholderColor[V ColorValue](v V) Attr { return colorAttr(&placeholderColorOps, v) }
-
-var placeholderColorOps = [2]sa.Op{
-	{Name: "PlaceholderColor", Unit: sa.UPlaceholderColor, Decode: func(d unsafe.Pointer, x *Attr) { putColor(d, sa.OffPlaceholderColor, sa.UPlaceholderColor, x) }},
-	{Name: "PlaceholderColor", Kind: sa.KindReactive, Unit: sa.UPlaceholderColor, Eval: func(d unsafe.Pointer, x *Attr) { evalColor(d, sa.OffPlaceholderColor, sa.UPlaceholderColor, x) }},
+func PlaceholderColor[V ColorValue](v V) Attr {
+	switch x := any(v).(type) {
+	case Color:
+		return colorConst(&placeholderColorOp, x)
+	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
+		return reactiveOf[Color](&placeholderColorEval, x)
+	}
+	panic("unreachable")
 }
+
+var placeholderColorOp = sa.Op{Name: "PlaceholderColor", Unit: sa.UPlaceholderColor, Off: sa.OffPlaceholderColor, Decode: putColor}
+
+var placeholderColorEval = sa.Op{Name: "PlaceholderColor", Kind: sa.KindReactive, Unit: sa.UPlaceholderColor, Off: sa.OffPlaceholderColor, Eval: evalColor}
 
 // CaretWidth is how wide the caret of text inputs is, in DIPs, 1
 // by default: a terminal-like field's block or a thicker caret on a large
 // font. It is painted on whole device pixels, one at least; a negative
 // width hides the caret, as a field drawing its own does.
-func CaretWidth[V NumberValue](v V) Attr { return numAttr(&caretWidthOps, v) }
-
-var caretWidthOps = [2]sa.Op{
-	{Name: "CaretWidth", Unit: sa.UCaretWidth, Decode: func(d unsafe.Pointer, x *Attr) { putNum(d, sa.OffCaretWidth, sa.UCaretWidth, x) }},
-	{Name: "CaretWidth", Kind: sa.KindReactive, Unit: sa.UCaretWidth, Eval: func(d unsafe.Pointer, x *Attr) { evalNum(d, sa.OffCaretWidth, sa.UCaretWidth, x) }},
+func CaretWidth[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&caretWidthOp, x)
+	case int:
+		return numConst(&caretWidthOp, float32(x))
+	case float64:
+		return numConst(&caretWidthOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&caretWidthEval, x)
+	}
+	panic("unreachable")
 }
+
+var caretWidthOp = sa.Op{Name: "CaretWidth", Unit: sa.UCaretWidth, Off: sa.OffCaretWidth, Decode: putNum}
+
+var caretWidthEval = sa.Op{Name: "CaretWidth", Kind: sa.KindReactive, Unit: sa.UCaretWidth, Off: sa.OffCaretWidth, Eval: evalNum}
+
+// PaddingX is the padding on the left and the right, the other
+// sides staying.
+func PaddingX[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingXOp, x)
+	case int:
+		return numConst(&paddingXOp, float32(x))
+	case float64:
+		return numConst(&paddingXOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingXEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingXOp = sa.Op{Name: "PaddingX", Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingX, f32(a))
+}}
+
+var paddingXEval = sa.Op{Name: "PaddingX", Kind: sa.KindReactive, Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingX, readNumber(a, p))
+}}
+
+// PaddingY is the padding on the top and the bottom, the other
+// sides staying.
+func PaddingY[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingYOp, x)
+	case int:
+		return numConst(&paddingYOp, float32(x))
+	case float64:
+		return numConst(&paddingYOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingYEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingYOp = sa.Op{Name: "PaddingY", Unit: sa.UPaddingTop, Off: sa.OffPaddingTop, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingY, f32(a))
+}}
+
+var paddingYEval = sa.Op{Name: "PaddingY", Kind: sa.KindReactive, Unit: sa.UPaddingTop, Off: sa.OffPaddingTop, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingY, readNumber(a, p))
+}}
+
+// PaddingTop is the padding on the top, the other sides staying.
+func PaddingTop[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingTopOp, x)
+	case int:
+		return numConst(&paddingTopOp, float32(x))
+	case float64:
+		return numConst(&paddingTopOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingTopEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingTopOp = sa.Op{Name: "PaddingTop", Unit: sa.UPaddingTop, Off: sa.OffPaddingTop, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingTop, f32(a))
+}}
+
+var paddingTopEval = sa.Op{Name: "PaddingTop", Kind: sa.KindReactive, Unit: sa.UPaddingTop, Off: sa.OffPaddingTop, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingTop, readNumber(a, p))
+}}
+
+// PaddingRight is the padding on the right, the other sides
+// staying.
+func PaddingRight[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingRightOp, x)
+	case int:
+		return numConst(&paddingRightOp, float32(x))
+	case float64:
+		return numConst(&paddingRightOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingRightEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingRightOp = sa.Op{Name: "PaddingRight", Unit: sa.UPaddingRight, Off: sa.OffPaddingRight, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingRight, f32(a))
+}}
+
+var paddingRightEval = sa.Op{Name: "PaddingRight", Kind: sa.KindReactive, Unit: sa.UPaddingRight, Off: sa.OffPaddingRight, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingRight, readNumber(a, p))
+}}
+
+// PaddingBottom is the padding on the bottom, the other sides
+// staying.
+func PaddingBottom[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingBottomOp, x)
+	case int:
+		return numConst(&paddingBottomOp, float32(x))
+	case float64:
+		return numConst(&paddingBottomOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingBottomEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingBottomOp = sa.Op{Name: "PaddingBottom", Unit: sa.UPaddingBottom, Off: sa.OffPaddingBottom, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingBottom, f32(a))
+}}
+
+var paddingBottomEval = sa.Op{Name: "PaddingBottom", Kind: sa.KindReactive, Unit: sa.UPaddingBottom, Off: sa.OffPaddingBottom, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingBottom, readNumber(a, p))
+}}
+
+// PaddingLeft is the padding on the left, the other sides
+// staying.
+func PaddingLeft[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingLeftOp, x)
+	case int:
+		return numConst(&paddingLeftOp, float32(x))
+	case float64:
+		return numConst(&paddingLeftOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingLeftEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingLeftOp = sa.Op{Name: "PaddingLeft", Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingLeft, f32(a))
+}}
+
+var paddingLeftEval = sa.Op{Name: "PaddingLeft", Kind: sa.KindReactive, Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingLeft, readNumber(a, p))
+}}
+
+// PaddingStart is the padding where lines start, the left, or the
+// right right to left, as CSS's padding-inline-start: it makes the
+// padding's sides logical, its left the start and its right the end.
+func PaddingStart[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingStartOp, x)
+	case int:
+		return numConst(&paddingStartOp, float32(x))
+	case float64:
+		return numConst(&paddingStartOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingStartEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingStartOp = sa.Op{Name: "PaddingStart", Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingStart, f32(a))
+}}
+
+var paddingStartEval = sa.Op{Name: "PaddingStart", Kind: sa.KindReactive, Unit: sa.UPaddingLeft, Off: sa.OffPaddingLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingStart, readNumber(a, p))
+}}
+
+// PaddingEnd is the padding where lines end, as PaddingStart.
+func PaddingEnd[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&paddingEndOp, x)
+	case int:
+		return numConst(&paddingEndOp, float32(x))
+	case float64:
+		return numConst(&paddingEndOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&paddingEndEval, x)
+	}
+	panic("unreachable")
+}
+
+var paddingEndOp = sa.Op{Name: "PaddingEnd", Unit: sa.UPaddingRight, Off: sa.OffPaddingRight, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &paddingEnd, f32(a))
+}}
+
+var paddingEndEval = sa.Op{Name: "PaddingEnd", Kind: sa.KindReactive, Unit: sa.UPaddingRight, Off: sa.OffPaddingRight, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &paddingEnd, readNumber(a, p))
+}}
+
+// MarginX is the margin on the left and the right, the other
+// sides staying: s.MarginX(s.AutoMargin) centers the element across a
+// column.
+func MarginX[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginXOp, x)
+	case int:
+		return numConst(&marginXOp, float32(x))
+	case float64:
+		return numConst(&marginXOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginXEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginXOp = sa.Op{Name: "MarginX", Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginX, f32(a))
+}}
+
+var marginXEval = sa.Op{Name: "MarginX", Kind: sa.KindReactive, Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginX, readNumber(a, p))
+}}
+
+// MarginY is the margin on the top and the bottom, the other
+// sides staying.
+func MarginY[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginYOp, x)
+	case int:
+		return numConst(&marginYOp, float32(x))
+	case float64:
+		return numConst(&marginYOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginYEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginYOp = sa.Op{Name: "MarginY", Unit: sa.UMarginTop, Off: sa.OffMarginTop, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginY, f32(a))
+}}
+
+var marginYEval = sa.Op{Name: "MarginY", Kind: sa.KindReactive, Unit: sa.UMarginTop, Off: sa.OffMarginTop, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginY, readNumber(a, p))
+}}
+
+// MarginTop is the margin on the top, the other sides staying.
+func MarginTop[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginTopOp, x)
+	case int:
+		return numConst(&marginTopOp, float32(x))
+	case float64:
+		return numConst(&marginTopOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginTopEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginTopOp = sa.Op{Name: "MarginTop", Unit: sa.UMarginTop, Off: sa.OffMarginTop, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginTop, f32(a))
+}}
+
+var marginTopEval = sa.Op{Name: "MarginTop", Kind: sa.KindReactive, Unit: sa.UMarginTop, Off: sa.OffMarginTop, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginTop, readNumber(a, p))
+}}
+
+// MarginRight is the margin on the right, the other sides
+// staying.
+func MarginRight[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginRightOp, x)
+	case int:
+		return numConst(&marginRightOp, float32(x))
+	case float64:
+		return numConst(&marginRightOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginRightEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginRightOp = sa.Op{Name: "MarginRight", Unit: sa.UMarginRight, Off: sa.OffMarginRight, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginRight, f32(a))
+}}
+
+var marginRightEval = sa.Op{Name: "MarginRight", Kind: sa.KindReactive, Unit: sa.UMarginRight, Off: sa.OffMarginRight, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginRight, readNumber(a, p))
+}}
+
+// MarginBottom is the margin on the bottom, the other sides
+// staying.
+func MarginBottom[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginBottomOp, x)
+	case int:
+		return numConst(&marginBottomOp, float32(x))
+	case float64:
+		return numConst(&marginBottomOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginBottomEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginBottomOp = sa.Op{Name: "MarginBottom", Unit: sa.UMarginBottom, Off: sa.OffMarginBottom, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginBottom, f32(a))
+}}
+
+var marginBottomEval = sa.Op{Name: "MarginBottom", Kind: sa.KindReactive, Unit: sa.UMarginBottom, Off: sa.OffMarginBottom, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginBottom, readNumber(a, p))
+}}
+
+// MarginLeft is the margin on the left, the other sides staying:
+// a row's child with s.MarginLeft(s.AutoMargin) goes to its end with
+// those after it.
+func MarginLeft[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginLeftOp, x)
+	case int:
+		return numConst(&marginLeftOp, float32(x))
+	case float64:
+		return numConst(&marginLeftOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginLeftEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginLeftOp = sa.Op{Name: "MarginLeft", Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginLeft, f32(a))
+}}
+
+var marginLeftEval = sa.Op{Name: "MarginLeft", Kind: sa.KindReactive, Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginLeft, readNumber(a, p))
+}}
+
+// MarginStart is the margin where lines start, as PaddingStart.
+func MarginStart[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginStartOp, x)
+	case int:
+		return numConst(&marginStartOp, float32(x))
+	case float64:
+		return numConst(&marginStartOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginStartEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginStartOp = sa.Op{Name: "MarginStart", Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginStart, f32(a))
+}}
+
+var marginStartEval = sa.Op{Name: "MarginStart", Kind: sa.KindReactive, Unit: sa.UMarginLeft, Off: sa.OffMarginLeft, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginStart, readNumber(a, p))
+}}
+
+// MarginEnd is the margin where lines end, as PaddingStart.
+func MarginEnd[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&marginEndOp, x)
+	case int:
+		return numConst(&marginEndOp, float32(x))
+	case float64:
+		return numConst(&marginEndOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&marginEndEval, x)
+	}
+	panic("unreachable")
+}
+
+var marginEndOp = sa.Op{Name: "MarginEnd", Unit: sa.UMarginRight, Off: sa.OffMarginRight, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putSide(d, &marginEnd, f32(a))
+}}
+
+var marginEndEval = sa.Op{Name: "MarginEnd", Kind: sa.KindReactive, Unit: sa.UMarginRight, Off: sa.OffMarginRight, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putSide(d, &marginEnd, readNumber(a, p))
+}}
+
+// Opacity fades the element and what is inside it as one
+// group, from 0 (not shown) to 1 (opaque, the default), as CSS's opacity
+// does: what overlaps inside it, children or its own background, renders
+// into a layer drawn at the opacity, rather than each faded through the
+// others. An animated value fades it at paint, with no binding:
+// ui.LiveOpacity.
+func Opacity[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&opacityOp, x)
+	case int:
+		return numConst(&opacityOp, float32(x))
+	case float64:
+		return numConst(&opacityOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&opacityEval, x)
+	}
+	panic("unreachable")
+}
+
+var opacityOp = sa.Op{Name: "Opacity", Unit: sa.UOpacity, Off: sa.OffOpacity, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(f32(a)))
+}}
+
+var opacityEval = sa.Op{Name: "Opacity", Kind: sa.KindReactive, Unit: sa.UOpacity, Off: sa.OffOpacity, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(readNumber(a, p)))
+}}
+
+// X moves the element v DIPs right where it paints
+// (Pose), the pose's other parts staying.
+func X[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&xOp, x)
+	case int:
+		return numConst(&xOp, float32(x))
+	case float64:
+		return numConst(&xOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&xEval, x)
+	}
+	panic("unreachable")
+}
+
+var xOp = sa.Op{Name: "X", Unit: sa.UPoseX, Off: sa.OffPoseX, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseX, sa.UPoseX, f32(a))
+}}
+
+var xEval = sa.Op{Name: "X", Kind: sa.KindReactive, Unit: sa.UPoseX, Off: sa.OffPoseX, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseX, sa.UPoseX, readNumber(a, p))
+}}
+
+// Y moves the element v DIPs down where it paints
+// (Pose), the pose's other parts staying: s.Enter(s.Opacity(0), s.Y(12))
+// comes up from below.
+func Y[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&yOp, x)
+	case int:
+		return numConst(&yOp, float32(x))
+	case float64:
+		return numConst(&yOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&yEval, x)
+	}
+	panic("unreachable")
+}
+
+var yOp = sa.Op{Name: "Y", Unit: sa.UPoseY, Off: sa.OffPoseY, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseY, sa.UPoseY, f32(a))
+}}
+
+var yEval = sa.Op{Name: "Y", Kind: sa.KindReactive, Unit: sa.UPoseY, Off: sa.OffPoseY, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseY, sa.UPoseY, readNumber(a, p))
+}}
+
+// Scale scales the element by v where it paints (Pose),
+// around its origin: s.Scale(0) shows nothing.
+func Scale[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&scaleOp, x)
+	case int:
+		return numConst(&scaleOp, float32(x))
+	case float64:
+		return numConst(&scaleOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&scaleEval, x)
+	}
+	panic("unreachable")
+}
+
+var scaleOp = sa.Op{Name: "Scale", Unit: sa.UPoseScale, Off: sa.OffPoseScale, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseScale, sa.UPoseScale, scaled(f32(a)))
+}}
+
+var scaleEval = sa.Op{Name: "Scale", Kind: sa.KindReactive, Unit: sa.UPoseScale, Off: sa.OffPoseScale, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseScale, sa.UPoseScale, scaled(readNumber(a, p)))
+}}
+
+// ScaleX scales the element horizontally by v more, after
+// Scale.
+func ScaleX[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&scaleXOp, x)
+	case int:
+		return numConst(&scaleXOp, float32(x))
+	case float64:
+		return numConst(&scaleXOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&scaleXEval, x)
+	}
+	panic("unreachable")
+}
+
+var scaleXOp = sa.Op{Name: "ScaleX", Unit: sa.UPoseScaleX, Off: sa.OffPoseScaleX, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseScaleX, sa.UPoseScaleX, scaled(f32(a)))
+}}
+
+var scaleXEval = sa.Op{Name: "ScaleX", Kind: sa.KindReactive, Unit: sa.UPoseScaleX, Off: sa.OffPoseScaleX, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseScaleX, sa.UPoseScaleX, scaled(readNumber(a, p)))
+}}
+
+// ScaleY scales the element vertically by v more, after
+// Scale.
+func ScaleY[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&scaleYOp, x)
+	case int:
+		return numConst(&scaleYOp, float32(x))
+	case float64:
+		return numConst(&scaleYOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&scaleYEval, x)
+	}
+	panic("unreachable")
+}
+
+var scaleYOp = sa.Op{Name: "ScaleY", Unit: sa.UPoseScaleY, Off: sa.OffPoseScaleY, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseScaleY, sa.UPoseScaleY, scaled(f32(a)))
+}}
+
+var scaleYEval = sa.Op{Name: "ScaleY", Kind: sa.KindReactive, Unit: sa.UPoseScaleY, Off: sa.OffPoseScaleY, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseScaleY, sa.UPoseScaleY, scaled(readNumber(a, p)))
+}}
+
+// Rotate turns the element by v degrees, clockwise, around
+// its origin (Pose).
+func Rotate[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&rotateOp, x)
+	case int:
+		return numConst(&rotateOp, float32(x))
+	case float64:
+		return numConst(&rotateOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&rotateEval, x)
+	}
+	panic("unreachable")
+}
+
+var rotateOp = sa.Op{Name: "Rotate", Unit: sa.UPoseRotate, Off: sa.OffPoseRotate, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotate, sa.UPoseRotate, f32(a))
+}}
+
+var rotateEval = sa.Op{Name: "Rotate", Kind: sa.KindReactive, Unit: sa.UPoseRotate, Off: sa.OffPoseRotate, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotate, sa.UPoseRotate, readNumber(a, p))
+}}
+
+// RotateX turns the element in 3D around the horizontal axis
+// through its origin, its top going away for positive degrees, as CSS's
+// rotateX(): see it in Perspective.
+func RotateX[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&rotateXOp, x)
+	case int:
+		return numConst(&rotateXOp, float32(x))
+	case float64:
+		return numConst(&rotateXOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&rotateXEval, x)
+	}
+	panic("unreachable")
+}
+
+var rotateXOp = sa.Op{Name: "RotateX", Unit: sa.UPoseRotateX, Off: sa.OffPoseRotateX, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotateX, sa.UPoseRotateX, f32(a))
+}}
+
+var rotateXEval = sa.Op{Name: "RotateX", Kind: sa.KindReactive, Unit: sa.UPoseRotateX, Off: sa.OffPoseRotateX, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotateX, sa.UPoseRotateX, readNumber(a, p))
+}}
+
+// RotateY turns the element in 3D around the vertical axis
+// through its origin, its right side going away for positive degrees, as
+// CSS's rotateY().
+func RotateY[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&rotateYOp, x)
+	case int:
+		return numConst(&rotateYOp, float32(x))
+	case float64:
+		return numConst(&rotateYOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&rotateYEval, x)
+	}
+	panic("unreachable")
+}
+
+var rotateYOp = sa.Op{Name: "RotateY", Unit: sa.UPoseRotateY, Off: sa.OffPoseRotateY, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotateY, sa.UPoseRotateY, f32(a))
+}}
+
+var rotateYEval = sa.Op{Name: "RotateY", Kind: sa.KindReactive, Unit: sa.UPoseRotateY, Off: sa.OffPoseRotateY, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseRotateY, sa.UPoseRotateY, readNumber(a, p))
+}}
+
+// TranslateZ moves the element v DIPs toward the viewer, as
+// CSS's translateZ().
+func TranslateZ[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&translateZOp, x)
+	case int:
+		return numConst(&translateZOp, float32(x))
+	case float64:
+		return numConst(&translateZOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&translateZEval, x)
+	}
+	panic("unreachable")
+}
+
+var translateZOp = sa.Op{Name: "TranslateZ", Unit: sa.UPoseZ, Off: sa.OffPoseZ, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPoseZ, sa.UPoseZ, f32(a))
+}}
+
+var translateZEval = sa.Op{Name: "TranslateZ", Kind: sa.KindReactive, Unit: sa.UPoseZ, Off: sa.OffPoseZ, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPoseZ, sa.UPoseZ, readNumber(a, p))
+}}
+
+// Perspective sees the element's 3D pose from v DIPs in front of
+// it (800 looks natural for a card turning over), without which a turn
+// only looks narrower. Each element flattens its 3D pose into its
+// parent's plane, as CSS's flat transform-style.
+func Perspective[V NumberValue](v V) Attr {
+	switch x := any(v).(type) {
+	case float32:
+		return numConst(&perspectiveOp, x)
+	case int:
+		return numConst(&perspectiveOp, float32(x))
+	case float64:
+		return numConst(&perspectiveOp, float32(x))
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&perspectiveEval, x)
+	}
+	panic("unreachable")
+}
+
+var perspectiveOp = sa.Op{Name: "Perspective", Unit: sa.UPosePerspective, Off: sa.OffPosePerspective, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, sa.OffPosePerspective, sa.UPosePerspective, f32(a))
+}}
+
+var perspectiveEval = sa.Op{Name: "Perspective", Kind: sa.KindReactive, Unit: sa.UPosePerspective, Off: sa.OffPosePerspective, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	sa.Put(d, sa.OffPosePerspective, sa.UPosePerspective, readNumber(a, p))
+}}
+
+// WavyUnderline underlines the text in a wave, as spell checkers
+// mark a word, over a DottedUnderline.
+func WavyUnderline[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&wavyUnderlineOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&wavyUnderlineEval, x)
+	}
+	panic("unreachable")
+}
+
+var wavyUnderlineOp = sa.Op{Name: "WavyUnderline", Unit: sa.UWavyUnderline, Off: sa.OffWavyUnderline, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putUnderline(d, a != 0, true)
+}}
+
+var wavyUnderlineEval = sa.Op{Name: "WavyUnderline", Kind: sa.KindReactive, Unit: sa.UWavyUnderline, Off: sa.OffWavyUnderline, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putUnderline(d, sa.Read[bool](sa.Src(a), p), true)
+}}
+
+// DottedUnderline underlines the text in dots, over a WavyUnderline.
+func DottedUnderline[V BoolValue](v V) Attr {
+	switch x := any(v).(type) {
+	case bool:
+		return boolConst(&dottedUnderlineOp, x)
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&dottedUnderlineEval, x)
+	}
+	panic("unreachable")
+}
+
+var dottedUnderlineOp = sa.Op{Name: "DottedUnderline", Unit: sa.UDottedUnderline, Off: sa.OffDottedUnderline, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putUnderline(d, a != 0, false)
+}}
+
+var dottedUnderlineEval = sa.Op{Name: "DottedUnderline", Kind: sa.KindReactive, Unit: sa.UDottedUnderline, Off: sa.OffDottedUnderline, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putUnderline(d, sa.Read[bool](sa.Src(a), p), false)
+}}

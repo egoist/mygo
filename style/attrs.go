@@ -49,8 +49,7 @@ type EdgesValue interface {
 
 // The units of the sides of edges, from the top, and of its flags.
 type edgeUnits struct {
-	op                       [3]sa.Op // constant, constant logical, reactive
-	off                      uintptr  // the edges' offset
+	off, flagsOff            uintptr // the edges' offset, and their flags'
 	top, right, bottom, left uint8
 	flags                    uint8
 }
@@ -59,9 +58,15 @@ type edgeUnits struct {
 // Edges, not of a number.
 const edgesSrc = 1 << 9
 
-// edgesAttr returns the attribute of edges set as v and more say, as
-// CSS's padding takes them.
-func edgesAttr[V EdgesValue](u *edgeUnits, v V, more []float32) Attr {
+// The reactive values of edges, as a case lists them.
+//
+//	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
+//		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
+
+// edgesAttr returns the attribute of edges set as v, a constant, and
+// more say, as CSS's padding takes them: of op, or of logical for
+// logical edges.
+func edgesAttr[V EdgesValue](op, logical *sa.Op, v V, more []float32) Attr {
 	var e Edges
 	switch x := any(v).(type) {
 	case int:
@@ -72,27 +77,31 @@ func edgesAttr[V EdgesValue](u *edgeUnits, v V, more []float32) Attr {
 		e = Pad(append([]float32{float32(x)}, more...)...)
 	case Edges:
 		e = x
-		e.set = true
 	default:
-		if len(more) > 0 {
-			panic("style: s." + u.op[0].Name + " given a function, signal or memo and more values")
-		}
-		src, p, _ := numberSource(x)
-		switch x := x.(type) {
-		case func() Edges:
-			src, p = uint64(sa.SrcFunc)|edgesSrc, sa.FuncPtr(x)
-		case *reactive.Signal[Edges]:
-			src, p = uint64(sa.SrcSignal)|edgesSrc, unsafe.Pointer(x)
-		case *reactive.Memo[Edges]:
-			src, p = uint64(sa.SrcMemo)|edgesSrc, unsafe.Pointer(x)
-		}
-		return sa.Make(&u.op[2], src, 0, p)
+		panic("unreachable")
 	}
-	k := 0
 	if e.logical {
-		k = 1
+		op = logical
 	}
-	return sa.Make(&u.op[k], w32(e.Top)|w32(e.Right)<<32, w32(e.Bottom)|w32(e.Left)<<32, nil)
+	return sa.Make(op, w32(e.Top)|w32(e.Right)<<32, w32(e.Bottom)|w32(e.Left)<<32, nil)
+}
+
+// edgesReactive returns the attribute of op, reactive edges, for x, a
+// function, signal or memo of a number or of Edges.
+func edgesReactive(op *sa.Op, x any, more []float32) Attr {
+	if len(more) > 0 {
+		panic("style: s." + op.Name + " given a function, signal or memo and more values")
+	}
+	src, p, _ := numberSource(x)
+	switch x := x.(type) {
+	case func() Edges:
+		src, p = uint64(sa.SrcFunc)|edgesSrc, sa.FuncPtr(x)
+	case *reactive.Signal[Edges]:
+		src, p = uint64(sa.SrcSignal)|edgesSrc, unsafe.Pointer(x)
+	case *reactive.Memo[Edges]:
+		src, p = uint64(sa.SrcMemo)|edgesSrc, unsafe.Pointer(x)
+	}
+	return sa.Make(op, src, 0, p)
 }
 
 // put writes the sides of edges and their flags.
@@ -101,17 +110,17 @@ func (u *edgeUnits) put(d unsafe.Pointer, e Edges) {
 	sa.Put(d, u.off+4, uint(u.right), e.Right)
 	sa.Put(d, u.off+8, uint(u.bottom), e.Bottom)
 	sa.Put(d, u.off+12, uint(u.left), e.Left)
-	sa.Put(d, sa.Units[u.flags].Off, uint(u.flags), [2]bool{true, e.logical})
+	sa.Put(d, u.flagsOff, uint(u.flags), [2]bool{true, e.logical})
 }
 
 // decodeEdges writes constant edges.
-func decodeEdges(u *edgeUnits, d unsafe.Pointer, x *Attr, logical bool) {
+func decodeEdges(u *edgeUnits, d unsafe.Pointer, x Attr, logical bool) {
 	a, b, _ := sa.Words(x)
 	u.put(d, Edges{Top: f32(a), Right: f32(a >> 32), Bottom: f32(b), Left: f32(b >> 32), set: true, logical: logical})
 }
 
 // evalEdges writes reactive edges.
-func evalEdges(u *edgeUnits, d unsafe.Pointer, x *Attr) {
+func evalEdges(u *edgeUnits, d unsafe.Pointer, x Attr) {
 	a, _, p := sa.Words(x)
 	if a&edgesSrc != 0 {
 		e := sa.Read[Edges](sa.Src(a&0xff), p)
@@ -123,28 +132,25 @@ func evalEdges(u *edgeUnits, d unsafe.Pointer, x *Attr) {
 	u.put(d, Edges{Top: v, Right: v, Bottom: v, Left: v, set: true})
 }
 
-func edgeOps(name string, u *edgeUnits) [3]sa.Op {
-	return [3]sa.Op{
-		{Name: name, Unit: u.top, Decode: func(d unsafe.Pointer, x *Attr) { decodeEdges(u, d, x, false) }},
-		{Name: name, Unit: u.top, Decode: func(d unsafe.Pointer, x *Attr) { decodeEdges(u, d, x, true) }},
-		{Name: name, Kind: sa.KindReactive, Unit: u.top, Eval: func(d unsafe.Pointer, x *Attr) { evalEdges(u, d, x) }},
-	}
-}
+var (
+	padding = edgeUnits{off: sa.OffPaddingTop, flagsOff: sa.OffPaddingFlags, top: sa.UPaddingTop, right: sa.UPaddingRight,
+		bottom: sa.UPaddingBottom, left: sa.UPaddingLeft, flags: sa.UPaddingFlags}
+	margin = edgeUnits{off: sa.OffMarginTop, flagsOff: sa.OffMarginFlags, top: sa.UMarginTop, right: sa.UMarginRight,
+		bottom: sa.UMarginBottom, left: sa.UMarginLeft, flags: sa.UMarginFlags}
+	borders = edgeUnits{off: sa.OffBordersTop, flagsOff: sa.OffBordersFlags, top: sa.UBordersTop, right: sa.UBordersRight,
+		bottom: sa.UBordersBottom, left: sa.UBordersLeft, flags: sa.UBordersFlags}
+)
 
-var padding = &edgeUnits{off: sa.OffPaddingTop, top: sa.UPaddingTop, right: sa.UPaddingRight,
-	bottom: sa.UPaddingBottom, left: sa.UPaddingLeft, flags: sa.UPaddingFlags}
-
-var margin = &edgeUnits{off: sa.OffMarginTop, top: sa.UMarginTop, right: sa.UMarginRight,
-	bottom: sa.UMarginBottom, left: sa.UMarginLeft, flags: sa.UMarginFlags}
-
-var borders = &edgeUnits{off: sa.OffBordersTop, top: sa.UBordersTop, right: sa.UBordersRight,
-	bottom: sa.UBordersBottom, left: sa.UBordersLeft, flags: sa.UBordersFlags}
-
-func init() {
-	padding.op = edgeOps("Padding", padding)
-	margin.op = edgeOps("Margin", margin)
-	borders.op = edgeOps("BorderWidth", borders)
-}
+var (
+	paddingOp        = sa.Op{Name: "Padding", Unit: sa.UPaddingTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&padding, d, x, false) }}
+	paddingLogicalOp = sa.Op{Name: "Padding", Unit: sa.UPaddingTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&padding, d, x, true) }}
+	paddingEval      = sa.Op{Name: "Padding", Kind: sa.KindReactive, Unit: sa.UPaddingTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&padding, d, x) }}
+	marginOp         = sa.Op{Name: "Margin", Unit: sa.UMarginTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&margin, d, x, false) }}
+	marginLogicalOp  = sa.Op{Name: "Margin", Unit: sa.UMarginTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&margin, d, x, true) }}
+	marginEval       = sa.Op{Name: "Margin", Kind: sa.KindReactive, Unit: sa.UMarginTop, Eval: func(d unsafe.Pointer, x Attr) { evalEdges(&margin, d, x) }}
+	bordersOp        = sa.Op{Name: "BorderWidth", Unit: sa.UBordersTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&borders, d, x, false) }}
+	bordersLogicalOp = sa.Op{Name: "BorderWidth", Unit: sa.UBordersTop, Decode: func(d unsafe.Pointer, x Attr) { decodeEdges(&borders, d, x, true) }}
+)
 
 // Padding is the room inside the element's edges, around its children,
 // in DIPs, as CSS's padding takes it: one value for all four sides; two
@@ -153,122 +159,92 @@ func init() {
 // Edges too, s.Padding(s.Pad(8, 12, 8, 24).Logical()) for sides that
 // swap right to left, and a function, signal or memo of a number or of
 // Edges. PaddingX, PaddingTop and the others set some sides.
-func Padding[V EdgesValue](v V, more ...float32) Attr { return edgesAttr(padding, v, more) }
+func Padding[V EdgesValue](v V, more ...float32) Attr {
+	switch x := any(v).(type) {
+	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
+		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
+		return edgesReactive(&paddingEval, x, more)
+	}
+	return edgesAttr(&paddingOp, &paddingLogicalOp, v, more)
+}
 
 // Margin is the room outside the element's edges, which its parent keeps
 // around it, as Padding takes it: a side of AutoMargin takes the room
 // left on it, as CSS's margin: auto.
-func Margin[V EdgesValue](v V, more ...float32) Attr { return edgesAttr(margin, v, more) }
+func Margin[V EdgesValue](v V, more ...float32) Attr {
+	switch x := any(v).(type) {
+	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
+		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
+		return edgesReactive(&marginEval, x, more)
+	}
+	return edgesAttr(&marginOp, &marginLogicalOp, v, more)
+}
 
 // A side of edges: the units it writes, and whether it makes the edges
 // logical.
 type sideOp struct {
-	op      [2]sa.Op
-	units   [2]uint8 // the sides it sets, the second 0xff for one
-	offs    [2]uintptr
-	flags   uint8
-	logical bool
+	units    [2]uint8 // the sides it sets, the second 0xff for one
+	offs     [2]uintptr
+	flags    uint8
+	flagsOff uintptr
+	logical  bool
 }
 
-func (s *sideOp) put(d unsafe.Pointer, v float32) {
+// putSide writes v to the sides of s.
+func putSide(d unsafe.Pointer, s *sideOp, v float32) {
 	for i, u := range s.units {
 		if u != 0xff {
 			sa.Put(d, s.offs[i], uint(u), v)
 		}
 	}
 	if s.logical {
-		sa.Put(d, sa.Units[s.flags].Off, uint(s.flags), [2]bool{true, true})
+		sa.Put(d, s.flagsOff, uint(s.flags), [2]bool{true, true})
 	}
-}
-
-func sideAttr[V NumberValue](s *sideOp, v V) Attr { return numAttr(&s.op, v) }
-
-func side(name string, flags uint8, logical bool, units ...uint8) *sideOp {
-	s := &sideOp{flags: flags, logical: logical, units: [2]uint8{0xff, 0xff}}
-	for i, u := range units {
-		s.units[i], s.offs[i] = u, sa.Units[u].Off
-	}
-	s.op = [2]sa.Op{
-		{Name: name, Unit: units[0], Decode: func(d unsafe.Pointer, x *Attr) { a, _, _ := sa.Words(x); s.put(d, f32(a)) }},
-		{Name: name, Kind: sa.KindReactive, Unit: units[0], Eval: func(d unsafe.Pointer, x *Attr) { a, _, p := sa.Words(x); s.put(d, readNumber(a, p)) }},
-	}
-	return s
 }
 
 var (
-	paddingX      = side("PaddingX", sa.UPaddingFlags, false, sa.UPaddingLeft, sa.UPaddingRight)
-	paddingY      = side("PaddingY", sa.UPaddingFlags, false, sa.UPaddingTop, sa.UPaddingBottom)
-	paddingTop    = side("PaddingTop", sa.UPaddingFlags, false, sa.UPaddingTop)
-	paddingRight  = side("PaddingRight", sa.UPaddingFlags, false, sa.UPaddingRight)
-	paddingBottom = side("PaddingBottom", sa.UPaddingFlags, false, sa.UPaddingBottom)
-	paddingLeft   = side("PaddingLeft", sa.UPaddingFlags, false, sa.UPaddingLeft)
-	paddingStart  = side("PaddingStart", sa.UPaddingFlags, true, sa.UPaddingLeft)
-	paddingEnd    = side("PaddingEnd", sa.UPaddingFlags, true, sa.UPaddingRight)
-	marginX       = side("MarginX", sa.UMarginFlags, false, sa.UMarginLeft, sa.UMarginRight)
-	marginY       = side("MarginY", sa.UMarginFlags, false, sa.UMarginTop, sa.UMarginBottom)
-	marginTop     = side("MarginTop", sa.UMarginFlags, false, sa.UMarginTop)
-	marginRight   = side("MarginRight", sa.UMarginFlags, false, sa.UMarginRight)
-	marginBottom  = side("MarginBottom", sa.UMarginFlags, false, sa.UMarginBottom)
-	marginLeft    = side("MarginLeft", sa.UMarginFlags, false, sa.UMarginLeft)
-	marginStart   = side("MarginStart", sa.UMarginFlags, true, sa.UMarginLeft)
-	marginEnd     = side("MarginEnd", sa.UMarginFlags, true, sa.UMarginRight)
+	paddingX = sideOp{units: [2]uint8{sa.UPaddingLeft, sa.UPaddingRight}, offs: [2]uintptr{sa.OffPaddingLeft, sa.OffPaddingRight},
+		flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingY = sideOp{units: [2]uint8{sa.UPaddingTop, sa.UPaddingBottom}, offs: [2]uintptr{sa.OffPaddingTop, sa.OffPaddingBottom},
+		flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingTop    = sideOp{units: [2]uint8{sa.UPaddingTop, 0xff}, offs: [2]uintptr{sa.OffPaddingTop}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingRight  = sideOp{units: [2]uint8{sa.UPaddingRight, 0xff}, offs: [2]uintptr{sa.OffPaddingRight}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingBottom = sideOp{units: [2]uint8{sa.UPaddingBottom, 0xff}, offs: [2]uintptr{sa.OffPaddingBottom}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingLeft   = sideOp{units: [2]uint8{sa.UPaddingLeft, 0xff}, offs: [2]uintptr{sa.OffPaddingLeft}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags}
+	paddingStart  = sideOp{units: [2]uint8{sa.UPaddingLeft, 0xff}, offs: [2]uintptr{sa.OffPaddingLeft}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags, logical: true}
+	paddingEnd    = sideOp{units: [2]uint8{sa.UPaddingRight, 0xff}, offs: [2]uintptr{sa.OffPaddingRight}, flags: sa.UPaddingFlags, flagsOff: sa.OffPaddingFlags, logical: true}
+	marginX       = sideOp{units: [2]uint8{sa.UMarginLeft, sa.UMarginRight}, offs: [2]uintptr{sa.OffMarginLeft, sa.OffMarginRight},
+		flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginY = sideOp{units: [2]uint8{sa.UMarginTop, sa.UMarginBottom}, offs: [2]uintptr{sa.OffMarginTop, sa.OffMarginBottom},
+		flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginTop    = sideOp{units: [2]uint8{sa.UMarginTop, 0xff}, offs: [2]uintptr{sa.OffMarginTop}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginRight  = sideOp{units: [2]uint8{sa.UMarginRight, 0xff}, offs: [2]uintptr{sa.OffMarginRight}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginBottom = sideOp{units: [2]uint8{sa.UMarginBottom, 0xff}, offs: [2]uintptr{sa.OffMarginBottom}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginLeft   = sideOp{units: [2]uint8{sa.UMarginLeft, 0xff}, offs: [2]uintptr{sa.OffMarginLeft}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags}
+	marginStart  = sideOp{units: [2]uint8{sa.UMarginLeft, 0xff}, offs: [2]uintptr{sa.OffMarginLeft}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags, logical: true}
+	marginEnd    = sideOp{units: [2]uint8{sa.UMarginRight, 0xff}, offs: [2]uintptr{sa.OffMarginRight}, flags: sa.UMarginFlags, flagsOff: sa.OffMarginFlags, logical: true}
 )
 
-// PaddingX is the padding on the left and the right, the other sides
-// staying.
-func PaddingX[V NumberValue](v V) Attr { return sideAttr(paddingX, v) }
+// reactiveOf returns the attribute of op, reactive, for x, a function,
+// signal or memo of T.
+func reactiveOf[T any](op *sa.Op, x any) Attr {
+	switch x := x.(type) {
+	case func() T:
+		return sa.Make(op, uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
+	case *reactive.Signal[T]:
+		return sa.Make(op, uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
+	case *reactive.Memo[T]:
+		return sa.Make(op, uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
+	}
+	panic("unreachable")
+}
 
-// PaddingY is the padding on the top and the bottom, the other sides
-// staying.
-func PaddingY[V NumberValue](v V) Attr { return sideAttr(paddingY, v) }
-
-// PaddingTop is the padding on the top, the other sides staying.
-func PaddingTop[V NumberValue](v V) Attr { return sideAttr(paddingTop, v) }
-
-// PaddingRight is the padding on the right, the other sides staying.
-func PaddingRight[V NumberValue](v V) Attr { return sideAttr(paddingRight, v) }
-
-// PaddingBottom is the padding on the bottom, the other sides staying.
-func PaddingBottom[V NumberValue](v V) Attr { return sideAttr(paddingBottom, v) }
-
-// PaddingLeft is the padding on the left, the other sides staying.
-func PaddingLeft[V NumberValue](v V) Attr { return sideAttr(paddingLeft, v) }
-
-// PaddingStart is the padding where lines start, the left, or the right
-// right to left, as CSS's padding-inline-start: it makes the padding's
-// sides logical, its left the start and its right the end.
-func PaddingStart[V NumberValue](v V) Attr { return sideAttr(paddingStart, v) }
-
-// PaddingEnd is the padding where lines end, as PaddingStart.
-func PaddingEnd[V NumberValue](v V) Attr { return sideAttr(paddingEnd, v) }
-
-// MarginX is the margin on the left and the right, the other sides
-// staying: s.MarginX(s.AutoMargin) centers the element across a column.
-func MarginX[V NumberValue](v V) Attr { return sideAttr(marginX, v) }
-
-// MarginY is the margin on the top and the bottom, the other sides
-// staying.
-func MarginY[V NumberValue](v V) Attr { return sideAttr(marginY, v) }
-
-// MarginTop is the margin on the top, the other sides staying.
-func MarginTop[V NumberValue](v V) Attr { return sideAttr(marginTop, v) }
-
-// MarginRight is the margin on the right, the other sides staying.
-func MarginRight[V NumberValue](v V) Attr { return sideAttr(marginRight, v) }
-
-// MarginBottom is the margin on the bottom, the other sides staying.
-func MarginBottom[V NumberValue](v V) Attr { return sideAttr(marginBottom, v) }
-
-// MarginLeft is the margin on the left, the other sides staying: a row's
-// child with s.MarginLeft(s.AutoMargin) goes to its end with those after
-// it.
-func MarginLeft[V NumberValue](v V) Attr { return sideAttr(marginLeft, v) }
-
-// MarginStart is the margin where lines start, as PaddingStart.
-func MarginStart[V NumberValue](v V) Attr { return sideAttr(marginStart, v) }
-
-// MarginEnd is the margin where lines end, as PaddingStart.
-func MarginEnd[V NumberValue](v V) Attr { return sideAttr(marginEnd, v) }
+// reactiveNum returns the attribute of op, reactive, for x, a function,
+// signal or memo of a number.
+func reactiveNum(op *sa.Op, x any) Attr {
+	src, p, _ := numberSource(x)
+	return sa.Make(op, src, 0, p)
+}
 
 // numberSource returns the source of v if it is a function, signal or
 // memo of a number, as a reactive number attribute holds it.
@@ -303,16 +279,16 @@ func constNumber(v any) (float32, bool) {
 	return 0, false
 }
 
-var borderWidthOps = [2]sa.Op{
-	{Name: "BorderWidth", Unit: sa.UBorderWidth, Decode: func(d unsafe.Pointer, x *Attr) {
+var (
+	borderWidthOp = sa.Op{Name: "BorderWidth", Unit: sa.UBorderWidth, Decode: func(d unsafe.Pointer, x Attr) {
 		a, _, _ := sa.Words(x)
 		putBorderWidth(d, f32(a))
-	}},
-	{Name: "BorderWidth", Kind: sa.KindReactive, Unit: sa.UBorderWidth, Eval: func(d unsafe.Pointer, x *Attr) {
+	}}
+	borderWidthEval = sa.Op{Name: "BorderWidth", Kind: sa.KindReactive, Unit: sa.UBorderWidth, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		putBorderWidth(d, readNumber(a, p))
-	}},
-}
+	}}
+)
 
 // putBorderWidth writes the border's width, taking away the sides
 // BorderWidth gave each.
@@ -325,36 +301,44 @@ func putBorderWidth(d unsafe.Pointer, v float32) {
 
 // BorderWidth outlines the element inside its edges, in DIPs, with
 // BorderColor: one width for every side, or one for each, as Padding
-// takes them (a line below a header: s.BorderWidth(0, 0, 1, 0)).
+// takes them (a line below a header: s.BorderWidth(0, 0, 1, 0)). A
+// function, signal or memo gives one width for every side.
 func BorderWidth[V EdgesValue](v V, more ...float32) Attr {
+	switch x := any(v).(type) {
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
+		*reactive.Memo[float32], *reactive.Memo[float64]:
+		if len(more) > 0 {
+			panic("style: s.BorderWidth given a function, signal or memo and more values")
+		}
+		return reactiveNum(&borderWidthEval, x)
+	case func() Edges, *reactive.Signal[Edges], *reactive.Memo[Edges]:
+		panic("style: s.BorderWidth given a function, signal or memo of Edges; give one of a number")
+	}
 	if len(more) == 0 {
 		if w, ok := constNumber(any(v)); ok {
-			return sa.Make(&borderWidthOps[0], w32(w), 0, nil)
-		}
-		if src, p, ok := numberSource(any(v)); ok {
-			return sa.Make(&borderWidthOps[1], src, 0, p)
+			return sa.Make(&borderWidthOp, w32(w), 0, nil)
 		}
 	}
-	return edgesAttr(borders, v, more)
+	return edgesAttr(&bordersOp, &bordersLogicalOp, v, more)
 }
 
-var radiusOps = [3]sa.Op{
-	{Name: "Radius", Unit: sa.URadius, Decode: func(d unsafe.Pointer, x *Attr) {
+var (
+	radiusOp = sa.Op{Name: "Radius", Unit: sa.URadius, Decode: func(d unsafe.Pointer, x Attr) {
 		a, _, _ := sa.Words(x)
 		sa.Put(d, sa.OffRadius, sa.URadius, f32(a))
 		sa.Clear(d, sa.UCorners)
-	}},
-	{Name: "Radius", Kind: sa.KindReactive, Unit: sa.URadius, Eval: func(d unsafe.Pointer, x *Attr) {
+	}}
+	radiusEval = sa.Op{Name: "Radius", Kind: sa.KindReactive, Unit: sa.URadius, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		sa.Put(d, sa.OffRadius, sa.URadius, readNumber(a, p))
 		sa.Clear(d, sa.UCorners)
-	}},
-	{Name: "Radius", Unit: sa.UCorners, Decode: func(d unsafe.Pointer, x *Attr) {
+	}}
+	cornersOp = sa.Op{Name: "Radius", Unit: sa.UCorners, Decode: func(d unsafe.Pointer, x Attr) {
 		a, b, _ := sa.Words(x)
 		sa.Put(d, sa.OffCorners, sa.UCorners, Round(f32(a), f32(a>>32), f32(b), f32(b>>32)))
 		sa.Clear(d, sa.URadius)
-	}},
-}
+	}}
+)
 
 // CornersValue is what Radius takes: a radius, or a function, signal or
 // memo of one.
@@ -369,19 +353,20 @@ type CornersValue interface {
 // and bottom left, then the bottom right; or the top left, top right,
 // bottom right and bottom left (s.Radius(12, 12, 0, 0): a sheet's top).
 func Radius[V CornersValue](v V, more ...float32) Attr {
-	r, ok := constNumber(any(v))
-	if !ok {
+	switch x := any(v).(type) {
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
+		*reactive.Memo[float32], *reactive.Memo[float64]:
 		if len(more) > 0 {
 			panic("style: s.Radius given a function, signal or memo and more radii")
 		}
-		src, p, _ := numberSource(any(v))
-		return sa.Make(&radiusOps[1], src, 0, p)
+		return reactiveNum(&radiusEval, x)
 	}
+	r, _ := constNumber(any(v))
 	if len(more) == 0 {
-		return sa.Make(&radiusOps[0], w32(r), 0, nil)
+		return sa.Make(&radiusOp, w32(r), 0, nil)
 	}
 	c := Round(append([]float32{r}, more...)...)
-	return sa.Make(&radiusOps[2], w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil)
+	return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil)
 }
 
 // ShadowValue is what Shadow takes: a shadow, or a function, signal or
@@ -396,19 +381,19 @@ type shadowList struct {
 	rest  *[]BoxShadow
 }
 
-var shadowOps = [2]sa.Op{
-	{Name: "Shadow", Unit: sa.UShadow, Decode: func(d unsafe.Pointer, x *Attr) {
+var (
+	shadowOp = sa.Op{Name: "Shadow", Unit: sa.UShadow, Decode: func(d unsafe.Pointer, x Attr) {
 		_, _, p := sa.Words(x)
 		l := (*shadowList)(p)
 		sa.Put(d, sa.OffShadow, sa.UShadow, l.first)
 		sa.Put(d, sa.OffShadows, sa.UShadows, l.rest)
-	}},
-	{Name: "Shadow", Kind: sa.KindReactive, Unit: sa.UShadow, Eval: func(d unsafe.Pointer, x *Attr) {
+	}}
+	shadowEval = sa.Op{Name: "Shadow", Kind: sa.KindReactive, Unit: sa.UShadow, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		sa.Put(d, sa.OffShadow, sa.UShadow, sa.Read[BoxShadow](sa.Src(a), p))
 		sa.Clear(d, sa.UShadows)
-	}},
-}
+	}}
+)
 
 // Shadow is the shadows the element casts, painted in order, each over
 // those before it, outer ones under the background and inset ones over
@@ -429,34 +414,12 @@ func Shadow[V ShadowValue](v V, more ...BoxShadow) Attr {
 			rest := append([]BoxShadow(nil), more...)
 			l.rest = &rest
 		}
-		return sa.Make(&shadowOps[0], 0, 0, unsafe.Pointer(l))
-	case func() BoxShadow:
-		return sa.Make(&shadowOps[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[BoxShadow]:
-		return sa.Make(&shadowOps[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[BoxShadow]:
-		return sa.Make(&shadowOps[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
+		return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(l))
+	case func() BoxShadow, *reactive.Signal[BoxShadow], *reactive.Memo[BoxShadow]:
+		return reactiveOf[BoxShadow](&shadowEval, x)
 	}
 	panic("unreachable")
 }
-
-var opacityOps = [2]sa.Op{
-	{Name: "Opacity", Unit: sa.UOpacity, Decode: func(d unsafe.Pointer, x *Attr) {
-		a, _, _ := sa.Words(x)
-		sa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(f32(a)))
-	}},
-	{Name: "Opacity", Kind: sa.KindReactive, Unit: sa.UOpacity, Eval: func(d unsafe.Pointer, x *Attr) {
-		a, _, p := sa.Words(x)
-		sa.Put(d, sa.OffOpacity, sa.UOpacity, Frac(readNumber(a, p)))
-	}},
-}
-
-// Opacity fades the element and what is inside it as one group, from 0
-// (not shown) to 1 (opaque, the default), as CSS's opacity does: what
-// overlaps inside it, children or its own background, renders into a
-// layer drawn at the opacity, rather than each faded through the others.
-// An animated value fades it at paint, with no binding: ui.LiveOpacity.
-func Opacity[V NumberValue](v V) Attr { return numAttr(&opacityOps, v) }
 
 // TransformValue is what Pose takes: a transform, or a function, signal
 // or memo of one.
@@ -479,17 +442,17 @@ func putPose(d unsafe.Pointer, t *Transform) {
 	}
 }
 
-var poseOps = [2]sa.Op{
-	{Name: "Pose", Unit: sa.UPoseX, Decode: func(d unsafe.Pointer, x *Attr) {
+var (
+	poseOp = sa.Op{Name: "Pose", Unit: sa.UPoseX, Decode: func(d unsafe.Pointer, x Attr) {
 		_, _, p := sa.Words(x)
 		putPose(d, (*Transform)(p))
-	}},
-	{Name: "Pose", Kind: sa.KindReactive, Unit: sa.UPoseX, Eval: func(d unsafe.Pointer, x *Attr) {
+	}}
+	poseEval = sa.Op{Name: "Pose", Kind: sa.KindReactive, Unit: sa.UPoseX, Eval: func(d unsafe.Pointer, x Attr) {
 		a, _, p := sa.Words(x)
 		t := sa.Read[Transform](sa.Src(a), p)
 		putPose(d, &t)
-	}},
-}
+	}}
+)
 
 // Pose moves, scales and turns the element and what is inside it where
 // it paints, after layout, and where the pointer finds it: every part of
@@ -505,32 +468,12 @@ var poseOps = [2]sa.Op{
 func Pose[V TransformValue](v V) Attr {
 	switch x := any(v).(type) {
 	case Transform:
-		return sa.Make(&poseOps[0], 0, 0, unsafe.Pointer(&x))
-	case func() Transform:
-		return sa.Make(&poseOps[1], uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
-	case *reactive.Signal[Transform]:
-		return sa.Make(&poseOps[1], uint64(sa.SrcSignal), 0, unsafe.Pointer(x))
-	case *reactive.Memo[Transform]:
-		return sa.Make(&poseOps[1], uint64(sa.SrcMemo), 0, unsafe.Pointer(x))
+		return sa.Make(&poseOp, 0, 0, unsafe.Pointer(&x))
+	case func() Transform, *reactive.Signal[Transform], *reactive.Memo[Transform]:
+		return reactiveOf[Transform](&poseEval, x)
 	}
 	panic("unreachable")
 }
-
-// A part of a pose of one number.
-func posePart(name string, off uintptr, u uint, conv func(float32) float32) [2]sa.Op {
-	return [2]sa.Op{
-		{Name: name, Unit: uint8(u), Decode: func(d unsafe.Pointer, x *Attr) {
-			a, _, _ := sa.Words(x)
-			sa.Put(d, off, u, conv(f32(a)))
-		}},
-		{Name: name, Kind: sa.KindReactive, Unit: uint8(u), Eval: func(d unsafe.Pointer, x *Attr) {
-			a, _, p := sa.Words(x)
-			sa.Put(d, off, u, conv(readNumber(a, p)))
-		}},
-	}
-}
-
-func same(v float32) float32 { return v }
 
 // scaled is a scale as a Transform holds it, where 0 keeps the size: the
 // least scale for 0, which shows nothing.
@@ -541,81 +484,28 @@ func scaled(v float32) float32 {
 	return v
 }
 
-var (
-	xOps           = posePart("X", sa.OffPoseX, sa.UPoseX, same)
-	yOps           = posePart("Y", sa.OffPoseY, sa.UPoseY, same)
-	scaleOps       = posePart("Scale", sa.OffPoseScale, sa.UPoseScale, scaled)
-	scaleXOps      = posePart("ScaleX", sa.OffPoseScaleX, sa.UPoseScaleX, scaled)
-	scaleYOps      = posePart("ScaleY", sa.OffPoseScaleY, sa.UPoseScaleY, scaled)
-	rotateOps      = posePart("Rotate", sa.OffPoseRotate, sa.UPoseRotate, same)
-	rotateXOps     = posePart("RotateX", sa.OffPoseRotateX, sa.UPoseRotateX, same)
-	rotateYOps     = posePart("RotateY", sa.OffPoseRotateY, sa.UPoseRotateY, same)
-	translateZOps  = posePart("TranslateZ", sa.OffPoseZ, sa.UPoseZ, same)
-	perspectiveOps = posePart("Perspective", sa.OffPosePerspective, sa.UPosePerspective, same)
-)
-
-// X moves the element v DIPs right where it paints (Pose), the pose's
-// other parts staying.
-func X[V NumberValue](v V) Attr { return numAttr(&xOps, v) }
-
-// Y moves the element v DIPs down where it paints (Pose), the pose's
-// other parts staying: s.Enter(s.Opacity(0), s.Y(12)) comes up from
-// below.
-func Y[V NumberValue](v V) Attr { return numAttr(&yOps, v) }
-
-// Scale scales the element by v where it paints (Pose), around its
-// origin: s.Scale(0) shows nothing.
-func Scale[V NumberValue](v V) Attr { return numAttr(&scaleOps, v) }
-
-// ScaleX scales the element horizontally by v more, after Scale.
-func ScaleX[V NumberValue](v V) Attr { return numAttr(&scaleXOps, v) }
-
-// ScaleY scales the element vertically by v more, after Scale.
-func ScaleY[V NumberValue](v V) Attr { return numAttr(&scaleYOps, v) }
-
-// Rotate turns the element by v degrees, clockwise, around its origin
-// (Pose).
-func Rotate[V NumberValue](v V) Attr { return numAttr(&rotateOps, v) }
-
-// RotateX turns the element in 3D around the horizontal axis through its
-// origin, its top going away for positive degrees, as CSS's rotateX():
-// see it in Perspective.
-func RotateX[V NumberValue](v V) Attr { return numAttr(&rotateXOps, v) }
-
-// RotateY turns the element in 3D around the vertical axis through its
-// origin, its right side going away for positive degrees, as CSS's
-// rotateY().
-func RotateY[V NumberValue](v V) Attr { return numAttr(&rotateYOps, v) }
-
-// TranslateZ moves the element v DIPs toward the viewer, as CSS's
-// translateZ().
-func TranslateZ[V NumberValue](v V) Attr { return numAttr(&translateZOps, v) }
-
-// Perspective sees the element's 3D pose from v DIPs in front of it (800
-// looks natural for a card turning over), without which a turn only
-// looks narrower. Each element flattens its 3D pose into its parent's
-// plane, as CSS's flat transform-style.
-func Perspective[V NumberValue](v V) Attr { return numAttr(&perspectiveOps, v) }
-
-// Two parts of a pose, set by a constant.
-func posePair(name string, offX, offY uintptr, ux, uy uint, frac bool) sa.Op {
-	return sa.Op{Name: name, Unit: uint8(ux), Decode: func(d unsafe.Pointer, x *Attr) {
-		a, _, _ := sa.Words(x)
-		if frac {
-			sa.Put(d, offX, ux, Frac(f32(a)))
-			sa.Put(d, offY, uy, Frac(f32(a>>32)))
-			return
-		}
-		sa.Put(d, offX, ux, f32(a))
-		sa.Put(d, offY, uy, f32(a>>32))
-	}}
+// putPair writes two parts of a pose from the words of a constant.
+func putPair(d unsafe.Pointer, x Attr, offX, offY uintptr, ux, uy uint) {
+	a, _, _ := sa.Words(x)
+	sa.Put(d, offX, ux, f32(a))
+	sa.Put(d, offY, uy, f32(a>>32))
 }
 
 var (
-	translateOp        = posePair("Translate", sa.OffPoseX, sa.OffPoseY, sa.UPoseX, sa.UPoseY, false)
-	translatePercentOp = posePair("TranslatePercent", sa.OffPoseXPercent, sa.OffPoseYPercent, sa.UPoseXPercent, sa.UPoseYPercent, false)
-	skewOp             = posePair("Skew", sa.OffPoseSkewX, sa.OffPoseSkewY, sa.UPoseSkewX, sa.UPoseSkewY, false)
-	originOp           = posePair("Origin", sa.OffPoseOriginX, sa.OffPoseOriginY, sa.UPoseOriginX, sa.UPoseOriginY, true)
+	translateOp = sa.Op{Name: "Translate", Unit: sa.UPoseX, Decode: func(d unsafe.Pointer, x Attr) {
+		putPair(d, x, sa.OffPoseX, sa.OffPoseY, sa.UPoseX, sa.UPoseY)
+	}}
+	translatePercentOp = sa.Op{Name: "TranslatePercent", Unit: sa.UPoseXPercent, Decode: func(d unsafe.Pointer, x Attr) {
+		putPair(d, x, sa.OffPoseXPercent, sa.OffPoseYPercent, sa.UPoseXPercent, sa.UPoseYPercent)
+	}}
+	skewOp = sa.Op{Name: "Skew", Unit: sa.UPoseSkewX, Decode: func(d unsafe.Pointer, x Attr) {
+		putPair(d, x, sa.OffPoseSkewX, sa.OffPoseSkewY, sa.UPoseSkewX, sa.UPoseSkewY)
+	}}
+	originOp = sa.Op{Name: "Origin", Unit: sa.UPoseOriginX, Decode: func(d unsafe.Pointer, x Attr) {
+		a, _, _ := sa.Words(x)
+		sa.Put(d, sa.OffPoseOriginX, sa.UPoseOriginX, Frac(f32(a)))
+		sa.Put(d, sa.OffPoseOriginY, sa.UPoseOriginY, Frac(f32(a>>32)))
+	}}
 )
 
 // Translate moves the element x DIPs right and y down where it paints
@@ -639,7 +529,7 @@ func Skew(x, y float32) Attr { return sa.Make(&skewOp, w32(x)|w32(y)<<32, 0, nil
 // by default), as CSS's transform-origin.
 func Origin(x, y float32) Attr { return sa.Make(&originOp, w32(x)|w32(y)<<32, 0, nil) }
 
-var attachOp = sa.Op{Name: "Attach", Unit: sa.UAttach, Decode: func(d unsafe.Pointer, x *Attr) {
+var attachOp = sa.Op{Name: "Attach", Unit: sa.UAttach, Decode: func(d unsafe.Pointer, x Attr) {
 	a, _, _ := sa.Words(x)
 	sa.Put(d, sa.OffAttach, sa.UAttach, Attachment(a))
 }}
@@ -664,29 +554,3 @@ func putUnderline(d unsafe.Pointer, on, wavy bool) {
 		sa.Clear(d, other)
 	}
 }
-
-func wavyDottedOps(name string, wavy bool) [2]sa.Op {
-	u := uint8(sa.UWavyUnderline)
-	if !wavy {
-		u = sa.UDottedUnderline
-	}
-	return [2]sa.Op{
-		{Name: name, Unit: u, Decode: func(d unsafe.Pointer, x *Attr) { a, _, _ := sa.Words(x); putUnderline(d, a != 0, wavy) }},
-		{Name: name, Kind: sa.KindReactive, Unit: u, Eval: func(d unsafe.Pointer, x *Attr) {
-			a, _, p := sa.Words(x)
-			putUnderline(d, sa.Read[bool](sa.Src(a), p), wavy)
-		}},
-	}
-}
-
-var (
-	wavyOps   = wavyDottedOps("WavyUnderline", true)
-	dottedOps = wavyDottedOps("DottedUnderline", false)
-)
-
-// WavyUnderline underlines the text in a wave, as spell checkers mark a
-// word, over a DottedUnderline.
-func WavyUnderline[V BoolValue](v V) Attr { return boolAttr(&wavyOps, v) }
-
-// DottedUnderline underlines the text in dots, over a WavyUnderline.
-func DottedUnderline[V BoolValue](v V) Attr { return boolAttr(&dottedOps, v) }

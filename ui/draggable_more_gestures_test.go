@@ -42,7 +42,7 @@ func TestDraggableFollowsThePointer(t *testing.T) {
 			Box().Label("card").Style(style.Width(50), style.Height(50)).
 				OnClick(func() { clicks++ }).
 				Draggable(offset, DraggableOptions{Dragging: dragging})
-			Text("").Style(style.Dynamic(func() style.Attr { seen = offset.Get(); return cstyle{} }))
+			Text("").Style(style.Dynamic(func() style.Attr { seen = offset.Get(); return style.Attr{} }))
 		})
 	}, 400, 200)
 	tt.PressButton(Point{25, 25}, 0, 1)
@@ -248,10 +248,10 @@ func TestDraggableWithAPose(t *testing.T) {
 	dragging := NewSignal(false)
 	tt := NewTester(func() {
 		Box().Style(style.Width(400), style.Height(200)).Children(func() {
-			Box().Label("card").Style(style.Dynamic(func() cstyle {
+			Box().Label("card").Style(style.Dynamic(func() style.Attr {
 				st := style.Of(style.Width(40), style.Height(40))
 				if dragging.Get() {
-					st.Pose = style.Transform{Scale: 2}
+					st = style.Of(st, style.Scale(2))
 				}
 				return st
 			})).Draggable(offset, DraggableOptions{Dragging: dragging})

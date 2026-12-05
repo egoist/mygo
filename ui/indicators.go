@@ -11,7 +11,7 @@ import (
 
 // indicatorLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type indicatorLooks struct{ crumbsStyle, crumbStyle, crumbLastStyle, stepperStyle, stepperArrow, meterStyle, ratingStyle cstyle }
+type indicatorLooks struct{ crumbsStyle, crumbStyle, crumbLastStyle, stepperStyle, stepperArrow, meterStyle, ratingStyle style.Attr }
 
 var indicatorLooksMade *indicatorLooks
 

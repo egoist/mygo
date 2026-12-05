@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // A Style function reading Focused or FocusWithin follows the focus as it
@@ -23,13 +23,13 @@ func TestFocusedIsASignal(t *testing.T) {
 					}
 				})
 			})
-			field.Style(s.Dynamic(func() s.Attr {
+			field.Style(style.Dynamic(func() style.Attr {
 				focused = in.Focused()
-				return cstyle{}
+				return style.Attr{}
 			}))
-			field.Style(s.Dynamic(func() s.Attr {
+			field.Style(style.Dynamic(func() style.Attr {
 				within = field.FocusWithin()
-				return cstyle{}
+				return style.Attr{}
 			}))
 			Button("other").Label("other")
 		})

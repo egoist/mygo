@@ -22,7 +22,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	input := TextInput(query)
 	ed := input.ed
 	ed.search = true
-	input.baseStyle(inputStyle, style.Padding(6, 26, 6, 28))
+	input.baseStyle(inputStyle.get(), style.Padding(6, 26, 6, 28))
 	input.Placeholder(l10n.Search())
 	clear := func() {
 		ed.replaceAll("")
@@ -210,14 +210,14 @@ func (t *TokenFieldElement) Query(q *Signal[string]) *TokenFieldElement {
 }
 
 // tokenLooks are the looks of token fields.
-type tokenLooks struct{ field, chip, remove, input cstyle }
+type tokenLooks struct{ field, chip, remove, input style.Attr }
 
 var tokenLooksMade *tokenLooks
 
 func tokenLooksOf() *tokenLooks {
 	return looks(&tokenLooksMade, func() *tokenLooks {
 		return &tokenLooks{
-			field: style.Of(inputStyle,
+			field: style.Of(inputStyle.get(),
 				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Wrap(true), style.Padding(3, 4), style.Cursor(style.CursorText)),
 			chip: style.Of(
 				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(1, 4, 1, 8), style.NoShrink(true),

@@ -10,7 +10,7 @@ import (
 
 // toolbarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more cstyle }
+type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more style.Attr }
 
 var toolbarLooksMade *toolbarLooks
 
@@ -62,26 +62,26 @@ func Toolbar(fn func()) Element {
 	tb := &toolbar{e: e, id: id}
 	el.Children(func() {
 		fn()
-		tb.more = Button("»").Label(l10n.More()).baseStyle(buttonStyle, l.more).Menu(tb.menu)
+		tb.more = Button("»").Label(l10n.More()).baseStyle(buttonStyle.get(), l.more).Menu(tb.menu)
 		e.n(tb.more.id).flags |= flagHidden
 	})
 	e.x(id).widget = tb
 	// The buttons fn made lose their face, but for those the app styled.
 	var split uint32
 	if splitLooksMade != nil {
-		split = e.styles.intern(splitLooksMade.group)
+		split = e.styles.styleID(splitLooksMade.group)
 	}
 	e.eachShown(id, func(n nodeID) {
 		nd := e.n(n)
-		var flat cstyle
+		var flat style.Attr
 		switch x := e.ext[n]; {
 		case split != 0 && nd.base == split:
-			flat = style.Of(e.styles.get(nd.base), l.splitFlat)
+			flat = l.splitFlat
 			// Its segments, a shade darker under the pointer.
 			for s := nd.first; s != 0; s = e.n(s).next {
 				if sx := e.ext[s]; sx != nil && sx.role == RoleButton {
 					sn := e.n(s)
-					seg := e.styles.intern(style.Of(e.styles.get(sn.base), l.splitSegment))
+					seg := e.styles.with(sn.base, l.splitSegment)
 					if sn.style == sn.base {
 						e.setStyle(s, seg)
 					}
@@ -91,9 +91,9 @@ func Toolbar(fn func()) Element {
 		case x == nil || x.role != RoleButton && x.role != RoleMenuButton || e.styles.get(nd.base).Background != style.Palette.Surface:
 			return
 		default:
-			flat = style.Of(e.styles.get(nd.base), l.toolbarFlat)
+			flat = l.toolbarFlat
 		}
-		f := e.styles.intern(flat)
+		f := e.styles.with(nd.base, flat)
 		if nd.style == nd.base {
 			e.setStyle(n, f)
 		}

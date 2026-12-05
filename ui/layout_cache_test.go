@@ -35,51 +35,51 @@ var lcTexts = []string{"", "7", "Hello", "a line of text that wraps in a narrow 
 
 // lcStyles are the styles of the random trees' elements, each a list of
 // choices, the first of which sets nothing.
-var lcStyles = [][]func(s *cstyle){
-	{nil, func(s *cstyle) { s.Direction = sty.Horizontal }, func(s *cstyle) { s.Columns = sty.Repeat(2, sty.Fr(1)) },
-		func(s *cstyle) { s.Direction, s.Wrap = sty.Horizontal, true }, func(s *cstyle) { s.Reverse = true },
-		func(s *cstyle) { s.Direction, s.WrapReverse = sty.Horizontal, true },
-		func(s *cstyle) { s.Columns = sty.Tracks(sty.Fixed(40), sty.Fr(1), sty.Fr(2)) }},
-	{nil, func(s *cstyle) { s.Padding = sty.Pad(4) }, func(s *cstyle) { s.Padding = sty.Pad(2, 8, 0, 3) },
-		func(s *cstyle) { s.Padding = sty.Pad(0, 0, 0, 9).Logical() }},
-	{nil, func(s *cstyle) { s.Margin = sty.Pad(5) }, func(s *cstyle) { s.Margin = sty.Pad(0, sty.AutoMargin) },
-		func(s *cstyle) { s.Margin = sty.Pad(0, 0, 0, 7).Logical() }, func(s *cstyle) { s.Margin = sty.Pad(sty.AutoMargin, 3) }},
-	{nil, func(s *cstyle) { s.Gap = 6 }, func(s *cstyle) { s.GapX, s.GapY = 3, 11 }},
-	{nil, func(s *cstyle) { s.Width = 50 }, func(s *cstyle) { s.Width = 130 }, func(s *cstyle) { s.Width = sty.Percent(40) },
-		func(s *cstyle) { s.Width = sty.Fill }},
-	{nil, func(s *cstyle) { s.Height = 30 }, func(s *cstyle) { s.Height = 90 }, func(s *cstyle) { s.Height = sty.Percent(50) },
-		func(s *cstyle) { s.Height = sty.Fill }},
-	{nil, func(s *cstyle) { s.MinWidth = 60 }, func(s *cstyle) { s.MaxWidth = 80 }, func(s *cstyle) { s.MinHeight = 20 },
-		func(s *cstyle) { s.MaxHeight = 40 }, func(s *cstyle) { s.MaxWidth = sty.Percent(50) }, func(s *cstyle) { s.MinWidth = sty.Px(0) }},
-	{nil, func(s *cstyle) { s.Grow = 1 }, func(s *cstyle) { s.Grow = 2 }},
-	{nil, func(s *cstyle) { s.NoShrink = true }},
-	{nil, func(s *cstyle) { s.Justify = sty.Center }, func(s *cstyle) { s.Justify = sty.End }, func(s *cstyle) { s.Justify = sty.SpaceBetween },
-		func(s *cstyle) { s.Justify = sty.SpaceEvenly }},
-	{nil, func(s *cstyle) { s.Align = sty.Center }, func(s *cstyle) { s.Align = sty.End }, func(s *cstyle) { s.Align = sty.Start },
-		func(s *cstyle) { s.Align = sty.Baseline }, func(s *cstyle) { s.Align = sty.Stretch }},
-	{nil, func(s *cstyle) { s.AlignSelf = sty.Center }, func(s *cstyle) { s.AlignSelf = sty.End }, func(s *cstyle) { s.AlignSelf = sty.Baseline },
-		func(s *cstyle) { s.JustifySelf = sty.End }},
-	{nil, func(s *cstyle) { s.Position, s.Top, s.Left = sty.Absolute, sty.Px(4), sty.Px(6) },
-		func(s *cstyle) { s.Position, s.Right, s.Bottom = sty.Absolute, sty.Px(3), sty.Px(9) },
-		func(s *cstyle) { s.Position, s.Left, s.Right = sty.Absolute, sty.Percent(10), sty.Percent(20) },
-		func(s *cstyle) { s.Position, s.Start, s.Top, s.Bottom = sty.Absolute, 5, sty.Px(0), sty.Px(0) },
-		func(s *cstyle) { s.Attach = sty.Attach(sty.AnchorBottomEnd, sty.AnchorCenter) }},
-	{nil, func(s *cstyle) { s.Overflow = sty.Scroll }, func(s *cstyle) { s.Overflow = sty.ScrollX }, func(s *cstyle) { s.Overflow = sty.Clip }},
-	{nil, func(s *cstyle) { s.AspectRatio = 1.5 }},
-	{nil, func(s *cstyle) { s.FontSize = 18 }, func(s *cstyle) { s.FontWeight = sty.Bold }, func(s *cstyle) { s.FontSize, s.LineHeight = 11, 1.6 },
-		func(s *cstyle) { s.LetterSpacing = 1 }, func(s *cstyle) { s.TextAlign = sty.Center }, func(s *cstyle) { s.FixedLineHeight = 24 },
-		func(s *cstyle) { s.Italic = true }},
+var lcStyles = [][]sty.Attr{
+	{sty.Attr{}, sty.Direction(sty.Horizontal), sty.Columns(sty.Repeat(2, sty.Fr(1))),
+		sty.Of(sty.Direction(sty.Horizontal), sty.Wrap(true)), sty.Reverse(true),
+		sty.Of(sty.Direction(sty.Horizontal), sty.WrapReverse(true)),
+		sty.Columns(sty.Tracks(sty.Fixed(40), sty.Fr(1), sty.Fr(2)))},
+	{sty.Attr{}, sty.Padding(4), sty.Padding(2, 8, 0, 3),
+		sty.Padding(sty.Pad(0, 0, 0, 9).Logical())},
+	{sty.Attr{}, sty.Margin(5), sty.Margin(0, sty.AutoMargin),
+		sty.Margin(sty.Pad(0, 0, 0, 7).Logical()), sty.Margin(sty.AutoMargin, 3)},
+	{sty.Attr{}, sty.Gap(6), sty.Of(sty.GapX(3), sty.GapY(11))},
+	{sty.Attr{}, sty.Width(50), sty.Width(130), sty.Width(sty.Percent(40)),
+		sty.Width(sty.Fill)},
+	{sty.Attr{}, sty.Height(30), sty.Height(90), sty.Height(sty.Percent(50)),
+		sty.Height(sty.Fill)},
+	{sty.Attr{}, sty.MinWidth(60), sty.MaxWidth(80), sty.MinHeight(20),
+		sty.MaxHeight(40), sty.MaxWidth(sty.Percent(50)), sty.MinWidth(0)},
+	{sty.Attr{}, sty.Grow(1), sty.Grow(2)},
+	{sty.Attr{}, sty.NoShrink(true)},
+	{sty.Attr{}, sty.Justify(sty.Center), sty.Justify(sty.End), sty.Justify(sty.SpaceBetween),
+		sty.Justify(sty.SpaceEvenly)},
+	{sty.Attr{}, sty.Align(sty.Center), sty.Align(sty.End), sty.Align(sty.Start),
+		sty.Align(sty.Baseline), sty.Align(sty.Stretch)},
+	{sty.Attr{}, sty.AlignSelf(sty.Center), sty.AlignSelf(sty.End), sty.AlignSelf(sty.Baseline),
+		sty.JustifySelf(sty.End)},
+	{sty.Attr{}, sty.Of(sty.Position(sty.Absolute), sty.Top(4), sty.Left(6)),
+		sty.Of(sty.Position(sty.Absolute), sty.Right(3), sty.Bottom(9)),
+		sty.Of(sty.Position(sty.Absolute), sty.Left(sty.Percent(10)), sty.Right(sty.Percent(20))),
+		sty.Of(sty.Position(sty.Absolute), sty.InsetStart(5), sty.Top(0), sty.Bottom(0)),
+		sty.Attach(sty.AnchorBottomEnd, sty.AnchorCenter)},
+	{sty.Attr{}, sty.Overflow(sty.Scroll), sty.Overflow(sty.ScrollX), sty.Overflow(sty.Clip)},
+	{sty.Attr{}, sty.AspectRatio(1.5)},
+	{sty.Attr{}, sty.FontSize(18), sty.FontWeight(sty.Bold), sty.Of(sty.FontSize(11), sty.LineHeight(1.6)),
+		sty.LetterSpacing(1), sty.TextAlign(sty.Center), sty.FixedLineHeight(24),
+		sty.Italic(true)},
 	// What does not lay out.
-	{nil, func(s *cstyle) { s.Pose = sty.Transform{X: 5, Y: 7} }, func(s *cstyle) { s.Background = sty.RGB(200, 0, 0) },
-		func(s *cstyle) { s.TextColor = sty.RGB(0, 0, 200) }, func(s *cstyle) { s.Opacity = sty.Frac(0.5) },
-		func(s *cstyle) { s.Radius = 4 }, func(s *cstyle) { s.Underline = true }},
-	{nil, func(s *cstyle) { s.MaxLines = 1 }, func(s *cstyle) { s.NoWrap = true }, func(s *cstyle) { s.MaxLines, s.Ellipsis = 2, "~" },
-		func(s *cstyle) { s.Balance = true }},
-	{nil, func(s *cstyle) { s.ColumnSpan = 2 }, func(s *cstyle) { s.ColumnStart = 2 }, func(s *cstyle) { s.RowStart, s.RowSpan = 2, 2 }},
-	{nil, func(s *cstyle) { s.BorderWidth = 3 }, func(s *cstyle) { s.Borders = sty.Pad(1, 0, 6, 2) }},
-	{nil, func(s *cstyle) { s.Top = sty.Px(5) }, func(s *cstyle) { s.Left = sty.Px(-3) }, func(s *cstyle) { s.End = 4 },
-		func(s *cstyle) { s.Position, s.Top = sty.Sticky, sty.Px(5) }},
-	{nil, func(s *cstyle) { s.Invisible = true }, func(s *cstyle) { s.Collapse = true }},
+	{sty.Attr{}, sty.Translate(5, 7), sty.Background(sty.RGB(200, 0, 0)),
+		sty.TextColor(sty.RGB(0, 0, 200)), sty.Opacity(0.5),
+		sty.Radius(4), sty.Underline(true)},
+	{sty.Attr{}, sty.MaxLines(1), sty.NoWrap(true), sty.Of(sty.MaxLines(2), sty.Ellipsis("~")),
+		sty.Balance(true)},
+	{sty.Attr{}, sty.ColumnSpan(2), sty.ColumnStart(2), sty.Of(sty.RowStart(2), sty.RowSpan(2))},
+	{sty.Attr{}, sty.BorderWidth(3), sty.BorderWidth(1, 0, 6, 2)},
+	{sty.Attr{}, sty.Top(5), sty.Left(-3), sty.InsetEnd(4),
+		sty.Of(sty.Position(sty.Sticky), sty.Top(5))},
+	{sty.Attr{}, sty.Invisible(true), sty.Collapse(true)},
 }
 
 // lcHidden is the index of the style choice that hides an element, past
@@ -206,14 +206,14 @@ func (m *lcModel) mutate() string {
 	return "nothing"
 }
 
-func (n *lcNode) style() cstyle {
-	var s cstyle
+func (n *lcNode) style() sty.Attr {
+	var s []sty.Attr
 	for i, c := range n.styles.Get()[:lcHidden] {
 		if c > 0 {
-			lcStyles[i][c](&s)
+			s = append(s, lcStyles[i][c])
 		}
 	}
-	return s
+	return sty.Of(s...)
 }
 
 func (n *lcNode) label() string { return "n" + strconv.Itoa(n.id) }
@@ -232,7 +232,7 @@ func (n *lcNode) build() {
 	case lcRich:
 		el = RichText(func() { For(n.children, (*lcNode).label, (*lcNode).build) })
 	}
-	el.Label(n.label()).Style(n.style).Hidden(hidden)
+	el.Label(n.label()).Style(sty.Dynamic(n.style)).Hidden(hidden)
 }
 
 // lcBoxes returns the box of every element of the model as t shows it.

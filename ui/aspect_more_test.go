@@ -11,7 +11,7 @@ import (
 func TestAspectRatioOfABoundedHeight(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		s    cstyle
+		s    style.Attr
 		w, h float32
 	}{
 		{"max", style.Of(style.Height(style.Fill), style.MaxHeight(100), style.AspectRatio(2)), 200, 100},

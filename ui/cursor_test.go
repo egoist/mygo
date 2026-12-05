@@ -12,10 +12,10 @@ import (
 func TestCursorFollowsStyle(t *testing.T) {
 	grabbing := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(style.Dynamic(func() cstyle {
+		Box().Style(style.Dynamic(func() style.Attr {
 			st := style.Of(style.Width(s(100)), style.Height(s(100)), style.Background(style.RGB(0, 0, 0)), style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorCrosshair)))
 			if grabbing.Get() {
-				st.Cursor = style.CursorGrabbing
+				st = style.Of(st, style.Cursor(style.CursorGrabbing))
 			}
 			return st
 		})).OnPointer(func(PointerEvent) {})

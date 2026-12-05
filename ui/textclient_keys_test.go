@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // keysClient is the TextClient of an element taking text itself, as a
@@ -26,10 +26,10 @@ func TestTextClientTakenKeysType(t *testing.T) {
 	text := NewSignal(true)
 	tt := NewTester(func() {
 		Show(text.Get, func() {
-			Box().Style(s.Width(100), s.Height(40)).TextClient(keysClient{}).
+			Box().Style(style.Width(100), style.Height(40)).TextClient(keysClient{}).
 				OnKey(func(KeyEvent) bool { return true }).Focus()
 		}, func() {
-			Box().Style(s.Width(100), s.Height(40)).Focusable().
+			Box().Style(style.Width(100), style.Height(40)).Focusable().
 				OnKey(func(KeyEvent) bool { return true }).Focus()
 		})
 	}, 200, 100)

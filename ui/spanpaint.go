@@ -9,46 +9,21 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// TextShadow is a shadow that text casts, as CSS's text-shadow, which
-// NewTextShadow makes. The zero TextShadow casts none.
-type TextShadow struct {
+// textShadow is a shadow that text casts, as CSS's text-shadow, which
+// TextShadow makes. The zero textShadow casts none. Texts cast the
+// shadows that are made, so that apps that make none do not link their
+// painting.
+type textShadow struct {
 	x, y, blur float32
 	color      style.Color
 }
 
-// NewTextShadow returns the shadow of the shapes of glyphs, offset by x
-// and y DIPs and blurred by blur, in c, for a Style's TextShadow:
-//
-//	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
-//
-// Texts cast the shadows that are made, so that apps that make none do
-// not link their painting.
-func NewTextShadow(x, y, blur float32, c style.Color) TextShadow {
-	linkTextShadows()
-	return TextShadow{x: x, y: y, blur: max(blur, 0), color: c}
-}
-
-// TextStroke is a stroke of the outlines of glyphs, as CSS's
-// -webkit-text-stroke, which NewTextStroke makes. The zero TextStroke
+// textStroke is a stroke of the outlines of glyphs, as CSS's
+// -webkit-text-stroke, which TextStroke makes. The zero textStroke
 // strokes none.
-type TextStroke struct {
+type textStroke struct {
 	width float32
 	color style.Color
-}
-
-// NewTextStroke returns the stroke of the outlines of glyphs width DIPs
-// wide in c, under their fill, as CSS's -webkit-text-stroke with
-// paint-order: stroke fill, for a Style's TextStroke: half of it shows
-// around each glyph, a halo that keeps a label readable over what is
-// behind it.
-//
-//	ui.Text("Sale").Style(ui.Style{TextStroke: ui.NewTextStroke(2, s.Palette.Background)})
-//
-// Texts stroke only with the strokes that are made, so that apps that
-// make none do not link their painting.
-func NewTextStroke(width float32, c style.Color) TextStroke {
-	linkTextStrokes()
-	return TextStroke{width: max(width, 0), color: c}
 }
 
 // glyphPainter paints a text's glyphs otherwise than as they fill:
@@ -72,20 +47,20 @@ type glyphLook struct {
 }
 
 // at returns the fill, shadow and stroke of the glyphs of a cluster.
-func (g *glyphLook) at(cluster int) (style.Color, TextShadow, TextStroke) {
+func (g *glyphLook) at(cluster int) (style.Color, textShadow, textStroke) {
 	fill, sh, st := g.ts.color, g.ts.shadow, g.ts.stroke
 	if g.tn != nil {
 		k := g.tn.spanAt(cluster)
 		if g.tn.skips(k) {
-			return style.Color{}, TextShadow{}, TextStroke{} // painted in another part
+			return style.Color{}, textShadow{}, textStroke{} // painted in another part
 		}
 		if k >= 0 {
-			ss := &g.tn.spans[k].Style
+			ss := &g.tn.looks[k]
 			fill = g.colors[k]
-			if ss.TextShadow != (TextShadow{}) {
+			if ss.TextShadow != (textShadow{}) {
 				sh = ss.TextShadow
 			}
-			if ss.TextStroke != (TextStroke{}) {
+			if ss.TextStroke != (textStroke{}) {
 				st = ss.TextStroke
 			}
 			if a, ok := runFade(ss); ok {
@@ -231,7 +206,7 @@ func (p *Painter) styledText(l *text.Layout, x, y float32, ts *textStyle) {
 
 // plain reports whether a text paints its glyphs and plain lines alone.
 func (ts *textStyle) plain() bool {
-	return !ts.background.IsSet() && ts.shadow == (TextShadow{}) && ts.stroke == (TextStroke{}) && !ts.lines.fancy()
+	return !ts.background.IsSet() && ts.shadow == (textShadow{}) && ts.stroke == (textStroke{}) && !ts.lines.fancy()
 }
 
 // textBackground fills the lines of l behind them in c.

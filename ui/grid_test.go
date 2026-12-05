@@ -34,7 +34,7 @@ func checkBoxes(t *testing.T, b, want map[string]Rect) {
 	}
 }
 
-func cellBox(name string, st cstyle) { Box().Label(name).Style(st) }
+func cellBox(name string, st sty.Attr) { Box().Label(name).Style(st) }
 
 func TestGrid(t *testing.T) {
 	t.Run("equal columns and spans", func(t *testing.T) {
@@ -117,9 +117,9 @@ func TestGrid(t *testing.T) {
 		b, _ := boxesOf(t, func() {
 			Box().Style(sty.Columns(sty.Repeat(2, sty.Fixed(40))), sty.Rows(sty.Repeat(2, sty.Fixed(20))), sty.Width(200), sty.Height(100),
 				sty.Justify(sty.SpaceBetween), sty.AlignContent(sty.Center)).Children(func() {
-				cellBox("a", cstyle{})
-				cellBox("b", cstyle{})
-				cellBox("c", cstyle{})
+				cellBox("a", sty.Attr{})
+				cellBox("b", sty.Attr{})
+				cellBox("c", sty.Attr{})
 			})
 		}, 300, 200, "a", "b", "c")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 30, 40, 20}, "b": {160, 30, 40, 20}, "c": {0, 50, 40, 20}})
@@ -204,8 +204,8 @@ func TestGridTrackMinimums(t *testing.T) {
 		b, _ := boxesOf(t, func() {
 			Row().Style(sty.Align(sty.Start)).Children(func() {
 				Box().Style(sty.Columns(sty.Repeat(1, sty.Fr(1))), sty.Rows(sty.Tracks(sty.Fr(1).Min(70), sty.Fr(1))), sty.Height(100), sty.Width(50)).Children(func() {
-					cellBox("a", cstyle{})
-					cellBox("b", cstyle{})
+					cellBox("a", sty.Attr{})
+					cellBox("b", sty.Attr{})
 				})
 				Box().Style(sty.Columns(sty.Repeat(1, sty.Fr(1))), sty.Rows(sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(1).MinContent())), sty.Height(100), sty.Width(50), sty.Align(sty.Start)).Children(func() {
 					cellBox("c", sty.Height(80))

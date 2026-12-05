@@ -55,10 +55,10 @@ func TestMeasureAndDrawText(t *testing.T) {
 	spans := []Span{{Text: "Total", Style: sty.Of(sty.FontWeight(700), sty.FontSize(20))}}
 	var mw, mh, dw, dh float32
 	img := Render(func() {
-		m := ShapeRichText(spans, cstyle{}, 0)
+		m := ShapeRichText(spans, sty.Attr{}, 0)
 		mw, mh = m.Width, m.Height
 		Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Draw(func(p *Painter, r Rect) {
-			l := ShapeRichText(spans, cstyle{}, 0)
+			l := ShapeRichText(spans, sty.Attr{}, 0)
 			dw, dh = l.Width, l.Height
 			p.Text(l, 10, 10, red)
 		})

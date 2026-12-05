@@ -28,15 +28,16 @@ func Overlay(fn func()) {
 // have one (AttachedPlacement), in 150 ms. While the system asks for
 // less motion they only fade. The same pointers each time, so that the
 // looks made with it are one style.
-var overlayMotionMade *cstyle
+var overlayMotionMade *style.Attr
 
-func overlayMotion() cstyle {
-	return *looks(&overlayMotionMade, func() style.Attr {
+func overlayMotion() style.Attr {
+	return *looks(&overlayMotionMade, func() *style.Attr {
 		gone := style.Of(style.Opacity(0), style.Scale(0.96))
-		return style.Of(
+		a := style.Of(
 			Animate(&Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true}),
 			style.Enter(gone), style.Exit(gone),
 		)
+		return &a
 	})
 }
 

@@ -10,7 +10,7 @@ import (
 
 // sidebarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type sidebarLooks struct{ sidebarStyle, sectionStyle, sectionHead, itemStyle, itemChosenFocused, itemChosen, badgeStyle cstyle }
+type sidebarLooks struct{ sidebarStyle, sectionStyle, sectionHead, itemStyle, itemChosenFocused, itemChosen, badgeStyle style.Attr }
 
 var sidebarLooksMade *sidebarLooks
 
@@ -202,8 +202,10 @@ func keyLetter(k Key) rune {
 
 // sectionArrow is the arrow of a SidebarSection's title, which shows as
 // the pointer rests on the title.
-var sectionArrow = style.Of(style.Width(12), style.Height(12), style.NoShrink(true), style.Opacity(0),
-	style.GroupHover(style.Opacity(1)))
+var sectionArrow = &lazyStyle{make: func() style.Attr {
+	return style.Of(style.Width(12), style.Height(12), style.NoShrink(true), style.Opacity(0),
+		style.GroupHover(style.Opacity(1)))
+}}
 
 // SidebarSection returns a section of a Sidebar under title, holding the
 // items fn makes while open is true, as Finder's: a click on the title
@@ -214,7 +216,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 	e := c.e
 	st := sidebarLooksOf().sectionStyle
 	if e.n(c.parent).first != 0 {
-		st.Padding = style.Pad(12, 0, 0, 0)
+		st = style.Of(st, style.Padding(12, 0, 0, 0))
 	}
 	sec := c.add(kindBox).baseStyle(st)
 	sec.Children(func() {
@@ -226,7 +228,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 			if open != nil {
 				// Shown while the title is hovered: a group style, which
 				// no binding runs for.
-				arrow := c.add(kindBox).baseStyle(sectionArrow)
+				arrow := c.add(kindBox).baseStyle(sectionArrow.get())
 				arrow.Draw(func(p *Painter, r Rect) {
 					dir := chevronRight
 					if open.Peek() {
@@ -282,7 +284,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {
-				return cstyle{}
+				return style.Attr{}
 			}
 			if sb.focused.Get() {
 				return sidebarLooksOf().itemChosenFocused

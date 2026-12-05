@@ -5,15 +5,15 @@ import (
 
 	"github.com/egoist/mygo/internal/text"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // TestShapedLineHeight spaces the lines of shaped text as the style's
 // LineHeight says, and the caret follows them, as for a Text (#807); a
 // font's metrics are its own.
 func TestShapedLineHeight(t *testing.T) {
-	plain := s.FontSize(20)
-	tall := s.Of(s.FontSize(20), s.LineHeight(2))
+	plain := style.FontSize(20)
+	tall := style.Of(style.FontSize(20), style.LineHeight(2))
 	if h := ShapeRichText([]Span{{Text: "a\nb"}}, tall, 0).Height; h < 79 || h > 81 {
 		t.Errorf("two lines at 2x of 20 DIPs are %v tall, want 80", h)
 	}
@@ -35,7 +35,7 @@ func TestShapedLineHeight(t *testing.T) {
 // TestTextLayoutLines gives the lines of a layout, in runes, as a
 // paginating reader asks where a page ends.
 func TestTextLayoutLines(t *testing.T) {
-	l := ShapeText("😀 one two three four five six seven\nend", s.FontSize(16), 120)
+	l := ShapeText("😀 one two three four five six seven\nend", style.FontSize(16), 120)
 	lines := l.Lines
 	if len(lines) < 3 {
 		t.Fatalf("%d lines", len(lines))
@@ -63,8 +63,8 @@ func TestTextLayoutLines(t *testing.T) {
 
 // TestBaselineShiftObjects raises an object with its span.
 func TestBaselineShiftObjects(t *testing.T) {
-	spans := []Span{{Text: "a"}, {Text: "￼", ObjectWidth: 8, ObjectHeight: 8, Style: s.BaselineShift(6)}}
-	l := ShapeRichText(spans, s.FontSize(16), 0)
+	spans := []Span{{Text: "a"}, {Text: "￼", ObjectWidth: 8, ObjectHeight: 8, Style: style.BaselineShift(6)}}
+	l := ShapeRichText(spans, style.FontSize(16), 0)
 	line := l.Lines[0]
 	var objects []float32
 	for _, g := range line.Glyphs {
@@ -101,7 +101,7 @@ func objectGlyphs(l *text.Layout) (out []struct {
 // width in the line, stands its height on the baseline, and lines break
 // around it.
 func TestTextObjects(t *testing.T) {
-	font := s.FontSize(14)
+	font := style.FontSize(14)
 	plain := ShapeRichText([]Span{{Text: "ab"}}, font, 0)
 	l := ShapeRichText([]Span{{Text: "a"}, {Text: "￼", ObjectWidth: 40, ObjectHeight: 50}, {Text: "b"}}, font, 0)
 	if l.Width < plain.Width+39 || l.Width > plain.Width+41 {
@@ -133,7 +133,7 @@ func TestTextObjects(t *testing.T) {
 // baseline: the line makes room for their descent, and without one the
 // layout is as before.
 func TestTextObjectDescent(t *testing.T) {
-	font := s.FontSize(14)
+	font := style.FontSize(14)
 	obj := func(d float32) []Span {
 		return []Span{{Text: "a"}, {Text: "￼", ObjectWidth: 30, ObjectHeight: 8, ObjectDescent: d}, {Text: "b"}}
 	}

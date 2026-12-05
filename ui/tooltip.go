@@ -189,7 +189,7 @@ type tipState struct {
 	// looks make the tips of TooltipBase, by their anchors; style is the
 	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
-	style cstyle
+	style style.Attr
 }
 
 // delay returns how long the pointer rests on id before its tip shows,

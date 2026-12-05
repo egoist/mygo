@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 )
 
 // Keys typed while an input method composes in the focus are its own, as
@@ -86,9 +86,9 @@ func TestComposingEventsUndoOnce(t *testing.T) {
 		v := NewSignal("ab")
 		tt := NewTester(func() {
 			if area {
-				TextArea(v).Label("field").Style(s.Width(200), s.Height(60))
+				TextArea(v).Label("field").Style(style.Width(200), style.Height(60))
 			} else {
-				TextInput(v).Label("field").Style(s.Width(200))
+				TextInput(v).Label("field").Style(style.Width(200))
 			}
 		}, 300, 100)
 		tt.Focus("field")

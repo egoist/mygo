@@ -15,9 +15,9 @@ import (
 // timeLook is the look of time inputs, made as the first of them is
 // (lazy).
 type timeLook struct {
-	timeInputStyle   cstyle
-	timeSegmentStyle cstyle
-	timeSepStyle     cstyle
+	timeInputStyle   style.Attr
+	timeSegmentStyle style.Attr
+	timeSepStyle     style.Attr
 }
 
 var timeLookOf lazy[timeLook]
@@ -102,7 +102,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 		if within.Get() > 0 {
 			return style.BorderColor(style.Palette.Accent)
 		}
-		return cstyle{}
+		return style.Attr{}
 	}))
 	set := func(h, m int) {
 		t := tm.Peek()

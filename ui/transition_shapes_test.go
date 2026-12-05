@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -9,15 +10,15 @@ import (
 
 // shapeTester shows a box labeled "box" whose style is a when on is false
 // and b when it is true, with the transition linear.
-func shapeTester(a, b cstyle) (*Tester, nodeID, *Signal[bool]) {
+func shapeTester(a, b style.Attr) (*Tester, nodeID, *Signal[bool]) {
 	on := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("box").Style(style.Dynamic(func() cstyle {
+		Box().Label("box").Style(style.Dynamic(func() style.Attr {
 			s := a
 			if on.Get() {
 				s = b
 			}
-			s.Width, s.Height, s.Transition = 100, 40, linear
+			s = style.Of(s, style.Width(100), style.Height(40), Animate(linear))
 			return s
 		}))
 	}, 200, 100)
@@ -68,7 +69,7 @@ func TestShadowsTransition(t *testing.T) {
 		t.Errorf("halfway, the shadow coming in is %+v", s)
 	}
 	tt.Advance(time.Second)
-	if sh := tt.e.paintStyle(id).Shadows; sh != &two {
+	if sh := tt.e.paintStyle(id).Shadows; sh == nil || !slices.Equal(*sh, two) {
 		t.Errorf("at rest, the shadows are %v", sh)
 	}
 

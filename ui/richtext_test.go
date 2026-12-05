@@ -53,7 +53,7 @@ func TestRichTextFollowsSpans(t *testing.T) {
 				if big.Get() {
 					return style.FontSize(40)
 				}
-				return cstyle{}
+				return style.Attr{}
 			}))
 		}).Label("text")
 	}, 400, 200)

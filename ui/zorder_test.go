@@ -35,16 +35,10 @@ func TestZIndexAvatars(t *testing.T) {
 			for i, col := range []sty.Color{zRed, zGreen, zBlue} {
 				st := sty.Of(sty.Width(32), sty.Height(32), sty.NoShrink(true), sty.Background(col))
 				if i > 0 {
-					st.Margin = sty.Pad(0, 0, 0, -16)
+					st = sty.Of(st, sty.Margin(0, 0, 0, -16))
 				}
-				zi := int16(3 - i)
-				avatars[i] = Box().Label(names[i]).Focusable().Style(sty.Dynamic(func() cstyle {
-					s := st
-					if z.Get() {
-						s.ZIndex = zi
-					}
-					return s
-				})).OnClick(func() { clicks[i]++ })
+				zi := int(3 - i)
+				avatars[i] = Box().Label(names[i]).Focusable().Style(st, sty.When(z, sty.ZIndex(zi))).OnClick(func() { clicks[i]++ })
 			}
 		})
 	}, 100, 40)
@@ -103,7 +97,7 @@ func TestZIndexAvatars(t *testing.T) {
 // parent's background.
 func TestZIndexOrder(t *testing.T) {
 	type kid struct {
-		z   int16
+		z   int
 		abs bool
 	}
 	cases := []struct {
@@ -123,9 +117,9 @@ func TestZIndexOrder(t *testing.T) {
 				for i, k := range tc.kids {
 					st := sty.Of(sty.Width(40), sty.Height(40), sty.Background([]sty.Color{zRed, zGreen, zBlue}[i]), sty.ZIndex(k.z))
 					if k.abs {
-						st.Position, st.Top, st.Left = sty.Absolute, sty.Px(0), sty.Px(0)
+						st = sty.Of(st, sty.Position(sty.Absolute), sty.Top(0), sty.Left(0))
 					} else {
-						st.Margin = sty.Pad(0, 0, -40, 0) // all on top of each other
+						st = sty.Of(st, sty.Margin(0, 0, -40, 0)) // all on top of each other
 					}
 					Box().Style(st).OnClick(func() { hits = append(hits, i) })
 				}
@@ -187,7 +181,7 @@ func TestZIndexSiblingsOnly(t *testing.T) {
 // A parent paints its children anew as their z-indexes change, and as
 // they stop needing an order.
 func TestZIndexChanges(t *testing.T) {
-	z := NewSignal[int16](0)
+	z := NewSignal[int](0)
 	tt := NewTester(func() {
 		Box().Style(sty.Width(40), sty.Height(40)).Children(func() {
 			Box().Style(sty.Dynamic(func() sty.Attr {
@@ -197,7 +191,7 @@ func TestZIndexChanges(t *testing.T) {
 		})
 	}, 60, 60)
 	for _, c := range []struct {
-		z    int16
+		z    int
 		want sty.Color
 	}{{0, zBlue}, {1, zRed}, {0, zBlue}, {-1, zBlue}, {2, zRed}} {
 		z.Set(c.z)

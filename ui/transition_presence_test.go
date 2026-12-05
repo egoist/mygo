@@ -448,12 +448,12 @@ func TestTransitionChildExitDecidesAsItGoes(t *testing.T) {
 	parentExit := NewSignal(true)
 	var slot Element
 	tt := NewTester(func() {
-		slot = Box().Style(style.Width(200), style.Height(100)).ChildExit(func() style.Attr {
+		slot = Box().Style(style.Width(200), style.Height(100)).ChildExit(style.Dynamic(func() style.Attr {
 			if !parentExit.Get() {
-				return cstyle{}
+				return style.Attr{}
 			}
 			return style.Of(style.X(-40*dir.Get()), style.Opacity(0))
-		}).Children(func() {
+		})).Children(func() {
 			Dynamic(func() {
 				d := dir.Peek()
 				Box().Label("page"+string(rune('0'+page.Get()))).Style(style.Position(style.Absolute), style.Width(100), style.Height(100),
@@ -699,7 +699,7 @@ func TestTransitionChildFollowsParentSize(t *testing.T) {
 				})).Children(func() {
 					st := style.Of(style.Width(20), style.Height(20), style.Position(style.Absolute), style.Bottom(0), style.Right(0))
 					if child != nil {
-						st.Transition = child
+						st = style.Of(st, Animate(child))
 					}
 					c = Box().Style(st)
 				})

@@ -52,9 +52,9 @@ func TestTransformedTextMenuAt(t *testing.T) {
 // link there, and its tooltip comes from there.
 func TestTransformedRichTextLinkBoxes(t *testing.T) {
 	for _, own := range []bool{false, true} {
-		paragraph, run := style.Of(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Pose(shifted)), cstyle{}
+		paragraph, run := style.Of(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Pose(shifted)), style.Attr{}
 		if own {
-			paragraph.Pose, run.Pose = style.Transform{}, style.Transform{X: 150, Y: 20}
+			paragraph, run = style.Of(paragraph, style.Pose(style.Transform{})), style.Of(run, style.Translate(150, 20))
 		}
 		tt := NewTester(func() {
 			Box().Style(style.Width(400), style.Height(100)).ContextMenu(func(m *Menu) { m.Item("Around") }).Children(func() {

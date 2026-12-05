@@ -20,7 +20,7 @@ func TestTextAreaLaysOutAsWholeText(t *testing.T) {
 		TextArea(NewSignal(s)).Label("area").Style(style.Width(300), style.Height(2000))
 	}, 400, 2100)
 	ed := editOf(t, tt, "area")
-	whole := ShapeText(s, cstyle{}, ed.width)
+	whole := ShapeText(s, style.Attr{}, ed.width)
 	for i := 0; i <= ed.n(); i++ {
 		x, y, h := ed.caretXY(i)
 		wx, wy, wh := whole.Caret(i)
@@ -110,7 +110,7 @@ func TestTextAreaGrowsWithWrappedText(t *testing.T) {
 				if l := line.Get(); l > 0 {
 					return style.Of(style.MinHeight(l+edges), style.MaxHeight(4*l+edges))
 				}
-				return cstyle{}
+				return style.Attr{}
 			}))
 		})
 	}, 400, 600)

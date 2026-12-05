@@ -402,10 +402,10 @@ func (a *buttonMenuApp) view() {
 	}
 	st := style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10), style.Align(style.Start))
 	if a.bottom {
-		st.Justify = style.End
+		st = style.Of(st, style.Justify(style.End))
 	}
 	if a.end {
-		st.Align = style.End
+		st = style.Of(st, style.Align(style.End))
 	}
 	Column().Style(st).Children(func() {
 		Button("Edit")

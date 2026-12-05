@@ -389,18 +389,18 @@ func (el Element) ErrorMessage(msg Element) Element {
 // formLook is the look of forms, fields and fieldsets, made as the first of them is
 // (lazy).
 type formLook struct {
-	formStyle        cstyle
-	formFieldStyle   cstyle
-	formRowStyle     cstyle
-	formLabelStyle   cstyle
-	formControlStyle cstyle
-	formBelowStyle   cstyle
-	fieldStyle       cstyle
-	fieldLabelStyle  cstyle
-	fieldTextStyle   cstyle
-	fieldErrorStyle  cstyle
-	fieldsetStyle    cstyle
-	fieldsetLegend   cstyle
+	formStyle        style.Attr
+	formFieldStyle   style.Attr
+	formRowStyle     style.Attr
+	formLabelStyle   style.Attr
+	formControlStyle style.Attr
+	formBelowStyle   style.Attr
+	fieldStyle       style.Attr
+	fieldLabelStyle  style.Attr
+	fieldTextStyle   style.Attr
+	fieldErrorStyle  style.Attr
+	fieldsetStyle    style.Attr
+	fieldsetLegend   style.Attr
 }
 
 var formLookOf lazy[formLook]
@@ -409,7 +409,7 @@ func formLooks() *formLook {
 	return formLookOf.get(func() formLook {
 		return formLook{
 			formStyle:        style.Gap(12),
-			formFieldStyle:   cstyle{},
+			formFieldStyle:   style.Attr{},
 			formRowStyle:     style.Of(style.Direction(style.Horizontal), style.Align(style.Start), style.Gap(12)),
 			formLabelStyle:   style.Of(style.Direction(style.Horizontal), style.Justify(style.End), style.NoShrink(true)),
 			formControlStyle: style.Of(style.Grow(1), style.MinWidth(0), style.Gap(6)),
@@ -696,7 +696,7 @@ func (e *engine) namesItself(id nodeID) bool {
 func (f *FieldElement) Control() Element { return f.control }
 
 // text shows v below the control while it is not empty.
-func (f *FieldElement) text(v any, st cstyle) Element {
+func (f *FieldElement) text(v any, st style.Attr) Element {
 	c := f.c
 	if c == nil || !f.Valid() {
 		return Element{}
@@ -792,8 +792,8 @@ func (f *FieldElement) ErrorMessage(msg Element) *FieldElement {
 }
 
 // Style sets the field's style, as Element.Style does.
-func (f *FieldElement) Style[V StyleValue](v V) *FieldElement {
-	f.Element.Style(v)
+func (f *FieldElement) Style(attrs ...style.Attr) *FieldElement {
+	f.Element.Style(attrs...)
 	return f
 }
 

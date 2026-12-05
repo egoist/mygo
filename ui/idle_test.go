@@ -112,7 +112,7 @@ func TestRestyleFontAndInvisibleTellsAccess(t *testing.T) {
 			if hide.Get() {
 				return style.Of(style.FontSize(20), style.Invisible(true))
 			}
-			return cstyle{}
+			return style.Attr{}
 		})).Children(func() { Text("inside") })
 	}, 200, 100)
 	tt.Frame()

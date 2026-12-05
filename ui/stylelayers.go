@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	sa "github.com/egoist/mygo/internal/styleattr"
+	"github.com/egoist/mygo/style"
+)
 
 // What the app's style of a node is made of (node.styled).
 const (
@@ -59,23 +62,22 @@ func styleLayer(bound bool) uint64 {
 	return 0
 }
 
-// setLayer sets layer k of the app's style of id to *s, which a given
-// Style merges over, a bound one replaces, and returns the style of id
-// it makes.
-func (e *engine) setLayer(id nodeID, k int, s *cstyle) uint32 {
+// setLayer sets layer k of the app's style of id to the style v, which a
+// given Style merges over, a bound one replaces, and returns the style of
+// id it makes.
+func (e *engine) setLayer(id nodeID, k int, v uint32) uint32 {
 	n := e.n(id)
 	t := &e.styles
 	if n.styled != appLayers {
 		if n.styled == appStatic && n.app != 0 {
-			n.app = t.merged(n.app, t.internp(s))
+			n.app = t.merged(n.app, v)
 		} else {
-			n.app = t.internp(s)
+			n.app = v
 		}
 		return e.composeStyle(id)
 	}
 	ls := e.ext[id].layers
 	l := &ls[k]
-	v := t.internp(s)
 	if old := uint32(*l); *l&layerBound == 0 && old != 0 {
 		v = t.merged(old, v)
 	}
@@ -131,12 +133,12 @@ func (e *engine) compose(base, app uint32, f float32) uint32 {
 		return e.styles.internp(&m)
 	}
 	s := e.styles.get(app)
-	if m.Grow != 0 && s.Grow == 0 {
+	if m.Grow != 0 && !s.has(sa.UGrow) {
 		// The widget's own Grow gives way to a size the app sets.
-		if s.Width != 0 {
+		if s.has(sa.UWidth) {
 			m.yieldGrow |= 1
 		}
-		if s.Height != 0 {
+		if s.has(sa.UHeight) {
 			m.yieldGrow |= 2
 		}
 	}
@@ -151,7 +153,7 @@ func (e *engine) compose(base, app uint32, f float32) uint32 {
 			m.Height = 0
 		}
 	}
-	if m.NoShrink && s.MinWidth != 0 {
+	if m.NoShrink && s.has(sa.UMinWidth) {
 		// And its NoShrink to a least width the app sets, as a
 		// button's that keeps its label whole.
 		m.NoShrink = false

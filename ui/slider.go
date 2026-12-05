@@ -35,11 +35,11 @@ func StepSlider(value *Signal[float64], lo, hi, step float64) Element {
 func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	e := c.e
 	ticks := tickCount(lo, hi, step)
-	st := style.Of(style.Height(20), style.MinWidth(80), style.Justify(style.Center))
+	height := style.Height(20)
 	if ticks > 0 {
-		st.Height = 28
+		height = style.Height(28)
 	}
-	el := c.add(kindBox).baseStyle(st).Focusable().Role(RoleSlider).control()
+	el := c.add(kindBox).baseStyle(height, style.MinWidth(80), style.Justify(style.Center)).Focusable().Role(RoleSlider).control()
 	id := el.id
 	// Held, the knob grows into a lens of glass that the track shows
 	// through, as AppKit's does.
