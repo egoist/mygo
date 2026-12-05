@@ -1,6 +1,10 @@
 {
   "previousMonth": "Previous month",
   "nextMonth": "Next month",
+  "selectedRange": "Selected range: {range}",
+  "rangeStartPrompt": "Choose the first day of the range",
+  "rangeEndPrompt": "Choose the last day of the range",
+  "chooseDates": "Choose dates",
   "undo": "Undo",
   "cut": "Cut",
   "copy": "Copy",

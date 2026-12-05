@@ -20,6 +20,8 @@ ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
 })
 ```
 
+要选择从某一天到另一天的日期范围，请使用[日期范围输入](date-range.md#在字段中)。
+
 ## 辅助功能
 
 辅助技术看到一个弹出按钮，其值是日期，由它的 `Label` 或它所在的[字段](form.md)命名，日历打开时处于展开状态；还会看到日历本身。

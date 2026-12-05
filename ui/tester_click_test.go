@@ -336,3 +336,22 @@ func TestTesterClicksInlineLinkWithParagraphLabel(t *testing.T) {
 		t.Fatalf("the rejected click sent input: link %d, row %d, overlay %d", linkClicks, rowClicks, overlayClicks)
 	}
 }
+
+// Focused finds the field holding the focus among elements named alike,
+// as a form's row, whose label says the name its field has.
+func TestTesterFocusedAmongSameNames(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Text("User-Agent")
+			TextInput(NewSignal("")).Label("User-Agent").AutoFocus()
+			Button("Reset")
+		})
+	}, 240, 120)
+	if !tt.Focused("User-Agent") {
+		t.Error("the field named as the label before it has the focus, which Focused missed")
+	}
+	tt.Key(0, KeyTab)
+	if tt.Focused("User-Agent") {
+		t.Error("Focused with the focus gone from the field")
+	}
+}

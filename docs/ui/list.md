@@ -66,6 +66,10 @@ ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
 })
 ```
 
+A list lays out only its rows: a child given it with `Children` shows only
+when it is absolute (`s.Position(s.Absolute)`), laid over the list, as over
+any box. One in the flow shows nowhere, which the list logs.
+
 ## Selection and keyboard
 
 A list is one stop of Tab.

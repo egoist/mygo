@@ -240,6 +240,12 @@ func (b *Backend) Quit() {
 	}
 }
 
+// ClaimMainThread makes the calling goroutine the main thread before Init
+// does, as a real backend knows its main thread from the start: until
+// then every goroutine passes for it, and a call made off it before Run
+// can't be told from one made on it.
+func (b *Backend) ClaimMainThread() { b.mainID = goroutineID() }
+
 func (b *Backend) IsMainThread() bool { return b.mainID == 0 || goroutineID() == b.mainID }
 
 func (b *Backend) Signal() {
