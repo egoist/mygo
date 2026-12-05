@@ -66,9 +66,16 @@ ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
 })
 ```
 
-A list lays out only its rows: a child given it with `Children` shows only
-when it is absolute (`s.Position(s.Absolute)`), laid over the list, as over
-any box. One in the flow shows nowhere, which the list logs.
+Or give it to the list with `Children`, as before 1.0: what the list holds
+besides its rows shows, in its flow, only while it has no items. An
+absolute child (`s.Position(s.Absolute)`) lies over the rows, as in any
+box.
+
+```go
+ui.List(results, key, row).Children(func() {
+	ui.Text("No results").Style(s.TextColor(s.Palette.TextMuted))
+})
+```
 
 ## Selection and keyboard
 

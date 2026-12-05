@@ -1,12 +1,8 @@
 package ui
 
 import (
-	"bytes"
 	"fmt"
-	"log"
-	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -768,34 +764,47 @@ func TestListInAnUnboundedParent(t *testing.T) {
 	}
 }
 
-// A list lays out a child given it besides its rows, absolute, over it;
-// one in the flow it never places, which it logs.
+// A list lays out the children given it besides its rows as it did
+// before 1.0: an absolute one over the rows, and those in the flow as its
+// content while it has no rows, as a message that it is empty.
 func TestListChildrenBesidesRows(t *testing.T) {
-	var out bytes.Buffer
-	log.SetOutput(&out)
-	defer log.SetOutput(os.Stderr)
-	items := NewSignalFunc(ints(3), nil)
+	items := NewSignalFunc[[]int](nil, nil)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(items, self, textRow).RowHeight(20).Style(style.Height(200), style.Padding(0))
+		l = List(items, self, textRow).RowHeight(20).Style(style.Height(200), style.Padding(10))
 		l.Children(func() {
 			Text("Over").Style(style.Position(style.Absolute), style.Top(10), style.Left(20))
-			Text("Stray")
+			Text("No rows")
+			Show(func() bool { return len(items.Get()) == 0 }, func() {
+				Button("Add one").OnClick(func() { items.Set(ints(5)) })
+			})
 		})
 	}, 300, 400)
-	r, ok := tt.Find("Over")
-	if !ok || r.W == 0 || r.X != 20 || r.Y != 10 {
-		t.Errorf("the absolute child at %v, want at 20, 10 with a width", r)
+	check := func(when string, empty bool) {
+		t.Helper()
+		if r, ok := tt.Find("Over"); !ok || r.W == 0 || r.X != 20 || r.Y != 10 {
+			t.Errorf("%s: the absolute child at %v, want at 20, 10 with a width", when, r)
+		}
+		r, ok := tt.Find("No rows")
+		if ok != empty {
+			t.Errorf("%s: the message shows: %v", when, ok)
+		}
+		if empty && (r.W == 0 || r.X != 10 || r.Y != 10) {
+			t.Errorf("%s: the message at %v, want in the padding at 10, 10 with a width", when, r)
+		}
+		if b, ok := tt.Find("Add one"); empty && (!ok || b.W == 0 || b.Y < r.Y+r.H) {
+			t.Errorf("%s: the button at %v, want below the message %v", when, b, r)
+		}
 	}
-	if !strings.Contains(out.String(), "lays out only its rows") {
-		t.Errorf("a child in the flow logged nothing: %q", out.String())
+	check("empty", true)
+	if err := tt.Click("Add one"); err != nil {
+		t.Fatal(err)
 	}
-	items.Set(ints(5))
-	tt.Frame()
-	if n := strings.Count(out.String(), "lays out only its rows"); n != 1 {
-		t.Errorf("logged %d times", n)
-	}
-	if r, ok := rowBox(l, 4); !ok || r.Y != 80 {
+	check("with rows", false)
+	if r, ok := rowBox(l, 4); !ok || r.Y != 90 {
 		t.Errorf("row 4 at %v", r)
 	}
+	items.Set(nil)
+	tt.Frame()
+	check("empty again", true)
 }
