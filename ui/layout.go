@@ -220,6 +220,34 @@ func (s *cstyle) scrolls() (x, y bool) {
 	return false, false
 }
 
+// clips reports whether the style clips what is inside it, along either
+// axis: Clip, ClipX, ClipY or a scroll.
+func (s *cstyle) clips() bool { return s.Overflow != 0 && s.Overflow != style.Visible }
+
+// clipsBoth reports whether the style clips what is inside it along both
+// axes: all but ClipX and ClipY.
+func (s *cstyle) clipsBoth() bool {
+	return s.clips() && s.Overflow != style.ClipX && s.Overflow != style.ClipY
+}
+
+// clipsX reports whether the style clips what is inside it at its left
+// and right edges.
+func (s *cstyle) clipsX() bool { return s.clips() && s.Overflow != style.ClipY }
+
+// clipTo returns r, a box of an element of the style, as far as it
+// clips: reaching far beyond it along an axis it does not clip (ClipX,
+// ClipY).
+func (s *cstyle) clipTo(r Rect) Rect {
+	const far = 1e6
+	switch s.Overflow {
+	case style.ClipX:
+		r.Y, r.H = -far, 2*far
+	case style.ClipY:
+		r.X, r.W = -far, 2*far
+	}
+	return r
+}
+
 // measure returns the size id takes within maxW×maxH, which percentages
 // are of too (inf for unbounded).
 func (e *engine) measure(id nodeID, maxW, maxH float32) (float32, float32) {
@@ -1341,9 +1369,10 @@ func (e *engine) minWidth(id nodeID, pw float32) float32 {
 		return mw
 	}
 	n := e.n(id)
-	// What scrolls, either way, has no floor of its content's, as CSS's
-	// scroll containers: its content scrolls in the room it is given.
-	if sx, sy := s.scrolls(); sx || sy || n.flags&flagVirtual != 0 || s.isGrid() || e.measurer(id) != nil {
+	// What scrolls, either way, or clips sideways has no floor of its
+	// content's, as CSS's scroll containers: its content scrolls, or is
+	// cut, in the room it is given.
+	if s.clipsX() || n.flags&flagVirtual != 0 || s.isGrid() || e.measurer(id) != nil {
 		return 0
 	}
 	w := e.contentMin(id, s)

@@ -110,6 +110,9 @@ const (
 	// layerUncounted leaves the work of the layer out of Stats: the
 	// inspector's, which counts the view's.
 	layerUncounted
+	// layerNoTab keeps the layer's elements out of Tab's way, as a
+	// preview card's, which the pointer alone reaches.
+	layerNoTab
 )
 
 // Placement places an overlay beside its anchor: on its Side (SideBottom
@@ -660,7 +663,7 @@ func (e *engine) focusOrder() []nodeID {
 	}
 	var anchored map[nodeID][]nodeID
 	for _, l := range e.layers[start:] {
-		if l.anchor != 0 && l.flags&layerNoInput == 0 {
+		if l.anchor != 0 && l.flags&(layerNoInput|layerNoTab) == 0 {
 			if anchored == nil {
 				anchored = map[nodeID][]nodeID{}
 			}
@@ -692,7 +695,7 @@ func (e *engine) focusOrder() []nodeID {
 	}
 	walk(from)
 	for _, l := range e.layers[start:] {
-		if l.anchor == 0 && l.flags&layerNoInput == 0 {
+		if l.anchor == 0 && l.flags&(layerNoInput|layerNoTab) == 0 {
 			walk(l.root)
 		}
 	}

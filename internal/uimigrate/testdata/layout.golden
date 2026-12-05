@@ -27,8 +27,8 @@ func tags() ui.Element {
 }
 
 func fills() ui.Element {
-	return ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90})).Children(func() {
-		ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: blue, Angle: 180}))
+	return ui.Box().Style(ui.GradientFill(ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90})).Children(func() {
+		ui.Box().Style(ui.GradientFill(ui.LinearGradient{From: blue, To: blue, Angle: 180}))
 	})
 }
 

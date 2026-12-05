@@ -79,6 +79,8 @@ func init() {
 	styleMethods["Column"] = set(value("Direction", "Vertical"))
 	styleMethods["Absolute"] = set(value("Position", "Absolute"))
 	styleMethods["Clip"] = set(value("Overflow", "Clip"))
+	styleMethods["ClipX"] = set(value("Overflow", "ClipX"))
+	styleMethods["ClipY"] = set(value("Overflow", "ClipY"))
 	styleMethods["Bold"] = set(value("FontWeight", "Bold"))
 	styleMethods["Italic"] = set(yes("Italic"))
 	styleMethods["NoWrap"] = set(yes("NoWrap"))
@@ -170,7 +172,7 @@ func init() {
 			return []field{{name, &ast.CallExpr{Fun: ast.NewIdent("int16"), Args: a}}}
 		}
 	}
-	// Gradients, held by pointer.
+	// Gradients, values as the old ui's.
 	styleMethods["Gradient"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) != 3 {
 			return nil
@@ -179,18 +181,14 @@ func init() {
 		for i, name := range []string{"From", "To", "Angle"} {
 			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
 		}
-		return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: lit}}}
+		return []field{{"Gradient", lit}}
 	}
 	for _, name := range []string{"LinearGradient", "RadialGradient", "ConicGradient"} {
 		styleMethods[name] = func(m *migration, a []ast.Expr) []field {
 			if len(a) != 1 {
 				return nil
 			}
-			switch a[0].(type) {
-			case *ast.CompositeLit, *ast.Ident:
-				return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: a[0]}}}
-			}
-			return nil
+			return []field{{"Gradient", a[0]}}
 		}
 	}
 	styleMethods["BorderWidth"] = func(m *migration, a []ast.Expr) []field {
@@ -236,15 +234,34 @@ func init() {
 		}
 		return nil // shrinking by a factor is not in 1.0
 	}
-	styleMethods["Shadow"] = func(m *migration, a []ast.Expr) []field {
-		if len(a) != 5 {
+	// Shadows stack as the old calls added them (merge): the first is
+	// Shadow, those after it Shadows.
+	for _, inset := range []bool{false, true} {
+		name := "Shadow"
+		if inset {
+			name = "InsetShadow"
+		}
+		styleMethods[name] = func(m *migration, a []ast.Expr) []field {
+			if len(a) != 5 {
+				return nil
+			}
+			lit := &ast.CompositeLit{Type: m.styleValue("Shadow")}
+			for i, name := range []string{"X", "Y", "Blur", "Spread", "Color"} {
+				lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
+			}
+			if inset {
+				lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent("Inset"), Value: ast.NewIdent("true")})
+			}
+			return []field{{"Shadow", lit}}
+		}
+	}
+	// NoShadow takes the shadows before it away: none, as a list.
+	styleMethods["NoShadow"] = func(m *migration, a []ast.Expr) []field {
+		if len(a) != 0 {
 			return nil
 		}
-		lit := &ast.CompositeLit{Type: m.styleValue("Shadow")}
-		for i, name := range []string{"X", "Y", "Blur", "Spread", "Color"} {
-			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
-		}
-		return []field{{"Shadow", lit}}
+		return []field{{"Shadow", &ast.CompositeLit{Type: m.styleValue("Shadow")}},
+			{"Shadows", &ast.UnaryExpr{Op: token.AND, X: &ast.CompositeLit{Type: m.styleValue("Shadows")}}}}
 	}
 	styleMethods["Padding"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) == 0 || len(a) == 3 || len(a) > 4 {
@@ -578,6 +595,9 @@ func (m *migration) merge(lit *ast.CompositeLit, fields []field) {
 				at = i
 			}
 		}
+		if f.name == "Shadow" && m.moreShadow(lit, at, f.value) {
+			continue
+		}
 		v := f.value
 		if sp, ok := v.(*sidePad); ok {
 			sides := [4]ast.Expr{zero(), zero(), zero(), zero()}
@@ -607,6 +627,48 @@ func (m *migration) merge(lit *ast.CompositeLit, fields []field) {
 			lit.Elts = append(lit.Elts, kv)
 		}
 	}
+}
+
+// moreShadow adds shadow after the shadows of lit, the first at at, as
+// the old Shadow and InsetShadow calls stacked them, and reports whether
+// it did: not for the first, nor after NoShadow, which it replaces.
+func (m *migration) moreShadow(lit *ast.CompositeLit, at int, shadow ast.Expr) bool {
+	empty := func(e ast.Expr) bool {
+		c, ok := e.(*ast.CompositeLit)
+		return ok && len(c.Elts) == 0
+	}
+	if at < 0 || empty(shadow) {
+		return false
+	}
+	rest := -1
+	for i, elt := range lit.Elts {
+		if elt.(*ast.KeyValueExpr).Key.(*ast.Ident).Name == "Shadows" {
+			rest = i
+		}
+	}
+	var list *ast.CompositeLit
+	if rest >= 0 {
+		u, ok := lit.Elts[rest].(*ast.KeyValueExpr).Value.(*ast.UnaryExpr)
+		if !ok || u.Op != token.AND {
+			return false
+		}
+		if list, ok = u.X.(*ast.CompositeLit); !ok {
+			return false
+		}
+	}
+	if empty(lit.Elts[at].(*ast.KeyValueExpr).Value) && (list == nil || len(list.Elts) == 0) {
+		// After NoShadow: the first again.
+		if rest >= 0 {
+			lit.Elts = append(lit.Elts[:rest], lit.Elts[rest+1:]...)
+		}
+		return false
+	}
+	if list == nil {
+		list = &ast.CompositeLit{Type: m.styleValue("Shadows")}
+		lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent("Shadows"), Value: &ast.UnaryExpr{Op: token.AND, X: list}})
+	}
+	list.Elts = append(list.Elts, shadow)
+	return true
 }
 
 func zero() ast.Expr { return &ast.BasicLit{Kind: token.INT, Value: "0"} }

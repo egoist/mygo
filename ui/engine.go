@@ -263,8 +263,11 @@ type engine struct {
 	layers  []*layer
 	restack bool
 	timers  []*timer
-	// tips shows tooltips, once an element has one (tooltip.go).
-	tips tipper
+	// tips shows tooltips, once an element has one (tooltip.go), and
+	// cards opens preview cards, once an element has one
+	// (previewcard.go): both hear the hover move.
+	tips  tipper
+	cards hoverer
 	// fmts are the regional formats of the controls showing dates and
 	// times, once one shows (formats.go), which localeChanged tells of a
 	// change of the language or the formats.
@@ -379,8 +382,9 @@ type engine struct {
 	// pacing the drawings asking for a rate, a *pacer (framerate.go),
 	// repaints those asking to paint again later, a *repaintTimers
 	// (animate.go), and inMotion those telling whether they move, a
-	// *transitionings (transitioning.go).
-	matches, inViews, truncs, pacing, repaints, inMotion any
+	// *transitionings (transitioning.go), and sizes those telling their
+	// size, a *sizeWatches (elsize.go).
+	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID

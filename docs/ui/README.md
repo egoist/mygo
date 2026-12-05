@@ -281,6 +281,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Alert dialog](alert-dialog.md): a question about something important,
   with buttons.
 - [Popover](popover.md): a panel below an element.
+- [Preview card](preview-card.md): a preview of what a link or a mention
+  points to, shown as the pointer rests on it.
 - [Tooltip](tooltip.md): a tip shown as the pointer rests on an element, or
   the keyboard focus comes to it.
 - [Toast](toast.md): a short message near the bottom of the window, with an

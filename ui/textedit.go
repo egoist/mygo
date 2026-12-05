@@ -32,6 +32,9 @@ type textEdit struct {
 	value *Signal[string]
 	buf   *TextBuffer
 	multi bool
+	// lines bound a text area's height in lines, from lines[0] up to
+	// lines[1], unless lines[1] is 0 (TextAreaElement.Lines).
+	lines [2]int
 	// traits are what an on-screen keyboard shows for it (keyboard.go).
 	traits platform.TextTraits
 
@@ -560,6 +563,10 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		_, t, _, b := st.edges()
 		limit = min(limit, mh-t-b)
 	}
+	lo, hi := float32(ed.lines[0])*lh, float32(ed.lines[1])*lh
+	if hi > 0 {
+		limit = min(limit, hi)
+	}
 	var y float32
 	for k := range ed.paras {
 		if y > limit {
@@ -568,7 +575,11 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		ed.layoutOf(k)
 		y += ed.paras[k].h
 	}
-	return 0, max(ed.height(), lh)
+	h := max(ed.height(), lh)
+	if hi > 0 {
+		h = min(max(ed.height(), lo), hi)
+	}
+	return 0, h
 }
 
 // firstBaseline returns how far below the top of the input its first

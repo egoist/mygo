@@ -105,7 +105,9 @@ These compile as they are, or nearly, and do something else:
 - **What the layout tells is empty in a view's body.** `el.Bounds()`,
   `el.Shown()`, `el.InView(…)` and `el.Truncated()` describe the last
   frame; a view runs before the first one. Read them in handlers,
-  bindings or effects.
+  bindings or effects. `el.Bounds()` is read once, followed by nothing:
+  a binding following an element's size reads `el.Size()`, a
+  `ui.Reader[ui.Size]`.
 - **A row function runs once per row.** `ListRow.Index()` and
   `Selected()` are followed in bindings; read in the row function's body
   they are what they were as the row was made.
@@ -206,7 +208,7 @@ It rewrites what is mechanical:
   `RowTracks` `s.Tracks(…)`), and a grid's children keep their
   `s.ColumnStart`, `s.ColumnSpan`, `s.RowStart` and `s.RowSpan`.
   `.Wrap()` on a row is `s.Wrap(true)`; `.Gradient(from, to, angle)` is
-  `ui.GradientFill(&ui.LinearGradient{…})`.
+  `ui.GradientFill(ui.LinearGradient{…})`.
 - Methods that became style attributes of text inputs follow them:
   `.PlaceholderColor(c)`, `.CaretWidth(w)`, `.CaretColor(c)`. The
   `.Style(…)` goes after the methods of the element's own type, such as
@@ -716,7 +718,8 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-`el.ObjectPosition(…)` on an image is gone.
+An image's `Fit` and `ObjectPosition` are methods of the `*ui.ImageElement`
+`ui.Image` returns: call them before `Style`.
 
 ### Events the polls left
 
@@ -839,10 +842,10 @@ migrate-ui` moves them. These are not:
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
 | `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `ui.BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: &ui.LinearGradient{…}` (a pointer) |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
+| `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: ui.LinearGradient{…}` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| `el.Lines(min, max)` on a text area | a `TextArea` grows with its text; `s.MinHeight` and `s.MaxHeight` bound it |
+| `el.Lines(min, max)` on a text area | `ui.TextArea(draft).Lines(min, max)`, before `Style` |
 | `el.Selected(on)`, the accent look and `aria-selected` | `el.AccessSelected(v)` and an `s.Checked` style |
 | `el.FocusRingColor(c)` | the same, with a `style.Color` |
 

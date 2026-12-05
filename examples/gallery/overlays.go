@@ -57,6 +57,21 @@ func (g *gallery) overlays() {
 					Children(func() { ui.Icon(dotsIcon) })
 			})
 			ui.Button("Hover me").Tooltip("Tooltips show after the pointer rests a moment.")
+			// A preview of what a mention points to, as the pointer rests on
+			// it: the pointer can move into the card and click its link.
+			author := ui.Link("@ada", "https://en.wikipedia.org/wiki/Ada_Lovelace")
+			ui.PreviewCard(author, func(panel ui.Element) {
+				panel.Style(s.Width(260))
+				ui.Row().Style(overlaysRow).Children(func() {
+					ui.Avatar("Ada Lovelace", nil)
+					ui.Column().Style(s.Gap(2)).Children(func() {
+						ui.Text("Ada Lovelace").Style(s.FontWeight(s.Bold))
+						ui.Text("Mathematician · London").Style(small)
+					})
+				})
+				ui.Text("Wrote the first program for the Analytical Engine.")
+				ui.Link("Read more", "https://en.wikipedia.org/wiki/Ada_Lovelace")
+			})
 			ui.Button("Alert").OnClick(func() { alert.Set(true) })
 			ui.Button("Delete a note").OnClick(func() {
 				notes.Update(dec)

@@ -123,9 +123,9 @@ func TestMaskGradients(t *testing.T) {
 		mask Gradient
 		x    int // where the element shows whole, at y 50, and is gone at 220-x
 	}{
-		{"linear", &LinearGradient{From: opaque, To: clear, Angle: 90}, 22},
-		{"linear stops", &LinearGradient{Angle: 270, Stops: []GradientStop{{clear, 0}, {opaque, 1}}}, 22},
-		{"radial", &RadialGradient{Center: Point{0.1, 0.5}, Radius: 150, Stops: []GradientStop{{opaque, 0}, {clear, 1}}}, 30},
+		{"linear", LinearGradient{From: opaque, To: clear, Angle: 90}, 22},
+		{"linear stops", LinearGradient{Angle: 270, Stops: []GradientStop{{clear, 0}, {opaque, 1}}}, 22},
+		{"radial", RadialGradient{Center: Point{0.1, 0.5}, Radius: 150, Stops: []GradientStop{{opaque, 0}, {clear, 1}}}, 30},
 	} {
 		img := Render(maskView(180, 0, 0, 0, Mask{Image: c.mask}), 220, 100, 1)
 		if p := img.RGBAAt(c.x, 50); !redPx(p) {
@@ -149,8 +149,8 @@ func TestMaskGradients(t *testing.T) {
 // the content box.
 func TestMaskLayers(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	solid := &LinearGradient{From: black, To: black}
-	left := &LinearGradient{Angle: 90, Stops: []GradientStop{{black, 0}, {black, 0.5}, {style.Transparent, 0.5}, {style.Transparent, 1}}}
+	solid := LinearGradient{From: black, To: black}
+	left := LinearGradient{Angle: 90, Stops: []GradientStop{{black, 0}, {black, 0.5}, {style.Transparent, 0.5}, {style.Transparent, 1}}}
 	for _, c := range []struct {
 		name   string
 		layers []Mask
@@ -190,7 +190,7 @@ func TestMaskLayers(t *testing.T) {
 // padding: a rounded box's ring is as wide at its corners.
 func TestMaskLayersAreRounded(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	solid := &LinearGradient{From: black, To: black}
+	solid := LinearGradient{From: black, To: black}
 	img := Render(maskView(100, 20, 10, 2, Mask{Image: solid, Box: MaskContentBox, Composite: MaskExclude}, Mask{Image: solid}), 140, 100, 1)
 	// The content box, 32 to 108 across, has corners 8 round.
 	if px := img.RGBAAt(33, 33); !redPx(px) {
@@ -209,7 +209,7 @@ func TestMaskLayersAreRounded(t *testing.T) {
 // find, and a change of masks replaces the layers.
 func TestMaskLayersAreKept(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	solid := &LinearGradient{From: black, To: black}
+	solid := LinearGradient{From: black, To: black}
 	ring := []Mask{{Image: solid, Box: MaskContentBox, Composite: MaskExclude}, {Image: solid}}
 	one := NewSignal(false)
 	repaint := NewSignal(0)
@@ -221,7 +221,7 @@ func TestMaskLayersAreKept(t *testing.T) {
 		}))
 		Watch(one.Get, func(one, _ bool) {
 			if one {
-				el.Mask(Mask{Image: &ConicGradient{Stops: []GradientStop{{black, 0}, {black, 1}}}})
+				el.Mask(Mask{Image: ConicGradient{Stops: []GradientStop{{black, 0}, {black, 1}}}})
 			} else {
 				el.Mask(ring...)
 			}
