@@ -248,7 +248,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 		e.x(head.id).widget = &sidebarSection{open: open}
 		head.Children(func() {
 			Text(title).Style(style.FontSize(max(c.Theme().FontSize-1, 1)), style.FontWeight(style.Semibold),
-				style.TextColor(style.Palette.TextMuted), style.Grow(1), style.NoWrap(true))
+				style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 			if open != nil {
 				// Shown while the title is hovered: a group style, which
 				// no binding runs for.
@@ -326,7 +326,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 				return style.Of(style.Width(16), style.Height(16), style.TextColor(style.Palette.Accent))
 			}))
 		}
-		Text(label).Style(style.Grow(1))
+		Text(label).Style(style.Grow(1), style.SingleLine(true))
 	})
 	return el
 }
@@ -338,7 +338,7 @@ func Badge[V StringValue](text V) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().badgeStyle)
 	el.Children(func() {
-		Text(text).Style(style.FontSize(max(c.Theme().FontSize-2, 1)))
+		Text(text).Style(style.FontSize(max(c.Theme().FontSize-2, 1)), style.SingleLine(true))
 	})
 	return el
 }

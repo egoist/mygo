@@ -998,7 +998,7 @@ func (dm *drawnMenu) rowsIn() {
 				}
 				lst := style.Attr{}
 				if dm.maxWidth() > 0 {
-					lst = style.MaxLines(1)
+					lst = style.SingleLine(true)
 				}
 				Text(it.label).Style(lst)
 				if it.subtitle != "" {

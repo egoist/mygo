@@ -183,14 +183,15 @@ var styleNames = set(
 	"Radius", "Regular", "Relative", "Repeat", "Resolve", "Resolved", "Reverse", "Right",
 	"Rotate", "RotateX", "RotateY", "Round", "RowSpan", "RowStart", "Rows", "Rule", "Scale",
 	"ScaleX", "ScaleY", "Scroll", "ScrollBoth", "ScrollX", "SelectionColor", "Semibold",
-	"Shadow", "ShadowValue", "Shrink", "Skew", "Snap", "SnapAlign", "SnapAlignX",
-	"SnapAlignY", "SnapMandatory", "SnapProximity", "Solid", "SpaceAround", "SpaceBetween",
-	"SpaceEvenly", "Start", "Sticky", "Stretch", "Strikethrough", "StringValue", "TabSize",
-	"TextAlign", "TextBackground", "TextColor", "Thin", "Top", "Track", "TrackFit",
-	"TrackFixed", "TrackFr", "TrackKind", "TrackList", "Tracks", "TracksValue", "Transform",
-	"TransformValue", "Translate", "TranslatePercent", "TranslateZ", "Transparent",
-	"Unbounded", "Underline", "UnderlineOffset", "Vertical", "Visible", "WavyUnderline",
-	"Weight", "WeightValue", "When", "Width", "Wrap", "WrapReverse", "X", "Y", "ZIndex",
+	"Shadow", "ShadowValue", "Shrink", "SingleLine", "Skew", "Snap", "SnapAlign",
+	"SnapAlignX", "SnapAlignY", "SnapMandatory", "SnapProximity", "Solid", "SpaceAround",
+	"SpaceBetween", "SpaceEvenly", "Start", "Sticky", "Stretch", "Strikethrough",
+	"StringValue", "TabSize", "TextAlign", "TextBackground", "TextColor", "Thin", "Top",
+	"Track", "TrackFit", "TrackFixed", "TrackFr", "TrackKind", "TrackList", "Tracks",
+	"TracksValue", "Transform", "TransformValue", "Translate", "TranslatePercent",
+	"TranslateZ", "Transparent", "Unbounded", "Underline", "UnderlineOffset", "Vertical",
+	"Visible", "WavyUnderline", "Weight", "WeightValue", "When", "Width", "Wrap",
+	"WrapReverse", "X", "Y", "ZIndex",
 )
 
 // uiMethods are the methods of package ui's elements: Element and the *…Element types.

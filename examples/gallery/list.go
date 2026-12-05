@@ -120,7 +120,7 @@ func (g *gallery) list() {
 			leaf := ui.NewSignal("")
 			ui.Tree(roots, func(n node) string { return n.path }, func(n node) []node { return n.kids },
 				func(n node, _ ui.TreeRow) {
-					ui.Text(n.path[strings.LastIndexByte(n.path, '/')+1:]).Style(noWrap)
+					ui.Text(n.path[strings.LastIndexByte(n.path, '/')+1:]).Style(oneLine)
 				}).Select(leaf).Expanded(ui.NewSet("ui")).Label("Files").Style(fillList)
 		}).Style(treeCard)
 		card("Table", func() {
@@ -132,9 +132,9 @@ func (g *gallery) list() {
 			ui.Table(sorted, func(f tableFile) int { return f.id }, cols, func(f tableFile, col int) {
 				switch col {
 				case 0:
-					ui.EditableText(f.name).Style(noWrap)
+					ui.EditableText(f.name)
 				case 1:
-					ui.Text(f.kind).Style(noWrap)
+					ui.Text(f.kind).Style(oneLine)
 				case 2:
 					ui.Textf("%d KB", f.size)
 				}
@@ -176,7 +176,7 @@ func (g *gallery) list() {
 			func(item string, col int) {
 				switch {
 				case col == 0:
-					ui.Text(item[strings.LastIndexByte(item, '/')+1:]).Style(noWrap)
+					ui.Text(item[strings.LastIndexByte(item, '/')+1:]).Style(oneLine)
 				case folder(item):
 					ui.Text("Folder").Style(small)
 				default:

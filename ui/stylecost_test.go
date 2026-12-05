@@ -124,7 +124,7 @@ func costSamples() map[string]style.Attr {
 
 		"s.Font": style.Font("Inter"), "s.FontSize": style.FontSize(12), "s.FontWeight": style.FontWeight(style.Bold), "s.Italic": style.Italic(true),
 		"s.LineHeight": style.LineHeight(1.5), "s.LetterSpacing": style.LetterSpacing(1), "s.TextAlign": style.TextAlign(style.Center),
-		"s.MaxLines": style.MaxLines(2), "s.NoWrap": style.NoWrap(true), "s.FixedLineHeight": style.FixedLineHeight(20),
+		"s.MaxLines": style.MaxLines(2), "s.NoWrap": style.NoWrap(true), "s.SingleLine": style.SingleLine(true), "s.FixedLineHeight": style.FixedLineHeight(20),
 		"s.FontFeatures": style.FontFeatures("tnum"), "s.TabSize": style.TabSize(4), "s.Balance": style.Balance(true), "s.Pretty": style.Pretty(true),
 		"s.Ellipsis": style.Ellipsis("…"), "s.BaselineShift": style.BaselineShift(2),
 

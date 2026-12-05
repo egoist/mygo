@@ -1733,6 +1733,25 @@ var noWrapOp = sa.Op{Name: "NoWrap", Unit: sa.UNoWrap, Off: sa.OffNoWrap, Decode
 
 var noWrapEval = sa.Op{Name: "NoWrap", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoWrap, Off: sa.OffNoWrap, Eval: evalBool}
 
+// SingleLine keeps the element's text on one line, ending it
+// with "…" (Ellipsis) where it does not fit, as MaxLines(1) does, and
+// lets a row shrink it to nothing: a label that gives way to what is
+// beside it, where MaxLines(1) keeps its widest word.
+func SingleLine[V BoolValue](v V) Attr {
+	if x, ok := boolOf(&singleLineOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&singleLineEval, x)
+	}
+	panic("unreachable")
+}
+
+var singleLineOp = sa.Op{Name: "SingleLine", Unit: sa.USingleLine, Off: sa.OffSingleLine, Decode: sa.PutWords}
+
+var singleLineEval = sa.Op{Name: "SingleLine", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USingleLine, Off: sa.OffSingleLine, Eval: evalBool}
+
 // Underline draws a line under the text, as a link's on hover:
 // s.Hover(s.Underline(true)).
 func Underline[V BoolValue](v V) Attr {
@@ -1944,7 +1963,8 @@ var prettyOp = sa.Op{Name: "Pretty", Unit: sa.UPretty, Off: sa.OffPretty, Decode
 
 var prettyEval = sa.Op{Name: "Pretty", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPretty, Off: sa.OffPretty, Eval: evalBool}
 
-// Ellipsis ends text that MaxLines cuts in place of "…".
+// Ellipsis ends text that MaxLines or SingleLine cuts in place
+// of "…".
 func Ellipsis[V StringValue](v V) Attr {
 	if x, ok := stringOf(&ellipsisOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
@@ -2886,6 +2906,9 @@ func (r Resolved) MaxLines() int { return *(*int)(r.at(sa.OffMaxLines)) }
 
 // NoWrap returns the value the attributes give NoWrap, zero for none.
 func (r Resolved) NoWrap() bool { return *(*bool)(r.at(sa.OffNoWrap)) }
+
+// SingleLine returns the value the attributes give SingleLine, zero for none.
+func (r Resolved) SingleLine() bool { return *(*bool)(r.at(sa.OffSingleLine)) }
 
 // Underline returns the value the attributes give Underline, zero for none.
 func (r Resolved) Underline() bool { return *(*bool)(r.at(sa.OffUnderline)) }

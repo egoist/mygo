@@ -85,7 +85,7 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 - **不透明度：** `s.Opacity(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
 - **姿态：** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`，或它的一部分（`s.X`、`s.Y`、`s.Translate`、`s.Scale`、`s.Rotate`、`s.Origin`……），在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。
 - **光标：** `s.Cursor` 接受任何 `s.Cursor...` 值（`s.CursorPointer`、`s.CursorText`、`s.CursorGrab`、`s.CursorGrabbing`、`s.CursorMove`、`s.CursorResizeEW`、`s.CursorResizeNS`、`s.CursorResizeColumn`、`s.CursorResizeRow`、`s.CursorNotAllowed`、`s.CursorCrosshair`、`s.CursorNone`、`s.CursorProgress`、`s.CursorWait`、`s.CursorHelp`、`s.CursorCell`、`s.CursorZoomIn`、`s.CursorZoomOut`、`s.CursorAllScroll`、`s.CursorNoDrop`……）。
-- **文本（由后代继承）：** `s.Font`、`s.FontSize`、`s.FontWeight`（`s.Thin` 100、`s.Light` 300、`s.Regular` 400、`s.Medium` 500、`s.Semibold` 600、`s.Bold` 700、`s.Black` 900）、`s.Italic`、`s.TextColor`、`s.LineHeight`（`FontSize` 的倍数）、`s.LetterSpacing`、`s.TextAlign`（`s.Start`、`s.Center`、`s.End`）、`s.NoWrap`、`s.Underline`、`s.Strikethrough`。由设置它的最近的元素给出，`false` 和 `0` 也一样。`s.MaxLines` 以 `"…"` 截断单个文本元素，不被继承。
+- **文本（由后代继承）：** `s.Font`、`s.FontSize`、`s.FontWeight`（`s.Thin` 100、`s.Light` 300、`s.Regular` 400、`s.Medium` 500、`s.Semibold` 600、`s.Bold` 700、`s.Black` 900）、`s.Italic`、`s.TextColor`、`s.LineHeight`（`FontSize` 的倍数）、`s.LetterSpacing`、`s.TextAlign`（`s.Start`、`s.Center`、`s.End`）、`s.NoWrap`、`s.Underline`、`s.Strikethrough`。由设置它的最近的元素给出，`false` 和 `0` 也一样。`s.MaxLines` 以 `"…"` 截断单个文本元素；`s.SingleLine` 让它保持在一行、以 `"…"` 截断，行可以把它缩到没有；两者都不被继承。
 
 布局属性（`s.Width`、`s.Height`、`s.Padding`、`s.Gap`、`s.Align`、`s.Justify`、`s.Overflow`、`s.Position`……）见[布局](layout.md)。
 

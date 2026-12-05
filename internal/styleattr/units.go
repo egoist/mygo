@@ -10,7 +10,7 @@ const (
 	MaskWords         = 3
 	OffSet    uintptr = 800
 	Size      uintptr = 824
-	NUnits            = 139
+	NUnits            = 140
 )
 
 // The units of a resolved style, by their names.
@@ -119,41 +119,42 @@ const (
 	ULetterSpacing       = 101
 	UMaxLines            = 102
 	UNoWrap              = 103
-	UUnderline           = 104
-	UStrikethrough       = 105
-	UFixedLineHeight     = 106
-	UWavyUnderline       = 107
-	UDottedUnderline     = 108
-	UDecorationColor     = 109
-	UDecorationThickness = 110
-	UUnderlineOffset     = 111
-	UBaselineShift       = 112
-	UTextBackground      = 113
-	UTextStroke          = 114
-	UTextShadow          = 115
-	UFontFeatures        = 116
-	UTabSize             = 117
-	UBalance             = 118
-	UPretty              = 119
-	UEllipsis            = 120
-	USelectionColor      = 121
-	UCaretColor          = 122
-	UPlaceholderColor    = 123
-	UCaretWidth          = 124
-	UHover               = 125
-	UPressed             = 126
-	UFocused             = 127
-	UFocusVisible        = 128
-	UDisabled            = 129
-	UChecked             = 130
-	UInvalid             = 131
-	UFocusWithin         = 132
-	UGroupHover          = 133
-	UGroupPressed        = 134
-	UGroupFocusWithin    = 135
-	UTransition          = 136
-	UEnter               = 137
-	UExit                = 138
+	USingleLine          = 104
+	UUnderline           = 105
+	UStrikethrough       = 106
+	UFixedLineHeight     = 107
+	UWavyUnderline       = 108
+	UDottedUnderline     = 109
+	UDecorationColor     = 110
+	UDecorationThickness = 111
+	UUnderlineOffset     = 112
+	UBaselineShift       = 113
+	UTextBackground      = 114
+	UTextStroke          = 115
+	UTextShadow          = 116
+	UFontFeatures        = 117
+	UTabSize             = 118
+	UBalance             = 119
+	UPretty              = 120
+	UEllipsis            = 121
+	USelectionColor      = 122
+	UCaretColor          = 123
+	UPlaceholderColor    = 124
+	UCaretWidth          = 125
+	UHover               = 126
+	UPressed             = 127
+	UFocused             = 128
+	UFocusVisible        = 129
+	UDisabled            = 130
+	UChecked             = 131
+	UInvalid             = 132
+	UFocusWithin         = 133
+	UGroupHover          = 134
+	UGroupPressed        = 135
+	UGroupFocusWithin    = 136
+	UTransition          = 137
+	UEnter               = 138
+	UExit                = 139
 )
 
 // The offsets of the units.
@@ -262,8 +263,9 @@ const (
 	OffLetterSpacing       uintptr = 500
 	OffMaxLines            uintptr = 504
 	OffNoWrap              uintptr = 512
-	OffUnderline           uintptr = 513
-	OffStrikethrough       uintptr = 514
+	OffSingleLine          uintptr = 513
+	OffUnderline           uintptr = 514
+	OffStrikethrough       uintptr = 515
 	OffFixedLineHeight     uintptr = 516
 	OffWavyUnderline       uintptr = 520
 	OffDottedUnderline     uintptr = 521
@@ -407,6 +409,7 @@ var Units = [NUnits]Unit{
 	{512, 1, UnitBytes},
 	{513, 1, UnitBytes},
 	{514, 1, UnitBytes},
+	{515, 1, UnitBytes},
 	{516, 4, UnitBytes},
 	{520, 1, UnitBytes},
 	{521, 1, UnitBytes},
@@ -548,6 +551,7 @@ var UnitNames = [NUnits]string{
 	"LetterSpacing",
 	"MaxLines",
 	"NoWrap",
+	"SingleLine",
 	"Underline",
 	"Strikethrough",
 	"FixedLineHeight",
@@ -586,7 +590,7 @@ var UnitNames = [NUnits]string{
 }
 
 // stateUnits are the bits of the units that are states.
-var stateUnits = [MaskWords]uint64{0x0, 0xe000000000000000, 0x6ff}
+var stateUnits = [MaskWords]uint64{0x0, 0xc000000000000000, 0xdff}
 
 // Mem is a resolved style's memory: as large, with pointers where it
 // has them, so that a style package ui will read is made with them.

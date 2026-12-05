@@ -225,9 +225,11 @@ type cstyle struct {
 	LineHeight    float32
 	LetterSpacing float32
 	// MaxLines cuts the text to that many lines, ending it with "…";
-	// NoWrap keeps it on one line per paragraph.
-	MaxLines int
-	NoWrap   bool
+	// NoWrap keeps it on one line per paragraph. SingleLine keeps it on
+	// one line, cut with "…", which a row shrinks to nothing.
+	MaxLines   int
+	NoWrap     bool
+	SingleLine bool
 	// Underline and Strikethrough draw lines along the text, as a link's
 	// on hover: s.Hover(s.Underline(true)).
 	Underline, Strikethrough bool
@@ -1100,7 +1102,7 @@ func styleDiff(a, b *cstyle) uint32 {
 	}
 	if a.Font != b.Font || a.FontSize != b.FontSize || a.FontWeight != b.FontWeight ||
 		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
-		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap ||
+		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap || a.SingleLine != b.SingleLine ||
 		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
 		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
 		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit

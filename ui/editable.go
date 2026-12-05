@@ -175,7 +175,7 @@ func EditableText(value *Signal[string]) Element {
 			e.setFocus(input.id, true)
 		}, func() {
 			c.add(kindBox).baseStyle(l.text).Children(func() {
-				Text(value).Style(style.MaxLines(1))
+				Text(value).Style(style.SingleLine(true))
 			})
 		})
 	})

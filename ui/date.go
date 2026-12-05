@@ -449,7 +449,7 @@ func DateInput(date *Signal[time.Time]) Element {
 		}
 	})
 	el.Children(func() {
-		Text(text).Style(style.MaxLines(1))
+		Text(text).Style(style.SingleLine(true))
 		dateIcon()
 	})
 	el.OnClick(func() { open.Set(!open.Peek()) })

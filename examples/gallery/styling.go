@@ -105,7 +105,7 @@ func (g *gallery) styling() {
 				})
 				ui.Text("Underlined").Style(s.Underline(true))
 				ui.Text("Struck through").Style(s.Strikethrough(true))
-				ui.Text(strings.Repeat("A line cut with an ellipsis. ", 4)).Style(noWrap)
+				ui.Text(strings.Repeat("A line cut with an ellipsis. ", 4)).Style(oneLine)
 				ui.Text("Misspeled, in a wave").Style(s.WavyUnderline(true), s.DecorationColor(s.Palette.Danger))
 				ui.Text("Dotted, as a term with a definition").Style(s.DottedUnderline(true))
 				ui.Text("Thick, in the accent, set apart").Style(s.Underline(true), s.DecorationColor(s.Palette.Accent),
@@ -295,7 +295,7 @@ func (g *gallery) drawing() {
 			// A button lays out its children in a row.
 			ui.PrimaryButton("").Label("Done").OnClick(func() { c.Toast("Done") }).Children(func() {
 				ui.Icon(checkIcon)
-				ui.Text("Done").Style(noWrap)
+				ui.Text("Done").Style(oneLine)
 			})
 			ui.Image(badge).Style(s.Width(64), s.Height(64), s.TextColor(gold))
 			ui.Image(badge).Style(s.Width(32), s.Height(32), s.TextColor(gold))

@@ -128,7 +128,7 @@ func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemS
 	row.Children(func() {
 		for _, label := range labels {
 			item := cb.item().baseStyle(itemStyle).Label(label)
-			item.Children(func() { Text(label).Style(style.MaxLines(1)) })
+			item.Children(func() { Text(label).Style(style.SingleLine(true)) })
 		}
 	})
 	ch.items = cb.items

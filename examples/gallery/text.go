@@ -76,7 +76,7 @@ func (g *gallery) text() {
 		ui.Text("SPACED CAPITALS").Style(spaced)
 		ui.Text("Mixed scripts: English, Ελληνικά, Русский, 日本語, 한국어, العربية, עברית, हिन्दी 🎉").Selectable()
 		ui.Text(strings.Repeat("Long text wraps to the width it gets. ", 6)).Style(muted)
-		ui.Text(strings.Repeat("A single line that ends with an ellipsis when it does not fit. ", 4)).Style(noWrap)
+		ui.Text(strings.Repeat("A single line that ends with an ellipsis when it does not fit. ", 4)).Style(oneLine)
 	})
 	card("Rich text", func() {
 		saved := ui.NewSignal(0)

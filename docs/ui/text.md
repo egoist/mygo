@@ -22,7 +22,8 @@ ui.Text(func() string {
 ## Style
 
 Text properties are style attributes, inherited by every text inside
-an element (except `MaxLines`, which applies to the text element itself);
+an element (except `MaxLines` and `SingleLine`, which apply to the text
+element itself);
 the nearest element that sets one gives it, `false` and `0` too:
 
 - `s.Font`: family name or comma-separated fallback list (e.g.
@@ -41,6 +42,10 @@ the nearest element that sets one gives it, `false` and `0` too:
 - `s.Underline` and `s.Strikethrough`: text decorations, also usable in
   states such as `s.Hover(s.Underline(true))`.
 - `s.MaxLines`: limits wrapping to that many lines, truncating with `…`.
+  A row too narrow for it shrinks it no narrower than its widest word.
+- `s.SingleLine`: keeps the text on one line, truncating it with `…`, and
+  lets a row shrink it to nothing: a label that gives way to what is beside
+  it.
 - `s.NoWrap`: keeps text on a single line per paragraph, breaking only at
   newlines.
 - `s.FixedLineHeight`: the height of a line in DIPs, whatever the font
@@ -68,8 +73,10 @@ the nearest element that sets one gives it, `false` and `0` too:
 - `s.Balance` wraps lines of about the same length, as CSS's
   `text-wrap: balance`, a heading of two lines splitting near its middle;
   `s.Pretty` keeps the last line of each paragraph from holding a single
-  word, as `text-wrap: pretty`; `s.Ellipsis` ends text `MaxLines` cuts in
-  place of `…`. Like `MaxLines`, they apply to the element's own text.
+  word, as `text-wrap: pretty`; `s.Ellipsis` ends text `MaxLines` or
+  `SingleLine` cuts in
+  place of `…`. Like `MaxLines` and `SingleLine`, they apply to the
+  element's own text.
 - `s.SelectionColor`: the highlight of selected text in place of the
   theme's `Selection`, as text on a colored bubble needs one that shows
   on it; `s.CaretColor`: the color of a text input's caret.

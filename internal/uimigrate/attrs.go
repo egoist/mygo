@@ -886,7 +886,7 @@ var styleFields = map[string]string{
 	"Shadows": "shadow", "ClipInset": "plain", "Opacity": "frac", "Pose": "pose", "BackfaceHidden": "bool",
 	"Collapse": "bool", "Cursor": "plain", "Blur": "num", "Font": "string", "FontSize": "num",
 	"FontWeight": "plain", "Italic": "bool", "TextAlign": "plain", "TextColor": "color",
-	"LineHeight": "num", "LetterSpacing": "num", "MaxLines": "num", "NoWrap": "bool", "Underline": "bool",
+	"LineHeight": "num", "LetterSpacing": "num", "MaxLines": "num", "NoWrap": "bool", "SingleLine": "bool", "Underline": "bool",
 	"Strikethrough": "bool", "FixedLineHeight": "num", "WavyUnderline": "bool",
 	"DottedUnderline": "bool", "DecorationColor": "color", "DecorationThickness": "num",
 	"UnderlineOffset": "num", "BaselineShift": "num", "TextBackground": "color", "TextStroke": "ui",

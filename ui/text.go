@@ -74,11 +74,14 @@ type spanSource interface {
 // textStyle is the style a text node shows its text in: its own text
 // properties, then those its ancestors set, then the theme's.
 type textStyle struct {
-	ts        text.Style
-	color     style.Color
-	align     style.Alignment
-	maxLines  int
-	noWrap    bool
+	ts       text.Style
+	color    style.Color
+	align    style.Alignment
+	maxLines int
+	noWrap   bool
+	// single keeps the text on one line, cut, with no least width in a
+	// row (s.SingleLine); maxLines is then 1.
+	single    bool
 	lineH     float32
 	underline bool
 	strike    bool
@@ -161,6 +164,13 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 			out.align, alignSet = s.TextAlign, true
 		}
 		if p == id {
+			if !linesSet && s.SingleLine {
+				out.maxLines, out.single, linesSet = 1, true, true
+				if !s.has(sa.UNoWrap) {
+					// Cut on its line, whatever NoWrap it inherits.
+					wrapSet = true
+				}
+			}
 			if !linesSet && s.MaxLines != 0 {
 				out.maxLines, linesSet = s.MaxLines, true
 			}
@@ -294,14 +304,11 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 }
 
 // textWidest returns the width of the widest word of text id, which it
-// lays out no narrower than in a row (minWidth), rather than break a word.
-// A text that does not wrap, or that is cut, is cut where the row gives
-// it less room: its floor is 0.
+// lays out no narrower than in a row (minWidth), rather than break a word:
+// one MaxLines cuts too, as its words wrap before it is cut.
 func (e *engine) textWidest(id nodeID) float32 {
 	p, _ := e.textParams(id, 0.01)
-	if p.NoWrap || p.Ellipsis != "" || p.MaxLines > 0 {
-		return 0
-	}
+	p.MaxLines, p.Ellipsis, p.TruncateMiddle, p.TruncateStart = 0, "", false, false
 	key := widestWord{text: p.Text, spans: p.Spans, style: p.Style}
 	if m, ok := e.widest[id]; ok && m.text == key.text && m.spans == key.spans && m.style == key.style {
 		return m.w

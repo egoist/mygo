@@ -84,7 +84,7 @@ func TestFeatures(t *testing.T) {
 		`.PassThrough(true)`,
 		`panel.OnPressOutside(func() {`,
 		`panel.OverlayShortcut(0, ui.KeyEscape, func() {`,
-		`style.MaxLines(1), style.AlignSelf(style.End), style.Cursor(style.CursorPointer)`,
+		`style.SingleLine(true), style.AlignSelf(style.End), style.Cursor(style.CursorPointer)`,
 		`ui.Button("+").Style(style.Width(44)).OnClick(func() {`,
 		`ui.ScrollView().Children(func() {`,
 		`ui.ProgressBar(0.5).Style(style.Width(style.Fill))`,

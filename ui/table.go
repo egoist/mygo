@@ -83,7 +83,7 @@ var (
 			style.Overflow(style.Clip), style.NoWrap(true))
 	}}
 	tableTitleStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
+		return style.Of(style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	}}
 	tableSectionStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(6, 10),

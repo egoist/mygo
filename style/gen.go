@@ -258,6 +258,10 @@ inherits.`},
 	{"MaxLines", "MaxLines", "int", `cuts the element's text to that many lines, ending it with "…"
 (Ellipsis).`},
 	{"NoWrap", "NoWrap", "bool", `keeps the text on one line per paragraph.`},
+	{"SingleLine", "SingleLine", "bool", `keeps the element's text on one line, ending it with "…" (Ellipsis)
+where it does not fit, as MaxLines(1) does, and lets a row shrink it to
+nothing: a label that gives way to what is beside it, where MaxLines(1)
+keeps its widest word.`},
 	{"Underline", "Underline", "bool", `draws a line under the text, as a link's on hover:
 s.Hover(s.Underline(true)).`},
 	{"Strikethrough", "Strikethrough", "bool", `draws a line through the text.`},
@@ -287,7 +291,7 @@ text stack puts them, which differs between systems.`},
 text-wrap: balance, a heading of two lines splitting near its middle.`},
 	{"Pretty", "Pretty", "bool", `keeps the last line of each paragraph of the element's text from
 holding a single word, as CSS's text-wrap: pretty.`},
-	{"Ellipsis", "Ellipsis", "string", `ends text that MaxLines cuts in place of "…".`},
+	{"Ellipsis", "Ellipsis", "string", `ends text that MaxLines or SingleLine cuts in place of "…".`},
 	{"SelectionColor", "SelectionColor", "color", `is the highlight of selected text in place of the theme's Selection,
 as text on a colored bubble needs one that shows on it.`},
 	{"CaretColor", "CaretColor", "color", `is the color of the caret of text inputs, as CSS's caret-color.`},

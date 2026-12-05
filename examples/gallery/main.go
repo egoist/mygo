@@ -210,7 +210,7 @@ var (
 	muted    = s.TextColor(s.Palette.TextMuted)
 	small    = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	bold     = s.FontWeight(s.Bold)
-	noWrap   = s.Of(s.NoWrap(true), s.MaxLines(1))
+	oneLine  = s.SingleLine(true)
 	grow     = s.Grow(1)
 	row      = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
 	wrapRow  = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Align(s.Start), s.Wrap(true))

@@ -17,7 +17,7 @@ ui.Text(func() string {
 
 ## 样式
 
-文本属性是样式属性，元素内的每段文本都会继承它们（`MaxLines` 除外，它只作用于文本元素本身）；最近一个设置了它的元素给出它的值，`false` 和 `0` 也一样：
+文本属性是样式属性，元素内的每段文本都会继承它们（`MaxLines` 和 `SingleLine` 除外，它们只作用于文本元素本身）；最近一个设置了它的元素给出它的值，`false` 和 `0` 也一样：
 
 - `s.Font`：字体族名称，或以逗号分隔的回退列表（如 `"monospace"`、`"Inter, Noto Sans JP"`）。为空时继承，最终回退到主题的 `Font`，再回退到系统界面字体。
 - `s.FontSize`：以 DIP 为单位的字号。
@@ -28,7 +28,8 @@ ui.Text(func() string {
 - `s.LetterSpacing`：字符之间额外的间距，以 DIP 为单位。
 - `s.TextAlign`：`s.Start`、`s.Center` 或 `s.End`。
 - `s.Underline` 和 `s.Strikethrough`：文本装饰，也可以用在状态中，如 `s.Hover(s.Underline(true))`。
-- `s.MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。
+- `s.MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。行的宽度容不下它时，它不会窄于自己最宽的一个词。
+- `s.SingleLine`：让文本保持在一行，以 `…` 截断，并且行可以把它缩到没有：给旁边内容让位的标签。
 - `s.NoWrap`：让每个段落保持在一行，只在换行符处断行。
 - `s.FixedLineHeight`：以 DIP 为单位的行高，与字号无关，优先于 `LineHeight`：让多行文本对齐到网格。一行永远不会比字体的上伸部和下伸部之和更矮。
 - `s.WavyUnderline` 和 `s.DottedUnderline`：波浪形的下划线（如拼写检查标记单词）或点状的下划线。`s.DecorationColor`、`s.DecorationThickness` 和 `s.UnderlineOffset` 设置下划线和删除线的颜色、粗细以及在基线下方的位置，如同 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。
@@ -36,7 +37,7 @@ ui.Text(func() string {
 - `ui.TextStroke(width, color)`在字形下方描出其轮廓，形成光晕，让标签在图表或照片上仍然易读；`ui.TextShadow(x, y, blur, color)`为字形投下阴影。不创建它们的应用不会链接它们的绘制代码。
 - `s.FontFeatures`：按标签开启 OpenType 特性，或以 `tag=value` 设置，用逗号分隔：`"tnum"` 让变化的数字等宽，`"liga=0"` 关闭连字。
 - `s.TabSize`：从每行开头起，每隔这么多个字体空格设一个制表位，如同 CSS 的 `tab-size`。不设置时，制表位由系统的文本引擎决定，各系统不同。
-- `s.Balance` 让各行长度大致相同，如同 CSS 的 `text-wrap: balance`，两行的标题在接近中间处断开；`s.Pretty` 避免每个段落的最后一行只有一个单词，如同 `text-wrap: pretty`；`s.Ellipsis` 代替 `…` 作为 `MaxLines` 截断文本的结尾。与 `MaxLines` 一样，它们只作用于元素自身的文本。
+- `s.Balance` 让各行长度大致相同，如同 CSS 的 `text-wrap: balance`，两行的标题在接近中间处断开；`s.Pretty` 避免每个段落的最后一行只有一个单词，如同 `text-wrap: pretty`；`s.Ellipsis` 代替 `…` 作为 `MaxLines` 或 `SingleLine` 截断文本的结尾。与 `MaxLines` 和 `SingleLine` 一样，它们只作用于元素自身的文本。
 - `s.SelectionColor`：选中文本的高亮颜色，代替主题的 `Selection`，例如彩色气泡上的文本需要在气泡上看得见的高亮；`s.CaretColor`：文本输入框插入符的颜色。
 
 ```go

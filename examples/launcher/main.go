@@ -98,8 +98,8 @@ var (
 	rowChosen = s.Of(row, s.Background(s.Palette.Accent.Alpha(0.85)), s.TextColor(s.Palette.AccentText))
 	icon      = s.Of(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true))
 	names     = s.Of(s.Grow(1), s.Gap(1))
-	name      = s.Of(s.NoWrap(true), s.MaxLines(1))
-	place     = s.Of(s.FontSize(11), s.NoWrap(true), s.MaxLines(1), s.Opacity(0.75))
+	name      = s.SingleLine(true)
+	place     = s.Of(s.FontSize(11), s.SingleLine(true), s.Opacity(0.75))
 	rowStyle  = s.Of(s.Padding(0), s.Background(s.Transparent))
 )
 

@@ -135,7 +135,7 @@ func (g *gallery) motion() {
 							for _, p := range pages[:3] {
 								ui.Row().Style(row).Children(func() {
 									ui.Icon(pageIcons[p]).Style(s.FontSize(18), s.NoShrink(true))
-									ui.Text(p).Style(noWrap)
+									ui.Text(p).Style(oneLine)
 								})
 							}
 						})

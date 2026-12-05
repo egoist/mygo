@@ -442,7 +442,7 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 		panel.baseStyle(l.panel)
 		For(options, func(s string) string { return s }, func(o string) {
 			cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
-				Text(o).Style(style.MaxLines(1))
+				Text(o).Style(style.SingleLine(true))
 			})
 		})
 	})

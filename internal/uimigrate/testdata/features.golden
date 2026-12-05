@@ -46,7 +46,7 @@ func (a *app) view() {
 		ui.Textf("%d clicks", a.count).Style(style.TextColor(style.Palette.TextMuted))
 		ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Radius(0), style.Opacity(0.5))
 		ui.Box().Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}), style.BorderWidth(1), style.BorderColor(red), style.Align(style.Center), style.Justify(style.Center)).PassThrough(true)
-		ui.Text("one line").Style(style.MaxLines(1), style.AlignSelf(style.End), style.Cursor(style.CursorPointer))
+		ui.Text("one line").Style(style.SingleLine(true), style.AlignSelf(style.End), style.Cursor(style.CursorPointer))
 		ui.Button("+").Style(style.Width(44)).OnClick(func() {
 			a.count++
 		})

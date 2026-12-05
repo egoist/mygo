@@ -196,14 +196,14 @@ func (e *engine) measureWidths(id nodeID) (most, least float32) {
 }
 
 // textLeast returns the min-content width of text id, most being its
-// max-content one: its widest word; all of it where it does not wrap; none
-// where it is cut on one line.
+// max-content one: its widest word, cut to MaxLines or not; all of it
+// where it does not wrap; none where SingleLine cuts it.
 func (e *engine) textLeast(id nodeID, most float32) float32 {
-	p, _ := e.textParams(id, 0)
+	ts := e.textStyleOf(id)
 	switch {
-	case p.NoWrap:
+	case ts.noWrap:
 		return most
-	case p.MaxLines == 1:
+	case ts.single:
 		return 0
 	}
 	return e.textWidest(id)

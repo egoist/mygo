@@ -69,8 +69,9 @@ var card = s.Of(
   a word wider than the room overflows rather than break. `MinWidth` sets
   that floor instead, and `s.MinWidth(0)` lets the element shrink to
   nothing. A text that does not wrap (`NoWrap`) keeps its whole width; a
-  text on one line (`MaxLines(1)`) shrinks to nothing, cut with an
-  ellipsis.
+  text `SingleLine` keeps on one line shrinks to nothing, cut with an
+  ellipsis, and one `MaxLines` cuts keeps its widest word, as one that
+  wraps.
 - In a column too short for its children, they shrink, but none below the
   height of its content, unless it grows, scrolls, clips or sets
   `MinHeight`.

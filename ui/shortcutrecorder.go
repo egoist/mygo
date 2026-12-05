@@ -218,7 +218,7 @@ func ShortcutRecorder(value *Signal[KeyShortcut]) *ShortcutRecorderElement {
 		})
 		field.OnKey(r.key)
 		field.Children(func() {
-			Text(shown).Style(style.MaxLines(1), style.MinWidth(0),
+			Text(shown).Style(style.SingleLine(true),
 				style.TextColor(func() style.Color {
 					switch {
 					case r.recording.Get() && r.refused.Get() != "":

@@ -168,7 +168,7 @@ func (g *gallery) view() {
 				return s.Of(s.Height(titleBarHeight), s.NoShrink(true), s.Align(s.Center),
 					s.Padding(0, c.TitleBar().Get().Right+20, 0, 20))
 			})).DragWindow().Children(func() {
-				ui.Text(func() string { return pageLabel(g.page.Get()) }).Style(s.FontSize(15), s.FontWeight(s.Bold), s.NoWrap(true))
+				ui.Text(func() string { return pageLabel(g.page.Get()) }).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
 			})
 			ui.Divider()
 			ui.Dynamic(func() {
@@ -339,7 +339,7 @@ func (g *gallery) clarityPage() {
 									a, b := cards[(i+j)%len(cards)][0], cards[(i+j)%len(cards)][1]
 									gradient(s.Of(s.Width(24), s.Height(24), s.Radius(6)), a, b)
 								}
-								ui.Text(fmt.Sprintf("Line %d under the glass", i+1)).Style(white, s.FontSize(13), s.NoWrap(true))
+								ui.Text(fmt.Sprintf("Line %d under the glass", i+1)).Style(white, s.FontSize(13), s.SingleLine(true))
 							})
 						}
 					})

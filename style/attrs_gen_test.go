@@ -73,6 +73,7 @@ func TestWordsDecode(t *testing.T) {
 		{&letterSpacingOp, unsafe.Sizeof(*new(float32))},
 		{&maxLinesOp, unsafe.Sizeof(*new(int))},
 		{&noWrapOp, unsafe.Sizeof(*new(bool))},
+		{&singleLineOp, unsafe.Sizeof(*new(bool))},
 		{&underlineOp, unsafe.Sizeof(*new(bool))},
 		{&strikethroughOp, unsafe.Sizeof(*new(bool))},
 		{&fixedLineHeightOp, unsafe.Sizeof(*new(float32))},
@@ -263,6 +264,9 @@ func TestWordsDecode(t *testing.T) {
 	}
 	if got, want := Resolve(NoWrap(true)).NoWrap(), bool(true); got != want {
 		t.Errorf("NoWrap(%v) reads back %v", want, got)
+	}
+	if got, want := Resolve(SingleLine(true)).SingleLine(), bool(true); got != want {
+		t.Errorf("SingleLine(%v) reads back %v", want, got)
 	}
 	if got, want := Resolve(Underline(true)).Underline(), bool(true); got != want {
 		t.Errorf("Underline(%v) reads back %v", want, got)

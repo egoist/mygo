@@ -314,7 +314,7 @@ func (g *gallery) controls() {
 			ui.Column().Style(pane, s.Background(s.Palette.Surface)).Children(func() {
 				ui.TabPanels(tab, func() {
 					for _, name := range []string{"main.go", "go.mod", "README.md"} {
-						ui.Text(name).Style(noWrap)
+						ui.Text(name).Style(oneLine)
 					}
 				}, func() { ui.Text("Results") }, func() {
 					ui.Text("Yesterday")

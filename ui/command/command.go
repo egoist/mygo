@@ -198,10 +198,10 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			}
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-			ui.Text(it.Title).Style(style.FontWeight(style.Medium), style.NoWrap(true), style.MaxLines(1))
+			ui.Text(it.Title).Style(style.FontWeight(style.Medium), style.SingleLine(true))
 			if it.Detail != "" {
 				ui.Text(it.Detail).Style(style.Dynamic(func() style.Attr {
-					st := style.Of(style.FontSize(12), style.NoWrap(true), style.MaxLines(1))
+					st := style.Of(style.FontSize(12), style.SingleLine(true))
 					if !row.Selected() {
 						st = style.Of(st, style.TextColor(style.Palette.TextMuted))
 					}

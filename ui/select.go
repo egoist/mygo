@@ -60,7 +60,7 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		}
 	})
 	el.Children(func() {
-		Text(selected).Style(style.MaxLines(1))
+		Text(selected).Style(style.SingleLine(true))
 		dropArrow(c)
 	})
 	sel.Popup(func(panel Element) {
@@ -137,7 +137,7 @@ func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *Mu
 		}
 	})
 	el.Children(func() {
-		Text(shown).Style(style.MaxLines(1), style.Dynamic(func() style.Attr {
+		Text(shown).Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
 			if len(selected.Get()) == 0 {
 				return style.TextColor(style.Palette.TextMuted)
 			}

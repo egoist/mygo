@@ -149,7 +149,8 @@ panics, and `mygo vet` reports it.
   `s.LetterSpacing`, `s.TextAlign` (`s.Start`, `s.Center`, `s.End`),
   `s.NoWrap`, `s.Underline`, `s.Strikethrough`. The nearest element that
   sets one gives it, `false` and `0` too. `s.MaxLines` clamps a single
-  text element with `"…"` and is not inherited.
+  text element with `"…"`, and `s.SingleLine` keeps it on one line cut
+  with `"…"`, which a row shrinks to nothing; neither is inherited.
 
 Layout attributes (`s.Width`, `s.Height`, `s.Padding`, `s.Gap`,
 `s.Align`, `s.Justify`, `s.Overflow`, `s.Position`, …) are documented in

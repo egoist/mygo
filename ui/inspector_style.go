@@ -297,6 +297,7 @@ var styleFields = []styleField{
 		},
 		unset: func(s *cstyle) { s.MaxLines = 0 }},
 	boolField("NoWrap", false, func(s *cstyle) *bool { return &s.NoWrap }),
+	boolField("SingleLine", false, func(s *cstyle) *bool { return &s.SingleLine }),
 	boolField("Underline", true, func(s *cstyle) *bool { return &s.Underline }),
 	boolField("Strikethrough", true, func(s *cstyle) *bool { return &s.Strikethrough }),
 	floatField("FixedLineHeight", true, func(s *cstyle) *float32 { return &s.FixedLineHeight }),

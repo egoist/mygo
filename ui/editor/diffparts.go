@@ -67,7 +67,7 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 	)
 	bar.Children(func() {
 		if s.Lines == 0 {
-			st := style.Of(style.Font(s.Font().Family), style.FontSize(s.Font().Size-1), style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+			st := style.Of(style.Font(s.Font().Family), style.FontSize(s.Font().Size-1), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			if s.oldWidth > 0 {
 				// Cut at the line between the sides.
 				st = style.Of(st, style.MaxWidth(max(s.oldWidth-pad-24, 1)))

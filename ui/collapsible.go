@@ -188,7 +188,7 @@ func Collapsible(label string, open *Signal[bool], fn func()) Element {
 	root.Children(func() {
 		disclosureTrigger(c, open, 0, collapsibleLooksOf().collapsibleTrigger, 0, 90, func(arrow func()) {
 			arrow()
-			Text(label)
+			Text(label).Style(style.SingleLine(true))
 		}).Label(label).OnChange(func() { c.e.userChanged(root.id) })
 		Show(open, func() { Column().baseStyle(collapsibleLooksOf().collapsiblePanel).Children(fn) })
 	})
