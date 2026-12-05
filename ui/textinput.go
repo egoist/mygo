@@ -271,7 +271,9 @@ func (t *TextInputElement) Search() *TextInputElement {
 
 // AutoComplete is what the suggestions of a text input complete as the
 // user types, which assistive technology tells with the field, as ARIA's
-// aria-autocomplete.
+// aria-autocomplete. Its method:
+//
+//	String() string  the value of aria-autocomplete it is, "" for AutoCompleteNone
 type AutoComplete = platform.AccessAutoComplete
 
 // The kinds of AutoComplete.

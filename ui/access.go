@@ -8,7 +8,12 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// AccessRole is what an element is to assistive technology.
+// AccessRole is what an element is to assistive technology. Its methods
+// tell what nodes of a role hold:
+//
+//	Tabular() bool                     rows of cells: tables, grids and tree grids
+//	Ranged() bool                      a value in a range (Min, Max and Now)
+//	Live() (live string, atomic bool)  the aria-live and aria-atomic of a live region's role
 type AccessRole = platform.AccessRole
 
 // Roles.

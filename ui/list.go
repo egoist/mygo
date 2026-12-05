@@ -20,6 +20,21 @@ const (
 // about: Has(k) follows whether k is in it, so that choosing a row wakes
 // that row alone. It holds the rows chosen of a list whose user chooses
 // several (SelectMany), and the items open in a tree (Expanded).
+//
+// Its methods (go doc github.com/egoist/mygo/internal/reactive.Set tells more):
+//
+//	Has(k K) bool           whether k is in it, following that answer alone
+//	Keys() []K              its keys, in no order, following the whole set
+//	Len() int               how many keys it holds, following the whole set
+//	PeekHas(k K) bool       Has, subscribing nothing
+//	PeekKeys() []K          Keys, subscribing nothing
+//	PeekLen() int           Len, subscribing nothing
+//	Add(k K)                puts k in it
+//	Delete(k K)             takes k out
+//	Toggle(k K)             puts k in or takes it out
+//	Set(k K, in bool) bool  puts k in or takes it out, reporting whether that changed it
+//	Replace(keys ...K)      makes keys its only keys
+//	Clear() bool            takes every key out, reporting whether it held any
 type Set[K comparable] = reactive.Set[K]
 
 // NewSet returns a set holding keys.
