@@ -455,8 +455,11 @@ func SetLocaleFunc(f func() string) {
 
 // Locale returns the language the app shows, as the function SetLocaleFunc
 // set returns it, or "" before it is set, which catalogs read as their
-// source language.
+// source language. In a binding of native UI (package ui), what reads it,
+// as the functions `mygo generate` writes do, is said again as the
+// language changes.
 func Locale() string {
+	i18nlink.LocaleReads.Add(1)
 	if f := localeFunc.Load(); f != nil {
 		return (*f)()
 	}

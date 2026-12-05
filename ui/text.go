@@ -257,6 +257,7 @@ func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
 	e.changed(e.localeSig)
+	e.tellLanguage(tag)
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }

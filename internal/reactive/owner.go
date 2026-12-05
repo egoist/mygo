@@ -328,7 +328,16 @@ func (o *Owner) Run(fn func()) {
 	defer func() {
 		rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned = prevObs, prevOwner, prevNode, prevUntracked, prevOwned
 	}()
+	x := rt.out
+	if x == nil {
+		fn()
+		return
+	}
+	m := markOutside()
 	fn()
+	if ownOutside(m) > 0 && x.body != nil {
+		x.body(o)
+	}
 }
 
 // Within runs fn with o as the current owner, tracked as the code around

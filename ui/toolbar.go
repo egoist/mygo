@@ -70,7 +70,7 @@ func Toolbar(fn func()) Element {
 	tb := &toolbar{e: e, id: id}
 	el.Children(func() {
 		fn()
-		tb.more = buttonBase(c).baseStyle(buttonStyle.get(), l.more).Label(l10n.More()).Menu(tb.menu)
+		tb.more = buttonBase(c).baseStyle(buttonStyle.get(), l.more).Label(l10n.More).Menu(tb.menu)
 		tb.more.Children(func() { chevrons(c) })
 		e.n(tb.more.id).flags |= flagHidden
 	})

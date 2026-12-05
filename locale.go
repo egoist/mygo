@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -86,6 +87,10 @@ func (a *Application) SetLanguages(tags ...string) {
 			panic("mygo: SetLanguages: " + strings.TrimSpace(t) + " is not a language tag")
 		}
 	}
+	if len(tags) > 1 {
+		// Its language may change: native UI follows it (App.Locale).
+		i18nlink.Translated.Store(true)
+	}
 	locales.mu.Lock()
 	locales.languages = slices.Clone(tags)
 	if len(tags) == 0 {
@@ -121,9 +126,14 @@ func appLanguages(set []string) []string {
 // The app's own texts, MyGo's controls and menus, the text engine and the
 // pages (mygo.locale) all show it.
 //
+// A binding of native UI (package ui) that reads it, as a memo or effect
+// does, runs again as it changes, as one saying a catalog's messages
+// does (i18n.Locale).
+//
 // Before MyGo 0.5 it was the user's preferred language whatever the app
 // is written in; PreferredLanguages reports those now.
 func (a *Application) Locale() string {
+	i18nlink.LocaleReads.Add(1)
 	if s := locales.shown.Load(); s != nil {
 		return s.locale
 	}

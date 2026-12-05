@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/internal/reactive"
 )
 
 // After runs fn on the main thread once d has passed, as an event handler
@@ -25,6 +27,10 @@ func (c *Context) WriteClipboard(text string) {
 // binding, memo or effect reading it runs again when it changes.
 func (c *Context) Locale() string {
 	readChanges(&c.e.localeSig)
+	if reactive.InBody() {
+		// Read once: a change of the language makes the view anew.
+		c.e.langInBody = true
+	}
 	if h, ok := c.e.host.(localeHost); ok {
 		return h.locale()
 	}

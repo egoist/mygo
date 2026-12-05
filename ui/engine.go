@@ -319,6 +319,9 @@ type engine struct {
 	// instant says the changes until the next frame is laid out go to
 	// their targets at once (Context.DisableAnimations).
 	instant bool
+	// langInBody says a body of the view read the language, which a
+	// change of the language makes the view anew for (mount).
+	langInBody bool
 	// reduceChanged runs as the desktop asks for less motion, or no
 	// more: videos (video.go) set it; videos are the players the
 	// window's elements show, a *[]*VideoPlayer: a field of that type
@@ -669,12 +672,14 @@ func newEngine(h host) *engine {
 	return e
 }
 
-// mount makes the view's elements under the root, and makes them anew
-// as the window's language changes, so that what the view says in its
-// body, as a catalog's messages, says it in the new language: the view
-// runs once, as a view does, and again only then.
+// mount makes the view's elements under the root. A binding that says
+// what depends on the language (a catalog's message, Context.Locale)
+// says it again as the language changes, in place (language.go); where
+// the view's body said it once, the view is made anew then, as it was
+// made first, keeping the focus where it was.
 func (e *engine) mount(view func()) {
 	e.owner = reactive.NewOwner()
+	followLanguage(e)
 	e.owner.Run(func() {
 		e.ctx.in(e.root, 0, func() {
 			c := here()
@@ -690,7 +695,16 @@ func (e *engine) mount(view func()) {
 			lang := reactive.NewMemo(c.Locale)
 			reactive.NewEffect(func() {
 				lang.Get()
+				if shown != nil && !e.langInBody {
+					// Its bindings said it all again.
+					return
+				}
+				var focus focusPath
+				refocus, visible := false, e.focusVisible
 				if shown != nil {
+					if e.focused != 0 {
+						focus, refocus = e.pathOf(e.focused)
+					}
 					// A language changing is no motion: what goes and what
 					// comes, as a dialog shown, show at once.
 					e.instant = true
@@ -704,8 +718,16 @@ func (e *engine) mount(view func()) {
 						}
 					})
 				}
+				e.langInBody = false
 				shown = reactive.NewRoot()
 				shown.Run(func() { c.in(e.root, 0, view) })
+				if refocus {
+					untracked(func() {
+						if id := e.at(focus); id != 0 && e.n(id).flags&flagFocusable != 0 {
+							e.setFocus(id, visible)
+						}
+					})
+				}
 			})
 		})
 	})

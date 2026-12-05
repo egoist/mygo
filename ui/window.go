@@ -846,6 +846,7 @@ func (e *engine) close() {
 		d.escape()
 	}
 	if e.owner != nil {
+		e.stopLanguage()
 		e.owner.Dispose()
 	}
 	// What the layers opened from handlers made.

@@ -30,7 +30,10 @@
 // concurrent use. ui posts writes from other goroutines to it.
 package reactive
 
-import "fmt"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
 type flags uint8
 
@@ -189,9 +192,14 @@ type runtime struct {
 	// is the one a memo's run stopped at last.
 	errs   map[*node]*AsyncError
 	caught *AsyncError
+	// out is the value outside the graph it follows, if any (Outside),
+	// outReads the count of its reads, and outTaken the reads runs took.
+	out      *outside
+	outReads *atomic.Uint64
+	outTaken uint64
 }
 
-var rt runtime
+var rt = runtime{outReads: &noReads}
 
 // Stats counts the graph's work, for tests and budgets that count work
 // instead of timing it.
@@ -334,12 +342,16 @@ type saved struct {
 	observer  *node
 	owner     *Owner
 	ownerNode *node
+	out       outsideMark
 }
 
 // begin starts a run of obs: the reads that follow are tracked to it, and
 // what it makes belongs to it.
 func begin(obs *node) saved {
-	s := saved{rt.observer, rt.owner, rt.ownerNode}
+	s := saved{observer: rt.observer, owner: rt.owner, ownerNode: rt.ownerNode}
+	if rt.out != nil {
+		s.out = markOutside()
+	}
 	rt.observer, rt.owner, rt.ownerNode = obs, obs.inner, obs
 	rt.runs++
 	obs.run = rt.runs
@@ -356,6 +368,9 @@ func begin(obs *node) saved {
 // it read up to there, and on nothing it did not reach. One that stopped
 // short stays dirty, to run again.
 func end(obs *node, s saved, ok bool) {
+	if x := rt.out; x != nil {
+		x.end(obs, s.out)
+	}
 	var stale *link
 	if obs.depsTail == nil {
 		stale, obs.deps = obs.deps, nil
@@ -621,7 +636,14 @@ func Untrack[T any](fn func() T) T {
 	rt.owned = inOwned()
 	rt.observer, rt.untracked = nil, true
 	defer func() { rt.observer, rt.untracked, rt.owned = prevObs, prevUntracked, prevOwned }()
-	return fn()
+	// What it reads of the outside value is no one's.
+	if rt.out == nil {
+		return fn()
+	}
+	m := markOutside()
+	v := fn()
+	ownOutside(m)
+	return v
 }
 
 // unlinkDeps drops every dependency of obs.

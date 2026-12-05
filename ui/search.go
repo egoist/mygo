@@ -23,7 +23,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	ed := input.ed
 	ed.search = true
 	input.baseStyle(inputStyle.get(), style.Padding(6, 26, 6, 28))
-	input.Placeholder(l10n.Search())
+	input.Placeholder(l10n.Search)
 	clear := func() {
 		ed.replaceAll("")
 	}
@@ -42,7 +42,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 				x := c.add(kindBox).baseStyle(
 					style.Width(16), style.Height(16), style.Radius(8), style.Background(style.Palette.TextMuted.Alpha(0.5)), style.Cursor(style.CursorDefault),
 					style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.7))),
-				).Role(RoleButton).Label(l10n.Clear()).OnClick(clear)
+				).Role(RoleButton).Label(l10n.Clear).OnClick(clear)
 				x.Draw(func(p *Painter, r Rect) { paintCross(p, r, 1.5, style.Palette.Background) })
 			})
 		})
@@ -276,7 +276,7 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		For(tokens, func(s string) string { return s }, func(tok string) {
 			c.add(kindBox).baseStyle(l.chip).Children(func() {
 				Text(tok)
-				x := c.add(kindBox).baseStyle(l.remove).Role(RoleButton).Label(l10n.RemoveToken(tok)).OnClick(func() { remove(tok) })
+				x := c.add(kindBox).baseStyle(l.remove).Role(RoleButton).Label(func() string { return l10n.RemoveToken(tok) }).OnClick(func() { remove(tok) })
 				e.x(x.id).keepFocus = true
 				id := x.id
 				x.Draw(func(p *Painter, r Rect) { paintCross(p, r, 1.25, e.textStyleOf(id).color) })

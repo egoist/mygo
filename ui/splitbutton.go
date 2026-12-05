@@ -126,7 +126,7 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 		p.Button.Children(func() { Text(label) })
 		mid = c.add(kindBox).baseStyle(line)
 		p.Arrow = c.add(kindBox).baseStyle(segment, l.arrow, trail).Focusable().Role(RoleButton).
-			Label(l10n.MoreOptions())
+			Label(l10n.MoreOptions)
 		p.Arrow.Children(func() { icon = splitArrow(c).baseStyle(splitArrowStyle.get(), ink) })
 	})
 	if primary {
