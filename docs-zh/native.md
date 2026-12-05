@@ -367,6 +367,8 @@ client := &http.Client{Transport: netproxy.Transport(), Timeout: time.Minute}
 2. 如果设置了 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 或 `NO_PROXY`（或其小写名称），则由环境变量决定，与 `http.ProxyFromEnvironment` 相同，因此只为应用某次运行设置的代理会优先。
 3. 否则由系统针对该 URL 的设置决定：在 Windows 上是由 WinHTTP 读取的用户设置，带自动检测（WPAD）和设置脚本；在 macOS 上是由 CFNetwork 读取的“系统设置 > 网络 > 代理”中的设置，带设置脚本；在 Linux 上是 GIO 的默认代理解析器，如同 WebKitGTK。系统没有答案时，请求直接连接。
 
+应用可以在自定义的 `http.Transport.Proxy` 函数中调用 `netproxy.System(req.URL)`。这个函数直接查询系统的代理解析器，应用可先应用自己的代理和绕过规则，再查询系统。需要直连时（包括回环地址）返回 `nil`。
+
 系统针对特定 URL 协议 和主机返回的代理设置会缓存 5 秒，因此应用运行期间开启、关闭或修改代理后，后续请求会采用新设置。正在进行的下载或流等请求仍使用原连接。Go 的传输层 支持 HTTP、HTTPS 代理和 SOCKS5，不支持 SOCKS4；只有系统返回的设置中包含代理密码时，才会发送密码，GNOME 的设置就可能包含密码。在浏览器中，Go 的请求由浏览器通过自己的代理发出。
 
 ## 机密
