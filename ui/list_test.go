@@ -100,7 +100,7 @@ func TestListMakesOnlyTheRowsInView(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1_000_000), self, textRow).RowHeight(20)
-	}, 300, 408) // a view of 400 within the padding: 20 rows
+	}, 300, 400) // a view of 400: 20 rows
 	if n := len(l.v.rows); n != 20+virtualOverscan {
 		t.Errorf("%d rows made of a million, want the 20 in view and %d below", n, virtualOverscan)
 	}
@@ -392,11 +392,11 @@ func TestListSelection(t *testing.T) {
 		}
 	}
 	tt.Key(0, KeyEnd)
-	if r, _ := rowBox(l, 499); sel.Peek() != 499 || r.Y+r.H != view.Y+view.H-4 {
+	if r, _ := rowBox(l, 499); sel.Peek() != 499 || r.Y+r.H != view.Y+view.H {
 		t.Errorf("End chose %d, the last row ends at %v", sel.Peek(), r.Y+r.H)
 	}
 	tt.Key(0, KeyHome)
-	if r, _ := rowBox(l, 0); sel.Peek() != 0 || r.Y != 4 {
+	if r, _ := rowBox(l, 0); sel.Peek() != 0 || r.Y != view.Y {
 		t.Errorf("Home chose %d, the first row is at %v", sel.Peek(), r.Y)
 	}
 	tt.Key(0, KeyUp)

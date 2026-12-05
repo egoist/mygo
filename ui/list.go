@@ -25,12 +25,12 @@ type Set[K comparable] = reactive.Set[K]
 // NewSet returns a set holding keys.
 func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
 
-// The look of lists' rows, under the app's RowStyle.
+// The look of lists' rows, under the app's RowStyle. As before 1.0, a
+// list is not padded, and a row is a plain box stacking what the row
+// function makes, as wide as the list, rounded as it shows chosen.
 var (
-	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(4)) }}
-	listRowStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(4, 8), style.Radius(5))
-	}}
+	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1)) }}
+	listRowStyle = &lazyStyle{make: func() style.Attr { return style.Radius(6) }}
 	// Chosen in a collection without the focus, and with it.
 	chosenDim   = &lazyStyle{make: func() style.Attr { return style.Background(style.Palette.SurfacePressed) }}
 	chosenFocus = &lazyStyle{make: func() style.Attr {

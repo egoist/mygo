@@ -93,7 +93,7 @@ func TestListRowWidthFits(t *testing.T) {
 	tt := NewTester(func() {
 		l = List(ints(5), self, textRow).RowHeight(20).RowWidth(100)
 	}, 300, 200)
-	if r, _ := rowBox(l, 0); r.W != 300-8 {
+	if r, _ := rowBox(l, 0); r.W != 300 {
 		t.Errorf("a row asking for 100 in a list 300 wide is %v wide", r.W)
 	}
 	tt.Scroll(Point{150, 100}, 100, 0)
@@ -110,7 +110,7 @@ func TestListRevealsSideways(t *testing.T) {
 		l = List(ints(5), self, func(i int, _ ListRow) {
 			Box().Style(style.Width(500), style.NoShrink(true))
 			Button(fmt.Sprintf("Open %d", i))
-		}).RowHeight(30).RowWidth(700)
+		}).RowStyle(style.Direction(style.Horizontal)).RowHeight(30).RowWidth(700)
 	}, 300, 200)
 	tt.Key(0, KeyTab)
 	tt.Key(0, KeyTab)

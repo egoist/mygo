@@ -210,9 +210,9 @@ func TestListStickyHeaders(t *testing.T) {
 			made++
 			Text(s)
 		}).RowHeight(20).Header(isDay).Select(sel)
-	}, 300, 408)
+	}, 300, 400)
 	view := l.Bounds()
-	top := view.Y + 4
+	top := view.Y
 	stuck := func() (string, Rect) {
 		if l.v.stuck == nil {
 			return "", Rect{}
