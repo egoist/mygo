@@ -309,12 +309,23 @@ func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
 	l.v.rowStyle = l.styles[0]
 }
 
+// takesPresses reports whether the list's rows do something with a press:
+// choose (which editing a chosen row's text needs too), activate or drag.
+// Otherwise, as before 1.0, they take none, and it goes to what is around
+// them, as the list's own OnPointer.
+func (l *ListElement[T, K]) takesPresses() bool {
+	return l.ch.sel != nil || l.ch.set != nil || l.ch.activate != nil || l.drag != nil ||
+		l.reorder != nil || l.out != nil
+}
+
 // mountRow gives a row being made what makes it a row of the list: its
 // handlers and whether it is chosen.
 func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	e := l.c.e
 	id := r.node
-	e.n(id).flags |= flagClickable
+	if l.takesPresses() {
+		e.n(id).flags |= flagClickable
+	}
 	x := e.x(id)
 	x.onPointer = func(ev PointerEvent) {
 		// The items may have changed since the rows were placed: the row

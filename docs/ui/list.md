@@ -88,6 +88,11 @@ ui.List(results, key, row).Children(func() {
 
 A list is one stop of Tab.
 
+Its rows take presses only when the list does something with them: chooses
+rows (`Select`, `SelectMany`), activates them (`OnActivate`), or drags them
+(`Reorder`, `DragSelect`, `DragRows`). Otherwise a press on a row goes to
+what is around it, as the list's own `OnPointer`, as before 1.0.
+
 - `Select(sel)` lets a click, or Up, Down, Home, and End (plus Page Up and
   Page Down off macOS, where they scroll) while focused, choose a row. `sel`
   is a `*ui.Signal[K]` holding the chosen key; setting a key that no item has

@@ -64,9 +64,10 @@ type TextAreaElement struct {
 	ed *textEdit
 }
 
-// Placeholder shows s while the text area is empty.
-func (t *TextAreaElement) Placeholder(s string) *TextAreaElement {
-	t.ed.setPlaceholder(s)
+// Placeholder shows v while the text area is empty, following it as
+// TextInputElement.Placeholder does.
+func (t *TextAreaElement) Placeholder[V StringValue](v V) *TextAreaElement {
+	t.ed.bindPlaceholder(t.Element, v)
 	return t
 }
 
