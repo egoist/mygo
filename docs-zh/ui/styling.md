@@ -80,7 +80,7 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 - **背景和边框：** `s.Background`、`s.BorderWidth`、`s.BorderColor`、`s.Radius`（在 macOS 上以连续曲线绘制，其他平台为圆弧），或用 `s.Radius(tl, tr, br, bl)` 分别设置各个角。边框位于元素尺寸之内（`border-box`）。
 - **每边宽度不同的边框：** `s.BorderWidth(0, 0, 1, 0)`（标题下方的一条线），如同四个值的 CSS `border-width`；宽度为 0 的一边不绘制。`s.BorderStyle(s.Dashed)` 画出虚线，每段约为该边宽度的三倍，两端各有一段；`s.Solid` 是默认值。
 - **渐变：** `ui.GradientFill` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`ui.BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
-- **阴影：** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`，每个画在之前的之上。
+- **阴影：** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`，每个画在之前的之上；`[]s.BoxShadow`，或给出它的函数、信号或 memo，给出其中所有阴影，可以变化。
 - **裁剪：** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
 - **不透明度：** `s.Opacity(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
 - **姿态：** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`，或它的一部分（`s.X`、`s.Y`、`s.Translate`、`s.Scale`、`s.Rotate`、`s.Origin`……），在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。

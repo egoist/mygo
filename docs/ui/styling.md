@@ -122,7 +122,8 @@ panics, and `mygo vet` reports it.
   the background (stripes over it), and `ui.BorderGradient` the border
   (see [Gradients, shadows and corners](#gradients-shadows-and-corners)).
 - **Shadow:** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`,
-  each painted over those before it.
+  each painted over those before it; a `[]s.BoxShadow`, or a function,
+  signal or memo of one, gives as many as it holds, which may change.
 - **Clip:** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})`
   clips the element and its children to its box inset, as CSS's
   `clip-path: inset()`; what it hides takes no clicks.

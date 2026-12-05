@@ -27,6 +27,9 @@ ui.TextArea(notes).
 Both `*ui.TextInputElement` and `*ui.TextAreaElement` embed `ui.Element`
 and take:
 
+- `Lines(min, max)`, on a `TextArea`, makes it as high as its text from
+  `min` lines up to `max`, past which it scrolls, as a message field grows
+  with what is typed: `ui.TextArea(draft).Lines(1, 8)`.
 - `Placeholder(s)` shows muted text while the field is empty, and names
   the field for assistive technology if no `Label` is set.
 - `OnSubmit(fn)` runs `fn` on Enter in a `TextInput`, and on Cmd+Enter
