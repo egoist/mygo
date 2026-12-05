@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -442,8 +443,12 @@ func TestAnimatedInADraw(t *testing.T) {
 	seen = nil
 	x.Set(100)
 	advance(tt, 50*time.Millisecond)
+	if len(seen) == 0 || seen[len(seen)-1] != 50 {
+		t.Fatalf("50 ms in, the drawing painted %v", seen)
+	}
 	tt.Advance(time.Second)
-	if len(seen) != 2 || seen[0] != 50 || seen[1] != 100 {
+	// A frame each refresh, each painting once, the value on its way.
+	if !slices.IsSorted(seen) || len(slices.Compact(slices.Clone(seen))) != len(seen) || seen[len(seen)-1] != 100 {
 		t.Fatalf("the drawing painted %v", seen)
 	}
 	if px := tt.Image().RGBAAt(99, 5); px.B != 255 {

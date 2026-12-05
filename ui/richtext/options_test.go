@@ -381,6 +381,8 @@ func TestRichTextCaretBlinks(t *testing.T) {
 func TestRichTextCaretSleeps(t *testing.T) {
 	tt, _ := richTester(t, NewDocument(NewText("text")))
 	tt.Key(0, ui.KeyLeft)
+	// A move of the caret shows it.
+	on := bytes.Clone(tt.Image().Pix)
 	before := tt.Stats()
 	tt.Advance(blinkInterval - 50*time.Millisecond)
 	if n := tt.Stats().Painted - before.Painted; n != 0 {
@@ -392,11 +394,6 @@ func TestRichTextCaretSleeps(t *testing.T) {
 	}
 	if n := tt.Stats().Painted - before.Painted; n == 0 || n > 60 {
 		t.Errorf("%d nodes painted over ten blinks", n)
-	}
-	on := bytes.Clone(tt.Image().Pix)
-	if tt.Advance(blinkInterval); bytes.Equal(tt.Image().Pix, on) {
-		tt.Advance(blinkInterval)
-		on = bytes.Clone(tt.Image().Pix)
 	}
 	tt.SetWindowActive(false)
 	off := bytes.Clone(tt.Image().Pix)
