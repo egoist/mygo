@@ -124,7 +124,7 @@ func (v *storeRows) view() {
 	Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		TextInput(v.query).Placeholder("Search")
 		ScrollView().Children(func() {
-			Each(rows, func(r rowItem) int { return r.ID }, func(r *Store[rowItem]) {
+			ForStore(rows, func(r rowItem) int { return r.ID }, func(r *Store[rowItem]) {
 				v.rows[r.Peek().ID] = r
 				Row().Style(style.Gap(8), style.Padding(4, 8)).Children(func() {
 					Text(r.Select(func(r *rowItem) string { return r.Label })).Style(style.Grow(1))

@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/internal/reactive"
 )
 
-// EachValue is what Each takes: what For takes, or a store of a slice.
-type EachValue[T any] interface {
+// ForStoreValue is what ForStore takes: what For takes, or a store of a slice.
+type ForStoreValue[T any] interface {
 	[]T | func() []T | *Signal[[]T] | *Memo[[]T] | *Async[[]T] | *Store[[]T]
 }
 
-// Each is For whose rows are kept while their items change: a row is made
+// ForStore is For whose rows are kept while their items change: a row is made
 // once per key, given its item's store, as Solid 2's For with a key
 // function gives the item as an accessor, and follows the item as it
 // changes. Only the bindings reading what changed run, which Select reads
@@ -22,7 +22,7 @@ type EachValue[T any] interface {
 // rows are made for new keys only, as For's.
 //
 //	todos := st.Field(func(m *Model) *[]Todo { return &m.Todos })
-//	ui.Each(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
+//	ui.ForStore(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
 //		ui.Text(t.Select(func(t *Todo) string { return t.Title }))
 //		ui.Button("Done").OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
 //	})
@@ -33,16 +33,16 @@ type EachValue[T any] interface {
 // only those that changed. Over a list that is not a store, the row's
 // store is read-only, and changes as the list does.
 //
-// Each is apart from For so that apps showing lists of values link none
+// ForStore is apart from For so that apps showing lists of values link none
 // of it. Rows of keys not equal to themselves, as a NaN, are kept by
 // their order among such keys. A key Go can't compare, as a slice in an
 // any, keys its row by its value, as it prints.
-func Each[T any, K comparable, V EachValue[T]](items V, key func(T) K, row func(item *Store[T])) {
-	f := &eachList[T, K]{key: hashableKey(key), row: row}
+func ForStore[T any, K comparable, V ForStoreValue[T]](items V, key func(T) K, row func(item *Store[T])) {
+	f := &forStoreList[T, K]{key: hashableKey(key), row: row}
 	f.c = here()
 	f.id = f.c.group()
 	f.e = f.c.e
-	f.rows = map[K]*eachRow[T, K]{}
+	f.rows = map[K]*forStoreRow[T, K]{}
 	f.seen = map[K]bool{}
 	f.same = sameItem[T]()
 	f.kind = reactive.KindOf(reflect.TypeFor[T]())
@@ -67,9 +67,9 @@ func Each[T any, K comparable, V EachValue[T]](items V, key func(T) K, row func(
 	reactive.NewWatch(get, func(list, _ []T) { f.update(list) }, nil)
 }
 
-// eachRow is a row of an Each: its group, its owner, its item and key,
+// forStoreRow is a row of a ForStore: its group, its owner, its item and key,
 // the item's store, and where the item is in a store's slice.
-type eachRow[T any, K comparable] struct {
+type forStoreRow[T any, K comparable] struct {
 	group nodeID
 	gen   uint32
 	owner *reactive.Owner
@@ -80,8 +80,8 @@ type eachRow[T any, K comparable] struct {
 	at    func() *T
 }
 
-// eachList is what an Each keeps: its rows by key, and how it makes them.
-type eachList[T any, K comparable] struct {
+// forStoreList is what a ForStore keeps: its rows by key, and how it makes them.
+type forStoreList[T any, K comparable] struct {
 	c    *Context
 	e    *engine
 	id   nodeID
@@ -90,20 +90,20 @@ type eachList[T any, K comparable] struct {
 	kind *reactive.StoreKind
 	same func(a, b T) bool
 
-	rows map[K]*eachRow[T, K]
+	rows map[K]*forStoreRow[T, K]
 	// leaving are the rows whose keys went, on their way out: one comes
 	// back, from where it is, if its key does.
-	leaving map[K]*eachRow[T, K]
+	leaving map[K]*forStoreRow[T, K]
 	// odd are the rows of keys not equal to themselves, as a NaN, which
 	// no map finds: they are kept by their order among themselves, and
 	// oddLeaving are those of them on their way out.
-	odd, oddLeaving []*eachRow[T, K]
+	odd, oddLeaving []*forStoreRow[T, K]
 	seen            map[K]bool
 	// order are the rows in the order of their items, as last placed.
-	order []*eachRow[T, K]
+	order []*forStoreRow[T, K]
 
 	// src is the store of a slice the rows' stores are elements of, and
-	// view what Each is under it. shape changes as the keys or their order
+	// view what ForStore is under it. shape changes as the keys or their order
 	// do, which places the rows again; stale says it did, and that the
 	// rows were not placed since.
 	src   *Store[[]T]
@@ -112,7 +112,7 @@ type eachList[T any, K comparable] struct {
 	stale bool
 }
 
-func (f *eachList[T, K]) dispose() {
+func (f *forStoreList[T, K]) dispose() {
 	for _, r := range f.rows {
 		r.owner.Dispose()
 	}
@@ -130,7 +130,7 @@ func (f *eachList[T, K]) dispose() {
 // follow keeps the rows of src, a store of a slice: they are placed again
 // as its keys or their order change, and otherwise its Updates diff the
 // rows' stores, which wake only the readers of what changed.
-func (f *eachList[T, K]) follow(src *Store[[]T]) {
+func (f *forStoreList[T, K]) follow(src *Store[[]T]) {
 	f.src = src
 	f.shape = reactive.NewSignalFunc(struct{}{}, nil).OwnedWrite()
 	f.view = reactive.AddView(src, f)
@@ -145,7 +145,7 @@ func (f *eachList[T, K]) follow(src *Store[[]T]) {
 }
 
 // reshape has the rows placed again.
-func (f *eachList[T, K]) reshape() {
+func (f *forStoreList[T, K]) reshape() {
 	if !f.stale {
 		f.stale = true
 		f.shape.Notify()
@@ -155,7 +155,7 @@ func (f *eachList[T, K]) reshape() {
 // Diff diffs the rows against the store's slice, after an Update: when
 // the keys stayed in their order, each row's store tells what changed of
 // its item; otherwise the rows are placed again.
-func (f *eachList[T, K]) Diff() bool {
+func (f *forStoreList[T, K]) Diff() bool {
 	if f.stale {
 		return true
 	}
@@ -181,7 +181,7 @@ func (f *eachList[T, K]) Diff() bool {
 }
 
 // Span returns where the slice's elements are.
-func (f *eachList[T, K]) Span() (lo, hi uintptr) {
+func (f *forStoreList[T, K]) Span() (lo, hi uintptr) {
 	list := f.src.Peek()
 	if len(list) == 0 {
 		return 0, 0
@@ -192,7 +192,7 @@ func (f *eachList[T, K]) Span() (lo, hi uintptr) {
 
 // Stale reports whether a row's item changed with no Update. Rows not
 // placed again since the keys moved are diffed as they are.
-func (f *eachList[T, K]) Stale() bool {
+func (f *forStoreList[T, K]) Stale() bool {
 	if f.stale {
 		return false
 	}
@@ -207,7 +207,7 @@ func (f *eachList[T, K]) Stale() bool {
 // at returns where r's item is in the store's slice: at its index, or,
 // while the keys moved and the rows were not placed again, where its key
 // is; the last item it had once it is not there.
-func (f *eachList[T, K]) at(r *eachRow[T, K]) *T {
+func (f *forStoreList[T, K]) at(r *forStoreRow[T, K]) *T {
 	list := f.src.Peek()
 	if f.stale {
 		for i := range list {
@@ -225,7 +225,7 @@ func (f *eachList[T, K]) at(r *eachRow[T, K]) *T {
 
 // moved is told that r's item changed with an Update of its row's store:
 // the rows are placed again if its key changed.
-func (f *eachList[T, K]) moved(r *eachRow[T, K]) {
+func (f *forStoreList[T, K]) moved(r *forStoreRow[T, K]) {
 	p := f.at(r)
 	r.item = *p
 	if k := f.key(*p); k != r.key || k != k {
@@ -234,11 +234,11 @@ func (f *eachList[T, K]) moved(r *eachRow[T, K]) {
 }
 
 // newRow makes the row of item, of key k, at index i. When the row's
-// function panics (an Errored around takes it, and runs the Each again),
+// function panics (an Errored around takes it, and runs the ForStore again),
 // what it made goes, the row with it, and the panic goes on.
-func (f *eachList[T, K]) newRow(k K, item T, i int) *eachRow[T, K] {
+func (f *forStoreList[T, K]) newRow(k K, item T, i int) *forStoreRow[T, K] {
 	e, c := f.e, f.c
-	r := &eachRow[T, K]{owner: reactive.NewRoot(), item: item, key: k, index: i}
+	r := &forStoreRow[T, K]{owner: reactive.NewRoot(), item: item, key: k, index: i}
 	r.group = e.alloc(kindGroup)
 	r.gen = e.n(r.group).gen
 	e.insert(f.id, r.group, 0)
@@ -264,7 +264,7 @@ func (f *eachList[T, K]) newRow(k K, item T, i int) *eachRow[T, K] {
 }
 
 // keep gives r, kept, its item at index i.
-func (f *eachList[T, K]) keep(r *eachRow[T, K], item T, i int) {
+func (f *forStoreList[T, K]) keep(r *forStoreRow[T, K], item T, i int) {
 	r.item, r.index = item, i
 	if f.src != nil {
 		reactive.Diff(r.node)
@@ -275,7 +275,7 @@ func (f *eachList[T, K]) keep(r *eachRow[T, K], item T, i int) {
 
 // depart makes r go, after its Exit if it has one, reporting whether
 // it is on its way out.
-func (f *eachList[T, K]) depart(r *eachRow[T, K]) bool {
+func (f *forStoreList[T, K]) depart(r *forStoreRow[T, K]) bool {
 	if f.src != nil {
 		reactive.Detach(r.node, r.item)
 	}
@@ -284,16 +284,16 @@ func (f *eachList[T, K]) depart(r *eachRow[T, K]) bool {
 }
 
 // update keeps, moves, makes and removes the rows for list.
-func (f *eachList[T, K]) update(list []T) {
+func (f *forStoreList[T, K]) update(list []T) {
 	e, key := f.e, f.key
 	clear(f.seen)
 	// Made or kept, in order.
-	order := make([]*eachRow[T, K], 0, len(list))
-	var kept []*eachRow[T, K]
+	order := make([]*forStoreRow[T, K], 0, len(list))
+	var kept []*forStoreRow[T, K]
 	for i, item := range list {
 		k := key(item)
 		if k != k {
-			var r *eachRow[T, K]
+			var r *forStoreRow[T, K]
 			if len(kept) < len(f.odd) {
 				r = f.odd[len(kept)]
 				f.keep(r, item, i)
@@ -338,7 +338,7 @@ func (f *eachList[T, K]) update(list []T) {
 			delete(f.leaving, k)
 		}
 	}
-	f.oddLeaving = slices.DeleteFunc(f.oddLeaving, func(r *eachRow[T, K]) bool {
+	f.oddLeaving = slices.DeleteFunc(f.oddLeaving, func(r *forStoreRow[T, K]) bool {
 		g := e.n(r.group)
 		return g.gen != r.gen || g.flags&flagRemoved != 0
 	})
@@ -354,7 +354,7 @@ func (f *eachList[T, K]) update(list []T) {
 			// goes with it, unless its key comes back first.
 			if f.depart(r) {
 				if f.leaving == nil {
-					f.leaving = map[K]*eachRow[T, K]{}
+					f.leaving = map[K]*forStoreRow[T, K]{}
 				}
 				f.leaving[k] = r
 			}

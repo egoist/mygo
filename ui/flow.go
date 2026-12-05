@@ -359,7 +359,7 @@ func makeRow[T any](e *engine, r *forRow[T], fn func()) {
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
 // new ones. A row whose item changed under the same key is made anew, as
-// == tells, or reflect.DeepEqual for items == can't compare. Each keeps
+// == tells, or reflect.DeepEqual for items == can't compare. ForStore keeps
 // the row instead, giving it the item's store, which follows the item:
 // only the bindings reading what changed run. Rows of keys not equal to themselves, as a NaN, are kept by their
 // order among such keys. A key Go can't compare, as a slice in an any,

@@ -215,7 +215,7 @@ func todosView(st *ui.Store[Model]) {
 		return n
 	})
 	ui.Textf("%d left", left)
-	ui.Each(todos, todoID, func(t *ui.Store[Todo]) {
+	ui.ForStore(todos, todoID, func(t *ui.Store[Todo]) {
 		ui.Row().Children(func() {
 			ui.Text(t.Select(func(t *Todo) string { return t.Title }))
 			ui.Button("Done").
@@ -237,7 +237,7 @@ func todosView(st *ui.Store[Model]) {
   which wakes its readers only when it changes (`SelectFunc` for values
   `==` can't compare). `Get` reads the whole value, followed; `Peek`
   reads it once.
-- **`ui.Each` over a store of a slice** keeps each row while its key
+- **`ui.ForStore` over a store of a slice** keeps each row while its key
   stays, giving it the item's store. When an `Update` changes an item,
   its row's store wakes the bindings reading what changed, and nothing
   else of the row runs. The row's own `Update` writes its item. (`ui.For`
@@ -266,7 +266,7 @@ st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })
 ```
 
 Entries that are pointers stay the pointers they were, with the new
-values copied in, which keeps the rows of an `Each` keyed by the pointer
+values copied in, which keeps the rows of a `ForStore` keyed by the pointer
 itself. `ui.ReconcileByIndex` matches entries by their position instead,
 as `reconcile(value, null)`: for data of a fixed shape that changes in
 place, as a dashboard's.
@@ -443,7 +443,7 @@ MyGo's reactive core follows SolidJS 2's design. What maps where:
 | `createStore`, its draft-first setter | `ui.NewStore`, `Store.Update` (`Set` replaces) |
 | reading `store.a.b` | `Store.Select`, `Store.Field` (a part's own store), `Get` |
 | `reconcile(value, key)`, `reconcile(value, null)` | `ui.Reconcile`, `ui.ReconcileByIndex` |
-| `<For keyed={fn}>` giving the item as an accessor | `ui.Each`, whose row takes `*ui.Store[T]` |
+| `<For keyed={fn}>` giving the item as an accessor | `ui.ForStore`, whose row takes `*ui.Store[T]` |
 | `STORE_WRITE_OUTSIDE_SETTER` | reported in development as the next `Update` starts; `Tester.StoreWrites` |
 | `onCleanup`, `untrack` | `ui.OnCleanup`, `ui.Untrack` |
 

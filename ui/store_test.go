@@ -49,7 +49,7 @@ func (v *storeTodos) view() {
 	})
 	Column().Children(func() {
 		Textf("%d left", left)
-		Each(todos, todoID, func(t *Store[storeTodo]) {
+		ForStore(todos, todoID, func(t *Store[storeTodo]) {
 			v.made++
 			v.rows[t.Peek().ID] = t
 			Row().Children(func() {
@@ -165,7 +165,7 @@ func TestStoreReconcileByIndex(t *testing.T) {
 	st := NewStore([]*dashRow{{"cpu", 1}, {"mem", 2}, {"disk", 3}})
 	made := 0
 	tt := NewTester(func() {
-		Each(st, func(r *dashRow) *dashRow { return r }, func(r *Store[*dashRow]) {
+		ForStore(st, func(r *dashRow) *dashRow { return r }, func(r *Store[*dashRow]) {
 			made++
 			Textf("%s %d", r.Select(func(r **dashRow) string { return (*r).Name }), r.Select(func(r **dashRow) int { return (*r).Value }))
 		})
@@ -186,7 +186,7 @@ func TestStoreForKeepsFocusAndCaret(t *testing.T) {
 	v := newStoreTodos(3)
 	tt := NewTester(func() {
 		todos := v.st.Field(func(m *todoModel) *[]storeTodo { return &m.Todos })
-		Each(todos, todoID, func(t *Store[storeTodo]) {
+		ForStore(todos, todoID, func(t *Store[storeTodo]) {
 			v.made++
 			note := NewSignal("")
 			Row().Children(func() {
@@ -218,7 +218,7 @@ func TestForKeepsRowsOfPlainList(t *testing.T) {
 	items := NewSignalFunc([]storeTodo{{1, "a", false}, {2, "b", false}}, nil)
 	kept, remade := 0, 0
 	tt := NewTester(func() {
-		Each(items, todoID, func(t *Store[storeTodo]) {
+		ForStore(items, todoID, func(t *Store[storeTodo]) {
 			kept++
 			Text(t.Select(func(t *storeTodo) string { return "kept " + t.Title }))
 		})
@@ -273,7 +273,7 @@ func TestStoreReportsMistakes(t *testing.T) {
 	v := newStoreTodos(2)
 	tt := NewTester(func() {
 		todos := v.st.Field(func(m *todoModel) *[]storeTodo { return &m.Todos })
-		Each(todos, todoID, func(t *Store[storeTodo]) {
+		ForStore(todos, todoID, func(t *Store[storeTodo]) {
 			Text(t.Get().Title) // read once
 		})
 		Text(v.st.Select(func(m *todoModel) string { return m.Todos[0].Title }))

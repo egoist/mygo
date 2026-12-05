@@ -3717,7 +3717,7 @@ closed window is retained.
     `ui.Store`). A store is a tree of nodes, each with a version: the
     root, the `Field`s readers made (lenses, `func(*T) *E`, kept in their
     parent's `kids` and removed with their owner) and, under a store of a
-    slice, `Each`'s view (`reactive.View`, the `StoreView` that `eachList`
+    slice, `ForStore`'s view (`reactive.View`, the `StoreView` that `forStoreList`
     in `ui/each.go` is) whose rows' nodes are its elements. `Update`
     runs the draft on the live value and then diffs the nodes that exist:
     a node of a flat type (no pointer, slice, map, interface, channel or
@@ -3727,10 +3727,10 @@ closed window is retained.
     other type bumps on every Update reaching it, its `Select` memos
     cutting off. A node's own `Update` diffs its subtree and calls
     `touched` up its parents, which rediff only siblings that overlap the
-    write's span or reach through pointers. `Each`'s view compares the
+    write's span or reach through pointers. `ForStore`'s view compares the
     slice's keys with its rows': unchanged, it diffs each row's node;
-    changed, it notifies a shape signal and `Each` places the rows again,
-    keeping the nodes of the keys that stay. `Each` is `For` with kept
+    changed, it notifies a shape signal and `ForStore` places the rows again,
+    keeping the nodes of the keys that stay. `ForStore` is `For` with kept
     rows, apart from it so that apps whose `For`s show values link none
     of the store (each `For` instantiation would otherwise grow by about
     26 KB). With

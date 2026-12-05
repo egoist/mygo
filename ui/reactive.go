@@ -29,7 +29,7 @@ type Selector[K comparable] = reactive.Selector[K]
 // server's reply, whose parts readers follow one by one, as Solid 2's
 // stores. Update edits the value in place, as a draft, and then diffs the
 // data, never the views: the parts that readers asked for (Field, and the
-// rows Each keeps) are compared with what they last told, and only those
+// rows ForStore keeps) are compared with what they last told, and only those
 // that changed wake their readers. Select derives a value from a part,
 // waking its readers only when the value changes.
 //

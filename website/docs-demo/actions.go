@@ -152,7 +152,7 @@ func init() {
 			})
 		}, func() {
 			ui.Column().Style(notesBox).Children(func() {
-				ui.Each(notes, keyOf, func(note *ui.Store[actionsNote]) {
+				ui.ForStore(notes, keyOf, func(note *ui.Store[actionsNote]) {
 					name := note.Peek().name // the key: it stays
 					ui.Row().Style(noteRow).Label(name).ContextMenu(func(m *ui.Menu) {
 						now := note.Peek() // the menu is built as it opens

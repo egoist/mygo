@@ -147,7 +147,7 @@ func todosView(st *ui.Store[Model]) {
 		return n
 	})
 	ui.Textf("%d left", left)
-	ui.Each(todos, todoID, func(t *ui.Store[Todo]) {
+	ui.ForStore(todos, todoID, func(t *ui.Store[Todo]) {
 		ui.Row().Children(func() {
 			ui.Text(t.Select(func(t *Todo) string { return t.Title }))
 			ui.Button("Done").
@@ -161,7 +161,7 @@ func todosView(st *ui.Store[Model]) {
 - **`Update(fn)`** 把值交给 `fn` 编辑，并像处理器的写入一样，一次性唤醒变化的内容。`Set(v)` 替换整个值。在写信号的地方写 store：处理器和 `Watch` 的 apply 中。
 - **`Field(fn)`** 返回值的一部分的 store：一个字段、一个元素，或指针指向的值。它的读取者只跟随这一部分，它的 `Update` 把这一部分写回 store。接收模型一部分的组件，接收它的 `Field`。
 - **`Select(fn)`** 返回 `fn` 从值派生出的内容的记忆值，只有它变化时才唤醒读取者（`==` 不能比较的值用 `SelectFunc`）。`Get` 读取整个值并跟随；`Peek` 读取一次。
-- **在切片的 store 上用 `ui.Each`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
+- **在切片的 store 上用 `ui.ForStore`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
 
 一部分如何判断自己变化了，取决于它的类型。不包含指针、切片、map、接口、通道或函数的类型（如上面的 `Todo`）用 `==` 比较（指向这种类型的指针按它指向的值比较），因此读取它在变化之前不花任何代价。其他部分（如模型本身）在每次到达它们的 `Update` 时都可能已经变化：它们的读取者会运行，而它们的 `Select` 只在值变化时才唤醒。通过行的 store 的 `Select` 读取行，而不是通过整个模型的，这样一行的变化只运行这一行的绑定。
 
@@ -173,7 +173,7 @@ func todosView(st *ui.Store[Model]) {
 st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })
 ```
 
-指针条目仍是原来的指针，新值复制进去，这样以指针本身为键的 `Each` 也能保留它的行。`ui.ReconcileByIndex` 改为按位置匹配条目，就像 `reconcile(value, null)`：用于形状固定、原地变化的数据，如仪表盘的数据。
+指针条目仍是原来的指针，新值复制进去，这样以指针本身为键的 `ForStore` 也能保留它的行。`ui.ReconcileByIndex` 改为按位置匹配条目，就像 `reconcile(value, null)`：用于形状固定、原地变化的数据，如仪表盘的数据。
 
 ### 出错的读取和写入
 
@@ -294,7 +294,7 @@ MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 | `createStore` 及其草稿优先的 setter | `ui.NewStore`、`Store.Update`（`Set` 替换） |
 | 读取 `store.a.b` | `Store.Select`、`Store.Field`（一部分自己的 store）、`Get` |
 | `reconcile(value, key)`、`reconcile(value, null)` | `ui.Reconcile`、`ui.ReconcileByIndex` |
-| 把条目作为访问器传入的 `<For keyed={fn}>` | `ui.Each`，它的行接受 `*ui.Store[T]` |
+| 把条目作为访问器传入的 `<For keyed={fn}>` | `ui.ForStore`，它的行接受 `*ui.Store[T]` |
 | `STORE_WRITE_OUTSIDE_SETTER` | 开发时在下一次 `Update` 开始时报告；`Tester.StoreWrites` |
 | `onCleanup`、`untrack` | `ui.OnCleanup`、`ui.Untrack` |
 

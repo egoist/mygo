@@ -116,7 +116,7 @@ st.Update(func(m *Model) { m.Todos = append(m.Todos, Todo{ID: 1, Title: "Milk"})
 ui.Textf("%d to do", st.Select(func(m *Model) int { return len(m.Todos) }))
 ```
 
-store 如何判断什么变化了，以及 `ui.Each` 如何在 store 上保留它的行，见 [Store](data.md#store)。
+store 如何判断什么变化了，以及 `ui.ForStore` 如何在 store 上保留它的行，见 [Store](data.md#store)。
 
 `ui.NewMemo` 从信号派生一个值，并保留到这些信号变化为止。它在第一次读取时计算，memo 的读取者只在它的值变化时才被唤醒：
 
@@ -199,10 +199,10 @@ ui.For(files, func(f File) string { return f.Path }, func(f File) {
 })
 ```
 
-行接受的是条目的值，因此键不变而条目变了的行会重新创建：按 `==` 判断是否变化，`==` 不能比较的条目（如包含切片的结构体）用 `reflect.DeepEqual`，因此与之前相等的条目保留它的行。**`ui.Each`** 则保留行：它的行接受条目的 **store**，就像 Solid 2 中带键函数的 `For` 把条目作为访问器（accessor）传入一样，只要键不变就跟随各自的条目。只运行读取了变化部分的绑定，行内的焦点、光标或滚动位置也保持不变。`Select` 读取条目的一部分：
+行接受的是条目的值，因此键不变而条目变了的行会重新创建：按 `==` 判断是否变化，`==` 不能比较的条目（如包含切片的结构体）用 `reflect.DeepEqual`，因此与之前相等的条目保留它的行。**`ui.ForStore`** 则保留行：它的行接受条目的 **store**，就像 Solid 2 中带键函数的 `For` 把条目作为访问器（accessor）传入一样，只要键不变就跟随各自的条目。只运行读取了变化部分的绑定，行内的焦点、光标或滚动位置也保持不变。`Select` 读取条目的一部分：
 
 ```go
-ui.Each(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
+ui.ForStore(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
 	ui.Row().Children(func() {
 		ui.Text(t.Select(func(t *Todo) string { return t.Title }))
 		ui.TextInput(ui.NewSignal("")).Label("Note") // keeps what was typed

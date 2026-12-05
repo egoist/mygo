@@ -9,7 +9,7 @@ import (
 // Store holds a plain Go value, a struct, a slice of records or a
 // server's reply, that readers follow part by part, as Solid 2's stores:
 // a store is a tree of nodes, the root and the parts of its value that
-// readers asked for (Field, and the rows of ui.Each), and each node has a
+// readers asked for (Field, and the rows of ui.ForStore), and each node has a
 // version of its own. Update changes the value in place, as a draft, and
 // then diffs what changed against the nodes: a node whose part is
 // unchanged wakes nothing, however many read it. Views are never diffed:
@@ -24,7 +24,7 @@ import (
 // cutting off.
 type Store[T any] struct {
 	n node
-	// value is a root's value, or the item of a row of ui.Each over a
+	// value is a root's value, or the item of a row of ui.ForStore over a
 	// plain list, or a part that went (detach), frozen.
 	value T
 	// at returns where a part of another store's value is now; nil for
@@ -44,7 +44,7 @@ type Store[T any] struct {
 	slot  int
 	flags storeFlags
 	// moved, for a row's node, is told after its own Update changed
-	// it, for ui.Each to check its key.
+	// it, for ui.ForStore to check its key.
 	moved func()
 }
 
@@ -54,7 +54,7 @@ const (
 	// storeGone says the part went: its row was removed. Reads give
 	// its last value, and Update does nothing.
 	storeGone storeFlags = 1 << iota
-	// storeReadOnly says the node is an item of ui.Each over a list that
+	// storeReadOnly says the node is an item of ui.ForStore over a list that
 	// is not a store: what changes it is the list.
 	storeReadOnly
 	// storeTold says snap holds a value.
@@ -62,7 +62,7 @@ const (
 )
 
 // storeKid is a node under another, diffed as an Update reaches it: a
-// Field, or ui.Each's rows over a store of a slice.
+// Field, or ui.ForStore's rows over a store of a slice.
 type storeKid interface {
 	// diff compares the part with what it last told, tells its readers
 	// if it changed, and reports whether it did.
@@ -100,7 +100,7 @@ func NewStore[T any](v T) *Store[T] {
 	return s
 }
 
-// NewItem returns the store of a row of ui.Each over a list that is not a
+// NewItem returns the store of a row of ui.ForStore over a list that is not a
 // store: read-only, changed by SetItem as the list changes. same tells
 // an item from the last when its type is deep.
 func NewItem[T any](v T, kind *StoreKind, same func(a, b T) bool) *Store[T] {
@@ -135,7 +135,7 @@ func settle() {
 	}
 }
 
-// NewElement returns the node of a row of ui.Each over a store of a slice:
+// NewElement returns the node of a row of ui.ForStore over a store of a slice:
 // at returns where its item is, moved is told when its own Update changed
 // it, and view, which AddView returned, is its parent.
 func NewElement[T any](view *View, at func() *T, kind *StoreKind, moved func()) *Store[T] {
@@ -150,7 +150,7 @@ func NewElement[T any](view *View, at func() *T, kind *StoreKind, moved func()) 
 // ends.
 func Diff[T any](s *Store[T]) bool { return s.diff() }
 
-// DiffAt is Diff with p, where the item is now: for ui.Each, which has
+// DiffAt is Diff with p, where the item is now: for ui.ForStore, which has
 // it at hand.
 func DiffAt[T any](s *Store[T], p *T) bool { return s.diffAt(p) }
 
@@ -197,7 +197,7 @@ func (s *Store[T]) Update(fn func(v *T)) {
 		return
 	}
 	if s.flags&storeReadOnly != 0 {
-		panic("ui: Update of the item of an Each over a list that is not a store: change the list")
+		panic("ui: Update of the item of a ForStore over a list that is not a store: change the list")
 	}
 	if StoreWrittenOutside != nil && s.stale() {
 		StoreWrittenOutside()
@@ -428,7 +428,7 @@ func (s *Store[T]) removeKid(k storeKid) {
 	s.kids = s.kids[:last]
 }
 
-// StoreView is what ui.Each registers on a store of a slice to keep its
+// StoreView is what ui.ForStore registers on a store of a slice to keep its
 // rows: an Update reaching the slice diffs it.
 type StoreView interface {
 	// Diff diffs the rows against the slice now, and reports whether

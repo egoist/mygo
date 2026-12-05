@@ -143,7 +143,7 @@ ui.Textf("%d to do", st.Select(func(m *Model) int { return len(m.Todos) }))
 ```
 
 See [Stores](data.md#stores) for how a store tells what changed, and
-how `ui.Each` keeps its rows over one.
+how `ui.ForStore` keeps its rows over one.
 
 `ui.NewMemo` derives a value from signals and keeps it until they change.
 It is computed when first read, and readers of a memo wake only when its
@@ -255,7 +255,7 @@ ui.For(files, func(f File) string { return f.Path }, func(f File) {
 A row is given its item as a value, so a row whose item changed under
 the same key is made anew: changed as `==` says, or `reflect.DeepEqual`
 for items `==` can't compare, as a struct holding a slice, so an item
-equal to the one before keeps its row. **`ui.Each`** keeps the row
+equal to the one before keeps its row. **`ui.ForStore`** keeps the row
 instead: its rows are given the item's **store**, as Solid 2's `For`
 with a key function gives the item as an accessor, and follow their
 items while their keys stay. Only the bindings reading what changed
@@ -263,7 +263,7 @@ run, and the focus, a caret or a scroll position inside the row stay.
 `Select` reads one part of the item:
 
 ```go
-ui.Each(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
+ui.ForStore(todos, func(t Todo) int { return t.ID }, func(t *ui.Store[Todo]) {
 	ui.Row().Children(func() {
 		ui.Text(t.Select(func(t *Todo) string { return t.Title }))
 		ui.TextInput(ui.NewSignal("")).Label("Note") // keeps what was typed
