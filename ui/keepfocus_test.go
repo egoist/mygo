@@ -60,3 +60,33 @@ func TestKeepFocusOwn(t *testing.T) {
 		t.Fatalf("clicking a KeepFocus button moved the focus")
 	}
 }
+
+// Only the primary button moves the focus: a press of the secondary
+// button opening no context menu, or of the middle one, leaves it, as
+// before 1.0.
+func TestOtherButtonsKeepFocus(t *testing.T) {
+	text := NewSignal("")
+	tt := NewTester(func() {
+		Box().Children(func() {
+			TextInput(text).Label("Body")
+			Button("Other")
+		})
+	}, 300, 200)
+	if err := tt.Focus("Body"); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := tt.Find("Other")
+	tt.RightClickAt(r.Center())
+	if !tt.Focused("Body") {
+		t.Fatal("a right click on a button moved the focus to it")
+	}
+	tt.PressButton(r.Center(), 2, 1)
+	tt.ReleaseButton(r.Center(), 2)
+	if !tt.Focused("Body") {
+		t.Fatal("a middle click on a button moved the focus to it")
+	}
+	tt.ClickAt(r.Center())
+	if !tt.Focused("Other") {
+		t.Fatal("a click on a button did not move the focus to it")
+	}
+}
