@@ -528,7 +528,7 @@ func TestTextRangeBox(t *testing.T) {
 }
 
 // A range's padding widens its line, which wraps sooner, and the text
-// area grows with it.
+// grows with it.
 func TestTextRangeBoxWrap(t *testing.T) {
 	if runtime.GOOS == "js" {
 		t.Skip("the canvas-free text engine used by Node.js does not wrap")
@@ -550,15 +550,15 @@ func TestTextRangeBoxWrap(t *testing.T) {
 	if n := len(ed.layoutOf(0).Lines); n != 1 {
 		t.Fatalf("the plain text takes %d lines", n)
 	}
-	height := box(t, tt, "Input").H
+	height := ed.height()
 	styled.Set(true)
 	tt.Frame()
-	if n, h := len(ed.layoutOf(0).Lines), box(t, tt, "Input").H; n <= 1 || h <= height {
+	if n, h := len(ed.layoutOf(0).Lines), ed.height(); n <= 1 || h <= height {
 		t.Fatalf("padded text has %d lines and height %.2f, plain height %.2f", n, h, height)
 	}
 	styled.Set(false)
 	tt.Frame()
-	if h := box(t, tt, "Input").H; h != height {
+	if h := ed.height(); h != height {
 		t.Errorf("height after removing padding is %.2f, want %.2f", h, height)
 	}
 }

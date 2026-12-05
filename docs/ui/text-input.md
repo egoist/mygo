@@ -52,10 +52,11 @@ ui.Shortcut(ui.Cmd, ui.KeyF, func() { search.Focus() })
 A `TextInput` stays on one line and scrolls horizontally to keep the caret
 in view.
 
-A `TextArea` wraps lines at its width and grows with its text from its
-`MinHeight` (80 DIPs by default). Give it `s.Height` or `s.MaxHeight`
-and it scrolls vertically with a scroll bar, keeping the caret in
-view. Each keystroke shapes only the paragraph it changes, and a text
+A `TextArea` wraps lines at its width and is a line high for each
+paragraph of its text, three lines at least, and its `MinHeight` (80
+DIPs by default): the text it wraps past that scrolls vertically with a
+scroll bar, keeping the caret in view, as does all of it past an
+`s.Height` or `s.MaxHeight`. Each keystroke shapes only the paragraph it changes, and a text
 area given a height lays out only the paragraphs in view and the
 caret's: the heights of the others are estimated until they show, so a
 text of many thousands of paragraphs opens, scrolls and takes keys as

@@ -569,26 +569,13 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if !ed.multi {
 		return 0, lh
 	}
-	if maxW >= inf {
-		// Unwrapped: a line a paragraph, which takes no shaping.
-		return 0, lh * float32(len(ed.paras))
+	if maxW < inf {
+		// The width its lines wrap at, which its first baseline reads.
+		ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	}
-	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
-	limit := maxH
-	st := ed.e.style(ed.id)
-	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
-		_, t, _, b := st.edges()
-		limit = min(limit, mh-t-b)
-	}
-	var y float32
-	for k := range ed.paras {
-		if y > limit {
-			break
-		}
-		ed.layoutOf(k)
-		y += ed.paras[k].h
-	}
-	return 0, max(ed.height(), lh)
+	// A line for each paragraph, three at least, however they wrap at
+	// that width: the text wrapping past it scrolls.
+	return 0, lh * float32(max(len(ed.paras), 3))
 }
 
 // firstBaseline returns how far below the top of the input its first

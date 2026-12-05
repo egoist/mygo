@@ -7,9 +7,10 @@ import "github.com/egoist/mygo/style"
 var textAreaStyle = &lazyStyle{make: func() style.Attr { return style.Of(inputStyle.get(), style.MinHeight(80), style.MinWidth(160)) }}
 
 // TextArea returns a field editing value over many lines, which wraps
-// them at its width. It grows with its text, from its MinHeight; give it a
-// Height or a MaxHeight and it scrolls its text instead, keeping the caret
-// in view. s.NoWrap keeps each line whole instead, as a list of URLs
+// them at its width. It is a line high for each paragraph of its text,
+// three lines at least, and its MinHeight; the text it wraps past that
+// scrolls, keeping the caret in view, as does all of it past a Height or
+// a MaxHeight. s.NoWrap keeps each line whole instead, as a list of URLs
 // or a log wants: the text scrolls sideways too, by a touchpad, Shift and
 // the wheel, or the caret, with a scroll bar along the bottom.
 //

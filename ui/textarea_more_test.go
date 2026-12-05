@@ -97,47 +97,48 @@ func TestTextAreaUndoAppLog(t *testing.T) {
 	}
 }
 
-// A text area is as high as its text wraps at its width, from its
-// MinHeight of a line up to its MaxHeight of four, past which it
-// scrolls.
-func TestTextAreaGrowsWithWrappedText(t *testing.T) {
+// TestTextAreaHeightCountsParagraphs (pre-1.0's inputHeight, at
+// 53e31139c): a text area is a line high for each paragraph of its text,
+// three at least, however they wrap; its theme's MinHeight holds it
+// higher, and a MaxHeight bounds it.
+func TestTextAreaHeightCountsParagraphs(t *testing.T) {
 	draft := NewSignal("")
-	line := NewSignal(float32(0)) // a line and the area's edges
-	var lineH, edges float32
 	tt := NewTester(func() {
 		Column().Style(style.Width(200)).Children(func() {
-			TextArea(draft).Label("Draft").Style(style.Dynamic(func() style.Attr {
-				if l := line.Get(); l > 0 {
-					return style.Of(style.MinHeight(l+edges), style.MaxHeight(4*l+edges))
-				}
-				return style.Attr{}
-			}))
+			TextAreaBase(draft).Label("Base")
+			TextArea(draft).Label("Themed")
+			TextArea(draft).Label("Bounded").Style(style.MaxHeight(120))
 		})
-	}, 400, 600)
-	lineH = editOf(t, tt, "Draft").lineH
-	_, top, _, bottom := tt.e.style(tt.find("Draft")).edges()
-	edges = top + bottom
-	line.Set(lineH)
-	tt.Frame()
-	empty, _ := tt.Find("Draft")
-	if math.Abs(float64(empty.H-lineH-edges)) > 1 {
-		t.Fatalf("an empty text area is %v high, want a line, %v", empty.H, lineH+edges)
+	}, 400, 2000)
+	lineH := editOf(t, tt, "Base").lineH
+	heights := func() (base, themed, bounded float32) {
+		return box(t, tt, "Base").H, box(t, tt, "Themed").H, box(t, tt, "Bounded").H
 	}
-	draft.Set("one line")
-	tt.Frame()
-	if r, _ := tt.Find("Draft"); r.H != empty.H {
-		t.Errorf("one short line is %v high, want %v", r.H, empty.H)
-	}
-	// One paragraph long enough to wrap: higher, though it has no newline.
-	draft.Set(strings.Repeat("word ", 12))
-	tt.Frame()
-	if wrapped, _ := tt.Find("Draft"); wrapped.H <= empty.H+lineH/2 {
-		t.Errorf("a wrapping paragraph is %v high, one line %v", wrapped.H, empty.H)
-	}
-	draft.Set(strings.Repeat("word ", 400))
-	tt.Frame()
-	if long, _ := tt.Find("Draft"); math.Abs(float64(long.H-4*lineH-edges)) > 1 {
-		t.Errorf("a long text is %v high, want its MaxHeight, %v", long.H, 4*lineH+edges)
+	_, top, _, bottom := tt.e.style(tt.find("Themed")).edges()
+	themedOf := func(lines int) float32 { return max(float32(lines)*lineH+top+bottom, 80) }
+	for _, c := range []struct {
+		what  string
+		text  string
+		lines int
+	}{
+		{"empty", "", 3},
+		{"one line", "one line", 3},
+		{"a paragraph wrapping many times", strings.Repeat("word ", 60), 3},
+		{"five paragraphs", strings.Repeat("line\n", 4) + "line", 5},
+		{"ten paragraphs", strings.Repeat("line\n", 9) + "line", 10},
+	} {
+		draft.Set(c.text)
+		tt.Frame()
+		base, themed, bounded := heights()
+		if math.Abs(float64(base-float32(c.lines)*lineH)) > 0.01 {
+			t.Errorf("%s: the base is %v high, want %d lines, %v", c.what, base, c.lines, float32(c.lines)*lineH)
+		}
+		if want := themedOf(c.lines); math.Abs(float64(themed-want)) > 0.01 {
+			t.Errorf("%s: the text area is %v high, want %v", c.what, themed, want)
+		}
+		if want := min(themedOf(c.lines), 120); math.Abs(float64(bounded-want)) > 0.01 {
+			t.Errorf("%s: the bounded text area is %v high, want %v", c.what, bounded, want)
+		}
 	}
 }
 
