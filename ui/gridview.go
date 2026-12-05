@@ -17,7 +17,7 @@ type gridChunk struct {
 // The look of grids.
 var (
 	gridStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(8), style.Gap(8))
+		return style.Of(style.Overflow(style.Scroll), style.Padding(8), style.Gap(8))
 	}}
 	gridCellStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(style.Grow(1), style.Width(0), style.Radius(6), style.Padding(6), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip))

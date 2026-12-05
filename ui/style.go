@@ -62,7 +62,7 @@ type cstyle struct {
 	// shrinking below its size when the room is short. In a row, none
 	// shrinks below its widest word, or its MinWidth when set (CSS's
 	// min-width: auto). A widget's own
-	// Grow, as a list's, gives way to a Width or Height the app sets
+	// Grow, as a Spacer's, gives way to a Width or Height the app sets
 	// along the parent's direction, unless the app sets Grow too.
 	Grow     float32
 	NoShrink bool

@@ -283,7 +283,9 @@ func Divider() Element {
 		Role(RoleSeparator)
 }
 
-// ScrollView returns an element that scrolls its children vertically.
+// ScrollView returns an element that scrolls its children vertically: as
+// high as they are, where its parent has the room, and scrolling them
+// where it has less. Grow it to fill the room its parent leaves.
 func ScrollView() Element {
-	return here().add(kindBox).baseStyle(style.Overflow(style.Scroll), style.Grow(1)).Role(RoleScroll)
+	return here().add(kindBox).baseStyle(style.Overflow(style.Scroll)).Role(RoleScroll)
 }

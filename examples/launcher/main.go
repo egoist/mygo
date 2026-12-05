@@ -88,7 +88,7 @@ var (
 	glass   = s.Of(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
 	input   = s.Of(s.Grow(1), s.FontSize(22), s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Focused(s.BorderColor(s.Transparent)))
 	results = s.Of(s.Grow(1), s.Height(0))
-	list    = s.Of(s.Padding(6), s.Background(s.Transparent))
+	list    = s.Of(s.Grow(1), s.Padding(6), s.Background(s.Transparent))
 	empty   = s.Of(s.Position(s.Absolute), s.Top(6), s.Left(6), s.Padding(16), s.TextColor(s.Palette.TextMuted))
 	footer  = s.Of(s.Direction(s.Horizontal), s.Padding(8, 16), s.Gap(16))
 	hint    = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

@@ -3,11 +3,12 @@
 <!-- preview scroll 280 -->
 
 `ui.ScrollView` makes a container that scrolls its children vertically
-(its base style is `s.Of(s.Overflow(s.Scroll), s.Grow(1))` with role
-`ui.RoleScroll`):
+(its base style is `s.Overflow(s.Scroll)` with role `ui.RoleScroll`): as high
+as they are, scrolling them where its parent has less room. Give it
+`s.Grow(1)` to fill the room its parent leaves:
 
 ```go
-ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
+ui.ScrollView().Style(s.Grow(1), s.Padding(16), s.Gap(12)).Children(func() {
 	ui.For(posts, func(p Post) int { return p.ID }, func(p Post) {
 		post(p)
 	})

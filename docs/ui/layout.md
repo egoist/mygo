@@ -22,8 +22,9 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 - `ui.Spacer()` takes the free space along its parent's direction
   (`s.Grow(1)`), pushing siblings apart.
 - `ui.Divider()` draws a 1 DIP line across its parent's direction.
-- `ui.ScrollView()` scrolls its children vertically (`s.Overflow(s.Scroll)`,
-  `s.Grow(1)`). For long collections, [`List`](list.md), [`Table`](table.md),
+- `ui.ScrollView()` scrolls its children vertically (`s.Overflow(s.Scroll)`):
+  as high as they are, scrolling where its parent has less room; give it
+  `s.Grow(1)` to fill the room its parent leaves. For long collections, [`List`](list.md), [`Table`](table.md),
   [`Tree`](tree.md) and [`GridView`](grid-view.md) mount only the rows in
   view.
 
@@ -199,7 +200,7 @@ at the top of a list while its rows scroll under it, and the next header
 pushes it away. A sticky element paints above the content that scrolls.
 
 ```go
-ui.ScrollView().Children(func() {
+ui.ScrollView().Style(s.Grow(1)).Children(func() {
 	for _, day := range days {
 		ui.Column().Children(func() {
 			ui.Text(day.Title).Style(s.Position(s.Sticky), s.Top(0), s.Background(s.Palette.Background))

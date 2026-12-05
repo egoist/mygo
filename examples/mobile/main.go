@@ -144,7 +144,7 @@ func (a *app) widgets() {
 		})
 	})
 	mobile.Sheet(a.sheet, mobile.SheetOptions{Detents: []float32{0.45, 0.9}, Label: "Sheet"}, func() {
-		ui.ScrollView().Children(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Padding(8, 16), s.Gap(12)).Children(func() {
 				ui.Text("A sheet").Style(headline)
 				ui.Text("Drag it between its two heights, or down and away. What it holds scrolls.").Style(s.TextColor(s.Palette.TextMuted))
