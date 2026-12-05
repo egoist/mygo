@@ -95,3 +95,70 @@ func TestSplitButtonSegments(t *testing.T) {
 		}
 	}
 }
+
+// TestToolbarSplitButtons: as before 1.0, a split button in a toolbar has
+// no face nor border until the pointer is over it, then a toolbar
+// button's hovered face, the segment under the pointer halfway to the
+// pressed face, and the line between them; its action is padded as a
+// toolbar's buttons, its segments round as a button. A split button whose
+// segment the app styled keeps that look under the app's style. The
+// overflow button is a toolbar's button too, 10 by 6 around its 12 DIP
+// chevrons.
+func TestToolbarSplitButtons(t *testing.T) {
+	var plain, styled SplitButtonParts
+	var tb Element
+	tt := NewTester(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
+			tb = Toolbar(func() {
+				plain = SplitButton("New")
+				styled = SplitButton("Styled")
+				styled.Button.Style(style.TextColor(style.Palette.Danger), style.PaddingX(20))
+				for _, l := range []string{"Open", "Wide one", "Wider two", "Widest three"} {
+					Button(l)
+				}
+			}).Style(style.Width(330))
+		})
+	}, 400, 200)
+	e := tt.e
+	for _, p := range []SplitButtonParts{plain, styled} {
+		g := e.style(p.Group.id)
+		if g.Background.IsSet() && g.Background != style.Transparent || g.BorderWidth != 0 {
+			t.Errorf("at rest: the group's face %v, border %v", g.Background, g.BorderWidth)
+		}
+		b, a := e.style(p.Button.id), e.style(p.Arrow.id)
+		if b.radii() != [4]float32{6, 0, 0, 6} || a.radii() != [4]float32{0, 6, 6, 0} || a.Padding.Left != 8 || a.Padding.Right != 8 {
+			t.Errorf("the segments' corners %v %v, the arrow's padding %v", b.radii(), a.radii(), a.Padding)
+		}
+		line := e.n(p.Button.id).next
+		if bg := e.style(line).Background; bg.IsSet() && bg != style.Transparent {
+			t.Errorf("at rest the line shows %v", bg)
+		}
+		r := e.windowRect(e.shownBox(p.Button.id))
+		tt.MoveTo(Point{r.X + r.W/2, r.Y + r.H/2})
+		if bg := e.style(p.Group.id).Background; bg != style.Palette.SurfaceHover {
+			t.Errorf("hovered: the group's face %v", bg)
+		}
+		if bg := e.style(p.Button.id).Background; bg != style.Palette.SurfacePressed.Alpha(0.5) {
+			t.Errorf("hovered: the segment's face %v", bg)
+		}
+		if bg := e.style(line).Background; bg != style.Palette.Border {
+			t.Errorf("hovered: the line shows %v", bg)
+		}
+		tt.MoveTo(Point{399, 199})
+	}
+	if p := e.style(plain.Button.id).Padding; p.Left != 10 || p.Right != 10 || p.Top != 6 {
+		t.Errorf("the action's padding %v, want a toolbar button's", p)
+	}
+	if st := e.style(styled.Button.id); st.Padding.Left != 20 || st.TextColor != style.Palette.Danger {
+		t.Errorf("the app's style of the action: padding %v, text %v", st.Padding, st.TextColor)
+	}
+	more := e.n(tb.id).last
+	if e.n(more).flags&flagHidden != 0 {
+		t.Fatal("the toolbar overflows, but its overflow button is hidden")
+	}
+	st := e.style(more)
+	r := e.windowRect(e.shownBox(more))
+	if st.BorderWidth != 0 || st.Background.IsSet() && st.Background != style.Transparent || st.Padding.Left != 10 || st.Padding.Top != 6 || r.W != 32 || r.H != 24 {
+		t.Errorf("the overflow button: face %v, border %v, padding %v, box %v; want 32 by 24", st.Background, st.BorderWidth, st.Padding, r)
+	}
+}
