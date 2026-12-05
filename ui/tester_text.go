@@ -33,6 +33,22 @@ func (t *Tester) Compose(s string, caret int) {
 // text being edited.
 func (t *Tester) TextInputState() platform.TextInputState { return t.h.input }
 
+// TextInputActive reports whether the focused element takes text, typed
+// or composed, and whether it turned input methods off (a read-only
+// input, a TextInputClient's NoInputMethod), as the window tells the
+// system.
+func (t *Tester) TextInputActive() (active, noInputMethod bool) {
+	return t.h.input.Active, t.h.input.NoInputMethod
+}
+
+// TextCaret returns where input methods compose, and whether one would:
+// the caret of the focused text input, in the surface's coordinates,
+// and not while it turned them off.
+func (t *Tester) TextCaret() (Rect, bool) {
+	c := t.h.input.Caret
+	return Rect{X: float32(c.X), Y: float32(c.Y), W: float32(c.W), H: float32(c.H)}, t.h.input.Active && !t.h.input.NoInputMethod
+}
+
 // Clipboard returns the text on the Tester's clipboard.
 func (t *Tester) Clipboard() string { return t.h.clip.text }
 

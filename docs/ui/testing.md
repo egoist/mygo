@@ -78,7 +78,9 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `KeyEvent.Physical`), `tt.Type(s)` (commits text into the focused
   element), `tt.Compose(s, caret)` (IME preedit composition),
   `tt.Command(name)` (Edit/Format menu commands such as `"copy"` or
-  `"bold"`), `tt.Focus(s)`, `tt.Focused(s)`, `tt.TextInputState()`,
+  `"bold"`), `tt.Focus(s)`, `tt.Focused(s)`, `tt.TextInputActive()` (whether the
+  focused element takes text, and whether it turned input methods off),
+  `tt.TextCaret()` (where input methods compose), `tt.TextInputState()`,
   `tt.Clipboard()`, `tt.SetClipboard(s)`, `tt.ClipboardData()`,
   `tt.SetClipboardData(d)`, and `tt.FailClipboard(err)` and
   `tt.FailOpenURL(err)`, which make writes of the clipboard and opened

@@ -915,7 +915,6 @@ the window's:
 | `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith`, `CancelPress` | `tt.Press(p, mods)` and `tt.Release(p)` |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
-| `tt.TextCaret()`, `tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
 | `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |
 

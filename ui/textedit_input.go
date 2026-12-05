@@ -296,7 +296,10 @@ func (ed *textEdit) focusIn() { ed.blink() }
 
 func (ed *textEdit) inputState() platform.TextInputState {
 	if ed.readOnly {
-		return platform.TextInputState{Active: true, Traits: ed.textTraits(), NoInputMethod: true}
+		// A read-only input takes no text: the window has no session of
+		// text input, no input method and no on-screen keyboard, while
+		// keys still move and select.
+		return platform.TextInputState{}
 	}
 	r := ed.e.absRect(ed.id)
 	l, t, _, _ := ed.e.style(ed.id).edges()
