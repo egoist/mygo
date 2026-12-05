@@ -68,12 +68,9 @@ func (a *app) view() {
 	// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
 	ui.TextInput(nil).Placeholder("Name").Focus()
 	// TODO(mygo 1.0): .TextRanges takes one list in 1.0 ([]ui.TextRange{…}), or a function, signal or memo giving it, which it follows: given a function of the text, the ranges follow what is typed
-	// TODO(mygo 1.0): .TextRanges is not in 1.0: see docs/ui/migration.md
 	ui.TextInput(nil).TextRanges(ui.TextRange{Start: 0, End: 3, Weight: 700})
-	// TODO(mygo 1.0): ui.TextLines is gone: a text with line numbers and gutters is ui/editor's View; to paint beside a text, lay it out with ui.ShapeText
 	var lines ui.TextLines
 	// TODO(mygo 1.0): .TrackLines() returns a ui.Reader[ui.TextLines] in 1.0: read it with Get in a Draw, and repaint as it changes (ui.Effect(func() { lines.Get(); gutter.Repaint() }))
-	// TODO(mygo 1.0): .TrackLines is not in 1.0: see docs/ui/migration.md
 	ui.TextArea(nil).TrackLines(&lines)
 	ui.Box().Translate(10, 0).Rotate(45)
 	// TODO(mygo 1.0): .Truncated() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
