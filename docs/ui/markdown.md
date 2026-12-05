@@ -179,6 +179,10 @@ app.md.LinkMenu = func(m *ui.Menu, url string) {
 }
 ```
 
+Following a footnote reference opens the note and focuses its return link.
+Activate the return link to scroll back to the exact reference and give
+it keyboard focus again, even when several references share the same note.
+
 `Anchor` opens a document at a heading, given its slug with or without
 the `#`: a docs reader that opens `guide.md#install` from a search hit,
 or that comes back where its user was. The view scrolls to it as the
