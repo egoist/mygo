@@ -30,9 +30,12 @@ func clampH(s *cstyle, h, cb float32) float32 {
 }
 
 // basis returns the size the element starts from along its parent's
-// direction before growing or shrinking: none (a percentage of 0) when it
-// grows, as CSS's flex: 1.
+// direction before growing or shrinking: its Basis, or none (a percentage
+// of 0) when it grows, as CSS's flex: 1.
 func (s *cstyle) basis(row bool) style.Length {
+	if s.Basis != 0 {
+		return s.Basis
+	}
 	if s.growIn(row) > 0 {
 		return style.Percent(0)
 	}

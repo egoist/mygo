@@ -161,6 +161,7 @@ var styleFields = []styleField{
 	boolField("WrapReverse", false, func(s *cstyle) *bool { return &s.WrapReverse }),
 	floatField("Grow", false, func(s *cstyle) *float32 { return &s.Grow }),
 	boolField("NoShrink", false, func(s *cstyle) *bool { return &s.NoShrink }),
+	lengthField("Basis", func(s *cstyle) *style.Length { return &s.Basis }),
 	floatField("AspectRatio", false, func(s *cstyle) *float32 { return &s.AspectRatio }),
 	enumField("Align", false, alignNames, func(s *cstyle) *style.Alignment { return &s.Align }),
 	enumField("Justify", false, alignNames, func(s *cstyle) *style.Alignment { return &s.Justify }),

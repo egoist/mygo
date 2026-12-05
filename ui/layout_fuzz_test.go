@@ -25,7 +25,7 @@ func (l *fzLen) length() sty.Length {
 
 // supported reports whether MyGo has what the tree asks for.
 func (n *fzNode) supported() bool {
-	if n.Basis != nil || n.Shrink != nil && *n.Shrink != 0 && *n.Shrink != 1 {
+	if n.Shrink != nil && *n.Shrink != 0 && *n.Shrink != 1 {
 		return false
 	}
 	for _, k := range n.Kids {
@@ -66,6 +66,7 @@ func (n *fzNode) build(i *int) {
 		{n.Inset[1], func(l sty.Length) sty.Attr { return sty.Right(l) }},
 		{n.Inset[2], func(l sty.Length) sty.Attr { return sty.Bottom(l) }},
 		{n.Inset[3], func(l sty.Length) sty.Attr { return sty.Left(l) }},
+		{n.Basis, func(l sty.Length) sty.Attr { return sty.Basis(l) }},
 	} {
 		if p.l != nil {
 			attrs = append(attrs, p.f(p.l.length()))

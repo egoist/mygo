@@ -31,6 +31,8 @@ var prevLayouts = []struct {
 	{"PercentWidthsInContentSizes", 300, 100, `{"Kind":"col","Align":"start","Kids":[{"Kind":"row","Kids":[{"Kind":"col","W":{"V":50,"Pct":true},"H":{"V":10}},{"Kind":"col","W":{"V":40},"H":{"V":10}}]}]}`, [][4]float32{{0, 0, 300, 10}, {0, 0, 40, 10}, {0, 0, 0, 10}, {0, 0, 40, 10}}},
 	// A text not stretched is as wide as the room it has, up to its whole width.
 	{"TextTakesItsRoom", 300, 100, `{"Kind":"col","W":{"V":50},"Align":"start","Kids":[{"Kind":"text","Text":"xxxx xx xxxxxx xx"}]}`, [][4]float32{{0, 0, 50, 20}, {0, 0, 50, 20}}},
+	// Basis is the size a child starts from: DIPs, or a percentage of the row.
+	{"Basis", 300, 100, `{"Kind":"row","W":{"V":300},"Align":"start","Kids":[{"Kind":"col","H":{"V":10},"Basis":{"V":100}},{"Kind":"col","H":{"V":10},"Basis":{"V":50,"Pct":true},"Grow":1},{"Kind":"col","H":{"V":10},"Basis":{"V":20},"Grow":1}]}`, [][4]float32{{0, 0, 300, 10}, {0, 0, 100, 10}, {100, 0, 165, 10}, {265, 0, 35, 10}}},
 }
 
 // TestLayoutAsBefore lays out prevLayouts, and wants their boxes.

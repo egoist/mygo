@@ -871,6 +871,28 @@ var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, Off: sa.OffNoShrink
 
 var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoShrink, Off: sa.OffNoShrink, Eval: evalBool}
 
+// Basis is the size the element starts from along its
+// parent's direction before it grows or shrinks, as CSS's flex-basis: a
+// number of DIPs or Percent of the parent's content box. Without it, the
+// element starts from its Width or Height there, or its content's size,
+// and from none when it grows.
+func Basis[V LengthValue](v V) Attr {
+	if x, ok := lenOf(&basisOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&basisEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&basisEval, x)
+	}
+	panic("unreachable")
+}
+
+var basisOp = sa.Op{Name: "Basis", Unit: sa.UBasis, Off: sa.OffBasis, Decode: sa.PutWords}
+
+var basisEval = sa.Op{Name: "Basis", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBasis, Off: sa.OffBasis, Eval: evalLen}
+
 // AspectRatio makes the element's height its width divided by it,
 // as CSS's aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its
 // width to its content, as a column does, a Height it sets gives its
@@ -2667,6 +2689,9 @@ func (r Resolved) Grow() float32 { return *(*float32)(r.at(sa.OffGrow)) }
 
 // NoShrink returns the value the attributes give NoShrink, zero for none.
 func (r Resolved) NoShrink() bool { return *(*bool)(r.at(sa.OffNoShrink)) }
+
+// Basis returns the value the attributes give Basis, zero for none.
+func (r Resolved) Basis() Length { return *(*Length)(r.at(sa.OffBasis)) }
 
 // AspectRatio returns the value the attributes give AspectRatio, zero for none.
 func (r Resolved) AspectRatio() float32 { return *(*float32)(r.at(sa.OffAspectRatio)) }

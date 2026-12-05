@@ -548,7 +548,7 @@ card := s.Of(
 
 | 1.0 之前 | 1.0 |
 |---|---|
-| `el.Basis(w)`、`el.BasisPercent(p)` | `s.Width` 或 `s.Height` 配合 `s.Grow` |
+| `el.BasisPercent(p)` | `s.Basis(s.Percent(p))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`、`ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
 | `el.ClipX()`、`el.ClipY()` | `s.Overflow` |

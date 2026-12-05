@@ -110,7 +110,7 @@ func costSamples() map[string]style.Attr {
 		"s.MarginBottom": style.MarginBottom(1), "s.MarginLeft": style.MarginLeft(1), "s.MarginX": style.MarginX(1),
 		"s.MarginY": style.MarginY(1), "s.MarginStart": style.MarginStart(1), "s.MarginEnd": style.MarginEnd(1),
 		"s.Gap": style.Gap(1), "s.GapX": style.GapX(1), "s.GapY": style.GapY(1), "s.Wrap": style.Wrap(true), "s.WrapReverse": style.WrapReverse(true),
-		"s.Grow": style.Grow(1), "s.NoShrink": style.NoShrink(true), "s.AspectRatio": style.AspectRatio(1.5),
+		"s.Grow": style.Grow(1), "s.NoShrink": style.NoShrink(true), "s.Basis": style.Basis(10), "s.AspectRatio": style.AspectRatio(1.5),
 		"s.Align": style.Align(style.Center), "s.Justify": style.Justify(style.Center), "s.AlignSelf": style.AlignSelf(style.Center),
 		"s.AlignContent": style.AlignContent(style.Center), "s.Columns": style.Columns(style.Tracks(style.Fr(1))), "s.Rows": style.Rows(style.Tracks(style.Fr(1))),
 		"s.JustifyItems": style.JustifyItems(style.Center), "s.JustifySelf": style.JustifySelf(style.Center),

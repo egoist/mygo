@@ -957,7 +957,6 @@ var methodHints = map[string]string{
 	"AnimateTo":            "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Spring":               "animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Value":                "",
-	"Basis":                "Basis is gone: set Width (in a row) or Height (in a column), with Grow",
 	"Translate":            "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
 	"Rotate":               "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
 	"Scale":                "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",

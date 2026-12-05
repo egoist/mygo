@@ -830,7 +830,7 @@ migrate-ui` moves them. These are not:
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.Basis(w)`, `el.BasisPercent(p)` | `s.Width` or `s.Height` with `s.Grow` |
+| `el.BasisPercent(p)` | `s.Basis(s.Percent(p))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`, `ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
 | `el.ClipX()`, `el.ClipY()` | `s.Overflow` |

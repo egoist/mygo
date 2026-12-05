@@ -55,6 +55,9 @@ var card = s.Of(
 - `Grow` (`float32`) gives the element a share of remaining space along
   its parent's direction, starting from none of its own, like CSS's
   `flex: 1`.
+- `Basis` is the size the element starts from along its parent's
+  direction before it grows or shrinks, like CSS's `flex-basis`:
+  `s.Basis(120)`, or `s.Basis(s.Percent(50))` of the parent.
 - `s.NoShrink(true)` prevents the element from shrinking below its size when
   space is tight (like `flex-shrink: 0`).
 - In a row too narrow for its children, the children shrink, but none

@@ -149,6 +149,11 @@ gives way to a Width or Height the app sets along the parent's
 direction, unless the app sets Grow too.`},
 	{"NoShrink", "NoShrink", "bool", `keeps the element from shrinking below its size when the room is
 short.`},
+	{"Basis", "Basis", "len", `is the size the element starts from along its parent's direction
+before it grows or shrinks, as CSS's flex-basis: a number of DIPs or
+Percent of the parent's content box. Without it, the element starts
+from its Width or Height there, or its content's size, and from none
+when it grows.`},
 	{"AspectRatio", "AspectRatio", "num", `makes the element's height its width divided by it, as CSS's
 aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its width to
 its content, as a column does, a Height it sets gives its width.`},
