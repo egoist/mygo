@@ -218,6 +218,9 @@ func (e *engine) commanderOf(id nodeID) commander {
 	if id == 0 || x == nil {
 		return nil
 	}
+	if sc := e.scopeOfText(id); sc != nil {
+		return sc // a text of a Selectable container, which copies
+	}
 	var cm commander
 	switch ed := x.widget.(type) {
 	case textClient:

@@ -141,8 +141,10 @@ ui.Column().Selectable().Children(func() {
 The texts of controls (buttons, text inputs, links) keep the control's
 interaction, `Unselectable` keeps a text or a container out, and a
 `Selectable` container inside has a selection of its own. A press on a
-link of a `RichText` opens it; beside it, it selects. The selection
-shows while the container has the focus and the window has the
+link of a `RichText` opens it; beside it, it selects. A press on a text
+gives that text the focus, which assistive technology reads; the
+container takes it back as that text goes. The selection shows while
+the container or one of its texts has the focus and the window has the
 keyboard, and it goes as a text it holds is removed, hidden, disabled or
 changed (text added at its end, as a reply being written, keeps it).
 

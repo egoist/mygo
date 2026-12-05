@@ -180,6 +180,11 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// scopeFocus is the Selectable container whose text has the focus,
+	// which a press on the text gave it (selScope.pointer): the focus
+	// goes back to it as the text goes, is disabled or hidden.
+	scopeFocus    nodeID
+	scopeFocusGen uint32
 	// withinChain is the node with the focus and its ancestors, which
 	// have stateFocusWithin, as moveWithin last set it, innermost first;
 	// withinNext the buffer of the next.
@@ -256,7 +261,10 @@ type engine struct {
 	// keyboard (byPosition), which their releases stand for too.
 	byPos    []Key
 	activeFn func(on bool)
-	blink    caretBlink
+	// scopesHooked says a Selectable container follows the focus moving
+	// to and from its texts (selectableBox).
+	scopesHooked bool
+	blink        caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
@@ -940,10 +948,25 @@ func (e *engine) frame(now time.Time) {
 // since the last frame, unless the focus moved on since: it is nowhere.
 // The elements around it do not hear it leave them (OnFocusLeave), as a
 // list's row may go as it changes while the list keeps the keyboard.
+// focusOutside returns where the focus goes as id, holding it, is
+// disabled or hidden: back to the Selectable container whose text had it
+// (scopeFocus), outside id, else nowhere.
+func (e *engine) focusOutside(id nodeID) nodeID {
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) && !e.within(s, id) {
+		return s
+	}
+	return 0
+}
+
 func (e *engine) focusGone() {
 	e.focusLost = false
 	if e.focused != 0 {
 		return
+	}
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) {
+		if e.setFocus(s, false); e.focused != 0 {
+			return
+		}
 	}
 	e.moveWithin(0)
 	if e.tips != nil {
@@ -1341,7 +1364,7 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			if on {
 				n.flags |= flagDisabled
 				if e.within(e.focused, id) {
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagDisabled
@@ -1393,7 +1416,7 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 				n.flags |= flagHidden
 				if e.focused != 0 && e.within(e.focused, id) {
 					// As the web's display: none, the focus goes.
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagHidden

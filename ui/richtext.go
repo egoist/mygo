@@ -731,7 +731,7 @@ func (tn *textNode) selShown() (int, int, bool) {
 		a, b := tn.sel()
 		return a, b, e.showsSelection(tn.id)
 	}
-	if tn.scope == 0 || !e.showsSelection(tn.scope) {
+	if tn.scope == 0 || !e.showsScope(tn.scope) {
 		return 0, 0, false
 	}
 	n := utf8.RuneCountInString(e.texts[tn.id])
@@ -851,8 +851,11 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 // their parts with newlines (CopyData copies them otherwise). Texts in
 // controls, as buttons and text inputs, keep the control's
 // interaction; Unselectable keeps a text or a container out, and a
-// Selectable container in it has a selection of its own. The selection
-// shows while the container has the focus. A context menu given to the
+// Selectable container in it has a selection of its own. A press on a
+// text gives that text the focus, which assistive technology reads; the
+// selection shows while the container or one of its texts has the
+// focus, and the container takes it back as that text goes. A context
+// menu given to the
 // container before Selectable stays its menu, which m.EditItems gives
 // Copy and Select All, and keys the selection does not take go to the
 // function OnKey gave it before, as a document's Copy as Markdown:

@@ -105,6 +105,8 @@ func (e *engine) setKeyboard(on bool) {
 	if sc, ok := e.ext[e.focused].widgetOf().(*selScope); ok {
 		// The texts of a Selectable container paint its selection.
 		sc.focus(on)
+	} else if sc := e.scopeOfText(e.focused); sc != nil {
+		sc.focus(on)
 	}
 	if on {
 		// The caret of the input that blinked before, if it still has

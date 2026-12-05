@@ -101,6 +101,43 @@ func (e *engine) selScopeAround(id nodeID) *selScope {
 	return nil
 }
 
+// scopeOfText returns the Selectable container of text id, which a press
+// on it gives the focus (pointer), nil for none or a text that selects
+// on its own: the container takes the text's keys and commands, and
+// shows its selection while the text has the focus.
+func (e *engine) scopeOfText(id nodeID) *selScope {
+	if id == 0 || e.n(id).kind != kindText || e.n(id).flags&flagRemoved != 0 {
+		return nil
+	}
+	if tn, ok := e.ext[id].widgetOf().(*textNode); ok && (tn.selectable || tn.unselectable) {
+		return nil
+	}
+	return e.selScopeAround(id)
+}
+
+// showsScope reports whether the selection of the Selectable container
+// scope shows: as showsSelection, while the focus is on it or on a text
+// of its.
+func (e *engine) showsScope(scope nodeID) bool {
+	if e.showsSelection(scope) {
+		return true
+	}
+	id := e.focused
+	if t, _ := e.menuOpen.(*menuTrigger); t != nil && t.dm != nil {
+		id = t.dm.l.ret
+	}
+	if sc := e.scopeOfText(id); sc != nil && sc.id == scope {
+		return e.showsSelection(id)
+	}
+	return false
+}
+
+// inScope reports whether the focus is in the Selectable container sc:
+// on it, or on a text of its (scopeOfText).
+func (sc *selScope) inScope(id nodeID) bool {
+	return id == sc.id || id != 0 && sc.e.scopeOfText(id) == sc
+}
+
 // list returns the texts of the container in the order they were built:
 // not those of controls, of Unselectable or other Selectable containers
 // in it, nor those hidden, disabled or inert.
@@ -381,7 +418,9 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		if at.id == 0 {
 			return
 		}
-		e.setFocus(sc.id, false)
+		// The text pressed takes the focus, as before 1.0, and assistive
+		// technology reads it; the container takes its keys (key).
+		sc.e.setFocus(at.id, false)
 		if ev.Mods&Shift == 0 || sc.index(sc.anchor.id) < 0 {
 			sc.anchor = at
 		}
@@ -560,7 +599,7 @@ func (sc *selScope) copy() {
 // key copies, selects all, and moves the selection's caret with Shift
 // and the arrows, from text to text.
 func (sc *selScope) key(k KeyEvent) bool {
-	if sc.e.focused != sc.id {
+	if !sc.inScope(sc.e.focused) {
 		return false // a control's in it
 	}
 	mac := platform.MacKeys
@@ -672,14 +711,18 @@ func (sc *selScope) vertical(c textPoint, down bool) textPoint {
 // menuAt takes the focus as the context menu opens at p, in the window,
 // and puts the caret there unless p is in the selection.
 func (sc *selScope) menuAt(p Point, keys bool) {
-	sc.e.setFocus(sc.id, false)
 	if keys {
+		if !sc.inScope(sc.e.focused) {
+			sc.e.setFocus(sc.id, false)
+		}
 		return
 	}
 	at := sc.textAt(p)
 	if at.id == 0 {
+		sc.e.setFocus(sc.id, false)
 		return
 	}
+	sc.e.setFocus(at.id, false)
 	if a, b, ok := sc.bounds(); !ok || sc.compare(at, a) < 0 || sc.compare(at, b) > 0 {
 		sc.anchor, sc.caret = at, at
 		sc.sync()
@@ -706,6 +749,26 @@ func (e *engine) selectableBox(el Element, id nodeID) {
 		x.onKey = sc.key
 	}
 	x.onFocus = sc.focus
+	if !e.scopesHooked {
+		// The texts of a container paint its selection as the focus
+		// comes to one of them, or leaves; the container takes the
+		// focus back as the text with it goes (scopeFocus).
+		e.scopesHooked = true
+		e.focusMoved = append(e.focusMoved, func(from, to nodeID) {
+			e.scopeFocus = 0
+			if sc := e.scopeOfText(e.focused); sc != nil {
+				e.scopeFocus, e.scopeFocusGen = sc.id, e.n(sc.id).gen
+			}
+			if a, b := e.scopeOfText(from), e.scopeOfText(to); a != b {
+				if a != nil {
+					a.focus(false)
+				}
+				if b != nil {
+					b.focus(true)
+				}
+			}
+		})
+	}
 	e.n(id).flags |= flagClickable
 	e.watchActive()
 	e.takeCommands()
