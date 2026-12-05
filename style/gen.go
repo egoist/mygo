@@ -385,15 +385,18 @@ import (
 		if k.typ == "float32" {
 			read = fmt.Sprintf("reactiveNum(&%sEval, x)", name)
 		}
-		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr {\n\tswitch x := any(v).(type) {\n", p.fn, wrap(p.doc), p.fn, k.constraint)
-		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %sConst(&%sOp, x)\n", k.typ, helper, name)
+		// The constants first, told apart by a nil *V, which boxes
+		// nothing: a constant allocates nothing. The reactive values
+		// after, by v itself, which a constant never reaches.
+		fmt.Fprintf(&b, "// %s %s\nfunc %s[V %s](v V) Attr {\n\tswitch any((*V)(nil)).(type) {\n", p.fn, wrap(p.doc), p.fn, k.constraint)
+		fmt.Fprintf(&b, "\tcase *%s:\n\t\treturn %sConst(&%sOp, *(*%s)(unsafe.Pointer(&v)))\n", k.typ, helper, name, k.typ)
 		for _, c := range sortedKeys(k.consts) {
 			if c == k.typ {
 				continue
 			}
-			fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %sConst(&%sOp, %s)\n", c, helper, name, k.consts[c])
+			fmt.Fprintf(&b, "\tcase *%s:\n\t\tx := *(*%s)(unsafe.Pointer(&v))\n\t\treturn %sConst(&%sOp, %s)\n", c, c, helper, name, k.consts[c])
 		}
-		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %s\n", reactiveCases(k), read)
+		fmt.Fprintf(&b, "\t}\n\tswitch x := any(v).(type) {\n\tcase %s:\n\t\treturn %s\n", reactiveCases(k), read)
 		if k.typ == "Length" {
 			fmt.Fprintf(&b, "\tcase func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:\n\t\treturn reactiveLength(&%sEval, x)\n", name)
 		}

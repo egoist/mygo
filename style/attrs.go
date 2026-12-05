@@ -63,27 +63,57 @@ const edgesSrc = 1 << 9
 //	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
 //		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
 
-// edgesAttr returns the attribute of edges set as v, a constant, and
-// more say, as CSS's padding takes them: of op, or of logical for
-// logical edges.
-func edgesAttr[V EdgesValue](op, logical *sa.Op, v V, more []float32) Attr {
-	var e Edges
-	switch x := any(v).(type) {
-	case int:
-		e = Pad(append([]float32{float32(x)}, more...)...)
-	case float32:
-		e = Pad(append([]float32{x}, more...)...)
-	case float64:
-		e = Pad(append([]float32{float32(x)}, more...)...)
-	case Edges:
-		e = x
-	default:
-		panic("unreachable")
-	}
+// edgesAttr returns the attribute of the edges e: of op, or of logical
+// for logical edges.
+func edgesAttr(op, logical *sa.Op, e Edges) Attr {
 	if e.logical {
 		op = logical
 	}
 	return sa.Make(op, w32(e.Top)|w32(e.Right)<<32, w32(e.Bottom)|w32(e.Left)<<32, nil)
+}
+
+// constEdges returns the edges *v and more say, as CSS's padding takes
+// them, if *v is a constant.
+func constEdges[V any](v *V, more []float32) (Edges, bool) {
+	if e, ok := is[Edges](v); ok {
+		return e, true
+	}
+	if n, ok := number(v); ok {
+		switch len(more) {
+		case 0:
+			return Pad(n), true
+		case 1:
+			return Pad(n, more[0]), true
+		case 2:
+			return Pad(n, more[0], more[1]), true
+		}
+		return Pad(n, more[0], more[1], more[2]), true
+	}
+	return Edges{}, false
+}
+
+// is returns *v if V is T. It tells types apart by a nil *V, which boxes
+// nothing, where any(*v) would box a constant: a constant attribute
+// allocates nothing.
+func is[T, V any](v *V) (T, bool) {
+	if _, ok := any((*V)(nil)).(*T); ok {
+		return *(*T)(unsafe.Pointer(v)), true
+	}
+	var zero T
+	return zero, false
+}
+
+// number returns *v if V is a number type, as is does.
+func number[V any](v *V) (float32, bool) {
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return float32(*(*int)(unsafe.Pointer(v))), true
+	case *float32:
+		return *(*float32)(unsafe.Pointer(v)), true
+	case *float64:
+		return float32(*(*float64)(unsafe.Pointer(v))), true
+	}
+	return 0, false
 }
 
 // edgesReactive returns the attribute of op, reactive edges, for x, a
@@ -160,24 +190,30 @@ var (
 // swap right to left, and a function, signal or memo of a number or of
 // Edges. PaddingX, PaddingTop and the others set some sides.
 func Padding[V EdgesValue](v V, more ...float32) Attr {
+	if e, ok := constEdges(&v, more); ok {
+		return edgesAttr(&paddingOp, &paddingLogicalOp, e)
+	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
 		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
 		return edgesReactive(&paddingEval, x, more)
 	}
-	return edgesAttr(&paddingOp, &paddingLogicalOp, v, more)
+	panic("unreachable")
 }
 
 // Margin is the room outside the element's edges, which its parent keeps
 // around it, as Padding takes it: a side of AutoMargin takes the room
 // left on it, as CSS's margin: auto.
 func Margin[V EdgesValue](v V, more ...float32) Attr {
+	if e, ok := constEdges(&v, more); ok {
+		return edgesAttr(&marginOp, &marginLogicalOp, e)
+	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, func() Edges, *reactive.Signal[float32], *reactive.Signal[float64],
 		*reactive.Signal[Edges], *reactive.Memo[float32], *reactive.Memo[float64], *reactive.Memo[Edges]:
 		return edgesReactive(&marginEval, x, more)
 	}
-	return edgesAttr(&marginOp, &marginLogicalOp, v, more)
+	panic("unreachable")
 }
 
 // A side of edges: the units it writes, and whether it makes the edges
@@ -284,19 +320,6 @@ func numberSource(v any) (src uint64, p unsafe.Pointer, ok bool) {
 	return 0, nil, false
 }
 
-// constNumber returns v if it is a number.
-func constNumber(v any) (float32, bool) {
-	switch x := v.(type) {
-	case int:
-		return float32(x), true
-	case float32:
-		return x, true
-	case float64:
-		return float32(x), true
-	}
-	return 0, false
-}
-
 var (
 	borderWidthOp = sa.Op{Name: "BorderWidth", Unit: sa.UBorderWidth, Decode: func(d unsafe.Pointer, x Attr) {
 		a, _, _ := sa.Words(x)
@@ -322,6 +345,12 @@ func putBorderWidth(d unsafe.Pointer, v float32) {
 // takes them (a line below a header: s.BorderWidth(0, 0, 1, 0)). A
 // function, signal or memo gives one width for every side.
 func BorderWidth[V EdgesValue](v V, more ...float32) Attr {
+	if w, ok := number(&v); ok && len(more) == 0 {
+		return sa.Make(&borderWidthOp, w32(w), 0, nil)
+	}
+	if e, ok := constEdges(&v, more); ok {
+		return edgesAttr(&bordersOp, &bordersLogicalOp, e)
+	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
 		*reactive.Memo[float32], *reactive.Memo[float64]:
@@ -332,12 +361,7 @@ func BorderWidth[V EdgesValue](v V, more ...float32) Attr {
 	case func() Edges, *reactive.Signal[Edges], *reactive.Memo[Edges]:
 		panic("style: s.BorderWidth given a function, signal or memo of Edges; give one of a number")
 	}
-	if len(more) == 0 {
-		if w, ok := constNumber(any(v)); ok {
-			return sa.Make(&borderWidthOp, w32(w), 0, nil)
-		}
-	}
-	return edgesAttr(&bordersOp, &bordersLogicalOp, v, more)
+	panic("unreachable")
 }
 
 var (
@@ -371,6 +395,20 @@ type CornersValue interface {
 // and bottom left, then the bottom right; or the top left, top right,
 // bottom right and bottom left (s.Radius(12, 12, 0, 0): a sheet's top).
 func Radius[V CornersValue](v V, more ...float32) Attr {
+	if r, ok := number(&v); ok {
+		var c Corners
+		switch len(more) {
+		case 0:
+			return sa.Make(&radiusOp, w32(r), 0, nil)
+		case 1:
+			c = Round(r, more[0])
+		case 2:
+			c = Round(r, more[0], more[1])
+		default:
+			c = Round(r, more[0], more[1], more[2])
+		}
+		return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil)
+	}
 	switch x := any(v).(type) {
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64],
 		*reactive.Memo[float32], *reactive.Memo[float64]:
@@ -379,12 +417,7 @@ func Radius[V CornersValue](v V, more ...float32) Attr {
 		}
 		return reactiveNum(&radiusEval, x)
 	}
-	r, _ := constNumber(any(v))
-	if len(more) == 0 {
-		return sa.Make(&radiusOp, w32(r), 0, nil)
-	}
-	c := Round(append([]float32{r}, more...)...)
-	return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil)
+	panic("unreachable")
 }
 
 // ShadowValue is what Shadow takes: a shadow, or a function, signal or
@@ -425,14 +458,15 @@ var (
 //
 // It holds its shadows by pointer: share them as package variables.
 func Shadow[V ShadowValue](v V, more ...BoxShadow) Attr {
-	switch x := any(v).(type) {
-	case BoxShadow:
+	if x, ok := is[BoxShadow](&v); ok {
 		l := &shadowList{first: x}
 		if len(more) > 0 {
 			rest := append([]BoxShadow(nil), more...)
 			l.rest = &rest
 		}
 		return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(l))
+	}
+	switch x := any(v).(type) {
 	case func() BoxShadow, *reactive.Signal[BoxShadow], *reactive.Memo[BoxShadow]:
 		return reactiveOf[BoxShadow](&shadowEval, x)
 	}
@@ -484,9 +518,10 @@ var (
 //
 // An animated value poses it at paint, with no binding: ui.LivePose.
 func Pose[V TransformValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Transform:
+	if x, ok := is[Transform](&v); ok {
 		return sa.Make(&poseOp, 0, 0, unsafe.Pointer(&x))
+	}
+	switch x := any(v).(type) {
 	case func() Transform, *reactive.Signal[Transform], *reactive.Memo[Transform]:
 		return reactiveOf[Transform](&poseEval, x)
 	}

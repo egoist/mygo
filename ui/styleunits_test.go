@@ -32,6 +32,7 @@ func TestStyleUnits(t *testing.T) {
 	if !bytes.Equal(got, src) {
 		t.Fatal("internal/styleattr/units.go is out of date: go test ./ui -run TestStyleUnits -update")
 	}
+	checkStyleUnits() // and Mem has its pointers where cstyle does
 }
 
 // styleUnitsSource returns units.go for cstyle.

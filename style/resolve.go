@@ -1,6 +1,7 @@
 package style
 
 import (
+	"sync"
 	"unsafe"
 
 	sa "github.com/egoist/mygo/internal/styleattr"
@@ -21,7 +22,11 @@ type Resolved struct{ m sa.Mem }
 //	r := s.Resolve(s.FontSize(14), s.Bold)
 //	r.FontSize() // 14
 func Resolve(attrs ...Attr) Resolved {
-	var r Resolved
+	// The attributes decode into a scratch of the pool, not into r: their
+	// decoders are called through a pointer, which would move r to the
+	// heap.
+	m := scratch.Get().(*sa.Mem)
+	defer func() { *m = sa.Mem{}; scratch.Put(m) }()
 	for i := range attrs {
 		x := &attrs[i]
 		if op := sa.OpOf(x); op != nil && op.Kind == sa.KindBundle {
@@ -29,10 +34,12 @@ func Resolve(attrs ...Attr) Resolved {
 				panic("style: Resolve given a bundle of attributes that change")
 			}
 		}
-		decodeStatic(unsafe.Pointer(&r.m), x, "")
+		decodeStatic(unsafe.Pointer(m), x, "")
 	}
-	return r
+	return Resolved{*m}
 }
+
+var scratch = sync.Pool{New: func() any { return new(sa.Mem) }}
 
 func (r *Resolved) at(off uintptr) unsafe.Pointer { return unsafe.Add(unsafe.Pointer(&r.m), off) }
 

@@ -154,6 +154,14 @@ func overPose(base, p style.Transform) style.Transform {
 // should. Give it once per element, out of states (Hover, When) and
 // bundles of When.
 func LiveOpacity[V OpacityValue](v V) style.Attr {
+	// A number is told apart by a nil *V, which boxes nothing: a constant
+	// opacity allocates nothing.
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return sa.Make(&liveOpacityOp, 0, uint64(math.Float32bits(*(*float32)(unsafe.Pointer(&v)))), nil)
+	case *float64:
+		return sa.Make(&liveOpacityOp, 0, uint64(math.Float32bits(float32(*(*float64)(unsafe.Pointer(&v))))), nil)
+	}
 	switch x := any(v).(type) {
 	case *Animated:
 		return sa.Make(&liveOpacityOp, uint64(srcAnimated), 0, unsafe.Pointer(x))
@@ -205,11 +213,17 @@ func mountOpacity(el Element, x style.Attr) {
 // Under Reduce Motion animated values go to their targets at once. Give
 // it once per element, out of states (Hover, When) and bundles of When.
 func LivePose[V PoseValue](v V) style.Attr {
-	switch x := any(v).(type) {
-	case AnimatedPose:
+	// The structs are told apart by a nil *V, which boxes nothing: each
+	// is copied to the heap once, not boxed as well.
+	switch any((*V)(nil)).(type) {
+	case *AnimatedPose:
+		x := *(*AnimatedPose)(unsafe.Pointer(&v))
 		return sa.Make(&livePoseOp, uint64(srcAnimated), 0, unsafe.Pointer(&x))
-	case style.Transform:
+	case *style.Transform:
+		x := *(*style.Transform)(unsafe.Pointer(&v))
 		return sa.Make(&livePoseOp, 0, 0, unsafe.Pointer(&x))
+	}
+	switch x := any(v).(type) {
 	case func() style.Transform:
 		return sa.Make(&livePoseOp, uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
 	case *Signal[style.Transform]:

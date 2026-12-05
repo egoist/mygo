@@ -89,6 +89,7 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 		case sa.KindReactive:
 			flush()
 			k := e.addLayer(id, true)
+			x := x // the closure's own: captured, x would move to the heap for constants too
 			reactive.Bind(func() restyled {
 				t := &el.c.e.styles
 				m := t.take()
@@ -111,6 +112,7 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 		case sa.KindDynamic:
 			flush()
 			k := e.addLayer(id, true)
+			x := x
 			reactive.Bind(func() restyled {
 				t := &el.c.e.styles
 				m := t.take()

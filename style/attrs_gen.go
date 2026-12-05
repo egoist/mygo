@@ -511,9 +511,11 @@ func evalInset(d unsafe.Pointer, x Attr) {
 // Direction lays the children out side by side (Horizontal) or
 // top to bottom (Vertical, the default), as ui.Row and ui.Column do.
 func Direction[V AxisValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Axis:
+		return axisConst(&directionOp, *(*Axis)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Axis:
-		return axisConst(&directionOp, x)
 	case func() Axis, *reactive.Signal[Axis], *reactive.Memo[Axis]:
 		return reactiveOf[Axis](&directionEval, x)
 	}
@@ -528,9 +530,11 @@ var directionEval = sa.Op{Name: "Direction", Kind: sa.KindReactive, Unit: sa.UDi
 // end, a column from its bottom, as CSS's row-reverse and column-reverse.
 // Justify's Start is then the end or the bottom.
 func Reverse[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&reverseOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&reverseOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&reverseEval, x)
 	}
@@ -545,15 +549,20 @@ var reverseEval = sa.Op{Name: "Reverse", Kind: sa.KindReactive, Unit: sa.URevers
 // parent's content box, Fill (all of it) or Auto (its content's size, the
 // default). s.Width(0) is no width at all.
 func Width[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&widthOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&widthOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&widthOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&widthOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&widthOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&widthEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -568,15 +577,20 @@ var widthEval = sa.Op{Name: "Width", Kind: sa.KindReactive, Unit: sa.UWidth, Off
 
 // Height sizes the element's height, as Width its width.
 func Height[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&heightOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&heightOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&heightOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&heightOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&heightOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&heightEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -593,15 +607,20 @@ var heightEval = sa.Op{Name: "Height", Kind: sa.KindReactive, Unit: sa.UHeight, 
 // element shrinks no further than its widest word, or its MinWidth when
 // set (CSS's min-width: auto).
 func MinWidth[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&minWidthOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&minWidthOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&minWidthOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&minWidthOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&minWidthOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&minWidthEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -616,15 +635,20 @@ var minWidthEval = sa.Op{Name: "MinWidth", Kind: sa.KindReactive, Unit: sa.UMinW
 
 // MinHeight bounds the element's height from below.
 func MinHeight[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&minHeightOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&minHeightOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&minHeightOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&minHeightOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&minHeightOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&minHeightEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -639,15 +663,20 @@ var minHeightEval = sa.Op{Name: "MinHeight", Kind: sa.KindReactive, Unit: sa.UMi
 
 // MaxWidth bounds the element's width from above.
 func MaxWidth[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&maxWidthOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&maxWidthOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&maxWidthOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&maxWidthOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&maxWidthOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&maxWidthEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -662,15 +691,20 @@ var maxWidthEval = sa.Op{Name: "MaxWidth", Kind: sa.KindReactive, Unit: sa.UMaxW
 
 // MaxHeight bounds the element's height from above.
 func MaxHeight[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&maxHeightOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&maxHeightOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&maxHeightOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&maxHeightOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&maxHeightOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&maxHeightEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -687,13 +721,17 @@ var maxHeightEval = sa.Op{Name: "MaxHeight", Kind: sa.KindReactive, Unit: sa.UMa
 // direction, between the lines of a Wrap, and between the columns and the
 // rows of a grid.
 func Gap[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&gapOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&gapOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&gapOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&gapOp, x)
-	case int:
-		return numConst(&gapOp, float32(x))
-	case float64:
-		return numConst(&gapOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&gapEval, x)
 	}
@@ -707,13 +745,17 @@ var gapEval = sa.Op{Name: "Gap", Kind: sa.KindReactive, Unit: sa.UGap, Off: sa.O
 // GapX is the room between the children horizontally, over
 // Gap: a row's between its children, a column's between its lines.
 func GapX[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&gapXOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&gapXOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&gapXOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&gapXOp, x)
-	case int:
-		return numConst(&gapXOp, float32(x))
-	case float64:
-		return numConst(&gapXOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&gapXEval, x)
 	}
@@ -727,13 +769,17 @@ var gapXEval = sa.Op{Name: "GapX", Kind: sa.KindReactive, Unit: sa.UGapX, Off: s
 // GapY is the room between the children vertically, over
 // Gap.
 func GapY[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&gapYOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&gapYOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&gapYOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&gapYOp, x)
-	case int:
-		return numConst(&gapYOp, float32(x))
-	case float64:
-		return numConst(&gapYOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&gapYEval, x)
 	}
@@ -748,9 +794,11 @@ var gapYEval = sa.Op{Name: "GapY", Kind: sa.KindReactive, Unit: sa.UGapY, Off: s
 // not fit along the direction, as chips do, the lines placed across it by
 // AlignContent.
 func Wrap[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&wrapOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&wrapOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&wrapEval, x)
 	}
@@ -764,9 +812,11 @@ var wrapEval = sa.Op{Name: "Wrap", Kind: sa.KindReactive, Unit: sa.UWrap, Off: s
 // WrapReverse wraps the children onto lines that stack the other
 // way, up in a row and to the start in a column.
 func WrapReverse[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&wrapReverseOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&wrapReverseOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&wrapReverseEval, x)
 	}
@@ -782,13 +832,17 @@ var wrapReverseEval = sa.Op{Name: "WrapReverse", Kind: sa.KindReactive, Unit: sa
 // as a list's, gives way to a Width or Height the app sets along the
 // parent's direction, unless the app sets Grow too.
 func Grow[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&growOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&growOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&growOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&growOp, x)
-	case int:
-		return numConst(&growOp, float32(x))
-	case float64:
-		return numConst(&growOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&growEval, x)
 	}
@@ -802,9 +856,11 @@ var growEval = sa.Op{Name: "Grow", Kind: sa.KindReactive, Unit: sa.UGrow, Off: s
 // NoShrink keeps the element from shrinking below its size
 // when the room is short.
 func NoShrink[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&noShrinkOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&noShrinkOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&noShrinkEval, x)
 	}
@@ -819,13 +875,17 @@ var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Unit: sa.UNoSh
 // or its width its height times it when only the height is known, as
 // CSS's aspect-ratio: 16.0 / 9 for a video.
 func AspectRatio[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&aspectRatioOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&aspectRatioOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&aspectRatioOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&aspectRatioOp, x)
-	case int:
-		return numConst(&aspectRatioOp, float32(x))
-	case float64:
-		return numConst(&aspectRatioOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&aspectRatioEval, x)
 	}
@@ -839,9 +899,11 @@ var aspectRatioEval = sa.Op{Name: "AspectRatio", Kind: sa.KindReactive, Unit: sa
 // Align places the children across the direction: Stretch
 // (the default), Start, Center, End or Baseline.
 func Align[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&alignOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&alignOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&alignEval, x)
 	}
@@ -856,9 +918,11 @@ var alignEval = sa.Op{Name: "Align", Kind: sa.KindReactive, Unit: sa.UAlign, Off
 // default), Center, End, or SpaceBetween, SpaceAround and SpaceEvenly. A
 // grid's Justify places its columns in the room they leave.
 func Justify[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&justifyOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&justifyOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&justifyEval, x)
 	}
@@ -872,9 +936,11 @@ var justifyEval = sa.Op{Name: "Justify", Kind: sa.KindReactive, Unit: sa.UJustif
 // AlignSelf places the element across its parent's direction,
 // over the parent's Align.
 func AlignSelf[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&alignSelfOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&alignSelfOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&alignSelfEval, x)
 	}
@@ -890,9 +956,11 @@ var alignSelfEval = sa.Op{Name: "AlignSelf", Kind: sa.KindReactive, Unit: sa.UAl
 // lines, and for a grid's rows sharing the room among those that fit
 // their content; Stretch grows the lines to fill it.
 func AlignContent[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&alignContentOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&alignContentOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&alignContentEval, x)
 	}
@@ -910,9 +978,11 @@ var alignContentEval = sa.Op{Name: "AlignContent", Kind: sa.KindReactive, Unit: 
 // ColumnStart and RowStart put them, and the grid adds rows, fitting
 // their content, as they need them.
 func Columns[V TracksValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *TrackList:
+		return tracksConst(&columnsOp, *(*TrackList)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case TrackList:
-		return tracksConst(&columnsOp, x)
 	case func() TrackList, *reactive.Signal[TrackList], *reactive.Memo[TrackList]:
 		return reactiveOf[TrackList](&columnsEval, x)
 	}
@@ -925,9 +995,11 @@ var columnsEval = sa.Op{Name: "Columns", Kind: sa.KindReactive, Unit: sa.UColumn
 
 // Rows sets the rows of a grid, as Columns its columns.
 func Rows[V TracksValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *TrackList:
+		return tracksConst(&rowsOp, *(*TrackList)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case TrackList:
-		return tracksConst(&rowsOp, x)
 	case func() TrackList, *reactive.Signal[TrackList], *reactive.Memo[TrackList]:
 		return reactiveOf[TrackList](&rowsEval, x)
 	}
@@ -941,9 +1013,11 @@ var rowsEval = sa.Op{Name: "Rows", Kind: sa.KindReactive, Unit: sa.URows, Off: s
 // JustifyItems places a grid's children in their cells
 // horizontally (Stretch by default); Align places them vertically.
 func JustifyItems[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&justifyItemsOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&justifyItemsOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&justifyItemsEval, x)
 	}
@@ -957,9 +1031,11 @@ var justifyItemsEval = sa.Op{Name: "JustifyItems", Kind: sa.KindReactive, Unit: 
 // JustifySelf places the element in its grid cell horizontally,
 // over its grid's JustifyItems, as AlignSelf does vertically.
 func JustifySelf[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&justifySelfOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&justifySelfOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&justifySelfEval, x)
 	}
@@ -973,11 +1049,14 @@ var justifySelfEval = sa.Op{Name: "JustifySelf", Kind: sa.KindReactive, Unit: sa
 // ColumnStart puts the element in a column of its grid, counting
 // from 1.
 func ColumnStart[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(&columnStartOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return int16Const(&columnStartOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return int16Const(&columnStartOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&columnStartEval, x)
 	}
@@ -991,11 +1070,14 @@ var columnStartEval = sa.Op{Name: "ColumnStart", Kind: sa.KindReactive, Unit: sa
 // RowStart puts the element in a row of its grid, counting
 // from 1.
 func RowStart[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(&rowStartOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return int16Const(&rowStartOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return int16Const(&rowStartOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&rowStartEval, x)
 	}
@@ -1009,11 +1091,14 @@ var rowStartEval = sa.Op{Name: "RowStart", Kind: sa.KindReactive, Unit: sa.URowS
 // ColumnSpan makes the element span that many columns of its
 // grid, a negative span every column to the last the grid sets.
 func ColumnSpan[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(&columnSpanOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return int16Const(&columnSpanOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return int16Const(&columnSpanOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&columnSpanEval, x)
 	}
@@ -1027,11 +1112,14 @@ var columnSpanEval = sa.Op{Name: "ColumnSpan", Kind: sa.KindReactive, Unit: sa.U
 // RowSpan makes the element span that many rows of its grid,
 // as ColumnSpan.
 func RowSpan[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(&rowSpanOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return int16Const(&rowSpanOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return int16Const(&rowSpanOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&rowSpanEval, x)
 	}
@@ -1050,9 +1138,11 @@ var rowSpanEval = sa.Op{Name: "RowSpan", Kind: sa.KindReactive, Unit: sa.URowSpa
 // Otherwise (Relative, the default) Top, Right, Bottom and Left move the
 // element from where its parent's flow puts it, its siblings staying.
 func Position[V PositionValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *PositionMode:
+		return positionConst(&positionOp, *(*PositionMode)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case PositionMode:
-		return positionConst(&positionOp, x)
 	case func() PositionMode, *reactive.Signal[PositionMode], *reactive.Memo[PositionMode]:
 		return reactiveOf[PositionMode](&positionEval, x)
 	}
@@ -1066,15 +1156,20 @@ var positionEval = sa.Op{Name: "Position", Kind: sa.KindReactive, Unit: sa.UPosi
 // Top places the element from its parent's top edge
 // (Position).
 func Top[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&topOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&topOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&topOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&topOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&topOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&topEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1090,15 +1185,20 @@ var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Unit: sa.UTop, Off: sa.O
 // Right places the element from its parent's right edge
 // (Position).
 func Right[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&rightOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&rightOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&rightOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&rightOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&rightOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&rightEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1114,15 +1214,20 @@ var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Unit: sa.URight, Off
 // Bottom places the element from its parent's bottom edge
 // (Position).
 func Bottom[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&bottomOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&bottomOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&bottomOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&bottomOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&bottomOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&bottomEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1138,15 +1243,20 @@ var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Unit: sa.UBottom, 
 // Left places the element from its parent's left edge
 // (Position).
 func Left[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&leftOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&leftOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&leftOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&leftOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&leftOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&leftEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1163,15 +1273,20 @@ var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Unit: sa.ULeft, Off: s
 // lines start: the left, the right right to left, over Left and Right
 // (Position).
 func InsetStart[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&insetStartOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&insetStartOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&insetStartOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&insetStartOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&insetStartOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&insetStartEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1188,15 +1303,20 @@ var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Unit: sa.U
 // lines end: the right, the left right to left, over Left and Right
 // (Position).
 func InsetEnd[V LengthValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Length:
-		return lenConst(&insetEndOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Length:
+		return lenConst(&insetEndOp, *(*Length)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return lenConst(&insetEndOp, Px(float32(x)))
-	case float32:
+	case *float32:
+		x := *(*float32)(unsafe.Pointer(&v))
 		return lenConst(&insetEndOp, Px(x))
-	case float64:
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
 		return lenConst(&insetEndOp, Px(float32(x)))
+	}
+	switch x := any(v).(type) {
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&insetEndEval, x)
 	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
@@ -1214,11 +1334,14 @@ var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Unit: sa.UEnd,
 // above, a negative one under its siblings, still above its parent's
 // background. The layout, Tab and assistive technology follow the tree.
 func ZIndex[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return int16Const(&zIndexOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return int16Const(&zIndexOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return int16Const(&zIndexOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&zIndexEval, x)
 	}
@@ -1233,9 +1356,11 @@ var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Unit: sa.UZIndex, 
 // Visible shows them past the element's edges (the default), Clip cuts
 // them, and Scroll, ScrollX and ScrollBoth scroll them.
 func Overflow[V OverflowValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *OverflowMode:
+		return overflowConst(&overflowOp, *(*OverflowMode)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case OverflowMode:
-		return overflowConst(&overflowOp, x)
 	case func() OverflowMode, *reactive.Signal[OverflowMode], *reactive.Memo[OverflowMode]:
 		return reactiveOf[OverflowMode](&overflowEval, x)
 	}
@@ -1251,9 +1376,11 @@ var overflowEval = sa.Op{Name: "Overflow", Kind: sa.KindReactive, Unit: sa.UOver
 // element's Start, Center or End lines up with the container's content
 // box, as CSS's scroll-snap-align.
 func SnapAlign[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&snapAlignOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&snapAlignOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&snapAlignEval, x)
 	}
@@ -1266,9 +1393,11 @@ var snapAlignEval = sa.Op{Name: "SnapAlign", Kind: sa.KindReactive, Unit: sa.USn
 
 // SnapAlignX is SnapAlign on the horizontal axis only.
 func SnapAlignX[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&snapAlignXOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&snapAlignXOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&snapAlignXEval, x)
 	}
@@ -1281,9 +1410,11 @@ var snapAlignXEval = sa.Op{Name: "SnapAlignX", Kind: sa.KindReactive, Unit: sa.U
 
 // SnapAlignY is SnapAlign on the vertical axis only.
 func SnapAlignY[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&snapAlignYOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&snapAlignYOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&snapAlignYEval, x)
 	}
@@ -1299,9 +1430,11 @@ var snapAlignYEval = sa.Op{Name: "SnapAlignY", Kind: sa.KindReactive, Unit: sa.U
 // nor assistive technology, as CSS's visibility: hidden. Element.Hidden
 // takes the room away too.
 func Invisible[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&invisibleOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&invisibleOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&invisibleEval, x)
 	}
@@ -1314,9 +1447,11 @@ var invisibleEval = sa.Op{Name: "Invisible", Kind: sa.KindReactive, Unit: sa.UIn
 
 // Background fills the element.
 func Background[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&backgroundOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&backgroundOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&backgroundEval, x)
 	}
@@ -1329,9 +1464,11 @@ var backgroundEval = sa.Op{Name: "Background", Kind: sa.KindReactive, Unit: sa.U
 
 // BorderStyle draws the border Solid (the default) or Dashed.
 func BorderStyle[V LineStyleValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *LineStyle:
+		return lineConst(&borderStyleOp, *(*LineStyle)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case LineStyle:
-		return lineConst(&borderStyleOp, x)
 	case func() LineStyle, *reactive.Signal[LineStyle], *reactive.Memo[LineStyle]:
 		return reactiveOf[LineStyle](&borderStyleEval, x)
 	}
@@ -1344,9 +1481,11 @@ var borderStyleEval = sa.Op{Name: "BorderStyle", Kind: sa.KindReactive, Unit: sa
 
 // BorderColor colors the border (BorderWidth).
 func BorderColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&borderColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&borderColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&borderColorEval, x)
 	}
@@ -1361,9 +1500,11 @@ var borderColorEval = sa.Op{Name: "BorderColor", Kind: sa.KindReactive, Unit: sa
 // shadows included, to its box inset by so much on each side, as CSS's
 // clip-path: inset(): what the clip hides takes no clicks.
 func ClipInset[V InsetValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Inset:
+		return insetConst(&clipInsetOp, *(*Inset)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Inset:
-		return insetConst(&clipInsetOp, x)
 	case func() Inset, *reactive.Signal[Inset], *reactive.Memo[Inset]:
 		return reactiveOf[Inset](&clipInsetEval, x)
 	}
@@ -1379,9 +1520,11 @@ var clipInsetEval = sa.Op{Name: "ClipInset", Kind: sa.KindReactive, Unit: sa.UCl
 // backface-visibility: hidden: the two faces of a card turning over, the
 // back turned 180 degrees more than the front, show one at a time.
 func BackfaceHidden[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&backfaceHiddenOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&backfaceHiddenOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&backfaceHiddenEval, x)
 	}
@@ -1398,9 +1541,11 @@ var backfaceHiddenEval = sa.Op{Name: "BackfaceHidden", Kind: sa.KindReactive, Un
 // it grows in and collapses out, moving its siblings, and changing, it
 // opens and closes a panel, with a transition.
 func Collapse[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&collapseOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&collapseOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&collapseEval, x)
 	}
@@ -1413,9 +1558,11 @@ var collapseEval = sa.Op{Name: "Collapse", Kind: sa.KindReactive, Unit: sa.UColl
 
 // Cursor is the pointer's shape over the element.
 func Cursor[V CursorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *CursorShape:
+		return cursorConst(&cursorOp, *(*CursorShape)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case CursorShape:
-		return cursorConst(&cursorOp, x)
 	case func() CursorShape, *reactive.Signal[CursorShape], *reactive.Memo[CursorShape]:
 		return reactiveOf[CursorShape](&cursorEval, x)
 	}
@@ -1430,13 +1577,17 @@ var cursorEval = sa.Op{Name: "Cursor", Kind: sa.KindReactive, Unit: sa.UCursor, 
 // DIPs, as an Enter or Exit crossing through a blur. Its code comes with
 // transitions': it blurs in apps with a transition.
 func Blur[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&blurOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&blurOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&blurOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&blurOp, x)
-	case int:
-		return numConst(&blurOp, float32(x))
-	case float64:
-		return numConst(&blurOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&blurEval, x)
 	}
@@ -1451,9 +1602,11 @@ var blurEval = sa.Op{Name: "Blur", Kind: sa.KindReactive, Unit: sa.UBlur, Off: s
 // theme's when no element sets it). Text properties are inherited by the
 // text inside the element, as in CSS.
 func Font[V StringValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *string:
+		return stringConst(&fontOp, *(*string)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case string:
-		return stringConst(&fontOp, x)
 	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
 		return reactiveOf[string](&fontEval, x)
 	}
@@ -1466,13 +1619,17 @@ var fontEval = sa.Op{Name: "Font", Kind: sa.KindReactive, Unit: sa.UFont, Off: s
 
 // FontSize is the size of the text, in DIPs.
 func FontSize[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&fontSizeOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&fontSizeOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&fontSizeOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&fontSizeOp, x)
-	case int:
-		return numConst(&fontSizeOp, float32(x))
-	case float64:
-		return numConst(&fontSizeOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&fontSizeEval, x)
 	}
@@ -1486,11 +1643,14 @@ var fontSizeEval = sa.Op{Name: "FontSize", Kind: sa.KindReactive, Unit: sa.UFont
 // FontWeight is the weight of the text, from 100 to 900: s.Bold,
 // s.Semibold, 500.
 func FontWeight[V WeightValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Weight:
-		return weightConst(&fontWeightOp, x)
-	case int:
+	switch any((*V)(nil)).(type) {
+	case *Weight:
+		return weightConst(&fontWeightOp, *(*Weight)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
 		return weightConst(&fontWeightOp, Weight(x))
+	}
+	switch x := any(v).(type) {
 	case func() Weight, *reactive.Signal[Weight], *reactive.Memo[Weight]:
 		return reactiveOf[Weight](&fontWeightEval, x)
 	}
@@ -1504,9 +1664,11 @@ var fontWeightEval = sa.Op{Name: "FontWeight", Kind: sa.KindReactive, Unit: sa.U
 // Italic slants the text. s.Italic(false) turns off the
 // italics the text inherits.
 func Italic[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&italicOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&italicOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&italicEval, x)
 	}
@@ -1520,9 +1682,11 @@ var italicEval = sa.Op{Name: "Italic", Kind: sa.KindReactive, Unit: sa.UItalic, 
 // TextAlign places the lines of the text: Start (the default),
 // Center or End.
 func TextAlign[V AlignmentValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Alignment:
+		return alignConst(&textAlignOp, *(*Alignment)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Alignment:
-		return alignConst(&textAlignOp, x)
 	case func() Alignment, *reactive.Signal[Alignment], *reactive.Memo[Alignment]:
 		return reactiveOf[Alignment](&textAlignEval, x)
 	}
@@ -1535,9 +1699,11 @@ var textAlignEval = sa.Op{Name: "TextAlign", Kind: sa.KindReactive, Unit: sa.UTe
 
 // TextColor colors the text.
 func TextColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&textColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&textColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&textColorEval, x)
 	}
@@ -1551,13 +1717,17 @@ var textColorEval = sa.Op{Name: "TextColor", Kind: sa.KindReactive, Unit: sa.UTe
 // LineHeight is the height of a line of the text as a multiple
 // of its FontSize.
 func LineHeight[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&lineHeightOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&lineHeightOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&lineHeightOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&lineHeightOp, x)
-	case int:
-		return numConst(&lineHeightOp, float32(x))
-	case float64:
-		return numConst(&lineHeightOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&lineHeightEval, x)
 	}
@@ -1571,13 +1741,17 @@ var lineHeightEval = sa.Op{Name: "LineHeight", Kind: sa.KindReactive, Unit: sa.U
 // LetterSpacing adds that many DIPs between the letters of the
 // text.
 func LetterSpacing[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&letterSpacingOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&letterSpacingOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&letterSpacingOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&letterSpacingOp, x)
-	case int:
-		return numConst(&letterSpacingOp, float32(x))
-	case float64:
-		return numConst(&letterSpacingOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&letterSpacingEval, x)
 	}
@@ -1591,11 +1765,14 @@ var letterSpacingEval = sa.Op{Name: "LetterSpacing", Kind: sa.KindReactive, Unit
 // MaxLines cuts the element's text to that many lines, ending
 // it with "…" (Ellipsis).
 func MaxLines[V IntValue](v V) Attr {
-	switch x := any(v).(type) {
-	case int:
-		return intConst(&maxLinesOp, x)
-	case int16:
+	switch any((*V)(nil)).(type) {
+	case *int:
+		return intConst(&maxLinesOp, *(*int)(unsafe.Pointer(&v)))
+	case *int16:
+		x := *(*int16)(unsafe.Pointer(&v))
 		return intConst(&maxLinesOp, int(x))
+	}
+	switch x := any(v).(type) {
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&maxLinesEval, x)
 	}
@@ -1608,9 +1785,11 @@ var maxLinesEval = sa.Op{Name: "MaxLines", Kind: sa.KindReactive, Unit: sa.UMaxL
 
 // NoWrap keeps the text on one line per paragraph.
 func NoWrap[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&noWrapOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&noWrapOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&noWrapEval, x)
 	}
@@ -1624,9 +1803,11 @@ var noWrapEval = sa.Op{Name: "NoWrap", Kind: sa.KindReactive, Unit: sa.UNoWrap, 
 // Underline draws a line under the text, as a link's on hover:
 // s.Hover(s.Underline(true)).
 func Underline[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&underlineOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&underlineOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&underlineEval, x)
 	}
@@ -1639,9 +1820,11 @@ var underlineEval = sa.Op{Name: "Underline", Kind: sa.KindReactive, Unit: sa.UUn
 
 // Strikethrough draws a line through the text.
 func Strikethrough[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&strikethroughOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&strikethroughOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&strikethroughEval, x)
 	}
@@ -1655,13 +1838,17 @@ var strikethroughEval = sa.Op{Name: "Strikethrough", Kind: sa.KindReactive, Unit
 // FixedLineHeight is the height of a line in DIPs, whatever the font
 // size, over LineHeight: rows of text that line up with a grid.
 func FixedLineHeight[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&fixedLineHeightOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&fixedLineHeightOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&fixedLineHeightOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&fixedLineHeightOp, x)
-	case int:
-		return numConst(&fixedLineHeightOp, float32(x))
-	case float64:
-		return numConst(&fixedLineHeightOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&fixedLineHeightEval, x)
 	}
@@ -1675,9 +1862,11 @@ var fixedLineHeightEval = sa.Op{Name: "FixedLineHeight", Kind: sa.KindReactive, 
 // DecorationColor colors the underlines and strikethroughs of the
 // text, as CSS's text-decoration-color.
 func DecorationColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&decorationColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&decorationColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&decorationColorEval, x)
 	}
@@ -1691,13 +1880,17 @@ var decorationColorEval = sa.Op{Name: "DecorationColor", Kind: sa.KindReactive, 
 // DecorationThickness is the thickness in DIPs of the underlines and
 // strikethroughs of the text, as CSS's text-decoration-thickness.
 func DecorationThickness[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&decorationThicknessOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&decorationThicknessOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&decorationThicknessOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&decorationThicknessOp, x)
-	case int:
-		return numConst(&decorationThicknessOp, float32(x))
-	case float64:
-		return numConst(&decorationThicknessOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&decorationThicknessEval, x)
 	}
@@ -1712,13 +1905,17 @@ var decorationThicknessEval = sa.Op{Name: "DecorationThickness", Kind: sa.KindRe
 // below the baseline, or above it when negative, as CSS's
 // text-underline-offset: a link underlined clear of the descenders.
 func UnderlineOffset[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&underlineOffsetOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&underlineOffsetOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&underlineOffsetOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&underlineOffsetOp, x)
-	case int:
-		return numConst(&underlineOffsetOp, float32(x))
-	case float64:
-		return numConst(&underlineOffsetOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&underlineOffsetEval, x)
 	}
@@ -1735,13 +1932,17 @@ var underlineOffsetEval = sa.Op{Name: "UnderlineOffset", Kind: sa.KindReactive, 
 // and strikethrough go with it. It moves an element in a RichText's lines
 // as much, as CSS's vertical-align. It is not inherited.
 func BaselineShift[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&baselineShiftOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&baselineShiftOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&baselineShiftOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&baselineShiftOp, x)
-	case int:
-		return numConst(&baselineShiftOp, float32(x))
-	case float64:
-		return numConst(&baselineShiftOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&baselineShiftEval, x)
 	}
@@ -1755,9 +1956,11 @@ var baselineShiftEval = sa.Op{Name: "BaselineShift", Kind: sa.KindReactive, Unit
 // TextBackground fills the lines of the text behind it, as a
 // highlight.
 func TextBackground[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&textBackgroundOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&textBackgroundOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&textBackgroundEval, x)
 	}
@@ -1773,9 +1976,11 @@ var textBackgroundEval = sa.Op{Name: "TextBackground", Kind: sa.KindReactive, Un
 // width for numbers that change, "liga=0" turns ligatures off. A font
 // without a feature ignores it.
 func FontFeatures[V StringValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *string:
+		return stringConst(&fontFeaturesOp, *(*string)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case string:
-		return stringConst(&fontFeaturesOp, x)
 	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
 		return reactiveOf[string](&fontFeaturesEval, x)
 	}
@@ -1790,13 +1995,17 @@ var fontFeaturesEval = sa.Op{Name: "FontFeatures", Kind: sa.KindReactive, Unit: 
 // from the start of each line, as CSS's tab-size. Without it, tabs stop
 // where the system's text stack puts them, which differs between systems.
 func TabSize[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&tabSizeOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&tabSizeOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&tabSizeOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&tabSizeOp, x)
-	case int:
-		return numConst(&tabSizeOp, float32(x))
-	case float64:
-		return numConst(&tabSizeOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&tabSizeEval, x)
 	}
@@ -1811,9 +2020,11 @@ var tabSizeEval = sa.Op{Name: "TabSize", Kind: sa.KindReactive, Unit: sa.UTabSiz
 // length, as CSS's text-wrap: balance, a heading of two lines splitting
 // near its middle.
 func Balance[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&balanceOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&balanceOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&balanceEval, x)
 	}
@@ -1827,9 +2038,11 @@ var balanceEval = sa.Op{Name: "Balance", Kind: sa.KindReactive, Unit: sa.UBalanc
 // Pretty keeps the last line of each paragraph of the
 // element's text from holding a single word, as CSS's text-wrap: pretty.
 func Pretty[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&prettyOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&prettyOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&prettyEval, x)
 	}
@@ -1842,9 +2055,11 @@ var prettyEval = sa.Op{Name: "Pretty", Kind: sa.KindReactive, Unit: sa.UPretty, 
 
 // Ellipsis ends text that MaxLines cuts in place of "…".
 func Ellipsis[V StringValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *string:
+		return stringConst(&ellipsisOp, *(*string)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case string:
-		return stringConst(&ellipsisOp, x)
 	case func() string, *reactive.Signal[string], *reactive.Memo[string]:
 		return reactiveOf[string](&ellipsisEval, x)
 	}
@@ -1859,9 +2074,11 @@ var ellipsisEval = sa.Op{Name: "Ellipsis", Kind: sa.KindReactive, Unit: sa.UElli
 // theme's Selection, as text on a colored bubble needs one that shows on
 // it.
 func SelectionColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&selectionColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&selectionColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&selectionColorEval, x)
 	}
@@ -1875,9 +2092,11 @@ var selectionColorEval = sa.Op{Name: "SelectionColor", Kind: sa.KindReactive, Un
 // CaretColor is the color of the caret of text inputs, as CSS's
 // caret-color.
 func CaretColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&caretColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&caretColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&caretColorEval, x)
 	}
@@ -1891,9 +2110,11 @@ var caretColorEval = sa.Op{Name: "CaretColor", Kind: sa.KindReactive, Unit: sa.U
 // PlaceholderColor is the color of the placeholder an empty input
 // shows, in place of the theme's TextMuted.
 func PlaceholderColor[V ColorValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *Color:
+		return colorConst(&placeholderColorOp, *(*Color)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case Color:
-		return colorConst(&placeholderColorOp, x)
 	case func() Color, *reactive.Signal[Color], *reactive.Memo[Color]:
 		return reactiveOf[Color](&placeholderColorEval, x)
 	}
@@ -1909,13 +2130,17 @@ var placeholderColorEval = sa.Op{Name: "PlaceholderColor", Kind: sa.KindReactive
 // font. It is painted on whole device pixels, one at least; a negative
 // width hides the caret, as a field drawing its own does.
 func CaretWidth[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&caretWidthOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&caretWidthOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&caretWidthOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&caretWidthOp, x)
-	case int:
-		return numConst(&caretWidthOp, float32(x))
-	case float64:
-		return numConst(&caretWidthOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&caretWidthEval, x)
 	}
@@ -1929,13 +2154,17 @@ var caretWidthEval = sa.Op{Name: "CaretWidth", Kind: sa.KindReactive, Unit: sa.U
 // PaddingX is the padding on the left and the right, the other
 // sides staying.
 func PaddingX[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingXOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingXOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingXOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingXOp, x)
-	case int:
-		return numConst(&paddingXOp, float32(x))
-	case float64:
-		return numConst(&paddingXOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingXEval, x)
 	}
@@ -1955,13 +2184,17 @@ var paddingXEval = sa.Op{Name: "PaddingX", Kind: sa.KindReactive, Unit: sa.UPadd
 // PaddingY is the padding on the top and the bottom, the other
 // sides staying.
 func PaddingY[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingYOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingYOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingYOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingYOp, x)
-	case int:
-		return numConst(&paddingYOp, float32(x))
-	case float64:
-		return numConst(&paddingYOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingYEval, x)
 	}
@@ -1980,13 +2213,17 @@ var paddingYEval = sa.Op{Name: "PaddingY", Kind: sa.KindReactive, Unit: sa.UPadd
 
 // PaddingTop is the padding on the top, the other sides staying.
 func PaddingTop[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingTopOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingTopOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingTopOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingTopOp, x)
-	case int:
-		return numConst(&paddingTopOp, float32(x))
-	case float64:
-		return numConst(&paddingTopOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingTopEval, x)
 	}
@@ -2006,13 +2243,17 @@ var paddingTopEval = sa.Op{Name: "PaddingTop", Kind: sa.KindReactive, Unit: sa.U
 // PaddingRight is the padding on the right, the other sides
 // staying.
 func PaddingRight[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingRightOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingRightOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingRightOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingRightOp, x)
-	case int:
-		return numConst(&paddingRightOp, float32(x))
-	case float64:
-		return numConst(&paddingRightOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingRightEval, x)
 	}
@@ -2032,13 +2273,17 @@ var paddingRightEval = sa.Op{Name: "PaddingRight", Kind: sa.KindReactive, Unit: 
 // PaddingBottom is the padding on the bottom, the other sides
 // staying.
 func PaddingBottom[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingBottomOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingBottomOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingBottomOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingBottomOp, x)
-	case int:
-		return numConst(&paddingBottomOp, float32(x))
-	case float64:
-		return numConst(&paddingBottomOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingBottomEval, x)
 	}
@@ -2058,13 +2303,17 @@ var paddingBottomEval = sa.Op{Name: "PaddingBottom", Kind: sa.KindReactive, Unit
 // PaddingLeft is the padding on the left, the other sides
 // staying.
 func PaddingLeft[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingLeftOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingLeftOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingLeftOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingLeftOp, x)
-	case int:
-		return numConst(&paddingLeftOp, float32(x))
-	case float64:
-		return numConst(&paddingLeftOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingLeftEval, x)
 	}
@@ -2085,13 +2334,17 @@ var paddingLeftEval = sa.Op{Name: "PaddingLeft", Kind: sa.KindReactive, Unit: sa
 // right right to left, as CSS's padding-inline-start: it makes the
 // padding's sides logical, its left the start and its right the end.
 func PaddingStart[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingStartOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingStartOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingStartOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingStartOp, x)
-	case int:
-		return numConst(&paddingStartOp, float32(x))
-	case float64:
-		return numConst(&paddingStartOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingStartEval, x)
 	}
@@ -2110,13 +2363,17 @@ var paddingStartEval = sa.Op{Name: "PaddingStart", Kind: sa.KindReactive, Unit: 
 
 // PaddingEnd is the padding where lines end, as PaddingStart.
 func PaddingEnd[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&paddingEndOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&paddingEndOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&paddingEndOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&paddingEndOp, x)
-	case int:
-		return numConst(&paddingEndOp, float32(x))
-	case float64:
-		return numConst(&paddingEndOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&paddingEndEval, x)
 	}
@@ -2137,13 +2394,17 @@ var paddingEndEval = sa.Op{Name: "PaddingEnd", Kind: sa.KindReactive, Unit: sa.U
 // sides staying: s.MarginX(s.AutoMargin) centers the element across a
 // column.
 func MarginX[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginXOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginXOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginXOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginXOp, x)
-	case int:
-		return numConst(&marginXOp, float32(x))
-	case float64:
-		return numConst(&marginXOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginXEval, x)
 	}
@@ -2163,13 +2424,17 @@ var marginXEval = sa.Op{Name: "MarginX", Kind: sa.KindReactive, Unit: sa.UMargin
 // MarginY is the margin on the top and the bottom, the other
 // sides staying.
 func MarginY[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginYOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginYOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginYOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginYOp, x)
-	case int:
-		return numConst(&marginYOp, float32(x))
-	case float64:
-		return numConst(&marginYOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginYEval, x)
 	}
@@ -2188,13 +2453,17 @@ var marginYEval = sa.Op{Name: "MarginY", Kind: sa.KindReactive, Unit: sa.UMargin
 
 // MarginTop is the margin on the top, the other sides staying.
 func MarginTop[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginTopOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginTopOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginTopOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginTopOp, x)
-	case int:
-		return numConst(&marginTopOp, float32(x))
-	case float64:
-		return numConst(&marginTopOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginTopEval, x)
 	}
@@ -2214,13 +2483,17 @@ var marginTopEval = sa.Op{Name: "MarginTop", Kind: sa.KindReactive, Unit: sa.UMa
 // MarginRight is the margin on the right, the other sides
 // staying.
 func MarginRight[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginRightOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginRightOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginRightOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginRightOp, x)
-	case int:
-		return numConst(&marginRightOp, float32(x))
-	case float64:
-		return numConst(&marginRightOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginRightEval, x)
 	}
@@ -2240,13 +2513,17 @@ var marginRightEval = sa.Op{Name: "MarginRight", Kind: sa.KindReactive, Unit: sa
 // MarginBottom is the margin on the bottom, the other sides
 // staying.
 func MarginBottom[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginBottomOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginBottomOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginBottomOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginBottomOp, x)
-	case int:
-		return numConst(&marginBottomOp, float32(x))
-	case float64:
-		return numConst(&marginBottomOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginBottomEval, x)
 	}
@@ -2267,13 +2544,17 @@ var marginBottomEval = sa.Op{Name: "MarginBottom", Kind: sa.KindReactive, Unit: 
 // a row's child with s.MarginLeft(s.AutoMargin) goes to its end with
 // those after it.
 func MarginLeft[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginLeftOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginLeftOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginLeftOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginLeftOp, x)
-	case int:
-		return numConst(&marginLeftOp, float32(x))
-	case float64:
-		return numConst(&marginLeftOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginLeftEval, x)
 	}
@@ -2292,13 +2573,17 @@ var marginLeftEval = sa.Op{Name: "MarginLeft", Kind: sa.KindReactive, Unit: sa.U
 
 // MarginStart is the margin where lines start, as PaddingStart.
 func MarginStart[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginStartOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginStartOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginStartOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginStartOp, x)
-	case int:
-		return numConst(&marginStartOp, float32(x))
-	case float64:
-		return numConst(&marginStartOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginStartEval, x)
 	}
@@ -2317,13 +2602,17 @@ var marginStartEval = sa.Op{Name: "MarginStart", Kind: sa.KindReactive, Unit: sa
 
 // MarginEnd is the margin where lines end, as PaddingStart.
 func MarginEnd[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&marginEndOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&marginEndOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&marginEndOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&marginEndOp, x)
-	case int:
-		return numConst(&marginEndOp, float32(x))
-	case float64:
-		return numConst(&marginEndOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&marginEndEval, x)
 	}
@@ -2347,13 +2636,17 @@ var marginEndEval = sa.Op{Name: "MarginEnd", Kind: sa.KindReactive, Unit: sa.UMa
 // others. An animated value fades it at paint, with no binding:
 // ui.LiveOpacity.
 func Opacity[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&opacityOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&opacityOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&opacityOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&opacityOp, x)
-	case int:
-		return numConst(&opacityOp, float32(x))
-	case float64:
-		return numConst(&opacityOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&opacityEval, x)
 	}
@@ -2373,13 +2666,17 @@ var opacityEval = sa.Op{Name: "Opacity", Kind: sa.KindReactive, Unit: sa.UOpacit
 // X moves the element v DIPs right where it paints
 // (Pose), the pose's other parts staying.
 func X[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&xOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&xOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&xOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&xOp, x)
-	case int:
-		return numConst(&xOp, float32(x))
-	case float64:
-		return numConst(&xOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&xEval, x)
 	}
@@ -2400,13 +2697,17 @@ var xEval = sa.Op{Name: "X", Kind: sa.KindReactive, Unit: sa.UPoseX, Off: sa.Off
 // (Pose), the pose's other parts staying: s.Enter(s.Opacity(0), s.Y(12))
 // comes up from below.
 func Y[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&yOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&yOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&yOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&yOp, x)
-	case int:
-		return numConst(&yOp, float32(x))
-	case float64:
-		return numConst(&yOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&yEval, x)
 	}
@@ -2426,13 +2727,17 @@ var yEval = sa.Op{Name: "Y", Kind: sa.KindReactive, Unit: sa.UPoseY, Off: sa.Off
 // Scale scales the element by v where it paints (Pose),
 // around its origin: s.Scale(0) shows nothing.
 func Scale[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&scaleOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&scaleOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&scaleOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&scaleOp, x)
-	case int:
-		return numConst(&scaleOp, float32(x))
-	case float64:
-		return numConst(&scaleOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&scaleEval, x)
 	}
@@ -2452,13 +2757,17 @@ var scaleEval = sa.Op{Name: "Scale", Kind: sa.KindReactive, Unit: sa.UPoseScale,
 // ScaleX scales the element horizontally by v more, after
 // Scale.
 func ScaleX[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&scaleXOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&scaleXOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&scaleXOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&scaleXOp, x)
-	case int:
-		return numConst(&scaleXOp, float32(x))
-	case float64:
-		return numConst(&scaleXOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&scaleXEval, x)
 	}
@@ -2478,13 +2787,17 @@ var scaleXEval = sa.Op{Name: "ScaleX", Kind: sa.KindReactive, Unit: sa.UPoseScal
 // ScaleY scales the element vertically by v more, after
 // Scale.
 func ScaleY[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&scaleYOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&scaleYOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&scaleYOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&scaleYOp, x)
-	case int:
-		return numConst(&scaleYOp, float32(x))
-	case float64:
-		return numConst(&scaleYOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&scaleYEval, x)
 	}
@@ -2504,13 +2817,17 @@ var scaleYEval = sa.Op{Name: "ScaleY", Kind: sa.KindReactive, Unit: sa.UPoseScal
 // Rotate turns the element by v degrees, clockwise, around
 // its origin (Pose).
 func Rotate[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&rotateOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&rotateOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&rotateOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&rotateOp, x)
-	case int:
-		return numConst(&rotateOp, float32(x))
-	case float64:
-		return numConst(&rotateOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&rotateEval, x)
 	}
@@ -2531,13 +2848,17 @@ var rotateEval = sa.Op{Name: "Rotate", Kind: sa.KindReactive, Unit: sa.UPoseRota
 // through its origin, its top going away for positive degrees, as CSS's
 // rotateX(): see it in Perspective.
 func RotateX[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&rotateXOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&rotateXOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&rotateXOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&rotateXOp, x)
-	case int:
-		return numConst(&rotateXOp, float32(x))
-	case float64:
-		return numConst(&rotateXOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&rotateXEval, x)
 	}
@@ -2558,13 +2879,17 @@ var rotateXEval = sa.Op{Name: "RotateX", Kind: sa.KindReactive, Unit: sa.UPoseRo
 // through its origin, its right side going away for positive degrees, as
 // CSS's rotateY().
 func RotateY[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&rotateYOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&rotateYOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&rotateYOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&rotateYOp, x)
-	case int:
-		return numConst(&rotateYOp, float32(x))
-	case float64:
-		return numConst(&rotateYOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&rotateYEval, x)
 	}
@@ -2584,13 +2909,17 @@ var rotateYEval = sa.Op{Name: "RotateY", Kind: sa.KindReactive, Unit: sa.UPoseRo
 // TranslateZ moves the element v DIPs toward the viewer, as
 // CSS's translateZ().
 func TranslateZ[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&translateZOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&translateZOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&translateZOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&translateZOp, x)
-	case int:
-		return numConst(&translateZOp, float32(x))
-	case float64:
-		return numConst(&translateZOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&translateZEval, x)
 	}
@@ -2612,13 +2941,17 @@ var translateZEval = sa.Op{Name: "TranslateZ", Kind: sa.KindReactive, Unit: sa.U
 // only looks narrower. Each element flattens its 3D pose into its
 // parent's plane, as CSS's flat transform-style.
 func Perspective[V NumberValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *float32:
+		return numConst(&perspectiveOp, *(*float32)(unsafe.Pointer(&v)))
+	case *int:
+		x := *(*int)(unsafe.Pointer(&v))
+		return numConst(&perspectiveOp, float32(x))
+	case *float64:
+		x := *(*float64)(unsafe.Pointer(&v))
+		return numConst(&perspectiveOp, float32(x))
+	}
 	switch x := any(v).(type) {
-	case float32:
-		return numConst(&perspectiveOp, x)
-	case int:
-		return numConst(&perspectiveOp, float32(x))
-	case float64:
-		return numConst(&perspectiveOp, float32(x))
 	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
 		return reactiveNum(&perspectiveEval, x)
 	}
@@ -2638,9 +2971,11 @@ var perspectiveEval = sa.Op{Name: "Perspective", Kind: sa.KindReactive, Unit: sa
 // WavyUnderline underlines the text in a wave, as spell checkers
 // mark a word, over a DottedUnderline.
 func WavyUnderline[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&wavyUnderlineOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&wavyUnderlineOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&wavyUnderlineEval, x)
 	}
@@ -2659,9 +2994,11 @@ var wavyUnderlineEval = sa.Op{Name: "WavyUnderline", Kind: sa.KindReactive, Unit
 
 // DottedUnderline underlines the text in dots, over a WavyUnderline.
 func DottedUnderline[V BoolValue](v V) Attr {
+	switch any((*V)(nil)).(type) {
+	case *bool:
+		return boolConst(&dottedUnderlineOp, *(*bool)(unsafe.Pointer(&v)))
+	}
 	switch x := any(v).(type) {
-	case bool:
-		return boolConst(&dottedUnderlineOp, x)
 	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
 		return reactiveOf[bool](&dottedUnderlineEval, x)
 	}

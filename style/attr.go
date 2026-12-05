@@ -304,9 +304,10 @@ type AttrValue interface {
 // {…})), and bundles made once where whole styles switch: Of called in
 // the function allocates each time it runs.
 func Dynamic[V AttrValue](v V) Attr {
-	switch x := any(v).(type) {
-	case Attr:
+	if x, ok := is[Attr](&v); ok {
 		return x
+	}
+	switch x := any(v).(type) {
 	case func() Attr:
 		return sa.Make(&dynamicOp, uint64(sa.SrcFunc), 0, sa.FuncPtr(x))
 	case *reactive.Signal[Attr]:
