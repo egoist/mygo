@@ -473,8 +473,11 @@ type engine struct {
 	// ObserveInput, OnPressOutside), focusMoved hears the focus move
 	// (FocusGroup, FocusBind, OnFocusLeave), beforeLayout runs once as
 	// the next frame starts (AutoFocus), groupKeys and overlayKeys take
-	// keys the focus left (FocusGroup, OverlayShortcut).
+	// keys the focus left (FocusGroup, OverlayShortcut). afterEvent is
+	// what the watchers leave to run once the event was handled
+	// (OnPressOutside).
 	watchers     []func(ev *platform.SurfaceEvent)
+	afterEvent   []func()
 	focusMoved   []func(from, to nodeID)
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool

@@ -72,7 +72,9 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   element, its children and the overlays attached to them (and, for an
   element of an overlay, the element it is attached to); the press goes
   on to what is under the pointer. **`OnPressInside(func())`** runs on a
-  press inside, without taking it from what is pressed.
+  press inside, without taking it from what is pressed. Both run once the
+  press went to what is under the pointer: the focus has moved to what it
+  pressed.
 - **`ObserveInput(func(ui.InputEvent))`** sees the keys, text, edit
   commands and presses that come to the element or to one inside it,
   before they get there and without taking them, as an ancestor

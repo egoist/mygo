@@ -353,6 +353,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		// presses outside elements).
 		w(&ev)
 	}
+	if len(e.afterEvent) > 0 {
+		defer e.runAfterEvent()
+	}
 	switch ev.Kind {
 	case platform.PointerDown:
 		e.byFinger = ev.Touch
