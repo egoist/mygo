@@ -66,23 +66,17 @@ type TextAreaElement struct {
 
 // Lines makes the text area as high as its text, wrapped at its width,
 // from min lines up to max, past which it scrolls, as a message field
-// grows with what is typed: ui.TextArea(draft).Lines(1, 8). Its own
-// MinHeight no longer holds it higher; a Height, MinHeight or MaxHeight
-// its Style sets still bounds it. A max of 0 or less takes the bounds
-// away.
+// grows with what is typed: ui.TextArea(draft).Lines(1, 8). Its
+// Height, MinHeight and MaxHeight still bound it, the theme's MinHeight
+// too: s.MinHeight(0) lets it be one line high. A max of 0 or less takes
+// the bounds away.
 func (t *TextAreaElement) Lines(min, max int) *TextAreaElement {
 	ed := t.ed
 	if max <= 0 {
 		min, max = 0, 0
 	}
 	ed.lines = [2]int{min, max}
-	e, id := ed.e, ed.id
-	if max > 0 {
-		n := e.n(id)
-		n.base = e.styles.with(n.base, style.MinHeight(0))
-		e.setStyle(id, e.composeStyle(id))
-	}
-	e.mark(id, dirtyLayout)
+	ed.e.mark(ed.id, dirtyLayout)
 	return t
 }
 

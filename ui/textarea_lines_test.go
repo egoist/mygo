@@ -10,17 +10,22 @@ import (
 
 // Lines makes a text area as high as its text, from its least lines up
 // to its most, past which it scrolls, as before 1.0: empty, one line high
-// (below the theme's MinHeight), two lines for two, and three for six,
-// the caret's line in view as it types at the end.
+// (with no MinHeight), two lines for two, and three for six, the caret's
+// line in view as it types at the end. The theme's MinHeight still holds
+// a text area of Lines as high, as before 1.0.
 func TestTextAreaLinesBound(t *testing.T) {
 	draft := NewSignal("")
 	var area *TextAreaElement
 	tt := NewTester(func() {
 		Column().Style(style.Width(200)).Children(func() {
 			area = TextArea(draft).Lines(1, 3)
-			area.Label("Draft")
+			area.Label("Draft").Style(style.MinHeight(0))
+			TextArea(NewSignal("")).Lines(1, 3).Label("Themed")
 		})
 	}, 400, 600)
+	if r, _ := tt.Find("Themed"); r.H < 80 {
+		t.Errorf("a themed text area of Lines(1, 3) is %v high, want the theme's MinHeight, 80", r.H)
+	}
 	ed := editOf(t, tt, "Draft")
 	_, top, _, bottom := tt.e.style(tt.find("Draft")).edges()
 	high := func(lines int) float32 { return float32(lines)*ed.lineH + top + bottom }

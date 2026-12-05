@@ -24,7 +24,7 @@ ui.TextArea(notes).
 
 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 都内嵌 `ui.Element`，并接受：
 
-- `Lines(min, max)` 用于 `TextArea`，让它随文本增高，从 `min` 行到 `max` 行，超过后滚动，如消息框随输入增高：`ui.TextArea(draft).Lines(1, 8)`。
+- `Lines(min, max)` 用于 `TextArea`，让它随文本增高，从 `min` 行到 `max` 行，超过后滚动，如消息框随输入增高：`ui.TextArea(draft).Lines(1, 8)`。它的 `MinHeight`（主题默认 80 DIP）仍然生效：`s.MinHeight(0)` 让它可以只有一行高。
 - `Placeholder(s)` 在文本框为空时显示淡色文字；没有设置 `Label` 时，它也为辅助技术命名文本框。
 - `OnSubmit(fn)` 在 `TextInput` 中按 Enter 时运行 `fn`，在 `TextArea` 中则是按 Cmd+Enter（Windows 和 Linux 上为 Ctrl+Enter）时。
 - `ReadOnly(v)` 为 true 时禁止编辑文本，隐藏光标，但仍允许聚焦、选择、滚动和复制。它接受 `bool`，或给出它的信号、memo 或函数。

@@ -29,7 +29,9 @@ and take:
 
 - `Lines(min, max)`, on a `TextArea`, makes it as high as its text from
   `min` lines up to `max`, past which it scrolls, as a message field grows
-  with what is typed: `ui.TextArea(draft).Lines(1, 8)`.
+  with what is typed: `ui.TextArea(draft).Lines(1, 8)`. Its `MinHeight`
+  (the theme's 80 DIPs) still holds it: `s.MinHeight(0)` lets it be one
+  line high.
 - `Placeholder(s)` shows muted text while the field is empty, and names
   the field for assistive technology if no `Label` is set.
 - `OnSubmit(fn)` runs `fn` on Enter in a `TextInput`, and on Cmd+Enter
