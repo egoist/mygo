@@ -153,6 +153,7 @@ func (g *gallery) controls() {
 	})
 	card("Ranges", func() {
 		volume, copies, quality := ui.NewSignal(35.0), ui.NewSignal(1.0), ui.NewSignal(75.0)
+		width := ui.NewSignal(320.0)
 		low, high := ui.NewSignal(100.0), ui.NewSignal(350.0)
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Slider(volume, 0, 100).Label("Volume").Style(grow)
@@ -162,6 +163,13 @@ func (g *gallery) controls() {
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Text("Copies")
 			ui.NumberInput(copies, 1, 99, 1).Label("Copies")
+		})
+		ui.Row().Style(rangeRow).Children(func() {
+			// Dragging the label across changes the width, as in design
+			// tools: Shift by ten, Alt finer.
+			ui.Text("Width").Style(rowLabel).Scrub(width, 0, 4000, 1)
+			ui.NumberInput(width, 0, 4000, 1).Label("Width")
+			ui.Text("Drag the label").Style(muted)
 		})
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Text("Quality").Style(rowLabel)
@@ -202,6 +210,18 @@ func (g *gallery) controls() {
 				ui.Text(func() string { return meeting.Get().Format("Monday, January 2 at 15:04") }).
 					Style(s.Dynamic(func() s.Attr { return s.TextColor(tint.Get()) }))
 			})
+		})
+	})
+	card("Date ranges", func() {
+		stay := ui.NewSignal(ui.DateRange{Start: time.Date(2026, 10, 29, 0, 0, 0, 0, time.Local), End: time.Date(2026, 11, 3, 0, 0, 0, 0, time.Local)})
+		report := ui.NewSignal(ui.DateRange{})
+		ui.Column().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+			ui.Field("Report", func() { ui.DateRangeInput(report) })
+			ui.RangeCalendar(stay).Months(2).Label("Stay")
+			ui.Text(func() string {
+				r := stay.Get()
+				return fmt.Sprintf("%d nights from %s", int(r.End.Sub(r.Start).Round(time.Hour).Hours()/24), r.Start.Format("Monday, January 2"))
+			}).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})
 	card("Indicators", func() {

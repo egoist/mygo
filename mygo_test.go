@@ -2552,6 +2552,17 @@ func stuckQuit() {
 }
 
 func beforeRun() {
+	// The language, asked off the main thread before Run, as an app's
+	// tests do: no loop runs to work it out on, which it must not wait for.
+	fb.ClaimMainThread()
+	asked := make(chan string, 1)
+	go func() { asked <- App.Locale() }()
+	select {
+	case l := <-asked:
+		fmt.Println("locale off the main thread:", l)
+	case <-time.After(5 * time.Second):
+		fmt.Println("locale off the main thread: hangs")
+	}
 	// An event for a frontend, as an app of one declares, so that generate
 	// mode has a client to write.
 	NewEvent[int]("test:before-run")
@@ -2600,7 +2611,7 @@ func TestBeforeRun(t *testing.T) {
 		return string(out)
 	}
 	out := run()
-	wants := []string{"dark: true\n", "gtk css: true\n", "dock menu: true\n"}
+	wants := []string{"locale off the main thread: en\n", "dark: true\n", "gtk css: true\n", "dock menu: true\n"}
 	for _, c := range needsAppCalls {
 		wants = append(wants, c.name+": mygo: "+c.name+" called before ")
 	}

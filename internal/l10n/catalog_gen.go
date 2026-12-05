@@ -70,6 +70,68 @@ func (msgs Messages) NextMonth() string {
 	return Catalog.Format(msgs.locale, "nextMonth", nil)
 }
 
+// SelectedRange says "Selected range: {range}"
+// in the language the app shows.
+//
+// What screen readers read as the user picks a range of days in a calendar,
+// as in "Selected range: Oct 3 – 10, 2026".
+func SelectedRange(range_ string) string { return In(i18n.Locale()).SelectedRange(range_) }
+
+// SelectedRange says "Selected range: {range}"
+// in the language of msgs.
+//
+// What screen readers read as the user picks a range of days in a calendar,
+// as in "Selected range: Oct 3 – 10, 2026".
+func (msgs Messages) SelectedRange(range_ string) string {
+	return Catalog.Format(msgs.locale, "selectedRange", map[string]any{"range": range_})
+}
+
+// RangeStartPrompt says "Choose the first day of the range"
+// in the language the app shows.
+//
+// Describes the days of a range calendar to screen readers before a range
+// is begun.
+func RangeStartPrompt() string { return In(i18n.Locale()).RangeStartPrompt() }
+
+// RangeStartPrompt says "Choose the first day of the range"
+// in the language of msgs.
+//
+// Describes the days of a range calendar to screen readers before a range
+// is begun.
+func (msgs Messages) RangeStartPrompt() string {
+	return Catalog.Format(msgs.locale, "rangeStartPrompt", nil)
+}
+
+// RangeEndPrompt says "Choose the last day of the range"
+// in the language the app shows.
+//
+// Describes the days of a range calendar to screen readers once the first
+// day of a range is picked.
+func RangeEndPrompt() string { return In(i18n.Locale()).RangeEndPrompt() }
+
+// RangeEndPrompt says "Choose the last day of the range"
+// in the language of msgs.
+//
+// Describes the days of a range calendar to screen readers once the first
+// day of a range is picked.
+func (msgs Messages) RangeEndPrompt() string {
+	return Catalog.Format(msgs.locale, "rangeEndPrompt", nil)
+}
+
+// ChooseDates says "Choose dates"
+// in the language the app shows.
+//
+// What a date range field shows while it has no range.
+func ChooseDates() string { return In(i18n.Locale()).ChooseDates() }
+
+// ChooseDates says "Choose dates"
+// in the language of msgs.
+//
+// What a date range field shows while it has no range.
+func (msgs Messages) ChooseDates() string {
+	return Catalog.Format(msgs.locale, "chooseDates", nil)
+}
+
 // Undo says "Undo"
 // in the language the app shows.
 //

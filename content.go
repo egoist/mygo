@@ -156,8 +156,10 @@ func pageGet[T any](w *Window, fn func(n platform.Window) T) T {
 	return get(w, fn)
 }
 
-// Invalidate redraws the window's Content, as after a change of the state
-// its user interface shows. It is safe from any goroutine; calls made
+// Invalidate redraws the window's Content, and looks again at its
+// vibrancy (SetVibrancy). It runs no view again: a native UI view shows
+// new state as the signals it reads change, set from a goroutine in
+// Update or Context.Post. It is safe from any goroutine; calls made
 // before the next frame make one frame. It does nothing for a web page.
 func (w *Window) Invalidate() {
 	if !w.content || !w.invalidating.CompareAndSwap(false, true) {

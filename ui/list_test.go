@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
+	"log"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -761,5 +765,37 @@ func TestListInAnUnboundedParent(t *testing.T) {
 	}, 300, 400)
 	if n := len(l.v.rows); n > virtualMaxRows+2*virtualOverscan {
 		t.Errorf("%d rows made", n)
+	}
+}
+
+// A list lays out a child given it besides its rows, absolute, over it;
+// one in the flow it never places, which it logs.
+func TestListChildrenBesidesRows(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	items := NewSignalFunc(ints(3), nil)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, textRow).RowHeight(20).Style(style.Height(200), style.Padding(0))
+		l.Children(func() {
+			Text("Over").Style(style.Position(style.Absolute), style.Top(10), style.Left(20))
+			Text("Stray")
+		})
+	}, 300, 400)
+	r, ok := tt.Find("Over")
+	if !ok || r.W == 0 || r.X != 20 || r.Y != 10 {
+		t.Errorf("the absolute child at %v, want at 20, 10 with a width", r)
+	}
+	if !strings.Contains(out.String(), "lays out only its rows") {
+		t.Errorf("a child in the flow logged nothing: %q", out.String())
+	}
+	items.Set(ints(5))
+	tt.Frame()
+	if n := strings.Count(out.String(), "lays out only its rows"); n != 1 {
+		t.Errorf("logged %d times", n)
+	}
+	if r, ok := rowBox(l, 4); !ok || r.Y != 80 {
+		t.Errorf("row 4 at %v", r)
 	}
 }

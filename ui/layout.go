@@ -2,6 +2,7 @@ package ui
 
 import (
 	sa "github.com/egoist/mygo/internal/styleattr"
+	"log"
 	"math"
 
 	"github.com/egoist/mygo/internal/gridlayout"
@@ -566,7 +567,13 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	defer func() { e.arranging = outer }()
 	if n.flags&flagVirtual != 0 {
 		n.dirty &^= dirtyWindow
-		e.ext[id].virt.layout(true)
+		v := e.ext[id].virt
+		v.layout(true)
+		if r, ok := v.(rowsOwner); ok {
+			// A list's rows are its own; children given it besides lay
+			// out over it, out of the flow, as they would in a box.
+			e.arrangeOutOfFlow(id, e.style(id), w, h, e.rtlAt(id), r)
+		}
 		return
 	}
 	s := e.style(id)
@@ -610,13 +617,45 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			a.alignChildren()
 		}
 	}
-	// Out of the flow: placed from the edges inside the border, as CSS
-	// places them in the padding box.
+	e.arrangeOutOfFlow(id, s, w, h, rtl, nil)
+	if sx || sy {
+		x := e.x(id)
+		was := x.contentW
+		x.contentW, x.contentH = extentW+l+r, extentH+t+b
+		switch {
+		case rtl && sx:
+			// Right to left, scrolling sideways starts at the right, and
+			// keeps the right where it is as what it holds grows.
+			x.contentW = max(x.contentW, span+l+r)
+			if was == 0 || !x.scrollRTL {
+				x.scrollX = x.contentW - w
+			} else {
+				x.scrollX += x.contentW - was
+			}
+			x.scrollRTL = true
+		case x.scrollRTL:
+			x.scrollX, x.scrollRTL = 0, false
+		}
+		e.clampScroll(id)
+	}
+}
+
+// arrangeOutOfFlow places id's children out of the flow from the edges
+// inside its border, as CSS places them in the padding box; w and h are
+// id's size. rows, if not nil, lays out id's rows itself: id lays out
+// only those, so any other child in the flow shows nowhere.
+func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, rows rowsOwner) {
 	bt, br, bb, bl := s.borders()
 	pw, ph := max(w-bl-br, 0), max(h-bt-bb, 0)
 	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		if rows != nil && rows.isRow(c) {
+			continue
+		}
 		cs := e.style(c)
 		if !cs.outOfFlow() {
+			if rows != nil && rows.stray() {
+				log.Print("mygo: a List lays out only its rows: a child given it with Children shows nowhere (switch to an empty state with ui.Show, or make the child absolute to lay it over the list)")
+			}
 			continue
 		}
 		cw, ch := e.measure(c, pw, ph)
@@ -669,26 +708,15 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		e.place(c, bl+x, bt+y)
 		e.arrange(c, cw, ch)
 	}
-	if sx || sy {
-		x := e.x(id)
-		was := x.contentW
-		x.contentW, x.contentH = extentW+l+r, extentH+t+b
-		switch {
-		case rtl && sx:
-			// Right to left, scrolling sideways starts at the right, and
-			// keeps the right where it is as what it holds grows.
-			x.contentW = max(x.contentW, span+l+r)
-			if was == 0 || !x.scrollRTL {
-				x.scrollX = x.contentW - w
-			} else {
-				x.scrollX += x.contentW - was
-			}
-			x.scrollRTL = true
-		case x.scrollRTL:
-			x.scrollX, x.scrollRTL = 0, false
-		}
-		e.clampScroll(id)
-	}
+}
+
+// rowsOwner is a virtual layout that makes its children, as a list its
+// rows, and tells them from children given it besides.
+type rowsOwner interface {
+	isRow(c nodeID) bool
+	// stray reports, the first time only, a child given besides the rows
+	// in the flow, which the layout never places.
+	stray() bool
 }
 
 // flexLine is a line of the children of a flex container: those from a

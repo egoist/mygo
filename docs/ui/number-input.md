@@ -24,6 +24,10 @@ replaces what was typed.
 To react to a change, read the signal in a binding, `ui.Watch` or
 `ui.Effect`.
 
+A label beside the input can change the value too as the pointer drags
+across it, as in design tools: give it `Scrub` with the same value, bounds
+and step (see [scrub area](scrub-area.md)).
+
 For a value the user only steps, use a [stepper](stepper.md); for one
 chosen roughly, a [slider](slider.md); for an amount of money, which a
 `float64` cannot hold exactly, a [decimal input](decimal-input.md).

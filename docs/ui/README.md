@@ -197,6 +197,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Text-input primitives](text-input-client.md): text an element of your
   own edits, with the system's input methods and the Edit menu.
 - [Number input](number-input.md): a number in a range, typed or stepped.
+- [Scrub area](scrub-area.md): a label the pointer drags across to change
+  a number, as in design tools.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
 - [One-time code input](one-time-code-input.md): a code of a box a
@@ -235,6 +237,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Calendar](calendar.md): a month choosing a day.
 - [Date input](date-input.md): a date in a field, chosen in a calendar below
   it.
+- [Date range](date-range.md): a range of days, from one to another, in a
+  calendar or a field.
 - [Time input](time-input.md): the time of day, its hours and minutes typed
   or stepped.
 - [Color picker](color-picker.md): a color well, and the picker it opens

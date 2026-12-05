@@ -27,6 +27,9 @@ ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
 })
 ```
 
+For a range of days, from one to another, use a
+[date range input](date-range.md#in-a-field).
+
 ## Accessibility
 
 Assistive technology sees a pop-up button whose value is the date, named by
