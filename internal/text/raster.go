@@ -484,8 +484,18 @@ func (s *System) alloc(color bool, w, h int) (int, int, bool) {
 	// The first bitmap can size an empty atlas without invalidating any
 	// glyphs already painted. In particular, the color atlas starts with
 	// one transparent texel and needs no repaint to show its first emoji.
+	// Where the system asks for subpixel glyphs (ClearType, LCD), the text
+	// on opaque backgrounds goes there, all of a window's but what is over
+	// its material: it starts as large as the mask atlas then. Sized to its
+	// first glyph alone, the next glyphs fill it, and the frame paints
+	// everything again once it makes room, as would each frame showing new
+	// glyphs until it grew, at most half full (makeRoom), as large.
 	if a.Version() == 0 {
-		for (w+1 > a.W || h+1 > a.H) && a.Grow() {
+		least := 1
+		if color && s.subpixel {
+			least = firstAtlasSize
+		}
+		for (w+1 > a.W || h+1 > a.H || a.W < least || a.H < least) && a.Grow() {
 		}
 	}
 	if x, y, ok := a.Alloc(w, h); ok {

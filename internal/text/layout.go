@@ -600,10 +600,16 @@ func newSystem() *System {
 
 // newAtlases returns the glyph atlases a System starts with.
 func newAtlases() (mask, color *scene.Atlas) {
-	// Most interfaces have no color or subpixel glyphs. Keep just a
-	// transparent texel until one asks for room.
-	return scene.NewAtlas(1, 256, 256), scene.NewAtlas(4, 1, 1)
+	// Most interfaces have no color glyphs, nor subpixel ones but where
+	// the system asks for them. Keep just a transparent texel until one
+	// asks for room (System.alloc).
+	return scene.NewAtlas(1, firstAtlasSize, firstAtlasSize), scene.NewAtlas(4, 1, 1)
 }
+
+// firstAtlasSize is the side of the mask atlas a System starts with, and
+// of the color atlas once the system asks for subpixel glyphs: room for
+// the glyphs of a window's text, which a frame then paints once.
+const firstAtlasSize = 256
 
 // Shared returns the process-wide text system.
 func Shared() *System { return shared() }
