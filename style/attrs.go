@@ -308,6 +308,15 @@ func readLength(a uint64, p unsafe.Pointer) Length {
 	return sa.Read[Length](sa.Src(a), p)
 }
 
+// readOffset reads the length of a reactive inset's source: numbers of
+// DIPs less than 0 too (Offset).
+func readOffset(a uint64, p unsafe.Pointer) Length {
+	if a&lengthNum != 0 {
+		return Offset(readNumber(a&^lengthNum, p))
+	}
+	return sa.Read[Length](sa.Src(a), p)
+}
+
 // reactiveNum returns the attribute of op, reactive, for x, a function,
 // signal or memo of a number.
 func reactiveNum(op *sa.Op, x any) Attr {

@@ -54,6 +54,9 @@ func fmtLength(l style.Length) string {
 	if p, ok := l.Percent(); ok {
 		return valuePkg + "Percent(" + fmtNum(p) + ")"
 	}
+	if v, ok := l.Resolve(0); ok {
+		return fmtNum(v) // DIPs, an inset's below 0 too (Offset)
+	}
 	return fmtNum(float32(l))
 }
 
