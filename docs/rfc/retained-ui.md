@@ -111,7 +111,9 @@ Worth copying:
   given an animated value (ui/live.go): measured, a style binding of a
   moving pose spent two thirds of each frame building, merging,
   interning and comparing a whole `Style`; bound at paint, 1,000 moving
-  boxes run no binding and take a third of the time.
+  boxes run no binding and took a third of the time. Since styles are
+  interned by their bytes (see Styling), the style binding takes 261 µs
+  a frame for those 1,000 boxes, and paint 218 µs.
 - A removed keyed node stays mounted while it animates out.
 - Accessibility is built only while a client listens, and sent per node by
   fingerprint.
