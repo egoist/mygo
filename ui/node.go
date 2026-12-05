@@ -87,6 +87,10 @@ type node struct {
 	// the rest of its layer, out of the clips and poses around it, and
 	// takes the pointer there, not where its parent paints.
 	lifted bool
+	// live says the node has a Pose or an Opacity of its own beyond its
+	// style's (Element.Pose, live.go): it paints what its motion state
+	// shows (paintStyle).
+	live bool
 }
 
 // Flags of a node.
@@ -669,6 +673,10 @@ func (e *engine) restyle(id nodeID) {
 		// What its transition animates paints from what it showed.
 		e.motion.restyled(e, id, a, b)
 	}
+	if n.live && n.flags&flagMoving == 0 {
+		// Its own Pose and Opacity go over its new style.
+		e.relive(e, id, b)
+	}
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
@@ -679,7 +687,7 @@ func (e *engine) restyle(id nodeID) {
 			// out last: hit testing looks for it there.
 			e.overflowUp(id)
 		}
-	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil {
+	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil && (x.motion.live == nil || !x.motion.live.posed) {
 		n.flags &^= flagPosed
 	}
 	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {

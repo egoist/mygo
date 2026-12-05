@@ -193,7 +193,7 @@ ui.Icon(func() *ui.SVG {
 
 ## 动画值
 
-过渡为样式所描述的内容添加动画。对于样式无法描述的数值，例如 `Draw` 绘制所用的值、文本显示的数字，或拖动交给弹簧的姿态，使用动画值：`*ui.Animated` 在窗口的帧上移向目标，任何用 `Get` 读取它的东西（样式绑定、`ui.Text`、记忆值）都会逐帧跟随它。每帧只运行读取它的绑定，窗口也只在有动画值移动时请求帧：
+过渡为样式所描述的内容添加动画。对于样式无法描述的数值，例如 `Draw` 绘制所用的值、文本显示的数字，或拖动交给弹簧的姿态，使用动画值：`*ui.Animated` 在窗口的帧上移向目标，任何用 `Get` 读取它的东西（样式绑定、`ui.Text`、记忆值）都会逐帧跟随它。每帧只运行读取它的绑定，窗口也只在有动画值移动时请求帧。要用它移动或淡化一个元素，请改为把它绑定到元素的姿态或不透明度上（见[绘制时的姿态和不透明度](#绘制时的姿态和不透明度)）：
 
 ```go
 x := ui.NewAnimated(0, ui.Snappy)
@@ -222,6 +222,23 @@ ui.Button("Move").OnClick(func() { x.Set(200) })
 - `ui.Project(value, velocity)` 是按 iOS 滚动视图的减速方式，一次快速滑动会把值带到的位置，可用于选择弹簧的目标。`ui.Rubberband(value, lo, hi, dimension)` 像 iOS 处理拖过边缘的内容那样，把拖动的值约束在边界之内。
 
 动画值属于创建它的视图、处理器或副作用所在的窗口。创建它的组件、分支或行消失时，它便永久停止。
+
+### 绘制时的姿态和不透明度
+
+读取动画值的样式绑定每帧都会构建一个完整的 `ui.Style`，引擎随后合并、驻留并比较它，尽管变化的只是姿态或不透明度。对这两者，直接把值交给元素：`Element.Pose` 和 `Element.Opacity` 在绘制时应用它，不运行绑定、不生成样式、不重新布局。命中测试和辅助技术会在元素显示的位置找到它，局部重绘只损坏它原来所在和将要去的地方，减少动效对它的作用与对该值的作用相同：
+
+```go
+x := ui.NewAnimated(0, ui.Snappy)
+fade := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})
+ui.Box().Style(card).Pose(ui.LivePose{X: x}).Opacity(fade)
+ui.Button("Move").OnClick(func() { x.Set(200); fade.Set(0.5) })
+```
+
+- `Pose` 接受由动画值组成的 `ui.LivePose`（`X`、`Y`、`Scale`、`Rotate`；为 nil 的部分不移动任何东西），它们移动元素时不运行绑定。它也接受 `s.Pose`，或给出它的函数、信号或记忆值，这会运行一个只设置姿态的小绑定，用于由多个值计算出的姿态：`.Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: 90 * k.Get()} })`。
+- `Opacity` 接受动画值、数字，或 `float32` 的函数、信号或记忆值。
+- 它们叠加在样式的 `Pose` 和 `Opacity` 之上，因此样式的 `Transition`、`Enter` 或 `Exit` 仍会播放：平移和角度相加，缩放和不透明度相乘，给出的原点或透视会替换样式的。
+
+在 M5 上，1,000 个各自由动画值移动的方块，用这种方式每帧约需 0.22 ms，而各用一个样式绑定时约需 0.64 ms（`ui` 中的 `BenchmarkLivePose1000`、`BenchmarkAnimatedPose1000`）。
 
 ### 关键帧和循环
 

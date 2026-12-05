@@ -14,15 +14,20 @@ import (
 // element shows below the view, running no binding; an animated value is
 // for what a style cannot say, as a value a Draw paints with, a number a
 // text shows, or a pose a drag hands on to a spring. Each frame it moves
-// runs the bindings that read it, and only those.
+// runs the bindings that read it, and only those. Bound to an element's
+// Pose or Opacity (live.go), it moves the element at paint, running no
+// binding and making no style.
 
 // Animated is a number that moves to the targets it is given along a
 // curve or with a spring, or plays a sequence of keyframes, as the
 // window's frames go: Get reads it, and what reads it follows it frame by
 // frame while it moves. The window asks for frames only while one moves.
+// An element moved or faded by it takes it as its Pose or Opacity, which
+// it follows at paint without a binding, rather than through a Style
+// binding, which builds and compares a whole style each frame:
 //
 //	x := ui.NewAnimated(0, ui.Snappy)
-//	ui.Box().Style(func() ui.Style { return ui.Style{Pose: s.Pose{X: x.Get()}} })
+//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
 //	ui.Button("Move").OnClick(func() { x.Set(200) })
 //
 // It is used on the main thread, as in handlers and effects. While the
@@ -43,6 +48,12 @@ type Animated struct {
 	// jumped tells that Jump set the value last, at tr.at, and that its
 	// velocity is the jumps'.
 	jumped bool
+	// refs are the parts of elements' paint-time values it sets
+	// (Element.Pose, Element.Opacity), which painted tells as it
+	// changes: nil until it paints one, in apps without, which do not
+	// link that code (live.go).
+	refs    []liveRef
+	painted func(v float32)
 }
 
 // NewAnimated returns a value at v, at rest, which Set moves to new
@@ -211,7 +222,7 @@ func (x *Animated) Animate(target float32, a Animation) {
 		moving = true
 	}
 	x.cur = a
-	x.val.Set(float32(tr.value[0]))
+	x.set(float32(tr.value[0]))
 	x.moving(moving)
 }
 
@@ -233,8 +244,16 @@ func (x *Animated) Jump(v float32) {
 	tr.jump([]float64{float64(v)}, now)
 	tr.velocity[0] = vel
 	x.jumped = true
-	x.val.Set(v)
+	x.set(v)
 	x.moving(false)
+}
+
+// set sets the value to v, and the elements painting with it.
+func (x *Animated) set(v float32) {
+	x.val.Set(v)
+	if x.painted != nil {
+		x.painted(v)
+	}
 }
 
 // maxJumpGap is how long the velocity of Jump's moves lasts.
@@ -268,7 +287,7 @@ func (x *Animated) Play(frames []Keyframe, options ...KeyframeOptions) {
 func (x *Animated) settle(v float32, now time.Time) {
 	x.seq, x.jumped = nil, false
 	x.tr.jump([]float64{float64(v)}, now)
-	x.val.Set(v)
+	x.set(v)
 	x.moving(false)
 }
 
@@ -295,7 +314,7 @@ func (x *Animated) step(f Frame) bool {
 			x.settle(v, f.Now)
 			return false
 		}
-		x.val.Set(v)
+		x.set(v)
 		return true
 	}
 	tr := &x.tr
@@ -304,7 +323,7 @@ func (x *Animated) step(f Frame) bool {
 		x.settle(float32(tr.goal()[0]), f.Now)
 		return false
 	}
-	x.val.Set(float32(tr.value[0]))
+	x.set(float32(tr.value[0]))
 	if !tr.moving && !tr.pending {
 		x.rest.Set(true)
 		return false

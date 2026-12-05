@@ -302,6 +302,10 @@ type engine struct {
 	// loops run the window's frame loops (OnFrame, frameclock.go): nil
 	// until the first starts, in apps without, which do not link them.
 	loops frameRunner
+	// relive shows a node's paint-time Pose and Opacity (live.go) over
+	// its resolved style st, as that changes: nil in apps without, which
+	// do not link that code.
+	relive func(e *engine, id nodeID, st *Style)
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
 	// engine's own, functions run after each frame, and what a press on a

@@ -297,6 +297,9 @@ type motionState struct {
 	// shadows are the Shadows a propShadows track goes between, their
 	// colors resolved, and what it shows.
 	shadows *shadowMix
+	// live is the node's paint-time Pose and Opacity (live.go), which go
+	// over what it shows, nil for none.
+	live *liveValues
 }
 
 // shadowMix is a list of shadows on its way to another.
@@ -311,9 +314,10 @@ type movingRef struct {
 }
 
 // paintStyle returns the style id paints: its resolved style, or what its
-// tracks show of it while they move.
+// tracks show of it while they move, or with its paint-time values
+// (live.go).
 func (e *engine) paintStyle(id nodeID) *Style {
-	if e.n(id).flags&flagMoving != 0 {
+	if n := e.n(id); n.flags&flagMoving != 0 || n.live {
 		return &e.ext[id].motion.style
 	}
 	return e.style(id)
@@ -328,7 +332,7 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 			return e.motion.matrix(e, id, r)
 		}
 	}
-	st := e.style(id)
+	st := e.paintStyle(id)
 	if st.Pose == (style.Pose{}) {
 		return scene.Affine{}, false
 	}
@@ -587,6 +591,9 @@ func (m *motionState) show(st *Style) {
 		if st.Collapse {
 			m.collapse = 0
 		}
+	}
+	if m.live != nil {
+		m.live.show(s)
 	}
 	if m.held {
 		s.Opacity = style.Frac(0)
@@ -914,6 +921,9 @@ func (e *engine) stopMotion(id nodeID) {
 	n.flags &^= flagEntering | flagCollapsing
 	if content == nil && drag == nil && scroll == nil {
 		n.flags &^= flagMoving
+		if n.live {
+			e.relive(e, id, e.style(id))
+		}
 	} else {
 		m.show(e.style(id))
 	}

@@ -3881,7 +3881,16 @@ closed window is retained.
   input, focus, or accessibility) until their tracks finish. `Element.ContentTransition`
   crossfades or numerically rolls text changes. Reduced motion
   (`Preferences.ReduceMotion`) snaps `Pose`, `Position`, and `Size` while
-  keeping non-positional fades and color transitions.
+  keeping non-positional fades and color transitions. `Element.Pose` and
+  `Element.Opacity` (`ui/live.go`) give a node a pose and an opacity of
+  its own, kept in its motion state (`motionState.live`) and put over
+  what its style or tracks show (`motionState.show`, `engine.relive`
+  as its style changes); `node.live` has `paintStyle` and `matrixOf`
+  read them. An `*ui.Animated` bound so (`LivePose`, `Animated.paintTo`)
+  writes its value into the nodes as it moves and marks them to paint
+  (`repose`), running no binding and making no style; functions and
+  signals run one binding that sets only the value. `engine.relive` is
+  set by the first such element, so apps without link none of it.
 - **Input, focus, and opt-in platform features** (`ui/input.go`,
   `ui/platform.go`, `ui/touch.go`, `ui/devstate.go`). Hit testing walks
   `engine.layers` top-down then `engine.root` directly on the retained tree,
