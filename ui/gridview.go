@@ -423,7 +423,9 @@ func (g *GridElement[T, K]) Select(sel *Signal[K]) *GridElement[T, K] {
 	if g.ch.set == nil {
 		g.ch.selector = NewSelector[K](sel)
 	}
-	// Assistive technology sees a grid choosing its items.
+	// Choosing items, it takes the focus, for the keys; and assistive
+	// technology sees a grid choosing its items.
+	g.Focusable()
 	g.c.e.x(g.id).states |= accessSelectable
 	return g
 }
@@ -436,6 +438,7 @@ func (g *GridElement[T, K]) SelectMany(set *Set[K]) *GridElement[T, K] {
 		var zero K
 		g.ch.sel = reactive.NewSignal(zero)
 	}
+	g.Focusable()
 	g.c.e.x(g.id).states |= accessSelectable | accessMultiselectable
 	return g
 }

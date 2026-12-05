@@ -86,7 +86,8 @@ ui.List(results, key, row).Children(func() {
 
 ## Selection and keyboard
 
-A list is one stop of Tab.
+A list choosing rows (`Select`, `SelectMany`) is one stop of Tab, with a focus
+ring; a list choosing none takes no focus.
 
 Its rows take presses only when the list does something with them: chooses
 rows (`Select`, `SelectMany`), activates them (`OnActivate`), or drags them

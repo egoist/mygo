@@ -301,8 +301,20 @@ func (e *engine) accessTree() *platform.AccessTree {
 				// Only a region or a form with a name is a landmark.
 				an.Role = platform.RoleGroup
 			}
-			t.Nodes = append(t.Nodes, an)
-			at = len(t.Nodes) - 1
+			if x != nil && x.accessFold && parent >= 0 {
+				// Its parent's node stands for it.
+				p := &t.Nodes[parent]
+				p.States |= an.States & (platform.AccessFocusable | platform.AccessSelectable | platform.AccessMultiselectable)
+				if p.SetSize == 0 {
+					p.SetSize = an.SetSize
+				}
+				if t.Focus == uint64(id) {
+					t.Focus = p.ID
+				}
+			} else {
+				t.Nodes = append(t.Nodes, an)
+				at = len(t.Nodes) - 1
+			}
 		}
 		if st := e.style(id); n.kind != kindGroup && st.Overflow != 0 && st.Overflow != style.Visible {
 			clip = clip.Intersect(e.innerBox(id))
@@ -673,6 +685,17 @@ type accessEditor interface {
 // whether it did.
 type accessFocuser interface {
 	accessFocus(e *engine, id nodeID) bool
+}
+
+// accessFolder is the widget of an element whose node stands for one
+// inside it that takes the focus (nodeExt.accessFold): assistive
+// technology focusing it focuses that one.
+type accessFolder struct{ inner nodeID }
+
+func (f accessFolder) accessFocus(e *engine, id nodeID) bool {
+	e.setFocus(f.inner, true)
+	e.reveal(id)
+	return true
 }
 
 // rowFocuser is a list whose rows assistive technology's focus chooses,

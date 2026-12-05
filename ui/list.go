@@ -169,7 +169,8 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 // Rows are measured, unless RowHeight gives them all one height, which is
 // cheaper for lists of millions. With Select a click or the arrow keys
 // choose a row, with SelectMany several; OnActivate hears Enter and
-// double clicks. The list is one stop of Tab.
+// double clicks. A list choosing rows is one stop of Tab; one choosing
+// none takes no focus.
 //
 // It is as high as its rows, and scrolls where its parent has less room:
 // Grow it to fill the room its parent leaves. Give it a parent that
@@ -533,7 +534,9 @@ func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
 	if l.ch.set == nil {
 		l.ch.selector = NewSelector[K](sel)
 	}
-	// Assistive technology sees a list choosing its rows.
+	// Choosing rows, it takes the focus, for the keys; and assistive
+	// technology sees a list choosing its rows.
+	l.Focusable()
 	l.c.e.x(l.id).states |= platform.AccessSelectable
 	return l
 }
@@ -550,6 +553,7 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 		var zero K
 		l.ch.sel = reactive.NewSignal(zero)
 	}
+	l.Focusable()
 	x := l.c.e.x(l.id)
 	x.states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return l

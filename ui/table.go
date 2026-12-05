@@ -197,7 +197,11 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		c.add(kindBox).baseStyle(tableLineStyle.get())
 		rows := newList(c, key, tableBodyStyle.get(), tableRowStyle.get())
 		tb.Rows = rows
-		rows.Role(RoleGroup)
+		// A table is one stop of Tab, choosing rows or not, and assistive
+		// technology sees the table take the focus, its rows in it.
+		rows.Role(RoleGroup).Focusable()
+		e.x(rows.id).accessFold = true
+		e.x(tb.id).widget = accessFolder{rows.id}
 		rows.v.fixed = tableRowHeight
 		rows.v.role = RoleRow
 		t.list = rows.id

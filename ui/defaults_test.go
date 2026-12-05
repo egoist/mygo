@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -73,4 +74,63 @@ func TestCollectionsGrowOnlyWhenTold(t *testing.T) {
 	if below.Y > last.Y+last.H+tableRowHeight {
 		t.Errorf("a table of 3 rows ends at %v: grown, its last row at %v", below.Y, last.Y)
 	}
+}
+
+// A List, Tree or GridView takes the focus only where it chooses rows or
+// items (Select, SelectMany), as before 1.0: Tab passes one choosing
+// none, which shows no focus ring. A Table is one stop of Tab either way.
+func TestCollectionsTabStopOnlyChoosing(t *testing.T) {
+	for _, choose := range []string{"", "Select", "SelectMany"} {
+		tt := NewTester(func() {
+			Column().Children(func() {
+				Button("before")
+				l := List(ints(3), self, textRow).RowHeight(20).Label("list").Style(style.Height(80))
+				tr := Tree(ints(3), self, func(int) []int { return nil }, func(i int, _ TreeRow) { Textf("item %d", i) }).
+					RowHeight(20).Label("tree").Style(style.Height(80))
+				g := GridView(ints(3), self, func(i int, _ ListRow) { Textf("cell %d", i) }).CellSize(80, 20).Label("grid").Style(style.Height(80))
+				switch choose {
+				case "Select":
+					l.Select(NewSignal(-1))
+					tr.Select(NewSignal(-1))
+					g.Select(NewSignal(-1))
+				case "SelectMany":
+					l.SelectMany(NewSet[int]())
+					tr.SelectMany(NewSet[int]())
+					g.SelectMany(NewSet[int]())
+				}
+				Table(ints(3), self, []TableColumn{{Title: "Name"}}, func(i, _ int) { Textf("row %d", i) }).Label("table").Style(style.Height(80))
+				Button("after")
+			})
+		}, 300, 600)
+		var stops []string
+		if err := tt.Focus("before"); err != nil {
+			t.Fatal(err)
+		}
+		for range 6 {
+			tt.Key(0, KeyTab)
+			stops = append(stops, focusedName(tt))
+		}
+		want := "[table after before table after before]"
+		if choose != "" {
+			want = "[list tree grid table after before]"
+		}
+		if got := fmt.Sprint(stops); got != want {
+			t.Errorf("choosing with %q, Tab stops at %s, want %s", choose, got, want)
+		}
+		for _, name := range []string{"list", "tree", "grid"} {
+			if a, _ := tt.AccessNamed(name); a.Focusable != (choose != "") {
+				t.Errorf("choosing with %q, the %s is focusable: %v", choose, name, a.Focusable)
+			}
+		}
+	}
+}
+
+// focusedName returns the name of the element with the focus.
+func focusedName(tt *Tester) string {
+	for _, a := range tt.AccessAll() {
+		if a.Focused {
+			return a.Name
+		}
+	}
+	return ""
 }

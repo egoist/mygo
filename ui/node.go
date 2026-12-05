@@ -282,6 +282,11 @@ type nodeExt struct {
 	// assistive technology reads (AccessHidden), accessDisabled tells it
 	// they are unavailable (AccessDisabled).
 	ignore, accessHidden, accessDisabled bool
+	// accessFold leaves the node itself out of what assistive technology
+	// reads, what is inside it shown in its parent's node, which takes
+	// its focus, whether it takes it, and its size of set: a table's
+	// rows, the table taking the focus as before 1.0 (accessFolder).
+	accessFold bool
 	// control marks a control of MyGo's own, a slider or a check box with
 	// its behavior, which tells assistive technology whether it is read
 	// only itself: ReadOnly given to it says nothing (toldReadOnly).
