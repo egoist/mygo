@@ -612,7 +612,7 @@ var polls = map[string]string{
 var pollHints = map[string]string{
 	"Clicked":             "Clicked() is gone: run the code in .OnClick(func() { … })",
 	"Submitted":           "Submitted() is gone: run the code in .OnSubmit(func() { … })",
-	"Changed":             "Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding",
+	"Changed":             "Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too",
 	"Hovered":             "Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })",
 	"Pressed":             "Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer",
 	"Focused":             "Focused() is read in a binding or with .OnFocus(func(bool) { … }); style the focus with s.Focused(…)",
@@ -897,7 +897,7 @@ var goneHints = map[string]string{
 	"Drop":                "ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })",
 	"DragOver":            "ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })",
 	"TextLayout":          "ui.TextLayout is gone: lay text out with ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and paint it with p.Text(l, x, y, color)",
-	"MaskImage":           "ui.MaskImage is gone: a Mask's Image is a gradient, by pointer (&ui.LinearGradient{…})",
+	"MaskImage":           "ui.MaskImage is gone: a Mask's Image is a Gradient (ui.LinearGradient{…})",
 	"MaterialBuilder":     "ui.MaterialBuilder is gone: el.MaterialFunc(fn)",
 	"NativeGlassMaterial": "ui.NativeGlassMaterial is gone: el.NativeGlass(spec)",
 	"RotationX":           "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
@@ -919,13 +919,13 @@ var contextHints = map[string]string{
 	"ReadClipboard":    "c.ReadClipboard is gone: c.Clipboard().Text() (Data for other formats)",
 	"MenuPresentation": "c.MenuPresentation is gone (SetMenuPresentation stays)",
 	"Router":           "c.Router is gone: keep the *ui.Router you made, or use the *ui.Route a page's function gets",
-	"OnShortcut":       "c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown",
+	"OnShortcut":       "c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)",
 	"OnWindowShortcut": "c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown",
 	"Focused":          "c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself",
 	"FocusWithin":      "c.FocusWithin(h) is gone: el.FocusWithin() in a binding, on the ui.Element itself",
 	"Resolve":          "c.Resolve(h) is gone: keep the ui.Element itself (.Ref(&el))",
 	"TextSystem":       "c.TextSystem is gone: lay text out with c.ShapeText or ui.ShapeText",
-	"MeasureText":      "c.MeasureText is gone: lay the text out with ui.ShapeText and read its Width and Height",
+	"MeasureText":      "c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height",
 	"Services":         "c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post",
 }
 
@@ -964,8 +964,7 @@ var methodHints = map[string]string{
 	"AnimatePose":          "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
 	"Transition":           "transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0",
 	"HandleInput":          "HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch",
-	"KeepFocus":            "KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)",
-	"MeasureText":          "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw) and read its Width and Height",
+	"MeasureText":          "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw), or its spans with ui.ShapeRichText, and read its Width and Height",
 	"TextLine":             "TextLine is gone: paint the layout with p.TextColored(l, x, y, color, colorAt)",
 	"AnimateWith":          "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.NewAnimated) or animate the element's style with ui.Animate(…) (see docs/ui/migration.md#animation)",
 	"AnimateColor":         "animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)",
@@ -987,36 +986,26 @@ var methodHints = map[string]string{
 	"BackfaceHidden":       "BackfaceHidden is an attribute now: s.BackfaceHidden(true)",
 	"ClipInset":            "ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})",
 	"ClipInsetPercent":     "ClipInset is an attribute now: s.ClipInset(s.Inset{…, Percent: true})",
-	"ClipX":                "ClipX is gone: s.Overflow(s.Clip) clips both axes",
-	"ClipY":                "ClipY is gone: s.Overflow(s.Clip) clips both axes",
-	"InsetShadow":          "an inset shadow is one of an element's shadows in 1.0 (s.Shadow(s.BoxShadow{…, Inset: true}))",
-	"NoShadow":             "NoShadow is gone: Shadows: &s.Shadows{} takes the element's own shadow away",
-	"BorderStartWidth":     "a border's sides are an attribute in 1.0 (s.BorderWidth(top, right, bottom, left))",
-	"BorderEndWidth":       "a border's sides are an attribute in 1.0 (s.BorderWidth(top, right, bottom, left))",
-	"BorderLinearGradient": "a border's gradient is an attribute in 1.0 (ui.BorderGradient(&ui.LinearGradient{…}))",
-	"BorderConicGradient":  "a border's gradient is an attribute in 1.0 (ui.BorderGradient(&ui.ConicGradient{…}))",
-	"ObjectPosition":       "ObjectPosition is gone: an image is placed by its Fit",
-	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})",
-	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a gradient by pointer (&ui.LinearGradient{…})",
-	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: &ui.LinearGradient{…}}) in 1.0",
-	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with s.MinHeight and s.MaxHeight",
+	"BorderStartWidth":     "a border's sides are an attribute in 1.0: s.BorderWidth(s.Pad(top, end, bottom, start).Logical()) for sides that swap right to left",
+	"BorderEndWidth":       "a border's sides are an attribute in 1.0: s.BorderWidth(s.Pad(top, end, bottom, start).Logical()) for sides that swap right to left",
+	"BorderLinearGradient": "a border's gradient is an attribute in 1.0 (ui.BorderGradient(ui.LinearGradient{…}))",
+	"BorderConicGradient":  "a border's gradient is an attribute in 1.0 (ui.BorderGradient(ui.ConicGradient{…}))",
+	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})",
+	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a ui.Gradient (ui.LinearGradient{…})",
+	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: ui.LinearGradient{…}}) in 1.0",
 	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
-	"Mixed":                "Mixed is gone: ui.CheckboxState(sig, label) with ui.CheckMixed",
-	"IsDisabled":           "IsDisabled is gone: read the signal you give .Disabled",
-	"KeepOpen":             "KeepOpen is gone: a menu closes as an item is chosen; m.Close() closes it from a handler",
-	"OnShortcut":           "an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
-	"Shortcut":             "an element's shortcuts are .OnKey(func(ev ui.KeyEvent) bool { … }) in 1.0, returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
+	"Mixed":                "Mixed is .AccessMixed(v); a check box of three states is ui.CheckboxState(sig, label) with ui.CheckMixed",
+	"IsDisabled":           "IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled",
+	"Shortcut":             "an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)",
 	"Clicks":               "Clicks is gone: read Clicks of .OnPointer's ui.PointerEvent",
-	"ClickModifiers":       "ClickModifiers is gone: read Mods of .OnPointer's ui.PointerEvent",
+	"ClickModifiers":       "ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with",
 	"PressedButton":        "PressedButton is gone: read Button of .OnPointer's ui.PointerEvent",
 	"PointerPosition":      "PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent",
 	"PressCanceled":        "PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel",
 	"Touches":              "Touches is gone: .OnTouch(func(t ui.Touch) { … })",
-	"Dragged":              "Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)",
+	"Dragged":              "Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]",
 	"DragOffset":           "DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]",
 	"DragVelocity":         "DragVelocity is gone: DraggableOptions' OnDragEnd gets the velocity",
-	"OnChange":             "OnChange is gone: follow the signal the widget writes with ui.Watch or ui.Effect",
-	"SetChanged":           "SetChanged is gone: write the signal; what reads it updates",
 	"Highlighted":          "Highlighted is gone: a menu item's .OnHighlight(fn), a combobox's Highlighted()",
 	"HandleTextInput":      "HandleTextInput is gone: el.TextInputClient(client), or el.TextClient(tc)",
 	"TextCaret":            "TextCaret is gone: the text client reports its caret (el.TextInputClient, el.TextClient)",
@@ -1759,7 +1748,7 @@ func (m *migration) flowIn(n ast.Node) {
 			}
 			return true
 		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
-			if m.makesElements(x) {
+			if m.makesElements(x) && m.controlReadsState(x) {
 				kind := map[bool]string{true: "if", false: "loop"}[isIf(x)]
 				if _, ok := x.(*ast.SwitchStmt); ok {
 					kind = "switch"
@@ -1777,6 +1766,194 @@ func (m *migration) flowIn(n ast.Node) {
 func isIf(n ast.Node) bool { _, ok := n.(*ast.IfStmt); return ok }
 
 func isFuncLit(n ast.Node) bool { _, ok := n.(*ast.FuncLit); return ok }
+
+// controlReadsState reports whether what decides the way an if, a loop
+// or a switch goes may read state, which may change while the view
+// lives: an if over a plain parameter of the component, a constant or a
+// literal reads none, and runs once as it did every frame.
+func (m *migration) controlReadsState(n ast.Node) bool {
+	var exprs []ast.Node
+	add := func(stmt ast.Stmt, es ...ast.Expr) {
+		if stmt != nil {
+			exprs = append(exprs, stmt)
+		}
+		for _, e := range es {
+			if e != nil {
+				exprs = append(exprs, e)
+			}
+		}
+	}
+	switch x := n.(type) {
+	case *ast.IfStmt:
+		add(x.Init, x.Cond)
+	case *ast.ForStmt:
+		add(x.Init, x.Cond)
+		add(x.Post)
+	case *ast.RangeStmt:
+		add(nil, x.X)
+	case *ast.SwitchStmt:
+		add(x.Init, x.Tag)
+		for _, c := range x.Body.List {
+			add(nil, c.(*ast.CaseClause).List...)
+		}
+	case *ast.TypeSwitchStmt:
+		add(x.Init)
+		add(x.Assign)
+	}
+	seen := map[*ast.Object]bool{}
+	for _, e := range exprs {
+		if m.readsState(e, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// universe are the names Go predeclares that hold no state.
+var universe = map[string]bool{
+	"true": true, "false": true, "nil": true, "iota": true,
+	"len": true, "cap": true, "min": true, "max": true, "string": true, "int": true,
+	"float32": true, "float64": true, "bool": true, "byte": true, "rune": true,
+	"int64": true, "int32": true, "uint": true, "uint64": true, "uint32": true,
+}
+
+// readsState reports whether n may read state, as syntax tells: what a
+// pointer reaches (a pointer parameter or receiver, a field through
+// one, *p), a variable of the package, a call of ui or of a method on
+// state, or a local variable made of those. A parameter of another
+// type, a constant, a literal, and a function of another package called
+// on those read none. seen guards against locals made of each other.
+func (m *migration) readsState(n ast.Node, seen map[*ast.Object]bool) bool {
+	switch x := n.(type) {
+	case *ast.BasicLit, *ast.FuncLit:
+		return false
+	case *ast.Ident:
+		return m.identReadsState(x, seen)
+	case *ast.ParenExpr:
+		return m.readsState(x.X, seen)
+	case *ast.UnaryExpr:
+		return m.readsState(x.X, seen)
+	case *ast.BinaryExpr:
+		return m.readsState(x.X, seen) || m.readsState(x.Y, seen)
+	case *ast.StarExpr:
+		return true
+	case *ast.IndexExpr:
+		return m.readsState(x.X, seen) || m.readsState(x.Index, seen)
+	case *ast.SliceExpr:
+		for _, e := range []ast.Expr{x.X, x.Low, x.High, x.Max} {
+			if e != nil && m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.TypeAssertExpr:
+		return m.readsState(x.X, seen)
+	case *ast.CompositeLit:
+		for _, e := range x.Elts {
+			if m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.KeyValueExpr:
+		return m.readsState(x.Value, seen)
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok && id.Obj == nil && !universe[id.Name] {
+			// Of another package: ui's state, or a constant or a
+			// function of another.
+			return id.Name == m.ui
+		}
+		return m.readsState(x.X, seen)
+	case *ast.CallExpr:
+		for _, a := range x.Args {
+			if m.readsState(a, seen) {
+				return true
+			}
+		}
+		switch f := x.Fun.(type) {
+		case *ast.Ident:
+			// A builtin or a conversion of what it is given; a function
+			// of the package may read anything.
+			return !universe[f.Name] && (f.Obj == nil || f.Obj.Kind != ast.Typ)
+		case *ast.SelectorExpr:
+			if id, ok := f.X.(*ast.Ident); ok && id.Obj == nil && !universe[id.Name] {
+				return id.Name == m.ui
+			}
+			// A method: of what holds no state, it reads none.
+			return m.readsState(f.X, seen)
+		}
+		return true
+	case *ast.AssignStmt:
+		for _, e := range x.Rhs {
+			if m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.ExprStmt:
+		return m.readsState(x.X, seen)
+	case *ast.IncDecStmt:
+		return m.readsState(x.X, seen)
+	}
+	return true
+}
+
+// identReadsState reports whether reading id may read state (readsState).
+func (m *migration) identReadsState(id *ast.Ident, seen map[*ast.Object]bool) bool {
+	o := id.Obj
+	if o == nil {
+		// Predeclared, or a variable of another file of the package.
+		return !universe[id.Name]
+	}
+	if m.ctx[o] {
+		return true
+	}
+	switch o.Kind {
+	case ast.Con, ast.Typ, ast.Fun:
+		return false
+	case ast.Var:
+	default:
+		return true
+	}
+	if seen[o] {
+		return false
+	}
+	seen[o] = true
+	switch d := o.Decl.(type) {
+	case *ast.Field:
+		// A parameter or a receiver: a pointer, a map, a channel or a
+		// function reaches what may change; a value is what it was given.
+		switch d.Type.(type) {
+		case *ast.StarExpr, *ast.MapType, *ast.ChanType, *ast.FuncType:
+			return true
+		}
+		return false
+	case *ast.AssignStmt:
+		// A local variable: what it was made of.
+		for i, l := range d.Lhs {
+			if l, ok := l.(*ast.Ident); ok && l.Obj == o {
+				if len(d.Rhs) == len(d.Lhs) {
+					return m.readsState(d.Rhs[i], seen)
+				}
+				return m.readsState(d.Rhs[0], seen)
+			}
+		}
+		return true
+	case *ast.ValueSpec:
+		if _, top := m.parents[m.parents[d]].(*ast.File); top || m.parents[d] == nil {
+			return true // a variable of the package
+		}
+		for i, l := range d.Names {
+			if l.Obj == o && i < len(d.Values) {
+				return m.readsState(d.Values[i], seen)
+			}
+		}
+		return len(d.Values) > 0 && m.readsState(d.Values[0], seen)
+	case *ast.RangeStmt:
+		return m.readsState(d.X, seen)
+	}
+	return true
+}
 
 // makesElements reports whether n calls ui's functions outside the
 // handlers it holds.

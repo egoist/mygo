@@ -32,6 +32,9 @@ type textEdit struct {
 	value *Signal[string]
 	buf   *TextBuffer
 	multi bool
+	// lines bound a text area's height in lines, from lines[0] up to
+	// lines[1], unless lines[1] is 0 (TextAreaElement.Lines).
+	lines [2]int
 	// traits are what an on-screen keyboard shows for it (keyboard.go).
 	traits platform.TextTraits
 
@@ -114,6 +117,9 @@ type textEdit struct {
 	// search tells assistive technology that the input is for searching
 	// (SearchField).
 	search bool
+	// ownText says the text is the widget's own, not the value it edits
+	// for the app, as a Combobox's filter: its edits run no OnChange.
+	ownText bool
 	// password shows the text as bullets and keeps it from being copied
 	// or read by assistive technology (TextInputElement.Password).
 	password bool
@@ -137,10 +143,10 @@ type textEdit struct {
 	// code makes the input a OneTimeCodeInput's, its text shown a rune
 	// a box (onetimecode.go).
 	code *codeHooks
-	// lines tells where a text area's lines are (TrackLines), nil until
-	// asked; geo counts the changes of their places.
-	lines *Signal[TextLines]
-	geo   uint64
+	// tracked tells where a text area's lines are (TrackLines), nil
+	// until asked; geo counts the changes of their places.
+	tracked *Signal[TextLines]
+	geo     uint64
 	// tr are the TextRanges, nil until given; rangeStyle styles them,
 	// set with them, so that apps without ranges link none of it.
 	tr         *textRanges
@@ -573,9 +579,35 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		// The width its lines wrap at, which its first baseline reads.
 		ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	}
-	// A line for each paragraph, three at least, however they wrap at
-	// that width: the text wrapping past it scrolls.
-	return 0, lh * float32(max(len(ed.paras), 3))
+	if ed.lines[1] <= 0 {
+		// A line for each paragraph, three at least, however they wrap
+		// at that width: the text wrapping past it scrolls.
+		return 0, lh * float32(max(len(ed.paras), 3))
+	}
+	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
+	limit := maxH
+	st := ed.e.style(ed.id)
+	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
+		_, t, _, b := st.edges()
+		limit = min(limit, mh-t-b)
+	}
+	lo, hi := float32(ed.lines[0])*lh, float32(ed.lines[1])*lh
+	if hi > 0 {
+		limit = min(limit, hi)
+	}
+	var y float32
+	for k := range ed.paras {
+		if y > limit {
+			break
+		}
+		ed.layoutOf(k)
+		y += ed.paras[k].h
+	}
+	h := max(ed.height(), lh)
+	if hi > 0 {
+		h = min(max(ed.height(), lo), hi)
+	}
+	return 0, h
 }
 
 // firstBaseline returns how far below the top of the input its first

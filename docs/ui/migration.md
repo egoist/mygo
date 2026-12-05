@@ -105,7 +105,9 @@ These compile as they are, or nearly, and do something else:
 - **What the layout tells is empty in a view's body.** `el.Bounds()`,
   `el.Shown()`, `el.InView(…)` and `el.Truncated()` describe the last
   frame; a view runs before the first one. Read them in handlers,
-  bindings or effects.
+  bindings or effects. `el.Bounds()` is read once, followed by nothing:
+  a binding following an element's size reads `el.Size()`, a
+  `ui.Reader[ui.Size]`.
 - **A row function runs once per row.** `ListRow.Index()` and
   `Selected()` are followed in bindings; read in the row function's body
   they are what they were as the row was made.
@@ -123,10 +125,6 @@ These compile as they are, or nearly, and do something else:
   Development builds log such a `Watch` or `Effect` with where it was
   made, `Tester.StaticEffects()` returns those places, and `mygo vet`
   flags the plain shape.
-- **`Tester.HasText(s)` matches a whole text.** The old one matched part
-  of one: `HasText("3 items")` was true of "Deleted 3 items". Use
-  `tt.HasTextContaining(s)` for that; `HasText` now tells "page /a" from
-  "page /a/b", which a test that something is gone needs.
 - **Tests in parallel take turns.** Every view of the process shares
   one graph of signals, so a test that calls `t.Parallel` and uses a
   `Tester`, a `Recorder` or signals calls `ui.TakeTurn(t)` first; it
@@ -206,7 +204,7 @@ It rewrites what is mechanical:
   `RowTracks` `s.Tracks(…)`), and a grid's children keep their
   `s.ColumnStart`, `s.ColumnSpan`, `s.RowStart` and `s.RowSpan`.
   `.Wrap()` on a row is `s.Wrap(true)`; `.Gradient(from, to, angle)` is
-  `ui.GradientFill(&ui.LinearGradient{…})`.
+  `ui.GradientFill(ui.LinearGradient{…})`.
 - Methods that became style attributes of text inputs follow them:
   `.PlaceholderColor(c)`, `.CaretWidth(w)`, `.CaretColor(c)`. The
   `.Style(…)` goes after the methods of the element's own type, such as
@@ -246,8 +244,11 @@ and the command lists each with its file and line:
   in a signal and give the elements showing it the signal or a
   function;
 - pointers given to inputs (`ui.TextInput(&draft)`), which take signals;
-- `if`, `for` and `switch` statements that make elements, which now run
-  once: `ui.Show`, `ui.For` or `ui.Dynamic`;
+- `if`, `for` and `switch` statements that make elements and go by
+  state (a field of your app, a pointer, a variable of the package, a
+  query of `ui`, or a local made of those), which now run once:
+  `ui.Show`, `ui.For` or `ui.Dynamic`. Those going by a plain parameter,
+  a constant or a literal are left as they are;
 - polls and APIs that are gone (`Hovered()`, `DoubleClicked()`,
   `ui.Local`, `ui.Handle`…), with what replaces them (see
   [What 1.0 leaves out](#what-10-leaves-out));
@@ -624,10 +625,10 @@ panel's function and an optional `ui.Placement`, returning nothing:
 - `MenuParts.CheckItem(checked bool)` is `CheckItem(*ui.Signal[bool])`,
   and `RadioItem(selected bool)` is `RadioItem(sig, value)`: the menu
   checks and sets them. `Submenu(item, fn)` and `SubmenuItem()` are
-  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group` and
-  `Open()` are gone (read your signal); `Close()` and `Separator()` are
-  new. `KeepOpen()` on an item is gone: choosing an item closes the
-  menu, then runs its `OnClick`.
+  `Submenu()`, which returns the submenu's own `*MenuParts`. `Group(fn)`
+  gives its function the row as a `ui.Element`. `Open()` is gone (read
+  your signal); `Close()` and `Separator()` are new. An item's
+  `KeepOpen()` keeps it.
 - `MenuItem.Chosen()` and `Highlighted()` are `OnClick(fn)` and
   `OnHighlight(fn)`. `MenuItemContent.Highlighted` is a `Reader[bool]`;
   its `Context`, `Muted` and `Text` are gone.
@@ -684,8 +685,8 @@ t.List.Children(func() {
 | `el.Ref(&ref)` with a `ui.Ref` | `el.Ref(&el2)` with a `ui.Element` |
 | `el.Query(&q)` on a token field | `Query(sig)`, a method of `*ui.TokenFieldElement` |
 | `el.Browse()` on a calendar | a method of `*ui.CalendarElement` |
-| `el.Mixed()` on a check box | `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
-| `el.IsDisabled()` | gone: read your signal |
+| `el.Mixed()` | `el.AccessMixed(v)`, or `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
+| `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
 | `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
@@ -721,7 +722,8 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-`el.ObjectPosition(…)` on an image is gone.
+An image's `Fit` and `ObjectPosition` are methods of the `*ui.ImageElement`
+`ui.Image` returns: call them before `Style`.
 
 ### Events the polls left
 
@@ -729,19 +731,20 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.OnShortcut(mods, key, fn)`, `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
-| `el.Clicks()`, `ClickModifiers()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
+| `el.Shortcut(mods, key)` (keys while the focus is inside the element) | `el.OnShortcut(mods, key, fn)`, or `el.OnKey(func(ev ui.KeyEvent) bool { … })`, returning whether it took the key |
+| `el.ClickModifiers()` | `ui.Current().Modifiers()` in the element's `OnClick`: the keys held as the click's press went down, none for the keyboard |
+| `el.Clicks()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
 | `el.PointerPosition()` | `el.OnPointerMove(func(x, y float32))`, `el.OnHover(func(in bool))` |
 | `el.LongPressed()`, `el.Touches()` | `el.OnLongPress(fn)`, `el.OnTouch(func(ui.Touch))` |
-| `el.Dragged()`, `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
+| `el.Dragged()` | `el.OnPointer(fn)`: a press captures the pointer, whose moves come as `ui.PointerMove` events in the element's box |
+| `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
 | `ui.Drop[T](el)`, `ui.DragOver[T](el)` | `el.OnDrop(func(v T, at ui.Point))`, `el.OnDragOver(func(v T, over bool))` |
 | `ui.DropData(el, opts)`, `ui.DataDragOver(el, opts)`, `el.DroppedFiles()`, `el.FileDragOver()` | `el.OnDataDrop(opts, fn)`, `el.OnDataDragOver(fn)`, `el.OnFileDrop(fn)`, `el.OnFileDragOver(fn)` |
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |
-| `el.OnChange(fn)`, `el.SetChanged()` | `ui.Watch` or `ui.Effect` on the signal the widget writes |
+| `el.OnChange(fn)`, `el.SetChanged()` | the same, the user's edits alone; `ui.Watch` or `ui.Effect` on the signal follow the app's writes too |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`, `ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret`, `InputMethod(on)` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
 | `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` |
-| `el.KeepFocus()` | gone |
 
 ```go
 // Pre-1.0
@@ -843,10 +846,10 @@ migrate-ui` moves them. These are not:
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
 | `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `ui.BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: &ui.LinearGradient{…}` (a pointer) |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
+| `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: ui.LinearGradient{…}` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| `el.Lines(min, max)` on a text area | a `TextArea` grows with its text; `s.MinHeight` and `s.MaxHeight` bound it |
+| `el.Lines(min, max)` on a text area | `ui.TextArea(draft).Lines(min, max)`, before `Style` |
 | `el.Selected(on)`, the accent look and `aria-selected` | `el.AccessSelected(v)` and an `s.Checked` style |
 | `el.FocusRingColor(c)` | the same, with a `style.Color` |
 
@@ -913,7 +916,6 @@ the window's:
 | `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith`, `CancelPress` | `tt.Press(p, mods)` and `tt.Release(p)` |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
-| `tt.HasText(s)`, a part of a text | `tt.HasTextContaining(s)`; `HasText` matches a whole text |
 | `tt.TextCaret()`, `tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
 | `ui.NewRecorder(view, opts)`; `rec.Frame(at)` built the view | the view runs once; `rec.Frame(at, fn)` runs `fn` to change state first; `RecorderOptions.Direction` and `FrameRate` are gone |

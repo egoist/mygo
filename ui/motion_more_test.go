@@ -315,9 +315,8 @@ func TestAfterExitsHoldsTheNext(t *testing.T) {
 	if o := fracV(tt.e.paintStyle(next).Opacity); o != 0 {
 		t.Fatalf("while the other leaves, the next shows at %v", o)
 	}
-	tt.Advance(100 * time.Millisecond) // the other left
-	tt.Frame()
-	tt.Advance(64 * time.Millisecond)
+	tt.Advance(64 * time.Millisecond) // the other left at 160 ms
+	tt.Advance(48 * time.Millisecond)
 	if o := fracV(tt.e.paintStyle(next).Opacity); o < 0.2 || o > 0.8 {
 		t.Fatalf("once the other left, the next comes in: %v", o)
 	}

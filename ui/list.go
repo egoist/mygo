@@ -14,12 +14,28 @@ const (
 	accessSelected   = platform.AccessSelected
 
 	accessMultiselectable = platform.AccessMultiselectable
+	accessSegment         = platform.AccessSegment
 )
 
 // Set is a set of keys whose readers follow only the keys they ask
 // about: Has(k) follows whether k is in it, so that choosing a row wakes
 // that row alone. It holds the rows chosen of a list whose user chooses
 // several (SelectMany), and the items open in a tree (Expanded).
+//
+// Its methods (go doc github.com/egoist/mygo/internal/reactive.Set tells more):
+//
+//	Has(k K) bool           whether k is in it, following that answer alone
+//	Keys() []K              its keys, in no order, following the whole set
+//	Len() int               how many keys it holds, following the whole set
+//	PeekHas(k K) bool       Has, subscribing nothing
+//	PeekKeys() []K          Keys, subscribing nothing
+//	PeekLen() int           Len, subscribing nothing
+//	Add(k K)                puts k in it
+//	Delete(k K)             takes k out
+//	Toggle(k K)             puts k in or takes it out
+//	Set(k K, in bool) bool  puts k in or takes it out, reporting whether that changed it
+//	Replace(keys ...K)      makes keys its only keys
+//	Clear() bool            takes every key out, reporting whether it held any
 type Set[K comparable] = reactive.Set[K]
 
 // NewSet returns a set holding keys.
@@ -29,7 +45,7 @@ func NewSet[K comparable](keys ...K) *Set[K] { return reactive.NewSet(keys...) }
 // list is not padded, and a row is a plain box stacking what the row
 // function makes, as wide as the list, rounded as it shows chosen.
 var (
-	listStyle    = &lazyStyle{make: func() style.Attr { return style.Of(style.Overflow(style.Scroll), style.Grow(1)) }}
+	listStyle    = &lazyStyle{make: func() style.Attr { return style.Overflow(style.Scroll) }}
 	listRowStyle = &lazyStyle{make: func() style.Attr { return style.Radius(6) }}
 	// Chosen in a collection without the focus, and with it.
 	chosenDim   = &lazyStyle{make: func() style.Attr { return style.Background(style.Palette.SurfacePressed) }}
@@ -169,12 +185,14 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 // Rows are measured, unless RowHeight gives them all one height, which is
 // cheaper for lists of millions. With Select a click or the arrow keys
 // choose a row, with SelectMany several; OnActivate hears Enter and
-// double clicks. The list is one stop of Tab.
+// double clicks. A list choosing rows is one stop of Tab; one choosing
+// none takes no focus.
 //
-// It grows to the room its parent leaves (Grow 1), or is as high as its
-// rows: give it a parent that bounds it, not a ScrollView, where it would
-// be as high as all its rows and make them all, up to 4,096 (but those
-// MadeWhileShown leaves to what the ScrollView shows).
+// It is as high as its rows, and scrolls where its parent has less room:
+// Grow it to fill the room its parent leaves. Give it a parent that
+// bounds it, not a ScrollView, where it would be as high as all its rows
+// and make them all, up to 4,096 (but those MadeWhileShown leaves to what
+// the ScrollView shows).
 //
 //	ui.List(app.files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 //		ui.Text(f.Name)
@@ -200,6 +218,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	v.at = func(i int) T { return l.items[i] }
 	l.ch = &choice[K]{
 		e:     c.e,
+		owner: el.id,
 		count: func() int { return len(l.items) },
 		key:   func(i int) K { return key(l.items[i]) },
 		show: func(i int) {
@@ -532,7 +551,9 @@ func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
 	if l.ch.set == nil {
 		l.ch.selector = NewSelector[K](sel)
 	}
-	// Assistive technology sees a list choosing its rows.
+	// Choosing rows, it takes the focus, for the keys; and assistive
+	// technology sees a list choosing its rows.
+	l.Focusable()
 	l.c.e.x(l.id).states |= platform.AccessSelectable
 	return l
 }
@@ -549,6 +570,7 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 		var zero K
 		l.ch.sel = reactive.NewSignal(zero)
 	}
+	l.Focusable()
 	x := l.c.e.x(l.id)
 	x.states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return l

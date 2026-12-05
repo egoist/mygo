@@ -27,7 +27,9 @@ func TestSidebar(t *testing.T) {
 		})
 	}, 500, 400)
 	tt.Click("Desktop")
-	if place.Peek() != "desktop" || !tt.Checked("Desktop") || tt.Checked("Recents") {
+	desktop, _ := tt.AccessNamed("Desktop 3")
+	recents, _ := tt.AccessNamed("Recents")
+	if place.Peek() != "desktop" || !desktop.Selected || recents.Selected {
 		t.Fatalf("a click: %q", place.Peek())
 	}
 	// The keys choose among the items, across sections.
@@ -94,12 +96,22 @@ func TestSidebar(t *testing.T) {
 	if place.Peek() != "documents" {
 		t.Errorf("End with Locations hidden chose %q", place.Peek())
 	}
-	// Assistive technology: a tree of items.
+	// Assistive technology: a tree whose item chosen has the focus, the
+	// items chosen among others, named by what they show.
 	tree := tt.Access()
 	side := accessNode(t, tree, platform.RoleTree, "")
 	docs := accessNode(t, tree, platform.RoleTreeItem, "Documents")
-	if side.States&platform.AccessSelectable == 0 || docs.Level != 2 || docs.States&platform.AccessChecked == 0 {
-		t.Errorf("the sidebar %+v, Documents %+v", side, docs)
+	if side.States&platform.AccessSelectable == 0 || docs.Level != 2 || docs.States&platform.AccessChecked == 0 || tree.Focus != docs.ID ||
+		docs.States&(platform.AccessSelectable|platform.AccessFocusable) != platform.AccessSelectable|platform.AccessFocusable {
+		t.Errorf("the sidebar %+v, Documents %+v, the focus on %d", side, docs, tree.Focus)
+	}
+	if n := accessNode(t, tree, platform.RoleTreeItem, "Desktop 3"); n.States&platform.AccessChecked != 0 {
+		t.Errorf("Desktop: %+v", n)
+	}
+	for _, n := range tree.Nodes {
+		if n.Role == platform.RoleText && (n.Label == "Documents" || n.Label == "3") {
+			t.Errorf("the text %q of an item reads apart from it", n.Label)
+		}
 	}
 	head := accessNode(t, tree, platform.RoleTreeItem, "Locations")
 	if head.States&(platform.AccessExpandable|platform.AccessExpanded) != platform.AccessExpandable || head.Level != 1 {
@@ -114,7 +126,7 @@ func TestSidebar(t *testing.T) {
 	mac := accessNode(t, tt.Access(), platform.RoleTreeItem, "Macintosh HD")
 	tt.e.accessAction(platform.SurfaceEvent{Kind: platform.AccessAction, ID: mac.ID, Action: platform.AccessFocus})
 	tt.Frame()
-	if place.Peek() != "mac" || tt.Access().Focus != side.ID {
+	if place.Peek() != "mac" || tt.Access().Focus != accessNode(t, tt.Access(), platform.RoleTreeItem, "Macintosh HD").ID {
 		t.Errorf("focusing Macintosh HD chose %q, the focus on %d", place.Peek(), tt.Access().Focus)
 	}
 	if got := tt.Untracked(); len(got) != 0 {

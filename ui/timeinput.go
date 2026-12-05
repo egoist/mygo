@@ -110,6 +110,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 		next := time.Date(y, mo, d, h, m, t.Second(), t.Nanosecond(), t.Location())
 		if !next.Equal(t) {
 			tm.Set(next)
+			e.userChanged(group.id)
 		}
 	}
 	group.Children(func() {

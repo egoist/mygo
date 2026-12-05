@@ -29,7 +29,7 @@ func shownText(t *testing.T, tt *Tester, s string) Rect {
 			return tt.e.windowRect(tt.e.shownBox(id))
 		}
 	}
-	t.Fatalf("no text %q: %q", s, tt.Texts())
+	t.Fatalf("no text %q: %q", s, shownTexts(tt))
 	return Rect{}
 }
 
@@ -274,8 +274,8 @@ func TestMenuItemContentKeys(t *testing.T) {
 	tt.RightClickAt(Point{20, 20})
 	tt.Advance(time.Second)
 	tt.Key(0, KeyDown)
-	if !tt.HasText("Downloading report.pdf") || slices.Contains(tt.Texts(), "Download") || !tt.HasText("40%") {
-		t.Fatalf("the content does not replace the label beside its trailing text: %q", tt.Texts())
+	if !tt.HasText("Downloading report.pdf") || slices.Contains(shownTexts(tt), "Download") || !tt.HasText("40%") {
+		t.Fatalf("the content does not replace the label beside its trailing text: %q", shownTexts(tt))
 	}
 	tt.Key(0, KeyHome)
 	wantFocus(t, tt, "Open")
@@ -314,7 +314,7 @@ func TestMenuItemContentWithAnInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Alpha") {
-		t.Fatalf("a click in the field closed the menu: %q", tt.Texts())
+		t.Fatalf("a click in the field closed the menu: %q", shownTexts(tt))
 	}
 	tt.Type("a r")
 	if filter.Peek() != "a r" {

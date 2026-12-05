@@ -111,8 +111,11 @@ type editor struct {
 	opts EditorOptions
 	c    *ui.Context
 	ts   *text.System
-	list *ui.ListElement[rowKey, rowKey]
-	el   ui.Element
+	// pressTaken says the editor took the press under way, as its
+	// pointer went down on the text (pressBlock).
+	pressTaken bool
+	list       *ui.ListElement[rowKey, rowKey]
+	el         ui.Element
 	// items are the list's rows, one a paragraph.
 	items *ui.Signal[[]rowKey]
 

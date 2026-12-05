@@ -54,7 +54,9 @@ following the anchor as the window lays out or scrolls.
 `EdgeMargin` is how far from the window's edges it stays: 4 DIPs when
 it is 0, none when it is negative, as the insets of CSS anchor
 positioning; a panel that scrolls is no taller than the room it has
-there.
+there. `MatchWidth` makes the panel as wide as its anchor, following it
+as it resizes: a field's list of suggestions, a menu under a full-width
+button.
 
 `panel.AttachedPlacement()` tells where a panel attached to an element
 went as the window laid it out: its `Placement`, with the `Side` it

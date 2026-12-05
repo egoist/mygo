@@ -2,7 +2,6 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/style"
 )
 
 // An element's ink is the area within which it and what is inside it
@@ -101,7 +100,7 @@ func (e *engine) ink(id nodeID) (Rect, bool) {
 			}
 			r = union(r, c.draw)
 		}
-		clips = st.Overflow != 0 && st.Overflow != style.Visible
+		clips = st.clipsBoth()
 	}
 	if clips {
 		// What is inside it shows only in its box.

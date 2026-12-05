@@ -65,11 +65,10 @@ router.Transition = ui.PageFade
 - **`ui.TouchStationary` 已移除**，因此 `TouchEnded` 是 2，`TouchCanceled` 是 3：以数字保存的阶段含义变了。
 - **`ScrollIntoViewOptions` 只有一个 `Align`**，同时用于两个轴，取代 `Block` 和 `Inline`；零值只滚动到刚好显示出元素为止。
 - **窗口的值像信号一样读取。** `c.Theme()`、`c.Locale()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名：在绑定、记忆值或副作用中读取时会被跟随；在只运行一次的视图主体中读取，得到的是视图创建时的值。`c.Size()`、`c.SafeArea()`、`c.WindowActive()` 以及其他会变化的值返回 `ui.Reader`（见[窗口的上下文](#窗口的上下文)）。
-- **布局给出的信息在视图主体中是空的。** `el.Bounds()`、`el.Shown()`、`el.InView(…)` 和 `el.Truncated()` 描述上一帧；视图在第一帧之前运行。在处理器、绑定或副作用中读取它们。
+- **布局给出的信息在视图主体中是空的。** `el.Bounds()`、`el.Shown()`、`el.InView(…)` 和 `el.Truncated()` 描述上一帧；视图在第一帧之前运行。在处理器、绑定或副作用中读取它们。`el.Bounds()` 只读取一次，不被跟随：要跟随元素尺寸的绑定读取 `el.Size()`，一个 `ui.Reader[ui.Size]`。
 - **行函数每行只运行一次。** `ListRow.Index()` 和 `Selected()` 在绑定中会被跟随；在行函数的主体中读取，得到的是行创建时的值。
 - **`Recorder.Frame(at, fn)` 不再构建视图。** 视图只运行一次；`fn` 在帧之前修改状态，什么也没改变的帧返回前一帧的场景。
 - **在读取信号之前因普通值而返回的 watch 再也不会运行。** 旧的视图每帧都运行，所以 `if !dragging { return }` 会在下一帧再次读取 `dragging`。`ui.Watch` 的 compute、`Effect` 或记忆值只跟随上一次运行读取过的信号：第一次运行就因普通 Go 值而返回的，什么信号也没读，什么也不依赖，之后再也不会运行，即使 `dragging` 变为 true 也不会。先读取信号，或把这个值放进信号（见[副作用](data.md#副作用以及信号在哪里写入)）。开发构建会记录这样的 `Watch` 或 `Effect` 及其创建位置，`Tester.StaticEffects()` 返回这些位置，`mygo vet` 会标出这种简单形式。
-- **`Tester.HasText(s)` 匹配整个文本。** 旧的会匹配文本的一部分：`HasText("3 items")` 对 “Deleted 3 items” 为 true。要这样匹配，用 `tt.HasTextContaining(s)`；`HasText` 现在能区分 “page /a” 和 “page /a/b”，测试某个东西已经消失时需要这一点。
 - **`Tester` 的时钟从一个固定时刻开始**：`time.Unix(1_000_000, 0)`，而不是当前时间，读取时间的代码（`c.Now`、`Painter.Now`）每次运行结果都相同。`TesterOptions.Now` 可以让它从别的时刻开始。每个发送输入的步骤都以一帧结束，把时钟推进 16 ms；`Advance(d)` 推进 `d` 再加上这一帧。
 
 在 `ui` 之外的包中（见 [`ui` 之外的包](#ui-之外的包)）：
@@ -97,7 +96,7 @@ router.Transition = ui.PageFade
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
-- 网格变成带 `s.Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个带 `s.Columns(s.Repeat(3, s.Fr(1)))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `s.ColumnStart`、`s.ColumnSpan`、`s.RowStart` 和 `s.RowSpan`。行上的 `.Wrap()` 变成 `s.Wrap(true)`；`.Gradient(from, to, angle)` 变成 `ui.GradientFill(&ui.LinearGradient{…})`。
+- 网格变成带 `s.Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个带 `s.Columns(s.Repeat(3, s.Fr(1)))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `s.ColumnStart`、`s.ColumnSpan`、`s.RowStart` 和 `s.RowSpan`。行上的 `.Wrap()` 变成 `s.Wrap(true)`；`.Gradient(from, to, angle)` 变成 `ui.GradientFill(ui.LinearGradient{…})`。
 - 变成文本输入的样式属性的方法随之改写：`.PlaceholderColor(c)`、`.CaretWidth(w)`、`.CaretColor(c)`。`.Style(…)` 放在元素自身类型的方法之后，比如文本输入的 `.Placeholder(…)`（见[某类元素自己的方法先调用](#某类元素自己的方法先调用)）。
 - `ui.ScrollHorizontal(c)` 和 `ui.ScrollBoth(c)` 变成带 `s.Direction(s.Horizontal), s.Overflow(s.ScrollX)` 或 `s.Overflow(s.ScrollBoth)` 的 `ui.ScrollView()`。
 - 1.0 用于别的东西的名称换用新名称（`ui.ElementEffect`、`ui.AccessCurrent`、`ui.AccessRole`、`ui.PageTransition` 和 `ui.PageFade`……、`ui.Matrix`，其中 `ui.Transform{}` 变成 `ui.Identity`），其他改了名的也一样（`ui.KeyboardKind`……）。
@@ -110,7 +109,7 @@ router.Transition = ui.PageFade
 
 - 处理器修改、而视图现在只读取一次的状态：把它放进信号，并把信号或函数交给显示它的元素；
 - 传给输入控件的指针（`ui.TextInput(&draft)`），它们现在接收信号；
-- 创建元素的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`；
+- 创建元素并依赖状态（应用的字段、指针、包级变量、`ui` 的查询，或由它们得到的局部变量）的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`。只依赖普通参数、常量或字面量的保持原样；
 - 已经移除的轮询和 API（`Hovered()`、`DoubleClicked()`、`ui.Local`、`ui.Handle`……），以及取代它们的写法（见 [1.0 不包含的内容](#10-不包含的内容)）；
 - 在元素创建之后对它调用的样式方法；
 - 传入会变化的值的样式方法，比如应用的字段或某一帧的 `Interpolate`：它们变成的属性只创建一次，所以改为传一个函数（`s.Width(func() s.Length { … })`）；
@@ -435,7 +434,7 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-图片上的 `el.ObjectPosition(…)` 已移除。
+图片的 `Fit` 和 `ObjectPosition` 是 `ui.Image` 返回的 `*ui.ImageElement` 的方法：在 `Style` 之前调用。
 
 ### 取代轮询的事件
 
@@ -554,10 +553,10 @@ card := s.Of(
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
 | `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `ui.BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: &ui.LinearGradient{…}`（一个指针） |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
+| `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: ui.LinearGradient{…}` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| 文本区域上的 `el.Lines(min, max)` | `TextArea` 随文本增高；用 `s.MinHeight` 和 `s.MaxHeight` 限制它 |
+| 文本区域上的 `el.Lines(min, max)` | `ui.TextArea(draft).Lines(min, max)`，在 `Style` 之前调用 |
 | `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `s.Checked` 样式 |
 | `el.FocusRingColor(c)` | 不变，接收 `style.Color` |
 
@@ -614,7 +613,6 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.TouchDown`、`TouchMove`、`TouchUp`、`TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`、`ClickAtWith`、`CancelPress` | `tt.Press(p, mods)` 和 `tt.Release(p)` |
 | `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
-| `tt.HasText(s)`，文本的一部分 | `tt.HasTextContaining(s)`；`HasText` 匹配整个文本 |
 | `tt.TextCaret()`、`tt.TextInputActive()` | `tt.TextInputState()` |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
 | `ui.NewRecorder(view, opts)`；`rec.Frame(at)` 构建视图 | 视图只运行一次；`rec.Frame(at, fn)` 先运行 `fn` 修改状态；`RecorderOptions.Direction` 和 `FrameRate` 已移除 |

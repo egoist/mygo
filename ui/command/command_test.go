@@ -418,3 +418,16 @@ func TestActiveDescendant(t *testing.T) {
 		t.Errorf("with nothing matching, assistive technology's focus is on %q, not the field", got)
 	}
 }
+
+// Tab keeps the focus in the field, as before 1.0: the list it controls
+// is no stop of Tab.
+func TestTabKeepsTheField(t *testing.T) {
+	_, tt, _ := paletteTest(itemsOf(Item{ID: "open", Title: "Open File"}, Item{ID: "settings", Title: "Settings"}))
+	click(t, tt, "Open palette")
+	for i := range 3 {
+		tt.Key(0, ui.KeyTab)
+		if !tt.TextInputState().Active {
+			t.Fatalf("Tab %d left the field", i+1)
+		}
+	}
+}

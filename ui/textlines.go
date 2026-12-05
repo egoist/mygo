@@ -45,11 +45,11 @@ type TextLines struct {
 //	ui.Effect(func() { lines.Get(); gutter.Repaint() })
 func (t *TextAreaElement) TrackLines() Reader[TextLines] {
 	ed := t.ed
-	if ed.lines != nil {
-		return ed.lines
+	if ed.tracked != nil {
+		return ed.tracked
 	}
 	e := ed.e
-	ed.lines = NewSignal(ed.textLines())
+	ed.tracked = NewSignal(ed.textLines())
 	v, _ := e.lineTracks.(*lineTracks)
 	if v == nil {
 		v = &lineTracks{}
@@ -57,7 +57,7 @@ func (t *TextAreaElement) TrackLines() Reader[TextLines] {
 		e.afterFrame(func() { e.checkLines(v) })
 	}
 	v.list = append(v.list, ed)
-	return ed.lines
+	return ed.tracked
 }
 
 // lineTracks are the window's text areas telling where their lines are
@@ -83,8 +83,8 @@ func (e *engine) checkLines(v *lineTracks) {
 		}
 		v.list[live] = ed
 		live++
-		if l := ed.textLines(); l != ed.lines.Peek() {
-			e.handle(func() { ed.lines.Set(l) })
+		if l := ed.textLines(); l != ed.tracked.Peek() {
+			e.handle(func() { ed.tracked.Set(l) })
 		}
 	}
 	v.list = compact(v.list, n, live)

@@ -631,7 +631,7 @@ func (e *engine) inkMargin(id nodeID) float32 {
 	// Its own blur or effect its layer adds.
 	m := e.reach(id, false) + ring
 	st := e.paintStyle(id)
-	if st.Overflow != 0 && st.Overflow != style.Visible {
+	if st.clipsBoth() {
 		return m
 	}
 	var walk func(c nodeID, ox, oy float32)
@@ -647,7 +647,7 @@ func (e *engine) inkMargin(id nodeID) float32 {
 			} else {
 				r := e.reach(c, true) + ring
 				m = max(m, -(x - r), -(y - r), x+cn.w+r-n.w, y+cn.h+r-n.h)
-				if cst := e.paintStyle(c); cst.Overflow != 0 && cst.Overflow != style.Visible {
+				if cst := e.paintStyle(c); cst.clipsBoth() {
 					continue
 				}
 			}

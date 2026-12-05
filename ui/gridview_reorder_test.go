@@ -13,7 +13,7 @@ import (
 func gridOf(n int, sel *Signal[int], set *Set[int], moves *[][]int) *Tester {
 	return NewTester(func() {
 		g := GridView(ints(n), self, func(i int, _ ListRow) { Textf("Item %d", i) }).
-			CellSize(100, 60).Label("Items")
+			CellSize(100, 60).Label("Items").Style(sty.Grow(1))
 		if sel != nil {
 			g.Select(sel)
 		}

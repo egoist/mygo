@@ -43,7 +43,7 @@ func TestInspectorOpensAndCloses(t *testing.T) {
 	// An element holding a text alone shows it inline.
 	for _, s := range []string{"Elements", "Performance", "Issues", "<Root>", "<Column>Hello</Column>", "</Root>"} {
 		if !tt.HasText(s) {
-			t.Errorf("the inspector does not show %s: %q", s, tt.Texts())
+			t.Errorf("the inspector does not show %s: %q", s, shownTexts(tt))
 		}
 	}
 	// The panel is beside the content, and takes the pointer there.
@@ -157,7 +157,7 @@ func TestInspectorFollowsTheContent(t *testing.T) {
 	})
 	openInspector(tt, in)
 	if !tt.HasText("<Text>Count 0</Text>") {
-		t.Fatalf("the tree shows %q", tt.Texts())
+		t.Fatalf("the tree shows %q", shownTexts(tt))
 	}
 	if err := tt.Click("Add"); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestInspectorFollowsTheContent(t *testing.T) {
 	// The panel follows in the frame after the view's.
 	tt.Frame()
 	if !tt.HasText("<Text>Count 1</Text>") || tt.HasText("<Text>Count 0</Text>") {
-		t.Errorf("the tree did not follow the content: %q", tt.Texts())
+		t.Errorf("the tree did not follow the content: %q", shownTexts(tt))
 	}
 }
 
@@ -178,7 +178,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 	})
 	openInspector(tt, in)
 	if !tt.HasText("Choose an element in the tree, or pick one in the window.") {
-		t.Errorf("no hint before an element is chosen: %q", tt.Texts())
+		t.Errorf("no hint before an element is chosen: %q", shownTexts(tt))
 	}
 	if err := tt.Click(pickLabel); err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 	// The element is chosen in the tree, and its style shows as Go.
 	for _, s := range []string{"Style", "Width:", "120", "Padding:", "s.Pad(6, 14)", "s.Hover", "Inherited", "Box", "role: Button"} {
 		if !tt.HasText(s) {
-			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
+			t.Errorf("the Styles tab lacks %s: %q", s, shownTexts(tt))
 		}
 	}
 	if err := tt.Click("Press"); err != nil || clicks != 1 {
@@ -229,7 +229,7 @@ func TestInspectorTree(t *testing.T) {
 	// Elements deeper than the root's grandchildren start closed; keys
 	// show as attributes.
 	if !tt.HasText(`<Row key="toolbar">`) || !tt.HasText("<Row>…</Row>") || tt.HasText("<Text>Deep</Text>") {
-		t.Fatalf("the tree shows %q", tt.Texts())
+		t.Fatalf("the tree shows %q", shownTexts(tt))
 	}
 	if err := tt.Click("<Text>Inside</Text>"); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestInspectorTree(t *testing.T) {
 	}
 	// Inherited text styles show by the element setting them: the root.
 	if !tt.HasText("from Root") {
-		t.Errorf("the text's inherited styles: %q", tt.Texts())
+		t.Errorf("the text's inherited styles: %q", shownTexts(tt))
 	}
 	// The arrow opens a row.
 	var open Rect
@@ -250,12 +250,12 @@ func TestInspectorTree(t *testing.T) {
 	}
 	tt.ClickAt(Point{open.X - 8, open.Y + open.H/2})
 	if !tt.HasText("<Text>Deep</Text>") {
-		t.Errorf("the arrow did not open the row: %q", tt.Texts())
+		t.Errorf("the arrow did not open the row: %q", shownTexts(tt))
 	}
 	// Breadcrumbs choose an element of the path.
 	tt.Click("<Text>Deep</Text>")
 	if !tt.HasText("Root") || !tt.HasText("›") {
-		t.Errorf("no path to the element: %q", tt.Texts())
+		t.Errorf("no path to the element: %q", shownTexts(tt))
 	}
 }
 
@@ -289,7 +289,7 @@ func TestInspectorEditsStyles(t *testing.T) {
 	}
 	tt.Key(0, KeyEnter)
 	if in.editing.Peek().on || !tt.HasText("211") {
-		t.Errorf("Enter did not keep the value: %q", tt.Texts())
+		t.Errorf("Enter did not keep the value: %q", shownTexts(tt))
 	}
 	// Escape goes back to the value before the typing.
 	tt.Click("Width value")
@@ -311,7 +311,7 @@ func TestInspectorEditsStyles(t *testing.T) {
 	tt.Key(0, KeyEnter)
 	tt.Frame()
 	if w := box.Bounds().W; w != 120 || !tt.HasText("⚠ not a value of Width") {
-		t.Errorf("a value that does not parse: %v wide, %q", box.Bounds().W, tt.Texts())
+		t.Errorf("a value that does not parse: %v wide, %q", box.Bounds().W, shownTexts(tt))
 	}
 	tt.Click("Width value")
 	tt.Key(Cmd, KeyA)
@@ -411,7 +411,7 @@ func TestInspectorForcesStates(t *testing.T) {
 		t.Errorf("forced hover shows %v", bg)
 	}
 	if !tt.HasText("s.Hover  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
-		t.Errorf("the forced state does not show: %q", tt.Texts())
+		t.Errorf("the forced state does not show: %q", shownTexts(tt))
 	}
 	tt.Click("Close")
 	if bg := tt.e.style(b.id).Background; bg == style.Hex("#ff0000") {
@@ -513,7 +513,7 @@ func TestInspectorPerformance(t *testing.T) {
 	}
 	for _, s := range []string{"Bindings run", "Texts shaped", "Painted", "Last", "Average", "Most"} {
 		if !tt.HasText(s) {
-			t.Errorf("the Performance tab lacks %s: %q", s, tt.Texts())
+			t.Errorf("the Performance tab lacks %s: %q", s, shownTexts(tt))
 		}
 	}
 }
@@ -536,11 +536,11 @@ func TestInspectorIssues(t *testing.T) {
 		t.Errorf("issues: %q", issues)
 	}
 	if !tt.HasText("2 ⚠") {
-		t.Errorf("the toolbar does not count the issues: %q", tt.Texts())
+		t.Errorf("the toolbar does not count the issues: %q", shownTexts(tt))
 	}
 	tt.Click("Issues")
 	if !tt.HasText(issues[0]) {
-		t.Errorf("the Issues tab: %q", tt.Texts())
+		t.Errorf("the Issues tab: %q", shownTexts(tt))
 	}
 }
 

@@ -63,8 +63,18 @@ func view() {
 		return s.Attr{}
 	}))
 	header(app.name)
+	x := ui.NewAnimated(0, ui.Animation{})
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 		_ = app.count.Get() // want `app.count.Get\(\) reads a signal in a Draw function`
+		_ = ui.Untrack(func() int { return app.count.Get() })
+		_ = ui.Untrack(func() bool { return x.Settled() })
+		_ = ui.Untrack(x.Settled)
+		if ui.Untrack(x.Settled) {
+			p.Fill(r, s.RGB(0, 0, 0), 0)
+		}
+		if ui.Untrack(func() bool { return settled(x) }) {
+			p.Fill(r, s.RGB(0, 0, 0), 0)
+		}
 		_ = app.count.Peek()
 	})
 	sel := ui.NewSelector(app.count)
@@ -117,3 +127,6 @@ func main() {
 		ui.Button("Add").OnClick(add)
 	})
 }
+
+// settled reads an animated value, called inside Untrack in a Draw.
+func settled(x *ui.Animated) bool { return x.Settled() }

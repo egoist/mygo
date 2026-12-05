@@ -79,11 +79,11 @@ func TestStepperRepeats(t *testing.T) {
 	if v.Peek() != 1 {
 		t.Fatalf("before the pause ends: %v", v.Peek())
 	}
-	tt.Advance(100 * time.Millisecond)
+	tt.Advance(100 * time.Millisecond) // 432 ms in: a step at 400
 	for range 3 {
-		tt.Advance(80 * time.Millisecond)
+		tt.Advance(80 * time.Millisecond) // and one every 80 ms
 	}
-	if v.Peek() != 5 {
+	if v.Peek() != 6 {
 		t.Fatalf("held: %v", v.Peek())
 	}
 	tt.ReleaseButton(r.Center(), 0)

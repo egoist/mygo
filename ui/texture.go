@@ -76,5 +76,5 @@ func paintTexture(p *Painter, src ImageSource, box Rect, fit Fit) {
 		return
 	}
 	iw, ih := float32(img.W), float32(img.H)
-	p.image(img, box, fitIn(box, iw, ih, fit), iw, ih, false)
+	p.image(img, box, p.fitted(box, iw, ih, fit), iw, ih, false)
 }

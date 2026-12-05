@@ -66,7 +66,7 @@ func TestFrameAhead(t *testing.T) {
 		// the next, ahead of presenting where the host asks so.
 		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 100, Y: 100, DY: 300})
 		h.log = nil
-		tt.Advance(time.Second / 60)
+		tt.Frame()
 		if len(tt.e.wheels) == 0 {
 			t.Fatalf("ahead %v: the notch does not glide", ahead)
 		}
@@ -132,7 +132,7 @@ func TestFrameAheadAnimationFrame(t *testing.T) {
 		tt.e.host = h
 
 		h.log = nil
-		tt.Advance(time.Second / 60)
+		tt.Frame()
 		want := "bpr"
 		if ahead {
 			want = "rbpr"

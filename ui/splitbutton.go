@@ -31,7 +31,7 @@ var splitLooksMade *splitLooks
 func splitLooksOf() *splitLooks {
 	return looks(&splitLooksMade, func() *splitLooks {
 		group := style.Of(
-			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), style.MinHeight(28), style.Radius(6),
+			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), style.Radius(6),
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 			style.Disabled(style.Opacity(0.45)),
 		)
@@ -44,8 +44,9 @@ func splitLooksOf() *splitLooks {
 		)
 		return &splitLooks{
 			group: group,
+			// Without a border, as PrimaryButton.
 			primary: style.Of(group,
-				style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText)),
+				style.Background(style.Palette.Accent), style.BorderWidth(0), style.TextColor(style.Palette.AccentText)),
 			segment: segment,
 			primarySegment: style.Of(segment,
 				style.Hover(style.Background(style.Palette.AccentHover)),

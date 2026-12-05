@@ -17,7 +17,7 @@ type gridChunk struct {
 // The look of grids.
 var (
 	gridStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(8), style.Gap(8))
+		return style.Of(style.Overflow(style.Scroll), style.Padding(8), style.Gap(8))
 	}}
 	gridCellStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(style.Grow(1), style.Width(0), style.Radius(6), style.Padding(6), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip))
@@ -154,6 +154,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	})
 	g.ch = &choice[K]{
 		e:     e,
+		owner: el.id,
 		count: func() int { return len(g.items) },
 		key:   func(i int) K { return key(g.items[i]) },
 		show:  func(i int) { v.show(i/g.cols, 0) },
@@ -423,7 +424,9 @@ func (g *GridElement[T, K]) Select(sel *Signal[K]) *GridElement[T, K] {
 	if g.ch.set == nil {
 		g.ch.selector = NewSelector[K](sel)
 	}
-	// Assistive technology sees a grid choosing its items.
+	// Choosing items, it takes the focus, for the keys; and assistive
+	// technology sees a grid choosing its items.
+	g.Focusable()
 	g.c.e.x(g.id).states |= accessSelectable
 	return g
 }
@@ -436,6 +439,7 @@ func (g *GridElement[T, K]) SelectMany(set *Set[K]) *GridElement[T, K] {
 		var zero K
 		g.ch.sel = reactive.NewSignal(zero)
 	}
+	g.Focusable()
 	g.c.e.x(g.id).states |= accessSelectable | accessMultiselectable
 	return g
 }

@@ -34,6 +34,9 @@ const (
 	lengthZero    Length = -1
 	lengthAuto    Length = -2
 	lengthPercent Length = -1e6
+	// lengthNeg less a number of DIPs is that many DIPs left or above, as
+	// an inset takes them (Offset): down to lengthPercent.
+	lengthNeg Length = -1e5
 )
 
 // Px returns a size of v DIPs, 0 for v of 0 or less: for a function giving
@@ -43,6 +46,18 @@ func Px(v float32) Length {
 		return lengthZero
 	}
 	return Length(v)
+}
+
+// Offset returns a length of v DIPs that may be less than 0, as the
+// insets take it (Top, Right, Bottom, Left, InsetStart and InsetEnd): an
+// inset of -6 places the element 6 DIPs past its parent's edge, as a
+// badge hanging over a corner. Given numbers, the insets take them so;
+// sizes take Px, which none goes below 0 in.
+func Offset(v float32) Length {
+	if v >= 0 {
+		return Px(v)
+	}
+	return lengthNeg + Length(max(v, float32(lengthPercent-lengthNeg)+1))
 }
 
 // Percent returns a size of p percent of the parent's content box.
@@ -68,6 +83,8 @@ func (l Length) Resolve(base float32) (float32, bool) {
 		return float32(l), true
 	case l == lengthZero:
 		return 0, true
+	case l <= lengthNeg && l > lengthPercent:
+		return float32(l - lengthNeg), true
 	case l <= lengthPercent:
 		if base >= Unbounded {
 			return 0, false
@@ -321,6 +338,14 @@ const (
 	Scroll
 	ScrollX
 	ScrollBoth
+	// ClipX cuts them at the element's left and right edges only, and
+	// ClipY at its top and bottom only, showing them past the others, as
+	// CSS's overflow-x: clip and overflow-y: clip: a row of tabs that
+	// cuts what is too wide while their badges hang above it. As Clip,
+	// ClipX lets the element shrink in a row below the width of its
+	// content.
+	ClipX
+	ClipY
 )
 
 // Weight is the weight of a font, from 100 to 900.

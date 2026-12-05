@@ -125,7 +125,7 @@ func TestListReorderGlides(t *testing.T) {
 	// Scrolling glides nothing.
 	tt.Resize(300, 60)
 	tt.Scroll(Point{100, 30}, 0, 30)
-	if tt.e.moving != nil {
+	if len(tt.e.moving) > 0 {
 		t.Errorf("%d nodes glide as the list scrolls", len(tt.e.moving))
 	}
 }

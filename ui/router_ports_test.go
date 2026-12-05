@@ -25,7 +25,7 @@ func TestRouterAnimation(t *testing.T) {
 		t.Errorf("halfway along its curve, the page is at %v", x)
 	}
 	tt.Advance(60 * time.Millisecond)
-	if x := shownX(tt, "Page /notes/1"); x != 0 || tt.HasText("Page /notes") {
+	if x := shownX(tt, "Page /notes/1"); x != 0 || tt.HasExactText("Page /notes") {
 		t.Errorf("once in, the page is at %v, showing %q", x, tt.Texts())
 	}
 	r.Animation = &Snappy

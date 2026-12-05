@@ -15,7 +15,7 @@ ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 		ui.Text(f.Size).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
 }).Select(chosen).RowLabel(func(f File) string { return f.Name }).
-	OnActivate(openFile).Label("Files")
+	OnActivate(openFile).Label("Files").Style(s.Grow(1))
 ```
 
 `items` is a slice, or a `*ui.Signal[[]T]`, `*ui.Memo[[]T]`, or `func() []T`
@@ -36,10 +36,10 @@ Each row receives a `ui.ListRow` with:
 
 ## Sizing and layout
 
-A list grows to fill the room its parent leaves (`s.Grow(1)` by default) and
-scrolls vertically. Give it a parent that bounds its height (or give it
-`s.Height`), not a `ScrollView`, where it would expand to all its rows up to
-4,096.
+A list is as high as its rows, and scrolls vertically where its parent has
+less room: give it `s.Grow(1)` to fill the room its parent leaves, or
+`s.Height`. Give it a parent that bounds its height, not a `ScrollView`, where
+it would expand to all its rows up to 4,096.
 
 - `RowHeight(h)` gives every row a fixed height `h` in DIPs, skipping
   measurement — the cheapest option for lists of millions of rows.
@@ -86,7 +86,8 @@ ui.List(results, key, row).Children(func() {
 
 ## Selection and keyboard
 
-A list is one stop of Tab.
+A list choosing rows (`Select`, `SelectMany`) is one stop of Tab, with a focus
+ring; a list choosing none takes no focus.
 
 Its rows take presses only when the list does something with them: chooses
 rows (`Select`, `SelectMany`), activates them (`OnActivate`), or drags them

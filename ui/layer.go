@@ -122,11 +122,16 @@ const (
 // the window, EdgeMargin DIPs from its edges: 4 when it is 0, none when
 // it is negative, as the insets CSS anchor positioning keeps a box in. A
 // panel that scrolls is no taller than the room it has there.
+//
+// MatchWidth makes the panel as wide as its anchor, as it follows it: the
+// list of a field's suggestions, a menu under a toolbar's full-width
+// button.
 type Placement struct {
 	Side       Side
 	Align      style.Alignment
 	Offset     float32
 	EdgeMargin float32
+	MatchWidth bool
 }
 
 // margin returns how far from the window's edges the placement keeps a
@@ -370,6 +375,11 @@ func (e *engine) layoutLayer(l *layer) {
 	maxW := max(e.layerWidth(l)-2*margin, 0)
 	w, h := e.measure(l.root, maxW, inf)
 	w = min(w, maxW)
+	if l.place.MatchWidth && a.W > 0 {
+		// As wide as the anchor, and as high as it is at that width.
+		w = min(a.W, maxW)
+		_, h = e.measure(l.root, w, inf)
+	}
 	side := l.place.Side
 	if side == 0 {
 		side = SideBottom
