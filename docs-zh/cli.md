@@ -80,7 +80,7 @@ mygo install-skills [dir]
 mygo migrate-ui [-write] [dir]
 ```
 
-把为 1.0 之前的 `ui` 编写的原生 UI 改写为 1.0 的写法：去掉 `*ui.Context` 参数和实参，样式方法变成使用 `style` 包的 `ui.Style` 字面量，移动和改名的名称随之更新，简单的 `if el.Clicked() { … }` 变成 `.OnClick(func() { … })`。无法机械改写的地方，上方会加一行 `// TODO(mygo 1.0): …` 注释。目录默认为当前目录。
+把为 1.0 之前的 `ui` 编写的原生 UI 改写为 1.0 的写法：去掉 `*ui.Context` 参数和实参，样式方法（以及 1.0 早期构建的 `ui.Style` 值）变成 `style` 包的样式属性，移动和改名的名称随之更新，简单的 `if el.Clicked() { … }` 变成 `.OnClick(func() { … })`。无法机械改写的地方，上方会加一行 `// TODO(mygo 1.0): …` 注释。目录默认为当前目录。
 
 不加 `-write` 时，它列出将要修改的文件和 TODO，行号为迁移后的行号；加 `-write` 时，它写入文件，并列出剩下的 TODO。再运行一次不会有任何改动。它改写了哪些内容见 [UI 迁移指南](ui/migration.md#用-mygo-migrate-ui-迁移)，之后再运行 `mygo vet`。
 

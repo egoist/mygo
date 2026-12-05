@@ -309,11 +309,11 @@ type sidePad struct {
 // lengths are the fields of ui.Style that are a style.Length.
 var lengths = set("Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left", "Start", "End")
 
-// zeros rewrites the fields given a zero, which in a 1.0 Style means
-// "not set": a length of 0 is s.Px(0), a zero color s.Transparent, and
-// a number of 0 (a radius, a border's width) cannot be set, which a TODO
-// says. It returns fields unchanged but for those, and an empty but
-// non-nil slice when nothing is left.
+// zeros rewrites the fields given a zero, which in a Style means "not
+// set": a length of 0 is s.Px(0), a zero color s.Transparent, and a
+// number of 0 (a radius, a border's width) (0), which Attrs makes an
+// attribute of 0. It returns fields unchanged but for those, and an
+// empty but non-nil slice when nothing is left.
 func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
 	if fields == nil {
 		return nil
@@ -327,8 +327,9 @@ func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
 			if lengths[f.name] {
 				f.value = m.styleCall("Px", f.value)
 			} else {
-				m.todo(call, "."+f.name+"(0) was left out, and the element's own "+f.name+" stays: s."+f.name+"(0) in its Style sets it to 0")
-				continue
+				// (0): a zero set, which the attributes' pass (Attrs)
+				// keeps as one, where a Style's 0 is none.
+				f.value = &ast.ParenExpr{X: f.value}
 			}
 		}
 		out = append(out, f)

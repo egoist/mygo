@@ -37,7 +37,7 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   pressed), or when activated by assistive technology.
 - **`OnHover(func(in bool))`** runs with `true` when the pointer enters
   the element and `false` when it leaves. For visual hover changes alone,
-  prefer `Hover: &ui.Style{...}` on `ui.Style`, which needs no handler or
+  prefer `s.Hover(…)` in its style, which needs no handler or
   binding. While the pointer presses an element, the elements it was over
   as the press began, as the row around a button, hover while it is over
   them, as in CSS, and no other: dragging over other elements does not

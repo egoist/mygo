@@ -40,7 +40,7 @@ ui.ToggleGroup(func() {
 
 ## 无外观
 
-`ui.ToggleBase(on)` 是无外观的切换按钮：单击时翻转其信号的元素，打开时为 `Checked`，用于按自己的设计绘制的切换按钮（在其 `Style` 中写 `Checked: &ui.Style{...}`）；见[自定义控件](custom-widgets.md)。
+`ui.ToggleBase(on)` 是无外观的切换按钮：单击时翻转其信号的元素，打开时为 `Checked`，用于按自己的设计绘制的切换按钮（在其样式中写 `s.Checked(…)`）；见[自定义控件](custom-widgets.md)。
 
 ## 辅助功能
 

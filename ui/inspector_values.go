@@ -19,11 +19,13 @@ import (
 // reads them back as they are typed into its Styles tab. Everything that
 // names the package of the values is here: they are written qualified by
 // valuePkg (lengths, colors, alignments, the palette's tokens…), package
-// style as apps import it, and Style itself by stylePkg. The parser takes
+// style as apps import it, and the attributes of package ui by stylePkg
+// (ui.TextStroke, ui.Animate…). The parser takes
 // either qualifier.
 
 const (
-	// stylePkg qualifies Style; valuePkg the values of its fields.
+	// stylePkg qualifies ui's attributes; valuePkg style's attributes and
+	// values.
 	stylePkg = "ui."
 	valuePkg = "s."
 )

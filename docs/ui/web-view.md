@@ -106,12 +106,12 @@ if err == nil {
 ## Its box
 
 A web view has no intrinsic size. `ui.WebView` sets a base style of
-`AlignSelf: s.Stretch`, so give it `Grow: 1` or an explicit `Width` and
+`AlignSelf: s.Stretch`, so give it `s.Grow(1)` or an explicit `Width` and
 `Height`. The page displays inside the element's content box (inside its
 border and padding, which paint around it), clipped to the element's
 `Radius` and to any ancestor scroll containers or clips. A web view
-scrolled out of view hides. `Style.Opacity` fades the page with the
-element. In a panel posed or scaled with `Style.Pose`, as a popover
+scrolled out of view hides. `s.Opacity` fades the page with the
+element. In a panel posed or scaled with `s.Pose`, as a popover
 growing in, the page is laid out at its size and shown scaled with the
 panel.
 

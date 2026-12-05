@@ -29,7 +29,7 @@ co.Panel(func(panel ui.Element) { ui.Text("…") })
 ```
 
 The content opens and closes with motion, growing in and collapsing out
-over 200 ms and moving what is below it (`Style.Collapse` in its `Enter`
+over 200 ms and moving what is below it (`s.Collapse` in its `Enter`
 and `Exit`); where the desktop asks for less motion, it shows and hides
 at once.
 

@@ -33,7 +33,7 @@ doc := richtext.NewDocument(richtext.NewText("Hello"))
 richtext.Editor(doc, richtext.EditorOptions{
 	Label:    "Note",
 	OnChange: func() { save(doc.Text()) },
-}).Style(ui.Style{Grow: 1, Width: s.Fill})
+}).Style(s.Grow(1), s.Width(s.Fill))
 ```
 
 The [notes example](../../examples/notes) is a notes app with a formatting
@@ -150,7 +150,7 @@ omits those for custom framing.
   `https`, and `mailto` URLs in the system browser;
 - `OnLinkCommand func()` — handles ⌘K / Ctrl+K (for example to open a link
   popover);
-- `TagStyle func(tag string) ui.Style` — styles runs carrying a `Tag`;
+- `TagStyle func(tag string) s.Attr` — styles runs carrying a `Tag`;
 - `Theme *richtext.Theme` — customizes colors, headings, lists, code, tables,
   and spacing;
 - `Menu func(m *ui.Menu)` — replaces the default context menu. A right-click

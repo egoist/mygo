@@ -31,10 +31,10 @@ chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Gap: 6}, func(area ui.Elem
 	})
 	for i, v := range sales {
 		chart.Rect(x.Band(i), y.Span(0, v)).
-			Style(ui.Style{Radius: 4, Background: s.Palette.Accent}).
+			Style(s.Radius(4), s.Background(s.Palette.Accent)).
 			Tooltip(fmt.Sprintf("%s: %.0f", months[i], v))
 	}
-}).Label("Sales by month").Style(ui.Style{Height: 200})
+}).Label("Sales by month").Style(s.Height(200))
 ```
 
 Positions on a plot are fractions of it, from `0` to `1`: along x from its
@@ -118,7 +118,7 @@ linear and log latencies and lets you adjust the symlog linear region.
 three rows, the area in the middle cell and the axes around it, each as wide
 (or high) as its labels: they stay in the layout, so the axes take the room
 they need and the area takes the rest: give the plot a height (or
-`Height: s.Fill` / `Grow: 1`), and set `Axes.Gap` for room between the labels
+`s.Height(s.Fill)` / `s.Grow(1)`), and set `Axes.Gap` for room between the labels
 and the area. `Axes.Label` makes each label, centered on its tick; it is plain
 single-line text by default. Keep custom labels on one line with `NoWrap`:
 
@@ -141,7 +141,7 @@ any element.
 
 - `chart.Rect(x, y)` covers a stretch along x and up y: a bar, a band of a
   range, or a cell of a heat map.
-- `chart.RectStyle(x, y)` returns the positioning `ui.Style` of a `Rect`, to
+- `chart.RectStyle(x, y)` returns the positioning attributes of a `Rect`, to
   bind a mark's position and size to signals and animate them with a
   [`Transition`](transitions.md).
 - `chart.Point(x, y, w, h)` is `w` by `h` DIPs, centered on a point: a dot of

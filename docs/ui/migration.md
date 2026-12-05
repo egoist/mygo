@@ -17,9 +17,9 @@ changed signals update, lay out and paint.
 | `if ui.Button(c, "Save").Clicked() { ... }` | `ui.Button("Save").OnClick(func() { ... })` |
 | Bound pointers (`ui.TextInput(c, &draft)` + `.Submitted()`) | Signals (`ui.TextInput(draft).OnSubmit(...)`, `ui.Checkbox(done, "Done")`, `ui.Slider(vol, 0, 1)`) |
 | Plain `if` and `for` in the view body | `ui.Show`, `ui.For`, `ui.Dynamic` |
-| Fluent style methods (`.Padding(16).Gap(8).Bold()`) | `ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold}` with `s "github.com/egoist/mygo/style"` |
-| `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`, `.Wrap()`, `.GapX(8)` | `ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1))}`, `ColumnSpan: 2`, `Wrap: true`, `GapX: 8` on the child's or container's style |
-| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `Hover: &ui.Style{Background: s.Palette.SurfaceHover}` (also `Pressed`, `Focused`, `FocusVisible`, `Disabled`, `Checked`, `Invalid`) |
+| Fluent style methods (`.Padding(16).Gap(8).Bold()`) | style attributes, `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))` with `s "github.com/egoist/mygo/style"`, bundled with `s.Of` |
+| `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`, `.Wrap()`, `.GapX(8)` | `s.Columns(s.Tracks(s.FitContent(), s.Fr(1)))`, `s.ColumnSpan(2)`, `s.Wrap(true)`, `s.GapX(8)` in the child's or container's style |
+| `if row.Hovered() { row.Background(t.SurfaceHover) }` | `s.Hover(s.Background(s.Palette.SurfaceHover))` (also `s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`) |
 | `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`, `s.LightDark(light, dark)`, and `theme.Resolve(c)` |
 | `ui.Handle` + `.Bind(&h)` for identity across frames | `ui.Element` lasts as long as the element (`.Ref(&el)`, `el.Focus()`, `el.Bounds()`, `el.Valid()`) |
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` and `ui.OnCleanup` |
@@ -184,12 +184,12 @@ It rewrites what is mechanical:
   calls and of your own functions that took the context (`ui.Box(c)`
   becomes `ui.Box()`). A view that still uses `c` starts with
   `c := ui.Current()`.
-- Chains of style methods on an element become one `ui.Style` literal:
-  `.Padding(16).Gap(8).Bold()` becomes
-  `.Style(ui.Style{Padding: s.Pad(16), Gap: 8, FontWeight: s.Bold})`,
-  importing package `style` as `s` (or by its name when `s` is taken in
-  the file). A length of 0 becomes `s.Px(0)` and a transparent color
-  `s.Transparent`.
+- Chains of style methods on an element become one `Style` call of
+  attributes: `.Padding(16).Gap(8).Bold()` becomes
+  `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`, importing
+  package `style` as `s` (or by its name when `s` is taken in the file).
+  A zero stays a zero (`.Radius(0)` is `s.Radius(0)`), and a
+  transparent color is `s.Transparent`.
 - Names that moved follow: `ui.Hex`, `ui.RGBA`, the alignments and the
   other values of package `style`, whose colors keep their methods
   (`Alpha`, `Mix`, `Over`); the theme's colors (`t.Surface`,
@@ -201,13 +201,13 @@ It rewrites what is mechanical:
   `OnSubmit`, and `c.Shortcut(mods, key)` `ui.Shortcut(mods, key,
   func() { … })`. `c.Key(k)` becomes `.Key(k)` on the element.
 - `ui.Text(fmt.Sprintf(…))` becomes `ui.Textf(…)`.
-- Grids become boxes with `Columns` (`ui.Grid(c).Columns(3)` is a
-  `ui.Box` with `Columns: s.Repeat(3, s.Fr(1))`, `ColumnTracks` and
+- Grids become boxes with `s.Columns` (`ui.Grid(c).Columns(3)` is a
+  `ui.Box` with `s.Columns(s.Repeat(3, s.Fr(1)))`, `ColumnTracks` and
   `RowTracks` `s.Tracks(…)`), and a grid's children keep their
-  `ColumnStart`, `ColumnSpan`, `RowStart` and `RowSpan`. `.Wrap()` on a
-  row is `Wrap: true`; `.Gradient(from, to, angle)` is
-  `Gradient: &ui.LinearGradient{…}`.
-- Methods that became `ui.Style` fields of text inputs follow them:
+  `s.ColumnStart`, `s.ColumnSpan`, `s.RowStart` and `s.RowSpan`.
+  `.Wrap()` on a row is `s.Wrap(true)`; `.Gradient(from, to, angle)` is
+  `ui.GradientFill(&ui.LinearGradient{…})`.
+- Methods that became style attributes of text inputs follow them:
   `.PlaceholderColor(c)`, `.CaretWidth(w)`, `.CaretColor(c)`. The
   `.Style(…)` goes after the methods of the element's own type, such as
   a text input's `.Placeholder(…)` (see [Methods of one kind of element
@@ -251,12 +251,10 @@ and the command lists each with its file and line:
 - polls and APIs that are gone (`Hovered()`, `DoubleClicked()`,
   `ui.Local`, `ui.Handle`…), with what replaces them (see
   [What 1.0 leaves out](#what-10-leaves-out));
-- style methods called on an element after it is made, and fields set
-  to 0 that a 1.0 `ui.Style` cannot tell from "not set" (`Radius(0)`,
-  `Gap(0)`);
+- style methods called on an element after it is made;
 - style methods given values that change, such as a field of your app
-  or a frame's `Interpolate`: the `ui.Style` they become is made once, so
-  give `Style` a function instead;
+  or a frame's `Interpolate`: the attribute they become is made once, so
+  give it a function instead (`s.Width(func() s.Length { … })`);
 - the [silent changes](#silent-changes) it can find: `Tab()` and
   `Segment()` called in the order of their old index, `Focus()`,
   `AlertDialog`'s result, `Switch`'s label, `TooltipBase`'s text,
@@ -309,8 +307,9 @@ finding has a file and a line:
 - **Unstable `For` keys.** A constant key, or the address of the item
   the function was given, makes every row the same or a new one each
   time.
-- **Zeros in `ui.Style`.** A field set to 0 sets nothing: leave it out,
-  or use `s.Px(0)` for a length of zero.
+- **Nesting that panics.** A state inside a state (`s.Hover(s.Pressed(…))`),
+  `s.Enter` or `s.Exit` inside a state, and an attribute given a
+  function, signal or memo inside a state or `s.When`.
 
 The checks follow which function runs where: a function literal passed
 to `OnClick` is a handler, to a `Text` property a binding, to `go` a
@@ -419,7 +418,7 @@ Some APIs left out of the first 1.0 builds are back with 1.0's shapes:
 `TruncateMiddle`, `TruncateStart` and `PreserveSpaces` are methods of
 `ui.Element`; `MaxLength` and `OnPaste` of text inputs and areas, with
 `Keyboard`, `ReturnKey` and `Autofill` on areas too; `PlaceholderColor`
-and `CaretWidth` are fields of `ui.Style`; `CheckboxState`,
+and `CaretWidth` are style attributes; `CheckboxState`,
 `SelectBaseOpen` (with a `*ui.Signal[bool]`), `TextInputBufferBase`,
 `TextAreaBufferBase`, `ui.ImageSize`, `ui.SafeToOpen`, `SVG.WithDark`,
 and `Painter.StrokePathConicGradient` keep their names.
@@ -528,7 +527,7 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 `ListRow` has `Index()`, `Selected()` and `Element()`; read `Index()`
 and `Selected()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
 `ListFocused` and `PointerPosition` are gone: style rows with the list's
-`.RowStyle(ui.Style{Hover: &ui.Style{…}})`. Chosen rows get the accent,
+`.RowStyle(s.Hover(…))`. Chosen rows get the accent,
 or gray while the list lacks the focus (`.SelectionColor` changes it;
 `ListState.KeepAccent` is `.KeepAccent()`).
 `RowClicked` and `RowDoubleClicked` are `.OnActivate(func(item T))`, for
@@ -597,7 +596,7 @@ ui.Popover(more, open, func(panel ui.Element) {
 }, ui.Placement{Side: ui.SideRight})
 ```
 
-`el.Attach(at, self)` is `ui.Style{Attach: s.Attach(at, self)}`, and
+`el.Attach(at, self)` is the attribute `s.Attach(at, self)`, and
 `el.AttachTo(target, at, self)` is `ui.AttachTo(target, ui.Placement{…},
 func(panel ui.Element) { … })`, inside a `Show` for as long as it shows.
 `AttachEdgeMargin` is `Placement.EdgeMargin`; `AttachedAnchors` and
@@ -626,7 +625,7 @@ panel's function and an optional `ui.Placement`, returning nothing:
   its `Context`, `Muted` and `Text` are gone.
 - `el.PopoverMenu(build, opts)` takes no options: style the menu with
   `m.Style(…)`. `PopoverMenuButtonOptions.Panel` and `Item` are
-  `ui.Style` values, `Open` a `*ui.Signal[bool]`, and `At` and `Self`
+  attributes, `Open` a `*ui.Signal[bool]`, and `At` and `Self`
   are a `Placement`.
 - `SelectParts.Highlight` and `SetOpen` are gone (`Close()`, and
   `SelectBaseOpen` for an open signal of your own).
@@ -770,11 +769,11 @@ and read with `Get` in a binding, which follows it frame by frame.
 | `el.Jump`, `Velocity`, `Settled`, `Arrived` | `(*ui.Animated).Jump`, `.Velocity()`, `.Settled()` |
 | `el.Timeline(key, ui.TimelineOptions{Run, Reverse, Seek, Progress})` | `tl := ui.NewTimeline(opts)`, and `tl.Restart()`, `tl.Reverse()`, `tl.Seek(d)`, `tl.SeekProgress(p)` from handlers |
 | `tl.Tween(tw, at…)` returning a `float32`; `tl.Arrived()` | a `*ui.Memo[float32]`, with `ui.TweenPlacement` positions; `tl.Playing()`, `tl.Settled()` |
-| `el.Translate`, `TranslatePercent`, `TranslateZ`, `Rotate`, `RotateX`, `RotateY`, `Scale`, `Skew`, `Perspective`, `TransformOrigin`, `Transform(t)`, `AnimatePose(pose, a)` | `ui.Style{Pose: s.Pose{X, Y, XPercent, Z, Rotate, RotateX, RotateY, Scale, SkewX, Perspective, OriginX, …}}`, animated by a `Transition` |
-| `el.BackfaceHidden()` | `ui.Style{BackfaceHidden: true}` |
-| `ui.Pose{Fade: f}` | `ui.Style{Opacity: s.Frac(1 - f)}`: `s.Pose` has no `Fade` |
-| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Style{Transition: &ui.Transition{Animation: …, Colors: true, Position: true, …}}` (see [Silent changes](#same-call-new-behavior) for what it animates by default) |
-| `ui.Motion{…}` (`Enter`, `Exit`) | `Style.Enter` and `Style.Exit`, `*ui.Style` values; `ChildExit` takes a style; `Motion.Flip` is `Transition.Flip` |
+| `el.Translate`, `TranslatePercent`, `TranslateZ`, `Rotate`, `RotateX`, `RotateY`, `Scale`, `Skew`, `Perspective`, `TransformOrigin`, `Transform(t)`, `AnimatePose(pose, a)` | the attributes `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Scale`, `s.Skew`, `s.Perspective`, `s.Origin`, or `s.Pose(s.Transform{…})`, animated by `ui.Animate`; `ui.LivePose` moves it at paint time |
+| `el.BackfaceHidden()` | `s.BackfaceHidden(true)` |
+| `ui.Pose{Fade: f}` | `s.Opacity(1 - f)`: `s.Transform` has no `Fade` |
+| `el.Transition(ui.ElementTransition{Duration, Ease, …})` | `ui.Animate(&ui.Transition{Animation: …, Colors: true, Position: true, …})` (see [Silent changes](#same-call-new-behavior) for what it animates by default) |
+| `ui.Motion{…}` (`Enter`, `Exit`) | `s.Enter(…)` and `s.Exit(…)`; `ChildExit` takes attributes; `Motion.Flip` is `Transition.Flip` |
 | `ContentTransition{Numeric: true, Down: true}` | `ContentTransition{Numeric: true}` rolls up or down as the number grows or shrinks; `Animation` is a value, not a pointer |
 | `CollapsibleParts.Progress()` | gone |
 | `el.Transitioning()` returning a `bool` | a `Reader[bool]` |
@@ -810,7 +809,7 @@ card := s.Of(
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `ui.ScrollHorizontal(c)`, a row, and `ui.ScrollBoth(c)` | `ui.ScrollView().Style(ui.Style{Direction: s.Horizontal, Overflow: s.ScrollX})`, and `Overflow: s.ScrollBoth` |
+| `ui.ScrollHorizontal(c)`, a row, and `ui.ScrollBoth(c)` | `ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX))`, and `s.Overflow(s.ScrollBoth)` |
 | `var st ui.ScrollState`, with fields `X`, `Y`, `MaxX`, `MaxY` | `st := ui.NewScrollState()`, with methods `X()`, `Y()`, `MaxX()`, `MaxY()` read in bindings; `.TrackScroll(st)` binds it to a container. Its `Handle` is gone. |
 | `st.ScrollTo(x, y, a)` | `st.ScrollTo(x, y)`, the animation optional |
 | `el.ScrollIntoView()`, `el.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter, Inline: …})` | `el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})`: the options are required, and returns nothing |
@@ -821,10 +820,10 @@ card := s.Of(
 | `el.Truncated()` returning a `bool` | a `Reader[bool]` |
 | `el.Focus()` in every frame to keep the focus, and chained | `el.AutoFocus()` in a view; `el.Focus()` in a handler gives it once and returns nothing |
 
-### Style methods without a field of their name
+### Style methods without an attribute of their name
 
-Most style methods are a field of `ui.Style` of the same name, and
-`mygo migrate-ui` moves them. These are not:
+Most style methods are an attribute of the same name, and `mygo
+migrate-ui` moves them. These are not:
 
 | Pre-1.0 | 1.0 |
 |---|---|
@@ -847,8 +846,8 @@ Most style methods are a field of `ui.Style` of the same name, and
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `p.Text(x, y, s, size, color)` | `l := p.ShapeText(s, ui.Style{FontSize: size}, width)`, then `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(s, style, w)` and `ui.ShapeRichText(spans, style, w)`, taking a `ui.Style` (`Font`, `FontSize`, `FontWeight`, `LineHeight`…), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
+| `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`, then `p.Text(l, x, y, color)` |
+| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)` and `ui.ShapeRichText(spans, st, w)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
 | `p.TextLayout(…)`, `ui.TextLayout` | gone: `ShapeText`, and `p.Text` or `p.TextColored` |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
@@ -1172,9 +1171,10 @@ than replace it: a slider, a `Draggable` or `mobile.Ink` given an
 `OnPointer` keeps working, the app's handler running first.
 
 The styles of states (`Hover`, `Pressed`, `Focused`, `Disabled`,
-`Checked`, `Invalid`) and `Enter` and `Exit` merge over a widget's field
-by field, where they replaced it: a `Link` given a `Hover` color keeps
-its underline, and an empty one (`&ui.Style{}`) takes the widget's away
+`Checked`, `Invalid`) and `Enter` and `Exit` merge over a widget's
+property by property, where they replaced it: a `Link` given a `Hover`
+color keeps its underline, and an empty one (`s.Hover()`) takes the
+widget's away
 (see [Styling](styling.md#interactive-states)). `el.Focused()`,
 `FocusWithin()` and `FocusVisible()` are followed in bindings.
 `el.PassThrough()` is `PassThrough(true)`. `DialogBase` centers its panel
@@ -1253,7 +1253,7 @@ The methods for what a text held, and the objects drawn in it, went too:
 | Pre-1.0 | 1.0 |
 |---|---|
 | `RichText(c).Children(fn)` | `ui.RichText(fn)` |
-| `ui.Span{Text: "\uFFFC", ObjectWidth: w, …}` with `.DrawObjects(fn)` | an element inside the `RichText`, where it stands among the words: `ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h)}).Draw(fn)`, `BaselineShift` moving it below the baseline |
+| `ui.Span{Text: "\uFFFC", ObjectWidth: w, …}` with `.DrawObjects(fn)` | an element inside the `RichText`, where it stands among the words: `ui.Box().Style(s.Width(w), s.Height(h)).Draw(fn)`, `s.BaselineShift` moving it below the baseline |
 | `ui.TextObject`, `TextLayout.Objects()` | the glyphs of a layout marked `Object` |
 | a link's own menu or tooltip | `.ContextMenu(…)`, `.Tooltip(…)` or `ui.TooltipBase(run, …)` on the `Text` or `Link` inside the `RichText` |
 
@@ -1283,9 +1283,9 @@ Remove `.Clicked()`, `.Changed()`, `.Submitted()`, `.Hovered()` and
   `ui.Checkbox(done, "Done")`, `ui.Switch(on, "Sync")`,
   `ui.Slider(vol, 0, 1)`). React to changes with a binding, a memo,
   `ui.Effect` or `ui.Watch`.
-- Interactive looks become state fields on `ui.Style` (`Hover`,
-  `Pressed`, `Focused`, `Disabled`, `Checked`), which update without
-  running any binding.
+- Interactive looks become states of attributes (`s.Hover`, `s.Pressed`,
+  `s.Focused`, `s.Disabled`, `s.Checked`), which update without running
+  any binding.
 
 ### 3. Replace conditional and loop control flow with `Show`, `For` and `Dynamic`
 
@@ -1305,16 +1305,16 @@ state-dependent branches and loops with:
 - `ui.List`, `ui.Table`, `ui.Tree` and `ui.GridView` for long virtualized
   collections.
 
-### 4. Convert fluent styles to `ui.Style` and package `style`
+### 4. Convert fluent styles to style attributes
 
 Import `s "github.com/egoist/mygo/style"` alongside `"github.com/egoist/mygo/ui"`.
-Define reusable `ui.Style` values at package level and compose them with
-`.With(...)` or `ui.Styles(...)`. Replace `c.Theme().X` inside styles
-with `s.Palette.X` tokens (and `s.LightDark(light, dark)` for custom
-light/dark pairs), which follow theme changes without bindings. As
-chained methods did, `.Style(…)` calls add up: a component can return
-an element it styled, and its caller's `.Style(ui.Style{Width: 340})`
-merges over that.
+Define reusable bundles with `s.Of(...)` at package level and compose
+them the same way, `s.Of(card, s.BorderColor(…))`, later attributes
+winning. Replace `c.Theme().X` inside styles with `s.Palette.X` tokens
+(and `s.LightDark(light, dark)` for custom light/dark pairs), which
+follow theme changes without bindings. As chained methods did,
+`.Style(…)` calls add up: a component can return an element it styled,
+and its caller's `.Style(s.Width(340))` merges over that.
 
 ### 5. Drop `c *ui.Context` from component signatures
 
@@ -1357,9 +1357,9 @@ inside a handler/effect. Capture `c` before launching a goroutine.
   false, so it depends on nothing and never runs again. Read the signals
   first, or make `dragging` a signal. `Tester.StaticEffects()` returns
   where such a `Watch` or `Effect` was made.
-- **Zero values in `ui.Style` mean "not set".** To set an explicit zero,
-  use `s.Px(0)`, `s.Pad(0)`, `s.Frac(0)`, `s.Transparent` or
-  `s.Pose{Scale: 1}`.
+- **Attributes set zeros.** `s.Padding(0)`, `s.Radius(0)` and
+  `s.Italic(false)` set their property, over a widget's and an
+  ancestor's; leave an attribute out to keep the widget's.
 - **Creating elements outside a view.** Calling `ui.Text(...)` or
   `ui.Button(...)` inside an `OnClick` handler or a goroutine panics.
   Change a signal instead and let `Show`, `For` or `Dynamic` update the

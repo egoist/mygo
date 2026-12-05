@@ -23,7 +23,7 @@ buf.SetLanguage(editor.LanguageFor("main.go"))
 st := &editor.State{Buffer: buf, WrapGuides: []int{100}}
 
 // In the view:
-editor.View(st).Style(ui.Style{Grow: 1, Width: s.Fill}).Focus()
+editor.View(st).Style(s.Grow(1), s.Width(s.Fill)).Focus()
 ```
 
 A `State` holds the editor's buffer, options, and state (selections, folds,

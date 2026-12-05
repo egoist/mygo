@@ -119,7 +119,7 @@ ui.Dialog(open, func(panel ui.Element) {
 
 `ui.Overlay(fn)` renders elements above the window's content for as long
 as its owner stays mounted (typically inside a `ui.Show`). Position its
-children with `Position: s.Absolute` in window DIPs; the pointer passes
+children with `s.Position(s.Absolute)` in window DIPs; the pointer passes
 through anywhere its children do not cover:
 
 ```go

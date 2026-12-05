@@ -3,7 +3,7 @@
 <!-- preview scroll 280 -->
 
 `ui.ScrollView` makes a container that scrolls its children vertically
-(its base style is `ui.Style{Overflow: s.Scroll, Grow: 1}` with role
+(its base style is `s.Of(s.Overflow(s.Scroll), s.Grow(1))` with role
 `ui.RoleScroll`):
 
 ```go
@@ -14,8 +14,8 @@ ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
 })
 ```
 
-To scroll horizontally or in both directions, set `Overflow: s.ScrollX`
-or `Overflow: s.ScrollBoth` on a `ui.Row`, `ui.Column` or `ui.Box`:
+To scroll horizontally or in both directions, set `s.Overflow(s.ScrollX)`
+or `s.Overflow(s.ScrollBoth)` on a `ui.Row`, `ui.Column` or `ui.Box`:
 
 ```go
 ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
@@ -43,7 +43,7 @@ the one under the pointer when no container holds the focus. A text
 input keeps them for its caret, and a link takes Enter alone, Space
 scrolling.
 
-Give a scroll container a bounded size or `Grow: 1` (the default on
+Give a scroll container a bounded size or `s.Grow(1)` (the default on
 `ui.ScrollView`). For long collections of rows or items, use a
 virtualized [List](list.md), [Table](table.md), [Tree](tree.md) or
 [GridView](grid-view.md), which only create elements for the items in
@@ -141,7 +141,7 @@ ui.Dynamic(func() {
 
 ## Sticky elements
 
-An element with `Position: s.Sticky` stays in the flow and is held inside
+An element with `s.Position(s.Sticky)` stays in the flow and is held inside
 the scroll containers around it while its parent shows: a section's
 header stays at the top while its rows scroll under it (see
 [Layout](layout.md#positioning)).
@@ -149,7 +149,7 @@ header stays at the top while its rows scroll under it (see
 ## Snapping
 
 `Element.ScrollSnap` makes a scroll container come to rest at the places
-the elements in it mark with `Style.SnapAlign` (`SnapAlignX` and
+the elements in it mark with `s.SnapAlign` (`SnapAlignX` and
 `SnapAlignY` for one axis), as CSS's `scroll-snap-type` and
 `scroll-snap-align`: where their `s.Start`, `s.Center` or `s.End` lines
 up with the container's content box, inside its padding.

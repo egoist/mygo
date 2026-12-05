@@ -1,8 +1,8 @@
 # Layout
 
 Elements lay out their children with flexbox in device-independent pixels
-(DIPs). Layout properties are fields of `ui.Style`, with value types from
-package `style` (imported as `s`):
+(DIPs). Layout properties are style attributes of package `style` (imported as
+`s`):
 
 ```go
 ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
@@ -15,20 +15,20 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 ## Containers
 
 - `ui.Column()` stacks its children from top to bottom and stretches them
-  across its width (`Direction: s.Vertical`, `Align: s.Stretch`).
+  across its width (`s.Direction(s.Vertical)`, `s.Align(s.Stretch)`).
   `ui.Box()` is a column too.
 - `ui.Row()` lays its children out side by side and centers them
-  vertically (`Direction: s.Horizontal`, `Align: s.Center`).
+  vertically (`s.Direction(s.Horizontal)`, `s.Align(s.Center)`).
 - `ui.Spacer()` takes the free space along its parent's direction
-  (`Grow: 1`), pushing siblings apart.
+  (`s.Grow(1)`), pushing siblings apart.
 - `ui.Divider()` draws a 1 DIP line across its parent's direction.
-- `ui.ScrollView()` scrolls its children vertically (`Overflow: s.Scroll`,
-  `Grow: 1`). For long collections, [`List`](list.md), [`Table`](table.md),
+- `ui.ScrollView()` scrolls its children vertically (`s.Overflow(s.Scroll)`,
+  `s.Grow(1)`). For long collections, [`List`](list.md), [`Table`](table.md),
   [`Tree`](tree.md) and [`GridView`](grid-view.md) mount only the rows in
   view.
 
-Any element can set `Direction: s.Horizontal` or `Direction: s.Vertical`
-in its `ui.Style`. `Reverse: true` lays the children out the other way, a
+Any element can set `s.Direction(s.Horizontal)` or
+`s.Direction(s.Vertical)` in its style. `s.Reverse(true)` lays the children out the other way, a
 row from its end and a column from its bottom, as CSS's `row-reverse` and
 `column-reverse`: `Justify`'s `s.Start` is then the end or the bottom.
 
@@ -37,9 +37,8 @@ row from its end and a column from its bottom, as CSS's `row-reverse` and
 Size fields (`Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`,
 `MaxHeight`) take a `s.Length`:
 
-- A positive number is DIPs: `Width: 240`.
-- `s.Px(0)` sets 0 DIPs explicitly (because the zero value `0` means "not
-  set" so `Style.With` can merge styles).
+- A positive number is DIPs: `s.Width(240)`.
+- `s.Width(0)` sets 0 DIPs, as `s.Px(0)` does.
 - `s.Percent(p)` takes a percentage of the parent's content box (when
   bounded).
 - `s.Fill` takes 100% of the parent's content box.
@@ -55,13 +54,13 @@ var card = s.Of(
 
 - `Grow` (`float32`) gives the element a share of remaining space along
   its parent's direction, like CSS's `flex-grow`.
-- `NoShrink: true` prevents the element from shrinking below its size when
+- `s.NoShrink(true)` prevents the element from shrinking below its size when
   space is tight (like `flex-shrink: 0`).
 - In a row too narrow for its children, the children shrink, but none
   below its widest word, as CSS's `min-width: auto`: a button's label stays
   whole, a text wraps between its words, and a word wider than the room
   overflows rather than break. `MinWidth` sets that floor instead, and
-  `MinWidth: s.Px(0)` lets the element shrink to nothing; a text that does
+  `s.MinWidth(0)` lets the element shrink to nothing; a text that does
   not wrap (`NoWrap`, `MaxLines`, `Ellipsis`) is cut where it gets less
   room.
 
@@ -111,7 +110,7 @@ ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 
 ## Wrapping
 
-`Wrap: true` breaks the children onto more lines where they do not fit
+`s.Wrap(true)` breaks the children onto more lines where they do not fit
 along the direction, as tags and chips do. Each line is as high as its
 highest child, children grow (`Grow`) into the room left on their own
 line, and `AlignContent` places the lines across the direction: `s.Start`
@@ -161,7 +160,7 @@ ui.Column().Style(
 
 ## Positioning
 
-`Position: s.Absolute` takes an element out of its parent's flow and
+`s.Position(s.Absolute)` takes an element out of its parent's flow and
 places it by `Top`, `Right`, `Bottom` and `Left` (`s.Length`, measured
 from the parent's edges):
 
@@ -192,7 +191,7 @@ a point of its parent's padding box, which `Top`, `Right`, `Bottom` and
 ui.Badge("3").Style(s.Attach(s.AnchorTopRight, s.AnchorCenter))
 ```
 
-`Position: s.Sticky` leaves the element in the flow and holds it inside
+`s.Position(s.Sticky)` leaves the element in the flow and holds it inside
 the scroll containers around it while its parent shows, as CSS's
 `position: sticky`: `Top`, `Right`, `Bottom` and `Left` (or `Start` and
 `End`) say how far in from their edges it stays. A section's header stays
@@ -232,7 +231,7 @@ for i, u := range users {
   (default), `s.Clip` (clips to the box's rounded corners), `s.Scroll`
   (vertical scrolling), `s.ScrollX` (horizontal scrolling) and
   `s.ScrollBoth`.
-- **`Invisible: true`** hides the element and its children, which keep
+- **`s.Invisible(true)`** hides the element and its children, which keep
   their room but paint nothing and take neither the pointer, the focus nor
   assistive technology, as CSS's `visibility: hidden`.
 - **`Element.Hidden(v)`** hides an element and its children while `v`

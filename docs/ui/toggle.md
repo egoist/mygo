@@ -53,7 +53,7 @@ For a choice of one among several, as a view mode, use a
 
 `ui.ToggleBase(on)` is a toggle without a look: an element that turns its
 signal over when clicked, `Checked` while on, for a toggle of your own
-design (`Checked: &ui.Style{...}` in its `Style`); see
+design (`s.Checked(…)` in its style); see
 [custom widgets](custom-widgets.md).
 
 ## Accessibility

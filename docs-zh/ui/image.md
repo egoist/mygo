@@ -73,7 +73,7 @@ ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Chi
 })
 ```
 
-以 `Position: s.Absolute` 放置、在某个方向两侧都有偏移的图像，会像盒子一样填满两者之间：除非它的样式设置了 `Width` 或 `Height`，图片自身的尺寸在那个方向让位。页面内容后面的背景：
+以 `s.Position(s.Absolute)` 放置、在某个方向两侧都有偏移的图像，会像盒子一样填满两者之间：除非它的样式设置了 `Width` 或 `Height`，图片自身的尺寸在那个方向让位。页面内容后面的背景：
 
 ```go
 ui.Image(cover).Fit(ui.Cover).Style(s.Position(s.Absolute),

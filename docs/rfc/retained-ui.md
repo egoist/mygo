@@ -430,66 +430,94 @@ styles too, resolved by the engine:
   moving the pointer from row to row runs 0 bindings and restyles 2 nodes
   (`TestGroupHoverBudget`, `BenchmarkRows3000GroupHover`).
 
-## Styling: one `Style` value instead of fluent methods
+## Styling: typed style attributes
 
 Today an element has 370 fluent methods (`Width`, `Padding`,
 `Background`, `Radius`, …), generated with a facade that checks the
 handle on every call. Each call costs about 3.5 ns on an M5: 8 calls add
 about 28 ns, about a tenth of a plain box's build. In a retained toolkit
 that cost is paid once, at mount, so speed alone does not decide it.
-What decides it is what a style becomes when it is a value:
+What decides it is what a style becomes when it is a value.
 
-- **It changes as one value.** A dynamic style is one binding,
-  `.Style(func() ui.Style { … })`, not a closure per property. The engine
-  compares the new style with the old field by field and marks only what
-  the differences need: a color repaints, a width lays out, a font size
-  reshapes.
-- **It is shared.** The engine interns styles: 3,000 rows with the same
-  style keep one entry and a 4-byte id each, and the paint and layout data
-  lowered from it are computed once. Comparing two interned styles is
-  comparing two ids.
-- **Applying one costs about what the fluent chain did.** A `Style` is
-  752 bytes, and interning it field by field (a hash of its fields, Go's
-  `==`, then merging it over the widget's and interning that again) made
-  `.Style(card)` cost 260 ns per element on an M5, and two calls 580 ns,
-  where 8 fluent calls cost 28 ns. The window's style table now tells
-  styles apart by their bytes: their padding zeroed, their strings by
-  text, a hash that folds the words into eight lanes. It finds a style
-  the same to the byte as one of the last four it interned with one
-  memory compare, and caches by their two ids the merges of a node's
-  layers, the composition of the app's style over the widget's and
-  `styleDiff`'s answer, so that a thousand rows given one style repeat
-  none of that. Mounting and removing 1,000 boxes (`ui/style_bench_test.go`):
+A first step made it one struct, `ui.Style`, whose zero fields meant
+"not set". That shared and compared well, but a zero could not be said
+(a button's padding could not be taken to 0, nor italics turned off
+inside italics), a style that changed was one binding rebuilding all of
+it, and its 752 bytes were compared and hashed on every use. 1.0 makes
+a style a list of **typed attributes**, after elm-ui:
 
-  | per box | before | now |
-  | --- | --- | --- |
-  | `Box()` | 29 ns | 29 ns |
-  | `.Style(card)`, a shared variable | 291 ns | 67 ns |
-  | `.Style(card).Style(ui.Style{Width: 40})` | 608 ns | 109 ns |
-  | a literal different for each box | 346 ns | 204 ns |
-  | `.Style(func() ui.Style { … })` | 360 ns, 4 allocations | 132 ns, 2 |
+```go
+var card = s.Of(s.Padding(18), s.Gap(12), s.Radius(10), s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover)))
 
-  A binding restyling 1,000 boxes each frame went from 449 µs to 108 µs
-  (a color) and from 574 µs to 198 µs (a width new each frame, as an
-  animated one). What is left of a shared style is one compare of its
-  752 bytes, about 11 ns; moving rare fields behind a pointer would save
-  a few nanoseconds more but change how apps write styles, so `Style`
-  keeps its shape.
-- **States are data.** `ui.Style{Background: …, Hover: &ui.Style{Background:
-  …}}` needs no code in the app and no binding.
-- **Themes and variants are values** that apps define, merge
-  (`base.With(override)`) and pass around. Text properties are inherited by
-  the text inside, as in CSS.
-- **The API is smaller.** Visual properties are fields of one documented
-  type. The methods left on elements are about behavior and meaning:
-  `Key`, `Label`, `Disabled`, `On…`, `Children`, `Ref`.
+ui.Column().Style(card, s.Width(w), s.When(selected, picked))
+```
 
-The zero value of every field means "not set", so that a literal names
-only what it sets. Fields whose meaningful zero differs from "not set" use
-small types of package `style` (imported as `s`): `s.Length` (`s.Px(0)`,
-`s.Percent`, `s.Fill`, `s.Auto`), `s.Color` with a set bit
-(`s.Transparent` is set), and `s.Fraction` for
-opacity.
+- **One type.** `s.Attr` is the only style type: properties, states,
+  `s.When`, `s.Dynamic` and bundles (`s.Of`) are all attributes, and
+  `Element.Style(attrs ...s.Attr)` takes a list. A function that took a
+  `ui.Style` (theme component styles, widgets' base styles, `Span`'s,
+  `SetTooltipStyle`) takes attributes; `With` and the merge helpers are
+  gone, as `s.Of(a, b)` is the merge.
+- **Later wins, zero means zero.** Attributes apply in order, a bundle
+  in its place. Every attribute sets its property, to zero too: the
+  resolved style keeps a mask of the properties set, and merging copies
+  what is set. Untyped constants convert (`s.Width(240)`,
+  `s.Width(s.Fill)`); `s.Fill`, `s.Auto` and `s.Percent` stay lengths.
+- **Constants cost nothing.** An attribute is four words, an op and its
+  value; a constant allocates nothing (the constructors tell constants
+  apart by a nil `*V`, which boxes nothing), and the list does not
+  escape. `s.Of` decodes a bundle once, into the resolved style's layout;
+  the window's style table interns it by its bytes and caches its id on
+  the bundle, so giving an element a bundle costs about what giving it a
+  `ui.Style` did.
+- **One binding per property.** An attribute given a function, signal
+  or memo (`s.Width(func() s.Length {…})`) makes one binding writing that
+  property alone; `s.When(cond, attrs...)` one binding of its condition,
+  switching a layer decoded once; `s.Dynamic` one binding giving
+  attributes anew. An animated value moves a pose or an opacity at paint
+  time with no binding (`ui.LivePose`, `ui.LiveOpacity`), which replace
+  `Element.Pose` and `Element.Opacity`.
+- **States are attributes holding attributes:** `s.Hover`, `s.Pressed`,
+  `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`,
+  `s.FocusWithin`, `s.GroupHover`, `s.GroupPressed`,
+  `s.GroupFocusWithin`, `s.Enter` and `s.Exit`; `ui.Animate` gives the
+  transition. Their attributes are constants: a state in a state, or a
+  value that changes in a state or in `s.When`, panics where the
+  attribute is made, and `mygo vet` reports it before it runs.
+- **Reading a style** is `s.Resolve(attrs...)`, a value with a method per
+  property, for code that lays out text of its own (the rich text
+  editor); widgets read their resolved style through the engine.
+
+Apps pay only for what they use: an op's code is linked when an app
+calls its constructor, and an attribute's reactive code only when it is
+given a function, signal or memo.
+
+### Names that collided
+
+Attributes take the natural names, the property's; the types and
+constants they met were renamed, once:
+
+| Was | Is | Why |
+| --- | --- | --- |
+| `s.Shadow{…}`, `&s.Shadows{…}` | `s.BoxShadow{…}`; `s.Shadow(first, more...)` | the attribute is `s.Shadow` |
+| `s.Pose{…}` | `s.Transform{…}`; `s.Pose(t)` and its parts `s.X`, `s.Scale`, … | the attribute is `s.Pose` |
+| `s.Align` (type) | `s.Alignment` | the attribute `s.Align` |
+| `s.Direction` (type) | `s.Axis` | the attribute `s.Direction` |
+| `s.Position` (type) | `s.PositionMode` | the attribute `s.Position` |
+| `s.Overflow` (type) | `s.OverflowMode` | the attribute `s.Overflow` |
+| `s.Cursor` (type) | `s.CursorShape` | the attribute `s.Cursor` |
+| `s.BorderStyle` (type) | `s.LineStyle` | the attribute `s.BorderStyle` |
+| field `Start`, `End` | `s.InsetStart`, `s.InsetEnd` | the alignments `s.Start`, `s.End` |
+| field `Corners` | `s.Radius(tl, tr, br, bl)` | the type `s.Corners` |
+| field `Borders` | `s.BorderWidth(t, r, b, l)` | one property, as `s.Padding`'s sides |
+| field `Gradient` | `ui.GradientFill` | the interface `ui.Gradient` |
+| field `Transition` | `ui.Animate(&ui.Transition{…})` | the type `ui.Transition` |
+| `ui.NewTextStroke`, `ui.NewTextShadow` | `ui.TextStroke`, `ui.TextShadow` | the attributes; their types are unexported |
+| `ui.LivePose{…}`, `Element.Pose`, `Element.Opacity` | `ui.AnimatedPose{…}`, `ui.LivePose`, `ui.LiveOpacity` | attributes, on the paint path |
+
+`mygo migrate-ui` rewrites an app's `ui.Style` values, literals,
+fields read and set, and the renamed names (internal/uimigrate).
 
 Stylesheets with selectors (zgui's Stylo) are not proposed: a cascade
 engine costs binary size and a matching pass, and Go values share styles

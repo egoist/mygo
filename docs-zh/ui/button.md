@@ -62,7 +62,7 @@ ui.Shortcut(0, ui.KeyEnter, signIn)
 
 ## 样式
 
-按钮返回它的元素，其 `Style` 合并到按钮自身的外观之上：`ui.Button("Save").Style(ui.Style{Padding: s.Pad(10, 20), Radius: 999})`。它的各个状态也是样式，在生效期间合并到它之上：
+按钮返回它的元素，其 `Style` 合并到按钮自身的外观之上：`ui.Button("Save").Style(s.Padding(10, 20), s.Radius(999))`。它的各个状态也是样式，在生效期间合并到它之上：
 
 ```go
 var pill = s.Of(

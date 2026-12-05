@@ -9,14 +9,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Gap: 8, Radius: 22}).
+ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Radius(22)).
 	Material(glass.Glass{}).
 	Children(func() {
 		ui.Text("On glass")
 	})
 ```
 
-`glass.Glass` 是一种材质（`ui.Material`）：`Material` 用它代替背景填充元素，它的 `Radius` 决定形状，子元素绘制在玻璃上。材质随信号变化时，使用 `Element.MaterialFunc`。透过玻璃显示的是同一窗口中先绘制在它下方的内容：它之前的元素（例如在用 `Position: s.Absolute` 放在其上方的工具栏下滚动的内容），以及其他玻璃。
+`glass.Glass` 是一种材质（`ui.Material`）：`Material` 用它代替背景填充元素，它的 `Radius` 决定形状，子元素绘制在玻璃上。材质随信号变化时，使用 `Element.MaterialFunc`。透过玻璃显示的是同一窗口中先绘制在它下方的内容：它之前的元素（例如在用 `s.Position(s.Absolute)` 放在其上方的工具栏下滚动的内容），以及其他玻璃。
 
 ```go
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {

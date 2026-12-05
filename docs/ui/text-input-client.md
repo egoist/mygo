@@ -62,7 +62,7 @@ recognized by the engine:
   or marks the field read-only.
 - `PointerCursor(x, y float32) s.Cursor`: returns a cursor shape for the
   pointer's element-relative position (`0` falls back to the element's
-  `Style.Cursor`).
+  `s.Cursor`).
 - `Command(name string, run bool) bool`: handles Edit and Format menu
   commands (`"copy"`, `"cut"`, `"paste"`, `"selectAll"`, `"delete"`,
   etc.) while focused; returns whether the command is enabled, and runs

@@ -2,7 +2,7 @@
 
 <!-- preview scroll 280 -->
 
-`ui.ScrollView` 创建一个纵向滚动其子元素的容器（它的基础样式为 `ui.Style{Overflow: s.Scroll, Grow: 1}`，角色为 `ui.RoleScroll`）：
+`ui.ScrollView` 创建一个纵向滚动其子元素的容器（它的基础样式为 `s.Of(s.Overflow(s.Scroll), s.Grow(1))`，角色为 `ui.RoleScroll`）：
 
 ```go
 ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
@@ -12,7 +12,7 @@ ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
 })
 ```
 
-要横向滚动或双向滚动，在 `ui.Row`、`ui.Column` 或 `ui.Box` 上设置 `Overflow: s.ScrollX` 或 `Overflow: s.ScrollBoth`：
+要横向滚动或双向滚动，在 `ui.Row`、`ui.Column` 或 `ui.Box` 上设置 `s.Overflow(s.ScrollX)` 或 `s.Overflow(s.ScrollBoth)`：
 
 ```go
 ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
@@ -28,7 +28,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Chil
 
 键盘像浏览器滚动页面那样滚动它们：方向键每次一行（40 DIP），Page Up、Page Down、空格和 Shift+空格每次一页减去一行，Home 和 End（macOS 上还有 Cmd+上和 Cmd+下）滚到顶部和底部。焦点和快捷键都没有处理的按键交给焦点外层能朝那个方向滚动的最内层容器；没有容器包含焦点时，交给指针下方的容器。文本输入框把这些按键留给自己的光标；链接只响应 Enter，空格用来滚动。
 
-给滚动容器一个有界的尺寸，或设置 `Grow: 1`（`ui.ScrollView` 的默认值）。对于很长的行或条目集合，使用虚拟化的[列表](list.md)、[表格](table.md)、[树](tree.md)或[网格视图](grid-view.md)，它们只为视口中的条目创建元素。
+给滚动容器一个有界的尺寸，或设置 `s.Grow(1)`（`ui.ScrollView` 的默认值）。对于很长的行或条目集合，使用虚拟化的[列表](list.md)、[表格](table.md)、[树](tree.md)或[网格视图](grid-view.md)，它们只为视口中的条目创建元素。
 
 ## 滚动到可见
 
@@ -98,11 +98,11 @@ ui.Dynamic(func() {
 
 ## 粘性元素
 
-`Position: s.Sticky` 的元素留在流中，在父元素显示期间被固定在外层的滚动容器之内：分区的标题停在顶部，它的行从下面滚过（见[布局](layout.md#定位)）。
+`s.Position(s.Sticky)` 的元素留在流中，在父元素显示期间被固定在外层的滚动容器之内：分区的标题停在顶部，它的行从下面滚过（见[布局](layout.md#定位)）。
 
 ## 吸附
 
-`Element.ScrollSnap` 让滚动容器停在其中元素用 `Style.SnapAlign`（只作用于一个轴时用 `SnapAlignX` 和 `SnapAlignY`）标记的位置，如同 CSS 的 `scroll-snap-type` 和 `scroll-snap-align`：元素的 `s.Start`、`s.Center` 或 `s.End` 与容器内边距以内的内容盒子对齐的位置。
+`Element.ScrollSnap` 让滚动容器停在其中元素用 `s.SnapAlign`（只作用于一个轴时用 `SnapAlignX` 和 `SnapAlignY`）标记的位置，如同 CSS 的 `scroll-snap-type` 和 `scroll-snap-align`：元素的 `s.Start`、`s.Center` 或 `s.End` 与容器内边距以内的内容盒子对齐的位置。
 
 - `s.SnapMandatory` 总是停在某个位置：滚轮的一格、滚动按键和在滚动条轨道上的按下会前进到那个方向的下一个位置；触控板、手指和拖动的滑块在停稳或松开后滑到最近的位置。
 - `s.SnapProximity` 只在滚动停在离某个位置不到视图三分之一的地方时才停到那里。

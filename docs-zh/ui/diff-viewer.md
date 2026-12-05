@@ -18,7 +18,7 @@ after.SetLanguage(lang)
 diff := &editor.DiffState{Old: before, New: after, Editable: true}
 
 // In the view:
-editor.DiffView(diff).Style(ui.Style{Grow: 1, Width: s.Fill})
+editor.DiffView(diff).Style(s.Grow(1), s.Width(s.Fill))
 ```
 
 `DiffState` 保存两个缓冲区、选项、已展开的范围和滚动位置。选项字段为零值时使用默认值。`DiffView` 挂载之后修改 `DiffState` 的字段，要调用 `diff.Refresh()`（在 `DiffSplit` 和 `DiffUnified` 之间切换 `Layout` 需要重新挂载 `DiffView`，例如放在 `ui.Dynamic` 中）。

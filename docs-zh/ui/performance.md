@@ -6,7 +6,7 @@
 
 - **视图只运行一次。** 组件在挂载时构建自己的元素，之后不会因无关的更新而重建。
 - **不含指针的热节点。** 元素的布局和绘制记录存放在一个扁平切片中，以 32 位索引相互链接；样式用 ID 而不是结构体表示，字符串和闭包放在旁表中。Go 的垃圾回收器不会扫描元素树。
-- **驻留的样式。** 每个窗口为每种不同的 `ui.Style` 只保留一份：样式相同的几千行共用一个条目和一个 4 字节的 ID。
+- **驻留的样式。** 每个窗口为每种不同的样式只保留一份：用同一个组合的几千行共用一个条目和一个 4 字节的 ID，组合会记住它。
 - **分层的脏标记。** 每个节点在低 16 位存放自己的脏标记，在高 16 位存放其子树所有标记的并集。布局和绘制只需读一个字，就能跳过干净的子树。
 - **场景重放和整像素移动。** 绘制时，未变化的子树直接复制它的一段场景操作（`Reused`）。按整设备像素移动的子树，如 `List` 中滚动的行或编辑器中的文本行，会复制并平移它的操作而不重新绘制（`Moved`），渲染器只重绘受损的区域。
 - **在视图之下处理交互。** 悬停、按下、焦点、滚动和 `ui.Transition` 的轨道直接更新节点，不运行绑定。
@@ -18,7 +18,7 @@
 | 写法 | 创建的绑定 | 变化时的工作 |
 |---|---|---|
 | 普通值（`ui.Text("Save")`、`.Disabled(false)`、`.Style(card)`） | 0 | — |
-| `ui.Style` 的状态（`Hover`、`Pressed`、`Focused`、`FocusWithin`、`Disabled`、`Checked`） | 0 | 只重绘受影响的节点（尺寸变了才重新布局） |
+| 状态（`s.Hover`、`s.Pressed`、`s.Focused`、`s.FocusWithin`、`s.Disabled`、`s.Checked`） | 0 | 只重绘受影响的节点（尺寸变了才重新布局） |
 | 分组状态（`Element.Group` 之下的 `GroupHover`、`GroupPressed`、`GroupFocusWithin`） | 0 | 只重新解析该分组中带分组样式的元素的样式 |
 | `s.Palette.X` 和 `s.LightDark(a, b)` 颜色 | 0 | 主题变化时重绘，不运行绑定 |
 | `ui.Text(sig)`、`ui.Textf("%d", sig)`、`.Disabled(fn)`、`.Style(fn)` | 1 | 只运行这个绑定；先比较结果再标脏 |
@@ -58,29 +58,30 @@
 
 `ui/stylecost_test.go` 中的 `TestStyleCostTable` 会对照引擎检查这张表，让它在新增字段时保持准确。
 
-更便宜的是在**绘制时**给出的姿态或不透明度，与样式分开：`Element.Pose` 和 `Element.Opacity` 配合动画值（`ui.NewAnimated`、`ui.LivePose`）直接写入元素绘制的内容，不产生样式、不做比较、不运行绑定。在 Apple M5 上测量 1,000 个每帧都在移动的盒子（`ui/animated_bench_test.go`，`GOMAXPROCS=1`）：
+更便宜的是在**绘制时**给出的姿态或不透明度，与样式分开：`ui.LivePose` 和 `ui.LiveOpacity` 配合动画值（`ui.NewAnimated`、`ui.AnimatedPose`）直接写入元素绘制的内容，不产生样式、不做比较、不运行绑定。在 Apple M5 上测量 1,000 个每帧都在移动的盒子（`ui/animated_bench_test.go`，`GOMAXPROCS=1`）：
 
 | 姿态如何移动 | 基准测试 | 每帧 | 绑定 |
 |---|---|---|---|
-| `Element.Pose(ui.LivePose{…})`，动画值 | `BenchmarkLivePose1000` | 0.22 ms | 0 |
-| `Element.Pose(func() s.Pose { … })` | `BenchmarkFuncPose1000` | 0.26 ms | 1,000 |
-| `Element.Style(func() ui.Style { … Pose … })` | `BenchmarkAnimatedPose1000` | 0.68 ms | 1,000 |
+| `ui.LivePose(ui.AnimatedPose{…})`，动画值 | `BenchmarkLivePose1000` | 0.23 ms | 0 |
+| `s.X(func() float32 { … })` | `BenchmarkAttrPose1000` | 0.27 ms | 1,000 |
+| `s.Dynamic(func() s.Attr { return s.X(…) })` | `BenchmarkAnimatedPose1000` | 0.27 ms | 1,000 |
+| `ui.LivePose(func() s.Transform { … })` | `BenchmarkFuncPose1000` | 0.28 ms | 1,000 |
 
-样式绑定每次都要构建、合并、驻留并比较一整个 `ui.Style`；绘制时的值这些都不用做。
+接受函数的属性每帧运行一个绑定，再次驻留并比较元素的样式；绘制时的值这些都不用做。
 
 分组状态的开销与元素自身的状态相同。3,000 行中，每行的操作按钮在该行被悬停时显示（`ui/framecost_bench_test.go`）：
 
 | 操作按钮如何跟随行的悬停 | 基准测试 | 每次移动 | 绑定 | 重新解析样式 |
 |---|---|---|---|---|
 | `Row().Group()` 之下的 `GroupHover` | `BenchmarkRows3000GroupHover` | 0.12 ms | 0 | 2 |
-| `OnHover` 设置一个信号，样式函数读取它 | `BenchmarkRows3000OnHoverStyle` | 0.13 ms | 2 | 2 |
+| `OnHover` 设置一个信号，样式函数读取它 | `BenchmarkRows3000OnHoverStyle` | 0.12 ms | 2 | 2 |
 
 因此，要让改动保持便宜：
 
-- **共享样式。** 把样式定义为包级变量（`var card =
-  ui.Style{…}`），状态传入同一个指针（`Hover: &hoverLook`）：共享的样式只驻留一次，以一个 4 字节的 ID 比较。每次在函数中构建的样式要逐字段合并、哈希和比较。
+- **共享样式。** 把组合定义为包级变量（`var card =
+  s.Of(…)`）：组合只解码一次、驻留一次，以一个 4 字节的 ID 比较。每次在函数中创建的组合要再次解码、哈希和比较。
 - **优先使用状态和分组状态，而不是样式函数。** `Hover`、`Pressed`、`FocusWithin`、`GroupHover` 等由引擎解析，不运行绑定，只影响带有它们的元素。
-- **用绘制时的值做动画。** 每帧都在变化的内容，使用配合动画值的 `Element.Pose`/`Element.Opacity`，或状态之间的 `ui.Transition`，而不是每帧返回新姿态的样式函数。
+- **用绘制时的值做动画。** 每帧都在变化的内容，使用配合动画值的 `ui.LivePose`/`ui.LiveOpacity`，或状态之间的 `ui.Transition`，而不是每帧返回新姿态的样式函数。
 - **改动能达到目的的最便宜字段。** 用 `Opacity` 淡出而不是收起 `Height`，用 `Pose` 移动而不是改 `Margin` 或 `Left`，用 `TextColor` 变色而不是切换 `FontWeight`。
 
 ## 计数预算
@@ -127,7 +128,7 @@ func TestCounterBudget(t *testing.T) {
 
 ```sh
 CGO_ENABLED=0 GOMAXPROCS=1 go test ./ui -run '^$' \
-  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|FuncPose1000$)' \
+  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|AttrPose1000$|FuncPose1000$)' \
   -benchmem -count=6 -benchtime=300ms
 ```
 

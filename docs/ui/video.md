@@ -37,7 +37,7 @@ if err != nil {
 }
 
 // In the view:
-ui.Video(trailer).Fit(ui.Contain).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Video(trailer).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 ```go

@@ -22,7 +22,7 @@ after.SetLanguage(lang)
 diff := &editor.DiffState{Old: before, New: after, Editable: true}
 
 // In the view:
-editor.DiffView(diff).Style(ui.Style{Grow: 1, Width: s.Fill})
+editor.DiffView(diff).Style(s.Grow(1), s.Width(s.Fill))
 ```
 
 A `DiffState` holds the two buffers, options, expanded ranges, and scroll

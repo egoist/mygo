@@ -3656,7 +3656,7 @@ closed window is retained.
     value until an upstream dependency changes). `Effect` runs side effects;
     `Binding[T]` (`reactive.Bind`) is a specialized effect that reads tracked
     and writes untracked only when the value changes, backing reactive element
-    properties (`StringValue`, `BoolValue`, `FloatValue`, `StyleValue` —
+    properties (`StringValue`, `BoolValue`, `FloatValue`, style attributes —
     plain values create no binding). `Watch[T]` (`ui.Watch`, `ui.WatchFunc`)
     splits tracking into two phases: a tracked `compute` phase with equality
     cutoff and an untracked `apply(v, prev)` phase whose owned children and
@@ -3772,19 +3772,47 @@ closed window is retained.
   `x.gone`, clears hover/focus/press, and appends it to `retired`;
   `engine.recycle` frees retired slots after the frame presents, bumping `gen`
   so stale `Element` handles cannot alias recycled nodes.
-- **Interned styles** (`style`, `ui/style.go`). Visual and layout properties
-  are a single comparable struct `ui.Style`, whose field values and theme
-  tokens (`s.Palette.*`, `s.LightDark`) live in package `style` (imported as
-  `s`). Zero values mean unset and `Style.With` merges styles field by field.
-  Each window's `styleTable` interns every distinct `Style` to a `uint32` ID:
-  `node.base` holds a widget's base style, `node.style` merges the app's
-  `Style` over it, and `node.rstyle` caches the resolved style with active
-  interaction states (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`)
-  merged in `styleTable.resolved`. The table tells styles apart by their
-  bytes, not field by field: `styleLayout` (made from `Style`'s type with
-  reflect, once) knows where its padding is, which `canon` zeroes, and its
-  strings, which compare and hash by their text; `Style.hash` folds the
-  words into eight lanes. Pointers (states' styles, gradients, `Shadows`)
+- **Style attributes** (`style`, `internal/styleattr`, `ui/styleattrs.go`).
+  An app styles an element with attributes of package `style` (imported
+  as `s`): `s.Width(240)`, `s.Hover(…)`, `s.When(cond, …)`, bundles made
+  with `s.Of`, given to `Element.Style(attrs ...s.Attr)` in order, later
+  ones winning. An `s.Attr` is four words, `styleattr.Attr{op, a, b, p}`:
+  an `*Op` (its name, kind, the unit and offset it writes, and its
+  `Decode`, `Eval` or `Mount`) and its value, in the words or behind `p`.
+  Constructors tell constants apart by a nil `*V` (`switch
+  any((*V)(nil)).(type)`), which boxes nothing, so that a constant
+  attribute allocates nothing, and they name an op's `Eval` only in the
+  cases of functions, signals and memos, so that an app links an
+  attribute's reactive code only if it gives one. Kinds: a plain property
+  decodes into the resolved style; a bundle (`s.Of`) is decoded once,
+  where it is made, into a `styleattr.Mem`, the resolved style's layout,
+  or keeps its parts when some change; a state holds a bundle of
+  constants; a reactive attribute, `s.When` and `s.Dynamic` each make one
+  binding in `engine.applyStyle`, writing a layer of the app's style
+  (`x.layers`, `ui/stylelayers.go`); a live one (`ui.LivePose`,
+  `ui.LiveOpacity`) mounts on the paint path, with no binding for an
+  animated value. Nesting that cannot work (a state in a state, a value
+  that changes in a state or in `s.When`) panics where the attribute is
+  made, and `mygo vet` (`internal/uivet`) reports it.
+- **Interned styles** (`ui/style.go`). What attributes resolve to is the
+  unexported `cstyle`: its properties, and a mask of the **units** set
+  (a property, or a side of edges and a part of a pose, which set
+  apart), so that zero means zero: merging copies the units set, and
+  code that tells a zero set from none (gaps, the inheritance of text)
+  asks `has`. `internal/styleattr/units.go`, the table of units and the
+  layout `Mem` shares with `cstyle`, is generated from `cstyle` by `go
+  test ./ui -run TestStyleUnits -update`. Each window's `styleTable`
+  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  `Bundle.Cache`, with the table's `serial`, so that giving an element a
+  bundle looks nothing up. `node.base` holds a widget's base style,
+  `node.style` merges the app's layers over it, and `node.rstyle` caches
+  the resolved style with active interaction states (`Hover`, `Pressed`,
+  `Focused`, `Disabled`, `Checked`) merged in `styleTable.resolved`. The
+  table tells styles apart by their bytes, not field by field:
+  `styleLayout` (made from `cstyle`'s type with reflect, once) knows
+  where its padding is, which `canon` zeroes, and its strings, which
+  compare and hash by their text; `cstyle.hash` folds the words into
+  eight lanes. Pointers (states' styles, gradients, `Shadows`)
   compare by address, as `==` does. Styles `==` takes as equal but whose
   bytes differ (+0 and −0, which is all) take two ids and diff to nothing.
   Applying a style mostly skips even that: `recent` holds the last four
@@ -3907,20 +3935,20 @@ closed window is retained.
 - **Motion and transitions** (`ui/motion.go`, `ui/transition.go`,
   `ui/content.go`). Animation lives below the view on retained node tracks
   (`nodeExt.motion`, `nodeExt.content`), stepped by `engine.motion.tick`
-  before layout and paint without running any signal bindings. `Style.Pose`
-  applies post-layout 2D transforms (`poseMatrix`) to paint and inverse-mapped
-  pointer hit testing; `Style.Transition` (`*ui.Transition`, held behind the
+  before layout and paint without running any signal bindings. A pose
+  (`s.Pose`, `s.X`, …) applies post-layout 2D transforms (`poseMatrix`) to paint and inverse-mapped
+  pointer hit testing; `ui.Animate` (a `*ui.Transition`, held behind the
   `TransitionValue` interface so apps without transitions link none of
   `motionEngine`) animates changes to resolved styles (colors, opacity,
   radius, shadow, `Pose`, and opt-in `Position` and `Size`) with analytical
-  springs (`Smooth`, `Snappy`, `Bouncy`) or easing curves. `Style.Enter` and
-  `Style.Exit` animate presence in `Show`, `For`, `Dynamic`, and layers;
+  springs (`Smooth`, `Snappy`, `Bouncy`) or easing curves. `s.Enter` and
+  `s.Exit` animate presence in `Show`, `For`, `Dynamic`, and layers;
   exiting nodes remain in place flagged `flagExiting` (taking no layout room,
   input, focus, or accessibility) until their tracks finish. `Element.ContentTransition`
   crossfades or numerically rolls text changes. Reduced motion
   (`Preferences.ReduceMotion`) snaps `Pose`, `Position`, and `Size` while
-  keeping non-positional fades and color transitions. `Element.Pose` and
-  `Element.Opacity` (`ui/live.go`) give a node a pose and an opacity of
+  keeping non-positional fades and color transitions. `ui.LivePose` and
+  `ui.LiveOpacity` (`ui/live.go`, attributes of kind `sa.KindLive`) give a node a pose and an opacity of
   its own, kept in its motion state (`motionState.live`) and put over
   what its style or tracks show (`motionState.show`, `engine.relive`
   as its style changes); `node.live` has `paintStyle` and `matrixOf`
@@ -4060,7 +4088,7 @@ closed window is retained.
     tail block; `ui/chart` draws scales and marks with `ui.Path` and
     `Painter`; `ui/command` composes a modal `Dialog` and virtual `List`;
     `ui/mobile` provides phone sheets, drawers, page views, swipe rows, and
-    wheels on `ui.Style` poses and transitions.
+    wheels on style poses and transitions.
 - **Web views** (`webview.go`, `ui/webview.go`, `webview.go` of each
   backend). `Window.NewWebView` makes a web view of a window showing
   `Content`, whose page lives in a `Window` of its own that no list holds,
@@ -4529,20 +4557,19 @@ closed window is retained.
     corners and as smooth as the glyph; color glyphs stroke their alpha.
     Cached with the glyphs, under a key with the width, and drawn by
     every renderer as any mask glyph, all of a text's before its glyphs
-    (`paint-order: stroke fill`). `TextStroke` and `NewTextStroke`, which
-    a text's or a run's `Style.TextStroke` takes, link it, so that apps
-    that stroke no text do not.
+    (`paint-order: stroke fill`). The attribute `ui.TextStroke`, which a
+    text or a run takes, links it, so that apps that stroke no text do
+    not.
   - *Shadows.* `TextShadow`, a text's or a run's, draws each glyph's shadow
     as a mask of its own (`System.ShadowGlyph`), the glyph's coverage
     (the alpha of a color glyph) blurred in Go by a separable Gaussian
     of sigma half the blur, as CSS has it, padded by three sigmas and
     capped at 64 pixels. Cached with the glyphs, under a key with the
     sigma, and drawn as a mask glyph at the offset, all of a text's
-    before its strokes and glyphs. `NewTextShadow`, which `TextShadow`
-    takes, links it: a
-    `TextShadow` has no fields to set otherwise, so a shadow that paints
-    is one that linked it.
-  - *Tabs.* `Style.TabSize` sets tab stops every that many spaces of the
+    before its strokes and glyphs. The attribute `ui.TextShadow` links
+    it, and is the only way to give one, so a shadow that paints is one
+    that linked it.
+  - *Tabs.* `s.TabSize` sets tab stops every that many spaces of the
     style's font, letter spacing included, from the start of each line,
     which each engine takes natively: Core Text's paragraph style (no
     tab stops but a `DefaultTabInterval`), DirectWrite's
@@ -4701,7 +4728,7 @@ closed window is retained.
   not fit is broken again, narrower by the hyphen, where Unicode's line
   breaking allows (else the hyphen overflows, as a long word does), and
   the rest anew (`breakLines`). The padding of a span (`text.Span.PaddingX`
-  and `PaddingStart`, from the left and right of a run's `Style.Padding`),
+  and `PaddingStart`, from the left and right of a run's `s.Padding`),
   which engines know nothing of, is the shared layout's too: `padLine`
   moves the glyphs of each line's piece of the span in, and those after
   it on, by the padding at both ends of each piece, as CSS's
@@ -4709,10 +4736,10 @@ closed window is retained.
   not fit with the padding of its pieces is broken again, narrower by it,
   and the rest anew, and an ellipsis leaves room for it. A paragraph
   without an indent, a soft hyphen or a padded span is shaped once.
-  `Params.Balance` (`Style.Balance`) breaks a paragraph that wraps at
+  `Params.Balance` (`s.Balance`) breaks a paragraph that wraps at
   narrower widths, bisecting to a quarter of a DIP, for the narrowest
   that keeps its count of lines (`System.balance`); `Params.Pretty`
-  (`Style.Pretty`) breaks again only its last two lines, when the last
+  (`s.Pretty`) breaks again only its last two lines, when the last
   is a word alone, bisecting for the widest width at which the line
   before gives it a word and they stay two, at a space
   (`System.prettyLines`), which the first text or `TextShape` asking for
@@ -5323,7 +5350,7 @@ closed window is retained.
   3.3 and once with OpenGL ES 3.0.
 
 A new widget composes retained elements (`ui/widgets.go`), sets a base
-`ui.Style` with `style.Palette` tokens (`baseStyle`, or `Element.BaseStyle`
+style of attributes with `style.Palette` tokens (`baseStyle`, or `Element.BaseStyle`
 outside package `ui`), binds signals or keeps private state in `nodeExt`,
 handles interaction with event handlers (`OnClick`, `OnKey`, `OnPointer`, …),
 paints custom visuals in `Draw`, and gets `Tester` tests with `Stats` count
@@ -6388,10 +6415,10 @@ which npm allows only for packages that exist: the first release uses an
 6. **For native UI**, build on the 1.0 model (`docs/rfc/retained-ui.md`,
    "Native UI" above): a constructor takes no context and makes its
    element in the current parent; properties that change take a value, a
-   signal, a memo or a function (`StringValue`, `BoolValue`, `StyleValue`),
+   signal, a memo or a function (`StringValue`, `BoolValue`, `s.LengthValue`),
    so that a constant makes no binding; a widget that edits a value takes
-   its signal; actions are handlers (`On…`), looks are fields of
-   `ui.Style` (states included), and window services are methods of
+   its signal; actions are handlers (`On…`), looks are style attributes
+   (states included), and window services are methods of
    `Context`. Test it with `ui.Tester`, with no untracked reads
    (`Untracked`) and its work checked by counts (`Stats`).
 7. **Keep apps that don't use it the same size** (see "Binary size"):

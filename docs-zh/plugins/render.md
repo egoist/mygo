@@ -14,13 +14,10 @@ import (
 comp := render.Composition{
 	Width: 1920, Height: 1080, FPS: 30, Frames: 90, Scale: 2,
 	View: func(f render.Frame) {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}).Children(func() {
-			ui.Text("Hello").Style(func() ui.Style {
-				return ui.Style{
-					FontSize: 64,
-					Opacity:  s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))),
-				}
-			})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text("Hello").Style(s.FontSize(64), s.Opacity(func() float32 {
+				return float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))
+			}))
 		})
 	},
 }
@@ -35,7 +32,7 @@ err := render.Video(ctx, comp, "hello.mp4", render.Options{})
 
 ## 帧与时间
 
-视图会拿到一个 `Frame`，它的 `Count` 和 `FPS` 固定不变，表示位置的方法则是被追踪的读取：从 0 开始的 `f.Index()`、`f.Exact()`、`f.Time()`、`f.Seconds()` 和 `f.Progress()`（第一帧为 0，最后一帧为 1）。在绑定（例如 `.Style(func() ui.Style { … })` 或 `ui.Effect`）中读取它们，元素就会随每一帧变化：
+视图会拿到一个 `Frame`，它的 `Count` 和 `FPS` 固定不变，表示位置的方法则是被追踪的读取：从 0 开始的 `f.Index()`、`f.Exact()`、`f.Time()`、`f.Seconds()` 和 `f.Progress()`（第一帧为 0，最后一帧为 1）。在绑定（例如 `s.Opacity(func() float32 { … })` 或 `ui.Effect`）中读取它们，元素就会随每一帧变化：
 
 - `f.Interpolate(in, out)` 把 `f.Exact()` 从 `in` 中的帧映射到 `out` 中的值，沿着 `Interpolation` 的 `Easing`（`ui` 的缓动之一，默认线性），超出范围时取端点值，除非 `Left` 或 `Right` 指定 `Extend` 或 `Identity`。`render.Interpolate` 映射任意数，`render.InterpolateColor` 映射到颜色。
 - `f.Spring(ui.Bouncy.Spring)` 是一个从 0 到 1 的弹簧在这一帧所处的位置，过冲时超过 1：`ui` 的弹簧（`ui.Smooth`、`ui.Snappy`、`ui.Bouncy`，或任意 `ui.SpringOptions`，感知参数或物理参数皆可），轨迹与 `ui` 的动画相同。`f.SpringIn(o, 30)` 把它拉伸为在 30 帧内静止。
@@ -45,10 +42,10 @@ err := render.Video(ctx, comp, "hello.mp4", render.Options{})
 View: func(f render.Frame) {
 	f.Sequence(0, 60, func(f render.Frame) { title(f) })
 	f.Sequence(45, 0, func(f render.Frame) { // to the end
-		card().Style(func() ui.Style {
+		card().Style(s.Y(func() float32 {
 			in := f.Spring(ui.Snappy.Spring)
-			return ui.Style{Pose: s.Pose{Y: float32(80 * (1 - in))}}
-		})
+			return float32(80 * (1 - in))
+		}))
 	})
 },
 ```

@@ -66,7 +66,7 @@ ui.Dialog(open, func(panel ui.Element) {
 
 ## 自定义浮层
 
-`ui.Overlay(fn)` 在其所有者保持挂载期间（通常位于 `ui.Show` 中），在窗口内容之上渲染元素。用 `Position: s.Absolute` 以窗口 DIP 定位它的子元素；子元素没有覆盖的地方，指针会穿透过去：
+`ui.Overlay(fn)` 在其所有者保持挂载期间（通常位于 `ui.Show` 中），在窗口内容之上渲染元素。用 `s.Position(s.Absolute)` 以窗口 DIP 定位它的子元素；子元素没有覆盖的地方，指针会穿透过去：
 
 ```go
 ui.Show(offline, func() {

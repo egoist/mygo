@@ -23,7 +23,7 @@ co.Trigger.Label("Details").Style(triggerStyle).Children(func() { ui.Text("Detai
 co.Panel(func(panel ui.Element) { ui.Text("…") })
 ```
 
-内容展开和折叠时带有动效：在 200 ms 内展开或收起，并推动下方的内容（其 `Enter` 和 `Exit` 中的 `Style.Collapse`）。桌面要求减少动效时，内容立即显示和隐藏。
+内容展开和折叠时带有动效：在 200 ms 内展开或收起，并推动下方的内容（其 `Enter` 和 `Exit` 中的 `s.Collapse`）。桌面要求减少动效时，内容立即显示和隐藏。
 
 ## 辅助功能
 

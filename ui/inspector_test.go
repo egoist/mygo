@@ -206,7 +206,7 @@ func TestInspectorPicksAndDescribes(t *testing.T) {
 		t.Fatal("the click did not pick")
 	}
 	// The element is chosen in the tree, and its style shows as Go.
-	for _, s := range []string{"ui.Style {", "Width:", "120", "Padding:", "s.Pad(6, 14)", "Hover: &ui.Style {", "Inherited", "Box", "role: Button"} {
+	for _, s := range []string{"Style", "Width:", "120", "Padding:", "s.Pad(6, 14)", "s.Hover", "Inherited", "Box", "role: Button"} {
 		if !tt.HasText(s) {
 			t.Errorf("the Styles tab lacks %s: %q", s, tt.Texts())
 		}
@@ -410,7 +410,7 @@ func TestInspectorForcesStates(t *testing.T) {
 	if bg := tt.e.style(b.id).Background; bg != style.Hex("#ff0000") {
 		t.Errorf("forced hover shows %v", bg)
 	}
-	if !tt.HasText("Hover: &ui.Style {  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
+	if !tt.HasText("s.Hover  (applies)") || !tt.HasText(`<Button :hover>Hover me</Button>`) {
 		t.Errorf("the forced state does not show: %q", tt.Texts())
 	}
 	tt.Click("Close")

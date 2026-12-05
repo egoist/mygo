@@ -43,7 +43,7 @@ The [terminal example](../../examples/terminal) shows this app. Its window
 uses the shell's title and closes when the shell exits.
 
 `terminal.View` is an element like any other: size it with `Style`
-(`Width: s.Fill`, `Height: s.Fill`, or `Grow`), and put it next to other
+(`s.Width(s.Fill)`, `s.Height(s.Fill)`, or `Grow`), and put it next to other
 elements, as in a pane of an editor. Its
 size sets the terminal's, in cells of its font, and a click gives it the
 keyboard focus. A terminal shows in one view at a time. Its program starts
@@ -445,7 +445,7 @@ term, err := terminal.New(terminal.Options{Font: terminal.Font{
 }})
 ```
 
-- `Family` is a list of families, as `ui.Style.Font` takes it: the
+- `Family` is a list of families, as `s.Font` takes it: the
   system's monospaced font when empty. Characters the fonts lack come
   from the system's fallback fonts. A font the app carries, rather than
   one the user installed, is added with `ui.RegisterFont`, its styles

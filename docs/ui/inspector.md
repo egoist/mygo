@@ -79,14 +79,15 @@ issues, one a line.
 
 ## Styles
 
-The element chosen shows its `ui.Style` as Go: the fields it sets, then
+The element chosen shows its style: the properties it sets (a zero
+an attribute set too), then
 the styles of its states (`Hover`, `Pressed`, `Focused`, `Disabled`,
 `Checked`, `Enter`, `Exit`), marked when they apply, then the text styles
 it inherits and the element they come from, its box and what assistive
 technology sees of it.
 
-Click a value to type another, in Go, as you would write it in a
-`ui.Style` literal: `120`, `s.Fill`, `s.Percent(50)`, `s.Pad(8, 16)`,
+Click a value to type another, in Go, as you would give it to the
+property's attribute: `120`, `s.Fill`, `s.Percent(50)`, `s.Pad(8, 16)`,
 `s.Hex("#fde68a")`, `s.Palette.Accent.Alpha(0.5)`, `s.Center`. The
 package may be written `s.`, `style.`, `ui.`, or left out (`Fill`,
 `Center`), and a few shorthands read too: `50%`, `8 16` for padding,
@@ -98,23 +99,22 @@ shows struck through, and the field is the view's meanwhile.
 - The box before a field turns it off and on; before an inherited one, on
   the element it comes from.
 - The `+` of a style adds a field, typed as `Opacity: 0.5`, or several,
-  comma separated as in a literal; a field `ui.Style` has not shows
-  marked.
+  comma separated; a name that is no style property shows marked.
 - `Shadow`, `Pose` and `Transition` are typed as their Go literals:
-  `s.Shadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}`, `s.Pose{Y: -2,
-  Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an
+  `s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}`,
+  `s.Transform{Y: -2, Scale: 1.05}`, `&ui.Transition{Animation: ui.Snappy, Pose: true}`, an
   `Animation` as `ui.Smooth`, `ui.Snappy`, `ui.Bouncy` or
   `ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut}`.
 
 The changes apply over what the view sets, so they outlast its bindings
 running again, and last until **Reset** or the inspector closes. They
 change neither the code nor the view's state. **Copy as Go** puts them on
-the clipboard, by element, as the style to merge over the element's own,
-and the fields to remove:
+the clipboard, by element, as the attributes to give after the
+element's own, and the properties to remove:
 
 ```go
 // Column key="box", in Root > Column
-.Style(ui.Style{Width: 180, Background: s.Palette.Accent, Opacity: s.Frac(0.5)})
+.Style(s.Width(180), s.Background(s.Palette.Accent), s.Opacity(0.5))
 // Remove Radius (10)
 ```
 

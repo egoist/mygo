@@ -32,7 +32,7 @@ ui.Dialog(renaming, func(panel ui.Element) {
 
 ## 样式
 
-`panel.Style` 合并到对话框的默认外观之上（`MinWidth: 280`、`MaxWidth: 560`、内边距、边框、圆角和阴影）：
+`panel.Style` 合并到对话框的默认外观之上（`s.MinWidth(280)`、`s.MaxWidth(560)`、内边距、边框、圆角和阴影）：
 
 ```go
 ui.Dialog(open, func(panel ui.Element) {
@@ -41,7 +41,7 @@ ui.Dialog(open, func(panel ui.Element) {
 })
 ```
 
-如果 `panel` 的样式包含 `Enter` 或 `Exit` [过渡](transitions.md)，背板会随它淡入淡出。`ui.DialogBase(open, fn)` 是无外观的对话框：由 `fn` 为背板和面板设置样式。背板把面板居中，除非它的样式另有指定，例如用 `Justify: s.End` 从底部滑出的表单；面板带有 `Enter` 或 `Exit` 时，背板像 `Dialog` 的一样随它淡入淡出：
+如果 `panel` 的样式包含 `Enter` 或 `Exit` [过渡](transitions.md)，背板会随它淡入淡出。`ui.DialogBase(open, fn)` 是无外观的对话框：由 `fn` 为背板和面板设置样式。背板把面板居中，除非它的样式另有指定，例如用 `s.Justify(s.End)` 从底部滑出的表单；面板带有 `Enter` 或 `Exit` 时，背板像 `Dialog` 的一样随它淡入淡出：
 
 ```go
 ui.DialogBase(open, func(backdrop, panel ui.Element) {
@@ -52,7 +52,7 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 })
 ```
 
-要让背板不淡入淡出，给它 `Enter: &ui.Style{}` 和 `Exit: &ui.Style{}`。
+要让背板不淡入淡出，给它 `s.Enter()` 和 `s.Exit()`。
 
 `Dialog`、`DialogBase` 和其他浮层不返回任何东西，因为它们只在信号为 true 时显示：为 `fn` 得到的面板设置样式、命名或键（为[自动化](../plugins/automation.md)使用 `panel.Key("share")`）。每次对话框打开时 `fn` 都会运行，所以它的元素以及其中创建的 signal 和 memo 每次都是新的：需要在关闭后保留的东西（如草稿）放在它外面。
 

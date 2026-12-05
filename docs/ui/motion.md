@@ -4,8 +4,8 @@
 
 Motion in MyGo lives below the view. Instead of reading animated numbers
 in Go every frame, you describe target styles — through interactive states,
-signal bindings, or `Enter` and `Exit` — and attach a `*ui.Transition` to
-`ui.Style.Transition`. While a transition runs, the engine steps its
+signal bindings, or `Enter` and `Exit` — and give a `*ui.Transition` with
+`ui.Animate`. While a transition runs, the engine steps its
 retained tracks and repaints (laying out only when `Size` animates),
 without running bindings or components. Apps that use no `Transition` or
 `ContentTransition` link none of the motion engine.
@@ -25,7 +25,7 @@ ui.Box().Style(card).OnClick(open)
 
 ## Transitions
 
-`Style.Transition` takes a `*ui.Transition`:
+`ui.Animate` takes a `*ui.Transition`:
 
 ```go
 type Transition struct {
@@ -46,7 +46,7 @@ what the element currently shows to the new target:
   `Opacity`, `Radius` (`Radius` and each of `Corners`), `Shadow` (`Shadow`
   and `Shadows`, shadow by shadow, a missing one coming from or going to
   transparent), `ClipInset` and `Pose`.
-- `ClipInset: true` animates `Style.ClipInset` as a wipe revealing the
+- `ClipInset: true` animates `s.ClipInset` as a wipe revealing the
   element: between insets both in DIPs or both in percent, or to or from
   none.
 - Setting one or more flags restricts the transition to those properties.
@@ -96,7 +96,8 @@ spring directly (for example, when driving frame-by-frame video renders).
 
 ## Poses
 
-`s.Pose` (`ui.Style.Pose`) moves, scales and rotates an element after
+`s.Pose` (and its parts `s.X`, `s.Scale`, `s.Rotate`, …) moves, scales
+and rotates an element after
 layout: siblings stay where layout placed them, and hit testing follows
 the posed element.
 
@@ -109,10 +110,11 @@ the posed element.
   (center when unset).
 - `ScaleX`, `ScaleY`, `SkewX`, `SkewY`: one axis's scale and slants.
 - `RotateX`, `RotateY`, `Z`, `Perspective`: turns and moves in 3D (see
-  [Transforms](transforms.md)), with `Style.BackfaceHidden` for the two
+  [Transforms](transforms.md)), with `s.BackfaceHidden` for the two
   faces of a card turning over.
 
-Use `s.Pose{Scale: 1}` to clear a pose when merging styles with `With`.
+A later attribute wins: `s.Pose(s.Transform{})` takes away a pose set
+before it.
 
 ```go
 open := ui.NewSignal(false)
@@ -134,7 +136,7 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 
 ## Entering and leaving
 
-`Style.Enter` and `Style.Exit` animate elements appearing and disappearing
+`s.Enter` and `s.Exit` animate elements appearing and disappearing
 in `Show`, `For`, `Dynamic` and overlays (`Popover`, `Dialog`):
 
 - **`Enter`** is merged over the element's style as its starting state
@@ -145,14 +147,14 @@ in `Show`, `For`, `Dynamic` and overlays (`Popover`, `Dialog`):
   pointer input, keyboard focus or accessibility — until its tracks reach
   the `Exit` style, when it is removed. Its siblings take its room in the
   frame it starts leaving (gliding there if their `Transition` animates
-  `Position`); `Style.Collapse` in its `Exit` gives the room back over the
+  `Position`); `s.Collapse` in its `Exit` gives the room back over the
   animation instead. An element without an `Exit` and a `Transition` goes
   at once.
 - On `ui.Dialog`, giving the panel `Transition`, `Enter` and `Exit`
   automatically fades the backdrop in and out alongside it.
-- `Style.Collapse` in an `Enter` or `Exit` grows the element in and
+- `s.Collapse` in an `Enter` or `Exit` grows the element in and
   collapses it out along its parent's direction, moving its siblings;
-  `Style.Blur` crosses through a blur.
+  `s.Blur` crosses through a blur.
 - `Transition.ExitDuration`, `ExitEase` and `ExitDelay` time the way out
   apart from the way in; `AfterExits` holds an element appearing while
   its siblings leave until they are gone; `Element.ChildExit` sends the
@@ -360,11 +362,11 @@ it goes.
 
 ### Poses and opacity at paint
 
-A style binding that reads an animated value builds a whole `ui.Style`
-each frame, and the engine merges, interns and compares it, though only
-a pose or an opacity changed. For those two, give the element the value
-itself: `Element.Pose` and `Element.Opacity` apply it at paint, with no
-binding, no style and no layout. Hit testing and assistive technology
+An attribute given a function reading an animated value runs a binding
+each frame, and the engine merges, interns and compares the style, though
+only a pose or an opacity changed. For those two, give the element the
+value itself: `ui.LivePose` and `ui.LiveOpacity` apply it at paint, with
+no binding, no style and no layout. Hit testing and assistive technology
 find the element where it shows, partial redraws damage only where it
 was and where it goes, and Reduce Motion applies as it does to the value:
 
@@ -375,22 +377,23 @@ ui.Box().Style(card).Style(ui.LivePose(ui.AnimatedPose{X: x})).Style(ui.LiveOpac
 ui.Button("Move").OnClick(func() { x.Set(200); fade.Set(0.5) })
 ```
 
-- `Pose` takes a `ui.LivePose` of animated values (`X`, `Y`, `Scale`,
-  `Rotate`; a nil part moves nothing), which move the element without
-  running a binding. It also takes an `s.Pose`, or a function, signal or
-  memo giving one, which runs a small binding that sets only the pose,
-  for poses computed from several values:
-  `.Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: 90 * k.Get()} })`.
-- `Opacity` takes an animated value, a number, or a function, signal or
-  memo of a `float32`.
-- They go over the style's `Pose` and `Opacity`, so that a `Transition`,
+- `ui.LivePose` takes a `ui.AnimatedPose` of animated values (`X`, `Y`,
+  `Scale`, `Rotate`; a nil part moves nothing), which move the element
+  without running a binding. It also takes an `s.Transform`, or a
+  function, signal or memo giving one, which runs a small binding that
+  sets only the pose, for poses computed from several values:
+  `ui.LivePose(func() s.Transform { return s.Transform{X: x.Get(), Rotate: 90 * k.Get()} })`.
+- `ui.LiveOpacity` takes an animated value, a number, or a function,
+  signal or memo of a `float32`.
+- Give each once per element, out of states and `s.When`.
+- They go over the style's pose and opacity, so that a `Transition`,
   `Enter` or `Exit` of the style still plays: translations and angles
   add, scales and opacities multiply, and an origin or a perspective
   given replaces the style's.
 
 On an M5, 1,000 boxes each moved by its own animated value take about
-0.22 ms a frame this way, and about 0.64 ms through a style binding each
-(`BenchmarkLivePose1000`, `BenchmarkAnimatedPose1000` in `ui`).
+0.23 ms a frame this way, and about 0.27 ms through an attribute given a
+function each (`BenchmarkLivePose1000`, `BenchmarkAttrPose1000` in `ui`).
 
 ### Keyframes and loops
 

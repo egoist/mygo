@@ -108,7 +108,7 @@ ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Chi
 })
 ```
 
-An image placed with `Position: s.Absolute` and insets on both sides of
+An image placed with `s.Position(s.Absolute)` and insets on both sides of
 an axis fills between them, as a box does: its picture's size gives way
 there unless its style sets a `Width` or `Height`. A backdrop behind a
 page's content:

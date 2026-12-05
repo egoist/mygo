@@ -84,7 +84,7 @@ one gesture, as the system's menu buttons do.
 `ui.PopoverMenuButtonOptions`, after the build function, place the menu
 elsewhere, let the app open and close it, and style it. `Placement` places
 the menu as a [popover](popover.md#placement-and-style)'s panel is placed:
-`Align: s.End` lines it up with the button's end, for a ⋯ button at the
+`s.Align(s.End)` lines it up with the button's end, for a ⋯ button at the
 window's end, `Side: ui.SideTop` puts it above, and `Side: ui.SideRight`
 after it. It still goes to the other side where the window has no room.
 `Open`, a `*ui.Signal[bool]`, is whether the menu shows: the button sets

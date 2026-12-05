@@ -58,7 +58,7 @@ func (f *farm) Draw(p *ui.Painter, r ui.Rect, alpha float64) {
 
 mygo.NewWindow(mygo.WindowOptions{
 	Title:   "Farm",
-	Content: ui.View(func() { game.View(f).Style(ui.Style{Width: s.Fill, Height: s.Fill}) }),
+	Content: ui.View(func() { game.View(f).Style(s.Width(s.Fill), s.Height(s.Fill)) }),
 })
 ```
 

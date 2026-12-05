@@ -934,6 +934,10 @@ func (m *attrMig) field(name string, v ast.Expr, byName map[string]ast.Expr) []s
 	if isNil(v) {
 		return nil
 	}
+	if p, ok := v.(*ast.ParenExpr); ok && isZero(p.X) {
+		// A zero set, as the migration from methods writes .Radius(0).
+		return call(m.render(p.X))
+	}
 	switch kind {
 	case "len":
 		if c, ok := m.styleFunc(v, "Px"); ok && len(c.Args) == 1 {

@@ -82,11 +82,11 @@ last as long as the window. Nothing runs again for every frame.
   item and keeps rows by their keys, and `ui.Dynamic(fn)` runs plain Go
   again when what it read changes (`ui.DynamicOn(key, fn)` when only a
   key should).
-- **Looks are one value.** `ui.Style` holds every visual field; their
-  values are in package `style`, imported as `s`: `ui.Style{Width: s.Fill,
-  Padding: s.Pad(16), Background: s.Palette.Surface}`. A style is shared
-  between elements, merged with `With`, and names its states (`Hover`,
-  `Pressed`, `Focused`, `Disabled`, `Checked`) as data.
+- **Looks are style attributes** of package `style`, imported as `s`:
+  `.Style(s.Width(s.Fill), s.Padding(16), s.Background(s.Palette.Surface))`.
+  `s.Of` bundles them into a value shared between elements, later
+  attributes win, a zero sets a zero, and states (`s.Hover`, `s.Pressed`,
+  `s.Focused`, `s.Disabled`, `s.Checked`) are attributes too.
 - **Events are handlers.** `OnClick`, `OnKey`, `OnSubmit` and
   `ui.Shortcut` run between frames and change signals. Widgets that edit a
   value take its signal: `ui.TextInput(draft)`, `ui.Checkbox(done,
@@ -114,7 +114,7 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
   positioning.
 - [Text](text.md): text and its style, rich text, links within sentences,
   and fonts.
-- [Styling and themes](styling.md): `ui.Style` and package `style`,
+- [Styling and themes](styling.md): style attributes and package `style`,
   backgrounds, borders, shadows, states, and the theme that follows the
   desktop.
 - [Input](input.md): the pointer, the keyboard focus, shortcuts, the keys

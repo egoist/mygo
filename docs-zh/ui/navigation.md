@@ -100,7 +100,7 @@ func (app *notesApp) sidebar() {
 
 ```go
 case r.Match("/settings/{section...}"):
-	ui.Row().Style(ui.Style{Grow: 1, Align: s.Stretch}).Children(func() {
+	ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
 		app.sectionList() // pushes "/settings/general", "/settings/fonts"
 		r.View(func(r *ui.Route) {
 			switch {

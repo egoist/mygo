@@ -24,13 +24,10 @@ import (
 comp := render.Composition{
 	Width: 1920, Height: 1080, FPS: 30, Frames: 90, Scale: 2,
 	View: func(f render.Frame) {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}).Children(func() {
-			ui.Text("Hello").Style(func() ui.Style {
-				return ui.Style{
-					FontSize: 64,
-					Opacity:  s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))),
-				}
-			})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text("Hello").Style(s.FontSize(64), s.Opacity(func() float32 {
+				return float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))
+			}))
 		})
 	},
 }
@@ -59,7 +56,7 @@ PNGs; other codecs show it black.
 The view gets a `Frame` whose `Count` and `FPS` are fixed and whose
 position methods are tracked reads: `f.Index()` from 0, `f.Exact()`,
 `f.Time()`, `f.Seconds()`, and `f.Progress()` (0 at the first frame, 1 at
-the last). Read them inside bindings (such as `.Style(func() ui.Style { … })`
+the last). Read them inside bindings (such as `s.Opacity(func() float32 { … })`
 or `ui.Effect`) so elements follow each frame:
 
 - `f.Interpolate(in, out)` maps `f.Exact()` from the frames `in` to
@@ -85,10 +82,10 @@ or `ui.Effect`) so elements follow each frame:
 View: func(f render.Frame) {
 	f.Sequence(0, 60, func(f render.Frame) { title(f) })
 	f.Sequence(45, 0, func(f render.Frame) { // to the end
-		card().Style(func() ui.Style {
+		card().Style(s.Y(func() float32 {
 			in := f.Spring(ui.Snappy.Spring)
-			return ui.Style{Pose: s.Pose{Y: float32(80 * (1 - in))}}
-		})
+			return float32(80 * (1 - in))
+		}))
 	})
 },
 ```

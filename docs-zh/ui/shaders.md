@@ -19,7 +19,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `)
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 	waves.Draw(p, r, shader.Options{
 		Uniforms: map[string]any{"Time": p.Now().Sub(start).Seconds()},
 	})

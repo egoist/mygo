@@ -17,7 +17,7 @@ buf.SetLanguage(editor.LanguageFor("main.go"))
 st := &editor.State{Buffer: buf, WrapGuides: []int{100}}
 
 // In the view:
-editor.View(st).Style(ui.Style{Grow: 1, Width: s.Fill}).Focus()
+editor.View(st).Style(s.Grow(1), s.Width(s.Fill)).Focus()
 ```
 
 `State` 保存编辑器的缓冲区、选项和状态（选区、折叠、滚动位置）。选项字段的零值就是默认值，即 Zed 的默认值。`View(st)` 创建一个保留式的编辑器元素：用 `Style` 设置它的样式，调用 `Focus()` 即可立刻在其中键入。

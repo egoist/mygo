@@ -303,7 +303,8 @@ type cstyle struct {
 	//
 	// Merging a style over another merges their states' styles property
 	// by property too, as their own: the s.Hover an app gives a Link
-	// keeps its underline.
+	// keeps its underline. An empty one, s.Hover(), takes away the
+	// state's style under it, as a widget's.
 	Hover, Pressed, Focused, FocusVisible, Disabled, Checked, Invalid *cstyle
 	FocusWithin, GroupHover, GroupPressed, GroupFocusWithin           *cstyle
 

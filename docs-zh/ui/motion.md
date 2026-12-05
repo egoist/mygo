@@ -2,7 +2,7 @@
 
 <!-- preview motion 220 -->
 
-MyGo 中的动效位于视图之下。你不必每帧在 Go 中读取动画中的数值，而是描述目标样式（通过交互状态、信号绑定，或 `Enter` 和 `Exit`），并把一个 `*ui.Transition` 附加到 `ui.Style.Transition` 上。过渡运行期间，引擎推进它保留的轨道并重绘（只有 `Size` 动画时才布局），不运行绑定或组件。不使用 `Transition` 或 `ContentTransition` 的应用不会链接任何动效引擎代码。
+MyGo 中的动效位于视图之下。你不必每帧在 Go 中读取动画中的数值，而是描述目标样式（通过交互状态、信号绑定，或 `Enter` 和 `Exit`），并用 `ui.Animate` 给出一个 `*ui.Transition`。过渡运行期间，引擎推进它保留的轨道并重绘（只有 `Size` 动画时才布局），不运行绑定或组件。不使用 `Transition` 或 `ContentTransition` 的应用不会链接任何动效引擎代码。
 
 ```go
 var card = s.Of(
@@ -19,7 +19,7 @@ ui.Box().Style(card).OnClick(open)
 
 ## 过渡
 
-`Style.Transition` 接收一个 `*ui.Transition`：
+`ui.Animate` 接收一个 `*ui.Transition`：
 
 ```go
 type Transition struct {
@@ -33,7 +33,7 @@ type Transition struct {
 元素解析后的样式变化时，无论来自状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、动态的 `Style` 绑定还是主题切换，`Transition` 都会把变化的属性从元素当前显示的值动画到新的目标：
 
 - 没有设置任何属性标志时，`Transition` 为每个只影响绘制的属性添加动画：`Colors`（背景、边框和文本颜色）、`Opacity`、`Radius`（`Radius` 和 `Corners` 的每个角）、`Shadow`（`Shadow` 和 `Shadows`，逐个阴影过渡，缺少的阴影从透明来或变为透明）、`ClipInset` 和 `Pose`。
-- `ClipInset: true` 把 `Style.ClipInset` 的变化做成揭开元素的擦除动画：在两个都用 DIP 或都用百分比的内缩之间，或者从无内缩开始、到无内缩结束。
+- `ClipInset: true` 把 `s.ClipInset` 的变化做成揭开元素的擦除动画：在两个都用 DIP 或都用百分比的内缩之间，或者从无内缩开始、到无内缩结束。
 - 设置一个或多个标志会把过渡限制在这些属性上。
 - `Position: true` 让元素从它在父元素中的旧位置滑到新的布局位置（例如 `ui.For` 中重新排序的行），无需每帧布局。
 - `Size: true` 为宽度和高度的变化添加动画，在每个中间尺寸下布局元素的内容。
@@ -61,7 +61,7 @@ fade := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseInOut}
 
 ## 姿态
 
-`s.Pose`（`ui.Style.Pose`）在布局之后移动、缩放和旋转元素：兄弟元素留在布局安排的位置，命中测试跟随摆出姿态的元素。
+`s.Pose`（及其各部分 `s.X`、`s.Scale`、`s.Rotate` 等）在布局之后移动、缩放和旋转元素：兄弟元素留在布局安排的位置，命中测试跟随摆出姿态的元素。
 
 - `X`、`Y`：以 DIP 为单位的平移。
 - `XPercent`、`YPercent`：以元素自身宽度和高度的百分比表示的平移。
@@ -69,9 +69,9 @@ fade := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseInOut}
 - `Rotate`：以度为单位的顺时针旋转。
 - `OriginX`、`OriginY`：变换原点，以盒子的 `s.Fraction` 表示（未设置时为中心）。
 - `ScaleX`、`ScaleY`、`SkewX`、`SkewY`：单个轴的缩放和倾斜。
-- `RotateX`、`RotateY`、`Z`、`Perspective`：3D 中的转动和移动（见[变换](transforms.md)），配合 `Style.BackfaceHidden` 实现翻转卡片的两面。
+- `RotateX`、`RotateY`、`Z`、`Perspective`：3D 中的转动和移动（见[变换](transforms.md)），配合 `s.BackfaceHidden` 实现翻转卡片的两面。
 
-用 `With` 合并样式时，用 `s.Pose{Scale: 1}` 清除姿态。
+后面的属性优先：`s.Pose(s.Transform{})` 去掉它之前设置的姿态。
 
 ```go
 open := ui.NewSignal(false)
@@ -93,12 +93,12 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 
 ## 入场和离场
 
-`Style.Enter` 和 `Style.Exit` 为 `Show`、`For`、`Dynamic` 和浮层（`Popover`、`Dialog`）中出现和消失的元素添加动画：
+`s.Enter` 和 `s.Exit` 为 `Show`、`For`、`Dynamic` 和浮层（`Popover`、`Dialog`）中出现和消失的元素添加动画：
 
 - **`Enter`** 在元素挂载到已存在的父元素中时，作为起始状态合并到元素的样式之上（初始页面或一次性打开的对话框不会触发每个子元素的 `Enter`）。
-- **`Exit`** 是元素被移除时的目标样式。离场期间，元素仍在原处绘制，但不占布局空间，不接收指针输入、键盘焦点，也不参与辅助功能，直到它的轨道到达 `Exit` 样式时才被移除。它开始离开的那一帧，兄弟元素就占据它的空间（如果兄弟元素的 `Transition` 为 `Position` 设置了动画，则滑过去）；`Exit` 中的 `Style.Collapse` 则在动画过程中逐渐交还空间。没有 `Exit` 和 `Transition` 的元素会立即消失。
+- **`Exit`** 是元素被移除时的目标样式。离场期间，元素仍在原处绘制，但不占布局空间，不接收指针输入、键盘焦点，也不参与辅助功能，直到它的轨道到达 `Exit` 样式时才被移除。它开始离开的那一帧，兄弟元素就占据它的空间（如果兄弟元素的 `Transition` 为 `Position` 设置了动画，则滑过去）；`Exit` 中的 `s.Collapse` 则在动画过程中逐渐交还空间。没有 `Exit` 和 `Transition` 的元素会立即消失。
 - 在 `ui.Dialog` 上，给面板设置 `Transition`、`Enter` 和 `Exit`，背板会自动随之淡入淡出。
-- `Enter` 或 `Exit` 中的 `Style.Collapse` 让元素沿父元素的方向展开进入、收起离开，并推动兄弟元素；`Style.Blur` 则经过一次模糊。
+- `Enter` 或 `Exit` 中的 `s.Collapse` 让元素沿父元素的方向展开进入、收起离开，并推动兄弟元素；`s.Blur` 则经过一次模糊。
 - `Transition.ExitDuration`、`ExitEase` 和 `ExitDelay` 让离场与入场分别计时；`AfterExits` 让出现的元素等到正在离开的兄弟元素消失后再出现；`Element.ChildExit` 让离开的子元素在离开时采用一个当时选定的样式，例如向导的页面朝着把它送走的那一步的方向离开。它只作用于自己有 `Exit`（以及 `Transition`）的子元素：没有的会立即消失。
 - `For` 的某行在离开期间其键又回来时，它从当前显示的位置回来。
 
@@ -225,7 +225,7 @@ ui.Button("Move").OnClick(func() { x.Set(200) })
 
 ### 绘制时的姿态和不透明度
 
-读取动画值的样式绑定每帧都会构建一个完整的 `ui.Style`，引擎随后合并、驻留并比较它，尽管变化的只是姿态或不透明度。对这两者，直接把值交给元素：`Element.Pose` 和 `Element.Opacity` 在绘制时应用它，不运行绑定、不生成样式、不重新布局。命中测试和辅助技术会在元素显示的位置找到它，局部重绘只损坏它原来所在和将要去的地方，减少动效对它的作用与对该值的作用相同：
+给属性一个读取动画值的函数，每帧都会运行一个绑定，引擎随后合并、驻留并比较样式，尽管变化的只是姿态或不透明度。对这两者，直接把值交给元素：`ui.LivePose` 和 `ui.LiveOpacity` 在绘制时应用它，不运行绑定、不生成样式、不重新布局。命中测试和辅助技术会在元素显示的位置找到它，局部重绘只损坏它原来所在和将要去的地方，减少动效对它的作用与对该值的作用相同：
 
 ```go
 x := ui.NewAnimated(0, ui.Snappy)
@@ -234,11 +234,12 @@ ui.Box().Style(card).Style(ui.LivePose(ui.AnimatedPose{X: x})).Style(ui.LiveOpac
 ui.Button("Move").OnClick(func() { x.Set(200); fade.Set(0.5) })
 ```
 
-- `Pose` 接受由动画值组成的 `ui.LivePose`（`X`、`Y`、`Scale`、`Rotate`；为 nil 的部分不移动任何东西），它们移动元素时不运行绑定。它也接受 `s.Pose`，或给出它的函数、信号或记忆值，这会运行一个只设置姿态的小绑定，用于由多个值计算出的姿态：`.Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: 90 * k.Get()} })`。
-- `Opacity` 接受动画值、数字，或 `float32` 的函数、信号或记忆值。
-- 它们叠加在样式的 `Pose` 和 `Opacity` 之上，因此样式的 `Transition`、`Enter` 或 `Exit` 仍会播放：平移和角度相加，缩放和不透明度相乘，给出的原点或透视会替换样式的。
+- `ui.LivePose` 接受由动画值组成的 `ui.AnimatedPose`（`X`、`Y`、`Scale`、`Rotate`；为 nil 的部分不移动任何东西），它们移动元素时不运行绑定。它也接受 `s.Transform`，或给出它的函数、信号或记忆值，这会运行一个只设置姿态的小绑定，用于由多个值计算出的姿态：`ui.LivePose(func() s.Transform { return s.Transform{X: x.Get(), Rotate: 90 * k.Get()} })`。
+- `ui.LiveOpacity` 接受动画值、数字，或 `float32` 的函数、信号或记忆值。
+- 每个元素各给一次，不放在状态和 `s.When` 中。
+- 它们叠加在样式的姿态和不透明度之上，因此样式的 `Transition`、`Enter` 或 `Exit` 仍会播放：平移和角度相加，缩放和不透明度相乘，给出的原点或透视会替换样式的。
 
-在 M5 上，1,000 个各自由动画值移动的方块，用这种方式每帧约需 0.22 ms，而各用一个样式绑定时约需 0.64 ms（`ui` 中的 `BenchmarkLivePose1000`、`BenchmarkAnimatedPose1000`）。
+在 M5 上，1,000 个各自由动画值移动的方块，用这种方式每帧约需 0.23 ms，而各用一个接受函数的属性时约需 0.27 ms（`ui` 中的 `BenchmarkLivePose1000`、`BenchmarkAttrPose1000`）。
 
 ### 关键帧和循环
 

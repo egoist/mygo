@@ -30,7 +30,7 @@ ui.PrimaryButton("").Label("Save").Children(func() {
 })
 ```
 
-`Style.Pose` 可以旋转图标，例如展开时转动的箭头：
+`s.Pose` 可以旋转图标，例如展开时转动的箭头：
 
 ```go
 ui.Icon(chevron).Style(s.Dynamic(func() s.Attr {

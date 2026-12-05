@@ -2,7 +2,7 @@
 
 <!-- preview transitions 230 -->
 
-`Style.Transition` animates changes to an element's resolved style —
+`ui.Animate` animates changes to an element's resolved style —
 whether driven by a reactive `Style` binding, an interaction state
 (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`), a theme change,
 or layout movement. Your view declares where things belong; the engine
@@ -119,8 +119,8 @@ ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 
 ## Coming and going (`Enter` and `Exit`)
 
-`Style.Enter` is merged over the element's style as the starting state
-when it first appears, and `Style.Exit` is merged as the target state
+`s.Enter` is merged over the element's style as the starting state
+when it first appears, and `s.Exit` is merged as the target state
 when it leaves (`ui.Show`, `ui.For`, `ui.Dynamic`, or closing an overlay
 like `Dialog` or `Popover`):
 
@@ -159,11 +159,11 @@ The layout of what leaves:
   child without an `Exit` and a `Transition` goes at once under a
   `ChildExit` as elsewhere.
 
-- `Style.Collapse` in an `Enter` or `Exit` takes the element's room away
+- `s.Collapse` in an `Enter` or `Exit` takes the element's room away
   along its parent's direction, its content clipped rather than laid out
   smaller, so it grows in and collapses out, moving its siblings; as a
   style that changes, it opens and closes a panel.
-- `Style.Blur` blurs the element and what is inside it by that many
+- `s.Blur` blurs the element and what is inside it by that many
   DIPs, for an `Enter` or `Exit` crossing through a blur. The element
   renders into a layer, which is then drawn blurred with its `Pose` and
   `Opacity`, so it comes into focus as it fades in where its pose puts

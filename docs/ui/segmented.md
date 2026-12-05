@@ -17,7 +17,7 @@ ui.TabPanels(view, listView, gridView)
 ## Full width
 
 By default each segment is as wide as its label. `FillEqually` makes the
-control as wide as its parent (`Width: s.Fill`) and shares the width
+control as wide as its parent (`s.Width(s.Fill)`) and shares the width
 equally among its segments, truncating labels that do not fit with an
 ellipsis:
 
@@ -26,8 +26,8 @@ appearance := ui.NewSignal(0)
 ui.Segmented(appearance, "Light", "Dark", "System").FillEqually().Label("Appearance")
 ```
 
-A `Style` setting `Width` after `FillEqually`, such as
-`Style(ui.Style{Width: 320})`, sets the control's width while the segments
+A `Style` setting `s.Width` after `FillEqually`, such as
+`Style(s.Width(320))`, sets the control's width while the segments
 still share it equally.
 
 ## Individual segments

@@ -37,7 +37,7 @@ ui.PrimaryButton("").Label("Save").Children(func() {
 })
 ```
 
-`Style.Pose` turns an icon, as a disclosure arrow that opens:
+A pose turns an icon, as a disclosure arrow that opens:
 
 ```go
 ui.Icon(chevron).Style(s.Dynamic(func() s.Attr {

@@ -34,7 +34,7 @@ Each row receives a `ui.ListRow` with:
 
 ## Sizing and layout
 
-A list grows to fill the room its parent leaves (`Grow: 1` by default) and
+A list grows to fill the room its parent leaves (`s.Grow(1)` by default) and
 scrolls vertically. Give it a parent that bounds its height (or set `Height`
 in `Style`), not a `ScrollView`, where it would expand to all its rows up to
 4,096.
@@ -51,7 +51,7 @@ in `Style`), not a `ScrollView`, where it would expand to all its rows up to
   rows in a page that scrolls as a whole, as the blocks of a rich text editor
   as tall as its text. Out of view such a row keeps the height it had when
   last built (or that of those built).
-- `RowStyle(st)` merges a `ui.Style` over the list's default row style. Set it
+- `RowStyle(attrs...)` merges attributes over the list's default row style. Set it
   before the list shows; chosen rows merge the selection style over it.
 
 To show an empty state when there are no items, switch with `ui.Show`:
@@ -214,7 +214,7 @@ ui.List(tasks, Task.Key, taskRow).
 signal or function of one), as the columns of a table ask: where they are
 wider than the list, it scrolls sideways too (the wheel sideways, or with
 Shift), and where they are not, they grow to its width. A header above the
-rows goes with them through `ScrollWith(el)`: give it `Overflow: s.Clip`,
+rows goes with them through `ScrollWith(el)`: give it `s.Overflow(s.Clip)`,
 so that what scrolls out of it does not show. `ScrollX()` says how far the
 rows scrolled. `ui.Table` does this for its columns.
 

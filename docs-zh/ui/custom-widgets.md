@@ -1,6 +1,6 @@
 # 自定义控件
 
-在 MyGo 中，自定义控件就是一个普通的 Go 函数：它创建保留的元素，用信号保存自己的状态，用 `ui.Style` 和 `style` 包（导入为 `s`）设置样式，并通过回调处理输入。它在挂载时运行一次，因此不需要 `Local` 存储，也不用费心安排元素的键。
+在 MyGo 中，自定义控件就是一个普通的 Go 函数：它创建保留的元素，用信号保存自己的状态，用 `style` 包（导入为 `s`）的属性设置样式，并通过回调处理输入。它在挂载时运行一次，因此不需要 `Local` 存储，也不用费心安排元素的键。
 
 ```go
 var spoilerBase = s.Of(
@@ -131,7 +131,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
-以自己的外观（如边框）代替焦点环来表示键盘焦点的控件，关闭焦点环，并在样式中给出 `FocusVisible` 样式：`.FocusRing(false).Style(ui.Style{FocusVisible: &ui.Style{BorderColor: s.Palette.Focus}})`。
+以自己的外观（如边框）代替焦点环来表示键盘焦点的控件，关闭焦点环，并在样式中给出 `FocusVisible` 样式：`.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`。
 
 禁用的元素会淡化到其样式中 `Disabled` 的不透明度；`DimDisabled(false)` 让它保持不透明，供以自己的外观表示禁用的控件使用。
 

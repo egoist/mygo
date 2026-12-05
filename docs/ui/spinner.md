@@ -17,7 +17,7 @@ ui.Show(loading, func() {
 })
 ```
 
-`Style` sizes it, as `Width: 32, Height: 32` in an empty view, and colors
+`Style` sizes it, as `s.Width(32), s.Height(32)` in an empty view, and colors
 it with `TextColor`. It goes on turning when the desktop asks for less
 motion, as the system's spinners do: it shows that something is going on.
 

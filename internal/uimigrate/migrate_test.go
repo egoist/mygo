@@ -79,7 +79,7 @@ func TestFeatures(t *testing.T) {
 		`style.Padding(24, 16, 16, 16)`,
 		`style.Background(style.Palette.Surface)`,
 		`ui.Textf("%d clicks", a.count).Style(style.TextColor(style.Palette.TextMuted))`,
-		`ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Opacity(0.5))`,
+		`ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Radius(0), style.Opacity(0.5))`,
 		`style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)})`,
 		`.PassThrough(true)`,
 		`panel.OnPressOutside(func() {`,
@@ -99,7 +99,6 @@ func TestFeatures(t *testing.T) {
 	}
 	notes := strings.Join(got.Notes, "\n")
 	for _, want := range []string{
-		".Radius(0) was left out",
 		"this handler changes a.count",
 		"Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is",
 		"ui.TextInput takes a signal in 1.0, not a pointer: keep a.draft",

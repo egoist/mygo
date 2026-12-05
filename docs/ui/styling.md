@@ -1,8 +1,9 @@
 # Styling and themes
 
-Every element's visual appearance and layout live in one value, `ui.Style`,
-set with `Element.Style`. The values of its fields live in package `style`
-(imported as `s`):
+An element's look and layout are **style attributes**, given to
+`Element.Style`. Package `style` (imported as `s`) has an attribute for
+each property, `s.Width`, `s.Padding`, `s.Background`, …, and `s.Of`
+makes a bundle of them, a value to name and share:
 
 ```go
 import (
@@ -10,24 +11,37 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var card = ui.Style{
-	Padding:     s.Pad(18),
-	Gap:         12,
-	Radius:      10,
-	Background:  s.Palette.Background,
-	BorderWidth: 1,
-	BorderColor: s.Palette.Border,
-	Shadow:      s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)},
-}
+var card = s.Of(
+	s.Padding(18),
+	s.Gap(12),
+	s.Radius(10),
+	s.Background(s.Palette.Background),
+	s.BorderWidth(1),
+	s.BorderColor(s.Palette.Border),
+	s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}),
+)
 
 ui.Column().Style(card).Children(func() {
 	// ...
 })
 ```
 
-The zero value of every field in `ui.Style` means **not set**, so a style
-literal names only what it sets. Merge styles with `Style.With(override)`
-or `ui.Styles(a, b, c)`:
+- **Later attributes win.** `s.Of(card, s.Radius(4))` is a card with
+  square-ish corners, and a bundle inside a list is its attributes in
+  its place: `.Style(s.Width(10), card, s.Width(20))` is 20 wide.
+- **Zero means zero.** An attribute sets its property, to zero too:
+  `s.Padding(0)` takes away a button's padding, `s.Italic(false)` keeps
+  a text upright inside italics, and `s.Width(0)` is zero wide. A
+  property no attribute sets is the widget's, or the layout's.
+- **Untyped constants convert.** `s.Width(240)`, `s.Width(s.Fill)`,
+  `s.Width(s.Percent(50))` and `s.Width(s.Auto)` are all lengths; a
+  number variable of type `float32`, `float64` or `int` converts too.
+- **Constants cost nothing.** An attribute of a constant allocates
+  nothing, and `s.Of` decodes its attributes once: mounting an element
+  given a bundle costs about 60 ns on an M5, the same for each of a
+  thousand rows sharing it (`BenchmarkStyleMountShared`).
+
+A bundle merges over another as a list does:
 
 ```go
 var activeCard = s.Of(card, s.BorderColor(s.Palette.Accent))
@@ -41,19 +55,33 @@ can add to it:
 card("Sales", body).Style(s.Width(340)) // still a card, 340 wide
 ```
 
-A dynamic style (below) is a layer of its own: as it changes, it stays
-over the calls before it and under the ones after it.
+An attribute that changes (below) is a layer of its own: as it changes,
+it stays over the attributes before it and under the ones after it.
 
-Each window interns distinct `ui.Style` values, so thousands of elements
-using the same style share one copy.
+Each window interns distinct styles, so thousands of elements using the
+same style share one copy.
 
-## Dynamic styles
+## Attributes that change
 
-`Element.Style` accepts a `ui.Style`, or a `func() ui.Style`,
-`*ui.Signal[ui.Style]` or `*ui.Memo[ui.Style]`. When a dynamic style
-changes, the engine diffs it field by field and marks only what changed:
-a color change only repaints, a width change lays out, and a font size
-change reshapes text.
+Every attribute takes a value, or a function, `*ui.Signal` or `*ui.Memo`
+giving one. The element follows it with **one binding**, which writes
+that property alone as what it reads changes:
+
+```go
+ui.Box().Style(s.Width(func() s.Length { return s.Px(w.Get()) }), s.Background(tint))
+```
+
+`s.When(cond, attrs...)` switches a bundle on while `cond` is true (a
+bool, or a function, signal or memo of one), with one binding of the
+condition; the bundle is decoded once:
+
+```go
+ui.Text(t.Title).Style(title, s.When(t.Done, struck))
+```
+
+`s.Dynamic` gives attributes from Go that runs again, for a style
+easier said as code; it decodes what it returns each time, so prefer
+attributes given functions, and `s.When` over bundles made once:
 
 ```go
 ui.Box().Style(s.Dynamic(func() s.Attr {
@@ -64,56 +92,72 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 }))
 ```
 
+When a style changes, the engine compares it with the old one property
+by property and does only what changed needs: a color repaints, a width
+lays out, a font size reshapes the text (see [What a style change
+costs](performance.md#what-a-style-change-costs)).
+
+An animated value (`ui.NewAnimated`) moves a pose or an opacity at paint
+time, with no binding at all: `ui.LivePose(ui.AnimatedPose{X: x})` and
+`ui.LiveOpacity(fade)` (see [Motion](motion.md)).
+
+The attributes of states, `s.Enter`, `s.Exit` and `s.When` are constants:
+a state inside a state, or an attribute that changes inside one,
+panics, and `mygo vet` reports it.
+
 ## Box and text properties
 
-- **Background and border:** `Background`, `BorderWidth`, `BorderColor`,
-  `Radius` (drawn with continuous curves on macOS, circular arcs
-  elsewhere), or `Corners: s.Round(tl, tr, br, bl)` for corners of their
-  own. Borders sit inside the element's size (`border-box`).
-- **Borders of their own width on each side:** `Borders: s.Pad(0, 0, 1, 0)`
-  (a line below a header) over `BorderWidth`, as CSS's `border-width`
-  with four values; a side of width 0 draws nothing.
-  `BorderStyle: s.Dashed` draws dashes about three times as long as the
-  side is wide, with a dash at both ends; `s.Solid` is the default.
-- **Gradients:** `Gradient` paints a `*ui.LinearGradient`,
+- **Background and border:** `s.Background`, `s.BorderWidth`,
+  `s.BorderColor`, `s.Radius` (drawn with continuous curves on macOS,
+  circular arcs elsewhere), or `s.Radius(tl, tr, br, bl)` for corners of
+  their own. Borders sit inside the element's size (`border-box`).
+- **Borders of their own width on each side:** `s.BorderWidth(0, 0, 1, 0)`
+  (a line below a header), as CSS's `border-width` with four values; a
+  side of width 0 draws nothing. `s.BorderStyle(s.Dashed)` draws dashes
+  about three times as long as the side is wide, with a dash at both
+  ends; `s.Solid` is the default.
+- **Gradients:** `ui.GradientFill` paints a `*ui.LinearGradient`,
   `*ui.RadialGradient`, `*ui.ConicGradient` or `*ui.Stripes` in place of
-  the background (stripes over it), and `BorderGradient` the border (see
-  [Gradients, shadows and corners](#gradients-shadows-and-corners)).
-- **Shadow:** `Shadow: s.Shadow{X, Y, Blur, Spread, Color, Inset}`, and
-  more in `Shadows: &s.Shadows{…}`, painted after it.
-- **Clip:** `ClipInset: s.Inset{Top, Right, Bottom, Left, Percent, Radius}`
+  the background (stripes over it), and `ui.BorderGradient` the border
+  (see [Gradients, shadows and corners](#gradients-shadows-and-corners)).
+- **Shadow:** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`,
+  each painted over those before it.
+- **Clip:** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})`
   clips the element and its children to its box inset, as CSS's
   `clip-path: inset()`; what it hides takes no clicks.
-- **Opacity:** `Opacity: s.Frac(0.5)` (`0` to `1`; unset is opaque)
-  fades the element and what is inside it as one, as CSS's opacity:
-  children overlapping one another or the element's background show as
-  one image at that opacity, not each through the others.
-- **Pose:** `Pose: s.Pose{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY}`
-  moves, scales and turns the element at paint time without affecting
-  layout (see [Motion](motion.md#poses)).
-- **Cursor:** `Cursor` takes any `s.Cursor...` value (`s.CursorPointer`,
+- **Opacity:** `s.Opacity(0.5)` (`0` to `1`; unset is opaque) fades the
+  element and what is inside it as one, as CSS's opacity: children
+  overlapping one another or the element's background show as one image
+  at that opacity, not each through the others.
+- **Pose:** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`,
+  or a part of it (`s.X`, `s.Y`, `s.Translate`, `s.Scale`, `s.Rotate`,
+  `s.Origin`, …), moves, scales and turns the element at paint time
+  without affecting layout (see [Motion](motion.md#poses)).
+- **Cursor:** `s.Cursor` takes any `s.Cursor...` value (`s.CursorPointer`,
   `s.CursorText`, `s.CursorGrab`, `s.CursorGrabbing`, `s.CursorMove`,
   `s.CursorResizeEW`, `s.CursorResizeNS`, `s.CursorResizeColumn`,
   `s.CursorResizeRow`, `s.CursorNotAllowed`, `s.CursorCrosshair`,
   `s.CursorNone`, `s.CursorProgress`, `s.CursorWait`, `s.CursorHelp`,
   `s.CursorCell`, `s.CursorZoomIn`, `s.CursorZoomOut`, `s.CursorAllScroll`,
   `s.CursorNoDrop`, …).
-- **Text (inherited by descendants):** `Font`, `FontSize`, `FontWeight`
-  (`s.Thin` 100, `s.Light` 300, `s.Regular` 400, `s.Medium` 500,
-  `s.Semibold` 600, `s.Bold` 700, `s.Black` 900), `Italic`, `TextColor`,
-  `LineHeight` (multiple of `FontSize`), `LetterSpacing`, `TextAlign`
-  (`s.Start`, `s.Center`, `s.End`), `NoWrap`, `Underline`, `Strikethrough`.
-  `MaxLines` clamps a single text element with `"…"` and is not inherited.
+- **Text (inherited by descendants):** `s.Font`, `s.FontSize`,
+  `s.FontWeight` (`s.Thin` 100, `s.Light` 300, `s.Regular` 400,
+  `s.Medium` 500, `s.Semibold` 600, `s.Bold` 700, `s.Black` 900),
+  `s.Italic`, `s.TextColor`, `s.LineHeight` (multiple of `FontSize`),
+  `s.LetterSpacing`, `s.TextAlign` (`s.Start`, `s.Center`, `s.End`),
+  `s.NoWrap`, `s.Underline`, `s.Strikethrough`. The nearest element that
+  sets one gives it, `false` and `0` too. `s.MaxLines` clamps a single
+  text element with `"…"` and is not inherited.
 
-Layout properties (`Width`, `Height`, `Padding`, `Gap`, `Align`,
-`Justify`, `Overflow`, `Position`, …) are documented in
+Layout attributes (`s.Width`, `s.Height`, `s.Padding`, `s.Gap`,
+`s.Align`, `s.Justify`, `s.Overflow`, `s.Position`, …) are documented in
 [Layout](layout.md).
 
 ## Gradients, shadows and corners
 
 A gradient is a value of its own, held by pointer: make it once, as a
-package variable, as the styles of states are. `ui.Style` stays a value
-that compares, so that a style that does not change costs nothing.
+package variable, so that a style that does not change compares as the
+same and costs nothing.
 
 ```go
 var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
@@ -139,7 +183,7 @@ var card = s.Of(
   `Oklab: true` mixes their colors in Oklab, as CSS's `in oklab`.
 - `ui.Stripes{Color, Width, Gap, Angle}` paints stripes over the
   background, as a progress bar's.
-- `BorderGradient` paints the border with a gradient, over the
+- `ui.BorderGradient` paints the border with a gradient, over the
   background, which keeps its own.
 - Outer shadows paint under the background, inner ones (`Inset: true`)
   over it, inside the border, each over those before it.
@@ -174,10 +218,11 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 
 ## Interactive states
 
-Interactive states are fields on `ui.Style` merged over the base style
-while they apply: `FocusWithin`, `Hover`, `Pressed`, `Focused`,
-`FocusVisible`, `Disabled`, `Checked`, `Invalid`, each over those before
-it. They require no bindings or event handlers:
+Interactive states are attributes holding attributes, merged over the
+element's style while they apply: `s.FocusWithin`, `s.Hover`,
+`s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`,
+`s.Invalid`, each over those before it. They require no bindings or
+event handlers:
 
 ```go
 var pill = s.Of(
@@ -210,7 +255,7 @@ field's frame lit while its input is typed in.
 
 To style an element by the state of an element around it, make the
 outer element a group with `Element.Group()`, and give the inner one
-`GroupHover`, `GroupPressed` or `GroupFocusWithin`, as Tailwind's
+`s.GroupHover`, `s.GroupPressed` or `s.GroupFocusWithin`, as Tailwind's
 `group` and `group-hover:`. A row's actions that show while the row is
 hovered, or while the keyboard is inside it:
 
@@ -269,18 +314,31 @@ Built-in widgets set their own base style underneath yours, so
 writing a reusable component of your own, set its defaults with
 `Element.BaseStyle` so callers can override them with `Element.Style`.
 
-The styles of states merge field by field too, yours over the widget's,
-as the base fields do. A `ui.Link` is underlined on hover; giving it a
+The styles of states merge property by property too, yours over the
+widget's, as the rest does. A `ui.Link` is underlined on hover; giving it a
 hover color keeps the underline:
 
 ```go
 ui.Link("Docs", url).Style(s.Hover(s.TextColor(s.Palette.Text)))
 ```
 
-An empty state style takes the widget's away: `Hover: &ui.Style{}` gives
-a link no hover look, and `Enter: &ui.Style{}, Exit: &ui.Style{}` keeps a
-menu from moving as it opens and closes. `Enter` and `Exit` merge as the
-states do.
+An empty state takes the widget's away: `s.Hover()` gives a link no
+hover look, and `s.Enter(), s.Exit()` keeps a menu from moving as it
+opens and closes. `s.Enter` and `s.Exit` merge as the states do.
+
+### Conditions
+
+`s.When(cond, attrs...)` is a state of the app's own: its attributes
+apply while `cond` is true, and may hold states.
+
+```go
+var (
+	selected = s.Of(s.Background(s.Palette.Selection), s.Hover(s.Background(s.Palette.Selection)))
+	row      = s.Of(s.Padding(4, 8), s.Hover(s.Background(s.Palette.SurfaceHover)))
+)
+
+ui.Row().Style(row, s.When(func() bool { return picked.Get() == id }, selected))
+```
 
 ## Colors
 
@@ -330,7 +388,7 @@ each side the same way. A `s.Palette` token has no color of its own to
 mix: resolve it first.
 
 Both `s.Palette` tokens and `s.LightDark` pairs resolve automatically in
-`ui.Style` and `ui.Painter`. When custom code needs concrete RGBA values,
+attributes and in `ui.Painter`. When custom code needs concrete RGBA values,
 call `theme.Resolve(c)`:
 
 ```go
@@ -380,7 +438,8 @@ c.SetTheme(&t)
   `Spacing` spaces them out. The built-in widgets follow the window's
   theme's `Spacing` too: their paddings, gaps and sizes, made for 4,
   scale with it (3 compact, 5 roomy), as do the base styles of your own
-  components (`Element.BaseStyle`). What `Style` sets stays as it is.
+  components (`Element.BaseStyle`). What `Element.Style` sets stays as it
+is.
 
 ```go
 t := ui.Current().Theme()

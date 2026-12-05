@@ -42,7 +42,8 @@ func benchAnimated(b *testing.B, view func()) {
 	}
 }
 
-// poseBox is a box moved by x through a Style binding.
+// poseBox is a box moved by x through s.Dynamic, a binding giving
+// attributes anew.
 func poseBox(x *Animated) {
 	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).
 		Style(style.Dynamic(func() style.Attr { return style.X(100 * x.Get()) }))
@@ -129,4 +130,16 @@ func BenchmarkLivePoseShared1000(b *testing.B) {
 
 func BenchmarkFuncPose1000(b *testing.B) {
 	benchAnimated(b, func() { grid(1000, func(int) { funcPoseBox(loopForever()) }) })
+}
+
+// attrPoseBox is a box moved by an attribute given a function reading x:
+// one binding a frame, which writes its one property into a layer of the
+// box's style.
+func attrPoseBox(x *Animated) {
+	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent),
+		style.X(func() float32 { return 100 * x.Get() }))
+}
+
+func BenchmarkAttrPose1000(b *testing.B) {
+	benchAnimated(b, func() { grid(1000, func(int) { attrPoseBox(loopForever()) }) })
 }

@@ -2,7 +2,7 @@
 
 <!-- preview transforms 200 -->
 
-`Style.Pose`（`s.Pose`）在布局之后，于元素绘制的位置平移、缩放和旋转元素及其内部的一切：周围的元素留在布局放置的位置，指针输入跟随元素显示的位置，嵌套的姿态也一样。
+姿态（`s.Pose`，或它的各部分 `s.X`、`s.Scale`、`s.Rotate` 等）在布局之后，于元素绘制的位置平移、缩放和旋转元素及其内部的一切：周围的元素留在布局放置的位置，指针输入跟随元素显示的位置，嵌套的姿态也一样。
 
 ```go
 var card = s.Of(
@@ -21,10 +21,10 @@ ui.Column().Style(card).Children(func() {
 
 ## 姿态
 
-`s.Pose` 有以下字段：
+`s.Pose` 接受一个 `s.Transform`，它的每个字段也各有一个属性（`s.X`、`s.RotateY`、`s.Perspective` 等）：
 
 ```go
-type Pose struct {
+type Transform struct {
 	X, Y               float32
 	XPercent, YPercent float32
 	Scale              float32
@@ -63,13 +63,13 @@ var back = s.Of(s.Pose(s.Transform{RotateY: 180, Perspective: 800}), s.BackfaceH
 	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
 ```
 
-元素的姿态让背面朝向观看者时，`Style.BackfaceHidden` 会隐藏它，并让它不接收指针：翻转卡片的两个面，背面比正面多转 180 度，每次只显示一面。
+元素的姿态让背面朝向观看者时，`s.BackfaceHidden` 会隐藏它，并让它不接收指针：翻转卡片的两个面，背面比正面多转 180 度，每次只显示一面。
 
-用 `Style.With` 合并样式时，零值 `s.Pose{}` 表示“未设置”，因此要从基础样式中明确清除姿态，使用 `s.Pose{Scale: 1}`。
+后面的属性优先，因此 `s.Pose(s.Transform{})` 会清除基础样式设置的姿态。
 
 ## 姿态动画
 
-由于 `Pose` 是 `ui.Style` 的字段，状态样式（`Hover`、`Pressed`、`Focused`）、响应式的 `Style(func() ui.Style { ... })` 绑定以及 `Enter`/`Exit` 样式，都能借助 `ui.Transition` 平滑地播放动画（见[过渡](transitions.md)）：
+由于姿态是样式的一部分，状态（`s.Hover`、`s.Pressed`、`s.Focused`）、接受函数的属性（`s.X(func() float32 { ... })`）以及 `s.Enter`/`s.Exit`，都能借助 `ui.Transition` 平滑地播放动画（见[过渡](transitions.md)）：
 
 ```go
 var tile = s.Of(

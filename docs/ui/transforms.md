@@ -2,7 +2,7 @@
 
 <!-- preview transforms 200 -->
 
-`Style.Pose` (`s.Pose`) moves, scales and rotates an element and
+A pose (`s.Pose`, or its parts `s.X`, `s.Scale`, `s.Rotate`, …) moves, scales and rotates an element and
 everything inside it where it paints, after layout: the elements around
 it stay where the layout put them, and pointer input follows where the
 element shows, including through nested poses.
@@ -24,10 +24,11 @@ ui.Column().Style(card).Children(func() {
 
 ## Pose
 
-`s.Pose` has these fields:
+`s.Pose` takes an `s.Transform`, whose fields each have an attribute of
+their own (`s.X`, `s.RotateY`, `s.Perspective`, …):
 
 ```go
-type Pose struct {
+type Transform struct {
 	X, Y               float32
 	XPercent, YPercent float32
 	Scale              float32
@@ -74,21 +75,19 @@ var back = s.Of(s.Pose(s.Transform{RotateY: 180, Perspective: 800}), s.BackfaceH
 	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
 ```
 
-`Style.BackfaceHidden` hides an element, and takes it from the pointer,
+`s.BackfaceHidden` hides an element, and takes it from the pointer,
 while its pose turns its back to the viewer: the two faces of a card
 turning over, the back turned 180 degrees more than the front, show one
 at a time.
 
-Because the zero `s.Pose{}` means "not set" when merging styles with
-`Style.With`, use `s.Pose{Scale: 1}` to explicitly clear a pose from a
-base style.
+A later attribute wins, so `s.Pose(s.Transform{})` clears a pose a base
+style set.
 
 ## Animating poses
 
-Because `Pose` is a field of `ui.Style`, state styles (`Hover`,
-`Pressed`, `Focused`), reactive `Style(func() ui.Style { ... })`
-bindings, and `Enter`/`Exit` styles all animate smoothly with a
-`ui.Transition` (see [Transitions](transitions.md)):
+Because a pose is part of the style, states (`s.Hover`, `s.Pressed`,
+`s.Focused`), attributes given functions (`s.X(func() float32 { ... })`) and
+`s.Enter`/`s.Exit` all animate smoothly with a `ui.Transition` (see [Transitions](transitions.md)):
 
 ```go
 var tile = s.Of(

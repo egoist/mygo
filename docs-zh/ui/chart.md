@@ -25,10 +25,10 @@ chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Gap: 6}, func(area ui.Elem
 	})
 	for i, v := range sales {
 		chart.Rect(x.Band(i), y.Span(0, v)).
-			Style(ui.Style{Radius: 4, Background: s.Palette.Accent}).
+			Style(s.Radius(4), s.Background(s.Palette.Accent)).
 			Tooltip(fmt.Sprintf("%s: %.0f", months[i], v))
 	}
-}).Label("Sales by month").Style(ui.Style{Height: 200})
+}).Label("Sales by month").Style(s.Height(200))
 ```
 
 绘图区上的位置是它的比例，从 `0` 到 `1`：x 方向从左边缘算起，y 方向从底部向上，与数值增长的方向一致。标度把数据转换为比例；标记按绘图区的百分比定位自己，因此绘图区改变大小时它们会随之调整，无需重新创建；`Draw` 函数会收到绘图区的盒子，`chart.X(r, f)` 和 `chart.Y(r, f)` 把比例换算成其中的点。
@@ -62,7 +62,7 @@ bar := changes.Span(0, -100)        // a signed bar around that baseline
 
 ## 绘图区及其坐标轴
 
-`chart.Plot` 布置绘图区，`chart.Axes` 为哪一侧提供刻度，哪一侧就有坐标轴：`Left` 和 `Right` 沿高度排列，`Top` 和 `Bottom` 沿宽度排列。图表是一个三列三行的[网格](grid.md)，绘图区在中间的单元格，坐标轴在它周围，各自与标签一样宽（或一样高）：标签参与布局，因此坐标轴占用所需的空间，剩余空间归绘图区：给图表一个高度（或 `Height: s.Fill` / `Grow: 1`），并设置 `Axes.Gap`，在标签与绘图区之间留出空间。`Axes.Label` 创建每个标签，并让它以对应的刻度为中心；默认是普通的单行文本。自定义的标签请用 `NoWrap` 保持在一行：
+`chart.Plot` 布置绘图区，`chart.Axes` 为哪一侧提供刻度，哪一侧就有坐标轴：`Left` 和 `Right` 沿高度排列，`Top` 和 `Bottom` 沿宽度排列。图表是一个三列三行的[网格](grid.md)，绘图区在中间的单元格，坐标轴在它周围，各自与标签一样宽（或一样高）：标签参与布局，因此坐标轴占用所需的空间，剩余空间归绘图区：给图表一个高度（或 `s.Height(s.Fill)` / `s.Grow(1)`），并设置 `Axes.Gap`，在标签与绘图区之间留出空间。`Axes.Label` 创建每个标签，并让它以对应的刻度为中心；默认是普通的单行文本。自定义的标签请用 `NoWrap` 保持在一行：
 
 ```go
 label := func(side chart.Side, tick chart.Tick) {
@@ -79,7 +79,7 @@ chart.Plot(chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(), Label: label, Gap: 6}
 标记是绘图区中的元素，按绘图区的百分比定位：像任何元素一样设置样式、为辅助技术命名、添加工具提示，并处理它们的点击。
 
 - `chart.Rect(x, y)` 覆盖 x 方向上的一段和 y 方向上的一段：柱子、范围带，或热图的单元格。
-- `chart.RectStyle(x, y)` 返回 `Rect` 用于定位的 `ui.Style`，以便把标记的位置和大小绑定到信号，并用 [`Transition`](transitions.md) 为它们添加动画。
+- `chart.RectStyle(x, y)` 返回 `Rect` 用于定位的属性，以便把标记的位置和大小绑定到信号，并用 [`Transition`](transitions.md) 为它们添加动画。
 - `chart.Point(x, y, w, h)` 宽 `w`、高 `h` DIP，以一个点为中心：散点图的点，或选择所在的点。
 - `chart.RuleX(x, width)` 是横跨绘图区的竖线，`chart.RuleY(y, height)` 是横线：阈值或平均值。
 - `chart.Anchor(x, y, h, v, build)` 把 `build` 添加的内容放在一个点上，尺寸不限：`s.Center` 让它以该点为中心，`s.Start` 把它的左边缘（`h`）或上边缘（`v`）放在那里，`s.End` 则放右边缘或下边缘，因此 `s.Center, s.End` 会把标签显示在柱子上方。

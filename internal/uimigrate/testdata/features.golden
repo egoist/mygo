@@ -44,8 +44,7 @@ func (a *app) view() {
 	})
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24, 16, 16, 16), style.Gap(8), style.Background(style.Palette.Surface)).Children(func() {
 		ui.Textf("%d clicks", a.count).Style(style.TextColor(style.Palette.TextMuted))
-		// TODO(mygo 1.0): .Radius(0) was left out, and the element's own Radius stays: s.Radius(0) in its Style sets it to 0
-		ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Opacity(0.5))
+		ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Radius(0), style.Opacity(0.5))
 		ui.Box().Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}), style.BorderWidth(1), style.BorderColor(red), style.Align(style.Center), style.Justify(style.Center)).PassThrough(true)
 		ui.Text("one line").Style(style.MaxLines(1), style.AlignSelf(style.End), style.Cursor(style.CursorPointer))
 		ui.Button("+").Style(style.Width(44)).OnClick(func() {

@@ -77,8 +77,7 @@ Enter too: give it `OnSubmit` as well, for Enter in a form's field.
 ## Style
 
 The button returns its element, whose `Style` merges over the button's
-own look: `ui.Button("Save").Style(ui.Style{Padding: s.Pad(10, 20),
-Radius: 999})`. Its states are styles too, merged over it while they
+own look: `ui.Button("Save").Style(s.Padding(10, 20), s.Radius(999))`. Its states are styles too, merged over it while they
 apply:
 
 ```go

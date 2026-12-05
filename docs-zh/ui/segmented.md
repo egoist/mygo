@@ -12,14 +12,14 @@ ui.TabPanels(view, listView, gridView)
 
 ## 全宽
 
-默认情况下，每个分段都和它的标签一样宽。`FillEqually` 让控件与父元素一样宽（`Width: s.Fill`），并在分段之间平分宽度，放不下的标签以省略号截断：
+默认情况下，每个分段都和它的标签一样宽。`FillEqually` 让控件与父元素一样宽（`s.Width(s.Fill)`），并在分段之间平分宽度，放不下的标签以省略号截断：
 
 ```go
 appearance := ui.NewSignal(0)
 ui.Segmented(appearance, "Light", "Dark", "System").FillEqually().Label("Appearance")
 ```
 
-在 `FillEqually` 之后用 `Style` 设置 `Width`，如 `Style(ui.Style{Width: 320})`，会设置整个控件的宽度，各分段仍平分该宽度。
+在 `FillEqually` 之后用 `Style` 设置 `s.Width`，如 `Style(s.Width(320))`，会设置整个控件的宽度，各分段仍平分该宽度。
 
 ## 单个分段
 

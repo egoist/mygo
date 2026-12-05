@@ -2,7 +2,7 @@
 
 <!-- preview grid 260 -->
 
-An element whose `ui.Style` sets `Columns` (or `Rows`) lays its children
+An element whose style sets `s.Columns` (or `s.Rows`) lays its children
 out in a grid, as CSS grid does: they fill its cells row by row, and it adds
 rows as they need them. `s.Repeat(3, s.Fr(1))` makes three columns of equal
 width; `s.Tracks` sets them one by one, as `s.Fixed(220)` DIPs, `s.Fr(1)`,
@@ -67,12 +67,12 @@ or `Fixed`, takes none of it.
 track to the last, and `ColumnStart` and `RowStart` put it in a given
 column and row, counting from 1. `Rows` sets the first rows, which `Fr`
 makes share the grid's height; the rows the grid adds fit their content.
-Children with `Position: s.Absolute` are placed from the grid's edges, as
+Children with `s.Position(s.Absolute)` are placed from the grid's edges, as
 in any element.
 
 ## Sizing children
 
-A child's percentages, as `Width: s.Fill` and `s.Percent(50)`, are of its
+A child's percentages, as `s.Width(s.Fill)` and `s.Percent(50)`, are of its
 cell, the tracks it spans, not of the grid, as in CSS. A
 `s.FitContent()` track sizes to such a child's content as if it had no
 size set, and the child then takes its share of the track.
@@ -106,7 +106,7 @@ ui.Box().Style(s.Columns(s.Repeat(2, s.FitContent())), s.Align(s.Baseline), s.Ga
 A grid whose `Height` is not set is as high as its rows, which fit their
 content, and `Fr` rows as their content asks. Measured in a row or a
 column, a grid takes the width it is given when it has `Fr` columns, as a
-child of `Width: s.Fill` does, and its columns' width when they all fit
+child of `s.Width(s.Fill)` does, and its columns' width when they all fit
 their content or are `Fixed`.
 
 A change in a grid lays out what it must: the grid and the child that

@@ -39,7 +39,7 @@ ui.Box().Style(boxStyle).
 
 - `ui.TextInputSelectionSetter`（`SetTextSelection(ui.TextInputRange)`）：让屏幕键盘移动选择。
 - `ui.TextInputOptions`（`NoInputMethod() bool`、`ReadOnly() bool`）：禁用输入法组合输入（如模式编辑器的普通模式中），或把字段标记为只读。
-- `PointerCursor(x, y float32) s.Cursor`：根据指针相对于元素的位置返回光标形状（`0` 回退到元素的 `Style.Cursor`）。
+- `PointerCursor(x, y float32) s.Cursor`：根据指针相对于元素的位置返回光标形状（`0` 回退到元素的 `s.Cursor`）。
 - `Command(name string, run bool) bool`：获得焦点时处理“编辑”和“格式”菜单命令（`"copy"`、`"cut"`、`"paste"`、`"selectAll"`、`"delete"` 等）；返回命令是否可用，`run` 为 true 时执行它。
 
 键盘导航、指针选择、剪贴板策略和渲染由元素的 `OnKey`、`OnPointer`、`OnScroll` 和 `Draw` 处理器负责。要把文本和选择暴露给辅助技术，附加 `Element.Access`（逐行节点再加上 `Element.AccessChildren`）。

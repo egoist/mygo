@@ -21,26 +21,27 @@ ui.Text(func() string {
 
 ## Style
 
-Text properties live on `ui.Style` and are inherited by every text inside
-an element (except `MaxLines`, which applies to the text element itself):
+Text properties are style attributes, inherited by every text inside
+an element (except `MaxLines`, which applies to the text element itself);
+the nearest element that sets one gives it, `false` and `0` too:
 
-- `Font`: family name or comma-separated fallback list (e.g.
+- `s.Font`: family name or comma-separated fallback list (e.g.
   `"monospace"`, `"Inter, Noto Sans JP"`). Empty inherits, falling back
   to the theme's `Font` and then the system interface font.
-- `FontSize`: size in DIPs.
-- `FontWeight`: `s.Thin` (100), `s.Light` (300), `s.Regular` (400),
+- `s.FontSize`: size in DIPs.
+- `s.FontWeight`: `s.Thin` (100), `s.Light` (300), `s.Regular` (400),
   `s.Medium` (500), `s.Semibold` (600), `s.Bold` (700), `s.Black` (900).
-- `Italic`: italic face.
-- `TextColor`: a `style.Color` (`s.Palette.Text`, `s.Palette.TextMuted`,
+- `s.Italic`: italic face.
+- `s.TextColor`: a `style.Color` (`s.Palette.Text`, `s.Palette.TextMuted`,
   `s.LightDark`, `s.Hex`, etc.).
-- `LineHeight`: line height as a multiple of `FontSize` (0 keeps the
+- `s.LineHeight`: line height as a multiple of `FontSize` (0 keeps the
   font's default).
-- `LetterSpacing`: extra spacing between characters in DIPs.
-- `TextAlign`: `s.Start`, `s.Center` or `s.End`.
-- `Underline` and `Strikethrough`: text decorations, also usable in state
-  styles such as `Hover: &ui.Style{Underline: true}`.
-- `MaxLines`: limits wrapping to that many lines, truncating with `…`.
-- `NoWrap`: keeps text on a single line per paragraph, breaking only at
+- `s.LetterSpacing`: extra spacing between characters in DIPs.
+- `s.TextAlign`: `s.Start`, `s.Center` or `s.End`.
+- `s.Underline` and `s.Strikethrough`: text decorations, also usable in
+  states such as `s.Hover(s.Underline(true))`.
+- `s.MaxLines`: limits wrapping to that many lines, truncating with `…`.
+- `s.NoWrap`: keeps text on a single line per paragraph, breaking only at
   newlines.
 - `FixedLineHeight`: the height of a line in DIPs, whatever the font
   size, over `LineHeight`: rows of text that line up with a grid. A line
@@ -200,7 +201,7 @@ A `Text` alone has no elements inside it: `Children` on it panics.
 
 A run with `OnClick`, as a `ui.Link` or `ui.Text(…).OnClick(fn)`, is a
 link. It defaults to `s.Palette.Accent` and underlines on hover unless
-its `Style` says otherwise (`Style.Hover` included). Tab and Shift+Tab
+its `Style` says otherwise (`s.Hover` included). Tab and Shift+Tab
 stop at each link in turn, with the focus ring around its words on each
 line they take, and Enter or Space activates it; assistive technology
 reads each link as a link inside the text, a `ui.Link`'s URL as its
@@ -333,7 +334,7 @@ elements: a `Box` around a `Text` makes one box that does not break.
 Text is laid out and drawn by the system's text engine (Core Text on
 macOS, DirectWrite on Windows, Pango on Linux) in the system interface
 font, falling back to system fonts for other scripts and emoji.
-`Font: "monospace"` selects the system's monospaced font, and
+`s.Font("monospace")` selects the system's monospaced font, and
 `ui.RegisterFont` registers embedded TrueType or OpenType fonts:
 
 ```go
@@ -348,7 +349,7 @@ func init() {
 ```
 
 Pass `""` as the family to keep the font's own family name, or a custom
-name to group specific faces under `Style{Font: "Inter"}` or
+name to group specific faces under `s.Font("Inter")` or
 `Theme.Font`.
 
 `ui.FontFamilies()` lists the font families text can use, as a font

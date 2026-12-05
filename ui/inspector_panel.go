@@ -487,9 +487,9 @@ func (in *inspector) stylesView() {
 				}
 			})
 		}
-		in.rule(id, inspOwn, stylePkg+"Style {", d.own)
+		in.rule(id, inspOwn, "Style", d.own)
 		for _, s := range d.subs {
-			title := subStyleNames[s.sub] + ": &" + stylePkg + "Style {"
+			title := valuePkg + subStyleNames[s.sub]
 			if s.active {
 				title += "  (applies)"
 			}
@@ -535,8 +535,8 @@ func (in *inspector) stylesView() {
 	})
 }
 
-// rule makes a style's fields, each of which a click edits, and a + that
-// adds one.
+// rule makes a style's properties, each of which a click edits, and a +
+// that adds one.
 func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 	ed := in.editing.Peek()
 	Column().Style(inspSection.get()).Children(func() {
@@ -548,7 +548,7 @@ func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 		})
 		for _, x := range decls {
 			if x.field < 0 {
-				// A field Style has not.
+				// A name that is no style property.
 				Row().Style(style.Gap(6), style.Padding(0, 0, 0, 12), style.Align(style.Center)).Children(func() {
 					Text(x.name+":").Style(style.NoWrap(true), style.NoShrink(true), style.Strikethrough(true), style.TextColor(style.Palette.Danger))
 					Text(x.value).Style(style.TextColor(style.Palette.Danger), style.Strikethrough(true))
@@ -594,7 +594,6 @@ func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 		if ed.on && ed.sub == sub && ed.field < 0 {
 			Row().Style(style.Padding(0, 0, 0, 12)).Children(func() { in.valueInput() })
 		}
-		Text("}")
 	})
 }
 

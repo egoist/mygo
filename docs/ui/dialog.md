@@ -42,8 +42,8 @@ an outside click, use an [alert dialog](alert-dialog.md).
 
 ## Style
 
-`panel.Style` merges over the dialog's default look (`MinWidth: 280`,
-`MaxWidth: 560`, padding, border, radius and shadow):
+`panel.Style` merges over the dialog's default look (`s.MinWidth(280)`,
+`s.MaxWidth(560)`, padding, border, radius and shadow):
 
 ```go
 ui.Dialog(open, func(panel ui.Element) {
@@ -69,8 +69,7 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 })
 ```
 
-To keep the backdrop from fading, give it `Enter: &ui.Style{}` and
-`Exit: &ui.Style{}`.
+To keep the backdrop from fading, give it `s.Enter()` and `s.Exit()`.
 
 `Dialog`, `DialogBase` and the other overlays return nothing, as they show
 only while their signal is true: style, label or key the panel that `fn`

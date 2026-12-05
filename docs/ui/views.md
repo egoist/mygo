@@ -192,8 +192,9 @@ value with the last: an unchanged value changes nothing; a changed one
 marks only what it affects, as a text shaped again or an element painted
 again.
 
-Styles bind the same way: `Style` takes a `ui.Style` or a function giving
-one, compared field by field, so that a change of color only paints:
+Styles bind the same way: an attribute takes a value or a function giving
+one, one binding each, so that a change of color only paints; `s.Dynamic`
+gives attributes from Go that runs again:
 
 ```go
 ui.Box().Style(s.Dynamic(func() s.Attr {
@@ -312,7 +313,7 @@ each change. *Every* signal its function reads is such a change, the
 ones read only to make the elements inside too: a window's size read for
 an `Enter` pose remakes the whole part on each resize, and what showed
 plays its `Exit` beside the new copy. Read such values in bindings
-(`.Style(func() ui.Style {...})`, `ui.Text(sig)`), or use
+(`s.Width(func() s.Length {...})`, `ui.Text(sig)`), or use
 `ui.DynamicOn`, which follows only a key and makes its elements anew when
 that changes:
 

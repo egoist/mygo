@@ -17,19 +17,19 @@ ui.Text(func() string {
 
 ## 样式
 
-文本属性位于 `ui.Style` 上，元素内的每段文本都会继承它们（`MaxLines` 除外，它只作用于文本元素本身）：
+文本属性是样式属性，元素内的每段文本都会继承它们（`MaxLines` 除外，它只作用于文本元素本身）；最近一个设置了它的元素给出它的值，`false` 和 `0` 也一样：
 
-- `Font`：字体族名称，或以逗号分隔的回退列表（如 `"monospace"`、`"Inter, Noto Sans JP"`）。为空时继承，最终回退到主题的 `Font`，再回退到系统界面字体。
-- `FontSize`：以 DIP 为单位的字号。
-- `FontWeight`：`s.Thin`（100）、`s.Light`（300）、`s.Regular`（400）、`s.Medium`（500）、`s.Semibold`（600）、`s.Bold`（700）、`s.Black`（900）。
-- `Italic`：斜体。
-- `TextColor`：一个 `style.Color`（`s.Palette.Text`、`s.Palette.TextMuted`、`s.LightDark`、`s.Hex` 等）。
-- `LineHeight`：行高，为 `FontSize` 的倍数（为 0 时使用字体的默认值）。
-- `LetterSpacing`：字符之间额外的间距，以 DIP 为单位。
-- `TextAlign`：`s.Start`、`s.Center` 或 `s.End`。
-- `Underline` 和 `Strikethrough`：文本装饰，也可以用在状态样式中，如 `Hover: &ui.Style{Underline: true}`。
-- `MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。
-- `NoWrap`：让每个段落保持在一行，只在换行符处断行。
+- `s.Font`：字体族名称，或以逗号分隔的回退列表（如 `"monospace"`、`"Inter, Noto Sans JP"`）。为空时继承，最终回退到主题的 `Font`，再回退到系统界面字体。
+- `s.FontSize`：以 DIP 为单位的字号。
+- `s.FontWeight`：`s.Thin`（100）、`s.Light`（300）、`s.Regular`（400）、`s.Medium`（500）、`s.Semibold`（600）、`s.Bold`（700）、`s.Black`（900）。
+- `s.Italic`：斜体。
+- `s.TextColor`：一个 `style.Color`（`s.Palette.Text`、`s.Palette.TextMuted`、`s.LightDark`、`s.Hex` 等）。
+- `s.LineHeight`：行高，为 `FontSize` 的倍数（为 0 时使用字体的默认值）。
+- `s.LetterSpacing`：字符之间额外的间距，以 DIP 为单位。
+- `s.TextAlign`：`s.Start`、`s.Center` 或 `s.End`。
+- `s.Underline` 和 `s.Strikethrough`：文本装饰，也可以用在状态中，如 `s.Hover(s.Underline(true))`。
+- `s.MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。
+- `s.NoWrap`：让每个段落保持在一行，只在换行符处断行。
 - `FixedLineHeight`：以 DIP 为单位的行高，与字号无关，优先于 `LineHeight`：让多行文本对齐到网格。一行永远不会比字体的上伸部和下伸部之和更矮。
 - `WavyUnderline` 和 `DottedUnderline`：波浪形的下划线（如拼写检查标记单词）或点状的下划线。`DecorationColor`、`DecorationThickness` 和 `UnderlineOffset` 设置下划线和删除线的颜色、粗细以及在基线下方的位置，如同 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。
 - `TextBackground`：在文本后面填充它的各行，作为高亮。
@@ -121,7 +121,7 @@ ui.RichText(func() {
 
 段落自己的 `Style` 就是文本的样式，它的文本段继承这一样式，与 `ui.Text` 相同。在它内部的 `ui.Show`、`ui.For` 和 `ui.Dynamic` 在各自的位置添加和移除文本段，`Hidden` 把一段从文字中移除。单独的 `Text` 内部没有元素：在它上面调用 `Children` 会 panic。
 
-带 `OnClick` 的文本段，如 `ui.Link` 或 `ui.Text(…).OnClick(fn)`，是一个链接。它默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它的 `Style` 另有设置（包括 `Style.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，焦点环围绕链接文字所占的每一行，Enter 或 Space 激活它；辅助技术把每个链接读作文本中的链接，`ui.Link` 的 URL 作为它的值，并可以聚焦或按下它。
+带 `OnClick` 的文本段，如 `ui.Link` 或 `ui.Text(…).OnClick(fn)`，是一个链接。它默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它的 `Style` 另有设置（包括 `s.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，焦点环围绕链接文字所占的每一行，Enter 或 Space 激活它；辅助技术把每个链接读作文本中的链接，`ui.Link` 的 URL 作为它的值，并可以聚焦或按下它。
 
 文本段自己的 `Tooltip`、`ui.TooltipBase` 和 `ContextMenu` 在它的文字旁显示。菜单构建不出任何项的文本段，以及带菜单的文本段旁边的文字，保留文本外围的菜单，例如其 `Selectable` 容器的菜单：
 
@@ -201,7 +201,7 @@ ui.Box().Style(s.Width(w), s.Height(h+4), s.BaselineShift(-4)).
 
 ## 字体与塑形
 
-文本由系统的文本引擎（macOS 上为 Core Text，Windows 上为 DirectWrite，Linux 上为 Pango）以系统界面字体排版和绘制，其他文字和 emoji 回退到系统字体。`Font: "monospace"` 选择系统的等宽字体，`ui.RegisterFont` 注册嵌入的 TrueType 或 OpenType 字体：
+文本由系统的文本引擎（macOS 上为 Core Text，Windows 上为 DirectWrite，Linux 上为 Pango）以系统界面字体排版和绘制，其他文字和 emoji 回退到系统字体。`s.Font("monospace")` 选择系统的等宽字体，`ui.RegisterFont` 注册嵌入的 TrueType 或 OpenType 字体：
 
 ```go
 //go:embed Inter.ttf
@@ -214,7 +214,7 @@ func init() {
 }
 ```
 
-字体族传入 `""` 会保留字体自己的字体族名称；传入自定义名称则把特定字形归到 `Style{Font: "Inter"}` 或 `Theme.Font` 之下。
+字体族传入 `""` 会保留字体自己的字体族名称；传入自定义名称则把特定字形归到 `s.Font("Inter")` 或 `Theme.Font` 之下。
 
 `ui.FontFamilies()` 像字体设置那样列出文本可用的字体族：先是应用注册的，再是系统的，各自按不区分大小写的顺序排列，并说明是否 `Monospaced`、是否 `Registered`。第一次调用会询问系统，安装了很多字体时需要一些时间；之后的调用复用这个列表，直到 `RegisterFont`。在浏览器中，列表只包含注册的字体族。
 

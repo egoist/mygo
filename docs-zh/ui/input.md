@@ -23,7 +23,7 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 ## 指针
 
 - **`OnClick(func())`** 在元素内松开主按钮时运行，在元素具有焦点时按 Enter 或 Space 时运行（非文本元素），或在被辅助技术激活时运行。
-- **`OnHover(func(in bool))`** 在指针进入元素时以 `true` 运行，离开时以 `false` 运行。如果只是悬停时的外观变化，最好在 `ui.Style` 上使用 `Hover: &ui.Style{...}`，它不需要处理器或绑定。指针按住一个元素时，按下时它所在的那些元素（例如按钮外围的行）只在指针位于其上时保持悬停，与 CSS 一致，其他元素都不会悬停：拖过其他元素不会点亮它们。
+- **`OnHover(func(in bool))`** 在指针进入元素时以 `true` 运行，离开时以 `false` 运行。如果只是悬停时的外观变化，最好在样式中使用 `s.Hover(…)`，它不需要处理器或绑定。指针按住一个元素时，按下时它所在的那些元素（例如按钮外围的行）只在指针位于其上时保持悬停，与 CSS 一致，其他元素都不会悬停：拖过其他元素不会点亮它们。
 - **`OnPointer(func(ui.PointerEvent))`** 在按下、移动和松开时运行（`PointerPress`、`PointerMove`、`PointerRelease`、`PointerCancel`）。按下元素会捕获指针，直到松开或取消。`PointerEvent` 带有元素盒子中的 `X` 和 `Y`、`Window`（`ui.Point`）、`Button`（0 为主按钮，1 为辅助按钮，2 为中键；按下后的移动带有按下的那个按钮）、`Clicks`（1 为单击，2 为双击，……）和 `Mods`。被取消的按下（`PointerCancel`，例如系统或菜单抢走了指针）不会触发 `OnClick`。`Pointer` 说明是哪种设备（`ui.PointerMouse`、`ui.PointerPen`、`ui.PointerTouch`），`Pressure` 说明按得多重，从 0 到 1：笔自己的压力，无法感知压力的设备为 0.5，松开后为 0，与 Web 的 `PointerEvent.pressure` 相同。传给自己处理指针的控件（滑块、`Draggable`、基础控件）时，它在控件自己的处理器之前运行，控件自己的处理器仍然运行，如同 Base UI 把应用的处理器与组件自己的处理器合并：带有 `OnPointer` 的滑块仍然可以拖动。同一元素上有两个 `OnPointer` 时，后给的先运行。
 - **`OnPointerMove(func(x, y float32))`** 在未按下的指针移过元素或其子元素时运行（指针静止时修饰键变化也会再次运行），`(x, y)` 位于元素的盒子中。
 - **`c.Modifiers()`** 返回截至上一个输入事件时按住的修饰键（`ui.Shift`、`ui.Ctrl`、`ui.Alt`、`ui.Super`、`ui.Cmd`）。

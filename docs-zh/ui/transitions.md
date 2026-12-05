@@ -2,7 +2,7 @@
 
 <!-- preview transitions 230 -->
 
-`Style.Transition` 为元素解析后样式的变化播放动画，无论变化来自响应式的 `Style` 绑定、交互状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、主题变化，还是布局移动。视图只声明各个元素应该在哪里；引擎在元素上保留动画轨道，并在绘制帧中推进它们，不会重新运行绑定或组件。
+`ui.Animate` 为元素解析后样式的变化播放动画，无论变化来自响应式的 `Style` 绑定、交互状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、主题变化，还是布局移动。视图只声明各个元素应该在哪里；引擎在元素上保留动画轨道，并在绘制帧中推进它们，不会重新运行绑定或组件。
 
 ```go
 var rowStyle = s.Of(
@@ -93,7 +93,7 @@ ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 
 ## 入场和离场（`Enter` 和 `Exit`）
 
-元素首次出现时，`Style.Enter` 合并到元素的样式之上作为起始状态；元素离开时（`ui.Show`、`ui.For`、`ui.Dynamic`，或关闭 `Dialog`、`Popover` 这类浮层），`Style.Exit` 合并进来作为目标状态：
+元素首次出现时，`s.Enter` 合并到元素的样式之上作为起始状态；元素离开时（`ui.Show`、`ui.For`、`ui.Dynamic`，或关闭 `Dialog`、`Popover` 这类浮层），`s.Exit` 合并进来作为目标状态：
 
 ```go
 var popupStyle = s.Of(
@@ -114,8 +114,8 @@ var popupStyle = s.Of(
 - **只有带 `Exit` 和 `Transition` 的元素才会停留。** 没有它们的元素在被移除的那一帧就消失（离开中的元素内部的内容随它一起，按它显示的样子离开）。
 - **`ChildExit` 只作用于有 `Exit` 的子元素。** 它替换子元素离开时前往的 `Exit`，而不决定子元素是否以动画离开：没有 `Exit` 和 `Transition` 的子元素，在 `ChildExit` 下和别处一样立即消失。
 
-- `Enter` 或 `Exit` 中的 `Style.Collapse` 沿父元素的方向收走元素占用的空间，其内容被裁剪而不是缩小布局，因此元素展开入场、折叠离场，并推动兄弟元素；作为会变化的样式，它可以打开和关闭面板。
-- `Style.Blur` 按指定的 DIP 数模糊元素及其内部内容，用于穿过模糊的 `Enter` 或 `Exit`。元素先渲染到一个图层，再连同其 `Pose` 和 `Opacity` 模糊绘制，因此它在姿态所放的位置一边淡入一边变清晰：
+- `Enter` 或 `Exit` 中的 `s.Collapse` 沿父元素的方向收走元素占用的空间，其内容被裁剪而不是缩小布局，因此元素展开入场、折叠离场，并推动兄弟元素；作为会变化的样式，它可以打开和关闭面板。
+- `s.Blur` 按指定的 DIP 数模糊元素及其内部内容，用于穿过模糊的 `Enter` 或 `Exit`。元素先渲染到一个图层，再连同其 `Pose` 和 `Opacity` 模糊绘制，因此它在姿态所放的位置一边淡入一边变清晰：
 
   ```go
   var toastStyle = s.Of(

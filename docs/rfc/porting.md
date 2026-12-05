@@ -37,8 +37,11 @@ machine).
   `ui.NewSet`), whose readers follow only their own keys. A widget of
   its own lays out its children with a virtual container (`virtual.go`,
   `flagVirtual`): see the comment at the top of that file.
-- Looks are one value, `ui.Style`, set with `Element.Style`. Its zero
-  fields are unset; `Style.With` merges. The values of its fields are in
+- Looks are style attributes of package `style` (`s.Width(s.Fill)`,
+  `s.Hover(…)`, bundles made with `s.Of`), given to `Element.Style`; a
+  later attribute wins and a zero sets a zero (this replaced one
+  `ui.Style` value with zero fields unset, see "Styling: typed style
+  attributes" in [retained-ui.md](retained-ui.md)). Their values are in
   package `style`, imported as `s` (`s.Fill`, `s.Center`, `s.Pad(8)`,
   `s.Hex`); colors of the theme are `s.Palette.X` tokens, resolved at
   paint (`Theme.Resolve`). A widget gives its element a
@@ -128,7 +131,7 @@ Changed from the old API: `EditorOptions.Font` is `Font`, `FontSize`
 and `LineHeight`; an editor's edits are told by `OnChange`, not
 `Changed()`; `ParagraphStyle.Align` and `Document.SetAlign` take an
 `Alignment` (`AlignStart`, `AlignCenter`, `AlignEnd`, the old values,
-so saved JSON reads as before); `TagStyle` returns a `ui.Style`;
+so saved JSON reads as before); `TagStyle` returns style attributes;
 `HideMarker` takes the style alone; `DefaultTheme()` takes no window
 theme; `Attachment.KeepBuilt` keeps a block's element made out of view
 (by `ListElement.Keep`, see "The last of markdown and the rich text
@@ -395,7 +398,7 @@ element takes the keyboard, not when the window loses it.
 - The values of a style's fields move to package `style`
   (`github.com/egoist/mygo/style`, imported as `s` in examples and docs),
   and `ui.Style` stays (2026-12-03, user): `ui.Style{Width: s.Fill,
-  Align: s.Center, Justify: s.Center, Padding: s.Pad(16)}`. In `style`:
+  Align: s.Center, Justify: s.Center, Padding: s.Pad(16)}` (superseded by typed style attributes, see "Styling: typed style attributes" in [retained-ui.md](retained-ui.md)). In `style`:
   lengths (`Length`, `Fill`, `Auto`, `Px`, `Percent`), `Edges`/`Pad`,
   `Frac`, `Shadow`, `Pose`, `Horizontal` and `Vertical`, positions,
   overflows, weights, cursors, colors (`Color`, `RGB`, `RGBA`, `Hex`,
@@ -640,11 +643,10 @@ Changed from the old API: gradients, shadows, masks and clips are style
 fields or element methods, not element methods per kind
 (`LinearGradient`, `RadialGradient`, `ConicGradient`, `Stripes`,
 `BorderConicGradient`, `InsetShadow`, `ClipInset(...)`,
-`MaskLinearGradient`, `Masks`): `Style{Gradient: &g}`,
-`Style{Shadows: &s.Shadows{{…, Inset: true}}}`,
-`Style{ClipInset: s.Inset{…}}`, `Element.Mask(...)`. Gradients and the
-list of shadows are held by pointer, so that `Style` compares; make them
-once, as package variables. `Oklch` and `P3` moved to package `style`.
+`MaskLinearGradient`, `Masks`): `ui.GradientFill(g)`,
+`s.Shadow(s.BoxShadow{…, Inset: true})`, `s.ClipInset(…)`,
+`Element.Mask(...)`. Gradients and the list of shadows are held by
+pointer, so that styles compare; make them once, as package variables. `Oklch` and `P3` moved to package `style`.
 `Element.Blur` takes a value or a signal (`FloatValue`). A cached
 element's Draw is part of what it holds: a Repaint of the element
 alone draws the layer as it is. `Corners` with 2 or 3 values follows
@@ -1041,7 +1043,8 @@ Ported: `mygo vet`'s checks of native UI for the 1.0 model
 in a body outside any binding, elements made outside a view, `Draw`
 reading signals, `ui.Current()` in a goroutine or `init`, writes while a
 binding runs or from a goroutine, signals made in a binding, unstable
-`For` keys and zeros in `ui.Style` literals. A function's role (build,
+`For` keys and style attributes nested where they panic (zeros in
+`ui.Style` literals before the attributes). A function's role (build,
 binding, handler, draw, goroutine…) comes from where it is passed or
 called; an unknown role reports nothing. It runs clean on every example,
 the docs' demos and the benchmarks' app, after fixing what it found
@@ -1052,9 +1055,7 @@ benchmarks' app). `mygo migrate-ui` (`internal/uimigrate`, syntax only)
 rewrites old code's mechanical part and leaves `// TODO(mygo 1.0)`
 comments for the rest; old counter-native migrates to code that builds.
 
-What is left: vet does not check tests (`_test.go`); a `ui.Style`'s
-float32 fields (`Radius`, `Gap`, `BorderWidth`) cannot be set to an
-explicit 0 over a base style, so neither tool can say it;
+What is left: vet does not check tests (`_test.go`);
 `internal/uimigrate/uiapi.go` needs `go test ./internal/uimigrate
 -update` as ui's API changes.
 
@@ -1065,11 +1066,11 @@ at the window's right, which the view and its layers lay out beside; its
 keys and the Toggle Developer Tools item; picking, with the element under
 the pointer outlined (content, padding, border, its size); the tree of
 elements as markup, following each frame of the view, in a virtual
-`List`; the Styles tab showing the element's `ui.Style` as Go, its state
+`List`; the Styles tab showing the element's style attributes, its state
 styles and which apply, the text styles it inherits and from where, its
 box and properties; forcing states; editing fields live (typed as Go,
 stepped with Up and Down, turned off, added), kept over what the view's
-bindings set; Copy as Go (`ui.Style` literals, and the fields to remove);
+bindings set; Copy as Go (style attributes, and the properties to remove);
 layout overlays (padding, children's boxes, the room between them);
 Performance as the retained engine's counts per frame of the view
 (bindings run, nodes made, measured, arranged, shaped, painted, reused,
@@ -1100,7 +1101,7 @@ bytes of code, the rest alignment); without the tag the inspector adds
 `TextInput`) included, which counter-native does not use otherwise.
 
 Changed from the old inspector: the Styles tab shows and edits Go, the
-fields of `ui.Style`, not CSS declarations; the Computed and Properties
+style's properties, not CSS declarations; the Computed and Properties
 tabs are one section below the style; Performance counts work instead of
 timing it; the panel follows the view a frame later.
 

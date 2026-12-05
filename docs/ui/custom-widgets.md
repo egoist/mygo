@@ -1,8 +1,8 @@
 # Custom widgets
 
 A custom widget in MyGo is a plain Go function that makes retained
-elements, keeps its own state in signals, styles itself with `ui.Style`
-and package `style` (imported as `s`), and handles input through callbacks.
+elements, keeps its own state in signals, styles itself with the attributes
+of package `style` (imported as `s`), and handles input through callbacks.
 It runs once when mounted, so it needs no `Local` store or element key
 juggling.
 
@@ -185,8 +185,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 
 A widget that shows the keyboard's focus with a look of its own in place
 of a ring, as a border, turns the ring off and gives its style a
-`FocusVisible` style: `.FocusRing(false).Style(ui.Style{FocusVisible:
-&ui.Style{BorderColor: s.Palette.Focus}})`.
+`s.FocusVisible` style: `.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`.
 
 A disabled element fades to its style's `Disabled` opacity;
 `DimDisabled(false)` keeps it opaque, for a widget that shows it is
@@ -229,7 +228,7 @@ A base that holds a label beside something is a row, as it was before
 1.0: `ButtonBase` (centering what it holds) and so a menu's or a select's
 `Trigger`, `CheckboxBase`, the `Item` of a menu, a select or a combobox,
 and the `List` and `Group` of tabs and segments and each `Tab()` and
-`Segment()`. A `Style` with `Direction: s.Vertical` makes one a column.
+`Segment()`. A `Style` with `s.Direction(s.Vertical)` makes one a column.
 
 States show through the style: `Checked` on a chosen tab, a checked box
 or an option chosen, `Focused` on the highlighted item of a menu or a

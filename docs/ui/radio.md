@@ -67,7 +67,7 @@ ui.RadioGroup(func() {
 }).Label("Plan")
 ```
 
-Give it a `Checked` look in its `Style` (`Checked: &ui.Style{...}`) to show
+Give it a `Checked` look in its style (`s.Checked(…)`) to show
 the one chosen; see [custom widgets](custom-widgets.md).
 
 ## Accessibility

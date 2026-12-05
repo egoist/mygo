@@ -18,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Gap: 8, Radius: 22}).
+ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Radius(22)).
 	Material(glass.Glass{}).
 	Children(func() {
 		ui.Text("On glass")
@@ -30,7 +30,7 @@ with it in place of a background, and its `Radius` is its shape; its
 children draw on it. Use `Element.MaterialFunc` when the material changes
 with a signal. What shows through is what was painted under it in
 the same window: the elements before it, as content that scrolls under a
-toolbar placed over it with `Position: s.Absolute`, and other glass.
+toolbar placed over it with `s.Position(s.Absolute)`, and other glass.
 
 ```go
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {

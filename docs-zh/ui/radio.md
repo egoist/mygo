@@ -56,7 +56,7 @@ ui.RadioGroup(func() {
 }).Label("Plan")
 ```
 
-在它的 `Style` 中给出 `Checked` 外观（`Checked: &ui.Style{...}`），以显示选中的那一个；见[自定义控件](custom-widgets.md)。
+在它的样式中给出 `Checked` 外观（`s.Checked(…)`），以显示选中的那一个；见[自定义控件](custom-widgets.md)。
 
 ## 辅助功能
 

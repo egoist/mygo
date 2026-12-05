@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 22}).Material(glass.Glass{}).Children(func() {
+ui.Row().Style(s.Padding(8, 16), s.Radius(22)).Material(glass.Glass{}).Children(func() {
 	ui.Text("On glass")
 })
 ```

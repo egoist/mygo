@@ -627,12 +627,12 @@ type app struct {
 	now     *ui.Signal[time.Duration]
 }
 
-var caption = ui.Style{Position: s.Absolute, Left: s.Px(24), Bottom: s.Px(24)}
+var caption = s.Of(s.Position(s.Absolute), s.Left(24), s.Bottom(24))
 
 func (a *app) view() {
 	// What the view paints after the native view, its children first,
 	// shows over it.
-	ui.NativeView(a.player).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+	ui.NativeView(a.player).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Text(func() string { return captionAt(a.now.Get()) }).Style(caption)
 	})
 }
@@ -760,7 +760,7 @@ tex := native.NewTexture()
 sub := a.frames.Attach(tex)
 
 func (a *app) view() {
-	ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
+	ui.Image(tex).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
 }
 ```
 

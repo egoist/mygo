@@ -112,14 +112,9 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 		case sa.KindDynamic:
 			flush()
 			k := e.addLayer(id, true)
-			x := x
+			src, _, fn := sa.Words(x)
 			reactive.Bind(func() restyled {
-				t := &el.c.e.styles
-				m := t.take()
-				t.decodeAll(m, x)
-				v := t.internp(m)
-				t.give()
-				return el.setBound(k, v)
+				return el.setBound(k, el.c.e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn)))
 			}, restyleTo)
 		case sa.KindLive:
 			flush()
@@ -197,6 +192,22 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 	case sa.KindLive:
 		panic("ui: ui." + op.Name + " given by s.Dynamic: give it to Style")
 	}
+}
+
+// dynamicID returns the id of the style of x, given by a Dynamic's
+// function, read now: a bundle of constants made once is interned once,
+// as its id is kept in it.
+func (t *styleTable) dynamicID(x style.Attr) uint32 {
+	if op := sa.OpOf(&x); op != nil && op.Kind == sa.KindBundle {
+		if _, _, p := sa.Words(x); (*sa.Bundle)(p).Parts == nil {
+			return t.bundleID((*sa.Bundle)(p))
+		}
+	}
+	m := t.take()
+	t.decodeAll(m, x)
+	v := t.internp(m)
+	t.give()
+	return v
 }
 
 // bundleID returns the id of the style of b, a bundle of constants,

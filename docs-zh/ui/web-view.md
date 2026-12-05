@@ -82,7 +82,7 @@ if err == nil {
 
 ## 它的方框
 
-Web 视图没有固有尺寸。`ui.WebView` 设置了 `AlignSelf: s.Stretch` 的基础样式，因此要给它 `Grow: 1`，或明确的 `Width` 和 `Height`。页面显示在元素的内容盒中（边框和内边距之内，它们绘制在页面周围），并被裁剪到元素的 `Radius` 以及外层的滚动容器或裁剪区域。滚出视口的 Web 视图会隐藏。`Style.Opacity` 让页面随元素一起淡化。在用 `Style.Pose` 摆放或缩放的面板中（例如正在弹出的浮层），页面按自己的尺寸布局，再随面板一起缩放显示。
+Web 视图没有固有尺寸。`ui.WebView` 设置了 `AlignSelf: s.Stretch` 的基础样式，因此要给它 `s.Grow(1)`，或明确的 `Width` 和 `Height`。页面显示在元素的内容盒中（边框和内边距之内，它们绘制在页面周围），并被裁剪到元素的 `Radius` 以及外层的滚动容器或裁剪区域。滚出视口的 Web 视图会隐藏。`s.Opacity` 让页面随元素一起淡化。在用 `s.Pose` 摆放或缩放的面板中（例如正在弹出的浮层），页面按自己的尺寸布局，再随面板一起缩放显示。
 
 ```go
 ui.WebView(preview).Style(
