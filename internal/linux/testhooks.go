@@ -567,6 +567,33 @@ func TestPressTitleButton(handle uintptr, name string) bool {
 	return false
 }
 
+// TestControlsSheetLoaded reports whether the sheet the controls of the
+// window's hidden title bar loaded last carries Breeze's repair, false
+// before any, for the tests to watch the theme's changes reach it (#2794).
+// Main thread only.
+func TestControlsSheetLoaded(handle uintptr) bool {
+	if w := windowByHandle(handle); w == nil || w.controls == nil {
+		return false
+	}
+	return controlsSheetRepaired(controlsSheetLoaded)
+}
+
+// TestSetGTKTheme sets the theme GTK loads, the gtk-theme-name setting, as
+// the desktop's settings change it, and returns the theme before. Main
+// thread only.
+func TestSetGTKTheme(theme string) (before string) {
+	settings := gtkSettingsGetDefault()
+	before = gtkThemeName(settings)
+	gObjectSetStr(settings, cs("gtk-theme-name"), cs(theme), 0)
+	return before
+}
+
+// TestResetGTKTheme puts the theme GTK loads back, as the tests end on a
+// theme they put themselves. Main thread only.
+func TestResetGTKTheme() {
+	gtkSettingsResetProperty(gtkSettingsGetDefault(), cs("gtk-theme-name"))
+}
+
 // TestClickSurface clicks (x, y), in DIPs, in a window showing native UI,
 // through the XTEST extension like a mouse would. It reports false for a
 // window showing a web page, and without an X server.

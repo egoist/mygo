@@ -3,6 +3,8 @@
 package linux
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"unsafe"
 
@@ -35,6 +37,21 @@ import (
 const controlsCSS = `headerbar.mygo-window-controls { background: none; border: none; box-shadow: none; }
 headerbar.mygo-window-controls.mygo-sized { min-height: 0; }`
 
+// breezeCSS keeps the buttons right on hover under KDE's Breeze theme.
+// Breeze draws a title button's glyph from an SVG of 36 px, which a rule of
+// the button scales to 18 px at its center, and, on hover, a rule of the
+// button swaps in the SVG with its circle. A rule for every button of a
+// header bar, `headerbar button:hover:not(:checked):not(:active)
+// { background: unset; }`, outranks the first, as GTK counts each :not() as
+// a class, so on hover the SVG came at 36 px from the button's corner, cut
+// off by it (#2794): the scaling is declared for hover again. Only the
+// three buttons the desktop's layout names and Breeze gives its SVGs to
+// carry the repair, as the theme's own rules do, so a title button of
+// another kind, or another sheet's, keeps its own hover.
+const breezeCSS = `headerbar.mygo-window-controls button.titlebutton.minimize:hover,
+headerbar.mygo-window-controls button.titlebutton.maximize:hover,
+headerbar.mygo-window-controls button.titlebutton.close:hover { background-size: 18px 18px; background-position: center; background-repeat: no-repeat; }`
+
 // windowControls are the title buttons of a window with a hidden title bar.
 type windowControls struct {
 	overlay ptr    // GtkOverlay of the web view and the bars
@@ -42,17 +59,87 @@ type windowControls struct {
 	room    platform.TitleBar
 }
 
-var controlsStyled bool
+var (
+	controlsStyled bool
+	// controlsProvider holds the sheet of the controls, loaded again as the
+	// theme changes (styleControls). Main thread only.
+	controlsProvider ptr
+	// controlsSheetLoaded is the sheet styleControls loaded last, for the
+	// tests to see the theme's changes reach it. Main thread only.
+	controlsSheetLoaded string
+)
+
+// controlsSheet is the sheet of the controls under a GTK theme: under a
+// Breeze theme (Breeze, Breeze-Dark, Breeze-Light), with its repair.
+func controlsSheet(theme string) string {
+	if strings.HasPrefix(strings.ToLower(theme), "breeze") {
+		return controlsCSS + breezeCSS
+	}
+	return controlsCSS
+}
+
+// controlsSheetRepaired reports whether a sheet of the controls carries
+// Breeze's repair, the one reading of it that the unit test and the GUI
+// test's hook share (#2794).
+func controlsSheetRepaired(sheet string) bool {
+	return strings.Contains(sheet, breezeCSS)
+}
+
+// gtkTheme returns the theme GTK loads: the one GTK_THEME names, else the
+// gtk-theme-name setting's, as GTK chooses.
+func gtkTheme() string {
+	theme := os.Getenv("GTK_THEME")
+	if theme == "" {
+		var p ptr
+		gObjectGetPtr(gtkSettingsGetDefault(), cs("gtk-theme-name"), unsafe.Pointer(&p), 0)
+		return takeStr(p)
+	}
+	// GTK_THEME may end in the theme's variant, as in Adwaita:dark.
+	if i := strings.LastIndexByte(theme, ':'); i >= 0 {
+		theme = theme[:i]
+	}
+	return theme
+}
+
+// styleControls loads the controls' sheet for the theme GTK loads. It does
+// nothing before the first controls exist. The sheet, of rules of our own
+// picked by the theme's name, cannot fail to parse: an error here would
+// rather be GTK's own failing, and the provider keeps the sheet before such
+// a load anyway (style.go), so the error is dropped and the sheet loaded
+// last stays the one the provider has.
+func styleControls() {
+	if controlsProvider == 0 {
+		return
+	}
+	css := controlsSheet(gtkTheme())
+	if err := loadSheet(controlsProvider, css); err != nil {
+		return
+	}
+	controlsSheetLoaded = css
+}
+
+// loadSheet loads a style sheet into a provider, reporting GTK's error for
+// CSS that does not parse, and GTK not taking a sheet without one, which
+// style.go's SetStyleSheet tells apart.
+func loadSheet(provider ptr, css string) error {
+	var gerr ptr
+	if !gtkCssProviderLoadFromData(provider, cs(css), len(css), &gerr) || gerr != 0 {
+		if gerr == 0 {
+			return errors.New("GTK did not load the style sheet")
+		}
+		return gErr(gerr)
+	}
+	return nil
+}
 
 // newControls puts an overlay, whose bars hold the title buttons, where the
 // web view goes. It comes before the web view, whose first page is told the
 // room the buttons take.
 func (w *window) newControls() {
 	if !controlsStyled {
-		provider := gtkCssProviderNew()
-		gtkCssProviderLoadFromData(provider, cs(controlsCSS), len(controlsCSS), nil)
-		gtkStyleContextAddProviderForScreen(gtkWidgetGetScreen(w.win), provider, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
-		gObjectUnref(provider)
+		controlsProvider = gtkCssProviderNew()
+		gtkStyleContextAddProviderForScreen(gtkWidgetGetScreen(w.win), controlsProvider, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
+		styleControls()
 		controlsStyled = true
 	}
 	w.controls = &windowControls{overlay: gtkOverlayNew()}

@@ -28,7 +28,13 @@ var (
 )
 
 func initSystemCallbacks() {
-	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) { theBackend.h.ThemeChanged() })
+	// With data 1, the theme's name changed: the controls' sheet follows it.
+	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) {
+		if data == 1 {
+			styleControls()
+		}
+		theBackend.h.ThemeChanged()
+	})
 	cbMonitorsChanged = purego.NewCallback(func(display, monitor, data ptr) { theBackend.h.DisplaysChanged() })
 	cbPortalSignal = purego.NewCallback(portalSignal)
 	cbPowerSignal = purego.NewCallback(func(conn, sender, path, iface, signal, params, data ptr) {
@@ -58,7 +64,7 @@ func initSystemCallbacks() {
 	})
 
 	settings := gtkSettingsGetDefault()
-	connect(settings, "notify::gtk-theme-name", cbThemeChanged, 0)
+	connect(settings, "notify::gtk-theme-name", cbThemeChanged, 1)
 	connect(settings, "notify::gtk-font-name", cbThemeChanged, 0) // Theme.UIFont
 	connect(settings, "notify::gtk-decoration-layout", cbDecorationLayout, 0)
 	connect(settings, "notify::gtk-application-prefer-dark-theme", cbThemeChanged, 0)
