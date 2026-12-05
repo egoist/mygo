@@ -60,7 +60,7 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		}
 	})
 	el.Children(func() {
-		Text(selected).Style(style.NoWrap(true))
+		Text(selected).Style(style.MaxLines(1))
 		dropArrow(c)
 	})
 	sel.Popup(func(panel Element) {

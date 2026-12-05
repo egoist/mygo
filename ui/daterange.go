@@ -370,7 +370,7 @@ func DateRangeInput(r *Signal[DateRange]) Element {
 		}
 	})
 	el.Children(func() {
-		Text(text).Style(style.NoWrap(true), style.When(func() bool { return r.Get().IsZero() }, style.TextColor(style.Palette.TextMuted)))
+		Text(text).Style(style.MaxLines(1), style.When(func() bool { return r.Get().IsZero() }, style.TextColor(style.Palette.TextMuted)))
 		dateIcon()
 	})
 	el.OnClick(func() { open.Set(!open.Peek()) })
