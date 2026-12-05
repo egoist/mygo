@@ -68,7 +68,8 @@ type TextShape struct {
 // width (0 for none), each span in the font its Style gives over st's,
 // with its inline objects and its baseline shift, for a control that
 // paints rich text of its own: a rich text editor's paragraphs. Paint it
-// with Painter.TextColored, its spans' colors by rune.
+// with Painter.TextSpans, with its spans' colors and decorations, or
+// Painter.TextColored, with colors by rune.
 func ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
 	return ShapeRichTextWith(spans, st, TextShape{Width: width})
 }

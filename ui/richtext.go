@@ -270,20 +270,16 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		}
 	}
 	tn.spans, tn.runs, tn.looks = s, runs, looks
-	tn.ends = tn.ends[:0]
+	shadows, strokes := tn.runLooks()
 	var b strings.Builder
 	var rs []text.Span
-	fonts, shadows, strokes := false, false, false
-	end := 0
+	fonts := false
 	for i := range s {
 		sp := &s[i]
 		b.WriteString(sp.Text)
-		end += utf8.RuneCountInString(sp.Text)
-		tn.ends = append(tn.ends, end)
+		end := tn.ends[i]
 		st := &looks[i]
 		run := sp.run(st, end)
-		shadows = shadows || st.TextShadow.color.A > 0
-		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
 		if k := len(rs) - 1; k >= 0 && sameFont(rs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
@@ -325,6 +321,21 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
 	return true
+}
+
+// runLooks sets where the runs end, and reports whether runs cast
+// shadows or stroke their glyphs.
+func (tn *textNode) runLooks() (shadows, strokes bool) {
+	tn.ends = tn.ends[:0]
+	end := 0
+	for i := range tn.spans {
+		end += utf8.RuneCountInString(tn.spans[i].Text)
+		tn.ends = append(tn.ends, end)
+		st := &tn.looks[i]
+		shadows = shadows || st.TextShadow.color.A > 0
+		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
+	}
+	return shadows, strokes
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }

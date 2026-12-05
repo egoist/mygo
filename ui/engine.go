@@ -370,6 +370,10 @@ type engine struct {
 	// (animate.go), and inMotion those telling whether they move, a
 	// *transitionings (transitioning.go).
 	matches, inViews, truncs, pacing, repaints, inMotion any
+	// spanPaint is what Painter.TextSpans paints a layout's runs with,
+	// kept from one call to the next: a *textNode, which a field of its
+	// type would link the painting of rich text into every app.
+	spanPaint any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
