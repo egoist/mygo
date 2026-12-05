@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
@@ -74,6 +78,88 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		}
 	})
 	return el
+}
+
+// MultiSelectElement is a MultiSelect: its button, which Style styles and
+// Disabled disables, with Placeholder.
+type MultiSelectElement struct {
+	Element
+	placeholder *Signal[string]
+}
+
+// Label names the select, which assistive technology reads.
+func (m *MultiSelectElement) Label(s string) *MultiSelectElement {
+	m.Element.Label(s)
+	return m
+}
+
+// Placeholder shows s in the select while nothing is chosen, as "Any
+// status" for a filter.
+func (m *MultiSelectElement) Placeholder(s string) *MultiSelectElement {
+	m.placeholder.Set(s)
+	return m
+}
+
+// MultiSelect returns a drop-down choosing several of options into
+// selected, as the tags, statuses or people a list is filtered by: it
+// opens as Select does, and Enter, Space or a click on an option adds it
+// to selected, or takes it out, a check mark beside each chosen, while
+// the options stay open; Escape, Tab or a press outside close them.
+// selected holds the choices in the order of options, and the select
+// shows them joined as the language lists them, cut short with "…" where
+// they do not fit, or the Placeholder while there are none.
+//
+//	labels := ui.NewSignalFunc([]string{"Bug"}, slices.Equal[[]string])
+//	ui.MultiSelect(labels, []string{"Bug", "Docs", "Feature"}).Label("Labels").Placeholder("Any label")
+//
+// The options open on the first chosen. Assistive technology sees a
+// pop-up button whose value is what it shows, and a list box choosing
+// several, its options selected while chosen.
+func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *MultiSelectElement {
+	c := cur()
+	e := c.e
+	sel := SelectBaseMultiple(selected)
+	el := sel.Trigger.baseStyle(selectStyle(), style.MaxWidth(280))
+	id := el.id
+	// The placeholder is the select's own, set as it is made.
+	m := &MultiSelectElement{Element: el, placeholder: NewSignal("").OwnedWrite()}
+	shown := func() string {
+		if v := selected.Get(); len(v) > 0 {
+			return strings.Join(v, l10n.In(c.Locale()).ListSeparator())
+		}
+		return m.placeholder.Get()
+	}
+	Effect(func() {
+		v := shown()
+		if e.n(id).flags&flagRemoved == 0 {
+			e.x(id).value = v
+			e.mark(id, dirtyAccess)
+		}
+	})
+	el.Children(func() {
+		Text(shown).Style(style.MaxLines(1), style.Dynamic(func() style.Attr {
+			if len(selected.Get()) == 0 {
+				return style.TextColor(style.Palette.TextMuted)
+			}
+			return style.Of()
+		}))
+		dropArrow(c)
+	})
+	sel.Popup(func(panel Element) {
+		panel.baseStyle(menuStyle(), overlayMotion(), style.MinWidth(e.n(id).w))
+		for _, o := range readList[string](options) {
+			sel.Item(o).Label(o).baseStyle(optionStyle()).Children(func() {
+				Text(func() string {
+					if slices.Contains(selected.Get(), o) {
+						return "✓"
+					}
+					return ""
+				}).Style(style.Width(12), style.NoShrink(true))
+				Text(o)
+			})
+		}
+	})
+	return m
 }
 
 // optionStyle is the look of a select's option: a drawn menu's item,

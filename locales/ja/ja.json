@@ -197,6 +197,7 @@
   "decimalAtMost": "{max} 以下の値を入力してください",
   "desktopShortcut": "デスクトップにショートカットを作成",
   "selected": "選択済み",
+  "listSeparator": "、",
   "permissionAccessibility": "アクセシビリティ",
   "permissionDeviceControlAndDataAccess": "デバイス制御とデータアクセス",
   "permissionScreenRecording": "画面収録",

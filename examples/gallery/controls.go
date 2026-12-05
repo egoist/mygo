@@ -49,6 +49,7 @@ func (g *gallery) controls() {
 	card("Choices", func() {
 		agree, notify, size := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("Medium")
 		plan, tier := ui.NewSignal(1), ui.NewSignal("Pro")
+		toppings := ui.NewSignalFunc([]string{"Cheese"}, slices.Equal[[]string])
 		ui.Checkbox(agree, "I agree to the terms")
 		ui.Row().Style(row, s.Gap(10)).Children(func() {
 			ui.Switch(notify, "").Label("Notifications")
@@ -63,6 +64,11 @@ func (g *gallery) controls() {
 		ui.Row().Style(row, s.Gap(10)).Children(func() {
 			ui.Text("Size")
 			ui.Select(size, []string{"Small", "Medium", "Large", "Extra large"}).Label("Size")
+		})
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
+			ui.Text("Toppings")
+			ui.MultiSelect(toppings, []string{"Cheese", "Mushrooms", "Olives", "Onions", "Peppers"}).
+				Label("Toppings").Placeholder("No toppings")
 		})
 		ui.RadioGroup(func() {
 			for _, t := range []string{"Free", "Pro", "Team"} {

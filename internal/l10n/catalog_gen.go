@@ -2912,6 +2912,22 @@ func (msgs Messages) Selected() string {
 	return Catalog.Format(msgs.locale, "selected", nil)
 }
 
+// ListSeparator says ", "
+// in the language the app shows.
+//
+// Joins the items of a list shown on one line, as the choices of a select
+// that takes several: "Bug, Docs, Feature". Keep its spaces.
+func ListSeparator() string { return In(i18n.Locale()).ListSeparator() }
+
+// ListSeparator says ", "
+// in the language of msgs.
+//
+// Joins the items of a list shown on one line, as the choices of a select
+// that takes several: "Bug, Docs, Feature". Keep its spaces.
+func (msgs Messages) ListSeparator() string {
+	return Catalog.Format(msgs.locale, "listSeparator", nil)
+}
+
 // PermissionAccessibility says "Accessibility"
 // in the language the app shows.
 //

@@ -151,6 +151,12 @@ func TestDemosWork(t *testing.T) {
 	if !tt.HasText("Pro: $12 a month") {
 		t.Errorf("select: %q", tt.Texts())
 	}
+	tt.Click("Labels")
+	tt.Click("Feature")
+	tt.Click("Bug")
+	if !tt.HasText("Showing issues labeled Docs or Feature") || !tt.HasText("Docs, Feature") {
+		t.Errorf("select, labels: %q", tt.Texts())
+	}
 
 	tt = demoTester("rating")
 	tt.Focus("Rating")

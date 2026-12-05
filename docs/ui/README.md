@@ -183,7 +183,7 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Switch](switch.md): a switch that turns a setting on and off.
 - [Radio](radio.md): radio buttons choosing one value, in a group, and
   check box groups.
-- [Select](select.md): a drop-down choosing one of a list.
+- [Select](select.md): a drop-down choosing one of a list, or several.
 - [Slider](slider.md): a slider setting a value in a range.
 - [Range slider](range-slider.md): two knobs setting a low and a high
   value.

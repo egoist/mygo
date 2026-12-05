@@ -49,6 +49,9 @@ type popupBase struct {
 	// tabMoves says Tab, closing the popup, moves on from its trigger, as
 	// from a select's; a menu's gives the focus back to its button.
 	tabMoves bool
+	// stays keeps the popup open as an item is chosen, as a select
+	// choosing several does.
+	stays bool
 }
 
 type popupItem struct {
@@ -147,9 +150,11 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		})
 		to := nodeID(0)
 		if p.chosen != nil {
+			// The first chosen, in the order they show.
 			for _, it := range p.items {
 				if p.chosen(it.id) {
 					to = it.id
+					break
 				}
 			}
 		}
@@ -302,7 +307,9 @@ func (p *popupBase) item(role AccessRole, choose func()) Element {
 			return
 		}
 		choose := p.items[i].choose
-		p.closeAll()
+		if !p.stays {
+			p.closeAll()
+		}
 		if choose != nil {
 			choose()
 		}
@@ -631,14 +638,18 @@ func (m *MenuParts) RadioItem[T comparable](selected *Signal[T], value T) Elemen
 		Checked(func() bool { return selected.Get() == value })
 }
 
-// SelectParts are the parts of a select without a look (SelectBase): its
-// Trigger, and its popup of options, which Popup makes with Item.
+// SelectParts are the parts of a select without a look (SelectBase,
+// SelectBaseMultiple): its Trigger, and its popup of options, which Popup
+// makes with Item.
 type SelectParts[T comparable] struct {
 	// Trigger is the button showing the choice, which opens the options.
 	Trigger  Element
 	p        *popupBase
 	selected *Signal[T]
-	items    map[nodeID]T
+	// many holds the values chosen of a select choosing several, nil for
+	// one choosing one.
+	many  *Signal[[]T]
+	items map[nodeID]T
 	// hi is the option with the focus, 0 for none.
 	hi *Signal[nodeID]
 }
@@ -681,6 +692,38 @@ func SelectBaseOpen[T comparable](selected *Signal[T], open *Signal[bool]) *Sele
 	return selectBase(cur(), selected, open)
 }
 
+// SelectBaseMultiple is SelectBase choosing several values into selected,
+// as the tags, statuses or people a list is filtered by: Enter, Space or a
+// click on an option adds its value to selected, or takes it out, and the
+// options stay open; Escape, Tab or a press outside close them. selected
+// holds the values in the order of the options, those it held that are
+// not among them after.
+//
+//	sel := ui.SelectBaseMultiple(labels)
+//	sel.Trigger.Label("Labels").Style(triggerStyle).Children(func() {
+//		ui.Text(func() string { return strings.Join(labels.Get(), ", ") })
+//	})
+//	sel.Popup(func(panel ui.Element) {
+//		panel.Style(panelStyle)
+//		for _, v := range []string{"Bug", "Docs", "Feature"} {
+//			sel.Item(v).Label(v).Style(optionStyle).Children(func() { ui.Text(v) })
+//		}
+//	})
+//
+// Each option chosen is Checked, and the focus goes to the first of them
+// as the options open. Assistive technology sees a list box choosing
+// several (multiselectable), its options selected while chosen.
+func SelectBaseMultiple[T comparable](selected *Signal[[]T]) *SelectParts[T] {
+	s := selectBase[T](cur(), nil, NewSignal(false))
+	s.many = selected
+	s.p.stays = true
+	s.p.chosen = func(id nodeID) bool {
+		v, ok := s.items[id]
+		return ok && slices.Contains(selected.Peek(), v)
+	}
+	return s
+}
+
 func selectBase[T comparable](c *Context, selected *Signal[T], open *Signal[bool]) *SelectParts[T] {
 	p := newPopup(c, open)
 	// A select's options take the press outside them that closes them,
@@ -707,6 +750,9 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 		clear(s.items)
 		s.hi.Set(0)
 		panel.baseStyle(style.MinWidth(e.n(s.Trigger.id).w))
+		if s.many != nil {
+			e.x(panel.id).states |= platform.AccessMultiselectable
+		}
 		fn(panel)
 	}, place)
 }
@@ -714,8 +760,12 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 // Item returns the option choosing value, which the app styles and
 // fills, and names with Label: Checked while selected holds value.
 // Assistive technology reads the option with the focus as selected, or
-// the one chosen while none has it.
+// the one chosen while none has it; of a select choosing several, those
+// chosen.
 func (s *SelectParts[T]) Item(value T) Element {
+	if s.many != nil {
+		return s.manyItem(value)
+	}
 	el := s.p.item(RoleOption, func() { s.selected.Set(value) }).
 		Checked(func() bool { return s.selected.Get() == value })
 	id := el.id
@@ -740,6 +790,50 @@ func (s *SelectParts[T]) Item(value T) Element {
 		return s.selected.Get() == value
 	})
 	return el
+}
+
+// manyItem is Item of a select choosing several: choosing it adds value
+// to those chosen, or takes it out.
+func (s *SelectParts[T]) manyItem(value T) Element {
+	chosen := func() bool { return slices.Contains(s.many.Get(), value) }
+	el := s.p.item(RoleOption, func() { s.toggle(value) }).Checked(chosen)
+	id := el.id
+	s.items[id] = value
+	OnCleanup(func() {
+		if v, ok := s.items[id]; ok && v == value {
+			delete(s.items, id)
+		}
+	})
+	return el.AccessSelected(chosen)
+}
+
+// toggle adds value to the values chosen, or takes it out, keeping them
+// in the order of the options, and those not among them after, each once.
+func (s *SelectParts[T]) toggle(value T) {
+	was := s.many.Peek()
+	on := !slices.Contains(was, value)
+	s.p.sort()
+	in := make(map[T]bool, len(was)+1)
+	for _, v := range was {
+		in[v] = true
+	}
+	in[value] = on
+	next := make([]T, 0, len(was)+1)
+	add := func(v T) {
+		if in[v] {
+			next = append(next, v)
+			in[v] = false // once
+		}
+	}
+	for _, it := range s.p.items {
+		if v, ok := s.items[it.id]; ok {
+			add(v)
+		}
+	}
+	for _, v := range was {
+		add(v)
+	}
+	s.many.Set(next)
 }
 
 // Open reports whether the options show, and a binding reading it

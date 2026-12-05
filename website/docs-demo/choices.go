@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -80,6 +82,18 @@ func init() {
 			ui.Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
 		})
 		status(func() string { return fmt.Sprintf("%s: %s a month", plan.Get(), prices[plan.Get()]) })
+		// Several choices, as a list's filter.
+		labels := ui.NewSignalFunc([]string{"Bug", "Docs"}, slices.Equal[[]string])
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
+			ui.Text("Labels")
+			ui.MultiSelect(labels, []string{"Bug", "Docs", "Feature", "Question"}).Label("Labels").Placeholder("Any label")
+		})
+		status(func() string {
+			if len(labels.Get()) == 0 {
+				return "Showing every issue"
+			}
+			return "Showing issues labeled " + strings.Join(labels.Get(), " or ")
+		})
 	})
 
 	demo("slider", func() {

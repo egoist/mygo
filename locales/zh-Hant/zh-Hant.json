@@ -197,6 +197,7 @@
   "decimalAtMost": "請輸入不大於 {max} 的值",
   "desktopShortcut": "建立桌面捷徑",
   "selected": "已選取",
+  "listSeparator": "、",
   "permissionAccessibility": "輔助功能",
   "permissionDeviceControlAndDataAccess": "裝置控制與資料存取",
   "permissionScreenRecording": "螢幕錄製",
