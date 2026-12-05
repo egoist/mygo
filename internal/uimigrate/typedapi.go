@@ -17,6 +17,7 @@ var typedMethods = map[string]map[string]bool{
 	"Grayscale":        set("Image", "Video"),
 	"Keyboard":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Limits":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
+	"Lines":            set("TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase"),
 	"MaxLength":        set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"ObjectPosition":   set("Image", "Video"),
 	"OnPaste":          set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),

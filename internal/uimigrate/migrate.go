@@ -1000,7 +1000,6 @@ var methodHints = map[string]string{
 	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a ui.Gradient (ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: ui.LinearGradient{…}}) in 1.0",
-	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with s.MinHeight and s.MaxHeight",
 	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
 	"Mixed":                "Mixed is gone: ui.CheckboxState(sig, label) with ui.CheckMixed",
 	"IsDisabled":           "IsDisabled is gone: read the signal you give .Disabled",

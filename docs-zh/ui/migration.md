@@ -559,7 +559,7 @@ card := s.Of(
 | `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
 | `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: ui.LinearGradient{…}` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| 文本区域上的 `el.Lines(min, max)` | `TextArea` 随文本增高；用 `s.MinHeight` 和 `s.MaxHeight` 限制它 |
+| 文本区域上的 `el.Lines(min, max)` | `ui.TextArea(draft).Lines(min, max)`，在 `Style` 之前调用 |
 | `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `s.Checked` 样式 |
 | `el.FocusRingColor(c)` | 不变，接收 `style.Color` |
 
