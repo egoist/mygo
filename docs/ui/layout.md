@@ -53,22 +53,28 @@ var card = s.Of(
 ```
 
 - `Grow` (`float32`) gives the element a share of remaining space along
-  its parent's direction, like CSS's `flex-grow`.
+  its parent's direction, starting from none of its own, like CSS's
+  `flex: 1`.
 - `s.NoShrink(true)` prevents the element from shrinking below its size when
   space is tight (like `flex-shrink: 0`).
 - In a row too narrow for its children, the children shrink, but none
-  below its widest word, as CSS's `min-width: auto`: a button's label stays
-  whole, a text wraps between its words, and a word wider than the room
-  overflows rather than break. `MinWidth` sets that floor instead, and
-  `s.MinWidth(0)` lets the element shrink to nothing; a text that does
-  not wrap (`NoWrap`, `MaxLines`, `Ellipsis`) is cut where it gets less
-  room.
+  below the `Width` it sets or its widest word, as CSS's `min-width:
+  auto`: a button's label stays whole, a text wraps between its words, and
+  a word wider than the room overflows rather than break. `MinWidth` sets
+  that floor instead, and `s.MinWidth(0)` lets the element shrink to
+  nothing. A text that does not wrap (`NoWrap`) keeps its whole width; a
+  text on one line (`MaxLines(1)`) shrinks to nothing, cut with an
+  ellipsis.
+- In a column too short for its children, they shrink, but none below the
+  height of its content, unless it grows, scrolls, clips or sets
+  `MinHeight`.
 
 Borders and padding are included within an element's `Width` and `Height`
 (`box-sizing: border-box`).
 
-`AspectRatio` makes the height the width divided by it, or the width the
-height times it when only the height is known, as CSS's `aspect-ratio`:
+`AspectRatio` makes the height the width divided by it, as CSS's
+`aspect-ratio`, and, where the parent sizes the element's width to its
+content, as a column does, the width a `Height` it sets times it:
 
 ```go
 ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))

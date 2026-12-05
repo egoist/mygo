@@ -129,8 +129,8 @@ box, Fill (all of it) or Auto (its content's size, the default).
 s.Width(0) is no width at all.`},
 	{"Height", "Height", "len", `sizes the element's height, as Width its width.`},
 	{"MinWidth", "MinWidth", "len", `bounds the element's width from below. In a row, an element shrinks
-no further than its widest word, or its MinWidth when set (CSS's
-min-width: auto).`},
+no further than the Width it sets or its widest word, or its MinWidth
+when set (CSS's min-width: auto).`},
 	{"MinHeight", "MinHeight", "len", `bounds the element's height from below.`},
 	{"MaxWidth", "MaxWidth", "len", `bounds the element's width from above.`},
 	{"MaxHeight", "MaxHeight", "len", `bounds the element's height from above.`},
@@ -149,9 +149,9 @@ gives way to a Width or Height the app sets along the parent's
 direction, unless the app sets Grow too.`},
 	{"NoShrink", "NoShrink", "bool", `keeps the element from shrinking below its size when the room is
 short.`},
-	{"AspectRatio", "AspectRatio", "num", `makes the element's height its width divided by it, or its width its
-height times it when only the height is known, as CSS's aspect-ratio:
-16.0 / 9 for a video.`},
+	{"AspectRatio", "AspectRatio", "num", `makes the element's height its width divided by it, as CSS's
+aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its width to
+its content, as a column does, a Height it sets gives its width.`},
 	{"Align", "Align", "align", `places the children across the direction: Stretch (the default),
 Start, Center, End or Baseline.`},
 	{"Justify", "Justify", "align", `places the children along the direction: Start (the default),

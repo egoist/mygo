@@ -47,7 +47,8 @@ func TestRowShrinksToWidestWord(t *testing.T) {
 }
 
 // MinWidth 0 lets a child shrink to nothing, as min-width: 0 in CSS, and
-// a text that does not wrap is cut where the row gives it less room.
+// a text that does not wrap keeps its width where the row gives it less
+// room, as its min-content width in CSS.
 func TestRowShrinksPastWordWithMinWidth(t *testing.T) {
 	var free, nowrap Element
 	NewTester(func() {
@@ -61,7 +62,7 @@ func TestRowShrinksPastWordWithMinWidth(t *testing.T) {
 	if w := free.Bounds().W; w > 60 {
 		t.Errorf("with MinWidth 0, %v wide in a row of 60", w)
 	}
-	if w := nowrap.Bounds().W; w > 60 {
+	if w := nowrap.Bounds().W; w <= 60 {
 		t.Errorf("not wrapping, %v wide in a row of 60", w)
 	}
 }

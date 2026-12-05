@@ -592,8 +592,10 @@ func findBarSize(w float32) int {
 
 // The look of the editor's own parts.
 var (
+	// A bar gives way to a narrow editor too, as wide as the room it has
+	// rather than as its field.
 	partPanel = style.Of(
-		style.Gap(4), style.Padding(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.MinWidth(0), style.Gap(4), style.Padding(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 		style.Radius(6), style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.18)}),
 	)
 	// A field gives way to the bar's buttons in a narrow editor: they keep

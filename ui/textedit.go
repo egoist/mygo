@@ -573,11 +573,18 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 // centered in a taller input. A row aligned by its baselines lines it up
 // with a label beside it, as CSS does an input's.
 func (ed *textEdit) firstBaseline() (float32, bool) {
+	// At the width it has, which a size it was given leaves unmeasured
+	// until it paints.
+	st := ed.e.style(ed.id)
+	l0, t, r0, b := st.edges()
+	if n := ed.e.n(ed.id); n.laid {
+		ts := ed.e.textStyleOf(ed.id)
+		ed.setWidth(caretRoom(max(n.w-l0-r0, 0), ts.caretWidth()))
+	}
 	l := ed.layoutOf(0)
 	if len(l.Lines) == 0 {
 		return 0, false
 	}
-	_, t, _, b := ed.e.style(ed.id).edges()
 	y := t
 	if !ed.multi {
 		y += max((ed.e.n(ed.id).h-t-b-l.Height)/2, 0)

@@ -675,8 +675,8 @@ var heightOp = sa.Op{Name: "Height", Unit: sa.UHeight, Off: sa.OffHeight, Decode
 var heightEval = sa.Op{Name: "Height", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UHeight, Off: sa.OffHeight, Eval: evalLen}
 
 // MinWidth bounds the element's width from below. In a row, an
-// element shrinks no further than its widest word, or its MinWidth when
-// set (CSS's min-width: auto).
+// element shrinks no further than the Width it sets or its widest word,
+// or its MinWidth when set (CSS's min-width: auto).
 func MinWidth[V LengthValue](v V) Attr {
 	if x, ok := lenOf(&minWidthOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
@@ -872,8 +872,9 @@ var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, Off: sa.OffNoShrink
 var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoShrink, Off: sa.OffNoShrink, Eval: evalBool}
 
 // AspectRatio makes the element's height its width divided by it,
-// or its width its height times it when only the height is known, as
-// CSS's aspect-ratio: 16.0 / 9 for a video.
+// as CSS's aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its
+// width to its content, as a column does, a Height it sets gives its
+// width.
 func AspectRatio[V NumberValue](v V) Attr {
 	if x, ok := numOf(&aspectRatioOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
