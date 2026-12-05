@@ -17,35 +17,15 @@ var stepStyle = &lazyStyle{make: func() style.Attr { return style.Padding(4, 8) 
 // and hi, which Up and Down, and the buttons beside it, step by step. What
 // is typed applies as soon as it is a number in range, rounded to step's
 // decimals, and shows so once the input loses the focus. A value the app
-// sets replaces what was typed.
+// sets replaces what was typed. A label beside it that the pointer drags
+// across changes it too, with Scrub of the same value, lo, hi and step.
 //
 //	ui.NumberInput(copies, 1, 99, 1)
 func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 	c := cur()
-	decimals := 0
-	if s := strconv.FormatFloat(step, 'f', -1, 64); strings.Contains(s, ".") {
-		decimals = len(s) - strings.IndexByte(s, '.') - 1
-	}
-	format := func(v float64) string { return strconv.FormatFloat(v, 'f', decimals, 64) }
-	// The lowest and highest values shown with step's decimals: a bound
-	// with more, as 2.5 with a step of 1, rounds to inside it.
-	p := math.Pow(10, float64(decimals))
-	bottom, top := math.Round(lo*p)/p, math.Round(hi*p)/p
-	if bottom < lo {
-		bottom = math.Ceil(lo*p) / p
-	}
-	if top > hi {
-		top = math.Floor(hi*p) / p
-	}
-	fit := func(v float64) float64 {
-		v = math.Round(math.Max(lo, math.Min(hi, v))*p) / p
-		if v > hi {
-			v = top
-		} else if v < lo {
-			v = bottom
-		}
-		return v
-	}
+	f := newNumberFit(lo, hi, step)
+	format := func(v float64) string { return strconv.FormatFloat(v, 'f', f.decimals, 64) }
+	bottom, top, fit := f.bottom, f.top, f.fit
 	text := NewSignal(format(value.Peek()))
 	// shown is the value the text was last made from, or that typing set.
 	shown := value.Peek()
@@ -109,6 +89,47 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 			Disabled(func() bool { return value.Get() >= top }).OnClick(func() { stepBy(step) })
 	})
 	return row
+}
+
+// numberFit is how a NumberInput, and a Scrub of its value, hold a
+// number: between lo and hi, rounded to the decimals of the step.
+type numberFit struct {
+	lo, hi, p float64
+	// bottom and top are the lowest and highest values shown with the
+	// step's decimals: a bound with more, as 2.5 with a step of 1, rounds
+	// to inside it.
+	bottom, top float64
+	decimals    int
+}
+
+// newNumberFit returns how a number between lo and hi, stepped by step,
+// is held.
+func newNumberFit(lo, hi, step float64) numberFit {
+	decimals := 0
+	if s := strconv.FormatFloat(step, 'f', -1, 64); strings.Contains(s, ".") {
+		decimals = len(s) - strings.IndexByte(s, '.') - 1
+	}
+	p := math.Pow(10, float64(decimals))
+	bottom, top := math.Round(lo*p)/p, math.Round(hi*p)/p
+	if bottom < lo {
+		bottom = math.Ceil(lo*p) / p
+	}
+	if top > hi {
+		top = math.Floor(hi*p) / p
+	}
+	return numberFit{lo, hi, p, bottom, top, decimals}
+}
+
+// fit returns v held between the bounds and rounded to the step's
+// decimals.
+func (f numberFit) fit(v float64) float64 {
+	v = math.Round(math.Max(f.lo, math.Min(f.hi, v))*f.p) / f.p
+	if v > f.hi {
+		v = f.top
+	} else if v < f.lo {
+		v = f.bottom
+	}
+	return v
 }
 
 // DecimalInput returns a text input editing value as an exact decimal

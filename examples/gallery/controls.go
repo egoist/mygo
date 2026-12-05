@@ -143,6 +143,7 @@ func (g *gallery) controls() {
 	})
 	card("Ranges", func() {
 		volume, copies, quality := ui.NewSignal(35.0), ui.NewSignal(1.0), ui.NewSignal(75.0)
+		width := ui.NewSignal(320.0)
 		low, high := ui.NewSignal(100.0), ui.NewSignal(350.0)
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Slider(volume, 0, 100).Label("Volume").Style(grow)
@@ -152,6 +153,13 @@ func (g *gallery) controls() {
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Text("Copies")
 			ui.NumberInput(copies, 1, 99, 1).Label("Copies")
+		})
+		ui.Row().Style(rangeRow).Children(func() {
+			// Dragging the label across changes the width, as in design
+			// tools: Shift by ten, Alt finer.
+			ui.Text("Width").Style(rowLabel).Scrub(width, 0, 4000, 1)
+			ui.NumberInput(width, 0, 4000, 1).Label("Width")
+			ui.Text("Drag the label").Style(muted)
 		})
 		ui.Row().Style(rangeRow).Children(func() {
 			ui.Text("Quality").Style(rowLabel)

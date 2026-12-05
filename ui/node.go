@@ -285,7 +285,9 @@ type nodeExt struct {
 	// control marks a control of MyGo's own, a slider or a check box with
 	// its behavior, which tells assistive technology whether it is read
 	// only itself: ReadOnly given to it says nothing (toldReadOnly).
-	control bool
+	// pointerOnly says its presses are a gesture of the pointer alone,
+	// which assistive technology has no press of (Scrub).
+	control, pointerOnly bool
 	// lang is the language of the texts inside it (Lang).
 	lang string
 	// controls are the elements it controls, for assistive technology
