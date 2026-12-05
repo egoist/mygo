@@ -60,14 +60,14 @@ func (d *demo) receive(data transfer.Data) {
 }
 
 func (d *demo) view() {
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}).Children(func() {
-		ui.Text("Clipboard and drag data").Style(ui.Style{FontSize: 24, FontWeight: s.Bold})
-		ui.Text("Copy or drag the same note as text, HTML, or lazy JSON. Paste in another app to use its preferred representation.").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
+		ui.Text("Clipboard and drag data").Style(s.FontSize(24), s.FontWeight(s.Bold))
+		ui.Text("Copy or drag the same note as text, HTML, or lazy JSON. Paste in another app to use its preferred representation.").Style(s.TextColor(s.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.note.Title in a *ui.Signal and pass it
 		ui.TextInput(&d.note.Title).Placeholder("Title")
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep d.note.Body in a *ui.Signal and pass it
-		ui.TextArea(&d.note.Body).Style(ui.Style{Height: 90})
-		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+		ui.TextArea(&d.note.Body).Style(s.Height(90))
+		ui.Row().Style(s.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): this handler changes d.status, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button("Copy note").OnClick(func() {
 				err := mygo.Clipboard.Write(d.data(), mygo.ClipboardOptions{OnRelease: func() { d.releases++; d.win.Invalidate() }})
@@ -95,13 +95,13 @@ func (d *demo) view() {
 				}
 			})
 		})
-		ui.Box().Style(ui.Style{Padding: s.Pad(16), BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}).DragDataFrom(d.data).Children(func() { ui.Text("Drag this note").Style(ui.Style{FontWeight: s.Bold}) })
-		zone := ui.Box().Style(ui.Style{Padding: s.Pad(16), BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8})
+		ui.Box().Style(s.Padding(16), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8)).DragDataFrom(d.data).Children(func() { ui.Text("Drag this note").Style(s.FontWeight(s.Bold)) })
+		zone := ui.Box().Style(s.Padding(16), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8))
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}}
 		// TODO(mygo 1.0): ui.DataDragOver is gone: use .OnDataDragOver(func(offer transfer.Offer, over bool) { … })
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if _, over := ui.DataDragOver(zone, opts); over {
-			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 			zone.Border(2, s.Palette.Accent)
 		}
 		zone.Children(func() { ui.Text("Drop notes, text, or files here") })
@@ -110,9 +110,9 @@ func (d *demo) view() {
 		if drop, ok := ui.DropData(zone, opts); ok {
 			d.receive(drop.Data)
 		}
-		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.path in a *ui.Signal and pass it
-			ui.TextInput(&d.path).Placeholder("Absolute file path").Style(ui.Style{Grow: 1})
+			ui.TextInput(&d.path).Placeholder("Absolute file path").Style(s.Grow(1))
 			ui.Button("Copy file").OnClick(func() {
 				if err := mygo.Clipboard.WriteFiles(d.path); err != nil {
 					d.status = err.Error()
@@ -121,8 +121,8 @@ func (d *demo) view() {
 				}
 			})
 		})
-		ui.Textf("JSON requests: %d · Clipboard releases: %d", d.providers, d.releases).Style(ui.Style{TextColor: s.Palette.TextMuted})
-		ui.Textf("Clipboard changes observed: %d", d.changes).Style(ui.Style{TextColor: s.Palette.TextMuted})
+		ui.Textf("JSON requests: %d · Clipboard releases: %d", d.providers, d.releases).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Textf("Clipboard changes observed: %d", d.changes).Style(s.TextColor(s.Palette.TextMuted))
 		ui.Text(d.status)
 	})
 }

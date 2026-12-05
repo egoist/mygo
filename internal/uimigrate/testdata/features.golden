@@ -24,12 +24,14 @@ var red = style.Hex("#f00")
 
 // header takes the context, as its callers give it.
 func header(title string) ui.Element {
-	return ui.Text(title).Style(ui.Style{FontSize: 20, FontWeight: style.Bold})
+	return ui.Text(title).Style(style.FontSize(20), style.FontWeight(style.Bold))
 }
 
 // caption takes the old text styles, now Style's fields.
 func caption(text string) ui.Element {
-	return ui.Text(text).Style(ui.Style{WavyUnderline: true, DecorationColor: red, TextShadow: ui.NewTextShadow(0, 1, 2, red), TextStroke: ui.NewTextStroke(2, red), FontFeatures: "tnum,liga=0", Balance: true, Ellipsis: "…"})
+	// TODO(mygo 1.0): ui.NewTextShadow is not in 1.0: see docs/ui/migration.md
+	// TODO(mygo 1.0): ui.NewTextStroke is not in 1.0: see docs/ui/migration.md
+	return ui.Text(text).Style(style.WavyUnderline(true), style.DecorationColor(red), ui.TextShadow(0, 1, 2, red), ui.TextStroke(2, red), style.FontFeatures("tnum,liga=0"), style.Balance(true), style.Ellipsis("…"))
 }
 
 func (a *app) view() {
@@ -40,13 +42,13 @@ func (a *app) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() {
 		a.count = 0
 	})
-	ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24, 16, 16, 16), Gap: 8, Background: style.Palette.Surface}).Children(func() {
-		ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})
-		// TODO(mygo 1.0): a Radius of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Radius stays
-		ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})
-		ui.Box().Style(ui.Style{Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}, BorderWidth: 1, BorderColor: red, Align: style.Center, Justify: style.Center}).PassThrough(true)
-		ui.Text("one line").Style(ui.Style{MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer})
-		ui.Button("+").Style(ui.Style{Width: 44}).OnClick(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24, 16, 16, 16), style.Gap(8), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Textf("%d clicks", a.count).Style(style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): .Radius(0) was left out, and the element's own Radius stays: s.Radius(0) in its Style sets it to 0
+		ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Opacity(0.5))
+		ui.Box().Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}), style.BorderWidth(1), style.BorderColor(red), style.Align(style.Center), style.Justify(style.Center)).PassThrough(true)
+		ui.Text("one line").Style(style.MaxLines(1), style.AlignSelf(style.End), style.Cursor(style.CursorPointer))
+		ui.Button("+").Style(style.Width(44)).OnClick(func() {
 			a.count++
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
@@ -65,17 +67,17 @@ func (a *app) view() {
 		ui.TextInput(&a.draft).Placeholder("Draft").OnSubmit(func() {
 			c.Post(func() {})
 		})
-		row := ui.Row().Style(ui.Style{Gap: 4})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+		row := ui.Row().Style(style.Gap(4))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if row.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			row.Background(style.Palette.SurfaceHover)
 		}
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range a.count {
-			ui.Text(fmt.Sprint(i)).Style(ui.Style{Margin: style.Pad(4, 4, 4, 8), ZIndex: 2, Position: style.Sticky, Top: style.Px(0), Borders: style.Pad(0, 1), BorderStyle: style.Dashed})
+			ui.Text(fmt.Sprint(i)).Style(style.Margin(4, 4, 4, 8), style.ZIndex(2), style.Position(style.Sticky), style.Top(0), style.BorderStyle(style.Dashed), style.BorderWidth(0, 1))
 		}
-		ui.Row().Style(ui.Style{Gap: 13}).Dividers(style.Rule{Width: 1, Color: red}).Debug()
+		ui.Row().Style(style.Gap(13)).Dividers(style.Rule{Width: 1, Color: red}).Debug()
 		panel := ui.Column()
 		// TODO(mygo 1.0): this handler changes a.on, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		panel.OnPressOutside(func() {
@@ -88,13 +90,13 @@ func (a *app) view() {
 		if _, pressure, ok := panel.PressedPointer(); ok {
 			a.count = int(pressure)
 		}
-		ui.Box().Style(ui.Style{Height: 100}).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed).ScrollSnap(style.SnapProximity)
+		ui.Box().Style(style.Height(100)).ScrollbarInsets(style.Pad(64, 0, 0, 0)).KeepScrollbars(true).TrackScroll(&a.feed).ScrollSnap(style.SnapProximity)
 		ui.ScrollView().Children(func() {
-			ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})
+			ui.ProgressBar(0.5).Style(style.Width(style.Fill))
 		})
 	})
 	ui.View(func() {
-		ui.Text("inner").Style(ui.Style{Italic: true})
+		ui.Text("inner").Style(style.Italic(true))
 	})
 	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	_ = ui.Local("x", func() io.Closer { return nil })

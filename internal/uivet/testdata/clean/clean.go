@@ -24,8 +24,8 @@ type app struct {
 }
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 8}
-	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8))
+	muted = s.TextColor(s.Palette.TextMuted)
 )
 
 func (a *app) shown() []*Todo {

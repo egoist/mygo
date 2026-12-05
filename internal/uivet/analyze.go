@@ -18,7 +18,6 @@ package uivet
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"sort"
@@ -206,8 +205,7 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				a.checkCall(n)
-			case *ast.CompositeLit:
-				a.checkStyle(n)
+				a.checkAttrs(n)
 			}
 			return true
 		})
@@ -616,6 +614,14 @@ func (a *analysis) argRole(call *ast.CallExpr, i int) result {
 	param := sig.Params().At(pi)
 	if isUI(fn.Pkg()) {
 		return result{role: uiArgRole(fn, param)}
+	}
+	if fn.Pkg() != nil && fn.Pkg().Path() == stylePath {
+		// An attribute's value, When's condition, Dynamic's attributes:
+		// a binding.
+		if _, ok := param.Type().(*types.TypeParam); ok {
+			return result{role: roleTracked}
+		}
+		return result{}
 	}
 	if fn.Pkg() == a.pkg {
 		// A function of the package: the role its parameter takes
@@ -1088,42 +1094,82 @@ func (a *analysis) checkKey(call *ast.CallExpr, fn *types.Func) {
 	}
 }
 
-// checkStyle reports fields of a ui.Style literal set to their zero
-// value, which means "not set".
-func (a *analysis) checkStyle(lit *ast.CompositeLit) {
-	t := a.info.TypeOf(lit)
-	if t == nil {
+// stateAttrs are package style's states, Enter and Exit: attributes
+// holding constant properties.
+var stateAttrs = map[string]bool{
+	"Hover": true, "Pressed": true, "Focused": true, "FocusVisible": true, "Disabled": true, "Checked": true,
+	"Invalid": true, "FocusWithin": true, "GroupHover": true, "GroupPressed": true, "GroupFocusWithin": true,
+	"Enter": true, "Exit": true,
+}
+
+// checkAttrs reports the attributes written where they panic as the
+// program runs: a state, Enter or Exit inside another; inside one of
+// them or inside s.When, an attribute that changes (given a function, a
+// signal or a memo, When, Dynamic, ui.LiveOpacity, ui.LivePose); and a
+// function, signal or memo given with more values. It follows the
+// bundles written in place (s.Of), not those in variables.
+func (a *analysis) checkAttrs(call *ast.CallExpr) {
+	fn := a.callee(call)
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != stylePath {
 		return
 	}
-	n, ok := types.Unalias(t).(*types.Named)
-	if !ok || n.Obj().Name() != "Style" || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != uiPath {
-		return
+	switch name := fn.Name(); {
+	case stateAttrs[name]:
+		a.nestedAttrs(call.Args, "s."+name, true)
+	case name == "When" && len(call.Args) > 1:
+		a.nestedAttrs(call.Args[1:], "s.When", false)
+	case name == "Padding" || name == "Margin" || name == "BorderWidth" || name == "Radius":
+		if len(call.Args) > 1 && a.changes(call.Args[0]) {
+			a.report(call.Pos(), "s.%s given a function, signal or memo and more values: it panics; give it one value, or a function of all of them to s.Dynamic", name)
+		}
 	}
-	for _, elt := range lit.Elts {
-		kv, ok := elt.(*ast.KeyValueExpr)
+}
+
+// nestedAttrs reports the attributes of args that the attributes of in,
+// a state's (state) or When's, may not hold.
+func (a *analysis) nestedAttrs(args []ast.Expr, in string, state bool) {
+	for _, arg := range args {
+		call, ok := ast.Unparen(arg).(*ast.CallExpr)
 		if !ok {
 			continue
 		}
-		tv, ok := a.info.Types[kv.Value]
-		if !ok || tv.Value == nil {
+		fn := a.callee(call)
+		if fn == nil || fn.Pkg() == nil {
 			continue
 		}
-		zero := false
-		switch tv.Value.Kind() {
-		case constant.Bool:
-			zero = !constant.BoolVal(tv.Value)
-		case constant.String:
-			zero = constant.StringVal(tv.Value) == ""
-		case constant.Int, constant.Float:
-			zero = constant.Sign(tv.Value) == 0
+		path, name := fn.Pkg().Path(), fn.Name()
+		switch {
+		case path == stylePath && name == "Of":
+			a.nestedAttrs(call.Args, in, state)
+		case path == stylePath && state && stateAttrs[name]:
+			a.report(call.Pos(), "s.%s inside %s: it panics, as the attributes of a state, Enter or Exit are properties, not states", name, in)
+		case path == stylePath && (name == "When" || name == "Dynamic"),
+			path == uiPath && (name == "LiveOpacity" || name == "LivePose"):
+			pkg := "s"
+			if path == uiPath {
+				pkg = "ui"
+			}
+			a.report(call.Pos(), "%s.%s inside %s: it panics, as its attributes are constants", pkg, name, in)
+		case path == stylePath && len(call.Args) > 0 && a.changes(call.Args[0]):
+			a.report(call.Pos(), "s.%s given a function, signal or memo inside %s: it panics, as its attributes are constants", name, in)
 		}
-		if !zero {
-			continue
-		}
-		hint := "leave it out"
-		if n, ok := types.Unalias(tv.Type).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == stylePath && n.Obj().Name() == "Length" {
-			hint = "for a length of zero use s.Px(0)"
-		}
-		a.report(kv.Pos(), "%s is set to its zero value, which in a ui.Style means not set: it sets nothing; %s", a.src(kv.Key), hint)
 	}
+}
+
+// changes reports whether e is a function, a signal or a memo: what an
+// attribute follows.
+func (a *analysis) changes(e ast.Expr) bool {
+	t := a.info.TypeOf(e)
+	if t == nil {
+		return false
+	}
+	if _, ok := t.Underlying().(*types.Signature); ok {
+		return true
+	}
+	if p, ok := t.(*types.Pointer); ok {
+		if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == reactivePath {
+			return n.Obj().Name() == "Signal" || n.Obj().Name() == "Memo"
+		}
+	}
+	return false
 }

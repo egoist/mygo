@@ -26,20 +26,20 @@ func (s *counter) view() {
 		s.n--
 	})
 
-	ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: 16}).Children(func() {
-		ui.Textf("%d", s.n).Style(ui.Style{FontSize: 56, FontWeight: style.Bold})
-		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
-			ui.Button("−").Key("decrement").Label("Decrement").Style(ui.Style{Width: 44}).OnClick(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(16)).Children(func() {
+		ui.Textf("%d", s.n).Style(style.FontSize(56), style.FontWeight(style.Bold))
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			ui.Button("−").Key("decrement").Label("Decrement").Style(style.Width(44)).OnClick(func() {
 				s.n--
 			})
 			ui.Button("Reset").Key("reset").Disabled(s.n == 0).OnClick(func() {
 				s.n = 0
 			})
-			ui.PrimaryButton("+").Key("increment").Label("Increment").Style(ui.Style{Width: 44}).OnClick(func() {
+			ui.PrimaryButton("+").Key("increment").Label("Increment").Style(style.Width(44)).OnClick(func() {
 				s.n++
 			})
 		})
-		ui.Text("↑ and ↓ count too").Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted})
+		ui.Text("↑ and ↓ count too").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

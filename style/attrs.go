@@ -239,6 +239,24 @@ func reactiveOf[T any](op *sa.Op, x any) Attr {
 	panic("unreachable")
 }
 
+// lengthNum marks a reactive length given numbers of DIPs.
+const lengthNum = 1 << 9
+
+// reactiveLength returns the attribute of op, a reactive length, for x,
+// a function, signal or memo of a number of DIPs.
+func reactiveLength(op *sa.Op, x any) Attr {
+	src, p, _ := numberSource(x)
+	return sa.Make(op, src|lengthNum, 0, p)
+}
+
+// readLength reads the length of a reactive length's source.
+func readLength(a uint64, p unsafe.Pointer) Length {
+	if a&lengthNum != 0 {
+		return Px(readNumber(a&^lengthNum, p))
+	}
+	return sa.Read[Length](sa.Src(a), p)
+}
+
 // reactiveNum returns the attribute of op, reactive, for x, a function,
 // signal or memo of a number.
 func reactiveNum(op *sa.Op, x any) Attr {

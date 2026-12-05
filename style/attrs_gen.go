@@ -12,7 +12,7 @@ import (
 // LengthValue is what an attribute of a length takes: a Length or a number of DIPs, or a function, signal or memo
 // giving one, which the element follows.
 type LengthValue interface {
-	Length | int | float32 | float64 | func() Length | *reactive.Signal[Length] | *reactive.Memo[Length]
+	Length | int | float32 | float64 | func() Length | *reactive.Signal[Length] | *reactive.Memo[Length] | func() float32 | func() float64 | *reactive.Signal[float32] | *reactive.Signal[float64] | *reactive.Memo[float32] | *reactive.Memo[float64]
 }
 
 func lenConst(op *sa.Op, v Length) Attr {
@@ -35,7 +35,7 @@ func putLen(d unsafe.Pointer, x Attr) {
 func evalLen(d unsafe.Pointer, x Attr) {
 	op := sa.OpOf(&x)
 	a, _, p := sa.Words(x)
-	v := sa.Read[Length](sa.Src(a), p)
+	v := readLength(a, p)
 	if v == 0 {
 		return
 	}
@@ -72,7 +72,7 @@ func evalNum(d unsafe.Pointer, x Attr) {
 // IntValue is what an attribute of a int takes: a int, or a function, signal or memo
 // giving one, which the element follows.
 type IntValue interface {
-	int | func() int | *reactive.Signal[int] | *reactive.Memo[int]
+	int | int16 | func() int | *reactive.Signal[int] | *reactive.Memo[int]
 }
 
 func int16Const(op *sa.Op, v int) Attr {
@@ -556,6 +556,8 @@ func Width[V LengthValue](v V) Attr {
 		return lenConst(&widthOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&widthEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&widthEval, x)
 	}
 	panic("unreachable")
 }
@@ -577,6 +579,8 @@ func Height[V LengthValue](v V) Attr {
 		return lenConst(&heightOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&heightEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&heightEval, x)
 	}
 	panic("unreachable")
 }
@@ -600,6 +604,8 @@ func MinWidth[V LengthValue](v V) Attr {
 		return lenConst(&minWidthOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&minWidthEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&minWidthEval, x)
 	}
 	panic("unreachable")
 }
@@ -621,6 +627,8 @@ func MinHeight[V LengthValue](v V) Attr {
 		return lenConst(&minHeightOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&minHeightEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&minHeightEval, x)
 	}
 	panic("unreachable")
 }
@@ -642,6 +650,8 @@ func MaxWidth[V LengthValue](v V) Attr {
 		return lenConst(&maxWidthOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&maxWidthEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&maxWidthEval, x)
 	}
 	panic("unreachable")
 }
@@ -663,6 +673,8 @@ func MaxHeight[V LengthValue](v V) Attr {
 		return lenConst(&maxHeightOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&maxHeightEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&maxHeightEval, x)
 	}
 	panic("unreachable")
 }
@@ -964,6 +976,8 @@ func ColumnStart[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return int16Const(&columnStartOp, x)
+	case int16:
+		return int16Const(&columnStartOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&columnStartEval, x)
 	}
@@ -980,6 +994,8 @@ func RowStart[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return int16Const(&rowStartOp, x)
+	case int16:
+		return int16Const(&rowStartOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&rowStartEval, x)
 	}
@@ -996,6 +1012,8 @@ func ColumnSpan[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return int16Const(&columnSpanOp, x)
+	case int16:
+		return int16Const(&columnSpanOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&columnSpanEval, x)
 	}
@@ -1012,6 +1030,8 @@ func RowSpan[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return int16Const(&rowSpanOp, x)
+	case int16:
+		return int16Const(&rowSpanOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&rowSpanEval, x)
 	}
@@ -1057,6 +1077,8 @@ func Top[V LengthValue](v V) Attr {
 		return lenConst(&topOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&topEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&topEval, x)
 	}
 	panic("unreachable")
 }
@@ -1079,6 +1101,8 @@ func Right[V LengthValue](v V) Attr {
 		return lenConst(&rightOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&rightEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&rightEval, x)
 	}
 	panic("unreachable")
 }
@@ -1101,6 +1125,8 @@ func Bottom[V LengthValue](v V) Attr {
 		return lenConst(&bottomOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&bottomEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&bottomEval, x)
 	}
 	panic("unreachable")
 }
@@ -1123,6 +1149,8 @@ func Left[V LengthValue](v V) Attr {
 		return lenConst(&leftOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&leftEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&leftEval, x)
 	}
 	panic("unreachable")
 }
@@ -1146,6 +1174,8 @@ func InsetStart[V LengthValue](v V) Attr {
 		return lenConst(&insetStartOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&insetStartEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&insetStartEval, x)
 	}
 	panic("unreachable")
 }
@@ -1169,6 +1199,8 @@ func InsetEnd[V LengthValue](v V) Attr {
 		return lenConst(&insetEndOp, Px(float32(x)))
 	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
 		return reactiveOf[Length](&insetEndEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&insetEndEval, x)
 	}
 	panic("unreachable")
 }
@@ -1185,6 +1217,8 @@ func ZIndex[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return int16Const(&zIndexOp, x)
+	case int16:
+		return int16Const(&zIndexOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&zIndexEval, x)
 	}
@@ -1560,6 +1594,8 @@ func MaxLines[V IntValue](v V) Attr {
 	switch x := any(v).(type) {
 	case int:
 		return intConst(&maxLinesOp, x)
+	case int16:
+		return intConst(&maxLinesOp, int(x))
 	case func() int, *reactive.Signal[int], *reactive.Memo[int]:
 		return reactiveOf[int](&maxLinesEval, x)
 	}

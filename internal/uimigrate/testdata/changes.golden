@@ -37,16 +37,16 @@ var names = []string{"One", "Two"}
 
 func (a *app) view() {
 	c := ui.Current()
-	ui.ScrollView().Style(ui.Style{Overflow: s.ScrollBoth, Padding: s.Pad(8)}).Children(func() {})
-	ui.ScrollView().Style(ui.Style{Direction: s.Horizontal, Overflow: s.ScrollX}).Children(func() {})
-	ui.TextInput(nil).Placeholder("Search").Password(true).Style(ui.Style{FontWeight: s.Bold})
-	// TODO(mygo 1.0): .Opacity(a.opacity) became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals
-	ui.Text("fading").Style(ui.Style{Opacity: s.Frac(a.opacity), Width: 120})
+	ui.ScrollView().Style(s.Overflow(s.ScrollBoth), s.Padding(8)).Children(func() {})
+	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Children(func() {})
+	ui.TextInput(nil).Placeholder("Search").Password(true).Style(s.FontWeight(s.Bold))
+	// TODO(mygo 1.0): .Opacity(a.opacity) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text("fading").Style(s.Opacity(a.opacity), s.Width(120))
 	x := float32(len(names)) * 10
-	ui.Box().Style(ui.Style{Width: s.Px(x)})
-	// TODO(mygo 1.0): style.Pose has no Fade: fade with the Style's Opacity, s.Frac(1 - fade) (Fade 0.5 was left out)
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	ui.Box().AnimatePose(s.Pose{X: 4}, ui.Smooth)
+	ui.Box().Style(s.Width(x))
+	// TODO(mygo 1.0): style.Pose has no Fade: fade with s.Opacity(1 - fade) (Fade 0.5 was left out)
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)
+	ui.Box().AnimatePose(s.Transform{X: 4}, ui.Smooth)
 	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 	ui.List(&a.list, 10, func(i int) {})
 	// TODO(mygo 1.0): ui.Breadcrumbs takes a function in 1.0, not a pointer: ui.Breadcrumbs(items, func(i int) { … }) runs it with the crumb chosen
@@ -86,8 +86,8 @@ func (a *app) view() {
 	c.After(time.Second)
 	// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	c.AnimationFrame()
-	// TODO(mygo 1.0): ClipInset is a field of ui.Style now: ClipInset: s.Inset{Top, Right, Bottom, Left}
-	// TODO(mygo 1.0): stripes are Style's Gradient in 1.0: Gradient: &ui.Stripes{Color, Width, Gap, Angle}
+	// TODO(mygo 1.0): ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})
+	// TODO(mygo 1.0): stripes are a gradient in 1.0: ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})
 	ui.Box().Stripes(s.Hex("#000"), 2, 2, 45).ClipInset(0, 4, 0, 4)
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Border(r, s.Hex("#000"), 1, 6)

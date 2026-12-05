@@ -18,26 +18,26 @@ type app struct {
 func newApp() *app { return &app{name: ui.NewSignal(""), count: ui.NewSignal(0)} }
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16, Padding: s.Pad(24)}
-	title = ui.Style{FontSize: 26, FontWeight: s.Bold}
-	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24))
+	title = s.Of(s.FontSize(26), s.FontWeight(s.Bold))
+	muted = s.TextColor(s.Palette.TextMuted)
 )
 
 // view makes the window's interface. It runs once, as the window opens.
 func (a *app) view() {
 	ui.Column().Style(page).Children(func() {
 		ui.Text({{printf "%q" .Name}}).Style(title)
-		ui.TextInput(a.name).Placeholder("Your name").Label("Name").Style(ui.Style{Width: 240})
+		ui.TextInput(a.name).Placeholder("Your name").Label("Name").Style(s.Width(240))
 		ui.Text(func() string {
 			if n := a.name.Get(); n != "" {
 				return "Hello, " + n + "!"
 			}
 			return "Hello!"
 		}).Style(muted)
-		ui.Row().Style(ui.Style{Gap: 10}).Children(func() {
-			ui.Button("−").Style(ui.Style{Width: 44}).OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
-			ui.Textf("%d", a.count).Style(ui.Style{FontSize: 20, Width: 48, TextAlign: s.Center})
-			ui.PrimaryButton("+").Style(ui.Style{Width: 44}).OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
+		ui.Row().Style(s.Gap(10)).Children(func() {
+			ui.Button("−").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
+			ui.Textf("%d", a.count).Style(s.FontSize(20), s.Width(48), s.TextAlign(s.Center))
+			ui.PrimaryButton("+").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
 		})
 	})
 }

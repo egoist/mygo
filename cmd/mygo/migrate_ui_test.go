@@ -83,7 +83,7 @@ func quit() {}
 	}
 	for _, want := range []string{
 		"func view() {",
-		"ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 8}).Children(func() {",
+		"ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {",
 		`ui.Button("Quit").OnClick(func() {`,
 		`"github.com/egoist/mygo/style"`,
 	} {

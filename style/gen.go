@@ -34,8 +34,8 @@ var kinds = map[string]kind{
 	"num": {typ: "float32", constraint: "NumberValue",
 		consts: map[string]string{"int": "float32(x)", "float64": "float32(x)"},
 		enc:    "a = w32(v)", dec: "f32(a)"},
-	"int16": {typ: "int", constraint: "IntValue", enc: "a = uint64(int64(v))", dec: "int16(int64(a))"},
-	"int":   {typ: "int", constraint: "IntValue", enc: "a = uint64(int64(v))", dec: "int(int64(a))"},
+	"int16": {typ: "int", constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int16(int64(a))"},
+	"int":   {typ: "int", constraint: "IntValue", consts: map[string]string{"int16": "int(x)"}, enc: "a = uint64(int64(v))", dec: "int(int64(a))"},
 	"bool":  {typ: "bool", constraint: "BoolValue", enc: "if v { a = 1 }", dec: "a != 0"},
 	"color": {typ: "Color", constraint: "ColorValue",
 		enc: "a, b = colorWords(v)", dec: "wordsColor(a, b)", unset: "!v.IsSet()"},
@@ -79,15 +79,20 @@ func constraintOf(k kind) string {
 		terms = append(terms, c)
 	}
 	terms = append(terms, "func() "+k.typ, "*reactive.Signal["+k.typ+"]", "*reactive.Memo["+k.typ+"]")
-	if k.typ == "float32" {
+	switch k.typ {
+	case "float32":
 		terms = append(terms, "func() float64", "*reactive.Signal[float64]", "*reactive.Memo[float64]")
+	case "Length":
+		// Numbers that change are DIPs, as constant ones are.
+		terms = append(terms, "func() float32", "func() float64", "*reactive.Signal[float32]", "*reactive.Signal[float64]",
+			"*reactive.Memo[float32]", "*reactive.Memo[float64]")
 	}
 	return strings.Join(terms, " | ")
 }
 
 func sortedKeys(m map[string]string) []string {
 	var ks []string
-	for _, k := range []string{"int", "float32", "float64"} {
+	for _, k := range []string{"int", "int16", "float32", "float64"} {
 		if _, ok := m[k]; ok {
 			ks = append(ks, k)
 		}
@@ -388,7 +393,11 @@ import (
 			}
 			fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %sConst(&%sOp, %s)\n", c, helper, name, k.consts[c])
 		}
-		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %s\n\t}\n\tpanic(\"unreachable\")\n}\n\n", reactiveCases(k), read)
+		fmt.Fprintf(&b, "\tcase %s:\n\t\treturn %s\n", reactiveCases(k), read)
+		if k.typ == "Length" {
+			fmt.Fprintf(&b, "\tcase func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:\n\t\treturn reactiveLength(&%sEval, x)\n", name)
+		}
+		b.WriteString("\t}\n\tpanic(\"unreachable\")\n}\n\n")
 		if p.decode != "" {
 			fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.decode)
 			fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.eval)
@@ -476,8 +485,11 @@ func writeHelpers(b *bytes.Buffer, name string, k kind) {
 	}
 	fmt.Fprintf(b, "func put%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, b, p := sa.Words(x)\n\t_, _, _ = a, b, p\n\tsa.Put(d, op.Off, uint(op.Unit), %s)\n}\n\n", title(h), k.dec)
 	read := fmt.Sprintf("sa.Read[%s](sa.Src(a), p)", t)
-	if t == "float32" {
+	switch t {
+	case "float32":
 		read = "readNumber(a, p)"
+	case "Length":
+		read = "readLength(a, p)"
 	}
 	fmt.Fprintf(b, "func eval%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, _, p := sa.Words(x)\n\tv := %s\n", title(h), read)
 	if k.unset != "" {

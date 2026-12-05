@@ -21,7 +21,7 @@ var app = &model{
 	items: ui.NewSignalFunc([]string(nil), nil),
 }
 
-var dot = ui.Style{Width: s.Px(8), Height: s.Px(8)}
+var dot = s.Of(s.Width(8), s.Height(8))
 
 // view is given to ui.View: its body runs once.
 func view() {
@@ -38,7 +38,7 @@ func view() {
 	ui.RichText(func() {
 		ui.Text("Hello, ")
 		ui.Text(app.name.Get()) // want `app.name.Get\(\) reads a signal in a view's body`
-		ui.Text(app.name).Style(ui.Style{FontWeight: s.Bold})
+		ui.Text(app.name).Style(s.FontWeight(s.Bold))
 	})
 	n := app.count.Peek()
 	m := ui.Untrack(func() int { return app.count.Get() })
@@ -56,12 +56,12 @@ func view() {
 		}
 	})
 	ui.Effect(func() { println(app.count.Get()) })
-	ui.Box().Style(func() ui.Style {
+	ui.Box().Style(s.Dynamic(func() s.Attr {
 		if app.count.Get() > 0 {
 			return dot
 		}
-		return ui.Style{}
-	})
+		return s.Attr{}
+	}))
 	header(app.name)
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 		_ = app.count.Get() // want `app.count.Get\(\) reads a signal in a Draw function`

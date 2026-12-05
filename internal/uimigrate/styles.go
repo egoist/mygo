@@ -327,7 +327,7 @@ func (m *migration) zeros(call *ast.CallExpr, fields []field) []field {
 			if lengths[f.name] {
 				f.value = m.styleCall("Px", f.value)
 			} else {
-				m.todo(call, "a "+f.name+" of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own "+f.name+" stays")
+				m.todo(call, "."+f.name+"(0) was left out, and the element's own "+f.name+" stays: s."+f.name+"(0) in its Style sets it to 0")
 				continue
 			}
 		}
@@ -443,7 +443,7 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	}
 	for _, a := range call.Args {
 		if m.changing(a, 0) {
-			m.todo(call, "."+name+"("+exprString(a)+") became a field of a ui.Style made once, as the view runs once: if it changes, give Style a function, .Style(func() ui.Style { return ui.Style{…} }), reading signals")
+			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s."+name+"(func() … {…}), or the style s.Dynamic(func() s.Attr {…})")
 			break
 		}
 	}

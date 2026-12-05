@@ -10,30 +10,30 @@ import (
 var blue = s.Hex("#00f")
 
 func gallery(n int, photos []string) ui.Element {
-	return ui.Box().Style(ui.Style{Columns: s.Repeat(3, s.Fr(1)), GapX: 12, GapY: 8}).Children(func() {
+	return ui.Box().Style(s.Columns(s.Repeat(3, s.Fr(1))), s.GapX(12), s.GapY(8)).Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, p := range photos {
-			ui.Text(p).Style(ui.Style{ColumnSpan: 2, RowStart: int16(n)})
+			ui.Text(p).Style(s.ColumnSpan(2), s.RowStart(int16(n)))
 		}
 	})
 }
 
 func sidebar() ui.Element {
-	return ui.Box().Style(ui.Style{Columns: s.Tracks(s.Fixed(220), s.Fr(1)), Rows: s.Tracks(s.FitContent())})
+	return ui.Box().Style(s.Columns(s.Tracks(s.Fixed(220), s.Fr(1))), s.Rows(s.Tracks(s.FitContent())))
 }
 
 func tags() ui.Element {
-	return ui.Box().Style(ui.Style{Direction: s.Horizontal, Wrap: true, Start: s.Px(0), End: s.Px(0), Corners: s.Round(8, 8, 0, 0)})
+	return ui.Box().Style(s.Direction(s.Horizontal), s.Wrap(true), s.InsetStart(0), s.InsetEnd(0), s.Radius(8, 8, 0, 0))
 }
 
 func fills() ui.Element {
-	return ui.Box().Style(ui.Style{Gradient: &ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90}}).Children(func() {
-		ui.Box().Style(ui.Style{Gradient: &ui.LinearGradient{From: blue, To: blue, Angle: 180}})
+	return ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90})).Children(func() {
+		ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: blue, Angle: 180}))
 	})
 }
 
 func shrinking() ui.Element {
-	ui.Text("title").Style(ui.Style{FontWeight: s.Bold})
-	ui.Text("count").Style(ui.Style{NoShrink: true})
+	ui.Text("title").Style(s.FontWeight(s.Bold))
+	ui.Text("count").Style(s.NoShrink(true))
 	return ui.Row()
 }

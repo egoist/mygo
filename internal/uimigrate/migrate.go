@@ -2,7 +2,7 @@
 // MyGo before 1.0 toward the retained, signal-based ui of 1.0, where the
 // rewrite is mechanical and keeps what the code does: components lose
 // their *ui.Context, constructors their context argument, fluent style
-// methods become ui.Style literals with package style's values, the
+// methods become style attributes (Attrs, as ui.Style values do), the
 // theme's colors become style.Palette tokens, simple
 // if x.Clicked() { … } blocks become OnClick handlers, and APIs that
 // moved or were renamed follow. What is not mechanical (state the view
@@ -38,6 +38,17 @@ const (
 	todoPrefix = "TODO(mygo 1.0): "
 	sentinel   = "__mygoMigrateTODO__"
 )
+
+// The names of ui before style attributes that Attrs rewrites once the
+// migration is done: ui.Style, ui.Styles, and Element's Pose and Opacity.
+func init() {
+	for _, n := range []string{"Style", "Styles"} {
+		uiNames[n] = true
+	}
+	for _, n := range []string{"Pose", "Opacity"} {
+		uiMethods[n] = true
+	}
+}
 
 // Result is a file's migration.
 type Result struct {
@@ -123,6 +134,19 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		results[name] = Result{Source: src, Changed: !bytes.Equal(src, sources[name]), Notes: notes}
+	}
+	// The ui.Style values, the migration's and the file's own, become
+	// style attributes.
+	for _, name := range names {
+		r := results[name]
+		out, changed, err := Attrs(name, r.Source)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			r.Source, r.Changed = out, true
+			results[name] = r
+		}
 	}
 	return results, nil
 }
@@ -353,6 +377,27 @@ func (m *migration) setParents() {
 
 // styleName returns the name package style goes by in the file, adding
 // its import when first needed: s, unless the file uses that name.
+// fromStyle reports whether e is made by package style, as attributes
+// are (s.Of(…), s.FontSize(13), s.Attr{}): code migrated already.
+func (m *migration) fromStyle(e ast.Expr) bool {
+	name := importName(m.f, stylePath)
+	if name == "" {
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.CallExpr:
+		e = x.Fun
+	case *ast.CompositeLit:
+		e = x.Type
+	}
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == name
+}
+
 func (m *migration) styleName() string {
 	m.styleUsed = true
 	if m.style != "" {
@@ -565,9 +610,9 @@ var pollHints = map[string]string{
 	"Clicked":             "Clicked() is gone: run the code in .OnClick(func() { … })",
 	"Submitted":           "Submitted() is gone: run the code in .OnSubmit(func() { … })",
 	"Changed":             "Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding",
-	"Hovered":             "Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })",
-	"Pressed":             "Pressed() is gone: style the press with Style's Pressed, or use .OnPointer",
-	"Focused":             "Focused() is read in a binding or with .OnFocus(func(bool) { … }); style the focus with Style's Focused",
+	"Hovered":             "Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })",
+	"Pressed":             "Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer",
+	"Focused":             "Focused() is read in a binding or with .OnFocus(func(bool) { … }); style the focus with s.Focused(…)",
 	"DoubleClicked":       "DoubleClicked() is gone: use .OnPointer and the event's click count",
 	"RightClicked":        "RightClicked() is gone: use .ContextMenu or .OnPointer",
 	"LongPressed":         "LongPressed() is gone: use .OnLongPress(func() { … })",
@@ -776,7 +821,7 @@ func (m *migration) rootedAtUI(e ast.Expr) bool {
 // renames are the functions of ui that took another name.
 var renames = map[string]string{
 	"Scroll":   "ScrollView",
-	"Grid":     "Box", // a grid by Style's Columns
+	"Grid":     "Box", // a grid by s.Columns
 	"Progress": "ProgressBar",
 	// The error boundary of 1.0's first drafts.
 	"ErrorBoundary": "Errored",
@@ -826,14 +871,14 @@ var goneHints = map[string]string{
 	"ToastBase":           "ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one",
 	"Modal":               "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
 	"InputEvent":          "ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch",
-	"ElementTransition":   "an element's transition is Style's Transition (&ui.Transition{…}, naming what animates: Colors, Opacity, Pose…), Enter and Exit in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)",
-	"Motion":              "ui.Motion is gone: an element enters and exits with Style's Enter and Exit, *ui.Style values, animated by its Transition (see docs/ui/migration.md#animation)",
-	"GridState":           "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with Style's Columns",
+	"ElementTransition":   "an element's transition is the attribute ui.Animate(&ui.Transition{…}) (naming what animates: Colors, Opacity, Pose…), with s.Enter(…) and s.Exit(…) in 1.0; a zero Animation is ui.Smooth's spring (see docs/ui/migration.md#animation)",
+	"Motion":              "ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)",
+	"GridState":           "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with s.Columns(…)",
 	"Batch":               "ui.Batch is gone: an event handler's writes apply together as it returns; call ui.Flush() where what follows needs them applied",
 	"NewResource":         "ui.NewResource is gone: use ui.NewAsync(source, fetch), read with Get inside ui.Loading and ui.Errored; ui.IsPending and ui.Refresh replace Loading() and Refetch() (docs/ui/data.md)",
 	"NewResourceFunc":     "ui.NewResourceFunc is gone: use ui.NewAsyncFunc(source, fetch, equal), read with Get inside ui.Loading and ui.Errored (docs/ui/data.md)",
 	"Resource":            "ui.Resource is gone: a *ui.Async[T] (ui.NewAsync) is read with Get; Loading and Errored show its first load and its errors (docs/ui/data.md)",
-	"ScrollHorizontal":    "ui.ScrollHorizontal is gone: ui.ScrollView().Style(ui.Style{Direction: s.Horizontal, Overflow: s.ScrollX})",
+	"ScrollHorizontal":    "ui.ScrollHorizontal is gone: ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX))",
 	"ScrollNearest":       "ui.ScrollNearest is gone: leave ScrollIntoViewOptions' Align unset, which scrolls as little as shows the element",
 	"ScrollAlign":         "ui.ScrollAlign is style.Align in 1.0 (s.Start, s.Center, s.End; zero is the nearest)",
 	"SnapNone":            "ui.SnapNone is gone: leave ScrollSnap unset",
@@ -852,11 +897,11 @@ var goneHints = map[string]string{
 	"MaskImage":           "ui.MaskImage is gone: a Mask's Image is a gradient, by pointer (&ui.LinearGradient{…})",
 	"MaterialBuilder":     "ui.MaterialBuilder is gone: el.MaterialFunc(fn)",
 	"NativeGlassMaterial": "ui.NativeGlassMaterial is gone: el.NativeGlass(spec)",
-	"RotationX":           "3D transforms are an element's Style.Pose in 1.0 (s.Pose{RotateX, RotateY, Z, Perspective}); painting takes a 2D ui.Matrix",
-	"RotationY":           "3D transforms are an element's Style.Pose in 1.0 (s.Pose{RotateX, RotateY, Z, Perspective}); painting takes a 2D ui.Matrix",
-	"Translation3D":       "3D transforms are an element's Style.Pose in 1.0 (s.Pose{RotateX, RotateY, Z, Perspective}); painting takes a 2D ui.Matrix",
-	"TranslationZ":        "3D transforms are an element's Style.Pose in 1.0 (s.Pose{RotateX, RotateY, Z, Perspective}); painting takes a 2D ui.Matrix",
-	"Perspective":         "3D transforms are an element's Style.Pose in 1.0 (s.Pose{RotateX, RotateY, Z, Perspective}); painting takes a 2D ui.Matrix",
+	"RotationX":           "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
+	"RotationY":           "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
+	"Translation3D":       "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
+	"TranslationZ":        "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
+	"Perspective":         "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
 	"RoleAuto":            "ui.RoleAuto is gone: set no role, and the element's own is used",
 	"PopoverMenuOptions":  "ui.PopoverMenuOptions is gone: el.PopoverMenu(build) takes none; style the menu with its Style",
 	"TextObject":          "ui.TextObject is gone: the glyphs of a layout marked Object are the boxes of its inline objects; in a RichText, an element stands among the words in place of an object",
@@ -905,23 +950,23 @@ var methodHints = map[string]string{
 	"PressedPointer":       "PressedPointer is gone: read Pointer and Pressure of .OnPointer's ui.PointerEvent",
 	"OnUnmount":            "OnUnmount is gone: call ui.OnCleanup(fn) in the component",
 	"Bind":                 "Bind is gone: keep the element with .Ref(&el)",
-	"Animate":              "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition",
-	"AnimateTo":            "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition",
-	"Spring":               "animations keyed on an element are gone: make an animated value once (ui.Spring) or set Style.Transition",
+	"Animate":              "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)",
+	"AnimateTo":            "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)",
+	"Spring":               "animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Value":                "",
 	"Basis":                "Basis is gone: set Width (in a row) or Height (in a column), with Grow",
-	"Translate":            "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
-	"Rotate":               "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
-	"Scale":                "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
-	"AnimatePose":          "transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition",
-	"Transition":           "transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0",
+	"Translate":            "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
+	"Rotate":               "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
+	"Scale":                "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
+	"AnimatePose":          "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…)",
+	"Transition":           "transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0",
 	"HandleInput":          "HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch",
 	"KeepFocus":            "KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)",
 	"TextRanges":           "TextRanges is gone: an editable text with styled runs is ui/richtext's editor, or ui/editor's highlighting for code",
 	"TrackLines":           "TrackLines is gone: ui/editor's View has line numbers and gutters",
 	"MeasureText":          "MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw) and read its Width and Height",
 	"TextLine":             "TextLine is gone: paint the layout with p.TextColored(l, x, y, color, colorAt)",
-	"AnimateWith":          "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.NewAnimated) or set Style.Transition (see docs/ui/migration.md#animation)",
+	"AnimateWith":          "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.NewAnimated) or animate the element's style with ui.Animate(…) (see docs/ui/migration.md#animation)",
 	"AnimateColor":         "animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)",
 	"Keyframes":            "animations keyed on an element are gone: ui.Keyframes(frames, options…), made once; play again with its Play (see docs/ui/migration.md#animation)",
 	"Loop":                 "animations keyed on an element are gone: ui.Loop(period, ease), made once (see docs/ui/migration.md#animation)",
@@ -930,30 +975,30 @@ var methodHints = map[string]string{
 	"Velocity":             "animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)",
 	"Settled":              "animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)",
 	"Arrived":              "Arrived is gone: read the animated value's Settled, or a timeline's Playing",
-	"TranslatePercent":     "transforms are Style's Pose in 1.0 (s.Pose{XPercent, YPercent}), animated with Style.Transition",
-	"TranslateZ":           "3D transforms are Style's Pose in 1.0 (s.Pose{Z}), with its Perspective",
-	"RotateX":              "3D transforms are Style's Pose in 1.0 (s.Pose{RotateX}), with its Perspective",
-	"RotateY":              "3D transforms are Style's Pose in 1.0 (s.Pose{RotateY}), with its Perspective",
-	"Skew":                 "transforms are Style's Pose in 1.0 (s.Pose{SkewX, SkewY}), animated with Style.Transition",
-	"Perspective":          "3D transforms are Style's Pose in 1.0 (s.Pose{Perspective})",
-	"TransformOrigin":      "a transform's origin is Style's Pose in 1.0 (s.Pose{OriginX, OriginY}, fractions of the box, its center when not set)",
-	"Transform":            "an element's transform is Style's Pose in 1.0 (s.Pose{X, Y, Scale, Rotate, SkewX…}); painting takes a ui.Matrix (p.Transform)",
-	"BackfaceHidden":       "BackfaceHidden is a field of ui.Style now: BackfaceHidden: true",
-	"ClipInset":            "ClipInset is a field of ui.Style now: ClipInset: s.Inset{Top, Right, Bottom, Left}",
-	"ClipInsetPercent":     "ClipInset is a field of ui.Style now: ClipInset: s.Inset{…, Percent: true}",
-	"ClipX":                "ClipX is gone: Style's Overflow clips both axes (s.Clip)",
-	"ClipY":                "ClipY is gone: Style's Overflow clips both axes (s.Clip)",
-	"InsetShadow":          "an inset shadow is one of Style's Shadows in 1.0 (&s.Shadows{…} with an inset shadow)",
+	"TranslatePercent":     "transforms are attributes in 1.0 (s.TranslatePercent(x, y)), animated with ui.Animate(…)",
+	"TranslateZ":           "3D transforms are attributes in 1.0 (s.TranslateZ), with s.Perspective",
+	"RotateX":              "3D transforms are attributes in 1.0 (s.RotateX), with s.Perspective",
+	"RotateY":              "3D transforms are attributes in 1.0 (s.RotateY), with s.Perspective",
+	"Skew":                 "transforms are attributes in 1.0 (s.Skew(x, y)), animated with ui.Animate(…)",
+	"Perspective":          "3D transforms are attributes in 1.0 (s.Perspective)",
+	"TransformOrigin":      "a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)",
+	"Transform":            "an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…})); painting takes a ui.Matrix (p.Transform)",
+	"BackfaceHidden":       "BackfaceHidden is an attribute now: s.BackfaceHidden(true)",
+	"ClipInset":            "ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})",
+	"ClipInsetPercent":     "ClipInset is an attribute now: s.ClipInset(s.Inset{…, Percent: true})",
+	"ClipX":                "ClipX is gone: s.Overflow(s.Clip) clips both axes",
+	"ClipY":                "ClipY is gone: s.Overflow(s.Clip) clips both axes",
+	"InsetShadow":          "an inset shadow is one of an element's shadows in 1.0 (s.Shadow(s.BoxShadow{…, Inset: true}))",
 	"NoShadow":             "NoShadow is gone: Shadows: &s.Shadows{} takes the element's own shadow away",
-	"BorderStartWidth":     "a border's sides are Style's Borders in 1.0 (s.Pad(top, right, bottom, left))",
-	"BorderEndWidth":       "a border's sides are Style's Borders in 1.0 (s.Pad(top, right, bottom, left))",
-	"BorderLinearGradient": "a border's gradient is Style's BorderGradient in 1.0 (&ui.LinearGradient{…})",
-	"BorderConicGradient":  "a border's gradient is Style's BorderGradient in 1.0 (&ui.ConicGradient{…})",
+	"BorderStartWidth":     "a border's sides are an attribute in 1.0 (s.BorderWidth(top, right, bottom, left))",
+	"BorderEndWidth":       "a border's sides are an attribute in 1.0 (s.BorderWidth(top, right, bottom, left))",
+	"BorderLinearGradient": "a border's gradient is an attribute in 1.0 (ui.BorderGradient(&ui.LinearGradient{…}))",
+	"BorderConicGradient":  "a border's gradient is an attribute in 1.0 (ui.BorderGradient(&ui.ConicGradient{…}))",
 	"ObjectPosition":       "ObjectPosition is gone: an image is placed by its Fit",
-	"Stripes":              "stripes are Style's Gradient in 1.0: Gradient: &ui.Stripes{Color, Width, Gap, Angle}",
+	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a gradient by pointer (&ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: &ui.LinearGradient{…}}) in 1.0",
-	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with Style's MinHeight and MaxHeight",
+	"Lines":                "Lines is gone: a TextArea grows with its text; bound it with s.MinHeight and s.MaxHeight",
 	"Selected":             "Selected is gone: .AccessSelected(v) tells assistive technology, and a Checked style (with .Checked(v)) shows it",
 	"Mixed":                "Mixed is gone: ui.CheckboxState(sig, label) with ui.CheckMixed",
 	"IsDisabled":           "IsDisabled is gone: read the signal you give .Disabled",
@@ -986,7 +1031,7 @@ var methodHints = map[string]string{
 	"SplitSecond":          "SplitSecond is a split's .Second in 1.0, called before Style",
 	"InViewAmount":         "InViewAmount is gone: el.InView(ui.InViewOptions{Amount: …}), a ui.Reader[bool]",
 	"InViewMargin":         "InViewMargin is gone: el.InView(ui.InViewOptions{Margin: …}), a ui.Reader[bool]",
-	"DrawObjects":          "DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(ui.Style{Width: w, Height: h}).Draw(fn)",
+	"DrawObjects":          "DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(s.Width(w), s.Height(h)).Draw(fn)",
 	"TextObjects":          "TextObjects is gone: make each object an element inside the RichText, where it stands among the words",
 	"Inline":               "Inline is gone: make the elements inside ui.RichText(func() { … }), where they stand among its words",
 	"LinkMenu":             "LinkMenu is gone: give the link, a Text or Link inside the RichText, its own .ContextMenu",
@@ -1171,7 +1216,7 @@ func (m *migration) rewriteLiteral(lit *ast.CompositeLit) ast.Expr {
 		kept := lit.Elts[:0]
 		for _, e := range lit.Elts {
 			if key(e) == "Fade" {
-				m.todo(lit, "style.Pose has no Fade: fade with the Style's Opacity, s.Frac(1 - fade) (Fade "+exprString(e.(*ast.KeyValueExpr).Value)+" was left out)")
+				m.todo(lit, "style.Pose has no Fade: fade with s.Opacity(1 - fade) (Fade "+exprString(e.(*ast.KeyValueExpr).Value)+" was left out)")
 				continue
 			}
 			kept = append(kept, e)
@@ -1324,8 +1369,8 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 			// The font a text is laid out in is a ui.Style in 1.0.
 			if st, ok := m.fontStyle(call.Args[1]); ok {
 				call.Args[1] = st
-			} else {
-				m.todoOnce(call, "ui."+name+" takes a ui.Style in place of a ui.Font in 1.0: ui.Style{Font: family, FontSize: size, FontWeight: weight, Italic: …, FontFeatures: …, LineHeight: …}")
+			} else if !m.fromStyle(call.Args[1]) {
+				m.todoOnce(call, "ui."+name+" takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))")
 			}
 		}
 		switch {
@@ -1591,7 +1636,7 @@ func (m *migration) leftovers() {
 				return true
 			}
 			if _, ok := styleMethods[name]; ok {
-				m.todo(x, "."+name+" is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state")
+				m.todo(x, "."+name+" is an attribute now: put s."+name+"(…) in the element's Style, given a signal or a function of the state")
 				return true
 			}
 			hint, ok := methodHints[name]

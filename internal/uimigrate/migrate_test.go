@@ -73,21 +73,21 @@ func TestFeatures(t *testing.T) {
 	for _, want := range []string{
 		`"github.com/egoist/mygo/style"`, // s is taken in the file
 		`func header(title string) ui.Element`,
-		`ui.Text(title).Style(ui.Style{FontSize: 20, FontWeight: style.Bold})`,
+		`ui.Text(title).Style(style.FontSize(20), style.FontWeight(style.Bold))`,
 		`header(s)`,
 		`ui.Shortcut(ui.Cmd, ui.KeyN, func() {`,
-		`Padding: style.Pad(24, 16, 16, 16)`,
-		`Background: style.Palette.Surface`,
-		`ui.Textf("%d clicks", a.count).Style(ui.Style{TextColor: style.Palette.TextMuted})`,
-		`ui.Text("keyed").Key("k").Style(ui.Style{Width: 120, MinWidth: style.Px(0), Opacity: style.Frac(0.5)})`,
-		`Shadow: style.Shadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)}`,
+		`style.Padding(24, 16, 16, 16)`,
+		`style.Background(style.Palette.Surface)`,
+		`ui.Textf("%d clicks", a.count).Style(style.TextColor(style.Palette.TextMuted))`,
+		`ui.Text("keyed").Key("k").Style(style.Width(120), style.MinWidth(0), style.Opacity(0.5))`,
+		`style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.RGBA(0, 0, 0, 0.2)})`,
 		`.PassThrough(true)`,
 		`panel.OnPressOutside(func() {`,
 		`panel.OverlayShortcut(0, ui.KeyEscape, func() {`,
-		`MaxLines: 1, AlignSelf: style.End, Cursor: style.CursorPointer`,
-		`ui.Button("+").Style(ui.Style{Width: 44}).OnClick(func() {`,
+		`style.MaxLines(1), style.AlignSelf(style.End), style.Cursor(style.CursorPointer)`,
+		`ui.Button("+").Style(style.Width(44)).OnClick(func() {`,
 		`ui.ScrollView().Children(func() {`,
-		`ui.ProgressBar(0.5).Style(ui.Style{Width: style.Fill})`,
+		`ui.ProgressBar(0.5).Style(style.Width(style.Fill))`,
 		`ui.View(func() {`,
 		`c := ui.Current()`,
 		`var red = style.Hex("#f00")`,
@@ -99,12 +99,12 @@ func TestFeatures(t *testing.T) {
 	}
 	notes := strings.Join(got.Notes, "\n")
 	for _, want := range []string{
-		"a Radius of 0 sets nothing",
+		".Radius(0) was left out",
 		"this handler changes a.count",
 		"Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is",
 		"ui.TextInput takes a signal in 1.0, not a pointer: keep a.draft",
 		"Hovered() is gone",
-		".Background is a field of ui.Style now",
+		".Background is an attribute now",
 		"this loop runs once",
 		"ui.Local is gone",
 		"ui.Handle is gone",
@@ -236,7 +236,7 @@ func TestStylesElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := string(got.Source)
-	for _, want := range []string{"SelectionColor: red", "ui.SplitButton(\"Save\").Style(ui.Style{Gap: 4})", "func() {}).Gap(4)"} {
+	for _, want := range []string{"s.SelectionColor(red)", "ui.SplitButton(\"Save\").Style(s.Gap(4))", "func() {}).Gap(4)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
@@ -258,7 +258,7 @@ func TestChanges(t *testing.T) {
 	out, notes := string(got.Source), strings.Join(got.Notes, "\n")
 	for _, want := range []string{
 		`ui.TextInput(nil).Placeholder("Name").Focus()`, // the input's methods first
-		`ui.Box().AnimatePose(s.Pose{X: 4}, ui.Smooth)`, // no Fade
+		`ui.Box().AnimatePose(s.Transform{X: 4}, ui.Smooth)`, // no Fade
 		`t.Tab().Children(`,
 		`ui.TabsBase(nil)`,
 		`ui.Box().ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})`,
@@ -271,7 +271,7 @@ func TestChanges(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		".Opacity(a.opacity) became a field of a ui.Style made once",
+		".Opacity(a.opacity) became an attribute of a style made once",
 		"style.Pose has no Fade",
 		"ui.List takes the items and a key in 1.0",
 		"ui.Breadcrumbs takes a function in 1.0",
@@ -285,8 +285,8 @@ func TestChanges(t *testing.T) {
 		"c.WindowActive() returns a ui.Reader[bool]",
 		"c.After(d, fn) runs fn then",
 		"c.AnimationFrame is gone",
-		"stripes are Style's Gradient",
-		"ClipInset is a field of ui.Style",
+		"stripes are a gradient in 1.0",
+		"ClipInset is an attribute now",
 		"ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane",
 		"ui.Placement places popovers and menus in 1.0",
 		"ui.Selector is a reactive selector in 1.0",
@@ -319,7 +319,7 @@ func TestOtherCode(t *testing.T) {
 				"\t\tnative.Button(c, \"Menu\").ContextMenu(func(m *native.Menu) { m.Item(\"Open\") })\n\t})\n}\n",
 			want: []string{
 				"func view(v *bool) {",
-				"native.Column().Style(native.Style{Padding: s.Pad(16)}).Children(func() {",
+				"native.Column().Style(s.Padding(16)).Children(func() {",
 				`e := native.Text("Hello")`,
 				"if e.Valid() {",
 				`native.Button("Menu").ContextMenu(func(m *native.Menu) { m.Item("Open") })`,
@@ -383,7 +383,7 @@ func TestOtherCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := string(got["b.go"].Source); !strings.Contains(b, `func view() { header("x").Style(ui.Style{Padding: s.Pad(4)}) }`) {
+	if b := string(got["b.go"].Source); !strings.Contains(b, `func view() { header("x").Style(s.Padding(4)) }`) {
 		t.Errorf("b.go:\n%s", b)
 	}
 	if a := string(got["a.go"].Source); !strings.Contains(a, "func header(title string) ui.Element {") {

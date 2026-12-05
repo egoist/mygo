@@ -25,10 +25,10 @@ type app struct {
 
 func (a *app) view(query *ui.Signal[string], tab *ui.Signal[int], gain *ui.Signal[float64]) {
 	ui.SliderBase(gain, -12, 12, ui.SliderOptions{Step: 0.5, Orientation: ui.Vertical}).Label("Gain")
-	ui.ScrollView().Style(ui.Style{Overflow: s.ScrollBoth, Padding: s.Pad(8)}).Children(func() {})
-	ui.ScrollView().Style(ui.Style{Direction: s.Horizontal, Overflow: s.ScrollX}).Children(func() {})
-	ui.TextInput(query).Placeholder("Search").Password(true).Style(ui.Style{FontWeight: s.Bold})
-	ui.Image((*ui.Bitmap)(nil)).Fit(ui.Cover).Style(ui.Style{Width: 40})
+	ui.ScrollView().Style(s.Overflow(s.ScrollBoth), s.Padding(8)).Children(func() {})
+	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Children(func() {})
+	ui.TextInput(query).Placeholder("Search").Password(true).Style(s.FontWeight(s.Bold))
+	ui.Image((*ui.Bitmap)(nil)).Fit(ui.Cover).Style(s.Width(40))
 	tabs := ui.TabsBase(tab)
 	tabs.List.Children(func() {})
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {

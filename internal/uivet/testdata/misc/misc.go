@@ -1,5 +1,5 @@
-// Package misc has bindings that write, unstable keys and styles setting
-// zeros.
+// Package misc has bindings that write, unstable keys and attributes
+// nested where they panic.
 package misc
 
 import (
@@ -13,10 +13,16 @@ type todo struct {
 }
 
 var (
-	cell  = ui.Style{Grow: 1, Width: 0}         // want `Width is set to its zero value.*s.Px\(0\)`
-	box   = ui.Style{Gap: 0, Padding: s.Pad(0)} // want `Gap is set to its zero value.*leave it out`
-	plain = ui.Style{NoWrap: false, Font: ""}   // want `NoWrap is set` `Font is set`
-	fine  = ui.Style{Width: s.Px(0), Opacity: s.Frac(0)}
+	wide = ui.NewSignal[float32](100)
+	on   = ui.NewSignal(false)
+
+	nested  = s.Hover(s.Pressed(s.Opacity(0.5)))                 // want `s.Pressed inside s.Hover: it panics`
+	inOf    = s.Focused(s.Of(s.Width(1), s.Exit(s.Opacity(0))))  // want `s.Exit inside s.Focused: it panics`
+	follows = s.Hover(s.Width(wide))                             // want `s.Width given a function, signal or memo inside s.Hover: it panics`
+	when    = s.Enter(s.When(on, s.Opacity(0)))                  // want `s.When inside s.Enter: it panics`
+	live    = s.When(on, ui.LiveOpacity(wide))                   // want `ui.LiveOpacity inside s.When: it panics`
+	more    = s.Padding(func() float32 { return wide.Get() }, 4) // want `s.Padding given a function, signal or memo and more values`
+	fine    = s.Of(s.Width(0), s.Opacity(0), s.Hover(s.Opacity(0.8)), s.When(on, s.Hover(s.Width(4))), s.Width(wide))
 )
 
 func view() {
@@ -60,10 +66,7 @@ func view() {
 	ui.For(ptrs, func(t *todo) *todo { return t }, func(t *todo) {
 		ui.Text(t.Title)
 	})
-	ui.Box().Style(cell)
-	ui.Box().Style(box)
-	ui.Box().Style(plain)
-	ui.Box().Style(fine)
+	ui.Box().Style(nested, inOf, follows, when, live, more, fine)
 }
 
 func main() { ui.View(view) }

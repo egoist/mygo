@@ -17,13 +17,14 @@ type app struct {
 func (a *app) view() {
 	ui.RichText(func() {
 		ui.Text("Saved ")
-		ui.Text(a.name).Style(ui.Style{FontWeight: 600})
+		ui.Text(a.name).Style(s.FontWeight(600))
 		ui.Text(" to ")
-		ui.Text("Documents").Style(ui.Style{TextColor: s.Palette.Accent, Underline: true})
+		ui.Text("Documents").Style(s.TextColor(s.Palette.Accent), s.Underline(true))
 	})
 	ui.RichText(func() {
-		ui.Text("⌘").Style(ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(1, 5)})
-		ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6, TextShadow: ui.NewTextShadow(0, 1, 2, s.Palette.Accent)})
+		ui.Text("⌘").Style(s.Background(s.Palette.Surface), s.Radius(4), s.Padding(1, 5))
+		// TODO(mygo 1.0): ui.NewTextShadow is not in 1.0: see docs/ui/migration.md
+		ui.Text("2").Style(s.FontSize(9), s.BaselineShift(6), ui.TextShadow(0, 1, 2, s.Palette.Accent))
 	})
 	ui.RichText(func() {
 		ui.Text("Read ")
@@ -33,19 +34,19 @@ func (a *app) view() {
 	ui.RichText(func() {
 		ui.Text("Hello, ")
 		ui.Link("world", "https://example.com")
-	}).Style(ui.Style{FontWeight: s.Bold})
+	}).Style(s.FontWeight(s.Bold))
 	ui.Spans(a.spans)
-	// TODO(mygo 1.0): DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(ui.Style{Width: w, Height: h}).Draw(fn)
+	// TODO(mygo 1.0): DrawObjects is gone: make the object an element inside the RichText, where it stands among the words, as ui.Box().Style(s.Width(w), s.Height(h)).Draw(fn)
 	ui.Spans([]ui.Span{{Text: "area "}, a.formula}).DrawObjects(a.draw)
 	// TODO(mygo 1.0): a ui.Span has no Lang in 1.0: set Lang on the RichText, which its runs take
-	icons := []ui.Span{{Text: "a", Lang: "ja", Style: ui.Style{Padding: s.Pad(0, 0, 0, 18)}}, {Text: "b", Style: ui.Style{FontWeight: s.Weight(a.weight())}}}
-	_ = ui.ShapeRichText(icons, ui.Style{}, 200)
+	icons := []ui.Span{{Text: "a", Lang: "ja", Style: s.Padding(0, 0, 0, 18)}, {Text: "b", Style: s.FontWeight(s.Weight(a.weight()))}}
+	_ = ui.ShapeRichText(icons, s.Attr{}, 200)
 }
 
 func (a *app) weight() int { return 400 }
 
 func shaped(f ui.Font) {
-	_ = ui.ShapeText("Hi", ui.Style{FontSize: 13, FontWeight: 600}, 100)
-	// TODO(mygo 1.0): ui.ShapeText takes a ui.Style in place of a ui.Font in 1.0: ui.Style{Font: family, FontSize: size, FontWeight: weight, Italic: …, FontFeatures: …, LineHeight: …}
+	_ = ui.ShapeText("Hi", s.Of(s.FontSize(13), s.FontWeight(600)), 100)
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 	_ = ui.ShapeText("Hi", f, 100)
 }

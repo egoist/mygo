@@ -35,19 +35,19 @@ var fruits = []string{"Apple", "Banana", "Cherry", "Dragon fruit", "Elderberry",
 
 // homeView lists the fruits; choosing one pushes its window.
 func (a *app) homeView() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 8}).Children(func() {
-			ui.Text("Choose a fruit: its page slides in over this one, with a back button.").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Text("Choose a fruit: its page slides in over this one, with a back button.").Style(s.TextColor(s.Palette.TextMuted))
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, name := range fruits {
-				row := ui.Row().Key(i).Style(ui.Style{Padding: s.Pad(14, 16), Gap: 12, Align: s.Center, Background: s.Palette.
-					Surface, Radius: 12}).Label(name)
+				row := ui.Row().Key(i).Style(s.Padding(14, 16), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.
+					Surface), s.Radius(12)).Label(name)
 				row.Children(func() {
-					ui.Text(name).Style(ui.Style{Grow: 1})
+					ui.Text(name).Style(s.Grow(1))
 					if a.liked[i] {
-						ui.Text("♥").Style(ui.Style{TextColor: s.Palette.Accent})
+						ui.Text("♥").Style(s.TextColor(s.Palette.Accent))
 					}
-					ui.Text("›").Style(ui.Style{TextColor: s.Palette.TextMuted, FontSize: 20})
+					ui.Text("›").Style(s.TextColor(s.Palette.TextMuted), s.FontSize(20))
 				})
 				row.OnClick(func() {
 					a.open(i)
@@ -65,8 +65,8 @@ func (a *app) open(i int) {
 		Hidden: true,
 		Content: ui.View(func() {
 			// The navigation bar shows the window's title.
-			ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 16}).Children(func() {
-				ui.Textf("Fruit number %d of %d.", i+1, len(fruits)).Style(ui.Style{TextColor: s.Palette.TextMuted})
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+				ui.Textf("Fruit number %d of %d.", i+1, len(fruits)).Style(s.TextColor(s.Palette.TextMuted))
 				liked := a.liked[i]
 				label := "Like"
 				if liked {
@@ -96,8 +96,8 @@ func (a *app) fullScreen(w *mygo.Window, name string, depth int) {
 		Hidden:             true,
 		HideTabsWhenPushed: depth == 1,
 		Content: ui.View(func() {
-			ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 16}).Children(func() {
-				ui.Text("No bar of tabs here: this page has the whole height.").Style(ui.Style{TextColor: s.Palette.TextMuted})
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+				ui.Text("No bar of tabs here: this page has the whole height.").Style(s.TextColor(s.Palette.TextMuted))
 				ui.Button("Deeper").OnClick(func() {
 					a.fullScreen(page, name, depth+1)
 				})
@@ -147,8 +147,8 @@ func (a *app) settingsView() {
 			a.aboutView()
 		case r.Match("/about/licenses"):
 			r.Title("Licenses")
-			ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24)}).Children(func() {
-				ui.Text("The pages pushed over the about page keep the bar of tabs as it left it.").Style(ui.Style{TextColor: s.Palette.TextMuted})
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+				ui.Text("The pages pushed over the about page keep the bar of tabs as it left it.").Style(s.TextColor(s.Palette.TextMuted))
 			})
 		}
 	})
@@ -156,14 +156,14 @@ func (a *app) settingsView() {
 
 func (a *app) settingsList() {
 	setting := func(key, label string, on *bool) {
-		ui.Row().Key(key).Style(ui.Style{Padding: s.Pad(12, 16), Align: s.Center, Background: s.Palette.Surface, Radius: 12}).Children(func() {
-			ui.Text(label).Style(ui.Style{Grow: 1})
+		ui.Row().Key(key).Style(s.Padding(12, 16), s.Align(s.Center), s.Background(s.Palette.Surface), s.Radius(12)).Children(func() {
+			ui.Text(label).Style(s.Grow(1))
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			ui.Switch(on).Label(label)
 		})
 	}
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 8}).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
 			setting("notify", "Notifications", &a.settings.notify)
 			setting("wifi", "Wi-Fi", &a.settings.wifi)
 			setting("dark", "Dark appearance", &a.settings.dark)
@@ -173,11 +173,11 @@ func (a *app) settingsList() {
 			} else {
 				mygo.Theme.SetSource(mygo.ThemeSystem)
 			}
-			about := ui.Row().Key("about").Style(ui.Style{Padding: s.Pad(14, 16), Gap: 12, Align: s.Center, Background: s.Palette.
-				Surface, Radius: 12}).Label("About")
+			about := ui.Row().Key("about").Style(s.Padding(14, 16), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.
+				Surface), s.Radius(12)).Label("About")
 			about.Children(func() {
-				ui.Text("About").Style(ui.Style{Grow: 1})
-				ui.Text("›").Style(ui.Style{TextColor: s.Palette.TextMuted, FontSize: 20})
+				ui.Text("About").Style(s.Grow(1))
+				ui.Text("›").Style(s.TextColor(s.Palette.TextMuted), s.FontSize(20))
 			})
 			about.OnClick(func() {
 				a.router.Push("/about")
@@ -188,12 +188,12 @@ func (a *app) settingsList() {
 
 // aboutView has the whole height when the settings asked for it.
 func (a *app) aboutView() {
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 16}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
 		text := "The bar of tabs shows here: turn on \"Full-screen about page\" in the settings to hide it."
 		if a.fullAbout {
 			text = "No bar of tabs here: this page has the whole height."
 		}
-		ui.Text(text).Style(ui.Style{TextColor: s.Palette.TextMuted})
+		ui.Text(text).Style(s.TextColor(s.Palette.TextMuted))
 		ui.Button("Licenses").OnClick(func() {
 			a.router.Push("/about/licenses")
 		})
