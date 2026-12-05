@@ -324,6 +324,8 @@ type migration struct {
 	// richtext and glass are the names the file imports those packages
 	// with, or "".
 	richtext, glass string
+	// mygo is the name the file imports package mygo with, or "".
+	mygo string
 }
 
 func newMigration(fs *token.FileSet, f *ast.File, alias string, facts *packageFacts) *migration {
@@ -340,6 +342,7 @@ func newMigration(fs *token.FileSet, f *ast.File, alias string, facts *packageFa
 	}
 	m.richtext = importName(f, uiPath+"/richtext")
 	m.glass = importName(f, "github.com/egoist/mygo/plugins/glass")
+	m.mygo = importName(f, "github.com/egoist/mygo")
 	m.style = importName(f, stylePath)
 	m.usedBefore = importUses(f)
 	return m
@@ -1670,6 +1673,12 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 		if name == "After" && len(call.Args) == 1 {
 			m.todo(call, "c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn")
 		}
+		return
+	}
+	if name == "Invalidate" && len(call.Args) == 0 && m.old && m.mygo != "" && !m.rootedAtUI(sel.X) {
+		// Most likely a *mygo.Window's, which ran the view again before
+		// 1.0 and only repaints now.
+		m.todoOnce(call, "w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)")
 		return
 	}
 	if m.isUI(sel, "AlertDialog") {

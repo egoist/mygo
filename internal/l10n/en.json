@@ -8,6 +8,27 @@
   "@nextMonth": {
     "description": "Labels the button of a calendar that shows the next month."
   },
+  "selectedRange": "Selected range: {range}",
+  "@selectedRange": {
+    "description": "What screen readers read as the user picks a range of days in a calendar, as in \"Selected range: Oct 3 – 10, 2026\".",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "rangeStartPrompt": "Choose the first day of the range",
+  "@rangeStartPrompt": {
+    "description": "Describes the days of a range calendar to screen readers before a range is begun."
+  },
+  "rangeEndPrompt": "Choose the last day of the range",
+  "@rangeEndPrompt": {
+    "description": "Describes the days of a range calendar to screen readers once the first day of a range is picked."
+  },
+  "chooseDates": "Choose dates",
+  "@chooseDates": {
+    "description": "What a date range field shows while it has no range."
+  },
   "undo": "Undo",
   "@undo": {
     "description": "An item of the menu of a text field."
