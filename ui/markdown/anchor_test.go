@@ -497,7 +497,7 @@ func TestBlockHook(t *testing.T) {
 	}
 	text.Set(text.Peek() + " and more")
 	tt.Advance(time.Second)
-	if !tt.HasText("Quoted: first and more") || tt.HasText("Quoted: first") {
+	if !tt.HasText("Quoted: first and more") || tt.HasExactText("Quoted: first") {
 		t.Fatalf("after a change shows %q", tt.Texts())
 	}
 	if !slices.Equal(asked, []string{"> first", "> first and more"}) {

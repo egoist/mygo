@@ -202,6 +202,9 @@ const (
 	propShadows
 	propClip
 	propPose
+	// propTransforms is how far the list of Transforms is from what it
+	// showed to its own, from 0 to 1 (motionState.transforms).
+	propTransforms
 	// propBlur is s.Blur, propCollapse how much of its room an
 	// element takes as it collapses (s.Collapse).
 	propBlur
@@ -237,10 +240,10 @@ func (t *Transition) props() uint16 {
 		p |= 1 << propClip
 	}
 	if t.Pose {
-		p |= 1 << propPose
+		p |= 1<<propPose | 1<<propTransforms
 	}
 	if p == 0 && !t.Position && !t.Size && !t.Width && !t.Height {
-		p = 1<<propBackground | 1<<propBorder | 1<<propText | 1<<propOpacity | 1<<propRadius | 1<<propShadow | 1<<propShadows | 1<<propClip | 1<<propPose
+		p = 1<<propBackground | 1<<propBorder | 1<<propText | 1<<propOpacity | 1<<propRadius | 1<<propShadow | 1<<propShadows | 1<<propClip | 1<<propPose | 1<<propTransforms
 	}
 	if t.Position {
 		p |= 1 << propPosition
@@ -255,7 +258,7 @@ func (t *Transition) props() uint16 {
 // moves reports whether a property moves things, which the desktop asking
 // for less motion changes at once.
 func moves(prop int) bool {
-	return prop == propPose || prop == propPosition || prop == propSize || prop == propCollapse
+	return prop == propPose || prop == propTransforms || prop == propPosition || prop == propSize || prop == propCollapse
 }
 
 // motionState is what a node shows while its tracks move.
@@ -298,6 +301,9 @@ type motionState struct {
 	// shadows are the Shadows a propShadows track goes between, their
 	// colors resolved, and what it shows.
 	shadows *shadowMix
+	// transforms are the Transforms a propTransforms track goes between,
+	// and what it shows.
+	transforms *transformMix
 	// live is the node's paint-time Pose and Opacity (live.go), which go
 	// over what it shows, nil for none.
 	live *liveValues
@@ -334,10 +340,10 @@ func (e *engine) matrixOf(id nodeID, r Rect) (scene.Affine, bool) {
 		}
 	}
 	st := e.paintStyle(id)
-	if st.Pose == (style.Transform{}) {
+	if !st.posed() {
 		return scene.Affine{}, false
 	}
-	return e.poseOf(id, &st.Pose, r, 0, 0)
+	return e.poseOf(id, st, r, 0, 0)
 }
 
 // movingMatrix is matrixOf for id, which has a motion state.
@@ -365,10 +371,10 @@ func (e *engine) movingMatrix(id nodeID, r Rect) (scene.Affine, bool) {
 			}
 		}
 	}
-	if st.Pose == (style.Transform{}) && dx == 0 && dy == 0 && !scaled {
+	if !st.posed() && dx == 0 && dy == 0 && !scaled {
 		return scene.Affine{}, false
 	}
-	a, ok := e.poseOf(id, &st.Pose, r, dx, dy)
+	a, ok := e.poseOf(id, st, r, dx, dy)
 	if scaled {
 		// Its size shown by scaling it from its corner.
 		s := scene.Translation(r.X, r.Y).Mul(scene.Scaling(m.w/r.W, m.h/r.H)).Mul(scene.Translation(-r.X, -r.Y))
@@ -381,9 +387,27 @@ func (e *engine) movingMatrix(id nodeID, r Rect) (scene.Affine, bool) {
 	return a, ok
 }
 
-// poseOf returns pose, of id whose box in the window is r, moved by
+// poseOf returns the pose of st, of id whose box in the window is r,
+// moved by (dx, dy) more, as poseMatrix does, after its Transforms.
+func (e *engine) poseOf(id nodeID, st *cstyle, r Rect, dx, dy float32) (scene.Affine, bool) {
+	m, ok := e.pose(id, &st.Pose, r, dx, dy)
+	if st.Transforms == nil {
+		return m, ok
+	}
+	if tc := transformsLinked.Load(); tc != nil {
+		if l, has := tc.matrix(st, r); has {
+			if ok {
+				return m.Mul(l), true
+			}
+			return l, true
+		}
+	}
+	return m, ok
+}
+
+// pose returns pose, of id whose box in the window is r, moved by
 // (dx, dy) more, as poseMatrix does.
-func (e *engine) poseOf(id nodeID, pose *style.Transform, r Rect, dx, dy float32) (scene.Affine, bool) {
+func (e *engine) pose(id nodeID, pose *style.Transform, r Rect, dx, dy float32) (scene.Affine, bool) {
 	if e.n(id).parent == 0 && id != e.root && (pose.Scale != 0 && pose.Scale != 1 || pose.Rotate != 0) {
 		// The panel of an attached layer grows from its anchor
 		// (AttachedPlacement), unless its style says otherwise.
@@ -556,6 +580,11 @@ func (m *motionState) show(st *cstyle) {
 				sm.shown = mixShadows(sm.shown[:0], sm.from, sm.to, float32(v[0]))
 				s.Shadows = &sm.shown
 			}
+		case propTransforms:
+			if tm, tc := m.transforms, transformsLinked.Load(); tm != nil && tc != nil {
+				tm.shown = tc.mix(tm.shown[:0], tm.from, tm.to, float32(v[0]))
+				s.Transforms = &tm.shown
+			}
 		case propShadow:
 			s.Shadow = style.BoxShadow{X: float32(v[0]), Y: float32(v[1]), Blur: max(float32(v[2]), 0), Spread: float32(v[3]), Color: colorOf(v[4:8], t.oklab), Inset: st.Shadow.Inset}
 		case propBlur:
@@ -688,6 +717,12 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 		}
 		if prop == propShadows {
 			if e.animateShadows(id, &m, a, b, anim, now) {
+				started = true
+			}
+			continue
+		}
+		if prop == propTransforms {
+			if tc := transformsLinked.Load(); tc != nil && tc.animate(e, id, &m, a, b, anim, now) {
 				started = true
 			}
 			continue
@@ -1002,7 +1037,7 @@ func (e *engine) tick(now time.Time) {
 			if t == nil {
 				continue
 			}
-			if prop != propPose && prop != propOpacity && prop != propPosition && prop != propDrag {
+			if prop != propPose && prop != propTransforms && prop != propOpacity && prop != propPosition && prop != propDrag {
 				shown = false
 			}
 			t.advance(now)

@@ -167,6 +167,26 @@ ui.Box().Style(s.Width(200), s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
 colors, and `p.Decorate(layout, x, y, from, to, color, underline, strike)`
 draws underlines and strikethroughs over a rune range.
 
+`p.RichText(x, y, width, spans...)` paints `[]ui.Span` as a `RichText`
+shows them, in the theme's font and text color where the spans leave
+them, and returns the size it took: each span's `Background` (padded
+and rounded by its `Padding` and `Radius`), `TextColor`, `Underline`,
+`Strikethrough` (wavy, dotted, in its `DecorationColor`), `TextShadow`
+and `TextStroke`. `p.TextSpans(layout, spans, x, y, color)` paints a
+layout of `ui.ShapeRichText` or `ui.ShapeRichTextWith` so, with its
+spans:
+
+```go
+spans := []ui.Span{
+	{Text: "⌘K", Style: s.Of(s.Background(s.Palette.Surface), s.Padding(0, 4), s.Radius(4))},
+	{Text: " to search", Style: s.TextColor(s.Palette.TextMuted)},
+}
+ui.Box().Style(s.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
+	l := ui.ShapeRichText(spans, s.FontSize(12), 0)
+	p.TextSpans(l, spans, r.X+(r.W-l.Width)/2, r.Y, s.Palette.Text)
+})
+```
+
 For grid-based text such as a terminal, `ui.Shape(str, font)` shapes a
 single line with `ui.Font` (`Family`, `Size`, `Weight`, `Italic`,
 `Features`, `Lang`, `Thicken`, `Antialiased`) and returns `[]ui.Glyph` in

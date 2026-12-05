@@ -117,6 +117,19 @@ ui.Box().Style(s.Width(200), s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
 
 `p.TextColored(layout, x, y, baseColor, colorAt)` 按字符覆盖颜色，`p.Decorate(layout, x, y, from, to, color, underline, strike)` 在一段字符范围上绘制下划线和删除线。
 
+`p.RichText(x, y, width, spans...)` 像 `RichText` 显示它们那样绘制 `[]ui.Span`，片段未设置的字体和文字颜色取主题的，并返回它所占的大小：每个片段的 `Background`（由其 `Padding` 和 `Radius` 加内边距、圆角）、`TextColor`、`Underline`、`Strikethrough`（波浪线、点线，用其 `DecorationColor`）、`TextShadow` 和 `TextStroke`。`p.TextSpans(layout, spans, x, y, color)` 以同样方式，用其片段绘制 `ui.ShapeRichText` 或 `ui.ShapeRichTextWith` 的排版：
+
+```go
+spans := []ui.Span{
+	{Text: "⌘K", Style: s.Of(s.Background(s.Palette.Surface), s.Padding(0, 4), s.Radius(4))},
+	{Text: " to search", Style: s.TextColor(s.Palette.TextMuted)},
+}
+ui.Box().Style(s.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
+	l := ui.ShapeRichText(spans, s.FontSize(12), 0)
+	p.TextSpans(l, spans, r.X+(r.W-l.Width)/2, r.Y, s.Palette.Text)
+})
+```
+
 对于基于网格的文本，例如终端，`ui.Shape(str, font)` 用 `ui.Font`（`Family`、`Size`、`Weight`、`Italic`、`Features`、`Lang`、`Thicken`、`Antialiased`）塑形单行文本，并按视觉顺序返回 `[]ui.Glyph`（`Cluster`、`Runes`、`X`、`Advance`、`RTL`）。调整每个字形的 `X`，然后用 `p.Glyphs(glyphs, x, baselineY, color)` 绘制。`font.Metrics()` 返回 `Ascent`、`Descent` 和 `LineGap`；`p.Scale()` 返回每 DIP 的设备像素数。`ui.Shape` 不缓存输出，因此跨帧绘制时要保留这个切片。
 
 ## 图像和图标

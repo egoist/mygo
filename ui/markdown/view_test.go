@@ -832,11 +832,9 @@ func TestImages(t *testing.T) {
 	close(release)
 	wait.Until(t, "the image to load", func() bool {
 		tt.Frame()
-		return !tt.HasText("a cat")
+		_, ok := accessNamed(tt, ui.RoleImage, "a cat")
+		return ok
 	})
-	if _, ok := accessNamed(tt, ui.RoleImage, "a cat"); !ok {
-		t.Error("no image named a cat")
-	}
 	// Loaded already, it shows as the view is made: writing no signal
 	// there, and reading none untracked.
 	tt2 := ui.NewTester(func() { View("![a cat](cat.png)\n", o) }, 400, 200)
@@ -860,9 +858,13 @@ func TestImagesKeepTheirAspectRatio(t *testing.T) {
 		return small, nil
 	}}
 	tt := ui.NewTester(func() { View("![wide](wide.png)\n\n![small](small.png)\n", o) }, 300, 600)
+	// Each shows its alt text until its picture loads, on another
+	// goroutine: wait for both pictures, the small one at its size.
 	wait.Until(t, "the images to load", func() bool {
 		tt.Frame()
-		return !tt.HasText("wide") && !tt.HasText("small")
+		w, wok := accessNamed(tt, ui.RoleImage, "wide")
+		s, sok := accessNamed(tt, ui.RoleImage, "small")
+		return wok && sok && w.Bounds.W > 100 && s.Bounds.W == 40
 	})
 	w, ok := accessNamed(tt, ui.RoleImage, "wide")
 	if !ok || w.Bounds.W > 300 || w.Bounds.W < 200 || math.Abs(float64(w.Bounds.H-w.Bounds.W/2)) > 0.5 {

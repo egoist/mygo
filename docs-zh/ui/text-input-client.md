@@ -77,7 +77,7 @@ p.Text(layout, originX, originY, p.Theme().Text)
 
 ## 富文本排版
 
-`ui.ShapeRichText(spans, style, width)` 像 `ShapeText` 排版字符串那样排版 `[]ui.Span`：每个片段使用其 `Style` 在 `style` 之上给出的字体，并带有其内联对象（`ObjectWidth`、`ObjectHeight`、`ObjectDescent`，它们的方框是排版中标记为 `Object` 的字形）和 `BaselineShift`。用 `p.TextColored` 绘制它，为每个 rune 给出其片段的颜色。`ui.ShapeRichTextWith(spans, style, ui.TextShape{...})` 把它排成富文本编辑器或书籍的段落：
+`ui.ShapeRichText(spans, style, width)` 像 `ShapeText` 排版字符串那样排版 `[]ui.Span`：每个片段使用其 `Style` 在 `style` 之上给出的字体，并带有其内联对象（`ObjectWidth`、`ObjectHeight`、`ObjectDescent`，它们的方框是排版中标记为 `Object` 的字形）和 `BaselineShift`。用 `p.TextSpans(layout, spans, x, y, color)` 绘制它，带上片段的颜色、背景和线条；或用 `p.TextColored`，为每个 rune 给出你自己的颜色。`ui.ShapeRichTextWith(spans, style, ui.TextShape{...})` 把它排成富文本编辑器或书籍的段落：
 
 - `Align` 在 `Width` 内对齐各行：`s.Start`、`s.Center` 或 `s.End`；`RTL` 按从右到左布局的元素中那样排版。
 - `Justify` 把 `Width` 换行出来的每一行拉伸到 `Width`（每个段落的最后一行除外），加宽单词之间的空格以及汉字和假名之后的间距。`Align` 放置最后的行，以及没有可加宽之处的行，例如跨行断开的长单词。行尾的空白悬挂在 `Width` 之外，排版会保留它。
@@ -93,7 +93,7 @@ layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 
 ## 混合方向文本中的光标
 
-做视觉导航时，保留一个 `ui.TextCaretPosition`（`Index`，以 rune 计，以及 `Affinity`）。`ui.TextDownstream` 把光标显示在其后文本的边缘，`ui.TextUpstream` 显示在其前文本的边缘：在双向文本的边界或换行处两者不同。排版的 `CaretAt` 绘制该边缘，`PositionAt` 在命中测试时保留它，`MoveCaret(position, direction)` 按文本的显示向左（负数）或向右（正数）移动一个字素。`SelectionRanges(anchor, caret)` 把视觉上的选择映射为 `ui.TextRange`，在混合方向文本中它们之间可能有空隙：
+做视觉导航时，保留一个 `ui.TextCaretPosition`（`Index`，以 rune 计，以及 `Affinity`）。`ui.TextDownstream` 把光标显示在其后文本的边缘，`ui.TextUpstream` 显示在其前文本的边缘：在双向文本的边界或换行处两者不同。排版的 `CaretAt` 绘制该边缘，`PositionAt` 在命中测试时保留它，`MoveCaret(position, direction)` 按文本的显示向左（负数）或向右（正数）移动一个字素。`SelectionRanges(anchor, caret)` 把视觉上的选择映射为 `ui.RuneRange`，在混合方向文本中它们之间可能有空隙：
 
 ```go
 caret = layout.MoveCaret(caret, 1)

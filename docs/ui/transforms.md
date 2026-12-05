@@ -83,6 +83,33 @@ at a time.
 A later attribute wins, so `s.Pose(s.Transform{})` clears a pose a base
 style set.
 
+## Transforms in order
+
+A pose always moves, then turns, slants and scales, whatever order its
+attributes are given in. `ui.Transforms` composes a list of
+`s.Transform`s in the order given instead, each acting on what those
+before it made, in 2D or in 3D, around the element's `s.Origin`. Each
+`s.Transform` of the list is a pose of its own: set one field of each to
+read it as a list of steps.
+
+```go
+// Turned 45 degrees, then moved 100 DIPs along the screen's x.
+ui.Box().Style(ui.Transforms([]s.Transform{{Rotate: 45}, {X: 100}}))
+
+// A door swinging on its left edge, seen from 600 DIPs in front of it.
+ui.Box().Style(s.Origin(0, 0.5), ui.Transforms([]s.Transform{{Perspective: 600}, {RotateY: -40}}))
+
+// Turned in 3D, then moved toward the viewer, then seen in perspective.
+ui.Box().Style(ui.Transforms([]s.Transform{{RotateY: 40}, {Z: 50}, {Perspective: 600}}))
+```
+
+The element's pose acts after its list. `ui.Transforms` takes a function,
+signal or memo of the list too, and a `ui.Transition` with `Pose`
+animates a list to another step by step, the shorter one made longer
+with steps that do nothing. An empty list takes away the `ui.Transforms`
+of a base style. `s.BackfaceHidden` hides the element while its list,
+and then its pose, turn its back to the viewer.
+
 ## Animating poses
 
 Because a pose is part of the style, states (`s.Hover`, `s.Pressed`,

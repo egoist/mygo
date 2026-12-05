@@ -50,7 +50,11 @@ your app's.
 `ui.Box`, `ui.Column`, `ui.Row`, `ui.Text` and every widget make an
 element and put it in the current parent: the element whose `Children`
 function is running, or the window's root as the view starts. `Children`
-runs its function once, at once:
+runs its function once, at once, and adds what it makes after what the
+element holds already: called twice, the second call's elements follow
+the first's, and on a widget with content of its own, as
+`ui.Button("Save")`, they follow its label (give the button an empty
+label to make all of its content):
 
 ```go
 ui.Row().Style(s.Gap(8)).Children(func() {

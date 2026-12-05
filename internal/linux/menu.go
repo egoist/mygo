@@ -194,7 +194,7 @@ func initMenuCallbacks() {
 // menuKey reveals a menu bar that hides at Alt alone or F10, and reports
 // whether it took the key.
 func (w *window) menuKey(press bool, keyval, state uint32) bool {
-	if !w.menuHides() || w.menubar == 0 || gtkWidgetGetVisible(w.menubar) {
+	if w.capturing() || !w.menuHides() || w.menubar == 0 || gtkWidgetGetVisible(w.menubar) {
 		w.altAlone = false
 		return false
 	}
@@ -271,6 +271,10 @@ func shortcutActivated(key ptr) bool {
 		return false
 	}
 	if w := theBackend.window(ptr(a.windowID)); w != nil {
+		if w.capturing() {
+			// The content records the keys pressed: the key goes on to it.
+			return false
+		}
 		// GTK runs the shortcut of an item enabled as the content is now.
 		w.enableEditItems()
 	}
@@ -282,6 +286,10 @@ func shortcutActivated(key ptr) bool {
 	activateItem(a.id, a.windowID)
 	return true
 }
+
+// capturing reports whether the window's content takes every key first
+// (surface.CaptureKeys).
+func (w *window) capturing() bool { return w.surface != nil && w.surface.capture }
 
 // toggle changes the check of a check or radio item the user chose, as
 // GTK 3's check items did: the app sets it as it likes after.

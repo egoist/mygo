@@ -31,10 +31,8 @@ type Item struct {
 
 // Shortcut is a key with modifiers, drawn as a menu draws one: Cmd and K
 // read "⌘K" on a Mac and "Ctrl+K" elsewhere. The zero value draws nothing.
-type Shortcut struct {
-	Mods ui.Modifiers
-	Key  ui.Key
-}
+// It is ui's KeyShortcut, which a ui.ShortcutRecorder records.
+type Shortcut = ui.KeyShortcut
 
 // State is a palette's state, kept by the app: whether it shows, and what
 // is typed in it. Set Open to show it; closing clears Query, so an app
@@ -220,6 +218,9 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 			style.Disabled(style.Opacity(0.45)),
 			style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))))
 	in.Controls(list.Element)
+	// The field keeps the focus, as a combo box's: Tab passes the list,
+	// whose keys it has.
+	list.TabStop(false)
 	ui.Effect(func() {
 		if chosen.Get() == "" {
 			in.ActiveDescendant(ui.Element{})

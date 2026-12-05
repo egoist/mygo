@@ -65,7 +65,13 @@ ui.Image(tex).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
 
 ## 适应
 
-`Fit` 指定图像如何填充它的元素：`ui.Contain`（默认值）保持宽高比放入其中，`ui.Cover` 覆盖整个盒子并裁掉多余部分，`ui.FillBox` 拉伸填满，`ui.ScaleDown` 按自身尺寸显示、放不下时才缩小，`ui.NaturalSize` 按自身尺寸居中显示并裁剪。要让图像带圆角，把它放进一个裁剪的盒子：
+`Fit` 指定图像如何填充它的元素：`ui.Contain`（默认值）保持宽高比放入其中，`ui.Cover` 覆盖整个盒子并裁掉多余部分，`ui.FillBox` 拉伸填满，`ui.ScaleDown` 按自身尺寸显示、放不下时才缩小，`ui.NaturalSize` 按自身尺寸居中显示并裁剪。`ObjectPosition(x, y)` 在 `Fit` 留出空间或裁剪图片时摆放图片，如 CSS 的 `object-position`：0 靠左或上边缘，1 靠右或下边缘，0.5 居中，即默认值。头像让照片上方的脸保持可见：
+
+```go
+ui.Image(photo).Fit(ui.Cover).ObjectPosition(0.5, 0.15).Style(s.Width(40), s.Height(40))
+```
+
+要让图像带圆角，把它放进一个裁剪的盒子：
 
 ```go
 ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Children(func() {

@@ -172,7 +172,7 @@ func TestInspectorTabs(t *testing.T) {
 	if err := tt.Click("Issues"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasTextContaining("the key twice") {
+	if !tt.HasText("the key twice") {
 		t.Errorf("the Issues tab does not list the issue: %q", tt.Texts())
 	}
 	if err := tt.Click("Performance"); err != nil {

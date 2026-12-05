@@ -202,6 +202,32 @@ func (p *Painter) Pressed() bool {
 	return p.e.pressed != 0 && p.e.within(p.e.pressed, p.id)
 }
 
+// Disabled reports whether the element being painted, or an element it
+// is inside, is disabled: a widget that keeps its opacity
+// (Element.DimDisabled(false)) draws its disabled look while it does. An
+// element that read it paints again as it changes.
+func (p *Painter) Disabled() bool {
+	if !p.reads() {
+		return false
+	}
+	p.e.readsDisabled = true
+	return p.e.disabledIn(p.id, 0)
+}
+
+// disabledRead paints again the elements in id that read Disabled, as
+// id's Disabled changed.
+func (e *engine) disabledRead(id nodeID) {
+	if !e.readsDisabled {
+		return
+	}
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		if x := e.ext[c]; x != nil && x.paintStates {
+			e.mark(c, dirtyPaint)
+		}
+		e.disabledRead(c)
+	}
+}
+
 // reads notes that the element being painted reads its states.
 func (p *Painter) reads() bool {
 	if p.id == 0 || p.copying {

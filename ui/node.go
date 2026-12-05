@@ -252,8 +252,10 @@ type nodeExt struct {
 	focus *reactive.Signal[int]
 	// keepFocus leaves the focus where it is for a press on the node, as
 	// on a token's remove button beside the field's input, which is no
-	// stop of Tab.
-	keepFocus bool
+	// stop of Tab. keepFocusIn leaves it for a press on the node or on
+	// what is inside it (Element.KeepFocus). keepOpen leaves a menu open
+	// as the node, its item, is chosen (Element.KeepOpen).
+	keepFocus, keepFocusIn, keepOpen bool
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)
@@ -283,6 +285,11 @@ type nodeExt struct {
 	// assistive technology reads (AccessHidden), accessDisabled tells it
 	// they are unavailable (AccessDisabled).
 	ignore, accessHidden, accessDisabled bool
+	// accessFold leaves the node itself out of what assistive technology
+	// reads, what is inside it shown in its parent's node, which takes
+	// its focus, whether it takes it, and its size of set: a table's
+	// rows, the table taking the focus as before 1.0 (accessFolder).
+	accessFold bool
 	// control marks a control of MyGo's own, a slider or a check box with
 	// its behavior, which tells assistive technology whether it is read
 	// only itself: ReadOnly given to it says nothing (toldReadOnly).
@@ -700,9 +707,9 @@ func (e *engine) restyle(id nodeID) {
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
-	if b.Pose != (style.Transform{}) {
+	if b.posed() {
 		n.flags |= flagPosed
-		if a.Pose != b.Pose {
+		if a.Pose != b.Pose || a.Transforms != b.Transforms {
 			// Posed, it may reach out of its ancestors' boxes, as laid
 			// out last: hit testing looks for it there.
 			e.overflowUp(id)
@@ -755,7 +762,9 @@ func (e *engine) restyle(id nodeID) {
 // reposes reports whether a change of style from a to b changes the
 // pose or the opacity the element and what is inside it paint with
 // (repose), which lays nothing out.
-func reposes(a, b *cstyle) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
+func reposes(a, b *cstyle) bool {
+	return a.Opacity != b.Opacity || a.Pose != b.Pose || a.Transforms != b.Transforms
+}
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.

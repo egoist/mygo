@@ -308,6 +308,15 @@ func readLength(a uint64, p unsafe.Pointer) Length {
 	return sa.Read[Length](sa.Src(a), p)
 }
 
+// readOffset reads the length of a reactive inset's source: numbers of
+// DIPs less than 0 too (Offset).
+func readOffset(a uint64, p unsafe.Pointer) Length {
+	if a&lengthNum != 0 {
+		return Offset(readNumber(a&^lengthNum, p))
+	}
+	return sa.Read[Length](sa.Src(a), p)
+}
+
 // reactiveNum returns the attribute of op, reactive, for x, a function,
 // signal or memo of a number.
 func reactiveNum(op *sa.Op, x any) Attr {
@@ -451,10 +460,11 @@ func radiusOf(t any, p unsafe.Pointer, more []float32) (Attr, bool) {
 	return sa.Make(&cornersOp, w32(c.TopLeft)|w32(c.TopRight)<<32, w32(c.BottomRight)|w32(c.BottomLeft)<<32, nil), true
 }
 
-// ShadowValue is what Shadow takes: a shadow, or a function, signal or
-// memo of one.
+// ShadowValue is what Shadow takes: a shadow or a list of them, or a
+// function, signal or memo of either.
 type ShadowValue interface {
-	BoxShadow | func() BoxShadow | *reactive.Signal[BoxShadow] | *reactive.Memo[BoxShadow]
+	BoxShadow | func() BoxShadow | *reactive.Signal[BoxShadow] | *reactive.Memo[BoxShadow] |
+		[]BoxShadow | func() []BoxShadow | *reactive.Signal[[]BoxShadow] | *reactive.Memo[[]BoxShadow]
 }
 
 // shadowList is the shadows of a Shadow given more than one.
@@ -475,7 +485,27 @@ var (
 		sa.Put(d, sa.OffShadow, sa.UShadow, sa.Read[BoxShadow](sa.Src(a), p))
 		sa.Clear(d, sa.UShadows)
 	}}
+	shadowsEval = sa.Op{Name: "Shadow", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UShadow, Eval: func(d unsafe.Pointer, x Attr) {
+		a, _, p := sa.Words(x)
+		putShadows(d, sa.Read[[]BoxShadow](sa.Src(a), p))
+	}}
 )
+
+// putShadows writes a list of shadows: the first, and the others after
+// it, copied; none for an empty list.
+func putShadows(d unsafe.Pointer, l []BoxShadow) {
+	var first BoxShadow
+	var rest *[]BoxShadow
+	if len(l) > 0 {
+		first = l[0]
+	}
+	if len(l) > 1 {
+		r := append([]BoxShadow(nil), l[1:]...)
+		rest = &r
+	}
+	sa.Put(d, sa.OffShadow, sa.UShadow, first)
+	sa.Put(d, sa.OffShadows, sa.UShadows, rest)
+}
 
 // Shadow is the shadows the element casts, painted in order, each over
 // those before it, outer ones under the background and inset ones over
@@ -487,21 +517,50 @@ var (
 //		s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
 //	)
 //
+// A list of them, or a function, signal or memo of one, gives as many
+// as it holds, which may change: a card's shadows deepen as it lifts.
+//
+//	s.Shadow(func() []s.BoxShadow {
+//		if lifted.Get() {
+//			return deep
+//		}
+//		return flat
+//	})
+//
 // It holds its shadows by pointer: share them as package variables.
 func Shadow[V ShadowValue](v V, more ...BoxShadow) Attr {
 	if x, ok := is[BoxShadow](&v); ok {
-		l := &shadowList{first: x}
+		return shadowsOf(x, more)
+	}
+	if x, ok := is[[]BoxShadow](&v); ok {
 		if len(more) > 0 {
-			rest := append([]BoxShadow(nil), more...)
-			l.rest = &rest
+			panic("style: s.Shadow given a list and more shadows")
 		}
-		return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(l))
+		if len(x) == 0 {
+			return shadowsOf(BoxShadow{}, nil)
+		}
+		return shadowsOf(x[0], x[1:])
+	}
+	if len(more) > 0 {
+		panic("style: s.Shadow given a function, signal or memo and more shadows")
 	}
 	switch x := any(v).(type) {
 	case func() BoxShadow, *reactive.Signal[BoxShadow], *reactive.Memo[BoxShadow]:
 		return reactiveOf[BoxShadow](&shadowEval, x)
+	case func() []BoxShadow, *reactive.Signal[[]BoxShadow], *reactive.Memo[[]BoxShadow]:
+		return reactiveOf[[]BoxShadow](&shadowsEval, x)
 	}
 	panic("unreachable")
+}
+
+// shadowsOf returns the attribute of constant shadows: first, then more.
+func shadowsOf(first BoxShadow, more []BoxShadow) Attr {
+	l := &shadowList{first: first}
+	if len(more) > 0 {
+		rest := append([]BoxShadow(nil), more...)
+		l.rest = &rest
+	}
+	return sa.Make(&shadowOp, 0, 0, unsafe.Pointer(l))
 }
 
 // TransformValue is what Pose takes: a transform, or a function, signal

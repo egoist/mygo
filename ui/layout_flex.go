@@ -216,7 +216,9 @@ func (e *engine) textLeast(id nodeID, most float32) float32 {
 // then sets no least size of it.
 func (e *engine) clipsContent(id nodeID, s *cstyle, row bool) bool {
 	sx, sy := s.scrolls()
-	return sx || sy || s.Overflow == style.Clip || e.n(id).flags&flagVirtual != 0
+	// ClipX cuts what is inside sideways: a row's item of it shrinks
+	// below its content's width, as before 1.0.
+	return sx || sy || s.Overflow == style.Clip || row && s.Overflow == style.ClipX || e.n(id).flags&flagVirtual != 0
 }
 
 // autoMinWidth returns the least width of an item of a row whose width is

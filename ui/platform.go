@@ -3,7 +3,6 @@ package ui
 import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
-	"github.com/egoist/mygo/style"
 )
 
 // What connects native UI to its window and the platform beyond drawing
@@ -47,8 +46,8 @@ func (e *engine) clipOf(id nodeID) Rect {
 		if e.n(p).kind == kindGroup {
 			continue
 		}
-		if st := e.style(p); st.Overflow != 0 && st.Overflow != style.Visible {
-			clip = clip.Intersect(e.absRect(p))
+		if st := e.style(p); st.clips() {
+			clip = clip.Intersect(st.clipTo(e.absRect(p)))
 		}
 	}
 	return clip
@@ -153,8 +152,8 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		}
 		fn(c, clip)
 		if n.kind != kindGroup {
-			if st := e.style(c); st.Overflow != 0 && st.Overflow != style.Visible {
-				clip = clip.Intersect(e.absRect(c))
+			if st := e.style(c); st.clips() {
+				clip = clip.Intersect(st.clipTo(e.absRect(c)))
 				if clip.Empty() {
 					return
 				}
@@ -165,8 +164,8 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		}
 	}
 	inner := clip
-	if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
-		inner = inner.Intersect(e.absRect(id))
+	if st := e.style(id); st.clips() {
+		inner = inner.Intersect(st.clipTo(e.absRect(id)))
 	}
 	for k := e.n(id).first; k != 0; k = e.n(k).next {
 		walk(k, inner)

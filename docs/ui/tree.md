@@ -62,7 +62,8 @@ adds:
 
 ## Keyboard
 
-The tree is one stop of Tab. While focused:
+A tree choosing items (`Select`, `SelectMany`) is one stop of Tab. While
+focused:
 
 - **Up** and **Down** move the selection; **Home** and **End** jump to the
   first and last visible items (plus **Page Up** and **Page Down** off macOS).

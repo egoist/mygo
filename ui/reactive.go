@@ -5,6 +5,17 @@ import "github.com/egoist/mygo/internal/reactive"
 // Signal holds a value that the elements and memos reading it follow.
 // Get reads it, and subscribes what is being bound or computed; Set
 // changes it, waking what reads it, once per batch of changes.
+//
+// Its methods (go doc github.com/egoist/mygo/internal/reactive.Signal tells more):
+//
+//	Get() T                 the value, subscribing the binding, memo or effect running
+//	Peek() T                the value, subscribing nothing
+//	Set(v T)                changes the value, waking what reads it
+//	Update(fn func(T) T)    sets the value to what fn returns of it
+//	Notify()                wakes what reads it, for a value changed in place
+//	Any() any               the value as an any, read as Get reads it
+//	Format(f, verb)         prints it as its value: fmt.Sprintf("%d", count)
+//	OwnedWrite() *Signal[T] lets a component's body, a memo or an effect write it
 type Signal[T any] = reactive.Signal[T]
 
 // Memo is a value derived from signals and other memos, computed when
@@ -15,14 +26,27 @@ type Signal[T any] = reactive.Signal[T]
 // read changes, when it computes again. That is a value derived from
 // others that the user may edit: the text of a field seeded from the
 // document, or a selection that a new list resets.
+//
+// Its methods (go doc github.com/egoist/mygo/internal/reactive.Memo tells more):
+//
+//	Get() T          the value, computed if what it read changed, subscribing what runs
+//	Peek() T         the value, computed if needed, subscribing nothing
+//	Set(v T)         gives it a value of its own until what it read changes
+//	Any() any        the value as an any, read as Get reads it
+//	Format(f, verb)  prints it as its value
 type Memo[T any] = reactive.Memo[T]
 
-// Reader is a signal or a memo.
+// Reader is a signal or a memo, with their methods
+//
+//	Get() T   the value, subscribing what runs
+//	Peek() T  the value, subscribing nothing
 type Reader[T any] = reactive.Reader[T]
 
 // Selector tells many readers whether a source equals their key, waking
 // only those whose answer changed: when the selection of a list moves,
-// two rows change, not all of them.
+// two rows change, not all of them. Its method:
+//
+//	Is(k K) bool  whether the source equals k, subscribing to that answer alone
 type Selector[K comparable] = reactive.Selector[K]
 
 // Store holds a plain Go value, a struct, a slice of records or a
@@ -46,6 +70,16 @@ type Selector[K comparable] = reactive.Selector[K]
 // development. A part that a view reads, changed outside Update through
 // a pointer or a slice a read handed out, is reported as the next Update
 // starts. See docs/ui/data.md.
+//
+// Its methods (go doc github.com/egoist/mygo/internal/reactive.Store tells more):
+//
+//	Get() T                       the value, subscribing what runs to it
+//	Peek() T                      the value, subscribing nothing
+//	Set(v T)                      replaces the value, as an Update assigning it
+//	Update(fn func(v *T))         edits the value in place, waking the readers of what changed
+//	Field[E](fn) *Store[E]        the store of a part of the value, which fn finds
+//	Select[V](fn) *Memo[V]        a memo of what fn derives, waking when it changes (==)
+//	SelectFunc[V](fn, equal)      Select for values == does not compare
 type Store[T any] = reactive.Store[T]
 
 // NewStore returns a store holding v.

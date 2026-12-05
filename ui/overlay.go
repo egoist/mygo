@@ -269,7 +269,7 @@ type AlertButton struct {
 //	ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
 //		ui.AlertButton{Label: "Cancel"},
 //		ui.AlertButton{Label: "Move to Trash", OnClick: app.trash})
-func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButton) {
+func AlertDialog[T, M StringValue](open *Signal[bool], title T, message M, buttons ...AlertButton) {
 	c := cur()
 	def := -1
 	for i, b := range buttons {
@@ -285,7 +285,10 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			room := max(size.Get().Width-48, 0)
 			return style.Of(style.MinWidth(min(280, room)), style.MaxWidth(min(420, room)))
 		}))
-		c.e.x(panel.id).desc = message
+		bindString(message, func(s string) {
+			c.e.x(panel.id).desc = s
+			c.e.mark(panel.id, dirtyAccess)
+		})
 		if def < 0 && len(buttons) > 0 {
 			// No default: the alert holds the focus, which would go to
 			// its first button, so that Enter clicks none; as a page
@@ -294,8 +297,12 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			c.e.setFocus(panel.id, false)
 		}
 		Text(title).Style(style.FontWeight(style.Bold), style.FontSize(c.Theme().FontSize+2))
-		if message != "" {
-			Text(message).Style(style.TextColor(style.Palette.TextMuted))
+		if m, ok := any(message).(string); !ok || m != "" {
+			// Hidden while it says nothing.
+			msg := Text(message).Style(style.TextColor(style.Palette.TextMuted))
+			if !ok {
+				bindString(message, func(s string) { msg.Hidden(s == "") })
+			}
 		}
 		Row().Style(style.Gap(8), style.Wrap(true), style.Justify(style.End), style.Padding(8, 0, 0, 0)).Children(func() {
 			for i, b := range buttons {

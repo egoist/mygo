@@ -72,8 +72,9 @@ func (t *Tester) FailOpenURL(err error) { t.h.openErr = err }
 
 // SetLocale sets the language of the window's interface, as a BCP 47 tag
 // (Context.Locale), which text naming no language of its own is shaped
-// in, as a window does when the system's changes. The text system is the
-// Tester's own: the next Tester starts with none.
+// in, as a window does when the system's changes: a new language makes
+// the view anew, as a window's. The text system is the Tester's own: the
+// next Tester starts with none.
 func (t *Tester) SetLocale(tag string) {
 	t.h.lang = tag
 	t.e.setLanguage(tag)

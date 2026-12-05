@@ -8,16 +8,18 @@ import "time"
 const wheelDuration = 150 * time.Millisecond
 
 // wheelGlide is the notches of a wheel on their way through a scroll
-// container: it scrolls dx, dy in all from start, along an ease out, and
-// has scrolled doneX, doneY so far. It moves the content by what it went
-// since the last frame, so that what moves the content meanwhile, as a
-// list measuring its rows, does not throw it off.
+// container: it scrolls dx, dy in all from start, along an ease out, to
+// the offset toX, toY, and left the offset at lastX, lastY in the last
+// frame. What moves the content meanwhile, as a list measuring its rows,
+// moves where it goes by as much, so that it does not throw it off; it
+// lands on toX, toY exactly, whatever the frames it took.
 type wheelGlide struct {
 	id           nodeID
 	gen          uint32
 	start        time.Time
 	dx, dy       float32
-	doneX, doneY float32
+	toX, toY     float32
+	lastX, lastY float32
 }
 
 // wheelScroll scrolls container id by a notch of dx, dy smoothly, on top
@@ -33,19 +35,37 @@ func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
 			continue
 		}
 		// What is left of it, and the notch; reversed, it turns at once.
-		lx, ly := g.dx-g.doneX, g.dy-g.doneY
+		x := e.x(id)
+		g.shifted(x.scrollX, x.scrollY)
+		lx, ly := g.toX-x.scrollX, g.toY-x.scrollY
 		if lx*dx < 0 {
 			lx = 0
 		}
 		if ly*dy < 0 {
 			ly = 0
 		}
-		*g = wheelGlide{id: id, gen: g.gen, start: now, dx: lx + dx, dy: ly + dy}
+		*g = e.newWheelGlide(id, now, lx+dx, ly+dy)
 		e.wake()
 		return
 	}
-	e.wheels = append(e.wheels, wheelGlide{id: id, gen: e.n(id).gen, start: now, dx: dx, dy: dy})
+	e.wheels = append(e.wheels, e.newWheelGlide(id, now, dx, dy))
 	e.wake()
+}
+
+// newWheelGlide starts a glide of container id by dx, dy from where it
+// is scrolled.
+func (e *engine) newWheelGlide(id nodeID, now time.Time, dx, dy float32) wheelGlide {
+	x := e.x(id)
+	return wheelGlide{id: id, gen: e.n(id).gen, start: now, dx: dx, dy: dy,
+		toX: x.scrollX + dx, toY: x.scrollY + dy, lastX: x.scrollX, lastY: x.scrollY}
+}
+
+// shifted moves where the glide goes by what moved the content since
+// its last frame, which is at x, y.
+func (g *wheelGlide) shifted(x, y float32) {
+	g.toX += x - g.lastX
+	g.toY += y - g.lastY
+	g.lastX, g.lastY = x, y
 }
 
 // glideWheels moves the containers that notches of a wheel scroll to the
@@ -61,12 +81,18 @@ func (e *engine) glideWheels(now time.Time) {
 			f = float32(el) / float32(wheelDuration)
 			f = 1 - (1-f)*(1-f)*(1-f)
 		}
-		x, y := g.dx*f, g.dy*f
-		ddx, ddy := x-g.doneX, y-g.doneY
-		x0, y0 := e.x(g.id).scrollX, e.x(g.id).scrollY
+		sx := e.x(g.id)
+		x0, y0 := sx.scrollX, sx.scrollY
+		g.shifted(x0, y0)
+		// Where the ease puts it, which at its end is toX, toY.
+		x, y := g.toX, g.toY
+		if f < 1 {
+			x, y = g.toX-g.dx*(1-f), g.toY-g.dy*(1-f)
+		}
+		ddx, ddy := x-x0, y-y0
 		e.scrollBy(g.id, ddx, ddy)
-		g.doneX, g.doneY = x, y
-		moved := e.x(g.id).scrollX != x0 || e.x(g.id).scrollY != y0
+		g.lastX, g.lastY = sx.scrollX, sx.scrollY
+		moved := sx.scrollX != x0 || sx.scrollY != y0
 		// It stops there, or at the end of the content.
 		if f < 1 && (moved || ddx == 0 && ddy == 0) {
 			kept = append(kept, g)

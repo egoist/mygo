@@ -67,6 +67,23 @@ var back = s.Of(s.Pose(s.Transform{RotateY: 180, Perspective: 800}), s.BackfaceH
 
 后面的属性优先，因此 `s.Pose(s.Transform{})` 会清除基础样式设置的姿态。
 
+## 按顺序的变换
+
+姿态总是先平移，再旋转、斜切和缩放，与其属性给出的顺序无关。`ui.Transforms` 则按给出的顺序组合一列 `s.Transform`，每一个作用在前面那些的结果上，2D 或 3D 均可，绕元素的 `s.Origin` 进行。列表中的每个 `s.Transform` 都是一个独立的姿态：每个只设一个字段，就可以把它读作一系列步骤。
+
+```go
+// 先转 45 度，再沿屏幕的 x 移动 100 DIP。
+ui.Box().Style(ui.Transforms([]s.Transform{{Rotate: 45}, {X: 100}}))
+
+// 一扇绕左边缘转动的门，从它前方 600 DIP 处看。
+ui.Box().Style(s.Origin(0, 0.5), ui.Transforms([]s.Transform{{Perspective: 600}, {RotateY: -40}}))
+
+// 先在 3D 中转动，再移向观察者，再以透视看它。
+ui.Box().Style(ui.Transforms([]s.Transform{{RotateY: 40}, {Z: 50}, {Perspective: 600}}))
+```
+
+元素的姿态在其列表之后作用。`ui.Transforms` 也接受返回列表的函数、signal 或 memo；带 `Pose` 的 `ui.Transition` 会逐步把一个列表动画到另一个，较短的列表用不做任何事的步骤补长。空列表会去掉基础样式的 `ui.Transforms`。`s.BackfaceHidden` 在元素的列表（再加上其姿态）把它的背面转向观察者时隐藏它。
+
 ## 姿态动画
 
 由于姿态是样式的一部分，状态（`s.Hover`、`s.Pressed`、`s.Focused`）、接受函数的属性（`s.X(func() float32 { ... })`）以及 `s.Enter`/`s.Exit`，都能借助 `ui.Transition` 平滑地播放动画（见[过渡](transitions.md)）：

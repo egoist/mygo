@@ -87,11 +87,11 @@ func (g *gallery) styling() {
 				gradientBar("Oklab", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
 				gradientBar("Stops at 40% and 60%", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.4, End: 0.6})
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
-					ui.Box().Style(fillSwatch, ui.GradientFill(&ui.LinearGradient{From: blue, To: yellow, Angle: 135})).
+					ui.Box().Style(fillSwatch, ui.GradientFill(ui.LinearGradient{From: blue, To: yellow, Angle: 135})).
 						Children(func() { ui.Text("Linear").Style(onFill) })
-					ui.Box().Style(fillSwatch, ui.GradientFill(&ui.RadialGradient{Stops: []ui.GradientStop{{Color: yellow, At: 0}, {Color: blue, At: 1}}})).
+					ui.Box().Style(fillSwatch, ui.GradientFill(ui.RadialGradient{Stops: []ui.GradientStop{{Color: yellow, At: 0}, {Color: blue, At: 1}}})).
 						Children(func() { ui.Text("Radial").Style(onFill) })
-					ui.Box().Style(fillSwatch, s.Background(blue), ui.GradientFill(&ui.Stripes{Color: s.RGBA(0, 0, 0, 0.18), Width: 6, Gap: 10, Angle: 45})).
+					ui.Box().Style(fillSwatch, s.Background(blue), ui.GradientFill(ui.Stripes{Color: s.RGBA(0, 0, 0, 0.18), Width: 6, Gap: 10, Angle: 45})).
 						Children(func() { ui.Text("Stripes").Style(onFill) })
 				})
 			})

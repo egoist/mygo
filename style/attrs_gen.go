@@ -53,6 +53,44 @@ func evalLen(d unsafe.Pointer, x Attr) {
 	}
 	sa.Put(d, op.Off, uint(op.Unit), v)
 }
+func offsetConst(op *sa.Op, v Length) Attr {
+	if v == 0 {
+		return Attr{}
+	}
+	var a, b uint64
+	var p unsafe.Pointer
+	a = w32(float32(v))
+	return sa.Make(op, a, b, p)
+}
+
+// offsetOf returns the attribute of op for the constant at p, of the type t
+// points to, if it is one.
+func offsetOf(op *sa.Op, t any, p unsafe.Pointer) (Attr, bool) {
+	switch t.(type) {
+	case *Length:
+		return offsetConst(op, *(*Length)(p)), true
+	case *int:
+		x := *(*int)(p)
+		return offsetConst(op, Offset(float32(x))), true
+	case *float32:
+		x := *(*float32)(p)
+		return offsetConst(op, Offset(x)), true
+	case *float64:
+		x := *(*float64)(p)
+		return offsetConst(op, Offset(float32(x))), true
+	}
+	return Attr{}, false
+}
+
+func evalOffset(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
+	a, _, p := sa.Words(x)
+	v := readOffset(a, p)
+	if v == 0 {
+		return
+	}
+	sa.Put(d, op.Off, uint(op.Unit), v)
+}
 
 // NumberValue is what an attribute of a float32 takes: a float32, or a function, signal or memo
 // giving one, which the element follows.
@@ -1164,9 +1202,10 @@ var positionOp = sa.Op{Name: "Position", Unit: sa.UPosition, Off: sa.OffPosition
 var positionEval = sa.Op{Name: "Position", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPosition, Off: sa.OffPosition, Eval: evalPosition}
 
 // Top places the element from its parent's top edge
-// (Position).
+// (Position): a number less than 0 places it past the edge, as s.Top(-6)
+// moves a badge up over it (Offset).
 func Top[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&topOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&topOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1180,12 +1219,12 @@ func Top[V LengthValue](v V) Attr {
 
 var topOp = sa.Op{Name: "Top", Unit: sa.UTop, Off: sa.OffTop, Decode: sa.PutWords}
 
-var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTop, Off: sa.OffTop, Eval: evalLen}
+var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTop, Off: sa.OffTop, Eval: evalOffset}
 
 // Right places the element from its parent's right edge
 // (Position).
 func Right[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&rightOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&rightOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1199,12 +1238,12 @@ func Right[V LengthValue](v V) Attr {
 
 var rightOp = sa.Op{Name: "Right", Unit: sa.URight, Off: sa.OffRight, Decode: sa.PutWords}
 
-var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URight, Off: sa.OffRight, Eval: evalLen}
+var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URight, Off: sa.OffRight, Eval: evalOffset}
 
 // Bottom places the element from its parent's bottom edge
 // (Position).
 func Bottom[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&bottomOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&bottomOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1218,12 +1257,12 @@ func Bottom[V LengthValue](v V) Attr {
 
 var bottomOp = sa.Op{Name: "Bottom", Unit: sa.UBottom, Off: sa.OffBottom, Decode: sa.PutWords}
 
-var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalLen}
+var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalOffset}
 
 // Left places the element from its parent's left edge
 // (Position).
 func Left[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&leftOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&leftOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1237,13 +1276,13 @@ func Left[V LengthValue](v V) Attr {
 
 var leftOp = sa.Op{Name: "Left", Unit: sa.ULeft, Off: sa.OffLeft, Decode: sa.PutWords}
 
-var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalLen}
+var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalOffset}
 
 // InsetStart places the element from its parent's edge where
 // lines start: the left, the right right to left, over Left and Right
 // (Position).
 func InsetStart[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&insetStartOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&insetStartOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1257,13 +1296,13 @@ func InsetStart[V LengthValue](v V) Attr {
 
 var insetStartOp = sa.Op{Name: "InsetStart", Unit: sa.UStart, Off: sa.OffStart, Decode: sa.PutWords}
 
-var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStart, Off: sa.OffStart, Eval: evalLen}
+var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStart, Off: sa.OffStart, Eval: evalOffset}
 
 // InsetEnd places the element from its parent's edge where
 // lines end: the right, the left right to left, over Left and Right
 // (Position).
 func InsetEnd[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&insetEndOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&insetEndOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1277,7 +1316,7 @@ func InsetEnd[V LengthValue](v V) Attr {
 
 var insetEndOp = sa.Op{Name: "InsetEnd", Unit: sa.UEnd, Off: sa.OffEnd, Decode: sa.PutWords}
 
-var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalLen}
+var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalOffset}
 
 // ZIndex orders the element among its siblings where they
 // paint and take the pointer, as CSS's z-index: a higher value paints
@@ -1300,7 +1339,8 @@ var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Bind: sa.BindEval,
 
 // Overflow is what happens to children that do not fit:
 // Visible shows them past the element's edges (the default), Clip cuts
-// them, and Scroll, ScrollX and ScrollBoth scroll them.
+// them, ClipX and ClipY cut them along one axis, and Scroll, ScrollX and
+// ScrollBoth scroll them.
 func Overflow[V OverflowValue](v V) Attr {
 	if x, ok := overflowOf(&overflowOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x

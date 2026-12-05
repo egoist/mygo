@@ -118,6 +118,8 @@ ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)
 })
 ```
 
+小于 0 的偏移把元素放到父元素边缘之外，如悬在角上的徽章：`s.Top(-6), s.Right(-6)`；`s.Offset(-6)` 是这样的 `s.Length`。
+
 `Start` 和 `End` 从左边和右边放置它，从右到左时互换，优先于 `Left` 和 `Right`。从两边放置时，自动外边距（`s.AutoMargin`）占据两边之间剩下的空间：两边都是自动外边距时，它居中，如同 CSS。
 
 在流中的元素上，`Top` 等属性把它从布局放置的位置移开，而不移动它的兄弟元素，如同 CSS 的相对定位：比如把徽标抬到文字上方一点。
@@ -155,7 +157,7 @@ for i, u := range users {
 
 ## 溢出和可见性
 
-- **`Overflow`** 控制超出盒子的子元素：`s.Visible`（默认值）、`s.Clip`（裁剪到盒子的圆角）、`s.Scroll`（垂直滚动）、`s.ScrollX`（水平滚动）和 `s.ScrollBoth`。
+- **`Overflow`** 控制超出盒子的子元素：`s.Visible`（默认值）、`s.Clip`（裁剪到盒子的圆角）、`s.ClipX` 和 `s.ClipY`（只在左右边缘，或只在上下边缘裁剪）、`s.Scroll`（垂直滚动）、`s.ScrollX`（水平滚动）和 `s.ScrollBoth`。在行中，横向裁剪或滚动的元素可以收缩到比内容更窄。
 - **`s.Invisible(true)`** 隐藏元素及其子元素：它们保留空间，但不绘制，也不接收指针、焦点和辅助技术，如同 CSS 的 `visibility: hidden`。
 - **`Element.Hidden(v)`** 在 `v`（`bool`、信号、记忆值或函数）为 true 时隐藏元素及其子元素：它不占空间、不绘制、不接收输入，并对辅助技术隐藏，同时保留它的状态、滚动位置和信号，供再次显示时使用。相比之下，`ui.Show` 每次条件翻转时都会挂载和销毁其分支的元素。
 

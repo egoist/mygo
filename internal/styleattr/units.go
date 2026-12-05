@@ -8,9 +8,9 @@ import "unsafe"
 // words; OffSet is its offset, Size the size of a resolved style.
 const (
 	MaskWords         = 3
-	OffSet    uintptr = 792
-	Size      uintptr = 816
-	NUnits            = 138
+	OffSet    uintptr = 800
+	Size      uintptr = 824
+	NUnits            = 139
 )
 
 // The units of a resolved style, by their names.
@@ -104,55 +104,56 @@ const (
 	UPoseRotateY         = 86
 	UPoseZ               = 87
 	UPosePerspective     = 88
-	UBackfaceHidden      = 89
-	UCollapse            = 90
-	UCursor              = 91
-	UBlur                = 92
-	UFont                = 93
-	UFontSize            = 94
-	UFontWeight          = 95
-	UItalic              = 96
-	UTextAlign           = 97
-	UTextColor           = 98
-	ULineHeight          = 99
-	ULetterSpacing       = 100
-	UMaxLines            = 101
-	UNoWrap              = 102
-	UUnderline           = 103
-	UStrikethrough       = 104
-	UFixedLineHeight     = 105
-	UWavyUnderline       = 106
-	UDottedUnderline     = 107
-	UDecorationColor     = 108
-	UDecorationThickness = 109
-	UUnderlineOffset     = 110
-	UBaselineShift       = 111
-	UTextBackground      = 112
-	UTextStroke          = 113
-	UTextShadow          = 114
-	UFontFeatures        = 115
-	UTabSize             = 116
-	UBalance             = 117
-	UPretty              = 118
-	UEllipsis            = 119
-	USelectionColor      = 120
-	UCaretColor          = 121
-	UPlaceholderColor    = 122
-	UCaretWidth          = 123
-	UHover               = 124
-	UPressed             = 125
-	UFocused             = 126
-	UFocusVisible        = 127
-	UDisabled            = 128
-	UChecked             = 129
-	UInvalid             = 130
-	UFocusWithin         = 131
-	UGroupHover          = 132
-	UGroupPressed        = 133
-	UGroupFocusWithin    = 134
-	UTransition          = 135
-	UEnter               = 136
-	UExit                = 137
+	UTransforms          = 89
+	UBackfaceHidden      = 90
+	UCollapse            = 91
+	UCursor              = 92
+	UBlur                = 93
+	UFont                = 94
+	UFontSize            = 95
+	UFontWeight          = 96
+	UItalic              = 97
+	UTextAlign           = 98
+	UTextColor           = 99
+	ULineHeight          = 100
+	ULetterSpacing       = 101
+	UMaxLines            = 102
+	UNoWrap              = 103
+	UUnderline           = 104
+	UStrikethrough       = 105
+	UFixedLineHeight     = 106
+	UWavyUnderline       = 107
+	UDottedUnderline     = 108
+	UDecorationColor     = 109
+	UDecorationThickness = 110
+	UUnderlineOffset     = 111
+	UBaselineShift       = 112
+	UTextBackground      = 113
+	UTextStroke          = 114
+	UTextShadow          = 115
+	UFontFeatures        = 116
+	UTabSize             = 117
+	UBalance             = 118
+	UPretty              = 119
+	UEllipsis            = 120
+	USelectionColor      = 121
+	UCaretColor          = 122
+	UPlaceholderColor    = 123
+	UCaretWidth          = 124
+	UHover               = 125
+	UPressed             = 126
+	UFocused             = 127
+	UFocusVisible        = 128
+	UDisabled            = 129
+	UChecked             = 130
+	UInvalid             = 131
+	UFocusWithin         = 132
+	UGroupHover          = 133
+	UGroupPressed        = 134
+	UGroupFocusWithin    = 135
+	UTransition          = 136
+	UEnter               = 137
+	UExit                = 138
 )
 
 // The offsets of the units.
@@ -246,55 +247,56 @@ const (
 	OffPoseRotateY         uintptr = 420
 	OffPoseZ               uintptr = 424
 	OffPosePerspective     uintptr = 428
-	OffBackfaceHidden      uintptr = 432
-	OffCollapse            uintptr = 433
-	OffCursor              uintptr = 434
-	OffBlur                uintptr = 436
-	OffFont                uintptr = 440
-	OffFontSize            uintptr = 456
-	OffFontWeight          uintptr = 464
-	OffItalic              uintptr = 472
-	OffTextAlign           uintptr = 473
-	OffTextColor           uintptr = 474
-	OffLineHeight          uintptr = 488
-	OffLetterSpacing       uintptr = 492
-	OffMaxLines            uintptr = 496
-	OffNoWrap              uintptr = 504
-	OffUnderline           uintptr = 505
-	OffStrikethrough       uintptr = 506
-	OffFixedLineHeight     uintptr = 508
-	OffWavyUnderline       uintptr = 512
-	OffDottedUnderline     uintptr = 513
-	OffDecorationColor     uintptr = 514
-	OffDecorationThickness uintptr = 528
-	OffUnderlineOffset     uintptr = 532
-	OffBaselineShift       uintptr = 536
-	OffTextBackground      uintptr = 540
-	OffTextStroke          uintptr = 552
-	OffTextShadow          uintptr = 568
-	OffFontFeatures        uintptr = 592
-	OffTabSize             uintptr = 608
-	OffBalance             uintptr = 612
-	OffPretty              uintptr = 613
-	OffEllipsis            uintptr = 616
-	OffSelectionColor      uintptr = 632
-	OffCaretColor          uintptr = 644
-	OffPlaceholderColor    uintptr = 656
-	OffCaretWidth          uintptr = 668
-	OffHover               uintptr = 672
-	OffPressed             uintptr = 680
-	OffFocused             uintptr = 688
-	OffFocusVisible        uintptr = 696
-	OffDisabled            uintptr = 704
-	OffChecked             uintptr = 712
-	OffInvalid             uintptr = 720
-	OffFocusWithin         uintptr = 728
-	OffGroupHover          uintptr = 736
-	OffGroupPressed        uintptr = 744
-	OffGroupFocusWithin    uintptr = 752
-	OffTransition          uintptr = 760
-	OffEnter               uintptr = 776
-	OffExit                uintptr = 784
+	OffTransforms          uintptr = 432
+	OffBackfaceHidden      uintptr = 440
+	OffCollapse            uintptr = 441
+	OffCursor              uintptr = 442
+	OffBlur                uintptr = 444
+	OffFont                uintptr = 448
+	OffFontSize            uintptr = 464
+	OffFontWeight          uintptr = 472
+	OffItalic              uintptr = 480
+	OffTextAlign           uintptr = 481
+	OffTextColor           uintptr = 482
+	OffLineHeight          uintptr = 496
+	OffLetterSpacing       uintptr = 500
+	OffMaxLines            uintptr = 504
+	OffNoWrap              uintptr = 512
+	OffUnderline           uintptr = 513
+	OffStrikethrough       uintptr = 514
+	OffFixedLineHeight     uintptr = 516
+	OffWavyUnderline       uintptr = 520
+	OffDottedUnderline     uintptr = 521
+	OffDecorationColor     uintptr = 522
+	OffDecorationThickness uintptr = 536
+	OffUnderlineOffset     uintptr = 540
+	OffBaselineShift       uintptr = 544
+	OffTextBackground      uintptr = 548
+	OffTextStroke          uintptr = 560
+	OffTextShadow          uintptr = 576
+	OffFontFeatures        uintptr = 600
+	OffTabSize             uintptr = 616
+	OffBalance             uintptr = 620
+	OffPretty              uintptr = 621
+	OffEllipsis            uintptr = 624
+	OffSelectionColor      uintptr = 640
+	OffCaretColor          uintptr = 652
+	OffPlaceholderColor    uintptr = 664
+	OffCaretWidth          uintptr = 676
+	OffHover               uintptr = 680
+	OffPressed             uintptr = 688
+	OffFocused             uintptr = 696
+	OffFocusVisible        uintptr = 704
+	OffDisabled            uintptr = 712
+	OffChecked             uintptr = 720
+	OffInvalid             uintptr = 728
+	OffFocusWithin         uintptr = 736
+	OffGroupHover          uintptr = 744
+	OffGroupPressed        uintptr = 752
+	OffGroupFocusWithin    uintptr = 760
+	OffTransition          uintptr = 768
+	OffEnter               uintptr = 784
+	OffExit                uintptr = 792
 )
 
 // Units are the units of a resolved style.
@@ -388,42 +390,42 @@ var Units = [NUnits]Unit{
 	{420, 4, UnitBytes},
 	{424, 4, UnitBytes},
 	{428, 4, UnitBytes},
-	{432, 1, UnitBytes},
-	{433, 1, UnitBytes},
-	{434, 1, UnitBytes},
-	{436, 4, UnitBytes},
-	{440, 16, UnitString},
-	{456, 4, UnitBytes},
-	{464, 8, UnitBytes},
-	{472, 1, UnitBytes},
-	{473, 1, UnitBytes},
-	{474, 12, UnitBytes},
-	{488, 4, UnitBytes},
-	{492, 4, UnitBytes},
-	{496, 8, UnitBytes},
-	{504, 1, UnitBytes},
-	{505, 1, UnitBytes},
-	{506, 1, UnitBytes},
-	{508, 4, UnitBytes},
+	{432, 8, UnitPointer},
+	{440, 1, UnitBytes},
+	{441, 1, UnitBytes},
+	{442, 1, UnitBytes},
+	{444, 4, UnitBytes},
+	{448, 16, UnitString},
+	{464, 4, UnitBytes},
+	{472, 8, UnitBytes},
+	{480, 1, UnitBytes},
+	{481, 1, UnitBytes},
+	{482, 12, UnitBytes},
+	{496, 4, UnitBytes},
+	{500, 4, UnitBytes},
+	{504, 8, UnitBytes},
 	{512, 1, UnitBytes},
 	{513, 1, UnitBytes},
-	{514, 12, UnitBytes},
-	{528, 4, UnitBytes},
-	{532, 4, UnitBytes},
+	{514, 1, UnitBytes},
+	{516, 4, UnitBytes},
+	{520, 1, UnitBytes},
+	{521, 1, UnitBytes},
+	{522, 12, UnitBytes},
 	{536, 4, UnitBytes},
-	{540, 12, UnitBytes},
-	{552, 16, UnitBytes},
-	{568, 24, UnitBytes},
-	{592, 16, UnitString},
-	{608, 4, UnitBytes},
-	{612, 1, UnitBytes},
-	{613, 1, UnitBytes},
-	{616, 16, UnitString},
-	{632, 12, UnitBytes},
-	{644, 12, UnitBytes},
-	{656, 12, UnitBytes},
-	{668, 4, UnitBytes},
-	{672, 8, UnitState},
+	{540, 4, UnitBytes},
+	{544, 4, UnitBytes},
+	{548, 12, UnitBytes},
+	{560, 16, UnitBytes},
+	{576, 24, UnitBytes},
+	{600, 16, UnitString},
+	{616, 4, UnitBytes},
+	{620, 1, UnitBytes},
+	{621, 1, UnitBytes},
+	{624, 16, UnitString},
+	{640, 12, UnitBytes},
+	{652, 12, UnitBytes},
+	{664, 12, UnitBytes},
+	{676, 4, UnitBytes},
 	{680, 8, UnitState},
 	{688, 8, UnitState},
 	{696, 8, UnitState},
@@ -434,9 +436,10 @@ var Units = [NUnits]Unit{
 	{736, 8, UnitState},
 	{744, 8, UnitState},
 	{752, 8, UnitState},
-	{760, 16, UnitInterface},
-	{776, 8, UnitState},
+	{760, 8, UnitState},
+	{768, 16, UnitInterface},
 	{784, 8, UnitState},
+	{792, 8, UnitState},
 }
 
 // UnitNames are the names of the units, which the inspector reads.
@@ -530,6 +533,7 @@ var UnitNames = [NUnits]string{
 	"PoseRotateY",
 	"PoseZ",
 	"PosePerspective",
+	"Transforms",
 	"BackfaceHidden",
 	"Collapse",
 	"Cursor",
@@ -582,7 +586,7 @@ var UnitNames = [NUnits]string{
 }
 
 // stateUnits are the bits of the units that are states.
-var stateUnits = [MaskWords]uint64{0x0, 0xf000000000000000, 0x37f}
+var stateUnits = [MaskWords]uint64{0x0, 0xe000000000000000, 0x6ff}
 
 // Mem is a resolved style's memory: as large, with pointers where it
 // has them, so that a style package ui will read is made with them.
@@ -597,7 +601,9 @@ type Mem struct {
 	_ unsafe.Pointer
 	_ [4]uint64
 	_ unsafe.Pointer
-	_ [14]uint64
+	_ [13]uint64
+	_ unsafe.Pointer
+	_ [1]uint64
 	_ unsafe.Pointer
 	_ [18]uint64
 	_ unsafe.Pointer

@@ -518,8 +518,24 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // which hear them change while the pointer rests. A binding, memo or
 // effect reading them runs again when they change. The window lets go of
 // them as it loses the keyboard.
+//
+// While an OnClick runs, they are those its click was made with: held as
+// the pointer went down on the element, none for a click by the keyboard
+// or by assistive technology. A click with Shift or Cmd can do something
+// else, as extending a choice:
+//
+//	row.OnClick(func() {
+//		if ui.Current().Modifiers()&ui.Shift != 0 {
+//			app.extendTo(item)
+//			return
+//		}
+//		app.choose(item)
+//	})
 func (c *Context) Modifiers() Modifiers {
 	readChanges(&c.e.modsSig)
+	if c.e.clicking {
+		return c.e.clickMods
+	}
 	return c.e.mods
 }
 

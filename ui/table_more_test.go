@@ -542,7 +542,7 @@ func TestTableVirtualColumnsRightToLeft(t *testing.T) {
 	tt.Scroll(Point{250, 150}, -3000, 0) // right to left, the start is on the right
 	var shown []int
 	for j := range 100 {
-		if tt.HasText("r1c" + strconv.Itoa(j)) {
+		if tt.HasExactText("r1c" + strconv.Itoa(j)) {
 			shown = append(shown, j)
 		}
 	}

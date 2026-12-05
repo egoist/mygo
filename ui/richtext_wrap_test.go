@@ -22,8 +22,8 @@ func TestInlineLink(t *testing.T) {
 			}).Label("para").Style(style.Width(180))
 		})
 	}, 200, 200)
-	if want := []string{"Read the documentation of the toolkit to get started."}; !slices.Equal(tt.Texts(), want) {
-		t.Fatalf("the paragraph shows %q", tt.Texts())
+	if want := []string{"Read the documentation of the toolkit to get started."}; !slices.Equal(shownTexts(tt), want) {
+		t.Fatalf("the paragraph shows %q", shownTexts(tt))
 	}
 	tn := tt.e.ext[tt.find("para")].widget.(*textNode)
 	lay, l, top := tn.layout()

@@ -10,7 +10,7 @@ import (
 
 // toolbarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more style.Attr }
+type toolbarLooks struct{ toolbarStyle, toolbarFlat, toolbarPad, splitFlat, splitSegment, more style.Attr }
 
 var toolbarLooksMade *toolbarLooks
 
@@ -18,7 +18,10 @@ func toolbarLooksOf() *toolbarLooks {
 	return looks(&toolbarLooksMade, func() *toolbarLooks {
 		return &toolbarLooks{
 			toolbarStyle: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(4), style.MinWidth(0)),
-			toolbarFlat:  style.Of(style.Background(style.Transparent), style.BorderColor(style.Transparent)),
+			// Its buttons have no face nor border until hovered, and are
+			// narrower, but where their widget pads them its own way.
+			toolbarFlat: style.Of(style.Background(style.Transparent), style.BorderWidth(0)),
+			toolbarPad:  style.Padding(buttonPadY, 10),
 			// A split button takes the face of a toolbar's hovered button
 			// as the pointer is over it, the segment under the pointer a
 			// shade darker.
@@ -66,7 +69,7 @@ func Toolbar(fn func()) Element {
 		e.n(tb.more.id).flags |= flagHidden
 	})
 	e.x(id).widget = tb
-	// The buttons fn made lose their face, but for those the app styled.
+	// The buttons fn made lose their face, under what the app styled.
 	var split uint32
 	if splitLooksMade != nil {
 		split = e.styles.styleID(splitLooksMade.group)
@@ -92,12 +95,19 @@ func Toolbar(fn func()) Element {
 			return
 		default:
 			flat = l.toolbarFlat
+			if p := e.styles.get(nd.base).Padding; p.Top == buttonPadY && p.Bottom == buttonPadY && p.Left == buttonPadX && p.Right == buttonPadX {
+				flat = style.Of(flat, l.toolbarPad)
+			}
 		}
 		f := e.styles.with(nd.base, flat)
-		if nd.style == nd.base {
+		styled := nd.style != nd.base
+		nd.base = f
+		if styled {
+			// The app's style over the toolbar's look.
+			e.setStyle(n, e.composeStyle(n))
+		} else {
 			e.setStyle(n, f)
 		}
-		nd.base = f
 	})
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Key == KeyTab && k.Mods&^Shift == 0 {

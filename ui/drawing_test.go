@@ -96,7 +96,7 @@ func TestRadialGradient(t *testing.T) {
 	}
 	// Mixed in Oklab, the middle is lighter than in sRGB.
 	tt := NewTester(func() {
-		sized(100, 100, GradientFill(&RadialGradient{Stops: stops, Radius: 40, Oklab: true}))
+		sized(100, 100, GradientFill(RadialGradient{Stops: stops, Radius: 40, Oklab: true}))
 	}, 100, 100)
 	got := rgba(tt.Image(), 70, 50)
 	if int(got[0])+int(got[1])+int(got[2]) <= int(mid[0])+int(mid[1])+int(mid[2])+20 || got[3] != 255 {
@@ -104,7 +104,7 @@ func TestRadialGradient(t *testing.T) {
 	}
 	// The radius is in DIPs: twice as many pixels at twice the scale.
 	img := Render(func() {
-		sized(100, 100, GradientFill(&RadialGradient{Stops: stops, Radius: 40}))
+		sized(100, 100, GradientFill(RadialGradient{Stops: stops, Radius: 40}))
 	}, 100, 100, 2)
 	if got := rgba(img, 140, 100); !nearRGBA8(got, mid, 6) {
 		t.Errorf("halfway out at scale 2 %v, want %v", got, mid)
@@ -177,7 +177,7 @@ func TestLinearGradientStops(t *testing.T) {
 func TestBorderConicGradient(t *testing.T) {
 	tt := NewTester(func() {
 		sized(100, 100, style.Of(style.Background(gWhite), style.BorderWidth(8),
-			BorderGradient(&ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}})))
+			BorderGradient(ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}})))
 	}, 100, 100)
 	img := tt.Image()
 	if got := rgba(img, 50, 96); !nearRGBA8(got, [4]uint8{0, 0, 255, 255}, 10) {
@@ -192,7 +192,7 @@ func TestBorderConicGradient(t *testing.T) {
 	// A linear gradient of two colors too, from left to right, leaving
 	// the inside as what is under it, as outside the element.
 	tt = NewTester(func() {
-		sized(100, 100, style.Of(style.BorderWidth(8), BorderGradient(&LinearGradient{From: gRed, To: gBlue, Angle: 90})))
+		sized(100, 100, style.Of(style.BorderWidth(8), BorderGradient(LinearGradient{From: gRed, To: gBlue, Angle: 90})))
 	}, 120, 120)
 	img = tt.Image()
 	if l, r := rgba(img, 3, 50), rgba(img, 96, 50); l[0] < 200 || r[2] < 200 {
@@ -257,7 +257,7 @@ func TestStrokePathConicGradient(t *testing.T) {
 // Stripes paint over the background, at their angle.
 func TestStripes(t *testing.T) {
 	tt := NewTester(func() {
-		sized(100, 20, style.Of(style.Background(gWhite), GradientFill(&Stripes{Color: gRed, Width: 10, Gap: 10})))
+		sized(100, 20, style.Of(style.Background(gWhite), GradientFill(Stripes{Color: gRed, Width: 10, Gap: 10})))
 	}, 100, 20)
 	img := tt.Image()
 	stripes, gaps := 0, 0

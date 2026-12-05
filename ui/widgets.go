@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// The padding of a button, above and below and on its sides.
+const buttonPadY, buttonPadX = 6, 14
+
 // The widgets' own styles, under the app's.
 var (
 	// A button keeps its content whole, as native ones do: it does not
@@ -15,16 +18,18 @@ var (
 	buttonStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(
 			style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.NoShrink(true),
-			style.Padding(6, 14), style.MinHeight(28), style.Radius(6),
+			style.Padding(buttonPadY, buttonPadX), style.Radius(6),
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 			style.Pressed(style.Background(style.Palette.SurfacePressed)),
 			style.Disabled(style.Opacity(0.45)),
 		)
 	}}
+	// A primary button is filled in the accent, without a border: as high
+	// as its label and its padding.
 	primaryStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(buttonStyle.get(),
-			style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+			style.Background(style.Palette.Accent), style.BorderWidth(0), style.TextColor(style.Palette.AccentText),
 			style.Hover(style.Background(style.Palette.AccentHover)),
 			style.Pressed(style.Background(style.Palette.AccentPressed)))
 	}}
@@ -283,7 +288,9 @@ func Divider() Element {
 		Role(RoleSeparator)
 }
 
-// ScrollView returns an element that scrolls its children vertically.
+// ScrollView returns an element that scrolls its children vertically: as
+// high as they are, where its parent has the room, and scrolling them
+// where it has less. Grow it to fill the room its parent leaves.
 func ScrollView() Element {
-	return here().add(kindBox).baseStyle(style.Overflow(style.Scroll), style.Grow(1)).Role(RoleScroll)
+	return here().add(kindBox).baseStyle(style.Overflow(style.Scroll)).Role(RoleScroll)
 }

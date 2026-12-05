@@ -141,7 +141,7 @@ func EditableText(value *Signal[string]) Element {
 					return
 				}
 				if keep {
-					value.Set(draft.Peek())
+					setByUser(e, id, value, draft.Peek())
 				}
 				editing.Set(false)
 				switch {

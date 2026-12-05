@@ -854,7 +854,7 @@ func (in *inspector) perfView() {
 
 // issuesTab lists the issues.
 func (in *inspector) issuesTab() {
-	ScrollView().Style(style.Padding(8, 10), style.Gap(6)).Children(func() {
+	ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Padding(8, 10), style.Gap(6)).Children(func() {
 		Show(func() bool { return len(in.issues.Get()) == 0 }, func() {
 			Text("No issues.").Style(inspMuted.get())
 		}, func() {

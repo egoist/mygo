@@ -518,7 +518,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	// Moved by whole pixels, the content is the same.
 	fx, fy := x*s-x0, y*s-y0
 	look := *e.paintStyle(id)
-	look.Pose, look.Opacity, look.Blur = style.Transform{}, style.Fraction{}, 0
+	look.Pose, look.Transforms, look.Opacity, look.Blur = style.Transform{}, nil, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
 	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	if !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
@@ -631,7 +631,7 @@ func (e *engine) inkMargin(id nodeID) float32 {
 	// Its own blur or effect its layer adds.
 	m := e.reach(id, false) + ring
 	st := e.paintStyle(id)
-	if st.Overflow != 0 && st.Overflow != style.Visible {
+	if st.clipsBoth() {
 		return m
 	}
 	var walk func(c nodeID, ox, oy float32)
@@ -647,7 +647,7 @@ func (e *engine) inkMargin(id nodeID) float32 {
 			} else {
 				r := e.reach(c, true) + ring
 				m = max(m, -(x - r), -(y - r), x+cn.w+r-n.w, y+cn.h+r-n.h)
-				if cst := e.paintStyle(c); cst.Overflow != 0 && cst.Overflow != style.Visible {
+				if cst := e.paintStyle(c); cst.clipsBoth() {
 					continue
 				}
 			}

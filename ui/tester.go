@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -315,14 +316,21 @@ func (t *Tester) StaticEffects() []string { return staticEffects[t.staticFrom:] 
 // Release, Key, Type, Resize…) ends with one, so each moves the clock
 // on by 16 ms: a drag of five moves takes 80 ms, which a velocity
 // measured from it reflects.
-func (t *Tester) Frame() {
+func (t *Tester) Frame() { t.frameAt(t.now.Add(refresh)) }
+
+// refresh is the time between a Tester's frames.
+const refresh = 16 * time.Millisecond
+
+// frameAt runs what was posted, moves the clock on to at, runs the
+// timers due by then, and lays out and paints a frame.
+func (t *Tester) frameAt(at time.Time) {
 	defer testerBusy()()
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
 			t.e.handle(fn)
 		}
 	}
-	t.now = t.now.Add(16 * time.Millisecond)
+	t.now = at
 	t.h.clock = t.now
 	t.e.runTimers(t.now)
 	// What asked for a frame before it is done by it: asked tells only
@@ -331,12 +339,46 @@ func (t *Tester) Frame() {
 	t.e.frame(t.now)
 }
 
-// Advance moves the Tester's clock on by d, running what was due by then,
-// and makes a frame, which moves it on by 16 ms more (Frame): the way to
-// wait in tests, which never wait on the wall clock.
+// Advance moves the Tester's clock on by d, running the frames due
+// meanwhile at their times: one each refresh (16 ms) while something
+// moves or asks for a frame, and one as a timer comes due (After,
+// Painter.RepaintAfter). It ends with a frame at d, which moves the
+// clock on by 16 ms more (Frame). An animation of 200 ms is a quarter of
+// the way after Advance(34 * time.Millisecond), and done after another
+// Advance(200 * time.Millisecond). It is the way to wait in tests, which
+// never wait on the wall clock.
 func (t *Tester) Advance(d time.Duration) {
-	t.now = t.now.Add(d)
+	end := t.now.Add(max(d, 0))
+	for {
+		at, ok := t.due()
+		if !ok || at.After(end) {
+			break
+		}
+		t.frameAt(at)
+	}
+	t.now = end
 	t.Frame()
+}
+
+// due returns when the next frame is due: the next refresh if one was
+// asked for, else the first timer's time.
+func (t *Tester) due() (time.Time, bool) {
+	if t.h.asked || t.h.pending() {
+		return t.now.Add(refresh), true
+	}
+	var at time.Time
+	for _, tm := range t.e.timers {
+		if at.IsZero() || tm.at.Before(at) {
+			at = tm.at
+		}
+	}
+	if at.IsZero() {
+		return at, false
+	}
+	if at.Before(t.now) {
+		at = t.now
+	}
+	return at, true
 }
 
 // Resize changes the window's size.
@@ -797,7 +839,11 @@ func (t *Tester) CloseMenu() {
 	t.Frame()
 }
 
-// Texts returns the texts the window shows, in tree order.
+// Texts returns the texts the window shows and the labels of its
+// elements (Element.Label), in tree order, an element's label before
+// what it shows. A label naming an element by what it shows, as a
+// button's, is its text alone, and a text input's placeholder is none
+// of them.
 func (t *Tester) Texts() []string {
 	var out []string
 	e := t.e
@@ -806,6 +852,9 @@ func (t *Tester) Texts() []string {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
+		}
+		if x := e.ext[id]; x != nil && x.label != "" && !t.labelShown(id, x) {
+			out = append(out, x.label)
 		}
 		if n.kind == kindText {
 			out = append(out, e.texts[id])
@@ -821,29 +870,50 @@ func (t *Tester) Texts() []string {
 	return out
 }
 
-// HasText reports whether the window shows a text that is s, whole: a
-// Text, or a RichText's paragraph, as Texts lists them. A whole match
-// keeps a test that something is gone sound: "page /a" is not shown
-// while "page /a/b" is. HasTextContaining matches part of a text.
-func (t *Tester) HasText(s string) bool {
-	for _, x := range t.Texts() {
-		if x == s {
-			return true
+// labelShown reports whether the label of id says no more than the
+// element shows: the texts inside it, as a button's or a check box's
+// label, or the placeholder of an input, which names it while it has
+// none of its own.
+func (t *Tester) labelShown(id nodeID, x *nodeExt) bool {
+	if ed, ok := x.widget.(*textEdit); ok && ed.placeholder == x.label {
+		return true
+	}
+	e := t.e
+	var shown []string
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		if n.flags&(flagHidden|flagExiting) != 0 {
+			return
+		}
+		if n.kind == kindText && e.texts[id] != "" {
+			shown = append(shown, e.texts[id])
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
 		}
 	}
-	return false
+	walk(id)
+	return len(shown) > 0 && (x.label == strings.Join(shown, "") || x.label == strings.Join(shown, " "))
 }
 
-// HasTextContaining reports whether the window shows a text containing
-// s: a word of a sentence, or a number in a label ("3 items" in
-// "Deleted 3 items"). It is what HasText was before MyGo 1.0.
-func (t *Tester) HasTextContaining(s string) bool {
+// HasText reports whether the window shows a text or a label containing
+// s, as Texts lists them: "3 items" of "Deleted 3 items". HasExactText
+// matches a whole one.
+func (t *Tester) HasText(s string) bool {
 	for _, x := range t.Texts() {
 		if strings.Contains(x, s) {
 			return true
 		}
 	}
 	return false
+}
+
+// HasExactText reports whether the window shows a text or a label that
+// is s, whole, as Texts lists them, which keeps a test that something
+// went sound: "page /a" is not shown while "page /a/b" is.
+func (t *Tester) HasExactText(s string) bool {
+	return slices.Contains(t.Texts(), s)
 }
 
 // Checked reports whether the element labeled s is checked.

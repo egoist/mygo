@@ -87,7 +87,7 @@ func (app *chat) view() {
 			}, func() {
 				app.list = ui.List(app.messages, func(m *message) int { return m.id }, func(m *message, _ ui.ListRow) {
 					app.message(m)
-				}).RowStyle(s.Padding(8, 20))
+				}).RowStyle(s.Padding(8, 20)).Style(s.Grow(1))
 			})
 		})
 		ui.Box().Style(rule)

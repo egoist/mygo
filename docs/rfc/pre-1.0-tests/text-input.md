@@ -10,9 +10,10 @@ elements inline in a text, text strokes, and ui/editor's input that the
 Recorded decisions applied: elements inline in a text are
 `Element.Inline` (children of a text panic); a `RichText` is built of
 runs (`ui.RichText(func() {…})`); a `ui.Span` keeps one flat look;
-`TextRanges`, `TextLines`, `DrawObjects`, `TextAnchorCaret`,
-`Painter.TextLayout`, `Span.NoLetterSpacing` and a text area's `Lines`
-are gone, as docs/ui/migration.md records.
+`DrawObjects`, `TextAnchorCaret`, `Painter.TextLayout`,
+`Span.NoLetterSpacing` and a text area's `Lines` are gone, as
+docs/ui/migration.md records; `TextRanges` takes a list (or a function,
+signal or memo of one) and `TrackLines()` returns a reader.
 
 - TestCaretShowsAfterTheAppMovesIt (ui/caret_blink_test.go): ported → TestCaretShowsAfterTheAppMovesIt (ui/caret_test.go); its last part, the app setting the caret where it is in every frame, is the immediate mode's (components run once)
 - TestRightAlignedCaretShows (ui/caret_end_test.go): regression fixed → TestRightAlignedCaretShows (ui/caret_test.go): text inputs and areas ignored TextAlign and right to left
@@ -50,12 +51,12 @@ are gone, as docs/ui/migration.md records.
 - TestWidgetNativeQueryDoesNotRetainOldDocument (ui/editor_input_test.go): regression fixed → TestWidgetNativeQueryDoesNotRetainOldDocument (ui/textinput_client_test.go): each step of undo kept a whole copy of the text
 - TestWidgetNativeQueryMalformedUTF8 (ui/editor_input_test.go): ported → TestWidgetNativeQueryMalformedUTF8 (ui/textinput_client_test.go)
 - TestWidgetSingleLineLayoutReleasesOldDocument (ui/editor_input_test.go): regression fixed → TestWidgetSingleLineLayoutReleasesOldDocument (ui/textinput_client_test.go): the same
-- TestRangeSpansSame (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestRangesPaintWithoutAllocating (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestSortRangesAsApplied (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestSortRangesKeepsBoxBoundaries (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestSortRangesMergesThem (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestTextRangesCalledForEach (ui/editor_layout_spans_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
+- TestRangeSpansSame (ui/editor_layout_spans_test.go): ported → TestRangeSpansSame (ui/textranges_test.go)
+- TestRangesPaintWithoutAllocating (ui/editor_layout_spans_test.go): ported → TestRangesPaintWithoutAllocating (ui/textranges_test.go), the frame repainted with markAll
+- TestSortRangesAsApplied (ui/editor_layout_spans_test.go): ported → TestSortRangesAsApplied (ui/textranges_test.go)
+- TestSortRangesKeepsBoxBoundaries (ui/editor_layout_spans_test.go): ported → TestSortRangesKeepsBoxBoundaries (ui/textranges_test.go)
+- TestSortRangesMergesThem (ui/editor_layout_spans_test.go): ported → TestSortRangesMergesThem (ui/textranges_test.go)
+- TestTextRangesCalledForEach (ui/editor_layout_spans_test.go): ported → TestTextRangesCalledForEach (ui/textranges_test.go), a call for each range adding up as before
 - TestTypingEndsTheDragOfAPress (ui/editor_press_typing_test.go): ported → TestTypingEndsTheDragOfAPress (ui/textinput_press_test.go)
 - TestExitCopyKeepsTheChildren (ui/exitcopy_test.go): ported → TestExitCopyKeepsWhatTheElementShowed (ui/exitcopy_test.go), its nested case
 - TestExitCopyKeepsWhatTheElementShowed (ui/exitcopy_test.go): ported → TestExitCopyKeepsWhatTheElementShowed (ui/exitcopy_test.go), with Show's other branch in its place
@@ -112,11 +113,11 @@ are gone, as docs/ui/migration.md records.
 - TestBaselineShiftObjects (ui/text_layout_test.go): ported → TestBaselineShiftObjects (ui/textlayout_test.go)
 - TestShapedLineHeight (ui/text_layout_test.go): ported → TestShapedLineHeight (ui/textlayout_test.go), the style's LineHeight in place of the Font's (1.0's Font has none)
 - TestTextLayoutLines (ui/text_layout_test.go): ported → TestTextLayoutLines (ui/textlayout_test.go), in runes (recorded: no TextLayout counting UTF-16)
-- TestTextRangeBox (ui/text_range_box_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestTextRangeBoxAcrossParagraphs (ui/text_range_box_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestTextRangeBoxWrap (ui/text_range_box_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestTextRangeBoxWraps (ui/text_range_box_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
-- TestTextRangeOneBox (ui/text_range_box_test.go): dropped: styled runs in a text input (TextInput.TextRanges) are gone, recorded in docs/ui/migration.md (ui/richtext's editor, or ui/editor's highlighting)
+- TestTextRangeBox (ui/text_range_box_test.go): ported → TestTextRangeBox (ui/textranges_test.go)
+- TestTextRangeBoxAcrossParagraphs (ui/text_range_box_test.go): ported → TestTextRangeBoxAcrossParagraphs (ui/textranges_test.go)
+- TestTextRangeBoxWrap (ui/text_range_box_test.go): ported → TestTextRangeBoxWrap (ui/textranges_test.go), the area growing by default in place of Lines(1, 4)
+- TestTextRangeBoxWraps (ui/text_range_box_test.go): ported → TestTextRangeBoxWraps (ui/textranges_test.go)
+- TestTextRangeOneBox (ui/text_range_box_test.go): ported → TestTextRangeOneBox (ui/textranges_test.go)
 - TestEllipsisZeroAndNarrowWidth (ui/text_test.go): regression fixed → TestEllipsisZeroAndNarrowWidth (ui/ellipsis_test.go): a cut text given no width laid out uncut and painted over its neighbors, and a word wider than a narrow box ran over them
 - TestDisabledFocusedHandlerDoesNotTakeKeys (ui/text_view_keys_test.go): ported → TestDisabledFocusedHandlerDoesNotTakeKeys (ui/textclient_test.go)
 - TestKeyViewKeysHandled (ui/text_view_keys_test.go): renamed → TestTextClientTakenKeysType (ui/textclient_keys_test.go), its element without a TextClient
@@ -153,13 +154,13 @@ are gone, as docs/ui/migration.md records.
 - TestTextAreaShowsThroughPadding (ui/textarea_test.go): regression fixed → TestTextAreaShowsThroughPadding (ui/textarea_regress_test.go): the paragraphs scrolled into the padding above and below the view were not drawn
 - TestTextAreaUndoAppLog (ui/textarea_test.go): ported → TestTextAreaUndoAppLog (ui/textarea_more_test.go)
 - TestTextInputCJKWords (ui/textarea_test.go): ported → TestTextInputCJKWords (ui/textedit_buffer_test.go)
-- TestTextRanges (ui/textarea_test.go): dropped: `TextInput(…).TextRanges` is gone, styled runs being ui/richtext's editor's or ui/editor's (docs/ui/migration.md)
-- TestTextRangesOfParagraphs (ui/textarea_test.go): dropped: `TextRanges` is gone (docs/ui/migration.md)
-- TestTextRangesWhileComposing (ui/textarea_test.go): dropped: `TextRanges` is gone (docs/ui/migration.md)
+- TestTextRanges (ui/textarea_test.go): ported → TestTextRanges (ui/textranges_test.go), the ranges following a signal
+- TestTextRangesOfParagraphs (ui/textarea_test.go): ported → TestTextRangesOfParagraphs (ui/textranges_test.go)
+- TestTextRangesWhileComposing (ui/textarea_test.go): ported → TestTextRangesWhileComposing (ui/textranges_test.go)
 - TestTextSelection (ui/textarea_test.go): ported → TestTextSelection (ui/textarea_more_test.go)
 - TestBufferInputBindingSwapAndStringCompatibility (ui/textbuffer_input_test.go): ported → TestBufferInputBindingSwapAndStringCompatibility (ui/textbuffer_test.go)
-- TestTextLines (ui/textlines_test.go): dropped: TextArea.TrackLines and TextLines are gone, recorded in docs/ui/migration.md (ui/editor's View, with line numbers and gutters)
-- TestTextLinesBeforeLayout (ui/textlines_test.go): dropped: TextLines is gone, recorded in docs/ui/migration.md (ui/editor's View)
+- TestTextLines (ui/textlines_test.go): ported → TestTextLines (ui/textlines_test.go), with the area's Origin and scroll
+- TestTextLinesBeforeLayout (ui/textlines_test.go): ported → TestTextLinesBeforeLayout (ui/textlines_test.go)
 - TestDrawObjects (ui/textobject_test.go): dropped: DrawObjects is gone, recorded in docs/ui/migration.md (an element inside the RichText with its own Draw, which TestInlineObjectElement covers)
 - TestTextObjectDescent (ui/textobject_test.go): ported → TestTextObjectDescent (ui/textlayout_test.go), the glyphs marked Object
 - TestTextObjects (ui/textobject_test.go): ported → TestTextObjects (ui/textlayout_test.go), the glyphs marked Object in place of TextLayout.Objects (recorded in docs/ui/migration.md)

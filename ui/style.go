@@ -62,7 +62,7 @@ type cstyle struct {
 	// shrinking below its size when the room is short. In a row, none
 	// shrinks below its widest word, or its MinWidth when set (CSS's
 	// min-width: auto). A widget's own
-	// Grow, as a list's, gives way to a Width or Height the app sets
+	// Grow, as a Spacer's, gives way to a Width or Height the app sets
 	// along the parent's direction, unless the app sets Grow too.
 	Grow     float32
 	NoShrink bool
@@ -166,10 +166,10 @@ type cstyle struct {
 	Radius      float32
 	Corners     style.Corners
 	// Gradient fills the element in place of Background: a
-	// *LinearGradient, *RadialGradient or *ConicGradient, or *Stripes,
-	// which paint over Background. BorderGradient paints the border in
-	// place of BorderColor. A style holds them by pointer: make them
-	// once, as package variables, as the styles of states are.
+	// LinearGradient, RadialGradient or ConicGradient, or Stripes, which
+	// paint over Background. BorderGradient paints the border in place of
+	// BorderColor. Styles compare them as the one value given (sameValue):
+	// make them once, as package variables, as the styles of states are.
 	Gradient       Gradient
 	BorderGradient Gradient
 	// Shadow is cast under the element (or inside it, Inset), and Shadows
@@ -191,6 +191,9 @@ type cstyle struct {
 	// Pose moves, scales and turns the element and what is inside it
 	// where it paints, after layout, and where the pointer finds it.
 	Pose style.Transform
+	// Transforms are transforms composed in their order, before the
+	// Pose: nil for none (Transforms).
+	Transforms *[]style.Transform
 	// BackfaceHidden hides the element, and takes it from the pointer,
 	// while its Pose turns its back to the viewer, as CSS's
 	// backface-visibility: hidden: the two faces of a card turning over,
@@ -1112,8 +1115,8 @@ func styleDiff(a, b *cstyle) uint32 {
 		d |= dirtyPaint | dirtyInherit
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
-		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
-		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
+		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose || a.Transforms != b.Transforms ||
+		a.Corners != b.Corners || !sameValue(a.Gradient, b.Gradient) || !sameValue(a.BorderGradient, b.BorderGradient) ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
 		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||
 		a.ZIndex != b.ZIndex {

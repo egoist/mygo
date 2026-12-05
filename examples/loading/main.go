@@ -50,7 +50,7 @@ func (g *gallery) view() {
 			ui.Segmented(g.cap, "Round", "Flat").Label("Cap")
 			ui.Checkbox(g.paused, "Paused")
 		})
-		ui.ScrollView().Children(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			// The indicators are made again as an option changes; the
 			// pause they follow.
 			ui.Dynamic(func() {

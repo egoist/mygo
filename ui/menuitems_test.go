@@ -104,8 +104,8 @@ func TestMenuItemContent(t *testing.T) {
 		})
 	}, 400, 400)
 	tt.RightClickAt(Point{20, 20})
-	if !tt.HasText("Download file") || tt.HasText("Download") && slices.Contains(tt.Texts(), "Download") {
-		t.Fatalf("the content does not show in place of the label: %q", tt.Texts())
+	if !tt.HasText("Download file") || tt.HasText("Download") && slices.Contains(shownTexts(tt), "Download") {
+		t.Fatalf("the content does not show in place of the label: %q", shownTexts(tt))
 	}
 	if n, ok := accessNodeOf(tt, "Download"); !ok || n.Role != platform.RoleMenuItem {
 		t.Errorf("assistive technology does not read the item's label: %+v", n)
@@ -113,7 +113,7 @@ func TestMenuItemContent(t *testing.T) {
 	tt.Hover("Downloading…")
 	tt.Hover("Download file")
 	if !tt.HasText("Downloading…") {
-		t.Errorf("highlighted, the content shows %q (%v)", tt.Texts(), lit)
+		t.Errorf("highlighted, the content shows %q (%v)", shownTexts(tt), lit)
 	}
 	tt.Click("Downloading…")
 	if chose != 1 {

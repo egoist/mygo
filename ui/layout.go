@@ -220,6 +220,30 @@ func (s *cstyle) scrolls() (x, y bool) {
 	return false, false
 }
 
+// clips reports whether the style clips what is inside it, along either
+// axis: Clip, ClipX, ClipY or a scroll.
+func (s *cstyle) clips() bool { return s.Overflow != 0 && s.Overflow != style.Visible }
+
+// clipsBoth reports whether the style clips what is inside it along both
+// axes: all but ClipX and ClipY.
+func (s *cstyle) clipsBoth() bool {
+	return s.clips() && s.Overflow != style.ClipX && s.Overflow != style.ClipY
+}
+
+// clipTo returns r, a box of an element of the style, as far as it
+// clips: reaching far beyond it along an axis it does not clip (ClipX,
+// ClipY).
+func (s *cstyle) clipTo(r Rect) Rect {
+	const far = 1e6
+	switch s.Overflow {
+	case style.ClipX:
+		r.Y, r.H = -far, 2*far
+	case style.ClipY:
+		r.X, r.W = -far, 2*far
+	}
+	return r
+}
+
 // contentMeasurer is a widget that sizes its element's content itself,
 // as a text area does its text, in place of children.
 type contentMeasurer interface {
@@ -744,12 +768,13 @@ func (e *engine) collapseBox(id nodeID, row bool, main float32) {
 // hit testing share it.
 func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 	st := e.paintStyle(id)
-	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0) {
+	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0 || st.Transforms != nil) {
 		// Its front faces away from the viewer: its normal, turned by
-		// RotateX and RotateY, points away.
+		// RotateX and RotateY, points away; or its Transforms turn it
+		// away, which the Pose may turn back.
 		_, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
 		_, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
-		if cx*cy < -1e-9 {
+		if (cx*cy < -1e-9) != transformsFaceAway(st) {
 			return Rect{box.X, box.Y, 0, 0}, true
 		}
 	}

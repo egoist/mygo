@@ -458,31 +458,30 @@ func TestRelayoutInsideShow(t *testing.T) {
 	}
 }
 
-// A widget's own Grow, as a list's, gives way to a height the app sets,
+// A widget's own Grow, as a Spacer's, gives way to a height the app sets,
 // along its parent's direction only; the app's own Grow does not.
 func TestWidgetGrowYieldsToTheAppsSize(t *testing.T) {
-	items := []int{1, 2, 3}
 	tt := NewTester(func() {
 		Row().Style(style.Height(300), style.Align(style.Start)).Children(func() {
 			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("sized").Style(style.Height(120))
+				Spacer().Label("sized").Style(style.Height(120))
 			})
 			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("grown").Style(style.Height(120), style.Grow(1))
+				Spacer().Label("grown").Style(style.Height(120), style.Grow(1))
 			})
 			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("wide").Style(style.Width(80))
+				Spacer().Label("wide").Style(style.Width(80))
 			})
 		})
 	}, 400, 300)
 	if r := box(t, tt, "sized"); r.H != 120 {
-		t.Errorf("a list given a height is %v high", r.H)
+		t.Errorf("a spacer given a height is %v high", r.H)
 	}
 	if r := box(t, tt, "grown"); r.H != 300 {
-		t.Errorf("a list given a height and Grow is %v high, not the column's 300", r.H)
+		t.Errorf("a spacer given a height and Grow is %v high, not the column's 300", r.H)
 	}
 	if r := box(t, tt, "wide"); r.H != 300 || r.W != 80 {
-		t.Errorf("a list given a width is %v: it grows down still", r)
+		t.Errorf("a spacer given a width is %v: it grows down still", r)
 	}
 }
 

@@ -84,8 +84,8 @@ func costSamples() map[string]style.Attr {
 	c := style.RGB(1, 2, 3)
 	return map[string]style.Attr{
 		"s.Background": style.Background(c), "s.BorderColor": style.BorderColor(c), "s.BorderStyle": style.BorderStyle(style.Dashed),
-		"s.Radius": style.Of(style.Radius(4), style.Radius(1, 2, 3, 4)), "ui.GradientFill": GradientFill(&LinearGradient{From: c, To: c}),
-		"ui.BorderGradient": BorderGradient(&LinearGradient{From: c, To: c}), "s.Shadow": style.Of(style.Shadow(style.BoxShadow{Blur: 2, Color: c}), style.Shadow(style.BoxShadow{Blur: 2, Color: c}, style.BoxShadow{Y: 1, Color: c})),
+		"s.Radius": style.Of(style.Radius(4), style.Radius(1, 2, 3, 4)), "ui.GradientFill": GradientFill(LinearGradient{From: c, To: c}),
+		"ui.BorderGradient": BorderGradient(LinearGradient{From: c, To: c}), "s.Shadow": style.Of(style.Shadow(style.BoxShadow{Blur: 2, Color: c}), style.Shadow(style.BoxShadow{Blur: 2, Color: c}, style.BoxShadow{Y: 1, Color: c})),
 		"s.ClipInset": style.ClipInset(style.Inset{Top: 1}), "s.Cursor": style.Cursor(style.CursorPointer),
 		"s.BackfaceHidden": style.BackfaceHidden(true), "s.Blur": style.Blur(4), "s.ZIndex": style.ZIndex(1),
 
@@ -94,6 +94,7 @@ func costSamples() map[string]style.Attr {
 		"s.Scale": style.Scale(2), "s.ScaleX": style.ScaleX(2), "s.ScaleY": style.ScaleY(2),
 		"s.Rotate": style.Rotate(10), "s.RotateX": style.RotateX(10), "s.RotateY": style.RotateY(10),
 		"s.Skew": style.Skew(1, 2), "s.Origin": style.Origin(0.1, 0.2), "s.Perspective": style.Perspective(100), "s.Opacity": style.Opacity(0.5),
+		"ui.Transforms": Transforms([]style.Transform{{Rotate: 10}, {X: 1}}),
 
 		"s.TextColor": style.TextColor(c), "s.Underline": style.Underline(true), "s.Strikethrough": style.Strikethrough(true),
 		"s.WavyUnderline": style.WavyUnderline(true), "s.DottedUnderline": style.DottedUnderline(true), "s.DecorationColor": style.DecorationColor(c),
@@ -236,7 +237,7 @@ func poke(v reflect.Value, name string) bool {
 	case reflect.Interface:
 		switch name {
 		case "Gradient", "BorderGradient":
-			v.Set(reflect.ValueOf(&LinearGradient{}))
+			v.Set(reflect.ValueOf(LinearGradient{}))
 		case "Transition":
 			v.Set(reflect.ValueOf(&Transition{}))
 		default:

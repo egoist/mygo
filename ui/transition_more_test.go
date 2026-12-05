@@ -518,7 +518,7 @@ func TestTransitionExitKeepsItsSpans(t *testing.T) {
 	if !tt.Animating() {
 		t.Fatal("the rich text gone has no exit")
 	}
-	if !tt.HasTextContaining("a b") {
+	if !tt.HasText("a b") {
 		t.Errorf("the other rich text does not show: %q", tt.Texts())
 	}
 	// The one leaving paints its red run, behind its own words.

@@ -123,8 +123,9 @@ For single-line glyph-by-glyph placement, see `ui.Shape` and
 `ShapeText` lays a string, each span in the font its `Style` gives over
 `style`'s, with its inline objects (`ObjectWidth`, `ObjectHeight`,
 `ObjectDescent`, whose boxes are the layout's glyphs marked `Object`) and
-its `BaselineShift`. Paint it with `p.TextColored`, giving each rune its
-span's color. `ui.ShapeRichTextWith(spans, style, ui.TextShape{...})`
+its `BaselineShift`. Paint it with `p.TextSpans(layout, spans, x, y,
+color)`, with its spans' colors, backgrounds and lines, or with
+`p.TextColored`, giving each rune a color of your own. `ui.ShapeRichTextWith(spans, style, ui.TextShape{...})`
 lays it out as the paragraphs of a rich text editor or of a book:
 
 - `Align` aligns the lines within `Width`: `s.Start`, `s.Center` or
@@ -160,7 +161,7 @@ differ at a bidirectional boundary or a wrapped line. A layout's
 `CaretAt` paints that edge, `PositionAt` keeps it when hit-testing, and
 `MoveCaret(position, direction)` moves one grapheme left (negative) or
 right (positive) as the text shows. `SelectionRanges(anchor, caret)`
-maps a visual selection to `ui.TextRange`s, which can have gaps in
+maps a visual selection to `ui.RuneRange`s, which can have gaps in
 mixed-direction text:
 
 ```go
