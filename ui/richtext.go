@@ -471,6 +471,9 @@ func (tn *textNode) pointerOver(x, y float32) style.CursorShape {
 		if tn.tips && tn.e.tips != nil {
 			tn.e.tips.update()
 		}
+		if tn.e.cards != nil {
+			tn.e.cards.moved()
+		}
 	}
 	if k >= 0 && tn.isLink(k) {
 		return style.CursorPointer
