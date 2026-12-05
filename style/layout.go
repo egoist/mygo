@@ -3,8 +3,8 @@ package style
 import "math"
 
 // AutoMargin is a margin that takes the room left on its side, as CSS's
-// margin: auto: s.Pad(0, s.AutoMargin) centers an element across a
-// column, and a row's child with s.Pad(0, 0, 0, s.AutoMargin) goes to its
+// margin: auto: s.Margin(0, s.AutoMargin) centers an element across a
+// column, and a row's child with s.MarginLeft(s.AutoMargin) goes to its
 // end with those after it.
 const AutoMargin = float32(math.MaxFloat32)
 
@@ -16,7 +16,7 @@ func IsAutoMargin(v float32) bool { return v >= AutoMargin }
 // and the left left to right, the left and the right right to left. A
 // row's padding before its first child stays before it either way:
 //
-//	ui.Style{Padding: s.Pad(8, 12, 8, 24).Logical()} // 24 at the start
+//	s.Padding(s.Pad(8, 12, 8, 24).Logical()) // 24 at the start
 func (e Edges) Logical() Edges {
 	e.logical, e.set = true, true
 	return e
@@ -36,19 +36,19 @@ func (e Edges) Sides(rtl bool) (top, right, bottom, left float32) {
 }
 
 // Rule is a line drawn between things, as between the children of an
-// element (ui.Style.Dividers), as CSS's column-rule: Width DIPs thick, in
+// element (ui.Element.Dividers), as CSS's column-rule: Width DIPs thick, in
 // Color. The zero Rule draws nothing.
 type Rule struct {
 	Width float32
 	Color Color
 }
 
-// BorderStyle is how a border is drawn.
-type BorderStyle uint8
+// LineStyle is how a border is drawn (BorderStyle).
+type LineStyle uint8
 
 const (
 	// Solid draws the border as one line, the default.
-	Solid BorderStyle = iota + 1
+	Solid LineStyle = iota + 1
 	// Dashed draws each side in dashes about three times as long as the
 	// side is wide, with a dash at both ends.
 	Dashed
@@ -99,17 +99,11 @@ func (a Anchor) Physical(rtl bool) Anchor {
 func (a Anchor) Fractions() (fx, fy float32) { return float32(a%3) / 2, float32(a/3) / 2 }
 
 // Attachment puts a point of an element on a point of its parent's
-// padding box (ui.Style.Attach), made by Attach. The zero Attachment
-// attaches nothing.
+// padding box, as Attach sets it. The zero Attachment attaches nothing.
 type Attachment uint8
 
-// Attach returns the attachment putting the element's point self on the
-// point at of its parent's padding box, as Position Absolute takes it out
-// of the flow: Attach(s.AnchorTopRight, s.AnchorCenter) centers a badge on
-// its parent's top right corner, and Attach(s.AnchorBottomRight,
-// s.AnchorBottomRight) puts a button in its bottom right corner. Top,
-// Right, Bottom and Left then move it from there; it keeps its own size.
-func Attach(at, self Anchor) Attachment {
+// attachment returns the attachment putting self on at (Attach).
+func attachment(at, self Anchor) Attachment {
 	return Attachment(1 + int(min(at, AnchorBottomEnd))*15 + int(min(self, AnchorBottomEnd)))
 }
 
@@ -123,7 +117,7 @@ func (a Attachment) Anchors() (at, self Anchor, ok bool) {
 }
 
 // Snap is how a scroll container comes to rest at the places the elements
-// in it mark (ui.Element.ScrollSnap and ui.Style.SnapAlign), as CSS's
+// in it mark (ui.Element.ScrollSnap and SnapAlign), as CSS's
 // scroll-snap-type.
 type Snap uint8
 

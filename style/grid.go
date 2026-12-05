@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/internal/gridlayout"
 )
 
-// Track sizes a column or a row of a grid (ui.Style's Columns and Rows):
+// Track sizes a column or a row of a grid (Columns and Rows):
 // Fixed, Fr or FitContent, and with Min or MinContent a least size.
 type Track struct {
 	kind TrackKind
@@ -50,7 +50,7 @@ func FitContent() Track { return Track{} }
 // a main pane beside a side column that keeps a readable width, the grid
 // overflowing its box rather than squeezing it.
 //
-//	ui.Style{Columns: s.Tracks(s.Fr(1).Min(240), s.Fixed(320))}
+//	s.Columns(s.Tracks(s.Fr(1).Min(240), s.Fixed(320)))
 //
 // An Fr track whose share of the room would be less is sized by its
 // minimum, and the other Fr tracks share the rest, as CSS finds the size
@@ -73,8 +73,8 @@ func (t Track) Spec() (kind TrackKind, size, min float32, minContent bool) {
 }
 
 // TrackList is the columns or the rows of a grid, made with Tracks or
-// Repeat: a value that compares and merges as the other fields of a
-// ui.Style do, the same tracks making the same TrackList. The zero
+// Repeat: a value that compares as the other values of styles do, the
+// same tracks making the same TrackList. The zero
 // TrackList is not set.
 type TrackList struct{ l *[]Track }
 
@@ -88,7 +88,7 @@ var trackLists struct {
 
 // Tracks returns the tracks of a grid, its columns or its rows in order:
 //
-//	ui.Style{Columns: s.Tracks(s.Fixed(220), s.Fr(1))} // a sidebar and the rest
+//	s.Columns(s.Tracks(s.Fixed(220), s.Fr(1))) // a sidebar and the rest
 func Tracks(tracks ...Track) TrackList {
 	gridlayout.Link()
 	if len(tracks) == 0 {

@@ -1,0 +1,1237 @@
+package uimigrate
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/token"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Attrs rewrites the ui.Style values of a Go file into style
+// attributes: a literal becomes the attributes of its fields
+// (ui.Style{Gap: 8, Hover: &ui.Style{…}} is s.Of(s.Gap(8), s.Hover(…)), and
+// given to Style, its attributes themselves), With and Styles become
+// s.Of, the type becomes s.Attr, a function given to Style becomes
+// s.Dynamic, a field set on a style variable a bundle over it, and the
+// types package style renamed follow (s.Pose{…} is s.Transform{…}). In
+// package ui itself, the type becomes the engine's resolved style,
+// cstyle, but in exported APIs and functions returning literals.
+//
+// It works on syntax alone, and leaves what it cannot say (a field read
+// from a style, a variable of a renamed type given as a field) for the
+// compiler to point at. A file with nothing to rewrite is returned as it
+// is, so that it runs again over code rewritten already.
+func Attrs(filename string, src []byte) ([]byte, bool, error) {
+	fs := token.NewFileSet()
+	f, err := parser.ParseFile(fs, filename, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, false, err
+	}
+	m := newAttrMig(fs, src, f)
+	if m == nil {
+		return src, false, nil
+	}
+	out := m.file()
+	if bytes.Equal(out, src) {
+		return src, false, nil
+	}
+	out, err = m.fixImports(filename, out)
+	if err != nil {
+		return nil, false, fmt.Errorf("%s: %w\n%s", filename, err, out)
+	}
+	return out, !bytes.Equal(out, src), nil
+}
+
+// attrMig is the rewrite of a file.
+type attrMig struct {
+	fs  *token.FileSet
+	src []byte
+	f   *ast.File
+	// ui is the file's name for package ui, "" in package ui; inUI says
+	// the file is in package ui.
+	ui   string
+	inUI bool
+	// s is its name for package style, and addS says it must import it
+	// so.
+	s    string
+	addS bool
+	// vars are the names of variables of the type Style, whose fields
+	// set are rewritten.
+	vars map[string]bool
+	// api says a type Style written now is in an exported API of package
+	// ui, which takes attributes.
+	api bool
+	// names are the identifiers that declare names.
+	names map[*ast.Ident]bool
+	// exportedType says the type declared now is exported.
+	exportedType bool
+	// resultLits are the function types whose results are literals.
+	resultLits map[*ast.FuncType]bool
+}
+
+const (
+	uiImport    = "github.com/egoist/mygo/ui"
+	styleImport = "github.com/egoist/mygo/style"
+)
+
+func newAttrMig(fs *token.FileSet, src []byte, f *ast.File) *attrMig {
+	m := &attrMig{fs: fs, src: src, f: f, vars: map[string]bool{}, resultLits: map[*ast.FuncType]bool{}}
+	m.inUI = f.Name.Name == "ui" && importName(f, uiImport) == ""
+	if !m.inUI {
+		m.ui = importName(f, uiImport)
+		if m.ui == "" || m.ui == "_" || m.ui == "." {
+			if importName(f, styleImport) == "" {
+				return nil
+			}
+			m.ui = "\x00" // no package ui, but style's renamed types
+		}
+	}
+	m.s = importName(f, styleImport)
+	if m.s == "" {
+		m.s = "s"
+		if declares(f, "s") {
+			m.s = "style"
+		}
+		m.addS = true
+	}
+	m.collect()
+	return m
+}
+
+// declares reports whether f declares a name anywhere.
+func declares(f *ast.File, name string) bool {
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// isStyle reports whether e is the type Style.
+func (m *attrMig) isStyle(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.SelectorExpr:
+		id, ok := x.X.(*ast.Ident)
+		return ok && !m.inUI && id.Name == m.ui && x.Sel.Name == "Style"
+	case *ast.Ident:
+		return m.inUI && x.Name == "Style"
+	case *ast.ParenExpr:
+		return m.isStyle(x.X)
+	}
+	return false
+}
+
+// styleLit returns the literal of a Style e is, or &Style{…}.
+func (m *attrMig) styleLit(e ast.Expr) (*ast.CompositeLit, bool) {
+	switch x := e.(type) {
+	case *ast.CompositeLit:
+		if x.Type != nil && m.isStyle(x.Type) {
+			return x, true
+		}
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return m.styleLit(x.X)
+		}
+	case *ast.ParenExpr:
+		return m.styleLit(x.X)
+	}
+	return nil, false
+}
+
+// collect finds the variables of the type Style, and the functions whose
+// results are literals of it.
+func (m *attrMig) collect() {
+	m.names = map[*ast.Ident]bool{}
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			m.names[x.Name] = true
+		case *ast.TypeSpec:
+			m.names[x.Name] = true
+		case *ast.LabeledStmt:
+			m.names[x.Label] = true
+		case *ast.BranchStmt:
+			if x.Label != nil {
+				m.names[x.Label] = true
+			}
+		}
+		switch x := n.(type) {
+		case *ast.Field:
+			for _, id := range x.Names {
+				m.names[id] = true
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				m.names[id] = true
+			}
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, e := range x.Lhs {
+					if id, ok := e.(*ast.Ident); ok {
+						m.names[id] = true
+					}
+				}
+			}
+		}
+		switch x := n.(type) {
+		case *ast.ValueSpec:
+			if x.Type != nil && m.isStyle(unstar(x.Type)) {
+				for _, id := range x.Names {
+					m.vars[id.Name] = true
+				}
+			}
+			for i, v := range x.Values {
+				if _, ok := m.styleLit(v); ok && i < len(x.Names) {
+					m.vars[x.Names[i].Name] = true
+				}
+			}
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for i, v := range x.Rhs {
+					if _, ok := m.styleLit(v); ok && i < len(x.Lhs) {
+						if id, ok := x.Lhs[i].(*ast.Ident); ok {
+							m.vars[id.Name] = true
+						}
+					}
+				}
+			}
+		case *ast.Field:
+			if m.isStyle(unstar(x.Type)) {
+				for _, id := range x.Names {
+					m.vars[id.Name] = true
+				}
+			}
+		case *ast.FuncDecl:
+			m.markResults(x.Type, x.Body)
+		case *ast.FuncLit:
+			m.markResults(x.Type, x.Body)
+		}
+		return true
+	})
+	if m.inUI {
+		// The engine's styles are not the app's.
+		m.vars = map[string]bool{}
+	}
+}
+
+// markResults notes that the function of t returns style literals.
+func (m *attrMig) markResults(t *ast.FuncType, body *ast.BlockStmt) {
+	if body == nil || t.Results == nil || len(t.Results.List) != 1 || !m.isStyle(unstar(t.Results.List[0].Type)) {
+		return
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			if len(x.Results) == 1 {
+				if _, ok := m.styleLit(x.Results[0]); ok {
+					m.resultLits[t] = true
+				}
+				if c, ok := x.Results[0].(*ast.CallExpr); ok && m.isWith(c) {
+					m.resultLits[t] = true
+				}
+			}
+		}
+		return true
+	})
+}
+
+func unstar(e ast.Expr) ast.Expr {
+	if s, ok := e.(*ast.StarExpr); ok {
+		return s.X
+	}
+	return e
+}
+
+// isWith reports whether c is a call of Style.With.
+func (m *attrMig) isWith(c *ast.CallExpr) bool {
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "With" && len(c.Args) == 1
+}
+
+func (m *attrMig) off(p token.Pos) int { return m.fs.Position(p).Offset }
+
+// text returns the source between two positions.
+func (m *attrMig) text(from, to token.Pos) string { return string(m.src[m.off(from):m.off(to)]) }
+
+// file returns the file rewritten.
+func (m *attrMig) file() []byte {
+	var b bytes.Buffer
+	b.Write(m.src[:m.off(m.f.Package)])
+	b.WriteString(m.render(m.f))
+	b.Write(m.src[m.off(m.f.End()):])
+	return b.Bytes()
+}
+
+// render returns the source of n rewritten.
+func (m *attrMig) render(n ast.Node) string {
+	if t, ok := m.rewrite(n); ok {
+		return t
+	}
+	return m.splice(n)
+}
+
+// splice returns the source of n with its parts rewritten.
+func (m *attrMig) splice(n ast.Node) string {
+	var b strings.Builder
+	pos := n.Pos()
+	ast.Inspect(n, func(c ast.Node) bool {
+		if c == nil || c == n {
+			return true
+		}
+		if t, ok := m.rewrite(c); ok {
+			b.WriteString(m.text(pos, c.Pos()))
+			b.WriteString(t)
+			pos = c.End()
+			return false
+		}
+		return true
+	})
+	b.WriteString(m.text(pos, n.End()))
+	return b.String()
+}
+
+// styleMethods are the methods taking the attributes of a literal
+// themselves.
+var attrMethods = map[string]bool{"Style": true, "BaseStyle": true, "baseStyle": true}
+
+// rewrite returns what n becomes, if it is rewritten.
+func (m *attrMig) rewrite(n ast.Node) (string, bool) {
+	switch x := n.(type) {
+	case *ast.FuncDecl:
+		if m.inUI {
+			m.api = ast.IsExported(x.Name.Name) && (x.Recv == nil || exportedRecv(x.Recv))
+			t := m.splice(x)
+			m.api = false
+			return t, true
+		}
+	case *ast.FuncType:
+		if m.resultLits[x] {
+			return m.funcType(x), true
+		}
+	case *ast.BlockStmt, *ast.FuncLit:
+		if m.inUI && m.api {
+			// The body of an exported function is the engine's.
+			m.api = false
+			t := m.splice(n)
+			m.api = true
+			return t, true
+		}
+	case *ast.TypeSpec:
+		if m.inUI {
+			m.exportedType = ast.IsExported(x.Name.Name)
+			t := m.splice(x)
+			m.exportedType = false
+			return t, true
+		}
+	case *ast.StructType:
+		if m.inUI && x.Fields != nil {
+			// An exported field of an exported type is the app's.
+			var b strings.Builder
+			pos := x.Pos()
+			api := m.api
+			for _, fd := range x.Fields.List {
+				b.WriteString(m.text(pos, fd.Pos()))
+				m.api = m.exportedType && (fd.Names == nil || ast.IsExported(fd.Names[0].Name))
+				b.WriteString(m.render(fd))
+				pos = fd.End()
+			}
+			m.api = api
+			b.WriteString(m.text(pos, x.End()))
+			return b.String(), true
+		}
+	case *ast.CompositeLit:
+		if x.Type != nil && m.isStyle(x.Type) {
+			return m.value(m.literal(x)), true
+		}
+		if x.Type != nil && m.styleContainer(x.Type) {
+			return m.container(x), true
+		}
+		if t, ok := m.renamedLit(x); ok {
+			return t, true
+		}
+	case *ast.UnaryExpr:
+		if lit, ok := m.styleLit(x); ok && x.Op == token.AND {
+			return m.value(m.literal(lit)), true
+		}
+	case *ast.StarExpr:
+		if m.isStyle(x.X) {
+			return m.typeName(), true
+		}
+	case *ast.SelectorExpr:
+		if m.isStyle(x) {
+			return m.typeName(), true
+		}
+		if t, ok := m.renamedType(x); ok {
+			return t, true
+		}
+		return m.render(x.X) + m.text(x.X.End(), x.Sel.Pos()) + x.Sel.Name, true
+	case *ast.Ident:
+		if m.isStyle(x) && !m.names[x] {
+			return m.typeName(), true
+		}
+	case *ast.KeyValueExpr:
+		// A key is a name, not the type.
+		if id, ok := x.Key.(*ast.Ident); ok {
+			return id.Name + m.text(x.Key.End(), x.Value.Pos()) + m.render(x.Value), true
+		}
+	case *ast.CallExpr:
+		return m.call(x)
+	case *ast.AssignStmt:
+		return m.assign(x)
+	}
+	return "", false
+}
+
+// exportedRecv reports whether a method's receiver is of an exported
+// type.
+func exportedRecv(r *ast.FieldList) bool {
+	if len(r.List) == 0 {
+		return false
+	}
+	t := unstar(r.List[0].Type)
+	switch x := t.(type) {
+	case *ast.IndexExpr:
+		t = x.X
+	case *ast.IndexListExpr:
+		t = x.X
+	}
+	id, ok := t.(*ast.Ident)
+	return ok && ast.IsExported(id.Name)
+}
+
+// typeName returns what the type Style becomes here.
+func (m *attrMig) typeName() string {
+	if m.inUI && !m.api {
+		return "cstyle"
+	}
+	return m.s + ".Attr"
+}
+
+// funcType returns a function type whose result becomes attributes.
+func (m *attrMig) funcType(t *ast.FuncType) string {
+	r := t.Results.List[0]
+	return m.text(t.Pos(), r.Type.Pos()) + m.s + ".Attr" + m.text(r.Type.End(), t.End())
+}
+
+// styleContainer reports whether t is a slice, an array or a map of
+// Style, whose elided literals are styles.
+func (m *attrMig) styleContainer(t ast.Expr) bool {
+	switch x := t.(type) {
+	case *ast.ArrayType:
+		return m.isStyle(unstar(x.Elt))
+	case *ast.MapType:
+		return m.isStyle(unstar(x.Value))
+	}
+	return false
+}
+
+// container returns a literal of a container of styles, its elements
+// rewritten.
+func (m *attrMig) container(x *ast.CompositeLit) string {
+	var b strings.Builder
+	b.WriteString(m.render(x.Type))
+	pos := x.Lbrace
+	for _, e := range x.Elts {
+		v := e
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			v = kv.Value
+		}
+		b.WriteString(m.text(pos, v.Pos()))
+		if lit, ok := v.(*ast.CompositeLit); ok && lit.Type == nil {
+			b.WriteString(m.value(m.literal(lit)))
+		} else if u, ok := v.(*ast.UnaryExpr); ok && u.Op == token.AND {
+			if lit, ok := u.X.(*ast.CompositeLit); ok && lit.Type == nil {
+				b.WriteString(m.value(m.literal(lit)))
+			} else {
+				b.WriteString(m.render(v))
+			}
+		} else {
+			b.WriteString(m.render(v))
+		}
+		pos = v.End()
+	}
+	b.WriteString(m.text(pos, x.End()))
+	return b.String()
+}
+
+// value returns attributes as one value.
+func (m *attrMig) value(attrs []string) string {
+	switch len(attrs) {
+	case 0:
+		return m.s + ".Attr{}"
+	case 1:
+		return strings.TrimPrefix(attrs[0], "\n")
+	}
+	return m.s + ".Of(" + join(attrs) + ")"
+}
+
+// attrs returns the attributes a style expression is.
+func (m *attrMig) attrs(e ast.Expr) []string {
+	if lit, ok := m.styleLit(e); ok {
+		return m.literal(lit)
+	}
+	switch x := e.(type) {
+	case *ast.CallExpr:
+		if m.isWith(x) {
+			return append(m.attrs(x.Fun.(*ast.SelectorExpr).X), m.attrs(x.Args[0])...)
+		}
+		if m.isStyles(x) {
+			var out []string
+			for _, a := range x.Args {
+				out = append(out, m.attrs(a)...)
+			}
+			return out
+		}
+	case *ast.ParenExpr:
+		return m.attrs(x.X)
+	case *ast.Ident:
+		if x.Name == "nil" {
+			return nil
+		}
+	}
+	return []string{m.render(e)}
+}
+
+// isStyles reports whether c is a call of ui.Styles.
+func (m *attrMig) isStyles(c *ast.CallExpr) bool {
+	switch f := c.Fun.(type) {
+	case *ast.SelectorExpr:
+		id, ok := f.X.(*ast.Ident)
+		return ok && !m.inUI && id.Name == m.ui && f.Sel.Name == "Styles"
+	case *ast.Ident:
+		return m.inUI && f.Name == "Styles"
+	}
+	return false
+}
+
+// call rewrites calls of With, Styles and Style, and of the methods that
+// became attributes.
+func (m *attrMig) call(c *ast.CallExpr) (string, bool) {
+	if m.isWith(c) || m.isStyles(c) {
+		return m.value(m.attrs(c)), true
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	if id, ok := sel.X.(*ast.Ident); ok && id.Name == m.s {
+		return "", false
+	}
+	switch {
+	case attrMethods[sel.Sel.Name] && len(c.Args) == 1 && !c.Ellipsis.IsValid():
+		arg := c.Args[0]
+		var list []string
+		switch a := arg.(type) {
+		case *ast.FuncLit:
+			if a.Type.Results != nil && len(a.Type.Results.List) == 1 && m.isStyle(unstar(a.Type.Results.List[0].Type)) {
+				list = []string{m.s + ".Dynamic(" + m.render(a) + ")"}
+			}
+		default:
+			if _, ok := m.styleLit(arg); ok || isStyleCall(m, arg) {
+				list = m.attrs(arg)
+			}
+		}
+		if list == nil {
+			return "", false
+		}
+		return m.render(sel.X) + m.text(sel.X.End(), sel.Sel.Pos()) + sel.Sel.Name + "(" + join(list) + ")", true
+	case (sel.Sel.Name == "Pose" || sel.Sel.Name == "Opacity") && len(c.Args) == 1 && m.ui != "\x00":
+		live := "LivePose"
+		if sel.Sel.Name == "Opacity" {
+			live = "LiveOpacity"
+		}
+		if !m.inUI {
+			live = m.ui + "." + live
+		}
+		return m.render(sel.X) + m.text(sel.X.End(), sel.Sel.Pos()) + "Style(" + live + "(" + m.render(c.Args[0]) + "))", true
+	}
+	return "", false
+}
+
+// isStyleCall reports whether e is a call of With or Styles.
+func isStyleCall(m *attrMig, e ast.Expr) bool {
+	c, ok := e.(*ast.CallExpr)
+	return ok && (m.isWith(c) || m.isStyles(c))
+}
+
+// assign rewrites a field set on a variable of the type Style into a
+// bundle over it.
+func (m *attrMig) assign(a *ast.AssignStmt) (string, bool) {
+	if len(a.Lhs) != 1 || len(a.Rhs) != 1 || a.Tok != token.ASSIGN {
+		return "", false
+	}
+	sel, ok := a.Lhs[0].(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || !m.vars[id.Name] {
+		return "", false
+	}
+	if _, ok := styleFields[sel.Sel.Name]; !ok {
+		return "", false
+	}
+	attrs := m.field(sel.Sel.Name, a.Rhs[0], nil)
+	if attrs == nil {
+		return "", false
+	}
+	return id.Name + " = " + m.s + ".Of(" + join(append([]string{id.Name}, attrs...)) + ")", true
+}
+
+// literal returns the attributes of the fields of a Style literal.
+func (m *attrMig) literal(lit *ast.CompositeLit) []string {
+	byName := map[string]ast.Expr{}
+	for _, e := range lit.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			if id, ok := kv.Key.(*ast.Ident); ok {
+				byName[id.Name] = kv.Value
+			}
+		}
+	}
+	var out []string
+	prev := lit.Lbrace
+	for _, e := range lit.Elts {
+		// A field on a line of its own starts one in the attributes.
+		if n := len(out); n > 0 && m.fs.Position(e.Pos()).Line > m.fs.Position(prev).Line {
+			defer markLine(&out, n)
+		}
+		prev = e.End()
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			out = append(out, "/* "+m.render(e)+" */")
+			continue
+		}
+		name := kv.Key.(*ast.Ident).Name
+		switch name {
+		case "Borders", "Corners", "Shadows":
+			continue // after BorderWidth, Radius and Shadow
+		case "Shadow":
+			out = append(out, m.shadow(kv.Value, byName["Shadows"])...)
+			continue
+		}
+		out = append(out, m.field(name, kv.Value, byName)...)
+		switch name {
+		case "BorderWidth":
+			if v, ok := byName["Borders"]; ok {
+				out = append(out, m.field("Borders", v, byName)...)
+			}
+		case "Radius":
+			if v, ok := byName["Corners"]; ok {
+				out = append(out, m.field("Corners", v, byName)...)
+			}
+		}
+	}
+	for _, name := range []string{"Borders", "Corners"} {
+		if v, ok := byName[name]; ok {
+			other := map[string]string{"Borders": "BorderWidth", "Corners": "Radius"}[name]
+			if _, done := byName[other]; !done {
+				out = append(out, m.field(name, v, byName)...)
+			}
+		}
+	}
+	if v, ok := byName["Shadows"]; ok {
+		if _, done := byName["Shadow"]; !done {
+			out = append(out, m.shadow(nil, v)...)
+		}
+	}
+	return out
+}
+
+// The fields of Style, and the kind of value each takes.
+var styleFields = map[string]string{
+	"Direction": "plain", "Reverse": "bool", "Width": "len", "Height": "len", "MinWidth": "len",
+	"MinHeight": "len", "MaxWidth": "len", "MaxHeight": "len", "Padding": "edges", "Margin": "edges",
+	"Gap": "num", "GapX": "num", "GapY": "num", "Wrap": "bool", "WrapReverse": "bool", "Grow": "num",
+	"NoShrink": "bool", "AspectRatio": "num", "Align": "plain", "Justify": "plain", "AlignSelf": "plain",
+	"AlignContent": "plain", "Columns": "plain", "Rows": "plain", "JustifyItems": "plain",
+	"JustifySelf": "plain", "ColumnStart": "num", "RowStart": "num", "ColumnSpan": "num", "RowSpan": "num",
+	"Position": "plain", "Top": "len", "Right": "len", "Bottom": "len", "Left": "len", "Start": "len",
+	"End": "len", "Attach": "attach", "ZIndex": "num", "Overflow": "plain", "SnapAlign": "plain",
+	"SnapAlignX": "plain", "SnapAlignY": "plain", "Invisible": "bool", "Background": "color",
+	"BorderWidth": "num", "Borders": "edges", "BorderStyle": "plain", "BorderColor": "color",
+	"Radius": "num", "Corners": "corners", "Gradient": "ui", "BorderGradient": "ui", "Shadow": "shadow",
+	"Shadows": "shadow", "ClipInset": "plain", "Opacity": "frac", "Pose": "pose", "BackfaceHidden": "bool",
+	"Collapse": "bool", "Cursor": "plain", "Blur": "num", "Font": "string", "FontSize": "num",
+	"FontWeight": "plain", "Italic": "bool", "TextAlign": "plain", "TextColor": "color",
+	"LineHeight": "num", "LetterSpacing": "num", "MaxLines": "num", "NoWrap": "bool", "Underline": "bool",
+	"Strikethrough": "bool", "FixedLineHeight": "num", "WavyUnderline": "bool",
+	"DottedUnderline": "bool", "DecorationColor": "color", "DecorationThickness": "num",
+	"UnderlineOffset": "num", "BaselineShift": "num", "TextBackground": "color", "TextStroke": "ui",
+	"TextShadow": "ui", "FontFeatures": "string", "TabSize": "num", "Balance": "bool", "Pretty": "bool",
+	"Ellipsis": "string", "SelectionColor": "color", "CaretColor": "color", "PlaceholderColor": "color",
+	"CaretWidth": "num", "Hover": "state", "Pressed": "state", "Focused": "state",
+	"FocusVisible": "state", "Disabled": "state", "Checked": "state", "Invalid": "state",
+	"FocusWithin": "state", "GroupHover": "state", "GroupPressed": "state", "GroupFocusWithin": "state",
+	"Enter": "state", "Exit": "state", "Transition": "ui",
+	"yieldGrow": "internal", "natural": "internal",
+}
+
+// attrNames are the attributes of fields named otherwise.
+var attrNames = map[string]string{"Start": "InsetStart", "End": "InsetEnd", "Borders": "BorderWidth", "Corners": "Radius"}
+
+// field returns the attributes of a field set to v.
+func (m *attrMig) field(name string, v ast.Expr, byName map[string]ast.Expr) []string {
+	kind, ok := styleFields[name]
+	if !ok {
+		return []string{"/* " + name + ": " + m.render(v) + " */"}
+	}
+	attr := name
+	if a, ok := attrNames[name]; ok {
+		attr = a
+	}
+	call := func(args ...string) []string {
+		return []string{m.s + "." + attr + "(" + join(args) + ")"}
+	}
+	if isNil(v) {
+		return nil
+	}
+	switch kind {
+	case "len":
+		if c, ok := m.styleFunc(v, "Px"); ok && len(c.Args) == 1 {
+			return call(m.render(c.Args[0]))
+		}
+		if isZero(v) {
+			return nil
+		}
+		return call(m.render(v))
+	case "num", "string", "color", "plain":
+		if isZero(v) || m.isEmptyColor(v) {
+			return nil
+		}
+		return call(m.render(v))
+	case "bool":
+		if id, ok := v.(*ast.Ident); ok && id.Name == "false" {
+			return nil
+		}
+		return call(m.render(v))
+	case "frac":
+		if c, ok := m.styleFunc(v, "Frac"); ok && len(c.Args) == 1 {
+			return call(m.render(c.Args[0]))
+		}
+		return call(m.render(v))
+	case "edges":
+		if c, ok := m.styleFunc(v, "Pad"); ok && !c.Ellipsis.IsValid() {
+			if len(c.Args) == 0 {
+				return call("0")
+			}
+			return call(m.renderAll(c.Args)...)
+		}
+		return call(m.render(v))
+	case "corners":
+		if c, ok := m.styleFunc(v, "Round"); ok && !c.Ellipsis.IsValid() {
+			if len(c.Args) == 0 {
+				return call("0")
+			}
+			return call(m.renderAll(c.Args)...)
+		}
+		return call(m.render(v))
+	case "attach":
+		return []string{m.render(v)}
+	case "pose":
+		return m.pose(v)
+	case "shadow":
+		return m.shadow(v, nil)
+	case "state":
+		if lit, ok := m.styleLit(v); ok {
+			return call(m.literal(lit)...)
+		}
+		return call(m.attrs(v)...)
+	case "ui":
+		return m.uiField(name, v)
+	case "internal":
+		return []string{name + "Attr(" + m.render(v) + ")"}
+	}
+	return nil
+}
+
+// uiField returns the attribute of a field whose value is package ui's.
+func (m *attrMig) uiField(name string, v ast.Expr) []string {
+	ui := ""
+	if !m.inUI {
+		ui = m.ui + "."
+	}
+	switch name {
+	case "Gradient":
+		return []string{ui + "GradientFill(" + m.render(v) + ")"}
+	case "BorderGradient":
+		return []string{ui + "BorderGradient(" + m.render(v) + ")"}
+	case "Transition":
+		return []string{ui + "Animate(" + m.render(v) + ")"}
+	case "TextStroke", "TextShadow":
+		if c, ok := v.(*ast.CallExpr); ok {
+			fn := ""
+			switch f := c.Fun.(type) {
+			case *ast.SelectorExpr:
+				fn = f.Sel.Name
+			case *ast.Ident:
+				fn = f.Name
+			}
+			if fn == "New"+name {
+				return []string{ui + name + "(" + strings.Join(m.renderAll(c.Args), ", ") + ")"}
+			}
+		}
+		return []string{ui + name + "Of(" + m.render(v) + ")"}
+	}
+	return nil
+}
+
+func (m *attrMig) renderAll(es []ast.Expr) []string {
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = m.render(e)
+	}
+	return out
+}
+
+// styleFunc returns e if it is a call of package style's function name.
+func (m *attrMig) styleFunc(e ast.Expr, name string) (*ast.CallExpr, bool) {
+	c, ok := e.(*ast.CallExpr)
+	if !ok {
+		return nil, false
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil, false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return c, ok && id.Name == m.s && sel.Sel.Name == name
+}
+
+// isEmptyColor reports whether e is the zero Color.
+func (m *attrMig) isEmptyColor(e ast.Expr) bool {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok || len(lit.Elts) != 0 {
+		return false
+	}
+	sel, ok := lit.Type.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Color"
+}
+
+func isNil(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "nil"
+}
+
+// isZero reports whether e is a literal zero, which a Style field took as
+// not set.
+func isZero(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		switch x.Value {
+		case "0", "0.0", "0.", `""`, "``":
+			return true
+		}
+	case *ast.Ident:
+		return x.Name == "false"
+	}
+	return false
+}
+
+// pose returns the attributes of a Pose: the parts of a literal's, or
+// the whole.
+func (m *attrMig) pose(v ast.Expr) []string {
+	lit, ok := v.(*ast.CompositeLit)
+	if !ok || !m.isStyleType(lit.Type, "Pose") {
+		return []string{m.s + ".Pose(" + m.render(v) + ")"}
+	}
+	parts := map[string]string{}
+	simple := len(lit.Elts) > 0
+	for _, e := range lit.Elts {
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			simple = false
+			break
+		}
+		name := kv.Key.(*ast.Ident).Name
+		switch name {
+		case "X", "Y", "XPercent", "YPercent", "Scale", "Rotate":
+			parts[name] = m.render(kv.Value)
+		default:
+			simple = false
+		}
+	}
+	if s, ok := parts["Scale"]; ok && s == "1" && len(parts) == 1 {
+		simple = false // the pose that takes another away
+	}
+	if !simple {
+		return []string{m.s + ".Pose(" + m.s + ".Transform" + m.text(lit.Lbrace, lit.End()) + ")"}
+	}
+	var out []string
+	x, hx := parts["X"]
+	y, hy := parts["Y"]
+	switch {
+	case hx && hy:
+		out = append(out, m.s+".Translate("+x+", "+y+")")
+	case hx:
+		out = append(out, m.s+".X("+x+")")
+	case hy:
+		out = append(out, m.s+".Y("+y+")")
+	}
+	xp, hxp := parts["XPercent"]
+	yp, hyp := parts["YPercent"]
+	if hxp || hyp {
+		out = append(out, m.s+".TranslatePercent("+or0(xp)+", "+or0(yp)+")")
+	}
+	if s, ok := parts["Scale"]; ok {
+		out = append(out, m.s+".Scale("+s+")")
+	}
+	if r, ok := parts["Rotate"]; ok {
+		out = append(out, m.s+".Rotate("+r+")")
+	}
+	return out
+}
+
+func or0(s string) string {
+	if s == "" {
+		return "0"
+	}
+	return s
+}
+
+// isStyleType reports whether t is package style's type name.
+func (m *attrMig) isStyleType(t ast.Expr, name string) bool {
+	sel, ok := t.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == m.s && sel.Sel.Name == name
+}
+
+// shadow returns the attribute of a Shadow and Shadows.
+func (m *attrMig) shadow(first, rest ast.Expr) []string {
+	var list []string
+	if first != nil {
+		if lit, ok := first.(*ast.CompositeLit); ok && len(lit.Elts) == 0 && m.isStyleType(lit.Type, "Shadow") && rest == nil {
+			return nil // the zero Shadow is not set
+		}
+		list = append(list, m.boxShadow(first))
+	}
+	if rest != nil {
+		u, ok := rest.(*ast.UnaryExpr)
+		lit, ok2 := (*ast.CompositeLit)(nil), false
+		if ok && u.Op == token.AND {
+			lit, ok2 = u.X.(*ast.CompositeLit)
+		}
+		if !ok2 || !m.isStyleType(lit.Type, "Shadows") {
+			return append(list, "/* TODO(mygo 1.0): s.Shadow(…) of "+m.render(rest)+" */")
+		}
+		for _, e := range lit.Elts {
+			list = append(list, m.boxShadow(e))
+		}
+		if len(list) == 0 {
+			list = []string{m.s + ".BoxShadow{}"}
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return []string{m.s + ".Shadow(" + join(list) + ")"}
+}
+
+// boxShadow returns a shadow, a literal with or without its type.
+func (m *attrMig) boxShadow(e ast.Expr) string {
+	if lit, ok := e.(*ast.CompositeLit); ok && (lit.Type == nil || m.isStyleType(lit.Type, "Shadow")) {
+		return m.s + ".BoxShadow" + m.splice(&ast.CompositeLit{Lbrace: lit.Lbrace, Elts: lit.Elts, Rbrace: lit.Rbrace})
+	}
+	return m.render(e)
+}
+
+// The types package style renamed.
+var renamedTypes = map[string]string{
+	"Pose": "Transform", "Shadow": "BoxShadow", "Align": "Alignment", "Direction": "Axis",
+	"Position": "PositionMode", "Overflow": "OverflowMode", "Cursor": "CursorShape",
+	"BorderStyle": "LineStyle",
+}
+
+// renamedType returns the new name of a type of package style, or of
+// package ui's LivePose.
+func (m *attrMig) renamedType(sel *ast.SelectorExpr) (string, bool) {
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	if id.Name == m.s {
+		if n, ok := renamedTypes[sel.Sel.Name]; ok {
+			return m.s + "." + n, true
+		}
+	}
+	if id.Name == m.ui && sel.Sel.Name == "LivePose" {
+		return m.ui + ".AnimatedPose", true
+	}
+	return "", false
+}
+
+// renamedLit rewrites a literal of a renamed type.
+func (m *attrMig) renamedLit(x *ast.CompositeLit) (string, bool) {
+	if m.inUI {
+		if id, ok := x.Type.(*ast.Ident); ok && id.Name == "LivePose" {
+			return "AnimatedPose" + m.splice(&ast.CompositeLit{Lbrace: x.Lbrace, Elts: x.Elts, Rbrace: x.Rbrace}), true
+		}
+	}
+	return "", false
+}
+
+// fixImports adds the import of package style if the rewrite took it,
+// takes away package ui's if nothing uses it any more, and formats the
+// file.
+func (m *attrMig) fixImports(filename string, src []byte) ([]byte, error) {
+	fs := token.NewFileSet()
+	f, err := parser.ParseFile(fs, filename, src, parser.ImportsOnly)
+	if err != nil {
+		return nil, err
+	}
+	full, err := parser.ParseFile(token.NewFileSet(), filename, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	type edit struct {
+		at, end int
+		text    string
+	}
+	var edits []edit
+	var uiSpec *ast.ImportSpec
+	for _, im := range f.Imports {
+		if p, _ := strconv.Unquote(im.Path.Value); p == uiImport {
+			uiSpec = im
+		}
+	}
+	add := m.addS && uses(full, m.s) && importName(f, styleImport) == ""
+	line := strconv.Quote(styleImport)
+	if m.s != "style" {
+		line = m.s + " " + line
+	}
+	drop := !m.inUI && m.ui != "\x00" && uiSpec != nil && !uses(full, m.ui)
+	switch {
+	case uiSpec != nil && drop && add:
+		edits = append(edits, edit{fs.Position(uiSpec.Pos()).Offset, fs.Position(uiSpec.End()).Offset, line})
+	case uiSpec != nil && drop:
+		at, end := fs.Position(uiSpec.Pos()).Offset, fs.Position(uiSpec.End()).Offset
+		// The line, and a lone import declaration.
+		for at > 0 && src[at-1] != '\n' {
+			at--
+		}
+		for end < len(src) && src[end] != '\n' {
+			end++
+		}
+		if end < len(src) {
+			end++
+		}
+		if d := importDecl(f, uiSpec); d != nil && len(d.Specs) == 1 {
+			at, end = fs.Position(d.Pos()).Offset, fs.Position(d.End()).Offset
+		}
+		edits = append(edits, edit{at, end, ""})
+	case add && uiSpec != nil:
+		end := fs.Position(uiSpec.End()).Offset
+		if d := importDecl(f, uiSpec); d != nil && !d.Lparen.IsValid() {
+			edits = append(edits, edit{fs.Position(d.Pos()).Offset, fs.Position(d.End()).Offset,
+				"import (\n\t" + m.text2(src, fs, uiSpec) + "\n\t" + line + "\n)"})
+		} else {
+			edits = append(edits, edit{end, end, "\n\t" + line})
+		}
+	case add && len(f.Imports) > 0:
+		last := f.Imports[len(f.Imports)-1]
+		d := importDecl(f, last)
+		if d != nil && !d.Lparen.IsValid() {
+			edits = append(edits, edit{fs.Position(d.Pos()).Offset, fs.Position(d.End()).Offset,
+				"import (\n\t" + m.text2(src, fs, last) + "\n\n\t" + line + "\n)"})
+		} else {
+			end := fs.Position(last.End()).Offset
+			edits = append(edits, edit{end, end, "\n\n\t" + line})
+		}
+	case add:
+		end := fs.Position(f.Name.End()).Offset
+		edits = append(edits, edit{end, end, "\n\nimport " + line})
+	}
+	out := src
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		out = slices.Concat(out[:e.at:e.at], []byte(e.text), out[e.end:])
+	}
+	return format.Source(out)
+}
+
+func (m *attrMig) text2(src []byte, fs *token.FileSet, n ast.Node) string {
+	return string(src[fs.Position(n.Pos()).Offset:fs.Position(n.End()).Offset])
+}
+
+// importDecl returns the declaration of an import.
+func importDecl(f *ast.File, spec *ast.ImportSpec) *ast.GenDecl {
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == token.IMPORT && slices.Contains(gd.Specs, ast.Spec(spec)) {
+			return gd
+		}
+	}
+	return nil
+}
+
+// uses reports whether f uses a package by its name.
+func uses(f *ast.File, name string) bool {
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == name {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// AttrsMarkdown rewrites the Go code blocks of a Markdown file as Attrs
+// does Go files: a block that is not a file is rewritten as the body of
+// a function, or as declarations.
+func AttrsMarkdown(src []byte) ([]byte, bool, error) {
+	lines := strings.SplitAfter(string(src), "\n")
+	var out strings.Builder
+	changed := false
+	for i := 0; i < len(lines); i++ {
+		out.WriteString(lines[i])
+		fence := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(fence, "```go") {
+			continue
+		}
+		indent := lines[i][:len(lines[i])-len(strings.TrimLeft(lines[i], " \t"))]
+		j := i + 1
+		for j < len(lines) && strings.TrimSpace(lines[j]) != "```" {
+			j++
+		}
+		if j >= len(lines) {
+			break
+		}
+		block := strings.Join(lines[i+1:j], "")
+		if indent != "" {
+			var b strings.Builder
+			for _, l := range lines[i+1 : j] {
+				b.WriteString(strings.TrimPrefix(l, indent))
+			}
+			block = b.String()
+		}
+		if conv, ok := attrsBlock(block); ok && conv != block {
+			changed = true
+			if indent != "" {
+				var b strings.Builder
+				for _, l := range strings.SplitAfter(conv, "\n") {
+					if strings.TrimSpace(l) != "" {
+						b.WriteString(indent)
+					}
+					b.WriteString(l)
+				}
+				conv = b.String()
+			}
+			block = conv
+		} else {
+			block = strings.Join(lines[i+1:j], "")
+		}
+		out.WriteString(block)
+		i = j - 1
+	}
+	return []byte(out.String()), changed, nil
+}
+
+// attrsBlock rewrites a code block of Go.
+func attrsBlock(block string) (string, bool) {
+	try := func(prefix, suffix string) (string, bool) {
+		src := prefix + block + suffix
+		fs := token.NewFileSet()
+		f, err := parser.ParseFile(fs, "block.go", src, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			return "", false
+		}
+		m := newAttrMigBlock(fs, []byte(src), f)
+		out := string(m.file())
+		if !strings.HasPrefix(out, prefix) || !strings.HasSuffix(out, suffix) {
+			return "", false
+		}
+		return gofmtBlock(out[len(prefix):len(out)-len(suffix)], prefix, suffix), true
+	}
+	if strings.HasPrefix(strings.TrimSpace(block), "package ") {
+		return try("", "")
+	}
+	if out, ok := try("package p\n", ""); ok {
+		return out, true
+	}
+	return try("package p\nfunc _() {\n", "\n}\n")
+}
+
+// gofmtBlock formats a block rewritten within prefix and suffix, keeping
+// it as it is if it does not format.
+func gofmtBlock(block, prefix, suffix string) string {
+	src, err := format.Source([]byte(prefix + block + suffix))
+	if err != nil {
+		return block
+	}
+	s := string(src)
+	if !strings.HasPrefix(s, strings.TrimSuffix(prefix, "\n")) {
+		return block
+	}
+	s = strings.TrimPrefix(s, prefix)
+	if suffix != "" {
+		i := strings.LastIndex(s, "}")
+		if i < 0 {
+			return block
+		}
+		s = s[:i]
+		// The body was indented one tab more.
+		var b strings.Builder
+		for _, l := range strings.SplitAfter(s, "\n") {
+			b.WriteString(strings.TrimPrefix(l, "\t"))
+		}
+		s = strings.TrimSuffix(b.String(), "\n") + "\n"
+		if !strings.HasSuffix(block, "\n") {
+			s = strings.TrimSuffix(s, "\n")
+		}
+	}
+	return s
+}
+
+// newAttrMigBlock is newAttrMig for a code block, which names packages ui
+// and style as apps import them, ui and s, without importing them.
+func newAttrMigBlock(fs *token.FileSet, src []byte, f *ast.File) *attrMig {
+	m := &attrMig{fs: fs, src: src, f: f, vars: map[string]bool{}, resultLits: map[*ast.FuncType]bool{}, ui: "ui", s: "s"}
+	if n := importName(f, uiImport); n != "" {
+		m.ui = n
+	}
+	if n := importName(f, styleImport); n != "" {
+		m.s = n
+	}
+	m.collect()
+	return m
+}
+
+// markLine marks the attribute at n, if any, to start a line.
+func markLine(list *[]string, n int) {
+	if n < len(*list) && !strings.HasPrefix((*list)[n], "\n") {
+		(*list)[n] = "\n" + (*list)[n]
+	}
+}
+
+// join returns attributes as arguments: one marked with a newline first
+// starts a line.
+func join(list []string) string {
+	var b strings.Builder
+	for i, a := range list {
+		nl := strings.HasPrefix(a, "\n")
+		a = strings.TrimPrefix(a, "\n")
+		if i > 0 {
+			if nl {
+				b.WriteString(",\n")
+			} else {
+				b.WriteString(", ")
+			}
+		}
+		b.WriteString(a)
+	}
+	return b.String()
+}

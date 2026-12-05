@@ -1,23 +1,31 @@
-// Package style holds the values of ui.Style's fields: lengths, edges,
-// alignments, colors and the theme's color tokens, shadows, poses,
-// cursors and the rest. Apps import it as s, beside package ui:
+// Package style is how elements of native UI look and lay out: typed
+// attributes, each setting one property (Width, Padding, Background,
+// Hover…), and the values they take: lengths, colors and the theme's
+// color tokens, alignments, shadows, transforms, cursors and the rest.
+// Apps import it as s, beside package ui:
 //
 //	import (
 //		"github.com/egoist/mygo/ui"
 //		s "github.com/egoist/mygo/style"
 //	)
 //
-//	var page = ui.Style{Width: s.Fill, Align: s.Center, Justify: s.Center, Padding: s.Pad(16)}
+//	var page = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16))
 //
-// The zero value of every type here means "not set", so that a style
-// literal names only what it sets and ui.Style.With merges styles field by
-// field.
+//	ui.Column().Style(page, s.Gap(8)).Children(…)
+//
+// An attribute is an Attr; Of makes attributes one, a bundle, which is an
+// Attr too, so that shared styles, single properties and conditional
+// layers (When) mix in one list. Later attributes win, and zero means
+// zero: s.Padding(0) and s.Opacity(0) set what they say. Attributes
+// taking a value take a function, signal or memo of it too, which the
+// element follows: one binding writing one property.
 package style
 
 import "github.com/egoist/mygo/internal/platform"
 
-// Length is a size: a number of DIPs, or one made with Percent, Fill,
-// Auto or Px(0). The zero Length is not set.
+// Length is a size: a number of DIPs (Px), or Percent, Fill or Auto. The
+// zero Length is not set: an attribute given it sets nothing. Attributes
+// taking a length take numbers too, s.Width(44), which are DIPs.
 type Length float32
 
 const (
@@ -26,8 +34,8 @@ const (
 	lengthPercent Length = -1e6
 )
 
-// Px returns a size of v DIPs. A size of 0 must be written Px(0), as a 0
-// field is not set.
+// Px returns a size of v DIPs, 0 for v of 0 or less: for a function giving
+// a length, func() s.Length { return s.Px(w.Get()) }.
 func Px(v float32) Length {
 	if v <= 0 {
 		return lengthZero
@@ -88,7 +96,8 @@ type Edges struct {
 // sides; two for the top and bottom, then the sides; three for the top,
 // the sides, then the bottom; or four for the top, right, bottom and
 // left. Pad(0) and Pad() set edges of 0, which a literal of zeros does
-// not; values past four are ignored.
+// not; values past four are ignored. Padding and Margin take edges, and
+// the same values themselves: s.Padding(8, 12).
 func Pad(v ...float32) Edges {
 	switch len(v) {
 	case 0:
@@ -110,8 +119,8 @@ func (e Edges) IsSet() bool {
 	return e.set || e.Top != 0 || e.Right != 0 || e.Bottom != 0 || e.Left != 0
 }
 
-// Fraction is a value from 0 to 1 that can be set to 0, as an opacity.
-// The zero Fraction is not set.
+// Fraction is a value from 0 to 1 that can be set to 0, as a transform's
+// origin. The zero Fraction is not set.
 type Fraction struct {
 	v   float32
 	set bool
@@ -123,35 +132,22 @@ func Frac(v float32) Fraction { return Fraction{max(0, min(v, 1)), true} }
 // Value returns the fraction, and whether it was set.
 func (f Fraction) Value() (float32, bool) { return f.v, f.set }
 
-// Shadow is a shadow an element casts: moved by X and Y, blurred by Blur
-// and grown by Spread, in DIPs. As CSS's box-shadow, it shows only
+// BoxShadow is a shadow an element casts (Shadow): moved by X and Y,
+// blurred by Blur and grown by Spread, in DIPs. As CSS's box-shadow, it shows only
 // outside the element's box, so that a translucent background does not
 // show it through. An Inset shadow shows only inside the box instead,
 // within its border and rounded corners, over the background and under
 // the content, as CSS's box-shadow: inset: Spread grows it inward.
-type Shadow struct {
+type BoxShadow struct {
 	X, Y, Blur, Spread float32
 	Color              Color
 	Inset              bool
 }
 
-// Shadows are shadows an element casts beyond its Shadow
-// (ui.Style.Shadows), painted in order, each over those before it, outer
-// ones under the background and inset ones over it:
-//
-//	var raised = ui.Style{Shadows: &s.Shadows{
-//		{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
-//		{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
-//		{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
-//	}}
-//
-// A style holds them by pointer: make them once, as package variables,
-// as the styles of states are.
-type Shadows []Shadow
 
 // Corners are the radii of a box's corners, in DIPs: its top left, top
-// right, bottom right and bottom left. Made by Round; the zero Corners are
-// not set.
+// right, bottom right and bottom left (Radius given four). Made by Round;
+// the zero Corners are not set.
 type Corners struct {
 	TopLeft, TopRight, BottomRight, BottomLeft float32
 	set                                        bool
@@ -188,14 +184,13 @@ func (c Corners) Radii() [4]float32 {
 	return [4]float32{c.TopLeft, c.TopRight, c.BottomRight, c.BottomLeft}
 }
 
-// Inset is how far a clip lies inside each edge of a box
-// (ui.Style.ClipInset), as CSS's clip-path: inset() takes it: in DIPs, or
+// Inset is how far a clip lies inside each edge of a box (ClipInset), as CSS's clip-path: inset() takes it: in DIPs, or
 // with Percent in percent of the box's height (Top and Bottom) and width
 // (Right and Left). A negative side reaches beyond the box, as a clip
 // along one axis that leaves a shadow whole along the other. Radius rounds
 // the clip's corners. The zero Inset is not set:
 //
-//	ui.Style{ClipInset: s.Inset{Right: 50, Percent: true}} // its left half
+//	s.ClipInset(s.Inset{Right: 50, Percent: true}) // its left half
 type Inset struct {
 	Top, Right, Bottom, Left float32
 	Percent                  bool
@@ -214,18 +209,19 @@ func (i Inset) Edges(w, h float32) [4]float32 {
 	return [4]float32{i.Top, i.Right, i.Bottom, i.Left}
 }
 
-// Pose moves, scales and turns an element where it paints, after layout:
-// the elements around it stay where the layout put them, and the pointer
-// finds the element where it shows. Pose is a field of ui.Style, so that a
-// state (Hover: &ui.Style{Pose: s.Pose{Y: -2}}) or a transition's Enter
-// and Exit can pose it, and a ui.Transition animates it.
+// Transform moves, scales and turns an element where it paints, after
+// layout (Pose): the elements around it stay where the layout put them,
+// and the pointer finds the element where it shows. A state
+// (s.Hover(s.Y(-2))) or a transition's Enter and Exit can pose it, and a
+// ui.Transition animates it. Translate, X, Y, Scale, Rotate and the
+// others set its parts one by one, as CSS's translate, scale and rotate.
 //
 // It moves by X and Y DIPs and by XPercent and YPercent percent of the
 // element's own width and height, scales by Scale (0 keeps the size) and
 // turns by Rotate degrees, clockwise, around OriginX and OriginY, a part
 // of the element's box from its left and top edges (its center when not
-// set). Pose{Scale: 1} is no pose, which a style merged over another with
-// a pose takes away.
+// set). Pose(Transform{}) is no pose, which takes away the pose of the
+// attributes before it.
 //
 // ScaleX and ScaleY scale one axis more, after Scale (0 keeps it), and
 // SkewX and SkewY slant it by degrees along the horizontal and the
@@ -237,7 +233,7 @@ func (i Inset) Edges(w, h float32) [4]float32 {
 // natural for a card turning over), without which a turn only looks
 // narrower. Each element flattens its 3D pose into its parent's plane, as
 // CSS's flat transform-style.
-type Pose struct {
+type Transform struct {
 	X, Y               float32
 	XPercent, YPercent float32
 	Scale              float32
@@ -251,31 +247,31 @@ type Pose struct {
 }
 
 // Is3D reports whether p turns or moves in 3D, or sees in perspective.
-func (p Pose) Is3D() bool { return p.RotateX != 0 || p.RotateY != 0 || p.Z != 0 || p.Perspective != 0 }
+func (p Transform) Is3D() bool { return p.RotateX != 0 || p.RotateY != 0 || p.Z != 0 || p.Perspective != 0 }
 
-// Direction is the direction children are laid out in.
-type Direction uint8
+// Axis is the direction children are laid out in (Direction).
+type Axis uint8
 
 const (
 	// Vertical lays children out top to bottom, the default.
-	Vertical Direction = iota + 1
+	Vertical Axis = iota + 1
 	// Horizontal lays them out side by side.
 	Horizontal
 )
 
-// Align places things: children across their parent's direction
-// (ui.Style's Align, Stretch by default), along it (Justify, Start by
-// default), an element in its parent (AlignSelf), and lines of text
-// (TextAlign, Start by default). A value that means nothing for a field
+// Alignment places things: children across their parent's direction
+// (Align, Stretch by default), along it (Justify, Start by default), an
+// element in its parent (AlignSelf), and lines of text (TextAlign, Start
+// by default). A value that means nothing for a field
 // acts as Start there: Stretch along a direction or for text, the spaces
 // across one or for text.
-type Align uint8
+type Alignment uint8
 
 const (
 	// Start, Center and End place things at the start, in the middle or
 	// at the end: the top or the left, as the direction and the language
 	// read.
-	Start Align = iota + 1
+	Start Alignment = iota + 1
 	Center
 	End
 	// Stretch stretches children across their parent's direction.
@@ -293,12 +289,12 @@ const (
 	Baseline
 )
 
-// Position takes an element out of its parent's flow.
-type Position uint8
+// PositionMode takes an element out of its parent's flow (Position).
+type PositionMode uint8
 
 const (
 	// Relative leaves the element in its parent's flow, the default.
-	Relative Position = iota + 1
+	Relative PositionMode = iota + 1
 	// Absolute takes it out, placed by Top, Right, Bottom and Left from
 	// the parent's edges.
 	Absolute
@@ -309,13 +305,13 @@ const (
 	Sticky
 )
 
-// Overflow is what happens to children that do not fit.
-type Overflow uint8
+// OverflowMode is what happens to children that do not fit (Overflow).
+type OverflowMode uint8
 
 const (
 	// Visible shows them past the element's edges, the default; Clip cuts
 	// them at its edges.
-	Visible Overflow = iota + 1
+	Visible OverflowMode = iota + 1
 	Clip
 	// Scroll scrolls the children vertically, ScrollX horizontally, and
 	// ScrollBoth both ways.
@@ -338,58 +334,58 @@ const (
 	Black    Weight = 900
 )
 
-// Cursor is a pointer shape. The zero Cursor is not set: the element
-// shows its parent's, the default arrow at the root. CursorDefault sets
-// the arrow, over an ancestor's cursor.
-type Cursor uint8
+// CursorShape is a pointer shape (Cursor). The zero CursorShape is not
+// set: the element shows its parent's, the default arrow at the root.
+// CursorDefault sets the arrow, over an ancestor's cursor.
+type CursorShape uint8
 
 // Pointer shapes.
 const (
-	CursorDefault    = Cursor(platform.CursorDefault) + 1
-	CursorPointer    = Cursor(platform.CursorPointer) + 1
-	CursorText       = Cursor(platform.CursorText) + 1
-	CursorMove       = Cursor(platform.CursorMove) + 1
-	CursorResizeEW   = Cursor(platform.CursorResizeEW) + 1
-	CursorResizeNS   = Cursor(platform.CursorResizeNS) + 1
-	CursorResizeNWSE = Cursor(platform.CursorResizeNWSE) + 1
-	CursorResizeNESW = Cursor(platform.CursorResizeNESW) + 1
-	CursorNotAllowed = Cursor(platform.CursorNotAllowed) + 1
-	CursorCrosshair  = Cursor(platform.CursorCrosshair) + 1
-	CursorGrab       = Cursor(platform.CursorGrab) + 1
-	CursorGrabbing   = Cursor(platform.CursorGrabbing) + 1
+	CursorDefault    = CursorShape(platform.CursorDefault) + 1
+	CursorPointer    = CursorShape(platform.CursorPointer) + 1
+	CursorText       = CursorShape(platform.CursorText) + 1
+	CursorMove       = CursorShape(platform.CursorMove) + 1
+	CursorResizeEW   = CursorShape(platform.CursorResizeEW) + 1
+	CursorResizeNS   = CursorShape(platform.CursorResizeNS) + 1
+	CursorResizeNWSE = CursorShape(platform.CursorResizeNWSE) + 1
+	CursorResizeNESW = CursorShape(platform.CursorResizeNESW) + 1
+	CursorNotAllowed = CursorShape(platform.CursorNotAllowed) + 1
+	CursorCrosshair  = CursorShape(platform.CursorCrosshair) + 1
+	CursorGrab       = CursorShape(platform.CursorGrab) + 1
+	CursorGrabbing   = CursorShape(platform.CursorGrabbing) + 1
 	// CursorResizeN, E, S and W resize toward one side only, as at the
 	// limit of a resize.
-	CursorResizeN = Cursor(platform.CursorResizeN) + 1
-	CursorResizeE = Cursor(platform.CursorResizeE) + 1
-	CursorResizeS = Cursor(platform.CursorResizeS) + 1
-	CursorResizeW = Cursor(platform.CursorResizeW) + 1
+	CursorResizeN = CursorShape(platform.CursorResizeN) + 1
+	CursorResizeE = CursorShape(platform.CursorResizeE) + 1
+	CursorResizeS = CursorShape(platform.CursorResizeS) + 1
+	CursorResizeW = CursorShape(platform.CursorResizeW) + 1
 	// CursorResizeColumn and CursorResizeRow move the line between columns
 	// or rows, as of a table or a split.
-	CursorResizeColumn = Cursor(platform.CursorResizeColumn) + 1
-	CursorResizeRow    = Cursor(platform.CursorResizeRow) + 1
-	CursorVerticalText = Cursor(platform.CursorVerticalText) + 1
+	CursorResizeColumn = CursorShape(platform.CursorResizeColumn) + 1
+	CursorResizeRow    = CursorShape(platform.CursorResizeRow) + 1
+	CursorVerticalText = CursorShape(platform.CursorVerticalText) + 1
 	// CursorCopy and CursorAlias show that a drop copies or links what is
 	// dragged.
-	CursorCopy        = Cursor(platform.CursorCopy) + 1
-	CursorAlias       = Cursor(platform.CursorAlias) + 1
-	CursorContextMenu = Cursor(platform.CursorContextMenu) + 1
+	CursorCopy        = CursorShape(platform.CursorCopy) + 1
+	CursorAlias       = CursorShape(platform.CursorAlias) + 1
+	CursorContextMenu = CursorShape(platform.CursorContextMenu) + 1
 	// CursorNone hides the pointer over the element, as over a video.
-	CursorNone = Cursor(platform.CursorNone) + 1
+	CursorNone = CursorShape(platform.CursorNone) + 1
 	// CursorProgress shows that the app is busy while it can still be
 	// used, as over an element marked busy (aria-busy), and CursorWait
 	// that it cannot be.
-	CursorProgress = Cursor(platform.CursorProgress) + 1
-	CursorWait     = Cursor(platform.CursorWait) + 1
-	CursorHelp     = Cursor(platform.CursorHelp) + 1
+	CursorProgress = CursorShape(platform.CursorProgress) + 1
+	CursorWait     = CursorShape(platform.CursorWait) + 1
+	CursorHelp     = CursorShape(platform.CursorHelp) + 1
 	// CursorCell selects cells, as of a spreadsheet.
-	CursorCell = Cursor(platform.CursorCell) + 1
+	CursorCell = CursorShape(platform.CursorCell) + 1
 	// CursorZoomIn and CursorZoomOut show that a click zooms, as over an
 	// image.
-	CursorZoomIn  = Cursor(platform.CursorZoomIn) + 1
-	CursorZoomOut = Cursor(platform.CursorZoomOut) + 1
+	CursorZoomIn  = CursorShape(platform.CursorZoomIn) + 1
+	CursorZoomOut = CursorShape(platform.CursorZoomOut) + 1
 	// CursorAllScroll scrolls in every direction, as a middle-button
 	// autoscroll does.
-	CursorAllScroll = Cursor(platform.CursorAllScroll) + 1
+	CursorAllScroll = CursorShape(platform.CursorAllScroll) + 1
 	// CursorNoDrop shows that what is dragged cannot be dropped here.
-	CursorNoDrop = Cursor(platform.CursorNoDrop) + 1
+	CursorNoDrop = CursorShape(platform.CursorNoDrop) + 1
 )

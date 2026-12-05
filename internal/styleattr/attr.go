@@ -1,0 +1,305 @@
+// Package styleattr is what package style's attributes are made of, and
+// what package ui reads them with: the attribute value (style.Attr), the
+// ops that say what an attribute does, bundles (style.Of) and the merge
+// of decoded styles by their units.
+//
+// An attribute decodes into ui's resolved style, a struct package style
+// cannot name, as ui imports style. Its layout is told here instead, by
+// units generated from it (units.go: go test ./ui -run TestStyleUnits
+// -update): where each property lies in the struct, how large it is and
+// whether it holds pointers. Decoders write a property at its offset and
+// mark its unit set; merges copy the units one style sets over another.
+// Package ui checks the units against its struct as it starts, so that a
+// stale table panics rather than writes in the wrong place.
+package styleattr
+
+import (
+	"math/bits"
+	"unsafe"
+
+	"github.com/egoist/mygo/internal/reactive"
+)
+
+// Attr is an attribute: one property set to a value, a bundle of
+// attributes, a state's or a condition's attributes, or a value that
+// changes (a function, signal or memo). It is small and holds no
+// pointer but p, so that a list of them passed to Element.Style stays on
+// the stack.
+type Attr struct {
+	op   *Op
+	a, b uint64
+	p    unsafe.Pointer
+}
+
+// Make returns an attribute of op with the words a and b and the pointer
+// p.
+func Make(op *Op, a, b uint64, p unsafe.Pointer) Attr { return Attr{op, a, b, p} }
+
+// OpOf returns the op of x, nil for the zero attribute, which sets
+// nothing.
+func OpOf(x *Attr) *Op { return x.op }
+
+// Words returns the value words of x.
+func Words(x *Attr) (a, b uint64, p unsafe.Pointer) { return x.a, x.b, x.p }
+
+// Kind is what an op does.
+type Kind uint8
+
+// The kinds of ops.
+const (
+	// KindPlain writes properties: Decode.
+	KindPlain Kind = iota
+	// KindBundle is a bundle (style.Of): p is its *Bundle.
+	KindBundle
+	// KindState is the attributes of a state, of Enter or of Exit: p is
+	// the *Bundle of them, constants, which is joined into the state's
+	// unit, Op.Unit.
+	KindState
+	// KindReactive is a property given a function, signal or memo: Eval
+	// reads it, tracked, and writes it.
+	KindReactive
+	// KindWhen is attributes switched on and off: p is its *When.
+	KindWhen
+	// KindDynamic is attributes a function, signal or memo gives: a is
+	// its Src, p it.
+	KindDynamic
+	// KindLive is an attribute package ui reads as the element mounts
+	// (Op.Mount), as an animated value moving it at paint.
+	KindLive
+)
+
+// Op says what an attribute does. Ops are package variables of the
+// packages making attributes, so that an app links the code of only the
+// attributes it makes.
+type Op struct {
+	// Name is the property's name, as its function: "Width", "Hover".
+	Name string
+	Kind Kind
+	// Unit is the unit a state's attributes are joined into, and the
+	// first unit a plain op writes.
+	Unit uint8
+	// Decode writes the property into dst, a resolved style.
+	Decode func(dst unsafe.Pointer, x *Attr)
+	// Eval reads a reactive attribute's value, tracked, and writes it
+	// into dst.
+	Eval func(dst unsafe.Pointer, x *Attr)
+	// Mount is package ui's, for KindLive.
+	Mount any
+}
+
+// Src is where a reactive value comes from.
+type Src uint64
+
+// The sources of reactive values: a function, a signal or a memo.
+const (
+	SrcFunc Src = iota + 1
+	SrcSignal
+	SrcMemo
+)
+
+// Read returns the value of a function, signal or memo of T, as src says
+// what p is, tracked.
+func Read[T any](src Src, p unsafe.Pointer) T {
+	switch src {
+	case SrcFunc:
+		return (*(*func() T)(unsafe.Pointer(&p)))()
+	case SrcSignal:
+		return (*reactive.Signal[T])(p).Get()
+	}
+	return (*reactive.Memo[T])(p).Get()
+}
+
+// FuncPtr returns the pointer a func value is.
+func FuncPtr[F any](f F) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&f)) }
+
+// Bundle is attributes made one (style.Of), decoded once.
+type Bundle struct {
+	// Style is the attributes decoded, a resolved style (*Mem): nil when
+	// Parts holds them.
+	Style unsafe.Pointer
+	// Parts are the attributes, in order, of a bundle holding attributes
+	// that are not constants (reactive, When, Dynamic, live), which an
+	// element mounting it makes bindings of.
+	Parts []Attr
+	// Cache is package ui's: the id of Style in the style table of the
+	// window it was last given in, and that table.
+	Table unsafe.Pointer
+	ID    uint32
+}
+
+// When is attributes switched on while a condition holds.
+type When struct {
+	Src  Src
+	Cond unsafe.Pointer
+	Then *Bundle
+}
+
+// New returns a new, empty resolved style.
+func New() unsafe.Pointer { return unsafe.Pointer(new(Mem)) }
+
+// Mask returns the set units of the resolved style at p.
+func Mask(p unsafe.Pointer) *[MaskWords]uint64 {
+	return (*[MaskWords]uint64)(unsafe.Add(p, OffSet))
+}
+
+// Has reports whether unit u of the resolved style at p is set.
+func Has(p unsafe.Pointer, u uint) bool { return Mask(p)[u/64]&(1<<(u%64)) != 0 }
+
+// Mark sets unit u of the resolved style at p.
+func Mark(p unsafe.Pointer, u uint) { Mask(p)[u/64] |= 1 << (u % 64) }
+
+// Empty reports whether the resolved style at p sets nothing.
+func Empty(p unsafe.Pointer) bool { return *Mask(p) == [MaskWords]uint64{} }
+
+// Put writes v at off in the resolved style at p, and marks unit u set.
+func Put[T any](p unsafe.Pointer, off uintptr, u uint, v T) {
+	*(*T)(unsafe.Add(p, off)) = v
+	Mark(p, u)
+}
+
+// Joiner merges the styles of states: the style of o over that of a, as
+// Join does.
+type Joiner interface {
+	Join(a, o unsafe.Pointer) unsafe.Pointer
+}
+
+// Fresh joins styles of states into new styles, as bundles are decoded
+// (style.Of): a package ui's style table joins them into styles it keeps.
+var Fresh Joiner = freshJoiner{}
+
+type freshJoiner struct{}
+
+func (freshJoiner) Join(a, o unsafe.Pointer) unsafe.Pointer {
+	if j, ok := JoinTrivial(a, o); ok {
+		return j
+	}
+	m := New()
+	MergeOwn(m, a)
+	MergeOwn(m, o)
+	return m
+}
+
+// JoinTrivial returns the style of a state that o over a is without
+// making one: o where a is nil, empty or o, and where o is empty, which
+// takes away the state's style under it.
+func JoinTrivial(a, o unsafe.Pointer) (unsafe.Pointer, bool) {
+	switch {
+	case o == nil:
+		return a, true
+	case a == nil || a == o || Empty(a) || Empty(o):
+		return o, true
+	}
+	return nil, false
+}
+
+// MergeOwn copies the units src sets but its states over dst.
+func MergeOwn(dst, src unsafe.Pointer) {
+	m := Mask(src)
+	d := Mask(dst)
+	for w := range m {
+		for set := m[w] &^ stateUnits[w]; set != 0; set &= set - 1 {
+			copyUnit(dst, src, &Units[w*64+bits.TrailingZeros64(set)])
+		}
+		d[w] |= m[w] &^ stateUnits[w]
+	}
+}
+
+// Merge copies the units src sets over dst, joining the styles of its
+// states into those of dst with j.
+func Merge(dst, src unsafe.Pointer, j Joiner) {
+	MergeOwn(dst, src)
+	m := Mask(src)
+	d := Mask(dst)
+	for w := range m {
+		for set := m[w] & stateUnits[w]; set != 0; set &= set - 1 {
+			u := &Units[w*64+bits.TrailingZeros64(set)]
+			at := (*unsafe.Pointer)(unsafe.Add(dst, u.Off))
+			*at = j.Join(*at, *(*unsafe.Pointer)(unsafe.Add(src, u.Off)))
+		}
+		d[w] |= m[w] & stateUnits[w]
+	}
+}
+
+// HasStates reports whether the resolved style at p has a state's, an
+// Enter's or an Exit's style.
+func HasStates(p unsafe.Pointer) bool {
+	m := Mask(p)
+	for w := range m {
+		if m[w]&stateUnits[w] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// copyUnit copies unit u of src over dst, as its kind says: pointers as
+// pointers, so that the collector sees them written.
+func copyUnit(dst, src unsafe.Pointer, u *Unit) {
+	d, s := unsafe.Add(dst, u.Off), unsafe.Add(src, u.Off)
+	switch u.Kind {
+	case UnitBytes:
+		switch u.Size {
+		case 1:
+			*(*uint8)(d) = *(*uint8)(s)
+		case 2:
+			*(*uint16)(d) = *(*uint16)(s)
+		case 4:
+			*(*uint32)(d) = *(*uint32)(s)
+		case 8:
+			*(*uint64)(d) = *(*uint64)(s)
+		default:
+			copy(unsafe.Slice((*byte)(d), u.Size), unsafe.Slice((*byte)(s), u.Size))
+		}
+	case UnitPointer, UnitState:
+		*(*unsafe.Pointer)(d) = *(*unsafe.Pointer)(s)
+	case UnitString:
+		*(*string)(d) = *(*string)(s)
+	case UnitInterface:
+		*(*[2]unsafe.Pointer)(d) = *(*[2]unsafe.Pointer)(s)
+	}
+}
+
+// Clear zeroes unit u of the resolved style at p and marks it set, as
+// an attribute does that takes away what another set (BorderWidth taking
+// away the sides Borders set).
+func Clear(p unsafe.Pointer, u uint) {
+	un := &Units[u]
+	d := unsafe.Add(p, un.Off)
+	switch un.Kind {
+	case UnitBytes:
+		clear(unsafe.Slice((*byte)(d), un.Size))
+	case UnitPointer, UnitState:
+		*(*unsafe.Pointer)(d) = nil
+	case UnitString:
+		*(*string)(d) = ""
+	case UnitInterface:
+		*(*[2]unsafe.Pointer)(d) = [2]unsafe.Pointer{}
+	}
+	Mark(p, u)
+}
+
+// A UnitKind is how a unit holds its value.
+type UnitKind uint8
+
+// The kinds of units.
+const (
+	// UnitBytes holds no pointer.
+	UnitBytes UnitKind = iota
+	// UnitPointer is a pointer, UnitString a string and UnitInterface an
+	// interface.
+	UnitPointer
+	UnitString
+	UnitInterface
+	// UnitState is the style of a state, Enter or Exit: a pointer to a
+	// resolved style, merged by joining.
+	UnitState
+)
+
+// A Unit is what merges as one: a property, or a side of edges and a
+// part of a pose, which set apart (PaddingTop, Translate).
+type Unit struct {
+	Name string
+	Off  uintptr
+	Size uintptr
+	Kind UnitKind
+}
