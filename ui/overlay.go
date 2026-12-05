@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -21,24 +19,6 @@ func Overlay(fn func()) {
 	c := cur()
 	l := &layer{flags: layerFill}
 	c.showLayer(func() bool { return true }, l, func(Element) { fn() })
-}
-
-// overlayMotion is how the theme's overlays come and go: fading in and
-// out as they grow from and shrink to 96%, from their anchor where they
-// have one (AttachedPlacement), in 150 ms. While the system asks for
-// less motion they only fade. The same pointers each time, so that the
-// looks made with it are one style.
-var overlayMotionMade *style.Attr
-
-func overlayMotion() style.Attr {
-	return *looks(&overlayMotionMade, func() *style.Attr {
-		gone := style.Of(style.Opacity(0), style.Scale(0.96))
-		a := style.Of(
-			Animate(&Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true}),
-			style.Enter(gone), style.Exit(gone),
-		)
-		return &a
-	})
 }
 
 // popoverStyle is the look of a popover's panel. The looks of overlays
@@ -82,7 +62,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
-		panel.baseStyle(popoverStyle(), overlayMotion())
+		panel.baseStyle(popoverStyle())
 		fn(panel)
 	}, place)
 }
@@ -233,7 +213,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 		backdrop := backdropBase
 		if look {
 			backdrop = backdropStyle
-			panel.baseStyle(dialogStyle(), overlayMotion())
+			panel.baseStyle(dialogStyle())
 		}
 		back.baseStyle(backdrop())
 		l.panel = panel.id

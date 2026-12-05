@@ -51,6 +51,23 @@ func previewCardStyle() style.Attr {
 	return style.Of(style.Padding(12), style.Gap(8), style.MaxWidth(320), style.Radius(10))
 }
 
+// previewCardMotion is how a preview card comes and goes: fading in and
+// out as it grows from and shrinks to 96%, from its trigger, in 150 ms.
+// While the system asks for less motion it only fades. The same pointer
+// each time, so that the looks made with it are one style.
+var previewCardMotionMade *style.Attr
+
+func previewCardMotion() style.Attr {
+	return *looks(&previewCardMotionMade, func() *style.Attr {
+		gone := style.Of(style.Opacity(0), style.Scale(0.96))
+		a := style.Of(
+			Animate(&Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true}),
+			style.Enter(gone), style.Exit(gone),
+		)
+		return &a
+	})
+}
+
 // PreviewCard shows a card by trigger, below it, once the pointer has
 // rested on it, or the keyboard's focus has stayed on it: a preview of
 // what a link or a mention points to, as a user's profile, a page or an
@@ -87,7 +104,7 @@ func PreviewCard(trigger Element, fn func(panel Element), options ...PreviewCard
 		o.Placement.Offset = 8
 	}
 	makePreviewCard(cur(), trigger, o, func(panel Element) {
-		panel.baseStyle(popoverStyle(), previewCardStyle(), overlayMotion())
+		panel.baseStyle(popoverStyle(), previewCardStyle(), previewCardMotion())
 		fn(panel)
 	})
 }

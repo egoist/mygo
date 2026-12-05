@@ -129,11 +129,11 @@ func (m *Menu) item(st style.Attr) {
 
 // Style styles the panel of the menu as drawn in the window, over the
 // theme's look, and those of its submenus made after it: a radius,
-// colors, or the motion it shows and goes with (Transition, Enter and
-// Exit; empty Enter and Exit styles turn off the theme's fade). The
-// system's menus take no style from it.
+// colors, or the motion it shows and goes with (Animate, Enter and Exit;
+// without them it shows and goes at once). The system's menus take no
+// style from it.
 //
-//	m.Style(s.Radius(12), s.Enter(s.Opacity(0), s.Y(-4)))
+//	m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(-4)))
 func (m *Menu) Style(attrs ...style.Attr) *Menu {
 	m.style, m.styled = style.Of(m.style, style.Of(attrs...)), true
 	return m
@@ -825,7 +825,7 @@ func (dm *drawnMenu) build() {
 	if w := dm.maxWidth(); w > 0 {
 		width = style.MaxWidth(w)
 	}
-	panel.baseStyle(menuStyle(), overlayMotion(), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
+	panel.baseStyle(menuStyle(), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()
 	if name := dm.name; name != "" {
 		// A submenu is named by its item.

@@ -404,7 +404,7 @@ func (t *tipState) show(id nodeID, link int) {
 			style.MaxWidth(320), style.Padding(4, 8), style.Radius(5),
 			style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
 			style.FontSize(e.themeOf(id).FontSize-1),
-			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), overlayMotion(), t.style,
+			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), t.style,
 		).Role(RoleTooltip)
 		Text(t.text)
 	})
@@ -426,9 +426,8 @@ func (t *tipState) hide() {
 
 // SetTooltipStyle styles the tips of the window's Element.Tooltip, over
 // the theme's look: their colors, radius and size, or the motion they
-// show and go with (Transition, Enter and Exit; empty Enter and Exit
-// styles turn off the theme's fade). TooltipBase's tips are styled by
-// their own function.
+// show and go with (Animate, Enter and Exit; without them they show and
+// go at once). TooltipBase's tips are styled by their own function.
 //
 //	c.SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))
 func (c *Context) SetTooltipStyle(st style.Attr) {

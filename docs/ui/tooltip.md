@@ -63,10 +63,9 @@ c.SetTheme(&t)
 
 ## Custom tips
 
-A tip fades in and out as it grows from and shrinks to 96%, from its
-element. `c.SetTooltipStyle` styles the window's tips over the theme's
-look: their colors, radius and size, or motion of their own (empty
-`Enter` and `Exit` styles turn the fade off):
+A tip shows and goes at once. `c.SetTooltipStyle` styles the window's
+tips over the theme's look: their colors, radius and size, or motion of
+their own (`ui.Animate` with `Enter` and `Exit` styles):
 
 ```go
 ui.Current().SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))

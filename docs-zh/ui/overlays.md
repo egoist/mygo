@@ -47,9 +47,7 @@ ui.Popover(more, menuOpen, func(panel ui.Element) {
 
 ## 浮层动画
 
-主题自带的浮层在出现和消失时带有动效：浮层、对话框、选择器和组合框的选项、在窗口中绘制的菜单以及工具提示，在 150 ms 内从 96% 放大并淡入（有锚点的从锚点处开始），关闭时缩小并淡出；对话框的背板随面板一同淡入淡出。系统要求减少动效时（`Preferences.ReduceMotion`），它们只淡入淡出。
-
-给传入 `ui.Dialog` 或 `ui.Popover` 的 `panel` 设置你自己的 `Transition`、`Enter` 和 `Exit` 样式（绘制的菜单用 `m.Style`，工具提示用 `c.SetTooltipStyle`）；空的 `Enter` 和 `Exit` 样式会关闭动效。关闭后，这一层仍作为不可交互的残影绘制，直到离场动画结束。在 `ui.Dialog` 上，背板随面板一同淡入淡出：
+主题自带的浮层（浮层、对话框、选择器和组合框的选项、在窗口中绘制的菜单以及工具提示）立即出现和消失。要让它带有动效，给传入 `ui.Dialog` 或 `ui.Popover` 的 `panel` 设置 `Transition`、`Enter` 和 `Exit` 样式（绘制的菜单用 `m.Style`，工具提示用 `c.SetTooltipStyle`）。系统要求减少动效时（`Preferences.ReduceMotion`），它们只淡入淡出。关闭后，这一层仍作为不可交互的残影绘制，直到离场动画结束。在 `ui.Dialog` 上，背板随面板一同淡入淡出：
 
 ```go
 var modalAnim = s.Of(

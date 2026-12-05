@@ -46,7 +46,7 @@ c.SetTheme(&t)
 
 ## 自定义提示
 
-提示从它的元素处由 96% 放大并淡入，再缩小到 96% 并淡出。`c.SetTooltipStyle` 在主题的外观之上设置窗口中提示的样式：颜色、圆角和尺寸，或它们自己的动效（`Enter` 和 `Exit` 样式为空时关闭淡入淡出）：
+提示立即出现和消失。`c.SetTooltipStyle` 在主题的外观之上设置窗口中提示的样式：颜色、圆角和尺寸，或它们自己的动效（`ui.Animate` 加上 `Enter` 和 `Exit` 样式）：
 
 ```go
 ui.Current().SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))
