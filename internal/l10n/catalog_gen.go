@@ -196,6 +196,56 @@ func (msgs Messages) Clear() string {
 	return Catalog.Format(msgs.locale, "clear", nil)
 }
 
+// RecordShortcut says "Record Shortcut"
+// in the language the app shows.
+//
+// What a shortcut recorder, the field where the user sets a keyboard
+// shortcut, shows while it holds none.
+func RecordShortcut() string { return In(i18n.Locale()).RecordShortcut() }
+
+// RecordShortcut says "Record Shortcut"
+// in the language of msgs.
+//
+// What a shortcut recorder, the field where the user sets a keyboard
+// shortcut, shows while it holds none.
+func (msgs Messages) RecordShortcut() string {
+	return Catalog.Format(msgs.locale, "recordShortcut", nil)
+}
+
+// PressShortcut says "Press Shortcut"
+// in the language the app shows.
+//
+// What a shortcut recorder shows, and screen readers say, while it waits
+// for the user to press the keys of a shortcut.
+func PressShortcut() string { return In(i18n.Locale()).PressShortcut() }
+
+// PressShortcut says "Press Shortcut"
+// in the language of msgs.
+//
+// What a shortcut recorder shows, and screen readers say, while it waits
+// for the user to press the keys of a shortcut.
+func (msgs Messages) PressShortcut() string {
+	return Catalog.Format(msgs.locale, "pressShortcut", nil)
+}
+
+// ShortcutUsedByMenu says "Used by “{item}”"
+// in the language the app shows.
+//
+// What a shortcut recorder shows when the shortcut pressed is the shortcut
+// of an item of the app's menus, which it refuses, as in "Used by
+// “Quit”". Short: it shows in the field.
+func ShortcutUsedByMenu(item string) string { return In(i18n.Locale()).ShortcutUsedByMenu(item) }
+
+// ShortcutUsedByMenu says "Used by “{item}”"
+// in the language of msgs.
+//
+// What a shortcut recorder shows when the shortcut pressed is the shortcut
+// of an item of the app's menus, which it refuses, as in "Used by
+// “Quit”". Short: it shows in the field.
+func (msgs Messages) ShortcutUsedByMenu(item string) string {
+	return Catalog.Format(msgs.locale, "shortcutUsedByMenu", map[string]any{"item": item})
+}
+
 // RemoveToken says "Remove {token}"
 // in the language the app shows.
 //

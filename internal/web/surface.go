@@ -49,6 +49,9 @@ type surface struct {
 	// whose key ups an input method or Command may keep (key).
 	held platform.HeldKeys
 
+	// capture gives the content every key pressed first (CaptureKeys).
+	capture bool
+
 	// downX and downY place the last press, where a context menu opens.
 	downX, downY float64
 	clicks       platform.ClickCounter
@@ -639,7 +642,7 @@ func (s *surface) key(e js.Value, down bool) {
 	}
 	k, physical, keyCode := keyOf(name, code), codeKey(code), platform.KeyCodeForDOM(code)
 	primary := mods&platform.ModCtrl != 0
-	if down && primary && mods&(platform.ModAlt|platform.ModShift) == 0 {
+	if down && primary && mods&(platform.ModAlt|platform.ModShift) == 0 && !s.capture {
 		switch k {
 		case platform.KeyV:
 			// The paste event brings the clipboard's text.
@@ -661,6 +664,10 @@ func (s *surface) key(e js.Value, down bool) {
 		return
 	}
 	switch {
+	case s.capture:
+		// What the browser keeps for itself (Cmd+W, Cmd+T, Ctrl+Tab)
+		// it does anyway.
+		e.Call("preventDefault")
 	case name == "F5" || name == "F11" || name == "F12":
 	case utf8.RuneCountInString(name) > 1 || primary:
 		e.Call("preventDefault")
@@ -842,6 +849,12 @@ var cursors = [...]string{
 	platform.CursorZoomIn: "zoom-in", platform.CursorZoomOut: "zoom-out", platform.CursorAllScroll: "all-scroll",
 	platform.CursorNoDrop: "no-drop",
 }
+
+// CaptureKeys gives the content every key pressed first: copying and
+// pasting keys come as keys rather than the browser's clipboard events,
+// and the browser does nothing with the keys it lets a page keep (F5,
+// Ctrl+S, Ctrl+P).
+func (s *surface) CaptureKeys(on bool) { s.capture = on }
 
 func (s *surface) SetCursor(c platform.Cursor) {
 	name := "default"

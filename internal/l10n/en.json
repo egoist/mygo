@@ -44,6 +44,23 @@
   "@clear": {
     "description": "Labels the button that clears a search field."
   },
+  "recordShortcut": "Record Shortcut",
+  "@recordShortcut": {
+    "description": "What a shortcut recorder, the field where the user sets a keyboard shortcut, shows while it holds none."
+  },
+  "pressShortcut": "Press Shortcut",
+  "@pressShortcut": {
+    "description": "What a shortcut recorder shows, and screen readers say, while it waits for the user to press the keys of a shortcut."
+  },
+  "shortcutUsedByMenu": "Used by “{item}”",
+  "@shortcutUsedByMenu": {
+    "description": "What a shortcut recorder shows when the shortcut pressed is the shortcut of an item of the app's menus, which it refuses, as in \"Used by “Quit”\". Short: it shows in the field.",
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "removeToken": "Remove {token}",
   "@removeToken": {
     "description": "Labels the button that removes a token of a token field, as in \"Remove Ada\".",

@@ -33,6 +33,11 @@ type testPlatform struct {
 	// hidden and region are what SetWindowHidden and SetRegion set.
 	hidden bool
 	region i18n.Region
+	// capturing says the content takes every key first (CaptureKeys);
+	// menuKeys are the shortcuts of the window's menus, by item
+	// (SetMenuShortcut).
+	capturing bool
+	menuKeys  map[KeyShortcut]string
 }
 
 // DraggedData is a drag of data an element started (Element.DragData),
@@ -189,3 +194,23 @@ func (t *Tester) Touch(id uint64, phase TouchPhase, p Point) {
 // SetNativeGlass says whether the window draws the system's glass
 // (Context.NativeGlassSupported).
 func (t *Tester) SetNativeGlass(on bool) { t.h.plat.glass = on }
+
+func (h *testHost) captureKeys(on bool) { h.plat.capturing = on }
+
+func (h *testHost) menuItemOf(k KeyShortcut) (string, bool) {
+	item, ok := h.plat.menuKeys[k]
+	return item, ok
+}
+
+// CapturingKeys reports whether the window takes every key pressed before
+// its menus do, as it does while a ShortcutRecorder records.
+func (t *Tester) CapturingKeys() bool { return t.h.plat.capturing }
+
+// SetMenuShortcut gives the window's menus an item named item with the
+// shortcut k, which a ShortcutRecorder refuses.
+func (t *Tester) SetMenuShortcut(k KeyShortcut, item string) {
+	if t.h.plat.menuKeys == nil {
+		t.h.plat.menuKeys = map[KeyShortcut]string{}
+	}
+	t.h.plat.menuKeys[k] = item
+}

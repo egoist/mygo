@@ -263,6 +263,9 @@ type engine struct {
 	// (toast.go): not of that type, which would bring its code into
 	// every app.
 	toasts any
+	// recorder is the window's shortcut recorders, a *recorderWindow
+	// once one is made (shortcutrecorder.go).
+	recorder any
 	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
 	// window (SetMenuPresentation).
 	drawnMenus bool

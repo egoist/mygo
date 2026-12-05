@@ -124,6 +124,7 @@ func main() {
 - [组合框](combobox.md)：从列表中选择一项的字段，输入文本可筛选列表。
 - [自动补全](autocomplete.md)：根据已输入的内容提供建议的文本输入。
 - [标记字段](token-field.md)：以小标签呈现的字符串列表，如标签或收件人。
+- [快捷键录制器](shortcut-recorder.md)：用户按下快捷键来设置它的字段。
 - [可编辑文本](editable-text.md)：就地重命名的文本，如 Finder 中的文件名。
 - [查找栏](find-bar.md)：用于查找文本的栏，显示匹配数量。
 - [富文本编辑器](rich-text-editor.md)：带格式、链接、标题、列表、任务和图像的富文本，文字处理器的快捷键和“格式”菜单，富文本复制粘贴，以及 Markdown。

@@ -207,6 +207,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
   typed.
 - [Token field](token-field.md): a list of strings as chips, as tags or
   recipients.
+- [Shortcut recorder](shortcut-recorder.md): a field where the user sets a
+  keyboard shortcut by pressing it.
 - [Editable text](editable-text.md): a text renamed in place, as a file's
   name in Finder.
 - [Find bar](find-bar.md): a bar for finding text, with the count of

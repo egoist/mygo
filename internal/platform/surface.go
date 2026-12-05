@@ -332,6 +332,21 @@ type IdleSurface interface {
 	Idle()
 }
 
+// KeyCaptureSurface is a Surface that can give the content every key
+// pressed in its window first, as a shortcut recorder records the keys
+// the user presses (ui.ShortcutRecorder): before the shortcuts of the
+// app's menus, which would otherwise run, and before the window's own
+// keys, as Alt opening Windows' menu bar or F10 Linux's. The system's
+// own keys (Cmd+Tab, Alt+Tab, the shortcuts of other apps) still go to
+// the system.
+type KeyCaptureSurface interface {
+	// CaptureKeys turns capturing on or off. While on, each key pressed
+	// comes as KeyPressed or RawKeyPressed whatever menu has it as its
+	// shortcut, and what the content took the window does nothing else
+	// with.
+	CaptureKeys(on bool)
+}
+
 // BackgroundSurface is a Surface told the color the content's frames fill
 // the window with, which its window shows where no frame of its size
 // shows yet: on Windows, DWM can show a window at its new size, as the

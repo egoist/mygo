@@ -16,6 +16,9 @@ type Conn struct {
 	Surface platform.Surface
 	// Window is the *mygo.Window.
 	Window any
+	// Menus gives the window's menus: a MenuShortcuts, held as an any so
+	// that only what asserts it, a shortcut recorder, links its method.
+	Menus any
 	// Clipboard is the system clipboard.
 	Clipboard platform.Clipboard
 	// StartDrag moves the window with the pointer, for drag regions;
@@ -148,4 +151,12 @@ type WebView interface {
 	// SurfaceWebView returns the web view's native side when it is of the
 	// window of conn and not destroyed, else nil. Main thread only.
 	SurfaceWebView(conn *Conn) platform.WebView
+}
+
+// MenuShortcuts gives a shortcut recorder the window's menus, to refuse
+// a shortcut one of their items has.
+type MenuShortcuts interface {
+	// Menus returns the window's menu bar and the app's menu, either nil
+	// where it has none, as the backends get them.
+	Menus() (window, app *platform.Menu)
 }

@@ -160,6 +160,8 @@ type surface struct {
 	cursor    platform.Cursor
 	inside    bool
 	swipe     swipeTrack
+	// capture gives the content every key pressed first (CaptureKeys).
+	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
 	// click: a Control-click, or a press of the secondary button that an event
 	// tap posted again as a primary one.
@@ -265,6 +267,33 @@ func (b *Backend) watchCommandKeyUps() {
 		return 0
 	})
 	commandKeyUps = retain(send(class("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", mask, uintptr(blk)))
+}
+
+// capturedKeys is the monitor of the app's events that gives a surface
+// capturing keys (CaptureKeys) the keys pressed in its window before
+// NSApplication's sendEvent: does, which would run the key equivalents of
+// the menus first, as Cmd+Q quitting while a shortcut recorder records
+// it. It is made once, as a surface first captures.
+var capturedKeys id
+
+// CaptureKeys gives the content every key pressed while the surface has
+// the keyboard, menus' key equivalents included.
+func (s *surface) CaptureKeys(on bool) {
+	s.capture = on
+	if !on || capturedKeys != 0 {
+		return
+	}
+	b := s.w.b
+	const mask = 1 << 10 // NSEventMaskKeyDown
+	blk := newBlock(func(_ objc.Block, ev id) id {
+		s := b.bySurface[send(send(ev, "window"), "firstResponder")]
+		if s == nil || !s.capture {
+			return ev
+		}
+		s.send(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: eventKey(ev), PhysicalKey: physicalKey(ev), Code: eventKeyCode(ev), Mods: eventMods(ev), Repeat: sendBool(ev, "isARepeat")})
+		return 0
+	})
+	capturedKeys = retain(send(class("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", mask, uintptr(blk)))
 }
 
 func (s *surface) destroy() {

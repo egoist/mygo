@@ -1742,6 +1742,7 @@ type Surface struct {
 	Scale float64
 
 	mu          sync.Mutex
+	capture     bool
 	requests    int
 	frames      int
 	pixels      []byte
@@ -1843,6 +1844,22 @@ func (s *Surface) PresentPixels(pix []byte, stride, width, height int) {
 	for y := 0; y < height; y++ {
 		copy(s.pixels[y*4*width:(y+1)*4*width], pix[y*stride:])
 	}
+}
+
+// CaptureKeys records whether the content takes every key first
+// (CapturingKeys).
+func (s *Surface) CaptureKeys(on bool) {
+	s.mu.Lock()
+	s.capture = on
+	s.mu.Unlock()
+}
+
+// CapturingKeys reports whether the content asked for every key first, as
+// a shortcut recorder does while it records.
+func (s *Surface) CapturingKeys() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.capture
 }
 
 func (s *Surface) SetCursor(c platform.Cursor) {
