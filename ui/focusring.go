@@ -115,12 +115,28 @@ func (e *engine) undim(id nodeID, r uint32, states uint16) uint32 {
 	return e.styles.intern(s)
 }
 
+// dimsItself reports whether the theme's dimming of what is disabled
+// halves id's opacity (dimDisabled): id is disabled itself, and neither
+// its Disabled style's opacity, DimDisabled(false) nor its theme
+// (DisableAutoDimming) keep it.
+func (e *engine) dimsItself(id nodeID) bool {
+	n := e.n(id)
+	if n.flags&flagDisabled == 0 || n.states()&uint16(stateDisabled) == 0 {
+		return false
+	}
+	if x := e.ext[id]; x != nil && x.undimmed {
+		return false
+	}
+	d := e.styles.get(n.style).Disabled
+	return !(d != nil && d.has(sa.UOpacity)) && !e.themeOf(id).DisableAutoDimming
+}
+
 // dimDisabled returns the style r, which id resolved disabled itself, at
 // half its opacity, with what is inside it: the theme's look of what is
 // disabled. It is r when id's Disabled style sets an opacity of its own,
 // or its theme turns dimming off (DisableAutoDimming).
 func (e *engine) dimDisabled(id nodeID, r uint32) uint32 {
-	if d := e.styles.get(e.n(id).style).Disabled; d != nil && d.has(sa.UOpacity) || e.themeOf(id).DisableAutoDimming {
+	if !e.dimsItself(id) {
 		return r
 	}
 	s := *e.styles.get(r)

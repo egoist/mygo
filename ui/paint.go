@@ -593,7 +593,14 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 				return // nothing of it shows
 			}
 		}
-		group := own < 1 && n.first != 0
+		// What is disabled dims flat, each thing it paints at half its
+		// opacity, as the theme's dimming always painted: only an
+		// opacity of its own fades it as a group.
+		fade := own
+		if fade < 1 && e.dimsItself(id) {
+			fade *= 2
+		}
+		group := fade < 1 && n.first != 0
 		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 && e.motion != nil || xe.fx != nil) {
 			// Opaque now, or in a layer of another kind, which fades it
 			// as one too.

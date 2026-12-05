@@ -10,12 +10,12 @@ import "github.com/egoist/mygo/internal/scene"
 // pass of the GPU, so an element paints flat, each thing faded on its
 // own, where that looks the same: where nothing it paints overlaps. It
 // paints into its layer first, as what a faded element holds mostly
-// overlaps (a background under its content), and flat from the next
-// frame on when nothing in the layer did; painted flat, it checks what it
-// painted, and paints into the layer at once when some of it overlaps.
-// What shows thus depends on what it paints alone, never on the frames
-// before, and a subtree paints twice in a frame only as it comes to
-// overlap.
+// overlaps (a background under its content), and when nothing in the
+// layer does, flat in the same frame, and from then on; painted flat, it
+// checks what it painted, and paints into the layer at once when some of
+// it overlaps. What shows thus depends on what it paints alone, never on
+// the frames before (a layer and flat ops round apart by a level), and a
+// subtree paints twice in a frame only as it comes to overlap or stops.
 
 // groupMark is how much of the scene there was as an element faded as a
 // group began to paint flat, to take back what it painted.
@@ -31,10 +31,11 @@ func (p *Painter) groupMark() groupMark {
 
 // paintGroup paints id at (x, y), faded with what is inside it, as a
 // group, and reports whether it painted it: through its layer
-// (nodeExt.fading), unless that is too large, or holds a web view or an
-// effect reading its backdrop, which no layer shows; or, unless false,
-// flat, when what it painted into the layer the last time did not
-// overlap, which it then checks (checkGroup).
+// (nodeExt.fading), unless that is too large, holds a web view or an
+// effect reading its backdrop, which no layer shows, or holds nothing
+// overlapping, which shows flat; or, unless false, flat, when what it
+// painted the last time did not overlap, which it then checks
+// (checkGroup).
 func (p *Painter) paintGroup(id nodeID, x, y float32) bool {
 	xe := p.e.x(id)
 	st := xe.fading
@@ -54,18 +55,13 @@ func (p *Painter) paintGroup(id nodeID, x, y float32) bool {
 	}
 	sc := st.img.Scene
 	over, flat := overlapping(sc, sc.Ops, scene.Rect{W: float32(st.bmp.w), H: float32(st.bmp.h)})
-	if flat {
-		// What shows through the layer shows only flat.
+	if flat || !over {
+		// What shows through the layer shows only flat; and apart, it
+		// paints flat now, as it shows faded each on its own.
 		p.takeBack(m)
 		st.apart = true
 		p.flatten(id, st)
 		return false
-	}
-	if !over {
-		// Apart, it shows the same in its layer: flat from the next
-		// frame, which paints it again, rather than copy the layer's op.
-		st.apart = true
-		p.e.mark(id, dirtyPaint)
 	}
 	return true
 }

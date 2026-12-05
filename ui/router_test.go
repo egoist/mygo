@@ -534,15 +534,17 @@ func TestRouterSwitchBudget(t *testing.T) {
 	d := diff(tt.Stats(), before)
 	// The page's texts break their lines again, twice: a row measures a
 	// child that grows at its own width, then at the width it gives it.
+	// The page, fading in, paints into its layer, and again flat where
+	// nothing in it overlaps, as one system's fonts have it (group.go).
 	// The 200 items beside it are not measured, nor painted.
-	if d.Made != 0 || d.Shaped > 10 || d.Measured > 20 || d.Arranged > 10 || d.Painted > 15 {
+	if d.Made != 0 || d.Shaped > 10 || d.Measured > 20 || d.Arranged > 10 || d.Painted > 21 {
 		t.Errorf("back to a page kept: %+v, want only the router's box and its ancestors", d)
 	}
 	before = tt.Stats()
 	r.Push("/c")
 	tt.Frame()
 	d = diff(tt.Stats(), before)
-	if d.Made > 8 || d.Shaped > 15 || d.Measured > 20 || d.Painted > 15 {
+	if d.Made > 8 || d.Shaped > 15 || d.Measured > 20 || d.Painted > 21 {
 		t.Errorf("to a new page: %+v, want only the page's nodes", d)
 	}
 }
