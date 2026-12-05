@@ -215,12 +215,12 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	}).Select(chosen).RowHeight(rowHeight).RowLabel(func(it Item) string { return it.Title }).
 		RowStyle(style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(5, 10), style.Radius(6),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
-			style.Disabled(style.Opacity(0.45)),
 			style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))))
 	in.Controls(list.Element)
-	// The field keeps the focus, as a combo box's: Tab passes the list,
-	// whose keys it has.
-	list.TabStop(false)
+	// The field keeps the focus, as a combo box's: the list chooses its
+	// rows without taking it, from a press or by the field's keys, and Tab
+	// passes it.
+	list.KeepFocus()
 	ui.Effect(func() {
 		if chosen.Get() == "" {
 			in.ActiveDescendant(ui.Element{})

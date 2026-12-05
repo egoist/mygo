@@ -292,6 +292,18 @@ the keys move stands out. `KeepAccent()` keeps them in the accent, for a
 list whose keys another control takes, as the results under a launcher's
 search field.
 
+`KeepFocus()` goes further: the list chooses its rows without ever taking
+the focus, as the options under a combo box's or a command palette's
+field. A press on a row chooses it and leaves the field typing, as does a
+press between the rows; Tab passes the list; and neither it nor its rows
+are focusable to assistive technology. The field moves the choice with
+its own keys, through the list's `Select` signal, and points assistive
+technology at the row chosen (`ActiveDescendant`):
+
+```go
+ui.List(matches, Cmd.Key, cmdRow).Select(chosen).KeepFocus()
+```
+
 ## Dragging rows out
 
 `DragRows(fn)` lets the user drag rows out of the list, to drop them

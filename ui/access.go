@@ -727,7 +727,8 @@ type rowFocuser interface {
 // do, though the list keeps the keyboard's focus.
 func (e *engine) focusesAsRow(id nodeID) bool {
 	px := e.ext[e.n(id).parent]
-	if px == nil {
+	if px == nil || px.keepFocusIn {
+		// A list whose rows another control chooses (KeepFocus).
 		return false
 	}
 	f, ok := px.virt.(rowFocuser)

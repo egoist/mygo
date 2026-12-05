@@ -551,9 +551,12 @@ func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
 	if l.ch.set == nil {
 		l.ch.selector = NewSelector[K](sel)
 	}
-	// Choosing rows, it takes the focus, for the keys; and assistive
-	// technology sees a list choosing its rows.
-	l.Focusable()
+	// Choosing rows, it takes the focus, for the keys, unless another
+	// control keeps it (KeepFocus); and assistive technology sees a list
+	// choosing its rows.
+	if !l.c.e.x(l.id).keepFocusIn {
+		l.Focusable()
+	}
 	l.c.e.x(l.id).states |= platform.AccessSelectable
 	return l
 }
@@ -570,8 +573,10 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 		var zero K
 		l.ch.sel = reactive.NewSignal(zero)
 	}
-	l.Focusable()
 	x := l.c.e.x(l.id)
+	if !x.keepFocusIn {
+		l.Focusable()
+	}
 	x.states |= platform.AccessSelectable | platform.AccessMultiselectable
 	return l
 }
