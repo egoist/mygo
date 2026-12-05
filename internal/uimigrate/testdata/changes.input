@@ -62,6 +62,9 @@ func (a *app) view(c *ui.Context) {
 	c.After(time.Second)
 	c.AnimationFrame()
 	ui.Box(c).Stripes(ui.Hex("#000"), 2, 2, 45).ClipInset(0, 4, 0, 4)
+	ui.Box(c).ClipX().Shadow(0, 1, 2, 0, ui.Hex("#000")).Shadow(0, 8, 24, 0, ui.Hex("#111")).InsetShadow(0, 1, 0, 0, ui.Hex("#fff"))
+	ui.Box(c).Shadow(0, 1, 2, 0, ui.Hex("#000")).NoShadow().InsetShadow(0, 1, 0, 0, ui.Hex("#fff"))
+	ui.Box(c).Shadow(0, 1, 2, 0, ui.Hex("#000")).NoShadow()
 	ui.Box(c).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Stroke(r, ui.Hex("#000"), 6, 1)
 		p.Transform(ui.Rotation(45), r.X, r.Y, func() {})
