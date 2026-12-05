@@ -2102,7 +2102,8 @@ func (e *node) FocusWithin() bool {
 //
 // Its options, as the web's focus() options, keep the scroll where the
 // user left it: the focus returned to a cell of a grid when a dialog
-// closes, without scrolling the grid.
+// closes, without scrolling the grid. Visible shows the focus ring, as
+// Tab does, when the pointer did not move the focus.
 //
 //	cell.Focus(ui.FocusOptions{PreventScroll: true})
 func (e *node) Focus(options ...FocusOptions) *node {
@@ -2113,7 +2114,7 @@ func (e *node) Focus(options ...FocusOptions) *node {
 	if len(options) > 0 {
 		o = options[0]
 	}
-	e.focus(!o.PreventScroll)
+	e.focusOpt(!o.PreventScroll, o.Visible)
 	return e
 }
 
@@ -2124,16 +2125,25 @@ type FocusOptions struct {
 	// are when the focus moves to it, as the web's preventScroll does,
 	// rather than scrolling them as little as shows it.
 	PreventScroll bool
+	// Visible shows the focus ring, as a move by Tab does, for a focus
+	// the user caused without the pointer: a directional pad, a remote,
+	// voice control. A later pointer press that moves the focus hides
+	// the ring again. Left false, the ring stays as the last input left it.
+	Visible bool
 }
 
 // focus gives the element the keyboard focus, as Focus does, and scrolls
 // it into view when reveal is set and the focus moves to it. A click on a
 // control focuses it where the user scrolled it, as on the web, and so does
 // the focus a page or a transition gives back.
-func (e *node) focus(reveal bool) {
+func (e *node) focus(reveal bool) { e.focusOpt(reveal, false) }
+
+// focusOpt is focus, and shows the focus ring when visible is set, as Tab
+// does, even when the element already has the focus.
+func (e *node) focusOpt(reveal, visible bool) {
 	if e != nil {
 		if f := e.resolve(e.focusTo); f != nil {
-			f.focus(reveal)
+			f.focusOpt(reveal, visible)
 			return
 		}
 	}
@@ -2148,6 +2158,9 @@ func (e *node) focus(reveal bool) {
 		if reveal && rt.buttons == 0 {
 			rt.reveal(e.id)
 		}
+	}
+	if visible {
+		rt.focusVisible = true
 	}
 }
 
