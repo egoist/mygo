@@ -1003,7 +1003,9 @@ Effects are copied with the subtrees that painted them. `ui.Recorder`
 `Stats`, `Close`): the view runs once, each frame lays out and paints
 what changed at its time, which transitions, `After` and `Painter.Now`
 follow; Recorders on several goroutines take turns under one lock, as
-the signals' graph is the process's. `Element.Key`; assistive
+the signals' graph is the process's, and tests that run in parallel
+take turns for their whole run (`ui.TakeTurn(t)`), Testers of two tests
+making frames at once panicking with what to do. `Element.Key`; assistive
 technology's actions focus, scroll into view, step, expand and collapse,
 and select, set and type text (`accessEditor`, which apps without a text
 input do not link). A fix: groups (Show, For, Dynamic) kept stale layout

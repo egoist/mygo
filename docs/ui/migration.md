@@ -127,6 +127,11 @@ These compile as they are, or nearly, and do something else:
   of one: `HasText("3 items")` was true of "Deleted 3 items". Use
   `tt.HasTextContaining(s)` for that; `HasText` now tells "page /a" from
   "page /a/b", which a test that something is gone needs.
+- **Tests in parallel take turns.** Every view of the process shares
+  one graph of signals, so a test that calls `t.Parallel` and uses a
+  `Tester`, a `Recorder` or signals calls `ui.TakeTurn(t)` first; it
+  then waits for the tests that took a turn before it to end (see
+  [Testing](testing.md#tests-in-parallel)).
 - **The `Tester`'s clock starts at a fixed time**, `time.Unix(1_000_000,
   0)`, not the current time: what reads the time (`c.Now`,
   `Painter.Now`) does the same on every run. `TesterOptions.Now` starts

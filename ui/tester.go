@@ -215,9 +215,15 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 	e.setSize(width, height, e.scale)
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects)}
 	h.clock = t.now
-	e.mount(view)
+	mountTester(e, view)
 	t.Frame()
 	return t
+}
+
+// mountTester runs a Tester's view, for its first frame.
+func mountTester(e *engine, view func()) {
+	defer testerBusy()()
+	e.mount(view)
 }
 
 // reportUntracked notes where a signal was read outside any binding.
@@ -286,6 +292,7 @@ func (t *Tester) StaticEffects() []string { return staticEffects[t.staticFrom:] 
 // on by 16 ms: a drag of five moves takes 80 ms, which a velocity
 // measured from it reflects.
 func (t *Tester) Frame() {
+	defer testerBusy()()
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
 			t.e.handle(fn)

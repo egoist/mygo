@@ -216,6 +216,30 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 })
 ```
 
+## Tests in parallel
+
+Every view in a process shares one graph of signals, which runs on one
+goroutine at a time, so tests that run in parallel (`t.Parallel`) and use
+testers, `Recorder`s or signals take turns: each calls `ui.TakeTurn(t)`
+first, and then has the graph alone until it ends.
+
+```go
+func TestCounter(t *testing.T) {
+	t.Parallel()
+	ui.TakeTurn(t)
+	tt := ui.NewTester(counter, 320, 240)
+	// …
+}
+```
+
+Tests that use the graph run one at a time this way, while the package's
+other parallel tests run beside them. A subtest takes a turn while its
+test holds one, and keeps it from the test's other subtests; a test whose
+subtests run in parallel takes no turn itself, as they could not start
+until it ended. Tests that do not call `t.Parallel` run one at a time and
+need no turn. Testers of two tests making frames at once panic, saying to
+take turns, rather than corrupt the graph they share.
+
 ## The window and the system
 
 `tt.SetWindowActive(false)` draws the window as one behind others,

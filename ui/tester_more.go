@@ -47,7 +47,7 @@ func NewTesterWith(view func(), width, height float32, o TesterOptions) *Tester 
 		e.setTheme(darkTheme)
 	}
 	e.reduceMotion = o.ReduceMotion
-	e.mount(view)
+	mountTester(e, view)
 	t.Frame()
 	return t
 }
