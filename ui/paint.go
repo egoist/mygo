@@ -157,10 +157,13 @@ type Painter struct {
 	scale   float32
 	opacity float32
 	// imageRadii round and imageGray grays the images an Image element
-	// paints, and imageCurrent is its SVGs' currentColor.
+	// paints, imageCurrent is its SVGs' currentColor, and imagePos is
+	// where it places them in its box, from the middle
+	// (ImageElement.ObjectPosition).
 	imageRadii   [4]float32
 	imageGray    bool
 	imageCurrent style.Color
+	imagePos     [2]float32
 	// clip is what shows of the window, in the DIPs the painter paints
 	// in, before its pose (xf): elements outside it are left out. Posed,
 	// it starts as the bounds of what the pose shows of the clip around
@@ -637,8 +640,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	// What an element clips meets its border at rounded corners, where
 	// both are smoothed: painted over it there, it would thin the border.
 	// The border goes over them instead.
-	clips := st.Overflow != 0 && st.Overflow != style.Visible
-	borderOver := clips && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
+	clips := st.clips()
+	borderOver := clips && st.clipsBoth() && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
 	p.background(id, xe, box, radii, st, !borderOver)
 	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
 		p.insetShadow(box, radii, st.borderSides(), st.Shadow)
@@ -687,11 +690,15 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 				innerRadii[i] = max(innerRadii[i]-d, 0)
 			}
 		}
+		if !st.clipsBoth() {
+			// Along one axis, as far as the other reaches, square.
+			inner, innerRadii = st.clipTo(inner), [4]float32{}
+		}
 		p.pushClipRadii(inner, innerRadii)
 	}
 	outer, outerXF := p.clip, p.xf
 	if clips {
-		p.clip = p.clip.Intersect(box)
+		p.clip = p.clip.Intersect(st.clipTo(box))
 		if xe := e.ext[id]; xe != nil {
 			ox -= xe.scrollX + xe.overX
 			oy -= xe.scrollY + xe.overY
@@ -938,7 +945,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 		return
 	case st.Gradient != nil:
 		bg := t.Resolve(st.Background)
-		if _, stripes := st.Gradient.(*Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
+		if _, stripes := st.Gradient.(Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
 			!stripes && !st.Gradient.shows(t) {
 			break
 		}
@@ -949,7 +956,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 			wc, border = bc, false
 		}
 		c, c2 := st.Gradient.paintOp(p, &op)
-		if _, ok := st.Gradient.(*Stripes); ok {
+		if _, ok := st.Gradient.(Stripes); ok {
 			c2 = bg
 		}
 		op.Wide = p.wide(c, c2, wc)
@@ -987,15 +994,15 @@ func (p *Painter) border(box Rect, radii [4]float32, st *cstyle, bc style.Color)
 	// colors' From would be, is the inside's: none.
 	op.BorderPaint, op.BorderColor = true, scene.Color{R: 255, G: 255, B: 255, A: 255}
 	g := st.BorderGradient
-	if lg, ok := g.(*LinearGradient); ok && len(lg.Stops) == 0 {
+	if lg, ok := g.(LinearGradient); ok && len(lg.Stops) == 0 {
 		// As stops.
 		start, end := lg.Start, lg.End
 		if start == 0 && end == 0 {
 			end = 1
 		}
-		g = &LinearGradient{Angle: lg.Angle, Oklab: lg.Oklab, Stops: []GradientStop{{lg.From, start}, {lg.To, end}}}
+		g = LinearGradient{Angle: lg.Angle, Oklab: lg.Oklab, Stops: []GradientStop{{lg.From, start}, {lg.To, end}}}
 	}
-	if _, ok := g.(*Stripes); ok {
+	if _, ok := g.(Stripes); ok {
 		return // stripes fill; a border takes gradients alone
 	}
 	g.paintOp(p, &op)

@@ -157,8 +157,8 @@ func (ed *textEdit) snapshot() textSnapshot {
 	return s
 }
 
-// commit gives the text the editor changed to the app: its value, or its
-// buffer.
+// commit gives the text the user changed to the app: its value, or its
+// buffer, and runs the input's OnChange.
 func (ed *textEdit) commit() {
 	if ed.buf != nil {
 		v, ok := ed.buf.commit(ed.bver, ed.doc.Root())
@@ -170,11 +170,17 @@ func (ed *textEdit) commit() {
 			ed.bver = snap.version
 			n := ed.n()
 			ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+			return
 		}
+		ed.e.userChanged(ed.id)
 		return
 	}
+	was := ed.text
 	ed.text = ed.doc.String()
 	ed.value.Set(ed.text)
+	if ed.text != was && !ed.ownText {
+		ed.e.userChanged(ed.id)
+	}
 }
 
 // restore makes the text and the selection those of s.

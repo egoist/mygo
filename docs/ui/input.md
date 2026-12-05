@@ -63,12 +63,18 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   moves over the element or its children (and again if modifier keys
   change while resting), with `(x, y)` in the element's box.
 - **`c.Modifiers()`** returns the modifier keys held as of the last input
-  event (`ui.Shift`, `ui.Ctrl`, `ui.Alt`, `ui.Super`, `ui.Cmd`).
+  event (`ui.Shift`, `ui.Ctrl`, `ui.Alt`, `ui.Super`, `ui.Cmd`). While an
+  `OnClick` runs, it returns those its click was made with: held as the
+  pointer went down, none for a click by the keyboard or assistive
+  technology, so a click with Shift or Cmd can extend a choice:
+  `if ui.Current().Modifiers()&ui.Shift != 0 { … }`.
 - **`OnPressOutside(func())`** runs as the pointer goes down outside the
   element, its children and the overlays attached to them (and, for an
   element of an overlay, the element it is attached to); the press goes
   on to what is under the pointer. **`OnPressInside(func())`** runs on a
-  press inside, without taking it from what is pressed.
+  press inside, without taking it from what is pressed. Both run once the
+  press went to what is under the pointer: the focus has moved to what it
+  pressed.
 - **`ObserveInput(func(ui.InputEvent))`** sees the keys, text, edit
   commands and presses that come to the element or to one inside it,
   before they get there and without taking them, as an ancestor
@@ -150,6 +156,10 @@ scrolls enclosing scroll containers just enough to reveal the element.
 - `el.OnFocusLeave(func())` runs as the focus leaves the element and what
   it holds, overlays attached to them included, or the window loses the
   keyboard: a combo box closes its list, an inline editor commits.
+- `el.KeepFocus()` leaves the focus where it is while the element, or
+  what is inside it, is pressed: a field's toolbar whose buttons act on
+  its text, the completions of an editor. Only the primary button moves
+  the focus; a press of another leaves it.
 - `c.FocusTakesText()` reports whether the focused element takes typed
   text (a text field, an editor not read only), the guard of single-key
   shortcuts.
@@ -222,6 +232,12 @@ bubble to parents, shortcuts and Tab navigation. Given to a widget that
 takes keys itself, as a slider, it runs first, and the keys it returns
 `false` for go on to the widget's own handler: returning `true` keeps a
 key from the widget.
+
+`Element.OnShortcut(mods, key, fn)` runs `fn` for one key with exactly
+those modifiers while the focus is on the element or inside it, unless
+what has the focus takes the key first: a shortcut of a panel or an
+editor rather than the window's (`ui.Shortcut`). It is an `OnKey` taking
+that key.
 
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` receives key releases the same
 way (for example, games tracking held keys).

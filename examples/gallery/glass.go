@@ -58,7 +58,7 @@ func (g *gallery) glassPage() {
 			for i := range 12 {
 				a, b := glassTiles[i%len(glassTiles)], glassTiles[(i+2)%len(glassTiles)]
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(14)).Children(func() {
-					ui.Box().Style(glassPhoto, ui.GradientFill(&ui.LinearGradient{From: a, To: b, Angle: 135}))
+					ui.Box().Style(glassPhoto, ui.GradientFill(ui.LinearGradient{From: a, To: b, Angle: 135}))
 					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 						ui.Text(fmt.Sprintf("Photo %d", i+1)).Style(s.FontWeight(s.Bold))
 						ui.Text("Glass bends the light along its rim, and frosts what is under its middle.").Style(muted)

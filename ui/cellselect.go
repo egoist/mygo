@@ -182,7 +182,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 		l.ch.choose(i)
 		if j >= 0 {
 			id := t.cols[j].id()
-			tb.cells.Set(ColumnRange{Cursor: id, Anchor: id, All: t.cols[j].RowHeader})
+			setByUser(tb.t.e, tb.id, tb.cells, ColumnRange{Cursor: id, Anchor: id, All: t.cols[j].RowHeader})
 		}
 	}
 }
@@ -437,7 +437,7 @@ func (tb *TableElement[T, K]) cellPointer(r *vrow[T, K], ev PointerEvent) {
 		default:
 			c = ColumnRange{Cursor: id, Anchor: id}
 		}
-		tb.cells.Set(c)
+		setByUser(tb.t.e, tb.id, tb.cells, c)
 	case PointerMove:
 		if d := l.drag; d != nil && d.on {
 			tb.cellDragTo(ev.Window.X)
@@ -470,7 +470,7 @@ func (tb *TableElement[T, K]) cellDragTo(x float32) {
 		}
 	}
 	c.Cursor = t.cols[to].id()
-	tb.cells.Set(c)
+	setByUser(tb.t.e, tb.id, tb.cells, c)
 }
 
 // scrolledArea returns the part of the rows that scrolls sideways, in
@@ -520,7 +520,7 @@ func (tb *TableElement[T, K]) cellKeys(k KeyEvent, keys func(KeyEvent) bool) boo
 				l.ch.choose(cur)
 			}
 		}
-		tb.cells.Set(c)
+		setByUser(tb.t.e, tb.id, tb.cells, c)
 		return true
 	}
 	if !keys(k) {
@@ -536,7 +536,7 @@ func (tb *TableElement[T, K]) cellKeys(k KeyEvent, keys func(KeyEvent) bool) boo
 			c.Anchor, c.All = c.Cursor, false
 		}
 	}
-	tb.cells.Set(c)
+	setByUser(tb.t.e, tb.id, tb.cells, c)
 	return true
 }
 
@@ -574,7 +574,7 @@ func (tb *TableElement[T, K]) chooseEveryCell() {
 		l.ch.all()
 		c := tb.cells.Peek()
 		c.All = true
-		tb.cells.Set(c)
+		setByUser(tb.t.e, tb.id, tb.cells, c)
 	})
 	tb.t.e.setFocus(l.id, false)
 }
@@ -628,6 +628,6 @@ func (tb *TableElement[T, K]) SelectColumns(from, to string) {
 	}
 	reactive.Batch(func() {
 		tb.Rows.ch.all()
-		tb.cells.Set(ColumnRange{Cursor: to, Anchor: from})
+		setByUser(tb.t.e, tb.id, tb.cells, ColumnRange{Cursor: to, Anchor: from})
 	})
 }

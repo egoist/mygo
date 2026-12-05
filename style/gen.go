@@ -35,6 +35,10 @@ var kinds = map[string]kind{
 	"len": {typ: "Length", words: true, constraint: "LengthValue",
 		consts: map[string]string{"int": "Px(float32(x))", "float32": "Px(x)", "float64": "Px(float32(x))"},
 		enc:    "a = w32(float32(v))", dec: "Length(f32(a))", unset: "v == 0"},
+	// An inset's: numbers less than 0 too.
+	"offset": {typ: "Length", words: true, constraint: "LengthValue",
+		consts: map[string]string{"int": "Offset(float32(x))", "float32": "Offset(x)", "float64": "Offset(float32(x))"},
+		enc:    "a = w32(float32(v))", dec: "Length(f32(a))", unset: "v == 0"},
 	"num": {typ: "float32", words: true, constraint: "NumberValue",
 		consts: map[string]string{"int": "float32(x)", "float64": "float32(x)"},
 		enc:    "a = w32(v)", dec: "f32(a)"},
@@ -186,21 +190,23 @@ in the flow and holds it that far in from the edges of the scroll
 containers around it while its parent shows. Otherwise (Relative, the
 default) Top, Right, Bottom and Left move the element from where its
 parent's flow puts it, its siblings staying.`},
-	{"Top", "Top", "len", `places the element from its parent's top edge (Position).`},
-	{"Right", "Right", "len", `places the element from its parent's right edge (Position).`},
-	{"Bottom", "Bottom", "len", `places the element from its parent's bottom edge (Position).`},
-	{"Left", "Left", "len", `places the element from its parent's left edge (Position).`},
-	{"InsetStart", "Start", "len", `places the element from its parent's edge where lines start: the
+	{"Top", "Top", "offset", `places the element from its parent's top edge (Position): a number
+less than 0 places it past the edge, as s.Top(-6) moves a badge up over
+it (Offset).`},
+	{"Right", "Right", "offset", `places the element from its parent's right edge (Position).`},
+	{"Bottom", "Bottom", "offset", `places the element from its parent's bottom edge (Position).`},
+	{"Left", "Left", "offset", `places the element from its parent's left edge (Position).`},
+	{"InsetStart", "Start", "offset", `places the element from its parent's edge where lines start: the
 left, the right right to left, over Left and Right (Position).`},
-	{"InsetEnd", "End", "len", `places the element from its parent's edge where lines end: the
+	{"InsetEnd", "End", "offset", `places the element from its parent's edge where lines end: the
 right, the left right to left, over Left and Right (Position).`},
 	{"ZIndex", "ZIndex", "int16", `orders the element among its siblings where they paint and take the
 pointer, as CSS's z-index: a higher value paints above, a negative one
 under its siblings, still above its parent's background. The layout,
 Tab and assistive technology follow the tree.`},
 	{"Overflow", "Overflow", "overflow", `is what happens to children that do not fit: Visible shows them past
-the element's edges (the default), Clip cuts them, and Scroll, ScrollX
-and ScrollBoth scroll them.`},
+the element's edges (the default), Clip cuts them, ClipX and ClipY cut
+them along one axis, and Scroll, ScrollX and ScrollBoth scroll them.`},
 	{"SnapAlign", "SnapAlign", "align", `marks a place where the scroll container around the element comes to
 rest, if it snaps (Element.ScrollSnap): where the element's Start,
 Center or End lines up with the container's content box, as CSS's
@@ -364,7 +370,7 @@ import (
 
 `)
 	seen := map[string]bool{}
-	for _, name := range []string{"len", "num", "int16", "int", "bool", "color", "string", "align", "axis", "position", "overflow", "cursor", "line", "weight", "tracks", "inset"} {
+	for _, name := range []string{"len", "offset", "num", "int16", "int", "bool", "color", "string", "align", "axis", "position", "overflow", "cursor", "line", "weight", "tracks", "inset"} {
 		k := kinds[name]
 		if !seen[k.constraint] {
 			seen[k.constraint] = true
@@ -436,7 +442,7 @@ import (
 // samples are a value of each kind decoded by sa.PutWords, not zero, for
 // the test that the value reads back.
 var samples = map[string]string{
-	"len": "Length(7)", "num": "float32(3.5)", "int16": "3", "int": "3", "bool": "true",
+	"len": "Length(7)", "offset": "Length(7)", "num": "float32(3.5)", "int16": "3", "int": "3", "bool": "true",
 	"color": "RGB(1, 2, 3)", "weight": "Weight(700)",
 }
 
@@ -577,6 +583,9 @@ func writeHelpers(b *bytes.Buffer, name string, k kind) {
 		read = "readNumber(a, p)"
 	case "Length":
 		read = "readLength(a, p)"
+		if name == "offset" {
+			read = "readOffset(a, p)"
+		}
 	}
 	fmt.Fprintf(b, "func eval%s(d unsafe.Pointer, x Attr) {\n\top := sa.OpOf(&x)\n\ta, _, p := sa.Words(x)\n\tv := %s\n", title(h), read)
 	if k.unset != "" {

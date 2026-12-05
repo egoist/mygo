@@ -200,6 +200,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	v.at = func(i int) T { return l.items[i] }
 	l.ch = &choice[K]{
 		e:     c.e,
+		owner: el.id,
 		count: func() int { return len(l.items) },
 		key:   func(i int) K { return key(l.items[i]) },
 		show: func(i int) {

@@ -105,10 +105,10 @@ func TestMorphDottedUnderline(t *testing.T) {
 func TestPaints(t *testing.T) {
 	blue, yellow := sty.RGB(0, 0, 255), sty.RGB(255, 255, 0)
 	tt := NewTester(func() {
-		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90}))
-		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true}))
-		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.5, End: 0.6}))
-		Box().Style(sty.Width(100), sty.Height(20), sty.Background(sty.RGB(255, 255, 255)), GradientFill(&Stripes{Color: sty.RGB(0, 0, 0), Width: 4, Gap: 4}))
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(LinearGradient{From: blue, To: yellow, Angle: 90}))
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true}))
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.5, End: 0.6}))
+		Box().Style(sty.Width(100), sty.Height(20), sty.Background(sty.RGB(255, 255, 255)), GradientFill(Stripes{Color: sty.RGB(0, 0, 0), Width: 4, Gap: 4}))
 		Box().Style(sty.Width(40), sty.Height(20)).Draw(func(p *Painter, r Rect) {
 			var path Path
 			path.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
@@ -144,7 +144,7 @@ func TestPaints(t *testing.T) {
 func TestReviewedEdges(t *testing.T) {
 	// Stops at one place make a hard edge.
 	img := Render(func() {
-		Box().Style(sty.Width(100), sty.Height(10), GradientFill(&LinearGradient{From: sty.RGB(255, 0, 0), To: sty.RGB(0, 0, 255), Angle: 90, Start: 0.5, End: 0.5}))
+		Box().Style(sty.Width(100), sty.Height(10), GradientFill(LinearGradient{From: sty.RGB(255, 0, 0), To: sty.RGB(0, 0, 255), Angle: 90, Start: 0.5, End: 0.5}))
 		// A 20×20 bitmap shows at 20×20 DIPs, as its Image lays out.
 		src := image.NewRGBA(image.Rect(0, 0, 20, 20))
 		for i := 0; i < len(src.Pix); i += 4 {

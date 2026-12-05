@@ -353,6 +353,28 @@ func (el Element) AccessSelected[V BoolValue](v V) Element {
 	return el
 }
 
+// AccessMixed tells assistive technology that the element, a check box
+// or a toggle, is partly on while v is true, as ARIA's aria-checked or
+// aria-pressed "mixed": a box of a group whose boxes differ, drawn its own
+// way. CheckboxStateBase says it of CheckMixed.
+func (el Element) AccessMixed[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			if el.node() == 0 {
+				return
+			}
+			x := e.x(id)
+			x.states &^= platform.AccessMixed
+			if on {
+				x.states |= platform.AccessMixed
+			}
+			e.mark(id, dirtyAccess)
+		})
+	}
+	return el
+}
+
 // ActiveDescendant tells assistive technology that child, inside the
 // element or a popup it controls, has its focus while the element has
 // the keyboard's, as ARIA's aria-activedescendant: the option highlighted

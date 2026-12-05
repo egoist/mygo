@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
@@ -16,11 +17,12 @@ type GradientStop struct {
 
 // Gradient is what fills an element in place of its Background
 // (GradientFill), paints its border (BorderGradient) or masks it
-// (Mask): a *LinearGradient, *RadialGradient or *ConicGradient, or
-// *Stripes for an element's fill. A style holds it by pointer, compared
-// as the styles of states are: make gradients once, as package variables.
+// (Mask): a LinearGradient, RadialGradient or ConicGradient, or Stripes
+// for an element's fill, as the Painter's FillGradient takes them. A
+// style compares it as the one value given, not by its fields, as the
+// styles of states are: make gradients once, as package variables.
 //
-//	var sunset = &ui.LinearGradient{From: s.Hex("#f97316"), To: s.Hex("#db2777"), Angle: 135, Oklab: true}
+//	var sunset = ui.LinearGradient{From: s.Hex("#f97316"), To: s.Hex("#db2777"), Angle: 135, Oklab: true}
 //	ui.Box().Style(s.Height(80), s.Radius(12), ui.GradientFill(sunset))
 type Gradient interface {
 	// paintOp sets the paint of op, across its rectangle, and returns its
@@ -35,19 +37,28 @@ type Gradient interface {
 	paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle)
 }
 
-func (g *LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
+// sameValue reports whether a and b are the same value given: of the
+// same type, boxed at the same address. It compares gradients, which hold
+// slices that == would panic on.
+func sameValue(a, b Gradient) bool {
+	type iface struct{ tab, data unsafe.Pointer }
+	x, y := (*iface)(unsafe.Pointer(&a)), (*iface)(unsafe.Pointer(&b))
+	return *x == *y
+}
+
+func (g LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
+func (g RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
+func (g ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
+func (g Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
@@ -93,7 +104,7 @@ type LinearGradient struct {
 // RadialGradient blends colors outward from a point, as CSS's
 // radial-gradient() does, as a glow:
 //
-//	var glow = &ui.RadialGradient{Stops: []ui.GradientStop{
+//	var glow = ui.RadialGradient{Stops: []ui.GradientStop{
 //		{Color: s.RGBA(99, 102, 241, 0.6), At: 0},
 //		{Color: s.Transparent, At: 1},
 //	}}
@@ -123,8 +134,8 @@ type Stripes struct {
 	Width, Gap, Angle float32
 }
 
-func (g *LinearGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
-	p.linear(op, *g)
+func (g LinearGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.linear(op, g)
 	if len(g.Stops) > 0 {
 		return style.Color{}, style.Color{}
 	}
@@ -132,30 +143,30 @@ func (g *LinearGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.C
 	return t.Resolve(g.From), t.Resolve(g.To)
 }
 
-func (g *LinearGradient) shows(t *Theme) bool {
+func (g LinearGradient) shows(t *Theme) bool {
 	if len(g.Stops) > 0 {
 		return stopsShow(t, g.Stops)
 	}
 	return t.Resolve(g.From).A > 0 || t.Resolve(g.To).A > 0
 }
 
-func (g *RadialGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
-	p.radial(op, *g)
+func (g RadialGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.radial(op, g)
 	return style.Color{}, style.Color{}
 }
 
-func (g *RadialGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
+func (g RadialGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
 
-func (g *ConicGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
-	p.conic(op, *g)
+func (g ConicGradient) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+	p.conic(op, g)
 	return style.Color{}, style.Color{}
 }
 
-func (g *ConicGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
+func (g ConicGradient) shows(t *Theme) bool { return stopsShow(t, g.Stops) }
 
 // paintOp paints the stripes over op's Color, which the caller sets to
 // the background.
-func (g *Stripes) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
+func (g Stripes) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
 	c := p.e.theme.Resolve(g.Color)
 	a := float64(g.Angle) * math.Pi / 180
 	w := max(g.Width*p.scale, 0.5)
@@ -164,7 +175,7 @@ func (g *Stripes) paintOp(p *Painter, op *scene.Op) (style.Color, style.Color) {
 	return c, style.Color{}
 }
 
-func (g *Stripes) shows(t *Theme) bool { return t.Resolve(g.Color).A > 0 }
+func (g Stripes) shows(t *Theme) bool { return t.Resolve(g.Color).A > 0 }
 
 // stopsShow reports whether any of the stops shows.
 func stopsShow(t *Theme, stops []GradientStop) bool {

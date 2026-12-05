@@ -54,6 +54,9 @@ func fmtLength(l style.Length) string {
 	if p, ok := l.Percent(); ok {
 		return valuePkg + "Percent(" + fmtNum(p) + ")"
 	}
+	if v, ok := l.Resolve(0); ok {
+		return fmtNum(v) // DIPs, an inset's below 0 too (Offset)
+	}
 	return fmtNum(float32(l))
 }
 
@@ -204,14 +207,14 @@ func fmtInset(i style.Inset) string {
 // fmtGradient names the type of a gradient: its value is the app's.
 func fmtGradient(g Gradient) string {
 	switch g.(type) {
-	case *LinearGradient:
-		return "&ui.LinearGradient{…}"
-	case *RadialGradient:
-		return "&ui.RadialGradient{…}"
-	case *ConicGradient:
-		return "&ui.ConicGradient{…}"
-	case *Stripes:
-		return "&ui.Stripes{…}"
+	case LinearGradient:
+		return "ui.LinearGradient{…}"
+	case RadialGradient:
+		return "ui.RadialGradient{…}"
+	case ConicGradient:
+		return "ui.ConicGradient{…}"
+	case Stripes:
+		return "ui.Stripes{…}"
 	}
 	return "nil"
 }
@@ -291,7 +294,7 @@ var (
 	anchorNames      = []string{"AnchorTopLeft", "AnchorTop", "AnchorTopRight", "AnchorLeft", "AnchorCenter", "AnchorRight",
 		"AnchorBottomLeft", "AnchorBottom", "AnchorBottomRight", "AnchorTopStart", "AnchorStart", "AnchorBottomStart",
 		"AnchorTopEnd", "AnchorEnd", "AnchorBottomEnd"}
-	overflowNames = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth"}
+	overflowNames = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth", "ClipX", "ClipY"}
 	weightNames   = [...]string{"Thin", "Light", "Regular", "Medium", "Semibold", "Bold", "Black"}
 	weightValues  = [...]style.Weight{style.Thin, style.Light, style.Regular, style.Medium, style.Semibold, style.Bold, style.Black}
 )

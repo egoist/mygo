@@ -147,6 +147,20 @@ choosing one of its items closes every menu. The pointer crossing the
 menu's other items as it heads for the submenu keeps it open, as macOS's
 menus do.
 
+`Group(fn)` makes a row of items that the keys take as one: Up and Down
+stop on it at its item checked, Left and Right move among its items.
+Choosing an item closes the menu unless the item `KeepOpen`s it, as a row
+of radio items switching the theme while the menu shows it:
+
+```go
+m.Group(func(row ui.Element) {
+	row.Label("Theme").Style(s.Gap(4))
+	for _, th := range []string{"Light", "Dark", "System"} {
+		m.RadioItem(theme, th).KeepOpen().Style(itemStyle).Children(func() { ui.Text(th) })
+	}
+})
+```
+
 ## Testing
 
 In tests, `tt.Click` opens the button's menu. For system menus,

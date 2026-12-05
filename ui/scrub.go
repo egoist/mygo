@@ -135,9 +135,7 @@ func (el Element) Scrub(value *Signal[float64], lo, hi, step float64, options ..
 			steps -= n
 			moved = true
 			e.pressTaken = true
-			if v := f.fit(value.Peek() + n*by); v != value.Peek() {
-				value.Set(v)
-			}
+			setByUser(e, id, value, f.fit(value.Peek()+n*by))
 		case PointerRelease, PointerCancel:
 			if !pressed {
 				return
@@ -149,9 +147,7 @@ func (el Element) Scrub(value *Signal[float64], lo, hi, step float64, options ..
 			if ev.Kind == PointerCancel {
 				// Taken by the system, as a finger by a scroll: the value
 				// goes back, as a Draggable's offset does.
-				if value.Peek() != from {
-					value.Set(from)
-				}
+				setByUser(e, id, value, from)
 				return
 			}
 			if moved && o.OnScrubEnd != nil && value.Peek() != from {
