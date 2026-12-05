@@ -237,6 +237,7 @@ func (c *context) reset(now time.Time, w, h float32) {
 	c.rt.afterInputs = c.rt.afterInputs[:0]
 	clear(c.rt.afterBuild)
 	c.rt.afterBuild = c.rt.afterBuild[:0]
+	clear(c.rt.overflowMenus)
 	clear(c.rt.inputs)
 	c.rt.inputs = c.rt.inputs[:0]
 	c.rt.building = 0

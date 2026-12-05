@@ -694,8 +694,12 @@ type node struct {
 	placeOn elementRef
 	// overflow is set on a toolbar, whose layout notes there the controls
 	// it had no room for, and takes them out of the flow, collapsed.
-	overflow  *[]toolbarItem
-	collapsed bool
+	// overflowRows tells that Overflow added a row, so the menu's button
+	// shows even when every control fits. The function itself is
+	// engine.overflowMenus, so an element does not keep a closure.
+	overflow     *[]toolbarItem
+	collapsed    bool
+	overflowRows bool
 	// segment marks a segment of a segmented control or a group of
 	// toggles.
 	segment bool

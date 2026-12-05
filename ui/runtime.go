@@ -294,11 +294,14 @@ type engine struct {
 	// openers are the elements that had the focus as overlays opened, by
 	// overlay; downs the elements the pointer went down on since the last
 	// pass (0 for none), for PressedOutside.
-	openers   map[uint64]uint64
-	downs     []uint64
-	regs      []shortcutReg
-	nextRegs  []shortcutReg
-	delivered []shortcutReg
+	openers map[uint64]uint64
+	// overflowMenus are Overflow callbacks of toolbars this pass, by the
+	// toolbar's id. Nil until one is set; each pass starts by clearing it.
+	overflowMenus map[uint64]func(*Menu)
+	downs         []uint64
+	regs          []shortcutReg
+	nextRegs      []shortcutReg
+	delivered     []shortcutReg
 	// shortcutRepeat tells that the last key a shortcut took this frame
 	// came as the auto-repeat of a key held down (ShortcutRepeated).
 	shortcutRepeat bool
