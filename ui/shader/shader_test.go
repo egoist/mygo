@@ -453,7 +453,16 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 // A uniform of an element's effect changing, set through Values and
 // Repaint, paints the effect again from the content it rendered: no
 // binding runs, nothing lays out, and the content does not render again.
+// Also when its text is the first to take the color atlas, which its
+// glyphs size as they paint: an emoji, or any glyph where text takes
+// subpixels (ClearType).
 func TestEffectUniformBudget(t *testing.T) {
+	for _, s := range []string{"content", "content \U0001F600"} {
+		t.Run(s, func(t *testing.T) { testEffectUniformBudget(t, s) })
+	}
+}
+
+func testEffectUniformBudget(t *testing.T, content string) {
 	tint := shader.MustCompile(`package main
 
 var Amount float
@@ -469,7 +478,7 @@ func ColorEffect(pos vec2, color vec4) vec4 {
 		fx = ui.Column().Style(ui.Style{Width: style.Px(80), Height: style.Px(40), Background: style.RGB(255, 255, 255)}).
 			Effect(tint.Effect(shader.Options{Values: v})).Children(func() {
 			ui.Box().Style(ui.Style{Width: style.Px(20), Height: style.Px(10), Background: style.RGB(255, 0, 0)})
-			ui.Text("content")
+			ui.Text(content)
 		})
 	}, 100, 60)
 	if got := tt.Image().RGBAAt(10, 5); got.R < 250 || got.G > 5 {

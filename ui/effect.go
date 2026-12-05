@@ -564,7 +564,10 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
 		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
-		st.atlases = atlases
+		// The atlases as the content left them: its first glyphs, as a
+		// window's first emoji or its subpixel ones (ClearType), size an
+		// empty atlas anew (System.alloc), which moves no glyph painted.
+		st.atlases = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 		e.stats.Layers++
 	}
 	if st.fx != nil {
