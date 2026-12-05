@@ -427,6 +427,28 @@ func (e *engine) link(parent, id, before nodeID) {
 		}
 		b.prev = id
 	}
+	if (n.state|p.state)&stateDisabled != 0 {
+		// Into a disabled element or out of one.
+		e.inheritDisabled(id)
+	}
+}
+
+// inheritDisabled gives id the disabled state while it or an element it
+// is inside is disabled, as what is inside it: their Disabled styles
+// apply, and they show no hover or press, as before 1.0 (IsDisabled).
+func (e *engine) inheritDisabled(id nodeID) {
+	n := e.n(id)
+	on := n.flags&flagDisabled != 0 || n.parent != 0 && e.n(n.parent).state&stateDisabled != 0
+	if on == (n.state&stateDisabled != 0) {
+		return
+	}
+	if on {
+		e.setState(id, stateHover|statePressed, false)
+	}
+	e.setState(id, stateDisabled, on)
+	for c := n.first; c != 0; c = e.n(c).next {
+		e.inheritDisabled(c)
+	}
 }
 
 // unlink takes id out of its parent.
@@ -676,6 +698,8 @@ func (e *engine) restyle(id nodeID) {
 	if states&uint16(stateDisabled) != 0 {
 		if x := e.ext[id]; x != nil && x.undimmed {
 			r = e.undim(id, r, states)
+		} else if n.flags&flagDisabled != 0 {
+			r = e.dimDisabled(id, r)
 		}
 	}
 	if r == n.rstyle {

@@ -22,7 +22,6 @@ var (
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 			style.Pressed(style.Background(style.Palette.SurfacePressed)),
-			style.Disabled(style.Opacity(0.45)),
 		)
 	}}
 	// A primary button is filled in the accent, without a border: as high

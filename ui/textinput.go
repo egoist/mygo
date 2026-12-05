@@ -86,7 +86,6 @@ var inputStyle = &lazyStyle{make: func() style.Attr {
 		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
 		style.Hover(style.BorderColor(style.Palette.BorderStrong)),
 		style.Focused(style.BorderColor(style.Palette.Accent)),
-		style.Disabled(style.Opacity(0.45)),
 		style.Invalid(style.BorderColor(style.Palette.Danger)),
 	)
 }}

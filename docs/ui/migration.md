@@ -691,7 +691,6 @@ t.List.Children(func() {
 | `el.ReplaceText(…)`, `el.Composing()` | gone: edit through a `*ui.TextBuffer` (`TextInputBuffer`) |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
-| `Theme.DisableAutoDimming` | `el.DimDisabled(false)` on the elements that show being disabled themselves |
 
 Properties take a value or something to follow. A text takes a string, or
 a function, signal or memo of one; a number (`Meter`, `Blur`, `Range`…)

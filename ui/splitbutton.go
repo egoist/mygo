@@ -33,14 +33,12 @@ func splitLooksOf() *splitLooks {
 		group := style.Of(
 			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), style.Radius(6),
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
-			style.Disabled(style.Opacity(0.45)),
 		)
 		segment := style.Of(
 			style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.Padding(6, 14),
 			style.Radius(5), style.NoWrap(true),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 			style.Pressed(style.Background(style.Palette.SurfacePressed)),
-			style.Disabled(style.Opacity(0.45)),
 		)
 		return &splitLooks{
 			group: group,

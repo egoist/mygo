@@ -418,7 +418,7 @@ func formLooks() *formLook {
 			fieldLabelStyle:  style.FontWeight(style.Medium),
 			fieldTextStyle:   style.Of(style.FontSize(12), style.TextColor(style.Palette.TextMuted)),
 			fieldErrorStyle:  style.Of(style.FontSize(12), style.TextColor(style.Palette.Danger)),
-			fieldsetStyle:    style.Of(style.Gap(12), style.NoShrink(true), style.Disabled(style.Opacity(0.45))),
+			fieldsetStyle:    style.Of(style.Gap(12), style.NoShrink(true)),
 			fieldsetLegend:   style.FontWeight(style.Semibold),
 		}
 	})

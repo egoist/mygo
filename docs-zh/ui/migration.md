@@ -418,7 +418,6 @@ t.List.Children(func() {
 | `el.ReplaceText(…)`、`el.Composing()` | 已移除：通过 `*ui.TextBuffer`（`TextInputBuffer`）编辑 |
 | `ui.KeyboardType`、`ui.ReturnKeyType`、`ui.Capitalization` | `ui.KeyboardKind`、`ui.ReturnKeyKind`、`ui.CapitalizeKind` |
 | `SelectedText.ID` | `SelectedText.Element` |
-| `Theme.DisableAutoDimming` | 在自己显示禁用状态的元素上调用 `el.DimDisabled(false)` |
 
 属性接收一个值，或者要跟随的东西。文本接收字符串，或字符串的函数、信号或记忆值；数字（`Meter`、`Blur`、`Range`……）接收 `int`、`float32` 或 `float64`，或 `func() float64` 或 `*ui.Signal[float64]`，但不接收 `func() float32` 或 `*ui.Signal[float32]`：在函数中转换。`ui.Icon` 和 `ui.Themed` 以同样的方式接收 SVG 和主题。
 

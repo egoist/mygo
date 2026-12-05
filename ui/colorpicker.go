@@ -118,7 +118,6 @@ func colorLooks() *colorLook {
 				style.Padding(4), style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 				style.NoShrink(true), style.AlignSelf(style.Start),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
-				style.Disabled(style.Opacity(0.45)),
 			),
 		}
 	})

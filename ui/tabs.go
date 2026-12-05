@@ -20,7 +20,6 @@ func choiceLooksOf() *choiceLooks {
 				style.TextColor(style.Palette.TextMuted), style.NoWrap(true),
 				style.Hover(style.TextColor(style.Palette.Text)),
 				style.Checked(style.TextColor(style.Palette.Text), style.FontWeight(style.Semibold)),
-				style.Disabled(style.Opacity(0.45)),
 			),
 			segmented: style.Of(
 				style.Direction(style.Horizontal), style.Align(style.Stretch), style.Padding(2), style.Gap(2), style.Radius(6), style.NoShrink(true),
@@ -33,7 +32,6 @@ func choiceLooksOf() *choiceLooks {
 				style.Pressed(style.Background(style.Palette.SurfacePressed)),
 				style.Checked(style.Background(style.LightDark(style.Palette.Background, style.Palette.SurfacePressed)),
 					style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)})),
-				style.Disabled(style.Opacity(0.45)),
 			),
 		}
 	})

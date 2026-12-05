@@ -1022,6 +1022,14 @@ func (e *engine) setTheme(t *Theme) {
 		if text {
 			bits |= dirtyText | dirtyLayout
 		}
+		if t.DisableAutoDimming != old.DisableAutoDimming {
+			// The opacity of what is disabled follows it (dimDisabled).
+			for i := 1; i < len(e.nodes); i++ {
+				if e.nodes[i].flags&(flagDisabled|flagRemoved) == flagDisabled {
+					e.restyle(nodeID(i))
+				}
+			}
+		}
 		if spaced {
 			// The widgets' metrics follow the Spacing (composeStyle).
 			e.restyleAll()
@@ -1316,8 +1324,12 @@ func (el Element) Label[V StringValue](v V) Element {
 	return el
 }
 
-// Disabled turns the element off: it takes no input, and shows its
-// Disabled style.
+// Disabled turns the element off while v is true, with what is inside
+// it: they take no input and no focus, assistive technology reads them
+// as disabled, and their Disabled styles apply. The element shows at half
+// its opacity with what is inside it, unless its Disabled style sets an
+// opacity, DimDisabled(false) keeps it, or the theme's
+// DisableAutoDimming.
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -1334,7 +1346,10 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			} else {
 				n.flags &^= flagDisabled
 			}
-			e.setState(id, stateDisabled, on)
+			// Its state, and that of what is inside it, as before 1.0's
+			// IsDisabled; its dimming, its own.
+			e.inheritDisabled(id)
+			e.restyle(id)
 			e.disabledRead(id)
 			// What it draws may read it, and what reads the frames, as a
 			// selection holding its text, looks again; a run's paragraph

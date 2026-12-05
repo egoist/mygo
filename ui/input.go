@@ -589,7 +589,7 @@ func (e *engine) pressHover(p Point) {
 		} else {
 			e.hoverChain = slices.Delete(e.hoverChain, i, i+1)
 		}
-		if e.n(r.id).flags&flagDisabled == 0 {
+		if e.n(r.id).state&stateDisabled == 0 {
 			e.setState(r.id, stateHover, in)
 		}
 		if x := e.ext[r.id]; x != nil && x.onHover != nil {
@@ -745,7 +745,7 @@ func (e *engine) moveHover(id nodeID) {
 		if hoverHas(old, r) || !e.alive(r.id, r.gen) {
 			continue
 		}
-		if e.n(r.id).flags&flagDisabled == 0 {
+		if e.n(r.id).state&stateDisabled == 0 {
 			e.setState(r.id, stateHover, true)
 		}
 		if x := e.ext[r.id]; x != nil && x.onHover != nil {

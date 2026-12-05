@@ -90,8 +90,9 @@ element reads as one, named by the texts inside it when it has no
 Elements report their interactive states automatically:
 
 - `Focusable()` marks an element as focusable and puts it in Tab order.
-- `Disabled(v)` marks an element as disabled, takes it out of focus and
-  input, and applies its `Disabled` style. `v` may be a `bool`, signal,
+- `Disabled(v)` marks an element and those inside it as disabled, takes
+  them out of focus and input, applies their `Disabled` styles, and shows
+  them at half their opacity. `v` may be a `bool`, signal,
   memo or function.
 - `Checked(v)` marks a check box, switch, radio, toggle or menu item as
   checked and applies its `Checked` style.

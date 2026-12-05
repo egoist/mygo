@@ -285,7 +285,7 @@ func AccordionItem(title string, open *Signal[bool], fn func()) Element {
 	e := c.e
 	acc, accID := widgetOf[*accordionState](e, c.parent)
 	first := acc == nil || len(acc.heads(e)) == 0
-	item := Column().baseStyle(style.NoShrink(true), style.Disabled(style.Opacity(0.45)))
+	item := Column().baseStyle(style.NoShrink(true))
 	item.Children(func() {
 		if !first {
 			Box().baseStyle(collapsibleLooksOf().accordionRule)
