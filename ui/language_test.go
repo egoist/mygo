@@ -142,6 +142,26 @@ func TestLanguageRemakesWhatABodySaid(t *testing.T) {
 	}
 }
 
+// A branch of a Show made after the view, whose body reads the language
+// once, has the view made anew as it changes too, as one made with the
+// view does.
+func TestLanguageRemakesABranchMadeLater(t *testing.T) {
+	say, setLang := translatedApp(t)
+	made := 0
+	on := NewSignal(false)
+	tt := NewTester(func() {
+		made++
+		Show(on, func() { Text(say("hello")) })
+	}, 300, 100)
+	on.Set(true)
+	tt.Frame()
+	setLang(tt, "de")
+	tt.Frame()
+	if made != 2 || !tt.HasExactText("Hallo") {
+		t.Errorf("made %d times: %q", made, tt.Texts())
+	}
+}
+
 // A body that reads the window's language once (Context.Locale) has the
 // view made anew as it changes, in an app with no catalogs too.
 func TestLanguageRemakesWhatABodyRead(t *testing.T) {

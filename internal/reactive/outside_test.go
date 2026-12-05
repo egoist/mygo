@@ -72,3 +72,32 @@ func TestOutsideUntrackAndBodies(t *testing.T) {
 		t.Errorf("ran again: Untrack's reader %d times, the body's maker %d", untracked, maker)
 	}
 }
+
+// A body made in no other, entered with EnterBody, as a Show's branch
+// made as its condition changes, counts its reads of the outside value
+// as one Owner.Run runs does; one entered in an effect leaves them to the
+// effect, which runs again.
+func TestOutsideEnteredBodies(t *testing.T) {
+	read, change, bodies := useOutside(t)
+	o := NewRoot()
+	o.Within(func() {
+		b := EnterBody()
+		read()
+		ExitBody(b)
+	})
+	if len(*bodies) != 1 || (*bodies)[0] != o {
+		t.Errorf("a body entered in no other was told of: %v", *bodies)
+	}
+	*bodies = nil
+	runs := 0
+	NewEffect(func() {
+		runs++
+		b := EnterBody()
+		read()
+		ExitBody(b)
+	})
+	change()
+	if len(*bodies) != 0 || runs != 2 {
+		t.Errorf("a body entered in an effect: told of %d times, the effect ran %d times", len(*bodies), runs)
+	}
+}

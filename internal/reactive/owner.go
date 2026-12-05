@@ -333,11 +333,50 @@ func (o *Owner) Run(fn func()) {
 		fn()
 		return
 	}
-	m := markOutside()
+	outer := beginBody()
+	ok := false
+	defer func() {
+		if !ok {
+			outBody = outer
+		}
+	}()
 	fn()
-	if ownOutside(m) > 0 && x.body != nil {
-		x.body(o)
+	ok = true
+	endBody(o, outer)
+}
+
+// beginBody begins counting the reads of the outside value of a
+// component's body, and returns what counted the body around it.
+func beginBody() bodyReads {
+	outer := outBody
+	outBody = bodyReads{on: true, start: rt.outReads.Load(), mark: markOutside()}
+	return outer
+}
+
+// endBody ends the body that began counting its reads with beginBody,
+// which made what it made in o: where it read the outside value, the
+// outside value hears of it.
+func endBody(o *Owner, outer bodyReads) {
+	b := outBody
+	outBody = outer
+	if ownOutside(b.mark) > 0 && rt.out != nil && rt.out.body != nil && o != nil {
+		rt.out.body(o)
 	}
+}
+
+// ownerNow returns what what is made now belongs to, without making the
+// owner of the memo or effect running, nil for none.
+func ownerNow() *Owner {
+	if rt.owner != nil {
+		return rt.owner
+	}
+	if n := rt.ownerNode; n != nil {
+		if n.inner != nil {
+			return n.inner
+		}
+		return n.owner
+	}
+	return nil
 }
 
 // Within runs fn with o as the current owner, tracked as the code around
@@ -352,21 +391,38 @@ func (o *Owner) Within(fn func()) {
 	fn()
 }
 
-// Body is what EnterBody puts aside, for ExitBody.
-type Body struct{ untracked, owned bool }
+// Body is what EnterBody puts aside, for ExitBody: counted says it
+// began counting the body's reads of the outside value, outer what
+// counted before.
+type Body struct {
+	untracked, owned, counted bool
+	outer                     bodyReads
+}
 
 // EnterBody marks what runs from now as a component's body, which makes
 // elements once: a read there is reported (UntrackedRead) even where
 // Untrack or a watch's apply runs it, as a Show's branch is made, and so
 // is a write (WriteInOwnedScope). It returns what ExitBody puts back.
+//
+// A body that runs in no other, nor in a memo or effect, as a Show's
+// branch made as its condition changes, counts its reads of the outside
+// value as Owner.Run's does.
 func EnterBody() Body {
-	prev := Body{rt.untracked, rt.owned}
+	prev := Body{untracked: rt.untracked, owned: rt.owned}
 	rt.untracked, rt.owned = false, true
+	if rt.out != nil && !outBody.on && rt.observer == nil {
+		prev.counted, prev.outer = true, beginBody()
+	}
 	return prev
 }
 
 // ExitBody ends what EnterBody began.
-func ExitBody(prev Body) { rt.untracked, rt.owned = prev.untracked, prev.owned }
+func ExitBody(prev Body) {
+	rt.untracked, rt.owned = prev.untracked, prev.owned
+	if prev.counted {
+		endBody(ownerNow(), prev.outer)
+	}
+}
 
 // Dispose disposes what o owns and runs its cleanups. It is safe to call
 // more than once. A cleanup that panics, of o or of what it owns, keeps

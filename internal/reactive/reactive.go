@@ -201,6 +201,20 @@ type runtime struct {
 
 var rt = runtime{outReads: &noReads}
 
+// outBody is what the component's body running read of the outside
+// value, while the graph follows one (Outside): kept apart from rt, whose
+// hot fields it would move nothing of, but would grow.
+var outBody bodyReads
+
+// bodyReads is what a component's body read of the outside value: where
+// it began, of the reads (outReads then, and its mark). on says a body
+// counts its reads.
+type bodyReads struct {
+	on    bool
+	start uint64
+	mark  outsideMark
+}
+
 // Stats counts the graph's work, for tests and budgets that count work
 // instead of timing it.
 type Stats struct {
