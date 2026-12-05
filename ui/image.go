@@ -297,6 +297,9 @@ type imageState struct {
 	src  ImageSource
 	fit  Fit
 	gray bool
+	// pos is where ObjectPosition places the picture, from the middle of
+	// the room around it.
+	pos [2]float32
 	// sized says the element has its picture's size as its own.
 	sized bool
 	// changed and paint are its ContentTransition's, nil without one:
@@ -404,11 +407,11 @@ func (st *imageState) made() *ImageElement {
 	el.Draw(func(p *Painter, r Rect) {
 		// The style's corners round the picture, where it shows.
 		// An SVG's currentColor is the element's text color, as an Icon's.
-		p.imageRadii, p.imageGray, p.imageCurrent = e.style(id).radii(), st.gray, e.textStyleOf(id).color
+		p.imageRadii, p.imageGray, p.imageCurrent, p.imagePos = e.style(id).radii(), st.gray, e.textStyleOf(id).color, st.pos
 		if st.paint == nil || !st.paint(p, r) {
 			p.Image(st.src, r, st.fit)
 		}
-		p.imageRadii, p.imageGray, p.imageCurrent = [4]float32{}, false, style.Color{}
+		p.imageRadii, p.imageGray, p.imageCurrent, p.imagePos = [4]float32{}, false, style.Color{}, [2]float32{}
 	})
 	return &ImageElement{Element: el, st: st}
 }
@@ -501,6 +504,25 @@ type ImageElement struct {
 // Fit sets how the image fills the element.
 func (i *ImageElement) Fit(f Fit) *ImageElement {
 	i.st.fit = f
+	i.Repaint()
+	return i
+}
+
+// ObjectPosition places the picture in the element where Fit leaves room
+// around it, or crops it, as CSS's object-position: x and y are fractions
+// of that room across and down, 0 by the left or top edge, 1 by the right
+// or bottom one, and 0.5, as by default, in the middle. An avatar's face,
+// near the top of its photo, stays in view with
+//
+//	ui.Image(photo).Fit(ui.Cover).ObjectPosition(0.5, 0.15)
+//
+// as object-position: 50% 15%. Values beyond 0 and 1 move the picture
+// further, past the element's edges.
+func (i *ImageElement) ObjectPosition(x, y float32) *ImageElement {
+	if x != x || y != y || math.IsInf(float64(x), 0) || math.IsInf(float64(y), 0) {
+		panic("ui: ObjectPosition of a number that is not finite")
+	}
+	i.st.pos = [2]float32{x - 0.5, y - 0.5}
 	i.Repaint()
 	return i
 }
@@ -639,6 +661,16 @@ func (z *iconState) measureContent(maxW, maxH float32) (float32, float32) {
 	return w, size
 }
 
+// fitted returns where an image w×h DIPs shows in box as fit says,
+// placed as the Image element painting it says (imagePos).
+func (p *Painter) fitted(box Rect, w, h float32, fit Fit) Rect {
+	r := fitIn(box, w, h, fit)
+	if pos := p.imagePos; pos != [2]float32{} && r != box {
+		r.X, r.Y = box.X+(box.W-r.W)*(0.5+pos[0]), box.Y+(box.H-r.H)*(0.5+pos[1])
+	}
+	return r
+}
+
 // fitIn returns where an image w×h DIPs shows in box as fit says.
 func fitIn(box Rect, w, h float32, fit Fit) Rect {
 	if w <= 0 || h <= 0 || fit == FillBox {
@@ -671,7 +703,7 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 			return
 		}
 		iw, ih := float32(s.w), float32(s.h)
-		dst := fitIn(box, iw, ih, fit)
+		dst := p.fitted(box, iw, ih, fit)
 		img, pixelated := s.img, s.pixelated
 		if d := p.snap(dst); d.W > 0 && d.H > 0 {
 			// Far smaller than its pixels, a level of it, as smooth; any
@@ -691,7 +723,7 @@ func (p *Painter) Image(src ImageSource, box Rect, fit Fit) {
 		if s == nil || s.w <= 0 || s.h <= 0 {
 			return
 		}
-		dst := fitIn(box, s.w, s.h, fit)
+		dst := p.fitted(box, s.w, s.h, fit)
 		d := p.snap(dst)
 		w, h := int(d.W), int(d.H)
 		if w <= 0 || h <= 0 || w > 4096 || h > 4096 {

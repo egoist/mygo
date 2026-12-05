@@ -716,7 +716,8 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-`el.ObjectPosition(…)` on an image is gone.
+An image's `Fit` and `ObjectPosition` are methods of the `*ui.ImageElement`
+`ui.Image` returns: call them before `Style`.
 
 ### Events the polls left
 

@@ -437,7 +437,7 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-图片上的 `el.ObjectPosition(…)` 已移除。
+图片的 `Fit` 和 `ObjectPosition` 是 `ui.Image` 返回的 `*ui.ImageElement` 的方法：在 `Style` 之前调用。
 
 ### 取代轮询的事件
 

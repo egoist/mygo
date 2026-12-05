@@ -997,7 +997,6 @@ var methodHints = map[string]string{
 	"BorderEndWidth":       "a border's sides are an attribute in 1.0 (s.BorderWidth(top, right, bottom, left))",
 	"BorderLinearGradient": "a border's gradient is an attribute in 1.0 (ui.BorderGradient(ui.LinearGradient{…}))",
 	"BorderConicGradient":  "a border's gradient is an attribute in 1.0 (ui.BorderGradient(ui.ConicGradient{…}))",
-	"ObjectPosition":       "ObjectPosition is gone: an image is placed by its Fit",
 	"Stripes":              "stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})",
 	"Masks":                "Masks is Mask in 1.0: el.Mask(layers…), a Mask's Image a ui.Gradient (ui.LinearGradient{…})",
 	"MaskLinearGradient":   "masks are el.Mask(ui.Mask{Image: ui.LinearGradient{…}}) in 1.0",
