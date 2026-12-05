@@ -186,6 +186,25 @@ func TestDemosWork(t *testing.T) {
 		t.Errorf("history-buttons after Back: %q", tt.Texts())
 	}
 
+	// The notes are a store: a note's row stays as it changes.
+	tt = demoTester("context-menu")
+	if err := tt.RightClick("Groceries"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Move to", "Archive"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Archive") || !tt.HasText("Moved Groceries to Archive") {
+		t.Errorf("context-menu after Move to: %q", tt.Texts())
+	}
+	tt.RightClick("Meeting notes")
+	tt.ChooseMenuItem("Delete")
+	tt.Frame()
+	if tt.HasText("Meeting notes") || !tt.HasText("Groceries") {
+		t.Errorf("context-menu after Delete: %q", tt.Texts())
+	}
+
 	tt = demoTester("markdown")
 	tt.Click("Stream it")
 	tt.Advance(time.Second)

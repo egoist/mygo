@@ -6,7 +6,7 @@
 
 在异步值有值之前读取它的内容会等待：它不显示这个值的任何部分，首次加载时 **`ui.Loading`** 在原处显示占位内容。获取失败时，读取它的内容也随之失败，**`ui.Errored`** 显示这个错误。两者都是包住视图一部分的边界，就像 Solid 2 的 `<Loading>` 和 `<Errored>`。
 
-本页还介绍**副作用**（首选 `ui.Watch`，以及 `ui.Effect`）、信号应在哪里写入、**`ui.Flush`**，以及**可写的记忆值**。
+本页还介绍普通 Go 值的 **store** 以及把新数据协调（reconcile）进去、**副作用**（首选 `ui.Watch`，以及 `ui.Effect`）、信号应在哪里写入、**`ui.Flush`**，以及**可写的记忆值**。
 
 ## 异步值
 
@@ -114,6 +114,70 @@ config := ui.NewAsync[struct{}, Config](nil, func(ctx context.Context, _ struct{
 - `Context.After` 和 `Context.Post` 运行的函数。
 
 这些在你的代码要求时运行，可以自己恢复。
+
+## Store
+
+来自服务器、文件或数据库的数据是普通的 Go 值：一个结构体，一个记录的切片。**store** 持有这样的值，让视图逐部分地跟随它，就像 Solid 2 的 store 一样。它的 `Update` 把值当作草稿原地编辑，之后**比较数据**：视图读取的部分与它们上次显示的内容比较，只有变化了的部分才唤醒它们的读取者。视图从不比较；它们仍然只运行一次。
+
+```go
+type Todo struct {
+	ID    int
+	Title string
+	Done  bool
+}
+
+type Model struct {
+	Filter string
+	Todos  []Todo
+}
+
+func todoID(t Todo) int { return t.ID }
+
+st := ui.NewStore(Model{})
+
+func todosView(st *ui.Store[Model]) {
+	todos := st.Field(func(m *Model) *[]Todo { return &m.Todos })
+	left := st.Select(func(m *Model) int {
+		n := 0
+		for _, t := range m.Todos {
+			if !t.Done {
+				n++
+			}
+		}
+		return n
+	})
+	ui.Textf("%d left", left)
+	ui.Each(todos, todoID, func(t *ui.Store[Todo]) {
+		ui.Row().Children(func() {
+			ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+			ui.Button("Done").
+				Disabled(t.Select(func(t *Todo) bool { return t.Done })).
+				OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
+		})
+	})
+}
+```
+
+- **`Update(fn)`** 把值交给 `fn` 编辑，并像处理器的写入一样，一次性唤醒变化的内容。`Set(v)` 替换整个值。在写信号的地方写 store：处理器和 `Watch` 的 apply 中。
+- **`Field(fn)`** 返回值的一部分的 store：一个字段、一个元素，或指针指向的值。它的读取者只跟随这一部分，它的 `Update` 把这一部分写回 store。接收模型一部分的组件，接收它的 `Field`。
+- **`Select(fn)`** 返回 `fn` 从值派生出的内容的记忆值，只有它变化时才唤醒读取者（`==` 不能比较的值用 `SelectFunc`）。`Get` 读取整个值并跟随；`Peek` 读取一次。
+- **在切片的 store 上用 `ui.Each`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
+
+一部分如何判断自己变化了，取决于它的类型。不包含指针、切片、map、接口、通道或函数的类型（如上面的 `Todo`）用 `==` 比较（指向这种类型的指针按它指向的值比较），因此读取它在变化之前不花任何代价。其他部分（如模型本身）在每次到达它们的 `Update` 时都可能已经变化：它们的读取者会运行，而它们的 `Select` 只在值变化时才唤醒。通过行的 store 的 `Select` 读取行，而不是通过整个模型的，这样一行的变化只运行这一行的绑定。
+
+### 协调新数据
+
+服务器再次发来整个列表时，用 `ui.Reconcile` 把它放进 store，按键协调，就像 Solid 2 中的 `reconcile(value, key)`：键仍在的条目保留它们的身份，只在不同处取新值，因此未变条目的行不会被唤醒，新键创建行，消失的键移除它们的行：
+
+```go
+st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })
+```
+
+指针条目仍是原来的指针，新值复制进去，这样以指针本身为键的 `Each` 也能保留它的行。`ui.ReconcileByIndex` 改为按位置匹配条目，就像 `reconcile(value, null)`：用于形状固定、原地变化的数据，如仪表盘的数据。
+
+### 出错的读取和写入
+
+在组件主体中读取的 `Get` 和 `Select` 只读取一次，会像在那里读取的信号一样被报告（见[视图](views.md#读取一次还是跟随)）。Go 没有能拒绝写入的代理，因此 `Get` 或 `Peek` 交出的切片可能在 `Update` 之外被写入，而且不会通知任何东西。开发构建和 `Tester` 在每次 `Update` 开始时检查视图读取的部分是否与它们上次显示的一致：在 `Update` 之外变化的部分会连同那次 `Update` 的位置一起记录，[检查器](inspector.md)把它列出，`Tester.StoreWrites` 返回它。条目已经移除的行的 `Update` 什么也不做。
 
 ## 副作用，以及信号在哪里写入
 
@@ -227,6 +291,11 @@ MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 | `createTrackedEffect` | `ui.Effect` |
 | `flush()`（默认批量） | `ui.Flush()`；`ui.Batch` 已移除 |
 | 报告在拥有作用域中的写入、`ownedWrite` | 开发时报告；`Signal.OwnedWrite()` |
+| `createStore` 及其草稿优先的 setter | `ui.NewStore`、`Store.Update`（`Set` 替换） |
+| 读取 `store.a.b` | `Store.Select`、`Store.Field`（一部分自己的 store）、`Get` |
+| `reconcile(value, key)`、`reconcile(value, null)` | `ui.Reconcile`、`ui.ReconcileByIndex` |
+| 把条目作为访问器传入的 `<For keyed={fn}>` | `ui.Each`，它的行接受 `*ui.Store[T]` |
+| `STORE_WRITE_OUTSIDE_SETTER` | 开发时在下一次 `Update` 开始时报告；`Tester.StoreWrites` |
 | `onCleanup`、`untrack` | `ui.OnCleanup`、`ui.Untrack` |
 
 没有采用的部分及原因：
@@ -234,4 +303,4 @@ MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 - **`latest(fn)`**：在 MyGo 中，读取从不会被为新键进行的获取挡住；它给出已有的值，这正是 Solid 2 中 `latest` 读到的。
 - **动作和乐观更新**（`action`、`createOptimistic`）：事件处理器是普通的 Go 代码，可以在工作前后写入信号，并通过 `Context.Post` 送回结果；没有需要纠缠在一起的过渡。
 - **`<Reveal>`**：兄弟边界的显示顺序；MyGo 目前还没有需要它的地方。
-- **Store**（`createStore`、投影）：`ui.Set` 和值的信号已覆盖视图所需；Go 没有可以跟踪字段读取的代理。
+- **投影、浅层 store、`snapshot` 和 `deep`**：store 的 `Peek` 已经是它的普通值，`Select` 从一部分派生，而 Go 没有需要浅层 store 来省去其跟踪的代理。

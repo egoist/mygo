@@ -206,6 +206,9 @@ func attachInspector(h *windowHost) {
 	if reactive.WriteInOwnedScope == nil {
 		reactive.WriteInOwnedScope = inspectOwnedWrite
 	}
+	if reactive.StoreWrittenOutside == nil {
+		reactive.StoreWrittenOutside = inspectStoreWrite
+	}
 	if reportStatic == nil {
 		reportStatic = inspectStatic
 	}
@@ -1015,6 +1018,25 @@ var inspOwnedWrites struct {
 
 // inspectOwnedWrite notes, and logs once, a signal written while a
 // component's body, a memo or an effect ran.
+// inspectStoreWrite logs where an Update found a part of its store
+// that a view reads changed with no Update, and lists it with the writes
+// in owned scopes.
+func inspectStoreWrite() {
+	at := untrackedAt()
+	if at == "" {
+		return
+	}
+	u := &inspOwnedWrites
+	if u.seen == nil {
+		u.seen = map[string]int{}
+	}
+	if u.seen[at] == 0 {
+		u.order = append(u.order, at)
+		log.Printf("mygo: the Update of a store at %s found a part that a view reads changed outside Update, which told no one: write stores only in Update, and never through what Get, Peek or Select handed out", at)
+	}
+	u.seen[at]++
+}
+
 func inspectOwnedWrite() {
 	at := untrackedAt()
 	if at == "" {

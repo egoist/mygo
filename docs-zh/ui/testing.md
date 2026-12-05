@@ -75,7 +75,7 @@ if after.Made != before.Made {
 }
 ```
 
-`tt.Untracked()` 返回自测试器创建以来，在视图主体中、任何绑定或 effect 之外读取信号的文件和行号，这些读取只运行一次，永远不会更新。在测试末尾检查 `tt.Untracked()`，可以发现忘记写的闭包或缺少的 `Peek()` 调用。`tt.OwnedWrites()` 返回在主体、`Effect`、记忆值或绑定中写入信号的位置；`tt.StaticEffects()` 返回第一次运行没有读取任何信号、因而永远不会再运行的 `ui.Watch` 或 `ui.Effect` 的创建位置：也就是在读取任何信号之前，因一个普通 Go 值而返回的计算（[数据](data.md#副作用以及信号在哪里写入)）。
+`tt.Untracked()` 返回自测试器创建以来，在视图主体中、任何绑定或 effect 之外读取信号的文件和行号，这些读取只运行一次，永远不会更新。在测试末尾检查 `tt.Untracked()`，可以发现忘记写的闭包或缺少的 `Peek()` 调用。`tt.OwnedWrites()` 返回在主体、`Effect`、记忆值或绑定中写入信号的位置；`tt.StaticEffects()` 返回第一次运行没有读取任何信号、因而永远不会再运行的 `ui.Watch` 或 `ui.Effect` 的创建位置：也就是在读取任何信号之前，因一个普通 Go 值而返回的计算（[数据](data.md#副作用以及信号在哪里写入)）。`tt.StoreWrites()` 返回 store 的 `Update` 发现视图读取的某一部分在 `Update` 之外被改变的位置（[数据](data.md#出错的读取和写入)）。
 
 ## 辅助功能
 

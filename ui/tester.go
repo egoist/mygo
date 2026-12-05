@@ -24,9 +24,9 @@ type Tester struct {
 	h    *testHost
 	now  time.Time
 	from int
-	// writesFrom is the first of ownedWrites that are this Tester's, and
-	// staticFrom of staticEffects.
-	writesFrom, staticFrom int
+	// writesFrom is the first of ownedWrites that are this Tester's,
+	// staticFrom of staticEffects, and storeFrom of storeWrites.
+	writesFrom, staticFrom, storeFrom int
 	// held are the modifier keys held for the pointer's events
 	// (HoldModifiers).
 	held Modifiers
@@ -183,12 +183,13 @@ func (c *testClipboard) WriteData(d transfer.Data, concealed bool, released func
 // ran, ownedWrites the writes reported (WriteInOwnedScope), and
 // staticEffects the Watches and Effects that read nothing
 // (reportStatic).
-var untrackedReads, ownedWrites, staticEffects []string
+var untrackedReads, ownedWrites, staticEffects, storeWrites []string
 
 // watchGraph has the graph report to the Testers.
 func watchGraph() {
 	reactive.UntrackedRead = reportUntracked
 	reactive.WriteInOwnedScope = reportOwnedWrite
+	reactive.StoreWrittenOutside = reportStoreWrite
 	reportStatic = reportStaticEffect
 }
 
@@ -213,7 +214,7 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		e.enableTouch()
 	}
 	e.setSize(width, height, e.scale)
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects)}
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites)}
 	h.clock = t.now
 	mountTester(e, view)
 	t.Frame()
@@ -238,6 +239,14 @@ func reportUntracked() {
 func reportStaticEffect(string) {
 	if at := untrackedAt(); at != "" {
 		staticEffects = append(staticEffects, at)
+	}
+}
+
+// reportStoreWrite notes where an Update found its store written
+// outside Update.
+func reportStoreWrite() {
+	if at := untrackedAt(); at != "" {
+		storeWrites = append(storeWrites, at)
 	}
 }
 
@@ -277,6 +286,13 @@ func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 // writes that belong in an event handler or a Watch's apply
 // (Signal.OwnedWrite for the few that do not).
 func (t *Tester) OwnedWrites() []string { return ownedWrites[t.writesFrom:] }
+
+// StoreWrites returns where a store's Update found, since the Tester was
+// made, that a part of the store a view reads had changed outside
+// Update: written through a pointer or a slice that Get, Peek or Select
+// handed out, which told no one. Solid 2 reports these as
+// STORE_WRITE_OUTSIDE_SETTER.
+func (t *Tester) StoreWrites() []string { return storeWrites[t.storeFrom:] }
 
 // StaticEffects returns where the view made a Watch or an Effect whose
 // first run read no signal, since the Tester was made: it depends on

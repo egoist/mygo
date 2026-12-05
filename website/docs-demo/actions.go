@@ -140,17 +140,11 @@ var (
 func init() {
 	folders := []string{"Personal", "Work", "Archive"}
 	demo("context-menu", func() {
-		// A note changed is another item under its name: its row shows it
-		// anew.
-		notes := ui.NewSignalFunc(actionsNotes(), nil)
+		// The notes are a store: a note's row is kept as the note changes,
+		// and only what shows the part that changed is updated.
+		notes := ui.NewStore(actionsNotes())
 		last := ui.NewSignal("Right-click a note for its menu")
-		change := func(name string, fn func(n *actionsNote)) {
-			ns := slices.Clone(notes.Peek())
-			if i := slices.IndexFunc(ns, func(n actionsNote) bool { return n.name == name }); i >= 0 {
-				fn(&ns[i])
-			}
-			notes.Set(ns)
-		}
+		keyOf := func(n actionsNote) string { return n.name }
 		ui.Show(func() bool { return len(notes.Get()) == 0 }, func() {
 			ui.Button("Restore the notes").OnClick(func() {
 				notes.Set(actionsNotes())
@@ -158,40 +152,44 @@ func init() {
 			})
 		}, func() {
 			ui.Column().Style(notesBox).Children(func() {
-				ui.For(notes, func(n actionsNote) string { return n.name }, func(note actionsNote) {
-					ui.Row().Style(noteRow).Label(note.name).ContextMenu(func(m *ui.Menu) {
-						m.Item("Rename").Shortcut(0, ui.KeyF2).OnClick(func() { last.Set("Chose Rename for " + note.name) })
-						m.Item("Pinned").Checked(note.pinned).OnClick(func() {
-							change(note.name, func(n *actionsNote) { n.pinned = !n.pinned })
-							if note.pinned {
-								last.Set("Unpinned " + note.name)
+				ui.Each(notes, keyOf, func(note *ui.Store[actionsNote]) {
+					name := note.Peek().name // the key: it stays
+					ui.Row().Style(noteRow).Label(name).ContextMenu(func(m *ui.Menu) {
+						now := note.Peek() // the menu is built as it opens
+						m.Item("Rename").Shortcut(0, ui.KeyF2).OnClick(func() { last.Set("Chose Rename for " + name) })
+						m.Item("Pinned").Checked(now.pinned).OnClick(func() {
+							note.Update(func(n *actionsNote) { n.pinned = !n.pinned })
+							if now.pinned {
+								last.Set("Unpinned " + name)
 							} else {
-								last.Set("Pinned " + note.name)
+								last.Set("Pinned " + name)
 							}
 						})
 						m.Submenu("Move to", func(m *ui.Menu) {
 							for _, f := range folders {
-								m.Item(f).Checked(f == note.folder).OnClick(func() {
-									change(note.name, func(n *actionsNote) { n.folder = f })
-									last.Set("Moved " + note.name + " to " + f)
+								m.Item(f).Checked(f == now.folder).OnClick(func() {
+									note.Update(func(n *actionsNote) { n.folder = f })
+									last.Set("Moved " + name + " to " + f)
 								})
 							}
 						})
 						m.Separator()
-						m.Item("Delete").Disabled(note.locked).OnClick(func() {
-							notes.Set(slices.DeleteFunc(slices.Clone(notes.Peek()), func(n actionsNote) bool { return n.name == note.name }))
-							last.Set("Deleted " + note.name)
+						m.Item("Delete").Disabled(now.locked).OnClick(func() {
+							notes.Update(func(ns *[]actionsNote) {
+								*ns = slices.DeleteFunc(*ns, func(n actionsNote) bool { return n.name == name })
+							})
+							last.Set("Deleted " + name)
 						})
 					}).Children(func() {
 						ui.Icon(iconFile)
-						ui.Text(note.name).Style(noteName)
-						if note.locked {
+						ui.Text(name).Style(noteName)
+						ui.Show(note.Select(func(n *actionsNote) bool { return n.locked }), func() {
 							ui.Icon(actionsIconLock).Style(muted)
-						}
-						if note.pinned {
+						})
+						ui.Show(note.Select(func(n *actionsNote) bool { return n.pinned }), func() {
 							ui.Icon(actionsIconPin).Style(ui.Style{TextColor: s.Palette.Accent})
-						}
-						ui.Text(note.folder).Style(noteFolder)
+						})
+						ui.Text(note.Select(func(n *actionsNote) string { return n.folder })).Style(noteFolder)
 					})
 				})
 			})

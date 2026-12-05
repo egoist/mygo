@@ -197,6 +197,119 @@ ui.Effect(func() { save(doc.Get()) })                             // owned by th
   branch or `For` row that made it. Disposing the owner disposes them, and
   runs `ui.OnCleanup` functions.
 
+### Stores
+
+Apps often hold state as plain Go values: a struct, a slice of records,
+a server's reply replaced wholesale. Signals give two ways to hold them,
+and neither is good. A signal per field is verbose, and a reply has to
+be taken apart into them. One signal of the whole value wakes every
+reader on every change, and a `For` over it can only make a row anew
+when its item changed. Solid 2's answer is to **diff the data, never the
+views**: stores, setters that edit a draft, and `reconcile(value, key)`.
+Unchanged entries keep their identity, only the parts that changed
+notify, and views stay run-once. A primitive that reconciles views, as
+React does, was considered and rejected: state leaks between rows by
+position, and it is not Solid's model. `Dynamic` and `DynamicOn` are
+unchanged.
+
+```go
+st := ui.NewStore(Model{})
+st.Update(func(m *Model) { m.Todos = append(m.Todos, t) })                // a draft; batched
+st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })       // keyed
+ui.Textf("%d left", st.Select(func(m *Model) int { return left(m.Todos) }))
+todos := st.Field(func(m *Model) *[]Todo { return &m.Todos })
+ui.Each(todos, todoID, func(t *ui.Store[Todo]) {                            // kept rows
+	ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+	ui.Button("Done").OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
+})
+```
+
+Go has no proxies, so the question is how a read says which part it
+follows. Three designs were weighed:
+
+1. **Selectors over the whole store**, a memo per read with an equality
+   cutoff. Simple, but every `Update` computes every selector: O(readers),
+   not O(change). 3,000 rows each selecting a label compute 3,000 times
+   to change one.
+2. **A tree of nodes, one per part a reader names**, each with a
+   version: the store's root, its `Field`s (a lens, `func(*T) *E`, to a
+   field, an element, or what a pointer points to) and the rows `Each`
+   keeps over a slice. Reads subscribe to the node they touch, and
+   `Select` derives a value from a node with a memo whose equality cuts
+   off the rest.
+3. **Code generation** of typed accessors and setters per field. Exact,
+   but every model type needs a generated twin and a `go generate` step,
+   and writes stop being plain Go.
+
+**MyGo uses the second.** A store's `Update` gives `fn` the value
+itself as the draft, so writes are plain Go. Go cannot see which writes
+`fn` made, so the store then diffs the nodes that exist, and only those:
+a node compares its part with the copy it kept (`==`, cheap and
+allocation-free) and wakes its readers only if it differs. A part
+nothing reads has no node and costs nothing. A row's own `Update`
+diffs that row, the parts that may overlap it, and its ancestors, so
+editing one row costs O(1), not O(rows). How a node tells that its part
+changed depends on its type, found once with `reflect` (never
+`Type.Method`):
+
+- **Flat** types, which hold no pointer, slice, map, interface, channel
+  or func (`struct{ ID int; Title string; Done bool }`), compare with
+  `==`. A draft's edit in place is seen, since the copy kept shares
+  nothing with the live value.
+- **Pointers to flat types** compare the pointer and what it points to,
+  through a comparer built from the type's layout: `[]*Todo` edited in
+  place through the pointer is seen too.
+- Anything else, as the model itself, **may have changed** on every
+  `Update` that reaches it: its readers run, and its `Select`s cut off
+  by their values. Its `Field`s and rows are diffed below it.
+
+Kept rows are `ui.Each`, which is `For` whose row is given its item's
+store, as Solid 2's `For keyed={fn}` gives an accessor. It is a function
+of its own rather than a second form of `For`'s row because Go compiles
+every case of a type switch into each instantiation: a `For` taking
+either row would link the store into every `For`, about 26 KB per
+instantiation, in apps that never use a store. `Each` over a store of a
+slice (a `Field` of one) registers a view on it.
+After an `Update`, the view recomputes the keys: when they and their
+order stayed, each row's store compares its element (O(rows) `==`, no
+view work); when they changed, the rows are placed again with the plan
+above, rows of keys that stay keeping their stores. `Reconcile` is what
+`reconcile` is in Solid 2: it puts a fresh reply into the draft, keeping
+the entries of keys that stay, pointers included, and writing only
+values that differ, so that `Each` keyed by pointer identity keeps its
+rows. `ReconcileByIndex` matches by position, as `reconcile(v, null)`.
+
+Mistakes are caught as Solid 2's diagnostics catch them. `Get` and
+`Select`s read in a component's body read once and are reported as any
+untracked read (`STRICT_READ_UNTRACKED`). An `Update` in an owned scope
+is reported as a signal's write there. A write outside `Update`, through
+a slice that `Peek` handed out, cannot be refused without proxies;
+development builds and `Tester` instead check, as an `Update` starts,
+that the parts views read are as last told, and report a stray write
+(`STORE_WRITE_OUTSIDE_SETTER`; `Tester.StoreWrites`). An `Update` of a
+row whose row went does nothing, as a write through a disposed draft in
+Solid 2.
+
+Left out: projections (`createProjection`), shallow stores, `snapshot`
+and `deep` (a store's `Peek` is the plain value already), optimistic
+stores and actions.
+
+On the frame-cost fixture of 3,000 rows backed by a store, on an M5
+(`ui/framecost_bench_test.go`, medians of 5), changing one label runs
+one binding either way. The reactive work alone, and a whole frame:
+
+| Step | Reactive work | With the frame |
+|---|---|---|
+| A signal per row (`For`) | 34 ns | 0.23 ms |
+| The row's own `Update` (`Each`) | 116 ns, no allocation | 0.26 ms |
+| The store's `Update`, diffing 3,000 rows | 20 µs, no allocation | 0.30 ms |
+| A fresh copy reconciled | | 0.39 ms |
+| Mounting the rows, first frame | | 13.4 ms with signals, 14.8 ms with a store (+0.65 KB, +7 allocations a row) |
+
+The frame, not the store, is most of the cost; a store's `Update`
+costs about 6.5 ns per row of an `Each` over it, and a row's own
+`Update` does not depend on the number of rows.
+
 ### Views
 
 ```go
@@ -246,10 +359,13 @@ func todos(app *model) {
 - `For` matches rows by key with zgui's plan (keep, move, create, from the
   end, so a suffix already in place never moves). A row is made once per
   key and disposed when its key goes, after its exit animation, as in rune.
-  When an item changes under the same key, the row's item signal changes
-  and only the bindings that read it run. `ui.Selector` lets each row ask
-  "am I selected" so that a selection change runs two bindings, not one
-  per row.
+  A row of `For` is given its item as a value (`func(t Todo)`), and is
+  made anew when the item changes under the same key. A row of `ui.Each`
+  is given the item's store (`func(t *ui.Store[Todo])`), as Solid 2's
+  `For keyed={fn}` gives an accessor: it is kept, its store changes, and
+  only the bindings that read what changed run (see "Stores"). `ui.Selector` lets each row ask "am I
+  selected" so that a selection change runs two bindings, not one per
+  row.
 - Virtual lists make only the rows in view and, on scroll, only the rows
   that come into it.
 
