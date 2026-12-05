@@ -121,6 +121,7 @@ func main() {
 - [数字输入](number-input.md)：范围内的数字，键入或步进。
 - [拖动调值区](scrub-area.md)：指针横向拖过的标签，用来改变数字，如设计工具中那样。
 - [小数输入](decimal-input.md)：精确的小数，例如金额，键入或步进，从不舍入。
+- [一次性验证码输入](one-time-code-input.md)：每个字符一个方框的验证码，例如登录时的验证码。
 - [搜索框](search-field.md)：用于搜索的字段，Escape 会清除它。
 - [组合框](combobox.md)：从列表中选择一项的字段，输入文本可筛选列表。
 - [自动补全](autocomplete.md)：根据已输入的内容提供建议的文本输入。

@@ -134,6 +134,9 @@ type textEdit struct {
 	// client.
 	tx, txStep bool
 	cl         *clientEditor
+	// code makes the input a OneTimeCodeInput's, its text shown a rune
+	// a box (onetimecode.go).
+	code *codeHooks
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -532,6 +535,9 @@ func (ed *textEdit) forget(from, to int) {
 // maxW, as many as it takes to reach maxH or the element's MaxHeight,
 // past which it scrolls.
 func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
+	if ed.code != nil {
+		return ed.code.measure(maxW, maxH)
+	}
 	tst := ed.e.textStyleOf(ed.id)
 	ts := tst.ts
 	// A line as tall as a Text's, which an EditableText shows in its
@@ -624,6 +630,14 @@ func (ed *textEdit) display(k, i int) int {
 // caretXY returns where the caret before rune i is in the text: its x,
 // the top of its line and the line's height.
 func (ed *textEdit) caretXY(i int) (x, y, h float32) {
+	if ed.code != nil {
+		// At the left of the box the rune shows in.
+		if ed.composing != "" && i == ed.caret {
+			i += ed.composeAt
+		}
+		r := ed.code.box(i)
+		return r.X, r.Y, r.H
+	}
 	k := ed.paraOf(i)
 	l := ed.layoutOf(k)
 	local := ed.display(k, i)
@@ -652,6 +666,9 @@ func (ed *textEdit) caretParagraphRTL() bool {
 
 // indexAt returns the rune closest to (x, y) in the text.
 func (ed *textEdit) indexAt(x, y float32) int {
+	if ed.code != nil {
+		return min(ed.code.index(x), ed.n())
+	}
 	k := ed.paraAt(y)
 	l := ed.layoutOf(k)
 	a, b := ed.edges(k)
