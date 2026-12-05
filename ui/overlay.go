@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -204,11 +205,50 @@ func DialogBase(open *Signal[bool], fn func(backdrop, panel Element)) {
 	})
 }
 
+// DialogFor shows a Dialog for each value item holds but its zero
+// value, as the item being edited: fn gets the value and the panel, and
+// makes the content from the value, which it keeps as the dialog closes.
+// A press outside the panel or Escape sets item to its zero value, and
+// setting it so closes the dialog. Another value while it shows closes
+// the dialog and opens one for the new value. A pointer, an ID or an
+// index item is nil, "" or 0 while nothing shows.
+//
+//	editing := ui.NewSignal[*Contact](nil)
+//	ui.DialogFor(editing, func(c *Contact, panel ui.Element) {
+//		ui.Text("Edit " + c.Name).Style(s.FontWeight(s.Bold))
+//		ui.Button("Done").OnClick(func() { editing.Set(nil) })
+//	})
+//	ui.Button("Edit").OnClick(func() { editing.Set(contact) })
+func DialogFor[T comparable](item *Signal[T], fn func(v T, panel Element)) {
+	c := cur()
+	var zero T
+	l := &layer{flags: layerModal | layerFill | layerOutside | layerEscape, dismiss: func() { item.Set(zero) }}
+	if c.parent != 0 {
+		l.from, l.fromGen = c.parent, c.e.n(c.parent).gen
+	}
+	reactive.NewWatch(item.Get, func(v, _ T) {
+		if v == zero {
+			return
+		}
+		c.pushLayer(l, dialogPanel(c, l, true, func(back, panel Element) {
+			panel.Role(RoleDialog)
+			fn(v, panel)
+		}))
+		reactive.OnCleanup(func() { c.e.popLayer(l) })
+	}, func(a, b T) bool { return a == b })
+}
+
 // dialog shows a modal layer: a backdrop over the window, centering a
 // panel that fn fills, with the theme's look when look is set.
 func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func(back, panel Element)) {
 	l := &layer{flags: flags, dismiss: func() { open.Set(false) }}
-	c.showLayer(open.Get, l, func(back Element) {
+	c.showLayer(open.Get, l, dialogPanel(c, l, look, fn))
+}
+
+// dialogPanel makes a dialog's layer, l, under back: a backdrop centering
+// a panel that fn fills, with the theme's look when look is set.
+func dialogPanel(c *Context, l *layer, look bool, fn func(back, panel Element)) func(back Element) {
+	return func(back Element) {
 		panel := c.add(kindBox)
 		backdrop := backdropBase
 		if look {
@@ -224,7 +264,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 				back.baseStyle(backdrop(), fade)
 			}
 		}
-	})
+	}
 }
 
 // AlertButton is a button of an AlertDialog: its label, whether it does

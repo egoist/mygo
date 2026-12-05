@@ -28,6 +28,35 @@ ui.Dialog(renaming, func(panel ui.Element) {
 })
 ```
 
+## A dialog for a value
+
+`ui.DialogFor` shows a dialog for each value a signal holds other than its
+zero value: a dialog for the item being edited, open while
+`*ui.Signal[*Contact]` holds one. Its function receives the value, and
+makes the content from it. Clicking outside the panel or pressing Escape
+sets the signal back to its zero value, and setting it so closes the
+dialog. Another value while the dialog shows closes it and opens one for
+the new value. The value can be a pointer (`nil` while nothing shows), an
+ID (`""`) or an index (`0`).
+
+```go
+editing := ui.NewSignal[*Contact](nil)
+
+ui.Button("Edit").OnClick(func() { editing.Set(contact) })
+ui.DialogFor(editing, func(c *Contact, panel ui.Element) {
+	name := ui.NewSignal(c.Name)
+	ui.Text("Edit " + c.Name).Style(s.FontWeight(s.Bold))
+	ui.TextInput(name).Label("Name")
+	ui.PrimaryButton("Save").OnClick(func() {
+		c.Name = name.Peek()
+		editing.Set(nil)
+	})
+})
+```
+
+The content holds the value it was made with, so a closing dialog keeps
+showing it while its `Exit` transition plays.
+
 ## The keyboard
 
 A dialog keeps the keyboard: as it opens, focus moves to its first
@@ -71,8 +100,8 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 To keep the backdrop from fading, give it `s.Enter()` and `s.Exit()`.
 
-`Dialog`, `DialogBase` and the other overlays return nothing, as they show
-only while their signal is true: style, label or key the panel that `fn`
+`Dialog`, `DialogFor`, `DialogBase` and the other overlays return nothing,
+as they show only while their signal is true or holds a value: style, label or key the panel that `fn`
 gets (`panel.Key("share")` for [automation](../plugins/automation.md)).
 `fn` runs each time the dialog opens, so its elements, and the signals
 and memos made in it, are new each time: keep what must outlast a close,

@@ -402,3 +402,89 @@ func TestListInDialogFollowsItems(t *testing.T) {
 		t.Errorf("the list shows %v", tt.Texts())
 	}
 }
+
+// DialogFor shows a dialog for each value its signal holds but the zero
+// value, made from that value, and dismissing it clears the signal.
+func TestDialogFor(t *testing.T) {
+	type contact struct{ name string }
+	ada, bob := &contact{"Ada"}, &contact{"Bob"}
+	editing := NewSignal[*contact](nil)
+	var made []string
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Button("Edit Ada").OnClick(func() { editing.Set(ada) })
+			Button("Behind")
+		})
+		DialogFor(editing, func(c *contact, panel Element) {
+			made = append(made, c.name)
+			Text("Editing " + c.name)
+			Button("Done").OnClick(func() { editing.Set(nil) })
+		})
+	}, 400, 400)
+	if tt.HasText("Editing") || len(made) != 0 {
+		t.Fatalf("a dialog shows for nil: made %q", made)
+	}
+	if err := tt.Click("Edit Ada"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Editing Ada") || !tt.Focused("Done") {
+		t.Fatalf("no dialog for Ada with the focus: %q", tt.Texts())
+	}
+	tt.Key(0, KeyEscape)
+	if editing.Peek() != nil || tt.HasText("Editing Ada") {
+		t.Fatalf("Escape left %v editing", editing.Peek())
+	}
+	if !tt.Focused("Edit Ada") {
+		t.Error("the focus did not go back to Edit Ada")
+	}
+	// Another value while it shows: a dialog for it.
+	handle(func() { editing.Set(ada) })
+	tt.Frame()
+	handle(func() { editing.Set(bob) })
+	tt.Frame()
+	if !tt.HasText("Editing Bob") || tt.HasText("Editing Ada") || !tt.Focused("Done") {
+		t.Fatalf("after Bob replaced Ada: %q", tt.Texts())
+	}
+	if !slices.Equal(made, []string{"Ada", "Ada", "Bob"}) {
+		t.Errorf("made %q", made)
+	}
+	// The same value again makes nothing anew.
+	handle(func() { editing.Set(bob) })
+	tt.Frame()
+	if len(made) != 3 {
+		t.Errorf("the same value made the dialog anew: %q", made)
+	}
+	// A button inside clears it; a press outside does too.
+	tt.Click("Done")
+	if editing.Peek() != nil || tt.HasText("Editing Bob") {
+		t.Fatalf("Done left %v editing", editing.Peek())
+	}
+	if !tt.Focused("Edit Ada") {
+		t.Error("the focus did not go back to Edit Ada after the dialogs")
+	}
+	handle(func() { editing.Set(ada) })
+	tt.Frame()
+	tt.ClickAt(box(t, tt, "Behind").Center())
+	if editing.Peek() != nil || tt.HasText("Editing Ada") {
+		t.Fatalf("a press outside left %v editing", editing.Peek())
+	}
+
+	// An ID is "" while nothing shows.
+	id := NewSignal("")
+	tt = NewTester(func() {
+		DialogFor(id, func(v string, panel Element) { Text("Row " + v) })
+	}, 300, 300)
+	if tt.HasText("Row") {
+		t.Fatal("a dialog shows for \"\"")
+	}
+	handle(func() { id.Set("7") })
+	tt.Frame()
+	if !tt.HasText("Row 7") {
+		t.Fatalf("no dialog for 7: %q", tt.Texts())
+	}
+	handle(func() { id.Set("") })
+	tt.Frame()
+	if tt.HasText("Row") {
+		t.Fatal("clearing the ID left the dialog")
+	}
+}

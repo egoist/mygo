@@ -24,6 +24,27 @@ ui.Dialog(renaming, func(panel ui.Element) {
 })
 ```
 
+## 为一个值显示的对话框
+
+`ui.DialogFor` 为信号所持有的每个非零值显示一个对话框：例如为正在编辑的条目显示对话框，在 `*ui.Signal[*Contact]` 持有一个条目时保持打开。它的函数接收这个值，并据此构建内容。单击面板外部或按 Escape 会把信号设回零值，把信号设为零值也会关闭对话框。对话框显示期间换成另一个值时，它会关闭，并为新值打开一个对话框。这个值可以是指针（没有对话框时为 `nil`）、ID（`""`）或索引（`0`）。
+
+```go
+editing := ui.NewSignal[*Contact](nil)
+
+ui.Button("Edit").OnClick(func() { editing.Set(contact) })
+ui.DialogFor(editing, func(c *Contact, panel ui.Element) {
+	name := ui.NewSignal(c.Name)
+	ui.Text("Edit " + c.Name).Style(s.FontWeight(s.Bold))
+	ui.TextInput(name).Label("Name")
+	ui.PrimaryButton("Save").OnClick(func() {
+		c.Name = name.Peek()
+		editing.Set(nil)
+	})
+})
+```
+
+内容持有构建它时的值，因此正在关闭的对话框在 `Exit` 过渡播放期间仍显示这个值。
+
 ## 键盘
 
 对话框会占住键盘：打开时，焦点移到其中第一个可聚焦元素，除非内部有元素在创建时调用 `.Focus()`。Tab 在对话框的元素之间循环，在对话框外注册的快捷键在它打开期间暂停。对话框背后的一切都无法交互。对话框关闭时，焦点回到打开前拥有焦点的元素。见[浮层](overlays.md)。
@@ -54,7 +75,7 @@ ui.DialogBase(open, func(backdrop, panel ui.Element) {
 
 要让背板不淡入淡出，给它 `s.Enter()` 和 `s.Exit()`。
 
-`Dialog`、`DialogBase` 和其他浮层不返回任何东西，因为它们只在信号为 true 时显示：为 `fn` 得到的面板设置样式、命名或键（为[自动化](../plugins/automation.md)使用 `panel.Key("share")`）。每次对话框打开时 `fn` 都会运行，所以它的元素以及其中创建的 signal 和 memo 每次都是新的：需要在关闭后保留的东西（如草稿）放在它外面。
+`Dialog`、`DialogFor`、`DialogBase` 和其他浮层不返回任何东西，因为它们只在信号为 true 或持有值时显示：为 `fn` 得到的面板设置样式、命名或键（为[自动化](../plugins/automation.md)使用 `panel.Key("share")`）。每次对话框打开时 `fn` 都会运行，所以它的元素以及其中创建的 signal 和 memo 每次都是新的：需要在关闭后保留的东西（如草稿）放在它外面。
 
 ## 窗口之外
 

@@ -279,7 +279,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 
 ## Dialogs and messages
 
-- [Dialog](dialog.md): a dialog over the dimmed window.
+- [Dialog](dialog.md): a dialog over the dimmed window, or one for each
+  value a signal holds (`DialogFor`), as the item being edited.
 - [Alert dialog](alert-dialog.md): a question about something important,
   with buttons.
 - [Popover](popover.md): a panel below an element.
