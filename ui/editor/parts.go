@@ -627,7 +627,7 @@ func DefaultFindBar(bar ui.Element, f *FindBar) {
 		in.Label(tx.Find()).Style(style.Dynamic(func() style.Attr {
 			s := partField
 			if f.Invalid().Get() {
-				s.BorderColor = style.Palette.Danger
+				s = style.Of(s, style.BorderColor(style.Palette.Danger))
 			}
 			return s
 		}))

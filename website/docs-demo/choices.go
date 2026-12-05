@@ -33,13 +33,13 @@ func init() {
 	demo("switch", func() {
 		wifi, bluetooth := ui.NewSignal(true), ui.NewSignal(false)
 		ui.Column().Style(switches).Children(func() {
-			for _, s := range []struct {
+			for _, sv := range []struct {
 				label string
 				on    *ui.Signal[bool]
 			}{{"Wi-Fi", wifi}, {"Bluetooth", bluetooth}} {
 				ui.Row().Style(row, s.Gap(12)).Children(func() {
-					ui.Text(s.label).Style(grow)
-					ui.Switch(s.on, "").Label(s.label)
+					ui.Text(sv.label).Style(grow)
+					ui.Switch(sv.on, "").Label(sv.label)
 				})
 			}
 		})

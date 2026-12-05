@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,9 +37,15 @@ func Attrs(filename string, src []byte) ([]byte, bool, error) {
 	if m == nil {
 		return src, false, nil
 	}
+	m.filename = filename
 	out := m.file()
 	if bytes.Equal(out, src) {
 		return src, false, nil
+	}
+	if m.renames = m.shadowing(filename); m.renames != nil {
+		// The attributes written where a local variable takes the name
+		// of package style call it: it gets another name.
+		out = m.file()
 	}
 	fixed, err := m.fixImports(filename, out)
 	if err != nil {
@@ -63,8 +70,9 @@ type attrMig struct {
 	// funcs and readers are the variables of functions, and of signals
 	// and memos, giving styles.
 	funcs, readers map[string]bool
-	// makers are the file's functions returning a style.
-	makers map[string]bool
+	// makers are the file's functions returning a style, and dynMakers
+	// those returning a function giving styles.
+	makers, dynMakers map[string]bool
 	// test says the file is a test, whose styles are the app's.
 	test bool
 	// s is its name for package style, and addS says it must import it
@@ -83,6 +91,17 @@ type attrMig struct {
 	exportedType bool
 	// resultLits are the function types whose results are literals.
 	resultLits map[*ast.FuncType]bool
+	// nils are the nils returned for a *Style, none: no attribute.
+	nils map[*ast.Ident]bool
+	// filename is the file's, others the fields of the types of the
+	// fields Style its package declares that are not ui's (otherStyles).
+	filename string
+	others   map[string]bool
+	// sites are the offsets of what the rewrite changed, and renames the
+	// new names of the identifiers at offsets, of local variables that
+	// would hide package style there.
+	sites   []int
+	renames map[int]string
 }
 
 const (
@@ -166,10 +185,13 @@ func (m *attrMig) collect() {
 	m.names = map[*ast.Ident]bool{}
 	m.called = map[ast.Expr]bool{}
 	m.funcs, m.readers = map[string]bool{}, map[string]bool{}
-	m.makers = map[string]bool{}
+	m.makers, m.dynMakers = map[string]bool{}, map[string]bool{}
 	for _, d := range m.f.Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && m.returnsStyle(fd.Type) {
 			m.makers[fd.Name.Name] = true
+		}
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && m.returnsStyleFunc(fd.Type) {
+			m.dynMakers[fd.Name.Name] = true
 		}
 	}
 	ast.Inspect(m.f, func(n ast.Node) bool {
@@ -231,6 +253,9 @@ func (m *attrMig) collect() {
 					if m.isStyleFunc(v) {
 						m.funcs[id.Name] = true
 					}
+					if f, ok := v.(*ast.FuncLit); ok && m.returnsStyleFunc(f.Type) {
+						m.dynMakers[id.Name] = true
+					}
 					if m.styleReader(v) {
 						m.readers[id.Name] = true
 					}
@@ -265,12 +290,19 @@ func (m *attrMig) markResults(t *ast.FuncType, body *ast.BlockStmt) {
 	if body == nil || t.Results == nil || len(t.Results.List) != 1 || !m.isStyle(unstar(t.Results.List[0].Type)) {
 		return
 	}
+	_, ptr := t.Results.List[0].Type.(*ast.StarExpr)
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.ReturnStmt:
 			if len(x.Results) == 1 {
+				if id, ok := x.Results[0].(*ast.Ident); ok && ptr && id.Name == "nil" {
+					if m.nils == nil {
+						m.nils = map[*ast.Ident]bool{}
+					}
+					m.nils[id] = true
+				}
 				if _, ok := m.styleLit(x.Results[0]); ok {
 					m.resultLits[t] = true
 				}
@@ -329,6 +361,9 @@ func (m *attrMig) splice(n ast.Node) string {
 		if t, ok := m.rewrite(c); ok {
 			b.WriteString(m.text(pos, c.Pos()))
 			b.WriteString(t)
+			if t != m.text(c.Pos(), c.End()) {
+				m.sites = append(m.sites, m.off(c.Pos()))
+			}
 			pos = c.End()
 			return false
 		}
@@ -417,16 +452,31 @@ func (m *attrMig) rewrite(n ast.Node) (string, bool) {
 			return m.typeName(), true
 		}
 	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok {
+			if n, ok := m.renames[m.off(id.Pos())]; ok {
+				// A field of a local variable renamed, not package style.
+				return n + m.text(x.X.End(), x.Sel.Pos()) + x.Sel.Name, true
+			}
+		}
 		if m.isStyle(x) {
 			return m.typeName(), true
+		}
+		if t, ok := m.read(x); ok {
+			return t, true
 		}
 		if t, ok := m.renamedType(x); ok {
 			return t, true
 		}
 		return m.render(x.X) + m.text(x.X.End(), x.Sel.Pos()) + x.Sel.Name, true
 	case *ast.Ident:
+		if n, ok := m.renames[m.off(x.Pos())]; ok {
+			return n, true
+		}
 		if m.isStyle(x) && !m.names[x] {
 			return m.typeName(), true
+		}
+		if m.nils[x] {
+			return m.typeName() + "{}", true
 		}
 		// The type LivePose, not the function the rewrite calls so.
 		if m.inUI && x.Name == "LivePose" && !m.names[x] && !m.called[x] {
@@ -603,6 +653,13 @@ func (m *attrMig) call(c *ast.CallExpr) (string, bool) {
 			if id, ok := a.X.(*ast.Ident); ok && m.readers[id.Name] && a.Sel.Name == "Get" {
 				list = []string{m.s + ".Dynamic(" + id.Name + ")"}
 			}
+		case *ast.CallExpr:
+			// A call making a function giving styles.
+			if id, ok := a.Fun.(*ast.Ident); ok && m.dynMakers[id.Name] {
+				list = []string{m.s + ".Dynamic(" + m.render(a) + ")"}
+			} else if _, ok := m.styleLit(arg); ok || isStyleCall(m, arg) {
+				list = m.attrs(arg)
+			}
 		default:
 			if _, ok := m.styleLit(arg); ok || isStyleCall(m, arg) {
 				list = m.attrs(arg)
@@ -642,6 +699,16 @@ func (m *attrMig) styleCopy(e ast.Expr) bool {
 // alone.
 func (m *attrMig) returnsStyle(t *ast.FuncType) bool {
 	return t.Results != nil && len(t.Results.List) == 1 && len(t.Results.List[0].Names) <= 1 && m.isStyle(unstar(t.Results.List[0].Type))
+}
+
+// returnsStyleFunc reports whether a function of the type t returns a
+// function returning a Style.
+func (m *attrMig) returnsStyleFunc(t *ast.FuncType) bool {
+	if t.Results == nil || len(t.Results.List) != 1 || len(t.Results.List[0].Names) > 1 {
+		return false
+	}
+	ft, ok := t.Results.List[0].Type.(*ast.FuncType)
+	return ok && m.returnsStyle(ft)
 }
 
 // isStyleFunc reports whether e is a function literal returning a Style.
@@ -692,7 +759,8 @@ func (m *attrMig) assign(a *ast.AssignStmt) (string, bool) {
 		return "", false
 	}
 	// st.A, st.B, o.C = a, b, c: fields of variables of styles, each
-	// variable a bundle over itself.
+	// variable a bundle over itself; and sp.Style.A = a, the field of a
+	// style in a field Style, as a Span's.
 	var names []string
 	attrs := map[string][]string{}
 	for i, l := range a.Lhs {
@@ -700,8 +768,21 @@ func (m *attrMig) assign(a *ast.AssignStmt) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		id, ok := sel.X.(*ast.Ident)
-		if !ok || !m.vars[id.Name] {
+		var name string
+		switch x := sel.X.(type) {
+		case *ast.Ident:
+			if !m.vars[x.Name] {
+				return "", false
+			}
+			name = x.Name
+		case *ast.SelectorExpr:
+			// Not a state, nor a field of the package's own type of a
+			// field Style, as a rich text's paragraph's: theirs.
+			if x.Sel.Name != "Style" || styleFields[sel.Sel.Name] == "state" || m.otherStyles()[sel.Sel.Name] {
+				return "", false
+			}
+			name = m.render(x)
+		default:
 			return "", false
 		}
 		if _, ok := styleFields[sel.Sel.Name]; !ok {
@@ -711,10 +792,10 @@ func (m *attrMig) assign(a *ast.AssignStmt) (string, bool) {
 		if f == nil {
 			return "", false
 		}
-		if _, ok := attrs[id.Name]; !ok {
-			names = append(names, id.Name)
+		if _, ok := attrs[name]; !ok {
+			names = append(names, name)
 		}
-		attrs[id.Name] = append(attrs[id.Name], f...)
+		attrs[name] = append(attrs[name], f...)
 	}
 	var vals []string
 	for _, n := range names {
@@ -817,6 +898,22 @@ var styleFields = map[string]string{
 	"Enter": "state", "Exit": "state", "Transition": "ui",
 	"yieldGrow": "internal", "natural": "internal",
 }
+
+// readable are the fields whose reads become s.Resolve(st)'s methods, of
+// their attributes' names: the fields of one value.
+var readable = func() map[string]bool {
+	r := map[string]bool{}
+	for f, k := range styleFields {
+		switch k {
+		case "len", "num", "bool", "color", "string", "plain":
+			r[f] = true
+		}
+	}
+	r["Padding"], r["Margin"] = true, true
+	delete(r, "WavyUnderline")
+	delete(r, "DottedUnderline")
+	return r
+}()
 
 // attrNames are the attributes of fields named otherwise.
 var attrNames = map[string]string{"Start": "InsetStart", "End": "InsetEnd", "Borders": "BorderWidth", "Corners": "Radius"}
@@ -1424,4 +1521,173 @@ func (m *attrMig) args(c *ast.CallExpr) string {
 	}
 	b.WriteString(m.text(pos, c.End()))
 	return b.String()
+}
+
+// shadowing returns the new names of the local variables named as the
+// file names package style whose scopes hold what the rewrite changed,
+// by the offsets of their identifiers: nil for none.
+func (m *attrMig) shadowing(filename string) map[int]string {
+	f, err := parser.ParseFile(token.NewFileSet(), filename, m.src, 0)
+	if err != nil {
+		return nil
+	}
+	off := func(p token.Pos) int { return int(p) - int(f.FileStart) }
+	// The scope each variable named so is declared in: from its
+	// declaration to the end of the block, the statement or the function
+	// it is in.
+	type extent struct{ from, to int }
+	scopes := map[*ast.Object]extent{}
+	fields := map[*ast.Ident]bool{}
+	var stack []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		switch x := n.(type) {
+		case *ast.StructType:
+			for _, fd := range x.Fields.List {
+				for _, id := range fd.Names {
+					fields[id] = true
+				}
+			}
+		case *ast.Ident:
+			if x.Name == m.s && x.Obj != nil && x.Obj.Kind != ast.Pkg && !fields[x] {
+				if _, ok := scopes[x.Obj]; !ok {
+					end := f.End()
+					for i := len(stack) - 1; i >= 0; i-- {
+						switch s := stack[i].(type) {
+						case *ast.FuncType:
+							// A parameter: the function's body, or the
+							// type alone of a function's type.
+							end = s.End()
+							if i > 0 {
+								switch fn := stack[i-1].(type) {
+								case *ast.FuncDecl:
+									if fn.Body != nil {
+										end = fn.Body.End()
+									}
+								case *ast.FuncLit:
+									end = fn.Body.End()
+								}
+							}
+						case *ast.BlockStmt, *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt,
+							*ast.TypeSwitchStmt, *ast.CaseClause, *ast.CommClause, *ast.SelectStmt:
+							end = s.End()
+						default:
+							continue
+						}
+						break
+					}
+					scopes[x.Obj] = extent{off(x.Pos()), off(end)}
+				}
+			}
+		}
+		stack = append(stack, n)
+		return true
+	})
+	var renames map[int]string
+	taken := map[string]bool{}
+	for obj, e := range scopes {
+		hit := false
+		for _, site := range m.sites {
+			if site >= e.from && site < e.to {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		name := m.s + "v"
+		for i := 1; declares(m.f, name) || taken[name]; i++ {
+			name = fmt.Sprintf("%sv%d", m.s, i)
+		}
+		taken[name] = true
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Obj == obj {
+				if renames == nil {
+					renames = map[int]string{}
+				}
+				renames[off(id.Pos())] = name
+			}
+			return true
+		})
+	}
+	return renames
+}
+
+// read returns the read of a field of a style, st.Width or sp.Style.Width,
+// as what Resolve returns: s.Resolve(st).Width(). Package ui reads its
+// resolved style's fields.
+func (m *attrMig) read(x *ast.SelectorExpr) (string, bool) {
+	if m.inUI || !readable[x.Sel.Name] {
+		return "", false
+	}
+	switch v := x.X.(type) {
+	case *ast.Ident:
+		if !m.vars[v.Name] {
+			return "", false
+		}
+	case *ast.SelectorExpr:
+		if v.Sel.Name != "Style" || m.otherStyles()[x.Sel.Name] {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	name := x.Sel.Name
+	if n, ok := attrNames[name]; ok {
+		name = n
+	}
+	return m.s + ".Resolve(" + m.render(x.X) + ")." + name + "()", true
+}
+
+// otherStyles returns the fields of the types of the fields named Style
+// that the file's package declares of a type of its own, as a rich
+// text's paragraph's Style ParagraphStyle: x.Style.Align may be one of
+// those, not a style's. It reads the package's files beside the file.
+func (m *attrMig) otherStyles() map[string]bool {
+	if m.others != nil {
+		return m.others
+	}
+	m.others = map[string]bool{}
+	dir := filepath.Dir(m.filename)
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	types := map[string]*ast.StructType{}
+	var styleTypes []string
+	fs := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fs, name, nil, parser.SkipObjectResolution)
+		if err != nil || f.Name.Name != m.f.Name.Name {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.TypeSpec:
+				if st, ok := x.Type.(*ast.StructType); ok {
+					types[x.Name.Name] = st
+				}
+			case *ast.Field:
+				if id, ok := x.Type.(*ast.Ident); ok && id.Name != "Style" {
+					for _, n := range x.Names {
+						if n.Name == "Style" {
+							styleTypes = append(styleTypes, id.Name)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	for _, t := range styleTypes {
+		if st := types[t]; st != nil {
+			for _, fd := range st.Fields.List {
+				for _, n := range fd.Names {
+					m.others[n.Name] = true
+				}
+			}
+		}
+	}
+	return m.others
 }

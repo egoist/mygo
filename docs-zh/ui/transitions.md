@@ -131,9 +131,9 @@ var popupStyle = s.Of(
 - `Element.ChildExit(v)` 让离开元素的子元素前往 `v`，而不是它们自己的 `Exit`，用于只有在离开时才知道去向的情况：
 
 ```go
-ui.Box().ChildExit(func() s.Attr {
+ui.Box().ChildExit(s.Dynamic(func() s.Attr {
 	return s.Of(s.Opacity(0), s.X(-40*dir.Get()))
-}).Children(step)
+})).Children(step)
 ```
 
 `For` 中某一行离开期间，若它的键又回来了，它会从当前显示的位置返回，再移到自己的位置。

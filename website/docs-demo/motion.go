@@ -78,10 +78,10 @@ func init() {
 		}
 		flip := func() { flipped.Set(!flipped.Peek()) }
 		ui.Box().Style(flipStage).Children(func() {
-			ui.Column().Label("Front").Role(ui.RoleButton).Style(turn(flipFront, 0)).OnClick(flip).Children(func() {
+			ui.Column().Label("Front").Role(ui.RoleButton).Style(s.Dynamic(turn(flipFront, 0))).OnClick(flip).Children(func() {
 				ui.Text("Front")
 			})
-			ui.Column().Label("Back").Role(ui.RoleButton).Style(turn(flipBack, 180)).OnClick(flip).Children(func() {
+			ui.Column().Label("Back").Role(ui.RoleButton).Style(s.Dynamic(turn(flipBack, 180))).OnClick(flip).Children(func() {
 				ui.Text("Back")
 			})
 		})

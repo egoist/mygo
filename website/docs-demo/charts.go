@@ -189,9 +189,9 @@ func chartStacked(d *chartData) {
 		return chart.Stack([][]float64{d.search.Get(), d.direct.Get()}, chart.StackStandard)
 	}, nil)
 	ui.Row().Style(legend).Children(func() {
-		for s, name := range names {
+		for sv1, name := range names {
 			ui.Row().Style(row, s.Gap(6)).Children(func() {
-				ui.Box().Style(swatch, s.Background(colors[s]))
+				ui.Box().Style(swatch, s.Background(colors[sv1]))
 				ui.Text(name).Style(small)
 			})
 		}
@@ -210,14 +210,14 @@ func chartStacked(d *chartData) {
 		ticks := y.Ticks(4)
 		chart.Plot(chart.Axes{Left: ticks, Bottom: x.Ticks(), Label: chartLabel(), Gap: 6}, func(area ui.Element) {
 			chartGrid(area, ticks)
-			for s := range names {
+			for sv := range names {
 				for i := range chartMonths {
 					ui.Box().Style(s.Dynamic(func() s.Attr {
-						seg := stacked.Get()[s][i]
-						return s.Of(chart.RectStyle(x.Band(i), y.Span(seg.Lo, seg.Hi)), s.Background(colors[s]), ui.Animate(barMove))
+						seg := stacked.Get()[sv][i]
+						return s.Of(chart.RectStyle(x.Band(i), y.Span(seg.Lo, seg.Hi)), s.Background(colors[sv]), ui.Animate(barMove))
 					})).Tooltip(func() string {
-						seg := stacked.Get()[s][i]
-						return fmt.Sprintf("%s, %s: %.0f", chartMonths[i], names[s], seg.Hi-seg.Lo)
+						seg := stacked.Get()[sv][i]
+						return fmt.Sprintf("%s, %s: %.0f", chartMonths[i], names[sv], seg.Hi-seg.Lo)
 					})
 				}
 			}

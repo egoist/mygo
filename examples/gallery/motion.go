@@ -236,11 +236,11 @@ func (g *gallery) motion() {
 				flip := func() { flipped.Set(!flipped.Peek()) }
 				ui.Box().Style(flipStage).Children(func() {
 					ui.Box().Style(flipCard).Children(func() {
-						ui.Column().Style(turn(flipFront, 0)).OnClick(flip).Children(func() {
+						ui.Column().Style(s.Dynamic(turn(flipFront, 0))).OnClick(flip).Children(func() {
 							ui.Text("Front").Style(s.FontWeight(s.Bold))
 							ui.Text("Click to turn over").Style(small)
 						})
-						ui.Column().Style(turn(flipBack, 180)).OnClick(flip).Children(func() {
+						ui.Column().Style(s.Dynamic(turn(flipBack, 180))).OnClick(flip).Children(func() {
 							ui.Text("Back").Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.AccentText))
 						})
 					})

@@ -319,15 +319,15 @@ func (p *piano) labels() map[int]string {
 	return m
 }
 
-// label paints s at (x, y) in size DIPs, shaped once per size.
-func (p *piano) label(pt *ui.Painter, s string, x, y, size float32, c s.Color) {
+// label paints str at (x, y) in size DIPs, shaped once per size.
+func (p *piano) label(pt *ui.Painter, str string, x, y, size float32, c s.Color) {
 	if p.shapedScale != p.scale || p.shaped == nil {
 		p.shaped, p.shapedScale = map[string]*text.Layout{}, p.scale
 	}
-	k := fmt.Sprint(s, "/", size)
+	k := fmt.Sprint(str, "/", size)
 	l := p.shaped[k]
 	if l == nil {
-		l = ui.ShapeText(s, s.FontSize(size), 0)
+		l = ui.ShapeText(str, s.FontSize(size), 0)
 		p.shaped[k] = l
 	}
 	pt.Text(l, x, y, c)

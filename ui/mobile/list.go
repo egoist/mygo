@@ -27,7 +27,7 @@ func ListRow(o RowOptions) ui.Element {
 		label += ", " + o.Subtitle // screen readers read the row as one
 	}
 	row := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Width(style.Fill), style.MinHeight(minH),
-		style.Padding(10, 16), style.Gap(12), style.Pressed(pressStyle())).Role(ui.RoleButton).Label(label)
+		style.Padding(10, 16), style.Gap(12), pressStyle()).Role(ui.RoleButton).Label(label)
 	row.Children(func() {
 		if o.Leading != nil {
 			o.Leading()

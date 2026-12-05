@@ -277,12 +277,12 @@ func (a *app) videoView() {
 	ui.Box().Style(s.Height(120), s.Width(s.Fill), s.NoShrink(true), s.Background(s.RGB(0, 0, 0))).Children(func() {
 		ui.WebView(p).Style(fill)
 		ui.Text(func() string {
-			s := a.videoNow.Get()
+			sv := a.videoNow.Get()
 			label := "Pause"
-			if !s.Playing {
+			if !sv.Playing {
 				label = "Play"
 			}
-			return fmt.Sprintf("%s %v / %v", label, s.PositionMode.Truncate(time.Second), s.Duration.Truncate(time.Second))
+			return fmt.Sprintf("%s %v / %v", label, sv.Position.Truncate(time.Second), sv.Duration.Truncate(time.Second))
 		}).Style(s.Position(s.Absolute), s.Left(8), s.Bottom(8), s.Padding(4, 8), s.Radius(6),
 			s.Background(s.RGBA(0, 0, 0, 0.6)), s.TextColor(white), s.FontSize(13)).OnClick(func() {
 			if a.videoNow.Peek().Playing {

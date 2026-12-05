@@ -127,7 +127,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 				if w, h := imageSize(s); w > 0 && h > 0 {
 					// Narrowed to the view, it keeps its shape: its height
 					// follows its width, as CSS's height: auto.
-					is.Height, is.AspectRatio = style.Auto, w/h
+					is = style.Of(is, style.Height(style.Auto), style.AspectRatio(w/h))
 				}
 				img.Style(is).Label(ref.alt)
 				if ref.title != "" {

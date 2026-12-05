@@ -30,7 +30,7 @@ func spanColors(t *testing.T, st *viewState, i int) map[string]Color {
 	t.Helper()
 	out := map[string]Color{}
 	for _, sp := range rvRow(t, st, i).para.spans {
-		out[sp.Text] = sp.Style.TextColor
+		out[sp.Text] = style.Resolve(sp.Style).TextColor()
 	}
 	return out
 }

@@ -188,9 +188,9 @@ The layout of what leaves:
   rather than to their own `Exit`, for a way out only known as they go:
 
 ```go
-ui.Box().ChildExit(func() s.Attr {
+ui.Box().ChildExit(s.Dynamic(func() s.Attr {
 	return s.Of(s.Opacity(0), s.X(-40*dir.Get()))
-}).Children(step)
+})).Children(step)
 ```
 
 A row of a `For` whose key comes back while it leaves comes back from

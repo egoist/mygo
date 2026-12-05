@@ -204,12 +204,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 				panel := ui.Column().Style(style.Dynamic(func() style.Attr {
 					s := st
 					area := safe.Get()
-					s.Padding = style.Pad(area.Top, 0, area.Bottom, 0)
+					s = style.Of(s, style.Padding(area.Top, 0, area.Bottom, 0))
 					x := d.at.Get()
 					if !in.Get() {
 						x = sign * width
 					}
-					s.Pose, s.Transition = style.Transform{X: x, Scale: 1}, d.transition()
+					s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(d.transition()))
 					return s
 				})).Role(ui.RoleDialog).OnClick(func() {})
 				d.on(panel)

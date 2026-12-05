@@ -153,9 +153,9 @@ func (st *viewState) highlight(cs *codeState, i int) {
 				if end > start {
 					sp := ui.Span{Text: line[start:end], Style: style.TextColor(cc.color(t.Kind))}
 					if s := cc.Tokens[t.Kind]; s.Bold {
-						sp.Style.FontWeight = style.Semibold
+						sp.Style = style.Of(sp.Style, style.FontWeight(style.Semibold))
 					} else if s.Italic {
-						sp.Style.Italic = true
+						sp.Style = style.Of(sp.Style, style.Italic(true))
 					}
 					spans = append(spans, sp)
 				}

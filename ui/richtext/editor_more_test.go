@@ -129,8 +129,8 @@ func TestRichTextArrowsThroughTwoPlaces(t *testing.T) {
 	))
 	tt, _ := editorTester(t, doc, 300, 400, EditorOptions{Spans: func(_ int, _ ParagraphStyle, spans []ui.Span) []ui.Span {
 		for i := range spans {
-			if spans[i].Style.Background.IsSet() {
-				spans[i].Style.Padding = style.Pad(0, 4)
+			if style.Resolve(spans[i].Style).Background().IsSet() {
+				spans[i].Style = style.Of(spans[i].Style, style.Padding(0, 4))
 			}
 		}
 		return spans

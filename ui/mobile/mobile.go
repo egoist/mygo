@@ -112,7 +112,7 @@ func (d *drag) on(el ui.Element) ui.Element {
 
 // transition is the element's: none while it follows the finger, which it
 // does at once, and a spring to where it rests.
-func (d *drag) transition() ui.TransitionValue {
+func (d *drag) transition() *ui.Transition {
 	if d.dragging.Get() {
 		return nil
 	}
@@ -228,12 +228,12 @@ func abs(v float32) float32 {
 }
 
 // pressStyle is the look of a press: Cupertino's highlight. Material's is
-// its ink (Ink).
+// its ink (Ink), and no attribute.
 func pressStyle() style.Attr {
 	if Current() == Material {
-		return nil
+		return style.Attr{}
 	}
-	return style.Background(style.Palette.SurfacePressed)
+	return style.Pressed(style.Background(style.Palette.SurfacePressed))
 }
 
 // press gives a row or a button the look of a press of the current look.

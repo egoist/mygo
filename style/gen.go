@@ -397,6 +397,15 @@ import (
 		fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: put%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
 		fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Unit: sa.U%s, Off: sa.Off%s, Eval: eval%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
 	}
+	// What Resolve reads: the value of each property of one field.
+	for _, p := range props {
+		k := kinds[p.kind]
+		get := fmt.Sprintf("*(*%s)(r.at(sa.Off%s))", k.typ, p.unit)
+		if p.kind == "int16" {
+			get = fmt.Sprintf("int(*(*int16)(r.at(sa.Off%s)))", p.unit)
+		}
+		fmt.Fprintf(&b, "// %s returns the value the attributes give %s, zero for none.\nfunc (r Resolved) %s() %s { return %s }\n\n", p.fn, p.fn, p.fn, k.typ, get)
+	}
 	src, err := format.Source(b.Bytes())
 	if err != nil {
 		os.WriteFile("attrs_gen.go", b.Bytes(), 0o644)

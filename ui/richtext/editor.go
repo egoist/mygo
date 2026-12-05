@@ -204,12 +204,15 @@ type editor struct {
 	stats struct{ laid, painted int }
 }
 
+// editorBorder is the width of an Editor's border.
+const editorBorder = 1
+
 // editorStyle is the look of an Editor, and baseEditorStyle that of an
 // EditorBase.
 var (
 	baseEditorStyle = style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(0), style.Cursor(style.CursorText), style.MinHeight(40))
 	editorStyle     = style.Of(baseEditorStyle,
-		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6), style.MinHeight(120),
+		style.Background(style.Palette.Surface), style.BorderWidth(editorBorder), style.BorderColor(style.Palette.Border), style.Radius(6), style.MinHeight(120),
 		style.Focused(style.BorderColor(style.Palette.Accent)))
 	rowStyle = style.Of(style.Direction(style.Vertical), style.Align(style.Stretch), style.Padding(0))
 )
@@ -280,8 +283,8 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if styled {
 		st = editorStyle
 		th := &ed.look.Theme
-		st.Padding = style.Pad(th.Padding[1], th.Padding[0])
-		ed.padY = 2*th.Padding[1] + 2*st.BorderWidth
+		st = style.Of(st, style.Padding(th.Padding[1], th.Padding[0]))
+		ed.padY = 2*th.Padding[1] + 2*editorBorder
 	}
 	el.BaseStyle(st)
 	label := ed.opts.Label

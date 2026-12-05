@@ -132,7 +132,7 @@ func tableBlock(b *editor.Buffer, first, last int) editor.Block {
 							for _, cell := range row {
 								st := tableCell
 								if i == 0 {
-									st.FontWeight = s.Bold
+									st = s.Of(st, s.FontWeight(s.Bold))
 								}
 								ui.Text(cell).Style(st)
 							}

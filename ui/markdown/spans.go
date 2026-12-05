@@ -247,49 +247,49 @@ func entityAt(source string, i int, text string) int {
 // (exact when it is those bytes), in style s, alpha opaque.
 func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, alpha float32) {
 	th := sb.th
-	st := style.Of(style.FontWeight(s.weight), style.Italic(s.italic), style.Strikethrough(s.strike), style.Underline(s.underline))
-	if s.size != 0 {
-		st = style.Of(st, style.FontSize(s.size))
-	}
-	if s.font != "" {
-		st = style.Of(st, style.Font(s.font))
-	}
+	weight, size, font := s.weight, s.size, s.font
+	var bg, color style.Color
 	if s.code {
-		st = style.Of(st, style.Font(th.CodeFont))
-		st = style.Of(st, style.FontSize(sb.size(s)*th.InlineCodeSize))
-		st = style.Of(st, style.Background(th.CodeBackground))
+		font = th.CodeFont
+		size = sb.size(s) * th.InlineCodeSize
+		bg = th.CodeBackground
 		if !s.inLink {
-			st = style.Of(st, style.TextColor(th.Code))
+			color = th.Code
 		}
 	}
-	if s.inLink && th.LinkWeight > st.FontWeight {
-		st = style.Of(st, style.FontWeight(th.LinkWeight))
+	if s.inLink && th.LinkWeight > weight {
+		weight = th.LinkWeight
 	}
 	if s.sub {
-		st = style.Of(st, style.FontSize(sb.size(s)*0.75))
+		size = sb.size(s) * 0.75
 		if s.code {
-			st.FontSize *= th.InlineCodeSize
+			size *= th.InlineCodeSize
 		}
 	}
 	if s.mark {
-		st = style.Of(st, style.Background(th.Mark))
+		bg = th.Mark
 	}
 	if s.color.IsSet() {
-		st = style.Of(st, style.TextColor(s.color))
+		color = s.color
 	}
-	if s.inLink && !st.TextColor.IsSet() {
-		st = style.Of(st, style.TextColor(th.Link))
+	if s.inLink && !color.IsSet() {
+		color = th.Link
 	}
 	if alpha < 1 {
-		if !st.TextColor.IsSet() {
-			st = style.Of(st, style.TextColor(th.Text))
+		if !color.IsSet() {
+			color = th.Text
 		}
-		st = style.Of(st, style.TextColor(st.TextColor.Alpha(alpha)))
-		if st.Background.IsSet() {
-			st = style.Of(st, style.Background(st.Background.Alpha(alpha)))
+		color = color.Alpha(alpha)
+		if bg.IsSet() {
+			bg = bg.Alpha(alpha)
 		}
 		sb.p.fading = true
 	}
+	// What the span leaves unset it takes from the paragraph.
+	st := style.Of(opt(weight != 0, style.FontWeight(weight)), opt(s.italic, style.Italic(true)),
+		opt(s.strike, style.Strikethrough(true)), opt(s.underline, style.Underline(true)),
+		opt(size != 0, style.FontSize(size)), opt(font != "", style.Font(font)),
+		opt(bg.IsSet(), style.Background(bg)), opt(color.IsSet(), style.TextColor(color)))
 	p := sb.p
 	link := 0
 	if sb.note != "" {
@@ -710,4 +710,12 @@ func (p *para) sourceAt(src string, r int, end bool) int {
 		off += w
 	}
 	return off
+}
+
+// opt returns a if ok, else no attribute.
+func opt(ok bool, a style.Attr) style.Attr {
+	if ok {
+		return a
+	}
+	return style.Attr{}
 }

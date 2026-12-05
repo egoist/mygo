@@ -2641,3 +2641,231 @@ var dottedUnderlineEval = sa.Op{Name: "DottedUnderline", Kind: sa.KindReactive, 
 	a, _, p := sa.Words(x)
 	putUnderline(d, sa.Read[bool](sa.Src(a), p), false)
 }}
+
+// Direction returns the value the attributes give Direction, zero for none.
+func (r Resolved) Direction() Axis { return *(*Axis)(r.at(sa.OffDirection)) }
+
+// Reverse returns the value the attributes give Reverse, zero for none.
+func (r Resolved) Reverse() bool { return *(*bool)(r.at(sa.OffReverse)) }
+
+// Width returns the value the attributes give Width, zero for none.
+func (r Resolved) Width() Length { return *(*Length)(r.at(sa.OffWidth)) }
+
+// Height returns the value the attributes give Height, zero for none.
+func (r Resolved) Height() Length { return *(*Length)(r.at(sa.OffHeight)) }
+
+// MinWidth returns the value the attributes give MinWidth, zero for none.
+func (r Resolved) MinWidth() Length { return *(*Length)(r.at(sa.OffMinWidth)) }
+
+// MinHeight returns the value the attributes give MinHeight, zero for none.
+func (r Resolved) MinHeight() Length { return *(*Length)(r.at(sa.OffMinHeight)) }
+
+// MaxWidth returns the value the attributes give MaxWidth, zero for none.
+func (r Resolved) MaxWidth() Length { return *(*Length)(r.at(sa.OffMaxWidth)) }
+
+// MaxHeight returns the value the attributes give MaxHeight, zero for none.
+func (r Resolved) MaxHeight() Length { return *(*Length)(r.at(sa.OffMaxHeight)) }
+
+// Gap returns the value the attributes give Gap, zero for none.
+func (r Resolved) Gap() float32 { return *(*float32)(r.at(sa.OffGap)) }
+
+// GapX returns the value the attributes give GapX, zero for none.
+func (r Resolved) GapX() float32 { return *(*float32)(r.at(sa.OffGapX)) }
+
+// GapY returns the value the attributes give GapY, zero for none.
+func (r Resolved) GapY() float32 { return *(*float32)(r.at(sa.OffGapY)) }
+
+// Wrap returns the value the attributes give Wrap, zero for none.
+func (r Resolved) Wrap() bool { return *(*bool)(r.at(sa.OffWrap)) }
+
+// WrapReverse returns the value the attributes give WrapReverse, zero for none.
+func (r Resolved) WrapReverse() bool { return *(*bool)(r.at(sa.OffWrapReverse)) }
+
+// Grow returns the value the attributes give Grow, zero for none.
+func (r Resolved) Grow() float32 { return *(*float32)(r.at(sa.OffGrow)) }
+
+// NoShrink returns the value the attributes give NoShrink, zero for none.
+func (r Resolved) NoShrink() bool { return *(*bool)(r.at(sa.OffNoShrink)) }
+
+// AspectRatio returns the value the attributes give AspectRatio, zero for none.
+func (r Resolved) AspectRatio() float32 { return *(*float32)(r.at(sa.OffAspectRatio)) }
+
+// Align returns the value the attributes give Align, zero for none.
+func (r Resolved) Align() Alignment { return *(*Alignment)(r.at(sa.OffAlign)) }
+
+// Justify returns the value the attributes give Justify, zero for none.
+func (r Resolved) Justify() Alignment { return *(*Alignment)(r.at(sa.OffJustify)) }
+
+// AlignSelf returns the value the attributes give AlignSelf, zero for none.
+func (r Resolved) AlignSelf() Alignment { return *(*Alignment)(r.at(sa.OffAlignSelf)) }
+
+// AlignContent returns the value the attributes give AlignContent, zero for none.
+func (r Resolved) AlignContent() Alignment { return *(*Alignment)(r.at(sa.OffAlignContent)) }
+
+// Columns returns the value the attributes give Columns, zero for none.
+func (r Resolved) Columns() TrackList { return *(*TrackList)(r.at(sa.OffColumns)) }
+
+// Rows returns the value the attributes give Rows, zero for none.
+func (r Resolved) Rows() TrackList { return *(*TrackList)(r.at(sa.OffRows)) }
+
+// JustifyItems returns the value the attributes give JustifyItems, zero for none.
+func (r Resolved) JustifyItems() Alignment { return *(*Alignment)(r.at(sa.OffJustifyItems)) }
+
+// JustifySelf returns the value the attributes give JustifySelf, zero for none.
+func (r Resolved) JustifySelf() Alignment { return *(*Alignment)(r.at(sa.OffJustifySelf)) }
+
+// ColumnStart returns the value the attributes give ColumnStart, zero for none.
+func (r Resolved) ColumnStart() int { return int(*(*int16)(r.at(sa.OffColumnStart))) }
+
+// RowStart returns the value the attributes give RowStart, zero for none.
+func (r Resolved) RowStart() int { return int(*(*int16)(r.at(sa.OffRowStart))) }
+
+// ColumnSpan returns the value the attributes give ColumnSpan, zero for none.
+func (r Resolved) ColumnSpan() int { return int(*(*int16)(r.at(sa.OffColumnSpan))) }
+
+// RowSpan returns the value the attributes give RowSpan, zero for none.
+func (r Resolved) RowSpan() int { return int(*(*int16)(r.at(sa.OffRowSpan))) }
+
+// Position returns the value the attributes give Position, zero for none.
+func (r Resolved) Position() PositionMode { return *(*PositionMode)(r.at(sa.OffPosition)) }
+
+// Top returns the value the attributes give Top, zero for none.
+func (r Resolved) Top() Length { return *(*Length)(r.at(sa.OffTop)) }
+
+// Right returns the value the attributes give Right, zero for none.
+func (r Resolved) Right() Length { return *(*Length)(r.at(sa.OffRight)) }
+
+// Bottom returns the value the attributes give Bottom, zero for none.
+func (r Resolved) Bottom() Length { return *(*Length)(r.at(sa.OffBottom)) }
+
+// Left returns the value the attributes give Left, zero for none.
+func (r Resolved) Left() Length { return *(*Length)(r.at(sa.OffLeft)) }
+
+// InsetStart returns the value the attributes give InsetStart, zero for none.
+func (r Resolved) InsetStart() Length { return *(*Length)(r.at(sa.OffStart)) }
+
+// InsetEnd returns the value the attributes give InsetEnd, zero for none.
+func (r Resolved) InsetEnd() Length { return *(*Length)(r.at(sa.OffEnd)) }
+
+// ZIndex returns the value the attributes give ZIndex, zero for none.
+func (r Resolved) ZIndex() int { return int(*(*int16)(r.at(sa.OffZIndex))) }
+
+// Overflow returns the value the attributes give Overflow, zero for none.
+func (r Resolved) Overflow() OverflowMode { return *(*OverflowMode)(r.at(sa.OffOverflow)) }
+
+// SnapAlign returns the value the attributes give SnapAlign, zero for none.
+func (r Resolved) SnapAlign() Alignment { return *(*Alignment)(r.at(sa.OffSnapAlign)) }
+
+// SnapAlignX returns the value the attributes give SnapAlignX, zero for none.
+func (r Resolved) SnapAlignX() Alignment { return *(*Alignment)(r.at(sa.OffSnapAlignX)) }
+
+// SnapAlignY returns the value the attributes give SnapAlignY, zero for none.
+func (r Resolved) SnapAlignY() Alignment { return *(*Alignment)(r.at(sa.OffSnapAlignY)) }
+
+// Invisible returns the value the attributes give Invisible, zero for none.
+func (r Resolved) Invisible() bool { return *(*bool)(r.at(sa.OffInvisible)) }
+
+// Background returns the value the attributes give Background, zero for none.
+func (r Resolved) Background() Color { return *(*Color)(r.at(sa.OffBackground)) }
+
+// BorderStyle returns the value the attributes give BorderStyle, zero for none.
+func (r Resolved) BorderStyle() LineStyle { return *(*LineStyle)(r.at(sa.OffBorderStyle)) }
+
+// BorderColor returns the value the attributes give BorderColor, zero for none.
+func (r Resolved) BorderColor() Color { return *(*Color)(r.at(sa.OffBorderColor)) }
+
+// ClipInset returns the value the attributes give ClipInset, zero for none.
+func (r Resolved) ClipInset() Inset { return *(*Inset)(r.at(sa.OffClipInset)) }
+
+// BackfaceHidden returns the value the attributes give BackfaceHidden, zero for none.
+func (r Resolved) BackfaceHidden() bool { return *(*bool)(r.at(sa.OffBackfaceHidden)) }
+
+// Collapse returns the value the attributes give Collapse, zero for none.
+func (r Resolved) Collapse() bool { return *(*bool)(r.at(sa.OffCollapse)) }
+
+// Cursor returns the value the attributes give Cursor, zero for none.
+func (r Resolved) Cursor() CursorShape { return *(*CursorShape)(r.at(sa.OffCursor)) }
+
+// Blur returns the value the attributes give Blur, zero for none.
+func (r Resolved) Blur() float32 { return *(*float32)(r.at(sa.OffBlur)) }
+
+// Font returns the value the attributes give Font, zero for none.
+func (r Resolved) Font() string { return *(*string)(r.at(sa.OffFont)) }
+
+// FontSize returns the value the attributes give FontSize, zero for none.
+func (r Resolved) FontSize() float32 { return *(*float32)(r.at(sa.OffFontSize)) }
+
+// FontWeight returns the value the attributes give FontWeight, zero for none.
+func (r Resolved) FontWeight() Weight { return *(*Weight)(r.at(sa.OffFontWeight)) }
+
+// Italic returns the value the attributes give Italic, zero for none.
+func (r Resolved) Italic() bool { return *(*bool)(r.at(sa.OffItalic)) }
+
+// TextAlign returns the value the attributes give TextAlign, zero for none.
+func (r Resolved) TextAlign() Alignment { return *(*Alignment)(r.at(sa.OffTextAlign)) }
+
+// TextColor returns the value the attributes give TextColor, zero for none.
+func (r Resolved) TextColor() Color { return *(*Color)(r.at(sa.OffTextColor)) }
+
+// LineHeight returns the value the attributes give LineHeight, zero for none.
+func (r Resolved) LineHeight() float32 { return *(*float32)(r.at(sa.OffLineHeight)) }
+
+// LetterSpacing returns the value the attributes give LetterSpacing, zero for none.
+func (r Resolved) LetterSpacing() float32 { return *(*float32)(r.at(sa.OffLetterSpacing)) }
+
+// MaxLines returns the value the attributes give MaxLines, zero for none.
+func (r Resolved) MaxLines() int { return *(*int)(r.at(sa.OffMaxLines)) }
+
+// NoWrap returns the value the attributes give NoWrap, zero for none.
+func (r Resolved) NoWrap() bool { return *(*bool)(r.at(sa.OffNoWrap)) }
+
+// Underline returns the value the attributes give Underline, zero for none.
+func (r Resolved) Underline() bool { return *(*bool)(r.at(sa.OffUnderline)) }
+
+// Strikethrough returns the value the attributes give Strikethrough, zero for none.
+func (r Resolved) Strikethrough() bool { return *(*bool)(r.at(sa.OffStrikethrough)) }
+
+// FixedLineHeight returns the value the attributes give FixedLineHeight, zero for none.
+func (r Resolved) FixedLineHeight() float32 { return *(*float32)(r.at(sa.OffFixedLineHeight)) }
+
+// DecorationColor returns the value the attributes give DecorationColor, zero for none.
+func (r Resolved) DecorationColor() Color { return *(*Color)(r.at(sa.OffDecorationColor)) }
+
+// DecorationThickness returns the value the attributes give DecorationThickness, zero for none.
+func (r Resolved) DecorationThickness() float32 { return *(*float32)(r.at(sa.OffDecorationThickness)) }
+
+// UnderlineOffset returns the value the attributes give UnderlineOffset, zero for none.
+func (r Resolved) UnderlineOffset() float32 { return *(*float32)(r.at(sa.OffUnderlineOffset)) }
+
+// BaselineShift returns the value the attributes give BaselineShift, zero for none.
+func (r Resolved) BaselineShift() float32 { return *(*float32)(r.at(sa.OffBaselineShift)) }
+
+// TextBackground returns the value the attributes give TextBackground, zero for none.
+func (r Resolved) TextBackground() Color { return *(*Color)(r.at(sa.OffTextBackground)) }
+
+// FontFeatures returns the value the attributes give FontFeatures, zero for none.
+func (r Resolved) FontFeatures() string { return *(*string)(r.at(sa.OffFontFeatures)) }
+
+// TabSize returns the value the attributes give TabSize, zero for none.
+func (r Resolved) TabSize() float32 { return *(*float32)(r.at(sa.OffTabSize)) }
+
+// Balance returns the value the attributes give Balance, zero for none.
+func (r Resolved) Balance() bool { return *(*bool)(r.at(sa.OffBalance)) }
+
+// Pretty returns the value the attributes give Pretty, zero for none.
+func (r Resolved) Pretty() bool { return *(*bool)(r.at(sa.OffPretty)) }
+
+// Ellipsis returns the value the attributes give Ellipsis, zero for none.
+func (r Resolved) Ellipsis() string { return *(*string)(r.at(sa.OffEllipsis)) }
+
+// SelectionColor returns the value the attributes give SelectionColor, zero for none.
+func (r Resolved) SelectionColor() Color { return *(*Color)(r.at(sa.OffSelectionColor)) }
+
+// CaretColor returns the value the attributes give CaretColor, zero for none.
+func (r Resolved) CaretColor() Color { return *(*Color)(r.at(sa.OffCaretColor)) }
+
+// PlaceholderColor returns the value the attributes give PlaceholderColor, zero for none.
+func (r Resolved) PlaceholderColor() Color { return *(*Color)(r.at(sa.OffPlaceholderColor)) }
+
+// CaretWidth returns the value the attributes give CaretWidth, zero for none.
+func (r Resolved) CaretWidth() float32 { return *(*float32)(r.at(sa.OffCaretWidth)) }

@@ -373,13 +373,13 @@ func TestThemeLinkSpans(t *testing.T) {
 	if link == nil || linkCode == nil || code == nil {
 		t.Fatalf("link or code span missing in %+v", spans)
 	}
-	if link.Style.FontWeight != th.LinkWeight || link.Link != "https://example.com" || link.Style.TextColor != th.Link {
+	if style.Resolve(link.Style).FontWeight() != th.LinkWeight || link.Link != "https://example.com" || style.Resolve(link.Style).TextColor() != th.Link {
 		t.Errorf("link text shows %+v", *link)
 	}
-	if linkCode.Style.Font != th.CodeFont || linkCode.Style.Background != th.CodeBackground || linkCode.Style.FontWeight != th.LinkWeight {
+	if style.Resolve(linkCode.Style).Font() != th.CodeFont || style.Resolve(linkCode.Style).Background() != th.CodeBackground || style.Resolve(linkCode.Style).FontWeight() != th.LinkWeight {
 		t.Errorf("code in a link shows %+v, want the code face and wash at %d", linkCode.Style, th.LinkWeight)
 	}
-	if code.Style.Font != th.CodeFont || code.Style.Background != th.CodeBackground || code.Style.FontWeight == th.LinkWeight || code.Link != "" {
+	if style.Resolve(code.Style).Font() != th.CodeFont || style.Resolve(code.Style).Background() != th.CodeBackground || style.Resolve(code.Style).FontWeight() == th.LinkWeight || code.Link != "" {
 		t.Errorf("code outside a link shows %+v, want the code face and wash at its own weight", code.Style)
 	}
 }
@@ -400,10 +400,10 @@ func TestInlineCodeFollowsSurroundingSize(t *testing.T) {
 			continue
 		}
 		found++
-		if sp.Style.FontSize != want || sp.Style.Font != th.CodeFont || sp.Style.Background != th.CodeBackground {
+		if style.Resolve(sp.Style).FontSize() != want || style.Resolve(sp.Style).Font() != th.CodeFont || style.Resolve(sp.Style).Background() != th.CodeBackground {
 			t.Errorf("%q: %+v, want size %v", sp.Text, sp.Style, want)
 		}
-		if sp.Text == "安全设备统计.xlsx" && sp.Style.FontWeight != th.StrongWeight {
+		if sp.Text == "安全设备统计.xlsx" && style.Resolve(sp.Style).FontWeight() != th.StrongWeight {
 			t.Error("bold code lost weight")
 		}
 	}
@@ -781,12 +781,12 @@ func TestLinkColor(t *testing.T) {
 	for _, sp := range spans {
 		switch sp.Text {
 		case "claim":
-			if sp.Style.TextColor != gray {
-				t.Errorf("the citation is %v", sp.Style.TextColor)
+			if style.Resolve(sp.Style).TextColor() != gray {
+				t.Errorf("the citation is %v", style.Resolve(sp.Style).TextColor())
 			}
 		case "a link":
-			if sp.Style.TextColor != style.Palette.Accent {
-				t.Errorf("the link is %v", sp.Style.TextColor)
+			if style.Resolve(sp.Style).TextColor() != style.Palette.Accent {
+				t.Errorf("the link is %v", style.Resolve(sp.Style).TextColor())
 			}
 		}
 	}

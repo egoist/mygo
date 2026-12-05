@@ -194,11 +194,11 @@ func (a *app) toolbar(doc *richtext.Document) {
 	f := ui.NewMemoFunc(doc.Formatting, func(x, y richtext.Formatting) bool { return x == y })
 	button := func(label, tip string, on func(f richtext.Formatting) bool, run func(), look s.Attr) ui.Element {
 		return ui.Button(label).Tooltip(tip).OnClick(run).Style(s.Dynamic(func() s.Attr {
-			s := s.Of(tool, look)
+			sv := s.Of(tool, look)
 			if on(f.Get()) {
-				s = s.Of(s, toolOn)
+				sv = s.Of(sv, toolOn)
 			}
-			return s
+			return sv
 		}))
 	}
 	ui.Row().Style(s.Gap(4)).Children(func() {

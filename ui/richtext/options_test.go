@@ -34,7 +34,7 @@ func TestRichTextSpans(t *testing.T) {
 			h := len(sp.Text) / 2
 			red := sp
 			red.Text = sp.Text[h:]
-			red.Style.TextColor, red.Style.LetterSpacing = style.RGB(220, 0, 0), 2
+			red.Style = style.Of(red.Style, style.TextColor(style.RGB(220, 0, 0)), style.LetterSpacing(2))
 			sp.Text = sp.Text[:h]
 			out = append(out, sp, red)
 		}

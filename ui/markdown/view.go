@@ -1340,7 +1340,7 @@ func (st *viewState) checkBox(item *blockRow) {
 			if checked() {
 				s = style.Of(s, style.Background(th.Checkbox))
 			} else {
-				s.BorderWidth, s.BorderColor = 1.5, th.Muted
+				s = style.Of(s, style.BorderWidth(1.5), style.BorderColor(th.Muted))
 			}
 			return s
 		})).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)

@@ -503,21 +503,21 @@ func (lk *look) runLookOf(a Attributes, st ParagraphStyle) (runLook, text.Span) 
 		r.color = lk.heading(st.Heading).Color
 	}
 	if a.Tag != "" && lk.tags != nil {
-		s := lk.tags(a.Tag)
-		if s.TextColor.IsSet() {
-			r.color = s.TextColor
+		s := style.Resolve(lk.tags(a.Tag))
+		if c := s.TextColor(); c.IsSet() {
+			r.color = c
 		}
-		if s.Background.IsSet() {
-			r.bg = s.Background
+		if c := s.Background(); c.IsSet() {
+			r.bg = c
 		}
-		if s.FontWeight != 0 {
-			sp.Weight = int(s.FontWeight)
+		if w := s.FontWeight(); w != 0 {
+			sp.Weight = int(w)
 		}
-		sp.Italic = sp.Italic || s.Italic
-		r.under = r.under || s.Underline
-		r.strike = r.strike || s.Strikethrough
-		if s.Radius > 0 {
-			r.radius = s.Radius
+		sp.Italic = sp.Italic || s.Italic()
+		r.under = r.under || s.Underline()
+		r.strike = r.strike || s.Strikethrough()
+		if rad := s.Radius(); rad > 0 {
+			r.radius = rad
 		}
 	}
 	if at := a.Attachment; at != nil {
@@ -700,7 +700,7 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 			style.Italic(sp.Italic), style.LetterSpacing(sp.LetterSpacing), style.TextColor(rl.color), style.Background(rl.bg),
 			style.Underline(rl.under), style.Strikethrough(rl.strike))}
 		if sp.PaddingX > 0 || sp.PaddingStart > 0 {
-			in[k].Style.Padding = style.Pad(0, sp.PaddingX, 0, sp.PaddingX+sp.PaddingStart)
+			in[k].Style = style.Of(in[k].Style, style.Padding(0, sp.PaddingX, 0, sp.PaddingX+sp.PaddingStart))
 		}
 		at, r0 = e, runs[k].end
 	}
@@ -726,17 +726,17 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 			}
 			seg := min(end, runs[k].end)
 			sp, rl := spans[k], runs[k]
-			os := &o.Style
-			sp.Family, sp.Size, sp.Weight, sp.Italic = os.Font, os.FontSize, int(os.FontWeight), os.Italic
-			sp.LetterSpacing, sp.SpacingSet = os.LetterSpacing, os.LetterSpacing != 0
+			os := style.Resolve(o.Style)
+			sp.Family, sp.Size, sp.Weight, sp.Italic = os.Font(), os.FontSize(), int(os.FontWeight()), os.Italic()
+			sp.LetterSpacing, sp.SpacingSet = os.LetterSpacing(), os.LetterSpacing() != 0
 			// Room left and right of the run take room in its lines, the
 			// larger at its start, as in a RichText's runs.
 			sp.PaddingX, sp.PaddingStart = 0, 0
-			if os.Padding.IsSet() {
-				l, r := max(os.Padding.Left, 0), max(os.Padding.Right, 0)
+			if pad := os.Padding(); pad.IsSet() {
+				l, r := max(pad.Left, 0), max(pad.Right, 0)
 				sp.PaddingX, sp.PaddingStart = min(l, r), max(l, r)-min(l, r)
 			}
-			rl.color, rl.bg, rl.under, rl.strike = os.TextColor, os.Background, os.Underline, os.Strikethrough
+			rl.color, rl.bg, rl.under, rl.strike = os.TextColor(), os.Background(), os.Underline(), os.Strikethrough()
 			sp.End, rl.end = seg, seg
 			ns, nr = append(ns, sp), append(nr, rl)
 			start = seg
