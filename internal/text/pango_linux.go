@@ -1040,6 +1040,9 @@ func (e *pangoEngine) attributes(style Style, spans []Span, text []rune, kept []
 		}
 		if sp.Italic {
 			add(l.attrStyleNew(pangoStyleItalic), b0, b1)
+		} else if sp.Upright {
+			// Upright in an italic text, whose font description is italic.
+			add(l.attrStyleNew(pangoStyleNormal), b0, b1)
 		}
 		add(spacing(sp.LetterSpacing, sp.SpacingSet), b0, b1)
 		add(features(sp.Features), b0, b1)

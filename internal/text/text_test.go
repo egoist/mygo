@@ -1769,8 +1769,70 @@ func TestSpans(t *testing.T) {
 	}
 }
 
+// TestUprightSpans sets runs of an italic text upright (Span.Upright),
+// as a title in an italic quotation, and runs of an upright text italic:
+// each run is shaped in the face its own italics pick, its glyphs and
+// advances those of the run laid out alone in that face, whatever the
+// text's.
+func TestUprightSpans(t *testing.T) {
+	s := newSystem()
+	for _, data := range [][]byte{goregular.TTF, goitalic.TTF} {
+		if err := s.RegisterFont(data, "MyGo Test Upright"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const word = "jumpy fox "
+	n := len([]rune(word))
+	text := word + word + word
+	// The glyphs of a word alone, upright or italic.
+	alone := func(italic bool) []Glyph {
+		return s.Layout(Params{Text: word, Style: Style{Family: "MyGo Test Upright", Size: 40, Italic: italic}, KeepSpaces: true}).Lines[0].Glyphs
+	}
+	upright, italic := alone(false), alone(true)
+	differ := false
+	for i := range upright {
+		differ = differ || upright[i].Advance != italic[i].Advance || upright[i].ID != italic[i].ID
+	}
+	if len(upright) != len(italic) || !differ {
+		t.Fatalf("Go's upright and italic glyphs are alike: %d, %d glyphs", len(upright), len(italic))
+	}
+	check := func(name string, l *Layout, k int, wantItalic bool) {
+		t.Helper()
+		want := upright
+		if wantItalic {
+			want = italic
+		}
+		var got []Glyph
+		for _, g := range l.Lines[0].Glyphs {
+			if g.Cluster >= k*n && g.Cluster < (k+1)*n {
+				got = append(got, g)
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s, run %d: %d glyphs, want %d", name, k, len(got), len(want))
+		}
+		for i, g := range got {
+			if g.ID != want[i].ID || math.Abs(float64(g.Advance-want[i].Advance)) > 1e-3 || g.Font != want[i].Font {
+				t.Errorf("%s, run %d, glyph %d: id %d advance %v, want id %d advance %v (italic %v)", name, k, i, g.ID, g.Advance, want[i].ID, want[i].Advance, wantItalic)
+			}
+		}
+	}
+	// In italics, the middle run upright; Italic wins over Upright.
+	l := s.Layout(Params{Text: text, Style: Style{Family: "MyGo Test Upright", Size: 40, Italic: true}, KeepSpaces: true,
+		Spans: EncodeSpans([]Span{{End: n}, {End: 2 * n, Upright: true}, {End: 3 * n, Italic: true, Upright: true}})})
+	check("italic text", l, 0, true)
+	check("italic text", l, 1, false)
+	check("italic text", l, 2, true)
+	// Upright, the middle run italic, and Upright in it changes nothing.
+	l = s.Layout(Params{Text: text, Style: Style{Family: "MyGo Test Upright", Size: 40}, KeepSpaces: true,
+		Spans: EncodeSpans([]Span{{End: n, Upright: true}, {End: 2 * n, Italic: true}})})
+	check("upright text", l, 0, false)
+	check("upright text", l, 1, true)
+	check("upright text", l, 2, false)
+}
+
 func TestEncodeSpans(t *testing.T) {
-	spans := []Span{{End: 3, Family: "A, B", Size: 1.5, Weight: 600, Italic: true, LetterSpacing: -0.5, Features: "tnum", Lang: "ja"}, {End: 5, BaselineShift: -2.5}, {End: 7, SpacingSet: true, PaddingX: 3}, {End: 8, PaddingStart: 16}, {End: 9, PaddingX: 2, Slice: true, OpenEnd: true}, {End: 10, PaddingX: 2, Slice: true, OpenStart: true}}
+	spans := []Span{{End: 3, Family: "A, B", Size: 1.5, Weight: 600, Italic: true, LetterSpacing: -0.5, Features: "tnum", Lang: "ja"}, {End: 5, BaselineShift: -2.5}, {End: 7, SpacingSet: true, PaddingX: 3}, {End: 8, PaddingStart: 16}, {End: 9, PaddingX: 2, Slice: true, OpenEnd: true}, {End: 10, PaddingX: 2, Slice: true, OpenStart: true}, {End: 11, Weight: 700, Upright: true}, {End: 12, Upright: true}}
 	if got := DecodeSpans(EncodeSpans(spans)); !slices.Equal(got, spans) {
 		t.Errorf("decoded %+v, want %+v", got, spans)
 	}

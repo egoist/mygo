@@ -121,6 +121,16 @@ ui.RichText(func() {
 
 段落自己的 `Style` 就是文本的样式，它的文本段继承这一样式，与 `ui.Text` 相同。在它内部的 `ui.Show`、`ui.For` 和 `ui.Dynamic` 在各自的位置添加和移除文本段，`Hidden` 把一段从文字中移除。单独的 `Text` 内部没有元素：在它上面调用 `Children` 会 panic。
 
+与任何文本一样，文本段的 `Style` 设置的属性优先于段落和祖先的，`false` 和 `0` 也是：`s.Italic(false)` 让斜体引文中的书名或术语保持正体，强调中的强调也是如此，如同 CSS 在 `em` 中的 `font-style: normal`；`s.Underline(false)` 去掉段落的下划线，`s.WavyUnderline(false)` 去掉它的波浪（画成直线），`s.LetterSpacing(0)` 去掉它的字间距。
+
+```go
+ui.RichText(func() {
+	ui.Text("“We read ")
+	ui.Text("Middlemarch").Style(s.Italic(false))
+	ui.Text(" every winter.”")
+}).Style(s.Italic(true))
+```
+
 带 `OnClick` 的文本段，如 `ui.Link` 或 `ui.Text(…).OnClick(fn)`，是一个链接。它默认使用 `s.Palette.Accent`，悬停时显示下划线，除非它的 `Style` 另有设置（包括 `s.Hover`）。Tab 和 Shift+Tab 依次停在每个链接上，焦点环围绕链接文字所占的每一行，Enter 或 Space 激活它；辅助技术把每个链接读作文本中的链接，`ui.Link` 的 URL 作为它的值，并可以聚焦或按下它。
 
 文本段自己的 `Tooltip`、`ui.TooltipBase` 和 `ContextMenu` 在它的文字旁显示。菜单构建不出任何项的文本段，以及带菜单的文本段旁边的文字，保留文本外围的菜单，例如其 `Selectable` 容器的菜单：

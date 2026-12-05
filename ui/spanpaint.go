@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/scene"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -323,6 +324,15 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 func (st *cstyle) lines(d lineDeco) lineDeco {
 	if st.WavyUnderline || st.DottedUnderline {
 		d.wavy, d.dotted = st.WavyUnderline, st.DottedUnderline
+	} else {
+		// A run's false over the text's true: WavyUnderline(false) in a
+		// wavy text draws a straight line.
+		if st.has(sa.UWavyUnderline) {
+			d.wavy = false
+		}
+		if st.has(sa.UDottedUnderline) {
+			d.dotted = false
+		}
 	}
 	if st.DecorationColor.IsSet() {
 		d.color = st.DecorationColor

@@ -168,14 +168,19 @@ type Params struct {
 }
 
 // Span styles the runes of a text before End, after those of the spans
-// before it. What it sets replaces the Style of the layout; Italic only
-// turns italics on.
+// before it. What it sets replaces the Style of the layout: Italic turns
+// italics on, Upright off.
 type Span struct {
-	End           int
-	Family        string
-	Size          float32
-	Weight        int
-	Italic        bool
+	End    int
+	Family string
+	Size   float32
+	Weight int
+	Italic bool
+	// Upright sets the span's runes upright in an italic text, as CSS's
+	// font-style: normal on an inline box inside italics: a title or a
+	// term in an italic quotation, emphasis inside emphasis. Italic wins
+	// when both are set.
+	Upright       bool
 	LetterSpacing float32
 	// SpacingSet makes LetterSpacing the span's when zero too, rather
 	// than the text's, as CSS's letter-spacing: 0 on an inline box.
@@ -232,6 +237,8 @@ func (sp Span) style(base Style) Style {
 	}
 	if sp.Italic {
 		s.Italic = true
+	} else if sp.Upright {
+		s.Italic = false
 	}
 	if sp.LetterSpacing != 0 || sp.SpacingSet {
 		s.LetterSpacing = sp.LetterSpacing
@@ -257,7 +264,13 @@ func EncodeSpans(spans []Span) string {
 		b = binary.AppendUvarint(b, uint64(max(sp.End, 0)))
 		str(sp.Family)
 		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(sp.Size))
-		b = binary.AppendUvarint(b, uint64(max(sp.Weight, 0)))
+		// The weight, and whether the span is upright, in its lowest bit:
+		// the flags that follow are full.
+		up := uint64(0)
+		if sp.Upright {
+			up = 1
+		}
+		b = binary.AppendUvarint(b, uint64(max(sp.Weight, 0))<<1|up)
 		// Italics, a letter spacing set, and whether a baseline shift and
 		// a padding follow: other spans' keys stay short.
 		var flags byte
@@ -345,7 +358,8 @@ func DecodeSpans(s string) []Span {
 		sp.End = uvarint()
 		sp.Family = str()
 		sp.Size = f32()
-		sp.Weight = uvarint()
+		w := uvarint()
+		sp.Weight, sp.Upright = w>>1, w&1 != 0
 		var flags byte
 		if len(b) > 0 {
 			flags = b[0]

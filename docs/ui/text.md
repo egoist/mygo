@@ -199,6 +199,21 @@ for `ui.Text`. `ui.Show`, `ui.For` and `ui.Dynamic` inside it add and
 take away runs in their place, and `Hidden` takes a run out of the words.
 A `Text` alone has no elements inside it: `Children` on it panics.
 
+What a run's `Style` sets wins over the paragraph's and its ancestors',
+`false` and `0` too, as for any text: `s.Italic(false)` sets a book's
+title or a term upright inside an italic quotation, and emphasis inside
+emphasis, as CSS's `font-style: normal` inside `em`. `s.Underline(false)`
+takes away the paragraph's underline, `s.WavyUnderline(false)` its wave
+(the line drawn straight), and `s.LetterSpacing(0)` its spacing.
+
+```go
+ui.RichText(func() {
+	ui.Text("“We read ")
+	ui.Text("Middlemarch").Style(s.Italic(false))
+	ui.Text(" every winter.”")
+}).Style(s.Italic(true))
+```
+
 A run with `OnClick`, as a `ui.Link` or `ui.Text(…).OnClick(fn)`, is a
 link. It defaults to `s.Palette.Accent` and underlines on hover unless
 its `Style` says otherwise (`s.Hover` included). Tab and Shift+Tab

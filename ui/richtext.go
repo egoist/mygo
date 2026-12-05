@@ -60,7 +60,8 @@ var linkSpan = &lazyStyle{make: func() style.Attr {
 //	})
 //
 // A Text, Textf or Link inside it is a run of its words: its Style goes
-// over the paragraph's, and it follows its signals by itself, as
+// over the paragraph's, false and 0 too (s.Italic(false) inside italics
+// is upright), and it follows its signals by itself, as
 // anywhere. The paragraph's Style is the text's. A run's Padding pads its
 // Background, which then hugs its glyphs, as a key cap or a mention chip:
 // the left and the right take room in the line, the top and the bottom
@@ -290,7 +291,7 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		} else {
 			rs = append(rs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.SpacingSet ||
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.Upright || run.SpacingSet ||
 			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0
 	}
 	enc := ""
@@ -330,10 +331,11 @@ func (tn *textNode) spanParams() string { return tn.enc }
 
 // run returns the run of the text's layout the span, of the style st,
 // ends at end, in runes: its font, its objects, its shift and its
-// padding.
+// padding. A run that sets Italic, false too, is italic or upright
+// whatever the text's italics: s.Italic(false) inside italics is upright.
 func (sp *Span) run(st *cstyle, end int) text.Span {
 	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
-		Italic: st.Italic, LetterSpacing: st.LetterSpacing, SpacingSet: st.has(sa.ULetterSpacing),
+		Italic: st.Italic, Upright: !st.Italic && st.has(sa.UItalic), LetterSpacing: st.LetterSpacing, SpacingSet: st.has(sa.ULetterSpacing),
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
 		BaselineShift: st.BaselineShift}
 	r.PaddingX, r.PaddingStart = st.inlinePadding()

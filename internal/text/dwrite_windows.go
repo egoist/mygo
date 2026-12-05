@@ -1366,6 +1366,9 @@ func (e *dwrite) typeset(objects *layoutObjects, layout uintptr, style Style, sp
 		}
 		if sp.Italic {
 			call(layout, layoutSetFontStyle, fontStyleItalic, r)
+		} else if sp.Upright {
+			// Upright in an italic text: the format's style is italic.
+			call(layout, layoutSetFontStyle, fontStyleNormal, r)
 		}
 		if sp.Size > 0 {
 			method[func(this uintptr, size float32, r uintptr) uintptr](layout, layoutSetFontSize)(layout, sp.Size, r)
@@ -1423,12 +1426,12 @@ func (e *dwrite) weightAxes(layout uintptr, style Style, spans []Span, text []ru
 	for _, sp := range spans {
 		to := max(from, min(sp.End, len(text)))
 		sg := base
-		if sp.Family != "" || sp.Weight > 0 || sp.Italic {
+		if sp.Family != "" || sp.Weight > 0 || sp.Italic || sp.Upright {
 			list := cmp.Or(sp.Family, style.Family)
 			if sp.Weight > 0 {
 				sg.weight = min(sp.Weight, 999)
 			}
-			sg.face = faceOf(list, sg.weight, style.Italic || sp.Italic)
+			sg.face = faceOf(list, sg.weight, sp.style(style).Italic)
 		}
 		sg.from, sg.to = from, to
 		add(sg)
