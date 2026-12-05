@@ -310,7 +310,9 @@ pose a drag hands on to a spring, use an animated value: a `*ui.Animated`
 moves to its targets on the window's frames, and whatever reads it with
 `Get` (a style binding, `ui.Text`, a memo) follows it frame by frame.
 Each frame runs only the bindings that read it, and the window asks for
-frames only while one moves:
+frames only while one moves. To move or fade an element with it, bind
+it to the element's pose or opacity instead (see
+[Poses and opacity at paint](#poses-and-opacity-at-paint)):
 
 ```go
 x := ui.NewAnimated(0, ui.Snappy)
@@ -355,6 +357,40 @@ ui.Button("Move").OnClick(func() { x.Set(200) })
 An animated value belongs to the window whose view, handler or effect
 makes it. It stops for good when the component, branch or row that made
 it goes.
+
+### Poses and opacity at paint
+
+A style binding that reads an animated value builds a whole `ui.Style`
+each frame, and the engine merges, interns and compares it, though only
+a pose or an opacity changed. For those two, give the element the value
+itself: `Element.Pose` and `Element.Opacity` apply it at paint, with no
+binding, no style and no layout. Hit testing and assistive technology
+find the element where it shows, partial redraws damage only where it
+was and where it goes, and Reduce Motion applies as it does to the value:
+
+```go
+x := ui.NewAnimated(0, ui.Snappy)
+fade := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})
+ui.Box().Style(card).Pose(ui.LivePose{X: x}).Opacity(fade)
+ui.Button("Move").OnClick(func() { x.Set(200); fade.Set(0.5) })
+```
+
+- `Pose` takes a `ui.LivePose` of animated values (`X`, `Y`, `Scale`,
+  `Rotate`; a nil part moves nothing), which move the element without
+  running a binding. It also takes an `s.Pose`, or a function, signal or
+  memo giving one, which runs a small binding that sets only the pose,
+  for poses computed from several values:
+  `.Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: 90 * k.Get()} })`.
+- `Opacity` takes an animated value, a number, or a function, signal or
+  memo of a `float32`.
+- They go over the style's `Pose` and `Opacity`, so that a `Transition`,
+  `Enter` or `Exit` of the style still plays: translations and angles
+  add, scales and opacities multiply, and an origin or a perspective
+  given replaces the style's.
+
+On an M5, 1,000 boxes each moved by its own animated value take about
+0.22 ms a frame this way, and about 0.64 ms through a style binding each
+(`BenchmarkLivePose1000`, `BenchmarkAnimatedPose1000` in `ui`).
 
 ### Keyframes and loops
 
