@@ -668,10 +668,18 @@ func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
 	}
 }
 
+// paintStyles are 0.x's style methods that 1.0's Element has as well, for
+// values that move at paint (ui/live.go): 0.x's calls, a value read as
+// the view is made, go into the element's Style all the same.
+var paintStyles = map[string]bool{"Opacity": true}
+
 // isMethod reports whether .name on the chain x is a method of 1.0: of
 // the element the chain's function makes, for a name some elements have
 // a method of and others take as a style (stylesElsewhere).
 func (m *migration) isMethod(name string, x ast.Expr) bool {
+	if paintStyles[name] {
+		return false
+	}
 	if makers, ok := stylesElsewhere[name]; ok {
 		return makers[m.rootName(x)]
 	}

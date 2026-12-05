@@ -1,0 +1,342 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/style"
+)
+
+// Paint-time values: an element's Pose and Opacity given apart from its
+// style (Element.Pose, Element.Opacity). Changing one makes no style:
+// it goes straight into what the element paints (its motion state's
+// style, as a transition's tracks do), marks it to paint again and moves
+// its pose for hit testing and assistive technology, laying nothing out.
+// An animated value bound so tells the elements itself as it moves,
+// running no binding; a function, signal or memo runs one small binding
+// that sets the value, and no style.
+//
+// The engine reaches this code through engine.relive, set by the first
+// element given such a value: apps without link none of it.
+
+// OpacityValue is what Element.Opacity takes: a fraction, a function,
+// signal or memo giving one, or an animated value, which the element then
+// follows as it moves.
+type OpacityValue interface {
+	~float32 | ~float64 | func() float32 | *Signal[float32] | *Memo[float32] | *Animated
+}
+
+// PoseValue is what Element.Pose takes: a pose, a function, signal or
+// memo giving one, or a LivePose of animated values, which the element
+// then follows as they move.
+type PoseValue interface {
+	style.Pose | func() style.Pose | *Signal[style.Pose] | *Memo[style.Pose] | LivePose
+}
+
+// LivePose is a pose whose parts are animated values, for Element.Pose:
+// the element follows them as they move, running no binding. A nil part
+// moves nothing.
+//
+//	x := ui.NewAnimated(0, ui.Snappy)
+//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
+type LivePose struct {
+	X, Y, Scale, Rotate *Animated
+}
+
+// The parts of a live value an animated value sets.
+const (
+	liveOpacity = iota
+	liveX
+	liveY
+	liveScale
+	liveRotate
+)
+
+// liveState is the paint-time Pose and Opacity of a node.
+type liveValues struct {
+	// pose and opacity are the values given; posed and faded say that
+	// the node has them.
+	pose         style.Pose
+	opacity      float32
+	posed, faded bool
+	// basePose and baseOpacity are what the node's style, or its
+	// transition's tracks, show, which the values go over.
+	basePose    style.Pose
+	baseOpacity style.Fraction
+}
+
+// show puts the values over s, what the node shows without them,
+// keeping what s shows for the frames that change only the values.
+func (l *liveValues) show(s *Style) {
+	l.basePose, l.baseOpacity = s.Pose, s.Opacity
+	l.apply(s)
+}
+
+// apply puts the values over the base in s.
+func (l *liveValues) apply(s *Style) {
+	if l.posed {
+		s.Pose = overPose(l.basePose, l.pose)
+	}
+	if l.faded {
+		o := float32(1)
+		if b, ok := l.baseOpacity.Value(); ok {
+			o = b
+		}
+		s.Opacity = style.Frac(o * l.opacity)
+	}
+}
+
+// overPose returns the pose p over the pose base, part by part:
+// translations and angles add, scales multiply, and p's origin and
+// perspective, when it has them, replace base's.
+func overPose(base, p style.Pose) style.Pose {
+	if p == (style.Pose{}) {
+		return base
+	}
+	scale := func(a, b float32) float32 {
+		if a == 0 {
+			return b
+		}
+		if b == 0 {
+			return a
+		}
+		return a * b
+	}
+	r := base
+	r.X += p.X
+	r.Y += p.Y
+	r.XPercent += p.XPercent
+	r.YPercent += p.YPercent
+	r.Scale = scale(base.Scale, p.Scale)
+	r.ScaleX = scale(base.ScaleX, p.ScaleX)
+	r.ScaleY = scale(base.ScaleY, p.ScaleY)
+	r.Rotate += p.Rotate
+	r.SkewX += p.SkewX
+	r.SkewY += p.SkewY
+	r.RotateX += p.RotateX
+	r.RotateY += p.RotateY
+	r.Z += p.Z
+	if _, ok := p.OriginX.Value(); ok {
+		r.OriginX = p.OriginX
+	}
+	if _, ok := p.OriginY.Value(); ok {
+		r.OriginY = p.OriginY
+	}
+	if p.Perspective != 0 {
+		r.Perspective = p.Perspective
+	}
+	return r
+}
+
+// Opacity fades the element and what is inside it by v, times its
+// style's Opacity, at paint: changing it restyles nothing and lays
+// nothing out. An animated value fades it as it moves without running a
+// binding, and a function, signal or memo runs one that only sets the
+// opacity:
+//
+//	pulse := ui.Keyframes(frames, ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true})
+//	ui.Box().Style(card).Opacity(pulse)
+//
+// Under Reduce Motion an animated value goes to its targets at once,
+// unless its Animation or KeyframeOptions say NonMotion, as a fade's
+// should.
+func (el Element) Opacity[V OpacityValue](v V) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	l := e.liveOf(id)
+	l.faded, l.opacity = true, 1
+	set := func(o float32) {
+		if el.node() != 0 {
+			e.setLive(id, liveOpacity, o)
+		}
+	}
+	switch x := any(v).(type) {
+	case *Animated:
+		x.paintTo(e, id, liveOpacity)
+	case func() float32, *Signal[float32], *Memo[float32]:
+		bindValue(x, set)
+	default:
+		set(float32(anyFloat(x)))
+	}
+	return el
+}
+
+// Pose moves, scales and turns the element and what is inside it by v,
+// over its style's Pose, at paint: changing it restyles nothing and lays
+// nothing out, and hit testing and assistive technology find the element
+// where it shows. Its translations and angles add to the style's, its
+// scales multiply the style's, and its origin and perspective, when set,
+// replace the style's, so that a transition of the style's pose, as an
+// Enter, still plays. A LivePose moves it with animated values without
+// running a binding, and a function, signal or memo runs one that only
+// sets the pose:
+//
+//	x := ui.NewAnimated(0, ui.Snappy)
+//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
+//	ui.Box().Style(card).Pose(func() s.Pose { return s.Pose{X: x.Get(), Rotate: angle.Get()} })
+//
+// Under Reduce Motion animated values go to their targets at once.
+func (el Element) Pose[V PoseValue](v V) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	l := e.liveOf(id)
+	if !l.posed {
+		l.posed = true
+		e.n(id).flags |= flagPosed
+		// Posed, it may reach out of its ancestors' boxes: hit testing
+		// looks for it there.
+		e.overflowUp(id)
+	}
+	set := func(p style.Pose) {
+		if el.node() != 0 {
+			e.setLivePose(id, p)
+		}
+	}
+	switch x := any(v).(type) {
+	case LivePose:
+		for part, a := range [...]*Animated{liveX: x.X, liveY: x.Y, liveScale: x.Scale, liveRotate: x.Rotate} {
+			if a != nil {
+				a.paintTo(e, id, part)
+			}
+		}
+	case style.Pose:
+		set(x)
+	default:
+		bindValue(x, set)
+	}
+	return el
+}
+
+// liveOf returns the paint-time values of id, made on first use.
+func (e *engine) liveOf(id nodeID) *liveValues {
+	m := e.motionOf(id)
+	if m.live == nil {
+		m.live = &liveValues{opacity: 1}
+		if e.relive == nil {
+			e.relive = relive
+		}
+		n := e.n(id)
+		n.live = true
+		if n.flags&flagMoving == 0 {
+			relive(e, id, e.style(id))
+		}
+	}
+	return m.live
+}
+
+// relive shows the paint-time values of id over st, its resolved style,
+// as that changes while its transition's tracks do not move it.
+func relive(e *engine, id nodeID, st *Style) {
+	m := e.ext[id].motion
+	m.style = *st
+	m.live.show(&m.style)
+}
+
+// setLive sets a part of id's paint-time values to v.
+func (e *engine) setLive(id nodeID, part int, v float32) {
+	l := e.ext[id].motion.live
+	p := &l.pose
+	var at *float32
+	switch part {
+	case liveOpacity:
+		at = &l.opacity
+	case liveX:
+		at = &p.X
+	case liveY:
+		at = &p.Y
+	case liveScale:
+		at = &p.Scale
+	case liveRotate:
+		at = &p.Rotate
+	}
+	if *at == v {
+		return
+	}
+	*at = v
+	e.liveChanged(id)
+}
+
+// setLivePose sets id's paint-time pose to p.
+func (e *engine) setLivePose(id nodeID, p style.Pose) {
+	l := e.ext[id].motion.live
+	if l.pose == p {
+		return
+	}
+	l.pose = p
+	e.liveChanged(id)
+}
+
+// liveChanged shows what id's paint-time values changed to: it paints
+// anew, with what is inside it, as a change of its style's pose or
+// opacity has it do, and lays out nothing.
+func (e *engine) liveChanged(id nodeID) {
+	m := e.ext[id].motion
+	if e.n(id).flags&flagMoving == 0 {
+		m.live.apply(&m.style)
+	}
+	// Moving, its tracks show it in the frame (engine.tick), with the
+	// values over them.
+	e.moved++
+	e.repose(id)
+}
+
+// liveRef is a part of a node's paint-time values that an animated value
+// sets.
+type liveRef struct {
+	id   nodeID
+	gen  uint32
+	part uint8
+}
+
+// paintTo has x set part of the paint-time values of id as it moves,
+// from now on.
+func (x *Animated) paintTo(e *engine, id nodeID, part int) {
+	if x.e != e {
+		panic("ui: an animated value painting an element of another window")
+	}
+	if x.painted == nil {
+		x.painted = x.tellElements
+	}
+	if len(x.refs) == cap(x.refs) {
+		// Room made from the elements gone, before the list grows.
+		x.refs = x.alive()
+	}
+	x.refs = append(x.refs, liveRef{id, e.n(id).gen, uint8(part)})
+	e.setLive(id, part, x.val.Peek())
+}
+
+// tellElements sets the parts of the elements x paints to v.
+func (x *Animated) tellElements(v float32) {
+	e := x.e
+	gone := false
+	for _, r := range x.refs {
+		n := e.n(r.id)
+		if n.gen != r.gen || n.flags&flagRemoved != 0 {
+			gone = true
+			continue
+		}
+		e.setLive(r.id, int(r.part), v)
+	}
+	if gone {
+		x.refs = x.alive()
+	}
+}
+
+// alive returns the refs of x whose elements are still in the window,
+// in x.refs' storage.
+func (x *Animated) alive() []liveRef {
+	e := x.e
+	kept := x.refs[:0]
+	for _, r := range x.refs {
+		if int(r.id) < len(e.nodes) {
+			if n := e.n(r.id); n.gen == r.gen && n.flags&flagRemoved == 0 {
+				kept = append(kept, r)
+			}
+		}
+	}
+	clear(x.refs[len(kept):])
+	return kept
+}

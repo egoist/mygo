@@ -107,7 +107,11 @@ Worth copying:
 - Animation lives below the view. The view states targets, and springs
   move between them without running the view.
 - `Live` values are bound to one property and applied at paint, with no
-  commit or layout.
+  commit or layout. MyGo's are `Element.Pose` and `Element.Opacity`
+  given an animated value (ui/live.go): measured, a style binding of a
+  moving pose spent two thirds of each frame building, merging,
+  interning and comparing a whole `Style`; bound at paint, 1,000 moving
+  boxes run no binding and take a third of the time.
 - A removed keyed node stays mounted while it animates out.
 - Accessibility is built only while a client listens, and sent per node by
   fingerprint.
@@ -353,7 +357,9 @@ already.
   that changed.
 - **Animation below the view.** Motion and transitions animate retained
   properties between targets. A running animation paints, and may lay out,
-  but never runs a binding.
+  but never runs a binding. An animated value bound to an element's pose
+  or opacity (`Element.Pose`, `Element.Opacity`) writes into what the
+  element paints as it moves, as a transition's tracks do.
 - **Threading as today.** Everything above runs on the main thread.
 
 ## Budgets, checked by counts
