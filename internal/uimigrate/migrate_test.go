@@ -389,3 +389,77 @@ func TestOtherCode(t *testing.T) {
 		t.Errorf("a.go:\n%s", a)
 	}
 }
+
+// TestFlowOverState points only at the if, for and switch whose way may
+// change while the view lives: over state (a pointer, a receiver's
+// field, a package's variable, a local made of those, ui's queries), not
+// over a plain parameter, a constant or a literal.
+func TestFlowOverState(t *testing.T) {
+	src := []byte(`package p
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+const wide = true
+
+var shown = true
+
+type app struct{ open bool }
+
+func row(c *ui.Context, name string, done bool, n int, tags []string, open *bool) {
+	if done {
+		ui.Text(c, "done")
+	}
+	if n > 2 && wide {
+		ui.Text(c, "many")
+	}
+	if strings.HasPrefix(name, "a") {
+		ui.Text(c, "a")
+	}
+	for _, t := range tags {
+		ui.Text(c, t)
+	}
+	for i := 0; i < n; i++ {
+		ui.Text(c, "x")
+	}
+	upper := strings.ToUpper(name)
+	switch upper {
+	case "A":
+		ui.Text(c, "A")
+	}
+	if *open {
+		ui.Text(c, "open")
+	}
+	if shown {
+		ui.Text(c, "shown")
+	}
+}
+
+func (a *app) view(c *ui.Context) {
+	open := a.open
+	if open {
+		ui.Text(c, "panel")
+	}
+	if a.open {
+		ui.Text(c, "panel")
+	}
+}
+`)
+	got, err := File("p.go", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var flagged []string
+	for _, n := range got.Notes {
+		if strings.Contains(n, "runs once, as the view is made") {
+			flagged = append(flagged, strings.SplitN(n, ":", 2)[0])
+		}
+	}
+	// *open, shown, and a.open twice, at their lines once migrated.
+	if want := []string{"36", "40", "48", "52"}; strings.Join(flagged, " ") != strings.Join(want, " ") {
+		t.Errorf("flagged lines %v, want %v:\n%s", flagged, want, got.Source)
+	}
+}

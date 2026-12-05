@@ -1753,7 +1753,7 @@ func (m *migration) flowIn(n ast.Node) {
 			}
 			return true
 		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
-			if m.makesElements(x) {
+			if m.makesElements(x) && m.controlReadsState(x) {
 				kind := map[bool]string{true: "if", false: "loop"}[isIf(x)]
 				if _, ok := x.(*ast.SwitchStmt); ok {
 					kind = "switch"
@@ -1769,6 +1769,194 @@ func (m *migration) flowIn(n ast.Node) {
 }
 
 func isIf(n ast.Node) bool { _, ok := n.(*ast.IfStmt); return ok }
+
+// controlReadsState reports whether what decides the way an if, a loop
+// or a switch goes may read state, which may change while the view
+// lives: an if over a plain parameter of the component, a constant or a
+// literal reads none, and runs once as it did every frame.
+func (m *migration) controlReadsState(n ast.Node) bool {
+	var exprs []ast.Node
+	add := func(stmt ast.Stmt, es ...ast.Expr) {
+		if stmt != nil {
+			exprs = append(exprs, stmt)
+		}
+		for _, e := range es {
+			if e != nil {
+				exprs = append(exprs, e)
+			}
+		}
+	}
+	switch x := n.(type) {
+	case *ast.IfStmt:
+		add(x.Init, x.Cond)
+	case *ast.ForStmt:
+		add(x.Init, x.Cond)
+		add(x.Post)
+	case *ast.RangeStmt:
+		add(nil, x.X)
+	case *ast.SwitchStmt:
+		add(x.Init, x.Tag)
+		for _, c := range x.Body.List {
+			add(nil, c.(*ast.CaseClause).List...)
+		}
+	case *ast.TypeSwitchStmt:
+		add(x.Init)
+		add(x.Assign)
+	}
+	seen := map[*ast.Object]bool{}
+	for _, e := range exprs {
+		if m.readsState(e, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// universe are the names Go predeclares that hold no state.
+var universe = map[string]bool{
+	"true": true, "false": true, "nil": true, "iota": true,
+	"len": true, "cap": true, "min": true, "max": true, "string": true, "int": true,
+	"float32": true, "float64": true, "bool": true, "byte": true, "rune": true,
+	"int64": true, "int32": true, "uint": true, "uint64": true, "uint32": true,
+}
+
+// readsState reports whether n may read state, as syntax tells: what a
+// pointer reaches (a pointer parameter or receiver, a field through
+// one, *p), a variable of the package, a call of ui or of a method on
+// state, or a local variable made of those. A parameter of another
+// type, a constant, a literal, and a function of another package called
+// on those read none. seen guards against locals made of each other.
+func (m *migration) readsState(n ast.Node, seen map[*ast.Object]bool) bool {
+	switch x := n.(type) {
+	case *ast.BasicLit, *ast.FuncLit:
+		return false
+	case *ast.Ident:
+		return m.identReadsState(x, seen)
+	case *ast.ParenExpr:
+		return m.readsState(x.X, seen)
+	case *ast.UnaryExpr:
+		return m.readsState(x.X, seen)
+	case *ast.BinaryExpr:
+		return m.readsState(x.X, seen) || m.readsState(x.Y, seen)
+	case *ast.StarExpr:
+		return true
+	case *ast.IndexExpr:
+		return m.readsState(x.X, seen) || m.readsState(x.Index, seen)
+	case *ast.SliceExpr:
+		for _, e := range []ast.Expr{x.X, x.Low, x.High, x.Max} {
+			if e != nil && m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.TypeAssertExpr:
+		return m.readsState(x.X, seen)
+	case *ast.CompositeLit:
+		for _, e := range x.Elts {
+			if m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.KeyValueExpr:
+		return m.readsState(x.Value, seen)
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok && id.Obj == nil && !universe[id.Name] {
+			// Of another package: ui's state, or a constant or a
+			// function of another.
+			return id.Name == m.ui
+		}
+		return m.readsState(x.X, seen)
+	case *ast.CallExpr:
+		for _, a := range x.Args {
+			if m.readsState(a, seen) {
+				return true
+			}
+		}
+		switch f := x.Fun.(type) {
+		case *ast.Ident:
+			// A builtin or a conversion of what it is given; a function
+			// of the package may read anything.
+			return !universe[f.Name] && (f.Obj == nil || f.Obj.Kind != ast.Typ)
+		case *ast.SelectorExpr:
+			if id, ok := f.X.(*ast.Ident); ok && id.Obj == nil && !universe[id.Name] {
+				return id.Name == m.ui
+			}
+			// A method: of what holds no state, it reads none.
+			return m.readsState(f.X, seen)
+		}
+		return true
+	case *ast.AssignStmt:
+		for _, e := range x.Rhs {
+			if m.readsState(e, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.ExprStmt:
+		return m.readsState(x.X, seen)
+	case *ast.IncDecStmt:
+		return m.readsState(x.X, seen)
+	}
+	return true
+}
+
+// identReadsState reports whether reading id may read state (readsState).
+func (m *migration) identReadsState(id *ast.Ident, seen map[*ast.Object]bool) bool {
+	o := id.Obj
+	if o == nil {
+		// Predeclared, or a variable of another file of the package.
+		return !universe[id.Name]
+	}
+	if m.ctx[o] {
+		return true
+	}
+	switch o.Kind {
+	case ast.Con, ast.Typ, ast.Fun:
+		return false
+	case ast.Var:
+	default:
+		return true
+	}
+	if seen[o] {
+		return false
+	}
+	seen[o] = true
+	switch d := o.Decl.(type) {
+	case *ast.Field:
+		// A parameter or a receiver: a pointer, a map, a channel or a
+		// function reaches what may change; a value is what it was given.
+		switch d.Type.(type) {
+		case *ast.StarExpr, *ast.MapType, *ast.ChanType, *ast.FuncType:
+			return true
+		}
+		return false
+	case *ast.AssignStmt:
+		// A local variable: what it was made of.
+		for i, l := range d.Lhs {
+			if l, ok := l.(*ast.Ident); ok && l.Obj == o {
+				if len(d.Rhs) == len(d.Lhs) {
+					return m.readsState(d.Rhs[i], seen)
+				}
+				return m.readsState(d.Rhs[0], seen)
+			}
+		}
+		return true
+	case *ast.ValueSpec:
+		if _, top := m.parents[m.parents[d]].(*ast.File); top || m.parents[d] == nil {
+			return true // a variable of the package
+		}
+		for i, l := range d.Names {
+			if l.Obj == o && i < len(d.Values) {
+				return m.readsState(d.Values[i], seen)
+			}
+		}
+		return len(d.Values) > 0 && m.readsState(d.Values[0], seen)
+	case *ast.RangeStmt:
+		return m.readsState(d.X, seen)
+	}
+	return true
+}
 
 // makesElements reports whether n calls ui's functions outside the
 // handlers it holds.

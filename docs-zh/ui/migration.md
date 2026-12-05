@@ -109,7 +109,7 @@ router.Transition = ui.PageFade
 
 - 处理器修改、而视图现在只读取一次的状态：把它放进信号，并把信号或函数交给显示它的元素；
 - 传给输入控件的指针（`ui.TextInput(&draft)`），它们现在接收信号；
-- 创建元素的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`；
+- 创建元素并依赖状态（应用的字段、指针、包级变量、`ui` 的查询，或由它们得到的局部变量）的 `if`、`for` 和 `switch` 语句，它们现在只运行一次：改用 `ui.Show`、`ui.For` 或 `ui.Dynamic`。只依赖普通参数、常量或字面量的保持原样；
 - 已经移除的轮询和 API（`Hovered()`、`DoubleClicked()`、`ui.Local`、`ui.Handle`……），以及取代它们的写法（见 [1.0 不包含的内容](#10-不包含的内容)）；
 - 在元素创建之后对它调用的样式方法；
 - 传入会变化的值的样式方法，比如应用的字段或某一帧的 `Interpolate`：它们变成的属性只创建一次，所以改为传一个函数（`s.Width(func() s.Length { … })`）；

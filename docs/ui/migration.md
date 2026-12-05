@@ -242,8 +242,11 @@ and the command lists each with its file and line:
   in a signal and give the elements showing it the signal or a
   function;
 - pointers given to inputs (`ui.TextInput(&draft)`), which take signals;
-- `if`, `for` and `switch` statements that make elements, which now run
-  once: `ui.Show`, `ui.For` or `ui.Dynamic`;
+- `if`, `for` and `switch` statements that make elements and go by
+  state (a field of your app, a pointer, a variable of the package, a
+  query of `ui`, or a local made of those), which now run once:
+  `ui.Show`, `ui.For` or `ui.Dynamic`. Those going by a plain parameter,
+  a constant or a literal are left as they are;
 - polls and APIs that are gone (`Hovered()`, `DoubleClicked()`,
   `ui.Local`, `ui.Handle`…), with what replaces them (see
   [What 1.0 leaves out](#what-10-leaves-out));
