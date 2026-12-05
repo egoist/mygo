@@ -150,13 +150,17 @@ func ColorPicker(color *Signal[style.Color]) Element {
 			hsv.Set(toHSVA(v))
 		}
 	})
+	panel := c.add(kindBox).baseStyle(colorLooks().colorPickerStyle).Role(RoleGroup)
 	choose := func(x hsva) {
 		x = x.clamp()
 		hsv.Set(x)
+		was := set
 		set = x.color()
 		color.Set(set)
+		if set != was {
+			e.userChanged(panel.id)
+		}
 	}
-	panel := c.add(kindBox).baseStyle(colorLooks().colorPickerStyle).Role(RoleGroup)
 	panel.Children(func() {
 		// The square of saturation and brightness, left to right in any
 		// direction, as its colors are: Right and assistive technology's
@@ -402,7 +406,7 @@ func ColorWell(color *Signal[style.Color]) Element {
 	})
 	Popover(b, open, func(panel Element) {
 		panel.Style(style.Padding(12))
-		ColorPicker(color)
+		ColorPicker(color).OnChange(func() { e.userChanged(id) })
 	})
 	return b
 }

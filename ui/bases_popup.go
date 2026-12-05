@@ -878,7 +878,7 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 // Assistive technology reads the option with the focus as selected, or
 // the one chosen while none has it.
 func (s *SelectParts[T]) Item(value T) Element {
-	el := s.p.item(RoleOption, func() { s.selected.Set(value) }).
+	el := s.p.item(RoleOption, func() { setByUser(s.p.e, s.Trigger.id, s.selected, value) }).
 		Checked(func() bool { return s.selected.Get() == value })
 	id := el.id
 	s.items[id] = value

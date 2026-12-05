@@ -261,11 +261,13 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		s = strings.TrimSpace(s)
 		if s != "" && !slices.Contains(tokens.Peek(), s) {
 			tokens.Set(append(slices.Clip(tokens.Peek()), s))
+			e.userChanged(field.id)
 		}
 	}
 	remove := func(tok string) {
 		if at := slices.Index(tokens.Peek(), tok); at >= 0 {
 			tokens.Set(slices.Delete(slices.Clone(tokens.Peek()), at, at+1))
+			e.userChanged(field.id)
 		}
 	}
 	var input *TextInputElement

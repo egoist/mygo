@@ -733,7 +733,7 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 | `ui.Drop[T](el)`, `ui.DragOver[T](el)` | `el.OnDrop(func(v T, at ui.Point))`, `el.OnDragOver(func(v T, over bool))` |
 | `ui.DropData(el, opts)`, `ui.DataDragOver(el, opts)`, `el.DroppedFiles()`, `el.FileDragOver()` | `el.OnDataDrop(opts, fn)`, `el.OnDataDragOver(fn)`, `el.OnFileDrop(fn)`, `el.OnFileDragOver(fn)` |
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |
-| `el.OnChange(fn)`, `el.SetChanged()` | `ui.Watch` or `ui.Effect` on the signal the widget writes |
+| `el.OnChange(fn)`, `el.SetChanged()` | the same, the user's edits alone; `ui.Watch` or `ui.Effect` on the signal follow the app's writes too |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`, `ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret`, `InputMethod(on)` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
 | `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` |

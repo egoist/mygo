@@ -35,6 +35,8 @@ func sidebarLooksOf() *sidebarLooks {
 // sidebarState is a sidebar's: the ID of its item chosen, whether it has
 // the focus, and what was typed of an item's first letters, when.
 type sidebarState struct {
+	// id is the sidebar's element, whose OnChange its choices run.
+	id       nodeID
 	selected *Signal[string]
 	sel      *Selector[string]
 	focused  *Signal[bool]
@@ -63,7 +65,7 @@ func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
 			break
 		}
 	}
-	e.handle(func() { it.sb.selected.Set(it.id) })
+	e.handle(func() { setByUser(e, it.sb.id, it.sb.selected, it.id) })
 	e.reveal(id)
 	return true
 }
@@ -107,7 +109,7 @@ func Sidebar(selected *Signal[string], fn func()) Element {
 	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().sidebarStyle).Focusable().Role(RoleTree)
-	st := &sidebarState{selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
+	st := &sidebarState{id: el.id, selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
 	e.x(el.id).widget = st
 	el.OnFocus(func(on bool) { st.focused.Set(on) })
 	el.OnKey(func(k KeyEvent) bool { return st.key(e, el.id, k) })
@@ -183,7 +185,7 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 		}
 	}
 	if to >= 0 && to < len(items) {
-		s.selected.Set(items[to].id)
+		setByUser(e, id, s.selected, items[to].id)
 	}
 	return true
 }
@@ -280,7 +282,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }
-		el.OnClick(func() { sb.selected.Set(id) })
+		el.OnClick(func() { setByUser(e, sb.id, sb.selected, id) })
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {

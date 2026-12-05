@@ -612,7 +612,7 @@ var polls = map[string]string{
 var pollHints = map[string]string{
 	"Clicked":             "Clicked() is gone: run the code in .OnClick(func() { … })",
 	"Submitted":           "Submitted() is gone: run the code in .OnSubmit(func() { … })",
-	"Changed":             "Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding",
+	"Changed":             "Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too",
 	"Hovered":             "Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })",
 	"Pressed":             "Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer",
 	"Focused":             "Focused() is read in a binding or with .OnFocus(func(bool) { … }); style the focus with s.Focused(…)",
@@ -1014,8 +1014,6 @@ var methodHints = map[string]string{
 	"Dragged":              "Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)",
 	"DragOffset":           "DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]",
 	"DragVelocity":         "DragVelocity is gone: DraggableOptions' OnDragEnd gets the velocity",
-	"OnChange":             "OnChange is gone: follow the signal the widget writes with ui.Watch or ui.Effect",
-	"SetChanged":           "SetChanged is gone: write the signal; what reads it updates",
 	"Highlighted":          "Highlighted is gone: a menu item's .OnHighlight(fn), a combobox's Highlighted()",
 	"HandleTextInput":      "HandleTextInput is gone: el.TextInputClient(client), or el.TextClient(tc)",
 	"TextCaret":            "TextCaret is gone: the text client reports its caret (el.TextInputClient, el.TextClient)",

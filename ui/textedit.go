@@ -114,6 +114,9 @@ type textEdit struct {
 	// search tells assistive technology that the input is for searching
 	// (SearchField).
 	search bool
+	// ownText says the text is the widget's own, not the value it edits
+	// for the app, as a Combobox's filter: its edits run no OnChange.
+	ownText bool
 	// password shows the text as bullets and keeps it from being copied
 	// or read by assistive technology (TextInputElement.Password).
 	password bool

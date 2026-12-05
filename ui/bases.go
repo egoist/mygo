@@ -56,8 +56,10 @@ var (
 //		ui.Text("I agree")
 //	})
 func CheckboxBase(checked *Signal[bool]) Element {
-	el := here().add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(checked)
-	el.OnClick(func() { checked.Set(!checked.Peek()) })
+	c := here()
+	el := c.add(kindBox).baseStyle(keptRow.get()).Focusable().Role(RoleCheckBox).control().Checked(checked)
+	e, id := c.e, el.id
+	el.OnClick(func() { setByUser(e, id, checked, !checked.Peek()) })
 	return el
 }
 
@@ -86,9 +88,9 @@ func CheckboxStateBase(state *Signal[CheckState]) Element {
 	id := el.id
 	el.OnClick(func() {
 		if state.Peek() == CheckOn {
-			state.Set(CheckOff)
+			setByUser(e, id, state, CheckOff)
 		} else {
-			state.Set(CheckOn)
+			setByUser(e, id, state, CheckOn)
 		}
 	})
 	Effect(func() {
@@ -167,7 +169,7 @@ func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...
 	}
 	bindFloat(lo, func(v float64) { from = v; tell() })
 	bindFloat(hi, func(v float64) { to = v; tell() })
-	set := func(v float64) { value.Set(snap(max(from, min(v, to)), from, to, o.Step)) }
+	set := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }
 	el.OnPointer(func(ev PointerEvent) {
 		if ev.Kind != PointerPress && ev.Kind != PointerMove || ev.Button != 0 {
 			// The primary button's alone, as the system's sliders.

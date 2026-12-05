@@ -237,8 +237,10 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
-	// keyUps are the OnKeyUp handlers, by element.
+	// keyUps are the OnKeyUp handlers, by element, and onChange the
+	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
+	onChange  map[nodeID]func()
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
