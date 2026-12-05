@@ -729,7 +729,8 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 | `el.Clicks()`, `PressedButton()`, `PressedPointer()`, `PressCanceled()` | `el.OnPointer(func(ev ui.PointerEvent))`: `ev.Clicks`, `ev.Mods`, `ev.Button`, `ev.Pointer`, `ev.Pressure`, `ev.Kind == ui.PointerCancel` |
 | `el.PointerPosition()` | `el.OnPointerMove(func(x, y float32))`, `el.OnHover(func(in bool))` |
 | `el.LongPressed()`, `el.Touches()` | `el.OnLongPress(fn)`, `el.OnTouch(func(ui.Touch))` |
-| `el.Dragged()`, `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
+| `el.Dragged()` | `el.OnPointer(fn)`: a press captures the pointer, whose moves come as `ui.PointerMove` events in the element's box |
+| `DragOffset()`, `DragVelocity()`, `Dragging()`, `DragEnded()`, `DragMissed()` | `el.Draggable(offset, ui.DraggableOptions{Dragging: …, OnDragEnd: …})`, `el.OnDragging(fn)`, `el.OnDragMissed(fn)` |
 | `ui.Drop[T](el)`, `ui.DragOver[T](el)` | `el.OnDrop(func(v T, at ui.Point))`, `el.OnDragOver(func(v T, over bool))` |
 | `ui.DropData(el, opts)`, `ui.DataDragOver(el, opts)`, `el.DroppedFiles()`, `el.FileDragOver()` | `el.OnDataDrop(opts, fn)`, `el.OnDataDragOver(fn)`, `el.OnFileDrop(fn)`, `el.OnFileDragOver(fn)` |
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |

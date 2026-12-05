@@ -1011,7 +1011,7 @@ var methodHints = map[string]string{
 	"PointerPosition":      "PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent",
 	"PressCanceled":        "PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel",
 	"Touches":              "Touches is gone: .OnTouch(func(t ui.Touch) { … })",
-	"Dragged":              "Dragged is gone: .Draggable(offset, ui.DraggableOptions{…}) with a *ui.Signal[ui.Point], .OnDragging(fn)",
+	"Dragged":              "Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]",
 	"DragOffset":           "DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]",
 	"DragVelocity":         "DragVelocity is gone: DraggableOptions' OnDragEnd gets the velocity",
 	"Highlighted":          "Highlighted is gone: a menu item's .OnHighlight(fn), a combobox's Highlighted()",
