@@ -203,7 +203,7 @@ func keyLetter(k Key) rune {
 // sectionArrow is the arrow of a SidebarSection's title, which shows as
 // the pointer rests on the title.
 var sectionArrow = &lazyStyle{make: func() style.Attr {
-	return style.Of(style.Width(12), style.Height(12), style.NoShrink(true), style.Opacity(0),
+	return style.Of(style.Width(16), style.Height(16), style.NoShrink(true), style.Opacity(0),
 		style.GroupHover(style.Opacity(1)))
 }}
 
@@ -234,7 +234,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 					if open.Peek() {
 						dir = chevronDown
 					}
-					p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
+					p.Icon(navIcon(e.along(arrow.id, dir)), Rect{r.X + 2, r.Y + 2, r.W - 4, r.H - 4}, style.Palette.TextMuted)
 				})
 				Effect(func() { open.Get(); arrow.Repaint() })
 			}

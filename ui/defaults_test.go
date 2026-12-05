@@ -167,3 +167,16 @@ func TestRouterPageTakesThePress(t *testing.T) {
 		t.Fatalf("Tab stopped at %q, not passing the page", focusedName(tt))
 	}
 }
+
+// A sidebar's section that hides and shows has a title as high as its
+// arrow, 16, padded 4 above and below, as before 1.0.
+func TestSidebarSectionHead(t *testing.T) {
+	tt := NewTester(func() {
+		Sidebar(NewSignal("a"), func() {
+			SidebarSection("Places", NewSignal(true), func() { SidebarItem("a", nil, "A") })
+		}).Style(style.Width(200))
+	}, 300, 300)
+	if a, _ := tt.AccessNamed("Places"); a.Bounds.H < 24 {
+		t.Errorf("the section's title is %v high, want 24 or more", a.Bounds.H)
+	}
+}
