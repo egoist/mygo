@@ -70,6 +70,68 @@ func (msgs Messages) NextMonth() string {
 	return Catalog.Format(msgs.locale, "nextMonth", nil)
 }
 
+// SelectedRange says "Selected range: {range}"
+// in the language the app shows.
+//
+// What screen readers read as the user picks a range of days in a calendar,
+// as in "Selected range: Oct 3 – 10, 2026".
+func SelectedRange(range_ string) string { return In(i18n.Locale()).SelectedRange(range_) }
+
+// SelectedRange says "Selected range: {range}"
+// in the language of msgs.
+//
+// What screen readers read as the user picks a range of days in a calendar,
+// as in "Selected range: Oct 3 – 10, 2026".
+func (msgs Messages) SelectedRange(range_ string) string {
+	return Catalog.Format(msgs.locale, "selectedRange", map[string]any{"range": range_})
+}
+
+// RangeStartPrompt says "Choose the first day of the range"
+// in the language the app shows.
+//
+// Describes the days of a range calendar to screen readers before a range
+// is begun.
+func RangeStartPrompt() string { return In(i18n.Locale()).RangeStartPrompt() }
+
+// RangeStartPrompt says "Choose the first day of the range"
+// in the language of msgs.
+//
+// Describes the days of a range calendar to screen readers before a range
+// is begun.
+func (msgs Messages) RangeStartPrompt() string {
+	return Catalog.Format(msgs.locale, "rangeStartPrompt", nil)
+}
+
+// RangeEndPrompt says "Choose the last day of the range"
+// in the language the app shows.
+//
+// Describes the days of a range calendar to screen readers once the first
+// day of a range is picked.
+func RangeEndPrompt() string { return In(i18n.Locale()).RangeEndPrompt() }
+
+// RangeEndPrompt says "Choose the last day of the range"
+// in the language of msgs.
+//
+// Describes the days of a range calendar to screen readers once the first
+// day of a range is picked.
+func (msgs Messages) RangeEndPrompt() string {
+	return Catalog.Format(msgs.locale, "rangeEndPrompt", nil)
+}
+
+// ChooseDates says "Choose dates"
+// in the language the app shows.
+//
+// What a date range field shows while it has no range.
+func ChooseDates() string { return In(i18n.Locale()).ChooseDates() }
+
+// ChooseDates says "Choose dates"
+// in the language of msgs.
+//
+// What a date range field shows while it has no range.
+func (msgs Messages) ChooseDates() string {
+	return Catalog.Format(msgs.locale, "chooseDates", nil)
+}
+
 // Undo says "Undo"
 // in the language the app shows.
 //
@@ -194,6 +256,56 @@ func Clear() string { return In(i18n.Locale()).Clear() }
 // Labels the button that clears a search field.
 func (msgs Messages) Clear() string {
 	return Catalog.Format(msgs.locale, "clear", nil)
+}
+
+// RecordShortcut says "Record Shortcut"
+// in the language the app shows.
+//
+// What a shortcut recorder, the field where the user sets a keyboard
+// shortcut, shows while it holds none.
+func RecordShortcut() string { return In(i18n.Locale()).RecordShortcut() }
+
+// RecordShortcut says "Record Shortcut"
+// in the language of msgs.
+//
+// What a shortcut recorder, the field where the user sets a keyboard
+// shortcut, shows while it holds none.
+func (msgs Messages) RecordShortcut() string {
+	return Catalog.Format(msgs.locale, "recordShortcut", nil)
+}
+
+// PressShortcut says "Press Shortcut"
+// in the language the app shows.
+//
+// What a shortcut recorder shows, and screen readers say, while it waits
+// for the user to press the keys of a shortcut.
+func PressShortcut() string { return In(i18n.Locale()).PressShortcut() }
+
+// PressShortcut says "Press Shortcut"
+// in the language of msgs.
+//
+// What a shortcut recorder shows, and screen readers say, while it waits
+// for the user to press the keys of a shortcut.
+func (msgs Messages) PressShortcut() string {
+	return Catalog.Format(msgs.locale, "pressShortcut", nil)
+}
+
+// ShortcutUsedByMenu says "Used by “{item}”"
+// in the language the app shows.
+//
+// What a shortcut recorder shows when the shortcut pressed is the shortcut
+// of an item of the app's menus, which it refuses, as in "Used by
+// “Quit”". Short: it shows in the field.
+func ShortcutUsedByMenu(item string) string { return In(i18n.Locale()).ShortcutUsedByMenu(item) }
+
+// ShortcutUsedByMenu says "Used by “{item}”"
+// in the language of msgs.
+//
+// What a shortcut recorder shows when the shortcut pressed is the shortcut
+// of an item of the app's menus, which it refuses, as in "Used by
+// “Quit”". Short: it shows in the field.
+func (msgs Messages) ShortcutUsedByMenu(item string) string {
+	return Catalog.Format(msgs.locale, "shortcutUsedByMenu", map[string]any{"item": item})
 }
 
 // RemoveToken says "Remove {token}"
@@ -2878,6 +2990,38 @@ func (msgs Messages) DecimalAtMost(max string) string {
 	return Catalog.Format(msgs.locale, "decimalAtMost", map[string]any{"max": max})
 }
 
+// CodeDigits says "{n}-digit code"
+// in the language the app shows.
+//
+// What a one-time code input of n boxes taking digits says while empty, and
+// its name when the app gives none, as "6-digit code".
+func CodeDigits(n int) string { return In(i18n.Locale()).CodeDigits(n) }
+
+// CodeDigits says "{n}-digit code"
+// in the language of msgs.
+//
+// What a one-time code input of n boxes taking digits says while empty, and
+// its name when the app gives none, as "6-digit code".
+func (msgs Messages) CodeDigits(n int) string {
+	return Catalog.Format(msgs.locale, "codeDigits", map[string]any{"n": n})
+}
+
+// CodeCharacters says "{n}-character code"
+// in the language the app shows.
+//
+// What a one-time code input of n boxes taking letters and digits says
+// while empty, and its name when the app gives none, as "8-character code".
+func CodeCharacters(n int) string { return In(i18n.Locale()).CodeCharacters(n) }
+
+// CodeCharacters says "{n}-character code"
+// in the language of msgs.
+//
+// What a one-time code input of n boxes taking letters and digits says
+// while empty, and its name when the app gives none, as "8-character code".
+func (msgs Messages) CodeCharacters(n int) string {
+	return Catalog.Format(msgs.locale, "codeCharacters", map[string]any{"n": n})
+}
+
 // DesktopShortcut says "Create a desktop shortcut"
 // in the language the app shows.
 //
@@ -2910,6 +3054,22 @@ func Selected() string { return In(i18n.Locale()).Selected() }
 // itself.
 func (msgs Messages) Selected() string {
 	return Catalog.Format(msgs.locale, "selected", nil)
+}
+
+// ListSeparator says ", "
+// in the language the app shows.
+//
+// Joins the items of a list shown on one line, as the choices of a select
+// that takes several: "Bug, Docs, Feature". Keep its spaces.
+func ListSeparator() string { return In(i18n.Locale()).ListSeparator() }
+
+// ListSeparator says ", "
+// in the language of msgs.
+//
+// Joins the items of a list shown on one line, as the choices of a select
+// that takes several: "Bug, Docs, Feature". Keep its spaces.
+func (msgs Messages) ListSeparator() string {
+	return Catalog.Format(msgs.locale, "listSeparator", nil)
 }
 
 // PermissionAccessibility says "Accessibility"

@@ -1,13 +1,14 @@
 //go:build (linux && !android && (amd64 || arm64)) || js || android
 
 // Package gl draws scenes with OpenGL 3.3, OpenGL ES 3.0 or WebGL 2 into
-// the framebuffer bound when Render is called: the one GTK's GtkGLArea
-// binds while it emits its render signal, or a canvas's (package web). Every op of a scene is an instanced
+// the framebuffer bound when Render is called: a canvas's (package web),
+// an Android window's surface, or, in tests on Linux, an offscreen
+// framebuffer (Offscreen). Every op of a scene is an instanced
 // quad drawn by one shader (shader.glsl, compiled when the renderer
 // starts), from the instances package gpu builds; clips are scissor
 // rectangles, with the innermost rounded clip computed in the shader, as
 // in packages d3d11 and metal. GL functions come from libepoxy on Linux,
-// which GTK resolves its own through, called with purego (no cgo), and
+// called with purego (no cgo), from EGL and GLES on Android, and
 // from the current WebGL 2 context in browsers (load_js.go), through
 // syscall/js.
 package gl
@@ -174,8 +175,8 @@ type Renderer struct {
 	b gpu.Builder
 
 	// Partial has frames draw only what changed since the last one, into
-	// a framebuffer that keeps what was drawn (a GtkGLArea's, between
-	// reallocations, which Invalidate tells): diff finds what changed, and
+	// a framebuffer that keeps what was drawn (between reallocations,
+	// which Invalidate tells): diff finds what changed, and
 	// pipelines what the ops draw with; held tells that the framebuffer
 	// holds the last frame drawn. redrew is how much of it was drawn, for
 	// FrameInfo.
@@ -206,8 +207,8 @@ const (
 var noPartial = os.Getenv("MYGO_PARTIAL") == "0"
 
 // Invalidate tells that the framebuffer no longer holds the last frame
-// drawn, as a GtkGLArea makes its buffers anew as it is allocated, at the
-// same size too: the next frame draws whole.
+// drawn, as when its buffers were made anew, at the same size too: the
+// next frame draws whole.
 func (r *Renderer) Invalidate() { r.held = false }
 
 // effectProgram is the program of an effect and the location of its
@@ -674,8 +675,8 @@ func (r *Renderer) Render(s *scene.Scene) error {
 		return nil
 	}
 	if c := currentContext(); c != r.context {
-		// GTK realized the area again, with a new context: the old one
-		// took the objects with it.
+		// A new context, as a canvas's lost and restored one: the old
+		// one took the objects with it.
 		r.forget()
 		r.context = c
 		if err := r.init(); err != nil {

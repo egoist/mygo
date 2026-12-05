@@ -150,6 +150,8 @@ type surface struct {
 	// WM_MOUSEACTIVATE ate (MA_ACTIVATEANDEAT), which goes nowhere.
 	ateUp uint32
 
+	// capture gives the content every key pressed first (CaptureKeys).
+	capture bool
 	// keyTaken tells that the content took the key down, whose
 	// WM_SYSCHAR then opens no menu.
 	keyTaken bool
@@ -326,6 +328,7 @@ func (s *surface) uncloak() {
 	hr, _, _ := procDwmSetWindowAttribute.Call(s.w.hwnd, dwmwaCloak, uintptr(unsafe.Pointer(&off)), unsafe.Sizeof(off))
 	if !failed(hr) {
 		s.cloaked = false
+		s.w.b.uncloaked = true
 		procKillTimer.Call(s.hwnd, timerUncloak)
 	}
 }
@@ -594,6 +597,11 @@ func (s *surface) PresentPixels(pix []byte, stride, width, height int) {
 		log.Printf("mygo: native UI shows nothing: SetDIBitsToDevice drew no lines of a %dx%d frame", width, height)
 	}
 }
+
+// CaptureKeys gives the content every key pressed first: the shortcuts of
+// the menus run for none, and DefWindowProc gets no system key (Alt
+// opening the menu bar, F10, Alt+Space, Alt+F4).
+func (s *surface) CaptureKeys(on bool) { s.capture = on }
 
 func (s *surface) SetCursor(c platform.Cursor) {
 	s.cursor = c
@@ -1022,7 +1030,9 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
 		}
-		if s.menuShortcut(wp, false) {
+		// The shortcuts of the app's own items run before the content,
+		// unless it records the keys pressed (CaptureKeys).
+		if !s.capture && s.menuShortcut(wp, false) {
 			return 0, true
 		}
 		rawTaken := false
@@ -1033,12 +1043,12 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			rawTaken = s.rawKey(platform.RawKeyPressed, wp, lp, physical, modifiers)
 			s.keyTaken = rawTaken
 		}
-		if !s.keyTaken && s.menuShortcut(wp, true) {
+		if !s.keyTaken && !s.capture && s.menuShortcut(wp, true) {
 			return 0, true
 		}
 		// Alt+F4, Alt+Space and F10 keep working, and Alt the menu bar, unless
-		// the content took it as a key of its own.
-		return 0, m == wmKeyDown || rawTaken
+		// the content took it as a key of its own, or records the keys.
+		return 0, m == wmKeyDown || rawTaken || s.capture
 	case wmKeyUp, wmSysKeyUp:
 		modifiers := mods()
 		if modifierKey(wp) {
@@ -1056,13 +1066,16 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		} else {
 			rawTaken = s.rawKey(platform.RawKeyReleased, wp, lp, physical, modifiers)
 		}
-		return 0, m == wmKeyUp || rawTaken
+		// Alt let go of alone opens the menu bar, unless the content
+		// records the keys.
+		return 0, m == wmKeyUp || rawTaken || s.capture
 	case wmSysChar:
 		if s.menuRan {
 			return 0, true
 		}
-		if s.keyTaken {
-			// The content took Alt and the key, as a terminal does.
+		if s.keyTaken || s.capture {
+			// The content took Alt and the key, as a terminal does, or
+			// records the keys.
 			return 0, true
 		}
 		// Alt and a letter go to the window, which opens the menu of the

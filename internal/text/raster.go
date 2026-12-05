@@ -146,12 +146,9 @@ func (s *System) forgetLeftOut() {
 // TransientUses returns how many times Mask returned a mask drawn for the
 // frame being painted alone, since the system started: a scene drawing one
 // must not be drawn again after the next frame of any window begins
-// (BeginFrame), which draws over it.
-func (s *System) TransientUses() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.transientUses
-}
+// (BeginFrame), which draws over it. It takes no lock, for a painter
+// that asks around each element it paints.
+func (s *System) TransientUses() uint64 { return s.transientUses.Load() }
 
 // Full reports whether an atlas filled up during the frame being painted
 // and left out glyphs or masks it draws. MakeRoom then makes room for them.
@@ -487,8 +484,18 @@ func (s *System) alloc(color bool, w, h int) (int, int, bool) {
 	// The first bitmap can size an empty atlas without invalidating any
 	// glyphs already painted. In particular, the color atlas starts with
 	// one transparent texel and needs no repaint to show its first emoji.
+	// Where the system asks for subpixel glyphs (ClearType, LCD), the text
+	// on opaque backgrounds goes there, all of a window's but what is over
+	// its material: it starts as large as the mask atlas then. Sized to its
+	// first glyph alone, the next glyphs fill it, and the frame paints
+	// everything again once it makes room, as would each frame showing new
+	// glyphs until it grew, at most half full (makeRoom), as large.
 	if a.Version() == 0 {
-		for (w+1 > a.W || h+1 > a.H) && a.Grow() {
+		least := 1
+		if color && s.subpixel {
+			least = firstAtlasSize
+		}
+		for (w+1 > a.W || h+1 > a.H || a.W < least || a.H < least) && a.Grow() {
 		}
 	}
 	if x, y, ok := a.Alloc(w, h); ok {
@@ -540,7 +547,7 @@ func (s *System) mask(key uint64, draw func() (w, h int, pix []byte), ask bool) 
 		return e.GlyphImage
 	}
 	if g, ok := s.transient[key]; ok {
-		s.transientUses++
+		s.transientUses.Add(1)
 		return g
 	}
 	if _, out := s.outMasks[key]; out {
@@ -596,7 +603,7 @@ func (s *System) mask(key uint64, draw func() (w, h int, pix []byte), ask bool) 
 	} else {
 		s.transient[key] = g
 		s.recent[key] = seenAt
-		s.transientUses++
+		s.transientUses.Add(1)
 	}
 	return g
 }

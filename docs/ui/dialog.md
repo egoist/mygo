@@ -2,77 +2,90 @@
 
 <!-- preview dialog 260 -->
 
-`ui.Modal` shows a dialog its function builds over the dimmed window while
-a `*bool` is true; clicking outside it or pressing Escape sets it to false.
+`ui.Dialog` shows a modal panel over the dimmed window while a
+`*ui.Signal[bool]` is true. Its function receives `panel`, to style or
+label, and makes the dialog's content each time it opens; its elements go
+when it closes. Clicking outside the panel or pressing Escape sets the
+signal to false.
 
 ```go
-if ui.Button(c, "Rename…").Clicked() {
-	app.renaming = true
+renaming := ui.NewSignal(false)
+name := ui.NewSignal("Notes")
+rename := func() {
+	saveName(name.Peek())
+	renaming.Set(false)
 }
-ui.Modal(c, &app.renaming, func() {
-	ui.Text(c, "Rename").Bold()
-	if ui.TextInput(c, &app.name).AutoFocus().Submitted() {
-		app.renaming = false
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, "Cancel").Clicked() {
-			app.renaming = false
-		}
-		if ui.PrimaryButton(c, "Rename").Clicked() {
-			app.rename()
-			app.renaming = false
-		}
+
+ui.Button("Rename…").OnClick(func() { renaming.Set(true) })
+ui.Dialog(renaming, func(panel ui.Element) {
+	panel.Label("Rename")
+	ui.Text("Rename").Style(s.FontWeight(s.Bold))
+	ui.TextInput(name).OnSubmit(rename).Label("Name").Focus()
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button("Cancel").OnClick(func() { renaming.Set(false) })
+		ui.PrimaryButton("Rename").OnClick(rename)
 	})
 })
 ```
 
 ## The keyboard
 
-A dialog keeps the keyboard: it takes the focus as it opens, on its first
-element that takes it unless one in it asked for it (`AutoFocus`), Tab goes
-round its elements, and the window's shortcuts built outside it wait, as
-what is behind it is inert. As it closes, it gives the focus back to the
-element that had it, the button that opened it say. See
-[overlays](overlays.md).
+A dialog keeps the keyboard: as it opens, focus moves to its first
+focusable element unless an element inside calls `.Focus()` as it is
+made. Tab cycles through the dialog's elements, and shortcuts registered
+outside the dialog wait while it is open. Everything behind the dialog is
+inert. When the dialog closes, focus returns to the element that had it
+before it opened. See [overlays](overlays.md).
 
-## Keeping it open
+To ask about something important with standard buttons and no closing on
+an outside click, use an [alert dialog](alert-dialog.md).
 
-`Dismissed` reports the frame Escape or a click outside closed the dialog;
-one that must stay open, with changes to save say, sets the `*bool` back to
-true then:
+## Style
 
-```go
-if ui.Modal(c, &app.editing, app.editor).Dismissed() && app.unsaved {
-	app.editing = true
-}
-```
-
-To ask about something important, with buttons and no closing by a click
-outside, use an [alert dialog](alert-dialog.md).
-
-## Beyond the window
-
-A dialog draws in its window, cut to its edges: one a flyout asks for, as
-a tray's flyout, is no wider than the flyout. Open a window modal to the
-flyout instead, which shows over it and closes with it (see
-[a dialog over a flyout](../windows.md#a-dialog-over-a-flyout)).
-
-## Without a look
-
-`ui.DialogBase` is a dialog without a look: its function styles the
-backdrop covering the window, which centers the panel, and the panel, and
-builds the panel's content:
+`panel.Style` merges over the dialog's default look (`s.MinWidth(280)`,
+`s.MaxWidth(560)`, padding, border, radius and shadow):
 
 ```go
-ui.DialogBase(c, &app.open, func(backdrop, panel ui.Element) {
-	backdrop.Background(ui.RGBA(0, 0, 0, 0.5))
-	panel.Width(360).Padding(24).Radius(16).Background(t.Background)
-	ui.Text(c, "Welcome").FontSize(20).Bold()
+ui.Dialog(open, func(panel ui.Element) {
+	panel.Style(s.Width(360), s.Padding(24), s.Radius(16))
+	ui.Text("Welcome").Style(s.FontSize(20), s.FontWeight(s.Bold))
 })
 ```
 
-See [custom widgets](custom-widgets.md).
+If `panel`'s style includes `Enter` or `Exit`
+[transitions](transitions.md), the backdrop fades in and out with it.
+`ui.DialogBase(open, fn)` is a dialog without a look: `fn` styles the
+backdrop and the panel. The backdrop centers the panel until its style
+says otherwise, as a sheet sliding from the bottom does with `Justify:
+s.End`, and fades with a panel that has `Enter` or `Exit`, as `Dialog`'s
+does:
+
+```go
+ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	backdrop.Style(s.Justify(s.End), s.Background(s.RGBA(0, 0, 0, 0.3)))
+	panel.Style(s.Padding(16), s.Background(s.Palette.Background), s.Radius(16),
+		ui.Animate(&ui.Transition{Pose: true}), s.Enter(s.Y(40)), s.Exit(s.Y(40)))
+	ui.Text("Share")
+})
+```
+
+To keep the backdrop from fading, give it `s.Enter()` and `s.Exit()`.
+
+`Dialog`, `DialogBase` and the other overlays return nothing, as they show
+only while their signal is true: style, label or key the panel that `fn`
+gets (`panel.Key("share")` for [automation](../plugins/automation.md)).
+`fn` runs each time the dialog opens, so its elements, and the signals
+and memos made in it, are new each time: keep what must outlast a close,
+as a draft, outside it.
+
+## Beyond the window
+
+A dialog draws inside its window and clips to its edges: one opened in a
+small flyout is no wider than the flyout. Open a window modal to the
+flyout instead, which shows over it and closes with it (see
+[a dialog over a flyout](../windows.md#a-dialog-over-a-flyout)).
 
 ## Accessibility
 
-Assistive technology sees a dialog, and nothing behind it while it shows.
+Assistive technology sees a dialog (named by `panel.Label`), and nothing
+behind it while it shows.
