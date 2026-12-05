@@ -35,6 +35,9 @@ func sidebarLooksOf() *sidebarLooks {
 // sidebarState is a sidebar's: the ID of its item chosen, whether it has
 // the focus, and what was typed of an item's first letters, when.
 type sidebarState struct {
+	e *engine
+	// id is the sidebar's element, whose OnChange its choices run.
+	id       nodeID
 	selected *Signal[string]
 	sel      *Selector[string]
 	focused  *Signal[bool]
@@ -43,6 +46,21 @@ type sidebarState struct {
 }
 
 func (s *sidebarState) describe(n *platform.AccessNode) { n.States |= platform.AccessSelectable }
+
+// activeNode is the item chosen, which has the focus for assistive
+// technology while the sidebar has it, as a list's row chosen does.
+func (s *sidebarState) activeNode() nodeID {
+	var at nodeID
+	sel := s.selected.Peek()
+	s.e.eachShown(s.id, func(n nodeID) {
+		if x := s.e.ext[n]; at == 0 && x != nil {
+			if it, ok := x.widget.(*sidebarItem); ok && it.sb == s && it.id == sel {
+				at = n
+			}
+		}
+	})
+	return at
+}
 
 // sidebarItem is an item's: its ID, its label and how deep it is.
 type sidebarItem struct {
@@ -63,12 +81,18 @@ func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
 			break
 		}
 	}
-	e.handle(func() { it.sb.selected.Set(it.id) })
+	e.handle(func() { setByUser(e, it.sb.id, it.sb.selected, it.id) })
 	e.reveal(id)
 	return true
 }
 
-func (it *sidebarItem) describe(n *platform.AccessNode) { n.Level = it.level }
+func (it *sidebarItem) describe(n *platform.AccessNode) {
+	n.Level = it.level
+	if it.sb != nil {
+		// Chosen among the others, focusing it choosing it (accessFocus).
+		n.States |= platform.AccessSelectable | platform.AccessFocusable
+	}
+}
 
 // sidebarSection is a section's header: whether it is open, nil for
 // always.
@@ -107,7 +131,7 @@ func Sidebar(selected *Signal[string], fn func()) Element {
 	c := cur()
 	e := c.e
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().sidebarStyle).Focusable().Role(RoleTree)
-	st := &sidebarState{selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
+	st := &sidebarState{e: e, id: el.id, selected: selected, sel: NewSelector[string](selected), focused: NewSignal(false)}
 	e.x(el.id).widget = st
 	el.OnFocus(func(on bool) { st.focused.Set(on) })
 	el.OnKey(func(k KeyEvent) bool { return st.key(e, el.id, k) })
@@ -183,7 +207,7 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 		}
 	}
 	if to >= 0 && to < len(items) {
-		s.selected.Set(items[to].id)
+		setByUser(e, id, s.selected, items[to].id)
 	}
 	return true
 }
@@ -203,7 +227,7 @@ func keyLetter(k Key) rune {
 // sectionArrow is the arrow of a SidebarSection's title, which shows as
 // the pointer rests on the title.
 var sectionArrow = &lazyStyle{make: func() style.Attr {
-	return style.Of(style.Width(12), style.Height(12), style.NoShrink(true), style.Opacity(0),
+	return style.Of(style.Width(16), style.Height(16), style.NoShrink(true), style.Opacity(0),
 		style.GroupHover(style.Opacity(1)))
 }}
 
@@ -234,7 +258,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 					if open.Peek() {
 						dir = chevronDown
 					}
-					p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
+					p.Icon(navIcon(e.along(arrow.id, dir)), Rect{r.X + 2, r.Y + 2, r.W - 4, r.H - 4}, style.Palette.TextMuted)
 				})
 				Effect(func() { open.Get(); arrow.Repaint() })
 			}
@@ -256,7 +280,8 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 func SidebarItem(id string, icon *SVG, label string) Element {
 	c := cur()
 	e := c.e
-	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem).Label(label)
+	// Named by what it shows, as a Badge after its label.
+	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem)
 	it := &sidebarItem{id: id, label: label, level: 1}
 	e.x(el.id).widget = it
 	sb, _ := widgetOf[*sidebarState](e, c.parent)
@@ -280,7 +305,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }
-		el.OnClick(func() { sb.selected.Set(id) })
+		el.OnClick(func() { setByUser(e, sb.id, sb.selected, id) })
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {

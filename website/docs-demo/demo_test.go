@@ -176,7 +176,7 @@ func TestDemosWork(t *testing.T) {
 			t.Errorf("scrub-area, scrubbing: %q", tt.Texts())
 		}
 		tt.ReleaseButton(ui.Point{X: at.X + 20, Y: at.Y}, 0)
-		if !tt.HasTextContaining("330 × 240. Drag") {
+		if !tt.HasText("330 × 240. Drag") {
 			t.Errorf("scrub-area: %q", tt.Texts())
 		}
 	}
@@ -188,6 +188,14 @@ func TestDemosWork(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if !tt.HasText("The folder is “Work”") {
 		t.Errorf("dialog: %q", tt.Texts())
+	}
+
+	// The card shows as the page opens; its button takes clicks.
+	tt = demoTester("preview-card")
+	tt.Frame()
+	tt.Click("Follow")
+	if !tt.HasText("Ada Lovelace") || !tt.HasText("Following @ada") {
+		t.Errorf("preview-card: %q", tt.Texts())
 	}
 
 	tt = demoTester("list")
@@ -223,7 +231,7 @@ func TestDemosWork(t *testing.T) {
 	tt.RightClick("Meeting notes")
 	tt.ChooseMenuItem("Delete")
 	tt.Frame()
-	if tt.HasText("Meeting notes") || !tt.HasText("Groceries") {
+	if tt.HasExactText("Meeting notes") || !tt.HasText("Groceries") {
 		t.Errorf("context-menu after Delete: %q", tt.Texts())
 	}
 

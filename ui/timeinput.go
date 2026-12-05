@@ -28,7 +28,6 @@ func timeLooks() *timeLook {
 			timeInputStyle: style.Of(
 				style.Direction(style.Horizontal), style.Align(style.Center), style.AlignSelf(style.Start), style.Padding(6, 8), style.MinHeight(28), style.NoShrink(true),
 				style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
-				style.Disabled(style.Opacity(0.45)),
 				style.Invalid(style.BorderColor(style.Palette.Danger)),
 			),
 			timeSegmentStyle: style.Of(
@@ -110,6 +109,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 		next := time.Date(y, mo, d, h, m, t.Second(), t.Nanosecond(), t.Location())
 		if !next.Equal(t) {
 			tm.Set(next)
+			e.userChanged(group.id)
 		}
 	}
 	group.Children(func() {

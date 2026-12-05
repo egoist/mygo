@@ -90,6 +90,29 @@ func (g *gallery) controls() {
 			Style(s.AlignSelf(s.Stretch))
 		ui.Text("Type to filter; Up and Down move, Enter chooses. In the tags, Enter or a comma adds a tag, and Backspace takes out the last.").Style(muted)
 	})
+	card("Shortcuts", func() {
+		launcher := ui.NewSignal(ui.KeyShortcut{Mods: ui.Alt, Key: ui.KeySpace})
+		palette := ui.NewSignal(ui.KeyShortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyP})
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
+			ui.Text("Show launcher").Style(s.Width(110))
+			ui.ShortcutRecorder(launcher).Label("Show launcher").Style(s.Width(180))
+		})
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
+			ui.Text("Commands").Style(s.Width(110))
+			ui.ShortcutRecorder(palette).Label("Commands").Style(s.Width(180))
+		})
+		ui.Text("Click a field and press a key with a modifier. Escape stops, Backspace clears; the menus' shortcuts are refused.").Style(muted)
+	})
+	card("Verification code", func() {
+		code := ui.NewSignal("")
+		ui.OneTimeCodeInput(code).Label("Verification code")
+		ui.Text(func() string {
+			if c := code.Get(); len(c) == 6 {
+				return "Code " + c + " entered."
+			}
+			return "Type or paste the code: Backspace deletes, the arrows move between the boxes."
+		}).Style(muted)
+	})
 	card("Drag and drop", func() {
 		tasks := []galleryTask{{"Write the docs", ui.NewSignal(false)}, {"Fix the layout", ui.NewSignal(false)},
 			{"Ship it", ui.NewSignal(false)}, {"Plan the release", ui.NewSignal(true)}}

@@ -243,7 +243,7 @@ func TestMultiSelectAppChanges(t *testing.T) {
 	// Options that change: those chosen that are gone stay, after.
 	opts.Set([]string{"B", "C", "D"})
 	tt.Click("Pick")
-	if tt.HasText("A") || !tt.HasText("D") {
+	if tt.HasExactText("A") || !tt.HasExactText("D") {
 		t.Fatalf("the new options: %q", tt.Texts())
 	}
 	tt.Click("D")

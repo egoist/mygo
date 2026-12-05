@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	sa "github.com/egoist/mygo/internal/styleattr"
+	"github.com/egoist/mygo/style"
+)
 
 // ringOpts is how an element's focus ring shows, where the element
 // changes it (FocusRing, FocusRingOffset, FocusRingColor).
@@ -83,11 +86,12 @@ func (el Element) FocusVisible() bool {
 	return el.c.e.focused == id && el.c.e.focusVisible
 }
 
-// DimDisabled sets whether the element fades while Disabled disables it,
-// as the built-in widgets do by default through their Disabled style. A
-// widget that shows being disabled in a look of its own, as a card that
-// keeps the reason it is unavailable readable, turns it off and styles
-// itself with a Disabled style of its own, its opacity kept:
+// DimDisabled sets whether the element shows at half its opacity, with
+// what is inside it, while Disabled disables it, as it does by default;
+// an element disabled by one around it dims with that one. A widget that
+// shows being disabled in a look of its own, as a card that keeps the
+// reason it is unavailable readable, turns it off and styles itself with
+// a Disabled style of its own, its opacity kept:
 //
 //	ui.Button("Upgrade").Disabled(locked).DimDisabled(false).
 //		Style(s.Disabled(s.TextColor(s.Palette.TextMuted)))
@@ -108,6 +112,24 @@ func (e *engine) undim(id nodeID, r uint32, states uint16) uint32 {
 	n := e.n(id)
 	s := *e.styles.get(r)
 	s.Opacity = e.styles.get(e.styles.resolve(n.style, states&^uint16(stateDisabled), e.styles.logical && e.rtlAt(id))).Opacity
+	return e.styles.intern(s)
+}
+
+// dimDisabled returns the style r, which id resolved disabled itself, at
+// half its opacity, with what is inside it: the theme's look of what is
+// disabled. It is r when id's Disabled style sets an opacity of its own,
+// or its theme turns dimming off (DisableAutoDimming).
+func (e *engine) dimDisabled(id nodeID, r uint32) uint32 {
+	if d := e.styles.get(e.n(id).style).Disabled; d != nil && d.has(sa.UOpacity) || e.themeOf(id).DisableAutoDimming {
+		return r
+	}
+	s := *e.styles.get(r)
+	o, ok := s.Opacity.Value()
+	if !ok {
+		o = 1
+	}
+	s.Opacity = style.Frac(o * 0.5)
+	s.mark(sa.UOpacity)
 	return e.styles.intern(s)
 }
 

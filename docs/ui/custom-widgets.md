@@ -187,9 +187,14 @@ A widget that shows the keyboard's focus with a look of its own in place
 of a ring, as a border, turns the ring off and gives its style a
 `s.FocusVisible` style: `.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`.
 
-A disabled element fades to its style's `Disabled` opacity;
-`DimDisabled(false)` keeps it opaque, for a widget that shows it is
-disabled with a look of its own.
+A disabled element shows at half its opacity with what is inside it,
+unless its `Disabled` style sets an opacity of its own (the theme's
+`DisableAutoDimming` turns this off for all); what is inside it is
+disabled too, and its `Disabled` styles apply. `DimDisabled(false)` keeps
+it opaque, for a widget that shows it is
+disabled with a look of its own: its drawing reads `p.Disabled()`, true
+while it, or an element it is inside, is disabled, and paints again as
+that changes.
 
 ## Headless bases
 
@@ -219,10 +224,10 @@ A base of one element returns it; a base of several returns its parts
 | `CollapsibleBase(open)` | `Trigger`, and `Panel(fn)` |
 | `AccordionBase()` | `Root`, and `Item(open)` for each section's `Trigger` and `Panel` |
 | `TreeBase(roots, key, children, row)` | the tree, whose `row` makes the whole row |
-| `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()` |
+| `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()`, `Group(fn)`, `Submenu()`; an item's `KeepOpen()` |
 | `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
 | `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
-| `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
+| `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `PreviewCardBase(trigger, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
 
 A base that holds a label beside something is a row, as it was before
 1.0: `ButtonBase` (centering what it holds) and so a menu's or a select's

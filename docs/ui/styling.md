@@ -122,7 +122,8 @@ panics, and `mygo vet` reports it.
   the background (stripes over it), and `ui.BorderGradient` the border
   (see [Gradients, shadows and corners](#gradients-shadows-and-corners)).
 - **Shadow:** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`,
-  each painted over those before it.
+  each painted over those before it; a `[]s.BoxShadow`, or a function,
+  signal or memo of one, gives as many as it holds, which may change.
 - **Clip:** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})`
   clips the element and its children to its box inset, as CSS's
   `clip-path: inset()`; what it hides takes no clicks.
@@ -156,12 +157,12 @@ Layout attributes (`s.Width`, `s.Height`, `s.Padding`, `s.Gap`,
 
 ## Gradients, shadows and corners
 
-A gradient is a value of its own, held by pointer: make it once, as a
-package variable, so that a style that does not change compares as the
-same and costs nothing.
+A gradient is a value of its own: make it once, as a package variable,
+so that a style that does not change compares as the same and costs
+nothing.
 
 ```go
-var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
+var sunset = ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
 	{Color: s.Hex("#f97316"), At: 0},
 	{Color: s.Hex("#db2777"), At: 1},
 }}
@@ -200,7 +201,7 @@ var card = s.Of(
   once for each size.
 
 ```go
-var fadeOut = &ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
+var fadeOut = ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
 
 ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 ```
@@ -251,6 +252,18 @@ var swatch = s.Of(
 `FocusWithin` applies while the element or anything inside it has the
 focus, as CSS's `:focus-within`, whether a click or Tab gave it: a
 field's frame lit while its input is typed in.
+
+`Checked` applies while the element is checked (`.Checked(v)`), with no
+look of its own. `.Selected(v)` checks the element and gives it the
+theme's look of a choice: the accent, faded in a window not drawn as
+active, with the accent's text color. A `Checked` style of yours draws
+over it:
+
+```go
+ui.Row().Selected(func() bool { return current.Get() == id }).Children(func() {
+	ui.Text(name)
+})
+```
 
 ### Group states
 

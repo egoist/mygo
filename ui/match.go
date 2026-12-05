@@ -575,8 +575,8 @@ func (e *engine) followMatrix(id nodeID, ms *matchState, r Rect) (scene.Affine, 
 		return scene.Translation(to.X-r.X, to.Y-r.Y), true
 	}
 	a := scene.Translation(to.X, to.Y).Mul(scene.Scaling(to.W/r.W, to.H/r.H)).Mul(scene.Translation(-r.X, -r.Y))
-	if st := e.paintStyle(id); st.Pose != (style.Transform{}) {
-		if p, ok := e.poseOf(id, &st.Pose, r, 0, 0); ok {
+	if st := e.paintStyle(id); st.posed() {
+		if p, ok := e.poseOf(id, st, r, 0, 0); ok {
 			a = a.Mul(p)
 		}
 	}

@@ -236,7 +236,7 @@ func TestInspectorLayoutBadges(t *testing.T) {
 		t.Errorf("kinds: %v", kinds)
 	}
 	if !tt.HasText("grid") || !tt.HasText("flex") {
-		t.Fatalf("no badges: %q", tt.Texts())
+		t.Fatalf("no badges: %q", shownTexts(tt))
 	}
 	if err := tt.Click("Show the layout of Column"); err != nil {
 		t.Fatal(err)

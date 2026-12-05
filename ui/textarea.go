@@ -7,9 +7,10 @@ import "github.com/egoist/mygo/style"
 var textAreaStyle = &lazyStyle{make: func() style.Attr { return style.Of(inputStyle.get(), style.MinHeight(80), style.MinWidth(160)) }}
 
 // TextArea returns a field editing value over many lines, which wraps
-// them at its width. It grows with its text, from its MinHeight; give it a
-// Height or a MaxHeight and it scrolls its text instead, keeping the caret
-// in view. s.NoWrap keeps each line whole instead, as a list of URLs
+// them at its width. It is a line high for each paragraph of its text,
+// three lines at least, and its MinHeight; the text it wraps past that
+// scrolls, keeping the caret in view, as does all of it past a Height or
+// a MaxHeight. s.NoWrap keeps each line whole instead, as a list of URLs
 // or a log wants: the text scrolls sideways too, by a touchpad, Shift and
 // the wheel, or the caret, with a scroll bar along the bottom.
 //
@@ -64,9 +65,26 @@ type TextAreaElement struct {
 	ed *textEdit
 }
 
-// Placeholder shows s while the text area is empty.
-func (t *TextAreaElement) Placeholder(s string) *TextAreaElement {
-	t.ed.setPlaceholder(s)
+// Lines makes the text area as high as its text, wrapped at its width,
+// from min lines up to max, past which it scrolls, as a message field
+// grows with what is typed: ui.TextArea(draft).Lines(1, 8). Its
+// Height, MinHeight and MaxHeight still bound it, the theme's MinHeight
+// too: s.MinHeight(0) lets it be one line high. A max of 0 or less takes
+// the bounds away.
+func (t *TextAreaElement) Lines(min, max int) *TextAreaElement {
+	ed := t.ed
+	if max <= 0 {
+		min, max = 0, 0
+	}
+	ed.lines = [2]int{min, max}
+	ed.e.mark(ed.id, dirtyLayout)
+	return t
+}
+
+// Placeholder shows v while the text area is empty, following it as
+// TextInputElement.Placeholder does.
+func (t *TextAreaElement) Placeholder[V StringValue](v V) *TextAreaElement {
+	t.ed.bindPlaceholder(t.Element, v)
 	return t
 }
 

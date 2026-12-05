@@ -24,6 +24,7 @@ ui.TextArea(notes).
 
 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 都内嵌 `ui.Element`，并接受：
 
+- `Lines(min, max)` 用于 `TextArea`，让它随文本增高，从 `min` 行到 `max` 行，超过后滚动，如消息框随输入增高：`ui.TextArea(draft).Lines(1, 8)`。它的 `MinHeight`（主题默认 80 DIP）仍然生效：`s.MinHeight(0)` 让它可以只有一行高。
 - `Placeholder(s)` 在文本框为空时显示淡色文字；没有设置 `Label` 时，它也为辅助技术命名文本框。
 - `OnSubmit(fn)` 在 `TextInput` 中按 Enter 时运行 `fn`，在 `TextArea` 中则是按 Cmd+Enter（Windows 和 Linux 上为 Ctrl+Enter）时。
 - `ReadOnly(v)` 为 true 时禁止编辑文本，隐藏光标，但仍允许聚焦、选择、滚动和复制。它接受 `bool`，或给出它的信号、memo 或函数。
@@ -42,7 +43,48 @@ ui.Shortcut(ui.Cmd, ui.KeyF, func() { search.Focus() })
 
 `TextInput` 保持在一行内，并横向滚动以让光标可见。
 
-`TextArea` 在自身宽度处换行，并随文本从 `MinHeight`（默认 80 DIP）开始增高。给它 `s.Height` 或 `s.MaxHeight`，它就会带滚动条纵向滚动，并让光标保持可见。每次按键只重新塑形它改动的段落；设置了高度的文本区域只排版视口中的段落和光标所在的段落，其他段落的高度在显示之前都是估算的，因此包含成千上万个段落的文本，打开、滚动和响应按键都和短文本一样快。
+`TextArea` 在自身宽度处换行，文本的每个段落占一行高，至少三行，且不低于它的 `MinHeight`（默认 80 DIP）：折行超出这个高度的文本会带滚动条纵向滚动，并让光标保持可见；超出 `s.Height` 或 `s.MaxHeight` 的文本也一样。每次按键只重新塑形它改动的段落；设置了高度的文本区域只排版视口中的段落和光标所在的段落，其他段落的高度在显示之前都是估算的，因此包含成千上万个段落的文本，打开、滚动和响应按键都和短文本一样快。
+
+## 带样式的片段
+
+`TextRanges(v)` 给文本框中文本的片段加样式，比如消息框把输入中的提及显示出来：每个 `ui.TextRange` 给从 `Start` 到 `End`（不含）的 rune 一个 `Color`、一个 `Weight`，以及一个框：带 `Radius` 的 `Background`、边框（`BorderWidth`、`BorderColor`）和 `PaddingX`，即第一个 rune 之前和最后一个 rune 之后的留白，光标、选区和点击都按它计算。它接收一个列表，或者给出列表的函数、信号或 memo，并随文本变化而跟随：
+
+```go
+draft := ui.NewSignal("")
+ui.TextInput(draft).TextRanges(func() []ui.TextRange {
+	var out []ui.TextRange
+	for _, m := range mentions(draft.Get()) {
+		out = append(out, ui.TextRange{Start: m.Start, End: m.End,
+			Color: s.Palette.Accent, Background: s.Palette.Selection, Radius: 4, PaddingX: 2})
+	}
+	return out
+})
+```
+
+片段以 rune 计，可以重叠和嵌套，就像带属性字符串的属性一样：`Color` 和 `Weight` 各取最后一个设置它的片段的值，框取最后一个有填充、边框或留白的片段。一个片段把它的框画成一个整体，不论其他片段给其中的 rune 什么颜色；在行折断处，或在 `TextArea` 中换行结束段落处，框被断开，只在两端留白和圆角，如同 CSS 的 `box-decoration-break: slice`。多次调用会叠加，每次的片段排在之前调用的片段之后。密码框不显示它们；输入法的组合文本在光标处不带样式显示，或显示在包着它的片段的框内。
+
+## 在各行旁边绘制
+
+`TrackLines()` 返回一个 `ui.Reader[ui.TextLines]`，告诉 `TextArea` 在窗口上一帧把各行排在哪里、滚动了多远，用来在文本旁边画行号或标记。这些行是文本的行，以换行符分隔：`Count()`；`Top(i)` 从第一行顶部算起（`Top(Count())` 是文本的高度）；`At(y)` 是某个高度处的行；`Rows(i)` 是文本框折行时这一行各视觉行开始的位置，以 rune 计。`Origin` 是第一行在文本框内开始的位置，`ScrollY` 是滚动了多远：第 `i` 行显示在 `Origin.Y + Top(i) - ScrollY`。在移动了各行的一帧之后它会变化，比如编辑、新的宽度或滚动：
+
+```go
+area := ui.TextArea(code)
+lines := area.TrackLines()
+gutter := ui.Box().Style(s.Width(36), s.Overflow(s.Clip))
+gutter.Draw(func(p *ui.Painter, r ui.Rect) {
+	l := lines.Get()
+	for i := l.At(l.ScrollY); i < l.Count(); i++ {
+		y := r.Y + l.Origin.Y + l.Top(i) - l.ScrollY
+		if y > r.Y+r.H {
+			break
+		}
+		p.Text(p.ShapeText(strconv.Itoa(i+1), s.FontSize(11), 0), r.X+4, y, s.Palette.TextMuted)
+	}
+})
+ui.Effect(func() { lines.Get(); gutter.Repaint() })
+```
+
+文本框只排视野中的行及其附近的行；其余行的高度在显示前是估计的，滚动条的也一样。
 
 ## 长文本：TextBuffer
 

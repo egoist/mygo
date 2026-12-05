@@ -5,10 +5,14 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/style"
 )
 
-// AccessRole is what an element is to assistive technology.
+// AccessRole is what an element is to assistive technology. Its methods
+// tell what nodes of a role hold:
+//
+//	Tabular() bool                     rows of cells: tables, grids and tree grids
+//	Ranged() bool                      a value in a range (Min, Max and Now)
+//	Live() (live string, atomic bool)  the aria-live and aria-atomic of a live region's role
 type AccessRole = platform.AccessRole
 
 // Roles.
@@ -132,6 +136,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 		if !ok {
 			h, ok = x.virt.(activeHolder)
 		}
+		if !ok {
+			// A widget's, as a sidebar's item chosen.
+			h, ok = x.widget.(activeHolder)
+		}
 		if ok {
 			if id := h.activeNode(); id != 0 && e.shown(id) {
 				t.Focus = uint64(id)
@@ -188,10 +196,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.Description = x.desc
 				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
 				an.States |= x.states
-				if x.role == platform.RoleTab || x.role == platform.RoleTreeItem {
+				if (x.role == platform.RoleTab || x.role == platform.RoleTreeItem) && !e.focusesAsRow(id) {
 					// A tab or an item of a tree told it is selected
 					// (AccessSelected) is, but is not chosen among others,
-					// as a row, a cell or an option is.
+					// as a row, a cell or an option is: but for the rows
+					// of a tree choosing them.
 					an.States &^= platform.AccessSelectable
 				}
 				for _, c := range x.controls {
@@ -301,11 +310,23 @@ func (e *engine) accessTree() *platform.AccessTree {
 				// Only a region or a form with a name is a landmark.
 				an.Role = platform.RoleGroup
 			}
-			t.Nodes = append(t.Nodes, an)
-			at = len(t.Nodes) - 1
+			if x != nil && x.accessFold && parent >= 0 {
+				// Its parent's node stands for it.
+				p := &t.Nodes[parent]
+				p.States |= an.States & (platform.AccessFocusable | platform.AccessSelectable | platform.AccessMultiselectable)
+				if p.SetSize == 0 {
+					p.SetSize = an.SetSize
+				}
+				if t.Focus == uint64(id) {
+					t.Focus = p.ID
+				}
+			} else {
+				t.Nodes = append(t.Nodes, an)
+				at = len(t.Nodes) - 1
+			}
 		}
-		if st := e.style(id); n.kind != kindGroup && st.Overflow != 0 && st.Overflow != style.Visible {
-			clip = clip.Intersect(e.innerBox(id))
+		if st := e.style(id); n.kind != kindGroup && st.clips() {
+			clip = clip.Intersect(st.clipTo(e.innerBox(id)))
 		}
 		if x != nil && x.accessIn != nil {
 			// The nodes it adds show inside it.
@@ -370,6 +391,12 @@ func setPositions(t *platform.AccessTree) {
 			ok = p.Role == platform.RoleList && p.States&platform.AccessSelectable != 0
 		case platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
 			ok = p.Role == platform.RoleMenu || p.Role == platform.RoleMenuBar
+			if p.Role == platform.RoleGroup && p.Parent >= 0 {
+				// A group of a menu's items (MenuParts.Group), which
+				// count on their own.
+				r := t.Nodes[p.Parent].Role
+				ok = r == platform.RoleMenu || r == platform.RoleMenuBar
+			}
 		case platform.RoleTab:
 			ok = p.Role == platform.RoleTabList
 		}
@@ -675,6 +702,17 @@ type accessFocuser interface {
 	accessFocus(e *engine, id nodeID) bool
 }
 
+// accessFolder is the widget of an element whose node stands for one
+// inside it that takes the focus (nodeExt.accessFold): assistive
+// technology focusing it focuses that one.
+type accessFolder struct{ inner nodeID }
+
+func (f accessFolder) accessFocus(e *engine, id nodeID) bool {
+	e.setFocus(f.inner, true)
+	e.reveal(id)
+	return true
+}
+
 // rowFocuser is a list whose rows assistive technology's focus chooses,
 // as the keys moving to them do: focusRow reports whether it chose row
 // id.
@@ -689,7 +727,8 @@ type rowFocuser interface {
 // do, though the list keeps the keyboard's focus.
 func (e *engine) focusesAsRow(id nodeID) bool {
 	px := e.ext[e.n(id).parent]
-	if px == nil {
+	if px == nil || px.keepFocusIn {
+		// A list whose rows another control chooses (KeepFocus).
 		return false
 	}
 	f, ok := px.virt.(rowFocuser)

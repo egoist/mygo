@@ -60,7 +60,7 @@ func TestListJustifyEnd(t *testing.T) {
 	var l *ListElement[int, int]
 	NewTester(func() {
 		l = List(ints(3), self, laBoxRow(func(int) float32 { return 50 })).
-			Style(style.Justify(style.End), style.Padding(8)).RowStyle(laFlat)
+			Style(style.Grow(1), style.Justify(style.End), style.Padding(8)).RowStyle(laFlat)
 	}, 300, 400)
 	for i := range 3 {
 		if r, _ := rowBox(l, i); r.Y != 400-8-50*float32(3-i) {

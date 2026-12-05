@@ -22,8 +22,9 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 - `ui.Spacer()` takes the free space along its parent's direction
   (`s.Grow(1)`), pushing siblings apart.
 - `ui.Divider()` draws a 1 DIP line across its parent's direction.
-- `ui.ScrollView()` scrolls its children vertically (`s.Overflow(s.Scroll)`,
-  `s.Grow(1)`). For long collections, [`List`](list.md), [`Table`](table.md),
+- `ui.ScrollView()` scrolls its children vertically (`s.Overflow(s.Scroll)`):
+  as high as they are, scrolling where its parent has less room; give it
+  `s.Grow(1)` to fill the room its parent leaves. For long collections, [`List`](list.md), [`Table`](table.md),
   [`Tree`](tree.md) and [`GridView`](grid-view.md) mount only the rows in
   view.
 
@@ -53,22 +54,33 @@ var card = s.Of(
 ```
 
 - `Grow` (`float32`) gives the element a share of remaining space along
-  its parent's direction, like CSS's `flex-grow`.
-- `s.NoShrink(true)` prevents the element from shrinking below its size when
-  space is tight (like `flex-shrink: 0`).
+  its parent's direction, starting from none of its own, like CSS's
+  `flex: 1`.
+- `Basis` is the size the element starts from along its parent's
+  direction before it grows or shrinks, like CSS's `flex-basis`:
+  `s.Basis(120)`, or `s.Basis(s.Percent(50))` of the parent.
+- `Shrink` (`float32`, 1 unless set) is the element's share of what the
+  children give up where space is tight, in proportion to its size, like
+  CSS's `flex-shrink`. `s.NoShrink(true)`, as `s.Shrink(0)`, keeps the
+  element from shrinking below its size.
 - In a row too narrow for its children, the children shrink, but none
-  below its widest word, as CSS's `min-width: auto`: a button's label stays
-  whole, a text wraps between its words, and a word wider than the room
-  overflows rather than break. `MinWidth` sets that floor instead, and
-  `s.MinWidth(0)` lets the element shrink to nothing; a text that does
-  not wrap (`NoWrap`, `MaxLines`, `Ellipsis`) is cut where it gets less
-  room.
+  below the `Width` it sets or its widest word, as CSS's `min-width:
+  auto`: a button's label stays whole, a text wraps between its words, and
+  a word wider than the room overflows rather than break. `MinWidth` sets
+  that floor instead, and `s.MinWidth(0)` lets the element shrink to
+  nothing. A text that does not wrap (`NoWrap`) keeps its whole width; a
+  text on one line (`MaxLines(1)`) shrinks to nothing, cut with an
+  ellipsis.
+- In a column too short for its children, they shrink, but none below the
+  height of its content, unless it grows, scrolls, clips or sets
+  `MinHeight`.
 
 Borders and padding are included within an element's `Width` and `Height`
 (`box-sizing: border-box`).
 
-`AspectRatio` makes the height the width divided by it, or the width the
-height times it when only the height is known, as CSS's `aspect-ratio`:
+`AspectRatio` makes the height the width divided by it, as CSS's
+`aspect-ratio`, and, where the parent sizes the element's width to its
+content, as a column does, the width a `Height` it sets times it:
 
 ```go
 ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))
@@ -171,6 +183,10 @@ ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)
 })
 ```
 
+An inset below 0 places it past the parent's edge, as a badge hanging
+over a corner: `s.Top(-6), s.Right(-6)`; `s.Offset(-6)` is such an
+`s.Length`.
+
 `Start` and `End` place it from the left and the right, swapped right to
 left, over `Left` and `Right`. Placed from both sides, automatic margins
 (`s.AutoMargin`) take the room left between them: on both sides they
@@ -199,7 +215,7 @@ at the top of a list while its rows scroll under it, and the next header
 pushes it away. A sticky element paints above the content that scrolls.
 
 ```go
-ui.ScrollView().Children(func() {
+ui.ScrollView().Style(s.Grow(1)).Children(func() {
 	for _, day := range days {
 		ui.Column().Children(func() {
 			ui.Text(day.Title).Style(s.Position(s.Sticky), s.Top(0), s.Background(s.Palette.Background))
@@ -228,9 +244,11 @@ for i, u := range users {
 ## Overflow and visibility
 
 - **`Overflow`** controls children that extend past the box: `s.Visible`
-  (default), `s.Clip` (clips to the box's rounded corners), `s.Scroll`
-  (vertical scrolling), `s.ScrollX` (horizontal scrolling) and
-  `s.ScrollBoth`.
+  (default), `s.Clip` (clips to the box's rounded corners), `s.ClipX` and
+  `s.ClipY` (clip at the left and right edges only, or the top and bottom
+  only), `s.Scroll` (vertical scrolling), `s.ScrollX` (horizontal
+  scrolling) and `s.ScrollBoth`. In a row, what clips sideways or scrolls
+  shrinks below the width of its content.
 - **`s.Invisible(true)`** hides the element and its children, which keep
   their room but paint nothing and take neither the pointer, the focus nor
   assistive technology, as CSS's `visibility: hidden`.

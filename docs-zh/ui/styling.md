@@ -80,7 +80,7 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 - **背景和边框：** `s.Background`、`s.BorderWidth`、`s.BorderColor`、`s.Radius`（在 macOS 上以连续曲线绘制，其他平台为圆弧），或用 `s.Radius(tl, tr, br, bl)` 分别设置各个角。边框位于元素尺寸之内（`border-box`）。
 - **每边宽度不同的边框：** `s.BorderWidth(0, 0, 1, 0)`（标题下方的一条线），如同四个值的 CSS `border-width`；宽度为 0 的一边不绘制。`s.BorderStyle(s.Dashed)` 画出虚线，每段约为该边宽度的三倍，两端各有一段；`s.Solid` 是默认值。
 - **渐变：** `ui.GradientFill` 绘制 `*ui.LinearGradient`、`*ui.RadialGradient`、`*ui.ConicGradient` 或 `*ui.Stripes` 来代替背景（条纹画在背景之上），`ui.BorderGradient` 绘制边框（见[渐变、阴影和圆角](#渐变阴影和圆角)）。
-- **阴影：** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`，每个画在之前的之上。
+- **阴影：** `s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset}, more...)`，每个画在之前的之上；`[]s.BoxShadow`，或给出它的函数、信号或 memo，给出其中所有阴影，可以变化。
 - **裁剪：** `s.ClipInset(s.Inset{Top, Right, Bottom, Left, Percent, Radius})` 把元素及其子元素裁剪到向内收缩的方框，如 CSS 的 `clip-path: inset()`；被隐藏的部分不接受单击。
 - **不透明度：** `s.Opacity(0.5)`（`0` 到 `1`；未设置时不透明）把元素及其内部内容作为一个整体淡化，与 CSS 的 opacity 相同：相互重叠的子元素或叠在元素背景上的内容显示为一张该不透明度的图像，而不是彼此透出。
 - **姿态：** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`，或它的一部分（`s.X`、`s.Y`、`s.Translate`、`s.Scale`、`s.Rotate`、`s.Origin`……），在绘制时移动、缩放和旋转元素，不影响布局（见[动效](motion.md#姿态)）。
@@ -91,10 +91,10 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 
 ## 渐变、阴影和圆角
 
-渐变是独立的值，以指针持有：作为包变量只创建一次，这样不变的样式比较起来相同，不产生任何开销。
+渐变是独立的值：作为包变量只创建一次，这样不变的样式比较起来相同，不产生任何开销。
 
 ```go
-var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
+var sunset = ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
 	{Color: s.Hex("#f97316"), At: 0},
 	{Color: s.Hex("#db2777"), At: 1},
 }}
@@ -120,7 +120,7 @@ var card = s.Of(
 - `Element.Mask(layers...)` 按遮罩的 alpha 显示元素，如 CSS 的 `mask`：每个 `ui.Mask` 是一个横跨其方框（`ui.MaskBorderBox`、`ui.MaskPaddingBox` 或 `ui.MaskContentBox`）的渐变（`Image`），与其下方的遮罩合成（`ui.MaskAdd`、`ui.MaskSubtract`、`ui.MaskIntersect`、`ui.MaskExclude`），第一个位于其他遮罩之上。横跨边框盒的单个渐变在绘制时直接遮罩；多个图层则为每种尺寸生成一次遮罩。
 
 ```go
-var fadeOut = &ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
+var fadeOut = ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
 
 ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 ```
@@ -153,6 +153,14 @@ var swatch = s.Of(
 ```
 
 `FocusWithin` 在元素或其内部任何元素拥有焦点时生效，如同 CSS 的 `:focus-within`，无论焦点来自点击还是 Tab：例如输入框正在输入时点亮的字段边框。
+
+`Checked` 在元素被选中（`.Checked(v)`）时生效，本身没有外观。`.Selected(v)` 选中元素，并给它主题中表示选择的外观：强调色（窗口未以活动状态绘制时变淡），文字使用强调色上的文字颜色。你自己的 `Checked` 样式绘制在它之上：
+
+```go
+ui.Row().Selected(func() bool { return current.Get() == id }).Children(func() {
+	ui.Text(name)
+})
+```
 
 ### 分组状态
 

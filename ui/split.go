@@ -364,7 +364,7 @@ func (s *splitState) set(v float32) {
 		}
 		v = v * 100 / (total - s.gap)
 	}
-	s.size.Set(v)
+	setByUser(s.e, s.box, s.size, v)
 }
 
 // toward returns 1 when moving the divider toward the end grows the pane
@@ -421,7 +421,7 @@ func (s *splitState) pointer(ev PointerEvent) {
 			} else {
 				v = s.limits().fit(v, 0, s.gap, splitMinPane)
 			}
-			s.size.Set(v)
+			setByUser(e, s.box, s.size, v)
 			return
 		}
 		s.dragFrom, s.dragPointer, s.dragging = s.shown(), along, true

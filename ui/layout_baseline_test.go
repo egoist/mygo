@@ -103,7 +103,7 @@ func TestBaselineRowKeepsChildSizes(t *testing.T) {
 	around := map[string]func(func()){
 		"a column as wide as it may be": func(f func()) {
 			Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Center)).Children(func() {
-				Column().Style(sty.MaxWidth(280)).Children(f)
+				Column().Style(sty.Width(sty.Fill), sty.MaxWidth(280)).Children(f)
 			})
 		},
 		"a column growing in a row": func(f func()) {

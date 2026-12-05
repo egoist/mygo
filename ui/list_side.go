@@ -279,6 +279,21 @@ func (l *ListElement[T, K]) KeepAccent() *ListElement[T, K] {
 	return l
 }
 
+// KeepFocus has the list choose its rows without taking the keyboard
+// focus, for a list whose keys another control takes, as the options of a
+// combo box or a command palette under its field, which moves the choice
+// (Select's signal) with its own keys: a press on a row, or between the
+// rows, leaves the focus where it is, and neither the list nor its rows
+// take the focus, by Tab or for assistive technology, which reads them as
+// a list choosing its rows. The rows chosen show in the accent, as
+// KeepAccent's.
+func (l *ListElement[T, K]) KeepFocus() *ListElement[T, K] {
+	l.Element.KeepFocus()
+	l.Element.TabStop(false)
+	l.c.e.n(l.id).flags &^= flagFocusable
+	return l.KeepAccent()
+}
+
 // SelectionColor fills the rows chosen with c in place of the accent, as
 // a quiet gray in a file tree beside an editor, where the accent would be
 // loud: with or without the focus, and in a window not drawn as active,

@@ -26,7 +26,7 @@ func TestRichText(t *testing.T) {
 		t.Errorf("a span of size 30 leaves the text %v high, plain text %v", rich.H, plain.H)
 	}
 	if !tt.HasText("plain RED") {
-		t.Errorf("texts %q", tt.Texts())
+		t.Errorf("texts %q", shownTexts(tt))
 	}
 	img := tt.Image()
 	if n, _ := countPixels(img, rich, 1, isRed); n < 30 {

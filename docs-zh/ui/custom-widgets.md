@@ -133,7 +133,7 @@ knob.Draw(func(p *ui.Painter, r ui.Rect) {
 
 以自己的外观（如边框）代替焦点环来表示键盘焦点的控件，关闭焦点环，并在样式中给出 `FocusVisible` 样式：`.FocusRing(false).Style(s.FocusVisible(s.BorderColor(s.Palette.Focus)))`。
 
-禁用的元素会淡化到其样式中 `Disabled` 的不透明度；`DimDisabled(false)` 让它保持不透明，供以自己的外观表示禁用的控件使用。
+禁用的元素连同其内部的元素以一半的不透明度显示，除非它的 `Disabled` 样式自己设置了不透明度（主题的 `DisableAutoDimming` 对所有元素关闭这一点）；它内部的元素也被禁用，并应用它们的 `Disabled` 样式。`DimDisabled(false)` 让它保持不透明，供以自己的外观表示禁用的控件使用。
 
 ## 无外观的基础
 
@@ -161,7 +161,7 @@ ui.ButtonBase().Label("Close").OnClick(close).
 | `MenuBase(open)`、`ContextMenuBase(target, open)` | `Trigger`，以及带 `Item()`、`CheckItem(checked)`、`RadioItem(selected, value)`、`Separator()` 的 `Popup(fn)` |
 | `SelectBase(selected)` | `Trigger`，以及带 `Item(value)` 的 `Popup(fn)` |
 | `ComboboxBase(text)` | `Input`，以及带 `Item(value)` 和 `Empty(fn)` 的 `Popup(fn)`（见[组合框](combobox.md#无外观)） |
-| `PopoverBase(anchor, open, fn)`、`DialogBase(open, fn)`、`TooltipBase(anchor, text, fn)`、`ToastViewportBase(viewport, toast)` | 见[浮层](overlays.md#无外观的浮层) |
+| `PopoverBase(anchor, open, fn)`、`DialogBase(open, fn)`、`TooltipBase(anchor, text, fn)`、`PreviewCardBase(trigger, fn)`、`ToastViewportBase(viewport, toast)` | 见[浮层](overlays.md#无外观的浮层) |
 
 状态通过样式显示：选中的标签页、勾选的方框或选中的选项为 `Checked`，菜单或选择器中高亮的项为 `Focused`，组合框中高亮的选项为 `Checked`（焦点留在其文本框中），无法使用的为 `Disabled`。
 

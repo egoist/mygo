@@ -120,7 +120,7 @@ func TestListPicksAndOpens(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("99")
-	if !tt.HasText("Row 99") || tt.HasText("Row 2") {
+	if !tt.HasText("Row 99") || tt.HasExactText("Row 2") {
 		t.Errorf("filtered: %q", tt.Texts())
 	}
 	noUntracked(t, tt)

@@ -44,8 +44,8 @@ func TestWideShadowStripesGradientAndText(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(style.Gap(10), style.Padding(20), style.Align(style.Start)).Children(func() {
 			sized(40, 20, style.Of(style.Background(gWhite), style.Shadow(style.BoxShadow{Y: 4, Blur: 8, Color: style.RGB(0, 0, 0)}, style.BoxShadow{Y: 4, Blur: 8, Color: w})))
-			sized(40, 20, style.Of(style.Background(gWhite), GradientFill(&Stripes{Color: w, Width: 4, Gap: 4})))
-			sized(40, 20, GradientFill(&LinearGradient{From: w, To: style.RGB(0, 0, 0), Angle: 90}))
+			sized(40, 20, style.Of(style.Background(gWhite), GradientFill(Stripes{Color: w, Width: 4, Gap: 4})))
+			sized(40, 20, GradientFill(LinearGradient{From: w, To: style.RGB(0, 0, 0), Angle: 90}))
 			sized(40, 20, style.Of(style.BorderWidth(2), style.BorderColor(w)))
 			Text("wide").Style(style.TextColor(w))
 			Text("plain")

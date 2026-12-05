@@ -136,14 +136,12 @@ the focus until it closes, returning focus to the element that had it.
   submenu then the menu; Tab and a press outside close the menu, with the
   outside press swallowed.
 
-A drawn menu fades in and out as it grows from and shrinks to 96%, from
-where it opened, in 150 ms (only fading while the system asks for less
-motion). `m.Style` styles its panel and its submenus' over the theme's
-look: a radius, colors, or motion of its own; empty `Enter` and `Exit`
-styles turn the fade off:
+A drawn menu shows and goes at once. `m.Style` styles its panel and its
+submenus' over the theme's look: a radius, colors, or motion of its own:
 
 ```go
-m.Style(s.Radius(12), s.Enter(), s.Exit())
+m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0)))
 ```
 
 ### Every menu of a window

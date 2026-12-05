@@ -86,7 +86,6 @@ var inputStyle = &lazyStyle{make: func() style.Attr {
 		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
 		style.Hover(style.BorderColor(style.Palette.BorderStrong)),
 		style.Focused(style.BorderColor(style.Palette.Accent)),
-		style.Disabled(style.Opacity(0.45)),
 		style.Invalid(style.BorderColor(style.Palette.Danger)),
 	)
 }}
@@ -151,9 +150,12 @@ type TextInputElement struct {
 	ed *textEdit
 }
 
-// Placeholder shows s while the input is empty.
-func (t *TextInputElement) Placeholder(s string) *TextInputElement {
-	t.ed.setPlaceholder(s)
+// Placeholder shows v while the input is empty. Given a function, signal
+// or memo, it follows it, as a placeholder in the app's language:
+//
+//	ui.TextInput(name).Placeholder(func() string { return msgs().YourName() })
+func (t *TextInputElement) Placeholder[V StringValue](v V) *TextInputElement {
+	t.ed.bindPlaceholder(t.Element, v)
 	return t
 }
 
@@ -241,10 +243,15 @@ func (t *TextInputElement) ReadOnly[V BoolValue](v V) *TextInputElement {
 // A text area takes no Password: only one line hides its text, as on
 // every platform.
 func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
-	ed := t.ed
-	if ed.multi {
-		return t
+	if !t.ed.multi {
+		t.ed.setPassword(v)
 	}
+	return t
+}
+
+// setPassword binds whether the text shows as bullets, kept from being
+// copied and read (Password).
+func (ed *textEdit) setPassword[V BoolValue](v V) {
 	bindBool(v, func(on bool) {
 		if ed.password == on {
 			return
@@ -257,7 +264,6 @@ func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
 		}
 		ed.changed()
 	})
-	return t
 }
 
 // Search tells assistive technology that the input is for searching, as
@@ -271,7 +277,9 @@ func (t *TextInputElement) Search() *TextInputElement {
 
 // AutoComplete is what the suggestions of a text input complete as the
 // user types, which assistive technology tells with the field, as ARIA's
-// aria-autocomplete.
+// aria-autocomplete. Its method:
+//
+//	String() string  the value of aria-autocomplete it is, "" for AutoCompleteNone
 type AutoComplete = platform.AccessAutoComplete
 
 // The kinds of AutoComplete.
@@ -299,6 +307,15 @@ func (t *TextInputElement) AutoComplete(kind AutoComplete) *TextInputElement {
 	t.ed.complete = kind
 	t.ed.e.mark(t.ed.id, dirtyAccess)
 	return t
+}
+
+// bindPlaceholder shows v in el's empty input, following it.
+func (ed *textEdit) bindPlaceholder[V StringValue](el Element, v V) {
+	bindString(v, func(s string) {
+		if el.node() != 0 {
+			ed.setPlaceholder(s)
+		}
+	})
 }
 
 // setPlaceholder shows s in the empty input, and names it.

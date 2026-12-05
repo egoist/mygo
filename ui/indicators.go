@@ -107,7 +107,7 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 		if step > 0 {
 			v = math.Min(hi, lo+math.Round((v-lo)/step)*step)
 		}
-		value.Set(v)
+		setByUser(e, id, value, v)
 	}
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {
@@ -308,7 +308,7 @@ func Rating(value *Signal[int], max int) Element {
 		if v < 0 {
 			v = 0
 		}
-		value.Set(min(v, max))
+		setByUser(e, id, value, min(v, max))
 	}
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {

@@ -103,9 +103,9 @@ type virtual[T any, K comparable] struct {
 	id nodeID
 	// owner is the component's, which the rows' owners are made under.
 	owner *reactive.Owner
-	// strayed is set once a child besides the rows was found in the
-	// flow, which it logged.
-	strayed bool
+	// wasEmpty is whether it had no rows as the children given it
+	// besides them were last laid out (arrangeListExtras).
+	wasEmpty bool
 
 	// n is how many rows there are, at returns the item of one and keyOf
 	// its key; same reports whether two items show the same, nil when the
@@ -248,7 +248,7 @@ type virtual[T any, K comparable] struct {
 
 // newVirtual makes a virtual container in c, of no rows yet.
 func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.Attr) (*virtual[T, K], Element) {
-	el := c.add(kindBox).baseStyle(style).Focusable()
+	el := c.add(kindBox).baseStyle(style)
 	e := c.e
 	v := &virtual[T, K]{
 		e: e, c: c, id: el.id, owner: reactive.CurrentOwner(), keyOf: keyOf,
@@ -610,13 +610,11 @@ func (v *virtual[T, K]) isRow(c nodeID) bool {
 	return r != nil && r.node == c
 }
 
-// stray reports, the first time only, that the list holds a child in the
-// flow besides its rows.
-func (v *virtual[T, K]) stray() bool {
-	first := !v.strayed
-	v.strayed = true
-	return first
-}
+// empty reports whether the list has no rows to show.
+func (v *virtual[T, K]) empty() bool { return v.n == 0 && len(v.rows) == 0 }
+
+func (v *virtual[T, K]) laidEmpty() bool       { return v.wasEmpty }
+func (v *virtual[T, K]) setLaidEmpty(was bool) { v.wasEmpty = was }
 
 // drop takes a row away, and disposes what it made.
 func (v *virtual[T, K]) drop(r *vrow[T, K]) {
@@ -1154,19 +1152,13 @@ func (v *virtual[T, K]) layout(full bool) {
 	// A container as high as its rows lays out again when they change
 	// height: measured within the room it had, as a flex container
 	// measures it before it measures it at the height it gives it.
-	if v.content != before && n.mpass != 0 {
-		maxH, mh := n.maxH, n.mh
-		if n.mpass2 != 0 && n.maxH2 > maxH {
-			maxH, mh = n.maxH2, n.mh2
-		}
-		if _, fixed := st.Height.Resolve(maxH); !fixed {
-			want := float32(v.content) + t + b
-			if maxH < inf {
-				want = min(want, maxH)
-			}
-			if clampSize(want, st.MinHeight, st.MaxHeight, maxH) != mh {
-				e.mark(v.id, dirtyLayout)
-			}
+	if v.content != before && n.hpass != 0 {
+		_, t, _, b := st.edges()
+		// Only where its box may change: one taller than it was and is
+		// both times, shrunk to the room it has, stays as it is.
+		want := float32(v.content) + t + b
+		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh && (want <= n.h || n.hh <= n.h) {
+			e.mark(v.id, dirtyLayout)
 		}
 	}
 }
@@ -1489,6 +1481,10 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) {
 // It is the rows' of a List or a Table, the items' of a GridView.
 type choice[K comparable] struct {
 	e *engine
+	// owner is the collection's element, whose OnChange runs as the user
+	// changes what is chosen; dirty says a change waits for it (notify).
+	owner nodeID
+	dirty bool
 	// count returns how many items there are, key the key of one.
 	count func() int
 	key   func(i int) K
@@ -1578,6 +1574,10 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 	k := ch.key(i)
 	ch.at, ch.atKey, ch.ok = i, k, true
 	if ch.sel != nil {
+		if ch.set == nil && ch.sel.Peek() != k {
+			// The choice, not only where the keys move from.
+			ch.dirty = true
+		}
 		ch.sel.Set(k)
 	}
 	if pivot {
@@ -1585,6 +1585,16 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 	}
 	if ch.show != nil {
 		ch.show(i)
+	}
+	ch.notify()
+}
+
+// notify runs the collection's OnChange once the user changed what is
+// chosen.
+func (ch *choice[K]) notify() {
+	if ch.dirty {
+		ch.dirty = false
+		ch.e.userChanged(ch.owner)
 	}
 }
 
@@ -1629,6 +1639,7 @@ func (ch *choice[K]) choose(i int) {
 				s.Clear()
 				s.Add(k)
 			})
+			ch.dirty = true
 		}
 	}
 	ch.lead(i, true)
@@ -1637,6 +1648,7 @@ func (ch *choice[K]) choose(i int) {
 // toggle adds item i to the choice or takes it out.
 func (ch *choice[K]) toggle(i int) {
 	ch.set.Toggle(ch.key(i))
+	ch.dirty = true
 	ch.lead(i, true)
 }
 
@@ -1656,8 +1668,8 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		case macKeys:
 			last := max(0, min(p+ch.span, n-1))
 			for j := min(p, last); j <= max(p, last); j++ {
-				if j < lo || j > hi {
-					s.Delete(ch.key(j))
+				if (j < lo || j > hi) && s.Set(ch.key(j), false) {
+					ch.dirty = true
 				}
 			}
 		case !keep:
@@ -1669,10 +1681,13 @@ func (ch *choice[K]) extend(i int, keep bool) {
 			}
 			if s.PeekLen() > in {
 				s.Clear()
+				ch.dirty = true
 			}
 		}
 		for j := lo; j <= hi; j++ {
-			s.Add(ch.key(j))
+			if s.Set(ch.key(j), true) {
+				ch.dirty = true
+			}
 		}
 	})
 	ch.span = i - p
@@ -1683,10 +1698,14 @@ func (ch *choice[K]) extend(i int, keep bool) {
 func (ch *choice[K]) all() {
 	n := ch.count()
 	keys := make([]K, n)
+	same := ch.set.PeekLen() == n
 	for j := range n {
 		keys[j] = ch.key(j)
+		same = same && ch.set.PeekHas(keys[j])
 	}
 	ch.set.Replace(keys...)
+	ch.dirty = ch.dirty || !same
+	ch.notify()
 }
 
 // menuPress chooses item i, alone, as a right-click opening a context

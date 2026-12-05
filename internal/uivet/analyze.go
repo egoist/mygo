@@ -77,6 +77,10 @@ const (
 	// view, Show, For or Dynamic is made: it may make elements, and its
 	// reads are not followed on purpose.
 	roleUntrackedView
+	// roleUntrackedDraw is a function called inside ui.Untrack while an
+	// element paints: its reads are not followed on purpose, and it makes
+	// no elements, as a Draw function.
+	roleUntrackedDraw
 )
 
 func (r role) String() string {
@@ -91,7 +95,7 @@ func (r role) String() string {
 		return "an Effect"
 	case roleHandler:
 		return "an event handler"
-	case roleDraw:
+	case roleDraw, roleUntrackedDraw:
 		return "a Draw function"
 	case roleGoroutine:
 		return "a goroutine"
@@ -520,6 +524,8 @@ func (a *analysis) valueRole(e ast.Expr) result {
 				switch r = a.context(p, false); r {
 				case roleBuild, roleDynamic, roleUntrackedView:
 					r = roleUntrackedView
+				case roleDraw, roleUntrackedDraw:
+					r = roleUntrackedDraw
 				}
 			}
 			if r == roleUnknown {
@@ -951,7 +957,7 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			switch r := a.context(call, false); r {
 			case roleTracked, roleEffect:
 				a.report(call.Pos(), "ui.%s in %s makes a new one, and fetches again, each time it runs: make it in the component's body, its source reading what the fetch asks", fn.Name(), r)
-			case roleHandler, roleGoroutine, roleInit, roleDraw:
+			case roleHandler, roleGoroutine, roleInit, roleDraw, roleUntrackedDraw:
 				a.report(call.Pos(), "ui.%s made in %s panics: make it in a view, Show, For or Dynamic, and change a signal its source reads", fn.Name(), r)
 			}
 		}
@@ -964,7 +970,7 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			name = fn.Pkg().Name() + "." + fn.Name()
 		}
 		switch r := a.context(call, false); r {
-		case roleHandler, roleGoroutine, roleInit, roleDraw:
+		case roleHandler, roleGoroutine, roleInit, roleDraw, roleUntrackedDraw:
 			a.report(call.Pos(), "%s made in %s panics: make elements in a view, Show, For or Dynamic, and change a signal they follow", name, r)
 		case roleTracked, roleEffect:
 			a.report(call.Pos(), "%s made in %s: when it runs again it is outside any view and panics; make elements with Show, For or Dynamic (or Watch's apply)", name, r)

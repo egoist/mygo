@@ -46,6 +46,7 @@ func view() {
 	})
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 		ui.Divider() // want `ui.Divider made in a Draw function panics`
+		ui.Untrack(func() int { return badge() })
 	})
 	go func() {
 		ui.Text("late") // want `ui.Text made in a goroutine panics`
@@ -74,3 +75,9 @@ func section(title string, body func()) {
 }
 
 func main() { ui.View(view) }
+
+// badge is called inside Untrack in a Draw, which makes no elements.
+func badge() int {
+	ui.Text("1") // want `ui.Text made in a Draw function panics`
+	return 1
+}

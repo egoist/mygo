@@ -94,10 +94,11 @@ card.PopoverMenu(func(m *ui.Menu) {
 - Right 打开子菜单，Left 关闭它；指针悬停在菜单项上会高亮它并打开其子菜单。
 - Enter 和 Space 选择高亮的项；Escape 先关闭最上层的子菜单，再关闭菜单；Tab 和在外部按下会关闭菜单，外部的按下事件被吞掉。
 
-绘制的菜单在 150 ms 内从打开处的 96% 放大并淡入，关闭时缩小到 96% 并淡出（系统要求减少动效时只淡入淡出）。`m.Style` 在主题外观之上设置菜单面板及其子菜单面板的样式：圆角、颜色或自己的动效；空的 `Enter` 和 `Exit` 样式会关闭淡入淡出：
+绘制的菜单立即出现和消失。`m.Style` 在主题外观之上设置菜单面板及其子菜单面板的样式：圆角、颜色或自己的动效：
 
 ```go
-m.Style(s.Radius(12), s.Enter(), s.Exit())
+m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0)))
 ```
 
 ### 窗口的每个菜单

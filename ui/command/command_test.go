@@ -418,3 +418,49 @@ func TestActiveDescendant(t *testing.T) {
 		t.Errorf("with nothing matching, assistive technology's focus is on %q, not the field", got)
 	}
 }
+
+// Tab keeps the focus in the field, as before 1.0: the list it controls
+// is no stop of Tab.
+func TestTabKeepsTheField(t *testing.T) {
+	_, tt, _ := paletteTest(itemsOf(Item{ID: "open", Title: "Open File"}, Item{ID: "settings", Title: "Settings"}))
+	click(t, tt, "Open palette")
+	for i := range 3 {
+		tt.Key(0, ui.KeyTab)
+		if !tt.TextInputState().Active {
+			t.Fatalf("Tab %d left the field", i+1)
+		}
+	}
+}
+
+// TestPressesKeepTheField: as before 1.0, the palette chooses its rows
+// without taking the focus from its field: a press on a row or on the
+// list's empty room leaves the field typing, and neither the list nor its
+// rows are focusable to assistive technology.
+func TestPressesKeepTheField(t *testing.T) {
+	s, tt, picked := paletteTest(itemsOf(Item{ID: "open", Title: "Open File"}, Item{ID: "settings", Title: "Settings"}))
+	click(t, tt, "Open palette")
+	for _, a := range tt.AccessAll() {
+		if (a.Role == ui.RoleList || a.Role == ui.RoleListItem) && a.Focusable {
+			t.Errorf("%v %q is focusable", a.Role, a.Name)
+		}
+	}
+	r, _ := tt.Find("Settings")
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + 150})
+	if !tt.TextInputState().Active {
+		t.Fatal("a press on the list's empty room took the focus from the field")
+	}
+	tt.Type("set")
+	if q := s.Query.Peek(); q != "set" {
+		t.Errorf("typed after the press: query %q", q)
+	}
+	r, _ = tt.Find("Settings")
+	tt.Press(ui.Point{X: r.X + 2, Y: r.Y + 2}, 0)
+	if !tt.TextInputState().Active {
+		t.Error("a press on a row took the focus from the field")
+	}
+	tt.Release(ui.Point{X: r.X + 2, Y: r.Y + 2})
+	tt.Frame()
+	if len(*picked) != 1 || (*picked)[0] != "settings" {
+		t.Errorf("picked %v", *picked)
+	}
+}

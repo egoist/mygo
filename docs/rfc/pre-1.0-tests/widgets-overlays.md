@@ -9,8 +9,7 @@ indicators, collapsibles, date and time inputs and token fields that the
 
 Recorded decisions applied: views run once (retained-ui.md), so tests of
 a frame's allocations are gone; `Local`, `io.Closer` and `OnUnmount` went
-for `ui.OnCleanup`, `MenuParts.Group` and an item's `KeepOpen` are gone,
-`Theme.DisableAutoDimming` is `el.DimDisabled(false)`, and `PressedButton`,
+for `ui.OnCleanup`, and `PressedButton`,
 `Dragged` and the like are `OnPointer`, `Draggable` and `ContextMenu`
 (docs/ui/migration.md); rows are 32 DIPs high by default (c0dff2f26).
 Only the built-in widgets dim while disabled: plain elements and bases
@@ -46,7 +45,7 @@ show their own Disabled style alone.
 - TestSearchFieldFocusAndShortcuts (ui/combobox_test.go): ported → TestSearchFieldFocusAndShortcuts (ui/combobox_more_test.go)
 - TestSelectBaseScrollsToHighlight (ui/combobox_test.go): ported → TestSelectBaseScrollsToHighlight (ui/combobox_more_test.go)
 - TestTimeInputTouch (ui/datetime_test.go): regression fixed → TestTimeInputTouch (ui/widgets_more_test.go): with the on-screen keyboard up, a hardware digit typed twice, and the digits of other scripts not at all; its taps are TestTimeInputTouchKeyboard (ui/date_test.go)
-- TestDisableAutoDimmingThemed (ui/disabled_dimming_test.go): dropped: Theme.DisableAutoDimming is gone for el.DimDisabled(false) on the elements that show being disabled themselves (docs/ui/migration.md); TestDimDisabled (ui/focusring_test.go) and TestDisabledColorsKeepInputAndAccessibilitySemantics check that
+- TestDisableAutoDimmingThemed (ui/disabled_dimming_test.go): ported as TestDisableAutoDimming (ui/disabled_cascade_test.go): Theme.DisableAutoDimming is back, with disabled elements dimming at half their opacity with what is inside them, as before 1.0.
 - TestDisabledColorsKeepInputAndAccessibilitySemantics (ui/disabled_dimming_test.go): ported → TestDisabledColorsKeepInputAndAccessibilitySemantics (ui/disabled_more_test.go): on a built-in button, as an element of the app's shows its own Disabled style in 1.0 (Element.Disabled's doc)
 - TestAlertDialogDestructive (ui/feedback_test.go): regression fixed → TestAlertDialogDestructive (ui/alert_more_test.go): with only destructive buttons the focus went to the first, which Enter clicked
 - TestAlertDialogEscape (ui/feedback_test.go): ported → TestAlertDialogEscape (ui/alert_more_test.go)
@@ -98,9 +97,9 @@ show their own Disabled style alone.
 - TestMenuBaseKeyboard (ui/menubase_test.go): regression fixed → TestMenuBaseKeyboard (ui/menubase_more_test.go): Up and Down stopped at the ends instead of going round
 - TestMenuBasePointer (ui/menubase_test.go): ported → TestMenuBasePointer (ui/menubase_more_test.go)
 - TestMenuBaseUpOpensOnLast (ui/menubase_test.go): regression fixed → TestMenuBaseUpOpensOnLast (ui/menubase_more_test.go): Down on the last item did not go round to the first
-- TestMenuBaseGroupKeys (ui/menubase_test.go): dropped: MenuParts.Group and an item's KeepOpen are gone, choosing an item closes the menu (docs/ui/migration.md, "MenuParts.CheckItem…")
-- TestMenuBaseGroupAccessibility (ui/menubase_test.go): dropped: MenuParts.Group is gone (docs/ui/migration.md, "MenuParts.CheckItem…")
-- TestMenuBaseKeepOpenPointer (ui/menubase_test.go): dropped: an item's KeepOpen is gone, choosing an item closes the menu, then runs its OnClick (docs/ui/migration.md, "MenuParts.CheckItem…")
+- TestMenuBaseGroupKeys (ui/menubase_test.go): ported → TestMenuBaseGroupKeys (ui/menugroup_test.go)
+- TestMenuBaseGroupAccessibility (ui/menubase_test.go): ported → TestMenuBaseGroupAccessibility (ui/menugroup_test.go)
+- TestMenuBaseKeepOpenPointer (ui/menubase_test.go): ported → TestMenuBaseKeepOpenPointer (ui/menugroup_test.go)
 - TestMenuPresentationInspectorFields (ui/menupresentation_inspector_test.go): regression fixed → TestMenuPresentationInspectorFields (ui/menupresentation_inspector_test.go): in a window drawing its menus, the inspector's fields showed no editing menu
 - TestMenuPresentationContextMenu (ui/menupresentation_test.go): ported → TestMenuPresentationContextMenu (ui/menupresentation_test.go)
 - TestMenuPresentationEditMenuOfALeavingPage (ui/menupresentation_test.go): regression fixed → TestMenuPresentationEditMenuOfALeavingPage (ui/menupresentation_test.go): a drawn context menu stayed after the element or page it opened on went

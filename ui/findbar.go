@@ -76,7 +76,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			in.Children(func() { magnifier(c) })
 			in.Label(func() string { return f.texts().Find() })
 			// The placeholder follows the app's language.
-			Effect(func() { in.ed.setPlaceholder(f.texts().Find()) })
+			in.Placeholder(func() string { return f.texts().Find() })
 			in.OnSubmit(func() {
 				if e.mods&Shift != 0 {
 					step(-1)

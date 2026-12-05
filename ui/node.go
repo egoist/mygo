@@ -49,19 +49,20 @@ type node struct {
 
 	// The box layout gave the node, relative to its parent's box.
 	x, y, w, h float32
-	// The last measure: within maxW×maxH it measured mw×mh. The node's
-	// size as last arranged is w×h.
-	maxW, maxH float32
-	mw, mh     float32
-	// mpass is the layout pass that measured it, 0 for none.
-	mpass uint32
-	// The measure before the last, at other bounds: a flex container
-	// measures a child at its own bounds, then at the size it gives it,
-	// and keeps measuring both from frame to frame.
-	maxW2, maxH2 float32
-	mw2, mh2     float32
-	mpass2       uint32
-	laid         bool
+	// The height of its content when it was hw wide was hh, in layout
+	// pass hpass (0 for none), and before that hh2 at hw2: a flex
+	// container measures a child at one width, then lays it out at
+	// another, and keeps measuring both from frame to frame
+	// (naturalHeight). The node's size as last arranged is w×h.
+	hw, hh   float32
+	hpass    uint32
+	hw2, hh2 float32
+	hpass2   uint32
+	// imax and imin are the max-content and min-content widths of its
+	// content in layout pass ipass, 0 for none (contentWidths).
+	imax, imin float32
+	ipass      uint32
+	laid       bool
 	// whole says that nothing of what it painted was left out for being
 	// out of view, so that it can be replayed translated.
 	whole bool
@@ -251,8 +252,10 @@ type nodeExt struct {
 	focus *reactive.Signal[int]
 	// keepFocus leaves the focus where it is for a press on the node, as
 	// on a token's remove button beside the field's input, which is no
-	// stop of Tab.
-	keepFocus bool
+	// stop of Tab. keepFocusIn leaves it for a press on the node or on
+	// what is inside it (Element.KeepFocus). keepOpen leaves a menu open
+	// as the node, its item, is chosen (Element.KeepOpen).
+	keepFocus, keepFocusIn, keepOpen bool
 	// access tells assistive technology more of the node, after what the
 	// engine tells (Element.Access).
 	access func(n *platform.AccessNode)
@@ -282,6 +285,11 @@ type nodeExt struct {
 	// assistive technology reads (AccessHidden), accessDisabled tells it
 	// they are unavailable (AccessDisabled).
 	ignore, accessHidden, accessDisabled bool
+	// accessFold leaves the node itself out of what assistive technology
+	// reads, what is inside it shown in its parent's node, which takes
+	// its focus, whether it takes it, and its size of set: a table's
+	// rows, the table taking the focus as before 1.0 (accessFolder).
+	accessFold bool
 	// control marks a control of MyGo's own, a slider or a check box with
 	// its behavior, which tells assistive technology whether it is read
 	// only itself: ReadOnly given to it says nothing (toldReadOnly).
@@ -419,6 +427,28 @@ func (e *engine) link(parent, id, before nodeID) {
 			p.first = id
 		}
 		b.prev = id
+	}
+	if (n.state|p.state)&stateDisabled != 0 {
+		// Into a disabled element or out of one.
+		e.inheritDisabled(id)
+	}
+}
+
+// inheritDisabled gives id the disabled state while it or an element it
+// is inside is disabled, as what is inside it: their Disabled styles
+// apply, and they show no hover or press, as before 1.0 (IsDisabled).
+func (e *engine) inheritDisabled(id nodeID) {
+	n := e.n(id)
+	on := n.flags&flagDisabled != 0 || n.parent != 0 && e.n(n.parent).state&stateDisabled != 0
+	if on == (n.state&stateDisabled != 0) {
+		return
+	}
+	if on {
+		e.setState(id, stateHover|statePressed, false)
+	}
+	e.setState(id, stateDisabled, on)
+	for c := n.first; c != 0; c = e.n(c).next {
+		e.inheritDisabled(c)
 	}
 }
 
@@ -669,6 +699,8 @@ func (e *engine) restyle(id nodeID) {
 	if states&uint16(stateDisabled) != 0 {
 		if x := e.ext[id]; x != nil && x.undimmed {
 			r = e.undim(id, r, states)
+		} else if n.flags&flagDisabled != 0 {
+			r = e.dimDisabled(id, r)
 		}
 	}
 	if r == n.rstyle {
@@ -699,9 +731,9 @@ func (e *engine) restyle(id nodeID) {
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
-	if b.Pose != (style.Transform{}) {
+	if b.posed() {
 		n.flags |= flagPosed
-		if a.Pose != b.Pose {
+		if a.Pose != b.Pose || a.Transforms != b.Transforms {
 			// Posed, it may reach out of its ancestors' boxes, as laid
 			// out last: hit testing looks for it there.
 			e.overflowUp(id)
@@ -754,7 +786,9 @@ func (e *engine) restyle(id nodeID) {
 // reposes reports whether a change of style from a to b changes the
 // pose or the opacity the element and what is inside it paint with
 // (repose), which lays nothing out.
-func reposes(a, b *cstyle) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
+func reposes(a, b *cstyle) bool {
+	return a.Opacity != b.Opacity || a.Pose != b.Pose || a.Transforms != b.Transforms
+}
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.

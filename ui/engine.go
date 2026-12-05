@@ -180,6 +180,11 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// scopeFocus is the Selectable container whose text has the focus,
+	// which a press on the text gave it (selScope.pointer): the focus
+	// goes back to it as the text goes, is disabled or hidden.
+	scopeFocus    nodeID
+	scopeFocusGen uint32
 	// withinChain is the node with the focus and its ancestors, which
 	// have stateFocusWithin, as moveWithin last set it, innermost first;
 	// withinNext the buffer of the next.
@@ -192,8 +197,17 @@ type engine struct {
 	// nothing (Draggable).
 	pressTaken bool
 	// pressButton is the button pressing what is pressed, which its
-	// moves tell (PointerEvent.Button).
+	// moves tell (PointerEvent.Button), and pressMods the modifier keys
+	// held as it went down, which its click is made with.
 	pressButton int
+	pressMods   Modifiers
+	// clickMods are the modifier keys of the click whose handlers run,
+	// while clicking: what Modifiers returns then.
+	clickMods Modifiers
+	clicking  bool
+	// readsDisabled: a Painter read Disabled, which an element's Disabled
+	// paints again in what is inside it.
+	readsDisabled bool
 	// countAt is what the last press pressed, noCount for none (a scroll
 	// bar's) and 0 before the first, countBase the system's count of
 	// clicks before its first, and pressClicks the count of the last
@@ -231,8 +245,10 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
-	// keyUps are the OnKeyUp handlers, by element.
+	// keyUps are the OnKeyUp handlers, by element, and onChange the
+	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
+	onChange  map[nodeID]func()
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
@@ -245,15 +261,21 @@ type engine struct {
 	// keyboard (byPosition), which their releases stand for too.
 	byPos    []Key
 	activeFn func(on bool)
-	blink    caretBlink
+	// scopesHooked says a Selectable container follows the focus moving
+	// to and from its texts (selectableBox).
+	scopesHooked bool
+	blink        caretBlink
 
 	// layers are the roots above the view, the last on top (layer.go);
 	// restack says one opened or closed since the last frame.
 	layers  []*layer
 	restack bool
 	timers  []*timer
-	// tips shows tooltips, once an element has one (tooltip.go).
-	tips tipper
+	// tips shows tooltips, once an element has one (tooltip.go), and
+	// cards opens preview cards, once an element has one
+	// (previewcard.go): both hear the hover move.
+	tips  tipper
+	cards hoverer
 	// fmts are the regional formats of the controls showing dates and
 	// times, once one shows (formats.go), which localeChanged tells of a
 	// change of the language or the formats.
@@ -263,6 +285,9 @@ type engine struct {
 	// (toast.go): not of that type, which would bring its code into
 	// every app.
 	toasts any
+	// recorder is the window's shortcut recorders, a *recorderWindow
+	// once one is made (shortcutrecorder.go).
+	recorder any
 	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
 	// window (SetMenuPresentation).
 	drawnMenus bool
@@ -368,8 +393,16 @@ type engine struct {
 	// pacing the drawings asking for a rate, a *pacer (framerate.go),
 	// repaints those asking to paint again later, a *repaintTimers
 	// (animate.go), and inMotion those telling whether they move, a
-	// *transitionings (transitioning.go).
-	matches, inViews, truncs, pacing, repaints, inMotion any
+	// *transitionings (transitioning.go), and sizes those telling their
+	// size, a *sizeWatches (elsize.go).
+	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
+	// spanPaint is what Painter.TextSpans paints a layout's runs with,
+	// kept from one call to the next: a *textNode, which a field of its
+	// type would link the painting of rich text into every app.
+	spanPaint any
+	// lineTracks are the text areas telling where their lines are, a
+	// *lineTracks (textlines.go).
+	lineTracks any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
@@ -465,8 +498,11 @@ type engine struct {
 	// ObserveInput, OnPressOutside), focusMoved hears the focus move
 	// (FocusGroup, FocusBind, OnFocusLeave), beforeLayout runs once as
 	// the next frame starts (AutoFocus), groupKeys and overlayKeys take
-	// keys the focus left (FocusGroup, OverlayShortcut).
+	// keys the focus left (FocusGroup, OverlayShortcut). afterEvent is
+	// what the watchers leave to run once the event was handled
+	// (OnPressOutside).
 	watchers     []func(ev *platform.SurfaceEvent)
+	afterEvent   []func()
 	focusMoved   []func(from, to nodeID)
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
@@ -633,10 +669,46 @@ func newEngine(h host) *engine {
 	return e
 }
 
-// mount makes the view's elements under the root.
+// mount makes the view's elements under the root, and makes them anew
+// as the window's language changes, so that what the view says in its
+// body, as a catalog's messages, says it in the new language: the view
+// runs once, as a view does, and again only then.
 func (e *engine) mount(view func()) {
 	e.owner = reactive.NewOwner()
-	e.owner.Run(func() { e.ctx.in(e.root, 0, func() { view() }) })
+	e.owner.Run(func() {
+		e.ctx.in(e.root, 0, func() {
+			c := here()
+			// What the view made goes, its cleanups running, before it
+			// runs again, as a window's view first runs: a widget whose
+			// state the app keeps (an editor's) mounts it anew.
+			var shown *reactive.Owner
+			reactive.OnCleanup(func() {
+				if shown != nil {
+					shown.Dispose()
+				}
+			})
+			lang := reactive.NewMemo(c.Locale)
+			reactive.NewEffect(func() {
+				lang.Get()
+				if shown != nil {
+					// A language changing is no motion: what goes and what
+					// comes, as a dialog shown, show at once.
+					e.instant = true
+					e.wake()
+					untracked(func() {
+						shown.Dispose()
+						for k := e.n(e.root).first; k != 0; {
+							next := e.n(k).next
+							e.remove(k)
+							k = next
+						}
+					})
+				}
+				shown = reactive.NewRoot()
+				shown.Run(func() { c.in(e.root, 0, view) })
+			})
+		})
+	})
 }
 
 // wake asks for a frame. During one, it only notes it: the frame asks
@@ -876,10 +948,25 @@ func (e *engine) frame(now time.Time) {
 // since the last frame, unless the focus moved on since: it is nowhere.
 // The elements around it do not hear it leave them (OnFocusLeave), as a
 // list's row may go as it changes while the list keeps the keyboard.
+// focusOutside returns where the focus goes as id, holding it, is
+// disabled or hidden: back to the Selectable container whose text had it
+// (scopeFocus), outside id, else nowhere.
+func (e *engine) focusOutside(id nodeID) nodeID {
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) && !e.within(s, id) {
+		return s
+	}
+	return 0
+}
+
 func (e *engine) focusGone() {
 	e.focusLost = false
 	if e.focused != 0 {
 		return
+	}
+	if s := e.scopeFocus; s != 0 && e.alive(s, e.scopeFocusGen) {
+		if e.setFocus(s, false); e.focused != 0 {
+			return
+		}
 	}
 	e.moveWithin(0)
 	if e.tips != nil {
@@ -957,6 +1044,14 @@ func (e *engine) setTheme(t *Theme) {
 		bits := dirtyPaint
 		if text {
 			bits |= dirtyText | dirtyLayout
+		}
+		if t.DisableAutoDimming != old.DisableAutoDimming {
+			// The opacity of what is disabled follows it (dimDisabled).
+			for i := 1; i < len(e.nodes); i++ {
+				if e.nodes[i].flags&(flagDisabled|flagRemoved) == flagDisabled {
+					e.restyle(nodeID(i))
+				}
+			}
 		}
 		if spaced {
 			// The widgets' metrics follow the Spacing (composeStyle).
@@ -1226,8 +1321,10 @@ func (el Element) ID() uint64 {
 }
 
 // Children makes the elements inside this one: fn runs once, now, with
-// the elements it makes going into this one. A Text has none; those of a
-// RichText go in its lines.
+// the elements it makes going into this one, after those it holds
+// already: called again, it adds more, and on a widget with content of
+// its own (a Button's label) its elements follow that content. A Text
+// has none; those of a RichText go in its lines.
 func (el Element) Children(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.in(id, 0, fn)
@@ -1250,8 +1347,12 @@ func (el Element) Label[V StringValue](v V) Element {
 	return el
 }
 
-// Disabled turns the element off: it takes no input, and shows its
-// Disabled style.
+// Disabled turns the element off while v is true, with what is inside
+// it: they take no input and no focus, assistive technology reads them
+// as disabled, and their Disabled styles apply. The element shows at half
+// its opacity with what is inside it, unless its Disabled style sets an
+// opacity, DimDisabled(false) keeps it, or the theme's
+// DisableAutoDimming.
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -1263,12 +1364,16 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 			if on {
 				n.flags |= flagDisabled
 				if e.within(e.focused, id) {
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagDisabled
 			}
-			e.setState(id, stateDisabled, on)
+			// Its state, and that of what is inside it, as before 1.0's
+			// IsDisabled; its dimming, its own.
+			e.inheritDisabled(id)
+			e.restyle(id)
+			e.disabledRead(id)
 			// What it draws may read it, and what reads the frames, as a
 			// selection holding its text, looks again; a run's paragraph
 			// takes clicks on its words, or not.
@@ -1311,7 +1416,7 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 				n.flags |= flagHidden
 				if e.focused != 0 && e.within(e.focused, id) {
 					// As the web's display: none, the focus goes.
-					e.setFocus(0, false)
+					e.setFocus(e.focusOutside(id), false)
 				}
 			} else {
 				n.flags &^= flagHidden
@@ -1340,6 +1445,28 @@ func (el Element) Checked[V BoolValue](v V) Element {
 	}
 	return el
 }
+
+// Selected shows the element as chosen among its siblings while v is
+// true, as a row of a list: in the accent color, faded in a window not
+// drawn as active. It tells assistive technology so as Checked does. The
+// look is the element's own, under its style: a Checked style the app
+// gives draws over it.
+//
+//	ui.Row().Selected(func() bool { return current.Get() == id })
+func (el Element) Selected[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		n := e.n(id)
+		n.base = e.styles.over(n.base, selectedLook.get())
+		e.setStyle(id, e.composeStyle(id))
+	}
+	return el.Checked(v)
+}
+
+// selectedLook is the look of Selected: the accent while checked.
+var selectedLook = &lazyStyle{make: func() style.Attr {
+	return style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+}}
 
 // OnClick runs fn when the element is clicked, or activated from the
 // keyboard or by assistive technology. It runs between frames, with the
@@ -1449,11 +1576,38 @@ func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 	return el
 }
 
+// OnShortcut runs fn for key pressed with exactly the modifiers mods
+// while the element, or one inside it, has the focus, unless one inside
+// it takes the key first: a shortcut of a panel or an editor rather than
+// the window's (Shortcut). It is an OnKey taking that key.
+//
+//	editor.OnShortcut(ui.Cmd, ui.KeyB, app.bold)
+func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
+	return el.OnKey(func(k KeyEvent) bool {
+		if k.Mods != mods || k.Key != key {
+			return false
+		}
+		fn()
+		return true
+	})
+}
+
 // OnFocus runs fn with true as the element takes the focus and false as
 // it loses it.
 func (el Element) OnFocus(fn func(bool)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).onFocus = fn
+	}
+	return el
+}
+
+// KeepFocus leaves the keyboard focus where it is while the element, or
+// what is inside it, is pressed: the popups and bars of a control that
+// keeps typing while the user picks in them, as a field's toolbar whose
+// buttons act on its text, or the completions of an editor.
+func (el Element) KeepFocus() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).keepFocusIn = true
 	}
 	return el
 }

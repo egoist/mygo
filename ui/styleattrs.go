@@ -506,6 +506,16 @@ func (t *styleTable) under(x style.Attr, id uint32) uint32 {
 	return v
 }
 
+// over returns the id of the constant attribute x over the style of id.
+func (t *styleTable) over(id uint32, x style.Attr) uint32 {
+	m := t.take()
+	t.merge(m, t.get(id))
+	t.decodeConst(m, x)
+	v := t.internp(m)
+	t.give()
+	return v
+}
+
 // setPose sets the pose of s, every part of it.
 func (s *cstyle) setPose(p style.Transform) {
 	s.Pose = p

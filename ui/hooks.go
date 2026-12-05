@@ -218,6 +218,9 @@ func (e *engine) commanderOf(id nodeID) commander {
 	if id == 0 || x == nil {
 		return nil
 	}
+	if sc := e.scopeOfText(id); sc != nil {
+		return sc // a text of a Selectable container, which copies
+	}
 	var cm commander
 	switch ed := x.widget.(type) {
 	case textClient:
@@ -518,8 +521,24 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 // which hear them change while the pointer rests. A binding, memo or
 // effect reading them runs again when they change. The window lets go of
 // them as it loses the keyboard.
+//
+// While an OnClick runs, they are those its click was made with: held as
+// the pointer went down on the element, none for a click by the keyboard
+// or by assistive technology. A click with Shift or Cmd can do something
+// else, as extending a choice:
+//
+//	row.OnClick(func() {
+//		if ui.Current().Modifiers()&ui.Shift != 0 {
+//			app.extendTo(item)
+//			return
+//		}
+//		app.choose(item)
+//	})
 func (c *Context) Modifiers() Modifiers {
 	readChanges(&c.e.modsSig)
+	if c.e.clicking {
+		return c.e.clickMods
+	}
 	return c.e.mods
 }
 

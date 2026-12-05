@@ -38,13 +38,15 @@ var card = s.Of(
 )
 ```
 
-- `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，类似 CSS 的 `flex-grow`。
-- `s.NoShrink(true)` 防止元素在空间不足时缩到比自身尺寸更小（类似 `flex-shrink: 0`）。
-- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`s.MinWidth(0)` 让元素可以缩到没有；不换行的文本（`NoWrap`、`MaxLines`、`Ellipsis`）在空间变少时被截断。
+- `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，从零开始，类似 CSS 的 `flex: 1`。
+- `Basis` 是元素沿父元素方向伸缩之前的起始尺寸，类似 CSS 的 `flex-basis`：`s.Basis(120)`，或父元素的 `s.Basis(s.Percent(50))`。
+- `Shrink`（`float32`，未设置时为 1）是空间不足时元素按自身尺寸比例让出的份额，类似 CSS 的 `flex-shrink`。`s.NoShrink(true)` 与 `s.Shrink(0)` 相同，防止元素缩到比自身尺寸更小。
+- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己设定的 `Width` 或最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`s.MinWidth(0)` 让元素可以缩到没有。不换行的文本（`NoWrap`）保持完整宽度；单行文本（`MaxLines(1)`）可以缩到没有，以省略号截断。
+- 列的高度容不下它的子元素时，子元素会收缩，但都不会矮于内容的高度，除非它会伸展、滚动、裁剪或设定了 `MinHeight`。
 
 边框和内边距包含在元素的 `Width` 和 `Height` 之内（`box-sizing: border-box`）。
 
-`AspectRatio` 让高度等于宽度除以它；只知道高度时，宽度等于高度乘以它，如同 CSS 的 `aspect-ratio`：
+`AspectRatio` 让高度等于宽度除以它，如同 CSS 的 `aspect-ratio`；父元素按内容确定元素宽度时（如列），宽度等于元素设定的 `Height` 乘以它：
 
 ```go
 ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))
@@ -116,6 +118,8 @@ ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)
 })
 ```
 
+小于 0 的偏移把元素放到父元素边缘之外，如悬在角上的徽章：`s.Top(-6), s.Right(-6)`；`s.Offset(-6)` 是这样的 `s.Length`。
+
 `Start` 和 `End` 从左边和右边放置它，从右到左时互换，优先于 `Left` 和 `Right`。从两边放置时，自动外边距（`s.AutoMargin`）占据两边之间剩下的空间：两边都是自动外边距时，它居中，如同 CSS。
 
 在流中的元素上，`Top` 等属性把它从布局放置的位置移开，而不移动它的兄弟元素，如同 CSS 的相对定位：比如把徽标抬到文字上方一点。
@@ -153,7 +157,7 @@ for i, u := range users {
 
 ## 溢出和可见性
 
-- **`Overflow`** 控制超出盒子的子元素：`s.Visible`（默认值）、`s.Clip`（裁剪到盒子的圆角）、`s.Scroll`（垂直滚动）、`s.ScrollX`（水平滚动）和 `s.ScrollBoth`。
+- **`Overflow`** 控制超出盒子的子元素：`s.Visible`（默认值）、`s.Clip`（裁剪到盒子的圆角）、`s.ClipX` 和 `s.ClipY`（只在左右边缘，或只在上下边缘裁剪）、`s.Scroll`（垂直滚动）、`s.ScrollX`（水平滚动）和 `s.ScrollBoth`。在行中，横向裁剪或滚动的元素可以收缩到比内容更窄。
 - **`s.Invisible(true)`** 隐藏元素及其子元素：它们保留空间，但不绘制，也不接收指针、焦点和辅助技术，如同 CSS 的 `visibility: hidden`。
 - **`Element.Hidden(v)`** 在 `v`（`bool`、信号、记忆值或函数）为 true 时隐藏元素及其子元素：它不占空间、不绘制、不接收输入，并对辅助技术隐藏，同时保留它的状态、滚动位置和信号，供再次显示时使用。相比之下，`ui.Show` 每次条件翻转时都会挂载和销毁其分支的元素。
 

@@ -1070,12 +1070,14 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 	case parser.Heading:
 		h := th.Headings[r.key.level-1]
 		s := style.Of(style.FontSize(th.em(h.Size)), style.FontWeight(h.Weight), style.TextColor(h.Color))
+		// Assistive technology reads a heading of its level.
+		heading := func() { st.text(r, s).Role(ui.RoleHeading).Level(r.key.level) }
 		if !h.Rule {
-			st.text(r, s)
+			heading()
 			return
 		}
 		ui.Column().Style(style.Gap(th.em(0.3))).Children(func() {
-			st.text(r, s)
+			heading()
 			ui.Box().Style(style.Height(1), style.Background(th.Rule))
 		})
 	case parser.ThematicBreak:

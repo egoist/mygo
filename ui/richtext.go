@@ -270,20 +270,16 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		}
 	}
 	tn.spans, tn.runs, tn.looks = s, runs, looks
-	tn.ends = tn.ends[:0]
+	shadows, strokes := tn.runLooks()
 	var b strings.Builder
 	var rs []text.Span
-	fonts, shadows, strokes := false, false, false
-	end := 0
+	fonts := false
 	for i := range s {
 		sp := &s[i]
 		b.WriteString(sp.Text)
-		end += utf8.RuneCountInString(sp.Text)
-		tn.ends = append(tn.ends, end)
+		end := tn.ends[i]
 		st := &looks[i]
 		run := sp.run(st, end)
-		shadows = shadows || st.TextShadow.color.A > 0
-		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
 		if k := len(rs) - 1; k >= 0 && sameFont(rs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
@@ -325,6 +321,21 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 	e.texts[tn.id] = str
 	e.tcache[tn.id].ok = false
 	return true
+}
+
+// runLooks sets where the runs end, and reports whether runs cast
+// shadows or stroke their glyphs.
+func (tn *textNode) runLooks() (shadows, strokes bool) {
+	tn.ends = tn.ends[:0]
+	end := 0
+	for i := range tn.spans {
+		end += utf8.RuneCountInString(tn.spans[i].Text)
+		tn.ends = append(tn.ends, end)
+		st := &tn.looks[i]
+		shadows = shadows || st.TextShadow.color.A > 0
+		strokes = strokes || st.TextStroke.width > 0 && st.TextStroke.color.A > 0
+	}
+	return shadows, strokes
 }
 
 func (tn *textNode) spanParams() string { return tn.enc }
@@ -459,6 +470,9 @@ func (tn *textNode) pointerOver(x, y float32) style.CursorShape {
 		tn.e.mark(tn.id, dirtyPaint)
 		if tn.tips && tn.e.tips != nil {
 			tn.e.tips.update()
+		}
+		if tn.e.cards != nil {
+			tn.e.cards.moved()
 		}
 	}
 	if k >= 0 && tn.isLink(k) {
@@ -717,7 +731,7 @@ func (tn *textNode) selShown() (int, int, bool) {
 		a, b := tn.sel()
 		return a, b, e.showsSelection(tn.id)
 	}
-	if tn.scope == 0 || !e.showsSelection(tn.scope) {
+	if tn.scope == 0 || !e.showsScope(tn.scope) {
 		return 0, 0, false
 	}
 	n := utf8.RuneCountInString(e.texts[tn.id])
@@ -837,8 +851,11 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 // their parts with newlines (CopyData copies them otherwise). Texts in
 // controls, as buttons and text inputs, keep the control's
 // interaction; Unselectable keeps a text or a container out, and a
-// Selectable container in it has a selection of its own. The selection
-// shows while the container has the focus. A context menu given to the
+// Selectable container in it has a selection of its own. A press on a
+// text gives that text the focus, which assistive technology reads; the
+// selection shows while the container or one of its texts has the
+// focus, and the container takes it back as that text goes. A context
+// menu given to the
 // container before Selectable stays its menu, which m.EditItems gives
 // Copy and Select All, and keys the selection does not take go to the
 // function OnKey gave it before, as a document's Copy as Markdown:

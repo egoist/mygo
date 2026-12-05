@@ -27,8 +27,9 @@ func anchorView[V ui.StringValue](t *testing.T, src V, o *Options) (tt *ui.Teste
 	}, 400, 160)
 	tt.Advance(time.Second)
 	shows = func(s string) bool {
+		// Within float32's error of the edges.
 		r, ok := tt.Find(s)
-		return ok && r.Y >= 0 && r.Y+r.H <= 160
+		return ok && r.Y >= -0.01 && r.Y+r.H <= 160.01
 	}
 	return tt, &view, shows, func() {
 		t.Helper()
@@ -496,7 +497,7 @@ func TestBlockHook(t *testing.T) {
 	}
 	text.Set(text.Peek() + " and more")
 	tt.Advance(time.Second)
-	if !tt.HasText("Quoted: first and more") || tt.HasText("Quoted: first") {
+	if !tt.HasText("Quoted: first and more") || tt.HasExactText("Quoted: first") {
 		t.Fatalf("after a change shows %q", tt.Texts())
 	}
 	if !slices.Equal(asked, []string{"> first", "> first and more"}) {

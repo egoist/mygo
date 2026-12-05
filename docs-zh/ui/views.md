@@ -38,7 +38,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "To-dos", Content: ui.View(todos)})
 
 ## 元素
 
-`ui.Box`、`ui.Column`、`ui.Row`、`ui.Text` 和每个控件都会创建一个元素，并把它放进当前的父元素：正在运行其 `Children` 函数的元素，或视图开始时窗口的根元素。`Children` 立即运行它的函数，且只运行一次：
+`ui.Box`、`ui.Column`、`ui.Row`、`ui.Text` 和每个控件都会创建一个元素，并把它放进当前的父元素：正在运行其 `Children` 函数的元素，或视图开始时窗口的根元素。`Children` 立即运行它的函数，且只运行一次，并把创建的元素加在元素已有的内容之后：调用两次时，第二次的元素跟在第一次的后面；在自带内容的控件上（如 `ui.Button("Save")`），它们跟在标签之后（要完全自己创建按钮的内容，就给它一个空标签）：
 
 ```go
 ui.Row().Style(s.Gap(8)).Children(func() {

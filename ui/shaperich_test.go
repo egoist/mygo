@@ -84,7 +84,7 @@ func TestTextCaretHelpers(t *testing.T) {
 		t.Errorf("at the caret's x, the position is %+v", q)
 	}
 	ranges := l.SelectionRanges(TextCaretPosition{}, p)
-	if len(ranges) != 1 || ranges[0] != (TextRange{Start: 0, End: 2}) {
+	if len(ranges) != 1 || ranges[0] != (RuneRange{Start: 0, End: 2}) {
 		t.Errorf("selection ranges %v", ranges)
 	}
 	bidi := ShapeRichText([]Span{{Text: "ab אבג cd"}}, style.FontSize(16), 0)

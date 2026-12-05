@@ -95,7 +95,7 @@ func TestPopoverOnlyMakesItsNodes(t *testing.T) {
 		t.Errorf("closing the popover laid out or painted: %+v", d)
 	}
 	tt.Advance(time.Second)
-	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted > 5 {
+	if d := diff(tt.Stats(), before); d.Measured != 0 || d.Arranged != 0 || d.Painted > 5*d.Frames {
 		t.Errorf("the popover going laid out or painted: %+v", d)
 	}
 	if tt.Animating() || len(tt.e.layers) != 0 {
@@ -344,8 +344,8 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 		t.Fatal("no tip after the theme's delay")
 	}
 	d := diff(tt.Stats(), before)
-	if d.Made != 2 || d.Arranged > 1 || d.Painted > 2 {
-		t.Errorf("showing a tip: %+v, want its two nodes alone made, laid out and painted", d)
+	if d.Made != 2 || d.Arranged > 1 || d.Painted > 2*d.Frames {
+		t.Errorf("showing a tip: %+v, want its two nodes alone made, laid out and painted, a frame each refresh as it fades in", d)
 	}
 }
 

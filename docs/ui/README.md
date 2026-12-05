@@ -91,7 +91,8 @@ last as long as the window. Nothing runs again for every frame.
 - **Events are handlers.** `OnClick`, `OnKey`, `OnSubmit` and
   `ui.Shortcut` run between frames and change signals. Widgets that edit a
   value take its signal: `ui.TextInput(draft)`, `ui.Checkbox(done,
-  "Done")`.
+  "Done")`. Their `OnChange` runs after the user changes the value, not
+  after the app sets the signal.
 - **The window's services** (its theme, clock, clipboard, toasts) are
   methods of the `*ui.Context` that `ui.Current()` returns while the view
   is made and while handlers run.
@@ -201,6 +202,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
   a number, as in design tools.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
+- [One-time code input](one-time-code-input.md): a code of a box a
+  character, as a sign-in's verification code.
 - [Search field](search-field.md): a field for searching, which Escape
   clears.
 - [Combobox](combobox.md): a field choosing one of a list, which typing
@@ -209,6 +212,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
   typed.
 - [Token field](token-field.md): a list of strings as chips, as tags or
   recipients.
+- [Shortcut recorder](shortcut-recorder.md): a field where the user sets a
+  keyboard shortcut by pressing it.
 - [Editable text](editable-text.md): a text renamed in place, as a file's
   name in Finder.
 - [Find bar](find-bar.md): a bar for finding text, with the count of
@@ -278,6 +283,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Alert dialog](alert-dialog.md): a question about something important,
   with buttons.
 - [Popover](popover.md): a panel below an element.
+- [Preview card](preview-card.md): a preview of what a link or a mention
+  points to, shown as the pointer rests on it.
 - [Tooltip](tooltip.md): a tip shown as the pointer rests on an element, or
   the keyboard focus comes to it.
 - [Toast](toast.md): a short message near the bottom of the window, with an

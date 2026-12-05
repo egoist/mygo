@@ -218,15 +218,16 @@ func TestGridTrackMinimums(t *testing.T) {
 	t.Run("the room a row gives", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
 			Row().Style(sty.Align(sty.Start), sty.Width(300)).Children(func() {
-				// Fr tracks share the room the row gives the grid, as a
-				// child of Width Fill takes it.
+				// In a row, a grid is as wide as its tracks at their
+				// content's size, the fr tracks as wide as the widest
+				// fr's least size asks, as before 1.0.
 				Box().Label("g").Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(100), sty.Fr(1)))).Children(func() {
 					cellBox("a", sty.Height(10))
 					cellBox("b", sty.Height(10))
 				})
 			})
 		}, 500, 100, "g", "a", "b")
-		checkBoxes(t, b, map[string]Rect{"g": {0, 0, 300, 10}, "a": {0, 0, 150, 10}, "b": {150, 0, 150, 10}})
+		checkBoxes(t, b, map[string]Rect{"g": {0, 0, 200, 10}, "a": {0, 0, 100, 10}, "b": {100, 0, 100, 10}})
 	})
 }
 

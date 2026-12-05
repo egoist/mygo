@@ -32,6 +32,9 @@ type textEdit struct {
 	value *Signal[string]
 	buf   *TextBuffer
 	multi bool
+	// lines bound a text area's height in lines, from lines[0] up to
+	// lines[1], unless lines[1] is 0 (TextAreaElement.Lines).
+	lines [2]int
 	// traits are what an on-screen keyboard shows for it (keyboard.go).
 	traits platform.TextTraits
 
@@ -114,6 +117,9 @@ type textEdit struct {
 	// search tells assistive technology that the input is for searching
 	// (SearchField).
 	search bool
+	// ownText says the text is the widget's own, not the value it edits
+	// for the app, as a Combobox's filter: its edits run no OnChange.
+	ownText bool
 	// password shows the text as bullets and keeps it from being copied
 	// or read by assistive technology (TextInputElement.Password).
 	password bool
@@ -134,6 +140,17 @@ type textEdit struct {
 	// client.
 	tx, txStep bool
 	cl         *clientEditor
+	// code makes the input a OneTimeCodeInput's, its text shown a rune
+	// a box (onetimecode.go).
+	code *codeHooks
+	// tracked tells where a text area's lines are (TrackLines), nil
+	// until asked; geo counts the changes of their places.
+	tracked *Signal[TextLines]
+	geo     uint64
+	// tr are the TextRanges, nil until given; rangeStyle styles them,
+	// set with them, so that apps without ranges link none of it.
+	tr         *textRanges
+	rangeStyle func(ed *textEdit, start, end int, paint bool) (string, *rangePaint)
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -236,6 +253,7 @@ func (ed *textEdit) load(doc rope.Text) {
 	ed.laid = 0
 	ed.top, ed.topOff = 0, 0
 	ed.reindex()
+	ed.geo++
 }
 
 // setText makes s the text, from the app: the paragraphs that did not
@@ -377,6 +395,7 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	ed.geo++
 	if cap(ed.paras) > 2*len(ed.paras)+64 {
 		// A text that became much smaller lets go of the large one's.
 		ed.paras = slices.Clone(ed.paras)
@@ -430,6 +449,7 @@ func (ed *textEdit) setWidth(width float32) {
 		return
 	}
 	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap = ts, width, align, rtl, noWrap
+	ed.geo++
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
@@ -471,16 +491,28 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 		s = strings.Repeat("•", utf8.RuneCountInString(s))
 	}
 	p := ed.params(s)
-	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style {
+	if ed.rangeStyle != nil {
+		// The weights and padding of the TextRanges.
+		a, b := ed.edges(k)
+		p.Spans, _ = ed.rangeSpans(a, b, false)
+	}
+	if pa.l != nil && pa.l.Params.Text == s && pa.l.Params.Style == p.Style && pa.l.Params.Spans == p.Spans && p.Spans == "" {
 		// The same text in the same font: only its lines break again.
 		pa.l = ed.e.text.LayoutFrom(pa.l, p)
 	} else {
 		if pa.l == nil {
 			ed.laid++
 		}
-		pa.l = ed.e.text.Layout(p)
+		if p.Spans != "" {
+			// Its own, as its carets take the ranges' padding.
+			pa.l = ed.e.text.Shape(p)
+			pa.l.EnablePaddedCarets()
+		} else {
+			pa.l = ed.e.text.Layout(p)
+		}
 	}
 	ed.e.stats.Shaped++
+	ed.geo++
 	pa.ok, pa.comp = true, comp
 	h := pa.l.Height
 	if len(pa.l.Lines) == 0 {
@@ -532,6 +564,9 @@ func (ed *textEdit) forget(from, to int) {
 // maxW, as many as it takes to reach maxH or the element's MaxHeight,
 // past which it scrolls.
 func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
+	if ed.code != nil {
+		return ed.code.measure(maxW, maxH)
+	}
 	tst := ed.e.textStyleOf(ed.id)
 	ts := tst.ts
 	// A line as tall as a Text's, which an EditableText shows in its
@@ -540,9 +575,14 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if !ed.multi {
 		return 0, lh
 	}
-	if maxW >= inf {
-		// Unwrapped: a line a paragraph, which takes no shaping.
-		return 0, lh * float32(len(ed.paras))
+	if maxW < inf {
+		// The width its lines wrap at, which its first baseline reads.
+		ed.setWidth(caretRoom(maxW, tst.caretWidth()))
+	}
+	if ed.lines[1] <= 0 {
+		// A line for each paragraph, three at least, however they wrap
+		// at that width: the text wrapping past it scrolls.
+		return 0, lh * float32(max(len(ed.paras), 3))
 	}
 	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	limit := maxH
@@ -550,6 +590,10 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
 		_, t, _, b := st.edges()
 		limit = min(limit, mh-t-b)
+	}
+	lo, hi := float32(ed.lines[0])*lh, float32(ed.lines[1])*lh
+	if hi > 0 {
+		limit = min(limit, hi)
 	}
 	var y float32
 	for k := range ed.paras {
@@ -559,7 +603,11 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		ed.layoutOf(k)
 		y += ed.paras[k].h
 	}
-	return 0, max(ed.height(), lh)
+	h := max(ed.height(), lh)
+	if hi > 0 {
+		h = min(max(ed.height(), lo), hi)
+	}
+	return 0, h
 }
 
 // firstBaseline returns how far below the top of the input its first
@@ -567,11 +615,18 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 // centered in a taller input. A row aligned by its baselines lines it up
 // with a label beside it, as CSS does an input's.
 func (ed *textEdit) firstBaseline() (float32, bool) {
+	// At the width it has, which a size it was given leaves unmeasured
+	// until it paints.
+	st := ed.e.style(ed.id)
+	l0, t, r0, b := st.edges()
+	if n := ed.e.n(ed.id); n.laid {
+		ts := ed.e.textStyleOf(ed.id)
+		ed.setWidth(caretRoom(max(n.w-l0-r0, 0), ts.caretWidth()))
+	}
 	l := ed.layoutOf(0)
 	if len(l.Lines) == 0 {
 		return 0, false
 	}
-	_, t, _, b := ed.e.style(ed.id).edges()
 	y := t
 	if !ed.multi {
 		y += max((ed.e.n(ed.id).h-t-b-l.Height)/2, 0)
@@ -624,6 +679,14 @@ func (ed *textEdit) display(k, i int) int {
 // caretXY returns where the caret before rune i is in the text: its x,
 // the top of its line and the line's height.
 func (ed *textEdit) caretXY(i int) (x, y, h float32) {
+	if ed.code != nil {
+		// At the left of the box the rune shows in.
+		if ed.composing != "" && i == ed.caret {
+			i += ed.composeAt
+		}
+		r := ed.code.box(i)
+		return r.X, r.Y, r.H
+	}
 	k := ed.paraOf(i)
 	l := ed.layoutOf(k)
 	local := ed.display(k, i)
@@ -652,6 +715,9 @@ func (ed *textEdit) caretParagraphRTL() bool {
 
 // indexAt returns the rune closest to (x, y) in the text.
 func (ed *textEdit) indexAt(x, y float32) int {
+	if ed.code != nil {
+		return min(ed.code.index(x), ed.n())
+	}
 	k := ed.paraAt(y)
 	l := ed.layoutOf(k)
 	a, b := ed.edges(k)

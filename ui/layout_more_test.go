@@ -166,8 +166,9 @@ func TestLayoutBaselineNested(t *testing.T) {
 	})
 }
 
-// AspectRatio makes an element's height follow its width, and its width
-// its height.
+// AspectRatio makes an element's height follow its width, and, where its
+// parent fits its width, its width a height it sets. In a row its width
+// is its content's, as before 1.0.
 func TestLayoutAspectRatio(t *testing.T) {
 	b, _ := boxesOf(t, func() {
 		Column().Style(sty.Width(320), sty.Align(sty.Start)).Children(func() {
@@ -182,8 +183,8 @@ func TestLayoutAspectRatio(t *testing.T) {
 	checkBoxes(t, b, map[string]Rect{
 		"wide":  {0, 0, 160, 90},
 		"fill":  {0, 90, 320, 160},
-		"tall":  {0, 250, 25, 50},
-		"grown": {25, 250 + (50-73.75)/2, 295, 73.75},
+		"tall":  {0, 250, 0, 50},
+		"grown": {0, 250 + (50-80)/2, 320, 80},
 	})
 }
 

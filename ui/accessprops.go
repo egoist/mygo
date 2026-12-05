@@ -203,7 +203,7 @@ func presentational(r platform.AccessRole) bool {
 		platform.RolePopUpButton, platform.RoleTab, platform.RoleMenuButton, platform.RoleToggleButton,
 		platform.RoleDisclosure, platform.RoleMeter, platform.RoleStepper, platform.RoleColorWell,
 		platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio, platform.RoleSeparator,
-		platform.RoleText:
+		platform.RoleText, platform.RoleTreeItem:
 		return true
 	}
 	return false
@@ -346,6 +346,28 @@ func (el Element) AccessSelected[V BoolValue](v V) Element {
 			x.states = x.states&^platform.AccessSelected | platform.AccessSelectable
 			if on {
 				x.states |= platform.AccessSelected
+			}
+			e.mark(id, dirtyAccess)
+		})
+	}
+	return el
+}
+
+// AccessMixed tells assistive technology that the element, a check box
+// or a toggle, is partly on while v is true, as ARIA's aria-checked or
+// aria-pressed "mixed": a box of a group whose boxes differ, drawn its own
+// way. CheckboxStateBase says it of CheckMixed.
+func (el Element) AccessMixed[V BoolValue](v V) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		bindBool(v, func(on bool) {
+			if el.node() == 0 {
+				return
+			}
+			x := e.x(id)
+			x.states &^= platform.AccessMixed
+			if on {
+				x.states |= platform.AccessMixed
 			}
 			e.mark(id, dirtyAccess)
 		})

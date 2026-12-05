@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -21,24 +19,6 @@ func Overlay(fn func()) {
 	c := cur()
 	l := &layer{flags: layerFill}
 	c.showLayer(func() bool { return true }, l, func(Element) { fn() })
-}
-
-// overlayMotion is how the theme's overlays come and go: fading in and
-// out as they grow from and shrink to 96%, from their anchor where they
-// have one (AttachedPlacement), in 150 ms. While the system asks for
-// less motion they only fade. The same pointers each time, so that the
-// looks made with it are one style.
-var overlayMotionMade *style.Attr
-
-func overlayMotion() style.Attr {
-	return *looks(&overlayMotionMade, func() *style.Attr {
-		gone := style.Of(style.Opacity(0), style.Scale(0.96))
-		a := style.Of(
-			Animate(&Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true}),
-			style.Enter(gone), style.Exit(gone),
-		)
-		return &a
-	})
 }
 
 // popoverStyle is the look of a popover's panel. The looks of overlays
@@ -82,7 +62,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
-		panel.baseStyle(popoverStyle(), overlayMotion())
+		panel.baseStyle(popoverStyle())
 		fn(panel)
 	}, place)
 }
@@ -233,7 +213,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 		backdrop := backdropBase
 		if look {
 			backdrop = backdropStyle
-			panel.baseStyle(dialogStyle(), overlayMotion())
+			panel.baseStyle(dialogStyle())
 		}
 		back.baseStyle(backdrop())
 		l.panel = panel.id
@@ -269,7 +249,7 @@ type AlertButton struct {
 //	ui.AlertDialog(asking, "Move “Notes” to the Trash?", "You can put it back from the Trash.",
 //		ui.AlertButton{Label: "Cancel"},
 //		ui.AlertButton{Label: "Move to Trash", OnClick: app.trash})
-func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButton) {
+func AlertDialog[T, M StringValue](open *Signal[bool], title T, message M, buttons ...AlertButton) {
 	c := cur()
 	def := -1
 	for i, b := range buttons {
@@ -285,7 +265,10 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			room := max(size.Get().Width-48, 0)
 			return style.Of(style.MinWidth(min(280, room)), style.MaxWidth(min(420, room)))
 		}))
-		c.e.x(panel.id).desc = message
+		bindString(message, func(s string) {
+			c.e.x(panel.id).desc = s
+			c.e.mark(panel.id, dirtyAccess)
+		})
 		if def < 0 && len(buttons) > 0 {
 			// No default: the alert holds the focus, which would go to
 			// its first button, so that Enter clicks none; as a page
@@ -294,8 +277,12 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			c.e.setFocus(panel.id, false)
 		}
 		Text(title).Style(style.FontWeight(style.Bold), style.FontSize(c.Theme().FontSize+2))
-		if message != "" {
-			Text(message).Style(style.TextColor(style.Palette.TextMuted))
+		if m, ok := any(message).(string); !ok || m != "" {
+			// Hidden while it says nothing.
+			msg := Text(message).Style(style.TextColor(style.Palette.TextMuted))
+			if !ok {
+				bindString(message, func(s string) { msg.Hidden(s == "") })
+			}
 		}
 		Row().Style(style.Gap(8), style.Wrap(true), style.Justify(style.End), style.Padding(8, 0, 0, 0)).Children(func() {
 			for i, b := range buttons {

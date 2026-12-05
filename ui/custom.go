@@ -60,8 +60,8 @@ func (pl *placer) layout(full bool) {
 	e.handle(func() { pl.p.Place(w, h) })
 	// An element as high as its content lays out again when placing it
 	// changed its height.
-	if n = e.n(pl.id); n.mpass != 0 {
-		if _, fixed := e.style(pl.id).Height.Resolve(n.maxH); !fixed {
+	if n = e.n(pl.id); n.hpass != 0 {
+		if _, fixed := e.style(pl.id).Height.Resolve(inf); !fixed {
 			if _, ch := pl.p.ContentSize(); ch != pl.h {
 				e.mark(pl.id, dirtyLayout)
 			}

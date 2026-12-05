@@ -34,7 +34,7 @@ func newChatFollow() *chatFollow {
 					}
 					return style.Height(h)
 				})).Children(func() { Textf("Message %d", i) })
-			}).Style(laFlat).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+			}).Style(laFlat, style.Grow(1)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 			Box().Style(style.Dynamic(func() style.Attr { return style.Height(c.below.Get()) }))
 		})
 	}, 300, 400)
@@ -208,7 +208,7 @@ func TestListFollowGlideStreams(t *testing.T) {
 						}
 						return style.Height(h)
 					})).Children(func() { Textf("M %d", i) })
-				}).Style(laFlat).Style(style.Justify(tc.justify)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+				}).Style(laFlat, style.Grow(1)).Style(style.Justify(tc.justify)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 				if tc.header {
 					l.Header(header)
 				}
@@ -301,7 +301,7 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 			}
 			tt := NewTester(func() {
 				if tc.hug == 0 {
-					Column().Style(style.Height(style.Fill)).Children(func() { list() })
+					Column().Style(style.Height(style.Fill)).Children(func() { list().Style(style.Grow(1)) })
 					return
 				}
 				Column().Style(style.Height(style.Fill), style.Padding(14), style.Gap(10)).Children(func() {

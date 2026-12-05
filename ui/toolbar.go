@@ -10,7 +10,9 @@ import (
 
 // toolbarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more style.Attr }
+type toolbarLooks struct {
+	toolbarStyle, toolbarFlat, toolbarPad, splitFlat, splitSegment, splitLine, more style.Attr
+}
 
 var toolbarLooksMade *toolbarLooks
 
@@ -18,16 +20,22 @@ func toolbarLooksOf() *toolbarLooks {
 	return looks(&toolbarLooksMade, func() *toolbarLooks {
 		return &toolbarLooks{
 			toolbarStyle: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(4), style.MinWidth(0)),
-			toolbarFlat:  style.Of(style.Background(style.Transparent), style.BorderColor(style.Transparent)),
-			// A split button takes the face of a toolbar's hovered button
-			// as the pointer is over it, the segment under the pointer a
-			// shade darker.
+			// Its buttons have no face nor border until hovered, and are
+			// narrower, but where their widget pads them its own way.
+			toolbarFlat: style.Of(style.Background(style.Transparent), style.BorderWidth(0)),
+			toolbarPad:  style.Padding(buttonPadY, 10),
+			// A split button has no face nor border until the pointer is
+			// over it, then the face of a toolbar's hovered button, the
+			// segment under the pointer a shade darker, halfway to the
+			// pressed face, and the line between them.
 			splitFlat: style.Of(
-				style.Background(style.Transparent), style.BorderColor(style.Transparent),
+				style.Background(style.Transparent), style.BorderWidth(0),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
 			),
-			splitSegment: style.Hover(style.Background(style.Palette.SurfacePressed)),
-			more:         style.Of(style.NoShrink(true), style.Padding(4, 8)),
+			splitSegment: style.Hover(style.Background(style.Palette.SurfacePressed.Alpha(0.5))),
+			splitLine:    style.Of(style.Background(style.Transparent), style.GroupHover(style.Background(style.Palette.Border))),
+			// The overflow button, as a toolbar's.
+			more: style.Of(style.NoShrink(true), style.Background(style.Transparent), style.BorderWidth(0), style.Padding(buttonPadY, 10)),
 		}
 	})
 }
@@ -62,11 +70,12 @@ func Toolbar(fn func()) Element {
 	tb := &toolbar{e: e, id: id}
 	el.Children(func() {
 		fn()
-		tb.more = Button("»").Label(l10n.More()).baseStyle(buttonStyle.get(), l.more).Menu(tb.menu)
+		tb.more = buttonBase(c).baseStyle(buttonStyle.get(), l.more).Label(l10n.More()).Menu(tb.menu)
+		tb.more.Children(func() { chevrons(c) })
 		e.n(tb.more.id).flags |= flagHidden
 	})
 	e.x(id).widget = tb
-	// The buttons fn made lose their face, but for those the app styled.
+	// The buttons fn made lose their face, under what the app styled.
 	var split uint32
 	if splitLooksMade != nil {
 		split = e.styles.styleID(splitLooksMade.group)
@@ -77,27 +86,41 @@ func Toolbar(fn func()) Element {
 		switch x := e.ext[n]; {
 		case split != 0 && nd.base == split:
 			flat = l.splitFlat
-			// Its segments, a shade darker under the pointer.
+			// Its line shows with its face, and its segments, without the
+			// group's border, round as a button and a shade darker under
+			// the pointer; the action is as narrow as a toolbar's buttons.
+			Element{c: c, id: n, gen: nd.gen}.Group()
+			lead, trail := segmentCorners(e, n, 6)
 			for s := nd.first; s != 0; s = e.n(s).next {
+				sn := e.n(s)
+				look := l.splitLine
 				if sx := e.ext[s]; sx != nil && sx.role == RoleButton {
-					sn := e.n(s)
-					seg := e.styles.with(sn.base, l.splitSegment)
-					if sn.style == sn.base {
-						e.setStyle(s, seg)
+					look = style.Of(l.splitSegment, trail)
+					if s == nd.first {
+						look = style.Of(l.splitSegment, lead, l.toolbarPad)
 					}
-					sn.base = seg
 				}
+				sn.base = e.styles.with(sn.base, look)
+				// The app's style over the toolbar's look.
+				e.setStyle(s, e.composeStyle(s))
 			}
 		case x == nil || x.role != RoleButton && x.role != RoleMenuButton || e.styles.get(nd.base).Background != style.Palette.Surface:
 			return
 		default:
 			flat = l.toolbarFlat
+			if p := e.styles.get(nd.base).Padding; p.Top == buttonPadY && p.Bottom == buttonPadY && p.Left == buttonPadX && p.Right == buttonPadX {
+				flat = style.Of(flat, l.toolbarPad)
+			}
 		}
 		f := e.styles.with(nd.base, flat)
-		if nd.style == nd.base {
+		styled := nd.style != nd.base
+		nd.base = f
+		if styled {
+			// The app's style over the toolbar's look.
+			e.setStyle(n, e.composeStyle(n))
+		} else {
 			e.setStyle(n, f)
 		}
-		nd.base = f
 	})
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Key == KeyTab && k.Mods&^Shift == 0 {
@@ -335,4 +358,24 @@ func (tb *toolbar) items(m *Menu, id nodeID) {
 			tb.items(m, c)
 		}
 	}
+}
+
+// chevrons returns », the icon of a toolbar's overflow button, « right
+// to left, 12 DIPs square in the color of text.
+func chevrons(c *Context) Element {
+	el := c.add(kindBox).baseStyle(style.Width(12), style.Height(12), style.NoShrink(true))
+	e, id := c.e, el.id
+	el.Draw(func(p *Painter, r Rect) {
+		rtl := e.rtlAt(id)
+		for _, x := range []float32{0.2, 0.5} {
+			var path Path
+			if rtl {
+				path.MoveTo(r.X+r.W*(1-x), r.Y+r.H*0.25).LineTo(r.X+r.W*(0.75-x), r.Y+r.H*0.5).LineTo(r.X+r.W*(1-x), r.Y+r.H*0.75)
+			} else {
+				path.MoveTo(r.X+r.W*x, r.Y+r.H*0.25).LineTo(r.X+r.W*(x+0.25), r.Y+r.H*0.5).LineTo(r.X+r.W*x, r.Y+r.H*0.75)
+			}
+			p.StrokePath(&path, 1.5, e.textStyleOf(id).color)
+		}
+	})
+	return el
 }

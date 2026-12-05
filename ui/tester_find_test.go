@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -86,17 +87,30 @@ func TestTesterFindPosed(t *testing.T) {
 	}
 }
 
-// HasText matches a whole text, HasTextContaining part of one.
+// HasText matches part of a text or a label, as before 1.0, and not a
+// placeholder; HasExactText a whole one.
 func TestTesterHasText(t *testing.T) {
+	q := NewSignal("")
 	tt := NewTester(func() {
 		Text("Deleted 3 items")
 		Text("page /a/b")
-	}, 300, 100)
-	if !tt.HasText("Deleted 3 items") || tt.HasText("3 items") || tt.HasText("page /a") {
-		t.Error("HasText matched part of a text, or missed a whole one")
+		TextInput(q).Placeholder("Search mail")
+		TextInput(q).Label("Subject")
+		Box().Label("Drop zone").Style(style.Width(20), style.Height(20))
+		Button("Send")
+	}, 300, 200)
+	if !tt.HasText("3 items") || !tt.HasText("page /a") || tt.HasText("4 items") {
+		t.Error("HasText missed part of a text, or matched none")
 	}
-	if !tt.HasTextContaining("3 items") || !tt.HasTextContaining("page /a") || tt.HasTextContaining("4 items") {
-		t.Error("HasTextContaining missed part of a text, or matched none")
+	if !tt.HasText("Subject") || !tt.HasText("Drop") || tt.HasText("Search mail") {
+		t.Errorf("HasText missed a label, or matched a placeholder: %q", tt.Texts())
+	}
+	if !tt.HasExactText("Deleted 3 items") || tt.HasExactText("3 items") || tt.HasExactText("page /a") {
+		t.Error("HasExactText matched part of a text, or missed a whole one")
+	}
+	want := []string{"Deleted 3 items", "page /a/b", "Subject", "Drop zone", "Send"}
+	if got := tt.Texts(); !slices.Equal(got, want) {
+		t.Errorf("Texts %q, want %q", got, want)
 	}
 }
 
@@ -129,4 +143,29 @@ func TestTesterTimers(t *testing.T) {
 	if !ran || tt.Timers() != 0 {
 		t.Errorf("the timer due did not run: ran %v, %d timers", ran, tt.Timers())
 	}
+}
+
+// shownTexts returns the texts the window shows, in tree order, without
+// the labels Texts lists with them.
+func shownTexts(tt *Tester) []string {
+	var out []string
+	e := tt.e
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		if n.flags&(flagHidden|flagExiting) != 0 {
+			return
+		}
+		if n.kind == kindText {
+			out = append(out, e.texts[id])
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+	}
+	walk(e.root)
+	for _, l := range e.layers {
+		walk(l.root)
+	}
+	return out
 }

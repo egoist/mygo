@@ -823,7 +823,9 @@ drawn menus; submenus in `MenuBase` (`MenuParts.Submenu`: `Trigger` and
 `AttachTo`'s anchors (above); the theme's popovers, dialogs, alerts,
 selects' and comboboxes' options, drawn menus and tooltips coming and
 going with motion (150 ms, a fade from 96% grown from their anchor, a
-fade alone for less motion), with `Menu.Style` and
+fade alone for less motion; later taken out, since pre-1.0 overlays
+showed at once and 1.0 keeps behavior: they show at once again), with
+`Menu.Style` and
 `Context.SetTooltipStyle` styling the panels the app does not make; a
 toolbar's overflow menu (controls go from the last into the menu of a
 More button: toggles checked, menu buttons' menus as submenus, split
@@ -897,7 +899,7 @@ the decorations, `TextBackground`, `TextStroke`, `TextShadow`,
 scrolling while a drag selects near a container's edges, and
 `ShapeRichText`/`ShapeRichTextWith`/`TextShape` returning the
 `*text.Layout` `ShapeText` does (offsets in runes, its caret types named
-`TextCaretPosition`, `TextAffinity` and `TextRange`; no `TextLayout`
+`TextCaretPosition`, `TextAffinity` and `RuneRange`; no `TextLayout`
 wrapper counting UTF-16), and the selection shown under a drawn menu
 opened from it. Elements inline in a text came later ("Elements in a
 text").

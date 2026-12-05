@@ -56,6 +56,14 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	if a > b {
 		a, b = b, a
 	}
+	if ed.code != nil && s != "" {
+		// What the code takes of s, over what it replaces.
+		var ok bool
+		if a, b, s, ok = ed.code.accept(a, b, s); !ok {
+			ed.changed()
+			return
+		}
+	}
 	dropped := false
 	if ed.maxLen > 0 && s != "" {
 		s = ed.fit(a, b, s)
@@ -72,6 +80,9 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	ed.historyStep(k)
 	ed.replace(a, b, s)
 	ed.edited(a+utf8.RuneCountInString(s), k)
+	if ed.code != nil {
+		ed.code.edited()
+	}
 }
 
 // historyStep starts a step of the history for an edit of kind k, unless
@@ -146,8 +157,8 @@ func (ed *textEdit) snapshot() textSnapshot {
 	return s
 }
 
-// commit gives the text the editor changed to the app: its value, or its
-// buffer.
+// commit gives the text the user changed to the app: its value, or its
+// buffer, and runs the input's OnChange.
 func (ed *textEdit) commit() {
 	if ed.buf != nil {
 		v, ok := ed.buf.commit(ed.bver, ed.doc.Root())
@@ -159,11 +170,17 @@ func (ed *textEdit) commit() {
 			ed.bver = snap.version
 			n := ed.n()
 			ed.caret, ed.anchor = min(ed.caret, n), min(ed.anchor, n)
+			return
 		}
+		ed.e.userChanged(ed.id)
 		return
 	}
+	was := ed.text
 	ed.text = ed.doc.String()
 	ed.value.Set(ed.text)
+	if ed.text != was && !ed.ownText {
+		ed.e.userChanged(ed.id)
+	}
 }
 
 // restore makes the text and the selection those of s.

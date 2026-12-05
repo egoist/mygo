@@ -12,6 +12,11 @@ import (
 // Resolve gives a color as the theme shows it.
 type Theme struct {
 	Dark bool
+	// DisableAutoDimming keeps disabled elements at their opacity, which
+	// otherwise show at half of it with what is inside them. An app that
+	// sets it shows being disabled in styles of its own (s.Disabled);
+	// input, focus and accessibility still follow the disabled state.
+	DisableAutoDimming bool
 	// Background fills the window.
 	Background style.Color
 	// Surface is the face of buttons, inputs and other controls;

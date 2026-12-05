@@ -107,7 +107,7 @@ func disclosureBase(c *Context, open *Signal[bool], acc nodeID) Element {
 	e.x(id).widget = &disclosure{open: open, acc: acc}
 	tr.OnClick(func() {
 		if acc == 0 || !e.disabledIn(id, acc) {
-			open.Set(!open.Peek())
+			setByUser(e, id, open, !open.Peek())
 		}
 	})
 	Effect(func() {
@@ -189,7 +189,7 @@ func Collapsible(label string, open *Signal[bool], fn func()) Element {
 		disclosureTrigger(c, open, 0, collapsibleLooksOf().collapsibleTrigger, 0, 90, func(arrow func()) {
 			arrow()
 			Text(label)
-		}).Label(label)
+		}).Label(label).OnChange(func() { c.e.userChanged(root.id) })
 		Show(open, func() { Column().baseStyle(collapsibleLooksOf().collapsiblePanel).Children(fn) })
 	})
 	return root
@@ -285,7 +285,7 @@ func AccordionItem(title string, open *Signal[bool], fn func()) Element {
 	e := c.e
 	acc, accID := widgetOf[*accordionState](e, c.parent)
 	first := acc == nil || len(acc.heads(e)) == 0
-	item := Column().baseStyle(style.NoShrink(true), style.Disabled(style.Opacity(0.45)))
+	item := Column().baseStyle(style.NoShrink(true))
 	item.Children(func() {
 		if !first {
 			Box().baseStyle(collapsibleLooksOf().accordionRule)
@@ -293,7 +293,7 @@ func AccordionItem(title string, open *Signal[bool], fn func()) Element {
 		disclosureTrigger(c, open, accID, collapsibleLooksOf().accordionTrigger, 90, 270, func(arrow func()) {
 			Text(title).Style(style.Grow(1), style.FontWeight(style.Medium))
 			arrow()
-		}).Label(title)
+		}).Label(title).OnChange(func() { e.userChanged(item.id) })
 		Show(open, func() { Column().baseStyle(collapsibleLooksOf().accordionPanel).Children(fn) })
 	})
 	return item

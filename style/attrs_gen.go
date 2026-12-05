@@ -53,6 +53,44 @@ func evalLen(d unsafe.Pointer, x Attr) {
 	}
 	sa.Put(d, op.Off, uint(op.Unit), v)
 }
+func offsetConst(op *sa.Op, v Length) Attr {
+	if v == 0 {
+		return Attr{}
+	}
+	var a, b uint64
+	var p unsafe.Pointer
+	a = w32(float32(v))
+	return sa.Make(op, a, b, p)
+}
+
+// offsetOf returns the attribute of op for the constant at p, of the type t
+// points to, if it is one.
+func offsetOf(op *sa.Op, t any, p unsafe.Pointer) (Attr, bool) {
+	switch t.(type) {
+	case *Length:
+		return offsetConst(op, *(*Length)(p)), true
+	case *int:
+		x := *(*int)(p)
+		return offsetConst(op, Offset(float32(x))), true
+	case *float32:
+		x := *(*float32)(p)
+		return offsetConst(op, Offset(x)), true
+	case *float64:
+		x := *(*float64)(p)
+		return offsetConst(op, Offset(float32(x))), true
+	}
+	return Attr{}, false
+}
+
+func evalOffset(d unsafe.Pointer, x Attr) {
+	op := sa.OpOf(&x)
+	a, _, p := sa.Words(x)
+	v := readOffset(a, p)
+	if v == 0 {
+		return
+	}
+	sa.Put(d, op.Off, uint(op.Unit), v)
+}
 
 // NumberValue is what an attribute of a float32 takes: a float32, or a function, signal or memo
 // giving one, which the element follows.
@@ -675,8 +713,8 @@ var heightOp = sa.Op{Name: "Height", Unit: sa.UHeight, Off: sa.OffHeight, Decode
 var heightEval = sa.Op{Name: "Height", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UHeight, Off: sa.OffHeight, Eval: evalLen}
 
 // MinWidth bounds the element's width from below. In a row, an
-// element shrinks no further than its widest word, or its MinWidth when
-// set (CSS's min-width: auto).
+// element shrinks no further than the Width it sets or its widest word,
+// or its MinWidth when set (CSS's min-width: auto).
 func MinWidth[V LengthValue](v V) Attr {
 	if x, ok := lenOf(&minWidthOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
@@ -871,9 +909,51 @@ var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, Off: sa.OffNoShrink
 
 var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoShrink, Off: sa.OffNoShrink, Eval: evalBool}
 
+// Basis is the size the element starts from along its
+// parent's direction before it grows or shrinks, as CSS's flex-basis: a
+// number of DIPs or Percent of the parent's content box. Without it, the
+// element starts from its Width or Height there, or its content's size,
+// and from none when it grows.
+func Basis[V LengthValue](v V) Attr {
+	if x, ok := lenOf(&basisOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() Length, *reactive.Signal[Length], *reactive.Memo[Length]:
+		return reactiveOf[Length](&basisEval, x)
+	case func() float32, func() float64, *reactive.Signal[float32], *reactive.Signal[float64], *reactive.Memo[float32], *reactive.Memo[float64]:
+		return reactiveLength(&basisEval, x)
+	}
+	panic("unreachable")
+}
+
+var basisOp = sa.Op{Name: "Basis", Unit: sa.UBasis, Off: sa.OffBasis, Decode: sa.PutWords}
+
+var basisEval = sa.Op{Name: "Basis", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBasis, Off: sa.OffBasis, Eval: evalLen}
+
+// Shrink is the element's share of what the children give up
+// along the parent's direction where the room is short, in proportion to
+// its size, as CSS's flex-shrink: 1 unless set; 0 keeps its size, as
+// NoShrink.
+func Shrink[V NumberValue](v V) Attr {
+	if x, ok := numOf(&shrinkOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&shrinkEval, x)
+	}
+	panic("unreachable")
+}
+
+var shrinkOp = sa.Op{Name: "Shrink", Unit: sa.UShrink, Off: sa.OffShrink, Decode: sa.PutWords}
+
+var shrinkEval = sa.Op{Name: "Shrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UShrink, Off: sa.OffShrink, Eval: evalNum}
+
 // AspectRatio makes the element's height its width divided by it,
-// or its width its height times it when only the height is known, as
-// CSS's aspect-ratio: 16.0 / 9 for a video.
+// as CSS's aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its
+// width to its content, as a column does, a Height it sets gives its
+// width.
 func AspectRatio[V NumberValue](v V) Attr {
 	if x, ok := numOf(&aspectRatioOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
@@ -1122,9 +1202,10 @@ var positionOp = sa.Op{Name: "Position", Unit: sa.UPosition, Off: sa.OffPosition
 var positionEval = sa.Op{Name: "Position", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPosition, Off: sa.OffPosition, Eval: evalPosition}
 
 // Top places the element from its parent's top edge
-// (Position).
+// (Position): a number less than 0 places it past the edge, as s.Top(-6)
+// moves a badge up over it (Offset).
 func Top[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&topOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&topOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1138,12 +1219,12 @@ func Top[V LengthValue](v V) Attr {
 
 var topOp = sa.Op{Name: "Top", Unit: sa.UTop, Off: sa.OffTop, Decode: sa.PutWords}
 
-var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTop, Off: sa.OffTop, Eval: evalLen}
+var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTop, Off: sa.OffTop, Eval: evalOffset}
 
 // Right places the element from its parent's right edge
 // (Position).
 func Right[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&rightOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&rightOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1157,12 +1238,12 @@ func Right[V LengthValue](v V) Attr {
 
 var rightOp = sa.Op{Name: "Right", Unit: sa.URight, Off: sa.OffRight, Decode: sa.PutWords}
 
-var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URight, Off: sa.OffRight, Eval: evalLen}
+var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URight, Off: sa.OffRight, Eval: evalOffset}
 
 // Bottom places the element from its parent's bottom edge
 // (Position).
 func Bottom[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&bottomOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&bottomOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1176,12 +1257,12 @@ func Bottom[V LengthValue](v V) Attr {
 
 var bottomOp = sa.Op{Name: "Bottom", Unit: sa.UBottom, Off: sa.OffBottom, Decode: sa.PutWords}
 
-var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalLen}
+var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalOffset}
 
 // Left places the element from its parent's left edge
 // (Position).
 func Left[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&leftOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&leftOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1195,13 +1276,13 @@ func Left[V LengthValue](v V) Attr {
 
 var leftOp = sa.Op{Name: "Left", Unit: sa.ULeft, Off: sa.OffLeft, Decode: sa.PutWords}
 
-var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalLen}
+var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalOffset}
 
 // InsetStart places the element from its parent's edge where
 // lines start: the left, the right right to left, over Left and Right
 // (Position).
 func InsetStart[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&insetStartOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&insetStartOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1215,13 +1296,13 @@ func InsetStart[V LengthValue](v V) Attr {
 
 var insetStartOp = sa.Op{Name: "InsetStart", Unit: sa.UStart, Off: sa.OffStart, Decode: sa.PutWords}
 
-var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStart, Off: sa.OffStart, Eval: evalLen}
+var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStart, Off: sa.OffStart, Eval: evalOffset}
 
 // InsetEnd places the element from its parent's edge where
 // lines end: the right, the left right to left, over Left and Right
 // (Position).
 func InsetEnd[V LengthValue](v V) Attr {
-	if x, ok := lenOf(&insetEndOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+	if x, ok := offsetOf(&insetEndOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
 	}
 	switch x := any(v).(type) {
@@ -1235,7 +1316,7 @@ func InsetEnd[V LengthValue](v V) Attr {
 
 var insetEndOp = sa.Op{Name: "InsetEnd", Unit: sa.UEnd, Off: sa.OffEnd, Decode: sa.PutWords}
 
-var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalLen}
+var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalOffset}
 
 // ZIndex orders the element among its siblings where they
 // paint and take the pointer, as CSS's z-index: a higher value paints
@@ -1258,7 +1339,8 @@ var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Bind: sa.BindEval,
 
 // Overflow is what happens to children that do not fit:
 // Visible shows them past the element's edges (the default), Clip cuts
-// them, and Scroll, ScrollX and ScrollBoth scroll them.
+// them, ClipX and ClipY cut them along one axis, and Scroll, ScrollX and
+// ScrollBoth scroll them.
 func Overflow[V OverflowValue](v V) Attr {
 	if x, ok := overflowOf(&overflowOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x
@@ -2666,6 +2748,12 @@ func (r Resolved) Grow() float32 { return *(*float32)(r.at(sa.OffGrow)) }
 
 // NoShrink returns the value the attributes give NoShrink, zero for none.
 func (r Resolved) NoShrink() bool { return *(*bool)(r.at(sa.OffNoShrink)) }
+
+// Basis returns the value the attributes give Basis, zero for none.
+func (r Resolved) Basis() Length { return *(*Length)(r.at(sa.OffBasis)) }
+
+// Shrink returns the value the attributes give Shrink, zero for none.
+func (r Resolved) Shrink() float32 { return *(*float32)(r.at(sa.OffShrink)) }
 
 // AspectRatio returns the value the attributes give AspectRatio, zero for none.
 func (r Resolved) AspectRatio() float32 { return *(*float32)(r.at(sa.OffAspectRatio)) }

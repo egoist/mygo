@@ -161,9 +161,10 @@ func (t *TokenFieldElement) Label(s string) *TokenFieldElement {
 	return t
 }
 
-// Placeholder shows s in the input while it is empty.
-func (t *TokenFieldElement) Placeholder(s string) *TokenFieldElement {
-	t.input.Placeholder(s)
+// Placeholder shows v in the input while it is empty, following it as
+// TextInputElement.Placeholder does.
+func (t *TokenFieldElement) Placeholder[V StringValue](v V) *TokenFieldElement {
+	t.input.Placeholder(v)
 	return t
 }
 
@@ -261,11 +262,13 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		s = strings.TrimSpace(s)
 		if s != "" && !slices.Contains(tokens.Peek(), s) {
 			tokens.Set(append(slices.Clip(tokens.Peek()), s))
+			e.userChanged(field.id)
 		}
 	}
 	remove := func(tok string) {
 		if at := slices.Index(tokens.Peek(), tok); at >= 0 {
 			tokens.Set(slices.Delete(slices.Clone(tokens.Peek()), at, at+1))
+			e.userChanged(field.id)
 		}
 	}
 	var input *TextInputElement
