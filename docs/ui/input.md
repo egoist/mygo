@@ -135,7 +135,7 @@ scrolls enclosing scroll containers just enough to reveal the element.
   reports whether `el` or a descendant has focus, and `el.FocusVisible()`
   whether `el` has it from the keyboard. Read in a binding, a memo or an
   effect, they track the focus: it runs again as the focus comes or goes.
-  To only style the focus, use `Style`'s `Focused` and `FocusVisible`.
+  To only style the focus, use the attributes `s.Focused` and `s.FocusVisible`.
 - `el.OnFocus(func(in bool))` runs when `el` gains or loses focus.
 - `el.Disabled(v)` removes the element from focus and input while `v` is
   true.

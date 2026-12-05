@@ -24,7 +24,7 @@ ui.Column().Style(card).Children(func() {
 ```
 
 - **后面的属性优先。** `s.Of(card, s.Radius(4))` 是圆角更小的卡片；列表中的属性包就是它的各个属性放在那个位置：`.Style(s.Width(10), card, s.Width(20))` 宽 20。
-- **零就是零。** 属性会设置它的值，零也一样：`s.Padding(0)` 去掉按钮的内边距，`s.Italic(false)` 让斜体中的文本保持正体，`s.Width(0)` 宽度为零。没有属性设置的值来自控件或布局。
+- **属性设置的就是给它的值**，`0` 和 `false` 也一样：`s.Padding(0)` 去掉按钮的内边距，`s.Italic(false)` 让斜体中的文本保持正体，`s.Width(0)` 宽度为零。没有属性设置的值保持控件或布局的默认值。
 - **无类型常量会转换。** `s.Width(240)`、`s.Width(s.Fill)`、`s.Width(s.Percent(50))` 和 `s.Width(s.Auto)` 都是长度；`float32`、`float64` 或 `int` 类型的数值变量也会转换。
 - **常量没有开销。** 常量属性不分配内存，`s.Of` 只解码一次它的属性：在 M5 上挂载一个带属性包的元素约 60 ns，一千行共享它时每行也是如此（`BenchmarkStyleMountShared`）。
 
@@ -218,7 +218,7 @@ ui.Row().Style(row, s.When(func() bool { return picked.Get() == id }, selected))
 
 - `s.RGB(r, g, b)` 和 `s.RGBA(r, g, b, alpha)`。
 - `s.Hex("#2563eb")`（接受 `#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa`；输入无效时 panic）和 `s.ParseHex(str)`（返回错误）。
-- `s.Transparent`（明确设置的透明色，与零值 `s.Color{}` 不同）。
+- `s.Transparent`，什么也没有的颜色。零值 `s.Color{}` 不是颜色：属性接到它时什么也不设置。
 - `c.Alpha(a)` 缩放 alpha，同时保留主题令牌。
 - `c.Mix(other, t)` 在 sRGB 中混合两种颜色，`c.MixOklab(other, t)` 在 Oklab 中混合，如 CSS 的 `color-mix(in oklab)`：两种饱和颜色之间的中间色更明亮。
 - `c.Over(base)` 按渲染器混合颜色的方式把 `c` 画在 `base` 之上（source-over）：`s.RGBA(0, 0, 0, 0.06).Over(card)` 就是半透明的悬停色叠在卡片上呈现出的不透明颜色。底色半透明时，结果的不透明度是两者叠加后的不透明度。

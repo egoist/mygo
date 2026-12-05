@@ -10,7 +10,7 @@ import (
 
 // Font is a font for text a Draw function places itself, glyph by glyph
 // (Shape), as a terminal's grid or a code editor's lines: a family list
-// as Style.Font takes it, a size in DIPs (14 when 0), a weight from 100
+// as s.Font takes it, a size in DIPs (14 when 0), a weight from 100
 // to 900 (400 when 0), italics, and OpenType features, comma separated
 // ("liga=0, calt=0").
 type Font struct {

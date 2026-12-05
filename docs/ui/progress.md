@@ -15,8 +15,8 @@ ui.ProgressBar(func() float64 {
 ```
 
 `NaN` draws empty; values above 1 draw full. The bar
-stretches across its column and has a minimum width of 40 DIPs; give it a
-`Width` in `Style` inside a row.
+stretches across its column and has a minimum width of 40 DIPs; give it
+`s.Width` inside a row.
 
 It fills in the theme's `Accent` color over a track in `s.Palette.Border`.
 Use `Style` to change its track color, height or corner radius:

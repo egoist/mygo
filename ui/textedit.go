@@ -80,7 +80,7 @@ type textEdit struct {
 	// text shows in, inside the border.
 	padT, padB float32
 	// noWrap keeps a text area's paragraphs on a line each, which
-	// scrolls sideways (Style.NoWrap); drag scrolls the text a step a
+	// scrolls sideways (s.NoWrap); drag scrolls the text a step a
 	// frame while a press drags past its edges, at dragAt in the
 	// element.
 	noWrap bool
@@ -589,7 +589,7 @@ func caretRoom(w, cw float32) float32 {
 }
 
 // caretWidth is the width of a text input's caret in the style: 1 by
-// default, and none, hidden, when negative (Style.CaretWidth).
+// default, and none, hidden, when negative (s.CaretWidth).
 func (ts *textStyle) caretWidth() float32 {
 	switch {
 	case ts.caretW > 0:

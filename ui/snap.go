@@ -8,7 +8,7 @@ import (
 )
 
 // Scroll snapping: a scroll container that comes to rest at the places
-// the elements in it mark (Element.ScrollSnap, Style.SnapAlign).
+// the elements in it mark (Element.ScrollSnap, s.SnapAlign).
 
 // snapSettle is how long a touchpad, a finger or a thumb of a scroll bar
 // leaves a container that snaps before its scrolling has settled: the
@@ -23,7 +23,7 @@ var snapAnimation = Animation{Spring: SpringOptions{Duration: 400 * time.Millise
 
 // ScrollSnap makes the element, a scroll container (ScrollView, a List,
 // an element whose Overflow scrolls), come to rest at the places the
-// elements in it mark with Style.SnapAlign, as CSS's scroll-snap-type,
+// elements in it mark with s.SnapAlign, as CSS's scroll-snap-type,
 // on the axes it scrolls:
 //
 //   - a touchpad, its momentum after a fling, a finger on a touchscreen

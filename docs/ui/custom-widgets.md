@@ -35,7 +35,7 @@ func Spoiler(text string) ui.Element {
 ```
 
 Use `Element.BaseStyle` for a widget's default look when callers should be
-able to override fields with `.Style(...)`. `BaseStyle` sits underneath
+able to override its properties with `.Style(...)`. `BaseStyle` sits underneath
 `Style`, just as built-in widgets' styles do; call it before `Style`.
 
 ## Effects and cleanup

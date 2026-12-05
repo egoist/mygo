@@ -92,14 +92,14 @@ router.Transition = ui.PageFade
 它改写机械性的部分：
 
 - 去掉 `c *ui.Context` 参数，以及 `ui` 调用和你自己接收上下文的函数的 `c` 参数（`ui.Box(c)` 变成 `ui.Box()`）。仍在使用 `c` 的视图以 `c := ui.Current()` 开头。
-- 元素上的一串样式方法变成一次传入属性的 `Style` 调用：`.Padding(16).Gap(8).Bold()` 变成 `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`，并把 `style` 包导入为 `s`（文件中 `s` 已被占用时则用包名）。零仍然是零（`.Radius(0)` 变成 `s.Radius(0)`），透明色变成 `s.Transparent`。
+- 元素上的一串样式方法变成一次传入属性的 `Style` 调用：`.Padding(16).Gap(8).Bold()` 变成 `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`，并把 `style` 包导入为 `s`（文件中 `s` 已被占用时则用包名）。`.Radius(0)` 变成 `s.Radius(0)`，透明色变成 `s.Transparent`。
 - 移动了位置的名称随之更改：`ui.Hex`、`ui.RGBA`、各种对齐方式以及 `style` 包的其他值，颜色保留它们的方法（`Alpha`、`Mix`、`Over`）；主题的颜色（`t.Surface`、`c.Theme().Accent`）变成 `s.Palette` 的颜色。改名的元素换用新名称（`ui.Scroll` 改为 `ui.ScrollView`，`ui.Progress` 改为 `ui.ProgressBar`）。
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
-- 网格变成带 `Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个 `Columns: s.Repeat(3, s.Fr(1))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `ColumnStart`、`ColumnSpan`、`RowStart` 和 `RowSpan`。行上的 `.Wrap()` 变成 `Wrap: true`；`.Gradient(from, to, angle)` 变成 `Gradient: &ui.LinearGradient{…}`。
+- 网格变成带 `s.Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个带 `s.Columns(s.Repeat(3, s.Fr(1)))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `s.ColumnStart`、`s.ColumnSpan`、`s.RowStart` 和 `s.RowSpan`。行上的 `.Wrap()` 变成 `s.Wrap(true)`；`.Gradient(from, to, angle)` 变成 `ui.GradientFill(&ui.LinearGradient{…})`。
 - 变成文本输入的样式属性的方法随之改写：`.PlaceholderColor(c)`、`.CaretWidth(w)`、`.CaretColor(c)`。`.Style(…)` 放在元素自身类型的方法之后，比如文本输入的 `.Placeholder(…)`（见[某类元素自己的方法先调用](#某类元素自己的方法先调用)）。
-- `ui.ScrollHorizontal(c)` 和 `ui.ScrollBoth(c)` 变成带 `Direction: s.Horizontal, Overflow: s.ScrollX` 或 `Overflow: s.ScrollBoth` 的 `ui.ScrollView()`。
+- `ui.ScrollHorizontal(c)` 和 `ui.ScrollBoth(c)` 变成带 `s.Direction(s.Horizontal), s.Overflow(s.ScrollX)` 或 `s.Overflow(s.ScrollBoth)` 的 `ui.ScrollView()`。
 - 1.0 用于别的东西的名称换用新名称（`ui.ElementEffect`、`ui.AccessCurrent`、`ui.AccessRole`、`ui.PageTransition` 和 `ui.PageFade`……、`ui.Matrix`，其中 `ui.Transform{}` 变成 `ui.Identity`），其他改了名的也一样（`ui.KeyboardKind`……）。
 - `p.Stroke(r, c, radius, width)` 变成 `p.Border(r, c, width, radius)`，`p.Transform(t, ox, oy, fn)` 变成 `p.Transform(t.Around(ox, oy), fn)`。
 - `TabsBase` 和 `SegmentedBase` 去掉数量参数，`Tab(i)` 和 `Segment(i)` 去掉索引。
@@ -131,7 +131,7 @@ router.Transition = ui.PageFade
 - **在绑定中创建信号。** 在属性的函数中调用 `ui.NewSignal`，每次变化都会创建一个新信号。
 - **在读取信号之前就返回的 watch。** `ui.Watch` 的 compute 或 `ui.Effect` 一开始就用 `if` 判断一个在别处被赋值的捕获变量并返回，此前没有读取任何信号：如果第一次运行在那里返回，它就什么也不依赖，之后再也不会运行。只会标出这种简单形式（调用了函数的条件可能读取了信号）；它是 `Tester.StaticEffects` 的静态对应。
 - **不稳定的 `For` 键。** 常量键，或函数所得条目的地址，会让每一行都相同，或每次都是新的一行。
-- **会 panic 的嵌套。** 状态中的状态（`s.Hover(s.Pressed(…))`）、状态中的 `s.Enter` 或 `s.Exit`，以及状态或 `s.When` 中传入函数、信号或 memo 的属性。
+- **会 panic 的属性。** 状态中的状态（`s.Hover(s.Pressed(…))`）、状态中的 `s.Enter` 或 `s.Exit`，状态或 `s.When` 中会变化的属性（传入函数、信号或 memo 的属性，`s.When`、`s.Dynamic`、`ui.LiveOpacity`、`ui.LivePose`），以及与更多值一起传入的函数、信号或 memo（`s.Padding(fn, 8)`）。
 
 这些检查会跟踪哪个函数在哪里运行：传给 `OnClick` 的函数字面量是处理器，传给 `Text` 属性的是绑定，传给 `go` 的是 goroutine；具名函数按其调用者赋予它的角色检查，角色未知时则完全不检查，因此发现很少出错。测试（`_test.go` 文件）不检查。
 
@@ -230,9 +230,9 @@ func appView() {
 | `TextArea(…).TrackLines(&lines)`、`ui.TextLines` | [`ui/editor`](code-editor.md) 的 `View`，它有行号和边栏 |
 | `p.MeasureText(width, spans…)`、`c.MeasureText` | `ui.ShapeText(s, style, width)`（在 `Draw` 中用 `p.ShapeText`），以及排版结果的 `Width` 和 `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
-| `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `Style.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
+| `ui.Grid`、`ui.Fr`、`ui.GridState` | 带 `s.Columns`（`s.Tracks`、`s.Fr`）的 `ui.Box`；很长的虚拟化网格用 `ui.GridView` |
 
-1.0 最初几个版本没有的一些 API 以 1.0 的形式回来了：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
+下面这些保留下来，采用 1.0 的形式：`TruncateMiddle`、`TruncateStart` 和 `PreserveSpaces` 是 `ui.Element` 的方法；`MaxLength` 和 `OnPaste` 是文本输入和文本区域的方法，文本区域也有 `Keyboard`、`ReturnKey` 和 `Autofill`；`PlaceholderColor` 和 `CaretWidth` 是样式属性；`CheckboxState`、`SelectBaseOpen`（接收 `*ui.Signal[bool]`）、`TextInputBufferBase`、`TextAreaBufferBase`、`ui.ImageSize`、`ui.SafeToOpen`、`SVG.WithDark` 和 `Painter.StrokePathConicGradient` 保留原名。
 
 ## 按领域的变化
 
@@ -277,7 +277,7 @@ ui.Text("Inbox").Style(s.Dynamic(func() s.Attr {
 | `c.AnimationFrame()`、`c.Invalidate()` | 修改信号；动画值（`ui.NewAnimated`、`ui.Spring`）或 `ui.OnFrame` 在变化期间请求帧；在 `Draw` 中用 `p.RepaintNext()` |
 | `c.ReadClipboard()` | `c.Clipboard().Text()`（其他格式用 `Data`；`WriteClipboard` 保留） |
 | `c.OnShortcut(mods, key, fn)`、`c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`，它与创建它的组件存在得一样久 |
-| `c.Focused(h)`、`c.FocusWithin(h)`、`c.Resolve(h)` | 在 `ui.Element` 本身上：在绑定中读取 `el.Focused()`、`el.FocusWithin()` 和 `el.FocusVisible()`，焦点移动时绑定会重新运行，或用 `el.OnFocus(fn)`；用 `Style` 的 `Focused` 和 `FocusVisible` 为焦点设置样式 |
+| `c.Focused(h)`、`c.FocusWithin(h)`、`c.Resolve(h)` | 在 `ui.Element` 本身上：在绑定中读取 `el.Focused()`、`el.FocusWithin()` 和 `el.FocusVisible()`，焦点移动时绑定会重新运行，或用 `el.OnFocus(fn)`；用属性 `s.Focused` 和 `s.FocusVisible` 为焦点设置样式 |
 | `c.Router()` | 你创建的 `*ui.Router`，或页面函数得到的 `*ui.Route` |
 | `c.MenuPresentation()`、`c.Valid()`、`c.TextSystem()` | 已移除（`SetMenuPresentation` 保留） |
 
@@ -542,25 +542,25 @@ card := s.Of(
 | `el.Truncated()` 返回 `bool` | 一个 `Reader[bool]` |
 | 每帧调用 `el.Focus()` 以保持焦点，并且链式调用 | 在视图中用 `el.AutoFocus()`；在处理器中调用 `el.Focus()` 只给一次焦点，不返回任何东西 |
 
-### 没有同名字段的样式方法
+### 没有同名属性的样式方法
 
 大多数样式方法对应同名的属性，`mygo migrate-ui` 会移动它们。下面这些不是：
 
 | 1.0 之前 | 1.0 |
 |---|---|
-| `el.Basis(w)`、`el.BasisPercent(p)` | `Width` 或 `Height` 配合 `Grow` |
-| `el.Shrink(0)` | `NoShrink: true` |
-| `el.ClipInset(…)`、`ClipInsetPercent(…)` | `ClipInset: s.Inset{…}` |
-| `el.ClipX()`、`el.ClipY()` | `Overflow` |
-| `el.InsetShadow(…)` | 带内阴影的 `Shadows` |
-| `el.NoShadow()` | `Shadows: &s.Shadows{}` |
-| `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `Borders: s.Edges{…}` |
-| `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `Gradient: &ui.Stripes{Color, Width, Gap, Angle}` |
+| `el.Basis(w)`、`el.BasisPercent(p)` | `s.Width` 或 `s.Height` 配合 `s.Grow` |
+| `el.Shrink(0)` | `s.NoShrink(true)` |
+| `el.ClipInset(…)`、`ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
+| `el.ClipX()`、`el.ClipY()` | `s.Overflow` |
+| `el.InsetShadow(…)` | 带内阴影（`Inset: true`）的 `s.Shadow` |
+| `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
+| `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
+| `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `ui.BorderGradient` |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
 | `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: &ui.LinearGradient{…}`（一个指针） |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| 文本区域上的 `el.Lines(min, max)` | `TextArea` 随文本增高；用 `MinHeight` 和 `MaxHeight` 限制它 |
-| `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `Checked` 样式 |
+| 文本区域上的 `el.Lines(min, max)` | `TextArea` 随文本增高；用 `s.MinHeight` 和 `s.MaxHeight` 限制它 |
+| `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `s.Checked` 样式 |
 | `el.FocusRingColor(c)` | 不变，接收 `style.Color` |
 
 ### 绘制
@@ -789,12 +789,6 @@ func(f render.Frame) {
 - **sfsymbols**：`Symbol(name)` 不接收上下文，颜色是 `style.Color`；在 `.Style` 之前调用 `.Size`，并把 `sfsymbols.Image` 的结果放在函数中传给 `ui.Image`（`ui.Image(func() ui.ImageSource { return src })`）。
 - **updater**：`plugins/updater/native` 已移除。`updater.Plugin` 和 `updater.New(opts)` 显示它的原生 UI 窗口，由网页绘制的窗口已移除。
 
-### 从 1.0 的早期构建迁移
-
-仅适用于基于 1.0 分支的某个构建编写的应用。`ui.Batch` 已移除：事件处理器的写入在它返回时一起应用，`ui.Flush()` 在后面的代码需要时应用它们。`ui.NewResource` 和 `NewResourceFunc` 变成 `ui.NewAsync` 和 `NewAsyncFunc`，在 `ui.Loading` 和 `ui.Errored`（以前是 `ui.ErrorBoundary`）中用 `Get` 读取；`ui.IsPending` 和 `ui.Refresh` 取代 `Loading()` 和 `Refetch()`（见[数据](data.md)）。`OnPointer` 和 `OnKey` 是在元素已有的指针和按键处理之上追加，而不是取代它：带有 `OnPointer` 的滑块、`Draggable` 或 `mobile.Ink` 照常工作，应用的处理器先运行。
-
-状态的样式（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`、`Invalid`）以及 `Enter` 和 `Exit` 逐个属性合并到控件的之上，而以前是替换它：给 `Link` 一个 `Hover` 颜色时下划线仍然保留，空的状态（`s.Hover()`）去掉控件自己的（见[样式](styling.md#交互状态)）。`el.Focused()`、`FocusWithin()` 和 `FocusVisible()` 在绑定中会被跟随。`el.PassThrough()` 变成 `PassThrough(true)`。`DialogBase` 重新像 1.0 之前那样把面板居中，面板带有 `Enter` 或 `Exit` 时背板随它淡入淡出。以在某个方向两侧都有偏移的方式放置的 `Image` 会像 1.0 之前那样填满两者之间，除非它的样式设定了尺寸。
-
 ## 富文本
 
 1.0 之前，`ui.RichText(c, spans...)` 接受 `ui.Span`，每个 span 的外观由它自己的字段设置，`Children` 中的文本元素延续它的文字。在 1.0 中，`RichText` 由在它内部创建的元素组成，如同 HTML 的行内元素组成段落：它内部的 `ui.Text`、`ui.Textf` 或 `ui.Link` 是它文字中的一段，其 `Style` 叠加在段落的样式之上，并跟随自己的信号。
@@ -837,18 +831,18 @@ ui.RichText(c, tokens...)
 ui.Spans(tokens)
 ```
 
-现在的 `ui.Span` 只有 `Text`、一个 `Style`，以及应用自己排版的布局所用的内联对象（`ObjectWidth`、`ObjectHeight`、`ObjectDescent`，用于 `ui.ShapeRichText`）。其他字段移入了它的 `Style`，或移到取代它的文本段上：
+1.0 的 `ui.Span` 只有 `Text`、一个由属性组成的 `Style`，以及应用自己排版的布局所用的内联对象（`ObjectWidth`、`ObjectHeight`、`ObjectDescent`，用于 `ui.ShapeRichText`）。其他字段变成它 `Style` 中的属性，或移到取代它的文本段上：
 
 | 1.0 之前的 `ui.Span` | 1.0 |
 |---|---|
-| `Font`、`Size`、`Weight`、`Italic`、`Color` | `Style.Font`、`FontSize`、`FontWeight`、`Italic`、`TextColor` |
-| `Underline`、`WavyUnderline`、`DottedUnderline`、`Strikethrough`、`DecorationColor`、`DecorationThickness`、`UnderlineOffset` | `Style` 中的同名字段 |
-| `Background`、`Radius`、`LetterSpacing`、`BaselineShift` | `Style` 中的同名字段 |
-| `Features` | `Style.FontFeatures` |
-| `Shadow`、`Stroke` | `Style.TextShadow`、`Style.TextStroke` |
-| `PaddingX`、`PaddingY`、`PaddingStart` | `Style.Padding`：左右内边距占用行内空间，两者中较大的在开头；上下内边距只影响绘制（`s.Pad(y, x)`） |
+| `Font`、`Size`、`Weight`、`Italic`、`Color` | `s.Font`、`s.FontSize`、`s.FontWeight`、`s.Italic`、`s.TextColor` |
+| `Underline`、`WavyUnderline`、`DottedUnderline`、`Strikethrough`、`DecorationColor`、`DecorationThickness`、`UnderlineOffset` | 同名的属性（`s.Underline`……） |
+| `Background`、`Radius`、`LetterSpacing`、`BaselineShift` | 同名的属性（`s.Background`……） |
+| `Features` | `s.FontFeatures` |
+| `Shadow`、`Stroke` | `ui.TextShadow`、`ui.TextStroke` |
+| `PaddingX`、`PaddingY`、`PaddingStart` | `s.Padding`：左右内边距占用行内空间，两者中较大的在开头；上下内边距只影响绘制（`s.Pad(y, x)`） |
 | `Lang` | 设在 `RichText` 上的 `Lang`，它的文本段都采用 |
-| `NoLetterSpacing` | 没有：文本段的 `LetterSpacing` 为零时取文本的设置 |
+| `NoLetterSpacing` | `s.LetterSpacing(0)` |
 
 文本所含内容的方法，以及在其中绘制的对象，也已移除：
 

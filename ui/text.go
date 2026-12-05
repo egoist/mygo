@@ -94,14 +94,14 @@ type textStyle struct {
 	// input's placeholder, and caretW its caret's width, 0 for 1.
 	selection, caret, placeholder style.Color
 	caretW                        float32
-	// balance, pretty and ellipsis are the element's own (Style.Balance,
+	// balance, pretty and ellipsis are the element's own (s.Balance,
 	// Pretty, Ellipsis).
 	balance, pretty bool
 	ellipsis        string
 }
 
 // lineDeco is how a text draws its underlines and strikethroughs, past
-// where and how the system's text stack puts them (Style.WavyUnderline,
+// where and how the system's text stack puts them (s.WavyUnderline,
 // DecorationColor…, or a Span's).
 type lineDeco struct {
 	wavy, dotted  bool

@@ -63,7 +63,7 @@ mygo install-skills [dir]
 
 ## mygo vet
 
-`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间、视图主体中、`Effect` 中或从 goroutine 写入信号，在处理器之外调用 `ui.Refresh`，`ui.Watch` 或 `ui.Effect` 在读取任何信号之前因普通变量而返回（之后再也不会运行），`For` 的键不稳定，以及 `ui.Style` 中什么也不设置的零值。目录默认为当前目录。[UI 迁移指南](ui/migration.md#用-mygo-vet-检查)解释了每项检查以及应该怎么改。
+`mygo vet [dir]` 先运行 Go vet，再检查各包的原生 UI 有没有 1.0 模型下的错误：在视图主体中、任何绑定之外读取信号，在视图之外（处理器、goroutine、`init` 或包变量中）创建元素，`Draw` 读取信号，在 goroutine 中调用 `ui.Current()`，在绑定运行期间、视图主体中、`Effect` 中或从 goroutine 写入信号，在处理器之外调用 `ui.Refresh`，`ui.Watch` 或 `ui.Effect` 在读取任何信号之前因普通变量而返回（之后再也不会运行），`For` 的键不稳定，以及写在会 panic 之处的样式属性（状态中的状态，状态或 `s.When` 中会变化的属性，或与更多值一起传入的函数、信号或 memo，如 `s.Padding(fn, 8)`）。目录默认为当前目录。[UI 迁移指南](ui/migration.md#用-mygo-vet-检查)解释了每项检查以及应该怎么改。
 
 编辑器和 CI 可用 `mygo vet -json [dir]` 将两项检查的结果汇总为 stdout 上的
 一个 JSON 对象。`schemaVersion` 为 `1`。`go` 是 `go vet -json` 的非空报告数组，
@@ -80,7 +80,7 @@ mygo install-skills [dir]
 mygo migrate-ui [-write] [dir]
 ```
 
-把为 1.0 之前的 `ui` 编写的原生 UI 改写为 1.0 的写法：去掉 `*ui.Context` 参数和实参，样式方法（以及 1.0 早期构建的 `ui.Style` 值）变成 `style` 包的样式属性，移动和改名的名称随之更新，简单的 `if el.Clicked() { … }` 变成 `.OnClick(func() { … })`。无法机械改写的地方，上方会加一行 `// TODO(mygo 1.0): …` 注释。目录默认为当前目录。
+把为 1.0 之前的 `ui` 编写的原生 UI 改写为 1.0 的写法：去掉 `*ui.Context` 参数和实参，样式方法变成 `style` 包的样式属性，移动和改名的名称随之更新，简单的 `if el.Clicked() { … }` 变成 `.OnClick(func() { … })`。无法机械改写的地方，上方会加一行 `// TODO(mygo 1.0): …` 注释。目录默认为当前目录。
 
 不加 `-write` 时，它列出将要修改的文件和 TODO，行号为迁移后的行号；加 `-write` 时，它写入文件，并列出剩下的 TODO。再运行一次不会有任何改动。它改写了哪些内容见 [UI 迁移指南](ui/migration.md#用-mygo-migrate-ui-迁移)，之后再运行 `mygo vet`。
 

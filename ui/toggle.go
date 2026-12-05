@@ -38,7 +38,7 @@ func toggleLooksOf() *toggleLooks {
 // over when clicked, or with Space or Enter while it has the focus, and
 // that assistive technology sees as a toggle button, pressed while on
 // holds true. Toggle is ToggleBase with the theme's look; give it
-// children and a Style of your own.
+// children and style attributes of your own.
 func ToggleBase(on *Signal[bool]) Element {
 	return toggleBase(cur(), on)
 }
@@ -195,7 +195,7 @@ type radioOn struct{ on *Memo[bool] }
 // value into selected when clicked, or with Space or Enter while it has
 // the focus, and that assistive technology sees as a radio button, on
 // while selected holds value. Radio is RadioBase with the theme's look;
-// give it children and a Style of your own, whose Checked style shows
+// give it children and style attributes of your own, whose s.Checked shows
 // while it is on.
 func RadioBase[T comparable](selected *Signal[T], value T) Element {
 	el, _ := radioBase(cur(), selected, value)
@@ -248,7 +248,7 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 // RadioBase), which are one stop of Tab: Tab goes to the one chosen, or
 // the first while none is, and the arrows choose among them, round, as
 // do Home and End. Assistive technology sees a radio group; name it with
-// Label. Make it a row with a Style of Direction Horizontal.
+// Label. Make it a row with s.Direction(s.Horizontal).
 //
 //	size := ui.NewSignal("Medium")
 //	ui.RadioGroup(func() {

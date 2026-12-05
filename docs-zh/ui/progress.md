@@ -12,7 +12,7 @@ ui.ProgressBar(func() float64 {
 }).Label("Uploading")
 ```
 
-`NaN` 绘制为空，大于 1 的值绘制为满。进度条会横向铺满所在的列，最小宽度为 40 DIP；在行中要在 `Style` 里给它设置 `Width`。
+`NaN` 绘制为空，大于 1 的值绘制为满。进度条会横向铺满所在的列，最小宽度为 40 DIP；在行中要给它 `s.Width`。
 
 它用主题的 `Accent` 颜色填充，轨道颜色为 `s.Palette.Border`。用 `Style` 可以修改轨道颜色、高度或圆角半径：
 

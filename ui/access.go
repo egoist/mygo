@@ -513,7 +513,7 @@ func (el Element) control() Element {
 }
 
 // cellSpan returns how many columns and rows element id spans, as its
-// Style's ColumnSpan and RowSpan set them, 0 for one: a span to the last
+// s.ColumnSpan and s.RowSpan set them, 0 for one: a span to the last
 // line counts those its parent's grid sets, and is 0 outside one.
 func (e *engine) cellSpan(id nodeID) (cols, rows int) {
 	cs := e.style(id)

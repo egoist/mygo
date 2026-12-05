@@ -19,7 +19,7 @@ import (
 // focus, which a click, Enter or Space activates (OnClick), and that
 // assistive technology sees as a button, named by the texts inside it
 // unless Label names it. It is a row centering what it holds. Give it
-// children and a Style:
+// children and style attributes:
 //
 //	ui.ButtonBase().Label("Close").OnClick(close).
 //		Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
@@ -33,7 +33,7 @@ func buttonBase(c *Context) Element {
 // The bases of what holds a label beside an icon, a check mark or a
 // chevron are rows, as they were before 1.0, and a button's centers what
 // it holds; the controls among them keep their size where the room is
-// short, as a button, a check box or a tab (keptRow): a Style the app
+// short, as a button, a check box or a tab (keptRow): the style the app
 // gives merges over these.
 var (
 	rowBase = &lazyStyle{make: func() style.Attr { return style.Of(style.Direction(style.Horizontal), style.Align(style.Center)) }}

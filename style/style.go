@@ -15,8 +15,10 @@
 //
 // An attribute is an Attr; Of makes attributes one, a bundle, which is an
 // Attr too, so that shared styles, single properties and conditional
-// layers (When) mix in one list. Later attributes win, and zero means
-// zero: s.Padding(0) and s.Opacity(0) set what they say. Attributes
+// layers (When) mix in one list. Later attributes win, and each sets
+// exactly its value, 0 and false included: s.Padding(0) and s.Opacity(0)
+// set what they say. A property no attribute sets keeps the widget's
+// default, or the layout's. Attributes
 // taking a value take a function, signal or memo of it too, which the
 // element follows: one binding writing one property.
 package style

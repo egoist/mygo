@@ -97,7 +97,9 @@ goroutine, `init` or a package variable), `Draw` reading signals,
 a view's body, in an `Effect` or from a goroutine, `ui.Refresh` outside
 a handler, a `ui.Watch` or `ui.Effect` returning on a plain variable
 before it reads any signal (which then never runs again), unstable `For`
-keys and style attributes nested where they panic (a state in a state, a value that changes in a state or in `s.When`). The directory defaults to the current directory. The [UI
+keys, and style attributes written where they panic (a state in a state,
+an attribute that changes in a state or in `s.When`, or a function, signal
+or memo given with more values, as `s.Padding(fn, 8)`). The directory defaults to the current directory. The [UI
 migration guide](ui/migration.md#checking-with-mygo-vet) explains each
 check and what to do instead.
 
@@ -121,8 +123,7 @@ mygo migrate-ui [-write] [dir]
 
 Rewrites native UI written for the `ui` of before 1.0 toward 1.0's: the
 `*ui.Context` parameters and arguments go, style methods become
-style attributes of package `style`, the `ui.Style` values of the
-first 1.0 builds too, moved and renamed names follow,
+style attributes of package `style`, moved and renamed names follow,
 and a simple `if el.Clicked() { … }` becomes `.OnClick(func() { … })`.
 What is not mechanical gets a `// TODO(mygo 1.0): …` comment above it.
 The directory defaults to the current directory.

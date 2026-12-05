@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// A grid's layout (Style's Columns and Rows) is package gridlayout's,
+// A grid's layout (s.Columns and s.Rows) is package gridlayout's,
 // which the constructors of tracks link (style.Tracks, style.Repeat). It
 // lays out a window's grids through gridState, whose methods only it
 // calls: an app whose styles make no grid links neither.

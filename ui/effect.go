@@ -308,7 +308,7 @@ type effectState struct {
 	// blur blurs it by so many DIPs.
 	cache bool
 	blur  float32
-	// group says it fades as a group (Style.Opacity, group.go), drawn
+	// group says it fades as a group (s.Opacity, group.go), drawn
 	// at the element's opacity.
 	group bool
 	// apart says nothing the group painted into it overlapped: it

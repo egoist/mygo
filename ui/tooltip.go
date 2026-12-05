@@ -60,8 +60,8 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 }
 
 // TooltipTruncated shows the element's text by it, as Tooltip does, only
-// while the layout cuts it: a label ending in "…" (Style.MaxLines), or text
-// on one line (Style.NoWrap) wider than its box. It is the text of the
+// while the layout cuts it: a label ending in "…" (s.MaxLines), or text
+// on one line (s.NoWrap) wider than its box. It is the text of the
 // element or of the texts inside it, as a button's label, which assistive
 // technology reads whole already:
 //

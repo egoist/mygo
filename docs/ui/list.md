@@ -35,8 +35,8 @@ Each row receives a `ui.ListRow` with:
 ## Sizing and layout
 
 A list grows to fill the room its parent leaves (`s.Grow(1)` by default) and
-scrolls vertically. Give it a parent that bounds its height (or set `Height`
-in `Style`), not a `ScrollView`, where it would expand to all its rows up to
+scrolls vertically. Give it a parent that bounds its height (or give it
+`s.Height`), not a `ScrollView`, where it would expand to all its rows up to
 4,096.
 
 - `RowHeight(h)` gives every row a fixed height `h` in DIPs, skipping

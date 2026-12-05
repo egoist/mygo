@@ -23,8 +23,8 @@ import (
 // window's frames go: Get reads it, and what reads it follows it frame by
 // frame while it moves. The window asks for frames only while one moves.
 // An element moved or faded by it takes it as its Pose or Opacity, which
-// it follows at paint without a binding, rather than through a Style
-// binding, which builds and compares a whole style each frame:
+// it follows at paint without a binding, rather than through an
+// attribute's binding, which builds and compares a whole style each frame:
 //
 //	x := ui.NewAnimated(0, ui.Snappy)
 //	ui.Box().Style(card).Style(ui.LivePose(ui.AnimatedPose{X: x}))

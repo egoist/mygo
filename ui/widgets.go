@@ -216,7 +216,7 @@ func Slider(value *Signal[float64], lo, hi float64) Element {
 }
 
 // fromEnd reports whether the bar id fills from its right: right to
-// left, or left to right with a Style's Reverse, as a bar counting down.
+// left, or left to right with s.Reverse, as a bar counting down.
 func fromEnd(e *engine, id nodeID) bool {
 	return e.rtlAt(id) != e.style(id).Reverse
 }

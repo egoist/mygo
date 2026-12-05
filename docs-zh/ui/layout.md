@@ -22,7 +22,7 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 
 ## 尺寸
 
-尺寸字段（`Width`、`Height`、`MinWidth`、`MaxWidth`、`MinHeight`、`MaxHeight`）接收 `s.Length`：
+尺寸属性（`s.Width`、`s.Height`、`s.MinWidth`、`s.MaxWidth`、`s.MinHeight`、`s.MaxHeight`）接收 `s.Length`：
 
 - 正数表示 DIP：`s.Width(240)`。
 - `s.Width(0)` 设置为 0 DIP，与 `s.Px(0)` 相同。
@@ -71,7 +71,7 @@ ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 
 ## 换行
 
-`s.Wrap(true)` 在子元素沿方向放不下时把它们换到更多行上，就像标签和小块那样。每行与其中最高的子元素一样高，子元素（`Grow`）在自己所在行的剩余空间中增长，`AlignContent` 在交叉方向上放置各行：`s.Start`（默认值）、`s.Center`、`s.End`、`s.Stretch`（各行分享剩余空间）或各种间隔方式。[标记字段](token-field.md)的小块就是这样换行的。`WrapReverse: true` 让各行反向堆叠：行向上，列朝起始端。
+`s.Wrap(true)` 在子元素沿方向放不下时把它们换到更多行上，就像标签和小块那样。每行与其中最高的子元素一样高，子元素（`Grow`）在自己所在行的剩余空间中增长，`AlignContent` 在交叉方向上放置各行：`s.Start`（默认值）、`s.Center`、`s.End`、`s.Stretch`（各行分享剩余空间）或各种间隔方式。[标记字段](token-field.md)的小块就是这样换行的。`s.WrapReverse(true)` 让各行反向堆叠：行向上，列朝起始端。
 
 ```go
 var tags = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.GapX(6), s.GapY(4))

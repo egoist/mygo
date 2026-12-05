@@ -30,7 +30,7 @@ type Transition struct {
 }
 ```
 
-元素解析后的样式变化时，无论来自状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、动态的 `Style` 绑定还是主题切换，`Transition` 都会把变化的属性从元素当前显示的值动画到新的目标：
+元素解析后的样式变化时，无论来自状态（`s.Hover`、`s.Pressed`、`s.Focused`、`s.Disabled`、`s.Checked`）、会变化的属性还是主题切换，`Transition` 都会把变化的属性从元素当前显示的值动画到新的目标：
 
 - 没有设置任何属性标志时，`Transition` 为每个只影响绘制的属性添加动画：`Colors`（背景、边框和文本颜色）、`Opacity`、`Radius`（`Radius` 和 `Corners` 的每个角）、`Shadow`（`Shadow` 和 `Shadows`，逐个阴影过渡，缺少的阴影从透明来或变为透明）、`ClipInset` 和 `Pose`。
 - `ClipInset: true` 把 `s.ClipInset` 的变化做成揭开元素的擦除动画：在两个都用 DIP 或都用百分比的内缩之间，或者从无内缩开始、到无内缩结束。

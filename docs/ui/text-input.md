@@ -53,8 +53,8 @@ A `TextInput` stays on one line and scrolls horizontally to keep the caret
 in view.
 
 A `TextArea` wraps lines at its width and grows with its text from its
-`MinHeight` (80 DIPs by default). Give it a `Height` or `MaxHeight` in
-`Style` and it scrolls vertically with a scroll bar, keeping the caret in
+`MinHeight` (80 DIPs by default). Give it `s.Height` or `s.MaxHeight`
+and it scrolls vertically with a scroll bar, keeping the caret in
 view. Each keystroke shapes only the paragraph it changes, and a text
 area given a height lays out only the paragraphs in view and the
 caret's: the heights of the others are estimated until they show, so a

@@ -30,7 +30,7 @@ func Spoiler(text string) ui.Element {
 }
 ```
 
-如果调用者应当能用 `.Style(...)` 覆盖控件默认外观中的字段，用 `Element.BaseStyle` 设置默认外观。`BaseStyle` 位于 `Style` 之下，与内置控件的样式一样；在 `Style` 之前调用它。
+如果调用者应当能用 `.Style(...)` 覆盖控件默认外观中的属性，用 `Element.BaseStyle` 设置默认外观。`BaseStyle` 位于 `Style` 之下，与内置控件的样式一样；在 `Style` 之前调用它。
 
 ## 副作用和清理
 

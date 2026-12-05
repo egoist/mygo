@@ -10,7 +10,7 @@ import (
 // Arrow, which opens a menu of related actions.
 type SplitButtonParts struct {
 	// Group holds the two segments and draws the face and the border they
-	// share: Disabled on it disables both, Label names it, and a Style
+	// share: Disabled on it disables both, Label names it, and its style
 	// lays it out among its siblings as a button's does.
 	Group Element
 	// Button is the leading segment, which does the action: OnClick

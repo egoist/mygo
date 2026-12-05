@@ -235,8 +235,8 @@ type Colors struct {
 	InverseText Color
 }
 
-// Palette names the colors of the window's theme: a style that sets
-// Background: s.Palette.Surface shows the theme's Surface, light or dark,
+// Palette names the colors of the window's theme: an element given
+// s.Background(s.Palette.Surface) shows the theme's Surface, light or dark,
 // and follows it as it changes.
 var Palette = Colors{
 	Background: tok(1), Surface: tok(2), SurfaceHover: tok(3), SurfacePressed: tok(4),

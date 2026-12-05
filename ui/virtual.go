@@ -566,7 +566,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	e := v.e
 	id := e.alloc(kindBox)
 	// In the list before its style, which tells by its parent whether
-	// it comes in (Style.Enter).
+	// it comes in (s.Enter).
 	e.link(v.id, id, 0)
 	n := e.n(id)
 	n.base = v.rowStyle
@@ -610,7 +610,7 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 }
 
 // size returns the height row r takes at the view's width: part of it
-// as the row collapses (Style.Collapse).
+// as the row collapses (s.Collapse).
 func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 	h := v.full(r)
 	if f := v.e.collapsed(r.node); f < 1 {

@@ -188,8 +188,8 @@ It rewrites what is mechanical:
   attributes: `.Padding(16).Gap(8).Bold()` becomes
   `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`, importing
   package `style` as `s` (or by its name when `s` is taken in the file).
-  A zero stays a zero (`.Radius(0)` is `s.Radius(0)`), and a
-  transparent color is `s.Transparent`.
+  `.Radius(0)` is `s.Radius(0)`, and a transparent color
+  `s.Transparent`.
 - Names that moved follow: `ui.Hex`, `ui.RGBA`, the alignments and the
   other values of package `style`, whose colors keep their methods
   (`Alpha`, `Mix`, `Over`); the theme's colors (`t.Surface`,
@@ -213,8 +213,8 @@ It rewrites what is mechanical:
   a text input's `.Placeholder(…)` (see [Methods of one kind of element
   come first](#methods-of-one-kind-of-element-come-first)).
 - `ui.ScrollHorizontal(c)` and `ui.ScrollBoth(c)` become a
-  `ui.ScrollView()` with `Direction: s.Horizontal, Overflow: s.ScrollX`,
-  or `Overflow: s.ScrollBoth`.
+  `ui.ScrollView()` with `s.Direction(s.Horizontal), s.Overflow(s.ScrollX)`,
+  or `s.Overflow(s.ScrollBoth)`.
 - Names that 1.0 gave to other things take their new names
   (`ui.ElementEffect`, `ui.AccessCurrent`, `ui.AccessRole`,
   `ui.PageTransition` and `ui.PageFade`…, `ui.Matrix`, with
@@ -225,7 +225,7 @@ It rewrites what is mechanical:
 - `TabsBase` and `SegmentedBase` lose their count, and `Tab(i)` and
   `Segment(i)` their index.
 - `.Shrink(1)` goes, as elements shrink by default, and `.Shrink(0)`
-  becomes `NoShrink: true`.
+  becomes `s.NoShrink(true)`.
 - `plugins/updater/native`'s `Plugin` and `New` become
   `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes
@@ -307,9 +307,11 @@ finding has a file and a line:
 - **Unstable `For` keys.** A constant key, or the address of the item
   the function was given, makes every row the same or a new one each
   time.
-- **Nesting that panics.** A state inside a state (`s.Hover(s.Pressed(…))`),
-  `s.Enter` or `s.Exit` inside a state, and an attribute given a
-  function, signal or memo inside a state or `s.When`.
+- **Attributes that panic.** A state inside a state (`s.Hover(s.Pressed(…))`),
+  `s.Enter` or `s.Exit` inside a state, an attribute that changes (given
+  a function, signal or memo, `s.When`, `s.Dynamic`, `ui.LiveOpacity`,
+  `ui.LivePose`) inside a state or `s.When`, and a function, signal or
+  memo given with more values (`s.Padding(fn, 8)`).
 
 The checks follow which function runs where: a function literal passed
 to `OnClick` is a handler, to a `Text` property a binding, to `go` a
@@ -412,9 +414,9 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 | `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | [`ui/editor`](code-editor.md)'s `View`, which has line numbers and gutters |
 | `p.MeasureText(width, spans…)`, `c.MeasureText` | `ui.ShapeText(s, style, width)` (`p.ShapeText` in a `Draw`) and the layout's `Width` and `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
-| `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `Style.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
+| `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `s.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
 
-Some APIs left out of the first 1.0 builds are back with 1.0's shapes:
+These stay, in 1.0's shapes:
 `TruncateMiddle`, `TruncateStart` and `PreserveSpaces` are methods of
 `ui.Element`; `MaxLength` and `OnPaste` of text inputs and areas, with
 `Keyboard`, `ReturnKey` and `Autofill` on areas too; `PlaceholderColor`
@@ -475,7 +477,7 @@ the theme's colors, which follows the theme without a binding.
 | `c.AnimationFrame()`, `c.Invalidate()` | change a signal; an animated value (`ui.NewAnimated`, `ui.Spring`) or `ui.OnFrame` asks for frames while it moves; `p.RepaintNext()` in a `Draw` |
 | `c.ReadClipboard()` | `c.Clipboard().Text()` (`Data` for other formats; `WriteClipboard` stays) |
 | `c.OnShortcut(mods, key, fn)`, `c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`, which lasts as long as the component making it |
-| `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()`, `el.FocusWithin()` and `el.FocusVisible()` in a binding, which they run again as the focus moves, or `el.OnFocus(fn)`, on the `ui.Element` itself; `Style`'s `Focused` and `FocusVisible` to style it |
+| `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()`, `el.FocusWithin()` and `el.FocusVisible()` in a binding, which they run again as the focus moves, or `el.OnFocus(fn)`, on the `ui.Element` itself; the attributes `s.Focused` and `s.FocusVisible` to style it |
 | `c.Router()` | the `*ui.Router` you made, or the `*ui.Route` a page's function gets |
 | `c.MenuPresentation()`, `c.Valid()`, `c.TextSystem()` | gone (`SetMenuPresentation` stays) |
 
@@ -827,19 +829,19 @@ migrate-ui` moves them. These are not:
 
 | Pre-1.0 | 1.0 |
 |---|---|
-| `el.Basis(w)`, `el.BasisPercent(p)` | `Width` or `Height` with `Grow` |
-| `el.Shrink(0)` | `NoShrink: true` |
-| `el.ClipInset(…)`, `ClipInsetPercent(…)` | `ClipInset: s.Inset{…}` |
-| `el.ClipX()`, `el.ClipY()` | `Overflow` |
-| `el.InsetShadow(…)` | `Shadows` with an inset shadow |
-| `el.NoShadow()` | `Shadows: &s.Shadows{}` |
-| `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `Borders: s.Edges{…}` |
-| `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `Gradient: &ui.Stripes{Color, Width, Gap, Angle}` |
+| `el.Basis(w)`, `el.BasisPercent(p)` | `s.Width` or `s.Height` with `s.Grow` |
+| `el.Shrink(0)` | `s.NoShrink(true)` |
+| `el.ClipInset(…)`, `ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
+| `el.ClipX()`, `el.ClipY()` | `s.Overflow` |
+| `el.InsetShadow(…)` | `s.Shadow` with an inset shadow (`Inset: true`) |
+| `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
+| `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
+| `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `ui.BorderGradient` |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
 | `el.Masks(layers…)`, `MaskLinearGradient(…)`; `Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`, with `Mask.Image: &ui.LinearGradient{…}` (a pointer) |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
-| `el.Lines(min, max)` on a text area | a `TextArea` grows with its text; `MinHeight` and `MaxHeight` bound it |
-| `el.Selected(on)`, the accent look and `aria-selected` | `el.AccessSelected(v)` and a `Checked` style |
+| `el.Lines(min, max)` on a text area | a `TextArea` grows with its text; `s.MinHeight` and `s.MaxHeight` bound it |
+| `el.Selected(on)`, the accent look and `aria-selected` | `el.AccessSelected(v)` and an `s.Checked` style |
 | `el.FocusRingColor(c)` | the same, with a `style.Color` |
 
 ### Painting
@@ -1157,31 +1159,6 @@ func(f render.Frame) {
   `updater.New(opts)` show its native UI window, and the window drawn by
   a web page is gone.
 
-### From earlier builds of 1.0
-
-Only for apps written against a build of the 1.0 branch. `ui.Batch` is
-gone: an event handler's writes apply together as it returns, and
-`ui.Flush()` applies them where the code after needs them.
-`ui.NewResource` and `NewResourceFunc` are `ui.NewAsync` and
-`NewAsyncFunc`, read with `Get` inside `ui.Loading` and `ui.Errored`
-(which was `ui.ErrorBoundary`); `ui.IsPending` and `ui.Refresh` replace
-`Loading()` and `Refetch()` (see [Data](data.md)). `OnPointer` and
-`OnKey` add to what an element did with the pointer and the keys, rather
-than replace it: a slider, a `Draggable` or `mobile.Ink` given an
-`OnPointer` keeps working, the app's handler running first.
-
-The styles of states (`Hover`, `Pressed`, `Focused`, `Disabled`,
-`Checked`, `Invalid`) and `Enter` and `Exit` merge over a widget's
-property by property, where they replaced it: a `Link` given a `Hover`
-color keeps its underline, and an empty one (`s.Hover()`) takes the
-widget's away
-(see [Styling](styling.md#interactive-states)). `el.Focused()`,
-`FocusWithin()` and `FocusVisible()` are followed in bindings.
-`el.PassThrough()` is `PassThrough(true)`. `DialogBase` centers its panel
-again, as it did before 1.0, and its backdrop fades with a panel that
-has `Enter` or `Exit`. An `Image` placed with insets on both sides of an
-axis fills between them, as before 1.0, unless its style sizes it.
-
 ## Rich text
 
 Before 1.0, `ui.RichText(c, spans...)` took `ui.Span`s, each with its
@@ -1232,21 +1209,21 @@ ui.RichText(c, tokens...)
 ui.Spans(tokens)
 ```
 
-A `ui.Span` is now `Text`, a `Style`, and the inline objects of a layout
-an app shapes itself (`ObjectWidth`, `ObjectHeight`, `ObjectDescent`,
-for `ui.ShapeRichText`). Its other fields moved into its `Style`, or to
-the run that replaces it:
+A 1.0 `ui.Span` is `Text`, a `Style` of attributes, and the inline
+objects of a layout an app shapes itself (`ObjectWidth`, `ObjectHeight`,
+`ObjectDescent`, for `ui.ShapeRichText`). Its other fields became
+attributes in its `Style`, or moved to the run that replaces it:
 
 | Pre-1.0 `ui.Span` | 1.0 |
 |---|---|
-| `Font`, `Size`, `Weight`, `Italic`, `Color` | `Style.Font`, `FontSize`, `FontWeight`, `Italic`, `TextColor` |
-| `Underline`, `WavyUnderline`, `DottedUnderline`, `Strikethrough`, `DecorationColor`, `DecorationThickness`, `UnderlineOffset` | the `Style` fields of the same names |
-| `Background`, `Radius`, `LetterSpacing`, `BaselineShift` | the `Style` fields of the same names |
-| `Features` | `Style.FontFeatures` |
-| `Shadow`, `Stroke` | `Style.TextShadow`, `Style.TextStroke` |
-| `PaddingX`, `PaddingY`, `PaddingStart` | `Style.Padding`: left and right take room in the line, the larger of the two at the start; top and bottom only paint (`s.Pad(y, x)`) |
+| `Font`, `Size`, `Weight`, `Italic`, `Color` | `s.Font`, `s.FontSize`, `s.FontWeight`, `s.Italic`, `s.TextColor` |
+| `Underline`, `WavyUnderline`, `DottedUnderline`, `Strikethrough`, `DecorationColor`, `DecorationThickness`, `UnderlineOffset` | the attributes of the same names (`s.Underline`, …) |
+| `Background`, `Radius`, `LetterSpacing`, `BaselineShift` | the attributes of the same names (`s.Background`, …) |
+| `Features` | `s.FontFeatures` |
+| `Shadow`, `Stroke` | `ui.TextShadow`, `ui.TextStroke` |
+| `PaddingX`, `PaddingY`, `PaddingStart` | `s.Padding`: left and right take room in the line, the larger of the two at the start; top and bottom only paint (`s.Pad(y, x)`) |
 | `Lang` | `Lang` on the `RichText`, which its runs take |
-| `NoLetterSpacing` | none: a run's zero `LetterSpacing` is the text's |
+| `NoLetterSpacing` | `s.LetterSpacing(0)` |
 
 The methods for what a text held, and the objects drawn in it, went too:
 

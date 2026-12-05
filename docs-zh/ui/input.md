@@ -72,7 +72,7 @@ ui.Box().Style(s.Grow(1)).OnPointer(func(ev ui.PointerEvent) {
 `Focusable()` 让元素在单击时获得焦点，并把它放进 Tab / Shift+Tab 的顺序中。用键盘移动焦点时会绘制焦点环，并让外围的滚动容器滚动到刚好显示该元素。
 
 - `el.Focus()` 把键盘焦点移到 `el`。
-- `el.Focused()` 报告 `el` 当前是否具有焦点；`el.FocusWithin()` 报告 `el` 或其后代是否具有焦点，`el.FocusVisible()` 报告 `el` 的焦点是否来自键盘。在绑定、memo 或 effect 中读取时，它们会跟踪焦点：焦点到来或离开时它会重新运行。只为焦点设置样式时，使用 `Style` 的 `Focused` 和 `FocusVisible`。
+- `el.Focused()` 报告 `el` 当前是否具有焦点；`el.FocusWithin()` 报告 `el` 或其后代是否具有焦点，`el.FocusVisible()` 报告 `el` 的焦点是否来自键盘。在绑定、memo 或 effect 中读取时，它们会跟踪焦点：焦点到来或离开时它会重新运行。只为焦点设置样式时，使用属性 `s.Focused` 和 `s.FocusVisible`。
 - `el.OnFocus(func(in bool))` 在 `el` 获得或失去焦点时运行。
 - `el.Disabled(v)` 在 `v` 为 true 时让元素不再接收焦点和输入。
 - 元素具有焦点时按 Escape 会让它失去焦点（如果没有其他东西先处理 Escape，例如关闭浮层）。

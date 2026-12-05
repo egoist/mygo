@@ -1,9 +1,9 @@
 // Package ui is MyGo's native user interface: windows whose content MyGo
 // draws itself, from Go, with the system's text and the GPU.
 //
-// A view is a tree of elements made once. The values of a Style's fields
-// (lengths, alignments, colors, the theme's palette…) are in package
-// style, which apps import as s. State lives in signals, and
+// A view is a tree of elements made once. Its look and layout are style
+// attributes, with their values (lengths, alignments, colors, the
+// theme's palette…), in package style, which apps import as s. State lives in signals, and
 // what changes is bound to them: when a signal changes, only the
 // properties that read it change, and only what they affect is laid out
 // and painted again.

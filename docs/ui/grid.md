@@ -103,7 +103,7 @@ ui.Box().Style(s.Columns(s.Repeat(2, s.FitContent())), s.Align(s.Baseline), s.Ga
 
 ## The grid's own size
 
-A grid whose `Height` is not set is as high as its rows, which fit their
+A grid without `s.Height` is as high as its rows, which fit their
 content, and `Fr` rows as their content asks. Measured in a row or a
 column, a grid takes the width it is given when it has `Fr` columns, as a
 child of `s.Width(s.Fill)` does, and its columns' width when they all fit

@@ -2,7 +2,7 @@
 
 <!-- preview transitions 230 -->
 
-`ui.Animate` 为元素解析后样式的变化播放动画，无论变化来自响应式的 `Style` 绑定、交互状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、主题变化，还是布局移动。视图只声明各个元素应该在哪里；引擎在元素上保留动画轨道，并在绘制帧中推进它们，不会重新运行绑定或组件。
+`ui.Animate` 为元素解析后样式的变化播放动画，无论变化来自会变化的属性、状态（`s.Hover`、`s.Pressed`、`s.Focused`、`s.Disabled`、`s.Checked`）、主题变化，还是布局移动。视图只声明各个元素应该在哪里；引擎在元素上保留动画轨道，并在绘制帧中推进它们，不会重新运行绑定或组件。
 
 ```go
 var rowStyle = s.Of(

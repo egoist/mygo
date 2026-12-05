@@ -17,7 +17,7 @@ ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 ui.Icon(save).Style(s.Width(24), s.Height(24), s.TextColor(s.Palette.Danger))
 ```
 
-SVG 只需在视图之外解析一次。要用别的尺寸，在 `Style` 中设置 `Width` 和 `Height`；要用别的颜色，设置 `TextColor`。图标在父元素的交叉轴上居中，不会拉伸。
+SVG 只需在视图之外解析一次。要用别的尺寸，给它 `s.Width` 和 `s.Height`；要用别的颜色，给它 `s.TextColor`。图标在父元素的交叉轴上居中，不会拉伸。
 
 ## 按钮中
 

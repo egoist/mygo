@@ -36,9 +36,9 @@ type Transition struct {
 }
 ```
 
-When an element's resolved style changes — from a state (`Hover`,
-`Pressed`, `Focused`, `Disabled`, `Checked`), a dynamic `Style` binding,
-or a theme switch — `Transition` animates the changed properties from
+When an element's resolved style changes — from a state (`s.Hover`,
+`s.Pressed`, `s.Focused`, `s.Disabled`, `s.Checked`), an attribute that
+changes, or a theme switch — `Transition` animates the changed properties from
 what the element currently shows to the new target:
 
 - With none of the property flags set, `Transition` animates every

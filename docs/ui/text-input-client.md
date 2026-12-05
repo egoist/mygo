@@ -138,7 +138,7 @@ lays it out as the paragraphs of a rich text editor or of a book:
   side its paragraph starts at, and wraps it that much narrower, as CSS's
   `text-indent`; lines after a newline are not indented.
 - `NoBreakWords` lets a word wider than `Width` overflow it rather than
-  break; `Balance` and `Pretty` wrap as `Style`'s do.
+  break; `Balance` and `Pretty` wrap as `s.Balance` and `s.Pretty` do.
 
 ```go
 layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),

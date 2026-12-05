@@ -62,7 +62,7 @@ const (
 // first on top, each composited with those after it as its Composite
 // says, as CSS's mask-image with mask-composite does: each point shows as
 // much as the result's alpha there, and nothing shows outside the box (or
-// the Style's ClipInset). No layers takes the mask off. A list whose rows
+// its s.ClipInset). No layers takes the mask off. A list whose rows
 // fade out at its top and bottom edges:
 //
 //	black := s.RGB(0, 0, 0)

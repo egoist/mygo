@@ -44,19 +44,19 @@
 
 ## 样式改动的开销
 
-元素解析后的样式发生变化时（动态样式返回了新值、某个状态或分组状态开始或停止生效、主题改变了调色板颜色），引擎会逐字段比较新旧样式（`ui/style.go` 中的 `styleDiff`），只重做变化的字段所需的工作。从最便宜到最贵：
+元素解析后的样式发生变化时（动态样式返回了新值、某个状态或分组状态开始或停止生效、主题改变了调色板颜色），引擎会逐个属性比较新旧样式（`ui/style.go` 中的 `styleDiff`），只重做变化的属性所需的工作。从最便宜到最贵：
 
 | 开销 | 属性 | 重做的工作 |
 |---|---|---|
 | **重绘** | `s.Background`、`s.BorderColor`、`s.BorderStyle`、`s.Radius`、`ui.GradientFill`、`ui.BorderGradient`、`s.Shadow`、`s.ClipInset`、`s.Cursor`、`s.BackfaceHidden`、`s.Blur`、`s.ZIndex` | 元素重新绘制。不重新布局，子元素的操作从上一帧复制。在图层中（`Cache`、`Blur`、`Effect`）时，图层重新渲染。 |
 | **姿态** | `s.Pose`、`s.X`、`s.Y`、`s.Translate`、`s.TranslatePercent`、`s.TranslateZ`、`s.Scale`、`s.ScaleX`、`s.ScaleY`、`s.Rotate`、`s.RotateX`、`s.RotateY`、`s.Skew`、`s.Origin`、`s.Perspective`、`s.Opacity` | 元素及其内部的一切以新的姿态或不透明度重新绘制；不重新布局。在图层中时，只移动或淡化图层的位图。命中测试和 Web 视图跟随新的姿态。 |
-| **文本绘制** | `s.TextColor`、`s.Underline`、`s.Strikethrough`、`s.WavyUnderline`、`s.DottedUnderline`、`s.DecorationColor`、`s.DecorationThickness`、`s.UnderlineOffset`、`s.TextBackground`、`ui.TextStroke`、`ui.TextShadow`、`s.SelectionColor`、`s.CaretColor`、`s.PlaceholderColor`、`s.CaretWidth` | 元素和其内部继承该字段的文本重新绘制，保留已有的塑形。不重新布局。 |
+| **文本绘制** | `s.TextColor`、`s.Underline`、`s.Strikethrough`、`s.WavyUnderline`、`s.DottedUnderline`、`s.DecorationColor`、`s.DecorationThickness`、`s.UnderlineOffset`、`s.TextBackground`、`ui.TextStroke`、`ui.TextShadow`、`s.SelectionColor`、`s.CaretColor`、`s.PlaceholderColor`、`s.CaretWidth` | 元素和其内部继承该属性的文本重新绘制，保留已有的塑形。不重新布局。 |
 | **布局** | `s.Direction`、`s.Reverse`、`s.Width`、`s.Height`、`s.MinWidth`、`s.MinHeight`、`s.MaxWidth`、`s.MaxHeight`、`s.Padding`、`s.PaddingTop`、`s.PaddingRight`、`s.PaddingBottom`、`s.PaddingLeft`、`s.PaddingX`、`s.PaddingY`、`s.PaddingStart`、`s.PaddingEnd`、`s.Margin`、`s.MarginTop`、`s.MarginRight`、`s.MarginBottom`、`s.MarginLeft`、`s.MarginX`、`s.MarginY`、`s.MarginStart`、`s.MarginEnd`、`s.Gap`、`s.GapX`、`s.GapY`、`s.Wrap`、`s.WrapReverse`、`s.Grow`、`s.NoShrink`、`s.AspectRatio`、`s.Align`、`s.Justify`、`s.AlignSelf`、`s.AlignContent`、`s.Columns`、`s.Rows`、`s.JustifyItems`、`s.JustifySelf`、`s.ColumnStart`、`s.RowStart`、`s.ColumnSpan`、`s.RowSpan`、`s.Position`、`s.Top`、`s.Right`、`s.Bottom`、`s.Left`、`s.InsetStart`、`s.InsetEnd`、`s.Attach`、`s.Overflow`、`s.SnapAlign`、`s.SnapAlignX`、`s.SnapAlignY`、`s.BorderWidth`、`s.Collapse` | 元素重新布局，其祖先在尺寸变化的范围内也重新布局；移动了的内容重新绘制。文本保留塑形，只在宽度变化时重新断行。 |
-| **文本布局** | `s.Font`、`s.FontSize`、`s.FontWeight`、`s.Italic`、`s.LineHeight`、`s.LetterSpacing`、`s.TextAlign`、`s.MaxLines`、`s.NoWrap`、`s.FixedLineHeight`、`s.FontFeatures`、`s.TabSize`、`s.Balance`、`s.Pretty`、`s.Ellipsis`、`s.BaselineShift` | 内部继承该字段的文本重新塑形，然后按“布局”一行重新布局。设在容器上时，会让其内部的每段文本重新塑形。 |
+| **文本布局** | `s.Font`、`s.FontSize`、`s.FontWeight`、`s.Italic`、`s.LineHeight`、`s.LetterSpacing`、`s.TextAlign`、`s.MaxLines`、`s.NoWrap`、`s.FixedLineHeight`、`s.FontFeatures`、`s.TabSize`、`s.Balance`、`s.Pretty`、`s.Ellipsis`、`s.BaselineShift` | 内部继承该属性的文本重新塑形，然后按“布局”一行重新布局。设在容器上时，会让其内部的每段文本重新塑形。 |
 | **可见性** | `s.Invisible` | 元素及其内部的一切重新绘制（或停止绘制），辅助技术重新读取窗口。不重新布局：不可见的元素保留它的空间。 |
-| **解析** | `s.Hover`、`s.Pressed`、`s.Focused`、`s.FocusVisible`、`s.Disabled`、`s.Checked`、`s.Invalid`、`s.FocusWithin`、`s.GroupHover`、`s.GroupPressed`、`s.GroupFocusWithin`、`ui.Animate`、`s.Enter`、`s.Exit` | 它们本身不产生开销。某个状态生效时，它的样式所设的字段按上面各行计算开销，状态变化不运行绑定。`ui.Animate` 在两个样式之间为变化的属性做动画。 |
+| **解析** | `s.Hover`、`s.Pressed`、`s.Focused`、`s.FocusVisible`、`s.Disabled`、`s.Checked`、`s.Invalid`、`s.FocusWithin`、`s.GroupHover`、`s.GroupPressed`、`s.GroupFocusWithin`、`ui.Animate`、`s.Enter`、`s.Exit` | 它们本身不产生开销。某个状态生效时，它的样式所设的属性按上面各行计算开销，状态变化不运行绑定。`ui.Animate` 在两个样式之间为变化的属性做动画。 |
 
-`ui/stylecost_test.go` 中的 `TestStyleCostTable` 会对照引擎检查这张表，让它在新增字段时保持准确。
+`ui/stylecost_test.go` 中的 `TestStyleCostTable` 会对照引擎检查这张表，让它在新增属性时保持准确。
 
 更便宜的是在**绘制时**给出的姿态或不透明度，与样式分开：`ui.LivePose` 和 `ui.LiveOpacity` 配合动画值（`ui.NewAnimated`、`ui.AnimatedPose`）直接写入元素绘制的内容，不产生样式、不做比较、不运行绑定。在 Apple M5 上测量 1,000 个每帧都在移动的盒子（`ui/animated_bench_test.go`，`GOMAXPROCS=1`）：
 
@@ -82,7 +82,7 @@
   s.Of(…)`）：组合只解码一次、驻留一次，以一个 4 字节的 ID 比较。每次在函数中创建的组合要再次解码、哈希和比较。
 - **优先使用状态和分组状态，而不是样式函数。** `Hover`、`Pressed`、`FocusWithin`、`GroupHover` 等由引擎解析，不运行绑定，只影响带有它们的元素。
 - **用绘制时的值做动画。** 每帧都在变化的内容，使用配合动画值的 `ui.LivePose`/`ui.LiveOpacity`，或状态之间的 `ui.Transition`，而不是每帧返回新姿态的样式函数。
-- **改动能达到目的的最便宜字段。** 用 `Opacity` 淡出而不是收起 `Height`，用 `Pose` 移动而不是改 `Margin` 或 `Left`，用 `TextColor` 变色而不是切换 `FontWeight`。
+- **改动能达到目的的最便宜属性。** 用 `s.Opacity` 淡出而不是收起 `s.Height`，用 `s.Pose` 移动而不是改 `s.Margin` 或 `s.Left`，用 `s.TextColor` 变色而不是切换 `s.FontWeight`。
 
 ## 计数预算
 

@@ -2,7 +2,7 @@ package ui
 
 import "github.com/egoist/mygo/style"
 
-// The order siblings paint and take the pointer in (Style.ZIndex), and
+// The order siblings paint and take the pointer in (s.ZIndex), and
 // sticky elements (Position Sticky), which paint above their siblings in
 // the flow and move where the scroll containers around them hold them.
 //

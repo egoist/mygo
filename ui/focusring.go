@@ -72,7 +72,7 @@ func (el Element) FocusRingColor(c style.Color) Element {
 // shows it, the keyboard (or assistive technology) having moved it
 // there, as CSS's :focus-visible: a widget drawing its own focus ring
 // (FocusRing(false)) draws it then. The element paints again as it
-// changes, and it tracks it, as Focused does; Style's FocusVisible
+// changes, and it tracks it, as Focused does; s.FocusVisible
 // styles it.
 func (el Element) FocusVisible() bool {
 	id := el.node()

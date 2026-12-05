@@ -52,7 +52,7 @@ type Transition struct {
 	// the other follows the layout at once, as a panel springing open
 	// while the split view holding it is dragged taller.
 	Width, Height bool
-	// ClipInset animates Style.ClipInset, as a wipe revealing the
+	// ClipInset animates s.ClipInset, as a wipe revealing the
 	// element: between insets both in DIPs or both in percent, or to or
 	// from none.
 	ClipInset bool
@@ -101,7 +101,7 @@ type Transition struct {
 	ScaleContent bool
 }
 
-// TransitionValue is what Style.Transition takes: a *Transition. It is
+// TransitionValue is what Animate takes: a *Transition. It is
 // an interface so that apps whose styles have no transition do not link
 // the code that animates: it comes with the first *Transition an app
 // makes.
@@ -142,7 +142,7 @@ type motionEngine interface {
 	// fadeWith returns a style fading in and out as one with s comes and
 	// goes, if it does.
 	fadeWith(s *cstyle) (style.Attr, bool)
-	// blur paints id at (x, y) blurred, as its Style.Blur says, and
+	// blur paints id at (x, y) blurred, as its s.Blur says, and
 	// reports whether it did.
 	blur(p *Painter, id nodeID, x, y float32) bool
 	// revive brings back id, leaving: a row whose key came back.
@@ -202,8 +202,8 @@ const (
 	propShadows
 	propClip
 	propPose
-	// propBlur is Style.Blur, propCollapse how much of its room an
-	// element takes as it collapses (Style.Collapse).
+	// propBlur is s.Blur, propCollapse how much of its room an
+	// element takes as it collapses (s.Collapse).
 	propBlur
 	propCollapse
 	propPosition
@@ -1279,7 +1279,7 @@ func (e *engine) startExit(id nodeID) bool {
 	if p := e.flowParent(id); p != 0 {
 		if x := e.ext[p]; x != nil && x.childExit != nil {
 			// Where its parent sends the children leaving now, if
-			// anywhere: a zero Style leaves them to their own.
+			// anywhere: an empty style leaves them to their own.
 			if to := x.childExit(); to.set != ([sa.MaskWords]uint64{}) {
 				exit = to
 			}

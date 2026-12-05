@@ -24,7 +24,7 @@ ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 
 ## 尺寸和布局
 
-列表会增长以填满父元素留下的空间（默认 `s.Grow(1)`），并垂直滚动。给它一个限制高度的父元素（或在 `Style` 中设置 `Height`），不要放在 `ScrollView` 中，那里它会展开到所有行，最多 4,096 行。
+列表会增长以填满父元素留下的空间（默认 `s.Grow(1)`），并垂直滚动。给它一个限制高度的父元素（或给它 `s.Height`），不要放在 `ScrollView` 中，那里它会展开到所有行，最多 4,096 行。
 
 - `RowHeight(h)` 让每行的高度固定为 `h` DIP，跳过测量，是数百万行列表最省的选择。
 - `EstimatedRowHeight(h)` 在测量到一些行之前，提示未测量的可变高度行的高度。

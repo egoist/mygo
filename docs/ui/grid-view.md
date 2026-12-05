@@ -27,7 +27,7 @@ receiving the item and a `ui.ListRow` (`r.Index()`, `r.Selected()`,
 - `CellSize(minWidth, height)` sets the minimum cell width and fixed row
   height in DIPs (both default to `120`). Columns refit as the grid resizes,
   keeping the first visible item in view.
-- `Style` sets `Gap` between cells, `Padding`, `Grow`, or a fixed `Height`.
+- `Style` sets `s.Gap` between cells, `s.Padding`, `s.Grow`, or a fixed `s.Height`.
   Give a grid view a bounded parent (not a `ScrollView`, where it expands to
   its rows up to 4,096).
 - `ScrollTo(i, align)` scrolls to show item `i` at `s.Start`, `s.Center`,

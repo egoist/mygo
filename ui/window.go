@@ -30,14 +30,14 @@ type Content struct {
 func View(view func()) *Content { return &Content{view: view} }
 
 // RegisterFont adds a TrueType or OpenType font, or collection, that text
-// can use as Style.Font family. An empty family keeps the font's own name.
+// can use as s.Font family. An empty family keeps the font's own name.
 func RegisterFont(data []byte, family string) error {
 	return text.RegisterAppFont(data, family)
 }
 
 // A FontFamily is a font family text can use, as FontFamilies lists it.
 type FontFamily struct {
-	// Name is the family as Style.Font and Theme.Font take it.
+	// Name is the family as s.Font and Theme.Font take it.
 	Name string
 	// Monospaced is whether its regular font gives every character the
 	// same advance, as a terminal's or a code editor's font setting

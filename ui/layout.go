@@ -1502,7 +1502,7 @@ func (e *engine) sizing(c nodeID, cs *cstyle, row bool) (float32, bool) {
 }
 
 // collapsed returns the part of its room along its parent's direction
-// that c takes, from 0 to 1, as it collapses (Style.Collapse).
+// that c takes, from 0 to 1, as it collapses (s.Collapse).
 func (e *engine) collapsed(c nodeID) float32 {
 	if e.n(c).flags&flagMoving != 0 {
 		return e.ext[c].motion.collapse
@@ -1529,8 +1529,8 @@ func (e *engine) collapseBox(id nodeID, row bool, main float32) {
 
 // visiblePart returns the part of id's box that shows, box where the layout
 // put it, and whether it is not all of it: none of it with its back
-// turned to the viewer (Style.BackfaceHidden), or as it collapses
-// (Style.Collapse) the part that takes room, none of it at rest. Paint and
+// turned to the viewer (s.BackfaceHidden), or as it collapses
+// (s.Collapse) the part that takes room, none of it at rest. Paint and
 // hit testing share it.
 func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 	st := e.paintStyle(id)

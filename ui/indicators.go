@@ -457,8 +457,8 @@ func hslColor(h, s, l float64) style.Color {
 
 // Spinner returns an indicator of work of unknown length, as AppKit's
 // spinning progress indicator: spokes turning, as high as 1.25 times the
-// font size, in the theme's muted text color, or the TextColor a Style
-// gives it. It paints a twelfth of a turn on every twelfth of 0.9 s,
+// font size, in the theme's muted text color, or the s.TextColor it is
+// given. It paints a twelfth of a turn on every twelfth of 0.9 s,
 // while it shows, without running a binding or laying anything out. It
 // goes on turning while the desktop asks for less motion, as the system's
 // spinners do: it shows that something is going on. Assistive technology

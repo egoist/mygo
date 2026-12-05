@@ -3996,7 +3996,7 @@ closed window is retained.
   the work of input to the panel. After a frame of the view, the panel
   follows it in the next: the tree (a `List` of the tags of the elements
   shown) and the element chosen (`describe`) are read anew and set only
-  when they changed. The values of `Style`'s fields are written as Go and
+  when they changed. The values of style properties are written as Go and
   read back from what is typed in one file, `inspector_values.go`
   (`stylePkg`, `valuePkg`), with a small parser of its own, not go/parser.
   Signals read outside any binding (`reactive.UntrackedRead`) are noted

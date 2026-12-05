@@ -18,7 +18,7 @@ import (
 
 // View shows the terminal in a window of native UI, and takes its keyboard
 // input once it has the focus, which a click gives it. Size it like any
-// element, with its Style (Width: style.Fill, or Grow); its size sets the
+// element, with its Style (s.Width(s.Fill), or s.Grow); its size sets the
 // terminal's, in cells of the font. A terminal shows in one view at a
 // time.
 //

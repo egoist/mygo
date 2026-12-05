@@ -9,7 +9,7 @@ var textAreaStyle = &lazyStyle{make: func() style.Attr { return style.Of(inputSt
 // TextArea returns a field editing value over many lines, which wraps
 // them at its width. It grows with its text, from its MinHeight; give it a
 // Height or a MaxHeight and it scrolls its text instead, keeping the caret
-// in view. Style.NoWrap keeps each line whole instead, as a list of URLs
+// in view. s.NoWrap keeps each line whole instead, as a list of URLs
 // or a log wants: the text scrolls sideways too, by a touchpad, Shift and
 // the wheel, or the caret, with a scroll bar along the bottom.
 //

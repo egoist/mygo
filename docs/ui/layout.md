@@ -34,8 +34,8 @@ row from its end and a column from its bottom, as CSS's `row-reverse` and
 
 ## Sizes
 
-Size fields (`Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`,
-`MaxHeight`) take a `s.Length`:
+The size attributes (`s.Width`, `s.Height`, `s.MinWidth`, `s.MaxWidth`,
+`s.MinHeight`, `s.MaxHeight`) take a `s.Length`:
 
 - A positive number is DIPs: `s.Width(240)`.
 - `s.Width(0)` sets 0 DIPs, as `s.Px(0)` does.
@@ -116,7 +116,7 @@ highest child, children grow (`Grow`) into the room left on their own
 line, and `AlignContent` places the lines across the direction: `s.Start`
 (the default), `s.Center`, `s.End`, `s.Stretch` (the lines share the room
 left) or the spaces. A [token field](token-field.md)'s chips wrap so.
-`WrapReverse: true` stacks the lines the other way: up in a row, toward
+`s.WrapReverse(true)` stacks the lines the other way: up in a row, toward
 the start in a column.
 
 ```go

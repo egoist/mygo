@@ -3,8 +3,8 @@
 <!-- preview transitions 230 -->
 
 `ui.Animate` animates changes to an element's resolved style —
-whether driven by a reactive `Style` binding, an interaction state
-(`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`), a theme change,
+whether driven by an attribute that changes, a state (`s.Hover`,
+`s.Pressed`, `s.Focused`, `s.Disabled`, `s.Checked`), a theme change,
 or layout movement. Your view declares where things belong; the engine
 retains animation tracks on the element and steps them on paint frames
 without re-running bindings or components.

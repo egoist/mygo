@@ -69,21 +69,21 @@ and mounting and disposing rows costs ~110 ns and 5 allocations per row.
 When an element's resolved style changes (a dynamic style returns a new
 value, a state or a group's state starts or stops applying, the theme
 changes a palette color), the engine compares the old and new styles
-field by field (`styleDiff` in `ui/style.go`) and redoes only what the
-changed fields need. From cheapest to most expensive:
+property by property (`styleDiff` in `ui/style.go`) and redoes only
+what the changed properties need. From cheapest to most expensive:
 
 | Cost | Attributes | What runs again |
 |---|---|---|
 | **Repaint** | `s.Background`, `s.BorderColor`, `s.BorderStyle`, `s.Radius`, `ui.GradientFill`, `ui.BorderGradient`, `s.Shadow`, `s.ClipInset`, `s.Cursor`, `s.BackfaceHidden`, `s.Blur`, `s.ZIndex` | The element paints again. Nothing lays out, and its children's ops are copied from the last frame. In a layer (`Cache`, `Blur`, `Effect`), the layer renders again. |
 | **Pose** | `s.Pose`, `s.X`, `s.Y`, `s.Translate`, `s.TranslatePercent`, `s.TranslateZ`, `s.Scale`, `s.ScaleX`, `s.ScaleY`, `s.Rotate`, `s.RotateX`, `s.RotateY`, `s.Skew`, `s.Origin`, `s.Perspective`, `s.Opacity` | The element and everything inside it paint again with the new pose or opacity; nothing lays out. In a layer, only the layer's bitmap moves or fades. Hit testing and web views follow the new pose. |
-| **Text paint** | `s.TextColor`, `s.Underline`, `s.Strikethrough`, `s.WavyUnderline`, `s.DottedUnderline`, `s.DecorationColor`, `s.DecorationThickness`, `s.UnderlineOffset`, `s.TextBackground`, `ui.TextStroke`, `ui.TextShadow`, `s.SelectionColor`, `s.CaretColor`, `s.PlaceholderColor`, `s.CaretWidth` | The element and the texts inside it that inherit the field paint again, keeping their shaping. Nothing lays out. |
+| **Text paint** | `s.TextColor`, `s.Underline`, `s.Strikethrough`, `s.WavyUnderline`, `s.DottedUnderline`, `s.DecorationColor`, `s.DecorationThickness`, `s.UnderlineOffset`, `s.TextBackground`, `ui.TextStroke`, `ui.TextShadow`, `s.SelectionColor`, `s.CaretColor`, `s.PlaceholderColor`, `s.CaretWidth` | The element and the texts inside it that inherit the property paint again, keeping their shaping. Nothing lays out. |
 | **Layout** | `s.Direction`, `s.Reverse`, `s.Width`, `s.Height`, `s.MinWidth`, `s.MinHeight`, `s.MaxWidth`, `s.MaxHeight`, `s.Padding`, `s.PaddingTop`, `s.PaddingRight`, `s.PaddingBottom`, `s.PaddingLeft`, `s.PaddingX`, `s.PaddingY`, `s.PaddingStart`, `s.PaddingEnd`, `s.Margin`, `s.MarginTop`, `s.MarginRight`, `s.MarginBottom`, `s.MarginLeft`, `s.MarginX`, `s.MarginY`, `s.MarginStart`, `s.MarginEnd`, `s.Gap`, `s.GapX`, `s.GapY`, `s.Wrap`, `s.WrapReverse`, `s.Grow`, `s.NoShrink`, `s.AspectRatio`, `s.Align`, `s.Justify`, `s.AlignSelf`, `s.AlignContent`, `s.Columns`, `s.Rows`, `s.JustifyItems`, `s.JustifySelf`, `s.ColumnStart`, `s.RowStart`, `s.ColumnSpan`, `s.RowSpan`, `s.Position`, `s.Top`, `s.Right`, `s.Bottom`, `s.Left`, `s.InsetStart`, `s.InsetEnd`, `s.Attach`, `s.Overflow`, `s.SnapAlign`, `s.SnapAlignX`, `s.SnapAlignY`, `s.BorderWidth`, `s.Collapse` | The element lays out again, and so do its ancestors as far as their sizes change; what moved paints again. Text keeps its shaping and only breaks lines again if its width changed. |
-| **Text layout** | `s.Font`, `s.FontSize`, `s.FontWeight`, `s.Italic`, `s.LineHeight`, `s.LetterSpacing`, `s.TextAlign`, `s.MaxLines`, `s.NoWrap`, `s.FixedLineHeight`, `s.FontFeatures`, `s.TabSize`, `s.Balance`, `s.Pretty`, `s.Ellipsis`, `s.BaselineShift` | The texts inside that inherit the field shape again, then lay out as for Layout. Set on a container, it reshapes every text inside it. |
+| **Text layout** | `s.Font`, `s.FontSize`, `s.FontWeight`, `s.Italic`, `s.LineHeight`, `s.LetterSpacing`, `s.TextAlign`, `s.MaxLines`, `s.NoWrap`, `s.FixedLineHeight`, `s.FontFeatures`, `s.TabSize`, `s.Balance`, `s.Pretty`, `s.Ellipsis`, `s.BaselineShift` | The texts inside that inherit the property shape again, then lay out as for Layout. Set on a container, it reshapes every text inside it. |
 | **Visibility** | `s.Invisible` | The element and what is inside it paint again (or stop painting), and assistive technology reads the window again. Nothing lays out: an invisible element keeps its room. |
-| **Resolved** | `s.Hover`, `s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`, `s.FocusWithin`, `s.GroupHover`, `s.GroupPressed`, `s.GroupFocusWithin`, `ui.Animate`, `s.Enter`, `s.Exit` | Nothing by themselves. While a state applies, the fields its style sets cost as listed above, and the change of state runs no binding. `ui.Animate` animates the changed properties between the two styles. |
+| **Resolved** | `s.Hover`, `s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`, `s.FocusWithin`, `s.GroupHover`, `s.GroupPressed`, `s.GroupFocusWithin`, `ui.Animate`, `s.Enter`, `s.Exit` | Nothing by themselves. While a state applies, the properties its style sets cost as listed above, and the change of state runs no binding. `ui.Animate` animates the changed properties between the two styles. |
 
 `TestStyleCostTable` in `ui/stylecost_test.go` checks this table against
-the engine, so it stays true as fields are added.
+the engine, so it stays true as properties are added.
 
 Cheaper still is a pose or opacity given **at paint time**, apart from
 the style: `ui.LivePose` and `ui.LiveOpacity` with an animated value
@@ -124,9 +124,10 @@ So, to keep changes cheap:
   use `ui.LivePose`/`ui.LiveOpacity` with animated values, or a
   `ui.Transition` between states, rather than a style function that
   returns a new pose each frame.
-- **Change the cheapest field that does the job.** Fade with `Opacity`
-  instead of collapsing `Height`, move with `Pose` instead of `Margin` or
-  `Left`, and recolor with `TextColor` instead of switching `FontWeight`.
+- **Change the cheapest property that does the job.** Fade with
+  `s.Opacity` rather than collapse `s.Height`, move with `s.Pose` rather
+  than `s.Margin` or `s.Left`, and recolor with `s.TextColor` rather than
+  switch `s.FontWeight`.
 
 ## Count budgets
 

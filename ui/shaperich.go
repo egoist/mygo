@@ -60,7 +60,7 @@ type TextShape struct {
 	// NoBreakWords breaks lines only between words: a word wider than
 	// Width overflows it instead of breaking.
 	NoBreakWords bool
-	// Balance and Pretty wrap lines as Style's do.
+	// Balance and Pretty wrap lines as s.Balance and s.Pretty do.
 	Balance, Pretty bool
 }
 

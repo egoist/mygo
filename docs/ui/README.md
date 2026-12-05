@@ -85,7 +85,8 @@ last as long as the window. Nothing runs again for every frame.
 - **Looks are style attributes** of package `style`, imported as `s`:
   `.Style(s.Width(s.Fill), s.Padding(16), s.Background(s.Palette.Surface))`.
   `s.Of` bundles them into a value shared between elements, later
-  attributes win, a zero sets a zero, and states (`s.Hover`, `s.Pressed`,
+  attributes win, each sets exactly its value (`0` and `false` too), and
+  states (`s.Hover`, `s.Pressed`,
   `s.Focused`, `s.Disabled`, `s.Checked`) are attributes too.
 - **Events are handlers.** `OnClick`, `OnKey`, `OnSubmit` and
   `ui.Shortcut` run between frames and change signals. Widgets that edit a

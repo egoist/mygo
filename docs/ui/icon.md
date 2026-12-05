@@ -21,8 +21,8 @@ ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 ui.Icon(save).Style(s.Width(24), s.Height(24), s.TextColor(s.Palette.Danger))
 ```
 
-Parse SVGs once, outside the view. Set `Width` and `Height` in `Style` for
-another size, and `TextColor` for another color. An icon centers itself
+Parse SVGs once, outside the view. Give it `s.Width` and `s.Height` for
+another size, and `s.TextColor` for another color. An icon centers itself
 across its parent and does not stretch.
 
 ## In buttons

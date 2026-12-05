@@ -29,10 +29,11 @@ ui.Column().Style(card).Children(func() {
 - **Later attributes win.** `s.Of(card, s.Radius(4))` is a card with
   square-ish corners, and a bundle inside a list is its attributes in
   its place: `.Style(s.Width(10), card, s.Width(20))` is 20 wide.
-- **Zero means zero.** An attribute sets its property, to zero too:
+- **An attribute sets exactly its value**, `0` and `false` included:
   `s.Padding(0)` takes away a button's padding, `s.Italic(false)` keeps
   a text upright inside italics, and `s.Width(0)` is zero wide. A
-  property no attribute sets is the widget's, or the layout's.
+  property no attribute sets keeps the widget's default, or the
+  layout's.
 - **Untyped constants convert.** `s.Width(240)`, `s.Width(s.Fill)`,
   `s.Width(s.Percent(50))` and `s.Width(s.Auto)` are all lengths; a
   number variable of type `float32`, `float64` or `int` converts too.
@@ -347,8 +348,8 @@ Create colors with package `style`:
 - `s.RGB(r, g, b)` and `s.RGBA(r, g, b, alpha)`.
 - `s.Hex("#2563eb")` (accepts `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`;
   panics on invalid input) and `s.ParseHex(str)` (returns an error).
-- `s.Transparent` (an explicitly set transparent color, distinct from the
-  zero `s.Color{}`).
+- `s.Transparent`, the color of nothing. The zero `s.Color{}` is no
+  color: an attribute given it sets nothing.
 - `c.Alpha(a)` scales alpha while preserving theme tokens.
 - `c.Mix(other, t)` mixes two colors in sRGB, and `c.MixOklab(other, t)`
   in Oklab, as CSS's `color-mix(in oklab)`: brighter between saturated

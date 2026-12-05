@@ -15,7 +15,7 @@ type GradientStop struct {
 }
 
 // Gradient is what fills an element in place of its Background
-// (Style.Gradient), paints its border (Style.BorderGradient) or masks it
+// (GradientFill), paints its border (BorderGradient) or masks it
 // (Mask): a *LinearGradient, *RadialGradient or *ConicGradient, or
 // *Stripes for an element's fill. A style holds it by pointer, compared
 // as the styles of states are: make gradients once, as package variables.
@@ -114,7 +114,7 @@ type RadialGradient struct {
 }
 
 // Stripes are stripes of Color over an element's Background
-// (Style.Gradient), Width DIPs wide with Gap DIPs between them, running
+// (GradientFill), Width DIPs wide with Gap DIPs between them, running
 // at Angle degrees clockwise from upwards: 0 draws vertical stripes, 90
 // horizontal ones, and 45 slanting ones like slashes, as to mark what is
 // unavailable.
