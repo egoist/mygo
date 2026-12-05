@@ -150,6 +150,10 @@ type Menu struct {
 	run  *menuRun
 	menu *platform.Menu // what the menu shows, when it opens
 	rt   *engine
+	// dropLead ignores separators while the menu has no item yet: a
+	// toolbar's own overflow rows may start with one to divide them from
+	// the controls that did not fit, which would otherwise open the menu.
+	dropLead bool
 	// text is the text input or selectable text the menu opened on, whose
 	// editing items EditItems adds.
 	text *state
@@ -261,7 +265,12 @@ func (m *Menu) EditItems() {
 func (m *Menu) Item(label string) *MenuItem { return m.add(label, platform.MenuItemNormal) }
 
 // Separator adds a line between groups of items.
-func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
+func (m *Menu) Separator() {
+	if m.dropLead && (m.run == nil || m.run.seq == 0) {
+		return
+	}
+	m.add("", platform.MenuItemSeparator)
+}
 
 // Submenu adds an item showing label that opens a submenu, which build
 // fills as ContextMenu's function fills the menu.

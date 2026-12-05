@@ -3123,7 +3123,18 @@ func TokenField(c *Context, tokens *[]string, suggestions []string) Element {
 //		if ui.Button(c, "Share").Clicked() {
 //			app.share()
 //		}
+//	}).Overflow(func(m *ui.Menu) {
+//		m.Separator()
+//		if m.Item("Reset layout").Chosen() {
+//			app.resetLayout()
+//		}
 //	}).Label("Format")
+//
+// Overflow adds rows that are always in that menu, after the controls
+// that did not fit. The menu's button shows when either has somewhere to
+// go. The function runs as the toolbar is built, to see whether it adds
+// a row, and again when the menu opens or an item is chosen: build items
+// there, and do the work in Chosen, as in any other menu.
 func Toolbar(c *Context, fn func()) Element {
 	_ctx := c.build()
 	if _ctx == nil {
@@ -7019,6 +7030,38 @@ func (_handle Element) Orientation(o Orientation) Element {
 	_ctx := _node.c
 	_ = _ctx
 	return wrapElement(_node.Orientation(o))
+}
+
+// Overflow adds rows to a toolbar's overflow menu, after the controls
+// that did not fit, and shows the menu's button while the function adds
+// one even when every control fits. A separator at the start divides the
+// rows from those controls, and is left out when every control fits, so
+// the menu does not open on a line. Choosing a row runs the function
+// again, where Chosen reports it, as in any menu; it does not click a
+// control. The function also runs while the toolbar is built, to see
+// whether it adds a row: keep it to items and Chosen.
+//
+//	ui.Toolbar(c, func() {
+//		if ui.Button(c, "Share").Clicked() {
+//			app.share()
+//		}
+//	}).Overflow(func(m *ui.Menu) {
+//		m.Separator()
+//		if m.Item("Reset layout").Chosen() {
+//			app.resetLayout()
+//		}
+//	})
+//
+// It panics on an element that is not a toolbar. With no function, or one
+// that adds no row, the toolbar is as it is without Overflow.
+func (_handle Element) Overflow(build func(m *Menu)) Element {
+	_node := _handle.node()
+	if _node == nil {
+		return Element{}
+	}
+	_ctx := _node.c
+	_ = _ctx
+	return wrapElement(_node.Overflow(build))
 }
 
 // OverlayShortcut reports whether the key with exactly the modifiers mods

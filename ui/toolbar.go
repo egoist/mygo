@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/internal/platform"
+
 // toolbarItem is a control a toolbar had no room for, which its overflow
 // menu shows.
 type toolbarItem struct {
@@ -27,7 +29,18 @@ type toolbarItem struct {
 //		if ui.Button(c, "Share").Clicked() {
 //			app.share()
 //		}
+//	}).Overflow(func(m *ui.Menu) {
+//		m.Separator()
+//		if m.Item("Reset layout").Chosen() {
+//			app.resetLayout()
+//		}
 //	}).Label("Format")
+//
+// Overflow adds rows that are always in that menu, after the controls
+// that did not fit. The menu's button shows when either has somewhere to
+// go. The function runs as the toolbar is built, to see whether it adds
+// a row, and again when the menu opens or an item is chosen: build items
+// there, and do the work in Chosen, as in any other menu.
 func coreToolbar(c *context, fn func()) *node {
 	t := c.theme
 	tb := coreRow(c).AlignItems(Center).Gap(t.Space(1)).Padding(t.Space(1)).MinWidth(0)
@@ -43,36 +56,106 @@ func coreToolbar(c *context, fn func()) *node {
 		more := coreButtonBase(c)
 		styleButton(c, more, false)
 		more.Label(c.texts().More()).Children(func() { chevrons(c) })
-		more.Menu(func(m *Menu) {
-			for i, it := range *items {
-				if it.startsGroup && i > 0 {
-					m.Separator()
-				}
-				mi := m.Item(it.label).Disabled(it.disabled)
-				if it.toggle {
-					mi.Checked(it.checked)
-				}
-				if !mi.Chosen() {
-					continue
-				}
-				// Choosing an item does what clicking it does.
-				rt := c.rt
-				if s := rt.states[it.id]; s != nil {
-					if it.menu {
-						// Below the overflow button, in the next pass,
-						// which builds the menu button again.
-						x, y := more.st.menuCorner()
-						rt.askMenuLater(s, x, y)
-					} else {
-						rt.clickLater = append(rt.clickLater, it.id)
-						rt.consumed = true
+		// The menu is built once the view returns, so Overflow, chained
+		// on the toolbar after this function, is in place: opening or
+		// choosing during the build would miss those rows.
+		c.onBuilt(func() {
+			more.Menu(func(m *Menu) {
+				list := *items
+				for i, it := range list {
+					if it.startsGroup && i > 0 {
+						m.Separator()
+					}
+					mi := m.Item(it.label).Disabled(it.disabled)
+					if it.toggle {
+						mi.Checked(it.checked)
+					}
+					if !mi.Chosen() {
+						continue
+					}
+					// Choosing an item does what clicking it does.
+					rt := c.rt
+					if s := rt.states[it.id]; s != nil {
+						if it.menu {
+							// Below the overflow button, in the next pass,
+							// which builds the menu button again.
+							x, y := more.st.menuCorner()
+							rt.askMenuLater(s, x, y)
+						} else {
+							rt.clickLater = append(rt.clickLater, it.id)
+							rt.consumed = true
+						}
 					}
 				}
-			}
+				if extra := c.rt.overflowMenus[tb.id]; tb.overflowRows && extra != nil {
+					// A leading separator divides the caller's rows from
+					// the controls that did not fit. With none of those,
+					// it would be the menu's first line.
+					m.dropLead = len(list) == 0
+					extra(m)
+				}
+			})
 		})
 	})
 	c.buttons = saved
 	return tb
+}
+
+// Overflow adds rows to a toolbar's overflow menu, after the controls
+// that did not fit, and shows the menu's button while the function adds
+// one even when every control fits. A separator at the start divides the
+// rows from those controls, and is left out when every control fits, so
+// the menu does not open on a line. Choosing a row runs the function
+// again, where Chosen reports it, as in any menu; it does not click a
+// control. The function also runs while the toolbar is built, to see
+// whether it adds a row: keep it to items and Chosen.
+//
+//	ui.Toolbar(c, func() {
+//		if ui.Button(c, "Share").Clicked() {
+//			app.share()
+//		}
+//	}).Overflow(func(m *ui.Menu) {
+//		m.Separator()
+//		if m.Item("Reset layout").Chosen() {
+//			app.resetLayout()
+//		}
+//	})
+//
+// It panics on an element that is not a toolbar. With no function, or one
+// that adds no row, the toolbar is as it is without Overflow.
+func (e *node) Overflow(build func(m *Menu)) *node {
+	if e.widget != "Toolbar" || e.c == nil {
+		panic("ui: Overflow is for a Toolbar")
+	}
+	rt := e.c.rt
+	if build == nil {
+		delete(rt.overflowMenus, e.id)
+		e.overflowRows = false
+		return e
+	}
+	if rt.overflowMenus == nil {
+		rt.overflowMenus = map[uint64]func(*Menu){}
+	}
+	rt.overflowMenus[e.id] = build
+	e.overflowRows = overflowHasRows(rt, build)
+	return e
+}
+
+// overflowHasRows reports whether build adds an item. A leading separator,
+// which only divides the rows from controls that did not fit, does not.
+func overflowHasRows(rt *engine, build func(*Menu)) bool {
+	if build == nil {
+		return false
+	}
+	run := &menuRun{collect: true}
+	pm := &platform.Menu{}
+	build(&Menu{run: run, menu: pm, rt: rt, dropLead: true})
+	for _, it := range pm.Items {
+		if it.Type != platform.MenuItemSeparator {
+			return true
+		}
+	}
+	return false
 }
 
 // chevrons draws », of a toolbar's overflow menu, or « right to left.
@@ -123,8 +206,11 @@ func (e *node) layoutToolbar(cw float32) {
 		}
 		total += width(ch)
 	}
+	// The caller's rows need the button even when every control fits, and
+	// the button then takes room the controls would have had.
+	extra := e.overflowRows
 	fits := len(items)
-	if total > cw+0.5 {
+	if extra || total > cw+0.5 {
 		room := cw - width(more) - e.gapX
 		used := float32(0)
 		for fits = 0; fits < len(items); fits++ {
@@ -163,7 +249,7 @@ func (e *node) layoutToolbar(cw float32) {
 		}
 	}
 	*e.overflow = list
-	if fits == len(items) {
+	if fits == len(items) && !extra {
 		collapse(more)
 	}
 }
