@@ -151,9 +151,12 @@ type TextInputElement struct {
 	ed *textEdit
 }
 
-// Placeholder shows s while the input is empty.
-func (t *TextInputElement) Placeholder(s string) *TextInputElement {
-	t.ed.setPlaceholder(s)
+// Placeholder shows v while the input is empty. Given a function, signal
+// or memo, it follows it, as a placeholder in the app's language:
+//
+//	ui.TextInput(name).Placeholder(func() string { return msgs().YourName() })
+func (t *TextInputElement) Placeholder[V StringValue](v V) *TextInputElement {
+	t.ed.bindPlaceholder(t.Element, v)
 	return t
 }
 
@@ -299,6 +302,15 @@ func (t *TextInputElement) AutoComplete(kind AutoComplete) *TextInputElement {
 	t.ed.complete = kind
 	t.ed.e.mark(t.ed.id, dirtyAccess)
 	return t
+}
+
+// bindPlaceholder shows v in el's empty input, following it.
+func (ed *textEdit) bindPlaceholder[V StringValue](el Element, v V) {
+	bindString(v, func(s string) {
+		if el.node() != 0 {
+			ed.setPlaceholder(s)
+		}
+	})
 }
 
 // setPlaceholder shows s in the empty input, and names it.

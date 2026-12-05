@@ -369,3 +369,26 @@ func TestAccessPropsWin(t *testing.T) {
 		t.Errorf("Zoom: %+v", z)
 	}
 }
+
+// A placeholder given a function, signal or memo follows it, and so does
+// the name it gives a field the app named not.
+func TestPlaceholderFollows(t *testing.T) {
+	ph := NewSignal("Your name")
+	tt := NewTester(func() {
+		Column().Children(func() {
+			TextInput(NewSignal("")).Placeholder(ph)
+			TextArea(NewSignal("")).Placeholder(func() string { return ph.Get() + "…" }).Label("Bio")
+		})
+	}, 400, 300)
+	if f := accessOf(t, tt, RoleTextField, "Your name"); f.Placeholder != "Your name" {
+		t.Errorf("input: %+v", f)
+	}
+	ph.Set("Ihr Name")
+	tt.Frame()
+	if f := accessOf(t, tt, RoleTextField, "Ihr Name"); f.Placeholder != "Ihr Name" {
+		t.Errorf("input, the placeholder changed: %+v", f)
+	}
+	if f := accessOf(t, tt, RoleTextField, "Bio"); f.Placeholder != "Ihr Name…" {
+		t.Errorf("text area: %+v", f)
+	}
+}
