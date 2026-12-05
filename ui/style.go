@@ -160,10 +160,10 @@ type cstyle struct {
 	Radius      float32
 	Corners     style.Corners
 	// Gradient fills the element in place of Background: a
-	// *LinearGradient, *RadialGradient or *ConicGradient, or *Stripes,
-	// which paint over Background. BorderGradient paints the border in
-	// place of BorderColor. A style holds them by pointer: make them
-	// once, as package variables, as the styles of states are.
+	// LinearGradient, RadialGradient or ConicGradient, or Stripes, which
+	// paint over Background. BorderGradient paints the border in place of
+	// BorderColor. Styles compare them as the one value given (sameValue):
+	// make them once, as package variables, as the styles of states are.
 	Gradient       Gradient
 	BorderGradient Gradient
 	// Shadow is cast under the element (or inside it, Inset), and Shadows
@@ -1107,7 +1107,7 @@ func styleDiff(a, b *cstyle) uint32 {
 	}
 	if a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||
 		a.Shadow != b.Shadow || a.Opacity != b.Opacity || a.Cursor != b.Cursor || a.Pose != b.Pose ||
-		a.Corners != b.Corners || a.Gradient != b.Gradient || a.BorderGradient != b.BorderGradient ||
+		a.Corners != b.Corners || !sameValue(a.Gradient, b.Gradient) || !sameValue(a.BorderGradient, b.BorderGradient) ||
 		a.Shadows != b.Shadows || a.ClipInset != b.ClipInset ||
 		a.BackfaceHidden != b.BackfaceHidden || a.Blur != b.Blur || a.BorderStyle != b.BorderStyle ||
 		a.ZIndex != b.ZIndex {

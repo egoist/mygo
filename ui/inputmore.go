@@ -99,6 +99,16 @@ func (e *engine) watch(fn func(ev *platform.SurfaceEvent)) {
 	e.watchers = append(e.watchers, fn)
 }
 
+// runAfterEvent runs what the watchers left to run once the event was
+// handled (afterEvent).
+func (e *engine) runAfterEvent() {
+	run := e.afterEvent
+	e.afterEvent = nil
+	for _, fn := range run {
+		e.handle(fn)
+	}
+}
+
 // PassThrough lets the pointer through the element to what is under it
 // while v is true: it takes no press, hover or cursor, while the elements
 // inside it take the pointer as they would. The keyboard still reaches
@@ -164,7 +174,9 @@ func (el Element) HitTest(fn func(x, y float32, r Rect) bool) Element {
 //	})
 //
 // A press made before the element showed, as the one opening it, is not
-// outside it.
+// outside it. fn runs once the press went to what is under the pointer:
+// the focus is already on what it pressed, and a popover it closed is
+// closing.
 func (el Element) OnPressOutside(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.inputOf(id).pressOut = fn
@@ -176,7 +188,7 @@ func (el Element) OnPressOutside(fn func()) Element {
 // OnPressInside runs fn as the pointer goes down on the element, inside
 // it, or in an overlay attached to it, as OnPressOutside tells one
 // outside it, without the element taking the pointer: what is pressed
-// takes it as it would.
+// takes it as it would, and has the focus as fn runs.
 func (el Element) OnPressInside(fn func()) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.inputOf(id).pressIn = fn
@@ -218,9 +230,9 @@ func (e *engine) watchPresses(id nodeID) {
 				run = append(run, x.pressOut)
 			}
 		}
-		for _, fn := range run {
-			e.handle(fn)
-		}
+		// They run once the press went to what is under the pointer,
+		// the focus moved to it, as before 1.0.
+		e.afterEvent = append(e.afterEvent, run...)
 	})
 }
 

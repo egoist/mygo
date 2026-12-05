@@ -1,6 +1,6 @@
 # 浮层
 
-浮层在窗口内容之上的层中渲染：位于变暗背板之上的 [`ui.Dialog`](dialog.md)、[`ui.AlertDialog`](alert-dialog.md)、锚定在元素旁的 [`ui.Popover`](popover.md)、[`ui.Select`](select.md) 和 [`ui.Combobox`](combobox.md) 的弹出层、在窗口中绘制的菜单（`PopoverMenu`、`PopoverMenuButton` 或 `c.SetMenuPresentation(ui.PopoverMenus)`）、[`Element.Tooltip`](tooltip.md)，以及 [`Context.Toast`](toast.md)。
+浮层在窗口内容之上的层中渲染：位于变暗背板之上的 [`ui.Dialog`](dialog.md)、[`ui.AlertDialog`](alert-dialog.md)、锚定在元素旁的 [`ui.Popover`](popover.md)、[`ui.PreviewCard`](preview-card.md)、[`ui.Select`](select.md) 和 [`ui.Combobox`](combobox.md) 的弹出层、在窗口中绘制的菜单（`PopoverMenu`、`PopoverMenuButton` 或 `c.SetMenuPresentation(ui.PopoverMenus)`）、[`Element.Tooltip`](tooltip.md)，以及 [`Context.Toast`](toast.md)。
 
 每个浮层都是自己的层根，因此打开或更新一个浮层只会布局和绘制这一层，其后方的视图复用它的场景。
 
@@ -129,6 +129,7 @@ ui.Show(app.unread, func() {
   open)` 在指针处打开菜单。
 - `ui.ComboboxBase(text)`：一个文本输入及其选项的弹出层，焦点留在输入框中（见[组合框](combobox.md#无外观)）。
 - `ui.TooltipBase(anchor, text, fn)`：由 `fn` 构建提示内容的工具提示。
+- `ui.PreviewCardBase(trigger, fn, options...)`：预览卡片的面板，由 `fn` 设置样式和填充（见[预览卡片](preview-card.md#无外观)）。
 - `ui.ToastViewportBase(viewport, toast)`：视口中 `c.AddToast` 的 toast，以及你自己的 toast（见 [toast](toast.md#自定义-toast)）。
 
 ```go

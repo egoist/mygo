@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/style"
 )
 
 // AccessRole is what an element is to assistive technology. Its methods
@@ -309,8 +308,8 @@ func (e *engine) accessTree() *platform.AccessTree {
 			t.Nodes = append(t.Nodes, an)
 			at = len(t.Nodes) - 1
 		}
-		if st := e.style(id); n.kind != kindGroup && st.Overflow != 0 && st.Overflow != style.Visible {
-			clip = clip.Intersect(e.innerBox(id))
+		if st := e.style(id); n.kind != kindGroup && st.clips() {
+			clip = clip.Intersect(st.clipTo(e.innerBox(id)))
 		}
 		if x != nil && x.accessIn != nil {
 			// The nodes it adds show inside it.
@@ -375,6 +374,12 @@ func setPositions(t *platform.AccessTree) {
 			ok = p.Role == platform.RoleList && p.States&platform.AccessSelectable != 0
 		case platform.RoleMenuItem, platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
 			ok = p.Role == platform.RoleMenu || p.Role == platform.RoleMenuBar
+			if p.Role == platform.RoleGroup && p.Parent >= 0 {
+				// A group of a menu's items (MenuParts.Group), which
+				// count on their own.
+				r := t.Nodes[p.Parent].Role
+				ok = r == platform.RoleMenu || r == platform.RoleMenuBar
+			}
 		case platform.RoleTab:
 			ok = p.Role == platform.RoleTabList
 		}

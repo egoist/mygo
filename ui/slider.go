@@ -54,7 +54,7 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	if step > 0 {
 		pageStep = max(step, math.Round(pageStep/step)*step)
 	}
-	set := func(v float64) { value.Set(snap(max(lo, min(v, hi)), lo, hi, step)) }
+	set := func(v float64) { setByUser(e, id, value, snap(max(lo, min(v, hi)), lo, hi, step)) }
 	el.OnPointer(func(ev PointerEvent) {
 		if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
 			// The primary button's alone, as the system's sliders.
@@ -287,7 +287,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		// Snapped, then held within the other knob, which a step may
 		// pass.
 		from, to := bounds(k)
-		vals[k].Set(max(from, min(snap(max(lo, min(v, hi)), lo, hi, step), to)))
+		setByUser(e, id, vals[k], max(from, min(snap(max(lo, min(v, hi)), lo, hi, step), to)))
 	}
 	// dragging is the knob the pointer drags: -1 for none, -2 while it
 	// pressed knobs that meet, until it moves from pressX to pick one.

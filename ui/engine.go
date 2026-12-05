@@ -192,8 +192,17 @@ type engine struct {
 	// nothing (Draggable).
 	pressTaken bool
 	// pressButton is the button pressing what is pressed, which its
-	// moves tell (PointerEvent.Button).
+	// moves tell (PointerEvent.Button), and pressMods the modifier keys
+	// held as it went down, which its click is made with.
 	pressButton int
+	pressMods   Modifiers
+	// clickMods are the modifier keys of the click whose handlers run,
+	// while clicking: what Modifiers returns then.
+	clickMods Modifiers
+	clicking  bool
+	// readsDisabled: a Painter read Disabled, which an element's Disabled
+	// paints again in what is inside it.
+	readsDisabled bool
 	// countAt is what the last press pressed, noCount for none (a scroll
 	// bar's) and 0 before the first, countBase the system's count of
 	// clicks before its first, and pressClicks the count of the last
@@ -231,8 +240,10 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
-	// keyUps are the OnKeyUp handlers, by element.
+	// keyUps are the OnKeyUp handlers, by element, and onChange the
+	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
+	onChange  map[nodeID]func()
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
@@ -252,8 +263,11 @@ type engine struct {
 	layers  []*layer
 	restack bool
 	timers  []*timer
-	// tips shows tooltips, once an element has one (tooltip.go).
-	tips tipper
+	// tips shows tooltips, once an element has one (tooltip.go), and
+	// cards opens preview cards, once an element has one
+	// (previewcard.go): both hear the hover move.
+	tips  tipper
+	cards hoverer
 	// fmts are the regional formats of the controls showing dates and
 	// times, once one shows (formats.go), which localeChanged tells of a
 	// change of the language or the formats.
@@ -368,8 +382,9 @@ type engine struct {
 	// pacing the drawings asking for a rate, a *pacer (framerate.go),
 	// repaints those asking to paint again later, a *repaintTimers
 	// (animate.go), and inMotion those telling whether they move, a
-	// *transitionings (transitioning.go).
-	matches, inViews, truncs, pacing, repaints, inMotion any
+	// *transitionings (transitioning.go), and sizes those telling their
+	// size, a *sizeWatches (elsize.go).
+	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
 	// hitLift is the element flying with a Match that hit testing looks
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
@@ -465,8 +480,11 @@ type engine struct {
 	// ObserveInput, OnPressOutside), focusMoved hears the focus move
 	// (FocusGroup, FocusBind, OnFocusLeave), beforeLayout runs once as
 	// the next frame starts (AutoFocus), groupKeys and overlayKeys take
-	// keys the focus left (FocusGroup, OverlayShortcut).
+	// keys the focus left (FocusGroup, OverlayShortcut). afterEvent is
+	// what the watchers leave to run once the event was handled
+	// (OnPressOutside).
 	watchers     []func(ev *platform.SurfaceEvent)
+	afterEvent   []func()
 	focusMoved   []func(from, to nodeID)
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
@@ -1307,6 +1325,7 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 				n.flags &^= flagDisabled
 			}
 			e.setState(id, stateDisabled, on)
+			e.disabledRead(id)
 			// What it draws may read it, and what reads the frames, as a
 			// selection holding its text, looks again; a run's paragraph
 			// takes clicks on its words, or not.
@@ -1487,11 +1506,38 @@ func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 	return el
 }
 
+// OnShortcut runs fn for key pressed with exactly the modifiers mods
+// while the element, or one inside it, has the focus, unless one inside
+// it takes the key first: a shortcut of a panel or an editor rather than
+// the window's (Shortcut). It is an OnKey taking that key.
+//
+//	editor.OnShortcut(ui.Cmd, ui.KeyB, app.bold)
+func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
+	return el.OnKey(func(k KeyEvent) bool {
+		if k.Mods != mods || k.Key != key {
+			return false
+		}
+		fn()
+		return true
+	})
+}
+
 // OnFocus runs fn with true as the element takes the focus and false as
 // it loses it.
 func (el Element) OnFocus(fn func(bool)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).onFocus = fn
+	}
+	return el
+}
+
+// KeepFocus leaves the keyboard focus where it is while the element, or
+// what is inside it, is pressed: the popups and bars of a control that
+// keeps typing while the user picks in them, as a field's toolbar whose
+// buttons act on its text, or the completions of an editor.
+func (el Element) KeepFocus() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).keepFocusIn = true
 	}
 	return el
 }

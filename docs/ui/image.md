@@ -99,8 +99,16 @@ ui.Image(tex).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
 it inside keeping its aspect ratio, `ui.Cover` covers the box and crops
 the rest, `ui.FillBox` stretches it, `ui.ScaleDown` shows it at its own
 size unless that does not fit, and `ui.NaturalSize` at its own size,
-centered and cropped. To round an image's corners, put it in a clipping
-box:
+centered and cropped. `ObjectPosition(x, y)` places the picture where
+`Fit` leaves room around it or crops it, as CSS's `object-position`: 0 by
+the left or top edge, 1 by the right or bottom, 0.5 in the middle, as by
+default. An avatar keeps the face near the top of its photo in view:
+
+```go
+ui.Image(photo).Fit(ui.Cover).ObjectPosition(0.5, 0.15).Style(s.Width(40), s.Height(40))
+```
+
+To round an image's corners, put it in a clipping box:
 
 ```go
 ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Children(func() {

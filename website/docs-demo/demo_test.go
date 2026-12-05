@@ -184,6 +184,14 @@ func TestDemosWork(t *testing.T) {
 		t.Errorf("dialog: %q", tt.Texts())
 	}
 
+	// The card shows as the page opens; its button takes clicks.
+	tt = demoTester("preview-card")
+	tt.Frame()
+	tt.Click("Follow")
+	if !tt.HasText("Ada Lovelace") || !tt.HasText("Following @ada") {
+		t.Errorf("preview-card: %q", tt.Texts())
+	}
+
 	tt = demoTester("list")
 	tt.Click("Delete 1")
 	if !tt.HasText("27 files, 0 chosen: Shift-click or Cmd-click to choose several") {

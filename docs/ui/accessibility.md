@@ -113,6 +113,9 @@ Elements report their interactive states automatically:
   without showing it as `Checked`; on an option it replaces `Checked`. A
   table or a grid whose rows or cells say it chooses them, as ARIA's grid
   holds its cells' `aria-selected`.
+- `AccessMixed(v)` says a check box or a toggle drawn its own way is
+  partly on, as ARIA's `aria-checked="mixed"`: a box of a group whose
+  boxes differ. `CheckboxStateBase` says it of `CheckMixed`.
 - `PositionInSet(pos, size)` gives an element's place among all of its
   set, for a list that makes only the items in view ("12 of 50"). The
   options of a list box, the items of a menu and the tabs of a tab list
