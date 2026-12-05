@@ -24,7 +24,8 @@ func run(t *testing.T, name string, scene func(*recorder) func()) ui.Stats {
 	var step ui.Stats
 	for i := 0; i < 20 && !strings.Contains(out.String(), "done"); i++ {
 		before := tt.Stats()
-		tt.Advance(16 * time.Millisecond)
+		// One frame, 16 ms on: a step of the scene.
+		tt.Frame()
 		if i == 4 {
 			after := tt.Stats()
 			step = ui.Stats{Made: after.Made - before.Made, Measured: after.Measured - before.Measured,

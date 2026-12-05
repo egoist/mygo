@@ -858,11 +858,13 @@ func TestImagesKeepTheirAspectRatio(t *testing.T) {
 		return small, nil
 	}}
 	tt := ui.NewTester(func() { View("![wide](wide.png)\n\n![small](small.png)\n", o) }, 300, 600)
+	// Each shows its alt text until its picture loads, on another
+	// goroutine: wait for both pictures, the small one at its size.
 	wait.Until(t, "the images to load", func() bool {
 		tt.Frame()
-		_, wok := accessNamed(tt, ui.RoleImage, "wide")
-		_, sok := accessNamed(tt, ui.RoleImage, "small")
-		return wok && sok
+		w, wok := accessNamed(tt, ui.RoleImage, "wide")
+		s, sok := accessNamed(tt, ui.RoleImage, "small")
+		return wok && sok && w.Bounds.W > 100 && s.Bounds.W == 40
 	})
 	w, ok := accessNamed(tt, ui.RoleImage, "wide")
 	if !ok || w.Bounds.W > 300 || w.Bounds.W < 200 || math.Abs(float64(w.Bounds.H-w.Bounds.W/2)) > 0.5 {
