@@ -506,6 +506,51 @@ func TestRouterTransition(t *testing.T) {
 	}
 }
 
+func TestRouterTransitionStopsMidFlight(t *testing.T) {
+	for _, mode := range []string{"none", "disabled", "reduced motion", "reduced motion fade"} {
+		t.Run(mode, func(t *testing.T) {
+			r := NewRouter("/a")
+			instant := false
+			tt, now := clockTester(func(c *context) {
+				if instant {
+					c.DisableAnimations()
+				}
+				r.coreView(c, func(rt *Route) { coreText(c, rt.Path()) })
+			}, 400, 300)
+			target := "/a/b"
+			if mode == "reduced motion fade" {
+				target = "/b"
+			}
+			r.Push(target)
+			tt.Frame()
+			*now = now.Add(60 * time.Millisecond)
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("transition did not start")
+			}
+			switch mode {
+			case "none":
+				r.Transition = TransitionNone
+			case "disabled":
+				instant = true
+			default:
+				tt.SetPreferences(Preferences{ReduceMotion: true, TextScale: 1})
+			}
+			tt.Frame()
+			if mode == "reduced motion fade" {
+				if !tt.FramePending() {
+					t.Error("reduced motion stopped the non-motion fade")
+				}
+				return
+			}
+			pages := tt.rt.c.root.first.children()
+			if len(pages) != 1 || pages[0].x != 0 || pages[0].opacitySet && pages[0].opacity != 1 || tt.FramePending() {
+				t.Errorf("transition did not settle: %d pages, frame pending %v", len(pages), tt.FramePending())
+			}
+		})
+	}
+}
+
 // TestRouterRebuiltElementShowsOwnColors checks issue #206: an element that
 // comes back after a route change, in a place another element took (and so
 // with an element ID the other one showed), shows its own colors at once,

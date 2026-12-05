@@ -634,12 +634,16 @@ func (r *Router) build(c *context, box *node, v *routeView, parent *Route, fn fu
 	}
 	progress := float32(1)
 	if v.leaving != nil {
-		v.progress.advance(c.now)
-		if v.progress.moving || v.progress.pending {
-			progress = max(0, min(float32(v.progress.value), 1))
-			c.AnimationFrame()
-		} else {
+		if r.Transition == TransitionNone || c.rt.instant() || c.rt.preferences().ReduceMotion && v.dir != 0 {
 			v.leaving = nil
+		} else {
+			v.progress.advance(c.now)
+			if v.progress.moving || v.progress.pending {
+				progress = max(0, min(float32(v.progress.value), 1))
+				c.AnimationFrame()
+			} else {
+				v.leaving = nil
+			}
 		}
 	}
 	box.Children(func() {
