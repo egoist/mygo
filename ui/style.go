@@ -66,6 +66,12 @@ type cstyle struct {
 	// along the parent's direction, unless the app sets Grow too.
 	Grow     float32
 	NoShrink bool
+	// Basis is the size the element starts from along its parent's
+	// direction before it grows or shrinks, as CSS's flex-basis; Shrink is
+	// its share of what the children give up where the room is short, in
+	// proportion to that size: 1 unless set, 0 as NoShrink.
+	Basis  style.Length
+	Shrink float32
 	// yieldGrow says along which axes (1 across, 2 down) the widget's own
 	// Grow gives way to a size the app set.
 	yieldGrow uint8
@@ -1082,7 +1088,7 @@ func styleDiff(a, b *cstyle) uint32 {
 		a.Columns != b.Columns || a.Rows != b.Rows || a.JustifyItems != b.JustifyItems ||
 		a.JustifySelf != b.JustifySelf || a.ColumnStart != b.ColumnStart || a.RowStart != b.RowStart ||
 		a.ColumnSpan != b.ColumnSpan || a.RowSpan != b.RowSpan ||
-		a.NoShrink != b.NoShrink || a.Align != b.Align || a.Justify != b.Justify ||
+		a.NoShrink != b.NoShrink || a.Basis != b.Basis || a.Shrink != b.Shrink || a.Align != b.Align || a.Justify != b.Justify ||
 		a.AlignSelf != b.AlignSelf || a.Position != b.Position || a.Top != b.Top ||
 		a.Right != b.Right || a.Bottom != b.Bottom || a.Left != b.Left || a.Overflow != b.Overflow ||
 		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse ||

@@ -21,10 +21,11 @@ func TestWrappedLinesGrowAndClamp(t *testing.T) {
 		})
 	}, 300, 200)
 	want := map[string]Rect{
-		// The first line leaves 40, half to each: b stops at 90. The
-		// row centers a in the line's height.
-		"a": {0, 5, 100, 20},
-		"b": {100, 0, 90, 30},
+		// Growing from none, half the line to each: b stops at 90 and a
+		// takes the rest, as in CSS. The row centers a in the line's
+		// height.
+		"a": {0, 5, 110, 20},
+		"b": {110, 0, 90, 30},
 		// The second leaves 80, all to c.
 		"c": {0, 30, 160, 20},
 		"d": {160, 30, 40, 20},

@@ -12,7 +12,7 @@ import (
 func rowsView(s *ScrollState, volume *Signal[float64]) func() {
 	return func() {
 		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ScrollView().TrackScroll(s).Style(style.Padding(0)).Children(func() {
+			ScrollView().TrackScroll(s).Style(style.Padding(0), style.AlignSelf(style.Stretch)).Children(func() {
 				for i := range 1000 {
 					Text(fmt.Sprintf("Row %d", i)).Style(style.Height(28), style.NoShrink(true))
 				}

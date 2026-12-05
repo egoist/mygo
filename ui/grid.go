@@ -177,12 +177,12 @@ func (g *gridState) GridIntrinsic(k int, least bool) float32 {
 			if _, pct := e.style(c).Width.Percent(); pct {
 				// A percentage is of the cell the tracks make: until they
 				// are sized it is as wide as its content.
-				m.least, _ = e.measure(c, inf, inf)
+				m.least = e.measureWidth(c, inf)
 			} else {
-				m.least, _ = e.measure(c, 0, inf)
+				m.least = e.measureWidth(c, 0)
 			}
 		} else {
-			m.most, _ = e.measure(c, inf, inf)
+			m.most = e.measureWidth(c, inf)
 		}
 		m.has |= bit
 		g.mem[c] = m
@@ -205,7 +205,7 @@ func (g *gridState) GridWidth(k int, w float32, stretch bool) float32 {
 	if _, set := cs.Width.Resolve(w); stretch && !set {
 		return clampSize(room, cs.MinWidth, cs.MaxWidth, w) + mx
 	}
-	v, _ := e.measure(c, room, inf)
+	v := e.measureWidth(c, room)
 	return v + mx
 }
 

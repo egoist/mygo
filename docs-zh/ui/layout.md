@@ -38,13 +38,15 @@ var card = s.Of(
 )
 ```
 
-- `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，类似 CSS 的 `flex-grow`。
-- `s.NoShrink(true)` 防止元素在空间不足时缩到比自身尺寸更小（类似 `flex-shrink: 0`）。
-- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`s.MinWidth(0)` 让元素可以缩到没有；不换行的文本（`NoWrap`、`MaxLines`、`Ellipsis`）在空间变少时被截断。
+- `Grow`（`float32`）让元素沿父元素的方向分得一份剩余空间，从零开始，类似 CSS 的 `flex: 1`。
+- `Basis` 是元素沿父元素方向伸缩之前的起始尺寸，类似 CSS 的 `flex-basis`：`s.Basis(120)`，或父元素的 `s.Basis(s.Percent(50))`。
+- `Shrink`（`float32`，未设置时为 1）是空间不足时元素按自身尺寸比例让出的份额，类似 CSS 的 `flex-shrink`。`s.NoShrink(true)` 与 `s.Shrink(0)` 相同，防止元素缩到比自身尺寸更小。
+- 行的宽度容不下它的子元素时，子元素会收缩，但都不会窄于自己设定的 `Width` 或最宽的一个词，与 CSS 的 `min-width: auto` 相同：按钮的标签保持完整，文本在词与词之间换行，比可用空间还宽的词会溢出而不是被拆开。`MinWidth` 另行设定这个下限，`s.MinWidth(0)` 让元素可以缩到没有。不换行的文本（`NoWrap`）保持完整宽度；单行文本（`MaxLines(1)`）可以缩到没有，以省略号截断。
+- 列的高度容不下它的子元素时，子元素会收缩，但都不会矮于内容的高度，除非它会伸展、滚动、裁剪或设定了 `MinHeight`。
 
 边框和内边距包含在元素的 `Width` 和 `Height` 之内（`box-sizing: border-box`）。
 
-`AspectRatio` 让高度等于宽度除以它；只知道高度时，宽度等于高度乘以它，如同 CSS 的 `aspect-ratio`：
+`AspectRatio` 让高度等于宽度除以它，如同 CSS 的 `aspect-ratio`；父元素按内容确定元素宽度时（如列），宽度等于元素设定的 `Height` 乘以它：
 
 ```go
 ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))

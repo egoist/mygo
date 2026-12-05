@@ -49,19 +49,20 @@ type node struct {
 
 	// The box layout gave the node, relative to its parent's box.
 	x, y, w, h float32
-	// The last measure: within maxW×maxH it measured mw×mh. The node's
-	// size as last arranged is w×h.
-	maxW, maxH float32
-	mw, mh     float32
-	// mpass is the layout pass that measured it, 0 for none.
-	mpass uint32
-	// The measure before the last, at other bounds: a flex container
-	// measures a child at its own bounds, then at the size it gives it,
-	// and keeps measuring both from frame to frame.
-	maxW2, maxH2 float32
-	mw2, mh2     float32
-	mpass2       uint32
-	laid         bool
+	// The height of its content when it was hw wide was hh, in layout
+	// pass hpass (0 for none), and before that hh2 at hw2: a flex
+	// container measures a child at one width, then lays it out at
+	// another, and keeps measuring both from frame to frame
+	// (naturalHeight). The node's size as last arranged is w×h.
+	hw, hh   float32
+	hpass    uint32
+	hw2, hh2 float32
+	hpass2   uint32
+	// imax and imin are the max-content and min-content widths of its
+	// content in layout pass ipass, 0 for none (contentWidths).
+	imax, imin float32
+	ipass      uint32
+	laid       bool
 	// whole says that nothing of what it painted was left out for being
 	// out of view, so that it can be replayed translated.
 	whole bool

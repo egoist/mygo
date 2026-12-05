@@ -8,9 +8,9 @@ import "unsafe"
 // words; OffSet is its offset, Size the size of a resolved style.
 const (
 	MaskWords         = 3
-	OffSet    uintptr = 792
-	Size      uintptr = 816
-	NUnits            = 137
+	OffSet    uintptr = 800
+	Size      uintptr = 824
+	NUnits            = 139
 )
 
 // The units of a resolved style, by their names.
@@ -40,118 +40,120 @@ const (
 	UWrapReverse         = 22
 	UGrow                = 23
 	UNoShrink            = 24
-	UYieldGrow           = 25
-	UNatural             = 26
-	UAspectRatio         = 27
-	UAlign               = 28
-	UJustify             = 29
-	UAlignSelf           = 30
-	UAlignContent        = 31
-	UColumns             = 32
-	URows                = 33
-	UJustifyItems        = 34
-	UJustifySelf         = 35
-	UColumnStart         = 36
-	URowStart            = 37
-	UColumnSpan          = 38
-	URowSpan             = 39
-	UPosition            = 40
-	UTop                 = 41
-	URight               = 42
-	UBottom              = 43
-	ULeft                = 44
-	UStart               = 45
-	UEnd                 = 46
-	UAttach              = 47
-	UZIndex              = 48
-	UOverflow            = 49
-	USnapAlign           = 50
-	USnapAlignX          = 51
-	USnapAlignY          = 52
-	UInvisible           = 53
-	UBackground          = 54
-	UBorderWidth         = 55
-	UBordersTop          = 56
-	UBordersRight        = 57
-	UBordersBottom       = 58
-	UBordersLeft         = 59
-	UBordersFlags        = 60
-	UBorderStyle         = 61
-	UBorderColor         = 62
-	URadius              = 63
-	UCorners             = 64
-	UGradient            = 65
-	UBorderGradient      = 66
-	UShadow              = 67
-	UShadows             = 68
-	UClipInset           = 69
-	UOpacity             = 70
-	UPoseX               = 71
-	UPoseY               = 72
-	UPoseXPercent        = 73
-	UPoseYPercent        = 74
-	UPoseScale           = 75
-	UPoseRotate          = 76
-	UPoseOriginX         = 77
-	UPoseOriginY         = 78
-	UPoseScaleX          = 79
-	UPoseScaleY          = 80
-	UPoseSkewX           = 81
-	UPoseSkewY           = 82
-	UPoseRotateX         = 83
-	UPoseRotateY         = 84
-	UPoseZ               = 85
-	UPosePerspective     = 86
-	UTransforms          = 87
-	UBackfaceHidden      = 88
-	UCollapse            = 89
-	UCursor              = 90
-	UBlur                = 91
-	UFont                = 92
-	UFontSize            = 93
-	UFontWeight          = 94
-	UItalic              = 95
-	UTextAlign           = 96
-	UTextColor           = 97
-	ULineHeight          = 98
-	ULetterSpacing       = 99
-	UMaxLines            = 100
-	UNoWrap              = 101
-	UUnderline           = 102
-	UStrikethrough       = 103
-	UFixedLineHeight     = 104
-	UWavyUnderline       = 105
-	UDottedUnderline     = 106
-	UDecorationColor     = 107
-	UDecorationThickness = 108
-	UUnderlineOffset     = 109
-	UBaselineShift       = 110
-	UTextBackground      = 111
-	UTextStroke          = 112
-	UTextShadow          = 113
-	UFontFeatures        = 114
-	UTabSize             = 115
-	UBalance             = 116
-	UPretty              = 117
-	UEllipsis            = 118
-	USelectionColor      = 119
-	UCaretColor          = 120
-	UPlaceholderColor    = 121
-	UCaretWidth          = 122
-	UHover               = 123
-	UPressed             = 124
-	UFocused             = 125
-	UFocusVisible        = 126
-	UDisabled            = 127
-	UChecked             = 128
-	UInvalid             = 129
-	UFocusWithin         = 130
-	UGroupHover          = 131
-	UGroupPressed        = 132
-	UGroupFocusWithin    = 133
-	UTransition          = 134
-	UEnter               = 135
-	UExit                = 136
+	UBasis               = 25
+	UShrink              = 26
+	UYieldGrow           = 27
+	UNatural             = 28
+	UAspectRatio         = 29
+	UAlign               = 30
+	UJustify             = 31
+	UAlignSelf           = 32
+	UAlignContent        = 33
+	UColumns             = 34
+	URows                = 35
+	UJustifyItems        = 36
+	UJustifySelf         = 37
+	UColumnStart         = 38
+	URowStart            = 39
+	UColumnSpan          = 40
+	URowSpan             = 41
+	UPosition            = 42
+	UTop                 = 43
+	URight               = 44
+	UBottom              = 45
+	ULeft                = 46
+	UStart               = 47
+	UEnd                 = 48
+	UAttach              = 49
+	UZIndex              = 50
+	UOverflow            = 51
+	USnapAlign           = 52
+	USnapAlignX          = 53
+	USnapAlignY          = 54
+	UInvisible           = 55
+	UBackground          = 56
+	UBorderWidth         = 57
+	UBordersTop          = 58
+	UBordersRight        = 59
+	UBordersBottom       = 60
+	UBordersLeft         = 61
+	UBordersFlags        = 62
+	UBorderStyle         = 63
+	UBorderColor         = 64
+	URadius              = 65
+	UCorners             = 66
+	UGradient            = 67
+	UBorderGradient      = 68
+	UShadow              = 69
+	UShadows             = 70
+	UClipInset           = 71
+	UOpacity             = 72
+	UPoseX               = 73
+	UPoseY               = 74
+	UPoseXPercent        = 75
+	UPoseYPercent        = 76
+	UPoseScale           = 77
+	UPoseRotate          = 78
+	UPoseOriginX         = 79
+	UPoseOriginY         = 80
+	UPoseScaleX          = 81
+	UPoseScaleY          = 82
+	UPoseSkewX           = 83
+	UPoseSkewY           = 84
+	UPoseRotateX         = 85
+	UPoseRotateY         = 86
+	UPoseZ               = 87
+	UPosePerspective     = 88
+	UTransforms          = 89
+	UBackfaceHidden      = 90
+	UCollapse            = 91
+	UCursor              = 92
+	UBlur                = 93
+	UFont                = 94
+	UFontSize            = 95
+	UFontWeight          = 96
+	UItalic              = 97
+	UTextAlign           = 98
+	UTextColor           = 99
+	ULineHeight          = 100
+	ULetterSpacing       = 101
+	UMaxLines            = 102
+	UNoWrap              = 103
+	UUnderline           = 104
+	UStrikethrough       = 105
+	UFixedLineHeight     = 106
+	UWavyUnderline       = 107
+	UDottedUnderline     = 108
+	UDecorationColor     = 109
+	UDecorationThickness = 110
+	UUnderlineOffset     = 111
+	UBaselineShift       = 112
+	UTextBackground      = 113
+	UTextStroke          = 114
+	UTextShadow          = 115
+	UFontFeatures        = 116
+	UTabSize             = 117
+	UBalance             = 118
+	UPretty              = 119
+	UEllipsis            = 120
+	USelectionColor      = 121
+	UCaretColor          = 122
+	UPlaceholderColor    = 123
+	UCaretWidth          = 124
+	UHover               = 125
+	UPressed             = 126
+	UFocused             = 127
+	UFocusVisible        = 128
+	UDisabled            = 129
+	UChecked             = 130
+	UInvalid             = 131
+	UFocusWithin         = 132
+	UGroupHover          = 133
+	UGroupPressed        = 134
+	UGroupFocusWithin    = 135
+	UTransition          = 136
+	UEnter               = 137
+	UExit                = 138
 )
 
 // The offsets of the units.
@@ -181,118 +183,120 @@ const (
 	OffWrapReverse         uintptr = 81
 	OffGrow                uintptr = 84
 	OffNoShrink            uintptr = 88
-	OffYieldGrow           uintptr = 89
-	OffNatural             uintptr = 90
-	OffAspectRatio         uintptr = 92
-	OffAlign               uintptr = 96
-	OffJustify             uintptr = 97
-	OffAlignSelf           uintptr = 98
-	OffAlignContent        uintptr = 99
-	OffColumns             uintptr = 104
-	OffRows                uintptr = 112
-	OffJustifyItems        uintptr = 120
-	OffJustifySelf         uintptr = 121
-	OffColumnStart         uintptr = 122
-	OffRowStart            uintptr = 124
-	OffColumnSpan          uintptr = 126
-	OffRowSpan             uintptr = 128
-	OffPosition            uintptr = 130
-	OffTop                 uintptr = 132
-	OffRight               uintptr = 136
-	OffBottom              uintptr = 140
-	OffLeft                uintptr = 144
-	OffStart               uintptr = 148
-	OffEnd                 uintptr = 152
-	OffAttach              uintptr = 156
-	OffZIndex              uintptr = 158
-	OffOverflow            uintptr = 160
-	OffSnapAlign           uintptr = 161
-	OffSnapAlignX          uintptr = 162
-	OffSnapAlignY          uintptr = 163
-	OffInvisible           uintptr = 164
-	OffBackground          uintptr = 166
-	OffBorderWidth         uintptr = 180
-	OffBordersTop          uintptr = 184
-	OffBordersRight        uintptr = 188
-	OffBordersBottom       uintptr = 192
-	OffBordersLeft         uintptr = 196
-	OffBordersFlags        uintptr = 200
-	OffBorderStyle         uintptr = 204
-	OffBorderColor         uintptr = 206
-	OffRadius              uintptr = 220
-	OffCorners             uintptr = 224
-	OffGradient            uintptr = 248
-	OffBorderGradient      uintptr = 264
-	OffShadow              uintptr = 280
-	OffShadows             uintptr = 312
-	OffClipInset           uintptr = 320
-	OffOpacity             uintptr = 344
-	OffPoseX               uintptr = 352
-	OffPoseY               uintptr = 356
-	OffPoseXPercent        uintptr = 360
-	OffPoseYPercent        uintptr = 364
-	OffPoseScale           uintptr = 368
-	OffPoseRotate          uintptr = 372
-	OffPoseOriginX         uintptr = 376
-	OffPoseOriginY         uintptr = 384
-	OffPoseScaleX          uintptr = 392
-	OffPoseScaleY          uintptr = 396
-	OffPoseSkewX           uintptr = 400
-	OffPoseSkewY           uintptr = 404
-	OffPoseRotateX         uintptr = 408
-	OffPoseRotateY         uintptr = 412
-	OffPoseZ               uintptr = 416
-	OffPosePerspective     uintptr = 420
-	OffTransforms          uintptr = 424
-	OffBackfaceHidden      uintptr = 432
-	OffCollapse            uintptr = 433
-	OffCursor              uintptr = 434
-	OffBlur                uintptr = 436
-	OffFont                uintptr = 440
-	OffFontSize            uintptr = 456
-	OffFontWeight          uintptr = 464
-	OffItalic              uintptr = 472
-	OffTextAlign           uintptr = 473
-	OffTextColor           uintptr = 474
-	OffLineHeight          uintptr = 488
-	OffLetterSpacing       uintptr = 492
-	OffMaxLines            uintptr = 496
-	OffNoWrap              uintptr = 504
-	OffUnderline           uintptr = 505
-	OffStrikethrough       uintptr = 506
-	OffFixedLineHeight     uintptr = 508
-	OffWavyUnderline       uintptr = 512
-	OffDottedUnderline     uintptr = 513
-	OffDecorationColor     uintptr = 514
-	OffDecorationThickness uintptr = 528
-	OffUnderlineOffset     uintptr = 532
-	OffBaselineShift       uintptr = 536
-	OffTextBackground      uintptr = 540
-	OffTextStroke          uintptr = 552
-	OffTextShadow          uintptr = 568
-	OffFontFeatures        uintptr = 592
-	OffTabSize             uintptr = 608
-	OffBalance             uintptr = 612
-	OffPretty              uintptr = 613
-	OffEllipsis            uintptr = 616
-	OffSelectionColor      uintptr = 632
-	OffCaretColor          uintptr = 644
-	OffPlaceholderColor    uintptr = 656
-	OffCaretWidth          uintptr = 668
-	OffHover               uintptr = 672
-	OffPressed             uintptr = 680
-	OffFocused             uintptr = 688
-	OffFocusVisible        uintptr = 696
-	OffDisabled            uintptr = 704
-	OffChecked             uintptr = 712
-	OffInvalid             uintptr = 720
-	OffFocusWithin         uintptr = 728
-	OffGroupHover          uintptr = 736
-	OffGroupPressed        uintptr = 744
-	OffGroupFocusWithin    uintptr = 752
-	OffTransition          uintptr = 760
-	OffEnter               uintptr = 776
-	OffExit                uintptr = 784
+	OffBasis               uintptr = 92
+	OffShrink              uintptr = 96
+	OffYieldGrow           uintptr = 100
+	OffNatural             uintptr = 101
+	OffAspectRatio         uintptr = 104
+	OffAlign               uintptr = 108
+	OffJustify             uintptr = 109
+	OffAlignSelf           uintptr = 110
+	OffAlignContent        uintptr = 111
+	OffColumns             uintptr = 112
+	OffRows                uintptr = 120
+	OffJustifyItems        uintptr = 128
+	OffJustifySelf         uintptr = 129
+	OffColumnStart         uintptr = 130
+	OffRowStart            uintptr = 132
+	OffColumnSpan          uintptr = 134
+	OffRowSpan             uintptr = 136
+	OffPosition            uintptr = 138
+	OffTop                 uintptr = 140
+	OffRight               uintptr = 144
+	OffBottom              uintptr = 148
+	OffLeft                uintptr = 152
+	OffStart               uintptr = 156
+	OffEnd                 uintptr = 160
+	OffAttach              uintptr = 164
+	OffZIndex              uintptr = 166
+	OffOverflow            uintptr = 168
+	OffSnapAlign           uintptr = 169
+	OffSnapAlignX          uintptr = 170
+	OffSnapAlignY          uintptr = 171
+	OffInvisible           uintptr = 172
+	OffBackground          uintptr = 174
+	OffBorderWidth         uintptr = 188
+	OffBordersTop          uintptr = 192
+	OffBordersRight        uintptr = 196
+	OffBordersBottom       uintptr = 200
+	OffBordersLeft         uintptr = 204
+	OffBordersFlags        uintptr = 208
+	OffBorderStyle         uintptr = 212
+	OffBorderColor         uintptr = 214
+	OffRadius              uintptr = 228
+	OffCorners             uintptr = 232
+	OffGradient            uintptr = 256
+	OffBorderGradient      uintptr = 272
+	OffShadow              uintptr = 288
+	OffShadows             uintptr = 320
+	OffClipInset           uintptr = 328
+	OffOpacity             uintptr = 352
+	OffPoseX               uintptr = 360
+	OffPoseY               uintptr = 364
+	OffPoseXPercent        uintptr = 368
+	OffPoseYPercent        uintptr = 372
+	OffPoseScale           uintptr = 376
+	OffPoseRotate          uintptr = 380
+	OffPoseOriginX         uintptr = 384
+	OffPoseOriginY         uintptr = 392
+	OffPoseScaleX          uintptr = 400
+	OffPoseScaleY          uintptr = 404
+	OffPoseSkewX           uintptr = 408
+	OffPoseSkewY           uintptr = 412
+	OffPoseRotateX         uintptr = 416
+	OffPoseRotateY         uintptr = 420
+	OffPoseZ               uintptr = 424
+	OffPosePerspective     uintptr = 428
+	OffTransforms          uintptr = 432
+	OffBackfaceHidden      uintptr = 440
+	OffCollapse            uintptr = 441
+	OffCursor              uintptr = 442
+	OffBlur                uintptr = 444
+	OffFont                uintptr = 448
+	OffFontSize            uintptr = 464
+	OffFontWeight          uintptr = 472
+	OffItalic              uintptr = 480
+	OffTextAlign           uintptr = 481
+	OffTextColor           uintptr = 482
+	OffLineHeight          uintptr = 496
+	OffLetterSpacing       uintptr = 500
+	OffMaxLines            uintptr = 504
+	OffNoWrap              uintptr = 512
+	OffUnderline           uintptr = 513
+	OffStrikethrough       uintptr = 514
+	OffFixedLineHeight     uintptr = 516
+	OffWavyUnderline       uintptr = 520
+	OffDottedUnderline     uintptr = 521
+	OffDecorationColor     uintptr = 522
+	OffDecorationThickness uintptr = 536
+	OffUnderlineOffset     uintptr = 540
+	OffBaselineShift       uintptr = 544
+	OffTextBackground      uintptr = 548
+	OffTextStroke          uintptr = 560
+	OffTextShadow          uintptr = 576
+	OffFontFeatures        uintptr = 600
+	OffTabSize             uintptr = 616
+	OffBalance             uintptr = 620
+	OffPretty              uintptr = 621
+	OffEllipsis            uintptr = 624
+	OffSelectionColor      uintptr = 640
+	OffCaretColor          uintptr = 652
+	OffPlaceholderColor    uintptr = 664
+	OffCaretWidth          uintptr = 676
+	OffHover               uintptr = 680
+	OffPressed             uintptr = 688
+	OffFocused             uintptr = 696
+	OffFocusVisible        uintptr = 704
+	OffDisabled            uintptr = 712
+	OffChecked             uintptr = 720
+	OffInvalid             uintptr = 728
+	OffFocusWithin         uintptr = 736
+	OffGroupHover          uintptr = 744
+	OffGroupPressed        uintptr = 752
+	OffGroupFocusWithin    uintptr = 760
+	OffTransition          uintptr = 768
+	OffEnter               uintptr = 784
+	OffExit                uintptr = 792
 )
 
 // Units are the units of a resolved style.
@@ -322,105 +326,106 @@ var Units = [NUnits]Unit{
 	{81, 1, UnitBytes},
 	{84, 4, UnitBytes},
 	{88, 1, UnitBytes},
-	{89, 1, UnitBytes},
-	{90, 1, UnitBytes},
 	{92, 4, UnitBytes},
-	{96, 1, UnitBytes},
-	{97, 1, UnitBytes},
-	{98, 1, UnitBytes},
-	{99, 1, UnitBytes},
-	{104, 8, UnitPointer},
+	{96, 4, UnitBytes},
+	{100, 1, UnitBytes},
+	{101, 1, UnitBytes},
+	{104, 4, UnitBytes},
+	{108, 1, UnitBytes},
+	{109, 1, UnitBytes},
+	{110, 1, UnitBytes},
+	{111, 1, UnitBytes},
 	{112, 8, UnitPointer},
-	{120, 1, UnitBytes},
-	{121, 1, UnitBytes},
-	{122, 2, UnitBytes},
-	{124, 2, UnitBytes},
-	{126, 2, UnitBytes},
-	{128, 2, UnitBytes},
-	{130, 1, UnitBytes},
-	{132, 4, UnitBytes},
-	{136, 4, UnitBytes},
+	{120, 8, UnitPointer},
+	{128, 1, UnitBytes},
+	{129, 1, UnitBytes},
+	{130, 2, UnitBytes},
+	{132, 2, UnitBytes},
+	{134, 2, UnitBytes},
+	{136, 2, UnitBytes},
+	{138, 1, UnitBytes},
 	{140, 4, UnitBytes},
 	{144, 4, UnitBytes},
 	{148, 4, UnitBytes},
 	{152, 4, UnitBytes},
-	{156, 1, UnitBytes},
-	{158, 2, UnitBytes},
-	{160, 1, UnitBytes},
-	{161, 1, UnitBytes},
-	{162, 1, UnitBytes},
-	{163, 1, UnitBytes},
+	{156, 4, UnitBytes},
+	{160, 4, UnitBytes},
 	{164, 1, UnitBytes},
-	{166, 12, UnitBytes},
-	{180, 4, UnitBytes},
-	{184, 4, UnitBytes},
+	{166, 2, UnitBytes},
+	{168, 1, UnitBytes},
+	{169, 1, UnitBytes},
+	{170, 1, UnitBytes},
+	{171, 1, UnitBytes},
+	{172, 1, UnitBytes},
+	{174, 12, UnitBytes},
 	{188, 4, UnitBytes},
 	{192, 4, UnitBytes},
 	{196, 4, UnitBytes},
 	{200, 4, UnitBytes},
-	{204, 1, UnitBytes},
-	{206, 12, UnitBytes},
-	{220, 4, UnitBytes},
-	{224, 20, UnitBytes},
-	{248, 16, UnitInterface},
-	{264, 16, UnitInterface},
-	{280, 32, UnitBytes},
-	{312, 8, UnitPointer},
-	{320, 24, UnitBytes},
-	{344, 8, UnitBytes},
-	{352, 4, UnitBytes},
-	{356, 4, UnitBytes},
+	{204, 4, UnitBytes},
+	{208, 4, UnitBytes},
+	{212, 1, UnitBytes},
+	{214, 12, UnitBytes},
+	{228, 4, UnitBytes},
+	{232, 20, UnitBytes},
+	{256, 16, UnitInterface},
+	{272, 16, UnitInterface},
+	{288, 32, UnitBytes},
+	{320, 8, UnitPointer},
+	{328, 24, UnitBytes},
+	{352, 8, UnitBytes},
 	{360, 4, UnitBytes},
 	{364, 4, UnitBytes},
 	{368, 4, UnitBytes},
 	{372, 4, UnitBytes},
-	{376, 8, UnitBytes},
+	{376, 4, UnitBytes},
+	{380, 4, UnitBytes},
 	{384, 8, UnitBytes},
-	{392, 4, UnitBytes},
-	{396, 4, UnitBytes},
+	{392, 8, UnitBytes},
 	{400, 4, UnitBytes},
 	{404, 4, UnitBytes},
 	{408, 4, UnitBytes},
 	{412, 4, UnitBytes},
 	{416, 4, UnitBytes},
 	{420, 4, UnitBytes},
-	{424, 8, UnitPointer},
-	{432, 1, UnitBytes},
-	{433, 1, UnitBytes},
-	{434, 1, UnitBytes},
-	{436, 4, UnitBytes},
-	{440, 16, UnitString},
-	{456, 4, UnitBytes},
-	{464, 8, UnitBytes},
-	{472, 1, UnitBytes},
-	{473, 1, UnitBytes},
-	{474, 12, UnitBytes},
-	{488, 4, UnitBytes},
-	{492, 4, UnitBytes},
-	{496, 8, UnitBytes},
-	{504, 1, UnitBytes},
-	{505, 1, UnitBytes},
-	{506, 1, UnitBytes},
-	{508, 4, UnitBytes},
+	{424, 4, UnitBytes},
+	{428, 4, UnitBytes},
+	{432, 8, UnitPointer},
+	{440, 1, UnitBytes},
+	{441, 1, UnitBytes},
+	{442, 1, UnitBytes},
+	{444, 4, UnitBytes},
+	{448, 16, UnitString},
+	{464, 4, UnitBytes},
+	{472, 8, UnitBytes},
+	{480, 1, UnitBytes},
+	{481, 1, UnitBytes},
+	{482, 12, UnitBytes},
+	{496, 4, UnitBytes},
+	{500, 4, UnitBytes},
+	{504, 8, UnitBytes},
 	{512, 1, UnitBytes},
 	{513, 1, UnitBytes},
-	{514, 12, UnitBytes},
-	{528, 4, UnitBytes},
-	{532, 4, UnitBytes},
+	{514, 1, UnitBytes},
+	{516, 4, UnitBytes},
+	{520, 1, UnitBytes},
+	{521, 1, UnitBytes},
+	{522, 12, UnitBytes},
 	{536, 4, UnitBytes},
-	{540, 12, UnitBytes},
-	{552, 16, UnitBytes},
-	{568, 24, UnitBytes},
-	{592, 16, UnitString},
-	{608, 4, UnitBytes},
-	{612, 1, UnitBytes},
-	{613, 1, UnitBytes},
-	{616, 16, UnitString},
-	{632, 12, UnitBytes},
-	{644, 12, UnitBytes},
-	{656, 12, UnitBytes},
-	{668, 4, UnitBytes},
-	{672, 8, UnitState},
+	{540, 4, UnitBytes},
+	{544, 4, UnitBytes},
+	{548, 12, UnitBytes},
+	{560, 16, UnitBytes},
+	{576, 24, UnitBytes},
+	{600, 16, UnitString},
+	{616, 4, UnitBytes},
+	{620, 1, UnitBytes},
+	{621, 1, UnitBytes},
+	{624, 16, UnitString},
+	{640, 12, UnitBytes},
+	{652, 12, UnitBytes},
+	{664, 12, UnitBytes},
+	{676, 4, UnitBytes},
 	{680, 8, UnitState},
 	{688, 8, UnitState},
 	{696, 8, UnitState},
@@ -431,9 +436,10 @@ var Units = [NUnits]Unit{
 	{736, 8, UnitState},
 	{744, 8, UnitState},
 	{752, 8, UnitState},
-	{760, 16, UnitInterface},
-	{776, 8, UnitState},
+	{760, 8, UnitState},
+	{768, 16, UnitInterface},
 	{784, 8, UnitState},
+	{792, 8, UnitState},
 }
 
 // UnitNames are the names of the units, which the inspector reads.
@@ -463,6 +469,8 @@ var UnitNames = [NUnits]string{
 	"WrapReverse",
 	"Grow",
 	"NoShrink",
+	"Basis",
+	"Shrink",
 	"yieldGrow",
 	"natural",
 	"AspectRatio",
@@ -578,12 +586,12 @@ var UnitNames = [NUnits]string{
 }
 
 // stateUnits are the bits of the units that are states.
-var stateUnits = [MaskWords]uint64{0x0, 0xf800000000000000, 0x1bf}
+var stateUnits = [MaskWords]uint64{0x0, 0xe000000000000000, 0x6ff}
 
 // Mem is a resolved style's memory: as large, with pointers where it
 // has them, so that a style package ui will read is made with them.
 type Mem struct {
-	_ [13]uint64
+	_ [14]uint64
 	_ unsafe.Pointer
 	_ unsafe.Pointer
 	_ [16]uint64

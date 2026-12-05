@@ -301,7 +301,8 @@ func TestTableScrollsSideways(t *testing.T) {
 }
 
 func TestTableHeaderCell(t *testing.T) {
-	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80}}
+	// The columns as wide as their titles and their marks in any font.
+	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 160}, {Title: "Size", Width: 160}}
 	clicked := -1
 	tt, _ := tableOf(cols, []string{"a.txt"}, 500, func(tb *TableElement[int, int]) {
 		tb.HeaderCell(func(cell Element, col int) {

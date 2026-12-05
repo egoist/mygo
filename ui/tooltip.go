@@ -89,10 +89,34 @@ func (e *engine) truncated(id nodeID) bool {
 		return false
 	}
 	if n.kind == kindText {
-		l, _, r, _ := e.style(id).edges()
+		s := e.style(id)
+		l, _, r, _ := s.edges()
 		w := max(n.w-l-r, 0)
 		tl := e.shape(id, w)
-		return tl != nil && (tl.Truncated || tl.Params.NoWrap && tl.Width > w+0.5)
+		if tl == nil || tl.Truncated {
+			return tl != nil
+		}
+		if !tl.Params.NoWrap {
+			return false
+		}
+		// Text that does not wrap is cut past its width, or where its
+		// width is its content's, past its parent's content, unless that
+		// scrolls.
+		if tl.Width > w+0.5 {
+			return true
+		}
+		if _, set := s.Width.Resolve(inf); set {
+			return false
+		}
+		x0, x1 := n.x+l, n.x+l+tl.Width
+		if p := n.parent; p != 0 {
+			ps := e.style(p)
+			if sx, _ := ps.scrolls(); !sx {
+				pl, _, pr, _ := ps.edges()
+				return x0 < pl-0.5 || x1 > e.n(p).w-pr+0.5
+			}
+		}
+		return false
 	}
 	for c := n.first; c != 0; c = e.n(c).next {
 		if e.truncated(c) {

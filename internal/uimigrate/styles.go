@@ -63,7 +63,7 @@ func init() {
 	yes := func(name string) func(*migration) field {
 		return func(*migration) field { return field{name, ast.NewIdent("true")} }
 	}
-	for _, name := range []string{"Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left"} {
+	for _, name := range []string{"Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Top", "Right", "Bottom", "Left", "Basis"} {
 		styleMethods[name] = length(name)
 		styleMethods[name+"Percent"] = percent(name)
 	}
@@ -231,8 +231,9 @@ func init() {
 					return []field{} // elements shrink by default
 				}
 			}
+			return []field{{"Shrink", a[0]}}
 		}
-		return nil // shrinking by a factor is not in 1.0
+		return nil
 	}
 	// Shadows stack as the old calls added them (merge): the first is
 	// Shadow, those after it Shadows.

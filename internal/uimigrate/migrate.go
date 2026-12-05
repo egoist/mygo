@@ -957,7 +957,6 @@ var methodHints = map[string]string{
 	"AnimateTo":            "animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Spring":               "animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)",
 	"Value":                "",
-	"Basis":                "Basis is gone: set Width (in a row) or Height (in a column), with Grow",
 	"Translate":            "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
 	"Rotate":               "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
 	"Scale":                "transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did",
@@ -1618,10 +1617,6 @@ func (m *migration) leftovers() {
 			}
 			if hint, ok := pollHints[name]; ok {
 				m.todo(x, hint)
-				return true
-			}
-			if name == "Shrink" {
-				m.todo(x, "elements shrink by default in 1.0, and Shrink is gone: drop .Shrink(1), and make .Shrink(0) NoShrink: true in the element's Style")
 				return true
 			}
 			if _, ok := styleMethods[name]; ok {

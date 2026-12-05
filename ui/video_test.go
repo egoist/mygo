@@ -377,7 +377,7 @@ func TestBitmapUpdate(t *testing.T) {
 			Text("caption")
 			Image(b).Fit(FillBox).Style(style.Width(16), style.Height(16))
 		})
-	}, 40, 40)
+	}, 120, 80)
 	before := tt.Stats()
 	red := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	for i := 0; i < len(red.Pix); i += 4 {

@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 )
@@ -41,6 +42,9 @@ type Tester struct {
 
 // testHost is a Tester's window.
 type testHost struct {
+	// text is the window's text system, set before it starts, or one of
+	// the Testers' (useTesterText).
+	text   *text.System
 	asked  bool
 	last   *scene.Scene
 	cursor style.CursorShape
@@ -208,9 +212,13 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 		setup(h)
 	}
 	e := newEngine(h)
-	// A text system of its own, as cold as a new app's, whatever the
-	// tests before drew (testerTexts).
-	useTesterText(e)
+	if h.text != nil {
+		e.text = h.text
+	} else {
+		// A text system of its own, as cold as a new app's, whatever the
+		// tests before drew (testerTexts).
+		useTesterText(e)
+	}
 	if h.fingers {
 		e.enableTouch()
 	}

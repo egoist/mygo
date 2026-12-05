@@ -17,7 +17,7 @@ func choiceLooksOf() *choiceLooks {
 			tabList: style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(4), style.NoShrink(true)),
 			tab: style.Of(
 				style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(8, 12), style.Radius(6), style.NoShrink(true),
-				style.TextColor(style.Palette.TextMuted), style.NoWrap(true),
+				style.TextColor(style.Palette.TextMuted),
 				style.Hover(style.TextColor(style.Palette.Text)),
 				style.Checked(style.TextColor(style.Palette.Text), style.FontWeight(style.Semibold)),
 			),
@@ -27,7 +27,7 @@ func choiceLooksOf() *choiceLooks {
 			),
 			segment: style.Of(
 				style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Padding(4, 12), style.Radius(4),
-				style.NoShrink(true), style.NoWrap(true),
+				style.NoShrink(true),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
 				style.Pressed(style.Background(style.Palette.SurfacePressed)),
 				style.Checked(style.Background(style.LightDark(style.Palette.Background, style.Palette.SurfacePressed)),
@@ -128,7 +128,7 @@ func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemS
 	row.Children(func() {
 		for _, label := range labels {
 			item := cb.item().baseStyle(itemStyle).Label(label)
-			item.Children(func() { Text(label) })
+			item.Children(func() { Text(label).Style(style.MaxLines(1)) })
 		}
 	})
 	ch.items = cb.items
