@@ -443,7 +443,7 @@ func TestCancelDownload(t *testing.T) {
 	v = waitView(t, s, "Downloading update…")
 	s.Respond(v.Prompt, actionCancel, false)
 	waitDone(t, done)
-	if err := <-canceled; !errors.Is(err, context.Canceled) {
+	if err := wait.For(t, "the install to end", canceled); !errors.Is(err, context.Canceled) {
 		t.Errorf("install ended with %v", err)
 	}
 	if h.u.installed != nil {
