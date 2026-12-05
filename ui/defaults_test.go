@@ -200,3 +200,34 @@ func TestTreeRowsSelectableLeaves(t *testing.T) {
 		}
 	}
 }
+
+// Buttons are as large as their label and padding, as before 1.0: a
+// button has a border of 1 around padding of 6 and 14, a primary button
+// none, and a button in a toolbar neither a face nor a border, padded 6
+// and 10, under what the app styled.
+func TestButtonSizes(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Button("Plain").Label("plain")
+			PrimaryButton("Prime").Label("prime")
+			Toolbar(func() {
+				Button("Flat").Label("flat")
+				Button("Styled").Label("styled").Style(style.TextColor(style.Palette.Accent))
+			})
+		})
+	}, 400, 300)
+	for _, tc := range []struct {
+		label, text string
+		padX, padY  float32
+	}{
+		{"plain", "Plain", 15, 7},
+		{"prime", "Prime", 14, 6},
+		{"flat", "Flat", 10, 6},
+		{"styled", "Styled", 10, 6},
+	} {
+		b, txt := box(t, tt, tc.label), textBox(tt, tc.text)
+		if b.W != txt.W+2*tc.padX || b.H != txt.H+2*tc.padY {
+			t.Errorf("%s: %vx%v around a label %vx%v, want it %v and %v larger", tc.label, b.W, b.H, txt.W, txt.H, 2*tc.padX, 2*tc.padY)
+		}
+	}
+}
