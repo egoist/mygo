@@ -58,8 +58,10 @@ var card = s.Of(
 - `Basis` is the size the element starts from along its parent's
   direction before it grows or shrinks, like CSS's `flex-basis`:
   `s.Basis(120)`, or `s.Basis(s.Percent(50))` of the parent.
-- `s.NoShrink(true)` prevents the element from shrinking below its size when
-  space is tight (like `flex-shrink: 0`).
+- `Shrink` (`float32`, 1 unless set) is the element's share of what the
+  children give up where space is tight, in proportion to its size, like
+  CSS's `flex-shrink`. `s.NoShrink(true)`, as `s.Shrink(0)`, keeps the
+  element from shrinking below its size.
 - In a row too narrow for its children, the children shrink, but none
   below the `Width` it sets or its widest word, as CSS's `min-width:
   auto`: a button's label stays whole, a text wraps between its words, and

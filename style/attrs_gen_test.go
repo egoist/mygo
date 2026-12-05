@@ -32,6 +32,7 @@ func TestWordsDecode(t *testing.T) {
 		{&growOp, unsafe.Sizeof(*new(float32))},
 		{&noShrinkOp, unsafe.Sizeof(*new(bool))},
 		{&basisOp, unsafe.Sizeof(*new(Length))},
+		{&shrinkOp, unsafe.Sizeof(*new(float32))},
 		{&aspectRatioOp, unsafe.Sizeof(*new(float32))},
 		{&alignOp, unsafe.Sizeof(*new(Alignment))},
 		{&justifyOp, unsafe.Sizeof(*new(Alignment))},
@@ -139,6 +140,9 @@ func TestWordsDecode(t *testing.T) {
 	}
 	if got, want := Resolve(Basis(Length(7))).Basis(), Length(Length(7)); got != want {
 		t.Errorf("Basis(%v) reads back %v", want, got)
+	}
+	if got, want := Resolve(Shrink(float32(3.5))).Shrink(), float32(float32(3.5)); got != want {
+		t.Errorf("Shrink(%v) reads back %v", want, got)
 	}
 	if got, want := Resolve(AspectRatio(float32(3.5))).AspectRatio(), float32(float32(3.5)); got != want {
 		t.Errorf("AspectRatio(%v) reads back %v", want, got)

@@ -893,6 +893,25 @@ var basisOp = sa.Op{Name: "Basis", Unit: sa.UBasis, Off: sa.OffBasis, Decode: sa
 
 var basisEval = sa.Op{Name: "Basis", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBasis, Off: sa.OffBasis, Eval: evalLen}
 
+// Shrink is the element's share of what the children give up
+// along the parent's direction where the room is short, in proportion to
+// its size, as CSS's flex-shrink: 1 unless set; 0 keeps its size, as
+// NoShrink.
+func Shrink[V NumberValue](v V) Attr {
+	if x, ok := numOf(&shrinkOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() float32, *reactive.Signal[float32], *reactive.Memo[float32], func() float64, *reactive.Signal[float64], *reactive.Memo[float64]:
+		return reactiveNum(&shrinkEval, x)
+	}
+	panic("unreachable")
+}
+
+var shrinkOp = sa.Op{Name: "Shrink", Unit: sa.UShrink, Off: sa.OffShrink, Decode: sa.PutWords}
+
+var shrinkEval = sa.Op{Name: "Shrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UShrink, Off: sa.OffShrink, Eval: evalNum}
+
 // AspectRatio makes the element's height its width divided by it,
 // as CSS's aspect-ratio: 16.0 / 9 for a video. Where its parent sizes its
 // width to its content, as a column does, a Height it sets gives its
@@ -2692,6 +2711,9 @@ func (r Resolved) NoShrink() bool { return *(*bool)(r.at(sa.OffNoShrink)) }
 
 // Basis returns the value the attributes give Basis, zero for none.
 func (r Resolved) Basis() Length { return *(*Length)(r.at(sa.OffBasis)) }
+
+// Shrink returns the value the attributes give Shrink, zero for none.
+func (r Resolved) Shrink() float32 { return *(*float32)(r.at(sa.OffShrink)) }
 
 // AspectRatio returns the value the attributes give AspectRatio, zero for none.
 func (r Resolved) AspectRatio() float32 { return *(*float32)(r.at(sa.OffAspectRatio)) }

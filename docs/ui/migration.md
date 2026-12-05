@@ -224,8 +224,8 @@ It rewrites what is mechanical:
   and `p.Transform(t, ox, oy, fn)` `p.Transform(t.Around(ox, oy), fn)`.
 - `TabsBase` and `SegmentedBase` lose their count, and `Tab(i)` and
   `Segment(i)` their index.
-- `.Shrink(1)` goes, as elements shrink by default, and `.Shrink(0)`
-  becomes `s.NoShrink(true)`.
+- `.Shrink(1)` goes, as elements shrink by default, `.Shrink(0)`
+  becomes `s.NoShrink(true)`, and another factor `s.Shrink(f)`.
 - `plugins/updater/native`'s `Plugin` and `New` become
   `plugins/updater`'s, which show its window.
 - In other packages: `doc.SetAlign(ui.Center)` becomes

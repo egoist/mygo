@@ -233,8 +233,9 @@ func init() {
 					return []field{} // elements shrink by default
 				}
 			}
+			return []field{{"Shrink", a[0]}}
 		}
-		return nil // shrinking by a factor is not in 1.0
+		return nil
 	}
 	styleMethods["Shadow"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) != 5 {

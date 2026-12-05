@@ -875,7 +875,7 @@ var styleFields = map[string]string{
 	"Direction": "plain", "Reverse": "bool", "Width": "len", "Height": "len", "MinWidth": "len",
 	"MinHeight": "len", "MaxWidth": "len", "MaxHeight": "len", "Padding": "edges", "Margin": "edges",
 	"Gap": "num", "GapX": "num", "GapY": "num", "Wrap": "bool", "WrapReverse": "bool", "Grow": "num",
-	"NoShrink": "bool", "Basis": "len", "AspectRatio": "num", "Align": "plain", "Justify": "plain", "AlignSelf": "plain",
+	"NoShrink": "bool", "Basis": "len", "Shrink": "num", "AspectRatio": "num", "Align": "plain", "Justify": "plain", "AlignSelf": "plain",
 	"AlignContent": "plain", "Columns": "plain", "Rows": "plain", "JustifyItems": "plain",
 	"JustifySelf": "plain", "ColumnStart": "num", "RowStart": "num", "ColumnSpan": "num", "RowSpan": "num",
 	"Position": "plain", "Top": "len", "Right": "len", "Bottom": "len", "Left": "len", "Start": "len",

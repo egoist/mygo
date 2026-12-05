@@ -23,19 +23,6 @@ func (l *fzLen) length() sty.Length {
 	return sty.Px(l.V)
 }
 
-// supported reports whether MyGo has what the tree asks for.
-func (n *fzNode) supported() bool {
-	if n.Shrink != nil && *n.Shrink != 0 && *n.Shrink != 1 {
-		return false
-	}
-	for _, k := range n.Kids {
-		if !k.supported() {
-			return false
-		}
-	}
-	return true
-}
-
 // build makes the tree with 1.0's API, its elements labeled by their
 // place, depth first, from *i.
 func (n *fzNode) build(i *int) {
@@ -75,8 +62,8 @@ func (n *fzNode) build(i *int) {
 	if n.Grow != 0 {
 		attrs = append(attrs, sty.Grow(n.Grow))
 	}
-	if n.Shrink != nil && *n.Shrink == 0 {
-		attrs = append(attrs, sty.NoShrink(true))
+	if n.Shrink != nil {
+		attrs = append(attrs, sty.Shrink(*n.Shrink))
 	}
 	if n.Gap != 0 {
 		attrs = append(attrs, sty.Gap(n.Gap))
@@ -189,9 +176,6 @@ func TestLayoutFuzz(t *testing.T) {
 	cases := fzLoad(t)
 	failed, tried := 0, 0
 	for _, c := range cases {
-		if !c.Root.supported() {
-			continue
-		}
 		tried++
 		got := fzLayout(c)
 		if i := fzDiffers(c, got); i >= 0 {

@@ -33,6 +33,8 @@ var prevLayouts = []struct {
 	{"TextTakesItsRoom", 300, 100, `{"Kind":"col","W":{"V":50},"Align":"start","Kids":[{"Kind":"text","Text":"xxxx xx xxxxxx xx"}]}`, [][4]float32{{0, 0, 50, 20}, {0, 0, 50, 20}}},
 	// Basis is the size a child starts from: DIPs, or a percentage of the row.
 	{"Basis", 300, 100, `{"Kind":"row","W":{"V":300},"Align":"start","Kids":[{"Kind":"col","H":{"V":10},"Basis":{"V":100}},{"Kind":"col","H":{"V":10},"Basis":{"V":50,"Pct":true},"Grow":1},{"Kind":"col","H":{"V":10},"Basis":{"V":20},"Grow":1}]}`, [][4]float32{{0, 0, 300, 10}, {0, 0, 100, 10}, {100, 0, 165, 10}, {265, 0, 35, 10}}},
+	// Shrink shares what the children give up in proportion to it and their bases, 0 none.
+	{"Shrink", 300, 100, `{"Kind":"row","W":{"V":200},"Align":"start","Kids":[{"Kind":"col","H":{"V":10},"Basis":{"V":100},"Shrink":2},{"Kind":"col","H":{"V":10},"Basis":{"V":100}},{"Kind":"col","H":{"V":10},"Basis":{"V":100},"Shrink":0}]}`, [][4]float32{{0, 0, 200, 10}, {0, 0, 33.333, 10}, {33.333, 0, 66.667, 10}, {100, 0, 100, 10}}},
 }
 
 // TestLayoutAsBefore lays out prevLayouts, and wants their boxes.

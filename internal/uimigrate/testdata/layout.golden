@@ -35,6 +35,7 @@ func fills() ui.Element {
 func shrinking() ui.Element {
 	ui.Text("title").Style(s.FontWeight(s.Bold))
 	ui.Text("count").Style(s.NoShrink(true))
+	ui.Text("path").Style(s.Shrink(2))
 	ui.Box().Style(s.Basis(120), s.Grow(1))
 	ui.Box().Style(s.Basis(s.Percent(50)))
 	return ui.Row()

@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/gridlayout"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -43,10 +44,14 @@ func (s *cstyle) basis(row bool) style.Length {
 }
 
 // shrinkFactor returns how much the element gives up of its size where
-// its siblings do not fit, against theirs: 1, or 0 with NoShrink.
+// its siblings do not fit, against theirs: its Shrink, 1 unless set, or 0
+// with NoShrink.
 func (s *cstyle) shrinkFactor() float32 {
-	if s.NoShrink {
+	switch {
+	case s.NoShrink:
 		return 0
+	case s.has(sa.UShrink):
+		return max(s.Shrink, 0)
 	}
 	return 1
 }

@@ -1633,10 +1633,6 @@ func (m *migration) leftovers() {
 				m.todo(x, hint)
 				return true
 			}
-			if name == "Shrink" {
-				m.todo(x, "elements shrink by default in 1.0, and Shrink is gone: drop .Shrink(1), and make .Shrink(0) NoShrink: true in the element's Style")
-				return true
-			}
 			if _, ok := styleMethods[name]; ok {
 				m.todo(x, "."+name+" is an attribute now: put s."+name+"(…) in the element's Style, given a signal or a function of the state")
 				return true
