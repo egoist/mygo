@@ -199,6 +199,8 @@ moves code written for the `ui` before 1.0, whose views ran every frame.
 - [Number input](number-input.md): a number in a range, typed or stepped.
 - [Decimal input](decimal-input.md): an exact decimal, as an amount of money,
   typed or stepped, never rounded.
+- [One-time code input](one-time-code-input.md): a code of a box a
+  character, as a sign-in's verification code.
 - [Search field](search-field.md): a field for searching, which Escape
   clears.
 - [Combobox](combobox.md): a field choosing one of a list, which typing

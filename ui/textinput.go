@@ -241,10 +241,15 @@ func (t *TextInputElement) ReadOnly[V BoolValue](v V) *TextInputElement {
 // A text area takes no Password: only one line hides its text, as on
 // every platform.
 func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
-	ed := t.ed
-	if ed.multi {
-		return t
+	if !t.ed.multi {
+		t.ed.setPassword(v)
 	}
+	return t
+}
+
+// setPassword binds whether the text shows as bullets, kept from being
+// copied and read (Password).
+func (ed *textEdit) setPassword[V BoolValue](v V) {
 	bindBool(v, func(on bool) {
 		if ed.password == on {
 			return
@@ -257,7 +262,6 @@ func (t *TextInputElement) Password[V BoolValue](v V) *TextInputElement {
 		}
 		ed.changed()
 	})
-	return t
 }
 
 // Search tells assistive technology that the input is for searching, as

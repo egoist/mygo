@@ -120,6 +120,7 @@ func main() {
 - [文本输入原语](text-input-client.md)：由你自己的元素编辑的文本，支持系统的输入法和“编辑”菜单。
 - [数字输入](number-input.md)：范围内的数字，键入或步进。
 - [小数输入](decimal-input.md)：精确的小数，例如金额，键入或步进，从不舍入。
+- [一次性验证码输入](one-time-code-input.md)：每个字符一个方框的验证码，例如登录时的验证码。
 - [搜索框](search-field.md)：用于搜索的字段，Escape 会清除它。
 - [组合框](combobox.md)：从列表中选择一项的字段，输入文本可筛选列表。
 - [自动补全](autocomplete.md)：根据已输入的内容提供建议的文本输入。

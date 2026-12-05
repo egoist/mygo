@@ -2878,6 +2878,38 @@ func (msgs Messages) DecimalAtMost(max string) string {
 	return Catalog.Format(msgs.locale, "decimalAtMost", map[string]any{"max": max})
 }
 
+// CodeDigits says "{n}-digit code"
+// in the language the app shows.
+//
+// What a one-time code input of n boxes taking digits says while empty, and
+// its name when the app gives none, as "6-digit code".
+func CodeDigits(n int) string { return In(i18n.Locale()).CodeDigits(n) }
+
+// CodeDigits says "{n}-digit code"
+// in the language of msgs.
+//
+// What a one-time code input of n boxes taking digits says while empty, and
+// its name when the app gives none, as "6-digit code".
+func (msgs Messages) CodeDigits(n int) string {
+	return Catalog.Format(msgs.locale, "codeDigits", map[string]any{"n": n})
+}
+
+// CodeCharacters says "{n}-character code"
+// in the language the app shows.
+//
+// What a one-time code input of n boxes taking letters and digits says
+// while empty, and its name when the app gives none, as "8-character code".
+func CodeCharacters(n int) string { return In(i18n.Locale()).CodeCharacters(n) }
+
+// CodeCharacters says "{n}-character code"
+// in the language of msgs.
+//
+// What a one-time code input of n boxes taking letters and digits says
+// while empty, and its name when the app gives none, as "8-character code".
+func (msgs Messages) CodeCharacters(n int) string {
+	return Catalog.Format(msgs.locale, "codeCharacters", map[string]any{"n": n})
+}
+
 // DesktopShortcut says "Create a desktop shortcut"
 // in the language the app shows.
 //

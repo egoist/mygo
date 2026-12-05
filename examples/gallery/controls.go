@@ -84,6 +84,16 @@ func (g *gallery) controls() {
 			Style(s.AlignSelf(s.Stretch))
 		ui.Text("Type to filter; Up and Down move, Enter chooses. In the tags, Enter or a comma adds a tag, and Backspace takes out the last.").Style(muted)
 	})
+	card("Verification code", func() {
+		code := ui.NewSignal("")
+		ui.OneTimeCodeInput(code).Label("Verification code")
+		ui.Text(func() string {
+			if c := code.Get(); len(c) == 6 {
+				return "Code " + c + " entered."
+			}
+			return "Type or paste the code: Backspace deletes, the arrows move between the boxes."
+		}).Style(muted)
+	})
 	card("Drag and drop", func() {
 		tasks := []galleryTask{{"Write the docs", ui.NewSignal(false)}, {"Fix the layout", ui.NewSignal(false)},
 			{"Ship it", ui.NewSignal(false)}, {"Plan the release", ui.NewSignal(true)}}
