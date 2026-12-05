@@ -14,6 +14,7 @@ const (
 	accessSelected   = platform.AccessSelected
 
 	accessMultiselectable = platform.AccessMultiselectable
+	accessSegment         = platform.AccessSegment
 )
 
 // Set is a set of keys whose readers follow only the keys they ask

@@ -96,6 +96,9 @@ func ToggleGroup(fn func()) *ChoiceElement {
 		if n == id || nd.base != toggle && nd.base != button {
 			return
 		}
+		// Segments, to assistive technology too, as AppKit's subrole
+		// AXSegment says.
+		e.x(n).states |= platform.AccessSegment
 		if nd.style == nd.base {
 			e.setStyle(n, segment)
 		}

@@ -231,3 +231,28 @@ func TestButtonSizes(t *testing.T) {
 		}
 	}
 }
+
+// The segments of a segmented control, and the toggles and buttons of a
+// toggle group, read as segments, as before 1.0.
+func TestSegmentsReadAsSegments(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Segmented(NewSignal(0), "List", "Grid").Label("View")
+			seg := SegmentedBase(NewSignal(0))
+			seg.Group.Children(func() { seg.Segment().Label("Day") })
+			ToggleGroup(func() {
+				Toggle(NewSignal(false), "B").Label("Bold")
+				Button("Clear").Label("Clear")
+			}).Label("Style")
+			Toggle(NewSignal(false), "U").Label("Alone")
+		})
+	}, 400, 300)
+	for _, name := range []string{"List", "Grid", "Day", "Bold", "Clear"} {
+		if a, ok := tt.AccessNamed(name); !ok || !a.Segment {
+			t.Errorf("%s: found %v, a segment %v", name, ok, a.Segment)
+		}
+	}
+	if a, _ := tt.AccessNamed("Alone"); a.Segment {
+		t.Error("a toggle outside a group reads as a segment")
+	}
+}

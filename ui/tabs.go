@@ -191,6 +191,11 @@ func (cb *choiceBase) item() Element {
 	i := len(cb.items)
 	item := here().add(kindBox).baseStyle(keptRow.get()).Focusable().Role(cb.itemRole).Checked(func() bool { return cb.sel.Is(i) })
 	item.OnClick(func() { cb.choose(i, 1, false) })
+	if cb.itemRole == RoleRadio {
+		// A segmented control's: segments, to assistive technology too,
+		// as AppKit's subrole AXSegment says.
+		cb.c.e.x(item.id).states |= accessSegment
+	}
 	cb.items = append(cb.items, item)
 	return item
 }
