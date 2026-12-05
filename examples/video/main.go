@@ -87,11 +87,11 @@ func (s *app) closeTrailer() {
 
 var (
 	white   = s.RGB(255, 255, 255)
-	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
-	overlay = ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0),
-		Align: s.Center, Justify: s.Center, Gap: 16}
-	title = ui.Style{FontSize: 44, FontWeight: s.Bold, TextColor: white}
-	panel = ui.Style{Width: s.Px(480), Gap: 8, Padding: s.Pad(12), Background: s.RGBA(0, 0, 0, 0.8), Radius: 12}
+	fill    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	overlay = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+		s.Align(s.Center), s.Justify(s.Center), s.Gap(16))
+	title = s.Of(s.FontSize(44), s.FontWeight(s.Bold), s.TextColor(white))
+	panel = s.Of(s.Width(480), s.Gap(8), s.Padding(12), s.Background(s.RGBA(0, 0, 0, 0.8)), s.Radius(12))
 )
 
 // view makes the interface, once: what changes follows the signals.
@@ -104,13 +104,13 @@ func (a *app) view() {
 				a.trailerView(a.trailer.Peek())
 			}, func() {
 				ui.Text("Wavelength").Style(title)
-				ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+				ui.Row().Style(s.Gap(8)).Children(func() {
 					ui.Button(func() string {
 						if a.waves.IsPlaying() {
 							return "Pause"
 						}
 						return "Play"
-					}).Style(ui.Style{Width: s.Px(96)}).OnClick(func() {
+					}).Style(s.Width(96)).OnClick(func() {
 						if a.waves.Playing() {
 							a.waves.Pause()
 						} else {
@@ -119,7 +119,7 @@ func (a *app) view() {
 					})
 					ui.Button("Watch the trailer").OnClick(a.watch)
 				})
-				ui.Text(a.trailerErr).Style(ui.Style{TextColor: white})
+				ui.Text(a.trailerErr).Style(s.TextColor(white))
 			})
 		})
 	})
@@ -128,8 +128,8 @@ func (a *app) view() {
 // trailerView shows the trailer and its controls.
 func (a *app) trailerView(p *ui.VideoPlayer) {
 	ui.Column().Style(panel).Children(func() {
-		ui.Box().Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Align: s.Center, Justify: s.Center}).Children(func() {
-			ui.Video(p).Fit(ui.Contain).Label("Trailer").Style(ui.Style{Width: s.Px(456), Height: s.Px(256), Radius: 6})
+		ui.Box().Style(s.Width(456), s.Height(256), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Video(p).Fit(ui.Contain).Label("Trailer").Style(s.Width(456), s.Height(256), s.Radius(6))
 			ui.Text(func() string {
 				switch err := p.Err(); {
 				case err != nil:
@@ -138,15 +138,15 @@ func (a *app) trailerView(p *ui.VideoPlayer) {
 					return "Loading…"
 				}
 				return ""
-			}).Style(ui.Style{Position: s.Absolute, TextColor: white})
+			}).Style(s.Position(s.Absolute), s.TextColor(white))
 		})
-		ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button(func() string {
 				if p.IsPlaying() {
 					return "Pause"
 				}
 				return "Play"
-			}).Style(ui.Style{Width: s.Px(72)}).OnClick(func() {
+			}).Style(s.Width(72)).OnClick(func() {
 				if p.Playing() {
 					p.Pause()
 				} else {
@@ -162,15 +162,15 @@ func (a *app) trailerView(p *ui.VideoPlayer) {
 			})
 			ui.Dynamic(func() {
 				// Made again once the video's length is known.
-				ui.Slider(a.seek, 0, max(p.Duration().Seconds(), 0.001)).Label("Position").Style(ui.Style{Grow: 1})
+				ui.Slider(a.seek, 0, max(p.Duration().Seconds(), 0.001)).Label("Position").Style(s.Grow(1))
 			})
-			ui.Text(func() string { return clock(p.Position()) + " / " + clock(p.Duration()) }).Style(ui.Style{TextColor: white})
+			ui.Text(func() string { return clock(p.Position()) + " / " + clock(p.Duration()) }).Style(s.TextColor(white))
 			ui.Button(func() string {
 				if a.muted.Get() {
 					return "Unmute"
 				}
 				return "Mute"
-			}).Style(ui.Style{Width: s.Px(92)}).OnClick(func() {
+			}).Style(s.Width(92)).OnClick(func() {
 				a.muted.Set(!a.muted.Peek())
 				p.SetMuted(a.muted.Peek())
 			})

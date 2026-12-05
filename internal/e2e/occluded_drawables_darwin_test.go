@@ -22,13 +22,13 @@ func TestOccludedWindowGivesBackDrawables(t *testing.T) {
 	var root ui.Element // main thread only
 	blue := ui.NewSignal(false)
 	w := newWindow(t, mygo.WindowOptions{Title: "Drawables out of sight", Width: 320, Height: 240, Content: ui.View(func() {
-		root = ui.Box().Style(func() ui.Style {
+		root = ui.Box().Style(style.Dynamic(func() style.Attr {
 			color := style.RGB(255, 0, 0)
 			if blue.Get() {
 				color = style.RGB(0, 0, 255)
 			}
-			return ui.Style{Width: style.Fill, Height: style.Fill, Background: color}
-		}).Draw(func(*ui.Painter, ui.Rect) {
+			return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(color))
+		})).Draw(func(*ui.Painter, ui.Rect) {
 			if w := self.Load(); w != nil && blue.Peek() {
 				paintedBlue.Store(!w.IsMinimized())
 			}

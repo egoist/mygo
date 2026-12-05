@@ -37,9 +37,9 @@ func TestTreeBase(t *testing.T) {
 			TreeBase(roots, func(n *sbNode) string { return n.name }, func(n *sbNode) []*sbNode { return n.kids },
 				func(n *sbNode, r TreeRow) {
 					depths[n.name] = r.Depth()
-					Row().Style(Style{Height: style.Px(20), Padding: style.Pad(0, 0, 0, 16*float32(r.Depth()))}).Children(func() {
+					Row().Style(style.Height(20), style.Padding(0, 0, 0, 16*float32(r.Depth()))).Children(func() {
 						if r.HasChildren() {
-							Box().Label(n.name + " arrow").Style(Style{Width: 16, Height: 16}).OnClick(r.Toggle)
+							Box().Label(n.name+" arrow").Style(style.Width(16), style.Height(16)).OnClick(r.Toggle)
 						}
 						Text(n.name)
 					})
@@ -211,8 +211,8 @@ func TestOutlinePrefix(t *testing.T) {
 		Tree([]string{"src", "docs", "README.md"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
 			Expanded(open).RowLabel(baseName).
 			Prefix(func(r TreeRow) {
-				Box().Style(Style{Width: style.Px(12 * float32(r.Depth())), NoShrink: true})
-				a := r.Arrow().Style(Style{Width: 16, Height: 16, NoShrink: true})
+				Box().Style(style.Width(12*float32(r.Depth())), style.NoShrink(true))
+				a := r.Arrow().Style(style.Width(16), style.Height(16), style.NoShrink(true))
 				if r.HasChildren() {
 					a.Label(func() string {
 						if r.Expanded() {

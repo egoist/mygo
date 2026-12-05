@@ -20,8 +20,8 @@ func TestLocalToWindowRotated(t *testing.T) {
 	clicks := 0
 	var box Element
 	tt := NewTester(func() {
-		box = Box().Style(Style{Position: style.Absolute, Left: 60, Top: 50, Width: 80, Height: 30,
-			Background: style.RGB(220, 20, 30), Pose: style.Pose{Rotate: 45}}).OnClick(func() { clicks++ })
+		box = Box().Style(style.Position(style.Absolute), style.Left(60), style.Top(50), style.Width(80), style.Height(30),
+			style.Background(style.RGB(220, 20, 30)), style.Rotate(45)).OnClick(func() { clicks++ })
 	}, 220, 180)
 	x, y := box.LocalToWindow(15, 10)
 	// The box turns around its middle, (100, 65): (15, 10) is (-25, -5)
@@ -49,15 +49,15 @@ func TestLocalToWindowRotated(t *testing.T) {
 func TestLocalToWindowNested(t *testing.T) {
 	var child Element
 	clicks := 0
-	corner := style.Pose{OriginX: style.Frac(0), OriginY: style.Frac(0)}
+	corner := style.Transform{OriginX: style.Frac(0), OriginY: style.Frac(0)}
 	tt := NewTester(func() {
 		outer := corner
 		outer.Scale, outer.X, outer.Y = 2, 10, 5
 		inner := corner
 		inner.ScaleX, inner.Rotate = -1, 90
-		Box().Style(Style{Position: style.Absolute, Left: 40, Top: 30, Width: 80, Height: 80, Pose: outer}).Children(func() {
-			child = Box().Style(Style{Position: style.Absolute, Left: 10, Top: 15, Width: 20, Height: 10,
-				Background: style.RGB(10, 120, 220), Pose: inner}).OnClick(func() { clicks++ })
+		Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(30), style.Width(80), style.Height(80), style.Pose(outer)).Children(func() {
+			child = Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(15), style.Width(20), style.Height(10),
+				style.Background(style.RGB(10, 120, 220)), style.Pose(inner)).OnClick(func() { clicks++ })
 		})
 	}, 250, 220)
 	// The child's (5, 4) reflects to (-5, 4), turns to (-4, -5), and the

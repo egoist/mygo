@@ -16,7 +16,7 @@ func TestTesterStartsAt(t *testing.T) {
 	start := time.Date(2026, 1, 2, 3, 4, 5, 6_000_000, time.UTC)
 	var drawn []time.Time
 	view := func() {
-		Box().Style(Style{Width: 60, Height: 12}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(60), style.Height(12)).Draw(func(p *Painter, r Rect) {
 			drawn = append(drawn, p.Now())
 			p.Fill(Rect{r.X + float32(p.Now().UnixMilli()%50), r.Y, 8, r.H}, style.RGB(0, 0, 0), 0)
 		})
@@ -50,9 +50,9 @@ func TestATesterDrawsRegisteredFonts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			for _, s := range []string{"iiiiiiii", "mmmmmmmm"} {
-				Text(s).Style(Style{Font: family, FontSize: 20})
+				Text(s).Style(style.Font(family), style.FontSize(20))
 			}
 		})
 	}, 400, 300)

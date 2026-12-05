@@ -20,7 +20,7 @@ func TestAccessAutoComplete(t *testing.T) {
 	var frames atomic.Int32
 	city, word, note := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 	view := func() {
-		ui.Column().Style(ui.Style{Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			ui.Combobox(city, []string{"Paris", "Prague"}).Label("City")
 			ui.TextInput(word).Label("Word").Access(func(n *platform.AccessNode) {
 				n.Role, n.AutoComplete = platform.RoleComboBox, platform.AutoCompleteBoth

@@ -16,7 +16,7 @@ func TestOpaqueUnderElements(t *testing.T) {
 	transparent := NewSignal(false)
 	opaque := map[string]bool{}
 	probe := func(name string) Element {
-		return Box().Style(Style{Height: 20, Width: style.Fill}).Draw(func(p *Painter, r Rect) { opaque[name] = p.opaque })
+		return Box().Style(style.Height(20), style.Width(style.Fill)).Draw(func(p *Painter, r Rect) { opaque[name] = p.opaque })
 	}
 	var list *ListElement[int, int]
 	tt := NewTester(func() {
@@ -25,22 +25,22 @@ func TestOpaqueUnderElements(t *testing.T) {
 			if transparent.Get() {
 				bg = style.Transparent
 			}
-			cur().Root().Style(Style{Background: bg})
+			cur().Root().Style(style.Background(bg))
 		})
-		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			Column().Style(Style{Width: 100}).Children(func() { probe("sidebar") })
-			Column().Style(Style{Grow: 1, Background: style.RGB(255, 255, 255)}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			Column().Style(style.Width(100)).Children(func() { probe("sidebar") })
+			Column().Style(style.Grow(1), style.Background(style.RGB(255, 255, 255))).Children(func() {
 				list = List(ints(10), self, func(i int, r ListRow) {
 					if i == 3 {
 						probe("row")
 					} else {
-						Box().Style(Style{Height: 20})
+						Box().Style(style.Height(20))
 					}
-				}).RowHeight(20).Style(Style{Height: 100, Padding: style.Pad(0)})
+				}).RowHeight(20).Style(style.Height(100), style.Padding(0))
 				probe("pane")
 				// Over the sidebar, out of the pane.
-				probe("overflow").Style(Style{Margin: style.Pad(0, 0, 0, -50), Width: 100, Height: 20})
-				Column().Style(Style{Background: style.RGBA(255, 255, 255, 0.5)}).Children(func() { probe("translucent") })
+				probe("overflow").Style(style.Margin(0, 0, 0, -50), style.Width(100), style.Height(20))
+				Column().Style(style.Background(style.RGBA(255, 255, 255, 0.5))).Children(func() { probe("translucent") })
 			})
 		})
 	}, 400, 300)
@@ -75,9 +75,9 @@ func TestOpaqueUnderElements(t *testing.T) {
 func TestCopiedTextFollowsTheBackgroundUnderIt(t *testing.T) {
 	bg := NewSignal(style.RGB(255, 255, 255))
 	tt := NewTester(func() {
-		cur().Root().Style(Style{Background: style.Transparent})
-		Column().Style(func() Style { return Style{Width: 200, Height: 100, Background: bg.Get()} }).Children(func() {
-			Text("Wiggle").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
+		cur().Root().Style(style.Background(style.Transparent))
+		Column().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(200), style.Height(100), style.Background(bg.Get())) })).Children(func() {
+			Text("Wiggle").Style(style.FontSize(14), style.TextColor(style.RGB(0, 0, 0)))
 		})
 	}, 300, 200)
 	id := tt.find("Wiggle")
@@ -116,16 +116,16 @@ func TestTransitionPinKeepsTextOpaque(t *testing.T) {
 	x := NewSignal(float32(20))
 	opaque := map[string]bool{}
 	probe := func(name string) Element {
-		return Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) { opaque[name] = p.lcd() })
+		return Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) { opaque[name] = p.lcd() })
 	}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 320, Height: 160, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Row().Style(func() Style {
-				return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: 20, Transition: tr}
-			}).Children(func() {
+		Box().Style(style.Width(320), style.Height(160), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			Row().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(x.Get()), style.Top(20), Animate(tr))
+			})).Children(func() {
 				probe("pinned")
-				Text("W iii").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
-				Column().Style(Style{Pose: style.Pose{X: 0.25}}).Children(func() { probe("translated") })
+				Text("W iii").Style(style.FontSize(14), style.TextColor(style.RGB(0, 0, 0)))
+				Column().Style(style.X(0.25)).Children(func() { probe("translated") })
 			})
 		})
 	}, 320, 160)

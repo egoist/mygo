@@ -37,7 +37,7 @@ edit gives the focus back to the list.
 ```go
 ui.List(files, func(f *File) int { return f.ID }, func(f *File, _ ui.ListRow) {
 	ui.EditableText(f.Name)
-	ui.Text(f.Kind).Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text(f.Kind).Style(s.TextColor(s.Palette.TextMuted))
 }).Select(chosen)
 ```
 

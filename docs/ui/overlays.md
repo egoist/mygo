@@ -26,7 +26,7 @@ ui.Popover(more, menuOpen, func(panel ui.Element) {
 })
 
 ui.Dialog(renaming, func(panel ui.Element) {
-	ui.Text("Rename").Style(ui.Style{FontWeight: s.Bold})
+	ui.Text("Rename").Style(s.FontWeight(s.Bold))
 	ui.TextInput(name).OnSubmit(func() { renaming.Set(false) })
 })
 ```
@@ -103,11 +103,11 @@ non-interactive ghost until its exit animation finishes. On `ui.Dialog`,
 the backdrop fades in and out alongside the panel:
 
 ```go
-var modalAnim = ui.Style{
-	Transition: &ui.Transition{Animation: ui.Snappy},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.96, Y: 8}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.96}},
-}
+var modalAnim = s.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.96)),
+	s.Exit(s.Opacity(0), s.Scale(0.96)),
+)
 
 ui.Dialog(open, func(panel ui.Element) {
 	panel.Style(modalAnim)
@@ -125,15 +125,15 @@ through anywhere its children do not cover:
 ```go
 ui.Show(offline, func() {
 	ui.Overlay(func() {
-		ui.Text("Offline").Style(ui.Style{
-			Position:   s.Absolute,
-			Top:        12,
-			Right:      12,
-			Padding:    s.Pad(4, 10),
-			Radius:     999,
-			Background: s.Palette.Danger,
-			TextColor:  s.Palette.AccentText,
-		})
+		ui.Text("Offline").Style(
+			s.Position(s.Absolute),
+			s.Top(12),
+			s.Right(12),
+			s.Padding(4, 10),
+			s.Radius(999),
+			s.Background(s.Palette.Danger),
+			s.TextColor(s.Palette.AccentText),
+		)
 	})
 })
 ```
@@ -179,7 +179,7 @@ tooltips are made of it.
 ```go
 ui.Show(app.unread, func() {
 	ui.AttachTo(inbox, ui.Placement{Side: ui.SideRight, Offset: 6}, func(panel ui.Element) {
-		ui.Text("New mail").Style(ui.Style{Padding: s.Pad(4, 8), Radius: 6, Background: s.Palette.Accent})
+		ui.Text("New mail").Style(s.Padding(4, 8), s.Radius(6), s.Background(s.Palette.Accent))
 	})
 })
 ```
@@ -216,8 +216,8 @@ look, with their behavior and what assistive technology reads:
 
 ```go
 ui.DialogBase(open, func(backdrop, panel ui.Element) {
-	backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
-	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+	backdrop.Style(s.Justify(s.End), s.Background(s.RGBA(0, 0, 0, 0.3)))
+	panel.Style(s.Padding(16), s.Background(s.Palette.Background), s.Radius(16))
 	ui.Text("Share")
 })
 ```

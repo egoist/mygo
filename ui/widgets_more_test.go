@@ -20,14 +20,14 @@ func TestTable(t *testing.T) {
 	sel, opened := NewSignal(-1), -1
 	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80, Align: style.End}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			Table(ints(len(names)), self, cols, func(row, col int) {
 				if col == 0 {
 					Text(names[row])
 				} else {
 					Textf("%d KB", row)
 				}
-			}).Select(sel).OnActivate(func(i int) { opened = i }).Style(Style{Grow: 1})
+			}).Select(sel).OnActivate(func(i int) { opened = i }).Style(style.Grow(1))
 		})
 	}, 400, 300)
 	if !tt.HasText("Name") || !tt.HasText("fileA0") || tt.HasText(names[99]) {
@@ -73,7 +73,7 @@ func TestTableRows(t *testing.T) {
 	cols := []TableColumn{{Title: "Name"}, {Title: "Notes", Width: 120}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tb = Table(ints(1000), self, cols, func(row, col int) {
 				switch {
 				case header(row):
@@ -88,7 +88,7 @@ func TestTableRows(t *testing.T) {
 				default:
 					Text("Short")
 				}
-			}).Header(header).RowHeight(0).Style(Style{Grow: 1})
+			}).Header(header).RowHeight(0).Style(style.Grow(1))
 		})
 	}, 400, 600)
 	row1, _ := rowBox(tb.Rows, 1)
@@ -126,8 +126,8 @@ func TestNumberInputsKeepToTheirWidth(t *testing.T) {
 		func() Element { return DecimalInput(NewSignal("600"), "100", "2000", "100") },
 	} {
 		tt := NewTester(func() {
-			Row().Style(Style{Padding: style.Pad(10), Align: style.Center}).Children(func() {
-				input().Style(Style{Width: 90}).Label("Wait")
+			Row().Style(style.Padding(10), style.Align(style.Center)).Children(func() {
+				input().Style(style.Width(90)).Label("Wait")
 				Text("after")
 			})
 		}, 400, 100)
@@ -143,7 +143,7 @@ func TestNumberInputsKeepToTheirWidth(t *testing.T) {
 func TestDateInputWide(t *testing.T) {
 	date := NewSignal(time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC))
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() { DateInput(date).Label("Due") })
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() { DateInput(date).Label("Due") })
 	}, 800, 420)
 	tt.Click("Due")
 	field := box(t, tt, "Due")
@@ -166,8 +166,8 @@ func TestProgressReverse(t *testing.T) {
 				if rtl {
 					dir = RightToLeft
 				}
-				Column().Direction(dir).Style(Style{Padding: style.Pad(10)}).Children(func() {
-					ProgressBar(0.25).Style(Style{Height: 10, Reverse: reverse})
+				Column().Direction(dir).Style(style.Padding(10)).Children(func() {
+					ProgressBar(0.25).Style(style.Height(10), style.Reverse(reverse))
 				})
 			}, 220, 30)
 			filled := func(x float32) bool { return sameColor(tt, x, 15, style.Palette.Accent) }
@@ -186,7 +186,7 @@ func TestProgressReverse(t *testing.T) {
 // it, and TestTooltipHidesWithMenu a menu its button opens.)
 func TestTooltipHidesOnPress(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 40, Padding: style.Pad(40), Align: style.Start}).Children(func() {
+		Row().Style(style.Gap(40), style.Padding(40), style.Align(style.Start)).Children(func() {
 			Button("Save").Tooltip("Save the file").OnClick(func() {})
 		})
 	}, 400, 200)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -71,7 +72,7 @@ func textX(prefix string) float32 {
 	ui.NewTester(func() {
 		c := ui.Current()
 		th := DefaultTheme(c.Theme())
-		s := ui.Style{Font: th.Font, FontSize: th.FontSize}
+		s := style.Of(style.Font(th.Font), style.FontSize(th.FontSize))
 		x = c.ShapeText(prefix+"x", s, 0).Width - c.ShapeText("x", s, 0).Width
 	}, 10, 10)
 	return x

@@ -19,13 +19,13 @@ ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Gap: 8, Radius: 22}).
 `glass.Glass` 是一种材质（`ui.Material`）：`Material` 用它代替背景填充元素，它的 `Radius` 决定形状，子元素绘制在玻璃上。材质随信号变化时，使用 `Element.MaterialFunc`。透过玻璃显示的是同一窗口中先绘制在它下方的内容：它之前的元素（例如在用 `Position: s.Absolute` 放在其上方的工具栏下滚动的内容），以及其他玻璃。
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// The toolbar floats over the content, which scrolls under it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12),
-		Padding: s.Pad(6), Radius: 26,
-	}).Material(glass.Glass{}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12),
+		s.Padding(6), s.Radius(26),
+	).Material(glass.Glass{}).Children(func() {
 		// ...
 	})
 })
@@ -39,14 +39,14 @@ ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 `Tint` 按颜色的 alpha 值把玻璃染向该颜色，用于醒目的按钮：`glass.Glass{Tint: s.Palette.Accent}`，文本用 `s.Palette.AccentText`。`Interactive` 让玻璃在元素（或其内部的内容）被按下时稍微变大，并在悬停时点亮边沿，如 AppKit 的交互式玻璃在 macOS 27 上那样：无论尺寸如何，在 150 ms 内左右各变大约 1.1 DIP、上下各 0.45 DIP。AppKit 还会把内容也拉伸约一个像素，这里的子元素则不会。按下事件会送达接收按下的元素，例如带 `OnClick` 的元素：
 
 ```go
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 20}).
+ui.Row().Style(s.Padding(8, 16), s.Radius(20)).
 	Role(ui.RoleButton).Focusable().
 	Material(glass.Glass{Tint: s.Palette.Accent, Interactive: true}).
 	OnClick(func() {
 		// ...
 	}).
 	Children(func() {
-		ui.Text("Done").Style(ui.Style{FontWeight: s.Bold, TextColor: s.Palette.AccentText})
+		ui.Text("Done").Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.AccentText))
 	})
 ```
 
@@ -59,10 +59,10 @@ ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 20}).
 `glass.NewGroup` 把一行元素放在同一个玻璃表面上，如 AppKit 的 `NSGlassEffectContainerView` 那样：几乎接触的窗格融合为一个，整个表面周围只有一圈边框，彼此移开时又会分离。
 
 ```go
-cut := ui.Style{Width: 76, Height: 44, Align: s.Center, Justify: s.Center}
+cut := s.Of(s.Width(76), s.Height(44), s.Align(s.Center), s.Justify(s.Center))
 
 g := glass.NewGroup(glass.Group{Radius: 22})
-g.Style(ui.Style{Gap: 6}).Children(func() {
+g.Style(s.Gap(6)).Children(func() {
 	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Cut") }))
 	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Copy") }))
 })
@@ -75,10 +75,10 @@ g.Style(ui.Style{Gap: 6}).Children(func() {
 在 macOS 26 及更高版本上，`Glass{Native: true}` 请求使用系统的 `NSGlassEffectView`，而不是着色器：
 
 ```go
-ui.Row().Style(ui.Style{
-	Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0),
-	Height: s.Px(60), Radius: 18,
-}).Material(glass.Glass{Native: true})
+ui.Row().Style(
+	s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
+	s.Height(60), s.Radius(18),
+).Material(glass.Glass{Native: true})
 ```
 
 系统的玻璃放在窗口内容之下、`ui.WebView` 的页面之上，在那里采样页面，因此 webview 上方的原生 UI 工具栏能得到真正的 Liquid Glass，如 macOS 自己的工具栏那样。在其他地方，以及开启“降低透明度”时，由着色器绘制，而着色器看不到页面的任何内容。原生玻璃采样的是绘制表面之下的内容：webview 的页面，或窗口的材质；它从不采样帧自身绘制的元素，因为内容是玻璃之上的一个绘制表面。要在任意原生 UI 上使用原生窗格，就需要把帧绘制到两个绘制表面中，让玻璃夹在它们之间，而 MyGo 不这样做；这类情况由着色器绘制。
@@ -92,16 +92,16 @@ ui.Row().Style(ui.Style{
 `glass.ScrollEdge` 是 macOS 26 及更高版本的滚动边缘效果，一种材质，用于盖在内容边缘上的元素：内容在一排控件下方滚动，这层材质让控件从内容中突显出来，就像 SwiftUI 用 `scrollEdgeEffectStyle` 绘制 `safeAreaBar` 那样：
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// The content fades into the background under the bar.
-	ui.Box().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Height: s.Px(74),
-	}).Material(glass.ScrollEdge{})
+	ui.Box().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(74),
+	).Material(glass.ScrollEdge{})
 	// Buttons of glass float over it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12), Gap: 6,
-	}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12), s.Gap(6),
+	).Children(func() {
 		// ...
 	})
 })
@@ -121,18 +121,18 @@ ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 `Mask` 让它成为渐进模糊：一个 `LinearGradient`，其 alpha 表示每个位置按 `Radius` 的多少模糊，如 CSS 的 `mask-image` 那样。渐变不透明的地方，透出的内容按 `Radius` 模糊；半透明的地方模糊得少一些；透明的地方完全不模糊；渐变的颜色不显示。这样，栏下的内容在栏的边缘处模糊得最多，离它越远越少。
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// What scrolls under the toolbar blurs, the more the nearer the top.
-	ui.Box().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Height: s.Px(88),
-	}).Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{
+	ui.Box().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(88),
+	).Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{
 		From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180, Start: 0.3, End: 1,
 	}})
 	// Buttons of glass float over it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12), Gap: 6,
-	}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12), s.Gap(6),
+	).Children(func() {
 		// ...
 	})
 })

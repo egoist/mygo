@@ -13,8 +13,8 @@ import (
 func TestMenuPresentationInspectorFields(t *testing.T) {
 	var box Element
 	tt, in := inspected(drawingMenus(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Box().Ref(&box).Key("box").Style(Style{Width: 120, Height: 40})
+		Column().Style(style.Padding(20)).Children(func() {
+			Box().Ref(&box).Key("box").Style(style.Width(120), style.Height(40))
 		})
 	}))
 	openInspector(tt, in)

@@ -79,7 +79,7 @@ field's label does. The label can come before the control or after it:
 caption := ui.Text("Card number").Style(muted)
 ui.TextInput(card).LabelledBy(caption)
 
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	agree := ui.Checkbox(agreed, "")
 	agree.LabelledBy(ui.Text("I agree to the terms"))
 })
@@ -113,9 +113,9 @@ An invalid element shows its style's `Invalid` state, merged over the
 others, as a text input's `Danger` border:
 
 ```go
-ui.TextInput(code).Invalid(bad).Style(ui.Style{
-	Invalid: &ui.Style{BorderColor: s.Palette.Danger, Background: s.Palette.Surface},
-})
+ui.TextInput(code).Invalid(bad).Style(
+	s.Invalid(s.BorderColor(s.Palette.Danger), s.Background(s.Palette.Surface)),
+)
 ```
 
 ## Accessibility

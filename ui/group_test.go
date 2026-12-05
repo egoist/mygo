@@ -37,10 +37,10 @@ func layered(tt *Tester) bool {
 func TestOpacityGroup(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 20, Top: 20, Width: 60, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(20), style.Width(60), style.Height(40), style.Opacity(0.5)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
 			})
 		})
 	}, 100, 80)
@@ -62,11 +62,11 @@ func TestOpacityGroupFlat(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	x := NewSignal[float32](50)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 80, Opacity: style.Frac(0.5)}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-			Box().Style(func() Style {
-				return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(0), Width: 40, Height: 40, Background: red}
-			})
+		Box().Style(style.Width(100), style.Height(80), style.Opacity(0.5)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(x.Get()), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+			}))
 		})
 	}, 100, 80)
 	nearPixel(t, tt.Image(), 25, 20, [3]int{255, 127, 127})
@@ -102,9 +102,9 @@ func TestOpacityGroupOpaque(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(Style{Width: 40, Height: 40, Background: red, BorderWidth: 4, BorderColor: blue, Opacity: style.Frac(0.5)})
-			Column().Style(Style{Background: red, Opacity: style.Frac(1)}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 40, Background: blue})
+			Box().Style(style.Width(40), style.Height(40), style.Background(red), style.BorderWidth(4), style.BorderColor(blue), style.Opacity(0.5))
+			Column().Style(style.Background(red), style.Opacity(1)).Children(func() {
+				Box().Style(style.Width(40), style.Height(40), style.Background(blue))
 			})
 		})
 	}, 100, 100)
@@ -122,17 +122,17 @@ func TestOpacityGroupComesBack(t *testing.T) {
 	faded := NewSignal(true)
 	label := NewSignal("a")
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: white}).Children(func() {
-			Box().Style(func() Style {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(white)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
 				o := style.Frac(1)
 				if faded.Get() {
 					o = style.Frac(0.5)
 				}
-				return Style{Width: 80, Height: 40, Background: red, Opacity: o}
-			}).Children(func() {
-				Text(label.Get).Style(Style{TextColor: white})
+				return style.Of(style.Width(80), style.Height(40), style.Background(red), style.Opacity(o))
+			})).Children(func() {
+				Text(label.Get).Style(style.TextColor(white))
 			})
-			Box().Style(Style{Width: 20, Height: 20, Background: red})
+			Box().Style(style.Width(20), style.Height(20), style.Background(red))
 		})
 	}, 100, 100)
 	nearPixel(t, tt.Image(), 70, 30, [3]int{255, 127, 127})
@@ -169,11 +169,11 @@ func painted(img *image.RGBA, r image.Rectangle) bool {
 func TestOpacityGroupHoldsBlur(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 80, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 40, Top: style.Px(0), Width: 40, Height: 40, Background: red}).Blur(6)
+		Box().Style(style.Width(200), style.Height(100), style.Background(white)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(60), style.Top(30), style.Width(80), style.Height(40), style.Opacity(0.5)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(0), style.Width(40), style.Height(40), style.Background(red)).Blur(6)
 			})
 		})
 	}, 200, 100)
@@ -194,10 +194,10 @@ func TestOpacityGroupHoldsBlur(t *testing.T) {
 func TestOpacityGroupHoldsTextShadow(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 20, Top: 30, Width: 40, Height: 40, Opacity: style.Frac(0.5)}).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Text("Hi").Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), FontSize: 20, TextShadow: NewTextShadow(80, 0, 0, style.RGB(0, 0, 255))})
+		Box().Style(style.Width(200), style.Height(100), style.Background(white)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(30), style.Width(40), style.Height(40), style.Opacity(0.5)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Text("Hi").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.FontSize(20), TextShadow(80, 0, 0, style.RGB(0, 0, 255)))
 			})
 		})
 	}, 200, 100)
@@ -215,9 +215,9 @@ func TestOpacityGroupHoldsTextShadow(t *testing.T) {
 func TestCacheHoldsBlur(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 40, Height: 40}).Cache().Children(func() {
-				Box().Style(Style{Width: 40, Height: 40, Background: red}).Blur(6)
+		Box().Style(style.Width(200), style.Height(100), style.Background(white)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(60), style.Top(30), style.Width(40), style.Height(40)).Cache().Children(func() {
+				Box().Style(style.Width(40), style.Height(40), style.Background(red)).Blur(6)
 			})
 		})
 	}, 200, 100)
@@ -238,16 +238,16 @@ func TestLayerKeepsTransformedChildren(t *testing.T) {
 		"cache": func(e Element) Element { return e.Cache() },
 		"blur":  func(e Element) Element { return e.Blur(0.5) },
 	}
-	turns := map[string]style.Pose{
+	turns := map[string]style.Transform{
 		"scale":  {Scale: 0.5},
 		"rotate": {Rotate: 45},
 	}
 	for ln, layer := range layers {
 		for tn, turn := range turns {
 			tt := NewTester(func() {
-				Box().Style(Style{Width: 200, Height: 100, Background: white}).Children(func() {
-					layer(Box().Style(Style{Position: style.Absolute, Left: 60, Top: 30, Width: 40, Height: 40})).Children(func() {
-						Box().Style(Style{Width: 40, Height: 40, Background: red, Pose: turn})
+				Box().Style(style.Width(200), style.Height(100), style.Background(white)).Children(func() {
+					layer(Box().Style(style.Position(style.Absolute), style.Left(60), style.Top(30), style.Width(40), style.Height(40))).Children(func() {
+						Box().Style(style.Width(40), style.Height(40), style.Background(red), style.Pose(turn))
 					})
 				})
 			}, 200, 100)
@@ -272,10 +272,10 @@ func TestLayerKeepsTransformedChildren(t *testing.T) {
 func TestOpacityGroupCache(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
-			Box().Style(Style{Width: 60, Height: 40, Opacity: style.Frac(0.5)}).Cache().Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+		Column().Style(style.Width(100), style.Height(80), style.Background(white)).Children(func() {
+			Box().Style(style.Width(60), style.Height(40), style.Opacity(0.5)).Cache().Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
 			})
 		})
 	}, 100, 80)
@@ -293,9 +293,9 @@ func TestOpacityGroupCache(t *testing.T) {
 func TestOpacityGroupDraws(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
-			Box().Style(Style{Width: 60, Height: 40, Background: red, Opacity: style.Frac(0.5)}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
+		Column().Style(style.Width(100), style.Height(80), style.Background(white)).Children(func() {
+			Box().Style(style.Width(60), style.Height(40), style.Background(red), style.Opacity(0.5)).Children(func() {
+				Box().Style(style.Width(40), style.Height(40)).Draw(func(p *Painter, r Rect) {
 					p.Fill(r, red, 0)
 					p.AnimationFrame()
 				})
@@ -317,11 +317,11 @@ func TestOpacityGroupDraws(t *testing.T) {
 func TestOpacityGroupTurned(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200, Height: 200, Background: white}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 50, Top: 50, Width: 100, Height: 100,
-				Pose: style.Pose{Rotate: 45}, Opacity: style.Frac(0.5)}).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 100, Height: 100, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 25, Top: 25, Width: 50, Height: 50, Background: red})
+		Column().Style(style.Width(200), style.Height(200), style.Background(white)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(50), style.Top(50), style.Width(100), style.Height(100),
+				style.Rotate(45), style.Opacity(0.5)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(100), style.Height(100), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(25), style.Top(25), style.Width(50), style.Height(50), style.Background(red))
 			})
 		})
 	}, 200, 200)
@@ -339,10 +339,10 @@ func TestOpacityGroupFadedOut(t *testing.T) {
 	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
 	opacity := NewSignal[float32](0.5)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Height: 80, Background: white}).Children(func() {
-			Box().Style(func() Style { return Style{Width: 60, Height: 40, Opacity: style.Frac(opacity.Get())} }).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 40, Height: 40, Background: red})
-				Box().Style(Style{Position: style.Absolute, Left: 20, Top: style.Px(0), Width: 40, Height: 40, Background: red})
+		Column().Style(style.Width(100), style.Height(80), style.Background(white)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(60), style.Height(40), style.Opacity(opacity.Get())) })).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
+				Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(0), style.Width(40), style.Height(40), style.Background(red))
 			})
 		})
 	}, 100, 80)

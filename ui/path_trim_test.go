@@ -45,7 +45,7 @@ func TestPathTrim(t *testing.T) {
 	// Painted, a trimmed stroke shows only its part.
 	red := style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			p.StrokePath((&Path{}).MoveTo(r.X, r.Y+10).LineTo(r.X+100, r.Y+10).Trim(0, 0.5), 4, red)
 		})
 	}, 100, 20)
@@ -59,7 +59,7 @@ func TestPathTrim(t *testing.T) {
 	// show a dot that goes at once.
 	kept := NewSignal(float32(0.004)) // 0.4 of a 4 wide stroke
 	tt = NewTester(func() {
-		el := Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) {
+		el := Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			p.StrokePath((&Path{}).MoveTo(r.X+10, r.Y+10).LineTo(r.X+110, r.Y+10).Trim(0, kept.Peek()), 4, red)
 		})
 		Effect(func() { kept.Get(); el.Repaint() })

@@ -47,11 +47,11 @@ func TestTransitionEntersScaledAndTurned(t *testing.T) {
 	show := NewSignal(false)
 	var pop Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
 			Show(show, func() {
-				pop = Box().Style(Style{Width: 40, Height: 40, Transition: &Transition{Animation: lin100ms},
-					Enter: &Style{Pose: style.Pose{Scale: 0.5, Rotate: 90}},
-					Exit:  &Style{Pose: style.Pose{Scale: 2}, Opacity: style.Frac(0)}})
+				pop = Box().Style(style.Width(40), style.Height(40), Animate(&Transition{Animation: lin100ms}),
+					style.Enter(style.Scale(0.5), style.Rotate(90)),
+					style.Exit(style.Scale(2), style.Opacity(0)))
 			})
 		})
 	}, 200, 200)
@@ -86,14 +86,14 @@ func TestTransitionMatchesElements(t *testing.T) {
 	tr := &Transition{Animation: lin100ms, Match: photo{7}}
 	var thumb, hero Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
+		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Box().Style(Style{Position: style.Absolute, Left: 100, Top: 100, Width: 200, Height: 100}).Children(func() {
-					hero = Box().Style(Style{Width: 200, Height: 100, Background: style.RGB(0, 0, 255), Transition: tr})
+				Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.Width(200), style.Height(100)).Children(func() {
+					hero = Box().Style(style.Width(200), style.Height(100), style.Background(style.RGB(0, 0, 255)), Animate(tr))
 				})
 			}, func() {
-				Box().Style(Style{Position: style.Absolute, Left: 20, Top: 30, Width: 100, Height: 100}).Children(func() {
-					thumb = Box().Style(Style{Width: 40, Height: 20, Background: style.RGB(255, 0, 0), Transition: tr})
+				Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(30), style.Width(100), style.Height(100)).Children(func() {
+					thumb = Box().Style(style.Width(40), style.Height(20), style.Background(style.RGB(255, 0, 0)), Animate(tr))
 				})
 			})
 		})
@@ -148,18 +148,18 @@ func TestTransitionWithoutMotionFades(t *testing.T) {
 	tr := &Transition{Animation: lin100ms}
 	var fade, fold Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
-			Box().Style(func() Style {
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
 				bg := style.RGB(0, 0, 255)
 				if show.Get() {
 					bg = style.RGB(255, 0, 0)
 				}
-				return Style{Width: 50, Height: 50, Background: bg, Transition: tr}
-			})
+				return style.Of(style.Width(50), style.Height(50), style.Background(bg), Animate(tr))
+			}))
 			Show(show, func() {
-				fade = Box().Style(Style{Width: 20, Height: 20, Transition: tr,
-					Enter: &Style{Pose: style.Pose{Y: 30}, Opacity: style.Frac(0)}, Exit: &Style{Pose: style.Pose{Y: 30}, Opacity: style.Frac(0)}})
-				fold = Box().Style(Style{Width: 20, Height: 20, Transition: tr, Enter: &Style{Collapse: true}})
+				fade = Box().Style(style.Width(20), style.Height(20), Animate(tr),
+					style.Enter(style.Y(30), style.Opacity(0)), style.Exit(style.Y(30), style.Opacity(0)))
+				fold = Box().Style(style.Width(20), style.Height(20), Animate(tr), style.Enter(style.Collapse(true)))
 			})
 		})
 	}, 200, 200)
@@ -197,11 +197,11 @@ func TestTransitionEnterFollowsTheLayout(t *testing.T) {
 	shown, above := NewSignal(false), NewSignal(float32(20))
 	var panel Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 300, Height: 200}).Children(func() {
-			Box().Style(func() Style { return Style{Width: 20, Height: style.Px(above.Get())} })
+		Column().Style(style.Width(300), style.Height(200)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(20), style.Height(above.Get())) }))
 			Show(shown, func() {
-				panel = Box().Style(Style{Width: 40, Height: 20, Transition: &Transition{Animation: Animation{Duration: 100 * time.Millisecond}, Colors: true},
-					Enter: &Style{Pose: style.Pose{X: 8}, Opacity: style.Frac(0)}})
+				panel = Box().Style(style.Width(40), style.Height(20), Animate(&Transition{Animation: Animation{Duration: 100 * time.Millisecond}, Colors: true}),
+					style.Enter(style.X(8), style.Opacity(0)))
 			})
 		})
 	}, 300, 200)
@@ -230,11 +230,11 @@ func TestTransitionBackFollowsNoLayoutTwice(t *testing.T) {
 	shown, above := NewSignalFunc([]string{"panel"}, nil), NewSignal(float32(20))
 	var panel Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 300, Height: 200}).Children(func() {
-			Box().Style(func() Style { return Style{Width: 20, Height: style.Px(above.Get())} })
+		Column().Style(style.Width(300), style.Height(200)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(20), style.Height(above.Get())) }))
 			For(shown, func(s string) string { return s }, func(string) {
-				panel = Box().Style(Style{Width: 40, Height: 20, Transition: &Transition{Animation: lin100ms, Colors: true},
-					Exit: &Style{Pose: style.Pose{X: 8}, Opacity: style.Frac(0)}})
+				panel = Box().Style(style.Width(40), style.Height(20), Animate(&Transition{Animation: lin100ms, Colors: true}),
+					style.Exit(style.X(8), style.Opacity(0)))
 			})
 		})
 	}, 300, 200)
@@ -271,13 +271,13 @@ func TestTransitionBackFollowsNoLayoutTwice(t *testing.T) {
 func TestTransitionEnterCollapsedFollowsTheLayout(t *testing.T) {
 	shown, h := NewSignal(false), NewSignal(float32(40))
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 300, Height: 200}).Children(func() {
+		Column().Style(style.Width(300), style.Height(200)).Children(func() {
 			Show(shown, func() {
-				Box().Style(func() Style {
-					return Style{Width: 40, Height: style.Px(h.Get()), Transition: &Transition{Animation: lin100ms, Colors: true}, Enter: &Style{Collapse: true}}
-				})
+				Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(40), style.Height(h.Get()), Animate(&Transition{Animation: lin100ms, Colors: true}), style.Enter(style.Collapse(true)))
+				}))
 			})
-			Box().Label("below").Style(Style{Height: 10})
+			Box().Label("below").Style(style.Height(10))
 		})
 	}, 300, 200)
 	below := func() float32 { r, _ := tt.Find("below"); return r.Y }
@@ -304,10 +304,10 @@ func TestTransitionExitsKeepSiblingOrder(t *testing.T) {
 	run := func() ([]style.Color, []byte) {
 		shown := NewSignal(true)
 		tt := NewTester(func() {
-			Row().Style(Style{Width: 200, Height: 40}).Children(func() {
+			Row().Style(style.Width(200), style.Height(40)).Children(func() {
 				Show(shown, func() {
 					for _, bg := range colors {
-						Box().Style(Style{Width: 20, Height: 20, Background: bg, Transition: &Transition{Animation: lin100ms}, Exit: &Style{Pose: style.Pose{X: 15}}})
+						Box().Style(style.Width(20), style.Height(20), style.Background(bg), Animate(&Transition{Animation: lin100ms}), style.Exit(style.X(15)))
 					}
 				})
 			})
@@ -338,12 +338,12 @@ func TestTransitionExitsOneFrameApartKeepOrder(t *testing.T) {
 	tr := &Transition{Animation: lin100ms}
 	red, green := style.RGB(255, 0, 0), style.RGB(0, 255, 0)
 	tt := NewTester(func() {
-		Row().Style(Style{Width: 200, Height: 40}).Children(func() {
+		Row().Style(style.Width(200), style.Height(40)).Children(func() {
 			Show(first, func() {
-				Box().Style(Style{Width: 20, Height: 20, Background: red, Transition: tr, Exit: &Style{Pose: style.Pose{X: 15}}})
+				Box().Style(style.Width(20), style.Height(20), style.Background(red), Animate(tr), style.Exit(style.X(15)))
 			})
 			Show(second, func() {
-				Box().Style(Style{Width: 20, Height: 20, Background: green, Transition: tr, Exit: &Style{Pose: style.Pose{X: 15}}})
+				Box().Style(style.Width(20), style.Height(20), style.Background(green), Animate(tr), style.Exit(style.X(15)))
 			})
 		})
 	}, 200, 40)
@@ -372,10 +372,10 @@ func TestTransitionEntersAndExitsBlurred(t *testing.T) {
 	tr := &Transition{Animation: lin100ms}
 	var box Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200, Background: style.RGB(255, 255, 255)}).Children(func() {
+		Box().Style(style.Width(200), style.Height(200), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Show(show, func() {
-				box = Box().Style(Style{Position: style.Absolute, Left: 80, Top: 80, Width: 40, Height: 40, Background: style.RGB(255, 0, 0),
-					Transition: tr, Enter: &Style{Blur: 8}, Exit: &Style{Blur: 4}}).Blur(own)
+				box = Box().Style(style.Position(style.Absolute), style.Left(80), style.Top(80), style.Width(40), style.Height(40), style.Background(style.RGB(255, 0, 0)),
+					Animate(tr), style.Enter(style.Blur(8)), style.Exit(style.Blur(4))).Blur(own)
 			})
 		})
 	}, 200, 200)
@@ -424,10 +424,10 @@ func TestTransitionBlurWithoutMotion(t *testing.T) {
 	show := NewSignal(false)
 	var box Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
 			Show(show, func() {
-				box = Box().Style(Style{Width: 40, Height: 40, Transition: &Transition{Animation: lin100ms},
-					Enter: &Style{Blur: 6, Pose: style.Pose{Y: 20}}})
+				box = Box().Style(style.Width(40), style.Height(40), Animate(&Transition{Animation: lin100ms}),
+					style.Enter(style.Blur(6), style.Y(20)))
 			})
 		})
 	}, 200, 200)
@@ -448,18 +448,18 @@ func TestTransitionChildExitDecidesAsItGoes(t *testing.T) {
 	parentExit := NewSignal(true)
 	var slot Element
 	tt := NewTester(func() {
-		slot = Box().Style(Style{Width: 200, Height: 100}).ChildExit(func() Style {
+		slot = Box().Style(style.Width(200), style.Height(100)).ChildExit(func() style.Attr {
 			if !parentExit.Get() {
-				return Style{}
+				return cstyle{}
 			}
-			return Style{Pose: style.Pose{X: -40 * dir.Get()}, Opacity: style.Frac(0)}
+			return style.Of(style.X(-40*dir.Get()), style.Opacity(0))
 		}).Children(func() {
 			Dynamic(func() {
 				d := dir.Peek()
-				Box().Label("page" + string(rune('0'+page.Get()))).Style(Style{Position: style.Absolute, Width: 100, Height: 100,
-					Transition: &Transition{Animation: lin100ms},
-					Enter:      &Style{Pose: style.Pose{X: 40 * d}, Opacity: style.Frac(0)},
-					Exit:       &Style{Pose: style.Pose{X: -40 * d}, Opacity: style.Frac(0)}})
+				Box().Label("page"+string(rune('0'+page.Get()))).Style(style.Position(style.Absolute), style.Width(100), style.Height(100),
+					Animate(&Transition{Animation: lin100ms}),
+					style.Enter(style.X(40*d), style.Opacity(0)),
+					style.Exit(style.X(-40*d), style.Opacity(0)))
 			})
 		})
 	}, 200, 100)
@@ -500,12 +500,12 @@ func TestTransitionChildExitDecidesAsItGoes(t *testing.T) {
 // leaves, and that one gone before it showed leaves nothing.
 func TestTransitionAfterExits(t *testing.T) {
 	page := NewSignal(0)
-	panel := Style{Position: style.Absolute, Width: 100, Height: 100, Background: style.RGB(0, 0, 255),
-		Transition: &Transition{Animation: lin100ms, AfterExits: true},
-		Enter:      &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}}
+	panel := style.Of(style.Position(style.Absolute), style.Width(100), style.Height(100), style.Background(style.RGB(0, 0, 255)),
+		Animate(&Transition{Animation: lin100ms, AfterExits: true}),
+		style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 	var slot Element
 	tt := NewTester(func() {
-		slot = Box().Style(Style{Width: 200, Height: 100}).Children(func() {
+		slot = Box().Style(style.Width(200), style.Height(100)).Children(func() {
 			Dynamic(func() {
 				Box().Label("page" + string(rune('0'+page.Get()))).Style(panel)
 			})
@@ -556,17 +556,17 @@ func TestTransitionAfterExitsFocus(t *testing.T) {
 			heldTr := &Transition{Animation: lin100ms, AfterExits: true}
 			tt := NewTester(func() {
 				Column().Children(func() {
-					ButtonBase().Label("other").Style(Style{Width: 80, Height: 20})
-					Box().Style(Style{Width: 200, Height: 40}).Children(func() {
+					ButtonBase().Label("other").Style(style.Width(80), style.Height(20))
+					Box().Style(style.Width(200), style.Height(40)).Children(func() {
 						Show(confirm, func() {
-							held = ButtonBase().Label("confirm").Style(Style{Width: 80, Height: 20, Transition: heldTr,
-								Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+							held = ButtonBase().Label("confirm").Style(style.Width(80), style.Height(20), Animate(heldTr),
+								style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 							if how == "autofocus" {
 								held.AutoFocus()
 							}
 						}, func() {
-							ButtonBase().Label("delete").Style(Style{Width: 80, Height: 20, Transition: tr,
-								Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+							ButtonBase().Label("delete").Style(style.Width(80), style.Height(20), Animate(tr),
+								style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 						})
 					})
 				})
@@ -609,11 +609,11 @@ func TestTransitionMotionPercent(t *testing.T) {
 	show := NewSignal(false)
 	var p Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
 			Show(show, func() {
-				p = Box().Style(Style{Position: style.Absolute, Left: 100, Top: 100, Width: 40, Height: 20, Transition: &Transition{Animation: lin100ms},
-					Enter: &Style{Pose: style.Pose{XPercent: -100}},
-					Exit:  &Style{Pose: style.Pose{X: 10, YPercent: 50}}})
+				p = Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.Width(40), style.Height(20), Animate(&Transition{Animation: lin100ms}),
+					style.Enter(style.TranslatePercent(-100, 0)),
+					style.Exit(style.X(10), style.TranslatePercent(0, 50)))
 			})
 		})
 	}, 200, 200)
@@ -658,9 +658,9 @@ func TestTransitionExitDelay(t *testing.T) {
 			tr := tc.t
 			tr.Animation = Animation{Duration: 100 * ms, Ease: Linear, Delay: tc.delay}
 			tt := NewTester(func() {
-				Row().Style(Style{Width: 200, Height: 40, Background: style.RGB(255, 255, 255)}).Children(func() {
+				Row().Style(style.Width(200), style.Height(40), style.Background(style.RGB(255, 255, 255))).Children(func() {
 					Show(shown, func() {
-						Box().Style(Style{Width: 20, Height: 20, Background: style.RGB(255, 0, 0), Transition: &tr, Exit: &Style{Pose: style.Pose{X: 15}}})
+						Box().Style(style.Width(20), style.Height(20), style.Background(style.RGB(255, 0, 0)), Animate(&tr), style.Exit(style.X(15)))
 					})
 				})
 			}, 200, 40)
@@ -693,11 +693,11 @@ func TestTransitionChildFollowsParentSize(t *testing.T) {
 		pw, ph := NewSignal(float32(120)), NewSignal(float32(44))
 		var c Element
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 300, Height: 300}).Children(func() {
-				Box().Style(func() Style {
-					return Style{Width: style.Px(pw.Get()), Height: style.Px(ph.Get()), Transition: &Transition{Size: true, Animation: Animation{Duration: d, Ease: Linear}}}
-				}).Children(func() {
-					st := Style{Width: 20, Height: 20, Position: style.Absolute, Bottom: style.Px(0), Right: style.Px(0)}
+			Box().Style(style.Width(300), style.Height(300)).Children(func() {
+				Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(pw.Get()), style.Height(ph.Get()), Animate(&Transition{Size: true, Animation: Animation{Duration: d, Ease: Linear}}))
+				})).Children(func() {
+					st := style.Of(style.Width(20), style.Height(20), style.Position(style.Absolute), style.Bottom(0), style.Right(0))
 					if child != nil {
 						st.Transition = child
 					}
@@ -753,15 +753,15 @@ func TestTransitionFlipsWithItsAttachment(t *testing.T) {
 	top, open, flip := NewSignal(float32(20)), NewSignal(false), NewSignal(true)
 	var panel Element
 	tt := NewTester(func() {
-		anchor := ButtonBase().Label("anchor").Style(func() Style {
-			return Style{Position: style.Absolute, Left: 20, Top: style.Px(top.Get()), Width: 40, Height: 20}
-		})
+		anchor := ButtonBase().Label("anchor").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(20), style.Top(top.Get()), style.Width(40), style.Height(20))
+		}))
 		Show(open, func() {
 			AttachTo(anchor, Placement{Side: SideBottom}, func(p Element) {
 				panel = p
 				tr := &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}, Flip: flip.Peek()}
-				p.Style(Style{Width: 60, Height: 60, Transition: tr,
-					Enter: &Style{Pose: style.Pose{Y: -8}}, Exit: &Style{Pose: style.Pose{Y: -8}}})
+				p.Style(style.Width(60), style.Height(60), Animate(tr),
+					style.Enter(style.Y(-8)), style.Exit(style.Y(-8)))
 			})
 		})
 	}, 200, 200)

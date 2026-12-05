@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // Tests of timelines ported from before 1.0 (docs/rfc/pre-1.0-tests/motion.md).
@@ -336,7 +338,7 @@ func TestTimelinesOfTwoElements(t *testing.T) {
 		for i := range tls {
 			tls[i] = NewTimeline(TimelineOptions{Paused: true})
 			v[i] = tls[i].Tween(linearTween(0, 100, 400*time.Millisecond))
-			Box().Style(func() Style { return Style{Width: s(10 + v[i].Get()), Height: s(10)} })
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(s(10+v[i].Get())), style.Height(s(10))) }))
 		}
 	}, 300, 100)
 	tls[0].Play()

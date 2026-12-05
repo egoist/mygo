@@ -28,14 +28,14 @@ var (
 	sizes  = [...]float32{16, 24, 32, 48}
 	colors = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
-	page    = ui.Style{Width: s.Fill, Height: s.Fill}
-	toolbar = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 12, Padding: s.Pad(16), Align: s.Center}
-	grid    = ui.Style{Gap: 12, Padding: s.Pad(0, 16, 16, 16)}
-	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
-	card    = ui.Style{Width: s.Px(132), Height: s.Px(116), Align: s.Center, Justify: s.Center, Gap: 14,
-		Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
-	stage = ui.Style{Height: s.Px(48), Align: s.Center, Justify: s.Center}
-	name  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	toolbar = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(12), s.Padding(16), s.Align(s.Center))
+	grid    = s.Of(s.Gap(12), s.Padding(0, 16, 16, 16))
+	row     = s.Of(s.Direction(s.Horizontal), s.Gap(12))
+	card    = s.Of(s.Width(132), s.Height(116), s.Align(s.Center), s.Justify(s.Center), s.Gap(14),
+		s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	stage = s.Of(s.Height(48), s.Align(s.Center), s.Justify(s.Center))
+	name  = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 )
 
 // perRow is how many indicators a row of the gallery shows.

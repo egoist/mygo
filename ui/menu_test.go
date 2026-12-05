@@ -36,8 +36,8 @@ func (a *menuApp) view() {
 			m.Item("Date")
 		})
 	}
-	Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
-		row := Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report.pdf").Children(func() {
+	Column().Style(style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
+		row := Row().Style(style.Padding(8)).Focusable().Label("Report.pdf").Children(func() {
 			Text("Report.pdf")
 		})
 		if a.drawn {
@@ -51,7 +51,7 @@ func (a *menuApp) view() {
 			}
 			return "loose"
 		})
-		Box().Label("plain").Style(Style{Width: 60, Height: 30}).OnClick(func() {})
+		Box().Label("plain").Style(style.Width(60), style.Height(30)).OnClick(func() {})
 	})
 }
 
@@ -124,9 +124,9 @@ func TestContextMenu(t *testing.T) {
 func TestInnermostContextMenu(t *testing.T) {
 	var got string
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Text("outer")
-			Box().Style(Style{Padding: style.Pad(10)}).Children(func() {
+			Box().Style(style.Padding(10)).Children(func() {
 				Text("inner")
 			}).ContextMenu(func(m *Menu) { m.Item("Inner").OnClick(func() { got = "inner" }) })
 		}).ContextMenu(func(m *Menu) { m.Item("Outer").OnClick(func() { got = "outer" }) })
@@ -348,7 +348,7 @@ func TestPopoverMenuSameLetterAgain(t *testing.T) {
 func TestPopoverMenuButtonOpensBelowAndFlips(t *testing.T) {
 	for _, bottom := range []bool{false, true} {
 		tt := NewTester(func() {
-			st := Style{Height: style.Fill, Padding: style.Pad(10)}
+			st := style.Of(style.Height(style.Fill), style.Padding(10))
 			if bottom {
 				st.Justify = style.End
 			}

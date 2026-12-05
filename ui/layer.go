@@ -121,7 +121,7 @@ const (
 // panel that scrolls is no taller than the room it has there.
 type Placement struct {
 	Side       Side
-	Align      style.Align
+	Align      style.Alignment
 	Offset     float32
 	EdgeMargin float32
 }

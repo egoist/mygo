@@ -16,9 +16,9 @@ func labelsView() func() {
 		labels[i] = fmt.Sprintf("Item %d", i)
 	}
 	return func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for _, label := range labels {
-				ui.Text(label).Style(ui.Style{FontSize: 12, Padding: style.Pad(1, 2)})
+				ui.Text(label).Style(style.FontSize(12), style.Padding(1, 2))
 			}
 		})
 	}

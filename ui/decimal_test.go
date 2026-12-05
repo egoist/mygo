@@ -202,7 +202,7 @@ func TestParseDecimal(t *testing.T) {
 func TestDecimalInputOutsideField(t *testing.T) {
 	v := NewSignal("1.00")
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			DecimalInput(v, "0", "", "0.01").Label("Price")
 		})
 	}, 300, 100)

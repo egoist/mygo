@@ -42,7 +42,7 @@ func TestTesterAccess(t *testing.T) {
 			})
 			Button("More").Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
 			Button("Save").Disabled(true)
-			Box().Style(Style{Width: 24, Height: 24}).Label("Disk").Description("Disk full")
+			Box().Style(style.Width(24), style.Height(24)).Label("Disk").Description("Disk full")
 		})
 	}, 400, 600)
 
@@ -142,7 +142,7 @@ func TestAccessProperties(t *testing.T) {
 				Column().Role(RoleGroup).Label("1 of 3").RoleDescription("slide")
 			})
 			Button("Fruit").HasPopup(PopupListBox)
-			Box().Style(Style{Width: 8, Height: 100}).Focusable().Role(RoleSlider).Label("Gain").
+			Box().Style(style.Width(8), style.Height(100)).Focusable().Role(RoleSlider).Label("Gain").
 				Range(0, 100, level).Step(5).Value(valueText).Orientation(Vertical)
 			Column().Role(RoleToolbar).Label("Tools").Orientation(Horizontal)
 			Box().Role(RoleSeparator).Label("Rule").Orientation(Horizontal | Vertical)
@@ -312,8 +312,8 @@ func TestAccessError(t *testing.T) {
 func TestBusyCursor(t *testing.T) {
 	busy := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Busy(busy).Children(func() {
-			Box().Style(Style{Width: 100, Height: 40, Cursor: style.CursorPointer}).Label("Link")
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Busy(busy).Children(func() {
+			Box().Style(style.Width(100), style.Height(40), style.Cursor(style.CursorPointer)).Label("Link")
 		})
 	}, 300, 200)
 	tt.MoveTo(Point{200, 150})
@@ -339,7 +339,7 @@ func TestTesterAccessAll(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Button("Save")
-			ButtonBase().Children(func() { Box().Style(Style{Width: 16, Height: 16}) })
+			ButtonBase().Children(func() { Box().Style(style.Width(16), style.Height(16)) })
 			ButtonBase().Label("Close")
 		})
 	}, 300, 200)

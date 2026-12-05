@@ -97,19 +97,19 @@ var sections = [][2]string{
 }
 
 var (
-	fill     = ui.Style{Width: s.Fill, Height: s.Fill}
-	muted    = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
-	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	bold     = ui.Style{FontWeight: s.Bold}
-	white    = ui.Style{FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
-	dimWhite = ui.Style{FontSize: 12, TextColor: s.RGBA(255, 255, 255, 0.6)}
+	fill     = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	muted    = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	small    = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	bold     = s.FontWeight(s.Bold)
+	white    = s.Of(s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
+	dimWhite = s.Of(s.FontSize(12), s.TextColor(s.RGBA(255, 255, 255, 0.6)))
 	// panel is a dark box its children are clipped to.
-	panel = ui.Style{Radius: 16, Background: s.Hex("#0b1020"), Overflow: s.Clip}
+	panel = s.Of(s.Radius(16), s.Background(s.Hex("#0b1020")), s.Overflow(s.Clip))
 	// bar is a pane of glass over the top of a panel.
-	bar = ui.Style{Position: s.Absolute, Top: s.Px(10), Left: s.Px(12), Right: s.Px(12), Height: s.Px(46),
-		Radius: 23, Padding: s.Pad(0, 14), Direction: s.Horizontal, Align: s.Center}
+	bar = s.Of(s.Position(s.Absolute), s.Top(10), s.Left(12), s.Right(12), s.Height(46),
+		s.Radius(23), s.Padding(0, 14), s.Direction(s.Horizontal), s.Align(s.Center))
 	// over is the top of a panel, its content passing through.
-	over = ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0)}
+	over = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0))
 )
 
 func main() {
@@ -149,9 +149,9 @@ func main() {
 
 func (g *gallery) view() {
 	c := ui.Current()
-	ui.Row().Style(fill.With(ui.Style{Align: s.Stretch})).Children(func() {
-		ui.Column().Style(ui.Style{Width: s.Px(sidebarWidth), NoShrink: true, Background: s.Palette.Surface}).Children(func() {
-			ui.Box().Style(ui.Style{Height: s.Px(titleBarHeight), NoShrink: true}).DragWindow()
+	ui.Row().Style(fill, s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Width(sidebarWidth), s.NoShrink(true), s.Background(s.Palette.Surface)).Children(func() {
+			ui.Box().Style(s.Height(titleBarHeight), s.NoShrink(true)).DragWindow()
 			ui.Sidebar(g.page, func() {
 				for _, s := range sidebarSections {
 					ui.SidebarSection(s.title, nil, func() {
@@ -160,15 +160,15 @@ func (g *gallery) view() {
 						}
 					})
 				}
-			}).Style(ui.Style{Grow: 1}).Label("Pages")
+			}).Style(s.Grow(1)).Label("Pages")
 		})
-		ui.Box().Style(ui.Style{Width: s.Px(1), Background: s.Palette.Border})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: s.Px(0)}).Children(func() {
-			ui.Row().Style(func() ui.Style {
-				return ui.Style{Height: s.Px(titleBarHeight), NoShrink: true, Align: s.Center,
-					Padding: s.Pad(0, c.TitleBar().Get().Right+20, 0, 20)}
-			}).DragWindow().Children(func() {
-				ui.Text(func() string { return pageLabel(g.page.Get()) }).Style(ui.Style{FontSize: 15, FontWeight: s.Bold, NoWrap: true})
+		ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Height(titleBarHeight), s.NoShrink(true), s.Align(s.Center),
+					s.Padding(0, c.TitleBar().Get().Right+20, 0, 20))
+			})).DragWindow().Children(func() {
+				ui.Text(func() string { return pageLabel(g.page.Get()) }).Style(s.FontSize(15), s.FontWeight(s.Bold), s.NoWrap(true))
 			})
 			ui.Divider()
 			ui.Dynamic(func() {
@@ -192,7 +192,7 @@ func (g *gallery) view() {
 }
 
 // gradient is a box filled with a gradient from a to b.
-func gradient(s ui.Style, a, b s.Color) ui.Element {
+func gradient(s s.Attr, a, b s.Color) ui.Element {
 	return ui.Box().Style(s).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.FillGradient(r, ui.LinearGradient{From: a, To: b, Angle: 135}, s.Radius)
 	})
@@ -200,7 +200,7 @@ func gradient(s ui.Style, a, b s.Color) ui.Element {
 
 // body is the scrolling content of a page, under its description.
 func body(desc string, fn func()) {
-	ui.ScrollView().Style(ui.Style{Grow: 1, Padding: s.Pad(20, 24), Gap: 16}).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Padding(20, 24), s.Gap(16)).Children(func() {
 		ui.Text(desc).Style(muted)
 		fn()
 	})
@@ -219,9 +219,9 @@ func (g *gallery) overview() {
 		{pageBlur, "Blur", "A backdrop blur, even or fading along a gradient."},
 	}
 	body("What macOS 26 draws, from a button to a toolbar over a web page. Choose a page in the sidebar. A shader draws the same look everywhere.", func() {
-		gradient(ui.Style{Radius: 18, Padding: s.Pad(18), Gap: 12}, s.Hex("#0ea5e9"), s.Hex("#a855f7")).Children(func() {
+		gradient(s.Of(s.Radius(18), s.Padding(18), s.Gap(12)), s.Hex("#0ea5e9"), s.Hex("#a855f7")).Children(func() {
 			for _, it := range items {
-				ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 6, Radius: 16}).Material(glass.Glass{}).Children(func() {
+				ui.Column().Style(s.Padding(16), s.Gap(6), s.Radius(16)).Material(glass.Glass{}).Children(func() {
 					ui.Text(it.title).Style(white)
 					ui.Text(it.body).Style(dimWhite)
 					ui.Button("Open").OnClick(func() { g.page.Set(it.page) })
@@ -232,19 +232,19 @@ func (g *gallery) overview() {
 }
 
 func (g *gallery) nativePage() {
-	ui.Box().Style(ui.Style{Grow: 1}).Children(func() {
+	ui.Box().Style(s.Grow(1)).Children(func() {
 		ui.Dynamic(func() {
 			if v := g.web.Get(); v != nil {
 				ui.WebView(v).Style(fill)
 			} else {
-				ui.Text("Opening the page…").Style(ui.Style{Padding: s.Pad(20, 24)})
+				ui.Text("Opening the page…").Style(s.Padding(20, 24))
 			}
 		})
-		ui.Row().Style(bar.With(ui.Style{Top: s.Px(12), Left: s.Px(16), Right: s.Px(16), Height: s.Px(52), Radius: 26})).
+		ui.Row().Style(bar, s.Top(12), s.Left(16), s.Right(16), s.Height(52), s.Radius(26)).
 			Material(glass.Glass{Native: true}).Children(func() {
 			ui.Text("Native glass over the page").Style(bold)
 			ui.Spacer()
-			ui.Text("Scroll it").Style(ui.Style{FontSize: 12})
+			ui.Text("Scroll it").Style(s.FontSize(12))
 		})
 	})
 }
@@ -252,8 +252,8 @@ func (g *gallery) nativePage() {
 func (g *gallery) interactivePage() {
 	c := ui.Current()
 	body("Hover lights the rim; pressing grows the glass.", func() {
-		gradient(ui.Style{Height: s.Px(300), Radius: 18}, s.Hex("#0ea5e9"), s.Hex("#a855f7")).Children(func() {
-			ui.Row().Style(ui.Style{Padding: s.Pad(28), Gap: 12}).Children(func() {
+		gradient(s.Of(s.Height(300), s.Radius(18)), s.Hex("#0ea5e9"), s.Hex("#a855f7")).Children(func() {
+			ui.Row().Style(s.Padding(28), s.Gap(12)).Children(func() {
 				for _, item := range []struct {
 					label string
 					tint  s.Color
@@ -263,14 +263,14 @@ func (g *gallery) interactivePage() {
 					{"Purple", s.RGBA(139, 92, 246, 0.55)},
 					{"Pink", s.RGBA(236, 72, 153, 0.45)},
 				} {
-					ui.Row().Style(ui.Style{Padding: s.Pad(10, 18), Radius: 22}).Role(ui.RoleButton).Focusable().
+					ui.Row().Style(s.Padding(10, 18), s.Radius(22)).Role(ui.RoleButton).Focusable().
 						Material(glass.Glass{Tint: item.tint, Interactive: true}).
 						OnClick(func() { c.Toast(item.label + " pressed") }).
 						Children(func() { ui.Text(item.label).Style(white) })
 				}
 			})
-			ui.Box().Style(ui.Style{Position: s.Absolute, Left: s.Px(28), Top: s.Px(110), Width: s.Px(220), Height: s.Px(120),
-				Radius: 28, Padding: s.Pad(16)}).
+			ui.Box().Style(s.Position(s.Absolute), s.Left(28), s.Top(110), s.Width(220), s.Height(120),
+				s.Radius(28), s.Padding(16)).
 				Material(glass.Glass{Interactive: true}).
 				OnClick(func() { c.Toast("The pane grew") }).
 				Children(func() { ui.Text("A pane of interactive glass").Style(white) })
@@ -280,12 +280,12 @@ func (g *gallery) interactivePage() {
 
 // cardList is the content that scrolls under a panel's bar.
 func cardList(n int, title string) {
-	ui.ScrollView().Style(fill.With(ui.Style{Padding: s.Pad(84, 16, 16, 16), Gap: 10})).Children(func() {
+	ui.ScrollView().Style(fill, s.Padding(84, 16, 16, 16), s.Gap(10)).Children(func() {
 		for i := range n {
 			a, b := cards[i%len(cards)][0], cards[i%len(cards)][1]
-			ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
-				gradient(ui.Style{Width: s.Px(64), Height: s.Px(52), Radius: 10}, a, b)
-				ui.Column().Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
+			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+				gradient(s.Of(s.Width(64), s.Height(52), s.Radius(10)), a, b)
+				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 					ui.Text(fmt.Sprintf("%s %d", title, i+1)).Style(white)
 					ui.Text("Scroll it under the bar.").Style(dimWhite)
 				})
@@ -297,12 +297,12 @@ func cardList(n int, title string) {
 func (g *gallery) edgesPage() {
 	body("Content scrolling under a bar, faded or frosted by macOS's scroll edge effect.", func() {
 		ui.Segmented(g.edge, "Soft", "Hard", "Progressive blur").Label("Edge")
-		ui.Box().Style(panel.With(ui.Style{Height: s.Px(400)})).Children(func() {
+		ui.Box().Style(panel, s.Height(400)).Children(func() {
 			cardList(14, "Content")
-			ui.Box().Style(func() ui.Style {
+			ui.Box().Style(s.Dynamic(func() s.Attr {
 				h := []float32{74, 64, 88}[g.edge.Get()]
-				return over.With(ui.Style{Height: s.Px(h)})
-			}).MaterialFunc(func() ui.Material {
+				return s.Of(over, s.Height(h))
+			})).MaterialFunc(func() ui.Material {
 				switch g.edge.Get() {
 				case 0:
 					return glass.ScrollEdge{}
@@ -325,28 +325,28 @@ func (g *gallery) clarityPage() {
 	body("Clarity makes a pane as large as a sidebar clearer, so what is under it reads through. "+
 		"The three panes cover the same text and swatches: 0 is macOS's frosted material, 1 is nearly clear. "+
 		"Panes up to 100 DIPs, as buttons, keep their material whatever the clarity; it takes full effect from 200.", func() {
-		ui.Row().Style(ui.Style{Height: s.Px(340), Gap: 12, Align: s.Stretch}).Children(func() {
+		ui.Row().Style(s.Height(340), s.Gap(12), s.Align(s.Stretch)).Children(func() {
 			for _, k := range []struct {
 				value float32
 				about string
 			}{{0, "macOS's material, frosty"}, {0.5, "half the blur"}, {1, "nearly clear"}} {
 				// Each pane covers the same busy content, so their blurs
 				// compare.
-				ui.Box().Style(panel.With(ui.Style{Grow: 1, Width: s.Px(0)})).Children(func() {
-					ui.Column().Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0),
-						Padding: s.Pad(14), Gap: 8}).Children(func() {
+				ui.Box().Style(panel, s.Grow(1), s.Width(0)).Children(func() {
+					ui.Column().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+						s.Padding(14), s.Gap(8)).Children(func() {
 						for i := range 9 {
-							ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 								for j := range 3 {
 									a, b := cards[(i+j)%len(cards)][0], cards[(i+j)%len(cards)][1]
-									gradient(ui.Style{Width: s.Px(24), Height: s.Px(24), Radius: 6}, a, b)
+									gradient(s.Of(s.Width(24), s.Height(24), s.Radius(6)), a, b)
 								}
-								ui.Text(fmt.Sprintf("Line %d under the glass", i+1)).Style(white.With(ui.Style{FontSize: 13, NoWrap: true}))
+								ui.Text(fmt.Sprintf("Line %d under the glass", i+1)).Style(white, s.FontSize(13), s.NoWrap(true))
 							})
 						}
 					})
-					ui.Column().Style(ui.Style{Position: s.Absolute, Top: s.Px(28), Left: s.Px(16), Right: s.Px(16), Bottom: s.Px(16),
-						Radius: 20, Padding: s.Pad(14), Gap: 2}).
+					ui.Column().Style(s.Position(s.Absolute), s.Top(28), s.Left(16), s.Right(16), s.Bottom(16),
+						s.Radius(20), s.Padding(14), s.Gap(2)).
 						Material(glass.Glass{Clarity: k.value}).Children(func() {
 						ui.Text(fmt.Sprintf("Clarity %g", k.value)).Style(white)
 						ui.Text(k.about).Style(dimWhite)
@@ -359,9 +359,9 @@ func (g *gallery) clarityPage() {
 
 func (g *gallery) blurPage() {
 	body("A backdrop blur, even or fading along a gradient, without the glass's rim.", func() {
-		ui.Box().Style(panel.With(ui.Style{Height: s.Px(360)})).Children(func() {
+		ui.Box().Style(panel, s.Height(360)).Children(func() {
 			cardList(14, "Blur")
-			ui.Box().Style(over.With(ui.Style{Height: s.Px(90)})).Material(glass.Blur{
+			ui.Box().Style(over, s.Height(90)).Material(glass.Blur{
 				Radius: 8,
 				Mask:   &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180, Start: 0.2, End: 1},
 			})

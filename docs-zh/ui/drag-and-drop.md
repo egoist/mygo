@@ -6,19 +6,19 @@
 
 ```go
 var (
-	zoneStyle = ui.Style{Grow: 1, Padding: s.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border}
-	zoneHot   = zoneStyle.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	zoneStyle = s.Of(s.Grow(1), s.Padding(12), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	zoneHot   = s.Of(zoneStyle, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 )
 
 ui.For(todo, func(t *Task) int { return t.ID }, func(t *Task) {
 	dragging := ui.NewSignal(false)
 	ui.Row().
-		Style(func() ui.Style {
+		Style(s.Dynamic(func() s.Attr {
 			if dragging.Get() {
-				return ui.Style{Opacity: s.Frac(0.5)}
+				return s.Opacity(0.5)
 			}
-			return ui.Style{}
-		}).
+			return s.Attr{}
+		})).
 		Drag(t).
 		OnDragging(dragging.Set).
 		Children(func() { ui.Text(t.Name) })
@@ -26,12 +26,12 @@ ui.For(todo, func(t *Task) int { return t.ID }, func(t *Task) {
 
 over := ui.NewSignal(false)
 ui.Column().
-	Style(func() ui.Style {
+	Style(s.Dynamic(func() s.Attr {
 		if over.Get() {
 			return zoneHot
 		}
 		return zoneStyle
-	}).
+	})).
 	OnDragOver(func(_ *Task, in bool) { over.Set(in) }).
 	OnDrop(func(t *Task, _ ui.Point) { t.Done.Set(true) }).
 	Children(func() { ui.Text("Drop completed tasks here") })
@@ -68,17 +68,17 @@ ui.List(tasks, Task.Key, taskRow).
 
 ```go
 data := transfer.TextData("Hello from MyGo")
-ui.Text("Drag me").Style(ui.Style{Padding: s.Pad(12)}).DragData(data)
+ui.Text("Drag me").Style(s.Padding(12)).DragData(data)
 
 over := ui.NewSignal(false)
 options := transfer.DropOptions{Formats: []transfer.Format{transfer.Text}}
 ui.Box().
-	Style(func() ui.Style {
+	Style(s.Dynamic(func() s.Attr {
 		if over.Get() {
 			return zoneHot
 		}
 		return zoneStyle
-	}).
+	})).
 	OnDataDragOver(func(_ transfer.Offer, in bool) { over.Set(in) }).
 	OnDataDrop(options, func(drop transfer.Drop) {
 		if text, err := drop.Data.Read(transfer.Text); err == nil {

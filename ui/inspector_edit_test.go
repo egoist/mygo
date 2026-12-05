@@ -19,8 +19,8 @@ import (
 // sets the text's color, the box's Ref set to box.
 func styledView(box *Element) func() {
 	return func() {
-		Column().Key("outer").Style(Style{Padding: style.Pad(20), TextColor: style.RGB(0, 128, 0)}).Children(func() {
-			Column().Ref(box).Key("box").Style(Style{Width: 100, Padding: style.Pad(4), Background: style.RGB(255, 0, 0)}).Children(func() {
+		Column().Key("outer").Style(style.Padding(20), style.TextColor(style.RGB(0, 128, 0))).Children(func() {
+			Column().Ref(box).Key("box").Style(style.Width(100), style.Padding(4), style.Background(style.RGB(255, 0, 0))).Children(func() {
 				Text("Inside")
 			})
 		})
@@ -171,7 +171,7 @@ func TestInspectorCopiesChangesAsGo(t *testing.T) {
 func TestGoCallsAreElementMethods(t *testing.T) {
 	names := styleNames(t)
 	palette := reflect.TypeOf(style.Palette)
-	st := reflect.TypeFor[Style]()
+	st := reflect.TypeFor[cstyle]()
 	for _, tc := range [][2]string{
 		{"Direction", "s.Horizontal"}, {"Reverse", "true"}, {"Width", "50%"}, {"Height", "s.Fill"}, {"MinWidth", "s.Px(0)"},
 		{"MaxHeight", "s.Auto"}, {"Padding", "1 2 3 4"}, {"Margin", "8"}, {"Gap", "8"}, {"GapX", "4"}, {"Wrap", "true"},
@@ -194,7 +194,7 @@ func TestGoCallsAreElementMethods(t *testing.T) {
 			t.Errorf("the Styles tab has no %s", tc[0])
 			continue
 		}
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		if bad[0] {
 			t.Errorf("%s: %s does not read", tc[0], tc[1])
 			continue
@@ -283,7 +283,7 @@ func styleNames(t *testing.T) map[string]bool {
 // The Styles tab shows every field of ui.Style an element sets, and turns
 // off each it shows.
 func TestStyleKnownCoversOwnStyles(t *testing.T) {
-	st := reflect.TypeFor[Style]()
+	st := reflect.TypeFor[cstyle]()
 	subs := map[string]bool{}
 	for _, n := range subStyleNames[1:] {
 		subs[n] = true
@@ -302,7 +302,7 @@ func TestStyleKnownCoversOwnStyles(t *testing.T) {
 			continue
 		}
 		// Set to something, it shows; unset, it does not.
-		var s Style
+		var s cstyle
 		v := reflect.ValueOf(&s).Elem().Field(i)
 		switch v.Kind() {
 		case reflect.Bool:
@@ -342,7 +342,7 @@ func TestStyleKnownCoversOwnStyles(t *testing.T) {
 		if i < 0 {
 			continue // told above
 		}
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		got, ok := styleFields[i].get(&s)
 		if bad[0] || !ok || got != tc[1] {
 			t.Errorf("%s: %s reads as %s (%v, %v)", tc[0], tc[1], got, bad[0], ok)
@@ -360,12 +360,12 @@ func TestParseCSS(t *testing.T) {
 		{"Background", "s.Oklch(0.7, 0.25, 145).Alpha(0.5)", "s.Oklch(0.7, 0.25, 145).Alpha(0.5)"},
 	} {
 		i := fieldIndex(tc[0])
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: tc[1]}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc[1]}})
 		if got, _ := styleFields[i].get(&s); bad[0] || got != tc[2] {
 			t.Errorf("%s: %s reads as %s, want %s", tc[0], tc[1], got, tc[2])
 		}
 	}
-	if _, bad := applyEdits(Style{}, []inspEdit{{field: fieldIndex("Background"), value: "nope"}}); !bad[0] {
+	if _, bad := applyEdits(cstyle{}, []inspEdit{{field: fieldIndex("Background"), value: "nope"}}); !bad[0] {
 		t.Error("nope reads as a color")
 	}
 	for _, tc := range []struct {
@@ -392,8 +392,8 @@ func TestParseCSS(t *testing.T) {
 func TestInspectorForcedFocusRings(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			box = Box().Key("box").Style(Style{Width: 40, Height: 40}).Focusable()
+		Column().Style(style.Padding(20)).Children(func() {
+			box = Box().Key("box").Style(style.Width(40), style.Height(40)).Focusable()
 		})
 	})
 	openInspector(tt, in)
@@ -428,9 +428,9 @@ func TestInspectorForcedFocusRings(t *testing.T) {
 func TestInspectorUnsetZIndex(t *testing.T) {
 	var a, b Element
 	tt, in := inspected(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Children(func() {
-			a = Box().Style(Style{Position: style.Absolute, Width: 50, Height: 50, ZIndex: 3, Background: style.RGB(255, 0, 0)})
-			b = Box().Style(Style{Position: style.Absolute, Width: 50, Height: 50, Background: style.RGB(0, 0, 255)})
+		Box().Style(style.Width(100), style.Height(100)).Children(func() {
+			a = Box().Style(style.Position(style.Absolute), style.Width(50), style.Height(50), style.ZIndex(3), style.Background(style.RGB(255, 0, 0)))
+			b = Box().Style(style.Position(style.Absolute), style.Width(50), style.Height(50), style.Background(style.RGB(0, 0, 255)))
 		})
 	})
 	openInspector(tt, in)

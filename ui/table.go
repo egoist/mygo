@@ -24,7 +24,7 @@ type TableColumn struct {
 	Width, MinWidth, MaxWidth float32
 	// Align places the content of its cells: Start (the default), Center
 	// or End.
-	Align style.Align
+	Align style.Alignment
 	// Sortable lets a click on the column's header sort the rows by it
 	// (Table's Sort), as Enter and Space do on the header Tab reaches.
 	Sortable bool
@@ -69,22 +69,22 @@ type SortOrder struct {
 // background over a line, its columns parted by short lines at their
 // edges, and rows at least 32 high.
 var (
-	tableStyle     = Style{Grow: 1, Overflow: style.Clip}
-	tableHeadStyle = Style{Height: tableRowHeight, NoShrink: true, Overflow: style.Clip}
-	tableLineStyle = Style{Height: 1, NoShrink: true, Background: style.Palette.Border}
-	tableBodyStyle = Style{Overflow: style.Scroll, Grow: 1}
-	tableRowStyle  = Style{Direction: style.Horizontal, Align: style.Stretch}
-	tableCellStyle = Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(6, 10),
-		Overflow: style.Clip, NoWrap: true}
-	tableTitleStyle   = Style{FontWeight: style.Semibold, TextColor: style.Palette.TextMuted, NoWrap: true}
-	tableSectionStyle = Style{Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(6, 10),
-		Background: style.Palette.Surface, FontWeight: style.Semibold, NoWrap: true}
-	tableEdgeLTR = Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Right: style.Px(0), Width: tableGrip,
-		Cursor: style.CursorResizeColumn, TextColor: style.Palette.Border,
-		Hover: &Style{TextColor: style.Palette.Accent}, Pressed: &Style{TextColor: style.Palette.Accent}}
-	tableEdgeRTL = Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Left: style.Px(0), Width: tableGrip,
-		Cursor: style.CursorResizeColumn, TextColor: style.Palette.Border,
-		Hover: &Style{TextColor: style.Palette.Accent}, Pressed: &Style{TextColor: style.Palette.Accent}}
+	tableStyle     = style.Of(style.Grow(1), style.Overflow(style.Clip))
+	tableHeadStyle = style.Of(style.Height(tableRowHeight), style.NoShrink(true), style.Overflow(style.Clip))
+	tableLineStyle = style.Of(style.Height(1), style.NoShrink(true), style.Background(style.Palette.Border))
+	tableBodyStyle = style.Of(style.Overflow(style.Scroll), style.Grow(1))
+	tableRowStyle  = style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch))
+	tableCellStyle = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(6, 10),
+		style.Overflow(style.Clip), style.NoWrap(true))
+	tableTitleStyle   = style.Of(style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
+	tableSectionStyle = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(6, 10),
+		style.Background(style.Palette.Surface), style.FontWeight(style.Semibold), style.NoWrap(true))
+	tableEdgeLTR = style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Right(0), style.Width(tableGrip),
+		style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
+		style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
+	tableEdgeRTL = style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(tableGrip),
+		style.Cursor(style.CursorResizeColumn), style.TextColor(style.Palette.Border),
+		style.Hover(style.TextColor(style.Palette.Accent)), style.Pressed(style.TextColor(style.Palette.Accent)))
 )
 
 const (
@@ -279,7 +279,7 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.OnPointer(func(ev PointerEvent) { t.headPointer(j, ev) })
 	sorts := col.sortable()
 	if sorts || col.RowHeader {
-		e.n(h.id).base = e.styles.intern(t.cellStyle(j).With(Style{Hover: &Style{Background: style.Palette.SurfaceHover}}))
+		e.n(h.id).base = e.styles.intern(style.Of(t.cellStyle(j), style.Hover(style.Background(style.Palette.SurfaceHover))))
 		e.setStyle(h.id, e.n(h.id).base)
 	}
 	if col.RowHeader {
@@ -340,9 +340,9 @@ func (tb *TableElement[T, K]) sortArrow(c *Context, id string) {
 				return strconv.Itoa(place + 1)
 			}
 			return ""
-		}).Style(Style{FontSize: e.theme.FontSize * 0.75, TextColor: style.Palette.TextMuted, NoShrink: true})
+		}).Style(style.FontSize(e.theme.FontSize*0.75), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		var desc bool
-		arrow := c.add(kindBox).baseStyle(Style{Width: 10, Height: 10, NoShrink: true})
+		arrow := c.add(kindBox).baseStyle(style.Width(10), style.Height(10), style.NoShrink(true))
 		arrow.Draw(func(p *Painter, r Rect) {
 			var path Path
 			if desc {
@@ -552,7 +552,7 @@ func (tb *TableElement[T, K]) VirtualColumns() *TableElement[T, K] {
 // pointer over them show, as a source list's: a table not filling the
 // window's width, as in a sidebar or a card.
 func (tb *TableElement[T, K]) RoundRows() *TableElement[T, K] {
-	tb.Rows.setRowStyle(tableRowStyle.With(Style{Radius: 6}))
+	tb.Rows.setRowStyle(style.Of(tableRowStyle, style.Radius(6)))
 	return tb
 }
 

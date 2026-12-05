@@ -22,10 +22,12 @@ const replayLines = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten"
 func TestCulledTextPaintsAnewAsItsClipGrows(t *testing.T) {
 	h := NewSignal[float32](30)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Align: style.Start}).Children(func() {
-			Box().Style(func() Style { return Style{Width: style.Px(120), Height: style.Px(h.Get()), Overflow: style.Clip} }).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(120), style.Height(h.Get()), style.Overflow(style.Clip))
+			})).Children(func() {
 				// As high as the text, whatever the clip's height.
-				Box().Style(Style{Height: style.Px(400), NoShrink: true}).Children(func() {
+				Box().Style(style.Height(400), style.NoShrink(true)).Children(func() {
 					Text(replayLines)
 				})
 			})
@@ -43,11 +45,11 @@ func TestCulledTextPaintsAnewAsItsClipGrows(t *testing.T) {
 func TestPosedResizePaintsInsideAnew(t *testing.T) {
 	w := NewSignal[float32](60)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(40), Align: style.Start}).Children(func() {
-			Box().Style(func() Style {
-				return Style{Width: style.Px(w.Get()), Height: 60, Background: style.RGB(30, 60, 200), Pose: style.Pose{Rotate: 30}}
-			}).Children(func() {
-				Box().Style(Style{Width: 20, Height: 20, Background: gRed})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(40), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(w.Get()), style.Height(60), style.Background(style.RGB(30, 60, 200)), style.Rotate(30))
+			})).Children(func() {
+				Box().Style(style.Width(20), style.Height(20), style.Background(gRed))
 			})
 		})
 	}, 300, 200)
@@ -63,12 +65,12 @@ func TestPosedResizePaintsInsideAnew(t *testing.T) {
 func TestEffectRemovedPaintsInsideAnew(t *testing.T) {
 	var el Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10), style.Align(style.Start)).Children(func() {
 			// A box first, so that what the content painted into the
 			// layer, from its start, is not where the window's are.
-			sized(30, 10, Style{Background: gBlue})
-			el = Column().Style(Style{Background: style.RGB(200, 200, 200), Padding: style.Pad(4)}).Children(func() {
-				sized(70, 20, Style{Background: gRed})
+			sized(30, 10, style.Background(gBlue))
+			el = Column().Style(style.Background(style.RGB(200, 200, 200)), style.Padding(4)).Children(func() {
+				sized(70, 20, style.Background(gRed))
 				Text("inside")
 			}).Effect(imageEffect{})
 		})
@@ -89,21 +91,21 @@ func TestLayeredScrollContainerScrolls(t *testing.T) {
 	for _, kind := range []string{"cache", "opacity", "blur"} {
 		t.Run(kind, func(t *testing.T) {
 			tt := NewTester(func() {
-				Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10)}).Children(func() {
-					sv := ScrollView().Style(Style{Height: style.Px(80), Width: style.Px(150)}).Children(func() {
+				Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10)).Children(func() {
+					sv := ScrollView().Style(style.Height(80), style.Width(150)).Children(func() {
 						for i := range 12 {
 							c := gRed
 							if i%2 == 1 {
 								c = gBlue
 							}
-							sized(150, 20, Style{Background: c})
+							sized(150, 20, style.Background(c))
 						}
 					})
 					switch kind {
 					case "cache":
 						sv.Cache()
 					case "opacity":
-						sv.Style(Style{Height: style.Px(80), Width: style.Px(150), Opacity: style.Frac(0.5)})
+						sv.Style(style.Height(80), style.Width(150), style.Opacity(0.5))
 					case "blur":
 						sv.Blur(1.0)
 					}

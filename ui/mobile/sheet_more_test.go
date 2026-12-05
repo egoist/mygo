@@ -13,7 +13,7 @@ import (
 func sheetTester(open *ui.Signal[bool], detents []float32) (*ui.Tester, func() float32) {
 	tt := ui.NewTester(func() {
 		Sheet(open, SheetOptions{Detents: detents}, func() {
-			ui.Box().Style(ui.Style{Width: style.Fill, Grow: 1}).Label("content")
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Label("content")
 		})
 	}, 400, 800)
 	return tt, func() float32 {

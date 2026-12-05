@@ -14,19 +14,19 @@ func TestStyleCallsMerge(t *testing.T) {
 	wide := NewSignal(false)
 	var later, base Element
 	tt := NewTester(func() {
-		Box().Style(Style{Padding: style.Pad(8), Gap: 4}).Style(Style{Width: 100}).Label("static")
-		Box().Style(func() Style {
+		Box().Style(style.Padding(8), style.Gap(4)).Style(style.Width(100)).Label("static")
+		Box().Style(style.Dynamic(func() style.Attr {
 			if wide.Get() {
-				return Style{Width: 200, Background: red}
+				return style.Of(style.Width(200), style.Background(red))
 			}
-			return Style{Width: 50, Background: red}
-		}).Style(Style{Background: blue}).Label("bound")
-		later = Box().Style(Style{Height: 10}).Label("later")
+			return style.Of(style.Width(50), style.Background(red))
+		})).Style(style.Background(blue)).Label("bound")
+		later = Box().Style(style.Height(10)).Label("later")
 		// A base style set after Style stays under it.
-		base = Box().Style(Style{Width: 30}).Label("base")
-		base.BaseStyle(Style{Width: 10, Height: 20})
+		base = Box().Style(style.Width(30)).Label("base")
+		base.BaseStyle(style.Width(10), style.Height(20))
 	}, 400, 300)
-	st := func(label string) *Style {
+	st := func(label string) *cstyle {
 		t.Helper()
 		return tt.e.style(tt.find(label))
 	}
@@ -45,7 +45,7 @@ func TestStyleCallsMerge(t *testing.T) {
 		t.Errorf("base: width %v, height %v; want the app's 30 over the base's height 20", s.Width, s.Height)
 	}
 	for i := range 100 {
-		later.Style(Style{Width: style.Length(i + 1)})
+		later.Style(style.Width(style.Length(i + 1)))
 	}
 	tt.Frame()
 	if s := st("later"); s.Width != 100 || s.Height != 10 {
@@ -63,16 +63,16 @@ func TestStyleCallsMerge(t *testing.T) {
 func TestStateStylesMerge(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	color := NewSignal(red)
-	hovers := map[style.Color]*Style{red: {TextColor: red}, blue: {TextColor: blue}}
+	hovers := map[style.Color]*cstyle{red: style.TextColor(red), blue: style.TextColor(blue)}
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Link("Docs", "").Style(Style{Hover: &Style{TextColor: red}})
-			Link("Bound", "").Style(func() Style { return Style{Hover: hovers[color.Get()]} })
-			Link("Plain", "").Style(Style{Hover: &Style{}})
-			Link("Twice", "").Style(Style{Hover: &Style{TextColor: red}}).Style(Style{Hover: &Style{FontWeight: style.Bold}})
+			Link("Docs", "").Style(style.Hover(style.TextColor(red)))
+			Link("Bound", "").Style(style.Dynamic(func() style.Attr { return style.Hover(hovers[color.Get()]) }))
+			Link("Plain", "").Style(style.Hover())
+			Link("Twice", "").Style(style.Hover(style.TextColor(red))).Style(style.Hover(style.FontWeight(style.Bold)))
 		})
 	}, 400, 300)
-	hovered := func(label string) *Style {
+	hovered := func(label string) *cstyle {
 		t.Helper()
 		if err := tt.Hover(label); err != nil {
 			t.Fatal(err)
@@ -114,7 +114,7 @@ func TestFocusVisibleStyle(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Button("First")
-			b = Button("Second").Style(Style{Focused: &Style{Background: red}, FocusVisible: &Style{BorderColor: blue}})
+			b = Button("Second").Style(style.Focused(style.Background(red)), style.FocusVisible(style.BorderColor(blue)))
 		})
 	}, 400, 300)
 	id := b.node()

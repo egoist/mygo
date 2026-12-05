@@ -48,12 +48,12 @@ func TestSelectableInlineParagraphRebuild(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("First ")
-			Text("second").Style(func() Style {
+			Text("second").Style(style.Dynamic(func() style.Attr {
 				if bold.Get() {
-					return Style{FontWeight: style.Bold}
+					return style.FontWeight(style.Bold)
 				}
-				return Style{}
-			})
+				return cstyle{}
+			}))
 		}).Selectable()
 	}, 300, 100)
 	selectBetween(t, tt, "First second", 0, "First second", 5)

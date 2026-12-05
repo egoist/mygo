@@ -18,7 +18,7 @@ func TestRetireAfterCleanupRemoves(t *testing.T) {
 			a = Box().Children(func() {
 				For(items, self, func(int) {
 					OnCleanup(func() { a.Remove() })
-					Text("a").Style(Style{Transition: &Transition{Animation: Animation{Duration: time.Hour}}, Exit: &Style{Opacity: style.Frac(0)}})
+					Text("a").Style(Animate(&Transition{Animation: Animation{Duration: time.Hour}}), style.Exit(style.Opacity(0)))
 				})
 			})
 			b = Box()

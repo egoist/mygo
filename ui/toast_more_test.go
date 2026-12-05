@@ -96,11 +96,11 @@ func TestToastExits(t *testing.T) {
 	tt := NewTester(func() {
 		c = Current()
 		ToastViewportBase(func(v Element) {
-			v.Style(Style{Width: style.Fill, Height: style.Fill})
+			v.Style(style.Width(style.Fill), style.Height(style.Fill))
 		}, func(t ToastParts) {
-			t.Root.Style(Style{Width: 100, Height: 40, Background: red,
-				Transition: &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}},
-				Exit:       &Style{Pose: style.Pose{Y: 40}}})
+			t.Root.Style(style.Width(100), style.Height(40), style.Background(red),
+				Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}),
+				style.Exit(style.Y(40)))
 		})
 	}, 200, 100)
 	reddish := func() bool {
@@ -196,9 +196,9 @@ func TestToastManager(t *testing.T) {
 	tt := NewTester(func() {
 		c = Current()
 		ToastViewportBase(func(v Element) {
-			v.Style(Style{Gap: 4}).Label("toasts")
+			v.Style(style.Gap(4)).Label("toasts")
 		}, func(t ToastParts) {
-			t.Root.Style(Style{Padding: style.Pad(4)})
+			t.Root.Style(style.Padding(4))
 			Text(t.Title)
 		})
 	}, 400, 300)

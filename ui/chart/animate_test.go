@@ -41,10 +41,10 @@ func (a *animatedPlot) view(o ...ui.TesterOptions) *ui.Tester {
 					p.Line(r.X, Y(r, tick.At), r.X+r.W, Y(r, tick.At), 1, gridRed)
 				}
 			})
-			ui.Box().Label("bar").Style(func() ui.Style {
+			ui.Box().Label("bar").Style(style.Dynamic(func() style.Attr {
 				return RectStyle(Span{0.4, 0.6}, y.Get().Span(0, 50))
-			})
-		}).Style(ui.Style{Width: style.Px(300), Height: style.Px(200)})
+			}))
+		}).Style(style.Width(300), style.Height(200))
 	}
 	if len(o) > 0 {
 		return ui.NewTesterWith(view, 300, 200, o[0])
@@ -190,10 +190,10 @@ func TestAxesTicksMakesOnlyWhatChanged(t *testing.T) {
 			},
 			Label: func(side Side, t Tick) {
 				labels[side]++
-				ui.Text(t.Label).Style(ui.Style{NoWrap: true})
+				ui.Text(t.Label).Style(style.NoWrap(true))
 			},
 			Gap: 6,
-		}, func(area ui.Element) { area.Label("area") }).Style(ui.Style{Width: style.Px(300), Height: style.Px(200)})
+		}, func(area ui.Element) { area.Label("area") }).Style(style.Width(300), style.Height(200))
 	}, 300, 200)
 	if labels[Left] != 3 || labels[Bottom] != 2 || labels[Top]+labels[Right] != 0 {
 		t.Fatalf("labels made: %v", labels)

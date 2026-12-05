@@ -41,7 +41,7 @@ type EditorOptions struct {
 	// TagStyle styles the runs that carry a Tag, as an app shows mentions
 	// or comments: their TextColor, Background, FontWeight, Italic,
 	// Underline, Strikethrough and Radius (of the background).
-	TagStyle func(tag string) ui.Style
+	TagStyle func(tag string) style.Attr
 	// Theme sets how the text looks: colors, code, headings, lists and
 	// quotations. What it leaves zero, and all of it when nil, takes
 	// DefaultTheme's.
@@ -207,12 +207,11 @@ type editor struct {
 // editorStyle is the look of an Editor, and baseEditorStyle that of an
 // EditorBase.
 var (
-	baseEditorStyle = ui.Style{Overflow: style.Scroll, Grow: 1, Padding: style.Pad(0), Cursor: style.CursorText, MinHeight: 40}
-	editorStyle     = baseEditorStyle.With(ui.Style{
-		Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border, Radius: 6, MinHeight: 120,
-		Focused: &ui.Style{BorderColor: style.Palette.Accent},
-	})
-	rowStyle = ui.Style{Direction: style.Vertical, Align: style.Stretch, Padding: style.Pad(0), Gap: 0}
+	baseEditorStyle = style.Of(style.Overflow(style.Scroll), style.Grow(1), style.Padding(0), style.Cursor(style.CursorText), style.MinHeight(40))
+	editorStyle     = style.Of(baseEditorStyle,
+		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6), style.MinHeight(120),
+		style.Focused(style.BorderColor(style.Palette.Accent)))
+	rowStyle = style.Of(style.Direction(style.Vertical), style.Align(style.Stretch), style.Padding(0))
 )
 
 // Editor returns an editor of doc's attributed text, as NSTextView edits
@@ -917,7 +916,7 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 // i (from 0) at align: style.Start at the top, style.End at the bottom,
 // style.Center in the middle, and 0 as little as shows it. It leaves the
 // caret where it is.
-func (d *Document) ScrollToParagraph(i int, align style.Align) {
+func (d *Document) ScrollToParagraph(i int, align style.Alignment) {
 	ed := d.shown
 	if ed == nil {
 		return

@@ -17,9 +17,9 @@ type splitMaker func(size *Signal[float32], first, second func()) *SplitElement
 func splitLimitsTester(w, h float32, mk splitMaker, size *Signal[float32], setup func(*SplitElement)) *Tester {
 	return NewTester(func() {
 		sp := mk(size,
-			func() { Box().Label("first").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Label("second").Style(Style{Width: style.Fill, Height: style.Fill}) })
-		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+			func() { Box().Label("first").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Label("second").Style(style.Width(style.Fill), style.Height(style.Fill)) })
+		sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 		if setup != nil {
 			setup(sp)
 		}
@@ -382,7 +382,7 @@ func TestSplitLimitsAllocs(t *testing.T) {
 		size := NewSignal[float32](300)
 		tt := NewTester(func() {
 			sp := Split(size, func() { Text("first") }, func() { Text("second") })
-			sp.Style(Style{Width: style.Fill, Height: style.Fill})
+			sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 			if l != nil {
 				sp.Limits(*l)
 			}
@@ -680,7 +680,7 @@ func TestSplitSecondThroughTheFacade(t *testing.T) {
 	changed := 0
 	tt := NewTester(func() {
 		Watch(size.Get, func(float32, float32) { changed++ })
-		Split(size, func() { Text("left") }, func() { Text("right") }).Second().Style(Style{Width: style.Fill, Height: style.Fill})
+		Split(size, func() { Text("left") }, func() { Text("right") }).Second().Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 200)
 	if r, _ := tt.Find("right"); r.X != 400-120 {
 		t.Fatalf("on the first frame, the second pane starts at %v, want %v", r.X, 400-120)
@@ -748,12 +748,12 @@ func TestSplitGap(t *testing.T) {
 		gapTheme(bg)
 		Split(left,
 			func() {
-				Box().Label("first").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 230, 245)})
+				Box().Label("first").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(220, 230, 245)))
 			},
 			func() {
-				Box().Label("second").Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(230, 245, 225)})
+				Box().Label("second").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(230, 245, 225)))
 			},
-		).Gap(8).Reset(120).Style(Style{Width: style.Fill, Height: style.Fill})
+		).Gap(8).Reset(120).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 300, 100)
 	if a, b := panes(tt); a != (Rect{0, 0, 100, 100}) || b != (Rect{108, 0, 192, 100}) {
 		t.Fatalf("panes at %v and %v, want {0 0 100 100} and {108 0 192 100}", a, b)
@@ -805,15 +805,19 @@ func TestSplitGapZeroAndPercent(t *testing.T) {
 	pct, top := NewSignal[float32](50), NewSignal[float32](40)
 	tt := NewTester(func() {
 		gapTheme(bg)
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			SplitPercent(pct,
-				func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill, Background: paneA}) },
-				func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill, Background: paneB}) },
-			).Gap(0).Style(Style{Height: 40, Width: style.Fill})
+				func() {
+					Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(paneA))
+				},
+				func() {
+					Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(paneB))
+				},
+			).Gap(0).Style(style.Height(40), style.Width(style.Fill))
 			SplitVertical(top,
-				func() { Box().Label("va").Style(Style{Width: style.Fill, Height: style.Fill}) },
-				func() { Box().Label("vb").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			).Gap(10).Style(Style{Grow: 1, Width: style.Fill})
+				func() { Box().Label("va").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+				func() { Box().Label("vb").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			).Gap(10).Style(style.Grow(1), style.Width(style.Fill))
 		})
 	}, 200, 160)
 	if a, b := box(t, tt, "a"), box(t, tt, "b"); a != (Rect{0, 0, 100, 40}) || b != (Rect{100, 0, 100, 40}) {
@@ -871,9 +875,9 @@ func TestSplitGapDynamic(t *testing.T) {
 	gap := NewSignal[float32](8)
 	tt := NewTester(func() {
 		gapTheme(bg)
-		sp := Split(NewSignal[float32](100), func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: paneB}) })
-		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+		sp := Split(NewSignal[float32](100), func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(paneB)) })
+		sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 		Effect(func() { sp.Gap(gap.Get()) })
 	}, 300, 100)
 	if got := tt.Image().RGBAAt(108, 50); got != asRGBA(paneB) {
@@ -895,9 +899,9 @@ func TestSplitGapDynamic(t *testing.T) {
 func TestSplitGapSamePassAndKey(t *testing.T) {
 	gap := NewSignal[float32](8)
 	tt := NewTester(func() {
-		sp := Split(NewSignal[float32](100), func() { Box().Label("first").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Label("second").Style(Style{Width: style.Fill, Height: style.Fill}) })
-		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+		sp := Split(NewSignal[float32](100), func() { Box().Label("first").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Label("second").Style(style.Width(style.Fill), style.Height(style.Fill)) })
+		sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 		Effect(func() { sp.Gap(gap.Get()) })
 	}, 300, 100)
 	if _, b := panes(tt); b.X != 108 {
@@ -912,7 +916,7 @@ func TestSplitGapSamePassAndKey(t *testing.T) {
 		size := NewSignal[float32](100)
 		tt := NewTester(func() {
 			sp := Split(size, func() { Box() }, func() { Box() })
-			sp.Style(Style{Width: style.Fill, Height: style.Fill})
+			sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 			if g >= 0 {
 				sp.Gap(g)
 			}

@@ -81,7 +81,7 @@ func TestRichTextSpansOtherText(t *testing.T) {
 	plain, _ := editorTester(t, doc, 300, 100)
 	plain.Frame()
 	tt, _ := editorTester(t, doc, 300, 100, EditorOptions{Spans: func(int, ParagraphStyle, []ui.Span) []ui.Span {
-		return []ui.Span{{Text: "other", Style: ui.Style{TextColor: style.RGB(220, 0, 0)}}}
+		return []ui.Span{{Text: "other", Style: style.TextColor(style.RGB(220, 0, 0))}}
 	}})
 	tt.Frame()
 	if !bytes.Equal(tt.Image().Pix, plain.Image().Pix) {
@@ -120,7 +120,7 @@ func TestRichTextSpace(t *testing.T) {
 func spaceTester(t *testing.T, doc *Document, th *Theme, room *ui.Signal[float32]) func() float32 {
 	t.Helper()
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			EditorBase(doc, EditorOptions{FontSize: 15, LineHeight: 22.0 / 15, Theme: th, Space: func(p int) float32 {
 				if p == 1 {
 					return room.Get()
@@ -180,7 +180,7 @@ func TestSpaceMarginOutsideCode(t *testing.T) {
 	))
 	shot := func(room float32) (ParagraphBox, func(y int) bool) {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				EditorBase(doc, EditorOptions{FontSize: 15, Space: func(p int) float32 {
 					if p == 1 {
 						return room
@@ -315,7 +315,7 @@ func TestContentHeight(t *testing.T) {
 	}
 	h := ui.NewSignal[float32](400)
 	tt := ui.NewTester(func() {
-		Editor(doc).Style(func() ui.Style { return ui.Style{Height: style.Px(h.Get()), Grow: 0, MinHeight: 0} })
+		Editor(doc).Style(style.Dynamic(func() style.Attr { return style.Height(h.Get()) }))
 	}, 300, 400)
 	tt.Frame()
 	ch, ok := doc.ContentHeight()
@@ -425,7 +425,7 @@ func TestRichTextCaretFollowsWindowActive(t *testing.T) {
 	th.InactiveAccent = style.Color{}
 	tt := ui.NewTester(func() {
 		ui.Current().SetTheme(&th)
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Editor(doc)
 		})
 	}, 500, 400)
@@ -461,7 +461,7 @@ func TestRichTextCaretFollowsWindowActive(t *testing.T) {
 func TestDragScrollsPastTheEdges(t *testing.T) {
 	doc := longDoc(100)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(50, 0)}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(50, 0)).Children(func() {
 			Editor(doc)
 		})
 	}, 300, 400)
@@ -592,7 +592,7 @@ func TestBlockKeptOutOfView(t *testing.T) {
 	height := ui.NewSignal[float32](40)
 	at := &Attachment{Name: "Card", KeepBuilt: true, Element: func(width float32) ui.Element {
 		made++
-		return ui.Box().Style(func() ui.Style { return ui.Style{Height: style.Px(height.Get())} }).Label("Card")
+		return ui.Box().Style(style.Dynamic(func() style.Attr { return style.Height(height.Get()) })).Label("Card")
 	}}
 	paras := []Paragraph{para("Before"), {Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}}}}
 	for range 300 {
@@ -634,7 +634,7 @@ func TestBlockKeptOutOfView(t *testing.T) {
 
 // Without KeepBuilt, an element out of view goes.
 func TestBlockNotKept(t *testing.T) {
-	doc, made := blockDoc(func(width float32) ui.Element { return ui.Box().Style(ui.Style{Height: 40}).Label("Card") })
+	doc, made := blockDoc(func(width float32) ui.Element { return ui.Box().Style(style.Height(40)).Label("Card") })
 	doc.SetSelection(doc.Text().Len(), doc.Text().Len())
 	doc.InsertText(strings.Repeat("\nmore", 300))
 	tt := blockTester(t, doc)

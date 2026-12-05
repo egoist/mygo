@@ -44,7 +44,7 @@ func TestMenuItemIcon(t *testing.T) {
 	flag := squareIcon(t, color.NRGBA{R: 255, A: 255}, false)
 	trash := squareIcon(t, color.NRGBA{A: 255}, true)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 300}).Label("Area").ContextMenu(func(m *Menu) {
+		Box().Style(style.Width(300), style.Height(300)).Label("Area").ContextMenu(func(m *Menu) {
 			m.Item("Flag").Icon(flag)
 			m.Item("Plain")
 			m.Item("Nil").Icon((*testMenuIcon)(nil))
@@ -90,7 +90,7 @@ func TestMenuItemContent(t *testing.T) {
 	var lit []bool
 	chose := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 300}).Label("Area").PopoverMenu(func(m *Menu) {
+		Box().Style(style.Width(300), style.Height(300)).Label("Area").PopoverMenu(func(m *Menu) {
 			m.Item("Download").Trailing("40%").Content(func(x MenuItemContent) {
 				Text(func() string {
 					lit = append(lit, x.Highlighted.Get())
@@ -128,7 +128,7 @@ func TestMenuItemOnHighlight(t *testing.T) {
 	var told []string
 	var chose []string
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 300}).Label("Area").PopoverMenu(func(m *Menu) {
+		Box().Style(style.Width(300), style.Height(300)).Label("Area").PopoverMenu(func(m *Menu) {
 			for _, th := range []string{"Light", "Dark"} {
 				m.Item(th).OnHighlight(func(on bool) {
 					if on {
@@ -161,7 +161,7 @@ func TestMenuItemOnHighlight(t *testing.T) {
 // item of its ID.
 func TestMenuItemID(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 300}).Label("Area")
+		Box().Style(style.Width(300), style.Height(300)).Label("Area")
 	}, 400, 400)
 	m := &Menu{}
 	m.Item("Sync 3 files").ID("sync")
@@ -214,12 +214,12 @@ func TestMenuEditItems(t *testing.T) {
 	ed := &editClient{}
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(Style{Width: 200, Height: 100}).Label("Editor").TextClient(ed).ContextMenu(func(m *Menu) {
+			Box().Style(style.Width(200), style.Height(100)).Label("Editor").TextClient(ed).ContextMenu(func(m *Menu) {
 				m.EditItems()
 				m.Separator()
 				m.Item("Insert Date")
 			})
-			Box().Style(Style{Width: 200, Height: 100}).Label("Plain").ContextMenu(func(m *Menu) {
+			Box().Style(style.Width(200), style.Height(100)).Label("Plain").ContextMenu(func(m *Menu) {
 				m.EditItems()
 				m.Item("Only")
 			})
@@ -262,12 +262,12 @@ func TestMenuEditItems(t *testing.T) {
 func TestMenuPressDragRelease(t *testing.T) {
 	var chose []string
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(20), style.Align(style.Start)).Children(func() {
 			PopoverMenuButton("File", func(m *Menu) {
 				m.Item("New").OnClick(func() { chose = append(chose, "New") })
 				m.Item("Open").OnClick(func() { chose = append(chose, "Open") })
 			})
-			Box().Style(Style{Width: 200, Height: 60}).Label("Area").PopoverMenu(func(m *Menu) {
+			Box().Style(style.Width(200), style.Height(60)).Label("Area").PopoverMenu(func(m *Menu) {
 				m.Item("Copy").OnClick(func() { chose = append(chose, "Copy") })
 			})
 		})
@@ -313,7 +313,7 @@ func TestMenuPressDragRelease(t *testing.T) {
 // where it is, until it rests on an item (#1916).
 func TestMenuAimsAtSubmenu(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 600, Height: 400}).Label("Area").PopoverMenu(func(m *Menu) {
+		Box().Style(style.Width(600), style.Height(400)).Label("Area").PopoverMenu(func(m *Menu) {
 			m.Item("Open")
 			m.Submenu("Move to", func(m *Menu) {
 				for _, f := range []string{"Desktop", "Documents", "Downloads", "Music", "Pictures"} {
@@ -397,7 +397,7 @@ func TestMenuAimsAtSubmenu(t *testing.T) {
 func TestSubmenuRightToLeft(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 600, Height: 400}).Label("Area").PopoverMenu(func(m *Menu) {
+			Box().Style(style.Width(600), style.Height(400)).Label("Area").PopoverMenu(func(m *Menu) {
 				m.Item("Open")
 				m.Submenu("Move to", func(m *Menu) { m.Item("Desktop") })
 			})

@@ -303,17 +303,17 @@ func (l *ListElement[T, K]) SelectionTextColor(c style.Color) *ListElement[T, K]
 // selectionStyles returns the styles chosen rows add over theirs, without
 // the focus and with it: the accent, or the list's SelectionColor and
 // SelectionTextColor.
-func selectionStyles(bg, fg style.Color) (dim, focus Style) {
+func selectionStyles(bg, fg style.Color) (dim, focus cstyle) {
 	dim, focus = chosenDim, chosenFocus
 	switch {
 	case bg.IsSet():
 		if !fg.IsSet() {
 			fg = style.Palette.Text
 		}
-		dim = Style{Background: bg, TextColor: fg}
+		dim = style.Of(style.Background(bg), style.TextColor(fg))
 		focus = dim
 	case fg.IsSet():
-		focus = Style{Background: style.Palette.Accent, TextColor: fg}
+		focus = style.Of(style.Background(style.Palette.Accent), style.TextColor(fg))
 	}
 	return dim, focus
 }

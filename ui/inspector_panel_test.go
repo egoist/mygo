@@ -63,7 +63,7 @@ func TestInspectorColorText(t *testing.T) {
 		}
 		// It reads back as the same.
 		i := fieldIndex("Background")
-		s, bad := applyEdits(Style{}, []inspEdit{{field: i, value: got}})
+		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: got}})
 		if back, _ := styleFields[i].get(&s); bad[0] || back != got {
 			t.Errorf("%s reads back as %s", got, back)
 		}
@@ -82,10 +82,7 @@ func TestInspectorDarkPalette(t *testing.T) {
 
 // A shadow, outer or inset, shows as its Go literal.
 func TestInspectorInsetShadow(t *testing.T) {
-	s := Style{
-		Shadow:  style.Shadow{Y: 2, Blur: 4, Color: style.RGB(0, 0, 0)},
-		Shadows: &style.Shadows{{Blur: 1, Color: style.RGB(255, 255, 255), Inset: true}},
-	}
+	s := style.Shadow(style.BoxShadow{Y: 2, Blur: 4, Color: style.RGB(0, 0, 0)}, style.BoxShadow{Blur: 1, Color: style.RGB(255, 255, 255), Inset: true})
 	var got []string
 	for _, d := range declarations(&s) {
 		got = append(got, d.name+": "+d.value)
@@ -98,7 +95,7 @@ func TestInspectorInsetShadow(t *testing.T) {
 	// An inset shadow, typed as it shows, reads back.
 	i := fieldIndex("Shadow")
 	inset := `s.Shadow{Blur: 1, Color: s.Hex("#ffffff"), Inset: true}`
-	s2, bad := applyEdits(Style{}, []inspEdit{{field: i, value: inset}})
+	s2, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: inset}})
 	if v, _ := styleFields[i].get(&s2); bad[0] || v != inset || !s2.Shadow.Inset {
 		t.Errorf("%s reads back as %s (%v)", inset, v, bad[0])
 	}
@@ -108,10 +105,10 @@ func TestInspectorInsetShadow(t *testing.T) {
 // picking each settle: no frame asks for another.
 func TestInspectorSettles(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
-			Text("Title").Style(Style{FontWeight: style.Bold})
+		Column().Style(style.Padding(20), style.Gap(8)).Children(func() {
+			Text("Title").Style(style.FontWeight(style.Bold))
 			for i := range 3 {
-				Row().Key(i).Style(Style{Transition: &Transition{}}).Children(func() { Button(fmt.Sprint("Item ", i)) })
+				Row().Key(i).Style(Animate(&Transition{})).Children(func() { Button(fmt.Sprint("Item ", i)) })
 			}
 		})
 	})
@@ -196,7 +193,7 @@ func TestInspectorTabs(t *testing.T) {
 // The toolbar's buttons show their tooltips.
 func TestInspectorTooltipShows(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Hello") })
+		Column().Style(style.Padding(20)).Children(func() { Text("Hello") })
 	})
 	openInspector(tt, in)
 	r, ok := tt.Find("RTL")
@@ -222,7 +219,7 @@ func TestInspectorTransition(t *testing.T) {
 		{&Transition{Position: true, Height: true}, "&ui.Transition{Position: true, Height: true}"},
 		{&Transition{Width: true, Colors: true}, "&ui.Transition{Colors: true, Width: true}"},
 	} {
-		s := Style{Transition: tc.tr}
+		s := Animate(tc.tr)
 		var got string
 		for _, d := range declarations(&s) {
 			if d.name == "Transition" {
@@ -239,7 +236,7 @@ func TestInspectorTransition(t *testing.T) {
 // and in gray once the find bar takes it.
 func TestInspectorTreeChosenRow(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Inside") })
+		Column().Style(style.Padding(20)).Children(func() { Text("Inside") })
 	})
 	openInspector(tt, in)
 	if err := tt.Click("<Column>Inside</Column>"); err != nil {

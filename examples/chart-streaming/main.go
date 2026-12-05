@@ -137,7 +137,7 @@ func (w *waveform) view() {
 		}
 		w.update(c.Now())
 		c.After(frame, tick)
-	}).Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8)})
+	}).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8))
 }
 
 // draw strokes the waveforms in r, as the mode says.

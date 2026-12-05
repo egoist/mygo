@@ -19,8 +19,8 @@ type treeEntry[T any] struct {
 
 // The look of trees.
 var (
-	treeRowStyle   = listRowStyle.With(Style{Gap: 4, Padding: style.Pad(4, 8)})
-	treeArrowStyle = Style{Width: 16, Height: 16, NoShrink: true}
+	treeRowStyle   = style.Of(listRowStyle, style.Gap(4), style.Padding(4, 8))
+	treeArrowStyle = style.Of(style.Width(16), style.Height(16), style.NoShrink(true))
 )
 
 // treeIndent is how far each level of a tree is indented by default.
@@ -156,9 +156,9 @@ func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
 		return
 	}
 	// The indentation and the arrow, apart from the row's gap.
-	Row().Style(Style{NoShrink: true}).Children(func() {
+	Row().Style(style.NoShrink(true)).Children(func() {
 		if d := r.item.depth; d > 0 {
-			Box().Style(Style{Width: style.Px(float32(d) * t.indent)})
+			Box().Style(style.Width(float32(d) * t.indent))
 		}
 		arrow := Box().Style(treeArrowStyle)
 		if r.item.kids {
@@ -381,7 +381,7 @@ func TreeBase[T any, K comparable, V ListValue[T]](roots V, key func(T) K, child
 
 func tree[T any, K comparable, V ListValue[T]](c *Context, roots V, key func(T) K, children func(T) []T, row func(item T, r TreeRow), look bool) *TreeElement[T, K] {
 	key = hashableKey(key)
-	ls, rs := Style{}, Style{}
+	ls, rs := cstyle{}, cstyle{}
 	if look {
 		ls, rs = listStyle, treeRowStyle
 	}

@@ -15,9 +15,9 @@ func trackTester(s *ScrollState, view *Element, also ...func()) *Tester {
 		for _, fn := range also {
 			fn()
 		}
-		ScrollView().Ref(view).TrackScroll(s).Style(Style{Height: 100}).Children(func() {
+		ScrollView().Ref(view).TrackScroll(s).Style(style.Height(100)).Children(func() {
 			for range 20 {
-				Box().Style(Style{Height: 50})
+				Box().Style(style.Height(50))
 			}
 		})
 	}, 200, 100)
@@ -80,9 +80,9 @@ func TestTrackScrollRestores(t *testing.T) {
 	tt := NewTester(func() {
 		Dynamic(func() {
 			p := page.Get()
-			ScrollView().Ref(&view).TrackScroll(pages[p]).Style(Style{Height: 100}).Children(func() {
+			ScrollView().Ref(&view).TrackScroll(pages[p]).Style(style.Height(100)).Children(func() {
 				for range 20 {
-					Box().Style(Style{Height: 50, Background: style.RGB(uint8(p*200), 0, 0)})
+					Box().Style(style.Height(50), style.Background(style.RGB(uint8(p*200), 0, 0)))
 				}
 			})
 		})
@@ -112,9 +112,9 @@ func TestTrackScrollRightToLeft(t *testing.T) {
 	s := NewScrollState()
 	var view Element
 	tt := NewTester(func() {
-		Row().Ref(&view).TrackScroll(s).Style(Style{Width: 200, Height: 50, Overflow: style.ScrollX}).Children(func() {
+		Row().Ref(&view).TrackScroll(s).Style(style.Width(200), style.Height(50), style.Overflow(style.ScrollX)).Children(func() {
 			for range 10 {
-				Box().Style(Style{Width: 60, Height: 50, NoShrink: true})
+				Box().Style(style.Width(60), style.Height(50), style.NoShrink(true))
 			}
 		})
 	}, 200, 50)
@@ -138,8 +138,8 @@ func TestListScrollAnimates(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: style.Px(varied(i))})
-		}).Style(Style{Padding: style.Pad(0)})
+			Box().Style(style.Height(varied(i)))
+		}).Style(style.Padding(0))
 		l.TrackScroll(s)
 	}, 300, 400)
 	tt.Frame()
@@ -204,8 +204,8 @@ func TestListScrollReducedMotion(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: 20})
-		}).Style(Style{Padding: style.Pad(0)})
+			Box().Style(style.Height(20))
+		}).Style(style.Padding(0))
 	}, 300, 400)
 	tt.SetReduceMotion(true)
 	tt.Frame()

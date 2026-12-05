@@ -15,37 +15,37 @@ import (
 // scaleCard is a card with text and a rule, laid out s times its size,
 // as the cards of #1840: a title, a line of body text and a rule. place
 // places and poses it.
-func scaleCard(s float32, place func() Style) Element {
+func scaleCard(s float32, place func() cstyle) Element {
 	black := style.RGB(0, 0, 0)
-	base := Style{Width: style.Px(320 * s), Height: style.Px(120 * s), Background: style.RGB(255, 255, 255),
-		BorderWidth: 1 * s, BorderColor: black, Radius: 16 * s}
-	return Box().Style(func() Style { return base.With(place()) }).Children(func() {
-		Text("Scaled text 0123").Style(Style{Position: style.Absolute, Left: style.Px(15 * s), Top: style.Px(11 * s),
-			FontSize: 20 * s, FontWeight: style.Bold, TextColor: black})
-		Text("The quick brown fox jumps").Style(Style{Position: style.Absolute, Left: style.Px(15 * s), Top: style.Px(43 * s),
-			FontSize: 14 * s, TextColor: black})
-		Box().Style(Style{Position: style.Absolute, Left: style.Px(15 * s), Top: style.Px(83 * s),
-			Width: style.Px(290 * s), Height: style.Px(1 * s), Background: black})
+	base := style.Of(style.Width(320*s), style.Height(120*s), style.Background(style.RGB(255, 255, 255)),
+		style.BorderWidth(1*s), style.BorderColor(black), style.Radius(16*s))
+	return Box().Style(style.Dynamic(func() style.Attr { return style.Of(base, place()) })).Children(func() {
+		Text("Scaled text 0123").Style(style.Position(style.Absolute), style.Left(15*s), style.Top(11*s),
+			style.FontSize(20*s), style.FontWeight(style.Bold), style.TextColor(black))
+		Text("The quick brown fox jumps").Style(style.Position(style.Absolute), style.Left(15*s), style.Top(43*s),
+			style.FontSize(14*s), style.TextColor(black))
+		Box().Style(style.Position(style.Absolute), style.Left(15*s), style.Top(83*s),
+			style.Width(290*s), style.Height(1*s), style.Background(black))
 	})
 }
 
 // posedAt places a card absolutely at (x, y), posed by pose.
-func posedAt(x, y float32, pose style.Pose) func() Style {
-	return func() Style {
-		return Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(y), Pose: pose}
+func posedAt(x, y float32, pose style.Transform) func() cstyle {
+	return func() style.Attr {
+		return style.Of(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Pose(pose))
 	}
 }
 
 // fromCorner is a pose scaling k times from the corner.
-func fromCorner(k float32) style.Pose {
-	return style.Pose{Scale: k, OriginX: style.Frac(0), OriginY: style.Frac(0)}
+func fromCorner(k float32) style.Transform {
+	return style.Transform{Scale: k, OriginX: style.Frac(0), OriginY: style.Frac(0)}
 }
 
 // newScaleTester makes view on a light gray window w×h DIPs at scale
 // pixels a DIP.
 func newScaleTester(view func(), w, h, scale float32) *Tester {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(230, 230, 230)}).Children(view)
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(230, 230, 230))).Children(view)
 	}, w, h)
 	if scale != 1 {
 		tt.SetScale(scale)
@@ -108,7 +108,7 @@ func shownScale(el Element) float32 {
 func TestScaledTextIsAsSharpAsLaidOut(t *testing.T) {
 	const k = 1.6
 	for _, scale := range []float32{1, 1.25} {
-		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Pose{})) }, 600, 260, scale)
+		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Transform{})) }, 600, 260, scale)
 		ref := sharpness(textArea(laid.Image(), scale))
 		for _, centered := range []bool{false, true} {
 			name := fmt.Sprintf("scale %v, centered %v", scale, centered)
@@ -117,7 +117,7 @@ func TestScaledTextIsAsSharpAsLaidOut(t *testing.T) {
 					// Around its center, 160×60 DIPs in: where the
 					// corner of the card scaled goes is a fraction of a
 					// pixel away from a whole one at scale 1.25.
-					scaleCard(1, posedAt(20+96, 20+36, style.Pose{Scale: k}))
+					scaleCard(1, posedAt(20+96, 20+36, style.Transform{Scale: k}))
 				} else {
 					scaleCard(1, posedAt(20, 20, fromCorner(k)))
 				}
@@ -149,23 +149,23 @@ func TestScaledTextResidual(t *testing.T) {
 	var txt, box Element
 	turn, grow := NewSignal[float32](10), NewSignal[float32](k)
 	tt := newScaleTester(func() {
-		box = Box().Style(func() Style {
-			return Style{Position: style.Absolute, Left: 100, Top: 60, Pose: style.Pose{Rotate: turn.Get(), Scale: grow.Get()}}
-		}).Children(func() {
-			txt = Text("Turned and scaled").Style(Style{FontSize: 14})
+		box = Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(100), style.Top(60), style.Scale(grow.Get()), style.Rotate(turn.Get()))
+		})).Children(func() {
+			txt = Text("Turned and scaled").Style(style.FontSize(14))
 		})
 	}, 400, 200, 1)
 	plain := newScaleTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: 100, Top: 60}).Children(func() {
-			Text("Turned and scaled").Style(Style{FontSize: 14})
+		Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(60)).Children(func() {
+			Text("Turned and scaled").Style(style.FontSize(14))
 		})
 	}, 400, 200, 1)
 	// Laid out at the size the transform shows it at. Glyph bitmaps are
 	// padded by a few pixels that do not scale (CoreText's), so compare
 	// with those rather than with k times the unscaled ones.
 	big := newScaleTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: 100, Top: 60}).Children(func() {
-			Text("Turned and scaled").Style(Style{FontSize: 14 * k})
+		Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(60)).Children(func() {
+			Text("Turned and scaled").Style(style.FontSize(14 * k))
 		})
 	}, 400, 200, 1)
 	tallest := func(s *scene.Scene) float32 {
@@ -254,14 +254,14 @@ func TestScaleAnimationRasterizesBuckets(t *testing.T) {
 	grown := NewSignal(false)
 	var box Element
 	view := func() {
-		box = Box().Style(func() Style {
+		box = Box().Style(style.Dynamic(func() style.Attr {
 			p := fromCorner(1)
 			if grown.Get() {
 				p = fromCorner(1.6)
 			}
-			return Style{Position: style.Absolute, Left: 40, Top: 40, Pose: p, Transition: growAnimation}
-		}).Children(func() {
-			Text("Word by word").Style(Style{FontSize: 18})
+			return style.Of(style.Position(style.Absolute), style.Left(40), style.Top(40), style.Pose(p), Animate(growAnimation))
+		})).Children(func() {
+			Text("Word by word").Style(style.FontSize(18))
 		})
 	}
 	tt := newScaleTester(view, 300, 140, 1)
@@ -301,8 +301,8 @@ func TestScaleAnimationRasterizesBuckets(t *testing.T) {
 		t.Error("at rest, the window asks for frames")
 	}
 	still := newScaleTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: 40, Top: 40, Pose: fromCorner(1.6)}).Children(func() {
-			Text("Word by word").Style(Style{FontSize: 18})
+		Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(40), style.Pose(fromCorner(1.6))).Children(func() {
+			Text("Word by word").Style(style.FontSize(18))
 		})
 	}, 300, 140, 1) // grown from its first frame
 	if d := sameImage(tt.Image(), still.Image()); d != "" {
@@ -318,14 +318,14 @@ func TestScaleAnimationRasterizesBuckets(t *testing.T) {
 func TestCacheScaledLayer(t *testing.T) {
 	const k = 1.6
 	for _, scale := range []float32{1, 1.25} {
-		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Pose{})) }, 600, 260, scale)
+		laid := newScaleTester(func() { scaleCard(k, posedAt(20, 20, style.Transform{})) }, 600, 260, scale)
 		ref := sharpness(textArea(laid.Image(), scale))
 		for _, centered := range []bool{false, true} {
 			name := fmt.Sprintf("scale %v, centered %v", scale, centered)
 			var card Element
 			cached := newScaleTester(func() {
 				if centered {
-					card = scaleCard(1, posedAt(20+96, 20+36, style.Pose{Scale: k})).Cache()
+					card = scaleCard(1, posedAt(20+96, 20+36, style.Transform{Scale: k})).Cache()
 				} else {
 					card = scaleCard(1, posedAt(20, 20, fromCorner(k))).Cache()
 				}
@@ -353,12 +353,12 @@ func TestCacheScaledLayer(t *testing.T) {
 	grown := NewSignal(false)
 	var card Element
 	tt := newScaleTester(func() {
-		card = scaleCard(1, func() Style {
+		card = scaleCard(1, func() style.Attr {
 			p := fromCorner(1)
 			if grown.Get() {
 				p = fromCorner(k)
 			}
-			return Style{Position: style.Absolute, Left: 20, Top: 20, Pose: p, Transition: growAnimation}
+			return style.Of(style.Position(style.Absolute), style.Left(20), style.Top(20), style.Pose(p), Animate(growAnimation))
 		}).Cache()
 	}, 600, 260, 1)
 	layer := layerOf(tt, card).img
@@ -395,8 +395,8 @@ func TestCacheScaledLayer(t *testing.T) {
 func TestScaledGroupLayer(t *testing.T) {
 	var card Element
 	tt := newScaleTester(func() {
-		card = scaleCard(1, func() Style {
-			return Style{Position: style.Absolute, Left: 20, Top: 20, Pose: fromCorner(2), Opacity: style.Frac(0.8)}
+		card = scaleCard(1, func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(20), style.Top(20), style.Pose(fromCorner(2)), style.Opacity(0.8))
 		})
 	}, 700, 300, 1.25)
 	g := tt.e.x(card.node()).fading
@@ -444,14 +444,14 @@ func TestScaledInlineTransform(t *testing.T) {
 	para := func(s float32) {
 		RichText(func() {
 			Text("Lyrics ")
-			Box().Style(Style{Pose: style.Pose{Y: -3 * s}}).Children(func() { Text("word by word") })
-		}).Style(Style{FontSize: 16 * s})
+			Box().Style(style.Y(-3 * s)).Children(func() { Text("word by word") })
+		}).Style(style.FontSize(16 * s))
 	}
 	laid := newScaleTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: 10, Top: 20}).Children(func() { para(2) })
+		Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(20)).Children(func() { para(2) })
 	}, 360, 100, 1)
 	scaled := newScaleTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: 10, Top: 20, Pose: fromCorner(2)}).Children(func() { para(1) })
+		Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(20), style.Pose(fromCorner(2))).Children(func() { para(1) })
 	}, 360, 100, 1)
 	ref, got := sharpness(laid.Image()), sharpness(scaled.Image())
 	t.Logf("sharpness %.3f of the paragraph laid out at 2", got/ref)
@@ -483,9 +483,9 @@ func TestScaledTextGrowsWithScale(t *testing.T) {
 	scale := float32(1.02)
 	var canvas Element
 	tt := newScaleTester(func() {
-		canvas = Box().Style(Style{Position: style.Absolute, Width: 200, Height: 200, Background: style.RGB(255, 255, 255)}).
+		canvas = Box().Style(style.Position(style.Absolute), style.Width(200), style.Height(200), style.Background(style.RGB(255, 255, 255))).
 			Draw(func(p *Painter, r Rect) {
-				l := p.ShapeText("l", Style{FontSize: 48}, 0)
+				l := p.ShapeText("l", style.FontSize(48), 0)
 				p.Transform(Scaling(scale, scale).Around(100, 100), func() {
 					p.Text(l, 90, 70, style.RGB(0, 0, 0))
 				})

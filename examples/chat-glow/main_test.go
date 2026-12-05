@@ -220,8 +220,8 @@ func TestEdgeGlow(t *testing.T) {
 	n := 0
 	a.stops = newStops(func() float64 { n++; return float64(n%7) / 7 })
 	img := ui.Render(func() {
-		ui.Current().Root().Style(ui.Style{Background: s.RGB(255, 255, 255)})
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Current().Root().Style(s.Background(s.RGB(255, 255, 255)))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			edge.Draw(p, r, shader.Options{Values: a.sh.edge.Float(edgeCorner, 16).Float(edgeOpacity, 1),
 				Uniforms: map[string]any{"Stops": flat(a.stops.gradient(0))}})
 		})

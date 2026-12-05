@@ -13,7 +13,7 @@ when there is room again.
 ```go
 sidebarWidth := ui.NewSignal[float32](220)
 
-ui.Split(sidebarWidth, filesPane, editorPane).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Split(sidebarWidth, filesPane, editorPane).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 `ui.SplitVertical` puts the first pane above the second, with the signal
@@ -22,7 +22,7 @@ holding the first pane's height:
 ```go
 editorHeight := ui.NewSignal[float32](300)
 
-ui.SplitVertical(editorHeight, editorPane, consolePane).Style(ui.Style{Grow: 1})
+ui.SplitVertical(editorHeight, editorPane, consolePane).Style(s.Grow(1))
 ```
 
 `ui.SplitPercent` and `ui.SplitVerticalPercent` take the percentage of
@@ -32,7 +32,7 @@ and shrink in proportion with the window:
 ```go
 editorPercent := ui.NewSignal[float32](70)
 
-ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(ui.Style{Grow: 1})
+ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(s.Grow(1))
 ```
 
 ## Options
@@ -48,8 +48,8 @@ methods to configure how the panes share space:
   second pane's, and `Reset` resets the second pane.
 
   ```go
-  ui.Split(membersWidth, chatPane, membersPane).Second().Style(ui.Style{Width: s.Fill, Height: s.Fill})
-  ui.SplitVertical(terminalHeight, editorPane, terminalPane).Second().Style(ui.Style{Grow: 1})
+  ui.Split(membersWidth, chatPane, membersPane).Second().Style(s.Width(s.Fill), s.Height(s.Fill))
+  ui.SplitVertical(terminalHeight, editorPane, terminalPane).Second().Style(s.Grow(1))
   ```
 
 - `Reset(v)` makes a double click on the divider set the measured pane
@@ -58,7 +58,7 @@ methods to configure how the panes share space:
   alone.
 
   ```go
-  ui.Split(sidebarWidth, filesPane, editorPane).Reset(220).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+  ui.Split(sidebarWidth, filesPane, editorPane).Reset(220).Style(s.Width(s.Fill), s.Height(s.Fill))
   ```
 
 - `Gap(v)` spaces the two panes apart by `v` DIPs without drawing the
@@ -66,7 +66,7 @@ methods to configure how the panes share space:
   or dragged). `Gap(0)` puts the panes flush with no line.
 
   ```go
-  ui.Split(sidebarWidth, filesPane, editorPane).Gap(8).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+  ui.Split(sidebarWidth, filesPane, editorPane).Gap(8).Style(s.Width(s.Fill), s.Height(s.Fill))
   ```
 
 Keep the size signal in your app's state and save it to restore the
@@ -86,8 +86,8 @@ name the panes by position (`FirstMin`/`FirstMax`,
 ui.Split(listWidth, listPane, func() {
 	ui.Split(chatWidth, chatPane, panelPane).Limits(ui.SplitLimits{
 		FirstMin: 360, SecondMin: 280, SecondMax: 480,
-	}).Style(ui.Style{Width: s.Fill, Height: s.Fill})
-}).Limits(ui.SplitLimits{SecondMin: 360 + 1 + 280}).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+	}).Style(s.Width(s.Fill), s.Height(s.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 360 + 1 + 280}).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 The outer split's second pane holds the inner split, so its minimum is

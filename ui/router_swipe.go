@@ -177,7 +177,7 @@ func (v *routeView) peekGiveUp() {
 		e.motion = motionCode{}
 	}
 	tr := &Transition{Animation: anim, Pose: true}
-	move := func(pg *routePage, from, to Style) {
+	move := func(pg *routePage, from, to cstyle) {
 		v.still(pg)
 		pg.frame.baseStyle(to)
 		e.animateWith(pg.frame.id, &from, &to, tr, anim)

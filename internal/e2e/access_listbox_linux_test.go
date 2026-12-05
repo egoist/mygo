@@ -27,7 +27,7 @@ func TestAccessListBox(t *testing.T) {
 	own := ui.NewSignal(0)
 	result := func(i int) string { return "Result " + strconv.Itoa(i) }
 	view := func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			ui.Column().Role(ui.RoleListBox).Label("People").Children(func() {
 				for i, name := range []string{"Ada", "Grace"} {
 					ui.Row().Role(ui.RoleOption).Label(name).Checked(func() bool { return own.Get() == i }).
@@ -40,20 +40,20 @@ func TestAccessListBox(t *testing.T) {
 						Children(func() { ui.Text(result(i)) })
 				}
 			})
-			ui.Row().Role(ui.RoleTabList).Label("Views").Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Row().Role(ui.RoleTabList).Label("Views").Style(s.Gap(8)).Children(func() {
 				for i, name := range []string{"List", "Board"} {
 					ui.ButtonBase().Role(ui.RoleTab).Label(name).AccessSelected(i == 1).
 						Children(func() { ui.Text(name) })
 				}
 			})
 			sel := ui.SelectBase(size)
-			sel.Trigger.Label("Size").Style(ui.Style{Padding: s.Pad(4)}).Children(func() {
+			sel.Trigger.Label("Size").Style(s.Padding(4)).Children(func() {
 				ui.Text(func() string { return "Size " + size.Get() })
 			})
 			sel.Popup(func(panel ui.Element) {
 				panel.Label("Sizes")
 				for _, v := range []string{"a", "b", "c"} {
-					sel.Item(v).Label("size " + v).Style(ui.Style{Padding: s.Pad(4)}).Children(func() { ui.Text(v) })
+					sel.Item(v).Label("size " + v).Style(s.Padding(4)).Children(func() { ui.Text(v) })
 				}
 			})
 		})

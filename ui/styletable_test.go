@@ -14,18 +14,18 @@ import (
 // styles that differ only in fields its hash leaves out.
 func TestStyleTableIntern(t *testing.T) {
 	tb := newStyleTable()
-	if id := tb.intern(Style{}); id != 0 {
+	if id := tb.intern(cstyle{}); id != 0 {
 		t.Fatalf("the empty style is id %d, not 0", id)
 	}
-	hover := &Style{Background: style.RGB(1, 2, 3)}
-	styles := []Style{
-		{Width: 10},
-		{Width: 10, Hover: hover},
-		{Width: 10, Pose: style.Pose{SkewX: 10}}, // fields the hash leaves out
-		{Width: 10, Pose: style.Pose{SkewX: 20}},
-		{Width: 10, Collapse: true},
-		{Width: 10, Shadows: &style.Shadows{}},
-		{Width: 10, Gradient: &LinearGradient{}},
+	hover := style.Background(style.RGB(1, 2, 3))
+	styles := []cstyle{
+		style.Width(10),
+		style.Of(style.Width(10), style.Hover(hover)),
+		style.Of(style.Width(10), style.Pose(style.Transform{SkewX: 10})), // fields the hash leaves out
+		style.Of(style.Width(10), style.Pose(style.Transform{SkewX: 20})),
+		style.Of(style.Width(10), style.Collapse(true)),
+		style.Of(style.Width(10), style.Shadow(style.BoxShadow{})),
+		style.Of(style.Width(10), GradientFill(&LinearGradient{})),
 	}
 	ids := map[uint32]bool{}
 	for _, s := range styles {
@@ -47,7 +47,7 @@ func TestStyleTableIntern(t *testing.T) {
 	// Styles equal by == but not by their bytes take two ids, which
 	// change nothing an element does.
 	negZero := float32(math.Copysign(0, -1))
-	a, b := tb.intern(Style{Gap: 0, Width: 10}), tb.intern(Style{Gap: negZero, Width: 10})
+	a, b := tb.intern(style.Width(10)), tb.intern(style.Of(style.Gap(negZero), style.Width(10)))
 	if d := styleDiff(tb.get(a), tb.get(b)); d != 0 {
 		t.Fatalf("+0 and -0 gaps differ by %b", d)
 	}
@@ -62,7 +62,7 @@ func TestStyleHashThemedColors(t *testing.T) {
 	colors := []style.Color{style.Palette.Text, style.Palette.TextMuted, style.Palette.Accent, pair, other}
 	seen := map[uint64]style.Color{}
 	for _, c := range colors {
-		s := Style{TextColor: c}
+		s := style.TextColor(c)
 		h := s.hash()
 		if was, ok := seen[h]; ok {
 			t.Fatalf("%+v and %+v hash the same", was, c)
@@ -75,11 +75,11 @@ func TestStyleHashThemedColors(t *testing.T) {
 // pinned; a slot made again has a new id, which the old one never names.
 func TestStyleTableSweep(t *testing.T) {
 	tb := newStyleTable()
-	held := tb.intern(Style{Width: 1, Hover: &Style{Opacity: style.Frac(0.5)}})
-	pinned := tb.pin(tb.intern(Style{Width: 2}))
-	gone := tb.intern(Style{Width: 3})
+	held := tb.intern(style.Of(style.Width(1), style.Hover(style.Opacity(0.5))))
+	pinned := tb.pin(tb.intern(style.Width(2)))
+	gone := tb.intern(style.Width(3))
 	hovered := tb.resolve(held, uint16(stateHover), false)
-	goneHovered := tb.resolve(tb.intern(Style{Width: 4, Hover: &Style{Width: 5}}), uint16(stateHover), false)
+	goneHovered := tb.resolve(tb.intern(style.Of(style.Width(4), style.Hover(style.Width(5)))), uint16(stateHover), false)
 	tb.sweep(func(keep func(uint32)) { keep(held); keep(hovered) })
 	if len(tb.free) != 3 {
 		t.Fatalf("%d slots freed, not 3 (Width 3 and 4, and 4 hovered)", len(tb.free))
@@ -87,10 +87,10 @@ func TestStyleTableSweep(t *testing.T) {
 	if tb.get(held).Width != 1 || tb.get(pinned).Width != 2 || tb.get(hovered).Opacity != style.Frac(0.5) {
 		t.Fatal("a held style was swept")
 	}
-	if *tb.get(gone) != (Style{}) || *tb.get(goneHovered) != (Style{}) {
+	if *tb.get(gone) != (cstyle{}) || *tb.get(goneHovered) != (cstyle{}) {
 		t.Fatal("a swept style was kept")
 	}
-	if again := tb.intern(Style{Width: 1, Hover: tb.get(held).Hover}); again != held {
+	if again := tb.intern(style.Of(style.Width(1), style.Hover(tb.get(held).Hover))); again != held {
 		t.Fatalf("a kept style is %d, not %d", again, held)
 	}
 	if r := tb.resolve(held, uint16(stateHover), false); r != hovered {
@@ -100,11 +100,11 @@ func TestStyleTableSweep(t *testing.T) {
 		t.Fatalf("%d resolved styles kept, not 1", len(tb.resolved))
 	}
 	slots := len(tb.list)
-	made := tb.intern(Style{Width: 6})
+	made := tb.intern(style.Width(6))
 	if made == gone || made == goneHovered || int(made&styleSlotMask) >= slots {
 		t.Fatalf("a new style is %d: a swept id, or not a swept slot", made)
 	}
-	if tb.get(made).Width != 6 || tb.intern(Style{Width: 6}) != made {
+	if tb.get(made).Width != 6 || tb.intern(style.Width(6)) != made {
 		t.Fatal("a style made in a swept slot is not found")
 	}
 	if len(tb.list) != slots {
@@ -117,9 +117,9 @@ func TestStyleTableSweep(t *testing.T) {
 func TestStyleTableBounded(t *testing.T) {
 	w := NewSignal(float32(0))
 	tt := NewTester(func() {
-		Box().Style(func() Style {
-			return Style{Width: style.Px(w.Get()), Height: 10, Hover: &Style{Opacity: style.Frac(0.5)}}
-		})
+		Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(w.Get()), style.Height(10), style.Hover(style.Opacity(0.5)))
+		}))
 	}, 400, 300)
 	tt.Frame()
 	for i := range 3 * styleSweepAt {
@@ -136,14 +136,14 @@ func TestStyleTableBounded(t *testing.T) {
 // the same text in strings at other addresses.
 func TestStyleTableInternEqual(t *testing.T) {
 	tb := newStyleTable()
-	hover := &Style{Underline: true}
-	want := Style{Gap: 8, Padding: style.Pad(4, 8), Radius: 6, Background: style.Palette.Surface,
-		Width: style.Fill, Font: "Inter", Opacity: style.Frac(0.5), Hover: hover}
+	hover := style.Underline(true)
+	want := style.Of(style.Gap(8), style.Padding(4, 8), style.Radius(6), style.Background(style.Palette.Surface),
+		style.Width(style.Fill), style.Font("Inter"), style.Opacity(0.5), style.Hover(hover))
 	id := tb.intern(want)
-	merged := Style{Gap: 8, Padding: style.Pad(4, 8), Font: "Inter"}.With(Style{Radius: 6, Background: style.Palette.Surface,
-		Width: style.Fill, Opacity: style.Frac(0.5), Hover: hover})
+	merged := style.Of(style.Gap(8), style.Padding(4, 8), style.Font("Inter"), style.Radius(6), style.Background(style.Palette.Surface),
+		style.Width(style.Fill), style.Opacity(0.5), style.Hover(hover))
 	copied := want
-	var fields Style
+	var fields cstyle
 	fields.Width = style.Fill
 	fields.Gap = 8
 	fields.Padding = style.Pad(4, 8)
@@ -157,14 +157,14 @@ func TestStyleTableInternEqual(t *testing.T) {
 	for _, p := range styleLayout.pads {
 		w[p.i] |= ^p.keep // what a copy made field by field may leave
 	}
-	for _, s := range []Style{merged, copied, fields, garbage} {
+	for _, s := range []cstyle{merged, copied, fields, garbage} {
 		if got := tb.intern(s); got != id {
 			t.Fatalf("%+v is id %d, not %d", s, got, id)
 		}
 	}
 	// And through the table's merges, which it keeps by the two merged.
-	a, b := tb.intern(Style{Gap: 8, Padding: style.Pad(4, 8), Font: "Inter"}), tb.intern(Style{Radius: 6,
-		Background: style.Palette.Surface, Width: style.Fill, Opacity: style.Frac(0.5), Hover: hover})
+	a, b := tb.intern(style.Of(style.Gap(8), style.Padding(4, 8), style.Font("Inter"))), tb.intern(style.Of(style.Radius(6),
+		style.Background(style.Palette.Surface), style.Width(style.Fill), style.Opacity(0.5), style.Hover(hover)))
 	for range 2 {
 		if got := tb.merged(a, b); got != id {
 			t.Fatalf("merged, the style is id %d, not %d", got, id)
@@ -179,8 +179,8 @@ func TestStyleTableInternEqual(t *testing.T) {
 // own, from each other and from the empty style.
 func TestStyleTableInternDifferent(t *testing.T) {
 	tb := newStyleTable()
-	ids := map[uint32]string{tb.intern(Style{}): "the empty style"}
-	ty := reflect.TypeFor[Style]()
+	ids := map[uint32]string{tb.intern(cstyle{}): "the empty style"}
+	ty := reflect.TypeFor[cstyle]()
 	for i := range ty.NumField() {
 		f := ty.Field(i)
 		for _, s := range styleVariants(f) {
@@ -198,24 +198,24 @@ func TestStyleTableInternDifferent(t *testing.T) {
 
 // styleVariants returns styles that set the field f of Style, each
 // differently.
-func styleVariants(f reflect.StructField) []Style {
-	var out []Style
+func styleVariants(f reflect.StructField) []cstyle {
+	var out []cstyle
 	set := func(v any) {
-		var s Style
+		var s cstyle
 		reflect.NewAt(f.Type, unsafe.Add(unsafe.Pointer(&s), f.Offset)).Elem().Set(reflect.ValueOf(v))
 		out = append(out, s)
 	}
 	switch f.Type {
-	case reflect.TypeFor[*Style]():
-		set(&Style{})
-		set(&Style{})
+	case reflect.TypeFor[*cstyle]():
+		set(style.Attr{})
+		set(style.Attr{})
 	case reflect.TypeFor[Gradient]():
 		set(Gradient(&LinearGradient{}))
 		set(Gradient(&RadialGradient{}))
 	case reflect.TypeFor[TransitionValue]():
 		set(TransitionValue(&Transition{}))
-	case reflect.TypeFor[*style.Shadows]():
-		set(&style.Shadows{})
+	case reflect.TypeFor[*[]style.BoxShadow]():
+		set(&[]style.BoxShadow{})
 	case reflect.TypeFor[style.TrackList]():
 		set(style.Tracks(style.Fr(1)))
 		set(style.Tracks(style.Fr(2)))
@@ -229,7 +229,7 @@ func styleVariants(f reflect.StructField) []Style {
 			if stylePadding(f.Offset + b) {
 				continue
 			}
-			var s Style
+			var s cstyle
 			*(*byte)(unsafe.Add(unsafe.Pointer(&s), f.Offset+b)) = 1
 			out = append(out, s)
 		}
@@ -241,17 +241,17 @@ func styleVariants(f reflect.StructField) []Style {
 // made, name no style a sweep freed.
 func TestStyleTableSweepShortcuts(t *testing.T) {
 	tb := newStyleTable()
-	a, b := tb.intern(Style{Width: 1}), tb.intern(Style{Height: 2})
+	a, b := tb.intern(style.Width(1)), tb.intern(style.Height(2))
 	m := tb.merged(a, b)
-	gone := tb.intern(Style{Gap: 3})
+	gone := tb.intern(style.Gap(3))
 	tb.sweep(func(keep func(uint32)) { keep(a); keep(b) })
-	if again := tb.intern(Style{Gap: 3}); again == gone || tb.get(again).Gap != 3 {
+	if again := tb.intern(style.Gap(3)); again == gone || tb.get(again).Gap != 3 {
 		t.Fatalf("a swept style interned again is id %d (was %d), holding %+v", again, gone, *tb.get(again))
 	}
-	if again := tb.merged(a, b); again == m || *tb.get(again) != (Style{Width: 1, Height: 2}) {
+	if again := tb.merged(a, b); again == m || *tb.get(again) != (style.Of(style.Width(1), style.Height(2))) {
 		t.Fatalf("a swept merge made again is id %d (was %d), holding %+v", again, m, *tb.get(again))
 	}
-	if tb.intern(Style{Width: 1}) != a || tb.intern(Style{Height: 2}) != b {
+	if tb.intern(style.Width(1)) != a || tb.intern(style.Height(2)) != b {
 		t.Fatal("a kept style has another id")
 	}
 }

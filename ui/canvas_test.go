@@ -16,7 +16,7 @@ func TestCanvas(t *testing.T) {
 	cv.Bitmap().Pixelated()
 	draws := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: s(32), Height: s(16)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(s(32)), style.Height(s(16))).Draw(func(p *Painter, r Rect) {
 			if draws == 0 {
 				draws++
 				cv.Draw(p, func(cp *Painter) {
@@ -59,18 +59,18 @@ func TestNestedCanvasAndImage(t *testing.T) {
 	var drawer Element
 	tt := NewTester(func() {
 		Row().Children(func() {
-			drawer = Box().Style(Style{Width: s(80), Height: s(40)}).Draw(func(p *Painter, r Rect) {
+			drawer = Box().Style(style.Width(s(80)), style.Height(s(40))).Draw(func(p *Painter, r Rect) {
 				outer.Draw(p, func(op *Painter) {
 					inner.Draw(p, func(ip *Painter) { ip.Fill(Rect{W: 4, H: 4}, style.RGB(0, shade, 0), 0) })
 					op.Image(inner.Bitmap(), Rect{X: 2, Y: 2, W: 4, H: 4}, FillBox)
 				})
 				p.Image(outer.Bitmap(), Rect{X: r.X, Y: r.Y, W: 8, H: 8}, FillBox)
 				text.Draw(p, func(tp *Painter) {
-					tp.Text(tp.ShapeText("Hi", Style{FontSize: 14}, 0), 2, 2, style.RGB(0, 0, 0))
+					tp.Text(tp.ShapeText("Hi", style.FontSize(14), 0), 2, 2, style.RGB(0, 0, 0))
 				})
 				p.Image(text.Bitmap(), Rect{X: r.X + 10, Y: r.Y, W: 60, H: 20}, FillBox)
 			})
-			Image(outer.Bitmap()).Style(Style{Width: s(8), Height: s(8)})
+			Image(outer.Bitmap()).Style(style.Width(s(8)), style.Height(s(8)))
 		})
 	}, 100, 40)
 	img := tt.Image()
@@ -113,7 +113,7 @@ func TestNestedCanvasAndImage(t *testing.T) {
 func TestCanvasKeepsGlyphs(t *testing.T) {
 	for name, draw := range map[string]func(cp *Painter){
 		"text": func(cp *Painter) {
-			cp.Text(cp.ShapeText("Hello, world", Style{FontSize: 20}, 0), 4, 30, style.RGB(0, 0, 0))
+			cp.Text(cp.ShapeText("Hello, world", style.FontSize(20), 0), 4, 30, style.RGB(0, 0, 0))
 		},
 		"shape": func(cp *Painter) {
 			var path Path
@@ -126,7 +126,7 @@ func TestCanvasKeepsGlyphs(t *testing.T) {
 			drawn := false
 			size := NewSignal(float32(40))
 			tt := NewTester(func() {
-				Box().Style(Style{Width: s(200), Height: s(100), Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+				Box().Style(style.Width(s(200)), style.Height(s(100)), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
 					if !drawn {
 						drawn = true
 						cv.Draw(p, draw)
@@ -135,10 +135,10 @@ func TestCanvasKeepsGlyphs(t *testing.T) {
 				})
 				// Other text, of new sizes each frame, which fills the
 				// atlases.
-				Box().Style(Style{Width: s(200), Height: s(100)}).Draw(func(p *Painter, r Rect) {
+				Box().Style(style.Width(s(200)), style.Height(s(100))).Draw(func(p *Painter, r Rect) {
 					sz := size.Peek()
 					for c := '!'; c <= '~'; c++ {
-						p.Text(p.ShapeText(string(c), Style{FontSize: sz}, 0), r.X, r.Y, style.RGB(0, 0, 0))
+						p.Text(p.ShapeText(string(c), style.FontSize(sz), 0), r.X, r.Y, style.RGB(0, 0, 0))
 					}
 				})
 			}, 200, 200)
@@ -186,7 +186,7 @@ func TestCanvasKeepsMasks(t *testing.T) {
 	drawn, n := false, 0
 	var drawer Element
 	tt := NewTester(func() {
-		drawer = Box().Style(Style{Width: s(200), Height: s(100), Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+		drawer = Box().Style(style.Width(s(200)), style.Height(s(100)), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
 			if !drawn {
 				drawn = true
 				cv.Draw(p, func(cp *Painter) { canvasArc(cp, 30, 90, 50, 60, 35, 20, style.RGB(200, 0, 0)) })

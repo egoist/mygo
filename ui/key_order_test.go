@@ -17,10 +17,10 @@ func TestKeyAfterChildrenAndModifiersWorks(t *testing.T) {
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(&buf)
 	clicks, tipClicks, menuPicked, popPicked, btnMenuPicked := 0, 0, 0, 0, 0
-	box := Style{Width: style.Px(80), Height: style.Px(32)}
+	box := style.Of(style.Width(80), style.Height(32))
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40, 80), Gap: 16}).Key("col").Children(func() {
-			Row().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(style.Padding(40, 80), style.Gap(16)).Key("col").Children(func() {
+			Row().Style(style.Gap(8)).Children(func() {
 				Text("inside")
 			}).Key("row")
 			Button("Save").Key("save").OnClick(func() { clicks++ })

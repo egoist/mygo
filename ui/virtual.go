@@ -145,7 +145,7 @@ type virtual[T any, K comparable] struct {
 	// want is a row to show, at align (0 for as little scrolling as
 	// shows it), -1 for none.
 	want      int
-	wantAlign style.Align
+	wantAlign style.Alignment
 	// wantPart, when set, shows the part of row want from wantY down,
 	// wantH high, rather than the row (reveal).
 	wantPart     bool
@@ -240,11 +240,11 @@ type virtual[T any, K comparable] struct {
 	// glide ends, the row lands as the heights then known put it.
 	land      *track
 	landRow   int
-	landAlign style.Align
+	landAlign style.Alignment
 }
 
 // newVirtual makes a virtual container in c, of no rows yet.
-func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style Style) (*virtual[T, K], Element) {
+func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style cstyle) (*virtual[T, K], Element) {
 	el := c.add(kindBox).baseStyle(style).Focusable()
 	e := c.e
 	v := &virtual[T, K]{
@@ -468,7 +468,7 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 // glideTo scrolls to row i at align, as show does, gliding there as a
 // says: to where the heights known put it, the row landing where its own
 // put it as the glide ends.
-func (v *virtual[T, K]) glideTo(i int, align style.Align, a []Animation) {
+func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	e := v.e
 	if len(a) == 0 || e.reduceMotion || e.instant || !v.laid || i < 0 || i >= v.n {
 		v.show(i, align)
@@ -516,7 +516,7 @@ func (v *virtual[T, K]) landed() {
 // show scrolls to row i at align when the rows are next placed: Start
 // shows it at the top, End at the bottom, Center in the middle, and 0 as
 // little scrolling as shows it.
-func (v *virtual[T, K]) show(i int, align style.Align) {
+func (v *virtual[T, K]) show(i int, align style.Alignment) {
 	v.want, v.wantAlign, v.wantPart = i, align, false
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
@@ -1151,7 +1151,7 @@ func (v *virtual[T, K]) layout(full bool) {
 // rows that stay, they show where they were, and go on to their places.
 // What changed is what is below the row last at the end, whose height
 // it measures: rows that came and rows that grew or shrank.
-func (v *virtual[T, K]) followEnd(justify style.Align) float64 {
+func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
 		v.ends.seen = false
 		return 0
@@ -1247,7 +1247,7 @@ type followMark[K comparable] struct {
 // starts below the top of a view of height H, when the content is C
 // high: the end at the bottom of rows that overflow it, and where justify
 // puts rows that fit it.
-func followPlace(justify style.Align, C, H float64) float64 {
+func followPlace(justify style.Alignment, C, H float64) float64 {
 	switch {
 	case C > H || justify == style.End:
 		return H - C
@@ -1391,7 +1391,7 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 }
 
 // scrollTo moves the anchor to show row i at align.
-func (v *virtual[T, K]) scrollTo(i int, align style.Align, l, t float32) {
+func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) {
 	H := float64(v.h)
 	gap := float64(v.gap)
 	// The height of row i and those above it, measured, up to past

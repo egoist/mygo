@@ -39,9 +39,9 @@ const markdownSample = "## Streaming Markdown\n\n" +
 var (
 	revealNames = []string{"Word", "Character", "Sentence", "Line", "Paragraph", "At once"}
 	revealUnits = []markdown.RevealUnit{markdown.ByWord, markdown.ByCharacter, markdown.BySentence, markdown.ByLine, markdown.ByParagraph, markdown.AtOnce}
-	mdControls  = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
-	mdBox       = ui.Style{Padding: s.Pad(20, 24), Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border,
-		Background: s.Palette.Background, MaxWidth: 760}
+	mdControls  = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Center))
+	mdBox       = s.Of(s.Padding(20, 24), s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background), s.MaxWidth(760))
 )
 
 func (g *gallery) markdownPage() {

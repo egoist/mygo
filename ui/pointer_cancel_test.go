@@ -74,12 +74,12 @@ func TestPointerCancelReachesHandleInput(t *testing.T) {
 	fired := 0
 	armed := false
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).ObserveInput(func(ev InputEvent) {
+		Box().Style(style.Width(200), style.Height(200)).ObserveInput(func(ev InputEvent) {
 			if ev.Kind == InputPointerUp {
 				seen = append(seen, ev)
 			}
 		}).Children(func() {
-			Box().Label("pad").Style(Style{Width: 120, Height: 40}).OnPointer(func(ev PointerEvent) {
+			Box().Label("pad").Style(style.Width(120), style.Height(40)).OnPointer(func(ev PointerEvent) {
 				switch ev.Kind {
 				case PointerPress:
 					armed = true
@@ -134,7 +134,7 @@ func TestPointerCancelOnBlur(t *testing.T) {
 				seen = append(seen, ev)
 			}
 		}).Children(func() {
-			Box().Label("pad").Style(Style{Width: 100, Height: 40}).OnPointer(func(ev PointerEvent) {
+			Box().Label("pad").Style(style.Width(100), style.Height(40)).OnPointer(func(ev PointerEvent) {
 				if ev.Kind == PointerRelease || ev.Kind == PointerCancel {
 					got = append(got, ev)
 				}
@@ -177,8 +177,8 @@ func TestDragCanceledOnBlur(t *testing.T) {
 	var moves [][]int
 	tt := NewTester(func() {
 		List(ints(len(items)), self, func(i int, _ ListRow) {
-			Text(items[i]).Style(Style{Padding: style.Pad(8)})
-		}).Style(Style{Grow: 1}).
+			Text(items[i]).Style(style.Padding(8))
+		}).Style(style.Grow(1)).
 			Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) })
 	}, 300, 400)
 	a, c := tcRect(tt, "a"), tcRect(tt, "c")
@@ -231,7 +231,7 @@ func TestScrollbarDragCanceledOnBlur(t *testing.T) {
 func TestPointerCancelDropsNothing(t *testing.T) {
 	dropped, missed, clicks := 0, 0, 0
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
 			tcBox("Source", 100, 40).Drag("hello").OnClick(func() { clicks++ }).
 				OnDragMissed(func(Point) { missed++ })
 			tcBox("Target", 200, 100).OnDrop(func(string, Point) { dropped++ })
@@ -261,7 +261,7 @@ func TestPointerCancelEndsNoDrag(t *testing.T) {
 	var from float32
 	ended := 0
 	tt := NewTester(func() {
-		Box().Label("handle").Style(Style{Width: 20, Height: 20}).OnPointer(func(ev PointerEvent) {
+		Box().Label("handle").Style(style.Width(20), style.Height(20)).OnPointer(func(ev PointerEvent) {
 			switch ev.Kind {
 			case PointerPress:
 				from = ev.Window.X
@@ -337,7 +337,7 @@ func TestPointerCancelChoosesNoMenuItem(t *testing.T) {
 	for _, blur := range []bool{false, true} {
 		var chose []string
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+			Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 				PopoverMenuButton("File", func(m *Menu) {
 					m.Item("New").OnClick(func() { chose = append(chose, "New") })
 					m.Item("Open").OnClick(func() { chose = append(chose, "Open") })

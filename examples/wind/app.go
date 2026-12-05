@@ -27,13 +27,13 @@ type app struct {
 }
 
 var (
-	paneStyle = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Padding: s.Pad(0, 24), Background: s.Palette.Background}
-	card      = ui.Style{Width: s.Fill, MaxWidth: 640, Gap: 12}
-	composer  = ui.Style{Padding: s.Pad(14, 16), Radius: 14, Background: s.Palette.Surface,
-		Shadow: s.Shadow{Y: 4, Blur: 18, Color: s.Hex("#0000000f")}}
-	hintStyle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, TextAlign: s.Center}
-	corner    = ui.Style{Direction: s.Horizontal, AlignSelf: s.End, Padding: s.Pad(0, 0, 10, 0)}
-	nameStyle = ui.Style{FontSize: 11, Font: family, TextColor: s.Palette.TextMuted}
+	paneStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(0, 24), s.Background(s.Palette.Background))
+	card      = s.Of(s.Width(s.Fill), s.MaxWidth(640), s.Gap(12))
+	composer  = s.Of(s.Padding(14, 16), s.Radius(14), s.Background(s.Palette.Surface),
+		s.Shadow(s.BoxShadow{Y: 4, Blur: 18, Color: s.Hex("#0000000f")}))
+	hintStyle = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+	corner    = s.Of(s.Direction(s.Horizontal), s.AlignSelf(s.End), s.Padding(0, 0, 10, 0))
+	nameStyle = s.Of(s.FontSize(11), s.Font(family), s.TextColor(s.Palette.TextMuted))
 )
 
 func newApp(seed uint32) *app {
@@ -74,13 +74,13 @@ func (a *app) view() {
 		return false
 	}).Children(func() {
 		// The card's middle lies where the texture is calmest, 45% down.
-		ui.Spacer().Style(ui.Style{Grow: 45})
+		ui.Spacer().Style(s.Grow(45))
 		ui.Column().Style(card).Children(func() {
 			a.input = ui.TextInput(a.draft).Placeholder("Describe a task or ask a question").Label("Task").Style(composer)
 			ui.Text(fmt.Sprintf("Move the pointer to warm the air, click to blow a ripple (every third a heart), %s for another wind.",
 				ui.ShortcutText(ui.Cmd, ui.KeyR))).Style(hintStyle)
 		})
-		ui.Spacer().Style(ui.Style{Grow: 55})
+		ui.Spacer().Style(s.Grow(55))
 		ui.Row().Style(corner).Children(func() {
 			ui.Text(a.name).Style(nameStyle)
 		})

@@ -247,46 +247,46 @@ func entityAt(source string, i int, text string) int {
 // (exact when it is those bytes), in style s, alpha opaque.
 func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, alpha float32) {
 	th := sb.th
-	st := ui.Style{FontWeight: s.weight, Italic: s.italic, Strikethrough: s.strike, Underline: s.underline}
+	st := style.Of(style.FontWeight(s.weight), style.Italic(s.italic), style.Strikethrough(s.strike), style.Underline(s.underline))
 	if s.size != 0 {
-		st.FontSize = s.size
+		st = style.Of(st, style.FontSize(s.size))
 	}
 	if s.font != "" {
-		st.Font = s.font
+		st = style.Of(st, style.Font(s.font))
 	}
 	if s.code {
-		st.Font = th.CodeFont
-		st.FontSize = sb.size(s) * th.InlineCodeSize
-		st.Background = th.CodeBackground
+		st = style.Of(st, style.Font(th.CodeFont))
+		st = style.Of(st, style.FontSize(sb.size(s)*th.InlineCodeSize))
+		st = style.Of(st, style.Background(th.CodeBackground))
 		if !s.inLink {
-			st.TextColor = th.Code
+			st = style.Of(st, style.TextColor(th.Code))
 		}
 	}
 	if s.inLink && th.LinkWeight > st.FontWeight {
-		st.FontWeight = th.LinkWeight
+		st = style.Of(st, style.FontWeight(th.LinkWeight))
 	}
 	if s.sub {
-		st.FontSize = sb.size(s) * 0.75
+		st = style.Of(st, style.FontSize(sb.size(s)*0.75))
 		if s.code {
 			st.FontSize *= th.InlineCodeSize
 		}
 	}
 	if s.mark {
-		st.Background = th.Mark
+		st = style.Of(st, style.Background(th.Mark))
 	}
 	if s.color.IsSet() {
-		st.TextColor = s.color
+		st = style.Of(st, style.TextColor(s.color))
 	}
 	if s.inLink && !st.TextColor.IsSet() {
-		st.TextColor = th.Link
+		st = style.Of(st, style.TextColor(th.Link))
 	}
 	if alpha < 1 {
 		if !st.TextColor.IsSet() {
-			st.TextColor = th.Text
+			st = style.Of(st, style.TextColor(th.Text))
 		}
-		st.TextColor = st.TextColor.Alpha(alpha)
+		st = style.Of(st, style.TextColor(st.TextColor.Alpha(alpha)))
 		if st.Background.IsSet() {
-			st.Background = st.Background.Alpha(alpha)
+			st = style.Of(st, style.Background(st.Background.Alpha(alpha)))
 		}
 		sb.p.fading = true
 	}
@@ -528,7 +528,7 @@ func (sb *spanBuilder) addObject(o InlineObject, src, end int, s spanStyle, size
 	}
 	// The object's character, which the element it is takes in the
 	// text.
-	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: ui.Style{FontSize: size}})
+	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: style.FontSize(size)})
 	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end})
 	p.runes++
 	p.pieces = append(p.pieces, piece{end: len(p.spans), link: link, obj: len(p.objects)})

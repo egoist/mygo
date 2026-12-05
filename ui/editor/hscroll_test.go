@@ -564,8 +564,8 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
 	tt := newTester(func() {
-		ui.Box().Style(ui.Style{Overflow: style.ScrollX, Width: style.Px(600), Height: style.Px(400)}).Children(func() {
-			View(st).Style(ui.Style{Width: style.Px(1200), Height: style.Px(400), NoShrink: true})
+		ui.Box().Style(style.Overflow(style.ScrollX), style.Width(600), style.Height(400)).Children(func() {
+			View(st).Style(style.Width(1200), style.Height(400), style.NoShrink(true))
 		})
 	}, 600, 400)
 	tt.Frame()

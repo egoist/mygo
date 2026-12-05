@@ -35,7 +35,7 @@ type ThemeValue interface {
 // them out again when the theme's font changes. A nil theme takes the
 // theme around it.
 func Themed[V ThemeValue](t V) Element {
-	el := here().add(kindBox).baseStyle(Style{Background: style.Palette.Background})
+	el := here().add(kindBox).baseStyle(style.Background(style.Palette.Background))
 	id := el.node()
 	if id == 0 {
 		return el

@@ -24,18 +24,18 @@ func newChatFollow() *chatFollow {
 	c := &chatFollow{n: NewSignal(30), last: NewSignal[float32](40), below: NewSignal[float32](0), made: map[int]int{}}
 	items := NewMemoFunc(func() []int { return ints(c.n.Get()) }, nil)
 	c.tt = NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			c.l = List(items, self, func(i int, r ListRow) {
 				c.made[i]++
-				Box().Style(func() Style {
+				Box().Style(style.Dynamic(func() style.Attr {
 					h := float32(40)
 					if i == c.n.Get()-1 {
 						h = c.last.Get()
 					}
-					return Style{Height: style.Px(h)}
-				}).Children(func() { Textf("Message %d", i) })
+					return style.Height(h)
+				})).Children(func() { Textf("Message %d", i) })
 			}).Style(laFlat).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
-			Box().Style(func() Style { return Style{Height: style.Px(c.below.Get())} })
+			Box().Style(style.Dynamic(func() style.Attr { return style.Height(c.below.Get()) }))
 		})
 	}, 300, 400)
 	return c
@@ -150,24 +150,24 @@ func TestListFollowGlideStaticContainers(t *testing.T) {
 			var l *ListElement[int, int]
 			list := func() *ListElement[int, int] {
 				l = List(ints(30), self, func(i int, r ListRow) {
-					Box().Style(Style{Height: 40}).Children(func() { Textf("M %d", i) })
+					Box().Style(style.Height(40)).Children(func() { Textf("M %d", i) })
 				}).Style(laFlat).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 				return l
 			}
 			tt := NewTester(func() {
 				switch kind {
 				case "row":
-					Row().Style(Style{Height: style.Fill}).Children(func() { list().Style(Style{Grow: 1}) })
+					Row().Style(style.Height(style.Fill)).Children(func() { list().Style(style.Grow(1)) })
 				case "max height":
-					Column().Children(func() { list().Style(Style{MaxHeight: 300}) })
+					Column().Children(func() { list().Style(style.MaxHeight(300)) })
 				case "grid":
-					Box().Style(Style{Columns: style.Repeat(1, style.Fr(1)), Height: style.Fill}).Children(func() {
-						list().Style(Style{Height: 300})
+					Box().Style(style.Columns(style.Repeat(1, style.Fr(1))), style.Height(style.Fill)).Children(func() {
+						list().Style(style.Height(300))
 					})
 				case "wrap":
-					Row().Style(Style{Wrap: true}).Children(func() {
-						list().Style(Style{Height: 300, Width: 200})
-						Box().Style(Style{Width: 150, Height: 50})
+					Row().Style(style.Wrap(true)).Children(func() {
+						list().Style(style.Height(300), style.Width(200))
+						Box().Style(style.Width(150), style.Height(50))
 					})
 				}
 			}, 300, 400)
@@ -188,7 +188,7 @@ func TestListFollowGlideStreams(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		n       int
-		justify style.Align
+		justify style.Alignment
 		header  bool
 	}{{"many", 30, style.Start, false}, {"few at the end", 2, style.End, false}, {"few at the start", 2, style.Start, false}, {"headers", 30, style.Start, true}} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -198,7 +198,7 @@ func TestListFollowGlideStreams(t *testing.T) {
 			var l *ListElement[int, int]
 			tt := NewTester(func() {
 				l = List(items, self, func(i int, r ListRow) {
-					Box().Style(func() Style {
+					Box().Style(style.Dynamic(func() style.Attr {
 						h := float32(40)
 						if tc.header && header(i) {
 							h = 24
@@ -206,9 +206,9 @@ func TestListFollowGlideStreams(t *testing.T) {
 						if i == n.Get()-1 {
 							h = last.Get()
 						}
-						return Style{Height: style.Px(h)}
-					}).Children(func() { Textf("M %d", i) })
-				}).Style(laFlat).Style(Style{Justify: tc.justify}).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+						return style.Height(h)
+					})).Children(func() { Textf("M %d", i) })
+				}).Style(laFlat).Style(style.Justify(tc.justify)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 				if tc.header {
 					l.Header(header)
 				}
@@ -257,7 +257,7 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 		rows     int
 		from, to float32 // the last row's height before and after
 		add      bool    // a row of height to comes after the last
-		justify  style.Align
+		justify  style.Alignment
 		glide    float32 // how far the row that stays moves, once settled
 		// hug, when set, makes the list as tall as its content, up to hug
 		// when it is above 0, in a column under a title.
@@ -286,7 +286,7 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 			var l *ListElement[int, int]
 			list := func() *ListElement[int, int] {
 				l = List(items, self, func(i int, r ListRow) {
-					Box().Style(func() Style {
+					Box().Style(style.Dynamic(func() style.Attr {
 						h := float32(40)
 						if tc.hug != 0 {
 							h = 44
@@ -294,20 +294,20 @@ func TestListFollowGlideKeepsRowsThatStay(t *testing.T) {
 						if i == n.Get()-1 {
 							h = last.Get()
 						}
-						return Style{Height: style.Px(h)}
-					}).Children(func() { Textf("Message %d", i) })
-				}).Style(laFlat).Style(Style{Justify: tc.justify}).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+						return style.Height(h)
+					})).Children(func() { Textf("Message %d", i) })
+				}).Style(laFlat).Style(style.Justify(tc.justify)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 				return l
 			}
 			tt := NewTester(func() {
 				if tc.hug == 0 {
-					Column().Style(Style{Height: style.Fill}).Children(func() { list() })
+					Column().Style(style.Height(style.Fill)).Children(func() { list() })
 					return
 				}
-				Column().Style(Style{Height: style.Fill, Padding: style.Pad(14), Gap: 10}).Children(func() {
+				Column().Style(style.Height(style.Fill), style.Padding(14), style.Gap(10)).Children(func() {
 					Text("Chat")
 					Box().Children(func() {
-						s := Style{Gap: 8, Padding: style.Pad(10)}
+						s := style.Of(style.Gap(8), style.Padding(10))
 						if tc.hug > 0 {
 							s.MaxHeight = style.Px(tc.hug)
 						}
@@ -352,20 +352,20 @@ func TestListFollowGlideHugStreams(t *testing.T) {
 	last := NewSignal[float32](44)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill, Padding: style.Pad(14), Gap: 10}).Children(func() {
+		Column().Style(style.Height(style.Fill), style.Padding(14), style.Gap(10)).Children(func() {
 			// As high on every system, whose fonts' lines differ: the rows
 			// still fit after the last line streams in.
-			Text("Chat").Style(Style{Height: style.Px(16)})
+			Text("Chat").Style(style.Height(16))
 			Box().Children(func() {
 				l = List(ints(3), self, func(i int, r ListRow) {
-					Box().Style(func() Style {
+					Box().Style(style.Dynamic(func() style.Attr {
 						h := float32(44)
 						if i == 2 {
 							h = last.Get()
 						}
-						return Style{Height: style.Px(h)}
-					}).Children(func() { Textf("Message %d", i) })
-				}).Style(laFlat).Style(Style{Gap: 8, Padding: style.Pad(10)}).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+						return style.Height(h)
+					})).Children(func() { Textf("Message %d", i) })
+				}).Style(laFlat).Style(style.Gap(8), style.Padding(10)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
 			})
 		})
 	}, 300, 400)
@@ -386,17 +386,17 @@ func TestListAsHighAsItsRows(t *testing.T) {
 	last := NewSignal[float32](44)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			Box().Children(func() {
 				l = List(ints(3), self, func(i int, r ListRow) {
-					Box().Style(func() Style {
+					Box().Style(style.Dynamic(func() style.Attr {
 						h := float32(44)
 						if i == 2 {
 							h = last.Get()
 						}
-						return Style{Height: style.Px(h)}
-					}).Children(func() { Textf("Message %d", i) })
-				}).Style(laFlat).Style(Style{Gap: 8}).RowStyle(laFlat)
+						return style.Height(h)
+					})).Children(func() { Textf("Message %d", i) })
+				}).Style(laFlat).Style(style.Gap(8)).RowStyle(laFlat)
 			})
 		})
 	}, 300, 400)

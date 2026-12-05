@@ -84,8 +84,8 @@ func TestRTLParagraphs(t *testing.T) {
 func TestRTLTextAlign(t *testing.T) {
 	align, s := NewSignal(sty.Start), NewSignal("Hello")
 	view := func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-			Text(s).Style(func() Style { return Style{TextAlign: align.Get()} })
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+			Text(s).Style(sty.Dynamic(func() sty.Attr { return sty.TextAlign(align.Get()) }))
 		})
 	}
 	tt := rtlTester(view, 300, 100)
@@ -104,7 +104,7 @@ func TestRTLTextAlign(t *testing.T) {
 		t.Errorf("left to right, Hebrew starts at %v, want at the right as it reads", lo)
 	}
 	// Custom widgets shaping text in the element's direction align so too.
-	l := ShapeRichTextWith([]Span{{Text: "Hi"}}, Style{}, TextShape{Width: 300, RTL: true})
+	l := ShapeRichTextWith([]Span{{Text: "Hi"}}, cstyle{}, TextShape{Width: 300, RTL: true})
 	if x, _, _ := l.CaretAt(text.CaretPosition{}); x < 250 {
 		t.Errorf("shaped right to left, the text starts at %v, want at the right", x)
 	}
@@ -115,7 +115,7 @@ func TestRTLTextAlign(t *testing.T) {
 func TestRTLToggles(t *testing.T) {
 	on, checked := NewSignal(true), NewSignal(false)
 	view := func() {
-		Column().Style(Style{Padding: sty.Pad(10)}).Children(func() {
+		Column().Style(sty.Padding(10)).Children(func() {
 			Switch(on, "Wi-Fi")
 			Checkbox(checked, "Remember me")
 		})
@@ -166,8 +166,8 @@ func TestRTLToggles(t *testing.T) {
 func TestRTLSlider(t *testing.T) {
 	v := NewSignal(25.0)
 	tt := rtlTester(func() {
-		Column().Style(Style{Padding: sty.Pad(0, 20)}).Children(func() {
-			Slider(v, 0, 100).Label("Volume").Style(Style{Width: 220})
+		Column().Style(sty.Padding(0, 20)).Children(func() {
+			Slider(v, 0, 100).Label("Volume").Style(sty.Width(220))
 		})
 	}, 260, 80)
 	track := boxNamed(t, tt, "Volume")
@@ -205,9 +205,9 @@ func TestRTLSlider(t *testing.T) {
 func TestRTLProgress(t *testing.T) {
 	reverse := NewSignal(false)
 	tt := rtlTester(func() {
-		Column().Style(Style{Gap: 10}).Children(func() {
-			ProgressBar(0.25).Style(func() Style { return Style{Width: 200, Reverse: reverse.Get()} })
-			Meter(0.25, 0, 1, nil).Style(Style{Width: 200})
+		Column().Style(sty.Gap(10)).Children(func() {
+			ProgressBar(0.25).Style(sty.Dynamic(func() sty.Attr { return sty.Of(sty.Width(200), sty.Reverse(reverse.Get())) }))
+			Meter(0.25, 0, 1, nil).Style(sty.Width(200))
 		})
 	}, 200, 100)
 	th := tt.e.theme
@@ -229,7 +229,7 @@ func TestRTLProgress(t *testing.T) {
 func TestRTLArrows(t *testing.T) {
 	tab, stars, step := NewSignal(0), NewSignal(2), NewSignal(5.0)
 	tt := rtlTester(func() {
-		Column().Style(Style{Gap: 10}).Children(func() {
+		Column().Style(sty.Gap(10)).Children(func() {
 			Tabs(tab, "One", "Two", "Three")
 			Rating(stars, 5).Label("Stars")
 			Stepper(step, 0, 10, 1).Label("Step")
@@ -282,7 +282,7 @@ func TestRTLTree(t *testing.T) {
 	root := &item{name: "Folder", kids: []*item{{name: "File"}}}
 	tt := rtlTester(func() {
 		Tree([]*item{root}, func(n *item) string { return n.name }, func(n *item) []*item { return n.kids },
-			func(n *item, r TreeRow) { Text(n.name) }).Select(NewSignal("")).Label("Files").Style(Style{Width: 200, Height: 200})
+			func(n *item, r TreeRow) { Text(n.name) }).Select(NewSignal("")).Label("Files").Style(sty.Width(200), sty.Height(200))
 	}, 200, 200)
 	tt.Click("Folder")
 	tt.Key(0, KeyLeft)
@@ -304,9 +304,9 @@ func TestRTLTree(t *testing.T) {
 func TestRTLPopups(t *testing.T) {
 	open := NewSignal(true)
 	tt := rtlTester(func() {
-		Column().Style(Style{Padding: sty.Pad(20), Align: sty.Start}).Children(func() {
+		Column().Style(sty.Padding(20), sty.Align(sty.Start)).Children(func() {
 			b := Button("Anchor").Label("Anchor button")
-			Popover(b, open, func(Element) { Text("Panel content").Style(Style{Width: 200}) })
+			Popover(b, open, func(Element) { Text("Panel content").Style(sty.Width(200)) })
 			MenuButton("Sort", func(m *Menu) { m.Item("Name") }).Label("Sort button")
 		})
 	}, 400, 300)
@@ -364,7 +364,7 @@ func TestRTLTextInput(t *testing.T) {
 	value := NewSignal("")
 	tt := rtlTester(func() {
 		Column().Children(func() {
-			TextInput(value).Placeholder("Name").Label("Name field").Style(Style{Width: 200})
+			TextInput(value).Placeholder("Name").Label("Name field").Style(sty.Width(200))
 		})
 	}, 200, 100)
 	field := boxNamed(t, tt, "Name field")
@@ -386,7 +386,7 @@ func TestRTLTextInput(t *testing.T) {
 func TestRTLWordArrows(t *testing.T) {
 	value := NewSignal("שלום עולם")
 	tt := NewTester(func() {
-		TextInput(value).Label("Field").Style(Style{Width: 300})
+		TextInput(value).Label("Field").Style(sty.Width(300))
 	}, 300, 100)
 	tt.Click("Field")
 	ed := editOfFocus(tt)
@@ -407,14 +407,14 @@ func TestRTLWordArrows(t *testing.T) {
 func TestRTLAccessibility(t *testing.T) {
 	v := NewSignal(30.0)
 	tt := rtlTester(func() {
-		Column().Style(Style{Padding: sty.Pad(10), Gap: 10, Align: sty.Start}).Children(func() {
-			Row().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(sty.Padding(10), sty.Gap(10), sty.Align(sty.Start)).Children(func() {
+			Row().Style(sty.Gap(8)).Children(func() {
 				Button("OK")
 				Button("Cancel")
 			})
-			Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200})
-			Box().Style(Style{Width: 100, Height: 30, Overflow: sty.ScrollX}).Children(func() {
-				Button("Wide").Style(Style{Width: 250, NoShrink: true})
+			Slider(v, 0, 100).Label("Volume").Style(sty.Width(200))
+			Box().Style(sty.Width(100), sty.Height(30), sty.Overflow(sty.ScrollX)).Children(func() {
+				Button("Wide").Style(sty.Width(250), sty.NoShrink(true))
 			})
 		})
 	}, 400, 300)

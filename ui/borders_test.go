@@ -12,12 +12,12 @@ import (
 func TestBorderWidths(t *testing.T) {
 	red := sty.RGB(220, 0, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 60, Background: sty.RGB(255, 255, 255), Borders: sty.Pad(2, 0, 6, 10),
-			BorderColor: red, Padding: sty.Pad(4)}).Children(func() {
-			cellBox("inner", Style{Width: sty.Fill, Height: sty.Fill})
+		Box().Style(sty.Width(100), sty.Height(60), sty.Background(sty.RGB(255, 255, 255)),
+			sty.BorderColor(red), sty.Padding(4), sty.BorderWidth(2, 0, 6, 10)).Children(func() {
+			cellBox("inner", sty.Of(sty.Width(sty.Fill), sty.Height(sty.Fill)))
 		})
-		Box().Style(Style{Width: 100, Height: 60, Margin: sty.Pad(10, 0, 0, 0), BorderWidth: 2, BorderColor: red, BorderStyle: sty.Dashed})
-		Box().Style(Style{Width: 100, Height: 20, Borders: sty.Pad(0, 0, 0, 3).Logical(), BorderColor: red})
+		Box().Style(sty.Width(100), sty.Height(60), sty.Margin(10, 0, 0, 0), sty.BorderWidth(2), sty.BorderColor(red), sty.BorderStyle(sty.Dashed))
+		Box().Style(sty.Width(100), sty.Height(20), sty.BorderColor(red), sty.BorderWidth(sty.Pad(0, 0, 0, 3).Logical()))
 	}, 120, 200)
 	if inner := box(t, tt, "inner"); !nearRect(inner, Rect{14, 6, 82, 44}) {
 		t.Errorf("the content box is %v inside a border of 2, 0, 6, 10", inner)
@@ -58,8 +58,8 @@ func TestBorderWidths(t *testing.T) {
 func TestBorderSidesClip(t *testing.T) {
 	blue := sty.RGB(0, 0, 255)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 60, Height: 60, Borders: sty.Pad(0, 0, 0, 10), BorderColor: sty.RGB(255, 0, 0), Overflow: sty.Clip}).Children(func() {
-			Box().Style(Style{Position: sty.Absolute, Left: sty.Px(-20), Top: sty.Px(-20), Width: 100, Height: 100, Background: blue})
+		Box().Style(sty.Width(60), sty.Height(60), sty.BorderColor(sty.RGB(255, 0, 0)), sty.Overflow(sty.Clip), sty.BorderWidth(0, 0, 0, 10)).Children(func() {
+			Box().Style(sty.Position(sty.Absolute), sty.Left(-20), sty.Top(-20), sty.Width(100), sty.Height(100), sty.Background(blue))
 		})
 	}, 100, 100)
 	img := tt.Image()

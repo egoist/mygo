@@ -77,30 +77,30 @@ func newApp() *app {
 }
 
 var (
-	rootStyle = ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Palette.Background}
-	welcome   = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 10, Padding: s.Pad(40, 24, 0, 24)}
-	greeting  = ui.Style{FontSize: 28, FontWeight: 600, TextColor: s.Palette.Text, Padding: s.Pad(4, 0, 0, 0)}
-	muted     = ui.Style{FontSize: 14, TextColor: s.Palette.TextMuted}
-	chips     = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.Center, Padding: s.Pad(18, 0, 0, 0)}
-	chip      = ui.Style{Padding: s.Pad(9, 14), Radius: 999, BorderWidth: 1, BorderColor: s.Palette.Border,
-		Cursor: s.CursorPointer, FontSize: 13, TextColor: s.Palette.Text, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
-	listStyle = ui.Style{Grow: 1, Padding: s.Pad(52, 24, 16, 24), Gap: 22}
-	centered  = ui.Style{Align: s.Center}
-	column    = ui.Style{Width: s.Fill, MaxWidth: maxWidth}
-	bubble    = ui.Style{Padding: s.Pad(9, 14), Radius: 18, Background: s.Palette.Surface, MaxWidth: 460}
-	mineRow   = ui.Style{Direction: s.Horizontal}
-	theirs    = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Start}
-	avatar    = ui.Style{Width: 30, Height: 30, NoShrink: true, Pose: s.Pose{Y: -3}}
-	replyText = ui.Style{FontSize: replySize, LineHeight: replyLeading, TextColor: s.Palette.Text, Grow: 1, MinWidth: 0.01}
-	thinking  = ui.Style{Width: 120, Height: replySize * replyLeading}
-	bar       = ui.Style{Direction: s.Horizontal, Justify: s.Center, Padding: s.Pad(0, 24-ringPadding, 22-ringPadding, 24-ringPadding)}
-	ringBox   = ui.Style{Direction: s.Horizontal, Grow: 1, MaxWidth: maxWidth + 2*ringPadding, Padding: s.Pad(ringPadding)}
-	field     = ui.Style{Direction: s.Horizontal, Grow: 1, Align: s.Center, Gap: 8, Padding: s.Pad(6, 6, 6, 16),
-		Radius: fieldRadius, Background: s.Palette.Surface}
-	inputStyle = ui.Style{Grow: 1, Background: s.Transparent, BorderColor: s.Transparent, Padding: s.Pad(8, 0),
-		Focused: &ui.Style{BorderColor: s.Transparent}}
-	sendStyle = ui.Style{Width: 34, Height: 34, Radius: 17, Cursor: s.CursorPointer}
-	overlay   = ui.Style{Position: s.Absolute, Top: 0.01, Left: 0.01, Right: 0.01, Bottom: 0.01}
+	rootStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background))
+	welcome   = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(40, 24, 0, 24))
+	greeting  = s.Of(s.FontSize(28), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Padding(4, 0, 0, 0))
+	muted     = s.Of(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+	chips     = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.Center), s.Padding(18, 0, 0, 0))
+	chip      = s.Of(s.Padding(9, 14), s.Radius(999), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Cursor(s.CursorPointer), s.FontSize(13), s.TextColor(s.Palette.Text), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	listStyle = s.Of(s.Grow(1), s.Padding(52, 24, 16, 24), s.Gap(22))
+	centered  = s.Align(s.Center)
+	column    = s.Of(s.Width(s.Fill), s.MaxWidth(maxWidth))
+	bubble    = s.Of(s.Padding(9, 14), s.Radius(18), s.Background(s.Palette.Surface), s.MaxWidth(460))
+	mineRow   = s.Direction(s.Horizontal)
+	theirs    = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Start))
+	avatar    = s.Of(s.Width(30), s.Height(30), s.NoShrink(true), s.Y(-3))
+	replyText = s.Of(s.FontSize(replySize), s.LineHeight(replyLeading), s.TextColor(s.Palette.Text), s.Grow(1), s.MinWidth(0.01))
+	thinking  = s.Of(s.Width(120), s.Height(replySize*replyLeading))
+	bar       = s.Of(s.Direction(s.Horizontal), s.Justify(s.Center), s.Padding(0, 24-ringPadding, 22-ringPadding, 24-ringPadding))
+	ringBox   = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MaxWidth(maxWidth+2*ringPadding), s.Padding(ringPadding))
+	field     = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Align(s.Center), s.Gap(8), s.Padding(6, 6, 6, 16),
+		s.Radius(fieldRadius), s.Background(s.Palette.Surface))
+	inputStyle = s.Of(s.Grow(1), s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Padding(8, 0),
+		s.Focused(s.BorderColor(s.Transparent)))
+	sendStyle = s.Of(s.Width(34), s.Height(34), s.Radius(17), s.Cursor(s.CursorPointer))
+	overlay   = s.Of(s.Position(s.Absolute), s.Top(0.01), s.Left(0.01), s.Right(0.01), s.Bottom(0.01))
 )
 
 func (a *app) view() {
@@ -115,9 +115,9 @@ func (a *app) view() {
 		ui.Show(func() bool { return len(a.messages.Get()) == 0 }, a.welcome, a.conversation)
 		a.composer()
 		// The title bar, under the window controls, drags the window.
-		ui.Box().Style(func() ui.Style {
-			return ui.Style{Position: s.Absolute, Top: 0.01, Left: 0.01, Right: 0.01, Height: s.Length(max(a.c.TitleBar().Get().Height, 32))}
-		}).DragWindow()
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Position(s.Absolute), s.Top(0.01), s.Left(0.01), s.Right(0.01), s.Height(s.Length(max(a.c.TitleBar().Get().Height, 32))))
+		})).DragWindow()
 		// The edges' glow, over everything; the pointer goes through it,
 		// as it does through what takes no input.
 		a.edge = ui.Box().Style(overlay).Draw(a.drawEdge)
@@ -148,7 +148,7 @@ func (a *app) wake() {
 // suggestions to ask.
 func (a *app) welcome() {
 	ui.Column().Style(welcome).Children(func() {
-		ui.Box().Style(ui.Style{Width: 150, Height: 150}).Draw(a.drawOrb).Label("Assistant")
+		ui.Box().Style(s.Width(150), s.Height(150)).Draw(a.drawOrb).Label("Assistant")
 		ui.Text("How can I help?").Style(greeting)
 		ui.Text("Ask anything, or start with one of these.").Style(muted)
 		ui.Row().Style(chips).Children(func() {
@@ -243,12 +243,12 @@ func (a *app) composer() {
 				})
 				in.Label("Message").Style(inputStyle).Focus()
 				var send ui.Element
-				send = ui.Box().Style(func() ui.Style {
+				send = ui.Box().Style(s.Dynamic(func() s.Attr {
 					if a.busy.Get() || ready() {
-						return sendStyle.With(ui.Style{Background: s.Palette.Text})
+						return s.Of(sendStyle, s.Background(s.Palette.Text))
 					}
-					return sendStyle.With(ui.Style{Background: s.Palette.Border})
-				}).Label(func() string {
+					return s.Of(sendStyle, s.Background(s.Palette.Border))
+				})).Label(func() string {
 					if a.busy.Get() {
 						return "Stop"
 					}
@@ -317,7 +317,7 @@ func (a *app) drawRing(p *ui.Painter, r ui.Rect) {
 func (a *app) drawThinking(p *ui.Painter, r ui.Rect) {
 	const text = "Thinking…"
 	t := p.Theme()
-	l := p.ShapeText(text, ui.Style{FontSize: replySize}, 0)
+	l := p.ShapeText(text, s.FontSize(replySize), 0)
 	y := r.Y + (r.H-l.Height)/2
 	if a.moving() {
 		p.AnimationFrame()

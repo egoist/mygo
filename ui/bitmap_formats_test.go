@@ -48,7 +48,7 @@ func TestImageRegion(t *testing.T) {
 	bm := NewBitmap(sheet).Pixelated()
 	green, white := Rect{X: 2, W: 2, H: 2}, Rect{X: 2, Y: 2, W: 2, H: 2}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: s(120), Height: s(20)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(s(120)), style.Height(s(20))).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(bm, green, Rect{X: r.X, Y: r.Y, W: 20, H: 20}, ImageOptions{})
 			p.ImageRegion(bm, green, Rect{X: r.X + 30, Y: r.Y, W: 20, H: 20}, ImageOptions{FlipX: true})
 			p.ImageRegion(bm, white, Rect{X: r.X + 60, Y: r.Y, W: 20, H: 20}, ImageOptions{Tint: style.RGB(255, 0, 0)})

@@ -12,12 +12,12 @@ func isBlue(r, g, b uint8) bool { return b > 200 && r < 80 && g < 80 }
 func TestRichText(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 10, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("plain ")
-				Text("RED").Style(Style{TextColor: red, FontSize: 30, FontWeight: style.Bold})
+				Text("RED").Style(style.TextColor(red), style.FontSize(30), style.FontWeight(style.Bold))
 			}).Label("rich")
-			Spans([]Span{{Text: "under", Style: Style{Underline: true, TextColor: blue}}, {Text: " over"}}).Label("lined")
+			Spans([]Span{{Text: "under", Style: style.Of(style.Underline(true), style.TextColor(blue))}, {Text: " over"}}).Label("lined")
 			Text("plain RED").Label("text")
 		})
 	}, 400, 200)
@@ -49,12 +49,12 @@ func TestRichTextFollowsSpans(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("a ")
-			Text("word").Style(func() Style {
+			Text("word").Style(style.Dynamic(func() style.Attr {
 				if big.Get() {
-					return Style{FontSize: 40}
+					return style.FontSize(40)
 				}
-				return Style{}
-			})
+				return cstyle{}
+			}))
 		}).Label("text")
 	}, 400, 200)
 	h := box(t, tt, "text").H
@@ -68,7 +68,7 @@ func TestRichTextFollowsSpans(t *testing.T) {
 func TestRichTextLinks(t *testing.T) {
 	clicked := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Read ")
 				Link("the guide", "https://example.com/guide")
@@ -117,7 +117,7 @@ func TestRichTextLinks(t *testing.T) {
 // repaints the text, and lays out nothing.
 func TestRichTextHoverRepaintsOnly(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("a ")
 				Link("link", "https://example.com")
@@ -136,12 +136,12 @@ func TestRichTextHoverRepaintsOnly(t *testing.T) {
 func TestTextColorRepaints(t *testing.T) {
 	red := NewSignal(false)
 	tt := NewTester(func() {
-		Text("hello").Style(func() Style {
+		Text("hello").Style(style.Dynamic(func() style.Attr {
 			if red.Get() {
-				return Style{TextColor: style.RGB(255, 0, 0)}
+				return style.TextColor(style.RGB(255, 0, 0))
 			}
-			return Style{TextColor: style.RGB(0, 0, 255)}
-		})
+			return style.TextColor(style.RGB(0, 0, 255))
+		}))
 	}, 100, 40)
 	red.Set(true)
 	before := tt.Stats()
@@ -157,7 +157,7 @@ func TestTextColorRepaints(t *testing.T) {
 func TestLink(t *testing.T) {
 	clicked := false
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start, Gap: 8}).Children(func() {
+		Column().Style(style.Align(style.Start), style.Gap(8)).Children(func() {
 			Link("Docs", "https://example.com/docs")
 			Link("Undo", "").OnClick(func() { clicked = true })
 		})
@@ -191,7 +191,7 @@ func TestSelectableText(t *testing.T) {
 	const first = "The first paragraph is long enough to wrap onto lines of its own.\n"
 	const s = first + "Second.\nThird one."
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 160}).Children(func() {
+		Column().Style(style.Width(160)).Children(func() {
 			Text(s).Selectable()
 			TextInput(NewSignal("")).Label("other")
 		})

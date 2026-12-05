@@ -554,8 +554,8 @@ func TestContentDirection(t *testing.T) {
 	var box ui.Element
 	_, _, s := contentWindow(t, func() {
 		dir = ui.Current().Direction()
-		ui.Row().Style(ui.Style{Width: style.Fill}).Children(func() {
-			box = ui.Box().Style(ui.Style{Width: 50, Height: 20})
+		ui.Row().Style(style.Width(style.Fill)).Children(func() {
+			box = ui.Box().Style(style.Width(50), style.Height(20))
 		})
 	})
 	var b ui.Rect

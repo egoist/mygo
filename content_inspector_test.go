@@ -16,7 +16,7 @@ import (
 func TestContentInspector(t *testing.T) {
 	var box ui.Element
 	view := func() {
-		ui.Box().Ref(&box).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		ui.Box().Ref(&box).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
 	width := func() (w float32) {
 		onMain(func() { w = box.Bounds().W })

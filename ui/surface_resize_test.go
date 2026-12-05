@@ -54,11 +54,11 @@ func TestResizeDuringBuildUsesCurrentSurface(t *testing.T) {
 	size := NewSignal([2]float64{300, 200})
 	var s *resizableSurface
 	h, s, g := resizeHost(t, func() {
-		Column().Style(func() Style {
+		Column().Style(style.Dynamic(func() style.Attr {
 			v := size.Get()
 			s.w, s.h = v[0], v[1]
-			return Style{Width: style.Px(float32(v[0])), Height: style.Px(float32(v[1])), Background: style.RGB(255, 255, 255)}
-		})
+			return style.Of(style.Width(float32(v[0])), style.Height(float32(v[1])), style.Background(style.RGB(255, 255, 255)))
+		}))
 	})
 	for _, v := range [][2]float64{{300, 200}, {300, 400}, {300, 160}, {380, 260}} {
 		size.Set(v)
@@ -78,7 +78,7 @@ func TestSurfaceResizeDuringFrameSchedulesRelayout(t *testing.T) {
 	var h *windowHost
 	var s *resizableSurface
 	h, s, g := resizeHost(t, func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
 			if resize {
 				resize = false
 				s.w = 340
@@ -108,7 +108,7 @@ func TestSurfaceResizeDuringFrameSchedulesRelayout(t *testing.T) {
 // frames, with no input, asks for a frame, which lays out at the new
 // size.
 func TestSurfaceResizeRelayoutWithoutPointer(t *testing.T) {
-	h, s, g := resizeHost(t, func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) })
+	h, s, g := resizeHost(t, func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill)) })
 	h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame})
 	s.asked = 0
 	s.w = 340

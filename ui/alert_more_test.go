@@ -258,7 +258,7 @@ func TestToastAction(t *testing.T) {
 	notes, undone := NewSignal(3), 0
 	tt := NewTester(func() {
 		c := Current()
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
 			Text(func() string { return []string{"0 notes", "1 note", "2 notes", "3 notes"}[notes.Get()] })
 			Button("Delete").OnClick(func() {
 				notes.Set(notes.Peek() - 1)

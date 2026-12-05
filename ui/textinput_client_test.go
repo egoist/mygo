@@ -8,15 +8,17 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	"github.com/egoist/mygo/style"
 )
 
 // clientTester shows a text input, or a text area, of v with the focus.
 func clientTester(v *Signal[string], multi bool) *Tester {
 	tt := NewTester(func() {
 		if multi {
-			TextArea(v).Label("field").Style(Style{Width: 300, Height: 120}).AutoFocus()
+			TextArea(v).Label("field").Style(style.Width(300), style.Height(120)).AutoFocus()
 		} else {
-			TextInput(v).Label("field").Style(Style{Width: 300}).AutoFocus()
+			TextInput(v).Label("field").Style(style.Width(300)).AutoFocus()
 		}
 	}, 300, 120)
 	tt.Frame()
@@ -83,7 +85,7 @@ func TestWidgetInputPrivacyAndReadonly(t *testing.T) {
 		v := NewSignal("secret😀")
 		ro := NewSignal(false)
 		tt := NewTester(func() {
-			TextInput(v).Password(password).ReadOnly(ro).Label("field").Style(Style{Width: 300}).AutoFocus()
+			TextInput(v).Password(password).ReadOnly(ro).Label("field").Style(style.Width(300)).AutoFocus()
 		}, 300, 100)
 		tt.Frame()
 		st := tt.TextInputState()

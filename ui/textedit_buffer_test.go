@@ -17,9 +17,9 @@ func areaOf(t *testing.T, s string, buffer bool) *textEdit {
 	t.Helper()
 	tt := NewTester(func() {
 		if buffer {
-			TextAreaBuffer(NewTextBuffer(s)).Label("area").Style(Style{Width: 300, Height: 200})
+			TextAreaBuffer(NewTextBuffer(s)).Label("area").Style(style.Width(300), style.Height(200))
 		} else {
-			TextArea(NewSignal(s)).Label("area").Style(Style{Width: 300, Height: 200})
+			TextArea(NewSignal(s)).Label("area").Style(style.Width(300), style.Height(200))
 		}
 	}, 400, 300)
 	return editOf(t, tt, "area")
@@ -171,8 +171,8 @@ func TestTextInputCJKWords(t *testing.T) {
 		t.Helper()
 		v := NewSignal("")
 		tt := NewTester(func() {
-			Column().Style(Style{Grow: 1, Padding: style.Pad(20)}).Children(func() {
-				TextInput(v).AutoFocus().Label("field").Style(Style{Width: 400})
+			Column().Style(style.Grow(1), style.Padding(20)).Children(func() {
+				TextInput(v).AutoFocus().Label("field").Style(style.Width(400))
 			})
 		}, 500, 120)
 		tt.Type(s)

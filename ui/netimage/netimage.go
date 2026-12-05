@@ -76,7 +76,7 @@ func Image(url string, o ...Options) ui.Element {
 	// is.
 	var came time.Time
 	opacity := ui.NewSignal(float32(1)).OwnedWrite() // written as the image shows
-	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Role(ui.RoleImage)
+	root := ui.Box().BaseStyle(style.Overflow(style.Clip)).Role(ui.RoleImage)
 	// stop cancels the fade's next step, as the image goes.
 	stop := func() {}
 	var fade func()
@@ -93,7 +93,7 @@ func Image(url string, o ...Options) ui.Element {
 	ui.OnCleanup(func() { stop() })
 	root.Children(func() {
 		ui.Show(func() bool { return src.Get() == nil }, func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Background: fill})
+			ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Background(fill))
 		}, func() {
 			s := ui.Untrack(src.Get)
 			if age := shared.age(url, side(opt.MaxSide)); !opt.NoFade && age >= 0 && age < fadeTime {
@@ -101,9 +101,9 @@ func Image(url string, o ...Options) ui.Element {
 				opacity.Set(0)
 				stop = c.After(16*time.Millisecond, fade)
 			}
-			ui.Image(func() ui.ImageSource { return s }).Fit(fit).Style(func() ui.Style {
-				return ui.Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Opacity: style.Frac(opacity.Get())}
-			})
+			ui.Image(func() ui.ImageSource { return s }).Fit(fit).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Opacity(opacity.Get()))
+			}))
 		})
 	})
 	return root

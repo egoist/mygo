@@ -55,8 +55,8 @@ func newLetterSheet(f ui.Font, words ...string) *letterSheet {
 	}
 	view := func() {
 		c := ui.Current()
-		c.Root().Style(ui.Style{Background: s.Transparent})
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) {
+		c.Root().Style(s.Background(s.Transparent))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			for _, t := range texts {
 				p.Glyphs(ui.Shape(t, f), float32(ls.cells[t][0]+sheetPad), sheetBaseline, s.Hex("#ffffff"))
 			}

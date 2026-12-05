@@ -10,11 +10,11 @@ var saveSVG []byte
 
 var save = ui.MustParseSVG(saveSVG)
 
-ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 	ui.Icon(save)
 	ui.Text("Save")
 })
-ui.Icon(save).Style(ui.Style{Width: 24, Height: 24, TextColor: s.Palette.Danger})
+ui.Icon(save).Style(s.Width(24), s.Height(24), s.TextColor(s.Palette.Danger))
 ```
 
 SVG 只需在视图之外解析一次。要用别的尺寸，在 `Style` 中设置 `Width` 和 `Height`；要用别的颜色，设置 `TextColor`。图标在父元素的交叉轴上居中，不会拉伸。
@@ -26,19 +26,19 @@ SVG 只需在视图之外解析一次。要用别的尺寸，在 `Style` 中设�
 ```go
 ui.PrimaryButton("").Label("Save").Children(func() {
 	ui.Icon(save)
-	ui.Text("Save").Style(ui.Style{NoWrap: true})
+	ui.Text("Save").Style(s.NoWrap(true))
 })
 ```
 
 `Style.Pose` 可以旋转图标，例如展开时转动的箭头：
 
 ```go
-ui.Icon(chevron).Style(func() ui.Style {
+ui.Icon(chevron).Style(s.Dynamic(func() s.Attr {
 	if open.Get() {
-		return ui.Style{Pose: s.Pose{Rotate: 90}}
+		return s.Rotate(90)
 	}
-	return ui.Style{}
-})
+	return s.Attr{}
+}))
 ```
 
 MyGo 如何绘制 SVG、会绘制其中的哪些内容，见[图像](image.md#svg)页面。在 `Draw` 回调中，`Painter.Icon` 绘制图标。

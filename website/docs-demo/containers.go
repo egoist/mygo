@@ -15,9 +15,9 @@ var (
 )
 
 var (
-	logBox  = ui.Style{AlignSelf: s.Stretch, Height: 150, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
-	logBody = ui.Style{Padding: s.Pad(10, 12), Gap: 4}
-	mono    = ui.Style{Font: "monospace", FontSize: 12}
+	logBox  = s.Of(s.AlignSelf(s.Stretch), s.Height(150), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8))
+	logBody = s.Of(s.Padding(10, 12), s.Gap(4))
+	mono    = s.Of(s.Font("monospace"), s.FontSize(12))
 )
 
 func init() {
@@ -62,25 +62,25 @@ func containersScroll() {
 }
 
 var (
-	splitBox  = framed.With(ui.Style{Height: 200})
-	sideList  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8), Gap: 2, Background: s.Palette.Surface}
-	sideFile  = ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(5, 8), Radius: 6, Align: s.Center, Cursor: s.CursorPointer}
-	sideOpen  = sideFile.With(ui.Style{Background: s.Palette.Selection})
-	editorBox = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 6}
-	console   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Start, Padding: s.Pad(10, 12), Gap: 6, Background: s.Palette.Surface}
-	fillBoth  = ui.Style{Width: s.Fill, Height: s.Fill}
+	splitBox  = s.Of(framed, s.Height(200))
+	sideList  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(2), s.Background(s.Palette.Surface))
+	sideFile  = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Padding(5, 8), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer))
+	sideOpen  = s.Of(sideFile, s.Background(s.Palette.Selection))
+	editorBox = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(6))
+	console   = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Padding(10, 12), s.Gap(6), s.Background(s.Palette.Surface))
+	fillBoth  = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 )
 
 // containersTiles are the colors of the grid demo's tiles.
 var containersTiles = []string{"#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#ef4444"}
 
 var (
-	gridDemo  = ui.Style{Direction: s.Horizontal, Gap: 32, Align: s.Start}
-	gridLeft  = ui.Style{Width: 260, Gap: 10}
-	gridTile  = ui.Style{Height: 36, Radius: 8, Align: s.Center, Justify: s.Center}
-	tileText  = ui.Style{FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
-	formGrid  = ui.Style{Width: 300, Columns: s.Tracks(s.FitContent(), s.Fr(1)), GapX: 16, GapY: 8, Align: s.Center}
-	formTitle = ui.Style{FontWeight: s.Bold, ColumnSpan: -1}
+	gridDemo  = s.Of(s.Direction(s.Horizontal), s.Gap(32), s.Align(s.Start))
+	gridLeft  = s.Of(s.Width(260), s.Gap(10))
+	gridTile  = s.Of(s.Height(36), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
+	tileText  = s.Of(s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
+	formGrid  = s.Of(s.Width(300), s.Columns(s.Tracks(s.FitContent(), s.Fr(1))), s.GapX(16), s.GapY(8), s.Align(s.Center))
+	formTitle = s.Of(s.FontWeight(s.Bold), s.ColumnSpan(-1))
 )
 
 // containersGrid is a grid of tiles whose columns change, beside a form
@@ -91,9 +91,9 @@ func containersGrid() {
 		email, bio := ui.NewSignal("ada@example.com"), ui.NewSignal("")
 		ui.Row().Style(gridDemo).Children(func() {
 			ui.Column().Style(gridLeft).Children(func() {
-				ui.Box().Style(func() ui.Style {
-					return ui.Style{Columns: s.Repeat(columns.Get(), s.Fr(1)), Gap: 8}
-				}).Children(func() {
+				ui.Box().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Columns(s.Repeat(columns.Get(), s.Fr(1))), s.Gap(8))
+				})).Children(func() {
 					ui.For(func() []int {
 						out := make([]int, tiles.Get())
 						for i := range out {
@@ -101,8 +101,8 @@ func containersGrid() {
 						}
 						return out
 					}, func(i int) int { return i }, func(i int) {
-						bg := ui.Style{Background: s.Hex(containersTiles[i%len(containersTiles)])}
-						ui.Column().Style(gridTile.With(bg)).Children(func() {
+						bg := s.Background(s.Hex(containersTiles[i%len(containersTiles)]))
+						ui.Column().Style(gridTile, bg).Children(func() {
 							ui.Text(fmt.Sprint(i + 1)).Style(tileText)
 						})
 					})
@@ -134,12 +134,12 @@ func containersSplit() {
 		ui.Split(sidebar, func() {
 			ui.Column().Style(sideList).Children(func() {
 				for i, name := range files {
-					ui.Row().Style(func() ui.Style {
+					ui.Row().Style(s.Dynamic(func() s.Attr {
 						if open.Get() == i {
 							return sideOpen
 						}
 						return sideFile
-					}).Label(name).OnClick(func() { open.Set(i) }).Children(func() {
+					})).Label(name).OnClick(func() { open.Set(i) }).Children(func() {
 						ui.Icon(iconFile)
 						ui.Text(name).Style(noWrap)
 					})
@@ -149,7 +149,7 @@ func containersSplit() {
 			ui.SplitVertical(editor, func() {
 				ui.Column().Style(editorBox).Children(func() {
 					ui.Text(func() string { return files[open.Get()] }).Style(bold)
-					ui.Text("package main\n\nfunc main() {}").Style(mono.With(muted))
+					ui.Text("package main\n\nfunc main() {}").Style(mono, muted)
 				})
 			}, func() {
 				ui.Row().Style(console).Children(func() {
@@ -169,24 +169,24 @@ func containersCollapsible() {
 	demo("collapsible", func() {
 		advanced, verbose, experimental := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
 		details := ui.NewSignal(false)
-		ui.Column().Style(ui.Style{Width: 320, Gap: 10}).Children(func() {
+		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
 			ui.Collapsible("Advanced", advanced, func() {
 				ui.Checkbox(verbose, "Verbose logging")
 				ui.Checkbox(experimental, "Experimental features")
 			})
 			p := ui.CollapsibleBase(details)
-			p.Trigger.Label("Details").Style(ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, AlignSelf: s.Start}).Children(func() {
-				ui.Icon(containersChevron).Style(func() ui.Style {
+			p.Trigger.Label("Details").Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.AlignSelf(s.Start)).Children(func() {
+				ui.Icon(containersChevron).Style(s.Dynamic(func() s.Attr {
 					if details.Get() {
-						return ui.Style{Pose: s.Pose{Scale: 1, Rotate: 90}}
+						return s.Of(s.Scale(1), s.Rotate(90))
 					}
-					return ui.Style{}
-				})
+					return s.Attr{}
+				}))
 				ui.Text("Details")
 			})
 			p.Panel(func(panel ui.Element) {
 				ui.Text("CollapsibleBase shows its panel while open, for a look of your own.").
-					Style(ui.Style{TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 0, 0, 22)})
+					Style(s.TextColor(s.Palette.TextMuted), s.Padding(4, 0, 0, 22))
 			})
 		})
 	})
@@ -230,7 +230,7 @@ func containersAccordion() {
 			for _, s := range sections {
 				ui.AccordionItem(s.title, s.open, s.build)
 			}
-		}).Style(ui.Style{Width: 380})
+		}).Style(s.Width(380))
 		status(func() string {
 			for _, s := range sections {
 				if s.open.Get() {
@@ -262,6 +262,6 @@ func containersForm() {
 				ui.Field("Email", func() { ui.Checkbox(mail, "Weekly summary") })
 				ui.Field("Sound", func() { ui.Switch(sound, "") })
 			})
-		}).Style(ui.Style{Width: 400})
+		}).Style(s.Width(400))
 	})
 }

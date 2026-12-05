@@ -14,7 +14,7 @@ ui.Field("Birthday", func() {
 在它旁边放一个[时间输入](time-input.md)，两者编辑同一个 `time.Time`：
 
 ```go
-ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 8}).Children(func() {
+ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
 	ui.DateInput(meeting).Label("Date")
 	ui.TimeInput(meeting).Label("Time")
 })

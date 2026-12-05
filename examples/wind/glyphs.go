@@ -79,8 +79,8 @@ func newAtlas(cellW int, scale float32) *atlas {
 	}
 	w, h := 16*cellW, (len(chars)+15)/16*cellH
 	sheet := ui.Render(func() {
-		ui.Current().Root().Style(ui.Style{Background: s.Transparent})
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Current().Root().Style(s.Background(s.Transparent))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			for i, g := range shaped {
 				if g == nil {
 					continue

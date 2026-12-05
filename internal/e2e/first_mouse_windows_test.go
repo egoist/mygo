@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	win "github.com/egoist/mygo/internal/windows"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,7 +52,7 @@ func TestConsumeActivationClickInactiveInput(t *testing.T) {
 			ConsumeActivationClick: true,
 			Content: ui.View(func() {
 				ui.ScrollView().Style(fill).Draw(countFrames(&frames)).Children(func() {
-					content = ui.Box().Style(ui.Style{Width: 300, Height: 600}).
+					content = ui.Box().Style(s.Width(300), s.Height(600)).
 						OnHover(func(in bool) {
 							if in {
 								hovered.Store(1)

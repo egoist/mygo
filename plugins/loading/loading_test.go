@@ -10,7 +10,7 @@ import (
 )
 
 // page centers an indicator on white.
-var page = ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Background: style.RGB(255, 255, 255)}
+var page = style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGB(255, 255, 255)))
 
 // tester shows the indicator s alone, named by its name, with o.
 func tester(s Spinner, o *Options) *ui.Tester {

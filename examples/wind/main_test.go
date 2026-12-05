@@ -119,8 +119,8 @@ func stillTexture(soft, click bool) *texture {
 // the ripples' tint.
 func render(tex *texture) (plain, tinted int) {
 	img := ui.Render(func() {
-		ui.Current().Root().Style(ui.Style{Background: s.RGB(255, 255, 255)})
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) { tex.draw(p, r, false) })
+		ui.Current().Root().Style(s.Background(s.RGB(255, 255, 255)))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { tex.draw(p, r, false) })
 	}, 300, 200, 1)
 	for i := 0; i < len(img.Pix); i += 4 {
 		r, g, b := int(img.Pix[i]), int(img.Pix[i+1]), int(img.Pix[i+2])

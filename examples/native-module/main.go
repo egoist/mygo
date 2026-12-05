@@ -47,14 +47,14 @@ type app struct {
 }
 
 var (
-	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 24, Align: s.Stretch}
-	half    = ui.Style{Grow: 1, Gap: 12}
-	mapView = ui.Style{Grow: 1, Radius: 12}
-	coords  = ui.Style{Position: s.Absolute, Right: 8, Bottom: 8, Padding: s.Pad(8), Background: s.Palette.Surface, Radius: 6}
-	muted   = ui.Style{TextColor: s.Palette.TextMuted}
-	bold    = ui.Style{FontWeight: s.Bold}
-	disc    = ui.Style{Width: 160, Height: 160}
-	gpu     = ui.Style{Position: s.Absolute, Left: 62, Top: 68, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(24), s.Align(s.Stretch))
+	half    = s.Of(s.Grow(1), s.Gap(12))
+	mapView = s.Of(s.Grow(1), s.Radius(12))
+	coords  = s.Of(s.Position(s.Absolute), s.Right(8), s.Bottom(8), s.Padding(8), s.Background(s.Palette.Surface), s.Radius(6))
+	muted   = s.TextColor(s.Palette.TextMuted)
+	bold    = s.FontWeight(s.Bold)
+	disc    = s.Of(s.Width(160), s.Height(160))
+	gpu     = s.Of(s.Position(s.Absolute), s.Left(62), s.Top(68), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
 )
 
 func (a *app) view() {
@@ -71,7 +71,7 @@ func (a *app) view() {
 					return fmt.Sprintf("%.3f, %.3f", p.Latitude, p.Longitude)
 				}).Style(coords)
 			})
-			ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
 				var share ui.Element
 				share = ui.Button("Share").OnClick(func() { a.sharing.Share(a.win, share.Bounds(), a.text.Peek()) })
 				ui.Button("Paris").OnClick(func() {
@@ -99,11 +99,11 @@ func (a *app) visit(p places.Place, span float64, greeting string) {
 func (a *app) analysis() {
 	if a.hues != nil {
 		ui.Box().Style(disc).Children(func() {
-			ui.Image(a.hues).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 80})
+			ui.Image(a.hues).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(80))
 			ui.Text("GPU").Style(gpu)
 		})
 	}
-	ui.TextArea(a.text).Placeholder("Type in any language…").Style(ui.Style{Height: s.Px(120)})
+	ui.TextArea(a.text).Placeholder("Type in any language…").Style(s.Height(120))
 	if a.err != nil {
 		ui.Text(a.err.Error()).Style(muted)
 		return

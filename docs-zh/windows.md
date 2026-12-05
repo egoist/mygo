@@ -269,18 +269,18 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 在 macOS 上，`Popover` 会改用系统浮层外观：浮出窗口显示在 `NSPopover` 中，由系统绘制材质、圆角、指向锚点中央的箭头及动画。材质和箭头随应用主题变化，打开期间也会更新；不受托盘菜单栏图标的对比度外观影响。AppKit 会选择 `Placement` 指定的一侧或相反一侧，其他对齐设置和 `Gap` 不生效。与 AppKit 浮层一样，它显示期间会获得键盘焦点；设置 `Focusable` 后，点击其他位置会关闭它。内容不应在材质上覆盖背景：原生 UI 的 `c.Vibrancy()` 会报告该材质，视图只需在未使用该材质的场合自行绘制面板背景。`BackgroundColor` 用该颜色替代材质，箭头也是这个颜色（macOS 14），此时 `c.Vibrancy()` 不再报告材质：
 
 ```go
-var panel = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12)}
+var panel = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12))
 
 func (app *App) about() {
 	c := ui.Current()
 	vibrant := c.Vibrancy()
-	c.Root().Style(ui.Style{Background: s.Transparent})
-	ui.Column().Style(func() ui.Style {
+	c.Root().Style(s.Background(s.Transparent))
+	ui.Column().Style(s.Dynamic(func() s.Attr {
 		if vibrant.Get() {
 			return panel // over the popover's material
 		}
-		return panel.With(ui.Style{Background: s.Palette.Surface, Radius: 10})
-	}).Children(func() { ui.Text("MyGo") })
+		return s.Of(panel, s.Background(s.Palette.Surface), s.Radius(10))
+	})).Children(func() { ui.Text("MyGo") })
 }
 ```
 
@@ -356,9 +356,9 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 	MinWidth:   260,
 	MaxHeight:  480,
 	Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 8}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Text("Nodes")
-			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(app.nodes)
+			ui.ScrollView().Style(s.Grow(1)).Children(app.nodes)
 			ui.Show(func() bool { return app.err.Get() != "" }, func() {
 				ui.Text(app.err) // a signal the app sets as it fails
 			})

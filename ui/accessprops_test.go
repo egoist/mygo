@@ -41,8 +41,8 @@ func TestIgnoreInput(t *testing.T) {
 	ignore := NewSignal(true)
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Row().Style(Style{Width: 300, Height: 40}).Label("Session").OnClick(func() { rows++ }).Children(func() {
-				Button("Delete").Style(Style{Width: 100, Height: 40, Opacity: style.Frac(0)}).IgnoreInput(ignore).
+			Row().Style(style.Width(300), style.Height(40)).Label("Session").OnClick(func() { rows++ }).Children(func() {
+				Button("Delete").Style(style.Width(100), style.Height(40), style.Opacity(0)).IgnoreInput(ignore).
 					OnClick(func() { deletes++ })
 			})
 			Button("After")
@@ -92,9 +92,9 @@ func TestAccessHidden(t *testing.T) {
 	hidden := NewSignal(true)
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Button("Front").Style(Style{Width: 100, Height: 40})
+			Button("Front").Style(style.Width(100), style.Height(40))
 			Column().AccessHidden(hidden).Children(func() {
-				Button("Behind").Style(Style{Width: 100, Height: 40}).OnClick(func() { backs++ })
+				Button("Behind").Style(style.Width(100), style.Height(40)).OnClick(func() { backs++ })
 			})
 			// Hidden texts name no element around them.
 			Button("").Children(func() {

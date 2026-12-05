@@ -49,13 +49,13 @@ func main() {
 }
 
 var (
-	page      = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 18, Padding: s.Pad(24)}
-	cardStyle = ui.Style{Width: 300, Padding: s.Pad(22), Gap: 10, Radius: 16, Background: s.Palette.Surface}
-	titleText = ui.Style{FontSize: 20, FontWeight: s.Bold, TextColor: s.Palette.Text}
-	rowStyle  = ui.Style{Direction: s.Horizontal, Gap: 8, TextColor: s.Palette.TextMuted}
-	controls  = ui.Style{Direction: s.Horizontal, Gap: 8}
-	scrubRow  = ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center, Width: 300}
-	timeText  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Width: 96}
+	page      = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(18), s.Padding(24))
+	cardStyle = s.Of(s.Width(300), s.Padding(22), s.Gap(10), s.Radius(16), s.Background(s.Palette.Surface))
+	titleText = s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
+	rowStyle  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.TextColor(s.Palette.TextMuted))
+	controls  = s.Of(s.Direction(s.Horizontal), s.Gap(8))
+	scrubRow  = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.Align(s.Center), s.Width(300))
+	timeText  = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(96))
 )
 
 // view arranges the intro on one timeline, and its controls.
@@ -88,18 +88,18 @@ func (a *app) view() {
 	// Each moving element's style reads the playhead: as it plays, these
 	// bindings alone run, and the frames only paint.
 	ui.Column().Style(page).Children(func() {
-		ui.Column().Style(func() ui.Style {
-			return cardStyle.With(ui.Style{Pose: s.Pose{X: slide.Get() + bounce.Get(), Scale: grow.Get()}})
-		}).Children(func() {
-			ui.Text("A timeline").Style(func() ui.Style {
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			return s.Of(cardStyle, s.X(slide.Get()+bounce.Get()), s.Scale(grow.Get()))
+		})).Children(func() {
+			ui.Text("A timeline").Style(s.Dynamic(func() s.Attr {
 				f := fade.Get()
-				return titleText.With(ui.Style{Opacity: s.Frac(f), Pose: s.Pose{Y: (1 - f) * 12}})
-			})
+				return s.Of(titleText, s.Opacity(f), s.Y((1-f)*12))
+			}))
 			for i, name := range names {
-				ui.Row().Style(func() ui.Style {
+				ui.Row().Style(s.Dynamic(func() s.Attr {
 					r := rows[i].Get()
-					return rowStyle.With(ui.Style{Opacity: s.Frac(r), Pose: s.Pose{Y: (1 - r) * 14}})
-				}).Children(func() { ui.Text(name) })
+					return s.Of(rowStyle, s.Opacity(r), s.Y((1-r)*14))
+				})).Children(func() { ui.Text(name) })
 			}
 		})
 		ui.Row().Style(controls).Children(func() {
@@ -135,7 +135,7 @@ func (a *app) view() {
 					}
 				}
 			})
-			ui.Slider(scrub, 0, 1).Label("Playhead").Style(ui.Style{Grow: 1}).OnPress(func(down bool) {
+			ui.Slider(scrub, 0, 1).Label("Playhead").Style(s.Grow(1)).OnPress(func(down bool) {
 				held = down
 				if down {
 					tl.Pause()

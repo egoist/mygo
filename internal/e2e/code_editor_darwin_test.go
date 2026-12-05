@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -26,7 +27,7 @@ func TestContentWindowTextInputKeys(t *testing.T) {
 			}
 			return false
 		}).Children(func() {
-			ui.TextInput(value).Style(ui.Style{Width: 300}).Focus()
+			ui.TextInput(value).Style(style.Width(300)).Focus()
 		})
 	})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
@@ -55,7 +56,7 @@ func TestContentWindowTextViewKeys(t *testing.T) {
 	var keys []ui.Key
 	var texts []string
 	w := newWindow(t, mygo.WindowOptions{Title: "Text view", Width: 400, Height: 120, Content: ui.View(func() {
-		ui.Box().Style(ui.Style{Width: 300, Height: 80}).Draw(countFrames(&frames)).
+		ui.Box().Style(style.Width(300), style.Height(80)).Draw(countFrames(&frames)).
 			TextClient(&textViewClient{insert: func(s string) { texts = append(texts, s) }}).
 			OnKey(func(k ui.KeyEvent) bool {
 				keys = append(keys, k.Physical)

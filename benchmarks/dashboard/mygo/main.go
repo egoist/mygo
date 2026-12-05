@@ -88,9 +88,9 @@ func main() {
 func col(v uint32) s.Color { return s.RGB(uint8(v>>16), uint8(v>>8), uint8(v)) }
 
 // shadowOf is a spec shadow.
-func shadowOf(sh shadowSpec) s.Shadow {
+func shadowOf(sh shadowSpec) s.BoxShadow {
 	c := sh.color
-	return s.Shadow{X: sh.x, Y: sh.y, Blur: sh.blur, Color: s.RGBA(uint8(c>>16), uint8(c>>8), uint8(c), sh.alpha)}
+	return s.BoxShadow{X: sh.x, Y: sh.y, Blur: sh.blur, Color: s.RGBA(uint8(c>>16), uint8(c>>8), uint8(c), sh.alpha)}
 }
 
 // primaryHover is the primary color under the pointer and pressed, one step
@@ -170,15 +170,15 @@ func (d *dashboard) reset() {
 }
 
 var (
-	rootStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.Stretch, Width: s.Fill, Height: s.Fill,
-		Background: col(colPageBG), FontSize: fontSize, TextColor: col(colText),
-	}
-	mainStyle    = ui.Style{Grow: 1, MinWidth: s.Px(0)}
-	contentStyle = ui.Style{Grow: 1, MinHeight: s.Px(0)}
-	pageStyle    = ui.Style{Padding: s.Pad(contentPadding), Gap: gap}
-	emptyStyle   = ui.Style{Padding: s.Pad(emptyTop, contentPadding, contentPadding, contentPadding), Align: s.Center}
-	mutedText    = ui.Style{TextColor: col(colMuted)}
+	rootStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Stretch), s.Width(s.Fill), s.Height(s.Fill),
+		s.Background(col(colPageBG)), s.FontSize(fontSize), s.TextColor(col(colText)),
+	)
+	mainStyle    = s.Of(s.Grow(1), s.MinWidth(0))
+	contentStyle = s.Of(s.Grow(1), s.MinHeight(0))
+	pageStyle    = s.Of(s.Padding(contentPadding), s.Gap(gap))
+	emptyStyle   = s.Of(s.Padding(emptyTop, contentPadding, contentPadding, contentPadding), s.Align(s.Center))
+	mutedText    = s.TextColor(col(colMuted))
 )
 
 // appView is the app scenario with rows orders and as many messages: the
@@ -214,7 +214,7 @@ func emptyPage() {
 	})
 }
 
-var listStyle = ui.Style{Width: s.Fill, Height: s.Fill, Background: col(colCardBG), FontSize: fontSize, TextColor: col(colText)}
+var listStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(col(colCardBG)), s.FontSize(fontSize), s.TextColor(col(colText)))
 
 // listView is the list scenario: the orders' header over the full width,
 // and MyGo's virtual list of rows orders, which makes only the rows in
@@ -229,8 +229,8 @@ func listView(rows int) func() {
 				func(i int32) int32 { return i },
 				func(i int32, _ ui.ListRow) { orderRow(orderAt(int(i)), listRowStyle) }).
 				RowHeight(orderRowHeight).
-				RowStyle(ui.Style{Padding: s.Pad(0)}).
-				Style(ui.Style{Padding: s.Pad(0)}).
+				RowStyle(s.Padding(0)).
+				Style(s.Padding(0)).
 				Label("Orders")
 		})
 	}

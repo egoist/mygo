@@ -24,8 +24,8 @@ func TestFocusRingGeometry(t *testing.T) {
 				theme(&th)
 			}
 			Current().SetTheme(&th)
-			Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
-				b := Box().Style(Style{Width: 40, Height: 20}).Focusable().OnClick(func() {}).Label("b")
+			Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
+				b := Box().Style(style.Width(40), style.Height(20)).Focusable().OnClick(func() {}).Label("b")
 				if elem != nil {
 					elem(b)
 				}
@@ -73,8 +73,8 @@ func TestPainterFocusRing(t *testing.T) {
 		th.Background = style.RGB(255, 255, 255)
 		th.Focus = style.RGB(255, 0, 0)
 		Current().SetTheme(&th)
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
-			box = Box().Style(Style{Width: 60, Height: 20}).Focusable().FocusRing(false).FocusRingOffset(0)
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
+			box = Box().Style(style.Width(60), style.Height(20)).Focusable().FocusRing(false).FocusRingOffset(0)
 			box.Draw(func(p *Painter, r Rect) {
 				visible = append(visible, box.FocusVisible())
 				if box.FocusVisible() {
@@ -107,7 +107,7 @@ func TestDimDisabled(t *testing.T) {
 			th := *LightTheme()
 			th.Background = style.RGB(255, 255, 255)
 			Current().SetTheme(&th)
-			Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
+			Column().Style(style.Padding(10)).Children(func() {
 				PrimaryButton("Go").Disabled(true).DimDisabled(dim)
 			})
 		}, 140, 60)

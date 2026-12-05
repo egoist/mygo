@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	"github.com/egoist/mygo/style"
 )
 
 // imeField is a text input of each kind, focused, with its value read
@@ -25,13 +27,13 @@ func imeFields(t *testing.T, s string) []imeField {
 		f.tt = NewTester(func() {
 			switch kind {
 			case "TextInput":
-				TextInput(sig).Label("field").Style(Style{Width: 380})
+				TextInput(sig).Label("field").Style(style.Width(380))
 			case "TextArea":
-				TextArea(sig).Label("field").Style(Style{Width: 380, Height: 120})
+				TextArea(sig).Label("field").Style(style.Width(380), style.Height(120))
 			case "TextInputBuffer":
-				TextInputBuffer(buf).Label("field").Style(Style{Width: 380})
+				TextInputBuffer(buf).Label("field").Style(style.Width(380))
 			default:
-				TextAreaBuffer(buf).Label("field").Style(Style{Width: 380, Height: 120})
+				TextAreaBuffer(buf).Label("field").Style(style.Width(380), style.Height(120))
 			}
 		}, 400, 140)
 		if kind == "TextArea" || kind == "TextAreaBuffer" {

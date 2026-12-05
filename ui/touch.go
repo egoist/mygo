@@ -119,7 +119,7 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 // moving that way on it, or on an element inside it that takes presses,
 // moves it rather than what scrolls around it, and one moving across it
 // scrolls that.
-func (el Element) DragAxis(d style.Direction) Element {
+func (el Element) DragAxis(d style.Axis) Element {
 	if id := el.node(); id != 0 {
 		t := el.c.e.touchOf(id)
 		t.drags = panY

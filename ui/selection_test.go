@@ -254,18 +254,18 @@ func TestPressedSelectionRebuildsBeforePaint(t *testing.T) {
 			selected := NewSignal(0)
 			draft := NewSignal("")
 			tt := NewTester(func() {
-				Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					Textf("Selected %d", selected)
-					list := Column().Style(Style{Grow: 1}).Focusable().Label("Items")
+					list := Column().Style(style.Grow(1)).Focusable().Label("Items")
 					list.Children(func() {
 						row := func(i int) {
 							Row().Key(i).Label(fmt.Sprintf("Row %d", i)).
-								Style(func() Style {
+								Style(style.Dynamic(func() style.Attr {
 									if selected.Get() == i {
-										return Style{Height: style.Px(32), Background: style.Palette.Accent}
+										return style.Of(style.Height(32), style.Background(style.Palette.Accent))
 									}
-									return Style{Height: style.Px(32)}
-								}).
+									return style.Height(32)
+								})).
 								OnPointer(func(ev PointerEvent) {
 									if ev.Kind == PointerPress {
 										selected.Set(i)
@@ -334,7 +334,7 @@ func TestPressedInsideLeavesThePress(t *testing.T) {
 	sel := NewSignal(-1)
 	pressed := map[int]int{}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			Table(ints(3), self, []TableColumn{{Title: "Name"}}, func(row, col int) {
 				Box().OnPressInside(func() { pressed[row]++ }).Children(func() { Textf("row %d", row) })
 			}).Select(sel)

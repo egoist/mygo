@@ -43,10 +43,10 @@ func (a *drawnMenuApp) view() {
 	if a.hidden == nil {
 		a.hidden = NewSignal(false)
 	}
-	Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Children(func() {
 		Button("Edit")
 		Show(func() bool { return !a.hidden.Get() }, func() {
-			Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report").Children(func() {
+			Row().Style(style.Padding(8)).Focusable().Label("Report").Children(func() {
 				Text("Report.pdf")
 			}).PopoverMenu(a.build)
 		})
@@ -112,8 +112,8 @@ func TestPopoverMenuOpensAtThePointer(t *testing.T) {
 // partly out of view opens at the pointer (#894).
 func TestPopoverMenuInAScrolledElement(t *testing.T) {
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Column().Style(Style{Width: style.Fill, Gap: 10}).Children(func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 				for i := range 60 {
 					Text(fmt.Sprintf("Line %d", i))
 				}
@@ -136,8 +136,8 @@ func TestPopoverMenuInAScrolledElement(t *testing.T) {
 // opens before and above the pointer; right to left, before it.
 func TestPopoverMenuFlipsAtTheWindowsEdges(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Justify: style.End, Padding: style.Pad(4)}).Children(func() {
-			Row().Style(Style{Padding: style.Pad(8)}).Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End), style.Padding(4)).Children(func() {
+			Row().Style(style.Padding(8)).Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
 				m.Item("Open")
 				m.Item("Rename")
 			})
@@ -287,7 +287,7 @@ func TestPopoverMenuEditItems(t *testing.T) {
 	value := NewSignal("hello")
 	cleared := false
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			TextInput(value).Label("Name").PopoverMenu(func(m *Menu) {
 				m.Item("Clear").OnClick(func() { cleared = true })
 				m.Separator()
@@ -338,8 +338,8 @@ func TestRadioMenuItems(t *testing.T) {
 func TestOverlayOpenedByAPress(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Width: 80, Height: 30}).Label("Card").OnPointer(func(ev PointerEvent) {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Width(80), style.Height(30)).Label("Card").OnPointer(func(ev PointerEvent) {
 				if ev.Kind == PointerPress && ev.Button == 1 {
 					open.Set(true)
 				}
@@ -347,7 +347,7 @@ func TestOverlayOpenedByAPress(t *testing.T) {
 		})
 		Show(open, func() {
 			Overlay(func() {
-				Text("Panel").Style(Style{Position: style.Absolute, Left: 200, Top: 100}).OnPressOutside(func() { open.Set(false) })
+				Text("Panel").Style(style.Position(style.Absolute), style.Left(200), style.Top(100)).OnPressOutside(func() { open.Set(false) })
 			})
 		})
 	}, 400, 300)
@@ -373,10 +373,10 @@ func TestPopoverMenuInAList(t *testing.T) {
 	}
 	tt := NewTester(func() {
 		List(rows, func(i int) int { return i }, func(i int, r ListRow) {
-			Row().Style(Style{Height: 28}).Children(func() { Text("Row " + string(rune('A'+i%26))) }).PopoverMenu(func(m *Menu) {
+			Row().Style(style.Height(28)).Children(func() { Text("Row " + string(rune('A'+i%26))) }).PopoverMenu(func(m *Menu) {
 				m.Item("Open row").OnClick(func() { opened = i })
 			})
-		}).Style(Style{Grow: 1})
+		}).Style(style.Grow(1))
 	}, 300, 300)
 	tt.RightClick("Row C")
 	if err := tt.Click("Open row"); err != nil {
@@ -400,7 +400,7 @@ func (a *buttonMenuApp) view() {
 	if a.disabled == nil {
 		a.disabled = NewSignal(false)
 	}
-	st := Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10, Align: style.Start}
+	st := style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10), style.Align(style.Start))
 	if a.bottom {
 		st.Justify = style.End
 	}
@@ -699,7 +699,7 @@ func TestPopoverMenuButtonInAToolbar(t *testing.T) {
 					m.Item("As " + as).OnClick(func() { chosen = as })
 				}
 			})
-		}).Style(Style{Width: style.Fill})
+		}).Style(style.Width(style.Fill))
 	}, 260, 300)
 	if tt.HasText("Export") {
 		t.Fatal("the menu button fits")

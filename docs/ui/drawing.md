@@ -4,7 +4,7 @@
 and before its children, with a `*ui.Painter` in DIPs of the window:
 
 ```go
-ui.Box().Style(ui.Style{Height: 120}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Height(120)).Draw(func(p *ui.Painter, r ui.Rect) {
 	var wave ui.Path
 	for i := 0; i <= 100; i++ {
 		x := r.X + r.W*float32(i)/100
@@ -26,7 +26,7 @@ and call `el.Repaint()` when what it draws changes, for example from a
 
 ```go
 var box ui.Element
-ui.Box().Ref(&box).Style(ui.Style{Height: 40}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Ref(&box).Style(s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * float32(level.Peek()), H: r.H}, s.Palette.Accent, 4)
 })
 ui.Effect(func() {
@@ -157,8 +157,8 @@ Lay out a paragraph with `p.ShapeText(text, style, width)` (or
 it with `p.Text(layout, x, y, color)`:
 
 ```go
-ui.Box().Style(ui.Style{Width: 200, Height: 40}).Draw(func(p *ui.Painter, r ui.Rect) {
-	l := p.ShapeText("42%", ui.Style{FontWeight: s.Semibold}, 0)
+ui.Box().Style(s.Width(200), s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
+	l := p.ShapeText("42%", s.FontWeight(s.Semibold), 0)
 	p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, s.Palette.TextMuted)
 })
 ```
@@ -251,7 +251,7 @@ scaled up crisply:
 ```go
 grid := ui.NewCanvas(400, 300) // pixels
 drawn := false
-ui.Box().Style(ui.Style{Width: 400, Height: 300}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(400), s.Height(300)).Draw(func(p *ui.Painter, r ui.Rect) {
 	if !drawn {
 		drawn = true
 		grid.Draw(p, func(cp *ui.Painter) {
@@ -306,7 +306,7 @@ Inside `Draw`:
   frame:
 
 ```go
-ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Height(4)).Draw(func(p *ui.Painter, r ui.Rect) {
 	if p.ReduceMotion() {
 		p.Fill(r, s.Palette.Accent, 2)
 		return

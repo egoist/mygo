@@ -47,7 +47,7 @@ type NativeWebView = surface.WebView
 //	ui.WebView(v)
 func WebView(v NativeWebView) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{AlignSelf: style.Stretch})
+	el := c.add(kindBox).baseStyle(style.AlignSelf(style.Stretch))
 	if v != nil {
 		c.e.webs().show(el.id, v)
 	}
@@ -81,7 +81,7 @@ func NativeView(v PlatformView) Element {
 	if v != nil {
 		h = v.NativeView()
 	}
-	el := c.add(kindBox).baseStyle(Style{AlignSelf: style.Stretch})
+	el := c.add(kindBox).baseStyle(style.AlignSelf(style.Stretch))
 	if h == 0 {
 		return el // no implementation, or closed
 	}

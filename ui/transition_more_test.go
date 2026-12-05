@@ -43,7 +43,7 @@ func TestTransitionMovesElements(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			For(order, func(s string) string { return s }, func(s string) {
-				rows[s] = Row().Style(Style{Height: 20, Transition: tr}).Children(func() { Text(s) })
+				rows[s] = Row().Style(style.Height(20), Animate(tr)).Children(func() { Text(s) })
 			})
 		})
 	}, 200, 100)
@@ -74,11 +74,11 @@ func TestTransitionMovesElementsInPopovers(t *testing.T) {
 	tr := &Transition{Position: true, Animation: Animation{Duration: time.Second, Ease: Linear}}
 	boxes := map[string]Element{}
 	tt := NewTester(func() {
-		anchor := ButtonBase().Label("anchor").Style(Style{Width: 40, Height: 20})
+		anchor := ButtonBase().Label("anchor").Style(style.Width(40), style.Height(20))
 		PopoverBase(anchor, open, func(Element) {
 			Row().Children(func() {
 				For(order, func(s string) string { return s }, func(s string) {
-					boxes[s] = Box().Style(Style{Width: 20, Height: 20, Transition: tr}).Children(func() { Text(s) })
+					boxes[s] = Box().Style(style.Width(20), style.Height(20), Animate(tr)).Children(func() { Text(s) })
 				})
 			})
 		})
@@ -103,9 +103,9 @@ func TestPopoversFollowMovingAnchors(t *testing.T) {
 	var anchor, panel Element
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(func() Style { return Style{Width: 10, Height: style.Px(top.Get())} })
-			anchor = ButtonBase().Label("anchor").Style(Style{Width: 40, Height: 20,
-				Transition: &Transition{Position: true, Animation: Animation{Duration: time.Second, Ease: Linear}}})
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(10), style.Height(top.Get())) }))
+			anchor = ButtonBase().Label("anchor").Style(style.Width(40), style.Height(20),
+				Animate(&Transition{Position: true, Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			PopoverBase(anchor, open, func(p Element) {
 				panel = p
 				Text("P")
@@ -138,10 +138,10 @@ func TestTransitionAnimatesOneAxis(t *testing.T) {
 	var panel Element
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Column().Style(func() Style { return Style{Width: style.Px(paneW.Get())} }).Children(func() {
-				panel = Column().Style(func() Style {
-					return Style{Width: style.Px(paneW.Get()), Height: style.Px(panelH.Get()), Transition: tr.Get()}
-				})
+			Column().Style(style.Dynamic(func() style.Attr { return style.Width(paneW.Get()) })).Children(func() {
+				panel = Column().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(paneW.Get()), style.Height(panelH.Get()), Animate(tr.Get()))
+				}))
 			})
 		})
 	}, 400, 400)
@@ -214,10 +214,10 @@ func TestTransitionHeightFollowsContentWhileWidthFollowsPane(t *testing.T) {
 	paneW, open := NewSignal(float32(200)), NewSignal(false)
 	var panel Element
 	tt := NewTester(func() {
-		Row().Style(func() Style { return Style{Width: style.Px(paneW.Get())} }).Children(func() {
-			panel = Column().Style(Style{Grow: 1, Transition: &Transition{Height: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}}).Children(func() {
-				Text("Details").Style(Style{Height: 20})
-				Show(open, func() { Text("Body").Style(Style{Height: 60}) })
+		Row().Style(style.Dynamic(func() style.Attr { return style.Width(paneW.Get()) })).Children(func() {
+			panel = Column().Style(style.Grow(1), Animate(&Transition{Height: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})).Children(func() {
+				Text("Details").Style(style.Height(20))
+				Show(open, func() { Text("Body").Style(style.Height(60)) })
 			})
 		})
 	}, 600, 400)
@@ -242,13 +242,13 @@ func TestTransitionHeightFollowsContentWhileWidthFollowsPane(t *testing.T) {
 func TestTransitionFadesColors(t *testing.T) {
 	red := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(func() Style {
+		Box().Style(style.Dynamic(func() style.Attr {
 			bg := style.RGB(0, 0, 255)
 			if red.Get() {
 				bg = style.RGB(255, 0, 0)
 			}
-			return Style{Width: 50, Height: 50, Background: bg, Transition: &Transition{Colors: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}}
-		})
+			return style.Of(style.Width(50), style.Height(50), style.Background(bg), Animate(&Transition{Colors: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}))
+		}))
 	}, 100, 100)
 	if p := tt.Image().RGBAAt(25, 25); p.B != 255 {
 		t.Fatalf("the box is %v", p)
@@ -271,11 +271,11 @@ func TestTransitionWithoutMotion(t *testing.T) {
 	x := NewSignal(float32(0))
 	var moving Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: 100}).Children(func() {
-			Box().Style(func() Style { return Style{Width: style.Percent(50), Height: 100} }).Children(func() {
-				moving = Text("Moving").Style(func() Style {
-					return Style{Position: style.Absolute, Left: style.Px(x.Get()), Transition: &Transition{Position: true}}
-				})
+		Box().Style(style.Width(style.Fill), style.Height(100)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(style.Percent(50)), style.Height(100)) })).Children(func() {
+				moving = Text("Moving").Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Position(style.Absolute), style.Left(x.Get()), Animate(&Transition{Position: true}))
+				}))
 			})
 		})
 	}, 300, 200)
@@ -308,20 +308,20 @@ func TestTransitionResizesAList(t *testing.T) {
 		rows[i] = i
 	}
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Column().Style(func() Style {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Column().Style(style.Dynamic(func() style.Attr {
 				w := style.Px(0)
 				if open.Get() {
 					w = 200
 				}
-				return Style{Width: w, Height: style.Fill, NoShrink: true, Overflow: style.Clip,
-					Transition: &Transition{Size: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}}
-			}).Children(func() {
+				return style.Of(style.Width(w), style.Height(style.Fill), style.NoShrink(true), style.Overflow(style.Clip),
+					Animate(&Transition{Size: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}))
+			})).Children(func() {
 				List(rows, func(i int) int { return i }, func(i int, _ ListRow) {
-					Text(fmt.Sprintf("Row %d", i)).Style(Style{Padding: style.Pad(4)})
-				}).Style(Style{Grow: 1})
+					Text(fmt.Sprintf("Row %d", i)).Style(style.Padding(4))
+				}).Style(style.Grow(1))
 			})
-			Text("Main").Style(Style{Grow: 1})
+			Text("Main").Style(style.Grow(1))
 		})
 	}, 600, 300)
 	if !tt.HasText("Row 0") {
@@ -353,10 +353,10 @@ func TestTransitionSpringKeepsGoing(t *testing.T) {
 	var box Element
 	var moving Reader[bool]
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
-			box = Box().Style(func() Style {
-				return Style{Width: 20, Height: 20, Position: style.Absolute, Left: style.Px(x.Get()), Transition: &Transition{Position: true, Animation: Snappy}}
-			})
+		Box().Style(style.Width(300), style.Height(100)).Children(func() {
+			box = Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(20), style.Height(20), style.Position(style.Absolute), style.Left(x.Get()), Animate(&Transition{Position: true, Animation: Snappy}))
+			}))
 			moving = box.Transitioning()
 		})
 	}, 300, 100)
@@ -392,12 +392,12 @@ func TestTransitionDelaysChanges(t *testing.T) {
 	y := NewSignal(float32(0))
 	boxes := make([]Element, 3)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
+		Box().Style(style.Width(300), style.Height(100)).Children(func() {
 			for i := range 3 {
 				tr := &Transition{Position: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear, Delay: time.Duration(i) * 50 * time.Millisecond}}
-				boxes[i] = Box().Style(func() Style {
-					return Style{Width: 20, Height: 20, Position: style.Absolute, Left: style.Px(float32(i) * 30), Top: style.Px(y.Get()), Transition: tr}
-				})
+				boxes[i] = Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(20), style.Height(20), style.Position(style.Absolute), style.Left(float32(i)*30), style.Top(y.Get()), Animate(tr))
+				}))
 			}
 		})
 	}, 300, 100)
@@ -423,14 +423,14 @@ func gone(tt *Tester, id nodeID, gen uint32) bool {
 func TestTransitionEntersAndExits(t *testing.T) {
 	items := NewSignalFunc([]string{"One", "Two"}, nil)
 	tr := &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}
-	row := Style{Height: 30, Transition: tr, Enter: &Style{Collapse: true}, Exit: &Style{Collapse: true}}
+	row := style.Of(style.Height(30), Animate(tr), style.Enter(style.Collapse(true)), style.Exit(style.Collapse(true)))
 	clicks := map[string]int{}
 	tt := NewTester(func() {
 		Column().Children(func() {
 			For(items, func(s string) string { return s }, func(s string) {
 				Row().Label(s).Style(row).OnClick(func() { clicks[s]++ }).Children(func() { Text(s) })
 			})
-			Box().Label("below").Style(Style{Height: 10})
+			Box().Label("below").Style(style.Height(10))
 		})
 	}, 200, 200)
 	below := func() float32 { r, _ := tt.Find("below"); return r.Y }
@@ -503,11 +503,11 @@ func TestTransitionExitKeepsItsSpans(t *testing.T) {
 			Show(first, func() {
 				RichText(func() {
 					Text("one ")
-					Text("two").Style(Style{TextColor: red, Background: red})
-				}).Style(Style{Transition: &Transition{}, Exit: &Style{Opacity: style.Frac(0)}})
+					Text("two").Style(style.TextColor(red), style.Background(red))
+				}).Style(Animate(&Transition{}), style.Exit(style.Opacity(0)))
 			}, func() {
 				RichText(func() {
-					Spans([]Span{{Text: "a "}, {Text: "b "}, {Text: "c", Style: Style{TextColor: red, Background: red}}})
+					Spans([]Span{{Text: "a "}, {Text: "b "}, {Text: "c", Style: style.Of(style.TextColor(red), style.Background(red))}})
 				})
 			})
 		})
@@ -545,11 +545,11 @@ func TestTransitionExitTiming(t *testing.T) {
 	var box Element
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(Style{Width: 10, Height: 10})
+			Box().Style(style.Width(10), style.Height(10))
 			Show(shown, func() {
-				box = Box().Style(func() Style {
-					return Style{Width: 50, Height: 50, Transition: tr.Get(), Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}}
-				})
+				box = Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(50), style.Height(50), Animate(tr.Get()), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+				}))
 			})
 		})
 	}, 100, 100)
@@ -642,36 +642,38 @@ func TestTransitionExitTiming(t *testing.T) {
 // as it shows, an inner one where an outer was changing at once, and
 // that Colors alone leaves shadows changing at once.
 func TestTransitionFadesShadows(t *testing.T) {
-	sh := NewSignal(style.Shadow{})
+	sh := NewSignal(style.BoxShadow{})
 	tr := NewSignal(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
 	var box Element
 	tt := NewTester(func() {
-		Box().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			box = Box().Style(func() Style { return Style{Width: 50, Height: 50, Shadow: sh.Get(), Transition: tr.Get()} })
+		Box().Style(style.Padding(20)).Children(func() {
+			box = Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(50), style.Height(50), style.Shadow(sh.Get()), Animate(tr.Get()))
+			}))
 		})
 	}, 100, 100)
 	black := style.RGB(0, 0, 0)
-	half := func() style.Shadow {
+	half := func() style.BoxShadow {
 		tt.Advance(84 * time.Millisecond)
 		return tt.e.paintStyle(box.node()).Shadow
 	}
 	// One appearing comes from a transparent one at no offset.
-	sh.Set(style.Shadow{Y: 4, Blur: 8, Color: black})
+	sh.Set(style.BoxShadow{Y: 4, Blur: 8, Color: black})
 	if s := half(); !within(s.Y, 2, 0.01) || !within(s.Blur, 4, 0.01) || s.Color.A < 120 || s.Color.A > 135 || s.Color.R != 0 {
 		t.Errorf("halfway in, the shadow is %+v", s)
 	}
 	untilRest(t, tt)
 	// One going goes to a transparent one.
-	sh.Set(style.Shadow{})
+	sh.Set(style.BoxShadow{})
 	if s := half(); !within(s.Y, 2, 0.01) || s.Color.A < 120 || s.Color.A > 135 {
 		t.Errorf("halfway out, the shadow is %+v", s)
 	}
 	untilRest(t, tt)
-	if s := tt.e.paintStyle(box.node()).Shadow; s != (style.Shadow{}) {
+	if s := tt.e.paintStyle(box.node()).Shadow; s != (style.BoxShadow{}) {
 		t.Errorf("once gone, the shadow is %+v", s)
 	}
 	// It paints as it shows: halfway, 5 DIPs out, at half its alpha.
-	sh.Set(style.Shadow{Spread: 10, Color: style.RGB(255, 0, 0)})
+	sh.Set(style.BoxShadow{Spread: 10, Color: style.RGB(255, 0, 0)})
 	half()
 	if p := tt.Image().RGBAAt(72, 45); p.G < 110 || p.G > 145 {
 		t.Errorf("halfway in, the shadow paints %v", p)
@@ -681,7 +683,7 @@ func TestTransitionFadesShadows(t *testing.T) {
 		t.Errorf("once in, the shadow paints %v", p)
 	}
 	// An inner shadow where an outer one was changes at once.
-	in := style.Shadow{Spread: 10, Color: style.RGB(255, 0, 0), Inset: true}
+	in := style.BoxShadow{Spread: 10, Color: style.RGB(255, 0, 0), Inset: true}
 	sh.Set(in)
 	if s := half(); s != in {
 		t.Errorf("turned inward, the shadow is %+v", s)
@@ -691,14 +693,14 @@ func TestTransitionFadesShadows(t *testing.T) {
 	// animates it.
 	tr.Set(&Transition{Colors: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
 	tt.Frame()
-	two := style.Shadow{Spread: 2, Color: black, Inset: true}
+	two := style.BoxShadow{Spread: 2, Color: black, Inset: true}
 	sh.Set(two)
 	if s := half(); s != two {
 		t.Errorf("with Colors, the shadow is %+v", s)
 	}
 	tr.Set(&Transition{Shadow: true, Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}})
 	tt.Frame()
-	sh.Set(style.Shadow{Spread: 6, Color: black, Inset: true})
+	sh.Set(style.BoxShadow{Spread: 6, Color: black, Inset: true})
 	if s := half(); !within(s.Spread, 4, 0.01) {
 		t.Errorf("with Shadow, halfway, the shadow is %+v", s)
 	}
@@ -730,12 +732,12 @@ func TestTransitionPinsSubtreeToRestingPixels(t *testing.T) {
 		t.Run(fmt.Sprintf("scale-%v", scale), func(t *testing.T) {
 			x, y := NewSignal(float32(20)), NewSignal(float32(20))
 			tt := NewTester(func() {
-				Box().Style(Style{Width: 320, Height: 160}).Children(func() {
-					Row().Style(func() Style {
-						return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(y.Get()), Gap: 4, Transition: tr}
-					}).Children(func() {
-						Box().Style(Style{Width: 6, Height: 12, Background: style.RGB(220, 30, 30)})
-						Text("W iii").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
+				Box().Style(style.Width(320), style.Height(160)).Children(func() {
+					Row().Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Position(style.Absolute), style.Left(x.Get()), style.Top(y.Get()), style.Gap(4), Animate(tr))
+					})).Children(func() {
+						Box().Style(style.Width(6), style.Height(12), style.Background(style.RGB(220, 30, 30)))
+						Text("W iii").Style(style.FontSize(14), style.TextColor(style.RGB(0, 0, 0)))
 					})
 				})
 			}, 320, 160)
@@ -804,12 +806,12 @@ func TestTransitionExitPinsMovingGhost(t *testing.T) {
 		ExitDuration: 100 * time.Millisecond, ExitEase: Linear}
 	var item Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
+		Box().Style(style.Width(300), style.Height(100)).Children(func() {
 			Show(show, func() {
-				item = Box().Style(func() Style {
-					return Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: 20, Transition: tr, Exit: &Style{Pose: style.Pose{X: -33.3}}}
-				}).Children(func() {
-					Text("W iii").Style(Style{FontSize: 14, TextColor: style.RGB(0, 0, 0)})
+				item = Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Position(style.Absolute), style.Left(x.Get()), style.Top(20), Animate(tr), style.Exit(style.X(-33.3)))
+				})).Children(func() {
+					Text("W iii").Style(style.FontSize(14), style.TextColor(style.RGB(0, 0, 0)))
 				})
 			})
 		})
@@ -851,8 +853,8 @@ func TestListDividers(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	tt := NewTester(func() {
 		List([]int{0, 1, 2}, func(i int) int { return i }, func(i int, _ ListRow) {
-			Box().Style(Style{Height: 20})
-		}).RowStyle(Style{Padding: style.Pad(0)}).Style(Style{Height: 100, Padding: style.Pad(0), Gap: 0}).Dividers(style.Rule{Width: 1, Color: red})
+			Box().Style(style.Height(20))
+		}).RowStyle(style.Padding(0)).Style(style.Height(100), style.Padding(0)).Dividers(style.Rule{Width: 1, Color: red})
 	}, 200, 100)
 	img := tt.Image()
 	for _, y := range []int{20, 40} {

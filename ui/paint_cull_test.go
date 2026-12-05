@@ -12,20 +12,20 @@ import (
 // pcExtras style the random trees' boxes further for painting: moved
 // far, out of their clips and back, turned, scaled, blurred, with wide
 // shadows, and drawings beyond their boxes.
-var pcExtras = []func(st *Style) bool{
+var pcExtras = []func(st *cstyle) bool{
 	nil,
-	func(st *Style) bool { st.Pose = style.Pose{Y: -260}; return false },
-	func(st *Style) bool { st.Pose = style.Pose{Y: 340}; return false },
-	func(st *Style) bool { st.Pose = style.Pose{X: -420, Y: 15}; return false },
-	func(st *Style) bool { st.Pose = style.Pose{Rotate: 30}; return false },
-	func(st *Style) bool { st.Pose = style.Pose{ScaleX: 0.5, ScaleY: 3}; return false },
-	func(st *Style) bool { st.Blur = 2; return false },
-	func(st *Style) bool {
-		st.Shadow = style.Shadow{Y: 60, Blur: 30, Spread: 10, Color: style.RGBA(0, 0, 0, 0.4)}
+	func(st *cstyle) bool { st.Pose = style.Transform{Y: -260}; return false },
+	func(st *cstyle) bool { st.Pose = style.Transform{Y: 340}; return false },
+	func(st *cstyle) bool { st.Pose = style.Transform{X: -420, Y: 15}; return false },
+	func(st *cstyle) bool { st.Pose = style.Transform{Rotate: 30}; return false },
+	func(st *cstyle) bool { st.Pose = style.Transform{ScaleX: 0.5, ScaleY: 3}; return false },
+	func(st *cstyle) bool { st.Blur = 2; return false },
+	func(st *cstyle) bool {
+		st.Shadow = style.BoxShadow{Y: 60, Blur: 30, Spread: 10, Color: style.RGBA(0, 0, 0, 0.4)}
 		return false
 	},
-	func(st *Style) bool { st.Background = style.RGB(30, 30, 30); return false },
-	func(st *Style) bool { return true }, // draws beyond its box (Repaint)
+	func(st *cstyle) bool { st.Background = style.RGB(30, 30, 30); return false },
+	func(st *cstyle) bool { return true }, // draws beyond its box (Repaint)
 }
 
 // Painting leaves out what is out of view and replays what it painted
@@ -50,9 +50,9 @@ func TestPaintCullMatches(t *testing.T) {
 		var box func(i, depth int)
 		box = func(i, depth int) {
 			Show(shown[i].Get, func() {
-				el := Column().Style(func() Style {
-					st := Style{Width: style.Px(sizes[i].Get() * 2), Height: style.Px(sizes[i].Get()),
-						Background: style.RGB(uint8(40+i*5), uint8(200-i*4), 120), Padding: style.Pad(4), NoShrink: true}
+				el := Column().Style(style.Dynamic(func() cstyle {
+					st := style.Of(style.Width(sizes[i].Get()*2), style.Height(sizes[i].Get()),
+						style.Background(style.RGB(uint8(40+i*5), uint8(200-i*4), 120)), style.Padding(4), style.NoShrink(true))
 					if i%5 == 0 {
 						st.Overflow = style.Clip
 					}
@@ -60,7 +60,7 @@ func TestPaintCullMatches(t *testing.T) {
 						f(&st)
 					}
 					return st
-				})
+				}))
 				els[i] = el
 				el.Draw(func(p *Painter, r Rect) {
 					if extras[i].Get() == len(pcExtras)-1 {
@@ -79,12 +79,12 @@ func TestPaintCullMatches(t *testing.T) {
 			})
 		}
 		tt := NewTester(func() {
-			ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-				Column().Style(Style{Gap: 6}).Children(func() {
+			ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				Column().Style(style.Gap(6)).Children(func() {
 					for i := range 3 {
 						box(i, 0)
 					}
-					Box().Style(Style{Height: style.Px(900)})
+					Box().Style(style.Height(900))
 				})
 			})
 		}, 300, 240)
@@ -143,10 +143,10 @@ func TestPaintCullMatches(t *testing.T) {
 func TestMovedRowsOnHalfPixels(t *testing.T) {
 	top := NewSignal[float32](0)
 	tt := NewTester(func() {
-		Column().Style(func() Style { return Style{Margin: style.Pad(top.Get(), 0, 0, 0)} }).Children(func() {
+		Column().Style(style.Dynamic(func() style.Attr { return style.Margin(top.Get(), 0, 0, 0) })).Children(func() {
 			Column().Children(func() {
-				Box().Style(Style{Height: style.Px(20.5)})
-				Box().Style(Style{Width: style.Px(80), Height: style.Px(30), Background: gRed})
+				Box().Style(style.Height(20.5))
+				Box().Style(style.Width(80), style.Height(30), style.Background(gRed))
 			})
 		})
 	}, 200, 200)

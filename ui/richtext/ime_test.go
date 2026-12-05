@@ -330,7 +330,7 @@ func TestBoundsForRangeLineBreak(t *testing.T) {
 	const wrapped = "aaaa bbbb"
 	wrapDoc := NewDocument(NewText(wrapped))
 	tt := ui.NewTester(func() {
-		Editor(wrapDoc).Style(ui.Style{Width: style.Px(80), Height: style.Px(200), MinHeight: style.Px(0)})
+		Editor(wrapDoc).Style(style.Width(80), style.Height(200), style.MinHeight(0))
 	}, 100, 220)
 	tt.ClickAt(ui.Point{X: 10, Y: 10})
 	wv := wrapDoc.shown

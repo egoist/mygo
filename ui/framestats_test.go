@@ -42,7 +42,7 @@ func TestFrameStats(t *testing.T) {
 	count := NewSignal(0)
 	tt := NewTester(func() {
 		Button("Go").OnClick(func() { count.Set(count.Peek() + 1) })
-		Text(func() string { return strings.Repeat("Hello ", count.Get()+1) }).Style(Style{TextColor: style.Palette.Accent})
+		Text(func() string { return strings.Repeat("Hello ", count.Get()+1) }).Style(style.TextColor(style.Palette.Accent))
 	}, 200, 100)
 	tt.e.fstats = newFrameStats(0)
 	if err := tt.Click("Go"); err != nil || count.Peek() != 1 {

@@ -285,22 +285,22 @@ func (t *tableCore) setPadY(h float32) {
 
 // cellStyle returns the style of the cells of column j: the header's, or
 // with the rows' padding.
-func (t *tableCore) cellStyle(j int) Style {
-	var justify style.Align
+func (t *tableCore) cellStyle(j int) style.Attr {
+	var justify style.Alignment
 	switch t.cols[j].Align {
 	case style.Center:
 		justify = style.Center
 	case style.End:
 		justify = style.End
 	}
-	return tableCellStyle.With(Style{Justify: justify})
+	return style.Of(tableCellStyle, style.Justify(justify))
 }
 
 // rowCellStyle returns the style of the rows' cells of column j: on one
 // line in rows of a height given, wrapping in rows as high as their
 // cells.
-func (t *tableCore) rowCellStyle(j int) Style {
-	s := t.cellStyle(j).With(Style{Padding: style.Pad(t.padY, 10)})
+func (t *tableCore) rowCellStyle(j int) cstyle {
+	s := style.Of(t.cellStyle(j), style.Padding(t.padY, 10))
 	s.NoWrap = t.padY == 0
 	return s
 }
@@ -357,7 +357,7 @@ func (t *tableCore) newStrip(holder nodeID, header bool) *tableStrip {
 	if t.frozen {
 		c := t.c
 		c.in(holder, 0, func() {
-			w := c.add(kindBox).baseStyle(Style{Overflow: style.Clip})
+			w := c.add(kindBox).baseStyle(style.Overflow(style.Clip))
 			s.wrap = w.id
 			w.Placer(tableWrap{s})
 		})
@@ -822,7 +822,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 			e.pressTaken = true
 			if id := t.head.cells[j]; id != 0 {
 				// Pressed, and drawn above the headers it goes over.
-				e.setStyle(id, e.styles.intern(e.styles.get(e.n(id).base).With(Style{Background: style.Palette.SurfacePressed, ZIndex: 1})))
+				e.setStyle(id, e.styles.intern(style.Of(e.styles.get(e.n(id).base), style.Background(style.Palette.SurfacePressed), style.ZIndex(1))))
 			}
 		}
 		sign := float32(1)

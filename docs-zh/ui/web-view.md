@@ -10,8 +10,8 @@ type browser struct {
 }
 
 func (app *browser) view() {
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).Children(func() {
-		ui.Row().Style(ui.Style{Padding: s.Pad(8), Gap: 8}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Padding(8), s.Gap(8)).Children(func() {
 			btn := ui.Button("Menu ▾").OnClick(func() {
 				app.menu.Set(!app.menu.Peek())
 			})
@@ -22,7 +22,7 @@ func (app *browser) view() {
 		})
 		ui.Dynamic(func() {
 			if v := app.docs.Get(); v != nil {
-				ui.WebView(v).Style(ui.Style{Grow: 1, Radius: 8})
+				ui.WebView(v).Style(s.Grow(1), s.Radius(8))
 			}
 		})
 	})
@@ -64,7 +64,7 @@ Web 视图像窗口一样信任应用自己的页面；第三方或用户提供�
 
 ```go
 ui.For(tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
-	ui.WebView(t.View).Style(ui.Style{Grow: 1}).Hidden(func() bool {
+	ui.WebView(t.View).Style(s.Grow(1)).Hidden(func() bool {
 		return activeTab.Get() != t.ID
 	})
 })
@@ -76,7 +76,7 @@ ui.For(tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
 v, err := win.NewWebView(mygo.WebViewOptions{URL: "/preview"})
 if err == nil {
 	ui.OnCleanup(func() { v.Destroy() })
-	ui.WebView(v).Style(ui.Style{Grow: 1})
+	ui.WebView(v).Style(s.Grow(1))
 }
 ```
 
@@ -85,12 +85,12 @@ if err == nil {
 Web 视图没有固有尺寸。`ui.WebView` 设置了 `AlignSelf: s.Stretch` 的基础样式，因此要给它 `Grow: 1`，或明确的 `Width` 和 `Height`。页面显示在元素的内容盒中（边框和内边距之内，它们绘制在页面周围），并被裁剪到元素的 `Radius` 以及外层的滚动容器或裁剪区域。滚出视口的 Web 视图会隐藏。`Style.Opacity` 让页面随元素一起淡化。在用 `Style.Pose` 摆放或缩放的面板中（例如正在弹出的浮层），页面按自己的尺寸布局，再随面板一起缩放显示。
 
 ```go
-ui.WebView(preview).Style(ui.Style{
-	Height:      s.Px(320),
-	Radius:      12,
-	BorderWidth: 1,
-	BorderColor: s.Palette.Border,
-})
+ui.WebView(preview).Style(
+	s.Height(320),
+	s.Radius(12),
+	s.BorderWidth(1),
+	s.BorderColor(s.Palette.Border),
+)
 ```
 
 元素用 `Draw` 绘制它的洞；在 `ui.WebView` 元素上设置你自己的 `Draw` 会替换它。只有在方框发生移动的帧上，位置才会更新。
@@ -100,16 +100,16 @@ ui.WebView(preview).Style(ui.Style{
 系统 webview 位于原生 UI 绘制表面之下，`ui.WebView` 在页面显示的位置挖出一个洞。在它之后绘制的任何内容都渲染在页面之上：它的子元素、绝对定位的元素，以及浮层（浮层、菜单、选择器、组合框、对话框、工具提示和 toast），阴影和半透明效果会与页面混合：
 
 ```go
-ui.WebView(page).Style(ui.Style{Grow: 1}).Children(func() {
-	ui.Text("Draft").Style(ui.Style{
-		Position:   s.Absolute,
-		Top:        s.Px(8),
-		Right:      s.Px(8),
-		Padding:    s.Pad(2, 8),
-		Radius:     8,
-		Background: s.Palette.Accent,
-		TextColor:  s.Palette.AccentText,
-	})
+ui.WebView(page).Style(s.Grow(1)).Children(func() {
+	ui.Text("Draft").Style(
+		s.Position(s.Absolute),
+		s.Top(8),
+		s.Right(8),
+		s.Padding(2, 8),
+		s.Radius(8),
+		s.Background(s.Palette.Accent),
+		s.TextColor(s.Palette.AccentText),
+	)
 })
 ```
 
@@ -125,7 +125,7 @@ ui.WebView(page).Style(ui.Style{Grow: 1}).Children(func() {
 func (app *mail) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { app.palette.Set(true) })
 	ui.Row().
-		Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).
 		OnKey(func(ev ui.KeyEvent) bool {
 			switch ev.Key {
 			case ui.KeyJ:
@@ -139,7 +139,7 @@ func (app *mail) view() {
 		}).
 		Children(func() {
 			app.list()
-			ui.WebView(app.message).Style(ui.Style{Grow: 1})
+			ui.WebView(app.message).Style(s.Grow(1))
 		})
 }
 ```
@@ -153,11 +153,11 @@ Web 视图在原生 `ui.ScrollView` 中显示全高的文稿时，设置 `WebVie
 ```go
 article, _ := win.NewWebView(mygo.WebViewOptions{URL: "/article", ScrollToContainer: true})
 
-ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 	header()
-	ui.WebView(article).Style(func() ui.Style {
-		return ui.Style{Height: s.Px(articleHeight.Get())}
-	})
+	ui.WebView(article).Style(s.Dynamic(func() s.Attr {
+		return s.Height(articleHeight.Get())
+	}))
 	comments()
 })
 ```

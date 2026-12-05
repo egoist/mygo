@@ -17,7 +17,7 @@ import (
 func TestTouchesFiveFingerTap(t *testing.T) {
 	down, most, cleared := map[uint64]bool{}, 0, 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(400), Height: style.Px(400)}).OnTouch(func(f Touch) {
+		Box().Style(style.Width(400), style.Height(400)).OnTouch(func(f Touch) {
 			switch f.Phase {
 			case TouchBegan:
 				down[f.ID] = true
@@ -49,7 +49,7 @@ func TestTouchesFiveFingerTap(t *testing.T) {
 func TestTouchesUnasked(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Label("pad").OnClick(func() { clicks++ })
+		Box().Style(style.Width(100), style.Height(100)).Label("pad").OnClick(func() { clicks++ })
 	}, 200, 200)
 	for _, kind := range []platform.SurfaceEventKind{platform.TouchDown, platform.TouchMove, platform.TouchUp} {
 		if tt.e.event(platform.SurfaceEvent{Kind: kind, ID: 1, X: 50, Y: 50}); tt.FrameRequested() {
@@ -71,7 +71,7 @@ func TestTouchesDisabled(t *testing.T) {
 	disabled := NewSignal(false)
 	var seen []Touch
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Disabled(disabled).OnTouch(func(f Touch) { seen = append(seen, f) })
+		Box().Style(style.Width(100), style.Height(100)).Disabled(disabled).OnTouch(func(f Touch) { seen = append(seen, f) })
 	}, 200, 200)
 	tt.Touch(1, TouchBegan, Point{50, 50})
 	tt.Touch(1, TouchMoved, Point{60, 50})
@@ -99,7 +99,7 @@ func TestTouchesTapBetweenBuilds(t *testing.T) {
 	}
 	var got []heard
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).OnTouch(func(f Touch) { got = append(got, heard{f.ID, f.Phase, f.X}) })
+		Box().Style(style.Width(200), style.Height(200)).OnTouch(func(f Touch) { got = append(got, heard{f.ID, f.Phase, f.X}) })
 	}, 200, 200)
 	for _, ev := range []platform.SurfaceEvent{
 		{Kind: platform.TouchDown, ID: 1, X: 50, Y: 50},
@@ -124,7 +124,7 @@ func TestTouchesTapBetweenBuilds(t *testing.T) {
 func TestTouchesContact(t *testing.T) {
 	var seen []Touch
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).OnTouch(func(f Touch) { seen = append(seen, f) })
+		Box().Style(style.Width(200), style.Height(200)).OnTouch(func(f Touch) { seen = append(seen, f) })
 	}, 400, 400)
 	last := func() Touch { return seen[len(seen)-1] }
 	tt.Touch(1, TouchBegan, Point{50, 50})
@@ -150,7 +150,7 @@ func TestTouchesContact(t *testing.T) {
 func TestTouchesScaled(t *testing.T) {
 	var seen []Touch
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200), Pose: style.Pose{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).
+		Box().Style(style.Width(200), style.Height(200), style.Pose(style.Transform{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)})).
 			OnTouch(func(f Touch) { seen = append(seen, f) })
 	}, 400, 400)
 	tt.e.event(platform.SurfaceEvent{Kind: platform.TouchDown, ID: 3, X: 100, Y: 100, Width: 60, Height: 80})
@@ -161,7 +161,7 @@ func TestTouchesScaled(t *testing.T) {
 
 	seen = nil
 	tt = NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).OnTouch(func(f Touch) { seen = append(seen, f) })
+		Box().Style(style.Width(200), style.Height(200)).OnTouch(func(f Touch) { seen = append(seen, f) })
 	}, 400, 400)
 	tt.SetZoom(2)
 	tt.e.event(platform.SurfaceEvent{Kind: platform.TouchDown, ID: 4, X: 100, Y: 100, Width: 60, Height: 80})

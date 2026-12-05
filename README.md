@@ -84,12 +84,12 @@ A window with native UI, whose view runs once and follows the app's state in
 signals:
 
 ```go
-var page = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12}
+var page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12))
 
 func view() {
 	n := ui.NewSignal(0)
 	ui.Column().Style(page).Children(func() {
-		ui.Textf("%d", n).Style(ui.Style{FontSize: 40, FontWeight: s.Bold})
+		ui.Textf("%d", n).Style(s.FontSize(40), s.FontWeight(s.Bold))
 		ui.PrimaryButton("Increment").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 	})
 }

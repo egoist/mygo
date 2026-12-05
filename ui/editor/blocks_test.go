@@ -12,7 +12,7 @@ import (
 // tall is a block as high as what it holds, h.
 func tall(line int, above bool, h float32, label string) Block {
 	return Block{Line: line, Above: above, Label: label, Content: func(e ui.Element, b Block) {
-		e.Children(func() { ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Px(h)}) })
+		e.Children(func() { ui.Box().Style(style.Width(style.Fill), style.Height(h)) })
 	}}
 }
 
@@ -51,7 +51,7 @@ func TestBlocksMeasure(t *testing.T) {
 	guess.Height = 200
 	guess.Content = func(e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(h.Get())} })
+			ui.Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(style.Fill), style.Height(h.Get())) }))
 		})
 	}
 	ct.st.SetBlocks([]Block{guess})
@@ -448,7 +448,7 @@ func TestBlocksScrollWithinTallBlock(t *testing.T) {
 	height := ui.NewSignal(float32(800))
 	ct.st.SetBlocks([]Block{{Line: 0, Content: func(e ui.Element, b Block) {
 		e.Children(func() {
-			ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
+			ui.Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(style.Fill), style.Height(height.Get())) }))
 		})
 	}}})
 	ct.settle()
@@ -475,7 +475,7 @@ func TestBlocksFitContent(t *testing.T) {
 	st.SetBlocks([]Block{tall(0, false, 70, "Under")})
 	var view ui.Element
 	tt := newTester(func() {
-		ui.ScrollView().Style(fillStyle).Children(func() { view = View(st).Style(ui.Style{Width: style.Fill}) })
+		ui.ScrollView().Style(fillStyle).Children(func() { view = View(st).Style(style.Width(style.Fill)) })
 	}, 600, 400)
 	tt.Frame()
 	for n := 0; tt.FramePending() && n < 10; n++ {

@@ -47,12 +47,12 @@ whatever text, paths and icons a function paints, in a box of your own:
 var circle ui.Path
 circle.Circle(60, 60, 50)
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 	opts := shader.Options{Uniforms: map[string]any{"Time": p.Now().Sub(start).Seconds()}}
 	waves.FillPath(p, &circle, opts)
 	waves.Text(p, 140, 40, "Hello", 48, opts)
 	waves.Fill(p, ui.Rect{X: 140, Y: 100, W: 200, H: 40}, opts, func() {
-		l := p.ShapeText("and more", ui.Style{FontSize: 24, FontWeight: s.Bold}, 200)
+		l := p.ShapeText("and more", s.Of(s.FontSize(24), s.FontWeight(s.Bold)), 200)
 		p.Text(l, 140, 100, s.RGB(0, 0, 0))
 		p.Icon(star, ui.Rect{X: 300, Y: 100, W: 24, H: 24}, s.RGB(0, 0, 0))
 	})
@@ -78,13 +78,13 @@ that its shader reads:
 var dots = shader.MustCompile(`package main
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	c := vec4(instanceData(0), instanceData(1), instanceData(2), 1)
-	d := length(pos-rectSize()/2) / (rectSize().x / 2)
-	return c * (1 - smoothstep(instanceData(3), 1, d))
+c := vec4(instanceData(0), instanceData(1), instanceData(2), 1)
+d := length(pos-rectSize()/2) / (rectSize().x / 2)
+return c * (1 - smoothstep(instanceData(3), 1, d))
 }
 `)
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 	rects := make([]ui.Rect, 0, len(particles))
 	data := make([]float32, 0, 4*len(particles))
 	for _, pt := range particles {
@@ -136,7 +136,7 @@ var (
 var Time float
 
 func DistortionEffect(pos vec2) vec2 {
-	return pos + vec2(0, 6*sin(pos.x/12+Time))
+return pos + vec2(0, 6*sin(pos.x/12+Time))
 }
 `)
 	timeVar = wave.Uniform("Time")
@@ -144,7 +144,7 @@ func DistortionEffect(pos vec2) vec2 {
 
 values := wave.NewValues()
 var label ui.Element
-ui.Text("Wavy").Style(ui.Style{FontSize: 24}).Ref(&label).Effect(wave.Effect(shader.Options{
+ui.Text("Wavy").Style(s.FontSize(24)).Ref(&label).Effect(wave.Effect(shader.Options{
 	Values:          values,
 	MaxSampleOffset: ui.Point{Y: 6},
 }))
@@ -186,12 +186,12 @@ var frost = shader.MustCompile(`package main
 var Tint vec4
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	b := backdropSample(pos)
-	return mix(b, Tint, Tint.a)
+b := backdropSample(pos)
+return mix(b, Tint, Tint.a)
 }
 `)
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 	frost.Draw(p, r, shader.Options{
 		BackdropBlur: 12,
 		Uniforms:     map[string]any{"Tint": s.RGBA(255, 255, 255, 0.3)},
@@ -345,7 +345,7 @@ GPU's renderer draws on the CPU (WARP, llvmpipe, SwiftShader), and draw
 less, or nothing:
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 	if !p.Accelerated() {
 		return // a backdrop, which the window does without
 	}

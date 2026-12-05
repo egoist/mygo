@@ -19,8 +19,8 @@ func init() {
 		birthday := ui.NewSignal(time.Date(1990, 4, 12, 0, 0, 0, 0, time.UTC))
 		meeting := ui.NewSignal(time.Date(2026, 10, 15, 14, 30, 0, 0, time.UTC))
 		// The fields go at the top, leaving room for the calendar below them.
-		ui.Column().Style(ui.Style{Grow: 1, Gap: 12}).Children(func() {
-			ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 24}).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(24)).Children(func() {
 				ui.Field("Birthday", func() { ui.DateInput(birthday) })
 				ui.Field("Meeting", func() {
 					ui.Row().Style(row).Children(func() {
@@ -47,16 +47,16 @@ func init() {
 	demo("color-picker", func() {
 		tint, background := ui.NewSignal(s.Hex("#E11D48")), ui.NewSignal(s.Hex("#FDF2F8"))
 		// The well goes at the top, leaving room for its picker below it.
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Grow: 1, Gap: 24, Align: s.Start}).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Grow(1), s.Gap(24), s.Align(s.Start)).Children(func() {
 			ui.ColorPicker(background).Label("Background")
-			ui.Column().Style(ui.Style{Gap: 12, Align: s.Start}).Children(func() {
+			ui.Column().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
 				ui.Field("Tint", func() { ui.ColorWell(tint) })
-				ui.Column().Style(func() ui.Style {
-					return ui.Style{Width: 180, Padding: s.Pad(16), Gap: 4, Radius: 10, Background: background.Get(),
-						BorderWidth: 1, BorderColor: s.Palette.Border}
-				}).Children(func() {
-					ui.Text("Hello").Style(func() ui.Style { return ui.Style{FontSize: 20, FontWeight: s.Bold, TextColor: tint.Get()} })
-					ui.Text("Tint on background").Style(func() ui.Style { return ui.Style{FontSize: 12, TextColor: tint.Get()} })
+				ui.Column().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(180), s.Padding(16), s.Gap(4), s.Radius(10), s.Background(background.Get()),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+				})).Children(func() {
+					ui.Text("Hello").Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(tint.Get())) }))
+					ui.Text("Tint on background").Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(12), s.TextColor(tint.Get())) }))
 				})
 				status(func() string { return datesHex(tint.Get()) + " on " + datesHex(background.Get()) })
 			})

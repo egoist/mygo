@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/scene"
+
+	"github.com/egoist/mygo/style"
 )
 
 // noWrapURLs is a list of URLs, one a line, the first far wider than a
@@ -18,7 +20,7 @@ func noWrapArea(t *testing.T, s string, noWrap bool) (*Tester, *Signal[string], 
 	t.Helper()
 	v := NewSignal(s)
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Width: 300, Height: 120, NoWrap: noWrap})
+		TextArea(v).Label("area").Style(style.Width(300), style.Height(120), style.NoWrap(noWrap))
 	}, 400, 300)
 	return tt, v, editOf(t, tt, "area")
 }
@@ -218,7 +220,7 @@ func TestTextAreaNoWrapDrag(t *testing.T) {
 func TestTextAreaNoWrapRTL(t *testing.T) {
 	v := NewSignal(strings.Repeat("שלום עולם ", 40) + "\nקצר")
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Width: 300, Height: 120, NoWrap: true})
+		TextArea(v).Label("area").Style(style.Width(300), style.Height(120), style.NoWrap(true))
 	}, 400, 300)
 	tt.SetDirection(RightToLeft)
 	tt.Frame()
@@ -250,8 +252,8 @@ func TestTextAreaNoWrapRTL(t *testing.T) {
 func TestTextAreaNoWrapBuffer(t *testing.T) {
 	buf := NewTextBuffer(noWrapURLs)
 	tt := NewTester(func() {
-		Text("label").Style(Style{NoWrap: true})
-		TextAreaBuffer(buf).Label("area").Style(Style{Width: 300, Height: 120, NoWrap: true})
+		Text("label").Style(style.NoWrap(true))
+		TextAreaBuffer(buf).Label("area").Style(style.Width(300), style.Height(120), style.NoWrap(true))
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	if lo, hi := ed.extentX(ed.viewW); !ed.noWrap || hi-lo <= ed.viewW || lineRows(ed, 0) != 1 {

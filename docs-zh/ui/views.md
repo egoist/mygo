@@ -3,7 +3,7 @@
 视图是一个创建元素的 Go 函数。它在窗口打开时**只运行一次**，创建的元素与窗口同在。之后的变化都绑定到信号上：信号变化时，读取它的属性重新运行并设置各自的元素，MyGo 只布局和绘制它们改变的部分。
 
 ```go
-var list = ui.Style{Width: s.Fill, Padding: s.Pad(16), Gap: 8}
+var list = s.Of(s.Width(s.Fill), s.Padding(16), s.Gap(8))
 
 // todos is a component: a plain function making elements.
 func todos() {
@@ -41,7 +41,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "To-dos", Content: ui.View(todos)})
 `ui.Box`、`ui.Column`、`ui.Row`、`ui.Text` 和每个控件都会创建一个元素，并把它放进当前的父元素：正在运行其 `Children` 函数的元素，或视图开始时窗口的根元素。`Children` 立即运行它的函数，且只运行一次：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	ui.Text("Name")
 	ui.TextInput(name)
 })
@@ -51,8 +51,8 @@ ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 
 ```go
 func field(label string, value *ui.Signal[string]) {
-	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.TextInput(value).Label(label)
 	})
 }
@@ -155,12 +155,12 @@ ui.Button("Send").Disabled(func() bool { return draft.Get() == "" })
 样式也以同样的方式绑定：`Style` 接受一个 `ui.Style` 或给出它的函数，逐个字段比较，因此颜色变化只会重绘：
 
 ```go
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if online.Get() {
-		return dot.With(ui.Style{Background: s.Palette.Success})
+		return s.Of(dot, s.Background(s.Palette.Success))
 	}
 	return dot
-})
+}))
 ```
 
 ## 读取一次，还是跟随
@@ -234,7 +234,7 @@ ui.Dynamic(func() {
 	case "loading":
 		ui.Text("Loading…")
 	case "error":
-		ui.Text("Could not load").Style(ui.Style{TextColor: s.Palette.Danger})
+		ui.Text("Could not load").Style(s.TextColor(s.Palette.Danger))
 	default:
 		ui.Text("Ready")
 	}
@@ -301,12 +301,12 @@ ui.Effect(func() {
 selected := ui.NewSignal(0)
 isSelected := ui.NewSelector(selected)
 ui.For(rows, func(r Row) int { return r.ID }, func(r Row) {
-	ui.Text(r.Name).Style(func() ui.Style {
+	ui.Text(r.Name).Style(s.Dynamic(func() s.Attr {
 		if isSelected.Is(r.ID) {
 			return selectedRow
 		}
 		return plainRow
-	}).OnClick(func() { selected.Set(r.ID) })
+	})).OnClick(func() { selected.Set(r.ID) })
 })
 ```
 

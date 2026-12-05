@@ -19,8 +19,8 @@ func TestEnterOnAButtonInARow(t *testing.T) {
 				cols := []TableColumn{{Title: "Name"}, {Title: "Action"}}
 				sel := NewSignal(-1)
 				tt := NewTester(func() {
-					Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-						h := Style{Height: style.Px(200), Grow: 0}
+					Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						h := style.Height(200)
 						switch kind {
 						case "list":
 							l := List(ints(2), self, func(i int, r ListRow) {
@@ -73,10 +73,10 @@ func TestSortableHeaderByKeyboardLeaves(t *testing.T) {
 	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind"}, {Title: "Price", Sortable: true}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Button("Before")
 			tb = Table(ints(3), self, cols, func(row, col int) { Textf("%d %d", row, col) }).
-				Sort(sort).Select(sel).OnActivate(func(int) { activated++ }).Style(Style{Height: 200, Grow: 0}).Label("Items")
+				Sort(sort).Select(sel).OnActivate(func(int) { activated++ }).Style(style.Height(200)).Label("Items")
 			Button("After")
 		})
 	}, 600, 400)

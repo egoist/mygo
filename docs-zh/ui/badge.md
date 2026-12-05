@@ -16,10 +16,10 @@ ui.SidebarItem("inbox", inboxIcon, "Inbox").Children(func() {
 它返回自己的元素：用 `Style` 为它着色，例如为需要注意的内容使用强调色徽标：
 
 ```go
-ui.Badge("New").Style(ui.Style{
-	Background: s.Palette.Accent,
-	TextColor:  s.Palette.AccentText,
-})
+ui.Badge("New").Style(
+	s.Background(s.Palette.Accent),
+	s.TextColor(s.Palette.AccentText),
+)
 ```
 
 ## 辅助功能

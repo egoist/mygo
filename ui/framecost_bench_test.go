@@ -26,12 +26,12 @@ func newLiveRows(n int) *liveRows {
 }
 
 func (v *liveRows) view() {
-	Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		TextInput(v.query).Placeholder("Search")
 		ScrollView().Children(func() {
 			for _, l := range v.labels {
-				Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
-					Text(l).Style(Style{Grow: 1})
+				Row().Style(style.Gap(8), style.Padding(4, 8)).Children(func() {
+					Text(l).Style(style.Grow(1))
 					Button("Open")
 				})
 			}
@@ -121,13 +121,13 @@ func newStoreRows(n int) *storeRows {
 
 func (v *storeRows) view() {
 	rows := v.st.Field(func(m *rowsModel) *[]rowItem { return &m.Rows })
-	Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		TextInput(v.query).Placeholder("Search")
 		ScrollView().Children(func() {
 			Each(rows, func(r rowItem) int { return r.ID }, func(r *Store[rowItem]) {
 				v.rows[r.Peek().ID] = r
-				Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
-					Text(r.Select(func(r *rowItem) string { return r.Label })).Style(Style{Grow: 1})
+				Row().Style(style.Gap(8), style.Padding(4, 8)).Children(func() {
+					Text(r.Select(func(r *rowItem) string { return r.Label })).Style(style.Grow(1))
 					Button("Open")
 				})
 			})
@@ -142,12 +142,12 @@ func (v *liveRows) forView() {
 	for i := range ids {
 		ids[i] = i
 	}
-	Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		TextInput(v.query).Placeholder("Search")
 		ScrollView().Children(func() {
 			For(ids, func(i int) int { return i }, func(i int) {
-				Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8)}).Children(func() {
-					Text(v.labels[i]).Style(Style{Grow: 1})
+				Row().Style(style.Gap(8), style.Padding(4, 8)).Children(func() {
+					Text(v.labels[i]).Style(style.Grow(1))
 					Button("Open")
 				})
 			})
@@ -277,29 +277,29 @@ var labels2 = [2]string{"Changed 0", "Changed 1"}
 // hovered: by a group style (group), or by a signal OnHover sets and a
 // style function of the actions reads, the way without groups.
 func groupRows(n int, group bool) func() {
-	act := Style{Width: style.Px(20), Height: style.Px(20), Opacity: style.Frac(0), GroupHover: &Style{Opacity: style.Frac(1)}}
-	plain := Style{Width: style.Px(20), Height: style.Px(20), Opacity: style.Frac(0)}
-	shown := plain.With(Style{Opacity: style.Frac(1)})
+	act := style.Of(style.Width(20), style.Height(20), style.Opacity(0), style.GroupHover(style.Opacity(1)))
+	plain := style.Of(style.Width(20), style.Height(20), style.Opacity(0))
+	shown := style.Of(plain, style.Opacity(1))
 	return func() {
 		ScrollView().Children(func() {
 			for i := range n {
-				row := Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8), Height: style.Px(36)})
+				row := Row().Style(style.Gap(8), style.Padding(4, 8), style.Height(36))
 				if group {
 					row.Group().Children(func() {
-						Text(fmt.Sprint("Row ", i)).Style(Style{Grow: 1})
+						Text(fmt.Sprint("Row ", i)).Style(style.Grow(1))
 						Box().Style(act)
 					})
 					continue
 				}
 				hovered := NewSignal(false)
 				row.OnHover(hovered.Set).Children(func() {
-					Text(fmt.Sprint("Row ", i)).Style(Style{Grow: 1})
-					Box().Style(func() Style {
+					Text(fmt.Sprint("Row ", i)).Style(style.Grow(1))
+					Box().Style(style.Dynamic(func() cstyle {
 						if hovered.Get() {
 							return shown
 						}
 						return plain
-					})
+					}))
 				})
 			}
 		})

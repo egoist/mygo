@@ -9,7 +9,7 @@ import (
 
 // poseMatrix returns the pose p of an element whose box is r, moved by
 // (dx, dy) more, as a map of window DIPs, and whether it moves anything.
-func poseMatrix(p *style.Pose, r Rect, dx, dy float32) (scene.Affine, bool) {
+func poseMatrix(p *style.Transform, r Rect, dx, dy float32) (scene.Affine, bool) {
 	tx := p.X + p.XPercent/100*r.W + dx
 	ty := p.Y + p.YPercent/100*r.H + dy
 	s := p.Scale
@@ -59,7 +59,7 @@ func poseMatrix(p *style.Pose, r Rect, dx, dy float32) (scene.Affine, bool) {
 // behind the viewer shows nothing (a singular map). Of the 4×4 transform,
 // as the plane has z = 0 and its z is not shown, only the rows and columns
 // of x, y and w count.
-func pose3D(p *style.Pose, m scene.Affine) scene.Affine {
+func pose3D(p *style.Transform, m scene.Affine) scene.Affine {
 	sy, cy := sincosDeg(p.RotateY)
 	sx, cx := sincosDeg(p.RotateX)
 	var k float64

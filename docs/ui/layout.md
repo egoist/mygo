@@ -5,10 +5,10 @@ Elements lay out their children with flexbox in device-independent pixels
 package `style` (imported as `s`):
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8, Padding: s.Pad(12)}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 	ui.Icon(folder)
-	ui.Text("Documents").Style(ui.Style{Grow: 1})
-	ui.Text("12 items").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text("Documents").Style(s.Grow(1))
+	ui.Text("12 items").Style(s.TextColor(s.Palette.TextMuted))
 })
 ```
 
@@ -46,11 +46,11 @@ Size fields (`Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`,
 - `s.Auto` sizes to the element's content (the default).
 
 ```go
-var card = ui.Style{
-	Width:    s.Fill,
-	MaxWidth: 540,
-	MinWidth: s.Px(0), // allows shrinking inside a flex row
-}
+var card = s.Of(
+	s.Width(s.Fill),
+	s.MaxWidth(540),
+	s.MinWidth(0),
+)
 ```
 
 - `Grow` (`float32`) gives the element a share of remaining space along
@@ -72,7 +72,7 @@ Borders and padding are included within an element's `Width` and `Height`
 height times it when only the height is known, as CSS's `aspect-ratio`:
 
 ```go
-ui.Image(poster).Style(ui.Style{Width: s.Fill, AspectRatio: 16.0 / 9})
+ui.Image(poster).Style(s.Width(s.Fill), s.AspectRatio(16.0/9))
 ```
 
 ## Spacing
@@ -94,9 +94,9 @@ ui.Image(poster).Style(ui.Style{Width: s.Fill, AspectRatio: 16.0 / 9})
   those after it to the end of a row.
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	ui.Text("Inbox")
-	ui.Button("Compose").Style(ui.Style{Margin: s.Pad(0, 0, 0, s.AutoMargin)})
+	ui.Button("Compose").Style(s.Margin(0, 0, 0, s.AutoMargin))
 })
 ```
 
@@ -106,7 +106,7 @@ as wide), as CSS's `column-rule`; a row that wraps draws them between the
 children of each line, and a [List](list.md) below each row but the last:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
+ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 ```
 
 ## Wrapping
@@ -121,7 +121,7 @@ left) or the spaces. A [token field](token-field.md)'s chips wrap so.
 the start in a column.
 
 ```go
-var tags = ui.Style{Direction: s.Horizontal, Wrap: true, GapX: 6, GapY: 4}
+var tags = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.GapX(6), s.GapY(4))
 
 ui.Row().Style(tags).Children(func() {
 	ui.For(app.tags, func(t string) string { return t }, func(t string) {
@@ -147,13 +147,13 @@ One alignment type, `s.Align`, serves `Align`, `Justify` and `AlignSelf`:
   lines up its first child's baseline, or its bottom.
 
 ```go
-ui.Column().Style(ui.Style{
-	Width:   s.Fill,
-	Height:  s.Fill,
-	Align:   s.Center,
-	Justify: s.Center,
-	Gap:     12,
-}).Children(func() {
+ui.Column().Style(
+	s.Width(s.Fill),
+	s.Height(s.Fill),
+	s.Align(s.Center),
+	s.Justify(s.Center),
+	s.Gap(12),
+).Children(func() {
 	ui.Text("Welcome")
 	ui.PrimaryButton("Continue").OnClick(next)
 })
@@ -166,9 +166,9 @@ places it by `Top`, `Right`, `Bottom` and `Left` (`s.Length`, measured
 from the parent's edges):
 
 ```go
-ui.Box().Style(ui.Style{Width: 44, Height: 44, Align: s.Center, Justify: s.Center}).Children(func() {
-	ui.Icon(bell).Style(ui.Style{FontSize: 24})
-	ui.Badge("3").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Right: s.Px(0)})
+ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	ui.Icon(bell).Style(s.FontSize(24))
+	ui.Badge("3").Style(s.Position(s.Absolute), s.Top(0), s.Right(0))
 })
 ```
 
@@ -189,7 +189,7 @@ a point of its parent's padding box, which `Top`, `Right`, `Bottom` and
 
 ```go
 // A badge centered on the top right corner of its parent.
-ui.Badge("3").Style(ui.Style{Attach: s.Attach(s.AnchorTopRight, s.AnchorCenter)})
+ui.Badge("3").Style(s.Attach(s.AnchorTopRight, s.AnchorCenter))
 ```
 
 `Position: s.Sticky` leaves the element in the flow and holds it inside
@@ -203,7 +203,7 @@ pushes it away. A sticky element paints above the content that scrolls.
 ui.ScrollView().Children(func() {
 	for _, day := range days {
 		ui.Column().Children(func() {
-			ui.Text(day.Title).Style(ui.Style{Position: s.Sticky, Top: s.Px(0), Background: s.Palette.Background})
+			ui.Text(day.Title).Style(s.Position(s.Sticky), s.Top(0), s.Background(s.Palette.Background))
 			for _, ev := range day.Events {
 				eventRow(ev)
 			}
@@ -222,7 +222,7 @@ tree.
 ```go
 // Stacked avatars, the first on top.
 for i, u := range users {
-	ui.Image(u.Avatar).Style(ui.Style{ZIndex: int16(len(users) - i), Margin: s.Pad(0, 0, 0, -8)})
+	ui.Image(u.Avatar).Style(s.ZIndex(int16(len(users)-i)), s.Margin(0, 0, 0, -8))
 }
 ```
 
@@ -260,7 +260,7 @@ position changes, see [Motion](motion.md).
 with tracks of DIPs, shares of the room and content: see [Grid](grid.md).
 
 ```go
-var cards = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
+var cards = s.Of(s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(12))
 ```
 
 ## Right to left

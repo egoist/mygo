@@ -38,9 +38,9 @@ func TestTesterClickPrefersWhatTakesClicks(t *testing.T) {
 func TestTesterClickCovered(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
-			Button("Under").Style(Style{Position: style.Absolute, Left: 10, Top: 10}).OnClick(func() { clicks++ })
-			Box().Style(Style{Position: style.Absolute, Left: 0, Top: 0, Width: 200, Height: 200}).OnClick(func() {})
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			Button("Under").Style(style.Position(style.Absolute), style.Left(10), style.Top(10)).OnClick(func() { clicks++ })
+			Box().Style(style.Position(style.Absolute), style.Width(200), style.Height(200)).OnClick(func() {})
 		})
 	}, 300, 300)
 	if err := tt.Click("Under"); err == nil || clicks != 0 {
@@ -56,11 +56,11 @@ func TestTesterFindPosed(t *testing.T) {
 	in := NewSignal(false)
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Label("posed").Style(Style{Width: 40, Height: 40, Pose: style.Pose{X: 100, Y: 50}})
-		Box().Label("card").Style(Style{Width: 40, Height: 40}).Draggable(offset, DraggableOptions{}).OnClick(func() { clicks++ })
+		Box().Label("posed").Style(style.Width(40), style.Height(40), style.Translate(100, 50))
+		Box().Label("card").Style(style.Width(40), style.Height(40)).Draggable(offset, DraggableOptions{}).OnClick(func() { clicks++ })
 		Show(in.Get, func() {
-			Box().Label("entering").Style(Style{Width: 40, Height: 40, Enter: &Style{Pose: style.Pose{X: 200}},
-				Transition: &Transition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}})
+			Box().Label("entering").Style(style.Width(40), style.Height(40), style.Enter(style.X(200)),
+				Animate(&Transition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 		})
 	}, 400, 400)
 	if r := box(t, tt, "posed"); r.X != 100 || r.Y != 50 {

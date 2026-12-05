@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/internal/imagesrc"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/texture"
+
+	"github.com/egoist/mygo/style"
 )
 
 // fakeTexture is a native module's texture, whose frames are solid
@@ -68,7 +70,7 @@ func TestImageShowsTexture(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Text("caption")
-			img = Image(func() ImageSource { return tex }).Fit(FillBox).Style(Style{Width: 20, Height: 20})
+			img = Image(func() ImageSource { return tex }).Fit(FillBox).Style(style.Width(20), style.Height(20))
 		})
 	}, 40, 60)
 	b := img.Bounds()
@@ -119,7 +121,7 @@ func TestImageOfNativeTexture(t *testing.T) {
 	tex := texture.New()
 	var el Element
 	tt := NewTester(func() {
-		el = Image(tex).Style(Style{Width: 12, Height: 10})
+		el = Image(tex).Style(style.Width(12), style.Height(10))
 	}, 40, 40)
 	if b := el.LayoutBounds(); b.W != 12 || b.H != 10 {
 		t.Errorf("laid out %v×%v", b.W, b.H)

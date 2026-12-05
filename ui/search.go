@@ -22,7 +22,7 @@ func SearchField(query *Signal[string]) *TextInputElement {
 	input := TextInput(query)
 	ed := input.ed
 	ed.search = true
-	input.baseStyle(inputStyle.With(Style{Padding: style.Pad(6, 26, 6, 28)}))
+	input.baseStyle(inputStyle, style.Padding(6, 26, 6, 28))
 	input.Placeholder(l10n.Search())
 	clear := func() {
 		ed.replaceAll("")
@@ -35,14 +35,14 @@ func SearchField(query *Signal[string]) *TextInputElement {
 		return true
 	}
 	input.Children(func() {
-		mark := Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Justify: style.Center}
+		mark := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Justify(style.Center))
 		magnifier(c)
 		Show(func() bool { return query.Get() != "" }, func() {
-			c.add(kindBox).baseStyle(mark.With(Style{Right: style.Px(6)})).Children(func() {
-				x := c.add(kindBox).baseStyle(Style{
-					Width: 16, Height: 16, Radius: 8, Background: style.Palette.TextMuted.Alpha(0.5), Cursor: style.CursorDefault,
-					Hover: &Style{Background: style.Palette.TextMuted.Alpha(0.7)},
-				}).Role(RoleButton).Label(l10n.Clear()).OnClick(clear)
+			c.add(kindBox).baseStyle(mark, style.Right(6)).Children(func() {
+				x := c.add(kindBox).baseStyle(
+					style.Width(16), style.Height(16), style.Radius(8), style.Background(style.Palette.TextMuted.Alpha(0.5)), style.Cursor(style.CursorDefault),
+					style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.7))),
+				).Role(RoleButton).Label(l10n.Clear()).OnClick(clear)
 				x.Draw(func(p *Painter, r Rect) { paintCross(p, r, 1.5, style.Palette.Background) })
 			})
 		})
@@ -53,9 +53,9 @@ func SearchField(query *Signal[string]) *TextInputElement {
 // magnifier draws the magnifying glass at the start of a search field,
 // which pads its start for it (Pad(6, 26, 6, 28)).
 func magnifier(c *Context) {
-	mark := Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Justify: style.Center}
-	c.add(kindBox).baseStyle(mark.With(Style{Left: style.Px(8), TextColor: style.Palette.TextMuted})).Children(func() {
-		glass := c.add(kindBox).baseStyle(Style{Width: 14, Height: 14})
+	mark := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Justify(style.Center))
+	c.add(kindBox).baseStyle(mark, style.Left(8), style.TextColor(style.Palette.TextMuted)).Children(func() {
+		glass := c.add(kindBox).baseStyle(style.Width(14), style.Height(14))
 		id := glass.id
 		glass.Draw(func(p *Painter, r Rect) {
 			var path Path
@@ -210,25 +210,24 @@ func (t *TokenFieldElement) Query(q *Signal[string]) *TokenFieldElement {
 }
 
 // tokenLooks are the looks of token fields.
-type tokenLooks struct{ field, chip, remove, input Style }
+type tokenLooks struct{ field, chip, remove, input cstyle }
 
 var tokenLooksMade *tokenLooks
 
 func tokenLooksOf() *tokenLooks {
 	return looks(&tokenLooksMade, func() *tokenLooks {
 		return &tokenLooks{
-			field: inputStyle.With(Style{
-				Direction: style.Horizontal, Align: style.Center, Gap: 4, Wrap: true, Padding: style.Pad(3, 4), Cursor: style.CursorText,
-			}),
-			chip: Style{
-				Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(1, 4, 1, 8), NoShrink: true,
-				Radius: 4, Background: style.Palette.SurfacePressed, NoWrap: true,
-			},
-			remove: Style{
-				Width: 14, Height: 14, Radius: 4, TextColor: style.Palette.TextMuted, Cursor: style.CursorDefault,
-				Hover: &Style{Background: style.Palette.SurfaceHover},
-			},
-			input: Style{Grow: 1, MinWidth: 80, MinHeight: 20, Padding: style.Pad(1, 2), Overflow: style.Clip, Cursor: style.CursorText},
+			field: style.Of(inputStyle,
+				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Wrap(true), style.Padding(3, 4), style.Cursor(style.CursorText)),
+			chip: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(1, 4, 1, 8), style.NoShrink(true),
+				style.Radius(4), style.Background(style.Palette.SurfacePressed), style.NoWrap(true),
+			),
+			remove: style.Of(
+				style.Width(14), style.Height(14), style.Radius(4), style.TextColor(style.Palette.TextMuted), style.Cursor(style.CursorDefault),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
+			),
+			input: style.Of(style.Grow(1), style.MinWidth(80), style.MinHeight(20), style.Padding(1, 2), style.Overflow(style.Clip), style.Cursor(style.CursorText)),
 		}
 	})
 }

@@ -5,19 +5,19 @@
 `Style.Transition` 为元素解析后样式的变化播放动画，无论变化来自响应式的 `Style` 绑定、交互状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`）、主题变化，还是布局移动。视图只声明各个元素应该在哪里；引擎在元素上保留动画轨道，并在绘制帧中推进它们，不会重新运行绑定或组件。
 
 ```go
-var rowStyle = ui.Style{
-	Padding:    s.Pad(8),
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Background: s.Palette.SurfaceHover},
-	Transition: &ui.Transition{Animation: ui.Snappy, Position: true, Colors: true, Opacity: true, Pose: true},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: -8}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: 24}},
-}
+var rowStyle = s.Of(
+	s.Padding(8),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy, Position: true, Colors: true, Opacity: true, Pose: true}),
+	s.Enter(s.Opacity(0), s.Y(-8)),
+	s.Exit(s.Opacity(0), s.X(24)),
+)
 
-ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+ui.Column().Style(s.Gap(6)).Children(func() {
 	ui.For(items, func(it Item) int { return it.ID }, func(it Item) {
 		ui.Row().Style(rowStyle).Children(func() {
-			ui.Text(it.Title).Style(ui.Style{Grow: 1})
+			ui.Text(it.Title).Style(s.Grow(1))
 			ui.Button("Remove").OnClick(func() { remove(it.ID) })
 		})
 	})
@@ -79,15 +79,15 @@ var (
 	sidebarTr   = &ui.Transition{Animation: ui.Snappy, Size: true}
 )
 
-ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.Column().Style(func() ui.Style {
+ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
 		w := float32(56)
 		if sidebarOpen.Get() {
 			w = 240
 		}
-		return ui.Style{Width: s.Px(w), Overflow: s.Clip, Transition: sidebarTr}
-	}).Children(sidebar)
-	ui.Column().Style(ui.Style{Grow: 1}).Children(mainPane)
+		return s.Of(s.Width(w), s.Overflow(s.Clip), ui.Animate(sidebarTr))
+	})).Children(sidebar)
+	ui.Column().Style(s.Grow(1)).Children(mainPane)
 })
 ```
 
@@ -96,14 +96,14 @@ ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 元素首次出现时，`Style.Enter` 合并到元素的样式之上作为起始状态；元素离开时（`ui.Show`、`ui.For`、`ui.Dynamic`，或关闭 `Dialog`、`Popover` 这类浮层），`Style.Exit` 合并进来作为目标状态：
 
 ```go
-var popupStyle = ui.Style{
-	Background: s.Palette.Surface,
-	Radius:     12,
-	Padding:    s.Pad(16),
-	Transition: &ui.Transition{Animation: ui.Snappy},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.95, Y: 6}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Scale: 0.95, Y: 6}},
-}
+var popupStyle = s.Of(
+	s.Background(s.Palette.Surface),
+	s.Radius(12),
+	s.Padding(16),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Y(6), s.Scale(0.95)),
+	s.Exit(s.Opacity(0), s.Y(6), s.Scale(0.95)),
+)
 ```
 
 只有当父元素在上一帧已经布局过时，元素才从 `Enter` 播放动画，因此一次性打开的页面或对话框不会让其中的每个后代都播放动画。元素离开时，在播放到 `Exit` 的动画期间仍会渲染，但不占用布局空间，不接收指针或键盘输入，并对辅助技术隐藏；`Dialog` 的背景遮罩会随其面板自动淡出。
@@ -118,21 +118,21 @@ var popupStyle = ui.Style{
 - `Style.Blur` 按指定的 DIP 数模糊元素及其内部内容，用于穿过模糊的 `Enter` 或 `Exit`。元素先渲染到一个图层，再连同其 `Pose` 和 `Opacity` 模糊绘制，因此它在姿态所放的位置一边淡入一边变清晰：
 
   ```go
-  var toastStyle = ui.Style{
-  	Background: s.Palette.Surface,
-  	Padding:    s.Pad(12),
-  	Transition: &ui.Transition{Animation: ui.Smooth},
-  	Enter:      &ui.Style{Opacity: s.Frac(0), Blur: 8},
-  	Exit:       &ui.Style{Opacity: s.Frac(0), Blur: 8, Pose: s.Pose{YPercent: 20}},
-  }
+  var toastStyle = s.Of(
+  	s.Background(s.Palette.Surface),
+  	s.Padding(12),
+  	ui.Animate(&ui.Transition{Animation: ui.Smooth}),
+  	s.Enter(s.Opacity(0), s.Blur(8)),
+  	s.Exit(s.Opacity(0), s.Blur(8), s.TranslatePercent(0, 20)),
+  )
   ```
 - `ExitDuration`、`ExitEase` 和 `ExitDelay` 为离场单独设定时间，与入场分开（`ExitDelay` 为负时不等待动画的 `Delay`）。
 - `AfterExits` 让兄弟元素离开期间出现的元素先等待：它在看不见的情况下占好位置，等兄弟元素离开后再入场，因此父元素每次只显示一个。
 - `Element.ChildExit(v)` 让离开元素的子元素前往 `v`，而不是它们自己的 `Exit`，用于只有在离开时才知道去向的情况：
 
 ```go
-ui.Box().ChildExit(func() ui.Style {
-	return ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -40 * dir.Get()}}
+ui.Box().ChildExit(func() s.Attr {
+	return s.Of(s.Opacity(0), s.X(-40*dir.Get()))
 }).Children(step)
 ```
 
@@ -148,7 +148,7 @@ ui.Box().ChildExit(func() ui.Style {
 
 ```go
 ui.Textf("%d", count).
-	Style(ui.Style{FontSize: 32, FontWeight: s.Bold}).
+	Style(s.FontSize(32), s.FontWeight(s.Bold)).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 

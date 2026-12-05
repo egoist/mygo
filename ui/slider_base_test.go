@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // A vertical SliderBase goes up from lo at the bottom: a press sets the
@@ -14,7 +16,7 @@ func TestSliderBaseVerticalSteps(t *testing.T) {
 	v := NewSignal(0.0)
 	tt := NewTester(func() {
 		SliderBase(v, -12, 12, SliderOptions{Orientation: Vertical, Step: 0.5, LargeStep: 3}).
-			Label("Gain").Style(Style{Width: 20, Height: 240})
+			Label("Gain").Style(s.Width(20), s.Height(240))
 	}, 100, 300)
 	r, _ := tt.Find("Gain")
 	// A quarter of the way up: -6.
@@ -69,7 +71,7 @@ func TestSliderBaseBoundRange(t *testing.T) {
 	v := NewSignal(5.0)
 	hi := NewSignal(10.0)
 	tt := NewTester(func() {
-		SliderBase(v, 0, hi).Label("Seek").Style(Style{Width: 200, Height: 20})
+		SliderBase(v, 0, hi).Label("Seek").Style(s.Width(200), s.Height(20))
 	}, 300, 100)
 	tt.Focus("Seek")
 	tt.Key(0, KeyEnd)
@@ -101,8 +103,8 @@ func TestSliderSecondaryDragMovesNothing(t *testing.T) {
 	var buttons []int
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Slider(a, 0, 100).Label("A").Style(Style{Width: 200})
-			SliderBase(b, 0, 100).Label("B").Style(Style{Width: 200, Height: 20}).
+			Slider(a, 0, 100).Label("A").Style(s.Width(200))
+			SliderBase(b, 0, 100).Label("B").Style(s.Width(200), s.Height(20)).
 				OnPointer(func(ev PointerEvent) {
 					if ev.Kind == PointerMove {
 						buttons = append(buttons, ev.Button)
@@ -132,7 +134,7 @@ func TestHandlersAddToABasesOwn(t *testing.T) {
 	v := NewSignal(0.0)
 	var presses, spaces int
 	tt := NewTester(func() {
-		SliderBase(v, 0, 100).Label("Seek").Style(Style{Width: 200, Height: 20}).
+		SliderBase(v, 0, 100).Label("Seek").Style(s.Width(200), s.Height(20)).
 			OnPointer(func(ev PointerEvent) {
 				if ev.Kind == PointerPress {
 					presses++

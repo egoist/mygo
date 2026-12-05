@@ -24,9 +24,9 @@ var textinputTags = []string{"design", "docs", "go", "native", "performance", "r
 var textinputFonts = []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Trebuchet MS", "Verdana"}
 
 var (
-	field320   = ui.Style{Width: 320}
-	fruitChips = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 6, Justify: s.Center, Width: 320}
-	notesArea  = ui.Style{Width: 320, MaxHeight: 96}
+	field320   = s.Width(320)
+	fruitChips = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6), s.Justify(s.Center), s.Width(320))
+	notesArea  = s.Of(s.Width(320), s.MaxHeight(96))
 )
 
 func init() {
@@ -48,7 +48,7 @@ func init() {
 	// methods through TextInputClient.
 	demo("text-input-client", func() {
 		doc := ui.NewTextBuffer("func main() {\n\tfmt.Println(\"Hello, world\")\n}\n")
-		ui.TextAreaBuffer(doc).Label("Document").Style(ui.Style{Font: "monospace", Width: 400, Height: 120})
+		ui.TextAreaBuffer(doc).Label("Document").Style(s.Font("monospace"), s.Width(400), s.Height(120))
 		status(func() string {
 			v := doc.Edits()
 			return fmt.Sprintf("%d lines, %d characters, version %d", doc.LineCount(), doc.Len(), v)
@@ -58,8 +58,8 @@ func init() {
 	demo("number-input", func() {
 		copies, opacity := ui.NewSignal(2.0), ui.NewSignal(0.5)
 		ui.Form(func() {
-			ui.Field("Copies", func() { ui.NumberInput(copies, 1, 99, 1).Label("Copies").Style(ui.Style{Width: 140}) })
-			ui.Field("Opacity", func() { ui.NumberInput(opacity, 0, 1, 0.05).Label("Opacity").Style(ui.Style{Width: 140}) })
+			ui.Field("Copies", func() { ui.NumberInput(copies, 1, 99, 1).Label("Copies").Style(s.Width(140)) })
+			ui.Field("Opacity", func() { ui.NumberInput(opacity, 0, 1, 0.05).Label("Opacity").Style(s.Width(140)) })
 		})
 		status(func() string {
 			return fmt.Sprintf("%d copies at %d%% opacity", int(copies.Get()), int(math.Round(opacity.Get()*100)))
@@ -69,8 +69,8 @@ func init() {
 	demo("decimal-input", func() {
 		price, discount := ui.NewSignal("1234.50"), ui.NewSignal("0.00")
 		ui.Form(func() {
-			ui.Field("Price", func() { ui.DecimalInput(price, "0", "", "0.01").Label("Price").Style(ui.Style{Width: 180}) })
-			ui.Field("Discount", func() { ui.DecimalInput(discount, "0", "100", "0.25").Label("Discount").Style(ui.Style{Width: 180}) })
+			ui.Field("Price", func() { ui.DecimalInput(price, "0", "", "0.01").Label("Price").Style(s.Width(180)) })
+			ui.Field("Discount", func() { ui.DecimalInput(discount, "0", "100", "0.25").Label("Discount").Style(s.Width(180)) })
 		})
 		status(func() string { return "Price " + price.Get() + ", " + discount.Get() + "% off" })
 	})
@@ -97,14 +97,14 @@ func init() {
 
 	demo("combobox", func() {
 		font := ui.NewSignal("Georgia")
-		ui.Combobox(font, textinputFonts).Label("Font").Style(ui.Style{Width: 240})
-		ui.Text("The quick brown fox").Style(func() ui.Style { return ui.Style{Font: font.Get(), FontSize: 20} })
+		ui.Combobox(font, textinputFonts).Label("Font").Style(s.Width(240))
+		ui.Text("The quick brown fox").Style(s.Dynamic(func() s.Attr { return s.Of(s.Font(font.Get()), s.FontSize(20)) }))
 		ui.Spacer() // room below for the options
 	})
 
 	demo("autocomplete", func() {
 		city := ui.NewSignal("")
-		ui.Autocomplete(city, textinputCities).Placeholder("City").Label("City").Style(ui.Style{Width: 240})
+		ui.Autocomplete(city, textinputCities).Placeholder("City").Label("City").Style(s.Width(240))
 		status(func() string {
 			if c := strings.TrimSpace(city.Get()); c != "" {
 				return "Shipping to " + c
@@ -116,7 +116,7 @@ func init() {
 
 	demo("token-field", func() {
 		tags := ui.NewSignalFunc([]string{"go", "native"}, slices.Equal[[]string])
-		ui.TokenField(tags, textinputTags).Label("Tags").Style(ui.Style{Width: 360})
+		ui.TokenField(tags, textinputTags).Label("Tags").Style(s.Width(360))
 		status(func() string {
 			if t := tags.Get(); len(t) > 0 {
 				return fmt.Sprintf("%d tags: %s", len(t), strings.Join(t, ", "))
@@ -170,9 +170,9 @@ func textinputFindBar() {
 			return at
 		}, nil)
 		ui.Shortcut(ui.Cmd, ui.KeyF, func() { finding.Set(true) })
-		ui.Column().Style(ui.Style{Width: 480, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}).Children(func() {
+		ui.Column().Style(s.Width(480), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
 			ui.FindBar(finding, query, func() int { return len(matches.Get()) }, match)
-			ui.Column().Style(ui.Style{Padding: s.Pad(12), Gap: 10}).Children(func() {
+			ui.Column().Style(s.Padding(12), s.Gap(10)).Children(func() {
 				// The text, its matches highlighted, the current one in the
 				// accent color.
 				ui.Spans(func() []ui.Span {
@@ -183,9 +183,9 @@ func textinputFindBar() {
 						sp := ui.Span{Text: textinputText[m : m+n]}
 						switch {
 						case finding.Get() && i == match.Get():
-							sp.Style = ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}
+							sp.Style = s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 						case finding.Get():
-							sp.Style = ui.Style{Background: s.Palette.Selection}
+							sp.Style = s.Background(s.Palette.Selection)
 						}
 						spans = append(spans, sp)
 						at = m + n
@@ -193,7 +193,7 @@ func textinputFindBar() {
 					return append(spans, ui.Span{Text: textinputText[at:]})
 				})
 				ui.Show(func() bool { return !finding.Get() }, func() {
-					ui.Button("Find…").Style(ui.Style{AlignSelf: s.Start}).OnClick(func() { finding.Set(true) })
+					ui.Button("Find…").Style(s.AlignSelf(s.Start)).OnClick(func() { finding.Set(true) })
 				})
 			})
 		})

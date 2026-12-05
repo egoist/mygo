@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 func transitionTester(r *Router) *Tester {
@@ -16,10 +18,10 @@ func transitionTester(r *Router) *Tester {
 			switch {
 			case rt.Match("/notes"):
 				Text("All notes")
-				Box().Label("thumb").Style(Style{Width: 40, Height: 40, Transition: match})
+				Box().Label("thumb").Style(style.Width(40), style.Height(40), Animate(match))
 			case rt.Match("/notes/{id}"):
 				Text("Note " + rt.Param("id"))
-				Box().Label("photo").Style(Style{Width: 200, Height: 200, Transition: match})
+				Box().Label("photo").Style(style.Width(200), style.Height(200), Animate(match))
 			case rt.Match("/settings"):
 				Text("Settings")
 			}

@@ -189,7 +189,7 @@ type tipState struct {
 	// looks make the tips of TooltipBase, by their anchors; style is the
 	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
-	style Style
+	style cstyle
 }
 
 // delay returns how long the pointer rests on id before its tip shows,
@@ -400,12 +400,12 @@ func (t *tipState) show(id nodeID, link int) {
 				return
 			}
 		}
-		tip.baseStyle(Style{
-			MaxWidth: 320, Padding: style.Pad(4, 8), Radius: 5,
-			Background: style.Palette.Inverse, TextColor: style.Palette.InverseText,
-			FontSize: e.themeOf(id).FontSize - 1,
-			Shadow:   style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)},
-		}.With(overlayMotion()).With(t.style)).Role(RoleTooltip)
+		tip.baseStyle(
+			style.MaxWidth(320), style.Padding(4, 8), style.Radius(5),
+			style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
+			style.FontSize(e.themeOf(id).FontSize-1),
+			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), overlayMotion(), t.style,
+		).Role(RoleTooltip)
 		Text(t.text)
 	})
 }
@@ -431,7 +431,7 @@ func (t *tipState) hide() {
 // their own function.
 //
 //	c.SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
-func (c *Context) SetTooltipStyle(st Style) {
+func (c *Context) SetTooltipStyle(st style.Attr) {
 	e := c.e
 	t, _ := e.tips.(*tipState)
 	if t == nil {

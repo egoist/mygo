@@ -22,7 +22,7 @@ func TestCellSelectRevealsColumnsFrozen(t *testing.T) {
 		}
 		var tb *TableElement[int, int]
 		tt := NewTester(func() {
-			Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				tb = Table(ints(5), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(rows).CellSelect(cells)
 			})
 		}, 500, 300)
@@ -73,7 +73,7 @@ func TestEditableTextInTable(t *testing.T) {
 	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			tb = Table(ints(3), self, cols, func(row, col int) {
 				if col == 0 {
 					EditableText(names[row])
@@ -137,7 +137,7 @@ func TestTableCellMenu(t *testing.T) {
 	cols := []TableColumn{{Title: "A", Width: 100, Fixed: true}, {Title: "B", Width: 100, Fixed: true}}
 	gotRow, gotCol := -1, -1
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(4), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
 				CellMenu(func(m *Menu, row, col int) {
 					gotRow, gotCol = row, col
@@ -168,7 +168,7 @@ func TestTableHeaderMenu(t *testing.T) {
 	layout := NewSignalFunc(TableLayout{Order: []string{"Size", "Name", "Kind"}}, TableLayout.Equal)
 	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}, {Title: "Size", Width: 80}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Show(menu, func() {
 				Table(ints(1), self, cols, func(row, col int) { Text("x") }).Columns(layout).
 					HeaderMenu(func(m *Menu, col int) {
@@ -209,7 +209,7 @@ func TestTableHeaderMenuPastTheColumns(t *testing.T) {
 	items := true
 	cols := []TableColumn{{Title: "Name", Width: 120}, {Title: "Kind", Width: 100}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(1), self, cols, func(row, col int) { Text("x") }).
 				HeaderMenu(func(m *Menu, col int) {
 					built = col
@@ -374,13 +374,13 @@ func TestTableFrozenCoversWhatScrolls(t *testing.T) {
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
 		cur().SetTheme(&theme)
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tb = Table(ints(3), self, cols, func(row, col int) {
 				if col == 0 {
 					Text("x")
 					return
 				}
-				Box().Style(Style{Width: style.Fill, Height: style.Px(20), Background: red})
+				Box().Style(style.Width(style.Fill), style.Height(20), style.Background(red))
 			}).Select(sel).RoundRows().Sort(NewSignal(SortOrder{}))
 		})
 	}, 300, 200)
@@ -414,7 +414,7 @@ func TestTableFrozenCoversWhatScrolls(t *testing.T) {
 func TestTableFocusInCellsCostsNothing(t *testing.T) {
 	cols := []TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(3), self, cols, func(row, col int) {
 				Box().Label("cell r" + strconv.Itoa(row) + "c" + strconv.Itoa(col)).Focusable().Children(func() {
 					Text("r" + strconv.Itoa(row) + "c" + strconv.Itoa(col))
@@ -486,7 +486,7 @@ func focusTable(col1, name string, made map[int]int) *Tester {
 	}
 	cols[1].Title = col1
 	return NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(5), self, cols, func(row, col int) {
 				made[col]++
 				if row == 1 && col == 1 {

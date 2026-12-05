@@ -28,7 +28,7 @@ func main() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title: "Terminal",
 			Content: ui.View(func() {
-				terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
+				terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
 			}),
 		})
 		win.OnClosed(func() { term.Close() })
@@ -736,7 +736,7 @@ func TestShell(t *testing.T) {
 	}
 	defer term.Close()
 	tt := ui.NewTester(func() {
-		terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
+		terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
 	}, 640, 400)
 	tt.Frame() // the view refreshes from what it laid out
 	tt.Type("echo hello")

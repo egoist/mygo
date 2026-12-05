@@ -40,25 +40,25 @@ func TestParallelTestsTakeTurns(t *testing.T) {
 			var hits []int
 			tt := NewTester(func() {
 				Column().Children(func() {
-					Box().Style(Style{Width: 60, Height: 60}).Children(func() {
+					Box().Style(sty.Width(60), sty.Height(60)).Children(func() {
 						for k := range 2 {
 							// The first is raised above the second, built after it.
 							ButtonBase().Label(fmt.Sprint("raised ", k)).
-								Style(Style{Position: sty.Absolute, Top: sty.Px(0), Left: sty.Px(0), Width: 40, Height: 40, ZIndex: int16((1 - k) * (i + 1))}).
+								Style(sty.Position(sty.Absolute), sty.Top(0), sty.Left(0), sty.Width(40), sty.Height(40), sty.ZIndex(int16((1-k)*(i+1)))).
 								OnClick(func() { hits = append(hits, k) })
 						}
 					})
 					Text("maximize").MaximizeButton()
-					Text("stroke and shadow").Style(Style{TextStroke: NewTextStroke(1, sty.RGB(0, 0, 0)), TextShadow: NewTextShadow(0, 1, 1, sty.RGB(0, 0, 0)), Opacity: sty.Frac(0.5)})
+					Text("stroke and shadow").Style(TextStroke(1, sty.RGB(0, 0, 0)), TextShadow(0, 1, 1, sty.RGB(0, 0, 0)), sty.Opacity(0.5))
 					Text(func() string { return fmt.Sprint("morph ", frame.Get()) }).ContentTransition(ContentTransition{Morph: true})
-					ScrollView().Style(Style{Height: 40}).ScrollSnap(sty.SnapMandatory).Children(func() {
-						Text("card").Style(Style{SnapAlign: sty.Start})
+					ScrollView().Style(sty.Height(40)).ScrollSnap(sty.SnapMandatory).Children(func() {
+						Text("card").Style(sty.SnapAlign(sty.Start))
 					})
 					RichText(func() {
 						Textf("tester %d frame ", i)
 						Text(func() string { return fmt.Sprint(frame.Get()) })
-						Text(" bold").Style(Style{FontWeight: 700})
-						Text(" italic").Style(Style{Italic: true})
+						Text(" bold").Style(sty.FontWeight(700))
+						Text(" italic").Style(sty.Italic(true))
 					})
 					for j := range 30 {
 						Text(func() string {

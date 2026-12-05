@@ -139,7 +139,7 @@ func autoAlign(start, end float32) (gridlayout.Align, bool) {
 
 // gridMargins returns the margins of a child of a grid across and down,
 // automatic ones none, and those at its left and top.
-func gridMargins(cs *Style) (mx, my, left, top float32) {
+func gridMargins(cs *cstyle) (mx, my, left, top float32) {
 	m := &cs.Margin
 	if !m.IsSet() {
 		return 0, 0, 0, 0

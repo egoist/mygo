@@ -11,10 +11,10 @@ func TestPoseTurnsIn3D(t *testing.T) {
 	turn := NewSignal(float32(0))
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Label("card").OnClick(func() { clicks++ }).Style(func() Style {
-			return Style{Width: 100, Height: 60, Background: style.RGB(255, 0, 0), BackfaceHidden: true,
-				Pose: style.Pose{RotateY: turn.Get(), Perspective: 400}}
-		})
+		Box().Label("card").OnClick(func() { clicks++ }).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(100), style.Height(60), style.Background(style.RGB(255, 0, 0)), style.BackfaceHidden(true),
+				style.Pose(style.Transform{RotateY: turn.Get(), Perspective: 400}))
+		}))
 	}, 200, 100)
 	id := tt.find("card")
 	turn.Set(60)
@@ -53,11 +53,11 @@ func TestPoseTurnsIn3D(t *testing.T) {
 
 func TestPoseSkewsAndScalesAxes(t *testing.T) {
 	r := Rect{0, 0, 100, 50}
-	m, _ := poseMatrix(&style.Pose{ScaleX: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
+	m, _ := poseMatrix(&style.Transform{ScaleX: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
 	if x, y := m.Point(100, 50); x != 200 || y != 50 {
 		t.Fatalf("ScaleX 2 maps the corner to %v, %v", x, y)
 	}
-	m, _ = poseMatrix(&style.Pose{SkewX: 45, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
+	m, _ = poseMatrix(&style.Transform{SkewX: 45, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
 	if x, y := m.Point(0, 50); x < 49.9 || x > 50.1 || y != 50 {
 		t.Fatalf("SkewX 45 maps the bottom left corner to %v, %v", x, y)
 	}
@@ -66,13 +66,13 @@ func TestPoseSkewsAndScalesAxes(t *testing.T) {
 func TestPoseTurnAnimates(t *testing.T) {
 	flipped := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("card").Style(func() Style {
-			st := Style{Width: 100, Height: 60, Background: style.RGB(255, 0, 0), Transition: linear}
+		Box().Label("card").Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Width(100), style.Height(60), style.Background(style.RGB(255, 0, 0)), Animate(linear))
 			if flipped.Get() {
-				st.Pose = style.Pose{RotateY: 180, Perspective: 800}
+				st.Pose = style.Transform{RotateY: 180, Perspective: 800}
 			}
 			return st
-		})
+		}))
 	}, 200, 100)
 	id := tt.find("card")
 	flipped.Set(true)
@@ -92,16 +92,16 @@ func TestPoseTurnAnimates(t *testing.T) {
 // collapseTester shows a column of a row that Show makes, which comes and
 // goes collapsing, above another labeled "below".
 func collapseTester(open *Signal[bool]) *Tester {
-	row := Style{
-		Height: 40, Background: style.RGB(255, 0, 0), Transition: linear,
-		Enter: &Style{Collapse: true}, Exit: &Style{Collapse: true},
-	}
+	row := style.Of(
+		style.Height(40), style.Background(style.RGB(255, 0, 0)), Animate(linear),
+		style.Enter(style.Collapse(true)), style.Exit(style.Collapse(true)),
+	)
 	return NewTester(func() {
 		Column().Children(func() {
 			Show(open, func() {
 				Box().Label("row").Style(row).Children(func() { Text("hello") })
 			})
-			Box().Label("below").Style(Style{Height: 40})
+			Box().Label("below").Style(style.Height(40))
 		})
 	}, 200, 200)
 }
@@ -149,10 +149,10 @@ func TestCollapseAsAStyle(t *testing.T) {
 	shut := NewSignal(true)
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Label("panel").Style(func() Style {
-				return Style{Height: 50, Collapse: shut.Get(), Transition: linear}
-			}).Children(func() { Text("inside") })
-			Box().Label("below").Style(Style{Height: 10})
+			Box().Label("panel").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(50), style.Collapse(shut.Get()), Animate(linear))
+			})).Children(func() { Text("inside") })
+			Box().Label("below").Style(style.Height(10))
 		})
 	}, 200, 200)
 	if r, _ := tt.Find("below"); r.Y != 0 {
@@ -176,8 +176,8 @@ func TestBlurInAnExit(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
 		Show(open, func() {
-			Box().Label("box").Style(Style{Width: 60, Height: 60, Background: style.RGB(255, 0, 0),
-				Transition: linear, Exit: &Style{Blur: 8, Opacity: style.Frac(0)}})
+			Box().Label("box").Style(style.Width(60), style.Height(60), style.Background(style.RGB(255, 0, 0)),
+				Animate(linear), style.Exit(style.Blur(8), style.Opacity(0)))
 		})
 	}, 200, 200)
 	id := tt.find("box")
@@ -209,13 +209,13 @@ func TestBlurInAnExit(t *testing.T) {
 func TestBlurInAnEnter(t *testing.T) {
 	show := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(250, 250, 250))).Children(func() {
 			Show(show, func() {
-				Box().Label("box").Style(Style{Position: style.Absolute, Left: 170, Top: 120, Width: 80, Height: 40,
-					Pose:       style.Pose{XPercent: -50, YPercent: -50},
-					Background: style.RGB(220, 30, 40),
-					Transition: &Transition{Animation: Animation{Duration: time.Hour, Ease: Linear}},
-					Enter:      &Style{Opacity: style.Frac(1), Blur: 6}})
+				Box().Label("box").Style(style.Position(style.Absolute), style.Left(170), style.Top(120), style.Width(80), style.Height(40),
+					style.TranslatePercent(-50, -50),
+					style.Background(style.RGB(220, 30, 40)),
+					Animate(&Transition{Animation: Animation{Duration: time.Hour, Ease: Linear}}),
+					style.Enter(style.Opacity(1), style.Blur(6)))
 			})
 		})
 	}, 340, 240)
@@ -243,10 +243,10 @@ func TestBlurInAnEnter(t *testing.T) {
 func TestBlurFadesInAnExit(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Show(open, func() {
-				Box().Style(Style{Width: 60, Height: 60, Background: style.RGB(255, 0, 0),
-					Transition: linear, Exit: &Style{Blur: 8, Opacity: style.Frac(0)}})
+				Box().Style(style.Width(60), style.Height(60), style.Background(style.RGB(255, 0, 0)),
+					Animate(linear), style.Exit(style.Blur(8), style.Opacity(0)))
 			})
 		})
 	}, 200, 200)
@@ -273,10 +273,10 @@ func TestBlurFadesInAnExit(t *testing.T) {
 func TestChildExitAndExitTiming(t *testing.T) {
 	step := NewSignal(0)
 	dir := NewSignal(float32(1))
-	page := Style{Width: 100, Height: 40, Transition: &Transition{Animation: linear.Animation, ExitDuration: 80 * time.Millisecond},
-		Exit: &Style{Pose: style.Pose{X: -40}}}
+	page := style.Of(style.Width(100), style.Height(40), Animate(&Transition{Animation: linear.Animation, ExitDuration: 80 * time.Millisecond}),
+		style.Exit(style.X(-40)))
 	tt := NewTester(func() {
-		Box().ChildExit(func() Style { return Style{Pose: style.Pose{X: 40 * dir.Get()}} }).Children(func() {
+		Box().ChildExit(func() style.Attr { return style.X(40 * dir.Get()) }).Children(func() {
 			Dynamic(func() {
 				Box().Label("page" + string(rune('0'+step.Get()))).Style(page)
 			})
@@ -298,9 +298,9 @@ func TestChildExitAndExitTiming(t *testing.T) {
 
 func TestAfterExitsHoldsTheNext(t *testing.T) {
 	tab := NewSignal(0)
-	panel := Style{Width: 100, Height: 40, Background: style.RGB(255, 0, 0),
-		Transition: &Transition{Animation: linear.Animation, AfterExits: true},
-		Enter:      &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}}
+	panel := style.Of(style.Width(100), style.Height(40), style.Background(style.RGB(255, 0, 0)),
+		Animate(&Transition{Animation: linear.Animation, AfterExits: true}),
+		style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 	tt := NewTester(func() {
 		Box().Children(func() {
 			Dynamic(func() {
@@ -333,13 +333,13 @@ func TestOklabMixesColors(t *testing.T) {
 	on := NewSignal(false)
 	tr := &Transition{Colors: true, Animation: Animation{Duration: 160 * time.Millisecond, Ease: Linear, Oklab: true}}
 	tt := NewTester(func() {
-		Box().Label("box").Style(func() Style {
+		Box().Label("box").Style(style.Dynamic(func() style.Attr {
 			c := style.RGB(255, 0, 0)
 			if on.Get() {
 				c = style.RGB(0, 255, 0)
 			}
-			return Style{Width: 10, Height: 10, Background: c, Transition: tr}
-		})
+			return style.Of(style.Width(10), style.Height(10), style.Background(c), Animate(tr))
+		}))
 	}, 100, 100)
 	id := tt.find("box")
 	on.Set(true)
@@ -366,11 +366,11 @@ func TestDisableAnimations(t *testing.T) {
 		c = Current()
 		Column().Children(func() {
 			Show(open, func() {
-				Box().Label("panel").Style(Style{Height: 20, Transition: linear, Exit: &Style{Opacity: style.Frac(0)}})
+				Box().Label("panel").Style(style.Height(20), Animate(linear), style.Exit(style.Opacity(0)))
 			})
-			Box().Label("box").Style(func() Style {
-				return Style{Height: 20, Pose: style.Pose{X: x.Get()}, Transition: linear}
-			})
+			Box().Label("box").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(20), style.X(x.Get()), Animate(linear))
+			}))
 		})
 	}, 200, 100)
 	panel := tt.find("panel")
@@ -399,7 +399,7 @@ func TestDisableAnimations(t *testing.T) {
 func TestForRowComesBackWhileLeaving(t *testing.T) {
 	items := NewSignalFunc([]item{{1, "one"}, {2, "two"}}, nil)
 	made := 0
-	row := Style{Height: 20, Transition: linear, Exit: &Style{Opacity: style.Frac(0)}}
+	row := style.Of(style.Height(20), Animate(linear), style.Exit(style.Opacity(0)))
 	tt := NewTester(func() {
 		Column().Children(func() {
 			For(items, func(it item) int { return it.ID }, func(it item) {
@@ -442,11 +442,11 @@ func TestMatchComesFromTheOther(t *testing.T) {
 	tr := &Transition{Animation: linear.Animation, Match: photo{1}}
 	tt := NewTester(func() {
 		Show(open, func() {
-			Box().Label("hero").Style(Style{Position: style.Absolute, Left: style.Px(100), Top: style.Px(100),
-				Width: 200, Height: 100, Background: style.RGB(0, 0, 255), Transition: tr})
+			Box().Label("hero").Style(style.Position(style.Absolute), style.Left(100), style.Top(100),
+				style.Width(200), style.Height(100), style.Background(style.RGB(0, 0, 255)), Animate(tr))
 		}, func() {
-			Box().Label("thumb").Style(Style{Position: style.Absolute, Left: style.Px(10), Top: style.Px(10),
-				Width: 40, Height: 40, Background: style.RGB(255, 0, 0), Transition: tr})
+			Box().Label("thumb").Style(style.Position(style.Absolute), style.Left(10), style.Top(10),
+				style.Width(40), style.Height(40), style.Background(style.RGB(255, 0, 0)), Animate(tr))
 		})
 	}, 400, 300)
 	open.Set(true)

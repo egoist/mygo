@@ -10,7 +10,7 @@ import (
 
 // accessCell makes a cell of a table showing its name.
 func accessCell(name string) Element {
-	return Box().Role(RoleCell).Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+	return Box().Role(RoleCell).Label(name).Style(style.Padding(4)).Children(func() { Text(name) })
 }
 
 // A spreadsheet of 10,000 rows made only where it shows tells assistive
@@ -109,17 +109,17 @@ func TestMenuButtonHasPopup(t *testing.T) {
 	open := NewSignal(false)
 	build := func(m *Menu) { m.Item("Duplicate") }
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
 			MenuButton("Sort by", build)
 			PopoverMenuButton("View", build)
-			ButtonBase().Label("More").Style(Style{Padding: style.Pad(4)}).Children(func() { Text("…") }).Menu(build)
-			ButtonBase().Label("Options").Style(Style{Padding: style.Pad(4)}).Children(func() { Text("⋯") }).PopoverMenuButton(build)
+			ButtonBase().Label("More").Style(style.Padding(4)).Children(func() { Text("…") }).Menu(build)
+			ButtonBase().Label("Options").Style(style.Padding(4)).Children(func() { Text("⋯") }).PopoverMenuButton(build)
 			m := MenuBase(open)
-			m.Trigger.Label("Actions").Style(Style{Padding: style.Pad(4)}).Children(func() { Text("Actions") })
+			m.Trigger.Label("Actions").Style(style.Padding(4)).Children(func() { Text("Actions") })
 			m.Popup(func(panel Element) { m.Item().Children(func() { Text("Open") }) })
 			MenuButton("Share", build).HasPopup(PopupDialog)
-			ButtonBase().Label("Plain").Style(Style{Padding: style.Pad(4)}).Children(func() { Text("Plain") }).HasPopup(PopupNone).Menu(build)
-			Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).ContextMenu(build)
+			ButtonBase().Label("Plain").Style(style.Padding(4)).Children(func() { Text("Plain") }).HasPopup(PopupNone).Menu(build)
+			Row().Style(style.Padding(8)).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).ContextMenu(build)
 		})
 	}, 400, 600)
 	for name, want := range map[string]Popup{

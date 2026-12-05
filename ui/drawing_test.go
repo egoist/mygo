@@ -36,7 +36,7 @@ func whitePx(c color.RGBA) bool { return c.R > 250 && c.G > 250 && c.B > 250 }
 func redPx(c color.RGBA) bool   { return c.R > 200 && c.G < 40 && c.B < 40 }
 
 // sized returns a box of w×h DIPs with the look st.
-func sized(w, h float32, st Style) Element {
+func sized(w, h float32, st cstyle) Element {
 	st.Width, st.Height = style.Px(w), style.Px(h)
 	return Box().Style(st)
 }
@@ -56,7 +56,7 @@ func TestConicGradient(t *testing.T) {
 		{ConicGradient{Stops: stops, Center: Point{0.1, 0.5}}, 90, 52, [4]uint8{0, 255, 0, 255}},
 	} {
 		g := c.g
-		tt := NewTester(func() { sized(100, 100, Style{Gradient: &g}) }, 100, 100)
+		tt := NewTester(func() { sized(100, 100, GradientFill(&g)) }, 100, 100)
 		if got := rgba(tt.Image(), c.x, c.y); !nearRGBA8(got, c.want, 8) {
 			t.Errorf("%+v at (%d, %d) = %v, want %v", g, c.x, c.y, got, c.want)
 		}
@@ -89,14 +89,14 @@ func TestRadialGradient(t *testing.T) {
 		{RadialGradient{Stops: stops, Center: Point{0.2, 0.5}, Radius: 10}, 50, 50, [4]uint8{0, 0, 255, 255}},
 	} {
 		g := c.g
-		tt := NewTester(func() { sized(100, 100, Style{Gradient: &g}) }, 100, 100)
+		tt := NewTester(func() { sized(100, 100, GradientFill(&g)) }, 100, 100)
 		if got := rgba(tt.Image(), c.x, c.y); !nearRGBA8(got, c.want, 6) {
 			t.Errorf("%+v at (%d, %d) = %v, want %v", g, c.x, c.y, got, c.want)
 		}
 	}
 	// Mixed in Oklab, the middle is lighter than in sRGB.
 	tt := NewTester(func() {
-		sized(100, 100, Style{Gradient: &RadialGradient{Stops: stops, Radius: 40, Oklab: true}})
+		sized(100, 100, GradientFill(&RadialGradient{Stops: stops, Radius: 40, Oklab: true}))
 	}, 100, 100)
 	got := rgba(tt.Image(), 70, 50)
 	if int(got[0])+int(got[1])+int(got[2]) <= int(mid[0])+int(mid[1])+int(mid[2])+20 || got[3] != 255 {
@@ -104,7 +104,7 @@ func TestRadialGradient(t *testing.T) {
 	}
 	// The radius is in DIPs: twice as many pixels at twice the scale.
 	img := Render(func() {
-		sized(100, 100, Style{Gradient: &RadialGradient{Stops: stops, Radius: 40}})
+		sized(100, 100, GradientFill(&RadialGradient{Stops: stops, Radius: 40}))
 	}, 100, 100, 2)
 	if got := rgba(img, 140, 100); !nearRGBA8(got, mid, 6) {
 		t.Errorf("halfway out at scale 2 %v, want %v", got, mid)
@@ -118,7 +118,7 @@ func TestRadialGradient(t *testing.T) {
 // element's, and with a conic one.
 func TestFillRadialGradient(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100, Background: gWhite}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(200), style.Height(100), style.Background(gWhite)).Draw(func(p *Painter, r Rect) {
 			p.FillRadialGradient(Rect{X: 10, Y: 10, W: 80, H: 80}, RadialGradient{
 				Stops: []GradientStop{{gRed, 0.5}, {gBlue, 0.5}}, Center: Point{0.25, 0.25}, Radius: 20,
 			}, 40)
@@ -155,8 +155,8 @@ func TestLinearGradientStops(t *testing.T) {
 	g := LinearGradient{Angle: 90, Stops: []GradientStop{{gRed, 0.25}, {gGreen, 0.5}, {gBlue, 0.75}}}
 	tt := NewTester(func() {
 		Column().Children(func() {
-			sized(100, 20, Style{Gradient: &g})
-			Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) { p.FillGradient(r, g, 0) })
+			sized(100, 20, GradientFill(&g))
+			Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) { p.FillGradient(r, g, 0) })
 		})
 	}, 100, 40)
 	img := tt.Image()
@@ -176,8 +176,8 @@ func TestLinearGradientStops(t *testing.T) {
 // element, over the background, which keeps its own.
 func TestBorderConicGradient(t *testing.T) {
 	tt := NewTester(func() {
-		sized(100, 100, Style{Background: gWhite, BorderWidth: 8,
-			BorderGradient: &ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}}})
+		sized(100, 100, style.Of(style.Background(gWhite), style.BorderWidth(8),
+			BorderGradient(&ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}})))
 	}, 100, 100)
 	img := tt.Image()
 	if got := rgba(img, 50, 96); !nearRGBA8(got, [4]uint8{0, 0, 255, 255}, 10) {
@@ -192,7 +192,7 @@ func TestBorderConicGradient(t *testing.T) {
 	// A linear gradient of two colors too, from left to right, leaving
 	// the inside as what is under it, as outside the element.
 	tt = NewTester(func() {
-		sized(100, 100, Style{BorderWidth: 8, BorderGradient: &LinearGradient{From: gRed, To: gBlue, Angle: 90}})
+		sized(100, 100, style.Of(style.BorderWidth(8), BorderGradient(&LinearGradient{From: gRed, To: gBlue, Angle: 90})))
 	}, 120, 120)
 	img = tt.Image()
 	if l, r := rgba(img, 3, 50), rgba(img, 96, 50); l[0] < 200 || r[2] < 200 {
@@ -207,7 +207,7 @@ func TestBorderConicGradient(t *testing.T) {
 func TestPathConicGradient(t *testing.T) {
 	g := ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(200), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			var disc Path
 			disc.Circle(50, 50, 40)
 			p.FillPathConicGradient(&disc, g)
@@ -236,7 +236,7 @@ func TestPathConicGradient(t *testing.T) {
 func TestStrokePathConicGradient(t *testing.T) {
 	g := ConicGradient{Stops: []GradientStop{{gRed, 0}, {gBlue, 0.5}, {gRed, 1}}}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100, Background: gWhite}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(100), style.Background(gWhite)).Draw(func(p *Painter, r Rect) {
 			var ring Path
 			ring.Circle(50, 50, 40)
 			p.StrokePathConicGradient(&ring, 8, g)
@@ -257,7 +257,7 @@ func TestStrokePathConicGradient(t *testing.T) {
 // Stripes paint over the background, at their angle.
 func TestStripes(t *testing.T) {
 	tt := NewTester(func() {
-		sized(100, 20, Style{Background: gWhite, Gradient: &Stripes{Color: gRed, Width: 10, Gap: 10}})
+		sized(100, 20, style.Of(style.Background(gWhite), GradientFill(&Stripes{Color: gRed, Width: 10, Gap: 10})))
 	}, 100, 20)
 	img := tt.Image()
 	stripes, gaps := 0, 0
@@ -279,15 +279,14 @@ func TestStripes(t *testing.T) {
 // background, and inner ones over it, in order.
 func TestInsetShadow(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start, Padding: style.Pad(20), Gap: 10, Background: gWhite}).Children(func() {
+		Column().Style(style.Align(style.Start), style.Padding(20), style.Gap(10), style.Background(gWhite)).Children(func() {
 			// A box at (20, 20) to (220, 120).
-			sized(200, 100, Style{Radius: 24, Background: gWhite,
-				Shadow: style.Shadow{Blur: 4, Spread: 2, Color: gRed, Inset: true}})
+			sized(200, 100, style.Of(style.Radius(24), style.Background(gWhite),
+				style.Shadow(style.BoxShadow{Blur: 4, Spread: 2, Color: gRed, Inset: true})))
 			// One at (20, 130) to (220, 230), with a border, an outer shadow
 			// and two inner ones, offset.
-			sized(200, 100, Style{Background: gWhite, BorderWidth: 4, BorderColor: gBlue,
-				Shadow:  style.Shadow{Spread: 3, Color: gGreen},
-				Shadows: &style.Shadows{{Y: 6, Color: gRed, Inset: true}, {Y: 6, Color: style.RGB(0, 0, 0), Inset: true}}})
+			sized(200, 100, style.Of(style.Background(gWhite), style.BorderWidth(4), style.BorderColor(gBlue),
+				style.Shadow(style.BoxShadow{Spread: 3, Color: gGreen}, style.BoxShadow{Y: 6, Color: gRed, Inset: true}, style.BoxShadow{Y: 6, Color: style.RGB(0, 0, 0), Inset: true})))
 		})
 	}, 240, 250)
 	img := tt.Image()
@@ -348,7 +347,7 @@ func TestInsetShadow(t *testing.T) {
 // Painter.InsetShadow paints an inner shadow as an element's.
 func TestPainterInsetShadow(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100, Background: gWhite}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(100), style.Background(gWhite)).Draw(func(p *Painter, r Rect) {
 			p.InsetShadow(Rect{X: 10, Y: 10, W: 80, H: 80}, 0, 0, 0, 0, 4, gRed)
 		})
 	}, 100, 100)
@@ -368,9 +367,9 @@ func TestPainterInsetShadow(t *testing.T) {
 // background, its border, its shadow and the clip of its children.
 func TestCorners(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 120, Background: gWhite, Padding: style.Pad(10)}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 100, Corners: style.Round(40, 0, 40, 0), Overflow: style.Clip}).Children(func() {
-				sized(100, 100, Style{Background: gRed})
+		Box().Style(style.Width(200), style.Height(120), style.Background(gWhite), style.Padding(10)).Children(func() {
+			Box().Style(style.Width(100), style.Height(100), style.Overflow(style.Clip), style.Radius(40, 0, 40, 0)).Children(func() {
+				sized(100, 100, style.Background(gRed))
 			})
 		})
 	}, 200, 120)
@@ -406,10 +405,10 @@ func TestCorners(t *testing.T) {
 // Shadows paint in order under the background, each beyond its offset.
 func TestShadows(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 120, Height: 120, Background: gWhite, Padding: style.Pad(30)}).Children(func() {
-			sized(60, 60, Style{Background: gWhite, Shadows: &style.Shadows{
-				{X: -10, Color: gRed}, {X: 10, Color: gBlue},
-			}})
+		Box().Style(style.Width(120), style.Height(120), style.Background(gWhite), style.Padding(30)).Children(func() {
+			sized(60, 60, style.Of(style.Background(gWhite), style.Shadow(
+				style.BoxShadow{X: -10, Color: gRed}, style.BoxShadow{X: 10, Color: gBlue},
+			)))
 		})
 	}, 120, 120)
 	img := tt.Image()
@@ -429,8 +428,8 @@ func TestShadows(t *testing.T) {
 func TestBlur(t *testing.T) {
 	clicked := false
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Background: gWhite}).Children(func() {
-			sized(40, 40, Style{Background: style.RGB(0, 0, 0)}).Blur(6.0).Label("Blurred").OnClick(func() { clicked = true })
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Background(gWhite)).Children(func() {
+			sized(40, 40, style.Background(style.RGB(0, 0, 0))).Blur(6.0).Label("Blurred").OnClick(func() { clicked = true })
 		})
 	}, 120, 120)
 	img := tt.Image()
@@ -467,8 +466,8 @@ func TestBlur(t *testing.T) {
 func TestBlurAnimatesAlone(t *testing.T) {
 	sigma := NewSignal(4.0)
 	tt := NewTester(func() {
-		Column().Style(Style{Background: gWhite, Padding: style.Pad(20)}).Children(func() {
-			sized(40, 40, Style{Background: gRed}).Children(func() {
+		Column().Style(style.Background(gWhite), style.Padding(20)).Children(func() {
+			sized(40, 40, style.Background(gRed)).Children(func() {
 				Text("blurred")
 			}).Blur(sigma)
 		})
@@ -513,7 +512,7 @@ func lastImageBlur(s *scene.Scene) float32 {
 
 // noShadows is the list of no shadows, which takes off those the layers
 // under it set (pre-1.0's NoShadow, as box-shadow: none).
-var noShadows = &style.Shadows{}
+var noShadows = &[]style.BoxShadow{}
 
 // TestNoShadow checks that a style layer setting Shadows to none takes
 // off the outer and inner shadows set under it, its Shadow among them,
@@ -521,11 +520,11 @@ var noShadows = &style.Shadows{}
 func TestNoShadow(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	white := color.RGBA{255, 255, 255, 255}
-	under := Style{Margin: style.Pad(50), Width: 100, Height: 100, Background: gWhite,
-		Shadow: style.Shadow{Spread: 10, Color: red}, Shadows: &style.Shadows{{Spread: 10, Color: red, Inset: true}}}
+	under := style.Of(style.Margin(50), style.Width(100), style.Height(100), style.Background(gWhite),
+		style.Shadow(style.BoxShadow{Spread: 10, Color: red}, style.BoxShadow{Spread: 10, Color: red, Inset: true}))
 	// A box at (50, 50) to (150, 150): (45, 100) is 5 DIPs outside it, and
 	// (55, 100) 5 DIPs inside.
-	render := func(over ...Style) *image.RGBA {
+	render := func(over ...cstyle) *image.RGBA {
 		return NewTester(func() {
 			e := Box().Style(under)
 			for _, o := range over {
@@ -533,7 +532,7 @@ func TestNoShadow(t *testing.T) {
 			}
 		}, 200, 200).Image()
 	}
-	plain := NewTester(func() { Box().Style(Style{Margin: style.Pad(50), Width: 100, Height: 100, Background: gWhite}) }, 200, 200).Image().RGBAAt(45, 100)
+	plain := NewTester(func() { Box().Style(style.Margin(50), style.Width(100), style.Height(100), style.Background(gWhite)) }, 200, 200).Image().RGBAAt(45, 100)
 
 	img := render()
 	if c := img.RGBAAt(45, 100); c != (color.RGBA{255, 0, 0, 255}) {
@@ -543,7 +542,7 @@ func TestNoShadow(t *testing.T) {
 		t.Fatalf("inside, with an inner shadow: %v, want red", c)
 	}
 
-	img = render(Style{Shadows: noShadows})
+	img = render(style.Shadow(style.BoxShadow{}, *noShadows...))
 	if c := img.RGBAAt(45, 100); c != plain {
 		t.Errorf("outside, with the shadows taken off: %v, want the background's %v", c, plain)
 	}
@@ -553,7 +552,7 @@ func TestNoShadow(t *testing.T) {
 
 	// A narrower shadow over it shows, and the wider one under it not
 	// beyond the new one's reach.
-	img = render(Style{Shadows: noShadows}, Style{Shadow: style.Shadow{Spread: 5, Color: blue}})
+	img = render(style.Shadow(style.BoxShadow{}, *noShadows...), style.Shadow(style.BoxShadow{Spread: 5, Color: blue}))
 	if c := img.RGBAAt(47, 100); c != (color.RGBA{0, 0, 255, 255}) {
 		t.Errorf("outside, with a shadow after: %v, want blue", c)
 	}

@@ -28,7 +28,7 @@ func tcRect(tt *Tester, s string) Rect {
 
 // tcBox makes a box w×h labeled label.
 func tcBox(label string, w, h float32) Element {
-	return Box().Label(label).Style(Style{Width: style.Px(w), Height: style.Px(h), NoShrink: true})
+	return Box().Label(label).Style(style.Width(w), style.Height(h), style.NoShrink(true))
 }
 
 // A press on a control taking clicks alone, inside an element that drags
@@ -42,14 +42,14 @@ func TestDragAroundControls(t *testing.T) {
 	var dropped []string
 	text := NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			List(ints(len(items)), self, func(i int, r ListRow) {
-				ButtonBase().Style(Style{Padding: style.Pad(8)}).OnClick(func() { clicked += items[i] }).Children(func() { Text(items[i]) })
-			}).Style(Style{Height: style.Px(200), Grow: 0}).
+				ButtonBase().Style(style.Padding(8)).OnClick(func() { clicked += items[i] }).Children(func() { Text(items[i]) })
+			}).Style(style.Height(200)).
 				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) })
-			Row().Style(Style{Gap: 8, Padding: style.Pad(8)}).Drag("card").Children(func() {
+			Row().Style(style.Gap(8), style.Padding(8)).Drag("card").Children(func() {
 				Button("Open")
-				TextInput(text).Label("Note").Style(Style{Width: style.Px(120)})
+				TextInput(text).Label("Note").Style(style.Width(120))
 			})
 			tcBox("Target", 200, 60).OnDrop(func(v string, _ Point) { dropped = append(dropped, v) })
 		})
@@ -84,7 +84,7 @@ func TestDragAroundControls(t *testing.T) {
 func TestDragMissedPastTheEdge(t *testing.T) {
 	var missed []Point
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
 			tcBox("Source", 100, 40).Drag("hello").OnDragMissed(func(at Point) { missed = append(missed, at) })
 			tcBox("Target", 200, 100).OnDrop(func(string, Point) { t.Error("the target took a value let go elsewhere") })
 		})
@@ -105,9 +105,9 @@ func TestDragRowsNilKeepsButtonClick(t *testing.T) {
 	clicked := 0
 	var dropped []string
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			List(ints(len(items)), self, func(i int, r ListRow) {
-				Row().Style(Style{Padding: style.Pad(8), Gap: 8}).Children(func() {
+				Row().Style(style.Padding(8), style.Gap(8)).Children(func() {
 					Text(items[i])
 					Button("Add " + items[i]).OnClick(func() {
 						if i == 0 {
@@ -115,7 +115,7 @@ func TestDragRowsNilKeepsButtonClick(t *testing.T) {
 						}
 					})
 				})
-			}).Style(Style{Height: style.Px(200), Grow: 0}).DragRows(func(rows []int) any {
+			}).Style(style.Height(200)).DragRows(func(rows []int) any {
 				if rows[0] == 0 {
 					return nil
 				}
@@ -146,9 +146,9 @@ func TestDragSourceGone(t *testing.T) {
 	var dropped []string
 	shown := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
 			Show(shown, func() {
-				tcBox("Source", 100, 40).Drag("hello").Style(Style{Background: style.RGB(255, 0, 0)})
+				tcBox("Source", 100, 40).Drag("hello").Style(style.Background(style.RGB(255, 0, 0)))
 			}, func() {
 				tcBox("Other", 100, 40)
 			})
@@ -185,7 +185,7 @@ func TestDragTargetBuiltUnderPointer(t *testing.T) {
 	over := false
 	shown := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
 			tcBox("Source", 100, 40).Drag("hello")
 			Show(shown, func() {
 				tcBox("Target", 200, 100).
@@ -216,7 +216,7 @@ func TestDropSeveralTypes(t *testing.T) {
 	var words []string
 	var numbers []int
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
 			tcBox("Word", 100, 40).Drag("hello")
 			tcBox("Number", 100, 40).Drag(7)
 			tcBox("Target", 200, 100).
@@ -256,7 +256,7 @@ func TestGridReorderTakesOtherDrops(t *testing.T) {
 	var moves [][]int
 	var words []string
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tcBox("Word", 100, 40).Drag("hello")
 			GridView(ints(12), self, func(i int, _ ListRow) { Textf("Item %d", i) }).CellSize(100, 60).
 				Reorder(func(items []int, to int) { moves = append(moves, append(slices.Clone(items), to)) }).
@@ -281,11 +281,11 @@ func TestListReorderTakesOtherDrops(t *testing.T) {
 	var moves [][]int
 	var words []string
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tcBox("Word", 100, 40).Drag("hello")
 			List(items, func(s string) string { return s }, func(s string, _ ListRow) {
-				Text(s).Style(Style{Padding: style.Pad(8)})
-			}).Style(Style{Height: style.Px(200), Grow: 0}).
+				Text(s).Style(style.Padding(8))
+			}).Style(style.Height(200)).
 				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) }).
 				OnDrop(func(v string, _ Point) { words = append(words, v) })
 		})
@@ -309,14 +309,14 @@ func TestListReorderScrollsUnderBars(t *testing.T) {
 	var moves [][]int
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			l = List(ints(60), self, func(i int, _ ListRow) {
-				Text(fmt.Sprint("row ", i)).Style(Style{Padding: style.Pad(8)})
-			}).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(64, 0, 84, 0)}).
+				Text(fmt.Sprint("row ", i)).Style(style.Padding(8))
+			}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(64, 0, 84, 0)).
 				Reorder(func(rows []int, to int) { moves = append(moves, append(slices.Clone(rows), to)) })
 			l.ScrollbarInsets(style.Pad(64, 0, 84, 0))
-			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: style.Px(300), Height: style.Px(64), Background: style.RGBA(0, 0, 0, 0.01)})
-			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Bottom: style.Px(0), Width: style.Px(300), Height: style.Px(84), Background: style.RGBA(0, 0, 0, 0.01)})
+			Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(300), style.Height(64), style.Background(style.RGBA(0, 0, 0, 0.01)))
+			Box().Style(style.Position(style.Absolute), style.Left(0), style.Bottom(0), style.Width(300), style.Height(84), style.Background(style.RGBA(0, 0, 0, 0.01)))
 		})
 	}, 300, 400)
 	r := tcRect(tt, "row 2")
@@ -359,8 +359,8 @@ func tcDragOut(t *testing.T, label string) (img *image.RGBA, x, y float32, surfa
 	items := []string{"a", "b", "c", "d"}
 	tt := NewTester(func() {
 		List(items, func(s string) string { return s }, func(s string, _ ListRow) {
-			Row().Style(Style{Height: style.Px(40)}).Children(func() { Text(s) })
-		}).Style(Style{Height: style.Px(300), Grow: 0}).
+			Row().Style(style.Height(40)).Children(func() { Text(s) })
+		}).Style(style.Height(300)).
 			DragRows(func(rows []int) any { return items[rows[0]] }).
 			DragLabel(func([]int) string { return label })
 	}, 500, 400)

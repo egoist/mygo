@@ -36,9 +36,9 @@ func buttonBase(c *Context) Element {
 // short, as a button, a check box or a tab (keptRow): a Style the app
 // gives merges over these.
 var (
-	rowBase     = Style{Direction: style.Horizontal, Align: style.Center}
-	keptRow     = Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true}
-	centeredRow = Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center, NoShrink: true}
+	rowBase     = style.Of(style.Direction(style.Horizontal), style.Align(style.Center))
+	keptRow     = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true))
+	centeredRow = style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 )
 
 // CheckboxBase returns a check box without a look: an element that takes
@@ -258,7 +258,7 @@ type SliderOptions struct {
 // styles.
 func TextInputBase(value *Signal[string]) *TextInputElement {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, nil, false)
 	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}
@@ -268,7 +268,7 @@ func TextInputBase(value *Signal[string]) *TextInputElement {
 // many lines as TextArea does.
 func TextAreaBase(value *Signal[string]) *TextAreaElement {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, value, nil, true)
 	editMenu(el, ed)
 	return &TextAreaElement{Element: el, ed: ed}

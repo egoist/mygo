@@ -87,7 +87,7 @@ func TestLinkIconWraps(t *testing.T) {
 		o := linkIcons(&icon)
 		o.OnLink = func(url string) { clicked = url }
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Px(260)}).Children(func() { View(src, o) })
+			ui.Column().Style(style.Width(260)).Children(func() { View(src, o) })
 		}, 300, 200)
 		text := tt.Texts()[0]
 		if !strings.Contains(text, "￼⁠Supercali") {

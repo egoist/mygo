@@ -8,10 +8,10 @@
 chosen := ui.NewSignal(photos.Peek()[0].ID)
 
 ui.GridView(photos, func(p Photo) int { return p.ID }, func(p Photo, r ui.ListRow) {
-	ui.Image(p.Thumb).Fit(ui.Contain).Style(ui.Style{Grow: 1, AlignSelf: s.Stretch})
-	ui.Text(p.Name).Style(ui.Style{NoWrap: true, FontSize: 12})
+	ui.Image(p.Thumb).Fit(ui.Contain).Style(s.Grow(1), s.AlignSelf(s.Stretch))
+	ui.Text(p.Name).Style(s.NoWrap(true), s.FontSize(12))
 }).CellSize(140, 120).Select(chosen).ItemLabel(func(p Photo) string { return p.Name }).
-	Label("Photos").Style(ui.Style{Grow: 1, Gap: 8})
+	Label("Photos").Style(s.Grow(1), s.Gap(8))
 ```
 
 `items` 是一个切片，也可以是返回切片的信号、记忆值（memo）或函数。`key` 为每个条目返回唯一的可比较键，`cell` 构建每个条目的内容，接收该条目和一个 `ui.ListRow`（`r.Index()`、`r.Selected()`、`r.Element()`）。

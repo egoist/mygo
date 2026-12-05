@@ -18,19 +18,19 @@ import (
 func TestDragRegionAt(t *testing.T) {
 	closes := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Row().Style(Style{Width: style.Px(400), Height: style.Px(40)}).DragWindow().Children(func() {
-				Box().Style(Style{Width: style.Px(300), Height: style.Px(40)})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Row().Style(style.Width(400), style.Height(40)).DragWindow().Children(func() {
+				Box().Style(style.Width(300), style.Height(40))
 				Button("Close").OnClick(func() { closes++ })
 			})
-			Row().Style(Style{Align: style.Start}).Children(func() {
-				ScrollView().Style(Style{Width: style.Px(100), Height: style.Px(260), Grow: -1}).DragWindow().Children(func() {
-					Box().Style(Style{Width: style.Px(100), Height: style.Px(1000), NoShrink: true})
+			Row().Style(style.Align(style.Start)).Children(func() {
+				ScrollView().Style(style.Width(100), style.Height(260), style.Grow(-1)).DragWindow().Children(func() {
+					Box().Style(style.Width(100), style.Height(1000), style.NoShrink(true))
 				})
-				ScrollView().Style(Style{Width: style.Px(100), Height: style.Px(260), Grow: -1}).DragWindow().Children(func() {
-					Box().Style(Style{Width: style.Px(100), Height: style.Px(100)})
+				ScrollView().Style(style.Width(100), style.Height(260), style.Grow(-1)).DragWindow().Children(func() {
+					Box().Style(style.Width(100), style.Height(100))
 				})
-				Box().Style(Style{Width: style.Px(200), Height: style.Px(260)})
+				Box().Style(style.Width(200), style.Height(260))
 			})
 		})
 	}, 400, 300)
@@ -69,7 +69,7 @@ func TestWindowDoubleClick(t *testing.T) {
 	for _, takes := range []bool{false, true} {
 		doubles := 0
 		tt := NewTester(func() {
-			h := Box().Style(Style{Width: style.Px(200), Height: style.Px(100)}).DragWindow()
+			h := Box().Style(style.Width(200), style.Height(100)).DragWindow()
 			if takes {
 				h.OnWindowDoubleClick(func() { doubles++ })
 			}
@@ -95,10 +95,10 @@ func TestTitleBar(t *testing.T) {
 	tt := NewTester(func() {
 		c := cur()
 		bar := c.TitleBar()
-		Row().DragWindow().Label("Title bar").Style(func() Style {
+		Row().DragWindow().Label("Title bar").Style(style.Dynamic(func() style.Attr {
 			b := bar.Get()
-			return Style{Height: style.Px(max(b.Height, 32)), Width: style.Fill, Padding: style.Pad(0, b.Right, 0, b.Left)}
-		})
+			return style.Of(style.Height(max(b.Height, 32)), style.Width(style.Fill), style.Padding(0, b.Right, 0, b.Left))
+		}))
 	}, 400, 300)
 	if r, _ := tt.Find("Title bar"); r.H != 32 {
 		t.Errorf("the title bar is %v high, want 32", r.H)
@@ -116,9 +116,9 @@ func TestMaximizeButton(t *testing.T) {
 	left := NewSignal(float32(300))
 	tt := NewTester(func() {
 		Show(show, func() {
-			Button("□").MaximizeButton().Style(func() Style {
-				return Style{Position: style.Absolute, Left: style.Length(left.Get()), Top: 4, Width: style.Px(40), Height: style.Px(24)}
-			})
+			Button("□").MaximizeButton().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(style.Length(left.Get())), style.Top(4), style.Width(40), style.Height(24))
+			}))
 		})
 	}, 400, 100)
 	if r, _ := tt.Find("□"); tt.MaximizeButton() != r || r.X != 300 {
@@ -141,7 +141,7 @@ func TestMaximizeButton(t *testing.T) {
 func TestContentCorners(t *testing.T) {
 	radius := 10.0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 0, 0)})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 0, 0)))
 	}, 100, 100)
 	tt.e.corners = func() float64 { return radius }
 	tt.e.wake()
@@ -176,10 +176,10 @@ func TestFileDrops(t *testing.T) {
 	over := false
 	tt := NewTester(func() {
 		Column().Style(fill).Children(func() {
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100)}).
+			Box().Style(style.Width(200), style.Height(100)).
 				OnFileDrop(func(files []string) { dropped = append(dropped, files...) }).
 				OnFileDragOver(func(o bool) { over = o })
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100)})
+			Box().Style(style.Width(200), style.Height(100))
 		})
 	}, 300, 300)
 	if tt.DragFiles(Point{50, 150}) || over {
@@ -222,22 +222,22 @@ func TestValueDrag(t *testing.T) {
 	clicks := 0
 	var dragging []bool
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			Button("Card").Style(Style{Width: style.Px(100), Height: style.Px(40)}).
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Button("Card").Style(style.Width(100), style.Height(40)).
 				OnClick(func() { clicks++ }).
 				Drag(a).
 				OnDragMissed(func(p Point) { missed = append(missed, p) }).
 				OnDragging(func(on bool) { dragging = append(dragging, on) })
-			Box().Label("Inbox").Style(Style{Width: style.Px(200), Height: style.Px(100)}).
+			Box().Label("Inbox").Style(style.Width(200), style.Height(100)).
 				OnDrop(func(v *card, at Point) { dropped = append(dropped, "inbox "+v.name) }).
 				OnDragOver(func(v *card, over bool) {
 					overs = append(overs, map[bool]string{true: "in", false: "out"}[over])
 				}).
 				Children(func() {
-					Box().Label("Folders").Style(Style{Width: style.Px(100), Height: style.Px(50)}).
+					Box().Label("Folders").Style(style.Width(100), style.Height(50)).
 						OnDrop(func(v *folder, at Point) { dropped = append(dropped, "folders") })
 				})
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100)})
+			Box().Style(style.Width(200), style.Height(100))
 		})
 	}, 300, 300)
 	cardBox, _ := tt.Find("Card")
@@ -310,10 +310,10 @@ func TestDataDrag(t *testing.T) {
 	var got []string
 	var offers []bool
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			Box().Label("Source").Style(Style{Width: style.Px(100), Height: style.Px(50), Background: style.RGB(0, 0, 255)}).
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Box().Label("Source").Style(style.Width(100), style.Height(50), style.Background(style.RGB(0, 0, 255))).
 				DragData(transfer.TextData("hello"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
-			Box().Label("Target").Style(Style{Width: style.Px(200), Height: style.Px(100)}).
+			Box().Label("Target").Style(style.Width(200), style.Height(100)).
 				OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.Text}}, func(d transfer.Drop) {
 					b, _ := d.Data.Read(transfer.Text)
 					got = append(got, string(b))
@@ -360,7 +360,7 @@ func TestTouches(t *testing.T) {
 	var got []Touch
 	tt := NewTester(func() {
 		Column().Style(fill).Children(func() {
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100)}).OnTouch(func(t Touch) { got = append(got, t) })
+			Box().Style(style.Width(200), style.Height(100)).OnTouch(func(t Touch) { got = append(got, t) })
 		})
 	}, 300, 300)
 	tt.Touch(7, TouchBegan, Point{10, 10})
@@ -381,7 +381,7 @@ func TestNativeGlass(t *testing.T) {
 		tt := newTesterWith(func(h *testHost) { h.plat.glass = on }, func() {
 			c := cur()
 			supported = c.NativeGlassSupported()
-			Box().Style(Style{Position: style.Absolute, Left: 10, Top: 20, Width: style.Px(100), Height: style.Px(50), Radius: 12}).
+			Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(20), style.Width(100), style.Height(50), style.Radius(12)).
 				NativeGlass(NativeGlassSpec{Style: 1})
 		}, 200, 100)
 		g := tt.h.plat.glassPlaced
@@ -411,9 +411,9 @@ func TestDragInScrollsNearEdges(t *testing.T) {
 	s := NewScrollState()
 	var over []int
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+		ScrollView().TrackScroll(s).Style(style.Padding(0)).Children(func() {
 			for i := range 50 {
-				Box().Style(Style{Height: 40, NoShrink: true}).
+				Box().Style(style.Height(40), style.NoShrink(true)).
 					OnFileDrop(func([]string) {}).
 					OnFileDragOver(func(on bool) {
 						if on {

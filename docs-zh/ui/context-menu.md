@@ -97,7 +97,7 @@ card.PopoverMenu(func(m *ui.Menu) {
 绘制的菜单在 150 ms 内从打开处的 96% 放大并淡入，关闭时缩小到 96% 并淡出（系统要求减少动效时只淡入淡出）。`m.Style` 在主题外观之上设置菜单面板及其子菜单面板的样式：圆角、颜色或自己的动效；空的 `Enter` 和 `Exit` 样式会关闭淡入淡出：
 
 ```go
-m.Style(ui.Style{Radius: 12, Enter: &ui.Style{}, Exit: &ui.Style{}})
+m.Style(s.Radius(12), s.Enter(), s.Exit())
 ```
 
 ### 窗口的每个菜单

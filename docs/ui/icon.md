@@ -14,11 +14,11 @@ var saveSVG []byte
 
 var save = ui.MustParseSVG(saveSVG)
 
-ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 	ui.Icon(save)
 	ui.Text("Save")
 })
-ui.Icon(save).Style(ui.Style{Width: 24, Height: 24, TextColor: s.Palette.Danger})
+ui.Icon(save).Style(s.Width(24), s.Height(24), s.TextColor(s.Palette.Danger))
 ```
 
 Parse SVGs once, outside the view. Set `Width` and `Height` in `Style` for
@@ -33,19 +33,19 @@ gives them its text color, an icon goes before the label:
 ```go
 ui.PrimaryButton("").Label("Save").Children(func() {
 	ui.Icon(save)
-	ui.Text("Save").Style(ui.Style{NoWrap: true})
+	ui.Text("Save").Style(s.NoWrap(true))
 })
 ```
 
 `Style.Pose` turns an icon, as a disclosure arrow that opens:
 
 ```go
-ui.Icon(chevron).Style(func() ui.Style {
+ui.Icon(chevron).Style(s.Dynamic(func() s.Attr {
 	if open.Get() {
-		return ui.Style{Pose: s.Pose{Rotate: 90}}
+		return s.Rotate(90)
 	}
-	return ui.Style{}
-})
+	return s.Attr{}
+}))
 ```
 
 How MyGo draws SVGs, and what of them it draws, is on the

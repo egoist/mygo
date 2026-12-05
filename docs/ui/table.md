@@ -22,9 +22,9 @@ sorted := ui.NewMemoFunc(func() []File {
 ui.Table(sorted, func(f File) int { return f.ID }, cols, func(f File, col int) {
 	switch col {
 	case 0:
-		ui.Text(f.Name).Style(ui.Style{NoWrap: true})
+		ui.Text(f.Name).Style(s.NoWrap(true))
 	case 1:
-		ui.Text(f.Kind).Style(ui.Style{NoWrap: true})
+		ui.Text(f.Kind).Style(s.NoWrap(true))
 	case 2:
 		ui.Text(f.Size)
 	}

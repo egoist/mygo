@@ -13,9 +13,9 @@ import (
 var (
 	groupShown  = style.Frac(1)
 	groupHidden = style.Frac(0)
-	groupAction = Style{Width: style.Px(20), Height: style.Px(20), Opacity: groupHidden,
-		GroupHover: &Style{Opacity: groupShown}}
-	groupRow = Style{Direction: style.Horizontal, Height: style.Px(30), Gap: 8}
+	groupAction = style.Of(style.Width(20), style.Height(20), style.Opacity(groupHidden),
+		style.GroupHover(style.Opacity(groupShown)))
+	groupRow = style.Of(style.Direction(style.Horizontal), style.Height(30), style.Gap(8))
 )
 
 // groupOpacity returns the opacity of the element labeled s as resolved.
@@ -34,10 +34,10 @@ func TestGroupHover(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Row().Label("row").Group().Style(groupRow).Children(func() {
-				Text("Name").Style(Style{Width: style.Px(100)})
+				Text("Name").Style(style.Width(100))
 				Box().Label("act").Style(groupAction)
 			})
-			Box().Label("below").Style(Style{Height: style.Px(30)})
+			Box().Label("below").Style(style.Height(30))
 		})
 	}, 400, 200)
 	if o := groupOpacity(t, tt, "act"); o != groupHidden {
@@ -67,7 +67,7 @@ func TestGroupHover(t *testing.T) {
 // Groups nest: an element follows the nearest group around it.
 func TestGroupNested(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Label("card").Group().Style(Style{Padding: style.Pad(20), Width: style.Px(300)}).Children(func() {
+		Column().Label("card").Group().Style(style.Padding(20), style.Width(300)).Children(func() {
 			Box().Label("cardAct").Style(groupAction)
 			Row().Label("row").Group().Style(groupRow).Children(func() {
 				Box().Label("rowAct").Style(groupAction)
@@ -92,8 +92,8 @@ func TestGroupNested(t *testing.T) {
 // by Tab.
 func TestGroupFocusWithin(t *testing.T) {
 	lit := style.RGB(0, 0, 255)
-	field := Style{Padding: style.Pad(4), FocusWithin: &Style{BorderColor: lit}}
-	label := Style{GroupFocusWithin: &Style{TextColor: lit}}
+	field := style.Of(style.Padding(4), style.FocusWithin(style.BorderColor(lit)))
+	label := style.GroupFocusWithin(style.TextColor(lit))
 	a, b := NewSignal(""), NewSignal("")
 	tt := NewTester(func() {
 		Column().Children(func() {
@@ -145,7 +145,7 @@ func TestGroupFocusWithin(t *testing.T) {
 // GroupPressed follows a press inside the group, by the pointer or by
 // Space on its button.
 func TestGroupPressed(t *testing.T) {
-	mark := Style{Width: style.Px(10), Height: style.Px(10), GroupPressed: &Style{Opacity: style.Frac(0.5)}}
+	mark := style.Of(style.Width(10), style.Height(10), style.GroupPressed(style.Opacity(0.5)))
 	tt := NewTester(func() {
 		Row().Label("row").Group().Style(groupRow).Children(func() {
 			Box().Label("mark").Style(mark)
@@ -186,8 +186,8 @@ func TestGroupPressed(t *testing.T) {
 // A group's state animates what follows it with its Transition, as the
 // element's own states do.
 func TestGroupTransition(t *testing.T) {
-	act := groupAction.With(Style{Transition: &Transition{Opacity: true,
-		Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}})
+	act := style.Of(groupAction, Animate(&Transition{Opacity: true,
+		Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 	tt := NewTester(func() {
 		Row().Group().Style(groupRow).Children(func() {
 			Box().Label("act").Style(act)
@@ -223,12 +223,12 @@ func TestGroupDependents(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			a = Row().Label("a").Style(groupRow).Children(func() {
-				Box().Label("x").Style(func() Style {
+				Box().Label("x").Style(style.Dynamic(func() style.Attr {
 					if grouped.Get() {
 						return groupAction
 					}
-					return Style{Width: style.Px(20), Height: style.Px(20)}
-				})
+					return style.Of(style.Width(20), style.Height(20))
+				}))
 				Show(shown, func() { Box().Label("y").Style(groupAction) })
 			}).Group() // after its children: they join it
 			b = Row().Label("b").Group().Style(groupRow)
@@ -308,7 +308,7 @@ func TestGroupHoverBudget(t *testing.T) {
 		ScrollView().Children(func() {
 			for i := range n {
 				Row().Group().Style(groupRow).Children(func() {
-					Text(fmt.Sprint("Row ", i)).Style(Style{Width: style.Px(200)})
+					Text(fmt.Sprint("Row ", i)).Style(style.Width(200))
 					Box().Style(groupAction)
 				})
 			}
@@ -341,14 +341,14 @@ func TestGroupHoverBudget(t *testing.T) {
 func TestGroupStateOrder(t *testing.T) {
 	tb := newStyleTable()
 	f := func(v float32) style.Fraction { return style.Frac(v) }
-	id := tb.intern(Style{
-		GroupFocusWithin: &Style{Opacity: f(0.1), Width: 1},
-		GroupHover:       &Style{Opacity: f(0.2)},
-		GroupPressed:     &Style{Opacity: f(0.3)},
-		FocusWithin:      &Style{Opacity: f(0.4)},
-		Hover:            &Style{Opacity: f(0.5)},
-		Disabled:         &Style{Opacity: f(0.6)},
-	})
+	id := tb.intern(style.Of(
+		style.GroupFocusWithin(style.Opacity(f(0.1)), style.Width(1)),
+		style.GroupHover(style.Opacity(f(0.2))),
+		style.GroupPressed(style.Opacity(f(0.3))),
+		style.FocusWithin(style.Opacity(f(0.4))),
+		style.Hover(style.Opacity(f(0.5))),
+		style.Disabled(style.Opacity(f(0.6))),
+	))
 	for _, c := range []struct {
 		states uint16
 		want   style.Fraction

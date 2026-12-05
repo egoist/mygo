@@ -21,18 +21,18 @@ func newCombo() *combo {
 }
 
 func (m *combo) view() {
-	Row().Style(Style{Align: style.Start, Gap: 10}).Children(func() {
+	Row().Style(style.Align(style.Start), style.Gap(10)).Children(func() {
 		var field Element
 		Column().OnFocusLeave(func() { m.left++ }).Children(func() {
-			field = ButtonBase().Style(Style{Width: style.Px(60), Height: style.Px(20)}).Label("field")
+			field = ButtonBase().Style(style.Width(60), style.Height(20)).Label("field")
 		})
-		ButtonBase().Style(Style{Width: style.Px(60), Height: style.Px(20)}).Label("other")
+		ButtonBase().Style(style.Width(60), style.Height(20)).Label("other")
 		Show(m.late.Get, func() {
-			ButtonBase().Style(Style{Width: style.Px(60), Height: style.Px(20)}).Label("late").AutoFocus()
+			ButtonBase().Style(style.Width(60), style.Height(20)).Label("late").AutoFocus()
 		})
 		Show(m.open.Get, func() {
 			AttachTo(field, Placement{}, func(Element) {
-				opt := ButtonBase().Style(Style{Width: style.Px(60), Height: style.Px(20)}).Label("option")
+				opt := ButtonBase().Style(style.Width(60), style.Height(20)).Label("option")
 				if m.focusList.Peek() {
 					opt.AutoFocus()
 				}
@@ -136,7 +136,7 @@ func TestFocusTakesText(t *testing.T) {
 			TextInput(name).Label("name")
 			TextInput(ro).ReadOnly(true).Label("fixed")
 			Button("go")
-			Box().Style(Style{Width: style.Px(40), Height: style.Px(20)}).Label("term").Focusable().TextClient(&fakeTextClient{})
+			Box().Style(style.Width(40), style.Height(20)).Label("term").Focusable().TextClient(&fakeTextClient{})
 		})
 	}, 300, 200)
 	if c.FocusTakesText() {
@@ -182,7 +182,7 @@ func TestFocusGroupIsOneTabStop(t *testing.T) {
 	labels := []string{"Before", "Cut", "Bold", "Paste", "After"}
 	bold := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Button("Before")
 			Row().Role(RoleToolbar).Label("Edit").FocusGroup(Horizontal).Children(func() {
 				Button("Cut")
@@ -270,9 +270,9 @@ func TestTabStopFalse(t *testing.T) {
 	var card Element
 	labels := []string{"Before", "Inside", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Button("Before")
-			card = Column().Style(Style{Padding: style.Pad(20)}).TabStop(false).Label("Card").Children(func() {
+			card = Column().Style(style.Padding(20)).TabStop(false).Label("Card").Children(func() {
 				Button("Inside")
 			})
 			Button("After")
@@ -317,7 +317,7 @@ func TestTabStopFalse(t *testing.T) {
 	tt = NewTester(func() {
 		Column().Children(func() {
 			Button("Before")
-			card = Column().Style(Style{Padding: style.Pad(20)}).TabStop(false).TabStop(true).Label("Card").Children(func() {
+			card = Column().Style(style.Padding(20)).TabStop(false).TabStop(true).Label("Card").Children(func() {
 				Button("Inside")
 			})
 		})
@@ -333,7 +333,7 @@ func TestTabStopFalse(t *testing.T) {
 func TestFocusGroupEntersPastTabStopFalse(t *testing.T) {
 	labels := []string{"Before", "Cut", "Copy", "Paste", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Button("Before")
 			Row().FocusGroup(Horizontal).Children(func() {
 				Button("Cut").TabStop(false)
@@ -364,8 +364,8 @@ func TestFocusGroupLeavesKeysToWhatTakesThem(t *testing.T) {
 	tt := NewTester(func() {
 		Row().FocusGroup(Horizontal).Children(func() {
 			Button("Cut")
-			TextInput(name).Label("Name").Style(Style{Width: style.Px(100)})
-			Slider(volume, 0, 1).Label("Volume").Style(Style{Width: style.Px(100)})
+			TextInput(name).Label("Name").Style(style.Width(100))
+			Slider(volume, 0, 1).Label("Volume").Style(style.Width(100))
 			Button("Paste")
 		})
 	}, 600, 200)
@@ -450,9 +450,9 @@ func TestFocusBind(t *testing.T) {
 func focusRows(row func(i int, b Element)) func() {
 	return func() {
 		Column().Children(func() {
-			ScrollView().Label("rows").Style(Style{Height: style.Px(200)}).Children(func() {
+			ScrollView().Label("rows").Style(style.Height(200)).Children(func() {
 				for i := range 60 {
-					row(i, Button(fmt.Sprintf("Row %d", i)).Style(Style{Height: style.Px(24), NoShrink: true}))
+					row(i, Button(fmt.Sprintf("Row %d", i)).Style(style.Height(24), style.NoShrink(true)))
 				}
 			})
 		})
@@ -533,8 +533,8 @@ func TestFocusPreventScroll(t *testing.T) {
 				show := NewSignal(!auto)
 				var below, scroll Element
 				tt := NewTester(func() {
-					scroll = ScrollView().Style(Style{Height: style.Px(100), Width: style.Px(200), Grow: -1}).Children(func() {
-						Box().Style(Style{Height: style.Px(300), Width: style.Px(100), NoShrink: true})
+					scroll = ScrollView().Style(style.Height(100), style.Width(200), style.Grow(-1)).Children(func() {
+						Box().Style(style.Height(300), style.Width(100), style.NoShrink(true))
 						Show(show.Get, func() {
 							below = Button("Below")
 							if auto {

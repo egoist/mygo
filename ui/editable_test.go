@@ -13,7 +13,7 @@ func TestEditableText(t *testing.T) {
 	title := NewSignal("Untitled.md")
 	changes := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8), style.Align(style.Start)).Children(func() {
 			EditableText(title)
 			Button("Other")
 		})
@@ -167,8 +167,8 @@ func TestEditableTextPassesClicks(t *testing.T) {
 	title := NewSignal("Card")
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			Box().Style(Style{Padding: style.Pad(12)}).OnClick(func() { clicks++ }).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Padding(12)).OnClick(func() { clicks++ }).Children(func() {
 				EditableText(title)
 			})
 		})
@@ -187,7 +187,7 @@ func TestEditableTextLeavesClicksToItsContainer(t *testing.T) {
 	name := NewSignal("Notes")
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(12), Align: style.Start}).OnClick(func() { clicks++ }).Children(func() {
+		Column().Style(style.Padding(12), style.Align(style.Start)).OnClick(func() { clicks++ }).Children(func() {
 			EditableText(name)
 			Text("3 files")
 		})

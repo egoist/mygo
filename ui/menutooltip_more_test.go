@@ -19,7 +19,7 @@ func TestMenuItemTooltip(t *testing.T) {
 	}
 	t.Run("system", func(t *testing.T) {
 		tt := NewTester(func() {
-			Row().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Report.pdf") }).ContextMenu(menu)
+			Row().Style(style.Padding(20)).Children(func() { Text("Report.pdf") }).ContextMenu(menu)
 		}, 400, 300)
 		tt.RightClick("Report.pdf")
 		if m := tt.SystemMenu(); m == nil || len(m.Items) != 2 || m.Items[1].ToolTip != tip || m.Items[0].ToolTip != "" {
@@ -28,7 +28,7 @@ func TestMenuItemTooltip(t *testing.T) {
 	})
 	t.Run("drawn", func(t *testing.T) {
 		tt := NewTester(func() {
-			Row().Style(Style{Padding: style.Pad(20)}).Children(func() { Text("Report.pdf") }).PopoverMenu(menu)
+			Row().Style(style.Padding(20)).Children(func() { Text("Report.pdf") }).PopoverMenu(menu)
 		}, 400, 300)
 		tt.RightClick("Report.pdf")
 		tt.Hover("Run")
@@ -45,7 +45,7 @@ func TestMenuItemTooltip(t *testing.T) {
 func TestMenuItemTooltipByKeys(t *testing.T) {
 	const tip = "Runs the query under the caret"
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(20)}).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
+		Row().Style(style.Padding(20)).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
 			m.Item("Open")
 			m.Item("Run").Shortcut(Cmd, KeyEnter).Tooltip(tip)
 		})
@@ -67,7 +67,7 @@ func TestMenuItemTooltipByKeys(t *testing.T) {
 // moved in, the button it opened from shows no focus ring and no tip.
 func TestMenuKeysThenPointer(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(40), Align: style.Start}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Align(style.Start)).Children(func() {
 			Button("More").Tooltip("More actions").PopoverMenuButton(func(m *Menu) {
 				m.Item("Copy")
 				m.Item("Paste")
@@ -92,7 +92,7 @@ func TestMenuKeysThenPointer(t *testing.T) {
 // shows its tip, and a press opens its menu and hides the tip.
 func TestAccessDisabledMenuButtonTip(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(40), Align: style.Start}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(40), style.Align(style.Start)).Children(func() {
 			Button("More").AccessDisabled(true).Tooltip("Read only").PopoverMenuButton(func(m *Menu) { m.Item("Copy") })
 		})
 	}, 400, 300)
@@ -115,8 +115,8 @@ type unavailableApp struct{ chosen []string }
 const runTip = "Connect to run queries"
 
 func (a *unavailableApp) view() {
-	Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-		Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+		Row().Style(style.Padding(8)).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
 			m.Item("Open").OnClick(func() { a.chosen = append(a.chosen, "Open") })
 			m.Item("Run").Disabled(true).Tooltip(runTip).OnClick(func() { a.chosen = append(a.chosen, "Run") })
 			m.Submenu("Export", func(m *Menu) { m.Item("CSV") }).Disabled(true)
@@ -201,8 +201,8 @@ func TestMenuUnavailablePointerSkip(t *testing.T) {
 	reachUnavailable(t, false)
 	var chosen []string
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-			Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+			Row().Style(style.Padding(8)).Focusable().Label("Report").Children(func() { Text("Report.pdf") }).PopoverMenu(func(m *Menu) {
 				m.Submenu("More", func(m *Menu) { m.Item("Deeper") })
 				m.Item("Run").Disabled(true).OnClick(func() { chosen = append(chosen, "Run") })
 				m.Item("Copy").OnClick(func() { chosen = append(chosen, "Copy") })

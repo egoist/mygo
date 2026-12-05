@@ -13,8 +13,8 @@ func TestSelectionShowsUnderItsPopoverMenu(t *testing.T) {
 	const s = "Selected words"
 	highlight := style.RGB(255, 200, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-			Column().Selectable().Style(Style{SelectionColor: highlight}).Children(func() { Text(s) }).PopoverMenu(func(m *Menu) {
+		Column().Style(style.Padding(20)).Children(func() {
+			Column().Selectable().Style(style.SelectionColor(highlight)).Children(func() { Text(s) }).PopoverMenu(func(m *Menu) {
 				m.Item("Quote")
 				m.EditItems()
 			})
@@ -58,7 +58,7 @@ func TestInputSelectionShowsUnderItsDrawnMenu(t *testing.T) {
 	var input Element
 	tt := NewTester(func() {
 		Current().SetMenuPresentation(PopoverMenus)
-		input = TextInput(NewSignal("Selected words")).Style(Style{Width: 200, SelectionColor: highlight}).AutoFocus()
+		input = TextInput(NewSignal("Selected words")).Style(style.Width(200), style.SelectionColor(highlight)).AutoFocus()
 	}, 300, 300)
 	tt.Key(Cmd, KeyA)
 	box := input.Bounds()

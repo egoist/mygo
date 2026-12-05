@@ -114,7 +114,7 @@ func (st *viewState) image(c *ui.Context, url string) ui.Reader[ui.ImageSource] 
 func (st *viewState) images(c *ui.Context, r *blockRow) {
 	th := &st.th
 	label := l10n.In(c.Locale()).Image()
-	ui.Column().Style(ui.Style{Gap: th.em(0.5), Align: style.Start}).Children(func() {
+	ui.Column().Style(style.Gap(th.em(0.5)), style.Align(style.Start)).Children(func() {
 		ui.For(r.imgs, func(ref imageRef) imageRef { return ref }, func(ref imageRef) {
 			var src ui.Reader[ui.ImageSource]
 			if !ref.pending {
@@ -123,7 +123,7 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {
 				s := src.Peek()
 				img := ui.Image(func() ui.ImageSource { return s }).Fit(ui.Contain)
-				is := ui.Style{MaxWidth: style.Percent(100), Radius: th.em(0.3)}
+				is := style.Of(style.MaxWidth(style.Percent(100)), style.Radius(th.em(0.3)))
 				if w, h := imageSize(s); w > 0 && h > 0 {
 					// Narrowed to the view, it keeps its shape: its height
 					// follows its width, as CSS's height: auto.
@@ -138,9 +138,9 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 				if text == "" {
 					text = label
 				}
-				ui.Row().Style(ui.Style{Padding: style.Pad(th.em(0.5), th.em(0.75)), Radius: th.em(0.3), Background: th.CodeBackground}).
+				ui.Row().Style(style.Padding(th.em(0.5), th.em(0.75)), style.Radius(th.em(0.3)), style.Background(th.CodeBackground)).
 					Role(ui.RoleImage).Label(ref.alt).Children(func() {
-					ui.Text(text).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875)})
+					ui.Text(text).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)))
 				})
 			})
 		})

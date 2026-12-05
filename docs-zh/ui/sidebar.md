@@ -21,7 +21,7 @@ ui.Sidebar(mailbox, func() {
 	ui.SidebarSection("Tags", nil, func() {
 		ui.SidebarItem("work", nil, "Work")
 	})
-}).Label("Mailboxes").Style(ui.Style{Width: 220})
+}).Label("Mailboxes").Style(s.Width(220))
 ```
 
 - `ui.SidebarItem(id, icon, label)` 选择 `id`，在 `icon`（为 `nil` 时没有图标）之后显示 `label`。用 `Children` 添加尾部元素，如[徽标](badge.md)。
@@ -45,7 +45,7 @@ ui.Effect(func() {
 ui.Sidebar(page, func() {
 	ui.SidebarItem("/notes", nil, "Notes")
 	ui.SidebarItem("/files", nil, "Files")
-}).Label("Pages").Style(ui.Style{Width: 220})
+}).Label("Pages").Style(s.Width(220))
 ```
 
 ## 辅助功能

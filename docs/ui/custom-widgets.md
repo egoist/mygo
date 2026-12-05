@@ -7,23 +7,23 @@ It runs once when mounted, so it needs no `Local` store or element key
 juggling.
 
 ```go
-var spoilerBase = ui.Style{
-	Padding: s.Pad(2, 6),
-	Radius:  4,
-	Cursor:  s.CursorPointer,
-}
+var spoilerBase = s.Of(
+	s.Padding(2, 6),
+	s.Radius(4),
+	s.Cursor(s.CursorPointer),
+)
 
 // Spoiler hides text until clicked, or pressed with Enter or Space.
 func Spoiler(text string) ui.Element {
 	shown := ui.NewSignal(false)
 	return ui.Box().
 		BaseStyle(spoilerBase).
-		Style(func() ui.Style {
+		Style(s.Dynamic(func() s.Attr {
 			if shown.Get() {
-				return ui.Style{Background: s.Palette.Surface}
+				return s.Background(s.Palette.Surface)
 			}
-			return ui.Style{Background: s.Palette.Text}
-		}).
+			return s.Background(s.Palette.Text)
+		})).
 		Focusable().
 		Role(ui.RoleButton).
 		Label("Reveal spoiler").
@@ -87,7 +87,7 @@ handler whenever what it paints changes:
 
 ```go
 func ProgressRing(progress *ui.Signal[float64]) ui.Element {
-	el := ui.Box().BaseStyle(ui.Style{Width: 32, Height: 32}).Role(ui.RoleProgress)
+	el := ui.Box().BaseStyle(s.Width(32), s.Height(32)).Role(ui.RoleProgress)
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		var ring ui.Path
 		ring.Circle(r.X+r.W/2, r.Y+r.H/2, min(r.W, r.H)/2-2)
@@ -202,7 +202,7 @@ background, a border and a text:
 
 ```go
 ui.ButtonBase().Label("Close").OnClick(close).
-	Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+	Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
 	Children(func() { ui.Icon(xmark) })
 ```
 

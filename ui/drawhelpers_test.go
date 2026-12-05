@@ -71,7 +71,7 @@ func TestParsedPathDraws(t *testing.T) {
 	// and a frame paints again when the mask atlas makes room.
 	render := func(path func() *Path) []byte {
 		return Render(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(pt *Painter, r Rect) {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Draw(func(pt *Painter, r Rect) {
 				pt.FillPath(path(), style.RGB(0, 0, 255))
 				pt.StrokePath(path().Trim(0, 0.5), 3, style.RGB(255, 0, 0))
 			})
@@ -112,11 +112,11 @@ func TestTransformHelpers(t *testing.T) {
 func TestStrokeDashedAndDrawOver(t *testing.T) {
 	red, blue := style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(60)}).
+		Box().Style(style.Width(100), style.Height(60)).
 			Draw(func(p *Painter, r Rect) { p.StrokeDashed(r, red, 6, 2) }).
 			DrawOver(func(p *Painter, r Rect) { p.Fill(Rect{r.X, r.Y, 10, 10}, blue, 0) }).
 			Children(func() {
-				Box().Style(Style{Width: style.Px(40), Height: style.Px(40), Background: style.RGB(0, 255, 0)})
+				Box().Style(style.Width(40), style.Height(40), style.Background(style.RGB(0, 255, 0)))
 			})
 	}, 200, 100)
 	var dashed, child, over = -1, -1, -1
@@ -154,13 +154,13 @@ func TestAnimationFrameRate(t *testing.T) {
 	full := false
 	draws := 0
 	tt := newTesterWith(func(h *testHost) { h.hz = 120 }, func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(20)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			draws++
 			if fps > 0 {
 				p.AnimationFrameRate(fps)
 			}
 		})
-		Box().Style(Style{Width: style.Px(10), Height: style.Px(10)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			if full {
 				p.AnimationFrame()
 			}
@@ -226,7 +226,7 @@ func TestRepaintAfter(t *testing.T) {
 	show := NewSignal(true)
 	tt := NewTester(func() {
 		Show(show.Get, func() {
-			Box().Style(Style{Width: style.Px(20), Height: style.Px(20)}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) {
 				draws++
 				for _, d := range after {
 					p.RepaintAfter(d)

@@ -32,7 +32,7 @@ func TestSymbolElement(t *testing.T) {
 // in the symbol's color.
 func TestSymbolFallback(t *testing.T) {
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Symbol("no.such.symbol").Size(20).Color(style.RGB(255, 0, 0)).Fallback(square)
 		})
 	}, 40, 40)
@@ -55,7 +55,7 @@ func TestSymbolThemeColor(t *testing.T) {
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		c0 = c
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Symbol("no.such.symbol").Size(20).Fallback(square)
 		})
 	}, 40, 40)

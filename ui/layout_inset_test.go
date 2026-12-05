@@ -11,9 +11,9 @@ import (
 // stay where they are.
 func TestLayoutInsetChild(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200, Height: 100}).Children(func() {
-			cellBox("moved", Style{Width: 40, Height: 20, NoShrink: true, Left: sty.Px(10), Top: sty.Px(5)})
-			cellBox("sibling", Style{Width: 40, Height: 20, NoShrink: true})
+		Column().Style(sty.Width(200), sty.Height(100)).Children(func() {
+			cellBox("moved", sty.Of(sty.Width(40), sty.Height(20), sty.NoShrink(true), sty.Left(10), sty.Top(5)))
+			cellBox("sibling", sty.Of(sty.Width(40), sty.Height(20), sty.NoShrink(true)))
 		})
 	}, 200, 100)
 	checkBoxes(t, map[string]Rect{"moved": box(t, tt, "moved"), "sibling": box(t, tt, "sibling")},
@@ -21,9 +21,9 @@ func TestLayoutInsetChild(t *testing.T) {
 
 	// In a grid too, and right to left Right wins over Left.
 	tt = NewTester(func() {
-		Box().Style(Style{Width: 200, Columns: sty.Repeat(2, sty.Fr(1))}).Children(func() {
-			cellBox("cell", Style{Height: 20, Left: sty.Px(10), Right: sty.Px(4), Bottom: sty.Percent(50)})
-			cellBox("next", Style{Height: 20})
+		Box().Style(sty.Width(200), sty.Columns(sty.Repeat(2, sty.Fr(1)))).Children(func() {
+			cellBox("cell", sty.Of(sty.Height(20), sty.Left(10), sty.Right(4), sty.Bottom(sty.Percent(50))))
+			cellBox("next", sty.Height(20))
 		})
 	}, 200, 100)
 	checkBoxes(t, map[string]Rect{"cell": box(t, tt, "cell"), "next": box(t, tt, "next")},

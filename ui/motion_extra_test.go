@@ -14,9 +14,9 @@ func TestAnimatedColor(t *testing.T) {
 	var c *AnimatedColor
 	tt := NewTester(func() {
 		c = NewAnimatedColor(style.RGBA(255, 0, 0, 0), Animation{Duration: 100 * time.Millisecond, Ease: Linear})
-		Box().Label("box").Style(func() Style {
-			return Style{Width: style.Px(10), Height: style.Px(10), Background: c.Get()}
-		})
+		Box().Label("box").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(10), style.Height(10), style.Background(c.Get()))
+		}))
 	}, 100, 100)
 	shown := func() style.Color { return tt.e.style(tt.find("box")).Background }
 	c.Set(style.RGB(0, 0, 255))
@@ -72,13 +72,13 @@ func TestAnimatedColorInOklab(t *testing.T) {
 func TestWidthTransition(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("panel").Style(func() Style {
-			s := Style{Width: 100, Height: 20, Transition: &Transition{Width: true, Animation: linear.Animation}}
+		Box().Label("panel").Style(style.Dynamic(func() cstyle {
+			s := style.Of(style.Width(100), style.Height(20), Animate(&Transition{Width: true, Animation: linear.Animation}))
 			if open.Get() {
 				s.Width, s.Height = 180, 60
 			}
 			return s
-		})
+		}))
 	}, 300, 200)
 	open.Set(true)
 	tt.Frame()
@@ -108,13 +108,13 @@ func TestTransitioning(t *testing.T) {
 	var moving Reader[bool]
 	var heard []bool
 	tt := NewTester(func() {
-		b := Box().Style(func() Style {
-			s := Style{Width: 20, Height: 20, Transition: linear}
+		b := Box().Style(style.Dynamic(func() cstyle {
+			s := style.Of(style.Width(20), style.Height(20), Animate(linear))
 			if far.Get() {
-				s.Pose = style.Pose{X: 100}
+				s.Pose = style.Transform{X: 100}
 			}
 			return s
-		})
+		}))
 		moving = b.Transitioning()
 		Watch(moving.Get, func(on, _ bool) { heard = append(heard, on) })
 	}, 200, 100)

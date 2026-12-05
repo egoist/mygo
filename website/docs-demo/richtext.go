@@ -11,9 +11,9 @@ import (
 )
 
 var (
-	formatBar = ui.Style{Direction: s.Horizontal, Gap: 4, AlignSelf: s.Stretch}
-	tool      = ui.Style{Padding: s.Pad(3, 9)}
-	toolOn    = tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
+	formatBar = s.Of(s.Direction(s.Horizontal), s.Gap(4), s.AlignSelf(s.Stretch))
+	tool      = s.Padding(3, 9)
+	toolOn    = s.Of(tool, s.Background(s.Palette.Accent.Alpha(0.18)))
 )
 
 func init() {
@@ -42,15 +42,15 @@ func init() {
 				{"•", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Bullets }, func() { doc.ToggleList(richtext.Bullets) }},
 				{"☐", func(f richtext.Formatting) bool { return f.Paragraph.List == richtext.Tasks }, func() { doc.ToggleList(richtext.Tasks) }},
 			} {
-				ui.Button(b.label).OnClick(b.run).Style(func() ui.Style {
+				ui.Button(b.label).OnClick(b.run).Style(s.Dynamic(func() s.Attr {
 					if b.on(f.Get()) {
 						return toolOn
 					}
 					return tool
-				})
+				}))
 			}
 		})
-		richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(framed.With(ui.Style{Height: 190}))
+		richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(framed, s.Height(190))
 		status(func() string {
 			t := doc.Text()
 			words := len(strings.FieldsFunc(t.PlainText(), unicode.IsSpace))

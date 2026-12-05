@@ -56,7 +56,7 @@ func rest(tt *Tester) {
 func TestNumericContentTransition(t *testing.T) {
 	value := NewSignal("120")
 	tt := NewTester(func() {
-		Text(value).Style(Style{FontSize: 30}).ContentTransition(ContentTransition{Numeric: true, Animation: lin100})
+		Text(value).Style(style.FontSize(30)).ContentTransition(ContentTransition{Numeric: true, Animation: lin100})
 	}, 200, 60)
 	base := clips(tt)
 	if all, faded := paintedGlyphs(tt); all != 3 || faded != 0 {
@@ -130,7 +130,7 @@ func glyphRuns(tt *Tester) (n, transformed int) {
 func TestIconContentTransition(t *testing.T) {
 	icon := NewSignal(squareSVG)
 	tt := NewTester(func() {
-		Icon(icon).Label("icon").Style(Style{FontSize: 40}).ContentTransition(ContentTransition{Animation: lin100})
+		Icon(icon).Label("icon").Style(style.FontSize(40)).ContentTransition(ContentTransition{Animation: lin100})
 	}, 100, 100)
 	n0, _ := glyphRuns(tt)
 	if n0 != 1 {
@@ -231,7 +231,7 @@ func TestImageContentTransition(t *testing.T) {
 	// Sized by its style, it shows a picture going to none fade out.
 	src.Set(red)
 	sized := NewTester(func() {
-		Image(src).Label("photo").Style(Style{Width: 40, Height: 40}).ContentTransition(ContentTransition{Animation: lin100})
+		Image(src).Label("photo").Style(style.Width(40), style.Height(40)).ContentTransition(ContentTransition{Animation: lin100})
 	}, 200, 100)
 	src.Set(nil)
 	sized.Advance(34 * time.Millisecond)
@@ -270,7 +270,7 @@ func TestContentTransitionAcrossFontFlush(t *testing.T) {
 		words := [...]string{"Saved", "Saving"}
 		Column().Children(func() {
 			Text(func() string { return words[(frame.Get()/6)%2] }).ContentTransition(ContentTransition{})
-			Text("Title").Style(func() Style { return Style{FontSize: 12 + float32(frame.Get())*0.01} })
+			Text("Title").Style(style.Dynamic(func() style.Attr { return style.FontSize(12 + float32(frame.Get())*0.01) }))
 		})
 	}, 400, 200)
 	gen := tt.e.text.Generation()
@@ -314,8 +314,8 @@ func TestContentTransitionSelectionPaintOrder(t *testing.T) {
 		value := NewSignal("120")
 		highlight, background := style.RGB(255, 200, 0), style.RGB(80, 80, 80)
 		tt := NewTester(func() {
-			Column().Selectable().Style(Style{SelectionColor: highlight}).Children(func() {
-				Text(value).Style(Style{TextBackground: background}).ContentTransition(tr)
+			Column().Selectable().Style(style.SelectionColor(highlight)).Children(func() {
+				Text(value).Style(style.TextBackground(background)).ContentTransition(tr)
 			})
 		}, 200, 100)
 		value.Set("130")

@@ -28,27 +28,27 @@ func Overlay(fn func()) {
 // have one (AttachedPlacement), in 150 ms. While the system asks for
 // less motion they only fade. The same pointers each time, so that the
 // looks made with it are one style.
-var overlayMotionMade *Style
+var overlayMotionMade *cstyle
 
-func overlayMotion() Style {
-	return *looks(&overlayMotionMade, func() *Style {
-		gone := &Style{Opacity: style.Frac(0), Pose: style.Pose{Scale: 0.96}}
-		return &Style{
-			Transition: &Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true},
-			Enter:      gone, Exit: gone,
-		}
+func overlayMotion() cstyle {
+	return *looks(&overlayMotionMade, func() style.Attr {
+		gone := style.Of(style.Opacity(0), style.Scale(0.96))
+		return style.Of(
+			Animate(&Transition{Animation: Animation{Duration: 150 * time.Millisecond}, Opacity: true, Pose: true}),
+			style.Enter(gone), style.Exit(gone),
+		)
 	})
 }
 
 // popoverStyle is the look of a popover's panel. The looks of overlays
 // are functions, not variables, which apps without overlays would make as
 // they start.
-func popoverStyle() Style {
-	return Style{
-		Padding: style.Pad(4), Gap: 4, Radius: 8, MinWidth: 120,
-		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
-		Shadow: style.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)},
-	}
+func popoverStyle() style.Attr {
+	return style.Of(
+		style.Padding(4), style.Gap(4), style.Radius(8), style.MinWidth(120),
+		style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)}),
+	)
 }
 
 // Popover shows a panel beside anchor while open is true, below it unless
@@ -81,7 +81,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
-		panel.baseStyle(popoverStyle().With(overlayMotion()))
+		panel.baseStyle(popoverStyle(), overlayMotion())
 		fn(panel)
 	}, place)
 }
@@ -159,18 +159,20 @@ func expands(el Element, open func() bool) {
 // backdropStyle is the look of a dialog's backdrop, and dialogStyle of
 // its panel; backdropBase is a DialogBase's backdrop, which centers its
 // panel.
-func backdropStyle() Style {
-	return Style{Align: style.Center, Justify: style.Center, Padding: style.Pad(24), Background: style.RGBA(0, 0, 0, 0.4)}
+func backdropStyle() style.Attr {
+	return style.Of(style.Align(style.Center), style.Justify(style.Center), style.Padding(24), style.Background(style.RGBA(0, 0, 0, 0.4)))
 }
 
-func backdropBase() Style { return Style{Align: style.Center, Justify: style.Center} }
+func backdropBase() style.Attr {
+	return style.Of(style.Align(style.Center), style.Justify(style.Center))
+}
 
-func dialogStyle() Style {
-	return Style{
-		MinWidth: 280, MaxWidth: 560, Padding: style.Pad(20), Gap: 12, Radius: 12,
-		Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.Border,
-		Shadow: style.Shadow{Y: 12, Blur: 40, Color: style.RGBA(0, 0, 0, 0.25)},
-	}
+func dialogStyle() style.Attr {
+	return style.Of(
+		style.MinWidth(280), style.MaxWidth(560), style.Padding(20), style.Gap(12), style.Radius(12),
+		style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Shadow(style.BoxShadow{Y: 12, Blur: 40, Color: style.RGBA(0, 0, 0, 0.25)}),
+	)
 }
 
 // Dialog shows a panel over the dimmed window while open is true: fn gets
@@ -230,7 +232,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 		backdrop := backdropBase
 		if look {
 			backdrop = backdropStyle
-			panel.baseStyle(dialogStyle().With(overlayMotion()))
+			panel.baseStyle(dialogStyle(), overlayMotion())
 		}
 		back.baseStyle(backdrop())
 		l.panel = panel.id
@@ -238,7 +240,7 @@ func dialog(c *Context, open *Signal[bool], flags layerFlags, look bool, fn func
 		if m := c.e.motion; m != nil {
 			// The backdrop fades in and out as the panel comes and goes.
 			if fade, ok := m.fadeWith(c.e.style(panel.id)); ok {
-				back.baseStyle(backdrop().With(fade))
+				back.baseStyle(backdrop(), fade)
 			}
 		}
 	})
@@ -276,12 +278,12 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 	}
 	dialog(c, open, layerModal|layerFill|layerEscape|layerSwallow, true, func(back, panel Element) {
 		size := c.Size()
-		panel.Role(RoleAlertDialog).Label(title).Style(func() Style {
+		panel.Role(RoleAlertDialog).Label(title).Style(style.Dynamic(func() style.Attr {
 			// Within the room the window leaves inside the backdrop's
 			// padding, its least width too.
 			room := max(size.Get().Width-48, 0)
-			return Style{MinWidth: style.Px(min(280, room)), MaxWidth: style.Px(min(420, room))}
-		})
+			return style.Of(style.MinWidth(min(280, room)), style.MaxWidth(min(420, room)))
+		}))
 		c.e.x(panel.id).desc = message
 		if def < 0 && len(buttons) > 0 {
 			// No default: the alert holds the focus, which would go to
@@ -290,11 +292,11 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 			panel.TabStop(false).FocusRing(false)
 			c.e.setFocus(panel.id, false)
 		}
-		Text(title).Style(Style{FontWeight: style.Bold, FontSize: c.Theme().FontSize + 2})
+		Text(title).Style(style.FontWeight(style.Bold), style.FontSize(c.Theme().FontSize+2))
 		if message != "" {
-			Text(message).Style(Style{TextColor: style.Palette.TextMuted})
+			Text(message).Style(style.TextColor(style.Palette.TextMuted))
 		}
-		Row().Style(Style{Gap: 8, Wrap: true, Justify: style.End, Padding: style.Pad(8, 0, 0, 0)}).Children(func() {
+		Row().Style(style.Gap(8), style.Wrap(true), style.Justify(style.End), style.Padding(8, 0, 0, 0)).Children(func() {
 			for i, b := range buttons {
 				var el Element
 				if i == def {
@@ -302,9 +304,9 @@ func AlertDialog(open *Signal[bool], title, message string, buttons ...AlertButt
 				} else {
 					el = Button(b.Label)
 				}
-				el.Style(Style{MaxWidth: style.Fill})
+				el.Style(style.MaxWidth(style.Fill))
 				if b.Destructive {
-					el.Style(Style{TextColor: style.Palette.Danger})
+					el.Style(style.TextColor(style.Palette.Danger))
 				}
 				el.OnClick(func() {
 					open.Set(false)

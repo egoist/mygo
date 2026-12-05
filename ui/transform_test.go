@@ -23,8 +23,8 @@ func closeTo(t *testing.T, what string, got, want float32) {
 }
 
 // at places a box absolutely at (x, y), w by h.
-func at(x, y, w, h float32) Style {
-	return Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(y), Width: style.Px(w), Height: style.Px(h)}
+func at(x, y, w, h float32) style.Attr {
+	return style.Of(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(w), style.Height(h))
 }
 
 func TestTransformRenderingAndHitCoordinates(t *testing.T) {
@@ -34,7 +34,7 @@ func TestTransformRenderingAndHitCoordinates(t *testing.T) {
 	tt := NewTester(func() {
 		box = Box().OnClick(func() { clicks++ }).
 			OnPointer(func(ev PointerEvent) { events = append(events, ev) }).
-			Style(at(60, 50, 80, 30).With(Style{Background: style.RGB(220, 20, 30), Pose: style.Pose{Rotate: 45}}))
+			Style(at(60, 50, 80, 30), style.Background(style.RGB(220, 20, 30)), style.Rotate(45))
 	}, 220, 180)
 	x, y := box.LocalToWindow(15, 10)
 	if c := tt.Image().RGBAAt(int(x), int(y)); c.R != 220 || c.G != 20 {
@@ -69,15 +69,15 @@ func TestTransformRenderingAndHitCoordinates(t *testing.T) {
 func TestNestedTransformsComposeAndReflect(t *testing.T) {
 	var child Element
 	clicks := 0
-	topLeft := style.Pose{OriginX: style.Frac(0), OriginY: style.Frac(0)}
+	topLeft := style.Transform{OriginX: style.Frac(0), OriginY: style.Frac(0)}
 	tt := NewTester(func() {
 		outer := topLeft
 		outer.Scale, outer.X, outer.Y = 2, 10, 5
-		Box().Style(at(40, 30, 80, 80).With(Style{Pose: outer})).Children(func() {
+		Box().Style(at(40, 30, 80, 80), style.Pose(outer)).Children(func() {
 			inner := topLeft
 			inner.ScaleX, inner.Rotate = -1, 90
 			child = Box().OnClick(func() { clicks++ }).
-				Style(at(10, 15, 20, 10).With(Style{Pose: inner, Background: style.RGB(10, 120, 220)}))
+				Style(at(10, 15, 20, 10), style.Pose(inner), style.Background(style.RGB(10, 120, 220)))
 		})
 	}, 250, 220)
 	// The child's (5, 4) reflects to (-5, 4) and turns to (-4, -5), at
@@ -98,10 +98,10 @@ func TestTransformedNestedClips(t *testing.T) {
 	var child Element
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(at(50, 50, 80, 60).With(Style{Pose: style.Pose{Rotate: 30}, Radius: 12, Overflow: style.Clip})).Children(func() {
-			Box().Style(Style{Width: 50, Height: 50, Overflow: style.Clip, Pose: style.Pose{ScaleX: 1.2, ScaleY: 0.8}}).Children(func() {
+		Box().Style(at(50, 50, 80, 60), style.Rotate(30), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
+			Box().Style(style.Width(50), style.Height(50), style.Overflow(style.Clip), style.Pose(style.Transform{ScaleX: 1.2, ScaleY: 0.8})).Children(func() {
 				child = Box().OnClick(func() { clicks++ }).
-					Style(Style{Width: 100, Height: 80, NoShrink: true, Background: style.RGB(230, 0, 0)})
+					Style(style.Width(100), style.Height(80), style.NoShrink(true), style.Background(style.RGB(230, 0, 0)))
 			})
 		})
 	}, 220, 200)
@@ -125,7 +125,7 @@ func TestTransformedNestedClips(t *testing.T) {
 
 func TestTransformedViewStaysIdle(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 80, Height: 40, Background: style.RGB(20, 80, 120), Pose: style.Pose{Rotate: 10, X: 50, Y: 30}})
+		Box().Style(style.Width(80), style.Height(40), style.Background(style.RGB(20, 80, 120)), style.Translate(50, 30), style.Rotate(10))
 	}, 200, 120)
 	tt.Frame()
 	if tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
@@ -135,13 +135,13 @@ func TestTransformedViewStaysIdle(t *testing.T) {
 
 // posedInput shows a text input labeled "transformed input" in a box at
 // (80, 50) posed by pose, focused, and a popover attached to it.
-func posedInput(pose style.Pose) (*Tester, Element) {
+func posedInput(pose style.Transform) (*Tester, Element) {
 	value := NewSignal("hello")
 	open := NewSignal(true)
 	var input Element
 	tt := NewTester(func() {
-		Box().Style(at(80, 50, 130, 60).With(Style{Pose: pose})).Children(func() {
-			input = TextInput(value).Label("transformed input").Style(Style{Width: 100}).AutoFocus()
+		Box().Style(at(80, 50, 130, 60), style.Pose(pose)).Children(func() {
+			input = TextInput(value).Label("transformed input").Style(style.Width(100)).AutoFocus()
 		})
 		Popover(input, open, func(Element) { Text("anchored") })
 	}, 500, 300)
@@ -149,8 +149,8 @@ func posedInput(pose style.Pose) (*Tester, Element) {
 }
 
 func TestTransformCaretAccessibilityAndAnchor(t *testing.T) {
-	pose := style.Pose{ScaleX: 1.5, ScaleY: 1.2, Rotate: 20}
-	plain, _ := posedInput(style.Pose{})
+	pose := style.Transform{ScaleX: 1.5, ScaleY: 1.2, Rotate: 20}
+	plain, _ := posedInput(style.Transform{})
 	tt, input := posedInput(pose)
 	// The caret input methods place their windows at is where it shows.
 	raw := plain.TextInputState().Caret
@@ -228,13 +228,13 @@ func TestTransformedTextInputClientGeometry(t *testing.T) {
 	far := NewSignal(false)
 	var e Element
 	tt := NewTester(func() {
-		e = Box().TextInputClient(client).AutoFocus().Style(func() Style {
-			p := style.Pose{ScaleX: 1.5, ScaleY: 1.2, Rotate: 30, OriginX: style.Frac(0), OriginY: style.Frac(0)}
+		e = Box().TextInputClient(client).AutoFocus().Style(style.Dynamic(func() style.Attr {
+			p := style.Transform{ScaleX: 1.5, ScaleY: 1.2, Rotate: 30, OriginX: style.Frac(0), OriginY: style.Frac(0)}
 			if far.Get() {
 				p.Z, p.Perspective = 800, 800
 			}
-			return at(80, 60, 100, 40).With(Style{Pose: p})
-		})
+			return style.Of(at(80, 60, 100, 40), style.Pose(p))
+		}))
 	}, 400, 250)
 	native := tt.TextInputState().Client
 	if native == nil {
@@ -273,8 +273,8 @@ func TestTransformedTextInputClientGeometry(t *testing.T) {
 func TestTransformedContainerTextSelection(t *testing.T) {
 	var col Element
 	tt := NewTester(func() {
-		col = Column().Style(Style{Position: style.Absolute, Left: style.Px(100), Top: style.Px(70), Width: style.Px(160),
-			Pose: style.Pose{Rotate: 30}}).Selectable().Children(func() {
+		col = Column().Style(style.Position(style.Absolute), style.Left(100), style.Top(70), style.Width(160),
+			style.Rotate(30)).Selectable().Children(func() {
 			Text("Alpha beta")
 			Text("Gamma delta")
 		})
@@ -294,8 +294,8 @@ func TestTransformedContainerTextSelection(t *testing.T) {
 func TestTransformedNativeDragPreviewHotspot(t *testing.T) {
 	var e Element
 	tt := NewTester(func() {
-		e = Box().Style(at(80, 60, 80, 40).With(Style{Background: style.RGB(230, 20, 30),
-			Pose: style.Pose{ScaleX: 1.5, ScaleY: 1.2, Rotate: 30}})).DragData(transfer.TextData("drag"))
+		e = Box().Style(at(80, 60, 80, 40), style.Background(style.RGB(230, 20, 30)),
+			style.Pose(style.Transform{ScaleX: 1.5, ScaleY: 1.2, Rotate: 30})).DragData(transfer.TextData("drag"))
 	}, 400, 250)
 	x, y := e.LocalToWindow(15, 15)
 	tt.Press(Point{x, y}, 0)
@@ -333,7 +333,7 @@ func TestTransformedCustomCaretAndCapture(t *testing.T) {
 	var e Element
 	var got PointerEvent
 	tt := NewTester(func() {
-		e = Box().Style(at(60, 70, 50, 40).With(Style{Pose: style.Pose{ScaleX: 2, Rotate: -25}})).
+		e = Box().Style(at(60, 70, 50, 40), style.Pose(style.Transform{ScaleX: 2, Rotate: -25})).
 			TextClient(customCaret{&e}).AutoFocus().
 			OnPointer(func(ev PointerEvent) { got = ev })
 	}, 300, 220)
@@ -367,9 +367,9 @@ func TestSingularTransformIsInvisibleAndDoesNotHit(t *testing.T) {
 	var e Element
 	clicks := 0
 	tt := NewTester(func() {
-		e = Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50, Background: style.RGB(255, 0, 0),
-			Pose: style.Pose{Z: 800, Perspective: 800}}).Children(func() {
-			Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50})
+		e = Box().OnClick(func() { clicks++ }).Style(style.Width(100), style.Height(50), style.Background(style.RGB(255, 0, 0)),
+			style.Pose(style.Transform{Z: 800, Perspective: 800})).Children(func() {
+			Box().OnClick(func() { clicks++ }).Style(style.Width(100), style.Height(50))
 		})
 	}, 200, 100)
 	tt.ClickAt(Point{50, 25})
@@ -389,12 +389,12 @@ func TestSingularTransformIsInvisibleAndDoesNotHit(t *testing.T) {
 // what is inside it, and has no inverse, as pre-1.0's collapsed
 // transforms (Scaling(0, 1), whose Scale of 0 a Pose leaves unset).
 func TestEdgeOnPoseDoesNotHit(t *testing.T) {
-	for _, pose := range []style.Pose{{RotateY: 90}, {RotateX: -90}, {RotateY: 450, Perspective: 800}, {RotateX: 90, Perspective: 400}} {
+	for _, pose := range []style.Transform{{RotateY: 90}, {RotateX: -90}, {RotateY: 450, Perspective: 800}, {RotateX: 90, Perspective: 400}} {
 		var e Element
 		clicks := 0
 		tt := NewTester(func() {
-			e = Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50, Background: style.RGB(255, 0, 0), Pose: pose}).Children(func() {
-				Box().OnClick(func() { clicks++ }).Style(Style{Width: 100, Height: 50})
+			e = Box().OnClick(func() { clicks++ }).Style(style.Width(100), style.Height(50), style.Background(style.RGB(255, 0, 0)), style.Pose(pose)).Children(func() {
+				Box().OnClick(func() { clicks++ }).Style(style.Width(100), style.Height(50))
 			})
 		}, 200, 100)
 		for _, p := range []Point{{50, 25}, {50.2, 25.2}, {49.8, 24.8}} {
@@ -422,10 +422,10 @@ func TestInlineTransformMovesGlyphsAndInteraction(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("Before ")
-			Box().Label("link").OnClick(func() { clicks++ }).Style(Style{Pose: style.Pose{X: 50, Y: 30, Rotate: 8}}).Children(func() {
-				Text("LINK").Style(Style{TextColor: style.RGB(230, 0, 0), TextBackground: style.RGB(255, 240, 0), Underline: true})
+			Box().Label("link").OnClick(func() { clicks++ }).Style(style.Translate(50, 30), style.Rotate(8)).Children(func() {
+				Text("LINK").Style(style.TextColor(style.RGB(230, 0, 0)), style.TextBackground(style.RGB(255, 240, 0)), style.Underline(true))
 			})
-		}).Style(Style{Position: style.Absolute, Left: style.Px(30), Top: style.Px(30), FontSize: 22})
+		}).Style(style.Position(style.Absolute), style.Left(30), style.Top(30), style.FontSize(22))
 	}, 300, 180)
 	r, ok := tt.Find("link")
 	if !ok {
@@ -461,8 +461,8 @@ func TestRichTextRunPose(t *testing.T) {
 		RichText(func() {
 			Text("Before ")
 			Text("LINK").Label("link").OnClick(func() { clicks++ }).
-				Style(Style{TextColor: style.RGB(230, 0, 0), Background: style.RGB(255, 240, 0), Underline: true, Pose: style.Pose{X: 50, Y: 30, Rotate: 8}})
-		}).Style(Style{Position: style.Absolute, Left: style.Px(30), Top: style.Px(30), FontSize: 22})
+				Style(style.TextColor(style.RGB(230, 0, 0)), style.Background(style.RGB(255, 240, 0)), style.Underline(true), style.Translate(50, 30), style.Rotate(8))
+		}).Style(style.Position(style.Absolute), style.Left(30), style.Top(30), style.FontSize(22))
 	}, 300, 180)
 	id := tt.find("link")
 	laid := tt.e.absRect(id)
@@ -507,10 +507,10 @@ func TestTransformUpdatesDamageAndTransitionGeometry(t *testing.T) {
 	var e Element
 	glide := &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}, Position: true, Pose: true}
 	tt := NewTester(func() {
-		e = Box().Style(func() Style {
-			return at(x.Get(), 40, 50, 30).With(Style{Background: style.RGB(240, 0, 0), Pose: style.Pose{Rotate: angle.Get()},
-				Transition: glide})
-		})
+		e = Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(at(x.Get(), 40, 50, 30), style.Background(style.RGB(240, 0, 0)), style.Rotate(angle.Get()),
+				Animate(glide))
+		}))
 	}, 250, 160)
 	x.Set(100)
 	angle.Set(45)
@@ -536,15 +536,15 @@ func TestTransformsIn3D(t *testing.T) {
 	var card, back Element
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
-			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
-				return at(100, 100, 200, 100).With(Style{Background: style.RGB(255, 0, 0), BackfaceHidden: true,
-					Pose: style.Pose{RotateY: turn.Get(), Perspective: 400}})
-			})
-			back = Box().Style(func() Style {
-				return at(100, 100, 200, 100).With(Style{Background: style.RGB(0, 0, 255), BackfaceHidden: true,
-					Pose: style.Pose{RotateY: turn.Get() + 180, Perspective: 400}})
-			})
+		Box().Style(style.Width(400), style.Height(300)).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() style.Attr {
+				return style.Of(at(100, 100, 200, 100), style.Background(style.RGB(255, 0, 0)), style.BackfaceHidden(true),
+					style.Pose(style.Transform{RotateY: turn.Get(), Perspective: 400}))
+			}))
+			back = Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(at(100, 100, 200, 100), style.Background(style.RGB(0, 0, 255)), style.BackfaceHidden(true),
+					style.Pose(style.Transform{RotateY: turn.Get() + 180, Perspective: 400}))
+			}))
 		})
 	}, 400, 300)
 	b := card.Bounds()
@@ -588,33 +588,33 @@ func TestTransformsIn3D(t *testing.T) {
 // transforms do, and a face turned past 90 degrees faces away.
 func TestSkewAndPerspectiveTransforms(t *testing.T) {
 	r := Rect{0, 0, 100, 50}
-	corner := func(p style.Pose) style.Pose {
+	corner := func(p style.Transform) style.Transform {
 		p.OriginX, p.OriginY = style.Frac(0), style.Frac(0)
 		return p
 	}
-	m, _ := poseMatrix(&style.Pose{SkewX: 45, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
+	m, _ := poseMatrix(&style.Transform{SkewX: 45, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0)
 	if x, y := m.Point(0, 10); math.Abs(float64(x-10)) > 1e-4 || y != 10 {
 		t.Errorf("skewed 45 degrees, (0, 10) goes to %v, %v", x, y)
 	}
 	// Turned about the vertical axis without perspective, it only looks
 	// narrower.
-	if f, _ := poseMatrix(&style.Pose{RotateY: 60, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0); f.Perspective() || math.Abs(float64(f.A-0.5)) > 1e-6 {
+	if f, _ := poseMatrix(&style.Transform{RotateY: 60, OriginX: style.Frac(0), OriginY: style.Frac(0)}, r, 0, 0); f.Perspective() || math.Abs(float64(f.A-0.5)) > 1e-6 {
 		t.Errorf("turned flat: %+v", f)
 	}
-	if f, _ := poseMatrix(&style.Pose{RotateX: 30, Perspective: 500, X: 5, Y: 5}, r, 0, 0); !f.Perspective() {
+	if f, _ := poseMatrix(&style.Transform{RotateX: 30, Perspective: 500, X: 5, Y: 5}, r, 0, 0); !f.Perspective() {
 		t.Error("in perspective, the map is affine")
 	}
 	// The faces turned away are those past 90 degrees, a reflection not
 	// among them, nor one turned less brought nearer the viewer.
 	for _, c := range []struct {
-		p    style.Pose
+		p    style.Transform
 		away bool
 	}{
-		{corner(style.Pose{RotateY: 120}), true},
-		{corner(style.Pose{RotateY: 60}), false},
-		{corner(style.Pose{ScaleX: -1}), false},
-		{corner(style.Pose{RotateX: -100, Perspective: 300}), true},
-		{corner(style.Pose{RotateY: 80, Z: 300, Perspective: 800}), false},
+		{corner(style.Transform{RotateY: 120}), true},
+		{corner(style.Transform{RotateY: 60}), false},
+		{corner(style.Transform{ScaleX: -1}), false},
+		{corner(style.Transform{RotateX: -100, Perspective: 300}), true},
+		{corner(style.Transform{RotateY: 80, Z: 300, Perspective: 800}), false},
 	} {
 		shown := facingTester(c.p)
 		if shown == c.away {
@@ -625,9 +625,9 @@ func TestSkewAndPerspectiveTransforms(t *testing.T) {
 
 // facingTester reports whether a box posed by p, with its back hidden,
 // shows.
-func facingTester(p style.Pose) bool {
+func facingTester(p style.Transform) bool {
 	tt := NewTester(func() {
-		Box().Label("face").Style(Style{Width: 100, Height: 50, BackfaceHidden: true, Pose: p})
+		Box().Label("face").Style(style.Width(100), style.Height(50), style.BackfaceHidden(true), style.Pose(p))
 	}, 200, 100)
 	id := tt.find("face")
 	r := tt.e.absRect(id)
@@ -642,10 +642,10 @@ func TestTranslatePercent(t *testing.T) {
 	w := NewSignal(float32(40))
 	var tip Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
-			tip = Box().Style(func() Style {
-				return at(100, 100, w.Get(), 20).With(Style{Pose: style.Pose{Scale: 2, XPercent: -50, YPercent: -100, X: 1}})
-			})
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			tip = Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(at(100, 100, w.Get(), 20), style.X(1), style.TranslatePercent(-50, -100), style.Scale(2))
+			}))
 		})
 	}, 200, 200)
 	// Scaled around its center, then moved by its own size: 20 left and
@@ -665,22 +665,22 @@ func TestTranslatePercent(t *testing.T) {
 // CSS's translateZ(); without a perspective it shows nothing.
 func TestTranslationAlongZ(t *testing.T) {
 	r := Rect{0, 0, 100, 50}
-	at0 := func(p style.Pose) scene.Affine {
+	at0 := func(p style.Transform) scene.Affine {
 		p.OriginX, p.OriginY = style.Frac(0), style.Frac(0)
 		m, _ := poseMatrix(&p, r, 0, 0)
 		return m
 	}
-	if m := at0(style.Pose{Z: 50}); m.Set {
+	if m := at0(style.Transform{Z: 50}); m.Set {
 		t.Errorf("Z 50 without a perspective maps %+v", m)
 	}
-	if m := at0(style.Pose{X: 5, Y: 6, Z: 50}); m.A != 1 || m.X != 5 || m.Y != 6 {
+	if m := at0(style.Transform{X: 5, Y: 6, Z: 50}); m.A != 1 || m.X != 5 || m.Y != 6 {
 		t.Errorf("X 5, Y 6, Z 50 without a perspective maps %+v", m)
 	}
 	near := func(got, want float32) bool {
 		return math.Abs(float64(got-want)) <= 1e-5*max(1, math.Abs(float64(want)))
 	}
 	for _, c := range []struct{ z, d float32 }{{-120, 800}, {200, 800}, {-400, 600}, {100, 400}} {
-		f := at0(style.Pose{Z: c.z, Perspective: c.d})
+		f := at0(style.Transform{Z: c.z, Perspective: c.d})
 		s := c.d / (c.d - c.z)
 		if f.Perspective() || !near(f.A, s) || !near(f.D, s) || f.B != 0 || f.C != 0 || f.X != 0 || f.Y != 0 {
 			t.Errorf("Z %v seen from %v: %+v, not scaled by %v", c.z, c.d, f, s)
@@ -691,12 +691,12 @@ func TestTranslationAlongZ(t *testing.T) {
 	}
 	// At or past the viewer, nothing shows.
 	for _, z := range []float32{800, 900} {
-		if f := at0(style.Pose{Z: z, Perspective: 800}); f != (scene.Affine{Set: true}) {
+		if f := at0(style.Transform{Z: z, Perspective: 800}); f != (scene.Affine{Set: true}) {
 			t.Errorf("Z %v seen from 800 maps %+v, not nothing", z, f)
 		}
 	}
 	// Turned as well, there and back.
-	f := at0(style.Pose{Z: -150, RotateY: 30, RotateX: -20, Perspective: 700})
+	f := at0(style.Transform{Z: -150, RotateY: 30, RotateX: -20, Perspective: 700})
 	inv, ok := f.Inverse()
 	if !ok {
 		t.Fatal("no inverse")
@@ -705,7 +705,7 @@ func TestTranslationAlongZ(t *testing.T) {
 		t.Errorf("there and back, (37, -21) is %v, %v", x, y)
 	}
 	// An infinite Z shows nothing, where before 1.0 a transform panicked.
-	if f := at0(style.Pose{Z: float32(math.Inf(1)), Perspective: 800}); f != (scene.Affine{Set: true}) {
+	if f := at0(style.Transform{Z: float32(math.Inf(1)), Perspective: 800}); f != (scene.Affine{Set: true}) {
 		t.Errorf("an infinite Z maps %+v", f)
 	}
 }
@@ -718,10 +718,10 @@ func TestTranslateZShowsAndHitsInPerspective(t *testing.T) {
 	var card Element
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
-			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
-				return at(100, 100, 200, 100).With(Style{Background: style.RGB(255, 0, 0), Pose: style.Pose{Z: z.Get(), Perspective: 800}})
-			})
+		Box().Style(style.Width(400), style.Height(300)).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() style.Attr {
+				return style.Of(at(100, 100, 200, 100), style.Background(style.RGB(255, 0, 0)), style.Pose(style.Transform{Z: z.Get(), Perspective: 800}))
+			}))
 		})
 	}, 400, 300)
 	// 800/1000 its size, about its center, (200, 150).
@@ -778,7 +778,7 @@ func TestTurnFarFromTheOriginStaysInFront(t *testing.T) {
 	card := Rect{24, 612, 76, 76}
 	ox, oy := float32(62), float32(650)
 	for _, deg := range []float32{-89, -80, -70, -60, -30, 0, 30, 60, 89} {
-		p := style.Pose{RotateX: deg, Perspective: 600}
+		p := style.Transform{RotateX: deg, Perspective: 600}
 		m, _ := poseMatrix(&p, card, 0, 0)
 		own, _ := poseMatrix(&p, Rect{-38, -38, 76, 76}, 0, 0)
 		for _, c := range [][2]float32{{24, 612}, {100, 612}, {24, 688}, {100, 688}} {
@@ -807,11 +807,11 @@ func TestTurningCardFarFromTheOriginShowsAndHits(t *testing.T) {
 	var card Element
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 800, Radius: 12, Overflow: style.Clip}).Children(func() {
-			card = Box().OnClick(func() { clicks++ }).Style(func() Style {
-				return at(24, 612, 76, 76).With(Style{Radius: 8, Overflow: style.Clip, Pose: style.Pose{RotateX: turn.Get(), Perspective: 600}})
-			}).Children(func() {
-				Box().Style(Style{Width: 76, Height: 76, Background: style.RGB(255, 0, 0)})
+		Box().Style(style.Width(300), style.Height(800), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
+			card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() style.Attr {
+				return style.Of(at(24, 612, 76, 76), style.Radius(8), style.Overflow(style.Clip), style.Pose(style.Transform{RotateX: turn.Get(), Perspective: 600}))
+			})).Children(func() {
+				Box().Style(style.Width(76), style.Height(76), style.Background(style.RGB(255, 0, 0)))
 			})
 		})
 	}, 300, 800)

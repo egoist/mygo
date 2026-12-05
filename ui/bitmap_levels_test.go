@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // A bitmap far smaller than its pixels shows as smooth, from a level of
@@ -14,7 +16,7 @@ func TestBitmapShowsSmallerSmoothly(t *testing.T) {
 	// fall on: all white.
 	bm := NewBitmap(stripedImage(512, 512, 4, 2))
 	tt := NewTester(func() {
-		Image(bm).Fit(FillBox).Style(Style{Width: 64, Height: 64})
+		Image(bm).Fit(FillBox).Style(s.Width(64), s.Height(64))
 	}, 100, 100)
 	// Every pixel shows as many black stripes as white: gray, not stripes
 	// of its own.
@@ -49,7 +51,7 @@ func TestBitmapPixelated(t *testing.T) {
 			bm.Pixelated()
 		}
 		tt := NewTester(func() {
-			Image(bm).Fit(FillBox).Style(Style{Width: 32, Height: 32})
+			Image(bm).Fit(FillBox).Style(s.Width(32), s.Height(32))
 		}, 40, 40)
 		img := tt.Image()
 		grays := 0
@@ -73,7 +75,7 @@ func TestBitmapPixelated(t *testing.T) {
 	smooth := NewBitmap(stripedImage(512, 512, 4, 2))
 	shot := func(bm *Bitmap) []byte {
 		return NewTester(func() {
-			Image(bm).Fit(FillBox).Style(Style{Width: 64, Height: 64})
+			Image(bm).Fit(FillBox).Style(s.Width(64), s.Height(64))
 		}, 64, 64).Image().Pix
 	}
 	if !bytes.Equal(shot(pix), shot(smooth)) {
@@ -86,7 +88,7 @@ func TestBitmapPixelated(t *testing.T) {
 func TestImageRegionSmaller(t *testing.T) {
 	bm := NewBitmap(stripedImage(512, 512, 4, 2))
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 64, Height: 64}).Draw(func(p *Painter, r Rect) {
+		Box().Style(s.Width(64), s.Height(64)).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(bm, Rect{W: 512, H: 512}, r)
 		})
 	}, 64, 64)
@@ -128,7 +130,7 @@ func TestHalve(t *testing.T) {
 func TestReleasedBitmapDrawsSmallerFromRebuiltLevels(t *testing.T) {
 	bm := decodedStripes(t, 512, 512, 4, 2)
 	tt := NewTester(func() {
-		Image(bm).Fit(FillBox).Style(Style{Width: 64, Height: 64})
+		Image(bm).Fit(FillBox).Style(s.Width(64), s.Height(64))
 	}, 100, 100)
 	if len(bm.levels) != 3 {
 		t.Fatalf("%d levels made before releasing", len(bm.levels))
@@ -166,7 +168,7 @@ func TestBitmapUpdateRedoesLevels(t *testing.T) {
 	red, blue := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}
 	bm := NewBitmap(solid(64, 64, red))
 	tt := NewTester(func() {
-		Image(bm).Fit(FillBox).Style(Style{Width: 16, Height: 16})
+		Image(bm).Fit(FillBox).Style(s.Width(16), s.Height(16))
 	}, 40, 40)
 	if got := tt.Image().RGBAAt(8, 8); got != red {
 		t.Fatalf("before: %v", got)

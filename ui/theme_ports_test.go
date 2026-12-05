@@ -14,7 +14,7 @@ func inverseFills(t *testing.T, th *Theme) (tooltip, toast style.Color) {
 	tt := NewTester(func() {
 		c := Current()
 		c.SetTheme(th)
-		Column().Style(Style{Padding: style.Pad(40)}).Children(func() {
+		Column().Style(style.Padding(40)).Children(func() {
 			Button("Save").Tooltip("Save the note").OnClick(func() { c.Toast("Saved") })
 		})
 	}, 400, 300)
@@ -58,8 +58,8 @@ func TestThemedSetThemeInside(t *testing.T) {
 	var after *Theme
 	tt := NewTester(func() {
 		Current().SetTheme(dark)
-		Row().Style(Style{Gap: 16, Align: style.Start}).Children(func() {
-			Themed(light).Style(Style{Padding: style.Pad(8)}).Children(func() {
+		Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
+			Themed(light).Style(style.Padding(8)).Children(func() {
 				text = Text("preview")
 				Current().SetTheme(other)
 			})

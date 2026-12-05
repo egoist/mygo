@@ -649,7 +649,7 @@ func (e *engine) setUnder(id nodeID) {
 // not only while pressed, as a rich text does over its links: it returns
 // the cursor there, 0 for its element's.
 type pointerTracker interface {
-	pointerOver(x, y float32) style.Cursor
+	pointerOver(x, y float32) style.CursorShape
 }
 
 // track tells the hovered node's widget where the pointer is, if it
@@ -681,7 +681,7 @@ func (e *engine) track(p Point) {
 	}
 	r := e.absRect(id)
 	p = e.unpose(id, p)
-	var c style.Cursor
+	var c style.CursorShape
 	e.handle(func() { c = t.pointerOver(p.X-r.X, p.Y-r.Y) })
 	if c == 0 {
 		e.updateCursor()

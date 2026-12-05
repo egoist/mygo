@@ -11,7 +11,7 @@ import (
 )
 
 // stepStyle is the look of the buttons stepping a number.
-var stepStyle = Style{Padding: style.Pad(4, 8)}
+var stepStyle = style.Padding(4, 8)
 
 // NumberInput returns a text input editing value as a number between lo
 // and hi, which Up and Down, and the buttons beside it, step by step. What
@@ -58,7 +58,7 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 		set(v)
 		text.Set(format(v))
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, NoShrink: true}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.NoShrink(true)).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -73,7 +73,7 @@ func NumberInput(value *Signal[float64], lo, hi, step float64) Element {
 	row.Children(func() {
 		in := TextInput(text)
 		// Assistive technology learns the step Up and Down move it by.
-		in.Style(Style{Width: 80, MinWidth: style.Px(0)}).Step(step)
+		in.Style(style.Width(80), style.MinWidth(0)).Step(step)
 		// Named by the row's Label.
 		r := c.e.relOf(in.id)
 		r.label, r.labelOwn = row, true
@@ -172,7 +172,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 		}
 		return sign < 0 && d.min != nil && v.Cmp(d.min) <= 0 || sign > 0 && d.max != nil && v.Cmp(d.max) >= 0
 	}
-	row := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, NoShrink: true}).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.NoShrink(true)).Role(RoleGroup)
 	row.OnKey(func(k KeyEvent) bool {
 		switch {
 		case k.Key == KeyUp && k.Mods == 0:
@@ -186,7 +186,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) Element {
 	})
 	row.Children(func() {
 		in := TextInput(text)
-		in.Style(Style{Width: 80, MinWidth: style.Px(0)}).Step(decimalFloat(d.unit, d.scale))
+		in.Style(style.Width(80), style.MinWidth(0)).Step(decimalFloat(d.unit, d.scale))
 		// What is wrong marks the input invalid, which shows its border
 		// in the Danger color, and says why: assistive technology reads
 		// it, and a Field shows it below the input.

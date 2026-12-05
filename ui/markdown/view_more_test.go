@@ -132,7 +132,7 @@ func TestViewOnLinkSetsAnchor(t *testing.T) {
 	source := "[Jump](#target) [File](next.md)\n\n" + strings.Repeat("A paragraph before the destination.\n\n", 30) + "# Target\n\nDestination.\n"
 	scroll := ui.NewScrollState()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			View(source, o)
 		})
 	}, 400, 160)

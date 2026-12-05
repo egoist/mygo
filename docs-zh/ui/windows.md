@@ -22,24 +22,24 @@ mygo.NewWindow(mygo.WindowOptions{
 c := ui.Current()
 bar := c.TitleBar()
 
-ui.Row().DragWindow().Style(func() ui.Style {
+ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
 	b := bar.Get()
-	return ui.Style{
-		Height:  s.Px(max(b.Height, 32)),
-		Padding: s.Pad(0, b.Right+12, 0, b.Left+12),
-		Align:   s.Center,
-	}
-}).Children(func() {
-	ui.Text("Inbox").Style(ui.Style{FontWeight: s.Bold})
+	return s.Of(
+		s.Height(max(b.Height, 32)),
+		s.Padding(0, b.Right+12, 0, b.Left+12),
+		s.Align(s.Center),
+	)
+})).Children(func() {
+	ui.Text("Inbox").Style(s.FontWeight(s.Bold))
 })
 ```
 
 `b.Bottom` 是控件结束的位置，从顶边算起：在 macOS 上是红绿灯按钮的底部（`TrafficLightPosition` 可以移动它们），在 Linux 和 Windows 上是 `b.Height`。一直延伸到顶边的侧边栏，其内容从 `b.Bottom` 下方开始：
 
 ```go
-ui.Column().DragWindow().Style(func() ui.Style {
-	return ui.Style{Width: s.Px(220), Padding: s.Pad(bar.Get().Bottom+8, 8, 8, 8)}
-}).Children(func() {
+ui.Column().DragWindow().Style(s.Dynamic(func() s.Attr {
+	return s.Of(s.Width(220), s.Padding(bar.Get().Bottom+8, 8, 8, 8))
+})).Children(func() {
 	ui.Text("Inbox")
 })
 ```
@@ -64,22 +64,22 @@ ui.ScrollView().DragWindow().OnWindowDoubleClick(func() {
 c := ui.Current()
 vibrant := c.Vibrancy()
 
-c.Root().Style(func() ui.Style {
+c.Root().Style(s.Dynamic(func() s.Attr {
 	if vibrant.Get() {
-		return ui.Style{Background: s.Transparent}
+		return s.Background(s.Transparent)
 	}
-	return ui.Style{}
-})
+	return s.Attr{}
+}))
 
-ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).Children(func() {
-	ui.Column().Style(func() ui.Style {
-		st := ui.Style{Width: s.Px(240)}
+ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
+		st := s.Width(240)
 		if !vibrant.Get() {
-			st.Background = s.Palette.Surface
+			st = s.Of(st, s.Background(s.Palette.Surface))
 		}
 		return st
-	}).Children(sidebar) // over the material
-	ui.Column().Style(ui.Style{Grow: 1, Background: s.Palette.Background}).Children(content)
+	})).Children(sidebar) // over the material
+	ui.Column().Style(s.Grow(1), s.Background(s.Palette.Background)).Children(content)
 })
 ```
 
@@ -113,12 +113,12 @@ hud.SetActiveAppearance(true) // stays clear over the app in front (macOS)
 
 ```go
 active := c.WindowActive()
-ui.Text("Inbox").Style(func() ui.Style {
+ui.Text("Inbox").Style(s.Dynamic(func() s.Attr {
 	if active.Get() {
-		return ui.Style{}
+		return s.Attr{}
 	}
-	return ui.Style{TextColor: s.Palette.TextMuted}
-})
+	return s.TextColor(s.Palette.TextMuted)
+}))
 ```
 
 窗口不可见时，`c.WindowHidden()` 为 true：最小化、位于另一个空间或桌面、在平台能告知的情况下被完全遮住，或尚未显示。视图可以停止无人看见的工作，如时钟或轮询的信息流：

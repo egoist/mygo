@@ -28,7 +28,7 @@ type ScrollIntoViewOptions struct {
 	// Start at their top (sideways, their start: the right, right to
 	// left), Center in their middle, End at their bottom (their end), and,
 	// when zero, as little as shows it whole.
-	Align style.Align
+	Align style.Alignment
 	// Animation, if set, scrolls smoothly, as ScrollTo does.
 	Animation *Animation
 }
@@ -135,7 +135,7 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 
 // intoView returns how far a container at at, size long, scrolls to show
 // what is at r, n long, aligned as a says.
-func intoView(r, n, at, size float32, a style.Align) float32 {
+func intoView(r, n, at, size float32, a style.Alignment) float32 {
 	switch a {
 	case style.Start:
 		return r - at

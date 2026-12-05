@@ -13,13 +13,13 @@ import (
 // sets.
 func hoverControls() {
 	page := NewSignal("inbox")
-	Row().Style(Style{Grow: 1, Gap: 12, Padding: style.Pad(12)}).Children(func() {
+	Row().Style(style.Grow(1), style.Gap(12), style.Padding(12)).Children(func() {
 		Sidebar(page, func() {
 			SidebarItem("inbox", nil, "Inbox")
 			SidebarItem("sent", nil, "Sent")
-		}).Style(Style{Width: style.Px(140)})
-		Column().Style(Style{Gap: 8, Width: style.Px(300)}).Children(func() {
-			Row().Style(Style{Gap: 6}).Children(func() {
+		}).Style(style.Width(140))
+		Column().Style(style.Gap(8), style.Width(300)).Children(func() {
+			Row().Style(style.Gap(6)).Children(func() {
 				Button("Plain")
 				PrimaryButton("Primary")
 				Button("Tipped").Tooltip("A tip")
@@ -43,35 +43,35 @@ func hoverControls() {
 			Collapsible("More", NewSignal(false), func() { Text("Inside") })
 			// Read by a signal the hover sets.
 			hovered := NewSignal(false)
-			Box().OnHover(hovered.Set).Style(func() Style {
-				s := Style{Width: style.Px(120), Height: style.Px(24)}
+			Box().OnHover(hovered.Set).Style(style.Dynamic(func() cstyle {
+				s := style.Of(style.Width(120), style.Height(24))
 				if hovered.Get() {
 					s.Background = style.RGB(200, 60, 60)
 				}
 				return s
-			})
+			}))
 			// Read as it paints, by a drawing.
-			Box().Style(Style{Width: style.Px(120), Height: style.Px(24)}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(120), style.Height(24)).Draw(func(p *Painter, r Rect) {
 				if p.Hovered() {
 					p.Fill(r, style.RGB(60, 60, 200), 4)
 				}
 			})
 		})
-		Column().Style(Style{Gap: 8, Grow: 1}).Children(func() {
+		Column().Style(style.Gap(8), style.Grow(1)).Children(func() {
 			rows := make([]int, 30)
 			for i := range rows {
 				rows[i] = i
 			}
 			List(rows, func(i int) int { return i }, func(i int, r ListRow) {
-				Textf("Row %d", i).Style(Style{Padding: style.Pad(4, 8), Hover: &Style{Background: style.RGB(230, 230, 120)}})
-			}).Style(Style{Height: style.Px(160)})
+				Textf("Row %d", i).Style(style.Padding(4, 8), style.Hover(style.Background(style.RGB(230, 230, 120))))
+			}).Style(style.Height(160))
 			Table(rows[:20], func(i int) int { return i }, []TableColumn{{Title: "Name"}, {Title: "Size", Width: 60}}, func(i, col int) {
 				Textf("%d:%d", i, col)
-			}).Style(Style{Height: style.Px(160)})
-			ScrollView().Style(Style{Height: style.Px(120)}).Children(func() {
+			}).Style(style.Height(160))
+			ScrollView().Style(style.Height(120)).Children(func() {
 				for i := range 20 {
-					Row().Style(Style{Gap: 6}).Children(func() {
-						Text(fmt.Sprintf("Item %d", i)).Style(Style{Grow: 1})
+					Row().Style(style.Gap(6)).Children(func() {
+						Text(fmt.Sprintf("Item %d", i)).Style(style.Grow(1))
 						Button("Go")
 					})
 				}
@@ -116,14 +116,14 @@ func TestHoverLookPaintsAsBuilt(t *testing.T) {
 func TestHoverReadAsBuiltBuilds(t *testing.T) {
 	hovered := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Padding: style.Pad(10)}).Children(func() {
-			Box().OnHover(hovered.Set).Style(func() Style {
-				s := Style{Width: style.Px(100), Height: style.Px(30)}
+		Column().Style(style.Gap(10), style.Padding(10)).Children(func() {
+			Box().OnHover(hovered.Set).Style(style.Dynamic(func() cstyle {
+				s := style.Of(style.Width(100), style.Height(30))
 				if hovered.Get() {
 					s.Background = style.RGB(255, 0, 0)
 				}
 				return s
-			})
+			}))
 			Button("Paint")
 		})
 	}, 300, 200)

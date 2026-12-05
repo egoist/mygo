@@ -438,9 +438,9 @@ func (st *imageState) set(src ImageSource) {
 }
 
 // imageSize returns the style of an Image showing src: its size.
-func imageSize(src ImageSource) Style {
+func imageSize(src ImageSource) style.Attr {
 	s := sizeOf(src)
-	return Style{Width: style.Length(max(s[0], 0.01)), Height: style.Length(max(s[1], 0.01)), natural: true}
+	return style.Of(style.Width(style.Length(max(s[0], 0.01))), style.Height(style.Length(max(s[1], 0.01))), naturalAttr(true))
 }
 
 // resize has the element take the size of src, as its own: but where
@@ -572,7 +572,7 @@ func newIcon() *iconState {
 	// Assistive technology reads one with a Label as an image, and skips
 	// one without, which only decorates.
 	el.Role(RoleImage)
-	el.baseStyle(Style{AlignSelf: style.Center})
+	el.baseStyle(style.AlignSelf(style.Center))
 	el.Draw(func(p *Painter, r Rect) {
 		c := e.textStyleOf(id).color
 		if st.paint == nil || !st.paint(p, r, c) {

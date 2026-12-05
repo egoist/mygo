@@ -20,9 +20,9 @@ func TestViewMaximizeButton(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{X: 80, Y: 80, Width: 400, Height: 240,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
 		Content: ui.View(func() {
-			ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
 				ui.Spacer()
-				ui.Box().Style(ui.Style{Width: 40, Height: 30}).Role(ui.RoleButton).Label("Maximize").
+				ui.Box().Style(style.Width(40), style.Height(30)).Role(ui.RoleButton).Label("Maximize").
 					OnClick(func() { clicks.Add(1) }).MaximizeButton()
 			})
 		})})

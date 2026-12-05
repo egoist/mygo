@@ -49,15 +49,15 @@ type model struct {
 }
 
 var (
-	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
-	header  = ui.Style{Padding: s.Pad(16, 16, 8, 16), Gap: 4}
-	title   = ui.Style{FontSize: 20, FontWeight: s.Bold}
-	muted   = ui.Style{TextColor: s.Palette.TextMuted}
-	list    = ui.Style{Padding: s.Pad(0, 16, 16, 16), Gap: 8}
-	card    = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(10, 12), Align: s.Center, Radius: 8, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
-	name    = ui.Style{FontWeight: s.Bold}
-	empty   = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center}
-	details = ui.Style{Grow: 1, Gap: 2}
+	fill    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	header  = s.Of(s.Padding(16, 16, 8, 16), s.Gap(4))
+	title   = s.Of(s.FontSize(20), s.FontWeight(s.Bold))
+	muted   = s.TextColor(s.Palette.TextMuted)
+	list    = s.Of(s.Padding(0, 16, 16, 16), s.Gap(8))
+	card    = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Padding(10, 12), s.Align(s.Center), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	name    = s.FontWeight(s.Bold)
+	empty   = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
+	details = s.Of(s.Grow(1), s.Gap(2))
 )
 
 func (m *model) view() {
@@ -72,7 +72,7 @@ func (m *model) view() {
 			})
 			return
 		}
-		ui.ScrollView().Style(ui.Style{Grow: 1}).Children(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Column().Style(list).Children(func() {
 				for _, r := range m.rows {
 					m.rowView(r)
@@ -92,7 +92,7 @@ func (m *model) rowView(r *row) {
 				}
 				return r.state.Get().status.String()
 			})
-			status.Style(func() ui.Style {
+			status.Style(s.Dynamic(func() s.Attr {
 				st := r.state.Get()
 				color := s.Palette.TextMuted
 				switch {
@@ -101,8 +101,8 @@ func (m *model) rowView(r *row) {
 				case st.status == permissionflow.Granted:
 					color = s.Palette.Success
 				}
-				return ui.Style{FontSize: 12, TextColor: color}
-			})
+				return s.Of(s.FontSize(12), s.TextColor(color))
+			}))
 		})
 		off := func() bool { s := r.state.Get(); return s.status == permissionflow.Granted || s.busy }
 		ask := func(fn func(permissionflow.Permission)) func() {

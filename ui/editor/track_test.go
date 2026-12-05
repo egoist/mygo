@@ -16,7 +16,7 @@ func TestBindingsFollowTheEditor(t *testing.T) {
 	runs := 0
 	tt := ui.NewTester(func() {
 		ui.Column().Style(fillStyle).Children(func() {
-			View(st).Style(ui.Style{Width: style.Fill, Grow: 1})
+			View(st).Style(style.Width(style.Fill), style.Grow(1))
 			ui.Text(func() string {
 				runs++
 				st.Version()

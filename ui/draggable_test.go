@@ -10,8 +10,8 @@ import (
 
 func dragTester(offset *Signal[Point], o DraggableOptions, clicks *int) *Tester {
 	return NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(Style{Width: 50, Height: 50, Background: style.RGB(255, 0, 0)}).
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Width(50), style.Height(50), style.Background(style.RGB(255, 0, 0))).
 				OnClick(func() { *clicks++ }).
 				Draggable(offset, o)
 		})
@@ -170,8 +170,8 @@ func TestDraggableThrowShowsAndSettles(t *testing.T) {
 	shownRuns := 0
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(Style{Width: 50, Height: 50}).
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Width(50), style.Height(50)).
 				OnClick(func() { clicks++ }).
 				Draggable(offset, DraggableOptions{
 					Axis: style.Horizontal, Bounds: &Rect{W: 300},
@@ -181,11 +181,11 @@ func TestDraggableThrowShowsAndSettles(t *testing.T) {
 					OnDragEnd: func(v Point) { thrown = v },
 					OnSettle:  func(at Point) { settled = append(settled, at) },
 				})
-			Text("").Style(func() Style {
+			Text("").Style(style.Dynamic(func() style.Attr {
 				shown.Get()
 				shownRuns++
-				return Style{}
-			})
+				return cstyle{}
+			}))
 		})
 	}, 400, 200)
 	tt.PressButton(Point{25, 25}, 0, 1)
@@ -262,8 +262,8 @@ func TestDraggableKeepsOnPointer(t *testing.T) {
 	offset := NewSignal(Point{})
 	var before, after int
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(Style{Width: 50, Height: 50}).
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Width(50), style.Height(50)).
 				OnPointer(func(PointerEvent) { before++ }).
 				Draggable(offset, DraggableOptions{}).
 				OnPointer(func(PointerEvent) { after++ })

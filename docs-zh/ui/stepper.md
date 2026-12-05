@@ -6,7 +6,7 @@
 
 ```go
 copies := ui.NewSignal(2.0)
-ui.Row().Style(ui.Style{Gap: 6, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 	ui.Textf("%.0f copies", copies)
 	ui.Stepper(copies, 1, 99, 1).Label("Copies")
 })

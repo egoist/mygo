@@ -19,15 +19,15 @@ func TestSplit(t *testing.T) {
 	var sp *SplitElement
 	tt := NewTester(func() {
 		sp = Split(size,
-			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
+			func() { Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill)) },
 			func() {
-				Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					for i := range 30 {
 						Textf("Line %d", i)
 					}
 				})
 			})
-		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+		sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 		sp.Reset(200)
 	}, 500, 300)
 	tt.Frame()
@@ -107,10 +107,10 @@ func TestSplitOptions(t *testing.T) {
 		size := NewSignal(c.size)
 		tt := NewTester(func() {
 			s := c.make(size,
-				func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-				func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
+				func() { Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+				func() { Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill)) },
 			)
-			s.Style(Style{Width: style.Fill, Height: style.Fill})
+			s.Style(style.Width(style.Fill), style.Height(style.Fill))
 			c.apply(s)
 		}, 500, 200)
 		tt.Frame()
@@ -125,9 +125,9 @@ func TestSplitSecondDrag(t *testing.T) {
 	size := NewSignal[float32](100)
 	tt := NewTester(func() {
 		Split(size,
-			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
-		).Second().Style(Style{Width: style.Fill, Height: style.Fill})
+			func() { Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+		).Second().Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 500, 200)
 	tt.Frame()
 	// Toward the end, the second pane, which the size measures, shrinks.
@@ -149,9 +149,9 @@ func TestSplitAccessRangeFollowsRoom(t *testing.T) {
 	size := NewSignal[float32](200)
 	tt := NewTester(func() {
 		Split(size,
-			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
-		).Style(Style{Width: style.Fill, Height: style.Fill})
+			func() { Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+		).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 500, 300)
 	tt.UseScreenReader()
 	tt.Frame()

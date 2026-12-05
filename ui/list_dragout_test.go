@@ -17,8 +17,8 @@ func TestListDragRows(t *testing.T) {
 	var intoD, around, trash [][]string
 	overAround := false
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			wrap := Column().Style(Style{Height: 300}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			wrap := Column().Style(style.Height(300)).Children(func() {
 				List(items, func(s string) string { return s }, func(s string, r ListRow) {
 					Text(s)
 					if s == "d" {
@@ -38,7 +38,7 @@ func TestListDragRows(t *testing.T) {
 			})
 			wrap.OnDrop(func(v []string, _ Point) { around = append(around, v) }).
 				OnDragOver(func(_ []string, in bool) { overAround = in })
-			Box().Style(Style{Width: 200, Height: 60}).Label("Trash").
+			Box().Style(style.Width(200), style.Height(60)).Label("Trash").
 				OnDrop(func(v []string, _ Point) { trash = append(trash, v) })
 		})
 	}, 300, 400)
@@ -157,13 +157,13 @@ func TestDragScrollsContainers(t *testing.T) {
 	var got []string
 	var view Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Text("Drag me").Style(Style{Height: 30}).Drag("value")
-			view = ScrollView().Style(Style{Height: 200}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Text("Drag me").Style(style.Height(30)).Drag("value")
+			view = ScrollView().Style(style.Height(200)).Children(func() {
 				for range 10 {
-					Box().Style(Style{Height: 50, NoShrink: true})
+					Box().Style(style.Height(50), style.NoShrink(true))
 				}
-				Box().Style(Style{Height: 50, NoShrink: true}).Label("Target").
+				Box().Style(style.Height(50), style.NoShrink(true)).Label("Target").
 					OnDrop(func(v string, _ Point) { got = append(got, v) })
 			})
 		})

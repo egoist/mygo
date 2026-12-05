@@ -228,7 +228,7 @@ type FloatValue interface {
 // StyleValue is what Style takes: a Style, a function returning one, or a
 // signal, memo or Async of one.
 type StyleValue interface {
-	Style | func() Style | *Signal[Style] | *Memo[Style] | *Async[Style]
+	cstyle | func() cstyle | *Signal[cstyle] | *Memo[cstyle] | *Async[cstyle]
 }
 
 // bindValue calls set with v's value now and whenever it changes. A plain

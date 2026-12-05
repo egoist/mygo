@@ -8,10 +8,10 @@ import (
 // findLook is the look of find bars, made as the first of them is
 // (lazy).
 type findLook struct {
-	findBarStyle    Style
-	findInputStyle  Style
-	findStatusStyle Style
-	findStepStyle   Style
+	findBarStyle    cstyle
+	findInputStyle  cstyle
+	findStatusStyle cstyle
+	findStepStyle   cstyle
 }
 
 var findLookOf lazy[findLook]
@@ -19,13 +19,13 @@ var findLookOf lazy[findLook]
 func findLooks() *findLook {
 	return findLookOf.get(func() findLook {
 		return findLook{
-			findBarStyle: Style{
-				Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 12), NoShrink: true,
-				Background: style.Palette.Surface,
-			},
-			findInputStyle:  Style{Grow: 1, MinWidth: 100, MaxWidth: 360, Padding: style.Pad(6, 10, 6, 28)},
-			findStatusStyle: Style{MinWidth: 72, TextColor: style.Palette.TextMuted, NoWrap: true},
-			findStepStyle:   buttonStyle.With(Style{Padding: style.Pad(6, 8)}),
+			findBarStyle: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(6, 12), style.NoShrink(true),
+				style.Background(style.Palette.Surface),
+			),
+			findInputStyle:  style.Of(style.Grow(1), style.MinWidth(100), style.MaxWidth(360), style.Padding(6, 10, 6, 28)),
+			findStatusStyle: style.Of(style.MinWidth(72), style.TextColor(style.Palette.TextMuted), style.NoWrap(true)),
+			findStepStyle:   style.Of(buttonStyle, style.Padding(6, 8)),
 		}
 	})
 }
@@ -72,7 +72,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			Shortcut(prev|mods, next, func() { step(-1) })
 			in := TextInput(query)
 			in.ed.search = true
-			in.baseStyle(inputStyle.With(findLooks().findInputStyle))
+			in.baseStyle(inputStyle, findLooks().findInputStyle)
 			in.Children(func() { magnifier(c) })
 			in.Label(func() string { return f.texts().Find() })
 			// The placeholder follows the app's language.
@@ -115,7 +115,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 					}
 				})
 				b.Children(func() {
-					Box().Style(Style{Width: 12, Height: 12, NoShrink: true}).Draw(func(p *Painter, r Rect) {
+					Box().Style(style.Width(12), style.Height(12), style.NoShrink(true)).Draw(func(p *Painter, r Rect) {
 						cx, cy, d := r.X+r.W/2, r.Y+r.H/2, r.W/4
 						var path Path
 						if up {

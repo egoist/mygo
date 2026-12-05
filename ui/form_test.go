@@ -56,7 +56,7 @@ func TestField(t *testing.T) {
 	notify, express := NewSignal(false), NewSignal(false)
 	emailError := NewSignal("Enter an email address.")
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 12}).Children(func() {
+		Column().Style(style.Gap(12)).Children(func() {
 			Field("Name", func() { TextInput(name).Placeholder("Ada") }).Description("As on your passport.")
 			Field("Email", func() { TextInput(email) }).Description("For receipts.").Error(emailError)
 			Field("Notifications", func() { Checkbox(notify, "Send emails") })
@@ -158,10 +158,10 @@ func TestLabelledBy(t *testing.T) {
 		return l
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 12}).Children(func() {
+		Column().Style(style.Gap(12)).Children(func() {
 			l := text("Card number")
 			TextInput(card).Label("Number").LabelledBy(l)
-			Row().Style(Style{Gap: 8}).Children(func() {
+			Row().Style(style.Gap(8)).Children(func() {
 				box := Checkbox(agree, "")
 				box.LabelledBy(text("I agree")) // a label after its control
 			})
@@ -217,7 +217,7 @@ func TestFormLayout(t *testing.T) {
 			Show(more, func() {
 				Field("A much longer label", func() { TextInput(NewSignal("")) })
 			})
-		}).Style(Style{Width: 480})
+		}).Style(style.Width(480))
 	}, 500, 500)
 	tree := accessOn(tt)
 	box := func(role AccessRole, name string) platform.RectF {
@@ -277,7 +277,7 @@ func TestFormLayout(t *testing.T) {
 func TestDescribedBy(t *testing.T) {
 	card, email, name := NewSignal(""), NewSignal(""), NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(style.Gap(8)).Children(func() {
 			hint := Text("16 digits")
 			TextInput(card).Label("Card").Description("No spaces").DescribedBy(hint).DescribedBy(hint)
 			help := Row().Children(func() {
@@ -312,7 +312,7 @@ func TestInvalidErrorMessage(t *testing.T) {
 	card, email, city := NewSignal(""), NewSignal(""), NewSignal("")
 	touched, bad := NewSignal(false), NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(style.Gap(8)).Children(func() {
 			TextInput(card).Label("Card").Description("16 digits").Invalid(func() bool { return touched.Get() && card.Get() == "" })
 			msg := Text("Enter an email")
 			TextInput(email).Label("Email").Description("For receipts").Invalid(bad).ErrorMessage(msg)
@@ -354,7 +354,7 @@ func TestInvalidErrorMessage(t *testing.T) {
 func TestDecimalInputError(t *testing.T) {
 	plain, fielded := NewSignal("1.00"), NewSignal("1.00")
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
 			DecimalInput(plain, "0", "100", "0.01").Label("Amount")
 			Field("Price", func() { DecimalInput(fielded, "0", "100", "0.01") })
 		})

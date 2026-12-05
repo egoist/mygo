@@ -17,11 +17,11 @@ ui.ProgressBar(func() float64 {
 它用主题的 `Accent` 颜色填充，轨道颜色为 `s.Palette.Border`。用 `Style` 可以修改轨道颜色、高度或圆角半径：
 
 ```go
-ui.ProgressBar(progress).Style(ui.Style{
-	Height:     8,
-	Radius:     4,
-	Background: s.Palette.Surface,
-}).Label("Syncing")
+ui.ProgressBar(progress).Style(
+	s.Height(8),
+	s.Radius(4),
+	s.Background(s.Palette.Surface),
+).Label("Syncing")
 ```
 
 负值表示时长未知的活动：一段色块横向滑过，在从右到左的布局中从右侧开始：

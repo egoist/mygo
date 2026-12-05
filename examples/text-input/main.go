@@ -17,7 +17,7 @@ import (
 // pad is the room around the text inside the field.
 const pad = 12
 
-var fieldFont = ui.Style{FontSize: 18}
+var fieldFont = s.FontSize(18)
 
 // field is application-owned state. A larger editor can substitute its own
 // buffer, selections, range attributes and history without changing the API.
@@ -229,11 +229,11 @@ func (f *field) key(ev ui.KeyEvent) bool {
 }
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 12}
-	title = ui.Style{FontSize: 22, FontWeight: s.Bold}
-	muted = ui.Style{TextColor: s.Palette.TextMuted}
-	box   = ui.Style{Height: 60, Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6,
-		Cursor: s.CursorText, Focused: &ui.Style{BorderColor: s.Palette.Focus}}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(12))
+	title = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
+	muted = s.TextColor(s.Palette.TextMuted)
+	box   = s.Of(s.Height(60), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6),
+		s.Cursor(s.CursorText), s.Focused(s.BorderColor(s.Palette.Focus)))
 )
 
 func (f *field) view() {

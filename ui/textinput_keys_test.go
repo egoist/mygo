@@ -18,7 +18,7 @@ func TestKeyHandled(t *testing.T) {
 	tt := NewTester(func() {
 		TextInput(NewSignal("abc")).OnKey(func(k KeyEvent) bool {
 			return k.Mods == Alt|Shift && k.Key == KeyF
-		}).Style(Style{Width: 250}).AutoFocus()
+		}).Style(style.Width(250)).AutoFocus()
 	}, 300, 100)
 	for _, c := range []struct {
 		mods platform.Modifiers
@@ -51,9 +51,9 @@ func TestTextFieldsLeaveModifiedPageKeysToShortcuts(t *testing.T) {
 		ran := map[Modifiers]int{}
 		tt := NewTester(func() {
 			if multiline {
-				TextArea(value).Style(Style{Width: 250, Height: 100}).AutoFocus()
+				TextArea(value).Style(style.Width(250), style.Height(100)).AutoFocus()
 			} else {
-				TextInput(value).Style(Style{Width: 250}).AutoFocus()
+				TextInput(value).Style(style.Width(250)).AutoFocus()
 			}
 			for _, m := range all {
 				Shortcut(m, KeyPageDown, func() { ran[m]++ })
@@ -73,7 +73,7 @@ func TestTextFieldsLeaveModifiedPageKeysToShortcuts(t *testing.T) {
 		var area *TextAreaElement
 		tt := NewTester(func() {
 			area = TextArea(value)
-			area.Style(Style{Width: 250, Height: 100, Overflow: style.Scroll}).AutoFocus()
+			area.Style(style.Width(250), style.Height(100), style.Overflow(style.Scroll)).AutoFocus()
 		}, 300, 200)
 		tt.e.handle(func() { area.SetTextSelection(0, 0) })
 		tt.Frame()

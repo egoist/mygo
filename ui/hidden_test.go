@@ -12,28 +12,28 @@ import (
 func TestHiddenTakesNoRoom(t *testing.T) {
 	hide := NewSignal(true)
 	sized := func(label string, w, h float32) Element {
-		return Box().Label(label).Style(Style{Width: style.Px(w), Height: style.Px(h)})
+		return Box().Label(label).Style(style.Width(w), style.Height(h))
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Row().Label("row").Style(Style{Gap: 10}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Row().Label("row").Style(style.Gap(10)).Children(func() {
 				sized("a", 20, 20)
 				sized("", 30, 30).Hidden(hide).Children(func() {
 					sized("inside", 5, 5)
 				})
 				sized("c", 20, 20)
 			})
-			Column().Style(Style{Gap: 10}).Children(func() {
+			Column().Style(style.Gap(10)).Children(func() {
 				sized("d", 20, 20)
 				sized("", 30, 30).Hidden(hide)
 				sized("f", 20, 20)
 			})
-			Row().Style(Style{Width: 100, Justify: style.SpaceBetween}).Children(func() {
+			Row().Style(style.Width(100), style.Justify(style.SpaceBetween)).Children(func() {
 				sized("g", 20, 20)
 				sized("", 20, 20).Hidden(hide)
 				sized("i", 20, 20)
 			})
-			Box().Style(Style{Columns: style.Repeat(2, style.FitContent()), Gap: 10}).Children(func() {
+			Box().Style(style.Columns(style.Repeat(2, style.FitContent())), style.Gap(10)).Children(func() {
 				sized("j", 20, 20)
 				sized("", 20, 20).Hidden(hide)
 				sized("l", 20, 20)
@@ -88,7 +88,7 @@ func TestHiddenInput(t *testing.T) {
 	tt := NewTester(func() {
 		Row().Children(func() {
 			for _, l := range []string{"a", "b", "c"} {
-				el := ButtonBase().Label(l).Style(Style{Width: 40, Height: 20, Background: style.RGB(255, 0, 0)}).
+				el := ButtonBase().Label(l).Style(style.Width(40), style.Height(20), style.Background(style.RGB(255, 0, 0))).
 					OnClick(func() { clicked[l]++ })
 				switch l {
 				case "b":
@@ -136,9 +136,9 @@ func TestHiddenInput(t *testing.T) {
 // it.
 func TestHiddenAccessibility(t *testing.T) {
 	tt := NewTester(func() {
-		ButtonBase().Label("shown").Style(Style{Width: 40, Height: 20})
+		ButtonBase().Label("shown").Style(style.Width(40), style.Height(20))
 		Column().Hidden(true).Children(func() {
-			ButtonBase().Label("gone").Style(Style{Width: 40, Height: 20})
+			ButtonBase().Label("gone").Style(style.Width(40), style.Height(20))
 			Text("a hidden text")
 		})
 	}, 200, 100)
@@ -159,8 +159,8 @@ func TestHiddenKeepsState(t *testing.T) {
 	var made []*Signal[int]
 	tt := NewTester(func() {
 		Column().Hidden(hide).Children(func() {
-			sc = ScrollView().Label("scroll").Style(Style{Width: 100, Height: 100}).Children(func() {
-				Box().Style(Style{Width: 100, Height: 400})
+			sc = ScrollView().Label("scroll").Style(style.Width(100), style.Height(100)).Children(func() {
+				Box().Style(style.Width(100), style.Height(400))
 			})
 			made = append(made, NewSignal(1))
 		})
@@ -196,9 +196,9 @@ func TestHiddenPopover(t *testing.T) {
 	hide := NewSignal(false)
 	tt := NewTester(func() {
 		Row().Hidden(hide).Children(func() {
-			b := ButtonBase().Label("anchor").Style(Style{Width: 40, Height: 20})
+			b := ButtonBase().Label("anchor").Style(style.Width(40), style.Height(20))
 			AttachTo(b, Placement{}, func(panel Element) {
-				ButtonBase().Label("panel").Style(Style{Width: 60, Height: 30})
+				ButtonBase().Label("panel").Style(style.Width(60), style.Height(30))
 			})
 		})
 	}, 200, 200)
@@ -234,10 +234,10 @@ func TestHiddenInline(t *testing.T) {
 func TestHiddenDialog(t *testing.T) {
 	hide := NewSignal(true)
 	tt := NewTester(func() {
-		ButtonBase().Label("outside").Style(Style{Width: 40, Height: 20})
+		ButtonBase().Label("outside").Style(style.Width(40), style.Height(20))
 		Overlay(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill}).Hidden(hide).Modal().Children(func() {
-				ButtonBase().Label("inside").Style(Style{Width: 40, Height: 20})
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Hidden(hide).Modal().Children(func() {
+				ButtonBase().Label("inside").Style(style.Width(40), style.Height(20))
 			})
 		})
 	}, 200, 200)
@@ -257,7 +257,7 @@ func TestHiddenDialog(t *testing.T) {
 func TestInvisibleGivesUpTheFocus(t *testing.T) {
 	hide, clicks := NewSignal(false), 0
 	tt := NewTester(func() {
-		ButtonBase().Label("b").Style(func() Style { return Style{Width: 40, Height: 20, Invisible: hide.Get()} }).
+		ButtonBase().Label("b").Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(40), style.Height(20), style.Invisible(hide.Get())) })).
 			OnClick(func() { clicks++ })
 	}, 100, 100)
 	tt.Key(0, KeyTab)

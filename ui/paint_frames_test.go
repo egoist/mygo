@@ -16,9 +16,9 @@ func TestAnimatedPathShowsInEveryFrame(t *testing.T) {
 	n := 0
 	var wave Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Text("Wave")
-			wave = Box().Style(Style{Grow: 1, Width: style.Fill}).Draw(func(p *Painter, r Rect) {
+			wave = Box().Style(style.Grow(1), style.Width(style.Fill)).Draw(func(p *Painter, r Rect) {
 				var path Path
 				for i := 0; i <= 100; i++ {
 					x := r.X + 10 + float32(i)*(r.W-20)/100
@@ -52,7 +52,7 @@ func TestAnimatedPathShowsInEveryFrame(t *testing.T) {
 func TestFramesStayWholeWhenTheAtlasFills(t *testing.T) {
 	var discs Element
 	tt := NewTester(func() {
-		discs = Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+		discs = Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
 			for i := 0; i < 48; i++ {
 				var path Path
 				cx := r.X + 60 + float32(i%8)*110
@@ -87,15 +87,15 @@ func TestFramesRedrawOnlyWhatChanged(t *testing.T) {
 		rows[i] = i
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16), Gap: 12}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
 			Text(func() string { return fmt.Sprintf("Clicked %d times", count.Get()) })
 			Button("Increment").OnClick(func() { count.Set(count.Get() + 1) })
 			Checkbox(agree, "I agree")
 			TextInput(name).Label("Name")
 			Button("Done")
 			List(rows, func(i int) int { return i }, func(i int, r ListRow) {
-				Text(fmt.Sprintf("Row %d", i)).Style(Style{Padding: style.Pad(6)})
-			}).Select(sel).Style(Style{Height: style.Px(200), Width: style.Fill})
+				Text(fmt.Sprintf("Row %d", i)).Style(style.Padding(6))
+			}).Select(sel).Style(style.Height(200), style.Width(style.Fill))
 		})
 	}, 640, 600)
 	tt.SetScale(2)

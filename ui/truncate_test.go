@@ -11,9 +11,9 @@ import (
 // keeps its start.
 func TestTruncateMiddleAndStart(t *testing.T) {
 	const path = "src/components/settings/appearance/theme/picker.go"
-	cut := Style{MaxLines: 1, Width: style.Px(160)}
+	cut := style.Of(style.MaxLines(1), style.Width(160))
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Text(path).Style(cut).Label("end")
 			Text(path).Style(cut).TruncateMiddle().Label("middle")
 			Text(path).Style(cut).TruncateStart().Label("start")
@@ -48,7 +48,7 @@ func TestTruncateMiddleAndStart(t *testing.T) {
 // only.
 func TestPreserveSpaces(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Align: style.Start}).Children(func() {
+		Row().Style(style.Align(style.Start)).Children(func() {
 			Text("ab    ").Label("normal")
 			Text("ab    ").PreserveSpaces().Label("kept")
 		})

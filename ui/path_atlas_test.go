@@ -30,7 +30,7 @@ func drawing(w, h float32, draw func(p *Painter, r Rect)) (*Tester, Element) {
 	tt := &Tester{e: e, h: th, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects)}
 	th.clock = tt.now
 	e.mount(func() {
-		el = Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(draw)
+		el = Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Draw(draw)
 	})
 	tt.Frame()
 	return tt, el

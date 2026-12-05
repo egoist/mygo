@@ -38,12 +38,12 @@ func newNote(doc document, text string, state mygo.DocumentState) *note {
 }
 
 var (
-	page     = ui.Style{Width: s.Fill, Height: s.Fill}
-	conflict = ui.Style{Direction: s.Horizontal, Align: s.Center, Padding: s.Pad(10), Gap: 8, Background: s.Palette.Warning.Alpha(0.15)}
-	grow     = ui.Style{Grow: 1}
-	editor   = ui.Style{Grow: 1, Height: s.Px(0), Font: "monospace"}
-	footer   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(6, 12), Gap: 12}
-	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+	page     = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	conflict = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(10), s.Gap(8), s.Background(s.Palette.Warning.Alpha(0.15)))
+	grow     = s.Grow(1)
+	editor   = s.Of(s.Grow(1), s.Height(0), s.Font("monospace"))
+	footer   = s.Of(s.Direction(s.Horizontal), s.Padding(6, 12), s.Gap(12))
+	small    = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 )
 
 func (n *note) view() {
@@ -59,7 +59,7 @@ func (n *note) view() {
 		})
 		ui.TextArea(n.text).Label("Note").Style(editor).Focus()
 		ui.Row().Style(footer).Children(func() {
-			ui.Text(func() string { return fmt.Sprintf("%d words", len(strings.Fields(n.text.Get()))) }).Style(small.With(grow))
+			ui.Text(func() string { return fmt.Sprintf("%d words", len(strings.Fields(n.text.Get()))) }).Style(small, grow)
 			ui.Text(func() string {
 				switch state := n.state.Get(); {
 				case state.Path == "":

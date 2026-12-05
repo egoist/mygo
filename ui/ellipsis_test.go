@@ -16,15 +16,15 @@ func TestEllipsisZeroAndNarrowWidth(t *testing.T) {
 	bg, fg := style.RGB(255, 255, 255), style.RGB(220, 20, 20)
 	var full Element
 	NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			full = Text(path).Style(Style{FontSize: 14, MaxLines: 1})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			full = Text(path).Style(style.FontSize(14), style.MaxLines(1))
 		})
 	}, 600, 60)
 	wantH := full.Bounds().H
 	if wantH <= 0 {
 		t.Fatalf("the line is %v high", wantH)
 	}
-	cut := Style{FontSize: 14, TextColor: fg, MaxLines: 1, MinWidth: style.Px(0)}
+	cut := style.Of(style.FontSize(14), style.TextColor(fg), style.MaxLines(1), style.MinWidth(0))
 	modes := []struct {
 		name     string
 		maxLines int
@@ -32,12 +32,12 @@ func TestEllipsisZeroAndNarrowWidth(t *testing.T) {
 	}{
 		{"shrink", 1, func() Element { return Text(path).Style(cut) }},
 		{"grow from zero", 1, func() Element {
-			return Text(path).Style(cut.With(Style{Width: style.Px(0), Grow: 1}))
+			return Text(path).Style(cut, style.Width(0), style.Grow(1))
 		}},
 		{"middle", 1, func() Element { return Text(path).Style(cut).TruncateMiddle() }},
 		{"start", 1, func() Element { return Text(path).Style(cut).TruncateStart() }},
 		{"selectable", 1, func() Element { return Text(path).Style(cut).Selectable() }},
-		{"two lines", 2, func() Element { return Text(path).Style(cut.With(Style{MaxLines: 2})) }},
+		{"two lines", 2, func() Element { return Text(path).Style(cut, style.MaxLines(2)) }},
 	}
 	pure := func(t *testing.T, img *image.RGBA, x0, x1, y0, y1 int) {
 		t.Helper()
@@ -55,14 +55,14 @@ func TestEllipsisZeroAndNarrowWidth(t *testing.T) {
 				w := float32(100 + room + 50)
 				var label Element
 				tt := NewTester(func() {
-					Box().Style(Style{Background: bg, Width: style.Px(w), Height: 60}).Children(func() {
-						Row().Style(Style{Width: style.Px(w), Align: style.Start}).Children(func() {
-							Box().Style(Style{Width: 100, Height: 24, NoShrink: true})
+					Box().Style(style.Background(bg), style.Width(w), style.Height(60)).Children(func() {
+						Row().Style(style.Width(w), style.Align(style.Start)).Children(func() {
+							Box().Style(style.Width(100), style.Height(24), style.NoShrink(true))
 							label = mode.make()
 							label.Label("label")
 							// The sibling is transparent, for text running
 							// over it to show on the background.
-							Box().Style(Style{Width: 50, Height: 40, NoShrink: true})
+							Box().Style(style.Width(50), style.Height(40), style.NoShrink(true))
 						})
 					})
 				}, w, 60)

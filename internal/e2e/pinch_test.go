@@ -24,7 +24,7 @@ func TestPinchZooms(t *testing.T) {
 		ui.Box().Style(fill).OnPinch(func(p ui.Pinch) {
 			missed.Store(&zoom{p.X, p.Y, p.Scale})
 		}).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: 30, Width: 200, Height: 120}).OnPinch(func(p ui.Pinch) {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(30), style.Width(200), style.Height(120)).OnPinch(func(p ui.Pinch) {
 				z := zoom{p.X, p.Y, p.Scale}
 				if last := got.Load(); last != nil {
 					z.scale *= last.scale

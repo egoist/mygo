@@ -17,7 +17,7 @@ func TestSelectableTripleClickSelectsParagraph(t *testing.T) {
 	const s = first + "Second.\nThird one."
 	for _, shared := range []bool{true, false} {
 		tt := NewTester(func() {
-			col := Column().Style(Style{Width: 160})
+			col := Column().Style(style.Width(160))
 			if shared {
 				col.Selectable().Children(func() { Text(s) })
 			} else {
@@ -49,10 +49,10 @@ func TestSelectableTripleClickSelectsParagraph(t *testing.T) {
 // built, an empty text too.
 func TestSelectableContainerOrderAndOverlap(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Selectable().Style(Style{Width: 300, Height: 150}).Children(func() {
-			Text("Built first").Style(Style{Position: style.Absolute, Top: 80})
-			Text("Underneath").Style(Style{Height: 30})
-			Text("On top").Style(Style{Position: style.Absolute, Top: 0, Width: 250})
+		Box().Selectable().Style(style.Width(300), style.Height(150)).Children(func() {
+			Text("Built first").Style(style.Position(style.Absolute), style.Top(80))
+			Text("Underneath").Style(style.Height(30))
+			Text("On top").Style(style.Position(style.Absolute), style.Width(250))
 			Text("")
 		})
 	}, 400, 200)
@@ -74,14 +74,14 @@ func TestSelectableContainerOrderAndOverlap(t *testing.T) {
 func TestSelectableTextContextMenu(t *testing.T) {
 	replied := 0
 	tt := NewTester(func() {
-		Column().ContextMenu(func(m *Menu) { m.Item("Bubble") }).Style(Style{Padding: style.Pad(20), Gap: 10}).Children(func() {
+		Column().ContextMenu(func(m *Menu) { m.Item("Bubble") }).Style(style.Padding(20), style.Gap(10)).Children(func() {
 			Column().Selectable().ContextMenu(func(m *Menu) {
 				m.Item("Reply").OnClick(func() { replied++ })
 				m.Separator()
 				m.EditItems()
 				m.Separator()
 				m.Item("After")
-			}).Style(Style{Gap: 10}).Children(func() {
+			}).Style(style.Gap(10)).Children(func() {
 				Text("Alpha")
 				Text("Beta")
 			})
@@ -135,7 +135,7 @@ func TestInputSelectionShowsOverTextBackground(t *testing.T) {
 		value := NewSignal("test.go")
 		var input Element
 		tt := NewTester(func() {
-			st := Style{Grow: 1, TextBackground: background, SelectionColor: highlight}
+			st := style.Of(style.Grow(1), style.TextBackground(background), style.SelectionColor(highlight))
 			if multiline {
 				input = TextArea(value).Style(st).AutoFocus()
 			} else {
@@ -165,7 +165,7 @@ func TestInputBackgroundPreservesCompositionAndCaret(t *testing.T) {
 	for _, multiline := range []bool{false, true} {
 		value := NewSignal("ab")
 		tt := NewTester(func() {
-			st := Style{Grow: 1, TextBackground: style.RGB(80, 80, 80), TextColor: ink, CaretColor: caretColor}
+			st := style.Of(style.Grow(1), style.TextBackground(style.RGB(80, 80, 80)), style.TextColor(ink), style.CaretColor(caretColor))
 			if multiline {
 				TextArea(value).Style(st).AutoFocus()
 			} else {

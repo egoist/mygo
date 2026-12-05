@@ -26,7 +26,7 @@ var (
 )
 
 // statusStyle is the look of what a demo did last.
-var statusStyle = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
+var statusStyle = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 
 // status shows what a demo did last, in muted text under it: a demo's
 // "Saved", "Chose Pear". It takes a string, or a function, signal or memo
@@ -37,16 +37,16 @@ func status[V ui.StringValue](text V) ui.Element {
 
 // Common looks of the demos.
 var (
-	row     = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
-	column  = ui.Style{Gap: 8}
-	grow    = ui.Style{Grow: 1}
-	muted   = ui.Style{TextColor: s.Palette.TextMuted}
-	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	bold    = ui.Style{FontWeight: s.Bold}
-	noWrap  = ui.Style{NoWrap: true}
-	stretch = ui.Style{AlignSelf: s.Stretch}
-	framed  = ui.Style{AlignSelf: s.Stretch, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8, Overflow: s.Clip}
-	icon16  = ui.Style{Width: 16, Height: 16, NoShrink: true}
+	row     = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
+	column  = s.Gap(8)
+	grow    = s.Grow(1)
+	muted   = s.TextColor(s.Palette.TextMuted)
+	small   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	bold    = s.FontWeight(s.Bold)
+	noWrap  = s.NoWrap(true)
+	stretch = s.AlignSelf(s.Stretch)
+	framed  = s.Of(s.AlignSelf(s.Stretch), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip))
+	icon16  = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
 )
 
 func inc(n int) int { return n + 1 }

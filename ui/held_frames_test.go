@@ -346,11 +346,11 @@ func TestShownDrawsHeldFrame(t *testing.T) {
 func TestCaptureAfterAtlasMoved(t *testing.T) {
 	drawing := func(draw func(p *Painter, r Rect)) *heldHost {
 		return newHeldHost(t, false, func(o *heldHost) {
-			Box().Style(Style{Width: 200, Height: 100, Background: sty.RGB(255, 255, 255)}).Draw(draw)
+			Box().Style(sty.Width(200), sty.Height(100), sty.Background(sty.RGB(255, 255, 255))).Draw(draw)
 		})
 	}
 	b := drawing(func(p *Painter, r Rect) {
-		p.Text(ShapeText("Hello, world", Style{FontSize: 20}, 0), r.X+4, r.Y+10, sty.RGB(0, 0, 0))
+		p.Text(ShapeText("Hello, world", sty.FontSize(20), 0), r.X+4, r.Y+10, sty.RGB(0, 0, 0))
 	})
 	b.frame()
 	_, _, want := b.capture()
@@ -362,7 +362,7 @@ func TestCaptureAfterAtlasMoved(t *testing.T) {
 	a := drawing(func(p *Painter, r Rect) {
 		for s := size.Get(); s < size.Peek()+40; s += 4 {
 			for c := '!'; c <= '~'; c++ {
-				p.Text(ShapeText(string(c), Style{FontSize: s}, 0), r.X, r.Y+40, sty.RGB(0, 0, 0))
+				p.Text(ShapeText(string(c), sty.FontSize(s), 0), r.X, r.Y+40, sty.RGB(0, 0, 0))
 			}
 		}
 	})

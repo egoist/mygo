@@ -15,7 +15,7 @@ func TestSearchField(t *testing.T) {
 	submitted := 0
 	tt := NewTester(func() {
 		Dialog(dialog, func(Element) {
-			SearchField(query).OnSubmit(func() { submitted++ }).Label("Search mail").Style(Style{Width: 240})
+			SearchField(query).OnSubmit(func() { submitted++ }).Label("Search mail").Style(style.Width(240))
 		})
 	}, 500, 400)
 	tt.Click("Search mail")
@@ -65,7 +65,7 @@ func TestSearchFieldLook(t *testing.T) {
 	q, name := NewSignal("abc"), NewSignal("")
 	var search, plain *TextInputElement
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8), style.Align(style.Start)).Children(func() {
 			search = SearchField(q).Placeholder("Find")
 			search.Label("Find")
 			plain = TextInput(name)
@@ -89,7 +89,7 @@ func TestAutocomplete(t *testing.T) {
 	submitted := 0
 	cities := []string{"Paris", "Parma", "Lyon", "Comparis"}
 	tt := NewTester(func() {
-		Autocomplete(city, cities).OnSubmit(func() { submitted++ }).Label("City").Style(Style{Width: 200})
+		Autocomplete(city, cities).OnSubmit(func() { submitted++ }).Label("City").Style(style.Width(200))
 	}, 400, 400)
 	tt.Click("City")
 	if tt.HasText("Paris") {
@@ -167,7 +167,7 @@ func TestTokenField(t *testing.T) {
 	tags := strings_([]string{"go"})
 	langs := []string{"typescript", "python", "rust"}
 	tt := NewTester(func() {
-		TokenField(tags, langs).Label("Tags").Style(Style{Width: 360})
+		TokenField(tags, langs).Label("Tags").Style(style.Width(360))
 	}, 500, 400)
 	tt.Click("Tags")
 	tt.Type("zig,")
@@ -226,9 +226,9 @@ func TestTokenFieldWithoutSuggestions(t *testing.T) {
 	labels := strings_([]string{"bug"})
 	var f *TokenFieldElement
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			f = TokenField(labels, []string(nil)).Label("Labels").Placeholder("Add a label")
-			f.Style(Style{Width: 300})
+			f.Style(style.Width(300))
 		})
 	}, 400, 200)
 	n := accessNode(t, tt.Access(), platform.RoleTextField, "Labels")
@@ -292,7 +292,7 @@ func TestTokenFieldQuery(t *testing.T) {
 	query := NewSignal("")
 	var seen []string
 	tt := NewTester(func() {
-		TokenField(to, found).Label("To").Query(query).Style(Style{Width: 360})
+		TokenField(to, found).Label("To").Query(query).Style(style.Width(360))
 		Watch(query.Get, func(q, _ string) { seen = append(seen, q) })
 	}, 500, 400)
 	text := func() string {
@@ -474,8 +474,8 @@ func strings_(v []string) *Signal[[]string] { return NewSignalFunc(v, slices.Equ
 func TestTokenFieldWraps(t *testing.T) {
 	tags := strings_([]string{"alpha", "beta"})
 	tt := NewTester(func() {
-		Column().Label("around").Style(Style{Align: style.Start}).Children(func() {
-			TokenField(tags, []string(nil)).Label("Tags").Style(Style{Width: 200})
+		Column().Label("around").Style(style.Align(style.Start)).Children(func() {
+			TokenField(tags, []string(nil)).Label("Tags").Style(style.Width(200))
 		})
 	}, 400, 300)
 	one := box(t, tt, "around")

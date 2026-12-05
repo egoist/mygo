@@ -83,24 +83,24 @@ func newLauncher() *launcher {
 }
 
 var (
-	page    = ui.Style{Width: s.Fill, Height: s.Fill}
-	search  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(16, 18), Gap: 12, Align: s.Center}
-	glass   = ui.Style{FontSize: 20, TextColor: s.Palette.TextMuted}
-	input   = ui.Style{Grow: 1, FontSize: 22, Background: s.Transparent, BorderColor: s.Transparent, Focused: &ui.Style{BorderColor: s.Transparent}}
-	results = ui.Style{Grow: 1, Height: s.Px(0)}
-	list    = ui.Style{Padding: s.Pad(6), Background: s.Transparent}
-	empty   = ui.Style{Position: s.Absolute, Top: 6, Left: 6, Padding: s.Pad(16), TextColor: s.Palette.TextMuted}
-	footer  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 16), Gap: 16}
-	hint    = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted}
-	row     = ui.Style{Direction: s.Horizontal, Padding: s.Pad(6, 10), Gap: 12, Align: s.Center, Radius: 8, Width: s.Fill}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	search  = s.Of(s.Direction(s.Horizontal), s.Padding(16, 18), s.Gap(12), s.Align(s.Center))
+	glass   = s.Of(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
+	input   = s.Of(s.Grow(1), s.FontSize(22), s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Focused(s.BorderColor(s.Transparent)))
+	results = s.Of(s.Grow(1), s.Height(0))
+	list    = s.Of(s.Padding(6), s.Background(s.Transparent))
+	empty   = s.Of(s.Position(s.Absolute), s.Top(6), s.Left(6), s.Padding(16), s.TextColor(s.Palette.TextMuted))
+	footer  = s.Of(s.Direction(s.Horizontal), s.Padding(8, 16), s.Gap(16))
+	hint    = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	row     = s.Of(s.Direction(s.Horizontal), s.Padding(6, 10), s.Gap(12), s.Align(s.Center), s.Radius(8), s.Width(s.Fill))
 	// The chosen row shows the accent whether the list or the search field
 	// has the focus: the field takes the keys.
-	rowChosen = row.With(ui.Style{Background: s.Palette.Accent.Alpha(0.85), TextColor: s.Palette.AccentText})
-	icon      = ui.Style{Width: iconSize, Height: iconSize, NoShrink: true}
-	names     = ui.Style{Grow: 1, Gap: 1}
-	name      = ui.Style{NoWrap: true, MaxLines: 1}
-	place     = ui.Style{FontSize: 11, NoWrap: true, MaxLines: 1, Opacity: s.Frac(0.75)}
-	rowStyle  = ui.Style{Padding: s.Pad(0), Background: s.Transparent}
+	rowChosen = s.Of(row, s.Background(s.Palette.Accent.Alpha(0.85)), s.TextColor(s.Palette.AccentText))
+	icon      = s.Of(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true))
+	names     = s.Of(s.Grow(1), s.Gap(1))
+	name      = s.Of(s.NoWrap(true), s.MaxLines(1))
+	place     = s.Of(s.FontSize(11), s.NoWrap(true), s.MaxLines(1), s.Opacity(0.75))
+	rowStyle  = s.Of(s.Padding(0), s.Background(s.Transparent))
 )
 
 func (l *launcher) view() {
@@ -115,12 +115,12 @@ func (l *launcher) view() {
 		}
 	}, slices.Equal)
 	vibrant := c.Vibrancy()
-	c.Root().Style(func() ui.Style {
+	c.Root().Style(s.Dynamic(func() s.Attr {
 		if vibrant.Get() {
-			return ui.Style{Background: s.Transparent} // the material shows through
+			return s.Background(s.Transparent) // the material shows through
 		}
-		return ui.Style{}
-	})
+		return s.Attr{}
+	}))
 	// An Escape left to the panel clears the query, or hides the panel.
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		if l.query.Peek() != "" {
@@ -158,7 +158,7 @@ func (l *launcher) view() {
 		})
 		ui.Divider()
 		ui.Row().Style(footer).Children(func() {
-			ui.Text(keys(l.shortcut) + " to show or hide").Style(hint.With(ui.Style{Grow: 1}))
+			ui.Text(keys(l.shortcut)+" to show or hide").Style(hint, s.Grow(1))
 			ui.Text("↑↓ Choose   ↵ Open   esc Close").Style(hint)
 		})
 	})
@@ -166,12 +166,12 @@ func (l *launcher) view() {
 
 // row shows an app with its icon, its name, and where it is.
 func (l *launcher) row(app mygo.InstalledApp, r ui.ListRow) {
-	ui.Row().Style(func() ui.Style {
+	ui.Row().Style(s.Dynamic(func() s.Attr {
 		if r.Selected() {
 			return rowChosen
 		}
 		return row
-	}).Children(func() {
+	})).Children(func() {
 		if bitmap := l.iconOf(app); bitmap != nil {
 			ui.Image(bitmap).Style(icon)
 		} else {

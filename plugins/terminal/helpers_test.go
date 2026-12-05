@@ -9,7 +9,7 @@ import (
 )
 
 // fill is the style of views filling the window.
-var fill = ui.Style{Width: style.Fill, Height: style.Fill}
+var fill = style.Of(style.Width(style.Fill), style.Height(style.Fill))
 
 // show shows the terminal filling the window, with the focus.
 func show(term *Terminal) ui.Element {

@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+)
 
 // Keys typed while an input method composes in the focus are its own, as
 // Enter choosing a candidate: a text input submits nothing until the
@@ -82,9 +86,9 @@ func TestComposingEventsUndoOnce(t *testing.T) {
 		v := NewSignal("ab")
 		tt := NewTester(func() {
 			if area {
-				TextArea(v).Label("field").Style(Style{Width: 200, Height: 60})
+				TextArea(v).Label("field").Style(s.Width(200), s.Height(60))
 			} else {
-				TextInput(v).Label("field").Style(Style{Width: 200})
+				TextInput(v).Label("field").Style(s.Width(200))
 			}
 		}, 300, 100)
 		tt.Focus("field")

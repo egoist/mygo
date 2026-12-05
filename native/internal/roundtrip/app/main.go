@@ -22,8 +22,8 @@ func main() {
 	result := ui.NewSignal("running")
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{Title: "Round trip", Content: ui.View(func() {
-			ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24)}).Children(func() {
-				ui.Text(func() string { return "roundtrip: " + result.Get() }).Style(ui.Style{FontSize: 20})
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+				ui.Text(func() string { return "roundtrip: " + result.Get() }).Style(s.FontSize(20))
 			})
 		})})
 		go func() {

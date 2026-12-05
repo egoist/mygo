@@ -13,7 +13,7 @@ import (
 type DraggableOptions struct {
 	// Axis is the direction the element moves in: s.Horizontal,
 	// s.Vertical, or, when zero, both.
-	Axis style.Direction
+	Axis style.Axis
 	// Bounds, if set, holds the element's offset within it at rest: from
 	// X to X+W across, and from Y to Y+H down. The pointer drags the
 	// element past them less and less far, as iOS holds content pulled

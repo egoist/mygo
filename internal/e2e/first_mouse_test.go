@@ -39,9 +39,9 @@ func TestConsumeActivationClick(t *testing.T) {
 						root := ui.Box().Style(fill).Draw(countFrames(&frames))
 						if kind == "native" {
 							root.Children(func() {
-								ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-									ui.Box().Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { clicks.Add(1) })
-									ui.Box().Style(ui.Style{Grow: 1}).OnPointer(observe).OnClick(func() { pressesAtSecondClick.Store(clicks.Add(1)) })
+								ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+									ui.Box().Style(style.Grow(1)).OnPointer(observe).OnClick(func() { clicks.Add(1) })
+									ui.Box().Style(style.Grow(1)).OnPointer(observe).OnClick(func() { pressesAtSecondClick.Store(clicks.Add(1)) })
 								})
 							})
 						} else {

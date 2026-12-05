@@ -18,7 +18,7 @@ func TestWideColors(t *testing.T) {
 	vivid := style.Oklch(0.7, 0.3, 30) // beyond sRGB's reds
 	var narrow, wide ui.ShaderInput
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			narrow = s.input(p, r, r, Options{Values: s.NewValues().Color(tint, style.RGB(255, 0, 0))}, ui.Point{})
 			wide = s.input(p, r, r, Options{Uniforms: map[string]any{"Tint": vivid}}, ui.Point{})
 		})

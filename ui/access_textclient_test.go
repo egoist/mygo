@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	"github.com/egoist/mygo/style"
 )
 
 // accessClient is a TextInputClient of a widget of its own, keeping its
@@ -55,7 +57,7 @@ func TestAccessibilityEditsCustomTextInputClient(t *testing.T) {
 	client := &accessClient{text: "A😀bc"}
 	disabled := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 250, Height: 80}).Role(RoleTextField).Label("Custom editor").
+		Box().Style(style.Width(250), style.Height(80)).Role(RoleTextField).Label("Custom editor").
 			TextInputClient(client).Disabled(disabled).
 			Access(func(n *platform.AccessNode) { n.Value = client.text })
 	}, 300, 100)

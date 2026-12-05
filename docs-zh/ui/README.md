@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	page = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12}
-	big  = ui.Style{FontSize: 40, FontWeight: s.Bold}
+	page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12))
+	big  = s.Of(s.FontSize(40), s.FontWeight(s.Bold))
 )
 
 // counter is the window's view. It runs once and makes the elements; the

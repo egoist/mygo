@@ -11,37 +11,37 @@ import (
 )
 
 var (
-	header     = ui.Style{Padding: s.Pad(6, 0), Gap: 1}
-	accented   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 12), Gap: 8, Background: s.Palette.Surface}
-	dashed     = ui.Style{Height: 56, Radius: 8, BorderWidth: 2, BorderStyle: s.Dashed, BorderColor: s.Palette.TextMuted, Align: s.Center, Justify: s.Center}
-	sides      = ui.Style{Padding: s.Pad(8, 12), Borders: s.Pad(0, 0, 2, 4), BorderColor: s.Palette.Accent, Background: s.Palette.Surface}
-	fillSwatch = ui.Style{Grow: 1, Height: 56, Radius: 8, Align: s.Center, Justify: s.Center}
-	spinner    = ui.Style{Width: 28, Height: 28, Radius: 14, Borders: s.Pad(3, 0, 0, 0), BorderColor: s.Palette.Accent}
-	fillBar    = ui.Style{Height: 30, Padding: s.Pad(0, 10), Radius: 6, Justify: s.Center}
-	onFill     = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255)}
-	easeRow    = ui.Style{Direction: s.Horizontal, Height: 18, Align: s.Center}
-	easeName   = ui.Style{FontSize: 12, Width: 70, TextColor: s.Palette.TextMuted}
-	easeLane   = ui.Style{Grow: 1, Height: 18}
-	ball       = ui.Style{Position: s.Absolute, Width: 18, Height: 18, Radius: 9, Background: s.Palette.Accent}
-	layoutSq   = ui.Style{Width: 28, Height: 28, Radius: 6, Background: s.Palette.Surface, Align: s.Center, Justify: s.Center}
-	price      = ui.Style{FontSize: 28, FontWeight: s.Bold}
-	scrolls    = ui.Style{Height: 150, Radius: 6, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.ScrollBoth}
-	cells      = ui.Style{Padding: s.Pad(6), Gap: 4}
-	cellRow    = ui.Style{Direction: s.Horizontal, Gap: 4}
-	cursorEx   = ui.Style{Padding: s.Pad(6, 10), Radius: 6, Background: s.Palette.Surface}
-	wrapped    = ui.Style{Direction: s.Horizontal, Gap: 6, Wrap: true}
-	gridCell   = ui.Style{Padding: s.Pad(8, 10), Radius: 6, Background: s.Palette.Surface}
-	gridTracks = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1), s.Fr(1)), Gap: 6}
+	header     = s.Of(s.Padding(6, 0), s.Gap(1))
+	accented   = s.Of(s.Direction(s.Horizontal), s.Padding(8, 12), s.Gap(8), s.Background(s.Palette.Surface))
+	dashed     = s.Of(s.Height(56), s.Radius(8), s.BorderWidth(2), s.BorderStyle(s.Dashed), s.BorderColor(s.Palette.TextMuted), s.Align(s.Center), s.Justify(s.Center))
+	sides      = s.Of(s.Padding(8, 12), s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Surface), s.BorderWidth(0, 0, 2, 4))
+	fillSwatch = s.Of(s.Grow(1), s.Height(56), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
+	spinner    = s.Of(s.Width(28), s.Height(28), s.Radius(14), s.BorderColor(s.Palette.Accent), s.BorderWidth(3, 0, 0, 0))
+	fillBar    = s.Of(s.Height(30), s.Padding(0, 10), s.Radius(6), s.Justify(s.Center))
+	onFill     = s.Of(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
+	easeRow    = s.Of(s.Direction(s.Horizontal), s.Height(18), s.Align(s.Center))
+	easeName   = s.Of(s.FontSize(12), s.Width(70), s.TextColor(s.Palette.TextMuted))
+	easeLane   = s.Of(s.Grow(1), s.Height(18))
+	ball       = s.Of(s.Position(s.Absolute), s.Width(18), s.Height(18), s.Radius(9), s.Background(s.Palette.Accent))
+	layoutSq   = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Background(s.Palette.Surface), s.Align(s.Center), s.Justify(s.Center))
+	price      = s.Of(s.FontSize(28), s.FontWeight(s.Bold))
+	scrolls    = s.Of(s.Height(150), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.ScrollBoth))
+	cells      = s.Of(s.Padding(6), s.Gap(4))
+	cellRow    = s.Of(s.Direction(s.Horizontal), s.Gap(4))
+	cursorEx   = s.Of(s.Padding(6, 10), s.Radius(6), s.Background(s.Palette.Surface))
+	wrapped    = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Wrap(true))
+	gridCell   = s.Of(s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Surface))
+	gridTracks = s.Of(s.Columns(s.Tracks(s.FitContent(), s.Fr(1), s.Fr(1))), s.Gap(6))
 	// A row whose actions show while it is hovered or holds the focus, and
 	// a field lit while its input does: group styles, with no binding.
-	fileRow = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8), Radius: 6,
-		Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
-	rowActions = ui.Style{Direction: s.Horizontal, Gap: 4, Opacity: s.Frac(0),
-		GroupHover: &ui.Style{Opacity: s.Frac(1)}, GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
-		Transition: &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}}}
-	litField = ui.Style{Gap: 4, Padding: s.Pad(8), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border,
-		FocusWithin: &ui.Style{BorderColor: s.Palette.Accent}}
-	fieldCaption = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, GroupFocusWithin: &ui.Style{TextColor: s.Palette.Accent}}
+	fileRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 8), s.Radius(6),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	rowActions = s.Of(s.Direction(s.Horizontal), s.Gap(4), s.Opacity(0),
+		s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)),
+		ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}}))
+	litField = s.Of(s.Gap(4), s.Padding(8), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.FocusWithin(s.BorderColor(s.Palette.Accent)))
+	fieldCaption = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.GroupFocusWithin(s.TextColor(s.Palette.Accent)))
 )
 
 // gradientBar draws a bar filled with g, with label on it.
@@ -73,7 +73,7 @@ func (g *gallery) styling() {
 				ui.Divider()
 			})
 			ui.Row().Style(accented).Children(func() {
-				ui.Box().Style(ui.Style{Width: 4, Background: s.Palette.Accent, AlignSelf: s.Stretch})
+				ui.Box().Style(s.Width(4), s.Background(s.Palette.Accent), s.AlignSelf(s.Stretch))
 				ui.Text("A note with an accent on its left")
 			})
 			ui.Column().Style(dashed).Children(func() { ui.Text("Dashed, as a place to drop files").Style(muted) })
@@ -86,12 +86,12 @@ func (g *gallery) styling() {
 				gradientBar("sRGB", ui.LinearGradient{From: blue, To: yellow, Angle: 90})
 				gradientBar("Oklab", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true})
 				gradientBar("Stops at 40% and 60%", ui.LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.4, End: 0.6})
-				ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 8}).Children(func() {
-					ui.Box().Style(fillSwatch.With(ui.Style{Gradient: &ui.LinearGradient{From: blue, To: yellow, Angle: 135}})).
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
+					ui.Box().Style(fillSwatch, ui.GradientFill(&ui.LinearGradient{From: blue, To: yellow, Angle: 135})).
 						Children(func() { ui.Text("Linear").Style(onFill) })
-					ui.Box().Style(fillSwatch.With(ui.Style{Gradient: &ui.RadialGradient{Stops: []ui.GradientStop{{Color: yellow, At: 0}, {Color: blue, At: 1}}}})).
+					ui.Box().Style(fillSwatch, ui.GradientFill(&ui.RadialGradient{Stops: []ui.GradientStop{{Color: yellow, At: 0}, {Color: blue, At: 1}}})).
 						Children(func() { ui.Text("Radial").Style(onFill) })
-					ui.Box().Style(fillSwatch.With(ui.Style{Background: blue, Gradient: &ui.Stripes{Color: s.RGBA(0, 0, 0, 0.18), Width: 6, Gap: 10, Angle: 45}})).
+					ui.Box().Style(fillSwatch, s.Background(blue), ui.GradientFill(&ui.Stripes{Color: s.RGBA(0, 0, 0, 0.18), Width: 6, Gap: 10, Angle: 45})).
 						Children(func() { ui.Text("Stripes").Style(onFill) })
 				})
 			})
@@ -100,16 +100,16 @@ func (g *gallery) styling() {
 			card("Text decorations", func() {
 				ui.RichText(func() {
 					ui.Text("Search results ")
-					ui.Text("stand out").Style(ui.Style{Background: s.RGBA(250, 204, 21, 0.45)})
+					ui.Text("stand out").Style(s.Background(s.RGBA(250, 204, 21, 0.45)))
 					ui.Text(" with a background.")
 				})
-				ui.Text("Underlined").Style(ui.Style{Underline: true})
-				ui.Text("Struck through").Style(ui.Style{Strikethrough: true})
+				ui.Text("Underlined").Style(s.Underline(true))
+				ui.Text("Struck through").Style(s.Strikethrough(true))
 				ui.Text(strings.Repeat("A line cut with an ellipsis. ", 4)).Style(noWrap)
-				ui.Text("Misspeled, in a wave").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
-				ui.Text("Dotted, as a term with a definition").Style(ui.Style{DottedUnderline: true})
-				ui.Text("Thick, in the accent, set apart").Style(ui.Style{Underline: true, DecorationColor: s.Palette.Accent,
-					DecorationThickness: 2, UnderlineOffset: 3})
+				ui.Text("Misspeled, in a wave").Style(s.WavyUnderline(true), s.DecorationColor(s.Palette.Danger))
+				ui.Text("Dotted, as a term with a definition").Style(s.DottedUnderline(true))
+				ui.Text("Thick, in the accent, set apart").Style(s.Underline(true), s.DecorationColor(s.Palette.Accent),
+					s.DecorationThickness(2), s.UnderlineOffset(3))
 			})
 		},
 		func() { g.easings() },
@@ -122,7 +122,7 @@ func (g *gallery) styling() {
 					ui.Spacer()
 					ui.Text("Spacer pushes to the end").Style(small)
 				})
-				ui.Row().Style(wrapped.With(ui.Style{Align: s.End})).Children(func() {
+				ui.Row().Style(wrapped, s.Align(s.End)).Children(func() {
 					ui.Text("$42").Style(price)
 					ui.Text("/month").Style(muted)
 					ui.Spacer()
@@ -130,8 +130,8 @@ func (g *gallery) styling() {
 				})
 				ui.Row().Style(wrapped).Children(func() {
 					ui.Text("Inbox")
-					ui.Text("3").Style(ui.Style{FontSize: 10, FontWeight: s.Bold, Padding: s.Pad(1, 5), Radius: 8,
-						Background: s.Palette.Danger, TextColor: s.RGB(255, 255, 255), Pose: s.Pose{Y: -6}})
+					ui.Text("3").Style(s.FontSize(10), s.FontWeight(s.Bold), s.Padding(1, 5), s.Radius(8),
+						s.Background(s.Palette.Danger), s.TextColor(s.RGB(255, 255, 255)), s.Y(-6))
 					ui.Text("a pose moves a badge up").Style(small)
 				})
 			})
@@ -143,9 +143,9 @@ func (g *gallery) styling() {
 						for y := range 12 {
 							ui.Row().Style(cellRow).Children(func() {
 								for x := range 16 {
-									ui.Box().Style(ui.Style{Width: 56, Height: 28, NoShrink: true, Radius: 4, Align: s.Center, Justify: s.Center,
-										Background: s.Palette.Accent.Alpha(0.08 + 0.6*float32(x)/16*float32(y)/12)}).Children(func() {
-										ui.Text(string(rune('A'+x)) + itoa(y+1)).Style(ui.Style{FontSize: 11})
+									ui.Box().Style(s.Width(56), s.Height(28), s.NoShrink(true), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
+										s.Background(s.Palette.Accent.Alpha(0.08+0.6*float32(x)/16*float32(y)/12))).Children(func() {
+										ui.Text(string(rune('A'+x)) + itoa(y+1)).Style(s.FontSize(11))
 									})
 								}
 							})
@@ -159,10 +159,10 @@ func (g *gallery) styling() {
 				ui.Row().Style(wrapped).Children(func() {
 					for _, k := range []struct {
 						name   string
-						cursor s.Cursor
+						cursor s.CursorShape
 					}{{"ResizeColumn", s.CursorResizeColumn}, {"ResizeRow", s.CursorResizeRow}, {"Copy", s.CursorCopy},
 						{"Alias", s.CursorAlias}, {"ContextMenu", s.CursorContextMenu}, {"None", s.CursorNone}} {
-						ui.Box().Style(cursorEx.With(ui.Style{Cursor: k.cursor})).Children(func() { ui.Text(k.name).Style(ui.Style{FontSize: 12}) })
+						ui.Box().Style(cursorEx, s.Cursor(k.cursor)).Children(func() { ui.Text(k.name).Style(s.FontSize(12)) })
 					}
 				})
 			})
@@ -172,10 +172,10 @@ func (g *gallery) styling() {
 				ui.Text("A row's actions show while the row is hovered or holds the focus").Style(small)
 				for _, name := range []string{"Report.pdf", "Budget.numbers", "Notes.txt"} {
 					ui.Row().Group().Style(fileRow).Children(func() {
-						ui.Text(name).Style(ui.Style{Grow: 1})
+						ui.Text(name).Style(s.Grow(1))
 						ui.Row().Style(rowActions).Children(func() {
-							ui.Button("Rename").Style(ui.Style{FontSize: 12})
-							ui.Button("Delete").Style(ui.Style{FontSize: 12})
+							ui.Button("Rename").Style(s.FontSize(12))
+							ui.Button("Delete").Style(s.FontSize(12))
 						})
 					})
 				}
@@ -187,15 +187,15 @@ func (g *gallery) styling() {
 		},
 		func() {
 			card("Grid", func() {
-				cell := func(label string, st ui.Style) {
-					ui.Box().Style(gridCell.With(st)).Children(func() { ui.Text(label).Style(ui.Style{FontSize: 12}) })
+				cell := func(label string, st s.Attr) {
+					ui.Box().Style(gridCell, st).Children(func() { ui.Text(label).Style(s.FontSize(12)) })
 				}
 				ui.Box().Style(gridTracks).Children(func() {
-					cell("ColumnSpan: -1", ui.Style{ColumnSpan: -1, Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
-					cell("FitContent", ui.Style{RowSpan: 2})
-					cell("Fr(1)", ui.Style{})
-					cell("Fr(1)", ui.Style{})
-					cell("ColumnSpan: 2", ui.Style{ColumnSpan: 2, JustifySelf: s.Center})
+					cell("ColumnSpan: -1", s.Of(s.ColumnSpan(-1), s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))
+					cell("FitContent", s.RowSpan(2))
+					cell("Fr(1)", s.Attr{})
+					cell("Fr(1)", s.Attr{})
+					cell("ColumnSpan: 2", s.Of(s.ColumnSpan(2), s.JustifySelf(s.Center)))
 				})
 			})
 		},
@@ -223,33 +223,33 @@ func (g *gallery) easings() {
 			ui.Row().Style(easeRow).Children(func() {
 				ui.Text(e.name).Style(easeName)
 				ui.Box().Style(easeLane).Children(func() {
-					ui.Box().Style(func() ui.Style {
-						st := ball.With(ui.Style{Transition: move})
+					ui.Box().Style(s.Dynamic(func() s.Attr {
+						st := s.Of(ball, ui.Animate(move))
 						if eased.Get() {
 							// Across the lane, less the ball.
-							st.Pose = s.Pose{XPercent: 900}
+							st = s.Of(st, s.TranslatePercent(900, 0))
 						}
 						return st
-					})
+					}))
 				})
 			})
 		}
 		// A value that loops, turning a spinner once a second.
 		turn := ui.Loop(time.Second, ui.Linear)
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 10, Align: s.Center}).Children(func() {
-			ui.Box().Label("Turning").Style(func() ui.Style {
-				return spinner.With(ui.Style{Pose: s.Pose{Rotate: turn.Get() * 360}})
-			})
+		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Box().Label("Turning").Style(s.Dynamic(func() s.Attr {
+				return s.Of(spinner, s.Rotate(turn.Get()*360))
+			}))
 			ui.Text("Loop turns it, once a second").Style(small)
 		})
 	})
 }
 
 var (
-	canvas   = ui.Style{Height: 320, Radius: 10, Background: s.Palette.Surface}
-	iconRow  = ui.Style{Direction: s.Horizontal, Gap: 14, Align: s.Center}
+	canvas   = s.Of(s.Height(320), s.Radius(10), s.Background(s.Palette.Surface))
+	iconRow  = s.Of(s.Direction(s.Horizontal), s.Gap(14), s.Align(s.Center))
 	gold     = s.RGB(245, 180, 0)
-	drawnFor = ui.Style{FontSize: 14}
+	drawnFor = s.FontSize(14)
 )
 
 func (g *gallery) drawing() {
@@ -290,15 +290,15 @@ func (g *gallery) drawing() {
 		ui.Text("SVGs stay sharp at any size: icons in the color of the text, pictures in their own colors.").Style(muted)
 		ui.Row().Style(iconRow).Children(func() {
 			for _, size := range []float32{16, 24, 40} {
-				ui.Icon(starIcon).Style(ui.Style{FontSize: size, TextColor: gold})
+				ui.Icon(starIcon).Style(s.FontSize(size), s.TextColor(gold))
 			}
 			// A button lays out its children in a row.
 			ui.PrimaryButton("").Label("Done").OnClick(func() { c.Toast("Done") }).Children(func() {
 				ui.Icon(checkIcon)
 				ui.Text("Done").Style(noWrap)
 			})
-			ui.Image(badge).Style(ui.Style{Width: 64, Height: 64, TextColor: gold})
-			ui.Image(badge).Style(ui.Style{Width: 32, Height: 32, TextColor: gold})
+			ui.Image(badge).Style(s.Width(64), s.Height(64), s.TextColor(gold))
+			ui.Image(badge).Style(s.Width(32), s.Height(32), s.TextColor(gold))
 		})
 	})
 }

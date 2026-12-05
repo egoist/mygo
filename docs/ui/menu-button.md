@@ -57,7 +57,7 @@ menu := func(m *ui.Menu) {
 }
 
 ui.Row().PopoverMenu(menu).Children(func() {
-	ui.Text(note.Title).Style(ui.Style{Grow: 1})
+	ui.Text(note.Title).Style(s.Grow(1))
 	ui.Button("").Label("More").Children(func() {
 		ui.Icon(dotsIcon)
 	}).PopoverMenuButton(menu)
@@ -107,8 +107,8 @@ ui.Button("").Label("More").Children(func() {
 }).PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
 	Placement: ui.Placement{Align: s.End},
 	Open:      moreOpen,
-	Panel:     ui.Style{Background: s.Hex("#1f2937"), Radius: 12},
-	Item:      ui.Style{Padding: s.Pad(2, 8), Radius: 6},
+	Panel:     s.Of(s.Background(s.Hex("#1f2937")), s.Radius(12)),
+	Item:      s.Of(s.Padding(2, 8), s.Radius(6)),
 })
 
 // Later, on an event from elsewhere:
@@ -126,14 +126,14 @@ the highlighted one, for its `Focused` style:
 m := ui.MenuBase(open)
 m.Trigger.Label("More").Children(func() { ui.Icon(dots) })
 m.Popup(func(panel ui.Element) {
-	panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+	panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 	m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
-	m.Separator().Style(ui.Style{Height: 1, Background: s.Palette.Border})
+	m.Separator().Style(s.Height(1), s.Background(s.Palette.Border))
 	m.CheckItem(wrap).Style(itemStyle).Children(func() { ui.Text("Wrap Lines") })
 	share := m.Submenu()
 	share.Trigger.Style(itemStyle).Children(func() { ui.Text("Share") })
 	share.Popup(func(panel ui.Element) {
-		panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+		panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 		share.Item().Style(itemStyle).OnClick(app.mail).Children(func() { ui.Text("Mail") })
 	})
 })

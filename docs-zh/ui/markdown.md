@@ -55,7 +55,7 @@ opts.Reveal = &markdown.Reveal{
 ```go
 md := markdown.Stream(msg.Text, msg.Done, &opts)
 ui.Show(func() bool { return msg.Done.Get() && md.Revealed().Get() }, func() {
-	ui.Text(msg.Time).Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text(msg.Time).Style(s.TextColor(s.Palette.TextMuted))
 })
 ```
 
@@ -201,8 +201,8 @@ opts.Code = map[string]func(*markdown.CodeBlockView){
 	},
 }
 opts.CodeBlock = func(b *markdown.CodeBlockView) {
-	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Text(b.Language).Style(ui.Style{FontWeight: s.Bold})
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(b.Language).Style(s.FontWeight(s.Bold))
 		b.Body()       // highlighted, selectable code
 		b.CopyButton() // copy button
 	})

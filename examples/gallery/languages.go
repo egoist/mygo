@@ -36,11 +36,11 @@ func languageName(tag string) string {
 }
 
 var (
-	langRow   = ui.Style{Direction: s.Horizontal, Gap: 12}
-	langLabel = ui.Style{Width: 150, NoShrink: true, TextColor: s.Palette.TextMuted}
-	tagLabel  = ui.Style{Width: 90, NoShrink: true, TextColor: s.Palette.TextMuted}
-	number    = ui.Style{Width: 150, NoShrink: true}
-	detail    = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
+	langRow   = s.Of(s.Direction(s.Horizontal), s.Gap(12))
+	langLabel = s.Of(s.Width(150), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+	tagLabel  = s.Of(s.Width(90), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+	number    = s.Of(s.Width(150), s.NoShrink(true))
+	detail    = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 )
 
 // languages is the Languages page: a menu of languages, as an app's
@@ -75,7 +75,7 @@ func (g *gallery) languages() {
 				mygo.App.SetLocale(tag)
 			}
 		})
-		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
 			ui.Text("Language")
 			ui.Select(chosen, names).Label("Language")
 		})
@@ -130,11 +130,11 @@ func (g *gallery) languages() {
 	})
 	card("Controls", func() {
 		search := ui.NewSignal("")
-		ui.SearchField(search).Label("Search").Style(ui.Style{Width: 220})
+		ui.SearchField(search).Label("Search").Style(s.Width(220))
 		meeting := ui.NewSignal(time.Date(2026, 10, 15, 14, 30, 0, 0, time.Local))
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 24, Align: s.Start}).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(24), s.Align(s.Start)).Children(func() {
 			ui.Calendar(meeting)
-			ui.Column().Style(ui.Style{Gap: 12}).Children(func() {
+			ui.Column().Style(s.Gap(12)).Children(func() {
 				ui.Field("Day", func() { ui.DateInput(meeting) })
 				ui.Field("Time", func() { ui.TimeInput(meeting) })
 			})

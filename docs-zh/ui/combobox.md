@@ -8,7 +8,7 @@
 font := ui.NewSignal("Georgia")
 fonts := []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman"}
 
-ui.Combobox(font, fonts).Label("Font").Style(ui.Style{Width: 240})
+ui.Combobox(font, fonts).Label("Font").Style(s.Width(240))
 ```
 
 `options` 是一个 `[]string`，也可以是给出它的函数、`*ui.Signal[[]string]` 或 `*ui.Memo[[]string]`，在选项打开或筛选时读取。用户输入和挑选时，文本框保持键盘焦点；应用把 `selected` 设为别的值时，它会随之更新。
@@ -36,7 +36,7 @@ query := ui.NewSignal("")
 cb := ui.ComboboxBase(query)
 cb.Input.Label("Font").Style(fieldStyle)
 cb.Popup(func(panel ui.Element) {
-	panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+	panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 	matches := func() []string { return match(fonts, cb.Filter()) }
 	ui.For(matches, func(f string) string { return f }, func(f string) {
 		cb.Item(f).Label(f).Style(optionStyle).OnClick(func() { app.font.Set(f) }).

@@ -17,13 +17,13 @@ func TestBasesKeepTheirSize(t *testing.T) {
 	choice := NewSignal(1)
 	square := func(name string) func() {
 		return func() {
-			Box().Style(Style{Width: 30, Height: 30}).Label(name + " a")
-			Box().Style(Style{Width: 30, Height: 30}).Label(name + " b")
+			Box().Style(style.Width(30), style.Height(30)).Label(name + " a")
+			Box().Style(style.Width(30), style.Height(30)).Label(name + " b")
 		}
 	}
 	names := []string{"button", "checkbox", "checkstate", "switch", "radio", "toggle", "tab", "segment", "collapsible", "accordion"}
 	tt := NewTester(func() {
-		Column().Style(Style{Height: 60, Width: 300, Align: style.Start}).Children(func() {
+		Column().Style(style.Height(60), style.Width(300), style.Align(style.Start)).Children(func() {
 			ButtonBase().Label("button").Children(square("button"))
 			CheckboxBase(on).Label("checkbox").Children(square("checkbox"))
 			CheckboxStateBase(state).Label("checkstate").Children(square("checkstate"))
@@ -78,7 +78,7 @@ func TestWidgetsKeepTheirSize(t *testing.T) {
 	n, d := NewSignal(0.5), NewSignal("5")
 	date := NewSignal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	tt := NewTester(func() {
-		Column().Style(Style{Height: 40, Width: 300, Align: style.Start}).Children(func() {
+		Column().Style(style.Height(40), style.Width(300), style.Align(style.Start)).Children(func() {
 			Button("button")
 			PrimaryButton("primary")
 			Checkbox(on, "checkbox")

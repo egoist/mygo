@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // replacer shows a text input, or a text area, of v, and replaces runes of
@@ -22,12 +24,12 @@ func newReplacer(t *testing.T, v *Signal[string], multi bool) *replacer {
 			in := TextArea(v)
 			r.replace = func(a, b int, s string) { in.ReplaceText(a, b, s) }
 			r.sel = in.TextSelection
-			in.Label("field").Style(Style{Width: 380, Height: 200})
+			in.Label("field").Style(style.Width(380), style.Height(200))
 		} else {
 			in := TextInput(v)
 			r.replace = func(a, b int, s string) { in.ReplaceText(a, b, s) }
 			r.sel = in.TextSelection
-			in.Label("field").Style(Style{Width: 380})
+			in.Label("field").Style(style.Width(380))
 		}
 	}, 400, 300)
 	if err := r.tt.Focus("field"); err != nil {
@@ -164,11 +166,11 @@ func TestReplaceTextBuffer(t *testing.T) {
 			if multi {
 				in := TextAreaBuffer(b)
 				replace = func(a, z int, s string) { in.ReplaceText(a, z, s) }
-				in.Label("field").Style(Style{Width: 380, Height: 120})
+				in.Label("field").Style(style.Width(380), style.Height(120))
 			} else {
 				in := TextInputBuffer(b)
 				replace = func(a, z int, s string) { in.ReplaceText(a, z, s) }
-				in.Label("field").Style(Style{Width: 380})
+				in.Label("field").Style(style.Width(380))
 			}
 		}, 400, 140)
 		tt.Focus("field")
@@ -246,7 +248,7 @@ func TestOnPasteReplaceText(t *testing.T) {
 			in.ReplaceText(a, z, "![image](u)")
 			return true
 		})
-		in.Label("draft").Style(Style{Width: 300})
+		in.Label("draft").Style(style.Width(300))
 	}, 400, 200)
 	tt.Focus("draft")
 	tt.Key(0, KeyHome)

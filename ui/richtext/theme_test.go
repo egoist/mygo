@@ -85,7 +85,7 @@ func TestThemeChangeShows(t *testing.T) {
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		ctx = c
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(doc) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { Editor(doc) })
 	}, 400, 200)
 	shot := func() []byte {
 		tt.Frame()

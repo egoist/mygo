@@ -17,18 +17,18 @@ func TestHoverAsPopupCloses(t *testing.T) {
 			var dark []int // the frames painted with the trigger dark
 			var tt *Tester
 			tt = NewTester(func() {
-				Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+				Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 					s := SelectBaseOpen(choice, open)
-					s.Trigger.Label("Pick").Style(Style{Width: style.Px(80), Height: style.Px(24)}).OnHover(hovered.Set).
+					s.Trigger.Label("Pick").Style(style.Width(80), style.Height(24)).OnHover(hovered.Set).
 						Draw(func(p *Painter, r Rect) {
 							if !hovered.Get() && !open.Get() && tt != nil {
 								dark = append(dark, tt.Stats().Frames)
 							}
 						})
 					s.Popup(func(panel Element) {
-						panel.Style(Style{Width: style.Px(120)})
+						panel.Style(style.Width(120))
 						for v := range 3 {
-							s.Item(v).Label(string(rune('A' + v))).Style(Style{Height: style.Px(24)})
+							s.Item(v).Label(string(rune('A' + v))).Style(style.Height(24))
 						}
 					})
 				})

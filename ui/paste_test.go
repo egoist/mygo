@@ -3,6 +3,8 @@ package ui
 import (
 	"runtime"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // The Edit menu's Paste, which takes Cmd+V on macOS before the window
@@ -12,7 +14,7 @@ func TestPasteCommandShortcut(t *testing.T) {
 	v := NewSignal("")
 	pastes := 0
 	tt := NewTester(func() {
-		TextInput(v).Label("field").Style(Style{Width: 200})
+		TextInput(v).Label("field").Style(s.Width(200))
 		Shortcut(Cmd, KeyV, func() { pastes++ })
 	}, 300, 100)
 	want := 0
@@ -37,8 +39,8 @@ func TestPasteCommandShortcut(t *testing.T) {
 func TestPasteLoneCR(t *testing.T) {
 	area, input := NewSignal(""), NewSignal("")
 	tt := NewTester(func() {
-		TextArea(area).Label("area").Style(Style{Width: 200})
-		TextInput(input).Label("input").Style(Style{Width: 200})
+		TextArea(area).Label("area").Style(s.Width(200))
+		TextInput(input).Label("input").Style(s.Width(200))
 	}, 300, 200)
 	tt.Click("area")
 	tt.SetClipboard("1. A\r2. B\r\n3. C")
@@ -57,7 +59,7 @@ func TestPasteLoneCR(t *testing.T) {
 // typing, as NSTextView's: typing before it and after it stay apart.
 func TestPasteIsItsOwnUndoStep(t *testing.T) {
 	v := NewSignal("")
-	tt := NewTester(func() { TextArea(v).Label("draft").Style(Style{Width: 200}) }, 300, 100)
+	tt := NewTester(func() { TextArea(v).Label("draft").Style(s.Width(200)) }, 300, 100)
 	tt.Click("draft")
 	tt.Type("a")
 	tt.Type("b")

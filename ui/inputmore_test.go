@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-var box40 = Style{Width: style.Px(40), Height: style.Px(40)}
+var box40 = style.Of(style.Width(40), style.Height(40))
 
 // TestPassThrough checks that the pointer goes through an element of
 // PassThrough to what is under it, while one inside it still takes it,
@@ -20,9 +20,9 @@ func TestPassThrough(t *testing.T) {
 	var under, inside, over int
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).OnClick(func() { under++ })
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).PassThrough(true).OnClick(func() { t.Error("the element passing input through took a click") }).Children(func() {
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).OnClick(func() { under++ })
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true).OnClick(func() { t.Error("the element passing input through took a click") }).Children(func() {
 				Box().Style(box40).Label("inside").OnClick(func() { inside++ })
 			})
 		})
@@ -41,9 +41,9 @@ func TestPassThrough(t *testing.T) {
 	// Bound: it takes the pointer while open, and lets it through once
 	// closed.
 	tt = NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(200)}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).OnClick(func() { under++ })
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).OnClick(func() { under++ })
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).
 				PassThrough(func() bool { return !open.Get() }).OnClick(func() { over++ })
 		})
 	}, 300, 300)
@@ -65,9 +65,9 @@ func TestHitTest(t *testing.T) {
 	var ring, under int
 	var hovered bool
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill}).OnClick(func() { under++ })
-			Box().Style(Style{Position: style.Absolute, Width: style.Fill, Height: style.Fill, Cursor: style.CursorPointer}).
+		Box().Style(style.Width(100), style.Height(100)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).OnClick(func() { under++ })
+			Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Cursor(style.CursorPointer)).
 				HitTest(func(x, y float32, r Rect) bool {
 					dx, dy := x-(r.X+r.W/2), y-(r.Y+r.H/2)
 					d := dx*dx + dy*dy
@@ -102,12 +102,12 @@ func TestOnPressOutside(t *testing.T) {
 	open := NewSignal(false)
 	var outside, inside, other int
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 20, Align: style.Start}).Children(func() {
+		Row().Style(style.Gap(20), style.Align(style.Start)).Children(func() {
 			menu := Button("Menu").OnClick(func() { open.Set(true) })
 			Button("Other").OnClick(func() { other++ })
 			Show(open.Get, func() {
 				AttachTo(menu, Placement{}, func(Element) {
-					Column().Label("panel").Style(Style{Padding: style.Pad(10)}).
+					Column().Label("panel").Style(style.Padding(10)).
 						OnPressOutside(func() { outside++; open.Set(false) }).
 						OnPressInside(func() { inside++ }).
 						Children(func() { Button("Item") })
@@ -143,7 +143,7 @@ func TestOnPressOutside(t *testing.T) {
 func TestOnPressOutsideOfTheAnchor(t *testing.T) {
 	var outside int
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(20), style.Align(style.Start)).Children(func() {
 			Row().Label("bar").OnPressOutside(func() { outside++ }).Children(func() {
 				b := Button("Tools")
 				AttachTo(b, Placement{}, func(Element) { Button("Hammer") })
@@ -176,10 +176,10 @@ func TestObserveInput(t *testing.T) {
 	var at Point
 	off := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).ObserveInput(func(ev InputEvent) {
+		Column().Style(style.Padding(20)).ObserveInput(func(ev InputEvent) {
 			seen = append(seen, "outer")
 		}).Children(func() {
-			Column().Style(Style{Padding: style.Pad(10)}).Disabled(off.Get).ObserveInput(func(ev InputEvent) {
+			Column().Style(style.Padding(10)).Disabled(off.Get).ObserveInput(func(ev InputEvent) {
 				switch ev.Kind {
 				case InputKeyDown:
 					seen = append(seen, fmt.Sprint("key ", ev.Key == KeyLeft))
@@ -192,7 +192,7 @@ func TestObserveInput(t *testing.T) {
 					seen = append(seen, "up")
 				}
 			}).Children(func() {
-				TextInput(text).Label("field").Style(Style{Width: style.Px(100)})
+				TextInput(text).Label("field").Style(style.Width(100))
 			})
 			Button("outside")
 		})
@@ -335,7 +335,7 @@ func TestModal(t *testing.T) {
 		Button("Behind").OnClick(func() { behind++ })
 		Show(open.Get, func() {
 			Overlay(func() {
-				Column().Style(Style{Width: style.Fill, Height: style.Fill}).Modal().Children(func() {
+				Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Modal().Children(func() {
 					Button("OK").OnClick(func() { open.Set(false) })
 					Button("Cancel")
 				})

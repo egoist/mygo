@@ -13,18 +13,18 @@ import (
 //	mobile.PageView(app.page, 3, func(i int) { pages[i]() })
 func PageView(page *ui.Signal[int], count int, build func(i int)) ui.Element {
 	c := ui.Current()
-	box := ui.Box().BaseStyle(ui.Style{Grow: 1, Overflow: style.Clip}).Role(ui.RoleGroup)
+	box := ui.Box().BaseStyle(style.Grow(1), style.Overflow(style.Clip)).Role(ui.RoleGroup)
 	if count <= 0 {
 		return box
 	}
 	at := func() int { return max(0, min(page.Get(), count-1)) }
 	d := newDrag(c, style.Horizontal)
 	box.Children(func() {
-		track := ui.Row().Style(func() ui.Style {
-			return ui.Style{Direction: style.Horizontal, Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Bottom: style.Px(0),
-				Width: style.Percent(float32(count) * 100),
-				Pose:  style.Pose{X: d.at.Get(), XPercent: -100 * float32(at()) / float32(count), Scale: 1}, Transition: d.transition()}
-		})
+		track := ui.Row().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Direction(style.Horizontal), style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0),
+				style.Width(style.Percent(float32(count)*100)),
+				style.X(d.at.Get()), style.TranslatePercent(-100*float32(at())/float32(count), 0), style.Scale(1), ui.Animate(d.transition()))
+		}))
 		d.on(track)
 		d.bounds = func() (float32, float32) {
 			w, p := box.Bounds().W, float32(ui.Untrack(at))
@@ -46,7 +46,7 @@ func PageView(page *ui.Signal[int], count int, build func(i int)) ui.Element {
 		}
 		track.Children(func() {
 			for i := range count {
-				ui.Box().Style(ui.Style{Width: style.Percent(100 / float32(count)), Height: style.Fill, NoShrink: true}).Children(func() {
+				ui.Box().Style(style.Width(style.Percent(100/float32(count))), style.Height(style.Fill), style.NoShrink(true)).Children(func() {
 					ui.Show(func() bool { p := at(); return i >= p-1 && i <= p+1 }, func() { build(i) })
 				})
 			}
@@ -57,15 +57,15 @@ func PageView(page *ui.Signal[int], count int, build func(i int)) ui.Element {
 
 // PageDots shows which of count pages is chosen, as UIPageControl does.
 func PageDots(page *ui.Signal[int], count int) ui.Element {
-	return ui.Row().Style(ui.Style{Gap: 8, Justify: style.Center, Padding: style.Pad(8)}).Children(func() {
+	return ui.Row().Style(style.Gap(8), style.Justify(style.Center), style.Padding(8)).Children(func() {
 		for i := range count {
-			ui.Box().Style(func() ui.Style {
+			ui.Box().Style(style.Dynamic(func() style.Attr {
 				color := style.Palette.TextMuted.Alpha(0.35)
 				if page.Get() == i {
 					color = style.Palette.Text
 				}
-				return ui.Style{Width: style.Px(7), Height: style.Px(7), Radius: 3.5, Background: color}
-			})
+				return style.Of(style.Width(7), style.Height(7), style.Radius(3.5), style.Background(color))
+			}))
 		}
 	})
 }

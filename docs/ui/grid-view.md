@@ -11,10 +11,10 @@ as fast as small ones.
 chosen := ui.NewSignal(photos.Peek()[0].ID)
 
 ui.GridView(photos, func(p Photo) int { return p.ID }, func(p Photo, r ui.ListRow) {
-	ui.Image(p.Thumb).Fit(ui.Contain).Style(ui.Style{Grow: 1, AlignSelf: s.Stretch})
-	ui.Text(p.Name).Style(ui.Style{NoWrap: true, FontSize: 12})
+	ui.Image(p.Thumb).Fit(ui.Contain).Style(s.Grow(1), s.AlignSelf(s.Stretch))
+	ui.Text(p.Name).Style(s.NoWrap(true), s.FontSize(12))
 }).CellSize(140, 120).Select(chosen).ItemLabel(func(p Photo) string { return p.Name }).
-	Label("Photos").Style(ui.Style{Grow: 1, Gap: 8})
+	Label("Photos").Style(s.Grow(1), s.Gap(8))
 ```
 
 `items` is a slice, or a signal, memo, or function returning one. `key` returns

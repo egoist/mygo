@@ -22,7 +22,7 @@ func TestAccessDescribedByErrorMessageSearch(t *testing.T) {
 	query := ui.NewSignal("")
 	bad := ui.NewSignal(true)
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			hint := ui.Text("Titles only")
 			msg := ui.Text("Type a word")
 			ui.TextInput(query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch }).

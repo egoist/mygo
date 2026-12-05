@@ -67,13 +67,13 @@ func TestIgnoreInputScrollsAndSetsValue(t *testing.T) {
 	s := NewScrollState()
 	name := NewSignal("Ada")
 	tt := NewTester(func() {
-		Box().Style(Style{Grow: 1}).Children(func() {
-			ScrollView().TrackScroll(s).Style(Style{Width: style.Px(200), Height: style.Px(200)}).Children(func() {
-				Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		Box().Style(style.Grow(1)).Children(func() {
+			ScrollView().TrackScroll(s).Style(style.Width(200), style.Height(200)).Children(func() {
+				Box().Style(style.Height(1000), style.NoShrink(true))
 			})
-			ScrollView().IgnoreInput(true).Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Height: style.Px(100)}).Children(func() {
+			ScrollView().IgnoreInput(true).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Height(100)).Children(func() {
 				TextInput(name).Label("name")
-				Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+				Box().Style(style.Height(1000), style.NoShrink(true))
 			})
 		})
 	}, 200, 200)

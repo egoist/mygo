@@ -13,7 +13,7 @@ import (
 func TestRichTextLinksKeyboard(t *testing.T) {
 	var undone int
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Button("before")
 			RichText(func() {
 				Text("Read ")
@@ -123,11 +123,11 @@ func TestRichTextLinksAccess(t *testing.T) {
 func TestRichTextLinksLetPressesThrough(t *testing.T) {
 	rows, artists := 0, 0
 	tt := NewTester(func() {
-		ButtonBase().Label("row").OnClick(func() { rows++ }).Style(Style{Width: 300, Padding: style.Pad(10)}).Children(func() {
+		ButtonBase().Label("row").OnClick(func() { rows++ }).Style(style.Width(300), style.Padding(10)).Children(func() {
 			RichText(func() {
 				Text("by ")
 				Text("Artist").OnClick(func() { artists++ })
-			}).Label("artists").Style(Style{Width: style.Fill})
+			}).Label("artists").Style(style.Width(style.Fill))
 		})
 	}, 400, 100)
 	r, _ := tt.Find("artists")

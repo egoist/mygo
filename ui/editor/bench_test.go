@@ -159,8 +159,8 @@ func newFitBench(n int, layout DiffLayout, wrap bool) *tester {
 	d.New.SetLanguage(LanguageNamed("go"))
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			ui.Box().Style(ui.Style{Height: style.Px(200)})
-			DiffView(d).Style(ui.Style{Width: style.Fill})
+			ui.Box().Style(style.Height(200))
+			DiffView(d).Style(style.Width(style.Fill))
 		})
 	}, 1400, 800)
 	tt.SetScale(2)

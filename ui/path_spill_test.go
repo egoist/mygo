@@ -209,13 +209,13 @@ func TestSpilledPathsRepaintInParts(t *testing.T) {
 			}
 		}
 	}
-	at := func(left float32, w float32) Style {
-		return Style{Position: style.Absolute, Left: style.Px(left), Top: 0, Width: style.Px(w), Height: 980}
+	at := func(left float32, w float32) style.Attr {
+		return style.Of(style.Position(style.Absolute), style.Left(left), style.Width(w), style.Height(980))
 	}
 	tt := testerOn(text.New(), func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Box().Style(at(0, 2320)).Draw(wires(0, n/2))
-			Box().Style(func() Style { s := at(1150, 20); s.Background = style.RGB(230, 40, 20); return s }())
+			Box().Style(func() cstyle { s := at(1150, 20); s.Background = style.RGB(230, 40, 20); return s }())
 			Box().Style(at(0, 2320)).Draw(wires(n/2, n))
 		})
 	}, 2320, 980)

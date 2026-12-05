@@ -25,9 +25,9 @@ func TestThemedScopesItsChildren(t *testing.T) {
 	var inside, after *Theme
 	tt := NewTester(func() {
 		Current().SetTheme(dark)
-		Row().Style(Style{Gap: 16, Align: style.Start}).Children(func() {
+		Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
 			Text("dark side")
-			panel = Themed(light).Style(Style{Padding: style.Pad(8)}).Children(func() {
+			panel = Themed(light).Style(style.Padding(8)).Children(func() {
 				inside = Current().Theme()
 				text = Text("preview")
 				ok = Button("OK")
@@ -69,7 +69,7 @@ func TestThemedTransparent(t *testing.T) {
 	var panel Element
 	tt := NewTester(func() {
 		Current().SetTheme(dark)
-		panel = Themed(light).Style(Style{Background: style.Transparent, Width: 100, Height: 100}).Children(func() {
+		panel = Themed(light).Style(style.Background(style.Transparent), style.Width(100), style.Height(100)).Children(func() {
 			Text("x")
 		})
 	}, 200, 200)
@@ -152,9 +152,9 @@ func TestThemedPainterTheme(t *testing.T) {
 	NewTester(func() {
 		Current().SetTheme(dark)
 		Themed(light).Children(func() {
-			Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) { in = p.Theme() })
+			Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) { in = p.Theme() })
 		})
-		Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) { out = p.Theme() })
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) { out = p.Theme() })
 	}, 200, 200)
 	if in != light || out != dark {
 		t.Errorf("Painter.Theme() is %p inside and %p outside, want %p and %p", in, out, light, dark)
@@ -193,17 +193,17 @@ func TestThemedOverlays(t *testing.T) {
 	var painted *Theme
 	tt := NewTester(func() {
 		Current().SetTheme(dark)
-		Column().Style(Style{Padding: style.Pad(40), Gap: 80}).Children(func() {
+		Column().Style(style.Padding(40), style.Gap(80)).Children(func() {
 			Themed(light).Children(func() {
 				anchor := Button("Open").Tooltip("Tip")
 				Popover(anchor, open, func(p Element) {
 					panel = p
 					text = Text("in the popover")
-					Box().Style(Style{Width: 4, Height: 4}).Draw(func(p *Painter, r Rect) { painted = p.Theme() })
+					Box().Style(style.Width(4), style.Height(4)).Draw(func(p *Painter, r Rect) { painted = p.Theme() })
 				})
 			})
 			Overlay(func() {
-				outside = Text("outside").Style(Style{Position: style.Absolute, Left: 300, Top: 250})
+				outside = Text("outside").Style(style.Position(style.Absolute), style.Left(300), style.Top(250))
 			})
 		})
 	}, 400, 300)
@@ -244,10 +244,10 @@ func TestThemedDimsWhenInactive(t *testing.T) {
 	var painted *Theme
 	tt := NewTester(func() {
 		Current().SetTheme(dark)
-		Row().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
-			outside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent})
-			Themed(light).Style(Style{Padding: style.Pad(4)}).Children(func() {
-				inside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).Draw(func(p *Painter, _ Rect) {
+		Row().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
+			outside = Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent))
+			Themed(light).Style(style.Padding(4)).Children(func() {
+				inside = Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).Draw(func(p *Painter, _ Rect) {
 					painted = p.Theme()
 				})
 			})
@@ -289,7 +289,7 @@ func TestThemedDimsWithoutTheWindow(t *testing.T) {
 	tt := NewTester(func() {
 		Current().SetTheme(&plain)
 		Themed(light).Children(func() {
-			inside = Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent})
+			inside = Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent))
 		})
 	}, 200, 100)
 	tt.SetWindowActive(false)

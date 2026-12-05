@@ -13,8 +13,8 @@ ui.Switch(sync, "Sync across devices")
 
 ```go
 wifi := ui.NewSignal(true)
-ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
-	ui.Text("Wi-Fi").Style(ui.Style{Grow: 1})
+ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+	ui.Text("Wi-Fi").Style(s.Grow(1))
 	ui.Switch(wifi, "").Label("Wi-Fi")
 })
 ```

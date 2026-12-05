@@ -41,7 +41,7 @@ func played(t *testing.T, open func() (*ui.VideoPlayer, error)) (*ui.VideoPlayer
 	}
 	t.Cleanup(p.Close)
 	p.SetMuted(true)
-	tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: style.Px(64), Height: style.Px(48)}) }, 64, 48)
+	tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(48)) }, 64, 48)
 	shows := func() color.RGBA { return tt.Image().RGBAAt(32, 24) }
 	wait.Until(t, "the first picture", func() bool {
 		tt.Frame()
@@ -104,7 +104,7 @@ func TestWakesForFirstPicture(t *testing.T) {
 	}
 	t.Cleanup(p.Close)
 	p.SetMuted(true)
-	tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: style.Px(64), Height: style.Px(48)}) }, 64, 48)
+	tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(48)) }, 64, 48)
 	for !p.Ready() {
 		// Only the frames the window is woken for build: the engine's
 		// changes of state, and its first picture.
@@ -328,7 +328,7 @@ func TestNoPicture(t *testing.T) {
 					}
 					t.Cleanup(p.Close)
 					p.SetMuted(true)
-					tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: style.Px(64), Height: style.Px(64)}) }, 64, 64)
+					tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(64)) }, 64, 64)
 					wait.Until(t, "a picture or an error", func() bool {
 						tt.Frame()
 						return p.Ready() || p.Err() != nil
@@ -422,7 +422,7 @@ func opens(t *testing.T, path string) error {
 	}
 	defer p.Close()
 	p.SetMuted(true)
-	tt := ui.NewTester(func() { ui.Video(p).Style(ui.Style{Width: style.Px(64), Height: style.Px(48)}) }, 64, 48)
+	tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(48)) }, 64, 48)
 	wait.Until(t, "a picture or an error", func() bool {
 		tt.Frame()
 		return p.Ready() || p.Err() != nil

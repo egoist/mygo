@@ -25,7 +25,7 @@ func editorTester(t *testing.T, doc *Document, w, h float32, opts ...EditorOptio
 	t.Helper()
 	var el ui.Element
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			el = Editor(doc, opts...)
 		})
 	}, w, h)
@@ -101,7 +101,7 @@ func richTester(t *testing.T, doc *Document) (*ui.Tester, *int) {
 	t.Helper()
 	changes := new(int)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Editor(doc, EditorOptions{OnChange: func() { *changes++ }})
 		})
 	}, 500, 400)
@@ -135,7 +135,7 @@ func TestRichTextRightClickMovesCaret(t *testing.T) {
 	doc := NewDocument(NewText("first paragraph\nsecond paragraph"))
 	seen := -1
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Button("Other")
 			Editor(doc, EditorOptions{Menu: func(m *ui.Menu) {
 				_, seen = doc.Selection()

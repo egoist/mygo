@@ -30,7 +30,7 @@ Tab 从锚点移入浮层的元素，再移到锚点之后的元素。焦点在�
 
 ```go
 ui.Popover(anchor, open, func(panel ui.Element) {
-	panel.Style(ui.Style{Width: 240, Padding: s.Pad(12), Radius: 12})
+	panel.Style(s.Width(240), s.Padding(12), s.Radius(12))
 	filters()
 }, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 8})
 ```

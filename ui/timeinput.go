@@ -15,9 +15,9 @@ import (
 // timeLook is the look of time inputs, made as the first of them is
 // (lazy).
 type timeLook struct {
-	timeInputStyle   Style
-	timeSegmentStyle Style
-	timeSepStyle     Style
+	timeInputStyle   cstyle
+	timeSegmentStyle cstyle
+	timeSepStyle     cstyle
 }
 
 var timeLookOf lazy[timeLook]
@@ -25,17 +25,17 @@ var timeLookOf lazy[timeLook]
 func timeLooks() *timeLook {
 	return timeLookOf.get(func() timeLook {
 		return timeLook{
-			timeInputStyle: Style{
-				Direction: style.Horizontal, Align: style.Center, AlignSelf: style.Start, Padding: style.Pad(6, 8), MinHeight: 28, NoShrink: true,
-				Radius: 6, Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
-				Disabled: &Style{Opacity: style.Frac(0.45)},
-				Invalid:  &Style{BorderColor: style.Palette.Danger},
-			},
-			timeSegmentStyle: Style{
-				Padding: style.Pad(0, 2), Radius: 4,
-				Focused: &Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText},
-			},
-			timeSepStyle: Style{TextColor: style.Palette.TextMuted, Padding: style.Pad(0, 1)},
+			timeInputStyle: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Center), style.AlignSelf(style.Start), style.Padding(6, 8), style.MinHeight(28), style.NoShrink(true),
+				style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+				style.Disabled(style.Opacity(0.45)),
+				style.Invalid(style.BorderColor(style.Palette.Danger)),
+			),
+			timeSegmentStyle: style.Of(
+				style.Padding(0, 2), style.Radius(4),
+				style.Focused(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText)),
+			),
+			timeSepStyle: style.Of(style.TextColor(style.Palette.TextMuted), style.Padding(0, 1)),
 		}
 	})
 }
@@ -98,12 +98,12 @@ func TimeInput(tm *Signal[time.Time]) Element {
 	})
 	// within says a segment has the focus, which the field's border shows.
 	within := NewSignal(0)
-	group.Style(func() Style {
+	group.Style(style.Dynamic(func() style.Attr {
 		if within.Get() > 0 {
-			return Style{BorderColor: style.Palette.Accent}
+			return style.BorderColor(style.Palette.Accent)
 		}
-		return Style{}
-	})
+		return cstyle{}
+	}))
 	set := func(h, m int) {
 		t := tm.Peek()
 		y, mo, d := t.Date()
@@ -127,7 +127,7 @@ func TimeInput(tm *Signal[time.Time]) Element {
 				if k == 1 {
 					Text(tf.sep).Style(timeLooks().timeSepStyle)
 				} else if i > 0 {
-					Box().Style(Style{Width: 4})
+					Box().Style(style.Width(4))
 				}
 				segs[k] = timeSegmentView(c, f, tm, group, k, tf)
 			}

@@ -125,7 +125,7 @@ player, err := render.NewPlayer(comp)
 if err != nil {
 	log.Fatal(err)
 }
-ui.Video(player).Style(ui.Style{Width: s.Fill})
+ui.Video(player).Style(s.Width(s.Fill))
 ```
 
 `go run ./examples/render -preview` 显示它，并带有暂停和跳转的控件。

@@ -22,11 +22,11 @@ func TestCaretShowsAfterTheAppMovesIt(t *testing.T) {
 						if area {
 							in := TextArea(v)
 							setSel = func(a, b int) { in.SetTextSelection(a, b) }
-							in.Label("input").Style(Style{Width: 200, Height: 40}).AutoFocus()
+							in.Label("input").Style(style.Width(200), style.Height(40)).AutoFocus()
 						} else {
 							in := TextInput(v)
 							setSel = func(a, b int) { in.SetTextSelection(a, b) }
-							in.Label("input").Style(Style{Width: 200, Height: 40}).AutoFocus()
+							in.Label("input").Style(style.Width(200), style.Height(40)).AutoFocus()
 						}
 					}, 300, 100)
 					tt.Frame()
@@ -64,7 +64,7 @@ func TestCaretShowsAfterTheAppMovesIt(t *testing.T) {
 func TestRightAlignedCaretShows(t *testing.T) {
 	for _, test := range []struct {
 		name, value string
-		align       style.Align
+		align       style.Alignment
 		rtl         bool
 		area        bool
 		key         Key
@@ -80,7 +80,7 @@ func TestRightAlignedCaretShows(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			v := NewSignal(test.value)
 			tt := NewTester(func() {
-				Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+				Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 					var el Element
 					if test.area {
 						el = TextArea(v).Element
@@ -90,7 +90,7 @@ func TestRightAlignedCaretShows(t *testing.T) {
 					if test.rtl {
 						el.Direction(RightToLeft)
 					}
-					el.Style(Style{Width: 200, TextAlign: test.align}).Label("field").AutoFocus()
+					el.Style(style.Width(200), style.TextAlign(test.align)).Label("field").AutoFocus()
 				})
 			}, 260, 120)
 			tt.Frame()
@@ -141,10 +141,10 @@ func newCaretWidthTester(c *caretWidthTest, scale float32) *Tester {
 	neighbor := NewSignal("")
 	magenta := style.RGB(255, 0, 220)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16), Gap: 12, Align: style.Start, FontSize: 20,
-			Background: style.RGB(245, 245, 245), TextColor: style.RGB(15, 15, 15), SelectionColor: style.RGB(80, 150, 240)}).Children(func() {
-			look := func() Style {
-				return Style{Width: 240, Height: 60, Padding: style.Pad(8), NoShrink: true, CaretColor: magenta, CaretWidth: c.width.Get()}
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(12), style.Align(style.Start), style.FontSize(20),
+			style.Background(style.RGB(245, 245, 245)), style.TextColor(style.RGB(15, 15, 15)), style.SelectionColor(style.RGB(80, 150, 240))).Children(func() {
+			look := func() style.Attr {
+				return style.Of(style.Width(240), style.Height(60), style.Padding(8), style.NoShrink(true), style.CaretColor(magenta), style.CaretWidth(c.width.Get()))
 			}
 			Show(func() bool { return c.textOnly.Get() }, func() {
 				Text(c.value).Label("caret target").Style(look)
@@ -156,7 +156,7 @@ func newCaretWidthTester(c *caretWidthTest, scale float32) *Tester {
 				}
 			})
 			if c.neighbor {
-				TextInput(neighbor).Label("caret neighbor").Style(Style{Width: 240, Height: 30, Padding: style.Pad(4), NoShrink: true, CaretColor: magenta})
+				TextInput(neighbor).Label("caret neighbor").Style(style.Width(240), style.Height(30), style.Padding(4), style.NoShrink(true), style.CaretColor(magenta))
 			}
 			Text("Ordinary label")
 		})

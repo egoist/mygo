@@ -55,7 +55,7 @@ if err != nil {
 waves.SetLoop(true).SetMuted(true)
 
 // In the view:
-ui.Video(waves).Fit(ui.Cover).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Video(waves).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 The [video example](../../examples/video) plays a GIF behind a window's
@@ -102,7 +102,7 @@ Control playback with `Play()`, `Pause()`, `Seek(d)`, `SetLoop(bool)` /
 ```go
 seek := ui.NewSignal(0.0)
 
-ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 	ui.Button(func() string {
 		if p.IsPlaying() {
 			return "Pause"
@@ -126,7 +126,7 @@ ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
 	ui.Dynamic(func() {
 		ui.Slider(seek, 0, max(p.Duration().Seconds(), 0.001)).
 			Label("Position").
-			Style(ui.Style{Grow: 1})
+			Style(s.Grow(1))
 	})
 })
 ```

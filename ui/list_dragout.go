@@ -84,7 +84,7 @@ func (d *outDrag) dragPaint(p *Painter) {
 	// On one line, aligned to the left of its box, which is as wide as
 	// the text: right to left text would align to the right of the width
 	// it wraps at, outside the box.
-	l := e.text.Layout(text.Params{Text: d.label, Style: shapeStyle(Style{}, e.theme.Font, 12), Width: w, MaxLines: 1, Align: text.Left})
+	l := e.text.Layout(text.Params{Text: d.label, Style: shapeStyle(cstyle{}, e.theme.Font, 12), Width: w, MaxLines: 1, Align: text.Left})
 	lw := min(l.Width, w)
 	r := Rect{d.p.X + 14, d.p.Y + 10, lw + 2*padX, l.Height + 2*padY}
 	if r.X+r.W > e.width {

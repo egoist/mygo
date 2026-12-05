@@ -31,16 +31,16 @@ func TestAttachToFitsRoom(t *testing.T) {
 			last := options[len(options)-1]
 			selected := NewSignal(options[0])
 			tt := NewTester(func() {
-				Column().Style(Style{Padding: style.Pad(140, 20)}).Children(func() {
+				Column().Style(style.Padding(140, 20)).Children(func() {
 					sel := SelectBase(selected)
-					sel.Trigger.Label("Choice").Style(Style{Height: 32, Padding: style.Pad(0, 10)}).Children(func() {
+					sel.Trigger.Label("Choice").Style(style.Height(32), style.Padding(0, 10)).Children(func() {
 						Text(selected)
 					})
 					sel.Popup(func(panel Element) {
-						panel.Label("Panel").Style(Style{Padding: style.Pad(4), MaxHeight: 256})
+						panel.Label("Panel").Style(style.Padding(4), style.MaxHeight(256))
 						ScrollView().Children(func() {
 							for _, opt := range options {
-								sel.Item(opt).Label(opt).Style(Style{Height: 32, Padding: style.Pad(0, 10)}).Children(func() {
+								sel.Item(opt).Label(opt).Style(style.Height(32), style.Padding(0, 10)).Children(func() {
 									Text(opt)
 								})
 							}

@@ -186,7 +186,7 @@ func (cb *ComboboxParts) Popup(fn func(panel Element), place ...Placement) {
 	e := cb.e
 	cb.c.showLayer(cb.shows, &cb.l, func(panel Element) {
 		cb.panel = panel.id
-		panel.Role(RoleListBox).control().baseStyle(Style{MinWidth: style.Px(e.n(cb.l.anchor).w)}).Hidden(cb.blank)
+		panel.Role(RoleListBox).control().baseStyle(style.MinWidth(e.n(cb.l.anchor).w)).Hidden(cb.blank)
 		// The input controls the options, for assistive technology.
 		in := e.x(cb.Input.id)
 		in.controls = []Element{panel}
@@ -420,7 +420,7 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 
 // comboLooks are the looks of the options of Combobox, Autocomplete and
 // TokenField.
-type comboLooks struct{ panel, option Style }
+type comboLooks struct{ panel, option cstyle }
 
 var comboLooksMade *comboLooks
 
@@ -428,8 +428,8 @@ func comboLooksOf() *comboLooks {
 	return looks(&comboLooksMade, func() *comboLooks {
 		hi := menuHiStyle()
 		return &comboLooks{
-			panel:  menuStyle().With(overlayMotion()).With(Style{MaxHeight: 280}),
-			option: menuRowStyle().With(Style{Checked: &hi}),
+			panel:  style.Of(menuStyle(), overlayMotion(), style.MaxHeight(280)),
+			option: style.Of(menuRowStyle(), style.Checked(&hi)),
 		}
 	})
 }
@@ -442,7 +442,7 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 		panel.baseStyle(l.panel)
 		For(options, func(s string) string { return s }, func(o string) {
 			cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
-				Text(o).Style(Style{MaxLines: 1})
+				Text(o).Style(style.MaxLines(1))
 			})
 		})
 	})

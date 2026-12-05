@@ -30,31 +30,31 @@ func TopBar(o TopBarOptions) ui.Element {
 	if !cupertino {
 		height, size = 56, 22
 	}
-	bar := ui.Column().BaseStyle(ui.Style{Width: style.Fill, Background: bg, NoShrink: true}).Role(ui.RoleGroup)
+	bar := ui.Column().BaseStyle(style.Width(style.Fill), style.Background(bg), style.NoShrink(true)).Role(ui.RoleGroup)
 	bar.Children(func() {
-		ui.Row().Style(ui.Style{Direction: style.Horizontal, Height: style.Px(height), Align: style.Center, Padding: style.Pad(0, 4), Gap: 4}).Children(func() {
-			ui.Row().Style(ui.Style{Direction: style.Horizontal, Align: style.Center, MinWidth: style.Px(48)}).Children(func() {
+		ui.Row().Style(style.Direction(style.Horizontal), style.Height(height), style.Align(style.Center), style.Padding(0, 4), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.MinWidth(48)).Children(func() {
 				if o.Leading != nil {
 					o.Leading()
 				}
 			})
-			title := ui.Style{Direction: style.Horizontal, Grow: 1, Align: style.Center}
+			title := style.Of(style.Direction(style.Horizontal), style.Grow(1), style.Align(style.Center))
 			if cupertino {
-				title.Justify = style.Center
+				title = style.Of(title, style.Justify(style.Center))
 			}
 			ui.Row().Style(title).Children(func() {
 				if !o.Large {
-					ui.Text(o.Title).Style(ui.Style{FontSize: size, FontWeight: style.Semibold, MaxLines: 1})
+					ui.Text(o.Title).Style(style.FontSize(size), style.FontWeight(style.Semibold), style.MaxLines(1))
 				}
 			})
-			ui.Row().Style(ui.Style{Direction: style.Horizontal, Align: style.Center, Justify: style.End, MinWidth: style.Px(48)}).Children(func() {
+			ui.Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.End), style.MinWidth(48)).Children(func() {
 				if o.Trailing != nil {
 					o.Trailing()
 				}
 			})
 		})
 		if o.Large {
-			ui.Text(o.Title).Style(ui.Style{FontSize: 34, FontWeight: style.Bold, Padding: style.Pad(0, 16, 8, 16)})
+			ui.Text(o.Title).Style(style.FontSize(34), style.FontWeight(style.Bold), style.Padding(0, 16, 8, 16))
 		}
 	})
 	return bar
@@ -81,16 +81,16 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 		height, size = 80, 12
 	}
 	safe := ui.Current().SafeArea()
-	bar := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Width: style.Fill, Background: style.Palette.Surface, NoShrink: true}).Role(ui.RoleTabList)
+	bar := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Width(style.Fill), style.Background(style.Palette.Surface), style.NoShrink(true)).Role(ui.RoleTabList)
 	// The keyboard covers it, as it does the system's.
 	bar.Hidden(func() bool { return safe.Get().Bottom > keyboardAtLeast })
 	bar.Children(func() {
 		// Down to the screen's edge, under the home indicator or the
 		// system's bar: the window's root keeps the bar above it.
-		ui.Box().Style(func() ui.Style {
-			return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Percent(100),
-				Height: style.Px(safe.Get().Bottom), Background: style.Palette.Surface}
-		})
+		ui.Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(style.Percent(100)),
+				style.Height(safe.Get().Bottom), style.Background(style.Palette.Surface))
+		}))
 		for i, b := range buttons {
 			on := func() bool { return selected.Get() == i }
 			color := func() style.Color {
@@ -99,15 +99,15 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 				}
 				return style.Palette.TextMuted
 			}
-			item := ui.Column().Style(ui.Style{Grow: 1, Height: style.Px(height), Align: style.Center, Justify: style.Center, Gap: 2}).
+			item := ui.Column().Style(style.Grow(1), style.Height(height), style.Align(style.Center), style.Justify(style.Center), style.Gap(2)).
 				Role(ui.RoleTab).Label(b.Label).Checked(on).OnClick(func() { selected.Set(i) })
 			item.Children(func() {
-				icon := ui.Box().Style(func() ui.Style {
+				icon := ui.Box().Style(style.Dynamic(func() style.Attr {
 					if !cupertino && on() {
-						return ui.Style{Width: style.Px(56), Height: style.Px(32), Radius: 16, Background: style.Palette.Accent.Alpha(0.18)}
+						return style.Of(style.Width(56), style.Height(32), style.Radius(16), style.Background(style.Palette.Accent.Alpha(0.18)))
 					}
-					return ui.Style{Width: style.Px(28), Height: style.Px(24)}
-				})
+					return style.Of(style.Width(28), style.Height(24))
+				}))
 				if b.Icon != nil {
 					icon.Draw(func(p *ui.Painter, r ui.Rect) {
 						s := float32(24)
@@ -121,11 +121,11 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 				}
 				if b.Badge != "" {
 					icon.Children(func() {
-						ui.Text(b.Badge).Style(ui.Style{Position: style.Absolute, Top: style.Px(-2), Right: style.Px(-6), FontSize: 10, Padding: style.Pad(0, 4),
-							Radius: 8, Background: style.Palette.Danger, TextColor: style.RGB(255, 255, 255)})
+						ui.Text(b.Badge).Style(style.Position(style.Absolute), style.Top(-2), style.Right(-6), style.FontSize(10), style.Padding(0, 4),
+							style.Radius(8), style.Background(style.Palette.Danger), style.TextColor(style.RGB(255, 255, 255)))
 					})
 				}
-				ui.Text(b.Label).Style(func() ui.Style { return ui.Style{FontSize: size, TextColor: color(), NoWrap: true} })
+				ui.Text(b.Label).Style(style.Dynamic(func() style.Attr { return style.Of(style.FontSize(size), style.TextColor(color()), style.NoWrap(true)) }))
 			})
 		}
 	})
@@ -184,24 +184,24 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	d := newDrag(c, style.Horizontal)
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
-			back := ui.Box().Style(func() ui.Style {
+			back := ui.Box().Style(style.Dynamic(func() style.Attr {
 				frac := float32(0)
 				if in.Get() {
 					frac = 1 - abs(d.at.Get())/width
 				}
-				return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
-					Background: scrim(frac), Transition: d.transition()}
-			}).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
+				return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+					style.Background(scrim(frac)), ui.Animate(d.transition()))
+			})).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 			back.Children(func() {
-				st := ui.Style{Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(width), Background: style.Palette.Background,
-					Shadow: style.Shadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}}
+				st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width), style.Background(style.Palette.Background),
+					style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}))
 				if right {
-					st.Right = style.Px(0)
+					st = style.Of(st, style.Right(0))
 				} else {
-					st.Left = style.Px(0)
+					st = style.Of(st, style.Left(0))
 				}
 				safe := c.SafeArea()
-				panel := ui.Column().Style(func() ui.Style {
+				panel := ui.Column().Style(style.Dynamic(func() style.Attr {
 					s := st
 					area := safe.Get()
 					s.Padding = style.Pad(area.Top, 0, area.Bottom, 0)
@@ -209,9 +209,9 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 					if !in.Get() {
 						x = sign * width
 					}
-					s.Pose, s.Transition = style.Pose{X: x, Scale: 1}, d.transition()
+					s.Pose, s.Transition = style.Transform{X: x, Scale: 1}, d.transition()
 					return s
-				}).Role(ui.RoleDialog).OnClick(func() {})
+				})).Role(ui.RoleDialog).OnClick(func() {})
 				d.on(panel)
 				d.bounds = func() (float32, float32) {
 					if right {
@@ -237,8 +237,8 @@ func FloatingButton(label string, icon func(p *ui.Painter, r ui.Rect, color styl
 	if Current() == Cupertino {
 		radius = 28
 	}
-	el := ui.Box().BaseStyle(ui.Style{Width: style.Px(56), Height: style.Px(56), Radius: radius, Background: style.Palette.Accent,
-		Shadow: style.Shadow{Y: 3, Blur: 8, Color: style.RGBA(0, 0, 0, 0.3)}, Pressed: &ui.Style{Background: style.Palette.AccentPressed}}).
+	el := ui.Box().BaseStyle(style.Width(56), style.Height(56), style.Radius(radius), style.Background(style.Palette.Accent),
+		style.Shadow(style.BoxShadow{Y: 3, Blur: 8, Color: style.RGBA(0, 0, 0, 0.3)}), style.Pressed(style.Background(style.Palette.AccentPressed))).
 		Role(ui.RoleButton).Label(label).Focusable()
 	if icon != nil {
 		el.Draw(func(p *ui.Painter, r ui.Rect) {

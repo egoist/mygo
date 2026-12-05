@@ -14,16 +14,16 @@ import (
 func TestMeasureRowThatShrinks(t *testing.T) {
 	long := strings.Repeat("word and more words ", 40)
 	row := func() Element {
-		return Row().Style(Style{Direction: style.Horizontal, Gap: 12}).Children(func() {
-			Box().Style(Style{Width: s(30), Height: s(30)})
-			Text(long).Style(Style{FontSize: 15, LineHeight: 1.5, Grow: 1})
+		return Row().Style(style.Direction(style.Horizontal), style.Gap(12)).Children(func() {
+			Box().Style(style.Width(s(30)), style.Height(s(30)))
+			Text(long).Style(style.FontSize(15), style.LineHeight(1.5), style.Grow(1))
 		})
 	}
 	var plain, listed Element
 	tt := NewTester(func() {
-		Row().Style(Style{Direction: style.Horizontal, Height: style.Fill}).Children(func() {
-			Column().Style(Style{Width: s(400)}).Children(func() { plain = row() })
-			List([]int{1}, func(i int) int { return i }, func(int, ListRow) { listed = row() }).Style(Style{Width: s(400)})
+		Row().Style(style.Direction(style.Horizontal), style.Height(style.Fill)).Children(func() {
+			Column().Style(style.Width(s(400))).Children(func() { plain = row() })
+			List([]int{1}, func(i int) int { return i }, func(int, ListRow) { listed = row() }).Style(style.Width(s(400)))
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -43,9 +43,9 @@ func TestMeasureWithinMaxWidth(t *testing.T) {
 	long := strings.Repeat("word and more words ", 20)
 	var col, filled, text Element
 	tt := NewTester(func() {
-		col = Column().Style(Style{MaxWidth: s(200)}).Children(func() { Text(long) })
-		filled = Column().Style(Style{Width: style.Fill, MaxWidth: s(200)}).Children(func() { Text(long) })
-		text = Text(long).Style(Style{MaxWidth: s(200)})
+		col = Column().Style(style.MaxWidth(s(200))).Children(func() { Text(long) })
+		filled = Column().Style(style.Width(style.Fill), style.MaxWidth(s(200))).Children(func() { Text(long) })
+		text = Text(long).Style(style.MaxWidth(s(200)))
 	}, 800, 900)
 	tt.Frame()
 	for _, el := range []Element{col, filled, text} {

@@ -24,11 +24,11 @@ func TestContentWindowTransforms(t *testing.T) {
 	var clicks atomic.Int32
 	const zoom, turn = 1.2, 30.0
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 150, Height: 100,
-				Pose: style.Pose{Scale: zoom, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).Children(func() {
-				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 15, Top: 20, Width: 80, Height: 40,
-					Pose: style.Pose{Rotate: turn}, Background: style.RGB(220, 30, 40)}).
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(250, 250, 250))).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(60), style.Top(50), style.Width(150), style.Height(100),
+				style.Pose(style.Transform{Scale: zoom, OriginX: style.Frac(0), OriginY: style.Frac(0)})).Children(func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Left(15), style.Top(20), style.Width(80), style.Height(40),
+					style.Rotate(turn), style.Background(style.RGB(220, 30, 40))).
 					OnClick(func() { clicks.Add(1) }).
 					OnPointer(func(ev ui.PointerEvent) {
 						if ev.Kind == ui.PointerPress {
@@ -98,9 +98,9 @@ func TestContentWindowTransforms(t *testing.T) {
 func TestContentWindowPerspective(t *testing.T) {
 	var clicks atomic.Int32
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 70, Top: 50, Width: 200, Height: 120,
-				Background: style.RGB(220, 30, 40), Pose: style.Pose{RotateY: 45, Perspective: 500}, BackfaceHidden: true}).
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(250, 250, 250))).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(70), style.Top(50), style.Width(200), style.Height(120),
+				style.Background(style.RGB(220, 30, 40)), style.Pose(style.Transform{RotateY: 45, Perspective: 500}), style.BackfaceHidden(true)).
 				OnClick(func() { clicks.Add(1) })
 		})
 	}
@@ -156,16 +156,16 @@ func TestContentWindowTransitionBlur(t *testing.T) {
 	var frames atomic.Int32
 	show := ui.NewSignal(false)
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(250, 250, 250)}).
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(250, 250, 250))).
 			Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
 			// Made after the first frame, in a parent it showed, it
 			// enters, blurred for as long as the test looks.
 			ui.Show(show, func() {
-				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 170, Top: 120, Width: 80, Height: 40,
-					Pose:       style.Pose{XPercent: -50, YPercent: -50},
-					Background: style.RGB(220, 30, 40),
-					Transition: &ui.Transition{Animation: ui.Animation{Duration: time.Hour, Ease: ui.Linear}},
-					Enter:      &ui.Style{Opacity: style.Frac(1), Blur: 6}})
+				ui.Box().Style(style.Position(style.Absolute), style.Left(170), style.Top(120), style.Width(80), style.Height(40),
+					style.TranslatePercent(-50, -50),
+					style.Background(style.RGB(220, 30, 40)),
+					ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Hour, Ease: ui.Linear}}),
+					style.Enter(style.Opacity(1), style.Blur(6)))
 			})
 		})
 	}
@@ -208,10 +208,10 @@ func TestContentWindowTransitionBlur(t *testing.T) {
 func TestContentWindowGroupOpacity(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: 40, Width: 120, Height: 80, Opacity: style.Frac(0.5)}).Children(func() {
-				ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 80, Height: 80, Background: red})
-				ui.Box().Style(ui.Style{Position: style.Absolute, Left: 40, Top: style.Px(0), Width: 80, Height: 80, Background: red})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(40), style.Width(120), style.Height(80), style.Opacity(0.5)).Children(func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(80), style.Height(80), style.Background(red))
+				ui.Box().Style(style.Position(style.Absolute), style.Left(40), style.Top(0), style.Width(80), style.Height(80), style.Background(red))
 			})
 		})
 	}

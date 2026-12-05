@@ -34,12 +34,12 @@ func TestIconTakesTheTextColorAndSize(t *testing.T) {
 	square := MustParseSVG([]byte(squareSrc))
 	blue := style.RGB(0, 0, 255)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 10, Background: style.RGB(255, 255, 255)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Gap(10), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Icon(square).Label("plain")
-			Row().Style(Style{TextColor: blue, FontSize: 24}).Children(func() {
+			Row().Style(style.TextColor(blue), style.FontSize(24)).Children(func() {
 				Icon(square).Label("inherited")
 			})
-			Icon(square).Style(Style{Width: 40, Height: 20, TextColor: blue}).Label("sized")
+			Icon(square).Style(style.Width(40), style.Height(20), style.TextColor(blue)).Label("sized")
 		})
 	}, 200, 200)
 	theme := tt.e.theme
@@ -83,13 +83,13 @@ func TestIconDrawsItsShapeOnce(t *testing.T) {
 	check := MustParseSVG([]byte(checkSrc))
 	hot := NewSignal(false)
 	tt := NewTester(func() {
-		Icon(check).Style(func() Style {
+		Icon(check).Style(style.Dynamic(func() style.Attr {
 			col := style.RGB(0, 0, 0)
 			if hot.Get() {
 				col = style.RGB(255, 0, 0)
 			}
-			return Style{FontSize: 32, TextColor: col}
-		}).Label("check")
+			return style.Of(style.FontSize(32), style.TextColor(col))
+		})).Label("check")
 	}, 100, 100)
 	tt.SetScale(2)
 	var mask [2]uint16
@@ -129,10 +129,10 @@ func TestImageOfAnSVG(t *testing.T) {
 		t.Fatalf("Size %vx%v", w, h)
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255), TextColor: style.RGB(0, 0, 255), Align: style.Start}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255)), style.TextColor(style.RGB(0, 0, 255)), style.Align(style.Start)).Children(func() {
 			Image(logo).Label("logo")
-			Image(logo).Fit(Cover).Style(Style{Width: 60, Height: 60}).Label("cover")
-			Image(logo).Fit(FillBox).Style(Style{Width: 60, Height: 10}).Label("stretched")
+			Image(logo).Fit(Cover).Style(style.Width(60), style.Height(60)).Label("cover")
+			Image(logo).Fit(FillBox).Style(style.Width(60), style.Height(10)).Label("stretched")
 		})
 	}, 200, 200)
 	img := tt.Image()
@@ -162,7 +162,7 @@ func TestPictureFollowsTheTextColor(t *testing.T) {
 	logo := MustParseSVG([]byte(logoSrc))
 	col := NewSignal(style.RGB(0, 0, 255))
 	tt := NewTester(func() {
-		Image(logo).Style(func() Style { return Style{TextColor: col.Get()} }).Label("logo")
+		Image(logo).Style(style.Dynamic(func() style.Attr { return style.TextColor(col.Get()) })).Label("logo")
 	}, 100, 100)
 	if n := len(tt.e.pictures); n != 1 {
 		t.Fatalf("%d pictures", n)
@@ -217,7 +217,7 @@ func TestIconsInAccessibility(t *testing.T) {
 func TestPainterDrawsSVGs(t *testing.T) {
 	check, logo := MustParseSVG([]byte(checkSrc)), MustParseSVG([]byte(logoSrc))
 	img := Render(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
 			p.Icon(check, Rect{0, 0, 48, 48}, style.RGB(0, 128, 0))
 			p.Image(logo, Rect{0, 60, 30, 10}, Contain)
 		})
@@ -249,7 +249,7 @@ func TestSVGCustomProperties(t *testing.T) {
 	const custom = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><style>svg { --bg: #ffffff; } .bg { fill: var(--bg); }</style><rect class="bg" width="100" height="100"/></svg>`
 	for _, src := range []string{plain, custom} {
 		s := MustParseSVG([]byte(src))
-		tt := NewTester(func() { Image(s).Style(Style{Width: 100, Height: 100}) }, 100, 100)
+		tt := NewTester(func() { Image(s).Style(style.Width(100), style.Height(100)) }, 100, 100)
 		if c := tt.Image().RGBAAt(50, 50); c != (color.RGBA{255, 255, 255, 255}) {
 			t.Errorf("%s: the center is %v, want white", src, c)
 		}
@@ -277,7 +277,7 @@ func TestSVGUnsupported(t *testing.T) {
 func TestSVGText(t *testing.T) {
 	s := MustParseSVG([]byte(textSrc))
 	tt := NewTester(func() {
-		Image(s).Style(Style{Background: style.RGB(255, 255, 255)})
+		Image(s).Style(style.Background(style.RGB(255, 255, 255)))
 	}, 200, 60)
 	img := tt.Image()
 	x0, x1, y0, y1 := 200, 0, 60, 0

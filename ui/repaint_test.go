@@ -20,7 +20,7 @@ func TestRepaintFrames(t *testing.T) {
 	tt := NewTester(func() {
 		views++
 		c = cur()
-		Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			// A bar moving a DIP a millisecond.
 			draws++
 			drawn = p.Now()
@@ -46,9 +46,9 @@ func TestRepaintFrames(t *testing.T) {
 func TestRepaintOnlyInView(t *testing.T) {
 	draws := 0
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Height: 100}).Children(func() {
-			Box().Style(Style{Height: 300, NoShrink: true})
-			Box().Style(Style{Width: 100, Height: 20, NoShrink: true}).Draw(func(p *Painter, r Rect) {
+		ScrollView().Style(style.Height(100)).Children(func() {
+			Box().Style(style.Height(300), style.NoShrink(true))
+			Box().Style(style.Width(100), style.Height(20), style.NoShrink(true)).Draw(func(p *Painter, r Rect) {
 				draws++
 				p.AnimationFrame()
 			})
@@ -65,7 +65,7 @@ func TestRepaintOnlyInView(t *testing.T) {
 func TestPainterAfter(t *testing.T) {
 	draws := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			draws++
 			p.RepaintAfter(30 * time.Millisecond)
 		})
@@ -96,9 +96,9 @@ func TestPainterAfter(t *testing.T) {
 func TestIndicatorsRepaint(t *testing.T) {
 	value := NewSignal(0.0)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Gap(10), style.Padding(10)).Children(func() {
 			Spinner()
-			ProgressBar(value).Style(Style{Width: 100})
+			ProgressBar(value).Style(style.Width(100))
 		})
 	}, 200, 100)
 	if tt.FrameRequested() {
@@ -126,7 +126,7 @@ func TestFocusChangeFrames(t *testing.T) {
 	text := NewSignal("")
 	tt := NewTester(func() {
 		Text("Hello")
-		Show(input.Get, func() { TextInputBase(text).Style(Style{Width: 100}).Label("name").AutoFocus() })
+		Show(input.Get, func() { TextInputBase(text).Style(style.Width(100)).Label("name").AutoFocus() })
 	}, 200, 100)
 	for _, focused := range []bool{false, true} {
 		tt.SetFocused(focused)
@@ -153,8 +153,8 @@ func TestFocusChangeFrames(t *testing.T) {
 // drawing's again once it painted again.
 func TestAnimationFrameRateInput(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 20}).Draw(func(p *Painter, r Rect) { p.AnimationFrameRate(8) })
-		Box().Style(Style{Width: 100, Height: 20, Hover: &Style{Background: style.RGB(0, 0, 0)}})
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) { p.AnimationFrameRate(8) })
+		Box().Style(style.Width(100), style.Height(20), style.Hover(style.Background(style.RGB(0, 0, 0))))
 	}, 200, 100)
 	tt.h.hz = 120
 	tt.e.markAll(dirtyPaint)
@@ -196,21 +196,21 @@ func partsView(statics, beside *int) func() {
 		p.Border(Rect{r.X + 40 - ms, r.Y + 2, 16, 16}, red, 1, 8)
 	}
 	return func() {
-		Column().Style(Style{Background: style.RGB(250, 250, 250), Padding: style.Pad(4), Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: 120, Height: 20}).Draw(static)
-			ScrollView().Style(Style{Height: 40, Radius: 10}).Children(func() {
-				Box().Style(Style{Width: 120, Height: 24, NoShrink: true}).Draw(moving)
-				Box().Style(Style{Width: 120, Height: 24, NoShrink: true}).Draw(static)
-				Text("ab").Style(Style{FontSize: 10})
+		Column().Style(style.Background(style.RGB(250, 250, 250)), style.Padding(4), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(120), style.Height(20)).Draw(static)
+			ScrollView().Style(style.Height(40), style.Radius(10)).Children(func() {
+				Box().Style(style.Width(120), style.Height(24), style.NoShrink(true)).Draw(moving)
+				Box().Style(style.Width(120), style.Height(24), style.NoShrink(true)).Draw(static)
+				Text("ab").Style(style.FontSize(10))
 			})
 			Row().Children(func() {
-				Box().Style(Style{Width: 60, Height: 20, Opacity: style.Frac(0.5), Background: red}).Draw(moving).DrawOver(besideMoving)
-				Box().Style(Style{Width: 60, Height: 20, Pose: style.Pose{ScaleX: 0.8, ScaleY: 1.2}}).Draw(besideMoving).DrawOver(func(p *Painter, r Rect) {
+				Box().Style(style.Width(60), style.Height(20), style.Opacity(0.5), style.Background(red)).Draw(moving).DrawOver(besideMoving)
+				Box().Style(style.Width(60), style.Height(20), style.Pose(style.Transform{ScaleX: 0.8, ScaleY: 1.2})).Draw(besideMoving).DrawOver(func(p *Painter, r Rect) {
 					p.RepaintAfter(16 * time.Millisecond)
 					p.Fill(Rect{r.X + float32(p.Now().UnixMilli()%30), r.Y, 4, 4}, red, 0)
 				})
 			})
-			Box().Style(Style{Width: 120, Height: 20, Margin: style.Pad(-30, 0, 0, 0)}).Draw(static) // over the row
+			Box().Style(style.Width(120), style.Height(20), style.Margin(-30, 0, 0, 0)).Draw(static) // over the row
 		})
 	}
 }
@@ -254,8 +254,8 @@ func TestRepaintPartsAfterAtlasMoved(t *testing.T) {
 	// app's, whatever tests drew in the shared one before.
 	sys := text.New()
 	a := testerOn(sys, func() {
-		Text("Hello, world").Style(Style{FontSize: 20})
-		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { p.AnimationFrame() })
+		Text("Hello, world").Style(style.FontSize(20))
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) { p.AnimationFrame() })
 	}, 200, 100)
 	a.Frame()
 	want := bytes.Clone(a.Image().Pix)
@@ -268,7 +268,7 @@ func TestRepaintPartsAfterAtlasMoved(t *testing.T) {
 	}
 	testerOn(sys, func() {
 		for size := 24; size <= 120; size += 2 {
-			Text(string(latin)).Style(Style{FontSize: float32(size), Width: 8000})
+			Text(string(latin)).Style(style.FontSize(float32(size)), style.Width(8000))
 		}
 	}, 8000, 100)
 	// In the mask atlas, or the color one, which holds subpixel glyphs
@@ -289,7 +289,7 @@ func TestRepaintPartsAfterTransientMasks(t *testing.T) {
 	show := false
 	var el Element
 	a := NewTester(func() {
-		el = Box().Style(Style{Width: 200, Height: 50, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+		el = Box().Style(style.Width(200), style.Height(50), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
 			if !show {
 				return
 			}
@@ -297,14 +297,14 @@ func TestRepaintPartsAfterTransientMasks(t *testing.T) {
 			tri.MoveTo(r.X+13, r.Y+7).LineTo(r.X+41, r.Y+29).LineTo(r.X+9, r.Y+43).Close()
 			p.FillPath(&tri, style.RGB(0, 0, 0))
 		})
-		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { p.AnimationFrame() })
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) { p.AnimationFrame() })
 	}, 200, 100)
 	show = true
 	el.Repaint()
 	a.Frame()
 	want := bytes.Clone(a.Image().Pix)
 	b := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(200), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			var square Path
 			square.MoveTo(r.X+3, r.Y+3).LineTo(r.X+67, r.Y+3).LineTo(r.X+67, r.Y+71).LineTo(r.X+3, r.Y+71).Close()
 			p.FillPath(&square, style.RGB(0, 0, 0))
@@ -324,9 +324,9 @@ func TestRepaintPartsAfterTransientMasks(t *testing.T) {
 func TestRepaintPartsContentTransition(t *testing.T) {
 	label := NewSignal("Connect")
 	view := func() {
-		Column().Style(Style{Background: style.RGB(250, 250, 250), Align: style.Start}).Children(func() {
-			Text(label).Style(Style{FontSize: 20}).ContentTransition(ContentTransition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}})
-			Box().Style(Style{Width: 120, Height: 20}).Draw(func(p *Painter, r Rect) {
+		Column().Style(style.Background(style.RGB(250, 250, 250)), style.Align(style.Start)).Children(func() {
+			Text(label).Style(style.FontSize(20)).ContentTransition(ContentTransition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}})
+			Box().Style(style.Width(120), style.Height(20)).Draw(func(p *Painter, r Rect) {
 				p.AnimationFrame()
 				p.Fill(Rect{r.X + float32(p.Now().UnixMilli()%50), r.Y, 6, r.H}, style.RGB(0, 0, 255), 0)
 			})

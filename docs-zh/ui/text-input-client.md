@@ -64,7 +64,7 @@ type TextClient interface {
 `ui.ShapeText(text, style, width)`（或 `c.ShapeText` / `p.ShapeText`）用 Core Text、DirectWrite 或 Pango 生成一个 `*text.Layout`。`width` 为正时自动换行；为 `0` 时只在换行符处断行。按段落或行缓存排版，只重新塑形编辑触及的部分：
 
 ```go
-layout := ui.ShapeText(paragraph, ui.Style{FontSize: 16}, availableWidth)
+layout := ui.ShapeText(paragraph, s.FontSize(16), availableWidth)
 x, y, h := layout.Caret(runeIndex)
 idx := layout.IndexAt(pointerX, pointerY)
 rects := layout.Selection(startRune, endRune)
@@ -85,7 +85,7 @@ p.Text(layout, originX, originY, p.Theme().Text)
 - `NoBreakWords` 让比 `Width` 更宽的单词超出 `Width`，而不是断开；`Balance` 和 `Pretty` 的换行方式与 `Style` 的相同。
 
 ```go
-layout := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
+layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 	ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
 ```
 

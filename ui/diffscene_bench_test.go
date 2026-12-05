@@ -45,7 +45,7 @@ func newDiffScene(diff bool) *diffScene {
 	for i := range 400 {
 		var spans []Span
 		for j := range 5 + i%16 {
-			s := Span{Text: tokens[(i+j)%len(tokens)], Style: Style{TextColor: palette[(i*5+j)%len(palette)]}}
+			s := Span{Text: tokens[(i+j)%len(tokens)], Style: style.TextColor(palette[(i*5+j)%len(palette)])}
 			if j == 3 && i%4 == 1 {
 				s.Style.Background = style.RGBA(46, 160, 67, 0.4)
 			}
@@ -59,28 +59,28 @@ func newDiffScene(diff bool) *diffScene {
 const benchMono = "SF Mono, Menlo, monospace"
 
 func (d *diffScene) view() {
-	Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+	Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
 		d.history = List(ints(len(d.commits)), self, func(i int, r ListRow) { d.commitRow(i) }).
-			Overscan(d.overscan).Style(Style{Width: style.Px(300), NoShrink: true, Padding: style.Pad(2, 8), Gap: 1}).Label("History")
+			Overscan(d.overscan).Style(style.Width(300), style.NoShrink(true), style.Padding(2, 8), style.Gap(1)).Label("History")
 		if !d.diff {
 			return
 		}
 		List(ints(len(d.lines)), self, func(i int, r ListRow) { d.lineRow(i) }).
-			Style(Style{Grow: 1, Padding: style.Pad(0, 12, 24), Background: style.RGB(246, 248, 250)}).Label("Changes")
+			Style(style.Grow(1), style.Padding(0, 12, 24), style.Background(style.RGB(246, 248, 250))).Label("Changes")
 	})
 }
 
 func (d *diffScene) commitRow(i int) {
 	cm := &d.commits[i]
 	muted := style.RGB(110, 119, 129)
-	ButtonBase().Label(cm.subject).Style(Style{Direction: style.Horizontal, Gap: 8, Padding: style.Pad(5, 8), Radius: 6, Align: style.Start,
-		Hover: &Style{Background: style.RGBA(127, 127, 127, 0.08)}}).Children(func() {
-		Text(cm.short).Style(Style{Font: benchMono, FontSize: 12, TextColor: style.RGB(5, 80, 174), Width: style.Px(56), NoShrink: true})
-		Column().Style(Style{Grow: 1, MinWidth: style.Px(0), Gap: 2}).Children(func() {
-			Text(cm.subject).Style(Style{FontSize: 12, MaxLines: 1}).Tooltip(cm.subject)
-			Row().Style(Style{Gap: 6}).Children(func() {
-				Text(cm.author).Style(Style{FontSize: 10, MaxLines: 1, TextColor: muted, Grow: 1, MinWidth: style.Px(0)})
-				Text(cm.ago).Style(Style{FontSize: 10, TextColor: muted, NoShrink: true}).Tooltip(cm.when)
+	ButtonBase().Label(cm.subject).Style(style.Direction(style.Horizontal), style.Gap(8), style.Padding(5, 8), style.Radius(6), style.Align(style.Start),
+		style.Hover(style.Background(style.RGBA(127, 127, 127, 0.08)))).Children(func() {
+		Text(cm.short).Style(style.Font(benchMono), style.FontSize(12), style.TextColor(style.RGB(5, 80, 174)), style.Width(56), style.NoShrink(true))
+		Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			Text(cm.subject).Style(style.FontSize(12), style.MaxLines(1)).Tooltip(cm.subject)
+			Row().Style(style.Gap(6)).Children(func() {
+				Text(cm.author).Style(style.FontSize(10), style.MaxLines(1), style.TextColor(muted), style.Grow(1), style.MinWidth(0))
+				Text(cm.ago).Style(style.FontSize(10), style.TextColor(muted), style.NoShrink(true)).Tooltip(cm.when)
 			})
 		})
 	})
@@ -96,19 +96,19 @@ func (d *diffScene) lineRow(i int) {
 	case 2:
 		bg, gutterBg, bar = style.RGB(255, 235, 233), style.RGB(255, 215, 213), style.RGB(207, 34, 46)
 	}
-	num := Style{Font: benchMono, FontSize: 12, FixedLineHeight: lh, TextColor: style.RGB(110, 119, 129),
-		Width: style.Px(gutter - 4), TextAlign: style.End, Padding: style.Pad(0, 8, 0, 0), NoShrink: true}
-	Row().Style(Style{Borders: style.Edges{Right: 1, Left: 1}, BorderColor: style.RGB(208, 215, 222)}).Children(func() {
-		ButtonBase().Style(Style{Direction: style.Horizontal, Grow: 1, MinWidth: style.Px(0), Align: style.Stretch, Background: bg,
-			Hover: &Style{Background: style.RGB(240, 240, 240)}}).Children(func() {
-			Row().Style(Style{NoShrink: true, Align: style.Start, Background: gutterBg}).Children(func() {
-				Box().Style(Style{Width: style.Px(4), AlignSelf: style.Stretch, Background: bar})
+	num := style.Of(style.Font(benchMono), style.FontSize(12), style.FixedLineHeight(lh), style.TextColor(style.RGB(110, 119, 129)),
+		style.Width(gutter-4), style.TextAlign(style.End), style.Padding(0, 8, 0, 0), style.NoShrink(true))
+	Row().Style(style.BorderColor(style.RGB(208, 215, 222)), style.BorderWidth(style.Edges{Right: 1, Left: 1})).Children(func() {
+		ButtonBase().Style(style.Direction(style.Horizontal), style.Grow(1), style.MinWidth(0), style.Align(style.Stretch), style.Background(bg),
+			style.Hover(style.Background(style.RGB(240, 240, 240)))).Children(func() {
+			Row().Style(style.NoShrink(true), style.Align(style.Start), style.Background(gutterBg)).Children(func() {
+				Box().Style(style.Width(4), style.AlignSelf(style.Stretch), style.Background(bar))
 				Text(l.old).Style(num)
 				Text(l.new).Style(num)
 			})
-			Box().Style(Style{Grow: 1, Width: style.Px(0), MinWidth: style.Px(0), Overflow: style.Clip, Margin: style.Pad(0, 10)}).Children(func() {
-				RichText(func() { Spans(l.spans) }).Style(Style{Font: benchMono, FontSize: 13, FixedLineHeight: lh,
-					TextColor: style.RGB(36, 41, 47), NoWrap: true, AlignSelf: style.Start})
+			Box().Style(style.Grow(1), style.Width(0), style.MinWidth(0), style.Overflow(style.Clip), style.Margin(0, 10)).Children(func() {
+				RichText(func() { Spans(l.spans) }).Style(style.Font(benchMono), style.FontSize(13), style.FixedLineHeight(lh),
+					style.TextColor(style.RGB(36, 41, 47)), style.NoWrap(true), style.AlignSelf(style.Start))
 			})
 		})
 	})

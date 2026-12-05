@@ -64,12 +64,12 @@ func TestContentWindowWebViewRoundedScaled(t *testing.T) {
 		clearBackground()
 		// A patch of native UI, where the display is read to tell it can
 		// be.
-		ui.Box().Style(ui.Style{Position: style.Absolute, Left: 4, Top: 4, Width: 40, Height: 40, Background: style.RGB(0, 200, 0)})
-		panel = ui.Box().Style(func() ui.Style {
-			return ui.Style{Position: style.Absolute, Left: 60, Top: 50, Width: 280, Height: 200,
-				Pose: style.Pose{Scale: scale.Get(), OriginX: style.Frac(0), OriginY: style.Frac(0)}}
-		}).Draw(countFrames(&painted)).Children(func() {
-			webViewSlot(view, ui.Style{Grow: 1, Radius: 40})
+		ui.Box().Style(style.Position(style.Absolute), style.Left(4), style.Top(4), style.Width(40), style.Height(40), style.Background(style.RGB(0, 200, 0)))
+		panel = ui.Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(60), style.Top(50), style.Width(280), style.Height(200),
+				style.Pose(style.Transform{Scale: scale.Get(), OriginX: style.Frac(0), OriginY: style.Frac(0)}))
+		})).Draw(countFrames(&painted)).Children(func() {
+			webViewSlot(view, style.Of(style.Grow(1), style.Radius(40)))
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{})
@@ -204,8 +204,8 @@ func TestContentWindowWebViewFades(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	w := newWindow(t, mygo.WindowOptions{X: 40, Y: 40, Width: 400, Height: 300, Frameless: true, Transparent: true, AlwaysOnTop: true, Content: ui.View(func() {
 		clearBackground()
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
-			webViewSlot(view, ui.Style{Grow: 1})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Opacity(0.5)).Children(func() {
+			webViewSlot(view, style.Grow(1))
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{})

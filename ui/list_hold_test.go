@@ -16,12 +16,12 @@ func TestListHoldRow(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(100), self, func(i int, r ListRow) {
-			h := func() Style { return Style{Height: style.Px(20)} }
+			h := func() style.Attr { return style.Height(20) }
 			if i == 5 {
-				h = func() Style { return Style{Height: style.Px(grow.Get())} }
+				h = func() style.Attr { return style.Height(grow.Get()) }
 			}
 			Box().Style(h).Children(func() { Textf("Row %d", i) })
-		}).Style(Style{Padding: style.Pad(0)}).HoldRow(func() (int, float32, bool) { return hold, 5, hold >= 0 })
+		}).Style(style.Padding(0)).HoldRow(func() (int, float32, bool) { return hold, 5, hold >= 0 })
 	}, 300, 400)
 	r8, _ := rowBox(l, 8)
 	r2, _ := rowBox(l, 2)
@@ -73,13 +73,13 @@ func laNewFold(n int, later bool, anim *Animation, clicked func(l *ListElement[i
 	f := &laFold{n: NewSignal(n), open: NewSignal(false), later: later, clicked: clicked}
 	f.tt = NewTester(func() {
 		f.l = List(func() []int { return ints(f.n.Get()) }, self, func(i int, r ListRow) {
-			h := func() Style { return Style{Height: style.Px(30)} }
+			h := func() style.Attr { return style.Height(30) }
 			if i == n-1 {
-				h = func() Style {
+				h = func() style.Attr {
 					if f.open.Get() {
-						return Style{Height: style.Px(300)}
+						return style.Height(300)
 					}
-					return Style{Height: style.Px(30)}
+					return style.Height(30)
 				}
 			}
 			Box().Style(h).Children(func() { Text(fmt.Sprint("Message ", i)) })

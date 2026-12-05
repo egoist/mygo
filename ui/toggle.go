@@ -8,7 +8,7 @@ import (
 // toggleLooks are the looks of toggles, radio buttons and check box
 // groups, under the app's, made as the first is.
 type toggleLooks struct {
-	toggle, toggleBase, radio, radioBase, dot, dotOn, group, checks Style
+	toggle, toggleBase, radio, radioBase, dot, dotOn, group, checks cstyle
 }
 
 var toggleLooksMade *toggleLooks
@@ -16,21 +16,20 @@ var toggleLooksMade *toggleLooks
 func toggleLooksOf() *toggleLooks {
 	return looks(&toggleLooksMade, func() *toggleLooks {
 		return &toggleLooks{
-			toggle: buttonStyle.With(Style{
-				NoShrink: true, NoWrap: true,
-				Checked: &Style{Background: style.Palette.SurfacePressed},
-			}),
-			toggleBase: Style{Direction: style.Horizontal, Align: style.Center, Justify: style.Center, NoShrink: true},
-			radioBase:  Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true},
-			radio:      Style{Direction: style.Horizontal, Align: style.Center, NoShrink: true, Gap: 8, Cursor: style.CursorDefault},
-			dot: Style{
-				Width: 16, Height: 16, Radius: 8, NoShrink: true,
-				Background: style.Palette.Background, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
-				Hover: &Style{BorderColor: style.Palette.Accent},
-			},
-			dotOn:  Style{Background: style.Palette.Accent, BorderColor: style.Palette.Accent},
-			group:  Style{Gap: 8, NoShrink: true},
-			checks: Style{Gap: 8, Padding: style.Pad(0, 0, 0, 24)},
+			toggle: style.Of(buttonStyle,
+				style.NoShrink(true), style.NoWrap(true),
+				style.Checked(style.Background(style.Palette.SurfacePressed))),
+			toggleBase: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)),
+			radioBase:  style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true)),
+			radio:      style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true), style.Gap(8), style.Cursor(style.CursorDefault)),
+			dot: style.Of(
+				style.Width(16), style.Height(16), style.Radius(8), style.NoShrink(true),
+				style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
+				style.Hover(style.BorderColor(style.Palette.Accent)),
+			),
+			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent)),
+			group:  style.Of(style.Gap(8), style.NoShrink(true)),
+			checks: style.Of(style.Gap(8), style.Padding(0, 0, 0, 24)),
 		}
 	})
 }
@@ -91,7 +90,7 @@ func ToggleGroup(fn func()) *ChoiceElement {
 	// for those the app styled.
 	tl := toggleLooksOf()
 	toggle, button := e.styles.intern(tl.toggle), e.styles.intern(buttonStyle)
-	segment := e.styles.intern(cl.segment.With(Style{Checked: tl.segmentOn()}))
+	segment := e.styles.intern(style.Of(cl.segment, style.Checked(tl.segmentOn())))
 	e.eachShown(id, func(n nodeID) {
 		nd := e.n(n)
 		if n == id || nd.base != toggle && nd.base != button {
@@ -112,7 +111,7 @@ func ToggleGroup(fn func()) *ChoiceElement {
 
 // segmentOn is how a toggle that is on looks as a segment: raised from
 // the track, as the segment chosen of a Segmented.
-func (l *toggleLooks) segmentOn() *Style {
+func (l *toggleLooks) segmentOn() *cstyle {
 	return choiceLooksOf().segment.Checked
 }
 
@@ -227,12 +226,12 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 	el.baseStyle(l.radio)
 	el.Children(func() {
 		dot := c.add(kindBox).baseStyle(l.dot)
-		dot.Style(func() Style {
+		dot.Style(style.Dynamic(func() style.Attr {
 			if on.Get() {
 				return l.dotOn
 			}
-			return Style{}
-		})
+			return cstyle{}
+		}))
 		// The dot inside, drawn as the style changes repaint it.
 		dot.Draw(func(p *Painter, r Rect) {
 			if on.Peek() {
@@ -309,14 +308,14 @@ func CheckboxGroup(label string, fn func()) Element {
 	l := toggleLooksOf()
 	g := c.add(kindBox).baseStyle(l.group)
 	g.Children(func() {
-		head := c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault}).
+		head := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault)).
 			Focusable().Role(RoleCheckBox).control().Label(label)
 		var box Element
 		head.Children(func() {
-			box = c.add(kindBox).baseStyle(Style{
-				Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
-				Background: style.Palette.Background, NoShrink: true,
-			})
+			box = c.add(kindBox).baseStyle(
+				style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
+				style.Background(style.Palette.Background), style.NoShrink(true),
+			)
 			Text(label)
 		})
 		list := c.add(kindBox).baseStyle(l.checks).Role(RoleGroup).Label(label)
@@ -346,12 +345,12 @@ func CheckboxGroup(label string, fn func()) Element {
 			return 2
 		})
 		head.Checked(func() bool { return state.Get() == 1 })
-		box.Style(func() Style {
+		box.Style(style.Dynamic(func() style.Attr {
 			if state.Get() != 0 {
-				return Style{Background: style.Palette.Accent, BorderColor: style.Palette.Accent}
+				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
 			}
-			return Style{}
-		})
+			return cstyle{}
+		}))
 		box.Draw(func(p *Painter, r Rect) {
 			if s := state.Peek(); s != 0 {
 				paintCheck(p, r, s == 2)

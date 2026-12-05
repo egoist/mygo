@@ -25,7 +25,7 @@ func accessLabels(tree *platform.AccessTree) []string {
 func TestAccessDisabledLook(t *testing.T) {
 	off := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100, Background: style.RGB(0x20, 0x60, 0xd0)}).AccessDisabled(off)
+		Box().Style(style.Width(100), style.Height(100), style.Background(style.RGB(0x20, 0x60, 0xd0))).AccessDisabled(off)
 	}, 100, 100)
 	want := tt.Image().RGBAAt(50, 50)
 	off.Set(true)
@@ -44,14 +44,14 @@ func TestAccessGridSpans(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Role(RoleGrid).Label("Budget").Children(func() {
 			Row().Role(RoleRow).Children(func() {
-				Box().Role(RoleRowHeader).Label("Design").Style(Style{RowSpan: 2})
-				accessCell("First half").Style(Style{ColumnSpan: 2})
-				accessCell("9").Style(Style{ColumnSpan: 1})
+				Box().Role(RoleRowHeader).Label("Design").Style(style.RowSpan(2))
+				accessCell("First half").Style(style.ColumnSpan(2))
+				accessCell("9").Style(style.ColumnSpan(1))
 			})
-			Box().Role(RoleRow).Style(Style{Columns: style.Repeat(4, style.Fr(1))}).Children(func() {
-				accessCell("Q3").Style(Style{ColumnStart: 2})
-				accessCell("Second half").Style(Style{ColumnSpan: -1})
-				Box().Label("Note").Style(Style{ColumnSpan: 2})
+			Box().Role(RoleRow).Style(style.Columns(style.Repeat(4, style.Fr(1)))).Children(func() {
+				accessCell("Q3").Style(style.ColumnStart(2))
+				accessCell("Second half").Style(style.ColumnSpan(-1))
+				Box().Label("Note").Style(style.ColumnSpan(2))
 			})
 		})
 	}, 400, 400)
@@ -77,7 +77,7 @@ func TestAccessGridSpans(t *testing.T) {
 // changes.
 func crossfade(text *Signal[string]) {
 	DynamicOn(text.Get, func(s string) {
-		Text(s).Style(Style{Exit: &Style{Opacity: style.Frac(0)}, Transition: &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}})
+		Text(s).Style(style.Exit(style.Opacity(0)), Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}))
 	})
 }
 
@@ -150,13 +150,13 @@ func TestAccessNameSkipsLeavingPage(t *testing.T) {
 func TestOrientation(t *testing.T) {
 	v := NewSignal(0.0)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
-			Box().Style(Style{Width: 8, Height: 100}).Focusable().Role(RoleSlider).Label("Volume").Range(0, 10, 3).Orientation(Vertical)
-			Box().Style(Style{Width: 100, Height: 8}).Focusable().Role(RoleSlider).Label("Pan").Range(0, 10, 3)
+		Column().Style(style.Gap(8)).Children(func() {
+			Box().Style(style.Width(8), style.Height(100)).Focusable().Role(RoleSlider).Label("Volume").Range(0, 10, 3).Orientation(Vertical)
+			Box().Style(style.Width(100), style.Height(8)).Focusable().Role(RoleSlider).Label("Pan").Range(0, 10, 3)
 			Column().Role(RoleToolbar).Label("Tools").Orientation(Vertical)
-			Box().Style(Style{Width: 2, Height: 40}).Role(RoleSeparator).Label("Rule").Orientation(Horizontal)
-			Box().Style(Style{Width: 2, Height: 40}).Role(RoleSeparator).Label("Tall").Orientation(Horizontal | Vertical)
-			SliderBase(v, 0, 1, SliderOptions{Orientation: Vertical}).Style(Style{Width: 8, Height: 100}).Label("Up")
+			Box().Style(style.Width(2), style.Height(40)).Role(RoleSeparator).Label("Rule").Orientation(Horizontal)
+			Box().Style(style.Width(2), style.Height(40)).Role(RoleSeparator).Label("Tall").Orientation(Horizontal | Vertical)
+			SliderBase(v, 0, 1, SliderOptions{Orientation: Vertical}).Style(style.Width(8), style.Height(100)).Label("Up")
 			Row().Role(RoleGroup).Label("Plain")
 		})
 	}, 400, 500)
@@ -189,9 +189,9 @@ func TestOrientation(t *testing.T) {
 // whose texts show inside them.
 func TestDeletionInsertion(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
-			Row().Style(Style{Gap: 6}).Children(func() {
-				Text("$40").Style(Style{Strikethrough: true}).Role(RoleDeletion)
+		Column().Style(style.Gap(8)).Children(func() {
+			Row().Style(style.Gap(6)).Children(func() {
+				Text("$40").Style(style.Strikethrough(true)).Role(RoleDeletion)
 				Text("$30").Role(RoleInsertion)
 			})
 			Column().Role(RoleDeletion).Children(func() { Text("- old line") })
@@ -216,7 +216,7 @@ func TestDeletionInsertion(t *testing.T) {
 func TestAccessChildren(t *testing.T) {
 	calls := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Role(RoleTextField).Label("Diff").Access(func(n *platform.AccessNode) {
+		Box().Style(style.Width(200), style.Height(100)).Role(RoleTextField).Label("Diff").Access(func(n *platform.AccessNode) {
 			n.Value = "a\nb"
 		}).AccessChildren(func(parent *platform.AccessNode, add func(platform.AccessNode)) {
 			calls++
@@ -289,10 +289,10 @@ func TestAccessPositionInSet(t *testing.T) {
 				case "c":
 					r.Element().PositionInSet(0, 100)
 				}
-			}).Style(Style{Height: 100})
+			}).Style(style.Height(100))
 			List(ints(30), self, func(i int, r ListRow) {
 				Text(fmt.Sprintf("File %d", i)).PositionInSet(1, 1)
-			}).Style(Style{Height: 100})
+			}).Style(style.Height(100))
 		})
 	}, 400, 800)
 	for i := 10; i < 13; i++ {
@@ -327,10 +327,10 @@ func TestAccessPositionInSet(t *testing.T) {
 func TestAccessSelected(t *testing.T) {
 	tab, pick := NewSignal(1), NewSignal(2)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(style.Gap(8)).Children(func() {
 			Row().Role(RoleTabList).Label("Views").Children(func() {
 				for i, name := range []string{"List", "Board", "Calendar"} {
-					ButtonBase().Role(RoleTab).Label(name).Style(Style{Padding: style.Pad(4)}).
+					ButtonBase().Role(RoleTab).Label(name).Style(style.Padding(4)).
 						AccessSelected(func() bool { return tab.Get() == i }).
 						OnClick(func() { tab.Set(i) }).
 						Children(func() { Text(name) })
@@ -338,17 +338,17 @@ func TestAccessSelected(t *testing.T) {
 			})
 			Column().Role(RoleListBox).Label("Fruit").Children(func() {
 				for i, name := range []string{"Apple", "Pear", "Plum"} {
-					Row().Role(RoleOption).Label(name).Style(Style{Height: 24}).AccessSelected(func() bool { return pick.Get() == i }).Children(func() {
+					Row().Role(RoleOption).Label(name).Style(style.Height(24)).AccessSelected(func() bool { return pick.Get() == i }).Children(func() {
 						Text(name)
 					})
 				}
 			})
 			Column().Role(RoleGrid).Label("Sheet").Children(func() {
-				Row().Role(RoleRow).Label("Mine").Style(Style{Height: 24}).AccessSelected(true).Children(func() {
+				Row().Role(RoleRow).Label("Mine").Style(style.Height(24)).AccessSelected(true).Children(func() {
 					Box().Role(RoleCell).Label("A1").AccessSelected(false)
 					Box().Role(RoleCell).Label("B1").AccessSelected(true)
 				})
-				Row().Role(RoleRow).Label("Neither").Style(Style{Height: 24})
+				Row().Role(RoleRow).Label("Neither").Style(style.Height(24))
 			})
 			Column().Role(RoleTree).Label("Files").Children(func() {
 				Box().Role(RoleTreeItem).Label("src").AccessSelected(true)
@@ -413,7 +413,7 @@ func TestAccessSelected(t *testing.T) {
 func TestRoleDescriptionControlsPopupSort(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Column().Role(RoleGroup).Label("Highlights").RoleDescription("carousel").Children(func() {
 				Column().Role(RoleGroup).Label("1 of 3").RoleDescription("slide")
 			})

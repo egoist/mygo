@@ -11,14 +11,14 @@ without running bindings or components. Apps that use no `Transition` or
 `ContentTransition` link none of the motion engine.
 
 ```go
-var card = ui.Style{
-	Width:      140,
-	Height:     80,
-	Radius:     12,
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Background: s.Palette.SurfaceHover, Pose: s.Pose{Y: -4, Scale: 1.02}},
-	Transition: &ui.Transition{Animation: ui.Snappy},
-}
+var card = s.Of(
+	s.Width(140),
+	s.Height(80),
+	s.Radius(12),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover), s.Y(-4), s.Scale(1.02)),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+)
 
 ui.Box().Style(card).OnClick(open)
 ```
@@ -116,20 +116,20 @@ Use `s.Pose{Scale: 1}` to clear a pose when merging styles with `With`.
 
 ```go
 open := ui.NewSignal(false)
-slide := ui.Style{
-	Width:      120,
-	Height:     80,
-	Radius:     12,
-	Background: s.Palette.Accent,
-	Transition: &ui.Transition{Animation: ui.Snappy, Pose: true},
-}
+slide := s.Of(
+	s.Width(120),
+	s.Height(80),
+	s.Radius(12),
+	s.Background(s.Palette.Accent),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+)
 
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if open.Get() {
-		return slide.With(ui.Style{Pose: s.Pose{X: 200}})
+		return s.Of(slide, s.X(200))
 	}
 	return slide
-}).OnClick(func() { open.Set(!open.Peek()) })
+})).OnClick(func() { open.Set(!open.Peek()) })
 ```
 
 ## Entering and leaving
@@ -164,14 +164,14 @@ in `Show`, `For`, `Dynamic` and overlays (`Popover`, `Dialog`):
   where it shows.
 
 ```go
-var toastCard = ui.Style{
-	Padding:    s.Pad(10, 14),
-	Radius:     8,
-	Background: s.Palette.Surface,
-	Transition: &ui.Transition{Animation: ui.Snappy},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: 8, Scale: 0.96}},
-	Exit:       &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: -6}},
-}
+var toastCard = s.Of(
+	s.Padding(10, 14),
+	s.Radius(8),
+	s.Background(s.Palette.Surface),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+	s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.96)),
+	s.Exit(s.Opacity(0), s.Y(-6)),
+)
 
 ui.Show(visible, func() {
 	ui.Box().Style(toastCard).Children(func() { ui.Text("Saved") })
@@ -193,7 +193,7 @@ own for the identity:
 ```go
 type photoID int
 
-var thumb = ui.Style{Transition: &ui.Transition{Animation: ui.Smooth, Match: photoID(p.ID)}}
+var thumb = ui.Animate(&ui.Transition{Animation: ui.Smooth, Match: photoID(p.ID)})
 ```
 
 ## Gestures
@@ -261,7 +261,7 @@ while unchanged characters stay still:
 
 ```go
 ui.Textf("%d", count).
-	Style(ui.Style{FontSize: 32, FontWeight: s.Bold}).
+	Style(s.FontSize(32), s.FontWeight(s.Bold)).
 	ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Snappy})
 ```
 
@@ -278,7 +278,7 @@ box flies from that one's:
 ```go
 type heading struct{}
 
-title := ui.Style{FontSize: 13, Transition: &ui.Transition{Animation: ui.Snappy, Match: heading{}}}
+title := s.Of(s.FontSize(13), ui.Animate(&ui.Transition{Animation: ui.Snappy, Match: heading{}}))
 ui.Text(item.Name).Style(title).ContentTransition(ui.ContentTransition{Morph: true, Animation: ui.Snappy})
 ```
 
@@ -316,9 +316,9 @@ it to the element's pose or opacity instead (see
 
 ```go
 x := ui.NewAnimated(0, ui.Snappy)
-ui.Box().Style(func() ui.Style {
-	return ui.Style{Width: 40, Height: 40, Background: s.Palette.Accent, Pose: s.Pose{X: x.Get()}}
-})
+ui.Box().Style(s.Dynamic(func() s.Attr {
+	return s.Of(s.Width(40), s.Height(40), s.Background(s.Palette.Accent), s.X(x.Get()))
+}))
 ui.Button("Move").OnClick(func() { x.Set(200) })
 ```
 
@@ -371,7 +371,7 @@ was and where it goes, and Reduce Motion applies as it does to the value:
 ```go
 x := ui.NewAnimated(0, ui.Snappy)
 fade := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})
-ui.Box().Style(card).Pose(ui.LivePose{X: x}).Opacity(fade)
+ui.Box().Style(card).Style(ui.LivePose(ui.AnimatedPose{X: x})).Style(ui.LiveOpacity(fade))
 ui.Button("Move").OnClick(func() { x.Set(200); fade.Set(0.5) })
 ```
 
@@ -427,9 +427,9 @@ fade := tl.Tween(ui.Tween{From: 0, To: 1, Duration: 200 * time.Millisecond}, ui.
 tl.Label("settled")
 y := tl.Tween(ui.Tween{From: 0, To: -20, Duration: 300 * time.Millisecond}, ui.AtLabel("settled", 0))
 
-ui.Box().Style(func() ui.Style {
-	return ui.Style{Opacity: s.Frac(fade.Get()), Pose: s.Pose{X: x.Get(), Y: y.Get()}}
-})
+ui.Box().Style(s.Dynamic(func() s.Attr {
+	return s.Of(s.Opacity(fade.Get()), s.Translate(x.Get(), y.Get()))
+}))
 ```
 
 - Placements: a tween starts after the one before it by default.
@@ -486,7 +486,7 @@ spin := ui.OnFrame(func(f ui.Frame) bool {
 	dial.Repaint()
 	return true
 })
-dial = ui.Box().Style(ui.Style{Width: 80, Height: 80}).Draw(func(p *ui.Painter, r ui.Rect) {
+dial = ui.Box().Style(s.Width(80), s.Height(80)).Draw(func(p *ui.Painter, r ui.Rect) {
 	// paint at angle
 })
 ui.Button("Stop").OnClick(spin.Stop)

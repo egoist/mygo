@@ -49,8 +49,8 @@ func Symbol(name string) SymbolElement {
 }
 
 // box is the style of a symbol size DIPs square.
-func box(size float32) ui.Style {
-	return ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true}
+func box(size float32) style.Attr {
+	return style.Of(style.Width(size), style.Height(size), style.NoShrink(true))
 }
 
 // Size sets the symbol's box, size DIPs square. Call it before Style,

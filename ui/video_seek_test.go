@@ -354,7 +354,7 @@ func engineTester(e *pictureEngine, muted bool, visible *Signal[bool]) (*VideoPl
 		e.clock = func() time.Time { return h.clock }
 	}, func() {
 		Show(visible, func() {
-			Video(p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
+			Video(p).Fit(FillBox).Style(style.Width(16), style.Height(16))
 		})
 	}, 40, 40)
 	return p, tt, func() color.RGBA { return tt.Image().RGBAAt(8, 8) }

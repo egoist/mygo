@@ -19,7 +19,7 @@ func TestStreamingRepaintsOnlyThePlot(t *testing.T) {
 	strokes := 0
 	y := NewLinear(0, 1)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for i := range 50 {
 				ui.Text(fmt.Sprintf("label %d", i))
 			}
@@ -37,7 +37,7 @@ func TestStreamingRepaintsOnlyThePlot(t *testing.T) {
 					samples.Get()
 					area.Repaint()
 				})
-			}).Style(ui.Style{Grow: 1})
+			}).Style(style.Grow(1))
 		})
 	}, 400, 1200)
 	add := func(i int) {

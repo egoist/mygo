@@ -182,7 +182,7 @@ func show(c *ui.Context, s *spec, opts []Options) ui.Element {
 		cycle = o.Duration
 	}
 	// A progress indicator of unknown length.
-	e := ui.Box().BaseStyle(ui.Style{Width: style.Px(size * s.aspect), Height: style.Px(size), NoShrink: true}).Role(ui.RoleProgress)
+	e := ui.Box().BaseStyle(style.Width(size*s.aspect), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress)
 	k := &timer{start: c.Now()}
 	pause := false
 	if o.Paused != nil {

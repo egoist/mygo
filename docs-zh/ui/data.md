@@ -20,18 +20,18 @@
 ```go
 func userProfile(userID *ui.Signal[string]) {
 	ui.Errored(func(err error, reset func()) {
-		ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
-			ui.Text(err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(err.Error()).Style(s.TextColor(s.Palette.Danger))
 			ui.Button("Retry").OnClick(reset)
 		})
 	}, func() {
 		ui.Loading(func() {
-			ui.Text("Loading…").Style(ui.Style{TextColor: s.Palette.TextMuted})
+			ui.Text("Loading…").Style(s.TextColor(s.Palette.TextMuted))
 		}, func() {
 			user := ui.NewAsync(userID.Get, func(ctx context.Context, id string) (User, error) {
 				return fetchUser(ctx, id)
 			})
-			ui.Text(func() string { return user.Get().Name }).Style(ui.Style{FontWeight: s.Bold})
+			ui.Text(func() string { return user.Get().Name }).Style(s.FontWeight(s.Bold))
 			ui.Text("Updating…").Hidden(func() bool { return !ui.IsPending(func() { user.Get() }) })
 		})
 	})

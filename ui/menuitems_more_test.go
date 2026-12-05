@@ -14,7 +14,7 @@ import (
 // in theme.
 func itemsMenu(theme **Theme, build func(m *Menu)) func() {
 	return func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Label("Area").PopoverMenu(build)
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("Area").PopoverMenu(build)
 		if theme != nil && *theme != nil {
 			Current().SetTheme(*theme)
 		}
@@ -177,7 +177,7 @@ func TestMenuItemSubtitleAndTrailing(t *testing.T) {
 // subtitle, and the label of an item with Content.
 func TestMenuItemSubtitleInTheSystemsMenu(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 200}).Label("Files").ContextMenu(func(m *Menu) {
+		Box().Style(style.Width(300), style.Height(200)).Label("Files").ContextMenu(func(m *Menu) {
 			m.Item("Back Up Now").Subtitle("Last run: now").Trailing("2.4 MB").Danger()
 			m.Item("Download").Content(func(MenuItemContent) { Text("40%") })
 		})
@@ -198,7 +198,7 @@ func TestMenuItemIDOfTheSystemsMenu(t *testing.T) {
 	n := 3
 	var chosen []string
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 200}).Label("Files").ContextMenu(func(m *Menu) {
+		Box().Style(style.Width(300), style.Height(200)).Label("Files").ContextMenu(func(m *Menu) {
 			m.Item("Sync " + itoa(n) + " Files").ID("sync").OnClick(func() { chosen = append(chosen, "sync") })
 			m.Item("Clear " + itoa(n) + " Files").OnClick(func() { chosen = append(chosen, "clear") })
 		})
@@ -490,7 +490,7 @@ func TestEditMenuEnabled(t *testing.T) {
 		Column().Children(func() {
 			TextInput(value).Label("field").Disabled(disabled)
 			TextInput(notes).ReadOnly(true).Label("notes")
-			Box().Style(Style{Width: 100, Height: 20}).Focusable().Label("list")
+			Box().Style(style.Width(100), style.Height(20)).Focusable().Label("list")
 		})
 	}, 300, 200)
 	mac := platform.MacKeys
@@ -535,9 +535,9 @@ func TestEditMenuEnabled(t *testing.T) {
 // container disabled with the focus.
 func TestEditMenuEnabledSelectable(t *testing.T) {
 	disabled := NewSignal(false)
-	empty := Style{Width: 150, Height: 25}
+	empty := style.Of(style.Width(150), style.Height(25))
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Gap: 8}).Disabled(disabled).Children(func() {
+		Column().Selectable().Style(style.Gap(8)).Disabled(disabled).Children(func() {
 			Text("First")
 			Text("Last")
 			Text("").Style(empty).Label("empty")
@@ -595,7 +595,7 @@ func TestAccelerator(t *testing.T) {
 func TestContextMenuFromTheKeyboard(t *testing.T) {
 	chosen := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8), style.Align(style.Start)).Children(func() {
 			Button("First")
 			Button("Second").ContextMenu(func(m *Menu) {
 				m.Item("Duplicate").OnClick(func() { chosen++ })
@@ -627,7 +627,7 @@ func TestContextMenuFromTheKeyboard(t *testing.T) {
 func TestMenuAndContextMenuOfOneElement(t *testing.T) {
 	var chosen []string
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 40}).Label("Both").Menu(func(m *Menu) {
+		Box().Style(style.Width(100), style.Height(40)).Label("Both").Menu(func(m *Menu) {
 			m.Item("From the menu").OnClick(func() { chosen = append(chosen, "menu") })
 		}).ContextMenu(func(m *Menu) {
 			m.Item("From the context menu").OnClick(func() { chosen = append(chosen, "context") })

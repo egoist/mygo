@@ -90,11 +90,11 @@ func TestEasings(t *testing.T) {
 // when hovered, with tr.
 func hoverTester(tr *Transition) (*Tester, nodeID) {
 	tt := NewTester(func() {
-		Box().Label("box").OnClick(func() {}).Style(Style{
-			Width: 100, Height: 40, Background: style.RGB(255, 0, 0),
-			Hover:      &Style{Background: style.RGB(0, 0, 255)},
-			Transition: tr,
-		})
+		Box().Label("box").OnClick(func() {}).Style(
+			style.Width(100), style.Height(40), style.Background(style.RGB(255, 0, 0)),
+			style.Hover(style.Background(style.RGB(0, 0, 255))),
+			Animate(tr),
+		)
 	}, 200, 100)
 	return tt, tt.find("box")
 }
@@ -144,13 +144,13 @@ func TestOpacityBindingAnimatesWithoutBindings(t *testing.T) {
 			for range 20 {
 				Text("row")
 			}
-			Box().Label("fading").Style(func() Style {
-				s := Style{Width: 50, Height: 50, Background: style.RGB(0, 0, 0), Transition: &Transition{Opacity: true}}
+			Box().Label("fading").Style(style.Dynamic(func() cstyle {
+				s := style.Of(style.Width(50), style.Height(50), style.Background(style.RGB(0, 0, 0)), Animate(&Transition{Opacity: true}))
 				if !on.Get() {
 					s.Opacity = style.Frac(0)
 				}
 				return s
-			}).Children(func() { Text("inside") })
+			})).Children(func() { Text("inside") })
 		})
 	}, 200, 600)
 	id = tt.find("fading")
@@ -193,10 +193,10 @@ func TestPoseMovesPaintAndPointerNotLayout(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Label("moved").OnClick(func() { clicks++ }).Style(Style{
-				Width: 40, Height: 40, Background: style.RGB(255, 0, 0), Pose: style.Pose{X: 100, Y: 10},
-			})
-			Box().Label("after").Style(Style{Width: 40, Height: 40})
+			Box().Label("moved").OnClick(func() { clicks++ }).Style(
+				style.Width(40), style.Height(40), style.Background(style.RGB(255, 0, 0)), style.Translate(100, 10),
+			)
+			Box().Label("after").Style(style.Width(40), style.Height(40))
 		})
 	}, 300, 200)
 	if r, _ := tt.Find("after"); r.Y != 40 {
@@ -222,10 +222,10 @@ func TestPoseMovesPaintAndPointerNotLayout(t *testing.T) {
 func TestPoseScalesAroundItsCenter(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Padding: style.Pad(50)}).Children(func() {
-			Box().OnClick(func() { clicks++ }).Style(Style{
-				Width: 40, Height: 40, Background: style.RGB(0, 128, 0), Pose: style.Pose{Scale: 2},
-			})
+		Box().Style(style.Padding(50)).Children(func() {
+			Box().OnClick(func() { clicks++ }).Style(
+				style.Width(40), style.Height(40), style.Background(style.RGB(0, 128, 0)), style.Scale(2),
+			)
 		})
 	}, 200, 200)
 	// The box is at 50..90; scaled by 2 around its center, 30..110.
@@ -243,14 +243,14 @@ func TestPoseTransitionAndReduceMotion(t *testing.T) {
 	for _, reduce := range []bool{false, true} {
 		lifted := NewSignal(false)
 		tt := NewTester(func() {
-			Box().Label("card").Style(func() Style {
-				s := Style{Width: 40, Height: 40, Background: style.RGB(0, 0, 0), Transition: linear}
+			Box().Label("card").Style(style.Dynamic(func() cstyle {
+				s := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(0, 0, 0)), Animate(linear))
 				if lifted.Get() {
-					s.Pose = style.Pose{Y: 100}
+					s.Pose = style.Transform{Y: 100}
 					s.Background = style.RGB(255, 255, 255)
 				}
 				return s
-			})
+			}))
 		}, 200, 200)
 		tt.SetReduceMotion(reduce)
 		id := tt.find("card")
@@ -274,18 +274,18 @@ func TestPoseTransitionAndReduceMotion(t *testing.T) {
 func TestShowEntersAndExits(t *testing.T) {
 	open := NewSignal(false)
 	clicks := 0
-	fade := Style{
-		Width: 60, Height: 60, Background: style.RGB(255, 0, 0),
-		Transition: linear,
-		Enter:      &Style{Opacity: style.Frac(0), Pose: style.Pose{Y: 20}},
-		Exit:       &Style{Opacity: style.Frac(0)},
-	}
+	fade := style.Of(
+		style.Width(60), style.Height(60), style.Background(style.RGB(255, 0, 0)),
+		Animate(linear),
+		style.Enter(style.Opacity(0), style.Y(20)),
+		style.Exit(style.Opacity(0)),
+	)
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Show(open, func() {
 				Box().Label("panel").Style(fade).Children(func() { Text("hello") })
 			})
-			Box().Label("below").OnClick(func() { clicks++ }).Style(Style{Width: 60, Height: 60})
+			Box().Label("below").OnClick(func() { clicks++ }).Style(style.Width(60), style.Height(60))
 		})
 	}, 200, 200)
 	open.Set(true)
@@ -347,7 +347,7 @@ func TestShowEntersAndExits(t *testing.T) {
 
 func TestFirstFrameDoesNotEnter(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("box").Style(Style{Width: 10, Height: 10, Transition: linear, Enter: &Style{Opacity: style.Frac(0)}})
+		Box().Label("box").Style(style.Width(10), style.Height(10), Animate(linear), style.Enter(style.Opacity(0)))
 	}, 100, 100)
 	if tt.Animating() {
 		t.Fatal("the window's first frame came in")
@@ -361,10 +361,10 @@ type item struct {
 
 func TestForRowsGlideAndLeave(t *testing.T) {
 	items := NewSignalFunc([]item{{1, "one"}, {2, "two"}, {3, "three"}}, nil)
-	row := Style{
-		Height: 20, Transition: &Transition{Position: true, Opacity: true, Animation: linear.Animation},
-		Exit: &Style{Opacity: style.Frac(0)},
-	}
+	row := style.Of(
+		style.Height(20), Animate(&Transition{Position: true, Opacity: true, Animation: linear.Animation}),
+		style.Exit(style.Opacity(0)),
+	)
 	tt := NewTester(func() {
 		Column().Children(func() {
 			For(items, func(it item) int { return it.ID }, func(it item) {
@@ -418,7 +418,7 @@ func TestPopoverExitsBeforeItsLayerGoes(t *testing.T) {
 	tt := NewTester(func() {
 		a := Button("anchor")
 		Popover(a, open, func(panel Element) {
-			panel.Style(Style{Transition: linear, Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+			panel.Style(Animate(linear), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 			Text("inside")
 		})
 	}, 300, 300)
@@ -465,10 +465,10 @@ var colors = &Transition{Animation: linear.Animation, Colors: true}
 
 func TestThemeChangeAnimatesColors(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("box").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background, Transition: colors})
+		Box().Label("box").Style(style.Width(20), style.Height(20), style.Background(style.Palette.Background), Animate(colors))
 		// A transition of opacity alone takes the new colors at once.
-		Box().Label("faded").Style(Style{Width: 20, Height: 20, Background: style.Palette.Background,
-			Transition: &Transition{Animation: linear.Animation, Opacity: true}})
+		Box().Label("faded").Style(style.Width(20), style.Height(20), style.Background(style.Palette.Background),
+			Animate(&Transition{Animation: linear.Animation, Opacity: true}))
 	}, 100, 100)
 	id := tt.find("box")
 	light := tt.e.theme.Resolve(tt.e.paintStyle(id).Background)
@@ -496,14 +496,14 @@ func TestThemeChangeAnimatesColors(t *testing.T) {
 func TestSizeTransitionLaysOutOnTheWay(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("panel").Style(func() Style {
-			s := Style{Width: 100, Height: 20, Overflow: style.Clip, Transition: &Transition{Size: true, Animation: linear.Animation}}
+		Box().Label("panel").Style(style.Dynamic(func() cstyle {
+			s := style.Of(style.Width(100), style.Height(20), style.Overflow(style.Clip), Animate(&Transition{Size: true, Animation: linear.Animation}))
 			if open.Get() {
 				s.Height = 120
 			}
 			return s
-		}).Children(func() {
-			Box().Label("fill").Style(Style{Grow: 1})
+		})).Children(func() {
+			Box().Label("fill").Style(style.Grow(1))
 		})
 	}, 200, 200)
 	open.Set(true)
@@ -533,17 +533,17 @@ func TestSizeTransitionMovesSiblings(t *testing.T) {
 	open := NewSignal(true)
 	var panel, content Element
 	tt := NewTester(func() {
-		Row().Style(Style{Height: 120}).Children(func() {
-			panel = Column().Style(func() Style {
+		Row().Style(style.Height(120)).Children(func() {
+			panel = Column().Style(style.Dynamic(func() style.Attr {
 				w := style.Px(0)
 				if open.Get() {
 					w = 170
 				}
-				return Style{Width: w, NoShrink: true, Overflow: style.Clip, Transition: &Transition{Size: true, Animation: linear.Animation}}
-			}).Children(func() {
-				Text("Overview").Style(Style{NoWrap: true, MaxLines: 1})
+				return style.Of(style.Width(w), style.NoShrink(true), style.Overflow(style.Clip), Animate(&Transition{Size: true, Animation: linear.Animation}))
+			})).Children(func() {
+				Text("Overview").Style(style.NoWrap(true), style.MaxLines(1))
 			})
-			content = Column().Style(Style{Grow: 1}).Children(func() { Text("Beside") })
+			content = Column().Style(style.Grow(1)).Children(func() { Text("Beside") })
 		})
 	}, 400, 200)
 	for _, o := range []bool{false, true} {
@@ -570,7 +570,7 @@ func TestSizeTransitionMovesSiblings(t *testing.T) {
 
 func TestResizeDoesNotAnimate(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("half").Style(Style{Width: style.Percent(50), Height: 10, Transition: &Transition{Size: true, Position: true}})
+		Box().Label("half").Style(style.Width(style.Percent(50)), style.Height(10), Animate(&Transition{Size: true, Position: true}))
 	}, 200, 100)
 	tt.Resize(400, 100)
 	if tt.Animating() {
@@ -585,7 +585,7 @@ func TestContentTransitionRollsWithoutReshaping(t *testing.T) {
 	for _, numeric := range []bool{false, true} {
 		n := NewSignal(9)
 		tt := NewTester(func() {
-			Textf("%d", n).Style(Style{FontSize: 32}).
+			Textf("%d", n).Style(style.FontSize(32)).
 				ContentTransition(ContentTransition{Numeric: numeric, Animation: linear.Animation})
 		}, 200, 100)
 		n.Set(10)
@@ -633,7 +633,7 @@ func TestDialogBackdropFadesWithItsPanel(t *testing.T) {
 	tt := NewTester(func() {
 		Button("behind")
 		Dialog(open, func(panel Element) {
-			panel.Style(Style{Transition: linear, Enter: &Style{Pose: style.Pose{Scale: 0.9}, Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+			panel.Style(Animate(linear), style.Enter(style.Scale(0.9), style.Opacity(0)), style.Exit(style.Opacity(0)))
 			Text("Sure?")
 		})
 	}, 300, 300)
@@ -669,7 +669,7 @@ func TestFocusLeavesWhatExits(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
 		Show(open, func() {
-			Box().Style(Style{Transition: linear, Exit: &Style{Opacity: style.Frac(0)}}).Children(func() {
+			Box().Style(Animate(linear), style.Exit(style.Opacity(0))).Children(func() {
 				Button("inside")
 			})
 		})
@@ -698,8 +698,8 @@ func TestReduceMotionEnterFadesInPlace(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
 		Show(open, func() {
-			Box().Label("panel").Style(Style{Width: 10, Height: 10, Transition: linear,
-				Enter: &Style{Opacity: style.Frac(0), Pose: style.Pose{Y: 40}}})
+			Box().Label("panel").Style(style.Width(10), style.Height(10), Animate(linear),
+				style.Enter(style.Opacity(0), style.Y(40)))
 		})
 	}, 100, 100)
 	tt.SetReduceMotion(true)
@@ -723,12 +723,12 @@ func TestDialogBaseCentersAndFades(t *testing.T) {
 	open, sheet := NewSignal(false), NewSignal(false)
 	tt := NewTester(func() {
 		DialogBase(open, func(backdrop, panel Element) {
-			panel.Style(Style{Width: 100, Height: 50, Transition: linear, Enter: &Style{Pose: style.Pose{Y: 20}}, Exit: &Style{Opacity: style.Frac(0)}})
+			panel.Style(style.Width(100), style.Height(50), Animate(linear), style.Enter(style.Y(20)), style.Exit(style.Opacity(0)))
 			Text("Sure?")
 		})
 		DialogBase(sheet, func(backdrop, panel Element) {
-			backdrop.Style(Style{Justify: style.End})
-			panel.Style(Style{Width: 100, Height: 50}).Label("sheet")
+			backdrop.Style(style.Justify(style.End))
+			panel.Style(style.Width(100), style.Height(50)).Label("sheet")
 		})
 	}, 400, 300)
 	open.Set(true)
@@ -761,8 +761,8 @@ func TestDialogBaseCentersAndFades(t *testing.T) {
 	still := NewSignal(false)
 	tt = NewTester(func() {
 		DialogBase(still, func(backdrop, panel Element) {
-			backdrop.Style(Style{Enter: &Style{}, Exit: &Style{}})
-			panel.Style(Style{Transition: linear, Enter: &Style{Opacity: style.Frac(0)}})
+			backdrop.Style(style.Enter(), style.Exit())
+			panel.Style(Animate(linear), style.Enter(style.Opacity(0)))
 			Text("Still")
 		})
 	}, 400, 300)

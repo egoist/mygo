@@ -17,12 +17,12 @@ func TestValueControlSteps(t *testing.T) {
 	tm := NewSignal(time.Date(2026, 1, 2, 9, 30, 0, 0, time.UTC))
 	size := NewSignal[float32](120)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start, Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Align(style.Start), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ColorPicker(color)
 			NumberInput(num, 0, 10, 0.5).Label("count")
 			DecimalInput(dec, "0", "", "0.05").Label("amount")
 			TimeInput(tm)
-			Split(size, func() { Text("left") }, func() { Text("right") }).Style(Style{Width: 300, Height: 60})
+			Split(size, func() { Text("left") }, func() { Text("right") }).Style(style.Width(300), style.Height(60))
 		})
 	}, 500, 900)
 	tree := tt.Access()

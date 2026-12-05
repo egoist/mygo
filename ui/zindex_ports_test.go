@@ -14,8 +14,8 @@ func TestZIndexHoverGrows(t *testing.T) {
 	tt := NewTester(func() {
 		Row().Children(func() {
 			for i, col := range []sty.Color{zRed, zBlue} {
-				ButtonBase().Style(Style{Width: 40, Height: 40, NoShrink: true, Background: col,
-					Hover: &Style{Pose: sty.Pose{Scale: 1.5}, ZIndex: 1}}).OnClick(func() { clicks[i]++ })
+				ButtonBase().Style(sty.Width(40), sty.Height(40), sty.NoShrink(true), sty.Background(col),
+					sty.Hover(sty.Scale(1.5), sty.ZIndex(1))).OnClick(func() { clicks[i]++ })
 			}
 		})
 	}, 100, 60)
@@ -44,10 +44,10 @@ func TestZIndexAllocs(t *testing.T) {
 					if z {
 						zi = int16(20 - i)
 					}
-					Box().Style(func() Style {
-						return Style{Width: 20, Height: 20, NoShrink: true, Margin: sty.Pad(0, 0, 0, -5), Background: color.Get(), ZIndex: zi}
-					})
-					Box().Style(Style{Width: 5, Height: 5, Position: sty.Absolute, Top: sty.Px(0), Left: sty.Px(float32(i))})
+					Box().Style(sty.Dynamic(func() sty.Attr {
+						return sty.Of(sty.Width(20), sty.Height(20), sty.NoShrink(true), sty.Margin(0, 0, 0, -5), sty.Background(color.Get()), sty.ZIndex(zi))
+					}))
+					Box().Style(sty.Width(5), sty.Height(5), sty.Position(sty.Absolute), sty.Top(0), sty.Left(float32(i)))
 				}
 			})
 		}, 300, 40), color
@@ -96,12 +96,12 @@ func TestZIndexExit(t *testing.T) {
 	for _, tc := range cases {
 		show := NewSignal(true)
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 100, Height: 100, Background: sty.RGB(255, 255, 255)}).Children(func() {
-				Box().Style(Style{Position: sty.Absolute, Left: sty.Px(0), Top: sty.Px(0), Width: 50, Height: 100, Background: zBlue, ZIndex: tc.blueZ})
+			Box().Style(sty.Width(100), sty.Height(100), sty.Background(sty.RGB(255, 255, 255))).Children(func() {
+				Box().Style(sty.Position(sty.Absolute), sty.Left(0), sty.Top(0), sty.Width(50), sty.Height(100), sty.Background(zBlue), sty.ZIndex(tc.blueZ))
 				Show(show, func() {
-					st := Style{Width: 100, Height: 100, Background: zRed, ZIndex: tc.z,
-						Exit:       &Style{Opacity: sty.Frac(0)},
-						Transition: &Transition{Opacity: true, Animation: Animation{Duration: time.Second, Ease: Linear}}}
+					st := sty.Of(sty.Width(100), sty.Height(100), sty.Background(zRed), sty.ZIndex(tc.z),
+						sty.Exit(sty.Opacity(0)),
+						Animate(&Transition{Opacity: true, Animation: Animation{Duration: time.Second, Ease: Linear}}))
 					if !tc.flow {
 						st.Position, st.Left, st.Top = sty.Absolute, sty.Px(0), sty.Px(0)
 					}
@@ -130,9 +130,9 @@ func TestZIndexExit(t *testing.T) {
 func TestZIndexUnderOverlays(t *testing.T) {
 	var clicks [2]int
 	tt := NewTester(func() {
-		ButtonBase().Style(Style{Width: 40, Height: 40, Background: zRed, ZIndex: 100}).OnClick(func() { clicks[0]++ })
+		ButtonBase().Style(sty.Width(40), sty.Height(40), sty.Background(zRed), sty.ZIndex(100)).OnClick(func() { clicks[0]++ })
 		Overlay(func() {
-			ButtonBase().Style(Style{Width: 40, Height: 40, Background: zBlue}).OnClick(func() { clicks[1]++ })
+			ButtonBase().Style(sty.Width(40), sty.Height(40), sty.Background(zBlue)).OnClick(func() { clicks[1]++ })
 		})
 	}, 60, 60)
 	img := tt.Image()
@@ -162,23 +162,23 @@ func TestZIndexWebView(t *testing.T) {
 	page := newTestWebView()
 	raiseView := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Start}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 100}).Children(func() {
-				ButtonBase().Label("badge").Style(func() Style {
-					s := Style{Width: 40, Height: 40, Margin: sty.Pad(0, 0, -40, 0)}
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Start)).Children(func() {
+			Box().Style(sty.Width(100), sty.Height(100)).Children(func() {
+				ButtonBase().Label("badge").Style(sty.Dynamic(func() cstyle {
+					s := sty.Of(sty.Width(40), sty.Height(40), sty.Margin(0, 0, -40, 0))
 					if !raiseView.Get() {
 						s.ZIndex = 1
 					}
 					return s
-				})
-				WebView(page).Style(func() Style {
-					s := Style{Width: 100, Height: 100}
+				}))
+				WebView(page).Style(sty.Dynamic(func() cstyle {
+					s := sty.Of(sty.Width(100), sty.Height(100))
 					if raiseView.Get() {
 						s.ZIndex = 1
 					}
 					return s
-				})
-				ButtonBase().Label("corner").Style(Style{Width: 30, Height: 30, Position: sty.Absolute, Top: sty.Px(60), Left: sty.Px(60)})
+				}))
+				ButtonBase().Label("corner").Style(sty.Width(30), sty.Height(30), sty.Position(sty.Absolute), sty.Top(60), sty.Left(60))
 			})
 		})
 	}, 100, 100)

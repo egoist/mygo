@@ -17,7 +17,7 @@ func TestWindowActive(t *testing.T) {
 		c := Current()
 		active := c.WindowActive()
 		Effect(func() { seen = append(seen, active.Get()) })
-		Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).Draw(func(p *Painter, _ Rect) {
+		Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).Draw(func(p *Painter, _ Rect) {
 			accent = p.Theme().Accent
 		})
 	}, 200, 100)

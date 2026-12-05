@@ -12,7 +12,7 @@ func TestSelect(t *testing.T) {
 	plan := NewSignal("Free")
 	other := 0
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(20), Gap: 100, Align: style.Start}).Children(func() {
+		Row().Style(style.Padding(20), style.Gap(100), style.Align(style.Start)).Children(func() {
 			Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
 			Button("Other").OnClick(func() { other++ })
 		})
@@ -64,7 +64,7 @@ func TestSelectPopupFitsTheWindow(t *testing.T) {
 	}
 	v := NewSignal(opts[0])
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Select(v, opts).Label("Pick")
 		})
 	}, 300, 300)
@@ -84,7 +84,7 @@ func TestCombobox(t *testing.T) {
 	font := NewSignal("Helvetica")
 	fonts := []string{"Arial", "Courier", "Helvetica", "Times", "Comic Sans"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8), style.Align(style.Start)).Children(func() {
 			Combobox(font, fonts).Label("Font")
 			Button("Elsewhere")
 		})
@@ -141,7 +141,7 @@ func TestComboboxAccessibility(t *testing.T) {
 	font := NewSignal("Arial")
 	fonts := []string{"Arial", "Helvetica", "Times", "Courier", "Comic Sans"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Combobox(font, fonts).Label("Font")
 		})
 	}, 400, 400)
@@ -192,7 +192,7 @@ func TestPositionsInSets(t *testing.T) {
 	open := NewSignal(true)
 	tab := NewSignal(0)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8), style.Align(style.Start)).Children(func() {
 			Tabs(tab, "General", "Advanced", "About").Label("Settings")
 			m := MenuBase(open)
 			m.Trigger.Label("Actions").Children(func() { Text("⋯") })

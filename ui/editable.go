@@ -46,20 +46,19 @@ func (e *engine) rowEditHostOf(id nodeID) (rowEditHost, nodeID) {
 
 // editableLooks are the looks of an EditableText: its text, and the input
 // in its place while it is edited, of the same size.
-type editableLooks struct{ box, text, input Style }
+type editableLooks struct{ box, text, input cstyle }
 
 var editableLooksMade *editableLooks
 
 func editableLooksOf() *editableLooks {
 	return looks(&editableLooksMade, func() *editableLooks {
-		edge := Style{Padding: style.Pad(2, 4), BorderWidth: 1, Radius: 4, Grow: 1, MinWidth: 0, MinHeight: 22}
+		edge := style.Of(style.Padding(2, 4), style.BorderWidth(1), style.Radius(4), style.Grow(1), style.MinHeight(22))
 		return &editableLooks{
-			box:  Style{Direction: style.Horizontal, Align: style.Center, MinWidth: 0},
-			text: edge.With(Style{BorderColor: style.Transparent}),
-			input: edge.With(Style{
-				MinWidth: 80, Overflow: style.Clip, Cursor: style.CursorText,
-				Background: style.Palette.Background, BorderColor: style.Palette.Accent,
-			}),
+			box:  style.Of(style.Direction(style.Horizontal), style.Align(style.Center)),
+			text: style.Of(edge, style.BorderColor(style.Transparent)),
+			input: style.Of(edge,
+				style.MinWidth(80), style.Overflow(style.Clip), style.Cursor(style.CursorText),
+				style.Background(style.Palette.Background), style.BorderColor(style.Palette.Accent)),
 		}
 	})
 }
@@ -176,7 +175,7 @@ func EditableText(value *Signal[string]) Element {
 			e.setFocus(input.id, true)
 		}, func() {
 			c.add(kindBox).baseStyle(l.text).Children(func() {
-				Text(value).Style(Style{NoWrap: true})
+				Text(value).Style(style.NoWrap(true))
 			})
 		})
 	})

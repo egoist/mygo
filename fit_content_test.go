@@ -222,14 +222,14 @@ func TestFlyoutFitContent(t *testing.T) {
 // size: rows of boxes width wide, built anew as they change.
 func fitView(rows *ui.Signal[int], width *ui.Signal[float32], builds *int) func() {
 	return func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Gap(5)).Children(func() {
 			ui.Dynamic(func() {
 				n, w := rows.Get(), width.Get()
 				if builds != nil {
 					*builds++
 				}
 				for range n {
-					ui.Box().Style(ui.Style{Width: style.Px(w), Height: 20, NoShrink: true})
+					ui.Box().Style(style.Width(w), style.Height(20), style.NoShrink(true))
 				}
 			})
 		})
@@ -329,7 +329,7 @@ func TestFlyoutFitNativeContent(t *testing.T) {
 		Parent:     parent,
 		FitContent: true,
 		Content: ui.View(func() {
-			ui.Box().Style(ui.Style{Width: 2000, Height: 2000, NoShrink: true})
+			ui.Box().Style(style.Width(2000), style.Height(2000), style.NoShrink(true))
 		}),
 	})
 	settleFit(t, free, ffw.FakeSurface())

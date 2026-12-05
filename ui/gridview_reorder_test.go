@@ -116,10 +116,10 @@ func TestGridViewRightToLeft(t *testing.T) {
 // TestGridRightToLeft mirrors a grid's columns right to left.
 func TestGridRightToLeft(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Columns: sty.Repeat(3, sty.Fixed(100)), JustifyItems: sty.Start}).Children(func() {
-			cellBox("one", Style{Width: 20, Height: 10})
-			cellBox("two", Style{Width: 20, Height: 10})
-			cellBox("wide", Style{Width: 20, Height: 10, ColumnSpan: 2, JustifySelf: sty.End})
+		Box().Style(sty.Width(300), sty.Columns(sty.Repeat(3, sty.Fixed(100))), sty.JustifyItems(sty.Start)).Children(func() {
+			cellBox("one", sty.Of(sty.Width(20), sty.Height(10)))
+			cellBox("two", sty.Of(sty.Width(20), sty.Height(10)))
+			cellBox("wide", sty.Of(sty.Width(20), sty.Height(10), sty.ColumnSpan(2), sty.JustifySelf(sty.End)))
 		})
 	}, 300, 200)
 	want := func(m map[string]float32) {

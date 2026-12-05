@@ -104,7 +104,7 @@ diff.RenderAnnotation = func(a editor.DiffAnnotation) {
 or menus:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 	ui.Button("Find").OnClick(func() { diff.Run(editor.Find) })
 	ui.Text(func() string {
 		n := len(diff.Hunks())
@@ -139,9 +139,9 @@ var mini ui.Element
 
 diff.OnView = func() { mini.Repaint() }
 
-ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	editor.DiffView(diff).Style(ui.Style{Grow: 1, Height: s.Fill})
-	mini = ui.Box().Style(ui.Style{Width: 18, Height: s.Fill}).
+ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	editor.DiffView(diff).Style(s.Grow(1), s.Height(s.Fill))
+	mini = ui.Box().Style(s.Width(18), s.Height(s.Fill)).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			scale = float64(r.H) / max(diff.LineTop(editor.DiffNew, diff.New.LineCount()), 1)
 			at := func(y float64) float32 { return r.Y + float32(y*scale) }
@@ -173,9 +173,9 @@ the sides' bars):
 
 ```go
 diff.RenderSeparator = func(sep ui.Element, info *editor.DiffSeparator) {
-	sep.Style(ui.Style{Padding: s.Pad(4)}).Children(func() {
+	sep.Style(s.Padding(4)).Children(func() {
 		if info.Lines == 0 { // a patch hunk header
-			ui.Text(info.Header).Style(ui.Style{Font: "monospace"})
+			ui.Text(info.Header).Style(s.Font("monospace"))
 			return
 		}
 		ui.Button(fmt.Sprintf("Show %d hidden lines", info.Lines)).OnClick(info.ExpandAll)
@@ -183,7 +183,7 @@ diff.RenderSeparator = func(sep ui.Element, info *editor.DiffSeparator) {
 }
 
 diff.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
-	bar.Style(ui.Style{Direction: s.Horizontal, Gap: 4}).Children(func() {
+	bar.Style(s.Direction(s.Horizontal), s.Gap(4)).Children(func() {
 		ui.Button("Reject").OnClick(a.Revert)
 		ui.PrimaryButton("Accept").OnClick(a.Keep)
 	})

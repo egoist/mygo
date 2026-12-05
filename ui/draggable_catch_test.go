@@ -19,8 +19,8 @@ func TestDraggableCaught(t *testing.T) {
 	var seen []bool
 	tt := NewTester(func() {
 		Effect(func() { seen = append(seen, dragging.Get()) })
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Position: style.Absolute, Left: 20, Top: 20, Width: 60, Height: 40}).
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Position(style.Absolute), style.Left(20), style.Top(20), style.Width(60), style.Height(40)).
 				Draggable(off, DraggableOptions{Axis: style.Horizontal, Bounds: &Rect{W: 200},
 					Snap: Nearest(Point{}, Point{X: 200}), Dragging: dragging,
 					OnDragEnd: func(Point) { ends++ }}).

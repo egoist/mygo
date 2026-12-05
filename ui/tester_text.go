@@ -99,7 +99,7 @@ func (t *Tester) Release(p Point) {
 }
 
 // Cursor returns the pointer's shape the window shows.
-func (t *Tester) Cursor() style.Cursor { return t.h.cursor }
+func (t *Tester) Cursor() style.CursorShape { return t.h.cursor }
 
 // Command performs a command of the Edit or Format menu ("copy", "bold"…)
 // as the menu bar does, and reports whether the element with the focus

@@ -78,10 +78,10 @@ func collectionsFileIcon(name string) *ui.SVG {
 }
 
 var (
-	listBoxStyle = framed.With(ui.Style{Height: 196})
-	fileRow      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center, Grow: 1}
-	fileSize     = ui.Style{FontSize: 12, Opacity: s.Frac(0.7)}
-	bar          = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center, AlignSelf: s.Stretch}
+	listBoxStyle = s.Of(framed, s.Height(196))
+	fileRow      = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Grow(1))
+	fileSize     = s.Of(s.FontSize(12), s.Opacity(0.7))
+	bar          = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Center), s.AlignSelf(s.Stretch))
 )
 
 func init() {
@@ -94,10 +94,10 @@ func init() {
 		ui.List(files, func(f *collectionsFile) int { return f.id }, func(f *collectionsFile, r ui.ListRow) {
 			ui.Row().Style(fileRow).Children(func() {
 				ui.Icon(collectionsFileIcon(f.name)).Style(icon16)
-				ui.Text(f.name).Style(noWrap.With(grow))
+				ui.Text(f.name).Style(noWrap, grow)
 				ui.Text(collectionsSize(f.size)).Style(fileSize)
 			})
-		}).RowStyle(ui.Style{Padding: s.Pad(6, 10)}).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return f.name }).
+		}).RowStyle(s.Padding(6, 10)).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return f.name }).
 			OnActivate(func(f *collectionsFile) { opened.Set(f.name) }).Label("Files").Style(listBoxStyle)
 		ui.Row().Style(bar).Children(func() {
 			status(func() string {
@@ -177,7 +177,7 @@ func init() {
 				ui.Text(collectionsSize(f.size))
 			}
 		}).Sort(order).Select(row).SelectMany(chosen).RowLabel(func(f *collectionsFile) string { return names[f.id].Peek() }).
-			OnActivate(func(f *collectionsFile) { opened.Set(names[f.id].Peek()) }).Label("Files").Style(framed.With(ui.Style{Height: 236}))
+			OnActivate(func(f *collectionsFile) { opened.Set(names[f.id].Peek()) }).Label("Files").Style(framed, s.Height(236))
 		status(func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o
@@ -187,7 +187,7 @@ func init() {
 	})
 }
 
-var row8 = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
+var row8 = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
 
 // collectionsNode is a file or a folder of the trees' demos.
 type collectionsNode struct {
@@ -225,7 +225,7 @@ func init() {
 		}), nodeKey, nodeKids, func(n *collectionsNode, r ui.TreeRow) {
 			ui.Text(nodeName(n)).Style(noWrap)
 		}).Select(chosen).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Files").
-			RowStyle(ui.Style{Padding: s.Pad(6, 8)}).Style(framed.With(ui.Style{Height: 206, Padding: s.Pad(6)}))
+			RowStyle(s.Padding(6, 8)).Style(framed, s.Height(206), s.Padding(6))
 		status(func() string { return "Chose " + chosen.Get() })
 	})
 
@@ -275,7 +275,7 @@ func init() {
 		ui.Show(func() bool { return view.Get() == 0 }, func() {
 			ui.Tree(collectionsTree("mygo", children), nodeKey, nodeKids, func(n *collectionsNode, r ui.TreeRow) { name(n) }).
 				Select(plain).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Outline").
-				Style(framed.With(ui.Style{Height: 206}))
+				Style(framed, s.Height(206))
 		}, func() {
 			ui.OutlineTable(collectionsTree("mygo", children), nodeKey, nodeKids, cols, func(n *collectionsNode, col int) {
 				switch col {
@@ -287,7 +287,7 @@ func init() {
 					ui.Text(size(n.path))
 				}
 			}).Select(columns).Expanded(ui.NewSet("mygo", "mygo/ui")).RowLabel(nodeName).Label("Outline").
-				Style(framed.With(ui.Style{Height: 206}))
+				Style(framed, s.Height(206))
 		})
 		status(func() string {
 			chosen := plain.Get()
@@ -339,7 +339,7 @@ func init() {
 		}).CellSize(110, 104).Select(item).SelectMany(chosen).ItemLabel(func(p photo) string { return p.name }).
 			OnActivate(func(p photo) { opened.Set(p.name) }).
 			Reorder(func(items []int, to int) { shown.Set(ui.MoveItems(shown.Peek(), items, to)) }).Label("Photos").
-			Style(framed.With(ui.Style{Height: 236, Padding: s.Pad(4)}))
+			Style(framed, s.Height(236), s.Padding(4))
 		status(func() string {
 			if o := opened.Get(); o != "" {
 				return "Opened " + o
@@ -350,8 +350,8 @@ func init() {
 }
 
 var (
-	photoStyle = ui.Style{Grow: 1, AlignSelf: s.Stretch}
-	photoName  = ui.Style{NoWrap: true, FontSize: 12, AlignSelf: s.Center, Padding: s.Pad(0, 6, 4)}
+	photoStyle = s.Of(s.Grow(1), s.AlignSelf(s.Stretch))
+	photoName  = s.Of(s.NoWrap(true), s.FontSize(12), s.AlignSelf(s.Center), s.Padding(0, 6, 4))
 )
 
 // roundRect adds r with its corners rounded by radius to p.

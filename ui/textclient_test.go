@@ -68,7 +68,7 @@ func (c *primitiveClient) IndexForPoint(p Point) (int, bool) {
 // primitiveTester shows c's element with the focus.
 func primitiveTester(c TextInputClient) *Tester {
 	return NewTester(func() {
-		Box().Style(Style{Width: 250, Height: 80}).Label("client").TextInputClient(c).AutoFocus()
+		Box().Style(style.Width(250), style.Height(80)).Label("client").TextInputClient(c).AutoFocus()
 	}, 300, 100)
 }
 
@@ -125,7 +125,7 @@ func (c *refusingClient) RefusesComposition() bool { return c.refuse }
 func TestCompositionTaken(t *testing.T) {
 	c := &refusingClient{}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 40}).TextClient(c).AutoFocus()
+		Box().Style(style.Width(100), style.Height(40)).TextClient(c).AutoFocus()
 	}, 200, 100)
 	compose := platform.SurfaceEvent{Kind: platform.TextComposition, Text: "´", Caret: 1}
 	if !tt.e.event(compose) {
@@ -215,9 +215,9 @@ func TestTextInputClientQueriesGeometryAndLifetime(t *testing.T) {
 	c := &primitiveClient{text: strings.Repeat("a", 10000), selection: TextInputSelection{Range: TextInputRange{Start: 8000, End: 8000}}}
 	show := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Padding(10)).Children(func() {
 			Show(show, func() {
-				Box().Style(Style{Width: 200, Height: 40, NoShrink: true}).TextInputClient(c).AutoFocus()
+				Box().Style(style.Width(200), style.Height(40), style.NoShrink(true)).TextInputClient(c).AutoFocus()
 			})
 			Button("Other")
 		})
@@ -263,11 +263,11 @@ func TestTextInputClientSwapping(t *testing.T) {
 		DynamicOn(which.Get, func(i int) {
 			switch i {
 			case 0:
-				Box().Style(Style{Width: 200, Height: 50}).TextInputClient(first).AutoFocus()
+				Box().Style(style.Width(200), style.Height(50)).TextInputClient(first).AutoFocus()
 			case 1:
-				Box().Style(Style{Width: 200, Height: 50}).TextInputClient(second).AutoFocus()
+				Box().Style(style.Width(200), style.Height(50)).TextInputClient(second).AutoFocus()
 			default:
-				Box().Style(Style{Width: 200, Height: 50}).Focusable().AutoFocus()
+				Box().Style(style.Width(200), style.Height(50)).Focusable().AutoFocus()
 			}
 		})
 	}, 250, 60)
@@ -328,11 +328,11 @@ func TestFocusRevealsClientCaret(t *testing.T) {
 	c := &tallClient{caretY: 1500}
 	var view Element
 	tt := NewTester(func() {
-		view = ScrollView().Label("view").Style(Style{Width: style.Fill, Height: style.Fill})
+		view = ScrollView().Label("view").Style(style.Width(style.Fill), style.Height(style.Fill))
 		view.Children(func() {
-			Box().Style(Style{Height: 500, NoShrink: true})
-			Box().Style(Style{Width: 250, Height: 2000, NoShrink: true}).TextInputClient(c).Role(RoleTextField).Label("code")
-			Box().Style(Style{Height: 500, NoShrink: true})
+			Box().Style(style.Height(500), style.NoShrink(true))
+			Box().Style(style.Width(250), style.Height(2000), style.NoShrink(true)).TextInputClient(c).Role(RoleTextField).Label("code")
+			Box().Style(style.Height(500), style.NoShrink(true))
 		})
 	}, 300, 200)
 	y := func() float32 { return tt.e.x(view.node()).scrollY }
@@ -372,10 +372,10 @@ func TestSpaceInTextClientDoesNotScroll(t *testing.T) {
 	c := &primitiveClient{}
 	var view Element
 	tt := NewTester(func() {
-		view = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill})
+		view = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill))
 		view.Children(func() {
-			Box().Style(Style{Width: 250, Height: 40, NoShrink: true}).TextInputClient(c).AutoFocus()
-			Box().Style(Style{Height: 2000, NoShrink: true})
+			Box().Style(style.Width(250), style.Height(40), style.NoShrink(true)).TextInputClient(c).AutoFocus()
+			Box().Style(style.Height(2000), style.NoShrink(true))
 		})
 	}, 300, 200)
 	y := func() float32 { return tt.e.x(view.node()).scrollY }
@@ -407,14 +407,14 @@ func TestSpaceScrollsOnlyWithoutTextFocus(t *testing.T) {
 	value := NewSignal("fixed")
 	var view Element
 	tt := NewTester(func() {
-		view = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill})
+		view = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill))
 		view.Children(func() {
 			Show(readOnly, func() {
-				TextInput(value).ReadOnly(true).Style(Style{Width: 250}).AutoFocus()
+				TextInput(value).ReadOnly(true).Style(style.Width(250)).AutoFocus()
 			}, func() {
-				Box().Style(Style{Width: 250, Height: 40, NoShrink: true}).TextClient(typed).AutoFocus()
+				Box().Style(style.Width(250), style.Height(40), style.NoShrink(true)).TextClient(typed).AutoFocus()
 			})
-			Box().Style(Style{Height: 2000, NoShrink: true})
+			Box().Style(style.Height(2000), style.NoShrink(true))
 		})
 	}, 300, 200)
 	y := func() float32 { return tt.e.x(view.node()).scrollY }
@@ -465,7 +465,7 @@ func TestTextInputClientEditMenu(t *testing.T) {
 	c := &commandClient{primitiveClient: primitiveClient{text: "some text", selection: TextInputSelection{Range: TextInputRange{Start: 0, End: 4}}}}
 	view := func(menu func(m *Menu)) func() {
 		return func() {
-			Box().Style(Style{Width: 250, Height: 80}).TextInputClient(c).ContextMenu(menu)
+			Box().Style(style.Width(250), style.Height(80)).TextInputClient(c).ContextMenu(menu)
 		}
 	}
 	tt := NewTester(view(func(m *Menu) { m.EditItems() }), 300, 100)
@@ -503,7 +503,7 @@ func TestTextInputInsertWhileWindowBlurred(t *testing.T) {
 	disabled := NewSignal(false)
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(Style{Width: 200, Height: 40}).TextInputClient(c).Disabled(disabled).AutoFocus()
+			Box().Style(style.Width(200), style.Height(40)).TextInputClient(c).Disabled(disabled).AutoFocus()
 			Button("Other")
 		})
 	}, 250, 100)
@@ -567,7 +567,7 @@ func TestTextInputInsertWhileWindowBlurred(t *testing.T) {
 	// hears text typed while blurred.
 	typed := &typedClient{}
 	term := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 40}).TextClient(typed).AutoFocus()
+		Box().Style(style.Width(200), style.Height(40)).TextClient(typed).AutoFocus()
 	}, 250, 60)
 	blur(term, false)
 	term.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: "🚀"})
@@ -587,11 +587,11 @@ func TestKeyboardMovesShiftSelection(t *testing.T) {
 			if area {
 				in := TextAreaBase(v)
 				sel = in.TextSelection
-				in.Label("field").Style(Style{Width: 250}).AutoFocus()
+				in.Label("field").Style(style.Width(250)).AutoFocus()
 			} else {
 				in := TextInputBase(v)
 				sel = in.TextSelection
-				in.Label("field").Style(Style{Width: 250}).AutoFocus()
+				in.Label("field").Style(style.Width(250)).AutoFocus()
 			}
 		}, 300, 100)
 		tt.Key(0, KeyHome)
@@ -620,7 +620,7 @@ func TestKeyboardMovesShiftSelection(t *testing.T) {
 // a selection across right-to-left text is more than one box.
 func TestTextLayoutGraphemesAndBidiRanges(t *testing.T) {
 	// e, a combining accent and an emoji: three runes, two graphemes.
-	l := ShapeText("e\u0301😀", Style{FontSize: 18}, 0)
+	l := ShapeText("e\u0301😀", style.FontSize(18), 0)
 	if p := l.MoveCaret(TextCaretPosition{}, 1); p.Index != 2 {
 		t.Fatal("the caret moved into a grapheme", p)
 	}
@@ -630,7 +630,7 @@ func TestTextLayoutGraphemesAndBidiRanges(t *testing.T) {
 			t.Fatal("caret hit test", index, got)
 		}
 	}
-	bidi := ShapeText("abc אבג def", Style{FontSize: 18}, 0)
+	bidi := ShapeText("abc אבג def", style.FontSize(18), 0)
 	var rects int
 	for _, r := range []TextRange{{Start: 4, End: 6}, {Start: 7, End: 8}} {
 		for _, b := range bidi.SelectionVisual(r.Start, r.End, false) {
@@ -649,7 +649,7 @@ func TestTextLayoutGraphemesAndBidiRanges(t *testing.T) {
 // direction changes, moving right through it, its ranges, and a hit test
 // keeping the visual edge.
 func TestTextLayoutVisualCaret(t *testing.T) {
-	l := ShapeText("😀 abc אבג def", Style{FontSize: 18}, 0)
+	l := ShapeText("😀 abc אבג def", style.FontSize(18), 0)
 	// Runes: 😀 0, space 1, abc 2–4, space 5, אבג 6–8, space 9, def 10–12.
 	up, _, _ := l.CaretAt(TextCaretPosition{Index: 6, Affinity: TextUpstream})
 	down, _, _ := l.CaretAt(TextCaretPosition{Index: 6, Affinity: TextDownstream})
@@ -679,7 +679,7 @@ func TestDisabledFocusedHandlerDoesNotTakeKeys(t *testing.T) {
 	disabled := NewSignal(false)
 	keys := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).TextClient(keysClient{}).Disabled(disabled).
+		Box().Style(style.Width(200), style.Height(100)).TextClient(keysClient{}).Disabled(disabled).
 			OnKey(func(KeyEvent) bool { keys++; return true }).AutoFocus()
 	}, 300, 100)
 	tt.Key(0, KeyA)

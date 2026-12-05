@@ -12,11 +12,11 @@ import (
 func TestLayoutMargins(t *testing.T) {
 	t.Run("column", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Column().Style(Style{Width: 200, Padding: sty.Pad(5)}).Children(func() {
-				cellBox("a", Style{Height: 10, Margin: sty.Pad(2, 4, 6, 8)})
-				cellBox("b", Style{Height: 10, Margin: sty.Pad(3)})
-				cellBox("c", Style{Width: 50, Height: 10, Margin: sty.Pad(0, sty.AutoMargin)})
-				cellBox("d", Style{Width: 50, Height: 10, Margin: sty.Pad(0, 0, 0, sty.AutoMargin)})
+			Column().Style(sty.Width(200), sty.Padding(5)).Children(func() {
+				cellBox("a", sty.Of(sty.Height(10), sty.Margin(2, 4, 6, 8)))
+				cellBox("b", sty.Of(sty.Height(10), sty.Margin(3)))
+				cellBox("c", sty.Of(sty.Width(50), sty.Height(10), sty.Margin(0, sty.AutoMargin)))
+				cellBox("d", sty.Of(sty.Width(50), sty.Height(10), sty.Margin(0, 0, 0, sty.AutoMargin)))
 			})
 		}, 300, 300, "a", "b", "c", "d")
 		checkBoxes(t, b, map[string]Rect{
@@ -28,10 +28,10 @@ func TestLayoutMargins(t *testing.T) {
 	})
 	t.Run("row", func(t *testing.T) {
 		b, tt := boxesOf(t, func() {
-			Row().Label("row").Style(Style{Width: 300, Align: sty.Start}).Children(func() {
-				cellBox("a", Style{Width: 40, Height: 20, Margin: sty.Pad(5, 10)})
-				cellBox("b", Style{Width: 40, Height: 10, Margin: sty.Pad(0, 0, 0, sty.AutoMargin)})
-				cellBox("c", Style{Width: 40, Height: 10, Margin: sty.Pad(sty.AutoMargin, 0)})
+			Row().Label("row").Style(sty.Width(300), sty.Align(sty.Start)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(40), sty.Height(20), sty.Margin(5, 10)))
+				cellBox("b", sty.Of(sty.Width(40), sty.Height(10), sty.Margin(0, 0, 0, sty.AutoMargin)))
+				cellBox("c", sty.Of(sty.Width(40), sty.Height(10), sty.Margin(sty.AutoMargin, 0)))
 			})
 		}, 400, 300, "a", "b", "c")
 		checkBoxes(t, b, map[string]Rect{
@@ -45,9 +45,9 @@ func TestLayoutMargins(t *testing.T) {
 	})
 	t.Run("right to left", func(t *testing.T) {
 		tt := NewTester(func() {
-			Row().Style(Style{Width: 300}).Children(func() {
-				cellBox("a", Style{Width: 40, Height: 10, Margin: sty.Pad(0, 0, 0, 10)})
-				cellBox("b", Style{Width: 40, Height: 10, Margin: sty.Pad(0, 0, 0, 10).Logical()})
+			Row().Style(sty.Width(300)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(40), sty.Height(10), sty.Margin(0, 0, 0, 10)))
+				cellBox("b", sty.Of(sty.Width(40), sty.Height(10), sty.Margin(sty.Pad(0, 0, 0, 10).Logical())))
 			})
 		}, 400, 100)
 		tt.SetDirection(RightToLeft)
@@ -65,17 +65,17 @@ func TestLayoutMargins(t *testing.T) {
 func TestLayoutReverse(t *testing.T) {
 	b, _ := boxesOf(t, func() {
 		Column().Children(func() {
-			Row().Style(Style{Width: 100, Height: 20, Reverse: true, Align: sty.Start}).Children(func() {
-				cellBox("r1", Style{Width: 20, Height: 10})
-				cellBox("r2", Style{Width: 30, Height: 10, Margin: sty.Pad(0, 0, 0, 5)})
+			Row().Style(sty.Width(100), sty.Height(20), sty.Reverse(true), sty.Align(sty.Start)).Children(func() {
+				cellBox("r1", sty.Of(sty.Width(20), sty.Height(10)))
+				cellBox("r2", sty.Of(sty.Width(30), sty.Height(10), sty.Margin(0, 0, 0, 5)))
 			})
-			Column().Style(Style{Width: 100, Height: 50, Reverse: true}).Children(func() {
-				cellBox("c1", Style{Height: 10})
-				cellBox("c2", Style{Height: 20})
+			Column().Style(sty.Width(100), sty.Height(50), sty.Reverse(true)).Children(func() {
+				cellBox("c1", sty.Height(10))
+				cellBox("c2", sty.Height(20))
 			})
-			Row().Style(Style{Width: 50, Height: 40, WrapReverse: true, Align: sty.Start}).Children(func() {
-				cellBox("w1", Style{Width: 30, Height: 10})
-				cellBox("w2", Style{Width: 30, Height: 10})
+			Row().Style(sty.Width(50), sty.Height(40), sty.WrapReverse(true), sty.Align(sty.Start)).Children(func() {
+				cellBox("w1", sty.Of(sty.Width(30), sty.Height(10)))
+				cellBox("w2", sty.Of(sty.Width(30), sty.Height(10)))
 			})
 		})
 	}, 300, 300, "r1", "r2", "c1", "c2", "w1", "w2")
@@ -94,9 +94,9 @@ func TestLayoutReverse(t *testing.T) {
 func TestLayoutBaselineText(t *testing.T) {
 	var price, unit Element
 	tt := NewTester(func() {
-		Row().Label("row").Style(Style{Align: sty.Baseline, Gap: 4}).Children(func() {
-			price = Text("$42").Style(Style{FontSize: 40})
-			unit = Text("/month").Style(Style{FontSize: 13, Padding: sty.Pad(3, 0, 0, 0)})
+		Row().Label("row").Style(sty.Align(sty.Baseline), sty.Gap(4)).Children(func() {
+			price = Text("$42").Style(sty.FontSize(40))
+			unit = Text("/month").Style(sty.FontSize(13), sty.Padding(3, 0, 0, 0))
 		})
 	}, 400, 300)
 	e := tt.e
@@ -120,11 +120,11 @@ func TestLayoutBaselineText(t *testing.T) {
 func TestLayoutBaselineSelf(t *testing.T) {
 	var big, small, dot, top Element
 	tt := NewTester(func() {
-		Row().Style(Style{Align: sty.Start}).Children(func() {
-			big = Text("Title").Style(Style{FontSize: 28, AlignSelf: sty.Baseline})
-			small = Text("note").Style(Style{FontSize: 11, AlignSelf: sty.Baseline})
-			dot = Box().Style(Style{Width: 6, Height: 6, AlignSelf: sty.Baseline})
-			top = Text("top").Style(Style{FontSize: 11})
+		Row().Style(sty.Align(sty.Start)).Children(func() {
+			big = Text("Title").Style(sty.FontSize(28), sty.AlignSelf(sty.Baseline))
+			small = Text("note").Style(sty.FontSize(11), sty.AlignSelf(sty.Baseline))
+			dot = Box().Style(sty.Width(6), sty.Height(6), sty.AlignSelf(sty.Baseline))
+			top = Text("top").Style(sty.FontSize(11))
 		})
 	}, 400, 300)
 	e := tt.e
@@ -146,15 +146,15 @@ func TestLayoutBaselineSelf(t *testing.T) {
 // and a column's that of its first child (the sizes are Chrome's).
 func TestLayoutBaselineNested(t *testing.T) {
 	b, _ := boxesOf(t, func() {
-		Row().Label("row").Style(Style{Width: 300, Align: sty.Baseline}).Children(func() {
-			cellBox("a", Style{Height: 40})
-			Column().Label("col").Style(Style{Padding: sty.Pad(7, 0, 0, 0)}).Children(func() {
-				Box().Style(Style{Height: 10})
-				Box().Style(Style{Height: 20})
+		Row().Label("row").Style(sty.Width(300), sty.Align(sty.Baseline)).Children(func() {
+			cellBox("a", sty.Height(40))
+			Column().Label("col").Style(sty.Padding(7, 0, 0, 0)).Children(func() {
+				Box().Style(sty.Height(10))
+				Box().Style(sty.Height(20))
 			})
-			Row().Label("inner").Style(Style{Align: sty.Baseline, Margin: sty.Pad(2, 0, 0, 0)}).Children(func() {
-				Box().Style(Style{Height: 5})
-				Box().Style(Style{Height: 15, Margin: sty.Pad(0, 0, 6, 0)})
+			Row().Label("inner").Style(sty.Align(sty.Baseline), sty.Margin(2, 0, 0, 0)).Children(func() {
+				Box().Style(sty.Height(5))
+				Box().Style(sty.Height(15), sty.Margin(0, 0, 6, 0))
 			})
 		})
 	}, 400, 300, "row", "a", "col", "inner")
@@ -170,12 +170,12 @@ func TestLayoutBaselineNested(t *testing.T) {
 // its height.
 func TestLayoutAspectRatio(t *testing.T) {
 	b, _ := boxesOf(t, func() {
-		Column().Style(Style{Width: 320, Align: sty.Start}).Children(func() {
-			cellBox("wide", Style{Width: s160(), AspectRatio: 16.0 / 9})
-			cellBox("fill", Style{Width: sty.Fill, AspectRatio: 2})
-			Row().Style(Style{Width: sty.Fill, Height: 50}).Children(func() {
-				cellBox("tall", Style{Height: 50, AspectRatio: 0.5})
-				cellBox("grown", Style{Grow: 1, AspectRatio: 4})
+		Column().Style(sty.Width(320), sty.Align(sty.Start)).Children(func() {
+			cellBox("wide", sty.Of(sty.Width(s160()), sty.AspectRatio(16.0/9)))
+			cellBox("fill", sty.Of(sty.Width(sty.Fill), sty.AspectRatio(2)))
+			Row().Style(sty.Width(sty.Fill), sty.Height(50)).Children(func() {
+				cellBox("tall", sty.Of(sty.Height(50), sty.AspectRatio(0.5)))
+				cellBox("grown", sty.Of(sty.Grow(1), sty.AspectRatio(4)))
 			})
 		})
 	}, 400, 400, "wide", "fill", "tall", "grown")
@@ -195,15 +195,15 @@ func s160() sty.Length { return 160 }
 // cell. A row doesn't stretch it: its width follows its height.
 func TestLayoutAspectRatioStretched(t *testing.T) {
 	b, _ := boxesOf(t, func() {
-		Column().Style(Style{Width: 200}).Children(func() {
-			cellBox("square", Style{AspectRatio: 1})
-			cellBox("inset", Style{AspectRatio: 2, Margin: sty.Pad(0, 20)})
-			cellBox("start", Style{AspectRatio: 1, AlignSelf: sty.Start})
+		Column().Style(sty.Width(200)).Children(func() {
+			cellBox("square", sty.AspectRatio(1))
+			cellBox("inset", sty.Of(sty.AspectRatio(2), sty.Margin(0, 20)))
+			cellBox("start", sty.Of(sty.AspectRatio(1), sty.AlignSelf(sty.Start)))
 		})
-		Box().Style(Style{Width: 400, GapX: 20, Columns: sty.Repeat(2, sty.Fr(1))}).Children(func() {
+		Box().Style(sty.Width(400), sty.GapX(20), sty.Columns(sty.Repeat(2, sty.Fr(1)))).Children(func() {
 			Column().Children(func() {
-				cellBox("card", Style{AspectRatio: 1})
-				cellBox("name", Style{Height: 10})
+				cellBox("card", sty.AspectRatio(1))
+				cellBox("name", sty.Height(10))
 			})
 		})
 	}, 500, 900, "square", "inset", "start", "card", "name")
@@ -220,12 +220,12 @@ func TestLayoutAspectRatioStretched(t *testing.T) {
 // or the right right to left.
 func TestLayoutLogicalEdges(t *testing.T) {
 	view := func() {
-		Box().Style(Style{Width: 200, Height: 100}).Children(func() {
-			Column().Style(Style{Width: sty.Fill, Padding: sty.Pad(0, 0, 0, 30).Logical()}).Children(func() {
-				cellBox("padded", Style{Height: 10})
+		Box().Style(sty.Width(200), sty.Height(100)).Children(func() {
+			Column().Style(sty.Width(sty.Fill), sty.Padding(sty.Pad(0, 0, 0, 30).Logical())).Children(func() {
+				cellBox("padded", sty.Height(10))
 			})
-			cellBox("start", Style{Position: sty.Absolute, Start: 10, Top: 50, Width: 20, Height: 10})
-			cellBox("end", Style{Position: sty.Absolute, End: sty.Px(0), Top: 70, Width: 20, Height: 10})
+			cellBox("start", sty.Of(sty.Position(sty.Absolute), sty.InsetStart(10), sty.Top(50), sty.Width(20), sty.Height(10)))
+			cellBox("end", sty.Of(sty.Position(sty.Absolute), sty.InsetEnd(0), sty.Top(70), sty.Width(20), sty.Height(10)))
 		})
 	}
 	tt := NewTester(view, 300, 200)
@@ -240,11 +240,11 @@ func TestLayoutLogicalEdges(t *testing.T) {
 // box: a button in the corner, a badge centered on a corner.
 func TestLayoutAttach(t *testing.T) {
 	view := func() {
-		Box().Style(Style{Width: 200, Height: 200, BorderWidth: 2}).Children(func() {
-			Box().Style(Style{Height: 10})
-			cellBox("corner", Style{Width: 30, Height: 10, Attach: sty.Attach(sty.AnchorBottomRight, sty.AnchorBottomRight)})
-			cellBox("badge", Style{Width: 10, Height: 10, Attach: sty.Attach(sty.AnchorTopRight, sty.AnchorCenter), Top: 4})
-			cellBox("end", Style{Width: 10, Height: 10, Attach: sty.Attach(sty.AnchorEnd, sty.AnchorEnd)})
+		Box().Style(sty.Width(200), sty.Height(200), sty.BorderWidth(2)).Children(func() {
+			Box().Style(sty.Height(10))
+			cellBox("corner", sty.Of(sty.Width(30), sty.Height(10), sty.Attach(sty.AnchorBottomRight, sty.AnchorBottomRight)))
+			cellBox("badge", sty.Of(sty.Width(10), sty.Height(10), sty.Attach(sty.AnchorTopRight, sty.AnchorCenter), sty.Top(4)))
+			cellBox("end", sty.Of(sty.Width(10), sty.Height(10), sty.Attach(sty.AnchorEnd, sty.AnchorEnd)))
 		})
 	}
 	tt := NewTester(view, 300, 300)

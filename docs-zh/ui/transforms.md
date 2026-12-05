@@ -5,13 +5,13 @@
 `Style.Pose`（`s.Pose`）在布局之后，于元素绘制的位置平移、缩放和旋转元素及其内部的一切：周围的元素留在布局放置的位置，指针输入跟随元素显示的位置，嵌套的姿态也一样。
 
 ```go
-var card = ui.Style{
-	Width:   s.Px(180),
-	Height:  s.Px(110),
-	Padding: s.Pad(12),
-	Gap:     8,
-	Pose:    s.Pose{X: 40, Scale: 1.05, Rotate: 8},
-}
+var card = s.Of(
+	s.Width(180),
+	s.Height(110),
+	s.Padding(12),
+	s.Gap(8),
+	s.X(40), s.Scale(1.05), s.Rotate(8),
+)
 
 ui.Column().Style(card).Children(func() {
 	ui.Text("Transformed controls")
@@ -41,12 +41,12 @@ type Pose struct {
 - `X` 和 `Y` 以 DIP 为单位平移元素。
 - `XPercent` 和 `YPercent` 按元素自身布局后宽度和高度的百分比平移，如 CSS 的 `translate(-50%, -100%)`：
   ```go
-  ui.Box().Style(ui.Style{
-  	Position: s.Absolute,
-  	Left:     s.Px(at.X),
-  	Top:      s.Px(at.Y - 8),
-  	Pose:     s.Pose{XPercent: -50, YPercent: -100},
-  }).Children(callout)
+  ui.Box().Style(
+  	s.Position(s.Absolute),
+  	s.Left(at.X),
+  	s.Top(at.Y-8),
+  	s.TranslatePercent(-50, -100),
+  ).Children(callout)
   ```
 - `Scale` 围绕原点等比缩放（`0` 保持尺寸为 `1`）。
 - `Rotate` 围绕原点按度数顺时针旋转。
@@ -57,10 +57,10 @@ type Pose struct {
 - `Perspective` 是观看者与元素之间的距离，以 DIP 为单位，如 CSS 的 `perspective()`（翻转卡片时 800 看起来比较自然）；没有它时，转动看起来只是变窄。每个元素把自己的 3D 姿态压平到父元素的平面中，如 CSS 扁平的 `transform-style`。
 
 ```go
-var front = ui.Style{Pose: s.Pose{Scale: 1, Perspective: 800}, BackfaceHidden: true,
-	Transition: &ui.Transition{Animation: ui.Smooth}}
-var back = ui.Style{Pose: s.Pose{RotateY: 180, Perspective: 800}, BackfaceHidden: true,
-	Transition: &ui.Transition{Animation: ui.Smooth}}
+var front = s.Of(s.Pose(s.Transform{Scale: 1, Perspective: 800}), s.BackfaceHidden(true),
+	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
+var back = s.Of(s.Pose(s.Transform{RotateY: 180, Perspective: 800}), s.BackfaceHidden(true),
+	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
 ```
 
 元素的姿态让背面朝向观看者时，`Style.BackfaceHidden` 会隐藏它，并让它不接收指针：翻转卡片的两个面，背面比正面多转 180 度，每次只显示一面。
@@ -72,15 +72,15 @@ var back = ui.Style{Pose: s.Pose{RotateY: 180, Perspective: 800}, BackfaceHidden
 由于 `Pose` 是 `ui.Style` 的字段，状态样式（`Hover`、`Pressed`、`Focused`）、响应式的 `Style(func() ui.Style { ... })` 绑定以及 `Enter`/`Exit` 样式，都能借助 `ui.Transition` 平滑地播放动画（见[过渡](transitions.md)）：
 
 ```go
-var tile = ui.Style{
-	Width:      s.Px(80),
-	Height:     s.Px(50),
-	Radius:     8,
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Pose: s.Pose{Y: -2, Scale: 1.04}},
-	Pressed:    &ui.Style{Pose: s.Pose{Scale: 0.97}},
-	Transition: &ui.Transition{Animation: ui.Snappy, Pose: true},
-}
+var tile = s.Of(
+	s.Width(80),
+	s.Height(50),
+	s.Radius(8),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Y(-2), s.Scale(1.04)),
+	s.Pressed(s.Scale(0.97)),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+)
 
 ui.Box().Style(tile).OnClick(open)
 ```
@@ -90,18 +90,18 @@ ui.Box().Style(tile).OnClick(open)
 ```go
 expanded := ui.NewSignal(false)
 
-ui.Box().Style(func() ui.Style {
-	st := ui.Style{
-		Width:      s.Px(80),
-		Height:     s.Px(50),
-		Background: s.Palette.Accent,
-		Transition: &ui.Transition{Animation: ui.Snappy, Pose: true},
-	}
+ui.Box().Style(s.Dynamic(func() s.Attr {
+	st := s.Of(
+		s.Width(80),
+		s.Height(50),
+		s.Background(s.Palette.Accent),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+	)
 	if expanded.Get() {
-		st.Pose = s.Pose{X: 120, Rotate: 15}
+		st = s.Of(st, s.X(120), s.Rotate(15))
 	}
 	return st
-})
+}))
 ```
 
 ## 自定义绘制中的变换

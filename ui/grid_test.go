@@ -34,17 +34,17 @@ func checkBoxes(t *testing.T, b, want map[string]Rect) {
 	}
 }
 
-func cellBox(name string, st Style) { Box().Label(name).Style(st) }
+func cellBox(name string, st cstyle) { Box().Label(name).Style(st) }
 
 func TestGrid(t *testing.T) {
 	t.Run("equal columns and spans", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(3, sty.Fr(1)), Gap: 10, Padding: sty.Pad(5), Width: 320}).Children(func() {
-				cellBox("a", Style{Height: 20})
-				cellBox("b", Style{Height: 40, ColumnSpan: 2})
-				cellBox("c", Style{Height: 10, ColumnSpan: -1})
-				cellBox("d", Style{Height: 10, ColumnStart: 3, RowStart: 3})
-				cellBox("e", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Repeat(3, sty.Fr(1))), sty.Gap(10), sty.Padding(5), sty.Width(320)).Children(func() {
+				cellBox("a", sty.Height(20))
+				cellBox("b", sty.Of(sty.Height(40), sty.ColumnSpan(2)))
+				cellBox("c", sty.Of(sty.Height(10), sty.ColumnSpan(-1)))
+				cellBox("d", sty.Of(sty.Height(10), sty.ColumnStart(3), sty.RowStart(3)))
+				cellBox("e", sty.Height(10))
 			})
 		}, 400, 300, "a", "b", "c", "d", "e")
 		// 310 DIPs of content and two gaps: columns of 96.67.
@@ -59,11 +59,11 @@ func TestGrid(t *testing.T) {
 	})
 	t.Run("tracks", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.FitContent(), sty.Fr(1), sty.Fr(2)), GapX: 10, Width: 500}).Children(func() {
-				cellBox("a", Style{Height: 10})
-				cellBox("b", Style{Width: 60, Height: 10})
-				cellBox("c", Style{Height: 10})
-				cellBox("d", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fixed(100), sty.FitContent(), sty.Fr(1), sty.Fr(2))), sty.GapX(10), sty.Width(500)).Children(func() {
+				cellBox("a", sty.Height(10))
+				cellBox("b", sty.Of(sty.Width(60), sty.Height(10)))
+				cellBox("c", sty.Height(10))
+				cellBox("d", sty.Height(10))
 			})
 		}, 600, 100, "a", "b", "c", "d")
 		// 500 - 100 - 60 - 30 of gaps leaves 310 for 3fr.
@@ -71,24 +71,24 @@ func TestGrid(t *testing.T) {
 	})
 	t.Run("alignment in cells", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Rows: sty.Tracks(sty.Fixed(50)), Width: 200, JustifyItems: sty.Center, Align: sty.End}).Children(func() {
-				cellBox("a", Style{Width: 20, Height: 10})
-				cellBox("b", Style{Width: 20, Height: 10, JustifySelf: sty.Start, AlignSelf: sty.Start})
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Rows(sty.Tracks(sty.Fixed(50))), sty.Width(200), sty.JustifyItems(sty.Center), sty.Align(sty.End)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(20), sty.Height(10)))
+				cellBox("b", sty.Of(sty.Width(20), sty.Height(10), sty.JustifySelf(sty.Start), sty.AlignSelf(sty.Start)))
 			})
 		}, 300, 200, "a", "b")
 		checkBoxes(t, b, map[string]Rect{"a": {40, 40, 20, 10}, "b": {100, 0, 20, 10}})
 	})
 	t.Run("fit content and stretch", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Row().Style(Style{Align: sty.Start}).Children(func() {
-				Box().Label("grid").Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.FitContent())}).Children(func() {
-					cellBox("a", Style{Width: 30, Height: 10})
-					cellBox("b", Style{Width: 50, Height: 10})
+			Row().Style(sty.Align(sty.Start)).Children(func() {
+				Box().Label("grid").Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.FitContent()))).Children(func() {
+					cellBox("a", sty.Of(sty.Width(30), sty.Height(10)))
+					cellBox("b", sty.Of(sty.Width(50), sty.Height(10)))
 				})
 			})
-			Box().Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.FitContent()), Width: 200}).Children(func() {
-				cellBox("c", Style{Height: 10, MinWidth: 30})
-				cellBox("d", Style{Height: 10, MinWidth: 50})
+			Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.FitContent())), sty.Width(200)).Children(func() {
+				cellBox("c", sty.Of(sty.Height(10), sty.MinWidth(30)))
+				cellBox("d", sty.Of(sty.Height(10), sty.MinWidth(50)))
 			})
 		}, 300, 200, "grid", "a", "b", "c", "d")
 		if b["grid"].W != 80 || b["b"].X != 30 {
@@ -102,10 +102,10 @@ func TestGrid(t *testing.T) {
 	t.Run("rows grow with content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
 			Column().Children(func() {
-				Box().Label("grid").Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), GapY: 4}).Children(func() {
+				Box().Label("grid").Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.GapY(4)).Children(func() {
 					Text("one").Label("one")
 					Text(strings.Repeat("word ", 30))
-					cellBox("x", Style{Height: 25})
+					cellBox("x", sty.Height(25))
 				})
 			})
 		}, 200, 400, "grid", "x", "one")
@@ -115,22 +115,22 @@ func TestGrid(t *testing.T) {
 	})
 	t.Run("justify and align content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(2, sty.Fixed(40)), Rows: sty.Repeat(2, sty.Fixed(20)), Width: 200, Height: 100,
-				Justify: sty.SpaceBetween, AlignContent: sty.Center}).Children(func() {
-				cellBox("a", Style{})
-				cellBox("b", Style{})
-				cellBox("c", Style{})
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fixed(40))), sty.Rows(sty.Repeat(2, sty.Fixed(20))), sty.Width(200), sty.Height(100),
+				sty.Justify(sty.SpaceBetween), sty.AlignContent(sty.Center)).Children(func() {
+				cellBox("a", cstyle{})
+				cellBox("b", cstyle{})
+				cellBox("c", cstyle{})
 			})
 		}, 300, 200, "a", "b", "c")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 30, 40, 20}, "b": {160, 30, 40, 20}, "c": {0, 50, 40, 20}})
 	})
 	t.Run("absolute children and scrolling", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Label("g").Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Width: 100, Height: 50, Overflow: sty.Scroll}).Children(func() {
-				cellBox("a", Style{Height: 40})
-				cellBox("b", Style{Height: 40})
-				cellBox("c", Style{Height: 40})
-				cellBox("abs", Style{Position: sty.Absolute, Right: sty.Px(0), Top: sty.Px(0), Width: 10, Height: 10})
+			Box().Label("g").Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Width(100), sty.Height(50), sty.Overflow(sty.Scroll)).Children(func() {
+				cellBox("a", sty.Height(40))
+				cellBox("b", sty.Height(40))
+				cellBox("c", sty.Height(40))
+				cellBox("abs", sty.Of(sty.Position(sty.Absolute), sty.Right(0), sty.Top(0), sty.Width(10), sty.Height(10)))
 			})
 		}, 300, 200, "a", "c", "abs")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 0, 50, 40}, "c": {0, 40, 50, 40}, "abs": {90, 0, 10, 10}})
@@ -143,13 +143,13 @@ func TestGrid(t *testing.T) {
 func TestGridTrackMinimums(t *testing.T) {
 	t.Run("a floor on an fr", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Label("g").Style(Style{Columns: sty.Tracks(sty.Fr(1).Min(120), sty.Fixed(150)), Width: 200}).Children(func() {
-				cellBox("a", Style{Height: 10})
-				cellBox("b", Style{Height: 10})
+			Box().Label("g").Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(120), sty.Fixed(150))), sty.Width(200)).Children(func() {
+				cellBox("a", sty.Height(10))
+				cellBox("b", sty.Height(10))
 			})
-			Box().Style(Style{Columns: sty.Tracks(sty.Fr(1).Min(120), sty.Fixed(150)), Width: 400}).Children(func() {
-				cellBox("c", Style{Height: 10})
-				cellBox("d", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(120), sty.Fixed(150))), sty.Width(400)).Children(func() {
+				cellBox("c", sty.Height(10))
+				cellBox("d", sty.Height(10))
 			})
 		}, 500, 100, "g", "a", "b", "c", "d")
 		// The grid keeps its width, and its tracks overflow it.
@@ -157,17 +157,17 @@ func TestGridTrackMinimums(t *testing.T) {
 	})
 	t.Run("the rest redistributed", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Tracks(sty.Fr(1).Min(150), sty.Fr(1), sty.Fr(2)), Width: 300}).Children(func() {
-				cellBox("a", Style{Height: 10})
-				cellBox("b", Style{Height: 10})
-				cellBox("c", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(150), sty.Fr(1), sty.Fr(2))), sty.Width(300)).Children(func() {
+				cellBox("a", sty.Height(10))
+				cellBox("b", sty.Height(10))
+				cellBox("c", sty.Height(10))
 			})
 			// 80 each, then 70 once the first is set aside, which sets
 			// the second aside too: 60 for the last.
-			Box().Style(Style{Columns: sty.Tracks(sty.Fr(1).Min(100), sty.Fr(1).Min(80), sty.Fr(1)), Width: 240}).Children(func() {
-				cellBox("d", Style{Height: 10})
-				cellBox("e", Style{Height: 10})
-				cellBox("f", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(100), sty.Fr(1).Min(80), sty.Fr(1))), sty.Width(240)).Children(func() {
+				cellBox("d", sty.Height(10))
+				cellBox("e", sty.Height(10))
+				cellBox("f", sty.Height(10))
 			})
 		}, 500, 100, "a", "b", "c", "d", "e", "f")
 		checkBoxes(t, b, map[string]Rect{
@@ -177,24 +177,24 @@ func TestGridTrackMinimums(t *testing.T) {
 	})
 	t.Run("the automatic minimum", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(1).MinContent()), Width: 200}).Children(func() {
-				cellBox("a", Style{MinWidth: 160, Height: 10})
-				cellBox("b", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(1).MinContent())), sty.Width(200)).Children(func() {
+				cellBox("a", sty.Of(sty.MinWidth(160), sty.Height(10)))
+				cellBox("b", sty.Height(10))
 			})
 			// Fr keeps its minimum of 0.
-			Box().Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Width: 200}).Children(func() {
-				cellBox("c", Style{MinWidth: 160, Height: 10})
-				cellBox("d", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Width(200)).Children(func() {
+				cellBox("c", sty.Of(sty.MinWidth(160), sty.Height(10)))
+				cellBox("d", sty.Height(10))
 			})
 		}, 500, 100, "a", "b", "c", "d")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 0, 160, 10}, "b": {160, 0, 40, 10}, "c": {0, 10, 160, 10}, "d": {100, 10, 100, 10}})
 	})
 	t.Run("items spanning tracks", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(3).MinContent()), GapX: 20, Width: 100}).Children(func() {
-				cellBox("wide", Style{MinWidth: 220, Height: 10, ColumnSpan: 2})
-				cellBox("a", Style{Height: 10})
-				cellBox("b", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(3).MinContent())), sty.GapX(20), sty.Width(100)).Children(func() {
+				cellBox("wide", sty.Of(sty.MinWidth(220), sty.Height(10), sty.ColumnSpan(2)))
+				cellBox("a", sty.Height(10))
+				cellBox("b", sty.Height(10))
 			})
 		}, 500, 100, "a", "b")
 		// 200 beside the gap, shared 1 to 3.
@@ -202,14 +202,14 @@ func TestGridTrackMinimums(t *testing.T) {
 	})
 	t.Run("rows", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Row().Style(Style{Align: sty.Start}).Children(func() {
-				Box().Style(Style{Columns: sty.Repeat(1, sty.Fr(1)), Rows: sty.Tracks(sty.Fr(1).Min(70), sty.Fr(1)), Height: 100, Width: 50}).Children(func() {
-					cellBox("a", Style{})
-					cellBox("b", Style{})
+			Row().Style(sty.Align(sty.Start)).Children(func() {
+				Box().Style(sty.Columns(sty.Repeat(1, sty.Fr(1))), sty.Rows(sty.Tracks(sty.Fr(1).Min(70), sty.Fr(1))), sty.Height(100), sty.Width(50)).Children(func() {
+					cellBox("a", cstyle{})
+					cellBox("b", cstyle{})
 				})
-				Box().Style(Style{Columns: sty.Repeat(1, sty.Fr(1)), Rows: sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(1).MinContent()), Height: 100, Width: 50, Align: sty.Start}).Children(func() {
-					cellBox("c", Style{Height: 80})
-					cellBox("d", Style{Height: 10})
+				Box().Style(sty.Columns(sty.Repeat(1, sty.Fr(1))), sty.Rows(sty.Tracks(sty.Fr(1).MinContent(), sty.Fr(1).MinContent())), sty.Height(100), sty.Width(50), sty.Align(sty.Start)).Children(func() {
+					cellBox("c", sty.Height(80))
+					cellBox("d", sty.Height(10))
 				})
 			})
 		}, 500, 200, "a", "b", "c", "d")
@@ -217,12 +217,12 @@ func TestGridTrackMinimums(t *testing.T) {
 	})
 	t.Run("the room a row gives", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Row().Style(Style{Align: sty.Start, Width: 300}).Children(func() {
+			Row().Style(sty.Align(sty.Start), sty.Width(300)).Children(func() {
 				// Fr tracks share the room the row gives the grid, as a
 				// child of Width Fill takes it.
-				Box().Label("g").Style(Style{Columns: sty.Tracks(sty.Fr(1).Min(100), sty.Fr(1))}).Children(func() {
-					cellBox("a", Style{Height: 10})
-					cellBox("b", Style{Height: 10})
+				Box().Label("g").Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(100), sty.Fr(1)))).Children(func() {
+					cellBox("a", sty.Height(10))
+					cellBox("b", sty.Height(10))
 				})
 			})
 		}, 500, 100, "g", "a", "b")
@@ -235,9 +235,9 @@ func TestGridTrackMinimums(t *testing.T) {
 func TestGridPercentages(t *testing.T) {
 	t.Run("fill width", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Gap: 12}).Children(func() {
-				Box().Label("a").Style(Style{Width: sty.Fill, Padding: sty.Pad(12)}).Children(func() { Text("card-a") })
-				Box().Label("b").Style(Style{Padding: sty.Pad(12)}).Children(func() { Text("card-b") })
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Gap(12)).Children(func() {
+				Box().Label("a").Style(sty.Width(sty.Fill), sty.Padding(12)).Children(func() { Text("card-a") })
+				Box().Label("b").Style(sty.Padding(12)).Children(func() { Text("card-b") })
 			})
 		}, 600, 400, "a", "b")
 		// Two columns of 294 and a gap of 12.
@@ -247,19 +247,19 @@ func TestGridPercentages(t *testing.T) {
 	})
 	t.Run("fill height in definite rows", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Rows: sty.Repeat(2, sty.Fixed(100)), GapY: 10, Height: 300, Align: sty.Start}).Children(func() {
-				cellBox("a", Style{Height: sty.Fill})
-				cellBox("b", Style{Height: sty.Percent(50)})
-				cellBox("c", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Rows(sty.Repeat(2, sty.Fixed(100))), sty.GapY(10), sty.Height(300), sty.Align(sty.Start)).Children(func() {
+				cellBox("a", sty.Height(sty.Fill))
+				cellBox("b", sty.Height(sty.Percent(50)))
+				cellBox("c", sty.Height(10))
 			})
 		}, 400, 400, "a", "b", "c")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 0, 200, 100}, "b": {200, 0, 200, 50}, "c": {0, 110, 200, 10}})
 	})
 	t.Run("fill height in rows fitting their content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Repeat(1, sty.Fr(1)), Height: 300}).Children(func() {
-				Box().Label("a").Style(Style{Height: sty.Fill}).Children(func() { Box().Style(Style{Height: 40}) })
-				cellBox("b", Style{Height: 20})
+			Box().Style(sty.Columns(sty.Repeat(1, sty.Fr(1))), sty.Height(300)).Children(func() {
+				Box().Label("a").Style(sty.Height(sty.Fill)).Children(func() { Box().Style(sty.Height(40)) })
+				cellBox("b", sty.Height(20))
 			})
 		}, 400, 400, "a", "b")
 		// Rows of 40 and 20 share the 240 DIPs left: a fills its row, not
@@ -268,10 +268,10 @@ func TestGridPercentages(t *testing.T) {
 	})
 	t.Run("in columns fitting their content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Box().Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.FitContent(), sty.Fr(1)), Width: 400}).Children(func() {
-				Box().Label("a").Style(Style{Width: sty.Fill, Height: 10}).Children(func() { Box().Style(Style{Width: 80}) })
-				Box().Label("b").Style(Style{Width: sty.Percent(50), Height: 10}).Children(func() { Box().Style(Style{Width: 60}) })
-				cellBox("c", Style{Height: 10})
+			Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.FitContent(), sty.Fr(1))), sty.Width(400)).Children(func() {
+				Box().Label("a").Style(sty.Width(sty.Fill), sty.Height(10)).Children(func() { Box().Style(sty.Width(80)) })
+				Box().Label("b").Style(sty.Width(sty.Percent(50)), sty.Height(10)).Children(func() { Box().Style(sty.Width(60)) })
+				cellBox("c", sty.Height(10))
 			})
 		}, 500, 100, "a", "b", "c")
 		// The columns fit the content, 80 and 60; the percentages are of
@@ -283,10 +283,10 @@ func TestGridPercentages(t *testing.T) {
 func TestFlexWrap(t *testing.T) {
 	t.Run("gaps and align content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Row().Style(Style{Wrap: true, Width: 100, Height: 100, GapX: 10, GapY: 6, AlignContent: sty.Center, Align: sty.Start}).Children(func() {
-				cellBox("a", Style{Width: 40, Height: 10})
-				cellBox("b", Style{Width: 40, Height: 10})
-				cellBox("c", Style{Width: 40, Height: 10})
+			Row().Style(sty.Wrap(true), sty.Width(100), sty.Height(100), sty.GapX(10), sty.GapY(6), sty.AlignContent(sty.Center), sty.Align(sty.Start)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(40), sty.Height(10)))
+				cellBox("b", sty.Of(sty.Width(40), sty.Height(10)))
+				cellBox("c", sty.Of(sty.Width(40), sty.Height(10)))
 			})
 		}, 200, 200, "a", "b", "c")
 		// Two lines of 10 and a gap of 6: 74 left, 37 above.
@@ -294,9 +294,9 @@ func TestFlexWrap(t *testing.T) {
 	})
 	t.Run("stretched lines", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Row().Style(Style{Wrap: true, Width: 100, Height: 100, AlignContent: sty.Stretch, Align: sty.Stretch}).Children(func() {
-				cellBox("a", Style{Width: 60})
-				cellBox("b", Style{Width: 60})
+			Row().Style(sty.Wrap(true), sty.Width(100), sty.Height(100), sty.AlignContent(sty.Stretch), sty.Align(sty.Stretch)).Children(func() {
+				cellBox("a", sty.Width(60))
+				cellBox("b", sty.Width(60))
 			})
 		}, 200, 200, "a", "b")
 		if b["a"].H != 50 || b["b"].Y != 50 {
@@ -305,12 +305,12 @@ func TestFlexWrap(t *testing.T) {
 	})
 	t.Run("lines as high as their highest, the container as its lines", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Column().Style(Style{Align: sty.Start}).Children(func() {
-				Row().Label("r").Style(Style{Wrap: true, Width: 100, Gap: 4, Align: sty.Center}).Children(func() {
-					cellBox("a", Style{Width: 40, Height: 10})
-					cellBox("b", Style{Width: 40, Height: 20})
-					cellBox("c", Style{Width: 70, Height: 10})
-					cellBox("d", Style{Grow: 1, Height: 10})
+			Column().Style(sty.Align(sty.Start)).Children(func() {
+				Row().Label("r").Style(sty.Wrap(true), sty.Width(100), sty.Gap(4), sty.Align(sty.Center)).Children(func() {
+					cellBox("a", sty.Of(sty.Width(40), sty.Height(10)))
+					cellBox("b", sty.Of(sty.Width(40), sty.Height(20)))
+					cellBox("c", sty.Of(sty.Width(70), sty.Height(10)))
+					cellBox("d", sty.Of(sty.Grow(1), sty.Height(10)))
 				})
 			})
 		}, 200, 200, "r", "a", "b", "c", "d")
@@ -319,9 +319,9 @@ func TestFlexWrap(t *testing.T) {
 	})
 	t.Run("a wrapping column", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
-			Column().Style(Style{Wrap: true, Height: 50, Width: 200, GapX: 8, Align: sty.Start}).Children(func() {
-				cellBox("a", Style{Width: 30, Height: 30})
-				cellBox("b", Style{Width: 40, Height: 30})
+			Column().Style(sty.Wrap(true), sty.Height(50), sty.Width(200), sty.GapX(8), sty.Align(sty.Start)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(30), sty.Height(30)))
+				cellBox("b", sty.Of(sty.Width(40), sty.Height(30)))
 			})
 		}, 300, 200, "a", "b")
 		checkBoxes(t, b, map[string]Rect{"a": {0, 0, 30, 30}, "b": {38, 0, 40, 30}})
@@ -334,7 +334,7 @@ func TestFlexWrap(t *testing.T) {
 func TestGridRelaysOutOnlyWhatChanged(t *testing.T) {
 	label, fit := NewSignal("one"), NewSignal("one")
 	tt := NewTester(func() {
-		Box().Style(Style{Columns: sty.Repeat(2, sty.Fr(1)), Gap: 8, Width: 300}).Children(func() {
+		Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Gap(8), sty.Width(300)).Children(func() {
 			for i := range 20 {
 				if i == 4 {
 					Text(label)
@@ -343,7 +343,7 @@ func TestGridRelaysOutOnlyWhatChanged(t *testing.T) {
 				}
 			}
 		})
-		Box().Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.Fr(1)), Gap: 8, Width: 300}).Children(func() {
+		Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.Fr(1))), sty.Gap(8), sty.Width(300)).Children(func() {
 			for i := range 20 {
 				if i == 4 {
 					Text(fit)
@@ -384,7 +384,7 @@ func TestGridRelaysOutOnlyWhatChanged(t *testing.T) {
 func TestWrapAddsALine(t *testing.T) {
 	n := NewSignal(3)
 	tt := NewTester(func() {
-		Row().Label("chips").Style(Style{Wrap: true, Width: 100, Gap: 4}).Children(func() {
+		Row().Label("chips").Style(sty.Wrap(true), sty.Width(100), sty.Gap(4)).Children(func() {
 			For(func() []int {
 				out := make([]int, n.Get())
 				for i := range out {
@@ -392,7 +392,7 @@ func TestWrapAddsALine(t *testing.T) {
 				}
 				return out
 			}, func(i int) int { return i }, func(i int) {
-				Box().Style(Style{Width: 30, Height: 20})
+				Box().Style(sty.Width(30), sty.Height(20))
 			})
 		})
 	}, 300, 300)
@@ -412,7 +412,7 @@ func TestTrackListsCompare(t *testing.T) {
 	if sty.Tracks(sty.Fr(1), sty.Fr(1)) != sty.Repeat(2, sty.Fr(1)) || sty.Tracks(sty.Fixed(10)) == sty.Tracks(sty.Fixed(11)) {
 		t.Error("track lists do not compare by their tracks")
 	}
-	if (Style{Columns: sty.Repeat(3, sty.Fr(1).Min(20))}) != (Style{Columns: sty.Repeat(3, sty.Fr(1).Min(20))}) {
+	if (sty.Columns(sty.Repeat(3, sty.Fr(1).Min(20)))) != (sty.Columns(sty.Repeat(3, sty.Fr(1).Min(20)))) {
 		t.Error("styles with the same tracks differ")
 	}
 }
@@ -422,16 +422,16 @@ func TestTrackListsCompare(t *testing.T) {
 // their bottoms, below their top margins.
 func TestGridBaseline(t *testing.T) {
 	b, _ := boxesOf(t, func() {
-		Column().Style(Style{Align: sty.Start}).Children(func() {
-			Box().Label("grid").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.Fixed(100)), Align: sty.Baseline}).Children(func() {
-				cellBox("a", Style{Height: 20, Margin: sty.Pad(5, 0, 0, 0)})
-				cellBox("b", Style{Height: 50})
-				cellBox("c", Style{Height: 10})
-				cellBox("d", Style{Height: 30, Margin: sty.Pad(0, 0, 4, 0), AlignSelf: sty.Start})
+		Column().Style(sty.Align(sty.Start)).Children(func() {
+			Box().Label("grid").Style(sty.Columns(sty.Tracks(sty.Fixed(100), sty.Fixed(100))), sty.Align(sty.Baseline)).Children(func() {
+				cellBox("a", sty.Of(sty.Height(20), sty.Margin(5, 0, 0, 0)))
+				cellBox("b", sty.Height(50))
+				cellBox("c", sty.Height(10))
+				cellBox("d", sty.Of(sty.Height(30), sty.Margin(0, 0, 4, 0), sty.AlignSelf(sty.Start)))
 			})
-			Box().Label("fixed").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.Fixed(100)), Rows: sty.Tracks(sty.Fixed(200)), Align: sty.Baseline}).Children(func() {
-				cellBox("e", Style{Height: 20})
-				cellBox("f", Style{Height: 50, Margin: sty.Pad(3, 0, 0, 0)})
+			Box().Label("fixed").Style(sty.Columns(sty.Tracks(sty.Fixed(100), sty.Fixed(100))), sty.Rows(sty.Tracks(sty.Fixed(200))), sty.Align(sty.Baseline)).Children(func() {
+				cellBox("e", sty.Height(20))
+				cellBox("f", sty.Of(sty.Height(50), sty.Margin(3, 0, 0, 0)))
 			})
 		})
 	}, 400, 600, "grid", "a", "b", "c", "d", "fixed", "e", "f")
@@ -450,9 +450,9 @@ func TestGridBaseline(t *testing.T) {
 // Texts of different sizes in a grid's row line up their first lines.
 func TestGridBaselineText(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Columns: sty.Tracks(sty.FitContent(), sty.FitContent()), Align: sty.Baseline}).Children(func() {
-			Text("Big").Style(Style{FontSize: 40})
-			Text("small").Style(Style{FontSize: 12, Margin: sty.Pad(2, 0, 0, 0)})
+		Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.FitContent())), sty.Align(sty.Baseline)).Children(func() {
+			Text("Big").Style(sty.FontSize(40))
+			Text("small").Style(sty.FontSize(12), sty.Margin(2, 0, 0, 0))
 		})
 	}, 400, 200)
 	big, small := tt.find("Big"), tt.find("small")
@@ -469,15 +469,15 @@ func TestGridBaselineText(t *testing.T) {
 func TestGridMargins(t *testing.T) {
 	view := func(rtl bool) func() {
 		return func() {
-			g := Box().Label("grid").Style(Style{Columns: sty.Tracks(sty.Fixed(100), sty.FitContent()), Rows: sty.Repeat(2, sty.Fixed(60)), Width: 300, Justify: sty.Start})
+			g := Box().Label("grid").Style(sty.Columns(sty.Tracks(sty.Fixed(100), sty.FitContent())), sty.Rows(sty.Repeat(2, sty.Fixed(60))), sty.Width(300), sty.Justify(sty.Start))
 			if rtl {
 				g.Direction(RightToLeft)
 			}
 			g.Children(func() {
-				cellBox("stretched", Style{Margin: sty.Pad(5, 10, 15, 20)})
-				cellBox("fit", Style{Width: 50, Height: 10, Margin: sty.Pad(0, 7, 0, 3)})
-				cellBox("centered", Style{Width: 40, Height: 20, Margin: sty.Pad(sty.AutoMargin)})
-				cellBox("end", Style{Width: 40, Height: 20, Margin: sty.Pad(0, 0, 0, sty.AutoMargin)})
+				cellBox("stretched", sty.Margin(5, 10, 15, 20))
+				cellBox("fit", sty.Of(sty.Width(50), sty.Height(10), sty.Margin(0, 7, 0, 3)))
+				cellBox("centered", sty.Of(sty.Width(40), sty.Height(20), sty.Margin(sty.AutoMargin)))
+				cellBox("end", sty.Of(sty.Width(40), sty.Height(20), sty.Margin(0, 0, 0, sty.AutoMargin)))
 			})
 		}
 	}

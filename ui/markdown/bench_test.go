@@ -16,7 +16,7 @@ func llm(b *testing.B) string {
 	return string(data)
 }
 
-var scroller = ui.Style{Width: style.Fill, Height: style.Fill, Overflow: style.Scroll}
+var scroller = style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Scroll))
 
 // BenchmarkViewSteady draws frames of the 50 KB answer shown whole, in a
 // window of 800 by 1000, as nothing changes.

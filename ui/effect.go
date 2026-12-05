@@ -280,7 +280,7 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 
 // ShapeText lays out s in style st, wrapped at width (0 for none), for
 // Painter.Text, as Context.ShapeText does.
-func (p *Painter) ShapeText(s string, st Style, width float32) *text.Layout {
+func (p *Painter) ShapeText(s string, st style.Attr, width float32) *text.Layout {
 	return p.e.ctx.ShapeText(s, st, width)
 }
 
@@ -320,7 +320,7 @@ type effectState struct {
 	// and the theme.
 	x0, y0 float32
 	scale  float32
-	look   Style
+	look   cstyle
 	ring   bool
 	theme  *Theme
 	drawn  bool
@@ -518,7 +518,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	// Moved by whole pixels, the content is the same.
 	fx, fy := x*s-x0, y*s-y0
 	look := *e.paintStyle(id)
-	look.Pose, look.Opacity, look.Blur = style.Pose{}, style.Fraction{}, 0
+	look.Pose, look.Opacity, look.Blur = style.Transform{}, style.Fraction{}, 0
 	ring := e.focused == id && e.focusVisible
 	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	if !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
@@ -687,8 +687,8 @@ func (e *engine) reach(id nodeID, layer bool) float32 {
 
 // shadowReach returns how far beyond its box an element of style st casts
 // shadows.
-func shadowReach(st *Style) float32 {
-	reach := func(sh style.Shadow) float32 {
+func shadowReach(st *cstyle) float32 {
+	reach := func(sh style.BoxShadow) float32 {
 		if !sh.Color.IsSet() || sh.Inset {
 			return 0
 		}

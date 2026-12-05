@@ -37,9 +37,9 @@ func TestSheet(t *testing.T) {
 	open := ui.NewSignal(true)
 	clicks := 0
 	tt := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 		Sheet(open, SheetOptions{Detents: []float32{0.5, 1}}, func() {
-			ui.Box().Style(ui.Style{Width: style.Fill, Grow: 1}).Label("content").OnClick(func() { clicks++ })
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Label("content").OnClick(func() { clicks++ })
 		})
 	}, 400, 800)
 	advance(tt, 2*time.Second)
@@ -95,8 +95,8 @@ func TestPageView(t *testing.T) {
 	tt := ui.NewTester(func() {
 		PageView(page, 5, func(i int) {
 			made[i]++
-			ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
-		}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 400)
 	if made[0] != 1 || made[1] != 1 || made[2] != 0 {
 		t.Fatalf("made %v", made)
@@ -166,12 +166,12 @@ func TestSwipeRow(t *testing.T) {
 	deleted, taps := 0, 0
 	var list ui.Element
 	tt := ui.NewTester(func() {
-		list = ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		list = ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
 				func() {
-					ui.Box().Style(ui.Style{Height: style.Px(60), Width: style.Fill}).OnClick(func() { taps++ })
+					ui.Box().Style(style.Height(60), style.Width(style.Fill)).OnClick(func() { taps++ })
 				})
-			ui.Box().Style(ui.Style{Height: style.Px(1000), NoShrink: true})
+			ui.Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 300, 200)
 	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
@@ -202,7 +202,7 @@ func TestSwipeRow(t *testing.T) {
 func TestZoomable(t *testing.T) {
 	z := ui.NewSignal(Zoom{})
 	tt := ui.NewTester(func() {
-		Zoomable(z, ZoomOptions{}, func() {}).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		Zoomable(z, ZoomOptions{}, func() {}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 200, 200)
 	tt.Pinch(ui.Point{X: 100, Y: 100}, 2)
 	if v := z.Peek(); v.Scale != 2 || v.X != 0 || v.Y != 0 {
@@ -231,7 +231,7 @@ func TestDatePickerMonthNames(t *testing.T) {
 func TestTimePickerHourCycle(t *testing.T) {
 	v := ui.NewSignal(time.Date(2024, time.March, 15, 21, 5, 0, 0, time.UTC))
 	tt := ui.NewTester(func() {
-		TimePicker(v).Style(ui.Style{Width: style.Fill})
+		TimePicker(v).Style(style.Width(style.Fill))
 	}, 300, 200)
 	tt.SetRegion(i18n.Region{Locale: "en-US", HourCycle: 12})
 	tt.Frame()
@@ -262,12 +262,12 @@ func TestTimePickerHourCycle(t *testing.T) {
 func TestSafeAreaPadding(t *testing.T) {
 	open := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Style(ui.Style{Grow: 1})
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Style(style.Grow(1))
 			BottomBar(ui.NewSignal(0), BarButton{Label: "Home"}).Label("bar")
 		})
 		Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
-			ui.Box().Label("content").Style(ui.Style{Width: style.Fill, Grow: 1})
+			ui.Box().Label("content").Style(style.Width(style.Fill), style.Grow(1))
 		})
 	}, 400, 800)
 	tt.SetInsets(0, 0, 34, 0)
@@ -300,8 +300,8 @@ func TestSheetListHandsOver(t *testing.T) {
 		content := new(ui.Element)
 		tt := ui.NewTester(func() {
 			Sheet(open, SheetOptions{Detents: []float32{0.5}}, func() {
-				ui.ScrollView().Style(ui.Style{Width: style.Fill, Grow: 1}).Children(func() {
-					*content = ui.Box().Style(ui.Style{Height: style.Px(2000), NoShrink: true})
+				ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).Children(func() {
+					*content = ui.Box().Style(style.Height(2000), style.NoShrink(true))
 				})
 			})
 		}, 400, 800)
@@ -341,14 +341,14 @@ func TestDrawer(t *testing.T) {
 		open := ui.NewSignal(false)
 		mounted := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
-			root := ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill})
+			root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 			if rtl {
 				root.Direction(ui.RightToLeft)
 			}
 			root.Children(func() {
 				ui.Show(mounted, func() {
 					Drawer(open, DrawerOptions{Width: 200}, func() {
-						ui.Box().Style(ui.Style{Width: style.Fill, Grow: 1}).Label("menu")
+						ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Label("menu")
 					})
 				})
 			})

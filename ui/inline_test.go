@@ -11,7 +11,7 @@ import (
 
 // inlineBadge is the look of the badges in the tests: red, its words
 // white.
-var inlineBadge = Style{Background: style.RGB(255, 0, 0), TextColor: style.RGB(255, 255, 255), Padding: style.Pad(2, 6), Radius: 4}
+var inlineBadge = style.Of(style.Background(style.RGB(255, 0, 0)), style.TextColor(style.RGB(255, 255, 255)), style.Padding(2, 6), style.Radius(4))
 
 // badge makes an inline badge of s labeled label: a box in the lines.
 func badge(s, label string) Element {
@@ -40,13 +40,13 @@ func TestInlineElements(t *testing.T) {
 	const para = "para"
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Press ")
 				Button("Save").Label("save").OnClick(func() { clicks++ })
 				Text(" to save, or come back when you are done")
 				badge("Later", "later")
-			}).Label(para).Style(Style{Width: 200})
+			}).Label(para).Style(style.Width(200))
 		})
 	}, 400, 200)
 	p, save, later := box(t, tt, para), box(t, tt, "save"), box(t, tt, "later")
@@ -110,7 +110,7 @@ func TestInlineFollows(t *testing.T) {
 	word, shown, hidden := NewSignal("A"), NewSignal(true), NewSignal(true)
 	width := NewSignal(float32(400))
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("x ")
 				Text(word).Label("word").Style(inlineBadge)
@@ -118,7 +118,7 @@ func TestInlineFollows(t *testing.T) {
 				Show(shown, func() { Button("Go").Label("go") })
 				Text(" y")
 				Text("never").Label("never").Hidden(hidden)
-			}).Label("para").Style(func() Style { return Style{MaxWidth: style.Px(width.Get())} })
+			}).Label("para").Style(style.Dynamic(func() style.Attr { return style.MaxWidth(width.Get()) }))
 		})
 	}, 600, 300)
 	w0 := box(t, tt, "para").W
@@ -159,12 +159,12 @@ func TestInlineCut(t *testing.T) {
 	clicks := 0
 	var cut Reader[bool]
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			cut = RichText(func() {
 				Text(s)
 				Button("Go").Label("go").OnClick(func() { clicks++ })
 				badge("hid", "hid").Hidden(true)
-			}).Style(func() Style { return Style{MaxLines: 1, Width: style.Px(width.Get())} }).Truncated()
+			}).Style(style.Dynamic(func() style.Attr { return style.Of(style.MaxLines(1), style.Width(width.Get())) })).Truncated()
 		})
 	}, 600, 200)
 	if _, ok := tt.Find("go"); ok || !cut.Peek() {
@@ -199,7 +199,7 @@ func TestInlineCut(t *testing.T) {
 func TestInlineSelectable(t *testing.T) {
 	const s = "Press \uFFFC to save now" // the badge's object in the paragraph's text
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Press ")
 				badge("⌘S", "key")
@@ -240,7 +240,7 @@ func TestInlineAccess(t *testing.T) {
 		Column().Children(func() {
 			RichText(func() {
 				Text("Total ")
-				Box().AccessHidden(true).Style(Style{Width: 10, Height: 10}).Children(func() { Text("(icon)") })
+				Box().AccessHidden(true).Style(style.Width(10), style.Height(10)).Children(func() { Text("(icon)") })
 				Text(" 42")
 			})
 			RichText(func() {
@@ -270,7 +270,7 @@ func TestInlineAccess(t *testing.T) {
 // objects.
 func TestInlineRTL(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Direction(RightToLeft).Style(Style{Align: style.Start}).Children(func() {
+		Column().Direction(RightToLeft).Style(style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("שלום ")
 				badge("ok", "kid")
@@ -308,7 +308,7 @@ func TestInlineRTL(t *testing.T) {
 func TestInlineWork(t *testing.T) {
 	word := NewSignal("one")
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8), style.Align(style.Start)).Children(func() {
 			for range 20 {
 				RichText(func() {
 					Text("A line of text")

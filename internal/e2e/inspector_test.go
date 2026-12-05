@@ -20,7 +20,7 @@ import (
 func TestContentWindowInspector(t *testing.T) {
 	var box ui.Element
 	view := func() {
-		ui.Box().Ref(&box).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(30, 144, 255)})
+		ui.Box().Ref(&box).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(30, 144, 255)))
 	}
 	width := func() (w float32) {
 		mygo.RunOnMain(func() { w = box.Bounds().W })

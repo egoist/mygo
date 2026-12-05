@@ -99,7 +99,7 @@ func TestInspectorFinds(t *testing.T) {
 
 func TestInspectorTreeLeftAndRight(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(10)}).Key("app").Children(func() {
+		Column().Style(style.Padding(10)).Key("app").Children(func() {
 			Row().Key("a").Children(func() {
 				Box().Key("b")
 				Box().Key("c")
@@ -144,7 +144,7 @@ func TestInspectorTreeLeftAndRight(t *testing.T) {
 
 func TestInspectorCopiesTabs(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Style(Style{Padding: style.Pad(10), Width: 200}).Key("app").Children(func() { Text("Hi") })
+		Column().Style(style.Padding(10), style.Width(200)).Key("app").Children(func() { Text("Hi") })
 	})
 	openInspector(tt, in)
 	handle(func() { in.choose(keyedNode(tt, "app")) })

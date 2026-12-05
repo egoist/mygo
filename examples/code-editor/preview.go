@@ -91,22 +91,22 @@ func livePreview(st *editor.State) ([]editor.Replacement, []editor.Block) {
 func imageBlock(line int, alt string) editor.Block {
 	return editor.Block{Line: line, Height: 96, Label: alt,
 		Content: func(e ui.Element, b editor.Block) {
-			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
+			e.Style(s.Padding(4, 0)).Children(func() {
 				ui.Box().Style(imageCard).Children(func() {
-					ui.Text(alt).Style(ui.Style{TextColor: s.Palette.TextMuted})
+					ui.Text(alt).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		}}
 }
 
 var (
-	imageCard = ui.Style{Width: 220, Height: 88, Align: s.Center, Justify: s.Center,
-		Background: s.Palette.Surface, Radius: 8}
-	table     = ui.Style{Width: 360, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6}
-	tableRow  = ui.Style{Direction: s.Horizontal, Padding: s.Pad(4, 8)}
-	tableCell = ui.Style{Grow: 1, Width: s.Px(0)}
-	taskMark  = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center,
-		Cursor: s.CursorPointer}
+	imageCard = s.Of(s.Width(220), s.Height(88), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.Palette.Surface), s.Radius(8))
+	table     = s.Of(s.Width(360), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6))
+	tableRow  = s.Of(s.Direction(s.Horizontal), s.Padding(4, 8))
+	tableCell = s.Of(s.Grow(1), s.Width(0))
+	taskMark  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer))
 )
 
 // tableBlock shows the table of lines first to last in place of them,
@@ -125,7 +125,7 @@ func tableBlock(b *editor.Buffer, first, last int) editor.Block {
 	}
 	return editor.Block{Line: first, Height: float32(len(rows)) * 28, Label: "Table",
 		Content: func(e ui.Element, _ editor.Block) {
-			e.Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
+			e.Style(s.Padding(4, 0)).Children(func() {
 				ui.Column().Style(table).Children(func() {
 					for i, row := range rows {
 						ui.Row().Style(tableRow).Children(func() {

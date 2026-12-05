@@ -279,7 +279,7 @@ func BenchmarkParseMarkdown(b *testing.B) {
 // focus.
 func benchTester(doc *Document) *ui.Tester {
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { Editor(doc) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { Editor(doc) })
 	}, 1000, 800)
 	tt.Focus("Rich text")
 	return tt

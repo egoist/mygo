@@ -28,13 +28,13 @@ func TestContentWindowWebView(t *testing.T) {
 	open := ui.NewSignal(false)
 	var frames, items, panel atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view", Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
-			menu := ui.Button("Menu").Style(ui.Style{Width: 100, Height: 40}).OnClick(func() { open.Set(true) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Draw(countFrames(&frames)).Children(func() {
+			menu := ui.Button("Menu").Style(style.Width(100), style.Height(40)).OnClick(func() { open.Set(true) })
 			ui.Popover(menu, open, func(ui.Element) {
-				ui.Box().Style(ui.Style{Width: 150, Height: 100, Background: style.RGB(255, 0, 0)}).
+				ui.Box().Style(style.Width(150), style.Height(100), style.Background(style.RGB(255, 0, 0))).
 					Draw(countFrames(&panel)).OnClick(func() { items.Add(1) })
 			})
-			webViewSlot(view, ui.Style{Grow: 1})
+			webViewSlot(view, style.Grow(1))
 		})
 	})})
 	isOpen := func() bool { return onMain(open.Peek) }
@@ -105,9 +105,9 @@ func TestContentWindowWebViewTab(t *testing.T) {
 		}
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view Tab", Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Draw(countFrames(&frames)).Children(func() {
 			ui.TextInput(before).Label("Before").OnFocus(focus("Before"))
-			webViewSlot(view, ui.Style{Grow: 1})
+			webViewSlot(view, style.Grow(1))
 			ui.TextInput(after).Label("After").OnFocus(focus("After"))
 		})
 	})})
@@ -157,9 +157,9 @@ func TestContentWindowWebViewDrop(t *testing.T) {
 	var zone []string // main thread only
 	var frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view drop", Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
-			ui.Box().Style(ui.Style{Width: 100, Background: style.RGB(200, 200, 200)}).OnFileDrop(func(files []string) { zone = files })
-			webViewSlot(view, ui.Style{Grow: 1})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Draw(countFrames(&frames)).Children(func() {
+			ui.Box().Style(style.Width(100), style.Background(style.RGB(200, 200, 200))).OnFileDrop(func(files []string) { zone = files })
+			webViewSlot(view, style.Grow(1))
 		})
 	})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
@@ -232,9 +232,9 @@ window.ready = true;
 func TestContentWindowWebViewEditMenu(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view edit", Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Button("Native").Style(ui.Style{Height: 40})
-			webViewSlot(view, ui.Style{Grow: 1})
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.Button("Native").Style(style.Height(40))
+			webViewSlot(view, style.Grow(1))
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{}) // before the first frame
@@ -298,14 +298,14 @@ func TestContentWindowWebViewScrollToContainer(t *testing.T) {
 	// The boxes the containers scroll, whose places tell how far.
 	var readerBox, pageBox ui.Element // main thread only
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view wheel", Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(func() {
-				pageBox = ui.Column().Style(ui.Style{Align: style.Stretch}).Children(func() { webViewSlot(page, ui.Style{Height: 600}) })
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.ScrollView().Style(style.Grow(1)).Children(func() {
+				pageBox = ui.Column().Style(style.Align(style.Stretch)).Children(func() { webViewSlot(page, style.Height(600)) })
 			})
 			// On the right, where the wheel's point in the web view is
 			// not the same in the window.
-			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(func() {
-				readerBox = ui.Column().Style(ui.Style{Align: style.Stretch}).Children(func() { webViewSlot(reader, ui.Style{Height: 600}) })
+			ui.ScrollView().Style(style.Grow(1)).Children(func() {
+				readerBox = ui.Column().Style(style.Align(style.Stretch)).Children(func() { webViewSlot(reader, style.Height(600)) })
 			})
 		})
 	})})
@@ -361,10 +361,10 @@ func TestContentWindowWebViewUnhandledKeys(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Title: "Web view keys", Width: 400, Height: 300, Content: ui.View(func() {
 		ui.Shortcut(ui.Cmd, ui.KeyK, func() { cmdKs.Add(1) })
 		ui.Shortcut(0, ui.KeyL, func() { ls.Add(1) })
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Text("List").Style(ui.Style{Width: 100})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.Text("List").Style(style.Width(100))
 			// The keys of the element around the web view.
-			reader = ui.Column().Style(ui.Style{Grow: 1, Align: style.Stretch}).Draw(countFrames(&shown)).OnKey(func(k ui.KeyEvent) bool {
+			reader = ui.Column().Style(style.Grow(1), style.Align(style.Stretch)).Draw(countFrames(&shown)).OnKey(func(k ui.KeyEvent) bool {
 				switch {
 				case k.Mods != 0:
 					return false
@@ -376,7 +376,7 @@ func TestContentWindowWebViewUnhandledKeys(t *testing.T) {
 					return false
 				}
 				return true
-			}).Children(func() { webViewSlot(view, ui.Style{Grow: 1}) })
+			}).Children(func() { webViewSlot(view, style.Grow(1)) })
 		})
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}})

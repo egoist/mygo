@@ -8,7 +8,7 @@ import (
 
 // fixedBox makes a w×h box named label that does not shrink.
 func fixedBox(label string, w, h float32) Element {
-	return Box().Label(label).Style(Style{Width: sty.Px(w), Height: sty.Px(h), NoShrink: true})
+	return Box().Label(label).Style(sty.Width(w), sty.Height(h), sty.NoShrink(true))
 }
 
 // wantX checks the left edges of the elements named, as Find gives them.
@@ -30,16 +30,16 @@ func wantX(t *testing.T, tt *Tester, xs map[string]float32) {
 func TestDirectionRow(t *testing.T) {
 	justify, reverse := NewSignal(sty.Start), NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-			Row().Style(func() Style {
-				return Style{Height: 20, Gap: 10, Padding: sty.Pad(0, 4, 0, 8), Justify: justify.Get(), Reverse: reverse.Get()}
-			}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+			Row().Style(sty.Dynamic(func() sty.Attr {
+				return sty.Of(sty.Height(20), sty.Gap(10), sty.Padding(0, 4, 0, 8), sty.Justify(justify.Get()), sty.Reverse(reverse.Get()))
+			})).Children(func() {
 				fixedBox("a", 30, 10)
 				fixedBox("b", 40, 10)
 			})
-			Row().Style(Style{Height: 20}).Children(func() {
+			Row().Style(sty.Height(20)).Children(func() {
 				fixedBox("first", 10, 10)
-				fixedBox("pushed", 10, 10).Style(Style{Margin: sty.Pad(0, 0, 0, sty.AutoMargin).Logical()})
+				fixedBox("pushed", 10, 10).Style(sty.Margin(sty.Pad(0, 0, 0, sty.AutoMargin).Logical()))
 			})
 		})
 	}, 300, 200)
@@ -60,11 +60,11 @@ func TestDirectionRow(t *testing.T) {
 // right right to left, Start and End swapped, Center and Stretch alike.
 func TestDirectionColumn(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Start}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Start)).Children(func() {
 			fixedBox("start", 30, 10)
-			fixedBox("end", 30, 10).Style(Style{AlignSelf: sty.End})
-			fixedBox("center", 30, 10).Style(Style{AlignSelf: sty.Center})
-			Box().Label("stretch").Style(Style{Height: 10, AlignSelf: sty.Stretch, Margin: sty.Pad(0, 0, 0, 20).Logical()})
+			fixedBox("end", 30, 10).Style(sty.AlignSelf(sty.End))
+			fixedBox("center", 30, 10).Style(sty.AlignSelf(sty.Center))
+			Box().Label("stretch").Style(sty.Height(10), sty.AlignSelf(sty.Stretch), sty.Margin(sty.Pad(0, 0, 0, 20).Logical()))
 		})
 	}, 300, 200)
 	wantX(t, tt, map[string]float32{"start": 0, "end": 270, "center": 135, "stretch": 20})
@@ -79,16 +79,16 @@ func TestDirectionColumn(t *testing.T) {
 // the element's direction, and keeps the physical ones where they are.
 func TestDirectionEdges(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Stretch}).Children(func() {
-			Row().Style(Style{Padding: sty.Pad(0, 30, 0, 10).Logical()}).Children(func() { fixedBox("padded", 10, 10) })
-			Row().Style(Style{Padding: sty.Pad(0, 0, 0, 7)}).Children(func() { fixedBox("left", 10, 10) })
-			Row().Style(Style{Borders: sty.Pad(0, 0, 0, 5).Logical(), BorderColor: sty.RGB(0, 0, 0)}).Children(func() { fixedBox("bordered", 10, 10) })
-			Box().Style(Style{Height: 20}).Children(func() {
-				fixedBox("abs-start", 10, 10).Style(Style{Position: sty.Absolute, Start: 6})
-				fixedBox("abs-end", 10, 10).Style(Style{Position: sty.Absolute, End: 6})
-				fixedBox("abs-left", 10, 10).Style(Style{Position: sty.Absolute, Left: 6})
-				fixedBox("abs-static", 10, 10).Style(Style{Position: sty.Absolute})
-				fixedBox("attached", 10, 10).Style(Style{Attach: sty.Attach(sty.AnchorTopEnd, sty.AnchorTopEnd)})
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Stretch)).Children(func() {
+			Row().Style(sty.Padding(sty.Pad(0, 30, 0, 10).Logical())).Children(func() { fixedBox("padded", 10, 10) })
+			Row().Style(sty.Padding(0, 0, 0, 7)).Children(func() { fixedBox("left", 10, 10) })
+			Row().Style(sty.BorderColor(sty.RGB(0, 0, 0)), sty.BorderWidth(sty.Pad(0, 0, 0, 5).Logical())).Children(func() { fixedBox("bordered", 10, 10) })
+			Box().Style(sty.Height(20)).Children(func() {
+				fixedBox("abs-start", 10, 10).Style(sty.Position(sty.Absolute), sty.InsetStart(6))
+				fixedBox("abs-end", 10, 10).Style(sty.Position(sty.Absolute), sty.InsetEnd(6))
+				fixedBox("abs-left", 10, 10).Style(sty.Position(sty.Absolute), sty.Left(6))
+				fixedBox("abs-static", 10, 10).Style(sty.Position(sty.Absolute))
+				fixedBox("attached", 10, 10).Style(sty.Attach(sty.AnchorTopEnd, sty.AnchorTopEnd))
 			})
 		})
 	}, 300, 200)
@@ -104,14 +104,14 @@ func TestDirectionOverride(t *testing.T) {
 	var made [3]Direction
 	tt := NewTester(func() {
 		made[0] = cur().Direction()
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
 			Row().Children(func() { els[0] = fixedBox("window", 10, 10) })
 			Column().Direction(LeftToRight).Children(func() {
 				made[1] = cur().Direction()
 				Row().Children(func() { els[1] = fixedBox("ltr", 10, 10) })
 			})
 			Row().Children(func() {
-				Row().Direction(RightToLeft).Style(Style{Width: 100}).Children(func() {
+				Row().Direction(RightToLeft).Style(sty.Width(100)).Children(func() {
 					made[2] = cur().Direction()
 					els[2] = fixedBox("rtl", 10, 10)
 				})
@@ -141,8 +141,8 @@ func TestDirectionOverride(t *testing.T) {
 // and edges: they take it, and its logical edges move.
 func TestDirectionLate(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Stretch}).Children(func() {
-			Row().Style(Style{Padding: sty.Pad(0, 0, 0, 20).Logical()}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Stretch)).Children(func() {
+			Row().Style(sty.Padding(sty.Pad(0, 0, 0, 20).Logical())).Children(func() {
 				fixedBox("late", 10, 10)
 			}).Direction(RightToLeft)
 		})
@@ -157,13 +157,13 @@ func TestDirectionScroll(t *testing.T) {
 	s := NewScrollState()
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().TrackScroll(s).Style(Style{Width: 200, Height: 50, Overflow: sty.ScrollX}).Children(func() {
+			Box().TrackScroll(s).Style(sty.Width(200), sty.Height(50), sty.Overflow(sty.ScrollX)).Children(func() {
 				Row().Children(func() {
 					fixedBox("first", 150, 10)
 					fixedBox("last", 150, 10)
 				})
 			})
-			Box().Style(Style{Width: 200, Height: 50, Overflow: sty.ScrollX}).Children(func() {
+			Box().Style(sty.Width(200), sty.Height(50), sty.Overflow(sty.ScrollX)).Children(func() {
 				fixedBox("narrow", 50, 10)
 			})
 		})
@@ -202,7 +202,7 @@ func TestDirectionScroll(t *testing.T) {
 func TestDirectionTextArea(t *testing.T) {
 	text := NewSignal("")
 	tt := NewTester(func() {
-		TextArea(text).Label("Notes").Style(Style{Width: 200, Height: 100})
+		TextArea(text).Label("Notes").Style(sty.Width(200), sty.Height(100))
 	}, 300, 200)
 	tt.SetDirection(RightToLeft)
 	area, _ := tt.Find("Notes")

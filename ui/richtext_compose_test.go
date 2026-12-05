@@ -18,7 +18,7 @@ func TestRichTextComposes(t *testing.T) {
 			Text("Read ")
 			Link("the guide", "https://example.com/guide")
 			Text(", then ")
-			Textf("%d drafts", n).Style(Style{FontWeight: style.Bold})
+			Textf("%d drafts", n).Style(style.FontWeight(style.Bold))
 			Text(".")
 		}).Label("para")
 	}, 400, 200)
@@ -59,7 +59,7 @@ func TestRichTextFollows(t *testing.T) {
 			Text("x")
 			Show(shown, func() { Text("[shown]") })
 			For(items, func(s string) string { return s }, func(s string) { Text(s) })
-			Text("!").Hidden(hidden).Style(func() Style { return Style{TextColor: color.Get()} })
+			Text("!").Hidden(hidden).Style(style.Dynamic(func() style.Attr { return style.TextColor(color.Get()) }))
 		}).Label("para")
 	}, 400, 200)
 	want := func(s string) {
@@ -94,12 +94,12 @@ func TestRichTextFollows(t *testing.T) {
 func TestRichTextElements(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Press ")
 				Button("Save").Label("save").OnClick(func() { clicks++ })
 				Text(" to save.")
-			}).Label("para").Style(Style{Width: 300})
+			}).Label("para").Style(style.Width(300))
 		})
 	}, 400, 200)
 	p, save := box(t, tt, "para"), box(t, tt, "save")
@@ -125,7 +125,7 @@ func TestRichTextElements(t *testing.T) {
 func TestRichTextLinkRuns(t *testing.T) {
 	var did []string
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("See ")
 				Text("the docs").OnClick(func() { did = append(did, "docs") }).Tooltip("Open the docs").
@@ -171,7 +171,7 @@ func TestRichTextLinkRuns(t *testing.T) {
 // A run's tooltip shows while the pointer rests on its words.
 func TestRichTextRunTooltip(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("An ")
 				Text("abbr").Tooltip("abbreviation")
@@ -191,14 +191,14 @@ func TestRichTextRunTooltip(t *testing.T) {
 // Spans puts runs from data in a RichText, under the Spans element's
 // style; alone, it is a paragraph of its own.
 func TestRichTextSpans(t *testing.T) {
-	tokens := NewSignalFunc([]Span{{Text: "func", Style: Style{TextColor: style.RGB(255, 0, 0)}}, {Text: " main"}}, func(a, b []Span) bool { return false })
+	tokens := NewSignalFunc([]Span{{Text: "func", Style: style.TextColor(style.RGB(255, 0, 0))}, {Text: " main"}}, func(a, b []Span) bool { return false })
 	tt := NewTester(func() {
 		Column().Children(func() {
 			RichText(func() {
 				Text("Run ")
-				Spans(tokens).Style(Style{Font: "monospace"})
+				Spans(tokens).Style(style.Font("monospace"))
 			}).Label("para")
-			Spans([]Span{{Text: "alone"}, {Text: " too", Style: Style{Italic: true}}})
+			Spans([]Span{{Text: "alone"}, {Text: " too", Style: style.Italic(true)}})
 		})
 	}, 400, 200)
 	if want := []string{"Run func main", "alone too"}; !slices.Equal(tt.Texts(), want) {
@@ -238,9 +238,9 @@ func TestRichTextNested(t *testing.T) {
 			Text("a ")
 			RichText(func() {
 				Text("b ")
-				Text(inner).Style(Style{FontWeight: style.Bold})
+				Text(inner).Style(style.FontWeight(style.Bold))
 				Show(shown, func() { Text(" e") })
-			}).Style(Style{TextColor: red})
+			}).Style(style.TextColor(red))
 			Text(" d")
 		}).Label("para").Selectable()
 	}, 300, 100)

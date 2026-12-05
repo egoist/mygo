@@ -16,7 +16,7 @@ func TestDisabledColorsKeepInputAndAccessibilitySemantics(t *testing.T) {
 	for _, dim := range []bool{true, false} {
 		clicks := 0
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(10), Gap: 4, Align: style.Start}).Children(func() {
+			Column().Style(style.Padding(10), style.Gap(4), style.Align(style.Start)).Children(func() {
 				PrimaryButton("Disabled").Disabled(true).DimDisabled(dim).OnClick(func() { clicks++ })
 				Button("Enabled")
 			})

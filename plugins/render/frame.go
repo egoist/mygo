@@ -166,7 +166,7 @@ func (f Frame) Sequence(from, count int, view func(f Frame)) {
 }
 
 // layer is the style of Layer.
-var layer = ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Left: style.Px(0)}
+var layer = style.Of(style.Position(style.Absolute), style.Top(0), style.Right(0), style.Bottom(0), style.Left(0))
 
 // Layer returns a box filling its parent, laid out apart from its
 // siblings, over those before it: for what overlaps, as the layers of a

@@ -452,7 +452,7 @@ func (sn *snapState) places(e *engine, id nodeID) {
 
 // snapAligns returns how an element lines up with the container around
 // it on each axis, 0 where it marks no place.
-func snapAligns(s *Style) (x, y style.Align) {
+func snapAligns(s *cstyle) (x, y style.Alignment) {
 	x, y = s.SnapAlign, s.SnapAlign
 	if s.SnapAlignX != 0 {
 		x = s.SnapAlignX
@@ -460,7 +460,7 @@ func snapAligns(s *Style) (x, y style.Align) {
 	if s.SnapAlignY != 0 {
 		y = s.SnapAlignY
 	}
-	ok := func(a style.Align) style.Align {
+	ok := func(a style.Alignment) style.Alignment {
 		if a == style.Start || a == style.Center || a == style.End {
 			return a
 		}
@@ -472,7 +472,7 @@ func snapAligns(s *Style) (x, y style.Align) {
 // snapAt returns the place of an element whose left or top lines up with
 // the view's at offset lo and its right or bottom at hi, aligned as a,
 // within the offsets to mx.
-func snapAt(lo, hi float32, a style.Align, mx float32, ref snapRef) snapArea {
+func snapAt(lo, hi float32, a style.Alignment, mx float32, ref snapRef) snapArea {
 	if hi < lo {
 		// Smaller than the view: one place.
 		p := (lo + hi) / 2

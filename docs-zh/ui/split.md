@@ -7,7 +7,7 @@
 ```go
 sidebarWidth := ui.NewSignal[float32](220)
 
-ui.Split(sidebarWidth, filesPane, editorPane).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Split(sidebarWidth, filesPane, editorPane).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 `ui.SplitVertical` 把第一个窗格放在第二个上方，信号保存第一个窗格的高度：
@@ -15,7 +15,7 @@ ui.Split(sidebarWidth, filesPane, editorPane).Style(ui.Style{Width: s.Fill, Heig
 ```go
 editorHeight := ui.NewSignal[float32](300)
 
-ui.SplitVertical(editorHeight, editorPane, consolePane).Style(ui.Style{Grow: 1})
+ui.SplitVertical(editorHeight, editorPane, consolePane).Style(s.Grow(1))
 ```
 
 `ui.SplitPercent` 和 `ui.SplitVerticalPercent` 改为接受第一个窗格占用空间的百分比（0 到 100），因此两个窗格都随窗口按比例伸缩：
@@ -23,7 +23,7 @@ ui.SplitVertical(editorHeight, editorPane, consolePane).Style(ui.Style{Grow: 1})
 ```go
 editorPercent := ui.NewSignal[float32](70)
 
-ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(ui.Style{Grow: 1})
+ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(s.Grow(1))
 ```
 
 ## 选项
@@ -33,20 +33,20 @@ ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(ui.Style{G
 - `Second()` 让信号度量第二个窗格而不是第一个，用于窗口末端保持尺寸、由第一个窗格占用其余空间的面板，如右侧的成员列表或编辑器下方的终端。对于百分比分栏，百分比属于第二个窗格，`Reset` 也重置第二个窗格。
 
   ```go
-  ui.Split(membersWidth, chatPane, membersPane).Second().Style(ui.Style{Width: s.Fill, Height: s.Fill})
-  ui.SplitVertical(terminalHeight, editorPane, terminalPane).Second().Style(ui.Style{Grow: 1})
+  ui.Split(membersWidth, chatPane, membersPane).Second().Style(s.Width(s.Fill), s.Height(s.Fill))
+  ui.SplitVertical(terminalHeight, editorPane, terminalPane).Second().Style(s.Grow(1))
   ```
 
 - `Reset(v)` 让双击分隔条时把被度量的窗格恢复为 `v`，单位与分栏本身相同（DIP，百分比分栏则为百分比）。没有 `Reset` 时，双击不改变尺寸。
 
   ```go
-  ui.Split(sidebarWidth, filesPane, editorPane).Reset(220).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+  ui.Split(sidebarWidth, filesPane, editorPane).Reset(220).Style(s.Width(s.Fill), s.Height(s.Fill))
   ```
 
 - `Gap(v)` 让两个窗格相隔 `v` DIP，且不绘制静止时 1 DIP 的分隔线（居中的线只在悬停或拖动时显示）。`Gap(0)` 让两个窗格紧贴，没有分隔线。
 
   ```go
-  ui.Split(sidebarWidth, filesPane, editorPane).Gap(8).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+  ui.Split(sidebarWidth, filesPane, editorPane).Gap(8).Style(s.Width(s.Fill), s.Height(s.Fill))
   ```
 
 把尺寸信号放在应用的状态中，并保存下来，以便下次启动时恢复布局。指针在分隔条上显示为调整大小的光标；分隔条获得焦点时，Left/Right（或 Up/Down）每次将它移动 10 DIP。
@@ -59,8 +59,8 @@ ui.SplitVerticalPercent(editorPercent, editorPane, resultsPane).Style(ui.Style{G
 ui.Split(listWidth, listPane, func() {
 	ui.Split(chatWidth, chatPane, panelPane).Limits(ui.SplitLimits{
 		FirstMin: 360, SecondMin: 280, SecondMax: 480,
-	}).Style(ui.Style{Width: s.Fill, Height: s.Fill})
-}).Limits(ui.SplitLimits{SecondMin: 360 + 1 + 280}).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+	}).Style(s.Width(s.Fill), s.Height(s.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 360 + 1 + 280}).Style(s.Width(s.Fill), s.Height(s.Fill))
 ```
 
 外层分栏的第二个窗格容纳内层分栏，因此它的最小尺寸是内层各最小尺寸之和，再加上内层 1 DIP 的分隔条。限制互相冲突时，窗格的最小尺寸优先于最大尺寸；容器比两个最小尺寸之和还小时，给窗口设置一个能容纳它们的最小尺寸（`WindowOptions.MinWidth`）。

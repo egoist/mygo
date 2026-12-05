@@ -14,8 +14,8 @@ func textTester(t *testing.T) (*Tester, *Signal[string]) {
 	t.Helper()
 	v := NewSignal("hello world")
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
-			TextInput(v).Label("Note").Style(Style{Width: 300})
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
+			TextInput(v).Label("Note").Style(style.Width(300))
 		})
 	}, 400, 200)
 	return tt, v

@@ -12,6 +12,8 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/rope"
+
+	"github.com/egoist/mygo/style"
 )
 
 func checkTextTree(t *testing.T, n *rope.Node) {
@@ -136,9 +138,9 @@ func bufferTester(t *testing.T, b *TextBuffer, multi bool) *Tester {
 	t.Helper()
 	tt := NewTester(func() {
 		if multi {
-			TextAreaBuffer(b).Label("field").Style(Style{Width: 380, Height: 120})
+			TextAreaBuffer(b).Label("field").Style(style.Width(380), style.Height(120))
 		} else {
-			TextInputBuffer(b).Label("field").Style(Style{Width: 380})
+			TextInputBuffer(b).Label("field").Style(style.Width(380))
 		}
 	}, 400, 140)
 	if err := tt.Focus("field"); err != nil {

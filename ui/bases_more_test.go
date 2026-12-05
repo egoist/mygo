@@ -19,12 +19,12 @@ func TestBasesHaveNoLook(t *testing.T) {
 	open, menu, section, selOpen := NewSignal(true), NewSignal(true), NewSignal(true), NewSignal(true)
 	sortBy := NewSignal("Name")
 	mixed := NewSignal(CheckMixed)
-	sized := Style{Width: 60, Height: 20}
+	sized := style.Of(style.Width(60), style.Height(20))
 	tt := NewTester(func() {
 		th := *Current().Theme()
 		th.Background = style.RGB(255, 255, 255)
 		Current().SetTheme(&th)
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 10, Align: style.Start, Background: style.Palette.Background}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Gap(10), style.Align(style.Start), style.Background(style.Palette.Background)).Children(func() {
 			ButtonBase().Style(sized)
 			CheckboxBase(check).Style(sized)
 			CheckboxStateBase(mixed).Style(sized)
@@ -33,8 +33,8 @@ func TestBasesHaveNoLook(t *testing.T) {
 			SliderBase(value, 0, 100).Style(sized)
 			tabs := TabsBase(tab)
 			tabs.List.Children(func() {
-				tabs.Tab().Style(Style{Width: 30, Height: 20})
-				tabs.Tab().Style(Style{Width: 30, Height: 20})
+				tabs.Tab().Style(style.Width(30), style.Height(20))
+				tabs.Tab().Style(style.Width(30), style.Height(20))
 			})
 			sel := SelectBaseOpen(size, selOpen)
 			sel.Trigger.Style(sized)
@@ -42,8 +42,8 @@ func TestBasesHaveNoLook(t *testing.T) {
 				sel.Item("S").Style(sized)
 				sel.Item("M").Style(sized)
 			})
-			TextInputBase(text).Style(Style{Width: 60, TextColor: style.RGB(255, 255, 255)})
-			PopoverBase(sel.Trigger, open, func(panel Element) { Box().Style(Style{Width: 30, Height: 30}) })
+			TextInputBase(text).Style(style.Width(60), style.TextColor(style.RGB(255, 255, 255)))
+			PopoverBase(sel.Trigger, open, func(panel Element) { Box().Style(style.Width(30), style.Height(30)) })
 			acc := AccordionBase()
 			acc.Root.Children(func() {
 				item := acc.Item(section)
@@ -80,14 +80,14 @@ func TestDialogAndPopoverBases(t *testing.T) {
 	dialog, popover := NewSignal(true), NewSignal(false)
 	var back Element
 	tt := NewTester(func() {
-		b := ButtonBase().Style(Style{Width: 40, Height: 20}).Label("anchor").OnClick(func() { popover.Set(true) })
+		b := ButtonBase().Style(style.Width(40), style.Height(20)).Label("anchor").OnClick(func() { popover.Set(true) })
 		PopoverBase(b, popover, func(panel Element) {
-			panel.Label("popover").Style(Style{Width: 50, Height: 50})
+			panel.Label("popover").Style(style.Width(50), style.Height(50))
 		}, Placement{})
 		DialogBase(dialog, func(backdrop, panel Element) {
 			back = backdrop
-			backdrop.Style(Style{Background: style.RGBA(0, 0, 0, 0.5)})
-			panel.Label("dialog").Style(Style{Width: 100, Height: 60})
+			backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.5)))
+			panel.Label("dialog").Style(style.Width(100), style.Height(60))
 		})
 	}, 400, 300)
 	if !back.Valid() {
@@ -200,8 +200,8 @@ func TestFocusRing(t *testing.T) {
 			th := *Current().Theme()
 			th.Background = style.RGB(255, 255, 255)
 			Current().SetTheme(&th)
-			Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Align: style.Start, Background: style.Palette.Background}).Children(func() {
-				ButtonBase().Style(Style{Width: 40, Height: 20}).Label("b").FocusRing(show)
+			Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Align(style.Start), style.Background(style.Palette.Background)).Children(func() {
+				ButtonBase().Style(style.Width(40), style.Height(20)).Label("b").FocusRing(show)
 			})
 		}, 100, 60)
 		tt.Key(0, KeyTab)
@@ -222,15 +222,15 @@ func TestFocusRing(t *testing.T) {
 func TestPopupsOpenWhereTheyFit(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		align style.Align
+		align style.Alignment
 	}{{"bottom right", style.End}, {"top left", style.Start}} {
 		open := NewSignal(false)
 		var first *Rect
 		tt := NewTester(func() {
-			Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Justify: tc.align, Align: tc.align}).Children(func() {
-				b := ButtonBase().Style(Style{Width: 80, Height: 24}).Label("anchor").OnClick(func() { open.Set(true) })
+			Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Justify(tc.align), style.Align(tc.align)).Children(func() {
+				b := ButtonBase().Style(style.Width(80), style.Height(24)).Label("anchor").OnClick(func() { open.Set(true) })
 				PopoverBase(b, open, func(panel Element) {
-					panel.Style(Style{Width: 160, Height: 120}).Draw(func(p *Painter, r Rect) {
+					panel.Style(style.Width(160), style.Height(120)).Draw(func(p *Painter, r Rect) {
 						if first == nil {
 							first = &r
 						}
@@ -260,12 +260,12 @@ func TestPopupsOpenWhereTheyFit(t *testing.T) {
 // for the disabled options' tests.
 func selectOf(sel *Signal[string], off func(string) bool) func() {
 	return func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			s := SelectBase(sel)
-			s.Trigger.Label("trigger").Style(Style{Padding: style.Pad(4)}).Children(func() { Text(func() string { return "Choice: " + sel.Get() }) })
+			s.Trigger.Label("trigger").Style(style.Padding(4)).Children(func() { Text(func() string { return "Choice: " + sel.Get() }) })
 			s.Popup(func(panel Element) {
 				for _, v := range []string{"a", "b", "c", "d"} {
-					s.Item(v).Label("opt-" + v).Style(Style{Padding: style.Pad(4)}).Disabled(func() bool { return off(v) }).Children(func() { Text(v) })
+					s.Item(v).Label("opt-" + v).Style(style.Padding(4)).Disabled(func() bool { return off(v) }).Children(func() { Text(v) })
 				}
 			})
 		})
@@ -360,8 +360,8 @@ func TestSelectBaseDisabledItems(t *testing.T) {
 func TestSliderBaseMapsItsContentBox(t *testing.T) {
 	value := NewSignal(0.0)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start, Padding: style.Pad(10)}).Children(func() {
-			SliderBase(value, 0, 100).Style(Style{Width: 120, Height: 20, Padding: style.Pad(0, 10)}).Label("volume")
+		Column().Style(style.Align(style.Start), style.Padding(10)).Children(func() {
+			SliderBase(value, 0, 100).Style(style.Width(120), style.Height(20), style.Padding(0, 10)).Label("volume")
 		})
 	}, 200, 100)
 	r, _ := tt.Find("volume")
@@ -395,7 +395,7 @@ func TestTabsBase(t *testing.T) {
 		tabs := TabsBase(tab)
 		tabs.List.Children(func() {
 			for _, name := range []string{"One", "Two", "Three"} {
-				tabs.Tab().Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+				tabs.Tab().Label(name).Style(style.Padding(4)).Children(func() { Text(name) })
 			}
 		})
 	}, 300, 100)
@@ -419,7 +419,7 @@ func tabsOf(tab *Signal[int], names []string, off func(int) bool) func() {
 		tabs := TabsBase(tab)
 		tabs.List.Children(func() {
 			for i, name := range names {
-				tabs.Tab().Label(name).Style(Style{Padding: style.Pad(4)}).Disabled(func() bool { return off(i) }).Children(func() { Text(name) })
+				tabs.Tab().Label(name).Style(style.Padding(4)).Disabled(func() bool { return off(i) }).Children(func() { Text(name) })
 			}
 		})
 	}
@@ -491,7 +491,7 @@ func TestTabsBaseDisabledTabs(t *testing.T) {
 func TestTextInputBase(t *testing.T) {
 	text := NewSignal("")
 	tt := NewTester(func() {
-		TextInputBase(text).Style(Style{Width: 100}).Label("name").AutoFocus()
+		TextInputBase(text).Style(style.Width(100)).Label("name").AutoFocus()
 	}, 200, 100)
 	tt.Type("Ada")
 	if text.Peek() != "Ada" {
@@ -512,10 +512,10 @@ func TestAccordionBase(t *testing.T) {
 	names := []string{"General", "Privacy", "Advanced"}
 	tt := NewTester(func() {
 		acc := AccordionBase()
-		acc.Root.Style(Style{Gap: 4}).Children(func() {
+		acc.Root.Style(style.Gap(4)).Children(func() {
 			for i, name := range names {
 				item := acc.Item(open[i])
-				item.Trigger.Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+				item.Trigger.Label(name).Style(style.Padding(4)).Children(func() { Text(name) })
 				item.Panel(func(Element) { Button(name + " content") })
 			}
 		})
@@ -575,7 +575,7 @@ func TestCheckboxStateBase(t *testing.T) {
 	})
 	state := NewSignal(all.Peek())
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Watch(all.Get, func(s, _ CheckState) { state.Set(s) })
 			Watch(state.Get, func(s, _ CheckState) {
 				if s != CheckMixed {
@@ -584,7 +584,7 @@ func TestCheckboxStateBase(t *testing.T) {
 					}
 				}
 			})
-			CheckboxStateBase(state).Style(Style{Width: 20, Height: 20}).Label("all")
+			CheckboxStateBase(state).Style(style.Width(20), style.Height(20)).Label("all")
 			CheckboxState(state, "themed")
 		})
 	}, 200, 200)

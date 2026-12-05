@@ -62,7 +62,7 @@ func styleLayer(bound bool) uint64 {
 // setLayer sets layer k of the app's style of id to *s, which a given
 // Style merges over, a bound one replaces, and returns the style of id
 // it makes.
-func (e *engine) setLayer(id nodeID, k int, s *Style) uint32 {
+func (e *engine) setLayer(id nodeID, k int, s *cstyle) uint32 {
 	n := e.n(id)
 	t := &e.styles
 	if n.styled != appLayers {
@@ -162,7 +162,7 @@ func (e *engine) compose(base, app uint32, f float32) uint32 {
 
 // spaced scales the room the style sets in DIPs by f: its padding,
 // margins (but automatic ones), gaps, and its sizes and their bounds.
-func (s *Style) spaced(f float32) {
+func (s *cstyle) spaced(f float32) {
 	for _, ed := range [2]*style.Edges{&s.Padding, &s.Margin} {
 		for _, v := range [4]*float32{&ed.Top, &ed.Right, &ed.Bottom, &ed.Left} {
 			if !style.IsAutoMargin(*v) {

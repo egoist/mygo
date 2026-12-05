@@ -19,14 +19,14 @@ func TestBasesAreRows(t *testing.T) {
 	var cb *ComboboxParts
 	two := func(el Element, name string) {
 		el.Label(name).Children(func() {
-			Box().Style(Style{Width: 10, Height: 10}).Label(name + " a")
-			Box().Style(Style{Width: 10, Height: 10}).Label(name + " b")
+			Box().Style(style.Width(10), style.Height(10)).Label(name + " a")
+			Box().Style(style.Width(10), style.Height(10)).Label(name + " b")
 		})
 	}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start, Gap: 4}).Children(func() {
+		Column().Style(style.Align(style.Start), style.Gap(4)).Children(func() {
 			two(ButtonBase(), "button")
-			two(ButtonBase().Style(Style{Direction: style.Vertical}), "column")
+			two(ButtonBase().Style(style.Direction(style.Vertical)), "column")
 			two(CheckboxBase(on), "checkbox")
 			two(CheckboxStateBase(state), "checkstate")
 			m := MenuBase(menuOpen)

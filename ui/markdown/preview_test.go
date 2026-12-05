@@ -66,7 +66,7 @@ func TestViewPreview(t *testing.T) {
 				return nil
 			}
 			return func(tip ui.Element) {
-				tip.Style(ui.Style{Padding: style.Pad(8)})
+				tip.Style(style.Padding(8))
 				ui.Text("The Octocat")
 			}
 		},

@@ -12,10 +12,10 @@ import (
 // copyView is a view whose tree has keys, labels, an element closed (the
 // Row inside the toolbar) and one empty.
 func copyView() {
-	Column().Key("app").Style(Style{Padding: style.Pad(20)}).Children(func() {
+	Column().Key("app").Style(style.Padding(20)).Children(func() {
 		Row().Key("toolbar").Children(func() {
 			Row().Children(func() { Text("Deep"); Text("Deeper") })
-			Box().Label("Spacer").Style(Style{Width: 8})
+			Box().Label("Spacer").Style(style.Width(8))
 		})
 		Text("Inside")
 	})
@@ -80,7 +80,7 @@ func TestInspectorCopiesStylesTurnedOffAsComments(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
 		Column().Children(func() {
-			box = Column().Key("box").Style(Style{Width: 100, Gap: 8, Padding: style.Pad(4)})
+			box = Column().Key("box").Style(style.Width(100), style.Gap(8), style.Padding(4))
 		})
 	})
 	openInspector(tt, in)

@@ -44,11 +44,11 @@ func effects(tt *Tester) []scene.EffectOp {
 func TestMaterialChangesPaintAlone(t *testing.T) {
 	tint := NewSignal(style.RGB(255, 0, 0))
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Padding: style.Pad(8)}).Children(func() {
+		Column().Style(style.Gap(8), style.Padding(8)).Children(func() {
 			for range 50 {
 				Text("row")
 			}
-			Box().Label("pane").Style(Style{Width: style.Px(100), Height: style.Px(40), Radius: 8}).
+			Box().Label("pane").Style(style.Width(100), style.Height(40), style.Radius(8)).
 				MaterialFunc(func() Material { return tinted{tint.Get()} })
 		})
 	}, 300, 2000)
@@ -84,7 +84,7 @@ func TestMaterialChangesPaintAlone(t *testing.T) {
 // again as they change.
 func TestMaterialReadsStates(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("pane").Style(Style{Width: style.Px(100), Height: style.Px(40)}).Material(tinted{style.RGB(0, 0, 0)}).OnClick(func() {})
+		Box().Label("pane").Style(style.Width(100), style.Height(40)).Material(tinted{style.RGB(0, 0, 0)}).OnClick(func() {})
 	}, 200, 100)
 	if fx := effects(tt); len(fx) != 1 || fx[0].Params[0] != [4]float32{0, 0, 0, 1} {
 		t.Fatalf("the material painted %+v", fx)
@@ -125,7 +125,7 @@ func (m pulse) PaintMaterial(p *Painter, box Rect, radii [4]float32) {
 func TestMaterialRepaintsNext(t *testing.T) {
 	var start time.Time
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(40)}).Material(pulse{&start})
+		Box().Style(style.Width(100), style.Height(40)).Material(pulse{&start})
 	}, 200, 100)
 	if !tt.FrameRequested() {
 		t.Fatal("a drawing that animates asked for no frame")
@@ -144,7 +144,7 @@ func TestMaterialRepaintsNext(t *testing.T) {
 func TestPreferencesRepaint(t *testing.T) {
 	var seen Preferences
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(10), Height: style.Px(10)}).Draw(func(p *Painter, r Rect) { seen = p.Preferences() })
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) { seen = p.Preferences() })
 	}, 100, 100)
 	tt.SetPreferences(Preferences{ReduceTransparency: true, ReduceMotion: true})
 	tt.Frame()

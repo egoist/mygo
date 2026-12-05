@@ -66,10 +66,10 @@ bar := changes.Span(0, -100)        // a signed bar around that baseline
 
 ```go
 label := func(side chart.Side, tick chart.Tick) {
-	ui.Text(tick.Label).Style(ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted})
+	ui.Text(tick.Label).Style(s.NoWrap(true), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 }
 chart.Plot(chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(), Label: label, Gap: 6}, build).
-	Style(ui.Style{Height: 200})
+	Style(s.Height(200))
 ```
 
 `build` 函数会收到 `area`，这是一个元素，可以设置样式（背景、边框，或绘制网格线和路径的 `Draw` 函数），也可以向其中添加标记。
@@ -88,10 +88,10 @@ chart.Plot(chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(), Label: label, Gap: 6}
 selected := ui.NewSignal(-1)
 for i, v := range sales {
 	chart.Rect(x.Band(i), y.Span(0, v)).
-		Style(ui.Style{Background: s.Palette.Accent, Radius: 4}).
+		Style(s.Background(s.Palette.Accent), s.Radius(4)).
 		OnClick(func() { selected.Set(i) })
 	chart.Anchor(x.At(i), y.At(v), s.Center, s.End, func() {
-		ui.Text(fmt.Sprint(v)).Style(ui.Style{NoWrap: true, FontSize: 11, Padding: s.Pad(0, 0, 4, 0)})
+		ui.Text(fmt.Sprint(v)).Style(s.NoWrap(true), s.FontSize(11), s.Padding(0, 0, 4, 0))
 	})
 }
 ```
@@ -104,12 +104,12 @@ var barMove = &ui.Transition{
 	Position:  true,
 	Size:      true,
 }
-var barStyle = ui.Style{Radius: 4, Background: s.Palette.Accent, Transition: barMove}
+var barStyle = s.Of(s.Radius(4), s.Background(s.Palette.Accent), ui.Animate(barMove))
 
 for i := range months {
-	ui.Box().Style(func() ui.Style {
-		return chart.RectStyle(x.Band(i), y.Span(0, sales.Get()[i])).With(barStyle)
-	}).Tooltip(func() string {
+	ui.Box().Style(s.Dynamic(func() s.Attr {
+		return s.Of(chart.RectStyle(x.Band(i), y.Span(0, sales.Get()[i])), barStyle)
+	})).Tooltip(func() string {
 		return fmt.Sprintf("%s: %.0f", months[i], sales.Get()[i])
 	})
 }
@@ -143,11 +143,11 @@ chart.Plot(axes, func(area ui.Element) {
 		}
 	})
 	for i := range months {
-		ui.Box().Style(func() ui.Style {
-			return chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])).With(barStyle)
-		})
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			return s.Of(chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])), barStyle)
+		}))
 	}
-}).Style(ui.Style{Height: 200})
+}).Style(s.Height(200))
 ```
 
 ## 折线与面积
@@ -196,7 +196,7 @@ ui.Effect(func() {
 stacked := chart.Stack([][]float64{search, direct}, chart.StackStandard)
 for si, series := range stacked {
 	for i, seg := range series {
-		chart.Rect(x.Band(i), y.Span(seg.Lo, seg.Hi)).Style(ui.Style{Background: colors[si]})
+		chart.Rect(x.Band(i), y.Span(seg.Lo, seg.Hi)).Style(s.Background(colors[si]))
 	}
 }
 ```
@@ -210,7 +210,7 @@ slices := chart.Pie(shares, 0.03)
 hovered := ui.NewSignal(-1)
 
 var ring ui.Element
-ring = ui.Box().Style(ui.Style{Width: 160, Height: 160}).Label("Users by platform").
+ring = ui.Box().Style(s.Width(160), s.Height(160)).Label("Users by platform").
 	OnPointerMove(func(x, y float32) {
 		if i, ok := chart.SliceAt(slices, x-80, y-80, 50, 80); ok {
 			hovered.Set(i)
@@ -258,12 +258,12 @@ ui.Dynamic(func() {
 	if i < 0 {
 		return
 	}
-	chart.RuleX(xs[i], 1).Style(ui.Style{Background: s.Palette.TextMuted})
-	chart.Point(xs[i], ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: s.Palette.Accent})
+	chart.RuleX(xs[i], 1).Style(s.Background(s.Palette.TextMuted))
+	chart.Point(xs[i], ys[i], 10, 10).Style(s.Radius(5), s.Background(s.Palette.Accent))
 	chart.Anchor(xs[i], 1, s.Center, s.Start, func() {
-		ui.Text(describe(i)).Style(ui.Style{
-			NoWrap: true, Padding: s.Pad(3, 8), Radius: 6, Background: s.Palette.Surface,
-		})
+		ui.Text(describe(i)).Style(
+			s.NoWrap(true), s.Padding(3, 8), s.Radius(6), s.Background(s.Palette.Surface),
+		)
 	})
 })
 ```

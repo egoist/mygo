@@ -24,7 +24,7 @@ ui.Sidebar(mailbox, func() {
 	ui.SidebarSection("Tags", nil, func() {
 		ui.SidebarItem("work", nil, "Work")
 	})
-}).Label("Mailboxes").Style(ui.Style{Width: 220})
+}).Label("Mailboxes").Style(s.Width(220))
 ```
 
 - `ui.SidebarItem(id, icon, label)` chooses `id`, showing `label` after
@@ -59,7 +59,7 @@ ui.Effect(func() {
 ui.Sidebar(page, func() {
 	ui.SidebarItem("/notes", nil, "Notes")
 	ui.SidebarItem("/files", nil, "Files")
-}).Label("Pages").Style(ui.Style{Width: 220})
+}).Label("Pages").Style(s.Width(220))
 ```
 
 ## Accessibility

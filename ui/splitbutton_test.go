@@ -27,7 +27,7 @@ func (a *splitApp) menu(m *Menu) {
 }
 
 func (a *splitApp) view() {
-	Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+	Column().Style(style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
 		Button("Before")
 		save := SplitButton("Save")
 		save.Group.Label("Saving").Disabled(a.disabled)
@@ -202,7 +202,7 @@ func TestSplitButtonDisabled(t *testing.T) {
 func TestSplitButtonLook(t *testing.T) {
 	var plain, primary SplitButtonParts
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+		Row().Style(style.Padding(20), style.Gap(8)).Children(func() {
 			Button("Open").Label("Open")
 			plain = SplitButton("Save")
 			primary = PrimarySplitButton("Send")

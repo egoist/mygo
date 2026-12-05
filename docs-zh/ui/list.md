@@ -8,8 +8,8 @@
 chosen := ui.NewSignal(0)
 
 ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
-	ui.Text(f.Name).Style(ui.Style{NoWrap: true, Grow: 1})
-	ui.Text(f.Size).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+	ui.Text(f.Name).Style(s.NoWrap(true), s.Grow(1))
+	ui.Text(f.Size).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 }).Select(chosen).RowLabel(func(f File) string { return f.Name }).
 	OnActivate(openFile).Label("Files")
 ```
@@ -36,7 +36,7 @@ ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 
 ```go
 ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
-	ui.Text("No results").Style(ui.Style{TextColor: s.Palette.TextMuted, Padding: s.Pad(12)})
+	ui.Text("No results").Style(s.TextColor(s.Palette.TextMuted), s.Padding(12))
 }, func() {
 	ui.List(results, func(r Result) int { return r.ID }, func(r Result, _ ui.ListRow) {
 		ui.Text(r.Title)
@@ -62,7 +62,7 @@ files := ui.NewSignalFunc(initialFiles, nil)
 chosen := ui.NewSet[int]()
 
 ui.List(files, func(f File) int { return f.ID }, func(f File, _ ui.ListRow) {
-	ui.Text(f.Name).Style(ui.Style{NoWrap: true})
+	ui.Text(f.Name).Style(s.NoWrap(true))
 }).SelectMany(chosen).RowLabel(func(f File) string { return f.Name }).Label("Files")
 
 ui.Button(func() string { return fmt.Sprintf("Delete %d", chosen.Len()) }).
@@ -133,7 +133,7 @@ ui.List(tasks, Task.Key, taskRow).
 `RowWidth(w)` 让行至少有 `w` DIP 宽（一个数，或返回数的信号或函数），正如表格的列所需要的：行比列表宽时，列表也会横向滚动（横向滚动滚轮，或按住 Shift）；不比列表宽时，行会扩展到列表的宽度。行上方的表头通过 `ScrollWith(el)` 跟随行一起滚动：给它设置 `Overflow: s.Clip`，滚出去的部分就不会显示。`ScrollX()` 返回行横向滚动了多远。`ui.Table` 就是这样处理它的列的。
 
 ```go
-head := ui.Row().Style(ui.Style{Overflow: s.Clip}).Children(titles)
+head := ui.Row().Style(s.Overflow(s.Clip)).Children(titles)
 ui.List(files, File.Key, fileRow).RowWidth(columnsWidth).ScrollWith(head)
 ```
 

@@ -120,7 +120,7 @@ func TestListScrollMakesOnlyTheRowsComing(t *testing.T) {
 	var l *ListElement[int, int]
 	made := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			Text("Header")
 			l = List(ints(1_000_000), self, func(i int, r ListRow) {
 				made++
@@ -175,8 +175,8 @@ func TestListVariableHeights(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(10000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf("Row %d", i) })
-		}).Style(Style{Padding: style.Pad(0)})
+			Box().Style(style.Height(varied(i))).Children(func() { Textf("Row %d", i) })
+		}).Style(style.Padding(0))
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 10 {
 		t.Fatalf("shows rows %d to %d", first, last)
@@ -216,8 +216,8 @@ func TestListFillsTheFirstFrame(t *testing.T) {
 	var l *ListElement[int, int]
 	NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: 3})
-		}).Style(Style{Padding: style.Pad(0)}).RowStyle(Style{Padding: style.Pad(0)})
+			Box().Style(style.Height(3))
+		}).Style(style.Padding(0)).RowStyle(style.Padding(0))
 	}, 300, 400)
 	if first, last := l.Visible(); first != 0 || last < 133 {
 		t.Errorf("the first frame shows rows %d to %d of 3 DIPs in 400", first, last)
@@ -232,7 +232,7 @@ func TestListHugeScrollsByFractions(t *testing.T) {
 	items := ints(n)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(items, self, func(i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: style.Pad(0)})
+		l = List(items, self, func(i int, r ListRow) {}).RowHeight(20).Style(style.Padding(0))
 	}, 300, 400)
 	l.ScrollTo(n/2, style.Start)
 	tt.Frame()
@@ -265,12 +265,12 @@ func TestListScrollTo(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: style.Px(varied(i))})
-		}).Style(Style{Padding: style.Pad(0)})
+			Box().Style(style.Height(varied(i)))
+		}).Style(style.Padding(0))
 	}, 300, 400)
 	for _, c := range []struct {
 		row   int
-		align style.Align
+		align style.Alignment
 	}{{500, style.Start}, {700, style.End}, {300, style.Center}, {999, style.Start}, {0, style.End}, {42, 0}} {
 		l.ScrollTo(c.row, c.align)
 		tt.Frame()
@@ -312,7 +312,7 @@ func TestListKeepsPlaceAsRowsComeAbove(t *testing.T) {
 	tt := NewTester(func() {
 		l = List(items, func(m msg) int { return m.id }, func(m msg, r ListRow) {
 			made[m.id]++
-			Box().Style(Style{Height: 30}).Children(func() { Textf("Item %d", m.id) })
+			Box().Style(style.Height(30)).Children(func() { Textf("Item %d", m.id) })
 		})
 	}, 300, 400)
 	l.ScrollTo(100, style.Start)
@@ -373,7 +373,7 @@ func TestListSelection(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(500), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: style.Px(varied(i))}).Children(func() { Textf("Row %d", i) })
+			Box().Style(style.Height(varied(i))).Children(func() { Textf("Row %d", i) })
 		}).Select(sel).OnActivate(func(i int) { activated = append(activated, i) })
 	}, 300, 400)
 	if err := tt.Click("Row 2"); err != nil {
@@ -610,7 +610,7 @@ func TestListSizedByItsRows(t *testing.T) {
 	items := NewSignalFunc(ints(3), nil)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(items, self, textRow).RowHeight(20).Style(Style{Grow: -1, Padding: style.Pad(0)})
+		l = List(items, self, textRow).RowHeight(20).Style(style.Grow(-1), style.Padding(0))
 		Text("After")
 	}, 300, 400)
 	if r := l.Bounds(); r.H != 60 {
@@ -729,7 +729,7 @@ func TestListKeepsPlaceAcrossResizes(t *testing.T) {
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
 			Text(fmt.Sprintf("Row %d: %s", i, "a line long enough to wrap when the list is narrow"))
-		}).Style(Style{Padding: style.Pad(0)})
+		}).Style(style.Padding(0))
 	}, 600, 400)
 	l.ScrollTo(500, style.Start)
 	tt.Frame()

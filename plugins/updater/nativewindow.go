@@ -117,7 +117,7 @@ func (w *window) view() {
 	c := ui.Current()
 	c.SetThemes(theme(ui.LightTheme()), theme(ui.DarkTheme()))
 	w.keys()
-	page := ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(padTop, padSide, padBottom, padSide), Gap: footGap}
+	page := style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padTop, padSide, padBottom, padSide), style.Gap(footGap))
 	root := ui.Column().Style(page)
 	root.Children(func() {
 		ui.Dynamic(func() {
@@ -130,18 +130,18 @@ func (w *window) view() {
 
 // parts makes the parts of the view v.
 func (w *window) parts(c *ui.Context, v frontend.View) {
-	top := ui.Style{Grow: 1, Gap: iconGap, Align: style.Start}
+	top := style.Of(style.Grow(1), style.Gap(iconGap), style.Align(style.Start))
 	if v.Release {
-		top.Align = style.Stretch
+		top = style.Of(top, style.Align(style.Stretch))
 	}
 	w.row(top).Children(func() {
 		if w.icon != nil {
-			ui.Image(w.icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize), NoShrink: true, AlignSelf: style.Start})
+			ui.Image(w.icon).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true), style.AlignSelf(style.Start))
 		}
-		w.body = ui.Column().Style(ui.Style{Grow: 1}).Children(func() { w.content(c, v) })
+		w.body = ui.Column().Style(style.Grow(1)).Children(func() { w.content(c, v) })
 	})
 	w.shown = w.shown[:0]
-	foot := ui.Style{Gap: 10, NoShrink: true}
+	foot := style.Of(style.Gap(10), style.NoShrink(true))
 	w.row(foot).Children(func() {
 		w.aside = w.row(foot).Children(func() { w.makeButtons(c, v, true) })
 		ui.Spacer()
@@ -150,7 +150,7 @@ func (w *window) parts(c *ui.Context, v frontend.View) {
 }
 
 // row makes a row.
-func (w *window) row(s ui.Style) ui.Element { return ui.Row().Style(s) }
+func (w *window) row(s style.Attr) ui.Element { return ui.Row().Style(s) }
 
 // rem returns size, in parts of the 13 DIPs of the page's text, at the
 // theme's size of text.
@@ -166,31 +166,31 @@ func rem(c *ui.Context, size float32) float32 {
 // the view.
 func (w *window) content(c *ui.Context, v frontend.View) {
 	small := rem(c, 11)
-	ui.Text(v.Title).Style(ui.Style{FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
+	ui.Text(v.Title).Style(style.FontWeight(style.Bold), style.Padding(0, 0, 4, 0))
 	if v.Message != "" {
-		ui.Text(v.Message).Style(ui.Style{Padding: style.Pad(0, 0, 6, 0)})
+		ui.Text(v.Message).Style(style.Padding(0, 0, 6, 0))
 	}
 	if v.Bar {
-		ui.Box().Style(ui.Style{Padding: style.Pad(6, 0, 4, 0)}).Children(func() {
+		ui.Box().Style(style.Padding(6, 0, 4, 0)).Children(func() {
 			ui.ProgressBar(w.progress.Get).Label(v.Title)
 		})
 	}
 	if v.Detail != "" {
 		// All of it, however long: the window grows to fit it, and a
 		// tooltip would cover the title.
-		ui.Text(v.Detail).Style(ui.Style{FontSize: small, TextColor: style.Palette.TextMuted}).Selectable()
+		ui.Text(v.Detail).Style(style.FontSize(small), style.TextColor(style.Palette.TextMuted)).Selectable()
 	}
 	if len(v.Notes) > 0 {
-		ui.Column().Style(ui.Style{Grow: 1, Padding: style.Pad(6, 0, 0, 0)}).Children(func() {
-			ui.Text(w.texts.ReleaseNotes).Style(ui.Style{FontSize: small, FontWeight: style.Bold, Padding: style.Pad(0, 0, 4, 0)})
-			ui.ScrollView().Style(ui.Style{Grow: 1, Background: panel, BorderWidth: 1, BorderColor: style.Palette.Border,
-				Padding: style.Pad(8, 12)}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Padding(6, 0, 0, 0)).Children(func() {
+			ui.Text(w.texts.ReleaseNotes).Style(style.FontSize(small), style.FontWeight(style.Bold), style.Padding(0, 0, 4, 0))
+			ui.ScrollView().Style(style.Grow(1), style.Background(panel), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+				style.Padding(8, 12)).Children(func() {
 				notes(c, v.Notes)
 			})
 		})
 	}
 	if v.Checkbox {
-		w.row(ui.Style{Padding: style.Pad(10, 0, 0, 0)}).Children(func() {
+		w.row(style.Padding(10, 0, 0, 0)).Children(func() {
 			ui.Checkbox(w.checked, w.texts.AutomaticDownloads)
 		})
 	}
@@ -199,7 +199,7 @@ func (w *window) content(c *ui.Context, v frontend.View) {
 // makeButtons makes the buttons of the view set aside, or the others.
 func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 	height := float32(math.Round(float64(rem(c, 24))))
-	look := ui.Style{Padding: style.Pad(0, 14), Height: style.Px(height), MinWidth: style.Px(84), NoWrap: true}
+	look := style.Of(style.Padding(0, 14), style.Height(height), style.MinWidth(84), style.NoWrap(true))
 	for _, b := range v.Buttons {
 		if b.Aside != aside {
 			continue
@@ -208,7 +208,7 @@ func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
 		if b.Default {
 			e = ui.PrimaryButton(b.Label).Style(look)
 		} else {
-			e = ui.Button(b.Label).Style(look.With(ui.Style{Shadow: style.Shadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}}))
+			e = ui.Button(b.Label).Style(look, style.Shadow(style.BoxShadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}))
 		}
 		prompt := v.Prompt
 		e.Disabled(b.Disabled).OnClick(func() { w.respond(prompt, b) })

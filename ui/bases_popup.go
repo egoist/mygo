@@ -706,7 +706,7 @@ func (s *SelectParts[T]) Popup(fn func(panel Element), place ...Placement) {
 	s.p.popup(RoleListBox, func(panel Element) {
 		clear(s.items)
 		s.hi.Set(0)
-		panel.baseStyle(Style{MinWidth: style.Px(e.n(s.Trigger.id).w)})
+		panel.baseStyle(style.MinWidth(e.n(s.Trigger.id).w))
 		fn(panel)
 	}, place)
 }

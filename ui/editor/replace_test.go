@@ -518,7 +518,7 @@ func TestReplacementsFitContent(t *testing.T) {
 	st := &State{Buffer: NewBuffer("abXXXcd\nz"), FitContent: true}
 	st.SetReplacements([]Replacement{box(2, 5, 20, "Done")})
 	tt := newTester(func() {
-		ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(ui.Style{Width: style.Fill}) })
+		ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(style.Width(style.Fill)) })
 	}, 600, 400)
 	tt.Frame()
 	tt.Frame()

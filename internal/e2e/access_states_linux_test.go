@@ -23,7 +23,7 @@ func TestAccessBusyAndCurrent(t *testing.T) {
 	loading.Store(true)
 	var finish func() // what loading does, set on the main thread
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			ui.Breadcrumbs([]string{"Home", "Settings"}, func(int) {}).Label("Path")
 			load := ui.Button("Load")
 			messages := ui.Column().Label("Messages").Access(func(n *platform.AccessNode) {

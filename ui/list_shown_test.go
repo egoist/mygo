@@ -17,12 +17,12 @@ func TestListMadeWhileShown(t *testing.T) {
 	made := map[int]int{}
 	scroll := NewScrollState()
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(scroll).Style(Style{Height: 200, Width: style.Fill}).Children(func() {
+		ScrollView().TrackScroll(scroll).Style(style.Height(200), style.Width(style.Fill)).Children(func() {
 			List(ints(n), self, func(i int, r ListRow) {
 				made[i]++
-				Box().Style(Style{Height: 30}).Label(fmt.Sprint("Row ", i))
+				Box().Style(style.Height(30)).Label(fmt.Sprint("Row ", i))
 			}).MadeWhileShown(func(i int) bool { return i%2 == 1 }).
-				Style(Style{Grow: 0})
+				Style(style.Attr{})
 		})
 	}, 300, 200)
 	tt.Frame()

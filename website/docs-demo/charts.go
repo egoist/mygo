@@ -49,27 +49,27 @@ func (d *chartData) shuffle() {
 }
 
 var (
-	chartBox   = ui.Style{Width: 440, Height: 200}
-	plotStyle  = ui.Style{Width: s.Fill, Height: s.Fill}
-	axisLabel  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
+	chartBox   = s.Of(s.Width(440), s.Height(200))
+	plotStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	axisLabel  = s.Of(s.NoWrap(true), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	barMove    = &ui.Transition{Animation: ui.Animation{Duration: 300 * time.Millisecond}, Position: true, Size: true}
-	barStyle   = ui.Style{Radius: 4, Background: s.Palette.Accent, Transition: barMove}
-	legend     = ui.Style{Direction: s.Horizontal, Gap: 14, Padding: s.Pad(0, 0, 8, 0)}
-	swatch     = ui.Style{Width: 10, Height: 10, Radius: 3}
-	rule       = ui.Style{Background: s.Palette.TextMuted}
-	pointStyle = ui.Style{Radius: 5, Background: s.Palette.Accent, BorderWidth: 2, BorderColor: s.Palette.Background}
-	tip        = ui.Style{NoWrap: true, FontSize: 12, Padding: s.Pad(3, 8), Radius: 6, Background: s.Palette.Surface,
-		BorderWidth: 1, BorderColor: s.Palette.Border}
-	donutRow = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Gap: 24, Align: s.Center, Justify: s.Center}
-	donutMid = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
-	share    = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	barStyle   = s.Of(s.Radius(4), s.Background(s.Palette.Accent), ui.Animate(barMove))
+	legend     = s.Of(s.Direction(s.Horizontal), s.Gap(14), s.Padding(0, 0, 8, 0))
+	swatch     = s.Of(s.Width(10), s.Height(10), s.Radius(3))
+	rule       = s.Background(s.Palette.TextMuted)
+	pointStyle = s.Of(s.Radius(5), s.Background(s.Palette.Accent), s.BorderWidth(2), s.BorderColor(s.Palette.Background))
+	tip        = s.Of(s.NoWrap(true), s.FontSize(12), s.Padding(3, 8), s.Radius(6), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	donutRow = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Gap(24), s.Align(s.Center), s.Justify(s.Center))
+	donutMid = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
+	share    = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
 )
 
 func init() {
 	demo("chart", func() {
 		kind := ui.NewSignal(0)
 		d := newChartData()
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 12}).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12)).Children(func() {
 			ui.Segmented(kind, "Bars", "Line", "Stacked", "Donut").Label("Chart")
 			ui.Show(func() bool { return kind.Get() < 3 }, func() {
 				ui.Button("Shuffle").OnClick(d.shuffle)
@@ -126,9 +126,9 @@ func chartBars(d *chartData) {
 			}
 		})
 		for i := range chartMonths {
-			ui.Box().Style(func() ui.Style {
-				return chart.RectStyle(x.Band(i), y.Target().Span(0, d.search.Get()[i])).With(barStyle)
-			}).
+			ui.Box().Style(s.Dynamic(func() s.Attr {
+				return s.Of(chart.RectStyle(x.Band(i), y.Target().Span(0, d.search.Get()[i])), barStyle)
+			})).
 				Tooltip(func() string { return fmt.Sprintf("%s: %.0f visits", chartMonths[i], d.search.Get()[i]) })
 		}
 	}).Label("Visits by month").Style(plotStyle)
@@ -190,8 +190,8 @@ func chartStacked(d *chartData) {
 	}, nil)
 	ui.Row().Style(legend).Children(func() {
 		for s, name := range names {
-			ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
-				ui.Box().Style(swatch.With(ui.Style{Background: colors[s]}))
+			ui.Row().Style(row, s.Gap(6)).Children(func() {
+				ui.Box().Style(swatch, s.Background(colors[s]))
 				ui.Text(name).Style(small)
 			})
 		}
@@ -212,16 +212,16 @@ func chartStacked(d *chartData) {
 			chartGrid(area, ticks)
 			for s := range names {
 				for i := range chartMonths {
-					ui.Box().Style(func() ui.Style {
+					ui.Box().Style(s.Dynamic(func() s.Attr {
 						seg := stacked.Get()[s][i]
-						return chart.RectStyle(x.Band(i), y.Span(seg.Lo, seg.Hi)).With(ui.Style{Background: colors[s], Transition: barMove})
-					}).Tooltip(func() string {
+						return s.Of(chart.RectStyle(x.Band(i), y.Span(seg.Lo, seg.Hi)), s.Background(colors[s]), ui.Animate(barMove))
+					})).Tooltip(func() string {
 						seg := stacked.Get()[s][i]
 						return fmt.Sprintf("%s, %s: %.0f", chartMonths[i], names[s], seg.Hi-seg.Lo)
 					})
 				}
 			}
-		}).Label("Visits by month and source").Style(ui.Style{Width: s.Fill, Grow: 1})
+		}).Label("Visits by month and source").Style(s.Width(s.Fill), s.Grow(1))
 	})
 }
 
@@ -235,7 +235,7 @@ func chartDonut() {
 	hovered := ui.NewSignal(-1)
 	ui.Row().Style(donutRow).Children(func() {
 		var ring ui.Element
-		ring = ui.Box().Style(ui.Style{Width: 2 * outer, Height: 2 * outer}).Label("Users by platform").
+		ring = ui.Box().Style(s.Width(2*outer), s.Height(2*outer)).Label("Users by platform").
 			OnPointerMove(func(x, y float32) {
 				i, ok := chart.SliceAt(slices, x-outer, y-outer, inner, outer)
 				if !ok {
@@ -268,11 +268,11 @@ func chartDonut() {
 			hovered.Get()
 			ring.Repaint()
 		})
-		ui.Column().Style(ui.Style{Gap: 6}).Children(func() {
+		ui.Column().Style(s.Gap(6)).Children(func() {
 			for i, name := range chartNames {
 				ui.Row().Style(row).Children(func() {
-					ui.Box().Style(swatch.With(ui.Style{Background: colors[i]}))
-					ui.Text(fmt.Sprintf("%s  %.0f%%", name, chartShares[i])).Style(ui.Style{FontSize: 12})
+					ui.Box().Style(swatch, s.Background(colors[i]))
+					ui.Text(fmt.Sprintf("%s  %.0f%%", name, chartShares[i])).Style(s.FontSize(12))
 				})
 			}
 		})

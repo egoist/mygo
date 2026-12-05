@@ -3,7 +3,7 @@
 `Element.Draw` 在元素的背景之后、子元素之前直接绘制到元素的盒子中，使用以窗口 DIP 为单位的 `*ui.Painter`：
 
 ```go
-ui.Box().Style(ui.Style{Height: 120}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Height(120)).Draw(func(p *ui.Painter, r ui.Rect) {
 	var wave ui.Path
 	for i := 0; i <= 100; i++ {
 		x := r.X + r.W*float32(i)/100
@@ -22,7 +22,7 @@ ui.Box().Style(ui.Style{Height: 120}).Draw(func(p *ui.Painter, r ui.Rect) {
 
 ```go
 var box ui.Element
-ui.Box().Ref(&box).Style(ui.Style{Height: 40}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Ref(&box).Style(s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * float32(level.Peek()), H: r.H}, s.Palette.Accent, 4)
 })
 ui.Effect(func() {
@@ -109,8 +109,8 @@ p.FillPath(donut, s.Palette.Accent)
 用 `p.ShapeText(text, style, width)`（或 `c.ShapeText` / `ui.ShapeText`，`width == 0` 表示不换行）排版一个段落，并用 `p.Text(layout, x, y, color)` 绘制它：
 
 ```go
-ui.Box().Style(ui.Style{Width: 200, Height: 40}).Draw(func(p *ui.Painter, r ui.Rect) {
-	l := p.ShapeText("42%", ui.Style{FontWeight: s.Semibold}, 0)
+ui.Box().Style(s.Width(200), s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
+	l := p.ShapeText("42%", s.FontWeight(s.Semibold), 0)
 	p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, s.Palette.TextMuted)
 })
 ```
@@ -168,7 +168,7 @@ p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 ```go
 grid := ui.NewCanvas(400, 300) // pixels
 drawn := false
-ui.Box().Style(ui.Style{Width: 400, Height: 300}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Width(400), s.Height(300)).Draw(func(p *ui.Painter, r ui.Rect) {
 	if !drawn {
 		drawn = true
 		grid.Draw(p, func(cp *ui.Painter) {
@@ -198,7 +198,7 @@ ui.Box().Style(ui.Style{Width: 400, Height: 300}).Draw(func(p *ui.Painter, r ui.
 - `p.Now()` 返回这一帧的时间戳，`p.ReduceMotion()` 报告系统是否偏好减少动效，`p.AnimationFrame()`（或 `p.RepaintNext()`）安排元素在下一个显示帧重绘：
 
 ```go
-ui.Box().Style(ui.Style{Height: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
+ui.Box().Style(s.Height(4)).Draw(func(p *ui.Painter, r ui.Rect) {
 	if p.ReduceMotion() {
 		p.Fill(r, s.Palette.Accent, 2)
 		return

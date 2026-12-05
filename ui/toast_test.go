@@ -82,8 +82,8 @@ func TestToastLetsThePointerThrough(t *testing.T) {
 	tt := NewTester(func() {
 		c := cur()
 		ctx = c
-		Column().Style(Style{Height: style.Fill, Justify: style.End}).Children(func() {
-			Button("Corner").Style(Style{AlignSelf: style.Start}).OnClick(func() { clicks++ })
+		Column().Style(style.Height(style.Fill), style.Justify(style.End)).Children(func() {
+			Button("Corner").Style(style.AlignSelf(style.Start)).OnClick(func() { clicks++ })
 		})
 	}, 400, 300)
 	ctx.Toast("Hello")

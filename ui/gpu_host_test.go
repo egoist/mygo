@@ -220,10 +220,10 @@ func TestEveryFrameOnTheGPU(t *testing.T) {
 	g := &testGPU{}
 	x := NewSignal[float32](10)
 	h, s, frame := windowGPUHost(t, func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(200, 200, 200)}).Children(func() {
-			Box().Style(func() Style {
-				return Style{Width: 10, Height: 10, Background: style.RGB(0, 0, 255), Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(10)}
-			})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(200, 200, 200))).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(0, 0, 255)), style.Position(style.Absolute), style.Left(x.Get()), style.Top(10))
+			}))
 		})
 	}, func() (gpuRenderer, error) { return g, nil })
 	frame()
@@ -241,7 +241,7 @@ func TestTransformedFramesStayOnGPU(t *testing.T) {
 	g := &testGPU{}
 	active := true
 	h, s, frame := windowGPUHost(t, func() {
-		Box().Style(Style{Width: 30, Height: 20, Pose: style.Pose{X: 10, Y: 10, Rotate: 8}, Background: style.RGB(50, 80, 200)}).
+		Box().Style(style.Width(30), style.Height(20), style.Translate(10, 10), style.Rotate(8), style.Background(style.RGB(50, 80, 200))).
 			Draw(func(p *Painter, r Rect) {
 				if active {
 					p.AnimationFrame()
@@ -265,7 +265,7 @@ func TestAccelerated(t *testing.T) {
 	soft, fail := false, false
 	var told []bool
 	h, _, frame := windowGPUHost(t, func() {
-		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { told = append(told, p.Accelerated()) })
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) { told = append(told, p.Accelerated()) })
 	}, func() (gpuRenderer, error) {
 		switch {
 		case fail:
@@ -299,7 +299,7 @@ func TestAccelerated(t *testing.T) {
 	}
 	var headless []bool
 	Render(func() {
-		Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) { headless = append(headless, p.Accelerated()) })
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) { headless = append(headless, p.Accelerated()) })
 	}, 40, 40, 1)
 	if len(headless) == 0 || slices.Contains(headless, true) {
 		t.Errorf("headless: told %v", headless)
@@ -341,12 +341,12 @@ func TestWindowBackground(t *testing.T) {
 				c.SetTheme(LightTheme())
 			}
 		})
-		c.Root().Style(func() Style {
+		c.Root().Style(style.Dynamic(func() style.Attr {
 			if transparent.Get() {
-				return Style{Background: style.Transparent}
+				return style.Background(style.Transparent)
 			}
-			return Style{}
-		})
+			return cstyle{}
+		}))
 		Text("Hello")
 	}, func() (gpuRenderer, error) { return g, nil })
 	s := &backgroundSurface{}
@@ -417,8 +417,8 @@ func TestClosedWindowKeepsNoFrame(t *testing.T) {
 // bitmapView returns a view that shows bm as an image and draws it.
 func bitmapView(bm *Bitmap) func() {
 	return func() {
-		Image(bm).Style(Style{Width: 100, Height: 100})
-		Box().Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Image(bm).Style(style.Width(100), style.Height(100))
+		Box().Style(style.Width(100), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(bm, Rect{}, r)
 		})
 	}

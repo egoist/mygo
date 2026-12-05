@@ -143,7 +143,7 @@ look: a radius, colors, or motion of its own; empty `Enter` and `Exit`
 styles turn the fade off:
 
 ```go
-m.Style(ui.Style{Radius: 12, Enter: &ui.Style{}, Exit: &ui.Style{}})
+m.Style(s.Radius(12), s.Enter(), s.Exit())
 ```
 
 ### Every menu of a window

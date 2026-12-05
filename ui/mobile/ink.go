@@ -38,24 +38,24 @@ func Ink(el ui.Element) ui.Element {
 	grow := func() {}
 	ui.OnCleanup(func() { grow() })
 	el.Children(func() {
-		ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Overflow: style.Clip}).Children(func() {
-			ui.Box().Style(func() ui.Style {
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Overflow(style.Clip)).Children(func() {
+			ui.Box().Style(style.Dynamic(func() style.Attr {
 				r := s.Get()
-				st := ui.Style{Position: style.Absolute, Left: style.Px(r.x - r.r), Top: style.Px(r.y - r.r), Width: style.Px(2 * r.r), Height: style.Px(2 * r.r),
-					Radius: r.r, Background: style.RGBA(128, 128, 128, 0.2), Pose: style.Pose{Scale: 0.01}, Opacity: style.Frac(0)}
+				st := style.Of(style.Position(style.Absolute), style.Left(r.x-r.r), style.Top(r.y-r.r), style.Width(2*r.r), style.Height(2*r.r),
+					style.Radius(r.r), style.Background(style.RGBA(128, 128, 128, 0.2)), style.Scale(0.01), style.Opacity(0))
 				if r.shown {
-					st.Opacity = style.Frac(1)
+					st = style.Of(st, style.Opacity(1))
 				} else {
-					st.Transition = inkFading
+					st = style.Of(st, ui.Animate(inkFading))
 				}
 				if r.grown {
-					st.Pose = style.Pose{Scale: 1}
+					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 					if r.shown {
-						st.Transition = inkGrowing
+						st = style.Of(st, ui.Animate(inkGrowing))
 					}
 				}
 				return st
-			})
+			}))
 		})
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {

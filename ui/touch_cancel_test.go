@@ -14,8 +14,8 @@ import (
 // tallScroller is a scroll view filling a window over content h tall.
 func tallScroller(sv *Element, h float32) func() {
 	return func() {
-		*sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(h), NoShrink: true})
+		*sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(h), style.NoShrink(true))
 		})
 	}
 }
@@ -50,8 +50,8 @@ func TestTouchCancelRefreshesNothing(t *testing.T) {
 	refreshing := NewSignal(false)
 	refreshes := 0
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).PullToRefresh(refreshing, func() { refreshes++ }).Children(func() {
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).PullToRefresh(refreshing, func() { refreshes++ }).Children(func() {
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 10})
@@ -132,11 +132,11 @@ func TestPullToRefreshGoesWithIt(t *testing.T) {
 	pulls := NewSignal(true)
 	fired := 0
 	tt := NewTester(func() {
-		content := func() { Box().Style(Style{Height: style.Px(50), NoShrink: true}) }
+		content := func() { Box().Style(style.Height(50), style.NoShrink(true)) }
 		Show(pulls, func() {
-			ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).PullToRefresh(refreshing, func() { fired++ }).Children(content)
+			ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).PullToRefresh(refreshing, func() { fired++ }).Children(content)
 		}, func() {
-			ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(content)
+			ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(content)
 		})
 	}, 200, 200)
 	pulls.Set(false)
@@ -198,7 +198,7 @@ func TestFingerShowsNoHoverBars(t *testing.T) {
 func TestTouchCancelLongPressesNothing(t *testing.T) {
 	long, clicks := 0, 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnClick(func() { clicks++ }).OnLongPress(func() { long++ })
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnClick(func() { clicks++ }).OnLongPress(func() { long++ })
 	}, 200, 200)
 	tt.FingerDown(Point{50, 50})
 	tt.Advance(100 * time.Millisecond)

@@ -152,14 +152,14 @@ func (e *engine) after(c, p nodeID) nodeID {
 }
 
 // edges returns the room padding and border take on each side.
-func (s *Style) edges() (l, t, r, b float32) {
+func (s *cstyle) edges() (l, t, r, b float32) {
 	bt, br, bb, bl := s.borders()
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
 }
 
 // padAlong returns the room padding and border take along a row's
 // direction or a column's.
-func (s *Style) padAlong(row bool) float32 {
+func (s *cstyle) padAlong(row bool) float32 {
 	l, t, r, b := s.edges()
 	if row {
 		return l + r
@@ -169,7 +169,7 @@ func (s *Style) padAlong(row bool) float32 {
 
 // borders returns the widths of the border's sides: its Borders', or
 // BorderWidth on each.
-func (s *Style) borders() (t, r, b, l float32) {
+func (s *cstyle) borders() (t, r, b, l float32) {
 	if s.Borders.IsSet() {
 		return s.Borders.Top, s.Borders.Right, s.Borders.Bottom, s.Borders.Left
 	}
@@ -179,13 +179,13 @@ func (s *Style) borders() (t, r, b, l float32) {
 
 // borderSides returns the widths of the border's sides, top, right,
 // bottom and left, as a scene.Op's.
-func (s *Style) borderSides() [4]float32 {
+func (s *cstyle) borderSides() [4]float32 {
 	t, r, b, l := s.borders()
 	return [4]float32{t, r, b, l}
 }
 
 // bordered reports whether the style has a border of some width.
-func (s *Style) bordered() bool {
+func (s *cstyle) bordered() bool {
 	t, r, b, l := s.borders()
 	return t > 0 || r > 0 || b > 0 || l > 0
 }
@@ -202,7 +202,7 @@ func clampSize(v float32, mn, mx style.Length, base float32) float32 {
 }
 
 // scrolls reports whether the style scrolls horizontally and vertically.
-func (s *Style) scrolls() (x, y bool) {
+func (s *cstyle) scrolls() (x, y bool) {
 	switch s.Overflow {
 	case style.Scroll:
 		return false, true
@@ -347,7 +347,7 @@ func (e *engine) measurer(id nodeID) contentMeasurer {
 // content returns the size of the children of id laid out in its content
 // box of iw×ih: a height that is not definite (its Height not set) is
 // only room, which the children's percentage heights are not of.
-func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (float32, float32) {
+func (e *engine) content(id nodeID, s *cstyle, iw, ih float32, definite bool) (float32, float32) {
 	if e.n(id).flags&flagVirtual != 0 {
 		// What a virtual container holds is as high as its rows, known or
 		// estimated: it does not measure them.
@@ -487,7 +487,7 @@ func (e *engine) content(id nodeID, s *Style, iw, ih float32, definite bool) (fl
 
 // percentHeight reports whether the style's height, or its minimum or
 // maximum, is a percentage of its container's.
-func (s *Style) percentHeight() bool {
+func (s *cstyle) percentHeight() bool {
 	_, h := s.Height.Percent()
 	_, mn := s.MinHeight.Percent()
 	_, mx := s.MaxHeight.Percent()
@@ -495,11 +495,11 @@ func (s *Style) percentHeight() bool {
 }
 
 // isGrid reports whether the style lays its children out in a grid.
-func (s *Style) isGrid() bool { return s.Columns.Len() > 0 || s.Rows.Len() > 0 }
+func (s *cstyle) isGrid() bool { return s.Columns.Len() > 0 || s.Rows.Len() > 0 }
 
 // gaps returns the room between the children horizontally and
 // vertically.
-func (s *Style) gaps() (x, y float32) {
+func (s *cstyle) gaps() (x, y float32) {
 	x, y = s.Gap, s.Gap
 	if s.GapX != 0 {
 		x = s.GapX
@@ -512,7 +512,7 @@ func (s *Style) gaps() (x, y float32) {
 
 // flexGaps returns the room between the children along the direction and
 // between lines.
-func (s *Style) flexGaps(row bool) (along, lines float32) {
+func (s *cstyle) flexGaps(row bool) (along, lines float32) {
 	x, y := s.gaps()
 	if row {
 		return x, y
@@ -706,7 +706,7 @@ type flexLine struct {
 // neither side set, and the column stretches it across: as wide as the
 // column but for its margins, its height following, as CSS's. ok is false
 // for any other, and in a row, where its width follows its height.
-func stretchedRatio(s, cs *Style, iw, ih float32) (w, h float32, ok bool) {
+func stretchedRatio(s, cs *cstyle, iw, ih float32) (w, h float32, ok bool) {
 	ar := cs.AspectRatio
 	if ar <= 0 || iw >= inf || s.Direction == style.Horizontal || s.Wrap || s.WrapReverse {
 		return 0, 0, false
@@ -735,7 +735,7 @@ func stretchedRatio(s, cs *Style, iw, ih float32) (w, h float32, ok bool) {
 
 // spread returns where the first of n things goes in room free, and the
 // room between them, as a places them.
-func spread(a style.Align, free float32, n int) (start, between float32) {
+func spread(a style.Alignment, free float32, n int) (start, between float32) {
 	f := float32(n)
 	switch a {
 	case style.Center:
@@ -757,7 +757,7 @@ func spread(a style.Align, free float32, n int) (start, between float32) {
 // flips returns whether a flex container's children mirror across its
 // content box horizontally and vertically: right to left, reversed, or
 // wrapping in reverse.
-func (s *Style) flips(row, rtl, wrap bool) (x, y bool) {
+func (s *cstyle) flips(row, rtl, wrap bool) (x, y bool) {
 	wrapRev := s.WrapReverse && wrap
 	if row {
 		return rtl != s.Reverse, wrapRev
@@ -769,7 +769,7 @@ func (s *Style) flips(row, rtl, wrap bool) (x, y bool) {
 // content box of iw×ih from (l, t), on lines as many as Wrap needs, and
 // returns how far they reach along it and across it, and the width the
 // children mirror across right to left.
-func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, iw, ih float32) (extentMain, extentCross, span float32) {
+func (e *engine) arrangeFlex(id nodeID, s *cstyle, row, sx, sy, rtl bool, l, t, iw, ih float32) (extentMain, extentCross, span float32) {
 	mainSize, crossSize := ih, iw
 	if row {
 		mainSize, crossSize = iw, ih
@@ -1123,7 +1123,7 @@ func (e *engine) arrangeFlex(id nodeID, s *Style, row, sx, sy, rtl bool, l, t, i
 type kid struct {
 	id                 nodeID
 	main, cross, basis float32
-	align              style.Align
+	align              style.Alignment
 	// f is the part of its room it takes as it collapses, full the room
 	// it collapses from, or the size it is laid out at as a Size
 	// transition moves it (sizing), its room the size it shows.
@@ -1145,7 +1145,7 @@ type kid struct {
 // sizedAlong reports whether s sets the element's size along its parent's
 // direction, a row's Width or a column's Height, in a parent main wide or
 // high.
-func sizedAlong(s *Style, row bool, main float32) bool {
+func sizedAlong(s *cstyle, row bool, main float32) bool {
 	l := s.Height
 	if row {
 		l = s.Width
@@ -1214,7 +1214,7 @@ func (e *engine) shrinkKids(kids []kid, over float32, row bool, pw float32) {
 // floored returns the size w×h child c of a row measured at in iw×ih,
 // widened to minWidth when a text in it wrapped: laid out within less,
 // its words would break, as they do not in CSS, where the row overflows.
-func (e *engine) floored(c nodeID, cs *Style, w, h, iw, ih float32) (float32, float32) {
+func (e *engine) floored(c nodeID, cs *cstyle, w, h, iw, ih float32) (float32, float32) {
 	if iw >= inf || cs.NoShrink || !e.wrapped(c) {
 		return w, h
 	}
@@ -1272,7 +1272,7 @@ func (e *engine) minWidth(id nodeID, pw float32) float32 {
 // contentMin returns the narrowest the content of id lays out at, with
 // its padding and border: its widest word, or its children's minWidth,
 // side by side in a row.
-func (e *engine) contentMin(id nodeID, s *Style) float32 {
+func (e *engine) contentMin(id nodeID, s *cstyle) float32 {
 	n := e.n(id)
 	l, _, r, _ := s.edges()
 	var c float32
@@ -1318,7 +1318,7 @@ const (
 
 // margins sets the kid's margins from its style, along a row or a column,
 // its sides swapped where its parent mirrors it.
-func (k *kid) margins(cs *Style, row, flipMain, flipCross bool) {
+func (k *kid) margins(cs *cstyle, row, flipMain, flipCross bool) {
 	m := &cs.Margin
 	if !m.IsSet() {
 		return
@@ -1370,7 +1370,7 @@ func noAuto(v float32) float32 {
 // where they are, as CSS's relative positioning: Left over Right (Right
 // over Left right to left), Top over Bottom, their percentages of the
 // parent's content box iw×ih.
-func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
+func (s *cstyle) relative(rtl bool, iw, ih float32) (dx, dy float32) {
 	if s.Left == 0 && s.Right == 0 && s.Top == 0 && s.Bottom == 0 || s.Position > style.Relative {
 		return 0, 0
 	}
@@ -1392,7 +1392,7 @@ func (s *Style) relative(rtl bool, iw, ih float32) (dx, dy float32) {
 
 // outOfFlow reports whether the style takes its element out of its
 // parent's flow: Absolute, or attached.
-func (s *Style) outOfFlow() bool { return s.Position == style.Absolute || s.Attach != 0 }
+func (s *cstyle) outOfFlow() bool { return s.Position == style.Absolute || s.Attach != 0 }
 
 // relaid marks id, a row whose children measuring it laid out at sizes
 // other than those it gives them, to lay out again, and the nodes around
@@ -1483,7 +1483,7 @@ type childAligner interface {
 // its Size transition moves it, which is the room it takes there, so that
 // what is beside a panel sliding open moves with it. One that grows takes
 // the room the layout gives it.
-func (e *engine) sizing(c nodeID, cs *Style, row bool) (float32, bool) {
+func (e *engine) sizing(c nodeID, cs *cstyle, row bool) (float32, bool) {
 	if e.n(c).flags&flagMoving == 0 || cs.growIn(row) != 0 {
 		return 0, false
 	}

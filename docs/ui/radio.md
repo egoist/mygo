@@ -30,7 +30,7 @@ ui.RadioGroup(func() {
 	ui.Radio(align, s.Start, "Left")
 	ui.Radio(align, s.Center, "Center")
 	ui.Radio(align, s.End, "Right")
-}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+}).Label("Alignment").Style(s.Direction(s.Horizontal), s.Gap(16))
 ```
 
 Read the signal in a binding, `ui.Watch` or `ui.Effect` to follow the

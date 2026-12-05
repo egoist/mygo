@@ -41,7 +41,7 @@ func fillSpan(t *testing.T, tt *Tester, s string, c style.Color) (int, int) {
 func TestAvatarImageFillsOverriddenSize(t *testing.T) {
 	bmp := NewBitmap(image.NewRGBA(image.Rect(0, 0, 4, 4)))
 	tt := NewTester(func() {
-		Avatar("Ada Lovelace", bmp).Style(Style{Width: 64, Height: 64, Radius: 32})
+		Avatar("Ada Lovelace", bmp).Style(style.Width(64), style.Height(64), style.Radius(32))
 	}, 200, 100)
 	a := tt.find("Ada Lovelace")
 	n := tt.e.n(a)
@@ -89,11 +89,11 @@ func TestMeter(t *testing.T) {
 	levels := &MeterLevels{Warning: 70, Critical: 90}
 	battery := &MeterLevels{Warning: 20, Critical: 10}
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			Meter(50.0, 0, 100, levels).Style(Style{Width: 100}).Label("Fine")
-			Meter(80.0, 0, 100, levels).Style(Style{Width: 100}).Label("Warning")
-			Meter(95.0, 0, 100, levels).Style(Style{Width: 100}).Label("Critical")
-			Meter(15.0, 0, 100, battery).Style(Style{Width: 100}).Label("Battery")
+		Column().Style(style.Gap(10), style.Padding(10), style.Align(style.Start)).Children(func() {
+			Meter(50.0, 0, 100, levels).Style(style.Width(100)).Label("Fine")
+			Meter(80.0, 0, 100, levels).Style(style.Width(100)).Label("Warning")
+			Meter(95.0, 0, 100, levels).Style(style.Width(100)).Label("Critical")
+			Meter(15.0, 0, 100, battery).Style(style.Width(100)).Label("Battery")
 		})
 	}, 200, 200)
 	for _, want := range []struct {
@@ -118,11 +118,11 @@ func TestMeterColors(t *testing.T) {
 	storage := &MeterLevels{Warning: 80, Critical: 95, NormalColor: gray, WarningColor: amber}
 	quota := &MeterLevels{NormalColor: brand}
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(10), style.Padding(10), style.Align(style.Start)).Children(func() {
 			for i, v := range []float64{50, 85, 97} {
-				Meter(v, 0, 100, storage).Style(Style{Width: 100}).Label([]string{"Fine", "Warning", "Critical"}[i])
+				Meter(v, 0, 100, storage).Style(style.Width(100)).Label([]string{"Fine", "Warning", "Critical"}[i])
 			}
-			Meter(30.0, 0, 100, quota).Style(Style{Width: 100, Background: track}).Label("Quota")
+			Meter(30.0, 0, 100, quota).Style(style.Width(100), style.Background(track)).Label("Quota")
 		})
 	}, 200, 200)
 	for _, want := range []struct {
@@ -143,8 +143,8 @@ func TestMeterColors(t *testing.T) {
 	battery := &MeterLevels{Warning: 20, Critical: 10, CriticalColor: amber}
 	level := NewSignal(5.0)
 	tt = NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			Meter(level, 0, 100, battery).Style(Style{Width: 100}).Label("Battery")
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
+			Meter(level, 0, 100, battery).Style(style.Width(100)).Label("Battery")
 		})
 	}, 200, 100)
 	if first, last := fillSpan(t, tt, "Battery", amber); first > 1 || last > 5 {
@@ -171,8 +171,8 @@ func TestProgressColor(t *testing.T) {
 			if rtl.Get() {
 				dir = RightToLeft
 			}
-			Column().Direction(dir).Style(Style{Align: style.Start}).Children(func() {
-				ProgressBar(value).Style(Style{Width: 200, Height: 10, TextColor: brand, Background: track}).Label("Storage")
+			Column().Direction(dir).Style(style.Align(style.Start)).Children(func() {
+				ProgressBar(value).Style(style.Width(200), style.Height(10), style.TextColor(brand), style.Background(track)).Label("Storage")
 			})
 		})
 	}, 200, 100)
@@ -246,8 +246,8 @@ func TestRating(t *testing.T) {
 func TestSliderReleaseBeforeFrame(t *testing.T) {
 	v := NewSignal(0.0)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Slider(v, 0, 100).Style(Style{Width: 220}).Label("Volume")
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Slider(v, 0, 100).Style(style.Width(220)).Label("Volume")
 		})
 	}, 300, 100)
 	r := box(t, tt, "Volume")

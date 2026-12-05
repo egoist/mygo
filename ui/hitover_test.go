@@ -12,11 +12,11 @@ func TestPosedOutOfItsParentTakesClicks(t *testing.T) {
 	x := NewSignal[float32](0)
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 40}).Children(func() {
-				Box().Style(func() Style {
-					return Style{Width: 40, Height: 40, Background: gRed, Pose: style.Pose{X: x.Get()}}
-				}).OnClick(func() { clicks++ })
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(100), style.Height(40)).Children(func() {
+				Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(40), style.Height(40), style.Background(gRed), style.X(x.Get()))
+				})).OnClick(func() { clicks++ })
 			})
 		})
 	}, 300, 200)
@@ -34,12 +34,12 @@ func TestPosedOutOfItsParentTakesClicks(t *testing.T) {
 func TestDeepHitLikeHit(t *testing.T) {
 	var out, pass Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 40}).Children(func() {
-				out = Box().Style(Style{Position: style.Absolute, Left: 150, Top: 0, Width: 40, Height: 40})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(100), style.Height(40)).Children(func() {
+				out = Box().Style(style.Position(style.Absolute), style.Left(150), style.Width(40), style.Height(40))
 			})
-			pass = Box().Style(Style{Width: 100, Height: 40}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 40, ZIndex: 1})
+			pass = Box().Style(style.Width(100), style.Height(40)).Children(func() {
+				Box().Style(style.Width(40), style.Height(40), style.ZIndex(1))
 			}).PassThrough(true)
 		})
 	}, 300, 200)
@@ -59,10 +59,10 @@ func TestPressOutOfAClickableParentReachesIt(t *testing.T) {
 	clicks := 0
 	var parent Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			parent = Box().Style(Style{Width: 100, Height: 40}).OnClick(func() { clicks++ }).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: 150, Top: 0, Width: 40, Height: 40})
-				Box().Style(Style{Width: 40, Height: 80, NoShrink: true})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			parent = Box().Style(style.Width(100), style.Height(40)).OnClick(func() { clicks++ }).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(150), style.Width(40), style.Height(40))
+				Box().Style(style.Width(40), style.Height(80), style.NoShrink(true))
 			})
 		})
 	}, 300, 200)

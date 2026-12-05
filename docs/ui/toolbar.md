@@ -14,7 +14,7 @@ controls after it to the end.
 ```go
 bold := ui.NewSignal(false)
 italic := ui.NewSignal(false)
-toggled := ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
+toggled := s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))
 
 ui.Toolbar(func() {
 	ui.BackButton(router)
@@ -53,7 +53,7 @@ ui.Toolbar(func() {
 	save.Button.OnClick(app.save)
 	save.Arrow.Menu(func(m *ui.Menu) { m.Item("Save As…").OnClick(app.saveAs) })
 	ui.Button("Share").OnClick(app.share)
-}).Label("Format").Style(ui.Style{Width: s.Fill})
+}).Label("Format").Style(s.Width(s.Fill))
 ```
 
 ## Accessibility

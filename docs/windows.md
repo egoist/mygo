@@ -468,18 +468,18 @@ UI, `c.Vibrancy()` reports it, so a view draws its own panel elsewhere.
 (macOS 14), and `c.Vibrancy()` then reports none:
 
 ```go
-var panel = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12)}
+var panel = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12))
 
 func (app *App) about() {
 	c := ui.Current()
 	vibrant := c.Vibrancy()
-	c.Root().Style(ui.Style{Background: s.Transparent})
-	ui.Column().Style(func() ui.Style {
+	c.Root().Style(s.Background(s.Transparent))
+	ui.Column().Style(s.Dynamic(func() s.Attr {
 		if vibrant.Get() {
 			return panel // over the popover's material
 		}
-		return panel.With(ui.Style{Background: s.Palette.Surface, Radius: 10})
-	}).Children(func() { ui.Text("MyGo") })
+		return s.Of(panel, s.Background(s.Palette.Surface), s.Radius(10))
+	})).Children(func() { ui.Text("MyGo") })
 }
 ```
 
@@ -599,9 +599,9 @@ fl := mygo.NewFlyout(mygo.FlyoutOptions{
 	MinWidth:   260,
 	MaxHeight:  480,
 	Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 8}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Text("Nodes")
-			ui.ScrollView().Style(ui.Style{Grow: 1}).Children(app.nodes)
+			ui.ScrollView().Style(s.Grow(1)).Children(app.nodes)
 			ui.Show(func() bool { return app.err.Get() != "" }, func() {
 				ui.Text(app.err) // a signal the app sets as it fails
 			})

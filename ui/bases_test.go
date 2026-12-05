@@ -21,10 +21,10 @@ func TestControlBases(t *testing.T) {
 		Column().Children(func() {
 			ButtonBase().Label("Close").OnClick(func() { clicks++ }).Children(func() { Text("×") })
 			CheckboxBase(agree).Children(func() { Text("Agree") })
-			CheckboxStateBase(all).Label("All").Style(Style{Width: 20, Height: 20})
-			SwitchBase(on).Label("Wi-Fi").Style(Style{Width: 20, Height: 20})
-			SliderBase(vol, 0, 10).Label("Volume").Style(Style{Width: 100, Height: 20})
-			TextInputBase(name).Label("Name").Style(Style{Width: 100, Height: 20})
+			CheckboxStateBase(all).Label("All").Style(style.Width(20), style.Height(20))
+			SwitchBase(on).Label("Wi-Fi").Style(style.Width(20), style.Height(20))
+			SliderBase(vol, 0, 10).Label("Volume").Style(style.Width(100), style.Height(20))
+			TextInputBase(name).Label("Name").Style(style.Width(100), style.Height(20))
 		})
 	}, 400, 400)
 	read := func(label string) platform.AccessNode {
@@ -86,13 +86,13 @@ func TestOverlayBases(t *testing.T) {
 	badge := NewSignal(true)
 	var anchor, help Element
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(40), style.Gap(20), style.Align(style.Start)).Children(func() {
 			anchor = Button("More")
 			PopoverBase(anchor, pop, func(panel Element) {
 				Text("Shared")
 			}, Placement{Side: SideRight, Offset: 8})
 			DialogBase(dlg, func(backdrop, panel Element) {
-				panel.Style(Style{Padding: style.Pad(10)})
+				panel.Style(style.Padding(10))
 				Button("OK").OnClick(func() { dlg.Set(false) })
 			})
 			help = Button("Help")
@@ -152,11 +152,11 @@ func TestMenuBase(t *testing.T) {
 	size := NewSignal("M")
 	var did []string
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			m := MenuBase(open)
 			m.Trigger.Label("Actions").Children(func() { Text("⋯") })
 			m.Popup(func(panel Element) {
-				panel.Style(Style{Padding: style.Pad(4)})
+				panel.Style(style.Padding(4))
 				for _, a := range []string{"Copy", "Cut"} {
 					m.Item().Label(a).OnClick(func() { did = append(did, a) }).Children(func() { Text(a) })
 				}
@@ -217,7 +217,7 @@ func TestContextMenuBase(t *testing.T) {
 	open := NewSignal(false)
 	var did []string
 	tt := NewTester(func() {
-		row := Row().Focusable().Label("Report").Style(Style{Width: 300, Height: 100})
+		row := Row().Focusable().Label("Report").Style(style.Width(300), style.Height(100))
 		m := ContextMenuBase(row, open)
 		m.Popup(func(panel Element) {
 			m.Item().Label("Rename").OnClick(func() { did = append(did, "Rename") }).Children(func() { Text("Rename") })
@@ -245,13 +245,13 @@ func TestContextMenuBase(t *testing.T) {
 func TestSelectBase(t *testing.T) {
 	size := NewSignal(2)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			sel := SelectBase(size)
 			sel.Trigger.Label("Size").Children(func() { Text("Size") })
 			sel.Popup(func(panel Element) {
 				panel.Label("Sizes")
 				for i, v := range []string{"Small", "Medium", "Large"} {
-					sel.Item(i + 1).Label(v).Style(Style{Padding: style.Pad(4), Focused: &Style{Background: style.Palette.Accent}}).
+					sel.Item(i+1).Label(v).Style(style.Padding(4), style.Focused(style.Background(style.Palette.Accent))).
 						Children(func() { Text(v) })
 				}
 			})
@@ -327,7 +327,7 @@ func TestChoiceAndDisclosureBases(t *testing.T) {
 				return nil
 			}, func(s string, r TreeRow) {
 				Text(s)
-			}).Style(Style{Height: 100})
+			}).Style(style.Height(100))
 		})
 	}, 400, 600)
 	tt.Click("Issues")
@@ -373,7 +373,7 @@ func TestToastViewportBase(t *testing.T) {
 	tt := NewTester(func() {
 		c = Current()
 		ToastViewportBase(func(v Element) {
-			v.Style(Style{Position: style.Absolute, Top: 10, Right: 10})
+			v.Style(style.Position(style.Absolute), style.Top(10), style.Right(10))
 		}, func(t ToastParts) {
 			Text("» " + t.Title)
 			t.ActionButton().Children(func() { Text(t.Action) })
@@ -411,21 +411,21 @@ func TestMenuBaseSubmenu(t *testing.T) {
 	open := NewSignal(false)
 	var did []string
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			m := MenuBase(open)
 			m.Trigger.Label("File").Children(func() { Text("File") })
 			m.Popup(func(panel Element) {
-				panel.Style(Style{Padding: style.Pad(4), Width: 120})
+				panel.Style(style.Padding(4), style.Width(120))
 				m.Item().Label("New").OnClick(func() { did = append(did, "New") }).Children(func() { Text("New") })
 				share := m.Submenu()
-				share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share ›") })
+				share.Trigger.Label("Share").Style(style.Height(24)).Children(func() { Text("Share ›") })
 				share.Popup(func(panel Element) {
-					panel.Style(Style{Padding: style.Pad(4), Width: 100})
+					panel.Style(style.Padding(4), style.Width(100))
 					for _, a := range []string{"Mail", "Messages"} {
 						share.Item().Label(a).OnClick(func() { did = append(did, a) }).Children(func() { Text(a) })
 					}
 				})
-				m.Item().Label("Close").Style(Style{Height: 24}).Children(func() { Text("Close") })
+				m.Item().Label("Close").Style(style.Height(24)).Children(func() { Text("Close") })
 			})
 		})
 	}, 500, 400)
@@ -497,15 +497,15 @@ func TestMenuBaseSubmenuRightToLeft(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		open := NewSignal(false)
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(20), Width: 500, Align: style.Center}).Children(func() {
+			Column().Style(style.Padding(20), style.Width(500), style.Align(style.Center)).Children(func() {
 				m := MenuBase(open)
 				m.Trigger.Label("File").Children(func() { Text("File") })
 				m.Popup(func(panel Element) {
-					panel.Style(Style{Padding: style.Pad(4), Width: 120})
+					panel.Style(style.Padding(4), style.Width(120))
 					share := m.Submenu()
-					share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share") })
+					share.Trigger.Label("Share").Style(style.Height(24)).Children(func() { Text("Share") })
 					share.Popup(func(panel Element) {
-						panel.Style(Style{Padding: style.Pad(4), Width: 100})
+						panel.Style(style.Padding(4), style.Width(100))
 						share.Item().Label("Mail").Children(func() { Text("Mail") })
 					})
 				})
@@ -536,7 +536,7 @@ func TestMenuBaseSubmenuRightToLeft(t *testing.T) {
 func TestSelectBaseOpen(t *testing.T) {
 	size, open := NewSignal(2), NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			sel := SelectBaseOpen(size, open)
 			sel.Trigger.Label("Size").Children(func() { Text("Size") })
 			sel.Popup(func(panel Element) {
@@ -571,7 +571,7 @@ func TestSelectBaseOpen(t *testing.T) {
 func TestTextBufferBases(t *testing.T) {
 	one, many := NewTextBuffer("a"), NewTextBuffer("b")
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			TextInputBufferBase(one).Label("one")
 			TextAreaBufferBase(many).Label("many")
 		})
@@ -594,15 +594,15 @@ func TestSubmenuKeysAfterItemsChanged(t *testing.T) {
 	open := NewSignal(false)
 	items := NewSignalFunc([]string{"Mail"}, slices.Equal)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			m := MenuBase(open)
 			m.Trigger.Label("File").Children(func() { Text("File") })
 			m.Popup(func(panel Element) {
-				panel.Style(Style{Padding: style.Pad(4), Width: 120})
+				panel.Style(style.Padding(4), style.Width(120))
 				share := m.Submenu()
-				share.Trigger.Label("Share").Style(Style{Height: 24}).Children(func() { Text("Share ›") })
+				share.Trigger.Label("Share").Style(style.Height(24)).Children(func() { Text("Share ›") })
 				share.Popup(func(panel Element) {
-					panel.Style(Style{Padding: style.Pad(4), Width: 100})
+					panel.Style(style.Padding(4), style.Width(100))
 					For(items, func(a string) string { return a }, func(a string) {
 						share.Item().Label(a).Children(func() { Text(a) })
 					})
@@ -657,7 +657,7 @@ func TestSelectItemGoesWithRow(t *testing.T) {
 func TestTooltipBaseEmpty(t *testing.T) {
 	card := NewSignal(false)
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
+		Row().Style(style.Padding(60, 20), style.Align(style.Start)).Children(func() {
 			TooltipBase(Button("Card"), "Plain words", func(tip Element) {
 				if card.Peek() {
 					Text("A card")

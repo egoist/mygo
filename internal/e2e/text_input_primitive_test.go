@@ -66,9 +66,9 @@ func TestContentWindowTextInputPrimitive(t *testing.T) {
 	client := &nativeInputClient{text: "A😀cafe", selection: ui.TextInputSelection{Range: ui.TextInputRange{Start: 7, End: 7}}}
 	view := func() {
 		c := ui.Current()
-		ui.Box().Style(ui.Style{Width: 350, Height: 70}).TextInputClient(client).Label("Application text").Role(ui.RoleTextField).
+		ui.Box().Style(style.Width(350), style.Height(70)).TextInputClient(client).Label("Application text").Role(ui.RoleTextField).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Text(c.ShapeText(client.text, ui.Style{FontSize: 18}, 0), r.X+8, r.Y+8, style.Palette.Text)
+				p.Text(c.ShapeText(client.text, style.FontSize(18), 0), r.X+8, r.Y+8, style.Palette.Text)
 				frames.Add(1)
 			}).Focus()
 	}

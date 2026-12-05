@@ -19,7 +19,7 @@ func TestShortcutRepeatedInActions(t *testing.T) {
 	tt := NewTester(func() {
 		c := Current()
 		Shortcut(0, KeyDown, func() { window = append(window, c.ShortcutRepeated()) })
-		Box().Style(Style{Width: style.Px(40), Height: style.Px(20)}).Label("list").Focusable().AutoFocus().
+		Box().Style(style.Width(40), style.Height(20)).Label("list").Focusable().AutoFocus().
 			OnKey(func(k KeyEvent) bool {
 				if k.Key != KeyRight {
 					return false
@@ -45,7 +45,7 @@ func TestOverlayShortcutRepeated(t *testing.T) {
 	tt := NewTester(func() {
 		c := Current()
 		Overlay(func() {
-			Box().Style(Style{Width: style.Px(10), Height: style.Px(10)}).OverlayShortcut(0, KeyEscape, func() {
+			Box().Style(style.Width(10), style.Height(10)).OverlayShortcut(0, KeyEscape, func() {
 				seen = append(seen, c.ShortcutRepeated())
 			})
 		})
@@ -100,7 +100,7 @@ func TestOnWindowShortcutYieldsToTheFocusAndDialogs(t *testing.T) {
 			Column().Children(func() {
 				hint(KeyK, &behind)
 			})
-			Box().Style(Style{Width: style.Px(40), Height: style.Px(20)}).Label("field").Focusable().OnKey(func(k KeyEvent) bool {
+			Box().Style(style.Width(40), style.Height(20)).Label("field").Focusable().OnKey(func(k KeyEvent) bool {
 				if k.Key == KeyL && k.Mods == Cmd {
 					focused++
 					return true
@@ -111,7 +111,7 @@ func TestOnWindowShortcutYieldsToTheFocusAndDialogs(t *testing.T) {
 		Shortcut(Cmd, KeyL, func() { t.Error("the window took a key the focused element takes") })
 		Show(open, func() {
 			Overlay(func() {
-				Column().Style(Style{Width: style.Fill, Height: style.Fill}).Modal().Children(func() {
+				Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Modal().Children(func() {
 					hint(KeyI, &inside)
 					Button("ok")
 				})

@@ -13,7 +13,7 @@ import (
 func TestExitCopyKeepsWhatTheElementShowed(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		first := NewSignal(true)
-		leaving := Style{Transition: linear, Exit: &Style{Opacity: style.Frac(0)}}
+		leaving := style.Of(Animate(linear), style.Exit(style.Opacity(0)))
 		tt := NewTester(func() {
 			Column().Children(func() {
 				Show(first, func() {

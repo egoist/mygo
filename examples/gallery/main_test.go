@@ -221,7 +221,7 @@ func TestCommandPaletteNavigation(t *testing.T) {
 func TestNonlinearCharts(t *testing.T) {
 	g := newGallery("/charts")
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			g.latencyChart()
 			g.signedChart()
 		})
@@ -364,8 +364,8 @@ func TestDonutLegendFitsItsCard(t *testing.T) {
 	for _, width := range []float32{320, 350, 372} {
 		g := newGallery("/charts")
 		tt := ui.NewTester(func() {
-			ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Start}).Children(func() {
-				card("Users by platform", func() { g.donutChart() }).Style(ui.Style{Width: s.Px(width)})
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start)).Children(func() {
+				card("Users by platform", func() { g.donutChart() }).Style(s.Width(width))
 			})
 		}, 600, 600)
 		for _, share := range []string{"46%", "31%", "14%", "9%"} {

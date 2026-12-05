@@ -26,7 +26,7 @@ func accessOf(tt *tester, role ui.AccessRole, label string) (platform.AccessNode
 func openButton(label string, w, h float32, clicked func()) ui.Element {
 	st := fillStyle
 	if w > 0 {
-		st = ui.Style{Width: style.Px(w), Height: style.Px(h)}
+		st = style.Of(style.Width(w), style.Height(h))
 	}
 	return ui.Box().Role(ui.RoleButton).Label(label).Style(st).OnClick(clicked)
 }
@@ -221,7 +221,7 @@ func TestBlocksScroll(t *testing.T) {
 			}
 			ct.st.SetBlocks([]Block{{Line: line, Above: above, Label: "High", Content: func(e ui.Element, b Block) {
 				e.Children(func() {
-					ui.Box().Style(func() ui.Style { return ui.Style{Width: style.Fill, Height: style.Px(height.Get())} })
+					ui.Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(style.Fill), style.Height(height.Get())) }))
 				})
 			}}})
 			ct.st.LineBackgrounds = []LineBackground{{First: 3, Last: 3, Color: style.RGB(0, 255, 0)}}

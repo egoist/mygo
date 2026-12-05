@@ -151,26 +151,26 @@ var (
 )
 
 var (
-	progressBox = ui.Style{Width: 320, Gap: 8}
-	meterBox    = ui.Style{Width: 320, Gap: 6}
-	meterHead   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(4, 0, 0, 0)}
-	mailboxes   = ui.Style{Width: 200, Height: 130, Radius: 8, Background: s.Palette.Surface}
-	newBadge    = ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText}
-	actions     = ui.Style{Gap: 8, Align: s.Start}
-	logo        = ui.Style{Width: 64, Height: 64, Radius: 12}
-	photoBox    = ui.Style{Width: 200, Height: 130, Radius: 8, Background: s.Palette.Surface}
-	art         = ui.Style{Width: 120}
-	big         = ui.Style{FontSize: 24}
+	progressBox = s.Of(s.Width(320), s.Gap(8))
+	meterBox    = s.Of(s.Width(320), s.Gap(6))
+	meterHead   = s.Of(s.Direction(s.Horizontal), s.Padding(4, 0, 0, 0))
+	mailboxes   = s.Of(s.Width(200), s.Height(130), s.Radius(8), s.Background(s.Palette.Surface))
+	newBadge    = s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+	actions     = s.Of(s.Gap(8), s.Align(s.Start))
+	logo        = s.Of(s.Width(64), s.Height(64), s.Radius(12))
+	photoBox    = s.Of(s.Width(200), s.Height(130), s.Radius(8), s.Background(s.Palette.Surface))
+	art         = s.Width(120)
+	big         = s.FontSize(24)
 )
 
 func init() {
 	demo("progress", func() {
 		done, total := ui.NewSignal(2), 5
 		ui.Column().Style(progressBox).Children(func() {
-			ui.Text(func() string { return fmt.Sprintf("Uploaded %d of %d files", done.Get(), total) }).Style(ui.Style{FontSize: 12})
+			ui.Text(func() string { return fmt.Sprintf("Uploaded %d of %d files", done.Get(), total) }).Style(s.FontSize(12))
 			ui.ProgressBar(func() float64 { return float64(done.Get()) / float64(total) }).Label("Uploading")
-			ui.Box().Style(ui.Style{Padding: s.Pad(4, 0)}).Children(func() {
-				ui.Text("Connecting to the server…").Style(ui.Style{FontSize: 12})
+			ui.Box().Style(s.Padding(4, 0)).Children(func() {
+				ui.Text("Connecting to the server…").Style(s.FontSize(12))
 			})
 			ui.ProgressBar(-1.0).Label("Connecting")
 		})
@@ -182,7 +182,7 @@ func init() {
 
 	demo("spinner", func() {
 		loading := ui.NewSignal(true)
-		ui.Row().Style(row.With(ui.Style{Height: 24})).Children(func() {
+		ui.Row().Style(row, s.Height(24)).Children(func() {
 			ui.Show(loading, func() {
 				ui.Spinner().Label("Loading")
 				ui.Text("Loading messages…")
@@ -203,14 +203,14 @@ func init() {
 		used, battery := ui.NewSignal(430.0), ui.NewSignal(64.0)
 		ui.Column().Style(meterBox).Children(func() {
 			ui.Row().Style(meterHead).Children(func() {
-				ui.Text("Disk").Style(ui.Style{FontSize: 12})
+				ui.Text("Disk").Style(s.FontSize(12))
 				ui.Spacer()
 				ui.Text(func() string { return fmt.Sprintf("%.0f of %d GB", used.Get(), size) }).Style(small)
 			})
 			ui.Meter(used, 0, size, &ui.MeterLevels{Warning: 0.8 * size, Critical: 0.95 * size}).Label("Disk")
 			ui.Slider(used, 0, size).Label("Disk used")
 			ui.Row().Style(meterHead).Children(func() {
-				ui.Text("Battery").Style(ui.Style{FontSize: 12})
+				ui.Text("Battery").Style(s.FontSize(12))
 				ui.Spacer()
 				ui.Text(func() string { return fmt.Sprintf("%.0f%%", battery.Get()) }).Style(small)
 			})
@@ -227,7 +227,7 @@ func init() {
 				unread.Set(0)
 			}
 		})
-		ui.Row().Style(row.With(ui.Style{Gap: 24})).Children(func() {
+		ui.Row().Style(row, s.Gap(24)).Children(func() {
 			ui.Sidebar(mailbox, func() {
 				ui.SidebarSection("Mailboxes", nil, func() {
 					ui.SidebarItem("inbox", statusInbox, "Inbox").Children(func() {
@@ -256,14 +256,14 @@ func init() {
 	fits := []ui.Fit{ui.Contain, ui.Cover, ui.FillBox, ui.ScaleDown, ui.NaturalSize}
 	demo("image", func() {
 		fit, gray := ui.NewSignal(0), ui.NewSignal(false)
-		ui.Row().Style(row.With(ui.Style{Gap: 20})).Children(func() {
+		ui.Row().Style(row, s.Gap(20)).Children(func() {
 			ui.Image(statusLogoBitmap).Fit(ui.Contain).Style(logo)
 			ui.Dynamic(func() {
 				ui.Image(statusPhotoBitmap).Fit(fits[fit.Get()]).Grayscale(gray).Style(photoBox)
 			})
 			ui.Image(statusArt).Style(art)
 		})
-		ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+		ui.Row().Style(row, s.Gap(12)).Children(func() {
 			ui.Segmented(fit, "Contain", "Cover", "Fill box", "Scale down", "Natural size").Label("Fit")
 			ui.Checkbox(gray, "Grayscale")
 		})
@@ -275,13 +275,13 @@ func init() {
 			panic(err)
 		}
 		clip.SetLoop(true)
-		ui.Video(clip).Fit(ui.Cover).Style(ui.Style{Width: 240, Height: 135, Radius: 12})
+		ui.Video(clip).Fit(ui.Cover).Style(s.Width(240), s.Height(135), s.Radius(12))
 		ui.Button(func() string {
 			if clip.IsPlaying() {
 				return "Pause"
 			}
 			return "Play"
-		}).Style(ui.Style{Width: 96}).OnClick(func() {
+		}).Style(s.Width(96)).OnClick(func() {
 			if clip.Playing() {
 				clip.Pause()
 			} else {
@@ -291,24 +291,24 @@ func init() {
 	})
 
 	demo("icon", func() {
-		ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+		ui.Row().Style(row, s.Gap(6)).Children(func() {
 			ui.Icon(iconSave)
 			ui.Text("Save")
 		})
-		ui.Row().Style(row.With(ui.Style{Gap: 16})).Children(func() {
-			ui.Icon(iconSave).Style(big.With(ui.Style{TextColor: s.Palette.Danger}))
-			ui.Icon(iconStar).Style(big.With(ui.Style{TextColor: s.Palette.Warning}))
-			ui.Icon(statusHeart).Style(big.With(ui.Style{TextColor: s.Palette.Accent}))
-			ui.Icon(iconBell).Style(big.With(ui.Style{TextColor: s.Palette.Success}))
+		ui.Row().Style(row, s.Gap(16)).Children(func() {
+			ui.Icon(iconSave).Style(big, s.TextColor(s.Palette.Danger))
+			ui.Icon(iconStar).Style(big, s.TextColor(s.Palette.Warning))
+			ui.Icon(statusHeart).Style(big, s.TextColor(s.Palette.Accent))
+			ui.Icon(iconBell).Style(big, s.TextColor(s.Palette.Success))
 		})
-		ui.Row().Style(row.With(ui.Style{Gap: 8})).Children(func() {
+		ui.Row().Style(row, s.Gap(8)).Children(func() {
 			ui.PrimaryButton("").Label("Save").Children(func() {
 				ui.Icon(iconSave)
 				ui.Text("Save").Style(noWrap)
 			})
 			ui.Button("").Label("Syncing").Children(func() {
 				spin := ui.Loop(time.Second, ui.Linear)
-				ui.Icon(statusLoader).Style(func() ui.Style { return ui.Style{Pose: s.Pose{Scale: 1, Rotate: spin.Get() * 360}} })
+				ui.Icon(statusLoader).Style(s.Dynamic(func() s.Attr { return s.Of(s.Scale(1), s.Rotate(spin.Get()*360)) }))
 				ui.Text("Syncing").Style(noWrap)
 			})
 		})
@@ -326,7 +326,7 @@ func init() {
 		ui.Row().Style(row).Children(func() {
 			// The avatar's initials and color follow the name.
 			ui.Dynamic(func() { ui.Avatar(name.Get(), nil) })
-			ui.TextInput(name).Placeholder("A name").Label("Name").Style(ui.Style{Width: 200})
+			ui.TextInput(name).Placeholder("A name").Label("Name").Style(s.Width(200))
 		})
 	})
 }

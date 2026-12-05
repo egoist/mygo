@@ -26,9 +26,9 @@ func document(lines int) string {
 }
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 10}
-	title = ui.Style{FontSize: 22, FontWeight: s.Bold}
-	area  = ui.Style{Grow: 1, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 6, Overflow: s.Clip}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(10))
+	title = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
+	area  = s.Of(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(6), s.Overflow(s.Clip))
 )
 
 // view shows the buffer of st, and what it holds, which follows the edits.

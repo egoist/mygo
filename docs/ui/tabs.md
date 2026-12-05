@@ -38,7 +38,7 @@ and the roles of `Tabs`; the chosen tab is `Checked` for its style:
 
 ```go
 tabs := ui.TabsBase(tab)
-tabs.List.Style(ui.Style{Direction: s.Horizontal, Gap: 2}).Children(func() {
+tabs.List.Style(s.Direction(s.Horizontal), s.Gap(2)).Children(func() {
 	for _, name := range []string{"Code", "Issues"} {
 		tabs.Tab().Label(name).Style(tabStyle).Children(func() { ui.Text(name) })
 	}

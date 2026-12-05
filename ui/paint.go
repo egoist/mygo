@@ -778,7 +778,7 @@ type ringOwner interface{ ownRing() bool }
 
 // focusRing rings the node with the focus, when the keyboard gave it, or
 // whose :focus-visible the inspector forces.
-func (p *Painter) focusRing(id nodeID, box Rect, st *Style) {
+func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 	e := p.e
 	if (e.focused != id || !e.focusVisible) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
 		e.n(id).flags&flagTextInput != 0 {
@@ -852,7 +852,7 @@ func (p *Painter) fillRadii(r Rect, radii [4]float32, bg style.Color, bw float32
 
 // fillStyled is fillRadii with the border of the style st: its sides'
 // widths and its BorderStyle.
-func (p *Painter) fillStyled(r Rect, radii [4]float32, bg style.Color, st *Style, bc style.Color) {
+func (p *Painter) fillStyled(r Rect, radii [4]float32, bg style.Color, st *cstyle, bc style.Color) {
 	if st.Borders.IsSet() || st.BorderStyle == style.Dashed {
 		op := scene.Op{Kind: scene.OpFill, Rect: p.snap(r), Radii: radii, Continuous: continuousCorners, Color: sceneColor(bg)}
 		if w := p.borders(st.borderSides()); scene.HasBorder(w) && bc.A > 0 {
@@ -892,7 +892,7 @@ func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
 // place, and its border, with the corners' radii in DIPs. A gradient in
 // either place paints through gradientBox, which only the gradients'
 // methods reach: apps that make none do not link painting them.
-func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *Style, withBorder bool) {
+func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *cstyle, withBorder bool) {
 	if g := st.Gradient; g != nil || st.BorderGradient != nil {
 		if g == nil {
 			g = st.BorderGradient
@@ -923,7 +923,7 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 // gradientBox is background for a style with a Gradient or a
 // BorderGradient. (A function, not a method, which the type descriptors
 // of every app would list.)
-func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	t := p.e.theme
 	pr := p.pixelRadii(radii)
 	bc := t.Resolve(st.BorderColor)
@@ -976,7 +976,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
 
 // border paints the element's border alone, of its color or its
 // BorderGradient, with the corners' radii in pixels.
-func (p *Painter) border(box Rect, radii [4]float32, st *Style, bc style.Color) {
+func (p *Painter) border(box Rect, radii [4]float32, st *cstyle, bc style.Color) {
 	if st.BorderGradient == nil {
 		p.fillStyled(box, radii, style.Transparent, st, bc)
 		return
@@ -1017,19 +1017,19 @@ func (p *Painter) Border(r Rect, c style.Color, width, radius float32) {
 // y, blurred by blur and grown by spread DIPs, and only outside r, so that
 // it does not show through what is drawn there.
 func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
-	p.boxShadow(r, [4]float32{radius, radius, radius, radius}, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c})
+	p.boxShadow(r, [4]float32{radius, radius, radius, radius}, style.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c})
 }
 
 // InsetShadow paints an inner shadow of r, as CSS's box-shadow: inset:
 // offset by x and y, blurred by blur and grown inward by spread DIPs, and
 // only inside r.
 func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
-	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, [4]float32{}, style.Shadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c, Inset: true})
+	p.insetShadow(r, [4]float32{radius, radius, radius, radius}, [4]float32{}, style.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c, Inset: true})
 }
 
 // boxShadow paints the shadow sh of box, rounded by radii in DIPs,
 // outside box, as CSS's box-shadow does.
-func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.Shadow) {
+func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.BoxShadow) {
 	c := p.e.theme.Resolve(sh.Color)
 	if c.A == 0 || sh.Blur <= 0 && sh.Spread <= 0 && sh.X == 0 && sh.Y == 0 {
 		return
@@ -1049,7 +1049,7 @@ func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.Shadow) {
 // insetShadow paints the inner shadow sh of box, rounded by radii in
 // DIPs, inside its padding edge, within a border of sides bw DIPs wide,
 // as CSS's box-shadow: inset does.
-func (p *Painter) insetShadow(box Rect, radii [4]float32, bw [4]float32, sh style.Shadow) {
+func (p *Painter) insetShadow(box Rect, radii [4]float32, bw [4]float32, sh style.BoxShadow) {
 	c := p.e.theme.Resolve(sh.Color)
 	if c.A == 0 {
 		return
@@ -1249,7 +1249,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 
 // shapeStyle is the text style a text of st lays out in, in the family
 // fam at size.
-func shapeStyle(st Style, fam string, size float32) text.Style {
+func shapeStyle(st cstyle, fam string, size float32) text.Style {
 	lh := st.LineHeight
 	if st.FixedLineHeight > 0 {
 		lh = st.FixedLineHeight / size
@@ -1268,7 +1268,7 @@ func (c *Context) TextSystem() *text.System { return c.e.text }
 // ShapeText lays text out in a style, wrapping at width (0 for none), to
 // paint with Painter.Text: as a text of that style lays out, its letter
 // spacing and font features with it.
-func (c *Context) ShapeText(s string, st Style, width float32) *text.Layout {
+func (c *Context) ShapeText(s string, st style.Attr, width float32) *text.Layout {
 	e := c.e
 	fam, size := st.Font, st.FontSize
 	if fam == "" {

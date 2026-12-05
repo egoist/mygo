@@ -17,10 +17,10 @@ import (
 func TestTextAreaLaysOutAsWholeText(t *testing.T) {
 	s := strings.Repeat("A paragraph long enough to wrap in the text area, twice over at least, with words.\n\nshort\n", 4)
 	tt := NewTester(func() {
-		TextArea(NewSignal(s)).Label("area").Style(Style{Width: 300, Height: 2000})
+		TextArea(NewSignal(s)).Label("area").Style(style.Width(300), style.Height(2000))
 	}, 400, 2100)
 	ed := editOf(t, tt, "area")
-	whole := ShapeText(s, Style{}, ed.width)
+	whole := ShapeText(s, cstyle{}, ed.width)
 	for i := 0; i <= ed.n(); i++ {
 		x, y, h := ed.caretXY(i)
 		wx, wy, wh := whole.Caret(i)
@@ -38,7 +38,7 @@ func TestTextAreaLaysOutAsWholeText(t *testing.T) {
 func TestTextAreaDragReleaseBeforeFrame(t *testing.T) {
 	v := NewSignal("a line of text to select by dragging")
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Grow: 1})
+		TextArea(v).Label("area").Style(style.Grow(1))
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	move := func(x float32) {
@@ -79,7 +79,7 @@ func TestTextAreaDragReleaseBeforeFrame(t *testing.T) {
 func TestTextAreaUndoAppLog(t *testing.T) {
 	v := NewSignal("")
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Grow: 1}).AutoFocus()
+		TextArea(v).Label("area").Style(style.Grow(1)).AutoFocus()
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Type("x")
@@ -105,13 +105,13 @@ func TestTextAreaGrowsWithWrappedText(t *testing.T) {
 	line := NewSignal(float32(0)) // a line and the area's edges
 	var lineH, edges float32
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200}).Children(func() {
-			TextArea(draft).Label("Draft").Style(func() Style {
+		Column().Style(style.Width(200)).Children(func() {
+			TextArea(draft).Label("Draft").Style(style.Dynamic(func() style.Attr {
 				if l := line.Get(); l > 0 {
-					return Style{MinHeight: style.Px(l + edges), MaxHeight: style.Px(4*l + edges)}
+					return style.Of(style.MinHeight(l+edges), style.MaxHeight(4*l+edges))
 				}
-				return Style{}
-			})
+				return cstyle{}
+			}))
 		})
 	}, 400, 600)
 	lineH = editOf(t, tt, "Draft").lineH
@@ -202,9 +202,9 @@ func inked(t *testing.T, tt *Tester, name string, dark uint8) (first, last int, 
 // fixed or not.
 func TestPlaceholderWithFixedLineHeight(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 10}).Children(func() {
-			TextArea(NewSignal("")).Placeholder("Area").Label("A").Style(Style{Width: 200, FixedLineHeight: 19})
-			TextInput(NewSignal("")).Placeholder("Input").Label("B").Style(Style{Width: 200, FixedLineHeight: 19})
+		Column().Style(style.Padding(10), style.Gap(10)).Children(func() {
+			TextArea(NewSignal("")).Placeholder("Area").Label("A").Style(style.Width(200), style.FixedLineHeight(19))
+			TextInput(NewSignal("")).Placeholder("Input").Label("B").Style(style.Width(200), style.FixedLineHeight(19))
 		})
 	}, 300, 120)
 	for _, name := range []string{"A", "B"} {
@@ -217,9 +217,9 @@ func TestPlaceholderWithFixedLineHeight(t *testing.T) {
 // A single-line input's text goes where TextAlign puts it while it fits.
 func TestInputTextAlign(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200}).Children(func() {
+		Column().Style(style.Width(200)).Children(func() {
 			TextInput(NewSignal("abc")).Label("Left")
-			TextInput(NewSignal("abc")).Label("Right").Style(Style{TextAlign: style.End})
+			TextInput(NewSignal("abc")).Label("Right").Style(style.TextAlign(style.End))
 		})
 	}, 300, 100)
 	l0, _, _ := inked(t, tt, "Left", 128)
@@ -237,8 +237,8 @@ func TestInputTextAlign(t *testing.T) {
 func TestInputPlaceholderStaysOnItsLine(t *testing.T) {
 	const long = "mmmm mmmm mmmm mmmm mmmm mmmm"
 	tt := NewTester(func() {
-		TextInput(NewSignal("")).Placeholder(long).Label("Field").Style(Style{Width: 120})
-		TextArea(NewSignal("")).Placeholder(long).Label("Area").Style(Style{Width: 120})
+		TextInput(NewSignal("")).Placeholder(long).Label("Field").Style(style.Width(120))
+		TextArea(NewSignal("")).Placeholder(long).Label("Area").Style(style.Width(120))
 	}, 300, 200)
 	field, area := box(t, tt, "Field"), box(t, tt, "Area")
 	if field.H > area.H/1.5 {
@@ -257,10 +257,10 @@ func TestTextAreaClipsToCorners(t *testing.T) {
 	s := strings.Repeat("overflow text ", 200)
 	const border, radius = 1, 20
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(100, 20)}).Children(func() {
+		Column().Style(style.Padding(100, 20)).Children(func() {
 			// Padding of a DIP brings the text into the corners.
-			TextArea(NewSignal(s)).Style(Style{Padding: style.Pad(1), TextColor: red, Width: 300, Height: 120,
-				BorderWidth: border, BorderColor: style.RGB(0, 0, 0), Radius: radius})
+			TextArea(NewSignal(s)).Style(style.Padding(1), style.TextColor(red), style.Width(300), style.Height(120),
+				style.BorderWidth(border), style.BorderColor(style.RGB(0, 0, 0)), style.Radius(radius))
 		})
 	}, 400, 300)
 	tt.SetScale(2)

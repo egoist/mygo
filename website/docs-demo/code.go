@@ -36,9 +36,9 @@ func Greet(name string) string {
 `
 
 var (
-	codeBox = framed.With(ui.Style{Height: 230})
-	diffBox = framed.With(ui.Style{Height: 250})
-	fill    = ui.Style{Width: s.Fill, Height: s.Fill}
+	codeBox = s.Of(framed, s.Height(230))
+	diffBox = s.Of(framed, s.Height(250))
+	fill    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 )
 
 func init() {

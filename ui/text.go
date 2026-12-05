@@ -75,7 +75,7 @@ type spanSource interface {
 type textStyle struct {
 	ts        text.Style
 	color     style.Color
-	align     style.Align
+	align     style.Alignment
 	maxLines  int
 	noWrap    bool
 	lineH     float32
@@ -200,7 +200,7 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 
 // inheritText takes the rarer text properties of s that out has not
 // taken from an element nearer the text.
-func (e *engine) inheritText(out *textStyle, s *Style, waveSet *bool) {
+func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 	if !*waveSet && (s.WavyUnderline || s.DottedUnderline) {
 		out.lines.wavy, out.lines.dotted, *waveSet = s.WavyUnderline, s.DottedUnderline, true
 		out.underline = true
@@ -350,7 +350,7 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 
 // textAlign returns where a text aligned a lays out its lines, in an
 // element laid out right to left or not.
-func textAlign(a style.Align, rtl bool) text.Align {
+func textAlign(a style.Alignment, rtl bool) text.Align {
 	switch {
 	case a == style.Center:
 		return text.Center

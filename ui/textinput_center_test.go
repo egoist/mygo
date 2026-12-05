@@ -11,8 +11,8 @@ import (
 func TestTextInputCentersItsLine(t *testing.T) {
 	q := NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			TextInput(q).Placeholder("Search").Label("in").Style(Style{Width: 200, Height: 60, FontSize: 13})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			TextInput(q).Placeholder("Search").Label("in").Style(style.Width(200), style.Height(60), style.FontSize(13))
 		})
 	}, 300, 100)
 	r, _ := tt.Find("in")

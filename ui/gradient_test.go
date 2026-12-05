@@ -19,7 +19,7 @@ func TestFillPathGradient(t *testing.T) {
 		{LinearGradient{Stops: []GradientStop{{style.RGB(255, 0, 0), 0}, {style.RGB(0, 0, 255), 1}}, Angle: 180}, [2]int{50, 12}, [2]int{50, 88}},
 	} {
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(100), style.Height(100)).Draw(func(p *Painter, r Rect) {
 				var path Path
 				path.MoveTo(r.X+10, r.Y+10).LineTo(r.X+90, r.Y+10).LineTo(r.X+90, r.Y+90).LineTo(r.X+10, r.Y+90).Close()
 				p.FillPathGradient(&path, tc.g)
@@ -43,8 +43,8 @@ func TestFillPathGradient(t *testing.T) {
 func TestRender(t *testing.T) {
 	img := Render(func() {
 		c := cur()
-		c.Root().Style(Style{Background: style.Transparent})
-		Box().Style(Style{Width: 10, Height: 10, Background: style.RGB(255, 0, 0)})
+		c.Root().Style(style.Background(style.Transparent))
+		Box().Style(style.Width(10), style.Height(10), style.Background(style.RGB(255, 0, 0)))
 	}, 20, 20, 2)
 	if img.Bounds().Dx() != 40 {
 		t.Fatalf("rendered %v", img.Bounds())
@@ -65,7 +65,7 @@ func TestImageRegionOptions(t *testing.T) {
 	img.Set(1, 0, color.RGBA{0, 0, 255, 255})
 	b := NewBitmap(img).Pixelated()
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 40, Height: 40}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(40), style.Height(40)).Draw(func(p *Painter, r Rect) {
 			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 0, W: 20, H: 10}, ImageOptions{FlipX: true})
 			p.ImageRegion(b, Rect{W: 2, H: 1}, Rect{X: 0, Y: 20, W: 20, H: 10}, ImageOptions{Tint: style.RGBA(0, 0, 0, 1)})
 		})

@@ -15,7 +15,7 @@ import (
 // OnActivate hears a double click. These tests check that such handlers
 // in a row leave the click to the row, which chooses as before.
 
-var sbFill = Style{Width: style.Fill}
+var sbFill = style.Width(style.Fill)
 
 // A cell hearing its row's double click (ObserveInput) leaves the click to
 // the row, which chooses as a click, Shift-click and Cmd-click do.
@@ -94,7 +94,7 @@ func TestRowClicked(t *testing.T) {
 					clicked = append(clicked, i)
 				}
 			})
-			Box().Style(Style{Width: style.Fill, Padding: style.Pad(6, 12)}).Children(func() { Textf("Row %d", i) })
+			Box().Style(style.Width(style.Fill), style.Padding(6, 12)).Children(func() { Textf("Row %d", i) })
 		}).SelectMany(set).RowLabel(func(i int) string { return fmt.Sprint("File ", i) }).
 			OnActivate(func(i int) { doubled = append(doubled, i) })
 	}, 300, 300)
@@ -179,7 +179,7 @@ func TestRowClickedWithoutChoosing(t *testing.T) {
 	tt := NewTester(func() {
 		List(ints(4), self, func(i int, r ListRow) {
 			r.Element().OnClick(func() { opened = i })
-			Textf("Row %d", i).Style(Style{Width: style.Fill, Padding: style.Pad(6, 12)})
+			Textf("Row %d", i).Style(style.Width(style.Fill), style.Padding(6, 12))
 		}).RowLabel(func(i int) string { return fmt.Sprint("Item ", i) })
 	}, 300, 300)
 	if err := tt.Click("Item 2"); err != nil {

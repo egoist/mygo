@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // A list box built by hand: its options say which one is selected, and
@@ -19,7 +21,7 @@ func TestListBoxBuiltByHand(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			area := TextAreaBase(message)
-			area.Label("message").Style(Style{Width: 200, Height: 40})
+			area.Label("message").Style(s.Width(200), s.Height(40))
 			Column().Role(RoleListBox).Label("own-list").Children(func() {
 				for i, v := range []string{"x", "y"} {
 					opt := Row().Role(RoleOption).Label("own-" + v).AccessSelected(func() bool { return own.Get() == i })

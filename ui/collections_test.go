@@ -50,7 +50,7 @@ func fileTable(files []file, sort *Signal[SortOrder], sel *Signal[int], cols []T
 			})
 			return out
 		}, nil)
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			Table(sorted, func(f file) int { return f.id }, cols, func(f file, col int) {
 				switch col {
 				case 0:
@@ -300,7 +300,7 @@ func TestGridView(t *testing.T) {
 			made++
 			Textf("Photo %d", i)
 		}).CellSize(100, 80).Select(sel).OnActivate(func(i int) { opened = i }).
-			ItemLabel(func(i int) string { return fmt.Sprint("Photo ", i) }).Style(Style{Padding: style.Pad(0)})
+			ItemLabel(func(i int) string { return fmt.Sprint("Photo ", i) }).Style(style.Padding(0))
 	}, 448, 400)
 	// (448 + 8) / (100 + 8): 4 columns, each (448 - 3*8) / 4 = 106 wide.
 	if g.cols != 4 {
@@ -350,7 +350,7 @@ func TestGridViewResizes(t *testing.T) {
 	sel := NewSignal(-1)
 	tt := NewTester(func() {
 		g = GridView(ints(1000), self, func(i int, r ListRow) { Textf("Photo %d", i) }).
-			CellSize(100, 80).Select(sel).Style(Style{Padding: style.Pad(0)})
+			CellSize(100, 80).Select(sel).Style(style.Padding(0))
 	}, 448, 400)
 	g.ScrollTo(500, style.Start)
 	tt.Frame()
@@ -373,7 +373,7 @@ func TestGridViewChoosesSeveral(t *testing.T) {
 	set := NewSet[int]()
 	tt := NewTester(func() {
 		GridView(ints(100), self, func(i int, r ListRow) { Textf("Photo %d", i) }).
-			CellSize(100, 80).SelectMany(set).Style(Style{Padding: style.Pad(0)})
+			CellSize(100, 80).SelectMany(set).Style(style.Padding(0))
 	}, 448, 400)
 	tt.Click("Photo 1")
 	clickWith(tt, "Photo 6", Shift)

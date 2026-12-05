@@ -20,8 +20,8 @@ func TestTouchPansAfterCatchingFling(t *testing.T) {
 	var sv Element
 	clicks := 0
 	tt := NewTester(func() {
-		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(5000), NoShrink: true}).OnClick(func() { clicks++ })
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(5000), style.NoShrink(true)).OnClick(func() { clicks++ })
 		})
 	}, 200, 200)
 	y := func() float32 { y, _ := scrollOf(tt, sv); return y }
@@ -118,10 +118,10 @@ func TestTouchFlingSurvivesFrameTooSoon(t *testing.T) {
 func TestScrollUnderBottomInset(t *testing.T) {
 	var sv, top Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			top = Box().Style(Style{Height: style.Px(20), NoShrink: true})
-			sv = ScrollView().Style(Style{Grow: 1, Width: style.Fill}).Children(func() {
-				Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			top = Box().Style(style.Height(20), style.NoShrink(true))
+			sv = ScrollView().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+				Box().Style(style.Height(1000), style.NoShrink(true))
 			})
 		})
 	}, 200, 400)
@@ -143,9 +143,9 @@ func TestTouchDraggableAxisInScroll(t *testing.T) {
 	var sv Element
 	off := NewSignal(Point{})
 	tt := NewTester(func() {
-		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(100), NoShrink: true}).Draggable(off, DraggableOptions{Axis: style.Horizontal})
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(100), style.NoShrink(true)).Draggable(off, DraggableOptions{Axis: style.Horizontal})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{100, 50})
@@ -179,8 +179,8 @@ func TestTouchDraggableAroundClickable(t *testing.T) {
 	off := NewSignal(Point{})
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draggable(off, DraggableOptions{Axis: style.Horizontal}).Children(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnClick(func() { clicks++ })
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draggable(off, DraggableOptions{Axis: style.Horizontal}).Children(func() {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnClick(func() { clicks++ })
 		})
 	}, 200, 200)
 	tt.FingerDown(Point{150, 50})
@@ -200,8 +200,8 @@ func TestTouchDraggableAroundClickable(t *testing.T) {
 func TestKeyboardRevealsFocus(t *testing.T) {
 	var sv Element
 	tt := NewTester(func() {
-		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(500), NoShrink: true})
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(500), style.NoShrink(true))
 			TextInput(NewSignal("")).AutoFocus()
 		})
 	}, 300, 600)
@@ -238,11 +238,11 @@ func showEditMenu(t *testing.T, tt *Tester, p Point) {
 func TestTouchEditMenuGoes(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(100), NoShrink: true})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(100), style.NoShrink(true))
 			// Holding text, which the menu chooses all of: an empty one
 			// has nothing to offer while nothing is to paste.
-			Show(open, func() { TextInput(NewSignal("hello")).Style(Style{Width: 200}).AutoFocus() })
+			Show(open, func() { TextInput(NewSignal("hello")).Style(style.Width(200)).AutoFocus() })
 		})
 	}, 300, 300)
 	tap := func(p Point) {
@@ -281,7 +281,7 @@ func TestTouchEditMenuGoesWithDialog(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
 		Dialog(open, func(Element) {
-			Column().Style(Style{Width: 200}).Children(func() {
+			Column().Style(style.Width(200)).Children(func() {
 				TextInput(NewSignal("hello")).Label("Name").AutoFocus()
 				PrimaryButton("Save").OnClick(func() { open.Set(false) })
 			})

@@ -38,7 +38,7 @@ type TextShape struct {
 	Width float32
 	// Align aligns the lines within Width: Start (the default), Center or
 	// End.
-	Align style.Align
+	Align style.Alignment
 	// RTL lays the text out as in an element laid out right to left:
 	// lines start at the right, and paragraphs without a strongly
 	// directional character, as an empty one, read right to left. The
@@ -69,7 +69,7 @@ type TextShape struct {
 // with its inline objects and its baseline shift, for a control that
 // paints rich text of its own: a rich text editor's paragraphs. Paint it
 // with Painter.TextColored, its spans' colors by rune.
-func ShapeRichText(spans []Span, st Style, width float32) *text.Layout {
+func ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
 	return ShapeRichTextWith(spans, st, TextShape{Width: width})
 }
 
@@ -78,7 +78,7 @@ func ShapeRichText(spans []Span, st Style, width float32) *text.Layout {
 //
 //	l := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
 //		ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
-func ShapeRichTextWith(spans []Span, st Style, shape TextShape) *text.Layout {
+func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layout {
 	var b strings.Builder
 	var runs []text.Span
 	end := 0

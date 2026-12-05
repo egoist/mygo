@@ -19,9 +19,9 @@ rename := func() {
 ui.Button("Rename…").OnClick(func() { renaming.Set(true) })
 ui.Dialog(renaming, func(panel ui.Element) {
 	panel.Label("Rename")
-	ui.Text("Rename").Style(ui.Style{FontWeight: s.Bold})
+	ui.Text("Rename").Style(s.FontWeight(s.Bold))
 	ui.TextInput(name).OnSubmit(rename).Label("Name").Focus()
-	ui.Row().Style(ui.Style{Gap: 8, Justify: s.End}).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 		ui.Button("Cancel").OnClick(func() { renaming.Set(false) })
 		ui.PrimaryButton("Rename").OnClick(rename)
 	})
@@ -47,8 +47,8 @@ an outside click, use an [alert dialog](alert-dialog.md).
 
 ```go
 ui.Dialog(open, func(panel ui.Element) {
-	panel.Style(ui.Style{Width: 360, Padding: s.Pad(24), Radius: 16})
-	ui.Text("Welcome").Style(ui.Style{FontSize: 20, FontWeight: s.Bold})
+	panel.Style(s.Width(360), s.Padding(24), s.Radius(16))
+	ui.Text("Welcome").Style(s.FontSize(20), s.FontWeight(s.Bold))
 })
 ```
 
@@ -62,9 +62,9 @@ does:
 
 ```go
 ui.DialogBase(open, func(backdrop, panel ui.Element) {
-	backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
-	panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16,
-		Transition: &ui.Transition{Pose: true}, Enter: &ui.Style{Pose: s.Pose{Y: 40}}, Exit: &ui.Style{Pose: s.Pose{Y: 40}}})
+	backdrop.Style(s.Justify(s.End), s.Background(s.RGBA(0, 0, 0, 0.3)))
+	panel.Style(s.Padding(16), s.Background(s.Palette.Background), s.Radius(16),
+		ui.Animate(&ui.Transition{Pose: true}), s.Enter(s.Y(40)), s.Exit(s.Y(40)))
 	ui.Text("Share")
 })
 ```

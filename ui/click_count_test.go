@@ -28,7 +28,7 @@ func recordClicks(downs, ups *[]int) func(PointerEvent) {
 func TestHandlerClickCount(t *testing.T) {
 	var clicks []int
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).OnPointer(func(ev PointerEvent) {
+		Box().Style(style.Width(100), style.Height(100)).OnPointer(func(ev PointerEvent) {
 			if ev.Kind == PointerPress || ev.Kind == PointerRelease {
 				clicks = append(clicks, ev.Clicks)
 			}
@@ -49,7 +49,7 @@ func TestHandlerClickCount(t *testing.T) {
 func TestReleaseCarriesPressCount(t *testing.T) {
 	var downs, ups []int
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).OnPointer(recordClicks(&downs, &ups))
+		Box().Style(style.Width(100), style.Height(100)).OnPointer(recordClicks(&downs, &ups))
 	}, 100, 100)
 	p := Point{50, 50}
 	tt.ClickCount(p, 1)
@@ -67,12 +67,12 @@ func TestClickOnNewElementIsNotDouble(t *testing.T) {
 	opened := NewSignal(false)
 	var rowClicks []int
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Children(func() {
+		Box().Style(style.Width(200), style.Height(100)).Children(func() {
 			Show(func() bool { return !opened.Get() }, func() {
-				Button("Open").Style(Style{Width: 100, Height: 40}).OnClick(func() { opened.Set(true) })
+				Button("Open").Style(style.Width(100), style.Height(40)).OnClick(func() { opened.Set(true) })
 			})
 			Show(opened.Get, func() {
-				Box().Style(Style{Width: 100, Height: 40}).OnPointer(recordClicks(&rowClicks, nil))
+				Box().Style(style.Width(100), style.Height(40)).OnPointer(recordClicks(&rowClicks, nil))
 			})
 		})
 	}, 200, 100)
@@ -93,8 +93,8 @@ func TestBackendCountPerElement(t *testing.T) {
 	var a, b, aUp, bUp []int
 	tt := NewTester(func() {
 		Row().Children(func() {
-			Box().Style(Style{Width: 50, Height: 50}).OnPointer(recordClicks(&a, &aUp))
-			Box().Style(Style{Width: 50, Height: 50}).OnPointer(recordClicks(&b, &bUp))
+			Box().Style(style.Width(50), style.Height(50)).OnPointer(recordClicks(&a, &aUp))
+			Box().Style(style.Width(50), style.Height(50)).OnPointer(recordClicks(&b, &bUp))
 		})
 	}, 100, 50)
 	for i, x := range []float32{25, 75, 75, 75, 25} {
@@ -114,8 +114,8 @@ func TestBackendCountPerHandlerInFocusable(t *testing.T) {
 	var a, b []int
 	tt := NewTester(func() {
 		Row().Focusable().Label("Grid").Children(func() {
-			Box().Style(Style{Width: 50, Height: 50}).OnPointer(recordClicks(&a, nil))
-			Box().Style(Style{Width: 50, Height: 50}).OnPointer(recordClicks(&b, nil))
+			Box().Style(style.Width(50), style.Height(50)).OnPointer(recordClicks(&a, nil))
+			Box().Style(style.Width(50), style.Height(50)).OnPointer(recordClicks(&b, nil))
 		})
 	}, 100, 50)
 	for i, x := range []float32{25, 75, 75} {
@@ -141,8 +141,8 @@ func TestScrollbarPressStartsOver(t *testing.T) {
 	var clicks []int
 	var sc Element
 	tt := NewTester(func() {
-		sc = ScrollView().Style(Style{Width: 300, Height: 200}).Children(func() {
-			Box().Style(Style{Width: 300, Height: 2000, NoShrink: true}).OnPointer(recordClicks(&clicks, nil))
+		sc = ScrollView().Style(style.Width(300), style.Height(200)).Children(func() {
+			Box().Style(style.Width(300), style.Height(2000), style.NoShrink(true)).OnPointer(recordClicks(&clicks, nil))
 		})
 	}, 300, 200)
 	tt.MoveTo(Point{150, 100})
@@ -165,9 +165,9 @@ func TestHiddenScrollbarPassesPress(t *testing.T) {
 	var sc Element
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			sc = ScrollView().Style(Style{Width: 100, Height: 200, NoShrink: true}).Children(func() {
-				Box().Style(Style{Width: 100, Height: 800, NoShrink: true}).OnClick(func() { clicks++ })
+		Column().Style(style.Align(style.Start)).Children(func() {
+			sc = ScrollView().Style(style.Width(100), style.Height(200), style.NoShrink(true)).Children(func() {
+				Box().Style(style.Width(100), style.Height(800), style.NoShrink(true)).OnClick(func() { clicks++ })
 			})
 		})
 	}, 200, 200)
@@ -212,7 +212,7 @@ func TestReleaseDuringPress(t *testing.T) {
 	clicked := 0
 	var tt *Tester
 	tt = NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).OnClick(func() { clicked++ }).OnPointer(func(ev PointerEvent) {
+		Box().Style(style.Width(100), style.Height(100)).OnClick(func() { clicked++ }).OnPointer(func(ev PointerEvent) {
 			events = append(events, ev.Kind)
 			if ev.Kind == PointerPress {
 				tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50})
@@ -238,7 +238,7 @@ func TestReleaseDuringPress(t *testing.T) {
 func TestBlurAfterReleaseOfDrag(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).OnClick(func() { clicks++ })
+		Box().Style(style.Width(100), style.Height(100)).OnClick(func() { clicks++ })
 	}, 100, 100)
 	tt.Press(Point{20, 50}, 0)
 	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 50})
@@ -255,7 +255,7 @@ func TestBlurAfterReleaseOfDrag(t *testing.T) {
 func TestEnterAfterReleaseOfDrag(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Focusable().OnClick(func() { clicks++ })
+		Box().Style(style.Width(100), style.Height(100)).Focusable().OnClick(func() { clicks++ })
 	}, 100, 100)
 	shift := platform.Modifiers(Shift)
 	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 20, Y: 50, Mods: shift, Clicks: 1})
@@ -278,7 +278,7 @@ func TestPressOfElementGoneReleases(t *testing.T) {
 	split := NewSignal(false)
 	var heard []PointerEventKind
 	element := func() {
-		Box().Style(Style{Width: 100, Height: 100}).OnPointer(func(ev PointerEvent) {
+		Box().Style(style.Width(100), style.Height(100)).OnPointer(func(ev PointerEvent) {
 			heard = append(heard, ev.Kind)
 			if ev.Kind == PointerPress {
 				split.Set(true)

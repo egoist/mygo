@@ -15,7 +15,7 @@ func TestRuleX(t *testing.T) {
 	tt := ui.NewTester(func() {
 		Plot(Axes{}, func(area ui.Element) {
 			RuleX(0.5, 4).Label("rule")
-		}).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
+		}).Style(style.Width(400), style.Height(200))
 	}, 400, 200)
 	tt.Frame()
 	if b, ok := tt.Find("rule"); !ok {

@@ -11,7 +11,7 @@ import (
 // elements every frame. Compare each with BenchmarkStyleMountBare for the
 // cost of the style alone; ns/box is per element.
 
-var benchCard = Style{Gap: 8, Padding: style.Pad(4, 8), Radius: 6, Background: style.Palette.Surface, Width: style.Fill}
+var benchCard = style.Of(style.Gap(8), style.Padding(4, 8), style.Radius(6), style.Background(style.Palette.Surface), style.Width(style.Fill))
 
 const benchBoxes = 1000
 
@@ -46,17 +46,17 @@ func BenchmarkStyleMountShared(b *testing.B) {
 
 // Two calls, the second merging over the first.
 func BenchmarkStyleMountTwoLayers(b *testing.B) {
-	benchMount(b, func(int) { Box().Style(benchCard).Style(Style{Width: style.Px(40)}) })
+	benchMount(b, func(int) { Box().Style(benchCard).Style(style.Width(40)) })
 }
 
 // A literal different for each box.
 func BenchmarkStyleMountVaried(b *testing.B) {
-	benchMount(b, func(i int) { Box().Style(Style{Width: style.Px(float32(i)), Background: style.Palette.Surface}) })
+	benchMount(b, func(i int) { Box().Style(style.Width(float32(i)), style.Background(style.Palette.Surface)) })
 }
 
 // A function giving the style, which the box then follows.
 func BenchmarkStyleMountBound(b *testing.B) {
-	benchMount(b, func(int) { Box().Style(func() Style { return benchCard }) })
+	benchMount(b, func(int) { Box().Style(style.Dynamic(func() cstyle { return benchCard })) })
 }
 
 // benchRestyle runs frames in which a binding of each of n boxes gives
@@ -68,13 +68,13 @@ func benchRestyle(b *testing.B, n int, width bool) {
 	t := NewTester(func() {
 		Column().Children(func() {
 			for range n {
-				Box().Style(benchCard).Style(func() Style {
+				Box().Style(benchCard).Style(style.Dynamic(func() style.Attr {
 					i := v.Get()
 					if width {
-						return Style{Width: style.Px(10 + float32(i)/64)}
+						return style.Width(10 + float32(i)/64)
 					}
-					return Style{Background: colors[i%2]}
-				})
+					return style.Background(colors[i%2])
+				}))
 			}
 		})
 	}, 800, 600)

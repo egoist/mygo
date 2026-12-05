@@ -43,7 +43,7 @@ func DiffView(d *DiffState) ui.Element {
 	}
 	d.sides[0] = diffSide{d: d, old: true, hide: d.sides[0].hide, blks: d.sides[0].blks, hideV: d.sides[0].hideV}
 	d.sides[1] = diffSide{d: d, unified: d.Layout == DiffUnified, hide: d.sides[1].hide, blks: d.sides[1].blks, hideV: d.sides[1].hideV}
-	root := ui.Box().Style(ui.Style{Overflow: style.Clip})
+	root := ui.Box().Style(style.Overflow(style.Clip))
 	d.root = root
 	opts := func(i int) func() options {
 		return func() options {
@@ -315,13 +315,13 @@ func (d *DiffState) mountDivider() ui.Element {
 	}
 	held := ui.NewSignal(false)
 	div := ui.Box().Role(ui.RoleSplitter).Label(tx.Divider()).Focusable().
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			bg := style.Palette.Border
 			if held.Get() {
 				bg = style.Palette.Accent
 			}
-			return ui.Style{Background: bg}
-		}).
+			return style.Background(bg)
+		})).
 		OnKey(func(k ui.KeyEvent) bool {
 			switch {
 			case k.Key == ui.KeyLeft && k.Mods == 0:
@@ -343,17 +343,17 @@ func (d *DiffState) mountDivider() ui.Element {
 func (d *DiffState) mountGrip() ui.Element {
 	var grab float32
 	held, move, div := d.held, d.move, d.divider
-	grip := ui.Box().Style(ui.Style{Cursor: style.CursorResizeEW})
+	grip := ui.Box().Style(style.Cursor(style.CursorResizeEW))
 	grip.Children(func() {
 		// The line, over the separators spanning the sides, as the
 		// divider is under them.
-		ui.Box().Style(func() ui.Style {
+		ui.Box().Style(style.Dynamic(func() style.Attr {
 			bg := style.Palette.Border
 			if held.Get() {
 				bg = style.Palette.Accent
 			}
-			return ui.Style{Position: style.Absolute, Left: style.Px((dividerGrip - 1) / 2), Top: style.Px(0), Bottom: style.Px(0), Width: style.Px(1), Background: bg}
-		})
+			return style.Of(style.Position(style.Absolute), style.Left((dividerGrip-1)/2), style.Top(0), style.Bottom(0), style.Width(1), style.Background(bg))
+		}))
 	})
 	return grip.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -501,7 +501,7 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 			}
 		}
 		n := d.elem(key, func(e ui.Element) {
-			e.Role(ui.RoleGroup).Label(label).Style(ui.Style{Cursor: style.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+			e.Role(ui.RoleGroup).Label(label).Style(style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
 			if desc != "" {
 				e.Access(func(n *platform.AccessNode) { n.Description = desc })
 			}
@@ -657,7 +657,7 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	hunk := DiffHunk{hk.A0, hk.A1, hk.B0, hk.B1}
 	key := fmt.Sprint("hunk actions ", active, " ", hunk)
 	n := d.elem(key, func(e ui.Element) {
-		e.Style(ui.Style{Direction: style.Horizontal, Cursor: style.CursorDefault}).OnPointer(func(ui.PointerEvent) {})
+		e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
 		d.hold(e, overPart{key: key, hunk: active, line: -1})
 		render(e, &DiffHunkActions{Index: active, Hunk: hunk, d: d})
 	})
@@ -701,7 +701,7 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 	key := fmt.Sprint("gutter button ", side, " ", hl)
 	n := d.elem(key, func(e ui.Element) {
 		d.hold(e, overPart{key: key, side: side, line: hl})
-		e.Style(ui.Style{Cursor: style.CursorPointer}).OnClick(func() { d.OnGutterButton(line) })
+		e.Style(style.Cursor(style.CursorPointer)).OnClick(func() { d.OnGutterButton(line) })
 		render(e, line)
 	})
 	n.el.Place(x+2, float32(g.rows-ed.scrollY)+2, 16, v.lineHeight-4)

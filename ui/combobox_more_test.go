@@ -32,10 +32,10 @@ func TestComboboxAndTokenFieldFocus(t *testing.T) {
 		f5 := 0
 		var field *TextInputElement
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(func() {
+			Column().Style(style.Align(style.Start)).Children(func() {
 				Button("Other")
 				field = Combobox(font, someFonts)
-				field.Label("Font").Style(Style{Width: 200}).AutoFocus().OnKey(onF5(&f5))
+				field.Label("Font").Style(style.Width(200)).AutoFocus().OnKey(onF5(&f5))
 			})
 		}, 400, 400)
 		tt.Key(Cmd, KeyA)
@@ -66,10 +66,10 @@ func TestComboboxAndTokenFieldFocus(t *testing.T) {
 		f5 := 0
 		var field *TokenFieldElement
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(func() {
+			Column().Style(style.Align(style.Start)).Children(func() {
 				Button("Other")
 				field = TokenField(tags, []string{}).Label("Tags")
-				field.AutoFocus().Style(Style{Width: 360}).OnKey(onF5(&f5))
+				field.AutoFocus().Style(style.Width(360)).OnKey(onF5(&f5))
 			})
 		}, 500, 400)
 		tt.Type("go")
@@ -98,8 +98,8 @@ func TestComboboxAndTokenFieldFocus(t *testing.T) {
 func TestComboboxAppChoosesWhileFocused(t *testing.T) {
 	font := NewSignal("Arial")
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Combobox(font, someFonts).Label("Font").Style(Style{Width: 200})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Combobox(font, someFonts).Label("Font").Style(style.Width(200))
 			Button("Away")
 		})
 	}, 400, 400)
@@ -137,7 +137,7 @@ func TestComboboxBaseNoMatches(t *testing.T) {
 	var chosen []string
 	tt := NewTester(func() {
 		cb := ComboboxBase(text)
-		cb.Input.Label("Font").Style(Style{Width: 200})
+		cb.Input.Label("Font").Style(style.Width(200))
 		cb.Popup(func(panel Element) {
 			panel.Label("popup")
 			For(func() []string { return matching(someFonts, cb.Filter()) }, func(s string) string { return s }, func(f string) {
@@ -209,10 +209,10 @@ func TestComboboxChosenRebuildsDependentUI(t *testing.T) {
 			text, picked := NewSignal(""), NewSignal("none")
 			choices := 0
 			tt := NewTester(func() {
-				Column().Style(Style{Align: style.Start}).Children(func() {
+				Column().Style(style.Align(style.Start)).Children(func() {
 					Text(func() string { return "Picked: " + picked.Get() })
 					cb := ComboboxBase(text)
-					cb.Input.Label("Combo").Style(Style{Width: 180})
+					cb.Input.Label("Combo").Style(style.Width(180))
 					cb.Popup(func(panel Element) {
 						for _, v := range []string{"Alpha", "Beta"} {
 							cb.Item(v).Label(v).OnClick(func() { picked.Set(v); choices++ }).Children(func() { Text(v) })
@@ -246,8 +246,8 @@ func TestComboboxClickSelectsChoice(t *testing.T) {
 	font := NewSignal("Arial")
 	changes := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Combobox(font, someFonts).Label("Font").Style(Style{Width: 200})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Combobox(font, someFonts).Label("Font").Style(style.Width(200))
 		})
 		Watch(font.Get, func(_, prev string) {
 			if prev != "" { // not the first run, on Arial
@@ -304,8 +304,8 @@ func TestComboboxScrollsPastHighlight(t *testing.T) {
 	}
 	choice := NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Combobox(choice, many).Label("Pick").Style(Style{Width: 200})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Combobox(choice, many).Label("Pick").Style(style.Width(200))
 		})
 	}, 400, 600)
 	tt.Click("Pick")
@@ -401,10 +401,10 @@ func TestSearchFieldFocusAndShortcuts(t *testing.T) {
 	var ups, downs, submits int
 	var q *TextInputElement
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Button("Other")
 			q = SearchField(query)
-			q.Label("Search").Style(Style{Width: 240}).AutoFocus().OnKey(func(k KeyEvent) bool {
+			q.Label("Search").Style(style.Width(240)).AutoFocus().OnKey(func(k KeyEvent) bool {
 				switch k.Key {
 				case KeyUp:
 					ups++
@@ -459,13 +459,13 @@ func TestSelectBaseScrollsToHighlight(t *testing.T) {
 	}
 	choice := NewSignal(many[0])
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			sel := SelectBase(choice)
 			sel.Trigger.Label("Size").Children(func() { Text(choice) })
 			sel.Popup(func(panel Element) {
-				ScrollView().Style(Style{MaxHeight: 120}).Children(func() {
+				ScrollView().Style(style.MaxHeight(120)).Children(func() {
 					for _, s := range many {
-						sel.Item(s).Label(s).Style(Style{Height: 20, NoShrink: true}).Children(func() { Text(s) })
+						sel.Item(s).Label(s).Style(style.Height(20), style.NoShrink(true)).Children(func() { Text(s) })
 					}
 				})
 			})
@@ -489,12 +489,12 @@ func TestSelectBaseOpenCallerFlag(t *testing.T) {
 	size, open := NewSignal("M"), NewSignal(false)
 	sizes := []string{"S", "M", "L", "XL"}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			sel := SelectBaseOpen(size, open)
-			sel.Trigger.Label("size").Style(Style{Padding: style.Pad(4)}).Children(func() { Text(func() string { return "Size: " + size.Get() }) })
+			sel.Trigger.Label("size").Style(style.Padding(4)).Children(func() { Text(func() string { return "Size: " + size.Get() }) })
 			sel.Popup(func(panel Element) {
 				for _, s := range sizes {
-					sel.Item(s).Style(Style{Padding: style.Pad(4)}).Label("item " + s).Children(func() { Text(s) })
+					sel.Item(s).Style(style.Padding(4)).Label("item " + s).Children(func() { Text(s) })
 				}
 			})
 		})
@@ -541,15 +541,16 @@ func TestSelectBaseOpenShrinks(t *testing.T) {
 	size := NewSignal("M")
 	sizes := []string{"S", "M", "L", "XL"}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			sel := SelectBase(size)
-			sel.Trigger.Label("size").Style(Style{Height: 24, Padding: style.Pad(4)}).Children(func() { Text(func() string { return "Size: " + size.Get() }) })
+			sel.Trigger.Label("size").Style(style.Height(24), style.Padding(4)).Children(func() { Text(func() string { return "Size: " + size.Get() }) })
 			sel.Popup(func(panel Element) {
-				panel.Label("list").Style(Style{
-					Transition: &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}},
-					Exit:       &Style{Pose: style.Pose{ScaleY: 0.25, OriginY: style.Frac(0)}}})
+				panel.Label("list").Style(
+					Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}),
+					style.Exit(style.Pose(style.Transform{ScaleY: 0.25, OriginY: style.Frac(0)})),
+				)
 				for _, s := range sizes {
-					sel.Item(s).Style(Style{Height: 24, NoShrink: true}).Label("item " + s).Children(func() { Text(s) })
+					sel.Item(s).Style(style.Height(24), style.NoShrink(true)).Label("item " + s).Children(func() { Text(s) })
 				}
 			})
 		})
@@ -590,9 +591,9 @@ func TestSelectBaseSetOpen(t *testing.T) {
 	size, open := NewSignal("M"), NewSignal(false)
 	sizes := []string{"S", "M", "L", "XL"}
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			sel := SelectBaseOpen(size, open)
-			sel.Trigger.Label("size").Style(Style{Padding: style.Pad(4)}).Children(func() { Text(func() string { return "Size: " + size.Get() }) }).
+			sel.Trigger.Label("size").Style(style.Padding(4)).Children(func() { Text(func() string { return "Size: " + size.Get() }) }).
 				OnKey(func(k KeyEvent) bool {
 					if k.Key == KeyL && !open.Peek() {
 						open.Set(true)
@@ -602,7 +603,7 @@ func TestSelectBaseSetOpen(t *testing.T) {
 				})
 			sel.Popup(func(panel Element) {
 				for _, s := range sizes {
-					sel.Item(s).Style(Style{Padding: style.Pad(4)}).Label("item " + s).Children(func() { Text(s) })
+					sel.Item(s).Style(style.Padding(4)).Label("item " + s).Children(func() { Text(s) })
 				}
 			})
 			Button("after")

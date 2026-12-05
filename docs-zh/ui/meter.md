@@ -36,7 +36,7 @@ ui.Meter(used, 0, size, &ui.MeterLevels{
 
 ```go
 ui.Meter(used, 0, quota, &ui.MeterLevels{NormalColor: brand}).
-	Style(ui.Style{Background: brandTrack}).
+	Style(s.Background(brandTrack)).
 	Label("Backup quota")
 ```
 

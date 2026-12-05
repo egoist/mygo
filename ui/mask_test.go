@@ -11,13 +11,13 @@ import (
 // clipView is a white window with a red box of 100×60 at (20, 20), with
 // a blue shadow spread by 10 and a green child wider than it, the box
 // styled by clip.
-func clipView(clip func() Style) func() {
+func clipView(clip func() cstyle) func() {
 	return func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(20), Align: style.Start}).Children(func() {
-			Box().Style(func() Style {
-				return Style{Width: 100, Height: 60, Background: gRed, Shadow: style.Shadow{Spread: 10, Color: gBlue}}.With(clip())
-			}).Children(func() {
-				sized(200, 10, Style{Background: style.RGB(0, 200, 0)})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(20), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(100), style.Height(60), style.Background(gRed), style.Shadow(style.BoxShadow{Spread: 10, Color: gBlue}), clip())
+			})).Children(func() {
+				sized(200, 10, style.Background(style.RGB(0, 200, 0)))
 			})
 		})
 	}
@@ -27,7 +27,7 @@ func clipView(clip func() Style) func() {
 // box inset, in DIPs or percent; a negative inset reaches past the box,
 // so that a shadow shows along one axis and is cut along the other.
 func TestClipInset(t *testing.T) {
-	img := Render(clipView(func() Style { return Style{ClipInset: style.Inset{Right: 50, Percent: true}} }), 160, 100, 1)
+	img := Render(clipView(func() style.Attr { return style.ClipInset(style.Inset{Right: 50, Percent: true}) }), 160, 100, 1)
 	if c := img.RGBAAt(40, 50); !redPx(c) {
 		t.Errorf("the half shown: %v", c)
 	}
@@ -40,14 +40,14 @@ func TestClipInset(t *testing.T) {
 	if c := img.RGBAAt(40, 25); c.G < 180 || c.R > 40 {
 		t.Errorf("the child in the half shown: %v", c)
 	}
-	img = Render(clipView(func() Style { return Style{ClipInset: style.Inset{Top: -10, Bottom: -10}} }), 160, 100, 2)
+	img = Render(clipView(func() style.Attr { return style.ClipInset(style.Inset{Top: -10, Bottom: -10}) }), 160, 100, 2)
 	if c := img.RGBAAt(2*60, 2*15); c.B < 200 || c.R > 40 {
 		t.Errorf("the shadow above the box, inside the clip: %v", c)
 	}
 	if c := img.RGBAAt(2*15, 2*50); !whitePx(c) {
 		t.Errorf("the shadow left of the box, outside the clip: %v", c)
 	}
-	img = Render(clipView(func() Style { return Style{ClipInset: style.Inset{Radius: 30}} }), 160, 100, 1)
+	img = Render(clipView(func() style.Attr { return style.ClipInset(style.Inset{Radius: 30}) }), 160, 100, 1)
 	if c := img.RGBAAt(22, 22); !whitePx(c) {
 		t.Errorf("outside the clip's rounded corner: %v", c)
 	}
@@ -60,8 +60,8 @@ func TestClipInset(t *testing.T) {
 // then part of it, then all of it, painting the element alone.
 func TestClipInsetMoves(t *testing.T) {
 	right := NewSignal[float32](100)
-	tt := NewTester(clipView(func() Style {
-		return Style{Shadow: style.Shadow{}, ClipInset: style.Inset{Right: right.Get(), Percent: true}}
+	tt := NewTester(clipView(func() style.Attr {
+		return style.ClipInset(style.Inset{Right: right.Get(), Percent: true})
 	}), 160, 100)
 	if c := tt.Image().RGBAAt(30, 50); !whitePx(c) {
 		t.Fatalf("hidden: %v", c)
@@ -90,8 +90,8 @@ func TestClipInsetMoves(t *testing.T) {
 func TestClipInsetHidesFromThePointer(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 160, Height: 100, Align: style.Start}).Children(func() {
-			sized(100, 60, Style{Background: gRed, ClipInset: style.Inset{Right: 50, Percent: true}}).OnClick(func() { clicks++ })
+		Box().Style(style.Width(160), style.Height(100), style.Align(style.Start)).Children(func() {
+			sized(100, 60, style.Of(style.Background(gRed), style.ClipInset(style.Inset{Right: 50, Percent: true}))).OnClick(func() { clicks++ })
 		})
 	}, 160, 100)
 	tt.ClickAt(Point{80, 30})
@@ -108,8 +108,8 @@ func TestClipInsetHidesFromThePointer(t *testing.T) {
 // padded by pad and bordered by border, masked by layers.
 func maskView(w, radius, pad, border float32, layers ...Mask) func() {
 	return func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(20), Align: style.Start}).Children(func() {
-			sized(w, 60, Style{Background: gRed, Radius: radius, Padding: style.Pad(pad), BorderWidth: border, BorderColor: gRed}).Mask(layers...)
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(20), style.Align(style.Start)).Children(func() {
+			sized(w, 60, style.Of(style.Background(gRed), style.Radius(radius), style.Padding(pad), style.BorderWidth(border), style.BorderColor(gRed))).Mask(layers...)
 		})
 	}
 }
@@ -215,10 +215,10 @@ func TestMaskLayersAreKept(t *testing.T) {
 	repaint := NewSignal(0)
 	var el Element
 	tt := NewTester(func() {
-		el = Box().Style(func() Style {
+		el = Box().Style(style.Dynamic(func() style.Attr {
 			_ = repaint.Get()
-			return Style{Width: 100, Height: 60, Padding: style.Pad(10), Background: gRed}
-		})
+			return style.Of(style.Width(100), style.Height(60), style.Padding(10), style.Background(gRed))
+		}))
 		Watch(one.Get, func(one, _ bool) {
 			if one {
 				el.Mask(Mask{Image: &ConicGradient{Stops: []GradientStop{{black, 0}, {black, 1}}}})
@@ -274,7 +274,7 @@ func TestClipPath(t *testing.T) {
 	triangle.MoveTo(10, 10).LineTo(110, 10).LineTo(10, 110).Close()
 	for _, scale := range []float32{1, 2} {
 		img := Render(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite)).Draw(func(p *Painter, r Rect) {
 				p.ClipPath(&triangle, func() {
 					p.Fill(Rect{0, 0, 120, 120}, gRed, 0)
 				})
@@ -318,7 +318,7 @@ func TestClipPathMaskIsKept(t *testing.T) {
 	tri.MoveTo(10, 10).LineTo(110, 10).LineTo(10, 110).Close()
 	var el Element
 	tt := NewTester(func() {
-		el = Box().Style(Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *Painter, r Rect) {
+		el = Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
 			p.ClipPath(&tri, func() { p.Fill(r, gRed, 0) })
 		})
 	}, 120, 120)
@@ -345,16 +345,16 @@ func TestClipPathMaskIsKept(t *testing.T) {
 // it (Overflow) shows what is in it where its pose moves it: the clips
 // are of the same space.
 func TestPosedClipShowsChildren(t *testing.T) {
-	for name, st := range map[string]Style{
-		"inset":    {ClipInset: style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}},
-		"overflow": {Overflow: style.Clip, ClipInset: style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}},
-		"scroll":   {Overflow: style.Scroll, ClipInset: style.Inset{Radius: 4}},
+	for name, st := range map[string]cstyle{
+		"inset":    style.ClipInset(style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2}),
+		"overflow": style.Of(style.Overflow(style.Clip), style.ClipInset(style.Inset{Top: 2, Right: 2, Bottom: 2, Left: 2})),
+		"scroll":   style.Of(style.Overflow(style.Scroll), style.ClipInset(style.Inset{Radius: 4})),
 	} {
 		t.Run(name, func(t *testing.T) {
-			st.Width, st.Height, st.Pose = style.Px(100), style.Px(100), style.Pose{X: 150}
+			st.Width, st.Height, st.Pose = style.Px(100), style.Px(100), style.Transform{X: 150}
 			img := Render(func() {
-				Column().Style(Style{Background: gWhite, Align: style.Start}).Children(func() {
-					Box().Style(st).Children(func() { sized(100, 100, Style{Background: gRed}) })
+				Column().Style(style.Background(gWhite), style.Align(style.Start)).Children(func() {
+					Box().Style(st).Children(func() { sized(100, 100, style.Background(gRed)) })
 				})
 			}, 300, 120, 1)
 			if c := img.RGBAAt(200, 50); !redPx(c) {
@@ -371,9 +371,9 @@ func TestPosedClipShowsChildren(t *testing.T) {
 // and the path are in the same space.
 func TestPosedClipPath(t *testing.T) {
 	img := Render(func() {
-		Column().Style(Style{Background: gWhite, Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: style.Px(100), Height: style.Px(100), Overflow: style.Clip, Pose: style.Pose{X: 150}}).Children(func() {
-				sized(100, 100, Style{}).Draw(func(p *Painter, r Rect) {
+		Column().Style(style.Background(gWhite), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(100), style.Height(100), style.Overflow(style.Clip), style.X(150)).Children(func() {
+				sized(100, 100, cstyle{}).Draw(func(p *Painter, r Rect) {
 					var path Path
 					path.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
 					p.ClipPath(&path, func() { p.Fill(r, gRed, 0) })

@@ -179,9 +179,9 @@ import (
 )
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 8}
-	big   = ui.Style{FontSize: 32, FontWeight: s.Bold}
-	muted = ui.Style{TextColor: s.Palette.TextMuted}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8))
+	big   = s.Of(s.FontSize(32), s.FontWeight(s.Bold))
+	muted = s.TextColor(s.Palette.TextMuted)
 )
 
 type Item struct {
@@ -261,12 +261,12 @@ ui.Text(func() string {
 	return "wide"
 })
 active := c.WindowActive()
-ui.Text("Inbox").Style(func() ui.Style {
+ui.Text("Inbox").Style(s.Dynamic(func() s.Attr {
 	if active.Get() {
-		return ui.Style{}
+		return s.Attr{}
 	}
-	return ui.Style{TextColor: s.Palette.TextMuted}
-})
+	return s.TextColor(s.Palette.TextMuted)
+}))
 ```
 
 `c.Theme()`、`c.Locale()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()` 和 `c.Direction()` 保留签名，像信号一样读取：在绑定、记忆值和副作用中会被跟随；在只运行一次的视图主体中读取，得到的是读取时的值。用 `s.Palette` 设置样式，而不是主题的颜色：它无需绑定就会跟随主题。
@@ -512,19 +512,19 @@ x := ui.Spring(func() float32 {
 	}
 	return -200
 })
-ui.Box().Style(func() ui.Style { return ui.Style{Pose: s.Pose{X: x.Get()}} })
+ui.Box().Style(s.Dynamic(func() s.Attr { return s.X(x.Get()) }))
 ```
 
 悬停时上浮、出现时淡入的卡片：
 
 ```go
 // 1.0
-card := ui.Style{
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Pose: s.Pose{Y: -2}},
-	Enter:      &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{Y: 8}},
-	Transition: &ui.Transition{Pose: true, Opacity: true, Colors: true},
-}
+card := s.Of(
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Y(-2)),
+	s.Enter(s.Opacity(0), s.Y(8)),
+	ui.Animate(&ui.Transition{Pose: true, Opacity: true, Colors: true}),
+)
 ```
 
 ### 滚动和显示的内容
@@ -587,7 +587,7 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 	p.Transform(ui.Rotation(45).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 		p.Fill(r, s.Palette.Accent, 4)
 	})
-	l := p.ShapeText("Hi", ui.Style{FontSize: 13}, r.W)
+	l := p.ShapeText("Hi", s.FontSize(13), r.W)
 	p.Text(l, r.X, r.Y, s.Palette.Text)
 })
 ```
@@ -699,7 +699,7 @@ richtext.Editor(doc, richtext.EditorOptions{
 	Font: "Georgia", FontSize: 15,
 	OnChange:     func() { app.save(doc.Text()) },
 	SpansVersion: spell.Get,
-}).Style(ui.Style{Grow: 1})
+}).Style(s.Grow(1))
 ```
 
 对齐方式是 `richtext.Alignment`：`doc.SetAlign(richtext.AlignCenter)`（`AlignStart`、`AlignEnd`），`ParagraphStyle.Align` 也一样，保存方式与以前相同。`ScrollToParagraph` 接收 `style.Align`（0 只滚动必要的距离）。`DefaultTheme()` 不接收主题。
@@ -749,7 +749,7 @@ command.Palette(pal, app.commands, func(id string) { app.run(id) })
 sel := ui.NewSignal(-1)
 chart.Plot(chart.Axes{Left: y.Ticks(4), Gap: 6}, func(area ui.Element) {
 	chart.Select(area, chart.Selection{Index: sel, Xs: func() []float32 { return xs }, Describe: describe})
-}).Style(ui.Style{Height: s.Px(200)})
+}).Style(s.Height(200))
 ```
 
 标记只创建一次：数据会变化时，给 `Style` 一个返回 `chart.RectStyle(…)` 的函数，或用 `chart.AnimateLinear` 缩放。
@@ -762,16 +762,18 @@ chart.Plot(chart.Axes{Left: y.Ticks(4), Gap: 6}, func(area ui.Element) {
 
 ```go
 // Pre-1.0
-View: func(c *ui.Context, f render.Frame) {
-	ui.Text(c, "Hello").Opacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))
+View:
+func(c *ui.Context, f render.Frame) {
+	ui.Text(c, "Hello").Style(ui.LiveOpacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))))
 	f.Audio(music, render.AudioOptions{Volume: f.Interpolate([]float64{0, 30}, []float64{0, 1})})
 }
 
 // 1.0
-View: func(f render.Frame) {
-	ui.Text("Hello").Style(func() ui.Style {
-		return ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
-	})
+View:
+func(f render.Frame) {
+	ui.Text("Hello").Style(s.Dynamic(func() s.Attr {
+		return s.Opacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))
+	}))
 	f.Audio(music, render.AudioOptions{VolumeFunc: func() float64 {
 		return f.Interpolate([]float64{0, 30}, []float64{0, 1})
 	}})
@@ -814,9 +816,9 @@ ui.RichText(c).Children(func() {
 // 1.0
 ui.RichText(func() {
 	ui.Text("Saved ")
-	ui.Text(name).Style(ui.Style{FontWeight: s.Semibold})
+	ui.Text(name).Style(s.FontWeight(s.Semibold))
 	ui.Text(" to ")
-	ui.Text("Documents").Style(ui.Style{TextColor: s.Palette.Accent, Underline: true})
+	ui.Text("Documents").Style(s.TextColor(s.Palette.Accent), s.Underline(true))
 })
 ui.RichText(func() {
 	ui.Text("Read ")

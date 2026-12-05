@@ -14,7 +14,7 @@ func TestFramePending(t *testing.T) {
 	asking := false
 	var el Element
 	tt := NewTester(func() {
-		el = Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) {
+		el = Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			if asking {
 				p.RepaintNext()
 			}
@@ -61,7 +61,7 @@ func TestAdvanceRunsAFrameEachRefresh(t *testing.T) {
 	draws := 0
 	tt := NewTester(func() {
 		x = AnimateTo(target.Get, Animation{Duration: 100 * time.Millisecond})
-		Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			draws++
 			x.Get()
 		})
@@ -85,7 +85,7 @@ func TestAdvanceRunsPainterAfter(t *testing.T) {
 	var el Element
 	tt := NewTester(func() {
 		views++
-		el = Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) {
+		el = Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			draws++
 			if ask {
 				ask = false
@@ -115,7 +115,7 @@ func TestAdvanceMovesInputTime(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			TextInput(text).Label("Field")
-			Box().Style(Style{Width: 50, Height: 20}).Label("Box").OnPointer(func(ev PointerEvent) {
+			Box().Style(style.Width(50), style.Height(20)).Label("Box").OnPointer(func(ev PointerEvent) {
 				if ev.Kind == PointerPress && ev.Clicks == 2 {
 					doubles++
 				}
@@ -181,7 +181,7 @@ func TestHandleBoundsBetweenBuilds(t *testing.T) {
 	show := NewSignal(true)
 	var box Element
 	tt := NewTester(func() {
-		Show(show.Get, func() { Box().Style(Style{Width: 80, Height: 40}).Ref(&box) })
+		Show(show.Get, func() { Box().Style(style.Width(80), style.Height(40)).Ref(&box) })
 	}, 100, 60)
 	if b := box.Bounds(); b.W != 80 || b.H != 40 {
 		t.Fatalf("bounds %+v", b)
@@ -207,12 +207,12 @@ func TestCloseWhileBuilding(t *testing.T) {
 	var tt *Tester
 	closed, draws := false, 0
 	tt = NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Button("Close").OnClick(func() {
 				tt.e.close()
 				closed = true
 			})
-			Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 				if closed {
 					draws++
 				}

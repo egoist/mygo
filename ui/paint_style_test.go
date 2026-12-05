@@ -14,7 +14,7 @@ func TestIconRotates(t *testing.T) {
 	bar := MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="0" y="10" width="24" height="4"/></svg>`))
 	draw := func(deg float32) *image.RGBA {
 		return Render(func() {
-			Icon(bar).Style(Style{FontSize: 40, TextColor: sty.RGB(0, 0, 0), Pose: sty.Pose{Rotate: deg}})
+			Icon(bar).Style(sty.FontSize(40), sty.TextColor(sty.RGB(0, 0, 0)), sty.Rotate(deg))
 		}, 60, 60, 1)
 	}
 	dark := func(img *image.RGBA, x, y int) bool { return img.RGBAAt(x, y).R < 100 }
@@ -35,8 +35,8 @@ func TestImageFitsAndGray(t *testing.T) {
 	}
 	bm := NewBitmap(src)
 	img := Render(func() {
-		Image(bm).Fit(ScaleDown).Style(Style{Width: 50, Height: 50})
-		Image(bm).Fit(Contain).Grayscale(true).Style(Style{Width: 50, Height: 50})
+		Image(bm).Fit(ScaleDown).Style(sty.Width(50), sty.Height(50))
+		Image(bm).Fit(Contain).Grayscale(true).Style(sty.Width(50), sty.Height(50))
 	}, 50, 100, 1)
 	if c := img.RGBAAt(25, 25); c.R != 255 || c.G != 0 {
 		t.Errorf("the center of a picture scaled down: %v", c)
@@ -52,13 +52,13 @@ func TestImageFitsAndGray(t *testing.T) {
 // Rich text shaped to measure is the size it paints at.
 func TestMeasureAndDrawText(t *testing.T) {
 	red := sty.RGB(255, 0, 0)
-	spans := []Span{{Text: "Total", Style: Style{FontWeight: 700, FontSize: 20}}}
+	spans := []Span{{Text: "Total", Style: sty.Of(sty.FontWeight(700), sty.FontSize(20))}}
 	var mw, mh, dw, dh float32
 	img := Render(func() {
-		m := ShapeRichText(spans, Style{}, 0)
+		m := ShapeRichText(spans, cstyle{}, 0)
 		mw, mh = m.Width, m.Height
-		Box().Style(Style{Width: sty.Fill, Height: sty.Fill}).Draw(func(p *Painter, r Rect) {
-			l := ShapeRichText(spans, Style{}, 0)
+		Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Draw(func(p *Painter, r Rect) {
+			l := ShapeRichText(spans, cstyle{}, 0)
 			dw, dh = l.Width, l.Height
 			p.Text(l, 10, 10, red)
 		})
@@ -85,7 +85,7 @@ func TestMorphDottedUnderline(t *testing.T) {
 	red := sty.RGB(255, 0, 0)
 	s := NewSignal("Hello")
 	tt := NewTester(func() {
-		Text(s).Style(Style{DottedUnderline: true, DecorationColor: red}).
+		Text(s).Style(sty.DottedUnderline(true), sty.DecorationColor(red)).
 			ContentTransition(ContentTransition{Morph: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}})
 	}, 200, 60)
 	s.Set("Hello world")
@@ -105,11 +105,11 @@ func TestMorphDottedUnderline(t *testing.T) {
 func TestPaints(t *testing.T) {
 	blue, yellow := sty.RGB(0, 0, 255), sty.RGB(255, 255, 0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 20, Gradient: &LinearGradient{From: blue, To: yellow, Angle: 90}})
-		Box().Style(Style{Width: 100, Height: 20, Gradient: &LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true}})
-		Box().Style(Style{Width: 100, Height: 20, Gradient: &LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.5, End: 0.6}})
-		Box().Style(Style{Width: 100, Height: 20, Background: sty.RGB(255, 255, 255), Gradient: &Stripes{Color: sty.RGB(0, 0, 0), Width: 4, Gap: 4}})
-		Box().Style(Style{Width: 40, Height: 20}).Draw(func(p *Painter, r Rect) {
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90}))
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90, Oklab: true}))
+		Box().Style(sty.Width(100), sty.Height(20), GradientFill(&LinearGradient{From: blue, To: yellow, Angle: 90, Start: 0.5, End: 0.6}))
+		Box().Style(sty.Width(100), sty.Height(20), sty.Background(sty.RGB(255, 255, 255)), GradientFill(&Stripes{Color: sty.RGB(0, 0, 0), Width: 4, Gap: 4}))
+		Box().Style(sty.Width(40), sty.Height(20)).Draw(func(p *Painter, r Rect) {
 			var path Path
 			path.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
 			p.FillPathGradient(&path, LinearGradient{From: blue, To: yellow, Angle: 90})
@@ -144,13 +144,13 @@ func TestPaints(t *testing.T) {
 func TestReviewedEdges(t *testing.T) {
 	// Stops at one place make a hard edge.
 	img := Render(func() {
-		Box().Style(Style{Width: 100, Height: 10, Gradient: &LinearGradient{From: sty.RGB(255, 0, 0), To: sty.RGB(0, 0, 255), Angle: 90, Start: 0.5, End: 0.5}})
+		Box().Style(sty.Width(100), sty.Height(10), GradientFill(&LinearGradient{From: sty.RGB(255, 0, 0), To: sty.RGB(0, 0, 255), Angle: 90, Start: 0.5, End: 0.5}))
 		// A 20×20 bitmap shows at 20×20 DIPs, as its Image lays out.
 		src := image.NewRGBA(image.Rect(0, 0, 20, 20))
 		for i := 0; i < len(src.Pix); i += 4 {
 			src.Pix[i+1], src.Pix[i+3] = 255, 255
 		}
-		Image(NewBitmap(src)).Fit(NaturalSize).Style(Style{Width: 60, Height: 60})
+		Image(NewBitmap(src)).Fit(NaturalSize).Style(sty.Width(60), sty.Height(60))
 	}, 100, 100, 2)
 	if l, r := img.RGBAAt(90, 10), img.RGBAAt(110, 10); l.R != 255 || r.B != 255 {
 		t.Errorf("a hard stop: %v and %v", l, r)
@@ -169,7 +169,7 @@ func TestReviewedEdges(t *testing.T) {
 	// An element that turns invisible gives up the focus.
 	hide, clicks := NewSignal(false), 0
 	tt := NewTester(func() {
-		ButtonBase().Label("b").Style(func() Style { return Style{Width: 40, Height: 20, Invisible: hide.Get()} }).
+		ButtonBase().Label("b").Style(sty.Dynamic(func() sty.Attr { return sty.Of(sty.Width(40), sty.Height(20), sty.Invisible(hide.Get())) })).
 			OnClick(func() { clicks++ })
 	}, 100, 100)
 	tt.Key(0, KeyTab)

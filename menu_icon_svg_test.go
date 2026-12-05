@@ -97,7 +97,7 @@ func TestMenuIconSVGInADrawnMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: 300, Height: 200}).Children(func() {
+		ui.Box().Style(s.Width(300), s.Height(200)).Children(func() {
 			ui.Text("Row").PopoverMenu(func(m *ui.Menu) {
 				m.Item("Trash").Icon(ic).IconColor(s.RGB(220, 20, 20))
 			})

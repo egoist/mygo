@@ -43,19 +43,19 @@ func tracksOf(t *testing.T, in *inspector, id nodeID) *inspTracks {
 	return tr
 }
 
-func gridView(extra Style) func() {
+func gridView(extra cstyle) func() {
 	return func() {
-		Box().Key("grid").Style(Style{Width: 340, Height: 220, Columns: style.Tracks(style.Fixed(100), style.Fixed(100)),
-			Rows: style.Tracks(style.Fixed(50), style.Fixed(50)), GapX: 20, GapY: 10}.With(extra)).Children(func() {
+		Box().Key("grid").Style(style.Width(340), style.Height(220), style.Columns(style.Tracks(style.Fixed(100), style.Fixed(100))),
+			style.Rows(style.Tracks(style.Fixed(50), style.Fixed(50))), style.GapX(20), style.GapY(10), extra).Children(func() {
 			for range 4 {
-				Box().Style(Style{Width: 10, Height: 10, Background: style.RGB(0, 128, 0)})
+				Box().Style(style.Width(10), style.Height(10), style.Background(style.RGB(0, 128, 0)))
 			}
 		})
 	}
 }
 
 func TestInspectorShowsGridTracks(t *testing.T) {
-	tt, in := inspected(gridView(Style{}))
+	tt, in := inspected(gridView(cstyle{}))
 	openInspector(tt, in)
 	id := showLayout(t, tt, in, "grid")
 	tr := tracksOf(t, in, id)
@@ -74,7 +74,7 @@ func TestInspectorShowsGridTracks(t *testing.T) {
 
 // Tracks move as the grid places them, not only as they are sized.
 func TestInspectorGridTracksArePlaced(t *testing.T) {
-	tt, in := inspected(gridView(Style{Justify: style.Center, AlignContent: style.End}))
+	tt, in := inspected(gridView(style.Of(style.Justify(style.Center), style.AlignContent(style.End))))
 	openInspector(tt, in)
 	id := showLayout(t, tt, in, "grid")
 	tr := tracksOf(t, in, id)
@@ -98,10 +98,10 @@ func TestInspectorGridTracksArePlaced(t *testing.T) {
 func TestInspectorGridTracksOfACachedLayout(t *testing.T) {
 	var child Element
 	tt, in := inspected(func() {
-		Box().Key("grid").Style(Style{Width: 300, Height: 100, Columns: style.Tracks(style.Fixed(100), style.Fixed(100)),
-			Align: style.Baseline}).Children(func() {
+		Box().Key("grid").Style(style.Width(300), style.Height(100), style.Columns(style.Tracks(style.Fixed(100), style.Fixed(100))),
+			style.Align(style.Baseline)).Children(func() {
 			child = Text("One")
-			Text("Two").Style(Style{FontSize: 24})
+			Text("Two").Style(style.FontSize(24))
 		})
 	})
 	openInspector(tt, in)
@@ -118,7 +118,7 @@ func TestInspectorGridTracksOfACachedLayout(t *testing.T) {
 
 func TestInspectorGridTracksRightToLeft(t *testing.T) {
 	tt, in := inspected(func() {
-		Box().Direction(RightToLeft).Children(func() { gridView(Style{})() })
+		Box().Direction(RightToLeft).Children(func() { gridView(cstyle{})() })
 	})
 	openInspector(tt, in)
 	id := showLayout(t, tt, in, "grid")
@@ -134,9 +134,9 @@ func TestInspectorGridTracksRightToLeft(t *testing.T) {
 
 func TestInspectorFlexRoom(t *testing.T) {
 	tt, in := inspected(func() {
-		Row().Key("row").Style(Style{Width: 300, Height: 40, Gap: 10}).Children(func() {
-			Box().Style(Style{Width: 50, Height: 40})
-			Box().Style(Style{Width: 50, Height: 40})
+		Row().Key("row").Style(style.Width(300), style.Height(40), style.Gap(10)).Children(func() {
+			Box().Style(style.Width(50), style.Height(40))
+			Box().Style(style.Width(50), style.Height(40))
 		})
 	})
 	openInspector(tt, in)
@@ -156,9 +156,9 @@ func TestInspectorFlexRoom(t *testing.T) {
 
 func TestInspectorFlexRoomOfAColumn(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Key("col").Style(Style{Width: 100, Height: 100, Justify: style.End}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 20})
-			Box().Style(Style{Width: 100, Height: 20})
+		Column().Key("col").Style(style.Width(100), style.Height(100), style.Justify(style.End)).Children(func() {
+			Box().Style(style.Width(100), style.Height(20))
+			Box().Style(style.Width(100), style.Height(20))
 		})
 	})
 	openInspector(tt, in)
@@ -170,9 +170,9 @@ func TestInspectorFlexRoomOfAColumn(t *testing.T) {
 
 func TestInspectorFlexRoomOfWrappedLines(t *testing.T) {
 	tt, in := inspected(func() {
-		Row().Key("row").Style(Style{Width: 100, Height: 100, Wrap: true, GapX: 10, GapY: 5, AlignContent: style.Start}).Children(func() {
-			Box().Style(Style{Width: 60, Height: 20})
-			Box().Style(Style{Width: 60, Height: 20})
+		Row().Key("row").Style(style.Width(100), style.Height(100), style.Wrap(true), style.GapX(10), style.GapY(5), style.AlignContent(style.Start)).Children(func() {
+			Box().Style(style.Width(60), style.Height(20))
+			Box().Style(style.Width(60), style.Height(20))
 		})
 	})
 	openInspector(tt, in)
@@ -191,9 +191,9 @@ func TestInspectorFlexRoomOfWrappedLines(t *testing.T) {
 // What scrolls out of a container isn't shown outside it.
 func TestInspectorFlexRoomWhileScrolled(t *testing.T) {
 	tt, in := inspected(func() {
-		Column().Key("list").Style(Style{Width: 100, Height: 100, Overflow: style.Scroll, Gap: 10}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 80, NoShrink: true})
-			Box().Style(Style{Width: 100, Height: 80, NoShrink: true})
+		Column().Key("list").Style(style.Width(100), style.Height(100), style.Overflow(style.Scroll), style.Gap(10)).Children(func() {
+			Box().Style(style.Width(100), style.Height(80), style.NoShrink(true))
+			Box().Style(style.Width(100), style.Height(80), style.NoShrink(true))
 		})
 	})
 	openInspector(tt, in)
@@ -208,15 +208,15 @@ func TestInspectorFlexRoomWhileScrolled(t *testing.T) {
 
 func TestInspectorLayoutBadges(t *testing.T) {
 	tt, in := inspected(func() {
-		Box().Key("grid").Style(Style{Width: 100, Height: 100, Columns: style.Repeat(2, style.Fr(1))}).Children(func() {
-			Box().Style(Style{Width: 10, Height: 10})
+		Box().Key("grid").Style(style.Width(100), style.Height(100), style.Columns(style.Repeat(2, style.Fr(1)))).Children(func() {
+			Box().Style(style.Width(10), style.Height(10))
 		})
 		Row().Key("row").Children(func() {
-			Box().Style(Style{Width: 10, Height: 10})
-			Box().Style(Style{Width: 10, Height: 10})
+			Box().Style(style.Width(10), style.Height(10))
+			Box().Style(style.Width(10), style.Height(10))
 		})
 		// One child says nothing of its layout.
-		Row().Key("single").Children(func() { Box().Style(Style{Width: 10, Height: 10}) })
+		Row().Key("single").Children(func() { Box().Style(style.Width(10), style.Height(10)) })
 	})
 	openInspector(tt, in)
 	kinds := map[any]string{}
@@ -253,7 +253,7 @@ func TestInspectorLayoutBadges(t *testing.T) {
 }
 
 func TestInspectorClosingDropsLayouts(t *testing.T) {
-	tt, in := inspected(gridView(Style{}))
+	tt, in := inspected(gridView(cstyle{}))
 	openInspector(tt, in)
 	showLayout(t, tt, in, "grid")
 	tt.Click("Close")

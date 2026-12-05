@@ -17,7 +17,7 @@ func TestGridViewShiftAfterItemsRemoved(t *testing.T) {
 	chosen := NewSet[string]()
 	tt := NewTester(func() {
 		GridView(names, pathKey, func(s string, r ListRow) { Text(s) }).
-			CellSize(100, 60).Select(sel).SelectMany(chosen).Style(Style{Padding: style.Pad(0)})
+			CellSize(100, 60).Select(sel).SelectMany(chosen).Style(style.Padding(0))
 	}, 448, 300)
 	click := func(mods Modifiers, name string) {
 		t.Helper()

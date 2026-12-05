@@ -49,11 +49,11 @@ Android's apps do. Show no bar of your own while `InSystemStack` reports it:
 ```go
 func (app *notes) view() {
 	app.router.SystemStack = true // on desktops and in browsers, nothing changes
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		if !app.router.InSystemStack() {
 			ui.Row().Children(func() {
 				ui.BackButton(app.router)
-				ui.Text(app.router.Title).Style(ui.Style{FontWeight: s.Bold})
+				ui.Text(app.router.Title).Style(s.FontWeight(s.Bold))
 			})
 		}
 		app.router.View(func(r *ui.Route) {
@@ -119,7 +119,7 @@ Native UI takes fingers as the systems' own toolkits do:
 `Element.PullToRefresh` lets a finger pull a scroll container past its top:
 
 ```go
-ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).PullToRefresh(app.refreshing, func() {
+ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).PullToRefresh(app.refreshing, func() {
 	go func() {
 		items := fetch()
 		win.Update(func() { app.items.Set(items); app.refreshing.Set(false) })
@@ -179,7 +179,7 @@ them all.
 Pictures from the network take `ui/netimage`, in place of `ui.Image`:
 
 ```go
-netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 40})
+netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(40))
 ```
 
 A placeholder holds their place, and they fade in once they come. They stay in

@@ -149,7 +149,7 @@ func (a *accessProps) describe(n *platform.AccessNode) {
 
 // cursor returns the cursor the pointer shows over the element for what
 // it tells: CursorProgress while it is busy (Busy), else 0.
-func (a *accessProps) cursor() style.Cursor {
+func (a *accessProps) cursor() style.CursorShape {
 	if a.on&platform.AccessBusy != 0 {
 		return style.CursorProgress
 	}

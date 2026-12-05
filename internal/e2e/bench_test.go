@@ -168,8 +168,8 @@ func BenchmarkWindowOpen(b *testing.B) {
 func BenchmarkContentWindowOpen(b *testing.B) {
 	built := make(chan struct{}, 1)
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16), Gap: 8}).Children(func() {
-			ui.Text("Bench").Style(ui.Style{FontSize: 20})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
+			ui.Text("Bench").Style(style.FontSize(20))
 			for i := range 20 {
 				ui.Text("Row " + strconv.Itoa(i))
 			}

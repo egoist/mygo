@@ -46,10 +46,10 @@ func copied(tt *Tester) string {
 func TestSelectableContainer(t *testing.T) {
 	const first, middle, last = "First paragraph.", "A styled paragraph.", "Second paragraph."
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(20), Gap: 12}).Children(func() {
+		Column().Selectable().Style(style.Padding(20), style.Gap(12)).Children(func() {
 			Text(first)
 			Box().Children(func() {
-				Spans([]Span{{Text: "A styled ", Style: Style{FontWeight: style.Bold}}, {Text: "paragraph."}})
+				Spans([]Span{{Text: "A styled ", Style: style.FontWeight(style.Bold)}, {Text: "paragraph."}})
 			})
 			Text(last)
 		})
@@ -104,7 +104,7 @@ func TestSelectableContainer(t *testing.T) {
 
 func TestSelectableContainerMultiClick(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(12), Gap: 8}).Children(func() {
+		Column().Selectable().Style(style.Padding(12), style.Gap(8)).Children(func() {
 			Text("Alpha beta")
 			Text("Gamma delta")
 		})
@@ -125,7 +125,7 @@ func TestSelectableContainerMultiClick(t *testing.T) {
 
 func TestSelectableContainerKeyboard(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(20), Gap: 10}).Children(func() {
+		Column().Selectable().Style(style.Padding(20), style.Gap(10)).Children(func() {
 			Text("Alpha")
 			Text("Beta")
 		})
@@ -171,7 +171,7 @@ func TestSelectableContainerScopesAndControls(t *testing.T) {
 	value, clicks := NewSignal("editable"), 0
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Column().Selectable().Style(Style{Gap: 8}).Children(func() {
+			Column().Selectable().Style(style.Gap(8)).Children(func() {
 				Text("Outer start")
 				Button("Press me").OnClick(func() { clicks++ })
 				TextInput(value).Label("Input")
@@ -226,7 +226,7 @@ func TestSelectableContainerScopesAndControls(t *testing.T) {
 func TestSelectableContainerTextChanges(t *testing.T) {
 	first, other, shown := NewSignal("café 日本語 🎉"), NewSignal("Unselected"), NewSignal(true)
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(12), Gap: 8}).Children(func() {
+		Column().Selectable().Style(style.Padding(12), style.Gap(8)).Children(func() {
 			Show(shown.Get, func() { Text(first.Get) })
 			Text(other.Get)
 			RichText(func() {
@@ -273,7 +273,7 @@ func TestSelectableContainerTextChanges(t *testing.T) {
 func TestSelectableContainerInactiveWindowAndDisable(t *testing.T) {
 	disabled := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Gap: 8}).Children(func() {
+		Column().Selectable().Style(style.Gap(8)).Children(func() {
 			Text("First").Disabled(disabled)
 			Text("Last")
 		})
@@ -318,7 +318,7 @@ func TestSelectableContainerScroll(t *testing.T) {
 		paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %02d", i))
 	}
 	tt := NewTester(func() {
-		Column().Selectable().Label("scroll").Style(Style{Width: 300, Height: 120, Gap: 8, Overflow: style.Scroll}).Children(func() {
+		Column().Selectable().Label("scroll").Style(style.Width(300), style.Height(120), style.Gap(8), style.Overflow(style.Scroll)).Children(func() {
 			for _, p := range paragraphs {
 				Text(p)
 			}
@@ -345,7 +345,7 @@ func TestSelectableSelectedTextsAndCopyData(t *testing.T) {
 				b.WriteString(string([]rune(p.Text)[p.Start:p.End]))
 			}
 			return transfer.TextData(b.String())
-		}).Style(Style{Gap: 8}).Children(func() {
+		}).Style(style.Gap(8)).Children(func() {
 			Text("One two")
 			Text("Three four")
 		})
@@ -376,7 +376,7 @@ func TestSelectableSelectedTextsAndCopyData(t *testing.T) {
 
 func TestSelectableTextMenuAndCommands(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Padding(10)).Children(func() {
 			Text("Hello world").Selectable()
 		})
 	}, 300, 100)
@@ -406,7 +406,7 @@ func TestSelectableTextMenuAndCommands(t *testing.T) {
 func TestSelectableContainerPastLineEnd(t *testing.T) {
 	const long, short = "A much longer first paragraph here.", "Short."
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(10), Gap: 4}).Children(func() {
+		Column().Selectable().Style(style.Padding(10), style.Gap(4)).Children(func() {
 			Text(long)
 			Text(short)
 		})
@@ -433,7 +433,7 @@ func TestSelectableContainerOwnMenuAndKeys(t *testing.T) {
 		}).ContextMenu(func(m *Menu) {
 			m.EditItems()
 			m.Item("Extra").OnClick(func() { extra++ })
-		}).Selectable().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		}).Selectable().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Text("One two")
 			Text("Three four")
 		})
@@ -471,8 +471,8 @@ func TestSelectionDragScrolls(t *testing.T) {
 		lines = append(lines, fmt.Sprintf("Line %d of the text.", i))
 	}
 	tt := NewTester(func() {
-		ScrollView().Label("scroller").Style(Style{Height: style.Px(200)}).Children(func() {
-			Column().Selectable().Style(Style{Gap: 4}).Children(func() {
+		ScrollView().Label("scroller").Style(style.Height(200)).Children(func() {
+			Column().Selectable().Style(style.Gap(4)).Children(func() {
 				for _, l := range lines {
 					Text(l)
 				}
@@ -514,7 +514,7 @@ func TestSelectableTextDragScrolls(t *testing.T) {
 	}
 	long := strings.TrimSuffix(b.String(), "\n")
 	tt := NewTester(func() {
-		ScrollView().Label("scroller").Style(Style{Height: style.Px(200)}).Children(func() {
+		ScrollView().Label("scroller").Style(style.Height(200)).Children(func() {
 			Text(long).Selectable()
 		})
 	}, 300, 200)
@@ -547,7 +547,7 @@ func TestSelectableCopyDataAsTheTextsGrow(t *testing.T) {
 	a, b := NewSignal("Alpha beta"), NewSignal("Gamma")
 	var parts []SelectedText
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Padding: style.Pad(12), Gap: 8}).CopyData(func(p []SelectedText) transfer.Data {
+		Column().Selectable().Style(style.Padding(12), style.Gap(8)).CopyData(func(p []SelectedText) transfer.Data {
 			parts = p
 			s := ""
 			for _, x := range p {

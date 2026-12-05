@@ -10,24 +10,24 @@ import (
 
 // sidebarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type sidebarLooks struct{ sidebarStyle, sectionStyle, sectionHead, itemStyle, itemChosenFocused, itemChosen, badgeStyle Style }
+type sidebarLooks struct{ sidebarStyle, sectionStyle, sectionHead, itemStyle, itemChosenFocused, itemChosen, badgeStyle cstyle }
 
 var sidebarLooksMade *sidebarLooks
 
 func sidebarLooksOf() *sidebarLooks {
 	return looks(&sidebarLooksMade, func() *sidebarLooks {
 		return &sidebarLooks{
-			sidebarStyle: Style{Overflow: style.Scroll, Padding: style.Pad(10), Gap: 2, Background: style.Palette.Surface, NoShrink: true},
-			sectionStyle: Style{Gap: 2, NoShrink: true},
-			sectionHead:  Style{Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(4, 8), Radius: 6, NoShrink: true},
-			itemStyle: Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Padding: style.Pad(6, 8), Radius: 6, NoShrink: true,
-				NoWrap: true, Hover: &Style{Background: style.Palette.SurfaceHover}},
+			sidebarStyle: style.Of(style.Overflow(style.Scroll), style.Padding(10), style.Gap(2), style.Background(style.Palette.Surface), style.NoShrink(true)),
+			sectionStyle: style.Of(style.Gap(2), style.NoShrink(true)),
+			sectionHead:  style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(4, 8), style.Radius(6), style.NoShrink(true)),
+			itemStyle: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(6, 8), style.Radius(6), style.NoShrink(true),
+				style.NoWrap(true), style.Hover(style.Background(style.Palette.SurfaceHover))),
 			// An item chosen: in the accent while the sidebar has the focus, in
 			// gray otherwise, as AppKit's.
-			itemChosenFocused: Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText,
-				Hover: &Style{Background: style.Palette.Accent}},
-			itemChosen: Style{Background: style.Palette.SurfacePressed, Hover: &Style{Background: style.Palette.SurfacePressed}},
-			badgeStyle: Style{Padding: style.Pad(0, 6), Radius: 999, Background: style.Palette.Text.Alpha(0.1), NoShrink: true, NoWrap: true},
+			itemChosenFocused: style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+				style.Hover(style.Background(style.Palette.Accent))),
+			itemChosen: style.Of(style.Background(style.Palette.SurfacePressed), style.Hover(style.Background(style.Palette.SurfacePressed))),
+			badgeStyle: style.Of(style.Padding(0, 6), style.Radius(999), style.Background(style.Palette.Text.Alpha(0.1)), style.NoShrink(true), style.NoWrap(true)),
 		}
 	})
 }
@@ -202,8 +202,8 @@ func keyLetter(k Key) rune {
 
 // sectionArrow is the arrow of a SidebarSection's title, which shows as
 // the pointer rests on the title.
-var sectionArrow = Style{Width: 12, Height: 12, NoShrink: true, Opacity: style.Frac(0),
-	GroupHover: &Style{Opacity: style.Frac(1)}}
+var sectionArrow = style.Of(style.Width(12), style.Height(12), style.NoShrink(true), style.Opacity(0),
+	style.GroupHover(style.Opacity(1)))
 
 // SidebarSection returns a section of a Sidebar under title, holding the
 // items fn makes while open is true, as Finder's: a click on the title
@@ -221,8 +221,8 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 		head := c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
 		e.x(head.id).widget = &sidebarSection{open: open}
 		head.Children(func() {
-			Text(title).Style(Style{FontSize: max(c.Theme().FontSize-1, 1), FontWeight: style.Semibold,
-				TextColor: style.Palette.TextMuted, Grow: 1, NoWrap: true})
+			Text(title).Style(style.FontSize(max(c.Theme().FontSize-1, 1)), style.FontWeight(style.Semibold),
+				style.TextColor(style.Palette.TextMuted), style.Grow(1), style.NoWrap(true))
 			if open != nil {
 				// Shown while the title is hovered: a group style, which
 				// no binding runs for.
@@ -280,26 +280,26 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		chosen = func() bool { return sb.sel.Is(id) }
 		el.OnClick(func() { sb.selected.Set(id) })
 		el.Checked(chosen)
-		el.Style(func() Style {
+		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {
-				return Style{}
+				return cstyle{}
 			}
 			if sb.focused.Get() {
 				return sidebarLooksOf().itemChosenFocused
 			}
 			return sidebarLooksOf().itemChosen
-		})
+		}))
 	}
 	el.Children(func() {
 		if icon != nil {
-			Icon(icon).Style(func() Style {
+			Icon(icon).Style(style.Dynamic(func() style.Attr {
 				if chosen() && sb.focused.Get() {
-					return Style{Width: 16, Height: 16, TextColor: style.Palette.AccentText}
+					return style.Of(style.Width(16), style.Height(16), style.TextColor(style.Palette.AccentText))
 				}
-				return Style{Width: 16, Height: 16, TextColor: style.Palette.Accent}
-			})
+				return style.Of(style.Width(16), style.Height(16), style.TextColor(style.Palette.Accent))
+			}))
 		}
-		Text(label).Style(Style{Grow: 1})
+		Text(label).Style(style.Grow(1))
 	})
 	return el
 }
@@ -311,7 +311,7 @@ func Badge[V StringValue](text V) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().badgeStyle)
 	el.Children(func() {
-		Text(text).Style(Style{FontSize: max(c.Theme().FontSize-2, 1)})
+		Text(text).Style(style.FontSize(max(c.Theme().FontSize-2, 1)))
 	})
 	return el
 }

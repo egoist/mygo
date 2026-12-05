@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // Tests of drags and presses ported from before 1.0
@@ -80,7 +82,7 @@ type pressBox struct {
 
 func pressTester(b *pressBox) *Tester {
 	return NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).
+		Box().Style(s.Width(200), s.Height(100)).
 			OnPress(func(down bool) { b.held = down }).
 			OnPointer(func(ev PointerEvent) {
 				switch ev.Kind {

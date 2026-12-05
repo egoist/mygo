@@ -7,36 +7,34 @@ import (
 
 // choiceLooks are the looks of tabs and segmented controls, under the
 // app's.
-type choiceLooks struct{ tabList, tab, segmented, segment Style }
+type choiceLooks struct{ tabList, tab, segmented, segment cstyle }
 
 var choiceLooksMade *choiceLooks
 
 func choiceLooksOf() *choiceLooks {
 	return looks(&choiceLooksMade, func() *choiceLooks {
 		return &choiceLooks{
-			tabList: Style{Direction: style.Horizontal, Align: style.Stretch, Gap: 4, NoShrink: true},
-			tab: Style{
-				Direction: style.Horizontal, Align: style.Center, Padding: style.Pad(8, 12), Radius: 6, NoShrink: true,
-				TextColor: style.Palette.TextMuted, NoWrap: true,
-				Hover:    &Style{TextColor: style.Palette.Text},
-				Checked:  &Style{TextColor: style.Palette.Text, FontWeight: style.Semibold},
-				Disabled: &Style{Opacity: style.Frac(0.45)},
-			},
-			segmented: Style{
-				Direction: style.Horizontal, Align: style.Stretch, Padding: style.Pad(2), Gap: 2, Radius: 6, NoShrink: true,
-				Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
-			},
-			segment: Style{
-				Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Padding: style.Pad(4, 12), Radius: 4,
-				NoShrink: true, NoWrap: true,
-				Hover:   &Style{Background: style.Palette.SurfaceHover},
-				Pressed: &Style{Background: style.Palette.SurfacePressed},
-				// The segment chosen stands out of the track: the window's
-				// background in the light, a lighter gray in the dark.
-				Checked: &Style{Background: style.LightDark(style.Palette.Background, style.Palette.SurfacePressed),
-					Shadow: style.Shadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)}},
-				Disabled: &Style{Opacity: style.Frac(0.45)},
-			},
+			tabList: style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(4), style.NoShrink(true)),
+			tab: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(8, 12), style.Radius(6), style.NoShrink(true),
+				style.TextColor(style.Palette.TextMuted), style.NoWrap(true),
+				style.Hover(style.TextColor(style.Palette.Text)),
+				style.Checked(style.TextColor(style.Palette.Text), style.FontWeight(style.Semibold)),
+				style.Disabled(style.Opacity(0.45)),
+			),
+			segmented: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Stretch), style.Padding(2), style.Gap(2), style.Radius(6), style.NoShrink(true),
+				style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+			),
+			segment: style.Of(
+				style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Padding(4, 12), style.Radius(4),
+				style.NoShrink(true), style.NoWrap(true),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
+				style.Pressed(style.Background(style.Palette.SurfacePressed)),
+				style.Checked(style.Background(style.LightDark(style.Palette.Background, style.Palette.SurfacePressed)),
+					style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.12)})),
+				style.Disabled(style.Opacity(0.45)),
+			),
 		}
 	})
 }
@@ -88,7 +86,7 @@ func Tabs(selected *Signal[int], labels ...string) *ChoiceElement {
 // content of Tabs: when the choice changes, the elements of the panel
 // shown go and those of the one chosen are made.
 func TabPanels(selected Reader[int], panels ...func()) Element {
-	el := Column().baseStyle(Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Role(RoleTabPanel)
+	el := Column().baseStyle(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Role(RoleTabPanel)
 	el.Children(func() {
 		Dynamic(func() {
 			i := selected.Get()
@@ -116,16 +114,16 @@ func Segmented(selected *Signal[int], labels ...string) *ChoiceElement {
 // FillEqually makes a Segmented as wide as its parent's content, and
 // shares the width equally among its segments.
 func (ch *ChoiceElement) FillEqually() *ChoiceElement {
-	ch.Style(Style{Width: style.Fill})
+	ch.Style(style.Width(style.Fill))
 	for _, s := range ch.items {
 		// From no width, so that they share it all equally.
-		s.Style(Style{Width: style.Px(0), Grow: 1, MaxLines: 1})
+		s.Style(style.Width(0), style.Grow(1), style.MaxLines(1))
 	}
 	return ch
 }
 
 // choices makes a row of choices, labeled labels.
-func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemStyle Style, role, itemRole AccessRole) *ChoiceElement {
+func choices(c *Context, selected *Signal[int], labels []string, rowStyle, itemStyle cstyle, role, itemRole AccessRole) *ChoiceElement {
 	cb := newChoiceBase(c, selected, role, itemRole)
 	row := cb.row.baseStyle(rowStyle)
 	ch := &ChoiceElement{Element: row}
@@ -156,7 +154,7 @@ func newChoiceBase(c *Context, selected *Signal[int], role, itemRole AccessRole)
 	cb := &choiceBase{c: c, selected: selected, sel: NewSelector[int](selected), itemRole: itemRole}
 	// One stop of Tab, on the choice, as WAI-ARIA's tabs and radio
 	// groups are: the arrows move among them.
-	cb.row = c.add(kindBox).baseStyle(Style{Direction: style.Horizontal, NoShrink: true}).Role(role).FocusGroup(Horizontal | Vertical)
+	cb.row = c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.NoShrink(true)).Role(role).FocusGroup(Horizontal | Vertical)
 	e := c.e
 	cb.row.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 {

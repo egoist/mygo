@@ -116,8 +116,8 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		height = 320
 	}
 	rowHeight := max(float32(48), c.Theme().FontSize*1.5+28)
-	panel.Label(label).Style(ui.Style{Width: style.Px(width), MaxWidth: style.Percent(100), MaxHeight: style.Percent(100),
-		Padding: style.Pad(8), Gap: 8, Radius: 12})
+	panel.Label(label).Style(style.Width(width), style.MaxWidth(style.Percent(100)), style.MaxHeight(style.Percent(100)),
+		style.Padding(8), style.Gap(8), style.Radius(12))
 	// r searches the items; shown are the items matching the query, in
 	// order, and chosen the ID of the one the keys choose.
 	r := &results{}
@@ -199,35 +199,35 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 				in.ActiveDescendant(row.Element())
 			}
 		})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-			ui.Text(it.Title).Style(ui.Style{FontWeight: style.Medium, NoWrap: true, MaxLines: 1})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Text(it.Title).Style(style.FontWeight(style.Medium), style.NoWrap(true), style.MaxLines(1))
 			if it.Detail != "" {
-				ui.Text(it.Detail).Style(func() ui.Style {
-					st := ui.Style{FontSize: 12, NoWrap: true, MaxLines: 1}
+				ui.Text(it.Detail).Style(style.Dynamic(func() style.Attr {
+					st := style.Of(style.FontSize(12), style.NoWrap(true), style.MaxLines(1))
 					if !row.Selected() {
-						st.TextColor = style.Palette.TextMuted
+						st = style.Of(st, style.TextColor(style.Palette.TextMuted))
 					}
 					return st
-				})
+				}))
 			}
 		})
 		if it.Shortcut.Key != ui.KeyUnknown {
-			ui.Text(ui.ShortcutText(it.Shortcut.Mods, it.Shortcut.Key)).Style(ui.Style{FontSize: 12})
+			ui.Text(ui.ShortcutText(it.Shortcut.Mods, it.Shortcut.Key)).Style(style.FontSize(12))
 		}
 	}).Select(chosen).RowHeight(rowHeight).RowLabel(func(it Item) string { return it.Title }).
-		RowStyle(ui.Style{Direction: style.Horizontal, Align: style.Center, Gap: 12, Padding: style.Pad(5, 10), Radius: 6,
-			Hover:    &ui.Style{Background: style.Palette.SurfaceHover},
-			Disabled: &ui.Style{Opacity: style.Frac(0.45)},
-			Checked:  &ui.Style{Background: style.Palette.Accent, TextColor: style.Palette.AccentText}})
+		RowStyle(style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(5, 10), style.Radius(6),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.Disabled(style.Opacity(0.45)),
+			style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))))
 	in.Controls(list.Element)
 	ui.Effect(func() {
 		if chosen.Get() == "" {
 			in.ActiveDescendant(ui.Element{})
 		}
 	})
-	list.Label(label).Style(ui.Style{Height: style.Px(height), MinHeight: style.Px(0), Padding: style.Pad(0)})
+	list.Label(label).Style(style.Height(height), style.MinHeight(0), style.Padding(0))
 	ui.Show(func() bool { return len(shown.Get()) == 0 }, func() {
-		ui.Text(empty).Role(ui.RoleStatus).Style(ui.Style{Padding: style.Pad(12), TextColor: style.Palette.TextMuted})
+		ui.Text(empty).Role(ui.RoleStatus).Style(style.Padding(12), style.TextColor(style.Palette.TextMuted))
 	})
 	ui.Effect(func() {
 		items, q := items(), s.Query.Get()

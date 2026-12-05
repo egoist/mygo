@@ -51,7 +51,7 @@ func env(name string, fallback int) int {
 // every frame of the run shows a change.
 func (r *recorder) view(step func()) {
 	c := ui.Current()
-	ui.Box().Style(ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Width: 1, Height: 1}).
+	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Height(1)).
 		Draw(func(p *ui.Painter, _ ui.Rect) {
 			if r.tick() {
 				p.AnimationFrame()
@@ -110,11 +110,11 @@ func inc(n int) int { return n + 1 }
 func dec(n int) int { return n - 1 }
 
 var (
-	fill   = ui.Style{Width: s.Fill, Height: s.Fill}
-	center = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
-	big    = ui.Style{FontSize: 56, FontWeight: s.Bold}
-	row    = ui.Style{Direction: s.Horizontal, Gap: 8}
-	square = ui.Style{Width: 44}
+	fill   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	center = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16))
+	big    = s.Of(s.FontSize(56), s.FontWeight(s.Bold))
+	row    = s.Of(s.Direction(s.Horizontal), s.Gap(8))
+	square = s.Width(44)
 )
 
 // counter: the smallest app, for starting and idling.
@@ -131,14 +131,14 @@ func counter() {
 }
 
 var (
-	listRow  = ui.Style{Direction: s.Horizontal, Height: 40, Padding: s.Pad(0, 12), Gap: 12, Align: s.Center}
-	grow     = ui.Style{Grow: 1}
-	itemText = ui.Style{FontSize: 13, NoWrap: true}
-	itemSub  = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted, NoWrap: true}
+	listRow  = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Padding(0, 12), s.Gap(12), s.Align(s.Center))
+	grow     = s.Grow(1)
+	itemText = s.Of(s.FontSize(13), s.NoWrap(true))
+	itemSub  = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
 	// The rows' own padding goes; the base's gap and radius stay (a row
 	// holds one element and none is chosen), as a zero sets neither.
-	listRows = ui.Style{Padding: s.Pad(0)}
-	bare     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(0)}
+	listRows = s.Padding(0)
+	bare     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0))
 )
 
 // list: 100,000 rows of text, scrolling 8 DIPs a frame. The list makes
@@ -166,12 +166,12 @@ func list(rec *recorder) func() {
 }
 
 var (
-	cell     = ui.Style{Width: 40, Height: 20, Align: s.Center, Justify: s.Center}
-	cellText = ui.Style{FontSize: 11, TextColor: s.RGB(0x10, 0x10, 0x10), NoWrap: true}
-	cellRow  = ui.Style{Direction: s.Horizontal}
-	low      = cell.With(ui.Style{Background: s.RGB(0xf6, 0xc9, 0xc4)})
-	mid      = cell.With(ui.Style{Background: s.RGB(0xf4, 0xe8, 0xb8)})
-	high     = cell.With(ui.Style{Background: s.RGB(0xc6, 0xe9, 0xc8)})
+	cell     = s.Of(s.Width(40), s.Height(20), s.Align(s.Center), s.Justify(s.Center))
+	cellText = s.Of(s.FontSize(11), s.TextColor(s.RGB(0x10, 0x10, 0x10)), s.NoWrap(true))
+	cellRow  = s.Direction(s.Horizontal)
+	low      = s.Of(cell, s.Background(s.RGB(0xf6, 0xc9, 0xc4)))
+	mid      = s.Of(cell, s.Background(s.RGB(0xf4, 0xe8, 0xb8)))
+	high     = s.Of(cell, s.Background(s.RGB(0xc6, 0xe9, 0xc8)))
 )
 
 // grid: 600 cells of a live dashboard, each changing every frame. Each
@@ -186,7 +186,7 @@ func grid(rec *recorder) func() {
 					for col := range 20 {
 						i := r*20 + col
 						v := ui.NewMemo(func() float64 { return cellValue(i, frame.Get()) })
-						ui.Box().Style(func() ui.Style { return cellStyle(v.Get()) }).Children(func() {
+						ui.Box().Style(s.Dynamic(func() s.Attr { return cellStyle(v.Get()) })).Children(func() {
 							ui.Textf("%.2f", v).Style(cellText)
 						})
 					}
@@ -197,7 +197,7 @@ func grid(rec *recorder) func() {
 	}
 }
 
-func cellStyle(v float64) ui.Style {
+func cellStyle(v float64) s.Attr {
 	switch {
 	case v < 333:
 		return low
@@ -208,8 +208,8 @@ func cellStyle(v float64) ui.Style {
 }
 
 var (
-	page      = ui.Style{Gap: 8, Padding: s.Pad(12)}
-	paragraph = ui.Style{FontSize: 13}
+	page      = s.Of(s.Gap(8), s.Padding(12))
+	paragraph = s.FontSize(13)
 )
 
 // document: 40 paragraphs wrapping to a width that changes every frame, as
@@ -219,10 +219,10 @@ func document(rec *recorder, paragraphs []string) func() {
 	return func() {
 		frame := ui.NewSignal(0)
 		ui.ScrollView().Style(fill).Children(func() {
-			ui.Column().Style(func() ui.Style {
+			ui.Column().Style(s.Dynamic(func() s.Attr {
 				width := float32(math.Round(600 + 150*math.Sin(float64(frame.Get())/30)))
-				return page.With(ui.Style{Width: s.Length(width)})
-			}).Children(func() {
+				return s.Of(page, s.Width(s.Length(width)))
+			})).Children(func() {
 				for _, p := range paragraphs {
 					ui.Text(p).Style(paragraph)
 				}

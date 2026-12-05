@@ -19,9 +19,9 @@ func TestChartZoomsAndPans(t *testing.T) {
 	scale, panX := float32(1), float32(0)
 	var at [2]float32
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).TrackScroll(page).Children(func() {
-			Box().Style(Style{Height: style.Px(100), NoShrink: true})
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100), NoShrink: true}).OnScroll(func(ev ScrollEvent) bool {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(page).Children(func() {
+			Box().Style(style.Height(100), style.NoShrink(true))
+			Box().Style(style.Width(200), style.Height(100), style.NoShrink(true)).OnScroll(func(ev ScrollEvent) bool {
 				switch {
 				case !ev.Precise && ev.DY < 0:
 					scale *= 1.25
@@ -36,7 +36,7 @@ func TestChartZoomsAndPans(t *testing.T) {
 				scale *= p.Scale
 				at = [2]float32{p.X, p.Y}
 			})
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 
@@ -74,11 +74,11 @@ func TestZoomLeftToContainer(t *testing.T) {
 	page := NewScrollState()
 	var zooms []float32
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).TrackScroll(page).Children(func() {
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(100), NoShrink: true}).OnPinch(func(p Pinch) {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(page).Children(func() {
+			Box().Style(style.Width(200), style.Height(100), style.NoShrink(true)).OnPinch(func(p Pinch) {
 				zooms = append(zooms, p.Scale)
 			})
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.Scroll(Point{50, 50}, 0, 30)
@@ -99,17 +99,17 @@ func TestScrollPassesToOuterHandler(t *testing.T) {
 	var outer float32
 	take := true
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).TrackScroll(page).Children(func() {
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(150), NoShrink: true}).OnScroll(func(ev ScrollEvent) bool {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(page).Children(func() {
+			Box().Style(style.Width(200), style.Height(150), style.NoShrink(true)).OnScroll(func(ev ScrollEvent) bool {
 				if !take {
 					return false
 				}
 				outer += ev.DY
 				return true
 			}).Children(func() {
-				Box().Style(Style{Width: style.Px(100), Height: style.Px(50)}).OnScroll(func(ScrollEvent) bool { return false })
+				Box().Style(style.Width(100), style.Height(50)).OnScroll(func(ScrollEvent) bool { return false })
 			})
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 
@@ -133,15 +133,15 @@ func TestScrollHandlerAroundContainer(t *testing.T) {
 	inner := NewScrollState()
 	var zoomed float32
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ev ScrollEvent) bool {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnScroll(func(ev ScrollEvent) bool {
 			if ev.Mods&Ctrl == 0 {
 				return false
 			}
 			zoomed += ev.DY
 			return true
 		}).Children(func() {
-			ScrollView().Style(Style{Width: style.Px(200), Height: style.Px(200)}).TrackScroll(inner).Children(func() {
-				Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			ScrollView().Style(style.Width(200), style.Height(200)).TrackScroll(inner).Children(func() {
+				Box().Style(style.Height(1000), style.NoShrink(true))
 			})
 		})
 	}, 200, 200)
@@ -165,11 +165,11 @@ func TestZoomPassesToOuterHandler(t *testing.T) {
 	var outer, inner float32 = 1, 1
 	hears := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(150)}).OnPinch(func(p Pinch) { outer *= p.Scale }).Children(func() {
+		Box().Style(style.Width(200), style.Height(150)).OnPinch(func(p Pinch) { outer *= p.Scale }).Children(func() {
 			Show(hears, func() {
-				Box().Style(Style{Width: style.Px(100), Height: style.Px(50)}).OnPinch(func(p Pinch) { inner *= p.Scale })
+				Box().Style(style.Width(100), style.Height(50)).OnPinch(func(p Pinch) { inner *= p.Scale })
 			}, func() {
-				Box().Style(Style{Width: style.Px(100), Height: style.Px(50)})
+				Box().Style(style.Width(100), style.Height(50))
 			})
 		})
 	}, 200, 200)

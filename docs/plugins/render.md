@@ -261,7 +261,7 @@ player, err := render.NewPlayer(comp)
 if err != nil {
 	log.Fatal(err)
 }
-ui.Video(player).Style(ui.Style{Width: s.Fill})
+ui.Video(player).Style(s.Width(s.Fill))
 ```
 
 `go run ./examples/render -preview` shows it with controls to pause and

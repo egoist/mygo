@@ -42,7 +42,7 @@ func TestTextInputBackspaceMarks(t *testing.T) {
 	} {
 		v := NewSignal("")
 		tt := NewTester(func() {
-			TextInput(v).Label("field").Style(Style{Width: 400})
+			TextInput(v).Label("field").Style(style.Width(400))
 		}, 500, 120)
 		tt.Focus("field")
 		tt.Type(c.s)
@@ -60,8 +60,8 @@ func TestTextInputWords(t *testing.T) {
 		t.Helper()
 		v := NewSignal("")
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
-				TextInput(v).Label("field").Style(Style{Width: 400})
+			Column().Style(style.Padding(20)).Children(func() {
+				TextInput(v).Label("field").Style(style.Width(400))
 			})
 		}, 500, 120)
 		tt.Focus("field")
@@ -178,7 +178,7 @@ func TestTextInputReadOnly(t *testing.T) {
 func TestTextAreaLines(t *testing.T) {
 	v := NewSignal("")
 	tt := NewTester(func() {
-		TextArea(v).Label("notes").Style(Style{Width: 300})
+		TextArea(v).Label("notes").Style(style.Width(300))
 	}, 400, 400)
 	tt.Focus("notes")
 	tt.Type("first")
@@ -229,7 +229,7 @@ func TestTextAreaLines(t *testing.T) {
 func TestTextAreaGrows(t *testing.T) {
 	v := NewSignal("")
 	tt := NewTester(func() {
-		TextArea(v).Label("notes").Style(Style{Width: 300, MaxHeight: 200})
+		TextArea(v).Label("notes").Style(style.Width(300), style.MaxHeight(200))
 	}, 400, 600)
 	h0 := box(t, tt, "notes").H
 	if h0 != 80 {
@@ -250,7 +250,7 @@ func TestTextAreaGrows(t *testing.T) {
 
 func TestTextAreaUndo(t *testing.T) {
 	s := NewSignal("first line\nsecond line\nthird")
-	tt := NewTester(func() { TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area").Style(style.Width(style.Fill), style.Height(style.Fill)) }, 400, 300)
 	tt.Focus("area")
 	ed := editOf(t, tt, "area")
 	rng := rand.New(rand.NewPCG(5, 6))
@@ -349,7 +349,7 @@ func TestTextAreaUndoAppChanges(t *testing.T) {
 func TestTextAreaSelectsAsWholeText(t *testing.T) {
 	s := "A paragraph long enough to wrap in the text area, twice over.\n\nshort\n\nlast one"
 	v := NewSignal(s)
-	tt := NewTester(func() { TextArea(v).Label("area").Style(Style{Width: style.Fill}) }, 260, 2000)
+	tt := NewTester(func() { TextArea(v).Label("area").Style(style.Width(style.Fill)) }, 260, 2000)
 	ed := editOf(t, tt, "area")
 	whole := tt.e.text.Layout(ed.params(s))
 	n := utf8.RuneCountInString(s)
@@ -389,7 +389,7 @@ func TestTextAreaScrolls(t *testing.T) {
 		b.WriteByte('\n')
 	}
 	s := NewSignal(b.String())
-	tt := NewTester(func() { TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: style.Fill}) }, 400, 300)
+	tt := NewTester(func() { TextArea(s).Label("area").Style(style.Width(style.Fill), style.Height(style.Fill)) }, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Focus("area")
 	inView := func(what string) {
@@ -431,7 +431,7 @@ func TestTextAreaScrolls(t *testing.T) {
 func TestTextAreaLineEnds(t *testing.T) {
 	s := NewSignal("the quick brown fox jumps over the lazy dog and keeps running")
 	tt := NewTester(func() {
-		TextArea(s).Label("area").Style(Style{Width: 160})
+		TextArea(s).Label("area").Style(style.Width(160))
 	}, 200, 400)
 	ed := editOf(t, tt, "area")
 	l := ed.paras[0].l
@@ -455,7 +455,7 @@ func TestTextAreaLineEnds(t *testing.T) {
 func TestTextAreaPointer(t *testing.T) {
 	s := NewSignal("alpha beta gamma\nsecond paragraph here")
 	tt := NewTester(func() {
-		TextArea(s).Label("area").Style(Style{Width: 300})
+		TextArea(s).Label("area").Style(style.Width(300))
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	r := box(t, tt, "area")
@@ -500,9 +500,9 @@ func TestTextAreaPointer(t *testing.T) {
 func TestTextAreaTypingShapesOneParagraph(t *testing.T) {
 	s := NewSignal(strings.Repeat("a paragraph of the text\n", 300))
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
-			Box().Style(Style{Height: 20, Background: style.Palette.Surface})
-			TextArea(s).Label("area").Style(Style{Width: style.Fill, Height: 300})
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
+			Box().Style(style.Height(20), style.Background(style.Palette.Surface))
+			TextArea(s).Label("area").Style(style.Width(style.Fill), style.Height(300))
 		})
 	}, 400, 500)
 	tt.Focus("area")

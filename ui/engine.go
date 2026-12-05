@@ -224,7 +224,7 @@ type engine struct {
 	pointer      Point
 	pointerIn    bool
 	mods         Modifiers
-	cursor       style.Cursor
+	cursor       style.CursorShape
 	// keyTypes says the key down being handled was taken by an element
 	// taking text itself, and types still (key).
 	keyTypes bool
@@ -313,7 +313,7 @@ type engine struct {
 	// relive shows a node's paint-time Pose and Opacity (live.go) over
 	// its resolved style st, as that changes: nil in apps without, which
 	// do not link that code.
-	relive func(e *engine, id nodeID, st *Style)
+	relive func(e *engine, id nodeID, st *cstyle)
 	// What connects the window to the platform, for the features that
 	// need it (platform.go): handlers of the surface's events beyond the
 	// engine's own, functions run after each frame, and what a press on a
@@ -549,7 +549,7 @@ var newTouch func(e *engine) toucher
 type host interface {
 	requestFrame()
 	present(s *scene.Scene)
-	setCursor(c style.Cursor)
+	setCursor(c style.CursorShape)
 	setTextInput(t platform.TextInputState)
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
@@ -614,7 +614,7 @@ func newEngine(h host) *engine {
 	e.clips = append(e.clips, Rect{})
 	e.inks = append(e.inks, inkCache{})
 	e.root = e.alloc(kindBox)
-	root := e.styles.intern(Style{Width: style.Fill, Height: style.Fill, Background: style.Palette.Background, TextColor: style.Palette.Text})
+	root := e.styles.intern(style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.TextColor(style.Palette.Text)))
 	e.n(e.root).base = root
 	e.setStyle(e.root, root)
 	e.ctx = &Context{e: e}
@@ -1237,7 +1237,7 @@ func (el Element) Style[V StyleValue](v V) Element {
 		return el
 	}
 	e := el.c.e
-	if s, ok := any(&v).(*Style); ok {
+	if s, ok := any(&v).(*cstyle); ok {
 		// By pointer: a Style is large to copy.
 		e.setStyle(id, e.setLayer(id, e.addLayer(id, false), s))
 		return el
@@ -1246,14 +1246,14 @@ func (el Element) Style[V StyleValue](v V) Element {
 	// The bindings' reads hold all they need, and their writes nothing,
 	// which makes a binding two allocations.
 	switch x := any(v).(type) {
-	case func() Style:
+	case func() cstyle:
 		reactive.Bind(func() restyled { s := x(); return el.setBound(k, &s) }, restyleTo)
-	case *Signal[Style]:
+	case *Signal[cstyle]:
 		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
-	case *Memo[Style]:
+	case *Memo[cstyle]:
 		reactive.Bind(func() restyled { s := x.Get(); return el.setBound(k, &s) }, restyleTo)
 	default:
-		bindAsync(x, func(s Style) { restyleTo(el.setBound(k, &s)) })
+		bindAsync(x, func(s cstyle) { restyleTo(el.setBound(k, &s)) })
 	}
 	return el
 }
@@ -1266,7 +1266,7 @@ type restyled struct {
 
 // setBound sets layer k of the element's style, which a binding redoes,
 // to *s.
-func (el Element) setBound(k int, s *Style) restyled {
+func (el Element) setBound(k int, s *cstyle) restyled {
 	id := el.node()
 	if id == 0 {
 		// Gone, or its id another's: the binding outlived it.
@@ -1285,7 +1285,7 @@ func restyleTo(r restyled) {
 
 // baseStyle sets a widget's own style, under the app's: Style merges
 // over it.
-func (el Element) baseStyle(s Style) Element {
+func (el Element) baseStyle(s cstyle) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		e.n(id).base = e.styles.intern(s)
@@ -1300,7 +1300,7 @@ func (el Element) baseStyle(s Style) Element {
 // style set before it, and stays under what Style sets, before or after.
 // As a widget's, its paddings, gaps and sizes are made for a Spacing of 4
 // and scale with the window's theme's (Theme.Spacing).
-func (el Element) BaseStyle(s Style) Element { return el.baseStyle(s) }
+func (el Element) BaseStyle(s style.Attr) Element { return el.baseStyle(s) }
 
 // Children makes the elements inside this one: fn runs once, now, with
 // the elements it makes going into this one. A Text has none; those of a
@@ -1713,8 +1713,8 @@ func Column() Element { return here().add(kindBox) }
 
 // Row returns an element laying its children out side by side.
 func Row() Element {
-	return here().add(kindBox).baseStyle(Style{Direction: style.Horizontal, Align: style.Center})
+	return here().add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center))
 }
 
 // Spacer returns an element taking the room left in its parent.
-func Spacer() Element { return here().add(kindBox).baseStyle(Style{Grow: 1}) }
+func Spacer() Element { return here().add(kindBox).baseStyle(style.Grow(1)) }

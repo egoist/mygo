@@ -30,7 +30,7 @@ type matchRec struct {
 	// box is where it showed in the window, under the poses of the
 	// elements around it, but its own, which look has.
 	box   Rect
-	look  Style
+	look  cstyle
 	frame int
 	fly   bool
 	// text is what a text with a Morph showed (contentCode.shot), for a
@@ -66,7 +66,7 @@ type matchState struct {
 	// shown scaled, with ScaleContent; src is the element that goes with
 	// it, srcMS that one's state.
 	fly    bool
-	look   Style
+	look   cstyle
 	k      *track
 	w0, h0 float32
 	// w1×h1 is the size the layout gives it, where it goes.
@@ -112,7 +112,7 @@ func fadeOut(k float32) float32 { return 1 - max(0, min((k-0.5)/0.45, 1)) }
 
 // adjust shows over s what ms adds to the tracks of m: a follower's fade,
 // the crossfade of one flying, and its corners as they show scaled.
-func (ms *matchState) adjust(s *Style, m *motionState) {
+func (ms *matchState) adjust(s *cstyle, m *motionState) {
 	opacity := func() float32 {
 		if o, ok := s.Opacity.Value(); ok {
 			return o
@@ -242,7 +242,7 @@ func (e *engine) matchBox(id nodeID) Rect {
 // matched reports whether id, being made with a Match, comes from where
 // the element of its Match showed in the frame before: its tracks start
 // as it is first laid out (matchStart).
-func (e *engine) matched(id nodeID, b *Style, tr *Transition) bool {
+func (e *engine) matched(id nodeID, b *cstyle, tr *Transition) bool {
 	e.noteMatch(id)
 	t, _ := e.matches.(*matchTable)
 	rec := t.recs[tr.Match]
@@ -575,7 +575,7 @@ func (e *engine) followMatrix(id nodeID, ms *matchState, r Rect) (scene.Affine, 
 		return scene.Translation(to.X-r.X, to.Y-r.Y), true
 	}
 	a := scene.Translation(to.X, to.Y).Mul(scene.Scaling(to.W/r.W, to.H/r.H)).Mul(scene.Translation(-r.X, -r.Y))
-	if st := e.paintStyle(id); st.Pose != (style.Pose{}) {
+	if st := e.paintStyle(id); st.Pose != (style.Transform{}) {
 		if p, ok := e.poseOf(id, &st.Pose, r, 0, 0); ok {
 			a = a.Mul(p)
 		}

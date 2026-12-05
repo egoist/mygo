@@ -123,7 +123,7 @@ func TestViewFrontmatterCollapsed(t *testing.T) {
 func TestViewFrontmatterLooks(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		tt := ui.NewTester(func() {
-			col := ui.Column().Style(ui.Style{Padding: style.Pad(8)})
+			col := ui.Column().Style(style.Padding(8))
 			if rtl {
 				col.Direction(ui.RightToLeft)
 			}

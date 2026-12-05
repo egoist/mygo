@@ -10,9 +10,9 @@ import (
 
 func scrollTester(view *Element, in *[3]Reader[bool]) *Tester {
 	return NewTester(func() {
-		ScrollView().Ref(view).Style(Style{Height: 100}).Children(func() {
+		ScrollView().Ref(view).Style(style.Height(100)).Children(func() {
 			for i := range 10 {
-				el := Box().Label(fmt.Sprint("row", i)).Style(Style{Height: 50})
+				el := Box().Label(fmt.Sprint("row", i)).Style(style.Height(50))
 				switch i {
 				case 0:
 					in[0] = el.InView(InViewOptions{})
@@ -103,9 +103,9 @@ func TestScrollToAnimates(t *testing.T) {
 func TestScrollIntoViewAligns(t *testing.T) {
 	var view, row Element
 	tt := NewTester(func() {
-		ScrollView().Ref(&view).Style(Style{Height: 100}).Children(func() {
+		ScrollView().Ref(&view).Style(style.Height(100)).Children(func() {
 			for i := range 10 {
-				el := Box().Style(Style{Height: 50})
+				el := Box().Style(style.Height(50))
 				if i == 6 {
 					el.Ref(&row)
 				}
@@ -135,7 +135,7 @@ func TestBoundsFollowPoses(t *testing.T) {
 	var el Element
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Ref(&el).Label("anchor").Style(Style{Width: 40, Height: 20, Pose: style.Pose{X: 100}})
+		Box().Ref(&el).Label("anchor").Style(style.Width(40), style.Height(20), style.X(100))
 		Popover(el, open, func(panel Element) { Text("tip") })
 	}, 300, 200)
 	if b := el.Bounds(); b.X != 100 {

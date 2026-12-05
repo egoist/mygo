@@ -73,7 +73,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 			cb := d.Block(cell)
 			cw, ok := ts.cells[cr]
 			if !ok || cw.rev != cb.Revision() || cw.end != cb.End || cb.Healed() {
-				l := st.c.ShapeText(parser.PlainText(d.Inlines(cell)), ui.Style{Font: th.Font, FontSize: th.FontSize, FontWeight: s.weight}, 0)
+				l := st.c.ShapeText(parser.PlainText(d.Inlines(cell)), style.Of(style.Font(th.Font), style.FontSize(th.FontSize), style.FontWeight(s.weight)), 0)
 				cw = cellWidth{cb.Revision(), cb.End, l.Width}
 				ts.cells[cr] = cw
 			}
@@ -102,21 +102,21 @@ func (st *viewState) table(r *blockRow) {
 	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
-	ui.Column().Style(ui.Style{Overflow: style.ScrollX, Align: style.Start}).Children(func() {
-		grid := ui.Column().Style(ui.Style{BorderWidth: 1, BorderColor: border, Radius: th.em(0.3), Overflow: style.Clip, NoShrink: true}).Role(ui.RoleTable)
+	ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
+		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
 		grid.Children(func() {
 			ui.For(r.kids, rowKey, func(row *blockRow) {
 				header := row.key.header
-				el := ui.Row().Role(ui.RoleRow).Style(func() ui.Style {
-					s := ui.Style{Align: style.Stretch}
+				el := ui.Row().Role(ui.RoleRow).Style(style.Dynamic(func() style.Attr {
+					s := style.Align(style.Stretch)
 					if header {
-						s.Background = th.TableHeader
+						s = style.Of(s, style.Background(th.TableHeader))
 					} else if row.number.Get()%2 == 1 && th.TableStripe.IsSet() {
 						// Every other row after the header.
-						s.Background = th.TableStripe
+						s = style.Of(s, style.Background(th.TableStripe))
 					}
 					return s
-				})
+				}))
 				el.Draw(func(p *ui.Painter, b ui.Rect) {
 					if row.number.Peek() > 0 {
 						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 1}, border, 0)
@@ -128,14 +128,14 @@ func (st *viewState) table(r *blockRow) {
 						if header {
 							role = ui.RoleColumnHeader
 						}
-						box := ui.Column().Role(role).Style(func() ui.Style {
+						box := ui.Column().Role(role).Style(style.Dynamic(func() style.Attr {
 							k := cell.number.Get()
-							s := ui.Style{Padding: style.Pad(padY, padX), NoShrink: true}
+							s := style.Of(style.Padding(padY, padX), style.NoShrink(true))
 							if w := ts.widths.Get(); k < len(w) {
-								s.Width = style.Px(w[k])
+								s = style.Of(s, style.Width(w[k]))
 							}
 							return s
-						})
+						}))
 						box.Label(cell.plain)
 						box.Draw(func(p *ui.Painter, b ui.Rect) {
 							if cell.number.Peek() > 0 {
@@ -152,9 +152,9 @@ func (st *viewState) table(r *blockRow) {
 									align = style.End
 								}
 							}
-							s := ui.Style{TextAlign: align}
+							s := style.TextAlign(align)
 							if header {
-								s.FontWeight = th.StrongWeight
+								s = style.Of(s, style.FontWeight(th.StrongWeight))
 							}
 							st.text(cell, s)
 						})

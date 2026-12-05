@@ -9,18 +9,18 @@ import (
 // A text that does not wrap, centered or at its end, or cut, lays out
 // anew as its width changes: it shows as one laid out at that width.
 func TestNoWrapTextFollowsItsWidth(t *testing.T) {
-	cases := map[string]Style{
-		"center": {NoWrap: true, TextAlign: style.Center},
-		"end":    {NoWrap: true, TextAlign: style.End},
-		"cut":    {NoWrap: true, MaxLines: 1},
+	cases := map[string]cstyle{
+		"center": style.Of(style.NoWrap(true), style.TextAlign(style.Center)),
+		"end":    style.Of(style.NoWrap(true), style.TextAlign(style.End)),
+		"cut":    style.Of(style.NoWrap(true), style.MaxLines(1)),
 	}
 	for name, ts := range cases {
 		t.Run(name, func(t *testing.T) {
 			view := func(w *Signal[float32]) func() {
 				return func() {
-					Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Align: style.Start}).Children(func() {
-						Box().Style(func() Style { return Style{Width: style.Px(w.Get())} }).Children(func() {
-							Text("Hello there, a long line").Style(ts.With(Style{Width: style.Fill}))
+					Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Align(style.Start)).Children(func() {
+						Box().Style(style.Dynamic(func() style.Attr { return style.Width(w.Get()) })).Children(func() {
+							Text("Hello there, a long line").Style(ts, style.Width(style.Fill))
 						})
 					})
 				}

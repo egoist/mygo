@@ -11,7 +11,7 @@ MyGo 只在辅助技术请求时才构建辅助功能树，因此不使用辅助
 ```go
 ui.Slider(volume, 0, 100).Label("Volume")
 ui.TextInput(query).Placeholder("Search").Label("Search")
-ui.Box().Style(ui.Style{Width: 24, Height: 24}).Draw(drawIcon).Label("Unread messages")
+ui.Box().Style(s.Width(24), s.Height(24)).Draw(drawIcon).Label("Unread messages")
 ```
 
 `Element.Key` 为[自动化插件](../plugins/automation.md)给元素命名，插件的客户端借此在多次运行中找到它，就像找到 `For`、`List`、`Table` 和 `Tree` 中带键的行一样：
@@ -25,7 +25,7 @@ ui.Button("Add").Key("add").OnClick(add)
 元素是文本、能获得焦点或可点击，或者设置了 `Role` 或 `Label` 时，就会出现在辅助功能树中。内置控件会设置自己的角色；对于自行绘制成控件的自定义元素，设置 `Role`：
 
 ```go
-ui.Box().Style(ui.Style{Width: 36, Height: 20}).
+ui.Box().Style(s.Width(36), s.Height(20)).
 	Focusable().Role(ui.RoleSwitch).Label("Wi-Fi").Checked(wifi).
 	OnClick(func() { wifi.Set(!wifi.Peek()) })
 ```
@@ -40,8 +40,8 @@ ui.Box().Style(ui.Style{Width: 36, Height: 20}).
 - **文稿编辑：** `RoleDeletion`、`RoleInsertion`，用于从文稿中删除或添加到文稿中的内容，例如差异的各行，或划掉的旧价格：
 
 ```go
-ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
-	ui.Text("$40").Style(ui.Style{Strikethrough: true, TextColor: s.Palette.TextMuted}).Role(ui.RoleDeletion)
+ui.Row().Style(s.Gap(6)).Children(func() {
+	ui.Text("$40").Style(s.Strikethrough(true), s.TextColor(s.Palette.TextMuted)).Role(ui.RoleDeletion)
 	ui.Text("$30").Role(ui.RoleInsertion)
 })
 ```

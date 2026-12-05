@@ -20,7 +20,7 @@ func TestScrollToParagraph(t *testing.T) {
 	tt, _ := proseTester(t, doc, &Theme{ParagraphSpacing: 0.5}, 400)
 	doc.SetSelection(0, 0)
 	tt.Frame()
-	to := func(i int, align style.Align) ParagraphBox {
+	to := func(i int, align style.Alignment) ParagraphBox {
 		t.Helper()
 		doc.ScrollToParagraph(i, align)
 		tt.Frame()
@@ -325,15 +325,15 @@ func TestScrolledTextStaysInBox(t *testing.T) {
 			doc.SetSelection(doc.Text().Len(), doc.Text().Len())
 			var border, radius float32
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Padding: style.Pad(100, 20)}).Children(func() {
+				ui.Column().Style(style.Padding(100, 20)).Children(func() {
 					if styled {
 						// Padding of a DIP and large corners bring the text
 						// into them; the height is past an Editor's least.
 						border, radius = 1, 20
 						Editor(doc, EditorOptions{Theme: &Theme{Text: red, Padding: [2]float32{1, 1}}}).
-							Style(ui.Style{Width: 300, Height: 120, Radius: radius})
+							Style(style.Width(300), style.Height(120), style.Radius(radius))
 					} else {
-						EditorBase(doc, EditorOptions{Theme: &Theme{Text: red}}).Style(ui.Style{Width: 300, Height: 120})
+						EditorBase(doc, EditorOptions{Theme: &Theme{Text: red}}).Style(style.Width(300), style.Height(120))
 					}
 				})
 			}, 400, 300)
@@ -380,7 +380,7 @@ func TestScrolledTextStaysInBox(t *testing.T) {
 // the place in view goes by them, as a block's element is kept by them.
 func TestAParagraphKeepsItsRow(t *testing.T) {
 	doc, made := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40})
+		return ui.Box().Style(style.Height(40))
 	})
 	tt := blockTester(t, doc)
 	doc.Edit(func(e *Edit) { e.Replace(0, doc.Text().paraStart(1), Text{}) })

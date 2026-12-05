@@ -93,7 +93,7 @@ func TestStyleCostTable(t *testing.T) {
 			listed[n] = c
 		}
 	}
-	st := reflect.TypeFor[Style]()
+	st := reflect.TypeFor[cstyle]()
 	for i := range st.NumField() {
 		f := st.Field(i)
 		if !f.IsExported() {
@@ -105,7 +105,7 @@ func TestStyleCostTable(t *testing.T) {
 			continue
 		}
 		delete(listed, f.Name)
-		var a, b Style
+		var a, b cstyle
 		if !poke(reflect.ValueOf(&b).Elem().Field(i), f.Name) {
 			t.Errorf("cannot give Style.%s a value", f.Name)
 			continue

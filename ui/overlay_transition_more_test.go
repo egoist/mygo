@@ -11,7 +11,7 @@ import (
 var slowLinear = &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}
 
 // posed returns the Pose the element labeled s paints with.
-func posed(t *testing.T, tt *Tester, s string) style.Pose {
+func posed(t *testing.T, tt *Tester, s string) style.Transform {
 	t.Helper()
 	return tt.e.paintStyle(tt.find(s)).Pose
 }
@@ -21,18 +21,18 @@ func posed(t *testing.T, tt *Tester, s string) style.Pose {
 func TestAttachedPanelEntersEachAxis(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		pose   style.Pose
+		pose   style.Transform
 		dx, dy float32
 	}{
-		{"X", style.Pose{X: 20}, 10, 0},
-		{"Y", style.Pose{Y: 20}, 0, 10},
+		{"X", style.Transform{X: 20}, 10, 0},
+		{"Y", style.Transform{Y: 20}, 0, 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			open := NewSignal(false)
 			tt := NewTester(func() {
-				a := Box().Label("anchor").Style(Style{Width: 40, Height: 20})
+				a := Box().Label("anchor").Style(style.Width(40), style.Height(20))
 				PopoverBase(a, open, func(p Element) {
-					p.Label("panel").Style(Style{Width: 60, Height: 60, Transition: slowLinear, Enter: &Style{Pose: tc.pose}})
+					p.Label("panel").Style(style.Width(60), style.Height(60), Animate(slowLinear), style.Enter(style.Pose(tc.pose)))
 				})
 			}, 200, 200)
 			open.Set(true)
@@ -53,7 +53,7 @@ func TestAttachedPanelEntersEachAxis(t *testing.T) {
 // element entering from a Pose moved on both axes are halfway there
 // halfway in.
 func TestAttachedPanelEntersWithTravel(t *testing.T) {
-	enter := Style{Width: 60, Height: 60, Transition: slowLinear, Enter: &Style{Pose: style.Pose{X: 20, Y: 20}}}
+	enter := style.Of(style.Width(60), style.Height(60), Animate(slowLinear), style.Enter(style.Translate(20, 20)))
 	panels := map[string]func(anchor Element, open *Signal[bool]){
 		"PopoverBase": func(anchor Element, open *Signal[bool]) {
 			PopoverBase(anchor, open, func(p Element) { p.Label("panel").Style(enter) })
@@ -61,7 +61,7 @@ func TestAttachedPanelEntersWithTravel(t *testing.T) {
 		"Overlay": func(anchor Element, open *Signal[bool]) {
 			Show(open, func() {
 				Overlay(func() {
-					Box().Label("panel").Style(enter.With(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(20)}))
+					Box().Label("panel").Style(enter, style.Position(style.Absolute), style.Left(0), style.Top(20))
 				})
 			})
 		},
@@ -70,7 +70,7 @@ func TestAttachedPanelEntersWithTravel(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			open := NewSignal(false)
 			tt := NewTester(func() {
-				panel(Box().Label("anchor").Style(Style{Width: 40, Height: 20}), open)
+				panel(Box().Label("anchor").Style(style.Width(40), style.Height(20)), open)
 			}, 200, 200)
 			open.Set(true)
 			tt.Frame()
@@ -88,11 +88,11 @@ func TestAttachedPanelStaysOnMovingAnchor(t *testing.T) {
 	open := NewSignal(false)
 	shift := NewSignal[float32](50)
 	tt := NewTester(func() {
-		a := Box().Label("anchor").Style(func() Style {
-			return Style{Width: 40, Height: 20, Margin: style.Edges{Left: shift.Get()}}
-		})
+		a := Box().Label("anchor").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(40), style.Height(20), style.Margin(style.Edges{Left: shift.Get()}))
+		}))
 		PopoverBase(a, open, func(p Element) {
-			p.Label("panel").Style(Style{Width: 60, Height: 60, Transition: slowLinear, Enter: &Style{Pose: style.Pose{X: 20, Y: 20}}})
+			p.Label("panel").Style(style.Width(60), style.Height(60), Animate(slowLinear), style.Enter(style.Translate(20, 20)))
 		})
 	}, 300, 200)
 	open.Set(true)
@@ -111,8 +111,8 @@ func TestAttachedPanelStaysOnMovingAnchor(t *testing.T) {
 // an element in the view fade in and out with their Enter and Exit, and
 // a layer goes once what it held left.
 func TestOverlayEntersAndExits(t *testing.T) {
-	fade := Style{Width: 60, Height: 60, Background: style.RGB(255, 0, 0), Transition: slowLinear,
-		Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}}
+	fade := style.Of(style.Width(60), style.Height(60), style.Background(style.RGB(255, 0, 0)), Animate(slowLinear),
+		style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 	panels := map[string]func(anchor Element, open *Signal[bool]){
 		"PopoverBase": func(anchor Element, open *Signal[bool]) {
 			PopoverBase(anchor, open, func(p Element) { p.Label("panel").Style(fade) })
@@ -120,7 +120,7 @@ func TestOverlayEntersAndExits(t *testing.T) {
 		"Overlay": func(anchor Element, open *Signal[bool]) {
 			Show(open, func() {
 				Overlay(func() {
-					Box().Label("panel").Style(fade.With(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(20)}))
+					Box().Label("panel").Style(fade, style.Position(style.Absolute), style.Left(0), style.Top(20))
 				})
 			})
 		},
@@ -132,8 +132,8 @@ func TestOverlayEntersAndExits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			open := NewSignal(false)
 			tt := NewTester(func() {
-				Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255), Align: style.Start}).Children(func() {
-					panel(Box().Label("anchor").Style(Style{Width: 40, Height: 20}), open)
+				Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255)), style.Align(style.Start)).Children(func() {
+					panel(Box().Label("anchor").Style(style.Width(40), style.Height(20)), open)
 				})
 			}, 200, 200)
 			// The middle of the panel, below the anchor.
@@ -172,12 +172,12 @@ func TestOverlayExitLetsInputThrough(t *testing.T) {
 	open := NewSignal(true)
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			a := Box().Label("anchor").Style(Style{Width: 40, Height: 20})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			a := Box().Label("anchor").Style(style.Width(40), style.Height(20))
 			Button("Under").OnClick(func() { clicks++ })
 			PopoverBase(a, open, func(p Element) {
-				p.Style(Style{Width: 120, Height: 60, Background: style.RGB(255, 0, 0), Transition: slowLinear,
-					Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+				p.Style(style.Width(120), style.Height(60), style.Background(style.RGB(255, 0, 0)), Animate(slowLinear),
+					style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 			})
 		})
 	}, 200, 200)
@@ -204,11 +204,11 @@ func TestOverlayExitLetsInputThrough(t *testing.T) {
 // Enter and Exit.
 func TestTooltipEntersAndExits(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255), Padding: style.Pad(40), Align: style.Start}).Children(func() {
-			a := Box().Label("anchor").Style(Style{Width: 40, Height: 20})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255)), style.Padding(40), style.Align(style.Start)).Children(func() {
+			a := Box().Label("anchor").Style(style.Width(40), style.Height(20))
 			TooltipBase(a, "tip", func(tip Element) {
-				tip.Style(Style{Width: 60, Height: 60, Background: style.RGB(255, 0, 0), Transition: slowLinear,
-					Enter: &Style{Opacity: style.Frac(0)}, Exit: &Style{Opacity: style.Frac(0)}})
+				tip.Style(style.Width(60), style.Height(60), style.Background(style.RGB(255, 0, 0)), Animate(slowLinear),
+					style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
 			})
 		})
 	}, 200, 200)

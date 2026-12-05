@@ -59,7 +59,7 @@ func looks[T any](p **T, make func() *T) *T {
 // chevron returns an element drawing a chevron pointing dir, in the color
 // of the text, 12 DIPs square unless styled.
 func chevron(c *Context, dir navShape) Element {
-	el := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true, AlignSelf: style.Center})
+	el := c.add(kindBox).baseStyle(style.Width(12), style.Height(12), style.NoShrink(true), style.AlignSelf(style.Center))
 	e, id := c.e, el.id
 	el.Draw(func(p *Painter, r Rect) { p.Icon(navIcon(e.along(id, dir)), r, e.textStyleOf(id).color) })
 	return el
@@ -69,7 +69,7 @@ func chevron(c *Context, dir navShape) Element {
 // that opens something below it, as a select or a menu button, 10 DIPs
 // square, in the muted color of text.
 func dropArrow(c *Context) Element {
-	el := c.add(kindBox).baseStyle(Style{Width: 10, Height: 10, NoShrink: true, AlignSelf: style.Center})
+	el := c.add(kindBox).baseStyle(style.Width(10), style.Height(10), style.NoShrink(true), style.AlignSelf(style.Center))
 	el.Draw(func(p *Painter, r Rect) {
 		var path Path
 		path.MoveTo(r.X+r.W*0.1, r.Y+r.H*0.3).LineTo(r.X+r.W*0.5, r.Y+r.H*0.7).LineTo(r.X+r.W*0.9, r.Y+r.H*0.3)

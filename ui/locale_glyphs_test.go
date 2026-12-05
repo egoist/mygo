@@ -3,6 +3,8 @@ package ui
 import (
 	"bytes"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // TestLocaleGlyphs checks that a change of the window's language
@@ -13,14 +15,14 @@ import (
 func TestLocaleGlyphs(t *testing.T) {
 	image := func(tt *Tester) []byte { tt.Frame(); return bytes.Clone(tt.Image().Pix) }
 	lang := NewSignal("ja")
-	ref := NewTester(func() { Text("直骨").Style(Style{FontSize: 48}).Lang(lang) }, 200, 100)
+	ref := NewTester(func() { Text("直骨").Style(s.FontSize(48)).Lang(lang) }, 200, 100)
 	ja := image(ref)
 	lang.Set("zh-Hans")
 	hans := image(ref)
 	if bytes.Equal(ja, hans) {
 		t.Skip("the system's fonts draw 直骨 the same in Japanese and in Chinese")
 	}
-	tt := NewTester(func() { Text("直骨").Style(Style{FontSize: 48}) }, 200, 100)
+	tt := NewTester(func() { Text("直骨").Style(s.FontSize(48)) }, 200, 100)
 	defer tt.SetLocale("")
 	for _, c := range []struct {
 		tag  string

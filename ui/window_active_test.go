@@ -22,20 +22,20 @@ func TestWindowActiveFadesAccent(t *testing.T) {
 				c.SetTheme(th)
 			}
 		})
-		Row().Style(Style{Grow: 1, Align: style.Stretch}).Children(func() {
+		Row().Style(style.Grow(1), style.Align(style.Stretch)).Children(func() {
 			Sidebar(place, func() {
 				SidebarSection("Places", nil, func() {
 					SidebarItem("mail", nil, "Mail")
 					SidebarItem("notes", icon, "Notes").Label("notes")
 				})
-			}).Style(Style{Width: style.Px(120)})
-			Column().Style(Style{Padding: style.Pad(10), Gap: 10}).Children(func() {
-				PrimaryButton("Send").Style(Style{Width: style.Px(100)}).Label("send")
+			}).Style(style.Width(120))
+			Column().Style(style.Padding(10), style.Gap(10)).Children(func() {
+				PrimaryButton("Send").Style(style.Width(100)).Label("send")
 				Checkbox(NewSignal(true), "Agree").Label("agree")
 				Switch(NewSignal(true), "").Label("wifi")
-				Slider(NewSignal(1.0), 0, 1).Style(Style{Width: style.Px(100)}).Label("volume")
-				ProgressBar(1.0).Style(Style{Width: style.Px(100)}).Label("copying")
-				Box().Style(Style{Width: style.Px(100), Height: style.Px(20), Background: style.Palette.Accent}).Label("row")
+				Slider(NewSignal(1.0), 0, 1).Style(style.Width(100)).Label("volume")
+				ProgressBar(1.0).Style(style.Width(100)).Label("copying")
+				Box().Style(style.Width(100), style.Height(20), style.Background(style.Palette.Accent)).Label("row")
 			})
 		})
 	}, 400, 300)
@@ -117,7 +117,7 @@ func contrast(a, b style.Color) float64 {
 // around it does not move as the window loses or takes the keyboard.
 func TestWindowActiveKeepsLayout(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 10}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(10)).Children(func() {
 			PrimaryButton("Send").Label("send")
 			Text("below").Label("below")
 		})

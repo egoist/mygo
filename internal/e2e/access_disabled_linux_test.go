@@ -20,7 +20,7 @@ func TestAccessDisabled(t *testing.T) {
 	var frames atomic.Int32
 	var focused atomic.Bool
 	view := func() {
-		ui.Column().Style(ui.Style{Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			ui.Button("Delete project").AccessDisabled(true).OnFocus(focused.Store)
 			ui.Button("Close").Disabled(true)
 		})

@@ -20,14 +20,14 @@ var (
 var (
 	// navFrame is a bordered box taking the preview's width, which holds
 	// a demo's window-like part: a sidebar and its page, a router's pages.
-	navFrame   = ui.Style{AlignSelf: s.Stretch, BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 10, Overflow: s.Clip}
-	tabsBox    = ui.Style{AlignSelf: s.Stretch, Gap: 12}
-	tabPanel   = ui.Style{Gap: 10, Padding: s.Pad(0, 4), Height: 64}
-	mailPage   = ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Align: s.Start, Background: s.Palette.Background}
-	pageTitle  = ui.Style{FontSize: 16, FontWeight: s.Bold}
-	folderRow  = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.Center}
-	routerPage = ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 10, Background: s.Palette.Background}
-	navBar     = ui.Style{Padding: s.Pad(6, 8)}
+	navFrame   = s.Of(s.AlignSelf(s.Stretch), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip))
+	tabsBox    = s.Of(s.AlignSelf(s.Stretch), s.Gap(12))
+	tabPanel   = s.Of(s.Gap(10), s.Padding(0, 4), s.Height(64))
+	mailPage   = s.Of(s.Grow(1), s.Padding(16), s.Gap(8), s.Align(s.Start), s.Background(s.Palette.Background))
+	pageTitle  = s.Of(s.FontSize(16), s.FontWeight(s.Bold))
+	folderRow  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.Center))
+	routerPage = s.Of(s.Grow(1), s.Padding(16), s.Gap(10), s.Background(s.Palette.Background))
+	navBar     = s.Padding(6, 8)
 )
 
 func init() {
@@ -54,7 +54,7 @@ func init() {
 	names := map[string]string{"inbox": "Inbox", "drafts": "Drafts", "sent": "Sent", "work": "Work", "family": "Family"}
 	demo("sidebar", func() {
 		mailbox, mailboxesShown, unread := ui.NewSignal("inbox"), ui.NewSignal(true), ui.NewSignal(3)
-		ui.Row().Style(navFrame.With(ui.Style{Direction: s.Horizontal, Height: 240, Align: s.Stretch})).Children(func() {
+		ui.Row().Style(navFrame, s.Direction(s.Horizontal), s.Height(240), s.Align(s.Stretch)).Children(func() {
 			ui.Sidebar(mailbox, func() {
 				ui.SidebarSection("Mailboxes", mailboxesShown, func() {
 					ui.SidebarItem("inbox", navInbox, "Inbox").Children(func() {
@@ -69,7 +69,7 @@ func init() {
 					ui.SidebarItem("work", navTag, "Work")
 					ui.SidebarItem("family", navTag, "Family")
 				})
-			}).Label("Mailboxes").Style(ui.Style{Width: 200})
+			}).Label("Mailboxes").Style(s.Width(200))
 			ui.Column().Style(mailPage).Children(func() {
 				ui.Text(func() string { return names[mailbox.Get()] }).Style(pageTitle)
 				ui.Dynamic(func() {
@@ -119,7 +119,7 @@ func init() {
 
 	demo("history-buttons", func() {
 		router := ui.NewRouter("/")
-		ui.Column().Style(navFrame.With(ui.Style{Height: 200})).Children(func() {
+		ui.Column().Style(navFrame, s.Height(200)).Children(func() {
 			ui.Toolbar(func() {
 				ui.BackButton(router)
 				ui.ForwardButton(router)

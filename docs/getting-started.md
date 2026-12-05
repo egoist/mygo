@@ -169,11 +169,11 @@ type app struct {
 	greeting *ui.Signal[string]
 }
 
-var page = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 16}
+var page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16))
 
 func (a *app) view() {
 	ui.Column().Style(page).Children(func() {
-		ui.TextInput(a.name).Placeholder("Your name").Style(ui.Style{Width: 240})
+		ui.TextInput(a.name).Placeholder("Your name").Style(s.Width(240))
 		ui.PrimaryButton("Greet").OnClick(func() {
 			a.greeting.Set(greet(a.name.Peek())) // your Go code
 		})

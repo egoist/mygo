@@ -30,16 +30,16 @@ func runBoxes(t *testing.T, tt *Tester, para string, k int) []Rect {
 // size, theirs weight, color, slant, font and background.
 func TestInlineStyles(t *testing.T) {
 	red, gray := style.RGB(255, 0, 0), style.RGB(200, 200, 200)
-	italic := Style{Italic: true}
+	italic := style.Italic(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Own ")
-				Text("bold ").Style(Style{FontWeight: style.Bold})
-				Text("red ").Style(Style{TextColor: red})
+				Text("bold ").Style(style.FontWeight(style.Bold))
+				Text("red ").Style(style.TextColor(red))
 				Text("nested ").Style(italic)
-				Text("code").Style(italic.With(Style{Font: "monospace", Background: gray}))
-			}).Label("para").Style(Style{FontSize: 20})
+				Text("code").Style(italic, style.Font("monospace"), style.Background(gray))
+			}).Label("para").Style(style.FontSize(20))
 		})
 	}, 600, 200)
 	tn := tt.e.ext[tt.find("para")].widget.(*textNode)
@@ -113,8 +113,8 @@ func TestLinkHoverSolidUnderline(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("See ")
-			Link("example.com/gypsy", "https://example.com/gypsy").Style(Style{FontWeight: style.Bold})
-			Text(" or ").Style(Style{Underline: true})
+			Link("example.com/gypsy", "https://example.com/gypsy").Style(style.FontWeight(style.Bold))
+			Text(" or ").Style(style.Underline(true))
 		}).Label("para")
 	}, 400, 100)
 	tn := tt.e.ext[tt.find("para")].widget.(*textNode)
@@ -136,13 +136,13 @@ func TestLinkHoverSolidUnderline(t *testing.T) {
 // visibility: hidden do, and leave the line's layout as it is.
 func TestInlineFade(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	look := NewSignal(Style{})
+	look := NewSignal(cstyle{})
 	tt := NewTester(func() {
-		Column().Style(Style{Background: style.RGB(255, 255, 255), Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Background(style.RGB(255, 255, 255)), style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("█████").Style(look.Get)
 				Text(" █")
-			}).Label("para").Style(Style{FontSize: 40, TextColor: black})
+			}).Label("para").Style(style.FontSize(40), style.TextColor(black))
 		})
 	}, 400, 100)
 	darkest := func(img *image.RGBA, boxes []Rect) uint8 {
@@ -163,17 +163,17 @@ func TestInlineFade(t *testing.T) {
 	width := box(t, tt, "para").W
 	for _, tc := range []struct {
 		name     string
-		look     Style
+		look     cstyle
 		min, max uint8
 	}{
-		{"Opacity 0", Style{Opacity: style.Frac(0)}, 255, 255},
-		{"Opacity 0.01", Style{Opacity: style.Frac(0.01)}, 245, 254},
-		{"Opacity 0.5", Style{Opacity: style.Frac(0.5)}, 100, 140},
-		{"TextColor transparent", Style{TextColor: style.Transparent}, 255, 255},
-		{"TextColor half", Style{TextColor: style.RGBA(0, 0, 0, 0.5)}, 100, 140},
-		{"Invisible", Style{Invisible: true}, 255, 255},
-		{"Invisible with a background", Style{Background: style.RGB(0, 0, 255), Invisible: true}, 255, 255},
-		{"Opacity 0 over a color", Style{TextColor: black, Opacity: style.Frac(0)}, 255, 255},
+		{"Opacity 0", style.Opacity(0), 255, 255},
+		{"Opacity 0.01", style.Opacity(0.01), 245, 254},
+		{"Opacity 0.5", style.Opacity(0.5), 100, 140},
+		{"TextColor transparent", style.TextColor(style.Transparent), 255, 255},
+		{"TextColor half", style.TextColor(style.RGBA(0, 0, 0, 0.5)), 100, 140},
+		{"Invisible", style.Invisible(true), 255, 255},
+		{"Invisible with a background", style.Of(style.Background(style.RGB(0, 0, 255)), style.Invisible(true)), 255, 255},
+		{"Opacity 0 over a color", style.Of(style.TextColor(black), style.Opacity(0)), 255, 255},
 	} {
 		look.Set(tc.look)
 		tt.Frame()
@@ -192,16 +192,16 @@ func TestInlineRadiusPadding(t *testing.T) {
 	yellow := style.RGB(250, 220, 40)
 	build := func(pad bool) *Tester {
 		return NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+			Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 				RichText(func() {
 					Text("Result: ")
-					look := Style{Background: yellow, Radius: 6}
+					look := style.Of(style.Background(yellow), style.Radius(6))
 					if pad {
 						look.Padding = style.Edges{Top: 3, Right: 8, Bottom: 3, Left: 12}
 					}
 					Text("match").Style(look)
 					Text(" after")
-				}).Label("para").Style(Style{FontSize: 20})
+				}).Label("para").Style(style.FontSize(20))
 			})
 		}, 400, 100)
 	}
@@ -250,14 +250,14 @@ func TestInlineRadiusPadding(t *testing.T) {
 // fades with the run (Invisible).
 func TestRunTextBackground(t *testing.T) {
 	yellow := style.RGB(255, 240, 0)
-	look := NewSignal(Style{TextBackground: yellow})
+	look := NewSignal(style.TextBackground(yellow))
 	tt := NewTester(func() {
-		Column().Style(Style{Background: style.RGB(255, 255, 255), Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Background(style.RGB(255, 255, 255)), style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Plain words before ")
 				Text("the marked words that wrap onto the lines after").Style(look.Get)
 				Text(" and after.")
-			}).Label("para").Style(Style{FontSize: 16, Width: 160})
+			}).Label("para").Style(style.FontSize(16), style.Width(160))
 		})
 	}, 400, 300)
 	want := runBoxes(t, tt, "para", 1)
@@ -285,7 +285,7 @@ func TestRunTextBackground(t *testing.T) {
 	if c := img.RGBAAt(int(before.X+before.W/2), int(before.Y+1)); marked(c) {
 		t.Errorf("behind the words before the run is %v", c)
 	}
-	look.Set(Style{TextBackground: yellow, Invisible: true})
+	look.Set(style.Of(style.TextBackground(yellow), style.Invisible(true)))
 	tt.Frame()
 	if c := tt.Image().RGBAAt(int(want[0].X+want[0].W/2), int(want[0].Y+1)); marked(c) {
 		t.Errorf("an invisible run's background shows: %v", c)

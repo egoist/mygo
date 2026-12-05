@@ -30,10 +30,10 @@ func TestTitleBarRoomFollowsButtons(t *testing.T) {
 		Content: ui.View(func() {
 			c := ui.Current()
 			bar = c.TitleBar()
-			ui.Row().Style(func() ui.Style {
+			ui.Row().Style(style.Dynamic(func() style.Attr {
 				b := bar.Get()
-				return ui.Style{Height: style.Length(b.Height), NoShrink: true, Padding: style.Pad(0, b.Right+16, 0, b.Left+14), Align: style.Center}
-			}).DragWindow().Children(func() {
+				return style.Of(style.Height(style.Length(b.Height)), style.NoShrink(true), style.Padding(0, b.Right+16, 0, b.Left+14), style.Align(style.Center))
+			})).DragWindow().Children(func() {
 				ui.Text("room")
 			})
 		}),

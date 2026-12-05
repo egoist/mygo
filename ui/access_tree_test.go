@@ -60,7 +60,7 @@ func TestAccessibilityTree(t *testing.T) {
 			Slider(volume, 0, 100).Label("Volume")
 			TextInput(name).Label("Name")
 			Select(fruit, []string{"Apple", "Pear"}).Label("Fruit")
-			List(ints(10), self, textRow).Label("Rows").Style(Style{Height: 100})
+			List(ints(10), self, textRow).Label("Rows").Style(style.Height(100))
 		})
 	}, 640, 600)
 	if tt.h.access != nil {
@@ -184,7 +184,7 @@ func TestColumnHeaderShowsItsChildren(t *testing.T) {
 	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind"}}
 	tt = NewTester(func() {
 		Table([]string{"a.txt"}, func(s string) string { return s }, cols, func(s string, col int) { Text(s) }).
-			Style(Style{Height: style.Fill})
+			Style(style.Height(style.Fill))
 	}, 400, 300)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	tree = tt.h.access
@@ -298,8 +298,8 @@ func TestAccessibilityOfOverlays(t *testing.T) {
 func TestRole(t *testing.T) {
 	on := false
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 20, Height: 20}).Focusable().Role(RoleSwitch).Label("Wi-Fi").OnClick(func() { on = !on })
-		Box().Style(Style{Width: 20, Height: 20}).Label("hidden").Role(RoleNone)
+		Box().Style(style.Width(20), style.Height(20)).Focusable().Role(RoleSwitch).Label("Wi-Fi").OnClick(func() { on = !on })
+		Box().Style(style.Width(20), style.Height(20)).Label("hidden").Role(RoleNone)
 	}, 100, 100)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	sw := accessHaving(t, tt.h.access, RoleSwitch, "Wi-Fi")
@@ -324,7 +324,7 @@ func TestRowNamedByLabels(t *testing.T) {
 				Box().Label("Done").Children(func() { Text("✓") })
 				Text("Write the report")
 			})
-		}).Style(Style{Width: style.Fill, Height: style.Fill})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 320, 240)
 	for _, n := range tt.Access().Nodes {
 		if n.Role == RoleListItem {

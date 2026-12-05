@@ -14,10 +14,10 @@ import (
 func TestIdleFrameDoesNothing(t *testing.T) {
 	label := NewSignal("a")
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			Text(label)
 			Button("Go")
-			Box().Style(Style{Height: style.Px(40), Overflow: style.Scroll}).Children(func() {
+			Box().Style(style.Height(40), style.Overflow(style.Scroll)).Children(func() {
 				for range 10 {
 					Text("row")
 				}
@@ -108,12 +108,12 @@ func TestFrameAsksAfterWindowMark(t *testing.T) {
 func TestRestyleFontAndInvisibleTellsAccess(t *testing.T) {
 	hide := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(func() Style {
+		Box().Style(style.Dynamic(func() style.Attr {
 			if hide.Get() {
-				return Style{FontSize: 20, Invisible: true}
+				return style.Of(style.FontSize(20), style.Invisible(true))
 			}
-			return Style{}
-		}).Children(func() { Text("inside") })
+			return cstyle{}
+		})).Children(func() { Text("inside") })
 	}, 200, 100)
 	tt.Frame()
 	if tt.e.accessDirty {
@@ -134,14 +134,14 @@ func TestRestyleFontAndInvisibleTellsAccess(t *testing.T) {
 func TestSettledWindowSleeps(t *testing.T) {
 	n, on, name := NewSignal(0), NewSignal(false), NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: 16}).Children(func() {
-			Textf("%d", n).Style(Style{FontSize: 56, FontWeight: style.Bold})
-			Row().Style(Style{Gap: 8}).Children(func() {
-				Button("−").Label("Decrement").Style(Style{Width: style.Px(44)}).OnClick(func() { n.Update(func(v int) int { return v - 1 }) })
-				PrimaryButton("+").Label("Increment").Style(Style{Width: style.Px(44)}).Tooltip("Count up").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(16)).Children(func() {
+			Textf("%d", n).Style(style.FontSize(56), style.FontWeight(style.Bold))
+			Row().Style(style.Gap(8)).Children(func() {
+				Button("−").Label("Decrement").Style(style.Width(44)).OnClick(func() { n.Update(func(v int) int { return v - 1 }) })
+				PrimaryButton("+").Label("Increment").Style(style.Width(44)).Tooltip("Count up").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 			})
 			Switch(on, "On")
-			TextInput(name).Label("Name").Style(Style{Width: style.Px(160)})
+			TextInput(name).Label("Name").Style(style.Width(160))
 		})
 	}, 360, 300)
 	steps := []struct {

@@ -231,11 +231,11 @@ func TestPopoverKeepsEdgeMargin(t *testing.T) {
 	var panelEl Element
 	panelAt := func(margin float32) Rect {
 		tt := NewTester(func() {
-			Row().Style(Style{Width: style.Fill, Justify: style.End}).Children(func() {
+			Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 				a := Button("Anchor")
 				Popover(a, open, func(panel Element) {
 					panelEl = panel
-					Box().Style(Style{Width: 200, Height: 20})
+					Box().Style(style.Width(200), style.Height(20))
 				}, Placement{EdgeMargin: margin})
 			})
 		}, 400, 300)
@@ -255,7 +255,7 @@ func TestSplitGripRightToLeft(t *testing.T) {
 	var sp *SplitElement
 	tt := NewTester(func() {
 		sp = Split(size, func() { Text("A") }, func() { Text("B") })
-		sp.Style(Style{Width: style.Fill, Height: style.Fill})
+		sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 200)
 	tt.SetDirection(RightToLeft)
 	tt.Frame()
@@ -311,7 +311,7 @@ func TestDraggableEndOrderVelocityUnmount(t *testing.T) {
 	dragging := NewSignal(false)
 	tt3 := NewTester(func() {
 		Show(on, func() {
-			Box().Label("card").Style(Style{Width: 50, Height: 50}).Draggable(NewSignal(Point{}), DraggableOptions{Dragging: dragging})
+			Box().Label("card").Style(style.Width(50), style.Height(50)).Draggable(NewSignal(Point{}), DraggableOptions{Dragging: dragging})
 		})
 	}, 400, 200)
 	tt3.PressButton(Point{25, 25}, 0, 1)
@@ -335,9 +335,9 @@ func TestSliderKeysButtonsAndRTL(t *testing.T) {
 	b := NewSignal(50.0)
 	low, high := NewSignal(0.0), NewSignal(13.0)
 	tt := NewTester(func() {
-		StepSlider(v, 0, 100, 1).Label("Level").Style(Style{Width: 200})
-		SliderBase(b, 0, 100).Label("Base").Style(Style{Width: 200, Height: 20})
-		RangeSlider(low, high, 0, 100, 5).Style(Style{Width: 200})
+		StepSlider(v, 0, 100, 1).Label("Level").Style(style.Width(200))
+		SliderBase(b, 0, 100).Label("Base").Style(style.Width(200), style.Height(20))
+		RangeSlider(low, high, 0, 100, 5).Style(style.Width(200))
 	}, 400, 300)
 	tt.SetDirection(RightToLeft)
 	tree := accessOn(tt)

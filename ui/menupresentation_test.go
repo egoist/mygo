@@ -45,8 +45,8 @@ func TestMenuPresentationContextMenu(t *testing.T) {
 			}
 			Current().SetMenuPresentation(p)
 		})
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-			Row().Style(Style{Padding: style.Pad(8)}).Children(func() { Text("Report.pdf") }).ContextMenu(func(m *Menu) {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+			Row().Style(style.Padding(8)).Children(func() { Text("Report.pdf") }).ContextMenu(func(m *Menu) {
 				m.Item("Open").OnClick(func() { chosen = append(chosen, "Open") })
 				m.Separator()
 				m.Submenu("Move to", func(m *Menu) {
@@ -81,7 +81,7 @@ func TestMenuPresentationContextMenu(t *testing.T) {
 func TestMenuPresentationMenuButton(t *testing.T) {
 	var chosen string
 	tt := NewTester(drawingMenus(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Align(style.Start)).Children(func() {
 			MenuButton("Actions", func(m *Menu) {
 				m.Item("Duplicate").OnClick(func() { chosen = "Duplicate" })
 			})
@@ -106,8 +106,8 @@ func TestMenuPresentationMenuButton(t *testing.T) {
 func TestMenuPresentationTextInput(t *testing.T) {
 	value := NewSignal("hello")
 	tt := NewTester(drawingMenus(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-			TextInput(value).Label("Name").Style(Style{Width: 200})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+			TextInput(value).Label("Name").Style(style.Width(200))
 		})
 	}), 400, 300)
 	rightClickField(t, tt, "Name")
@@ -139,7 +139,7 @@ func TestMenuPresentationTextInput(t *testing.T) {
 // and copies.
 func TestMenuPresentationSelectableText(t *testing.T) {
 	tt := NewTester(drawingMenus(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
 			Text("Some words to copy").Selectable()
 		})
 	}), 400, 300)
@@ -165,7 +165,7 @@ func TestMenuPresentationSwitchingBackClosesTheEditMenu(t *testing.T) {
 			}
 			Current().SetMenuPresentation(p)
 		})
-		TextInput(NewSignal("hello")).Label("Name").Style(Style{Width: 200})
+		TextInput(NewSignal("hello")).Label("Name").Style(style.Width(200))
 	}, 400, 300)
 	rightClickField(t, tt, "Name")
 	wantDrawn(t, tt, "Select All")
@@ -181,8 +181,8 @@ func TestMenuPresentationSwitchingBackClosesTheEditMenu(t *testing.T) {
 func TestMenuPresentationEditMenuTakesTheThemed(t *testing.T) {
 	dark := DarkTheme()
 	tt := NewTester(drawingMenus(func() {
-		Themed(dark).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-			TextInput(NewSignal("themed")).Label("Dark field").Style(Style{Width: 200})
+		Themed(dark).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+			TextInput(NewSignal("themed")).Label("Dark field").Style(style.Width(200))
 		})
 	}), 400, 300)
 	rightClickField(t, tt, "Dark field")
@@ -206,11 +206,11 @@ func TestMenuPresentationEditMenuOfALeavingPage(t *testing.T) {
 	tt := NewTester(drawingMenus(func() {
 		r.View(func(rt *Route) {
 			if rt.Match("/") {
-				TextInput(NewSignal("on the first page")).Label("First field").Style(Style{Width: 200})
+				TextInput(NewSignal("on the first page")).Label("First field").Style(style.Width(200))
 			} else {
 				Text("Second page")
 			}
-		}).Style(Style{Width: style.Fill, Height: style.Fill})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}), 400, 300)
 	rightClickField(t, tt, "First field")
 	wantDrawn(t, tt, "Select All")
@@ -231,8 +231,8 @@ func TestMenuPresentationEditMenuOfALeavingPage(t *testing.T) {
 func TestMenuPresentationTextInputInAnOverlay(t *testing.T) {
 	tt := NewTester(drawingMenus(func() {
 		Overlay(func() {
-			Column().Style(Style{Position: style.Absolute, Left: style.Px(40), Top: style.Px(40), Padding: style.Pad(10)}).Children(func() {
-				TextInput(NewSignal("in a dialog")).Label("Dialog field").Style(Style{Width: 200})
+			Column().Style(style.Position(style.Absolute), style.Left(40), style.Top(40), style.Padding(10)).Children(func() {
+				TextInput(NewSignal("in a dialog")).Label("Dialog field").Style(style.Width(200))
 			})
 		})
 	}), 400, 300)
@@ -245,7 +245,7 @@ func TestMenuPresentationTableHeaderMenu(t *testing.T) {
 	chosen := -1
 	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}}
 	tt := NewTester(drawingMenus(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table([]string{"a.txt"}, func(s string) string { return s }, cols, func(s string, col int) { Text(s) }).
 				HeaderMenu(func(m *Menu, col int) {
 					m.Item("Hide Column").OnClick(func() { chosen = col })
@@ -274,7 +274,7 @@ func TestMenuPresentationToolbarOverflow(t *testing.T) {
 					m.Item("As " + as).OnClick(func() { chosen = as })
 				}
 			})
-		}).Style(Style{Width: style.Fill})
+		}).Style(style.Width(style.Fill))
 	}), 260, 300)
 	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)

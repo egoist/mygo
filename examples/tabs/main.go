@@ -59,17 +59,17 @@ var fruits = []string{"Apple", "Banana", "Cherry", "Dragon fruit", "Elderberry",
 	"Kiwi", "Lemon", "Mango", "Nectarine", "Orange", "Papaya", "Quince", "Raspberry", "Strawberry", "Tangerine"}
 
 var (
-	fill      = ui.Style{Width: s.Fill, Height: s.Fill}
-	list      = ui.Style{Padding: s.Pad(16), Gap: 8}
-	muted     = ui.Style{TextColor: s.Palette.TextMuted}
-	item      = ui.Style{Direction: s.Horizontal, Padding: s.Pad(14, 16), Gap: 12, Align: s.Center, Background: s.Palette.Surface, Radius: 12, Cursor: s.CursorPointer}
-	grow      = ui.Style{Grow: 1}
-	heart     = ui.Style{TextColor: s.Palette.Accent}
-	chevron   = ui.Style{TextColor: s.Palette.TextMuted, FontSize: 20}
-	pageStyle = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(24), Gap: 16}
-	setting   = ui.Style{Direction: s.Horizontal, Padding: s.Pad(12, 16), Align: s.Center, Background: s.Palette.Surface, Radius: 12}
-	back      = ui.Style{AlignSelf: s.Start}
-	bar       = ui.Style{Padding: s.Pad(8)}
+	fill      = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	list      = s.Of(s.Padding(16), s.Gap(8))
+	muted     = s.TextColor(s.Palette.TextMuted)
+	item      = s.Of(s.Direction(s.Horizontal), s.Padding(14, 16), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.Surface), s.Radius(12), s.Cursor(s.CursorPointer))
+	grow      = s.Grow(1)
+	heart     = s.TextColor(s.Palette.Accent)
+	chevron   = s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(20))
+	pageStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16))
+	setting   = s.Of(s.Direction(s.Horizontal), s.Padding(12, 16), s.Align(s.Center), s.Background(s.Palette.Surface), s.Radius(12))
+	back      = s.AlignSelf(s.Start)
+	bar       = s.Padding(8)
 )
 
 // homeView lists the fruits; choosing one pushes its window.

@@ -30,38 +30,38 @@ func (d *demo) view() {
 	for i := range rows {
 		rows[i] = i
 	}
-	Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Padding: sty.Pad(20), Gap: 14}).Children(func() {
-		Row().Style(Style{Gap: 10}).Children(func() {
-			Text("MyGo UI").Style(Style{FontSize: 24, FontWeight: 700})
+	Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Padding(20), sty.Gap(14)).Children(func() {
+		Row().Style(sty.Gap(10)).Children(func() {
+			Text("MyGo UI").Style(sty.FontSize(24), sty.FontWeight(700))
 			Spacer()
-			Text("GPU rendered, pure Go").Style(Style{TextColor: sty.Palette.TextMuted})
+			Text("GPU rendered, pure Go").Style(sty.TextColor(sty.Palette.TextMuted))
 		})
-		Row().Style(Style{Gap: 8}).Children(func() {
+		Row().Style(sty.Gap(8)).Children(func() {
 			Button("Increment").OnClick(func() { d.count.Set(d.count.Peek() + 1) })
 			PrimaryButton("Reset").OnClick(func() { d.count.Set(0) })
 			Text(func() string { return fmt.Sprintf("Count: %d", d.count.Get()) })
 		})
-		Row().Style(Style{Gap: 16}).Children(func() {
+		Row().Style(sty.Gap(16)).Children(func() {
 			Checkbox(d.agree, "I agree")
 			Switch(d.dark, "Dark")
 			Radio(d.choice, "a", "Alpha")
 			Radio(d.choice, "b", "Beta")
 		})
-		Row().Style(Style{Gap: 10}).Children(func() {
-			TextInput(d.name).Placeholder("Your name").Label("name").Style(Style{Grow: 1})
+		Row().Style(sty.Gap(10)).Children(func() {
+			TextInput(d.name).Placeholder("Your name").Label("name").Style(sty.Grow(1))
 			Select(d.size, []string{"Small", "Medium", "Large"})
 		})
 		Slider(d.volume, 0, 100)
 		ProgressBar(func() float64 { return d.volume.Get() / 100 })
-		Box().Style(Style{Padding: sty.Pad(12), Radius: 10, Background: sty.Palette.Surface, BorderWidth: 1, BorderColor: sty.Palette.Border}).Children(func() {
+		Box().Style(sty.Padding(12), sty.Radius(10), sty.Background(sty.Palette.Surface), sty.BorderWidth(1), sty.BorderColor(sty.Palette.Border)).Children(func() {
 			Text("A card with a shadow and a long text that wraps across lines when the window is narrow enough to need it.")
 		})
 		List(rows, func(i int) int { return i }, func(i int, r ListRow) {
-			Row().Style(Style{Height: 28, Padding: sty.Pad(0, 8), Gap: 8}).Children(func() {
-				Text(fmt.Sprint("Row ", i)).Style(Style{Grow: 1})
-				Text(fmt.Sprint(i * i)).Style(Style{TextColor: sty.Palette.TextMuted})
+			Row().Style(sty.Height(28), sty.Padding(0, 8), sty.Gap(8)).Children(func() {
+				Text(fmt.Sprint("Row ", i)).Style(sty.Grow(1))
+				Text(fmt.Sprint(i * i)).Style(sty.TextColor(sty.Palette.TextMuted))
 			})
-		}).RowHeight(28).Select(d.selected).Style(Style{Grow: 1, BorderWidth: 1, BorderColor: sty.Palette.Border, Radius: 6})
+		}).RowHeight(28).Select(d.selected).Style(sty.Grow(1), sty.BorderWidth(1), sty.BorderColor(sty.Palette.Border), sty.Radius(6))
 	})
 }
 
@@ -229,7 +229,7 @@ func TestAutoFocus(t *testing.T) {
 func TestElementsGoneInARebuild(t *testing.T) {
 	text, open := NewSignal(""), NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(sty.Gap(8)).Children(func() {
 			opener := Button("Open").OnClick(func() { open.Set(true) })
 			Show(open, func() {
 				TextInput(text).AutoFocus().Label("Field")
@@ -260,8 +260,8 @@ func TestRecycledStateIsFresh(t *testing.T) {
 			if k == "" {
 				return
 			}
-			made = append(made, ScrollView().Label(k).Style(Style{Width: 100, Height: 50}).Children(func() {
-				Box().Style(Style{Height: 200, NoShrink: true})
+			made = append(made, ScrollView().Label(k).Style(sty.Width(100), sty.Height(50)).Children(func() {
+				Box().Style(sty.Height(200), sty.NoShrink(true))
 			}))
 		})
 	}, 200, 200)

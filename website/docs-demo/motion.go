@@ -13,23 +13,23 @@ import (
 type tileMatch struct{ i int }
 
 var (
-	track = ui.Style{Width: 300, Height: 90, Radius: 12, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
-	card  = ui.Style{Position: s.Absolute, Left: 12, Top: 15, Width: 96, Height: 60, Align: s.Center, Justify: s.Center,
-		Radius: 10, Background: s.Palette.Accent, TextColor: s.Palette.AccentText, FontSize: 12, FontWeight: s.Bold,
-		Cursor: s.CursorGrab}
-	lifted = ui.Style{Pose: s.Pose{Scale: 1.06}, Cursor: s.CursorGrabbing}
+	track = s.Of(s.Width(300), s.Height(90), s.Radius(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip))
+	card  = s.Of(s.Position(s.Absolute), s.Left(12), s.Top(15), s.Width(96), s.Height(60), s.Align(s.Center), s.Justify(s.Center),
+		s.Radius(10), s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText), s.FontSize(12), s.FontWeight(s.Bold),
+		s.Cursor(s.CursorGrab))
+	lifted = s.Of(s.Scale(1.06), s.Cursor(s.CursorGrabbing))
 	lift   = &ui.Transition{Animation: ui.Snappy, Pose: true}
 
-	flipStage = ui.Style{Width: 220, Height: 130}
-	flipFace  = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Align: s.Center, Justify: s.Center,
-		Radius: 14, Cursor: s.CursorPointer, FontWeight: s.Bold, BackfaceHidden: true,
-		Transition: &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}}
-	flipFront = flipFace.With(ui.Style{Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border})
-	flipBack  = flipFace.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
+	flipStage = s.Of(s.Width(220), s.Height(130))
+	flipFace  = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center),
+		s.Radius(14), s.Cursor(s.CursorPointer), s.FontWeight(s.Bold), s.BackfaceHidden(true),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}))
+	flipFront = s.Of(flipFace, s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	flipBack  = s.Of(flipFace, s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 
-	tileStage  = ui.Style{Width: 300, Height: 190, Radius: 12, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip, Padding: s.Pad(12)}
-	tileRow    = ui.Style{Direction: s.Horizontal, Gap: 12}
-	tileOpen   = ui.Style{Gap: 10}
+	tileStage  = s.Of(s.Width(300), s.Height(190), s.Radius(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip), s.Padding(12))
+	tileRow    = s.Of(s.Direction(s.Horizontal), s.Gap(12))
+	tileOpen   = s.Gap(10)
 	tileSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12}}
 )
 
@@ -43,12 +43,12 @@ func init() {
 		ui.Segmented(style, "Smooth", "Snappy", "Bouncy").Label("Spring")
 		ui.Box().Style(track).Children(func() {
 			ui.Dynamic(func() {
-				ui.Box().Label("Card").Role(ui.RoleButton).Focusable().Style(func() ui.Style {
+				ui.Box().Label("Card").Role(ui.RoleButton).Focusable().Style(s.Dynamic(func() s.Attr {
 					if dragging.Get() {
-						return card.With(lifted).With(ui.Style{Transition: lift})
+						return s.Of(card, lifted, ui.Animate(lift))
 					}
-					return card.With(ui.Style{Transition: lift})
-				}).Draggable(thrown, ui.DraggableOptions{
+					return s.Of(card, ui.Animate(lift))
+				})).Draggable(thrown, ui.DraggableOptions{
 					Axis:      s.Horizontal,
 					Bounds:    &ui.Rect{W: travel},
 					Snap:      ui.Nearest(ui.Point{}, ui.Point{X: travel}),
@@ -67,13 +67,13 @@ func init() {
 	// A card turning over in 3D.
 	demo("transforms", func() {
 		flipped := ui.NewSignal(false)
-		turn := func(face ui.Style, by float32) func() ui.Style {
-			return func() ui.Style {
+		turn := func(face s.Attr, by float32) func() s.Attr {
+			return func() s.Attr {
 				t := by
 				if flipped.Get() {
 					t += 180
 				}
-				return face.With(ui.Style{Pose: s.Pose{RotateY: t, Perspective: 800}})
+				return s.Of(face, s.Pose(s.Transform{RotateY: t, Perspective: 800}))
 			}
 		}
 		flip := func() { flipped.Set(!flipped.Peek()) }
@@ -101,7 +101,7 @@ func init() {
 				ui.Row().Style(tileRow).Children(func() {
 					for i, col := range colors {
 						ui.Box().Label(fmt.Sprintf("Tile %d", i+1)).Role(ui.RoleButton).
-							Style(ui.Style{Width: 64, Height: 64, Radius: 12, Background: col, Cursor: s.CursorPointer, Transition: moves[i]}).
+							Style(s.Width(64), s.Height(64), s.Radius(12), s.Background(col), s.Cursor(s.CursorPointer), ui.Animate(moves[i])).
 							OnClick(func() { open.Set(i + 1) })
 					}
 				})
@@ -112,9 +112,9 @@ func init() {
 						return
 					}
 					ui.Column().Style(tileOpen).Children(func() {
-						ui.Box().Style(ui.Style{Width: 276, Height: 116, Radius: 16, Background: colors[i], Transition: moves[i]})
+						ui.Box().Style(s.Width(276), s.Height(116), s.Radius(16), s.Background(colors[i]), ui.Animate(moves[i]))
 						ui.Row().Style(row).Children(func() {
-							ui.Text(fmt.Sprintf("Tile %d", i+1)).Style(bold.With(grow))
+							ui.Text(fmt.Sprintf("Tile %d", i+1)).Style(bold, grow)
 							ui.Button("Back").OnClick(func() { open.Set(0) })
 						})
 					})

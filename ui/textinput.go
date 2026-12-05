@@ -80,14 +80,14 @@ func (e *engine) updateTextInput() {
 }
 
 // inputStyle is the look of text inputs and text areas.
-var inputStyle = Style{
-	Padding: style.Pad(6, 10), MinHeight: 28, MinWidth: 80, Radius: 6, Overflow: style.Clip,
-	Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border, Cursor: style.CursorText,
-	Hover:    &Style{BorderColor: style.Palette.BorderStrong},
-	Focused:  &Style{BorderColor: style.Palette.Accent},
-	Disabled: &Style{Opacity: style.Frac(0.45)},
-	Invalid:  &Style{BorderColor: style.Palette.Danger},
-}
+var inputStyle = style.Of(
+	style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), style.Radius(6), style.Overflow(style.Clip),
+	style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
+	style.Hover(style.BorderColor(style.Palette.BorderStrong)),
+	style.Focused(style.BorderColor(style.Palette.Accent)),
+	style.Disabled(style.Opacity(0.45)),
+	style.Invalid(style.BorderColor(style.Palette.Danger)),
+)
 
 // TextInput returns a one-line text field editing value. It keeps the
 // caret, the selection and its history of edits itself: typing sets
@@ -126,7 +126,7 @@ func TextInputBufferBase(buf *TextBuffer) *TextInputElement {
 		panic("ui: TextInputBufferBase of a nil TextBuffer")
 	}
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Cursor: style.CursorText}).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, nil, buf, false)
 	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}

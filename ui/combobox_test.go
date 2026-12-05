@@ -14,14 +14,14 @@ func comboFixture(text *Signal[string], chosen *[]string) (*Tester, **ComboboxPa
 	fonts := []string{"Arial", "Courier", "Helvetica", "Times", "Comic Sans"}
 	var cb *ComboboxParts
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8), style.Align(style.Start)).Children(func() {
 			cb = ComboboxBase(text)
-			cb.Input.Label("Font").Style(Style{Width: 160})
+			cb.Input.Label("Font").Style(style.Width(160))
 			cb.Popup(func(panel Element) {
-				panel.Style(Style{Padding: style.Pad(4)}).Label("Fonts")
+				panel.Style(style.Padding(4)).Label("Fonts")
 				matches := func() []string { return matching(fonts, cb.Filter()) }
 				For(matches, func(s string) string { return s }, func(f string) {
-					cb.Item(f).Label(f).Style(Style{Padding: style.Pad(4), Checked: &Style{Background: style.Palette.Accent}}).
+					cb.Item(f).Label(f).Style(style.Padding(4), style.Checked(style.Background(style.Palette.Accent))).
 						OnClick(func() { *chosen = append(*chosen, f) }).
 						Children(func() { Text(f) })
 				})
@@ -155,7 +155,7 @@ func TestComboboxHighlightFollowsTyping(t *testing.T) {
 	font := NewSignal("Times")
 	fonts := []string{"Arial", "Courier", "Helvetica", "Times"}
 	tt = NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			Combobox(font, fonts).Label("Font")
 		})
 	}, 400, 400)
@@ -185,7 +185,7 @@ func TestComboboxHighlightFollowsTyping(t *testing.T) {
 func TestAutocompleteActiveDescendant(t *testing.T) {
 	city := NewSignal("")
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			Autocomplete(city, []string{"Paris", "Prague", "Porto"}).Label("City")
 		})
 	}, 400, 400)

@@ -57,7 +57,7 @@ for>`：这段文本代替控件的 `Label` 为辅助技术命名控件，单击
 caption := ui.Text("Card number").Style(muted)
 ui.TextInput(card).LabelledBy(caption)
 
-ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+ui.Row().Style(s.Gap(8)).Children(func() {
 	agree := ui.Checkbox(agreed, "")
 	agree.LabelledBy(ui.Text("I agree to the terms"))
 })
@@ -81,9 +81,9 @@ ui.Field("Name", func() {
 无效的元素显示其样式的 `Invalid` 状态，合并到其他状态之上，例如文本输入的 `Danger` 边框：
 
 ```go
-ui.TextInput(code).Invalid(bad).Style(ui.Style{
-	Invalid: &ui.Style{BorderColor: s.Palette.Danger, Background: s.Palette.Surface},
-})
+ui.TextInput(code).Invalid(bad).Style(
+	s.Invalid(s.BorderColor(s.Palette.Danger), s.Background(s.Palette.Surface)),
+)
 ```
 
 ## 辅助功能

@@ -15,19 +15,19 @@ import (
 func TestDirection(t *testing.T) {
 	var dir Direction
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Align: style.Start}).Children(func() {
-			Row().Label("row").Style(Style{Width: 300, Gap: 10}).Children(func() {
-				Box().Label("a").Style(Style{Width: 50, Height: 20})
-				Box().Label("b").Style(Style{Width: 50, Height: 20})
+		Column().Style(style.Width(style.Fill), style.Align(style.Start)).Children(func() {
+			Row().Label("row").Style(style.Width(300), style.Gap(10)).Children(func() {
+				Box().Label("a").Style(style.Width(50), style.Height(20))
+				Box().Label("b").Style(style.Width(50), style.Height(20))
 			})
-			Row().Label("ltr").Direction(LeftToRight).Style(Style{Width: 300}).Children(func() {
+			Row().Label("ltr").Direction(LeftToRight).Style(style.Width(300)).Children(func() {
 				dir = cur().Direction()
-				Box().Label("c").Style(Style{Width: 50, Height: 20})
+				Box().Label("c").Style(style.Width(50), style.Height(20))
 			})
-			Box().Label("narrow").Style(Style{Width: 80, Height: 10})
-			Text("Hello").Label("hello").Style(Style{Width: 200})
-			Box().Style(Style{Width: 300, Height: 50}).Children(func() {
-				Box().Label("abs").Style(Style{Position: style.Absolute, Top: 0, Width: 30, Height: 30})
+			Box().Label("narrow").Style(style.Width(80), style.Height(10))
+			Text("Hello").Label("hello").Style(style.Width(200))
+			Box().Style(style.Width(300), style.Height(50)).Children(func() {
+				Box().Label("abs").Style(style.Position(style.Absolute), style.Width(30), style.Height(30))
 			})
 		})
 	}, 400, 300)
@@ -62,9 +62,9 @@ func TestDirection(t *testing.T) {
 // left.
 func TestDirectionScrolls(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Label("strip").Style(Style{Width: 100, Height: 20, Overflow: style.ScrollX}).Children(func() {
+		Row().Label("strip").Style(style.Width(100), style.Height(20), style.Overflow(style.ScrollX)).Children(func() {
 			for i := range 5 {
-				Box().Label(string(rune('a' + i))).Style(Style{Width: 50, Height: 20, NoShrink: true})
+				Box().Label(string(rune('a'+i))).Style(style.Width(50), style.Height(20), style.NoShrink(true))
 			}
 		})
 	}, 200, 100)
@@ -86,11 +86,11 @@ func TestDirectionKeysAndMenus(t *testing.T) {
 	tab := NewSignal(0)
 	v := NewSignal(0.5)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Align: style.Start, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Align(style.Start), style.Padding(20)).Children(func() {
 			Tabs(tab, "One", "Two", "Three")
-			Slider(v, 0, 1).Label("Volume").Style(Style{Width: 200})
+			Slider(v, 0, 1).Label("Volume").Style(style.Width(200))
 			MenuButton("Actions", func(m *Menu) { m.Item("Rename") })
-			Box().Label("canvas").Style(Style{Width: 300, Height: 100}).ContextMenu(func(m *Menu) { m.Item("Paste") })
+			Box().Label("canvas").Style(style.Width(300), style.Height(100)).ContextMenu(func(m *Menu) { m.Item("Paste") })
 		})
 	}, 400, 400)
 	tt.SetDirection(RightToLeft)

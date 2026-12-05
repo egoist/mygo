@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
 	"github.com/egoist/mygo/internal/wait"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,7 +52,7 @@ func TestDialogFromClick(t *testing.T) {
 			var root ui.Element // main thread only
 			view := func() {
 				root = ui.Box().Draw(countFrames(&frames)).Children(func() {
-					ui.Button("Show").Style(ui.Style{Width: 120, Height: 30}).OnClick(func() {
+					ui.Button("Show").Style(s.Width(120), s.Height(30)).OnClick(func() {
 						clicked.Store(true)
 						tc.show(w)
 						returned.Store(true)

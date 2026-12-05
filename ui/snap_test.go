@@ -10,11 +10,11 @@ import (
 
 // cardStrip is a strip of n cards w DIPs wide, that snaps as mode says,
 // in a window 400 DIPs wide, with s tracking its offset.
-func cardStrip(s *ScrollState, mode style.Snap, n int, w float32, align style.Align) func() {
+func cardStrip(s *ScrollState, mode style.Snap, n int, w float32, align style.Alignment) func() {
 	return func() {
-		Row().ScrollSnap(mode).TrackScroll(s).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200}).Children(func() {
+		Row().ScrollSnap(mode).TrackScroll(s).Style(style.Overflow(style.ScrollX), style.Grow(1), style.Height(200)).Children(func() {
 			for range n {
-				Box().Style(Style{Width: style.Px(w), Height: 100, NoShrink: true, SnapAlign: align})
+				Box().Style(style.Width(w), style.Height(100), style.NoShrink(true), style.SnapAlign(align))
 			}
 		})
 	}
@@ -121,13 +121,13 @@ func TestSnapWheelGoesToNext(t *testing.T) {
 func TestSnapWheelPassesOnAtTheEnd(t *testing.T) {
 	outer, inner := NewScrollState(), NewScrollState()
 	tt := NewTester(func() {
-		Row().TrackScroll(outer).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200}).Children(func() {
-			Row().ScrollSnap(style.SnapMandatory).TrackScroll(inner).Style(Style{Overflow: style.ScrollX, Width: 300, Height: 100, NoShrink: true}).Children(func() {
+		Row().TrackScroll(outer).Style(style.Overflow(style.ScrollX), style.Grow(1), style.Height(200)).Children(func() {
+			Row().ScrollSnap(style.SnapMandatory).TrackScroll(inner).Style(style.Overflow(style.ScrollX), style.Width(300), style.Height(100), style.NoShrink(true)).Children(func() {
 				for range 2 {
-					Box().Style(Style{Width: 300, Height: 100, NoShrink: true, SnapAlign: style.Start})
+					Box().Style(style.Width(300), style.Height(100), style.NoShrink(true), style.SnapAlign(style.Start))
 				}
 			})
-			Box().Style(Style{Width: 1000, Height: 100, NoShrink: true})
+			Box().Style(style.Width(1000), style.Height(100), style.NoShrink(true))
 		})
 	}, 400, 200)
 	at := Point{100, 50}
@@ -147,9 +147,9 @@ func TestSnapWheelPassesOnAtTheEnd(t *testing.T) {
 func TestSnapProximity(t *testing.T) {
 	s := NewScrollState()
 	tt := NewTester(func() {
-		Row().ScrollSnap(style.SnapProximity).TrackScroll(s).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200, Gap: 300}).Children(func() {
+		Row().ScrollSnap(style.SnapProximity).TrackScroll(s).Style(style.Overflow(style.ScrollX), style.Grow(1), style.Height(200), style.Gap(300)).Children(func() {
 			for range 5 {
-				Box().Style(Style{Width: 150, Height: 100, NoShrink: true, SnapAlign: style.Start})
+				Box().Style(style.Width(150), style.Height(100), style.NoShrink(true), style.SnapAlign(style.Start))
 			}
 		})
 	}, 400, 200)
@@ -183,7 +183,7 @@ func TestSnapProximity(t *testing.T) {
 
 func TestSnapAlignments(t *testing.T) {
 	for _, tc := range []struct {
-		align style.Align
+		align style.Alignment
 		rtl   bool
 		// The third card, 350 to 500 DIPs from the start of the content,
 		// after a gap of 50, rests at want.
@@ -201,10 +201,10 @@ func TestSnapAlignments(t *testing.T) {
 		t.Run(fmt.Sprint(tc.align, tc.rtl), func(t *testing.T) {
 			s := NewScrollState()
 			tt := NewTester(func() {
-				Row().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200}).Children(func() {
-					Box().Style(Style{Width: 50, NoShrink: true})
+				Row().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(style.Overflow(style.ScrollX), style.Grow(1), style.Height(200)).Children(func() {
+					Box().Style(style.Width(50), style.NoShrink(true))
 					for range 10 {
-						Box().Style(Style{Width: 150, Height: 100, NoShrink: true, SnapAlign: tc.align})
+						Box().Style(style.Width(150), style.Height(100), style.NoShrink(true), style.SnapAlign(tc.align))
 					}
 				})
 			}, 400, 200)
@@ -230,9 +230,9 @@ func TestSnapAlignments(t *testing.T) {
 
 func TestSnapBothAxes(t *testing.T) {
 	s := NewScrollState()
-	grid := func(st Style) func() {
+	grid := func(st cstyle) func() {
 		return func() {
-			Box().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Overflow: style.ScrollBoth, Grow: 1}).Children(func() {
+			Box().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(style.Overflow(style.ScrollBoth), style.Grow(1)).Children(func() {
 				Column().Children(func() {
 					for range 5 {
 						Row().Children(func() {
@@ -245,7 +245,7 @@ func TestSnapBothAxes(t *testing.T) {
 			})
 		}
 	}
-	tt := NewTester(grid(Style{Width: 200, Height: 200, NoShrink: true, SnapAlign: style.Start}), 300, 300)
+	tt := NewTester(grid(style.Of(style.Width(200), style.Height(200), style.NoShrink(true), style.SnapAlign(style.Start))), 300, 300)
 	tt.Scroll(Point{150, 150}, 130, 250)
 	settle(tt)
 	if s.X() != 200 || s.Y() != 200 {
@@ -253,7 +253,7 @@ func TestSnapBothAxes(t *testing.T) {
 	}
 	// SnapAlignX snaps sideways only.
 	s = NewScrollState()
-	tt = NewTester(grid(Style{Width: 200, Height: 1000, NoShrink: true, SnapAlignX: style.Start}), 300, 300)
+	tt = NewTester(grid(style.Of(style.Width(200), style.Height(1000), style.NoShrink(true), style.SnapAlignX(style.Start))), 300, 300)
 	tt.Scroll(Point{150, 150}, 130, 250)
 	settle(tt)
 	if s.X() != 200 || s.Y() != 250 {
@@ -266,7 +266,7 @@ func TestSnapLargeElementRestsAnywhereInIt(t *testing.T) {
 	tt := NewTester(func() {
 		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(s).Children(func() {
 			for _, h := range []float32{200, 1000, 200} {
-				Box().Style(Style{Height: style.Px(h), NoShrink: true, SnapAlign: style.Start})
+				Box().Style(style.Height(h), style.NoShrink(true), style.SnapAlign(style.Start))
 			}
 		})
 	}, 200, 200)
@@ -396,8 +396,8 @@ func TestSnapList(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Box().Style(Style{Height: style.Px(varied(i) * 3), SnapAlign: style.Start})
-		}).Style(Style{Padding: style.Pad(0), Grow: 1})
+			Box().Style(style.Height(varied(i)*3), style.SnapAlign(style.Start))
+		}).Style(style.Padding(0), style.Grow(1))
 		l.ScrollSnap(style.SnapMandatory)
 	}, 300, 400)
 	at := Point{100, 100}
@@ -463,10 +463,10 @@ func TestSnapKeysGoToNext(t *testing.T) {
 	// Down the page, the keys go to the places of the rows.
 	v := NewScrollState()
 	tt = NewTester(func() {
-		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(v).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
-			Button("First").Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(v).Style(style.Padding(0)).Children(func() {
+			Button("First").Style(style.Height(30), style.NoShrink(true), style.SnapAlign(style.Start))
 			for range 29 {
-				Box().Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+				Box().Style(style.Height(30), style.NoShrink(true), style.SnapAlign(style.Start))
 			}
 		})
 	}, 200, 100)
@@ -502,11 +502,11 @@ func TestSnapRevealLinesUp(t *testing.T) {
 	s := NewScrollState()
 	var inner [10]Element
 	tt := NewTester(func() {
-		Row().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Overflow: style.ScrollX, Grow: 1, Height: 200}).Children(func() {
+		Row().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(style.Overflow(style.ScrollX), style.Grow(1), style.Height(200)).Children(func() {
 			for i := range 10 {
-				Box().Style(Style{Width: 150, Height: 100, NoShrink: true, SnapAlign: style.Center}).Children(func() {
+				Box().Style(style.Width(150), style.Height(100), style.NoShrink(true), style.SnapAlign(style.Center)).Children(func() {
 					// Inside the card, what comes into view.
-					inner[i] = Button(fmt.Sprintf("Card %d", i)).Style(Style{Width: 20, Height: 20})
+					inner[i] = Button(fmt.Sprintf("Card %d", i)).Style(style.Width(20), style.Height(20))
 				})
 			}
 		})
@@ -548,13 +548,13 @@ func TestSnapRevealLargeElement(t *testing.T) {
 	s := NewScrollState()
 	var tall Element
 	tt := NewTester(func() {
-		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+		ScrollView().ScrollSnap(style.SnapMandatory).TrackScroll(s).Style(style.Padding(0)).Children(func() {
 			for i := range 10 {
-				b := Box().Style(Style{Height: 60, NoShrink: true, SnapAlign: style.Start})
+				b := Box().Style(style.Height(60), style.NoShrink(true), style.SnapAlign(style.Start))
 				if i == 5 {
-					b.Style(Style{Height: 300, NoShrink: true, SnapAlign: style.Start}).Children(func() {
-						Box().Style(Style{Height: 250, NoShrink: true})
-						tall = Box().Style(Style{Height: 20, NoShrink: true})
+					b.Style(style.Height(300), style.NoShrink(true), style.SnapAlign(style.Start)).Children(func() {
+						Box().Style(style.Height(250), style.NoShrink(true))
+						tall = Box().Style(style.Height(20), style.NoShrink(true))
 					})
 				}
 			}

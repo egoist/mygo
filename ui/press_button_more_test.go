@@ -14,13 +14,13 @@ func TestControlsTakeThePrimaryButton(t *testing.T) {
 	off := NewSignal(Point{})
 	menus := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
-			Slider(v, 0, 100).Style(Style{Width: 200}).Label("slider")
-			Box().Style(Style{Width: 40, Height: 40}).Label("card").Draggable(off, DraggableOptions{}).ContextMenu(func(m *Menu) {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Slider(v, 0, 100).Style(style.Width(200)).Label("slider")
+			Box().Style(style.Width(40), style.Height(40)).Label("card").Draggable(off, DraggableOptions{}).ContextMenu(func(m *Menu) {
 				menus++
 				m.Item("Remove")
 			})
-			Split(size, pane("a"), pane("b")).Style(Style{Height: 100, Width: 300})
+			Split(size, pane("a"), pane("b")).Style(style.Height(100), style.Width(300))
 		})
 	}, 400, 400)
 	tt.Frame()
@@ -74,7 +74,7 @@ func TestPressedButton(t *testing.T) {
 	var s seen
 	off := NewSignal(Point{})
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Label("card").
+		Box().Style(style.Width(100), style.Height(100)).Label("card").
 			OnPointer(func(ev PointerEvent) {
 				switch ev.Kind {
 				case PointerPress:
@@ -124,7 +124,7 @@ func TestPressedButton(t *testing.T) {
 func TestPressedButtonDisabled(t *testing.T) {
 	pressed := false
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Disabled(true).OnPointer(func(ev PointerEvent) {
+		Box().Style(style.Width(100), style.Height(100)).Disabled(true).OnPointer(func(ev PointerEvent) {
 			if ev.Kind == PointerPress {
 				pressed = true
 			}

@@ -79,7 +79,7 @@ func settleTransition() *ui.Transition {
 // where it went and how fast, for the element to choose where it rests.
 type drag struct {
 	c        *ui.Context
-	axis     style.Direction
+	axis     style.Axis
 	at       *ui.Signal[float32]
 	dragging *ui.Signal[bool]
 	// bounds returns how far it goes each way from where it rests, past
@@ -101,7 +101,7 @@ type sample struct {
 	v float32
 }
 
-func newDrag(c *ui.Context, axis style.Direction) *drag {
+func newDrag(c *ui.Context, axis style.Axis) *drag {
 	return &drag{c: c, axis: axis, at: ui.NewSignal[float32](0), dragging: ui.NewSignal(false)}
 }
 
@@ -229,11 +229,11 @@ func abs(v float32) float32 {
 
 // pressStyle is the look of a press: Cupertino's highlight. Material's is
 // its ink (Ink).
-func pressStyle() *ui.Style {
+func pressStyle() style.Attr {
 	if Current() == Material {
 		return nil
 	}
-	return &ui.Style{Background: style.Palette.SurfacePressed}
+	return style.Background(style.Palette.SurfacePressed)
 }
 
 // press gives a row or a button the look of a press of the current look.

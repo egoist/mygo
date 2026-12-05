@@ -49,7 +49,7 @@ func gameTester(t *testing.T, g Game, now *time.Time) *ui.Tester {
 	frameTime = func(*ui.Painter) time.Time { return *now }
 	t.Cleanup(func() { frameTime = before })
 	tt := ui.NewTester(func() {
-		View(g).Style(ui.Style{Width: style.Px(200), Height: style.Px(100)})
+		View(g).Style(style.Width(200), style.Height(100))
 		ui.Button("Elsewhere")
 	}, 200, 140)
 	tt.Frame()
@@ -169,7 +169,7 @@ var red = style.RGB(255, 0, 0)
 
 // paint renders what draw paints into a 400×300 view.
 func paint(scale float32, draw func(p *ui.Painter, r ui.Rect)) *ui.Tester {
-	tt := ui.NewTester(func() { ui.Box().Style(ui.Style{Width: style.Px(400), Height: style.Px(300)}).Draw(draw) }, 400, 300)
+	tt := ui.NewTester(func() { ui.Box().Style(style.Width(400), style.Height(300)).Draw(draw) }, 400, 300)
 	tt.SetScale(scale)
 	tt.Frame()
 	return tt

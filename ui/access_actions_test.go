@@ -18,14 +18,14 @@ func TestAccessActions(t *testing.T) {
 	text, fixed := NewSignal("hello"), NewSignal("fixed")
 	level := NewSignal(0.5)
 	tt := NewTester(func() {
-		Column().Style(Style{Height: 200, Overflow: style.Scroll}).Children(func() {
+		Column().Style(style.Height(200), style.Overflow(style.Scroll)).Children(func() {
 			Button("Save").OnClick(func() {})
 			Button("Delete").AccessDisabled(true).OnClick(func() {})
 			Button("Close").Disabled(true).OnClick(func() {})
 			Slider(level, 0, 1).Label("Level")
 			TextInput(text).Label("Name")
 			TextInput(fixed).ReadOnly(true).Label("Fixed")
-			Box().Style(Style{Height: 600})
+			Box().Style(style.Height(600))
 		})
 	}, 300, 200)
 	tt.Frame()
@@ -75,10 +75,10 @@ func TestAccessPressChoosesRow(t *testing.T) {
 		Column().Children(func() {
 			List(items, func(i int) int { return i }, func(i int, _ ListRow) {
 				Textf("Item %d", i)
-			}).Select(chosen).Label("Items").Style(Style{Height: 120})
+			}).Select(chosen).Label("Items").Style(style.Height(120))
 			GridView(items, func(i int) int { return i }, func(i int, _ ListRow) {
 				Textf("Tile %d", i)
-			}).Select(picked).Label("Tiles").Style(Style{Height: 120})
+			}).Select(picked).Label("Tiles").Style(style.Height(120))
 		})
 	}, 300, 300)
 	tt.Frame()

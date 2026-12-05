@@ -30,13 +30,13 @@ func drawMarked(t *testing.T, s, way string) (*image.RGBA, *text.System, []markA
 	var marks []markAt
 	black := style.RGB(0, 0, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Align: style.Start,
-			Background: style.RGB(255, 255, 255)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Align(style.Start),
+			style.Background(style.RGB(255, 255, 255))).Children(func() {
 			switch way {
 			case "element":
-				el = Text(s).Style(Style{FontSize: size, TextColor: black}).Direction(RightToLeft)
+				el = Text(s).Style(style.FontSize(size), style.TextColor(black)).Direction(RightToLeft)
 			case "Glyphs":
-				Box().Style(Style{Width: style.Px(380), Height: style.Px(120)}).Draw(func(p *Painter, r Rect) {
+				Box().Style(style.Width(380), style.Height(120)).Draw(func(p *Painter, r Rect) {
 					gs := Shape(s, Font{Size: size})
 					marks = marks[:0]
 					for _, g := range gs {
@@ -47,7 +47,7 @@ func drawMarked(t *testing.T, s, way string) (*image.RGBA, *text.System, []markA
 					p.Glyphs(gs, x, y, black)
 				})
 			case "Text":
-				Box().Style(Style{Width: style.Px(380), Height: style.Px(120)}).Draw(func(p *Painter, r Rect) {
+				Box().Style(style.Width(380), style.Height(120)).Draw(func(p *Painter, r Rect) {
 					l := p.e.text.Layout(text.Params{Text: s, Style: text.Style{Size: size}, NoWrap: true, RTL: true})
 					line := &l.Lines[0]
 					marks = marks[:0]
@@ -153,13 +153,13 @@ func TestBaselineShiftDrawsGlyphs(t *testing.T) {
 	const shift = 8
 	var el Element
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Align: style.Start,
-			Background: style.RGB(255, 255, 255)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Align(style.Start),
+			style.Background(style.RGB(255, 255, 255))).Children(func() {
 			el = RichText(func() {
 				Text("l")
 				Text("  ")
-				Text("l").Style(Style{BaselineShift: shift})
-			}).Style(Style{FontSize: 32, TextColor: style.RGB(0, 0, 0)})
+				Text("l").Style(style.BaselineShift(shift))
+			}).Style(style.FontSize(32), style.TextColor(style.RGB(0, 0, 0)))
 		})
 	}, 200, 100)
 	img := tt.Image()

@@ -27,7 +27,7 @@ type OpacityValue interface {
 // memo giving one, or a LivePose of animated values, which the element
 // then follows as they move.
 type PoseValue interface {
-	style.Pose | func() style.Pose | *Signal[style.Pose] | *Memo[style.Pose] | LivePose
+	style.Transform | func() style.Transform | *Signal[style.Transform] | *Memo[style.Transform] | LivePose
 }
 
 // LivePose is a pose whose parts are animated values, for Element.Pose:
@@ -53,24 +53,24 @@ const (
 type liveValues struct {
 	// pose and opacity are the values given; posed and faded say that
 	// the node has them.
-	pose         style.Pose
+	pose         style.Transform
 	opacity      float32
 	posed, faded bool
 	// basePose and baseOpacity are what the node's style, or its
 	// transition's tracks, show, which the values go over.
-	basePose    style.Pose
+	basePose    style.Transform
 	baseOpacity style.Fraction
 }
 
 // show puts the values over s, what the node shows without them,
 // keeping what s shows for the frames that change only the values.
-func (l *liveValues) show(s *Style) {
+func (l *liveValues) show(s *cstyle) {
 	l.basePose, l.baseOpacity = s.Pose, s.Opacity
 	l.apply(s)
 }
 
 // apply puts the values over the base in s.
-func (l *liveValues) apply(s *Style) {
+func (l *liveValues) apply(s *cstyle) {
 	if l.posed {
 		s.Pose = overPose(l.basePose, l.pose)
 	}
@@ -86,8 +86,8 @@ func (l *liveValues) apply(s *Style) {
 // overPose returns the pose p over the pose base, part by part:
 // translations and angles add, scales multiply, and p's origin and
 // perspective, when it has them, replace base's.
-func overPose(base, p style.Pose) style.Pose {
-	if p == (style.Pose{}) {
+func overPose(base, p style.Transform) style.Transform {
+	if p == (style.Transform{}) {
 		return base
 	}
 	scale := func(a, b float32) float32 {
@@ -190,7 +190,7 @@ func (el Element) Pose[V PoseValue](v V) Element {
 		// looks for it there.
 		e.overflowUp(id)
 	}
-	set := func(p style.Pose) {
+	set := func(p style.Transform) {
 		if el.node() != 0 {
 			e.setLivePose(id, p)
 		}
@@ -202,7 +202,7 @@ func (el Element) Pose[V PoseValue](v V) Element {
 				a.paintTo(e, id, part)
 			}
 		}
-	case style.Pose:
+	case style.Transform:
 		set(x)
 	default:
 		bindValue(x, set)
@@ -229,7 +229,7 @@ func (e *engine) liveOf(id nodeID) *liveValues {
 
 // relive shows the paint-time values of id over st, its resolved style,
 // as that changes while its transition's tracks do not move it.
-func relive(e *engine, id nodeID, st *Style) {
+func relive(e *engine, id nodeID, st *cstyle) {
 	m := e.ext[id].motion
 	m.style = *st
 	m.live.show(&m.style)
@@ -260,7 +260,7 @@ func (e *engine) setLive(id nodeID, part int, v float32) {
 }
 
 // setLivePose sets id's paint-time pose to p.
-func (e *engine) setLivePose(id nodeID, p style.Pose) {
+func (e *engine) setLivePose(id nodeID, p style.Transform) {
 	l := e.ext[id].motion.live
 	if l.pose == p {
 		return

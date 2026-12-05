@@ -301,7 +301,7 @@ func TestFlyoutWebViewEscape(t *testing.T) {
 	fl, fw := testFlyout(t, FlyoutOptions{Parent: parent, Width: 150, Height: 100, Focusable: true, Content: ui.View(func() {
 		ui.Dynamic(func() {
 			if v := view.Get(); v != nil {
-				ui.WebView(v).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+				ui.WebView(v).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		})
 	})})

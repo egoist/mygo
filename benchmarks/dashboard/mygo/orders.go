@@ -9,51 +9,51 @@ import (
 
 // The orders' styles.
 var (
-	ordersStyle = cardStyle.With(ui.Style{Overflow: s.Clip})
-	headerStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Height: tableHeaderHeight, Padding: s.Pad(0, colOrder), NoShrink: true,
-		Background: col(colTableHeaderBG), TextColor: col(colMuted), FontSize: 12, FontWeight: s.Semibold,
-	}
-	headerRule = bottomRule.With(ui.Style{Background: col(colRule)})
+	ordersStyle = s.Of(cardStyle, s.Overflow(s.Clip))
+	headerStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(tableHeaderHeight), s.Padding(0, colOrder), s.NoShrink(true),
+		s.Background(col(colTableHeaderBG)), s.TextColor(col(colMuted)), s.FontSize(12), s.FontWeight(s.Semibold),
+	)
+	headerRule = s.Of(bottomRule, s.Background(col(colRule)))
 	// The column cells, by the widths between the spec's column offsets;
 	// the amount takes the rest and ends 24 DIPs inside the row.
-	cellOrder    = ui.Style{Width: colCustomer - colOrder, NoShrink: true, NoWrap: true}
-	cellCustomer = ui.Style{Direction: s.Horizontal, Align: s.Center, Width: colStatus - colCustomer, Gap: 40 - avatar, NoShrink: true}
-	cellStatus   = ui.Style{Direction: s.Horizontal, Align: s.Center, Width: colProgress - colStatus, NoShrink: true}
-	cellProgress = ui.Style{Width: progressWidth, NoShrink: true}
-	cellAmount   = ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.End, Grow: 1, MinWidth: s.Px(0), Height: s.Fill}
-	sortStyle    = ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.End, Width: sortWidth, Height: s.Fill, NoShrink: true}
-	sortedStyle  = sortStyle.With(ui.Style{TextColor: col(colPrimary)})
-	noWrap       = ui.Style{NoWrap: true}
+	cellOrder    = s.Of(s.Width(colCustomer-colOrder), s.NoShrink(true), s.NoWrap(true))
+	cellCustomer = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(colStatus-colCustomer), s.Gap(40-avatar), s.NoShrink(true))
+	cellStatus   = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(colProgress-colStatus), s.NoShrink(true))
+	cellProgress = s.Of(s.Width(progressWidth), s.NoShrink(true))
+	cellAmount   = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.End), s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
+	sortStyle    = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.End), s.Width(sortWidth), s.Height(s.Fill), s.NoShrink(true))
+	sortedStyle  = s.Of(sortStyle, s.TextColor(col(colPrimary)))
+	noWrap       = s.NoWrap(true)
 
-	rowStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Height: orderRowHeight, Padding: s.Pad(0, colOrder), NoShrink: true,
-		Background: col(colCardBG), Hover: &ui.Style{Background: col(colRowHover)},
-	}
+	rowStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(orderRowHeight), s.Padding(0, colOrder), s.NoShrink(true),
+		s.Background(col(colCardBG)), s.Hover(s.Background(col(colRowHover))),
+	)
 	// listRowStyle fills the list's row across.
-	listRowStyle = rowStyle.With(ui.Style{Grow: 1})
-	rowRule      = bottomRule.With(ui.Style{Background: col(colRowRule)})
-	numberStyle  = cellOrder.With(ui.Style{TextColor: col(colMuted)})
-	amountText   = ui.Style{FontWeight: s.Semibold, NoWrap: true}
-	trackStyle   = ui.Style{Width: progressWidth, Height: progressHeight, Radius: progressHeight / 2, Background: col(colTrack)}
-	fillStyle    = ui.Style{Height: progressHeight, Radius: progressHeight / 2, Background: col(colPrimary)}
+	listRowStyle = s.Of(rowStyle, s.Grow(1))
+	rowRule      = s.Of(bottomRule, s.Background(col(colRowRule)))
+	numberStyle  = s.Of(cellOrder, s.TextColor(col(colMuted)))
+	amountText   = s.Of(s.FontWeight(s.Semibold), s.NoWrap(true))
+	trackStyle   = s.Of(s.Width(progressWidth), s.Height(progressHeight), s.Radius(progressHeight/2), s.Background(col(colTrack)))
+	fillStyle    = s.Of(s.Height(progressHeight), s.Radius(progressHeight/2), s.Background(col(colPrimary)))
 
-	avatarStyles = func() (st [len(avatarColors)]ui.Style) {
+	avatarStyles = func() (st [len(avatarColors)]s.Attr) {
 		for i, c := range avatarColors {
-			st[i] = ui.Style{
-				Width: avatar, Height: avatar, Radius: avatar / 2, Align: s.Center, Justify: s.Center, NoShrink: true,
-				Background: col(c), TextColor: col(0xffffff), FontSize: 11, FontWeight: s.Semibold,
-			}
+			st[i] = s.Of(
+				s.Width(avatar), s.Height(avatar), s.Radius(avatar/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.Background(col(c)), s.TextColor(col(0xffffff)), s.FontSize(11), s.FontWeight(s.Semibold),
+			)
 		}
 		return
 	}()
-	pillStyles = func() (st [4]ui.Style) {
+	pillStyles = func() (st [4]s.Attr) {
 		for _, k := range statusAll {
 			bg, fg := k.colors()
-			st[k] = ui.Style{
-				Direction: s.Horizontal, Align: s.Center, Height: 22, Padding: s.Pad(0, 10), Radius: 11, NoShrink: true,
-				Background: col(bg), TextColor: col(fg), FontSize: 12, FontWeight: s.Semibold, NoWrap: true,
-			}
+			st[k] = s.Of(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Height(22), s.Padding(0, 10), s.Radius(11), s.NoShrink(true),
+				s.Background(col(bg)), s.TextColor(col(fg)), s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true),
+			)
 		}
 		return
 	}()
@@ -94,16 +94,16 @@ func ordersCard(d *dashboard) {
 func ordersHeader(sorted *ui.Signal[bool]) {
 	ui.Row().Style(headerStyle).Children(func() {
 		ui.Text(columns[0]).Style(cellOrder)
-		ui.Text(columns[1]).Style(cellCustomer.With(noWrap))
-		ui.Text(columns[2]).Style(cellStatus.With(noWrap))
-		ui.Text(columns[3]).Style(cellProgress.With(noWrap))
+		ui.Text(columns[1]).Style(cellCustomer, noWrap)
+		ui.Text(columns[2]).Style(cellStatus, noWrap)
+		ui.Text(columns[3]).Style(cellProgress, noWrap)
 		ui.Row().Style(cellAmount).Children(func() {
-			ui.ButtonBase().Label(columns[sortColumn]).Style(func() ui.Style {
+			ui.ButtonBase().Label(columns[sortColumn]).Style(s.Dynamic(func() s.Attr {
 				if sorted.Get() {
 					return sortedStyle
 				}
 				return sortStyle
-			}).OnClick(func() { sorted.Set(!sorted.Peek()) }).Children(func() {
+			})).OnClick(func() { sorted.Set(!sorted.Peek()) }).Children(func() {
 				ui.Text(columns[sortColumn]).Style(noWrap)
 			})
 		})
@@ -113,7 +113,7 @@ func ordersHeader(sorted *ui.Signal[bool]) {
 
 // orderRow is one order: the number, the customer with the avatar, the
 // status pill, the progress bar and the amount, over the row's bottom rule.
-func orderRow(o order, st ui.Style) {
+func orderRow(o order, st s.Attr) {
 	ui.Row().Style(st).Children(func() {
 		ui.Text(o.numberText()).Style(numberStyle)
 		ui.Row().Style(cellCustomer).Children(func() {
@@ -125,7 +125,7 @@ func orderRow(o order, st ui.Style) {
 		})
 		ui.Box().Style(cellProgress).Children(func() {
 			ui.Box().Style(trackStyle).Children(func() {
-				ui.Box().Style(fillStyle.With(ui.Style{Width: s.Px(progressWidth * float32(o.progress) / 100)}))
+				ui.Box().Style(fillStyle, s.Width(progressWidth*float32(o.progress)/100))
 			})
 		})
 		ui.Row().Style(cellAmount).Children(func() { ui.Text(o.amount()).Style(amountText) })
@@ -135,22 +135,22 @@ func orderRow(o order, st ui.Style) {
 
 // The message cards' styles.
 var (
-	feedStyle    = ui.Style{Padding: s.Pad(contentPadding), Gap: messageGap}
-	messageStyle = cardStyle.With(ui.Style{Direction: s.Horizontal, Align: s.Start, Padding: s.Pad(messagePadY, messagePadX), Gap: messageTextX - messagePadX - messageAvatar})
-	msgAvatars   = func() (st [len(avatarColors)]ui.Style) {
+	feedStyle    = s.Of(s.Padding(contentPadding), s.Gap(messageGap))
+	messageStyle = s.Of(cardStyle, s.Direction(s.Horizontal), s.Align(s.Start), s.Padding(messagePadY, messagePadX), s.Gap(messageTextX-messagePadX-messageAvatar))
+	msgAvatars   = func() (st [len(avatarColors)]s.Attr) {
 		for i, c := range avatarColors {
-			st[i] = ui.Style{
-				Width: messageAvatar, Height: messageAvatar, Radius: messageAvatar / 2, Align: s.Center, Justify: s.Center, NoShrink: true,
-				Background: col(c), TextColor: col(0xffffff), FontSize: 13, FontWeight: s.Semibold,
-			}
+			st[i] = s.Of(
+				s.Width(messageAvatar), s.Height(messageAvatar), s.Radius(messageAvatar/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.Background(col(c)), s.TextColor(col(0xffffff)), s.FontSize(13), s.FontWeight(s.Semibold),
+			)
 		}
 		return
 	}()
-	msgText   = ui.Style{Grow: 1, MinWidth: s.Px(0)}
-	msgHead   = ui.Style{Direction: s.Horizontal, Align: s.Start, Gap: 8}
-	msgAuthor = ui.Style{FontWeight: s.Semibold, LineHeight: messageLine / fontSize, NoWrap: true}
-	msgTime   = ui.Style{FontSize: 13, LineHeight: messageLine / 13.0, TextColor: col(colMuted), NoWrap: true}
-	msgBody   = ui.Style{LineHeight: messageLine / fontSize}
+	msgText   = s.Of(s.Grow(1), s.MinWidth(0))
+	msgHead   = s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(8))
+	msgAuthor = s.Of(s.FontWeight(s.Semibold), s.LineHeight(messageLine/fontSize), s.NoWrap(true))
+	msgTime   = s.Of(s.FontSize(13), s.LineHeight(messageLine/13.0), s.TextColor(col(colMuted)), s.NoWrap(true))
+	msgBody   = s.LineHeight(messageLine / fontSize)
 )
 
 // messagesPage is the feed of rows message cards. The messages never

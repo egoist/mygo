@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 type keyItem struct{ title string }
@@ -15,7 +17,7 @@ func keyedRows[T any, K comparable](items *Signal[[]T], key func(T) K, made *int
 		Column().Children(func() {
 			For(items, key, func(T) {
 				*made++
-				Box().Style(Style{Width: 10, Height: 10})
+				Box().Style(style.Width(10), style.Height(10))
 			})
 		})
 	}
@@ -119,9 +121,9 @@ func TestUncomparableKeys(t *testing.T) {
 	key := func(k any) any { return k }
 	tt := NewTester(func() {
 		keyedRows[any, any](items, key, &made)()
-		List(items, key, func(any, ListRow) { listed++; Text("item") }).Style(Style{Height: 100})
-		GridView(items, key, func(any, ListRow) { Text("cell") }).Style(Style{Height: 100})
-		Tree(items, key, func(any) []any { return nil }, func(any, TreeRow) { Text("node") }).Style(Style{Height: 100})
+		List(items, key, func(any, ListRow) { listed++; Text("item") }).Style(style.Height(100))
+		GridView(items, key, func(any, ListRow) { Text("cell") }).Style(style.Height(100))
+		Tree(items, key, func(any) []any { return nil }, func(any, TreeRow) { Text("node") }).Style(style.Height(100))
 	}, 300, 600)
 	if made != 2 || rowsIn(tt) != 2 {
 		t.Fatalf("slice keys: %d rows made, %d shown", made, rowsIn(tt))

@@ -18,11 +18,11 @@ func TestAccessibilityOfLists(t *testing.T) {
 	sel := NewSignal(-1)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			Button("Before").OnClick(func() {})
 			l = List(ints(1000), self, func(i int, r ListRow) {
-				Textf("Row %d", i).Style(Style{Height: 30})
-			}).Select(sel).Label("Rows").Style(Style{Grow: 1})
+				Textf("Row %d", i).Style(style.Height(30))
+			}).Select(sel).Label("Rows").Style(style.Grow(1))
 		})
 	}, 300, 400)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
@@ -84,8 +84,8 @@ func TestAccessibilityScrollsToARowNoLongerBuilt(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Textf("Row %d", i).Style(Style{Height: 30})
-		}).Style(Style{Width: style.Fill, Height: style.Fill})
+			Textf("Row %d", i).Style(style.Height(30))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 300, 400)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	handle(func() { l.ScrollTo(20, style.Center) })
@@ -113,7 +113,7 @@ func TestAccessibilityOfTables(t *testing.T) {
 	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
 	tt := NewTester(func() {
 		Table(ints(500), self, cols, func(row, col int) { Textf("Cell %d %d", row, col) }).
-			Select(sel).Style(Style{Width: style.Fill, Height: style.Fill})
+			Select(sel).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 300)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	tree := tt.h.access
@@ -156,7 +156,7 @@ func TestAccessibilityOfTables(t *testing.T) {
 func TestAccessGridList(t *testing.T) {
 	sel := NewSet[int]()
 	cell := func(name string) {
-		Box().Role(RoleCell).Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+		Box().Role(RoleCell).Label(name).Style(style.Padding(4)).Children(func() { Text(name) })
 	}
 	tt := NewTester(func() {
 		Column().Children(func() {
@@ -165,7 +165,7 @@ func TestAccessGridList(t *testing.T) {
 					cell(fmt.Sprintf("Name %d", i))
 					cell(fmt.Sprintf("Size %d", i))
 				})
-			}).SelectMany(sel).Role(RoleGrid).Label("Files").Style(Style{Height: 200})
+			}).SelectMany(sel).Role(RoleGrid).Label("Files").Style(style.Height(200))
 			l.ColumnCount(2)
 			Column().Role(RoleTreeGrid).Label("Outline").Multiselectable(false).Children(func() {
 				Row().Role(RoleRow).Level(1).Expanded(true).Children(func() { cell("src") })

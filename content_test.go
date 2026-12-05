@@ -142,8 +142,8 @@ func TestContentViewRunsAfterNewWindow(t *testing.T) {
 func TestContentDrawsAndHandlesInput(t *testing.T) {
 	clicks := 0
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 0, 0)}).Children(func() {
-			ui.Button("Press").Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 100, Height: 40}).
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 0, 0))).Children(func() {
+			ui.Button("Press").Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(100), style.Height(40)).
 				OnClick(func() { clicks++ })
 		})
 	}
@@ -325,7 +325,7 @@ func testContentTitleBar(t *testing.T, style TitleBarStyle) {
 func TestContentFileDrop(t *testing.T) {
 	var zone []string
 	view := func() {
-		ui.Box().Style(ui.Style{Width: 100, Height: 50}).OnFileDrop(func(files []string) { zone = files })
+		ui.Box().Style(style.Width(100), style.Height(50)).OnFileDrop(func(files []string) { zone = files })
 	}
 	w, _, s := contentWindow(t, view)
 	send := func(ev platform.SurfaceEvent) (taken bool) {
@@ -358,7 +358,7 @@ func TestContentFileDrop(t *testing.T) {
 func TestContentTextInputTurnsOnIME(t *testing.T) {
 	name := ui.NewSignal("")
 	view := func() {
-		ui.TextInput(name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
+		ui.TextInput(name).Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(200))
 	}
 	_, _, s := contentWindow(t, view)
 	onMain(func() {
@@ -409,10 +409,10 @@ func TestContentHiddenWindowButtons(t *testing.T) {
 func TestContentMaximizeButton(t *testing.T) {
 	shown := ui.NewSignal(true)
 	view := func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
 			ui.Spacer()
 			ui.Show(shown, func() {
-				ui.Box().Style(ui.Style{Width: 40, Height: 30}).Label("Maximize").OnClick(func() {}).MaximizeButton()
+				ui.Box().Style(style.Width(40), style.Height(30)).Label("Maximize").OnClick(func() {}).MaximizeButton()
 			})
 		})
 	}
@@ -490,7 +490,7 @@ type shotState struct {
 }
 
 func (st *shotState) view() {
-	ui.Box().Style(ui.Style{Width: 300, Height: 200}).
+	ui.Box().Style(style.Width(300), style.Height(200)).
 		OnClick(func() { st.win.Close() }).
 		Draw(func(p *ui.Painter, r ui.Rect) { p.Image(st.bitmap, r, ui.FillBox) })
 }
@@ -581,7 +581,7 @@ func TestContentFollowsPreferences(t *testing.T) {
 	var box ui.Element
 	w, _, s := contentWindow(t, func() {
 		c := ui.Current()
-		box = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) {
+		box = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			reduce, prefs, accent = p.ReduceMotion(), c.Preferences(), c.Theme().Accent
 		})
 	})
@@ -604,7 +604,7 @@ func TestContentFollowsPreferences(t *testing.T) {
 func TestContentMenuRoles(t *testing.T) {
 	name := ui.NewSignal("Ada")
 	view := func() {
-		ui.TextInput(name).Style(ui.Style{Position: style.Absolute, Left: 10, Top: 10, Width: 200})
+		ui.TextInput(name).Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(200))
 	}
 	w, fw, s := contentWindow(t, view)
 	onMain(func() {
@@ -657,9 +657,9 @@ func TestContentDuplicateKeyTellsWhere(t *testing.T) {
 // out right to left right to left, and others left to right.
 func TestContentMenuRightToLeft(t *testing.T) {
 	view := func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Style(ui.Style{Width: 100, Height: 100}).ContextMenu(func(m *ui.Menu) { m.Item("Left to right") })
-			ui.Row().Direction(ui.RightToLeft).Style(ui.Style{Width: 100, Height: 100}).ContextMenu(func(m *ui.Menu) { m.Item("Right to left") })
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Style(style.Width(100), style.Height(100)).ContextMenu(func(m *ui.Menu) { m.Item("Left to right") })
+			ui.Row().Direction(ui.RightToLeft).Style(style.Width(100), style.Height(100)).ContextMenu(func(m *ui.Menu) { m.Item("Right to left") })
 		})
 	}
 	_, fw, s := contentWindow(t, view)

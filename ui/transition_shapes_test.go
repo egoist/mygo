@@ -9,17 +9,17 @@ import (
 
 // shapeTester shows a box labeled "box" whose style is a when on is false
 // and b when it is true, with the transition linear.
-func shapeTester(a, b Style) (*Tester, nodeID, *Signal[bool]) {
+func shapeTester(a, b cstyle) (*Tester, nodeID, *Signal[bool]) {
 	on := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Label("box").Style(func() Style {
+		Box().Label("box").Style(style.Dynamic(func() cstyle {
 			s := a
 			if on.Get() {
 				s = b
 			}
 			s.Width, s.Height, s.Transition = 100, 40, linear
 			return s
-		})
+		}))
 	}, 200, 100)
 	return tt, tt.find("box"), on
 }
@@ -28,7 +28,7 @@ func near(a, b float32) bool { return a-b < 0.5 && b-a < 0.5 }
 
 // Each corner's radius goes its own way, from a Radius to Corners and back.
 func TestCornersTransition(t *testing.T) {
-	tt, id, on := shapeTester(Style{Radius: 4}, Style{Corners: style.Round(20, 4, 0, 12)})
+	tt, id, on := shapeTester(style.Radius(4), style.Radius(20, 4, 0, 12))
 	on.Set(true)
 	tt.Advance(64 * time.Millisecond) // halfway
 	got := tt.e.paintStyle(id).radii()
@@ -52,9 +52,9 @@ func TestCornersTransition(t *testing.T) {
 // has an outer one changes at once.
 func TestShadowsTransition(t *testing.T) {
 	black := style.RGB(0, 0, 0)
-	one := style.Shadows{{Y: 2, Blur: 4, Color: black}}
-	two := style.Shadows{{Y: 10, Blur: 20, Color: black}, {Y: 4, Blur: 8, Color: black}}
-	tt, id, on := shapeTester(Style{Shadows: &one}, Style{Shadows: &two})
+	one := []style.BoxShadow{{Y: 2, Blur: 4, Color: black}}
+	two := []style.BoxShadow{{Y: 10, Blur: 20, Color: black}, {Y: 4, Blur: 8, Color: black}}
+	tt, id, on := shapeTester(style.Shadow(style.BoxShadow{}, one...), style.Shadow(style.BoxShadow{}, two...))
 	on.Set(true)
 	tt.Advance(64 * time.Millisecond)
 	sh := tt.e.paintStyle(id).Shadows
@@ -72,8 +72,8 @@ func TestShadowsTransition(t *testing.T) {
 		t.Errorf("at rest, the shadows are %v", sh)
 	}
 
-	inner := style.Shadows{{Y: 2, Blur: 4, Color: black, Inset: true}}
-	tt, id, on = shapeTester(Style{Shadows: &one}, Style{Shadows: &inner})
+	inner := []style.BoxShadow{{Y: 2, Blur: 4, Color: black, Inset: true}}
+	tt, id, on = shapeTester(style.Shadow(style.BoxShadow{}, one...), style.Shadow(style.BoxShadow{}, inner...))
 	on.Set(true)
 	tt.Frame()
 	if sh := tt.e.paintStyle(id).Shadows; sh == nil || !(*sh)[0].Inset {
@@ -85,7 +85,7 @@ func TestShadowsTransition(t *testing.T) {
 // one in percent does not mix with one in DIPs.
 func TestClipInsetTransition(t *testing.T) {
 	red := style.RGB(255, 0, 0)
-	tt, id, on := shapeTester(Style{Background: red, ClipInset: style.Inset{Right: 100, Percent: true}}, Style{Background: red})
+	tt, id, on := shapeTester(style.Of(style.Background(red), style.ClipInset(style.Inset{Right: 100, Percent: true})), style.Background(red))
 	on.Set(true)
 	tt.Advance(64 * time.Millisecond)
 	ci := tt.e.paintStyle(id).ClipInset
@@ -100,14 +100,14 @@ func TestClipInsetTransition(t *testing.T) {
 		t.Errorf("at rest, the inset is %+v", ci)
 	}
 
-	tt, id, on = shapeTester(Style{ClipInset: style.Inset{Top: 10, Radius: 4}}, Style{ClipInset: style.Inset{Top: 30, Radius: 8}})
+	tt, id, on = shapeTester(style.ClipInset(style.Inset{Top: 10, Radius: 4}), style.ClipInset(style.Inset{Top: 30, Radius: 8}))
 	on.Set(true)
 	tt.Advance(64 * time.Millisecond)
 	if ci := tt.e.paintStyle(id).ClipInset; !near(ci.Top, 20) || !near(ci.Radius, 6) || ci.Percent {
 		t.Errorf("halfway, the inset is %+v", ci)
 	}
 
-	tt, id, on = shapeTester(Style{ClipInset: style.Inset{Top: 10}}, Style{ClipInset: style.Inset{Top: 30, Percent: true}})
+	tt, id, on = shapeTester(style.ClipInset(style.Inset{Top: 10}), style.ClipInset(style.Inset{Top: 30, Percent: true}))
 	on.Set(true)
 	tt.Frame()
 	if ci := tt.e.paintStyle(id).ClipInset; ci != (style.Inset{Top: 30, Percent: true}) {

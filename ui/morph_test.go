@@ -158,12 +158,12 @@ func TestMorphReversesWhereItIs(t *testing.T) {
 				return "Daily deals"
 			}
 			return "Daily"
-		}).Style(func() Style {
+		}).Style(style.Dynamic(func() style.Attr {
 			if big.Get() {
-				return Style{FontSize: 24, TextColor: style.RGB(0, 0, 255)}
+				return style.Of(style.FontSize(24), style.TextColor(style.RGB(0, 0, 255)))
 			}
-			return Style{FontSize: 12, TextColor: style.RGB(255, 0, 0)}
-		}).ContentTransition(slow)
+			return style.Of(style.FontSize(12), style.TextColor(style.RGB(255, 0, 0)))
+		})).ContentTransition(slow)
 	}, 400, 300)
 	big.Set(true)
 	tt.Frame()
@@ -186,10 +186,10 @@ func TestMorphReversesWhereItIs(t *testing.T) {
 func TestMorphTakesOverWhereItIs(t *testing.T) {
 	view := NewSignal(0)
 	words := [...]string{"Daily", "Daily deals", "Daily news"}
-	looks := [...]Style{{FontSize: 12, TextColor: style.RGB(255, 0, 0)}, {FontSize: 24, TextColor: style.RGB(0, 0, 255)},
-		{FontSize: 16, TextColor: style.RGB(0, 160, 0)}}
+	looks := [...]cstyle{style.Of(style.FontSize(12), style.TextColor(style.RGB(255, 0, 0))), style.Of(style.FontSize(24), style.TextColor(style.RGB(0, 0, 255))),
+		style.Of(style.FontSize(16), style.TextColor(style.RGB(0, 160, 0)))}
 	tt := NewTester(func() {
-		Text(func() string { return words[view.Get()] }).Style(func() Style { return looks[view.Get()] }).ContentTransition(slow)
+		Text(func() string { return words[view.Get()] }).Style(style.Dynamic(func() cstyle { return looks[view.Get()] })).ContentTransition(slow)
 	}, 400, 300)
 	view.Set(1)
 	tt.Frame()
@@ -210,11 +210,11 @@ func TestMorphTakesOverWhereItIs(t *testing.T) {
 
 func TestMorphRichText(t *testing.T) {
 	red, blue, green := style.RGB(255, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 160, 0)
-	spans := NewSignalFunc([]Span{{Text: "Daily", Style: Style{TextColor: red}}, {Text: " deals", Style: Style{TextColor: blue, Underline: true}}}, func(a, b []Span) bool { return false })
+	spans := NewSignalFunc([]Span{{Text: "Daily", Style: style.TextColor(red)}, {Text: " deals", Style: style.Of(style.TextColor(blue), style.Underline(true))}}, func(a, b []Span) bool { return false })
 	tt := NewTester(func() {
 		Spans(spans).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
 	}, 300, 100)
-	spans.Set([]Span{{Text: "Daily", Style: Style{TextColor: red}}, {Text: " news", Style: Style{TextColor: green}}})
+	spans.Set([]Span{{Text: "Daily", Style: style.TextColor(red)}, {Text: " news", Style: style.TextColor(green)}})
 	tt.Advance(34 * time.Millisecond)
 	// Halfway, "d", "a" and "l" of "deals" fade out, blue; "Daily" moves,
 	// red; "n" and "w" fade in, green; "e" and "s" go from blue to green.
@@ -261,12 +261,12 @@ func TestMorphFromMatch(t *testing.T) {
 	tr := &Transition{Animation: lin100, Match: title{}, Fly: true}
 	morph := ContentTransition{Morph: true, Animation: lin100}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 300}).Children(func() {
+		Box().Style(style.Width(400), style.Height(300)).Children(func() {
 			Show(detail, func() {
-				Text("Daily deals").Style(Style{Position: style.Absolute, Left: style.Px(100), Top: style.Px(100), FontSize: 24, Transition: tr}).
+				Text("Daily deals").Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.FontSize(24), Animate(tr)).
 					ContentTransition(morph)
 			}, func() {
-				Text("Daily").Style(Style{Position: style.Absolute, Left: style.Px(10), Top: style.Px(10), FontSize: 12, Transition: tr}).
+				Text("Daily").Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.FontSize(12), Animate(tr)).
 					ContentTransition(morph)
 			})
 		})
@@ -308,9 +308,9 @@ func TestMatchWithoutMorphFades(t *testing.T) {
 	tr := &Transition{Animation: lin100, Match: title{}, Fly: true}
 	tt := NewTester(func() {
 		Show(detail, func() {
-			Text("Daily deals").Style(Style{Transition: tr})
+			Text("Daily deals").Style(Animate(tr))
 		}, func() {
-			Text("Daily").Style(Style{Transition: tr}).ContentTransition(ContentTransition{Morph: true})
+			Text("Daily").Style(Animate(tr)).ContentTransition(ContentTransition{Morph: true})
 		})
 	}, 400, 300)
 	detail.Set(true)
@@ -329,7 +329,7 @@ func TestMorphLeavingMorphsOn(t *testing.T) {
 	s, open := NewSignal("Ocean"), NewSignal(true)
 	tt := NewTester(func() {
 		Show(open, func() {
-			Text(s).Style(Style{Transition: &Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}, Exit: &Style{Opacity: style.Frac(0)}}).
+			Text(s).Style(Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}), style.Exit(style.Opacity(0))).
 				ContentTransition(ContentTransition{Morph: true, Animation: lin100})
 		})
 	}, 400, 300)
@@ -370,7 +370,7 @@ func TestMorphComposedRichText(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("Daily ")
-			Text(word).Style(Style{TextColor: style.RGB(0, 0, 255)})
+			Text(word).Style(style.TextColor(style.RGB(0, 0, 255)))
 		}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
 	}, 300, 100)
 	word.Set("news")

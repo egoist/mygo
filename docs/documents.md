@@ -36,7 +36,7 @@ func main() {
 			var win *mygo.Window
 			win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func() {
 				ui.Effect(func() { doc.Set(text.Get()) })
-				ui.TextArea(text).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+				ui.TextArea(text).Style(s.Width(s.Fill), s.Height(s.Fill))
 			})})
 			doc.OnReload(func() { win.Update(func() { text.Set(doc.Content()) }) })
 			return win

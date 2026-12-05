@@ -10,24 +10,24 @@ import (
 
 // toolbarLooks are the looks of the widgets of this file, under the app's, made
 // as the first is.
-type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more Style }
+type toolbarLooks struct{ toolbarStyle, toolbarFlat, splitFlat, splitSegment, more cstyle }
 
 var toolbarLooksMade *toolbarLooks
 
 func toolbarLooksOf() *toolbarLooks {
 	return looks(&toolbarLooksMade, func() *toolbarLooks {
 		return &toolbarLooks{
-			toolbarStyle: Style{Direction: style.Horizontal, Align: style.Center, Gap: 4, Padding: style.Pad(4), MinWidth: style.Px(0)},
-			toolbarFlat:  Style{Background: style.Transparent, BorderColor: style.Transparent},
+			toolbarStyle: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.Padding(4), style.MinWidth(0)),
+			toolbarFlat:  style.Of(style.Background(style.Transparent), style.BorderColor(style.Transparent)),
 			// A split button takes the face of a toolbar's hovered button
 			// as the pointer is over it, the segment under the pointer a
 			// shade darker.
-			splitFlat: Style{
-				Background: style.Transparent, BorderColor: style.Transparent,
-				Hover: &Style{Background: style.Palette.SurfaceHover},
-			},
-			splitSegment: Style{Hover: &Style{Background: style.Palette.SurfacePressed}},
-			more:         Style{NoShrink: true, Padding: style.Pad(4, 8)},
+			splitFlat: style.Of(
+				style.Background(style.Transparent), style.BorderColor(style.Transparent),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
+			),
+			splitSegment: style.Hover(style.Background(style.Palette.SurfacePressed)),
+			more:         style.Of(style.NoShrink(true), style.Padding(4, 8)),
 		}
 	})
 }
@@ -62,7 +62,7 @@ func Toolbar(fn func()) Element {
 	tb := &toolbar{e: e, id: id}
 	el.Children(func() {
 		fn()
-		tb.more = Button("»").Label(l10n.More()).baseStyle(buttonStyle.With(l.more)).Menu(tb.menu)
+		tb.more = Button("»").Label(l10n.More()).baseStyle(buttonStyle, l.more).Menu(tb.menu)
 		e.n(tb.more.id).flags |= flagHidden
 	})
 	e.x(id).widget = tb
@@ -73,15 +73,15 @@ func Toolbar(fn func()) Element {
 	}
 	e.eachShown(id, func(n nodeID) {
 		nd := e.n(n)
-		var flat Style
+		var flat cstyle
 		switch x := e.ext[n]; {
 		case split != 0 && nd.base == split:
-			flat = e.styles.get(nd.base).With(l.splitFlat)
+			flat = style.Of(e.styles.get(nd.base), l.splitFlat)
 			// Its segments, a shade darker under the pointer.
 			for s := nd.first; s != 0; s = e.n(s).next {
 				if sx := e.ext[s]; sx != nil && sx.role == RoleButton {
 					sn := e.n(s)
-					seg := e.styles.intern(e.styles.get(sn.base).With(l.splitSegment))
+					seg := e.styles.intern(style.Of(e.styles.get(sn.base), l.splitSegment))
 					if sn.style == sn.base {
 						e.setStyle(s, seg)
 					}
@@ -91,7 +91,7 @@ func Toolbar(fn func()) Element {
 		case x == nil || x.role != RoleButton && x.role != RoleMenuButton || e.styles.get(nd.base).Background != style.Palette.Surface:
 			return
 		default:
-			flat = e.styles.get(nd.base).With(l.toolbarFlat)
+			flat = style.Of(e.styles.get(nd.base), l.toolbarFlat)
 		}
 		f := e.styles.intern(flat)
 		if nd.style == nd.base {

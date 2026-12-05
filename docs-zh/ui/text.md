@@ -3,8 +3,8 @@
 `ui.Text` 显示文本，在得到的宽度处换行。它接受一个字符串，或信号、memo 或 `func() string`，并跟随它们变化。`ui.Textf` 用 `fmt.Sprintf` 格式化参数，并自动跟随作为参数的信号或 memo：
 
 ```go
-ui.Text("Settings").Style(ui.Style{FontSize: 20, FontWeight: s.Bold})
-ui.Textf("%d files, %s", count, size).Style(ui.Style{TextColor: s.Palette.TextMuted})
+ui.Text("Settings").Style(s.FontSize(20), s.FontWeight(s.Bold))
+ui.Textf("%d files, %s", count, size).Style(s.TextColor(s.Palette.TextMuted))
 ```
 
 要格式化由信号计算出的值，而不直接传入信号，可以给 `ui.Text` 传入一个函数：
@@ -40,12 +40,12 @@ ui.Text(func() string {
 - `SelectionColor`：选中文本的高亮颜色，代替主题的 `Selection`，例如彩色气泡上的文本需要在气泡上看得见的高亮；`CaretColor`：文本输入框插入符的颜色。
 
 ```go
-var heading = ui.Style{
-	FontSize:   24,
-	FontWeight: s.Bold,
-	LineHeight: 1.25,
-	MaxLines:   2,
-}
+var heading = s.Of(
+	s.FontSize(24),
+	s.FontWeight(s.Bold),
+	s.LineHeight(1.25),
+	s.MaxLines(2),
+)
 
 ui.Text("Everything you need to ship a desktop app").Style(heading)
 ```
@@ -55,7 +55,7 @@ ui.Text("Everything you need to ship a desktop app").Style(heading)
 `Element.Truncated()` 返回一个读取器，表示在窗口的上一帧中，元素的文本是否因 `MaxLines` 或行宽不足而以省略号截断；对没有自身文本的元素（如按钮），表示其中的文本是否被截断。它在截断文本或让文本放得下的那一帧之后改变，例如工具提示只在名称被截断时才显示完整名称：
 
 ```go
-name := ui.Text(file.Name).Style(ui.Style{MaxLines: 1})
+name := ui.Text(file.Name).Style(s.MaxLines(1))
 cut := name.Truncated()
 ```
 
@@ -64,7 +64,7 @@ cut := name.Truncated()
 `Selectable` 让用户在 `ui.Text`、`ui.Textf` 或 `ui.RichText` 元素中选择文本：拖动、双击选择单词、三击选择段落，或用 Shift 加方向键；用 Cmd+C（Linux 和 Windows 上为 Ctrl+C）或“编辑”菜单的“拷贝”复制它；Cmd+A 全选。在所在滚动容器的边缘附近或越过边缘拖动会滚动容器，越近越快，选择跟随滚入的文本。它的上下文菜单有“拷贝”和“全选”：
 
 ```go
-ui.Text(apiKey).Style(ui.Style{Font: "monospace"}).Selectable()
+ui.Text(apiKey).Style(s.Font("monospace")).Selectable()
 ```
 
 选择高亮使用主题的 `Selection` 颜色，另一个元素获得焦点时清除。
@@ -76,7 +76,7 @@ ui.Column().Selectable().Children(func() {
 	ui.Text("First paragraph.")
 	ui.RichText(func() {
 		ui.Text("A ")
-		ui.Text("styled").Style(ui.Style{FontWeight: s.Bold})
+		ui.Text("styled").Style(s.FontWeight(s.Bold))
 		ui.Text(" one.")
 	})
 	ui.Text("Posted 2 hours ago").Unselectable()
@@ -114,8 +114,8 @@ ui.RichText(func() {
 	ui.Text("Read ")
 	ui.Link("the guide", "https://example.com/guide")
 	ui.Text(", then run ")
-	ui.Text("go test").Style(ui.Style{Font: "monospace", Background: s.Palette.Surface})
-	ui.Textf(". %d drafts left.", drafts).Style(ui.Style{FontWeight: s.Bold})
+	ui.Text("go test").Style(s.Font("monospace"), s.Background(s.Palette.Surface))
+	ui.Textf(". %d drafts left.", drafts).Style(s.FontWeight(s.Bold))
 })
 ```
 
@@ -143,16 +143,16 @@ ui.RichText(func() {
 - `WavyUnderline`、`DottedUnderline`、`DecorationColor`、`TextShadow`、`TextStroke` 以及[样式](#样式)中的其他文本属性，只作用于这一段。
 
 ```go
-keyCap := ui.Style{Background: s.Palette.Surface, Radius: 4, Padding: s.Pad(2, 6)}
+keyCap := s.Of(s.Background(s.Palette.Surface), s.Radius(4), s.Padding(2, 6))
 
 ui.RichText(func() {
-	ui.Text("recieve").Style(ui.Style{WavyUnderline: true, DecorationColor: s.Palette.Danger})
+	ui.Text("recieve").Style(s.WavyUnderline(true), s.DecorationColor(s.Palette.Danger))
 	ui.Text(" · press ")
 	ui.Text("⌘S").Style(keyCap)
 	ui.Text(" · E = mc")
-	ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+	ui.Text("2").Style(s.FontSize(9), s.BaselineShift(6))
 	ui.Text(" · ")
-	ui.Text("Sale").Style(ui.Style{TextShadow: ui.NewTextShadow(0, 2, 3, s.Palette.Accent)})
+	ui.Text("Sale").Style(ui.TextShadow(0, 2, 3, s.Palette.Accent))
 })
 ```
 
@@ -161,12 +161,12 @@ ui.RichText(func() {
 ```go
 ui.RichText(func() {
 	ui.Text("Run ")
-	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(ui.Style{Font: "monospace"})
+	ui.Spans(func() []ui.Span { return highlight(code.Get()) }).Style(s.Font("monospace"))
 })
 
 ui.Spans([]ui.Span{
 	{Text: "3 matches in "},
-	{Text: "main.go", Style: ui.Style{FontWeight: s.Bold}},
+	{Text: "main.go", Style: s.FontWeight(s.Bold)},
 })
 ```
 
@@ -177,7 +177,7 @@ ui.Spans([]ui.Span{
 在 `RichText` 内部创建的其他任何元素，如按钮、徽标、头像或图片，作为一个方框立在文字之间，如同 CSS 的 `inline-block`，并随文字换行：
 
 ```go
-badge := ui.Style{Background: s.Palette.Surface, Padding: s.Pad(2, 6), Radius: 8, FontSize: 12}
+badge := s.Of(s.Background(s.Palette.Surface), s.Padding(2, 6), s.Radius(8), s.FontSize(12))
 
 ui.RichText(func() {
 	ui.Text("Press ")
@@ -191,7 +191,7 @@ ui.RichText(func() {
 每个元素的宽度是它在文本宽度内测得的宽度，并以自己的第一条基线（按钮或徽标的是其文字的基线）立在行的基线上，没有基线时以底边立在基线上；外边距围绕在它周围，它也像其他元素中的任何元素一样继承文本的文本属性。它的 `BaselineShift` 把它移离基线，如同 CSS 的 `vertical-align`：例如一个伸到基线以下 4 DIP 的公式，
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Px(w), Height: s.Px(h + 4), BaselineShift: -4}).
+ui.Box().Style(s.Width(w), s.Height(h+4), s.BaselineShift(-4)).
 	Draw(func(p *ui.Painter, r ui.Rect) { formula.Draw(p, r) })
 ```
 

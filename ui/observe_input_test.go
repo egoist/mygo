@@ -57,7 +57,7 @@ func TestObserveInputSeesKeysTypedInADescendant(t *testing.T) {
 	var region, sibling []string
 	saves := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Grow: 1}).Children(func() {
+		Column().Style(style.Grow(1)).Children(func() {
 			Column().ObserveInput(observed(&region, "")).Children(func() {
 				TextInput(text).Label("Field")
 			})
@@ -125,9 +125,9 @@ func TestObserveInputSeesKeysTypedInADescendant(t *testing.T) {
 func TestObserveInputRunsOutermostFirstBeforeTheFocus(t *testing.T) {
 	var log []string
 	tt := NewTester(func() {
-		Column().Style(Style{Grow: 1}).ObserveInput(observed(&log, "outer")).Children(func() {
-			Column().Style(Style{Padding: style.Pad(10)}).ObserveInput(observed(&log, "inner")).Children(func() {
-				Box().Style(Style{Width: style.Px(50), Height: style.Px(50)}).Focusable().Label("Pad").OnKey(func(k KeyEvent) bool {
+		Column().Style(style.Grow(1)).ObserveInput(observed(&log, "outer")).Children(func() {
+			Column().Style(style.Padding(10)).ObserveInput(observed(&log, "inner")).Children(func() {
+				Box().Style(style.Width(50), style.Height(50)).Focusable().Label("Pad").OnKey(func(k KeyEvent) bool {
 					log = append(log, "handler down "+keyNames[k.Key])
 					return true
 				})
@@ -145,8 +145,8 @@ func TestObserveInputRunsOutermostFirstBeforeTheFocus(t *testing.T) {
 func TestObserveInputSeesPressesInside(t *testing.T) {
 	var region []string
 	tt := NewTester(func() {
-		Row().Style(Style{Grow: 1, Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).ObserveInput(observed(&region, "")).Children(func() {
+		Row().Style(style.Grow(1), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(100), style.Height(100)).ObserveInput(observed(&region, "")).Children(func() {
 				Button("Inside")
 			})
 			Button("Outside")
@@ -174,10 +174,10 @@ func TestObserveInputSeesPressesInside(t *testing.T) {
 func TestObserveInputSeesReleasesUnderThePointer(t *testing.T) {
 	var child, region []string
 	tt := NewTester(func() {
-		Row().Style(Style{Grow: 1, Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).ObserveInput(observed(&region, "")).Children(func() {
-				Row().Style(Style{Width: style.Px(100), Height: style.Px(40)}).OnClick(func() {}).Children(func() {
-					Box().Style(Style{Width: style.Px(40), Height: style.Px(40)}).ObserveInput(observed(&child, ""))
+		Row().Style(style.Grow(1), style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(100), style.Height(100)).ObserveInput(observed(&region, "")).Children(func() {
+				Row().Style(style.Width(100), style.Height(40)).OnClick(func() {}).Children(func() {
+					Box().Style(style.Width(40), style.Height(40)).ObserveInput(observed(&child, ""))
 				})
 			})
 		})

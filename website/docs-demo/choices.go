@@ -8,8 +8,8 @@ import (
 )
 
 var (
-	switches = ui.Style{Width: 240, Gap: 10}
-	wide     = ui.Style{Width: 280}
+	switches = s.Of(s.Width(240), s.Gap(10))
+	wide     = s.Width(280)
 )
 
 func init() {
@@ -37,7 +37,7 @@ func init() {
 				label string
 				on    *ui.Signal[bool]
 			}{{"Wi-Fi", wifi}, {"Bluetooth", bluetooth}} {
-				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+				ui.Row().Style(row, s.Gap(12)).Children(func() {
 					ui.Text(s.label).Style(grow)
 					ui.Switch(s.on, "").Label(s.label)
 				})
@@ -50,7 +50,7 @@ func init() {
 
 	demo("radio", func() {
 		size, align := ui.NewSignal("Medium"), ui.NewSignal(s.Center)
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 48, Align: s.Start}).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(48), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(column).Children(func() {
 				ui.Text("Size").Style(small)
 				ui.RadioGroup(func() {
@@ -65,17 +65,17 @@ func init() {
 					ui.Radio(align, s.Start, "Left")
 					ui.Radio(align, s.Center, "Center")
 					ui.Radio(align, s.End, "Right")
-				}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+				}).Label("Alignment").Style(s.Direction(s.Horizontal), s.Gap(16))
 			})
 		})
-		names := map[s.Align]string{s.Start: "left", s.Center: "center", s.End: "right"}
+		names := map[s.Alignment]string{s.Start: "left", s.Center: "center", s.End: "right"}
 		status(func() string { return fmt.Sprintf("%s, aligned %s", size.Get(), names[align.Get()]) })
 	})
 
 	prices := map[string]string{"Free": "$0", "Pro": "$12", "Team": "$30"}
 	demo("select", func() {
 		plan := ui.NewSignal("Pro")
-		ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+		ui.Row().Style(row, s.Gap(10)).Children(func() {
 			ui.Text("Plan")
 			ui.Select(plan, []string{"Free", "Pro", "Team"}).Label("Plan")
 		})
@@ -98,7 +98,7 @@ func init() {
 
 	demo("stepper", func() {
 		copies := ui.NewSignal(2.0)
-		ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
+		ui.Row().Style(row, s.Gap(6)).Children(func() {
 			ui.Text(func() string {
 				if copies.Get() == 1 {
 					return "1 copy"

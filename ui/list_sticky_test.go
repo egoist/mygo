@@ -11,12 +11,12 @@ func laSection(i int) bool { return i%21 == 0 }
 
 func laSectionRow(i int, r ListRow) {
 	if laSection(i) {
-		Box().Style(Style{Height: style.Px(24), Background: style.RGB(200, 200, 200)}).Children(func() {
+		Box().Style(style.Height(24), style.Background(style.RGB(200, 200, 200))).Children(func() {
 			Textf("Section %d", i/21)
 		})
 		return
 	}
-	Box().Style(Style{Height: style.Px(30)})
+	Box().Style(style.Height(30))
 }
 
 // Scrolled to a row, and moving the choice above the view, the row shows
@@ -50,12 +50,12 @@ func TestListPinnedHeaderHandlesAClickOnce(t *testing.T) {
 	tt := NewTester(func() {
 		l = List(items, self, func(i int, r ListRow) {
 			if laSection(i) {
-				Box().Style(Style{Height: style.Px(24), Background: style.RGB(200, 200, 200)}).Children(func() {
+				Box().Style(style.Height(24), style.Background(style.RGB(200, 200, 200))).Children(func() {
 					Textf("Section %d", i/21).OnClick(func() { clicks++ })
 				})
 				return
 			}
-			Box().Style(Style{Height: style.Px(30)})
+			Box().Style(style.Height(30))
 		}).Header(laSection).Style(laFlat).RowStyle(laFlat)
 	}, 300, 400)
 	l.ScrollTo(5*21+15, style.Start)
@@ -81,11 +81,11 @@ func TestListPinnedHeaderHandlesAClickOnce(t *testing.T) {
 func TestStickyReveal(t *testing.T) {
 	var scroller, cell, tip Element
 	tt := NewTester(func() {
-		scroller = Row().Style(Style{Width: style.Fill, Height: style.Fill, Overflow: style.ScrollX, Margin: style.Pad(0, 20)}).Children(func() {
-			Row().Style(Style{Width: 600, NoShrink: true}).Children(func() {
-				cell = Box().Style(Style{Width: 30, Height: 30, NoShrink: true, Position: style.Sticky, Left: style.Px(0)})
+		scroller = Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.ScrollX), style.Margin(0, 20)).Children(func() {
+			Row().Style(style.Width(600), style.NoShrink(true)).Children(func() {
+				cell = Box().Style(style.Width(30), style.Height(30), style.NoShrink(true), style.Position(style.Sticky), style.Left(0))
 				AttachTo(cell, Placement{EdgeMargin: -1}, func(panel Element) {
-					tip = Box().Style(Style{Width: 50, Height: 20})
+					tip = Box().Style(style.Width(50), style.Height(20))
 				})
 			})
 		})

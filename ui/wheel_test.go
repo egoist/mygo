@@ -13,8 +13,8 @@ import (
 func TestWheelNotchGlides(t *testing.T) {
 	var sv Element
 	tt := NewTester(func() {
-		sv = ScrollView().Style(Style{Width: 200, Height: 100}).Children(func() {
-			Box().Style(Style{Height: 2000, Width: style.Fill})
+		sv = ScrollView().Style(style.Width(200), style.Height(100)).Children(func() {
+			Box().Style(style.Height(2000), style.Width(style.Fill))
 		})
 	}, 200, 100)
 	tt.Frame()

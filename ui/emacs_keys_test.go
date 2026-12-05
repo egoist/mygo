@@ -14,7 +14,7 @@ func TestEmacsKeys(t *testing.T) {
 	}
 	text := NewSignal("one two\nthree")
 	tt := NewTester(func() {
-		TextArea(text).AutoFocus().Style(Style{Width: sty.Fill, Height: sty.Fill})
+		TextArea(text).AutoFocus().Style(sty.Width(sty.Fill), sty.Height(sty.Fill))
 	}, 300, 200)
 	tt.Key(Cmd, KeyDown) // the end of the text
 	tt.Key(Ctrl, KeyA)   // the start of "three"

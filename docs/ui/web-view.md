@@ -18,8 +18,8 @@ type browser struct {
 }
 
 func (app *browser) view() {
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).Children(func() {
-		ui.Row().Style(ui.Style{Padding: s.Pad(8), Gap: 8}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Padding(8), s.Gap(8)).Children(func() {
 			btn := ui.Button("Menu ▾").OnClick(func() {
 				app.menu.Set(!app.menu.Peek())
 			})
@@ -30,7 +30,7 @@ func (app *browser) view() {
 		})
 		ui.Dynamic(func() {
 			if v := app.docs.Get(); v != nil {
-				ui.WebView(v).Style(ui.Style{Grow: 1, Radius: 8})
+				ui.WebView(v).Style(s.Grow(1), s.Radius(8))
 			}
 		})
 	})
@@ -86,7 +86,7 @@ switching tabs returns where the user left off:
 
 ```go
 ui.For(tabs, func(t *Tab) string { return t.ID }, func(t *Tab) {
-	ui.WebView(t.View).Style(ui.Style{Grow: 1}).Hidden(func() bool {
+	ui.WebView(t.View).Style(s.Grow(1)).Hidden(func() bool {
 		return activeTab.Get() != t.ID
 	})
 })
@@ -99,7 +99,7 @@ it there and destroy it in `ui.OnCleanup`:
 v, err := win.NewWebView(mygo.WebViewOptions{URL: "/preview"})
 if err == nil {
 	ui.OnCleanup(func() { v.Destroy() })
-	ui.WebView(v).Style(ui.Style{Grow: 1})
+	ui.WebView(v).Style(s.Grow(1))
 }
 ```
 
@@ -116,12 +116,12 @@ growing in, the page is laid out at its size and shown scaled with the
 panel.
 
 ```go
-ui.WebView(preview).Style(ui.Style{
-	Height:      s.Px(320),
-	Radius:      12,
-	BorderWidth: 1,
-	BorderColor: s.Palette.Border,
-})
+ui.WebView(preview).Style(
+	s.Height(320),
+	s.Radius(12),
+	s.BorderWidth(1),
+	s.BorderColor(s.Palette.Border),
+)
 ```
 
 The element paints its hole with `Draw`; setting your own `Draw` on a
@@ -137,16 +137,16 @@ and overlays (popovers, menus, selects, comboboxes, dialogs, tooltips and
 toasts), with shadows and translucency blending over the page:
 
 ```go
-ui.WebView(page).Style(ui.Style{Grow: 1}).Children(func() {
-	ui.Text("Draft").Style(ui.Style{
-		Position:   s.Absolute,
-		Top:        s.Px(8),
-		Right:      s.Px(8),
-		Padding:    s.Pad(2, 8),
-		Radius:     8,
-		Background: s.Palette.Accent,
-		TextColor:  s.Palette.AccentText,
-	})
+ui.WebView(page).Style(s.Grow(1)).Children(func() {
+	ui.Text("Draft").Style(
+		s.Position(s.Absolute),
+		s.Top(8),
+		s.Right(8),
+		s.Padding(2, 8),
+		s.Radius(8),
+		s.Background(s.Palette.Accent),
+		s.TextColor(s.Palette.AccentText),
+	)
 })
 ```
 
@@ -171,7 +171,7 @@ flyouts) keep working while the user reads or selects in the page:
 func (app *mail) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { app.palette.Set(true) })
 	ui.Row().
-		Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Stretch}).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).
 		OnKey(func(ev ui.KeyEvent) bool {
 			switch ev.Key {
 			case ui.KeyJ:
@@ -185,7 +185,7 @@ func (app *mail) view() {
 		}).
 		Children(func() {
 			app.list()
-			ui.WebView(app.message).Style(ui.Style{Grow: 1})
+			ui.WebView(app.message).Style(s.Grow(1))
 		})
 }
 ```
@@ -207,11 +207,11 @@ go to the page):
 ```go
 article, _ := win.NewWebView(mygo.WebViewOptions{URL: "/article", ScrollToContainer: true})
 
-ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 	header()
-	ui.WebView(article).Style(func() ui.Style {
-		return ui.Style{Height: s.Px(articleHeight.Get())}
-	})
+	ui.WebView(article).Style(s.Dynamic(func() s.Attr {
+		return s.Height(articleHeight.Get())
+	}))
 	comments()
 })
 ```

@@ -277,7 +277,7 @@ func TestListRowPointerState(t *testing.T) {
 				OnHover(func(in bool) { rows[i].hovered = in }).
 				OnPress(func(down bool) { rows[i].pressed = down }).
 				OnPointer(func(ev PointerEvent) { rows[i].x, rows[i].y = ev.X, ev.Y })
-			Box().Style(Style{Height: style.Px(40), Grow: 1}).Children(func() { Text(names[i]) })
+			Box().Style(style.Height(40), style.Grow(1)).Children(func() { Text(names[i]) })
 		}).Select(sel).RowLabel(func(i int) string { return "Chat with " + names[i] }).Style(laFlat).RowStyle(laFlat)
 	}, 300, 200)
 	bob, ok := tt.Find("Chat with Bob")

@@ -11,10 +11,10 @@ import (
 func TestInViewMadeAsAnotherComesIn(t *testing.T) {
 	var second Reader[bool]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			first := Box().Style(Style{Width: 50, Height: 20}).InView(InViewOptions{})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			first := Box().Style(style.Width(50), style.Height(20)).InView(InViewOptions{})
 			Show(first.Get, func() {
-				second = Box().Style(Style{Width: 50, Height: 20}).InView(InViewOptions{})
+				second = Box().Style(style.Width(50), style.Height(20)).InView(InViewOptions{})
 			})
 		})
 	}, 200, 200)
@@ -29,10 +29,10 @@ func TestInViewMadeAsAnotherComesIn(t *testing.T) {
 func TestTruncatedMadeAsAnotherIsCut(t *testing.T) {
 	var second Reader[bool]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Px(60), Height: style.Fill}).Children(func() {
-			first := Text("a text much too long to fit").Style(Style{MaxLines: 1}).Truncated()
+		Column().Style(style.Width(60), style.Height(style.Fill)).Children(func() {
+			first := Text("a text much too long to fit").Style(style.MaxLines(1)).Truncated()
 			Show(first.Get, func() {
-				second = Text("another text much too long").Style(Style{MaxLines: 1}).Truncated()
+				second = Text("another text much too long").Style(style.MaxLines(1)).Truncated()
 			})
 		})
 	}, 200, 200)

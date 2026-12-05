@@ -17,9 +17,9 @@ func TestIconKeepsItsMask(t *testing.T) {
 	plus, ring := svg(`<path d="M12 3v18M3 12h18"/>`), svg(`<circle cx="12" cy="12" r="8"/>`)
 	more := NewSignal(false)
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 8, Padding: style.Pad(8)}).Children(func() {
-			Icon(plus).Label("plus").Style(Style{Width: 24, Height: 24})
-			Show(more, func() { Icon(ring).Style(Style{Width: 24, Height: 24}) })
+		Row().Style(style.Gap(8), style.Padding(8)).Children(func() {
+			Icon(plus).Label("plus").Style(style.Width(24), style.Height(24))
+			Show(more, func() { Icon(ring).Style(style.Width(24), style.Height(24)) })
 		})
 	}, 200, 60)
 	r := box(t, tt, "plus")

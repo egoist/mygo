@@ -13,7 +13,7 @@ the list, and the field shows the choice again when it loses the focus.
 font := ui.NewSignal("Georgia")
 fonts := []string{"Arial", "Courier New", "Georgia", "Helvetica", "Times New Roman"}
 
-ui.Combobox(font, fonts).Label("Font").Style(ui.Style{Width: 240})
+ui.Combobox(font, fonts).Label("Font").Style(s.Width(240))
 ```
 
 `options` is a `[]string`, or a function, `*ui.Signal[[]string]` or
@@ -64,7 +64,7 @@ query := ui.NewSignal("")
 cb := ui.ComboboxBase(query)
 cb.Input.Label("Font").Style(fieldStyle)
 cb.Popup(func(panel ui.Element) {
-	panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+	panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 	matches := func() []string { return match(fonts, cb.Filter()) }
 	ui.For(matches, func(f string) string { return f }, func(f string) {
 		cb.Item(f).Label(f).Style(optionStyle).OnClick(func() { app.font.Set(f) }).

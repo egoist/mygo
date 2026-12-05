@@ -32,10 +32,10 @@ func TestCellSelectBlockLooksChosen(t *testing.T) {
 	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}, {Title: "B"}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tb = Table(ints(4), self, cols, func(row, col int) {
 				if row == 1 && col == 1 {
-					TextInputBase(value).Label("editor").Style(Style{Width: style.Fill})
+					TextInputBase(value).Label("editor").Style(style.Width(style.Fill))
 					return
 				}
 				Textf("r%dc%d", row, col)
@@ -107,7 +107,7 @@ func TestCellSelectRowHeaderDoesNotSort(t *testing.T) {
 	rows, cells := NewSet[int](), NewSignal(ColumnRange{})
 	cols := []TableColumn{{Title: "#", RowHeader: true, Sortable: true, Width: 40}, {Title: "A", Sortable: true}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(3), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
 				Sort(sort).SelectMany(rows).CellSelect(cells)
 		})
@@ -136,7 +136,7 @@ func TestCellSelectUnderTransform(t *testing.T) {
 	cols := []TableColumn{{Title: "A", Width: 100, Fixed: true}, {Title: "B", Width: 100, Fixed: true}, {Title: "C", Width: 100, Fixed: true}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Pose: style.Pose{X: -60}}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.X(-60)).Children(func() {
 			tb = Table(ints(6), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(rows).CellSelect(cells)
 		})
 	}, 400, 300)
@@ -152,7 +152,7 @@ func TestCellSelectRowHeaderDragUntitled(t *testing.T) {
 	cols := []TableColumn{{RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}, {Title: "B"}}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tb = Table(ints(6), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(rows).CellSelect(cells)
 		})
 	}, 400, 300)
@@ -303,7 +303,7 @@ func TestOutlineTableCellSelectKeys(t *testing.T) {
 	open := NewSet[string]()
 	cols := []TableColumn{{Title: "Name"}, {Title: "Kind", Width: 100}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			OutlineTable([]string{"src", "docs", "README.md"}, pathKey, outlineKids, cols, func(p string, col int) {
 				Textf("%s/%d", baseName(p), col)
 			}).SelectMany(rows).CellSelect(cells).Expanded(open)
@@ -333,7 +333,7 @@ func TestCellSelectRightClickAfterRowsChanged(t *testing.T) {
 	menuOf := -1
 	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(rows, self, cols, func(row, col int) {
 				Textf("r%dc%d", row, col).ContextMenu(func(m *Menu) {
 					menuOf = row

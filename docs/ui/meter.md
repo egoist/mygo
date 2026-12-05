@@ -47,7 +47,7 @@ track (`s.Palette.Border` by default):
 
 ```go
 ui.Meter(used, 0, quota, &ui.MeterLevels{NormalColor: brand}).
-	Style(ui.Style{Background: brandTrack}).
+	Style(s.Background(brandTrack)).
 	Label("Backup quota")
 ```
 

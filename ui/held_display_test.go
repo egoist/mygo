@@ -22,7 +22,7 @@ func newHeldPaced(t *testing.T) *heldPaced {
 	o := &heldPaced{s: &pacedSurface{}, count: NewSignal(0), moving: true}
 	o.windowHost, _, _ = pacedHost(t, o.s, func() {
 		Text(func() string { return fmt.Sprint(o.count.Get()) })
-		Box().Style(Style{Width: style.Px(10), Height: style.Px(10)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			if o.moving {
 				p.AnimationFrame()
 			}

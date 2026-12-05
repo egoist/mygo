@@ -18,7 +18,7 @@ type stickyRef struct {
 
 // noteOrder notes that the resolved style b of id orders it among its
 // siblings or makes it sticky.
-func (e *engine) noteOrder(id nodeID, b *Style) {
+func (e *engine) noteOrder(id nodeID, b *cstyle) {
 	if b.ZIndex == 0 && b.Position != style.Sticky {
 		return
 	}

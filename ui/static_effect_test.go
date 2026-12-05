@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // A Watch whose compute returns early on a plain value before it reads a
@@ -34,12 +36,12 @@ func TestStaticEffectsReported(t *testing.T) {
 		Effect(func() { _ = pos.Get() })
 		// Fine: a style of a plain value fixed as the element is made.
 		header := true
-		Box().Style(func() Style {
+		Box().Style(s.Dynamic(func() s.Attr {
 			if header {
-				return Style{Grow: 1}
+				return s.Grow(1)
 			}
-			return Style{Grow: float32(pos.Get())}
-		})
+			return s.Grow(float32(pos.Get()))
+		}))
 	}, 100, 100)
 	got := tt.StaticEffects()
 	if len(got) != 2 {

@@ -29,7 +29,7 @@ func cellTable(n, count int, width float32, opts func(tb *TableElement[int, int]
 		cols = append(cols, TableColumn{Title: string(rune('A' + k)), Width: width})
 	}
 	s.tt = NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			s.tb = Table(ints(n), self, cols, func(row, col int) {
 				Textf("r%dc%d", row, col).ContextMenu(func(m *Menu) { m.Item("Copy") })
 			}).SelectMany(s.rows)

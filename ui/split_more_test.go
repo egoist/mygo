@@ -9,7 +9,7 @@ import (
 
 // pane makes a split's pane filling it, labeled s.
 func pane(s string) func() {
-	return func() { Box().Label(s).Style(Style{Width: style.Fill, Height: style.Fill}) }
+	return func() { Box().Label(s).Style(style.Width(style.Fill), style.Height(style.Fill)) }
 }
 
 // splitTester shows the split make makes, filling the window, w×h, right
@@ -20,9 +20,9 @@ func splitTester(make func(*Signal[float32], func(), func()) *SplitElement, size
 		if rtl {
 			dir = RightToLeft
 		}
-		Box().Direction(dir).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Box().Direction(dir).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			sp := make(size, pane(first), pane(second))
-			sp.Style(Style{Width: style.Fill, Height: style.Fill})
+			sp.Style(style.Width(style.Fill), style.Height(style.Fill))
 			for _, o := range opts {
 				o(sp)
 			}

@@ -271,12 +271,12 @@ func (tn *textNode) glyphRuns(line *text.Line, fn func(k, i, j int, x0, x1 float
 
 // hugs reports whether run k's background hugs its glyphs, padded and
 // rounded, rather than filling its lines.
-func (tn *textNode) hugs(k int, st *Style) bool {
+func (tn *textNode) hugs(k int, st *cstyle) bool {
 	return st.Radius > 0 || st.padded()
 }
 
 // padded reports whether the style pads a run of text (Padding).
-func (st *Style) padded() bool {
+func (st *cstyle) padded() bool {
 	p := &st.Padding
 	return p.IsSet() && (p.Top > 0 || p.Right > 0 || p.Bottom > 0 || p.Left > 0)
 }
@@ -345,7 +345,7 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 
 // lines returns how a run of style st draws its lines in a text drawing
 // them so.
-func (st *Style) lines(d lineDeco) lineDeco {
+func (st *cstyle) lines(d lineDeco) lineDeco {
 	if st.WavyUnderline || st.DottedUnderline {
 		d.wavy, d.dotted = st.WavyUnderline, st.DottedUnderline
 	}

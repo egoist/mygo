@@ -17,7 +17,7 @@ ui.Tree(roots,
 	func(n *Node) string { return n.Path },
 	func(n *Node) []*Node { return n.Kids },
 	func(n *Node, r ui.TreeRow) {
-		ui.Text(path.Base(n.Path)).Style(ui.Style{NoWrap: true})
+		ui.Text(path.Base(n.Path)).Style(s.NoWrap(true))
 	},
 ).Select(chosen).Expanded(open).
 	RowLabel(func(n *Node) string { return path.Base(n.Path) }).

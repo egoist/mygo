@@ -30,12 +30,12 @@ func TestAccessGrid(t *testing.T) {
 	}
 	chosen := ui.NewSignal(-1)
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			spreadsheet()
 			ui.List(files, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 				gridCell(fmt.Sprintf("File %d", i), nil)
 			}).Select(chosen).RowLabel(func(i int) string { return fmt.Sprintf("File %d", i) }).
-				Role(ui.RoleGrid).Label("Files").Style(ui.Style{Height: 100, Grow: 0})
+				Role(ui.RoleGrid).Label("Files").Style(style.Height(100))
 			ui.Column().Role(platform.RoleTreeGrid).Label("Outline").Children(func() {
 				gridRow("src", func(n *platform.AccessNode) { n.Level = 1 }, func() { gridCell("src", nil) })
 			})

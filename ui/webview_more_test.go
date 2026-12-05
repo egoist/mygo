@@ -16,11 +16,11 @@ import (
 func TestPopoverLastPressDecides(t *testing.T) {
 	open, behind := NewSignal(false), 0
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(10), Gap: 100, Align: style.Start}).Children(func() {
-			more := ButtonBase().Label("more").Style(Style{Width: 60, Height: 20}).OnClick(func() { open.Set(true) })
-			ButtonBase().Label("behind").Style(Style{Width: 60, Height: 20}).OnClick(func() { behind++ })
+		Row().Style(style.Padding(10), style.Gap(100), style.Align(style.Start)).Children(func() {
+			more := ButtonBase().Label("more").Style(style.Width(60), style.Height(20)).OnClick(func() { open.Set(true) })
+			ButtonBase().Label("behind").Style(style.Width(60), style.Height(20)).OnClick(func() { behind++ })
 			PopoverBase(more, open, func(Element) {
-				ButtonBase().Label("item").Style(Style{Width: 80, Height: 20})
+				ButtonBase().Label("item").Style(style.Width(80), style.Height(20))
 			})
 		})
 	}, 400, 300)
@@ -63,9 +63,9 @@ func TestWebViewOpacity(t *testing.T) {
 		return p.Opacity, len(tt.h.plat.placed)
 	}
 	opaque := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
-				WebView(page).Style(Style{Grow: 1})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Opacity(0.5)).Children(func() {
+				WebView(page).Style(style.Grow(1))
 			})
 		})
 	}, 200, 140)
@@ -78,9 +78,9 @@ func TestWebViewOpacity(t *testing.T) {
 		t.Errorf("placed %d web views at %v over an opaque background: want one at 1, the hole fading for it", n, op)
 	}
 	clear := NewTester(func() {
-		cur().Root().Style(Style{Background: style.Transparent})
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
-			WebView(page).Style(Style{Grow: 1})
+		cur().Root().Style(style.Background(style.Transparent))
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Opacity(0.5)).Children(func() {
+			WebView(page).Style(style.Grow(1))
 		})
 	}, 200, 140)
 	if op, n := opacity(clear); n != 1 || op != 0.5 {
@@ -91,9 +91,9 @@ func TestWebViewOpacity(t *testing.T) {
 	// with an opaque one: fading the page too would fade it twice, and
 	// leave the white of the panel hazing through.
 	through := NewTester(func() {
-		cur().Root().Style(Style{Background: style.Transparent})
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGBA(255, 255, 255, 128), Padding: style.Pad(20), Opacity: style.Frac(0.5)}).Children(func() {
-			WebView(page).Style(Style{Grow: 1})
+		cur().Root().Style(style.Background(style.Transparent))
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGBA(255, 255, 255, 128)), style.Padding(20), style.Opacity(0.5)).Children(func() {
+			WebView(page).Style(style.Grow(1))
 		})
 	}, 200, 140)
 	if op, n := opacity(through); n != 1 || op != 1 {
@@ -102,9 +102,9 @@ func TestWebViewOpacity(t *testing.T) {
 	// One the content faded out nothing of shows: its place carries an
 	// opacity of none, for the host to fade the page away by.
 	none := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(0)}).Children(func() {
-				WebView(page).Style(Style{Grow: 1})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Opacity(0)).Children(func() {
+				WebView(page).Style(style.Grow(1))
 			})
 		})
 	}, 200, 140)
@@ -114,11 +114,11 @@ func TestWebViewOpacity(t *testing.T) {
 	// Faded out after it showed, and back.
 	fade := NewSignal(float32(1))
 	fading := NewTester(func() {
-		cur().Root().Style(Style{Background: style.Transparent})
-		Box().Style(func() Style {
-			return Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Opacity: style.Frac(fade.Get())}
-		}).Children(func() {
-			WebView(page).Style(Style{Grow: 1})
+		cur().Root().Style(style.Background(style.Transparent))
+		Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Opacity(fade.Get()))
+		})).Children(func() {
+			WebView(page).Style(style.Grow(1))
 		})
 	}, 200, 140)
 	for _, f := range []float32{1, 0.5, 0, 1} {
@@ -139,12 +139,12 @@ func TestWebViewScaledRounded(t *testing.T) {
 	page := newTestWebView()
 	scale := NewSignal(float32(1))
 	tt := NewTester(func() {
-		Box().Style(func() Style {
-			return Style{Position: style.Absolute, Left: 40, Top: 40, Width: 320, Height: 200,
-				Pose: style.Pose{Scale: scale.Get()}, Transition: &Transition{Pose: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}}
-		}).Children(func() {
-			WebView(page).Style(Style{Grow: 1, Radius: 24}).Children(func() {
-				ButtonBase().Label("button").Style(Style{Position: style.Absolute, Top: 10, Right: 10, Width: 20, Height: 20})
+		Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(40), style.Top(40), style.Width(320), style.Height(200),
+				style.Scale(scale.Get()), Animate(&Transition{Pose: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}))
+		})).Children(func() {
+			WebView(page).Style(style.Grow(1), style.Radius(24)).Children(func() {
+				ButtonBase().Label("button").Style(style.Position(style.Absolute), style.Top(10), style.Right(10), style.Width(20), style.Height(20))
 			})
 		})
 	}, 400, 280)

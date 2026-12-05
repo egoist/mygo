@@ -46,11 +46,11 @@ var (
 	white = s.RGBA(255, 255, 255, 0.92)
 	muted = s.RGBA(255, 255, 255, 0.5)
 
-	page = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.End,
-		Padding: s.Pad(0, 28, 26, 30), Background: s.RGB(0, 0, 0), Cursor: s.CursorGrab}
-	dragging = page.With(ui.Style{Cursor: s.CursorGrabbing})
-	title    = ui.Style{FontSize: 22, FontWeight: 600, TextColor: white}
-	small    = ui.Style{FontSize: 12, TextColor: muted}
+	page = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End),
+		s.Padding(0, 28, 26, 30), s.Background(s.RGB(0, 0, 0)), s.Cursor(s.CursorGrab))
+	dragging = s.Of(page, s.Cursor(s.CursorGrabbing))
+	title    = s.Of(s.FontSize(22), s.FontWeight(600), s.TextColor(white))
+	small    = s.Of(s.FontSize(12), s.TextColor(muted))
 )
 
 // app is the window's state.
@@ -105,20 +105,20 @@ func newApp() *app {
 
 func (a *app) view() {
 	a.c = ui.Current()
-	a.root = ui.Row().Style(func() ui.Style {
+	a.root = ui.Row().Style(s.Dynamic(func() s.Attr {
 		if a.down.Get() {
 			return dragging
 		}
 		return page
-	}).Draw(a.draw).OnPointer(a.pointer).OnScroll(a.scroll).Children(func() {
-		ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
+	})).Draw(a.draw).OnPointer(a.pointer).OnScroll(a.scroll).Children(func() {
+		ui.Column().Style(s.Gap(4)).Children(func() {
 			ui.Text("Gargantua").Style(title)
 			ui.Text("A black hole, its light traced through gravity by shaders written in Go").Style(small)
 		})
 		ui.Spacer()
-		ui.Text("Drag to orbit · Scroll to zoom").Style(func() ui.Style {
-			return small.With(ui.Style{Opacity: s.Frac(a.hint.Get())})
-		})
+		ui.Text("Drag to orbit · Scroll to zoom").Style(s.Dynamic(func() s.Attr {
+			return s.Of(small, s.Opacity(a.hint.Get()))
+		}))
 	})
 	a.loop = ui.OnFrame(a.tick)
 }
@@ -150,7 +150,7 @@ func (a *app) draw(p *ui.Painter, r ui.Rect) {
 	if a.cpu = !p.Accelerated(); a.cpu {
 		// Seconds a frame on the CPU: the scene needs a GPU.
 		if a.note == nil {
-			a.note = p.ShapeText("The black hole draws on a GPU.", ui.Style{FontSize: 15}, 0)
+			a.note = p.ShapeText("The black hole draws on a GPU.", s.FontSize(15), 0)
 		}
 		p.Text(a.note, r.X+30, r.Y+60, muted)
 		return

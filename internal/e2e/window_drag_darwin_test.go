@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
 	"github.com/egoist/mygo/internal/wait"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,7 +40,7 @@ func TestDragRegionMovesWindow(t *testing.T) {
 			opts := c.opts
 			opts.Content = ui.View(func() {
 				ui.Column().Style(fill).Draw(countFrames(&frames)).Children(func() {
-					ui.Box().Style(ui.Style{Height: 40, NoShrink: true}).DragWindow()
+					ui.Box().Style(s.Height(40), s.NoShrink(true)).DragWindow()
 					ui.Text("Drag the top")
 				})
 			})

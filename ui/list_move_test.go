@@ -21,7 +21,7 @@ func laNewMoveList(t *testing.T, n int, header func(id int) bool) *laMoveList {
 	m := &laMoveList{t: t, ids: NewSignalFunc(ints(n), nil)}
 	m.tt = NewTester(func() {
 		m.l = List(m.ids, self, func(id int, r ListRow) {
-			Box().Style(Style{Height: style.Px(40)}).Children(func() { Textf("Item %d", id) })
+			Box().Style(style.Height(40)).Children(func() { Textf("Item %d", id) })
 		}).Style(laFlat).RowStyle(laFlat).MoveAnimation(Animation{Duration: 200 * time.Millisecond, Ease: Linear})
 		if header != nil {
 			m.l.Header(header)

@@ -162,7 +162,7 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		dir = style.Vertical
 	}
 	s := &splitState{e: e, size: size, vertical: vertical, percent: percent, gap: 1, hovered: NewSignal(false)}
-	el := c.add(kindBox).baseStyle(Style{Direction: dir, Align: style.Stretch, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	el := c.add(kindBox).baseStyle(style.Direction(dir), style.Align(style.Stretch), style.MinWidth(0), style.MinHeight(0))
 	s.box = el.id
 	// It sizes its panes in the room it is given, as it is laid out.
 	e.x(el.id).widget = s
@@ -180,7 +180,7 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		}
 	})
 	el.Children(func() {
-		s.a = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(first).id
+		s.a = c.add(kindBox).baseStyle(style.Overflow(style.Clip)).Children(first).id
 		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
 		s.div = div.id
 		// The handle the pointer drags is the divider's own, a few DIPs
@@ -192,7 +192,7 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 			grip.OnHover(func(in bool) { s.hovered.Set(in) })
 			grip.OnPointer(s.pointer)
 		})
-		s.b = c.add(kindBox).baseStyle(Style{Overflow: style.Clip}).Children(second).id
+		s.b = c.add(kindBox).baseStyle(style.Overflow(style.Clip)).Children(second).id
 		div.OnKey(s.key)
 		div.Access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
@@ -265,11 +265,11 @@ func (s *splitState) total() float32 {
 
 // along returns a style sizing a box along the split at v DIPs, which
 // it neither grows past nor shrinks under.
-func (s *splitState) along(v float32) Style {
+func (s *splitState) along(v float32) style.Attr {
 	if s.vertical {
-		return Style{Height: style.Px(v), NoShrink: true}
+		return style.Of(style.Height(v), style.NoShrink(true))
 	}
-	return Style{Width: style.Px(v), NoShrink: true}
+	return style.Of(style.Width(v), style.NoShrink(true))
 }
 
 // layout lays the split out anew for its size, limits or gap: its
@@ -303,9 +303,9 @@ func (s *splitState) fit(iw, ih float32) {
 // size1 gives pane its style, a size along the split, as the split is
 // laid out, before the pane is: arranging it lays it out at that size,
 // and the split's ancestors, being laid out, lay out nothing anew.
-func (s *splitState) size1(pane nodeID, along Style) {
+func (s *splitState) size1(pane nodeID, along cstyle) {
 	e := s.e
-	st := e.styles.intern(Style{Overflow: style.Clip}.With(along))
+	st := e.styles.intern(style.Of(style.Overflow(style.Clip), along))
 	if inspectorBuilt && e.insp != nil {
 		st = e.insp.styled(pane, st)
 	}
@@ -447,9 +447,9 @@ func (s *splitState) pointer(ev PointerEvent) {
 func (s *splitState) placeGrip() {
 	grip := max(float32(splitGrip), s.gap)
 	back := (s.gap - grip) / 2
-	st := Style{Position: style.Absolute, Left: style.Px(0), Width: style.Px(grip), Top: style.Px(0), Bottom: style.Px(0), Pose: style.Pose{X: back}, Cursor: style.CursorResizeEW}
+	st := style.Of(style.Position(style.Absolute), style.Left(0), style.Width(grip), style.Top(0), style.Bottom(0), style.X(back), style.Cursor(style.CursorResizeEW))
 	if s.vertical {
-		st = Style{Position: style.Absolute, Top: style.Px(0), Height: style.Px(grip), Left: style.Px(0), Right: style.Px(0), Pose: style.Pose{Y: back}, Cursor: style.CursorResizeNS}
+		st = style.Of(style.Position(style.Absolute), style.Top(0), style.Height(grip), style.Left(0), style.Right(0), style.Y(back), style.Cursor(style.CursorResizeNS))
 	}
 	s.e.setStyle(s.grip, s.e.styles.intern(st))
 }

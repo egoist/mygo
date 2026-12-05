@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -20,10 +21,10 @@ func TestDataDragAcrossContentWindows(t *testing.T) {
 	var received any
 	var results []transfer.Result
 	w, _, src := contentWindow(t, func() {
-		ui.Box().Style(ui.Style{Width: 100, Height: 50}).Drag(value).DragData(transfer.TextData(value.Name), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+		ui.Box().Style(style.Width(100), style.Height(50)).Drag(value).DragData(transfer.TextData(value.Name), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
 	})
 	_, _, dst := contentWindow(t, func() {
-		ui.Box().Style(ui.Style{Width: 100, Height: 100}).OnDrop(func(v *struct{ Name string }, at ui.Point) { received = v })
+		ui.Box().Style(style.Width(100), style.Height(100)).OnDrop(func(v *struct{ Name string }, at ui.Point) { received = v })
 	})
 	onMain(func() {
 		src.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 10, Y: 10})
@@ -127,7 +128,7 @@ func TestDataDragPreservesFileDropFallback(t *testing.T) {
 	var received []string
 	var listener *FileDropEvent
 	w, _, s := contentWindow(t, func() {
-		ui.Box().Style(ui.Style{Width: 100, Height: 100}).OnFileDrop(func(files []string) { received = append(received, files...) })
+		ui.Box().Style(style.Width(100), style.Height(100)).OnFileDrop(func(files []string) { received = append(received, files...) })
 	})
 	paths := []string{filepath.Join(t.TempDir(), "a.txt")}
 	data, _ := transfer.FileData(paths...)
@@ -202,7 +203,7 @@ func TestDataDragCompletionCannotExceedSourceOperations(t *testing.T) {
 func TestDataDragPreservesRawNativeFilePaths(t *testing.T) {
 	var received []string
 	w, _, s := contentWindow(t, func() {
-		ui.Box().Style(ui.Style{Width: 100, Height: 100}).OnFileDrop(func(files []string) { received = files })
+		ui.Box().Style(style.Width(100), style.Height(100)).OnFileDrop(func(files []string) { received = files })
 	})
 	// Legacy native deliveries preserve paths verbatim, including paths
 	// that cannot be advertised by transfer.FileData as absolute file URLs.

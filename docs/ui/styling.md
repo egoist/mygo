@@ -30,7 +30,7 @@ literal names only what it sets. Merge styles with `Style.With(override)`
 or `ui.Styles(a, b, c)`:
 
 ```go
-var activeCard = card.With(ui.Style{BorderColor: s.Palette.Accent})
+var activeCard = s.Of(card, s.BorderColor(s.Palette.Accent))
 ```
 
 `Element.Style` merges the same way: each call merges over the ones
@@ -38,7 +38,7 @@ before it, so a component can return a styled element and its caller
 can add to it:
 
 ```go
-card("Sales", body).Style(ui.Style{Width: 340}) // still a card, 340 wide
+card("Sales", body).Style(s.Width(340)) // still a card, 340 wide
 ```
 
 A dynamic style (below) is a layer of its own: as it changes, it stays
@@ -56,12 +56,12 @@ a color change only repaints, a width change lays out, and a font size
 change reshapes text.
 
 ```go
-ui.Box().Style(func() ui.Style {
+ui.Box().Style(s.Dynamic(func() s.Attr {
 	if online.Get() {
-		return dot.With(ui.Style{Background: s.Palette.Success})
+		return s.Of(dot, s.Background(s.Palette.Success))
 	}
 	return dot
-})
+}))
 ```
 
 ## Box and text properties
@@ -121,15 +121,15 @@ var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientSto
 	{Color: s.Hex("#db2777"), At: 1},
 }}
 
-var card = ui.Style{
-	Gradient: sunset,
-	Corners:  s.Round(16, 16, 4, 4),
-	Shadows: &s.Shadows{
-		{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
-		{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
-		{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
-	},
-}
+var card = s.Of(
+	ui.GradientFill(sunset),
+	s.Radius(16, 16, 4, 4),
+	s.Shadow(
+		s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.12)},
+		s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)},
+		s.BoxShadow{Y: 1, Color: s.RGBA(255, 255, 255, 0.5), Inset: true},
+	),
+)
 ```
 
 - `ui.LinearGradient` runs along `Angle` (CSS's: 0 up, 90 to the right)
@@ -180,14 +180,14 @@ while they apply: `FocusWithin`, `Hover`, `Pressed`, `Focused`,
 it. They require no bindings or event handlers:
 
 ```go
-var pill = ui.Style{
-	Padding:    s.Pad(6, 14),
-	Radius:     999,
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Background: s.Palette.SurfaceHover},
-	Pressed:    &ui.Style{Background: s.Palette.SurfacePressed},
-	Disabled:   &ui.Style{Opacity: s.Frac(0.45)},
-}
+var pill = s.Of(
+	s.Padding(6, 14),
+	s.Radius(999),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+	s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	s.Disabled(s.Opacity(0.45)),
+)
 ```
 
 `Focused` applies however the element got the focus; `FocusVisible`
@@ -196,10 +196,10 @@ CSS's `:focus-visible`, merged over `Focused`. Use it for a ring or a
 highlight that shows as Tab reaches the element but not as a click does:
 
 ```go
-var swatch = ui.Style{
-	Radius:       6,
-	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
-}
+var swatch = s.Of(
+	s.Radius(6),
+	s.FocusVisible(s.BorderWidth(2), s.BorderColor(s.Palette.Focus)),
+)
 ```
 
 `FocusWithin` applies while the element or anything inside it has the
@@ -216,18 +216,18 @@ hovered, or while the keyboard is inside it:
 
 ```go
 var (
-	row     = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8)}
-	actions = ui.Style{
-		Opacity:          s.Frac(0),
-		GroupHover:       &ui.Style{Opacity: s.Frac(1)},
-		GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
-		Transition:       &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}},
-	}
+	row     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 8))
+	actions = s.Of(
+		s.Opacity(0),
+		s.GroupHover(s.Opacity(1)),
+		s.GroupFocusWithin(s.Opacity(1)),
+		ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}),
+	)
 )
 
 ui.For(files, fileKey, func(f *File) {
 	ui.Row().Group().Style(row).Children(func() {
-		ui.Text(f.Name).Style(ui.Style{Grow: 1})
+		ui.Text(f.Name).Style(s.Grow(1))
 		ui.Row().Style(actions).Children(func() {
 			ui.Button("Rename").OnClick(func() { rename(f) })
 			ui.Button("Delete").OnClick(func() { remove(f) })
@@ -274,7 +274,7 @@ as the base fields do. A `ui.Link` is underlined on hover; giving it a
 hover color keeps the underline:
 
 ```go
-ui.Link("Docs", url).Style(ui.Style{Hover: &ui.Style{TextColor: s.Palette.Text}})
+ui.Link("Docs", url).Style(s.Hover(s.TextColor(s.Palette.Text)))
 ```
 
 An empty state style takes the widget's away: `Hover: &ui.Style{}` gives
@@ -384,8 +384,8 @@ c.SetTheme(&t)
 
 ```go
 t := ui.Current().Theme()
-ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
-ui.Icon(star).Style(ui.Style{Width: s.Px(t.Rem(1.25))})
+ui.Column().Style(s.Gap(t.Space(2)), s.Padding(t.Space(4)))
+ui.Icon(star).Style(s.Width(t.Rem(1.25)))
 ```
 
 - `ScrollbarStyle` styles the window's scroll bars (see
@@ -441,9 +441,9 @@ fades to `t`'s `InactiveAccent`, as the window's does (`p.Theme()` is
 then that faded copy). A theme picker previews both looks side by side:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 12}).Children(func() {
+ui.Row().Style(s.Gap(12)).Children(func() {
 	for _, t := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-		ui.Themed(t).Style(ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8, Radius: 8}).Children(func() {
+		ui.Themed(t).Style(s.Grow(1), s.Padding(16), s.Gap(8), s.Radius(8)).Children(func() {
 			ui.Text("Preview")
 			ui.Button("OK")
 		})

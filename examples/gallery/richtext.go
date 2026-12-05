@@ -30,11 +30,11 @@ func sampleNote() richtext.Text {
 }
 
 var (
-	formatRow = ui.Style{Direction: s.Horizontal, Gap: 4, Align: s.Center}
-	tool      = ui.Style{Padding: s.Pad(4, 9), MinWidth: 30}
-	toolOn    = tool.With(ui.Style{Background: s.Palette.Accent.Alpha(0.18)})
-	rule      = ui.Style{Width: 1, Height: 20, Background: s.Palette.Border}
-	editorBox = ui.Style{Height: 460}
+	formatRow = s.Of(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center))
+	tool      = s.Of(s.Padding(4, 9), s.MinWidth(30))
+	toolOn    = s.Of(tool, s.Background(s.Palette.Accent.Alpha(0.18)))
+	rule      = s.Of(s.Width(1), s.Height(20), s.Background(s.Palette.Border))
+	editorBox = s.Height(460)
 )
 
 // richText shows a rich text editor with a toolbar formatting its
@@ -43,12 +43,12 @@ func (g *gallery) richText() {
 	doc := richtext.NewDocument(sampleNote())
 	f := ui.NewMemoFunc(doc.Formatting, func(x, y richtext.Formatting) bool { return x == y })
 	button := func(label string, on func(f richtext.Formatting) bool, run func()) {
-		ui.Button(label).OnClick(run).Style(func() ui.Style {
+		ui.Button(label).OnClick(run).Style(s.Dynamic(func() s.Attr {
 			if on(f.Get()) {
 				return toolOn
 			}
 			return tool
-		})
+		}))
 	}
 	is := func(v richtext.FormatState) func(func(richtext.Formatting) richtext.FormatState) func(richtext.Formatting) bool {
 		return func(get func(richtext.Formatting) richtext.FormatState) func(richtext.Formatting) bool {

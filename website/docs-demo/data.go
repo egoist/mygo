@@ -25,7 +25,7 @@ type profileKey struct {
 
 type profile struct{ name, bio string }
 
-var profileCard = ui.Style{Width: 320, Gap: 6, Padding: s.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border}
+var profileCard = s.Of(s.Width(320), s.Gap(6), s.Padding(12), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 
 func init() {
 	demo("data", func() {
@@ -38,12 +38,12 @@ func init() {
 		})
 		ui.Errored(func(err error, reset func()) {
 			ui.Column().Style(profileCard).Children(func() {
-				ui.Text(err.Error()).Style(ui.Style{TextColor: s.Palette.Danger})
-				ui.Button("Try again").Style(ui.Style{AlignSelf: s.Start}).OnClick(reset)
+				ui.Text(err.Error()).Style(s.TextColor(s.Palette.Danger))
+				ui.Button("Try again").Style(s.AlignSelf(s.Start)).OnClick(reset)
 			})
 		}, func() {
 			ui.Loading(func() {
-				ui.Row().Style(profileCard.With(row)).Children(func() {
+				ui.Row().Style(profileCard, row).Children(func() {
 					ui.Spinner().Label("Loading")
 					ui.Text("Loading the profile…").Style(muted)
 				})
@@ -68,7 +68,7 @@ func init() {
 						ui.Text("Updating…").Style(small).Hidden(func() bool { return !ui.IsPending(func() { p.Get() }) })
 					})
 					ui.Text(func() string { return p.Get().bio }).Style(muted)
-					ui.Button("Reload").Style(ui.Style{AlignSelf: s.Start}).OnClick(func() { ui.Refresh(p) })
+					ui.Button("Reload").Style(s.AlignSelf(s.Start)).OnClick(func() { ui.Refresh(p) })
 				})
 			})
 		})

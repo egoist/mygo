@@ -25,7 +25,7 @@ ui.RadioGroup(func() {
 	ui.Radio(align, s.Start, "Left")
 	ui.Radio(align, s.Center, "Center")
 	ui.Radio(align, s.End, "Right")
-}).Label("Alignment").Style(ui.Style{Direction: s.Horizontal, Gap: 16})
+}).Label("Alignment").Style(s.Direction(s.Horizontal), s.Gap(16))
 ```
 
 要跟随选择，在绑定、`ui.Watch` 或 `ui.Effect` 中读取信号。要从许多项中选择，用[选择器](select.md)或[组合框](combobox.md)；要在视图之间切换，用[分段控件](segmented.md)。

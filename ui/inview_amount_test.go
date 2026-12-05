@@ -15,21 +15,21 @@ func TestInViewAmount(t *testing.T) {
 	var some, fifth, half, all, over, grown, invisible, scaled, scaledHalf Reader[bool]
 	var scaledBox Element
 	tt := NewTester(func() {
-		ScrollView().Ref(&view).Style(Style{Height: 200}).Children(func() {
-			Box().Style(Style{Height: 195})
-			card = Box().Label("card").Style(Style{Height: 100})
-			Box().Style(Style{Height: 400})
+		ScrollView().Ref(&view).Style(style.Height(200)).Children(func() {
+			Box().Style(style.Height(195))
+			card = Box().Label("card").Style(style.Height(100))
+			Box().Style(style.Height(400))
 			some, fifth, half, all = card.InView(InViewOptions{}), card.InView(InViewOptions{Amount: 0.2}),
 				card.InView(InViewOptions{Amount: 0.5}), card.InView(InViewOptions{Amount: 1})
 			over = card.InView(InViewOptions{Amount: 2})
 			grown = card.InView(InViewOptions{Amount: 0.5, Margin: style.Edges{Bottom: 50}})
-			invisible = Box().Label("hidden").Style(Style{Height: 10, Invisible: true}).InView(InViewOptions{Amount: 0.1})
+			invisible = Box().Label("hidden").Style(style.Height(10), style.Invisible(true)).InView(InViewOptions{Amount: 0.1})
 		})
 		// A box scaled twice as large around its center, at the window's
 		// top left corner moved 40 left: 35 of its 100 DIPs across show,
 		// and 75 of 100 down, a quarter of it, though more than its
 		// unscaled area.
-		scaledBox = Box().Label("scaled").Style(Style{Position: style.Absolute, Top: style.Px(0), Width: 50, Height: 50, Pose: style.Pose{X: -40, Scale: 2}})
+		scaledBox = Box().Label("scaled").Style(style.Position(style.Absolute), style.Top(0), style.Width(50), style.Height(50), style.X(-40), style.Scale(2))
 		scaled, scaledHalf = scaledBox.InView(InViewOptions{Amount: 0.25}), scaledBox.InView(InViewOptions{Amount: 0.5})
 	}, 200, 400)
 	tt.Frame()

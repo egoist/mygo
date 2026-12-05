@@ -12,7 +12,7 @@ import (
 func TestRangeSliderRightToLeft(t *testing.T) {
 	low, high := NewSignal(20.0), NewSignal(60.0)
 	view := func() {
-		RangeSlider(low, high, 0, 100, 1).Label("Price").Style(Style{Width: 220})
+		RangeSlider(low, high, 0, 100, 1).Label("Price").Style(style.Width(220))
 	}
 	ltr := NewTester(view, 220, 40)
 	ltr.Frame()
@@ -72,9 +72,9 @@ func TestSplitRightToLeft(t *testing.T) {
 	size := NewSignal[float32](100)
 	tt := NewTester(func() {
 		Split(size,
-			func() { Box().Label("a").Style(Style{Width: style.Fill, Height: style.Fill}) },
-			func() { Box().Label("b").Style(Style{Width: style.Fill, Height: style.Fill}) },
-		).Style(Style{Width: style.Fill, Height: style.Fill})
+			func() { Box().Label("a").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+			func() { Box().Label("b").Style(style.Width(style.Fill), style.Height(style.Fill)) },
+		).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 200)
 	tt.SetDirection(RightToLeft)
 	tt.Frame()

@@ -14,24 +14,24 @@ func TestTruncatedCuts(t *testing.T) {
 	long := strings.Repeat("A long name that does not fit ", 4)
 	for _, tc := range []struct {
 		name string
-		cut  Style
+		cut  cstyle
 	}{
-		{"MaxLines", Style{MaxLines: 1}},
-		{"MaxLines(2)", Style{MaxLines: 2}},
-		{"NoWrap", Style{NoWrap: true}},
+		{"MaxLines", style.MaxLines(1)},
+		{"MaxLines(2)", style.MaxLines(2)},
+		{"NoWrap", style.NoWrap(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			width := NewSignal(float32(120))
 			var cut, fits, plain, empty Reader[bool]
 			tt := NewTester(func() {
-				Column().Style(Style{Align: style.Start, Overflow: style.Clip}).Children(func() {
-					w := func(st Style) func() Style {
-						return func() Style { st.Width = style.Px(width.Get()); return st }
+				Column().Style(style.Align(style.Start), style.Overflow(style.Clip)).Children(func() {
+					w := func(st cstyle) func() cstyle {
+						return func() cstyle { st.Width = style.Px(width.Get()); return st }
 					}
 					cut = Text(long).Style(w(tc.cut)).Truncated()
 					fits = Text("Short").Style(w(tc.cut)).Truncated()
-					plain = Text(long).Style(w(Style{})).Truncated()
-					empty = Column().Style(w(Style{})).Truncated()
+					plain = Text(long).Style(w(cstyle{})).Truncated()
+					empty = Column().Style(w(cstyle{})).Truncated()
 				})
 			}, 400, 300)
 			if !cut.Peek() {
@@ -60,17 +60,17 @@ func TestTruncatedInside(t *testing.T) {
 	label := "Export everything to a folder"
 	var narrow, wide, row, sibling, hidden Reader[bool]
 	NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
-			narrow = Button(label).Style(Style{Width: 60, NoWrap: true, Overflow: style.Clip}).Truncated()
-			wide = Button(label).Style(Style{NoWrap: true}).Truncated()
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
+			narrow = Button(label).Style(style.Width(60), style.NoWrap(true), style.Overflow(style.Clip)).Truncated()
+			wide = Button(label).Style(style.NoWrap(true)).Truncated()
 			row = Row().Children(func() {
-				Row().Style(Style{Width: 50, Overflow: style.Clip}).Children(func() {
-					Text(label).Style(Style{NoWrap: true, MinWidth: 0})
+				Row().Style(style.Width(50), style.Overflow(style.Clip)).Children(func() {
+					Text(label).Style(style.NoWrap(true))
 				})
 			}).Truncated()
 			sibling = Text("OK").Truncated()
-			hidden = Row().Style(Style{Width: 50}).Children(func() {
-				Text(label).Style(Style{NoWrap: true}).Hidden(true)
+			hidden = Row().Style(style.Width(50)).Children(func() {
+				Text(label).Style(style.NoWrap(true)).Hidden(true)
 			}).Truncated()
 		})
 	}, 400, 300)
@@ -91,8 +91,8 @@ func TestTooltipTruncated(t *testing.T) {
 	long := "Quarterly report, final version, reviewed"
 	width := NewSignal(float32(80))
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40), Align: style.Start}).Children(func() {
-			Text(long).Style(func() Style { return Style{Width: style.Px(width.Get()), MaxLines: 1} }).TooltipTruncated()
+		Column().Style(style.Padding(40), style.Align(style.Start)).Children(func() {
+			Text(long).Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(width.Get()), style.MaxLines(1)) })).TooltipTruncated()
 		})
 	}, 600, 300)
 	r, _ := tt.Find(long)

@@ -37,7 +37,7 @@ func (pi *partialImage) frame(tt *Tester) []byte {
 func polylineDrawing(draw func(*Painter), scale float32) (*Tester, *Element) {
 	var e Element
 	tt := NewTester(func() {
-		e = Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, _ Rect) { draw(p) })
+		e = Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, _ Rect) { draw(p) })
 	}, 200, 100)
 	tt.SetScale(scale)
 	return tt, &e

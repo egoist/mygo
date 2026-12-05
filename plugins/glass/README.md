@@ -34,9 +34,9 @@ what is under an element without the glass, evenly or, with a mask,
 progressively:
 
 ```go
-top := ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0)}
-ui.Box().Style(top.With(ui.Style{Height: s.Px(74)})).Material(glass.ScrollEdge{})
-ui.Box().Style(top.With(ui.Style{Height: s.Px(88)})).
+top := s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0))
+ui.Box().Style(top, s.Height(74)).Material(glass.ScrollEdge{})
+ui.Box().Style(top, s.Height(88)).
 	Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180}})
 ```
 

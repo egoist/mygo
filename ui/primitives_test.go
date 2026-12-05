@@ -16,11 +16,11 @@ import (
 func TestAccessStatesOfYourOwn(t *testing.T) {
 	mixed := NewSignal(CheckMixed)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Text("Settings").Role(RoleHeading).Level(2)
-			CheckboxStateBase(mixed).Style(Style{Width: 20, Height: 20}).Label("All")
-			Box().Style(Style{Width: 20, Height: 20}).Focusable().Role(RolePopUpButton).Label("Date").Expanded(true).Value("May 4")
-			Box().Style(Style{Width: 80, Height: 20}).Focusable().Role(RoleSlider).Label("Rating").Range(0, 5, 3.0)
+			CheckboxStateBase(mixed).Style(style.Width(20), style.Height(20)).Label("All")
+			Box().Style(style.Width(20), style.Height(20)).Focusable().Role(RolePopUpButton).Label("Date").Expanded(true).Value("May 4")
+			Box().Style(style.Width(80), style.Height(20)).Focusable().Role(RoleSlider).Label("Rating").Range(0, 5, 3.0)
 			menu := Column().Focusable().Role(RoleMenu).Label("Edit").AutoFocus()
 			menu.Children(func() {
 				Text("Cut").Role(RoleMenuItem)
@@ -65,7 +65,7 @@ func TestAccessStatesOfYourOwn(t *testing.T) {
 func TestBusyAndCurrent(t *testing.T) {
 	loading := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Column().Busy(loading).Children(func() {
 				Text("Inbox")
 			})
@@ -115,7 +115,7 @@ func TestBusyAndCurrent(t *testing.T) {
 func TestReadOnlyInput(t *testing.T) {
 	text, readOnly := NewSignal("hello"), NewSignal(true)
 	tt := NewTester(func() {
-		TextInputBase(text).ReadOnly(readOnly).Style(Style{Width: 100}).Label("name")
+		TextInputBase(text).ReadOnly(readOnly).Style(style.Width(100)).Label("name")
 	}, 200, 50)
 	tt.Click("name")
 	tt.Key(0, KeyEnd)
@@ -157,7 +157,7 @@ func TestComposing(t *testing.T) {
 	text := NewSignal("")
 	submitted := 0
 	tt := NewTester(func() {
-		TextInputBase(text).OnSubmit(func() { submitted++ }).Style(Style{Width: 100}).Label("name")
+		TextInputBase(text).OnSubmit(func() { submitted++ }).Style(style.Width(100)).Label("name")
 	}, 200, 50)
 	tt.Click("name")
 	tt.Compose("ni", 2)
@@ -181,13 +181,13 @@ func TestPopoverLightDismiss(t *testing.T) {
 	open, inner := NewSignal(false), NewSignal(true)
 	behind := 0
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(10), Gap: 100, Align: style.Start}).Children(func() {
-			more := ButtonBase().Style(Style{Width: 60, Height: 20}).Label("more").OnClick(func() { open.Set(!open.Peek()) })
-			ButtonBase().Style(Style{Width: 60, Height: 20}).Label("behind").OnClick(func() { behind++ })
+		Row().Style(style.Padding(10), style.Gap(100), style.Align(style.Start)).Children(func() {
+			more := ButtonBase().Style(style.Width(60), style.Height(20)).Label("more").OnClick(func() { open.Set(!open.Peek()) })
+			ButtonBase().Style(style.Width(60), style.Height(20)).Label("behind").OnClick(func() { behind++ })
 			PopoverBase(more, open, func(panel Element) {
-				ButtonBase().Style(Style{Width: 80, Height: 20}).Label("rename")
-				sub := ButtonBase().Style(Style{Width: 80, Height: 20}).Label("submenu")
-				PopoverBase(sub, inner, func(Element) { ButtonBase().Style(Style{Width: 40, Height: 20}).Label("deep") })
+				ButtonBase().Style(style.Width(80), style.Height(20)).Label("rename")
+				sub := ButtonBase().Style(style.Width(80), style.Height(20)).Label("submenu")
+				PopoverBase(sub, inner, func(Element) { ButtonBase().Style(style.Width(40), style.Height(20)).Label("deep") })
 			})
 		})
 	}, 400, 300)
@@ -214,11 +214,11 @@ func TestPopoverLightDismiss(t *testing.T) {
 func TestPopoverScrollsWithItsAnchor(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Column().Style(Style{Height: style.Px(1000), Align: style.Start}).Children(func() {
-				Box().Style(Style{Height: style.Px(100)})
-				b := ButtonBase().Style(Style{Width: 60, Height: 20}).Label("anchor")
-				PopoverBase(b, open, func(panel Element) { Box().Style(Style{Width: 40, Height: 20}).Label("panel") })
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Column().Style(style.Height(1000), style.Align(style.Start)).Children(func() {
+				Box().Style(style.Height(100))
+				b := ButtonBase().Style(style.Width(60), style.Height(20)).Label("anchor")
+				PopoverBase(b, open, func(panel Element) { Box().Style(style.Width(40), style.Height(20)).Label("panel") })
 			})
 		})
 	}, 200, 300)
@@ -239,10 +239,10 @@ func TestPopoverScrollsWithItsAnchor(t *testing.T) {
 func TestEscapeClosesTheInnerPopover(t *testing.T) {
 	outer, inner := NewSignal(true), NewSignal(true)
 	tt := NewTester(func() {
-		b := ButtonBase().Style(Style{Width: 60, Height: 20}).Label("more")
+		b := ButtonBase().Style(style.Width(60), style.Height(20)).Label("more")
 		PopoverBase(b, outer, func(Element) {
-			sub := ButtonBase().Style(Style{Width: 60, Height: 20}).Label("sub")
-			PopoverBase(sub, inner, func(Element) { Box().Style(Style{Width: 40, Height: 20}) })
+			sub := ButtonBase().Style(style.Width(60), style.Height(20)).Label("sub")
+			PopoverBase(sub, inner, func(Element) { Box().Style(style.Width(40), style.Height(20)) })
 		})
 	}, 300, 300)
 	tt.Key(0, KeyEscape)
@@ -261,17 +261,17 @@ func TestEscapeClosesTheInnerPopover(t *testing.T) {
 func TestModalOverlayOfYourOwn(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			ButtonBase().Style(Style{Width: 60, Height: 20}).Label("open").OnClick(func() { open.Set(true) })
-			ButtonBase().Style(Style{Width: 60, Height: 20}).Label("outside")
+		Column().Style(style.Align(style.Start)).Children(func() {
+			ButtonBase().Style(style.Width(60), style.Height(20)).Label("open").OnClick(func() { open.Set(true) })
+			ButtonBase().Style(style.Width(60), style.Height(20)).Label("outside")
 		})
 		Show(open.Get, func() {
 			Overlay(func() {
-				Column().Style(Style{Position: style.Absolute, Left: 0, Top: 0, Right: 0, Bottom: 0, Align: style.Center, Justify: style.Center}).
+				Column().Style(style.Position(style.Absolute), style.Align(style.Center), style.Justify(style.Center)).
 					Modal().OverlayShortcut(0, KeyEscape, func() { open.Set(false) }).Children(func() {
 					Row().Role(RoleDialog).Label("Rename").Children(func() {
-						ButtonBase().Style(Style{Width: 60, Height: 20}).Label("ok")
-						ButtonBase().Style(Style{Width: 60, Height: 20}).Label("cancel")
+						ButtonBase().Style(style.Width(60), style.Height(20)).Label("ok")
+						ButtonBase().Style(style.Width(60), style.Height(20)).Label("cancel")
 					})
 				})
 			})
@@ -307,11 +307,11 @@ func TestAttachTo(t *testing.T) {
 	place := NewSignal(Placement{Side: SideBottom, Offset: 4})
 	left := NewSignal[float32](100)
 	tt := NewTester(func() {
-		b := ButtonBase().Label("anchor").Style(func() Style {
-			return Style{Position: style.Absolute, Left: style.Px(left.Get()), Top: style.Px(100), Width: 40, Height: 20}
-		})
+		b := ButtonBase().Label("anchor").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(left.Get()), style.Top(100), style.Width(40), style.Height(20))
+		}))
 		Dynamic(func() {
-			AttachTo(b, place.Get(), func(p Element) { p.Label("panel").Style(Style{Width: 60, Height: 30}) })
+			AttachTo(b, place.Get(), func(p Element) { p.Label("panel").Style(style.Width(60), style.Height(30)) })
 		})
 	}, 400, 300)
 	tt.Frame()
@@ -354,9 +354,9 @@ func TestAttachToInlineText(t *testing.T) {
 			Text("Read the ")
 			link = Link("guide", "https://example.com")
 			Text(" first.")
-		}).Style(Style{Width: 300})
+		}).Style(style.Width(300))
 		AttachTo(link, Placement{Side: SideBottom, EdgeMargin: -1}, func(p Element) {
-			p.Label("card").Style(Style{Width: 80, Height: 40})
+			p.Label("card").Style(style.Width(80), style.Height(40))
 		})
 	}, 400, 200)
 	tt.Frame()
@@ -390,10 +390,10 @@ func TestSelectHighlight(t *testing.T) {
 	var large Element
 	tt := NewTester(func() {
 		sel := SelectBase(size)
-		sel.Trigger.Style(Style{Width: 60, Height: 20}).Label("size")
+		sel.Trigger.Style(style.Width(60), style.Height(20)).Label("size")
 		sel.Popup(func(panel Element) {
 			for _, s := range []string{"S", "M", "L"} {
-				it := sel.Item(s).Style(Style{Width: 60, Height: 20}).Children(func() { Text(s) })
+				it := sel.Item(s).Style(style.Width(60), style.Height(20)).Children(func() { Text(s) })
 				if s == "L" {
 					large = it
 				}
@@ -419,7 +419,7 @@ func TestSelectLongListScrolls(t *testing.T) {
 	for _, top := range []float32{20, 200} {
 		value := NewSignal(options[30])
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(top, 20)}).Children(func() {
+			Column().Style(style.Padding(top, 20)).Children(func() {
 				Select(value, options).Label("Choice")
 			})
 		}, 400, 300)
@@ -447,9 +447,9 @@ func TestSliderBaseSettings(t *testing.T) {
 	v, h := NewSignal(0.0), NewSignal(0.0)
 	disabled := NewSignal(false)
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 20, Align: style.Start}).Children(func() {
-			SliderBase(v, 0, 100, SliderOptions{Orientation: Vertical, Step: 10}).Style(Style{Width: 20, Height: 100}).Label("v")
-			SliderBase(h, 0, 100, SliderOptions{Step: 25}).Style(Style{Width: 100, Height: 20}).Label("h").Disabled(disabled)
+		Row().Style(style.Gap(20), style.Align(style.Start)).Children(func() {
+			SliderBase(v, 0, 100, SliderOptions{Orientation: Vertical, Step: 10}).Style(style.Width(20), style.Height(100)).Label("v")
+			SliderBase(h, 0, 100, SliderOptions{Step: 25}).Style(style.Width(100), style.Height(20)).Label("h").Disabled(disabled)
 		})
 	}, 300, 200)
 	r := box(t, tt, "v")
@@ -506,13 +506,13 @@ func TestRangeSteps(t *testing.T) {
 	a, b, s, low, high := NewSignal(50.0), NewSignal(50.0), NewSignal(5.0), NewSignal(10.0), NewSignal(90.0)
 	stars := NewSignal(3)
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Slider(a, 0, 200).Label("plain")
-			SliderBase(b, 0, 100, SliderOptions{Step: 5}).Style(Style{Width: 100, Height: 20}).Label("stepped")
+			SliderBase(b, 0, 100, SliderOptions{Step: 5}).Style(style.Width(100), style.Height(20)).Label("stepped")
 			Stepper(s, 0, 10, 0.5).Label("stepper")
 			RangeSlider(low, high, 0, 100, 10).Label("price")
 			Rating(stars, 5).Label("stars")
-			Box().Style(Style{Width: 80, Height: 20}).Focusable().Role(RoleSlider).Label("custom").Range(0, 1, 0.5).Step(0.25)
+			Box().Style(style.Width(80), style.Height(20)).Focusable().Role(RoleSlider).Label("custom").Range(0, 1, 0.5).Step(0.25)
 			ProgressBar(0.5).Label("progress")
 		})
 	}, 400, 400)
@@ -546,7 +546,7 @@ func TestPathsLookTheSameWhateverDrewBefore(t *testing.T) {
 	}
 	render := func(before bool) *image.RGBA {
 		return Render(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
 				if before {
 					shape(p, 3.1, 3.1)
 				}
@@ -607,7 +607,7 @@ func TestStrokesAreAsWideAsAsked(t *testing.T) {
 func TestPasteDuringFrame(t *testing.T) {
 	text := NewSignal("")
 	tt := NewTester(func() {
-		TextInputBase(text).Style(Style{Width: 100}).Label("name")
+		TextInputBase(text).Style(style.Width(100)).Label("name")
 	}, 200, 50)
 	tt.Click("name")
 	tt.SetClipboard("ab")
@@ -711,8 +711,8 @@ func TestOnTextKeySeesKeysThatTypeNoText(t *testing.T) {
 					return false
 				}
 				return take[k.Key]
-			}).Style(Style{Width: 100}).Label("draft")
-			TextInputBase(other).Style(Style{Width: 100}).Label("other")
+			}).Style(style.Width(100)).Label("draft")
+			TextInputBase(other).Style(style.Width(100)).Label("other")
 			Shortcut(0, KeyEscape, func() { escapes++ })
 		})
 	}, 200, 100)
@@ -770,7 +770,7 @@ func TestOnTextKeySeesModifiersAndHolds(t *testing.T) {
 				return true
 			}
 			return false
-		}).Style(Style{Width: 100}).Label("draft")
+		}).Style(style.Width(100)).Label("draft")
 	}, 200, 80)
 	tt.Click("draft")
 	tt.Key(0, KeyEnter)
@@ -808,9 +808,9 @@ func TestOnTextKeyTakesEnterByModifier(t *testing.T) {
 		}
 		tt := NewTester(func() {
 			if multiline {
-				TextAreaBase(text).OnTextKey(fn).Style(Style{Width: 100}).Label("draft")
+				TextAreaBase(text).OnTextKey(fn).Style(style.Width(100)).Label("draft")
 			} else {
-				TextInputBase(text).OnTextKey(fn).OnSubmit(func() { submits++ }).Style(Style{Width: 100}).Label("draft")
+				TextInputBase(text).OnTextKey(fn).OnSubmit(func() { submits++ }).Style(style.Width(100)).Label("draft")
 			}
 		}, 200, 50)
 		tt.Click("draft")

@@ -46,7 +46,7 @@ func (t *tester) Frame() {
 }
 
 // fillStyle fills the parent, as the old Fill.
-var fillStyle = ui.Style{Width: style.Fill, Height: style.Fill}
+var fillStyle = style.Of(style.Width(style.Fill), style.Height(style.Fill))
 
 func (t *tester) Move(x, y float32) { t.MoveTo(ui.Point{X: x, Y: y}) }
 

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"testing"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // dialogView is a window with buttons behind a dialog of a text input, a
@@ -17,7 +19,7 @@ func newDialogView() *dialogView {
 }
 
 func (d *dialogView) view() {
-	Row().Style(Style{Gap: 8}).Children(func() {
+	Row().Style(s.Gap(8)).Children(func() {
 		Button("Before")
 		Button("Open").OnClick(func() { d.open.Set(true) })
 		Button("After")
@@ -27,7 +29,7 @@ func (d *dialogView) view() {
 		TextInput(d.name).Label("Name")
 		Select(d.size, []string{"Small", "Large"})
 		Shortcut(Cmd, KeyS, func() { d.inside++ })
-		Row().Style(Style{Gap: 8}).Children(func() {
+		Row().Style(s.Gap(8)).Children(func() {
 			Button("OK").OnClick(func() { d.open.Set(false) })
 			Button("Cancel")
 		})
@@ -197,11 +199,11 @@ func TestFocusWithinAnElementFocusedAsItIsBuilt(t *testing.T) {
 		open, text := NewSignal(false), NewSignal("")
 		var panel, input Element
 		tt := NewTester(func() {
-			anchor := ButtonBase().Style(Style{Width: 40, Height: 20}).Label("anchor").OnClick(func() { open.Set(true) })
+			anchor := ButtonBase().Style(s.Width(40), s.Height(20)).Label("anchor").OnClick(func() { open.Set(true) })
 			body := func(p Element) {
 				panel = p
 				p.Children(func() {
-					input = TextInputBase(text).Style(Style{Width: 100, Height: 20}).AutoFocus()
+					input = TextInputBase(text).Style(s.Width(100), s.Height(20)).AutoFocus()
 				})
 			}
 			if popover {
@@ -258,7 +260,7 @@ func TestShortcutsWaitBehindADialog(t *testing.T) {
 func TestPopoverFollowsItsAnchor(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 8}).Children(func() {
+		Row().Style(s.Gap(8)).Children(func() {
 			Button("A")
 			menu := Button("Menu").OnClick(func() { open.Set(true) })
 			Button("B")
@@ -317,7 +319,7 @@ func TestEscapeGoesToTheFocusedElementFirst(t *testing.T) {
 	open, escapes := NewSignal(true), 0
 	tt := NewTester(func() {
 		Dialog(open, func(Element) {
-			Box().Style(Style{Width: 100, Height: 100}).Focusable().Label("Terminal").AutoFocus().OnKey(func(k KeyEvent) bool {
+			Box().Style(s.Width(100), s.Height(100)).Focusable().Label("Terminal").AutoFocus().OnKey(func(k KeyEvent) bool {
 				if k.Key == KeyEscape {
 					escapes++
 					return true

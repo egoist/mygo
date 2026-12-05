@@ -9,9 +9,9 @@ import (
 )
 
 // exitIn is a tenth of a second's exit.
-var exitIn = Style{Width: 40, Height: 40,
-	Transition: &Transition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}},
-	Exit:       &Style{Opacity: style.Frac(0)}}
+var exitIn = style.Of(style.Width(40), style.Height(40),
+	Animate(&Transition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}),
+	style.Exit(style.Opacity(0)))
 
 // TestCleanupRunsWhenElementGoes: OnCleanup runs once its branch goes,
 // outside the frame, once more for a branch made again, and once as the
@@ -27,13 +27,13 @@ func TestCleanupRunsWhenElementGoes(t *testing.T) {
 			Show(shown, func() {
 				made++
 				n := made
-				Box().Style(Style{Width: 10, Height: 10})
+				Box().Style(style.Width(10), style.Height(10))
 				OnCleanup(func() {
 					ran = append(ran, n)
 					inFrame = inFrame || tt.e.inFrame
 				})
 			})
-			Box().Style(Style{Width: 10, Height: 10})
+			Box().Style(style.Width(10), style.Height(10))
 		})
 	}, 100, 100)
 	for range 3 {
@@ -78,7 +78,7 @@ func TestCleanupUpdatesTheView(t *testing.T) {
 	tt := NewTester(func() {
 		Text(status)
 		Show(shown, func() {
-			Box().Style(Style{Width: 10, Height: 10})
+			Box().Style(style.Width(10), style.Height(10))
 			OnCleanup(func() { status.Set("closed") })
 		})
 	}, 100, 100)
@@ -126,13 +126,13 @@ func TestCleanupWithWindowClosedInFrame(t *testing.T) {
 	var tt *Tester
 	closeNow := NewSignal(false)
 	tt = NewTester(func() {
-		Box().Style(func() Style {
+		Box().Style(style.Dynamic(func() style.Attr {
 			// Painted anew as it is asked to close.
 			if closeNow.Get() {
-				return Style{Width: 10, Height: 10, Background: style.RGB(255, 0, 0)}
+				return style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(255, 0, 0)))
 			}
-			return Style{Width: 10, Height: 10}
-		}).Draw(func(p *Painter, r Rect) {
+			return style.Of(style.Width(10), style.Height(10))
+		})).Draw(func(p *Painter, r Rect) {
 			if closeNow.Peek() {
 				tt.e.close()
 				if len(ran) != 0 {
@@ -160,11 +160,11 @@ func TestCleanupListRowsScrolledOut(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(items, func(i int) int { return i }, func(i int, r ListRow) {
-			Box().Style(Style{Height: 20})
+			Box().Style(style.Height(20))
 			open[i]++
 			OnCleanup(func() { open[i]-- })
 		}).RowHeight(20)
-		l.Style(Style{Width: style.Fill, Height: style.Fill})
+		l.Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 100, 100)
 	if open[0] != 1 {
 		t.Fatalf("open %v", open)

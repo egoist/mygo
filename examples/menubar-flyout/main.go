@@ -35,32 +35,32 @@ func newApp() *app {
 }
 
 var (
-	box     = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 12}
-	title   = ui.Style{FontSize: 17, FontWeight: s.Bold}
-	setting = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center}
-	grow    = ui.Style{Grow: 1}
-	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	end     = ui.Style{Direction: s.Horizontal, Justify: s.End}
+	box     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12))
+	title   = s.Of(s.FontSize(17), s.FontWeight(s.Bold))
+	setting = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Center))
+	grow    = s.Grow(1)
+	muted   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	end     = s.Of(s.Direction(s.Horizontal), s.Justify(s.End))
 )
 
 // panelStyle is the flyout's box: over the popover's material on macOS, on
 // a surface on Windows, which rounds and outlines the flyout, and in a
 // rounded, outlined box elsewhere.
-func panelStyle(vibrant bool) ui.Style {
+func panelStyle(vibrant bool) s.Attr {
 	switch {
 	case vibrant:
 		return box
 	case runtime.GOOS == "windows":
-		return box.With(ui.Style{Background: s.Palette.Surface})
+		return s.Of(box, s.Background(s.Palette.Surface))
 	}
-	return box.With(ui.Style{Background: s.Palette.Surface, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border})
+	return s.Of(box, s.Background(s.Palette.Surface), s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 }
 
 func (a *app) view() {
 	c := ui.Current()
-	c.Root().Style(ui.Style{Background: s.Transparent})
+	c.Root().Style(s.Background(s.Transparent))
 	vibrant := c.Vibrancy()
-	ui.Column().Style(func() ui.Style { return panelStyle(vibrant.Get()) }).Children(func() {
+	ui.Column().Style(s.Dynamic(func() s.Attr { return panelStyle(vibrant.Get()) })).Children(func() {
 		ui.Text("Focus").Style(title)
 		ui.Row().Style(setting).Children(func() {
 			ui.Text("Focus mode").Style(grow)

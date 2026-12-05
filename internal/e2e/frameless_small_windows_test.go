@@ -20,7 +20,7 @@ func TestFramelessWindowSmallerThanCaption(t *testing.T) {
 		w := newWindow(t, mygo.WindowOptions{Panel: panel, Frameless: true, Transparent: true, DisableShadow: true, DisableResize: true,
 			X: 100, Y: 100, Width: 32, Height: 32, UseContentSize: true, Content: ui.View(func() {
 				clearBackground()
-				ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Radius: 16, Background: style.RGB(220, 40, 40)})
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(16), style.Background(style.RGB(220, 40, 40)))
 			})})
 		eventually(t, "the window shown", w.IsVisible)
 		eventually(t, "a window of 32 by 32", func() bool { b := w.Bounds(); return b.Width == 32 && b.Height == 32 })
@@ -69,6 +69,6 @@ func TestFramelessWindowShadowTakenInFullScreen(t *testing.T) {
 func redFill() *ui.Content {
 	return ui.View(func() {
 		clearBackground()
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(220, 40, 40)})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(220, 40, 40)))
 	})
 }

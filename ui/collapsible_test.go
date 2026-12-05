@@ -12,7 +12,7 @@ import (
 func TestCollapsible(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8}).Children(func() {
+		Column().Style(style.Gap(8)).Children(func() {
 			Collapsible("Advanced", open, func() {
 				Text("Inside")
 				Button("Inner")
@@ -122,7 +122,7 @@ func TestAccordionDisabledAndScroll(t *testing.T) {
 	var opens [20]*Signal[bool]
 	var sc Element
 	tt = NewTester(func() {
-		sc = ScrollView().Style(Style{Height: 100, Width: 200}).Children(func() {
+		sc = ScrollView().Style(style.Height(100), style.Width(200)).Children(func() {
 			Accordion(func() {
 				for i := range opens {
 					opens[i] = NewSignal(false)
@@ -150,8 +150,8 @@ func TestToolbar(t *testing.T) {
 				Button("Bold").OnClick(func() { clicks++ })
 				Button("Italic")
 				Spacer()
-				Button("Share").Style(Style{Background: style.Palette.Accent})
-			}).Label("Format").Style(Style{Width: style.Fill})
+				Button("Share").Style(style.Background(style.Palette.Accent))
+			}).Label("Format").Style(style.Width(style.Fill))
 			Button("After")
 		})
 	}, 500, 200)
@@ -192,7 +192,7 @@ func TestCollapsibleMoves(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Collapsible("Advanced", open, func() {
-				Box().Style(Style{Height: 100})
+				Box().Style(style.Height(100))
 			})
 			Button("After")
 		})

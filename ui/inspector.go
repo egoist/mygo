@@ -262,7 +262,7 @@ func (in *inspector) show() {
 	in.panel = &layer{flags: layerFill | layerTop | layerWindow | layerUncounted}
 	e.ctx.pushLayer(in.panel, func(root Element) {
 		// At the right, or along the bottom of a phone.
-		root.baseStyle(Style{Align: style.End, Justify: style.End})
+		root.baseStyle(style.Align(style.End), style.Justify(style.End))
 		in.buildPanel()
 	})
 	in.panel.panel = in.panelEl.id

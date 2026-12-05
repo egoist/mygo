@@ -12,12 +12,12 @@ ui.TextInput(name).
 	Placeholder("Name").
 	OnSubmit(func() { greet(name.Peek()) }).
 	Label("Name").
-	Style(ui.Style{Width: 320})
+	Style(s.Width(320))
 
 ui.TextArea(notes).
 	Placeholder("Notes, on as many lines as you like").
 	Label("Notes").
-	Style(ui.Style{Width: 320, MinHeight: 80, MaxHeight: 160})
+	Style(s.Width(320), s.MinHeight(80), s.MaxHeight(160))
 ```
 
 ## 选项
@@ -51,7 +51,7 @@ ui.Shortcut(ui.Cmd, ui.KeyF, func() { search.Focus() })
 ```go
 doc := ui.NewTextBuffer(contents)
 
-ui.TextAreaBuffer(doc).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+ui.TextAreaBuffer(doc).Style(s.Width(style.Fill), s.Height(style.Fill))
 
 // Saving in the background, from the version as it is now.
 snap := doc.Snapshot()

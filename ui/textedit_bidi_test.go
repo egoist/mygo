@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/text"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // TestTextInputBidiSelection selects with Shift and the arrows from the
@@ -18,9 +20,9 @@ func TestTextInputBidiSelection(t *testing.T) {
 		v := NewSignal("abc אבג def")
 		tt := NewTester(func() {
 			if multi {
-				TextArea(v).Label("field").AutoFocus().Style(Style{Width: 300})
+				TextArea(v).Label("field").AutoFocus().Style(s.Width(300))
 			} else {
-				TextInput(v).Label("field").AutoFocus().Style(Style{Width: 300})
+				TextInput(v).Label("field").AutoFocus().Style(s.Width(300))
 			}
 		}, 400, 200)
 		ed := editOf(t, tt, "field")
@@ -69,7 +71,7 @@ func TestTextInputBidiSelection(t *testing.T) {
 func TestTextInputArrowsMoveVisually(t *testing.T) {
 	v := NewSignal("abc אבג def")
 	tt := NewTester(func() {
-		TextInput(v).Label("field").AutoFocus().Style(Style{Width: 300})
+		TextInput(v).Label("field").AutoFocus().Style(s.Width(300))
 	}, 400, 100)
 	ed := editOf(t, tt, "field")
 	tt.e.handle(func() { ed.setSelection(0, 0) })

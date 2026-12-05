@@ -971,7 +971,7 @@ func TestFitContentDiffHorizontalScrollbar(t *testing.T) {
 	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: layout, FitContent: true, ExpandUnchanged: true}
 		tt := newTester(func() {
-			ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) })
+			ui.ScrollView().Style(fillStyle).Children(func() { DiffView(d).Style(style.Width(style.Fill)) })
 		}, 900, 400)
 		tt.Frame()
 		tt.Frame()
@@ -1167,7 +1167,7 @@ func TestDiffEmptySideShowsNoLine(t *testing.T) {
 					oldN, newN = 0, 3
 					what = "added"
 				}
-				tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
+				tt := newTester(func() { DiffView(d).Style(style.Width(style.Fill)) }, 800, 600)
 				tt.Frame()
 				tt.Frame()
 				want := 3 * float64(d.eds[1].view.lineHeight)
@@ -1250,7 +1250,7 @@ func TestDiffPatchEditedToEmpty(t *testing.T) {
 		for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
 			d := &DiffState{Layout: layout, FitContent: true}
 			d.SetPatch(p[0])
-			tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(style.Width(style.Fill)) }, 800, 600)
 			tt.Frame()
 			c.edit(d)
 			tt.Frame()
@@ -1367,8 +1367,8 @@ func TestViewportHeightAfterResize(t *testing.T) {
 	var diffH, editorH float64
 	tt := newTester(func() {
 		ui.Column().Style(fillStyle).Children(func() {
-			DiffView(d).Style(ui.Style{Grow: 1, Width: style.Fill})
-			View(st).Style(ui.Style{Grow: 1, Width: style.Fill})
+			DiffView(d).Style(style.Grow(1), style.Width(style.Fill))
+			View(st).Style(style.Grow(1), style.Width(style.Fill))
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -1981,7 +1981,7 @@ func TestDiffViewDeletionAfterFinalNewline(t *testing.T) {
 func TestDiffViewFollowsScaleUnasked(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\nB\nc\n")}
 	tt := ui.NewTester(func() {
-		DiffView(d).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
+		DiffView(d).Style(style.Width(400), style.Height(200))
 	}, 400, 200)
 	if lh := d.eds[1].view.lineHeight; lh != 20 {
 		t.Fatalf("at scale 1, lines %v high, want 20", lh)
@@ -2005,7 +2005,7 @@ func TestDiffPartsStayUnderThePointer(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\nd\n"), New: NewBuffer("a\nB\nc\nd\n"), Editable: true, HunkActions: true,
 		OnGutterButton: func(r DiffLineRange) { clicked = append(clicked, r) }}
 	tt := ui.NewTester(func() {
-		DiffView(d).Style(ui.Style{Width: style.Px(600), Height: style.Px(200)})
+		DiffView(d).Style(style.Width(600), style.Height(200))
 	}, 600, 200)
 	lh := d.eds[1].view.lineHeight
 	tt.MoveTo(ui.Point{X: 400, Y: 1.5 * lh})

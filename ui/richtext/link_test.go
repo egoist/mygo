@@ -11,7 +11,7 @@ func linkTester(t *testing.T, doc *Document, width int) (*ui.Tester, *[]string) 
 	t.Helper()
 	opened := new([]string)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			EditorBase(doc, EditorOptions{OnLink: func(url string) {
 				*opened = append(*opened, url)
 			}})

@@ -6,15 +6,15 @@
 
 ```go
 var (
-	photos = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
-	form   = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1)), GapX: 16, GapY: 8}
-	title  = ui.Style{FontWeight: s.Bold, ColumnSpan: -1} // across every column
-	bioBox = ui.Style{RowSpan: 2}
+	photos = s.Of(s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(12))
+	form   = s.Of(s.Columns(s.Tracks(s.FitContent(), s.Fr(1))), s.GapX(16), s.GapY(8))
+	title  = s.Of(s.FontWeight(s.Bold), s.ColumnSpan(-1)) // across every column
+	bioBox = s.RowSpan(2)
 )
 
 ui.Box().Style(photos).Children(func() {
 	ui.For(app.photos, func(p Photo) int { return p.ID }, func(p Photo) {
-		ui.Image(p.Thumb).Style(ui.Style{Height: 96, Radius: 8})
+		ui.Image(p.Thumb).Style(s.Height(96), s.Radius(8))
 	})
 })
 
@@ -35,8 +35,8 @@ ui.Box().Style(form).Children(func() {
 
 ```go
 var (
-	panes   = ui.Style{Columns: s.Tracks(s.Fr(1).Min(240), s.Fixed(320))}
-	toolbar = ui.Style{Columns: s.Tracks(s.Fr(1).MinContent(), s.FitContent()), GapX: 8}
+	panes   = s.Columns(s.Tracks(s.Fr(1).Min(240), s.Fixed(320)))
+	toolbar = s.Of(s.Columns(s.Tracks(s.Fr(1).MinContent(), s.FitContent())), s.GapX(8))
 )
 ```
 
@@ -59,9 +59,9 @@ var (
 子元素的 `Margin` 让它与单元格的边缘保持距离，并计入适应内容的轨道。自动外边距（`s.AutoMargin`）像 CSS 一样，在对齐之前占据单元格中剩余的空间：两侧都是自动外边距时子元素居中，只有一侧时把它推到另一侧。
 
 ```go
-ui.Box().Style(ui.Style{Columns: s.Repeat(2, s.FitContent()), Align: s.Baseline, GapX: 8}).Children(func() {
-	ui.Text("42").Style(ui.Style{FontSize: 40})
-	ui.Text("points").Style(ui.Style{Margin: s.Pad(0, 0, 0, 4)})
+ui.Box().Style(s.Columns(s.Repeat(2, s.FitContent())), s.Align(s.Baseline), s.GapX(8)).Children(func() {
+	ui.Text("42").Style(s.FontSize(40))
+	ui.Text("points").Style(s.Margin(0, 0, 0, 4))
 })
 ```
 

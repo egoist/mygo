@@ -13,7 +13,7 @@ import (
 func TestTextAreaKeepsViewOnAppText(t *testing.T) {
 	v := NewSignal(strings.Repeat("a line of the log\n", 2000))
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Grow: 1}).AutoFocus()
+		TextArea(v).Label("area").Style(style.Grow(1)).AutoFocus()
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Key(Ctrl, KeyHome)
@@ -35,8 +35,8 @@ func TestInputShowsItsStartUnfocused(t *testing.T) {
 	long := NewSignal(strings.Repeat("abc ", 60))
 	tt := NewTester(func() {
 		Column().Children(func() {
-			TextInput(long).Label("Long").Style(Style{Width: 120})
-			TextInput(NewSignal("")).Label("Other").Style(Style{Width: 120})
+			TextInput(long).Label("Long").Style(style.Width(120))
+			TextInput(NewSignal("")).Label("Other").Style(style.Width(120))
 		})
 	}, 300, 80)
 	ed := editOf(t, tt, "Long")
@@ -70,9 +70,9 @@ func TestTextAreaAppTextWhileDragging(t *testing.T) {
 		}
 		tt := NewTester(func() {
 			if buffer {
-				TextAreaBuffer(buf).Label("area").Style(Style{Grow: 1})
+				TextAreaBuffer(buf).Label("area").Style(style.Grow(1))
 			} else {
-				TextArea(v).Label("area").Style(Style{Grow: 1})
+				TextArea(v).Label("area").Style(style.Grow(1))
 			}
 		}, 300, 200)
 		ed := editOf(t, tt, "area")
@@ -102,7 +102,7 @@ func TestTextAreaAppTextWhileDragging(t *testing.T) {
 func TestTextAreaLineEndsAtWrap(t *testing.T) {
 	s := NewSignal("the quick brown fox jumps over the lazy dog and keeps running")
 	tt := NewTester(func() {
-		TextArea(s).Label("area").Style(Style{Width: 160})
+		TextArea(s).Label("area").Style(style.Width(160))
 	}, 200, 400)
 	ed := editOf(t, tt, "area")
 	first := ed.paras[0].l.Lines[0]
@@ -134,7 +134,7 @@ func TestTextAreaLineEndsAtWrap(t *testing.T) {
 func TestTextAreaRevealsWrapped(t *testing.T) {
 	s := strings.Repeat("short\n", 2000) + strings.Repeat(strings.Repeat("word ", 80)+"\n", 300) + "end"
 	tt := NewTester(func() {
-		TextArea(NewSignal(s)).Label("area").Style(Style{Grow: 1}).AutoFocus()
+		TextArea(NewSignal(s)).Label("area").Style(style.Grow(1)).AutoFocus()
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	r := box(t, tt, "area")
@@ -158,7 +158,7 @@ func TestTextAreaRevealsWrapped(t *testing.T) {
 func TestTextAreaShowsThroughPadding(t *testing.T) {
 	v := NewSignal(strings.Repeat("line\n", 200))
 	tt := NewTester(func() {
-		TextArea(v).Label("area").Style(Style{Grow: 1, Padding: style.Pad(8)}).AutoFocus()
+		TextArea(v).Label("area").Style(style.Grow(1), style.Padding(8)).AutoFocus()
 	}, 400, 300)
 	ed := editOf(t, tt, "area")
 	tt.Key(Ctrl, KeyHome)
@@ -175,7 +175,7 @@ func TestTextAreaInForm(t *testing.T) {
 	bio := NewSignal("The first line")
 	tt := NewTester(func() {
 		Form(func() {
-			Field("About you", func() { TextArea(bio).Label("bio").Style(Style{Height: 110}) })
+			Field("About you", func() { TextArea(bio).Label("bio").Style(style.Height(110)) })
 		})
 	}, 500, 300)
 	label := textAt(t, tt, "About you", 0) // half way down its line

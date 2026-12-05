@@ -228,7 +228,7 @@ func TestFillVariant(t *testing.T) {
 // color.
 func TestSymbolDraws(t *testing.T) {
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
 			Symbol("square.fill").Size(30).Color(style.RGB(0, 0, 255))
 		})
 	}, 40, 40)

@@ -26,23 +26,23 @@ func ListRow(o RowOptions) ui.Element {
 	if o.Subtitle != "" {
 		label += ", " + o.Subtitle // screen readers read the row as one
 	}
-	row := ui.Row().BaseStyle(ui.Style{Direction: style.Horizontal, Align: style.Center, Width: style.Fill, MinHeight: style.Px(minH),
-		Padding: style.Pad(10, 16), Gap: 12, Pressed: pressStyle()}).Role(ui.RoleButton).Label(label)
+	row := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Width(style.Fill), style.MinHeight(minH),
+		style.Padding(10, 16), style.Gap(12), style.Pressed(pressStyle())).Role(ui.RoleButton).Label(label)
 	row.Children(func() {
 		if o.Leading != nil {
 			o.Leading()
 		}
-		ui.Column().Style(ui.Style{Grow: 1, Gap: 2}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
 			ui.Text(o.Title)
 			if o.Subtitle != "" {
-				ui.Text(o.Subtitle).Style(ui.Style{FontSize: 14, TextColor: style.Palette.TextMuted})
+				ui.Text(o.Subtitle).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 		if o.Trailing != nil {
 			o.Trailing()
 		}
 		if o.Disclosure && Current() == Cupertino {
-			ui.Text("›").Style(ui.Style{FontSize: 20, TextColor: style.Palette.TextMuted})
+			ui.Text("›").Style(style.FontSize(20), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 	return press(row)
@@ -53,21 +53,21 @@ func ListRow(o RowOptions) ui.Element {
 // over the list.
 func Section(header string, rows func()) ui.Element {
 	cupertino := Current() == Cupertino
-	col := ui.Column().BaseStyle(ui.Style{Width: style.Fill, Gap: 6})
+	col := ui.Column().BaseStyle(style.Width(style.Fill), style.Gap(6))
 	if cupertino {
-		col.Style(ui.Style{Padding: style.Pad(0, 16)})
+		col.Style(style.Padding(0, 16))
 	}
 	col.Children(func() {
 		if header != "" {
-			st := ui.Style{FontSize: 13, TextColor: style.Palette.TextMuted}
+			st := style.Of(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 			if !cupertino {
-				st.Padding = style.Pad(0, 16)
+				st = style.Of(st, style.Padding(0, 16))
 			}
 			ui.Text(header).Style(st)
 		}
-		body := ui.Column().BaseStyle(ui.Style{Width: style.Fill})
+		body := ui.Column().BaseStyle(style.Width(style.Fill))
 		if cupertino {
-			body.Style(ui.Style{Background: style.Palette.Surface, Radius: 10, Overflow: style.Clip})
+			body.Style(style.Background(style.Palette.Surface), style.Radius(10), style.Overflow(style.Clip))
 		}
 		body.Children(rows)
 	})

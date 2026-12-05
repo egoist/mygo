@@ -8,7 +8,7 @@ color picked from the name so each person keeps theirs. By default it is a
 little more than twice as high as the theme's font size.
 
 ```go
-ui.Row().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 	ui.Avatar(user.Name, user.Photo) // a *ui.Bitmap, or nil
 	ui.Text(user.Name)
 })

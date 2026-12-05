@@ -45,17 +45,17 @@ func newApp() *app {
 }
 
 var (
-	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12, Padding: s.Pad(16)}
-	row    = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
-	swatch = ui.Style{Width: 14, Height: 14, Radius: 7}
-	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	clear  = ui.Style{Background: s.Transparent}
+	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(16))
+	row    = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
+	swatch = s.Of(s.Width(14), s.Height(14), s.Radius(7))
+	muted  = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	clear  = s.Background(s.Transparent)
 )
 
 func (a *app) view() {
 	ui.Column().Style(page).Children(func() {
 		ui.Row().Style(row).Children(func() {
-			ui.Box().Style(func() ui.Style { return swatch.With(ui.Style{Background: colors[a.color.Get()].color}) })
+			ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(swatch, s.Background(colors[a.color.Get()].color)) }))
 			var b ui.Element
 			b = ui.Button(func() string { return colors[a.color.Get()].name + " ▾" }).
 				OnClick(func() { a.toggleList(b.Bounds()) })
@@ -93,9 +93,9 @@ func (a *app) toggleList(button ui.Rect) {
 }
 
 var (
-	colorRow    = ui.Style{Direction: s.Horizontal, Height: 28, Gap: 8, Padding: s.Pad(0, 8), Align: s.Center, Radius: 6}
-	colorChosen = colorRow.With(ui.Style{Background: s.Palette.Accent, TextColor: s.Palette.AccentText})
-	dot         = ui.Style{Width: 12, Height: 12, Radius: 6}
+	colorRow    = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Gap(8), s.Padding(0, 8), s.Align(s.Center), s.Radius(6))
+	colorChosen = s.Of(colorRow, s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+	dot         = s.Of(s.Width(12), s.Height(12), s.Radius(6))
 )
 
 func (a *app) listView() {
@@ -106,14 +106,14 @@ func (a *app) listView() {
 	ui.Shortcut(0, ui.KeyEnter, func() { a.choose(a.hover.Peek()) })
 	c.Root().Style(clear)
 	hovered := ui.NewSelector[int](a.hover)
-	panel().Style(ui.Style{Padding: s.Pad(6)}).Children(func() {
+	panel().Style(s.Padding(6)).Children(func() {
 		for i, col := range colors {
-			ui.Row().Style(func() ui.Style {
+			ui.Row().Style(s.Dynamic(func() s.Attr {
 				if hovered.Is(i) {
 					return colorChosen
 				}
 				return colorRow
-			}).Label(col.name).Role(ui.RoleMenuItem).
+			})).Label(col.name).Role(ui.RoleMenuItem).
 				OnHover(func(in bool) {
 					if in {
 						a.hover.Set(i)
@@ -121,7 +121,7 @@ func (a *app) listView() {
 				}).
 				OnClick(func() { a.choose(i) }).
 				Children(func() {
-					ui.Box().Style(dot.With(ui.Style{Background: col.color}))
+					ui.Box().Style(dot, s.Background(col.color))
 					ui.Text(col.name)
 				})
 		}
@@ -158,8 +158,8 @@ func (a *app) openEditor(button ui.Rect) {
 func (a *app) editorView() {
 	c := ui.Current()
 	c.Root().Style(clear)
-	panel().Style(ui.Style{Padding: s.Pad(12), Gap: 8}).Children(func() {
-		ui.Text("Note").Style(ui.Style{FontWeight: s.Bold})
+	panel().Style(s.Padding(12), s.Gap(8)).Children(func() {
+		ui.Text("Note").Style(s.FontWeight(s.Bold))
 		// The input has the focus and takes Enter itself.
 		ui.TextInput(a.note).Placeholder("Write something").OnSubmit(func() { a.editor.Close() }).
 			Label("Note text").Focus()
@@ -190,15 +190,15 @@ func (a *app) aboutView() {
 	c := ui.Current()
 	c.Root().Style(clear)
 	vibrant := c.Vibrancy()
-	box := ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(12), Gap: 4}
+	box := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(4))
 	// Over the popover's material, or in a panel where there is none.
-	ui.Column().Style(func() ui.Style {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
 		if vibrant.Get() {
 			return box
 		}
-		return panelStyle().With(box)
-	}).Children(func() {
-		ui.Text("Flyout").Style(ui.Style{FontWeight: s.Bold})
+		return s.Of(panelStyle(), box)
+	})).Children(func() {
+		ui.Text("Flyout").Style(s.FontWeight(s.Bold))
 		ui.Text("Windows owned by their parent, placed next to an anchor.").Style(muted)
 	})
 }
@@ -206,14 +206,14 @@ func (a *app) aboutView() {
 // panelStyle is the box a flyout draws: the window itself draws nothing.
 // The shadow of a window outlines it on macOS, and Windows rounds and
 // outlines the window too: elsewhere, a border does.
-func panelStyle() ui.Style {
-	box := ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Palette.Surface}
+func panelStyle() s.Attr {
+	box := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface))
 	switch runtime.GOOS {
 	case "darwin":
-		box.Radius = 10
+		box = s.Of(box, s.Radius(10))
 	case "windows":
 	default:
-		box = box.With(ui.Style{Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border})
+		box = s.Of(box, s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	}
 	return box
 }

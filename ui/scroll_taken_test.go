@@ -13,12 +13,12 @@ import (
 func TestScrollTakenReachesSurface(t *testing.T) {
 	handled := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ScrollView().Style(Style{Width: 200, Height: 100}).Children(func() {
-				Box().Style(Style{Width: 200, Height: 400})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ScrollView().Style(style.Width(200), style.Height(100)).Children(func() {
+				Box().Style(style.Width(200), style.Height(400))
 			})
-			Box().Style(Style{Width: 200, Height: 50}).OnScroll(func(ScrollEvent) bool { handled++; return true })
-			Box().Style(Style{Width: 200, Height: 50})
+			Box().Style(style.Width(200), style.Height(50)).OnScroll(func(ScrollEvent) bool { handled++; return true })
+			Box().Style(style.Width(200), style.Height(50))
 		})
 	}, 300, 300)
 	scroll := func(x, y, dx, dy float32) bool {

@@ -56,7 +56,7 @@ func TestUncappedFramesComeAtOnce(t *testing.T) {
 	uncapped(t)
 	s := &pacedSurface{}
 	h, frame, _ := pacedHost(t, s, func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(20)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			p.AnimationFrameRate(30)
 		})
 	})
@@ -87,7 +87,7 @@ func TestUncappedIdleAsksNoFrame(t *testing.T) {
 	moving := true
 	s := &refreshSurface{}
 	h, _, _ := pacedHost(t, s, func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(20)}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(20)).Draw(func(p *Painter, r Rect) {
 			if moving {
 				p.AnimationFrame()
 			}

@@ -94,7 +94,7 @@ func TestNativeFlyoutClickKeepsKeyboard(t *testing.T) {
 	eventually(t, "the parent focused", parent.IsFocused)
 	anchor := mygo.Rectangle{X: 10, Y: 10, Width: 20, Height: 20}
 	fl := mygo.NewFlyout(mygo.FlyoutOptions{Parent: parent, Anchor: anchor, Width: 200, Height: 120, Content: ui.View(func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 204, 0)}).
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 204, 0))).
 			OnClick(func() { clicks.Add(1) }).Draw(countFrames(&frames))
 	})})
 	defer fl.Destroy()
@@ -263,7 +263,7 @@ func TestFlyoutToggle(t *testing.T) {
 	}
 	view := func() {
 		ui.Box().Children(func() {
-			ui.Button("Toggle").Style(ui.Style{Width: 120, Height: 30}).OnClick(toggle)
+			ui.Button("Toggle").Style(style.Width(120), style.Height(30)).OnClick(toggle)
 		})
 	}
 	drawn := make(chan struct{}, 1)

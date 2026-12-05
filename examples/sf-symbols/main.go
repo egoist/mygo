@@ -56,16 +56,16 @@ var (
 	sizes   = [...]float32{16, 24, 32, 48}
 	colors  = [...]s.Color{s.Palette.Text, s.Palette.Accent, s.Palette.TextMuted}
 
-	page    = ui.Style{Width: s.Fill, Height: s.Fill}
-	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(16), Align: s.Center}
-	muted   = ui.Style{TextColor: s.Palette.TextMuted}
-	grid    = ui.Style{Grow: 1, Gap: 10, Padding: s.Pad(0, 16, 16, 16)}
-	cell    = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 10, Padding: s.Pad(6), Radius: 8,
-		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
-	stage = ui.Style{Height: s.Px(48), Align: s.Center, Justify: s.Center}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	toolbar = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Padding(16), s.Align(s.Center))
+	muted   = s.TextColor(s.Palette.TextMuted)
+	grid    = s.Of(s.Grow(1), s.Gap(10), s.Padding(0, 16, 16, 16))
+	cell    = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(6), s.Radius(8),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	stage = s.Of(s.Height(48), s.Align(s.Center), s.Justify(s.Center))
 	// The cell's width, with long names ending in an ellipsis: the
 	// tooltip shows them whole.
-	caption = ui.Style{FontSize: 11, TextColor: s.Palette.TextMuted, AlignSelf: s.Stretch, TextAlign: s.Center, MaxLines: 1}
+	caption = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.AlignSelf(s.Stretch), s.TextAlign(s.Center), s.MaxLines(1))
 )
 
 func newGallery(names []string) *gallery {
@@ -100,7 +100,7 @@ func (g *gallery) filter(query string) []entry {
 func (g *gallery) view() {
 	ui.Column().Style(page).Children(func() {
 		ui.Row().Style(toolbar).Children(func() {
-			ui.TextInput(g.query).Placeholder("Search").Label("Search symbols").Style(ui.Style{Width: s.Px(220)})
+			ui.TextInput(g.query).Placeholder("Search").Label("Search symbols").Style(s.Width(220))
 			ui.Segmented(g.size, "16", "24", "32", "48").Label("Size")
 			ui.Segmented(g.color, "Text", "Accent", "Muted").Label("Color")
 			ui.Segmented(g.weight, "Light", "Regular", "Semibold", "Black").Label("Weight")

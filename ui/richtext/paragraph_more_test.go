@@ -13,7 +13,7 @@ func fillEditor(doc *Document, o EditorOptions) {
 	if o.FontSize == 0 {
 		o.FontSize = 10
 	}
-	ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		EditorBase(doc, o)
 	})
 }
@@ -52,8 +52,8 @@ func TestVisibleParagraphsGutter(t *testing.T) {
 	scroll := ui.NewScrollState()
 	tt := ui.NewTester(func() {
 		var gutter ui.Element
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			gutter = ui.Box().Style(ui.Style{Width: 40, Overflow: style.Clip}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			gutter = ui.Box().Style(style.Width(40), style.Overflow(style.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
 				boxes = doc.VisibleParagraphs()
 				marks = marks[:0]
 				for _, b := range boxes {
@@ -63,7 +63,7 @@ func TestVisibleParagraphsGutter(t *testing.T) {
 				}
 			})
 			Editor(doc, EditorOptions{Theme: &Theme{ParagraphSpacing: 1}}).TrackScroll(scroll).
-				Style(ui.Style{Grow: 1})
+				Style(style.Grow(1))
 		})
 		ui.Effect(func() {
 			scroll.Y()

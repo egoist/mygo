@@ -38,11 +38,11 @@ func TestDraggableFollowsThePointer(t *testing.T) {
 	var seen Point
 	clicks := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(Style{Width: 50, Height: 50}).
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Width(50), style.Height(50)).
 				OnClick(func() { clicks++ }).
 				Draggable(offset, DraggableOptions{Dragging: dragging})
-			Text("").Style(func() Style { seen = offset.Get(); return Style{} })
+			Text("").Style(style.Dynamic(func() style.Attr { seen = offset.Get(); return cstyle{} }))
 		})
 	}, 400, 200)
 	tt.PressButton(Point{25, 25}, 0, 1)
@@ -210,8 +210,8 @@ func TestDraggableCatchesItMoving(t *testing.T) {
 func TestDraggableWithoutMotion(t *testing.T) {
 	shown := NewSignal(Point{})
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(Style{Width: 40, Height: 40}).
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Width(40), style.Height(40)).
 				Draggable(nil, DraggableOptions{Snap: Nearest(Point{}), Shown: shown})
 		})
 	}, 400, 200)
@@ -230,8 +230,8 @@ func TestDraggableWithoutMotion(t *testing.T) {
 func TestDraggableInATransformedParent(t *testing.T) {
 	offset := NewSignal(Point{})
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 60, Pose: style.Pose{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).Children(func() {
-			Box().Style(Style{Width: 20, Height: 20}).Draggable(offset, DraggableOptions{})
+		Box().Style(style.Width(100), style.Height(60), style.Pose(style.Transform{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)})).Children(func() {
+			Box().Style(style.Width(20), style.Height(20)).Draggable(offset, DraggableOptions{})
 		})
 	}, 400, 200)
 	throwCard(tt, Point{10, 10}, 40, 20, 4)
@@ -247,14 +247,14 @@ func TestDraggableWithAPose(t *testing.T) {
 	offset := NewSignal(Point{})
 	dragging := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 400, Height: 200}).Children(func() {
-			Box().Label("card").Style(func() Style {
-				st := Style{Width: 40, Height: 40}
+		Box().Style(style.Width(400), style.Height(200)).Children(func() {
+			Box().Label("card").Style(style.Dynamic(func() cstyle {
+				st := style.Of(style.Width(40), style.Height(40))
 				if dragging.Get() {
-					st.Pose = style.Pose{Scale: 2}
+					st.Pose = style.Transform{Scale: 2}
 				}
 				return st
-			}).Draggable(offset, DraggableOptions{Dragging: dragging})
+			})).Draggable(offset, DraggableOptions{Dragging: dragging})
 		})
 	}, 400, 200)
 	throwCard(tt, Point{20, 20}, 60, 30, 6)

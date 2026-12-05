@@ -68,7 +68,7 @@ func newMayoi(withSound bool) *mayoi {
 }
 
 func (g *mayoi) view() {
-	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#272c3f")}).Label("Mayoi")
+	game.View(g).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#272c3f"))).Label("Mayoi")
 }
 
 func (g *mayoi) start() {
@@ -411,7 +411,7 @@ func layout(st span) *text.Layout {
 	if len(shaped) > 512 {
 		clear(shaped) // the times and counts that went by
 	}
-	l := ui.ShapeText(st.text, ui.Style{FontSize: st.size, FontWeight: st.weight, LetterSpacing: st.spacing}, 0)
+	l := ui.ShapeText(st.text, s.Of(s.FontSize(st.size), s.FontWeight(st.weight), s.LetterSpacing(st.spacing)), 0)
 	shaped[key] = l
 	return l
 }

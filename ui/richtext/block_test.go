@@ -40,7 +40,7 @@ func TestBlockElementTakesTheTextsWidth(t *testing.T) {
 	var widths []float32
 	at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
 		widths = append(widths, width)
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	}}
 	// The block first: no paragraph of text is laid out before it.
 	doc := NewDocument(TextOf(
@@ -58,7 +58,7 @@ func TestBlockElementTakesTheTextsWidth(t *testing.T) {
 // text below it is below it.
 func TestBlockElementIsPlaced(t *testing.T) {
 	doc, made := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40, Background: style.RGB(200, 200, 200)}).Label("Card")
+		return ui.Box().Style(style.Height(40), style.Background(style.RGB(200, 200, 200))).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	r, ok := tt.Find("Card")
@@ -86,7 +86,7 @@ func TestBlockElementIsPlaced(t *testing.T) {
 func TestBlockHeightFollowsTheElement(t *testing.T) {
 	height := ui.NewSignal(float32(40))
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(func() ui.Style { return ui.Style{Height: style.Px(height.Get())} }).Label("Card")
+		return ui.Box().Style(style.Dynamic(func() style.Attr { return style.Height(height.Get()) })).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	height.Set(80)
@@ -102,7 +102,7 @@ func TestBlockHeightFollowsTheElement(t *testing.T) {
 func TestBlockElementTakesPress(t *testing.T) {
 	clicks := 0
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		return ui.Row().Style(ui.Style{Height: 40}).Children(func() {
+		return ui.Row().Style(style.Height(40)).Children(func() {
 			ui.Button("Press me").OnClick(func() { clicks++ })
 		})
 	})
@@ -126,7 +126,7 @@ func TestBlockElementTakesPress(t *testing.T) {
 func TestBlockFocusRoundTrip(t *testing.T) {
 	var card ui.Element
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		card = ui.Box().Style(ui.Style{Height: 40}).Focusable().Label("Card")
+		card = ui.Box().Style(style.Height(40)).Focusable().Label("Card")
 		return card
 	})
 	tt := blockTester(t, doc)
@@ -159,7 +159,7 @@ func TestBlocksInViewAreMade(t *testing.T) {
 	for i := range 200 {
 		at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
 			made++
-			return ui.Box().Style(ui.Style{Height: 60}).Label(fmt.Sprint("Card ", i))
+			return ui.Box().Style(style.Height(60)).Label(fmt.Sprint("Card ", i))
 		}}
 		paras = append(paras, para(fmt.Sprint("Paragraph ", i)),
 			Paragraph{Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}}})
@@ -187,7 +187,7 @@ func cardParagraphs(n int, built, dropped *int) []Paragraph {
 			Element: func(width float32) ui.Element {
 				*built++
 				ui.OnCleanup(func() { *dropped++ })
-				return ui.Box().Style(ui.Style{Height: 40}).Label(fmt.Sprint("Card ", i))
+				return ui.Box().Style(style.Height(40)).Label(fmt.Sprint("Card ", i))
 			},
 		}}}}})
 	}
@@ -202,8 +202,8 @@ func TestBlockClippedToTheClip(t *testing.T) {
 	built, dropped := 0, 0
 	doc := NewDocument(TextOf(cardParagraphs(cards, &built, &dropped)...))
 	tt := ui.NewTester(func() {
-		ui.ScrollView().Style(ui.Style{Height: 200, Width: style.Fill}).Children(func() {
-			Editor(doc).Style(ui.Style{Height: 2000})
+		ui.ScrollView().Style(style.Height(200), style.Width(style.Fill)).Children(func() {
+			Editor(doc).Style(style.Height(2000))
 		})
 	}, 500, 400)
 	tt.Frame()
@@ -224,8 +224,8 @@ func TestBlockClippedToTheClip(t *testing.T) {
 func clipScroller(t *testing.T, doc *Document, cards int, built, dropped *int) (*ui.ScrollState, func(dy float32)) {
 	scroll := ui.NewScrollState()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Height: 300, Width: style.Fill}).Children(func() {
-			EditorBase(doc, EditorOptions{NoScrollbar: true}).Style(ui.Style{Width: 400})
+		ui.ScrollView().TrackScroll(scroll).Style(style.Height(300), style.Width(style.Fill)).Children(func() {
+			EditorBase(doc, EditorOptions{NoScrollbar: true}).Style(style.Width(400))
 		})
 	}, 500, 300)
 	tt.Frame()

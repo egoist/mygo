@@ -14,7 +14,7 @@ import (
 func TestLinkTooltip(t *testing.T) {
 	var text Element
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(60, 10)}).Children(func() {
+		Column().Style(style.Padding(60, 10)).Children(func() {
 			text = RichText(func() {
 				Text("see ")
 				Link("here", "https://a.example").Tooltip("Goes to https://a.example")

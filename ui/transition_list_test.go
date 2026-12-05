@@ -19,11 +19,11 @@ func TestTransitionEntersInListRows(t *testing.T) {
 	rows := map[int]Element{}
 	var list *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
+		Column().Style(style.Height(style.Fill)).Children(func() {
 			list = List(n, func(i int) int { return i }, func(i int, _ ListRow) {
-				rows[i] = Text(fmt.Sprintf("Row %d", i)).Style(Style{Height: 22, Transition: tr, Enter: &Style{Opacity: style.Frac(0)}})
-			}).RowStyle(Style{Transition: tr, Enter: &Style{Collapse: true}})
-			list.Style(Style{Grow: 1})
+				rows[i] = Text(fmt.Sprintf("Row %d", i)).Style(style.Height(22), Animate(tr), style.Enter(style.Opacity(0)))
+			}).RowStyle(style.Of(Animate(tr), style.Enter(style.Collapse(true))))
+			list.Style(style.Grow(1))
 		})
 	}, 200, 200)
 	if tt.Animating() {

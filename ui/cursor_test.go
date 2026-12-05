@@ -12,13 +12,13 @@ import (
 func TestCursorFollowsStyle(t *testing.T) {
 	grabbing := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(func() Style {
-			st := Style{Width: s(100), Height: s(100), Background: style.RGB(0, 0, 0), Cursor: style.CursorGrab, Pressed: &Style{Cursor: style.CursorCrosshair}}
+		Box().Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Width(s(100)), style.Height(s(100)), style.Background(style.RGB(0, 0, 0)), style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorCrosshair)))
 			if grabbing.Get() {
 				st.Cursor = style.CursorGrabbing
 			}
 			return st
-		}).OnPointer(func(PointerEvent) {})
+		})).OnPointer(func(PointerEvent) {})
 	}, 200, 200)
 	tt.MoveTo(Point{X: 50, Y: 50})
 	if tt.Cursor() != style.CursorGrab {
@@ -51,9 +51,9 @@ func TestCursorFollowsStyle(t *testing.T) {
 // cursor, which shows the ancestor's.
 func TestCursorDefaultOverridesAncestor(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: s(200), Height: s(100), Direction: style.Horizontal, Cursor: style.CursorText}).OnPointer(func(PointerEvent) {}).Children(func() {
-			Box().Style(Style{Width: s(100), Height: s(100), Background: style.RGB(0, 0, 0), Cursor: style.CursorDefault})
-			Box().Style(Style{Width: s(100), Height: s(100), Background: style.RGB(0, 0, 0)})
+		Box().Style(style.Width(s(200)), style.Height(s(100)), style.Direction(style.Horizontal), style.Cursor(style.CursorText)).OnPointer(func(PointerEvent) {}).Children(func() {
+			Box().Style(style.Width(s(100)), style.Height(s(100)), style.Background(style.RGB(0, 0, 0)), style.Cursor(style.CursorDefault))
+			Box().Style(style.Width(s(100)), style.Height(s(100)), style.Background(style.RGB(0, 0, 0)))
 		})
 	}, 200, 100)
 	tt.MoveTo(Point{X: 50, Y: 50})

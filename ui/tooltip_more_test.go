@@ -13,9 +13,9 @@ import (
 // top.
 func TestTooltipAnchored(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Button("Top").Tooltip("At the top")
-			Column().Style(Style{Height: 100})
+			Column().Style(style.Height(100))
 			Button("A wide button, to rest on its ends").Tooltip("Wide")
 		})
 	}, 400, 300)
@@ -59,11 +59,11 @@ func absf(f float32) float32 {
 func TestTooltipBase(t *testing.T) {
 	made := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(80, 40), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(80, 40), style.Gap(20), style.Align(style.Start)).Children(func() {
 			save := Button("Save")
 			TooltipBase(save, "Saves the file (base)", func(tip Element) {
 				made++
-				tip.Style(Style{Padding: style.Pad(4)})
+				tip.Style(style.Padding(4))
 				Text("Saves the file")
 			})
 			Button("Open").Tooltip("Opens a file")
@@ -123,9 +123,9 @@ func TestTooltipDelay(t *testing.T) {
 			th.TooltipDelay = delay.Get()
 			return &th
 		})
-		Column().Style(Style{Padding: style.Pad(80, 40), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(80, 40), style.Gap(20), style.Align(style.Start)).Children(func() {
 			Button("Default").Tooltip("The default delay")
-			Themed(th).Style(Style{Gap: 20, Align: style.Start}).Children(func() {
+			Themed(th).Style(style.Gap(20), style.Align(style.Start)).Children(func() {
 				Button("Save").Tooltip("Saves the file")
 				Button("Open").Tooltip("Opens a file")
 			})
@@ -208,7 +208,7 @@ func TestTooltipDisabled(t *testing.T) {
 	disabled, off, reach := NewSignal(true), NewSignal(false), NewSignal(false)
 	clicks := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(40), style.Gap(20), style.Align(style.Start)).Children(func() {
 			Button("Open").Tooltip("Opens a file").Disabled(off.Get)
 			Button("Commit").Tooltip("Stage changes to commit").
 				Disabled(func() bool { return disabled.Get() && !reach.Get() }).
@@ -217,7 +217,7 @@ func TestTooltipDisabled(t *testing.T) {
 			Fieldset("Remote", func() {
 				Button("Push").Tooltip("Nothing to push")
 			}).Disabled(disabled.Get)
-			Row().Style(Style{Padding: style.Pad(8)}).Tooltip("Ask for access").Children(func() {
+			Row().Style(style.Padding(8)).Tooltip("Ask for access").Children(func() {
 				Button("Delete").Tooltip("Delete the branch").Disabled(true)
 			})
 		})
@@ -298,7 +298,7 @@ func TestTooltipDisabled(t *testing.T) {
 func TestTooltipHistoryButtons(t *testing.T) {
 	r := NewRouter("/")
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(40), Align: style.Start}).Children(func() {
+		Row().Style(style.Padding(40), style.Align(style.Start)).Children(func() {
 			BackButton(r)
 			ForwardButton(r)
 		})
@@ -324,7 +324,7 @@ func TestTooltipHistoryButtons(t *testing.T) {
 func TestTooltipFocus(t *testing.T) {
 	disabled := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40), Gap: 20, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(40), style.Gap(20), style.Align(style.Start)).Children(func() {
 			Button("Save").Tooltip("Saves the file").Disabled(disabled.Get)
 			Button("Open").Tooltip("Opens a file")
 		})
@@ -403,7 +403,7 @@ func TestTooltipHidesWithMenu(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			open.Set(false)
 			tt := NewTester(func() {
-				Column().Style(Style{Padding: style.Pad(60), Gap: 20, Align: style.Start}).Children(func() {
+				Column().Style(style.Padding(60), style.Gap(20), style.Align(style.Start)).Children(func() {
 					Button("First")
 					button()
 				})
@@ -463,7 +463,7 @@ func TestTooltipHidesWithMenuByKeys(t *testing.T) {
 			if drawn {
 				Current().SetMenuPresentation(PopoverMenus)
 			}
-			Column().Style(Style{Padding: style.Pad(60), Gap: 20, Align: style.Start}).Children(func() {
+			Column().Style(style.Padding(60), style.Gap(20), style.Align(style.Start)).Children(func() {
 				Button("First")
 				MenuButton("More", func(m *Menu) { m.Item("Duplicate") }).Tooltip("More actions")
 			})
@@ -496,7 +496,7 @@ func TestTooltipHidesWithMenuByKeys(t *testing.T) {
 // button's shows; beside it, the toolbar's.
 func TestTooltipInnermost(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(20)}).Tooltip("The toolbar").Children(func() {
+		Row().Style(style.Padding(20)).Tooltip("The toolbar").Children(func() {
 			Button("Cut").Tooltip("Cut the selection")
 		})
 	}, 300, 200)
@@ -517,10 +517,10 @@ func TestTooltipInnermost(t *testing.T) {
 func TestTooltipTakesNoWheel(t *testing.T) {
 	s := NewScrollState()
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).TrackScroll(s).Children(func() {
-			Column().Style(Style{Height: 80, NoShrink: true})
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(s).Children(func() {
+			Column().Style(style.Height(80), style.NoShrink(true))
 			Button("Save").Tooltip("Saves the file")
-			Column().Style(Style{Height: 1000, NoShrink: true})
+			Column().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 300, 300)
 	// The keyboard focus shows the tip, which stays as the pointer comes

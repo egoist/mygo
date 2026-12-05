@@ -11,13 +11,13 @@ import (
 // ClipInset hides, nor of one collapsed, but what is under it.
 func TestDeepHitWhatShows(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Label("under").Style(Style{Width: style.Px(200), Height: style.Px(100)}).Children(func() {
-			Box().Label("clipped").Style(Style{Position: style.Absolute, Left: 0, Top: 0, Width: style.Px(100), Height: style.Px(100),
-				ClipInset: style.Inset{Left: 50, Percent: true}}).Children(func() {
-				sized(100, 100, Style{}).Label("inside")
+		Box().Label("under").Style(style.Width(200), style.Height(100)).Children(func() {
+			Box().Label("clipped").Style(style.Position(style.Absolute), style.Width(100), style.Height(100),
+				style.ClipInset(style.Inset{Left: 50, Percent: true})).Children(func() {
+				sized(100, 100, cstyle{}).Label("inside")
 			})
-			Box().Label("collapsed").Style(Style{Position: style.Absolute, Left: 100, Top: 0, Width: style.Px(100), Height: style.Px(100),
-				Collapse: true})
+			Box().Label("collapsed").Style(style.Position(style.Absolute), style.Left(100), style.Width(100), style.Height(100),
+				style.Collapse(true))
 		})
 	}, 300, 200)
 	under := tt.find("under")

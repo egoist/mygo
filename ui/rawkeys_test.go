@@ -22,7 +22,7 @@ func keysTester(take func(KeyEvent) bool) (*Tester, *[]keyNote) {
 		}
 	}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100, Background: style.RGB(200, 200, 200)}).Focusable().
+		Box().Style(style.Width(100), style.Height(100), style.Background(style.RGB(200, 200, 200))).Focusable().
 			OnKey(hear(true)).OnKeyUp(hear(false)).Focus()
 	}, 200, 200)
 	return tt, &got
@@ -95,7 +95,7 @@ func TestModifierKeyTaken(t *testing.T) {
 	var mods Modifiers
 	shortcut := 0
 	tt = NewTester(func() {
-		Box().Style(Style{Width: 50, Height: 50}).OnKey(func(KeyEvent) bool { t.Error("an element without the focus heard a key"); return true })
+		Box().Style(style.Width(50), style.Height(50)).OnKey(func(KeyEvent) bool { t.Error("an element without the focus heard a key"); return true })
 		Shortcut(Ctrl, KeyUnknown, func() { shortcut++ })
 	}, 200, 200)
 	if tt.CodeDown(Ctrl, CodeControlLeft) {

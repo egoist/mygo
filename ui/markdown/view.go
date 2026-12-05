@@ -355,7 +355,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	st.root = newRow(blockKey{kind: parser.Root})
 	st.footnotes = newRow(blockKey{kind: parser.Root})
 	th := &st.th
-	sv := ui.Style{FontSize: th.FontSize, LineHeight: th.LineHeight, TextColor: th.Text, Font: th.Font}
+	sv := style.Of(style.FontSize(th.FontSize), style.LineHeight(th.LineHeight), style.TextColor(th.Text), style.Font(th.Font))
 	root := ui.Column().BaseStyle(sv)
 	ui.OnCleanup(func() {
 		if st.ticking {
@@ -395,8 +395,8 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	root.Children(func() {
 		st.blocks(c, st.root)
 		ui.Show(func() bool { return len(st.footnotes.kids.Get()) > 0 }, func() {
-			ui.Column().Style(ui.Style{Padding: style.Pad(th.em(1.2), 0, 0, 0)}).Children(func() {
-				ui.Box().Style(ui.Style{Height: style.Px(1), Background: th.Rule})
+			ui.Column().Style(style.Padding(th.em(1.2), 0, 0, 0)).Children(func() {
+				ui.Box().Style(style.Height(1), style.Background(th.Rule))
 			})
 			ui.For(st.footnotes.kids, rowKey, func(r *blockRow) { st.footnote(c, r) })
 		})
@@ -1012,7 +1012,7 @@ func (st *viewState) blocks(c *ui.Context, r *blockRow) {
 // block makes the elements of a block: a box holding the room above it,
 // fading as a whole where it does, and what it shows.
 func (st *viewState) block(c *ui.Context, r *blockRow) {
-	box := ui.Column().Style(func() ui.Style {
+	box := ui.Column().Style(style.Dynamic(func() style.Attr {
 		top := r.top.Get()
 		if top < 0 {
 			top = 0
@@ -1020,12 +1020,12 @@ func (st *viewState) block(c *ui.Context, r *blockRow) {
 				top = -r.top.Peek()
 			}
 		}
-		s := ui.Style{Padding: style.Pad(top, 0, 0, 0)}
+		s := style.Padding(top, 0, 0, 0)
 		if a := r.alpha.Get(); a < 1 {
-			s.Opacity = style.Frac(a)
+			s = style.Of(s, style.Opacity(a))
 		}
 		return s
-	})
+	}))
 	r.el = box
 	if st.o.Block == nil {
 		box.Children(func() { st.making(r, func() { st.content(c, r) }) })
@@ -1066,21 +1066,21 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 			st.images(c, r)
 			return
 		}
-		st.text(r, ui.Style{})
+		st.text(r, style.Attr{})
 	case parser.Heading:
 		h := th.Headings[r.key.level-1]
-		s := ui.Style{FontSize: th.em(h.Size), FontWeight: h.Weight, TextColor: h.Color}
+		s := style.Of(style.FontSize(th.em(h.Size)), style.FontWeight(h.Weight), style.TextColor(h.Color))
 		if !h.Rule {
 			st.text(r, s)
 			return
 		}
-		ui.Column().Style(ui.Style{Gap: th.em(0.3)}).Children(func() {
+		ui.Column().Style(style.Gap(th.em(0.3))).Children(func() {
 			st.text(r, s)
-			ui.Box().Style(ui.Style{Height: style.Px(1), Background: th.Rule})
+			ui.Box().Style(style.Height(1), style.Background(th.Rule))
 		})
 	case parser.ThematicBreak:
-		ui.Column().Style(ui.Style{Padding: style.Pad(th.em(0.25), 0)}).Children(func() {
-			ui.Box().Style(ui.Style{Height: style.Px(1), Background: th.Rule})
+		ui.Column().Style(style.Padding(th.em(0.25), 0)).Children(func() {
+			ui.Box().Style(style.Height(1), style.Background(th.Rule))
 		})
 	case parser.CodeBlock:
 		st.codeBlock(r)
@@ -1093,23 +1093,23 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 			ui.Dynamic(func() { st.making(r, func() { st.o.HTML(r.text.Get()) }) })
 			return
 		}
-		st.note(ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted}), r, nil, 0)
+		st.note(ui.Text(r.text).Style(style.Font(th.CodeFont), style.FontSize(th.em(th.CodeSize)), style.TextColor(th.Muted)), r, nil, 0)
 	case parser.MathBlock:
 		if st.o.Math != nil {
 			ui.Dynamic(func() { st.making(r, func() { st.o.Math(r.text.Get()) }) })
 			return
 		}
-		ui.Column().Style(ui.Style{Overflow: style.ScrollX, Align: style.Center}).Children(func() {
-			st.note(ui.Text(r.text).Style(ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), TextColor: th.Muted, NoWrap: true}), r, nil, 0)
+		ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Center)).Children(func() {
+			st.note(ui.Text(r.text).Style(style.Font(th.CodeFont), style.FontSize(th.em(th.CodeSize)), style.TextColor(th.Muted), style.NoWrap(true)), r, nil, 0)
 		})
 	case parser.Quote:
 		if r.key.alert != parser.NoAlert {
 			st.alert(c, r)
 			return
 		}
-		ui.Row().Style(ui.Style{Align: style.Stretch}).Children(func() {
-			ui.Box().Style(ui.Style{Width: style.Px(th.QuoteBarWidth), Background: th.QuoteBar, NoShrink: true})
-			ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(0, 0, 0, th.em(0.85)), TextColor: th.QuoteText}).Children(func() {
+		ui.Row().Style(style.Align(style.Stretch)).Children(func() {
+			ui.Box().Style(style.Width(th.QuoteBarWidth), style.Background(th.QuoteBar), style.NoShrink(true))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, th.em(0.85)), style.TextColor(th.QuoteText)).Children(func() {
 				st.blocks(c, r)
 			})
 		})
@@ -1124,7 +1124,7 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 // a RichText of its pieces, words from data, links and objects. Their
 // elements are made anew only as pieces come or go: as a paragraph
 // streams in, its last piece's words change alone.
-func (st *viewState) text(r *blockRow, s ui.Style) ui.Element {
+func (st *viewState) text(r *blockRow, s style.Attr) ui.Element {
 	el := ui.RichText(func() {
 		ui.Dynamic(func() {
 			for _, row := range r.pieces.Get() {
@@ -1148,18 +1148,18 @@ func (st *viewState) piece(row *pieceRow) {
 		return
 	}
 	link := row.kind&pieceLink != 0
-	el := ui.Box().Style(func() ui.Style {
+	el := ui.Box().Style(style.Dynamic(func() style.Attr {
 		sz := row.size.Get()
-		s := ui.Style{Width: style.Px(sz[0]), Height: style.Px(sz[1] + sz[2]), NoShrink: true}
+		s := style.Of(style.Width(sz[0]), style.Height(sz[1]+sz[2]), style.NoShrink(true))
 		if sz[2] > 0 {
 			// Its depth below the baseline, as it stands on its bottom.
-			s.BaselineShift = -sz[2]
+			s = style.Of(s, style.BaselineShift(-sz[2]))
 		}
 		if link {
-			s.Cursor = style.CursorPointer
+			s = style.Of(s, style.Cursor(style.CursorPointer))
 		}
 		return s
-	}).Draw(func(p *ui.Painter, b ui.Rect) {
+	})).Draw(func(p *ui.Painter, b ui.Rect) {
 		if d := row.obj.draw; d != nil {
 			d(p, b)
 		}
@@ -1209,15 +1209,15 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 	th := &st.th
 	a := r.key.alert
 	color := th.Alerts[a-1]
-	ui.Row().Style(ui.Style{Align: style.Stretch}).Children(func() {
-		ui.Box().Style(ui.Style{Width: style.Px(th.QuoteBarWidth), Background: color, NoShrink: true})
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(0, 0, 0, th.em(0.85))}).Children(func() {
-			ui.Row().Style(ui.Style{Align: style.Center, Gap: th.em(0.5), TextColor: color,
-				Padding: style.Pad(0, 0, th.em(th.ItemSpacing*2), 0)}).Children(func() {
+	ui.Row().Style(style.Align(style.Stretch)).Children(func() {
+		ui.Box().Style(style.Width(th.QuoteBarWidth), style.Background(color), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 0, 0, th.em(0.85))).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(th.em(0.5)), style.TextColor(color),
+				style.Padding(0, 0, th.em(th.ItemSpacing*2), 0)).Children(func() {
 				if icon := alertIcon(a); icon != nil {
 					ui.Icon(icon)
 				}
-				ui.Text(a.String()).Style(ui.Style{FontWeight: th.StrongWeight})
+				ui.Text(a.String()).Style(style.FontWeight(th.StrongWeight))
 			})
 			st.blocks(c, r)
 		})
@@ -1262,7 +1262,7 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 	st.setKids(r, &items)
 	if b.Ordered {
 		last := b.Number + max(0, items.n-1)
-		l := st.c.ShapeText(itoa(last)+string(b.Marker), ui.Style{Font: th.Font, FontSize: th.FontSize}, 0)
+		l := st.c.ShapeText(itoa(last)+string(b.Marker), style.Of(style.Font(th.Font), style.FontSize(th.FontSize)), 0)
 		r.width.Set(max(th.em(th.ListIndent), l.Width+th.em(0.5)))
 	}
 }
@@ -1289,12 +1289,12 @@ func (st *viewState) list(c *ui.Context, r *blockRow) {
 	ordered, marker := r.key.ordered, st.doc.Block(r.i).Marker
 	ui.Column().Role(ui.RoleList).Children(func() {
 		ui.For(r.kids, rowKey, func(item *blockRow) {
-			item.el = ui.Row().Role(ui.RoleListItem).Style(func() ui.Style {
-				return ui.Style{Align: style.Start, Padding: style.Pad(item.top.Get(), 0, 0, 0)}
-			})
+			item.el = ui.Row().Role(ui.RoleListItem).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Align(style.Start), style.Padding(item.top.Get(), 0, 0, 0))
+			}))
 			item.el.Children(func() {
 				st.marker(r, item, ordered, marker, depth)
-				ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() { st.blocks(c, item) })
+				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() { st.blocks(c, item) })
 			})
 		})
 	})
@@ -1304,9 +1304,9 @@ func (st *viewState) list(c *ui.Context, r *blockRow) {
 // box.
 func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, depth int) {
 	th := &st.th
-	box := ui.Row().Style(func() ui.Style {
-		return ui.Style{Width: style.Px(list.width.Get()), NoShrink: true}
-	}).Unselectable()
+	box := ui.Row().Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Width(list.width.Get()), style.NoShrink(true))
+	})).Unselectable()
 	box.Children(func() {
 		// A task's check box is made once, as a control keeps the focus
 		// while the source checks and unchecks it.
@@ -1315,12 +1315,12 @@ func (st *viewState) marker(list, item *blockRow, ordered bool, marker byte, dep
 			case task:
 				st.checkBox(item)
 			case ordered:
-				ui.Textf("%d%c", item.number, marker).Style(func() ui.Style {
-					return ui.Style{TextColor: th.Muted, Width: style.Px(list.width.Get() - th.em(0.4)), TextAlign: style.End}
-				})
+				ui.Textf("%d%c", item.number, marker).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.TextColor(th.Muted), style.Width(list.width.Get()-th.em(0.4)), style.TextAlign(style.End))
+				}))
 			default:
 				bullets := [...]string{"•", "◦", "▪"}
-				ui.Text(bullets[min(depth, 2)]).Style(ui.Style{TextColor: th.Muted, Width: style.Px(th.em(th.ListIndent) - th.em(0.5)), TextAlign: style.Center})
+				ui.Text(bullets[min(depth, 2)]).Style(style.TextColor(th.Muted), style.Width(th.em(th.ListIndent)-th.em(0.5)), style.TextAlign(style.Center))
 			}
 		})
 	})
@@ -1334,16 +1334,16 @@ func (st *viewState) checkBox(item *blockRow) {
 	lineH := th.FontSize * th.LineHeight
 	checked := func() bool { return item.task.Get() == parser.Checked }
 	// The box itself sits below the room that centers it on the line.
-	ui.Column().Style(ui.Style{Padding: style.Pad(max(0, (lineH-size)/2-1), 0, 0, 0), NoShrink: true}).Children(func() {
-		cb := ui.Box().Style(func() ui.Style {
-			s := ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: max(3, size/5), NoShrink: true}
+	ui.Column().Style(style.Padding(max(0, (lineH-size)/2-1), 0, 0, 0), style.NoShrink(true)).Children(func() {
+		cb := ui.Box().Style(style.Dynamic(func() style.Attr {
+			s := style.Of(style.Width(size), style.Height(size), style.Radius(max(3, size/5)), style.NoShrink(true))
 			if checked() {
-				s.Background = th.Checkbox
+				s = style.Of(s, style.Background(th.Checkbox))
 			} else {
 				s.BorderWidth, s.BorderColor = 1.5, th.Muted
 			}
 			return s
-		}).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
+		})).Role(ui.RoleCheckBox).Checked(checked).Label(item.label)
 		cb.Draw(func(p *ui.Painter, r ui.Rect) {
 			if item.task.Peek() != parser.Checked {
 				return
@@ -1428,9 +1428,9 @@ func (st *viewState) syncFootnotes() {
 // footnote makes a footnote: its number, then its blocks.
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
-	r.el = ui.Row().Style(ui.Style{Align: style.Start, Padding: style.Pad(th.em(0.25), 0, 0, 0)}).Children(func() {
-		ui.Textf("%d.", r.number).Style(ui.Style{TextColor: th.Muted, FontSize: th.em(0.875), Width: style.Px(th.em(1.6)), NoShrink: true}).Unselectable()
-		ui.Column().Style(ui.Style{Grow: 1, MinWidth: style.Px(0), TextColor: th.Muted, FontSize: th.em(0.875)}).Children(func() {
+	r.el = ui.Row().Style(style.Align(style.Start), style.Padding(th.em(0.25), 0, 0, 0)).Children(func() {
+		ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)), style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.TextColor(th.Muted), style.FontSize(th.em(0.875))).Children(func() {
 			st.blocks(c, r)
 		})
 	})

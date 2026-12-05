@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -178,7 +179,7 @@ func TestContentMenuIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func() {
-		ui.Box().Style(ui.Style{Width: 300, Height: 200}).ContextMenu(func(m *ui.Menu) {
+		ui.Box().Style(style.Width(300), style.Height(200)).ContextMenu(func(m *ui.Menu) {
 			m.Item("Flag").Icon(ic)
 			m.Item("Plain")
 			m.Item("Nil").Icon((*MenuIcon)(nil))

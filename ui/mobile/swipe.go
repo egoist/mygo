@@ -57,18 +57,18 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 	rest := s.offset()
 	trailing := float32(len(o.Trailing)) * swipeActionWidth
 	leading := float32(len(o.Leading)) * swipeActionWidth
-	box := ui.Box().BaseStyle(ui.Style{Width: style.Fill, Overflow: style.Clip})
+	box := ui.Box().BaseStyle(style.Width(style.Fill), style.Overflow(style.Clip))
 	d := newDrag(c, style.Horizontal)
 	box.Children(func() {
 		actions := func(list []SwipeAction, end bool) {
 			if len(list) == 0 {
 				return
 			}
-			st := ui.Style{Direction: style.Horizontal, Position: style.Absolute, Top: style.Px(0), Bottom: style.Px(0), Align: style.Stretch}
+			st := style.Of(style.Direction(style.Horizontal), style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Align(style.Stretch))
 			if end {
-				st.Right = style.Px(0)
+				st = style.Of(st, style.Right(0))
 			} else {
-				st.Left = style.Px(0)
+				st = style.Of(st, style.Left(0))
 			}
 			ui.Row().Style(st).Children(func() {
 				for _, a := range list {
@@ -79,14 +79,14 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 							bg = style.Palette.Danger
 						}
 					}
-					ui.Row().Style(ui.Style{Direction: style.Horizontal, Width: style.Px(swipeActionWidth), Align: style.Center, Justify: style.Center, Background: bg}).
+					ui.Row().Style(style.Direction(style.Horizontal), style.Width(swipeActionWidth), style.Align(style.Center), style.Justify(style.Center), style.Background(bg)).
 						Role(ui.RoleButton).Label(a.Label).OnClick(func() {
 						s.Close()
 						if a.OnTap != nil {
 							a.OnTap()
 						}
 					}).Children(func() {
-						ui.Text(a.Label).Style(ui.Style{TextColor: style.RGB(255, 255, 255), FontSize: 14, TextAlign: style.Center})
+						ui.Text(a.Label).Style(style.TextColor(style.RGB(255, 255, 255)), style.FontSize(14), style.TextAlign(style.Center))
 					})
 				}
 			})
@@ -94,10 +94,10 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 		actions(o.Leading, false)
 		actions(o.Trailing, true)
 		// The content, over them.
-		face := ui.Box().Style(func() ui.Style {
-			return ui.Style{Width: style.Fill, Background: style.Palette.Background,
-				Pose: style.Pose{X: rest.Get() + d.at.Get(), Scale: 1}, Transition: d.transition()}
-		})
+		face := ui.Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(style.Fill), style.Background(style.Palette.Background),
+				style.X(rest.Get()+d.at.Get()), style.Scale(1), ui.Animate(d.transition()))
+		}))
 		d.on(face).OnClick(func() {
 			// A tap on the content of an open row closes it.
 			if !d.moved && rest.Peek() != 0 {

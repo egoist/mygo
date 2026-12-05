@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -109,7 +110,7 @@ func TestRecordingPlayerSeeksWhileDecoding(t *testing.T) {
 	gate := make(chan struct{})
 	d.gate = gate
 	// Its first frame starts decoding ahead, on the player's goroutine.
-	contentWindow(t, func() { ui.Video(p).Style(ui.Style{Width: 40, Height: 40}) })
+	contentWindow(t, func() { ui.Video(p).Style(style.Width(40), style.Height(40)) })
 	sought := make(chan struct{})
 	go func() {
 		defer close(sought)

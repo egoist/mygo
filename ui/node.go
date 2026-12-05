@@ -295,7 +295,7 @@ type nodeExt struct {
 	inline *inlineText
 	// childExit is where the children leaving go in place of their Exit
 	// (Element.ChildExit).
-	childExit func() Style
+	childExit func() cstyle
 	// noTab says Tab passes over the node, which takes the focus
 	// otherwise (TabStop(false)); group is how its arrows move the focus
 	// among the elements inside it, which are one stop of Tab
@@ -324,7 +324,7 @@ type nodeExt struct {
 // app gave it (accessProps), and the cursor that shows over it for it.
 type propsTeller interface {
 	describe(n *platform.AccessNode)
-	cursor() style.Cursor
+	cursor() style.CursorShape
 }
 
 // textCache is what a text node shaped.
@@ -697,7 +697,7 @@ func (e *engine) restyle(id nodeID) {
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
-	if b.Pose != (style.Pose{}) {
+	if b.Pose != (style.Transform{}) {
 		n.flags |= flagPosed
 		if a.Pose != b.Pose {
 			// Posed, it may reach out of its ancestors' boxes, as laid
@@ -752,7 +752,7 @@ func (e *engine) restyle(id nodeID) {
 // reposes reports whether a change of style from a to b changes the
 // pose or the opacity the element and what is inside it paint with
 // (repose), which lays nothing out.
-func reposes(a, b *Style) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
+func reposes(a, b *cstyle) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.
@@ -827,7 +827,7 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 }
 
 // style returns the resolved style of id.
-func (e *engine) style(id nodeID) *Style { return e.styles.get(e.n(id).rstyle) }
+func (e *engine) style(id nodeID) *cstyle { return e.styles.get(e.n(id).rstyle) }
 
 // visible reports whether id and its ancestors are not hidden.
 func (e *engine) shown(id nodeID) bool {

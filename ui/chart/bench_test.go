@@ -35,7 +35,7 @@ func BenchmarkStreamingFrame(b *testing.B) {
 			frame := 0
 			var area ui.Element
 			tt := ui.NewTester(func() {
-				area = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Draw(func(p *ui.Painter, r ui.Rect) {
+				area = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 					for i := range xs {
 						xs[i] = float32(i) / 14999
 						ys[i] = .5 + .3*float32(math.Sin(float64(i+frame)/20))

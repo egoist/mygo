@@ -121,7 +121,7 @@ func (m *maskState) pushMask(p *Painter, id nodeID, r Rect, radius float32, box 
 // clipSelf pushes the clip of the element id, painting, around all it
 // paints: its ClipInset, and its mask. It reports whether any of it
 // shows; its caller pops the clip either way.
-func (p *Painter) clipSelf(id nodeID, box Rect, st *Style, xe *nodeExt) bool {
+func (p *Painter) clipSelf(id nodeID, box Rect, st *cstyle, xe *nodeExt) bool {
 	r, radius := box, float32(0)
 	if ci := st.ClipInset; ci.IsSet() {
 		in := ci.Edges(box.W, box.H)
@@ -144,7 +144,7 @@ func (p *Painter) clipSelf(id nodeID, box Rect, st *Style, xe *nodeExt) bool {
 
 // insetHides reports whether the ClipInset of st hides p, a point in the
 // box of its element.
-func insetHides(st *Style, box Rect, p Point) bool {
+func insetHides(st *cstyle, box Rect, p Point) bool {
 	in := st.ClipInset.Edges(box.W, box.H)
 	return !(Rect{box.X + in[3], box.Y + in[0], box.W - in[1] - in[3], box.H - in[0] - in[2]}).Contains(p)
 }
@@ -224,7 +224,7 @@ func (p *Painter) pushMaskLayers(id nodeID, layers []Mask, r Rect, radius float3
 // box, and the radii of its corners in DIPs, as CSS rounds the boxes
 // inside a border and padding: each corner's radius less the wider of its
 // two sides, as the inner edge of a border.
-func maskBox(st *Style, box Rect, b MaskBox) (Rect, [4]float32) {
+func maskBox(st *cstyle, box Rect, b MaskBox) (Rect, [4]float32) {
 	r := scene.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H}
 	radii := scene.Corners(r, st.radii(), false)
 	if b >= MaskPaddingBox && st.bordered() {

@@ -41,7 +41,7 @@ func Zoomable(z *ui.Signal[Zoom], o ZoomOptions, content func()) ui.Element {
 	// animate says the last change goes there with a spring, as a double
 	// tap's; fingers move it at once.
 	animate := ui.NewSignal(false)
-	box := ui.Box().BaseStyle(ui.Style{Grow: 1, Overflow: style.Clip}).Role(ui.RoleImage)
+	box := ui.Box().BaseStyle(style.Grow(1), style.Overflow(style.Clip)).Role(ui.RoleImage)
 	clamp := func(v Zoom) Zoom {
 		b := box.Bounds()
 		if v.Scale == 0 {
@@ -102,17 +102,17 @@ func Zoomable(z *ui.Signal[Zoom], o ZoomOptions, content func()) ui.Element {
 		}
 	})
 	box.Children(func() {
-		ui.Box().Style(func() ui.Style {
+		ui.Box().Style(style.Dynamic(func() style.Attr {
 			v := z.Get()
 			if v.Scale == 0 {
 				v.Scale = 1
 			}
-			st := ui.Style{Width: style.Fill, Height: style.Fill, Pose: style.Pose{X: v.X, Y: v.Y, Scale: v.Scale, Rotate: v.Rotation}}
+			st := style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Translate(v.X, v.Y), style.Scale(v.Scale), style.Rotate(v.Rotation))
 			if animate.Get() {
-				st.Transition = settleTransition()
+				st = style.Of(st, ui.Animate(settleTransition()))
 			}
 			return st
-		}).Children(content)
+		})).Children(content)
 	})
 	return box
 }

@@ -33,18 +33,18 @@ func TestZIndexAvatars(t *testing.T) {
 	tt := NewTester(func() {
 		Row().Children(func() {
 			for i, col := range []sty.Color{zRed, zGreen, zBlue} {
-				st := Style{Width: 32, Height: 32, NoShrink: true, Background: col}
+				st := sty.Of(sty.Width(32), sty.Height(32), sty.NoShrink(true), sty.Background(col))
 				if i > 0 {
 					st.Margin = sty.Pad(0, 0, 0, -16)
 				}
 				zi := int16(3 - i)
-				avatars[i] = Box().Label(names[i]).Focusable().Style(func() Style {
+				avatars[i] = Box().Label(names[i]).Focusable().Style(sty.Dynamic(func() cstyle {
 					s := st
 					if z.Get() {
 						s.ZIndex = zi
 					}
 					return s
-				}).OnClick(func() { clicks[i]++ })
+				})).OnClick(func() { clicks[i]++ })
 			}
 		})
 	}, 100, 40)
@@ -119,9 +119,9 @@ func TestZIndexOrder(t *testing.T) {
 	for _, tc := range cases {
 		var hits []int
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 60, Height: 60, Background: sty.RGB(9, 9, 9)}).Children(func() {
+			Box().Style(sty.Width(60), sty.Height(60), sty.Background(sty.RGB(9, 9, 9))).Children(func() {
 				for i, k := range tc.kids {
-					st := Style{Width: 40, Height: 40, Background: []sty.Color{zRed, zGreen, zBlue}[i], ZIndex: k.z}
+					st := sty.Of(sty.Width(40), sty.Height(40), sty.Background([]sty.Color{zRed, zGreen, zBlue}[i]), sty.ZIndex(k.z))
 					if k.abs {
 						st.Position, st.Top, st.Left = sty.Absolute, sty.Px(0), sty.Px(0)
 					} else {
@@ -141,8 +141,8 @@ func TestZIndexOrder(t *testing.T) {
 		}
 	}
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 60, Height: 60, Background: sty.RGB(9, 9, 9)}).Children(func() {
-			Box().Style(Style{Width: 40, Height: 40, Background: zRed, ZIndex: -5})
+		Box().Style(sty.Width(60), sty.Height(60), sty.Background(sty.RGB(9, 9, 9))).Children(func() {
+			Box().Style(sty.Width(40), sty.Height(40), sty.Background(zRed), sty.ZIndex(-5))
 		})
 	}, 60, 60)
 	if c := tt.Image().RGBAAt(20, 20); !isColor(c, zRed) {
@@ -155,11 +155,11 @@ func TestZIndexOrder(t *testing.T) {
 // siblings. Children of a group (Show, For) order with their parent's.
 func TestZIndexSiblingsOnly(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 60, Height: 60}).Children(func() {
-			Box().Style(Style{Width: 40, Height: 40, Margin: sty.Pad(0, 0, -40, 0)}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 40, Background: zRed, ZIndex: 100})
+		Box().Style(sty.Width(60), sty.Height(60)).Children(func() {
+			Box().Style(sty.Width(40), sty.Height(40), sty.Margin(0, 0, -40, 0)).Children(func() {
+				Box().Style(sty.Width(40), sty.Height(40), sty.Background(zRed), sty.ZIndex(100))
 			})
-			Box().Style(Style{Width: 40, Height: 40, Background: zBlue})
+			Box().Style(sty.Width(40), sty.Height(40), sty.Background(zBlue))
 		})
 	}, 60, 60)
 	if c := tt.Image().RGBAAt(20, 20); !isColor(c, zBlue) {
@@ -167,11 +167,11 @@ func TestZIndexSiblingsOnly(t *testing.T) {
 	}
 	shown := NewSignal(true)
 	tt = NewTester(func() {
-		Box().Style(Style{Width: 60, Height: 60}).Children(func() {
+		Box().Style(sty.Width(60), sty.Height(60)).Children(func() {
 			Show(shown.Get, func() {
-				Box().Style(Style{Width: 40, Height: 40, Margin: sty.Pad(0, 0, -40, 0), Background: zRed, ZIndex: 1})
+				Box().Style(sty.Width(40), sty.Height(40), sty.Margin(0, 0, -40, 0), sty.Background(zRed), sty.ZIndex(1))
 			})
-			Box().Style(Style{Width: 40, Height: 40, Background: zBlue})
+			Box().Style(sty.Width(40), sty.Height(40), sty.Background(zBlue))
 		})
 	}, 60, 60)
 	if c := tt.Image().RGBAAt(20, 20); !isColor(c, zRed) {
@@ -189,11 +189,11 @@ func TestZIndexSiblingsOnly(t *testing.T) {
 func TestZIndexChanges(t *testing.T) {
 	z := NewSignal[int16](0)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 40, Height: 40}).Children(func() {
-			Box().Style(func() Style {
-				return Style{Width: 40, Height: 40, Margin: sty.Pad(0, 0, -40, 0), Background: zRed, ZIndex: z.Get()}
-			})
-			Box().Style(Style{Width: 40, Height: 40, Background: zBlue})
+		Box().Style(sty.Width(40), sty.Height(40)).Children(func() {
+			Box().Style(sty.Dynamic(func() sty.Attr {
+				return sty.Of(sty.Width(40), sty.Height(40), sty.Margin(0, 0, -40, 0), sty.Background(zRed), sty.ZIndex(z.Get()))
+			}))
+			Box().Style(sty.Width(40), sty.Height(40), sty.Background(zBlue))
 		})
 	}, 60, 60)
 	for _, c := range []struct {
@@ -217,12 +217,12 @@ func TestStickyTimeline(t *testing.T) {
 	var headClicks, bodyClicks int
 	days := []string{"Mon", "Tue", "Wed"}
 	tt := NewTester(func() {
-		scroller = Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Overflow: sty.Scroll}).Children(func() {
+		scroller = Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.Scroll)).Children(func() {
 			for i := range 3 {
-				Column().Style(Style{NoShrink: true}).Children(func() {
-					Box().Label(days[i]).Focusable().Style(Style{Height: 20, NoShrink: true, Background: zRed, Position: sty.Sticky, Top: sty.Px(0)}).
+				Column().Style(sty.NoShrink(true)).Children(func() {
+					Box().Label(days[i]).Focusable().Style(sty.Height(20), sty.NoShrink(true), sty.Background(zRed), sty.Position(sty.Sticky), sty.Top(0)).
 						OnClick(func() { headClicks++ })
-					Box().Label("events").Focusable().Style(Style{Height: 300, NoShrink: true, Background: zBlue}).
+					Box().Label("events").Focusable().Style(sty.Height(300), sty.NoShrink(true), sty.Background(zBlue)).
 						OnClick(func() { bodyClicks++ })
 				})
 			}
@@ -277,10 +277,10 @@ func TestStickySideways(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		var scroller Element
 		tt := NewTester(func() {
-			scroller = Row().Style(Style{Width: sty.Fill, Height: sty.Fill, Overflow: sty.ScrollX, Padding: sty.Pad(0, 10)}).Children(func() {
-				Row().Style(Style{Width: 600, NoShrink: true}).Children(func() {
-					cellBox("box", Style{Width: 30, Height: 30, NoShrink: true, Position: sty.Sticky, Start: sty.Px(0)})
-					cellBox("cell", Style{Width: 60, Height: 30, NoShrink: true, Position: sty.Sticky, Start: sty.Percent(25)})
+			scroller = Row().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.ScrollX), sty.Padding(0, 10)).Children(func() {
+				Row().Style(sty.Width(600), sty.NoShrink(true)).Children(func() {
+					cellBox("box", sty.Of(sty.Width(30), sty.Height(30), sty.NoShrink(true), sty.Position(sty.Sticky), sty.InsetStart(0)))
+					cellBox("cell", sty.Of(sty.Width(60), sty.Height(30), sty.NoShrink(true), sty.Position(sty.Sticky), sty.InsetStart(sty.Percent(25))))
 				})
 			})
 		}, 200, 100)
@@ -311,17 +311,17 @@ func TestStickySideways(t *testing.T) {
 func TestStickyAxes(t *testing.T) {
 	var page, table Element
 	tt := NewTester(func() {
-		page = Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Overflow: sty.Scroll}).Children(func() {
-			Box().Style(Style{Height: 50, NoShrink: true})
-			table = Row().Style(Style{NoShrink: true, Overflow: sty.ScrollX}).Children(func() {
-				Column().Style(Style{Width: 600, NoShrink: true}).Children(func() {
-					Row().Label("head").Style(Style{Height: 20, NoShrink: true, Position: sty.Sticky, Top: sty.Px(0)}).Children(func() {
-						cellBox("corner", Style{Width: 40, Height: 20, NoShrink: true, Position: sty.Sticky, Left: sty.Px(0)})
+		page = Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.Scroll)).Children(func() {
+			Box().Style(sty.Height(50), sty.NoShrink(true))
+			table = Row().Style(sty.NoShrink(true), sty.Overflow(sty.ScrollX)).Children(func() {
+				Column().Style(sty.Width(600), sty.NoShrink(true)).Children(func() {
+					Row().Label("head").Style(sty.Height(20), sty.NoShrink(true), sty.Position(sty.Sticky), sty.Top(0)).Children(func() {
+						cellBox("corner", sty.Of(sty.Width(40), sty.Height(20), sty.NoShrink(true), sty.Position(sty.Sticky), sty.Left(0)))
 					})
-					Box().Style(Style{Height: 400, NoShrink: true})
+					Box().Style(sty.Height(400), sty.NoShrink(true))
 				})
 			})
-			Box().Style(Style{Height: 400, NoShrink: true})
+			Box().Style(sty.Height(400), sty.NoShrink(true))
 		})
 	}, 200, 200)
 	page.ScrollTo(0, 100)
@@ -343,14 +343,14 @@ func TestStickyAxes(t *testing.T) {
 func TestStickyBottom(t *testing.T) {
 	var scroller Element
 	tt := NewTester(func() {
-		scroller = Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Overflow: sty.Scroll}).Children(func() {
-			Column().Style(Style{NoShrink: true}).Children(func() {
-				Box().Style(Style{Height: 500, NoShrink: true})
-				cellBox("foot", Style{Height: 20, NoShrink: true, Position: sty.Sticky, Bottom: sty.Px(0)})
+		scroller = Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.Scroll)).Children(func() {
+			Column().Style(sty.NoShrink(true)).Children(func() {
+				Box().Style(sty.Height(500), sty.NoShrink(true))
+				cellBox("foot", sty.Of(sty.Height(20), sty.NoShrink(true), sty.Position(sty.Sticky), sty.Bottom(0)))
 			})
-			Column().Style(Style{NoShrink: true}).Children(func() {
-				cellBox("both", Style{Height: 150, NoShrink: true, Position: sty.Sticky, Top: sty.Px(10), Bottom: sty.Px(60)})
-				Box().Style(Style{Height: 600, NoShrink: true})
+			Column().Style(sty.NoShrink(true)).Children(func() {
+				cellBox("both", sty.Of(sty.Height(150), sty.NoShrink(true), sty.Position(sty.Sticky), sty.Top(10), sty.Bottom(60)))
+				Box().Style(sty.Height(600), sty.NoShrink(true))
 			})
 		})
 	}, 200, 200)
@@ -374,9 +374,9 @@ func TestStickyBottom(t *testing.T) {
 func TestZIndexSticky(t *testing.T) {
 	var scroller Element
 	tt := NewTester(func() {
-		scroller = Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Overflow: sty.Scroll}).Children(func() {
-			Box().Style(Style{Height: 20, NoShrink: true, Background: zRed, Position: sty.Sticky, Top: sty.Px(0)})
-			Box().Style(Style{Height: 300, NoShrink: true, Background: zBlue, ZIndex: 1})
+		scroller = Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.Scroll)).Children(func() {
+			Box().Style(sty.Height(20), sty.NoShrink(true), sty.Background(zRed), sty.Position(sty.Sticky), sty.Top(0))
+			Box().Style(sty.Height(300), sty.NoShrink(true), sty.Background(zBlue), sty.ZIndex(1))
 		})
 	}, 100, 100)
 	scroller.ScrollTo(0, 50)
@@ -419,12 +419,12 @@ func TestInvisible(t *testing.T) {
 	var clicks int
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Box().Style(func() Style {
-				return Style{Width: 50, Height: 30, Background: zRed, Invisible: hide.Get()}
-			}).Children(func() {
-				Box().Label("inside").Focusable().Style(Style{Width: 50, Height: 20, Background: zBlue}).OnClick(func() { clicks++ })
+			Box().Style(sty.Dynamic(func() sty.Attr {
+				return sty.Of(sty.Width(50), sty.Height(30), sty.Background(zRed), sty.Invisible(hide.Get()))
+			})).Children(func() {
+				Box().Label("inside").Focusable().Style(sty.Width(50), sty.Height(20), sty.Background(zBlue)).OnClick(func() { clicks++ })
 			})
-			cellBox("after", Style{Width: 50, Height: 10})
+			cellBox("after", sty.Of(sty.Width(50), sty.Height(10)))
 		})
 	}, 100, 100)
 	if a := box(t, tt, "after"); a.Y != 30 {
@@ -458,15 +458,15 @@ func TestInvisible(t *testing.T) {
 // them, but not after the last nor by an absolute one.
 func TestDividers(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Gap: 5}).Dividers(sty.Rule{Width: 1, Color: zRed}).Children(func() {
-			Box().Style(Style{Height: 10})
-			Box().Style(Style{Height: 10})
-			Box().Style(Style{Height: 10})
-			Box().Style(Style{Position: sty.Absolute, Top: sty.Px(40), Width: 10, Height: 10})
+		Column().Style(sty.Width(100), sty.Gap(5)).Dividers(sty.Rule{Width: 1, Color: zRed}).Children(func() {
+			Box().Style(sty.Height(10))
+			Box().Style(sty.Height(10))
+			Box().Style(sty.Height(10))
+			Box().Style(sty.Position(sty.Absolute), sty.Top(40), sty.Width(10), sty.Height(10))
 		})
-		Row().Style(Style{Height: 20}).Dividers(sty.Rule{Width: 2, Color: zBlue}).Children(func() {
-			Box().Style(Style{Width: 20})
-			Box().Style(Style{Width: 20})
+		Row().Style(sty.Height(20)).Dividers(sty.Rule{Width: 2, Color: zBlue}).Children(func() {
+			Box().Style(sty.Width(20))
+			Box().Style(sty.Width(20))
 		})
 	}, 100, 100)
 	img := tt.Image()
@@ -493,8 +493,8 @@ func TestDividers(t *testing.T) {
 // Debug outlines the boxes of the element and of what is inside it.
 func TestDebugOutlines(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 100, Height: 60, Padding: sty.Pad(10)}).Debug().Children(func() {
-			Box().Style(Style{Height: 20, Margin: sty.Pad(5)})
+		Column().Style(sty.Width(100), sty.Height(60), sty.Padding(10)).Debug().Children(func() {
+			Box().Style(sty.Height(20), sty.Margin(5))
 		})
 	}, 120, 80)
 	img := tt.Image()

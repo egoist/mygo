@@ -343,7 +343,7 @@ func (s *Shader) StrokePath(p *ui.Painter, path *ui.Path, width float32, o Optio
 // Text draws a line of text with its top-left corner at (x, y), size DIPs
 // tall, filled with the shader, which fills the text's box.
 func (s *Shader) Text(p *ui.Painter, x, y float32, text string, size float32, o Options) {
-	l := p.ShapeText(text, ui.Style{FontSize: size}, 0)
+	l := p.ShapeText(text, style.FontSize(size), 0)
 	s.Fill(p, ui.Rect{X: x, Y: y, W: l.Width, H: l.Height}, o, func() { p.Text(l, x, y, white) })
 }
 

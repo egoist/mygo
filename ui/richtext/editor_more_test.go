@@ -185,8 +185,8 @@ func TestRichTextCaretShowsAtTheRight(t *testing.T) {
 	doc := NewDocument(NewText("שלום"))
 	doc.SetSelection(0, 0)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Padding: style.Pad(20)}).Children(func() {
-			EditorBase(doc).Style(ui.Style{Width: 200, Height: 60})
+		ui.Column().Style(style.Padding(20)).Children(func() {
+			EditorBase(doc).Style(style.Width(200), style.Height(60))
 		})
 	}, 260, 120)
 	focusEditor(t, tt)
@@ -210,7 +210,7 @@ func TestRichTextCaretShowsAtTheRight(t *testing.T) {
 
 // findCursor returns where in the window's top left the pointer takes
 // the shape c.
-func findCursor(tt *ui.Tester, c style.Cursor) (ui.Point, bool) {
+func findCursor(tt *ui.Tester, c style.CursorShape) (ui.Point, bool) {
 	for y := float32(2); y < 80; y += 2 {
 		for x := float32(0); x < 200; x += 2 {
 			if tt.MoveTo(pt(x, y)); tt.Cursor() == c {
@@ -391,8 +391,8 @@ func TestTallEditorInScroll(t *testing.T) {
 	tx, starts := tallText(300)
 	doc := NewDocument(tx)
 	tt := ui.NewTester(func() {
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Editor(doc, EditorOptions{NoScrollbar: true}).Style(ui.Style{Width: style.Fill, Height: 300 * 40})
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Editor(doc, EditorOptions{NoScrollbar: true}).Style(style.Width(style.Fill), style.Height(300*40))
 		})
 	}, 500, 400)
 	boxes := doc.VisibleParagraphs()
@@ -438,7 +438,7 @@ func TestTallEditorNewLook(t *testing.T) {
 	t.Cleanup(func() { madeEditor = nil })
 	size := ui.NewSignal[float32](14)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
 				Editor(doc, EditorOptions{FontSize: size.Get()})
 			})
@@ -484,9 +484,9 @@ func TestVisibleParagraphsPerEditor(t *testing.T) {
 	madeEditor = func(e *editor) { eds = append(eds, e) }
 	t.Cleanup(func() { madeEditor = nil })
 	tt := ui.NewTester(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			EditorBase(doc).Style(ui.Style{Width: 600, Height: 400})
-			EditorBase(doc).Style(ui.Style{Width: 150, Height: 400})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			EditorBase(doc).Style(style.Width(600), style.Height(400))
+			EditorBase(doc).Style(style.Width(150), style.Height(400))
 		})
 	}, 800, 400)
 	if len(eds) != 2 {

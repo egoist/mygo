@@ -20,7 +20,7 @@ import (
 func TestMenuBarPressEnablesEditItems(t *testing.T) {
 	var frames atomic.Int32
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Draw(countFrames(&frames)).Children(func() {
 			ui.Text("nothing to copy")
 		})
 	}

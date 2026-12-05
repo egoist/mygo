@@ -11,7 +11,7 @@ left the button meanwhile:
 
 ```go
 editing := ui.NewSignal(true)
-ui.Row().Style(ui.Style{Gap: 8, Justify: s.End}).Children(func() {
+ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 	ui.Button("Cancel").OnClick(func() { editing.Set(false) })
 	ui.PrimaryButton("Save").OnClick(save)
 })
@@ -39,7 +39,7 @@ empty label:
 ```go
 ui.PrimaryButton("").Label("Save").Children(func() {
 	ui.Icon(saveIcon)
-	ui.Text("Save").Style(ui.Style{NoWrap: true})
+	ui.Text("Save").Style(s.NoWrap(true))
 })
 ```
 
@@ -82,11 +82,11 @@ Radius: 999})`. Its states are styles too, merged over it while they
 apply:
 
 ```go
-var pill = ui.Style{
-	Radius:  999,
-	Padding: s.Pad(6, 14),
-	Hover:   &ui.Style{Background: s.Palette.AccentHover, TextColor: s.Palette.AccentText},
-}
+var pill = s.Of(
+	s.Radius(999),
+	s.Padding(6, 14),
+	s.Hover(s.Background(s.Palette.AccentHover), s.TextColor(s.Palette.AccentText)),
+)
 
 ui.Button("Follow").Style(pill).OnClick(follow)
 ```

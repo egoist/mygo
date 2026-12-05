@@ -45,8 +45,8 @@ func TestScrollReplaysMovedRows(t *testing.T) {
 // it: what was left out of it is not replayed.
 func TestCulledRowsPaintAnew(t *testing.T) {
 	view := func() {
-		ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
-			Box().Style(Style{Height: style.Px(400)}).Children(func() {
+		ScrollView().Style(style.Height(100)).Children(func() {
+			Box().Style(style.Height(400)).Children(func() {
 				Text("one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen\nfourteen\nfifteen\nsixteen\nseventeen\neighteen")
 			})
 		})
@@ -71,11 +71,11 @@ func TestCulledRowsPaintAnew(t *testing.T) {
 func TestMovedChildrenStayPut(t *testing.T) {
 	bg := NewSignal(gWhite)
 	view := func() {
-		ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
-			Box().Style(func() Style {
-				return Style{Height: style.Px(150), Background: bg.Get(), Padding: style.Pad(60, 0, 0, 10)}
-			}).Children(func() {
-				sized(50, 20, Style{Background: gRed})
+		ScrollView().Style(style.Height(100)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(150), style.Background(bg.Get()), style.Padding(60, 0, 0, 10))
+			})).Children(func() {
+				sized(50, 20, style.Background(gRed))
 			})
 		})
 	}
@@ -89,9 +89,9 @@ func TestMovedChildrenStayPut(t *testing.T) {
 	check := func(when string, bgc style.Color, scrolls ...float32) {
 		t.Helper()
 		fresh := NewTester(func() {
-			ScrollView().Style(Style{Height: style.Px(100)}).Children(func() {
-				Box().Style(Style{Height: style.Px(150), Background: bgc, Padding: style.Pad(60, 0, 0, 10)}).Children(func() {
-					sized(50, 20, Style{Background: gRed})
+			ScrollView().Style(style.Height(100)).Children(func() {
+				Box().Style(style.Height(150), style.Background(bgc), style.Padding(60, 0, 0, 10)).Children(func() {
+					sized(50, 20, style.Background(gRed))
 				})
 			})
 		}, 300, 200)

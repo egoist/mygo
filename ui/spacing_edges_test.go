@@ -14,11 +14,11 @@ func TestPhysicalSpacingEdges(t *testing.T) {
 			margin, padding := [4]float32{2, 4, 6, 8}, [4]float32{11, 13, 15, 17}
 			margin[side], padding[side] = 10, 20
 			tt := NewTester(func() {
-				Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-					Column().Label("panel").Style(Style{Grow: 1, AlignSelf: sty.Stretch,
-						Margin:  sty.Pad(margin[0], margin[1], margin[2], margin[3]),
-						Padding: sty.Pad(padding[0], padding[1], padding[2], padding[3])}).Children(func() {
-						Box().Label("content").Style(Style{Grow: 1, AlignSelf: sty.Stretch})
+				Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+					Column().Label("panel").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch),
+						sty.Margin(margin[0], margin[1], margin[2], margin[3]),
+						sty.Padding(padding[0], padding[1], padding[2], padding[3])).Children(func() {
+						Box().Label("content").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch))
 					})
 				})
 			}, 100, 90)
@@ -48,11 +48,11 @@ func TestPhysicalSpacingLogicalPrecedence(t *testing.T) {
 	} {
 		t.Run(tc.dir.String(), func(t *testing.T) {
 			tt := NewTester(func() {
-				Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-					Column().Label("panel").Style(Style{Grow: 1, AlignSelf: sty.Stretch,
-						Margin:  sty.Pad(0, 19, 0, 7).Logical(),
-						Padding: sty.Pad(0, 5, 0, 15).Logical()}).Children(func() {
-						Box().Label("content").Style(Style{Grow: 1, AlignSelf: sty.Stretch})
+				Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+					Column().Label("panel").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch),
+						sty.Margin(sty.Pad(0, 19, 0, 7).Logical()),
+						sty.Padding(sty.Pad(0, 5, 0, 15).Logical())).Children(func() {
+						Box().Label("content").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch))
 					})
 				})
 			}, 100, 80)
@@ -70,10 +70,10 @@ func TestPhysicalSpacingLogicalPrecedence(t *testing.T) {
 // Physical sides stay where they are as the direction changes.
 func TestPhysicalSpacingReplacesLogicalEdges(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-			Column().Label("panel").Style(Style{Grow: 1, AlignSelf: sty.Stretch,
-				Margin: sty.Pad(0, 11, 0, 7), Padding: sty.Pad(0, 17, 0, 13)}).Direction(RightToLeft).Children(func() {
-				Box().Label("content").Style(Style{Grow: 1, AlignSelf: sty.Stretch})
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+			Column().Label("panel").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch),
+				sty.Margin(0, 11, 0, 7), sty.Padding(0, 17, 0, 13)).Direction(RightToLeft).Children(func() {
+				Box().Label("content").Style(sty.Grow(1), sty.AlignSelf(sty.Stretch))
 			})
 		})
 	}, 100, 80)
@@ -89,12 +89,12 @@ func TestPhysicalSpacingReplacesLogicalEdges(t *testing.T) {
 // an element alike in both directions.
 func TestPhysicalMarginsWithAutoAndNegativeValues(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-			Row().Style(Style{Height: 20, Padding: sty.Pad(0, 10)}).Children(func() {
-				fixedBox("right", 10, 10).Style(Style{Margin: sty.Pad(0, -3, 0, sty.AutoMargin)})
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+			Row().Style(sty.Height(20), sty.Padding(0, 10)).Children(func() {
+				fixedBox("right", 10, 10).Style(sty.Margin(0, -3, 0, sty.AutoMargin))
 			})
-			Row().Style(Style{Height: 20, Padding: sty.Pad(0, 10)}).Children(func() {
-				fixedBox("left", 10, 10).Style(Style{Margin: sty.Pad(0, sty.AutoMargin, 0, -3)})
+			Row().Style(sty.Height(20), sty.Padding(0, 10)).Children(func() {
+				fixedBox("left", 10, 10).Style(sty.Margin(0, sty.AutoMargin, 0, -3))
 			})
 		})
 	}, 100, 80)

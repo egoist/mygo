@@ -1112,8 +1112,8 @@ func TestCodeEditorSharedBuffer(t *testing.T) {
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
 	tt := newTester(func() {
 		ui.Row().Style(fillStyle).Children(func() {
-			focus(View(a).Style(ui.Style{Grow: 1}))
-			View(b).Style(ui.Style{Grow: 1})
+			focus(View(a).Style(style.Grow(1)))
+			View(b).Style(style.Grow(1))
 		})
 	}, 800, 300)
 	b.Select(6, 11)
@@ -1452,7 +1452,7 @@ func TestFindRevealsTheWholeMatchSideways(t *testing.T) {
 		st := &State{Buffer: NewBuffer(text), FitContent: fit}
 		tt := newTester(func() {
 			if fit {
-				ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(ui.Style{NoShrink: true}) })
+				ui.ScrollView().Style(fillStyle).Children(func() { View(st).Style(style.NoShrink(true)) })
 				return
 			}
 			View(st).Style(fillStyle)
@@ -1578,8 +1578,8 @@ func TestFitContentFocusRevealsCaret(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			ui.Box().Style(ui.Style{Height: style.Px(400), NoShrink: true})
-			View(st).Style(ui.Style{NoShrink: true})
+			ui.Box().Style(style.Height(400), style.NoShrink(true))
+			View(st).Style(style.NoShrink(true))
 		})
 	}, 600, 400)
 	tt.Frame()
@@ -1606,7 +1606,7 @@ func TestCodeEditorScrollbarThemeWidth(t *testing.T) {
 		th := *ui.LightTheme()
 		th.ScrollbarStyle.TrackWidth = 16
 		ui.Current().SetTheme(&th)
-		View(st).Style(ui.Style{Grow: 1})
+		View(st).Style(style.Grow(1))
 	}, 600, 400)
 	if got := st.ed.barWidth(); got != 16 {
 		t.Fatalf("the bar is %v DIPs wide, want the theme's 16", got)

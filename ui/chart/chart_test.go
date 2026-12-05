@@ -421,12 +421,12 @@ func TestPaths(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	xs := []float32{0, 0.5, 1}
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Px(100), Height: style.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(100), style.Height(100)).Draw(func(p *ui.Painter, r ui.Rect) {
 			// An area under a line from (0, 0.5) up to (1, 1), broken
 			// nowhere, and a line with a gap.
 			p.FillPath(Area(r, xs, nil, []float32{0.5, 0.75, 1}, CurveLinear), red)
 		})
-		ui.Box().Style(ui.Style{Width: style.Px(100), Height: style.Px(100)}).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(style.Width(100), style.Height(100)).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.FillPath(Sector(r.X+50, r.Y+50, 20, 40, Slice{Start: 0, End: math.Pi}), red)
 		})
 	}
@@ -451,14 +451,14 @@ func TestPlotLayout(t *testing.T) {
 	x := NewBand("Mon", "Tue", "Wed", "Thu").Padding(0.2, 0)
 	y := NewLinear(0, 100)
 	view := func() {
-		ui.Box().Style(ui.Style{Padding: style.Pad(20), Align: style.Start}).Children(func() {
+		ui.Box().Style(style.Padding(20), style.Align(style.Start)).Children(func() {
 			Plot(Axes{Left: y.Ticks(2), Bottom: x.Ticks()}, func(area ui.Element) {
 				area.Label("area")
 				Rect(x.Band(1), y.Span(0, 50)).Label("bar")
 				Point(0.5, 0.5, 10, 10).Label("dot")
 				RuleY(1, 2).Label("top rule")
-				Anchor(1, 0, style.End, style.End, func() { ui.Text("corner").Style(ui.Style{NoWrap: true}) })
-			}).Style(ui.Style{Width: style.Px(400), Height: style.Px(200)})
+				Anchor(1, 0, style.End, style.End, func() { ui.Text("corner").Style(style.NoWrap(true)) })
+			}).Style(style.Width(400), style.Height(200))
 		})
 	}
 	tt := ui.NewTester(view, 440, 240)
@@ -507,7 +507,7 @@ func TestSelect(t *testing.T) {
 			Select(area, Selection{Index: selected, Xs: func() []float32 { return xs }, Label: "plot",
 				Describe: func(i int) string { return []string{"one", "two", "three"}[i] }})
 			ui.Effect(func() { changes = append(changes, selected.Get()) })
-		}).Style(ui.Style{Width: style.Px(200), Height: style.Px(100)})
+		}).Style(style.Width(200), style.Height(100))
 	}
 	tt := ui.NewTester(view, 200, 100)
 	tt.MoveTo(ui.Point{X: 95, Y: 50})

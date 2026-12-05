@@ -14,7 +14,7 @@ import (
 func TestPaintCullsScrolledRows(t *testing.T) {
 	rows := func() {
 		for i := range 200 {
-			Row().Style(Style{Height: 28, Gap: 8}).Children(func() {
+			Row().Style(style.Height(28), style.Gap(8)).Children(func() {
 				Text("Row " + strconv.Itoa(i))
 				Spacer()
 				Text(strconv.Itoa(i * 7 % 100))
@@ -29,7 +29,7 @@ func TestPaintCullsScrolledRows(t *testing.T) {
 	t.Run("scroll view", func(t *testing.T) {
 		var sv Element
 		tt := NewTester(func() {
-			sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				Column().Children(rows)
 			})
 		}, 400, 300)
@@ -47,8 +47,8 @@ func TestPaintCullsScrolledRows(t *testing.T) {
 	t.Run("pose", func(t *testing.T) {
 		dy := NewSignal(float32(0))
 		tt := NewTester(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Overflow: style.Clip}).Children(func() {
-				Column().Style(func() Style { return Style{Pose: style.Pose{Y: dy.Get()}} }).Children(rows)
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+				Column().Style(style.Dynamic(func() style.Attr { return style.Y(dy.Get()) })).Children(rows)
 			})
 		}, 400, 300)
 		for _, d := range []float32{0, -1000, -4000} {

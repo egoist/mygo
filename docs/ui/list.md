@@ -10,8 +10,8 @@ much as one of a hundred.
 chosen := ui.NewSignal(0)
 
 ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
-	ui.Text(f.Name).Style(ui.Style{NoWrap: true, Grow: 1})
-	ui.Text(f.Size).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+	ui.Text(f.Name).Style(s.NoWrap(true), s.Grow(1))
+	ui.Text(f.Size).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 }).Select(chosen).RowLabel(func(f File) string { return f.Name }).
 	OnActivate(openFile).Label("Files")
 ```
@@ -58,7 +58,7 @@ To show an empty state when there are no items, switch with `ui.Show`:
 
 ```go
 ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
-	ui.Text("No results").Style(ui.Style{TextColor: s.Palette.TextMuted, Padding: s.Pad(12)})
+	ui.Text("No results").Style(s.TextColor(s.Palette.TextMuted), s.Padding(12))
 }, func() {
 	ui.List(results, func(r Result) int { return r.ID }, func(r Result, _ ui.ListRow) {
 		ui.Text(r.Title)
@@ -105,7 +105,7 @@ files := ui.NewSignalFunc(initialFiles, nil)
 chosen := ui.NewSet[int]()
 
 ui.List(files, func(f File) int { return f.ID }, func(f File, _ ui.ListRow) {
-	ui.Text(f.Name).Style(ui.Style{NoWrap: true})
+	ui.Text(f.Name).Style(s.NoWrap(true))
 }).SelectMany(chosen).RowLabel(func(f File) string { return f.Name }).Label("Files")
 
 ui.Button(func() string { return fmt.Sprintf("Delete %d", chosen.Len()) }).
@@ -219,7 +219,7 @@ so that what scrolls out of it does not show. `ScrollX()` says how far the
 rows scrolled. `ui.Table` does this for its columns.
 
 ```go
-head := ui.Row().Style(ui.Style{Overflow: s.Clip}).Children(titles)
+head := ui.Row().Style(s.Overflow(s.Clip)).Children(titles)
 ui.List(files, File.Key, fileRow).RowWidth(columnsWidth).ScrollWith(head)
 ```
 

@@ -40,15 +40,15 @@ func newNotes() *notes {
 }
 
 var (
-	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
-	row     = ui.Style{Direction: s.Horizontal, Gap: 12}
-	heading = ui.Style{Grow: 1, Gap: 4}
-	title   = ui.Style{FontSize: 22, FontWeight: s.Bold}
-	muted   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	note    = ui.Style{Grow: 1, Height: s.Px(0)}
-	buttons = ui.Style{Direction: s.Horizontal, Gap: 8}
-	footer  = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
-	status  = ui.Style{Grow: 1, FontSize: 11, TextColor: s.Palette.TextMuted}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12))
+	row     = s.Of(s.Direction(s.Horizontal), s.Gap(12))
+	heading = s.Of(s.Grow(1), s.Gap(4))
+	title   = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
+	muted   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	note    = s.Of(s.Grow(1), s.Height(0))
+	buttons = s.Of(s.Direction(s.Horizontal), s.Gap(8))
+	footer  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
+	status  = s.Of(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 )
 
 func (s *notes) view() {

@@ -37,15 +37,15 @@ type pane struct {
 type demo struct{ nextID int }
 
 var (
-	page    = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
-	title   = ui.Style{FontSize: 24, FontWeight: s.Bold}
-	muted   = ui.Style{TextColor: s.Palette.TextMuted}
-	small   = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	card    = ui.Style{Padding: s.Pad(14), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Background: s.Palette.Surface}
-	source  = ui.Style{Padding: s.Pad(12), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border}
-	zone    = ui.Style{Grow: 1, MinHeight: 100, Padding: s.Pad(16), Radius: 8, BorderWidth: 2, BorderColor: s.Palette.Border}
-	zoneHot = zone.With(ui.Style{BorderColor: s.Palette.Accent, Background: s.Palette.Surface})
-	bold    = ui.Style{FontWeight: s.Bold}
+	page    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12))
+	title   = s.Of(s.FontSize(24), s.FontWeight(s.Bold))
+	muted   = s.TextColor(s.Palette.TextMuted)
+	small   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	card    = s.Of(s.Padding(14), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface))
+	source  = s.Of(s.Padding(12), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	zone    = s.Of(s.Grow(1), s.MinHeight(100), s.Padding(16), s.Radius(8), s.BorderWidth(2), s.BorderColor(s.Palette.Border))
+	zoneHot = s.Of(zone, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Surface))
+	bold    = s.FontWeight(s.Bold)
 )
 
 func (p *pane) view() {
@@ -64,12 +64,12 @@ func (p *pane) view() {
 		over := ui.NewSignal(false)
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}, Operations: transfer.Copy | transfer.Move}
 		ui.Box().
-			Style(func() ui.Style {
+			Style(s.Dynamic(func() s.Attr {
 				if over.Get() {
 					return zoneHot
 				}
 				return zone
-			}).
+			})).
 			OnDataDragOver(func(_ transfer.Offer, in bool) { over.Set(in) }).
 			OnDataDrop(opts, p.receive).
 			Children(func() { ui.Text("Drop here").Style(bold) })
@@ -82,12 +82,12 @@ func (p *pane) view() {
 func (p *pane) card(n *note) {
 	dragging := ui.NewSignal(false)
 	ui.Box().
-		Style(func() ui.Style {
+		Style(s.Dynamic(func() s.Attr {
 			if dragging.Get() {
-				return card.With(ui.Style{Opacity: s.Frac(0.5)})
+				return s.Of(card, s.Opacity(0.5))
 			}
 			return card
-		}).
+		})).
 		Drag(n).
 		DragDataFrom(func() transfer.Data {
 			frozen := *n

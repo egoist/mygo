@@ -35,7 +35,7 @@ func StepSlider(value *Signal[float64], lo, hi, step float64) Element {
 func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	e := c.e
 	ticks := tickCount(lo, hi, step)
-	st := Style{Height: 20, MinWidth: 80, Justify: style.Center}
+	st := style.Of(style.Height(20), style.MinWidth(80), style.Justify(style.Center))
 	if ticks > 0 {
 		st.Height = 28
 	}
@@ -269,7 +269,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 	if ticks > 0 {
 		h = 28
 	}
-	el := c.add(kindBox).baseStyle(Style{Height: style.Px(h), MinWidth: 100, NoShrink: true}).Role(RoleGroup)
+	el := c.add(kindBox).baseStyle(style.Height(h), style.MinWidth(100), style.NoShrink(true)).Role(RoleGroup)
 	id := el.id
 	keyStep := step
 	if keyStep <= 0 {
@@ -360,15 +360,15 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 	el.Children(func() {
 		// The knobs move across a rail as wide as the slider but a knob,
 		// from its start, right to left from its right.
-		rail := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Start: style.Px(0), Top: style.Px(0), End: style.Px(knobW), Height: style.Px(20)})
+		rail := c.add(kindBox).baseStyle(style.Position(style.Absolute), style.InsetStart(0), style.Top(0), style.InsetEnd(knobW), style.Height(20))
 		rail.Children(func() {
 			for k, name := range [2]string{"minimum", "maximum"} {
 				v := vals[k]
-				knob := c.add(kindBox).baseStyle(Style{Position: style.Absolute, Top: style.Px(0), Width: knobW, Height: 20}).
+				knob := c.add(kindBox).baseStyle(style.Position(style.Absolute), style.Top(0), style.Width(knobW), style.Height(20)).
 					Focusable().Role(RoleSlider).control().Label(name)
-				knob.Style(func() Style {
-					return Style{Start: style.Percent(fraction(v.Get(), lo, hi) * 100)}
-				})
+				knob.Style(style.Dynamic(func() style.Attr {
+					return style.InsetStart(style.Percent(fraction(v.Get(), lo, hi) * 100))
+				}))
 				kid := knob.id
 				e.x(kid).widget = rangeKnob{e: e, group: id, step: keyStep}
 				knob.OnPointer(func(ev PointerEvent) {

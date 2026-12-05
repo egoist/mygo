@@ -9,7 +9,7 @@ import (
 
 // shifted moves an element 150 DIPs to the right of where the layout puts
 // it.
-var shifted = style.Pose{X: 150}
+var shifted = style.Transform{X: 150}
 
 // A posed text input's context menu, opened over its first letter where
 // its pose shows it, puts the caret before it: the press's point goes
@@ -19,7 +19,7 @@ func TestTransformedTextInputMenuAt(t *testing.T) {
 	var in *TextInputElement
 	tt := NewTester(func() {
 		in = TextInput(value)
-		in.Style(Style{Width: style.Px(200), Pose: shifted})
+		in.Style(style.Width(200), style.Pose(shifted))
 	}, 400, 100)
 	tt.e.handle(func() { in.SetTextSelection(2, 2) })
 	r := tt.e.shownBox(in.node())
@@ -35,7 +35,7 @@ func TestTransformedTextInputMenuAt(t *testing.T) {
 func TestTransformedTextMenuAt(t *testing.T) {
 	var el Element
 	tt := NewTester(func() {
-		el = Text("hi").Selectable().Style(Style{Pose: shifted})
+		el = Text("hi").Selectable().Style(style.Pose(shifted))
 	}, 400, 100)
 	tn := tt.e.textNode(el.node())
 	tn.caret, tn.anchor = 2, 2
@@ -52,12 +52,12 @@ func TestTransformedTextMenuAt(t *testing.T) {
 // link there, and its tooltip comes from there.
 func TestTransformedRichTextLinkBoxes(t *testing.T) {
 	for _, own := range []bool{false, true} {
-		paragraph, run := Style{Position: style.Absolute, Left: style.Px(10), Top: style.Px(10), Pose: shifted}, Style{}
+		paragraph, run := style.Of(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Pose(shifted)), cstyle{}
 		if own {
-			paragraph.Pose, run.Pose = style.Pose{}, style.Pose{X: 150, Y: 20}
+			paragraph.Pose, run.Pose = style.Transform{}, style.Transform{X: 150, Y: 20}
 		}
 		tt := NewTester(func() {
-			Box().Style(Style{Width: style.Px(400), Height: style.Px(100)}).ContextMenu(func(m *Menu) { m.Item("Around") }).Children(func() {
+			Box().Style(style.Width(400), style.Height(100)).ContextMenu(func(m *Menu) { m.Item("Around") }).Children(func() {
 				RichText(func() {
 					Text("aa ")
 					Text("menu").OnClick(func() {}).Tooltip("Tip").Style(run).ContextMenu(func(m *Menu) { m.Item("Of the run") })

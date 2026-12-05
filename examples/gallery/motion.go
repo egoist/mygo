@@ -21,52 +21,52 @@ var (
 	// itemMotion moves an item where the list puts it, and fades and
 	// slides it in and out as it comes and goes.
 	itemMotion = &ui.Transition{Animation: ui.Snappy, Position: true, Opacity: true, Pose: true}
-	itemRow    = ui.Style{Direction: s.Horizontal, Padding: s.Pad(8, 10), Gap: 10, Align: s.Center, Background: s.Palette.Background,
-		Transition: itemMotion, Enter: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: -16}}, Exit: &ui.Style{Opacity: s.Frac(0), Pose: s.Pose{X: 16}}}
-	itemsBox   = ui.Style{Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip, MinHeight: 40}
-	dot        = ui.Style{Width: 10, Height: 10, Radius: 5}
-	panelStage = ui.Style{Direction: s.Horizontal, Height: 120, Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	itemRow    = s.Of(s.Direction(s.Horizontal), s.Padding(8, 10), s.Gap(10), s.Align(s.Center), s.Background(s.Palette.Background),
+		ui.Animate(itemMotion), s.Enter(s.Opacity(0), s.X(-16)), s.Exit(s.Opacity(0), s.X(16)))
+	itemsBox   = s.Of(s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip), s.MinHeight(40))
+	dot        = s.Of(s.Width(10), s.Height(10), s.Radius(5))
+	panelStage = s.Of(s.Direction(s.Horizontal), s.Height(120), s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip))
 	// The panel clips what it holds as its width goes to nothing: what it
 	// holds keeps its width and padding, and slides under the clip.
-	panelOpen = ui.Style{Width: 170, NoShrink: true, Background: s.Palette.Surface, Overflow: s.Clip,
-		Transition: &ui.Transition{Animation: ui.Smooth, Size: true}}
-	panelShut  = panelOpen.With(ui.Style{Width: s.Px(0)})
-	panelInner = ui.Style{Width: 170, NoShrink: true, Padding: s.Pad(10), Gap: 8}
-	counter    = ui.Style{FontSize: 32, FontWeight: s.Bold, Width: 80, TextAlign: s.Center}
-	tile       = ui.Style{Width: 56, Height: 40, Radius: 8, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true},
-		Hover: &ui.Style{Pose: s.Pose{Y: -4, Scale: 1.05}, Shadow: s.Shadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}}}
+	panelOpen = s.Of(s.Width(170), s.NoShrink(true), s.Background(s.Palette.Surface), s.Overflow(s.Clip),
+		ui.Animate(&ui.Transition{Animation: ui.Smooth, Size: true}))
+	panelShut  = s.Of(panelOpen, s.Width(0))
+	panelInner = s.Of(s.Width(170), s.NoShrink(true), s.Padding(10), s.Gap(8))
+	counter    = s.Of(s.FontSize(32), s.FontWeight(s.Bold), s.Width(80), s.TextAlign(s.Center))
+	tile       = s.Of(s.Width(56), s.Height(40), s.Radius(8), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true}),
+		s.Hover(s.Y(-4), s.Scale(1.05), s.Shadow(s.BoxShadow{Y: 6, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)})))
 )
 
 // The cards thrown, the tiles flying into a detail view, and the card
 // turning over.
 var (
-	flingTrack = ui.Style{Height: 110, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
-	flingCard  = ui.Style{Position: s.Absolute, Left: 16, Top: 24, Width: 90, Height: 60, Radius: 10, Background: s.Palette.Accent,
-		Align: s.Center, Justify: s.Center, Cursor: s.CursorGrab, Transition: &ui.Transition{Animation: ui.Snappy, Pose: true}}
-	flingLifted  = flingCard.With(ui.Style{Pose: s.Pose{Scale: 1.06}, Cursor: s.CursorGrabbing})
+	flingTrack = s.Of(s.Height(110), s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip))
+	flingCard  = s.Of(s.Position(s.Absolute), s.Left(16), s.Top(24), s.Width(90), s.Height(60), s.Radius(10), s.Background(s.Palette.Accent),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorGrab), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
+	flingLifted  = s.Of(flingCard, s.Scale(1.06), s.Cursor(s.CursorGrabbing))
 	flingSprings = []ui.Animation{ui.Smooth, ui.Snappy, ui.Bouncy}
-	onAccent     = ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.Palette.AccentText}
+	onAccent     = s.Of(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.AccentText))
 
 	tileSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.12}}
-	tileStage  = ui.Style{Height: 190, Radius: 10, BorderWidth: 1, BorderColor: s.Palette.Border, Overflow: s.Clip}
+	tileStage  = s.Of(s.Height(190), s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip))
 	tileFade   = &ui.Transition{Animation: tileSpring}
-	tilesView  = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Direction: s.Horizontal, Padding: s.Pad(12), Gap: 12,
-		Transition: tileFade, Enter: &ui.Style{Opacity: s.Frac(0)}, Exit: &ui.Style{Opacity: s.Frac(0)}}
-	detailView   = tilesView.With(ui.Style{Direction: s.Vertical, Gap: 10})
+	tilesView  = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Direction(s.Horizontal), s.Padding(12), s.Gap(12),
+		ui.Animate(tileFade), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+	detailView   = s.Of(tilesView, s.Direction(s.Vertical), s.Gap(10))
 	tileMorph    = ui.ContentTransition{Morph: true, Animation: tileSpring}
 	tileNames    = []string{"Ocean", "Forest", "Desert"}
 	tileHeadings = []string{"Ocean at dusk", "Forest in the rain", "Desert at noon"}
 
-	flipStage    = ui.Style{Height: 150, Align: s.Center, Justify: s.Center}
-	flipCard     = ui.Style{Width: 200, Height: 120}
-	heart        = ui.Style{Width: 28, Height: 28, Radius: 14, Background: s.Hex("#e11d48")}
-	timelineLane = ui.Style{Height: 44, Padding: s.Pad(6), Radius: 8, Background: s.Palette.Surface}
-	block        = ui.Style{Width: 32, Height: 32, Radius: 6, Background: s.Palette.Accent}
+	flipStage    = s.Of(s.Height(150), s.Align(s.Center), s.Justify(s.Center))
+	flipCard     = s.Of(s.Width(200), s.Height(120))
+	heart        = s.Of(s.Width(28), s.Height(28), s.Radius(14), s.Background(s.Hex("#e11d48")))
+	timelineLane = s.Of(s.Height(44), s.Padding(6), s.Radius(8), s.Background(s.Palette.Surface))
+	block        = s.Of(s.Width(32), s.Height(32), s.Radius(6), s.Background(s.Palette.Accent))
 	flipTurn     = &ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.15}}, Pose: true}
-	flipFront    = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Align: s.Center, Justify: s.Center, Gap: 4, Radius: 14,
-		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.12)},
-		BackfaceHidden: true, Transition: flipTurn, Cursor: s.CursorPointer}
-	flipBack = flipFront.With(ui.Style{Background: s.Palette.Accent, Borders: s.Pad(0)})
+	flipFront    = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Radius(14),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.12)}),
+		s.BackfaceHidden(true), ui.Animate(flipTurn), s.Cursor(s.CursorPointer))
+	flipBack = s.Of(flipFront, s.Background(s.Palette.Accent), s.BorderWidth(0))
 )
 
 // tileMatch and tileTitle are what a tile and its title share with the
@@ -109,7 +109,7 @@ func (g *gallery) motion() {
 			ui.Column().Style(itemsBox).Children(func() {
 				ui.For(items, func(it motionItem) int { return it.id }, func(it motionItem) {
 					ui.Row().Style(itemRow).Children(func() {
-						ui.Box().Style(dot.With(ui.Style{Background: motionColors[it.id%len(motionColors)]}))
+						ui.Box().Style(dot, s.Background(motionColors[it.id%len(motionColors)]))
 						ui.Text(it.name).Style(grow)
 						ui.Button("Remove").Label("Remove " + it.name).OnClick(func() {
 							items.Set(slices.DeleteFunc(slices.Clone(items.Peek()), func(o motionItem) bool { return o.id == it.id }))
@@ -125,22 +125,22 @@ func (g *gallery) motion() {
 				open := ui.NewSignal(true)
 				ui.Button("Toggle the panel").OnClick(func() { open.Set(!open.Peek()) })
 				ui.Row().Style(panelStage).Children(func() {
-					ui.Column().Style(func() ui.Style {
+					ui.Column().Style(s.Dynamic(func() s.Attr {
 						if open.Get() {
 							return panelOpen
 						}
 						return panelShut
-					}).Children(func() {
+					})).Children(func() {
 						ui.Column().Style(panelInner).Children(func() {
 							for _, p := range pages[:3] {
 								ui.Row().Style(row).Children(func() {
-									ui.Icon(pageIcons[p]).Style(ui.Style{FontSize: 18, NoShrink: true})
+									ui.Icon(pageIcons[p]).Style(s.FontSize(18), s.NoShrink(true))
 									ui.Text(p).Style(noWrap)
 								})
 							}
 						})
 					})
-					ui.Column().Style(ui.Style{Grow: 1, Padding: s.Pad(12)}).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Padding(12)).Children(func() {
 						ui.Text("The content beside the panel.").Style(muted)
 					})
 				})
@@ -150,14 +150,14 @@ func (g *gallery) motion() {
 			card("Counters and lifts", func() {
 				ui.Text("Digits roll as they change, and tiles lift as the pointer rests on them, in frames that only paint.").Style(small)
 				n := ui.NewSignal(0)
-				ui.Row().Style(row.With(ui.Style{Gap: 16})).Children(func() {
+				ui.Row().Style(row, s.Gap(16)).Children(func() {
 					ui.Button("−").Label("Count down").OnClick(func() { n.Update(dec) })
 					ui.Textf("%d", n).Style(counter).ContentTransition(ui.ContentTransition{Numeric: true})
 					ui.Button("+").Label("Count up").OnClick(func() { n.Update(inc) })
 				})
-				ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
+				ui.Row().Style(row, s.Gap(10)).Children(func() {
 					for _, col := range motionColors {
-						ui.Box().Style(tile.With(ui.Style{Background: col}))
+						ui.Box().Style(tile, s.Background(col))
 					}
 				})
 			})
@@ -166,18 +166,18 @@ func (g *gallery) motion() {
 			card("Flings that land", func() {
 				ui.Text("Throw the card (Draggable): a spring takes over at the pointer's velocity, to the side the throw carries it to.").Style(small)
 				kind := ui.NewSignal(0)
-				ui.Segmented(kind, "Smooth", "Snappy", "Bouncy").Label("Spring").Style(ui.Style{AlignSelf: s.Start})
+				ui.Segmented(kind, "Smooth", "Snappy", "Bouncy").Label("Spring").Style(s.AlignSelf(s.Start))
 				const travel = 200
 				offset := ui.NewSignal(ui.Point{})
 				ui.Box().Style(flingTrack).Children(func() {
 					ui.Dynamic(func() {
 						dragging := ui.NewSignal(false)
-						ui.Row().Style(func() ui.Style {
+						ui.Row().Style(s.Dynamic(func() s.Attr {
 							if dragging.Get() {
 								return flingLifted
 							}
 							return flingCard
-						}).Draggable(offset, ui.DraggableOptions{
+						})).Draggable(offset, ui.DraggableOptions{
 							Axis:      s.Horizontal,
 							Bounds:    &ui.Rect{W: travel},
 							Snap:      ui.Nearest(ui.Point{}, ui.Point{X: travel}),
@@ -198,20 +198,20 @@ func (g *gallery) motion() {
 						if i < 0 {
 							ui.Row().Style(tilesView).Children(func() {
 								for i, col := range motionColors[:3] {
-									ui.Column().Style(ui.Style{Width: 80, Height: 80, Padding: s.Pad(8), Justify: s.End, Radius: 12, Background: col,
-										Cursor: s.CursorPointer, Transition: shared(tileMatch{i})}).
+									ui.Column().Style(s.Width(80), s.Height(80), s.Padding(8), s.Justify(s.End), s.Radius(12), s.Background(col),
+										s.Cursor(s.CursorPointer), ui.Animate(shared(tileMatch{i}))).
 										Label(tileNames[i]).OnClick(func() { open.Set(i) }).Children(func() {
-										ui.Text(tileNames[i]).Style(ui.Style{FontSize: 12, FontWeight: s.Bold, TextColor: s.RGB(255, 255, 255),
-											Transition: shared(tileTitle{i})}).ContentTransition(tileMorph)
+										ui.Text(tileNames[i]).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)),
+											ui.Animate(shared(tileTitle{i}))).ContentTransition(tileMorph)
 									})
 								}
 							})
 							return
 						}
 						ui.Column().Style(detailView).Children(func() {
-							ui.Box().Style(ui.Style{Height: 110, Radius: 16, Background: motionColors[i], Transition: shared(tileMatch{i})})
-							ui.Row().Style(row.With(ui.Style{Gap: 10})).Children(func() {
-								ui.Text(tileHeadings[i]).Style(ui.Style{FontSize: 18, FontWeight: s.Bold, Grow: 1, Transition: shared(tileTitle{i})}).
+							ui.Box().Style(s.Height(110), s.Radius(16), s.Background(motionColors[i]), ui.Animate(shared(tileMatch{i})))
+							ui.Row().Style(row, s.Gap(10)).Children(func() {
+								ui.Text(tileHeadings[i]).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1), ui.Animate(shared(tileTitle{i}))).
 									ContentTransition(tileMorph)
 								ui.Button("Close").OnClick(func() { open.Set(-1) })
 							})
@@ -224,24 +224,24 @@ func (g *gallery) motion() {
 			card("Cards that turn over", func() {
 				ui.Text("Turned in 3D and seen in perspective, each face hides while it is turned away.").Style(small)
 				flipped := ui.NewSignal(false)
-				turn := func(face ui.Style, back float32) func() ui.Style {
-					return func() ui.Style {
+				turn := func(face s.Attr, back float32) func() s.Attr {
+					return func() s.Attr {
 						t := back
 						if flipped.Get() {
 							t += 180
 						}
-						return face.With(ui.Style{Pose: s.Pose{RotateY: t, Perspective: 800}})
+						return s.Of(face, s.Pose(s.Transform{RotateY: t, Perspective: 800}))
 					}
 				}
 				flip := func() { flipped.Set(!flipped.Peek()) }
 				ui.Box().Style(flipStage).Children(func() {
 					ui.Box().Style(flipCard).Children(func() {
 						ui.Column().Style(turn(flipFront, 0)).OnClick(flip).Children(func() {
-							ui.Text("Front").Style(ui.Style{FontWeight: s.Bold})
+							ui.Text("Front").Style(s.FontWeight(s.Bold))
 							ui.Text("Click to turn over").Style(small)
 						})
 						ui.Column().Style(turn(flipBack, 180)).OnClick(flip).Children(func() {
-							ui.Text("Back").Style(ui.Style{FontWeight: s.Bold, TextColor: s.Palette.AccentText})
+							ui.Text("Back").Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.AccentText))
 						})
 					})
 				})
@@ -251,7 +251,7 @@ func (g *gallery) motion() {
 			card("Morphing text and icons", func() {
 				ui.Text("Characters move to where the new text has them, and icons replace each other, in frames that only paint.").Style(small)
 				playing := ui.NewSignal(false)
-				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
+				ui.Row().Style(row, s.Gap(12)).Children(func() {
 					ui.Button("").Label("Play").OnClick(func() { playing.Set(!playing.Peek()) }).Children(func() {
 						ui.Icon(func() *ui.SVG {
 							if playing.Get() {
@@ -265,7 +265,7 @@ func (g *gallery) motion() {
 							return "Now playing: Ocean at dusk"
 						}
 						return "Paused at dusk"
-					}).Style(ui.Style{FontSize: 16, FontWeight: s.Bold}).ContentTransition(tileMorph)
+					}).Style(s.FontSize(16), s.FontWeight(s.Bold)).ContentTransition(tileMorph)
 				})
 			})
 		},
@@ -279,10 +279,10 @@ func (g *gallery) motion() {
 					{At: 450 * time.Millisecond, Value: 1, Ease: ui.EaseInOut},
 				}
 				pulse := ui.Keyframes(beats)
-				ui.Row().Style(row.With(ui.Style{Gap: 12})).Children(func() {
-					ui.Box().Label("Heart").Style(func() ui.Style {
-						return heart.With(ui.Style{Pose: s.Pose{Scale: pulse.Get()}})
-					})
+				ui.Row().Style(row, s.Gap(12)).Children(func() {
+					ui.Box().Label("Heart").Style(s.Dynamic(func() s.Attr {
+						return s.Of(heart, s.Scale(pulse.Get()))
+					}))
 					ui.Button("Beat").OnClick(func() { pulse.Play(beats) })
 				})
 				tl := ui.NewTimeline(ui.TimelineOptions{Paused: true})
@@ -290,9 +290,9 @@ func (g *gallery) motion() {
 				spin := tl.Tween(ui.Tween{From: 0, To: 180, Duration: 400 * time.Millisecond}, ui.AfterPrevious(-200*time.Millisecond))
 				fade := tl.Tween(ui.Tween{From: 1, To: 0.35, Duration: 300 * time.Millisecond})
 				ui.Box().Style(timelineLane).Children(func() {
-					ui.Box().Label("Block").Style(func() ui.Style {
-						return block.With(ui.Style{Pose: s.Pose{X: x.Get(), Rotate: spin.Get()}, Opacity: s.Frac(fade.Get())})
-					})
+					ui.Box().Label("Block").Style(s.Dynamic(func() s.Attr {
+						return s.Of(block, s.X(x.Get()), s.Rotate(spin.Get()), s.Opacity(fade.Get()))
+					}))
 				})
 				ui.Row().Style(row).Children(func() {
 					ui.Button("Play").OnClick(tl.Restart)

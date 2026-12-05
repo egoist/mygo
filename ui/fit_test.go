@@ -36,19 +36,19 @@ func take(tt *Tester, told [][2]float64) {
 func TestFitContentMeasures(t *testing.T) {
 	rows, wide := NewSignal(2), NewSignal(false)
 	tt, told := fitTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Gap(5)).Children(func() {
 			Dynamic(func() {
 				for range rows.Get() {
-					Box().Style(func() Style {
+					Box().Style(style.Dynamic(func() style.Attr {
 						if wide.Get() {
-							return Style{Width: 150, Height: 20}
+							return style.Of(style.Width(150), style.Height(20))
 						}
-						return Style{Width: 100, Height: 20}
-					})
+						return style.Of(style.Width(100), style.Height(20))
+					}))
 				}
 			})
 			// What is placed absolutely takes none of the size.
-			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 500, Height: 500})
+			Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(500), style.Height(500))
 		})
 	}, 0, 0)
 	want := func(what string, w, h float64, n int) {
@@ -83,7 +83,7 @@ func TestFitContentMeasures(t *testing.T) {
 func TestFitContentBounds(t *testing.T) {
 	long := strings.Repeat("A line of text that wraps. ", 20)
 	_, told := fitTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() { Text(long) })
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { Text(long) })
 	}, 80, 200)
 	if len(*told) != 1 {
 		t.Fatalf("told %v", *told)
@@ -97,7 +97,7 @@ func TestFitContentBounds(t *testing.T) {
 	if s[1] < 3*line {
 		t.Errorf("long text: height %v, a line %v: not wrapped at 200", s[1], line)
 	}
-	_, told = fitTester(func() { Box().Style(Style{Width: 10, Height: 10}) }, 80, 200)
+	_, told = fitTester(func() { Box().Style(style.Width(10), style.Height(10)) }, 80, 200)
 	if got := *told; len(got) != 1 || got[0] != [2]float64{80, 10} {
 		t.Errorf("narrow content: told %v, want 80x10", got)
 	}
@@ -109,12 +109,12 @@ func TestFitContentBounds(t *testing.T) {
 func TestFitContentHoldsAViewFollowingItsSize(t *testing.T) {
 	tt, told := fitTester(func() {
 		size := Current().Size()
-		Box().Style(func() Style {
+		Box().Style(style.Dynamic(func() style.Attr {
 			if size.Get().Width > 200 {
-				return Style{Width: 150, Height: 40}
+				return style.Of(style.Width(150), style.Height(40))
 			}
-			return Style{Width: 250, Height: 40}
-		})
+			return style.Of(style.Width(250), style.Height(40))
+		}))
 	}, 0, 0)
 	take(tt, *told) // at 150, it measures 250
 	take(tt, *told) // at 250, 150 again
@@ -127,11 +127,11 @@ func TestFitContentHoldsAViewFollowingItsSize(t *testing.T) {
 // and what follows it shows: as a flyout's MaxHeight bounds it.
 func TestFitContentScrollsBeyondTheMost(t *testing.T) {
 	tt, told := fitTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(12), Gap: 8}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(8)).Children(func() {
 			Text("Nodes")
-			ScrollView().Style(Style{Grow: 1}).Children(func() {
+			ScrollView().Style(style.Grow(1)).Children(func() {
 				for range 40 {
-					Box().Style(Style{Width: 100, Height: 20})
+					Box().Style(style.Width(100), style.Height(20))
 				}
 			})
 			Text("an error")

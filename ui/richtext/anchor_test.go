@@ -15,7 +15,7 @@ func anchorTester(t *testing.T, doc *Document, focus bool) (tt *ui.Tester, at *u
 	t.Helper()
 	at, room = ui.NewSignal(-1), ui.NewSignal[float32](0)
 	tt = ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			EditorBase(doc, EditorOptions{FontSize: 10, Space: func(p int) float32 {
 				if p == at.Get() {
 					return room.Get()
@@ -148,7 +148,7 @@ func TestScrollAnchorAtTop(t *testing.T) {
 	doc := longDoc(200)
 	room := ui.NewSignal[float32](0)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			EditorBase(doc, EditorOptions{FontSize: 10, Space: func(p int) float32 {
 				if p == 1 {
 					return room.Get()
@@ -215,7 +215,7 @@ func TestBlockAboveTheCaretResizing(t *testing.T) {
 	for _, focus := range []bool{false, true} {
 		height := ui.NewSignal[float32](40)
 		at := &Attachment{Name: "Card", KeepBuilt: true, Element: func(width float32) ui.Element {
-			return ui.Box().Style(func() ui.Style { return ui.Style{Height: style.Px(height.Get())} }).Label("Card")
+			return ui.Box().Style(style.Dynamic(func() style.Attr { return style.Height(height.Get()) })).Label("Card")
 		}}
 		paras := []Paragraph{para("Before")}
 		paras = append(paras, Paragraph{Runs: []Run{{Text: string(ObjectReplacement), Attributes: Attributes{Attachment: at}}}})

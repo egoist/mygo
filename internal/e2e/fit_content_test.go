@@ -117,9 +117,9 @@ func TestFlyoutFitNativeContent(t *testing.T) {
 		MaxWidth:   300,
 		MaxHeight:  200,
 		Content: ui.View(func() {
-			ui.Box().Style(func() ui.Style {
-				return ui.Style{Width: style.Length(w.Get()), Height: style.Length(h.Get()), Background: style.RGB(255, 204, 0)}
-			})
+			ui.Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Length(w.Get())), style.Height(style.Length(h.Get())), style.Background(style.RGB(255, 204, 0)))
+			}))
 		}),
 	})
 	defer fl.Destroy()
@@ -176,9 +176,9 @@ func TestFlyoutFitNativeContentHidden(t *testing.T) {
 		MaxHeight:  200,
 		Hidden:     true,
 		Content: ui.View(func() {
-			ui.Box().Style(func() ui.Style {
-				return ui.Style{Width: style.Length(w.Get()), Height: style.Length(h.Get()), Background: style.RGB(255, 204, 0)}
-			})
+			ui.Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Length(w.Get())), style.Height(style.Length(h.Get())), style.Background(style.RGB(255, 204, 0)))
+			}))
 		}),
 	})
 	defer fl.Destroy()

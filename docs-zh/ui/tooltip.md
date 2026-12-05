@@ -49,16 +49,16 @@ c.SetTheme(&t)
 提示从它的元素处由 96% 放大并淡入，再缩小到 96% 并淡出。`c.SetTooltipStyle` 在主题的外观之上设置窗口中提示的样式：颜色、圆角和尺寸，或它们自己的动效（`Enter` 和 `Exit` 样式为空时关闭淡入淡出）：
 
 ```go
-ui.Current().SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
+ui.Current().SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))
 ```
 
 `ui.TooltipBase(anchor, text, fn)` 为元素提供一个工具提示，每次显示时由 `fn` 以你自己的外观创建提示；`text` 仍向辅助技术描述该元素：
 
 ```go
 ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
-	tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
+	tip.Style(s.Direction(s.Horizontal), s.Gap(6), s.Padding(4, 8), s.Radius(8), s.Background(s.Palette.Surface))
 	ui.Text("Save")
-	ui.Text("⌘S").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text("⌘S").Style(s.TextColor(s.Palette.TextMuted))
 })
 ```
 
@@ -69,8 +69,8 @@ ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
 `TooltipTruncated` 把元素的完整文本显示为它的提示，仅在布局截断它时显示：以“…”结尾的文本（`MaxLines`），或比其方框更宽的单行文本（`NoWrap`）。对于自身没有文本的元素，如按钮，提示是其中的文本：
 
 ```go
-ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
-ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
+ui.Text(file.Name).Style(s.MaxLines(1)).TooltipTruncated()
+ui.Button(title).Style(s.MaxWidth(160), s.NoWrap(true), s.Overflow(s.Clip)).TooltipTruncated()
 ```
 
 `Element.Truncated()` 返回跟随同一情况的读取器，供以其他方式显示完整文本的视图使用（见[文本](text.md)）。在 `ui.Themed` 内打开的提示采用它的主题（见[样式](styling.md#视图局部的主题)）。

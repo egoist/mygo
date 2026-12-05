@@ -41,7 +41,7 @@ follow edits and cursor moves automatically, as in a status bar:
 ui.Text(func() string {
 	pos := st.CursorPos()
 	return fmt.Sprintf("Ln %d, Col %d · %d lines", pos.Line+1, pos.Col+1, st.Buffer.LineCount())
-}).Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
+}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 ```
 
 The [code editor example](../../examples/code-editor) edits files of several
@@ -319,7 +319,7 @@ ui.Effect(func() {
 			Content: func(e ui.Element, r editor.Replacement) {
 				e.Children(func() {
 					ui.Box().Role(ui.RoleCheckBox).Label("Not done").
-						Style(ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Cursor: s.CursorPointer}).
+						Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer)).
 						OnClick(func() {
 							buf.Edit(editor.Edit{Start: r.End - 2, End: r.End - 1, Text: "x"})
 						}).Children(func() { ui.Text("☐") })
@@ -346,7 +346,7 @@ blocks := []editor.Block{{
 	Line: img.Line, Height: 200, Label: img.Alt,
 	Content: func(e ui.Element, b editor.Block) {
 		e.Children(func() {
-			ui.Image(img.Source).Style(ui.Style{Width: 320})
+			ui.Image(img.Source).Style(s.Width(320))
 		})
 	},
 }}
@@ -420,23 +420,23 @@ customize the editor's built-in parts in place of `editor.DefaultFindBar`,
 
 ```go
 st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
-	bar.Style(ui.Style{
-		Direction: s.Horizontal, Gap: 8, Padding: s.Pad(6),
-		Background: s.Palette.Surface, Radius: 12,
-		Shadow: s.Shadow{Y: 4, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)},
-	}).Children(func() {
-		f.QueryInput(ui.TextInput(f.Query()).Placeholder("Search")).Style(ui.Style{Width: 180})
+	bar.Style(
+		s.Direction(s.Horizontal), s.Gap(8), s.Padding(6),
+		s.Background(s.Palette.Surface), s.Radius(12),
+		s.Shadow(s.BoxShadow{Y: 4, Blur: 12, Color: s.RGBA(0, 0, 0, 0.2)}),
+	).Children(func() {
+		f.QueryInput(ui.TextInput(f.Query()).Placeholder("Search")).Style(s.Width(180))
 		ui.Button(".*").Checked(f.Regexp()).OnClick(func() {
 			f.Regexp().Set(!f.Regexp().Peek())
 		})
-		ui.Text(f.Status()).Style(ui.Style{TextColor: s.Palette.TextMuted})
+		ui.Text(f.Status()).Style(s.TextColor(s.Palette.TextMuted))
 		ui.Button("Next").OnClick(f.Next)
 	})
 }
 
 st.RenderHover = func(panel ui.Element, h *editor.HoverCard) {
 	editor.DefaultHover(panel, h)
-	panel.Style(ui.Style{Background: hoverColor})
+	panel.Style(s.Background(hoverColor))
 }
 ```
 

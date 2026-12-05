@@ -31,7 +31,7 @@ func TestBindingOutlivesElement(t *testing.T) {
 	var inner Element
 	tt := NewTester(func() {
 		Show(on, func() { inner = Text("inner") })
-		inner.Style(func() Style { return Style{Width: style.Px(w.Get())} }).Label(label)
+		inner.Style(style.Dynamic(func() style.Attr { return style.Width(w.Get()) })).Label(label)
 		Show(other, func() { Text("other") })
 	}, 300, 100)
 	on.Set(false)
@@ -83,7 +83,7 @@ func TestForKeepsRowsOfUncomparableItems(t *testing.T) {
 		List(items, func(s song) int { return s.id }, func(s song, _ ListRow) {
 			listed[s.id]++
 			Text(s.artists[0])
-		}).Style(Style{Height: 100})
+		}).Style(style.Height(100))
 	}, 300, 300)
 	items.Set(list("b"))
 	tt.Frame()

@@ -31,7 +31,7 @@ func fitDiff(t *testing.T, old, nw []string) (*DiffState, *tester) {
 		Layout: DiffUnified, ExpandUnchanged: true, FitContent: true}
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			DiffView(d).Style(ui.Style{Width: style.Fill, NoShrink: true})
+			DiffView(d).Style(style.Width(style.Fill), style.NoShrink(true))
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -46,7 +46,7 @@ func fitEditor(t *testing.T, text string) (*State, *tester) {
 	st := &State{Buffer: NewBuffer(text), FitContent: true}
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			View(st).Style(ui.Style{NoShrink: true})
+			View(st).Style(style.NoShrink(true))
 		})
 	}, 600, 400)
 	tt.Frame()
@@ -207,9 +207,9 @@ func TestFitContentEditorStaysWhereTheUserPutIt(t *testing.T) {
 	var spacer ui.Element
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			spacer = ui.Box().Style(ui.Style{Height: style.Px(2000), NoShrink: true})
+			spacer = ui.Box().Style(style.Height(2000), style.NoShrink(true))
 			ui.Show(show, func() {
-				View(st).Style(ui.Style{NoShrink: true})
+				View(st).Style(style.NoShrink(true))
 			})
 		})
 	}, 600, 400)
@@ -256,7 +256,7 @@ func TestFitContentFindBarFitsNarrowEditor(t *testing.T) {
 		st := &State{Buffer: NewBuffer(strings.Repeat("line\n", 300)), FitContent: true}
 		tt := newTester(func() {
 			ui.ScrollView().Style(fillStyle).Children(func() {
-				View(st).Style(ui.Style{NoShrink: true})
+				View(st).Style(style.NoShrink(true))
 			})
 		}, w, 400)
 		tt.Frame()
@@ -362,8 +362,8 @@ func TestFitContentFindBarLeavesWithItsDiff(t *testing.T) {
 	d2 := &DiffState{Old: NewBuffer(a), New: NewBuffer(b), FitContent: true, ExpandUnchanged: true}
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			DiffView(d1).Style(ui.Style{Width: style.Fill, NoShrink: true})
-			DiffView(d2).Style(ui.Style{Width: style.Fill, NoShrink: true})
+			DiffView(d1).Style(style.Width(style.Fill), style.NoShrink(true))
+			DiffView(d2).Style(style.Width(style.Fill), style.NoShrink(true))
 		})
 	}, 800, 400)
 	tt.Frame()

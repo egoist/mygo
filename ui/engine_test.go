@@ -25,10 +25,10 @@ func box(t *testing.T, tt *Tester, s string) Rect {
 
 func TestLayoutRowGrowAndGap(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Padding: style.Pad(10), Gap: 5}).Children(func() {
-			Box().Label("a").Style(Style{Width: 50, Height: 20})
-			Box().Label("b").Style(Style{Grow: 1, Height: 20})
-			Box().Label("c").Style(Style{Width: 30, Height: 40})
+		Row().Style(style.Width(style.Fill), style.Padding(10), style.Gap(5)).Children(func() {
+			Box().Label("a").Style(style.Width(50), style.Height(20))
+			Box().Label("b").Style(style.Grow(1), style.Height(20))
+			Box().Label("c").Style(style.Width(30), style.Height(40))
 		})
 	}, 300, 200)
 	a, b, cc := box(t, tt, "a"), box(t, tt, "b"), box(t, tt, "c")
@@ -46,9 +46,9 @@ func TestLayoutRowGrowAndGap(t *testing.T) {
 
 func TestLayoutColumnStretchAndJustify(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200, Height: 100, Justify: style.End}).Children(func() {
-			Box().Label("a").Style(Style{Height: 20})
-			Box().Label("b").Style(Style{Height: 30, Width: 50, AlignSelf: style.Center})
+		Column().Style(style.Width(200), style.Height(100), style.Justify(style.End)).Children(func() {
+			Box().Label("a").Style(style.Height(20))
+			Box().Label("b").Style(style.Height(30), style.Width(50), style.AlignSelf(style.Center))
 		})
 	}, 300, 200)
 	a, b := box(t, tt, "a"), box(t, tt, "b")
@@ -62,10 +62,10 @@ func TestLayoutColumnStretchAndJustify(t *testing.T) {
 
 func TestLayoutAbsoluteAndPercent(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Children(func() {
-			Box().Label("half").Style(Style{Width: style.Percent(50), Height: 10})
-			Box().Label("corner").Style(Style{Position: style.Absolute, Right: 5, Bottom: 5, Width: 10, Height: 10})
-			Box().Label("spread").Style(Style{Position: style.Absolute, Left: 10, Right: 10, Top: 40, Height: 5})
+		Box().Style(style.Width(200), style.Height(100)).Children(func() {
+			Box().Label("half").Style(style.Width(style.Percent(50)), style.Height(10))
+			Box().Label("corner").Style(style.Position(style.Absolute), style.Right(5), style.Bottom(5), style.Width(10), style.Height(10))
+			Box().Label("spread").Style(style.Position(style.Absolute), style.Left(10), style.Right(10), style.Top(40), style.Height(5))
 		})
 	}, 300, 200)
 	if r := box(t, tt, "half"); r.W != 100 {
@@ -83,10 +83,10 @@ func TestLayoutAbsoluteAndPercent(t *testing.T) {
 // padding, as CSS places them in the padding box.
 func TestLayoutAbsoluteInsideTheBorder(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100, BorderWidth: 2, Padding: style.Pad(8)}).Children(func() {
-			Box().Label("corner").Style(Style{Position: style.Absolute, Left: 5, Top: 5, Width: 10, Height: 10})
-			Box().Label("far").Style(Style{Position: style.Absolute, Right: style.Px(0), Bottom: style.Px(0), Width: 10, Height: 10})
-			Box().Label("fill").Style(Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Percent(50), Height: 4})
+		Box().Style(style.Width(200), style.Height(100), style.BorderWidth(2), style.Padding(8)).Children(func() {
+			Box().Label("corner").Style(style.Position(style.Absolute), style.Left(5), style.Top(5), style.Width(10), style.Height(10))
+			Box().Label("far").Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0), style.Width(10), style.Height(10))
+			Box().Label("fill").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(style.Percent(50)), style.Height(4))
 		})
 	}, 300, 200)
 	if r := box(t, tt, "corner"); r != (Rect{7, 7, 10, 10}) {
@@ -103,7 +103,7 @@ func TestLayoutAbsoluteInsideTheBorder(t *testing.T) {
 func TestShrinkWrapsText(t *testing.T) {
 	long := "the quick brown fox jumps over the lazy dog again and again"
 	tt := NewTester(func() {
-		Row().Style(Style{Width: 150, Align: style.Start}).Children(func() {
+		Row().Style(style.Width(150), style.Align(style.Start)).Children(func() {
 			Text(long).Label("long")
 		})
 	}, 300, 200)
@@ -356,7 +356,7 @@ func TestTextInput(t *testing.T) {
 func TestSlider(t *testing.T) {
 	v := NewSignal(0.0)
 	tt := NewTester(func() {
-		Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200})
+		Slider(v, 0, 100).Label("Volume").Style(style.Width(200))
 	}, 300, 100)
 	r := box(t, tt, "Volume")
 	// The knob's middle goes across the slider but half a knob at each
@@ -373,9 +373,9 @@ func TestSlider(t *testing.T) {
 
 func TestScroll(t *testing.T) {
 	tt := NewTester(func() {
-		ScrollView().Label("list").Style(Style{Height: 100}).Children(func() {
+		ScrollView().Label("list").Style(style.Height(100)).Children(func() {
 			for i := range 20 {
-				Box().Label(fmt.Sprint("row ", i)).Style(Style{Height: 20})
+				Box().Label(fmt.Sprint("row ", i)).Style(style.Height(20))
 			}
 		})
 	}, 200, 100)
@@ -437,13 +437,13 @@ func TestRelayoutInsideShow(t *testing.T) {
 	var knob Element
 	tt := NewTester(func() {
 		Show(shown, func() {
-			Box().Style(Style{Width: style.Px(40), Height: style.Px(20)}).Children(func() {
-				knob = Box().Style(func() Style {
+			Box().Style(style.Width(40), style.Height(20)).Children(func() {
+				knob = Box().Style(style.Dynamic(func() style.Attr {
 					if on.Get() {
-						return Style{Position: style.Absolute, Left: style.Px(20), Width: style.Px(10), Height: style.Px(10)}
+						return style.Of(style.Position(style.Absolute), style.Left(20), style.Width(10), style.Height(10))
 					}
-					return Style{Position: style.Absolute, Left: style.Px(2), Width: style.Px(10), Height: style.Px(10)}
-				})
+					return style.Of(style.Position(style.Absolute), style.Left(2), style.Width(10), style.Height(10))
+				}))
 			})
 		})
 	}, 200, 100)
@@ -463,15 +463,15 @@ func TestRelayoutInsideShow(t *testing.T) {
 func TestWidgetGrowYieldsToTheAppsSize(t *testing.T) {
 	items := []int{1, 2, 3}
 	tt := NewTester(func() {
-		Row().Style(Style{Height: 300, Align: style.Start}).Children(func() {
-			Column().Style(Style{Height: style.Fill, Width: 100}).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("sized").Style(Style{Height: 120})
+		Row().Style(style.Height(300), style.Align(style.Start)).Children(func() {
+			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
+				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("sized").Style(style.Height(120))
 			})
-			Column().Style(Style{Height: style.Fill, Width: 100}).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("grown").Style(Style{Height: 120, Grow: 1})
+			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
+				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("grown").Style(style.Height(120), style.Grow(1))
 			})
-			Column().Style(Style{Height: style.Fill, Width: 100}).Children(func() {
-				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("wide").Style(Style{Width: 80})
+			Column().Style(style.Height(style.Fill), style.Width(100)).Children(func() {
+				List(items, func(i int) int { return i }, func(i int, _ ListRow) { Textf("%d", i) }).Label("wide").Style(style.Width(80))
 			})
 		})
 	}, 400, 300)
@@ -496,14 +496,14 @@ func TestCloseInFrame(t *testing.T) {
 	var armed bool
 	tt = NewTester(func() {
 		Column().Children(func() {
-			Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) {
 				if armed {
 					closes++
 					tt.e.close()
 				}
 				p.AnimationFrame()
 			})
-			Box().Style(Style{Width: 20, Height: 20}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) {
 				after++
 				p.AnimationFrame()
 			})

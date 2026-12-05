@@ -286,7 +286,7 @@ func TestStateOffsetAt(t *testing.T) {
 	ct.st.SetBlocks([]Block{{
 		Line: 0,
 		Content: func(box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: style.Px(60)})
+			box.Style(style.Height(60))
 		},
 	}})
 	ct.tt.Frame()
@@ -306,7 +306,7 @@ func TestStateOffsetAt(t *testing.T) {
 	ct.st.SetBlocks([]Block{{
 		Line: 1,
 		Content: func(box ui.Element, _ Block) {
-			box.Style(ui.Style{Height: style.Px(60)})
+			box.Style(style.Height(60))
 		},
 	}})
 	ct.tt.Frame()

@@ -15,8 +15,8 @@ func TestTesterAccessRows(t *testing.T) {
 	sel := NewSignal("")
 	tt := NewTester(func() {
 		List(fruit, func(s string) string { return s }, func(s string, r ListRow) {
-			Text(s).Style(Style{Padding: style.Pad(6, 12)})
-		}).Select(sel).Label("Fruit").Style(Style{Grow: 1})
+			Text(s).Style(style.Padding(6, 12))
+		}).Select(sel).Label("Fruit").Style(style.Grow(1))
 	}, 300, 300)
 	if err := tt.Click("Pears"); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestTesterAccessRelations(t *testing.T) {
 			TextInput(query).Search().Label("Search mail")
 			Column().Role(RoleToolbar).Label("Tools").Orientation(Vertical)
 			Row().Children(func() {
-				Text("$40").Style(Style{Strikethrough: true}).Role(RoleDeletion)
+				Text("$40").Style(style.Strikethrough(true)).Role(RoleDeletion)
 				Text("$30").Role(RoleInsertion)
 			})
 		})
@@ -168,13 +168,13 @@ func TestTesterAccessLandmarks(t *testing.T) {
 // scroll container holds out of view is offscreen.
 func TestTesterAccessBoundsClipped(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Box().Style(Style{Width: 60, Height: 25, NoShrink: true, Overflow: style.Clip}).Children(func() {
-				Box().Role(RoleButton).Label("Clipped").OnClick(func() {}).Style(Style{Width: 120, Height: 40, NoShrink: true})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(60), style.Height(25), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
+				Box().Role(RoleButton).Label("Clipped").OnClick(func() {}).Style(style.Width(120), style.Height(40), style.NoShrink(true))
 			})
-			ScrollView().Style(Style{Width: 200, Height: 80, NoShrink: true}).Children(func() {
-				Box().Style(Style{Width: 200, Height: 200, NoShrink: true})
-				Box().Role(RoleButton).Label("Below").OnClick(func() {}).Style(Style{Width: 100, Height: 30, NoShrink: true})
+			ScrollView().Style(style.Width(200), style.Height(80), style.NoShrink(true)).Children(func() {
+				Box().Style(style.Width(200), style.Height(200), style.NoShrink(true))
+				Box().Role(RoleButton).Label("Below").OnClick(func() {}).Style(style.Width(100), style.Height(30), style.NoShrink(true))
 			})
 		})
 	}, 300, 200)
@@ -213,8 +213,8 @@ func TestTesterAccessBoundsClippedChildren(t *testing.T) {
 	}
 	t.Run("AccessChildrenClipAndBorder", func(t *testing.T) {
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(func() {
-				Box().Style(Style{Width: 60, Height: 25, NoShrink: true, Overflow: style.Clip, BorderWidth: 2}).
+			Column().Style(style.Align(style.Start)).Children(func() {
+				Box().Style(style.Width(60), style.Height(25), style.NoShrink(true), style.Overflow(style.Clip), style.BorderWidth(2)).
 					Role(RoleGroup).Label("Host").
 					AccessChildren(virtual("VirtualClipped", 0, 120, 40))
 			})
@@ -232,9 +232,9 @@ func TestTesterAccessBoundsClippedChildren(t *testing.T) {
 
 	t.Run("AccessChildrenScroll", func(t *testing.T) {
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(func() {
-				ScrollView().Style(Style{Width: 200, Height: 80, NoShrink: true}).Children(func() {
-					Box().Style(Style{Width: 200, Height: 240, NoShrink: true}).
+			Column().Style(style.Align(style.Start)).Children(func() {
+				ScrollView().Style(style.Width(200), style.Height(80), style.NoShrink(true)).Children(func() {
+					Box().Style(style.Width(200), style.Height(240), style.NoShrink(true)).
 						Role(RoleGroup).Label("ScrolledHost").
 						AccessChildren(func(parent *platform.AccessNode, add func(platform.AccessNode)) {
 							virtual("VirtualPart", 60, 100, 40)(parent, add)
@@ -263,14 +263,14 @@ func TestTesterAccessBoundsClippedChildren(t *testing.T) {
 
 	t.Run("InlineLink", func(t *testing.T) {
 		tt := NewTester(func() {
-			Column().Style(Style{Align: style.Start}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 25, NoShrink: true, Overflow: style.Clip}).Children(func() {
+			Column().Style(style.Align(style.Start)).Children(func() {
+				Box().Style(style.Width(40), style.Height(25), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
 					RichText(func() {
 						Link("InlineClippedLink", "https://example.com")
-					}).Style(Style{NoWrap: true})
+					}).Style(style.NoWrap(true))
 				})
-				ScrollView().Style(Style{Width: 200, Height: 80, NoShrink: true}).Children(func() {
-					Box().Style(Style{Width: 200, Height: 200, NoShrink: true})
+				ScrollView().Style(style.Width(200), style.Height(80), style.NoShrink(true)).Children(func() {
+					Box().Style(style.Width(200), style.Height(200), style.NoShrink(true))
 					RichText(func() {
 						Link("InlineBelowLink", "https://example.com")
 					})

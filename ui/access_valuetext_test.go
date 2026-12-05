@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // TestRangesNameNoValueText checks that the ranges of ui leave their
@@ -16,7 +18,7 @@ func TestRangesNameNoValueText(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Slider(v, 0, 10).Label("Slider")
-			SliderBase(v, 0, 10).Label("Base").Style(Style{Width: 100, Height: 20})
+			SliderBase(v, 0, 10).Label("Base").Style(s.Width(100), s.Height(20))
 			Stepper(v, 0, 10, 1).Label("Stepper")
 			Meter(v, 0, 10, nil).Label("Meter")
 			Rating(n, 5).Label("Rating")

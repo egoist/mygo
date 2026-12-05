@@ -12,7 +12,7 @@ func TestSidebar(t *testing.T) {
 	place := NewSignal("recents")
 	locations := NewSignal(true)
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
 			Sidebar(place, func() {
 				SidebarSection("Favorites", nil, func() {
 					SidebarItem("recents", nil, "Recents")
@@ -22,7 +22,7 @@ func TestSidebar(t *testing.T) {
 				SidebarSection("Locations", locations, func() {
 					SidebarItem("mac", nil, "Macintosh HD")
 				})
-			}).Style(Style{Width: 200})
+			}).Style(style.Width(200))
 			Button("Other")
 		})
 	}, 500, 400)
@@ -129,7 +129,7 @@ func TestSidebarSectionArrow(t *testing.T) {
 	tt := NewTester(func() {
 		Sidebar(NewSignal(""), func() {
 			SidebarSection("Locations", open, func() { SidebarItem("mac", nil, "Macintosh HD") })
-		}).Style(Style{Width: 200, Height: style.Fill})
+		}).Style(style.Width(200), style.Height(style.Fill))
 	}, 400, 300)
 	head := tt.find("Locations")
 	arrow := tt.e.n(head).last

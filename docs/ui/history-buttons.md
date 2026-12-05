@@ -11,7 +11,7 @@ of the history by following `Router.CanGoBack` and `Router.CanGoForward`:
 ui.Toolbar(func() {
 	ui.BackButton(router)
 	ui.ForwardButton(router)
-	ui.Text(router.Title).Style(ui.Style{FontWeight: s.Bold})
+	ui.Text(router.Title).Style(s.FontWeight(s.Bold))
 })
 ```
 

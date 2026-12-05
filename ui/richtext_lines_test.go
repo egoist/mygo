@@ -11,10 +11,10 @@ import (
 // Rich text measures the same spans to the same size, and spans wider
 // or bolder wider.
 func TestMeasureTextAgain(t *testing.T) {
-	w := func(spans ...Span) float32 { return ShapeRichText(spans, Style{}, 0).Width }
+	w := func(spans ...Span) float32 { return ShapeRichText(spans, cstyle{}, 0).Width }
 	short := w(Span{Text: "000"})
 	long := w(Span{Text: "000000"})
-	bold := w(Span{Text: "000", Style: Style{FontWeight: 800, FontSize: 30}})
+	bold := w(Span{Text: "000", Style: style.Of(style.FontWeight(800), style.FontSize(30))})
 	if again := w(Span{Text: "000"}); again != short || long <= short || bold <= short {
 		t.Errorf("widths %v, %v, %v, then %v", short, long, bold, again)
 	}
@@ -36,11 +36,11 @@ func TestPainterRichTextKeepsSpans(t *testing.T) {
 			for i := range lines {
 				// Both runs in the line's color, a primary one: the fringes
 				// of text in the theme's could pass for the other color.
-				look := func() Style { return Style{TextColor: color(i)} }
+				look := func() style.Attr { return style.TextColor(color(i)) }
 				RichText(func() {
 					Text(fmt.Sprintf("line %d: ", i)).Style(look)
-					Text(fmt.Sprintf("value %d", i*7)).Style(func() Style { return look().With(Style{FontWeight: 700}) })
-				}).Style(Style{Height: step, NoShrink: true})
+					Text(fmt.Sprintf("value %d", i*7)).Style(style.Dynamic(func() style.Attr { return style.Of(look(), style.FontWeight(700)) }))
+				}).Style(style.Height(step), style.NoShrink(true))
 			}
 		})
 	}, 300, lines*step)

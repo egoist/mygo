@@ -33,13 +33,13 @@ the same window: the elements before it, as content that scrolls under a
 toolbar placed over it with `Position: s.Absolute`, and other glass.
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// The toolbar floats over the content, which scrolls under it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12),
-		Padding: s.Pad(6), Radius: 26,
-	}).Material(glass.Glass{}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12),
+		s.Padding(6), s.Radius(26),
+	).Material(glass.Glass{}).Children(func() {
 		// ...
 	})
 })
@@ -65,14 +65,14 @@ not. A press reaches an element that takes presses, such as one with
 `OnClick`:
 
 ```go
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 20}).
+ui.Row().Style(s.Padding(8, 16), s.Radius(20)).
 	Role(ui.RoleButton).Focusable().
 	Material(glass.Glass{Tint: s.Palette.Accent, Interactive: true}).
 	OnClick(func() {
 		// ...
 	}).
 	Children(func() {
-		ui.Text("Done").Style(ui.Style{FontWeight: s.Bold, TextColor: s.Palette.AccentText})
+		ui.Text("Done").Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.AccentText))
 	})
 ```
 
@@ -98,10 +98,10 @@ what the painter painted before it.
 with one bezel around the whole surface, and separate as they move apart.
 
 ```go
-cut := ui.Style{Width: 76, Height: 44, Align: s.Center, Justify: s.Center}
+cut := s.Of(s.Width(76), s.Height(44), s.Align(s.Center), s.Justify(s.Center))
 
 g := glass.NewGroup(glass.Group{Radius: 22})
-g.Style(ui.Style{Gap: 6}).Children(func() {
+g.Style(s.Gap(6)).Children(func() {
 	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Cut") }))
 	g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Copy") }))
 })
@@ -120,10 +120,10 @@ On macOS 26 and later, `Glass{Native: true}` asks for the system's
 `NSGlassEffectView` instead of the shader:
 
 ```go
-ui.Row().Style(ui.Style{
-	Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0),
-	Height: s.Px(60), Radius: 18,
-}).Material(glass.Glass{Native: true})
+ui.Row().Style(
+	s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
+	s.Height(60), s.Radius(18),
+).Material(glass.Glass{Native: true})
 ```
 
 The system's glass is placed under the window's content and above a
@@ -151,16 +151,16 @@ of controls, so that they stand out from it, as SwiftUI's `safeAreaBar`
 with `scrollEdgeEffectStyle` draws it:
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// The content fades into the background under the bar.
-	ui.Box().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Height: s.Px(74),
-	}).Material(glass.ScrollEdge{})
+	ui.Box().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(74),
+	).Material(glass.ScrollEdge{})
 	// Buttons of glass float over it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12), Gap: 6,
-	}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12), s.Gap(6),
+	).Children(func() {
 		// ...
 	})
 })
@@ -205,18 +205,18 @@ not show. Under a bar, content then blurs the most at its edge, and less
 and less further from it.
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-	ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(64, 16, 16, 16)}).Children(func() { /* ... */ })
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(64, 16, 16, 16)).Children(func() { /* ... */ })
 	// What scrolls under the toolbar blurs, the more the nearer the top.
-	ui.Box().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Height: s.Px(88),
-	}).Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{
+	ui.Box().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(88),
+	).Material(glass.Blur{Radius: 6, Mask: &ui.LinearGradient{
 		From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180, Start: 0.3, End: 1,
 	}})
 	// Buttons of glass float over it.
-	ui.Row().Style(ui.Style{
-		Position: s.Absolute, Top: s.Px(12), Left: s.Px(12), Right: s.Px(12), Gap: 6,
-	}).Children(func() {
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(12), s.Left(12), s.Right(12), s.Gap(6),
+	).Children(func() {
 		// ...
 	})
 })

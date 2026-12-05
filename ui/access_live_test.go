@@ -178,7 +178,7 @@ func TestLiveRegions(t *testing.T) {
 			Show(show.Get, func() {
 				Column().Role(RoleLog).Label("Messages").Children(func() {
 					For(func() []int { return ints(len(messages.Get())) }, self, func(i int) {
-						Row().Style(Style{Gap: 4}).Children(func() {
+						Row().Style(style.Gap(4)).Children(func() {
 							Text("Ann:")
 							Text(func() string {
 								if m := messages.Get(); i < len(m) {
@@ -249,7 +249,7 @@ func TestStatusLiveRegion(t *testing.T) {
 		Column().Children(func() {
 			Show(extra.Get, func() { Text("Something new") })
 			Show(showStatus.Get, func() {
-				Row().Role(RoleStatus).Style(Style{Gap: 4}).Children(func() {
+				Row().Role(RoleStatus).Style(style.Gap(4)).Children(func() {
 					Text(selected)
 					Text("rows selected")
 				})
@@ -310,7 +310,7 @@ func TestStatusLiveRegion(t *testing.T) {
 // named by its content.
 func TestRegionSeparatorRowHeader(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Column().Role(RoleRegion).Label("Activity").Children(func() { Text("Ann joined") })
 			Column().Role(RoleRegion).Children(func() { Text("Unnamed") })
 			Column().Role(RoleForm).Label("Sign in").Children(func() { Text("Password") })
@@ -321,12 +321,12 @@ func TestRegionSeparatorRowHeader(t *testing.T) {
 			})
 			Column().Role(RoleArticle).Label("Post by Ann").Children(func() { Text("Shipped the beta") })
 			Column().Role(RoleArticle).Children(func() { Text("An unnamed post") })
-			Row().Role(RoleToolbar).Label("Format").Style(Style{Height: 20}).Children(func() {
+			Row().Role(RoleToolbar).Label("Format").Style(style.Height(20)).Children(func() {
 				Text("Bold")
 				Divider().Role(RoleSeparator)
 				Text("Left")
 			})
-			Divider().Role(RoleSeparator).Style(Style{Width: 100})
+			Divider().Role(RoleSeparator).Style(style.Width(100))
 			Column().Role(RoleTable).Label("Prices").Children(func() {
 				Row().Role(RoleRow).Children(func() {
 					Text("Apples").Role(RoleRowHeader)
@@ -394,7 +394,7 @@ func TestRowHeaderKeepsChildren(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Role(RoleTable).Label("Prices").Children(func() {
 			Row().Role(RoleRow).Children(func() {
-				Row().Role(RoleRowHeader).Style(Style{Gap: 4}).Children(func() {
+				Row().Role(RoleRowHeader).Style(style.Gap(4)).Children(func() {
 					Text("Apples")
 					Button("Pin").OnClick(func() { pressed++ })
 				})
@@ -429,7 +429,7 @@ func TestTableRowHeaders(t *testing.T) {
 				return
 			}
 			Textf("file %d", row)
-		}).Style(Style{Width: style.Fill, Height: style.Fill})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 400, 300)
 	tree := tt.Access()
 	accessNode(t, tree, RoleRowHeader, "2")
@@ -446,7 +446,7 @@ func TestTableRowHeaders(t *testing.T) {
 // it over AT-SPI: what it is told comes before what its box suggests.
 func TestRuleToldItsOrientationByAccess(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 2, Height: 40}).Role(RoleSeparator).Label("Rule").
+		Box().Style(style.Width(2), style.Height(40)).Role(RoleSeparator).Label("Rule").
 			Access(func(n *platform.AccessNode) { n.States |= platform.AccessHorizontal })
 	}, 100, 100)
 	rule := accessNode(t, tt.Access(), RoleSeparator, "Rule")

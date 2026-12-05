@@ -11,7 +11,7 @@ import (
 // around it observing.
 func TestModifierKeyFocus(t *testing.T) {
 	var handled, observed, outside []KeyCode
-	box := Style{Width: style.Px(50), Height: style.Px(50)}
+	box := style.Of(style.Width(50), style.Height(50))
 	tt := NewTester(func() {
 		Box().Style(box).OnKey(func(k KeyEvent) bool {
 			outside = append(outside, k.Code)
@@ -44,7 +44,7 @@ func TestModifierKeyFocus(t *testing.T) {
 func TestInputEventCode(t *testing.T) {
 	var got []KeyEvent
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Focusable().AutoFocus().
+		Box().Style(style.Width(100), style.Height(100)).Focusable().AutoFocus().
 			OnKey(func(k KeyEvent) bool { got = append(got, k); return false }).
 			OnKeyUp(func(k KeyEvent) bool { got = append(got, k); return false })
 	}, 200, 200)

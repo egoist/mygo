@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -81,7 +82,7 @@ func TestTextLanguage(t *testing.T) {
 		c := ui.Current()
 		// A change of the locale paints the window again.
 		root = ui.Box().Draw(func(*ui.Painter, ui.Rect) { seen.Store(c.Locale()) }).Children(func() {
-			ui.Text("直骨").Style(ui.Style{FontSize: 48}).Lang(override)
+			ui.Text("直骨").Style(s.FontSize(48)).Lang(override)
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Text language", Width: 200, Height: 100, Content: ui.View(view)})

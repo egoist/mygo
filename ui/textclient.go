@@ -114,9 +114,9 @@ func (a *clientEditor) focused() bool {
 
 // pointerOver asks the client for the cursor where the pointer is, if it
 // tells one (PointerCursor).
-func (a *clientEditor) pointerOver(x, y float32) style.Cursor {
+func (a *clientEditor) pointerOver(x, y float32) style.CursorShape {
 	if pc, ok := a.c.(interface {
-		PointerCursor(x, y float32) style.Cursor
+		PointerCursor(x, y float32) style.CursorShape
 	}); ok {
 		return pc.PointerCursor(x, y)
 	}

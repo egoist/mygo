@@ -32,20 +32,20 @@ const stressW, stressH, stressScale = 900, 640, 2
 func stressBoxes() (func(), func()) {
 	frame := NewSignal(0)
 	view := func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(246, 247, 249)}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(246, 247, 249))).Children(func() {
 			for i := range 600 {
-				Box().Style(func() Style {
+				Box().Style(style.Dynamic(func() style.Attr {
 					f := frame.Get()
 					t := f + i
-					return Style{
-						Position: style.Absolute,
-						Left:     style.Px(8 + float32(i%30)*29 + float32(f%40)*0.25),
-						Top:      style.Px(8 + float32(i/30)*31 + float32((f+i)%20)*0.5),
-						Width:    style.Px(24), Height: style.Px(24), Radius: 6,
-						Shadow:     style.Shadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.27)},
-						Background: style.RGB(uint8(40+t*7%180), uint8(80+i*13%150), uint8(120+f*3%120)),
-					}
-				})
+					return style.Of(
+						style.Position(style.Absolute),
+						style.Left(8+float32(i%30)*29+float32(f%40)*0.25),
+						style.Top(8+float32(i/30)*31+float32((f+i)%20)*0.5),
+						style.Width(24), style.Height(24), style.Radius(6),
+						style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.27)}),
+						style.Background(style.RGB(uint8(40+t*7%180), uint8(80+i*13%150), uint8(120+f*3%120))),
+					)
+				}))
 			}
 		})
 	}
@@ -57,12 +57,12 @@ func stressBoxes() (func(), func()) {
 func stressLabels() (func(), func()) {
 	frame := NewSignal(0)
 	view := func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(8), Gap: 4}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4)).Children(func() {
 			for r := range 20 {
-				Row().Style(Style{Gap: 4}).Children(func() {
+				Row().Style(style.Gap(4)).Children(func() {
 					for col := range 15 {
 						Text(func() string { return fmt.Sprint((frame.Get()*31 + r*15 + col) * 7919 % 100000) }).
-							Style(Style{Width: style.Px(54), FontSize: 13})
+							Style(style.Width(54), style.FontSize(13))
 					}
 				})
 			}
@@ -77,14 +77,14 @@ func stressLabels() (func(), func()) {
 func stressTranslatedColumn() (func(), func()) {
 	frame := NewSignal(0)
 	view := func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Overflow: style.Clip}).Children(func() {
-			Column().Style(func() Style {
-				return Style{Width: style.Fill, Pose: style.Pose{Y: -float32(frame.Get()%2000) * 3}}
-			}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+			Column().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Fill), style.Y(-float32(frame.Get()%2000)*3))
+			})).Children(func() {
 				for i := range 1000 {
-					Row().Style(Style{Height: style.Px(28), Padding: style.Pad(0, 12), Gap: 8}).Children(func() {
-						Textf("Row %d", i).Style(Style{Grow: 1})
-						Text("detail").Style(Style{TextColor: style.RGB(110, 110, 120)})
+					Row().Style(style.Height(28), style.Padding(0, 12), style.Gap(8)).Children(func() {
+						Textf("Row %d", i).Style(style.Grow(1))
+						Text("detail").Style(style.TextColor(style.RGB(110, 110, 120)))
 					})
 				}
 			})
@@ -100,11 +100,11 @@ func stressList() (func(), func()) {
 	frame := 0
 	view := func() {
 		l = List(items, self, func(i int, r ListRow) {
-			Row().Style(Style{Height: style.Px(28), Padding: style.Pad(0, 12), Gap: 8, Width: style.Fill}).Children(func() {
-				Textf("Row %d", i).Style(Style{Grow: 1})
-				Text("detail").Style(Style{TextColor: style.RGB(110, 110, 120)})
+			Row().Style(style.Height(28), style.Padding(0, 12), style.Gap(8), style.Width(style.Fill)).Children(func() {
+				Textf("Row %d", i).Style(style.Grow(1))
+				Text("detail").Style(style.TextColor(style.RGB(110, 110, 120)))
 			})
-		}).RowHeight(28).Style(Style{Width: style.Fill, Height: style.Fill})
+		}).RowHeight(28).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
 	return view, func() {
 		frame++
@@ -117,18 +117,18 @@ func stressList() (func(), func()) {
 func stressDashboard() (func(), func()) {
 	frame := NewSignal(0)
 	view := func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16), Gap: 16, Background: style.RGB(242, 243, 246)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(16), style.Background(style.RGB(242, 243, 246))).Children(func() {
 			for r := range 3 {
-				Row().Style(Style{Gap: 16, Grow: 1}).Children(func() {
+				Row().Style(style.Gap(16), style.Grow(1)).Children(func() {
 					for col := range 4 {
 						i := r*4 + col
 						v := func() int { return (frame.Get()*(i+3) + i*17) % 1000 }
-						Column().Style(Style{Grow: 1, Width: style.Px(0), Padding: style.Pad(14), Gap: 8, Radius: 10, Background: style.RGB(255, 255, 255),
-							Shadow: style.Shadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.12)}}).Children(func() {
-							Textf("Metric %d", i+1).Style(Style{FontSize: 12, TextColor: style.RGB(110, 110, 120)})
-							Text(func() string { n := v(); return fmt.Sprintf("%d.%d%%", n/10, n%10) }).Style(Style{FontSize: 28, FontWeight: style.Bold})
-							ProgressBar(func() float64 { return float64(v()) / 1000 }).Style(Style{Width: style.Fill})
-							Text(func() string { n := v(); return fmt.Sprintf("%d requests, %d errors", n*13, n%7) }).Style(Style{FontSize: 12})
+						Column().Style(style.Grow(1), style.Width(0), style.Padding(14), style.Gap(8), style.Radius(10), style.Background(style.RGB(255, 255, 255)),
+							style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.12)})).Children(func() {
+							Textf("Metric %d", i+1).Style(style.FontSize(12), style.TextColor(style.RGB(110, 110, 120)))
+							Text(func() string { n := v(); return fmt.Sprintf("%d.%d%%", n/10, n%10) }).Style(style.FontSize(28), style.FontWeight(style.Bold))
+							ProgressBar(func() float64 { return float64(v()) / 1000 }).Style(style.Width(style.Fill))
+							Text(func() string { n := v(); return fmt.Sprintf("%d requests, %d errors", n*13, n%7) }).Style(style.FontSize(12))
 						})
 					}
 				})

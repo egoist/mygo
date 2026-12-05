@@ -22,7 +22,7 @@ giving one:
 ```go
 ui.Slider(volume, 0, 100).Label("Volume")
 ui.TextInput(query).Placeholder("Search").Label("Search")
-ui.Box().Style(ui.Style{Width: 24, Height: 24}).Draw(drawIcon).Label("Unread messages")
+ui.Box().Style(s.Width(24), s.Height(24)).Draw(drawIcon).Label("Unread messages")
 ```
 
 `Element.Key` names an element for the [automation
@@ -40,7 +40,7 @@ focus or clicks, or has a `Role` or a `Label`. Built-in widgets set their
 own roles; for a custom element drawn as a control of your own, set `Role`:
 
 ```go
-ui.Box().Style(ui.Style{Width: 36, Height: 20}).
+ui.Box().Style(s.Width(36), s.Height(20)).
 	Focusable().Role(ui.RoleSwitch).Label("Wi-Fi").Checked(wifi).
 	OnClick(func() { wifi.Set(!wifi.Peek()) })
 ```
@@ -73,8 +73,8 @@ Available roles in `package ui`:
   out:
 
 ```go
-ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
-	ui.Text("$40").Style(ui.Style{Strikethrough: true, TextColor: s.Palette.TextMuted}).Role(ui.RoleDeletion)
+ui.Row().Style(s.Gap(6)).Children(func() {
+	ui.Text("$40").Style(s.Strikethrough(true), s.TextColor(s.Palette.TextMuted)).Role(ui.RoleDeletion)
 	ui.Text("$30").Role(ui.RoleInsertion)
 })
 ```

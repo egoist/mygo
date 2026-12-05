@@ -10,7 +10,7 @@ var logoPNG []byte
 
 var logo, _ = ui.DecodeBitmap(logoPNG)
 
-ui.Image(logo).Fit(ui.Contain).Style(ui.Style{Width: 64, Height: 64})
+ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 ```
 
 ## 位图
@@ -49,7 +49,7 @@ if err != nil {
 	log.Fatal(err)
 }
 tiles.Pixelated()
-ui.Image(tiles).Style(ui.Style{Width: 64, Height: 64}) // 16×16 pixels, each 4×4
+ui.Image(tiles).Style(s.Width(64), s.Height(64)) // 16×16 pixels, each 4×4
 ```
 
 ## 纹理
@@ -60,7 +60,7 @@ ui.Image(tiles).Style(ui.Style{Width: 64, Height: 64}) // 16×16 pixels, each 4�
 tex := native.NewTexture()
 sub := player.Attach(tex)
 
-ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
+ui.Image(tex).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
 ```
 
 ## 适应
@@ -68,16 +68,16 @@ ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
 `Fit` 指定图像如何填充它的元素：`ui.Contain`（默认值）保持宽高比放入其中，`ui.Cover` 覆盖整个盒子并裁掉多余部分，`ui.FillBox` 拉伸填满，`ui.ScaleDown` 按自身尺寸显示、放不下时才缩小，`ui.NaturalSize` 按自身尺寸居中显示并裁剪。要让图像带圆角，把它放进一个裁剪的盒子：
 
 ```go
-ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).Children(func() {
-	ui.Image(photo).Fit(ui.Cover).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
+	ui.Image(photo).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 })
 ```
 
 以 `Position: s.Absolute` 放置、在某个方向两侧都有偏移的图像，会像盒子一样填满两者之间：除非它的样式设置了 `Width` 或 `Height`，图片自身的尺寸在那个方向让位。页面内容后面的背景：
 
 ```go
-ui.Image(cover).Fit(ui.Cover).Style(ui.Style{Position: s.Absolute,
-	Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Left: s.Px(0)})
+ui.Image(cover).Fit(ui.Cover).Style(s.Position(s.Absolute),
+	s.Top(0), s.Right(0), s.Bottom(0), s.Left(0))
 ```
 
 CSS 在这种情况下保留 `<img>` 自身的尺寸；MyGo 把图像当作普通元素，应用没有设置尺寸时由偏移决定它的尺寸。
@@ -89,7 +89,7 @@ CSS 在这种情况下保留 `<img>` 自身的尺寸；MyGo 把图像当作普�
 `ui.ParseSVG` 解析 SVG，`ui.MustParseSVG` 解析作为程序一部分（例如嵌入文件）的 SVG，出错时会 panic。SVG 只需在视图之外解析一次。`Image` 按 SVG 自身的颜色、以 SVG 给出的尺寸（它的 `width` 和 `height`，或其 `viewBox`）显示它，除非 `Style` 设置了尺寸：
 
 ```go
-ui.Image(illustration).Style(ui.Style{Width: 240, Height: 160})
+ui.Image(illustration).Style(s.Width(240), s.Height(160))
 ```
 
 要按文本颜色显示 SVG，例如作为图标，请使用[图标](icon.md)。
@@ -121,7 +121,7 @@ if missing := svg.Unsupported(); len(missing) > 0 {
 `ui/netimage` 从 URL 下载、缓存并显示图片，图片到达之前显示占位内容，到达后淡入：
 
 ```go
-netimage.Image(url, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 8})
+netimage.Image(url, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(8))
 ```
 
 图片在内存有空间时留在内存中，并按服务器的缓存头在各次运行之间保存在磁盘上。`MaxSide` 限制保留的位图大小：取大约显示时的尺寸，这样缩略图列表就不会持有原尺寸的照片。`netimage.Load` 返回一个 `ui.Reader[ui.ImageSource]`，用于以其他方式绘制；`netimage.Preload` 提前下载，`netimage.Forget` 和 `netimage.Clear` 清除缓存的条目，`netimage.SetClient` 设置 HTTP 客户端。

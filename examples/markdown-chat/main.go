@@ -55,11 +55,11 @@ var (
 	revealNames = []string{"Word", "Sentence", "Line", "Paragraph", "At once"}
 	revealUnits = []markdown.RevealUnit{markdown.ByWord, markdown.BySentence, markdown.ByLine, markdown.ByParagraph, markdown.AtOnce}
 
-	page   = ui.Style{Width: s.Fill, Height: s.Fill}
-	bar    = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center, Padding: s.Pad(8, 20)}
-	muted  = ui.Style{TextColor: s.Palette.TextMuted}
-	bubble = ui.Style{Padding: s.Pad(8, 12), Radius: 14, Background: s.Palette.Surface, MaxWidth: s.Px(520)}
-	rule   = ui.Style{Height: s.Px(1), Background: s.Palette.Border}
+	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	bar    = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Padding(8, 20))
+	muted  = s.TextColor(s.Palette.TextMuted)
+	bubble = s.Of(s.Padding(8, 12), s.Radius(14), s.Background(s.Palette.Surface), s.MaxWidth(520))
+	rule   = s.Of(s.Height(1), s.Background(s.Palette.Border))
 )
 
 func (app *chat) view() {
@@ -79,21 +79,21 @@ func (app *chat) view() {
 			ui.Segmented(app.reveal, revealNames...).Label("Stream by")
 		})
 		ui.Box().Style(rule)
-		ui.Column().Style(ui.Style{Grow: 1, MinHeight: s.Px(0)}).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Show(func() bool { return len(app.messages.Get()) == 0 }, func() {
-				ui.Column().Style(ui.Style{Grow: 1, Align: s.Center, Justify: s.Center}).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					ui.Text("Ask anything: the replies are canned, streamed as a model streams them.").Style(muted)
 				})
 			}, func() {
 				app.list = ui.List(app.messages, func(m *message) int { return m.id }, func(m *message, _ ui.ListRow) {
 					app.message(m)
-				}).RowStyle(ui.Style{Padding: s.Pad(8, 20)})
+				}).RowStyle(s.Padding(8, 20))
 			})
 		})
 		ui.Box().Style(rule)
-		ui.Row().Style(bar.With(ui.Style{Padding: s.Pad(12, 20)})).Children(func() {
+		ui.Row().Style(bar, s.Padding(12, 20)).Children(func() {
 			in := ui.TextInput(app.input).Placeholder("Message").OnSubmit(app.send)
-			in.Style(ui.Style{Grow: 1})
+			in.Style(s.Grow(1))
 			in.Focus()
 			ui.Show(streaming, func() {
 				ui.Button("Stop").OnClick(func() {
@@ -111,12 +111,12 @@ func (app *chat) view() {
 // model's as Markdown.
 func (app *chat) message(m *message) {
 	if m.mine {
-		ui.Row().Style(ui.Style{Grow: 1, Justify: s.End}).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Justify(s.End)).Children(func() {
 			ui.Text(m.text).Selectable().Style(bubble)
 		})
 		return
 	}
-	ui.Column().Style(ui.Style{Grow: 1, MaxWidth: s.Px(760)}).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MaxWidth(760)).Children(func() {
 		markdown.Stream(m.text, m.done, &app.md)
 	})
 }

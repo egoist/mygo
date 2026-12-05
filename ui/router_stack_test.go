@@ -54,7 +54,7 @@ func phoneTester(s *stackHost, view func(), w, h float32) *Tester {
 	}, view, w, h)
 }
 
-var fillStyle = Style{Width: style.Fill, Height: style.Fill}
+var fillStyle = style.Of(style.Width(style.Fill), style.Height(style.Fill))
 
 // stackTester shows r's pages, with in set to InSystemStack as the view is
 // made.

@@ -18,10 +18,10 @@ func TestPainterTransformTurnsFarFromTheOrigin(t *testing.T) {
 	card := Rect{X: 24, Y: 612, W: 76, H: 76}
 	for _, deg := range []float32{-85, -75, 40} {
 		tt := NewTester(func() {
-			Box().Style(Style{Width: 300, Height: 800}).Children(func() {
-				Box().Style(Style{Position: style.Absolute, Left: style.Px(card.X), Top: style.Px(card.Y), Width: style.Px(card.W), Height: style.Px(card.H),
-					Radius: 8, Overflow: style.Clip, Pose: style.Pose{RotateX: deg, Perspective: 600}}).Children(func() {
-					Box().Style(Style{Position: style.Absolute, Left: style.Px(-card.X), Top: style.Px(-card.Y), Width: 300, Height: 800, Background: red})
+			Box().Style(style.Width(300), style.Height(800)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(card.X), style.Top(card.Y), style.Width(card.W), style.Height(card.H),
+					style.Radius(8), style.Overflow(style.Clip), style.Pose(style.Transform{RotateX: deg, Perspective: 600})).Children(func() {
+					Box().Style(style.Position(style.Absolute), style.Left(-card.X), style.Top(-card.Y), style.Width(300), style.Height(800), style.Background(red))
 				})
 			})
 		}, 300, 800)
@@ -49,7 +49,7 @@ func TestPainterTransformTurnsFarFromTheOrigin(t *testing.T) {
 func TestPainterTransform(t *testing.T) {
 	red, blue := style.RGB(220, 20, 30), style.RGB(30, 60, 220)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(200), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			// Moved right 50: a red square at 50..70.
 			p.Transform(Translation(50, 0), func() {
 				p.Fill(Rect{X: r.X, Y: r.Y, W: 20, H: 20}, red, 0)
@@ -86,7 +86,7 @@ func TestPainterTransform(t *testing.T) {
 func TestPainterTransformCulls(t *testing.T) {
 	bm := NewBitmap(stripedImage(4, 4, 1, 0))
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			p.Transform(Translation(-1000, 0), func() {
 				p.ImageRegion(bm, Rect{}, Rect{X: r.X, Y: r.Y, W: 10, H: 10})
 			})
@@ -113,12 +113,12 @@ func TestPainterTransformCulls(t *testing.T) {
 func TestPainterVisibleTransformed(t *testing.T) {
 	var big, small, drawn Rect
 	NewTester(func() {
-		Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 200, Height: 200,
-			Pose: style.Pose{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(200), style.Height(200),
+			style.Pose(style.Transform{Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)})).Draw(func(p *Painter, r Rect) {
 			big = p.Visible()
 		})
-		Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Width: 200, Height: 200,
-			Pose: style.Pose{Scale: 0.5, OriginX: style.Frac(0), OriginY: style.Frac(0)}}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(200), style.Height(200),
+			style.Pose(style.Transform{Scale: 0.5, OriginX: style.Frac(0), OriginY: style.Frac(0)})).Draw(func(p *Painter, r Rect) {
 			small = p.Visible()
 			p.Transform(Scaling(4, 4), func() { drawn = p.Visible() })
 		})
@@ -139,7 +139,7 @@ func TestPainterVisibleTransformed(t *testing.T) {
 func TestPainterOpsCarryTheTransformInPixels(t *testing.T) {
 	plain, moved := style.RGB(10, 20, 30), style.RGB(40, 50, 60)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(100), style.Height(100)).Draw(func(p *Painter, r Rect) {
 			p.Fill(Rect{X: r.X, Y: r.Y, W: 10, H: 10}, plain, 0)
 			p.Transform(Translation(7, 3), func() {
 				p.Fill(Rect{X: r.X, Y: r.Y, W: 10, H: 10}, moved, 0)

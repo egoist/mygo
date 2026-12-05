@@ -26,9 +26,9 @@ func TestSpanShadowAndStroke(t *testing.T) {
 	black, red, white := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(255, 255, 254)
 	tt := NewTester(func() {
 		Spans([]Span{
-			{Text: "HH", Style: Style{TextShadow: NewTextShadow(5, 7, 4, red), TextStroke: NewTextStroke(1, white)}},
+			{Text: "HH", Style: style.Of(TextShadow(5, 7, 4, red), TextStroke(1, white))},
 			{Text: "ii"},
-		}).Style(Style{FontSize: 32, TextColor: black})
+		}).Style(style.FontSize(32), style.TextColor(black))
 	}, 300, 100)
 	shadows, strokes, fills := glyphsIn(tt, red), glyphsIn(tt, white), glyphsIn(tt, black)
 	if len(shadows) != 2 || len(strokes) != 2 || len(fills) != 4 {
@@ -77,13 +77,13 @@ func TestSpanLines(t *testing.T) {
 		span  Span
 		fills func(n int) bool
 	}{
-		{"solid", Span{Text: "underlined", Style: Style{Underline: true, DecorationColor: red, DecorationThickness: 3}}, func(n int) bool { return n == 1 }},
-		{"dotted", Span{Text: "underlined", Style: Style{DottedUnderline: true, DecorationColor: red}}, func(n int) bool { return n > 5 }},
-		{"wavy", Span{Text: "underlined", Style: Style{WavyUnderline: true, DecorationColor: red}}, func(n int) bool { return n > 20 }},
+		{"solid", Span{Text: "underlined", Style: style.Of(style.Underline(true), style.DecorationColor(red), style.DecorationThickness(3))}, func(n int) bool { return n == 1 }},
+		{"dotted", Span{Text: "underlined", Style: style.Of(style.DottedUnderline(true), style.DecorationColor(red))}, func(n int) bool { return n > 5 }},
+		{"wavy", Span{Text: "underlined", Style: style.Of(style.WavyUnderline(true), style.DecorationColor(red))}, func(n int) bool { return n > 20 }},
 	} {
 		tt := NewTester(func() {
-			Box().Style(Style{Background: style.RGB(255, 255, 255), Padding: style.Pad(10)}).Children(func() {
-				Spans([]Span{{Text: "a "}, c.span}).Style(Style{FontSize: 20})
+			Box().Style(style.Background(style.RGB(255, 255, 255)), style.Padding(10)).Children(func() {
+				Spans([]Span{{Text: "a "}, c.span}).Style(style.FontSize(20))
 			})
 		}, 200, 60)
 		fills := fillsIn(tt, red)
@@ -121,7 +121,7 @@ func TestSpanLines(t *testing.T) {
 // top and bottom, and rounds it.
 func TestSpanPaddingAndRadius(t *testing.T) {
 	blue := style.RGB(0, 0, 255)
-	width := func(s string, st Style) (float32, []scene.Op, *Tester) {
+	width := func(s string, st cstyle) (float32, []scene.Op, *Tester) {
 		var el Element
 		tt := NewTester(func() {
 			el = RichText(func() {
@@ -132,8 +132,8 @@ func TestSpanPaddingAndRadius(t *testing.T) {
 		}, 400, 80)
 		return laidWidth(tt, el), fillsIn(tt, blue), tt
 	}
-	plain, plainFills, _ := width("⌘S", Style{Background: blue})
-	padded, fills, _ := width("⌘S", Style{Background: blue, Radius: 4, Padding: style.Pad(2, 6)})
+	plain, plainFills, _ := width("⌘S", style.Background(blue))
+	padded, fills, _ := width("⌘S", style.Of(style.Background(blue), style.Radius(4), style.Padding(2, 6)))
 	if padded < plain+11 || padded > plain+13 {
 		t.Fatalf("padded %v wide, plain %v: want 12 more", padded, plain)
 	}
@@ -143,8 +143,8 @@ func TestSpanPaddingAndRadius(t *testing.T) {
 	if h, ph := fills[0].Rect.H, plainFills[0].Rect.H; h < ph+3 {
 		t.Errorf("the padded background %v high, the line's %v", h, ph)
 	}
-	started, _, _ := width("site", Style{Padding: style.Pad(0, 0, 0, 16)})
-	bare, _, _ := width("site", Style{})
+	started, _, _ := width("site", style.Padding(0, 0, 0, 16))
+	bare, _, _ := width("site", cstyle{})
 	if started < bare+15 || started > bare+17 {
 		t.Fatalf("padding at the start: %v wide, %v without", started, bare)
 	}
@@ -157,7 +157,7 @@ func TestSpanBaselineShift(t *testing.T) {
 	tt := NewTester(func() {
 		el = RichText(func() {
 			Text("x")
-			Text("2").Style(Style{FontSize: 9, BaselineShift: 6})
+			Text("2").Style(style.FontSize(9), style.BaselineShift(6))
 		})
 	}, 200, 60)
 	_ = tt
@@ -168,7 +168,7 @@ func TestSpanBaselineShift(t *testing.T) {
 		t.Fatalf("glyphs at %v and %v", gs[0].Y, gs[1].Y)
 	}
 	var flat Element
-	NewTester(func() { flat = Spans([]Span{{Text: "x"}, {Text: "2", Style: Style{FontSize: 9}}}) }, 200, 60)
+	NewTester(func() { flat = Spans([]Span{{Text: "x"}, {Text: "2", Style: style.FontSize(9)}}) }, 200, 60)
 	if el.Bounds().H <= flat.Bounds().H {
 		t.Errorf("shifted %v high, flat %v", el.Bounds().H, flat.Bounds().H)
 	}
@@ -181,11 +181,11 @@ func TestInlineObjectElement(t *testing.T) {
 	var drawn []Rect
 	var el, plain Element
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			plain = Text("ab")
 			el = RichText(func() {
 				Text("a")
-				Box().Label("obj").Style(Style{Width: 40, Height: 54, BaselineShift: -4}).Draw(func(p *Painter, r Rect) {
+				Box().Label("obj").Style(style.Width(40), style.Height(54), style.BaselineShift(-4)).Draw(func(p *Painter, r Rect) {
 					drawn = append(drawn, r)
 					p.Fill(r, style.RGB(0, 200, 0), 0)
 				})
@@ -211,9 +211,9 @@ func TestInlineObjectElement(t *testing.T) {
 	NewTester(func() {
 		narrow = RichText(func() {
 			Text("words words ")
-			Box().Style(Style{Width: 60, Height: 20})
+			Box().Style(style.Width(60), style.Height(20))
 			Text(" more")
-		}).Style(Style{Width: 90})
+		}).Style(style.Width(90))
 	}, 300, 200)
 	if h := narrow.Bounds().H; h < 2*20 {
 		t.Errorf("narrow height %v: no line broke at the element", h)
@@ -225,7 +225,7 @@ func TestInlineObjectElement(t *testing.T) {
 func TestSelectionShowsOverSpanBackground(t *testing.T) {
 	yellow := style.RGB(255, 230, 0)
 	tt := NewTester(func() {
-		Spans([]Span{{Text: "marked", Style: Style{Background: yellow}}}).Selectable().Label("text")
+		Spans([]Span{{Text: "marked", Style: style.Background(yellow)}}).Selectable().Label("text")
 	}, 200, 60)
 	tt.Click("text")
 	tt.Key(Cmd, KeyA)
@@ -264,9 +264,9 @@ func TestTransformedSelectionShowsOverSpanBackground(t *testing.T) {
 	highlight, background := style.RGB(255, 200, 0), style.RGB(80, 80, 80)
 	var paragraph Element
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Width: 200, Height: 100, SelectionColor: highlight}).Children(func() {
-			paragraph = Spans([]Span{{Text: "test.go", Style: Style{Background: background}}}).
-				Style(Style{Position: style.Absolute, Top: 120, Pose: style.Pose{Y: -110}})
+		Column().Selectable().Style(style.Width(200), style.Height(100), style.SelectionColor(highlight)).Children(func() {
+			paragraph = Spans([]Span{{Text: "test.go", Style: style.Background(background)}}).
+				Style(style.Position(style.Absolute), style.Top(120), style.Y(-110))
 		})
 	}, 200, 100)
 	box := paragraph.Bounds() // where its Pose shows it

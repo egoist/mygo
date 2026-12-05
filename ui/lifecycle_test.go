@@ -66,12 +66,12 @@ func TestHandleSurvivesALateKey(t *testing.T) {
 // of its own: the one leaving plays its exit out, apart from the new one.
 func TestElementComesBackAsItsExitEnds(t *testing.T) {
 	show := NewSignal(true)
-	gone := &Style{Opacity: style.Frac(0)}
+	gone := style.Opacity(0)
 	var made []Element
 	tt := NewTester(func() {
 		Show(show.Get, func() {
-			made = append(made, Box().Key("row").Label("row").Style(Style{Height: 1, Exit: gone,
-				Transition: &Transition{Animation: lin100, Opacity: true}}))
+			made = append(made, Box().Key("row").Label("row").Style(style.Height(1), style.Exit(gone),
+				Animate(&Transition{Animation: lin100, Opacity: true})))
 		})
 	}, 100, 50)
 	live := made[0]
@@ -99,10 +99,10 @@ func TestElementComesBackAsItsExitEnds(t *testing.T) {
 // those of an element on its way out too.
 func TestClosedWindowHoldsNoNode(t *testing.T) {
 	show := NewSignal(true)
-	gone := &Style{Opacity: style.Frac(0)}
+	gone := style.Opacity(0)
 	tt := NewTester(func() {
 		Show(show.Get, func() {
-			Box().Key("row").Style(Style{Height: 1, Exit: gone, Transition: &Transition{Animation: lin100, Opacity: true}})
+			Box().Key("row").Style(style.Height(1), style.Exit(gone), Animate(&Transition{Animation: lin100, Opacity: true}))
 		})
 		Overlay(func() { Text("over") })
 	}, 100, 50)
@@ -127,9 +127,9 @@ func TestDuplicateKeyKeepsTheTreeWhole(t *testing.T) {
 	var first, second Element
 	tt := NewTester(func() {
 		Column().Label("col").Children(func() {
-			first = Box().Key("same").Style(Style{Height: 1})
-			second = Box().Key("same").Style(Style{Height: 2})
-			Box().Style(Style{Height: 3})
+			first = Box().Key("same").Style(style.Height(1))
+			second = Box().Key("same").Style(style.Height(2))
+			Box().Style(style.Height(3))
 		})
 	}, 100, 50)
 	if !first.Valid() || !second.Valid() || first.node() == second.node() {
@@ -185,7 +185,7 @@ func TestOptionalElementInput(t *testing.T) {
 			if el.Bounds() != (Rect{}) {
 				t.Fatal("an absent element returned a box")
 			}
-			if got := el.Style(Style{Width: 10}).Label("x").Key("x"); got.node() != 0 {
+			if got := el.Style(style.Width(10)).Label("x").Key("x"); got.node() != 0 {
 				t.Fatal("an absent element's methods gave an element")
 			}
 		})
@@ -324,7 +324,7 @@ func TestPlainCallbackNil(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var el Element
 			tt := NewTester(func() {
-				el = Box().Label("box").Style(Style{Width: 10, Height: 10}).Focusable()
+				el = Box().Label("box").Style(style.Width(10), style.Height(10)).Focusable()
 				tc.install(el)
 			}, 20, 20)
 			if x := tt.e.ext[el.node()]; x != nil && (x.draw != nil || x.drawOver != nil || x.onPointer != nil || x.onKey != nil) {
@@ -344,7 +344,7 @@ func TestPlainCallbackRegistrationAllocs(t *testing.T) {
 	draw := func(*Painter, Rect) {}
 	var el Element
 	NewTester(func() {
-		el = Box().Style(Style{Width: 10, Height: 10})
+		el = Box().Style(style.Width(10), style.Height(10))
 		el.Draw(draw).DrawOver(draw)
 		if allocs := testing.AllocsPerRun(100, func() { el.Draw(draw).DrawOver(draw) }); allocs != 0 && !raceEnabled {
 			t.Errorf("registering drawings allocated %g times", allocs)
@@ -360,9 +360,9 @@ func TestValueFrameRetainedHeap(t *testing.T) {
 		labels[i] = fmt.Sprintf("Item %d", i)
 	}
 	view := func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for _, label := range labels {
-				Text(label).Style(Style{FontSize: 12, Padding: style.Pad(1, 2)})
+				Text(label).Style(style.FontSize(12), style.Padding(1, 2))
 			}
 		})
 	}

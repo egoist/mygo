@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"testing"
 	"weak"
+
+	"github.com/egoist/mygo/style"
 )
 
 // stripedImage returns a w×h image of vertical stripes, black and white,
@@ -230,7 +232,7 @@ func TestReleasePixelsDropsThePixels(t *testing.T) {
 func TestReleasedBitmapDrawsTheSame(t *testing.T) {
 	bm := decodedStripes(t, 300, 200, 30, 0)
 	tt := NewTester(func() {
-		Image(bm).Fit(FillBox).Style(Style{Width: 150, Height: 100})
+		Image(bm).Fit(FillBox).Style(style.Width(150), style.Height(100))
 	}, 200, 150)
 	want := cloneImage(tt.Image())
 	bm.ReleasePixels()
@@ -245,7 +247,7 @@ func TestReleasedBitmapDrawsTheSame(t *testing.T) {
 func TestReleasedBitmapUpdates(t *testing.T) {
 	bm := decodedStripes(t, 512, 512, 4, 2)
 	tt := NewTester(func() {
-		Image(bm).Fit(FillBox).Style(Style{Width: 64, Height: 64})
+		Image(bm).Fit(FillBox).Style(style.Width(64), style.Height(64))
 	}, 100, 100)
 	bm.ReleasePixels()
 	next := stripedImage(512, 512, 4, 3)
@@ -254,7 +256,7 @@ func TestReleasedBitmapUpdates(t *testing.T) {
 	got := cloneImage(tt.Image())
 	ref := NewBitmap(next)
 	want := NewTester(func() {
-		Image(ref).Fit(FillBox).Style(Style{Width: 64, Height: 64})
+		Image(ref).Fit(FillBox).Style(style.Width(64), style.Height(64))
 	}, 100, 100).Image()
 	if !bytes.Equal(want.Pix, got.Pix) {
 		t.Fatal("an updated released bitmap draws other pixels")
@@ -308,8 +310,8 @@ func TestReleasePixelsOfAConvertedBitmap(t *testing.T) {
 	view := func(bm *Bitmap) func() {
 		return func() {
 			Row().Children(func() {
-				Image(bm).Fit(FillBox).Style(Style{Width: 64, Height: 64})
-				Image(bm).Style(Style{Width: 100, Height: 100})
+				Image(bm).Fit(FillBox).Style(style.Width(64), style.Height(64))
+				Image(bm).Style(style.Width(100), style.Height(100))
 			})
 		}
 	}

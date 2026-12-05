@@ -18,19 +18,19 @@ func Switch(on *ui.Signal[bool], label string) ui.Element {
 		w, h = 52, 32
 		onColor = style.Palette.Accent
 	}
-	sw := ui.Box().Style(func() ui.Style {
+	sw := ui.Box().Style(style.Dynamic(func() style.Attr {
 		bg := style.Palette.Border
 		if on.Get() {
 			bg = onColor
 		}
-		return ui.Style{Width: style.Px(w), Height: style.Px(h), Radius: h / 2, Background: bg, NoShrink: true,
-			Transition: settleTransition()}
-	}).Role(ui.RoleSwitch).Label(label).Checked(on).Focusable().OnClick(func() {
+		return style.Of(style.Width(w), style.Height(h), style.Radius(h/2), style.Background(bg), style.NoShrink(true),
+			ui.Animate(settleTransition()))
+	})).Role(ui.RoleSwitch).Label(label).Checked(on).Focusable().OnClick(func() {
 		on.Set(!on.Peek())
 		mygo.Haptics.Light()
 	})
 	sw.Children(func() {
-		ui.Box().Style(func() ui.Style {
+		ui.Box().Style(style.Dynamic(func() style.Attr {
 			in, d := float32(2), h-4
 			if !cupertino {
 				d = 16
@@ -43,10 +43,10 @@ func Switch(on *ui.Signal[bool], label string) ui.Element {
 			if on.Get() {
 				x = w - d - 2*in
 			}
-			return ui.Style{Position: style.Absolute, Left: style.Px(in), Top: style.Px(in), Width: style.Px(d), Height: style.Px(d), Radius: d / 2,
-				Background: style.RGB(255, 255, 255), Shadow: style.Shadow{Y: 1, Blur: 3, Color: style.RGBA(0, 0, 0, 0.25)},
-				Pose: style.Pose{X: x, Scale: 1}, Transition: settleTransition()}
-		})
+			return style.Of(style.Position(style.Absolute), style.Left(in), style.Top(in), style.Width(d), style.Height(d), style.Radius(d/2),
+				style.Background(style.RGB(255, 255, 255)), style.Shadow(style.BoxShadow{Y: 1, Blur: 3, Color: style.RGBA(0, 0, 0, 0.25)}),
+				style.X(x), style.Scale(1), ui.Animate(settleTransition()))
+		}))
 	})
 	return sw
 }

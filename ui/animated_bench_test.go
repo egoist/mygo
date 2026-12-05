@@ -44,19 +44,19 @@ func benchAnimated(b *testing.B, view func()) {
 
 // poseBox is a box moved by x through a Style binding.
 func poseBox(x *Animated) {
-	Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).
-		Style(func() Style { return Style{Pose: style.Pose{X: 100 * x.Get()}} })
+	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).
+		Style(style.Dynamic(func() style.Attr { return style.X(100 * x.Get()) }))
 }
 
 // fadeBox is a box faded by x through a Style binding.
 func fadeBox(x *Animated) {
-	Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).
-		Style(func() Style { return Style{Opacity: style.Frac(x.Get())} })
+	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).
+		Style(style.Dynamic(func() style.Attr { return style.Opacity(x.Get()) }))
 }
 
 // grid lays out n boxes made by box in rows that wrap.
 func grid(n int, box func(i int)) {
-	Row().Style(Style{Wrap: true, Gap: 2, Width: style.Fill}).Children(func() {
+	Row().Style(style.Wrap(true), style.Gap(2), style.Width(style.Fill)).Children(func() {
 		for i := range n {
 			box(i)
 		}
@@ -92,14 +92,14 @@ func BenchmarkAnimatedPoseShared1000(b *testing.B) {
 
 // livePoseBox is a box moved by x at paint.
 func livePoseBox(x *Animated) {
-	Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).Pose(LivePose{X: x})
+	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).Style(LivePose(AnimatedPose{X: x}))
 }
 
 // funcPoseBox is a box moved at paint by a function reading x: one
 // binding a frame, which makes no style.
 func funcPoseBox(x *Animated) {
-	Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).
-		Pose(func() style.Pose { return style.Pose{X: 100 * x.Get()} })
+	Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).
+		Style(LivePose(func() style.Transform { return style.Transform{X: 100 * x.Get()} }))
 }
 
 func BenchmarkLivePose(b *testing.B) {
@@ -108,7 +108,7 @@ func BenchmarkLivePose(b *testing.B) {
 
 func BenchmarkLiveOpacity(b *testing.B) {
 	benchAnimated(b, func() {
-		Box().Style(Style{Width: 20, Height: 20, Background: style.Palette.Accent}).Opacity(loopForever())
+		Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent)).Style(LiveOpacity(loopForever()))
 	})
 }
 

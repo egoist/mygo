@@ -22,7 +22,7 @@ func TestEffectLayerTransient(t *testing.T) {
 	fx := &layerSpy{}
 	var el Element
 	tt := NewTester(func() {
-		el = sized(50, 20, Style{Background: gBlue}).Effect(fx)
+		el = sized(50, 20, style.Background(gBlue)).Effect(fx)
 	}, 100, 100)
 	st := layerOf(tt, el)
 	if st == nil || st.img == nil || !st.img.Transient {
@@ -63,8 +63,8 @@ func (fx imageEffect) PaintEffect(p *Painter, box Rect, content *Bitmap, inset P
 func TestEffectDrawsItsPart(t *testing.T) {
 	for _, region := range []bool{true, false} {
 		img := NewTester(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10), Align: style.Start}).Children(func() {
-				sized(70, 20, Style{Background: gRed}).Effect(imageEffect{region})
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10), style.Align(style.Start)).Children(func() {
+				sized(70, 20, style.Background(gRed)).Effect(imageEffect{region})
 			})
 		}, 200, 100).Image()
 		for _, x := range []int{12, 45, 77} { // the box spans 10 to 80
@@ -82,9 +82,9 @@ func TestEffectDrawsItsPart(t *testing.T) {
 // margin is not drawn into its layer.
 func TestEffectLayerClipsOverflow(t *testing.T) {
 	img := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(10), Align: style.Start}).Children(func() {
-			sized(70, 20, Style{}).Effect(imageEffect{true}).Children(func() {
-				sized(60, 20, Style{Position: style.Absolute, Left: 60, Top: 0, Background: gRed})
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10), style.Align(style.Start)).Children(func() {
+			sized(70, 20, cstyle{}).Effect(imageEffect{true}).Children(func() {
+				sized(60, 20, style.Of(style.Position(style.Absolute), style.Left(60), style.Background(gRed)))
 			})
 		})
 	}, 300, 100).Image()
@@ -121,16 +121,16 @@ func TestEffectLayerKept(t *testing.T) {
 	fx := &bitmapSpy{ids: map[uint64]bool{}}
 	moved := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 400}).Children(func() {
-			Show(moved.Get, func() { Box().Style(Style{Height: 37}) })
-			Box().Style(func() Style {
+		Column().Style(style.Width(400)).Children(func() {
+			Show(moved.Get, func() { Box().Style(style.Height(37)) })
+			Box().Style(style.Dynamic(func() style.Attr {
 				w := float32(200)
 				if moved.Get() {
 					w = 230
 				}
-				return Style{Width: style.Px(w), Height: 30, Background: style.RGB(255, 0, 0),
-					Transition: &Transition{Position: true, Size: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}}
-			}).Effect(fx)
+				return style.Of(style.Width(w), style.Height(30), style.Background(style.RGB(255, 0, 0)),
+					Animate(&Transition{Position: true, Size: true, Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}))
+			})).Effect(fx)
 		})
 	}, 400, 200)
 	tt.Frame()

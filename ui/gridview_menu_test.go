@@ -22,7 +22,7 @@ func TestGridViewRightClickAfterItemsChanged(t *testing.T) {
 				menuOf = s
 				m.Item("Delete")
 			})
-		}).CellSize(100, 60).SelectMany(set).Style(Style{Padding: style.Pad(0)})
+		}).CellSize(100, 60).SelectMany(set).Style(style.Padding(0))
 	}, 448, 300)
 	f, _ := tt.Find("Cell f")
 	items.Set([]string{"a", "b"})
@@ -63,7 +63,7 @@ func TestGridViewMenuKeyOpensChosenItemsMenu(t *testing.T) {
 						menuOf = i
 						m.Item("Delete")
 					})
-				}).CellSize(100, 60).Style(Style{Padding: style.Pad(0)})
+				}).CellSize(100, 60).Style(style.Padding(0))
 				if multi {
 					g.SelectMany(NewSet[int]())
 				} else {
@@ -112,7 +112,7 @@ func TestGridViewMenuKeyAfterAReorder(t *testing.T) {
 				menuOf = i
 				m.Item("Delete")
 			})
-		}).CellSize(100, 60).Style(Style{Padding: style.Pad(0)}).Select(NewSignal(-1))
+		}).CellSize(100, 60).Style(style.Padding(0)).Select(NewSignal(-1))
 	}, 448, 300)
 	tt.Click("Cell 1")
 	items.Set([]int{7, 6, 5, 4, 3, 2, 1, 0})

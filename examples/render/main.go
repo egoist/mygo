@@ -44,10 +44,10 @@ var (
 	muted  = s.Hex("#94a3b8")
 
 	// centered fills a scene and centers what it holds.
-	centered = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
-	card     = ui.Style{Width: s.Px(460), Padding: s.Pad(28), Gap: 20, Radius: 24, Background: s.Hex("#111827"),
-		BorderWidth: 1, BorderColor: s.Hex("#1f2937"), Shadow: s.Shadow{Y: 24, Blur: 60, Color: s.RGBA(0, 0, 0, 0.5)}}
-	chip = ui.Style{FontSize: 26, TextColor: accent, Padding: s.Pad(10, 18), Radius: 14, Background: s.RGBA(34, 211, 238, 0.12)}
+	centered = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
+	card     = s.Of(s.Width(460), s.Padding(28), s.Gap(20), s.Radius(24), s.Background(s.Hex("#111827")),
+		s.BorderWidth(1), s.BorderColor(s.Hex("#1f2937")), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Color: s.RGBA(0, 0, 0, 0.5)}))
+	chip = s.Of(s.FontSize(26), s.TextColor(accent), s.Padding(10, 18), s.Radius(14), s.Background(s.RGBA(34, 211, 238, 0.12)))
 )
 
 // promo is the composition: a title, a card of widgets, and where its
@@ -68,19 +68,19 @@ func promo(pluck *render.Sound) render.Composition {
 func title(f render.Frame, pluck *render.Sound) {
 	f.Audio(pluck)
 	tag := f.Shift(12, 0)
-	ui.Column().Style(func() ui.Style {
-		return centered.With(ui.Style{Gap: 14, Opacity: s.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
-	}).Children(func() {
-		ui.Text("MyGo").Style(func() ui.Style {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
+		return s.Of(centered, s.Gap(14), s.Opacity(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0}))))
+	})).Children(func() {
+		ui.Text("MyGo").Style(s.Dynamic(func() s.Attr {
 			in := f.Spring(ui.Bouncy.Spring)
-			return ui.Style{FontSize: 120, FontWeight: s.Bold, LetterSpacing: -3,
-				Pose: s.Pose{Scale: float32(0.6 + 0.4*in)}, Opacity: s.Frac(float32(min(in*1.5, 1)))}
-		})
-		ui.Text("Native UI, rendered to video").Style(func() ui.Style {
-			return ui.Style{FontSize: 30, TextColor: muted,
-				Opacity: s.Frac(float32(tag.Interpolate([]float64{0, 12}, []float64{0, 1}))),
-				Pose:    s.Pose{Y: float32(tag.Interpolate([]float64{0, 12}, []float64{24, 0}, render.Interpolation{Easing: ui.EaseOut}))}}
-		})
+			return s.Of(s.FontSize(120), s.FontWeight(s.Bold), s.LetterSpacing(-3),
+				s.Scale(float32(0.6+0.4*in)), s.Opacity(float32(min(in*1.5, 1))))
+		}))
+		ui.Text("Native UI, rendered to video").Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(30), s.TextColor(muted),
+				s.Opacity(float32(tag.Interpolate([]float64{0, 12}, []float64{0, 1}))),
+				s.Y(float32(tag.Interpolate([]float64{0, 12}, []float64{24, 0}, render.Interpolation{Easing: ui.EaseOut}))))
+		}))
 	})
 }
 
@@ -95,22 +95,22 @@ func scene(f render.Frame, pluck *render.Sound) {
 	ui.Watch(func() float64 {
 		return f.Interpolate([]float64{8, 50}, []float64{0.1, 0.85}, render.Interpolation{Easing: ui.EaseInOut})
 	}, func(v, _ float64) { level.Set(v) })
-	ui.Column().Style(func() ui.Style {
-		return centered.With(ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0})))})
-	}).Children(func() {
-		ui.Column().Style(func() ui.Style {
+	ui.Column().Style(s.Dynamic(func() s.Attr {
+		return s.Of(centered, s.Opacity(float32(f.Interpolate([]float64{60, 74}, []float64{1, 0}))))
+	})).Children(func() {
+		ui.Column().Style(s.Dynamic(func() s.Attr {
 			rise := f.Spring(ui.Snappy.Spring)
-			return card.With(ui.Style{Pose: s.Pose{Y: float32(80 * (1 - rise))}, Opacity: s.Frac(float32(min(rise*2, 1)))})
-		}).Children(func() {
-			ui.Row().Style(ui.Style{Align: s.Center}).Children(func() {
-				ui.Text("Export").Style(ui.Style{FontSize: 26, FontWeight: s.Bold})
+			return s.Of(card, s.Y(float32(80*(1-rise))), s.Opacity(float32(min(rise*2, 1))))
+		})).Children(func() {
+			ui.Row().Style(s.Align(s.Center)).Children(func() {
+				ui.Text("Export").Style(s.FontSize(26), s.FontWeight(s.Bold))
 				ui.Spacer()
 				ui.Switch(on, "").Label("Export")
 			})
-			ui.Text(func() string { return fmt.Sprintf("Quality %.0f%%", level.Get()*100) }).Style(ui.Style{TextColor: muted})
+			ui.Text(func() string { return fmt.Sprintf("Quality %.0f%%", level.Get()*100) }).Style(s.TextColor(muted))
 			ui.Slider(level, 0, 1).Label("Quality")
 			ui.ProgressBar(func() float64 { return f.Interpolate([]float64{20, 70}, []float64{0, 1}) })
-			ui.Row().Style(ui.Style{Gap: 10}).Children(func() {
+			ui.Row().Style(s.Gap(10)).Children(func() {
 				ui.Badge(func() string { return fmt.Sprintf("frame %d", f.Index()) })
 				ui.Spacer()
 				ui.Button("Cancel")
@@ -123,17 +123,17 @@ func scene(f render.Frame, pluck *render.Sound) {
 // outro names the renderers, one after another.
 func outro(f render.Frame, pluck *render.Sound) {
 	f.Audio(pluck, render.AudioOptions{Volume: 0.8})
-	ui.Column().Style(centered.With(ui.Style{Gap: 18})).Children(func() {
-		ui.Text("Drawn on the GPU").Style(func() ui.Style {
-			return ui.Style{FontSize: 56, FontWeight: s.Bold, Opacity: s.Frac(float32(f.Interpolate([]float64{0, 10}, []float64{0, 1})))}
-		})
-		ui.Row().Style(ui.Style{Gap: 16}).Children(func() {
+	ui.Column().Style(centered, s.Gap(18)).Children(func() {
+		ui.Text("Drawn on the GPU").Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(56), s.FontWeight(s.Bold), s.Opacity(float32(f.Interpolate([]float64{0, 10}, []float64{0, 1}))))
+		}))
+		ui.Row().Style(s.Gap(16)).Children(func() {
 			for i, name := range []string{"Metal", "Direct3D 11", "OpenGL", "CPU"} {
 				g := f.Shift(8+5*i, 0)
-				ui.Text(name).Style(func() ui.Style {
+				ui.Text(name).Style(s.Dynamic(func() s.Attr {
 					st := g.Spring(ui.Snappy.Spring)
-					return chip.With(ui.Style{Opacity: s.Frac(float32(min(st*2, 1))), Pose: s.Pose{Y: float32(30 * (1 - st))}})
-				})
+					return s.Of(chip, s.Opacity(float32(min(st*2, 1))), s.Y(float32(30*(1-st))))
+				}))
 			}
 		})
 	})
@@ -216,15 +216,15 @@ func previewWindow(comp render.Composition) {
 
 func previewView(p *ui.VideoPlayer) {
 	seek := ui.NewSignal(0.0)
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(16), Gap: 12}).Children(func() {
-		ui.Video(p).Style(ui.Style{Grow: 1, Width: s.Fill})
-		ui.Row().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+		ui.Video(p).Style(s.Grow(1), s.Width(s.Fill))
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Button(func() string {
 				if p.IsPlaying() {
 					return "Pause"
 				}
 				return "Play"
-			}).Style(ui.Style{Width: s.Px(72)}).OnClick(func() {
+			}).Style(s.Width(72)).OnClick(func() {
 				if p.Playing() {
 					p.Pause()
 				} else {
@@ -239,9 +239,9 @@ func previewView(p *ui.VideoPlayer) {
 				}
 			})
 			// The composition's length, known from the start.
-			ui.Slider(seek, 0, ui.Untrack(func() float64 { return p.Duration().Seconds() })).Label("Position").Style(ui.Style{Grow: 1})
+			ui.Slider(seek, 0, ui.Untrack(func() float64 { return p.Duration().Seconds() })).Label("Position").Style(s.Grow(1))
 			ui.Text(func() string { return fmt.Sprintf("frame %d", int(p.Position().Seconds()*fps)) }).
-				Style(ui.Style{Width: s.Px(90), TextColor: muted})
+				Style(s.Width(90), s.TextColor(muted))
 		})
 	})
 }

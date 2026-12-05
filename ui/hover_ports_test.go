@@ -18,13 +18,13 @@ func TestHoverFollowsLayout(t *testing.T) {
 		Column().Children(func() {
 			For(items, func(id int) int { return id }, func(id int) {
 				over := NewSignal(false)
-				Row().Style(Style{Width: 200, Height: 40, NoShrink: true}).OnHover(func(in bool) {
+				Row().Style(sty.Width(200), sty.Height(40), sty.NoShrink(true)).OnHover(func(in bool) {
 					hovered[id] = in
 					over.Set(in)
 				}).Children(func() {
-					Text(fmt.Sprint("Item ", id)).Style(Style{Grow: 1})
+					Text(fmt.Sprint("Item ", id)).Style(sty.Grow(1))
 					Show(over, func() {
-						Button(fmt.Sprint("Delete ", id)).Style(Style{Cursor: sty.CursorPointer}).OnClick(func() {
+						Button(fmt.Sprint("Delete ", id)).Style(sty.Cursor(sty.CursorPointer)).OnClick(func() {
 							items.Set(slices.DeleteFunc(slices.Clone(items.Peek()), func(i int) bool { return i == id }))
 						})
 					})
@@ -66,10 +66,10 @@ func TestHoverFollowsScroll(t *testing.T) {
 	hoverBg := sty.RGB(200, 0, 0)
 	tt := NewTester(func() {
 		List(rows, func(i int) int { return i }, func(i int, r ListRow) {
-			Row().Style(Style{Height: rowH, Width: sty.Fill, Padding: sty.Pad(4), Hover: &Style{Background: hoverBg}}).Children(func() {
+			Row().Style(sty.Height(rowH), sty.Width(sty.Fill), sty.Padding(4), sty.Hover(sty.Background(hoverBg))).Children(func() {
 				Text(fmt.Sprint("Row ", i)).Label(fmt.Sprint(i))
 			})
-		}).RowHeight(rowH).Style(Style{Width: sty.Fill, Height: sty.Fill})
+		}).RowHeight(rowH).Style(sty.Width(sty.Fill), sty.Height(sty.Fill))
 	}, 300, 400)
 	const x, y = 250, 112
 	tt.MoveTo(Point{x, y})
@@ -111,12 +111,12 @@ func TestHoverWhilePressed(t *testing.T) {
 	removes, keeps := 0, 0
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Row().Style(Style{Width: 200, Height: 40, NoShrink: true}).OnHover(rowHovered.Set).Children(func() {
+			Row().Style(sty.Width(200), sty.Height(40), sty.NoShrink(true)).OnHover(rowHovered.Set).Children(func() {
 				Button("Keep").OnClick(func() { keeps++ })
 				Spacer()
 				Show(rowHovered, func() { Button("Remove").OnClick(func() { removes++ }) })
 			})
-			Box().Style(Style{Width: 200, Height: 40, NoShrink: true}).OnHover(otherHovered.Set)
+			Box().Style(sty.Width(200), sty.Height(40), sty.NoShrink(true)).OnHover(otherHovered.Set)
 		})
 	}, 300, 200)
 	press := func(label string) Point {

@@ -14,17 +14,17 @@ func TestAttachEdgeMargin(t *testing.T) {
 	edge := NewSignal[float32](0)
 	tall := NewSignal(false)
 	tt := NewTester(func() {
-		b := ButtonBase().Label("anchor").Style(Style{Position: style.Absolute, Left: 2, Top: 10, Width: 40, Height: 20})
+		b := ButtonBase().Label("anchor").Style(style.Position(style.Absolute), style.Left(2), style.Top(10), style.Width(40), style.Height(20))
 		Dynamic(func() {
 			pl := Placement{EdgeMargin: edge.Get()}
-			st := Style{Width: 288, Height: 30}
+			st := style.Of(style.Width(288), style.Height(30))
 			if tall.Get() {
-				st = Style{Width: 288, Overflow: style.Scroll}
+				st = style.Of(style.Width(288), style.Overflow(style.Scroll))
 			}
 			AttachTo(b, pl, func(panel Element) {
 				panel.Label("panel").Style(st)
 				if st.Overflow != 0 {
-					Box().Style(Style{Height: 400, NoShrink: true})
+					Box().Style(style.Height(400), style.NoShrink(true))
 				}
 			})
 		})
@@ -59,12 +59,12 @@ func TestAttachedPlacement(t *testing.T) {
 	var viewSide, drawSide Side
 	var panel Element
 	tt := NewTester(func() {
-		b := ButtonBase().Label("anchor").Style(func() Style {
-			return Style{Position: style.Absolute, Left: style.Px(left.Get()), Top: style.Px(top.Get()), Width: 40, Height: 20}
-		})
+		b := ButtonBase().Label("anchor").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(left.Get()), style.Top(top.Get()), style.Width(40), style.Height(20))
+		}))
 		AttachTo(b, Placement{}, func(p Element) {
 			panel = p
-			p.Label("panel").Style(Style{Width: 60, Height: 30, Pose: style.Pose{Scale: 0.5}}).
+			p.Label("panel").Style(style.Width(60), style.Height(30), style.Scale(0.5)).
 				Draw(func(*Painter, Rect) { drawSide = p.AttachedPlacement().Side })
 			Effect(func() { viewSide = p.AttachedPlacement().Side })
 		})
@@ -109,9 +109,9 @@ func TestAttachedPlacement(t *testing.T) {
 func TestAttachAnchorHiddenFirst(t *testing.T) {
 	hidden := NewSignal(true)
 	tt := NewTester(func() {
-		b := ButtonBase().Label("anchor").Hidden(hidden.Get).Style(Style{Position: style.Absolute, Left: 20, Top: 10, Width: 40, Height: 20})
+		b := ButtonBase().Label("anchor").Hidden(hidden.Get).Style(style.Position(style.Absolute), style.Left(20), style.Top(10), style.Width(40), style.Height(20))
 		AttachTo(b, Placement{}, func(panel Element) {
-			panel.Label("panel").Style(Style{Width: 100, Height: 30})
+			panel.Label("panel").Style(style.Width(100), style.Height(30))
 		})
 	}, 320, 300)
 	tt.Frame()

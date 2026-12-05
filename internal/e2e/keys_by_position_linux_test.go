@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/linux"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,7 +32,7 @@ func TestKeysByPositionGTK(t *testing.T) {
 				return true
 			}
 		}
-		ui.Box().Style(ui.Style{Grow: 1}).Focusable().OnKey(hear(true)).OnKeyUp(hear(false)).Draw(func(*ui.Painter, ui.Rect) {
+		ui.Box().Style(s.Grow(1)).Focusable().OnKey(hear(true)).OnKeyUp(hear(false)).Draw(func(*ui.Painter, ui.Rect) {
 			select {
 			case frames <- struct{}{}:
 			default:

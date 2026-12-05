@@ -22,9 +22,9 @@ func baselineAt(t *testing.T, tt *Tester, el Element) float32 {
 // to left too (the boxes are Chrome's).
 func TestBaselineColumn(t *testing.T) {
 	b, _ := boxesOf(t, func() {
-		Column().Style(Style{Width: 300, Height: 100, Align: sty.Baseline}).Direction(RightToLeft).Children(func() {
-			cellBox("a", Style{Width: 50, Height: 10})
-			cellBox("b", Style{Width: 100, Height: 10, Margin: sty.Pad(0, 10, 0, 0)})
+		Column().Style(sty.Width(300), sty.Height(100), sty.Align(sty.Baseline)).Direction(RightToLeft).Children(func() {
+			cellBox("a", sty.Of(sty.Width(50), sty.Height(10)))
+			cellBox("b", sty.Of(sty.Width(100), sty.Height(10), sty.Margin(0, 10, 0, 0)))
 		})
 	}, 400, 300, "a", "b")
 	checkBoxes(t, b, map[string]Rect{
@@ -39,15 +39,15 @@ func TestBaselineColumn(t *testing.T) {
 func TestBaselineInvisible(t *testing.T) {
 	var price, sizer, shown Element
 	tt := NewTester(func() {
-		Row().Style(Style{Align: sty.Baseline, Gap: 4}).Children(func() {
-			price = Text("$42").Style(Style{FontSize: 40})
+		Row().Style(sty.Align(sty.Baseline), sty.Gap(4)).Children(func() {
+			price = Text("$42").Style(sty.FontSize(40))
 			Box().Children(func() {
-				sizer = Text("88:88").Style(Style{FontSize: 13, Invisible: true})
-				Text("12:34").Style(Style{FontSize: 13, Position: sty.Absolute})
+				sizer = Text("88:88").Style(sty.FontSize(13), sty.Invisible(true))
+				Text("12:34").Style(sty.FontSize(13), sty.Position(sty.Absolute))
 			})
 			Box().Children(func() {
-				Text("gone").Style(Style{FontSize: 30}).Hidden(true)
-				shown = Text("here").Style(Style{FontSize: 11})
+				Text("gone").Style(sty.FontSize(30)).Hidden(true)
+				shown = Text("here").Style(sty.FontSize(11))
 			})
 		})
 	}, 400, 300)
@@ -69,13 +69,13 @@ func TestBaselineCheckboxLabel(t *testing.T) {
 			choice := NewSignal(0)
 			var text, plain Element
 			tt := NewTester(func() {
-				Row().Style(Style{Align: sty.Baseline, Gap: 6}).Children(func() {
-					text = Text("M").Style(Style{FontSize: 12})
+				Row().Style(sty.Align(sty.Baseline), sty.Gap(6)).Children(func() {
+					text = Text("M").Style(sty.FontSize(12))
 					if name == "check box" {
-						Checkbox(checked, "Viewed").Style(Style{FontSize: 12})
+						Checkbox(checked, "Viewed").Style(sty.FontSize(12))
 						plain = Checkbox(checked, "").Label("plain")
 					} else {
-						Radio(choice, 1, "Viewed").Style(Style{FontSize: 12})
+						Radio(choice, 1, "Viewed").Style(sty.FontSize(12))
 						plain = Radio(choice, 2, "").Label("plain")
 					}
 				})
@@ -102,13 +102,13 @@ func TestBaselineCheckboxLabel(t *testing.T) {
 func TestBaselineRowKeepsChildSizes(t *testing.T) {
 	around := map[string]func(func()){
 		"a column as wide as it may be": func(f func()) {
-			Column().Style(Style{Width: sty.Fill, Height: sty.Fill, Align: sty.Center}).Children(func() {
-				Column().Style(Style{MaxWidth: 280}).Children(f)
+			Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Align(sty.Center)).Children(func() {
+				Column().Style(sty.MaxWidth(280)).Children(f)
 			})
 		},
 		"a column growing in a row": func(f func()) {
-			Row().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
-				Column().Style(Style{Grow: 1}).Children(f)
+			Row().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
+				Column().Style(sty.Grow(1)).Children(f)
 			})
 		},
 	}
@@ -117,10 +117,10 @@ func TestBaselineRowKeepsChildSizes(t *testing.T) {
 		var control Element
 		tt := NewTester(func() {
 			wrap(func() {
-				Row().Style(Style{Width: sty.Fill, Align: sty.Baseline}).Children(func() {
+				Row().Style(sty.Width(sty.Fill), sty.Align(sty.Baseline)).Children(func() {
 					Text("Name")
-					control = Row().Style(Style{Grow: 1, Height: 20}).Children(func() {
-						Box().Style(Style{Grow: 1, Height: 10})
+					control = Row().Style(sty.Grow(1), sty.Height(20)).Children(func() {
+						Box().Style(sty.Grow(1), sty.Height(10))
 					})
 				})
 				Show(shown, func() { Text("Wrong") })

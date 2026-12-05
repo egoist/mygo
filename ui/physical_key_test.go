@@ -96,7 +96,7 @@ func TestPhysicalKeyJapaneseComposition(t *testing.T) {
 	tt := NewTester(func() {
 		Shortcut(Super, KeyS, func() { hits++ })
 		in = TextInput(text)
-		in.Label("name").Style(Style{Width: style.Px(100)})
+		in.Label("name").Style(style.Width(100))
 	}, 300, 100)
 	tt.Click("name")
 	tt.Key(0, KeyEnd)
@@ -123,7 +123,7 @@ type keyLog struct {
 // hears their releases, as a terminal, logging them in got.
 func terminalKeys(got *[]keyLog) func() {
 	return func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Label("Terminal").TextClient(releasesClient{got}).AutoFocus().
+		Box().Style(style.Width(100), style.Height(100)).Label("Terminal").TextClient(releasesClient{got}).AutoFocus().
 			OnKey(func(k KeyEvent) bool {
 				*got = append(*got, keyLog{false, k.Key})
 				return true
@@ -137,7 +137,9 @@ type releasesClient struct{ got *[]keyLog }
 func (releasesClient) InsertText(string, bool, int, int)   {}
 func (releasesClient) Compose(string, int, bool, int, int) {}
 func (releasesClient) EndComposition()                     {}
-func (releasesClient) TextInputState() TextInputState      { return TextInputState{Caret: Rect{W: 1, H: 16}} }
+func (releasesClient) TextInputState() TextInputState {
+	return TextInputState{Caret: Rect{W: 1, H: 16}}
+}
 func (c releasesClient) KeyReleased(k KeyEvent) bool {
 	*c.got = append(*c.got, keyLog{true, k.Key})
 	return true
@@ -227,7 +229,7 @@ func (c pasteClient) Command(name string, run bool) bool {
 func TestPasteAndMatchStyleFallsBack(t *testing.T) {
 	var got []string
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Label("Terminal").TextClient(pasteClient{&got}).AutoFocus()
+		Box().Style(style.Width(100), style.Height(100)).Label("Terminal").TextClient(pasteClient{&got}).AutoFocus()
 	}, 200, 200)
 	tt.Command("pasteAndMatchStyle")
 	if strings.Join(got, ",") != "pasteAndMatchStyle,paste" {

@@ -215,7 +215,7 @@ func TestBlocksStandInOpaqueCaret(t *testing.T) {
 				ct.st.Font, ct.st.LineNumbers, ct.st.CursorShape = Font{Size: 24}, numbers, tc.shape
 				ct.st.SetBlocks([]Block{{Line: 1, Label: "Opaque", Content: func(e ui.Element, b Block) {
 					e.Children(func() {
-						ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Px(80), Background: style.RGB(0, 0, 0)})
+						ui.Box().Style(style.Width(style.Fill), style.Height(80), style.Background(style.RGB(0, 0, 0)))
 					})
 				}}})
 				ct.st.Select(rep.Start, rep.Start)

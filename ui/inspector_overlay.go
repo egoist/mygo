@@ -126,7 +126,7 @@ func (in *inspector) paintLabel(p *Painter, id nodeID) {
 	e := in.e
 	r := e.absRect(id)
 	s := in.tagOf(id) + "  " + fmtNum(r.W) + " × " + fmtNum(r.H)
-	l := p.ShapeText(s, Style{FontSize: 11}, inf)
+	l := p.ShapeText(s, style.FontSize(11), inf)
 	if l == nil {
 		return
 	}
@@ -165,7 +165,7 @@ func (in *inspector) paintLayout(p *Painter, id nodeID) {
 }
 
 // contentBox returns the content box of the box r styled st.
-func contentBox(r Rect, st *Style) Rect {
+func contentBox(r Rect, st *cstyle) Rect {
 	bw := st.BorderWidth
 	return inset(r, bw+st.Padding.Left, bw+st.Padding.Top, bw+st.Padding.Right, bw+st.Padding.Bottom)
 }
@@ -325,7 +325,7 @@ func (in *inspector) paintTracks(p *Painter, id nodeID, r, cb Rect, t *inspTrack
 
 // lineNumber paints the number of a grid's line at (x, y).
 func (in *inspector) lineNumber(p *Painter, n int, x, y float32) {
-	l := p.ShapeText(fmt.Sprint(n), Style{FontSize: 9}, inf)
+	l := p.ShapeText(fmt.Sprint(n), style.FontSize(9), inf)
 	if l == nil {
 		return
 	}

@@ -26,10 +26,10 @@ func TestTabBringsTheFocusRingIntoView(t *testing.T) {
 		return func() {
 			ringOf()
 			Column().Children(func() {
-				ScrollView().Style(Style{Height: style.Px(200)}).Children(func() {
-					Box().Style(Style{Height: style.Px(300), NoShrink: true})
+				ScrollView().Style(style.Height(200)).Children(func() {
+					Box().Style(style.Height(300), style.NoShrink(true))
 					content()
-					Box().Style(Style{Height: style.Px(300), NoShrink: true})
+					Box().Style(style.Height(300), style.NoShrink(true))
 				})
 			})
 		}
@@ -82,7 +82,7 @@ func TestTabBringsTheFocusRingIntoView(t *testing.T) {
 	t.Run("nearly as tall as the view", func(t *testing.T) {
 		for _, h := range []float32{194, 196, 198, 200} {
 			tt := NewTester(page(func() {
-				Button("Tall").Style(Style{Height: style.Px(h), NoShrink: true})
+				Button("Tall").Style(style.Height(h), style.NoShrink(true))
 			}), 400, 300)
 			tt.Key(0, KeyTab)
 			top, room := focused(t, tt, RoleButton, "Tall").Y, min(reach, (200-h)/2)
@@ -125,16 +125,16 @@ func TestFocusUnderAPressKeepsTheScroll(t *testing.T) {
 	var sc Element
 	tt := NewTester(func() {
 		Column().Children(func() {
-			sc = ScrollView().Style(Style{Height: style.Px(200)}).Children(func() {
-				Box().Style(Style{Height: style.Px(150), NoShrink: true})
+			sc = ScrollView().Style(style.Height(200)).Children(func() {
+				Box().Style(style.Height(150), style.NoShrink(true))
 				// 150 to 250 of a view 200 high: its lower half is out of view.
-				line := Box().Style(Style{Height: style.Px(100), NoShrink: true}).Focusable().Label("Line")
+				line := Box().Style(style.Height(100), style.NoShrink(true)).Focusable().Label("Line")
 				Box().Style(abs(0, 150, 20, 100)).OnPress(func(down bool) {
 					if down {
 						line.Focus()
 					}
 				})
-				Box().Style(Style{Height: style.Px(400), NoShrink: true})
+				Box().Style(style.Height(400), style.NoShrink(true))
 			})
 		})
 	}, 400, 300)
@@ -158,8 +158,8 @@ func TestAutoFocusAndHandlePreventScroll(t *testing.T) {
 				var sc, e Element
 				tt := NewTester(func() {
 					Column().Children(func() {
-						sc = ScrollView().Style(Style{Height: style.Px(100), Width: style.Px(200)}).Children(func() {
-							Box().Style(Style{Height: style.Px(300), Width: style.Px(100), NoShrink: true})
+						sc = ScrollView().Style(style.Height(100), style.Width(200)).Children(func() {
+							Box().Style(style.Height(300), style.Width(100), style.NoShrink(true))
 							if field {
 								e = SearchField(NewSignal("")).Label("q")
 							} else {

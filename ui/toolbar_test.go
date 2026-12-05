@@ -13,13 +13,13 @@ import (
 // while every control fits, and does not widen the toolbar.
 func TestToolbarEndsAtLastControl(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Width: 400}).Children(func() {
+		Row().Style(style.Width(400)).Children(func() {
 			Text("Changes")
 			Spacer()
 			Toolbar(func() {
 				Button("One")
 				Button("Two").Label("Last")
-			}).Style(Style{Padding: style.Pad(0)}).Label("Tools")
+			}).Style(style.Padding(0)).Label("Tools")
 		})
 	}, 400, 100)
 	bar, last := box(t, tt, "Tools"), box(t, tt, "Last")
@@ -46,7 +46,7 @@ func TestToolbarOverflowLeavesOutHidden(t *testing.T) {
 			})
 			Button("Share").Hidden(true)
 			Button("Print")
-		}).Style(Style{Width: style.Fill})
+		}).Style(style.Width(style.Fill))
 	}, 120, 300)
 	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
@@ -69,13 +69,13 @@ func TestToolbarOverflow(t *testing.T) {
 	share := NewSignal(false)
 	var sent int
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Toolbar(func() {
 				Button("Cut")
 				Toggle(bold, "Bold")
 				MenuButton("Send", func(m *Menu) { m.Item("By mail").OnClick(func() { sent++ }) })
 				Button("Share").Hidden(share)
-			}).Label("Tools").Style(func() Style { return Style{Width: style.Px(width.Get())} })
+			}).Label("Tools").Style(style.Dynamic(func() style.Attr { return style.Width(width.Get()) }))
 			Text("Below")
 		})
 	}, 500, 300)
@@ -165,7 +165,7 @@ func TestSplitButtonInToolbar(t *testing.T) {
 			group = s.Group.id
 			s.Button.OnClick(func() { saved++ })
 			s.Arrow.Menu(func(m *Menu) { m.Item("Save As…") })
-		}).Style(Style{Width: 170}).Label("Tools")
+		}).Style(style.Width(170)).Label("Tools")
 	}, 400, 100)
 	if bg := tt.e.style(group).Background; bg != style.Transparent {
 		t.Errorf("in a toolbar, the split button's face is %v", bg)
@@ -199,7 +199,7 @@ func TestSplitButtonInToolbar(t *testing.T) {
 func TestToggleGroupFillEqually(t *testing.T) {
 	off := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			ToggleGroup(func() {
 				Toggle(off, "Off")
 				Toggle(off, "On, always")

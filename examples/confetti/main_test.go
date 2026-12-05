@@ -146,8 +146,8 @@ func TestDraw(t *testing.T) {
 	var shapes shapeCache
 	render := func(at time.Time) color.RGBA {
 		img := ui.Render(func() {
-			ui.Current().Root().Style(ui.Style{Background: s.RGB(255, 255, 255)})
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Draw(func(p *ui.Painter, _ ui.Rect) { b.draw(p, at, &shapes) })
+			ui.Current().Root().Style(s.Background(s.RGB(255, 255, 255)))
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) { b.draw(p, at, &shapes) })
 		}, 100, 100, 1)
 		return img.RGBAAt(50, 50)
 	}

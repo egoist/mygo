@@ -24,36 +24,34 @@ type SplitButtonParts struct {
 }
 
 // splitLooks are the looks of split buttons, under the app's.
-type splitLooks struct{ group, primary, segment, primarySegment, line, primaryLine Style }
+type splitLooks struct{ group, primary, segment, primarySegment, line, primaryLine cstyle }
 
 var splitLooksMade *splitLooks
 
 func splitLooksOf() *splitLooks {
 	return looks(&splitLooksMade, func() *splitLooks {
-		group := Style{
-			Direction: style.Horizontal, Align: style.Stretch, NoShrink: true, MinHeight: 28, Radius: 6,
-			Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
-			Disabled: &Style{Opacity: style.Frac(0.45)},
-		}
-		segment := Style{
-			Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6, Padding: style.Pad(6, 14),
-			Radius: 5, NoWrap: true,
-			Hover:    &Style{Background: style.Palette.SurfaceHover},
-			Pressed:  &Style{Background: style.Palette.SurfacePressed},
-			Disabled: &Style{Opacity: style.Frac(0.45)},
-		}
+		group := style.Of(
+			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), style.MinHeight(28), style.Radius(6),
+			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+			style.Disabled(style.Opacity(0.45)),
+		)
+		segment := style.Of(
+			style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.Padding(6, 14),
+			style.Radius(5), style.NoWrap(true),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.Pressed(style.Background(style.Palette.SurfacePressed)),
+			style.Disabled(style.Opacity(0.45)),
+		)
 		return &splitLooks{
 			group: group,
-			primary: group.With(Style{
-				Background: style.Palette.Accent, BorderColor: style.Palette.Accent, TextColor: style.Palette.AccentText,
-			}),
+			primary: style.Of(group,
+				style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText)),
 			segment: segment,
-			primarySegment: segment.With(Style{
-				Hover:   &Style{Background: style.Palette.AccentHover},
-				Pressed: &Style{Background: style.Palette.AccentPressed},
-			}),
-			line:        Style{Width: 1, NoShrink: true, Background: style.Palette.Border},
-			primaryLine: Style{Width: 1, NoShrink: true, Background: style.Palette.AccentText.Alpha(0.35)},
+			primarySegment: style.Of(segment,
+				style.Hover(style.Background(style.Palette.AccentHover)),
+				style.Pressed(style.Background(style.Palette.AccentPressed))),
+			line:        style.Of(style.Width(1), style.NoShrink(true), style.Background(style.Palette.Border)),
+			primaryLine: style.Of(style.Width(1), style.NoShrink(true), style.Background(style.Palette.AccentText.Alpha(0.35))),
 		}
 	})
 }
@@ -105,7 +103,7 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 		p.Button = c.add(kindBox).baseStyle(segment).Focusable().Role(RoleButton).Label(label)
 		p.Button.Children(func() { Text(label) })
 		c.add(kindBox).baseStyle(line)
-		p.Arrow = c.add(kindBox).baseStyle(segment.With(Style{Padding: style.Pad(6, 7, 6, 8)})).Focusable().Role(RoleButton).
+		p.Arrow = c.add(kindBox).baseStyle(segment, style.Padding(6, 7, 6, 8)).Focusable().Role(RoleButton).
 			Label(l10n.MoreOptions())
 		p.Arrow.Children(func() { chevron(c, chevronDown) })
 	})

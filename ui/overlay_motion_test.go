@@ -78,16 +78,16 @@ func TestOverlayStyles(t *testing.T) {
 	var c *Context
 	tt := NewTester(func() {
 		c = Current()
-		Column().Style(Style{Padding: style.Pad(20), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(8), style.Align(style.Start)).Children(func() {
 			Button("Hint").Tooltip("A hint")
-			Box().Style(Style{Width: 200, Height: 100}).Label("Area").PopoverMenu(func(m *Menu) {
-				m.Style(Style{Radius: 12, Enter: &Style{}, Exit: &Style{}})
+			Box().Style(style.Width(200), style.Height(100)).Label("Area").PopoverMenu(func(m *Menu) {
+				m.Style(style.Radius(12), style.Enter(), style.Exit())
 				m.Item("Open")
 				m.Submenu("More", func(m *Menu) { m.Item("Inner") })
 			})
 		})
 	}, 400, 400)
-	handle(func() { c.SetTooltipStyle(Style{Radius: 9}) })
+	handle(func() { c.SetTooltipStyle(style.Radius(9)) })
 	tt.Focus("Hint")
 	tt.Frame()
 	tip := panelOf(t, tt)

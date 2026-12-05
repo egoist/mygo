@@ -33,7 +33,7 @@ func blockDocAt(at *Attachment, build func(width float32) ui.Element, last strin
 func focusableCard() (func(width float32) ui.Element, *ui.Element) {
 	var card ui.Element
 	return func(width float32) ui.Element {
-		card = ui.Box().Style(ui.Style{Height: 40}).Focusable().Label("Card")
+		card = ui.Box().Style(style.Height(40)).Focusable().Label("Card")
 		return card
 	}, &card
 }
@@ -56,7 +56,7 @@ func TestBlockOnKeyFirst(t *testing.T) {
 // over the text.
 func TestBlockWheelScrollsTheText(t *testing.T) {
 	doc, _ := blockDocAt(&Attachment{Name: "Card"}, func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	}, strings.Repeat("more\n", 200))
 	tt := blockTester(t, doc)
 	r, ok := tt.Find("Card")
@@ -75,12 +75,12 @@ func TestBlockWheelScrollsTheText(t *testing.T) {
 // goes on to the containers around it.
 func TestBlockWheelGoesOn(t *testing.T) {
 	doc, _ := blockDocAt(&Attachment{Name: "Card"}, func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	}, strings.Repeat("more\n", 20))
 	scroll := ui.NewScrollState()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Height: 200, Width: style.Fill}).Children(func() {
-			Editor(doc).Style(ui.Style{Height: 600})
+		ui.ScrollView().TrackScroll(scroll).Style(style.Height(200), style.Width(style.Fill)).Children(func() {
+			Editor(doc).Style(style.Height(600))
 		})
 	}, 500, 400)
 	r, ok := tt.Find("Card")
@@ -98,7 +98,7 @@ func TestBlockWheelGoesOn(t *testing.T) {
 // block that is not.
 func TestBlockOnlyInView(t *testing.T) {
 	doc, made := blockDocAt(&Attachment{Name: "Card"}, func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	}, strings.Repeat("more\n", 500))
 	tt := blockTester(t, doc)
 	if *made == 0 {
@@ -122,7 +122,7 @@ func TestBlockOnlyInView(t *testing.T) {
 // element of a block in it.
 func TestBlockAccessible(t *testing.T) {
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Card"); !ok {
@@ -194,7 +194,7 @@ func TestBlockReturnWithASelection(t *testing.T) {
 // element of the card is made again.
 func TestBlockUndo(t *testing.T) {
 	doc, made := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Label("Card")
+		return ui.Box().Style(style.Height(40)).Label("Card")
 	})
 	tt := blockTester(t, doc)
 	// Backspace with the caret on the attachment takes the paragraph
@@ -221,7 +221,7 @@ func TestBlockUndo(t *testing.T) {
 func TestBlockDeletesItsParagraph(t *testing.T) {
 	var doc *Document
 	doc, _ = blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Children(func() {
+		return ui.Box().Style(style.Height(40)).Children(func() {
 			ui.Button("Delete").OnClick(func() {
 				doc.Edit(func(e *Edit) { e.ReplaceString(7, 8, "", Attributes{}) })
 			})
@@ -255,8 +255,8 @@ func TestBlockEscapeInAControl(t *testing.T) {
 	escaped, take := false, true
 	var field ui.Element
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Children(func() {
-			field = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Focusable().Label("Field").OnKey(func(k ui.KeyEvent) bool {
+		return ui.Box().Style(style.Height(40)).Children(func() {
+			field = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().Label("Field").OnKey(func(k ui.KeyEvent) bool {
 				if k.Key == ui.KeyEscape {
 					escaped = true
 					return take
@@ -295,7 +295,7 @@ func TestBlockEscapeInAControl(t *testing.T) {
 func TestBlockEscapeOnAButton(t *testing.T) {
 	var button ui.Element
 	doc, _ := blockDoc(func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Children(func() {
+		return ui.Box().Style(style.Height(40)).Children(func() {
 			button = ui.Button("Press me")
 		})
 	})
@@ -323,8 +323,8 @@ func TestBlockEscapeOnAButton(t *testing.T) {
 // the caret.
 func TestBlockPressDoesNotScroll(t *testing.T) {
 	doc, _ := blockDocAt(&Attachment{Name: "Card"}, func(width float32) ui.Element {
-		return ui.Box().Style(ui.Style{Height: 40}).Children(func() {
-			ui.Button("Press me").Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		return ui.Box().Style(style.Height(40)).Children(func() {
+			ui.Button("Press me").Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	}, strings.Repeat("more\n", 100))
 	tt := blockTester(t, doc)
@@ -352,7 +352,7 @@ func TestBlockKeptInTextOrder(t *testing.T) {
 			Name: "Card", KeepBuilt: true,
 			Element: func(width float32) ui.Element {
 				order = append(order, n)
-				return ui.Box().Style(ui.Style{Height: 40}).Focusable().Label("Card " + string(rune('0'+n)))
+				return ui.Box().Style(style.Height(40)).Focusable().Label("Card " + string(rune('0'+n)))
 			},
 		}}}}}
 	}
@@ -385,7 +385,7 @@ func TestBlockNotInTableRow(t *testing.T) {
 	made := 0
 	at := &Attachment{Name: "Card", Element: func(width float32) ui.Element {
 		made++
-		return ui.Box().Style(ui.Style{Height: 80}).Label("Card element")
+		return ui.Box().Style(style.Height(80)).Label("Card element")
 	}}
 	row := Paragraph{
 		Style: ParagraphStyle{Row: BodyRow},

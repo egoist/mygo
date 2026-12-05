@@ -16,12 +16,12 @@ import (
 func TestSegmentedBaseFillEqually(t *testing.T) {
 	view := NewSignal(0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
 			seg := SegmentedBase(view)
-			seg.Group.Label("View").Style(Style{Width: style.Fill, Padding: style.Pad(3)}).Children(func() {
+			seg.Group.Label("View").Style(style.Width(style.Fill), style.Padding(3)).Children(func() {
 				for i, label := range []string{"Grid", "List", "Columns view"} {
-					seg.Segment().Label(label).Disabled(i == 2).Style(Style{Width: style.Px(0), Grow: 1, Padding: style.Pad(4, 10)}).
-						Children(func() { Text(label).Style(Style{MaxLines: 1}) })
+					seg.Segment().Label(label).Disabled(i == 2).Style(style.Width(0), style.Grow(1), style.Padding(4, 10)).
+						Children(func() { Text(label).Style(style.MaxLines(1)) })
 				}
 			})
 		})
@@ -53,7 +53,7 @@ func TestSegmentedFillEqually(t *testing.T) {
 	even := NewSignal(true)
 	changes := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
 			Show(even, func() {
 				Segmented(view, "Light", "Dark", "System settings").FillEqually().Label("Appearance")
 			}, func() {
@@ -124,7 +124,7 @@ func TestTabsAreOneTabStop(t *testing.T) {
 	tab := NewSignal(1)
 	labels := []string{"Before", "One", "Two", "Three", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
 			Button("Before")
 			Tabs(tab, "One", "Two", "Three")
 			Button("After")
@@ -163,7 +163,7 @@ func TestToolbarEntersWhereItWasLeft(t *testing.T) {
 	view := NewSignal(0)
 	labels := []string{"Cut", "List", "Grid", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
 			Toolbar(func() {
 				Button("Cut")
 				Segmented(view, "List", "Grid").Label("View")
@@ -186,7 +186,7 @@ func TestToolbarEntersWhereItWasLeft(t *testing.T) {
 func TestPrimarySplitButtonLook(t *testing.T) {
 	var s SplitButtonParts
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+		Row().Style(style.Padding(20), style.Gap(8)).Children(func() {
 			PrimaryButton("Prime").Label("prime")
 			s = PrimarySplitButton("Run")
 		})
@@ -228,7 +228,7 @@ func TestSplitButtonMetrics(t *testing.T) {
 			if r {
 				row.Direction(RightToLeft)
 			}
-			row.Style(Style{Padding: style.Pad(20), Gap: 8}).Children(func() {
+			row.Style(style.Padding(20), style.Gap(8)).Children(func() {
 				Button("Plain").Label("plain")
 				split = SplitButton("Split")
 				PrimaryButton("Prime").Label("prime")

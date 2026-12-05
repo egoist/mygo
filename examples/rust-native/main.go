@@ -29,12 +29,12 @@ type state struct {
 }
 
 var (
-	page   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12}
-	failed = ui.Style{TextColor: s.Palette.Danger, MaxWidth: 420}
-	muted  = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	big    = ui.Style{FontSize: 28, FontWeight: s.Bold}
-	row    = ui.Style{Direction: s.Horizontal, Gap: 8}
-	square = ui.Style{Width: 44}
+	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12))
+	failed = s.Of(s.TextColor(s.Palette.Danger), s.MaxWidth(420))
+	muted  = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	big    = s.Of(s.FontSize(28), s.FontWeight(s.Bold))
+	row    = s.Of(s.Direction(s.Horizontal), s.Gap(8))
+	square = s.Width(44)
 )
 
 func (s *state) view() {

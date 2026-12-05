@@ -14,23 +14,23 @@ import (
 // overlaps. When its exit ends, the layer's pixels are let go, though the
 // window draws no frame after.
 func TestExitTransitionReleasesGroupLayer(t *testing.T) {
-	row := Style{Direction: style.Horizontal, Padding: style.Pad(6, 12), Radius: 12, Background: style.RGB(251, 235, 225)}
+	row := style.Of(style.Direction(style.Horizontal), style.Padding(6, 12), style.Radius(12), style.Background(style.RGB(251, 235, 225)))
 	for _, c := range []struct {
 		name      string
-		row, page Style
+		row, page cstyle
 	}{
 		// The page fades as it goes, and what it holds overlaps: it
 		// paints into a layer of its own.
-		{"the page", row, Style{Background: style.RGB(255, 255, 255)}},
+		{"the page", row, style.Background(style.RGB(255, 255, 255))},
 		// The rows of the page fade on their own, and each holds a text
 		// over its own background: each paints into a layer of its own.
-		{"what is inside it", row.With(Style{Opacity: style.Frac(0.5)}), Style{}},
+		{"what is inside it", style.Of(row, style.Opacity(0.5)), cstyle{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			show := NewSignal(true)
 			page := c.page
 			page.Transition = &Transition{Animation: lin100}
-			page.Exit = &Style{Opacity: style.Frac(0)}
+			page.Exit = style.Opacity(0)
 			tt := NewTester(func() {
 				Show(show, func() {
 					Column().Label("page").Style(page).Children(func() {

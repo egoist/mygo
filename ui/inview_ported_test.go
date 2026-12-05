@@ -11,10 +11,10 @@ import (
 func TestInView(t *testing.T) {
 	var top, bottom Reader[bool]
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: 100, Height: 100}).Children(func() {
-			top = Box().Style(Style{Width: 100, Height: 60}).InView(InViewOptions{})
-			Box().Style(Style{Width: 100, Height: 200})
-			bottom = Box().Style(Style{Width: 100, Height: 60}).InView(InViewOptions{})
+		ScrollView().Style(style.Width(100), style.Height(100)).Children(func() {
+			top = Box().Style(style.Width(100), style.Height(60)).InView(InViewOptions{})
+			Box().Style(style.Width(100), style.Height(200))
+			bottom = Box().Style(style.Width(100), style.Height(60)).InView(InViewOptions{})
 		})
 	}, 200, 200)
 	tt.Frame()
@@ -34,20 +34,20 @@ func TestInView(t *testing.T) {
 func TestInViewBuildsAgainAfterScroll(t *testing.T) {
 	var bottom, near, half Reader[bool]
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: 100, Height: 100}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 60})
-			Box().Style(Style{Width: 100, Height: 200})
-			bottom = Box().Style(Style{Width: 100, Height: 60}).InView(InViewOptions{})
-			Box().Style(Style{Width: 100, Height: 150})
-			near = Box().Style(Style{Width: 100, Height: 60}).InView(InViewOptions{Margin: style.Pad(200)})
-			half = Box().Style(Style{Width: 100, Height: 60}).InView(InViewOptions{Amount: 0.5})
+		ScrollView().Style(style.Width(100), style.Height(100)).Children(func() {
+			Box().Style(style.Width(100), style.Height(60))
+			Box().Style(style.Width(100), style.Height(200))
+			bottom = Box().Style(style.Width(100), style.Height(60)).InView(InViewOptions{})
+			Box().Style(style.Width(100), style.Height(150))
+			near = Box().Style(style.Width(100), style.Height(60)).InView(InViewOptions{Margin: style.Pad(200)})
+			half = Box().Style(style.Width(100), style.Height(60)).InView(InViewOptions{Amount: 0.5})
 		})
 		Text(func() string {
 			if bottom.Get() {
 				return "bottom in"
 			}
 			return "bottom out"
-		}).Style(Style{Position: style.Absolute, Left: s(150)})
+		}).Style(style.Position(style.Absolute), style.Left(s(150)))
 	}, 200, 200)
 	tt.Frame()
 	if bottom.Peek() || near.Peek() || half.Peek() {
@@ -83,10 +83,10 @@ func TestInViewBuildsAgainAfterScroll(t *testing.T) {
 // as it scrolls: one frame, no bindings, none asked for after.
 func TestInViewUnusedBuildsOnce(t *testing.T) {
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: 100, Height: 100}).Children(func() {
-			Box().Style(Style{Width: 100, Height: 60})
-			Box().Style(Style{Width: 100, Height: 200})
-			Box().Style(Style{Width: 100, Height: 60})
+		ScrollView().Style(style.Width(100), style.Height(100)).Children(func() {
+			Box().Style(style.Width(100), style.Height(60))
+			Box().Style(style.Width(100), style.Height(200))
+			Box().Style(style.Width(100), style.Height(60))
 		})
 	}, 200, 200)
 	tt.Frame()
@@ -106,10 +106,10 @@ func TestInViewMargin(t *testing.T) {
 	// A card 60 DIPs below a scroll container's edge.
 	var in, near, notNear, below, above, inside, deep, sides, unused Reader[bool]
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Height: 200}).Children(func() {
-			Box().Style(Style{Height: 260})
-			card := Box().Style(Style{Height: 100})
-			Box().Style(Style{Height: 400})
+		ScrollView().Style(style.Height(200)).Children(func() {
+			Box().Style(style.Height(260))
+			card := Box().Style(style.Height(100))
+			Box().Style(style.Height(400))
 			in = card.InView(InViewOptions{})
 			near = card.InView(InViewOptions{Margin: style.Pad(80)})
 			notNear = card.InView(InViewOptions{Margin: style.Pad(50)})
@@ -149,17 +149,17 @@ func TestInViewMarginRoots(t *testing.T) {
 	m := InViewOptions{Margin: style.Pad(40)}
 	var window, clipped, invisible, hidden, shrunk Reader[bool]
 	tt := NewTester(func() {
-		window = Box().Style(Style{Position: style.Absolute, Left: s(0), Top: s(230), Width: 100, Height: 50}).InView(m)
-		Box().Style(Style{Position: style.Absolute, Left: s(0), Top: s(0), Width: 100, Height: 100, Overflow: style.Clip}).Children(func() {
-			clipped = Box().Style(Style{Position: style.Absolute, Left: s(0), Top: s(120), Width: 100, Height: 50}).InView(m)
+		window = Box().Style(style.Position(style.Absolute), style.Left(s(0)), style.Top(s(230)), style.Width(100), style.Height(50)).InView(m)
+		Box().Style(style.Position(style.Absolute), style.Left(s(0)), style.Top(s(0)), style.Width(100), style.Height(100), style.Overflow(style.Clip)).Children(func() {
+			clipped = Box().Style(style.Position(style.Absolute), style.Left(s(0)), style.Top(s(120)), style.Width(100), style.Height(50)).InView(m)
 		})
-		Box().Style(Style{Position: style.Absolute, Left: s(100), Top: s(0), Width: 100, Height: 100}).Children(func() {
-			invisible = Box().Style(Style{Width: 50, Height: 50, Invisible: true}).InView(m)
-			hidden = Box().Style(Style{Width: 50, Height: 50}).Hidden(true).InView(m)
+		Box().Style(style.Position(style.Absolute), style.Left(s(100)), style.Top(s(0)), style.Width(100), style.Height(100)).Children(func() {
+			invisible = Box().Style(style.Width(50), style.Height(50), style.Invisible(true)).InView(m)
+			hidden = Box().Style(style.Width(50), style.Height(50)).Hidden(true).InView(m)
 		})
 		// At the window's left edge, a box is out of the window shrunk by
 		// 30 at its sides.
-		shrunk = Box().Style(Style{Position: style.Absolute, Left: s(0), Top: s(150), Width: 20, Height: 20}).
+		shrunk = Box().Style(style.Position(style.Absolute), style.Left(s(0)), style.Top(s(150)), style.Width(20), style.Height(20)).
 			InView(InViewOptions{Margin: style.Pad(0, -30)})
 	}, 200, 200)
 	tt.Frame()

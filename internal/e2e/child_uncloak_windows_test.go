@@ -45,7 +45,7 @@ func TestContentWindowUncloaksBeforeBecomingChild(t *testing.T) {
 	const width, height = 200, 120
 	view := ui.View(func() {
 		clearBackground()
-		ui.Box().Style(ui.Style{Position: style.Absolute, Left: 80, Top: 20, Width: 80, Height: 80, Background: style.RGB(255, 0, 0)})
+		ui.Box().Style(style.Position(style.Absolute), style.Left(80), style.Top(20), style.Width(80), style.Height(80), style.Background(style.RGB(255, 0, 0)))
 	})
 	user32 := syscall.NewLazyDLL("user32.dll")
 	getLong, setLong := user32.NewProc("GetWindowLongPtrW"), user32.NewProc("SetWindowLongPtrW")

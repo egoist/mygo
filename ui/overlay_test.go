@@ -12,8 +12,8 @@ import (
 // around it.
 func popoverApp(open *Signal[bool], clicks *[]string) func() {
 	return func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
-			Row().Style(Style{Gap: 200}).Children(func() {
+		Column().Style(style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
+			Row().Style(style.Gap(200)).Children(func() {
 				more := Button("More").OnClick(func() { open.Set(!open.Peek()) })
 				Popover(more, open, func(panel Element) {
 					Button("Rename").OnClick(func() { *clicks = append(*clicks, "rename"); open.Set(false) })
@@ -106,10 +106,10 @@ func TestPopoverOnlyMakesItsNodes(t *testing.T) {
 func TestPopoverFlips(t *testing.T) {
 	open := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill, Justify: style.End, Align: style.End}).Children(func() {
+		Column().Style(style.Height(style.Fill), style.Justify(style.End), style.Align(style.End)).Children(func() {
 			b := Button("Anchor")
 			Popover(b, open, func(panel Element) {
-				panel.Style(Style{Width: 200, Height: 100}).Label("Panel")
+				panel.Style(style.Width(200), style.Height(100)).Label("Panel")
 				Text("In the panel")
 			})
 		})
@@ -225,7 +225,7 @@ func TestAlertDialog(t *testing.T) {
 
 func TestTooltip(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Padding: style.Pad(60, 20), Gap: 0, Align: style.Start}).Children(func() {
+		Row().Style(style.Padding(60, 20), style.Align(style.Start)).Children(func() {
 			Button("Save").Tooltip("Saves the file")
 			Button("Open").Tooltip("Opens a file")
 			Button("Plain")
@@ -282,7 +282,7 @@ func TestTooltip(t *testing.T) {
 // not show.
 func TestTooltipLeftBeforeDelay(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(40), style.Align(style.Start)).Children(func() {
 			Button("Drawn menus").Tooltip("Draw every menu in the window")
 		})
 	}, 400, 200)
@@ -299,7 +299,7 @@ func TestTooltipLeftBeforeDelay(t *testing.T) {
 
 func TestTooltipInnermostAndDisabled(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Tooltip("Outer tip").Children(func() {
+		Column().Style(style.Padding(60, 20), style.Align(style.Start)).Tooltip("Outer tip").Children(func() {
 			Button("Commit").Disabled(true).Tooltip("Stage changes to commit them")
 			Text("plain text")
 		})
@@ -326,7 +326,7 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 		th := *c.Theme()
 		th.TooltipDelay = 200 * time.Millisecond
 		c.SetTheme(&th)
-		Column().Style(Style{Padding: style.Pad(60, 20), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(60, 20), style.Align(style.Start)).Children(func() {
 			for i := range 100 {
 				Button("b" + string(rune('a'+i%26)) + string(rune('a'+i/26)))
 			}
@@ -352,7 +352,7 @@ func TestTooltipThemeDelayAndBudget(t *testing.T) {
 func TestDialogClosesOnEscapeOverAShownTooltip(t *testing.T) {
 	open := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(40)}).Children(func() {
+		Column().Style(style.Padding(40)).Children(func() {
 			Button("row").Tooltip("A row's tooltip")
 		})
 		Dialog(open, func(panel Element) {
@@ -388,7 +388,7 @@ func TestListInDialogFollowsItems(t *testing.T) {
 			shown := NewSignalFunc([]string{"a", "b", "c"}, nil)
 			List(shown, func(s string) string { return s }, func(s string, r ListRow) {
 				Text("row " + s)
-			}).Style(Style{Height: style.Px(200)})
+			}).Style(style.Height(200))
 			Watch(q.Get, func(x, _ string) {
 				if x != "" {
 					shown.Set([]string{"x", "y"})

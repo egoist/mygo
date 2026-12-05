@@ -13,7 +13,7 @@ import (
 // gridCell makes a cell of a grid of the app's own named name, telling
 // assistive technology more with set if given.
 func gridCell(name string, set func(n *platform.AccessNode)) ui.Element {
-	el := ui.Box().Role(ui.RoleCell).Label(name).Style(ui.Style{Padding: style.Pad(2)}).Children(func() { ui.Text(name) })
+	el := ui.Box().Role(ui.RoleCell).Label(name).Style(style.Padding(2)).Children(func() { ui.Text(name) })
 	if set != nil {
 		el.Access(set)
 	}
@@ -39,7 +39,7 @@ func spreadsheet() ui.Element {
 	}).Children(func() {
 		ui.Row().Role(ui.RoleRow).Access(func(n *platform.AccessNode) { n.RowIndex = 1 }).Children(func() {
 			for _, col := range []string{"A", "B", "C"} {
-				ui.Box().Role(ui.RoleColumnHeader).Label(col).Style(ui.Style{Padding: style.Pad(2)}).Children(func() { ui.Text(col) })
+				ui.Box().Role(ui.RoleColumnHeader).Label(col).Style(style.Padding(2)).Children(func() { ui.Text(col) })
 			}
 		})
 		for r := 4120; r < 4122; r++ {

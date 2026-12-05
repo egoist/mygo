@@ -24,10 +24,10 @@ func linesOf(tt *Tester, s string) int {
 func TestRowShrinksToWidestWord(t *testing.T) {
 	var button, prose, last Element
 	tt := NewTester(func() {
-		Row().Style(Style{Width: s(150), Gap: 4, Align: style.Start}).Children(func() {
-			button = Button("Pick").Style(Style{Padding: style.Pad(2, 6), MinHeight: style.Px(0)})
+		Row().Style(style.Width(s(150)), style.Gap(4), style.Align(style.Start)).Children(func() {
+			button = Button("Pick").Style(style.Padding(2, 6), style.MinHeight(0))
 			prose = Text("one two three four five six seven eight").Label("prose")
-			last = Button("Close").Style(Style{Padding: style.Pad(2, 6), MinHeight: style.Px(0)})
+			last = Button("Close").Style(style.Padding(2, 6), style.MinHeight(0))
 		})
 	}, 400, 200)
 	tt.Frame()
@@ -51,11 +51,11 @@ func TestRowShrinksToWidestWord(t *testing.T) {
 func TestRowShrinksPastWordWithMinWidth(t *testing.T) {
 	var free, nowrap Element
 	NewTester(func() {
-		Row().Style(Style{Width: s(60)}).Children(func() {
-			free = Text("Unbreakable").Style(Style{MinWidth: style.Px(0)})
+		Row().Style(style.Width(s(60))).Children(func() {
+			free = Text("Unbreakable").Style(style.MinWidth(0))
 		})
-		Row().Style(Style{Width: s(60)}).Children(func() {
-			nowrap = Text("Unbreakable").Style(Style{NoWrap: true})
+		Row().Style(style.Width(s(60))).Children(func() {
+			nowrap = Text("Unbreakable").Style(style.NoWrap(true))
 		})
 	}, 400, 200)
 	if w := free.Bounds().W; w > 60 {
@@ -70,7 +70,7 @@ func TestRowShrinksPastWordWithMinWidth(t *testing.T) {
 func TestRowWordWiderThanRow(t *testing.T) {
 	var word Element
 	tt := NewTester(func() {
-		Row().Style(Style{Width: s(30)}).Children(func() {
+		Row().Style(style.Width(s(30))).Children(func() {
 			word = Text("Unbreakable")
 		})
 	}, 400, 200)
@@ -87,15 +87,15 @@ func TestButtonKeepsItsLabel(t *testing.T) {
 	var truncated Reader[bool]
 	tt := NewTester(func() {
 		Row().Children(func() { free = Button(label) })
-		Row().Style(Style{Width: s(200), Gap: 8}).Children(func() {
-			Text("Only the rows in view are made; pick one with a click.").Style(Style{Grow: 1})
+		Row().Style(style.Width(s(200)), style.Gap(8)).Children(func() {
+			Text("Only the rows in view are made; pick one with a click.").Style(style.Grow(1))
 			kept = Button(label)
 		})
-		Row().Style(Style{Width: s(200), Gap: 8}).Children(func() {
+		Row().Style(style.Width(s(200)), style.Gap(8)).Children(func() {
 			// Not growing, the text starts as wide as it asks, and both
 			// shrink: the button to its MinWidth.
 			Text("Only the rows in view are made; pick one with a click.")
-			cut = Button(label).Style(Style{MinWidth: s(40)})
+			cut = Button(label).Style(style.MinWidth(s(40)))
 			truncated = cut.Truncated()
 		})
 	}, 400, 300)
@@ -117,9 +117,9 @@ func TestButtonKeepsItsLabel(t *testing.T) {
 // words, and the sidebar shrank to nothing for it.
 func TestScrollViewHasNoFloor(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Label("side").Style(Style{Width: 260})
-			ScrollView().Label("page").Style(Style{Grow: 1}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Label("side").Style(style.Width(260))
+			ScrollView().Label("page").Style(style.Grow(1)).Children(func() {
 				Row().Children(func() {
 					for range 5 {
 						Text("Supercalifragilisticexpialidocious")
@@ -143,21 +143,21 @@ func TestScrollViewHasNoFloor(t *testing.T) {
 func TestGrowStartsFromNone(t *testing.T) {
 	long := strings.Repeat("a page of words that wrap ", 60)
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: s(200)}).Children(func() {
-			Box().Label("side").Style(Style{Width: 260})
-			Box().Style(Style{Grow: 1}).Children(func() { Text(long) })
+		Row().Style(style.Width(style.Fill), style.Height(s(200))).Children(func() {
+			Box().Label("side").Style(style.Width(260))
+			Box().Style(style.Grow(1)).Children(func() { Text(long) })
 		})
-		Column().Style(Style{Width: s(300), Height: s(300)}).Children(func() {
-			Box().Label("header").Style(Style{Height: 50})
-			ScrollView().Style(Style{Grow: 1}).Children(func() {
-				Box().Style(Style{Height: 2000})
+		Column().Style(style.Width(s(300)), style.Height(s(300))).Children(func() {
+			Box().Label("header").Style(style.Height(50))
+			ScrollView().Style(style.Grow(1)).Children(func() {
+				Box().Style(style.Height(2000))
 			})
 		})
 		// A Grow below 0 takes nothing from what grows beside it.
-		Column().Style(Style{Width: s(300), Height: s(200)}).Children(func() {
-			Box().Style(Style{Height: 50, Grow: -1})
-			ScrollView().Label("list").Style(Style{Grow: 1}).Children(func() {
-				Box().Style(Style{Height: 2000})
+		Column().Style(style.Width(s(300)), style.Height(s(200))).Children(func() {
+			Box().Style(style.Height(50), style.Grow(-1))
+			ScrollView().Label("list").Style(style.Grow(1)).Children(func() {
+				Box().Style(style.Height(2000))
 			})
 		})
 	}, 1000, 800)

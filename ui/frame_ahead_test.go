@@ -41,8 +41,8 @@ func aheadTester(ahead bool, view func()) (*Tester, *aheadTestHost) {
 
 // scrollAhead is a scroll container a wheel's notch glides in.
 func scrollAhead() {
-	ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-		Box().Style(Style{Height: 5000, Width: style.Fill})
+	ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		Box().Style(style.Height(5000), style.Width(style.Fill))
 	})
 }
 
@@ -118,7 +118,7 @@ func TestFrameAheadAnimationFrame(t *testing.T) {
 		moving := true
 		var h *aheadTestHost
 		tt := NewTester(func() {
-			Box().Style(Style{Width: style.Px(32), Height: style.Px(32)}).Draw(func(p *Painter, r Rect) {
+			Box().Style(style.Width(32), style.Height(32)).Draw(func(p *Painter, r Rect) {
 				if moving {
 					p.AnimationFrame()
 					p.AnimationFrame()
@@ -160,9 +160,9 @@ func TestFrameAheadAfterBuild(t *testing.T) {
 	tall := NewSignal[float32](20)
 	tt, h := aheadTester(true, func() {
 		Column().Children(func() {
-			Box().Style(func() Style { return Style{Width: style.Px(32), Height: style.Px(tall.Get())} })
-			Box().Label("glides").Style(Style{Width: style.Px(32), Height: 20,
-				Transition: &Transition{Position: true, Animation: linear.Animation}})
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(32), style.Height(tall.Get())) }))
+			Box().Label("glides").Style(style.Width(32), style.Height(20),
+				Animate(&Transition{Position: true, Animation: linear.Animation}))
 		})
 	})
 	tall.Set(60)

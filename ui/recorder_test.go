@@ -15,7 +15,7 @@ func TestRecorderSize(t *testing.T) {
 		w, h  int
 		scale float32
 	}{{1920, 1080, 1}, {1920, 1080, 2}, {1920, 1080, 1.5}, {1080, 1920, 3}, {1001, 777, 1.25}, {7, 3, 2.5}} {
-		r := NewRecorder(func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
+		r := NewRecorder(func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill)) }, RecorderOptions{Width: c.w, Height: c.h, Scale: c.scale})
 		s := r.Frame(0, nil)
 		if s.Width != c.w || s.Height != c.h {
 			t.Errorf("%d×%d at scale %v: a frame of %d×%d", c.w, c.h, c.scale, s.Width, s.Height)
@@ -35,14 +35,14 @@ func TestRecorderClock(t *testing.T) {
 	var box Element
 	r := NewRecorder(func() {
 		runs++
-		box = Box().Style(func() Style {
-			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
-				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
+		box = Box().Style(style.Dynamic(func() cstyle {
+			s := style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(0, 0, 0)), style.Opacity(0),
+				Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			if show.Get() {
 				s.Opacity = style.Frac(1)
 			}
 			return s
-		})
+		}))
 	}, RecorderOptions{Width: 100, Height: 100})
 	defer r.Close()
 	r.Frame(0, nil)
@@ -72,14 +72,14 @@ func TestRecorderClock(t *testing.T) {
 	// The same frames, made again.
 	again := NewSignal(false)
 	r2 := NewRecorder(func() {
-		Box().Style(func() Style {
-			s := Style{Width: style.Px(10), Height: style.Px(10), Background: style.RGB(0, 0, 0), Opacity: style.Frac(0),
-				Transition: &Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}}
+		Box().Style(style.Dynamic(func() cstyle {
+			s := style.Of(style.Width(10), style.Height(10), style.Background(style.RGB(0, 0, 0)), style.Opacity(0),
+				Animate(&Transition{Animation: Animation{Duration: time.Second, Ease: Linear}}))
 			if again.Get() {
 				s.Opacity = style.Frac(1)
 			}
 			return s
-		})
+		}))
 	}, RecorderOptions{Width: 100, Height: 100})
 	defer r2.Close()
 	r2.Frame(0, nil)

@@ -34,7 +34,7 @@ func TestRadioGroupArrowsChoose(t *testing.T) {
 	size := NewSignal("Medium")
 	labels := []string{"Before", "Small", "Medium", "Large", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			Button("Before")
 			RadioGroup(func() {
 				for _, s := range []string{"Small", "Medium", "Large"} {
@@ -94,7 +94,7 @@ func TestRadioGroupEntersAtTheOneChosen(t *testing.T) {
 	value := NewSignal("")
 	labels := []string{"a", "b", "c", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
 			RadioGroup(func() {
 				for _, v := range []string{"a", "b", "c"} {
 					RadioBase(value, v).Label(v).Children(func() { Text(v) })
@@ -147,7 +147,7 @@ func TestToggleGroupIsOneTabStop(t *testing.T) {
 	bold, italic, under := NewSignal(false), NewSignal(true), NewSignal(false)
 	labels := []string{"Before", "B", "I", "U", "After"}
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Gap(8), style.Align(style.Start)).Children(func() {
 			Button("Before")
 			ToggleGroup(func() {
 				Toggle(bold, "B")
@@ -272,10 +272,10 @@ func TestToggleBases(t *testing.T) {
 		th := *Current().Theme()
 		th.Background = style.RGB(255, 255, 255)
 		Current().SetTheme(&th)
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start, Gap: 4, Background: style.Palette.Background}).Children(func() {
-			ToggleBase(on).Label("toggle").Style(Style{Width: 20, Height: 20})
-			RadioBase(radio, "a").Label("a").Style(Style{Width: 20, Height: 20})
-			RadioBase(radio, "b").Label("b").Style(Style{Width: 20, Height: 20})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start), style.Gap(4), style.Background(style.Palette.Background)).Children(func() {
+			ToggleBase(on).Label("toggle").Style(style.Width(20), style.Height(20))
+			RadioBase(radio, "a").Label("a").Style(style.Width(20), style.Height(20))
+			RadioBase(radio, "b").Label("b").Style(style.Width(20), style.Height(20))
 		})
 	}, 200, 200)
 	// Without a look: nothing drawn but the background.

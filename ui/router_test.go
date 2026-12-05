@@ -182,7 +182,7 @@ func TestRouterView(t *testing.T) {
 	var note string
 	made := 0
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Row().Children(func() {
 				BackButton(r)
 				ForwardButton(r)
@@ -362,7 +362,7 @@ func TestRouterFocus(t *testing.T) {
 	r.Transition = PageNone // pages show at once, to click at once
 	name := NewSignal("")
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
 			Column().Children(func() {
 				Button("Open settings").OnClick(func() { r.Push("/settings") })
 			})
@@ -513,8 +513,8 @@ func TestRouterLayouts(t *testing.T) {
 func TestRouterSwitchBudget(t *testing.T) {
 	r := NewRouter("/a")
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			Column().Style(Style{Width: 150}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			Column().Style(style.Width(150)).Children(func() {
 				for i := range 200 {
 					Textf("Item %d", i)
 				}

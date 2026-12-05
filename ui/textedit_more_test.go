@@ -16,7 +16,7 @@ func TestTextAreaLaysOutParagraphsInView(t *testing.T) {
 	s := NewSignal(strings.Repeat("a paragraph of the text\n", 20000))
 	before := Stats{}
 	tt := NewTester(func() {
-		TextArea(s).Label("area").Style(Style{Width: 300, Height: 200})
+		TextArea(s).Label("area").Style(style.Width(300), style.Height(200))
 	}, 400, 300)
 	if d := diff(tt.Stats(), before); d.Shaped > 30 {
 		t.Fatalf("opening shaped %d paragraphs, want those in view", d.Shaped)
@@ -70,8 +70,8 @@ func TestTextInputEditCommands(t *testing.T) {
 	ro := NewSignal("read only")
 	tt := NewTester(func() {
 		Column().Children(func() {
-			TextInput(v).Label("field").Style(Style{Width: 300})
-			TextInput(ro).ReadOnly(true).Label("ro").Style(Style{Width: 300})
+			TextInput(v).Label("field").Style(style.Width(300))
+			TextInput(ro).ReadOnly(true).Label("ro").Style(style.Width(300))
 		})
 	}, 400, 200)
 	tt.Focus("field")
@@ -134,8 +134,8 @@ func TestTextInputEditCommands(t *testing.T) {
 func TestTextInputContextMenu(t *testing.T) {
 	v := NewSignal("hello world")
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
-			TextInput(v).Label("field").Style(Style{Width: 300})
+		Column().Style(style.Padding(10)).Children(func() {
+			TextInput(v).Label("field").Style(style.Width(300))
 			TextArea(NewSignal("")).Label("custom").ContextMenu(func(m *Menu) {
 				m.Item("Mine")
 				m.Separator()
@@ -207,7 +207,7 @@ func TestOnTextKey(t *testing.T) {
 				return true
 			}
 			return false
-		}).Label("composer").Style(Style{Width: 300})
+		}).Label("composer").Style(style.Width(300))
 	}, 400, 300)
 	tt.Focus("composer")
 	tt.Type("hi")
@@ -251,7 +251,7 @@ func TestCaretBlinks(t *testing.T) {
 	v := NewSignal("text")
 	tt := NewTester(func() {
 		Column().Children(func() {
-			TextInput(v).Label("field").Style(Style{Width: 300})
+			TextInput(v).Label("field").Style(style.Width(300))
 			Button("other")
 		})
 	}, 400, 200)
@@ -317,7 +317,7 @@ func TestCaretBlinks(t *testing.T) {
 func TestTextAreaInputMethodClient(t *testing.T) {
 	s := NewSignal("one\ntwo😀\nthree")
 	tt := NewTester(func() {
-		TextArea(s).Label("area").Style(Style{Width: 300, Height: 200})
+		TextArea(s).Label("area").Style(style.Width(300), style.Height(200))
 	}, 400, 300)
 	tt.Focus("area")
 	c := tt.TextInputState().Client

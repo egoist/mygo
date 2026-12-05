@@ -20,7 +20,7 @@ func TestGlassPaintsOverWhatIsBehind(t *testing.T) {
 	g := ui.NewSignal(Glass{})
 	view := func() {
 		ui.Box().Style(filled(style.RGB(20, 120, 220))).Children(func() {
-			ui.Row().Style(ui.Style{Width: style.Px(200), Height: style.Px(44), Radius: 22}).
+			ui.Row().Style(style.Width(200), style.Height(44), style.Radius(22)).
 				MaterialFunc(func() ui.Material { return g.Get() }).Children(func() {
 				ui.Text("On glass")
 			})
@@ -352,13 +352,13 @@ func TestClarityClear(t *testing.T) {
 }
 
 // filled is a box filling its parent with c.
-func filled(c style.Color) ui.Style {
-	return ui.Style{Width: style.Fill, Height: style.Fill, Background: c}
+func filled(c style.Color) style.Attr {
+	return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(c))
 }
 
 // at is a box placed at (x, y) in its parent, w×h and rounded by r.
-func at(x, y, w, h, r float32) ui.Style {
-	return ui.Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(y), Width: style.Px(w), Height: style.Px(h), Radius: r}
+func at(x, y, w, h, r float32) style.Attr {
+	return style.Of(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(w), style.Height(h), style.Radius(r))
 }
 
 // A glass's tint following a signal paints the glass alone: one binding
@@ -430,11 +430,11 @@ func TestGroupMergesNearPanes(t *testing.T) {
 	view := func() {
 		ui.Box().Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			g := NewGroup(Group{Radius: 22})
-			g.Style(func() ui.Style { return ui.Style{Gap: gap.Get(), Width: style.Px(300)} }).Children(func() {
-				g.Pane(ui.Box().Style(func() ui.Style {
-					return ui.Style{Width: style.Px(width.Get()), Height: style.Px(44)}
-				}))
-				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
+			g.Style(style.Dynamic(func() style.Attr { return style.Of(style.Gap(gap.Get()), style.Width(300)) })).Children(func() {
+				g.Pane(ui.Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(width.Get()), style.Height(44))
+				})))
+				g.Pane(ui.Box().Style(style.Width(80), style.Height(44)))
 			})
 		})
 	}
@@ -461,9 +461,9 @@ func TestGroupMergesNearPanes(t *testing.T) {
 	tt2 := ui.NewTester(func() {
 		ui.Box().Style(filled(style.RGB(0, 0, 0))).Children(func() {
 			g := NewGroup(Group{Radius: 22, Merge: -1})
-			g.Style(ui.Style{Gap: 8}).Children(func() {
-				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
-				g.Pane(ui.Box().Style(ui.Style{Width: style.Px(80), Height: style.Px(44)}))
+			g.Style(style.Gap(8)).Children(func() {
+				g.Pane(ui.Box().Style(style.Width(80), style.Height(44)))
+				g.Pane(ui.Box().Style(style.Width(80), style.Height(44)))
 			})
 		})
 	}, 320, 100)

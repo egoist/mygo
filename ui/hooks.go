@@ -105,9 +105,9 @@ func (c textClient) blur() { c.tc.EndComposition() }
 
 // pointerOver asks the client for the cursor where the pointer is, if it
 // tells one (PointerCursor).
-func (c textClient) pointerOver(x, y float32) style.Cursor {
+func (c textClient) pointerOver(x, y float32) style.CursorShape {
 	if pc, ok := c.tc.(interface {
-		PointerCursor(x, y float32) style.Cursor
+		PointerCursor(x, y float32) style.CursorShape
 	}); ok {
 		return pc.PointerCursor(x, y)
 	}
@@ -411,7 +411,7 @@ func (p *Painter) Decorate(l *text.Layout, x, y float32, from, to int, c style.C
 // outside any window, in the system's font unless the style names one:
 // for what an app sizes before it shows, as a chip drawn in a rich text.
 // Paint it with Painter.Text.
-func ShapeText(s string, st Style, width float32) *text.Layout {
+func ShapeText(s string, st style.Attr, width float32) *text.Layout {
 	size := st.FontSize
 	if size == 0 {
 		size = defaultFontSize()

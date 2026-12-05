@@ -12,19 +12,18 @@ var (
 	// A button keeps its content whole, as native ones do: it does not
 	// shrink below it, unless the app gives it a MinWidth, and a label
 	// stays on one line, ending in "…" in a button the app made narrower.
-	buttonStyle = Style{
-		Direction: style.Horizontal, Align: style.Center, Justify: style.Center, Gap: 6, NoShrink: true,
-		Padding: style.Pad(6, 14), MinHeight: 28, Radius: 6,
-		Background: style.Palette.Surface, BorderWidth: 1, BorderColor: style.Palette.Border,
-		Hover:    &Style{Background: style.Palette.SurfaceHover},
-		Pressed:  &Style{Background: style.Palette.SurfacePressed},
-		Disabled: &Style{Opacity: style.Frac(0.45)},
-	}
-	primaryStyle = buttonStyle.With(Style{
-		Background: style.Palette.Accent, BorderColor: style.Palette.Accent, TextColor: style.Palette.AccentText,
-		Hover:   &Style{Background: style.Palette.AccentHover},
-		Pressed: &Style{Background: style.Palette.AccentPressed},
-	})
+	buttonStyle = style.Of(
+		style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.NoShrink(true),
+		style.Padding(6, 14), style.MinHeight(28), style.Radius(6),
+		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.Disabled(style.Opacity(0.45)),
+	)
+	primaryStyle = style.Of(buttonStyle,
+		style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+		style.Hover(style.Background(style.Palette.AccentHover)),
+		style.Pressed(style.Background(style.Palette.AccentPressed)))
 )
 
 // Button returns a button showing label. Set what it does with OnClick.
@@ -38,11 +37,11 @@ func PrimaryButton[V StringValue](label V) Element {
 	return button(here(), label, primaryStyle)
 }
 
-func button[V StringValue](c *Context, label V, st Style) Element {
+func button[V StringValue](c *Context, label V, st cstyle) Element {
 	el := buttonBase(c).baseStyle(st)
 	// Button("") holds what its children make instead.
 	if s, ok := any(label).(string); !ok || s != "" {
-		el.Children(func() { Text(label).baseStyle(Style{NoWrap: true, MaxLines: 1}) })
+		el.Children(func() { Text(label).baseStyle(style.NoWrap(true), style.MaxLines(1)) })
 	}
 	return el.Label(label)
 }
@@ -51,7 +50,7 @@ func button[V StringValue](c *Context, label V, st Style) Element {
 // off.
 func Checkbox(checked *Signal[bool], label string) Element {
 	c := here()
-	el := CheckboxBase(checked).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
+	el := CheckboxBase(checked).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault), style.NoShrink(true)).
 		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
@@ -71,7 +70,7 @@ func Checkbox(checked *Signal[bool], label string) Element {
 // (CheckboxStateBase).
 func CheckboxState(state *Signal[CheckState], label string) Element {
 	c := here()
-	el := CheckboxStateBase(state).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, Cursor: style.CursorDefault, NoShrink: true}).
+	el := CheckboxStateBase(state).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault), style.NoShrink(true)).
 		Label(label)
 	checkboxLook(c, el, state.Get, label)
 	return el
@@ -81,17 +80,17 @@ func CheckboxState(state *Signal[CheckState], label string) Element {
 // label.
 func checkboxLook(c *Context, el Element, state func() CheckState, label string) {
 	el.Children(func() {
-		box := c.add(kindBox).baseStyle(Style{
-			Width: 16, Height: 16, Radius: 4, BorderWidth: 1, BorderColor: style.Palette.BorderStrong,
-			Background: style.Palette.Background, NoShrink: true,
-			Hover: &Style{BorderColor: style.Palette.Accent},
-		})
-		box.Style(func() Style {
+		box := c.add(kindBox).baseStyle(
+			style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
+			style.Background(style.Palette.Background), style.NoShrink(true),
+			style.Hover(style.BorderColor(style.Palette.Accent)),
+		)
+		box.Style(style.Dynamic(func() style.Attr {
 			if state() != CheckOff {
-				return Style{Background: style.Palette.Accent, BorderColor: style.Palette.Accent}
+				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
 			}
-			return Style{}
-		})
+			return cstyle{}
+		}))
 		box.Draw(func(p *Painter, r Rect) {
 			if s := Untrack(state); s != CheckOff {
 				paintCheck(p, r, s == CheckMixed)
@@ -121,12 +120,12 @@ func paintCheck(p *Painter, r Rect, mixed bool) {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := SwitchBase(on).baseStyle(Style{Direction: style.Horizontal, Align: style.Center, Gap: 8, NoShrink: true}).Label(label)
+	el := SwitchBase(on).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Label(label)
 	el.Children(func() {
 		// A track of 36 by 20 and a knob that slides across it in 140
 		// ms, painted as one: on at the end, the left right to left, as
 		// UISwitch mirrors.
-		track := c.add(kindBox).baseStyle(Style{Width: 36, Height: 20, NoShrink: true})
+		track := c.add(kindBox).baseStyle(style.Width(36), style.Height(20), style.NoShrink(true))
 		e, tid := c.e, track.id
 		k := newTween(b2f(on.Peek()))
 		track.Draw(func(p *Painter, r Rect) {
@@ -228,7 +227,7 @@ func fromEnd(e *engine, id nodeID) bool {
 // color, over a track in its Background, the theme's Border.
 func ProgressBar[V FloatValue](value V) Element {
 	c := here()
-	el := c.add(kindBox).baseStyle(Style{Height: 6, Radius: 3, Background: style.Palette.Border, MinWidth: 40, TextColor: style.Palette.Accent}).
+	el := c.add(kindBox).baseStyle(style.Height(6), style.Radius(3), style.Background(style.Palette.Border), style.MinWidth(40), style.TextColor(style.Palette.Accent)).
 		Role(RoleProgress)
 	e := c.e
 	id := el.id
@@ -276,11 +275,11 @@ func ProgressBar[V FloatValue](value V) Element {
 // Divider returns a thin line between parts of a view, across its
 // parent's direction, which assistive technology reads as a separator.
 func Divider() Element {
-	return here().add(kindBox).baseStyle(Style{MinHeight: 1, MinWidth: 1, Background: style.Palette.Border, AlignSelf: style.Stretch}).
+	return here().add(kindBox).baseStyle(style.MinHeight(1), style.MinWidth(1), style.Background(style.Palette.Border), style.AlignSelf(style.Stretch)).
 		Role(RoleSeparator)
 }
 
 // ScrollView returns an element that scrolls its children vertically.
 func ScrollView() Element {
-	return here().add(kindBox).baseStyle(Style{Overflow: style.Scroll, Grow: 1}).Role(RoleScroll)
+	return here().add(kindBox).baseStyle(style.Overflow(style.Scroll), style.Grow(1)).Role(RoleScroll)
 }

@@ -12,15 +12,15 @@ import (
 // the arrow: TestCursorDefaultOverridesAncestor.)
 func TestCursorStopsAtClickable(t *testing.T) {
 	tt := NewTester(func() {
-		Row().Style(Style{Width: sty.Fill, Height: sty.Fill, Gap: 10, Padding: sty.Pad(10), Cursor: sty.CursorText}).Children(func() {
+		Row().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Gap(10), sty.Padding(10), sty.Cursor(sty.CursorText)).Children(func() {
 			Text("inherits").Label("inherits")
-			ButtonBase().Label("button").Style(Style{Width: 30, Height: 30}).Children(func() { Text("+") })
-			ButtonBase().Label("pointer").Style(Style{Width: 30, Height: 30, Cursor: sty.CursorPointer})
+			ButtonBase().Label("button").Style(sty.Width(30), sty.Height(30)).Children(func() { Text("+") })
+			ButtonBase().Label("pointer").Style(sty.Width(30), sty.Height(30), sty.Cursor(sty.CursorPointer))
 		})
 	}, 200, 60)
 	for _, want := range []struct {
 		name   string
-		cursor sty.Cursor
+		cursor sty.CursorShape
 	}{{"inherits", sty.CursorText}, {"button", sty.CursorText}, {"+", sty.CursorText}, {"pointer", sty.CursorPointer}} {
 		r := box(t, tt, want.name)
 		if tt.MoveTo(r.Center()); tt.Cursor() != want.cursor {
@@ -32,8 +32,8 @@ func TestCursorStopsAtClickable(t *testing.T) {
 // Debug outlines an element, and CursorNone hides the pointer.
 func TestDebugAndCursors(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Debug().Children(func() {
-			cellBox("box", Style{Width: 40, Height: 40, Margin: sty.Pad(10), Padding: sty.Pad(5), Cursor: sty.CursorNone})
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Debug().Children(func() {
+			cellBox("box", sty.Of(sty.Width(40), sty.Height(40), sty.Margin(10), sty.Padding(5), sty.Cursor(sty.CursorNone)))
 		})
 	}, 100, 100)
 	r := box(t, tt, "box")
@@ -52,8 +52,8 @@ func TestScrollBoth(t *testing.T) {
 	s := NewScrollState()
 	var sc Element
 	tt := NewTester(func() {
-		sc = Box().TrackScroll(s).Style(Style{Width: 100, Height: 100, Overflow: sty.ScrollBoth}).Children(func() {
-			Box().Style(Style{Width: 400, Height: 300, NoShrink: true})
+		sc = Box().TrackScroll(s).Style(sty.Width(100), sty.Height(100), sty.Overflow(sty.ScrollBoth)).Children(func() {
+			Box().Style(sty.Width(400), sty.Height(300), sty.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.Scroll(Point{50, 50}, 30, 40)
@@ -79,11 +79,11 @@ func TestScrollBoth(t *testing.T) {
 func TestScrollContentShrinks(t *testing.T) {
 	long := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
 			Button("Switch").OnClick(func() { long.Set(!long.Peek()) })
-			ScrollView().Style(Style{Grow: 1}).Children(func() {
-				cellBox("top", Style{Height: 20, NoShrink: true})
-				Show(long, func() { Box().Style(Style{Height: 1000, NoShrink: true}) })
+			ScrollView().Style(sty.Grow(1)).Children(func() {
+				cellBox("top", sty.Of(sty.Height(20), sty.NoShrink(true)))
+				Show(long, func() { Box().Style(sty.Height(1000), sty.NoShrink(true)) })
 			})
 		})
 	}, 200, 200)
@@ -106,10 +106,10 @@ func TestScrollbarCursor(t *testing.T) {
 	var sc Element
 	tt := NewTester(func() {
 		Row().Children(func() {
-			sc = ScrollView().TrackScroll(s).Style(Style{Width: 100, Height: 200}).Children(func() {
-				Box().Style(Style{Width: 100, Height: 800, NoShrink: true, Cursor: sty.CursorText})
+			sc = ScrollView().TrackScroll(s).Style(sty.Width(100), sty.Height(200)).Children(func() {
+				Box().Style(sty.Width(100), sty.Height(800), sty.NoShrink(true), sty.Cursor(sty.CursorText))
 			})
-			Box().Style(Style{Width: 100, Height: 200, Cursor: sty.CursorPointer})
+			Box().Style(sty.Width(100), sty.Height(200), sty.Cursor(sty.CursorPointer))
 		})
 	}, 200, 200)
 	tt.MoveTo(Point{50, 100})
@@ -155,8 +155,8 @@ func TestScrollbarInsets(t *testing.T) {
 	s := NewScrollState()
 	var sc Element
 	tt := NewTester(func() {
-		sc = ScrollView().TrackScroll(s).Style(Style{Width: 100, Height: 200}).ScrollbarInsets(sty.Pad(50, 4, 10, 0)).Children(func() {
-			Box().Style(Style{Width: 100, Height: 800, NoShrink: true})
+		sc = ScrollView().TrackScroll(s).Style(sty.Width(100), sty.Height(200)).ScrollbarInsets(sty.Pad(50, 4, 10, 0)).Children(func() {
+			Box().Style(sty.Width(100), sty.Height(800), sty.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.MoveTo(Point{50, 100})

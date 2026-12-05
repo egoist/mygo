@@ -83,17 +83,17 @@ func (a *app) current() *file {
 }
 
 var (
-	page    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
-	side    = ui.Style{Width: 200, NoShrink: true, Padding: s.Pad(12, 0), Background: s.Palette.Surface}
-	content = ui.Style{Grow: 1, MinWidth: s.Px(0), Height: s.Fill}
-	toolbar = ui.Style{Direction: s.Horizontal, Gap: 12, Padding: s.Pad(8, 12), Align: s.Center,
-		BorderWidth: 1, BorderColor: s.Palette.Border}
-	grow     = ui.Style{Grow: 1}
-	muted    = ui.Style{TextColor: s.Palette.TextMuted}
-	fill     = ui.Style{Grow: 1, Width: s.Fill, MinHeight: s.Px(0)}
-	status   = ui.Style{Direction: s.Horizontal, Gap: 16, Padding: s.Pad(4, 12), BorderWidth: 1, BorderColor: s.Palette.Border}
-	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	centered = ui.Style{Grow: 1, Align: s.Center, Justify: s.Center, Gap: 6}
+	page    = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch))
+	side    = s.Of(s.Width(200), s.NoShrink(true), s.Padding(12, 0), s.Background(s.Palette.Surface))
+	content = s.Of(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
+	toolbar = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Padding(8, 12), s.Align(s.Center),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	grow     = s.Grow(1)
+	muted    = s.TextColor(s.Palette.TextMuted)
+	fill     = s.Of(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	status   = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Padding(4, 12), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	small    = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	centered = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6))
 )
 
 func (a *app) view() {
@@ -246,7 +246,7 @@ func (a *app) diffPage(f *file) {
 	d := f.diff
 	ui.Show(func() bool { return len(d.Hunks()) == 0 && !d.Comparing() }, func() {
 		ui.Column().Style(centered).Children(func() {
-			ui.Text("No changes").Style(ui.Style{FontSize: 18, FontWeight: s.Bold})
+			ui.Text("No changes").Style(s.FontSize(18), s.FontWeight(s.Bold))
 			ui.Text("Edit " + f.name + " to see its changes here.").Style(muted)
 		})
 	}, func() {

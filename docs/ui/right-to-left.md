@@ -51,9 +51,9 @@ What should follow the direction says so, as CSS's logical properties:
 
 ```go
 // A close button at the end of a card's header, room for it at the end.
-ui.Row().Style(ui.Style{Padding: s.Pad(8, 40, 8, 12).Logical()}).Children(func() {
+ui.Row().Style(s.Padding(s.Pad(8, 40, 8, 12).Logical())).Children(func() {
 	ui.Text(title)
-	ui.Button("Close").Style(ui.Style{Position: s.Absolute, End: s.Px(8), Top: s.Px(8)})
+	ui.Button("Close").Style(s.Position(s.Absolute), s.InsetEnd(8), s.Top(8))
 })
 ```
 

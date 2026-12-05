@@ -21,7 +21,7 @@ func budgetTester(t *testing.T, doc *Document) (*ui.Tester, *editor) {
 	madeEditor = func(e *editor) { ed = e }
 	defer func() { madeEditor = nil }()
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Editor(doc)
 		})
 	}, 600, 400)

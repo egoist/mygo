@@ -48,7 +48,7 @@ func View(t *Terminal) ui.Element {
 	v := t.viewOf(c)
 	// A terminal's grid is left to right in a right-to-left interface too:
 	// the view places its cells itself.
-	root := ui.Box().BaseStyle(ui.Style{Overflow: style.Clip}).Label("Terminal")
+	root := ui.Box().BaseStyle(style.Overflow(style.Clip)).Label("Terminal")
 	v.root = root
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
@@ -89,7 +89,7 @@ func View(t *Terminal) ui.Element {
 
 // cover is the style of the rows and the overlay: each covers the view,
 // and paints only its part.
-var cover = ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Width: style.Fill, Height: style.Fill}
+var cover = style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Width(style.Fill), style.Height(style.Fill))
 
 // ptrEvent is the pointer pressing, moving or releasing over the view:
 // button -1 for a move with none pressed.
@@ -105,7 +105,7 @@ type ptrEvent struct {
 // arrow once it takes the mouse, and the I-beam again once it leaves it,
 // until it asks for another; and the I-beam while Shift is held over a
 // program that takes the mouse, as Shift selects then.
-func (v *view) pointerShape(term *vt.Terminal, mods ui.Modifiers) style.Cursor {
+func (v *view) pointerShape(term *vt.Terminal, mods ui.Modifiers) style.CursorShape {
 	asked := term.MouseShape()
 	if tracking := term.MouseTracking(); tracking != v.tracking {
 		v.tracking, v.modeOSC, v.modeShape = tracking, asked, shapeText
@@ -131,8 +131,8 @@ const (
 
 // cursorOf returns the pointer for a Ghostty pointer shape: the nearest
 // one the platform has, or the arrow.
-func cursorOf(shape int) style.Cursor {
-	shapes := [...]style.Cursor{
+func cursorOf(shape int) style.CursorShape {
+	shapes := [...]style.CursorShape{
 		style.CursorDefault,      // default
 		style.CursorContextMenu,  // context-menu
 		style.CursorHelp,         // help
@@ -339,7 +339,7 @@ type view struct {
 	// the program took the mouse as of the last refresh, and modeShape the
 	// shape that taking or leaving it showed, while the program's shape
 	// (OSC 22) is still modeOSC, the one it had then.
-	pointerAt style.Cursor
+	pointerAt style.CursorShape
 	tracking  bool
 	modeShape int
 	modeOSC   int
@@ -1093,7 +1093,7 @@ func (v *view) TextInputState() ui.TextInputState {
 // PointerCursor is the pointer's shape over the view at (x, y): the hand
 // over a link Command is held over, the bar's over the scroll bar, else
 // the program's (pointerShape).
-func (v *view) PointerCursor(x, y float32) style.Cursor {
+func (v *view) PointerCursor(x, y float32) style.CursorShape {
 	v.pointer = [2]float32{x, y}
 	t := v.t
 	mods := v.c.Modifiers()

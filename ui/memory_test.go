@@ -26,14 +26,14 @@ func TestRemovedContentReleasesResources(t *testing.T) {
 				Column().Children(func() {
 					Text("Keep the window alive")
 					Show(show, func() {
-						st := Style{}
+						st := cstyle{}
 						if exits {
-							st = Style{Exit: &Style{Opacity: style.Frac(0)}, Transition: &Transition{Opacity: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}}
+							st = style.Of(style.Exit(style.Opacity(0)), Animate(&Transition{Opacity: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 						}
 						b := NewBitmap(image.NewRGBA(image.Rect(0, 0, 64, 64)))
 						bitmap, pixels = weak.Make(b), weak.Make(b.img)
 						Box().Style(st).Children(func() {
-							Image(b).Style(Style{Width: 64, Height: 64})
+							Image(b).Style(style.Width(64), style.Height(64))
 						})
 					})
 				})
@@ -69,10 +69,10 @@ func TestNodeStoreReusesSlots(t *testing.T) {
 			leaving := NewSignal(exits)
 			tt := NewTester(func() {
 				Show(leaving, func() {
-					Box().Style(Style{Height: 1, Exit: &Style{Opacity: style.Frac(0)}, Transition: &Transition{Opacity: true}})
+					Box().Style(style.Height(1), style.Exit(style.Opacity(0)), Animate(&Transition{Opacity: true}))
 				})
 				For(func() []int { return ints(rows.Get()) }, self, func(i int) {
-					Box().Style(Style{Height: 1})
+					Box().Style(style.Height(1))
 				})
 			}, 100, 100)
 			large := len(tt.e.nodes)
@@ -102,7 +102,7 @@ func TestExitTransitionPoolReusesStorageDuringMotion(t *testing.T) {
 	rows := NewSignal(120)
 	tt := NewTester(func() {
 		For(func() []int { return ints(rows.Get()) }, self, func(i int) {
-			Box().Style(Style{Height: 1, Exit: &Style{Opacity: style.Frac(0)}, Transition: &Transition{Opacity: true, Animation: Animation{Duration: time.Second, Ease: Linear}}})
+			Box().Style(style.Height(1), style.Exit(style.Opacity(0)), Animate(&Transition{Opacity: true, Animation: Animation{Duration: time.Second, Ease: Linear}}))
 		})
 	}, 200, 150)
 	tt.Frame()
@@ -127,7 +127,7 @@ func TestExitTransitionPoolReusesStorageDuringMotion(t *testing.T) {
 // largeArea returns a Tester of a text area labeled "area" editing value.
 func largeArea(value *Signal[string]) *Tester {
 	return NewTester(func() {
-		TextArea(value).Label("area").Style(Style{Width: 300, Height: 200})
+		TextArea(value).Label("area").Style(style.Width(300), style.Height(200))
 	}, 400, 300)
 }
 

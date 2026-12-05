@@ -222,33 +222,33 @@ var presets = []preset{
 }
 
 var (
-	page     = ui.Style{Width: st.Fill, Height: st.Fill, Padding: st.Pad(24), Gap: 20}
-	header   = ui.Style{Direction: st.Horizontal, Align: st.End, Gap: 12}
-	heading  = ui.Style{Gap: 4, Grow: 1}
-	title    = ui.Style{FontSize: 28, FontWeight: 700}
-	muted    = ui.Style{TextColor: st.Palette.TextMuted}
-	small    = ui.Style{FontSize: 12, TextColor: st.Palette.TextMuted}
-	warning  = ui.Style{TextColor: st.Palette.Warning}
-	body     = ui.Style{Direction: st.Horizontal, Grow: 1, Gap: 16, Align: st.Stretch}
-	left     = ui.Style{Grow: 1, Gap: 16}
-	grid     = ui.Style{Gap: 12}
-	gridRow  = ui.Style{Direction: st.Horizontal, Gap: 12}
-	stage    = ui.Style{Grow: 1, Align: st.Center, Justify: st.Center, Gap: 6, Cursor: st.CursorPointer}
-	bold     = ui.Style{FontWeight: 700}
-	controls = ui.Style{Width: 280, NoShrink: true, Gap: 10, Padding: st.Pad(16), Radius: 12, Background: st.Palette.Surface,
-		BorderWidth: 1, BorderColor: st.Palette.Border}
-	sliderRow   = ui.Style{Direction: st.Horizontal, Gap: 8, Align: st.Center}
-	sliderLabel = ui.Style{FontSize: 12, Width: 62}
-	sliderValue = ui.Style{FontSize: 12, Width: 40, TextAlign: st.End, TextColor: st.Palette.TextMuted}
-	sky         = ui.Style{Position: st.Absolute, Top: 0.01, Left: 0.01, Right: 0.01, Bottom: 0.01}
+	page     = st.Of(st.Width(st.Fill), st.Height(st.Fill), st.Padding(24), st.Gap(20))
+	header   = st.Of(st.Direction(st.Horizontal), st.Align(st.End), st.Gap(12))
+	heading  = st.Of(st.Gap(4), st.Grow(1))
+	title    = st.Of(st.FontSize(28), st.FontWeight(700))
+	muted    = st.TextColor(st.Palette.TextMuted)
+	small    = st.Of(st.FontSize(12), st.TextColor(st.Palette.TextMuted))
+	warning  = st.TextColor(st.Palette.Warning)
+	body     = st.Of(st.Direction(st.Horizontal), st.Grow(1), st.Gap(16), st.Align(st.Stretch))
+	left     = st.Of(st.Grow(1), st.Gap(16))
+	grid     = st.Gap(12)
+	gridRow  = st.Of(st.Direction(st.Horizontal), st.Gap(12))
+	stage    = st.Of(st.Grow(1), st.Align(st.Center), st.Justify(st.Center), st.Gap(6), st.Cursor(st.CursorPointer))
+	bold     = st.FontWeight(700)
+	controls = st.Of(st.Width(280), st.NoShrink(true), st.Gap(10), st.Padding(16), st.Radius(12), st.Background(st.Palette.Surface),
+		st.BorderWidth(1), st.BorderColor(st.Palette.Border))
+	sliderRow   = st.Of(st.Direction(st.Horizontal), st.Gap(8), st.Align(st.Center))
+	sliderLabel = st.Of(st.FontSize(12), st.Width(62))
+	sliderValue = st.Of(st.FontSize(12), st.Width(40), st.TextAlign(st.End), st.TextColor(st.Palette.TextMuted))
+	sky         = st.Of(st.Position(st.Absolute), st.Top(0.01), st.Left(0.01), st.Right(0.01), st.Bottom(0.01))
 	// A tile lifts under the pointer and sinks as it presses: a pose,
 	// which moves in frames that only paint.
 	// As wide as the row each, which shrinks them alike to a third of it.
-	tile = ui.Style{Width: st.Fill, Gap: 4, Padding: st.Pad(12, 14), Radius: 10, BorderWidth: 1, BorderColor: st.Palette.Border,
-		Background: st.Palette.Surface, Cursor: st.CursorPointer,
-		Hover:      &ui.Style{Background: st.Palette.SurfaceHover, Pose: st.Pose{Y: -2}},
-		Pressed:    &ui.Style{Background: st.Palette.SurfacePressed, Pose: st.Pose{Scale: 0.97}},
-		Transition: &ui.Transition{Animation: ui.Snappy, Pose: true}}
+	tile = st.Of(st.Width(st.Fill), st.Gap(4), st.Padding(12, 14), st.Radius(10), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
+		st.Background(st.Palette.Surface), st.Cursor(st.CursorPointer),
+		st.Hover(st.Background(st.Palette.SurfaceHover), st.Y(-2)),
+		st.Pressed(st.Background(st.Palette.SurfacePressed), st.Scale(0.97)),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 )
 
 func (a *app) view() {
@@ -380,7 +380,7 @@ func (a *app) controls() {
 		slider := func(label string, v *ui.Signal[float64], lo, hi float64, format string) {
 			ui.Row().Style(sliderRow).Children(func() {
 				ui.Text(label).Style(sliderLabel)
-				ui.Slider(v, lo, hi).Label(label).Style(ui.Style{Grow: 1})
+				ui.Slider(v, lo, hi).Label(label).Style(st.Grow(1))
 				ui.Textf(format, v).Style(sliderValue)
 			})
 		}

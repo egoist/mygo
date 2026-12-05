@@ -42,10 +42,10 @@ func newPlaceholderTester(p *placeholderTest) *Tester {
 	neighbor := NewSignal("")
 	return NewTester(func() {
 		Current().SetTheme(placeholderTheme())
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(8), Gap: 8, Align: style.Start, FontSize: 18,
-			TextColor: style.Palette.Text}).Children(func() {
-			look := func() Style {
-				return Style{Width: 200, Height: 30, NoShrink: true, PlaceholderColor: p.tint.Get()}
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(8), style.Align(style.Start), style.FontSize(18),
+			style.TextColor(style.Palette.Text)).Children(func() {
+			look := func() style.Attr {
+				return style.Of(style.Width(200), style.Height(30), style.NoShrink(true), style.PlaceholderColor(p.tint.Get()))
 			}
 			Show(p.textOnly, func() {
 				Text("Plain target text").Label("target input").Style(look)
@@ -60,8 +60,8 @@ func newPlaceholderTester(p *placeholderTest) *Tester {
 					Effect(func() { in.Placeholder(p.hint.Get()) })
 				}
 			})
-			TextInputBase(neighbor).Placeholder("Neighbor placeholder").Label("neighbor input").Style(Style{Width: 200, Height: 30, NoShrink: true})
-			Text("Ordinary label").Label("ordinary label").Style(Style{Width: 200, Height: 30, NoShrink: true})
+			TextInputBase(neighbor).Placeholder("Neighbor placeholder").Label("neighbor input").Style(style.Width(200), style.Height(30), style.NoShrink(true))
+			Text("Ordinary label").Label("ordinary label").Style(style.Width(200), style.Height(30), style.NoShrink(true))
 		})
 	}, 240, 140)
 }

@@ -22,10 +22,10 @@ func flexBoxes(t *testing.T, view func(), w, h float32, labels ...string) map[st
 func TestFlexOptions(t *testing.T) {
 	t.Run("gaps and align content", func(t *testing.T) {
 		b := flexBoxes(t, func() {
-			Row().Style(Style{Wrap: true, Width: 100, Height: 100, GapX: 10, GapY: 6, AlignContent: sty.Center, Align: sty.Start}).Children(func() {
-				cellBox("a", Style{Width: 40, Height: 10})
-				cellBox("b", Style{Width: 40, Height: 10})
-				cellBox("c", Style{Width: 40, Height: 10})
+			Row().Style(sty.Wrap(true), sty.Width(100), sty.Height(100), sty.GapX(10), sty.GapY(6), sty.AlignContent(sty.Center), sty.Align(sty.Start)).Children(func() {
+				cellBox("a", sty.Of(sty.Width(40), sty.Height(10)))
+				cellBox("b", sty.Of(sty.Width(40), sty.Height(10)))
+				cellBox("c", sty.Of(sty.Width(40), sty.Height(10)))
 			})
 		}, 200, 200, "a", "b", "c")
 		// Two lines of 10 and a gap of 6: 74 left, 37 above.
@@ -33,9 +33,9 @@ func TestFlexOptions(t *testing.T) {
 	})
 	t.Run("stretched lines", func(t *testing.T) {
 		b := flexBoxes(t, func() {
-			Row().Style(Style{Wrap: true, Width: 100, Height: 100, AlignContent: sty.Stretch, Align: sty.Stretch}).Children(func() {
-				cellBox("a", Style{Width: 60})
-				cellBox("b", Style{Width: 60})
+			Row().Style(sty.Wrap(true), sty.Width(100), sty.Height(100), sty.AlignContent(sty.Stretch), sty.Align(sty.Stretch)).Children(func() {
+				cellBox("a", sty.Width(60))
+				cellBox("b", sty.Width(60))
 			})
 		}, 200, 200, "a", "b")
 		if b["a"].H != 50 || b["b"].Y != 50 {
@@ -44,18 +44,18 @@ func TestFlexOptions(t *testing.T) {
 	})
 	t.Run("reverse", func(t *testing.T) {
 		b := flexBoxes(t, func() {
-			Column().Style(Style{Align: sty.Start}).Children(func() {
-				Row().Style(Style{Reverse: true, Width: 100, Gap: 10}).Children(func() {
-					cellBox("a", Style{Width: 20, Height: 10, Margin: sty.Pad(0, 5, 0, 0)})
-					cellBox("b", Style{Width: 20, Height: 10})
+			Column().Style(sty.Align(sty.Start)).Children(func() {
+				Row().Style(sty.Reverse(true), sty.Width(100), sty.Gap(10)).Children(func() {
+					cellBox("a", sty.Of(sty.Width(20), sty.Height(10), sty.Margin(0, 5, 0, 0)))
+					cellBox("b", sty.Of(sty.Width(20), sty.Height(10)))
 				})
-				Column().Style(Style{Reverse: true, Height: 100}).Children(func() {
-					cellBox("c", Style{Width: 20, Height: 10})
-					cellBox("d", Style{Width: 20, Height: 10})
+				Column().Style(sty.Reverse(true), sty.Height(100)).Children(func() {
+					cellBox("c", sty.Of(sty.Width(20), sty.Height(10)))
+					cellBox("d", sty.Of(sty.Width(20), sty.Height(10)))
 				})
-				Row().Style(Style{WrapReverse: true, Width: 50, Height: 40, Align: sty.Start}).Children(func() {
-					cellBox("e", Style{Width: 30, Height: 10})
-					cellBox("f", Style{Width: 30, Height: 10})
+				Row().Style(sty.WrapReverse(true), sty.Width(50), sty.Height(40), sty.Align(sty.Start)).Children(func() {
+					cellBox("e", sty.Of(sty.Width(30), sty.Height(10)))
+					cellBox("f", sty.Of(sty.Width(30), sty.Height(10)))
 				})
 			})
 		}, 200, 300, "a", "b", "c", "d", "e", "f")
@@ -67,29 +67,29 @@ func TestFlexOptions(t *testing.T) {
 	})
 	t.Run("auto margins", func(t *testing.T) {
 		b := flexBoxes(t, func() {
-			Column().Style(Style{Width: 200, Align: sty.Start}).Children(func() {
-				cellBox("centered", Style{Width: 50, Height: 10, Margin: sty.Pad(0, sty.AutoMargin)})
-				Row().Style(Style{Width: sty.Fill, Height: 40}).Children(func() {
-					cellBox("left", Style{Width: 20, Height: 10})
-					cellBox("right", Style{Width: 20, Height: 10, Margin: sty.Pad(sty.AutoMargin, 0, sty.AutoMargin, sty.AutoMargin)})
+			Column().Style(sty.Width(200), sty.Align(sty.Start)).Children(func() {
+				cellBox("centered", sty.Of(sty.Width(50), sty.Height(10), sty.Margin(0, sty.AutoMargin)))
+				Row().Style(sty.Width(sty.Fill), sty.Height(40)).Children(func() {
+					cellBox("left", sty.Of(sty.Width(20), sty.Height(10)))
+					cellBox("right", sty.Of(sty.Width(20), sty.Height(10), sty.Margin(sty.AutoMargin, 0, sty.AutoMargin, sty.AutoMargin)))
 				})
 			})
-			cellBox("abs", Style{Position: sty.Absolute, Left: sty.Px(0), Right: sty.Px(0), Top: sty.Px(100), Width: 40, Height: 40,
-				Margin: sty.Pad(0, sty.AutoMargin)})
+			cellBox("abs", sty.Of(sty.Position(sty.Absolute), sty.Left(0), sty.Right(0), sty.Top(100), sty.Width(40), sty.Height(40),
+				sty.Margin(0, sty.AutoMargin)))
 		}, 200, 200, "centered", "left", "right", "abs")
 		checkBoxes(t, b, map[string]Rect{"centered": {75, 0, 50, 10}, "left": {0, 25, 20, 10}, "right": {180, 25, 20, 10}, "abs": {80, 100, 40, 40}})
 	})
 	t.Run("relative offsets and percentages", func(t *testing.T) {
 		b := flexBoxes(t, func() {
-			Column().Style(Style{Align: sty.Start}).Children(func() {
-				Row().Style(Style{Width: 200}).Children(func() {
-					cellBox("moved", Style{Width: 20, Height: 20, Top: sty.Px(5), Left: sty.Px(3)})
-					cellBox("next", Style{Width: 20, Height: 20})
-					cellBox("quarter", Style{Width: sty.Percent(25), Height: 20})
-					cellBox("tenth", Style{Grow: 1, MaxWidth: sty.Percent(10), Height: 20})
+			Column().Style(sty.Align(sty.Start)).Children(func() {
+				Row().Style(sty.Width(200)).Children(func() {
+					cellBox("moved", sty.Of(sty.Width(20), sty.Height(20), sty.Top(5), sty.Left(3)))
+					cellBox("next", sty.Of(sty.Width(20), sty.Height(20)))
+					cellBox("quarter", sty.Of(sty.Width(sty.Percent(25)), sty.Height(20)))
+					cellBox("tenth", sty.Of(sty.Grow(1), sty.MaxWidth(sty.Percent(10)), sty.Height(20)))
 				})
 			})
-			cellBox("half", Style{Position: sty.Absolute, Left: sty.Percent(50), Top: sty.Percent(50), Width: 10, Height: 10})
+			cellBox("half", sty.Of(sty.Position(sty.Absolute), sty.Left(sty.Percent(50)), sty.Top(sty.Percent(50)), sty.Width(10), sty.Height(10)))
 		}, 200, 200, "moved", "next", "quarter", "tenth", "half")
 		checkBoxes(t, b, map[string]Rect{"moved": {3, 5, 20, 20}, "next": {20, 0, 20, 20}, "quarter": {40, 0, 50, 20}, "tenth": {90, 0, 20, 20}, "half": {100, 100, 10, 10}})
 	})
@@ -97,17 +97,17 @@ func TestFlexOptions(t *testing.T) {
 		// A maximum that is a percentage of the parent binds as one in
 		// DIPs does.
 		row := flexBoxes(t, func() {
-			Row().Style(Style{Width: 400, Height: 100}).Children(func() {
-				Text("supercalifragilisticexpialidocious").Label("pct").Style(Style{MaxWidth: sty.Percent(10), NoShrink: true})
-				Text("supercalifragilisticexpialidocious").Label("px").Style(Style{MaxWidth: 40, NoShrink: true})
+			Row().Style(sty.Width(400), sty.Height(100)).Children(func() {
+				Text("supercalifragilisticexpialidocious").Label("pct").Style(sty.MaxWidth(sty.Percent(10)), sty.NoShrink(true))
+				Text("supercalifragilisticexpialidocious").Label("px").Style(sty.MaxWidth(40), sty.NoShrink(true))
 			})
 		}, 400, 400, "pct", "px")
 		if row["pct"].W > 40.5 {
 			t.Errorf("a text limited to 10%% of a 400-wide row is %g wide, want 40 (MaxWidth 40 gives %g)", row["pct"].W, row["px"].W)
 		}
 		column := flexBoxes(t, func() {
-			Column().Style(Style{Width: 200, Height: 400}).Children(func() {
-				cellBox("pct", Style{Height: 300, MaxHeight: sty.Percent(50), NoShrink: true})
+			Column().Style(sty.Width(200), sty.Height(400)).Children(func() {
+				cellBox("pct", sty.Of(sty.Height(300), sty.MaxHeight(sty.Percent(50)), sty.NoShrink(true)))
 			})
 		}, 200, 400, "pct")
 		if column["pct"].H > 200.5 {
@@ -118,10 +118,10 @@ func TestFlexOptions(t *testing.T) {
 		// As in CSS, insets are measured from inside the border, whatever
 		// the padding, and percentages from the padding box's size.
 		b := flexBoxes(t, func() {
-			Box().Style(Style{Width: 36, Height: 20, BorderWidth: 1, BorderColor: sty.RGB(0, 0, 0), Padding: sty.Pad(5)}).Children(func() {
-				cellBox("start", Style{Position: sty.Absolute, Left: sty.Px(3), Top: sty.Px(3), Width: 14, Height: 14})
-				cellBox("end", Style{Position: sty.Absolute, Right: sty.Px(3), Bottom: sty.Px(3), Width: 4, Height: 4})
-				cellBox("half", Style{Position: sty.Absolute, Left: sty.Percent(50), Top: sty.Percent(50), Width: 2, Height: 2})
+			Box().Style(sty.Width(36), sty.Height(20), sty.BorderWidth(1), sty.BorderColor(sty.RGB(0, 0, 0)), sty.Padding(5)).Children(func() {
+				cellBox("start", sty.Of(sty.Position(sty.Absolute), sty.Left(3), sty.Top(3), sty.Width(14), sty.Height(14)))
+				cellBox("end", sty.Of(sty.Position(sty.Absolute), sty.Right(3), sty.Bottom(3), sty.Width(4), sty.Height(4)))
+				cellBox("half", sty.Of(sty.Position(sty.Absolute), sty.Left(sty.Percent(50)), sty.Top(sty.Percent(50)), sty.Width(2), sty.Height(2)))
 			})
 		}, 200, 200, "start", "end", "half")
 		checkBoxes(t, b, map[string]Rect{"start": {4, 4, 14, 14}, "end": {28, 12, 4, 4}, "half": {18, 10, 2, 2}})
@@ -135,9 +135,9 @@ func TestButtonLabelsAtIntrinsicWidth(t *testing.T) {
 	for _, family := range []string{"sans-serif", "monospace"} {
 		t.Run(family, func(t *testing.T) {
 			tt := NewTester(func() {
-				Row().Style(Style{Gap: 2}).Children(func() {
+				Row().Style(sty.Gap(2)).Children(func() {
 					for _, label := range labels {
-						Button(label).Style(Style{Font: family, FontSize: 12, Grow: 1, Height: 28})
+						Button(label).Style(sty.Font(family), sty.FontSize(12), sty.Grow(1), sty.Height(28))
 					}
 				})
 			}, 1000, 100)
@@ -175,9 +175,9 @@ func TestButtonLabelsAtIntrinsicWidth(t *testing.T) {
 
 func TestTextOptions(t *testing.T) {
 	b := flexBoxes(t, func() {
-		Column().Style(Style{Width: 60, Align: sty.Start}).Children(func() {
-			Text("one\ntwo").Label("fixed").Style(Style{FixedLineHeight: 30})
-			Text("a long line of words").Label("nowrap").Style(Style{NoWrap: true})
+		Column().Style(sty.Width(60), sty.Align(sty.Start)).Children(func() {
+			Text("one\ntwo").Label("fixed").Style(sty.FixedLineHeight(30))
+			Text("a long line of words").Label("nowrap").Style(sty.NoWrap(true))
 			Text("a long line of words").Label("wraps")
 		})
 	}, 300, 300, "fixed", "nowrap", "wraps")

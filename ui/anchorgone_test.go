@@ -11,11 +11,11 @@ import (
 func TestPopoverStaysAsItsAnchorGoes(t *testing.T) {
 	open, shown := NewSignal(true), NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill, Padding: style.Pad(80)}).Children(func() {
+		Column().Style(style.Height(style.Fill), style.Padding(80)).Children(func() {
 			var b Element
 			Show(shown.Get, func() { b = Button("Anchor") })
 			Popover(b, open, func(panel Element) {
-				panel.Style(Style{Width: 120, Height: 60}).Label("Panel")
+				panel.Style(style.Width(120), style.Height(60)).Label("Panel")
 			})
 		})
 	}, 400, 300)

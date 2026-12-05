@@ -8,13 +8,13 @@ it stay where the layout put them, and pointer input follows where the
 element shows, including through nested poses.
 
 ```go
-var card = ui.Style{
-	Width:   s.Px(180),
-	Height:  s.Px(110),
-	Padding: s.Pad(12),
-	Gap:     8,
-	Pose:    s.Pose{X: 40, Scale: 1.05, Rotate: 8},
-}
+var card = s.Of(
+	s.Width(180),
+	s.Height(110),
+	s.Padding(12),
+	s.Gap(8),
+	s.X(40), s.Scale(1.05), s.Rotate(8),
+)
 
 ui.Column().Style(card).Children(func() {
 	ui.Text("Transformed controls")
@@ -45,12 +45,12 @@ type Pose struct {
 - `XPercent` and `YPercent` translate by a percentage of the element's
   own laid-out width and height, as CSS's `translate(-50%, -100%)`:
   ```go
-  ui.Box().Style(ui.Style{
-  	Position: s.Absolute,
-  	Left:     s.Px(at.X),
-  	Top:      s.Px(at.Y - 8),
-  	Pose:     s.Pose{XPercent: -50, YPercent: -100},
-  }).Children(callout)
+  ui.Box().Style(
+  	s.Position(s.Absolute),
+  	s.Left(at.X),
+  	s.Top(at.Y-8),
+  	s.TranslatePercent(-50, -100),
+  ).Children(callout)
   ```
 - `Scale` scales uniformly around the origin (`0` keeps size `1`).
 - `Rotate` rotates clockwise in degrees around the origin.
@@ -68,10 +68,10 @@ type Pose struct {
   pose into its parent's plane, as CSS's flat `transform-style`.
 
 ```go
-var front = ui.Style{Pose: s.Pose{Scale: 1, Perspective: 800}, BackfaceHidden: true,
-	Transition: &ui.Transition{Animation: ui.Smooth}}
-var back = ui.Style{Pose: s.Pose{RotateY: 180, Perspective: 800}, BackfaceHidden: true,
-	Transition: &ui.Transition{Animation: ui.Smooth}}
+var front = s.Of(s.Pose(s.Transform{Scale: 1, Perspective: 800}), s.BackfaceHidden(true),
+	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
+var back = s.Of(s.Pose(s.Transform{RotateY: 180, Perspective: 800}), s.BackfaceHidden(true),
+	ui.Animate(&ui.Transition{Animation: ui.Smooth}))
 ```
 
 `Style.BackfaceHidden` hides an element, and takes it from the pointer,
@@ -91,15 +91,15 @@ bindings, and `Enter`/`Exit` styles all animate smoothly with a
 `ui.Transition` (see [Transitions](transitions.md)):
 
 ```go
-var tile = ui.Style{
-	Width:      s.Px(80),
-	Height:     s.Px(50),
-	Radius:     8,
-	Background: s.Palette.Surface,
-	Hover:      &ui.Style{Pose: s.Pose{Y: -2, Scale: 1.04}},
-	Pressed:    &ui.Style{Pose: s.Pose{Scale: 0.97}},
-	Transition: &ui.Transition{Animation: ui.Snappy, Pose: true},
-}
+var tile = s.Of(
+	s.Width(80),
+	s.Height(50),
+	s.Radius(8),
+	s.Background(s.Palette.Surface),
+	s.Hover(s.Y(-2), s.Scale(1.04)),
+	s.Pressed(s.Scale(0.97)),
+	ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+)
 
 ui.Box().Style(tile).OnClick(open)
 ```
@@ -109,18 +109,18 @@ With a signal controlling the pose:
 ```go
 expanded := ui.NewSignal(false)
 
-ui.Box().Style(func() ui.Style {
-	st := ui.Style{
-		Width:      s.Px(80),
-		Height:     s.Px(50),
-		Background: s.Palette.Accent,
-		Transition: &ui.Transition{Animation: ui.Snappy, Pose: true},
-	}
+ui.Box().Style(s.Dynamic(func() s.Attr {
+	st := s.Of(
+		s.Width(80),
+		s.Height(50),
+		s.Background(s.Palette.Accent),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+	)
 	if expanded.Get() {
-		st.Pose = s.Pose{X: 120, Rotate: 15}
+		st = s.Of(st, s.X(120), s.Rotate(15))
 	}
 	return st
-})
+}))
 ```
 
 ## Transforms in custom drawing

@@ -19,12 +19,12 @@ func TestKeysHeldWhateverHasTheFocus(t *testing.T) {
 	tt := NewTester(func() {
 		c = Current()
 		Show(game, func() {
-			Box().Label("game").Style(Style{Width: style.Px(40), Height: style.Px(40)}).Focusable().AutoFocus().OnKey(func(k KeyEvent) bool {
+			Box().Label("game").Style(style.Width(40), style.Height(40)).Focusable().AutoFocus().OnKey(func(k KeyEvent) bool {
 				taken = append(taken, k.Key)
 				return true
 			})
 		}, func() {
-			SearchField(NewSignal("")).Label("Search").Style(Style{Width: style.Px(160)}).AutoFocus()
+			SearchField(NewSignal("")).Label("Search").Style(style.Width(160)).AutoFocus()
 		})
 		Show(func() bool { return c.KeyDown(KeyK) }, func() { Text("K lit") })
 	}, 300, 100)

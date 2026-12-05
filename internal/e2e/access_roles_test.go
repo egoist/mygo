@@ -18,7 +18,7 @@ import (
 // the rule, which is the toolbar's only child but its buttons.
 func landmarksAndLiveRegions(frames *atomic.Int32) func() {
 	return func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(frames)).Children(func() {
 			ui.Column().Role(platform.RoleRegion).Label("Activity").Children(func() {
 				ui.Text("Ann joined")
 			})
@@ -37,7 +37,7 @@ func landmarksAndLiveRegions(frames *atomic.Int32) func() {
 			ui.Column().Role(platform.RoleAlert).Label("Error").Children(func() {
 				ui.Text("Name is required")
 			})
-			ui.Row().Role(ui.RoleToolbar).Label("Format").Style(ui.Style{Height: 24, Gap: 4}).Children(func() {
+			ui.Row().Role(ui.RoleToolbar).Label("Format").Style(style.Height(24), style.Gap(4)).Children(func() {
 				ui.Button("Bold")
 				ui.Divider().Role(ui.RoleSeparator)
 				ui.Button("Left")
@@ -122,8 +122,8 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 func TestAccessDeletionInsertion(t *testing.T) {
 	var frames atomic.Int32
 	view := func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 6}).Draw(countFrames(&frames)).Children(func() {
-			ui.Text("$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(6)).Draw(countFrames(&frames)).Children(func() {
+			ui.Text("$40").Style(style.Strikethrough(true)).Role(ui.RoleDeletion)
 			ui.Text("$30").Role(ui.RoleInsertion)
 		})
 	}

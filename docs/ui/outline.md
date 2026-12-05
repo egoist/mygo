@@ -22,7 +22,7 @@ ui.Tree(roots,
 	func(e *Entry) string { return e.Path },
 	func(e *Entry) []*Entry { return e.Kids },
 	func(e *Entry, r ui.TreeRow) {
-		ui.Text(path.Base(e.Path)).Style(ui.Style{NoWrap: true})
+		ui.Text(path.Base(e.Path)).Style(s.NoWrap(true))
 	},
 ).RowHeight(26).Select(chosen).Expanded(open).
 	RowLabel(func(e *Entry) string { return path.Base(e.Path) }).
@@ -58,8 +58,8 @@ and assistive technology are the tree's.
 
 ```go
 tree.Prefix(func(r ui.TreeRow) {
-	ui.Box().Style(ui.Style{Width: s.Px(16 * float32(r.Depth())), NoShrink: true})
-	r.Arrow().Style(ui.Style{Width: 20, Height: 28, NoShrink: true}).Children(func() {
+	ui.Box().Style(s.Width(16*float32(r.Depth())), s.NoShrink(true))
+	r.Arrow().Style(s.Width(20), s.Height(28), s.NoShrink(true)).Children(func() {
 		if r.HasChildren() {
 			ui.Text(func() string {
 				if r.Expanded() {

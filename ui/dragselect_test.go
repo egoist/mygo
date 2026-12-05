@@ -227,7 +227,7 @@ func TestDragSelectShortListScrollsTowardThePointer(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		Column().Children(func() {
-			l = List(ints(30), self, textRow).SelectMany(set).DragSelect().Style(Style{Height: style.Px(50), Grow: -1})
+			l = List(ints(30), self, textRow).SelectMany(set).DragSelect().Style(style.Height(50), style.Grow(-1))
 		})
 	}, 300, 300)
 	place := func() float64 { return l.v.top(l.v.anchor) + l.v.off }
@@ -346,11 +346,11 @@ func TestDragSelectScrollsAboveBar(t *testing.T) {
 	set := NewSet[int]()
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			l = List(ints(200), self, textRow).SelectMany(set).DragSelect().
-				Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0, 0, 84)})
+				Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, 0, 84))
 			l.ScrollbarInsets(style.Pad(0, 0, 84, 0))
-			Box().Style(Style{Position: style.Absolute, Left: style.Px(0), Bottom: style.Px(0), Width: style.Px(300), Height: style.Px(84), Background: style.Hex("#000")})
+			Box().Style(style.Position(style.Absolute), style.Left(0), style.Bottom(0), style.Width(300), style.Height(84), style.Background(style.Hex("#000")))
 		})
 	}, 300, 300)
 	p := sbAt(t, tt, "Row 1")
@@ -412,7 +412,7 @@ func TestPressChoosesInDragAndCellLists(t *testing.T) {
 func TestDragSelectUnderTransform(t *testing.T) {
 	set := NewSet[int]()
 	tt := NewTester(func() {
-		Box().Style(Style{Grow: 1, Width: style.Fill, Pose: style.Pose{Y: -40}}).Children(func() {
+		Box().Style(style.Grow(1), style.Width(style.Fill), style.Y(-40)).Children(func() {
 			List(ints(20), self, textRow).SelectMany(set).DragSelect()
 		})
 	}, 300, 400)

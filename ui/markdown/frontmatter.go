@@ -39,21 +39,21 @@ func (st *viewState) frontmatter(r *blockRow) {
 	b := st.doc.Block(r.i)
 	cb := &CodeBlockView{Language: b.Info(), Info: b.Info(), st: st, r: r, cs: r.code}
 	tx := l10n.In(c.Locale())
-	box := ui.Column().Style(ui.Style{Background: th.CodeBlockBackground, BorderWidth: 1, BorderColor: th.CodeBlockBorder,
-		Radius: th.CodeBlockRadius, Overflow: style.Clip}).Role(ui.RoleGroup).Label(tx.FrontMatter())
+	box := ui.Column().Style(style.Background(th.CodeBlockBackground), style.BorderWidth(1), style.BorderColor(th.CodeBlockBorder),
+		style.Radius(th.CodeBlockRadius), style.Overflow(style.Clip)).Role(ui.RoleGroup).Label(tx.FrontMatter())
 	box.Children(func() {
 		p := ui.CollapsibleBase(open)
-		p.Trigger.Label(tx.FrontMatter()).Style(ui.Style{
-			Direction: style.Horizontal, Align: style.Center, Gap: th.em(0.4),
-			Padding: style.Pad(th.em(0.45), th.em(0.6), th.em(0.45), th.em(th.CodeBlockPadding)-th.em(0.2)),
-			Hover:   &ui.Style{Background: style.Palette.SurfaceHover},
-		}).Children(func() {
+		p.Trigger.Label(tx.FrontMatter()).Style(
+			style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(th.em(0.4)),
+			style.Padding(th.em(0.45), th.em(0.6), th.em(0.45), th.em(th.CodeBlockPadding)-th.em(0.2)),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+		).Children(func() {
 			chevron(th, open)
-			ui.Text(tx.FrontMatter()).Style(ui.Style{FontSize: th.em(0.8), NoWrap: true}).Unselectable()
+			ui.Text(tx.FrontMatter()).Style(style.FontSize(th.em(0.8)), style.NoWrap(true)).Unselectable()
 		})
 		// Nothing while closed.
 		p.Panel(func(panel ui.Element) {
-			panel.Style(ui.Style{Borders: style.Pad(1, 0, 0, 0), BorderColor: th.CodeBlockBorder})
+			panel.Style(style.BorderColor(th.CodeBlockBorder), style.BorderWidth(1, 0, 0, 0))
 			cb.Body()
 		})
 	})
@@ -68,13 +68,13 @@ func chevron(th *Theme, open *ui.Signal[bool]) ui.Element {
 	if rtl {
 		turn = -90
 	}
-	return ui.Box().Style(func() ui.Style {
-		s := ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true, Transition: chevronTurn}
+	return ui.Box().Style(style.Dynamic(func() style.Attr {
+		s := style.Of(style.Width(size), style.Height(size), style.NoShrink(true), ui.Animate(chevronTurn))
 		if open.Get() {
-			s.Pose = style.Pose{Rotate: turn}
+			s = style.Of(s, style.Rotate(turn))
 		}
 		return s
-	}).Draw(func(p *ui.Painter, r ui.Rect) {
+	})).Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy, d := r.X+r.W/2, r.Y+r.H/2, r.W/8
 		sx := float32(1)
 		if rtl {

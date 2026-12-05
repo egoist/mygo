@@ -41,4 +41,4 @@ func render(view func(), w, h, scale float32) *image.RGBA {
 	return tt.Image()
 }
 
-var fill = ui.Style{Width: style.Fill, Height: style.Fill}
+var fill = style.Of(style.Width(style.Fill), style.Height(style.Fill))

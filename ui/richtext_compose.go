@@ -1,6 +1,10 @@
 package ui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/style"
+)
 
 // A RichText is made of the elements inside it (RichText). A Text, Textf,
 // Link or Spans made there is a run (kindRun): a hidden node keeping its
@@ -88,8 +92,8 @@ func (tn *textNode) compose() {
 	tips, menus := false, false
 	// walk takes the runs and the elements inside p, the style of the
 	// RichTexts they are in (under) under theirs.
-	var walk func(p nodeID, under *Style)
-	walk = func(p nodeID, under *Style) {
+	var walk func(p nodeID, under *cstyle)
+	walk = func(p nodeID, under *cstyle) {
 		for c := e.n(p).first; c != 0; c = e.n(c).next {
 			n := e.n(c)
 			switch {
@@ -105,7 +109,7 @@ func (tn *textNode) compose() {
 				}
 				st := *e.styles.get(n.style)
 				if under != nil {
-					st = under.With(st)
+					st = style.Of(under, st)
 				}
 				if x != nil && x.run != nil && x.run.nest {
 					walk(c, &st)
@@ -113,7 +117,7 @@ func (tn *textNode) compose() {
 				}
 				if x != nil && x.run != nil && x.run.spans {
 					for _, sp := range x.run.list {
-						sp.Style = st.With(sp.Style)
+						sp.Style = style.Of(st, sp.Style)
 						spans, runs = append(spans, sp), append(runs, c)
 						at += runeCount(sp.Text)
 					}

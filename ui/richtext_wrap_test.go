@@ -14,12 +14,12 @@ import (
 func TestInlineLink(t *testing.T) {
 	const url = "https://example.com/guide"
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(10), Align: style.Start}).Children(func() {
+		Column().Style(style.Padding(10), style.Align(style.Start)).Children(func() {
 			RichText(func() {
 				Text("Read ")
 				Link("the documentation of the toolkit", url)
 				Text(" to get started.")
-			}).Label("para").Style(Style{Width: 180})
+			}).Label("para").Style(style.Width(180))
 		})
 	}, 200, 200)
 	if want := []string{"Read the documentation of the toolkit to get started."}; !slices.Equal(tt.Texts(), want) {

@@ -11,16 +11,16 @@ import (
 func TestAspectRatioOfABoundedHeight(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		s    Style
+		s    cstyle
 		w, h float32
 	}{
-		{"max", Style{Height: style.Fill, MaxHeight: 100, AspectRatio: 2}, 200, 100},
-		{"min", Style{Height: 20, MinHeight: 50, AspectRatio: 2}, 100, 50},
+		{"max", style.Of(style.Height(style.Fill), style.MaxHeight(100), style.AspectRatio(2)), 200, 100},
+		{"min", style.Of(style.Height(20), style.MinHeight(50), style.AspectRatio(2)), 100, 50},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var el Element
 			tt := NewTester(func() {
-				Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Start}).Children(func() {
+				Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
 					el = Box().Style(c.s)
 				})
 			}, 500, 500)

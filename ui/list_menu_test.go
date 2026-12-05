@@ -125,7 +125,7 @@ func TestMenuKeyOpensChosenTableRowsMenu(t *testing.T) {
 	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
 	menuRow := -1
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(ints(4), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
 				Select(NewSignal(-1)).
 				CellMenu(func(m *Menu, row, col int) {
@@ -182,7 +182,7 @@ func TestDragSelectAfterListStateReset(t *testing.T) {
 	items := NewSignalFunc(ints(30), nil)
 	set := NewSet[int]()
 	tt := NewTester(func() {
-		List(items, self, textRow).RowHeight(20).SelectMany(set).DragSelect().Style(Style{Height: style.Px(100), Grow: 0})
+		List(items, self, textRow).RowHeight(20).SelectMany(set).DragSelect().Style(style.Height(100))
 	}, 300, 400)
 	r, _ := tt.Find("Row 1")
 	tt.Press(r.Center(), 0)

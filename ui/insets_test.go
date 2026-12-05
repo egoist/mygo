@@ -18,12 +18,12 @@ func TestSafeArea(t *testing.T) {
 	tt := NewTester(func() {
 		c := Current()
 		Effect(func() { safe = c.SafeArea().Get() })
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Label("still").Style(Style{Height: 40, NoShrink: true})
-			ScrollView().Label("list").Style(Style{Grow: 1, Width: style.Fill}).Children(func() {
-				Box().Style(Style{Height: 1000, NoShrink: true})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Label("still").Style(style.Height(40), style.NoShrink(true))
+			ScrollView().Label("list").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+				Box().Style(style.Height(1000), style.NoShrink(true))
 				Show(more, func() { Text("More") })
-				Box().Label("last").Style(Style{Height: 40, NoShrink: true}).OnClick(func() { taps++ })
+				Box().Label("last").Style(style.Height(40), style.NoShrink(true)).OnClick(func() { taps++ })
 			})
 		})
 	}, 300, 600)

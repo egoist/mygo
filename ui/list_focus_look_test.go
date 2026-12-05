@@ -33,9 +33,9 @@ func TestListSelectionGraysWithoutFocus(t *testing.T) {
 	sa, sb := NewSignal(1), NewSignal(2)
 	var a, b *ListElement[int, int]
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			a = List(ints(5), self, func(i int, r ListRow) { Textf("a%d", i) }).Select(sa).Style(Style{Width: style.Px(150)})
-			b = List(ints(5), self, func(i int, r ListRow) { Textf("b%d", i) }).Select(sb).Style(Style{Width: style.Px(150)})
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			a = List(ints(5), self, func(i int, r ListRow) { Textf("a%d", i) }).Select(sa).Style(style.Width(150))
+			b = List(ints(5), self, func(i int, r ListRow) { Textf("b%d", i) }).Select(sb).Style(style.Width(150))
 		})
 	}, 300, 300)
 	if !sbGray(tt, a, 1) || !sbGray(tt, b, 2) {
@@ -126,10 +126,10 @@ func TestTableRowsAndOutlineGrayWithoutFocus(t *testing.T) {
 	var tb *TableElement[int, int]
 	var tr *TreeElement[string, string]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			TextInput(value).Label("field")
 			tb = Table(ints(3), self, []TableColumn{{Title: "Name"}}, func(row, col int) { Textf("t%d", row) }).
-				Select(tsel).Style(Style{Height: style.Px(120), Grow: -1})
+				Select(tsel).Style(style.Height(120), style.Grow(-1))
 			tr = Tree([]string{"src", "docs"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).Select(osel)
 		})
 	}, 400, 400)
@@ -169,7 +169,7 @@ func TestTableCellsGrayWithoutFocus(t *testing.T) {
 		cells := NewSignal(ColumnRange{})
 		cols := []TableColumn{{Title: "#", RowHeader: true, Width: 40, Fixed: true}, {Title: "A"}, {Title: "B"}}
 		tt := NewTester(func() {
-			Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				TextInput(value).Label("field")
 				Table(ints(4), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).
 					SelectMany(rows).CellsStyle(look).CellSelect(cells)
@@ -217,11 +217,11 @@ func TestListAccentFollowsFocusWithin(t *testing.T) {
 	texts := []*Signal[string]{NewSignal("r0"), NewSignal("r1"), NewSignal("r2")}
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			TextInput(other).Label("other")
 			l = List(ints(3), self, func(i int, r ListRow) {
 				Textf("row %d", i)
-				TextInput(texts[i]).Label(fmt.Sprintf("field %d", i)).Style(Style{Width: style.Px(80)})
+				TextInput(texts[i]).Label(fmt.Sprintf("field %d", i)).Style(style.Width(80))
 				PopoverMenuButton(fmt.Sprintf("menu %d", i), func(m *Menu) { m.Item("Rename") })
 			}).Select(sel)
 		})
@@ -272,11 +272,11 @@ func TestListAccentWithContextMenu(t *testing.T) {
 	sel, other := NewSignal(0), NewSignal("")
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			TextInput(other).Label("other")
 			l = List(ints(3), self, func(i int, r ListRow) {
 				// The list's row holds the element the menu opens from.
-				Row().Style(Style{Padding: style.Pad(4)}).Children(func() { Textf("row %d", i) }).PopoverMenu(func(m *Menu) {
+				Row().Style(style.Padding(4)).Children(func() { Textf("row %d", i) }).PopoverMenu(func(m *Menu) {
 					m.Item("Copy")
 					m.Submenu("Share", func(m *Menu) { m.Item("Mail") })
 				})
@@ -322,7 +322,7 @@ func TestListKeepAccent(t *testing.T) {
 	query := NewSignal("")
 	var kept, plain *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			TextInput(query).Label("search")
 			kept = List(ints(3), self, func(i int, r ListRow) { Textf("k%d", i) }).Select(NewSignal(1)).KeepAccent()
 			plain = List(ints(3), self, func(i int, r ListRow) { Textf("p%d", i) }).Select(NewSignal(1))

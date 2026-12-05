@@ -60,17 +60,17 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 	tx := l10n.In(c.Locale())
 	ct := s.Theme()
 	const pad = 4
-	sep.Style(ui.Style{Padding: style.Pad(pad)})
-	bar := ui.Row().Style(ui.Style{
-		Grow: 1, Height: style.Fill, Align: style.Center, Gap: 4, Padding: style.Pad(0, 12), Radius: 6,
-		Background: mixLab(ct.Background, ct.Text, 0.06),
-	})
+	sep.Style(style.Padding(pad))
+	bar := ui.Row().Style(
+		style.Grow(1), style.Height(style.Fill), style.Align(style.Center), style.Gap(4), style.Padding(0, 12), style.Radius(6),
+		style.Background(mixLab(ct.Background, ct.Text, 0.06)),
+	)
 	bar.Children(func() {
 		if s.Lines == 0 {
-			st := ui.Style{Font: s.Font().Family, FontSize: s.Font().Size - 1, TextColor: style.Palette.TextMuted, MaxLines: 1}
+			st := style.Of(style.Font(s.Font().Family), style.FontSize(s.Font().Size-1), style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
 			if s.oldWidth > 0 {
 				// Cut at the line between the sides.
-				st.MaxWidth = style.Px(max(s.oldWidth-pad-24, 1))
+				st = style.Of(st, style.MaxWidth(max(s.oldWidth-pad-24, 1)))
 			}
 			ui.Text(s.Header).Style(st)
 			return
@@ -84,10 +84,10 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 			}
 		}
 		chevron := func(dir int, label string, fn func()) {
-			ui.Box().Label(label).Tooltip(label).Style(ui.Style{
-				Width: style.Px(20), Height: style.Px(20), Radius: 4, Cursor: style.CursorPointer,
-				Hover: &ui.Style{Background: ct.Text.Alpha(0.08)},
-			}).OnClick(expand(fn)).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Label(label).Tooltip(label).Style(
+				style.Width(20), style.Height(20), style.Radius(4), style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ct.Text.Alpha(0.08))),
+			).OnClick(expand(fn)).Draw(func(p *ui.Painter, r ui.Rect) {
 				cx, cy, d := r.X+r.W/2, r.Y+r.H/2, float32(3.5)
 				col := p.Theme().TextMuted
 				switch dir {
@@ -113,9 +113,9 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 			chevron(-1, tx.ExpandUp(), s.ExpandUp)
 		}
 		label := tx.UnmodifiedLines(s.Lines)
-		ui.Box().Label(tx.Expand(label)).Style(ui.Style{Padding: style.Pad(2, 4), Radius: 4, Cursor: style.CursorPointer}).
+		ui.Box().Label(tx.Expand(label)).Style(style.Padding(2, 4), style.Radius(4), style.Cursor(style.CursorPointer)).
 			OnClick(s.ExpandAll).Children(func() {
-			ui.Text(label).Style(ui.Style{FontSize: 12, TextColor: style.Palette.TextMuted})
+			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 }
@@ -144,20 +144,20 @@ func (a *DiffHunkActions) Keep()   { a.d.Accept(a.Index) }
 func DefaultHunkActions(bar ui.Element, a *DiffHunkActions) {
 	lh := a.d.eds[1].view.lineHeight
 	tx := l10n.In(ui.Current().Locale())
-	bar.Style(ui.Style{Direction: style.Horizontal, Gap: 4})
+	bar.Style(style.Direction(style.Horizontal), style.Gap(4))
 	for _, act := range []struct {
 		label string
 		fn    func()
 	}{{tx.Revert(), a.Revert}, {tx.Keep(), a.Keep}} {
 		ui.Button(act.label).Label(tx.HunkAction(act.label)).
-			Style(ui.Style{Padding: style.Pad(0, 8), Height: style.Px(lh - 4), MinHeight: style.Px(lh - 4), FontSize: 11}).OnClick(act.fn)
+			Style(style.Padding(0, 8), style.Height(lh-4), style.MinHeight(lh-4), style.FontSize(11)).OnClick(act.fn)
 	}
 }
 
 // DefaultGutterButton builds the viewer's own gutter button into btn: a
 // + on the accent color.
 func DefaultGutterButton(btn ui.Element, r DiffLineRange) {
-	btn.Style(ui.Style{Radius: 4, Background: style.Palette.Accent}).Label(l10n.In(ui.Current().Locale()).Line(r.Start + 1))
+	btn.Style(style.Radius(4), style.Background(style.Palette.Accent)).Label(l10n.In(ui.Current().Locale()).Line(r.Start + 1))
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := p.Theme()
 		cx, cy := r.X+r.W/2, r.Y+r.H/2

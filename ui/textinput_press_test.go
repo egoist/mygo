@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+)
 
 // Typing while the button is still down, as a touchpad's late release
 // lets it, does not move the caret back to the pointer between the keys.
@@ -18,7 +22,7 @@ func TestTypingEndsTheDragOfAPress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			v := NewSignal("85")
 			tt := NewTester(func() {
-				TextInput(v).Label("field").Style(Style{Width: 200})
+				TextInput(v).Label("field").Style(s.Width(200))
 			}, 300, 100)
 			r := box(t, tt, "field")
 			p := Point{r.X + tc.x, r.Y + r.H/2}

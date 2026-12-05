@@ -65,7 +65,7 @@ func chunkTesterSized(t *testing.T, doc *Document, chunked bool, w float32, opts
 	var tt *ui.Tester
 	make := func() {
 		tt = ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				Editor(doc, o)
 			})
 		}, w, 300)

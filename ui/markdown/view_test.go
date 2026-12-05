@@ -42,7 +42,7 @@ func clickText(t *testing.T, tt *ui.Tester, whole, s string) {
 	var x float32
 	ui.NewTester(func() {
 		c := ui.Current()
-		x = c.ShapeText(whole[:i], ui.Style{}, 0).Width + c.ShapeText(s, ui.Style{}, 0).Width/2
+		x = c.ShapeText(whole[:i], style.Attr{}, 0).Width + c.ShapeText(s, style.Attr{}, 0).Width/2
 	}, 10, 10)
 	tt.ClickAt(ui.Point{X: r.X + x, Y: r.Y + r.H/2})
 	tt.Frame()
@@ -171,7 +171,7 @@ func TestStreamChangesTheLastBlock(t *testing.T) {
 	text := ui.NewSignal(b.String())
 	o := &Options{Reveal: &Reveal{Unit: AtOnce}}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Overflow: style.Scroll}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Scroll)).Children(func() {
 			Stream(text, false, o)
 		})
 	}, 600, 4000)

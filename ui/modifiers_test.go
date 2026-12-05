@@ -53,7 +53,7 @@ func TestHoldModifiersAcrossPointerEvents(t *testing.T) {
 	var c *Context
 	tt := NewTester(func() {
 		c = Current()
-		Box().Style(Style{Width: style.Px(200), Height: style.Px(100)}).OnPointerMove(func(x, y float32) {
+		Box().Style(style.Width(200), style.Height(100)).OnPointerMove(func(x, y float32) {
 			events = append(events, event{"move", c.Modifiers()})
 		}).OnPointer(func(ev PointerEvent) {
 			kinds := map[PointerEventKind]string{PointerPress: "press", PointerMove: "move", PointerRelease: "release"}
@@ -108,9 +108,9 @@ func TestHoldModifiersAcrossDragAndDrop(t *testing.T) {
 	var overMods, dropMods []Modifiers
 	tt := NewTester(func() {
 		c := Current()
-		Column().Style(Style{Gap: 20, Padding: style.Pad(20)}).Children(func() {
-			Box().Label("Source").Style(Style{Width: style.Px(100), Height: style.Px(40)}).Drag("item")
-			Box().Label("Target").Style(Style{Width: style.Px(200), Height: style.Px(100)}).
+		Column().Style(style.Gap(20), style.Padding(20)).Children(func() {
+			Box().Label("Source").Style(style.Width(100), style.Height(40)).Drag("item")
+			Box().Label("Target").Style(style.Width(200), style.Height(100)).
 				OnDragOver(func(v string, over bool) {
 					if over {
 						overMods = append(overMods, c.Modifiers())

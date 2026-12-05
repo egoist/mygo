@@ -62,7 +62,7 @@ func videoTester(p *VideoPlayer, visible *Signal[bool]) (tt *Tester, el *Element
 	el = new(Element)
 	tt = NewTester(func() {
 		Show(visible, func() {
-			Video(p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)}).Ref(el)
+			Video(p).Fit(FillBox).Style(style.Width(16), style.Height(16)).Ref(el)
 		})
 	}, 40, 40)
 	return tt, el, func() color.RGBA { return tt.Image().RGBAAt(8, 8) }
@@ -375,7 +375,7 @@ func TestBitmapUpdate(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Children(func() {
 			Text("caption")
-			Image(b).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
+			Image(b).Fit(FillBox).Style(style.Width(16), style.Height(16))
 		})
 	}, 40, 40)
 	before := tt.Stats()
@@ -459,7 +459,7 @@ func TestVideoPlaysAsSurfaceReportsOutOfSightFirst(t *testing.T) {
 		Current().WindowHidden()
 		plat.hidden = true // the surface says out of sight, with no event
 		Show(visible, func() {
-			Video(p).Fit(FillBox).Style(Style{Width: style.Px(16), Height: style.Px(16)})
+			Video(p).Fit(FillBox).Style(style.Width(16), style.Height(16))
 		})
 	}, 40, 40)
 	visible.Set(true)
@@ -572,9 +572,9 @@ func (d *recorderDecoder) Next() (VideoFrame, error) {
 	if d.r == nil {
 		d.color = NewSignal(d.colors[0])
 		d.r = NewRecorder(func() {
-			Box().Style(func() Style {
-				return Style{Width: style.Px(4), Height: style.Px(4), Background: style.RGB(d.color.Get().R, d.color.Get().G, d.color.Get().B)}
-			})
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(4), style.Height(4), style.Background(style.RGB(d.color.Get().R, d.color.Get().G, d.color.Get().B)))
+			}))
 		}, RecorderOptions{Width: 4, Height: 4})
 	}
 	c := d.colors[d.next]

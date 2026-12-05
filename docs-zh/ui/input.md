@@ -7,11 +7,11 @@
 `ui.Element` 的存续时间与元素留在窗口中的时间相同。把它保存在变量中，或用 `Ref` 保存，以便在处理器中访问它（`Focus`、`Bounds`、`Focused`、`FocusWithin`、`Valid`）；元素被移除后，它的方法不再起作用。
 
 ```go
-var cardStyle = ui.Style{
-	Padding: s.Pad(12),
-	Radius:  8,
-	Hover:   &ui.Style{Background: s.Palette.SurfaceHover},
-}
+var cardStyle = s.Of(
+	s.Padding(12),
+	s.Radius(8),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+)
 
 ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 	if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
@@ -39,7 +39,7 @@ ring := func(r ui.Rect) *ui.Path {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	return new(ui.Path).Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
 }
-ui.Box().Style(ui.Style{Width: 120, Height: 120}).
+ui.Box().Style(s.Width(120), s.Height(120)).
 	Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).
 	HitTest(func(x, y float32, r ui.Rect) bool { return ring(r).Contains(x, y) }).
 	OnClick(choose)
@@ -48,7 +48,7 @@ ui.Box().Style(ui.Style{Width: 120, Height: 120}).
 ```go
 var last ui.Point
 panning := false
-ui.Box().Style(ui.Style{Grow: 1}).OnPointer(func(ev ui.PointerEvent) {
+ui.Box().Style(s.Grow(1)).OnPointer(func(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
 		if ev.Button == 2 {
@@ -142,7 +142,7 @@ ui.Shortcut(ui.Cmd, ui.KeyS, save)
 - `Mods`（`ui.Modifiers`）和 `Repeat`（`bool`）。
 
 ```go
-ui.Box().Style(ui.Style{Grow: 1}).Focusable().
+ui.Box().Style(s.Grow(1)).Focusable().
 	OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Physical == ui.KeyW && !ev.Repeat {
 			moveForward(true)
@@ -169,7 +169,7 @@ ui.Box().Style(ui.Style{Grow: 1}).Focusable().
 - `Element.OnPinch(func(ui.Pinch))` 在触控板或触摸屏上双指捏合时运行（`X`、`Y`、`Scale`、`Rotation`）。
 
 ```go
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
 	OnPinch(func(pn ui.Pinch) { zoomAt(pn.X, pn.Y, pn.Scale) }).
 	OnScroll(func(ev ui.ScrollEvent) bool {
 		dx, dy := ev.Distance()
@@ -195,12 +195,12 @@ bool))` 在文件悬停于目标上方时通知：
 ```go
 over := ui.NewSignal(false)
 ui.Column().
-	Style(func() ui.Style {
+	Style(s.Dynamic(func() s.Attr {
 		if over.Get() {
-			return dropStyle.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+			return s.Of(dropStyle, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 		}
 		return dropStyle
-	}).
+	})).
 	OnFileDragOver(over.Set).
 	OnFileDrop(func(files []string) { loadFiles(files) })
 ```

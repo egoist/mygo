@@ -8,7 +8,7 @@
 loading := ui.NewSignal(true)
 
 ui.Show(loading, func() {
-	ui.Row().Style(ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}).Children(func() {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Spinner().Label("Loading")
 		ui.Text("Loading messages…")
 	})

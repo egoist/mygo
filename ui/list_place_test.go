@@ -12,13 +12,13 @@ import (
 // heights from 20 to 64.
 // laFlat is a style without padding, for lists and rows whose places the
 // tests count.
-var laFlat = Style{Padding: style.Pad(0), Align: style.Start}
+var laFlat = style.Of(style.Padding(0), style.Align(style.Start))
 
 func laVaried(i int) float32 { return float32(20 + i*7%45) }
 
 // laBoxRow makes a row of the height h(i).
 func laBoxRow(h func(int) float32) func(i int, r ListRow) {
-	return func(i int, r ListRow) { Box().Style(Style{Height: style.Px(h(i))}) }
+	return func(i int, r ListRow) { Box().Style(style.Height(h(i))) }
 }
 
 // Rows above the view growing, as the list measures them, leave the rows
@@ -29,9 +29,9 @@ func TestListKeepsPlaceAsRowsAboveChange(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			h := func() Style { return Style{Height: style.Px(30)} }
+			h := func() style.Attr { return style.Height(30) }
 			if i < 40 {
-				h = func() Style { return Style{Height: style.Px(30 + grow.Get())} }
+				h = func() style.Attr { return style.Height(30 + grow.Get()) }
 			}
 			Box().Style(h).Children(func() { Textf("Row %d", i) })
 		}).Style(laFlat).RowStyle(laFlat)
@@ -60,7 +60,7 @@ func TestListJustifyEnd(t *testing.T) {
 	var l *ListElement[int, int]
 	NewTester(func() {
 		l = List(ints(3), self, laBoxRow(func(int) float32 { return 50 })).
-			Style(Style{Justify: style.End, Padding: style.Pad(8)}).RowStyle(laFlat)
+			Style(style.Justify(style.End), style.Padding(8)).RowStyle(laFlat)
 	}, 300, 400)
 	for i := range 3 {
 		if r, _ := rowBox(l, i); r.Y != 400-8-50*float32(3-i) {
@@ -75,9 +75,9 @@ func TestListJustifyEnd(t *testing.T) {
 func TestListGapAndPadding(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(ints(100), self, laBoxRow(laVaried)).Style(Style{
-			Gap: 6, Padding: style.Pad(12, 4), BorderWidth: 1, BorderColor: style.RGB(0, 0, 0),
-		}).RowStyle(laFlat)
+		l = List(ints(100), self, laBoxRow(laVaried)).Style(
+			style.Gap(6), style.Padding(12, 4), style.BorderWidth(1), style.BorderColor(style.RGB(0, 0, 0)),
+		).RowStyle(laFlat)
 	}, 300, 400)
 	if r, _ := rowBox(l, 0); r.Y != 13 || r.X != 5 || r.W != 300-10 {
 		t.Errorf("row 0 is at %v", r)
@@ -114,7 +114,7 @@ func TestListScrollAndRowsAboveInOneFrame(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(items, self, func(id int, r ListRow) {
-			Box().Style(Style{Height: style.Px(30)}).Children(func() { Textf("Item %d", id) })
+			Box().Style(style.Height(30)).Children(func() { Textf("Item %d", id) })
 		})
 	}, 300, 400)
 	l.ScrollTo(100, style.Start)
@@ -214,7 +214,7 @@ func TestListRevealsAFarRowWithoutAGap(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Row().Style(Style{Height: style.Px(float32(40 + i%3*10))}).Children(func() { Button(fmt.Sprint("Button ", i)) })
+			Row().Style(style.Height(float32(40 + i%3*10))).Children(func() { Button(fmt.Sprint("Button ", i)) })
 		}).Style(laFlat).RowStyle(laFlat)
 	}, 300, 400)
 	if err := tt.Click("Button 3"); err != nil {
@@ -239,7 +239,7 @@ func TestListTabRevealsRows(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, func(i int, r ListRow) {
-			Row().Style(Style{Height: style.Px(float32(44 + i%3*10))}).Children(func() { Button(fmt.Sprint("Button ", i)) })
+			Row().Style(style.Height(float32(44 + i%3*10))).Children(func() { Button(fmt.Sprint("Button ", i)) })
 		}).Style(laFlat).RowStyle(laFlat)
 	}, 300, 400)
 	for k := range 60 {
@@ -508,9 +508,9 @@ func TestListEndReachedNotByResizing(t *testing.T) {
 	var reached []int
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Height: style.Fill}).Children(func() {
-			Show(banner, func() { Box().Style(Style{Height: style.Px(300), NoShrink: true}) })
-			l = List(ints(100), self, textRow).RowHeight(20).Style(Style{Grow: 1, Padding: style.Pad(0)}).RowStyle(laFlat).
+		Column().Style(style.Height(style.Fill)).Children(func() {
+			Show(banner, func() { Box().Style(style.Height(300), style.NoShrink(true)) })
+			l = List(ints(100), self, textRow).RowHeight(20).Style(style.Grow(1), style.Padding(0)).RowStyle(laFlat).
 				EndReached(func(last int) { reached = append(reached, last) })
 		})
 	}, 300, 400)

@@ -37,8 +37,8 @@ Group related check boxes in a column with `ui.RoleGroup` and a `Label`
 naming the group:
 
 ```go
-ui.Text("Notifications").Style(ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted})
-ui.Column().Style(ui.Style{Gap: 6, Padding: s.Pad(0, 0, 0, 12)}).
+ui.Text("Notifications").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+ui.Column().Style(s.Gap(6), s.Padding(0, 0, 0, 12)).
 	Role(ui.RoleGroup).Label("Notifications").Children(func() {
 	ui.Checkbox(mail, "Mail")
 	ui.Checkbox(calendar, "Calendar")

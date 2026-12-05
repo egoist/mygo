@@ -43,18 +43,18 @@ func keepIdleTesterTexts(t *testing.T, n int) {
 
 // textHeavyView shows about 250 texts, as a busy window does.
 func textHeavyView() {
-	Row().Style(Style{Width: style.Fill, Height: style.Fill, Gap: 12}).Children(func() {
-		Column().Style(Style{Width: 240, Gap: 4}).Children(func() {
+	Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(12)).Children(func() {
+		Column().Style(style.Width(240), style.Gap(4)).Children(func() {
 			for i := range 80 {
 				Textf("Lesson %d: shapes and colors", i+1)
 			}
 		})
-		Column().Style(Style{Grow: 1, Gap: 6}).Children(func() {
+		Column().Style(style.Grow(1), style.Gap(6)).Children(func() {
 			for i := range 90 {
 				Textf("Paragraph %d of the lesson, which wraps across its pane as the window narrows.", i+1)
 			}
 		})
-		Column().Style(Style{Width: 300, Gap: 4}).Children(func() {
+		Column().Style(style.Width(300), style.Gap(4)).Children(func() {
 			for i := range 80 {
 				Textf("Property %d = %.2f", i, float64(i)*1.25)
 			}
@@ -157,7 +157,7 @@ func TestReusedTextSystemStartsAnew(t *testing.T) {
 		tt := NewTester(func() {
 			Column().Children(func() {
 				for i := range 200 {
-					Text(fmt.Sprintf("%c%c 文字 %d", rune(0x4e00+i), rune(0x5e00+i), i)).Style(Style{FontSize: float32(10 + i%30)})
+					Text(fmt.Sprintf("%c%c 文字 %d", rune(0x4e00+i), rune(0x5e00+i), i)).Style(style.FontSize(float32(10 + i%30)))
 				}
 			})
 		}, 1200, 4000)

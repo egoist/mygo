@@ -12,9 +12,9 @@ import (
 // press there: text is selected from the press to the release.
 func TestReleaseAwayMovesThePress(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Selectable().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 20}).Children(func() {
-			Text("First paragraph.").Style(Style{Height: 30})
-			Text("Second paragraph.").Style(Style{Height: 30})
+		Column().Selectable().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(20)).Children(func() {
+			Text("First paragraph.").Style(style.Height(30))
+			Text("Second paragraph.").Style(style.Height(30))
 		})
 	}, 400, 200)
 	tt.Press(Point{20, 28}, 0)

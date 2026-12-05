@@ -12,7 +12,7 @@ var logoPNG []byte
 
 var logo, _ = ui.DecodeBitmap(logoPNG)
 
-ui.Image(logo).Fit(ui.Contain).Style(ui.Style{Width: 64, Height: 64})
+ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 ```
 
 ## Bitmaps
@@ -74,7 +74,7 @@ if err != nil {
 	log.Fatal(err)
 }
 tiles.Pixelated()
-ui.Image(tiles).Style(ui.Style{Width: 64, Height: 64}) // 16×16 pixels, each 4×4
+ui.Image(tiles).Style(s.Width(64), s.Height(64)) // 16×16 pixels, each 4×4
 ```
 
 ## Textures
@@ -90,7 +90,7 @@ first, so size its `Image` with its style:
 tex := native.NewTexture()
 sub := player.Attach(tex)
 
-ui.Image(tex).Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: 12})
+ui.Image(tex).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
 ```
 
 ## Fitting
@@ -103,8 +103,8 @@ centered and cropped. To round an image's corners, put it in a clipping
 box:
 
 ```go
-ui.Box().Style(ui.Style{Width: 200, Height: 130, Radius: 8, Overflow: s.Clip}).Children(func() {
-	ui.Image(photo).Fit(ui.Cover).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+ui.Box().Style(s.Width(200), s.Height(130), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
+	ui.Image(photo).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 })
 ```
 
@@ -114,8 +114,8 @@ there unless its style sets a `Width` or `Height`. A backdrop behind a
 page's content:
 
 ```go
-ui.Image(cover).Fit(ui.Cover).Style(ui.Style{Position: s.Absolute,
-	Top: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Left: s.Px(0)})
+ui.Image(cover).Fit(ui.Cover).Style(s.Position(s.Absolute),
+	s.Top(0), s.Right(0), s.Bottom(0), s.Left(0))
 ```
 
 CSS keeps an `<img>`'s own size there; MyGo treats an image as any
@@ -137,7 +137,7 @@ SVG gives (its `width` and `height`, or its `viewBox`) unless `Style`
 sizes it:
 
 ```go
-ui.Image(illustration).Style(ui.Style{Width: 240, Height: 160})
+ui.Image(illustration).Style(s.Width(240), s.Height(160))
 ```
 
 To show an SVG in the color of the text, as an icon, use [Icon](icon.md).
@@ -183,7 +183,7 @@ with optional `ui.ImageOptions{FlipX, FlipY, Tint}`.
 placeholder until they arrive and a fade in once they do:
 
 ```go
-netimage.Image(url, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 8})
+netimage.Image(url, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(8))
 ```
 
 Pictures stay in memory while there is room and on disk across runs, as

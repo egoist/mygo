@@ -27,7 +27,7 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 	query := ui.NewSignal("")
 	bad, message := ui.NewSignal(false), ui.NewSignal(false)
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			hint := ui.Text("Titles only")
 			in := ui.TextInput(query).Label("Find").Access(func(n *platform.AccessNode) { n.States |= platform.AccessSearch }).
 				DescribedBy(hint).Invalid(bad)
@@ -35,10 +35,10 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 			ui.Column().Role(ui.RoleToolbar).Label("Tools").Access(func(n *platform.AccessNode) { n.States |= platform.AccessVertical }).Children(func() {
 				ui.Button("Bold")
 			})
-			ui.Box().Style(ui.Style{Width: 2, Height: 40}).Role(ui.RoleSeparator).Label("Rule").
+			ui.Box().Style(style.Width(2), style.Height(40)).Role(ui.RoleSeparator).Label("Rule").
 				Access(func(n *platform.AccessNode) { n.States |= platform.AccessHorizontal })
-			ui.Row().Style(ui.Style{Gap: 6}).Children(func() {
-				ui.Text("$40").Style(ui.Style{Strikethrough: true}).Role(ui.RoleDeletion)
+			ui.Row().Style(style.Gap(6)).Children(func() {
+				ui.Text("$40").Style(style.Strikethrough(true)).Role(ui.RoleDeletion)
 				ui.Text("$30").Role(ui.RoleInsertion)
 			})
 		})

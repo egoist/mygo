@@ -20,7 +20,7 @@ import (
 func proseTester(t *testing.T, doc *Document, th *Theme, h int) (*ui.Tester, *[]ParagraphBox) {
 	t.Helper()
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			EditorBase(doc, EditorOptions{FontSize: 10, Theme: th, Label: "Prose"})
 		})
 	}, 300, float32(h))

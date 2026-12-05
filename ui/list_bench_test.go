@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 // listOfMillion is a list of a million rows, each a label and a button,
@@ -10,7 +12,7 @@ import (
 func listOfMillion(items []int, sel *Signal[int]) func() {
 	return func() {
 		List(items, self, func(i int, r ListRow) {
-			Textf("Row %d", i).Style(Style{Grow: 1})
+			Textf("Row %d", i).Style(style.Grow(1))
 			Button("Open")
 		}).RowHeight(32).Select(sel)
 	}
@@ -94,7 +96,7 @@ func BenchmarkList3000Mount(b *testing.B) {
 	for b.Loop() {
 		t := NewTester(func() {
 			List(labels, func(s *Signal[string]) *Signal[string] { return s }, func(l *Signal[string], r ListRow) {
-				Text(l).Style(Style{Grow: 1})
+				Text(l).Style(style.Grow(1))
 				Button("Open")
 			}).RowHeight(36)
 		}, 800, 600)

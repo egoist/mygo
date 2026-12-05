@@ -26,8 +26,8 @@ func squaresWidth(n int) int { return squareMargin + n*(squareSide+squareMargin)
 
 // squares shows n squares in a row, as many as n says.
 func squares(n ui.Reader[int]) ui.Element {
-	return ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(squareMargin), Gap: squareMargin,
-		Background: style.RGB(235, 235, 250)}).Children(func() {
+	return ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(squareMargin), style.Gap(squareMargin),
+		style.Background(style.RGB(235, 235, 250))).Children(func() {
 		indices := func() []int {
 			s := make([]int, n.Get())
 			for i := range s {
@@ -36,7 +36,7 @@ func squares(n ui.Reader[int]) ui.Element {
 			return s
 		}
 		ui.For(indices, func(i int) int { return i }, func(_ int) {
-			ui.Box().Style(ui.Style{Width: squareSide, Height: squareSide, Background: style.RGB(220, 30, 30)})
+			ui.Box().Style(style.Width(squareSide), style.Height(squareSide), style.Background(style.RGB(220, 30, 30)))
 		})
 	})
 }

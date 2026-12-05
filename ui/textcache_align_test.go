@@ -12,7 +12,7 @@ import (
 func TestTextAlignedWiderThanMeasured(t *testing.T) {
 	cases := []struct {
 		name  string
-		align style.Align
+		align style.Alignment
 		rtl   bool
 		want  string // where its words are in its box: left, center, right
 	}{
@@ -26,11 +26,11 @@ func TestTextAlignedWiderThanMeasured(t *testing.T) {
 		for _, in := range []string{"grid"} {
 			tt := NewTester(func() {
 				text := func() {
-					Text("Hi").Label("t").Style(Style{TextAlign: c.align, FontSize: 20})
+					Text("Hi").Label("t").Style(style.TextAlign(c.align), style.FontSize(20))
 					// Wider than the text, which stretches as wide.
-					Column().Children(func() { sized(200, 10, Style{}) })
+					Column().Children(func() { sized(200, 10, cstyle{}) })
 				}
-				outer := Box().Style(Style{Columns: style.Tracks(style.FitContent())})
+				outer := Box().Style(style.Columns(style.Tracks(style.FitContent())))
 				if c.rtl {
 					outer = outer.Direction(RightToLeft)
 				}

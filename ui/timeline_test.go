@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // timelineTester makes a timeline of o with build in a view, and plays it
@@ -384,7 +386,7 @@ func TestTimelineGoesWithItsComponent(t *testing.T) {
 		Show(shown.Get, func() {
 			tl = NewTimeline(TimelineOptions{Repeat: RepeatForever})
 			x := tl.Tween(linearTween(0, 1, time.Second))
-			Box().Style(func() Style { return Style{Width: s(10 + 10*x.Get()), Height: s(10)} })
+			Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(s(10+10*x.Get())), style.Height(s(10))) }))
 		})
 	}, 100, 100)
 	tt.Frame()

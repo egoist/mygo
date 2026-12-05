@@ -27,7 +27,7 @@ func wideOf(t *testing.T, s *scene.Scene, i uint16) scene.WideColors {
 // A background of a color outside sRGB draws its nearest sRGB color on
 // the CPU.
 func TestBackgroundDrawsNearestSRGB(t *testing.T) {
-	tt := NewTester(func() { sized(20, 20, Style{Background: wideGreen}) }, 20, 20)
+	tt := NewTester(func() { sized(20, 20, style.Background(wideGreen)) }, 20, 20)
 	want, got := wideGreen, tt.Image().RGBAAt(10, 10)
 	d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 	if d(got.R, want.R) > 1 || d(got.G, want.G) > 1 || d(got.B, want.B) > 1 {
@@ -42,14 +42,16 @@ func TestWideShadowStripesGradientAndText(t *testing.T) {
 	wa, _ := wideRGBA(w)
 	other := NewSignal(0)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 10, Padding: style.Pad(20), Align: style.Start}).Children(func() {
-			sized(40, 20, Style{Background: gWhite, Shadows: &style.Shadows{{Y: 4, Blur: 8, Color: style.RGB(0, 0, 0)}, {Y: 4, Blur: 8, Color: w}}})
-			sized(40, 20, Style{Background: gWhite, Gradient: &Stripes{Color: w, Width: 4, Gap: 4}})
-			sized(40, 20, Style{Gradient: &LinearGradient{From: w, To: style.RGB(0, 0, 0), Angle: 90}})
-			sized(40, 20, Style{BorderWidth: 2, BorderColor: w})
-			Text("wide").Style(Style{TextColor: w})
+		Column().Style(style.Gap(10), style.Padding(20), style.Align(style.Start)).Children(func() {
+			sized(40, 20, style.Of(style.Background(gWhite), style.Shadow(style.BoxShadow{Y: 4, Blur: 8, Color: style.RGB(0, 0, 0)}, style.BoxShadow{Y: 4, Blur: 8, Color: w})))
+			sized(40, 20, style.Of(style.Background(gWhite), GradientFill(&Stripes{Color: w, Width: 4, Gap: 4})))
+			sized(40, 20, GradientFill(&LinearGradient{From: w, To: style.RGB(0, 0, 0), Angle: 90}))
+			sized(40, 20, style.Of(style.BorderWidth(2), style.BorderColor(w)))
+			Text("wide").Style(style.TextColor(w))
 			Text("plain")
-			Box().Style(func() Style { return Style{Width: style.Px(float32(10 + other.Get())), Height: 4, Background: gBlue} })
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(float32(10+other.Get())), style.Height(4), style.Background(gBlue))
+			}))
 		})
 	}, 200, 250)
 	check := func(what string) {
@@ -118,13 +120,13 @@ func TestWideShadowStripesGradientAndText(t *testing.T) {
 func TestWideOnlyWhereItShows(t *testing.T) {
 	cases := map[string]func(){
 		"an sRGB text color over a wide one": func() {
-			Column().Style(Style{TextColor: wideGreen}).Children(func() {
-				Text("plain").Style(Style{TextColor: style.RGB(10, 20, 30)})
+			Column().Style(style.TextColor(wideGreen)).Children(func() {
+				Text("plain").Style(style.TextColor(style.RGB(10, 20, 30)))
 			})
 		},
-		"a border color without a border": func() { sized(20, 20, Style{Background: gWhite, BorderColor: wideGreen}) },
+		"a border color without a border": func() { sized(20, 20, style.Of(style.Background(gWhite), style.BorderColor(wideGreen))) },
 		"a transparent wide color": func() {
-			sized(20, 20, Style{Background: wideGreen.Alpha(0), BorderWidth: 1, BorderColor: style.RGB(0, 0, 0)})
+			sized(20, 20, style.Of(style.Background(wideGreen.Alpha(0)), style.BorderWidth(1), style.BorderColor(style.RGB(0, 0, 0))))
 		},
 	}
 	for name, view := range cases {
@@ -140,7 +142,7 @@ func TestEffectColor(t *testing.T) {
 	var srgb, wide [4]float32
 	var plain bool
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 10, Height: 10}).Draw(func(p *Painter, r Rect) {
+		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
 			_, w := p.EffectColor(style.RGB(255, 0, 0))
 			plain = w == [4]float32{1, 0, 0, 1} && len(p.s.Wide) == 0
 			srgb, wide = p.EffectColor(wideGreen.Alpha(0.5))
@@ -224,12 +226,12 @@ func TestWideDecorationsDividersAndTextBackground(t *testing.T) {
 	wa, _ := wideRGBA(wideGreen)
 	tt := NewTester(func() {
 		RichText(func() {
-			Text("marked").Style(Style{Underline: true, DecorationColor: wideGreen})
-			Text("bg").Style(Style{Background: wideGreen})
+			Text("marked").Style(style.Underline(true), style.DecorationColor(wideGreen))
+			Text("bg").Style(style.Background(wideGreen))
 		})
 		Column().Dividers(style.Rule{Width: 1, Color: wideGreen}).Children(func() {
-			Box().Style(Style{Width: 20, Height: 10})
-			Box().Style(Style{Width: 20, Height: 10})
+			Box().Style(style.Width(20), style.Height(10))
+			Box().Style(style.Width(20), style.Height(10))
 		})
 	}, 200, 80)
 	s := tt.scene()
@@ -262,7 +264,7 @@ func TestPictureOfAWideColor(t *testing.T) {
 	logo := MustParseSVG([]byte(logoSrc))
 	col := NewSignal(style.Oklch(0.85, 0.31, 145))
 	tt := NewTester(func() {
-		Image(logo).Style(func() Style { return Style{TextColor: col.Get()} })
+		Image(logo).Style(style.Dynamic(func() style.Attr { return style.TextColor(col.Get()) }))
 	}, 100, 100)
 	var version uint64
 	for _, p := range tt.e.pictures {

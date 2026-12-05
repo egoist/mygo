@@ -20,12 +20,12 @@ func TestNestedClipKeepsRoundedCornersGPU(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	for _, scale := range []float32{1, 2} {
 		tt := NewTester(func() {
-			Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Children(func() {
-				Column().Style(Style{Width: style.Px(320), Height: style.Px(120), Radius: 10,
-					Background: style.RGB(255, 255, 255), BorderWidth: 1, BorderColor: style.RGB(180, 180, 180), Overflow: style.Clip}).Children(func() {
-					Box().Style(Style{Height: style.Px(40), Width: style.Fill, NoShrink: true})
-					Column().Style(Style{Grow: 1, Width: style.Fill, Overflow: style.Clip}).Children(func() {
-						Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 122, 255)})
+			Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+				Column().Style(style.Width(320), style.Height(120), style.Radius(10),
+					style.Background(style.RGB(255, 255, 255)), style.BorderWidth(1), style.BorderColor(style.RGB(180, 180, 180)), style.Overflow(style.Clip)).Children(func() {
+					Box().Style(style.Height(40), style.Width(style.Fill), style.NoShrink(true))
+					Column().Style(style.Grow(1), style.Width(style.Fill), style.Overflow(style.Clip)).Children(func() {
+						Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(0, 122, 255)))
 					})
 				})
 			})

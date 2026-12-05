@@ -20,13 +20,13 @@ func TestPoseMovesInFramesThatOnlyPaint(t *testing.T) {
 	clicks := 0
 	var card Element
 	tt := NewTester(func() {
-		card = Box().OnClick(func() { clicks++ }).Style(func() Style {
-			st := Style{Width: 40, Height: 40, Background: style.RGB(255, 0, 0), Transition: poseLinear}
+		card = Box().OnClick(func() { clicks++ }).Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(255, 0, 0)), Animate(poseLinear))
 			if lifted.Get() {
-				st.Pose, st.Opacity = style.Pose{X: 100}, style.Frac(0.5)
+				st.Pose, st.Opacity = style.Transform{X: 100}, style.Frac(0.5)
 			}
 			return st
-		})
+		}))
 	}, 200, 100)
 	lifted.Set(true)
 	tt.Frame()
@@ -65,13 +65,13 @@ func TestPoseWithoutMotion(t *testing.T) {
 	lifted := NewSignal(false)
 	var card Element
 	tt := NewTester(func() {
-		card = Box().Label("card").Style(func() Style {
-			st := Style{Width: 40, Height: 40, Background: style.RGB(0, 0, 0), Transition: poseLinear}
+		card = Box().Label("card").Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Width(40), style.Height(40), style.Background(style.RGB(0, 0, 0)), Animate(poseLinear))
 			if lifted.Get() {
-				st.Pose, st.Opacity = style.Pose{Y: -20, Scale: 2}, style.Frac(0)
+				st.Pose, st.Opacity = style.Transform{Y: -20, Scale: 2}, style.Frac(0)
 			}
 			return st
-		})
+		}))
 	}, 200, 200)
 	moving := card.Transitioning()
 	tt.SetReduceMotion(true)
@@ -93,25 +93,25 @@ func TestNestedPosesInFramesThatOnlyPaint(t *testing.T) {
 	moved := NewSignal(false)
 	var leaf, still Element
 	tt := NewTester(func() {
-		Box().Style(func() Style {
-			st := Style{Width: 40, Height: 40, Transition: poseLinear}
+		Box().Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 			if moved.Get() {
-				st.Pose = style.Pose{X: 100}
+				st.Pose = style.Transform{X: 100}
 			}
 			return st
-		}).Children(func() {
+		})).Children(func() {
 			// A pose at rest inside a moving one, and a moving one inside it.
-			Box().Style(Style{Width: 40, Height: 40, Transition: poseLinear, Pose: style.Pose{X: 10}}).Children(func() {
-				Box().Style(func() Style {
-					st := Style{Width: 40, Height: 40, Transition: poseLinear}
+			Box().Style(style.Width(40), style.Height(40), Animate(poseLinear), style.X(10)).Children(func() {
+				Box().Style(style.Dynamic(func() cstyle {
+					st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 					if moved.Get() {
-						st.Pose = style.Pose{Y: 60}
+						st.Pose = style.Transform{Y: 60}
 					}
 					return st
-				}).Children(func() {
-					leaf = Box().Style(Style{Width: 10, Height: 10})
+				})).Children(func() {
+					leaf = Box().Style(style.Width(10), style.Height(10))
 				})
-				still = Box().Style(Style{Width: 10, Height: 10})
+				still = Box().Style(style.Width(10), style.Height(10))
 			})
 		})
 	}, 200, 200)
@@ -146,13 +146,13 @@ func TestPoseEntersAfterASecondBuild(t *testing.T) {
 		entered := NewSignal(false)
 		var card Element
 		tt := NewTester(func() {
-			card = Box().Style(func() Style {
-				st := Style{Width: 40, Height: 40, Transition: poseLinear}
+			card = Box().Style(style.Dynamic(func() cstyle {
+				st := style.Of(style.Width(40), style.Height(40), Animate(poseLinear))
 				if !entered.Get() {
-					st.Pose, st.Opacity = style.Pose{Y: 8}, style.Frac(0)
+					st.Pose, st.Opacity = style.Transform{Y: 8}, style.Frac(0)
 				}
 				return st
-			})
+			}))
 		}, 200, 200)
 		if second {
 			entered.Set(true)
@@ -183,10 +183,10 @@ func TestPosePercent(t *testing.T) {
 	w, pct := NewSignal(float32(40)), NewSignal(float32(50))
 	var card Element
 	tt := NewTester(func() {
-		card = Box().Style(func() Style {
-			return Style{Width: style.Px(w.Get()), Height: 20, Transition: poseLinear,
-				Pose: style.Pose{X: 5, XPercent: pct.Get(), YPercent: -100}}
-		})
+		card = Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(w.Get()), style.Height(20), Animate(poseLinear),
+				style.X(5), style.TranslatePercent(pct.Get(), -100))
+		}))
 	}, 200, 200)
 	moving := card.Transitioning()
 	if b := card.Bounds(); b.X != 25 || b.Y != -20 {

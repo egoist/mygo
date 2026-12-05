@@ -17,10 +17,10 @@ func TestDiffDividerPressKeepsThePageScroll(t *testing.T) {
 	d := &DiffState{Old: NewBuffer("a\nb\nc\n"), New: NewBuffer("a\nx\nc\n"), Layout: DiffSplit}
 	tt := newTester(func() {
 		ui.ScrollView().Style(fillStyle).Children(func() {
-			ui.Box().Style(ui.Style{Height: style.Px(100), NoShrink: true})
+			ui.Box().Style(style.Height(100), style.NoShrink(true))
 			// 100 to 360 of a window 300 high.
-			DiffView(d).Style(ui.Style{Width: style.Fill, Height: style.Px(260), NoShrink: true})
-			ui.Box().Style(ui.Style{Height: style.Px(400), NoShrink: true})
+			DiffView(d).Style(style.Width(style.Fill), style.Height(260), style.NoShrink(true))
+			ui.Box().Style(style.Height(400), style.NoShrink(true))
 		})
 	}, 900, 300)
 	tt.Frame()
@@ -71,7 +71,7 @@ func TestDiffOneEmptyLine(t *testing.T) {
 				d.SetPatch(c.patch[0])
 				top = diffSeparatorHeight
 			}
-			tt := newTester(func() { DiffView(d).Style(ui.Style{Width: style.Fill}) }, 800, 600)
+			tt := newTester(func() { DiffView(d).Style(style.Width(style.Fill)) }, 800, 600)
 			tt.Frame()
 			tt.Frame()
 			lh := float64(d.eds[1].view.lineHeight)
@@ -109,8 +109,8 @@ func TestDiffMinimap(t *testing.T) {
 	tt := newTester(func() {
 		c := ui.Current()
 		ui.Row().Style(fillStyle).Children(func() {
-			DiffView(d).Style(ui.Style{Grow: 1, Height: style.Fill})
-			mini = ui.Box().Style(ui.Style{Width: style.Px(18), Height: style.Fill})
+			DiffView(d).Style(style.Grow(1), style.Height(style.Fill))
+			mini = ui.Box().Style(style.Width(18), style.Height(style.Fill))
 			mini.Draw(func(p *ui.Painter, r ui.Rect) {
 				scale = float64(r.H) / max(d.LineTop(DiffNew, d.New.LineCount()), 1)
 				at := func(y float64) float32 { return r.Y + float32(y*scale) }

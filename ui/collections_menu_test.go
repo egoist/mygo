@@ -88,7 +88,7 @@ func TestTableMenus(t *testing.T) {
 	var cell string
 	cols := []TableColumn{{Title: "Name"}, {Title: "Size", Width: 80}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(files, func(f file) int { return f.id }, cols, func(f file, col int) {
 				if col == 0 {
 					Text(f.name)
@@ -132,7 +132,7 @@ func TestTableSortBy(t *testing.T) {
 	first := NewSignal(SortOrder{})
 	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Sortable: true}, {Title: "Size", Width: 80, Sortable: true}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Table(files, func(f file) int { return f.id }, cols, func(f file, col int) { Text(f.name) }).
 				SortBy(by).Sort(first)
 		})

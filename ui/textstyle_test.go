@@ -52,7 +52,7 @@ func strokesAndFills(tt *Tester, stroke, fill style.Color) (strokes, fills []sce
 func TestTextStroke(t *testing.T) {
 	black, white := style.RGB(0, 0, 0), style.RGB(255, 255, 255)
 	tt := NewTester(func() {
-		Text("HH").Style(Style{FontSize: 32, TextColor: black, TextStroke: NewTextStroke(4, white)})
+		Text("HH").Style(style.FontSize(32), style.TextColor(black), TextStroke(4, white))
 	}, 300, 100)
 	strokes, fills, under := strokesAndFills(tt, white, black)
 	if len(strokes) != 2 || len(fills) != 2 {
@@ -78,9 +78,9 @@ func TestTextStroke(t *testing.T) {
 func TestTextStrokeInherited(t *testing.T) {
 	black, red := style.RGB(0, 0, 0), style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{TextStroke: NewTextStroke(2, red), TextColor: black}).Children(func() {
+		Column().Style(TextStroke(2, red), style.TextColor(black)).Children(func() {
 			Text("A")
-			Text("B").Style(Style{TextStroke: NewTextStroke(0, red)})
+			Text("B").Style(TextStroke(0, red))
 		})
 	}, 300, 100)
 	strokes, fills, _ := strokesAndFills(tt, red, black)
@@ -94,8 +94,8 @@ func TestTextStrokeInherited(t *testing.T) {
 func TestTextStrokeSpans(t *testing.T) {
 	black, blue, green := style.RGB(0, 0, 0), style.RGB(0, 0, 255), style.RGB(0, 255, 0)
 	tt := NewTester(func() {
-		Spans([]Span{{Text: "ab"}, {Text: "cd", Style: Style{TextStroke: NewTextStroke(2, green)}}}).
-			Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+		Spans([]Span{{Text: "ab"}, {Text: "cd", Style: TextStroke(2, green)}}).
+			Style(style.TextColor(black), TextStroke(2, blue))
 	}, 300, 100)
 	blues, fills, under := strokesAndFills(tt, blue, black)
 	greens, _, _ := strokesAndFills(tt, green, black)
@@ -109,7 +109,7 @@ func TestTextStrokeSpans(t *testing.T) {
 func TestTextShadow(t *testing.T) {
 	black, red, white := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(255, 255, 255)
 	tt := NewTester(func() {
-		Text("HH").Style(Style{FontSize: 32, TextColor: black, TextStroke: NewTextStroke(1, white), TextShadow: NewTextShadow(5, 7, 4, red)})
+		Text("HH").Style(style.FontSize(32), style.TextColor(black), TextStroke(1, white), TextShadow(5, 7, 4, red))
 	}, 300, 100)
 	shadows, fills, under := strokesAndFills(tt, red, black)
 	strokes, _, strokesUnder := strokesAndFills(tt, red, white)
@@ -134,10 +134,10 @@ func TestTextShadow(t *testing.T) {
 func TestTextShadowSpans(t *testing.T) {
 	black, red, blue := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	tt := NewTester(func() {
-		Column().Style(Style{TextShadow: NewTextShadow(1, 1, 0, red), TextColor: black}).Children(func() {
+		Column().Style(TextShadow(1, 1, 0, red), style.TextColor(black)).Children(func() {
 			Text("ab")
-			Text("cd").Style(Style{TextShadow: NewTextShadow(0, 0, 0, style.Transparent)})
-			Spans([]Span{{Text: "ef"}, {Text: "g", Style: Style{TextShadow: NewTextShadow(0, 2, 0, blue)}}})
+			Text("cd").Style(TextShadow(0, 0, 0, style.Transparent))
+			Spans([]Span{{Text: "ef"}, {Text: "g", Style: TextShadow(0, 2, 0, blue)}})
 		})
 	}, 300, 100)
 	reds, fills, _ := strokesAndFills(tt, red, black)
@@ -152,8 +152,8 @@ func TestTextShadowSpans(t *testing.T) {
 func TestTextShadowRenders(t *testing.T) {
 	view := func(blur float32) func() {
 		return func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}).Children(func() {
-				Text("H").Style(Style{FontSize: 40, TextColor: style.RGB(255, 255, 255), TextShadow: NewTextShadow(40, 0, blur, style.RGB(255, 0, 0))})
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255))).Children(func() {
+				Text("H").Style(style.FontSize(40), style.TextColor(style.RGB(255, 255, 255)), TextShadow(40, 0, blur, style.RGB(255, 0, 0)))
 			})
 		}
 	}
@@ -198,28 +198,28 @@ func TestTextDecorations(t *testing.T) {
 		test func(n int, rows map[int]bool) bool
 	}{
 		{"underline color", func() {
-			Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red})
+			Text("Hello").Label("t").Style(style.Underline(true), style.DecorationColor(red))
 		}, func(n int, rows map[int]bool) bool { return n > 10 && len(rows) == 1 }},
 		{"thick strikethrough", func() {
-			Text("Hello").Label("t").Style(Style{Strikethrough: true, DecorationColor: red, DecorationThickness: 3})
+			Text("Hello").Label("t").Style(style.Strikethrough(true), style.DecorationColor(red), style.DecorationThickness(3))
 		}, func(n int, rows map[int]bool) bool { return len(rows) == 3 }},
 		{"wavy underline", func() {
-			Text("Hello world").Label("t").Style(Style{WavyUnderline: true, DecorationColor: red})
+			Text("Hello world").Label("t").Style(style.WavyUnderline(true), style.DecorationColor(red))
 		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
 		{"background", func() {
-			Text("Hello").Label("t").Style(Style{TextBackground: red})
+			Text("Hello").Label("t").Style(style.TextBackground(red))
 		}, func(n int, rows map[int]bool) bool { return n > 100 }},
 		{"spans", func() {
-			Spans([]Span{{Text: "plain "}, {Text: "found", Style: Style{Background: red}}, {Text: " typo", Style: Style{WavyUnderline: true, DecorationColor: red}}}).Label("t")
+			Spans([]Span{{Text: "plain "}, {Text: "found", Style: style.Background(red)}, {Text: " typo", Style: style.Of(style.WavyUnderline(true), style.DecorationColor(red))}}).Label("t")
 		}, func(n int, rows map[int]bool) bool { return n > 50 }},
 		{"spans under the text's color", func() {
-			Spans([]Span{{Text: "plain "}, {Text: "typo", Style: Style{WavyUnderline: true}}}).Label("t").Style(Style{DecorationColor: red})
+			Spans([]Span{{Text: "plain "}, {Text: "typo", Style: style.WavyUnderline(true)}}).Label("t").Style(style.DecorationColor(red))
 		}, func(n int, rows map[int]bool) bool { return len(rows) >= 2 }},
 	} {
 		tt := NewTester(func() {
 			// Blue text, which no subpixel (ClearType) fringe of makes
 			// reddish.
-			Column().Style(Style{Align: style.Start, TextColor: style.RGB(0, 0, 255)}).Children(tc.view)
+			Column().Style(style.Align(style.Start), style.TextColor(style.RGB(0, 0, 255))).Children(tc.view)
 		}, 300, 60)
 		r, _ := tt.Find("t")
 		if n, rows := redsIn(tt.Image(), Rect{r.X, r.Y, r.W, r.H + 4}); !tc.test(n, rows) {
@@ -237,7 +237,7 @@ func TestDottedUnderline(t *testing.T) {
 	// how wide that row's run from its first to its last red pixel is.
 	lit := func(view func()) (n, span int) {
 		t.Helper()
-		tt := NewTester(func() { Column().Style(Style{Align: style.Start}).Children(view) }, 300, 60)
+		tt := NewTester(func() { Column().Style(style.Align(style.Start)).Children(view) }, 300, 60)
 		r, ok := tt.Find("t")
 		if !ok {
 			t.Fatal("no text")
@@ -260,16 +260,16 @@ func TestDottedUnderline(t *testing.T) {
 		}
 		return n, span
 	}
-	solid, _ := lit(func() { Text("Hello world").Label("t").Style(Style{Underline: true, DecorationColor: red}) })
+	solid, _ := lit(func() { Text("Hello world").Label("t").Style(style.Underline(true), style.DecorationColor(red)) })
 	for _, v := range []struct {
 		name string
 		view func()
 	}{
 		{"text", func() {
-			Text("Hello world").Label("t").Style(Style{DottedUnderline: true, DecorationColor: red})
+			Text("Hello world").Label("t").Style(style.DottedUnderline(true), style.DecorationColor(red))
 		}},
 		{"inherited", func() {
-			Box().Style(Style{DottedUnderline: true, DecorationColor: red}).Children(func() { Text("Hello world").Label("t") })
+			Box().Style(style.DottedUnderline(true), style.DecorationColor(red)).Children(func() { Text("Hello world").Label("t") })
 		}},
 	} {
 		n, span := lit(v.view)
@@ -289,7 +289,7 @@ func TestUnderlineOffset(t *testing.T) {
 	rows := func(view func()) []int {
 		t.Helper()
 		tt := NewTester(func() {
-			Column().Style(Style{Padding: style.Pad(10), Align: style.Start, TextColor: style.RGB(0, 0, 255)}).Children(view)
+			Column().Style(style.Padding(10), style.Align(style.Start), style.TextColor(style.RGB(0, 0, 255))).Children(view)
 		}, 300, 80)
 		r, _ := tt.Find("t")
 		l := layoutOf(t, tt, "t")
@@ -306,7 +306,7 @@ func TestUnderlineOffset(t *testing.T) {
 		}
 		return out
 	}
-	plain := rows(func() { Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red}) })
+	plain := rows(func() { Text("Hello").Label("t").Style(style.Underline(true), style.DecorationColor(red)) })
 	if len(plain) == 0 {
 		t.Fatal("no underline")
 	}
@@ -316,11 +316,11 @@ func TestUnderlineOffset(t *testing.T) {
 			view func()
 		}{
 			{"text", func() {
-				Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red, UnderlineOffset: off})
+				Text("Hello").Label("t").Style(style.Underline(true), style.DecorationColor(red), style.UnderlineOffset(off))
 			}},
 			{"inherited", func() {
-				Box().Style(Style{UnderlineOffset: off}).Children(func() {
-					Text("Hello").Label("t").Style(Style{Underline: true, DecorationColor: red})
+				Box().Style(style.UnderlineOffset(off)).Children(func() {
+					Text("Hello").Label("t").Style(style.Underline(true), style.DecorationColor(red))
 				})
 			}},
 		} {
@@ -339,7 +339,7 @@ func TestTabSize(t *testing.T) { checkTabSize(t, NewTester) }
 // Each window's text system sets tab stops, though another window's was
 // told to first: a Recorder's, or a Tester's, is its own.
 func TestTabSizeInEachTextSystem(t *testing.T) {
-	NewTester(func() { Text("\tfirst").Style(Style{TabSize: 4}) }, 200, 100)
+	NewTester(func() { Text("\tfirst").Style(style.TabSize(4)) }, 200, 100)
 	checkTabSize(t, func(view func(), width, height float32) *Tester {
 		return testerOn(text.New(), view, width, height)
 	})
@@ -349,11 +349,11 @@ func TestTabSizeInEachTextSystem(t *testing.T) {
 func checkTabSize(t *testing.T, newTester func(view func(), width, height float32) *Tester) {
 	t.Helper()
 	tt := newTester(func() {
-		Column().Style(Style{TabSize: 4, Font: "monospace", Align: style.Start}).Children(func() {
+		Column().Style(style.TabSize(4), style.Font("monospace"), style.Align(style.Start)).Children(func() {
 			Text("    b").Label("four spaces")
 			Text("  b").Label("two spaces")
 			Text("\tb").Label("four")
-			Text("\tb").Label("two").Style(Style{TabSize: 2})
+			Text("\tb").Label("two").Style(style.TabSize(2))
 		})
 	}, 400, 300)
 	width := func(label string) float32 {
@@ -381,10 +381,10 @@ func checkTabSize(t *testing.T, newTester func(view func(), width, height float3
 
 func TestLetterSpacingAndFeatures(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
 			Text("Wide").Label("plain")
-			Text("Wide").Label("spaced").Style(Style{LetterSpacing: 6})
-			Row().Style(Style{FontFeatures: "tnum,liga=0", LetterSpacing: 1}).Children(func() {
+			Text("Wide").Label("spaced").Style(style.LetterSpacing(6))
+			Row().Style(style.FontFeatures("tnum,liga=0"), style.LetterSpacing(1)).Children(func() {
 				Text("12:30").Label("time")
 			})
 		})
@@ -403,9 +403,9 @@ func TestLetterSpacingAndFeatures(t *testing.T) {
 // size, over a LineHeight around it.
 func TestFixedLineHeight(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{LineHeight: 3, Align: style.Start}).Children(func() {
-			Text("a\nb").Label("small").Style(Style{FontSize: 10, FixedLineHeight: 30})
-			Text("a\nb").Label("large").Style(Style{FontSize: 20, FixedLineHeight: 30})
+		Column().Style(style.LineHeight(3), style.Align(style.Start)).Children(func() {
+			Text("a\nb").Label("small").Style(style.FontSize(10), style.FixedLineHeight(30))
+			Text("a\nb").Label("large").Style(style.FontSize(20), style.FixedLineHeight(30))
 		})
 	}, 300, 200)
 	for _, s := range []string{"small", "large"} {
@@ -421,9 +421,9 @@ func TestFixedLineHeight(t *testing.T) {
 func TestBalancedText(t *testing.T) {
 	const s = "Balanced headings wrap their words evenly over lines x"
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Px(240), Align: style.Start}).Children(func() {
-			Text(s).Label("plain").Style(Style{FontSize: 20})
-			Text(s).Label("balanced").Style(Style{FontSize: 20, Balance: true})
+		Column().Style(style.Width(240), style.Align(style.Start)).Children(func() {
+			Text(s).Label("plain").Style(style.FontSize(20))
+			Text(s).Label("balanced").Style(style.FontSize(20), style.Balance(true))
 		})
 	}, 400, 400)
 	pl, bl := layoutOf(t, tt, "plain").Lines, layoutOf(t, tt, "balanced").Lines
@@ -449,7 +449,7 @@ func TestPrettyText(t *testing.T) { checkPrettyText(t, NewTester) }
 // Each window's text system wraps pretty text, though another window's
 // asked for it first: a Recorder's, or a Tester's, is its own.
 func TestPrettyTextInEachTextSystem(t *testing.T) {
-	NewTester(func() { Text("first").Style(Style{Pretty: true}) }, 200, 100)
+	NewTester(func() { Text("first").Style(style.Pretty(true)) }, 200, 100)
 	checkPrettyText(t, func(view func(), width, height float32) *Tester {
 		return testerOn(text.New(), view, width, height)
 	})
@@ -469,9 +469,9 @@ func checkPrettyText(t *testing.T, newTester func(view func(), width, height flo
 	for n := 8; n <= len(words); n++ {
 		s := strings.Join(words[:n], " ")
 		tt := newTester(func() {
-			Column().Style(Style{Width: style.Px(240), Align: style.Start}).Children(func() {
-				Text(s).Label("plain").Style(Style{FontSize: 20})
-				Text(s).Label("pretty").Style(Style{FontSize: 20, Pretty: true})
+			Column().Style(style.Width(240), style.Align(style.Start)).Children(func() {
+				Text(s).Label("plain").Style(style.FontSize(20))
+				Text(s).Label("pretty").Style(style.FontSize(20), style.Pretty(true))
 			})
 		}, 400, 400)
 		plain, pretty = layoutOf(t, tt, "plain"), layoutOf(t, tt, "pretty")
@@ -497,8 +497,8 @@ func checkPrettyText(t *testing.T, newTester func(view func(), width, height flo
 func TestEllipsis(t *testing.T) {
 	long := strings.Repeat("A long name that does not fit ", 4)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Px(120), Align: style.Start}).Children(func() {
-			Text(long).Label("arrow").Style(Style{MaxLines: 1, Ellipsis: " →"})
+		Column().Style(style.Width(120), style.Align(style.Start)).Children(func() {
+			Text(long).Label("arrow").Style(style.MaxLines(1), style.Ellipsis(" →"))
 		})
 	}, 400, 100)
 	l := layoutOf(t, tt, "arrow")
@@ -526,15 +526,15 @@ func TestTruncated(t *testing.T) {
 	width := NewSignal(float32(120))
 	var cut, fits, plain, box, hidden Reader[bool]
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			cut = Text(long).Style(func() Style { return Style{MaxLines: 1, Width: style.Px(width.Get())} }).Truncated()
-			fits = Text("Short").Style(Style{MaxLines: 1, Width: style.Px(120)}).Truncated()
-			plain = Text(long).Style(Style{Width: style.Px(120)}).Truncated()
-			box = Row().Style(Style{Width: style.Px(50)}).Children(func() {
-				Text(long).Style(Style{MaxLines: 1, MinWidth: style.Px(0)})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			cut = Text(long).Style(style.Dynamic(func() style.Attr { return style.Of(style.MaxLines(1), style.Width(width.Get())) })).Truncated()
+			fits = Text("Short").Style(style.MaxLines(1), style.Width(120)).Truncated()
+			plain = Text(long).Style(style.Width(120)).Truncated()
+			box = Row().Style(style.Width(50)).Children(func() {
+				Text(long).Style(style.MaxLines(1), style.MinWidth(0))
 			}).Truncated()
-			hidden = Row().Style(Style{Width: style.Px(50)}).Children(func() {
-				Text(long).Style(Style{MaxLines: 1, MinWidth: style.Px(0)}).Hidden(true)
+			hidden = Row().Style(style.Width(50)).Children(func() {
+				Text(long).Style(style.MaxLines(1), style.MinWidth(0)).Hidden(true)
 			}).Truncated()
 		})
 	}, 400, 300)
@@ -576,15 +576,15 @@ func TestCaretColor(t *testing.T) {
 	}
 	for name, build := range map[string]func(v *Signal[string]){
 		"on the input": func(v *Signal[string]) {
-			TextInput(v).Label("field").Style(Style{Width: style.Px(100), CaretColor: magenta})
+			TextInput(v).Label("field").Style(style.Width(100), style.CaretColor(magenta))
 		},
 		"inherited": func(v *Signal[string]) {
-			Box().Style(Style{CaretColor: magenta}).Children(func() { TextInput(v).Label("field").Style(Style{Width: style.Px(100)}) })
+			Box().Style(style.CaretColor(magenta)).Children(func() { TextInput(v).Label("field").Style(style.Width(100)) })
 		},
 		"on a text area": func(v *Signal[string]) {
-			TextArea(v).Label("field").Style(Style{Width: style.Px(100), Height: style.Px(60), CaretColor: magenta})
+			TextArea(v).Label("field").Style(style.Width(100), style.Height(60), style.CaretColor(magenta))
 		},
-		"none": func(v *Signal[string]) { TextInput(v).Label("field").Style(Style{Width: style.Px(100)}) },
+		"none": func(v *Signal[string]) { TextInput(v).Label("field").Style(style.Width(100)) },
 	} {
 		v := NewSignal("")
 		tt := NewTester(func() { build(v) }, 200, 100)
@@ -618,7 +618,7 @@ func TestCaretWidthAndPlaceholderColor(t *testing.T) {
 	caret := func(w float32) int {
 		v := NewSignal("")
 		tt := NewTester(func() {
-			TextInput(v).Label("field").Style(Style{Width: style.Px(100), CaretColor: magenta, CaretWidth: w})
+			TextInput(v).Label("field").Style(style.Width(100), style.CaretColor(magenta), style.CaretWidth(w))
 		}, 200, 100)
 		tt.Focus("field")
 		tt.Frame()
@@ -629,8 +629,8 @@ func TestCaretWidthAndPlaceholderColor(t *testing.T) {
 	}
 	v := NewSignal("")
 	tt := NewTester(func() {
-		Box().Style(Style{PlaceholderColor: magenta}).Children(func() {
-			TextInput(v).Placeholder("Name").Label("field").Style(Style{Width: style.Px(100)})
+		Box().Style(style.PlaceholderColor(magenta)).Children(func() {
+			TextInput(v).Placeholder("Name").Label("field").Style(style.Width(100))
 		})
 	}, 200, 100)
 	if count(tt) == 0 {
@@ -648,8 +648,8 @@ func TestCaretWidthAndPlaceholderColor(t *testing.T) {
 func TestSelectionColor(t *testing.T) {
 	highlight := style.RGB(255, 200, 0)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
-			Column().Selectable().Style(Style{SelectionColor: highlight}).Children(func() { Text("Colored") })
+		Column().Style(style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
+			Column().Selectable().Style(style.SelectionColor(highlight)).Children(func() { Text("Colored") })
 			Column().Selectable().Children(func() { Text("Plain") })
 		})
 	}, 300, 150)
@@ -683,8 +683,8 @@ func TestTextStyleChangesRepaint(t *testing.T) {
 	tabs := NewSignal(float32(2))
 	NewTester(func() {}, 10, 10) // the text system's fonts, once
 	tt := NewTester(func() {
-		Column().Style(func() Style { return Style{DecorationColor: color.Get(), TabSize: tabs.Get()} }).Children(func() {
-			Text("a\tb").Style(Style{Underline: true})
+		Column().Style(style.Dynamic(func() style.Attr { return style.Of(style.DecorationColor(color.Get()), style.TabSize(tabs.Get())) })).Children(func() {
+			Text("a\tb").Style(style.Underline(true))
 		})
 	}, 300, 100)
 	before := tt.Stats()
@@ -722,8 +722,8 @@ func TestFontFamilies(t *testing.T) {
 // kept where the wider width aligned it.
 func TestTextAlignedNarrowerThanShaped(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			Text("Hello").Label("center").Style(Style{TextAlign: style.Center})
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Text("Hello").Label("center").Style(style.TextAlign(style.Center))
 			Row().Direction(RightToLeft).Children(func() { Text("Hello").Label("rtl") })
 		})
 	}, 400, 100)
@@ -744,9 +744,9 @@ func TestInlineStroke(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("ab")
-			Text("cd").Style(Style{TextStroke: NewTextStroke(2, green)})
-			Text("ef").Style(Style{TextStroke: NewTextStroke(0, blue)})
-		}).Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+			Text("cd").Style(TextStroke(2, green))
+			Text("ef").Style(TextStroke(0, blue))
+		}).Style(style.TextColor(black), TextStroke(2, blue))
 	}, 300, 100)
 	blues, fills, under := strokesAndFills(tt, blue, black)
 	greens, _, _ := strokesAndFills(tt, green, black)
@@ -762,9 +762,9 @@ func TestInlineStrokeHidden(t *testing.T) {
 	tt := NewTester(func() {
 		RichText(func() {
 			Text("ab")
-			Text("cd").Style(Style{Invisible: true})
-			Text("ef").Style(Style{TextStroke: NewTextStroke(2, green), Opacity: style.Frac(0)})
-		}).Style(Style{TextColor: black, TextStroke: NewTextStroke(2, blue)})
+			Text("cd").Style(style.Invisible(true))
+			Text("ef").Style(TextStroke(2, green), style.Opacity(0))
+		}).Style(style.TextColor(black), TextStroke(2, blue))
 	}, 300, 100)
 	blues, fills, _ := strokesAndFills(tt, blue, black)
 	greens, _, _ := strokesAndFills(tt, green, black)
@@ -779,7 +779,7 @@ func TestMorphStroke(t *testing.T) {
 	value := NewSignal("ab")
 	white := style.RGB(255, 255, 255)
 	tt := NewTester(func() {
-		Text(value).Style(Style{TextStroke: NewTextStroke(2, white)}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
+		Text(value).Style(TextStroke(2, white)).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
 	}, 200, 100)
 	value.Set("ba")
 	tt.Frame()
@@ -808,7 +808,7 @@ func TestMorphShadow(t *testing.T) {
 	value := NewSignal("ab")
 	red := style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Text(value).Style(Style{FontSize: 30, TextShadow: NewTextShadow(5, 7, 0, red)}).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
+		Text(value).Style(style.FontSize(30), TextShadow(5, 7, 0, red)).ContentTransition(ContentTransition{Morph: true, Animation: lin100})
 	}, 200, 100)
 	value.Set("ba")
 	tt.Frame()

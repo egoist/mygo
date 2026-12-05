@@ -151,7 +151,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 			for _, t := range cs.toks[l] {
 				end := min(t.End, len(line))
 				if end > start {
-					sp := ui.Span{Text: line[start:end], Style: ui.Style{TextColor: cc.color(t.Kind)}}
+					sp := ui.Span{Text: line[start:end], Style: style.TextColor(cc.color(t.Kind))}
 					if s := cc.Tokens[t.Kind]; s.Bold {
 						sp.Style.FontWeight = style.Semibold
 					} else if s.Italic {
@@ -162,7 +162,7 @@ func (st *viewState) highlight(cs *codeState, i int) {
 				start = max(start, end)
 			}
 			if start < len(line) {
-				spans = append(spans, ui.Span{Text: line[start:], Style: ui.Style{TextColor: cc.Text}})
+				spans = append(spans, ui.Span{Text: line[start:], Style: style.TextColor(cc.Text)})
 			}
 		}
 		if len(spans) == 0 {
@@ -206,11 +206,11 @@ func (st *viewState) codeBlock(r *blockRow) {
 // with the language and a copy button above the highlighted code.
 func DefaultCodeBlock(b *CodeBlockView) ui.Element {
 	th := &b.st.th
-	box := ui.Column().Style(ui.Style{Background: th.CodeBlockBackground, BorderWidth: 1, BorderColor: th.CodeBlockBorder,
-		Radius: th.CodeBlockRadius, Overflow: style.Clip}).Role(ui.RoleGroup).Label(codeLabel(b.Language))
+	box := ui.Column().Style(style.Background(th.CodeBlockBackground), style.BorderWidth(1), style.BorderColor(th.CodeBlockBorder),
+		style.Radius(th.CodeBlockRadius), style.Overflow(style.Clip)).Role(ui.RoleGroup).Label(codeLabel(b.Language))
 	return box.Children(func() {
-		ui.Row().Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))}).Children(func() {
-			ui.Text(b.Language).Style(ui.Style{FontSize: th.em(0.8), TextColor: th.Muted}).Unselectable()
+		ui.Row().Style(style.Align(style.Center), style.Padding(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))).Children(func() {
+			ui.Text(b.Language).Style(style.FontSize(th.em(0.8)), style.TextColor(th.Muted)).Unselectable()
 			ui.Spacer()
 			b.CopyButton()
 		})
@@ -238,10 +238,10 @@ func (b *CodeBlockView) CopyButton() ui.Element {
 	cs := b.cs
 	tx := l10n.In(c.Locale())
 	copyLabel, copiedLabel := tx.Copy(), tx.Copied()
-	btn := ui.Row().Style(ui.Style{Align: style.Center, Padding: style.Pad(th.em(0.2), th.em(0.45)), Radius: 5, Gap: th.em(0.3),
-		Cursor: style.CursorPointer, TextColor: th.Muted, FontSize: th.em(0.8),
-		Hover:    &ui.Style{Background: th.Text.Alpha(0.08)},
-		Disabled: &ui.Style{Opacity: style.Frac(0.5), Background: style.Transparent}}).
+	btn := ui.Row().Style(style.Align(style.Center), style.Padding(th.em(0.2), th.em(0.45)), style.Radius(5), style.Gap(th.em(0.3)),
+		style.Cursor(style.CursorPointer), style.TextColor(th.Muted), style.FontSize(th.em(0.8)),
+		style.Hover(style.Background(th.Text.Alpha(0.08))),
+		style.Disabled(style.Opacity(0.5), style.Background(style.Transparent))).
 		Role(ui.RoleButton).Label(tx.CopyCode()).Focusable().Disabled(cs.open)
 	var cancel func()
 	ui.OnCleanup(func() {
@@ -260,9 +260,9 @@ func (b *CodeBlockView) CopyButton() ui.Element {
 	return btn.Children(func() {
 		size := th.em(0.95)
 		ui.Show(cs.copied, func() {
-			ui.Icon(checkIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
+			ui.Icon(checkIcon).Style(style.Width(size), style.Height(size))
 		}, func() {
-			ui.Icon(copyIcon).Style(ui.Style{Width: style.Px(size), Height: style.Px(size)})
+			ui.Icon(copyIcon).Style(style.Width(size), style.Height(size))
 		})
 		ui.Text(func() string {
 			if cs.copied.Get() {
@@ -280,19 +280,19 @@ func (b *CodeBlockView) Body() ui.Element {
 	st := b.st
 	th := &st.th
 	pad := th.em(th.CodeBlockPadding)
-	outer := ui.Style{Font: th.CodeFont, FontSize: th.em(th.CodeSize), LineHeight: th.CodeLineHeight, TabSize: 4}
+	outer := style.Of(style.Font(th.CodeFont), style.FontSize(th.em(th.CodeSize)), style.LineHeight(th.CodeLineHeight), style.TabSize(4))
 	if !st.o.WrapCode {
-		outer.Overflow = style.ScrollX
+		outer = style.Of(outer, style.Overflow(style.ScrollX))
 	}
 	return ui.Column().Style(outer).Children(func() {
-		col := ui.Style{Padding: style.Pad(th.em(0.25), pad, pad, pad)}
+		col := style.Padding(th.em(0.25), pad, pad, pad)
 		if !st.o.WrapCode {
-			col.NoShrink = true
-			col.Align = style.Start
+			col = style.Of(col, style.NoShrink(true))
+			col = style.Of(col, style.Align(style.Start))
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				st.note(ui.Spans(ch.spans).Style(ui.Style{NoWrap: !st.o.WrapCode}), b.r, ch, 0)
+				st.note(ui.Spans(ch.spans).Style(style.NoWrap(!st.o.WrapCode)), b.r, ch, 0)
 			})
 		})
 	})

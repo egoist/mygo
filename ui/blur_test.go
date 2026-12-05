@@ -14,10 +14,10 @@ func TestStyleBlurToNone(t *testing.T) {
 	blur := NewSignal[float32](8)
 	view := func(b func() float32) func() {
 		return func() {
-			Column().Style(Style{Background: gWhite, Padding: style.Pad(10)}).Children(func() {
+			Column().Style(style.Background(gWhite), style.Padding(10)).Children(func() {
 				// A transition, which links the code that blurs.
-				sized(10, 10, Style{Background: gBlue, Transition: &Transition{}})
-				Box().Style(func() Style { return Style{Background: gRed, Padding: style.Pad(4), Blur: b()} }).Children(func() {
+				sized(10, 10, style.Of(style.Background(gBlue), Animate(&Transition{})))
+				Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Background(gRed), style.Padding(4), style.Blur(b())) })).Children(func() {
 					Text("hello")
 				})
 			})

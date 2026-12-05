@@ -182,20 +182,20 @@ func (s *slider) release(t time.Time) {
 // The page's parts: the stage, as large as the demo's frame, centered in
 // the window, the card on it, and the slider over the card's track.
 var (
-	page     = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Background: pageColor}
-	stage    = ui.Style{Width: windowW, Height: windowH, NoShrink: true}
-	titleBar = ui.Style{Position: s.Absolute, Left: s.Px(0), Top: s.Px(0), Width: s.Fill}
+	page     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(pageColor))
+	stage    = s.Of(s.Width(windowW), s.Height(windowH), s.NoShrink(true))
+	titleBar = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill))
 	// The slider takes the keys, as assistive technology sees it, and the
 	// pointer across the track: it spans the thumb's travel and a little
 	// more.
-	track = ui.Style{Position: s.Absolute, Left: (windowW-cardW)/2 + trackX, Top: cardY + trackY - 6,
-		Width: trackW, Height: trackH + 12, Cursor: s.CursorPointer}
+	track = s.Of(s.Position(s.Absolute), s.Left((windowW-cardW)/2+trackX), s.Top(cardY+trackY-6),
+		s.Width(trackW), s.Height(trackH+12), s.Cursor(s.CursorPointer))
 )
 
 func (st *slider) view() {
 	c := ui.Current()
 	st.c = c
-	c.Root().Style(ui.Style{Background: pageColor})
+	c.Root().Style(s.Background(pageColor))
 	ui.Box().Style(page).Children(func() {
 		st.card = ui.Box().Style(stage).Draw(func(p *ui.Painter, r ui.Rect) {
 			// On whole DIPs so that the card's edges are crisp.
@@ -212,9 +212,9 @@ func (st *slider) view() {
 	})
 	// The title bar, under the window controls, drags the window.
 	bar := c.TitleBar()
-	ui.Box().Style(func() ui.Style {
-		return titleBar.With(ui.Style{Height: s.Px(max(bar.Get().Height, 32))})
-	}).DragWindow()
+	ui.Box().Style(s.Dynamic(func() s.Attr {
+		return s.Of(titleBar, s.Height(max(bar.Get().Height, 32)))
+	})).DragWindow()
 }
 
 // key steps the level with the arrows, Home and End.

@@ -87,11 +87,11 @@ func TestScrollbarLikeContainer(t *testing.T) {
 	dragging := NewSignal(false)
 	var sc, bar Element
 	tt := NewTester(func() {
-		Row().Style(Style{Width: 200, Height: 200}).Children(func() {
-			sc = Column().Style(Style{Width: 100, Height: 200, Overflow: style.Scroll}).Children(func() {
-				Box().Style(Style{Width: 100, Height: content, NoShrink: true})
+		Row().Style(style.Width(200), style.Height(200)).Children(func() {
+			sc = Column().Style(style.Width(100), style.Height(200), style.Overflow(style.Scroll)).Children(func() {
+				Box().Style(style.Width(100), style.Height(content), style.NoShrink(true))
 			})
-			bar = Box().Style(Style{Width: 100, Height: 200}).Draw(func(p *Painter, r Rect) {
+			bar = Box().Style(style.Width(100), style.Height(200)).Draw(func(p *Painter, r Rect) {
 				p.Scrollbar(Scrollbar{Box: r, View: r.H, Content: content, Offset: offset.Get()}, ScrollbarState{Dragging: dragging.Get()})
 			})
 		})
@@ -154,8 +154,8 @@ func scrollerTester(st ScrollbarStyle, setup func(Element)) (*Tester, Element) {
 		th := *LightTheme()
 		th.ScrollbarStyle = st
 		Current().SetTheme(&th)
-		sc = Box().Label("scroller").Style(Style{Width: 100, Height: 100, Overflow: style.ScrollBoth}).Children(func() {
-			Box().Label("content").OnClick(func() {}).Style(Style{Width: 400, Height: 400, NoShrink: true, Background: style.RGB(255, 255, 255)})
+		sc = Box().Label("scroller").Style(style.Width(100), style.Height(100), style.Overflow(style.ScrollBoth)).Children(func() {
+			Box().Label("content").OnClick(func() {}).Style(style.Width(400), style.Height(400), style.NoShrink(true), style.Background(style.RGB(255, 255, 255)))
 		})
 		if setup != nil {
 			setup(sc)
@@ -359,7 +359,7 @@ func TestScrollbarVirtualList(t *testing.T) {
 	items := ints(1000)
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(items, self, func(i int, r ListRow) {}).RowHeight(20).Style(Style{Padding: style.Pad(0)})
+		l = List(items, self, func(i int, r ListRow) {}).RowHeight(20).Style(style.Padding(0))
 	}, 300, 400)
 	tt.MoveTo(Point{150, 200})
 	id := l.node()
@@ -384,11 +384,11 @@ func TestScrollbarsTakeNoClicks(t *testing.T) {
 	var outer, under int
 	var sc Element
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 200, Height: 200}).Children(func() {
-			Box().OnClick(func() { under++ }).Style(Style{Position: style.Absolute, Width: 200, Height: 200})
-			Box().OnClick(func() { outer++ }).Style(Style{Width: 200, Height: 200}).Children(func() {
-				sc = ScrollView().Style(Style{Height: 100, MaxHeight: style.Px(100)}).Children(func() {
-					Box().Style(Style{Height: 400})
+		Box().Style(style.Width(200), style.Height(200)).Children(func() {
+			Box().OnClick(func() { under++ }).Style(style.Position(style.Absolute), style.Width(200), style.Height(200))
+			Box().OnClick(func() { outer++ }).Style(style.Width(200), style.Height(200)).Children(func() {
+				sc = ScrollView().Style(style.Height(100), style.MaxHeight(100)).Children(func() {
+					Box().Style(style.Height(400))
 				})
 			})
 		})
@@ -413,8 +413,8 @@ func TestScrollbarsTakeNoClicks(t *testing.T) {
 func TestScrollbarsShowWhileInnerThumbDrags(t *testing.T) {
 	tt := NewTester(func() {
 		ScrollView().Label("page").Children(func() {
-			List(ints(10000), self, textRow).RowHeight(20).Label("list").Style(Style{Height: 200, Width: 300})
-			Box().Style(Style{Height: 800})
+			List(ints(10000), self, textRow).RowHeight(20).Label("list").Style(style.Height(200), style.Width(300))
+			Box().Style(style.Height(800))
 		})
 	}, 400, 300)
 	page, l := tt.find("page"), box(t, tt, "list")
@@ -440,8 +440,8 @@ func TestScrollbarsStayAsRowsGo(t *testing.T) {
 			List(ints(10000), self, func(i int, _ ListRow) {
 				// What the pointer is over, made for each item.
 				Row().ContextMenu(func(m *Menu) { m.Item("Open") }).Children(func() { Textf("Row %d", i) })
-			}).RowHeight(20).Style(Style{Height: 200, Width: 300})
-			Box().Style(Style{Height: 800})
+			}).RowHeight(20).Style(style.Height(200), style.Width(300))
+			Box().Style(style.Height(800))
 		})
 	}, 400, 300)
 	bar := func() int {

@@ -52,24 +52,24 @@ func dragSize(n int) string {
 }
 
 var (
-	dropZone = ui.Style{Width: 440, Height: 150, Padding: s.Pad(12, 16), Gap: 8, Radius: 10, Justify: s.Center,
-		Background: s.Palette.Surface, BorderWidth: 1, BorderColor: s.Palette.Border}
-	dropOver  = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
-	dropEmpty = ui.Style{AlignSelf: s.Stretch, Align: s.Center, Gap: 6, TextColor: s.Palette.TextMuted}
-	dropName  = ui.Style{NoWrap: true, MaxWidth: 160}
-	dropLine  = ui.Style{NoWrap: true, FontSize: 12, TextColor: s.Palette.TextMuted, Grow: 1}
+	dropZone = s.Of(s.Width(440), s.Height(150), s.Padding(12, 16), s.Gap(8), s.Radius(10), s.Justify(s.Center),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	dropOver  = s.Of(dropZone, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+	dropEmpty = s.Of(s.AlignSelf(s.Stretch), s.Align(s.Center), s.Gap(6), s.TextColor(s.Palette.TextMuted))
+	dropName  = s.Of(s.NoWrap(true), s.MaxWidth(160))
+	dropLine  = s.Of(s.NoWrap(true), s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 )
 
 func init() {
 	demo("drag-and-drop", func() {
 		files := ui.NewSignalFunc[[]dragFile](nil, nil)
 		over := ui.NewSignal(false)
-		ui.Column().Style(func() ui.Style {
+		ui.Column().Style(s.Dynamic(func() s.Attr {
 			if over.Get() {
 				return dropOver
 			}
 			return dropZone
-		}).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(func(paths []string) { files.Set(dragRead(paths)) }).Children(func() {
+		})).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(func(paths []string) { files.Set(dragRead(paths)) }).Children(func() {
 			ui.Dynamic(func() {
 				fs := files.Get()
 				if len(fs) == 0 {
@@ -87,7 +87,7 @@ func init() {
 					ui.Row().Style(row).Children(func() {
 						ui.Icon(iconFile)
 						ui.Text(f.name).Style(dropName)
-						ui.Text(f.size).Style(small.With(noWrap))
+						ui.Text(f.size).Style(small, noWrap)
 						if f.line != "" {
 							ui.Text("“" + f.line + "”").Style(dropLine)
 						}

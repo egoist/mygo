@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -27,7 +28,7 @@ func TestNativeDataRepresentations(t *testing.T) {
 	options := ui.NewSignalFunc(opts, func(a, b transfer.DropOptions) bool { return false })
 	w := newWindow(t, mygo.WindowOptions{Title: "Data destinations", Width: 400, Height: 220, Content: ui.View(func() {
 		ui.Dynamic(func() {
-			ui.Box().Style(ui.Style{Width: 220, Height: 150}).Draw(countFrames(&frames)).
+			ui.Box().Style(s.Width(220), s.Height(150)).Draw(countFrames(&frames)).
 				OnDataDrop(options.Get(), func(d transfer.Drop) { drops = append(drops, d) })
 		})
 	})})

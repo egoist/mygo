@@ -84,7 +84,7 @@ type Axes struct {
 func Plot(axes Axes, build func(area ui.Element)) ui.Element {
 	label := axes.Label
 	if label == nil {
-		label = func(_ Side, t Tick) { ui.Text(t.Label).Style(ui.Style{NoWrap: true}) }
+		label = func(_ Side, t Tick) { ui.Text(t.Label).Style(style.NoWrap(true)) }
 	}
 	root := ui.Box().BaseStyle(plotGrid)
 	root.Children(func() {
@@ -112,24 +112,24 @@ func Plot(axes Axes, build func(area ui.Element)) ui.Element {
 var (
 	// plotGrid is a plot's grid: the area in the middle, the axes
 	// around it, each as wide or high as its labels.
-	plotGrid = ui.Style{
-		Columns: style.Tracks(style.FitContent(), style.Fr(1), style.FitContent()),
-		Rows:    style.Tracks(style.FitContent(), style.Fr(1), style.FitContent()),
-	}
-	plotArea = ui.Style{ColumnStart: 2, RowStart: 2, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+	plotGrid = style.Of(
+		style.Columns(style.Tracks(style.FitContent(), style.Fr(1), style.FitContent())),
+		style.Rows(style.Tracks(style.FitContent(), style.Fr(1), style.FitContent())),
+	)
+	plotArea = style.Of(style.ColumnStart(2), style.RowStart(2), style.MinWidth(0), style.MinHeight(0))
 )
 
 // axisCell places the axis of a side in its cell, gap clear of the area.
-func axisCell(side Side, gap float32) ui.Style {
+func axisCell(side Side, gap float32) style.Attr {
 	switch side {
 	case Left:
-		return ui.Style{ColumnStart: 1, RowStart: 2, Padding: style.Pad(0, gap, 0, 0)}
+		return style.Of(style.ColumnStart(1), style.RowStart(2), style.Padding(0, gap, 0, 0))
 	case Right:
-		return ui.Style{ColumnStart: 3, RowStart: 2, Padding: style.Pad(0, 0, 0, gap)}
+		return style.Of(style.ColumnStart(3), style.RowStart(2), style.Padding(0, 0, 0, gap))
 	case Top:
-		return ui.Style{ColumnStart: 2, RowStart: 1, Padding: style.Pad(0, 0, gap, 0)}
+		return style.Of(style.ColumnStart(2), style.RowStart(1), style.Padding(0, 0, gap, 0))
 	}
-	return ui.Style{ColumnStart: 2, RowStart: 3, Padding: style.Pad(gap, 0, 0, 0)}
+	return style.Of(style.ColumnStart(2), style.RowStart(3), style.Padding(gap, 0, 0, 0))
 }
 
 // axis lays out the labels of ticks along a side of the plot: each in a
@@ -166,7 +166,7 @@ func axis(side Side, ticks []Tick, label func(Side, Tick)) ui.Element {
 	// What is beside the area takes the size of its labels; what grows
 	// is the spaces between them, which shrink to nothing at once.
 	space := func(grow float32) {
-		ui.Box().Style(ui.Style{Grow: max(grow, 1e-6), Width: style.Px(0), Height: style.Px(0)})
+		ui.Box().Style(style.Grow(max(grow, 1e-6)), style.Width(0), style.Height(0))
 	}
 	return e.Children(func() {
 		prev := float32(0)
@@ -177,16 +177,16 @@ func axis(side Side, ticks []Tick, label func(Side, Tick)) ui.Element {
 			}
 			p = max(prev, min(1, p))
 			space(p - prev)
-			var slot ui.Style
+			var slot style.Attr
 			switch side {
 			case Left:
-				slot = ui.Style{Direction: style.Horizontal, Height: style.Px(0), Align: style.Center, Justify: style.End, NoShrink: true}
+				slot = style.Of(style.Direction(style.Horizontal), style.Height(0), style.Align(style.Center), style.Justify(style.End), style.NoShrink(true))
 			case Right:
-				slot = ui.Style{Direction: style.Horizontal, Height: style.Px(0), Align: style.Center, NoShrink: true}
+				slot = style.Of(style.Direction(style.Horizontal), style.Height(0), style.Align(style.Center), style.NoShrink(true))
 			case Top:
-				slot = ui.Style{Width: style.Px(0), Align: style.Center, Justify: style.End, NoShrink: true}
+				slot = style.Of(style.Width(0), style.Align(style.Center), style.Justify(style.End), style.NoShrink(true))
 			default:
-				slot = ui.Style{Width: style.Px(0), Align: style.Center, NoShrink: true}
+				slot = style.Of(style.Width(0), style.Align(style.Center), style.NoShrink(true))
 			}
 			ui.Box().Style(slot).Children(func() { label(side, t) })
 			prev = p
@@ -203,11 +203,11 @@ func percent(f float32) style.Length { return style.Percent(100 * f) }
 // with a look merged over it, for a mark that follows them.
 //
 //	ui.Box().Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, v.Get())).With(bar) })
-func RectStyle(x, y Span) ui.Style {
+func RectStyle(x, y Span) style.Attr {
 	x0, x1 := min(x.Lo, x.Hi), max(x.Lo, x.Hi)
 	y0, y1 := min(y.Lo, y.Hi), max(y.Lo, y.Hi)
-	return ui.Style{Position: style.Absolute, Left: percent(x0), Width: percent(x1 - x0),
-		Top: percent(1 - y1), Height: percent(y1 - y0)}
+	return style.Of(style.Position(style.Absolute), style.Left(percent(x0)), style.Width(percent(x1-x0)),
+		style.Top(percent(1-y1)), style.Height(percent(y1-y0)))
 }
 
 // Rect places a mark over the stretch x along the plot and y up it, as a
@@ -229,13 +229,13 @@ func Rect(x, y Span) ui.Element {
 //	chart.Anchor(x.At(i), y.At(v), s.Center, s.End, func() {
 //		ui.Text(label).Style(ui.Style{NoWrap: true})
 //	})
-func Anchor(x, y float32, h, v style.Align, build func()) ui.Element {
+func Anchor(x, y float32, h, v style.Alignment, build func()) ui.Element {
 	var inner ui.Element
 	// A box of no size at the point, which places its content across
 	// both ways: across the row for v, across the column for h.
-	ui.Row().Style(ui.Style{Position: style.Absolute, Left: percent(x), Top: percent(1 - y),
-		Width: style.Px(0), Height: style.Px(0), Align: v}).Children(func() {
-		inner = ui.Column().Style(ui.Style{Width: style.Px(0), Align: h, NoShrink: true}).Children(build)
+	ui.Row().Style(style.Position(style.Absolute), style.Left(percent(x)), style.Top(percent(1-y)),
+		style.Width(0), style.Height(0), style.Align(v)).Children(func() {
+		inner = ui.Column().Style(style.Width(0), style.Align(h), style.NoShrink(true)).Children(build)
 	})
 	return inner
 }
@@ -248,7 +248,7 @@ func Anchor(x, y float32, h, v style.Align, build func()) ui.Element {
 func Point(x, y, w, h float32) ui.Element {
 	var mark ui.Element
 	Anchor(x, y, style.Center, style.Center, func() {
-		mark = ui.Box().BaseStyle(ui.Style{Width: style.Px(w), Height: style.Px(h), NoShrink: true})
+		mark = ui.Box().BaseStyle(style.Width(w), style.Height(h), style.NoShrink(true))
 	})
 	return mark
 }
@@ -258,9 +258,9 @@ func Point(x, y, w, h float32) ui.Element {
 // color with a Background; RuleY a horizontal one at y up it.
 func RuleX(x, width float32) ui.Element {
 	var rule ui.Element
-	ui.Column().Style(ui.Style{Position: style.Absolute, Left: percent(x), Top: style.Px(0), Bottom: style.Px(0),
-		Width: style.Px(0), Align: style.Center}).Children(func() {
-		rule = ui.Box().BaseStyle(ui.Style{Width: style.Px(width), Height: style.Fill})
+	ui.Column().Style(style.Position(style.Absolute), style.Left(percent(x)), style.Top(0), style.Bottom(0),
+		style.Width(0), style.Align(style.Center)).Children(func() {
+		rule = ui.Box().BaseStyle(style.Width(width), style.Height(style.Fill))
 	})
 	return rule
 }
@@ -269,9 +269,9 @@ func RuleX(x, width float32) ui.Element {
 // it.
 func RuleY(y, height float32) ui.Element {
 	var rule ui.Element
-	ui.Row().Style(ui.Style{Position: style.Absolute, Top: percent(1 - y), Left: style.Px(0), Right: style.Px(0),
-		Height: style.Px(0), Align: style.Center}).Children(func() {
-		rule = ui.Box().BaseStyle(ui.Style{Height: style.Px(height), Width: style.Fill})
+	ui.Row().Style(style.Position(style.Absolute), style.Top(percent(1-y)), style.Left(0), style.Right(0),
+		style.Height(0), style.Align(style.Center)).Children(func() {
+		rule = ui.Box().BaseStyle(style.Height(height), style.Width(style.Fill))
 	})
 	return rule
 }

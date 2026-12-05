@@ -26,11 +26,11 @@ mygo.App.WhenReady(func() {
 ```go
 func (app *notes) view() {
 	app.router.SystemStack = true // on desktops and in browsers, nothing changes
-	ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		if !app.router.InSystemStack() {
 			ui.Row().Children(func() {
 				ui.BackButton(app.router)
-				ui.Text(app.router.Title).Style(ui.Style{FontWeight: s.Bold})
+				ui.Text(app.router.Title).Style(s.FontWeight(s.Bold))
 			})
 		}
 		app.router.View(func(r *ui.Route) {
@@ -73,7 +73,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Draft", OwnScene: true, Content: ui.Vi
 `Element.PullToRefresh` 让手指把滚动容器拉过顶部：
 
 ```go
-ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).PullToRefresh(app.refreshing, func() {
+ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).PullToRefresh(app.refreshing, func() {
 	go func() {
 		items := fetch()
 		win.Update(func() { app.items.Set(items); app.refreshing.Set(false) })
@@ -117,7 +117,7 @@ ui.TextInput(app.email).
 来自网络的图片用 `ui/netimage` 代替 `ui.Image`：
 
 ```go
-netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: 80, Height: 80, Radius: 40})
+netimage.Image(user.AvatarURL, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(40))
 ```
 
 占位符先占住它们的位置，图片加载完成后淡入。只要有空间，它们就留在内存中，并按服务器的缓存头在多次运行之间保存在磁盘上，离线时也能显示。屏幕上的图片先于惯性滑动划过的图片下载，轮到时已经划走的图片根本不会下载。桌面和浏览器也能使用它。

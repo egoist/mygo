@@ -11,8 +11,8 @@ import (
 
 // zoomText is a line of text, laid out in a box of fixed size.
 func zoomText() {
-	Column().Style(Style{Width: 160, Height: 30, Padding: style.Pad(6)}).Children(func() {
-		Text("Hamburgefonstiv 0123").Style(Style{FontSize: 13})
+	Column().Style(style.Width(160), style.Height(30), style.Padding(6)).Children(func() {
+		Text("Hamburgefonstiv 0123").Style(style.FontSize(13))
 	})
 }
 
@@ -65,13 +65,13 @@ func TestZoomHitTesting(t *testing.T) {
 	tt := NewTester(func() {
 		c := Current()
 		size, bar = c.Size(), c.TitleBar()
-		Column().Style(Style{Align: style.Start}).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
 			Row().Children(func() {
-				Box().Style(Style{Width: 50, Height: 50}).Label("A").OnClick(func() { clicked = "A"; zoom = c.Zoom() })
-				Box().Style(Style{Width: 10, Height: 50})
-				Box().Style(Style{Width: 50, Height: 50}).Label("B").OnClick(func() { clicked = "B"; zoom = c.Zoom() })
+				Box().Style(style.Width(50), style.Height(50)).Label("A").OnClick(func() { clicked = "A"; zoom = c.Zoom() })
+				Box().Style(style.Width(10), style.Height(50))
+				Box().Style(style.Width(50), style.Height(50)).Label("B").OnClick(func() { clicked = "B"; zoom = c.Zoom() })
 			})
-			Box().Style(Style{Width: 100, Height: 40}).OnScroll(func(ev ScrollEvent) bool {
+			Box().Style(style.Width(100), style.Height(40)).OnScroll(func(ev ScrollEvent) bool {
 				scrolled += ev.DY
 				return true
 			})
@@ -134,7 +134,7 @@ func TestZoomSetByTheView(t *testing.T) {
 	tt := NewTester(func() {
 		c := Current()
 		Effect(func() { c.SetZoom(z.Get()) })
-		box = Box().Style(Style{Width: s100, Height: s100})
+		box = Box().Style(style.Width(s100), style.Height(s100))
 	}, 300, 200)
 	z.Set(1.5)
 	tt.Frame()
@@ -161,10 +161,10 @@ var s100 = style.Percent(100)
 // button.
 func TestZoomTellsTheWindowsCoordinates(t *testing.T) {
 	view := func() {
-		Column().Style(Style{Padding: style.Pad(10), Gap: 10, Align: style.Start}).Children(func() {
-			TextInput(NewSignal("Ada")).Style(Style{Width: 120}).Label("Name")
-			Row().Style(Style{Padding: style.Pad(8)}).Children(func() { Text("Report") }).ContextMenu(func(m *Menu) { m.Item("Open") })
-			Box().Style(Style{Width: 30, Height: 20}).MaximizeButton()
+		Column().Style(style.Padding(10), style.Gap(10), style.Align(style.Start)).Children(func() {
+			TextInput(NewSignal("Ada")).Style(style.Width(120)).Label("Name")
+			Row().Style(style.Padding(8)).Children(func() { Text("Report") }).ContextMenu(func(m *Menu) { m.Item("Open") })
+			Box().Style(style.Width(30), style.Height(20)).MaximizeButton()
 		})
 	}
 	type told struct {

@@ -32,22 +32,22 @@ type Gradient interface {
 	// paintBox paints the background and border of an element whose
 	// style has a gradient (Painter.gradientBox): a method, so that apps
 	// that make no gradient do not link it.
-	paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style)
+	paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle)
 }
 
-func (g *LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *LinearGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *RadialGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *ConicGradient) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 
-func (g *Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *Style) {
+func (g *Stripes) paintBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle) {
 	gradientBox(p, xe, box, radii, st)
 }
 

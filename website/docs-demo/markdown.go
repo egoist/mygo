@@ -21,9 +21,9 @@ var (
 )
 
 var (
-	mdPage     = ui.Style{AlignSelf: s.Stretch, Grow: 1, MinHeight: s.Px(0), Gap: 12}
-	mdControls = ui.Style{Direction: s.Horizontal, Gap: 12, Align: s.Center, NoShrink: true}
-	mdScroll   = ui.Style{Grow: 1, MinHeight: s.Px(0)}
+	mdPage     = s.Of(s.AlignSelf(s.Stretch), s.Grow(1), s.MinHeight(0), s.Gap(12))
+	mdControls = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
+	mdScroll   = s.Of(s.Grow(1), s.MinHeight(0))
 )
 
 func init() {

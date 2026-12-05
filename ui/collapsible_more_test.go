@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+)
 
 // TestAccordionDisabledHeaders: in an AccordionBase, the arrows, Home and
 // End pass over the triggers disabled.
@@ -12,7 +16,7 @@ func TestAccordionDisabledHeaders(t *testing.T) {
 		acc.Root.Children(func() {
 			for i, name := range names {
 				item := acc.Item(NewSignal(false))
-				item.Trigger.Label(name).Style(Style{Height: 30}).Disabled(off[i]).Children(func() { Text(name) })
+				item.Trigger.Label(name).Style(s.Height(30)).Disabled(off[i]).Children(func() { Text(name) })
 			}
 		})
 	}, 200, 200)

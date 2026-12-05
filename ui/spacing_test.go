@@ -18,7 +18,7 @@ func TestSpacingScalesWidgets(t *testing.T) {
 			th := *c.Theme()
 			th.Spacing = spacing
 			c.SetTheme(&th)
-			Column().Style(Style{Align: sty.Start}).Children(func() {
+			Column().Style(sty.Align(sty.Start)).Children(func() {
 				Button("OK").Label("button")
 				Checkbox(on, "").Label("check")
 				Tabs(tab, "One", "Two")
@@ -65,7 +65,7 @@ func TestSpacingChangeRestyles(t *testing.T) {
 			th.Spacing = sp.Get()
 			c.SetTheme(&th)
 		})
-		Column().Style(Style{Align: sty.Start}).Children(func() { Button("OK").Label("button") })
+		Column().Style(sty.Align(sty.Start)).Children(func() { Button("OK").Label("button") })
 	}, 400, 300)
 	before := box(t, tt, "button")
 	sp.Set(6)

@@ -11,12 +11,12 @@ import (
 )
 
 var (
-	display   = ui.Style{FontSize: 28, FontWeight: s.Bold}
-	decorated = ui.Style{Italic: true, Underline: true, Strikethrough: true}
-	spaced    = ui.Style{FontSize: 12, FontWeight: s.Bold, LetterSpacing: 2, TextColor: s.Palette.TextMuted}
+	display   = s.Of(s.FontSize(28), s.FontWeight(s.Bold))
+	decorated = s.Of(s.Italic(true), s.Underline(true), s.Strikethrough(true))
+	spaced    = s.Of(s.FontSize(12), s.FontWeight(s.Bold), s.LetterSpacing(2), s.TextColor(s.Palette.TextMuted))
 	// keyCap is a key in a sentence: its padded background hugs its
 	// glyph.
-	keyCap = ui.Style{Font: "monospace", FontSize: 12, Padding: s.Pad(1, 5), Radius: 4, Background: s.Palette.Surface}
+	keyCap = s.Of(s.Font("monospace"), s.FontSize(12), s.Padding(1, 5), s.Radius(4), s.Background(s.Palette.Surface))
 )
 
 func (g *gallery) text() {
@@ -35,7 +35,7 @@ func (g *gallery) text() {
 				return ""
 			})
 			ui.Field("About you", func() {
-				ui.TextArea(bio).Placeholder("Multiple lines, with undo, selection and input methods.").Style(ui.Style{Height: 110})
+				ui.TextArea(bio).Placeholder("Multiple lines, with undo, selection and input methods.").Style(s.Height(110))
 			}).Description(func() string { return fmt.Sprintf("%d characters", utf8.RuneCountInString(bio.Get())) })
 			ui.Fieldset("Optional", func() {
 				ui.Field("Birthday", func() { ui.DateInput(birthday) })
@@ -48,7 +48,7 @@ func (g *gallery) text() {
 		finding, query, at := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
 		ui.Shortcut(ui.Cmd, ui.KeyF, func() { finding.Set(true) })
 		ui.Show(func() bool { return !finding.Get() }, func() {
-			ui.Button("Find…").Style(ui.Style{AlignSelf: s.Start}).OnClick(func() { finding.Set(true) })
+			ui.Button("Find…").Style(s.AlignSelf(s.Start)).OnClick(func() { finding.Set(true) })
 		})
 		ui.FindBar(finding, query, func() int {
 			if q := query.Get(); q != "" {
@@ -65,11 +65,11 @@ func (g *gallery) text() {
 			ui.Text("Rich text mixes ")
 			ui.Text("bold").Style(bold)
 			ui.Text(", ")
-			ui.Text("colored").Style(ui.Style{TextColor: s.Palette.Accent})
+			ui.Text("colored").Style(s.TextColor(s.Palette.Accent))
 			ui.Text(", ")
-			ui.Text("large").Style(ui.Style{FontSize: 20})
+			ui.Text("large").Style(s.FontSize(20))
 			ui.Text(" and ")
-			ui.Text("underlined").Style(ui.Style{Underline: true})
+			ui.Text("underlined").Style(s.Underline(true))
 			ui.Text(" runs in one paragraph.")
 		})
 		ui.Text("Monospace: func main() {}").Style(mono)
@@ -88,7 +88,7 @@ func (g *gallery) text() {
 			ui.Text(" that wrap together, with ")
 			ui.Link("links", "https://github.com/egoist/mygo/blob/main/docs/ui/text.md")
 			ui.Text(" Tab reaches, an ")
-			ui.Text("abbr.").Style(ui.Style{DottedUnderline: true}).Tooltip("An abbreviation, with a tooltip of its own")
+			ui.Text("abbr.").Style(s.DottedUnderline(true)).Tooltip("An abbreviation, with a tooltip of its own")
 			ui.Text(" and keys such as ")
 			ui.Text("⌘").Style(keyCap)
 			ui.Text(" ")
@@ -97,9 +97,9 @@ func (g *gallery) text() {
 		})
 		ui.RichText(func() {
 			ui.Text("Superscripts rise and subscripts drop: E = mc")
-			ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: 6})
+			ui.Text("2").Style(s.FontSize(9), s.BaselineShift(6))
 			ui.Text(", and water is H")
-			ui.Text("2").Style(ui.Style{FontSize: 9, BaselineShift: -3})
+			ui.Text("2").Style(s.FontSize(9), s.BaselineShift(-3))
 			ui.Text("O.")
 		})
 		ui.RichText(func() {
@@ -126,8 +126,8 @@ func (g *gallery) text() {
 		}).Selectable()
 		// A selection shared by the texts of a container, from a heading
 		// to the end of a list, as a web page's.
-		ui.Column().Style(ui.Style{Gap: 4, Padding: s.Pad(10), Radius: 8, Background: s.Palette.Surface}).Selectable().Children(func() {
-			ui.Text("One selection across texts").Style(ui.Style{FontWeight: s.Bold})
+		ui.Column().Style(s.Gap(4), s.Padding(10), s.Radius(8), s.Background(s.Palette.Surface)).Selectable().Children(func() {
+			ui.Text("One selection across texts").Style(s.FontWeight(s.Bold))
 			ui.Text("Drag from this heading down to the last line: the texts of the box are selected as one, and copy as one.")
 			ui.Text("— the last line")
 		})

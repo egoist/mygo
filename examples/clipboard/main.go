@@ -112,13 +112,13 @@ func (d *demo) copyFile() {
 }
 
 var (
-	page  = ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(20), Gap: 12}
-	title = ui.Style{FontSize: 24, FontWeight: s.Bold}
-	muted = ui.Style{TextColor: s.Palette.TextMuted}
-	card  = ui.Style{Padding: s.Pad(16), BorderWidth: 1, BorderColor: s.Palette.Border, Radius: 8}
-	over  = card.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
-	bold  = ui.Style{FontWeight: s.Bold}
-	row   = ui.Style{Direction: s.Horizontal, Gap: 8}
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12))
+	title = s.Of(s.FontSize(24), s.FontWeight(s.Bold))
+	muted = s.TextColor(s.Palette.TextMuted)
+	card  = s.Of(s.Padding(16), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8))
+	over  = s.Of(card, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+	bold  = s.FontWeight(s.Bold)
+	row   = s.Of(s.Direction(s.Horizontal), s.Gap(8))
 )
 
 func (d *demo) view() {
@@ -128,7 +128,7 @@ func (d *demo) view() {
 		ui.Text("Clipboard and drag data").Style(title)
 		ui.Text("Copy or drag the same note as text, HTML, or lazy JSON. Paste in another app to use its preferred representation.").Style(muted)
 		ui.TextInput(d.title).Placeholder("Title").Label("Title")
-		ui.TextArea(d.body).Label("Body").Style(ui.Style{Height: 90})
+		ui.TextArea(d.body).Label("Body").Style(s.Height(90))
 		ui.Row().Style(row).Children(func() {
 			ui.Button("Copy note").OnClick(d.copyNote)
 			ui.Button("Paste").OnClick(d.paste)
@@ -137,16 +137,16 @@ func (d *demo) view() {
 		ui.Box().Style(card).DragDataFrom(d.data).Children(func() { ui.Text("Drag this note").Style(bold) })
 		dragging := ui.NewSignal(false)
 		opts := transfer.DropOptions{Formats: []transfer.Format{noteFormat, transfer.Text, transfer.FileList, transfer.URIList}}
-		ui.Box().Style(func() ui.Style {
+		ui.Box().Style(s.Dynamic(func() s.Attr {
 			if dragging.Get() {
 				return over
 			}
 			return card
-		}).OnDataDragOver(func(_ transfer.Offer, on bool) { dragging.Set(on) }).
+		})).OnDataDragOver(func(_ transfer.Offer, on bool) { dragging.Set(on) }).
 			OnDataDrop(opts, func(drop transfer.Drop) { d.receive(drop.Data) }).
 			Children(func() { ui.Text("Drop notes, text, or files here") })
 		ui.Row().Style(row).Children(func() {
-			ui.TextInput(d.path).Placeholder("Absolute file path").Label("File path").Style(ui.Style{Grow: 1})
+			ui.TextInput(d.path).Placeholder("Absolute file path").Label("File path").Style(s.Grow(1))
 			ui.Button("Copy file").OnClick(d.copyFile)
 		})
 		ui.Textf("JSON requests: %d · Clipboard releases: %d", d.providers, d.releases).Style(muted)

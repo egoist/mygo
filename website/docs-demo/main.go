@@ -59,10 +59,10 @@ func main() {
 }
 
 var (
-	previewStyle = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12, Padding: s.Pad(20)}
-	indexPage    = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill}
-	indexPane    = ui.Style{Grow: 1, MinWidth: s.Px(0)}
-	indexTitle   = ui.Style{Padding: s.Pad(12), TextColor: s.Palette.TextMuted}
+	previewStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(20))
+	indexPage    = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
+	indexPane    = s.Of(s.Grow(1), s.MinWidth(0))
+	indexTitle   = s.Of(s.Padding(12), s.TextColor(s.Palette.TextMuted))
 )
 
 // preview shows a demo in the middle of the window, as a page of the docs
@@ -86,7 +86,7 @@ func index() {
 					ui.SidebarItem(name, nil, name)
 				}
 			})
-		}).Label("Demos").Style(ui.Style{Width: 200})
+		}).Label("Demos").Style(s.Width(200))
 		ui.Column().Style(indexPane).Children(func() {
 			ui.Text(func() string { return chosen.Get() + " (docs/ui/" + chosen.Get() + ".md)" }).Style(indexTitle)
 			ui.Dynamic(func() {

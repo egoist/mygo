@@ -384,7 +384,7 @@ func TestImageInView(t *testing.T) {
 	t.Cleanup(func() { idle(t, shared) })
 	var src ui.Reader[ui.ImageSource]
 	tt := ui.NewTester(func() {
-		Image(s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
+		Image(s.URL).Style(style.Width(40), style.Height(40))
 		src = Load(s.URL)
 	}, 100, 100)
 	// The placeholder, the theme's border color, until the picture comes.
@@ -405,7 +405,7 @@ func TestImageInView(t *testing.T) {
 	// there, and reading none untracked.
 	var again ui.Reader[ui.ImageSource]
 	tt2 := ui.NewTester(func() {
-		Image(s.URL).Style(ui.Style{Width: style.Px(40), Height: style.Px(40)})
+		Image(s.URL).Style(style.Width(40), style.Height(40))
 		again = Load(s.URL)
 	}, 100, 100)
 	if again.Peek() == nil {
@@ -431,7 +431,7 @@ func TestViewGoneLeaves(t *testing.T) {
 	t.Setenv("HOME", dir)
 	show := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
-		ui.Show(show, func() { Image(s.URL + "/gone").Style(ui.Style{Width: style.Px(40), Height: style.Px(40)}) })
+		ui.Show(show, func() { Image(s.URL+"/gone").Style(style.Width(40), style.Height(40)) })
 	}, 100, 100)
 	wait.For(t, "the download", arrived)
 	waiters := func() int {

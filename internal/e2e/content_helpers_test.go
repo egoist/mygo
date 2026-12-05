@@ -11,7 +11,7 @@ import (
 )
 
 // fill is the style of an element taking all of its parent's room.
-var fill = ui.Style{Width: style.Fill, Height: style.Fill}
+var fill = style.Of(style.Width(style.Fill), style.Height(style.Fill))
 
 // setBackground has the view fill the window with col, in both
 // appearances, in place of the theme's background.
@@ -31,7 +31,7 @@ func clearBackground() { setBackground(style.Transparent) }
 func clearView() *ui.Content { return ui.View(clearBackground) }
 
 // whiteFill is fill, painted white.
-var whiteFill = ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(255, 255, 255)}
+var whiteFill = style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255)))
 
 // countFrames returns a Draw function counting the frames that paint its
 // element: put on the view's outer element, it tells the first frame.
@@ -66,7 +66,7 @@ func keyShortcuts(keys ...any) func(n *platform.AccessNode) {
 
 // webViewSlot shows the web view v holds, styled st, once it holds one:
 // a window makes its web views after it opens.
-func webViewSlot(v *ui.Signal[*mygo.WebView], st ui.Style) {
+func webViewSlot(v *ui.Signal[*mygo.WebView], st style.Attr) {
 	ui.Dynamic(func() {
 		if wv := v.Get(); wv != nil {
 			ui.WebView(wv).Style(st)

@@ -14,7 +14,7 @@ import (
 func tableOf(cols []TableColumn, names []string, w float32, opts func(tb *TableElement[int, int])) (*Tester, **TableElement[int, int]) {
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			tb = Table(ints(len(names)), self, cols, func(row, col int) {
 				switch col {
 				case 0:
@@ -401,7 +401,7 @@ func wideTable(count int, width float32, frozen int, virtual bool, made map[int]
 	}
 	var tb *TableElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			tb = Table(ints(20), self, cols, func(row, col int) {
 				if made != nil {
 					made[col]++
@@ -625,10 +625,10 @@ func TestTableSortableHeaderByKeyboard(t *testing.T) {
 	sel := NewSignal(-1)
 	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind"}, {Title: "Price", Sortable: true}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Button("Before")
 			Table(ints(3), self, cols, func(row, col int) { Textf("%d %d", row, col) }).
-				Sort(sort).Select(sel).Style(Style{Height: 200, Grow: 0}).Label("Items")
+				Sort(sort).Select(sel).Style(style.Height(200)).Label("Items")
 			Button("After")
 		})
 	}, 600, 400)

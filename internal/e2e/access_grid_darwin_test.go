@@ -25,7 +25,7 @@ import (
 func TestAccessGrid(t *testing.T) {
 	var frames atomic.Int32
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
 			spreadsheet()
 			ui.Column().Role(platform.RoleTreeGrid).Label("Outline").Children(func() {
 				gridRow("src", func(n *platform.AccessNode) { n.Level = 1 }, func() { gridCell("src", nil) })

@@ -106,8 +106,8 @@ func TestMeterAndRating(t *testing.T) {
 	used := NewSignal(50.0)
 	stars := NewSignal(2)
 	tt := NewTester(func() {
-		Column().Style(Style{Gap: 8, Align: style.Start}).Children(func() {
-			Meter(used, 0, 100, &MeterLevels{Warning: 80, Critical: 95}).Label("Disk").Style(Style{Width: 200})
+		Column().Style(style.Gap(8), style.Align(style.Start)).Children(func() {
+			Meter(used, 0, 100, &MeterLevels{Warning: 80, Critical: 95}).Label("Disk").Style(style.Width(200))
 			Rating(stars, 5).Label("Stars")
 		})
 	}, 300, 100)

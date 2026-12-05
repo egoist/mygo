@@ -203,24 +203,24 @@ func pageOf(path string) string {
 
 // The looks the pages share.
 var (
-	window   = ui.Style{Direction: s.Horizontal, Width: s.Fill, Height: s.Fill, Align: s.Stretch}
-	mainPane = ui.Style{Grow: 1, MinWidth: s.Px(0)}
-	pageBody = ui.Style{Grow: 1, Padding: s.Pad(12, 32, 28), Gap: 18}
-	title    = ui.Style{FontSize: 26, FontWeight: s.Bold}
-	muted    = ui.Style{TextColor: s.Palette.TextMuted}
-	small    = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted}
-	bold     = ui.Style{FontWeight: s.Bold}
-	noWrap   = ui.Style{NoWrap: true, MaxLines: 1}
-	grow     = ui.Style{Grow: 1}
-	row      = ui.Style{Direction: s.Horizontal, Gap: 8, Align: s.Center}
-	wrapRow  = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start, Wrap: true}
-	mono     = ui.Style{Font: "monospace"}
-	cardLook = ui.Style{Padding: s.Pad(18), Gap: 12, Radius: 10, Background: s.Palette.Background, BorderWidth: 1,
-		BorderColor: s.Palette.Border, Shadow: s.Shadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}}
-	cardTitle = ui.Style{FontSize: 15, FontWeight: s.Bold}
-	twoUp     = ui.Style{Direction: s.Horizontal, Gap: 16, Align: s.Start}
-	half      = ui.Style{MinWidth: s.Px(0)}
-	cardGrid  = ui.Style{Columns: s.Repeat(2, s.Fr(1)), Gap: 16, Align: s.Start}
+	window   = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch))
+	mainPane = s.Of(s.Grow(1), s.MinWidth(0))
+	pageBody = s.Of(s.Grow(1), s.Padding(12, 32, 28), s.Gap(18))
+	title    = s.Of(s.FontSize(26), s.FontWeight(s.Bold))
+	muted    = s.TextColor(s.Palette.TextMuted)
+	small    = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	bold     = s.FontWeight(s.Bold)
+	noWrap   = s.Of(s.NoWrap(true), s.MaxLines(1))
+	grow     = s.Grow(1)
+	row      = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
+	wrapRow  = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Align(s.Start), s.Wrap(true))
+	mono     = s.Font("monospace")
+	cardLook = s.Of(s.Padding(18), s.Gap(12), s.Radius(10), s.Background(s.Palette.Background), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.06)}))
+	cardTitle = s.Of(s.FontSize(15), s.FontWeight(s.Bold))
+	twoUp     = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Align(s.Start))
+	half      = s.MinWidth(0)
+	cardGrid  = s.Of(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16), s.Align(s.Start))
 )
 
 // card is a box of a page, under a title: its look is the box's own
@@ -324,8 +324,8 @@ func (g *gallery) page(r *ui.Route) {
 }
 
 var (
-	toolbarStyle = ui.Style{Padding: s.Pad(8, 24, 0)}
-	toggleOn     = ui.Style{Checked: &ui.Style{Background: s.Palette.Accent.Alpha(0.18)}}
+	toolbarStyle = s.Padding(8, 24, 0)
+	toggleOn     = s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))
 )
 
 // toolbar goes back and forward in the history of the pages, and shows
@@ -357,10 +357,10 @@ func (g *gallery) toolbar() {
 }
 
 var (
-	field = ui.Style{Direction: s.Horizontal, Gap: 12}
-	label = ui.Style{TextColor: s.Palette.TextMuted, Width: 80}
-	box   = ui.Style{MaxWidth: 420}
-	links = ui.Style{Direction: s.Horizontal, Gap: 16}
+	field = s.Of(s.Direction(s.Horizontal), s.Gap(12))
+	label = s.Of(s.TextColor(s.Palette.TextMuted), s.Width(80))
+	box   = s.MaxWidth(420)
+	links = s.Of(s.Direction(s.Horizontal), s.Gap(16))
 )
 
 // listRow shows a row of the list, from the List page: the arrows in the
@@ -402,10 +402,10 @@ func (g *gallery) listRow(r *ui.Route) {
 }
 
 var (
-	side      = ui.Style{Width: 200, Padding: s.Pad(16, 0), Background: s.Palette.Surface, NoShrink: true}
-	sideTitle = ui.Style{FontSize: 13, FontWeight: s.Bold, TextColor: s.Palette.TextMuted, Padding: s.Pad(4, 20, 6)}
-	sideList  = ui.Style{Grow: 1, Background: s.Transparent}
-	clock     = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, Padding: s.Pad(0, 20)}
+	side      = s.Of(s.Width(200), s.Padding(16, 0), s.Background(s.Palette.Surface), s.NoShrink(true))
+	sideTitle = s.Of(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(4, 20, 6))
+	sideList  = s.Of(s.Grow(1), s.Background(s.Transparent))
+	clock     = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, 20))
 )
 
 // sidebar chooses the pages, in two sections that hide and show; the
@@ -441,13 +441,13 @@ func (g *gallery) sidebar() {
 }
 
 var (
-	counterText = ui.Style{FontSize: 40, FontWeight: s.Bold}
-	square      = ui.Style{Width: 44}
-	spark       = ui.Style{Width: 260, Height: 80, Radius: 6, Background: s.Palette.Surface}
-	note        = ui.Style{MaxWidth: 260, TextColor: s.Palette.TextMuted}
-	dropZone    = ui.Style{Width: 260, Height: 80, Padding: s.Pad(8, 12), Gap: 2, Radius: 6, Background: s.Palette.Surface,
-		BorderWidth: 1, BorderColor: s.Palette.Border, Justify: s.Center, Align: s.Center}
-	dropOver = dropZone.With(ui.Style{BorderWidth: 2, BorderColor: s.Palette.Accent})
+	counterText = s.Of(s.FontSize(40), s.FontWeight(s.Bold))
+	square      = s.Width(44)
+	spark       = s.Of(s.Width(260), s.Height(80), s.Radius(6), s.Background(s.Palette.Surface))
+	note        = s.Of(s.MaxWidth(260), s.TextColor(s.Palette.TextMuted))
+	dropZone    = s.Of(s.Width(260), s.Height(80), s.Padding(8, 12), s.Gap(2), s.Radius(6), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Justify(s.Center), s.Align(s.Center))
+	dropOver = s.Of(dropZone, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 )
 
 func (g *gallery) overview() {
@@ -469,12 +469,12 @@ func (g *gallery) overview() {
 		card("Files", func() {
 			files := ui.NewSignalFunc[[]string](nil, nil)
 			over := ui.NewSignal(false)
-			ui.Column().Style(func() ui.Style {
+			ui.Column().Style(s.Dynamic(func() s.Attr {
 				if over.Get() {
 					return dropOver
 				}
 				return dropZone
-			}).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(files.Set).Children(func() {
+			})).Label("Drop zone").OnFileDragOver(over.Set).OnFileDrop(files.Set).Children(func() {
 				ui.Dynamic(func() {
 					fs := files.Get()
 					if len(fs) == 0 {
@@ -485,7 +485,7 @@ func (g *gallery) overview() {
 							ui.Text(fmt.Sprintf("and %d more", len(fs)-i)).Style(small)
 							break
 						}
-						ui.Text(filepath.Base(f)).Style(ui.Style{FontSize: 12, MaxLines: 1})
+						ui.Text(filepath.Base(f)).Style(s.FontSize(12), s.MaxLines(1))
 					}
 				})
 			})
@@ -519,8 +519,8 @@ func (g *gallery) sparkline() {
 }
 
 var (
-	modalButtons = ui.Style{Direction: s.Horizontal, Gap: 8, Justify: s.End}
-	modalTitle   = ui.Style{FontSize: 18, FontWeight: s.Bold}
+	modalButtons = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.End))
+	modalTitle   = s.Of(s.FontSize(18), s.FontWeight(s.Bold))
 )
 
 // modal is the dialog that Open dialog on the Overlays page and Enter in

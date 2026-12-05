@@ -69,7 +69,7 @@ look: their colors, radius and size, or motion of their own (empty
 `Enter` and `Exit` styles turn the fade off):
 
 ```go
-ui.Current().SetTooltipStyle(ui.Style{Radius: 8, Background: s.Palette.Surface, TextColor: s.Palette.Text})
+ui.Current().SetTooltipStyle(s.Of(s.Radius(8), s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text)))
 ```
 
 `ui.TooltipBase(anchor, text, fn)` gives an element a tooltip whose tip
@@ -78,9 +78,9 @@ describes the element to assistive technology:
 
 ```go
 ui.TooltipBase(save, "Save (⌘S)", func(tip ui.Element) {
-	tip.Style(ui.Style{Direction: s.Horizontal, Gap: 6, Padding: s.Pad(4, 8), Radius: 8, Background: s.Palette.Surface})
+	tip.Style(s.Direction(s.Horizontal), s.Gap(6), s.Padding(4, 8), s.Radius(8), s.Background(s.Palette.Surface))
 	ui.Text("Save")
-	ui.Text("⌘S").Style(ui.Style{TextColor: s.Palette.TextMuted})
+	ui.Text("⌘S").Style(s.TextColor(s.Palette.TextMuted))
 })
 ```
 
@@ -96,8 +96,8 @@ the layout cuts it: a text ending in "…" (`MaxLines`), or one line
 a button, it is the text inside it:
 
 ```go
-ui.Text(file.Name).Style(ui.Style{MaxLines: 1}).TooltipTruncated()
-ui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true, Overflow: s.Clip}).TooltipTruncated()
+ui.Text(file.Name).Style(s.MaxLines(1)).TooltipTruncated()
+ui.Button(title).Style(s.MaxWidth(160), s.NoWrap(true), s.Overflow(s.Clip)).TooltipTruncated()
 ```
 
 `Element.Truncated()` returns a reader that follows the same, for a view

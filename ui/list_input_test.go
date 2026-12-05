@@ -16,18 +16,18 @@ func TestListChangedInSplit(t *testing.T) {
 		var changes []string
 		list := func() {
 			List(rows, func(s string) string { return s }, func(s string, r ListRow) { Text(s) }).
-				Select(sel).Style(Style{Grow: 1})
+				Select(sel).Style(style.Grow(1))
 		}
 		tt := NewTester(func() {
 			Watch(sel.Get, func(s, _ string) { changes = append(changes, s) })
 			size := NewSignal[float32](60)
 			switch place {
 			case "column":
-				Column().Style(Style{Grow: 1, Height: style.Fill}).Children(list)
+				Column().Style(style.Grow(1), style.Height(style.Fill)).Children(list)
 			case "SplitVertical":
-				SplitVertical(size, list, func() { Text("other") }).Style(Style{Grow: 1})
+				SplitVertical(size, list, func() { Text("other") }).Style(style.Grow(1))
 			case "Split":
-				Split(size, func() { Text("other") }, list).Style(Style{Grow: 1})
+				Split(size, func() { Text("other") }, list).Style(style.Grow(1))
 			}
 		}, 300, 300)
 		changes = nil
@@ -53,8 +53,8 @@ func TestListClickThenTypeInOneFrame(t *testing.T) {
 	chosen := NewSignal(-1)
 	tt := NewTester(func() {
 		List(items, func(i int) int { return i }, func(i int, r ListRow) {
-			Text(label(i)).Style(Style{Padding: style.Pad(6, 10)})
-		}).Select(chosen).RowLabel(label).Style(Style{Width: style.Fill, Height: style.Fill})
+			Text(label(i)).Style(style.Padding(6, 10))
+		}).Select(chosen).RowLabel(label).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 300, 300)
 	r, ok := tt.Find("alpha 0")
 	if !ok {

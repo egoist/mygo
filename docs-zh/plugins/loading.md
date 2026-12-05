@@ -56,7 +56,7 @@ ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
 
 ```go
 for _, sp := range loading.All() {
-	ui.Column().Style(ui.Style{Gap: 8, Align: s.Center}).Children(func() {
+	ui.Column().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		sp.New().Label(sp.Name)
 		ui.Text(sp.Name)
 	})

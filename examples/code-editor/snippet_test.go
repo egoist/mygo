@@ -12,7 +12,7 @@ import (
 func TestGoSnippetCompletion(t *testing.T) {
 	f := newFile("main.go", "forr")
 	st := f.editor
-	tt := ui.NewTester(func() { editor.View(st).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus() }, 640, 400)
+	tt := ui.NewTester(func() { editor.View(st).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus() }, 640, 400)
 	st.Select(4, 4)
 	st.ShowCompletions(0, wordsOf(st.Buffer, "forr"))
 	tt.Frame()

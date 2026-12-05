@@ -40,7 +40,7 @@ func chunkTester(t *testing.T, doc *Document, chunked bool) (*ui.Tester, **edito
 	madeEditor = func(e *editor) { *ed = e }
 	t.Cleanup(func() { madeEditor = nil })
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Editor(doc, EditorOptions{FontSize: 13})
 		})
 	}, 400, 300)

@@ -20,7 +20,7 @@ func TestActionQueriesFollowTheShownInput(t *testing.T) {
 			value, blocked := NewSignal("old"), NewSignal(false)
 			saved := ""
 			tt := NewTester(func() {
-				Column().Style(Style{Align: style.Start}).Children(func() {
+				Column().Style(style.Align(style.Start)).Children(func() {
 					if search {
 						SearchField(value).Label("Input").Disabled(blocked)
 					} else {
@@ -63,7 +63,7 @@ func TestActionQueriesReadPendingBoundEdit(t *testing.T) {
 				actions++
 			}
 			tt := NewTester(func() {
-				scope := Column().Style(Style{Align: style.Start})
+				scope := Column().Style(style.Align(style.Start))
 				scope.Children(func() {
 					TextInput(value).Label("Input")
 					button := Button("Save")
@@ -149,7 +149,7 @@ func TestScopedShortcutQueriesReadPendingBoundEdit(t *testing.T) {
 							}
 							return false
 						})
-					}).Style(Style{Width: 300, Height: 100})
+					}).Style(style.Width(300), style.Height(100))
 				} else {
 					TextInput(value).Label("Input")
 					Overlay(func() { Box().OverlayShortcut(Cmd, KeyS, save) })

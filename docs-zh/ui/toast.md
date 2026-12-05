@@ -57,9 +57,9 @@ c.CloseToast(id)
 
 ```go
 ui.ToastViewportBase(func(v ui.Element) {
-	v.Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12, Gap: 8})
+	v.Style(s.Position(s.Absolute), s.Top(12), s.Right(12), s.Gap(8))
 }, func(t ui.ToastParts) {
-	t.Root.Style(ui.Style{Padding: s.Pad(10), Radius: 10, Background: s.Palette.Surface})
+	t.Root.Style(s.Padding(10), s.Radius(10), s.Background(s.Palette.Surface))
 	ui.Text(t.Title)
 	if t.Action != "" {
 		t.ActionButton().Children(func() { ui.Text(t.Action) })

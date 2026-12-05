@@ -9,35 +9,35 @@ import (
 
 // The sidebar's styles.
 var (
-	sidebarStyle = ui.Style{Width: sidebarWidth, NoShrink: true, Background: col(colSidebarBG)}
-	brandStyle   = ui.Style{Direction: s.Horizontal, Align: s.Center, Height: topbarHeight, Padding: s.Pad(0, 0, 0, 20), Gap: 12, NoShrink: true}
-	logoStyle    = ui.Style{Width: logoSize, Height: logoSize, Radius: logoRadius, Background: col(colLogo), NoShrink: true}
-	brandName    = ui.Style{FontSize: titleFont, FontWeight: s.Semibold, TextColor: col(colCardBG), NoWrap: true}
-	navStyle     = ui.Style{Padding: s.Pad(navTop-topbarHeight, navX, 0, navX), Gap: navStride - navHeight, NoShrink: true}
-	navItem      = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Gap: 12, Height: navHeight, Padding: s.Pad(0, 12, 0, 16),
-		Radius: navRadius, TextColor: col(colSidebarText), NoWrap: true,
-		Hover: &ui.Style{Background: col(colNavHover)},
-	}
+	sidebarStyle = s.Of(s.Width(sidebarWidth), s.NoShrink(true), s.Background(col(colSidebarBG)))
+	brandStyle   = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Height(topbarHeight), s.Padding(0, 0, 0, 20), s.Gap(12), s.NoShrink(true))
+	logoStyle    = s.Of(s.Width(logoSize), s.Height(logoSize), s.Radius(logoRadius), s.Background(col(colLogo)), s.NoShrink(true))
+	brandName    = s.Of(s.FontSize(titleFont), s.FontWeight(s.Semibold), s.TextColor(col(colCardBG)), s.NoWrap(true))
+	navStyle     = s.Of(s.Padding(navTop-topbarHeight, navX, 0, navX), s.Gap(navStride-navHeight), s.NoShrink(true))
+	navItem      = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Height(navHeight), s.Padding(0, 12, 0, 16),
+		s.Radius(navRadius), s.TextColor(col(colSidebarText)), s.NoWrap(true),
+		s.Hover(s.Background(col(colNavHover))),
+	)
 	// The active item keeps its color under the pointer.
-	navActive  = navItem.With(ui.Style{Background: col(colNavActive), Hover: &ui.Style{Background: col(colNavActive)}})
-	navIconOff = ui.Style{Width: navIcon, Height: navIcon, Radius: 4, Background: col(colNavIcon), NoShrink: true}
-	navIconOn  = navIconOff.With(ui.Style{Background: col(colNavIconOn)})
-	badgeStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Height: 20, Padding: s.Pad(0, 7), Radius: 10,
-		Background: col(colBadgeBG), TextColor: col(colCardBG), FontSize: 12, FontWeight: s.Semibold, NoShrink: true,
-	}
-	sidebarRule = ui.Style{Height: 1, Background: col(colSidebarRule), NoShrink: true}
-	userStyle   = ui.Style{Direction: s.Horizontal, Align: s.Start, Height: windowH - userRuleY - 1, Padding: s.Pad(19, 20, 0, 20), Gap: 12, NoShrink: true}
-	userAvatarS = ui.Style{
-		Width: userAvatar, Height: userAvatar, Radius: userAvatar / 2, Align: s.Center, Justify: s.Center,
-		Background: col(colUser), TextColor: col(colPrimaryText), FontSize: 13, FontWeight: s.Semibold, NoShrink: true,
-	}
-	userText     = ui.Style{Height: userAvatar, Justify: s.Center}
-	userNameS    = ui.Style{TextColor: col(colCardBG), LineHeight: 18.0 / 14, NoWrap: true}
-	userRoleS    = ui.Style{FontSize: 12, TextColor: col(colSidebarMuted), LineHeight: 14.0 / 12, NoWrap: true}
-	spacerStyle  = ui.Style{Grow: 1}
-	topbarAvatar = userAvatarS.With(ui.Style{Width: controlH, Height: controlH, Radius: controlH / 2})
+	navActive  = s.Of(navItem, s.Background(col(colNavActive)), s.Hover(s.Background(col(colNavActive))))
+	navIconOff = s.Of(s.Width(navIcon), s.Height(navIcon), s.Radius(4), s.Background(col(colNavIcon)), s.NoShrink(true))
+	navIconOn  = s.Of(navIconOff, s.Background(col(colNavIconOn)))
+	badgeStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(20), s.Padding(0, 7), s.Radius(10),
+		s.Background(col(colBadgeBG)), s.TextColor(col(colCardBG)), s.FontSize(12), s.FontWeight(s.Semibold), s.NoShrink(true),
+	)
+	sidebarRule = s.Of(s.Height(1), s.Background(col(colSidebarRule)), s.NoShrink(true))
+	userStyle   = s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.Height(windowH-userRuleY-1), s.Padding(19, 20, 0, 20), s.Gap(12), s.NoShrink(true))
+	userAvatarS = s.Of(
+		s.Width(userAvatar), s.Height(userAvatar), s.Radius(userAvatar/2), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(col(colUser)), s.TextColor(col(colPrimaryText)), s.FontSize(13), s.FontWeight(s.Semibold), s.NoShrink(true),
+	)
+	userText     = s.Of(s.Height(userAvatar), s.Justify(s.Center))
+	userNameS    = s.Of(s.TextColor(col(colCardBG)), s.LineHeight(18.0/14), s.NoWrap(true))
+	userRoleS    = s.Of(s.FontSize(12), s.TextColor(col(colSidebarMuted)), s.LineHeight(14.0/12), s.NoWrap(true))
+	spacerStyle  = s.Grow(1)
+	topbarAvatar = s.Of(userAvatarS, s.Width(controlH), s.Height(controlH), s.Radius(controlH/2))
 )
 
 // sidebar is the dark sidebar: the brand, the nav items, the user.
@@ -68,18 +68,18 @@ func sidebar(d *dashboard) {
 // navButton is nav item i: its icon, its label and, on one item, the badge.
 // A click makes it the active item.
 func navButton(d *dashboard, isActive *ui.Selector[int], i int, name string) {
-	ui.ButtonBase().Label(name).Style(func() ui.Style {
+	ui.ButtonBase().Label(name).Style(s.Dynamic(func() s.Attr {
 		if isActive.Is(i) {
 			return navActive
 		}
 		return navItem
-	}).OnClick(func() { d.active.Set(i) }).Children(func() {
-		ui.Box().Style(func() ui.Style {
+	})).OnClick(func() { d.active.Set(i) }).Children(func() {
+		ui.Box().Style(s.Dynamic(func() s.Attr {
 			if isActive.Is(i) {
 				return navIconOn
 			}
 			return navIconOff
-		})
+		}))
 		ui.Text(name)
 		if i == badgeItem {
 			ui.Spacer()
@@ -90,47 +90,45 @@ func navButton(d *dashboard, isActive *ui.Selector[int], i int, name string) {
 
 // The top bar's styles.
 var (
-	topbarStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Height: topbarHeight, NoShrink: true,
-		// The bottom rule's 1 DIP, and as much above, so the controls
-		// center on y 32.
-		Padding:    s.Pad(1, topbarTitleX-sidebarWidth, 1, topbarTitleX-sidebarWidth),
-		Background: col(colTopbarBG),
-	}
-	bottomRule = ui.Style{Position: s.Absolute, Left: s.Px(0), Right: s.Px(0), Bottom: s.Px(0), Height: 1}
-	topRule    = bottomRule.With(ui.Style{Background: col(colRule)})
-	titleStyle = ui.Style{Grow: 1, MinWidth: s.Px(0), FontSize: titleFont + 4, FontWeight: s.Semibold, NoWrap: true}
-	searchS    = ui.Style{
-		Width: searchWidth, Height: controlH, Padding: s.Pad(8, 12), Radius: 8, NoShrink: true,
-		Background: col(colInputBG), BorderColor: col(colInputBorder),
-	}
+	topbarStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(topbarHeight), s.NoShrink(true),
+		s.Padding(1, topbarTitleX-sidebarWidth, 1, topbarTitleX-sidebarWidth),
+		s.Background(col(colTopbarBG)),
+	)
+	bottomRule = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(1))
+	topRule    = s.Of(bottomRule, s.Background(col(colRule)))
+	titleStyle = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(titleFont+4), s.FontWeight(s.Semibold), s.NoWrap(true))
+	searchS    = s.Of(
+		s.Width(searchWidth), s.Height(controlH), s.Padding(8, 12), s.Radius(8), s.NoShrink(true),
+		s.Background(col(colInputBG)), s.BorderColor(col(colInputBorder)),
+	)
 	// switchBox is the spec's box of a switch, in which the built-in switch
 	// is centered.
-	switchBox    = ui.Style{Width: switchW, Height: switchH, Justify: s.Center, NoShrink: true}
-	spinnerSlot  = ui.Style{Width: spinnerSize, Height: spinnerSize, NoShrink: true}
-	spinnerStyle = ui.Style{Width: spinnerSize, Height: spinnerSize, Radius: spinnerRadius, Background: col(colPrimary)}
-	primaryBtn   = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Justify: s.Center, Height: controlH, Padding: s.Pad(0), Radius: 8,
-		Background: col(colPrimary), BorderColor: col(colPrimary), TextColor: col(colPrimaryText), FontWeight: s.Medium,
-		Shadow: shadowOf(shadowSmall), NoShrink: true,
-		Hover:   &ui.Style{Background: col(primaryHover), BorderColor: col(primaryHover)},
-		Pressed: &ui.Style{Background: col(primaryHover), BorderColor: col(primaryHover)},
-	}
-	exportStyle = primaryBtn.With(ui.Style{Width: exportWidth})
-	menuPanel   = ui.Style{
-		Width: menuWidth, Padding: s.Pad(menuPadding), Radius: 8, Background: col(colCardBG),
-		BorderWidth: 1, BorderColor: col(colRule), Shadow: shadowOf(shadowCard),
-	}
-	menuItem = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Height: menuItemHeight, Padding: s.Pad(0, 12), Radius: 6,
-		TextColor: col(colText), NoWrap: true,
-		Hover:   &ui.Style{Background: col(colMenuHover)},
-		Focused: &ui.Style{Background: col(colMenuHover)},
-	}
+	switchBox    = s.Of(s.Width(switchW), s.Height(switchH), s.Justify(s.Center), s.NoShrink(true))
+	spinnerSlot  = s.Of(s.Width(spinnerSize), s.Height(spinnerSize), s.NoShrink(true))
+	spinnerStyle = s.Of(s.Width(spinnerSize), s.Height(spinnerSize), s.Radius(spinnerRadius), s.Background(col(colPrimary)))
+	primaryBtn   = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Height(controlH), s.Padding(0), s.Radius(8),
+		s.Background(col(colPrimary)), s.BorderColor(col(colPrimary)), s.TextColor(col(colPrimaryText)), s.FontWeight(s.Medium),
+		s.Shadow(shadowOf(shadowSmall)), s.NoShrink(true),
+		s.Hover(s.Background(col(primaryHover)), s.BorderColor(col(primaryHover))),
+		s.Pressed(s.Background(col(primaryHover)), s.BorderColor(col(primaryHover))),
+	)
+	exportStyle = s.Of(primaryBtn, s.Width(exportWidth))
+	menuPanel   = s.Of(
+		s.Width(menuWidth), s.Padding(menuPadding), s.Radius(8), s.Background(col(colCardBG)),
+		s.BorderWidth(1), s.BorderColor(col(colRule)), s.Shadow(shadowOf(shadowCard)),
+	)
+	menuItem = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(menuItemHeight), s.Padding(0, 12), s.Radius(6),
+		s.TextColor(col(colText)), s.NoWrap(true),
+		s.Hover(s.Background(col(colMenuHover))),
+		s.Focused(s.Background(col(colMenuHover))),
+	)
 )
 
 // space is a fixed gap of w DIPs in a row.
-func space(w s.Length) { ui.Box().Style(ui.Style{Width: w, NoShrink: true}) }
+func space(w s.Length) { ui.Box().Style(s.Width(w), s.NoShrink(true)) }
 
 // topbar is the white bar above the content: the page's title, the search
 // input, the live switch with its spinner, the export menu, the avatar.
@@ -157,9 +155,9 @@ func topbar(d *dashboard) {
 // it shows.
 func spinner() {
 	turn := ui.Loop(spinnerPeriodMs*time.Millisecond, ui.Linear)
-	ui.Box().Style(func() ui.Style {
-		return spinnerStyle.With(ui.Style{Pose: s.Pose{Rotate: 360 * turn.Get()}})
-	})
+	ui.Box().Style(s.Dynamic(func() s.Attr {
+		return s.Of(spinnerStyle, s.Rotate(360*turn.Get()))
+	}))
 }
 
 // liveTicker advances the live tick every 100 ms while the live switch is

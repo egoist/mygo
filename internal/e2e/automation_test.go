@@ -35,7 +35,7 @@ func automationApp() {
 		{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	}}}))
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Children(func() {
 			ui.Textf("Count: %d", count)
 			ui.Button("Add").Key("add").OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
 			ui.TextInput(name).Label("Name").Key("name")

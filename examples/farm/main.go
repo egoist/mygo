@@ -73,7 +73,7 @@ func (g *farm) setMusic(on bool) {
 }
 
 func (g *farm) view() {
-	game.View(g).Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Hex("#4b9a2a")}).Label("Farm")
+	game.View(g).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#4b9a2a"))).Label("Farm")
 }
 
 // Update steps the world: the keys and the gamepad walk and act, then
@@ -273,8 +273,8 @@ func (g *farm) drawHUD(p *ui.Painter, r ui.Rect) {
 	_, hour := w.daylight()
 	p.Fill(ui.Rect{X: r.X + 12, Y: r.Y + 12, W: 168, H: 40}, panel, 10)
 	g.art.draw(p, g.art.cell(cCoin), ui.Rect{X: r.X + 18, Y: r.Y + 16, W: 32, H: 32})
-	p.Text(ui.ShapeText(fmt.Sprint(w.coins), ui.Style{FontSize: 18}, 0), r.X+54, r.Y+21, white)
-	p.Text(ui.ShapeText(fmt.Sprintf("%02d:00", hour), ui.Style{FontSize: 15}, 0), r.X+110, r.Y+23, muted)
+	p.Text(ui.ShapeText(fmt.Sprint(w.coins), s.FontSize(18), 0), r.X+54, r.Y+21, white)
+	p.Text(ui.ShapeText(fmt.Sprintf("%02d:00", hour), s.FontSize(15), 0), r.X+110, r.Y+23, muted)
 	// The toolbar, at the bottom, the tool in use framed.
 	const slot, gap = 52, 8
 	bw := float32(3*slot + 2*gap + 16)
@@ -288,10 +288,10 @@ func (g *farm) drawHUD(p *ui.Painter, r ui.Rect) {
 			p.Border(box, s.RGB(251, 242, 54), 2, 8)
 		}
 		g.art.draw(p, g.art.cell(icon), ui.Rect{X: x + 4, Y: by + 12, W: slot - 8, H: slot - 8})
-		p.Text(ui.ShapeText(fmt.Sprint(i+1), ui.Style{FontSize: 11}, 0), x+4, by+10, muted)
+		p.Text(ui.ShapeText(fmt.Sprint(i+1), s.FontSize(11), 0), x+4, by+10, muted)
 	}
 	hint := toolNames[w.tool] + " · Space uses it · 1 2 3 or Q switch · + − zoom · M music"
-	label := ui.ShapeText(hint, ui.Style{FontSize: 12}, 0)
+	label := ui.ShapeText(hint, s.FontSize(12), 0)
 	tw, th := label.Width, label.Height
 	p.Fill(ui.Rect{X: r.X + (r.W-tw)/2 - 10, Y: r.Y + r.H - 30, W: tw + 20, H: th + 10}, panel, (th+10)/2)
 	p.Text(label, r.X+(r.W-tw)/2, r.Y+r.H-25, muted)

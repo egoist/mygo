@@ -11,13 +11,13 @@ import (
 // tracked by s, beside a slider.
 func rowsView(s *ScrollState, volume *Signal[float64]) func() {
 	return func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ScrollView().TrackScroll(s).Style(Style{Gap: 0, Padding: style.Pad(0)}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ScrollView().TrackScroll(s).Style(style.Padding(0)).Children(func() {
 				for i := range 1000 {
-					Text(fmt.Sprintf("Row %d", i)).Style(Style{Height: 28, NoShrink: true})
+					Text(fmt.Sprintf("Row %d", i)).Style(style.Height(28), style.NoShrink(true))
 				}
 			})
-			Slider(volume, 0, 100).Label("Volume").Style(Style{Width: 100})
+			Slider(volume, 0, 100).Label("Volume").Style(style.Width(100))
 		})
 	}
 }
@@ -96,10 +96,10 @@ func TestKeyboardScrollingAroundTheFocus(t *testing.T) {
 	draft := NewSignal("")
 	clicks := 0
 	tt := NewTester(func() {
-		Box().TrackScroll(s).Style(Style{Width: 300, Height: 200, Overflow: style.ScrollBoth}).Children(func() {
-			Column().Style(Style{Width: 1000, Height: 1000, NoShrink: true}).Children(func() {
+		Box().TrackScroll(s).Style(style.Width(300), style.Height(200), style.Overflow(style.ScrollBoth)).Children(func() {
+			Column().Style(style.Width(1000), style.Height(1000), style.NoShrink(true)).Children(func() {
 				Button("Open").OnClick(func() { clicks++ })
-				TextInput(draft).Label("Name").Style(Style{Width: 200})
+				TextInput(draft).Label("Name").Style(style.Width(200))
 			})
 		})
 	}, 400, 400)
@@ -143,10 +143,10 @@ func TestLinkTakesEnterAlone(t *testing.T) {
 	s := NewScrollState()
 	links, buttons := 0, 0
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Height: 100, Grow: 0}).Children(func() {
+		ScrollView().TrackScroll(s).Style(style.Height(100)).Children(func() {
 			Link("Docs", "").OnClick(func() { links++ })
 			Button("Save").OnClick(func() { buttons++ })
-			Box().Style(Style{Width: 300, Height: 1000, NoShrink: true})
+			Box().Style(style.Width(300), style.Height(1000), style.NoShrink(true))
 		})
 	}, 300, 100)
 	if err := tt.Focus("Docs"); err != nil {
@@ -179,7 +179,7 @@ func TestLinkTakesEnterAlone(t *testing.T) {
 func TestKeyboardScrollingList(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
-		l = List(ints(1000), self, textRow).RowHeight(20).Style(Style{Padding: style.Pad(0)})
+		l = List(ints(1000), self, textRow).RowHeight(20).Style(style.Padding(0))
 	}, 300, 400)
 	tt.MoveTo(Point{100, 100})
 	off := func() float64 { o, _, _ := l.v.bar(); return o }

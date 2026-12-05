@@ -102,10 +102,10 @@ func (a *app) result(key, s string) {
 }
 
 var (
-	fill     = ui.Style{Width: s.Fill, Height: s.Fill}
-	page     = ui.Style{Padding: s.Pad(8, 0, 24, 0), Gap: 16}
-	muted    = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted, Padding: s.Pad(0, 16)}
-	headline = ui.Style{FontSize: 22, FontWeight: s.Bold}
+	fill     = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	page     = s.Of(s.Padding(8, 0, 24, 0), s.Gap(16))
+	muted    = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Padding(0, 16))
+	headline = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
 	white    = s.RGB(255, 255, 255)
 )
 
@@ -125,10 +125,10 @@ func (a *app) widgets() {
 				row(mobile.RowOptions{Title: "Action sheet", Disclosure: true}, func() { a.actions.Set(true) })
 				row(mobile.RowOptions{Title: "Drawer", Disclosure: true}, func() { a.drawer.Set(true) })
 				row(mobile.RowOptions{Title: "Wheel", Disclosure: true, Trailing: func() {
-					ui.Text(func() string { return sizes[a.size.Get()] }).Style(ui.Style{TextColor: s.Palette.TextMuted})
+					ui.Text(func() string { return sizes[a.size.Get()] }).Style(s.TextColor(s.Palette.TextMuted))
 				}}, func() { a.picker.Set(true) })
 				row(mobile.RowOptions{Title: "Date", Disclosure: true, Trailing: func() {
-					ui.Text(func() string { return a.when.Get().Format("2 Jan 2006, 15:04") }).Style(ui.Style{TextColor: s.Palette.TextMuted})
+					ui.Text(func() string { return a.when.Get().Format("2 Jan 2006, 15:04") }).Style(s.TextColor(s.Palette.TextMuted))
 				}}, func() { a.datePicker.Set(true) })
 			})
 			mobile.Section("Controls", func() {
@@ -145,9 +145,9 @@ func (a *app) widgets() {
 	})
 	mobile.Sheet(a.sheet, mobile.SheetOptions{Detents: []float32{0.45, 0.9}, Label: "Sheet"}, func() {
 		ui.ScrollView().Children(func() {
-			ui.Column().Style(ui.Style{Padding: s.Pad(8, 16), Gap: 12}).Children(func() {
+			ui.Column().Style(s.Padding(8, 16), s.Gap(12)).Children(func() {
 				ui.Text("A sheet").Style(headline)
-				ui.Text("Drag it between its two heights, or down and away. What it holds scrolls.").Style(ui.Style{TextColor: s.Palette.TextMuted})
+				ui.Text("Drag it between its two heights, or down and away. What it holds scrolls.").Style(s.TextColor(s.Palette.TextMuted))
 				for i := range 30 {
 					ui.Textf("Row %d", i+1)
 				}
@@ -161,7 +161,7 @@ func (a *app) widgets() {
 		mobile.Action{Label: "Delete", Destructive: true, OnTap: choose("Delete")},
 	)
 	mobile.Drawer(a.drawer, mobile.DrawerOptions{}, func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(56, 16, 16, 16), Gap: 12}).Children(func() {
+		ui.Column().Style(s.Padding(56, 16, 16, 16), s.Gap(12)).Children(func() {
 			ui.Text("Navigation").Style(headline)
 			for _, s := range []string{"Inbox", "Sent", "Drafts", "Trash"} {
 				mobile.ListRow(mobile.RowOptions{Title: s})
@@ -169,10 +169,10 @@ func (a *app) widgets() {
 		})
 	})
 	mobile.Sheet(a.picker, mobile.SheetOptions{Detents: []float32{0.38}, Label: "Size"}, func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(8, 16)}).Children(func() { mobile.Wheel(a.size, sizes) })
+		ui.Column().Style(s.Padding(8, 16)).Children(func() { mobile.Wheel(a.size, sizes) })
 	})
 	mobile.Sheet(a.datePicker, mobile.SheetOptions{Detents: []float32{0.6}, Label: "Date"}, func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(8, 16), Gap: 8}).Children(func() {
+		ui.Column().Style(s.Padding(8, 16), s.Gap(8)).Children(func() {
 			mobile.DatePicker(a.when)
 			mobile.TimePicker(a.when)
 		})
@@ -193,11 +193,11 @@ func (a *app) lists() {
 			})
 		}()
 	}).Children(func() {
-		ui.Text("Pull down to refresh. Swipe a row aside. Hold one for its menu.").Style(ui.Style{TextColor: s.Palette.TextMuted, Padding: s.Pad(12, 16)})
-		ui.Row().Style(ui.Style{Direction: s.Horizontal, Overflow: s.ScrollX, Width: s.Fill, Gap: 8, Padding: s.Pad(0, 16), NoShrink: true}).Children(func() {
+		ui.Text("Pull down to refresh. Swipe a row aside. Hold one for its menu.").Style(s.TextColor(s.Palette.TextMuted), s.Padding(12, 16))
+		ui.Row().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill), s.Gap(8), s.Padding(0, 16), s.NoShrink(true)).Children(func() {
 			for i := range 24 {
 				url := fmt.Sprintf("https://picsum.photos/seed/mygo%d/240", i)
-				netimage.Image(url, netimage.Options{MaxSide: 240}).Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8, NoShrink: true})
+				netimage.Image(url, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(8), s.NoShrink(true))
 			}
 		})
 		remove := func(r string) {
@@ -230,18 +230,18 @@ func (a *app) pagesView() {
 		if web, err := a.win.NewWebView(mygo.WebViewOptions{}); err == nil {
 			web.Page().LoadHTML(webPage, "")
 			// A web page among native UI, and native UI over it.
-			ui.Box().Style(ui.Style{Height: s.Px(130), Width: s.Fill, NoShrink: true}).Children(func() {
+			ui.Box().Style(s.Height(130), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 				ui.WebView(web).Style(fill)
-				ui.Textf("Native over the page: %d", a.overPage).Style(ui.Style{Position: s.Absolute, Right: s.Px(8), Bottom: s.Px(8),
-					Padding: s.Pad(6, 10), Radius: 8, Background: s.Palette.Accent, TextColor: s.Palette.AccentText, FontSize: 13}).
+				ui.Textf("Native over the page: %d", a.overPage).Style(s.Position(s.Absolute), s.Right(8), s.Bottom(8),
+					s.Padding(6, 10), s.Radius(8), s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText), s.FontSize(13)).
 					OnClick(func() { a.overPage.Set(a.overPage.Peek() + 1) })
 			})
 		}
 		mobile.PageView(a.page, len(pageColors), func(i int) {
-			ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: pageColors[i], Align: s.Center, Justify: s.Center}).Children(func() {
-				ui.Textf("Page %d", i+1).Style(ui.Style{FontSize: 32, FontWeight: s.Bold, TextColor: white})
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(pageColors[i]), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Textf("Page %d", i+1).Style(s.FontSize(32), s.FontWeight(s.Bold), s.TextColor(white))
 			})
-		}).Style(ui.Style{Height: s.Px(110), Width: s.Fill, NoShrink: true})
+		}).Style(s.Height(110), s.Width(s.Fill), s.NoShrink(true))
 		mobile.PageDots(a.page, len(pageColors))
 		a.videoView()
 		ui.Text("Pinch to zoom, double tap, drag").Style(muted)
@@ -259,7 +259,7 @@ func (a *app) pagesView() {
 					}
 				}
 			})
-		}).Style(ui.Style{Width: s.Fill, Grow: 1})
+		}).Style(s.Width(s.Fill), s.Grow(1))
 	})
 }
 
@@ -274,7 +274,7 @@ func (a *app) videoView() {
 		return
 	}
 	p.OnState(func(s videoplayer.State) { c.Post(func() { a.videoNow.Set(s) }) })
-	ui.Box().Style(ui.Style{Height: s.Px(120), Width: s.Fill, NoShrink: true, Background: s.RGB(0, 0, 0)}).Children(func() {
+	ui.Box().Style(s.Height(120), s.Width(s.Fill), s.NoShrink(true), s.Background(s.RGB(0, 0, 0))).Children(func() {
 		ui.WebView(p).Style(fill)
 		ui.Text(func() string {
 			s := a.videoNow.Get()
@@ -282,9 +282,9 @@ func (a *app) videoView() {
 			if !s.Playing {
 				label = "Play"
 			}
-			return fmt.Sprintf("%s %v / %v", label, s.Position.Truncate(time.Second), s.Duration.Truncate(time.Second))
-		}).Style(ui.Style{Position: s.Absolute, Left: s.Px(8), Bottom: s.Px(8), Padding: s.Pad(4, 8), Radius: 6,
-			Background: s.RGBA(0, 0, 0, 0.6), TextColor: white, FontSize: 13}).OnClick(func() {
+			return fmt.Sprintf("%s %v / %v", label, s.PositionMode.Truncate(time.Second), s.Duration.Truncate(time.Second))
+		}).Style(s.Position(s.Absolute), s.Left(8), s.Bottom(8), s.Padding(4, 8), s.Radius(6),
+			s.Background(s.RGBA(0, 0, 0, 0.6)), s.TextColor(white), s.FontSize(13)).OnClick(func() {
 			if a.videoNow.Peek().Playing {
 				p.Pause()
 			} else {
@@ -296,8 +296,8 @@ func (a *app) videoView() {
 
 func field(label string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	ui.Column().Style(ui.Style{Gap: 4}).Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted})
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		in = ui.TextInput(value)
 		in.Label(label)
 	})
@@ -306,7 +306,7 @@ func field(label string, value *ui.Signal[string]) *ui.TextInputElement {
 
 func (a *app) keyboards() {
 	ui.ScrollView().Style(fill).Children(func() {
-		ui.Column().Style(ui.Style{Padding: s.Pad(16), Gap: 12}).Children(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
 			field("Email", a.email).Keyboard(ui.KeyboardEmail).Autofill(ui.AutofillEmail).ReturnKey(ui.ReturnNext).
 				Capitalize(ui.CapitalizeNone).Autocorrect(false)
 			field("Password", a.password).Autofill(ui.AutofillPassword).ReturnKey(ui.ReturnNext)
@@ -321,9 +321,9 @@ func (a *app) keyboards() {
 					return "Searched for " + s
 				}
 				return ""
-			}).Style(ui.Style{TextColor: s.Palette.TextMuted})
-			ui.Text("Notes").Style(ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted})
-			ui.TextArea(a.notes).Capitalize(ui.CapitalizeSentences).Label("Notes").Style(ui.Style{Height: s.Px(120)})
+			}).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text("Notes").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.TextArea(a.notes).Capitalize(ui.CapitalizeSentences).Label("Notes").Style(s.Height(120))
 		})
 	})
 }
@@ -355,8 +355,8 @@ func (a *app) system() {
 				row(mobile.RowOptions{Title: "Another window", Subtitle: "Over this one", Disclosure: true}, func() {
 					var w *mygo.Window
 					w = mygo.NewWindow(mygo.WindowOptions{Title: "Another window", OwnScene: true, Content: ui.View(func() {
-						ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: s.Palette.Accent, Padding: s.Pad(80, 24, 24, 24), Gap: 16}).Children(func() {
-							ui.Text("A window of its own").Style(ui.Style{FontSize: 24, TextColor: white})
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Accent), s.Padding(80, 24, 24, 24), s.Gap(16)).Children(func() {
+							ui.Text("A window of its own").Style(s.FontSize(24), s.TextColor(white))
 							ui.Button("Close").OnClick(func() { w.Close() })
 						})
 					})})
@@ -516,10 +516,10 @@ func (a *app) camera() {
 		return
 	}
 	ui.OnCleanup(cam.Destroy)
-	ui.Box().Style(ui.Style{Height: s.Px(240), Width: s.Fill, NoShrink: true}).Children(func() {
+	ui.Box().Style(s.Height(240), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		ui.WebView(cam).Style(fill)
-		ui.Text("Take a photo").Style(ui.Style{Position: s.Absolute, Bottom: s.Px(8), Left: s.Px(8), Padding: s.Pad(6, 10), Radius: 8,
-			Background: s.RGBA(0, 0, 0, 0.6), TextColor: white}).OnClick(func() {
+		ui.Text("Take a photo").Style(s.Position(s.Absolute), s.Bottom(8), s.Left(8), s.Padding(6, 10), s.Radius(8),
+			s.Background(s.RGBA(0, 0, 0, 0.6)), s.TextColor(white)).OnClick(func() {
 			go func() {
 				p, err := cam.TakePhoto(context.Background())
 				c.Post(func() {
@@ -548,7 +548,7 @@ func (a *app) world() {
 		c.Post(func() { a.result("map", fmt.Sprintf("tapped %.3f, %.3f", at.Lat, at.Lng)) })
 	})
 	m.OnMarkerTap(func(id string) { c.Post(func() { a.result("map", "tapped the pin "+id) }) })
-	ui.Box().Style(ui.Style{Height: s.Px(240), Width: s.Fill, NoShrink: true}).Children(func() { ui.WebView(m).Style(fill) })
+	ui.Box().Style(s.Height(240), s.Width(s.Fill), s.NoShrink(true)).Children(func() { ui.WebView(m).Style(fill) })
 }
 
 func icon(path func(p *ui.Path, r ui.Rect)) func(p *ui.Painter, r ui.Rect, color s.Color) {
@@ -591,7 +591,7 @@ func (a *app) view() {
 		for i, v := range views {
 			seen := ui.NewMemo(func() bool { return a.tab.Get() == i })
 			shown := false
-			ui.Box().Style(ui.Style{Grow: 1, Width: s.Fill}).Hidden(func() bool { return a.tab.Get() != i }).Children(func() {
+			ui.Box().Style(s.Grow(1), s.Width(s.Fill)).Hidden(func() bool { return a.tab.Get() != i }).Children(func() {
 				ui.Show(func() bool { shown = shown || seen.Get(); return shown }, func() { v() })
 			})
 		}

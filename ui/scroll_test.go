@@ -17,8 +17,8 @@ import (
 func TestTrackScroll(t *testing.T) {
 	s := NewScrollState()
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Label("top").Style(Style{Height: 1000, NoShrink: true})
+		ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Label("top").Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	top := func() Rect { return box(t, tt, "top") }
@@ -52,10 +52,10 @@ func TestTrackScrollSettles(t *testing.T) {
 	s := NewScrollState()
 	long := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			Show(func() bool { return s.Y() > 0 }, func() { Text("Back to top") })
-			ScrollView().TrackScroll(s).Style(Style{Grow: 1}).Children(func() {
-				Show(long.Get, func() { Box().Style(Style{Height: 1000, NoShrink: true}) })
+			ScrollView().TrackScroll(s).Style(style.Grow(1)).Children(func() {
+				Show(long.Get, func() { Box().Style(style.Height(1000), style.NoShrink(true)) })
 			})
 		})
 	}, 200, 200)
@@ -84,9 +84,9 @@ func TestTrackScrollFollowsTheEnd(t *testing.T) {
 				s.ScrollTo(0, max)
 			}
 		})
-		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			For(func() []int { return ints(lines.Get()) }, self, func(int) {
-				Box().Style(Style{Height: 50, NoShrink: true})
+				Box().Style(style.Height(50), style.NoShrink(true))
 			})
 		})
 	}, 200, 200)
@@ -116,7 +116,7 @@ func TestTrackScrollList(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(1000), self, textRow).RowHeight(20).
-			Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0)})
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0))
 		l.TrackScroll(s)
 	}, 200, 200)
 	s.ScrollTo(0, 500*20)
@@ -136,14 +136,14 @@ func TestTrackScrollList(t *testing.T) {
 // already, when show changes.
 func rowsTester(n *Signal[int], show *Signal[int]) *Tester {
 	return NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			For(func() []int { return ints(n.Get()) }, self, func(i int) {
 				h := float32(100)
 				if i == 7 {
 					h = 400
 				}
 				var el Element
-				Box().Ref(&el).Label(rowName(i)).Style(Style{Height: style.Px(h), NoShrink: true})
+				Box().Ref(&el).Label(rowName(i)).Style(style.Height(h), style.NoShrink(true))
 				Watch(show.Get, func(v, _ int) {
 					if v == i {
 						el.ScrollIntoView(ScrollIntoViewOptions{})
@@ -189,17 +189,17 @@ func TestScrollIntoView(t *testing.T) {
 // down a window's container 200 high, with 1000 below it.
 func nestedTester(outer, inner *ScrollState, row *Element) *Tester {
 	return NewTester(func() {
-		ScrollView().TrackScroll(outer).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: 300, NoShrink: true})
-			ScrollView().TrackScroll(inner).Style(Style{Height: 150, NoShrink: true}).Children(func() {
+		ScrollView().TrackScroll(outer).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(300), style.NoShrink(true))
+			ScrollView().TrackScroll(inner).Style(style.Height(150), style.NoShrink(true)).Children(func() {
 				for i := range 10 {
-					el := Box().Style(Style{Height: 50, NoShrink: true})
+					el := Box().Style(style.Height(50), style.NoShrink(true))
 					if i == 8 {
 						el.Label("row 8").Ref(row)
 					}
 				}
 			})
-			Box().Style(Style{Height: 1000, NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 }
@@ -225,9 +225,9 @@ func revealTester(sideways bool, s *ScrollState, box *Element) *Tester {
 		if sideways {
 			over, dir = style.ScrollX, style.Horizontal
 		}
-		Box().TrackScroll(s).Style(Style{Width: 100, Height: 100, Overflow: over, Direction: dir}).Children(func() {
+		Box().TrackScroll(s).Style(style.Width(100), style.Height(100), style.Overflow(over), style.Direction(dir)).Children(func() {
 			for i := range 30 {
-				el := Box().Style(Style{Width: 20, Height: 20, NoShrink: true})
+				el := Box().Style(style.Width(20), style.Height(20), style.NoShrink(true))
 				if i == 15 {
 					el.Ref(box)
 				}
@@ -241,7 +241,7 @@ func revealTester(sideways bool, s *ScrollState, box *Element) *Tester {
 func TestScrollIntoViewAlign(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		align style.Align
+		align style.Alignment
 		want  float32
 	}{
 		{"nearest", 0, 220},
@@ -372,9 +372,9 @@ func TestScrollIntoViewSmoothSnaps(t *testing.T) {
 	s := NewScrollState()
 	var el Element
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).ScrollSnap(style.SnapMandatory).Style(Style{Height: 100}).Children(func() {
+		ScrollView().TrackScroll(s).ScrollSnap(style.SnapMandatory).Style(style.Height(100)).Children(func() {
 			for i := range 30 {
-				b := Box().Style(Style{Height: 30, NoShrink: true, SnapAlign: style.Start})
+				b := Box().Style(style.Height(30), style.NoShrink(true), style.SnapAlign(style.Start))
 				if i == 15 {
 					b.Ref(&el)
 				}
@@ -416,11 +416,11 @@ func TestScrollIntoViewSmoothList(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(200), self, func(i int, _ ListRow) {
-			b := Box().Style(Style{Height: 20})
+			b := Box().Style(style.Height(20))
 			if i == 9 {
 				b.Label("row 9").Ref(&row)
 			}
-		}).Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(0)})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0))
 	}, 200, 200)
 	a := Smooth
 	row.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center, Animation: &a})
@@ -459,13 +459,13 @@ func TestScrollIntoViewOptionsPanic(t *testing.T) {
 // containers to show it.
 func TestTabScrollsTheFocusIntoView(t *testing.T) {
 	tt := NewTester(func() {
-		ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: 300, NoShrink: true})
-			ScrollView().Style(Style{Height: 150, NoShrink: true}).Children(func() {
-				Box().Style(Style{Height: 400, NoShrink: true})
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(300), style.NoShrink(true))
+			ScrollView().Style(style.Height(150), style.NoShrink(true)).Children(func() {
+				Box().Style(style.Height(400), style.NoShrink(true))
 				Button("Deep")
 			})
-			Box().Style(Style{Height: 1000, NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	tt.Key(0, KeyTab)

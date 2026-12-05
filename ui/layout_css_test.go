@@ -14,7 +14,7 @@ import (
 // cssIn lays out what view makes in a 600×500 column.
 func cssIn(view func()) *Tester {
 	return NewTester(func() {
-		Column().Style(Style{Width: 600, Height: 500}).Children(view)
+		Column().Style(sty.Width(600), sty.Height(500)).Children(view)
 	}, 600, 500)
 }
 
@@ -32,9 +32,9 @@ func wantBox(t *testing.T, tt *Tester, name string, w, h float32) {
 func TestMinimumOverMaximumFreezes(t *testing.T) {
 	tt := cssIn(func() {
 		Column().Children(func() {
-			Row().Label("clamped").Style(Style{Height: 163, MinHeight: 42, MaxHeight: 14})
-			Box().Label("growing").Style(Style{Grow: 1}).Children(func() {
-				Box().Style(Style{Margin: sty.Pad(8, 0, 0, 0)})
+			Row().Label("clamped").Style(sty.Height(163), sty.MinHeight(42), sty.MaxHeight(14))
+			Box().Label("growing").Style(sty.Grow(1)).Children(func() {
+				Box().Style(sty.Margin(8, 0, 0, 0))
 			})
 		})
 	})
@@ -46,9 +46,9 @@ func TestMinimumOverMaximumFreezes(t *testing.T) {
 // widest there, not to the column.
 func TestWrappingColumnStretchesToLine(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 600, Height: 500, Wrap: true}).Children(func() {
-			Row().Label("stretched").Style(Style{Align: sty.Stretch, Height: 10})
-			Row().Label("widest").Style(Style{Width: 50, Height: 10})
+		Column().Style(sty.Width(600), sty.Height(500), sty.Wrap(true)).Children(func() {
+			Row().Label("stretched").Style(sty.Align(sty.Stretch), sty.Height(10))
+			Row().Label("widest").Style(sty.Width(50), sty.Height(10))
 		})
 	}, 600, 500)
 	wantBox(t, tt, "stretched", 50, 10)
@@ -59,9 +59,9 @@ func TestWrappingColumnStretchesToLine(t *testing.T) {
 // as wide as its basis, its Width.
 func TestContentWidthOfRowByBasis(t *testing.T) {
 	tt := cssIn(func() {
-		Row().Style(Style{Align: sty.Start}).Children(func() {
+		Row().Style(sty.Align(sty.Start)).Children(func() {
 			Row().Label("fixed").Children(func() {
-				Box().Style(Style{Width: 47, NoShrink: true})
+				Box().Style(sty.Width(47), sty.NoShrink(true))
 			})
 		})
 	})
@@ -95,10 +95,10 @@ func TestNoBreakSpaceText(t *testing.T) {
 func TestEmptyBoxes(t *testing.T) {
 	s := NewScrollState()
 	tt := cssIn(func() {
-		cellBox("plain", Style{Height: 30, Padding: sty.Pad(4)})
-		ScrollView().Label("scroll").TrackScroll(s).Style(Style{Height: 50, Padding: sty.Pad(5)})
-		Box().Label("holder").Style(Style{Height: 40}).Children(func() {
-			cellBox("abs", Style{Position: sty.Absolute, Left: sty.Px(10), Top: sty.Px(5), Width: 20, Height: 10})
+		cellBox("plain", sty.Of(sty.Height(30), sty.Padding(4)))
+		ScrollView().Label("scroll").TrackScroll(s).Style(sty.Height(50), sty.Padding(5))
+		Box().Label("holder").Style(sty.Height(40)).Children(func() {
+			cellBox("abs", sty.Of(sty.Position(sty.Absolute), sty.Left(10), sty.Top(5), sty.Width(20), sty.Height(10)))
 		})
 	})
 	wantBox(t, tt, "plain", 600, 30)
@@ -119,23 +119,23 @@ func TestEmptyBoxes(t *testing.T) {
 // keep it, and in a row that wraps the stretching items take their line.
 func TestStretchedItemsOfRowTakeItsHeight(t *testing.T) {
 	tt := cssIn(func() {
-		Row().Style(Style{Align: sty.Stretch, Height: 40}).Children(func() {
-			cellBox("plain", Style{Width: 10})
-			cellBox("tall", Style{Width: 10, MinHeight: 60})
-			cellBox("short", Style{Width: 10, MaxHeight: 25})
-			Column().Label("nested").Style(Style{Width: 50}).Children(func() {
+		Row().Style(sty.Align(sty.Stretch), sty.Height(40)).Children(func() {
+			cellBox("plain", sty.Width(10))
+			cellBox("tall", sty.Of(sty.Width(10), sty.MinHeight(60)))
+			cellBox("short", sty.Of(sty.Width(10), sty.MaxHeight(25)))
+			Column().Label("nested").Style(sty.Width(50)).Children(func() {
 				for range 4 {
-					Box().Style(Style{Height: 20})
+					Box().Style(sty.Height(20))
 				}
 			})
-			cellBox("fixed", Style{Width: 10, Height: 20})
-			cellBox("pct", Style{Width: 10, Height: sty.Percent(25)})
-			cellBox("ratio", Style{Width: 30, AspectRatio: 2})
-			cellBox("centered", Style{Width: 10, Padding: sty.Pad(6, 0), AlignSelf: sty.Center})
-			cellBox("baseline", Style{Width: 10, Padding: sty.Pad(8, 0, 0, 0), AlignSelf: sty.Baseline})
+			cellBox("fixed", sty.Of(sty.Width(10), sty.Height(20)))
+			cellBox("pct", sty.Of(sty.Width(10), sty.Height(sty.Percent(25))))
+			cellBox("ratio", sty.Of(sty.Width(30), sty.AspectRatio(2)))
+			cellBox("centered", sty.Of(sty.Width(10), sty.Padding(6, 0), sty.AlignSelf(sty.Center)))
+			cellBox("baseline", sty.Of(sty.Width(10), sty.Padding(8, 0, 0, 0), sty.AlignSelf(sty.Baseline)))
 		})
-		Row().Style(Style{Align: sty.Stretch, AlignContent: sty.Start, Height: 40, Wrap: true}).Children(func() {
-			cellBox("wrapped", Style{Width: 10, Padding: sty.Pad(5, 0)})
+		Row().Style(sty.Align(sty.Stretch), sty.AlignContent(sty.Start), sty.Height(40), sty.Wrap(true)).Children(func() {
+			cellBox("wrapped", sty.Of(sty.Width(10), sty.Padding(5, 0)))
 		})
 	})
 	wantBox(t, tt, "plain", 10, 40)
@@ -154,10 +154,10 @@ func TestStretchedItemsOfRowTakeItsHeight(t *testing.T) {
 // height of its content, as with CSS's flex: 1.
 func TestGrowInColumnOfContentHeight(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: sty.Fill, Height: sty.Fill}).Children(func() {
+		Column().Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Children(func() {
 			Row().Children(func() {
-				Column().Style(Style{Grow: 1}).Children(func() {
-					Column().Style(Style{Grow: 1, Padding: sty.Pad(10)}).Children(func() {
+				Column().Style(sty.Grow(1)).Children(func() {
+					Column().Style(sty.Grow(1), sty.Padding(10)).Children(func() {
 						Text("Label").Label("Label")
 					})
 				})
@@ -177,12 +177,12 @@ func TestGrowInColumnOfContentHeight(t *testing.T) {
 // still bind.
 func TestDefiniteRowHeight(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Align: sty.Start}).Children(func() {
-			Row().Label("row").Style(Style{Width: 100}).Children(func() {
-				Box().Style(Style{Height: 10, Grow: 1, Margin: sty.Pad(2, 0, 3, 0)})
-				Box().Style(Style{Height: 20, MinHeight: 25})
-				Box().Style(Style{Height: 100}).Hidden(true)
-				Box().Style(Style{Height: 200, Position: sty.Absolute})
+		Column().Style(sty.Align(sty.Start)).Children(func() {
+			Row().Label("row").Style(sty.Width(100)).Children(func() {
+				Box().Style(sty.Height(10), sty.Grow(1), sty.Margin(2, 0, 3, 0))
+				Box().Style(sty.Height(20), sty.MinHeight(25))
+				Box().Style(sty.Height(100)).Hidden(true)
+				Box().Style(sty.Height(200), sty.Position(sty.Absolute))
 			})
 		})
 	}, 100, 100)
@@ -197,13 +197,13 @@ func TestDefiniteRowHeightFallsBack(t *testing.T) {
 		child func()
 		h     float32
 	}{
-		{"automatic", func() { Box().Children(func() { Box().Style(Style{Height: 10}) }) }, 10},
-		{"baseline", func() { Box().Style(Style{Height: 10, AlignSelf: sty.Baseline}) }, 10},
+		{"automatic", func() { Box().Children(func() { Box().Style(sty.Height(10)) }) }, 10},
+		{"baseline", func() { Box().Style(sty.Height(10), sty.AlignSelf(sty.Baseline)) }, 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := NewTester(func() {
-				Column().Style(Style{Align: sty.Start}).Children(func() {
-					Row().Label("row").Style(Style{Width: 100}).Children(tc.child)
+				Column().Style(sty.Align(sty.Start)).Children(func() {
+					Row().Label("row").Style(sty.Width(100)).Children(tc.child)
 				})
 			}, 100, 100)
 			wantBox(t, tt, "row", 100, tc.h)
@@ -215,14 +215,14 @@ func TestDefiniteRowHeightFallsBack(t *testing.T) {
 // elements is placed where it belongs.
 func TestItemsSurviveTheScratchGrowing(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 300}).Children(func() {
+		Column().Style(sty.Width(300)).Children(func() {
 			Row().Children(func() {
 				for range 100 {
-					Box().Style(Style{Width: 10, Height: 10})
+					Box().Style(sty.Width(10), sty.Height(10))
 				}
 			})
-			cellBox("second", Style{Width: 20, Height: 20})
-			cellBox("third", Style{Width: 30, Height: 30})
+			cellBox("second", sty.Of(sty.Width(20), sty.Height(20)))
+			cellBox("third", sty.Of(sty.Width(30), sty.Height(30)))
 		})
 	}, 300, 500)
 	wantBox(t, tt, "second", 20, 20)
@@ -236,9 +236,9 @@ func TestItemsSurviveTheScratchGrowing(t *testing.T) {
 // layout: an absolute one with insets takes no room in the flow.
 func TestLayoutAbsoluteChild(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200, Height: 200}).Children(func() {
-			cellBox("flow", Style{Width: 40, Height: 20, NoShrink: true})
-			cellBox("abs", Style{Position: sty.Absolute, Left: sty.Px(30), Top: sty.Px(50), Width: 60, Height: 40})
+		Column().Style(sty.Width(200), sty.Height(200)).Children(func() {
+			cellBox("flow", sty.Of(sty.Width(40), sty.Height(20), sty.NoShrink(true)))
+			cellBox("abs", sty.Of(sty.Position(sty.Absolute), sty.Left(30), sty.Top(50), sty.Width(60), sty.Height(40)))
 		})
 	}, 200, 200)
 	checkBoxes(t, map[string]Rect{"abs": box(t, tt, "abs"), "flow": box(t, tt, "flow")},
@@ -249,16 +249,16 @@ func TestLayoutAbsoluteChild(t *testing.T) {
 // target is: a box in the corner of its parent, a panel below a button.
 func TestLayoutAttachedChild(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 200, Height: 200}).Children(func() {
+		Column().Style(sty.Width(200), sty.Height(200)).Children(func() {
 			var target Element
-			Row().Style(Style{Width: 200}).Children(func() {
-				Box().Style(Style{Width: 40, Height: 20, NoShrink: true})
-				target = Box().Label("target").Style(Style{Width: 40, Height: 20, NoShrink: true})
+			Row().Style(sty.Width(200)).Children(func() {
+				Box().Style(sty.Width(40), sty.Height(20), sty.NoShrink(true))
+				target = Box().Label("target").Style(sty.Width(40), sty.Height(20), sty.NoShrink(true))
 			})
-			Box().Style(Style{Width: 10, Height: 10})
-			cellBox("corner", Style{Width: 30, Height: 10, Attach: sty.Attach(sty.AnchorBottomRight, sty.AnchorBottomRight)})
+			Box().Style(sty.Width(10), sty.Height(10))
+			cellBox("corner", sty.Of(sty.Width(30), sty.Height(10), sty.Attach(sty.AnchorBottomRight, sty.AnchorBottomRight)))
 			AttachTo(target, Placement{}, func(Element) {
-				cellBox("panel", Style{Width: 30, Height: 10})
+				cellBox("panel", sty.Of(sty.Width(30), sty.Height(10)))
 			})
 		})
 	}, 200, 200)
@@ -274,9 +274,9 @@ func TestLayoutAttachedChild(t *testing.T) {
 // A child of an overlay is placed by the overlay, over the window.
 func TestLayoutOverlayChild(t *testing.T) {
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 100, Height: 100, NoShrink: true})
+		Box().Style(sty.Width(100), sty.Height(100), sty.NoShrink(true))
 		Overlay(func() {
-			cellBox("over", Style{Position: sty.Absolute, Left: sty.Px(10), Top: sty.Px(20), Width: 30, Height: 30})
+			cellBox("over", sty.Of(sty.Position(sty.Absolute), sty.Left(10), sty.Top(20), sty.Width(30), sty.Height(30)))
 		})
 	}, 200, 200)
 	checkBoxes(t, map[string]Rect{"over": box(t, tt, "over")}, map[string]Rect{"over": {10, 20, 30, 30}})

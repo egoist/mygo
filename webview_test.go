@@ -41,11 +41,11 @@ func webViewWindowOpts(t *testing.T, show *ui.Signal[bool], opts WebViewOptions)
 	t.Helper()
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	w, _, s := contentWindow(t, func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Text("Toolbar").Style(ui.Style{Height: 40})
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.Text("Toolbar").Style(style.Height(40))
 			ui.Dynamic(func() {
 				if v := view.Get(); v != nil && show.Get() {
-					ui.WebView(v).Style(ui.Style{Grow: 1})
+					ui.WebView(v).Style(style.Grow(1))
 				}
 			})
 		})
@@ -274,8 +274,8 @@ func TestWebViewLocalClosesOnUnmount(t *testing.T) {
 			view, createErr = win.NewWebView(WebViewOptions{})
 			v := view
 			ui.OnCleanup(func() { v.Destroy() })
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Hidden(hidden).Children(func() {
-				ui.WebView(v).Style(ui.Style{Grow: 1})
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Hidden(hidden).Children(func() {
+				ui.WebView(v).Style(style.Grow(1))
 			})
 		})
 	})
@@ -412,13 +412,13 @@ func TestWebViewPress(t *testing.T) {
 	open := ui.NewSignal(false)
 	typed := ui.NewSignal("")
 	w, _, s := contentWindow(t, func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			menu := ui.Button("Menu").Style(ui.Style{Height: 30}).OnClick(func() { open.Set(true) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			menu := ui.Button("Menu").Style(style.Height(30)).OnClick(func() { open.Set(true) })
 			ui.Popover(menu, open, func(ui.Element) { ui.Text("Item") })
 			ui.TextInput(typed).Label("Name")
 			ui.Dynamic(func() {
 				if v := view.Get(); v != nil {
-					ui.WebView(v).Style(ui.Style{Grow: 1})
+					ui.WebView(v).Style(style.Grow(1))
 				}
 			})
 		})
@@ -454,13 +454,13 @@ func TestWebViewRoundedScaled(t *testing.T) {
 	view := ui.NewSignalFunc[*WebView](nil, nil)
 	scale := ui.NewSignal(float32(1))
 	w, _, s := contentWindow(t, func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Style(func() ui.Style {
-				return ui.Style{Position: style.Absolute, Left: 30, Top: 20, Width: 240, Height: 160, Pose: style.Pose{Scale: scale.Get()}}
-			}).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(30), style.Top(20), style.Width(240), style.Height(160), style.Scale(scale.Get()))
+			})).Children(func() {
 				ui.Dynamic(func() {
 					if v := view.Get(); v != nil {
-						ui.WebView(v).Style(ui.Style{Grow: 1, Radius: 20})
+						ui.WebView(v).Style(style.Grow(1), style.Radius(20))
 					}
 				})
 			})
@@ -506,8 +506,8 @@ func TestWebViewUnhandledKeys(t *testing.T) {
 	w, _, s := contentWindow(t, func() {
 		ui.Shortcut(ui.Cmd, ui.KeyK, func() { got = append(got, "window Cmd+K") })
 		ui.Shortcut(0, ui.KeyEscape, func() { got = append(got, "window Escape") })
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
-			ui.Column().Style(ui.Style{Width: 100}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.Column().Style(style.Width(100)).Children(func() {
 				ui.TextInput(name).Label("Name")
 			}).OnKey(func(k ui.KeyEvent) bool {
 				if k.Key == ui.KeyJ && k.Mods == 0 {
@@ -516,10 +516,10 @@ func TestWebViewUnhandledKeys(t *testing.T) {
 				}
 				return false
 			})
-			ui.Column().Style(ui.Style{Grow: 1}).Children(func() {
+			ui.Column().Style(style.Grow(1)).Children(func() {
 				ui.Dynamic(func() {
 					if v := view.Get(); v != nil {
-						ui.WebView(v).Style(ui.Style{Grow: 1})
+						ui.WebView(v).Style(style.Grow(1))
 					}
 				})
 			}).OnKey(func(k ui.KeyEvent) bool {

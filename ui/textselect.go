@@ -480,7 +480,7 @@ func (s *edgeScroll) drag(e *engine, from nodeID, at Point, on func() bool, foll
 }
 
 // pointerOver shows the text cursor over the texts of the container.
-func (sc *selScope) pointerOver(x, y float32) style.Cursor {
+func (sc *selScope) pointerOver(x, y float32) style.CursorShape {
 	e := sc.e
 	r := e.absRect(sc.id)
 	p := Point{r.X + x, r.Y + y}

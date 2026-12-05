@@ -63,9 +63,9 @@ func TestWebViewEditShortcutLinux(t *testing.T) {
 	view := ui.NewSignal[*mygo.WebView](nil)
 	var frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 300, Content: ui.View(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Draw(countFrames(&frames)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Draw(countFrames(&frames)).Children(func() {
 			ui.Text("native")
-			webViewSlot(view, ui.Style{Grow: 1})
+			webViewSlot(view, style.Grow(1))
 		})
 	})})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })

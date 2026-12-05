@@ -78,7 +78,7 @@ func TestTabs(t *testing.T) {
 func TestSegmented(t *testing.T) {
 	view := NewSignal(0)
 	tt := NewTester(func() {
-		Column().Style(Style{Width: 300, Align: style.Start}).Children(func() {
+		Column().Style(style.Width(300), style.Align(style.Start)).Children(func() {
 			Segmented(view, "List", "Grid", "Columns").FillEqually().Label("View")
 			Textf("View %d", view)
 		})

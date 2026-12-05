@@ -135,7 +135,7 @@ func fmtWeight(w style.Weight) string {
 	return valuePkg + "Weight(" + strconv.Itoa(int(w)) + ")"
 }
 
-func fmtShadow(s style.Shadow) string {
+func fmtShadow(s style.BoxShadow) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -165,7 +165,7 @@ func fmtTextShadow(t TextShadow) string {
 	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
 }
 
-func fmtShadows(s *style.Shadows) string {
+func fmtShadows(s *[]style.BoxShadow) string {
 	parts := make([]string, len(*s))
 	for i, sh := range *s {
 		parts[i] = strings.TrimPrefix(fmtShadow(sh), valuePkg+"Shadow")
@@ -214,7 +214,7 @@ func fmtGradient(g Gradient) string {
 	return "nil"
 }
 
-func fmtPose(p style.Pose) string {
+func fmtPose(p style.Transform) string {
 	var parts []string
 	add := func(name string, v float32) {
 		if v != 0 {
@@ -295,7 +295,7 @@ var (
 )
 
 // cursorNames names the cursors by value.
-var cursorNames = map[style.Cursor]string{
+var cursorNames = map[style.CursorShape]string{
 	style.CursorDefault: "CursorDefault", style.CursorPointer: "CursorPointer", style.CursorText: "CursorText",
 	style.CursorMove: "CursorMove", style.CursorResizeEW: "CursorResizeEW", style.CursorResizeNS: "CursorResizeNS",
 	style.CursorResizeNWSE: "CursorResizeNWSE", style.CursorResizeNESW: "CursorResizeNESW",
@@ -311,7 +311,7 @@ func fmtEnum(v uint8, names []string) string {
 	return strconv.Itoa(int(v))
 }
 
-func fmtCursor(c style.Cursor) string {
+func fmtCursor(c style.CursorShape) string {
 	if n, ok := cursorNames[c]; ok {
 		return valuePkg + n
 	}
@@ -771,7 +771,7 @@ func toWeight(x valExpr) (style.Weight, error) {
 	return 0, errValue
 }
 
-func toCursor(x valExpr) (style.Cursor, error) {
+func toCursor(x valExpr) (style.CursorShape, error) {
 	for c, n := range cursorNames {
 		if !x.call && (strings.EqualFold(n, x.name) || strings.EqualFold("Cursor"+x.name, n)) {
 			return c, nil
@@ -890,8 +890,8 @@ func setNums(fs map[string]valExpr, nums map[string]*float32) error {
 	return nil
 }
 
-func toShadow(x valExpr) (style.Shadow, error) {
-	var sh style.Shadow
+func toShadow(x valExpr) (style.BoxShadow, error) {
+	var sh style.BoxShadow
 	fs, err := literal(x, "Shadow")
 	if err != nil {
 		return sh, err
@@ -951,8 +951,8 @@ func toTextShadow(x valExpr) (TextShadow, error) {
 	return NewTextShadow(v[0], v[1], v[2], c), nil
 }
 
-func toPose(x valExpr) (style.Pose, error) {
-	var po style.Pose
+func toPose(x valExpr) (style.Transform, error) {
+	var po style.Transform
 	fs, err := literal(x, "Pose")
 	if err != nil {
 		return po, err

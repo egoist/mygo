@@ -11,15 +11,15 @@ content:
 
 ```go
 var (
-	photos = ui.Style{Columns: s.Repeat(3, s.Fr(1)), Gap: 12}
-	form   = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1)), GapX: 16, GapY: 8}
-	title  = ui.Style{FontWeight: s.Bold, ColumnSpan: -1} // across every column
-	bioBox = ui.Style{RowSpan: 2}
+	photos = s.Of(s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(12))
+	form   = s.Of(s.Columns(s.Tracks(s.FitContent(), s.Fr(1))), s.GapX(16), s.GapY(8))
+	title  = s.Of(s.FontWeight(s.Bold), s.ColumnSpan(-1)) // across every column
+	bioBox = s.RowSpan(2)
 )
 
 ui.Box().Style(photos).Children(func() {
 	ui.For(app.photos, func(p Photo) int { return p.ID }, func(p Photo) {
-		ui.Image(p.Thumb).Style(ui.Style{Height: 96, Radius: 8})
+		ui.Image(p.Thumb).Style(s.Height(96), s.Radius(8))
 	})
 })
 
@@ -52,8 +52,8 @@ or its `MinWidth`.
 
 ```go
 var (
-	panes   = ui.Style{Columns: s.Tracks(s.Fr(1).Min(240), s.Fixed(320))}
-	toolbar = ui.Style{Columns: s.Tracks(s.Fr(1).MinContent(), s.FitContent()), GapX: 8}
+	panes   = s.Columns(s.Tracks(s.Fr(1).Min(240), s.Fixed(320)))
+	toolbar = s.Of(s.Columns(s.Tracks(s.Fr(1).MinContent(), s.FitContent())), s.GapX(8))
 )
 ```
 
@@ -95,9 +95,9 @@ the room left in the cell before it is aligned, as CSS's: on both sides
 they center the child, on one they push it to the other.
 
 ```go
-ui.Box().Style(ui.Style{Columns: s.Repeat(2, s.FitContent()), Align: s.Baseline, GapX: 8}).Children(func() {
-	ui.Text("42").Style(ui.Style{FontSize: 40})
-	ui.Text("points").Style(ui.Style{Margin: s.Pad(0, 0, 0, 4)})
+ui.Box().Style(s.Columns(s.Repeat(2, s.FitContent())), s.Align(s.Baseline), s.GapX(8)).Children(func() {
+	ui.Text("42").Style(s.FontSize(40))
+	ui.Text("points").Style(s.Margin(0, 0, 0, 4))
 })
 ```
 

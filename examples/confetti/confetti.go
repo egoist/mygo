@@ -280,7 +280,7 @@ func (c *shapeCache) text(p *ui.Painter, str string, size float32) *layout.Layou
 	if c.m == nil {
 		c.m = map[shapeKey]*layout.Layout{}
 	}
-	l := p.ShapeText(str, ui.Style{FontSize: size, LineHeight: 1}, 0)
+	l := p.ShapeText(str, s.Of(s.FontSize(size), s.LineHeight(1)), 0)
 	c.m[k] = l
 	return l
 }

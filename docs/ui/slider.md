@@ -10,7 +10,7 @@ keyboard focus, Home and End going to the ends.
 ```go
 volume := ui.NewSignal(35.0)
 
-ui.Slider(volume, 0, 100).Label("Volume").Style(ui.Style{Width: 280})
+ui.Slider(volume, 0, 100).Label("Volume").Style(s.Width(280))
 ui.Textf("Volume: %.0f", volume)
 ```
 
@@ -26,7 +26,7 @@ move by a step, and Home and End go to the ends.
 
 ```go
 quality := ui.NewSignal(75.0)
-ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(ui.Style{Width: 280})
+ui.StepSlider(quality, 0, 100, 25).Label("Quality").Style(s.Width(280))
 ```
 
 For two values, a low and a high one, use a
@@ -50,7 +50,7 @@ Down):
 
 ```go
 ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
-	Label("Gain").Style(ui.Style{Width: 24, Height: 160}).
+	Label("Gain").Style(s.Width(24), s.Height(160)).
 	Draw(func(p *ui.Painter, r ui.Rect) { app.drawFader(p, r, app.gain.Peek()) })
 ```
 

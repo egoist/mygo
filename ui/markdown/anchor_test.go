@@ -21,7 +21,7 @@ func anchorView[V ui.StringValue](t *testing.T, src V, o *Options) (tt *ui.Teste
 	scroll := ui.NewScrollState()
 	var view *ViewElement
 	tt = ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			view = View(src, o)
 		})
 	}, 400, 160)
@@ -90,7 +90,7 @@ func TestViewAnchorStreaming(t *testing.T) {
 	scroll := ui.NewScrollState()
 	var v *ViewElement
 	tt := ui.NewTester(func() {
-		ui.ScrollView().TrackScroll(scroll).Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			v = Stream(text, false, &Options{Reveal: &Reveal{Unit: AtOnce, Fade: -1}})
 		})
 	}, 400, 160)
@@ -295,7 +295,7 @@ func TestViewLinkMenu(t *testing.T) {
 			},
 		}
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Selectable().ContextMenu(func(m *ui.Menu) {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Selectable().ContextMenu(func(m *ui.Menu) {
 				m.Item("Quote")
 				m.Separator()
 				m.EditItems()

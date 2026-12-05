@@ -29,7 +29,7 @@ type look struct {
 	size   float32
 	lineH  float32
 	indent float32 // DIPs a level of indentation takes
-	tags   func(tag string) ui.Style
+	tags   func(tag string) style.Attr
 }
 
 // paraView is what the editor keeps of a paragraph while its row shows,
@@ -696,9 +696,9 @@ func (ed *editor) restyle(p int, st ParagraphStyle, s string, spans []text.Span,
 	for k := range runs {
 		e := at + runeOffset(s[at:], runs[k].end-r0)
 		sp, rl := &spans[k], &runs[k]
-		in[k] = ui.Span{Text: s[at:e], Style: ui.Style{Font: sp.Family, FontSize: sp.Size, FontWeight: style.Weight(sp.Weight),
-			Italic: sp.Italic, LetterSpacing: sp.LetterSpacing, TextColor: rl.color, Background: rl.bg,
-			Underline: rl.under, Strikethrough: rl.strike}}
+		in[k] = ui.Span{Text: s[at:e], Style: style.Of(style.Font(sp.Family), style.FontSize(sp.Size), style.FontWeight(style.Weight(sp.Weight)),
+			style.Italic(sp.Italic), style.LetterSpacing(sp.LetterSpacing), style.TextColor(rl.color), style.Background(rl.bg),
+			style.Underline(rl.under), style.Strikethrough(rl.strike))}
 		if sp.PaddingX > 0 || sp.PaddingStart > 0 {
 			in[k].Style.Padding = style.Pad(0, sp.PaddingX, 0, sp.PaddingX+sp.PaddingStart)
 		}

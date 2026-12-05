@@ -16,8 +16,8 @@ var liveRed = style.RGB(240, 0, 0)
 // liveBox makes a 20×20 liveRed box at (10, 10), posed by pose, and counts
 // its clicks.
 func liveBox(clicks *int, pose LivePose) Element {
-	return Box().Label("box").Style(at(10, 10, 20, 20).With(Style{Background: liveRed})).
-		OnClick(func() { *clicks++ }).Pose(pose)
+	return Box().Label("box").Style(at(10, 10, 20, 20), style.Background(liveRed)).
+		OnClick(func() { *clicks++ }).Style(LivePose(pose))
 }
 
 // A box moved by an animated value at paint follows it frame by frame,
@@ -29,7 +29,7 @@ func TestLivePoseFollowsFrames(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
 		x = NewAnimated(0, Animation{Duration: 160 * time.Millisecond, Ease: Linear})
-		box = liveBox(&clicks, LivePose{X: x})
+		box = liveBox(&clicks, AnimatedPose{X: x})
 	}, 200, 100)
 	resting(t, tt)
 	x.Set(100)
@@ -67,7 +67,7 @@ func TestLiveOpacityFollowsFrames(t *testing.T) {
 	var box Element
 	tt := NewTester(func() {
 		k = NewAnimated(1, Animation{Duration: 160 * time.Millisecond, Ease: Linear, NonMotion: true})
-		box = Box().Style(at(10, 10, 20, 20).With(Style{Background: liveRed, Opacity: style.Frac(0.5)})).Opacity(k)
+		box = Box().Style(at(10, 10, 20, 20), style.Background(liveRed), style.Opacity(0.5)).Style(LiveOpacity(k))
 	}, 100, 100)
 	opacity := func() float32 {
 		o, _ := tt.e.paintStyle(box.node()).Opacity.Value()
@@ -97,8 +97,8 @@ func TestLivePoseDamage(t *testing.T) {
 	tt := NewTester(func() {
 		x = NewAnimated(0, Animation{Duration: 160 * time.Millisecond, Ease: Linear})
 		clicks := 0
-		liveBox(&clicks, LivePose{X: x})
-		Box().Style(at(10, 60, 20, 20).With(Style{Background: style.RGB(0, 0, 240)}))
+		liveBox(&clicks, AnimatedPose{X: x})
+		Box().Style(at(10, 60, 20, 20), style.Background(style.RGB(0, 0, 240)))
 	}, 200, 100)
 	var d scene.Differ
 	d.Diff(tt.scene())
@@ -141,7 +141,7 @@ func TestLivePoseHitTestingAndAccessibility(t *testing.T) {
 	tt := NewTester(func() {
 		x = NewAnimated(0, Animation{Duration: 100 * time.Millisecond, Ease: Linear})
 		k = NewAnimated(1, Animation{Duration: 100 * time.Millisecond, Ease: Linear})
-		liveBox(&clicks, LivePose{X: x, Y: x, Scale: k})
+		liveBox(&clicks, AnimatedPose{X: x, Y: x, Scale: k})
 	}, 200, 200)
 	x.Set(100)
 	k.Set(2)
@@ -173,7 +173,7 @@ func TestLivePoseReduceMotion(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
 		x = NewAnimated(0, Animation{Duration: time.Second, Ease: Linear})
-		box = liveBox(&clicks, LivePose{X: x})
+		box = liveBox(&clicks, AnimatedPose{X: x})
 	}, 200, 100)
 	tt.SetReduceMotion(true)
 	x.Set(100)
@@ -192,13 +192,13 @@ func TestLivePoseOverStyle(t *testing.T) {
 	lift := NewSignal(false)
 	tt := NewTester(func() {
 		x = NewAnimated(30, Animation{Duration: time.Second, Ease: Linear})
-		box = Box().Style(at(10, 10, 20, 20)).Style(func() Style {
-			st := Style{Background: liveRed, Transition: &Transition{Pose: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}}
+		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Background(liveRed), Animate(&Transition{Pose: true, Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}))
 			if lift.Get() {
-				st.Pose = style.Pose{Y: -8, Scale: 2}
+				st.Pose = style.Transform{Y: -8, Scale: 2}
 			}
 			return st
-		}).Pose(LivePose{X: x}).Opacity(0.5)
+		})).Style(LivePose(AnimatedPose{X: x})).Style(LiveOpacity(0.5))
 	}, 200, 100)
 	if b := box.Bounds(); b.X != 40 || b.Y != 10 {
 		t.Fatalf("at first, the box shows at %v", b)
@@ -232,8 +232,8 @@ func TestLivePoseFunction(t *testing.T) {
 	x := NewSignal(float32(0))
 	var box Element
 	tt := NewTester(func() {
-		box = Box().Style(at(10, 10, 20, 20).With(Style{Background: liveRed})).
-			Pose(func() style.Pose { return style.Pose{X: x.Get(), Rotate: 90} })
+		box = Box().Style(at(10, 10, 20, 20), style.Background(liveRed)).
+			Style(LivePose(func() style.Transform { return style.Transform{X: x.Get(), Rotate: 90} }))
 	}, 200, 100)
 	before := tt.Stats()
 	x.Set(50)
@@ -257,7 +257,7 @@ func TestLivePoseSharedAndGone(t *testing.T) {
 		x = NewAnimated(0, Animation{Duration: 100 * time.Millisecond, Ease: Linear})
 		for i := range boxes {
 			Show(func() bool { return i > 0 || show.Get() }, func() {
-				boxes[i] = Box().Style(at(10, float32(10+30*i), 20, 20)).Pose(LivePose{X: x})
+				boxes[i] = Box().Style(at(10, float32(10+30*i), 20, 20)).Style(LivePose(AnimatedPose{X: x}))
 			})
 		}
 	}, 200, 100)
@@ -286,13 +286,13 @@ func TestLivePoseRestyled(t *testing.T) {
 	y := NewSignal(float32(0))
 	glide := NewSignal(false)
 	tt := NewTester(func() {
-		box = Box().Style(at(10, 10, 20, 20)).Style(func() Style {
-			st := Style{Background: liveRed, Pose: style.Pose{Y: y.Get()}}
+		box = Box().Style(at(10, 10, 20, 20)).Style(style.Dynamic(func() cstyle {
+			st := style.Of(style.Background(liveRed), style.Y(y.Get()))
 			if glide.Get() {
 				st.Transition = &Transition{Pose: true, Animation: Animation{Duration: time.Second, Ease: Linear}}
 			}
 			return st
-		}).Pose(style.Pose{X: 30})
+		})).Style(LivePose(style.Transform{X: 30}))
 	}, 200, 100)
 	y.Set(20)
 	tt.Frame()

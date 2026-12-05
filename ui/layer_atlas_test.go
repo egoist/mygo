@@ -20,16 +20,16 @@ func TestLayerAfterAtlasMadeRoom(t *testing.T) {
 			label := NewSignal("Hello 0")
 			size := NewSignal(float32(40))
 			tt := NewTester(func() {
-				Column().Style(Style{Background: gWhite}).Children(func() {
-					layer(Box().Style(Style{Width: s(200), Height: s(50), Background: gWhite}).Children(func() {
-						Text(label.Get).Style(Style{FontSize: 20, TextColor: style.RGB(0, 0, 0)})
+				Column().Style(style.Background(gWhite)).Children(func() {
+					layer(Box().Style(style.Width(s(200)), style.Height(s(50)), style.Background(gWhite)).Children(func() {
+						Text(label.Get).Style(style.FontSize(20), style.TextColor(style.RGB(0, 0, 0)))
 					}))
 					// Other text, of new sizes each frame, which fills the
 					// atlases.
-					Box().Style(Style{Width: s(200), Height: s(150)}).Draw(func(p *Painter, r Rect) {
+					Box().Style(style.Width(s(200)), style.Height(s(150))).Draw(func(p *Painter, r Rect) {
 						sz := size.Peek()
 						for c := '!'; c <= '~'; c++ {
-							p.Text(p.ShapeText(string(c), Style{FontSize: sz}, 0), r.X, r.Y, style.RGB(0, 0, 0))
+							p.Text(p.ShapeText(string(c), style.FontSize(sz), 0), r.X, r.Y, style.RGB(0, 0, 0))
 						}
 					})
 				})
@@ -50,9 +50,9 @@ func TestLayerAfterAtlasMadeRoom(t *testing.T) {
 			}
 			got := bytes.Clone(tt.Image().Pix[:4*200*50])
 			fresh := NewTester(func() {
-				Column().Style(Style{Background: gWhite}).Children(func() {
-					layer(Box().Style(Style{Width: s(200), Height: s(50), Background: gWhite}).Children(func() {
-						Text(fmt.Sprintf("Hello %d", i+1)).Style(Style{FontSize: 20, TextColor: style.RGB(0, 0, 0)})
+				Column().Style(style.Background(gWhite)).Children(func() {
+					layer(Box().Style(style.Width(s(200)), style.Height(s(50)), style.Background(gWhite)).Children(func() {
+						Text(fmt.Sprintf("Hello %d", i+1)).Style(style.FontSize(20), style.TextColor(style.RGB(0, 0, 0)))
 					}))
 				})
 			}, 200, 200)

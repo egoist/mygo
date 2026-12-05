@@ -56,12 +56,12 @@ func newScatter() [3][]scatterPoint {
 }
 
 var (
-	axisText  = ui.Style{NoWrap: true, FontSize: 11, TextColor: s.Palette.TextMuted}
-	plot200   = ui.Style{Height: 200}
-	chartCard = ui.Style{Width: 340, MinWidth: s.Px(0)}
-	legendRow = ui.Style{Direction: s.Horizontal, Gap: 14, Wrap: true}
-	swatch    = ui.Style{Width: 10, Height: 10, Radius: 3}
-	chartsRow = ui.Style{Direction: s.Horizontal, Gap: 16, Wrap: true, Align: s.Start}
+	axisText  = s.Of(s.NoWrap(true), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	plot200   = s.Height(200)
+	chartCard = s.Of(s.Width(340), s.MinWidth(0))
+	legendRow = s.Of(s.Direction(s.Horizontal), s.Gap(14), s.Wrap(true))
+	swatch    = s.Of(s.Width(10), s.Height(10), s.Radius(3))
+	chartsRow = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Wrap(true), s.Align(s.Start))
 )
 
 // axisLabel is the look of the labels of the charts' axes.
@@ -86,8 +86,8 @@ func gridLines(area ui.Element, x, y []chart.Tick) {
 func legend(names []string) {
 	ui.Row().Style(legendRow).Children(func() {
 		for i, name := range names {
-			ui.Row().Style(row.With(ui.Style{Gap: 6})).Children(func() {
-				ui.Box().Style(swatch.With(ui.Style{Background: chartColors[i]}))
+			ui.Row().Style(row, s.Gap(6)).Children(func() {
+				ui.Box().Style(swatch, s.Background(chartColors[i]))
 				ui.Text(name).Style(small)
 			})
 		}
@@ -118,7 +118,7 @@ func (g *gallery) salesChart() {
 				return fmt.Sprintf("%s: $%.1fk", chartMonths[m], sales.Get()[m])
 			}
 			return "Click a bar to choose its month."
-		}).Style(muted.With(grow))
+		}).Style(muted, grow)
 		ui.Button("Shuffle").OnClick(func() {
 			s := make([]float64, len(chartMonths))
 			for i := range s {
@@ -165,14 +165,14 @@ func (g *gallery) salesChart() {
 			}
 		})
 		for i := range chartMonths {
-			ui.Box().Style(func() ui.Style {
+			ui.Box().Style(s.Dynamic(func() s.Attr {
 				fill := s.Palette.Accent
 				if m := month.Get(); m >= 0 && m != i {
 					fill = s.Palette.Accent.Alpha(0.35)
 				}
-				return chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])).With(ui.Style{Radius: 3, Background: fill,
-					Cursor: s.CursorPointer, Transition: chartMove})
-			}).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
+				return s.Of(chart.RectStyle(x.Band(i), y.Target().Span(0, sales.Get()[i])), s.Radius(3), s.Background(fill),
+					s.Cursor(s.CursorPointer), ui.Animate(chartMove))
+			})).Label(chartMonths[i]).Tooltip(func() string { return fmt.Sprintf("%s: $%.1fk", chartMonths[i], sales.Get()[i]) }).
 				OnClick(func() {
 					if month.Peek() == i {
 						month.Set(-1)
@@ -185,7 +185,7 @@ func (g *gallery) salesChart() {
 			if i := month.Get(); i >= 0 {
 				v := sales.Get()[i]
 				chart.Anchor(x.At(i), y.Target().At(v), s.Center, s.End, func() {
-					ui.Text(fmt.Sprintf("%.0f", v)).Style(axisText.With(ui.Style{FontWeight: s.Bold, Padding: s.Pad(0, 0, 4, 0)}))
+					ui.Text(fmt.Sprintf("%.0f", v)).Style(axisText, s.FontWeight(s.Bold), s.Padding(0, 0, 4, 0))
 				})
 			}
 		})
@@ -249,8 +249,8 @@ func (g *gallery) liveChart() {
 			ui.Dynamic(func() {
 				p := pts.Get()
 				if i := selected.Get(); i >= 0 && i < len(p.xs) {
-					chart.RuleX(p.xs[i], 1).Style(ui.Style{Background: s.Palette.TextMuted})
-					chart.Point(p.xs[i], p.ys[i], 10, 10).Style(ui.Style{Radius: 5, Background: s.Palette.Accent, BorderWidth: 2, BorderColor: s.Palette.Background})
+					chart.RuleX(p.xs[i], 1).Style(s.Background(s.Palette.TextMuted))
+					chart.Point(p.xs[i], p.ys[i], 10, 10).Style(s.Radius(5), s.Background(s.Palette.Accent), s.BorderWidth(2), s.BorderColor(s.Palette.Background))
 				}
 			})
 		}).Style(plot200)
@@ -260,7 +260,7 @@ func (g *gallery) liveChart() {
 // stackedChart piles three series of areas up, as values or as shares.
 func (g *gallery) stackedChart() {
 	stacking := ui.NewSignal(0)
-	ui.Segmented(stacking, "Values", "Shares").Label("Stacking").Style(ui.Style{AlignSelf: s.Start})
+	ui.Segmented(stacking, "Values", "Shares").Label("Stacking").Style(s.AlignSelf(s.Start))
 	weeks := len(chartVisits[0])
 	x := chart.NewLinear(1, float64(weeks))
 	x.Format = func(v float64) string { return fmt.Sprintf("W%.0f", v) }
@@ -299,7 +299,7 @@ func (g *gallery) stackedChart() {
 					p.StrokePath(chart.Line(r, xs, hi, chart.CurveMonotone), 1.5, chartColors[s])
 				}
 			})
-		}).Label("Visits by source").Style(ui.Style{Height: 180})
+		}).Label("Visits by source").Style(s.Height(180))
 	})
 	legend(chartSources)
 }
@@ -325,7 +325,7 @@ func (g *gallery) scatterChart() {
 		for k, class := range scatter {
 			for _, p := range class {
 				chart.Point(x.At(p.weight), y.At(p.use), 9, 9).
-					Style(ui.Style{Radius: 4.5, Background: chartColors[k].Alpha(0.8), BorderWidth: 1, BorderColor: chartColors[k]}).
+					Style(s.Radius(4.5), s.Background(chartColors[k].Alpha(0.8)), s.BorderWidth(1), s.BorderColor(chartColors[k])).
 					Tooltip(fmt.Sprintf("%.0f kg, %.1f L/100 km", p.weight, p.use))
 			}
 		}
@@ -333,12 +333,12 @@ func (g *gallery) scatterChart() {
 }
 
 var (
-	donutRow   = ui.Style{Direction: s.Horizontal, Wrap: true, Gap: 28, GapY: 16, Align: s.Center}
-	donutMid   = ui.Style{Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center}
-	donutValue = ui.Style{FontSize: 24, FontWeight: s.Bold}
-	donutKeys  = ui.Style{Gap: 8}
-	donutName  = ui.Style{FontSize: 13, Width: 70}
-	donutShare = ui.Style{FontSize: 13, TextColor: s.Palette.TextMuted}
+	donutRow   = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(28), s.GapY(16), s.Align(s.Center))
+	donutMid   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
+	donutValue = s.Of(s.FontSize(24), s.FontWeight(s.Bold))
+	donutKeys  = s.Gap(8)
+	donutName  = s.Of(s.FontSize(13), s.Width(70))
+	donutShare = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 )
 
 // donutChart divides a ring among platforms, growing the slice under the
@@ -348,7 +348,7 @@ func (g *gallery) donutChart() {
 	const size, inner, outer = 180, 56, 86
 	hover := ui.NewSignal(-1)
 	ui.Row().Style(donutRow).Children(func() {
-		ring := ui.Box().Style(ui.Style{Width: size, Height: size, NoShrink: true}).Label("Users by platform").
+		ring := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Label("Users by platform").
 			OnPointerMove(func(x, y float32) {
 				i, ok := chart.SliceAt(slices, x-size/2, y-size/2, inner, outer)
 				if !ok {
@@ -393,7 +393,7 @@ func (g *gallery) donutChart() {
 		ui.Column().Style(donutKeys).Children(func() {
 			for i, name := range chartPlatforms {
 				ui.Row().Style(row).Children(func() {
-					ui.Box().Style(swatch.With(ui.Style{Background: chartColors[i]}))
+					ui.Box().Style(swatch, s.Background(chartColors[i]))
 					ui.Text(name).Style(donutName)
 					ui.Text(fmt.Sprintf("%.0f%%", chartShares[i])).Style(donutShare)
 				})
@@ -422,7 +422,7 @@ func (g *gallery) latencyChart() {
 			gridLines(area, nil, yt)
 			for i, v := range values {
 				xs[i], ys[i] = x.At(i), at(v)
-				chart.Point(xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: s.Palette.Accent}).
+				chart.Point(xs[i], ys[i], 8, 8).Style(s.Radius(4), s.Background(s.Palette.Accent)).
 					Label(labels[i] + " latency").Tooltip(fmt.Sprintf("%s: %g ms", labels[i], v))
 			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -448,7 +448,7 @@ func (g *gallery) signedChart() {
 		chart.Plot(chart.Axes{Left: yt, Label: axisLabel(), Gap: 8}, func(area ui.Element) {
 			for i, v := range values {
 				xs[i], ys[i] = float32(i)/float32(len(values)-1), y.At(v)
-				chart.Point(xs[i], ys[i], 8, 8).Style(ui.Style{Radius: 4, Background: chartColors[1]}).
+				chart.Point(xs[i], ys[i], 8, 8).Style(s.Radius(4), s.Background(chartColors[1])).
 					Label(fmt.Sprintf("Change %+g", v)).Tooltip(fmt.Sprintf("Change: %+g", v))
 			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {

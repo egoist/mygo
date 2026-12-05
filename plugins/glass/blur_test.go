@@ -118,7 +118,7 @@ func contrast(img *image.RGBA, y, x0, x1 int) int {
 
 func TestBlurBlursWhatIsBehind(t *testing.T) {
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			stripes(2)
 			ui.Box().Style(at(0, 0, 200, 30, 0)).Material(Blur{Radius: 4})
 		})
@@ -139,9 +139,9 @@ func TestBlurBlursWhatIsBehind(t *testing.T) {
 
 func TestProgressiveBlur(t *testing.T) {
 	view := func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			stripes(8)
-			ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(10), Right: style.Px(0), Height: style.Px(80)}).
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(10), style.Right(0), style.Height(80)).
 				Material(Blur{Radius: 6, Mask: &ui.LinearGradient{From: style.RGB(0, 0, 0), To: style.Transparent, Angle: 180}})
 		})
 	}

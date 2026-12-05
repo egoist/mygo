@@ -77,7 +77,7 @@ func (n *notesStyle) blocks(c *ui.Context, blocks []markdown.Block, tight bool, 
 		default:
 			gap = 8
 		}
-		ui.Box().Style(ui.Style{Padding: style.Pad(gap, 0, 0, 0)}).Children(func() { n.block(c, b, depth) })
+		ui.Box().Style(style.Padding(gap, 0, 0, 0)).Children(func() { n.block(c, b, depth) })
 	}
 }
 
@@ -89,45 +89,45 @@ func (n *notesStyle) block(c *ui.Context, b markdown.Block, depth int) {
 	switch b.Kind {
 	case markdown.Heading:
 		size := headingSizes[min(b.Level, len(headingSizes))-1]
-		n.paragraph(b.Inlines, ui.Style{FontSize: rem(c, size), FontWeight: style.Bold})
+		n.paragraph(b.Inlines, style.Of(style.FontSize(rem(c, size)), style.FontWeight(style.Bold)))
 	case markdown.List:
 		ui.Column().Children(func() {
 			for i, item := range b.Items {
-				ui.Row().Style(ui.Style{Align: style.Start}).Children(func() {
+				ui.Row().Style(style.Align(style.Start)).Children(func() {
 					marker := bullet(depth)
 					if b.Ordered {
 						marker = strconv.Itoa(i+1) + "."
 					}
 					// The marker ends next to the item.
-					ui.Text(marker).Style(ui.Style{Width: style.Px(20), NoShrink: true, TextAlign: style.End, Padding: style.Pad(0, 6, 0, 0)})
-					ui.Column().Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, item, true, depth+1) })
+					ui.Text(marker).Style(style.Width(20), style.NoShrink(true), style.TextAlign(style.End), style.Padding(0, 6, 0, 0))
+					ui.Column().Style(style.Grow(1)).Children(func() { n.blocks(c, item, true, depth+1) })
 				})
 			}
 		})
 	case markdown.Quote:
-		ui.Row().Style(ui.Style{Align: style.Stretch, Gap: 10, TextColor: style.Palette.TextMuted}).Children(func() {
-			ui.Box().Style(ui.Style{Width: style.Px(3), Background: style.Palette.Border})
-			ui.Column().Style(ui.Style{Grow: 1}).Children(func() { n.blocks(c, b.Blocks, false, depth) })
+		ui.Row().Style(style.Align(style.Stretch), style.Gap(10), style.TextColor(style.Palette.TextMuted)).Children(func() {
+			ui.Box().Style(style.Width(3), style.Background(style.Palette.Border))
+			ui.Column().Style(style.Grow(1)).Children(func() { n.blocks(c, b.Blocks, false, depth) })
 		})
 	case markdown.Code:
-		ui.Box().Style(ui.Style{Background: track, Radius: 3, Overflow: style.Clip}).Children(func() {
-			ui.Text(b.Text).Style(ui.Style{Font: "monospace", FontSize: n.small, NoWrap: true, Padding: style.Pad(6, 8)}).Selectable()
+		ui.Box().Style(style.Background(track), style.Radius(3), style.Overflow(style.Clip)).Children(func() {
+			ui.Text(b.Text).Style(style.Font("monospace"), style.FontSize(n.small), style.NoWrap(true), style.Padding(6, 8)).Selectable()
 		})
 	case markdown.Rule:
 		ui.Divider()
 	default:
-		n.paragraph(b.Inlines, ui.Style{})
+		n.paragraph(b.Inlines, style.Attr{})
 	}
 }
 
 // paragraph makes the text of a paragraph or heading, which the user may
 // select.
-func (n *notesStyle) paragraph(inlines []markdown.Inline, st ui.Style) {
+func (n *notesStyle) paragraph(inlines []markdown.Inline, st style.Attr) {
 	align := style.Start
 	if n.rtl {
 		align = style.End
 	}
-	ui.RichText(func() { n.runs(inlines, ui.Style{}, "") }).Style(st.With(ui.Style{TextAlign: align})).Selectable()
+	ui.RichText(func() { n.runs(inlines, style.Attr{}, "") }).Style(st, style.TextAlign(align)).Selectable()
 }
 
 // bullet returns the marker of the items of a list in depth lists, as
@@ -144,8 +144,8 @@ func bullet(depth int) string {
 
 // runs makes the runs of inlines, in st, of a RichText: those of a link
 // to url, when set, open it in the browser.
-func (n *notesStyle) runs(inlines []markdown.Inline, st ui.Style, url string) {
-	run := func(text string, st ui.Style) {
+func (n *notesStyle) runs(inlines []markdown.Inline, st style.Attr, url string) {
+	run := func(text string, st style.Attr) {
 		if url != "" {
 			ui.Link(text, url).Style(st)
 		} else {
@@ -157,11 +157,11 @@ func (n *notesStyle) runs(inlines []markdown.Inline, st ui.Style, url string) {
 		case markdown.Text:
 			run(in.Text, st)
 		case markdown.CodeSpan:
-			run(in.Text, st.With(ui.Style{Font: "monospace", FontSize: n.small, Background: track}))
+			run(in.Text, style.Of(st, style.Font("monospace"), style.FontSize(n.small), style.Background(track)))
 		case markdown.Emphasis:
-			n.runs(in.Children, st.With(ui.Style{Italic: true}), url)
+			n.runs(in.Children, style.Of(st, style.Italic(true)), url)
 		case markdown.Strong:
-			n.runs(in.Children, st.With(ui.Style{FontWeight: style.Bold}), url)
+			n.runs(in.Children, style.Of(st, style.FontWeight(style.Bold)), url)
 		case markdown.Link:
 			n.runs(in.Children, st, in.URL)
 		}

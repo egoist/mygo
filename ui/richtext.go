@@ -21,7 +21,7 @@ type Span struct {
 	// BaselineShift), and Background, which highlights it. Padding pads
 	// the background, which then hugs its glyphs, and Radius rounds it,
 	// as CSS's inline boxes (see RichText).
-	Style Style
+	Style style.Attr
 	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
 	// rune of the run, an object replacement character (U+FFFC), an
 	// inline object of a layout shaped by ShapeRichText: a box of that
@@ -43,7 +43,7 @@ type SpansValue interface {
 }
 
 // linkSpan is the look of a run that is a link.
-var linkSpan = Style{TextColor: style.Palette.Accent, Hover: &Style{Underline: true}}
+var linkSpan = style.Of(style.TextColor(style.Palette.Accent), style.Hover(style.Underline(true)))
 
 // RichText returns a paragraph made of the elements content makes, as
 // HTML's inline elements make one: their words wrap together as one
@@ -329,7 +329,7 @@ func (sp *Span) run(end int) text.Span {
 // inlinePadding returns how the left and right of the style's Padding pad
 // a run of text: as much at both ends of each line's piece of it, and
 // more at its start, where the larger of the two is.
-func (st *Style) inlinePadding() (x, start float32) {
+func (st *cstyle) inlinePadding() (x, start float32) {
 	if !st.Padding.IsSet() {
 		return 0, 0
 	}
@@ -354,13 +354,13 @@ func (tn *textNode) spanAt(i int) int {
 
 // spanStyle returns the look of run k: a link's, and its Hover's while
 // the pointer is on it.
-func (tn *textNode) spanStyle(k int) Style {
+func (tn *textNode) spanStyle(k int) cstyle {
 	st := tn.spans[k].Style
 	if tn.isLink(k) {
-		st = linkSpan.With(st)
+		st = style.Of(linkSpan, st)
 	}
 	if k == tn.hover && st.Hover != nil {
-		st = st.With(*st.Hover)
+		st = style.Of(st, *st.Hover)
 	}
 	if a, ok := runFade(&st); ok {
 		st.TextColor = fadeColor(st.TextColor, a)
@@ -376,7 +376,7 @@ func (tn *textNode) spanStyle(k int) Style {
 // runFade returns how opaque a run's Opacity, or Invisible, leaves its
 // words, which keep their place, as CSS's opacity and visibility: hidden
 // do to an inline element; false for a run that sets neither.
-func runFade(st *Style) (float32, bool) {
+func runFade(st *cstyle) (float32, bool) {
 	if st.Invisible {
 		return 0, true
 	}
@@ -434,7 +434,7 @@ func (tn *textNode) linkAt(x, y float32) int {
 
 // pointerOver follows the pointer over the text: on a link, it is the
 // link's, which shows it so.
-func (tn *textNode) pointerOver(x, y float32) style.Cursor {
+func (tn *textNode) pointerOver(x, y float32) style.CursorShape {
 	k := tn.linkAt(x, y)
 	if k != tn.hover {
 		tn.hover = k
@@ -848,9 +848,9 @@ func (el Element) Selectable() Element {
 	n := e.n(id)
 	n.flags |= flagClickable
 	// The text cursor, under the app's style.
-	cur := Style{Cursor: style.CursorText}
-	n.base = e.styles.intern(cur.With(*e.styles.get(n.base)))
-	e.setStyle(id, e.styles.intern(cur.With(*e.styles.get(n.style))))
+	cur := style.Cursor(style.CursorText)
+	n.base = e.styles.intern(style.Of(cur, *e.styles.get(n.base)))
+	e.setStyle(id, e.styles.intern(style.Of(cur, *e.styles.get(n.style))))
 	el.ContextMenu(func(m *Menu) { m.EditItems() })
 	open := x.onMenu
 	x.onMenu = func(p Point, keys bool) {

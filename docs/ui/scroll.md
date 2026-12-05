@@ -7,7 +7,7 @@
 `ui.RoleScroll`):
 
 ```go
-ui.ScrollView().Style(ui.Style{Padding: s.Pad(16), Gap: 12}).Children(func() {
+ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
 	ui.For(posts, func(p Post) int { return p.ID }, func(p Post) {
 		post(p)
 	})
@@ -18,13 +18,13 @@ To scroll horizontally or in both directions, set `Overflow: s.ScrollX`
 or `Overflow: s.ScrollBoth` on a `ui.Row`, `ui.Column` or `ui.Box`:
 
 ```go
-ui.Row().Style(ui.Style{Overflow: s.ScrollX, Gap: 12, Padding: s.Pad(16)}).Children(func() {
+ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
 	ui.For(cards, func(c Card) int { return c.ID }, func(c Card) {
 		cardView(c)
 	})
 })
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Overflow: s.ScrollBoth}).Children(canvasContent)
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
@@ -163,9 +163,9 @@ up with the container's content box, inside its padding.
   within a third of the view of it.
 
 ```go
-ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12, Padding: s.Pad(16)}).Children(func() {
+ui.Row().ScrollSnap(s.SnapMandatory).Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
 	ui.For(cards, func(c Card) int { return c.ID }, func(c Card) {
-		cardView(c).Style(ui.Style{SnapAlign: s.Start})
+		cardView(c).Style(s.SnapAlign(s.Start))
 	})
 })
 ```
@@ -213,7 +213,7 @@ or pannable chart — can intercept wheel and touchpad input before
 ancestor scroll containers with `Element.OnScroll`:
 
 ```go
-ui.Box().Style(ui.Style{Grow: 1}).OnScroll(func(ev ui.ScrollEvent) bool {
+ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 	dx, dy := ev.Distance() // DIPs (converts wheel lines using 40 DIPs/line)
 	pan(dx, dy)
 	return true // consumed; return false to pass to ancestor scroll containers

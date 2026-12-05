@@ -22,8 +22,8 @@ func TestAccessFocusRebuilt(t *testing.T) {
 	var frames atomic.Int32
 	label := ui.NewSignal("")
 	view := func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20)}).Draw(countFrames(&frames)).Children(func() {
-			ui.Box().Style(ui.Style{Width: 200, Height: 40}).Focusable().Role(ui.RoleGroup).Label(label)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Draw(countFrames(&frames)).Children(func() {
+			ui.Box().Style(style.Width(200), style.Height(40)).Focusable().Role(ui.RoleGroup).Label(label)
 		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Focus rebuilt", Width: 400, Height: 200, Content: ui.View(view)})

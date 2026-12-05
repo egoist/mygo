@@ -21,8 +21,8 @@ func wheelNotch(tt *Tester, p Point, dy float32) bool {
 // 1000 tall, tracked by s.
 func wheelView(s *ScrollState) *Tester {
 	return NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+		ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 }
@@ -72,7 +72,7 @@ func TestWheelGlides(t *testing.T) {
 func TestWheelMomentumReachesInput(t *testing.T) {
 	var got ScrollEvent
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ev ScrollEvent) bool {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnScroll(func(ev ScrollEvent) bool {
 			got = ev
 			return true
 		})
@@ -102,11 +102,11 @@ func TestWheelReducedMotion(t *testing.T) {
 func TestWheelInnerAtEnd(t *testing.T) {
 	outer, inner := NewScrollState(), NewScrollState()
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(outer).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ScrollView().TrackScroll(inner).Style(Style{Height: style.Px(100), NoShrink: true}).Children(func() {
-				Box().Style(Style{Height: style.Px(150), NoShrink: true})
+		ScrollView().TrackScroll(outer).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ScrollView().TrackScroll(inner).Style(style.Height(100), style.NoShrink(true)).Children(func() {
+				Box().Style(style.Height(150), style.NoShrink(true))
 			})
-			Box().Style(Style{Height: style.Px(1000), NoShrink: true})
+			Box().Style(style.Height(1000), style.NoShrink(true))
 		})
 	}, 200, 200)
 	p := Point{100, 50}
@@ -130,9 +130,9 @@ func TestWheelListScrollTakesOver(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(200), self, func(int, ListRow) {
-			Box().Style(Style{Height: style.Px(20), NoShrink: true})
+			Box().Style(style.Height(20), style.NoShrink(true))
 		}).RowHeight(20)
-		l.Style(Style{Width: style.Fill, Height: style.Fill})
+		l.Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 200, 200)
 	offset := func() float32 { off, _, _ := l.v.bar(); return float32(off) }
 	p := Point{100, 100}
@@ -167,9 +167,9 @@ func TestWheelListScrollTakesOver(t *testing.T) {
 func TestWheelRevealTakesOver(t *testing.T) {
 	var sv, first Element
 	tt := NewTester(func() {
-		sv = ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for i := range 50 {
-				b := Box().Style(Style{Height: style.Px(40), NoShrink: true})
+				b := Box().Style(style.Height(40), style.NoShrink(true))
 				if i == 0 {
 					first = b
 				}
@@ -231,7 +231,7 @@ func TestPointerScrollConsumed(t *testing.T) {
 		return tt.e.event(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 100, Y: 100, DY: dy, Precise: precise})
 	}
 	t.Run("non-scrollable", func(t *testing.T) {
-		tt := NewTester(func() { Box().Style(Style{Width: style.Fill, Height: style.Fill}) }, 200, 200)
+		tt := NewTester(func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill)) }, 200, 200)
 		if scroll(tt, 40, true) {
 			t.Error("precise scroll over non-scrollable box reported taken")
 		}
@@ -241,8 +241,8 @@ func TestPointerScrollConsumed(t *testing.T) {
 	})
 	t.Run("scrollable and boundaries", func(t *testing.T) {
 		tt := NewTester(func() {
-			ScrollView().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-				Box().Style(Style{Height: style.Px(500), NoShrink: true})
+			ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				Box().Style(style.Height(500), style.NoShrink(true))
 			})
 		}, 200, 200)
 		if scroll(tt, -40, true) {
@@ -260,9 +260,9 @@ func TestPointerScrollConsumed(t *testing.T) {
 	})
 	t.Run("snap container", func(t *testing.T) {
 		tt := NewTester(func() {
-			ScrollView().ScrollSnap(style.SnapMandatory).Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-				Box().Style(Style{Height: style.Px(200), NoShrink: true, SnapAlign: style.Start})
-				Box().Style(Style{Height: style.Px(200), NoShrink: true, SnapAlign: style.Start})
+			ScrollView().ScrollSnap(style.SnapMandatory).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				Box().Style(style.Height(200), style.NoShrink(true), style.SnapAlign(style.Start))
+				Box().Style(style.Height(200), style.NoShrink(true), style.SnapAlign(style.Start))
 			})
 		}, 200, 200)
 		if scroll(tt, -40, false) {
@@ -279,7 +279,7 @@ func TestPointerScrollConsumed(t *testing.T) {
 	t.Run("handler", func(t *testing.T) {
 		take := true
 		tt := NewTester(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ScrollEvent) bool { return take })
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnScroll(func(ScrollEvent) bool { return take })
 		}, 200, 200)
 		if !scroll(tt, 40, true) {
 			t.Error("OnScroll returning true reported not taken")
@@ -302,8 +302,8 @@ func TestPointerScrollSwipe(t *testing.T) {
 	t.Run("down", func(t *testing.T) {
 		s := NewScrollState()
 		tt := NewTester(func() {
-			ScrollView().TrackScroll(s).Style(Style{Width: style.Px(100), Height: style.Px(100)}).Children(func() {
-				Box().Style(Style{Height: style.Px(500), NoShrink: true})
+			ScrollView().TrackScroll(s).Style(style.Width(100), style.Height(100)).Children(func() {
+				Box().Style(style.Height(500), style.NoShrink(true))
 			})
 		}, 200, 200)
 		if swipe(tt, -40, 10) {
@@ -319,8 +319,8 @@ func TestPointerScrollSwipe(t *testing.T) {
 	})
 	t.Run("sideways", func(t *testing.T) {
 		tt := NewTester(func() {
-			Row().Style(Style{Width: style.Px(100), Height: style.Px(100), Overflow: style.ScrollX}).Children(func() {
-				Box().Style(Style{Width: style.Px(500), Height: style.Px(20), NoShrink: true})
+			Row().Style(style.Width(100), style.Height(100), style.Overflow(style.ScrollX)).Children(func() {
+				Box().Style(style.Width(500), style.Height(20), style.NoShrink(true))
 			})
 		}, 200, 200)
 		if swipe(tt, -40, 0) {
@@ -332,7 +332,7 @@ func TestPointerScrollSwipe(t *testing.T) {
 	})
 	t.Run("handler", func(t *testing.T) {
 		tt := NewTester(func() {
-			Box().Style(Style{Width: style.Fill, Height: style.Fill}).OnScroll(func(ScrollEvent) bool { return true })
+			Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnScroll(func(ScrollEvent) bool { return true })
 		}, 200, 200)
 		if !swipe(tt, -40, 0) {
 			t.Error("a swipe a handler took reported not taken")

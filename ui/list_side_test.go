@@ -11,18 +11,18 @@ import (
 // window 300 wide, the header going with them.
 func sidewaysList(rtl bool) *Tester {
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			head := Row().Style(Style{Height: 20, NoShrink: true, Overflow: style.Clip}).Children(func() {
-				Text("Name").Style(Style{Width: 500, NoShrink: true})
-				Text("Size").Style(Style{Width: 100, NoShrink: true})
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			head := Row().Style(style.Height(20), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
+				Text("Name").Style(style.Width(500), style.NoShrink(true))
+				Text("Size").Style(style.Width(100), style.NoShrink(true))
 			})
 			List(ints(50), self, func(i int, _ ListRow) {
 				Row().Children(func() {
-					Text("file").Style(Style{Width: 500, NoShrink: true})
-					Textf("%d KB", i).Style(Style{Width: 100, NoShrink: true})
+					Text("file").Style(style.Width(500), style.NoShrink(true))
+					Textf("%d KB", i).Style(style.Width(100), style.NoShrink(true))
 				})
-			}).RowHeight(20).RowStyle(Style{Padding: style.Pad(0)}).
-				Style(Style{Padding: style.Pad(0)}).RowWidth(600).ScrollWith(head)
+			}).RowHeight(20).RowStyle(style.Padding(0)).
+				Style(style.Padding(0)).RowWidth(600).ScrollWith(head)
 		})
 	}, 300, 200)
 	if rtl {
@@ -108,7 +108,7 @@ func TestListRevealsSideways(t *testing.T) {
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(ints(5), self, func(i int, _ ListRow) {
-			Box().Style(Style{Width: 500, NoShrink: true})
+			Box().Style(style.Width(500), style.NoShrink(true))
 			Button(fmt.Sprintf("Open %d", i))
 		}).RowHeight(30).RowWidth(700)
 	}, 300, 200)
@@ -125,7 +125,7 @@ func endList(n *Signal[int], near int, calls *[]int) (*Tester, **ListElement[int
 	var l *ListElement[int, int]
 	tt := NewTester(func() {
 		l = List(func() []int { return ints(n.Get()) }, self, textRow).RowHeight(20).
-			Style(Style{Padding: style.Pad(0), Gap: 0}).NearEnd(near).
+			Style(style.Padding(0)).NearEnd(near).
 			EndReached(func(last int) { *calls = append(*calls, last) })
 	}, 300, 200)
 	return tt, &l
@@ -223,7 +223,7 @@ func TestListSelectionColor(t *testing.T) {
 	gray, light := style.Hex("#3a3a3c"), style.Hex("#fafafa")
 	var plain, colored *ListElement[int, int]
 	tt := NewTester(func() {
-		Row().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			colored = List(ints(3), self, textRow).Select(sel).SelectionColor(gray).Label("Colored")
 			plain = List(ints(3), self, textRow).Select(sel).SelectionTextColor(light).Label("Plain")
 		})

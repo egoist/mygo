@@ -35,12 +35,12 @@ func TestNativeDataDropNegotiatesAndReadsOnDrop(t *testing.T) {
 	data := transfer.New(transfer.NewItem(transfer.Bytes(transfer.Text, []byte("fallback")),
 		transfer.Lazy(custom, func() ([]byte, error) { calls++; return []byte(`{"id":7}`), nil })))
 	source := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(50)}).OnClick(func() { clicks++ }).
+		Box().Style(style.Width(100), style.Height(50)).OnClick(func() { clicks++ }).
 			DragData(data, transfer.DragOptions{Operations: transfer.Copy | transfer.Move, Done: func(r transfer.Result) { results = append(results, r) }})
 	}, 200, 200)
 	opts := transfer.DropOptions{Formats: []transfer.Format{custom}, Operations: transfer.Copy | transfer.Move}
 	target := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).
+		Box().Style(style.Width(100), style.Height(100)).
 			OnDataDrop(opts, func(d transfer.Drop) { got = append(got, d) }).
 			OnDataDragOver(func(_ transfer.Offer, o bool) { over = o })
 	}, 200, 200)
@@ -79,10 +79,10 @@ func TestNativeTypedDropKeepsGoValue(t *testing.T) {
 	var got *named
 	over := false
 	source := NewTester(func() {
-		Box().Style(Style{Width: style.Px(80), Height: style.Px(40)}).Drag(value).DragData(transfer.TextData(value.Name))
+		Box().Style(style.Width(80), style.Height(40)).Drag(value).DragData(transfer.TextData(value.Name))
 	}, 200, 200)
 	target := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).
+		Box().Style(style.Width(100), style.Height(100)).
 			OnDrop(func(v *named, _ Point) { got = v }).
 			OnDragOver(func(_ *named, o bool) { over = o })
 	}, 200, 200)
@@ -109,7 +109,7 @@ func TestNativeDragCancellationAndSourceRemoval(t *testing.T) {
 			var results []transfer.Result
 			tt := NewTester(func() {
 				Show(show, func() {
-					Box().Style(Style{Width: style.Px(80), Height: style.Px(40)}).
+					Box().Style(style.Width(80), style.Height(40)).
 						DragData(transfer.TextData("a"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
 				})
 			}, 200, 200)
@@ -139,7 +139,7 @@ func TestNativeDragCancellationAndSourceRemoval(t *testing.T) {
 func TestNativeDragCloseCancels(t *testing.T) {
 	var results []transfer.Result
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(80), Height: style.Px(40)}).
+		Box().Style(style.Width(80), style.Height(40)).
 			DragData(transfer.TextData("draft"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
 	}, 200, 200)
 	tcBeginDataDrag(tt)
@@ -171,9 +171,9 @@ func TestNativeDragEdgeScrollSameWindow(t *testing.T) {
 		return []byte("payload"), nil
 	})))
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill, Gap: 0, Padding: style.Pad(0)}).Children(func() {
+		ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0)).Children(func() {
 			for i := range 100 {
-				Box().Style(Style{Width: style.Px(200), Height: style.Px(40), NoShrink: true}).
+				Box().Style(style.Width(200), style.Height(40), style.NoShrink(true)).
 					Drag("payload").DragData(data).
 					OnDrop(func(v string, _ Point) { gotRow, got = i, v }).
 					OnDragOver(func(_ string, on bool) {
@@ -222,10 +222,10 @@ func TestNativeDragEdgeScrollSameWindow(t *testing.T) {
 func TestNativeDragEdgeScrollStops(t *testing.T) {
 	s := NewScrollState()
 	tt := NewTester(func() {
-		ScrollView().TrackScroll(s).Style(Style{Width: style.Fill, Height: style.Fill, Gap: 0, Padding: style.Pad(0)}).Children(func() {
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(40), NoShrink: true}).Drag("payload").DragData(transfer.TextData("payload"))
+		ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0)).Children(func() {
+			Box().Style(style.Width(200), style.Height(40), style.NoShrink(true)).Drag("payload").DragData(transfer.TextData("payload"))
 			// It takes pictures, not the text dragged.
-			Box().Style(Style{Width: style.Px(200), Height: style.Px(1000), NoShrink: true}).
+			Box().Style(style.Width(200), style.Height(1000), style.NoShrink(true)).
 				OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.PNG}}, func(transfer.Drop) {})
 		})
 	}, 200, 200)
@@ -292,7 +292,7 @@ func TestNativeDestinationRejectsMismatchDisabledAndFailedData(t *testing.T) {
 	disabled := NewSignal(false)
 	drops := 0
 	tt := NewTester(func() {
-		Box().Style(Style{Width: style.Px(100), Height: style.Px(100)}).Disabled(disabled).
+		Box().Style(style.Width(100), style.Height(100)).Disabled(disabled).
 			OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{transfer.Text}, Operations: transfer.Copy}, func(transfer.Drop) { drops++ })
 	}, 200, 200)
 	for _, offer := range []transfer.Offer{

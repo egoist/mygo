@@ -24,12 +24,12 @@ func newBaseMenuApp(sort string, pinned bool) *baseMenuApp {
 }
 
 func (a *baseMenuApp) view() {
-	Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
 		Button("Edit")
 		m := MenuBase(a.open)
-		m.Trigger.Label("Actions").Style(Style{Padding: style.Pad(4)}).Children(func() { Text("Actions") })
+		m.Trigger.Label("Actions").Style(style.Padding(4)).Children(func() { Text("Actions") })
 		m.Popup(func(panel Element) { a.items(m, panel) })
-		row := Row().Style(Style{Padding: style.Pad(8)}).Focusable().Label("Report").Children(func() { Text("Report.pdf") })
+		row := Row().Style(style.Padding(8)).Focusable().Label("Report").Children(func() { Text("Report.pdf") })
 		rm := ContextMenuBase(row, a.rowOpen)
 		rm.Popup(func(panel Element) { a.items(rm, panel) })
 	})
@@ -37,17 +37,17 @@ func (a *baseMenuApp) view() {
 
 // items makes the items of m, each a row holding its name.
 func (a *baseMenuApp) items(m *MenuParts, panel Element) {
-	panel.Style(Style{Padding: style.Pad(4)})
+	panel.Style(style.Padding(4))
 	item := func(e Element, name string) Element {
-		return e.Label(name).Style(Style{Padding: style.Pad(4)}).Children(func() { Text(name) })
+		return e.Label(name).Style(style.Padding(4)).Children(func() { Text(name) })
 	}
 	item(m.Item(), "Open").OnClick(func() { a.chosen = append(a.chosen, "Open") })
 	item(m.CheckItem(a.pinned), "Pinned")
-	Box().Style(Style{Height: 1}) // a separator of its own
+	Box().Style(style.Height(1)) // a separator of its own
 	sortBy := m.Submenu()
 	item(sortBy.Trigger, "Sort by")
 	sortBy.Popup(func(panel Element) {
-		panel.Style(Style{Padding: style.Pad(4)})
+		panel.Style(style.Padding(4))
 		for _, by := range []string{"Name", "Date"} {
 			item(sortBy.RadioItem(a.sort, by), by)
 		}

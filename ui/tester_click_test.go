@@ -8,8 +8,8 @@ import (
 )
 
 // abs places an element at (left, top), w×h, over what is in its parent.
-func abs(left, top, w, h float32) Style {
-	return Style{Position: style.Absolute, Left: style.Px(left), Top: style.Px(top), Width: style.Px(w), Height: style.Px(h)}
+func abs(left, top, w, h float32) style.Attr {
+	return style.Of(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(w), style.Height(h))
 }
 
 // An element the window never shows, as one moved past its edge, takes no
@@ -19,7 +19,7 @@ func TestClickOffWindowElement(t *testing.T) {
 	entered := ""
 	tt := NewTester(func() {
 		Column().Children(func() {
-			Row().Style(Style{Pose: style.Pose{X: 1400, Y: 100}}).Children(func() {
+			Row().Style(style.Translate(1400, 100)).Children(func() {
 				Button("off").OnClick(func() { t.Error("the button off the window was clicked") }).
 					ContextMenu(func(m *Menu) { m.Item("off-menu") })
 			})
@@ -77,22 +77,22 @@ func TestClickRejectsClippedOrCoveredElement(t *testing.T) {
 					}
 				}
 				tt := NewTester(func() {
-					Box().Style(Style{Width: 200, Height: 200}).Children(func() {
+					Box().Style(style.Width(200), style.Height(200)).Children(func() {
 						target := func() {
 							Button("target").Style(abs(0, 60, 100, 40)).OnClick(func() { clicks++ }).ContextMenu(menu("target-menu"))
 						}
 						switch fixture {
 						case "clipped":
-							Box().Style(Style{Width: 100, Height: 40, Overflow: style.Clip}).Children(target)
+							Box().Style(style.Width(100), style.Height(40), style.Overflow(style.Clip)).Children(target)
 						case "scrolled":
-							ScrollView().Style(Style{Width: 100, Height: 40}).Children(func() {
-								Box().Style(Style{Width: 100, Height: 60, NoShrink: true})
-								Button("target").Style(Style{Width: 100, Height: 40, NoShrink: true}).OnClick(func() { clicks++ })
+							ScrollView().Style(style.Width(100), style.Height(40)).Children(func() {
+								Box().Style(style.Width(100), style.Height(60), style.NoShrink(true))
+								Button("target").Style(style.Width(100), style.Height(40), style.NoShrink(true)).OnClick(func() { clicks++ })
 							})
 						case "ignored":
 							Button("target").Style(abs(0, 60, 100, 40)).IgnoreInput(true).OnClick(func() { clicks++ })
 						case "inset":
-							Button("target").Style(abs(0, 60, 100, 40)).Style(Style{ClipInset: style.Inset{Right: 80, Percent: true}}).OnClick(func() { clicks++ })
+							Button("target").Style(abs(0, 60, 100, 40)).Style(style.ClipInset(style.Inset{Right: 80, Percent: true})).OnClick(func() { clicks++ })
 						case "nested":
 							Box().Label("target").Style(abs(0, 60, 100, 40)).Children(func() {
 								Button("cover").Style(abs(0, 0, 100, 40)).OnClick(func() { clicks++ }).ContextMenu(menu("cover-menu"))
@@ -148,13 +148,13 @@ func TestClickVisibleElement(t *testing.T) {
 			clicks := 0
 			query := NewSignal("search")
 			tt := NewTester(func() {
-				Column().Style(Style{Align: style.Start}).Children(func() {
+				Column().Style(style.Align(style.Start)).Children(func() {
 					if fixture == "field" {
-						SearchField(query).Label("target").Style(Style{Width: 200, Height: 40})
+						SearchField(query).Label("target").Style(style.Width(200), style.Height(40))
 						return
 					}
 					build := func() {
-						b := Button("target").Style(Style{Width: 100, Height: 40, NoShrink: true}).Disabled(fixture == "disabled").
+						b := Button("target").Style(style.Width(100), style.Height(40), style.NoShrink(true)).Disabled(fixture == "disabled").
 							OnClick(func() { clicks++ })
 						if fixture == "sibling" {
 							b.Children(func() {
@@ -164,7 +164,7 @@ func TestClickVisibleElement(t *testing.T) {
 						}
 					}
 					if fixture == "partial" {
-						Box().Style(Style{Width: 60, Height: 30, NoShrink: true, Overflow: style.Clip}).Children(build)
+						Box().Style(style.Width(60), style.Height(30), style.NoShrink(true), style.Overflow(style.Clip)).Children(build)
 					} else {
 						build()
 					}
@@ -197,10 +197,10 @@ func TestClickRejectsVisibleScrollbarOverElement(t *testing.T) {
 	clicks := 0
 	var sc Element
 	tt := NewTester(func() {
-		Column().Style(Style{Align: style.Start}).Children(func() {
-			sc = ScrollView().Style(Style{Width: 100, Height: 80, NoShrink: true}).KeepScrollbars(true).Children(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
+			sc = ScrollView().Style(style.Width(100), style.Height(80), style.NoShrink(true)).KeepScrollbars(true).Children(func() {
 				Button("").Label("target").Style(abs(94, 10, 6, 40)).OnClick(func() { clicks++ })
-				Box().Style(Style{Width: 100, Height: 400, NoShrink: true})
+				Box().Style(style.Width(100), style.Height(400), style.NoShrink(true))
 			})
 		})
 	}, 200, 200)
@@ -218,7 +218,7 @@ func TestClickRejectsVisibleScrollbarOverElement(t *testing.T) {
 func TestNamedClickUsesTheRequestedButton(t *testing.T) {
 	clicks := 0
 	tt := NewTester(func() {
-		Button("").Label("target").Style(Style{Width: 100, Height: 40}).OnClick(func() { clicks++ }).
+		Button("").Label("target").Style(style.Width(100), style.Height(40)).OnClick(func() { clicks++ }).
 			ContextMenu(func(m *Menu) { m.Item("button-menu") }).
 			Children(func() {
 				Box().Style(abs(0, 0, 100, 40)).ContextMenu(func(m *Menu) { m.Item("child-menu") })
@@ -248,11 +248,11 @@ func TestRightClickRowWithMenuOnItsContent(t *testing.T) {
 	menuRow := ""
 	tt := NewTester(func() {
 		List(titles, func(s string) string { return s }, func(s string, r ListRow) {
-			Box().Style(Style{Height: 30, Grow: 1}).ContextMenu(func(m *Menu) {
+			Box().Style(style.Height(30), style.Grow(1)).ContextMenu(func(m *Menu) {
 				menuRow = s
 				m.Item("Delete")
 			}).Children(func() { Text(s) })
-		}).SelectMany(sel).RowLabel(func(s string) string { return s }).Style(Style{Grow: 1})
+		}).SelectMany(sel).RowLabel(func(s string) string { return s }).Style(style.Grow(1))
 	}, 300, 200)
 	if err := tt.Click("Add the feature"); err != nil {
 		t.Fatal(err)
@@ -277,13 +277,13 @@ func TestNamedClickOnWebViewIgnoringInput(t *testing.T) {
 		t.Run(map[bool]string{false: "direct", true: "container"}[nested], func(t *testing.T) {
 			page := newTestWebView()
 			tt := NewTester(func() {
-				Column().Style(Style{Align: style.Start}).Children(func() {
+				Column().Style(style.Align(style.Start)).Children(func() {
 					if nested {
-						Box().Style(Style{Width: 100, Height: 80}).IgnoreInput(true).Children(func() {
-							WebView(page).Label("page").Style(Style{Width: style.Fill, Height: style.Fill})
+						Box().Style(style.Width(100), style.Height(80)).IgnoreInput(true).Children(func() {
+							WebView(page).Label("page").Style(style.Width(style.Fill), style.Height(style.Fill))
 						})
 					} else {
-						WebView(page).Label("page").Style(Style{Width: 100, Height: 80}).IgnoreInput(true)
+						WebView(page).Label("page").Style(style.Width(100), style.Height(80)).IgnoreInput(true)
 					}
 				})
 			}, 200, 100)
@@ -310,8 +310,8 @@ func TestTesterClicksInlineLinkWithParagraphLabel(t *testing.T) {
 	linkClicks, rowClicks, overlayClicks := 0, 0, 0
 	covered := NewSignal(false)
 	tt := NewTester(func() {
-		Box().Style(Style{Width: 300, Height: 100}).Children(func() {
-			Row().Style(Style{Width: 300, Height: 80}).OnClick(func() { rowClicks++ }).Children(func() {
+		Box().Style(style.Width(300), style.Height(100)).Children(func() {
+			Row().Style(style.Width(300), style.Height(80)).OnClick(func() { rowClicks++ }).Children(func() {
 				RichText(func() {
 					Link("Artist", "").OnClick(func() { linkClicks++ })
 				})

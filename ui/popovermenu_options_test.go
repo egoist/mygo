@@ -12,17 +12,17 @@ import (
 // such button, and what their items did.
 type optionsMenuApp struct {
 	o, other         PopoverMenuButtonOptions
-	justify, align   style.Align
+	justify, align   style.Alignment
 	chosen           []string
 	disabled, hidden *Signal[bool]
 }
 
-func newOptionsMenuApp(o, other PopoverMenuButtonOptions, justify, align style.Align) *optionsMenuApp {
+func newOptionsMenuApp(o, other PopoverMenuButtonOptions, justify, align style.Alignment) *optionsMenuApp {
 	return &optionsMenuApp{o: o, other: other, justify: justify, align: align, disabled: NewSignal(false), hidden: NewSignal(false)}
 }
 
 func (a *optionsMenuApp) view() {
-	Column().Style(Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(20), Gap: 10, Justify: a.justify, Align: a.align}).Children(func() {
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10), style.Justify(a.justify), style.Align(a.align)).Children(func() {
 		Button("Edit")
 		Show(func() bool { return !a.hidden.Get() }, func() {
 			PopoverMenuButton("Actions", func(m *Menu) {
@@ -41,7 +41,7 @@ func TestPopoverMenuButtonPlacement(t *testing.T) {
 	tests := []struct {
 		name           string
 		place          Placement
-		justify, align style.Align
+		justify, align style.Alignment
 		rtl            bool
 		// check says what is wrong with the menu's first item at open and
 		// its last at last, for the button at b, or "".
@@ -248,11 +248,11 @@ func TestPopoverMenuButtonPanel(t *testing.T) {
 	red := style.RGB(200, 30, 30)
 	styled := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Dynamic(func() {
 				var opts []PopoverMenuButtonOptions
 				if styled.Get() {
-					opts = append(opts, PopoverMenuButtonOptions{Panel: Style{Background: red, Radius: 12}})
+					opts = append(opts, PopoverMenuButtonOptions{Panel: style.Of(style.Background(red), style.Radius(12))})
 				}
 				PopoverMenuButton("Actions", func(m *Menu) {
 					m.Item("Open")
@@ -306,11 +306,11 @@ func TestPopoverMenuButtonPanel(t *testing.T) {
 func TestPopoverMenuButtonItem(t *testing.T) {
 	styled := NewSignal(false)
 	tt := NewTester(func() {
-		Column().Style(Style{Padding: style.Pad(20)}).Children(func() {
+		Column().Style(style.Padding(20)).Children(func() {
 			Dynamic(func() {
 				var opts []PopoverMenuButtonOptions
 				if styled.Get() {
-					opts = append(opts, PopoverMenuButtonOptions{Item: Style{Padding: style.Pad(1, 8), MinHeight: style.Px(0)}})
+					opts = append(opts, PopoverMenuButtonOptions{Item: style.Of(style.Padding(1, 8), style.MinHeight(0))})
 				}
 				PopoverMenuButton("Actions", func(m *Menu) {
 					m.Item("Open")

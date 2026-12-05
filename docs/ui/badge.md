@@ -19,10 +19,10 @@ It returns its element: `Style` colors it, as a badge in the accent color
 for what needs attention:
 
 ```go
-ui.Badge("New").Style(ui.Style{
-	Background: s.Palette.Accent,
-	TextColor:  s.Palette.AccentText,
-})
+ui.Badge("New").Style(
+	s.Background(s.Palette.Accent),
+	s.TextColor(s.Palette.AccentText),
+)
 ```
 
 ## Accessibility

@@ -37,10 +37,10 @@ document.body.textContent = await Greeter.greet("Ada");
 ```go
 func counter() {
 	n := ui.NewSignal(0)
-	ui.Column().Style(ui.Style{
-		Width: s.Fill, Height: s.Fill, Align: s.Center, Justify: s.Center, Gap: 12,
-	}).Children(func() {
-		ui.Textf("%d", n).Style(ui.Style{FontSize: 40, FontWeight: s.Bold})
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12),
+	).Children(func() {
+		ui.Textf("%d", n).Style(s.FontSize(40), s.FontWeight(s.Bold))
 		ui.PrimaryButton("Increment").OnClick(func() {
 			n.Update(func(v int) int { return v + 1 })
 		})

@@ -25,29 +25,29 @@ func newCacheCard(cached bool) *cacheCard {
 		accent: NewSignal(gWhite), tick: NewSignal[float32](0)}
 }
 
-var cacheShadow = style.Shadow{Y: 4, Blur: 10, Spread: 2, Color: style.RGBA(0, 0, 0, 0.35)}
+var cacheShadow = style.BoxShadow{Y: 4, Blur: 10, Spread: 2, Color: style.RGBA(0, 0, 0, 0.35)}
 
 func (v *cacheCard) view() {
-	Column().Style(Style{Width: style.Fill, Height: style.Fill, Background: gWhite, Padding: style.Pad(20), Gap: 10, Align: style.Start}).Children(func() {
-		v.card = Box().Style(func() Style {
-			return Style{Width: style.Px(120 + v.wide.Get()), Height: 50, Radius: 12, Background: style.RGB(30, 60, 200),
-				Shadow: cacheShadow, Padding: style.Pad(8), Pose: style.Pose{Rotate: v.tilt.Get()}}
-		}).Children(func() {
-			Text("Daily mix").Style(func() Style { return Style{TextColor: v.accent.Get()} })
-			Box().Style(Style{Position: style.Absolute, Right: 0, Top: 0, Width: 30, Height: 50, Radius: 12,
-				Gradient: &LinearGradient{From: style.RGB(30, 60, 200), To: style.RGB(200, 40, 120), Angle: 30}})
+	Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(20), style.Gap(10), style.Align(style.Start)).Children(func() {
+		v.card = Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(120+v.wide.Get()), style.Height(50), style.Radius(12), style.Background(style.RGB(30, 60, 200)),
+				style.Shadow(cacheShadow), style.Padding(8), style.Rotate(v.tilt.Get()))
+		})).Children(func() {
+			Text("Daily mix").Style(style.Dynamic(func() style.Attr { return style.TextColor(v.accent.Get()) }))
+			Box().Style(style.Position(style.Absolute), style.Width(30), style.Height(50), style.Radius(12),
+				GradientFill(&LinearGradient{From: style.RGB(30, 60, 200), To: style.RGB(200, 40, 120), Angle: 30}))
 			// Beyond the card, which does not clip it.
-			Box().Style(func() Style {
-				return Style{Position: style.Absolute, Left: style.Px(150 + v.wide.Get()), Top: 30, Width: 30, Height: 14,
-					Background: style.RGB(20, 160, 60)}
-			})
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(150+v.wide.Get()), style.Top(30), style.Width(30), style.Height(14),
+					style.Background(style.RGB(20, 160, 60)))
+			}))
 		})
 		if v.cached {
 			v.card.Cache()
 		}
-		Box().Style(func() Style {
-			return Style{Width: 60, Height: 12, Background: style.RGB(0, 0, 0), Pose: style.Pose{X: v.tick.Get()}}
-		})
+		Box().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(60), style.Height(12), style.Background(style.RGB(0, 0, 0)), style.X(v.tick.Get()))
+		}))
 	})
 }
 
@@ -156,8 +156,8 @@ func TestCacheKeepsLayer(t *testing.T) {
 func TestCacheAreaClipped(t *testing.T) {
 	var el Element
 	tt := NewTester(func() {
-		el = Box().Style(Style{Width: 100, Height: 40, Overflow: style.Clip}).Cache().Children(func() {
-			sized(400, 300, Style{Background: gRed})
+		el = Box().Style(style.Width(100), style.Height(40), style.Overflow(style.Clip)).Cache().Children(func() {
+			sized(400, 300, style.Background(gRed))
 		})
 	}, 600, 400)
 	layer := layerOf(tt, el)
@@ -173,10 +173,10 @@ func TestCacheKeepsBlur(t *testing.T) {
 	tick := NewSignal[float32](0)
 	tt := NewTester(func() {
 		Row().Children(func() {
-			el = sized(60, 30, Style{Background: style.RGB(200, 0, 0)}).Blur(4.0).Cache()
-			Box().Style(func() Style {
-				return Style{Width: 20, Height: 20, Background: style.RGB(0, 0, 0), Pose: style.Pose{X: tick.Get()}}
-			})
+			el = sized(60, 30, style.Background(style.RGB(200, 0, 0))).Blur(4.0).Cache()
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(20), style.Height(20), style.Background(style.RGB(0, 0, 0)), style.X(tick.Get()))
+			}))
 		})
 	}, 200, 100)
 	layer := layerOf(tt, el)
@@ -195,8 +195,8 @@ func TestCacheKeepsBlur(t *testing.T) {
 func TestCacheMoved(t *testing.T) {
 	x := NewSignal[float32](0)
 	tt := NewTester(func() {
-		Box().Style(func() Style { return Style{Padding: style.Pad(0, 0, 0, x.Get())} }).Children(func() {
-			sized(40, 40, Style{Background: gRed, Radius: 8}).Cache()
+		Box().Style(style.Dynamic(func() style.Attr { return style.Padding(0, 0, 0, x.Get()) })).Children(func() {
+			sized(40, 40, style.Of(style.Background(gRed), style.Radius(8))).Cache()
 		})
 	}, 200, 100)
 	before := tt.Stats()
@@ -217,9 +217,9 @@ func TestCacheMoved(t *testing.T) {
 func TestLayerLeft(t *testing.T) {
 	cached := NewSignal(true)
 	tt := NewTester(func() {
-		Column().Style(Style{Background: gWhite, Padding: style.Pad(10)}).Children(func() {
-			sized(50, 30, Style{Background: gRed}).Children(func() {
-				sized(20, 10, Style{Background: gBlue})
+		Column().Style(style.Background(gWhite), style.Padding(10)).Children(func() {
+			sized(50, 30, style.Background(gRed)).Children(func() {
+				sized(20, 10, style.Background(gBlue))
 			}).Blur(func() float64 {
 				if cached.Get() {
 					return 2
@@ -253,11 +253,11 @@ func TestLayerKeepsItsCanvasAsItResizes(t *testing.T) {
 	var card Element
 	view := func(cache bool, w *Signal[float32]) func() {
 		return func() {
-			Column().Style(Style{Padding: style.Pad(10)}).Children(func() {
-				el := Box().Style(func() Style {
-					return Style{Width: style.Px(w.Get()), Height: 40, Radius: 8, Background: gRed,
-						Shadow: style.Shadow{Y: 2, Blur: 6, Color: style.RGBA(0, 0, 0, 0.3)}}
-				}).Children(func() { Text("Card") })
+			Column().Style(style.Padding(10)).Children(func() {
+				el := Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(w.Get()), style.Height(40), style.Radius(8), style.Background(gRed),
+						style.Shadow(style.BoxShadow{Y: 2, Blur: 6, Color: style.RGBA(0, 0, 0, 0.3)}))
+				})).Children(func() { Text("Card") })
 				if cache {
 					card = el.Cache()
 				}

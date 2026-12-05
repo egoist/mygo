@@ -20,7 +20,7 @@ func along(r Rect, v float64) float32 {
 func TestStepSlider(t *testing.T) {
 	v := NewSignal(20.0)
 	tt := NewTester(func() {
-		StepSlider(v, 0, 100, 25).Label("Quality").Style(Style{Width: 220})
+		StepSlider(v, 0, 100, 25).Label("Quality").Style(style.Width(220))
 	}, 300, 100)
 	r := box(t, tt, "Quality")
 	// 60% is 60, 50 nearest.
@@ -51,7 +51,7 @@ func TestStepSliderReachesEnd(t *testing.T) {
 	for _, tc := range [][3]float64{{0, 0.3, 0.1}, {0, 0.7, 0.1}, {0, 0.6, 0.2}, {0, 1.2, 0.4}, {-0.3, 0.3, 0.1}} {
 		lo, hi, step := tc[0], tc[1], tc[2]
 		v := NewSignal(lo)
-		tt := NewTester(func() { StepSlider(v, lo, hi, step).Style(Style{Width: 220}) }, 300, 100)
+		tt := NewTester(func() { StepSlider(v, lo, hi, step).Style(style.Width(220)) }, 300, 100)
 		tt.Key(0, KeyTab)
 		tt.Key(0, KeyEnd)
 		if v.Peek() != hi {
@@ -81,7 +81,7 @@ func TestRangeSlider(t *testing.T) {
 	low, high := NewSignal(20.0), NewSignal(80.0)
 	labels := []string{"minimum", "maximum"}
 	tt := NewTester(func() {
-		RangeSlider(low, high, 0, 100, 10).Label("Price").Style(Style{Width: 220})
+		RangeSlider(low, high, 0, 100, 10).Label("Price").Style(style.Width(220))
 	}, 300, 100)
 	acc := tt.Access()
 	minimum := accessNode(t, acc, platform.RoleSlider, "Price minimum")
@@ -138,7 +138,7 @@ func TestRangeSliderKnobsMet(t *testing.T) {
 		} {
 			low, high := NewSignal(test.at), NewSignal(test.at)
 			tt := NewTester(func() {
-				RangeSlider(low, high, 0, 100, step).Label("Price").Style(Style{Width: 220})
+				RangeSlider(low, high, 0, 100, step).Label("Price").Style(style.Width(220))
 			}, 300, 100)
 			r := box(t, tt, "Price")
 			y := r.Y + 10
@@ -159,9 +159,9 @@ func TestRangeSliderKnobsMet(t *testing.T) {
 func TestSpinner(t *testing.T) {
 	red := style.RGB(255, 0, 0)
 	tt := NewTester(func() {
-		Row().Style(Style{Gap: 20, Padding: style.Pad(10)}).Children(func() {
+		Row().Style(style.Gap(20), style.Padding(10)).Children(func() {
 			Spinner().Label("Loading")
-			Spinner().Label("Red").Style(Style{TextColor: red})
+			Spinner().Label("Red").Style(style.TextColor(red))
 		})
 	}, 200, 100)
 	if n := accessNode(t, tt.Access(), platform.RoleProgress, "Loading"); n.Now >= n.Min {
@@ -219,7 +219,7 @@ func TestSliderOnPress(t *testing.T) {
 	v := NewSignal(0.0)
 	var heard []string
 	tt := NewTester(func() {
-		Slider(v, 0, 100).Label("Volume").Style(Style{Width: 200}).OnPress(func(down bool) {
+		Slider(v, 0, 100).Label("Volume").Style(style.Width(200)).OnPress(func(down bool) {
 			heard = append(heard, fmt.Sprintf("%v at %v", down, v.Peek()))
 		})
 	}, 300, 100)
@@ -252,8 +252,8 @@ func TestProgressBarIndeterminate(t *testing.T) {
 			if rtl.Get() {
 				dir = RightToLeft
 			}
-			Box().Direction(dir).Style(Style{Padding: style.Pad(10), Background: style.RGB(255, 255, 255)}).Children(func() {
-				ProgressBar(value).Label("Connecting").Style(Style{Width: style.Px(200), Height: style.Px(10)})
+			Box().Direction(dir).Style(style.Padding(10), style.Background(style.RGB(255, 255, 255))).Children(func() {
+				ProgressBar(value).Label("Connecting").Style(style.Width(200), style.Height(10))
 			})
 		})
 	}, 220, 30)

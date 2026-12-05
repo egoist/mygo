@@ -7,56 +7,54 @@ import (
 
 // The cards' styles.
 var (
-	cardStyle = ui.Style{Radius: cardRadius, Background: col(colCardBG), Shadow: shadowOf(shadowCard), NoShrink: true}
-	cardTitle = ui.Style{FontSize: titleFont, FontWeight: s.Semibold, LineHeight: 24.0 / titleFont, NoWrap: true}
+	cardStyle = s.Of(s.Radius(cardRadius), s.Background(col(colCardBG)), s.Shadow(shadowOf(shadowCard)), s.NoShrink(true))
+	cardTitle = s.Of(s.FontSize(titleFont), s.FontWeight(s.Semibold), s.LineHeight(24.0/titleFont), s.NoWrap(true))
 
-	kpisStyle = ui.Style{Direction: s.Horizontal, Align: s.Stretch, Height: kpiHeight, Gap: gap, NoShrink: true}
-	kpiStyle  = cardStyle.With(ui.Style{Width: s.Px(0), Grow: 1, MinWidth: s.Px(0), Padding: s.Pad(18, cardPadding, 0, cardPadding), Gap: 6})
-	kpiLabel  = ui.Style{FontSize: 13, LineHeight: 16.0 / 13, TextColor: col(colMuted), NoWrap: true}
-	kpiValueS = ui.Style{FontSize: 24, LineHeight: 32.0 / 24, FontWeight: s.Bold, NoWrap: true}
-	deltaUp   = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, AlignSelf: s.Start, Height: 22, Padding: s.Pad(0, 8), Radius: 11,
-		FontSize: 12, FontWeight: s.Semibold, Background: col(colUpBG), TextColor: col(colUpText), NoWrap: true,
-	}
-	deltaDown  = deltaUp.With(ui.Style{Background: col(colDownBG), TextColor: col(colDownText)})
-	sparkStyle = ui.Style{
-		Direction: s.Horizontal, Align: s.End, Gap: sparkStep - sparkBarWidth,
-		Position: s.Absolute, Right: s.Px(cardPadding), Bottom: s.Px(20),
-	}
+	kpisStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Height(kpiHeight), s.Gap(gap), s.NoShrink(true))
+	kpiStyle  = s.Of(cardStyle, s.Width(0), s.Grow(1), s.MinWidth(0), s.Padding(18, cardPadding, 0, cardPadding), s.Gap(6))
+	kpiLabel  = s.Of(s.FontSize(13), s.LineHeight(16.0/13), s.TextColor(col(colMuted)), s.NoWrap(true))
+	kpiValueS = s.Of(s.FontSize(24), s.LineHeight(32.0/24), s.FontWeight(s.Bold), s.NoWrap(true))
+	deltaUp   = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.AlignSelf(s.Start), s.Height(22), s.Padding(0, 8), s.Radius(11),
+		s.FontSize(12), s.FontWeight(s.Semibold), s.Background(col(colUpBG)), s.TextColor(col(colUpText)), s.NoWrap(true),
+	)
+	deltaDown  = s.Of(deltaUp, s.Background(col(colDownBG)), s.TextColor(col(colDownText)))
+	sparkStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.End), s.Gap(sparkStep-sparkBarWidth),
+		s.Position(s.Absolute), s.Right(cardPadding), s.Bottom(20),
+	)
 
-	row2Style  = ui.Style{Direction: s.Horizontal, Align: s.Stretch, Height: row2Height, Gap: gap, NoShrink: true}
-	chartStyle = cardStyle.With(ui.Style{Width: s.Px(0), Grow: 1, MinWidth: s.Px(0), Padding: s.Pad(16, cardPadding, cardPadding, cardPadding), Gap: plotTop - 264})
-	chartHead  = ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.SpaceBetween, Height: 32, NoShrink: true}
-	segTrack   = ui.Style{Direction: s.Horizontal, Align: s.Center, Padding: s.Pad(2), Radius: 8, Background: col(colSegmentTrack), NoShrink: true}
-	segStyle   = ui.Style{
-		Direction: s.Horizontal, Align: s.Center, Justify: s.Center, Width: segmentWidth, Height: segmentHeight, Radius: 6,
-		FontSize: 13, FontWeight: s.Semibold, TextColor: col(colMuted), NoWrap: true, NoShrink: true,
-		Hover:   &ui.Style{TextColor: col(colText)},
-		Checked: &ui.Style{Background: col(colCardBG), TextColor: col(colText), Shadow: shadowOf(shadowSmall)},
-	}
-	plotStyle = ui.Style{Direction: s.Horizontal, Align: s.Stretch, Height: plotBottom - plotTop, Overflow: s.Clip, NoShrink: true}
-	gridStyle = ui.Style{Position: s.Absolute, Left: s.Px(0), Right: s.Px(0), Height: 1, Background: col(colGrid)}
-	slotStyle = ui.Style{Width: chartSlot, NoShrink: true}
-	barStyle  = ui.Style{Position: s.Absolute, Bottom: s.Px(0), Corners: s.Round(4, 4, 0, 0), Background: col(colBar)}
-	prevStyle = barStyle.With(ui.Style{Left: s.Px(3), Width: 8, Background: col(colBarPrevious)})
+	row2Style  = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Height(row2Height), s.Gap(gap), s.NoShrink(true))
+	chartStyle = s.Of(cardStyle, s.Width(0), s.Grow(1), s.MinWidth(0), s.Padding(16, cardPadding, cardPadding, cardPadding), s.Gap(plotTop-264))
+	chartHead  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Height(32), s.NoShrink(true))
+	segTrack   = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(2), s.Radius(8), s.Background(col(colSegmentTrack)), s.NoShrink(true))
+	segStyle   = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Width(segmentWidth), s.Height(segmentHeight), s.Radius(6),
+		s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(col(colMuted)), s.NoWrap(true), s.NoShrink(true),
+		s.Hover(s.TextColor(col(colText))),
+		s.Checked(s.Background(col(colCardBG)), s.TextColor(col(colText)), s.Shadow(shadowOf(shadowSmall))),
+	)
+	plotStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Height(plotBottom-plotTop), s.Overflow(s.Clip), s.NoShrink(true))
+	gridStyle = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Height(1), s.Background(col(colGrid)))
+	slotStyle = s.Of(s.Width(chartSlot), s.NoShrink(true))
+	barStyle  = s.Of(s.Position(s.Absolute), s.Bottom(0), s.Background(col(colBar)), s.Radius(4, 4, 0, 0))
+	prevStyle = s.Of(barStyle, s.Left(3), s.Width(8), s.Background(col(colBarPrevious)))
 
-	filtersStyle = cardStyle.With(ui.Style{Width: filtersWidth, Padding: s.Pad(cardPadding)})
-	checkStyle   = ui.Style{
-		// The built-in box is 16 DIPs: 1 DIP in, it is centered where
-		// the spec's 18 DIP box is, and its label starts at x 968.
-		AlignSelf: s.Start, Height: checkStride, Padding: s.Pad(0, 0, 0, 1), Gap: 11, LineHeight: 20.0 / fontSize,
-	}
-	compareRow  = ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.SpaceBetween, Height: 28, NoShrink: true}
-	actionsRow  = ui.Style{Direction: s.Horizontal, Align: s.Center, Justify: s.End, Height: controlH, Gap: applyX - resetX - buttonWidth, NoShrink: true}
-	secondaryBt = ui.Style{
-		Width: buttonWidth, Height: controlH, Padding: s.Pad(0), Radius: 8, FontWeight: s.Medium,
-		Background: col(colSecondaryBG), BorderColor: col(colSecondaryBdr), NoShrink: true,
-	}
-	applyStyle = primaryBtn.With(ui.Style{Width: buttonWidth})
+	filtersStyle = s.Of(cardStyle, s.Width(filtersWidth), s.Padding(cardPadding))
+	checkStyle   = s.Of(
+		s.AlignSelf(s.Start), s.Height(checkStride), s.Padding(0, 0, 0, 1), s.Gap(11), s.LineHeight(20.0/fontSize),
+	)
+	compareRow  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Height(28), s.NoShrink(true))
+	actionsRow  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.End), s.Height(controlH), s.Gap(applyX-resetX-buttonWidth), s.NoShrink(true))
+	secondaryBt = s.Of(
+		s.Width(buttonWidth), s.Height(controlH), s.Padding(0), s.Radius(8), s.FontWeight(s.Medium),
+		s.Background(col(colSecondaryBG)), s.BorderColor(col(colSecondaryBdr)), s.NoShrink(true),
+	)
+	applyStyle = s.Of(primaryBtn, s.Width(buttonWidth))
 )
 
 // gapBox is a fixed gap of h DIPs in a column.
-func gapBox(h s.Length) { ui.Box().Style(ui.Style{Height: h, NoShrink: true}) }
+func gapBox(h s.Length) { ui.Box().Style(s.Height(h), s.NoShrink(true)) }
 
 // overview is the overview page: the metric cards, the chart and filter
 // cards, and the orders.
@@ -88,7 +86,7 @@ func metricCard(d *dashboard, k int) {
 		ui.Row().Style(delta).Children(func() { ui.Text(m.delta) })
 		ui.Row().Style(sparkStyle).Children(func() {
 			for _, h := range m.spark {
-				ui.Box().Style(ui.Style{Width: sparkBarWidth, Height: s.Length(h), Radius: 2, Background: col(colSpark)})
+				ui.Box().Style(s.Width(sparkBarWidth), s.Height(s.Length(h)), s.Radius(2), s.Background(col(colSpark)))
 			}
 		})
 	})
@@ -109,7 +107,7 @@ func revenueChart(d *dashboard) {
 		})
 		ui.Row().Style(plotStyle).Children(func() {
 			for _, y := range gridLines {
-				ui.Box().Style(gridStyle.With(ui.Style{Top: s.Px(y - plotTop)}))
+				ui.Box().Style(gridStyle, s.Top(y-plotTop))
 			}
 			for i := range chartBars {
 				plotSlot(d, i)
@@ -122,16 +120,16 @@ func revenueChart(d *dashboard) {
 // compare, and the bar of the chosen series.
 func plotSlot(d *dashboard, i int) {
 	ui.Box().Style(slotStyle).Children(func() {
-		ui.Box().Hidden(func() bool { return !d.compare.Get() }).Style(func() ui.Style {
-			return prevStyle.With(ui.Style{Height: s.Length(previousHeight(d.segment.Get(), i))})
-		})
-		ui.Box().Style(func() ui.Style {
+		ui.Box().Hidden(func() bool { return !d.compare.Get() }).Style(s.Dynamic(func() s.Attr {
+			return s.Of(prevStyle, s.Height(s.Length(previousHeight(d.segment.Get(), i))))
+		}))
+		ui.Box().Style(s.Dynamic(func() s.Attr {
 			h := s.Length(barHeight(d.segment.Get(), i))
 			if d.compare.Get() {
-				return barStyle.With(ui.Style{Left: s.Px(13), Width: 8, Height: h})
+				return s.Of(barStyle, s.Left(13), s.Width(8), s.Height(h))
 			}
-			return barStyle.With(ui.Style{Left: s.Px(4), Width: 17, Height: h})
-		})
+			return s.Of(barStyle, s.Left(4), s.Width(17), s.Height(h))
+		}))
 	})
 }
 
@@ -146,7 +144,7 @@ func filterCard(d *dashboard) {
 		}
 		gapBox(compareY - checkTop - 4*checkStride)
 		ui.Row().Style(compareRow).Children(func() {
-			ui.Text(compareLabel).Style(ui.Style{LineHeight: 20.0 / fontSize, NoWrap: true})
+			ui.Text(compareLabel).Style(s.LineHeight(20.0/fontSize), s.NoWrap(true))
 			ui.Switch(d.compare, "").Label(compareLabel).Style(switchBox)
 		})
 		ui.Spacer()

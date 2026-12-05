@@ -2897,7 +2897,7 @@ func TestPointerShape(t *testing.T) {
 	tt := newTester(func() { show(term) }, 400, 200)
 	tt.Frame()
 	tt.Move(cellCenter(term, 1, 0))
-	step := func(feed string, mods ui.Modifiers, want style.Cursor, why string) {
+	step := func(feed string, mods ui.Modifiers, want style.CursorShape, why string) {
 		t.Helper()
 		term.Feed([]byte(feed))
 		tt.HoldModifiers(mods)
@@ -3164,7 +3164,7 @@ func TestTransparentProgramBackground(t *testing.T) {
 	}
 	defer term.Close()
 	tt := newTester(func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.RGB(0, 0, 255)}).Children(func() { View(term).Style(fill) })
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(0, 0, 255))).Children(func() { View(term).Style(fill) })
 	}, 400, 200)
 	at := func() style.Color {
 		c := tt.Image().RGBAAt(int(300*term.v.scale), int(150*term.v.scale))

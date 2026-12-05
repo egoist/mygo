@@ -5,7 +5,7 @@
 `ui.ScrollView` 创建一个纵向滚动其子元素的容器（它的基础样式为 `ui.Style{Overflow: s.Scroll, Grow: 1}`，角色为 `ui.RoleScroll`）：
 
 ```go
-ui.ScrollView().Style(ui.Style{Padding: s.Pad(16), Gap: 12}).Children(func() {
+ui.ScrollView().Style(s.Padding(16), s.Gap(12)).Children(func() {
 	ui.For(posts, func(p Post) int { return p.ID }, func(p Post) {
 		post(p)
 	})
@@ -15,13 +15,13 @@ ui.ScrollView().Style(ui.Style{Padding: s.Pad(16), Gap: 12}).Children(func() {
 要横向滚动或双向滚动，在 `ui.Row`、`ui.Column` 或 `ui.Box` 上设置 `Overflow: s.ScrollX` 或 `Overflow: s.ScrollBoth`：
 
 ```go
-ui.Row().Style(ui.Style{Overflow: s.ScrollX, Gap: 12, Padding: s.Pad(16)}).Children(func() {
+ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
 	ui.For(cards, func(c Card) int { return c.ID }, func(c Card) {
 		cardView(c)
 	})
 })
 
-ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill, Overflow: s.ScrollBoth}).Children(canvasContent)
+ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
 滚动容器响应鼠标滚轮（每格 40 DIP；按住 Shift 横向滚动）、触控板（精确的 DIP 增量）和触摸屏（锁定轴向的平移、甩动减速，以及 iOS 上的越界回弹和 Android 上的越界退让）。滚动期间按整设备像素移动的未变化子元素会平移并重放已绘制的操作，而不重新绘制。
@@ -108,9 +108,9 @@ ui.Dynamic(func() {
 - `s.SnapProximity` 只在滚动停在离某个位置不到视图三分之一的地方时才停到那里。
 
 ```go
-ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12, Padding: s.Pad(16)}).Children(func() {
+ui.Row().ScrollSnap(s.SnapMandatory).Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() {
 	ui.For(cards, func(c Card) int { return c.ID }, func(c Card) {
-		cardView(c).Style(ui.Style{SnapAlign: s.Start})
+		cardView(c).Style(s.SnapAlign(s.Start))
 	})
 })
 ```
@@ -145,7 +145,7 @@ ui.ScrollView().PullToRefresh(refreshing, func() {
 自己滚动内容的元素，如终端、代码编辑器或可平移的图表，可以用 `Element.OnScroll` 在外层滚动容器之前截获滚轮和触控板输入：
 
 ```go
-ui.Box().Style(ui.Style{Grow: 1}).OnScroll(func(ev ui.ScrollEvent) bool {
+ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 	dx, dy := ev.Distance() // DIPs (converts wheel lines using 40 DIPs/line)
 	pan(dx, dy)
 	return true // consumed; return false to pass to ancestor scroll containers

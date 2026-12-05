@@ -220,7 +220,7 @@ func paintDragCount(p *Painter, at Point, n int, corner *Rect) {
 	if n <= 1 {
 		return
 	}
-	l := p.ShapeText(strconv.Itoa(n), Style{FontSize: 11, FontWeight: style.Semibold}, 0)
+	l := p.ShapeText(strconv.Itoa(n), style.Of(style.FontSize(11), style.FontWeight(style.Semibold)), 0)
 	const h = 18
 	w := max(l.Width+10, h)
 	r := Rect{at.X + 10, at.Y - h - 4, w, h}

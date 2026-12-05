@@ -16,14 +16,14 @@ var (
 )
 
 var (
-	fill    = ui.Style{Width: style.Fill, Height: style.Fill}
-	padded  = ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(16)}
-	area    = ui.Style{Grow: 1, Height: style.Px(0)}
-	row     = ui.Style{Direction: style.Horizontal, Gap: 8, Padding: style.Pad(4)}
-	grow    = ui.Style{Grow: 1}
-	muted   = ui.Style{TextColor: style.Palette.TextMuted}
-	box     = ui.Style{Position: style.Absolute, Width: 80, Height: 80, Background: style.Palette.Accent, Cursor: style.CursorGrab}
-	heights = [3]ui.Style{row.With(ui.Style{Height: 28}), row.With(ui.Style{Height: 36}), row.With(ui.Style{Height: 44})}
+	fill    = style.Of(style.Width(style.Fill), style.Height(style.Fill))
+	padded  = style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16))
+	area    = style.Of(style.Grow(1), style.Height(0))
+	row     = style.Of(style.Direction(style.Horizontal), style.Gap(8), style.Padding(4))
+	grow    = style.Grow(1)
+	muted   = style.TextColor(style.Palette.TextMuted)
+	box     = style.Of(style.Position(style.Absolute), style.Width(80), style.Height(80), style.Background(style.Palette.Accent), style.Cursor(style.CursorGrab))
+	heights = [3]style.Attr{style.Of(row, style.Height(28)), style.Of(row, style.Height(36)), style.Of(row, style.Height(44))}
 )
 
 // rows are the list's items, a million of them.
@@ -79,10 +79,10 @@ func view() {
 					ui.Textf("Row %d of the content under the box", i)
 				}
 			})
-			ui.Box().Label("Box").Style(func() ui.Style {
+			ui.Box().Label("Box").Style(style.Dynamic(func() style.Attr {
 				o := offset.Get()
-				return box.With(ui.Style{Pose: style.Pose{X: o.X, Y: o.Y}})
-			}).OnPointer(func(ev ui.PointerEvent) {
+				return style.Of(box, style.Translate(o.X, o.Y))
+			})).OnPointer(func(ev ui.PointerEvent) {
 				switch ev.Kind {
 				case ui.PointerPress:
 					from, at = ev.Window, offset.Peek()

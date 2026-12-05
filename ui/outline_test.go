@@ -149,8 +149,8 @@ func TestTreePrefix(t *testing.T) {
 		Tree([]string{"src", "README.md"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
 			Expanded(open).Indent(20).RowLabel(baseName).
 			Prefix(func(r TreeRow) {
-				Box().Style(Style{Width: style.Px(10 * float32(r.Depth())), NoShrink: true})
-				r.Arrow().Style(Style{Width: 20, Height: 28, NoShrink: true}).Children(func() {
+				Box().Style(style.Width(10*float32(r.Depth())), style.NoShrink(true))
+				r.Arrow().Style(style.Width(20), style.Height(28), style.NoShrink(true)).Children(func() {
 					if r.HasChildren() {
 						Text(func() string {
 							if r.Expanded() {
@@ -187,7 +187,7 @@ func TestOutlineTable(t *testing.T) {
 	roots := []string{"src", "docs", "README.md"}
 	cols := []TableColumn{{Title: "Name", Sortable: true}, {Title: "Kind", Width: 100}}
 	tt := NewTester(func() {
-		Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			OutlineTable(roots, pathKey, outlineKids, cols, func(p string, col int) {
 				switch {
 				case col == 0:
@@ -492,7 +492,7 @@ func TestOutlineSelectionColors(t *testing.T) {
 			var tr *TreeElement[string, string]
 			tt := NewTester(func() {
 				Current().SetTheme(DarkTheme())
-				Column().Style(Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					tr = Tree([]string{"src", "docs"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
 						Select(sel).Label("Files")
 					if tc.color.IsSet() {

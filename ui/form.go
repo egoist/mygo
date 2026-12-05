@@ -389,18 +389,18 @@ func (el Element) ErrorMessage(msg Element) Element {
 // formLook is the look of forms, fields and fieldsets, made as the first of them is
 // (lazy).
 type formLook struct {
-	formStyle        Style
-	formFieldStyle   Style
-	formRowStyle     Style
-	formLabelStyle   Style
-	formControlStyle Style
-	formBelowStyle   Style
-	fieldStyle       Style
-	fieldLabelStyle  Style
-	fieldTextStyle   Style
-	fieldErrorStyle  Style
-	fieldsetStyle    Style
-	fieldsetLegend   Style
+	formStyle        cstyle
+	formFieldStyle   cstyle
+	formRowStyle     cstyle
+	formLabelStyle   cstyle
+	formControlStyle cstyle
+	formBelowStyle   cstyle
+	fieldStyle       cstyle
+	fieldLabelStyle  cstyle
+	fieldTextStyle   cstyle
+	fieldErrorStyle  cstyle
+	fieldsetStyle    cstyle
+	fieldsetLegend   cstyle
 }
 
 var formLookOf lazy[formLook]
@@ -408,18 +408,18 @@ var formLookOf lazy[formLook]
 func formLooks() *formLook {
 	return formLookOf.get(func() formLook {
 		return formLook{
-			formStyle:        Style{Gap: 12},
-			formFieldStyle:   Style{},
-			formRowStyle:     Style{Direction: style.Horizontal, Align: style.Start, Gap: 12},
-			formLabelStyle:   Style{Direction: style.Horizontal, Justify: style.End, NoShrink: true},
-			formControlStyle: Style{Grow: 1, MinWidth: style.Px(0), Gap: 6},
-			formBelowStyle:   Style{Grow: 1, MinWidth: style.Px(0)},
-			fieldStyle:       Style{Gap: 6},
-			fieldLabelStyle:  Style{FontWeight: style.Medium},
-			fieldTextStyle:   Style{FontSize: 12, TextColor: style.Palette.TextMuted},
-			fieldErrorStyle:  Style{FontSize: 12, TextColor: style.Palette.Danger},
-			fieldsetStyle:    Style{Gap: 12, NoShrink: true, Disabled: &Style{Opacity: style.Frac(0.45)}},
-			fieldsetLegend:   Style{FontWeight: style.Semibold},
+			formStyle:        style.Gap(12),
+			formFieldStyle:   cstyle{},
+			formRowStyle:     style.Of(style.Direction(style.Horizontal), style.Align(style.Start), style.Gap(12)),
+			formLabelStyle:   style.Of(style.Direction(style.Horizontal), style.Justify(style.End), style.NoShrink(true)),
+			formControlStyle: style.Of(style.Grow(1), style.MinWidth(0), style.Gap(6)),
+			formBelowStyle:   style.Of(style.Grow(1), style.MinWidth(0)),
+			fieldStyle:       style.Gap(6),
+			fieldLabelStyle:  style.FontWeight(style.Medium),
+			fieldTextStyle:   style.Of(style.FontSize(12), style.TextColor(style.Palette.TextMuted)),
+			fieldErrorStyle:  style.Of(style.FontSize(12), style.TextColor(style.Palette.Danger)),
+			fieldsetStyle:    style.Of(style.Gap(12), style.NoShrink(true), style.Disabled(style.Opacity(0.45))),
+			fieldsetLegend:   style.FontWeight(style.Semibold),
 		}
 	})
 }
@@ -696,7 +696,7 @@ func (e *engine) namesItself(id nodeID) bool {
 func (f *FieldElement) Control() Element { return f.control }
 
 // text shows v below the control while it is not empty.
-func (f *FieldElement) text(v any, st Style) Element {
+func (f *FieldElement) text(v any, st cstyle) Element {
 	c := f.c
 	if c == nil || !f.Valid() {
 		return Element{}
@@ -704,7 +704,7 @@ func (f *FieldElement) text(v any, st Style) Element {
 	if f.below.node() == 0 {
 		// Below the control, in the controls' column of a form.
 		c.in(f.id, 0, func() {
-			Row().baseStyle(formLooks().formRowStyle.With(Style{Align: style.Start})).Children(func() {
+			Row().baseStyle(formLooks().formRowStyle, style.Align(style.Start)).Children(func() {
 				box := Row().baseStyle(formLooks().formLabelStyle)
 				c.e.x(box.id).widget = formLabel{f.form, box.id}
 				f.below = c.add(kindBox).baseStyle(formLooks().formBelowStyle)
@@ -714,7 +714,7 @@ func (f *FieldElement) text(v any, st Style) Element {
 	if f.form != nil {
 		// Spaced from what is above it only while it shows: a field
 		// with nothing below its control is as high as its row.
-		st = st.With(Style{Padding: style.Pad(6, 0, 0, 0)})
+		st = style.Of(st, style.Padding(6, 0, 0, 0))
 	}
 	var t Element
 	c.in(f.below.id, 0, func() {
@@ -811,7 +811,7 @@ func Fieldset(legend string, fn func()) Element {
 	st := formLooks().fieldsetStyle
 	if c.e.n(el.id).prev != 0 {
 		// Apart from what is above it, as a section.
-		st = st.With(Style{Padding: style.Pad(12, 0, 0, 0)})
+		st = style.Of(st, style.Padding(12, 0, 0, 0))
 	}
 	el = el.baseStyle(st).Role(RoleGroup).Label(legend)
 	return el.Children(func() {
