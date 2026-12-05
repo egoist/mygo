@@ -61,6 +61,39 @@ caret's: the heights of the others are estimated until they show, so a
 text of many thousands of paragraphs opens, scrolls and takes keys as
 fast as a short one.
 
+## Painting beside the lines
+
+`TrackLines()` returns a `ui.Reader[ui.TextLines]` of where a
+`TextArea` laid out its lines and how far it scrolled them, as of the
+window's last frame, for a gutter of line numbers or marks beside the
+text. The lines are the text's, between newlines: `Count()`, `Top(i)`
+from the top of the first line (`Top(Count())` is the text's height),
+`At(y)` the line at a height, and `Rows(i)`, where the rows of a line
+the area wraps start, in runes. `Origin` is where the first line starts
+inside the area's box, and `ScrollY` how far it scrolled: line `i` shows
+at `Origin.Y + Top(i) - ScrollY`. It changes after a frame that moved
+the lines, as an edit, a new width or a scroll do:
+
+```go
+area := ui.TextArea(code)
+lines := area.TrackLines()
+gutter := ui.Box().Style(s.Width(36), s.Overflow(s.Clip))
+gutter.Draw(func(p *ui.Painter, r ui.Rect) {
+	l := lines.Get()
+	for i := l.At(l.ScrollY); i < l.Count(); i++ {
+		y := r.Y + l.Origin.Y + l.Top(i) - l.ScrollY
+		if y > r.Y+r.H {
+			break
+		}
+		p.Text(p.ShapeText(strconv.Itoa(i+1), s.FontSize(11), 0), r.X+4, y, s.Palette.TextMuted)
+	}
+})
+ui.Effect(func() { lines.Get(); gutter.Repaint() })
+```
+
+The area lays out the lines in view and those around them; the heights
+of the others are estimated until they show, as the scroll bar's are.
+
 ## Long texts: TextBuffer
 
 A `*ui.TextBuffer` holds a text in a persistent tree of chunks: an edit

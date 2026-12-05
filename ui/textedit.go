@@ -137,6 +137,10 @@ type textEdit struct {
 	// code makes the input a OneTimeCodeInput's, its text shown a rune
 	// a box (onetimecode.go).
 	code *codeHooks
+	// lines tells where a text area's lines are (TrackLines), nil until
+	// asked; geo counts the changes of their places.
+	lines *Signal[TextLines]
+	geo   uint64
 }
 
 // editPara is a paragraph of a textEdit's text: its layout, with ok while
@@ -239,6 +243,7 @@ func (ed *textEdit) load(doc rope.Text) {
 	ed.laid = 0
 	ed.top, ed.topOff = 0, 0
 	ed.reindex()
+	ed.geo++
 }
 
 // setText makes s the text, from the app: the paragraphs that did not
@@ -380,6 +385,7 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
+	ed.geo++
 	if cap(ed.paras) > 2*len(ed.paras)+64 {
 		// A text that became much smaller lets go of the large one's.
 		ed.paras = slices.Clone(ed.paras)
@@ -433,6 +439,7 @@ func (ed *textEdit) setWidth(width float32) {
 		return
 	}
 	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap = ts, width, align, rtl, noWrap
+	ed.geo++
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
 	for k := range ed.paras {
@@ -484,6 +491,7 @@ func (ed *textEdit) layoutOf(k int) *text.Layout {
 		pa.l = ed.e.text.Layout(p)
 	}
 	ed.e.stats.Shaped++
+	ed.geo++
 	pa.ok, pa.comp = true, comp
 	h := pa.l.Height
 	if len(pa.l.Lines) == 0 {

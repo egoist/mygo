@@ -44,6 +44,29 @@ ui.Shortcut(ui.Cmd, ui.KeyF, func() { search.Focus() })
 
 `TextArea` 在自身宽度处换行，并随文本从 `MinHeight`（默认 80 DIP）开始增高。给它 `s.Height` 或 `s.MaxHeight`，它就会带滚动条纵向滚动，并让光标保持可见。每次按键只重新塑形它改动的段落；设置了高度的文本区域只排版视口中的段落和光标所在的段落，其他段落的高度在显示之前都是估算的，因此包含成千上万个段落的文本，打开、滚动和响应按键都和短文本一样快。
 
+## 在各行旁边绘制
+
+`TrackLines()` 返回一个 `ui.Reader[ui.TextLines]`，告诉 `TextArea` 在窗口上一帧把各行排在哪里、滚动了多远，用来在文本旁边画行号或标记。这些行是文本的行，以换行符分隔：`Count()`；`Top(i)` 从第一行顶部算起（`Top(Count())` 是文本的高度）；`At(y)` 是某个高度处的行；`Rows(i)` 是文本框折行时这一行各视觉行开始的位置，以 rune 计。`Origin` 是第一行在文本框内开始的位置，`ScrollY` 是滚动了多远：第 `i` 行显示在 `Origin.Y + Top(i) - ScrollY`。在移动了各行的一帧之后它会变化，比如编辑、新的宽度或滚动：
+
+```go
+area := ui.TextArea(code)
+lines := area.TrackLines()
+gutter := ui.Box().Style(s.Width(36), s.Overflow(s.Clip))
+gutter.Draw(func(p *ui.Painter, r ui.Rect) {
+	l := lines.Get()
+	for i := l.At(l.ScrollY); i < l.Count(); i++ {
+		y := r.Y + l.Origin.Y + l.Top(i) - l.ScrollY
+		if y > r.Y+r.H {
+			break
+		}
+		p.Text(p.ShapeText(strconv.Itoa(i+1), s.FontSize(11), 0), r.X+4, y, s.Palette.TextMuted)
+	}
+})
+ui.Effect(func() { lines.Get(); gutter.Repaint() })
+```
+
+文本框只排视野中的行及其附近的行；其余行的高度在显示前是估计的，滚动条的也一样。
+
 ## 长文本：TextBuffer
 
 `*ui.TextBuffer` 把文本保存在一棵持久化的分块树中：编辑只复制它触及的块，而不是整个文本；`Snapshot` 不花任何代价就能保留文本的一个版本，可从任何 goroutine 读取。`ui.TextAreaBuffer(buf)` 和 `ui.TextInputBuffer(buf)` 像 `TextArea` 和 `TextInput` 编辑信号那样编辑它，且从不整体复制：

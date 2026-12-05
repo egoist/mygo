@@ -411,7 +411,7 @@ These pre-1.0 APIs have no twin of the same name in 1.0, on purpose:
 | `ui.Local`, `ui.Handle`, `OnUnmount` | `ui.NewSignal` in the component, `ui.Element` with `.Ref(&el)`, `ui.OnCleanup` |
 | `ui.ToastBase(c, t)` | `ui.ToastViewportBase(viewport, toast)`: `toast` gets each toast's `ToastParts`; add toasts with `c.AddToast` |
 | `TextInput(…).TextRanges(…)` (styled runs in a text input) | [`ui/richtext`](rich-text-editor.md)'s editor, or [`ui/editor`](code-editor.md)'s highlighting for code |
-| `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | [`ui/editor`](code-editor.md)'s `View`, which has line numbers and gutters |
+| `TextArea(…).TrackLines(&lines)`, `ui.TextLines` | `lines := area.TrackLines()`, a `ui.Reader[ui.TextLines]` with the same `Count`, `Top`, `Height`, `At` and `Rows`, and the area's `Origin` and `ScrollY`; read it in a `Draw` and repaint as it changes (`ui.Effect(func() { lines.Get(); gutter.Repaint() })`) |
 | `p.MeasureText(width, spans…)`, `c.MeasureText` | `ui.ShapeText(s, style, width)` (`p.ShapeText` in a `Draw`) and the layout's `Width` and `Height` |
 | `p.TextLine(l, x, y, colorAt)` | `p.TextColored(l, x, y, color, colorAt)` |
 | `ui.Grid`, `ui.Fr`, `ui.GridState` | a `ui.Box` with `s.Columns` (`s.Tracks`, `s.Fr`); `ui.GridView` for a long virtualized grid |
