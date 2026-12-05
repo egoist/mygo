@@ -791,7 +791,9 @@ func (v *routeView) make(id uint64, cur *routeEntry) *routePage {
 			pg.frame = Column().baseStyle(pageStyle())
 			e.x(pg.frame.id).widget = pg
 			pg.frame.Children(func() {
-				pg.el = Column().baseStyle(pageStyle())
+				// The page takes the focus, from a press on it as from
+				// going to it, without a ring; Tab goes into it, past it.
+				pg.el = Column().baseStyle(pageStyle()).TabStop(false).FocusRing(false)
 				pg.el.Label(pg.title).OnKey(func(k KeyEvent) bool { return v.tab(pg, k) })
 				pg.el.Children(func() { v.fn(route) })
 			})

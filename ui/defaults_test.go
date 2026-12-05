@@ -134,3 +134,36 @@ func focusedName(tt *Tester) string {
 	}
 	return ""
 }
+
+// A router's page takes the focus from a press on it, outside its
+// controls, as before 1.0: a field in it loses the focus to the page,
+// which assistive technology reads as a focusable group named by its
+// title, Tab going on into it. Tab passes the page itself.
+func TestRouterPageTakesThePress(t *testing.T) {
+	r := NewRouter("/")
+	r.Transition = PageNone
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			rt.Title("Home")
+			TextInput(NewSignal("")).Label("Name")
+			Button("Save")
+			Box().Style(style.Height(200))
+		})
+	}, 400, 400)
+	if err := tt.Focus("Name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.ClickAt(Point{200, 300})
+	if a, _ := tt.AccessNamed("Home"); !a.Focusable || !a.Focused {
+		t.Fatalf("pressed, the page is focusable %v, focused %v (%q)", a.Focusable, a.Focused, focusedName(tt))
+	}
+	tt.Key(0, KeyTab)
+	if !tt.Focused("Name") {
+		t.Fatalf("Tab from the page went to %q, not into it", focusedName(tt))
+	}
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyTab)
+	if !tt.Focused("Name") {
+		t.Fatalf("Tab stopped at %q, not passing the page", focusedName(tt))
+	}
+}
