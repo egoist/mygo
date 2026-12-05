@@ -243,6 +243,7 @@ type viewState struct {
 	anchor        string
 	anchorVersion uint64
 	notes         map[string]int
+	noteReturn    *footnoteReturn
 	sb            spanBuilder
 	fade          func(src int) float32
 	// nested are the views with ShareSelection built within this one's
@@ -307,6 +308,35 @@ type elemInfo struct {
 	line  int
 }
 
+// footnoteReturn remembers the particular reference that opened a note.
+type footnoteReturn struct {
+	block, start, note int
+	phase              footnotePhase
+}
+
+type footnotePhase uint8
+
+const (
+	footnoteOpening footnotePhase = iota
+	footnoteOpen
+	footnoteReturning
+)
+
+// update checks that the reference survived an incremental parse.
+func (r *footnoteReturn) update(d *parser.Document) bool {
+	if r.block >= d.Len() {
+		return false
+	}
+	for _, in := range d.Inlines(r.block) {
+		if in.Kind == parser.FootnoteRef && in.Start == r.start {
+			note, ok := d.Footnote(in.Text)
+			r.note = note
+			return ok
+		}
+	}
+	return false
+}
+
 func newState() *viewState { return &viewState{scrollTo: -1} }
 
 func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
@@ -329,14 +359,20 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 	th := &st.th
 
 	shown, revealing := st.reveal.step(c, src, streaming, o.Reveal)
-	st.doc.SetStreaming(streaming || revealing)
-	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
+	previous := st.doc.Source()
+	streaming = streaming || revealing
+	streamChanged := streaming != st.doc.Streaming()
+	st.doc.SetStreaming(streaming)
+	if !strings.HasPrefix(src[:shown], previous) {
 		// Another text, not more of it: blocks where blocks were may
 		// show other text.
 		st.forget()
 		documentChanged = true
 	}
 	st.doc.Set(src[:shown])
+	if back := st.noteReturn; back != nil && (documentChanged || (len(previous) != shown || streamChanged) && !back.update(st.doc)) {
+		st.noteReturn = nil
+	}
 	if o.Anchor != "" && (documentChanged || st.anchor != o.Anchor || st.anchorVersion != o.AnchorVersion) {
 		st.scrollTo = st.anchorNamed(strings.TrimPrefix(o.Anchor, "#"))
 	}
@@ -725,9 +761,13 @@ func (st *viewState) piece(c *ui.Context, block int, pc *piece) {
 		in := st.doc.Inlines(block)[-2-pc.link]
 		l := ui.Link(c, "", "")
 		l.Children(func() { ui.RichText(c, pc.spans...) })
+		if back := st.noteReturn; back != nil && back.phase == footnoteReturning && back.block == block && back.start == in.Start {
+			l.Focus(ui.FocusOptions{PreventScroll: true}).ScrollIntoView()
+			st.noteReturn = nil
+		}
 		if l.Clicked() {
 			if i, ok := st.doc.Footnote(in.Text); ok {
-				st.scrollTo = i
+				st.noteReturn = &footnoteReturn{block: block, start: in.Start, note: i}
 			}
 		}
 	default:
@@ -1013,6 +1053,8 @@ func (st *viewState) numberNotes() {
 
 func (st *viewState) noteNumber(label string) int { return st.notes[parser.NormalizeLabel(label)] }
 
+type footnoteKey int
+
 // footnotes builds the footnotes, below a rule, in order.
 func (st *viewState) footnotes(c *ui.Context) {
 	if len(st.notes) == 0 {
@@ -1031,13 +1073,31 @@ func (st *viewState) footnotes(c *ui.Context) {
 			continue // a label defined again: the first definition holds
 		}
 		num := st.notes[parser.NormalizeLabel(b.Label())]
-		row := ui.Row(c).AlignItems(ui.Start).Margin(th.em(0.25), 0, 0, 0)
+		row := ui.Row(c.Key(footnoteKey(num))).AlignItems(ui.Start).Margin(th.em(0.25), 0, 0, 0)
 		if st.scrollTo == i {
 			row.ScrollIntoView()
 			st.scrollTo = -1
 		}
 		row.Children(func() {
-			ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(th.em(0.875)).Width(th.em(1.6)).Shrink(0).Unselectable()
+			number := func() {
+				ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(base.size).Width(th.em(1.6)).Shrink(0).Unselectable()
+			}
+			if back := st.noteReturn; back != nil && back.note == i {
+				ui.Column(c).Width(th.em(1.6)).Shrink(0).Children(func() {
+					number()
+					label := l10n.In(c.Locale()).FootnoteBack()
+					link := ui.Link(c, "↩", "").Label(label).Tooltip(label).TextColor(th.Link).Unselectable()
+					if back.phase == footnoteOpening {
+						link.Focus(ui.FocusOptions{PreventScroll: true}).ScrollIntoView()
+						back.phase = footnoteOpen
+					}
+					if link.Clicked() {
+						back.phase = footnoteReturning
+					}
+				})
+			} else {
+				number()
+			}
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).TextColor(th.Muted).Children(func() { st.blocks(c, i, false, base) })
 		})
 	}

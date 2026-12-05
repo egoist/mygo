@@ -679,6 +679,10 @@
   "@copyAsMarkdown": {
     "description": "An item of the menu of a view of Markdown."
   },
+  "footnoteBack": "Return to footnote reference",
+  "@footnoteBack": {
+    "description": "Names the link in a Markdown footnote that returns to the place the reader followed it from."
+  },
   "image": "Image",
   "@image": {
     "description": "Names an image of Markdown without a description to assistive technology."
