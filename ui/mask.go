@@ -14,9 +14,9 @@ import (
 // CSS's mask-image, with its mask-composite and its mask-origin and
 // mask-clip.
 type Mask struct {
-	// Image is what the layer masks by: the alpha of a *LinearGradient,
-	// *RadialGradient or *ConicGradient across Box, whatever its colors. A
-	// gradient of one color, as &LinearGradient{From: black, To: black},
+	// Image is what the layer masks by: the alpha of a LinearGradient,
+	// RadialGradient or ConicGradient across Box, whatever its colors. A
+	// gradient of one color, as LinearGradient{From: black, To: black},
 	// shows all of Box.
 	Image Gradient
 	// Composite is how the layer goes with those after it in the list,
@@ -66,7 +66,7 @@ const (
 // fade out at its top and bottom edges:
 //
 //	black := s.RGB(0, 0, 0)
-//	fade := &ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+//	fade := ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 //		{Color: s.Transparent, At: 0}, {Color: black, At: 0.1},
 //		{Color: black, At: 0.9}, {Color: s.Transparent, At: 1},
 //	}}
@@ -75,7 +75,7 @@ const (
 // A ring 1.5 DIPs wide, of a gradient, its middle cut out by a layer over
 // the content box:
 //
-//	solid := &ui.LinearGradient{From: black, To: black}
+//	solid := ui.LinearGradient{From: black, To: black}
 //	ring.Style(s.Radius(20), s.Padding(1.5), ui.GradientFill(rainbow)).Mask(
 //		ui.Mask{Image: solid, Box: ui.MaskContentBox, Composite: ui.MaskExclude},
 //		ui.Mask{Image: solid},
@@ -156,7 +156,7 @@ func insetHides(st *cstyle, box Rect, p Point) bool {
 func (p *Painter) pushMask(id nodeID, r Rect, radius float32, box Rect) {
 	layers := p.e.ext[id].mask.(*maskState).layers
 	if len(layers) == 1 && layers[0].Box == MaskBorderBox && layers[0].Image != nil {
-		if _, stripes := layers[0].Image.(*Stripes); !stripes {
+		if _, stripes := layers[0].Image.(Stripes); !stripes {
 			op := scene.Op{Kind: scene.OpPushClip, Rect: p.snap(box)}
 			layers[0].Image.paintOp(p, &op)
 			op.Rect, op.Radii, op.Continuous = p.snap(r), p.radii(radius), continuousCorners

@@ -64,6 +64,22 @@ type TextAreaElement struct {
 	ed *textEdit
 }
 
+// Lines makes the text area as high as its text, wrapped at its width,
+// from min lines up to max, past which it scrolls, as a message field
+// grows with what is typed: ui.TextArea(draft).Lines(1, 8). Its
+// Height, MinHeight and MaxHeight still bound it, the theme's MinHeight
+// too: s.MinHeight(0) lets it be one line high. A max of 0 or less takes
+// the bounds away.
+func (t *TextAreaElement) Lines(min, max int) *TextAreaElement {
+	ed := t.ed
+	if max <= 0 {
+		min, max = 0, 0
+	}
+	ed.lines = [2]int{min, max}
+	ed.e.mark(ed.id, dirtyLayout)
+	return t
+}
+
 // Placeholder shows v while the text area is empty, following it as
 // TextInputElement.Placeholder does.
 func (t *TextAreaElement) Placeholder[V StringValue](v V) *TextAreaElement {

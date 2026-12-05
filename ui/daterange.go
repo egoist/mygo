@@ -78,6 +78,9 @@ type RangeCalendarElement struct {
 type rangeCal struct {
 	months *Signal[int]
 	choose func(r DateRange)
+	// changed runs as the user changes the range, for the OnChange of
+	// the element the calendar is part of.
+	changed func()
 }
 
 // noDay is no day number: no range begun.
@@ -100,7 +103,9 @@ const noDay = -1 << 62
 func RangeCalendar(r *Signal[DateRange]) *RangeCalendarElement {
 	c := cur()
 	rc := &rangeCal{months: NewSignal(1)}
-	return &RangeCalendarElement{Element: rangeCalendarView(c, r, rc), rc: rc}
+	el := rangeCalendarView(c, r, rc)
+	rc.changed = func() { c.e.userChanged(el.id) }
+	return &RangeCalendarElement{Element: el, rc: rc}
 }
 
 // Months shows n months side by side, one to three: two for a stay or a
@@ -177,6 +182,9 @@ func rangeCalendarView(c *Context, r *Signal[DateRange], rc *rangeCal) Element {
 		own, owned = next, true
 		anchor.Set(noDay)
 		r.Set(next)
+		if next != old && rc.changed != nil {
+			rc.changed()
+		}
 		_, locale := f.get()
 		c.Announce(f.texts().SelectedRange(i18n.FormatDateRange(locale, dayOf(min(a, n)), dayOf(max(a, n)), i18n.DateOptions{Skeleton: "yMMMMd"})))
 		if rc.choose != nil {
@@ -374,7 +382,7 @@ func DateRangeInput(r *Signal[DateRange]) Element {
 		return false
 	})
 	Popover(el, open, func(panel Element) {
-		rc := &rangeCal{months: NewSignal(2), choose: func(DateRange) { open.Set(false) }}
+		rc := &rangeCal{months: NewSignal(2), choose: func(DateRange) { open.Set(false) }, changed: func() { e.userChanged(id) }}
 		rangeCalendarView(c, r, rc).Focus()
 	})
 	return el

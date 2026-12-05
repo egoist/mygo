@@ -177,6 +177,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	t := newTableCore(c, slices.Clone(columns))
 	tb.t = t
 	tb.Element = Column().baseStyle(tableStyle.get()).Role(RoleTable)
+	t.owner = tb.id
 	n := len(columns)
 	e.x(tb.id).access = func(a *platform.AccessNode) { a.ColCount = n }
 	tb.Children(func() {
@@ -197,6 +198,8 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		c.add(kindBox).baseStyle(tableLineStyle.get())
 		rows := newList(c, key, tableBodyStyle.get(), tableRowStyle.get())
 		tb.Rows = rows
+		// The rows chosen are the table's change.
+		rows.ch.owner = tb.id
 		// A table is one stop of Tab, choosing rows or not, and assistive
 		// technology sees the table take the focus, its rows in it.
 		rows.Role(RoleGroup).Focusable()
@@ -332,10 +335,11 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 					order.Set(first)
 				}
 			})
+			e.userChanged(tb.id)
 			return
 		}
 		if order := tb.sort.Peek(); order != nil {
-			order.Set(sortClicked([]SortOrder{order.Peek()}, id, false)[0])
+			setByUser(e, tb.id, order, sortClicked([]SortOrder{order.Peek()}, id, false)[0])
 		}
 	})
 	Effect(func() {

@@ -119,10 +119,11 @@ func (e *engine) inViewOf(id nodeID, o InViewOptions) bool {
 		if pn.kind == kindGroup {
 			continue
 		}
-		if st := e.style(p); st.Overflow == 0 || st.Overflow == style.Visible {
+		st := e.style(p)
+		if !st.clips() {
 			continue
 		}
-		r := e.absRect(p)
+		r := st.clipTo(e.absRect(p))
 		if x := e.ext[p]; x != nil && (x.contentH > 0 || x.contentW > 0 || x.virt != nil) {
 			r = grow(r)
 		}

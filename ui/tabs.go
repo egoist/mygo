@@ -208,7 +208,7 @@ func (cb *choiceBase) choose(i, by int, keys bool) {
 	for range n {
 		i = (i%n + n) % n
 		if cb.items[i].node() != 0 && e.n(cb.items[i].id).flags&flagDisabled == 0 {
-			cb.selected.Set(i)
+			setByUser(e, cb.row.id, cb.selected, i)
 			if keys {
 				e.setFocus(cb.items[i].id, true)
 			}

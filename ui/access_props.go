@@ -13,7 +13,10 @@ import (
 // widget says of itself, for one the app draws.
 
 // AccessCurrent is the item an element is the current one of, among
-// those around it (Element.Current), as ARIA's aria-current says.
+// those around it (Element.Current), as ARIA's aria-current says. Its
+// method:
+//
+//	String() string  the value of aria-current it is, "" for CurrentNone
 type AccessCurrent = platform.AccessCurrent
 
 const (
@@ -36,7 +39,9 @@ const (
 )
 
 // Popup is the kind of popup an element opens (Element.HasPopup), as
-// ARIA's aria-haspopup says.
+// ARIA's aria-haspopup says. Its method:
+//
+//	String() string  the value of aria-haspopup it is, "" for PopupNone
 type Popup = platform.AccessPopup
 
 const (

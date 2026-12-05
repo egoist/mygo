@@ -349,11 +349,11 @@ func TestDateRangeInput(t *testing.T) {
 	if tt.HasText("October 2026") || r.Peek() != (DateRange{Start: localDay(2026, 10, 28), End: localDay(2026, 11, 4)}) {
 		t.Fatalf("picking a range: %+v, %q", r.Peek(), tt.Texts())
 	}
-	if !tt.HasTextContaining("10/28/2026") || !focusedRole(tt, RolePopUpButton, "Orders") {
+	if !tt.HasText("10/28/2026") || !focusedRole(tt, RolePopUpButton, "Orders") {
 		t.Errorf("after picking: %q", tt.Texts())
 	}
 	tt.SetRegion(i18n.Region{Locale: "en-GB", FirstWeekday: time.Monday, HourCycle: 24})
-	if !tt.HasTextContaining("28/10/2026") {
+	if !tt.HasText("28/10/2026") {
 		t.Errorf("in British formats: %q", tt.Texts())
 	}
 }

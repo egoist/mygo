@@ -43,3 +43,21 @@ func TestWheelNotchGlides(t *testing.T) {
 		t.Error("the glide asks for frames once it ended")
 	}
 }
+
+// A glide lands where its notches go exactly, however many frames it
+// takes: its steps do not add up their rounding.
+func TestWheelLandsExactly(t *testing.T) {
+	s := NewScrollState()
+	tt := wheelView(s)
+	p := Point{100, 100}
+	tt.MoveTo(p)
+	for _, to := range []float32{100, 200, 300} {
+		wheelNotch(tt, p, 100)
+		for range 30 {
+			tt.Frame()
+		}
+		if s.Y() != to {
+			t.Fatalf("a notch glided to %v, want %v", s.Y(), to)
+		}
+	}
+}

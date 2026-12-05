@@ -37,7 +37,7 @@ func TestRouterSwipeBack(t *testing.T) {
 	tt := swipeTester(r)
 	r.Push("/a/b")
 	tt.Advance(time.Second)
-	if tt.HasText("page /a") {
+	if tt.HasExactText("page /a") {
 		t.Fatalf("at rest, the page before shows: %q", tt.Texts())
 	}
 	swipeFrom(tt, 110)
@@ -45,7 +45,7 @@ func TestRouterSwipeBack(t *testing.T) {
 	if v.peek == nil || v.peekX != 0.25 {
 		t.Fatalf("following: %v, %v of the way", v.peek != nil, v.peekX)
 	}
-	if !tt.HasText("page /a") || shownX(tt, "page /a/b") != 100 || shownX(tt, "page /a") != -0.75*0.3*400 {
+	if !tt.HasExactText("page /a") || shownX(tt, "page /a/b") != 100 || shownX(tt, "page /a") != -0.75*0.3*400 {
 		t.Errorf("following: %q, the page at %v, the one before at %v", tt.Texts(), shownX(tt, "page /a/b"), shownX(tt, "page /a"))
 	}
 	// The page beneath takes no taps while the finger holds the other.
@@ -67,7 +67,7 @@ func TestRouterSwipeBack(t *testing.T) {
 		t.Errorf("giving up, the page slides back: at %v", x)
 	}
 	tt.Advance(time.Second)
-	if v.peek != nil || tt.HasText("page /a") || shownX(tt, "page /a/b") != 0 {
+	if v.peek != nil || tt.HasExactText("page /a") || shownX(tt, "page /a/b") != 0 {
 		t.Fatalf("given up: %q, at %v", tt.Texts(), shownX(tt, "page /a/b"))
 	}
 	tt.Frame()
@@ -117,7 +117,7 @@ func TestRouterSwipeCanceled(t *testing.T) {
 	swipeFrom(tt, 350)
 	tt.FingerCancel()
 	tt.Advance(time.Second)
-	if r.Path() != "/a/b" || r.views[0].peek != nil || tt.HasText("page /a") {
+	if r.Path() != "/a/b" || r.views[0].peek != nil || tt.HasExactText("page /a") {
 		t.Errorf("taken away: at %s, showing %q", r.Path(), tt.Texts())
 	}
 }
@@ -138,7 +138,7 @@ func TestRouterSwipeNowhere(t *testing.T) {
 	r.Push("/a/b")
 	tt.Frame()
 	swipeFrom(tt, 300)
-	if r.views[0].peek != nil || tt.HasText("page /a") {
+	if r.views[0].peek != nil || tt.HasExactText("page /a") {
 		t.Error("a page that does not slide follows the finger")
 	}
 	tt.FingerUp(Point{300, 200})
@@ -204,7 +204,7 @@ func TestRouterSwipeLayout(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	tt.FingerUp(Point{110, 200})
 	tt.Advance(time.Second)
-	if r.Path() != "/settings/general/more" || tt.HasText("section /general") {
+	if r.Path() != "/settings/general/more" || tt.HasExactText("section /general") {
 		t.Errorf("given up: at %s, %q", r.Path(), tt.Texts())
 	}
 }
@@ -223,12 +223,12 @@ func TestRouterPredictiveBack(t *testing.T) {
 	gesture("started", 0)
 	gesture("progress", 0.5)
 	v := r.views[0]
-	if v.peek == nil || v.peekX != 0.5*predictiveReach || !tt.HasText("page /a") {
+	if v.peek == nil || v.peekX != 0.5*predictiveReach || !tt.HasExactText("page /a") {
 		t.Fatalf("following: %v, %v of the way", v.peek != nil, v.peekX)
 	}
 	gesture("cancelled", 0)
 	tt.Advance(time.Second)
-	if r.Path() != "/a/b" || v.peek != nil || tt.HasText("page /a") || shownX(tt, "page /a/b") != 0 {
+	if r.Path() != "/a/b" || v.peek != nil || tt.HasExactText("page /a") || shownX(tt, "page /a/b") != 0 {
 		t.Fatalf("cancelled: at %s, %q", r.Path(), tt.Texts())
 	}
 	gesture("started", 0)

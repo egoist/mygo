@@ -29,7 +29,7 @@ func arrowOf(t *testing.T, tt *Tester, name string, mods Modifiers) {
 	t.Helper()
 	r := textBox(tt, name)
 	if r.W == 0 {
-		t.Fatalf("no %q among %q", name, tt.Texts())
+		t.Fatalf("no %q among %q", name, shownTexts(tt))
 	}
 	tt.HoldModifiers(mods)
 	tt.ClickAt(Point{r.X - 10, r.Y + r.H/2})
@@ -52,7 +52,7 @@ func TestTreeExpandAll(t *testing.T) {
 	// A click on the arrow opens; the row is not chosen.
 	arrowOf(t, tt, "src", 0)
 	if !open.PeekHas("src") || !tt.HasText("main.go") || sel.Peek() != "" {
-		t.Fatalf("a click on the arrow: open %v, shows %q, chose %q", open.PeekHas("src"), tt.Texts(), sel.Peek())
+		t.Fatalf("a click on the arrow: open %v, shows %q, chose %q", open.PeekHas("src"), shownTexts(tt), sel.Peek())
 	}
 	// Right opens the item chosen, then goes to its first child; Left goes
 	// to the parent, then closes it; with treeAllMod(), all inside.
@@ -162,14 +162,14 @@ func TestTreePrefix(t *testing.T) {
 				})
 			})
 	}, 400, 400)
-	if got := strings.Join(tt.Texts(), " "); got != "+ src README.md" {
+	if got := strings.Join(shownTexts(tt), " "); got != "+ src README.md" {
 		t.Fatalf("shows %q", got)
 	}
 	if err := tt.Click("+"); err != nil {
 		t.Fatal(err)
 	}
 	if !open.PeekHas("src") || !tt.HasText("main.go") || !tt.HasText("-") {
-		t.Fatalf("a click on the prefix's arrow: %q", tt.Texts())
+		t.Fatalf("a click on the prefix's arrow: %q", shownTexts(tt))
 	}
 	// The prefix indents, not Indent.
 	if d := textBox(tt, "main.go").X - textBox(tt, "README.md").X; d != 10 {
@@ -205,7 +205,7 @@ func TestOutlineTable(t *testing.T) {
 	tt.Key(0, KeyRight)
 	tt.Key(0, KeyRight)
 	if sel.Peek() != "src/ui" || !open.PeekHas("src/ui") || !tt.HasText("list.go") {
-		t.Fatalf("chose %q, shows %q", sel.Peek(), tt.Texts())
+		t.Fatalf("chose %q, shows %q", sel.Peek(), shownTexts(tt))
 	}
 	// The first column is indented as its items are deep.
 	if d := textBox(tt, "ui").X - textBox(tt, "src").X; d != treeIndent {
@@ -390,7 +390,7 @@ func TestOutlineWithoutGenerationFollowsChildren(t *testing.T) {
 	tree.Set(map[string][]string{"a": {"a/1", "a/2"}})
 	tt.Frame()
 	if !tt.HasText("a/2") || len(tr.items) != 3 {
-		t.Errorf("a new child: %d rows, shows %q", len(tr.items), tt.Texts())
+		t.Errorf("a new child: %d rows, shows %q", len(tr.items), shownTexts(tt))
 	}
 }
 

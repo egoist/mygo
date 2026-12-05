@@ -87,8 +87,8 @@ func (l *ListElement[T, K]) dragPointer(i int, ev PointerEvent) {
 			if !d.extend {
 				// The press chose the row, or toggled it with Cmd: the
 				// drag goes from it, chosen.
-				if d.add && !l.ch.set.PeekHas(l.ch.key(d.from)) {
-					l.ch.set.Add(l.ch.key(d.from))
+				if d.add && l.ch.set.Set(l.ch.key(d.from), true) {
+					l.ch.dirty = true
 				}
 				l.ch.setPivot(d.from)
 			}
@@ -129,13 +129,13 @@ func (l *ListElement[T, K]) dragTo(y float32) {
 	reactive.Batch(func() {
 		last := max(0, min(p+ch.span, n-1))
 		for j := min(p, last); j <= max(p, last); j++ {
-			if j < lo || j > hi {
-				s.Delete(ch.key(j))
+			if (j < lo || j > hi) && s.Set(ch.key(j), false) {
+				ch.dirty = true
 			}
 		}
 		for j := lo; j <= hi; j++ {
-			if l.v.header == nil || !l.v.header(j) {
-				s.Add(ch.key(j))
+			if (l.v.header == nil || !l.v.header(j)) && s.Set(ch.key(j), true) {
+				ch.dirty = true
 			}
 		}
 	})

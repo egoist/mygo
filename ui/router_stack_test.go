@@ -103,7 +103,7 @@ func TestRouterSystemStack(t *testing.T) {
 	if s.shown != 3 {
 		t.Errorf("shown %d times after three stacks", s.shown)
 	}
-	if r.views[0].moving[0] != nil || !tt.HasText("/notes/7") || tt.HasText("/notes") {
+	if r.views[0].moving[0] != nil || !tt.HasText("/notes/7") || tt.HasExactText("/notes") {
 		t.Errorf("the router slides its pages while the system moves them: %q", tt.Texts())
 	}
 	// The system's swipe from the edge is its own.

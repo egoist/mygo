@@ -11,7 +11,6 @@ var blue = s.Hex("#00f")
 
 func gallery(n int, photos []string) ui.Element {
 	return ui.Box().Style(s.Columns(s.Repeat(3, s.Fr(1))), s.GapX(12), s.GapY(8)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, p := range photos {
 			ui.Text(p).Style(s.ColumnSpan(2), s.RowStart(int16(n)))
 		}
@@ -27,8 +26,8 @@ func tags() ui.Element {
 }
 
 func fills() ui.Element {
-	return ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90})).Children(func() {
-		ui.Box().Style(ui.GradientFill(&ui.LinearGradient{From: blue, To: blue, Angle: 180}))
+	return ui.Box().Style(ui.GradientFill(ui.LinearGradient{From: blue, To: s.Hex("#f0f"), Angle: 90})).Children(func() {
+		ui.Box().Style(ui.GradientFill(ui.LinearGradient{From: blue, To: blue, Angle: 180}))
 	})
 }
 

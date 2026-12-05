@@ -45,7 +45,8 @@ func ToggleBase(on *Signal[bool]) Element {
 
 func toggleBase(c *Context, on *Signal[bool]) Element {
 	el := c.add(kindBox).baseStyle(toggleLooksOf().toggleBase).Focusable().Role(RoleToggleButton).Checked(on)
-	el.OnClick(func() { on.Set(!on.Peek()) })
+	e, id := c.e, el.id
+	el.OnClick(func() { setByUser(e, id, on, !on.Peek()) })
 	return el
 }
 
@@ -208,7 +209,8 @@ func RadioBase[T comparable](selected *Signal[T], value T) Element {
 func radioBase[T comparable](c *Context, selected *Signal[T], value T) (Element, *Memo[bool]) {
 	on := NewMemo(func() bool { return selected.Get() == value })
 	el := c.add(kindBox).baseStyle(toggleLooksOf().radioBase).Focusable().Role(RoleRadio).Checked(on)
-	el.OnClick(func() { selected.Set(value) })
+	e, id := c.e, el.id
+	el.OnClick(func() { setByUser(e, id, selected, value) })
 	c.e.x(el.id).widget = radioOn{on}
 	return el, on
 }
@@ -365,8 +367,15 @@ func CheckboxGroup(label string, fn func()) Element {
 		})
 		head.OnClick(func() {
 			all := state.Peek() != 1
+			changed := false
 			for _, b := range boxes {
+				changed = changed || b.Peek() != all
 				b.Set(all)
+			}
+			if changed {
+				// The group's OnChange; its boxes' run for their own
+				// clicks.
+				e.userChanged(g.id)
 			}
 		})
 	})

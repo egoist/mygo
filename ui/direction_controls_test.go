@@ -286,7 +286,7 @@ func TestRTLTree(t *testing.T) {
 	}, 200, 200)
 	tt.Click("Folder")
 	tt.Key(0, KeyLeft)
-	if !tt.HasText("File") {
+	if !tt.HasExactText("File") {
 		t.Fatal("Left did not open the item")
 	}
 	folder, file := textBox(tt, "Folder"), textBox(tt, "File")
@@ -294,7 +294,7 @@ func TestRTLTree(t *testing.T) {
 		t.Errorf("right to left, the child ends at %v, not indented left of its parent ending at %v", file.X+file.W, folder.X+folder.W)
 	}
 	tt.Key(0, KeyRight)
-	if tt.HasText("File") {
+	if tt.HasExactText("File") {
 		t.Error("Right did not close the item")
 	}
 }

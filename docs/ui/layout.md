@@ -172,6 +172,10 @@ ui.Box().Style(s.Width(44), s.Height(44), s.Align(s.Center), s.Justify(s.Center)
 })
 ```
 
+An inset below 0 places it past the parent's edge, as a badge hanging
+over a corner: `s.Top(-6), s.Right(-6)`; `s.Offset(-6)` is such an
+`s.Length`.
+
 `Start` and `End` place it from the left and the right, swapped right to
 left, over `Left` and `Right`. Placed from both sides, automatic margins
 (`s.AutoMargin`) take the room left between them: on both sides they
@@ -229,9 +233,11 @@ for i, u := range users {
 ## Overflow and visibility
 
 - **`Overflow`** controls children that extend past the box: `s.Visible`
-  (default), `s.Clip` (clips to the box's rounded corners), `s.Scroll`
-  (vertical scrolling), `s.ScrollX` (horizontal scrolling) and
-  `s.ScrollBoth`.
+  (default), `s.Clip` (clips to the box's rounded corners), `s.ClipX` and
+  `s.ClipY` (clip at the left and right edges only, or the top and bottom
+  only), `s.Scroll` (vertical scrolling), `s.ScrollX` (horizontal
+  scrolling) and `s.ScrollBoth`. In a row, what clips sideways or scrolls
+  shrinks below the width of its content.
 - **`s.Invisible(true)`** hides the element and its children, which keep
   their room but paint nothing and take neither the pointer, the focus nor
   assistive technology, as CSS's `visibility: hidden`.

@@ -249,7 +249,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
+		if st := e.style(id); st.clips() && !st.clipTo(Rect{x, y, n.w, n.h}).Contains(p) {
 			return 0
 		}
 	}
@@ -352,6 +352,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		// What features see of the events first (keys held, ObserveInput,
 		// presses outside elements).
 		w(&ev)
+	}
+	if len(e.afterEvent) > 0 {
+		defer e.runAfterEvent()
 	}
 	switch ev.Kind {
 	case platform.PointerDown:
@@ -759,6 +762,9 @@ func (e *engine) moveHover(id nodeID) {
 	if e.tips != nil {
 		e.tips.update()
 	}
+	if e.cards != nil {
+		e.cards.moved()
+	}
 }
 
 // hoverHas reports whether the chain of the hover holds r.
@@ -866,13 +872,23 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if x := e.ext[target]; target != 0 && x != nil {
 		keep = x.keepFocus
 	}
-	if i := e.layerIndex(id); !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
+	if !keep {
+		// Or on what is inside an element that keeps it (KeepFocus).
+		e.chain(id, func(a nodeID) bool {
+			x := e.ext[a]
+			keep = x != nil && x.keepFocusIn
+			return keep
+		})
+	}
+	// The primary button's alone: the others, as one opening no context
+	// menu or a middle click, leave it.
+	if i := e.layerIndex(id); button == 0 && !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
 		e.setFocus(focus, false)
 	}
 	if target == 0 {
 		return
 	}
-	e.pressed, e.pressButton = target, button
+	e.pressed, e.pressButton, e.pressMods = target, button, mods
 	e.pressTaken = false
 	if e.pressChain != nil {
 		e.pressBuf = e.pressChain[:0]
@@ -970,7 +986,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && e.n(id).flags&flagDisabled == 0 {
-			e.click(x)
+			e.click(x, e.pressMods)
 		}
 	}
 	e.rehover()
@@ -999,7 +1015,7 @@ func (e *engine) activate(id nodeID) bool {
 		return false
 	}
 	if x := e.ext[id]; x != nil && x.onClick != nil {
-		e.click(x)
+		e.click(x, 0)
 		return true
 	}
 	return false
@@ -1038,8 +1054,13 @@ func (e *engine) spaceUp(click bool) {
 }
 
 // click runs what clicking a node does: what choosing it does as an
-// option of a popup (choose), then its OnClick.
-func (e *engine) click(x *nodeExt) {
+// option of a popup (choose), then its OnClick, with the modifier keys
+// mods held, which Modifiers returns meanwhile: those of a press, none
+// for the keyboard or assistive technology.
+func (e *engine) click(x *nodeExt, mods Modifiers) {
+	was, wasClicking := e.clickMods, e.clicking
+	e.clickMods, e.clicking = mods, true
+	defer func() { e.clickMods, e.clicking = was, wasClicking }()
 	if x.choose == nil {
 		e.handle(x.onClick)
 		return
@@ -1552,7 +1573,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
+		if st := e.style(id); st.clips() && !st.clipTo(Rect{x, y, n.w, n.h}).Contains(p) {
 			return 0
 		}
 	}

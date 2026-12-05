@@ -193,7 +193,7 @@ func (g *gallery) view() {
 
 // gradient is a box filled with a gradient from a to b.
 func gradient(st s.Attr, a, b s.Color) ui.Element {
-	return ui.Box().Style(st, ui.GradientFill(&ui.LinearGradient{From: a, To: b, Angle: 135}))
+	return ui.Box().Style(st, ui.GradientFill(ui.LinearGradient{From: a, To: b, Angle: 135}))
 }
 
 // body is the scrolling content of a page, under its description.

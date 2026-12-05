@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -306,12 +307,12 @@ func TestTooltipHistoryButtons(t *testing.T) {
 	for _, label := range []string{"Back", "Forward"} {
 		tt.MoveTo(Point{390, 290})
 		tt.Advance(time.Second)
-		if tt.HasText(label) {
+		if slices.Contains(shownTexts(tt), label) {
 			t.Fatalf("the %s tip shows away from it; texts %q", label, tt.Texts())
 		}
 		tt.MoveTo(box(t, tt, label).Center())
 		tt.Advance(time.Second)
-		if !tt.HasText(label) {
+		if !slices.Contains(shownTexts(tt), label) {
 			t.Errorf("no tip on the disabled %s button; texts %q", label, tt.Texts())
 		}
 	}

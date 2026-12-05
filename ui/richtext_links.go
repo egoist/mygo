@@ -105,6 +105,9 @@ func (tn *textNode) focusLink(k int) {
 		if tn.tips && tn.e.tips != nil {
 			tn.e.tips.update()
 		}
+		if tn.e.cards != nil {
+			tn.e.cards.moved()
+		}
 	}
 }
 

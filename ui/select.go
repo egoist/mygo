@@ -106,8 +106,10 @@ func Combobox[V ListValue[string]](selected *Signal[string], options V) *TextInp
 	cb.first, cb.selectAll = true, true
 	cb.current = selected.Peek
 	input.AutoComplete(AutoCompleteList)
+	// What is typed filters the options; the choice is the change.
+	input.ed.ownText = true
 	cb.chose = func(v string) {
-		selected.Set(v)
+		setByUser(c.e, input.id, selected, v)
 		cb.setText(v)
 	}
 	cb.left = func() { cb.setText(selected.Peek()) }

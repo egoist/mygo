@@ -83,7 +83,7 @@ func TestParallelTestsTakeTurns(t *testing.T) {
 			if tt.MaximizeButton().W == 0 {
 				t.Error("the window wasn't told where its maximize button is")
 			}
-			if !tt.HasTextContaining(fmt.Sprintf("tester %d frame 20", i)) {
+			if !tt.HasText(fmt.Sprintf("tester %d frame 20", i)) {
 				t.Errorf("the rich text shows %q", tt.Texts())
 			}
 		})

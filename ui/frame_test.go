@@ -53,24 +53,21 @@ func TestTesterTime(t *testing.T) {
 	}
 }
 
-// An animation moves on the Tester's clock, and asks for no frame once it
-// reaches its target.
+// An animation moves on the Tester's clock, a frame each refresh while
+// it moves, and asks for no frame once it reaches its target.
 func TestAdvanceRunsAFrameEachRefresh(t *testing.T) {
 	target := NewSignal[float32](0)
 	var x *Animated
-	draws := 0
 	tt := NewTester(func() {
 		x = AnimateTo(target.Get, Animation{Duration: 100 * time.Millisecond})
-		Box().Style(style.Width(10), style.Height(10)).Draw(func(p *Painter, r Rect) {
-			draws++
-			x.Get()
-		})
+		Box().Style(style.Dynamic(func() style.Attr { return style.Of(style.Width(x.Get()), style.Height(10)) }))
 	}, 100, 50)
 	target.Set(100)
 	tt.Frame()
-	tt.Advance(34 * time.Millisecond)
-	if v := x.Peek(); v <= 0 || v >= 100 || !tt.FrameRequested() {
-		t.Errorf("50 ms in, the value at %v, a frame asked for %v", v, tt.FrameRequested())
+	frames := tt.Stats().Frames
+	tt.Advance(32 * time.Millisecond) // frames at 16 and 32 ms, and Advance's at 48
+	if n, v := tt.Stats().Frames-frames, x.Peek(); n != 3 || v <= 0 || v >= 100 || !tt.FrameRequested() {
+		t.Errorf("32 ms made %d frames, want 3, the value at %v, a frame asked for %v", n, v, tt.FrameRequested())
 	}
 	tt.Advance(time.Second)
 	if x.Peek() != 100 || tt.FrameRequested() {

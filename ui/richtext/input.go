@@ -13,6 +13,10 @@ import (
 func (ed *editor) pointer(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
+		// The editor placed the caret for this press: a block's
+		// OnPressInside, which runs after it, leaves it there.
+		ed.pressTaken = true
+		ed.c.Post(func() { ed.pressTaken = false })
 		ed.press(ev)
 	case ui.PointerMove:
 		ed.drag(ev)
@@ -736,6 +740,11 @@ func (ed *editor) backToText() {
 // element of the block is pressed, without scrolling the text: the press
 // is the element's, as a button's.
 func (ed *editor) pressBlock(id uint64) {
+	if ed.pressTaken {
+		// The press was on the room beside the element, which the
+		// editor took and put the caret by.
+		return
+	}
 	ed.sync()
 	i, ok := ed.index(id)
 	if !ok || blockAttachment(seqAt(ed.text.seq(), i)) == nil {

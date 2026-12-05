@@ -18,6 +18,9 @@ type tableCore struct {
 	e    *engine
 	c    *Context
 	cols []TableColumn
+	// owner is the table's element, whose OnChange runs as the user
+	// moves, widens or fits a column.
+	owner nodeID
 	// lay is the order and the widths the user gave the columns, saved
 	// the signal Columns gave, written as a gesture ends.
 	lay   TableLayout
@@ -267,11 +270,13 @@ func (t *tableCore) setWidth(j int, w float32) {
 	t.changed()
 }
 
-// commit tells the app the layout the user gave the columns (Columns).
+// commit tells the app the layout the user gave the columns (Columns),
+// and runs the table's OnChange.
 func (t *tableCore) commit() {
 	if t.saved != nil {
 		t.saved.Set(t.lay.clone())
 	}
+	t.e.userChanged(t.owner)
 }
 
 // setPadY sets the padding of the rows' cells above and below for rows
@@ -793,8 +798,11 @@ func (t *tableCore) fit(j int) {
 	for _, s := range t.strips {
 		measure(s.cells[j])
 	}
+	ver := t.ver
 	t.setWidth(j, w)
-	t.commit()
+	if t.ver != ver {
+		t.commit()
+	}
 }
 
 // headPointer moves column j as its header is dragged past the middle of

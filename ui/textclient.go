@@ -11,6 +11,9 @@ type TextInputRange = platform.TextRange
 
 // TextInputSelection is the selection told to input methods. Reversed
 // puts its caret at Range.Start. A client may keep more carets of its own.
+// Its method:
+//
+//	Caret() int  where the caret is: Range.Start if Reversed, else Range.End
 type TextInputSelection = platform.TextSelection
 
 // TextInputClient is a text a widget of its own keeps, which the

@@ -48,11 +48,16 @@ func TestFrameLoop(t *testing.T) {
 	}
 	advance(tt, 500*time.Millisecond)
 	shown = tt.Texts()
-	if len(deltas) != 2 || deltas[1] != 500*time.Millisecond || shown[0] != "46°" || !tt.FrameRequested() {
+	var since time.Duration
+	for _, d := range deltas[1:] {
+		since += d
+	}
+	// A frame each refresh, told the time since the last.
+	if len(deltas) < 30 || deltas[1] != frameStep || since != 500*time.Millisecond || shown[0] != "46°" || !tt.FrameRequested() {
 		t.Fatalf("after 500ms: %v, %v", deltas, shown)
 	}
 	tt.Advance(time.Second)
-	if l.Running() || !tt.HasText("138°") {
+	if l.Running() || !tt.HasText("91°") {
 		t.Fatalf("past 90°, the loop runs %v: %v", l.Running(), tt.Texts())
 	}
 	resting(t, tt)
@@ -66,9 +71,10 @@ func TestFrameLoop(t *testing.T) {
 	if !tt.FrameRequested() {
 		t.Fatal("a loop started asks for no frame")
 	}
+	n = len(deltas)
 	advance(tt, 100*time.Millisecond)
-	if deltas[len(deltas)-1] != 100*time.Millisecond {
-		t.Fatalf("the first frame after Start: %v", deltas[len(deltas)-1])
+	if deltas[n] != frameStep {
+		t.Fatalf("the first frame after Start: %v", deltas[n])
 	}
 	l.Stop()
 	tt.Frame()

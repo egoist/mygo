@@ -52,6 +52,9 @@ type calendar struct {
 	browse bool
 	choose func(day time.Time)
 	grid   Element
+	// changed runs as the user changes the date, for the OnChange of
+	// the element the calendar is part of.
+	changed func()
 }
 
 // Calendar returns a month's calendar choosing date's day, as SwiftUI's
@@ -70,6 +73,7 @@ func Calendar(date *Signal[time.Time]) *CalendarElement {
 	c := cur()
 	cal := &calendar{}
 	el := calendarView(c, date, cal)
+	cal.changed = func() { c.e.userChanged(el.id) }
 	return &CalendarElement{Element: el, cal: cal}
 }
 
@@ -104,9 +108,17 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 	Watch(date.Get, func(d, _ time.Time) { cursor.Set(d) })
 	chosenDay := NewMemo(func() int64 { return dayNumber(date.Get()) })
 	chosen := NewSelector[int64](chosenDay)
+	// set sets the date the user chose.
+	set := func(next time.Time) {
+		was := date.Peek()
+		date.Set(next)
+		if !next.Equal(was) && cal.changed != nil {
+			cal.changed()
+		}
+	}
 	choose := func(d time.Time) {
 		next := withDay(date.Peek(), d)
-		date.Set(next)
+		set(next)
 		cursor.Set(next)
 		if cal.choose != nil {
 			cal.choose(next)
@@ -116,7 +128,7 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 		if cal.browse {
 			cursor.Set(d)
 		} else {
-			date.Set(withDay(date.Peek(), d))
+			set(withDay(date.Peek(), d))
 		}
 	}
 	title := v.title(0)
@@ -449,7 +461,7 @@ func DateInput(date *Signal[time.Time]) Element {
 		return false
 	})
 	Popover(el, open, func(panel Element) {
-		cal := &calendar{browse: true, choose: func(time.Time) { open.Set(false) }}
+		cal := &calendar{browse: true, choose: func(time.Time) { open.Set(false) }, changed: func() { e.userChanged(id) }}
 		calendarView(c, date, cal).Focus()
 	})
 	return el
