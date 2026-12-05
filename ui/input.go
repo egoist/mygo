@@ -759,6 +759,9 @@ func (e *engine) moveHover(id nodeID) {
 	if e.tips != nil {
 		e.tips.update()
 	}
+	if e.cards != nil {
+		e.cards.moved()
+	}
 }
 
 // hoverHas reports whether the chain of the hover holds r.

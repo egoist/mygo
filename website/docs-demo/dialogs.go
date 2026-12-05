@@ -112,6 +112,45 @@ func init() {
 		})
 	})
 
+	// The card starts open, so that the page shows it: a mention in a
+	// message, previewing who it names.
+	demo("preview-card", func() {
+		open, followed, opened := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
+		ui.Column().Style(top).Children(func() {
+			status(func() string {
+				switch {
+				case opened.Get():
+					return "Opened Ada's profile"
+				case followed.Get():
+					return "Following @ada"
+				}
+				return "Rest the pointer on @ada"
+			})
+			ui.RichText(func() {
+				ui.Text("Thanks to ")
+				ada := ui.Link("@ada", "").OnClick(func() { opened.Set(true) })
+				ui.PreviewCard(ada, func(panel ui.Element) {
+					panel.Style(s.Width(260))
+					ui.Row().Style(row).Children(func() {
+						ui.Avatar("Ada Lovelace", nil)
+						ui.Column().Style(s.Gap(2), grow).Children(func() {
+							ui.Text("Ada Lovelace").Style(bold)
+							ui.Text("@ada · London").Style(small)
+						})
+						ui.Button(func() string {
+							if followed.Get() {
+								return "Following"
+							}
+							return "Follow"
+						}).OnClick(func() { followed.Set(!followed.Peek()) })
+					})
+					ui.Text("Writes the notes on the Analytical Engine, and the first program for it.")
+				}, ui.PreviewCardOptions{Open: open})
+				ui.Text(" for reviewing the notes.")
+			})
+		})
+	})
+
 	demo("tooltip", func() {
 		tipped := ui.NewSignal("")
 		ui.Row().Style(row).Children(func() {
