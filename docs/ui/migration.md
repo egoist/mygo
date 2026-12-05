@@ -475,6 +475,7 @@ the theme's colors, which follows the theme without a binding.
 |---|---|
 | `c.After(d)`, asking for a frame later | `c.After(d, fn)` runs `fn` then, and returns a function cancelling it |
 | `c.AnimationFrame()`, `c.Invalidate()` | change a signal; an animated value (`ui.NewAnimated`, `ui.Spring`) or `ui.OnFrame` asks for frames while it moves; `p.RepaintNext()` in a `Draw` |
+| `win.Invalidate()` (`*mygo.Window`) to show state a goroutine changed | keep the state in signals and set them in `c.Post` or `win.Update`: `Invalidate` still compiles, but only repaints, and runs no view again (`migrate-ui` leaves a TODO at each call) |
 | `c.ReadClipboard()` | `c.Clipboard().Text()` (`Data` for other formats; `WriteClipboard` stays) |
 | `c.OnShortcut(mods, key, fn)`, `c.OnWindowShortcut(…)` | `ui.Shortcut(mods, key, fn)`, which lasts as long as the component making it |
 | `c.Focused(h)`, `c.FocusWithin(h)`, `c.Resolve(h)` | `el.Focused()`, `el.FocusWithin()` and `el.FocusVisible()` in a binding, which they run again as the focus moves, or `el.OnFocus(fn)`, on the `ui.Element` itself; the attributes `s.Focused` and `s.FocusVisible` to style it |

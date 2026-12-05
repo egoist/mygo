@@ -159,6 +159,22 @@ func TestDemosWork(t *testing.T) {
 		t.Errorf("rating: %q", tt.Texts())
 	}
 
+	tt = demoTester("scrub-area")
+	if r, ok := tt.Find("W"); !ok {
+		t.Error("scrub-area: no W")
+	} else {
+		at := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+		tt.PressButton(at, 0, 1)
+		tt.MoveTo(ui.Point{X: at.X + 20, Y: at.Y})
+		if !tt.HasText("Scrubbing: 330 × 240") {
+			t.Errorf("scrub-area, scrubbing: %q", tt.Texts())
+		}
+		tt.ReleaseButton(ui.Point{X: at.X + 20, Y: at.Y}, 0)
+		if !tt.HasTextContaining("330 × 240. Drag") {
+			t.Errorf("scrub-area: %q", tt.Texts())
+		}
+	}
+
 	tt = demoTester("dialog")
 	tt.Click("Rename…")
 	tt.Key(ui.Cmd, ui.KeyA)

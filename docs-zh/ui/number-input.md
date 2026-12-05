@@ -16,6 +16,8 @@ ui.NumberInput(opacity, 0, 1, 0.05).Label("Opacity")
 
 要对变化作出反应，在绑定、`ui.Watch` 或 `ui.Effect` 中读取该信号。
 
+输入框旁的标签也可以在指针横向拖过它时改变值，如同设计工具中那样：给它 `Scrub`，传入相同的值、界限和步长（见[拖动调值区](scrub-area.md)）。
+
 若只需按步长调整数值，用[步进器](stepper.md)；若只需粗略选择，用[滑块](slider.md)；金额无法用 `float64` 精确表示，应使用[小数输入](decimal-input.md)。
 
 ## 辅助功能

@@ -5,8 +5,8 @@
 `ui.Calendar` returns a month's calendar choosing the day of a
 `*Signal[time.Time]`, as SwiftUI's graphical date picker: a click chooses a
 day, as the arrows do while the calendar has the keyboard focus; Page Up
-and Page Down, or its buttons, move by months, and Home and End go to the
-first and the last day of the month. A day chosen keeps the time of day
+and Page Down, or its buttons, move by months, with Shift by years, and
+Home and End go to the first and the last day of the month. A day chosen keeps the time of day
 and the location of the value.
 
 ```go
@@ -24,7 +24,8 @@ the language's digits; the buttons' names are
 language and the formats as they change.
 
 For a date in a compact field, use a [date input](date-input.md), which
-opens this calendar below it.
+opens this calendar below it; for a range of days, from one to another, a
+[range calendar](date-range.md).
 
 ## Browsing without choosing
 
