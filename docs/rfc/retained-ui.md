@@ -203,6 +203,21 @@ ui.Effect(func() { save(doc.Get()) })                             // owned by th
   branch or `For` row that made it. Disposing the owner disposes them, and
   runs `ui.OnCleanup` functions.
 
+What Solid 2 has that MyGo leaves out, and why:
+
+- **`latest(fn)`**: a read in MyGo is never held back by a pending fetch for
+  a new key; it gives the value it has, which is what `latest` reads in
+  Solid 2.
+- **Actions and optimistic updates** (`action`, `createOptimistic`): an
+  event handler is plain Go that can write a signal before and after its
+  work, posting back with `Context.Post`; there are no transitions to
+  entangle.
+- **`<Reveal>`**: the order in which sibling boundaries reveal; nothing in
+  MyGo needed it yet.
+- **Projections, shallow stores, `snapshot` and `deep`**: a store's
+  `Peek` is its plain value already, `Select` derives from a part, and
+  Go has no proxies whose tracking a shallow store would spare.
+
 ### Stores
 
 Apps often hold state as plain Go values: a struct, a slice of records,

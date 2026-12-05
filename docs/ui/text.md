@@ -43,36 +43,36 @@ the nearest element that sets one gives it, `false` and `0` too:
 - `s.MaxLines`: limits wrapping to that many lines, truncating with `…`.
 - `s.NoWrap`: keeps text on a single line per paragraph, breaking only at
   newlines.
-- `FixedLineHeight`: the height of a line in DIPs, whatever the font
+- `s.FixedLineHeight`: the height of a line in DIPs, whatever the font
   size, over `LineHeight`: rows of text that line up with a grid. A line
   is never shorter than its font's ascent and descent.
-- `WavyUnderline` and `DottedUnderline`: an underline in a wave, as spell
-  checkers mark a word, or in dots. `DecorationColor`,
-  `DecorationThickness` and `UnderlineOffset` set the color, the
+- `s.WavyUnderline` and `s.DottedUnderline`: an underline in a wave, as spell
+  checkers mark a word, or in dots. `s.DecorationColor`,
+  `s.DecorationThickness` and `s.UnderlineOffset` set the color, the
   thickness and the place below the baseline of its underlines and
   strikethroughs, as CSS's `text-decoration-color`,
   `text-decoration-thickness` and `text-underline-offset`.
-- `TextBackground`: fills the lines of the text behind it, as a
+- `s.TextBackground`: fills the lines of the text behind it, as a
   highlight.
-- `TextStroke` (`ui.NewTextStroke(width, color)`) strokes the glyphs'
+- `ui.TextStroke(width, color)` strokes the glyphs'
   outlines under them, a halo that keeps a label readable over a chart
-  or a photo, and `TextShadow` (`ui.NewTextShadow(x, y, blur, color)`)
+  or a photo, and `ui.TextShadow(x, y, blur, color)`
   casts a shadow of them. Apps that make none link none of their
   painting.
-- `FontFeatures`: OpenType features by tag, or `tag=value`, comma
+- `s.FontFeatures`: OpenType features by tag, or `tag=value`, comma
   separated: `"tnum"` gives digits of one width for numbers that change,
   `"liga=0"` turns ligatures off.
-- `TabSize`: tab stops every that many spaces of the font from the
+- `s.TabSize`: tab stops every that many spaces of the font from the
   start of each line, as CSS's `tab-size`. Without it, tabs stop where
   the system's text engine puts them, which differs between systems.
-- `Balance` wraps lines of about the same length, as CSS's
+- `s.Balance` wraps lines of about the same length, as CSS's
   `text-wrap: balance`, a heading of two lines splitting near its middle;
-  `Pretty` keeps the last line of each paragraph from holding a single
-  word, as `text-wrap: pretty`; `Ellipsis` ends text `MaxLines` cuts in
+  `s.Pretty` keeps the last line of each paragraph from holding a single
+  word, as `text-wrap: pretty`; `s.Ellipsis` ends text `MaxLines` cuts in
   place of `…`. Like `MaxLines`, they apply to the element's own text.
-- `SelectionColor`: the highlight of selected text in place of the
+- `s.SelectionColor`: the highlight of selected text in place of the
   theme's `Selection`, as text on a colored bubble needs one that shows
-  on it; `CaretColor`: the color of a text input's caret.
+  on it; `s.CaretColor`: the color of a text input's caret.
 
 ```go
 var heading = s.Of(

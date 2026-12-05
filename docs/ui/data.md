@@ -69,9 +69,8 @@ A `*ui.Async[T]` is read like a memo:
 Read outside any binding, as in an event handler, `Get` gives what `Peek`
 does.
 
-There is no `Loading()`, `Err()` or `Ready()` to branch on: a view reads the
-value as if it were there, and the boundaries around it show what to show
-while it is not.
+A view reads the value as if it were there, and the boundaries around it
+show what to show while it is not.
 
 ### New keys and refreshing
 
@@ -438,7 +437,7 @@ MyGo's reactive core follows SolidJS 2's design. What maps where:
 | `refresh(x)` | `ui.Refresh(a)` |
 | `createEffect(compute, apply)` | `ui.Watch`, `ui.WatchFunc` |
 | `createTrackedEffect` | `ui.Effect` |
-| `flush()` (batching is the default) | `ui.Flush()`; `ui.Batch` is gone |
+| `flush()` (writes are batched) | `ui.Flush()` |
 | writes in owned scope reported, `ownedWrite` | reported in development; `Signal.OwnedWrite()` |
 | `createStore`, its draft-first setter | `ui.NewStore`, `Store.Update` (`Set` replaces) |
 | reading `store.a.b` | `Store.Select`, `Store.Field` (a part's own store), `Get` |
@@ -446,18 +445,3 @@ MyGo's reactive core follows SolidJS 2's design. What maps where:
 | `<For keyed={fn}>` giving the item as an accessor | `ui.ForStore`, whose row takes `*ui.Store[T]` |
 | `STORE_WRITE_OUTSIDE_SETTER` | reported in development as the next `Update` starts; `Tester.StoreWrites` |
 | `onCleanup`, `untrack` | `ui.OnCleanup`, `ui.Untrack` |
-
-Left out, and why:
-
-- **`latest(fn)`**: a read in MyGo is never held back by a pending fetch for
-  a new key; it gives the value it has, which is what `latest` reads in
-  Solid 2.
-- **Actions and optimistic updates** (`action`, `createOptimistic`): an
-  event handler is plain Go that can write a signal before and after its
-  work, posting back with `Context.Post`; there are no transitions to
-  entangle.
-- **`<Reveal>`**: the order in which sibling boundaries reveal; nothing in
-  MyGo needed it yet.
-- **Projections, shallow stores, `snapshot` and `deep`**: a store's
-  `Peek` is its plain value already, `Select` derives from a part, and
-  Go has no proxies whose tracking a shallow store would spare.

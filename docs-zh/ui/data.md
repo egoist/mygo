@@ -45,7 +45,7 @@ func userProfile(userID *ui.Signal[string]) {
 
 在任何绑定之外读取（例如在事件处理器中），`Get` 给出与 `Peek` 相同的值。
 
-没有可供分支判断的 `Loading()`、`Err()` 或 `Ready()`：视图把值当作已经存在来读取，由外围的边界决定值未到时显示什么。
+视图把值当作已经存在来读取，由外围的边界决定值未到时显示什么。
 
 ### 新的键和刷新
 
@@ -289,7 +289,7 @@ MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 | `refresh(x)` | `ui.Refresh(a)` |
 | `createEffect(compute, apply)` | `ui.Watch`、`ui.WatchFunc` |
 | `createTrackedEffect` | `ui.Effect` |
-| `flush()`（默认批量） | `ui.Flush()`；`ui.Batch` 已移除 |
+| `flush()`（写入是批量的） | `ui.Flush()` |
 | 报告在拥有作用域中的写入、`ownedWrite` | 开发时报告；`Signal.OwnedWrite()` |
 | `createStore` 及其草稿优先的 setter | `ui.NewStore`、`Store.Update`（`Set` 替换） |
 | 读取 `store.a.b` | `Store.Select`、`Store.Field`（一部分自己的 store）、`Get` |
@@ -297,10 +297,3 @@ MyGo 的响应式核心遵循 SolidJS 2 的设计。对应关系如下：
 | 把条目作为访问器传入的 `<For keyed={fn}>` | `ui.ForStore`，它的行接受 `*ui.Store[T]` |
 | `STORE_WRITE_OUTSIDE_SETTER` | 开发时在下一次 `Update` 开始时报告；`Tester.StoreWrites` |
 | `onCleanup`、`untrack` | `ui.OnCleanup`、`ui.Untrack` |
-
-没有采用的部分及原因：
-
-- **`latest(fn)`**：在 MyGo 中，读取从不会被为新键进行的获取挡住；它给出已有的值，这正是 Solid 2 中 `latest` 读到的。
-- **动作和乐观更新**（`action`、`createOptimistic`）：事件处理器是普通的 Go 代码，可以在工作前后写入信号，并通过 `Context.Post` 送回结果；没有需要纠缠在一起的过渡。
-- **`<Reveal>`**：兄弟边界的显示顺序；MyGo 目前还没有需要它的地方。
-- **投影、浅层 store、`snapshot` 和 `deep`**：store 的 `Peek` 已经是它的普通值，`Select` 从一部分派生，而 Go 没有需要浅层 store 来省去其跟踪的代理。

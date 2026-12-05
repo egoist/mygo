@@ -4134,7 +4134,7 @@ closed window is retained.
   corners and show it scaled, keeping its layout, so that it shows as its
   hole does over a transparent window too. A
   press there goes to the page and comes to the content as `WebViewPress`,
-  which notes it for `PressedOutside` and moves the focus to the web
+  which runs the `OnPressOutside` handlers (`pressOutside`) and moves the focus to the web
   view's element, unshown; the engine sets no cursor while the pointer is over a web view
   (`cursorUnknown`), whose page sets it. Web views the frame does not build
   hide and keep their pages. Glyphs over a hole are not on an opaque
@@ -4302,8 +4302,8 @@ closed window is retained.
   makes of their shader, with its SHA-256: renderers compile the source
   when it no longer matches, as when their head or tail changed since,
   and an effect's tests fail then. Package `ui` gives packages a hook,
-  `Element.Material` (a `ui.Material`, built with its element when it is
-  a `MaterialBuilder`), and `Painter.Effect`, which only this module's
+  `Element.Material` (a `ui.Material`, or `Element.MaterialFunc` for one
+  that follows signals), and `Painter.Effect`, which only this module's
   packages can call, since effects are internal types. An effect's shape
   has continuous corners where its op does, which the renderer covers as
   such, while the effect gets positive radii and takes them as circular.
@@ -4396,8 +4396,8 @@ closed window is retained.
   flat when it no longer overlaps, so the frames before change what a
   group costs, never what shows. Holes (web views) and effects reading
   their backdrop keep a group flat, as no layer shows what is behind
-  it. The code is linked by `Opacity`, `Transition` and `AnimatePose`
-  (`linkGroups`). A blurred or kept element fades its canvas at its
+  it. Paint reaches `paintGroup` for any element faded below 1, so every
+  app links it. A blurred or kept element fades its canvas at its
   opacity rather than each op in it, and paints nothing faded out.
   `ui/shader` gives an effect's entry point (`ColorEffect`,
   `DistortionEffect`, `LayerEffect`) a `Fragment` that calls it, and the bridge reads the content as image 3
