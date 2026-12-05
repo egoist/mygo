@@ -425,7 +425,7 @@ func diff(a, b Stats) Stats {
 	return Stats{
 		Frames: a.Frames - b.Frames, Made: a.Made - b.Made, Measured: a.Measured - b.Measured,
 		Arranged: a.Arranged - b.Arranged, Shaped: a.Shaped - b.Shaped, Painted: a.Painted - b.Painted,
-		Reused: a.Reused - b.Reused, Bindings: a.Bindings - b.Bindings,
+		Reused: a.Reused - b.Reused, Bindings: a.Bindings - b.Bindings, Restyled: a.Restyled - b.Restyled,
 	}
 }
 

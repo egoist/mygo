@@ -314,7 +314,7 @@ func (s *splitState) size1(pane nodeID, along Style) {
 		return
 	}
 	n.style = st
-	n.rstyle = e.styles.resolve(st, n.state, e.styles.logical && e.rtlAt(pane))
+	n.rstyle = e.styles.resolve(st, n.states(), e.styles.logical && e.rtlAt(pane))
 	n.dirty |= dirtyLayout
 	e.mark(pane, dirtyPaint)
 }

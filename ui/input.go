@@ -1051,6 +1051,31 @@ func (e *engine) click(x *nodeExt) {
 	})
 }
 
+// moveWithin moves stateFocusWithin, which FocusWithin and a group's
+// GroupFocusWithin styles follow, to id, which has the focus, and its
+// ancestors, as moveHover moves the hover: the nodes it leaves lose it.
+func (e *engine) moveWithin(id nodeID) {
+	old := e.withinChain
+	next := e.withinNext[:0]
+	for a := id; a != 0; a = e.n(a).parent {
+		next = append(next, movingRef{a, e.n(a).gen})
+	}
+	e.withinChain, e.withinNext = next, nil
+	for _, r := range old {
+		if e.alive(r.id, r.gen) && !hoverHas(next, r) {
+			e.setState(r.id, stateFocusWithin, false)
+		}
+	}
+	for _, r := range next {
+		if !hoverHas(old, r) {
+			e.setState(r.id, stateFocusWithin, true)
+		}
+	}
+	if e.withinNext == nil {
+		e.withinNext = old[:0]
+	}
+}
+
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the
 // keyboard moved it, which shows its ring.
 func (e *engine) setFocus(id nodeID, keyboard bool) {
@@ -1099,6 +1124,7 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 			e.handle(func() { x.onFocus(true) })
 		}
 	}
+	e.moveWithin(id)
 	e.mark(e.root, dirtyAccess)
 	if e.wakeFocus != nil {
 		e.wakeFocus(old, id)

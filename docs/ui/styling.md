@@ -174,10 +174,10 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 
 ## Interactive states
 
-Interactive states are fields on `ui.Style` merged over the base style in
-this order while they apply: `Hover`, `Pressed`, `Focused`,
-`FocusVisible`, `Disabled`, `Checked`, `Invalid`. They require no
-bindings or event handlers:
+Interactive states are fields on `ui.Style` merged over the base style
+while they apply: `FocusWithin`, `Hover`, `Pressed`, `Focused`,
+`FocusVisible`, `Disabled`, `Checked`, `Invalid`, each over those before
+it. They require no bindings or event handlers:
 
 ```go
 var pill = ui.Style{
@@ -201,6 +201,68 @@ var swatch = ui.Style{
 	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
 }
 ```
+
+`FocusWithin` applies while the element or anything inside it has the
+focus, as CSS's `:focus-within`, whether a click or Tab gave it: a
+field's frame lit while its input is typed in.
+
+### Group states
+
+To style an element by the state of an element around it, make the
+outer element a group with `Element.Group()`, and give the inner one
+`GroupHover`, `GroupPressed` or `GroupFocusWithin`, as Tailwind's
+`group` and `group-hover:`. A row's actions that show while the row is
+hovered, or while the keyboard is inside it:
+
+```go
+var (
+	row     = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8)}
+	actions = ui.Style{
+		Opacity:          s.Frac(0),
+		GroupHover:       &ui.Style{Opacity: s.Frac(1)},
+		GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
+		Transition:       &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}},
+	}
+)
+
+ui.For(files, fileKey, func(f *File) {
+	ui.Row().Group().Style(row).Children(func() {
+		ui.Text(f.Name).Style(ui.Style{Grow: 1})
+		ui.Row().Style(actions).Children(func() {
+			ui.Button("Rename").OnClick(func() { rename(f) })
+			ui.Button("Delete").OnClick(func() { remove(f) })
+		})
+	})
+})
+```
+
+- `GroupHover` applies while the pointer is over the group: over its own
+  room or over anything inside it. A group follows the pointer over its
+  whole box, as an element with a `Hover` style does.
+- `GroupPressed` applies while the group, or something inside it, is
+  pressed, by the pointer or by Space on a focused button, as CSS's
+  `:active`.
+- `GroupFocusWithin` applies while the group, or something inside it, has
+  the focus.
+- An element follows the **nearest** group around it, so groups nest: a
+  card's footer follows the card, and a row inside the card follows the
+  row. (Tailwind's unnamed `group-hover:` matches any hovered ancestor
+  group, which is why it also has named groups; following the nearest
+  makes names unnecessary.) An element's own group styles do not follow
+  itself, even if it is a group: they follow the group around it.
+
+The group's states merge first and the element's own over them, so the
+whole order is `GroupFocusWithin`, `GroupHover`, `GroupPressed`,
+`FocusWithin`, `Hover`, `Pressed`, `Focused`, `FocusVisible`, `Disabled`,
+`Checked`, `Invalid`: a button that darkens on its own `Hover` still
+darkens inside a hovered row.
+
+Group states cost what the element's own states cost: no binding runs,
+and a change of the group's state restyles only the elements inside it
+that have group styles, which each group keeps a list of as they mount,
+move and unmount. See [What a style change costs](performance.md#what-a-style-change-costs).
+Prefer them to `OnHover` with a signal and a style function, which run a
+binding per change and build a whole style each time.
 
 Built-in widgets set their own base style underneath yours, so
 `ui.Button("Save").Style(pill)` merges over the button's defaults. When

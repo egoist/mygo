@@ -791,6 +791,7 @@ var inspStates = [...]struct {
 	{":disabled", stateDisabled},
 	{":checked", stateChecked},
 	{":invalid", stateInvalid},
+	{":focus-within", stateFocusWithin},
 }
 
 func forcedNames(f uint8) string {

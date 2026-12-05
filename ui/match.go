@@ -348,7 +348,7 @@ func (e *engine) goWith(f, lead nodeID, ms *matchState) {
 	// Not to its Exit: as it looked.
 	fm.tracks = [propCount]*track{}
 	fm.held = false
-	fn.rstyle = e.styles.resolve(fn.style, fn.state, e.styles.logical && e.rtlAt(f))
+	fn.rstyle = e.styles.resolve(fn.style, fn.states(), e.styles.logical && e.rtlAt(f))
 	if fn.flags&flagExiting == 0 {
 		fn.flags |= flagExiting
 		e.gone(f)

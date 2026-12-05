@@ -73,8 +73,8 @@ func TestStyleTableSweep(t *testing.T) {
 	held := tb.intern(Style{Width: 1, Hover: &Style{Opacity: style.Frac(0.5)}})
 	pinned := tb.pin(tb.intern(Style{Width: 2}))
 	gone := tb.intern(Style{Width: 3})
-	hovered := tb.resolve(held, stateHover, false)
-	goneHovered := tb.resolve(tb.intern(Style{Width: 4, Hover: &Style{Width: 5}}), stateHover, false)
+	hovered := tb.resolve(held, uint16(stateHover), false)
+	goneHovered := tb.resolve(tb.intern(Style{Width: 4, Hover: &Style{Width: 5}}), uint16(stateHover), false)
 	tb.sweep(func(keep func(uint32)) { keep(held); keep(hovered) })
 	if len(tb.free) != 3 {
 		t.Fatalf("%d slots freed, not 3 (Width 3 and 4, and 4 hovered)", len(tb.free))
@@ -88,7 +88,7 @@ func TestStyleTableSweep(t *testing.T) {
 	if again := tb.intern(Style{Width: 1, Hover: tb.get(held).Hover}); again != held {
 		t.Fatalf("a kept style is %d, not %d", again, held)
 	}
-	if r := tb.resolve(held, stateHover, false); r != hovered {
+	if r := tb.resolve(held, uint16(stateHover), false); r != hovered {
 		t.Fatalf("a kept resolved style is %d, not %d", r, hovered)
 	}
 	if len(tb.resolved) != 1 {

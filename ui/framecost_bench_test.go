@@ -90,3 +90,54 @@ func BenchmarkRows3000Mount(b *testing.B) {
 		t.e.close()
 	}
 }
+
+// groupRows is the fixture of rows whose actions show while the row is
+// hovered: by a group style (group), or by a signal OnHover sets and a
+// style function of the actions reads, the way without groups.
+func groupRows(n int, group bool) func() {
+	act := Style{Width: style.Px(20), Height: style.Px(20), Opacity: style.Frac(0), GroupHover: &Style{Opacity: style.Frac(1)}}
+	plain := Style{Width: style.Px(20), Height: style.Px(20), Opacity: style.Frac(0)}
+	shown := plain.With(Style{Opacity: style.Frac(1)})
+	return func() {
+		ScrollView().Children(func() {
+			for i := range n {
+				row := Row().Style(Style{Gap: 8, Padding: style.Pad(4, 8), Height: style.Px(36)})
+				if group {
+					row.Group().Children(func() {
+						Text(fmt.Sprint("Row ", i)).Style(Style{Grow: 1})
+						Box().Style(act)
+					})
+					continue
+				}
+				hovered := NewSignal(false)
+				row.OnHover(hovered.Set).Children(func() {
+					Text(fmt.Sprint("Row ", i)).Style(Style{Grow: 1})
+					Box().Style(func() Style {
+						if hovered.Get() {
+							return shown
+						}
+						return plain
+					})
+				})
+			}
+		})
+	}
+}
+
+func benchGroupHover(b *testing.B, group bool) {
+	t := NewTester(groupRows(3000, group), 800, 600)
+	before := t.Stats()
+	b.ResetTimer()
+	for i := 0; b.Loop(); i++ {
+		t.MoveTo(Point{40, float32(18 + 36*(i%5))})
+	}
+	d := diff(t.Stats(), before)
+	per := func(n int) float64 { return float64(n) / float64(b.N) }
+	b.ReportMetric(per(d.Bindings), "bindings/op")
+	b.ReportMetric(per(d.Restyled), "restyled/op")
+	b.ReportMetric(per(d.Painted), "painted/op")
+}
+
+// The pointer moves from row to row, each showing its actions.
+func BenchmarkRows3000GroupHover(b *testing.B)   { benchGroupHover(b, true) }
+func BenchmarkRows3000OnHoverStyle(b *testing.B) { benchGroupHover(b, false) }

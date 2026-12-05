@@ -1468,7 +1468,7 @@ func (e *engine) revive(id nodeID) {
 		e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 		return
 	}
-	r := e.styles.resolve(n.style, n.state, e.styles.logical && e.rtlAt(id))
+	r := e.styles.resolve(n.style, n.states(), e.styles.logical && e.rtlAt(id))
 	n.rstyle = r
 	st := e.styles.get(r)
 	if tr := transitionOf(st); tr != nil && n.flags&flagMoving != 0 {

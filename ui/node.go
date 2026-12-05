@@ -91,6 +91,10 @@ type node struct {
 	// style's (Element.Pose, live.go): it paints what its motion state
 	// shows (paintStyle).
 	live bool
+	// grp holds the states of the group around the node that it shows
+	// the group styles of (groupHover and the others), and whether it is
+	// a group or a group's dependent (groupIs, groupDep: groups.go).
+	grp uint8
 }
 
 // Flags of a node.
@@ -381,6 +385,10 @@ func (e *engine) insert(parent, id, before nodeID) {
 	if e.inline != nil {
 		e.inline.moved(parent)
 	}
+	if e.groups != nil {
+		// What moved may be in another group now.
+		e.groups.moved(e, id)
+	}
 	// Up: the parent lays out again, and paints, and every ancestor paints.
 	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, e.n(id).dirty)
@@ -476,6 +484,9 @@ func (e *engine) retire(id nodeID) {
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
+	if e.groups != nil {
+		e.groups.retired(e, id)
+	}
 	if x := e.ext[id]; x != nil {
 		if x.owner != nil {
 			x.owner.Dispose()
@@ -629,6 +640,10 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 		return
 	}
 	n.style = s
+	if e.groups != nil {
+		// It joins its group's dependents, or leaves them.
+		e.groups.restyled(e, id)
+	}
 	e.restyle(id)
 }
 
@@ -644,12 +659,12 @@ func (e *engine) restyle(id nodeID) {
 		// Leaving: it goes to its Exit whatever its states.
 		return
 	}
-	states := n.state
+	states := n.states()
 	if inspectorBuilt && e.insp != nil {
-		states |= e.insp.forced(id)
+		states |= uint16(e.insp.forced(id))
 	}
 	r := e.styles.resolve(n.style, states, e.styles.logical && e.rtlAt(id))
-	if states&stateDisabled != 0 {
+	if states&uint16(stateDisabled) != 0 {
 		if x := e.ext[id]; x != nil && x.undimmed {
 			r = e.undim(id, r, states)
 		}
@@ -657,6 +672,7 @@ func (e *engine) restyle(id nodeID) {
 	if r == n.rstyle {
 		return
 	}
+	e.stats.Restyled++
 	a, b := e.styles.get(n.rstyle), e.styles.get(r)
 	n.rstyle = r
 	// A cursor of its own shows over it, over its parent's: the pointer
@@ -704,7 +720,7 @@ func (e *engine) restyle(id nodeID) {
 		// What paints over the web views changed: they look again.
 		e.moved++
 	}
-	if a.Opacity != b.Opacity || a.Pose != b.Pose {
+	if reposes(a, b) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
@@ -731,6 +747,11 @@ func (e *engine) restyle(id nodeID) {
 	}
 	e.mark(id, d)
 }
+
+// reposes reports whether a change of style from a to b changes the
+// pose or the opacity the element and what is inside it paint with
+// (repose), which lays nothing out.
+func reposes(a, b *Style) bool { return a.Opacity != b.Opacity || a.Pose != b.Pose }
 
 // repose has id paint anew, with what is inside it, as its pose or its
 // opacity, which what is inside it paints with, changed.
@@ -788,11 +809,16 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 	if s == n.state {
 		return
 	}
+	was := n.state
 	n.state = s
 	if states&(stateHover|statePressed) != 0 {
 		e.statesRead(id, states)
 	}
 	e.restyle(id)
+	if e.groups != nil {
+		// A group's dependents follow its states.
+		e.groups.changed(e, id, was, s)
+	}
 	if x := e.ext[id]; x != nil && x.onPress != nil && states&statePressed != 0 {
 		down := on
 		e.handle(func() { x.onPress(down) })

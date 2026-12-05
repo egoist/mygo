@@ -104,10 +104,10 @@ func (el Element) DimDisabled(dim bool) Element {
 
 // undim returns the style r, which id resolved disabled, with the
 // opacity id has while enabled (DimDisabled(false)).
-func (e *engine) undim(id nodeID, r uint32, states uint8) uint32 {
+func (e *engine) undim(id nodeID, r uint32, states uint16) uint32 {
 	n := e.n(id)
 	s := *e.styles.get(r)
-	s.Opacity = e.styles.get(e.styles.resolve(n.style, states&^stateDisabled, e.styles.logical && e.rtlAt(id))).Opacity
+	s.Opacity = e.styles.get(e.styles.resolve(n.style, states&^uint16(stateDisabled), e.styles.logical && e.rtlAt(id))).Opacity
 	return e.styles.intern(s)
 }
 

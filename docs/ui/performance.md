@@ -33,7 +33,8 @@ the signals it read on its last run:
 | Pattern | Bindings created | Work on change |
 |---|---|---|
 | Plain values (`ui.Text("Save")`, `.Disabled(false)`, `.Style(card)`) | 0 | — |
-| `ui.Style` states (`Hover`, `Pressed`, `Focused`, `Disabled`, `Checked`) | 0 | Repaints only the affected node (or lays out if size changed) |
+| `ui.Style` states (`Hover`, `Pressed`, `Focused`, `FocusWithin`, `Disabled`, `Checked`) | 0 | Repaints only the affected node (or lays out if size changed) |
+| Group states (`GroupHover`, `GroupPressed`, `GroupFocusWithin` under `Element.Group`) | 0 | Restyles only the group's elements that have group styles |
 | `s.Palette.X` and `s.LightDark(a, b)` colors | 0 | Theme change repaints without running bindings |
 | `ui.Text(sig)`, `ui.Textf("%d", sig)`, `.Disabled(fn)`, `.Style(fn)` | 1 | Runs only that binding; compares result before dirtying |
 | `ui.NewSelector(sig)` / `ui.NewSet` | 1 per row | Wakes only the 2 rows whose membership changed |
@@ -63,6 +64,69 @@ updating one bound label runs 1 binding in ~30 ns with 0 allocations,
 moving a selection through `ui.NewSelector` runs 2 bindings in ~240 ns,
 and mounting and disposing rows costs ~110 ns and 5 allocations per row.
 
+## What a style change costs
+
+When an element's resolved style changes (a dynamic style returns a new
+value, a state or a group's state starts or stops applying, the theme
+changes a palette color), the engine compares the old and new styles
+field by field (`styleDiff` in `ui/style.go`) and redoes only what the
+changed fields need. From cheapest to most expensive:
+
+| Cost | Fields | What runs again |
+|---|---|---|
+| **Repaint** | `Background`, `BorderColor`, `BorderStyle`, `Radius`, `Corners`, `Gradient`, `BorderGradient`, `Shadow`, `Shadows`, `ClipInset`, `Cursor`, `BackfaceHidden`, `Blur`, `ZIndex` | The element paints again. Nothing lays out, and its children's ops are copied from the last frame. In a layer (`Cache`, `Blur`, `Effect`), the layer renders again. |
+| **Pose** | `Pose`, `Opacity` | The element and everything inside it paint again with the new pose or opacity; nothing lays out. In a layer, only the layer's bitmap moves or fades. Hit testing and web views follow the new pose. |
+| **Text paint** | `TextColor`, `Underline`, `Strikethrough`, `WavyUnderline`, `DottedUnderline`, `DecorationColor`, `DecorationThickness`, `UnderlineOffset`, `TextBackground`, `TextStroke`, `TextShadow`, `SelectionColor`, `CaretColor`, `PlaceholderColor`, `CaretWidth` | The element and the texts inside it that inherit the field paint again, keeping their shaping. Nothing lays out. |
+| **Layout** | `Direction`, `Reverse`, `Width`, `Height`, `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight`, `Padding`, `Margin`, `Gap`, `GapX`, `GapY`, `Wrap`, `WrapReverse`, `Grow`, `NoShrink`, `AspectRatio`, `Align`, `Justify`, `AlignSelf`, `AlignContent`, `Columns`, `Rows`, `JustifyItems`, `JustifySelf`, `ColumnStart`, `RowStart`, `ColumnSpan`, `RowSpan`, `Position`, `Top`, `Right`, `Bottom`, `Left`, `Start`, `End`, `Attach`, `Overflow`, `SnapAlign`, `SnapAlignX`, `SnapAlignY`, `BorderWidth`, `Borders`, `Collapse` | The element lays out again, and so do its ancestors as far as their sizes change; what moved paints again. Text keeps its shaping and only breaks lines again if its width changed. |
+| **Text layout** | `Font`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `LetterSpacing`, `TextAlign`, `MaxLines`, `NoWrap`, `FixedLineHeight`, `FontFeatures`, `TabSize`, `Balance`, `Pretty`, `Ellipsis`, `BaselineShift` | The texts inside that inherit the field shape again, then lay out as for Layout. Set on a container, it reshapes every text inside it. |
+| **Visibility** | `Invisible` | The element and what is inside it paint again (or stop painting), and assistive technology reads the window again. Nothing lays out: an invisible element keeps its room. |
+| **Resolved** | `Hover`, `Pressed`, `Focused`, `FocusVisible`, `Disabled`, `Checked`, `Invalid`, `FocusWithin`, `GroupHover`, `GroupPressed`, `GroupFocusWithin`, `Transition`, `Enter`, `Exit` | Nothing by themselves. While a state applies, the fields its style sets cost as listed above, and the change of state runs no binding. `Transition` animates the changed fields between the two styles. |
+
+`TestStyleCostTable` in `ui/stylecost_test.go` checks this table against
+the engine, so it stays true as fields are added.
+
+Cheaper still is a pose or opacity given **at paint time**, apart from
+the style: `Element.Pose` and `Element.Opacity` with an animated value
+(`ui.NewAnimated`, `ui.LivePose`) write straight into what the element
+paints, with no style, no comparison and no binding. Measured on an
+Apple M5 with 1,000 boxes moving every frame (`ui/animated_bench_test.go`,
+`GOMAXPROCS=1`):
+
+| How the pose moves | Benchmark | Per frame | Bindings |
+|---|---|---|---|
+| `Element.Pose(ui.LivePose{…})`, animated values | `BenchmarkLivePose1000` | 0.22 ms | 0 |
+| `Element.Pose(func() s.Pose { … })` | `BenchmarkFuncPose1000` | 0.26 ms | 1,000 |
+| `Element.Style(func() ui.Style { … Pose … })` | `BenchmarkAnimatedPose1000` | 0.68 ms | 1,000 |
+
+A style binding builds, merges, interns and compares a whole `ui.Style`
+each time; a paint-time value does none of that.
+
+Group states cost what the element's own states do. Over 3,000 rows
+whose actions show while the row is hovered (`ui/framecost_bench_test.go`):
+
+| How the actions follow the row's hover | Benchmark | Per move | Bindings | Restyled |
+|---|---|---|---|---|
+| `GroupHover` under `Row().Group()` | `BenchmarkRows3000GroupHover` | 0.12 ms | 0 | 2 |
+| `OnHover` sets a signal a style function reads | `BenchmarkRows3000OnHoverStyle` | 0.13 ms | 2 | 2 |
+
+So, to keep changes cheap:
+
+- **Share styles.** Make styles package-level variables (`var card =
+  ui.Style{…}`) and pass the same pointers for states (`Hover: &hoverLook`):
+  shared styles are interned once and compare as one 4-byte ID. A style
+  built in a function each time is merged, hashed and compared field by
+  field.
+- **Prefer states and group states to style functions.** `Hover`,
+  `Pressed`, `FocusWithin`, `GroupHover` and the others are resolved by
+  the engine with no binding and touch only the elements that have them.
+- **Animate with paint-time values.** For anything that moves every frame,
+  use `Element.Pose`/`Element.Opacity` with animated values, or a
+  `ui.Transition` between states, rather than a style function that
+  returns a new pose each frame.
+- **Change the cheapest field that does the job.** Fade with `Opacity`
+  instead of collapsing `Height`, move with `Pose` instead of `Margin` or
+  `Left`, and recolor with `TextColor` instead of switching `FontWeight`.
+
 ## Count budgets
 
 Wall-clock timings vary by machine and load, so MyGo checks performance in
@@ -77,6 +141,8 @@ tests with **exact work counts** from `Tester.Stats()`:
 - `Moved`: unchanged subtrees copied and translated by whole device
   pixels.
 - `Bindings`: bindings and effects executed.
+- `Restyled`: elements whose resolved style changed, from a new style or
+  a state (their own or their group's) that they have a style for.
 
 ```go
 func TestCounterBudget(t *testing.T) {
@@ -111,7 +177,8 @@ From the MyGo repository root:
 
 ```sh
 CGO_ENABLED=0 GOMAXPROCS=1 go test ./ui -run '^$' \
-  -bench '^BenchmarkRows' -benchmem -count=6 -benchtime=300ms
+  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|FuncPose1000$)' \
+  -benchmem -count=6 -benchtime=300ms
 ```
 
 Keep compilation and other tests out of the timed runs.

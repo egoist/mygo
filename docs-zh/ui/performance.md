@@ -18,7 +18,8 @@
 | 写法 | 创建的绑定 | 变化时的工作 |
 |---|---|---|
 | 普通值（`ui.Text("Save")`、`.Disabled(false)`、`.Style(card)`） | 0 | — |
-| `ui.Style` 的状态（`Hover`、`Pressed`、`Focused`、`Disabled`、`Checked`） | 0 | 只重绘受影响的节点（尺寸变了才重新布局） |
+| `ui.Style` 的状态（`Hover`、`Pressed`、`Focused`、`FocusWithin`、`Disabled`、`Checked`） | 0 | 只重绘受影响的节点（尺寸变了才重新布局） |
+| 分组状态（`Element.Group` 之下的 `GroupHover`、`GroupPressed`、`GroupFocusWithin`） | 0 | 只重新解析该分组中带分组样式的元素的样式 |
 | `s.Palette.X` 和 `s.LightDark(a, b)` 颜色 | 0 | 主题变化时重绘，不运行绑定 |
 | `ui.Text(sig)`、`ui.Textf("%d", sig)`、`.Disabled(fn)`、`.Style(fn)` | 1 | 只运行这个绑定；先比较结果再标脏 |
 | `ui.NewSelector(sig)` / `ui.NewSet` | 每行 1 个 | 只唤醒成员关系变化的 2 行 |
@@ -41,6 +42,47 @@
 
 仅看响应式核心（`internal/reactive`，Apple M5，3,000 行）：更新一个绑定的标签会运行 1 个绑定，约 30 ns，0 次分配；通过 `ui.NewSelector` 移动选择会运行 2 个绑定，约 240 ns；挂载和销毁行每行约 110 ns、5 次分配。
 
+## 样式改动的开销
+
+元素解析后的样式发生变化时（动态样式返回了新值、某个状态或分组状态开始或停止生效、主题改变了调色板颜色），引擎会逐字段比较新旧样式（`ui/style.go` 中的 `styleDiff`），只重做变化的字段所需的工作。从最便宜到最贵：
+
+| 开销 | 字段 | 重做的工作 |
+|---|---|---|
+| **重绘** | `Background`、`BorderColor`、`BorderStyle`、`Radius`、`Corners`、`Gradient`、`BorderGradient`、`Shadow`、`Shadows`、`ClipInset`、`Cursor`、`BackfaceHidden`、`Blur`、`ZIndex` | 元素重新绘制。不重新布局，子元素的操作从上一帧复制。在图层中（`Cache`、`Blur`、`Effect`）时，图层重新渲染。 |
+| **姿态** | `Pose`、`Opacity` | 元素及其内部的一切以新的姿态或不透明度重新绘制；不重新布局。在图层中时，只移动或淡化图层的位图。命中测试和 Web 视图跟随新的姿态。 |
+| **文本绘制** | `TextColor`、`Underline`、`Strikethrough`、`WavyUnderline`、`DottedUnderline`、`DecorationColor`、`DecorationThickness`、`UnderlineOffset`、`TextBackground`、`TextStroke`、`TextShadow`、`SelectionColor`、`CaretColor`、`PlaceholderColor`、`CaretWidth` | 元素和其内部继承该字段的文本重新绘制，保留已有的塑形。不重新布局。 |
+| **布局** | `Direction`、`Reverse`、`Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight`、`Padding`、`Margin`、`Gap`、`GapX`、`GapY`、`Wrap`、`WrapReverse`、`Grow`、`NoShrink`、`AspectRatio`、`Align`、`Justify`、`AlignSelf`、`AlignContent`、`Columns`、`Rows`、`JustifyItems`、`JustifySelf`、`ColumnStart`、`RowStart`、`ColumnSpan`、`RowSpan`、`Position`、`Top`、`Right`、`Bottom`、`Left`、`Start`、`End`、`Attach`、`Overflow`、`SnapAlign`、`SnapAlignX`、`SnapAlignY`、`BorderWidth`、`Borders`、`Collapse` | 元素重新布局，其祖先在尺寸变化的范围内也重新布局；移动了的内容重新绘制。文本保留塑形，只在宽度变化时重新断行。 |
+| **文本布局** | `Font`、`FontSize`、`FontWeight`、`Italic`、`LineHeight`、`LetterSpacing`、`TextAlign`、`MaxLines`、`NoWrap`、`FixedLineHeight`、`FontFeatures`、`TabSize`、`Balance`、`Pretty`、`Ellipsis`、`BaselineShift` | 内部继承该字段的文本重新塑形，然后按“布局”一行重新布局。设在容器上时，会让其内部的每段文本重新塑形。 |
+| **可见性** | `Invisible` | 元素及其内部的一切重新绘制（或停止绘制），辅助技术重新读取窗口。不重新布局：不可见的元素保留它的空间。 |
+| **解析** | `Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`、`FocusWithin`、`GroupHover`、`GroupPressed`、`GroupFocusWithin`、`Transition`、`Enter`、`Exit` | 它们本身不产生开销。某个状态生效时，它的样式所设的字段按上面各行计算开销，状态变化不运行绑定。`Transition` 在两个样式之间为变化的字段做动画。 |
+
+`ui/stylecost_test.go` 中的 `TestStyleCostTable` 会对照引擎检查这张表，让它在新增字段时保持准确。
+
+更便宜的是在**绘制时**给出的姿态或不透明度，与样式分开：`Element.Pose` 和 `Element.Opacity` 配合动画值（`ui.NewAnimated`、`ui.LivePose`）直接写入元素绘制的内容，不产生样式、不做比较、不运行绑定。在 Apple M5 上测量 1,000 个每帧都在移动的盒子（`ui/animated_bench_test.go`，`GOMAXPROCS=1`）：
+
+| 姿态如何移动 | 基准测试 | 每帧 | 绑定 |
+|---|---|---|---|
+| `Element.Pose(ui.LivePose{…})`，动画值 | `BenchmarkLivePose1000` | 0.22 ms | 0 |
+| `Element.Pose(func() s.Pose { … })` | `BenchmarkFuncPose1000` | 0.26 ms | 1,000 |
+| `Element.Style(func() ui.Style { … Pose … })` | `BenchmarkAnimatedPose1000` | 0.68 ms | 1,000 |
+
+样式绑定每次都要构建、合并、驻留并比较一整个 `ui.Style`；绘制时的值这些都不用做。
+
+分组状态的开销与元素自身的状态相同。3,000 行中，每行的操作按钮在该行被悬停时显示（`ui/framecost_bench_test.go`）：
+
+| 操作按钮如何跟随行的悬停 | 基准测试 | 每次移动 | 绑定 | 重新解析样式 |
+|---|---|---|---|---|
+| `Row().Group()` 之下的 `GroupHover` | `BenchmarkRows3000GroupHover` | 0.12 ms | 0 | 2 |
+| `OnHover` 设置一个信号，样式函数读取它 | `BenchmarkRows3000OnHoverStyle` | 0.13 ms | 2 | 2 |
+
+因此，要让改动保持便宜：
+
+- **共享样式。** 把样式定义为包级变量（`var card =
+  ui.Style{…}`），状态传入同一个指针（`Hover: &hoverLook`）：共享的样式只驻留一次，以一个 4 字节的 ID 比较。每次在函数中构建的样式要逐字段合并、哈希和比较。
+- **优先使用状态和分组状态，而不是样式函数。** `Hover`、`Pressed`、`FocusWithin`、`GroupHover` 等由引擎解析，不运行绑定，只影响带有它们的元素。
+- **用绘制时的值做动画。** 每帧都在变化的内容，使用配合动画值的 `Element.Pose`/`Element.Opacity`，或状态之间的 `ui.Transition`，而不是每帧返回新姿态的样式函数。
+- **改动能达到目的的最便宜字段。** 用 `Opacity` 淡出而不是收起 `Height`，用 `Pose` 移动而不是改 `Margin` 或 `Left`，用 `TextColor` 变色而不是切换 `FontWeight`。
+
 ## 计数预算
 
 挂钟时间随机器和负载而变，因此 MyGo 在测试中用 `Tester.Stats()` 给出的**精确工作计数**检查性能：
@@ -52,6 +94,7 @@
 - `Reused`：从上一个场景复制的未变化子树数。
 - `Moved`：复制并按整设备像素平移的未变化子树数。
 - `Bindings`：执行的绑定和 effect 数。
+- `Restyled`：解析后的样式发生变化的元素数，来自新的样式，或元素为之设了样式的状态（它自己的或其分组的）。
 
 ```go
 func TestCounterBudget(t *testing.T) {
@@ -84,7 +127,8 @@ func TestCounterBudget(t *testing.T) {
 
 ```sh
 CGO_ENABLED=0 GOMAXPROCS=1 go test ./ui -run '^$' \
-  -bench '^BenchmarkRows' -benchmem -count=6 -benchtime=300ms
+  -bench '^Benchmark(Rows|AnimatedPose1000$|LivePose1000$|FuncPose1000$)' \
+  -benchmem -count=6 -benchtime=300ms
 ```
 
 计时运行时不要同时编译或运行其他测试。

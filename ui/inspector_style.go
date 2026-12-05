@@ -362,11 +362,16 @@ const (
 	inspDisabled
 	inspChecked
 	inspInvalid
+	inspFocusWithin
+	inspGroupHover
+	inspGroupPressed
+	inspGroupFocusWithin
 	inspEnter
 	inspExit
 )
 
-var subStyleNames = [...]string{"Style", "Hover", "Pressed", "Focused", "FocusVisible", "Disabled", "Checked", "Invalid", "Enter", "Exit"}
+var subStyleNames = [...]string{"Style", "Hover", "Pressed", "Focused", "FocusVisible", "Disabled", "Checked", "Invalid",
+	"FocusWithin", "GroupHover", "GroupPressed", "GroupFocusWithin", "Enter", "Exit"}
 
 // subStyle returns the style of s that sub names: s itself, or a state's,
 // nil when s has none.
@@ -386,6 +391,14 @@ func subStyle(s *Style, sub int) **Style {
 		return &s.Checked
 	case inspInvalid:
 		return &s.Invalid
+	case inspFocusWithin:
+		return &s.FocusWithin
+	case inspGroupHover:
+		return &s.GroupHover
+	case inspGroupPressed:
+		return &s.GroupPressed
+	case inspGroupFocusWithin:
+		return &s.GroupFocusWithin
 	case inspEnter:
 		return &s.Enter
 	case inspExit:

@@ -279,15 +279,31 @@ type Style struct {
 	// The styles merged over this one while the element is hovered,
 	// pressed, has the focus, has the focus the keyboard gave it, is
 	// disabled, checked or invalid (its value is not valid:
-	// Element.Invalid, a Field's Error), in that order. FocusVisible is
-	// CSS's :focus-visible, Focused its :focus: a ring or a highlight
-	// that shows as Tab reaches the element, but not as a click does.
+	// Element.Invalid, a Field's Error). FocusVisible is CSS's
+	// :focus-visible, Focused its :focus: a ring or a highlight that
+	// shows as Tab reaches the element, but not as a click does.
+	// FocusWithin applies while the element or one inside it has the
+	// focus, as CSS's :focus-within: a field's frame lit while its input
+	// is typed in.
+	//
+	// GroupHover, GroupPressed and GroupFocusWithin apply while the
+	// nearest group around the element (Element.Group) is hovered,
+	// pressed (it or one inside it, as CSS's :active) or has the focus
+	// inside it, as Tailwind's group-hover, group-active and
+	// group-focus-within: a row's actions that show as the row is
+	// hovered, with no binding.
+	//
+	// They merge in this order, each over those before it: GroupFocusWithin,
+	// GroupHover, GroupPressed, FocusWithin, Hover, Pressed, Focused,
+	// FocusVisible, Disabled, Checked, Invalid. An element's own states
+	// win over its group's.
 	//
 	// Merging a style over another merges their states' styles field by
 	// field too, as their own fields: the Hover an app gives a Link keeps
 	// its underline. An empty one, &ui.Style{}, takes away the state's
 	// style under it, as a widget's.
 	Hover, Pressed, Focused, FocusVisible, Disabled, Checked, Invalid *Style
+	FocusWithin, GroupHover, GroupPressed, GroupFocusWithin           *Style
 
 	// Transition, a *Transition, animates the changes of the element's
 	// style: of its states', its bindings', the theme's. Enter is the
@@ -490,13 +506,16 @@ func (s *Style) mergeOwn(o *Style) {
 // the same each time for the same two (styleTable.join).
 func (s *Style) mergeStates(o *Style, join func(a, b *Style) *Style) {
 	if o.Hover == nil && o.Pressed == nil && o.Focused == nil && o.FocusVisible == nil &&
-		o.Disabled == nil && o.Checked == nil && o.Invalid == nil && o.Enter == nil && o.Exit == nil {
+		o.Disabled == nil && o.Checked == nil && o.Invalid == nil && o.Enter == nil && o.Exit == nil &&
+		o.FocusWithin == nil && o.GroupHover == nil && o.GroupPressed == nil && o.GroupFocusWithin == nil {
 		return
 	}
 	for _, p := range [...]struct{ dst, src **Style }{
 		{&s.Hover, &o.Hover}, {&s.Pressed, &o.Pressed}, {&s.Focused, &o.Focused},
 		{&s.FocusVisible, &o.FocusVisible}, {&s.Disabled, &o.Disabled}, {&s.Checked, &o.Checked},
 		{&s.Invalid, &o.Invalid}, {&s.Enter, &o.Enter}, {&s.Exit, &o.Exit},
+		{&s.FocusWithin, &o.FocusWithin}, {&s.GroupHover, &o.GroupHover},
+		{&s.GroupPressed, &o.GroupPressed}, {&s.GroupFocusWithin, &o.GroupFocusWithin},
 	} {
 		*p.dst = mergeState(*p.dst, *p.src, join)
 	}
@@ -585,7 +604,37 @@ const (
 	// stateInvalid is set while the element's value is not valid
 	// (Element.Invalid).
 	stateInvalid
+	// stateFocusWithin is set while the element or one inside it has the
+	// focus (moveWithin).
+	stateFocusWithin
 )
+
+// The states of the group around an element (Element.Group, groups.go),
+// in node.grp, which pick its group styles: as states (node.states), they
+// follow the element's own, shifted by 8.
+const (
+	groupFocusWithin uint8 = 1 << iota
+	groupHover
+	groupPressed
+	// groupStates are the bits above.
+	groupStates = groupFocusWithin | groupHover | groupPressed
+	// groupDep says the node is in its group's list of dependents: its
+	// style has group styles, and a group is around it.
+	groupDep uint8 = 1 << 6
+	// groupIs says the node is a group (Element.Group).
+	groupIs uint8 = 1 << 7
+)
+
+// The states of a node as resolve takes them: its own, and its group's.
+const (
+	stateGroupFocusWithin = uint16(groupFocusWithin) << 8
+	stateGroupHover       = uint16(groupHover) << 8
+	stateGroupPressed     = uint16(groupPressed) << 8
+)
+
+// states returns the states that pick the node's style: its own, and its
+// group's.
+func (n *node) states() uint16 { return uint16(n.state) | uint16(n.grp&groupStates)<<8 }
 
 // styleTable keeps one copy of every distinct style of a window, by id.
 // Id 0 is the empty style.
@@ -613,7 +662,7 @@ type styleTable struct {
 	// grown counts the styles made since the last sweep, which sweeps
 	// once it passes next.
 	grown, next int
-	// resolved maps a style id, states and a direction to the id of the
+	// resolved maps a style id, states and a direction (resolveKey) to the id of the
 	// style with its states' styles merged over it, its logical sides
 	// made physical.
 	resolved map[uint64]uint32
@@ -751,7 +800,7 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 		return live[slot] && t.gens[slot] == uint16(id>>styleSlotBits)
 	}
 	for k, r := range t.resolved {
-		if !alive(uint32(k>>9)) || !alive(r) {
+		if !alive(uint32(k>>resolveIDShift)) || !alive(r) {
 			delete(t.resolved, k)
 		}
 	}
@@ -793,7 +842,8 @@ func (s *Style) hash() uint64 {
 		s.FontSize, s.LineHeight,
 	}
 	colors := [...]style.Color{s.Background, s.BorderColor, s.TextColor, s.Shadow.Color}
-	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit}
+	styles := [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid, s.Enter, s.Exit,
+		s.FocusWithin, s.GroupHover, s.GroupPressed, s.GroupFocusWithin}
 	h := styleHash(14695981039346656037)
 	h.add(uint32(s.Direction) | uint32(s.Align)<<8 | uint32(s.Justify)<<16 | uint32(s.Position)<<24)
 	h.add(uint32(s.AlignSelf) | uint32(s.Overflow)<<8 | uint32(s.Cursor)<<16 | uint32(s.TextAlign)<<24)
@@ -840,14 +890,21 @@ func (s *Style) radii() [4]float32 {
 }
 
 // hasStates reports whether the style changes with any of states.
-func (s *Style) hasStates(states uint8) bool {
-	return states&stateHover != 0 && s.Hover != nil ||
-		states&statePressed != 0 && s.Pressed != nil ||
-		states&(stateFocused|stateFocusVisible) != 0 && s.Focused != nil ||
-		states&stateFocusVisible != 0 && s.FocusVisible != nil ||
-		states&stateDisabled != 0 && s.Disabled != nil ||
-		states&stateChecked != 0 && s.Checked != nil ||
-		states&stateInvalid != 0 && s.Invalid != nil
+func (s *Style) hasStates(states uint16) bool {
+	return states&uint16(stateHover) != 0 && s.Hover != nil ||
+		states&uint16(statePressed) != 0 && s.Pressed != nil ||
+		states&uint16(stateFocused|stateFocusVisible) != 0 && s.Focused != nil ||
+		states&uint16(stateFocusVisible) != 0 && s.FocusVisible != nil ||
+		states&uint16(stateDisabled) != 0 && s.Disabled != nil ||
+		states&uint16(stateChecked) != 0 && s.Checked != nil ||
+		states&uint16(stateInvalid) != 0 && s.Invalid != nil ||
+		states&^0xff != 0 && s.groupStyled() ||
+		states&uint16(stateFocusWithin) != 0 && s.FocusWithin != nil
+}
+
+// groupStyled reports whether the style has styles of its group's states.
+func (s *Style) groupStyled() bool {
+	return s.GroupHover != nil || s.GroupPressed != nil || s.GroupFocusWithin != nil
 }
 
 // logical reports whether the style has sides that swap right to left:
@@ -862,7 +919,8 @@ func (s *Style) anyLogical() bool {
 	if s.logical() {
 		return true
 	}
-	for _, st := range [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid} {
+	for _, st := range [...]*Style{s.Hover, s.Pressed, s.Focused, s.FocusVisible, s.Disabled, s.Checked, s.Invalid,
+		s.FocusWithin, s.GroupHover, s.GroupPressed, s.GroupFocusWithin} {
 		if st != nil && st.logical() {
 			return true
 		}
@@ -887,45 +945,55 @@ func (s *Style) physical(rtl bool) {
 	s.Start, s.End = 0, 0
 }
 
+// resolveKey is the key of a resolved style (styleTable.resolved): the
+// style's id over its states, over whether it was resolved right to left.
+const resolveIDShift = 1 + 16
+
+func resolveKey(id uint32, states uint16, rtl bool) uint64 {
+	k := uint64(id)<<resolveIDShift | uint64(states)<<1
+	if rtl {
+		k |= 1
+	}
+	return k
+}
+
 // resolve returns the id of the style of id with the styles of states
 // merged over it, its logical sides put where they go right to left (rtl)
 // or left to right.
-func (t *styleTable) resolve(id uint32, states uint8, rtl bool) uint32 {
+func (t *styleTable) resolve(id uint32, states uint16, rtl bool) uint32 {
 	s := &t.list[id&styleSlotMask]
 	logical := t.logical && s.anyLogical()
 	if (states == 0 || !s.hasStates(states)) && !logical {
 		return id
 	}
-	key := uint64(id)<<9 | uint64(states)
-	if logical && rtl {
-		key |= 1 << 8
-	}
+	key := resolveKey(id, states, logical && rtl)
 	if r, ok := t.resolved[key]; ok {
 		return r
 	}
 	m := *s
-	if states&stateHover != 0 && s.Hover != nil {
-		m.merge(s.Hover)
-	}
-	if states&statePressed != 0 && s.Pressed != nil {
-		m.merge(s.Pressed)
-	}
-	if states&stateFocused != 0 && s.Focused != nil {
-		m.merge(s.Focused)
-	}
-	if states&stateFocusVisible != 0 && s.FocusVisible != nil {
-		m.merge(s.FocusVisible)
-	}
-	if states&stateDisabled != 0 && s.Disabled != nil {
-		m.merge(s.Disabled)
-	}
-	if states&stateChecked != 0 && s.Checked != nil {
-		m.merge(s.Checked)
-	}
-	if states&stateInvalid != 0 && s.Invalid != nil {
-		m.merge(s.Invalid)
+	// The group's states first, the element's own over them.
+	for _, st := range [...]struct {
+		on    bool
+		style *Style
+	}{
+		{states&stateGroupFocusWithin != 0, s.GroupFocusWithin},
+		{states&stateGroupHover != 0, s.GroupHover},
+		{states&stateGroupPressed != 0, s.GroupPressed},
+		{states&uint16(stateFocusWithin) != 0, s.FocusWithin},
+		{states&uint16(stateHover) != 0, s.Hover},
+		{states&uint16(statePressed) != 0, s.Pressed},
+		{states&uint16(stateFocused) != 0, s.Focused},
+		{states&uint16(stateFocusVisible) != 0, s.FocusVisible},
+		{states&uint16(stateDisabled) != 0, s.Disabled},
+		{states&uint16(stateChecked) != 0, s.Checked},
+		{states&uint16(stateInvalid) != 0, s.Invalid},
+	} {
+		if st.on && st.style != nil {
+			m.merge(st.style)
+		}
 	}
 	m.Hover, m.Pressed, m.Focused, m.FocusVisible, m.Disabled, m.Checked, m.Invalid = nil, nil, nil, nil, nil, nil, nil
+	m.FocusWithin, m.GroupHover, m.GroupPressed, m.GroupFocusWithin = nil, nil, nil, nil
 	if logical {
 		m.physical(rtl)
 	}

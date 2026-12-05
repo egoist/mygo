@@ -52,6 +52,8 @@ type gallery struct {
 	// language is the language chosen on the Languages page, "" for the
 	// system's.
 	language *ui.Signal[string]
+	// groupDraft is the text of the Styling page's field lit by its group.
+	groupDraft *ui.Signal[string]
 }
 
 func newGallery(start string) *gallery {
@@ -66,6 +68,7 @@ func newGallery(start string) *gallery {
 		now:          ui.NewSignal(time.Now()),
 		starred:      ui.NewSet[int](),
 		language:     ui.NewSignal(""),
+		groupDraft:   ui.NewSignal(""),
 	}
 }
 

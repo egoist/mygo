@@ -200,6 +200,11 @@ func keyLetter(k Key) rune {
 	return 0
 }
 
+// sectionArrow is the arrow of a SidebarSection's title, which shows as
+// the pointer rests on the title.
+var sectionArrow = Style{Width: 12, Height: 12, NoShrink: true, Opacity: style.Frac(0),
+	GroupHover: &Style{Opacity: style.Frac(1)}}
+
 // SidebarSection returns a section of a Sidebar under title, holding the
 // items fn makes while open is true, as Finder's: a click on the title
 // shows and hides them, as does its arrow, which shows as the pointer
@@ -215,30 +220,28 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 	sec.Children(func() {
 		head := c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
 		e.x(head.id).widget = &sidebarSection{open: open}
-		hovered := NewSignal(false)
 		head.Children(func() {
 			Text(title).Style(Style{FontSize: max(c.Theme().FontSize-1, 1), FontWeight: style.Semibold,
 				TextColor: style.Palette.TextMuted, Grow: 1, NoWrap: true})
 			if open != nil {
-				arrow := c.add(kindBox).baseStyle(Style{Width: 12, Height: 12, NoShrink: true})
+				// Shown while the title is hovered: a group style, which
+				// no binding runs for.
+				arrow := c.add(kindBox).baseStyle(sectionArrow)
 				arrow.Draw(func(p *Painter, r Rect) {
-					if !hovered.Peek() {
-						return
-					}
 					dir := chevronRight
 					if open.Peek() {
 						dir = chevronDown
 					}
 					p.Icon(navIcon(e.along(arrow.id, dir)), r, style.Palette.TextMuted)
 				})
-				Effect(func() { open.Get(); hovered.Get(); arrow.Repaint() })
+				Effect(func() { open.Get(); arrow.Repaint() })
 			}
 		})
 		if open == nil {
 			fn()
 			return
 		}
-		head.OnHover(func(in bool) { hovered.Set(in) })
+		head.Group()
 		head.OnClick(func() { open.Set(!open.Peek()) })
 		Effect(func() { open.Get(); e.mark(head.id, dirtyAccess) })
 		Show(open, fn)

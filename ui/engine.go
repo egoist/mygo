@@ -180,6 +180,14 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// withinChain is the node with the focus and its ancestors, which
+	// have stateFocusWithin, as moveWithin last set it, innermost first;
+	// withinNext the buffer of the next.
+	withinChain, withinNext []movingRef
+	// groups follows the groups of the window (Element.Group) and the
+	// elements showing their states: a *groupTracker, which apps
+	// without groups do not link.
+	groups groupFollower
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
@@ -576,6 +584,10 @@ type Stats struct {
 	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
+	// Restyled is how many times an element's resolved style changed: a
+	// style set, or a state of its own or of its group's that it has a
+	// style for.
+	Restyled int
 	// Layers is how many layers of elements (Effect, Cache, Blur) painted
 	// what they hold anew.
 	Layers int
@@ -869,6 +881,7 @@ func (e *engine) focusGone() {
 	if e.focused != 0 {
 		return
 	}
+	e.moveWithin(0)
 	if e.tips != nil {
 		e.tips.update()
 	}

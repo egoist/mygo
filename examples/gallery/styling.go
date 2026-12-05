@@ -32,6 +32,16 @@ var (
 	wrapped    = ui.Style{Direction: s.Horizontal, Gap: 6, Wrap: true}
 	gridCell   = ui.Style{Padding: s.Pad(8, 10), Radius: 6, Background: s.Palette.Surface}
 	gridTracks = ui.Style{Columns: s.Tracks(s.FitContent(), s.Fr(1), s.Fr(1)), Gap: 6}
+	// A row whose actions show while it is hovered or holds the focus, and
+	// a field lit while its input does: group styles, with no binding.
+	fileRow = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8), Radius: 6,
+		Hover: &ui.Style{Background: s.Palette.SurfaceHover}}
+	rowActions = ui.Style{Direction: s.Horizontal, Gap: 4, Opacity: s.Frac(0),
+		GroupHover: &ui.Style{Opacity: s.Frac(1)}, GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
+		Transition: &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}}}
+	litField = ui.Style{Gap: 4, Padding: s.Pad(8), Radius: 8, BorderWidth: 1, BorderColor: s.Palette.Border,
+		FocusWithin: &ui.Style{BorderColor: s.Palette.Accent}}
+	fieldCaption = ui.Style{FontSize: 12, TextColor: s.Palette.TextMuted, GroupFocusWithin: &ui.Style{TextColor: s.Palette.Accent}}
 )
 
 // gradientBar draws a bar filled with g, with label on it.
@@ -154,6 +164,24 @@ func (g *gallery) styling() {
 						{"Alias", s.CursorAlias}, {"ContextMenu", s.CursorContextMenu}, {"None", s.CursorNone}} {
 						ui.Box().Style(cursorEx.With(ui.Style{Cursor: k.cursor})).Children(func() { ui.Text(k.name).Style(ui.Style{FontSize: 12}) })
 					}
+				})
+			})
+		},
+		func() {
+			card("Group states", func() {
+				ui.Text("A row's actions show while the row is hovered or holds the focus").Style(small)
+				for _, name := range []string{"Report.pdf", "Budget.numbers", "Notes.txt"} {
+					ui.Row().Group().Style(fileRow).Children(func() {
+						ui.Text(name).Style(ui.Style{Grow: 1})
+						ui.Row().Style(rowActions).Children(func() {
+							ui.Button("Rename").Style(ui.Style{FontSize: 12})
+							ui.Button("Delete").Style(ui.Style{FontSize: 12})
+						})
+					})
+				}
+				ui.Column().Group().Style(litField).Children(func() {
+					ui.Text("Lit while its input has the focus").Style(fieldCaption)
+					ui.TextInput(g.groupDraft).Placeholder("Type here")
 				})
 			})
 		},

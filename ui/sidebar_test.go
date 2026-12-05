@@ -121,3 +121,33 @@ func TestSidebar(t *testing.T) {
 		t.Errorf("untracked reads: %q", got)
 	}
 }
+
+// A section's arrow shows while the pointer rests on its title, running
+// no binding.
+func TestSidebarSectionArrow(t *testing.T) {
+	open := NewSignal(true)
+	tt := NewTester(func() {
+		Sidebar(NewSignal(""), func() {
+			SidebarSection("Locations", open, func() { SidebarItem("mac", nil, "Macintosh HD") })
+		}).Style(Style{Width: 200, Height: style.Fill})
+	}, 400, 300)
+	head := tt.find("Locations")
+	arrow := tt.e.n(head).last
+	shown := func() bool { return tt.e.style(arrow).Opacity == style.Frac(1) }
+	if shown() {
+		t.Fatal("the arrow shows before the pointer came")
+	}
+	r := tt.e.absRect(head)
+	before := tt.Stats()
+	tt.MoveTo(Point{r.X + 10, r.Y + r.H/2})
+	if !shown() {
+		t.Fatal("the arrow does not show with the pointer on the title")
+	}
+	if d := diff(tt.Stats(), before); d.Bindings != 0 {
+		t.Errorf("%d bindings ran as the pointer came, want 0", d.Bindings)
+	}
+	tt.MoveTo(Point{r.X + 10, r.Y + r.H + 60})
+	if shown() {
+		t.Fatal("the arrow still shows with the pointer gone")
+	}
+}

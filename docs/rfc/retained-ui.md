@@ -266,6 +266,52 @@ like any other. Styles name these states (`Hover`, `Pressed`, `Focused`,
 `Disabled`, `Selected`), and the engine resolves them as it paints, as
 zgui's pseudo-classes do.
 
+**States of an ancestor** (done). "Show a row's actions while the row is
+hovered" and "light a field's label while its input has the focus" are
+among the commonest patterns: CSS writes them `.row:hover .actions` and
+`:focus-within`, Tailwind `group` with `group-hover:`. Written with
+`OnHover`, a signal and a style function on each descendant, every hover
+change runs a binding and builds a whole `Style`. So they are state
+styles too, resolved by the engine:
+
+- `Element.Group()` makes an element a group; descendants' styles name
+  `GroupHover`, `GroupPressed` and `GroupFocusWithin`, which apply while
+  the **nearest** group around them is hovered (the pointer over it or
+  anything inside), pressed (it or anything inside it, by the pointer or
+  by Space, as CSS's `:active`) or holds the focus inside it. `FocusWithin`
+  is the element's own `:focus-within`.
+- **A method, not a `Style` field.** Being a group is structure and
+  behavior, as `Key` and `OnClick` are, not a look to merge, inherit or
+  change on hover; a style field would let a restyle turn a group on and
+  off and move every descendant's group. And the method is the opt-in that
+  links the code: the engine reaches the group tracker through an
+  interface the first `Group()` sets, so an app without groups links none
+  of it (only `FocusWithin`'s walk of the focus's ancestors, in every app,
+  under a kilobyte).
+- **Nearest group, no names.** Tailwind's unnamed `group-hover:` matches
+  any hovered ancestor group (`.group:hover .x`), and needs named groups
+  (`group/item`) to tell nested ones apart. Following the nearest group
+  makes nesting work without names, at the cost of not reaching past an
+  inner group. Base UI has no groups: its parts expose state as data
+  attributes that styles select on; the engine's group bits play that
+  role. Named groups can come later if apps need to reach further out.
+- **Order.** The group's states merge first and the element's own over
+  them: `GroupFocusWithin`, `GroupHover`, `GroupPressed`, `FocusWithin`,
+  `Hover`, `Pressed`, `Focused`, `FocusVisible`, `Disabled`, `Checked`,
+  `Invalid`. Within each, the more deliberate state wins, as Tailwind
+  orders `focus-within`, `hover`, `active`.
+- **Cost proportional to change.** Each group keeps the list of its
+  dependents: the nodes whose style has group styles and whose nearest
+  group it is. They join as they are styled or moved in, leave as they are
+  restyled without group styles, moved out or removed; a group made around
+  elements already made adopts them once. A change of the group's state
+  sets the group bits of its dependents (a spare byte of the hot node
+  record) and restyles them alone, with no walk of the tree, no binding,
+  and transitions as for any state. Group styles do not make an element
+  follow the pointer; the group does, over its whole box. On 3,000 rows,
+  moving the pointer from row to row runs 0 bindings and restyles 2 nodes
+  (`TestGroupHoverBudget`, `BenchmarkRows3000GroupHover`).
+
 ## Styling: one `Style` value instead of fluent methods
 
 Today an element has 370 fluent methods (`Width`, `Padding`,

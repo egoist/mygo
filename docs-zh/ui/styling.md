@@ -107,7 +107,7 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 
 ## 交互状态
 
-交互状态是 `ui.Style` 上的字段，生效期间按以下顺序合并到基础样式之上：`Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`。它们不需要绑定或事件处理器：
+交互状态是 `ui.Style` 上的字段，生效期间合并到基础样式之上：`FocusWithin`、`Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`，每个都在前面的之上。它们不需要绑定或事件处理器：
 
 ```go
 var pill = ui.Style{
@@ -128,6 +128,43 @@ var swatch = ui.Style{
 	FocusVisible: &ui.Style{BorderWidth: 2, BorderColor: s.Palette.Focus},
 }
 ```
+
+`FocusWithin` 在元素或其内部任何元素拥有焦点时生效，如同 CSS 的 `:focus-within`，无论焦点来自点击还是 Tab：例如输入框正在输入时点亮的字段边框。
+
+### 分组状态
+
+要根据外层元素的状态来设置内层元素的样式，用 `Element.Group()` 把外层元素设为分组，再给内层元素设 `GroupHover`、`GroupPressed` 或 `GroupFocusWithin`，如同 Tailwind 的 `group` 和 `group-hover:`。例如，行被悬停或键盘焦点在行内时才显示的操作按钮：
+
+```go
+var (
+	row     = ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 6, Padding: s.Pad(4, 8)}
+	actions = ui.Style{
+		Opacity:          s.Frac(0),
+		GroupHover:       &ui.Style{Opacity: s.Frac(1)},
+		GroupFocusWithin: &ui.Style{Opacity: s.Frac(1)},
+		Transition:       &ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}},
+	}
+)
+
+ui.For(files, fileKey, func(f *File) {
+	ui.Row().Group().Style(row).Children(func() {
+		ui.Text(f.Name).Style(ui.Style{Grow: 1})
+		ui.Row().Style(actions).Children(func() {
+			ui.Button("Rename").OnClick(func() { rename(f) })
+			ui.Button("Delete").OnClick(func() { remove(f) })
+		})
+	})
+})
+```
+
+- `GroupHover` 在指针位于分组之上时生效：在它自己的空间上，或在其内部的任何元素上。分组在整个盒子上跟随指针，与设了 `Hover` 样式的元素一样。
+- `GroupPressed` 在分组或其内部的某个元素被按下时生效，无论是指针按下还是在拥有焦点的按钮上按住空格，如同 CSS 的 `:active`。
+- `GroupFocusWithin` 在分组或其内部的某个元素拥有焦点时生效。
+- 元素跟随离它**最近**的外层分组，因此分组可以嵌套：卡片的页脚跟随卡片，卡片中的行内元素跟随该行。（Tailwind 不带名字的 `group-hover:` 会匹配任何被悬停的祖先分组，所以它还提供了具名分组；跟随最近的分组就不需要名字。）元素自己的分组样式不跟随它自身，即使它是分组：它们跟随它外层的分组。
+
+分组的状态先合并，元素自己的状态在其上，因此完整的顺序是 `GroupFocusWithin`、`GroupHover`、`GroupPressed`、`FocusWithin`、`Hover`、`Pressed`、`Focused`、`FocusVisible`、`Disabled`、`Checked`、`Invalid`：在 `Hover` 时变暗的按钮，在被悬停的行中仍会变暗。
+
+分组状态的开销与元素自身的状态相同：不运行绑定，分组状态变化时只重新解析其内部带分组样式的元素的样式，每个分组在这些元素挂载、移动和卸载时维护它们的列表。参见[样式改动的开销](performance.md#样式改动的开销)。优先使用它们，而不是 `OnHover` 加信号和样式函数，后者每次变化都运行一个绑定并构建一整个样式。
 
 内置控件在你的样式之下设置自己的基础样式，因此 `ui.Button("Save").Style(pill)` 会合并到按钮的默认样式之上。编写自己的可复用组件时，用 `Element.BaseStyle` 设置默认样式，让调用者可以用 `Element.Style` 覆盖它们。
 
