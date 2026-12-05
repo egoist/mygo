@@ -637,8 +637,8 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	// What an element clips meets its border at rounded corners, where
 	// both are smoothed: painted over it there, it would thin the border.
 	// The border goes over them instead.
-	clips := st.Overflow != 0 && st.Overflow != style.Visible
-	borderOver := clips && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
+	clips := st.clips()
+	borderOver := clips && st.clipsBoth() && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
 	p.background(id, xe, box, radii, st, !borderOver)
 	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
 		p.insetShadow(box, radii, st.borderSides(), st.Shadow)
@@ -687,11 +687,15 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 				innerRadii[i] = max(innerRadii[i]-d, 0)
 			}
 		}
+		if !st.clipsBoth() {
+			// Along one axis, as far as the other reaches, square.
+			inner, innerRadii = st.clipTo(inner), [4]float32{}
+		}
 		p.pushClipRadii(inner, innerRadii)
 	}
 	outer, outerXF := p.clip, p.xf
 	if clips {
-		p.clip = p.clip.Intersect(box)
+		p.clip = p.clip.Intersect(st.clipTo(box))
 		if xe := e.ext[id]; xe != nil {
 			ox -= xe.scrollX + xe.overX
 			oy -= xe.scrollY + xe.overY

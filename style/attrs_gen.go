@@ -1258,7 +1258,8 @@ var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Bind: sa.BindEval,
 
 // Overflow is what happens to children that do not fit:
 // Visible shows them past the element's edges (the default), Clip cuts
-// them, and Scroll, ScrollX and ScrollBoth scroll them.
+// them, ClipX and ClipY cut them along one axis, and Scroll, ScrollX and
+// ScrollBoth scroll them.
 func Overflow[V OverflowValue](v V) Attr {
 	if x, ok := overflowOf(&overflowOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
 		return x

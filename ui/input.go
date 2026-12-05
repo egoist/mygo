@@ -249,7 +249,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
+		if st := e.style(id); st.clips() && !st.clipTo(Rect{x, y, n.w, n.h}).Contains(p) {
 			return 0
 		}
 	}
@@ -1552,7 +1552,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 		if n.first == 0 || n.flags&(flagOverflows|flagPosed|flagMoving) == 0 {
 			return 0
 		}
-		if st := e.style(id); st.Overflow != 0 && st.Overflow != style.Visible {
+		if st := e.style(id); st.clips() && !st.clipTo(Rect{x, y, n.w, n.h}).Contains(p) {
 			return 0
 		}
 	}

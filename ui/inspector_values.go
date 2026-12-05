@@ -291,7 +291,7 @@ var (
 	anchorNames      = []string{"AnchorTopLeft", "AnchorTop", "AnchorTopRight", "AnchorLeft", "AnchorCenter", "AnchorRight",
 		"AnchorBottomLeft", "AnchorBottom", "AnchorBottomRight", "AnchorTopStart", "AnchorStart", "AnchorBottomStart",
 		"AnchorTopEnd", "AnchorEnd", "AnchorBottomEnd"}
-	overflowNames = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth"}
+	overflowNames = []string{"Visible", "Clip", "Scroll", "ScrollX", "ScrollBoth", "ClipX", "ClipY"}
 	weightNames   = [...]string{"Thin", "Light", "Regular", "Medium", "Semibold", "Bold", "Black"}
 	weightValues  = [...]style.Weight{style.Thin, style.Light, style.Regular, style.Medium, style.Semibold, style.Bold, style.Black}
 )

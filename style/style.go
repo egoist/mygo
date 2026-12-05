@@ -321,6 +321,14 @@ const (
 	Scroll
 	ScrollX
 	ScrollBoth
+	// ClipX cuts them at the element's left and right edges only, and
+	// ClipY at its top and bottom only, showing them past the others, as
+	// CSS's overflow-x: clip and overflow-y: clip: a row of tabs that
+	// cuts what is too wide while their badges hang above it. As Clip,
+	// ClipX lets the element shrink in a row below the width of its
+	// content.
+	ClipX
+	ClipY
 )
 
 // Weight is the weight of a font, from 100 to 900.

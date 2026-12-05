@@ -199,8 +199,8 @@ pointer, as CSS's z-index: a higher value paints above, a negative one
 under its siblings, still above its parent's background. The layout,
 Tab and assistive technology follow the tree.`},
 	{"Overflow", "Overflow", "overflow", `is what happens to children that do not fit: Visible shows them past
-the element's edges (the default), Clip cuts them, and Scroll, ScrollX
-and ScrollBoth scroll them.`},
+the element's edges (the default), Clip cuts them, ClipX and ClipY cut
+them along one axis, and Scroll, ScrollX and ScrollBoth scroll them.`},
 	{"SnapAlign", "SnapAlign", "align", `marks a place where the scroll container around the element comes to
 rest, if it snaps (Element.ScrollSnap): where the element's Start,
 Center or End lines up with the container's content box, as CSS's
