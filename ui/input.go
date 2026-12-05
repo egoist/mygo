@@ -866,6 +866,14 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if x := e.ext[target]; target != 0 && x != nil {
 		keep = x.keepFocus
 	}
+	if !keep {
+		// Or on what is inside an element that keeps it (KeepFocus).
+		e.chain(id, func(a nodeID) bool {
+			x := e.ext[a]
+			keep = x != nil && x.keepFocusIn
+			return keep
+		})
+	}
 	if i := e.layerIndex(id); !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
 		e.setFocus(focus, false)
 	}

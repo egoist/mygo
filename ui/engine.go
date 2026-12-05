@@ -1458,6 +1458,17 @@ func (el Element) OnFocus(fn func(bool)) Element {
 	return el
 }
 
+// KeepFocus leaves the keyboard focus where it is while the element, or
+// what is inside it, is pressed: the popups and bars of a control that
+// keeps typing while the user picks in them, as a field's toolbar whose
+// buttons act on its text, or the completions of an editor.
+func (el Element) KeepFocus() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).keepFocusIn = true
+	}
+	return el
+}
+
 // Focusable lets the element take the keyboard focus, by Tab and by a
 // press.
 func (el Element) Focusable() Element {
