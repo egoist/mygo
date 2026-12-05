@@ -204,14 +204,14 @@ func fmtInset(i style.Inset) string {
 // fmtGradient names the type of a gradient: its value is the app's.
 func fmtGradient(g Gradient) string {
 	switch g.(type) {
-	case *LinearGradient:
-		return "&ui.LinearGradient{…}"
-	case *RadialGradient:
-		return "&ui.RadialGradient{…}"
-	case *ConicGradient:
-		return "&ui.ConicGradient{…}"
-	case *Stripes:
-		return "&ui.Stripes{…}"
+	case LinearGradient:
+		return "ui.LinearGradient{…}"
+	case RadialGradient:
+		return "ui.RadialGradient{…}"
+	case ConicGradient:
+		return "ui.ConicGradient{…}"
+	case Stripes:
+		return "ui.Stripes{…}"
 	}
 	return "nil"
 }

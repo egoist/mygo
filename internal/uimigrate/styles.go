@@ -170,7 +170,7 @@ func init() {
 			return []field{{name, &ast.CallExpr{Fun: ast.NewIdent("int16"), Args: a}}}
 		}
 	}
-	// Gradients, held by pointer.
+	// Gradients, values as the old ui's.
 	styleMethods["Gradient"] = func(m *migration, a []ast.Expr) []field {
 		if len(a) != 3 {
 			return nil
@@ -179,18 +179,14 @@ func init() {
 		for i, name := range []string{"From", "To", "Angle"} {
 			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: ast.NewIdent(name), Value: a[i]})
 		}
-		return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: lit}}}
+		return []field{{"Gradient", lit}}
 	}
 	for _, name := range []string{"LinearGradient", "RadialGradient", "ConicGradient"} {
 		styleMethods[name] = func(m *migration, a []ast.Expr) []field {
 			if len(a) != 1 {
 				return nil
 			}
-			switch a[0].(type) {
-			case *ast.CompositeLit, *ast.Ident:
-				return []field{{"Gradient", &ast.UnaryExpr{Op: token.AND, X: a[0]}}}
-			}
-			return nil
+			return []field{{"Gradient", a[0]}}
 		}
 	}
 	styleMethods["BorderWidth"] = func(m *migration, a []ast.Expr) []field {

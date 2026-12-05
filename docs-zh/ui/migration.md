@@ -97,7 +97,7 @@ router.Transition = ui.PageFade
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
-- 网格变成带 `s.Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个带 `s.Columns(s.Repeat(3, s.Fr(1)))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `s.ColumnStart`、`s.ColumnSpan`、`s.RowStart` 和 `s.RowSpan`。行上的 `.Wrap()` 变成 `s.Wrap(true)`；`.Gradient(from, to, angle)` 变成 `ui.GradientFill(&ui.LinearGradient{…})`。
+- 网格变成带 `s.Columns` 的盒子（`ui.Grid(c).Columns(3)` 是一个带 `s.Columns(s.Repeat(3, s.Fr(1)))` 的 `ui.Box`，`ColumnTracks` 和 `RowTracks` 变成 `s.Tracks(…)`），网格的子元素保留它们的 `s.ColumnStart`、`s.ColumnSpan`、`s.RowStart` 和 `s.RowSpan`。行上的 `.Wrap()` 变成 `s.Wrap(true)`；`.Gradient(from, to, angle)` 变成 `ui.GradientFill(ui.LinearGradient{…})`。
 - 变成文本输入的样式属性的方法随之改写：`.PlaceholderColor(c)`、`.CaretWidth(w)`、`.CaretColor(c)`。`.Style(…)` 放在元素自身类型的方法之后，比如文本输入的 `.Placeholder(…)`（见[某类元素自己的方法先调用](#某类元素自己的方法先调用)）。
 - `ui.ScrollHorizontal(c)` 和 `ui.ScrollBoth(c)` 变成带 `s.Direction(s.Horizontal), s.Overflow(s.ScrollX)` 或 `s.Overflow(s.ScrollBoth)` 的 `ui.ScrollView()`。
 - 1.0 用于别的东西的名称换用新名称（`ui.ElementEffect`、`ui.AccessCurrent`、`ui.AccessRole`、`ui.PageTransition` 和 `ui.PageFade`……、`ui.Matrix`，其中 `ui.Transform{}` 变成 `ui.Identity`），其他改了名的也一样（`ui.KeyboardKind`……）。
@@ -556,8 +556,8 @@ card := s.Of(
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
 | `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
 | `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `ui.BorderGradient` |
-| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})` |
-| `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: &ui.LinearGradient{…}`（一个指针） |
+| `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
+| `el.Masks(layers…)`、`MaskLinearGradient(…)`；`Mask.Image: ui.LinearGradient{…}` | `el.Mask(layers…)`，其中 `Mask.Image: ui.LinearGradient{…}` |
 | `el.Dividers(width, color)` | `el.Dividers(s.Rule{Width, Color})` |
 | 文本区域上的 `el.Lines(min, max)` | `TextArea` 随文本增高；用 `s.MinHeight` 和 `s.MaxHeight` 限制它 |
 | `el.Selected(on)`，强调色外观和 `aria-selected` | `el.AccessSelected(v)` 和 `s.Checked` 样式 |

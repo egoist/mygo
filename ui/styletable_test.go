@@ -25,7 +25,7 @@ func TestStyleTableIntern(t *testing.T) {
 		style.Of(style.Width(10), style.Pose(style.Transform{SkewX: 20})),
 		style.Of(style.Width(10), style.Collapse(true)),
 		style.Of(style.Width(10), style.Shadow(style.BoxShadow{})),
-		style.Of(style.Width(10), GradientFill(&LinearGradient{})),
+		style.Of(style.Width(10), GradientFill(LinearGradient{})),
 	}
 	ids := map[uint32]bool{}
 	for _, s := range styles {
@@ -212,8 +212,8 @@ func styleVariants(f reflect.StructField) []cstyle {
 		set(&cstyle{})
 		set(&cstyle{})
 	case reflect.TypeFor[Gradient]():
-		set(Gradient(&LinearGradient{}))
-		set(Gradient(&RadialGradient{}))
+		set(Gradient(LinearGradient{}))
+		set(Gradient(RadialGradient{}))
 	case reflect.TypeFor[TransitionValue]():
 		set(TransitionValue(&Transition{}))
 	case reflect.TypeFor[*[]style.BoxShadow]():

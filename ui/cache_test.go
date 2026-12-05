@@ -35,7 +35,7 @@ func (v *cacheCard) view() {
 		})).Children(func() {
 			Text("Daily mix").Style(style.Dynamic(func() style.Attr { return style.TextColor(v.accent.Get()) }))
 			Box().Style(style.Position(style.Absolute), style.Width(30), style.Height(50), style.Radius(12),
-				GradientFill(&LinearGradient{From: style.RGB(30, 60, 200), To: style.RGB(200, 40, 120), Angle: 30}))
+				GradientFill(LinearGradient{From: style.RGB(30, 60, 200), To: style.RGB(200, 40, 120), Angle: 30}))
 			// Beyond the card, which does not clip it.
 			Box().Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.Position(style.Absolute), style.Left(150+v.wide.Get()), style.Top(30), style.Width(30), style.Height(14),

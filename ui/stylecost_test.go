@@ -84,8 +84,8 @@ func costSamples() map[string]style.Attr {
 	c := style.RGB(1, 2, 3)
 	return map[string]style.Attr{
 		"s.Background": style.Background(c), "s.BorderColor": style.BorderColor(c), "s.BorderStyle": style.BorderStyle(style.Dashed),
-		"s.Radius": style.Of(style.Radius(4), style.Radius(1, 2, 3, 4)), "ui.GradientFill": GradientFill(&LinearGradient{From: c, To: c}),
-		"ui.BorderGradient": BorderGradient(&LinearGradient{From: c, To: c}), "s.Shadow": style.Of(style.Shadow(style.BoxShadow{Blur: 2, Color: c}), style.Shadow(style.BoxShadow{Blur: 2, Color: c}, style.BoxShadow{Y: 1, Color: c})),
+		"s.Radius": style.Of(style.Radius(4), style.Radius(1, 2, 3, 4)), "ui.GradientFill": GradientFill(LinearGradient{From: c, To: c}),
+		"ui.BorderGradient": BorderGradient(LinearGradient{From: c, To: c}), "s.Shadow": style.Of(style.Shadow(style.BoxShadow{Blur: 2, Color: c}), style.Shadow(style.BoxShadow{Blur: 2, Color: c}, style.BoxShadow{Y: 1, Color: c})),
 		"s.ClipInset": style.ClipInset(style.Inset{Top: 1}), "s.Cursor": style.Cursor(style.CursorPointer),
 		"s.BackfaceHidden": style.BackfaceHidden(true), "s.Blur": style.Blur(4), "s.ZIndex": style.ZIndex(1),
 
@@ -236,7 +236,7 @@ func poke(v reflect.Value, name string) bool {
 	case reflect.Interface:
 		switch name {
 		case "Gradient", "BorderGradient":
-			v.Set(reflect.ValueOf(&LinearGradient{}))
+			v.Set(reflect.ValueOf(LinearGradient{}))
 		case "Transition":
 			v.Set(reflect.ValueOf(&Transition{}))
 		default:

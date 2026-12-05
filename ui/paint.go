@@ -938,7 +938,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 		return
 	case st.Gradient != nil:
 		bg := t.Resolve(st.Background)
-		if _, stripes := st.Gradient.(*Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
+		if _, stripes := st.Gradient.(Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
 			!stripes && !st.Gradient.shows(t) {
 			break
 		}
@@ -949,7 +949,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 			wc, border = bc, false
 		}
 		c, c2 := st.Gradient.paintOp(p, &op)
-		if _, ok := st.Gradient.(*Stripes); ok {
+		if _, ok := st.Gradient.(Stripes); ok {
 			c2 = bg
 		}
 		op.Wide = p.wide(c, c2, wc)
@@ -987,15 +987,15 @@ func (p *Painter) border(box Rect, radii [4]float32, st *cstyle, bc style.Color)
 	// colors' From would be, is the inside's: none.
 	op.BorderPaint, op.BorderColor = true, scene.Color{R: 255, G: 255, B: 255, A: 255}
 	g := st.BorderGradient
-	if lg, ok := g.(*LinearGradient); ok && len(lg.Stops) == 0 {
+	if lg, ok := g.(LinearGradient); ok && len(lg.Stops) == 0 {
 		// As stops.
 		start, end := lg.Start, lg.End
 		if start == 0 && end == 0 {
 			end = 1
 		}
-		g = &LinearGradient{Angle: lg.Angle, Oklab: lg.Oklab, Stops: []GradientStop{{lg.From, start}, {lg.To, end}}}
+		g = LinearGradient{Angle: lg.Angle, Oklab: lg.Oklab, Stops: []GradientStop{{lg.From, start}, {lg.To, end}}}
 	}
-	if _, ok := g.(*Stripes); ok {
+	if _, ok := g.(Stripes); ok {
 		return // stripes fill; a border takes gradients alone
 	}
 	g.paintOp(p, &op)

@@ -91,10 +91,10 @@ ui.Box().Style(s.Dynamic(func() s.Attr {
 
 ## 渐变、阴影和圆角
 
-渐变是独立的值，以指针持有：作为包变量只创建一次，这样不变的样式比较起来相同，不产生任何开销。
+渐变是独立的值：作为包变量只创建一次，这样不变的样式比较起来相同，不产生任何开销。
 
 ```go
-var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
+var sunset = ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
 	{Color: s.Hex("#f97316"), At: 0},
 	{Color: s.Hex("#db2777"), At: 1},
 }}
@@ -120,7 +120,7 @@ var card = s.Of(
 - `Element.Mask(layers...)` 按遮罩的 alpha 显示元素，如 CSS 的 `mask`：每个 `ui.Mask` 是一个横跨其方框（`ui.MaskBorderBox`、`ui.MaskPaddingBox` 或 `ui.MaskContentBox`）的渐变（`Image`），与其下方的遮罩合成（`ui.MaskAdd`、`ui.MaskSubtract`、`ui.MaskIntersect`、`ui.MaskExclude`），第一个位于其他遮罩之上。横跨边框盒的单个渐变在绘制时直接遮罩；多个图层则为每种尺寸生成一次遮罩。
 
 ```go
-var fadeOut = &ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
+var fadeOut = ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
 
 ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 ```

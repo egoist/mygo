@@ -156,12 +156,12 @@ Layout attributes (`s.Width`, `s.Height`, `s.Padding`, `s.Gap`,
 
 ## Gradients, shadows and corners
 
-A gradient is a value of its own, held by pointer: make it once, as a
-package variable, so that a style that does not change compares as the
-same and costs nothing.
+A gradient is a value of its own: make it once, as a package variable,
+so that a style that does not change compares as the same and costs
+nothing.
 
 ```go
-var sunset = &ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
+var sunset = ui.LinearGradient{Angle: 135, Oklab: true, Stops: []ui.GradientStop{
 	{Color: s.Hex("#f97316"), At: 0},
 	{Color: s.Hex("#db2777"), At: 1},
 }}
@@ -200,7 +200,7 @@ var card = s.Of(
   once for each size.
 
 ```go
-var fadeOut = &ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
+var fadeOut = ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent}
 
 ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 ```

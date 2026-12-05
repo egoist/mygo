@@ -87,7 +87,7 @@ func (a *app) view() {
 	// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	c.AnimationFrame()
 	// TODO(mygo 1.0): ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})
-	// TODO(mygo 1.0): stripes are a gradient in 1.0: ui.GradientFill(&ui.Stripes{Color, Width, Gap, Angle})
+	// TODO(mygo 1.0): stripes are a gradient in 1.0: ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})
 	ui.Box().Stripes(s.Hex("#000"), 2, 2, 45).ClipInset(0, 4, 0, 4)
 	ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Border(r, s.Hex("#000"), 1, 6)
