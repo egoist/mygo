@@ -35,7 +35,7 @@ func NewTesterWith(view func(), width, height float32, o TesterOptions) *Tester 
 	h := &testHost{native: true}
 	e := newEngine(h)
 	e.width, e.height = width, height
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites)}
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites)}
 	if !o.Now.IsZero() {
 		t.now = o.Now
 	}

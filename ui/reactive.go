@@ -25,6 +25,49 @@ type Reader[T any] = reactive.Reader[T]
 // two rows change, not all of them.
 type Selector[K comparable] = reactive.Selector[K]
 
+// Store holds a plain Go value, a struct, a slice of records or a
+// server's reply, whose parts readers follow one by one, as Solid 2's
+// stores. Update edits the value in place, as a draft, and then diffs the
+// data, never the views: the parts that readers asked for (Field, and the
+// rows Each keeps) are compared with what they last told, and only those
+// that changed wake their readers. Select derives a value from a part,
+// waking its readers only when the value changes.
+//
+//	st := ui.NewStore(Model{})
+//	st.Update(func(m *Model) { m.Todos = append(m.Todos, t) })
+//	ui.Textf("%d left", st.Select(func(m *Model) int { return left(m.Todos) }))
+//
+// A part tells that it changed by == when its type holds no pointer,
+// slice, map, interface, channel or func, and by == of what it points to
+// when it is a pointer to such a type; a part of any other type, as the
+// model itself, may have changed on every Update that reaches it, and its
+// Selects cut off by their values. Reads are tracked as a signal's: Get
+// and Selects in a component's body read once, and are reported in
+// development. A part that a view reads, changed outside Update through
+// a pointer or a slice a read handed out, is reported as the next Update
+// starts. See docs/ui/data.md.
+type Store[T any] = reactive.Store[T]
+
+// NewStore returns a store holding v.
+func NewStore[T any](v T) *Store[T] { return reactive.NewStore(v) }
+
+// Reconcile makes *dst hold src's entries in src's order, matched with
+// those of *dst by key, as Solid 2's reconcile(value, key): an entry whose
+// key was there keeps its identity, a pointer staying the one it was and
+// taking the new value only where it differs, so that what reads an
+// unchanged entry wakes for nothing. It is for data fetched again and
+// replaced wholesale, in a store's Update:
+//
+//	st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })
+func Reconcile[E any, K comparable](dst *[]E, src []E, key func(E) K) {
+	reactive.Reconcile(dst, src, key)
+}
+
+// ReconcileByIndex is Reconcile matching entries by their position, as
+// Solid 2's reconcile(value, null): for data of a fixed shape that
+// changes in place, as a dashboard's.
+func ReconcileByIndex[E any](dst *[]E, src []E) { reactive.ReconcileByIndex(dst, src) }
+
 // NewSignal returns a signal holding v. Setting an equal value (==) wakes
 // nothing.
 func NewSignal[T comparable](v T) *Signal[T] { return reactive.NewSignal(v) }

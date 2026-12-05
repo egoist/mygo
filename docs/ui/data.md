@@ -14,7 +14,8 @@ When the fetch fails, what reads it fails, and **`ui.Errored`** shows the
 error. Both are boundaries around a part of a view, like Solid 2's
 `<Loading>` and `<Errored>`.
 
-This page also covers **effects** (`ui.Watch` first, `ui.Effect`), where
+This page also covers **stores** of plain Go values and reconciling
+fresh data into them, **effects** (`ui.Watch` first, `ui.Effect`), where
 signals may be written, **`ui.Flush`**, and **writable memos**.
 
 ## Async values
@@ -177,6 +178,111 @@ effects, watches and bindings), which MyGo runs on its own schedule. It does
 
 Those run when your code asked for them, and can recover themselves.
 
+## Stores
+
+Data from a server, a file or a database is plain Go values: a struct, a
+slice of records. A **store** holds such a value and lets views follow
+it part by part, as Solid 2's stores do. Its `Update` edits the value
+in place, as a draft, and then **diffs the data**: the parts that views
+read are compared with what they last showed, and only those that
+changed wake their readers. Views are never diffed; they still run once.
+
+```go
+type Todo struct {
+	ID    int
+	Title string
+	Done  bool
+}
+
+type Model struct {
+	Filter string
+	Todos  []Todo
+}
+
+func todoID(t Todo) int { return t.ID }
+
+st := ui.NewStore(Model{})
+
+func todosView(st *ui.Store[Model]) {
+	todos := st.Field(func(m *Model) *[]Todo { return &m.Todos })
+	left := st.Select(func(m *Model) int {
+		n := 0
+		for _, t := range m.Todos {
+			if !t.Done {
+				n++
+			}
+		}
+		return n
+	})
+	ui.Textf("%d left", left)
+	ui.Each(todos, todoID, func(t *ui.Store[Todo]) {
+		ui.Row().Children(func() {
+			ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+			ui.Button("Done").
+				Disabled(t.Select(func(t *Todo) bool { return t.Done })).
+				OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
+		})
+	})
+}
+```
+
+- **`Update(fn)`** gives `fn` the value to edit, and wakes what changed
+  once, as a handler's writes. `Set(v)` replaces the value. Write a
+  store where you write signals: in handlers and a `Watch`'s apply.
+- **`Field(fn)`** returns the store of a part of the value: a field, an
+  element, or what a pointer points to. Its readers follow that part
+  alone, and its `Update` writes the part in the store. A component
+  given a part of the model takes its `Field`.
+- **`Select(fn)`** returns a memo of what `fn` derives from the value,
+  which wakes its readers only when it changes (`SelectFunc` for values
+  `==` can't compare). `Get` reads the whole value, followed; `Peek`
+  reads it once.
+- **`ui.Each` over a store of a slice** keeps each row while its key
+  stays, giving it the item's store. When an `Update` changes an item,
+  its row's store wakes the bindings reading what changed, and nothing
+  else of the row runs. The row's own `Update` writes its item. (`ui.For`
+  over `st.Get` shows the items as values, and makes a row anew when its
+  item changes.)
+
+How a part tells that it changed depends on its type. A type holding no
+pointer, slice, map, interface, channel or func, as `Todo` above, is
+compared with `==` (a pointer to one, by what it points to), so that
+reading it costs nothing until it changes. Other parts, as the model
+itself, may have changed on every `Update` that reaches them: their
+readers run, and their `Select`s wake only if their values changed. Read
+rows through `Select`s of the row's store, not of the whole model, so
+that a change to one row runs only that row's bindings.
+
+### Reconciling fresh data
+
+When the server sends the whole list again, put it in the store with
+`ui.Reconcile`, keyed as `reconcile(value, key)` is in Solid 2: entries
+whose keys stay keep their identity and take the new values only where
+they differ, so rows of unchanged entries wake for nothing, new keys
+make rows, and keys that went remove theirs:
+
+```go
+st.Update(func(m *Model) { ui.Reconcile(&m.Todos, fresh, todoID) })
+```
+
+Entries that are pointers stay the pointers they were, with the new
+values copied in, which keeps the rows of an `Each` keyed by the pointer
+itself. `ui.ReconcileByIndex` matches entries by their position instead,
+as `reconcile(value, null)`: for data of a fixed shape that changes in
+place, as a dashboard's.
+
+### Reads and writes that go wrong
+
+`Get` and `Select`s read in a component's body read once, and are
+reported as signals read there are (see [Views](views.md#read-once-or-followed)).
+Go has no proxies to refuse a write, so a slice that `Get` or `Peek`
+handed out can be written outside `Update`, and nothing is told.
+Development builds and `Tester` check, as each `Update` starts, that the
+parts views read are as they last showed them: a part changed outside
+`Update` is logged with where that `Update` was, listed by the
+[inspector](inspector.md), and returned by `Tester.StoreWrites`. An
+`Update` of a row whose item went does nothing.
+
 ## Effects, and where signals are written
 
 `ui.Watch(compute, apply)` is the effect to reach for first. It runs in two
@@ -334,6 +440,11 @@ MyGo's reactive core follows SolidJS 2's design. What maps where:
 | `createTrackedEffect` | `ui.Effect` |
 | `flush()` (batching is the default) | `ui.Flush()`; `ui.Batch` is gone |
 | writes in owned scope reported, `ownedWrite` | reported in development; `Signal.OwnedWrite()` |
+| `createStore`, its draft-first setter | `ui.NewStore`, `Store.Update` (`Set` replaces) |
+| reading `store.a.b` | `Store.Select`, `Store.Field` (a part's own store), `Get` |
+| `reconcile(value, key)`, `reconcile(value, null)` | `ui.Reconcile`, `ui.ReconcileByIndex` |
+| `<For keyed={fn}>` giving the item as an accessor | `ui.Each`, whose row takes `*ui.Store[T]` |
+| `STORE_WRITE_OUTSIDE_SETTER` | reported in development as the next `Update` starts; `Tester.StoreWrites` |
 | `onCleanup`, `untrack` | `ui.OnCleanup`, `ui.Untrack` |
 
 Left out, and why:
@@ -347,5 +458,6 @@ Left out, and why:
   entangle.
 - **`<Reveal>`**: the order in which sibling boundaries reveal; nothing in
   MyGo needed it yet.
-- **Stores** (`createStore`, projections): `ui.Set` and signals of values
-  cover what views need; Go has no proxies to track field reads through.
+- **Projections, shallow stores, `snapshot` and `deep`**: a store's
+  `Peek` is its plain value already, `Select` derives from a part, and
+  Go has no proxies whose tracking a shallow store would spare.

@@ -3713,6 +3713,30 @@ closed window is retained.
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
     function of values fixed at creation is fine there.
+  - *Stores* (`internal/reactive/store.go`, `reconcile.go`; aliased as
+    `ui.Store`). A store is a tree of nodes, each with a version: the
+    root, the `Field`s readers made (lenses, `func(*T) *E`, kept in their
+    parent's `kids` and removed with their owner) and, under a store of a
+    slice, `Each`'s view (`reactive.View`, the `StoreView` that `eachList`
+    in `ui/each.go` is) whose rows' nodes are its elements. `Update`
+    runs the draft on the live value and then diffs the nodes that exist:
+    a node of a flat type (no pointer, slice, map, interface, channel or
+    func, judged once per type with `reflect`, never `Type.Method`)
+    compares a copy it kept with `==`; a pointer to one compares what it
+    points to with a comparer built from the layout (`equalFunc`); any
+    other type bumps on every Update reaching it, its `Select` memos
+    cutting off. A node's own `Update` diffs its subtree and calls
+    `touched` up its parents, which rediff only siblings that overlap the
+    write's span or reach through pointers. `Each`'s view compares the
+    slice's keys with its rows': unchanged, it diffs each row's node;
+    changed, it notifies a shape signal and `Each` places the rows again,
+    keeping the nodes of the keys that stay. `Each` is `For` with kept
+    rows, apart from it so that apps whose `For`s show values link none
+    of the store (each `For` instantiation would otherwise grow by about
+    26 KB). With
+    `reactive.StoreWrittenOutside` set (inspector, `Tester.StoreWrites`),
+    `Update` first checks that no node's part changed since it was told
+    (a write outside `Update`).
   - *Control flow, resources, and implicit parent stack.* Structural updates
     use `kindGroup` nodes (`ui/flow.go`, invisible layout-transparent groups
     flattened by `firstKid`/`nextKid`, like CSS `display: contents`): `Show`

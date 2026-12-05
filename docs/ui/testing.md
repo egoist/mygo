@@ -168,6 +168,8 @@ at the end of a test catches forgotten closures or missing `Peek()` calls.
 `ui.Watch` or `ui.Effect` was made whose first run read no signal, so
 that it never runs again: a compute that returns on a plain Go value
 before reading any signal ([data](data.md#effects-and-where-signals-are-written)).
+`tt.StoreWrites()` returns where a store's `Update` found a part that a
+view reads changed outside `Update` ([data](data.md#reads-and-writes-that-go-wrong)).
 
 ## Accessibility
 
