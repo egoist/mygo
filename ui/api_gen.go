@@ -5366,7 +5366,8 @@ func (_handle Element) FixedLineHeight(v float32) Element {
 //
 // Its options, as the web's focus() options, keep the scroll where the
 // user left it: the focus returned to a cell of a grid when a dialog
-// closes, without scrolling the grid.
+// closes, without scrolling the grid. Visible shows the focus ring, as
+// Tab does, when the pointer did not move the focus.
 //
 //	cell.Focus(ui.FocusOptions{PreventScroll: true})
 func (_handle Element) Focus(options ...FocusOptions) Element {

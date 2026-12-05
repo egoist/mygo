@@ -201,6 +201,7 @@ if !hovered {
 网格的某个单元格，而不滚动网格，`field.AutoFocus(ui.FocusOptions{PreventScroll: true})`
 则在原地聚焦新出现的控件。对于把焦点交给内部输入框的字段，这个选项也
 同样有效。零值选项等同于不带选项的 `Focus()`。
+`Visible` 在不是指针移走焦点时显示焦点环；它用于[方向焦点](#方向焦点)。
 
 `TabStop(false)` 让元素可聚焦但不在 Tab 顺序中，如同 HTML 的
 `tabindex="-1"`：它仍可由点击、`Focus`、`AutoFocus` 和辅助技术聚焦，
@@ -314,6 +315,45 @@ ui.Row(c).Gap(4).FocusGroup(ui.Horizontal).Children(func() {
 	}
 })
 ```
+
+## 方向焦点
+
+`MoveFocus` 按方向键、遥控器或开关控制的方式移动键盘焦点：移到该方向上
+最近的控件，依据上一帧已经提交的布局来判断。`FocusUp`、`FocusDown`、
+`FocusLeft` 和 `FocusRight` 是窗口的四边，从右向左排版时也一样。它会显示
+焦点环，并像 Tab 那样把目标滚进视野，给焦点环留出位置。它报告这个方向有
+没有被用掉。它不回绕；禁用、隐藏或完全滚出视野的控件会被跳过。
+
+```go
+if pad.Pressed(gamepad.Down) {
+	c.MoveFocus(ui.FocusDown)
+}
+```
+
+在方向被按下时调用它，放在视图开头或两帧之间，不要每帧都调用。它留在最
+上面的对话框里，也留在打开的弹出层里。在[焦点组](#焦点组)中，它像方向键
+那样在组内移动，并从最后一个控件绕回第一个。组里的滑块或文本框保留这些
+方向，`MoveFocus` 返回 false，应用自己去步进滑块或移动插入符。在组外，它
+会离开滑块或文本框，但不改数值、也不动插入符；手柄应该编辑文字时，先看
+`FocusTakesText`。
+
+打开的下拉框占用上和下，菜单占用四个方向，移动的是方向键会移动的高亮。
+随后 `ActivateFocused` 像 Enter 那样选中高亮项。关闭的下拉框或菜单按钮
+不会被打开：`ActivateFocused` 打开菜单按钮，点击按钮、链接或切换按钮，
+在文本框上返回 false，应用可以据此打开屏幕键盘。
+
+```go
+if pad.Pressed(gamepad.South) {
+	if !c.ActivateFocused() && c.FocusTakesText() {
+		app.openKeyboard()
+	}
+}
+```
+
+带 `Visible` 的 `Focus` 为应用自己移走的焦点显示同一枚焦点环。之后一次
+把焦点移走的指针按下会把它藏起来，和 Tab 之后一样。`List` 只有一个焦点，
+用方向键移动自己的光标；`MoveFocus` 会离开列表，列表有焦点时由应用移动
+光标。
 
 ## 快捷键
 

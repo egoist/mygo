@@ -63,9 +63,10 @@ func (r *Handle) binding(rt *engine, create bool) *refState {
 // A request made before its first binding waits for that binding.
 func (r *Handle) Focus(window ...*Context) { r.focus("Focus", false, false, FocusOptions{}, window) }
 
-// FocusWith requests focus with options, as Focus does: PreventScroll keeps
+// FocusWith requests focus with options, as Focus does. PreventScroll keeps
 // the scroll containers around the control where they are when it takes the
-// focus, as Element.Focus(options) does.
+// focus, as Element.Focus(options) does. Visible shows the focus ring, as a
+// move by Tab does, including when the control already has the focus.
 func (r *Handle) FocusWith(options FocusOptions, window ...*Context) {
 	r.focus("FocusWith", false, false, options, window)
 }
@@ -229,6 +230,11 @@ func (rt *engine) applyFocusRequests() {
 		b.requested, b.options = false, FocusOptions{}
 		if rt.focused != b.focusID {
 			n.Focus(opts)
+			rt.consumed = true
+		} else if opts.Visible && !rt.focusVisible {
+			// Already focused from a click: show the ring without
+			// scrolling, and build again so the view reads FocusVisible.
+			rt.focusVisible = true
 			rt.consumed = true
 		}
 		if b.selectAll {
