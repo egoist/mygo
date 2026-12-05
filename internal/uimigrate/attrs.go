@@ -40,10 +40,11 @@ func Attrs(filename string, src []byte) ([]byte, bool, error) {
 	if bytes.Equal(out, src) {
 		return src, false, nil
 	}
-	out, err = m.fixImports(filename, out)
+	fixed, err := m.fixImports(filename, out)
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %w\n%s", filename, err, out)
 	}
+	out = fixed
 	return out, !bytes.Equal(out, src), nil
 }
 
@@ -525,7 +526,8 @@ func (m *attrMig) call(c *ast.CallExpr) (string, bool) {
 		return "", false
 	}
 	if id, ok := sel.X.(*ast.Ident); ok && id.Name == m.s {
-		return "", false
+		// An attribute, though named as a type was.
+		return m.text(c.Pos(), c.Lparen) + m.args(c), true
 	}
 	switch {
 	case attrMethods[sel.Sel.Name] && len(c.Args) == 1 && !c.Ellipsis.IsValid():
@@ -924,7 +926,14 @@ func (m *attrMig) shadow(first, rest ast.Expr) []string {
 			lit, ok2 = u.X.(*ast.CompositeLit)
 		}
 		if !ok2 || !m.isStyleType(lit.Type, "Shadows") {
-			return append(list, "/* TODO(mygo 1.0): s.Shadow(…) of "+m.render(rest)+" */")
+			if len(list) == 0 {
+				list = []string{m.s + ".BoxShadow{}"}
+			}
+			more := "*" + m.render(rest)
+			if ok && u.Op == token.AND {
+				more = m.render(u.X)
+			}
+			return []string{m.s + ".Shadow(" + join(list) + ", " + more + "...)"}
 		}
 		for _, e := range lit.Elts {
 			list = append(list, m.boxShadow(e))
@@ -964,6 +973,9 @@ func (m *attrMig) renamedType(sel *ast.SelectorExpr) (string, bool) {
 	if id.Name == m.s {
 		if n, ok := renamedTypes[sel.Sel.Name]; ok {
 			return m.s + "." + n, true
+		}
+		if sel.Sel.Name == "Shadows" {
+			return "[]" + m.s + ".BoxShadow", true
 		}
 	}
 	if id.Name == m.ui && sel.Sel.Name == "LivePose" {
@@ -1233,5 +1245,18 @@ func join(list []string) string {
 		}
 		b.WriteString(a)
 	}
+	return b.String()
+}
+
+// args returns the arguments of a call, from its parenthesis, rewritten.
+func (m *attrMig) args(c *ast.CallExpr) string {
+	var b strings.Builder
+	pos := c.Lparen
+	for _, a := range c.Args {
+		b.WriteString(m.text(pos, a.Pos()))
+		b.WriteString(m.render(a))
+		pos = a.End()
+	}
+	b.WriteString(m.text(pos, c.End()))
 	return b.String()
 }
