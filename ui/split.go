@@ -94,7 +94,7 @@ const (
 // size. Dragging the divider lays out the two panes, and what in them
 // follows their size.
 //
-//	ui.Split(app.sidebarWidth, app.files, app.editor).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+//	ui.Split(app.sidebarWidth, app.files, app.editor).Style(s.Width(s.Fill), s.Height(s.Fill))
 func Split(size *Signal[float32], first, second func()) *SplitElement {
 	return split(cur(), size, first, second, false, false)
 }

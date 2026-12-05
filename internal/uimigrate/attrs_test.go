@@ -21,3 +21,17 @@ func TestReadableFields(t *testing.T) {
 		}
 	}
 }
+
+// The examples of comments are rewritten, and those that do not parse
+// stay as they are.
+func TestAttrsComments(t *testing.T) {
+	src := "package ui\n\n// Tooltip shows.\n//\n//\tui.Text(file.Name).Style(ui.Style{MaxLines: 1})\n//\tui.Button(title).Style(ui.Style{MaxWidth: 160, NoWrap: true})\n//\n// More.\nfunc X() {\n\t// Not Go:\n\t//\tui.Box().Style(ui.Style{Width: …})\n}\n"
+	want := "package ui\n\n// Tooltip shows.\n//\n//\tui.Text(file.Name).Style(s.MaxLines(1))\n//\tui.Button(title).Style(s.MaxWidth(160), s.NoWrap(true))\n//\n// More.\nfunc X() {\n\t// Not Go:\n\t//\tui.Box().Style(ui.Style{Width: …})\n}\n"
+	out, changed := AttrsComments([]byte(src))
+	if !changed || string(out) != want {
+		t.Errorf("got\n%s\nwant\n%s", out, want)
+	}
+	if again, changed := AttrsComments(out); changed || string(again) != want {
+		t.Errorf("a second run changed it:\n%s", again)
+	}
+}

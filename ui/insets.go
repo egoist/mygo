@@ -23,7 +23,7 @@ func insetsOf(in platform.Insets) Insets {
 // the view, as a sheet, or along an edge, as a bar, pads for them:
 //
 //	safe := c.SafeArea()
-//	bar.Style(func() ui.Style { return ui.Style{Padding: s.Pad(8, 16, 8+safe.Get().Bottom, 16)} })
+//	bar.Style(s.Dynamic(func() s.Attr { return s.Padding(8, 16, 8+safe.Get().Bottom, 16) }))
 func (c *Context) SafeArea() Reader[Insets] {
 	e := c.e
 	if e.insetsSig == nil {

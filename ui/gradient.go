@@ -21,7 +21,7 @@ type GradientStop struct {
 // as the styles of states are: make gradients once, as package variables.
 //
 //	var sunset = &ui.LinearGradient{From: s.Hex("#f97316"), To: s.Hex("#db2777"), Angle: 135, Oklab: true}
-//	ui.Box().Style(ui.Style{Height: 80, Radius: 12, Gradient: sunset})
+//	ui.Box().Style(s.Height(80), s.Radius(12), ui.GradientFill(sunset))
 type Gradient interface {
 	// paintOp sets the paint of op, across its rectangle, and returns its
 	// colors outside the sRGB gamut (Painter.wide), the zero Color for

@@ -16,9 +16,9 @@ import (
 // frame as it follows signals: what it shows of the frame it reads in a
 // binding, which runs again for each frame made.
 //
-//	ui.Text("Hello").Style(func() ui.Style {
-//		return ui.Style{Opacity: s.Frac(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))}
-//	})
+//	ui.Text("Hello").Style(s.Dynamic(func() s.Attr {
+//		return s.Opacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))
+//	}))
 //
 // Interpolate and Spring turn the frame into positions, opacities and
 // colors, and Sequence shows a part of the video during some of its

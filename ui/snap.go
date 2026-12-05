@@ -43,9 +43,9 @@ var snapAnimation = Animation{Spring: SpringOptions{Duration: 400 * time.Millise
 // next place that way, as a wheel's notch. While the desktop asks for
 // less motion, it rests at once. 0 stops snapping.
 //
-//	ui.Row().ScrollSnap(s.SnapMandatory).Style(ui.Style{Overflow: s.ScrollX, Gap: 12}).Children(func() {
+//	ui.Row().ScrollSnap(s.SnapMandatory).Style(s.Overflow(s.ScrollX), s.Gap(12)).Children(func() {
 //		for _, card := range cards {
-//			cardView(card).Style(ui.Style{SnapAlign: s.Start})
+//			cardView(card).Style(s.SnapAlign(s.Start))
 //		}
 //	})
 func (el Element) ScrollSnap(mode style.Snap) Element {

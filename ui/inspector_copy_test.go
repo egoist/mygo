@@ -67,15 +67,15 @@ func TestInspectorRowMenuCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	styles := tt.Clipboard()
-	for _, s := range []string{"// Text", "ui.Style{\n", "}", "// Inherited\n", "// Box: "} {
+	for _, s := range []string{"// Text", "s.Of(\n", ")", "// Inherited\n", "// Box: "} {
 		if !strings.Contains(styles, s) {
 			t.Errorf("the styles lack %q:\n%s", s, styles)
 		}
 	}
 }
 
-// The styles copied write the fields the inspector turned off as comments,
-// in their place.
+// The styles copied write the attributes the inspector turned off as
+// comments, in their place.
 func TestInspectorCopiesStylesTurnedOffAsComments(t *testing.T) {
 	var box Element
 	tt, in := inspected(func() {
@@ -90,7 +90,7 @@ func TestInspectorCopiesStylesTurnedOffAsComments(t *testing.T) {
 	})
 	tt.Frame()
 	got := in.stylesText()
-	want := "ui.Style{\n\tWidth: 100,\n\tPadding: s.Pad(4),\n\t// Gap: 8,\n}"
+	want := "s.Of(\n\ts.Width(100),\n\ts.Padding(4),\n\t// s.Gap(8),\n)"
 	if !strings.Contains(got, want) {
 		t.Errorf("the styles copy as\n%s\nwithout\n%s", got, want)
 	}

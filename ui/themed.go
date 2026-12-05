@@ -21,9 +21,9 @@ type ThemeValue interface {
 // outside the column, keep the window's theme. Light beside dark, as a
 // theme picker previews them:
 //
-//	ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+//	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 //		for _, t := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-//			ui.Themed(t).Style(ui.Style{Grow: 1, Padding: s.Pad(16), Gap: 8}).Children(func() {
+//			ui.Themed(t).Style(s.Grow(1), s.Padding(16), s.Gap(8)).Children(func() {
 //				ui.Text("Preview")
 //				ui.Button("OK")
 //			})

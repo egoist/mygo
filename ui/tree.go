@@ -368,7 +368,7 @@ func Tree[T any, K comparable, V ListValue[T]](roots V, key func(T) K, children 
 // that calls Toggle, from Expanded and HasChildren (or with TreeRow.Arrow):
 //
 //	ui.TreeBase(roots, key, kids, func(n *Node, r ui.TreeRow) {
-//		ui.Row().Style(ui.Style{Padding: s.Pad(2, 0, 2, float32(r.Depth())*20)}).Children(func() {
+//		ui.Row().Style(s.Padding(2, 0, 2, float32(r.Depth())*20)).Children(func() {
 //			if r.HasChildren() {
 //				ui.ButtonBase().OnClick(r.Toggle).Children(func() { app.arrow(r) })
 //			}
@@ -444,8 +444,8 @@ func (t *TreeElement[T, K]) Indent(px float32) *TreeElement[T, K] {
 // assistive technology are the tree's. Set it as the tree is made.
 //
 //	tree.Prefix(func(r ui.TreeRow) {
-//		ui.Box().Style(ui.Style{Width: s.Px(16 * float32(r.Depth())), NoShrink: true})
-//		r.Arrow().Style(ui.Style{Width: 20, Height: 28}).Children(func() {
+//		ui.Box().Style(s.Width(16*float32(r.Depth())), s.NoShrink(true))
+//		r.Arrow().Style(s.Width(20), s.Height(28)).Children(func() {
 //			ui.Show(r.HasChildren(), func() { ui.Text(func() string { return chevron(r.Expanded()) }) })
 //		})
 //	})

@@ -9,9 +9,9 @@
 //	y := chart.NewLinear(0, 120).Nice(4)
 //	chart.Plot(chart.Axes{Left: y.Ticks(4), Bottom: x.Ticks(), Gap: 6}, func(area ui.Element) {
 //		for i, v := range sales {
-//			chart.Rect(x.Band(i), y.Span(0, v)).Style(ui.Style{Background: s.Palette.Accent, Radius: 4})
+//			chart.Rect(x.Band(i), y.Span(0, v)).Style(s.Background(s.Palette.Accent), s.Radius(4))
 //		}
-//	}).Style(ui.Style{Height: s.Px(200)})
+//	}).Style(s.Height(200))
 //
 // Positions along a plot are fractions of it, from 0 to 1: along x from its
 // left edge, and along y from its bottom up, the way values grow. Marks
@@ -73,7 +73,7 @@ type Axes struct {
 //				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, s.Palette.Border)
 //			}
 //		})
-//	}).Style(ui.Style{Height: s.Px(160)})
+//	}).Style(s.Height(160))
 //
 // The plot is a grid of three columns and three rows: its area is the
 // middle cell, the left and right axes the columns beside it, as wide as
@@ -202,7 +202,7 @@ func percent(f float32) style.Length { return style.Percent(100 * f) }
 // and y up it, as Rect places it: return it from a function of signals,
 // with a look merged over it, for a mark that follows them.
 //
-//	ui.Box().Style(func() ui.Style { return chart.RectStyle(x.Band(i), y.Span(0, v.Get())).With(bar) })
+//	ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(chart.RectStyle(x.Band(i), y.Span(0, v.Get())), bar) }))
 func RectStyle(x, y Span) style.Attr {
 	x0, x1 := min(x.Lo, x.Hi), max(x.Lo, x.Hi)
 	y0, y1 := min(y.Lo, y.Hi), max(y.Lo, y.Hi)
@@ -215,7 +215,7 @@ func RectStyle(x, y Span) style.Attr {
 // area, which you style as any other, and name for assistive technology.
 // Make it in the function of Plot.
 //
-//	chart.Rect(x.Band(i), y.Span(0, v)).Style(ui.Style{Background: s.Palette.Accent, Radius: 4}).Tooltip(label)
+//	chart.Rect(x.Band(i), y.Span(0, v)).Style(s.Background(s.Palette.Accent), s.Radius(4)).Tooltip(label)
 func Rect(x, y Span) ui.Element {
 	return ui.Box().BaseStyle(RectStyle(x, y))
 }
@@ -227,7 +227,7 @@ func Rect(x, y Span) ui.Element {
 // the left of the point. It returns the element holding what build makes.
 //
 //	chart.Anchor(x.At(i), y.At(v), s.Center, s.End, func() {
-//		ui.Text(label).Style(ui.Style{NoWrap: true})
+//		ui.Text(label).Style(s.NoWrap(true))
 //	})
 func Anchor(x, y float32, h, v style.Alignment, build func()) ui.Element {
 	var inner ui.Element
@@ -244,7 +244,7 @@ func Anchor(x, y float32, h, v style.Alignment, build func()) ui.Element {
 // plot and y up it, as a dot of a scatter plot or the point a selection is
 // on, and returns it to style.
 //
-//	chart.Point(x.At(v.Weight), y.At(v.Height), 8, 8).Style(ui.Style{Radius: 4, Background: s.Palette.Accent})
+//	chart.Point(x.At(v.Weight), y.At(v.Height), 8, 8).Style(s.Radius(4), s.Background(s.Palette.Accent))
 func Point(x, y, w, h float32) ui.Element {
 	var mark ui.Element
 	Anchor(x, y, style.Center, style.Center, func() {
@@ -302,7 +302,7 @@ type Selection struct {
 //	chart.Select(area, chart.Selection{Index: sel, Xs: func() []float32 { return xs }, Describe: describe})
 //	ui.Dynamic(func() {
 //		if i := sel.Get(); i >= 0 {
-//			chart.RuleX(xs[i], 1).Style(ui.Style{Background: s.Palette.Border})
+//			chart.RuleX(xs[i], 1).Style(s.Background(s.Palette.Border))
 //		}
 //	})
 func Select(area ui.Element, s Selection) ui.Element {

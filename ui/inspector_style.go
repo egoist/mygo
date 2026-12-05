@@ -5,7 +5,9 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"sync"
 
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
@@ -419,8 +421,59 @@ type inspEdit struct {
 	name string
 }
 
+// fieldUnits returns the units of the resolved style the field i is
+// made of, which an edit marks set and turning it off unsets: its own,
+// the sides of Padding, Margin and Borders, the parts of Pose.
+func fieldUnits(i int) []uint {
+	unitsOnce.Do(func() {
+		unitsOf = make([][]uint, len(styleFields))
+		for i := range styleFields {
+			name := styleFields[i].name
+			for u, unit := range sa.Units {
+				rest, ok := strings.CutPrefix(unit.Name, name)
+				switch {
+				case !ok:
+					continue
+				case rest == "",
+					name == "Pose",
+					(name == "Padding" || name == "Margin" || name == "Borders") &&
+						(rest == "Top" || rest == "Right" || rest == "Bottom" || rest == "Left" || rest == "Flags"):
+					unitsOf[i] = append(unitsOf[i], uint(u))
+				}
+			}
+		}
+	})
+	return unitsOf[i]
+}
+
+var (
+	unitsOnce sync.Once
+	unitsOf   [][]uint
+)
+
+// stateUnits are the units of the styles of states, by inspHover….
+var stateUnits = [...]uint{inspHover: sa.UHover, inspPressed: sa.UPressed, inspFocused: sa.UFocused,
+	inspFocusVisible: sa.UFocusVisible, inspDisabled: sa.UDisabled, inspChecked: sa.UChecked, inspInvalid: sa.UInvalid,
+	inspFocusWithin: sa.UFocusWithin, inspGroupHover: sa.UGroupHover, inspGroupPressed: sa.UGroupPressed,
+	inspGroupFocusWithin: sa.UGroupFocusWithin, inspEnter: sa.UEnter, inspExit: sa.UExit}
+
+// setIn reports whether s sets the field i: a value other than its zero,
+// or a zero an attribute gave (s.Width(0)).
+func setIn(s *cstyle, i int) (string, bool) {
+	v, ok := styleFields[i].get(s)
+	if !ok {
+		for _, u := range fieldUnits(i) {
+			if s.has(u) {
+				return v, true
+			}
+		}
+	}
+	return v, ok
+}
+
 // applyEdits returns s with edits applied, and the edits that do not
-// apply (a value that does not parse).
+// apply (a value that does not parse). A field typed is set, even to its
+// zero value, as an attribute of zero sets it; a field turned off is not.
 func applyEdits(s cstyle, edits []inspEdit) (cstyle, []bool) {
 	bad := make([]bool, len(edits))
 	for i, ed := range edits {
@@ -434,6 +487,7 @@ func applyEdits(s cstyle, edits []inspEdit) (cstyle, []bool) {
 			// A copy: the style the app shares stays as it is.
 			*p = &c
 			target = &c
+			sa.Mark(s.p(), stateUnits[ed.sub])
 		}
 		if ed.field < 0 {
 			bad[i] = true
@@ -446,6 +500,9 @@ func applyEdits(s cstyle, edits []inspEdit) (cstyle, []bool) {
 		}
 		if ed.off || strings.TrimSpace(ed.value) == "" {
 			f.unset(target)
+			for _, u := range fieldUnits(ed.field) {
+				sa.Unset(target.p(), u)
+			}
 			continue
 		}
 		xs, err := parseValues(ed.value)
@@ -453,6 +510,9 @@ func applyEdits(s cstyle, edits []inspEdit) (cstyle, []bool) {
 			c := *target
 			if err = f.set(&c, xs, ed.value); err == nil {
 				*target = c
+				for _, u := range fieldUnits(ed.field) {
+					sa.Mark(target.p(), u)
+				}
 			}
 		}
 		bad[i] = err != nil
@@ -464,9 +524,8 @@ func applyEdits(s cstyle, edits []inspEdit) (cstyle, []bool) {
 func declarations(s *cstyle) []inspDecl {
 	var out []inspDecl
 	for i := range styleFields {
-		f := &styleFields[i]
-		if v, ok := f.get(s); ok {
-			out = append(out, inspDecl{field: i, name: f.name, value: v})
+		if v, ok := setIn(s, i); ok {
+			out = append(out, inspDecl{field: i, name: styleFields[i].name, value: v})
 		}
 	}
 	return out
@@ -485,24 +544,61 @@ type inspDecl struct {
 	from nodeID
 }
 
-// styleLiteral writes the fields of s as a Go literal of Style, its state
-// styles included.
-func styleLiteral(s *cstyle) string {
+// styleAttrs writes what s sets as Go: the attributes giving it, its
+// states' included (s.Width(100), s.Hover(s.Opacity(0.8))).
+func styleAttrs(s *cstyle) string {
 	var parts []string
 	for _, d := range declarations(s) {
-		parts = append(parts, d.name+": "+d.value)
+		parts = append(parts, attrCall(d.name, d.value))
 	}
 	for sub := inspHover; sub <= inspExit; sub++ {
 		if p := *subStyle(s, sub); p != nil {
-			parts = append(parts, subStyleNames[sub]+": &"+styleLiteral(p))
+			parts = append(parts, valuePkg+subStyleNames[sub]+"("+styleAttrs(p)+")")
 		}
 	}
-	return stylePkg + "Style{" + strings.Join(parts, ", ") + "}"
+	return strings.Join(parts, ", ")
 }
 
-// changesAsGo writes what the Styles tab changed, by element: the style
-// to merge over the element's Style (its fields, a state's style whole),
-// and the fields turned off, to remove from where the view sets them.
+// attrCall writes the attribute setting the field name to value, which
+// is the value as the Styles tab writes it: s.Width(100), s.Padding(8,
+// 12).
+func attrCall(name, value string) string {
+	// args returns the arguments of value, a call of fn, or value.
+	args := func(fn string) string {
+		if a, ok := strings.CutPrefix(value, valuePkg+fn+"("); ok {
+			return strings.TrimSuffix(a, ")")
+		}
+		return value
+	}
+	switch name {
+	case "Padding", "Margin":
+		return valuePkg + name + "(" + args("Pad") + ")"
+	case "Borders":
+		return valuePkg + "BorderWidth(" + args("Pad") + ")"
+	case "Corners":
+		return valuePkg + "Radius(" + args("Round") + ")"
+	case "Opacity":
+		return valuePkg + "Opacity(" + args("Frac") + ")"
+	case "Shadows":
+		return valuePkg + "Shadow(" + value + ")"
+	case "Start", "End":
+		return valuePkg + "Inset" + name + "(" + value + ")"
+	case "Gradient":
+		return stylePkg + "GradientFill(" + value + ")"
+	case "BorderGradient":
+		return stylePkg + "BorderGradient(" + value + ")"
+	case "Transition":
+		return stylePkg + "Animate(" + value + ")"
+	case "TextStroke", "TextShadow", "Attach":
+		return value // a call already
+	}
+	return valuePkg + name + "(" + value + ")"
+}
+
+// changesAsGo writes what the Styles tab changed, by element: the
+// attributes to give after the element's (its properties, a state's
+// whole), and the properties turned off, to remove from where the view
+// sets them.
 func (in *inspector) changesAsGo() string {
 	var b strings.Builder
 	e := in.e
@@ -539,6 +635,9 @@ func (in *inspector) changesAsGo() string {
 					c := set
 					if xs, err := parseValues(v); err == nil && f.set(&c, xs, v) == nil {
 						set = c
+						for _, u := range fieldUnits(x.field) {
+							sa.Mark(set.p(), u)
+						}
 					}
 					continue
 				}
@@ -561,7 +660,7 @@ func (in *inspector) changesAsGo() string {
 		}
 		b.WriteByte('\n')
 		if set != (cstyle{}) {
-			b.WriteString(".Style(" + styleLiteral(&set) + ")\n")
+			b.WriteString(".Style(" + styleAttrs(&set) + ")\n")
 		}
 		for _, r := range removed {
 			b.WriteString("// Remove " + r + "\n")

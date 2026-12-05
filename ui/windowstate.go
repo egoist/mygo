@@ -16,12 +16,12 @@ import (
 // which window has the user's input with it:
 //
 //	active := c.WindowActive()
-//	ui.Text("●").Style(func() ui.Style {
+//	ui.Text("●").Style(s.Dynamic(func() s.Attr {
 //		if active.Get() {
-//			return ui.Style{TextColor: s.Palette.Accent}
+//			return s.TextColor(s.Palette.Accent)
 //		}
-//		return ui.Style{TextColor: s.Palette.TextMuted}
-//	})
+//		return s.TextColor(s.Palette.TextMuted)
+//	}))
 func (c *Context) WindowActive() Reader[bool] {
 	e := c.e
 	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {

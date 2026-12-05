@@ -19,9 +19,9 @@ type NativeWebView = surface.WebView
 // stretches across its container (AlignSelf Stretch), and takes the room
 // along it with Grow or a size:
 //
-//	ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+//	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 //		sidebar()
-//		ui.WebView(app.docs).Style(ui.Style{Grow: 1})
+//		ui.WebView(app.docs).Style(s.Grow(1))
 //	})
 //
 // The web view shows while its element is in the window and not hidden,

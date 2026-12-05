@@ -35,7 +35,7 @@ type ruleCode struct{}
 // wraps draws them between the children of each line, and a List below
 // each of its rows but the last:
 //
-//	ui.Row().Style(ui.Style{Gap: 13}).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
+//	ui.Row().Style(s.Gap(13)).Dividers(s.Rule{Width: 1, Color: s.Palette.Border})
 func (el Element) Dividers(r style.Rule) Element {
 	if id := el.node(); id != 0 {
 		el.rules(id).dividers = r

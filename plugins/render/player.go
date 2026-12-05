@@ -22,7 +22,7 @@ import (
 //
 //	player, err := render.NewPlayer(comp)
 //	...
-//	ui.Video(player).Style(ui.Style{Width: s.Fill})
+//	ui.Video(player).Style(s.Width(s.Fill))
 func NewPlayer(comp Composition) (*ui.VideoPlayer, error) {
 	if err := comp.validate(); err != nil {
 		return nil, err

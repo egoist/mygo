@@ -76,7 +76,7 @@ const (
 // the content box:
 //
 //	solid := &ui.LinearGradient{From: black, To: black}
-//	ring.Style(ui.Style{Radius: 20, Padding: s.Pad(1.5), Gradient: rainbow}).Mask(
+//	ring.Style(s.Radius(20), s.Padding(1.5), ui.GradientFill(rainbow)).Mask(
 //		ui.Mask{Image: solid, Box: ui.MaskContentBox, Composite: ui.MaskExclude},
 //		ui.Mask{Image: solid},
 //	)

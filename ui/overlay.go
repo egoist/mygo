@@ -14,7 +14,7 @@ import (
 //
 //	ui.Show(offline, func() {
 //		ui.Overlay(func() {
-//			ui.Text("Offline").Style(ui.Style{Position: s.Absolute, Top: 12, Right: 12})
+//			ui.Text("Offline").Style(s.Position(s.Absolute), s.Top(12), s.Right(12))
 //		})
 //	})
 func Overlay(fn func()) {
@@ -96,7 +96,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 // goes to the other side. Popover is PopoverBase with the theme's look:
 //
 //	ui.PopoverBase(more, open, func(panel ui.Element) {
-//		panel.Style(ui.Style{Padding: s.Pad(12), Radius: 12, Background: s.Palette.Surface})
+//		panel.Style(s.Padding(12), s.Radius(12), s.Background(s.Palette.Surface))
 //		ui.Text("Shared with 3 people")
 //	}, ui.Placement{Side: ui.SideRight, Offset: 8})
 func PopoverBase(anchor Element, open *Signal[bool], fn func(panel Element), place ...Placement) {
@@ -127,7 +127,7 @@ func popoverBase(c *Context, anchor Element, open *Signal[bool], fn func(panel E
 //
 //	ui.Show(app.unread, func() {
 //		ui.AttachTo(inbox, ui.Placement{Side: ui.SideRight, Offset: 6}, func(panel ui.Element) {
-//			ui.Text("New mail").Style(ui.Style{Padding: s.Pad(4, 8), Radius: 6, Background: s.Palette.Accent})
+//			ui.Text("New mail").Style(s.Padding(4, 8), s.Radius(6), s.Background(s.Palette.Accent))
 //		})
 //	})
 func AttachTo(target Element, place Placement, fn func(panel Element)) {
@@ -188,7 +188,7 @@ func dialogStyle() style.Attr {
 // had it as it opened.
 //
 //	ui.Dialog(renaming, func(panel ui.Element) {
-//		ui.Text("Rename").Style(ui.Style{FontWeight: s.Bold})
+//		ui.Text("Rename").Style(s.FontWeight(s.Bold))
 //		ui.TextInput(name).OnSubmit(func() { renaming.Set(false) })
 //	})
 func Dialog(open *Signal[bool], fn func(panel Element)) {
@@ -212,8 +212,8 @@ func Dialog(open *Signal[bool], fn func(panel Element)) {
 // dimmed backdrop centering a panel.
 //
 //	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-//		backdrop.Style(ui.Style{Justify: s.End, Background: s.RGBA(0, 0, 0, 0.3)})
-//		panel.Style(ui.Style{Padding: s.Pad(16), Background: s.Palette.Background, Radius: 16})
+//		backdrop.Style(s.Justify(s.End), s.Background(s.RGBA(0, 0, 0, 0.3)))
+//		panel.Style(s.Padding(16), s.Background(s.Palette.Background), s.Radius(16))
 //		ui.Text("Share")
 //	})
 func DialogBase(open *Signal[bool], fn func(backdrop, panel Element)) {

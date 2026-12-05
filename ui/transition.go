@@ -18,11 +18,11 @@ import (
 // binding or a component, and the window draws frames only while one
 // moves.
 //
-//	button := ui.Style{
-//		Background: s.Palette.Surface,
-//		Hover:      &ui.Style{Background: s.Palette.SurfaceHover, Pose: s.Pose{Y: -1}},
-//		Transition: &ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}},
-//	}
+//	button := s.Of(
+//		s.Background(s.Palette.Surface),
+//		s.Hover(s.Background(s.Palette.SurfaceHover), s.Y(-1)),
+//		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}}),
+//	)
 //
 // With none of its properties set, it animates every one that paints:
 // Colors (background, border and text colors), Opacity, Radius (and

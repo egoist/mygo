@@ -12,7 +12,7 @@ import (
 // with it, under the bar, as long as the bar and 10 DIPs more when soft,
 // as long as the bar when hard:
 //
-//	ui.Box().Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Left: s.Px(0), Right: s.Px(0), Height: s.Px(74)}).
+//	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(74)).
 //		Material(glass.ScrollEdge{})
 //
 // Its looks are macOS 27's, measured from SwiftUI's: the soft edge fades

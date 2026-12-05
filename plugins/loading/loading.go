@@ -5,7 +5,7 @@
 //
 //	loading.Arc()
 //	loading.Ring(loading.Options{Size: 32, Color: s.Palette.Accent, Easing: loading.EaseInOut})
-//	ui.Row().Style(ui.Style{Gap: 8}).Children(func() {
+//	ui.Row().Style(s.Gap(8)).Children(func() {
 //		loading.BouncingDots(loading.Options{Size: 12})
 //		ui.Text("Thinking")
 //	})

@@ -24,15 +24,15 @@ import (
 //
 //	hovered := ui.NewSignal(false)
 //	ui.Row().OnHover(hovered.Set).Children(func() {
-//		ui.Text(item.Title).Style(ui.Style{Grow: 1})
+//		ui.Text(item.Title).Style(s.Grow(1))
 //		ui.Button("Delete").OnClick(remove).
 //			IgnoreInput(func() bool { return !hovered.Get() }).
-//			Style(func() ui.Style {
+//			Style(s.Dynamic(func() s.Attr {
 //				if hovered.Get() {
-//					return ui.Style{}
+//					return s.Attr{}
 //				}
-//				return ui.Style{Opacity: s.Frac(0)}
-//			})
+//				return s.Opacity(0)
+//			}))
 //	})
 //
 // Unlike HTML's inert, it leaves them to assistive technology:

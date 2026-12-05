@@ -14,12 +14,12 @@ import (
 // background unless its style says otherwise:
 //
 //	vibrant := c.Vibrancy()
-//	c.Root().Style(func() ui.Style {
+//	c.Root().Style(s.Dynamic(func() s.Attr {
 //		if vibrant.Get() {
-//			return ui.Style{Background: s.Transparent}
+//			return s.Background(s.Transparent)
 //		}
-//		return ui.Style{}
-//	})
+//		return s.Attr{}
+//	}))
 func (c *Context) Vibrancy() Reader[bool] {
 	e := c.e
 	if m, ok := e.material.(*reactive.Signal[bool]); ok {

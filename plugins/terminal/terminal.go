@@ -5,7 +5,7 @@
 //	term, err := terminal.New(terminal.Options{})
 //	...
 //	mygo.NewWindow(mygo.WindowOptions{Title: "Terminal", Content: ui.View(func() {
-//		terminal.View(term).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Focus()
+//		terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
 //	})})
 //
 // It does what terminals do: colors, styles and Unicode (wide characters,

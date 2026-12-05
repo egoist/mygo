@@ -54,8 +54,8 @@ var linkSpan = &lazyStyle{make: func() style.Attr {
 //	ui.RichText(func() {
 //		ui.Text("Read ")
 //		ui.Link("the guide", "https://example.com/guide")
-//		ui.Text(" to start, ").Style(ui.Style{FontWeight: s.Bold})
-//		ui.Textf("%d drafts", drafts).Style(ui.Style{TextColor: s.Palette.Danger})
+//		ui.Text(" to start, ").Style(s.FontWeight(s.Bold))
+//		ui.Textf("%d drafts", drafts).Style(s.TextColor(s.Palette.Danger))
 //	})
 //
 // A Text, Textf or Link inside it is a run of its words: its Style goes
@@ -109,7 +109,7 @@ func RichText(content func()) Element {
 //
 //	ui.RichText(func() {
 //		ui.Text("Run ")
-//		ui.Spans(highlight(code)).Style(ui.Style{Font: "monospace"})
+//		ui.Spans(highlight(code)).Style(s.Font("monospace"))
 //	})
 func Spans[V SpansValue](spans V) Element {
 	c := here()

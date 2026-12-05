@@ -215,7 +215,7 @@ type cstyle struct {
 	MaxLines int
 	NoWrap   bool
 	// Underline and Strikethrough draw lines along the text, as a link's
-	// on hover: Hover: &ui.Style{Underline: true}.
+	// on hover: s.Hover(s.Underline(true)).
 	Underline, Strikethrough bool
 	// FixedLineHeight is the height of a line in DIPs, whatever the font
 	// size, over LineHeight: rows of text that line up with a grid.
@@ -301,10 +301,9 @@ type cstyle struct {
 	// FocusVisible, Disabled, Checked, Invalid. An element's own states
 	// win over its group's.
 	//
-	// Merging a style over another merges their states' styles field by
-	// field too, as their own fields: the Hover an app gives a Link keeps
-	// its underline. An empty one, &ui.Style{}, takes away the state's
-	// style under it, as a widget's.
+	// Merging a style over another merges their states' styles property
+	// by property too, as their own: the s.Hover an app gives a Link
+	// keeps its underline.
 	Hover, Pressed, Focused, FocusVisible, Disabled, Checked, Invalid *cstyle
 	FocusWithin, GroupHover, GroupPressed, GroupFocusWithin           *cstyle
 

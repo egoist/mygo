@@ -87,14 +87,14 @@ func TestInspectorInsetShadow(t *testing.T) {
 	for _, d := range declarations(ptr(resolved(s))) {
 		got = append(got, d.name+": "+d.value)
 	}
-	want := []string{`Shadow: s.Shadow{Y: 2, Blur: 4, Color: s.Hex("#000000")}`,
-		`Shadows: &s.Shadows{{Blur: 1, Color: s.Hex("#ffffff"), Inset: true}}`}
+	want := []string{`Shadow: s.BoxShadow{Y: 2, Blur: 4, Color: s.Hex("#000000")}`,
+		`Shadows: s.BoxShadow{Blur: 1, Color: s.Hex("#ffffff"), Inset: true}`}
 	if !slices.Equal(got, want) {
 		t.Errorf("the shadows show as %q", got)
 	}
 	// An inset shadow, typed as it shows, reads back.
 	i := fieldIndex("Shadow")
-	inset := `s.Shadow{Blur: 1, Color: s.Hex("#ffffff"), Inset: true}`
+	inset := `s.BoxShadow{Blur: 1, Color: s.Hex("#ffffff"), Inset: true}`
 	s2, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: inset}})
 	if v, _ := styleFields[i].get(&s2); bad[0] || v != inset || !s2.Shadow.Inset {
 		t.Errorf("%s reads back as %s (%v)", inset, v, bad[0])

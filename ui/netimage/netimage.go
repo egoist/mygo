@@ -1,6 +1,6 @@
 // Package netimage shows pictures from the network, in any window of native UI:
 //
-//	netimage.Image("https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
+//	netimage.Image("https://example.com/cat.jpg").Style(s.Width(80), s.Height(80), s.Radius(8))
 //
 // It is what a feed, a chat or a shop needs of every picture: while it comes a
 // placeholder holds its place; once it came it fades in. Pictures stay in memory
@@ -56,7 +56,7 @@ type Options struct {
 // the picture, fading in. Give it a size with Style; the picture fills it
 // as Options.Fit says.
 //
-//	netimage.Image("https://example.com/cat.jpg").Style(ui.Style{Width: s.Px(80), Height: s.Px(80), Radius: 8})
+//	netimage.Image("https://example.com/cat.jpg").Style(s.Width(80), s.Height(80), s.Radius(8))
 func Image(url string, o ...Options) ui.Element {
 	c := ui.Current()
 	var opt Options

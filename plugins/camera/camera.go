@@ -5,7 +5,7 @@
 //
 //	cam, err := camera.New(win, camera.Options{})
 //	...
-//	ui.WebView(cam).Style(ui.Style{Width: s.Fill, Height: s.Fill}) // in the view; what it draws after shows over the preview
+//	ui.WebView(cam).Style(s.Width(s.Fill), s.Height(s.Fill)) // in the view; what it draws after shows over the preview
 //	path, err := cam.TakePhoto(ctx)
 //
 // To scan a QR code, as an app imports a link or a key shown on another screen:

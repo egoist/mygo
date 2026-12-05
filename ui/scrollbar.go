@@ -369,7 +369,7 @@ func (el Element) ScrollbarStyle(st ScrollbarStyle) Element {
 // floats over the content, as a toolbar the content scrolls under, which
 // AppKit's scrollerInsets and UIKit's scroll indicator insets do:
 //
-//	ui.ScrollView().Style(ui.Style{Padding: s.Pad(64, 16, 16)}).ScrollbarInsets(s.Pad(64, 0, 0))
+//	ui.ScrollView().Style(s.Padding(64, 16, 16)).ScrollbarInsets(s.Pad(64, 0, 0))
 func (el Element) ScrollbarInsets(in style.Edges) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.barsOf(id).inset = in

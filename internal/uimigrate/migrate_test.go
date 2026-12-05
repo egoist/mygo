@@ -257,7 +257,7 @@ func TestChanges(t *testing.T) {
 	}
 	out, notes := string(got.Source), strings.Join(got.Notes, "\n")
 	for _, want := range []string{
-		`ui.TextInput(nil).Placeholder("Name").Focus()`, // the input's methods first
+		`ui.TextInput(nil).Placeholder("Name").Focus()`,      // the input's methods first
 		`ui.Box().AnimatePose(s.Transform{X: 4}, ui.Smooth)`, // no Fade
 		`t.Tab().Children(`,
 		`ui.TabsBase(nil)`,

@@ -505,7 +505,7 @@ type MenuParts struct {
 //	m := ui.MenuBase(open)
 //	m.Trigger.Label("More").Children(func() { ui.Icon(dots) })
 //	m.Popup(func(panel ui.Element) {
-//		panel.Style(ui.Style{Padding: s.Pad(4), Radius: 8, Background: s.Palette.Background})
+//		panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Background))
 //		m.Item().Style(itemStyle).OnClick(app.duplicate).Children(func() { ui.Text("Duplicate") })
 //	})
 //

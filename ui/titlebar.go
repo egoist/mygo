@@ -20,10 +20,10 @@ type TitleBar struct{ Height, Left, Right, Bottom float32 }
 // the controls, and let the title bar drag the window:
 //
 //	bar := c.TitleBar()
-//	ui.Row().DragWindow().Style(func() ui.Style {
+//	ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
 //		b := bar.Get()
-//		return ui.Style{Height: s.Px(max(b.Height, 32)), Padding: s.Pad(0, b.Right, 0, b.Left)}
-//	})
+//		return s.Of(s.Height(max(b.Height, 32)), s.Padding(0, b.Right, 0, b.Left))
+//	}))
 func (c *Context) TitleBar() Reader[TitleBar] {
 	e := c.e
 	if bar, ok := e.bar.(*reactive.Signal[TitleBar]); ok {

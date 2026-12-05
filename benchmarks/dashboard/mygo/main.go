@@ -23,9 +23,8 @@
 //     opens as the pointer goes down on it, as MyGo's menu buttons do, and
 //     a second press on it closes it, as does choosing an item. Items
 //     highlight under the pointer (Hover) and with the keyboard (Focused).
-//   - Segmented control: ui.SegmentedBase styled to the spec. ui.Segmented's
-//     own border and 2 DIP gap cannot be taken away (a zero field of
-//     ui.Style is "not set").
+//   - Segmented control: ui.SegmentedBase styled to the spec, which has
+//     none of ui.Segmented's own border and 2 DIP gap.
 //   - Switches: the built-in ui.Switch, whose track is 36x20 with a 16 DIP
 //     knob (no style reaches the track), centered in the spec's 40x22 box,
 //     which takes the clicks. The off track is the theme's Border

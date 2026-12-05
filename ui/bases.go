@@ -22,7 +22,7 @@ import (
 // children and a Style:
 //
 //	ui.ButtonBase().Label("Close").OnClick(close).
-//		Style(ui.Style{Padding: s.Pad(6), Radius: 6, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}).
+//		Style(s.Padding(6), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
 //		Children(func() { ui.Icon(xmark) })
 func ButtonBase() Element { return buttonBase(here()) }
 
@@ -51,7 +51,7 @@ var (
 // checked is true. It is a row. Draw its box from checked, and give it a
 // Label or a text.
 //
-//	ui.CheckboxBase(agree).Style(ui.Style{Gap: 6}).Children(func() {
+//	ui.CheckboxBase(agree).Style(s.Gap(6)).Children(func() {
 //		app.box(agree)
 //		ui.Text("I agree")
 //	})
@@ -125,14 +125,14 @@ func SwitchBase(on *Signal[bool]) Element {
 // slider follows; a value left outside a range that changed stays until
 // the slider sets it. Draw it from value, as with Draw:
 //
-//	sl := ui.SliderBase(volume, 0, 1).Style(ui.Style{Height: 20, Width: 160})
+//	sl := ui.SliderBase(volume, 0, 1).Style(s.Height(20), s.Width(160))
 //	sl.Draw(func(p *ui.Painter, r ui.Rect) { app.drawTrack(p, r, volume.Peek()) })
 //	ui.Effect(func() { volume.Get(); sl.Repaint() })
 //
 // options, at most one, make it vertical and give it steps:
 //
 //	ui.SliderBase(app.gain, -12, 12, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.5}).
-//		Style(ui.Style{Width: 24, Height: 160})
+//		Style(s.Width(24), s.Height(160))
 func SliderBase[L, H FloatValue](value *Signal[float64], lo L, hi H, options ...SliderOptions) Element {
 	if len(options) > 1 {
 		panic("ui: SliderBase takes at most one SliderOptions")

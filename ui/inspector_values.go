@@ -152,25 +152,25 @@ func fmtShadow(s style.BoxShadow) string {
 	if s.Inset {
 		parts = append(parts, "Inset: true")
 	}
-	return valuePkg + "Shadow{" + strings.Join(parts, ", ") + "}"
+	return valuePkg + "BoxShadow{" + strings.Join(parts, ", ") + "}"
 }
 
 // fmtTextStroke and fmtTextShadow write a text's stroke and shadow as the
 // calls making them.
 func fmtTextStroke(t textStroke) string {
-	return stylePkg + "NewTextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
+	return stylePkg + "TextStroke(" + fmtNum(t.width) + ", " + fmtColor(t.color) + ")"
 }
 
 func fmtTextShadow(t textShadow) string {
-	return stylePkg + "NewTextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
+	return stylePkg + "TextShadow(" + fmtNum(t.x) + ", " + fmtNum(t.y) + ", " + fmtNum(t.blur) + ", " + fmtColor(t.color) + ")"
 }
 
 func fmtShadows(s *[]style.BoxShadow) string {
 	parts := make([]string, len(*s))
 	for i, sh := range *s {
-		parts[i] = strings.TrimPrefix(fmtShadow(sh), valuePkg+"Shadow")
+		parts[i] = fmtShadow(sh)
 	}
-	return "&" + valuePkg + "Shadows{" + strings.Join(parts, ", ") + "}"
+	return strings.Join(parts, ", ")
 }
 
 func fmtCorners(c style.Corners) string {
@@ -241,7 +241,7 @@ func fmtPose(p style.Transform) string {
 	if _, ok := p.OriginY.Value(); ok {
 		parts = append(parts, "OriginY: "+fmtFraction(p.OriginY))
 	}
-	return valuePkg + "Pose{" + strings.Join(parts, ", ") + "}"
+	return valuePkg + "Transform{" + strings.Join(parts, ", ") + "}"
 }
 
 func fmtTrack(t style.Track) string {
@@ -892,7 +892,7 @@ func setNums(fs map[string]valExpr, nums map[string]*float32) error {
 
 func toShadow(x valExpr) (style.BoxShadow, error) {
 	var sh style.BoxShadow
-	fs, err := literal(x, "Shadow")
+	fs, err := literal(x, "BoxShadow")
 	if err != nil {
 		return sh, err
 	}
@@ -918,7 +918,7 @@ func toShadow(x valExpr) (style.BoxShadow, error) {
 }
 
 // textCall reads the numbers and the last color of a call of name with n
-// arguments, as NewTextStroke(2, c).
+// arguments, as TextStroke(2, c).
 func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
 	if !x.call || !strings.EqualFold(x.name, name) || len(x.args) != n {
 		return nil, style.Color{}, errValue
@@ -936,7 +936,7 @@ func textCall(x valExpr, name string, n int) ([]float32, style.Color, error) {
 }
 
 func toTextStroke(x valExpr) (textStroke, error) {
-	v, c, err := textCall(x, "NewTextStroke", 2)
+	v, c, err := textCall(x, "TextStroke", 2)
 	if err != nil {
 		return textStroke{}, err
 	}
@@ -944,7 +944,7 @@ func toTextStroke(x valExpr) (textStroke, error) {
 }
 
 func toTextShadow(x valExpr) (textShadow, error) {
-	v, c, err := textCall(x, "NewTextShadow", 4)
+	v, c, err := textCall(x, "TextShadow", 4)
 	if err != nil {
 		return textShadow{}, err
 	}
@@ -953,7 +953,7 @@ func toTextShadow(x valExpr) (textShadow, error) {
 
 func toPose(x valExpr) (style.Transform, error) {
 	var po style.Transform
-	fs, err := literal(x, "Pose")
+	fs, err := literal(x, "Transform")
 	if err != nil {
 		return po, err
 	}

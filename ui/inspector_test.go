@@ -345,7 +345,7 @@ func TestInspectorEditsStyles(t *testing.T) {
 	}
 	want := []string{
 		`// Column key="box"`,
-		`.Style(ui.Style{Width: 180, Background: s.Palette.Accent, Opacity: s.Frac(0.5)})`,
+		`.Style(s.Width(180), s.Background(s.Palette.Accent), s.Opacity(0.5))`,
 		`// Remove Radius (10)`,
 	}
 	for _, w := range want {
@@ -612,10 +612,10 @@ func TestInspectorValues(t *testing.T) {
 		{"Wrap", "true", "true"},
 		{"GapY", "6", "6"},
 		{"JustifyItems", "s.Center", "s.Center"},
-		{"Shadow", "s.Shadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.Shadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
-		{"Shadow", "Shadow{Blur: 4}", "s.Shadow{Blur: 4}"},
-		{"Pose", "s.Pose{Y: -2, Scale: 1.05}", "s.Pose{Y: -2, Scale: 1.05}"},
-		{"Pose", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Pose{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
+		{"Shadow", "s.BoxShadow{Y: 2, Blur: 8, Color: s.Hex(\"#00000040\")}", `s.BoxShadow{Y: 2, Blur: 8, Color: s.Hex("#00000040")}`},
+		{"Shadow", "BoxShadow{Blur: 4}", "s.BoxShadow{Blur: 4}"},
+		{"Pose", "s.Transform{Y: -2, Scale: 1.05}", "s.Transform{Y: -2, Scale: 1.05}"},
+		{"Pose", "s.Transform{Rotate: 45, OriginX: s.Frac(0), OriginY: 50%}", "s.Transform{Rotate: 45, OriginX: s.Frac(0), OriginY: s.Frac(0.5)}"},
 	} {
 		i := fieldIndex(tc.field)
 		s, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: tc.typed}})
@@ -651,7 +651,7 @@ func TestInspectorValues(t *testing.T) {
 	}
 	for _, tc := range []struct{ field, typed string }{
 		{"Width", "wide"}, {"Padding", "1 2 3"}, {"Background", "#zz"}, {"Align", "s.Bold"}, {"Gap", "50%"},
-		{"Shadow", "s.Shadow{Depth: 2}"}, {"Shadow", "s.Pose{Y: 2}"}, {"Pose", "s.Pose{Y: wide}"}, {"Shadow", "s.Shadow{Y: 2, Y: 3}"},
+		{"Shadow", "s.BoxShadow{Depth: 2}"}, {"Shadow", "s.Transform{Y: 2}"}, {"Pose", "s.Transform{Y: wide}"}, {"Shadow", "s.BoxShadow{Y: 2, Y: 3}"},
 		{"Transition", "&ui.Transition{Colors: 1}"}, {"Transition", "&ui.Transition{Animation: ui.Animation{Duration: 200}}"},
 		{"Transition", "&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Bounce: 0.2, Stiffness: 100}}}"},
 	} {
@@ -660,9 +660,13 @@ func TestInspectorValues(t *testing.T) {
 			t.Errorf("%s: %s reads", tc.field, tc.typed)
 		}
 	}
-	lit := styleLiteral(ptr(resolved(style.Width(style.Fill), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover)))))
-	if want := "ui.Style{Width: s.Fill, Gap: 8, Hover: &ui.Style{Background: s.Palette.SurfaceHover}}"; lit != want {
-		t.Errorf("styleLiteral: %s", lit)
+	lit := styleAttrs(ptr(resolved(style.Width(style.Fill), style.Gap(8), style.Hover(style.Background(style.Palette.SurfaceHover)))))
+	if want := "s.Width(s.Fill), s.Gap(8), s.Hover(s.Background(s.Palette.SurfaceHover))"; lit != want {
+		t.Errorf("styleAttrs: %s", lit)
+	}
+	// Explicit zeros are attributes too.
+	if lit := styleAttrs(ptr(resolved(style.Width(0), style.Italic(false), style.Opacity(0)))); lit != "s.Width(s.Px(0)), s.Opacity(0), s.Italic(false)" {
+		t.Errorf("styleAttrs of zeros: %s", lit)
 	}
 	if v, ok := stepNumber("s.Pad(8, 16)", 1); !ok || v != "s.Pad(9, 16)" {
 		t.Errorf("stepNumber: %s", v)

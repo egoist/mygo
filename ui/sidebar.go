@@ -98,7 +98,7 @@ func (s *sidebarSection) describe(n *platform.AccessNode) {
 //			})
 //			ui.SidebarItem("sent", sentIcon, "Sent")
 //		})
-//	}).Style(ui.Style{Width: 220})
+//	}).Style(s.Width(220))
 //
 // Choosing an item changes two items' looks: the one chosen and the one
 // it leaves. Assistive technology sees a tree, whose sections hold their

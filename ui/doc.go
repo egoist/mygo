@@ -10,8 +10,8 @@
 //
 //	func counter() {
 //		n := ui.NewSignal(0)
-//		ui.Column().Style(ui.Style{Gap: 12, Align: s.Center}).Children(func() {
-//			ui.Textf("%d", n).Style(ui.Style{FontSize: 48})
+//		ui.Column().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+//			ui.Textf("%d", n).Style(s.FontSize(48))
 //			ui.Button("Increment").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
 //		})
 //	}

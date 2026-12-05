@@ -12,7 +12,7 @@
 //	st := &editor.State{Buffer: editor.NewBuffer(src)}
 //	st.Buffer.SetLanguage(editor.LanguageFor("main.go"))
 //	// In the view:
-//	editor.View(st).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+//	editor.View(st).Style(s.Width(s.Fill), s.Height(s.Fill))
 //
 // The editor is retained, as the rest of package ui: it makes the
 // elements of the lines in view as they come into it, and lays out and

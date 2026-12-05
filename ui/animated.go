@@ -27,7 +27,7 @@ import (
 // binding, which builds and compares a whole style each frame:
 //
 //	x := ui.NewAnimated(0, ui.Snappy)
-//	ui.Box().Style(card).Pose(ui.LivePose{X: x})
+//	ui.Box().Style(card).Style(ui.LivePose(ui.AnimatedPose{X: x}))
 //	ui.Button("Move").OnClick(func() { x.Set(200) })
 //
 // It is used on the main thread, as in handlers and effects. While the

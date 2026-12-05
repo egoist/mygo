@@ -1621,7 +1621,9 @@ func (m *attrMig) shadowing(filename string) map[int]string {
 // as what Resolve returns: s.Resolve(st).Width(). Package ui reads its
 // resolved style's fields.
 func (m *attrMig) read(x *ast.SelectorExpr) (string, bool) {
-	if m.inUI || !readable[x.Sel.Name] {
+	if m.inUI || !readable[x.Sel.Name] || m.called[x] {
+		// A field of a style is read, not called: x.Style.FontSize() is a
+		// method of another type's.
 		return "", false
 	}
 	switch v := x.X.(type) {
@@ -1690,4 +1692,54 @@ func (m *attrMig) otherStyles() map[string]bool {
 		}
 	}
 	return m.others
+}
+
+// AttrsComments rewrites the Go of the code blocks of a Go file's
+// comments (lines of "//" and a tab) as AttrsMarkdown does Markdown's: a
+// block that does not parse stays as it is.
+func AttrsComments(src []byte) ([]byte, bool) {
+	lines := strings.SplitAfter(string(src), "\n")
+	var out strings.Builder
+	changed := false
+	prefixOf := func(l string) string {
+		t := strings.TrimLeft(l, " \t")
+		if !strings.HasPrefix(t, "//\t") {
+			return ""
+		}
+		return l[:len(l)-len(t)] + "//\t"
+	}
+	for i := 0; i < len(lines); i++ {
+		prefix := prefixOf(lines[i])
+		if prefix == "" {
+			out.WriteString(lines[i])
+			continue
+		}
+		j := i
+		var b strings.Builder
+		for j < len(lines) && prefixOf(lines[j]) == prefix {
+			b.WriteString(strings.TrimPrefix(lines[j], prefix))
+			j++
+		}
+		block := b.String()
+		if conv, ok := attrsBlock(block); ok && conv != block && strings.Contains(block, "Style") {
+			changed = true
+			for _, l := range strings.SplitAfter(conv, "\n") {
+				if l == "" {
+					continue
+				}
+				if strings.TrimSpace(l) == "" {
+					out.WriteString(strings.TrimSuffix(prefix, "\t") + "\n")
+					continue
+				}
+				out.WriteString(prefix + l)
+			}
+			if !strings.HasSuffix(conv, "\n") {
+				out.WriteString("\n")
+			}
+		} else {
+			out.WriteString(strings.Join(lines[i:j], ""))
+		}
+		i = j - 1
+	}
+	return []byte(out.String()), changed
 }

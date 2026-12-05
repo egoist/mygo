@@ -221,7 +221,7 @@ func DarkTheme() *Theme {
 // elements in step with one another:
 //
 //	t := ui.Current().Theme()
-//	ui.Column().Style(ui.Style{Gap: t.Space(2), Padding: s.Pad(t.Space(4))})
+//	ui.Column().Style(s.Gap(t.Space(2)), s.Padding(t.Space(4)))
 func (t *Theme) Space(n float32) float32 {
 	s := t.Spacing
 	if s <= 0 {

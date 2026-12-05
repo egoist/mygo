@@ -16,7 +16,7 @@ import (
 // the glass:
 //
 //	g := glass.NewGroup(glass.Group{Radius: 22})
-//	g.Style(ui.Style{Gap: 6}).Children(func() {
+//	g.Style(s.Gap(6)).Children(func() {
 //		g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Cut") }))
 //		g.Pane(ui.Box().Style(cut).Children(func() { ui.Text("Copy") }))
 //	})

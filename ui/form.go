@@ -371,7 +371,7 @@ func (el Element) DescribedBy(desc Element) Element {
 // view may keep msg made, empty or hidden.
 //
 //	in := ui.TextInput(email).Label("Email").Invalid(bad)
-//	in.ErrorMessage(ui.Text(emailError).Style(ui.Style{TextColor: s.Palette.Danger}))
+//	in.ErrorMessage(ui.Text(emailError).Style(s.TextColor(s.Palette.Danger)))
 func (el Element) ErrorMessage(msg Element) Element {
 	id := el.node()
 	if id == 0 || msg.node() == 0 {

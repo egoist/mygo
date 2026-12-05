@@ -26,7 +26,7 @@ type truncation struct {
 // text or let it fit, as a tooltip shows the whole text only when it is
 // cut:
 //
-//	name := ui.Text(file.Name).Style(ui.Style{MaxLines: 1})
+//	name := ui.Text(file.Name).Style(s.MaxLines(1))
 //	cut := name.Truncated()
 //	name.Tooltip(func() string {
 //		if cut.Get() {

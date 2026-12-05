@@ -227,7 +227,7 @@ var (
 //
 //	doc := richtext.NewDocument(richtext.NewText("Hello"))
 //	richtext.Editor(doc, richtext.EditorOptions{OnChange: func() { app.save(doc.Text()) }}).
-//		Style(ui.Style{Grow: 1})
+//		Style(s.Grow(1))
 //
 // A toolbar formats the selection through doc (doc.ToggleBold,
 // doc.SetHeading, …) and shows its formats with doc.Formatting, which a

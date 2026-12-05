@@ -552,7 +552,7 @@ func (in *inspector) rule(id nodeID, sub int, title string, decls []inspDecl) {
 				Row().Style(style.Gap(6), style.Padding(0, 0, 0, 12), style.Align(style.Center)).Children(func() {
 					Text(x.name+":").Style(style.NoWrap(true), style.NoShrink(true), style.Strikethrough(true), style.TextColor(style.Palette.Danger))
 					Text(x.value).Style(style.TextColor(style.Palette.Danger), style.Strikethrough(true))
-					Text("⚠ not a field of " + stylePkg + "Style").Style(style.TextColor(style.Palette.Danger))
+					Text("⚠ not a style property").Style(style.TextColor(style.Palette.Danger))
 				})
 				continue
 			}

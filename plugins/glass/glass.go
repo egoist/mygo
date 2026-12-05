@@ -5,7 +5,7 @@
 // MyGo's renderers draw it with shaders of this package, on the GPU or the
 // CPU, so it looks the same everywhere.
 //
-//	ui.Row().Style(ui.Style{Padding: s.Pad(8, 16), Radius: 22}).Material(glass.Glass{})
+//	ui.Row().Style(s.Padding(8, 16), s.Radius(22)).Material(glass.Glass{})
 //
 // ScrollEdge is macOS's scroll edge effect, which content scrolling under
 // a bar fades or frosts under, and Blur blurs what is under an element

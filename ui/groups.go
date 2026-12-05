@@ -61,10 +61,10 @@ type depSlot struct {
 // around it, not one further out, so that groups nest: a card's buttons
 // follow the card, a row's within it the row.
 //
-//	var actions = ui.Style{Opacity: s.Frac(0), GroupHover: &ui.Style{Opacity: s.Frac(1)}}
+//	var actions = s.Of(s.Opacity(0), s.GroupHover(s.Opacity(1)))
 //
 //	ui.Row().Group().Children(func() {
-//		ui.Text(name).Style(ui.Style{Grow: 1})
+//		ui.Text(name).Style(s.Grow(1))
 //		ui.Button("Delete").Style(actions)
 //	})
 //

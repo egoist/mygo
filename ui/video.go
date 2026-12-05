@@ -291,7 +291,7 @@ func (p *VideoPlayer) setWake(fn func()) {
 // Video returns an element showing a player's video, as Image shows a
 // bitmap, fitted as Fit says; size it with its Style:
 //
-//	ui.Video(app.trailer).Fit(ui.Contain).Style(ui.Style{Width: s.Px(456), Height: s.Px(256)})
+//	ui.Video(app.trailer).Fit(ui.Contain).Style(s.Width(456), s.Height(256))
 //
 // The video plays while an element shows it, and holds still once none
 // does, or while no window showing it is in sight (Context.WindowHidden),

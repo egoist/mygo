@@ -16,9 +16,9 @@ import (
 //	docs, err := win.NewWebView(mygo.WebViewOptions{URL: "/docs"})
 //
 //	// In the view:
-//	ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+//	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 //		sidebar()
-//		ui.WebView(docs).Style(ui.Style{Grow: 1})
+//		ui.WebView(docs).Style(s.Grow(1))
 //	})
 //
 // Its page works as a window's does: it loads the app's frontend, calls

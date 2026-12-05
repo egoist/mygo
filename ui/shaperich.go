@@ -76,7 +76,7 @@ func ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
 // ShapeRichTextWith lays spans out as ShapeRichText does, as shape says:
 // justified, indented, aligned, as the paragraphs of a book.
 //
-//	l := ui.ShapeRichTextWith(spans, ui.Style{FontSize: 17, LineHeight: 1.5},
+//	l := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 //		ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
 func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layout {
 	var b strings.Builder

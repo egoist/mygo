@@ -16,9 +16,9 @@ import (
 //	x := tl.Tween(ui.Tween{From: -200, To: 0, Duration: 400 * time.Millisecond})
 //	fade := tl.Tween(ui.Tween{From: 0, To: 1, Duration: 300 * time.Millisecond},
 //		ui.AfterPrevious(-150*time.Millisecond))
-//	ui.Box().Style(func() ui.Style {
-//		return ui.Style{Pose: s.Pose{X: x.Get()}, Opacity: s.Frac(fade.Get())}
-//	})
+//	ui.Box().Style(s.Dynamic(func() s.Attr {
+//		return s.Of(s.X(x.Get()), s.Opacity(fade.Get()))
+//	}))
 //
 // A timeline plays from the frame after it is made (unless its options
 // say Paused), on the window's frame clock: the window asks for frames

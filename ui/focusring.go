@@ -90,7 +90,7 @@ func (el Element) FocusVisible() bool {
 // itself with a Disabled style of its own, its opacity kept:
 //
 //	ui.Button("Upgrade").Disabled(locked).DimDisabled(false).
-//		Style(ui.Style{Disabled: &ui.Style{TextColor: s.Palette.TextMuted}})
+//		Style(s.Disabled(s.TextColor(s.Palette.TextMuted)))
 func (el Element) DimDisabled(dim bool) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e

@@ -150,7 +150,7 @@ func TestInspectorCopiesTabs(t *testing.T) {
 	handle(func() { in.choose(keyedNode(tt, "app")) })
 	tt.Frame()
 	got := in.stylesText()
-	for _, w := range []string{"// Column", "ui.Style{", "\tWidth: 200,", "// Box: 200"} {
+	for _, w := range []string{"// Column", "s.Of(", "\ts.Width(200),", "// Box: 200"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("the styles copy lacks %q:\n%s", w, got)
 		}

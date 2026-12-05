@@ -206,20 +206,22 @@ func (in *inspector) stylesText() string {
 		b.WriteString(" (" + shortSource(d.source) + ")")
 	}
 	b.WriteByte('\n')
+	// The attributes of the element's style, and of each state's, one a
+	// line; those the Styles tab turned off commented out.
 	rule := func(title string, decls []inspDecl) {
-		b.WriteString(title + "\n")
+		b.WriteString(title + "(\n")
 		for _, x := range decls {
 			if x.off {
-				b.WriteString("\t// " + x.name + ": " + x.value + ",\n")
+				b.WriteString("\t// " + attrCall(x.name, x.value) + ",\n")
 			} else {
-				b.WriteString("\t" + x.name + ": " + x.value + ",\n")
+				b.WriteString("\t" + attrCall(x.name, x.value) + ",\n")
 			}
 		}
-		b.WriteString("}\n")
+		b.WriteString(")\n")
 	}
-	rule(stylePkg+"Style{", d.own)
+	rule(valuePkg+"Of", d.own)
 	for _, s := range d.subs {
-		rule(subStyleNames[s.sub]+": &"+stylePkg+"Style{", s.decls)
+		rule(valuePkg+subStyleNames[s.sub], s.decls)
 	}
 	if len(d.inherited) > 0 {
 		b.WriteString("// Inherited\n")

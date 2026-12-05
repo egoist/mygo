@@ -11,7 +11,7 @@
 //
 //	app.trailer, err = video.OpenData(trailer)
 //	...
-//	ui.Video(app.trailer).Fit(ui.Contain).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+//	ui.Video(app.trailer).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
 //
 // A video opens at once and loads in the background: the player is not
 // Ready, and its Size is 0×0, until its first picture came, which builds

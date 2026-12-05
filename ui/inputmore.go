@@ -141,7 +141,7 @@ func (el Element) PassThrough[V BoolValue](v V) Element {
 //		cx, cy := r.X+r.W/2, r.Y+r.H/2
 //		return new(ui.Path).Circle(cx, cy, r.W/2).Circle(cx, cy, r.W/2-12).FillRule(ui.EvenOdd)
 //	}
-//	ui.Box().Style(ui.Style{Width: 120, Height: 120}).
+//	ui.Box().Style(s.Width(120), s.Height(120)).
 //		Draw(func(p *ui.Painter, r ui.Rect) { p.FillPath(ring(r), accent) }).
 //		HitTest(func(x, y float32, r ui.Rect) bool { return ring(r).Contains(x, y) }).
 //		OnClick(choose)
@@ -403,12 +403,12 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 // keys held. The window lets go of every key as it loses the keyboard.
 // The keys are known from the first time the view asks, on.
 //
-//	ui.Text("⇧").Style(func() ui.Style {
+//	ui.Text("⇧").Style(s.Dynamic(func() s.Attr {
 //		if c.KeyDown(ui.KeyShift) {
 //			return lit
 //		}
-//		return ui.Style{}
-//	})
+//		return s.Attr{}
+//	}))
 func (c *Context) KeyDown(key Key) bool {
 	return key != KeyUnknown && slices.Contains(c.KeysDown(), key)
 }
