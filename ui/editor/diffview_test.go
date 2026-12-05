@@ -548,8 +548,10 @@ func TestDiffViewerActiveSide(t *testing.T) {
 		t.Fatal("Run(Find) did nothing")
 	}
 	tt.Frame()
-	if !d.eds[0].find.open || d.eds[1].find.open {
-		t.Fatalf("find bars open: old %v, new %v", d.eds[0].find.open, d.eds[1].find.open)
+	// A split search lights matches on both sides, but only the new side's
+	// bar is visible. The old side is its peer, not a second visible bar.
+	if !d.eds[1].find.open || !d.eds[0].find.followsPeer() {
+		t.Fatalf("split find does not have one new-side bar: new open %v, old follows %v", d.eds[1].find.open, d.eds[0].find.followsPeer())
 	}
 	// Back in the new side, between the changes, Find selects the match
 	// after the caret.
@@ -2215,5 +2217,95 @@ func TestDiffViewDeletionAfterFinalNewline(t *testing.T) {
 	lh := d.LineTop(DiffOld, 1)
 	if lh <= 0 || d.LineTop(DiffOld, 2) != 2*lh || d.LineTop(DiffNew, 1) != 3*lh {
 		t.Fatalf("the tops of the old lines 1 and 2 and the end are %v, %v and %v", lh, d.LineTop(DiffOld, 2), d.LineTop(DiffNew, 1))
+	}
+}
+
+// A split diff has one find: the new side's bar searches both sides, counts
+// their matches together and steps through the old side's first.
+func TestDiffSplitFindSearchesBothSides(t *testing.T) {
+	d := &DiffState{
+		Old:             NewBuffer("hit one\nsame\nhit two\n"),
+		New:             NewBuffer("hit one\nsame\nnew line\nhit two\nhit three\n"),
+		Layout:          DiffSplit,
+		ExpandUnchanged: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 400)
+	tt.Frame()
+	d.Find("hit")
+	tt.Frame()
+	oldF, newF := &d.eds[0].find, &d.eds[1].find
+	if !newF.open || !oldF.followsPeer() || newF.pair != oldF.pair {
+		t.Fatalf("one find expected on the new side: new open %v, old follows %v", newF.open, oldF.followsPeer())
+	}
+	if got := oldF.query; got != "hit" {
+		t.Fatalf("old side searches %q, want the new side's query", got)
+	}
+	// Both sides' matches are counted, the old side's first; Find starts at
+	// the caret of the side that has the keyboard, the new side's.
+	if total, cur := newF.pair.together(); total != 5 || cur != 2 {
+		t.Fatalf("matches = %d, current = %d; want 5 matches, the new side's first current", total, cur)
+	}
+	for _, want := range []int{3, 4, 0, 1} {
+		if !d.Run(FindNext) {
+			t.Fatalf("FindNext to match %d found nothing", want)
+		}
+		if _, cur := newF.pair.together(); cur != want {
+			t.Fatalf("the current match is %d, want %d", cur, want)
+		}
+		side := 1
+		if want < 2 {
+			side = 0
+		}
+		if got := d.eds[side].selectedText(); got != "hit" {
+			t.Fatalf("match %d: side %d selected %q", want, side, got)
+		}
+	}
+	// Closing the one bar closes the search on both sides.
+	newF.open = false
+	tt.Frame()
+	if oldF.open {
+		t.Fatal("the old side's search stayed open after the bar closed")
+	}
+	// A unified view has one editor and no peer.
+	d.Layout = DiffUnified
+	tt.Frame()
+	if d.eds[1].find.pair != nil {
+		t.Fatal("a unified view's find has a peer")
+	}
+}
+
+// In a split diff the old side is read-only, so a replace changes the new
+// side's matches only, and the one bar goes on counting the old side's.
+func TestDiffSplitFindReplacesOnTheNewSideOnly(t *testing.T) {
+	d := &DiffState{
+		Old:             NewBuffer("hit one\nsame\nhit two\n"),
+		New:             NewBuffer("hit one\nsame\nhit three\n"),
+		Layout:          DiffSplit,
+		Editable:        true,
+		ExpandUnchanged: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 800, 400)
+	tt.Frame()
+	d.Find("hit")
+	tt.Frame()
+	newF := &d.eds[1].find
+	newF.replace = "X"
+	bar := &FindBar{ed: &d.eds[1]}
+	bar.ReplaceAll()
+	tt.Frame()
+	if got, want := d.New.String(), "X one\nsame\nX three\n"; got != want {
+		t.Fatalf("new text = %q, want %q", got, want)
+	}
+	if got, want := d.Old.String(), "hit one\nsame\nhit two\n"; got != want {
+		t.Fatalf("old text changed to %q", got)
+	}
+	if count, _ := bar.Matches(); count != 2 {
+		t.Fatalf("the bar counts %d matches, want the old side's 2", count)
+	}
+	// Replace with the current match on the old side steps on, changing
+	// nothing: the old side cannot be edited.
+	bar.Replace()
+	if got := d.Old.String(); got != "hit one\nsame\nhit two\n" {
+		t.Fatalf("Replace edited the old side: %q", got)
 	}
 }

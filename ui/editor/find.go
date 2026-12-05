@@ -43,6 +43,101 @@ type finder struct {
 	lowerVer  uint64
 	scrollTo  bool
 	builtW    float32 // the editor's width the bar was built for
+	// pair joins this finder to the other side's in a split diff, else nil.
+	pair *findPair
+}
+
+// findPair makes the two sides of a split diff one search. The new side's
+// finder has the bar and the old side's follows its query and options; the
+// bar counts the matches of both, and stepping goes through the old side's
+// first, then the new side's.
+type findPair struct {
+	old, new *editor
+	// onOld says the current match is the old side's.
+	onOld bool
+	// mirrored says the old side's find was opened for the new side's bar
+	// (DiffState.syncFind), not by the old side itself.
+	mirrored bool
+}
+
+// bar returns the finder with the bar, the new side's.
+func (p *findPair) bar() *finder { return &p.new.find }
+
+// followsPeer says the finder is the old side's of a split diff, which has
+// no bar: it follows the new side's.
+func (f *finder) followsPeer() bool { return f.pair != nil && f == &f.pair.old.find }
+
+// ownsCurrent says the finder's current match is the one the bar is at.
+func (f *finder) ownsCurrent() bool {
+	if f.pair == nil {
+		return true
+	}
+	return (f == &f.pair.old.find) == f.pair.onOld
+}
+
+// together returns how many matches the bar counts, and the index of the
+// current one among them, the old side's first.
+func (p *findPair) together() (total, current int) {
+	o, n := &p.old.find, &p.new.find
+	pn, nn := len(o.matches), len(n.matches)
+	switch {
+	case pn+nn == 0:
+		return 0, -1
+	case p.onOld && pn > 0:
+		return pn + nn, min(o.current, pn-1)
+	}
+	return pn + nn, pn + min(n.current, max(nn-1, 0))
+}
+
+// step selects the next match (or previous) of either side after the
+// caret of the side the last one was on.
+func (p *findPair) step(dir int) bool {
+	of, nf := &p.old.find, &p.new.find
+	ed, pe := p.new, p.old
+	previousQuery := nf.searched
+	nf.search(ed)
+	of.search(pe)
+	total, cur := p.together()
+	if total == 0 {
+		return false
+	}
+	pn := len(of.matches)
+	i := ((cur+dir)%total + total) % total
+	if previousQuery != nf.query && nf.query != "" {
+		// A new query has no current match yet. Anchor to the caret, not
+		// the previous query's cached index, just as step does for one side.
+		c := ed.primary()
+		if dir > 0 {
+			if p.onOld {
+				i = of.nearest(pe.primary().end())
+				if i < pn && of.matches[i].start == pe.primary().start() && of.matches[i].end == pe.primary().end() {
+					i++
+				}
+			} else {
+				i = pn + nf.nearest(c.end())
+				if j := i - pn; j >= 0 && j < len(nf.matches) && nf.matches[j].start == c.start() && nf.matches[j].end == c.end() {
+					i++
+				}
+			}
+		} else if p.onOld {
+			i = of.nearest(pe.primary().start()) - 1
+		} else {
+			i = pn + nf.nearest(c.start()) - 1
+		}
+	}
+	i = (i%total + total) % total
+	if i < pn {
+		p.onOld, of.current = true, i
+		m := of.matches[i]
+		pe.setSels([]sel{pe.newSel(m.start, m.end)}, revealCenter)
+		pe.askRevealNow(m.start)
+		return true
+	}
+	p.onOld, nf.current = false, i-pn
+	m := nf.matches[i-pn]
+	ed.setSels([]sel{ed.newSel(m.start, m.end)}, revealCenter)
+	ed.askRevealNow(m.start)
+	return true
 }
 
 // FindQuery is what find searches for, and how: the find bar's query
@@ -112,6 +207,9 @@ func (f *finder) update(ed *editor) {
 	}
 	f.scrollTo = false
 	f.current = f.nearest(ed.primary().start())
+	if f.pair != nil {
+		f.pair.onOld = false
+	}
 	m := f.matches[f.current]
 	// In the middle of the view when out of it, either way, and out of a
 	// fold.
@@ -389,6 +487,9 @@ func (f *finder) nearest(off int) int {
 
 // step selects the next match (or previous) after the newest caret.
 func (f *finder) step(ed *editor, dir int) bool {
+	if f.pair != nil && f == f.pair.bar() {
+		return f.pair.step(dir)
+	}
 	f.search(ed)
 	if len(f.matches) == 0 {
 		return false
@@ -480,6 +581,18 @@ func (f *finder) replacement(text string, i int) string {
 
 // status is what the bar says of the matches, in the language of tx.
 func (f *finder) status(tx l10n.Messages) string {
+	if f.pair != nil && f == f.pair.bar() {
+		total, cur := f.pair.together()
+		switch {
+		case f.err != nil || f.pair.old.find.err != nil:
+			return tx.Invalid()
+		case f.query == "":
+			return ""
+		case total == 0:
+			return tx.NoResults()
+		}
+		return tx.Matches(cur+1, total)
+	}
 	switch {
 	case f.err != nil:
 		return tx.Invalid()

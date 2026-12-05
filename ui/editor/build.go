@@ -203,7 +203,7 @@ func (ed *editor) build(c *ui.Context, buf *Buffer, o options) ui.Element {
 }
 
 func (ed *editor) buildBars(c *ui.Context) {
-	if ed.find.open {
+	if ed.find.open && !ed.find.followsPeer() {
 		ed.buildFindBar(c)
 	}
 	if ed.goTo.open {

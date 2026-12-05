@@ -148,6 +148,8 @@ type DiffState struct {
 	built   diffGeom
 	gapList []diffGap
 	partial *diffPartial
+	// findPair joins the finders of a split view's sides into one.
+	findPair findPair
 	// endMark marks a last line without a final newline, in the
 	// window's language (markEnds).
 	endMark string
@@ -518,9 +520,15 @@ func (d *DiffState) Run(cmd Command) bool {
 // Find opens the find bar of the active side's editor (ActiveSide) with
 // query, and selects its first match after the caret.
 func (d *DiffState) Find(query string) {
-	ed := d.editorOf(d.ActiveSide())
+	// A split view has one find, on the new side's bar, which searches both.
+	side := d.ActiveSide()
+	if d.Layout == DiffSplit {
+		side = DiffNew
+	}
+	ed := d.editorOf(side)
 	f := &ed.find
 	f.open, f.query, f.stale = true, query, true
+	d.syncFind()
 	f.step(ed, 1)
 }
 
@@ -653,6 +661,10 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	// hidden lines across them, for the find bar's matches to hold of it.
 	d.sides[0] = diffSide{d: d, old: true, hide: d.sides[0].hide, blks: d.sides[0].blks, hideV: d.sides[0].hideV}
 	d.sides[1] = diffSide{d: d, unified: d.Layout == DiffUnified, hide: d.sides[1].hide, blks: d.sides[1].blks, hideV: d.sides[1].hideV}
+	// A split view's two find bars would be two boxes for one search: the
+	// new side's stays and searches both sides, as a diff has one find in
+	// every other app. A unified view has no old side to search.
+	d.syncFind()
 	if d.Layout == DiffUnified {
 		d.oldView.setTheme(ct)
 		d.oldView.setBuffer(d.Old)
@@ -767,6 +779,41 @@ func DiffView(c *ui.Context, d *DiffState) ui.Element {
 	return row
 }
 
+// syncFind makes the two sides one search: the new side has the bar and the
+// old side's finder follows its query and options, so both sides' matches
+// light up, are counted and are stepped through together. Opening the find
+// on the old side opens the new side's bar, and closing either closes both.
+func (d *DiffState) syncFind() {
+	o, m, fp := &d.eds[0].find, &d.eds[1].find, &d.findPair
+	if d.Layout != DiffSplit {
+		o.pair, m.pair, fp.mirrored, fp.onOld = nil, nil, false, false
+		return
+	}
+	fp.old, fp.new = &d.eds[0], &d.eds[1]
+	if o.focusQuery && o.open {
+		// Ctrl+F on the old side: the one bar opens on the new side.
+		m.open, m.focusQuery, m.stale = true, true, true
+		if o.query != "" {
+			m.query = o.query
+		}
+		o.focusQuery = false
+		d.eds[1].needsBuild = true
+	} else if fp.mirrored && !o.open && m.open {
+		// Escape on the old side closes the one search.
+		m.open = false
+	}
+	o.pair, m.pair = fp, fp
+	if !m.open {
+		o.open, fp.mirrored = false, false
+		return
+	}
+	o.open, fp.mirrored = true, true
+	o.query, o.caseSens, o.wholeWord, o.regex = m.query, m.caseSens, m.wholeWord, m.regex
+	o.inSelection = false
+	// The old side follows without moving its caret as the query is typed.
+	o.typed, o.scrollTo = o.query, false
+}
+
 // buildBars builds the find and go to line bars of the sides, after the
 // separators, which would else cover them: each in a box over its side
 // that lets the pointer through to the text.
@@ -774,7 +821,7 @@ func (d *DiffState) buildBars(c *ui.Context, sides ...int) {
 	w := d.split.widths(d.split.width)
 	for _, i := range sides {
 		ed := &d.eds[i]
-		if !ed.find.open && !ed.goTo.open {
+		if !(ed.find.open && !ed.find.followsPeer()) && !ed.goTo.open {
 			continue
 		}
 		box := ui.Box(c).Key("diff bars " + strconv.Itoa(i)).Absolute().Top(0).Bottom(0).PassThrough()

@@ -49,6 +49,10 @@ func (f *FindBar) CanReplace() bool     { return !f.ed.o.readOnly }
 func (f *FindBar) Matches() (count, current int) {
 	fd := &f.ed.find
 	fd.search(f.ed)
+	if fd.pair != nil && fd == fd.pair.bar() {
+		fd.pair.old.find.search(fd.pair.old)
+		return fd.pair.together()
+	}
 	if len(fd.matches) == 0 {
 		return 0, -1
 	}

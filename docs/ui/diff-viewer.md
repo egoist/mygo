@@ -191,6 +191,12 @@ if inside && ui.Button(c, "Revert this change").Clicked() {
 }
 ```
 
+A split view has one find: its bar is on the new side, and the old side
+follows its query and options. Matches on both sides light up, are counted
+together (`FindBar.Matches`) and stepped through together, the old side's
+first. Ctrl/Cmd+F with the keyboard on the old side opens the new side's
+bar, and closing it closes the search on both.
+
 `FindQuery` reads the active side's find query and options, and
 `SetFindQuery` sets them on both sides, so that switching sides keeps
 them, without opening a find bar or moving a selection: an app that
