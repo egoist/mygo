@@ -75,6 +75,38 @@ type replay struct {
 	key              frameKey
 	diffs, remembers uint64
 	builtWithDiffer  bool
+	// plan and lastPlan are what planCull found of each op of the frame
+	// and of the last, which an op the same within the same clip takes.
+	plan, lastPlan []cullCache
+}
+
+// cullCache is what planCull found of an op within its clip.
+type cullCache struct {
+	ok     bool
+	clip   clipCtx
+	masked bool
+	info   cullInfo
+	// glyphs is what a run of glyphs can change, once glyphsVisible found it.
+	glyphs   Scissor
+	glyphsOK bool
+}
+
+// cachedPlan returns what planCull found of the op of the last frame op
+// i of this one is the same as, within the same clip cur, if it did.
+func (b *Builder) cachedPlan(i int, cur *clip) (*cullCache, bool) {
+	rp := &b.rp
+	if !rp.valid {
+		return nil, false
+	}
+	last, ok := b.Differ.Unchanged(i)
+	if !ok || last >= len(rp.lastPlan) {
+		return nil, false
+	}
+	c := &rp.lastPlan[last]
+	if !c.ok || c.masked != cur.masked || c.clip != (clipCtx{cur.rect, cur.radii, cur.scissor}) {
+		return nil, false
+	}
+	return c, true
 }
 
 func (b *Builder) frameKey(s *scene.Scene) frameKey {
@@ -116,6 +148,7 @@ func (b *Builder) startReplay(s *scene.Scene) {
 	rp.lastMeta, rp.meta = rp.meta, rp.lastMeta[:0]
 	rp.lastOps, rp.ops = rp.ops, rp.lastOps[:0]
 	rp.lastOpStart = append(rp.lastOpStart[:0], b.OpStart...)
+	rp.lastPlan, rp.plan = rp.plan, rp.lastPlan[:0]
 }
 
 // replayable reports whether op's instances depend on nothing but it,
@@ -191,4 +224,63 @@ func (b *Builder) endReplay() {
 	if b.rp.recording {
 		b.rp.ops = append(b.rp.ops, opRecord{cores: int32(b.OpaqueCores)})
 	}
+}
+
+// replayRun replays the ops from j on that the Differ found the same as a
+// run of the last frame's, in order, each replayable within the clip it
+// was in, which is the current one throughout (no op of the run pushes or
+// pops one): their instances, what put them in their batches, where they
+// start and their records, a run at a time. It returns how many, 0 for
+// fewer than two, which recordOp replays one at a time.
+func (b *Builder) replayRun(s *scene.Scene, j int) int {
+	rp := &b.rp
+	d := b.Differ
+	first, ok := d.Unchanged(j)
+	if !ok || first+1 >= len(rp.lastOps) {
+		return 0
+	}
+	cur := &b.stack[len(b.stack)-1]
+	if cur.masked {
+		return 0
+	}
+	ctx := clipCtx{cur.rect, cur.radii, cur.scissor}
+	k := 0
+	for j+k < len(s.Ops) && first+k+1 < len(rp.lastOps) && first+k+1 < len(rp.lastOpStart) {
+		if i, ok := d.Unchanged(j + k); !ok || i != first+k || b.culled[j+k] || !replayable(&s.Ops[j+k]) {
+			break
+		}
+		if r := &rp.lastOps[first+k]; !r.ok || r.clip != ctx {
+			break
+		}
+		k++
+	}
+	if k < 2 {
+		return 0
+	}
+	lo, hi := rp.lastOpStart[first], rp.lastOpStart[first+k]
+	base := int32(len(b.Instances))
+	cores := rp.lastOps[first].cores
+	for t := range k {
+		b.OpStart = append(b.OpStart, base+rp.lastOpStart[first+t]-lo)
+		rp.ops = append(rp.ops, opRecord{ok: true, clip: ctx, cores: int32(b.OpaqueCores) + rp.lastOps[first+t].cores - cores})
+	}
+	b.Instances = append(b.Instances, rp.last[lo:hi]...)
+	for len(rp.meta) < int(base) {
+		rp.meta = append(rp.meta, instMeta{})
+	}
+	rp.meta = append(rp.meta[:base], rp.lastMeta[lo:hi]...)
+	for x := int(lo); x < int(hi); {
+		m := &rp.lastMeta[x]
+		e := x + 1
+		for e < int(hi) && rp.lastMeta[e] == *m {
+			e++
+		}
+		b.preparedMask, b.opaque, b.chroma = m.mask, m.opaque, m.chroma
+		b.batchRun(int(base)+x-int(lo), e-x, m.image, m.sc, m.class, m.continuous)
+		x = e
+	}
+	b.opaque, b.chroma = false, 0
+	b.OpaqueCores += int(rp.lastOps[first+k].cores - cores)
+	b.Replayed += k
+	return k
 }

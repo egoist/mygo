@@ -502,7 +502,14 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 		scissor: Scissor{0, 0, int32(s.Width), int32(s.Height)}})
 	b.planCull(s)
 	b.OpStart = b.OpStart[:0]
-	for i := range s.Ops {
+	for i := 0; i < len(s.Ops); i++ {
+		if b.rp.valid {
+			// A run of ops as they were, replayed at once.
+			if n := b.replayRun(s, i); n > 0 {
+				i += n - 1
+				continue
+			}
+		}
 		op := &s.Ops[i]
 		b.OpStart = append(b.OpStart, int32(len(b.Instances)))
 		if b.rp.recording {
