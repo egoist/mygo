@@ -394,11 +394,12 @@ func (h *windowHost) setCursor(c style.CursorShape) {
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 
 func (h *windowHost) updateAccessibility(t *platform.AccessTree) {
-	if t != nil {
-		platformChoice(t)
-	}
 	h.conn.Surface.UpdateAccessibility(t)
 }
+
+// prepareAccess makes the tree the window tells its platform's: the
+// engine compares it, so prepared, with the one told last.
+func (h *windowHost) prepareAccess(t *platform.AccessTree) { platformChoice(t) }
 
 // event handles an event of the surface.
 func (h *windowHost) event(ev platform.SurfaceEvent) bool {

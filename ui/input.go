@@ -465,7 +465,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 	case platform.AccessibilityOn:
 		e.access, e.live = true, nil
-		e.mark(e.root, dirtyAccess)
+		e.retellAccess()
 	case platform.AccessAction:
 		e.accessAction(ev)
 	case platform.SurfaceCommand, platform.SurfaceCommandEnabled:

@@ -1418,6 +1418,10 @@ func (r *Renderer) drawBuilt(cb id, s *scene.Scene, target id, d *drawState, par
 	for i, b := range d.b.Batches {
 		sc := frameScissor(b.Scissor, s)
 		want := d.pipes[i]
+		if part != nil {
+			// Where its instances draw (gpu.Builder.BoundBatches).
+			sc = d.b.Within(i, sc)
+		}
 		if b.Count == 0 || sc.Empty() || want == 0 || !meets(sc, areas) {
 			continue
 		}
@@ -1920,6 +1924,7 @@ func (r *Renderer) drawFrame(s *scene.Scene, damage []image.Rectangle, known boo
 		r.forgetFrames()
 		return 0, err
 	}
+	r.b.BoundBatches(r.diff.Bounds())
 	damage = r.pipelineDamage(damage, known)
 	r.ages.Add(damage, !known)
 	target := acquire()

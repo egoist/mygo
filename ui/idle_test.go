@@ -54,8 +54,16 @@ func TestIdleFrameDoesNothing(t *testing.T) {
 	if tt.h.access != told || tt.Stats().Frames != before.Frames {
 		t.Error("an idle frame told the tree again")
 	}
+	// A mark that changes nothing it reads tells nothing: the platform
+	// keeps the tree it has.
+	tt.e.mark(tt.e.root, dirtyAccess)
+	tt.Frame()
+	if tt.h.access != told {
+		t.Error("a frame that changed nothing assistive technology reads told the tree again")
+	}
 	// A change only assistive technology reads tells the tree, and lays
 	// out and paints nothing.
+	tt.e.x(tt.find("Go")).desc = "Goes"
 	tt.e.mark(tt.e.root, dirtyAccess)
 	if !tt.FrameRequested() {
 		t.Error("a change of what assistive technology reads asked for no frame")

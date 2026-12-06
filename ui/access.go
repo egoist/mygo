@@ -128,7 +128,15 @@ func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.Acc
 // accessTree describes the window to assistive technology: the nodes
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
-	t := &platform.AccessTree{Focus: uint64(e.focused)}
+	t := new(platform.AccessTree)
+	e.accessTreeIn(t)
+	return t
+}
+
+// accessTreeIn makes the tree accessTree returns in t, reusing the memory
+// of its nodes.
+func (e *engine) accessTreeIn(t *platform.AccessTree) {
+	*t = platform.AccessTree{Nodes: t.Nodes[:0], Focus: uint64(e.focused)}
 	if x := e.ext[e.focused]; x != nil {
 		// The child it has assistive technology focus, as a calendar's
 		// day, or the row of a list the keys move from.
@@ -189,7 +197,11 @@ func (e *engine) accessTree() *platform.AccessTree {
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
-			an := platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))}
+			// Made in its place in the tree, which keeps its memory from
+			// frame to frame (tellAccess): a node of its own would be one
+			// more allocation a node a frame, as the describers take it.
+			t.Nodes = append(t.Nodes, platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))})
+			an := &t.Nodes[len(t.Nodes)-1]
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
 				an.Min, an.Max, an.Now = x.min, x.max, x.now
@@ -245,20 +257,20 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			if x != nil {
 				if d, ok := x.widget.(accessDescriber); ok {
-					d.describe(&an)
+					d.describe(an)
 				}
 				if x.rel != nil {
 					// What names, describes and invalidates it (form.go).
-					x.rel.describe(&an)
+					x.rel.describe(an)
 				}
 				if x.props != nil {
 					// What the app told of it (access_props.go), of a read
 					// only or multiline value only where it has one.
 					before := an.States
-					x.props.describe(&an)
+					x.props.describe(an)
 					const own = platform.AccessReadOnly | platform.AccessMultiline
 					keep := platform.AccessStates(0)
-					if !e.toldReadOnly(t, x, &an) {
+					if !e.toldReadOnly(t, x, an) {
 						keep |= platform.AccessReadOnly
 					}
 					if an.Role != platform.RoleTextField || editsText(x) {
@@ -273,10 +285,10 @@ func (e *engine) accessTree() *platform.AccessTree {
 				an.ColSpan, an.RowSpan = e.cellSpan(id)
 			}
 			if !gone {
-				an.Actions |= e.accessActions(id, &an, scrolled)
+				an.Actions |= e.accessActions(id, an, scrolled)
 			}
 			if x != nil && x.access != nil {
-				e.handle(func() { x.access(&an) })
+				e.handle(func() { x.access(an) })
 			}
 			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
 				// A rule taller than wide runs up and down, unless told,
@@ -285,7 +297,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 			}
 			// What shows of it, of the box the app may have made its own
 			// (Access), as a split's divider as wide as its handle.
-			if b := an.Bounds; shown(len(t.Nodes), Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
+			if b := an.Bounds; shown(len(t.Nodes)-1, Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
 				an.States |= platform.AccessOffscreen
 			}
 			if an.States&platform.AccessMultiselectable != 0 && (an.Role.Tabular() || an.Role == platform.RoleList || an.Role == platform.RoleTree) {
@@ -320,8 +332,9 @@ func (e *engine) accessTree() *platform.AccessTree {
 				if t.Focus == uint64(id) {
 					t.Focus = p.ID
 				}
+				*an = platform.AccessNode{}
+				t.Nodes = t.Nodes[:len(t.Nodes)-1]
 			} else {
-				t.Nodes = append(t.Nodes, an)
 				at = len(t.Nodes) - 1
 			}
 		}
@@ -363,7 +376,6 @@ func (e *engine) accessTree() *platform.AccessTree {
 	}
 	e.gridChoice(t)
 	setPositions(t)
-	return t
 }
 
 // innerBox returns id's box in the window inside its border, where it
@@ -876,4 +888,44 @@ func (e *engine) toldVertical(x *nodeExt) bool {
 	var an platform.AccessNode
 	x.props.describe(&an)
 	return an.States&platform.AccessVertical != 0
+}
+
+// accessPreparer is a host that makes a tree its platform's before it is
+// told it (windowHost.prepareAccess).
+type accessPreparer interface{ prepareAccess(t *platform.AccessTree) }
+
+// retellAccess has the next frame tell assistive technology the whole
+// tree, as one starts reading the window.
+func (e *engine) retellAccess() {
+	e.accessTold = nil
+	e.mark(e.root, dirtyAccess)
+}
+
+// sameAccess reports whether tree b tells assistive technology what a
+// told: then nothing changed for it.
+func sameAccess(a, b *platform.AccessTree) bool {
+	if a.Focus != b.Focus || a.Selected != b.Selected || len(a.Nodes) != len(b.Nodes) ||
+		len(b.Announcements) > 0 || len(b.Alerts) > 0 {
+		return false
+	}
+	for i := range b.Nodes {
+		if !sameAccessNode(&a.Nodes[i], &b.Nodes[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameAccessNode reports whether nodes a and b are the same, field by
+// field (TestSameAccessNodeFields checks it compares every one).
+func sameAccessNode(a, b *platform.AccessNode) bool {
+	return a.ID == b.ID && a.Parent == b.Parent && a.Role == b.Role && a.Label == b.Label && a.Value == b.Value &&
+		a.Bounds == b.Bounds && a.States == b.States && a.Min == b.Min && a.Max == b.Max && a.Now == b.Now && a.Step == b.Step &&
+		a.SelStart == b.SelStart && a.SelEnd == b.SelEnd && a.Placeholder == b.Placeholder && a.Description == b.Description &&
+		a.KeyShortcuts == b.KeyShortcuts && a.Level == b.Level && a.Current == b.Current && a.AutoComplete == b.AutoComplete &&
+		a.PosInSet == b.PosInSet && a.SetSize == b.SetSize && a.RowCount == b.RowCount && a.ColCount == b.ColCount &&
+		a.RowIndex == b.RowIndex && a.ColIndex == b.ColIndex && a.RowSpan == b.RowSpan && a.ColSpan == b.ColSpan &&
+		a.Actions == b.Actions && a.RoleDescription == b.RoleDescription && a.HasPopup == b.HasPopup && a.WebView == b.WebView &&
+		slices.Equal(a.Controls, b.Controls) && slices.Equal(a.DescribedBy, b.DescribedBy) && slices.Equal(a.ErrorMessage, b.ErrorMessage) &&
+		slices.Equal(a.TextRuns, b.TextRuns) && slices.Equal(a.LineBoxes, b.LineBoxes)
 }

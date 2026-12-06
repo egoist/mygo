@@ -595,8 +595,9 @@ func (e *engine) mark(id nodeID, bits uint32) {
 		return
 	}
 	if bits&dirtyAccess != 0 {
-		// What assistive technology reads is the window's tree, made
-		// anew whole: the engine notes it, and no node keeps it.
+		// What assistive technology reads is the window's tree, which
+		// the engine makes again and compares with the one it told
+		// (tellAccess): it notes it, and no node keeps it.
 		bits &^= dirtyAccess
 		e.accessDirty = true
 		if bits == 0 {

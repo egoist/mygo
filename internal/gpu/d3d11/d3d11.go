@@ -1138,6 +1138,7 @@ func (r *Renderer) drawFrame(s *scene.Scene) (bool, error) {
 				return false, nil
 			}
 			part, r.redrew = &r.part, redrewPart
+			r.b.BoundBatches(r.diff.Bounds())
 		}
 	}
 	r.held = false
@@ -1268,7 +1269,14 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 		return nil
 	}
 
-	// Upload the instances, growing the buffer as needed.
+	whole := []gpu.Scissor{{Right: int32(s.Width), Bottom: int32(s.Height)}}
+	areas := whole
+	if part != nil {
+		areas = part.Rects
+	}
+	// Upload the instances, growing the buffer as needed: in a frame
+	// drawn in part, those of the batches that draw in it alone, where
+	// they are in the buffer, whose rest the batches skipped do not read.
 	if n := len(b.Instances); n > 0 {
 		if n > r.instCap {
 			free(&r.instBuf)
@@ -1285,7 +1293,23 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 			return fmt.Errorf("d3d11: cannot map the instance buffer: %#x", uint32(hr))
 		}
 		dst := unsafe.Slice((*gpu.Instance)(ptr(m.Data)), n)
-		copy(dst, b.Instances)
+		if part == nil {
+			copy(dst, b.Instances)
+		} else {
+			from, to := 0, 0 // the run of instances to copy next
+			for i := range b.Batches {
+				bt := &b.Batches[i]
+				if bt.Count == 0 || !meets(b.Within(i, bt.Scissor), areas) {
+					continue
+				}
+				if bt.Start != to {
+					copy(dst[from:to], b.Instances[from:to])
+					from = bt.Start
+				}
+				to = bt.Start + bt.Count
+			}
+			copy(dst[from:to], b.Instances[from:to])
+		}
 		call(r.ctx, ctxUnmap, r.instBuf, 0)
 	}
 	globals := [4]float32{float32(s.Width), float32(s.Height), 0, 0}
@@ -1294,9 +1318,7 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 	ctx := r.ctx
 	call(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&rtv)), 0)
 	clear := s.Clear.Premul(1)
-	areas := []gpu.Scissor{{Right: int32(s.Width), Bottom: int32(s.Height)}}
 	if part != nil {
-		areas = part.Rects
 		call(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&clear[0])), uintptr(unsafe.Pointer(&areas[0])), uintptr(len(areas)))
 	} else {
 		r.clearWhole(rtv, s, clear)
@@ -1313,7 +1335,7 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 	mask, scissor := ^uintptr(0), gpu.Scissor{} // what no batch has, to bind the first's
 	for i := range b.Batches {
 		bt := &b.Batches[i]
-		if bt.Count == 0 || !meets(bt.Scissor, areas) {
+		if bt.Count == 0 || !meets(b.Within(i, bt.Scissor), areas) {
 			continue
 		}
 		wantVS, want, wantBlend := r.pipeline(bt)

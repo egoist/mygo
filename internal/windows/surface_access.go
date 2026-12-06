@@ -533,6 +533,21 @@ func (t *uiaTree) update(tree *platform.AccessTree) {
 		tree = &t.announcerTree
 	}
 	notify := !t.quiet && listening()
+	if t.sameShape(tree) {
+		// The same elements under the same parents, as when only a
+		// field's value changed: each takes its node, and the tree, its
+		// map and its children, stay.
+		for i, node := range tree.Nodes {
+			e := t.order[i]
+			prev := e.n
+			e.n = node
+			if notify {
+				e.notifyChanges(prev)
+			}
+		}
+		t.told(tree, notify)
+		return
+	}
 	n := len(tree.Nodes)
 	old := t.nodes
 	t.nodes, t.spareNodes = t.spareNodes, nil
@@ -621,6 +636,26 @@ func (t *uiaTree) update(tree *platform.AccessTree) {
 	}
 	clear(old)
 	t.spareNodes = old
+	t.told(tree, notify)
+}
+
+// sameShape reports whether tree has the elements of the last, in the
+// same order under the same parents.
+func (t *uiaTree) sameShape(tree *platform.AccessTree) bool {
+	if len(tree.Nodes) != len(t.order) {
+		return false
+	}
+	for i := range tree.Nodes {
+		if e := t.order[i]; e.n.ID != tree.Nodes[i].ID || e.n.Parent != tree.Nodes[i].Parent {
+			return false
+		}
+	}
+	return true
+}
+
+// told raises the events of the focus moving and of what the tree
+// announces, once the elements took its nodes.
+func (t *uiaTree) told(tree *platform.AccessTree, notify bool) {
 	if tree.Focus != t.focus {
 		t.focus = tree.Focus
 		if e := t.nodes[t.focus]; e != nil && notify {

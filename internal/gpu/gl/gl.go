@@ -742,6 +742,7 @@ func (r *Renderer) drawFrame(s *scene.Scene) error {
 	r.redrew = redrewWhole
 	if known && r.part.Set(damage, s.Width, s.Height, func(d []image.Rectangle) []image.Rectangle { return r.diff.AddBackdrops(s, d) }) {
 		part, r.redrew = &r.part, redrewPart
+		r.b.BoundBatches(r.diff.Bounds())
 	}
 	r.held = false
 	if err := r.drawBuilt(built, &r.b, part); err != nil {
@@ -954,10 +955,14 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, part *gpu.Part) err
 	glBufferData(glArrayBuffer, len(b.Instances)*gpu.InstanceSize, unsafe.Pointer(&b.Instances[0]), glStreamDraw)
 	r.bindState(s)
 	bound, program, hole := uintptr(r.empty), r.program, false
-	for _, bt := range b.Batches {
+	for i, bt := range b.Batches {
 		sc := bt.Scissor
 		sc.Left, sc.Top = max(sc.Left, 0), max(sc.Top, 0)
 		sc.Right, sc.Bottom = min(sc.Right, int32(s.Width)), min(sc.Bottom, int32(s.Height))
+		if part != nil {
+			// Where its instances draw (gpu.Builder.BoundBatches).
+			sc = b.Within(i, sc)
+		}
 		if bt.Count == 0 || !meets(sc, areas) {
 			continue
 		}

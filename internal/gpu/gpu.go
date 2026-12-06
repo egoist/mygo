@@ -299,6 +299,9 @@ type Builder struct {
 	OpStart []int32
 	// Culled is how many ops the last Build left out as covered.
 	Culled, OpaqueCores int
+	// batchBounds are where each batch of the last Build draws, once
+	// BoundBatches found it.
+	batchBounds []Scissor
 	fold                scene.TranslationFolder
 	opaque              bool
 	joinSmall           bool // whether the last batch joinLast saw covers few pixels
@@ -478,6 +481,7 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 	b.clipShapes = b.clipShapes[:0]
 	b.Instances = b.Instances[:0]
 	b.Batches = b.Batches[:0]
+	b.batchBounds = b.batchBounds[:0]
 	b.Backdrops = b.Backdrops[:0]
 	b.Stops = b.Stops[:0]
 	b.OpaqueCores = 0
@@ -585,6 +589,13 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 					c2 = b.addStops(s, op)
 				}
 			}
+			// The glyphs without transforms of their own are under the
+			// op's, in the same clip: what prepare finds of those, it
+			// finds once (plain), for each glyph the same.
+			var plain Instance
+			var plainMask uintptr
+			var plainScissor Scissor
+			prepared, plainOK := false, false
 			for _, g := range s.Glyphs[op.Start:op.End] {
 				a, kind, contrast := s.MaskAtlas, float32(2), s.Text.Contrast
 				switch {
@@ -601,22 +612,32 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 					boost = scene.ThinBoost
 				}
 				aw, ah := float32(a.W), float32(a.H)
-				in := Instance{
-					Rect:   [4]float32{float32(math.Round(float64(g.X))), float32(math.Round(float64(g.Y))), float32(g.UW), float32(g.VH)},
-					Radii:  s.Text.GammaRatios,
-					Inner:  [4]float32{contrast, boost},
-					UV:     [4]float32{float32(g.U) / aw, float32(g.V) / ah, float32(g.U+g.UW) / aw, float32(g.V+g.VH) / ah},
-					Color:  straight(g.Color),
-					Params: [4]float32{kind, 0, 0, 1},
+				if g.Transform.Set {
+					in := Instance{}
+					b.glyphInstance(&in, s, op, &g, kind, contrast, boost, aw, ah, grad, c1, c2)
+					b.add(in, 0, op.Transform.Mul(g.Transform))
+					continue
 				}
-				if w := b.wideOf(s, g.Wide); w != nil {
-					in.Color = w.Color
+				cur := &b.stack[len(b.stack)-1]
+				if !prepared {
+					prepared = true
+					plain.Rect = [4]float32{0, 0, 1, 1}
+					plainOK = b.prepare(&plain, op.Transform, cur)
+					plainMask, plainScissor = b.preparedMask, b.batchScissor(cur)
 				}
-				if grad && !g.Colored {
-					in.Color, in.Color2, in.Grad = c1, c2, op.Gradient
-					in.Params[2], in.Params[3] = float32(op.Paint), opacity(op.Opacity)
+				if !plainOK || g.UW == 0 || g.VH == 0 {
+					continue
 				}
-				b.add(in, 0, op.Transform.Mul(g.Transform))
+				// Made in its place, without a copy of its own.
+				n := len(b.Instances)
+				b.Instances = slices.Grow(b.Instances, 1)[:n+1]
+				in := &b.Instances[n]
+				b.glyphInstance(in, s, op, &g, kind, contrast, boost, aw, ah, grad, c1, c2)
+				in.Transform0, in.Transform1, in.Transform2 = plain.Transform0, plain.Transform1, plain.Transform2
+				in.Clip, in.ClipRadii = plain.Clip, plain.ClipRadii
+				b.preparedMask = plainMask
+				class, continuous := b.classOf(in)
+				b.batchLast(0, plainScissor, class, continuous)
 			}
 		case scene.OpEffect:
 			if !op.Rect.Empty() && int(op.Start) < len(s.Effects) && s.Effects[op.Start].Effect != nil {
@@ -686,6 +707,26 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 	b.dropIdleMasks(idleMaskBytes)
 	b.imageTexture = nil
 	return s
+}
+
+// glyphInstance makes in, zero, the instance of glyph g of op, of s,
+// drawn from an atlas aw×ah texels large as kind says, before prepare.
+func (b *Builder) glyphInstance(in *Instance, s *scene.Scene, op *scene.Op, g *scene.Glyph, kind, contrast, boost, aw, ah float32, grad bool, c1, c2 [4]float32) {
+	*in = Instance{
+		Rect:   [4]float32{float32(math.Round(float64(g.X))), float32(math.Round(float64(g.Y))), float32(g.UW), float32(g.VH)},
+		Radii:  s.Text.GammaRatios,
+		Inner:  [4]float32{contrast, boost},
+		UV:     [4]float32{float32(g.U) / aw, float32(g.V) / ah, float32(g.U+g.UW) / aw, float32(g.V+g.VH) / ah},
+		Color:  straight(g.Color),
+		Params: [4]float32{kind, 0, 0, 1},
+	}
+	if w := b.wideOf(s, g.Wide); w != nil {
+		in.Color = w.Color
+	}
+	if grad && !g.Colored {
+		in.Color, in.Color2, in.Grad = c1, c2, op.Gradient
+		in.Params[2], in.Params[3] = float32(op.Paint), opacity(op.Opacity)
+	}
 }
 
 // joinArea is the most pixels a batch may cover for joinLast to join it
@@ -839,8 +880,15 @@ func (b *Builder) add(in Instance, image uintptr, m scene.Affine) {
 		b.markFill(&in, m, cur)
 	}
 	class, continuous := b.classOf(&in)
+	b.Instances = append(b.Instances, in)
+	b.batchLast(image, b.batchScissor(cur), class, continuous)
+}
+
+// batchLast puts the last instance of b.Instances, prepared within the
+// current clip, of class, in a batch scissored to sc: the last batch, or
+// a new one.
+func (b *Builder) batchLast(image uintptr, sc Scissor, class Class, continuous bool) {
 	n := len(b.Batches)
-	sc := b.batchScissor(cur)
 	same := n > 0 && b.Batches[n-1].Scissor == sc && b.Batches[n-1].Effect == nil && !b.Batches[n-1].Hole &&
 		b.Batches[n-1].Opaque == b.opaque && b.Batches[n-1].ClipMask == b.preparedMask && b.Batches[n-1].Class == class &&
 		!(image != 0 && b.Batches[n-1].Image != 0 && b.Batches[n-1].Image != image)
@@ -850,14 +898,13 @@ func (b *Builder) add(in Instance, image uintptr, m scene.Affine) {
 		b.Batches[n-1].Continuous = b.Batches[n-1].Continuous || continuous
 	} else {
 		b.joinLast()
-		b.Batches = append(b.Batches, Batch{Start: len(b.Instances), Scissor: sc, Image: image, ClipMask: b.preparedMask, Opaque: b.opaque, Class: class, Continuous: continuous})
+		b.Batches = append(b.Batches, Batch{Start: len(b.Instances) - 1, Scissor: sc, Image: image, ClipMask: b.preparedMask, Opaque: b.opaque, Class: class, Continuous: continuous})
 		n = len(b.Batches)
 	}
 	if image != 0 {
 		b.Batches[n-1].Image = image
 		b.Batches[n-1].Chroma = b.chroma
 	}
-	b.Instances = append(b.Instances, in)
 	b.Batches[n-1].Count++
 }
 

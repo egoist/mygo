@@ -3322,11 +3322,17 @@ closed window is retained.
   A Windows finger's `WM_POINTERCAPTURECHANGED` ends it as a cancel
   does.
 - **Assistive technology.** Once it asks for a surface's content, the
-  backend sends `AccessibilityOn`, and the engine describes every frame
-  (`ui/access.go`) as a `platform.AccessTree`: nodes in pre-order with
-  roles, names, values, ranges, states, bounds and actions, under
-  `UpdateAccessibility`. Backends keep a native object per node ID and
-  tell the system what changed between trees: subclasses of
+  backend sends `AccessibilityOn`, and after each frame the engine
+  describes the window (`ui/access.go`) as a `platform.AccessTree`: nodes
+  in pre-order with roles, names, values, ranges, states, bounds and
+  actions. It makes the tree in memory it keeps from frame to frame (two
+  trees, in turn) and tells it under `UpdateAccessibility` only where it
+  differs from the last it told (`sameAccess`): a caret blinking or a
+  color changing tells nothing. A backend keeps the tree it is told until the next. Backends keep a
+  native object per node ID and tell the system what changed between
+  trees, updating the objects in place when the tree has the same nodes
+  under the same parents (as typing changes only a field's value):
+  subclasses of
   `NSAccessibilityElement` and AppKit's notifications on macOS; on Linux
   objects implementing `GtkAccessible`, each with its `GtkATContext`,
   which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
@@ -5032,8 +5038,10 @@ closed window is retained.
     it what the last frame changed outside them, so there is no buffer
     age to track. The frame clears the rectangles
     (`ID3D11DeviceContext1::ClearView`, which Direct3D 11.1 has, WARP too)
-    and draws the batches scissored to each; a frame that changed nothing
-    is not presented. With WARP, on a runner
+    and draws the batches that draw there (`gpu.Builder.BoundBatches`)
+    scissored to each, uploading only their instances into the buffer it
+    maps anew (`D3D11_MAP_WRITE_DISCARD`), whose rest no draw reads; a
+    frame that changed nothing is not presented. With WARP, on a runner
     without a GPU, a caret blinking in a window of 1280×760 pixels took a
     tenth of the CPU's time it took drawn whole;
   - `internal/gpu/metal` with a shader in Metal Shading Language
@@ -5147,7 +5155,11 @@ closed window is retained.
     rather than clearing it, copies a texel cleared to the frame's color
     over the area (with the `down` pass, so that the GPU converts the
     color as it does clearing), and draws the batches scissored to it,
-    leaving out those outside. The area is up to eight rectangles apart
+    leaving out those outside: outside where their ops draw, by the
+    Differ's bounds (`gpu.Builder.BoundBatches`), not their scissor
+    rectangles alone, which are mostly the window's (a frame typing into
+    a field above 200 rows drew 7 batches of 400, one call each). The
+    area is up to eight rectangles apart
     from each other (`gpu.Part`, from the Differ's, which `gpu.Ages`
     keeps for each drawable, those that meet or nearly do merged, and
     past eight the two whose union grows least): a spinner in one corner

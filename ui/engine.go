@@ -456,7 +456,13 @@ type engine struct {
 	// alone.
 	access      bool
 	accessDirty bool
-	asked       bool
+	// accessTold is the tree assistive technology was told last, and
+	// accessSpare the one the next is made in: the window keeps its tree
+	// and its memory from frame to frame, and tells only a tree that
+	// changed (tellAccess). accessTelling says the host is being told.
+	accessTold, accessSpare *platform.AccessTree
+	accessTelling           bool
+	asked                   bool
 	// held says that a frame left work for the next while nothing of
 	// the window showed: the frames wait until some of it shows again
 	// (SurfaceShown), as browsers pause the animation frames of windows
@@ -1007,12 +1013,43 @@ type announceHearer interface{ heard(said []string) }
 // tellAccess tells assistive technology the window's tree, while one
 // reads it, with what the frame announces.
 func (e *engine) tellAccess() {
+	if e.access && e.accessTelling {
+		// Asked again as the host is told, as by a native callback: the
+		// next frame tells what changed meanwhile.
+		e.accessDirty = true
+		return
+	}
 	e.accessDirty = false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
-		t := e.accessTree()
+		// Made in the memory of the tree told before the last, which the
+		// host let go of as it was told the last.
+		t := e.accessSpare
+		if t == nil {
+			t = new(platform.AccessTree)
+		}
+		was := t.Nodes
+		e.accessTreeIn(t)
 		e.liveRegions(t)
-		e.host.updateAccessibility(e.windowAccess(t))
+		e.windowAccess(t)
+		if p, ok := e.host.(accessPreparer); ok {
+			p.prepareAccess(t)
+		}
+		if n := len(t.Nodes); n < len(was) {
+			// Let go of the strings of the nodes it no longer has (fewer
+			// nodes were made in the same memory).
+			clear(was[n:])
+		}
+		if old := e.accessTold; old != nil && sameAccess(old, t) {
+			// Nothing it reads changed, as a caret blinks or a color
+			// changes: the host keeps the tree it has.
+			e.accessSpare = t
+		} else {
+			e.accessSpare, e.accessTold = e.accessTold, t
+			e.accessTelling = true
+			e.host.updateAccessibility(t)
+			e.accessTelling = false
+		}
 	} else if h, ok := e.host.(announceHearer); ok && len(e.saidNow)+len(e.announcing) > 0 {
 		// No screen reader reads them, but a Tester hears them.
 		h.heard(append(append([]string(nil), e.saidNow...), e.announcing...))

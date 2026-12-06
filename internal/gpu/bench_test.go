@@ -86,3 +86,41 @@ func BenchmarkBuildRows(b *testing.B) {
 	}
 	b.ReportMetric(float64(len(bld.Instances)), "instances")
 }
+
+// BenchmarkPartialRows draws the frames of the 200 rows in which one
+// row's badge changes color, in part: how many of their batches meet the
+// part by their scissor rectangles, and how many draw in it
+// (BoundBatches), each a draw call.
+func BenchmarkPartialRows(b *testing.B) {
+	s := gputest.RowsScene(3456, 2000, 200)
+	bld := Builder{Classes: true, ClipSkip: true, Opaque: true}
+	image := func(*scene.Image) uintptr { return 1 }
+	d := scene.Differ{Reach: 2}
+	d.Diff(s)
+	d.Remember(s)
+	var part Part
+	scissored, drawn := 0, 0
+	for i := 0; b.Loop(); i++ {
+		s.Ops[len(s.Ops)/2].Color.R = byte(i)
+		damage, _ := d.Diff(s)
+		bld.Build(s, image)
+		if !part.Set(damage, s.Width, s.Height, nil) {
+			b.Fatal("drawn whole")
+		}
+		bld.BoundBatches(d.Bounds())
+		for k, bt := range bld.Batches {
+			for _, a := range part.Rects {
+				if !bt.Scissor.Intersect(a).Empty() {
+					scissored++
+				}
+				if !bld.Within(k, bt.Scissor).Intersect(a).Empty() {
+					drawn++
+				}
+			}
+		}
+		d.Remember(s)
+	}
+	b.ReportMetric(float64(len(bld.Batches)), "batches")
+	b.ReportMetric(float64(scissored)/float64(b.N), "scissored/op")
+	b.ReportMetric(float64(drawn)/float64(b.N), "drawn/op")
+}

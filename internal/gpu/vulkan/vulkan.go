@@ -929,6 +929,10 @@ func (r *Renderer) drawBuilt(s *scene.Scene, target *vkImage, d *drawState, part
 	for i, b := range d.b.Batches {
 		sc := frameScissor(b.Scissor, s)
 		want := d.pipes[i]
+		if part != nil {
+			// Where its instances draw (gpu.Builder.BoundBatches).
+			sc = d.b.Within(i, sc)
+		}
 		if b.Count == 0 || sc.Empty() || want == 0 || !meets(sc, areas) {
 			continue
 		}
@@ -1229,6 +1233,7 @@ func (r *Renderer) drawFrame(s *scene.Scene, damage []image.Rectangle, known boo
 	}
 	built, err := r.prepare(s)
 	if err == nil {
+		r.b.BoundBatches(r.diff.Bounds())
 		damage = r.pipelineDamage(damage, known)
 		r.damage, r.known = damage, known
 		r.ages.Add(damage, !known)
