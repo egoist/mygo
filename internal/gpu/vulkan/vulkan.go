@@ -657,6 +657,9 @@ func (r *Renderer) prepare(s *scene.Scene) (*scene.Scene, error) {
 		return nil, err
 	}
 	r.b.Wide = r.cur.format == formatR16G16B16A16Float
+	// The frames' builder replays what did not change since the last
+	// frame, as the Differ finds it (gpu.Builder.Differ).
+	r.b.Differ = &r.diff
 	return r.build(s, &r.drawState)
 }
 

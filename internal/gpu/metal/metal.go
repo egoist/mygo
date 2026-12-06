@@ -1230,6 +1230,9 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 		return 0, nil, err
 	}
 	r.b.Wide = r.cur.format == pixelFormatRGBA16Float
+	// The frames' builder replays what did not change since the last
+	// frame, as the Differ finds it (gpu.Builder.Differ).
+	r.b.Differ = &r.diff
 	if built, err = r.build(cb, s, &r.drawState); err != nil {
 		return 0, nil, err
 	}

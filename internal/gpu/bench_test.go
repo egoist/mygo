@@ -124,3 +124,30 @@ func BenchmarkPartialRows(b *testing.B) {
 	b.ReportMetric(float64(scissored)/float64(b.N), "scissored/op")
 	b.ReportMetric(float64(drawn)/float64(b.N), "drawn/op")
 }
+
+// BenchmarkBuildRowsChanged builds the frames of the 200 rows in which one
+// row's badge changes color, as a renderer does: compared with the last
+// (scene.Differ), the ops that did not change replayed (Builder.Differ),
+// and with NoReplay built whole.
+func BenchmarkBuildRowsChanged(b *testing.B) {
+	for _, replay := range []bool{true, false} {
+		name := "replay"
+		if !replay {
+			name = "whole"
+		}
+		b.Run(name, func(b *testing.B) {
+			s := gputest.RowsScene(3456, 2000, 200)
+			d := &scene.Differ{Reach: 2}
+			bld := Builder{Classes: true, ClipSkip: true, Opaque: true, Differ: d, NoReplay: !replay}
+			image := func(*scene.Image) uintptr { return 1 }
+			for i := 0; b.Loop(); i++ {
+				s.Ops[len(s.Ops)/2].Color.R = byte(i)
+				d.Diff(s)
+				bld.Build(s, image)
+				d.Remember(s)
+			}
+			b.ReportMetric(float64(bld.Replayed), "replayed")
+			b.ReportMetric(float64(len(s.Ops)), "ops")
+		})
+	}
+}

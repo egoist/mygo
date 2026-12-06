@@ -5158,7 +5158,14 @@ closed window is retained.
     leaving out those outside: outside where their ops draw, by the
     Differ's bounds (`gpu.Builder.BoundBatches`), not their scissor
     rectangles alone, which are mostly the window's (a frame typing into
-    a field above 200 rows drew 7 batches of 400, one call each). The
+    a field above 200 rows drew 7 batches of 400, one call each). Each
+    renderer's frame builder also takes the instances of the ops the
+    Differ finds unchanged from the last frame it built
+    (`gpu.Builder.Differ`, `replay.go`), with what put each in its batch,
+    so the frame's batches are a whole build's, joined the same and drawn
+    with the same shaders, whose drivers round apart: a partial frame's
+    pixels are a whole frame's on any GPU. Typing above 600 cells built
+    in 69 µs rather than 130. The
     area is up to eight rectangles apart
     from each other (`gpu.Part`, from the Differ's, which `gpu.Ages`
     keeps for each drawable, those that meet or nearly do merged, and

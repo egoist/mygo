@@ -223,10 +223,17 @@ func glyphsVisible(s *scene.Scene, op *scene.Op, sc Scissor) Scissor {
 	var u scene.Rect
 	first := true
 	margin := float32(0)
-	for _, g := range s.Glyphs[op.Start:op.End] {
-		m := op.Transform.Mul(g.Transform)
-		margin = max(margin, cullMargin(m))
-		r := m.Bounds(scene.Rect{X: float32(math.Round(float64(g.X))), Y: float32(math.Round(float64(g.Y))), W: float32(g.UW), H: float32(g.VH)})
+	for i := range s.Glyphs[op.Start:op.End] {
+		g := &s.Glyphs[int(op.Start)+i]
+		r := scene.Rect{X: float32(math.Round(float64(g.X))), Y: float32(math.Round(float64(g.Y))), W: float32(g.UW), H: float32(g.VH)}
+		if op.Transform.Set || g.Transform.Set {
+			m := op.Transform.Mul(g.Transform)
+			margin = max(margin, cullMargin(m))
+			r = m.Bounds(r)
+		} else {
+			// Untransformed, as most are: its quad, by cullMargin.
+			margin = max(margin, 1)
+		}
 		if first {
 			u, first = r, false
 			continue

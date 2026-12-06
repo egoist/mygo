@@ -299,18 +299,28 @@ type Builder struct {
 	OpStart []int32
 	// Culled is how many ops the last Build left out as covered.
 	Culled, OpaqueCores int
+	// Differ, unless nil, is the Differ the scenes Build is given were
+	// compared with last (scene.Differ.Diff), and remembered once drawn:
+	// Build then takes the instances of the ops it finds the same as the
+	// last frame's from that frame (replay.go). NoReplay makes them anew,
+	// for tests and measurements that compare; Replayed is how many ops
+	// the last Build replayed.
+	Differ   *scene.Differ
+	NoReplay bool
+	Replayed int
+	rp       replay
 	// batchBounds are where each batch of the last Build draws, once
 	// BoundBatches found it.
-	batchBounds []Scissor
-	fold                scene.TranslationFolder
-	opaque              bool
-	joinSmall           bool // whether the last batch joinLast saw covers few pixels
-	culled              []bool
-	plan                []cullInfo
-	planStack           []clip
-	split               bool
-	splitScissor        Scissor
-	stack               []clip
+	batchBounds  []Scissor
+	fold         scene.TranslationFolder
+	opaque       bool
+	joinSmall    bool // whether the last batch joinLast saw covers few pixels
+	culled       []bool
+	plan         []cullInfo
+	planStack    []clip
+	split        bool
+	splitScissor Scissor
+	stack        []clip
 	// encloses tells, for each op of the scene, that it pushes a clip with
 	// an op or glyph inside it that a transform does more than move
 	// (scene.Reshaped).
@@ -479,7 +489,8 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 	b.maskUsed = 0
 	b.frame++
 	b.clipShapes = b.clipShapes[:0]
-	b.Instances = b.Instances[:0]
+	b.startReplay(s)
+	b.Replayed = 0
 	b.Batches = b.Batches[:0]
 	b.batchBounds = b.batchBounds[:0]
 	b.Backdrops = b.Backdrops[:0]
@@ -494,7 +505,13 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 	for i := range s.Ops {
 		op := &s.Ops[i]
 		b.OpStart = append(b.OpStart, int32(len(b.Instances)))
+		if b.rp.recording {
+			b.rp.ops = append(b.rp.ops, opRecord{cores: int32(b.OpaqueCores)})
+		}
 		if b.culled[i] {
+			continue
+		}
+		if b.rp.recording && b.recordOp(i, op, &b.stack[len(b.stack)-1]) {
 			continue
 		}
 		switch op.Kind {
@@ -703,6 +720,7 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 	}
 
 	b.OpStart = append(b.OpStart, int32(len(b.Instances)))
+	b.endReplay()
 	b.joinLast()
 	b.dropIdleMasks(idleMaskBytes)
 	b.imageTexture = nil
@@ -888,6 +906,17 @@ func (b *Builder) add(in Instance, image uintptr, m scene.Affine) {
 // current clip, of class, in a batch scissored to sc: the last batch, or
 // a new one.
 func (b *Builder) batchLast(image uintptr, sc Scissor, class Class, continuous bool) {
+	if b.rp.recording {
+		b.recordMeta(instMeta{image: image, chroma: b.chroma, mask: b.preparedMask, sc: sc, class: class, continuous: continuous, opaque: b.opaque})
+	}
+	b.batchRun(len(b.Instances)-1, 1, image, sc, class, continuous)
+}
+
+// batchRun puts the count instances from start, which batchLast would put
+// in their batch alike (as the instances of an op replayed, replay.go),
+// where it puts them: after the first, each extends the batch the one
+// before is in.
+func (b *Builder) batchRun(start, count int, image uintptr, sc Scissor, class Class, continuous bool) {
 	n := len(b.Batches)
 	same := n > 0 && b.Batches[n-1].Scissor == sc && b.Batches[n-1].Effect == nil && !b.Batches[n-1].Hole &&
 		b.Batches[n-1].Opaque == b.opaque && b.Batches[n-1].ClipMask == b.preparedMask && b.Batches[n-1].Class == class &&
@@ -898,14 +927,14 @@ func (b *Builder) batchLast(image uintptr, sc Scissor, class Class, continuous b
 		b.Batches[n-1].Continuous = b.Batches[n-1].Continuous || continuous
 	} else {
 		b.joinLast()
-		b.Batches = append(b.Batches, Batch{Start: len(b.Instances) - 1, Scissor: sc, Image: image, ClipMask: b.preparedMask, Opaque: b.opaque, Class: class, Continuous: continuous})
+		b.Batches = append(b.Batches, Batch{Start: start, Scissor: sc, Image: image, ClipMask: b.preparedMask, Opaque: b.opaque, Class: class, Continuous: continuous})
 		n = len(b.Batches)
 	}
 	if image != 0 {
 		b.Batches[n-1].Image = image
 		b.Batches[n-1].Chroma = b.chroma
 	}
-	b.Batches[n-1].Count++
+	b.Batches[n-1].Count += count
 }
 
 // plainFill is the shaders' second path for fills, for most of the ones a

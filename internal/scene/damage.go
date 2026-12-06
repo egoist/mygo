@@ -53,8 +53,13 @@ type Differ struct {
 	damage              []image.Rectangle
 	clips               []image.Rectangle
 	// pre and suf are how many ops the scenes Diff compared last share at
-	// their starts and ends, n and m how many each has (see Match).
+	// their starts and ends, n and m how many each has (see Match); kept
+	// tells, for each op between, that it is the same as the last scene's
+	// in its place, when the scenes have as many (see Unchanged).
 	pre, suf, n, m int
+	kept           []bool
+	// diffs and remembers count the calls of Diff and Remember (Counts).
+	diffs, remembers uint64
 }
 
 // atlasMark is the state of an atlas a scene drew from.
@@ -93,8 +98,10 @@ func (d *Differ) Invalidate() { d.valid = false }
 // each operation of s draws as it goes (Bounds). The rectangles are valid
 // until the next Diff.
 func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
+	d.diffs++
 	d.next = d.opBounds(s, d.next[:0])
 	d.pre, d.suf, d.n, d.m = 0, 0, 0, len(s.Ops)
+	d.kept = d.kept[:0]
 	if !d.valid || s.Width != d.w || s.Height != d.h || s.Clear != d.clear || s.Text != d.text {
 		return nil, false
 	}
@@ -120,7 +127,9 @@ func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.damage = d.damage[:0]
 	if n == m {
 		for k := pre; k < n-suf; k++ {
-			if !same(k, k) {
+			kept := same(k, k)
+			d.kept = append(d.kept, kept)
+			if !kept {
 				d.damage = addRect(d.damage, d.bounds[k])
 				d.damage = addRect(d.damage, d.next[k])
 			}
@@ -153,6 +162,27 @@ func (d *Differ) Match(j int) (int, bool) {
 	}
 	return 0, false
 }
+
+// Unchanged returns the op of the last scene that op j of the scene Diff
+// was given last is the same as, and false for none: as Match, but only
+// the ops Diff found the same, which a renderer may draw as it drew them
+// in the last frame.
+func (d *Differ) Unchanged(j int) (int, bool) {
+	switch {
+	case j < d.pre:
+		return j, true
+	case j >= d.m-d.suf && j < d.m:
+		return j - d.m + d.n, true
+	case d.n == d.m && j < d.m && j-d.pre < len(d.kept):
+		return j, d.kept[j-d.pre]
+	}
+	return 0, false
+}
+
+// Counts returns how many times Diff and Remember were called, which tell
+// whether the scene Diff was given last follows the one remembered as a
+// renderer drew it.
+func (d *Differ) Counts() (diffs, remembers uint64) { return d.diffs, d.remembers }
 
 // Bounds returns where each operation of the scene Diff was given last
 // draws, within the clips around it.
@@ -439,6 +469,7 @@ func outset(rc Rect, d float32) image.Rectangle {
 // Remember keeps what Diff needs of s, which Diff was given last, to
 // compare the next scene with.
 func (d *Differ) Remember(s *Scene) {
+	d.remembers++
 	d.valid = true
 	d.w, d.h = s.Width, s.Height
 	d.clear, d.text = s.Clear, s.Text
@@ -493,6 +524,6 @@ func (d *Differ) Remember(s *Scene) {
 
 // Release forgets the last scene and lets go of what it kept.
 func (d *Differ) Release() {
-	reach, wide := d.Reach, d.Wide
-	*d = Differ{Reach: reach, Wide: wide}
+	reach, wide, diffs, remembers := d.Reach, d.Wide, d.diffs, d.remembers
+	*d = Differ{Reach: reach, Wide: wide, diffs: diffs + 1, remembers: remembers + 1}
 }
