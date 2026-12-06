@@ -25,9 +25,9 @@ func toggleLooksOf() *toggleLooks {
 			dot: style.Of(
 				style.Width(16), style.Height(16), style.Radius(8), style.NoShrink(true),
 				style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
-				style.Hover(style.BorderColor(style.Palette.Accent)),
+				style.GroupHover(style.BorderColor(style.Palette.Accent)),
 			),
-			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(style.Transparent))),
+			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.GroupHover(style.BorderColor(style.Transparent))),
 			group:  style.Of(style.Gap(8), style.NoShrink(true)),
 			checks: style.Of(style.Gap(8), style.Padding(0, 0, 0, 24)),
 		}
@@ -222,7 +222,9 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 	c := cur()
 	l := toggleLooksOf()
 	el, on := radioBase(c, selected, value)
-	el.baseStyle(l.radio)
+	// The dot lights up as the pointer comes over the radio button, its
+	// label too.
+	el.baseStyle(l.radio).Group()
 	el.Children(func() {
 		dot := c.add(kindBox).baseStyle(l.dot)
 		dot.Style(style.Dynamic(func() style.Attr {
@@ -308,13 +310,10 @@ func CheckboxGroup(label string, fn func()) Element {
 	g := c.add(kindBox).baseStyle(l.group)
 	g.Children(func() {
 		head := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault)).
-			Focusable().Role(RoleCheckBox).control().Label(label)
+			Focusable().Role(RoleCheckBox).control().Label(label).Group()
 		var box Element
 		head.Children(func() {
-			box = c.add(kindBox).baseStyle(
-				style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
-				style.Background(style.Palette.Background), style.NoShrink(true),
-			)
+			box = c.add(kindBox).baseStyle(checkBoxStyle.get())
 			Text(label)
 		})
 		list := c.add(kindBox).baseStyle(l.checks).Role(RoleGroup).Label(label)

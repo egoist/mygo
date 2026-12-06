@@ -102,12 +102,11 @@ func CheckboxState(state *Signal[CheckState], label string) Element {
 // checkboxLook gives a check box its box, drawn as state says, and its
 // label.
 func checkboxLook(c *Context, el Element, state func() CheckState, label string) {
+	// The box lights up as the pointer comes over the check box, its label
+	// too: the box follows the check box's hover, a group.
+	el.Group()
 	el.Children(func() {
-		box := c.add(kindBox).baseStyle(
-			style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
-			style.Background(style.Palette.Background), style.NoShrink(true),
-			style.Hover(style.BorderColor(style.Palette.Accent)),
-		)
+		box := c.add(kindBox).baseStyle(checkBoxStyle.get())
 		box.Style(style.Dynamic(func() style.Attr {
 			if state() != CheckOff {
 				return checkedBoxStyle.get()
@@ -127,13 +126,23 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 	})
 }
 
-// checkedBoxStyle is the look of a check box's box while it is checked
-// or mixed: a fill in the accent, without a border, even as the pointer
+// The box of a check box, whose border takes the accent as the pointer
+// comes over the check box (a group), and its look while it is checked or
+// mixed: a fill in the accent, without a border, even as the pointer
 // comes over it. The border is clear, not gone, so that checking a box
 // lays nothing out.
-var checkedBoxStyle = &lazyStyle{make: func() style.Attr {
-	return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(style.Transparent)))
-}}
+var (
+	checkBoxStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(
+			style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
+			style.Background(style.Palette.Background), style.NoShrink(true),
+			style.GroupHover(style.BorderColor(style.Palette.Accent)),
+		)
+	}}
+	checkedBoxStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.GroupHover(style.BorderColor(style.Transparent)))
+	}}
+)
 
 // paintCheck paints the check of a check box's box r, or its dash when
 // it is mixed.

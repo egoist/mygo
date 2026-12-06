@@ -56,3 +56,39 @@ func TestToggleOnHasNoBorder(t *testing.T) {
 		}
 	}
 }
+
+// The box or the dot of a toggle takes the accent on its border as the
+// pointer comes over the toggle, its label too, not only over the box.
+func TestToggleMarkLightsUpOverItsLabel(t *testing.T) {
+	for _, k := range []struct {
+		name string
+		view func()
+	}{
+		{"Checkbox", func() { Checkbox(NewSignal(false), "Mail") }},
+		{"CheckboxState", func() { CheckboxState(NewSignal(CheckOff), "Mail") }},
+		{"CheckboxGroup", func() { CheckboxGroup("Mail", func() {}) }},
+		{"Radio", func() { Radio(NewSignal(0), 1, "Mail") }},
+	} {
+		tt := NewTester(k.view, 200, 100)
+		tt.Frame()
+		r, ok := tt.Find("Mail")
+		if !ok {
+			t.Fatalf("%s: no label", k.name)
+		}
+		tt.MoveTo(Point{r.X + r.W/2, r.Y + r.H/2})
+		tt.Frame()
+		accent := sceneColor(tt.e.theme.Resolve(tt.e.theme.Accent))
+		ms := marks(tt)
+		if len(ms) != 1 || ms[0].BorderColor != accent {
+			t.Errorf("%s: over the label, the box is %+v, want its border in the accent %v", k.name, ms, accent)
+		}
+		// Disabled, it does not.
+		tt = NewTester(func() { Column().Disabled(true).Children(k.view) }, 200, 100)
+		tt.Frame()
+		tt.MoveTo(Point{r.X + r.W/2, r.Y + r.H/2})
+		tt.Frame()
+		if ms := marks(tt); len(ms) != 1 || ms[0].BorderColor == accent {
+			t.Errorf("%s: disabled, over the label, the box is %+v, want its border not in the accent", k.name, ms)
+		}
+	}
+}
