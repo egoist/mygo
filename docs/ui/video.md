@@ -224,6 +224,11 @@ plays them with the Store's video extensions installed. Linux needs
 | AVI: MJPEG                          | macOS 27                 | plays           | plays                                   | plays                                      |
 | HLS: fragmented MP4 or MPEG-TS      | plays                    | plays           | plays                                   | plays                                      |
 
+On Windows, Media Foundation's `Seeked` event means the seek is complete,
+not that the target picture is visible. After a `Seek` while paused,
+`Position` may already be at the new time while the previous picture
+still shows.
+
 Windows on Arm's MPEG-4 reader ignores a track's edit list. An H.264
 video with B-frames (x264's default) has one that takes back its
 reordering delay, so there each picture shows that much late, up to a few
