@@ -10,6 +10,7 @@ import (
 )
 
 func TestVetUIJSON(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
@@ -117,6 +118,7 @@ func TestVetUIJSON(t *testing.T) {
 // TestVetUICgo checks the lifetimes of packages with cgo files (#378):
 // what those files declare is defined, and they are checked too.
 func TestVetUICgo(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
@@ -162,6 +164,7 @@ func TestVetUICgo(t *testing.T) {
 // list names the packages built for it "path [main]", and vet finds their
 // exports by their import paths.
 func TestVetUIPGO(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("compiles programs")
 	}
