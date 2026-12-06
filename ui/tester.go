@@ -83,11 +83,22 @@ type testHost struct {
 	touch   testTouch
 	fingers bool
 	stack   platform.StackSurface
+	// damage draws the frames presented in part, to compare with them
+	// whole (MYGO_CHECK_DAMAGE).
+	damage *damageCheck
 }
 
-func (h *testHost) requestFrame()                          { h.asked = true }
-func (h *testHost) framePath() string                      { return "drawn in memory" }
-func (h *testHost) present(s *scene.Scene)                 { h.last = s }
+func (h *testHost) requestFrame()     { h.asked = true }
+func (h *testHost) framePath() string { return "drawn in memory" }
+func (h *testHost) present(s *scene.Scene) {
+	h.last = s
+	if checkDamage {
+		if h.damage == nil {
+			h.damage = new(damageCheck)
+		}
+		h.damage.present(s)
+	}
+}
 func (h *testHost) setCursor(c style.CursorShape)          { h.cursor = c }
 func (h *testHost) setTextInput(t platform.TextInputState) { h.input = t }
 func (h *testHost) heard(said []string)                    { h.told = append(h.told, said...) }

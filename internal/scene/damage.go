@@ -60,6 +60,25 @@ type Differ struct {
 	kept           []bool
 	// diffs and remembers count the calls of Diff and Remember (Counts).
 	diffs, remembers uint64
+
+	// frame is the Frame of the last scene, count how many ops it has,
+	// and stored tells that its ops are kept to compare the next scene's
+	// with: a scene with a Frame is compared by its Kept runs instead
+	// (diffKept), which needs none of them. raw and rawNext are where the
+	// ops of the last scene and of the one Diff was given draw, before
+	// the clips around them.
+	frame        uint64
+	count        int
+	stored       bool
+	raw, rawNext []image.Rectangle
+	// keptMode tells that Diff compared the scene by its Kept runs: from
+	// holds, for each of its ops, the op of the last scene it is a copy
+	// of, -1 for none, unchanged whether Diff found it as it was, and used
+	// marks the ops of the last scene an unchanged op is a copy of.
+	keptMode  bool
+	from      []int32
+	unchanged []bool
+	used      []bool
 }
 
 // atlasMark is the state of an atlas a scene drew from.
@@ -99,18 +118,32 @@ func (d *Differ) Invalidate() { d.valid = false }
 // until the next Diff.
 func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.diffs++
+	d.keptMode = d.valid && s.Frame != 0 && s.KeptFrom != 0 && s.KeptFrom == d.frame && len(d.raw) == d.count
+	if d.keptMode {
+		d.mapKept(s)
+	}
 	d.next = d.opBounds(s, d.next[:0])
 	d.pre, d.suf, d.n, d.m = 0, 0, 0, len(s.Ops)
 	d.kept = d.kept[:0]
 	if !d.valid || s.Width != d.w || s.Height != d.h || s.Clear != d.clear || s.Text != d.text {
+		d.keptMode = false
 		return nil, false
 	}
 	maskRects, ok := d.mask.changes(s.MaskAtlas)
 	if !ok {
+		d.keptMode = false
 		return nil, false
 	}
 	colorRects, ok := d.color.changes(s.ColorAtlas)
 	if !ok {
+		d.keptMode = false
+		return nil, false
+	}
+	if d.keptMode {
+		return d.diffKept(s, maskRects, colorRects), true
+	}
+	if !d.stored {
+		// The last scene was compared by its Kept runs, and not kept.
 		return nil, false
 	}
 	same := func(i, j int) bool { return d.same(i, s, j, maskRects, colorRects) }
@@ -152,6 +185,12 @@ func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 // A renderer drawing an op that Match finds differently from the last
 // frame (with another pipeline, say) damages its bounds.
 func (d *Differ) Match(j int) (int, bool) {
+	if d.keptMode {
+		if j < 0 || j >= len(d.from) || d.from[j] < 0 {
+			return 0, false
+		}
+		return int(d.from[j]), true
+	}
 	switch {
 	case j < d.pre:
 		return j, true
@@ -168,6 +207,12 @@ func (d *Differ) Match(j int) (int, bool) {
 // the ops Diff found the same, which a renderer may draw as it drew them
 // in the last frame.
 func (d *Differ) Unchanged(j int) (int, bool) {
+	if d.keptMode {
+		if j < 0 || j >= len(d.from) || d.from[j] < 0 {
+			return 0, false
+		}
+		return int(d.from[j]), d.unchanged[j]
+	}
 	switch {
 	case j < d.pre:
 		return j, true
@@ -178,6 +223,10 @@ func (d *Differ) Unchanged(j int) (int, bool) {
 	}
 	return 0, false
 }
+
+// ByKept reports whether the last Diff compared its scene by its Kept
+// runs (Scene.Kept), rather than op by op.
+func (d *Differ) ByKept() bool { return d.keptMode }
 
 // Counts returns how many times Diff and Remember were called, which tell
 // whether the scene Diff was given last follows the one remembered as a
@@ -378,6 +427,7 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 		}
 		return d.Reach
 	}
+	d.rawNext = d.rawNext[:0]
 	for i := range s.Ops {
 		op := &s.Ops[i]
 		var b image.Rectangle
@@ -394,6 +444,12 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 				b = outset(op.Transform.Bounds(box), reach(op.Transform))
 			}
 		case OpGlyphs:
+			if d.keptMode && d.from[i] >= 0 {
+				// A copy of an op of the last scene, glyphs and all: its
+				// box is that one's.
+				b = d.raw[d.from[i]]
+				break
+			}
 			// The glyphs without transforms of their own as one box, which
 			// the op's transform maps, the others each.
 			x0, y0, x1, y1 := float32(math.MaxFloat32), float32(math.MaxFloat32), float32(-math.MaxFloat32), float32(-math.MaxFloat32)
@@ -449,9 +505,124 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 				d.encloses2[d.pushes[j]] = true
 			}
 		}
+		d.rawNext = append(d.rawNext, b)
 		out = append(out, b.Intersect(clip))
 	}
 	return out
+}
+
+// mapKept sets d.from, from the Kept runs of s, the scene Diff is given.
+func (d *Differ) mapKept(s *Scene) {
+	m := len(s.Ops)
+	if cap(d.from) < m {
+		d.from = make([]int32, m)
+	}
+	d.from = d.from[:m]
+	for j := range d.from {
+		d.from[j] = -1
+	}
+	at, from := int32(0), int32(0)
+	for _, r := range s.Kept {
+		// A run out of order counts as painted anew, as do its ops.
+		if r.N <= 0 || r.At < at || r.From < from || r.At+r.N > int32(m) || r.From+r.N > int32(d.count) {
+			continue
+		}
+		for k := range r.N {
+			d.from[r.At+k] = r.From + k
+		}
+		at, from = r.At+r.N, r.From+r.N
+	}
+}
+
+// diffKept returns where s, whose Kept runs tell which of its ops are the
+// last scene's, differs from it: where the ops not kept draw, and the ops
+// of the last scene no op kept is, drew; and the kept ops whose pixels
+// changed nonetheless (their clip, a clip's holding a reshaped op, their
+// image's or atlas's pixels). A scene the same as the last, op for op in
+// place, becomes the last, which its renderer need not remember: the
+// next scene's runs point at its ops, as at the last one's.
+func (d *Differ) diffKept(s *Scene, maskRects, colorRects []image.Rectangle) []image.Rectangle {
+	m := len(s.Ops)
+	if cap(d.unchanged) < m {
+		d.unchanged = make([]bool, m)
+	}
+	d.unchanged = d.unchanged[:m]
+	if cap(d.used) < d.count {
+		d.used = make([]bool, d.count)
+	}
+	d.used = d.used[:d.count]
+	clear(d.used)
+	d.damage = d.damage[:0]
+	identity := m == d.count
+	for j := range s.Ops {
+		i := d.from[j]
+		ok := i >= 0 && d.next[j] == d.bounds[i] && d.keptSame(s, j, int(i), maskRects, colorRects)
+		d.unchanged[j] = ok
+		if ok {
+			d.used[i] = true
+		} else {
+			d.damage = addRect(d.damage, d.next[j])
+		}
+		identity = identity && ok && int(i) == j
+	}
+	for i, u := range d.used {
+		if !u {
+			d.damage = addRect(d.damage, d.bounds[i])
+		}
+	}
+	if identity {
+		d.frame = s.Frame
+	}
+	return d.damage
+}
+
+// keptSame reports whether op j of s, a copy of op i of the last scene,
+// draws what that did, as far as what lies outside the scenes goes.
+func (d *Differ) keptSame(s *Scene, j, i int, maskRects, colorRects []image.Rectangle) bool {
+	op := &s.Ops[j]
+	switch op.Kind {
+	case OpPushClip:
+		if d.encloses[i] != d.encloses2[j] {
+			return false
+		}
+		if op.Image != nil && op.Image.Version() != d.versions[i] {
+			return false
+		}
+	case OpImage:
+		if op.Image != nil && op.Image.Version() != d.versions[i] {
+			return false
+		}
+	case OpGlyphs:
+		if len(maskRects)+len(colorRects) > 0 && !glyphsUntouched(s.Glyphs[op.Start:op.End], maskRects, colorRects) {
+			return false
+		}
+	case OpEffect:
+		if len(maskRects)+len(colorRects) > 0 && int(op.Start) < len(s.Effects) {
+			if g := s.Effects[op.Start].Glyphs; g[1] > g[0] && !glyphsUntouched(s.Glyphs[g[0]:g[1]], maskRects, colorRects) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// glyphsUntouched reports whether none of glyphs lies where their atlas
+// changed (maskRects, or colorRects for colored glyphs).
+func glyphsUntouched(glyphs []Glyph, maskRects, colorRects []image.Rectangle) bool {
+	for k := range glyphs {
+		g := &glyphs[k]
+		rects := maskRects
+		if g.Colored {
+			rects = colorRects
+		}
+		at := image.Rect(int(g.U), int(g.V), int(g.U)+int(g.UW), int(g.V)+int(g.VH))
+		for _, c := range rects {
+			if c.Overlaps(at) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // outsetEdges returns the pixels the box from x0, y0 to x1, y1 grown by d
@@ -473,6 +644,25 @@ func (d *Differ) Remember(s *Scene) {
 	d.valid = true
 	d.w, d.h = s.Width, s.Height
 	d.clear, d.text = s.Clear, s.Text
+	d.frame, d.count = s.Frame, len(s.Ops)
+	d.raw, d.rawNext = d.rawNext, d.raw
+	d.stored = s.Frame == 0
+	if !d.stored {
+		// The next scene is compared by its Kept runs: no op of this one
+		// needs keeping, but where they draw (bounds, raw), whether its
+		// clips hold reshaped ops (encloses) and its images' versions.
+		clear(d.ops)
+		d.ops = d.ops[:0]
+		clear(d.effects)
+		d.effects = d.effects[:0]
+		d.glyphs, d.stops, d.wide, d.words = d.glyphs[:0], d.stops[:0], d.wide[:0], d.words[:0]
+		d.bounds, d.next = d.next, d.bounds
+		d.encloses, d.encloses2 = d.encloses2, d.encloses
+		d.rememberVersions(s)
+		d.mask.set(s.MaskAtlas)
+		d.color.set(s.ColorAtlas)
+		return
+	}
 	if len(d.ops) > len(s.Ops) {
 		clear(d.ops[len(s.Ops):])
 	}
@@ -510,6 +700,13 @@ func (d *Differ) Remember(s *Scene) {
 	}
 	d.bounds, d.next = d.next, d.bounds
 	d.encloses, d.encloses2 = d.encloses2, d.encloses
+	d.rememberVersions(s)
+	d.mask.set(s.MaskAtlas)
+	d.color.set(s.ColorAtlas)
+}
+
+// rememberVersions keeps the versions of the images of the ops of s.
+func (d *Differ) rememberVersions(s *Scene) {
 	d.versions = d.versions[:0]
 	for i := range s.Ops {
 		v := uint64(0)
@@ -518,8 +715,6 @@ func (d *Differ) Remember(s *Scene) {
 		}
 		d.versions = append(d.versions, v)
 	}
-	d.mask.set(s.MaskAtlas)
-	d.color.set(s.ColorAtlas)
 }
 
 // Release forgets the last scene and lets go of what it kept.

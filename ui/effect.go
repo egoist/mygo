@@ -226,6 +226,8 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 	at := p.xf
 	tail := append([]scene.Op(nil), p.s.Ops[start:]...)
 	p.s.Ops = p.s.Ops[:start]
+	// Rewritten: what was copied in it is no longer as it was.
+	p.s.Unkeep(int32(start))
 	for _, op := range tail {
 		if op.Kind != scene.OpGlyphs || op.End <= op.Start {
 			p.s.Ops = append(p.s.Ops, op)

@@ -67,6 +67,13 @@ func (e *engine) paint() {
 			e.paths.spill.beginPaint()
 		}
 		cur.Reset(pw, ph, scene.Color{})
+		// What it copies of the last scene, it notes for the renderers'
+		// Differs (scene.Scene.Kept), which then compare only what it
+		// painted anew.
+		cur.Frame = scene.NewFrame()
+		if reuse {
+			cur.KeptFrom = prev.Frame
+		}
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
@@ -126,6 +133,10 @@ func (e *engine) paint() {
 		}
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
+		}
+		if reuse {
+			// The ops it painted anew as they were count as kept too.
+			cur.KeepSame(prev)
 		}
 		e.opaqueUnder, e.holes = e.painter.under[:0], e.painter.holes[:0] // kept for the next paint's
 		if try == 2 || !e.text.Full() {
@@ -358,6 +369,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	clean = clean && n.lcd == lcd
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
+		p.s.Keep(start[0], prevBase[0]+n.opA, n.opN)
 		p.copiedHoles(start[0])
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
 		if !n.whole {
