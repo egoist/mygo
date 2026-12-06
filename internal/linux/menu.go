@@ -607,6 +607,7 @@ type tray struct {
 	tipApplied   bool
 	spec         *platform.Menu
 	pending      bool
+	hidden       bool
 }
 
 func (b *Backend) NewTray(id string, h platform.TrayHandler) (platform.Tray, error) {
@@ -762,6 +763,25 @@ func whiten(data []byte) ([]byte, error) {
 // SetID does nothing: the indicator's ID is given as it is made
 // (NewTray), and panels place indicators themselves.
 func (t *tray) SetID(string) {}
+
+// SetRemovable does nothing: Linux panels manage indicator visibility in
+// their own settings rather than through ⌘-drag removal.
+func (t *tray) SetRemovable(bool) {}
+
+func (t *tray) Visible() bool { return t.ind != 0 && !t.hidden }
+
+func (t *tray) SetVisible(visible bool) {
+	if t.ind == 0 || visible == !t.hidden {
+		return
+	}
+	t.hidden = !visible
+	if visible {
+		appIndicatorSetStatus(t.ind, 1) // ACTIVE
+	} else {
+		appIndicatorSetStatus(t.ind, 0) // PASSIVE
+	}
+	t.h.VisibleChanged(visible)
+}
 
 func (t *tray) SetTitle(title string) {
 	if t.held() {
