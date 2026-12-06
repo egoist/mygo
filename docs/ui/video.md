@@ -235,6 +235,42 @@ use fragmented MP4 (`-movflags +frag_keyframe+empty_moov+default_base_moof`)
 when seeking matters. In browsers, videos with sound may start muted
 until the user interacts with the page.
 
+## Reading frames
+
+`video.NewReader` decodes a file's pictures at the times asked for,
+rather than playing them: an editor exporting an edit frame by frame, a
+filmstrip of thumbnails, a still of one frame. It decodes with the
+system's framework, in hardware where it can, and hands each picture over
+in memory as a `ui.YUVImage`, upright as players show it, for
+`Bitmap.UpdateYUV` to show or an encoder to take:
+
+```go
+r, err := video.NewReader("clip.mov", video.ReaderOptions{MaxWidth: 320}) // thumbnails
+if err != nil {
+	return err
+}
+defer r.Close()
+for t := time.Duration(0); t < r.Duration(); t += time.Second {
+	img, start, err := r.Frame(t) // the picture showing at t, and when it starts
+	if err != nil {
+		return err
+	}
+	thumbs = append(thumbs, img)
+	_ = start
+}
+```
+
+Frames asked for in order decode one after another; a time before the
+last, or more than a second after it, decodes again from the keyframe
+before it. `MaxWidth` and `MaxHeight` scale pictures down to fit,
+keeping their aspect; `Size`, `Duration` and `FrameRate` describe what
+the reader gives. Asking again for a time within the picture returned
+last returns that picture; any other is new, its planes the caller's.
+Use a reader from one goroutine at a time, off the main thread.
+
+Readers read with AVFoundation on macOS and iOS; on other systems
+`NewReader` returns an error wrapping `ErrUnsupported`, for now.
+
 ## Accessibility
 
 Videos are decorations ignored by assistive technology unless `Label`
