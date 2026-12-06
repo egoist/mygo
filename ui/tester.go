@@ -238,6 +238,11 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 	h.clock = t.now
 	mountTester(e, view)
 	t.Frame()
+	if checkAccess || checkAccessWhole {
+		// Read from the start, so that each tree told is checked.
+		t.UseScreenReader()
+		t.Frame()
+	}
 	return t
 }
 

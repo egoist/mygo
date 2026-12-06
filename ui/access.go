@@ -129,13 +129,20 @@ func platformRole(r AccessRole, checked bool) (platform.AccessRole, platform.Acc
 // that say something, in tree order.
 func (e *engine) accessTree() *platform.AccessTree {
 	t := new(platform.AccessTree)
-	e.accessTreeIn(t)
+	e.accessTreeIn(t, false)
 	return t
 }
 
 // accessTreeIn makes the tree accessTree returns in t, reusing the memory
-// of its nodes.
-func (e *engine) accessTreeIn(t *platform.AccessTree) {
+// of its nodes; with reuse, the tree told next, taking what did not change
+// from the one told last (accessReuse).
+func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
+	// A tree to tell records where its nodes are, for the next to take
+	// them (record), and takes them from the last, unless what the whole
+	// tree depends on changed (reuse).
+	record := tell
+	reuse := tell && e.startAccessReuse()
+	e.accessDerivedNew = e.accessDerivedNew[:0]
 	*t = platform.AccessTree{Nodes: t.Nodes[:0], Focus: uint64(e.focused)}
 	if x := e.ext[e.focused]; x != nil {
 		// The child it has assistive technology focus, as a calendar's
@@ -177,12 +184,16 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 	}
 	// clip is what the window shows of the content around the node: the
 	// boxes, inside their borders, of the ancestors that clip.
-	var walk func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect)
-	walk = func(id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect) {
+	// walk describes id and what is inside it, under the node at parent,
+	// and reports whether what it described depends on more than the
+	// nodes marked (volatile, accessReuse). rolesSame tells that the
+	// nodes around it have the roles they had in the tree told last.
+	var walk func(id nodeID, parent int, off, gone, scrolled, inText, rolesSame bool, clip Rect) bool
+	walk = func(id nodeID, parent int, off, gone, scrolled, inText, rolesSame bool, clip Rect) (volatile bool) {
 		n := e.n(id)
 		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
 			// Nor is what is going, as a page a Router leaves.
-			return
+			return false
 		}
 		// What is in a disabled element is too.
 		gone = gone || n.flags&flagDisabled != 0
@@ -190,10 +201,23 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 		x := e.ext[id]
 		if x != nil {
 			if x.accessHidden {
-				return
+				return false
 			}
 			off = off || x.accessDisabled
 		}
+		entry := accessEntry(off, gone, scrolled, inText)
+		if reuse && rolesSame && e.accessReuse(t, id, n, parent, entry, clip) {
+			return false
+		}
+		if record {
+			n.dirty &^= dirtyAccess | dirtyAccess<<16
+		}
+		start := len(t.Nodes)
+		// What reads more than its node's state: the app's Access
+		// function, nodes it names (relations, Controls), nodes added
+		// (accessIn), and its parent's node standing for it (fold).
+		volatile = x != nil && (x.access != nil || x.rel != nil || len(x.controls) > 0 || x.accessIn != nil || x.accessFold)
+		childRoles := rolesSame
 		at := parent
 		leaf := false
 		if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
@@ -201,6 +225,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 			// frame to frame (tellAccess): a node of its own would be one
 			// more allocation a node a frame, as the describers take it.
 			t.Nodes = append(t.Nodes, platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))})
+			e.accessDerivedNew = append(e.accessDerivedNew, false)
 			an := &t.Nodes[len(t.Nodes)-1]
 			if x != nil {
 				an.Role, an.Label, an.Value = x.role, x.label, x.value
@@ -334,8 +359,12 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 				}
 				*an = platform.AccessNode{}
 				t.Nodes = t.Nodes[:len(t.Nodes)-1]
+				e.accessDerivedNew = e.accessDerivedNew[:len(e.accessDerivedNew)-1]
 			} else {
 				at = len(t.Nodes) - 1
+				if reuse {
+					childRoles = rolesSame && e.accessRoleWas(id, an.Role)
+				}
 			}
 		}
 		if st := e.style(id); n.kind != kindGroup && st.clips() {
@@ -345,6 +374,9 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 			// The nodes it adds show inside it.
 			from := len(t.Nodes)
 			x.accessIn(t, at)
+			for len(e.accessDerivedNew) < len(t.Nodes) {
+				e.accessDerivedNew = append(e.accessDerivedNew, false)
+			}
 			for i := from; i < len(t.Nodes); i++ {
 				b := t.Nodes[i].Bounds
 				if shown(i, Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
@@ -353,15 +385,24 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 			}
 		}
 		if leaf {
-			return
+			if record {
+				e.recordAccess(id, n, start, len(t.Nodes), entry, clip, volatile)
+			}
+			return volatile
 		}
 		if x != nil && (x.virt != nil || x.contentH != 0 || x.contentW != 0) {
 			scrolled = true
 		}
 		inText = inText || n.kind == kindText
 		for c := n.first; c != 0; c = e.n(c).next {
-			walk(c, at, off, gone, scrolled, inText, clip)
+			if walk(c, at, off, gone, scrolled, inText, childRoles, clip) {
+				volatile = true
+			}
 		}
+		if record {
+			e.recordAccess(id, n, start, len(t.Nodes), entry, clip, volatile)
+		}
+		return volatile
 	}
 	window := Rect{0, 0, e.width, e.height}
 	// What a modal layer covers is not seen.
@@ -369,13 +410,13 @@ func (e *engine) accessTreeIn(t *platform.AccessTree) {
 	if m := e.topModal(); m >= 0 {
 		start = m
 	} else {
-		walk(e.root, -1, false, false, false, false, window)
+		walk(e.root, -1, false, false, false, false, true, window)
 	}
 	for _, l := range e.layers[start:] {
-		walk(l.root, -1, false, false, false, false, window)
+		walk(l.root, -1, false, false, false, false, true, window)
 	}
 	e.gridChoice(t)
-	setPositions(t)
+	setPositions(t, e.accessDerivedNew)
 }
 
 // innerBox returns id's box in the window inside its border, where it
@@ -390,7 +431,19 @@ func (e *engine) innerBox(id nodeID) Rect {
 // the tabs of a tab list their places among their siblings of the kind,
 // where the app gave none (PositionInSet), as browsers do for ARIA's:
 // screen readers read the option the arrows are on as "2 of 5".
-func setPositions(t *platform.AccessTree) {
+func setPositions(t *platform.AccessTree, derived []bool) {
+	if len(derived) == len(t.Nodes) {
+		// The places it gave in the last tree, of the nodes taken from
+		// it, it gives again: the sets may have changed around them.
+		for i, d := range derived {
+			if d {
+				t.Nodes[i].PosInSet, t.Nodes[i].SetSize = 0, 0
+				derived[i] = false
+			}
+		}
+	} else {
+		derived = nil
+	}
 	var sizes map[int]int
 	member := func(i int) (parent int, ok bool) {
 		n := &t.Nodes[i]
@@ -431,6 +484,9 @@ func setPositions(t *platform.AccessTree) {
 			at[p]++
 			if n := &t.Nodes[i]; n.PosInSet == 0 && n.SetSize == 0 {
 				n.PosInSet, n.SetSize = at[p], sizes[p]
+				if derived != nil {
+					derived[i] = true
+				}
 			}
 		}
 	}

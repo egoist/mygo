@@ -46,6 +46,9 @@ func (el Element) IgnoreInput[V BoolValue](v V) Element {
 				return
 			}
 			e.x(id).ignore = on
+			// What assistive technology reads of it and of what is inside
+			// it (focusable, its actions) changes with it.
+			e.markTree(id, dirtyAccess)
 			if on && e.focused != 0 && e.within(e.focused, id) {
 				e.setFocus(0, false)
 			}

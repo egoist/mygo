@@ -594,10 +594,17 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	if id == 0 {
 		return
 	}
+	if e.access {
+		// What assistive technology reads of id and of what holds it may
+		// have changed with anything marked: the walk of the next tree
+		// makes it anew, and takes what is inside nodes marked nothing from
+		// the last (accessReuse).
+		e.markAccess(id)
+	}
 	if bits&dirtyAccess != 0 {
 		// What assistive technology reads is the window's tree, which
 		// the engine makes again and compares with the one it told
-		// (tellAccess): it notes it, and no node keeps it.
+		// (tellAccess): it notes it.
 		bits &^= dirtyAccess
 		e.accessDirty = true
 		if bits == 0 {
@@ -647,10 +654,27 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	e.wake()
 }
 
+// markAccess marks id, and the nodes holding it as holding it, for the
+// walk of the next tree assistive technology reads (accessReuse).
+func (e *engine) markAccess(id nodeID) {
+	n := e.n(id)
+	n.dirty |= dirtyAccess
+	for p := n.parent; p != 0; p = e.nodes[p].parent {
+		pn := &e.nodes[p]
+		if pn.dirty&(dirtyAccess<<16) != 0 {
+			break
+		}
+		pn.dirty |= dirtyAccess << 16
+	}
+}
+
 // markTree marks id and every node inside it.
 func (e *engine) markTree(id nodeID, bits uint32) {
 	e.mark(id, bits)
 	bits &^= dirtyAccess
+	if e.access {
+		bits |= dirtyAccess
+	}
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		for c := e.n(id).first; c != 0; c = e.n(c).next {

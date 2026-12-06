@@ -462,7 +462,16 @@ type engine struct {
 	// changed (tellAccess). accessTelling says the host is being told.
 	accessTold, accessSpare *platform.AccessTree
 	accessTelling           bool
-	asked                   bool
+	// accessRanges, accessWalks and accessKey are what the walk of the
+	// next tree takes from the one told last (access_reuse.go);
+	// accessDerivedTold and accessDerivedNew tell, for each node of the
+	// tree told last and of the one being made, that setPositions gave its
+	// place in its set.
+	accessRanges                        []accessRange
+	accessWalks                         uint32
+	accessKey                           accessKey
+	accessDerivedTold, accessDerivedNew []bool
+	asked                               bool
 	// held says that a frame left work for the next while nothing of
 	// the window showed: the frames wait until some of it shows again
 	// (SurfaceShown), as browsers pause the animation frames of windows
@@ -1029,7 +1038,10 @@ func (e *engine) tellAccess() {
 			t = new(platform.AccessTree)
 		}
 		was := t.Nodes
-		e.accessTreeIn(t)
+		e.accessTreeIn(t, true)
+		if checkAccess {
+			e.checkAccessTree(t)
+		}
 		e.liveRegions(t)
 		e.windowAccess(t)
 		if p, ok := e.host.(accessPreparer); ok {
@@ -1046,6 +1058,7 @@ func (e *engine) tellAccess() {
 			e.accessSpare = t
 		} else {
 			e.accessSpare, e.accessTold = e.accessTold, t
+			e.accessDerivedTold, e.accessDerivedNew = e.accessDerivedNew, e.accessDerivedTold[:0]
 			e.accessTelling = true
 			e.host.updateAccessibility(t)
 			e.accessTelling = false
