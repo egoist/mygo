@@ -65,12 +65,19 @@ func classIdentityCases() []gputest.CullCase {
 // TestClassesDrawTheSamePixels draws every scene with the shader of each
 // batch's classes, small batches joined and apart (gpu.Builder.NoJoin),
 // with each class drawn by the shader holding them all, and with the
-// general shader, and requires the same bytes: an instance draws the same
-// pixels whichever batch it is in, so that a frame drawn in part, whose
-// batches are not a whole frame's, draws them as the whole frame does.
+// general shader. With WARP, which CI has, it requires the same bytes, as
+// Metal's and Vulkan's tests do. A GPU's driver compiles each shader on its
+// own and rounds them apart however strict the bytecode is (a VirtIO GPU's
+// differed by a level in 190 of these draws): there, a level apart.
 func TestClassesDrawTheSamePixels(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	probe, err := New(hiddenWindow(t, 16, 16))
+	if err != nil {
+		t.Skip("no Direct3D 11:", err)
+	}
+	exact := probe.Software()
+	probe.Release()
 	variants := []struct {
 		name string
 		set  func(r *Renderer)
@@ -88,7 +95,7 @@ func TestClassesDrawTheSamePixels(t *testing.T) {
 		general := drawClasses(t, c.Scene, func(r *Renderer) { r.b.NoClasses = true })
 		for _, v := range variants {
 			pix := drawClasses(t, c.Scene, v.set)
-			if n, most, at := diffStats(pix, general, c.Scene.Width); n != 0 {
+			if n, most, at := diffStats(pix, general, c.Scene.Width); n != 0 && (exact || most > 1) {
 				t.Errorf("%s, %s: %d bytes differ from the general shader's, by %d at most, at %v", c.Name, v.name, n, most, at)
 			}
 		}
