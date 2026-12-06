@@ -142,6 +142,13 @@ completing the emphasis, code and links it cuts through, or the whole
 document when nothing is selected. Text keeps its selection as a reply
 streams in.
 
+Set `Options.PreserveSoftBreaks` to true to show single newlines in text
+as line breaks within the same paragraph. This works in `View` and
+`Stream`, including paragraphs in lists and quotes. Blank lines still
+separate paragraphs. Copy keeps the line breaks in plain text and HTML,
+and the Markdown representation keeps the source. By default, soft
+breaks display as spaces.
+
 `ShareSelection` leaves the selection to a `Selectable` container around
 the view, as one across a chat's messages.
 
