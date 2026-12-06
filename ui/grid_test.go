@@ -281,6 +281,27 @@ func TestGridPercentages(t *testing.T) {
 	})
 }
 
+// An item stretched across its cell is as high as its content is at the
+// cell's width: a card whose picture is a share of its width and of an
+// aspect ratio, which clips, as a grid of thumbnails has.
+func TestGridItemHeightAtItsWidth(t *testing.T) {
+	b, _ := boxesOf(t, func() {
+		Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.GapX(10), sty.Width(260)).Children(func() {
+			Column().Label("card").Children(func() {
+				Box().Label("thumb").Style(sty.Width(sty.Fill), sty.AspectRatio(16.0/9), sty.Overflow(sty.Clip))
+				Text("Name")
+			})
+			cellBox("other", sty.Height(10))
+		})
+	}, 400, 400, "card", "thumb", "other")
+	if th := b["thumb"]; !nearF(th.W, 125) || !nearF(th.H, 125*9.0/16) {
+		t.Errorf("thumb at %v, want 125×70.3", th)
+	}
+	if c := b["card"]; c.H <= b["thumb"].H {
+		t.Errorf("card at %v, no higher than its picture %v", c, b["thumb"])
+	}
+}
+
 func TestFlexWrap(t *testing.T) {
 	t.Run("gaps and align content", func(t *testing.T) {
 		b, _ := boxesOf(t, func() {
