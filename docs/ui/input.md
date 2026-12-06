@@ -340,6 +340,25 @@ ui.Column().
 	OnFileDrop(func(files []string) { loadFiles(files) })
 ```
 
+`Element.OnFileDragMove(func(at ui.Point))` tells where, in the window,
+the files are as they come over the element and as they move over it, for
+a target that takes them at a place of its own, as a timeline inserting
+clips between others shows where they would go:
+
+```go
+ui.Box().
+	OnFileDragMove(func(at ui.Point) {
+		x, _, _ := timeline.WindowToLocal(at.X, at.Y)
+		insertAt.Set(slotAt(x))
+	}).
+	OnFileDragOver(func(over bool) {
+		if !over {
+			insertAt.Set(-1)
+		}
+	}).
+	OnFileDrop(func(files []string) { insert(files, insertAt.Peek()) })
+```
+
 For dragging Go values or typed `transfer.Data` within or between windows
 and apps, see [Drag and drop](drag-and-drop.md).
 

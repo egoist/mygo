@@ -4102,7 +4102,7 @@ closed window is retained.
   `CancelDataDrag`, and `SetDropFormats` bridge to AppKit pasteboard item
   providers, GTK selections, and Windows OLE `IDataObject`/`IDropSource`/
   `IDropTarget` without blocking the main thread. `Element.OnDataDrop`,
-  `OnDataDragOver`, `OnFileDrop`, `OnFileDragOver`, and in-window typed
+  `OnDataDragOver`, `OnFileDrop`, `OnFileDragOver`, `OnFileDragMove`, and in-window typed
   `Drag`/`OnDrop[T]` wire into `engine` via `ui/platform.go` hooks.
 - **Menus, widgets, and subpackages.**
   - *Menus* (`ui/menu.go`): `Element.ContextMenu`, `Element.Menu`, and

@@ -35,6 +35,18 @@ func (el Element) OnFileDragOver(fn func(over bool)) Element {
 	return el
 }
 
+// OnFileDragMove runs fn with where files dragged from another app are,
+// in the window, as they come over the element, which takes them
+// (OnFileDrop), and as they move over it: an editor's timeline shows where
+// dropped files would go, and puts them there as they drop, where they
+// moved last.
+func (el Element) OnFileDragMove(fn func(at Point)) Element {
+	if t := el.dropTarget(); t != nil {
+		t.fileMove = fn
+	}
+	return el
+}
+
 // OnDataDrop makes the element take data dragged from other apps and
 // windows (transfer.Data, as Element.DragData drags) in one of the formats
 // of options, and runs fn with what is dropped, read in those formats.
@@ -108,6 +120,8 @@ type drops struct {
 	inAt      Point
 	filesIn   bool
 	scrolling func()
+	// fileAt is where files were last told to be over fileOver.
+	fileAt Point
 }
 
 // dropRecord is what an element takes.
@@ -115,6 +129,7 @@ type dropRecord struct {
 	gen      uint32
 	files    func([]string)
 	fileOver func(bool)
+	fileMove func(Point)
 	data     *transfer.DropOptions
 	dataDrop func(transfer.Drop)
 	dataOver func(transfer.Offer, bool)
@@ -281,8 +296,13 @@ func (d *drops) at(p Point, ok func(*dropRecord) bool) (nodeID, *dropRecord) {
 // fileDrag follows files dragged over p, and reports whether an element
 // takes them there.
 func (d *drops) fileDrag(p Point) bool {
-	id, _ := d.at(p, func(r *dropRecord) bool { return r.files != nil })
+	id, r := d.at(p, func(r *dropRecord) bool { return r.files != nil })
+	entered := id != d.fileOver
 	d.setFileOver(id)
+	if r != nil && r.fileMove != nil && (entered || p != d.fileAt) {
+		d.fileAt = p
+		d.e.handle(func() { r.fileMove(p) })
+	}
 	return id != 0
 }
 

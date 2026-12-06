@@ -173,12 +173,14 @@ func TestContentCorners(t *testing.T) {
 
 func TestFileDrops(t *testing.T) {
 	var dropped []string
+	var moves []Point
 	over := false
 	tt := NewTester(func() {
 		Column().Style(fill).Children(func() {
 			Box().Style(style.Width(200), style.Height(100)).
 				OnFileDrop(func(files []string) { dropped = append(dropped, files...) }).
-				OnFileDragOver(func(o bool) { over = o })
+				OnFileDragOver(func(o bool) { over = o }).
+				OnFileDragMove(func(at Point) { moves = append(moves, at) })
 			Box().Style(style.Width(200), style.Height(100))
 		})
 	}, 300, 300)
@@ -187,6 +189,11 @@ func TestFileDrops(t *testing.T) {
 	}
 	if !tt.DragFiles(Point{50, 50}) || !over {
 		t.Error("files are not taken over the drop zone")
+	}
+	tt.DragFiles(Point{50, 50}) // not moved: not told again
+	tt.DragFiles(Point{120, 60})
+	if !slices.Equal(moves, []Point{{50, 50}, {120, 60}}) {
+		t.Errorf("moves %v, want (50,50) then (120,60)", moves)
 	}
 	tt.DragFilesOut()
 	if over {
