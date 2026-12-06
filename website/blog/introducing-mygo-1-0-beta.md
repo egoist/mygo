@@ -172,25 +172,25 @@ is the median of six runs of Go's benchmarks.
 
 | A frame of | 0.11 | 1.0 | |
 |---|---:|---:|---:|
-| 1,000 labels, none of which changed | 239 µs | 2.0 µs | 117× faster |
-| 1,000 labels, one of which changed | 308 µs | 107 µs | 2.9× faster |
-| a 50 KB Markdown reply at rest | 1,116 µs | 2.1 µs | 535× faster |
-| a 50 KB Markdown reply streaming in | 648 µs | 162 µs | 4.0× faster |
-| a 100,000-line file in the code editor, scrolling | 504 µs | 49 µs | 10× faster |
-| a 100,000-line file in the code editor, typing | 579 µs | 286 µs | 2.0× faster |
-| the diff viewer, scrolling | 837 µs | 122 µs | 6.9× faster |
-| the rich text editor, typing | 799 µs | 438 µs | 1.8× faster |
-| the rich text editor, scrolling | 473 µs | 468 µs | the same |
-| a column of 1,000 rows moving | 707 µs | 71 µs | 9.9× faster |
-| a list of 100,000 rows scrolling | 146 µs | 62 µs | 2.4× faster |
-| a dashboard updating live | 159 µs | 56 µs | 2.8× faster |
-| 300 labels, every one changing | 301 µs | 267 µs | 1.1× faster |
-| a chart of 15,000 points streaming | 2.01 ms | 1.34 ms | 1.5× faster |
+| 1,000 labels, none of which changed | 243 µs | 2.2 µs | 112× faster |
+| 1,000 labels, one of which changed | 316 µs | 95 µs | 3.3× faster |
+| a 50 KB Markdown reply at rest | 1,286 µs | 2.3 µs | 559× faster |
+| a 50 KB Markdown reply streaming in | 694 µs | 201 µs | 3.5× faster |
+| a 100,000-line file in the code editor, scrolling | 542 µs | 48 µs | 11× faster |
+| a 100,000-line file in the code editor, typing | 611 µs | 296 µs | 2.1× faster |
+| the diff viewer, scrolling | 903 µs | 117 µs | 7.7× faster |
+| the rich text editor, typing | 812 µs | 393 µs | 2.1× faster |
+| the rich text editor, scrolling | 476 µs | 450 µs | 1.1× faster |
+| a column of 1,000 rows moving | 784 µs | 23 µs | 34× faster |
+| a list of 100,000 rows scrolling | 151 µs | 18 µs | 8.3× faster |
+| a dashboard updating live | 169 µs | 40 µs | 4.2× faster |
+| 300 labels, every one changing | 307 µs | 216 µs | 1.4× faster |
+| a chart of 15,000 points streaming | 2.05 ms | 1.45 ms | 1.4× faster |
 
 Opening a window costs less too. A window of 1,000 labels takes its first
-frame in 0.68 ms instead of 1.53, allocating 1.7 MB instead of 5.5, and
-once it is open the Go heap it keeps is **0.28 MB instead of 10.3 MB**.
-The counter of this post, built for release, is **9.4 MB** on macOS,
+frame in 0.88 ms instead of 1.65, allocating 1.3 MB instead of 5.5, and
+once it is open the Go heap it keeps is **0.45 MB instead of 10.3 MB**.
+The counter of this post, built for release, is **9.5 MB** on macOS,
 down from 10.2 MB in 0.11. An app with web pages alone is the same size
 as before, as it links none of `ui`.
 
