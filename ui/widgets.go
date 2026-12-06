@@ -103,8 +103,10 @@ func CheckboxState(state *Signal[CheckState], label string) Element {
 // label.
 func checkboxLook(c *Context, el Element, state func() CheckState, label string) {
 	// The box lights up as the pointer comes over the check box, its label
-	// too: the box follows the check box's hover, a group.
-	el.Group()
+	// too: the box follows the check box's hover, a group. It rings the
+	// check box's focus.
+	el.Group().FocusRing(false)
+	id := el.id
 	el.Children(func() {
 		box := c.add(kindBox).baseStyle(checkBoxStyle.get())
 		box.Style(style.Dynamic(func() style.Attr {
@@ -117,8 +119,9 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 			if s := Untrack(state); s != CheckOff {
 				paintCheck(p, r, s == CheckMixed)
 			}
+			p.partRing(id, r, 4)
 		})
-		Effect(func() { state(); box.Repaint() })
+		Effect(func() { state(); el.FocusVisible(); box.Repaint() })
 		if label != "" {
 			// The check box's baseline is its label's.
 			c.e.x(Text(label).id).baseline = true
@@ -160,7 +163,8 @@ func paintCheck(p *Painter, r Rect, mixed bool) {
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	el := SwitchBase(on).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Label(label)
+	// Its track rings its focus.
+	el := SwitchBase(on).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Label(label).FocusRing(false)
 	el.Children(func() {
 		// A track of 36 by 20 and a knob that slides across it in 140
 		// ms, painted as one: on at the end, the left right to left, as
@@ -182,9 +186,11 @@ func Switch(on *Signal[bool], label string) Element {
 			knob := Rect{r.X + in + pos*(r.W-r.H), r.Y + in, d, d}
 			p.Shadow(knob, d/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.25))
 			p.Fill(knob, style.RGB(255, 255, 255), d/2)
+			p.partRing(el.id, r, r.H/2)
 		})
 		Effect(func() {
 			k.set(b2f(on.Get()))
+			el.FocusVisible()
 			track.Repaint()
 		})
 		if label != "" {

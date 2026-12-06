@@ -203,3 +203,13 @@ func (p *Painter) ringAround(id nodeID, r Rect, radii [4]float32) {
 	}
 	p.fillRadii(o, p.pixelRadii(radii), style.Transparent, w, t.Resolve(c))
 }
+
+// partRing draws the focus ring of owner around r, the part of it that
+// draws it (a check box's box, a switch's track), while owner shows the
+// keyboard focus: owner turns its own ring off (FocusRing(false)), and
+// the part repaints as owner's FocusVisible changes.
+func (p *Painter) partRing(owner nodeID, r Rect, radius float32) {
+	if e := p.e; e.focused == owner && e.focusVisible {
+		p.ringAround(owner, r, [4]float32{radius, radius, radius, radius})
+	}
+}

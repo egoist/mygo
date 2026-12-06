@@ -223,8 +223,9 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 	l := toggleLooksOf()
 	el, on := radioBase(c, selected, value)
 	// The dot lights up as the pointer comes over the radio button, its
-	// label too.
-	el.baseStyle(l.radio).Group()
+	// label too, and rings its focus.
+	el.baseStyle(l.radio).Group().FocusRing(false)
+	id := el.id
 	el.Children(func() {
 		dot := c.add(kindBox).baseStyle(l.dot)
 		dot.Style(style.Dynamic(func() style.Attr {
@@ -239,7 +240,9 @@ func Radio[T comparable](selected *Signal[T], value T, label string) Element {
 				const d = 6
 				p.Fill(Rect{r.X + (r.W-d)/2, r.Y + (r.H-d)/2, d, d}, style.Palette.AccentText, d/2)
 			}
+			p.partRing(id, r, 8)
 		})
+		Effect(func() { el.FocusVisible(); dot.Repaint() })
 		if label != "" {
 			// The radio button's baseline is its label's.
 			c.e.x(Text(label).id).baseline = true
@@ -310,7 +313,7 @@ func CheckboxGroup(label string, fn func()) Element {
 	g := c.add(kindBox).baseStyle(l.group)
 	g.Children(func() {
 		head := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Cursor(style.CursorDefault)).
-			Focusable().Role(RoleCheckBox).control().Label(label).Group()
+			Focusable().Role(RoleCheckBox).control().Label(label).Group().FocusRing(false)
 		var box Element
 		head.Children(func() {
 			box = c.add(kindBox).baseStyle(checkBoxStyle.get())
@@ -349,12 +352,14 @@ func CheckboxGroup(label string, fn func()) Element {
 			}
 			return style.Attr{}
 		}))
+		hid := head.id
 		box.Draw(func(p *Painter, r Rect) {
 			if s := state.Peek(); s != 0 {
 				paintCheck(p, r, s == 2)
 			}
+			p.partRing(hid, r, 4)
 		})
-		hid := head.id
+		Effect(func() { head.FocusVisible(); box.Repaint() })
 		e.x(hid).access = func(n *platform.AccessNode) {
 			if state.Peek() == 2 {
 				n.States |= platform.AccessMixed

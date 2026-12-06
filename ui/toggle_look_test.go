@@ -92,3 +92,47 @@ func TestToggleMarkLightsUpOverItsLabel(t *testing.T) {
 		}
 	}
 }
+
+// A toggle with the keyboard focus rings its box, its dot or its track,
+// not its row with its label, as wide as the window.
+func TestToggleRingsItsMark(t *testing.T) {
+	for _, k := range []struct {
+		name string
+		view func()
+		w, h float32
+	}{
+		{"Checkbox", func() { Checkbox(NewSignal(true), "Mail") }, 16, 16},
+		{"CheckboxState", func() { CheckboxState(NewSignal(CheckOff), "Mail") }, 16, 16},
+		{"CheckboxGroup", func() { CheckboxGroup("Mail", func() {}) }, 16, 16},
+		{"Radio", func() { Radio(NewSignal(1), 1, "Mail") }, 16, 16},
+		{"Switch", func() { Switch(NewSignal(true), "Wi-Fi") }, 36, 20},
+	} {
+		tt := NewTester(func() {
+			k.view()
+			Button("Next")
+		}, 300, 100)
+		tt.Frame()
+		tt.Key(0, KeyTab)
+		tt.Frame()
+		focus := sceneColor(tt.e.theme.Resolve(tt.e.theme.Focus))
+		d := tt.e.ringOutset(0)
+		var rings []scene.Rect
+		for _, op := range tt.scene().Ops {
+			if op.Kind == scene.OpFill && op.Border != [4]float32{} && op.BorderColor == focus {
+				rings = append(rings, op.Rect)
+			}
+		}
+		if len(rings) != 1 || rings[0].W != k.w+2*d || rings[0].H != k.h+2*d {
+			t.Errorf("%s: rings %+v, want one %v×%v, around its %v×%v mark", k.name, rings, k.w+2*d, k.h+2*d, k.w, k.h)
+			continue
+		}
+		// It goes as the focus does, to the button.
+		tt.Key(0, KeyTab)
+		tt.Frame()
+		for _, op := range tt.scene().Ops {
+			if op.Kind == scene.OpFill && op.Border != [4]float32{} && op.BorderColor == focus && op.Rect == rings[0] {
+				t.Errorf("%s: its ring is left as the focus goes: %+v", k.name, op.Rect)
+			}
+		}
+	}
+}
