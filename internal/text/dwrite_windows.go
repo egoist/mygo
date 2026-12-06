@@ -415,7 +415,10 @@ type dwrite struct {
 	han     []uint16
 	hanRead bool
 
-	exists  map[string]bool // whether the system has a family
+	exists map[string]bool // whether the system has a family
+	// picks are the families of family lists (family), until the app
+	// registers a font.
+	picks   map[string]familyPick
 	formats map[formatKey]uintptr
 	// fallbacks are the font fallbacks of family lists, 0 for a list of
 	// one family.
@@ -529,6 +532,7 @@ func newDWrite() (*dwrite, error) {
 	}
 	e := &dwrite{
 		exists:    map[string]bool{},
+		picks:     map[string]familyPick{},
 		formats:   map[formatKey]uintptr{},
 		fallbacks: map[string]uintptr{},
 		faces:     map[faceKey]dwFace{},
@@ -641,9 +645,27 @@ func (e *dwrite) hasSystem(family string) bool {
 	return ok
 }
 
+// familyPick is the family a list draws with, and whether it is the app's.
+type familyPick struct {
+	name   string
+	custom bool
+}
+
 // family returns the first family of a list the app or the system has,
 // and whether it is the app's.
 func (e *dwrite) family(list string) (string, bool) {
+	if p, ok := e.picks[list]; ok {
+		return p.name, p.custom
+	}
+	name, custom := e.pickFamily(list)
+	if len(e.picks) >= 256 {
+		clear(e.picks)
+	}
+	e.picks[list] = familyPick{name, custom}
+	return name, custom
+}
+
+func (e *dwrite) pickFamily(list string) (string, bool) {
 	for _, f := range familyList(list) {
 		if g := generic(f); g != "" {
 			for _, name := range dwGeneric[g] {
@@ -2123,6 +2145,8 @@ func (e *dwrite) register(data []byte, family string) error {
 	for _, name := range names {
 		e.aliases[strings.ToLower(name)] = name
 	}
+	// Lists may draw with the app's fonts now.
+	clear(e.picks)
 	if family != "" {
 		e.aliases[strings.ToLower(family)] = alias
 		// Listed under the name the app gave it, which is the one it uses.

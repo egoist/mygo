@@ -123,6 +123,11 @@ type surface struct {
 	hwnd              uintptr
 
 	paintDC uintptr
+	// paint is what BeginPaint fills for the frame a WM_PAINT draws, on
+	// the heap, as the window procedure it calls may grow the stack;
+	// painting tells that it is in use.
+	paint    paintStruct
+	painting bool
 	// now tells that a frame draws at once: one a resize draws, or one
 	// FrameNow draws for a frame left to draw (platform.PacedSurface).
 	now      bool
@@ -275,13 +280,14 @@ func (s *surface) freeComp() {
 }
 
 func (s *surface) Size() (float64, float64, float64) {
+	fn := procGetClientRect.Addr()
 	var r rect
-	procGetClientRect.Call(s.hwnd, uintptr(unsafe.Pointer(&r)))
+	callN(fn, s.hwnd, uintptr(unsafe.Pointer(&r)))
 	return s.toDIP(r.Right - r.Left), s.toDIP(r.Bottom - r.Top), float64(s.dpi()) / 96
 }
 
 func (s *surface) RequestFrame() {
-	procInvalidateRectW.Call(s.hwnd, 0, 0)
+	callN(procInvalidateRectW.Addr(), s.hwnd, 0, 0)
 	if !s.hiddenFrame && s.unpainted() {
 		s.hiddenFrame = true
 		s.w.b.post(s.drawHidden)
@@ -828,15 +834,25 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	}
 	switch m {
 	case wmPaint:
-		var ps paintStruct
-		dc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+		ps, nested := &s.paint, s.painting
+		var dc uintptr
+		if nested {
+			// A WM_PAINT within one, as of a modal loop, on memory of its
+			// own, which Call moves to the heap.
+			ps = new(paintStruct)
+			dc, _, _ = procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(ps)))
+		} else {
+			s.painting = true
+			dc = callN(procBeginPaint.Addr(), hwnd, uintptr(unsafe.Pointer(ps)))
+		}
 		s.paintDC = dc
 		// Frames that follow each other as the content asks for them may
 		// wait until the swap chain has room for one, or, drawn in memory,
 		// until the display's next refresh (AwaitRefresh).
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: !s.now})
 		s.paintDC = 0
-		procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+		callN(procEndPaint.Addr(), hwnd, uintptr(unsafe.Pointer(ps)))
+		s.painting = nested
 		if s.cloaked && s.drawn {
 			s.reveal()
 		}

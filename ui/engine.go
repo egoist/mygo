@@ -492,6 +492,8 @@ type engine struct {
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
 	asked                               bool
+	// inner is innerText's memory.
+	inner innerTexts
 	// held says that a frame left work for the next while nothing of
 	// the window showed: the frames wait until some of it shows again
 	// (SurfaceShown), as browsers pause the animation frames of windows

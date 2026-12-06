@@ -112,16 +112,16 @@ func (c *frameCost) begin(ctx uintptr) *frameQuery {
 	if q.disjoint == 0 || q.busy {
 		return nil
 	}
-	call(ctx, ctxBegin, q.disjoint)
-	call(ctx, ctxEnd, q.t0)
+	ctxCall(ctx, ctxBegin, q.disjoint)
+	ctxCall(ctx, ctxEnd, q.t0)
 	return q
 }
 
 // end notes that the GPU finishes drawing the frame of q and, for its main
 // thread's part, that it took since start, which only this frame takes.
 func (c *frameCost) end(ctx uintptr, q *frameQuery) {
-	call(ctx, ctxEnd, q.t1)
-	call(ctx, ctxEnd, q.disjoint)
+	ctxCall(ctx, ctxEnd, q.t1)
+	ctxCall(ctx, ctxEnd, q.disjoint)
 	q.busy = true
 	q.main = c.took()
 	c.next = (c.next + 1) % len(c.queries)
@@ -161,9 +161,9 @@ func (c *frameCost) read(ctx uintptr) {
 			_         int32
 		}
 		var t0, t1 uint64
-		if call(ctx, ctxGetData, q.disjoint, uintptr(unsafe.Pointer(&clock)), unsafe.Sizeof(clock), doNotFlush) != 0 ||
-			call(ctx, ctxGetData, q.t0, uintptr(unsafe.Pointer(&t0)), 8, doNotFlush) != 0 ||
-			call(ctx, ctxGetData, q.t1, uintptr(unsafe.Pointer(&t1)), 8, doNotFlush) != 0 {
+		if ctxCall(ctx, ctxGetData, q.disjoint, uintptr(unsafe.Pointer(&clock)), unsafe.Sizeof(clock), doNotFlush) != 0 ||
+			ctxCall(ctx, ctxGetData, q.t0, uintptr(unsafe.Pointer(&t0)), 8, doNotFlush) != 0 ||
+			ctxCall(ctx, ctxGetData, q.t1, uintptr(unsafe.Pointer(&t1)), 8, doNotFlush) != 0 {
 			return
 		}
 		q.busy = false
@@ -237,7 +237,8 @@ type latency struct {
 // waitObject waits on the object, at most ms milliseconds, and reports
 // whether it was signaled.
 func (l *latency) waitObject(ms uintptr) bool {
-	r, _, _ := procWaitForObject.Call(l.handle, ms)
+	// SyscallN, not Call: making Call's error allocates.
+	r, _, _ := syscall.SyscallN(procWaitForObject.Addr(), l.handle, ms)
 	return r == waitObject0
 }
 

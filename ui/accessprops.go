@@ -218,40 +218,64 @@ func presentational(r platform.AccessRole) bool {
 // content takes a descendant's aria-label on the web, and one hidden
 // (AccessHidden) gives nothing.
 func (e *engine) innerText(id nodeID) string {
-	var b []byte
-	var walk func(nodeID)
-	walk = func(id nodeID) {
-		n := e.n(id)
-		if n.flags&(flagHidden|flagExiting) != 0 || e.inertRoot(id) {
-			return
-		}
-		x := e.ext[id]
-		if x != nil && x.accessHidden {
-			return
-		}
-		s := ""
-		switch {
-		case x != nil && x.label != "":
-			s = x.label
-		case n.kind == kindText:
-			s = e.readText(id)
-		default:
-			for c := n.first; c != 0; c = e.n(c).next {
-				walk(c)
-			}
-			return
-		}
-		if s != "" {
-			if len(b) > 0 {
-				b = append(b, ' ')
-			}
-			b = append(b, s...)
-		}
-	}
+	// The texts go into memory the engine keeps, which a text read
+	// meanwhile (an inline's label) does not share, and one text alone is
+	// returned as it is: the names of the rows of a tree told each frame
+	// make a string each, at most.
+	in := e.inner
+	e.inner = innerTexts{}
+	in.b, in.one, in.pieces = in.b[:0], "", 0
 	for c := e.n(id).first; c != 0; c = e.n(c).next {
-		walk(c)
+		e.innerWalk(&in, c)
 	}
-	return string(b)
+	s := in.one
+	if in.pieces > 1 {
+		s = string(in.b)
+	}
+	in.one = ""
+	e.inner = in
+	return s
+}
+
+// innerTexts is innerText's memory: the texts joined, the first, and how
+// many there are.
+type innerTexts struct {
+	b      []byte
+	one    string
+	pieces int
+}
+
+func (e *engine) innerWalk(in *innerTexts, id nodeID) {
+	n := e.n(id)
+	if n.flags&(flagHidden|flagExiting) != 0 || e.inertRoot(id) {
+		return
+	}
+	x := e.ext[id]
+	if x != nil && x.accessHidden {
+		return
+	}
+	s := ""
+	switch {
+	case x != nil && x.label != "":
+		s = x.label
+	case n.kind == kindText:
+		s = e.readText(id)
+	default:
+		for c := n.first; c != 0; c = e.n(c).next {
+			e.innerWalk(in, c)
+		}
+		return
+	}
+	if s == "" {
+		return
+	}
+	if in.pieces == 0 {
+		in.one = s
+	} else {
+		in.b = append(in.b, ' ')
+	}
+	in.b = append(in.b, s...)
+	in.pieces++
 }
 
 // keyGivenTwice tells that an element was given the key k under a parent
