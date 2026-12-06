@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -344,8 +343,11 @@ type Renderer struct {
 	refreshing   bool
 	post         func(func())
 	presentLater func()
-	// refreshedLater posts refreshed (awaitDisplay).
+	// refreshedLater posts refreshed (awaitDisplay), once refresher, whose
+	// thread runs awaitLater, waited for the display's refresh.
 	refreshedLater func()
+	refresher      refresher
+	awaitLater     func()
 	failed         error
 	wake           func()
 	// cost is what the last frames cost (latency.go), and wakeLater runs wake on
@@ -838,6 +840,8 @@ const releaseWait = 2 * time.Second
 
 // Release frees the renderer's GPU objects.
 func (r *Renderer) Release() {
+	// The thread waiting for the display ends once its wait does.
+	r.refresher.stop()
 	if ended := r.asideEnded; ended != nil {
 		// The call another goroutine makes to the swap chain returns
 		// before the swap chain goes. DXGI may send the window a message
@@ -1788,6 +1792,7 @@ func (r *Renderer) SetPost(post func(func())) {
 	r.presentLater = func() { post(r.presentPending) }
 	r.wakeLater = func() { post(r.woke) }
 	r.refreshedLater = func() { post(r.refreshed) }
+	r.awaitLater = r.refresher.await
 	r.cost.readPeriod()
 	if !r.cost.makeQueries(r.device) {
 		// Nothing tells what frames cost: they build ahead.
@@ -1796,7 +1801,7 @@ func (r *Renderer) SetPost(post func(func())) {
 }
 
 // presentPending presents the frame drawn while the screen had no room
-// for it, waiting for room when called before the goroutine waiting for
+// for it, waiting for room when called before the thread waiting for
 // it is done.
 func (r *Renderer) presentPending() {
 	if !r.pending {
@@ -1830,45 +1835,15 @@ func (r *Renderer) woke() {
 // least and at most most.
 var awaitRefresh = func(least, most time.Duration) {
 	start := time.Now()
-	timer := time.NewTimer(most)
-	defer timer.Stop()
-	select {
-	case <-dwmFlushed():
-	case <-timer.C:
-	}
+	awaitComposed(most)
 	if d := least - time.Since(start); d > 0 {
-		time.Sleep(d)
+		sleepFor(d)
 	}
-}
-
-// dwmFlush is the wait on DwmFlush under way, which every wait for a refresh
-// shares, one that outlasted its bounds included: a window manager that takes
-// its time holds one thread, not one for each frame meanwhile.
-var dwmFlush struct {
-	sync.Mutex
-	done chan struct{}
-}
-
-// dwmFlushed returns a channel that closes once the window manager composed.
-func dwmFlushed() <-chan struct{} {
-	dwmFlush.Lock()
-	defer dwmFlush.Unlock()
-	if dwmFlush.done == nil {
-		done := make(chan struct{})
-		dwmFlush.done = done
-		go func() {
-			dwmFlushCall()
-			dwmFlush.Lock()
-			dwmFlush.done = nil
-			dwmFlush.Unlock()
-			close(done)
-		}()
-	}
-	return dwmFlush.done
 }
 
 // dwmFlushCall returns once DWM composed (DwmFlush); tests replace it.
-var dwmFlushCall = func() { procDwmFlush.Call() }
+// SyscallN, not Call: making Call's error allocates.
+var dwmFlushCall = func() { syscall.SyscallN(procDwmFlush.Addr()) }
 
 // waitShown has a frame of a new size wait for DWM to show it (Render):
 // paced, on the main thread until it has; uncapped, at most two refreshes,
@@ -1891,7 +1866,7 @@ const (
 
 // waitRefresh has the frame following one that changed nothing, which
 // presents nothing to wait for, wait for the display's next refresh as a
-// frame presented would (Ready), a goroutine waiting for it meanwhile:
+// frame presented would (Ready), a thread waiting for it meanwhile:
 // otherwise frames that change nothing, as an animation's moving less than
 // a pixel, follow each other as fast as the main thread draws them.
 func (r *Renderer) waitRefresh() {
@@ -1907,18 +1882,43 @@ func (r *Renderer) waitComposed() {
 	r.awaitDisplay(period/2, 2*period)
 }
 
-// awaitDisplay has a goroutine wait for the display's next refresh, within its
-// bounds, and tell Ready's caller on the main thread.
+// awaitDisplay has the renderer's thread waiting for the display (waiter.go)
+// wait for its next refresh, within its bounds, and tell Ready's caller on the
+// main thread.
 func (r *Renderer) awaitDisplay(least, most time.Duration) {
 	if r.post == nil || r.refreshing {
 		return
 	}
 	r.refreshing = true
-	later := r.refreshedLater
-	go func() {
-		awaitRefresh(least, most)
-		later()
-	}()
+	f := &r.refresher
+	f.mu.Lock()
+	f.least, f.most, f.then = least, most, r.refreshedLater
+	f.mu.Unlock()
+	if !f.wake(r.awaitLater) {
+		// No thread: a goroutine waits.
+		later := r.refreshedLater
+		go func() {
+			awaitRefresh(least, most)
+			later()
+		}()
+	}
+}
+
+// refresher waits for the display on a thread of its own (awaitDisplay):
+// within least and most, then posting then.
+type refresher struct {
+	waiter
+	least, most time.Duration
+	then        func()
+}
+
+// await is what the refresher's thread runs each time it is woken.
+func (f *refresher) await() {
+	f.mu.Lock()
+	least, most, then := f.least, f.most, f.then
+	f.mu.Unlock()
+	awaitRefresh(least, most)
+	then()
 }
 
 // refreshed runs on the main thread once the refresh waitRefresh waited

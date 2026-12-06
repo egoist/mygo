@@ -383,6 +383,13 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.touch.typed()
 		}
 	}
+	switch ev.Kind {
+	case platform.PointerDown, platform.PointerUp, platform.PointerCancel, platform.KeyPressed, platform.KeyReleased,
+		platform.RawKeyPressed, platform.TextInput, platform.TextComposition, platform.SurfaceCommand, platform.AccessAction:
+		// What the user did is told assistive technology at once
+		// (putOffAccess), as a box they checked.
+		e.accessUrgent = true
+	}
 	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
 		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)
 		e.lastTouch = ev.Touch

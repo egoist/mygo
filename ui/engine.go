@@ -97,11 +97,11 @@ type engine struct {
 	tightDirty []nodeID
 	// pass counts layout passes; kidsBuf is the stack of children being
 	// laid out.
-	pass    uint32
+	pass uint32
 	// textStyleGen bumps whenever any inherited text style, direction,
 	// language or theme changes, so plain text nodes can skip ancestor walks.
 	textStyleGen uint32
-	kidsBuf []kid
+	kidsBuf      []kid
 	// floors are the narrowest the children of a row being shrunk go
 	// (shrinkKids); widest the widths of texts' widest words found
 	// (textWidest), by node, for the text they were found for.
@@ -482,6 +482,18 @@ type engine struct {
 	// changed (tellAccess). accessTelling says the host is being told.
 	accessTold, accessSpare *platform.AccessTree
 	accessTelling           bool
+	// accessPace is how often at most a window tells what changed while
+	// the user did nothing (putOffAccess), 0 for every frame (a
+	// Tester's), and accessLater how it runs a function on the main
+	// thread once a time passed; accessToldAt is when it last made a tree
+	// to tell. accessDue says a frame put off telling what it changed,
+	// which accessLater then has a frame tell (accessTimer says it was
+	// asked to), and accessUrgent that the user did something since the
+	// last tree.
+	accessPace                           time.Duration
+	accessLater                          func(d time.Duration, fn func())
+	accessToldAt                         time.Time
+	accessDue, accessTimer, accessUrgent bool
 	// accessRanges, accessWalks and accessKey are what the walk of the
 	// next tree takes from the one told last (access_reuse.go);
 	// accessDerivedTold and accessDerivedNew tell, for each node of the
@@ -1051,9 +1063,14 @@ func (e *engine) tellAccess() {
 		e.accessDirty = true
 		return
 	}
-	e.accessDirty = false
+	if e.access && e.putOffAccess() {
+		e.accessDirty = false
+		return
+	}
+	e.accessDirty, e.accessDue, e.accessUrgent = false, false, false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
+		e.accessToldAt = e.clock()
 		// Made in the memory of the tree told before the last, which the
 		// host let go of as it was told the last.
 		t := e.accessSpare
@@ -1091,6 +1108,42 @@ func (e *engine) tellAccess() {
 		h.heard(append(append([]string(nil), e.saidNow...), e.announcing...))
 	}
 	e.announcing = e.announcing[:0]
+}
+
+// accessPace is how often at most a window on screen tells assistive
+// technology what changes while the user does nothing, as Chromium
+// defers such updates by 150 ms.
+const accessPace = 100 * time.Millisecond
+
+// putOffAccess reports whether the frame leaves telling assistive
+// technology what changed to a later one, and has a timer tell it then.
+// What changes every frame without the user doing anything, as a list
+// scrolling by itself or a dashboard's 600 numbers, is told at most every
+// accessPace, rather than have the window make a tree, and the platform
+// raise an event for each change, every frame: what the user did (an
+// input event, an action of assistive technology), the focus moving, a
+// layer or the size changing and announcements are told at once.
+func (e *engine) putOffAccess() bool {
+	if e.accessPace == 0 || e.accessTold == nil || e.accessUrgent || len(e.said)+len(e.announcing) > 0 {
+		return false
+	}
+	now := e.clock()
+	if now.Sub(e.accessToldAt) >= e.accessPace ||
+		e.accessKey != (accessKey{e.focused, e.topModal(), len(e.layers), e.width, e.height, e.zoomed()}) {
+		return false
+	}
+	e.accessDue = true
+	if !e.accessTimer {
+		e.accessTimer = true
+		e.accessLater(e.accessToldAt.Add(e.accessPace).Sub(now), func() {
+			e.accessTimer = false
+			if e.accessDue {
+				e.accessDirty = true
+				e.wake()
+			}
+		})
+	}
+	return true
 }
 
 // devTools is what the inspector does in the engine's frames, input and

@@ -112,6 +112,7 @@ var prepareGPU func(ready func()) bool
 func (v *Content) AttachContent(conn *surface.Conn) {
 	h := &windowHost{conn: conn}
 	e := newEngine(h)
+	e.accessPace, e.accessLater = accessPace, h.later
 	h.e = e
 	conn.Event = h.event
 	conn.ThemeChanged = func() {
@@ -369,6 +370,18 @@ func (h *windowHost) wakeAt(t time.Time) {
 		h.post(func() {
 			if !h.detached {
 				h.e.runTimers(time.Now())
+			}
+		})
+	})
+}
+
+// later runs fn on the main thread once d passed, unless the content was
+// detached meanwhile.
+func (h *windowHost) later(d time.Duration, fn func()) {
+	time.AfterFunc(d, func() {
+		h.post(func() {
+			if !h.detached {
+				fn()
 			}
 		})
 	})
