@@ -189,8 +189,11 @@ type windowHost struct {
 	// the web views.
 	placed []platform.WebViewPlacement
 	views  []NativeWebView
-	// glassPlaced is where the surface shows the system's glass.
-	glassPlaced []platform.GlassPlacement
+	// glassPlaced is where the surface shows the system's glass; glassResized
+	// invalidates that cache on SurfaceResize so unflipped hosts recompute
+	// vertical coordinates even when top-left UI placements stay unchanged.
+	glassPlaced  []platform.GlassPlacement
+	glassResized bool
 	// waiting tells that a frame paced by the display waits for waitingOn,
 	// the GPU renderer or refresh, to be able to draw it (displayWaiter);
 	// wake and displayReady draw it then, at the time the display asked
@@ -395,6 +398,7 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	if ev.Kind == platform.SurfaceResize {
+		h.glassResized = true
 		if r, ok := h.gpu.(invalidator); ok {
 			r.Invalidate()
 		}
@@ -933,6 +937,7 @@ func (h *windowHost) detach() {
 	// The last frame, and the bitmaps it drew, go with the window (#1281).
 	h.last = nil
 	h.placed, h.views, h.glassPlaced = nil, nil, nil
+	h.glassResized = false
 }
 
 func (h *windowHost) requestFrame() {
@@ -1199,15 +1204,16 @@ func (h *windowHost) nativeGlass() bool {
 }
 
 // placeGlass gives the surface where the frame shows the system's glass,
-// unless it is where the last frame showed it.
+// unless it is where the last frame showed it and the surface has not resized.
 func (h *windowHost) placeGlass(places []platform.GlassPlacement) {
 	s, ok := h.conn.Surface.(platform.GlassSurface)
 	if !ok {
 		return
 	}
-	if slices.EqualFunc(places, h.glassPlaced, sameGlassPlacement) {
+	if !h.glassResized && slices.EqualFunc(places, h.glassPlaced, sameGlassPlacement) {
 		return
 	}
+	h.glassResized = false
 	h.glassPlaced = append(h.glassPlaced[:0], places...)
 	s.PlaceGlass(places)
 }

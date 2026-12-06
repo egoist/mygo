@@ -318,6 +318,7 @@ func (s *surface) PlaceGlass(places []platform.GlassPlacement) {
 			v := s.glass[p.ID]
 			if v == 0 {
 				v = msgInitRect(send(class("NSGlassEffectView"), "alloc"), sel("initWithFrame:"), NSRect{})
+				send(v, "setAutoresizingMask:", nsViewMinYMargin)
 				s.glass[p.ID] = v
 			}
 			f := p.Frame
