@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"math"
 	"testing"
+
+	"github.com/egoist/mygo/internal/text"
 )
 
 func TestRichText(t *testing.T) {
@@ -50,6 +52,46 @@ func TestRichText(t *testing.T) {
 	_, widest := count(lined, isBlue)
 	if float32(widest) < lined.W*0.4 || float32(widest) > lined.W*0.8 {
 		t.Errorf("the widest row of blue is %d pixels of %v", widest, lined.W)
+	}
+}
+
+func TestPaintSpansAfterTruncation(t *testing.T) {
+	e := node{st: &state{}, spans: []Span{{Text: "a"}, {Text: "b", Underline: true}, {Text: "c"}}}
+	sc := e.st.spanCache()
+	sc.update(e.spans)
+	e.spansKey = sc.key
+
+	e.spans = e.spans[:2]
+	sp := e.paintSpans(&spanPaint{})
+	if sp == nil {
+		t.Fatal("the underlined span still needs painting")
+	}
+	line := text.Line{Glyphs: []text.Glyph{{Cluster: 2}}}
+	sp.backgrounds(&Painter{}, &line, 0, 0)
+	base := RGB(0, 0, 255)
+	if got := sp.color(sp.at(2), base); got != base {
+		t.Errorf("removed span color = %v, want %v", got, base)
+	}
+	if len(sc.styles) != len(e.spans) {
+		t.Errorf("%d cached styles for %d spans", len(sc.styles), len(e.spans))
+	}
+	e.spans = e.spans[:1]
+	if e.paintSpans(sp) != nil {
+		t.Error("only a plain span remains, want nil")
+	}
+}
+
+func TestSpanPaintMissingSpan(t *testing.T) {
+	sp := spanPaint{spans: []Span{{Text: "a"}}, styles: []text.Span{{End: 1}, {End: 2}}}
+	line := text.Line{Glyphs: []text.Glyph{{Cluster: 1}}}
+	sp.backgrounds(&Painter{}, &line, 0, 0)
+	i := sp.at(1)
+	if i != -1 {
+		t.Fatalf("at(1) = %d, want -1", i)
+	}
+	base := RGB(0, 0, 255)
+	if got := sp.color(i, base); got != base {
+		t.Errorf("missing span color = %v, want %v", got, base)
 	}
 }
 

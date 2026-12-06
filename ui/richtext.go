@@ -457,8 +457,7 @@ func (e *node) paintSpans(sp *spanPaint) *spanPaint {
 		return nil
 	}
 	sc := e.st.spanCache()
-	if e.spansKey == "" {
-		// Not laid out by the frame, so not cached yet.
+	if e.spansKey == "" || len(sc.styles) != len(e.spans) {
 		sc.update(e.spans)
 	}
 	if !sc.paints {
@@ -479,7 +478,7 @@ func (sp *spanPaint) at(r int) int {
 			hi = m
 		}
 	}
-	if lo == len(sp.styles) {
+	if lo == len(sp.styles) || lo >= len(sp.spans) {
 		return -1
 	}
 	return lo
