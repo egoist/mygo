@@ -493,3 +493,42 @@ html:lang(zh) * {
     @apply mr-4 inline-block w-[2.75rem] pr-3 text-right text-muted-foreground/60 tabular-nums select-none;
   }
 }
+
+/* The cover of a blog post: its mark on a grid of hairlines, as a page of
+   graph paper, in ink or in the gopher's blue. */
+.blog-cover {
+  background-size: 2.5rem 2.5rem;
+  background-position: -1px -1px;
+}
+.blog-cover-ink {
+  @apply text-white;
+  background-color: oklch(0.2 0 0);
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+}
+.blog-cover-accent {
+  @apply text-white;
+  background-color: oklch(0.6 0.13 228);
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.14) 1px, transparent 1px);
+}
+
+/* A blog post: the docs' prose, set larger for reading straight through. */
+.prose-blog {
+  @apply text-[16.5px] leading-[1.75] text-foreground/80;
+
+  & h2 {
+    @apply mt-16 mb-5 border-t-0 pt-0 text-[1.5rem] font-medium tracking-[-0.02em];
+  }
+  & h3 {
+    @apply mt-10 text-[1.125rem] font-medium;
+  }
+  & p,
+  & ul,
+  & ol,
+  & blockquote {
+    @apply my-6;
+  }
+}

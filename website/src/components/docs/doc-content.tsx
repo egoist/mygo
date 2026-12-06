@@ -4,9 +4,10 @@ import * as React from "react"
 import { copyText, markCopied } from "@/lib/copy"
 import { useLanguage } from "@/lib/i18n"
 import { localePath } from "@/lib/locale"
+import { cn } from "@/lib/utils"
 
 /** A page rendered from markdown: its links navigate within the site, and its code blocks copy. */
-export function DocContent({ html }: { html: string }) {
+export function DocContent({ html, className }: { html: string; className?: string }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const lang = useLanguage()
@@ -33,5 +34,5 @@ export function DocContent({ html }: { html: string }) {
     return () => el.removeEventListener("click", onClick)
   }, [navigate, lang])
 
-  return <div ref={ref} className="prose-docs" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={ref} className={cn("prose-docs", className)} dangerouslySetInnerHTML={{ __html: html }} />
 }
