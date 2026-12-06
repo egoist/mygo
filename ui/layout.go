@@ -577,6 +577,13 @@ func contentHeight(e *node, cw float32) float32 {
 	if e.first == nil {
 		return 0
 	}
+	// A container that scrolls in X lays its children out at any width
+	// (computeBox), so it is as high as they are there: measured at cw,
+	// children that shrink would wrap their text and make it higher than
+	// what it holds.
+	if e.flags&flagScrollX != 0 {
+		cw = inf
+	}
 	_, h := boxLayout(e, cw, inf, false)
 	return h
 }
