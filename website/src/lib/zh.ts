@@ -220,8 +220,8 @@ export const zh: Record<string, string> = {
   // /benchmarks.
   "Benchmarks · MyGo": "基准测试 · MyGo",
   "The same apps, in four frameworks.": "同一批应用，四种框架。",
-  "The same small apps written with MyGo's native UI, GPUI, GPUI Fast and egui, each the usual way of its framework, showing the same text in windows of the same size, and measured on the same Mac.":
-    "用 MyGo 的原生 UI、GPUI、GPUI Fast 和 egui 分别编写的同一批小应用。每个应用都采用其框架的常规写法，在相同尺寸的窗口中显示相同的文本，并在同一台 Mac 上测量。",
+  "The same small apps written with MyGo's native UI, GPUI, nsh and zgui, each the usual way of its framework, showing the same text in windows of the same size, and measured on the same Mac.":
+    "用 MyGo 的原生 UI、GPUI、nsh 和 zgui 分别编写的同一批小应用。每个应用都采用其框架的常规写法，在相同尺寸的窗口中显示相同的文本，并在同一台 Mac 上测量。",
   "The apps": "应用源码",
   "How they are measured": "测量方法",
   "The data": "数据",
@@ -236,12 +236,12 @@ export const zh: Record<string, string> = {
     "测试期间，这台 Mac 仍在正常使用。各框架交替运行，以尽量均衡日常使用带来的干扰。",
   "CPU per frame has moved by as much as a third between full runs of the same build, more than the range of one run shows: read small gaps as ties.":
     "即使使用同一个构建版本，不同轮完整测试的每帧 CPU 时间也可能相差三分之一，比单轮测试显示的波动范围更大。因此，细微差距应视为没有明显差别。",
-  "MyGo's list measures its rows, which may differ in height, where the uniform lists of GPUI and GPUI Fast and egui's rows take one height for all.":
-    "MyGo 的列表会测量每一行，行高可能各不相同；而 GPUI、GPUI Fast 和 egui 的列表则让所有行采用统一的行高。",
-  "GPUI Fast is a fork of GPUI that keeps what did not change between frames. Its list scrolls from outside the view, as a wheel does, so that its cached rows apply; the other scenes change every frame.":
-    "GPUI Fast 是 GPUI 的一个分支，会缓存帧间未变化的内容。测试通过视图外部的操作驱动列表滚动，模拟滚轮输入，让行缓存能够生效；其他测试场景则每帧都会更新内容。",
-  "MyGo, GPUI and GPUI Fast draw text with the system's font and egui with its own. The crates of GPUI and GPUI Fast come without widgets, so their buttons are styled elements, and without scroll bars.":
-    "MyGo、GPUI 和 GPUI Fast 使用系统字体，egui 使用自带字体。GPUI 和 GPUI Fast 的 crate 不自带控件，因此测试中的按钮由普通元素设置样式实现，列表也没有滚动条。",
+  "MyGo and nsh measure list rows, which may differ in height, where GPUI's uniform_list and zgui's VirtualList take one fixed height for all rows.":
+    "MyGo 和 nsh 的列表会测量每一行，行高可能各不相同；而 GPUI 的 uniform_list 和 zgui 的 VirtualList 则让所有行采用统一的固定行高。",
+  "nsh runs in pure Rust (without QuickJS) on its native macOS AppKit/CoreText backend. MyGo, GPUI and zgui render into Metal/wgpu surfaces.":
+    "nsh 以纯 Rust（不含 QuickJS）运行在其原生 macOS AppKit/CoreText 后端上；MyGo、GPUI 和 zgui 则渲染到 Metal/wgpu 表面。",
+  "All four draw text with system fonts. GPUI's crate comes without widgets, so its buttons are styled elements and its list has no scroll bar.":
+    "四个框架均使用系统字体渲染文本。GPUI 的 crate 不自带控件，因此测试中的按钮由普通元素设置样式实现，列表也没有滚动条。",
   "higher is better": "越高越好",
   "{label}: {low} to {high} over {runs} runs": "{label}：{low} 至 {high}，共 {runs} 次运行",
   Measured: "测量时间",
@@ -306,8 +306,8 @@ export const zh: Record<string, string> = {
   // The descriptions of the pages, which their heads give to search engines.
   "Build desktop apps in Go. Windows draw native UI that MyGo paints on the GPU, written in Go alone with package ui, or show a web frontend in the system webview that calls Go through a TypeScript client generated from your code. Pure Go with no cgo, and a few megabytes per app.":
     "用 Go 构建桌面应用：使用 ui 包以纯 Go 编写原生 UI，由 MyGo 在 GPU 上绘制；或选择 Web 前端，在系统 webview 中运行，通过自动生成的 TypeScript 客户端调用 Go 代码。无需 cgo，每个应用仅几 MB。",
-  "MyGo's native UI, GPUI, GPUI Fast and egui on the same apps: startup, memory, scrolling a long list, a live dashboard and wrapping text, measured on the same machine.":
-    "MyGo 的原生 UI、GPUI、GPUI Fast 和 egui 运行同一批应用的对比：启动、内存、滚动长列表、实时仪表盘与文本换行，均在同一台机器上测量。",
+  "MyGo's native UI, GPUI, nsh and zgui on the same apps: startup, memory, scrolling a long list, a live dashboard and wrapping text, measured on the same machine.":
+    "MyGo 的原生 UI、GPUI、nsh 和 zgui 运行同一批应用的对比：启动、内存、滚动长列表、实时仪表盘与文本换行，均在同一台机器上测量。",
   "Apps built with MyGo by the community, with native UI or a web frontend.": "社区使用 MyGo 构建的应用，包括原生 UI 应用和 Web 前端应用。",
   "Sponsor MyGo for $500 per month: your banner in the README and on the website.": "每月 500 美元赞助 MyGo：你的横幅将显示在 README 和网站上。",
 
