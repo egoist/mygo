@@ -563,9 +563,9 @@ func (el Element) OnMenuPress(fn func(at Point)) Element {
 		e := el.c.e
 		x := e.x(id)
 		prev := x.menuPress
-		x.menuPress = func() {
+		x.menuPress = func(target nodeID) {
 			if prev != nil {
-				prev()
+				prev(target)
 			}
 			fn(e.pointer)
 		}

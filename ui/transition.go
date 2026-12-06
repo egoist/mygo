@@ -979,6 +979,7 @@ func (e *engine) relayout(id nodeID) {
 	for p := n.parent; p != 0; p = e.n(p).parent {
 		pn := e.n(p)
 		pn.dirty |= dirtyLayout << 16
+		pn.dirtyKid = dirtyKidMany
 		if pn.flags&flagVirtual != 0 {
 			// In a row of a virtual list, which places its rows by their
 			// heights: it places them again, measured as they show.

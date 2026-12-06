@@ -2988,3 +2988,37 @@ func TestLayoutFromShapesAnewInAnotherLanguage(t *testing.T) {
 		t.Fatalf("another language: %d layouts made, want one shaped anew", s.LayoutsMade()-made)
 	}
 }
+
+// LayoutFrom must never alias an owned layout mutated in place by LayoutInto
+// into the shared layout cache.
+func TestLayoutFromIgnoresOwnedLayout(t *testing.T) {
+	s := newSystem()
+	owned := &Layout{}
+	base := Params{Text: "BetaGamma", Style: Style{Size: 14}, Width: 300}
+	s.LayoutInto(owned, base)
+
+	// Both the alike path (realign) and the different-width path (reuseRunes)
+	// must copy/shape independently rather than aliasing owned.Runes/Lines.
+	alikeP := base
+	alikeP.Width = 250
+	cachedAlike := s.LayoutFrom(owned, alikeP)
+
+	widestP := base
+	widestP.Width = 0.01
+	widestP.NoBreakWords = true
+	cachedWidest := s.LayoutFrom(owned, widestP)
+
+	// Mutate owned in place with a different string.
+	s.LayoutInto(owned, Params{Text: "12345", Style: Style{Size: 14}, Width: 300})
+
+	if got := string(cachedAlike.Runes); got != "BetaGamma" {
+		t.Fatalf("cachedAlike.Runes corrupted to %q, want %q", got, "BetaGamma")
+	}
+	if got := string(cachedWidest.Runes); got != "BetaGamma" {
+		t.Fatalf("cachedWidest.Runes corrupted to %q, want %q", got, "BetaGamma")
+	}
+	if len(cachedAlike.Lines) != 1 || len(cachedAlike.Lines[0].Glyphs) != len("BetaGamma") {
+		t.Fatalf("cachedAlike.Lines corrupted: %d lines", len(cachedAlike.Lines))
+	}
+}
+

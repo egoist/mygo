@@ -246,6 +246,24 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		c.e.mark(r.node, dirtyAccess)
 	}
 	l.setRowStyle(rowStyle)
+	// Handle right-clicks on rows once at the list instead of allocating a
+	// menuPress closure for every mounted row.
+	c.e.x(el.id).menuPress = func(target nodeID) {
+		r := l.v.rowOfNode(target)
+		if r == nil {
+			return
+		}
+		if rx := c.e.ext[r.node]; rx != nil && rx.menuPress != nil {
+			return
+		}
+		i, ok := l.v.current(r)
+		switch {
+		case !ok:
+			c.e.menuGone = true
+		case l.v.header == nil || !l.v.header(i):
+			l.ch.menuPress(i)
+		}
+	}
 	// The accent stays while the focus is in a row, or in a menu opened
 	// from one.
 	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
@@ -344,62 +362,54 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	if l.takesPresses() {
 		e.n(id).flags |= flagClickable
 	}
-	x := e.x(id)
-	x.onPointer = func(ev PointerEvent) {
-		// The items may have changed since the rows were placed: the row
-		// is its item's, wherever it went.
-		i, ok := l.v.current(r)
-		if !ok && ev.Kind == PointerPress {
-			return
-		}
-		if l.drag != nil && l.reorder == nil && l.out == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
-			// Rows that drag to reorder take a drag from them: a drag
-			// chooses rows only in a list that does not reorder.
-			l.dragPointer(i, ev)
-		}
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case PointerRelease:
-			if l.held {
-				l.held = false
-				if ok {
-					l.ch.click(i, 0)
-				}
+	if l.takesPresses() || l.editors != nil {
+		e.x(id).onPointer = func(ev PointerEvent) {
+			// The items may have changed since the rows were placed: the row
+			// is its item's, wherever it went.
+			i, ok := l.v.current(r)
+			if !ok && ev.Kind == PointerPress {
+				return
 			}
-			return
-		case PointerCancel:
-			l.held = false
-			return
-		case PointerPress:
-		default:
-			return
-		}
-		if l.v.header != nil && l.v.header(i) {
-			return
-		}
-		if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
-			// Dragging the rows chosen keeps them; a click on one of them
-			// chooses it alone as the pointer goes up.
-			l.held = true
-			return
-		}
-		if l.editors != nil {
-			l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
-		}
-		l.ch.click(i, ev.Mods)
-		if ev.Clicks == 2 && l.ch.activate != nil {
-			l.ch.activate(i)
-		}
-	}
-	x.menuPress = func() {
-		i, ok := l.v.current(r)
-		switch {
-		case !ok:
-			e.menuGone = true
-		case l.v.header == nil || !l.v.header(i):
-			l.ch.menuPress(i)
+			if l.drag != nil && l.reorder == nil && l.out == nil && l.ch.set != nil && (ev.Button == 0 || ev.Kind != PointerPress) {
+				// Rows that drag to reorder take a drag from them: a drag
+				// chooses rows only in a list that does not reorder.
+				l.dragPointer(i, ev)
+			}
+			if ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case PointerRelease:
+				if l.held {
+					l.held = false
+					if ok {
+						l.ch.click(i, 0)
+					}
+				}
+				return
+			case PointerCancel:
+				l.held = false
+				return
+			case PointerPress:
+			default:
+				return
+			}
+			if l.v.header != nil && l.v.header(i) {
+				return
+			}
+			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
+				// Dragging the rows chosen keeps them; a click on one of them
+				// chooses it alone as the pointer goes up.
+				l.held = true
+				return
+			}
+			if l.editors != nil {
+				l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
+			}
+			l.ch.click(i, ev.Mods)
+			if ev.Clicks == 2 && l.ch.activate != nil {
+				l.ch.activate(i)
+			}
 		}
 	}
 	if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {

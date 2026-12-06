@@ -3821,7 +3821,13 @@ closed window is retained.
   or keeps its parts when some change; a state holds a bundle of
   constants; a reactive attribute, `s.When` and `s.Dynamic` each make one
   binding, writing a layer of the app's style (`x.layers`,
-  `ui/stylelayers.go`); a live one (`ui.LivePose`, `ui.LiveOpacity`)
+  `ui/stylelayers.go`). Run again in a flush, the binding of a layer
+  among others sets it and leaves the layers to merge as the flush ends
+  (`engine.queueLayer`, `reactive.AfterFlush`): an element whose
+  properties change together, as an animation's each frame, merges and
+  restyles once, not once for each. Such a layer's value is a style of
+  its own that the binding changes in place (`styleTable.own`), which
+  no hash finds, rather than a style made each time it runs; a live one (`ui.LivePose`, `ui.LiveOpacity`)
   mounts on the paint path, with no binding for an animated value.
   `engine.applyStyle` decodes constants itself and hands the others to
   their op's `Bind`, which for the attributes of package `style` calls a
@@ -6253,7 +6259,8 @@ canvases and pixelated sprites.
 
 `BenchmarkStressFrame` in `ui` times the frames of views that change all
 they show every frame, in a window of 900×640 at scale 2: 600 rounded
-boxes casting shadows moving and changing color, 300 labels whose numbers
+boxes casting shadows moving and changing color (a `Dynamic` each, and
+again with a function for each property that changes), 300 labels whose numbers
 change, a column of 1000 rows in a clipped box moved by a translation,
 a `List` of 100,000 rows scrolling 3 rows a frame, and a dashboard of 12
 cards with shadows, texts and progress bars. Its host (`stressHost`)

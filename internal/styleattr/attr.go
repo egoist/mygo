@@ -355,6 +355,19 @@ func copyUnit(dst, src unsafe.Pointer, u *Unit) {
 	}
 }
 
+// CopyChanged copies unit u of the resolved style at src over the one at
+// dst, as copyUnit does, if their bytes differ, and reports whether they
+// did.
+func CopyChanged(dst, src unsafe.Pointer, u uint) bool {
+	un := &Units[u]
+	n := int(un.Size)
+	if unsafe.String((*byte)(unsafe.Add(dst, uintptr(un.Off))), n) == unsafe.String((*byte)(unsafe.Add(src, uintptr(un.Off))), n) {
+		return false
+	}
+	copyUnit(dst, src, un)
+	return true
+}
+
 // Clear zeroes unit u of the resolved style at p and marks it set, as
 // an attribute does that takes away what another set (BorderWidth taking
 // away the sides Borders set).

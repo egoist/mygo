@@ -108,6 +108,21 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 })
 ```
 
+## 并行的测试
+
+进程中的所有视图共享一张信号图，每次只在一个 goroutine 上运行，因此并行运行（`t.Parallel`）并使用测试器、`Recorder` 或信号的测试需要轮流执行：每个测试先调用 `ui.TakeTurn(t)`，之后独占信号图直到测试结束。
+
+```go
+func TestCounter(t *testing.T) {
+	t.Parallel()
+	ui.TakeTurn(t)
+	tt := ui.NewTester(counter, 320, 240)
+	// …
+}
+```
+
+这样使用信号图的测试会依次运行，同时包里的其他并行测试可以与它们一起运行。子测试在其父测试持有轮次时获取轮次，并与其他子测试错开；子测试并行运行的测试本身不应获取轮次，否则子测试在它结束前无法启动。未调用 `t.Parallel` 的测试本来就依次运行，不需要获取轮次。两个测试同时绘制帧时会 panic 并提示轮流执行，而不会破坏它们共享的信号图。
+
 ## 窗口和系统
 
 `tt.SetWindowActive(false)` 把窗口绘制为位于其他窗口后面的样子，`tt.SetWindowHidden(true)` 隐藏它，`tt.SetRegion(r)` 更改用户的区域格式，`tt.SetPreferences(p)` 更改桌面的设置，每一项都和系统所做的一样，作用于 `c.WindowActive()`、`c.WindowHidden()`、`c.Region()` 和 `c.Preferences()` 的信号。`tt.SetZoom(z)` 像 `c.SetZoom` 一样缩放内容；测试器的坐标仍是窗口的：`Find`、`ClickAt`、`MoveTo`、`Scroll`、`Access` 和 `TextInputState` 以窗口的 DIP 为单位，是视图的 `z` 倍。

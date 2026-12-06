@@ -27,7 +27,7 @@ func (e *engine) clearGroup(id nodeID) {
 // depart takes id out of the view: at once, or, where it has an Exit,
 // once it went there, and reports whether it stays as it leaves.
 func (e *engine) depart(id nodeID) bool {
-	if e.motion != nil {
+	if e.motion != nil && (e.hasExit || e.matches != nil) {
 		return e.motion.leave(e, id)
 	}
 	e.remove(id)
@@ -255,14 +255,36 @@ type forRow[T any] struct {
 	item  T
 }
 
+// hasInterfaceType reports whether t is or contains an interface type,
+// which could hold an uncomparable dynamic value and panic on ==.
+func hasInterfaceType(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Interface:
+		return true
+	case reflect.Struct:
+		for i := range t.NumField() {
+			if hasInterfaceType(t.Field(i).Type) {
+				return true
+			}
+		}
+	case reflect.Array:
+		return hasInterfaceType(t.Elem())
+	}
+	return false
+}
+
 // sameItem returns how For and lists tell an item unchanged: with ==
 // where T compares, and as reflect.DeepEqual where it doesn't (a struct
 // holding a slice) or where an interface in it holds a value that doesn't
 // (a slice in an any). Otherwise each such item would count as changed,
 // and each update make every row anew.
 func sameItem[T any]() func(a, b T) bool {
-	if !reflect.TypeFor[T]().Comparable() {
+	t := reflect.TypeFor[T]()
+	if !t.Comparable() {
 		return func(a, b T) bool { return reflect.DeepEqual(a, b) }
+	}
+	if !hasInterfaceType(t) {
+		return func(a, b T) bool { return any(a) == any(b) }
 	}
 	return func(a, b T) (eq bool) {
 		defer func() {
@@ -409,6 +431,33 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	}
 	seen := map[K]bool{}
 	update := func(list []T) {
+		if len(list) == 0 && len(rows) > 0 && !e.hasExit && e.matches == nil && len(leaving) == 0 && len(odd) == 0 && len(oddLeaving) == 0 {
+			// Fast bulk clear: detach all row groups from id once and
+			// retire them without per-row mark/inside walks.
+			e.invalidateFlow(id)
+			if e.under != 0 && e.inside(e.under, id) {
+				e.under = id
+			}
+			gn := e.n(id)
+			first := gn.first
+			gn.first, gn.last = 0, 0
+			for k := first; k != 0; {
+				kn := e.n(k)
+				next := kn.next
+				kn.parent, kn.prev, kn.next = 0, 0, 0
+				k = next
+			}
+			for _, r := range rows {
+				e.x(r.group).owner = r.owner
+				e.retire(r.group)
+			}
+			if e.inline != nil {
+				e.inline.moved(id)
+			}
+			clear(rows)
+			e.mark(id, dirtyLayout|dirtyPaint|dirtyAccess)
+			return
+		}
 		clear(seen)
 		// Made or kept, in order.
 		order := make([]*forRow[T], 0, len(list))

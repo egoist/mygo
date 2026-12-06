@@ -48,6 +48,12 @@ func (m *migration) isSpanType(e ast.Expr) bool {
 	return e != nil && m.isUI(e, "Span")
 }
 
+// isNewTextEffect reports whether e is a ui.NewTextShadow / ui.NewTextStroke call.
+func (m *migration) isNewTextEffect(e ast.Expr, name string) bool {
+	c, ok := e.(*ast.CallExpr)
+	return ok && m.isUI(c.Fun, name)
+}
+
 // rewriteSpans moves the look of the old ui.Span literals into their
 // Style: ui.Span{Text: "x", Weight: 600} is ui.Span{Text: "x", Style:
 // ui.Style{FontWeight: 600}}, in a []ui.Span literal too.
@@ -95,6 +101,11 @@ func (m *migration) spanLit(lit *ast.CompositeLit) {
 			padStart = kv.Value
 		case spanStyleFields[name] != "":
 			v := kv.Value
+			if (name == "Shadow" || name == "Stroke") && !m.isNewTextEffect(v, "NewText"+name) {
+				m.todo(lit, "ui.Span."+name+" is the attribute ui.Text"+name+"(…) in 1.0, given to Style")
+				keep = append(keep, elt)
+				continue
+			}
 			if name == "Weight" && !literal(v) {
 				v = m.styleCall("Weight", v) // an int, a style.Weight in 1.0
 			}

@@ -208,16 +208,16 @@ func TestLang(t *testing.T) {
 		})
 		Text("骨")
 	}, 400, 200)
-	if got := tt.e.tcache[quote.id].ts.Lang; got != "ja" {
+	if got := tt.e.tcache[quote.id].l.Params.Style.Lang; got != "ja" {
 		t.Errorf("the quote's language is %q", got)
 	}
-	if got := tt.e.tcache[tt.find("骨")].ts.Lang; got != "" {
+	if got := tt.e.tcache[tt.find("骨")].l.Params.Style.Lang; got != "" {
 		t.Errorf("the other text's language is %q", got)
 	}
 	before := tt.Stats()
 	lang.Set("zh-Hans")
 	tt.Frame()
-	if got := tt.e.tcache[quote.id].ts.Lang; got != "zh-Hans" {
+	if got := tt.e.tcache[quote.id].l.Params.Style.Lang; got != "zh-Hans" {
 		t.Errorf("the quote's language is %q", got)
 	}
 	if d := tt.Stats().Shaped - before.Shaped; d != 1 {

@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -178,5 +179,79 @@ func TestStyleZeroSetRestyles(t *testing.T) {
 	tt.Frame()
 	if d := diff(tt.Stats(), before); d.Shaped == 0 {
 		t.Fatal("taking s.Italic(false) away shaped nothing")
+	}
+}
+
+// The bindings of an element's properties that change in one flush, as
+// an animation's each frame, restyle it once, as the flush ends, and
+// their values change their own styles in place, which no other element
+// is given.
+func TestStylePropertiesRestyleOnce(t *testing.T) {
+	red, blue := style.RGB(240, 0, 0), style.RGB(0, 0, 240)
+	var x *Signal[float32]
+	var c *Signal[style.Color]
+	var box, other, dyn Element
+	tt := NewTester(func() {
+		x, c = NewSignal[float32](0), NewSignal(red)
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			box = Box().Style(style.Position(style.Absolute), style.Width(10), style.Height(10),
+				style.Left(func() float32 { return x.Get() }), style.Top(func() float32 { return x.Get() * 2 }),
+				style.Background(c))
+			other = Box().Style(style.Width(10), style.Height(10), style.Background(red))
+			// A Dynamic among other layers.
+			dyn = Box().Style(style.Width(10), style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(x.Get()+1), style.Background(c.Get()))
+			}))
+		})
+	}, 200, 200)
+	for i, v := range []float32{5, 10, 20} {
+		before := tt.Stats()
+		reactive.Batch(func() {
+			x.Set(v)
+			if i == 1 {
+				c.Set(blue)
+			}
+		})
+		// As the flush ended, before any frame: its style is the new one.
+		if st := tt.e.style(box.node()); st.Left != style.Px(v) || st.Top != style.Px(2*v) {
+			t.Fatalf("after setting %v: left %v, top %v", v, st.Left, st.Top)
+		}
+		tt.Frame()
+		d := diff(tt.Stats(), before)
+		// The box's left and top, and the Dynamic; the box's color too.
+		want := 3
+		if i == 1 {
+			want = 4
+		}
+		if d.Bindings != want || d.Restyled != 2 {
+			t.Fatalf("setting %v ran %d bindings and restyled %d times, want %d and 2", v, d.Bindings, d.Restyled, want)
+		}
+		if b := box.LayoutBounds(); b.X != v || b.Y != 2*v {
+			t.Fatalf("after setting %v the box is at %v", v, b)
+		}
+		if b := dyn.LayoutBounds(); b.W != 10 || b.H != v+1 {
+			t.Fatalf("after setting %v the Dynamic's box is %v", v, b)
+		}
+		// The table swept between frames: what the box holds lasts.
+		tt.e.sweepStyles()
+	}
+	if bg := tt.e.style(box.node()).Background; bg != blue {
+		t.Fatalf("the box's background %v, want blue", bg)
+	}
+	if bg := tt.e.style(other.node()).Background; bg != red {
+		t.Fatalf("the other box's background %v, want red as it was given", bg)
+	}
+	if bg := tt.e.style(dyn.node()).Background; bg != blue {
+		t.Fatalf("the Dynamic's background %v, want blue", bg)
+	}
+	// Given red again, the box is not the other's style changed: each its
+	// own.
+	c.Set(red)
+	tt.Frame()
+	tt.e.sweepStyles()
+	c.Set(blue)
+	tt.Frame()
+	if bg := tt.e.style(other.node()).Background; bg != red {
+		t.Fatalf("the other box's background %v after the box's changed, want red", bg)
 	}
 }

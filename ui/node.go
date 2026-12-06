@@ -39,8 +39,10 @@ type node struct {
 	state uint8 // stateHover and the others
 	flags uint16
 	// dirty holds what the node must do again in its low half, and what
-	// nodes inside it must do again in its high half.
-	dirty uint32
+	// nodes inside it must do again in its high half. dirtyKid is the one
+	// child with dirtyLayout when only one has it, or dirtyKidMany.
+	dirty    uint32
+	dirtyKid nodeID
 	// base is the id of the style a widget gives its element, app that
 	// of the app's, its Style calls merged, style that of app merged
 	// over base, rstyle that of style with the states' styles merged
@@ -62,7 +64,11 @@ type node struct {
 	// content in layout pass ipass, 0 for none (contentWidths).
 	imax, imin float32
 	ipass      uint32
-	laid       bool
+	laid bool
+	// deferred says layout gave the node its box (w×h) while it lay
+	// outside an enclosing scroll view's clip, deferring arrangement of
+	// its children until it enters view or is queried (realize).
+	deferred bool
 	// whole says that nothing of what it painted was left out for being
 	// out of view, so that it can be replayed translated.
 	whole bool
@@ -97,6 +103,9 @@ type node struct {
 	// a group or a group's dependent (groupIs, groupDep: groups.go).
 	grp uint8
 }
+
+// dirtyKidMany marks a node with more than one child needing layout.
+const dirtyKidMany = ^nodeID(0)
 
 // Flags of a node.
 const (
@@ -139,8 +148,10 @@ const (
 // widgets.
 type nodeExt struct {
 	// layers are the layers of the app's style, a node's Style calls,
-	// where it has more than one (appLayers).
-	layers []uint64
+	// where it has more than one (appLayers); layersQueued says a binding
+	// set one, which merge as the flush ends (queueLayer).
+	layers       []uint64
+	layersQueued bool
 
 	// run is what a run of a RichText holds besides its text (kindRun).
 	run *runExt
@@ -168,7 +179,7 @@ type nodeExt struct {
 	// menuPress runs as a click opens one on the node or inside it, as a
 	// row of a collection is then chosen.
 	onMenu    func(at Point, keys bool)
-	menuPress func()
+	menuPress func(target nodeID)
 	draw      func(p *Painter, r Rect)
 	drawOver  func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
@@ -228,6 +239,9 @@ type nodeExt struct {
 	// textCut is how its text is cut and spaced beyond its style
 	// (Element.TruncateMiddle, TruncateStart, PreserveSpaces).
 	textCut uint8
+	// flow indexes the children of a large monotonic flex container or
+	// group for O(log N) hit testing and paint culling (flowindex.go).
+	flow *flowIndex
 	// virt lays out the children of a flagVirtual node.
 	virt virtualLayout
 	// What assistive technology reads of a row of a collection: its
@@ -340,12 +354,50 @@ type propsTeller interface {
 // textCache is what a text node shaped.
 type textCache struct {
 	l *text.Layout
-	// width is the width it was shaped at, gen the text system's
-	// generation then.
+	// width is the width it was shaped at.
 	width float32
-	ts    text.Style
+	// tsGen is engine.textStyleGen when color, plain and l.Params's style
+	// fields were resolved for this node.
+	tsGen uint32
 	color style.Color
 	ok    bool
+	// owned reports that l is private to this node and reused in place via
+	// text.System.LayoutInto rather than shared with the layout cache.
+	owned bool
+	// plain reports that the resolved textStyle has no decorations, custom
+	// text stroke/shadow/background or maxLines clipping.
+	plain bool
+}
+
+// growNodes doubles the capacity of the parallel node tables at once,
+// avoiding Go append's 1.25x growth reallocations across six slices
+// when mounting large trees.
+func (e *engine) growNodes() {
+	n := len(e.nodes)
+	c := max(cap(e.nodes)*2, 64)
+	nodes := make([]node, n, c)
+	copy(nodes, e.nodes)
+	e.nodes = nodes
+
+	texts := make([]string, n, c)
+	copy(texts, e.texts)
+	e.texts = texts
+
+	tcache := make([]textCache, n, c)
+	copy(tcache, e.tcache)
+	e.tcache = tcache
+
+	ext := make([]*nodeExt, n, c)
+	copy(ext, e.ext)
+	e.ext = ext
+
+	clips := make([]Rect, n, c)
+	copy(clips, e.clips)
+	e.clips = clips
+
+	inks := make([]inkCache, n, c)
+	copy(inks, e.inks)
+	e.inks = inks
 }
 
 // alloc returns a new node of kind k, not yet in the tree.
@@ -355,13 +407,17 @@ func (e *engine) alloc(k kind) nodeID {
 		id = e.free[n-1]
 		e.free = e.free[:n-1]
 	} else {
-		e.nodes = append(e.nodes, node{})
-		e.texts = append(e.texts, "")
-		e.tcache = append(e.tcache, textCache{})
-		e.ext = append(e.ext, nil)
-		e.clips = append(e.clips, Rect{})
-		e.inks = append(e.inks, inkCache{})
-		id = nodeID(len(e.nodes) - 1)
+		n := len(e.nodes)
+		if n == cap(e.nodes) {
+			e.growNodes()
+		}
+		e.nodes = e.nodes[:n+1]
+		e.texts = e.texts[:n+1]
+		e.tcache = e.tcache[:n+1]
+		e.ext = e.ext[:n+1]
+		e.clips = e.clips[:n+1]
+		e.inks = e.inks[:n+1]
+		id = nodeID(n)
 	}
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
@@ -410,6 +466,11 @@ func (e *engine) link(parent, id, before nodeID) {
 	n := e.n(id)
 	p := e.n(parent)
 	n.parent = parent
+	if n.kind == kindText {
+		e.tcache[id].tsGen = 0
+	} else if n.first != 0 {
+		e.bumpTextStyle()
+	}
 	if before == 0 {
 		n.prev, n.next = p.last, 0
 		if p.last != 0 {
@@ -428,6 +489,7 @@ func (e *engine) link(parent, id, before nodeID) {
 		}
 		b.prev = id
 	}
+	e.invalidateFlow(parent)
 	if (n.state|p.state)&stateDisabled != 0 {
 		// Into a disabled element or out of one.
 		e.inheritDisabled(id)
@@ -482,6 +544,7 @@ func (e *engine) detach(id nodeID) nodeID {
 		p.last = n.prev
 	}
 	n.parent, n.prev, n.next = 0, 0, 0
+	e.invalidateFlow(parent)
 	if u := e.under; u != 0 && e.inside(u, id) {
 		// What the pointer is over goes: until it is hit anew, what held
 		// it, so that the scroll containers around keep their bars, as
@@ -571,15 +634,28 @@ func (e *engine) retire(id nodeID) {
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
+	if len(e.retired) == 0 {
+		return
+	}
+	hasWidest := len(e.widest) > 0
+	if need := len(e.free) + len(e.retired); need > cap(e.free) {
+		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
+		copy(f, e.free)
+		e.free = f
+	}
 	for _, id := range e.retired {
 		// A new generation, and removed until made again: Elements of the
 		// node it was are no longer valid, though it is free.
-		gen := e.nodes[id].gen + 1
-		e.nodes[id] = node{gen: gen, flags: flagRemoved}
-		e.texts[id] = ""
-		e.tcache[id] = textCache{}
-		if e.widest != nil {
-			delete(e.widest, id)
+		old := &e.nodes[id]
+		isText := old.kind == kindText
+		gen := old.gen + 1
+		*old = node{gen: gen, flags: flagRemoved}
+		if isText {
+			e.texts[id] = ""
+			e.tcache[id] = textCache{}
+			if hasWidest {
+				delete(e.widest, id)
+			}
 		}
 		e.ext[id] = nil
 		e.free = append(e.free, id)
@@ -627,6 +703,7 @@ func (e *engine) mark(id nodeID, bits uint32) {
 		up = up&^(dirtyRedraw<<16) | dirtyPaint<<16
 	}
 	lay := bits & dirtyLayout
+	child := id
 	for p := n.parent; p != 0; p = e.nodes[p].parent {
 		pn := &e.nodes[p]
 		if lay != 0 && pn.flags&flagVirtual != 0 {
@@ -641,15 +718,40 @@ func (e *engine) mark(id nodeID, bits uint32) {
 				pn.dirty |= dirtyWindow
 				up |= dirtyWindow << 16
 			}
+			child = p
 			continue
+		}
+		if lay != 0 && e.isTightBoundary(p) {
+			if pn.dirty&(dirtyLayout<<16) == 0 {
+				pn.dirtyKid = child
+				e.tightDirty = append(e.tightDirty, p)
+			} else if pn.dirtyKid != child {
+				pn.dirtyKid = dirtyKidMany
+			}
+			pn.dirty |= up
+			lay = 0
+			up &^= dirtyLayout << 16
+			if up == 0 {
+				break
+			}
+			child = p
+			continue
+		}
+		if lay != 0 {
+			if pn.dirty&(dirtyLayout<<16) == 0 {
+				pn.dirtyKid = child
+			} else if pn.dirtyKid != child {
+				pn.dirtyKid = dirtyKidMany
+			}
 		}
 		// A group (Show, For, Dynamic) lays out nothing itself: its
 		// parent arranges its children, which clears their bits but not
 		// the group's, which then tell nothing of what is marked above.
-		if pn.dirty&up == up && pn.dirty&lay == lay && pn.kind != kindGroup {
+		if pn.dirty&up == up && (lay == 0 || pn.dirtyKid == child || pn.dirtyKid == dirtyKidMany) && pn.kind != kindGroup {
 			break
 		}
-		pn.dirty |= up | lay
+		pn.dirty |= up
+		child = p
 	}
 	e.wake()
 }
@@ -680,11 +782,17 @@ func (e *engine) markTree(id nodeID, bits uint32) {
 		for c := e.n(id).first; c != 0; c = e.n(c).next {
 			cn := e.n(c)
 			cn.dirty |= bits | bits<<16
+			if bits&dirtyLayout != 0 {
+				cn.dirtyKid = dirtyKidMany
+			}
 			walk(c)
 		}
 	}
 	walk(id)
 	e.n(id).dirty |= bits << 16
+	if bits&dirtyLayout != 0 {
+		e.n(id).dirtyKid = dirtyKidMany
+	}
 }
 
 // setStyle sets the style of id.
@@ -745,6 +853,9 @@ func (e *engine) restyle(id nodeID) {
 		// link (TransitionValue).
 		e.motion = b.Transition.motion()
 	}
+	if b.Exit != nil {
+		e.hasExit = true
+	}
 	if e.motion != nil && (b.Transition != nil || n.flags&flagMoving != 0) {
 		// What its transition animates paints from what it showed.
 		e.motion.restyled(e, id, a, b)
@@ -755,6 +866,9 @@ func (e *engine) restyle(id nodeID) {
 	}
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
+	}
+	if b.Shadow != a.Shadow || b.Shadows != a.Shadows || b.Blur != a.Blur || b.ZIndex != a.ZIndex || b.Position != a.Position || b.posed() != a.posed() {
+		e.invalidateFlow(n.parent)
 	}
 	if b.posed() {
 		n.flags |= flagPosed
@@ -785,6 +899,9 @@ func (e *engine) restyle(id nodeID) {
 		// boxes, as web views, looks again.
 		e.moved++
 		e.repose(id)
+	}
+	if d&(dirtyInherit|dirtyText) != 0 {
+		e.bumpTextStyle()
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint
@@ -833,6 +950,9 @@ func (e *engine) repose(id nodeID) {
 func (e *engine) overflowUp(id nodeID) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		e.n(p).flags |= flagOverflows
+		if x := e.ext[p]; x != nil && x.flow != nil {
+			x.flow.valid = false
+		}
 	}
 }
 
@@ -902,6 +1022,7 @@ func (e *engine) shown(id nodeID) bool {
 
 // absRect returns the box of id in window DIPs, scrolls applied.
 func (e *engine) absRect(id nodeID) Rect {
+	e.realizeAncestors(id)
 	n := e.n(id)
 	if n.kind == kindRun && e.inline != nil {
 		// Around its words, in its paragraph.

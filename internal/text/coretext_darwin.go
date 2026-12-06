@@ -458,8 +458,10 @@ type coreText struct {
 	typesetters map[typesetterKey]*keptTypesetter
 	// textSeed seeds the hashes of their keys.
 	textSeed maphash.Seed
-	// numbers holds what fonts shape numbers into (shapeNumber).
+	// numbers holds what fonts shape numbers into (shapeNumber), and ascii
+	// what fonts shape short printable ASCII strings into (shapeASCII).
 	numbers map[numberKey]*numberFont
+	ascii   map[numberKey]*asciiFont
 	// wrapFonts holds what wrapping keeps for fonts (wrapKept).
 	wrapFonts map[uintptr]*wrapFont
 	frame     uint64
@@ -526,6 +528,7 @@ func newCoreText() (*coreText, error) {
 		typesetters: map[typesetterKey]*keptTypesetter{},
 		textSeed:    maphash.MakeSeed(),
 		numbers:     map[numberKey]*numberFont{},
+		ascii:       map[numberKey]*asciiFont{},
 		wrapFonts:   map[uintptr]*wrapFont{},
 		tabStyles:   map[tabStyleKey]uintptr{},
 		registered:  map[string][]registeredFace{},
@@ -1062,6 +1065,9 @@ func (e *coreText) fontOf(font uintptr) *Font {
 
 func (e *coreText) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {
 	if lines := e.shapeNumber(text, style, spans, width, rtl); lines != nil {
+		return lines
+	}
+	if lines := e.shapeASCII(text, style, spans, width, rtl); lines != nil {
 		return lines
 	}
 	return e.shapeText(text, style, spans, width, rtl, wholeWords)
@@ -2138,6 +2144,7 @@ func (e *coreText) forgetPrimary() {
 	clear(e.attrs)
 	e.releaseShaping()
 	clear(e.numbers)
+	clear(e.ascii)
 	clear(e.wrapFonts)
 }
 
@@ -2158,6 +2165,7 @@ func (e *coreText) forgetFonts() {
 	clear(e.oblique)
 	clear(e.bands)
 	clear(e.numbers)
+	clear(e.ascii)
 	clear(e.wrapFonts)
 	e.dropScratch()
 }

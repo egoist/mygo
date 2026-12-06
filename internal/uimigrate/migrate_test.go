@@ -271,7 +271,7 @@ func TestChanges(t *testing.T) {
 	}
 	for _, want := range []string{
 		".Opacity(a.opacity) became an attribute of a style made once",
-		"style.Pose has no Fade",
+		"style.Transform has no Fade",
 		"ui.List takes the items and a key in 1.0",
 		"ui.Breadcrumbs takes a function in 1.0",
 		"ui.Switch takes a label in 1.0",
@@ -463,3 +463,83 @@ func (a *app) view(c *ui.Context) {
 		t.Errorf("flagged lines %v, want %v:\n%s", flagged, want, got.Source)
 	}
 }
+
+func TestMigrateFixes(t *testing.T) {
+	src := []byte(`package p
+
+import "github.com/egoist/mygo/ui"
+
+func view(c *ui.Context, q *ui.Signal[string], img *ui.Bitmap, sh ui.TextShadow, ranges []ui.TextRange) {
+	t := c.Theme()
+	var a ui.ScrollAlign
+	_ = a
+	ui.Box(c).Margin(0, 0, 0, ui.Auto).PaddingStart(8).PaddingEnd(12).MarginStart(4).MarginEnd(6)
+	ui.Box(c).Background(t.Surface.Mix(t.Accent, 0.2))
+	ui.Box(c).Background(ui.Color{R: 255, G: 0, B: 0, A: 255})
+	ui.TextInput(c, q).Password().TextRanges(ranges)
+	ui.Image(c, img).Grayscale()
+	_ = ui.Perspective(800)
+	_ = ui.Span{Text: "hi", Shadow: sh}
+	ui.Box(c).Transition(ui.ElementTransition{AfterExits: true, Match: "card", Fly: true, ScaleContent: true})
+}
+`)
+	got, err := File("p.go", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(got.Source)
+	for _, want := range []string{
+		`var a s.Alignment`,
+		`s.Margin(0, 0, 0, s.AutoMargin)`,
+		`s.PaddingStart(8)`,
+		`s.PaddingEnd(12)`,
+		`s.MarginStart(4)`,
+		`s.MarginEnd(6)`,
+		`t.Surface.Mix(t.Accent, 0.2)`,
+		`ui.TextInput(q).Password(true).TextRanges(ranges)`,
+		`ui.Image(img).Grayscale(true)`,
+		`ui.Animate(&ui.Transition{`,
+		`AfterExits: true`,
+		`Match: "card"`,
+		`Fly: true`,
+		`ScaleContent: true`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, wrong := range []string{
+		`s.Auto)`,
+		`s.Palette.Surface.Mix`,
+		`s.Perspective(800)`,
+		`TextShadowOf`,
+		`.TextRanges takes one list`,
+	} {
+		if strings.Contains(out, wrong) {
+			t.Errorf("unexpected %q in:\n%s", wrong, out)
+		}
+	}
+	notes := strings.Join(got.Notes, "\n")
+	for _, want := range []string{
+		`style.Color{…} literals are ignored`,
+		`3D transforms are attributes`,
+		`ui.Span.Shadow is the attribute ui.TextShadow`,
+	} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("missing note %q in:\n%s", want, notes)
+		}
+	}
+	// Verify every note's line number matches the actual TODO line in got.Source.
+	lines := strings.Split(out, "\n")
+	for _, note := range got.Notes {
+		parts := strings.SplitN(note, ": ", 2)
+		var ln int
+		for _, ch := range parts[0] {
+			ln = ln*10 + int(ch-'0')
+		}
+		if ln < 1 || ln > len(lines) || !strings.Contains(lines[ln-1], "// TODO(mygo 1.0): "+parts[1]) {
+			t.Errorf("note %q does not match line %d (%q)", note, ln, lines[ln-1])
+		}
+	}
+}
+

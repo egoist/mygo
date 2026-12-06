@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -74,3 +75,37 @@ func TestTextShrinksToShapedWidestWord(t *testing.T) {
 		t.Errorf("the text shrank to %v, its widest word shapes %v wide", got, want)
 	}
 }
+
+func TestWidestPlainASCIIMatchesEngine(t *testing.T) {
+	samples := []string{
+		"Open",
+		"Row 0",
+		"Row 2999",
+		"Unbreakable words",
+		"1094 requests, 3 errors",
+		"Hello, World!",
+		"don't stop (now)",
+		"AVATAR Type To",
+	}
+	styles := []text.Style{
+		{Size: 13},
+		{Size: 14, Weight: 600},
+		{Size: 12, Italic: true},
+		{Size: 14, Family: "Menlo"},
+	}
+	tt := NewTester(func() { Text("") }, 200, 100)
+	for _, st := range styles {
+		for _, sample := range samples {
+			l := tt.e.text.Layout(text.Params{Text: sample, Style: st})
+			got, ok := widestPlainASCII(l)
+			if !ok {
+				continue
+			}
+			want := tt.e.text.Layout(text.Params{Text: sample, Style: st, Width: 0.01, NoBreakWords: true}).Width
+			if math.Abs(float64(got-want)) > 1e-3 {
+				t.Errorf("%q in %+v: widestPlainASCII=%v, engine=%v", sample, st, got, want)
+			}
+		}
+	}
+}
+

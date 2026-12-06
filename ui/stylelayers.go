@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
@@ -54,6 +55,53 @@ func (e *engine) addLayer(id nodeID, bound bool) int {
 	return len(x.layers) - 1
 }
 
+// queueLayer sets layer k of the app's style of id, which has layers, to
+// v, which a binding gave as it ran again in a flush, and merges the
+// layers as the flush ends: once for all the bindings of the element's
+// properties that change together, as an animation's each frame, rather
+// than once for each, each restyling it.
+func (e *engine) queueLayer(id nodeID, k int, v uint32) {
+	e.putLayer(id, k, v)
+	x := e.ext[id]
+	if x.layersQueued {
+		return
+	}
+	x.layersQueued = true
+	e.layersDue = append(e.layersDue, queuedLayers{id, e.n(id).gen})
+	if !e.layersAfter {
+		e.layersAfter = true
+		if e.mergeDue == nil {
+			e.mergeDue = e.mergeQueued
+		}
+		reactive.AfterFlush(e.mergeDue)
+	}
+}
+
+// queuedLayers is an element whose layers queueLayer queued.
+type queuedLayers struct {
+	id  nodeID
+	gen uint32
+}
+
+// mergeQueued merges the layers queueLayer queued, as a flush ends, and
+// restyles their elements.
+func (e *engine) mergeQueued() {
+	e.layersAfter = false
+	for i := 0; i < len(e.layersDue); i++ {
+		q := e.layersDue[i]
+		if !e.alive(q.id, q.gen) {
+			continue
+		}
+		x := e.ext[q.id]
+		if x == nil || !x.layersQueued {
+			continue
+		}
+		x.layersQueued = false
+		e.setStyle(q.id, e.mergeLayers(q.id))
+	}
+	e.layersDue = e.layersDue[:0]
+}
+
 // boundStyle returns the style the binding of layer k of el's style gave
 // it last, 0 for none.
 func (e *engine) boundStyle(el Element, k int) uint32 {
@@ -92,16 +140,32 @@ func (e *engine) setLayer(id nodeID, k int, v uint32) uint32 {
 		}
 		return e.composeStyle(id)
 	}
-	ls := e.ext[id].layers
-	l := &ls[k]
+	e.putLayer(id, k, v)
+	return e.mergeLayers(id)
+}
+
+// putLayer sets layer k of the app's style of id, which has layers, to v
+// as setLayer does, leaving the layers to merge.
+func (e *engine) putLayer(id nodeID, k int, v uint32) {
+	l := &e.ext[id].layers[k]
 	if old := uint32(*l); *l&layerBound == 0 && old != 0 {
-		v = t.merged(old, v)
+		v = e.styles.merged(old, v)
 	}
 	*l = *l&layerBound | uint64(v)
+}
+
+// mergeLayers makes the app's style of id, which has layers, of them,
+// and returns the style of id it makes.
+func (e *engine) mergeLayers(id nodeID) uint32 {
+	n := e.n(id)
+	t := &e.styles
+	ls := e.ext[id].layers
 	// The layers merged in order, into one style made once: merging them
 	// two at a time made a style of each step, and the bindings of an
-	// element's properties, changing each frame, as many each.
-	m := t.take()
+	// element's properties, changing each frame, as many each. Merged in
+	// the slot a style of its own takes (fresh), not copied there.
+	slot := t.reserve()
+	m := &t.list[slot]
 	any := false
 	for _, l := range ls {
 		if uint32(l) != 0 {
@@ -111,11 +175,14 @@ func (e *engine) setLayer(id nodeID, k int, v uint32) uint32 {
 	}
 	switch {
 	case !any:
+		t.unreserve(slot)
 		n.app = 0
-	case n.app == 0 || !t.valid(n.app) || !t.get(n.app).equal(m):
-		n.app = t.fresh(m)
+	case n.app != 0 && t.valid(n.app) && t.get(n.app).equal(m):
+		t.unreserve(slot)
+	default:
+		t.canonStates(m)
+		n.app = t.commit(slot, 0)
 	}
-	t.give()
 	return e.composeStyle(id)
 }
 

@@ -45,6 +45,8 @@ rounds:
 				h -= e.dockH
 			}
 			e.arrange(e.root, w, h)
+		case len(e.tightDirty) > 0:
+			e.layoutTight()
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.
@@ -301,12 +303,15 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		w, h = e.motion.sized(e, id, w, h)
 		n = e.n(id)
 	}
-	if !layoutDirty(n) && n.laid && n.w == w && n.h == h {
+	if !layoutDirty(n) && n.laid && !n.deferred && n.w == w && n.h == h {
+		return
+	}
+	if e.tryArrangeSingleDirty(id, w, h) {
 		return
 	}
 	defer e.noteOverflow(id)
 	resized := n.w != w || n.h != h
-	n.w, n.h, n.laid = w, h, true
+	n.w, n.h, n.laid, n.deferred = w, h, true, false
 	if resized {
 		e.moved++
 		// What it paints, and what is inside it that it clips, changes.
@@ -333,6 +338,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
+	n.dirtyKid = 0
 	if n.kind == kindText {
 		if n.dirty&dirtyText != 0 {
 			e.tcache[id].ok = false
@@ -343,6 +349,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			l, t, r, _ := e.style(id).edges()
 			e.inline.place(id, l, t, max(w-l-r, 0))
 		}
+		return
+	}
+	if e.tryArrangeSingleText(id, w, h) {
 		return
 	}
 	e.stats.Arranged++
@@ -382,6 +391,23 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 	}
 	sx, sy := s.scrolls()
+	prevClip, prevClipped := e.layClip, e.layClipped
+	if n.flags&(flagPosed|flagMoving) != 0 {
+		e.layClipped = false
+	} else if sx || sy {
+		vc := s.clipTo(Rect{0, 0, w, h})
+		if e.layClipped {
+			vc = e.layClip.Intersect(vc)
+		}
+		if x != nil {
+			vc.X += x.scrollX
+			vc.Y += x.scrollY
+		}
+		e.layClip, e.layClipped = vc, true
+	} else if s.clips() && e.layClipped {
+		e.layClip = e.layClip.Intersect(s.clipTo(Rect{0, 0, w, h}))
+	}
+	defer func() { e.layClip, e.layClipped = prevClip, prevClipped }()
 	var extentW, extentH float32
 	// Right to left, the children's boxes mirror across the content box,
 	// or across what scrolls of it.
@@ -497,7 +523,15 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 			y = ph - bottom - ch - mb
 		}
 		e.place(c, bl+x, bt+y)
-		e.arrange(c, cw, ch)
+		if e.layClipped {
+			e.layClip.X -= bl + x
+			e.layClip.Y -= bt + y
+			e.arrange(c, cw, ch)
+			e.layClip.X += bl + x
+			e.layClip.Y += bt + y
+		} else {
+			e.arrange(c, cw, ch)
+		}
 	}
 }
 
@@ -657,6 +691,7 @@ func (e *engine) relaid(id nodeID) {
 		}
 		if pn.kind != kindGroup {
 			pn.dirty |= dirtyLayout << 16
+			pn.dirtyKid = dirtyKidMany
 		}
 	}
 }

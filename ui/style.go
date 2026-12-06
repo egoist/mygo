@@ -649,6 +649,7 @@ const (
 	hashYoung uint8 = iota // made since the last sweep, by fresh
 	hashOld                // kept by a sweep, not hashed
 	hashKnown              // in hashes
+	hashOwn                // a binding's own (own), never hashed
 )
 
 // add puts *s in a slot of its own and returns its id, linked to same,
@@ -708,6 +709,52 @@ func (t *styleTable) commit(slot, same uint32) uint32 {
 func (t *styleTable) fresh(s *cstyle) uint32 {
 	t.canonStates(s)
 	return t.add(s, 0)
+}
+
+// own returns the id of a style holding *s that a binding's layer alone
+// holds, changed in place each time it runs: id, the one it returned
+// before, while it lasts, else one made now. No hash finds it, as no
+// other style is the same for long: the value of a property that changes
+// each frame, which a style made anew each time would make as many
+// styles to sweep.
+func (t *styleTable) own(id uint32, s *cstyle) uint32 {
+	if id != 0 && t.valid(id) && t.hashed[id&styleSlotMask] == hashOwn {
+		o := &t.list[id&styleSlotMask]
+		if mo, ms := sa.Mask(o.p()), sa.Mask(s.p()); *mo == *ms && !sa.HasStates(s.p()) {
+			// The same units, the only bytes either holds (an attribute
+			// writes the units it marks), and no states: those alone
+			// compared and copied, not all of a style.
+			if setUnits(o, s, ms) && !t.logical && o.logical() {
+				t.logical = true
+			}
+			return id
+		}
+		if !o.equal(s) {
+			t.canonStates(s)
+			*o = *s
+			if !t.logical && o.anyLogical() {
+				t.logical = true
+			}
+		}
+		return id
+	}
+	id = t.fresh(s)
+	t.hashed[id&styleSlotMask] = hashOwn
+	return id
+}
+
+// setUnits copies the units of mask m from s to o, and reports whether
+// any differed.
+func setUnits(o, s *cstyle, m *[sa.MaskWords]uint64) bool {
+	changed := false
+	for w, bitsOf := range m {
+		for ; bitsOf != 0; bitsOf &= bitsOf - 1 {
+			if sa.CopyChanged(o.p(), s.p(), uint(w*64+bits.TrailingZeros64(bitsOf))) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // pin keeps the style of id through sweeps, for an id kept outside the
@@ -800,6 +847,10 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 			// it too, its padding zeroed now.
 			t.list[slot].canon()
 			t.hashed[slot], t.same[slot] = hashOld, 0
+			continue
+		case hashOwn:
+			t.list[slot].canon()
+			t.same[slot] = 0
 			continue
 		case hashOld:
 			t.hashes[slot], t.hashed[slot] = t.list[slot].hash(), hashKnown

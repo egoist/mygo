@@ -874,6 +874,7 @@ func (m *attrMig) literal(lit *ast.CompositeLit) []string {
 var styleFields = map[string]string{
 	"Direction": "plain", "Reverse": "bool", "Width": "len", "Height": "len", "MinWidth": "len",
 	"MinHeight": "len", "MaxWidth": "len", "MaxHeight": "len", "Padding": "edges", "Margin": "edges",
+	"PaddingStart": "num", "PaddingEnd": "num", "MarginStart": "num", "MarginEnd": "num",
 	"Gap": "num", "GapX": "num", "GapY": "num", "Wrap": "bool", "WrapReverse": "bool", "Grow": "num",
 	"NoShrink": "bool", "Basis": "len", "Shrink": "num", "AspectRatio": "num", "Align": "plain", "Justify": "plain", "AlignSelf": "plain",
 	"AlignContent": "plain", "Columns": "plain", "Rows": "plain", "JustifyItems": "plain",
@@ -912,6 +913,10 @@ var readable = func() map[string]bool {
 	r["Padding"], r["Margin"] = true, true
 	delete(r, "WavyUnderline")
 	delete(r, "DottedUnderline")
+	delete(r, "PaddingStart")
+	delete(r, "PaddingEnd")
+	delete(r, "MarginStart")
+	delete(r, "MarginEnd")
 	return r
 }()
 
@@ -1023,7 +1028,7 @@ func (m *attrMig) uiField(name string, v ast.Expr) []string {
 				return []string{ui + name + "(" + strings.Join(m.renderAll(c.Args), ", ") + ")"}
 			}
 		}
-		return []string{ui + name + "Of(" + m.render(v) + ")"}
+		return []string{"/* " + name + ": " + m.render(v) + " */"}
 	}
 	return nil
 }

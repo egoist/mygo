@@ -5,6 +5,7 @@ package d3d11
 import (
 	"fmt"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -290,17 +291,35 @@ func TestFrameThatWaitedDoesNotKeepNextOnesWaiting(t *testing.T) {
 	}
 }
 
-// TestDwmFlushedShared checks that waits for a refresh share the call under
+// TestDwmFlushShared checks that waits for a refresh share the call under
 // way: at most one thread waits, whatever frames come meanwhile.
-func TestDwmFlushedShared(t *testing.T) {
-	a, b := dwmFlushed(), dwmFlushed()
-	if a != b {
-		// The first may have returned at once: then the next is a new wait.
-		select {
-		case <-a:
-		default:
-			t.Fatal("two calls under way")
-		}
+func TestDwmFlushShared(t *testing.T) {
+	// A call to DwmFlush under way from another test returns first.
+	if done := inFlightFlush(); done != nil {
+		wait.For(t, "the window manager", done)
 	}
-	wait.For(t, "the window manager", a)
+	var calls atomic.Int32
+	returns := make(chan struct{})
+	defer func(f func()) { dwmFlushCall = f }(dwmFlushCall)
+	dwmFlushCall = func() {
+		calls.Add(1)
+		<-returns
+	}
+	a, b := newEvent(false), newEvent(false)
+	defer closeHandle(a)
+	defer closeHandle(b)
+	if !joinFlush(a) || !joinFlush(b) {
+		t.Fatal("no thread calls DwmFlush")
+	}
+	close(returns)
+	told := make(chan struct{})
+	go func() {
+		waitHandle(a, waitInfinite)
+		waitHandle(b, waitInfinite)
+		close(told)
+	}()
+	wait.For(t, "both waits told that the call returned", told)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d calls to DwmFlush for two waits", n)
+	}
 }

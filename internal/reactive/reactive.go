@@ -176,7 +176,10 @@ type runtime struct {
 	// not flush in the middle of: the last to end does.
 	computing int
 	flushing  bool
-	runs      uint64 // a counter for link.run
+	// after are what runs once the queue empties in the flush running
+	// (AfterFlush).
+	after []func()
+	runs  uint64 // a counter for link.run
 	// epoch counts writes, which memos read again check against.
 	epoch   uint64
 	flushes uint32
@@ -607,6 +610,42 @@ func flush() {
 	rt.flushing = true
 	rt.flushes++
 	defer func() { rt.flushing = false }()
+	for {
+		drain()
+		if len(rt.after) == 0 {
+			return
+		}
+		// What waited for the queue to empty, which may wake more, and
+		// add more after it. One that panics leaves the rest for the
+		// next flush.
+		for i := 0; i < len(rt.after); i++ {
+			if fn := rt.after[i]; fn != nil {
+				rt.after[i] = nil
+				fn()
+			}
+		}
+		rt.after = rt.after[:0]
+	}
+}
+
+// Flushing reports whether a flush runs: what effects and bindings run
+// in it, which AfterFlush may then defer work to the end of.
+func Flushing() bool { return rt.flushing }
+
+// AfterFlush runs fn once the flush running has run all that waits, as
+// part of it: what the effects of a flush each change of something, done
+// once for all of them. Out of a flush, fn runs now.
+func AfterFlush(fn func()) {
+	if !rt.flushing {
+		fn()
+		return
+	}
+	rt.after = append(rt.after, fn)
+}
+
+// drain runs what waits in the queue, owners before what they own, until
+// nothing does.
+func drain() {
 	for rt.count > 0 {
 		n := dequeue()
 		if n.flags&disposed != 0 {

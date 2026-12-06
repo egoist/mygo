@@ -146,6 +146,9 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		}
 		if changed {
 			r.Source, r.Changed = out, true
+			if len(r.Notes) > 0 {
+				r.Notes = collectNotes(out)
+			}
 			results[name] = r
 		}
 	}
@@ -885,9 +888,11 @@ var typeRenames = map[string]string{
 // styleRenames are the names of ui that moved to package style under
 // another name.
 var styleRenames = map[string]string{
+	"Auto":         "AutoMargin",
 	"BorderSolid":  "Solid",
 	"BorderDashed": "Dashed",
-	// How ScrollIntoView aligns: style.Align, whose zero is the nearest.
+	// How ScrollIntoView aligns: style.Alignment, whose zero is the nearest.
+	"ScrollAlign":  "Alignment",
 	"ScrollStart":  "Start",
 	"ScrollCenter": "Center",
 	"ScrollEnd":    "End",
@@ -904,10 +909,10 @@ var goneHints = map[string]string{
 	"DroppedFiles":        "ui.DroppedFiles is gone: use .OnFileDrop(func(files []string) { … })",
 	"ListState":           "ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]",
 	"RefreshState":        "ui.RefreshState is gone: .PullToRefresh(refreshing *ui.Signal[bool], fn)",
-	"TextLines":           "ui.TextLines is gone: a text with line numbers and gutters is ui/editor's View; to paint beside a text, lay it out with ui.ShapeText",
+	"Ref":                 "ui.Ref is gone: a ui.Element lasts as long as the element; keep it with .Ref(&el)",
 	"ToastBase":           "ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one",
 	"Modal":               "ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })",
-	"InputEvent":          "ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch",
+	"InputEvent":          "this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch",
 	"ElementTransition":   "an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)",
 	"Motion":              "ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)",
 	"GridState":           "ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with s.Columns(…)",
@@ -917,13 +922,14 @@ var goneHints = map[string]string{
 	"Resource":            "ui.Resource is gone: a *ui.Async[T] (ui.NewAsync) is read with Get; Loading and Errored show its first load and its errors (docs/ui/data.md)",
 	"ScrollHorizontal":    "ui.ScrollHorizontal is gone: ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX))",
 	"ScrollNearest":       "ui.ScrollNearest is gone: leave ScrollIntoViewOptions' Align unset, which scrolls as little as shows the element",
-	"ScrollAlign":         "ui.ScrollAlign is style.Align in 1.0 (s.Start, s.Center, s.End; zero is the nearest)",
+	"ScrollAlign":         "ui.ScrollAlign is style.Alignment in 1.0 (s.Start, s.Center, s.End; zero is the nearest)",
 	"SnapNone":            "ui.SnapNone is gone: leave ScrollSnap unset",
 	"Selection":           "ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select",
 	"Outline":             "ui.Outline is ui.Tree in 1.0: ui.Tree(roots, key, children, func(it T, r ui.TreeRow) { … }); what is open is .Expanded(set), a *ui.Set of keys",
 	"OutlineState":        "ui.OutlineState is gone: ui.Tree and ui.OutlineTable take the items, a key and their children; what is open is .Expanded(set), a *ui.Set of keys",
 	"OutlineRow":          "ui.OutlineRow is ui.TreeRow in 1.0, the row function's second argument",
 	"TreeItem":            "ui.TreeItem is gone: ui.Tree(roots, key, children, row) makes the tree from data, and what is open is .Expanded(set), a *ui.Set of keys",
+	"TreeItemParts":       "ui.TreeItemParts is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look",
 	"TreeParts":           "ui.TreeParts is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look",
 	"AlertDialogWith":     "ui.AlertDialogWith is gone: ui.AlertDialog(open, title, message, ui.AlertButton{Label: …, Destructive: true, OnClick: …})",
 	"AlertDismissed":      "ui.AlertDismissed is gone: Escape closes an alert, running none of its buttons' OnClick",
@@ -931,6 +937,7 @@ var goneHints = map[string]string{
 	"Drop":                "ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })",
 	"DragOver":            "ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })",
 	"TextLayout":          "ui.TextLayout is gone: lay text out with ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and paint it with p.Text(l, x, y, color)",
+	"TextLine":            "ui.TextLine is gone: lay text out with ui.ShapeText and read its Lines",
 	"MaskImage":           "ui.MaskImage is gone: a Mask's Image is a Gradient (ui.LinearGradient{…})",
 	"NewTextShadow":       "ui.NewTextShadow(x, y, blur, color) is the attribute ui.TextShadow(x, y, blur, color) in 1.0, given to Style",
 	"NewTextStroke":       "ui.NewTextStroke(width, color) is the attribute ui.TextStroke(width, color) in 1.0, given to Style",
@@ -960,7 +967,6 @@ var contextHints = map[string]string{
 	"Focused":          "c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself",
 	"FocusWithin":      "c.FocusWithin(h) is gone: el.FocusWithin() in a binding, on the ui.Element itself",
 	"Resolve":          "c.Resolve(h) is gone: keep the ui.Element itself (.Ref(&el))",
-	"TextSystem":       "c.TextSystem is gone: lay text out with c.ShapeText or ui.ShapeText",
 	"MeasureText":      "c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height",
 	"Services":         "c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post",
 }
@@ -1046,8 +1052,8 @@ var methodHints = map[string]string{
 	"HandleTextInput":      "HandleTextInput is gone: el.TextInputClient(client), or el.TextClient(tc)",
 	"TextCaret":            "TextCaret is gone: the text client reports its caret (el.TextInputClient, el.TextClient)",
 	"InputMethod":          "InputMethod is gone: el.TextInputClient(client), or el.TextClient(tc)",
-	"ReplaceText":          "ReplaceText is gone: edit through a *ui.TextBuffer (ui.TextInputBuffer, ui.TextAreaBuffer)",
-	"Composing":            "Composing is gone: a *ui.TextBuffer (ui.TextInputBuffer) tells what is composing",
+	"ReplaceText":          "ReplaceText is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
+	"Composing":            "Composing is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
 	"ItemKey":              "ItemKey is gone: a collection's key is its second argument (ui.List(items, key, row))",
 	"Selection":            "Selection is gone: a collection's .Select(sig) takes a *ui.Signal[K], .SelectMany(set) a *ui.Set[K]",
 	"RowDoubleClicked":     "RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter",
@@ -1237,12 +1243,16 @@ func (m *migration) rewriteLiteral(lit *ast.CompositeLit) ast.Expr {
 	case m.transforms[sel] && len(lit.Elts) == 0:
 		// ui.Transform{} was no transform; ui.Matrix{} collapses the plane.
 		return &ast.SelectorExpr{X: sel.X, Sel: &ast.Ident{Name: "Identity", NamePos: sel.Sel.Pos()}}
+	case pkg.Name == m.style && sel.Sel.Name == "Color" && len(lit.Elts) > 0:
+		// style.Color{R, G, B, A} literals leave unexported set=false and are
+		// silently ignored by style attributes.
+		m.todo(lit, "style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex")
 	case pkg.Name == m.style && sel.Sel.Name == "Pose":
-		// ui.Pose{Fade: f}: style.Pose has no Fade.
+		// ui.Pose{Fade: f}: style.Transform has no Fade.
 		kept := lit.Elts[:0]
 		for _, e := range lit.Elts {
 			if key(e) == "Fade" {
-				m.todo(lit, "style.Pose has no Fade: fade with s.Opacity(1 - fade) (Fade "+exprString(e.(*ast.KeyValueExpr).Value)+" was left out)")
+				m.todo(lit, "style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade "+exprString(e.(*ast.KeyValueExpr).Value)+" was left out)")
 				continue
 			}
 			kept = append(kept, e)
@@ -1319,7 +1329,7 @@ func (m *migration) rewriteSelector(sel *ast.SelectorExpr) ast.Expr {
 		if to, ok := renames[name]; ok {
 			if name == "Transform" {
 				m.transforms[sel] = true
-				m.todoOnce(sel, "ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's Style.Pose")
+				m.todoOnce(sel, "ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's s.Pose(s.Transform{…}) or s.RotateX/s.RotateY/s.TranslateZ/s.Perspective")
 			}
 			sel.Sel = &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}
 			return sel
@@ -1327,13 +1337,14 @@ func (m *migration) rewriteSelector(sel *ast.SelectorExpr) ast.Expr {
 		if to, ok := styleRenames[name]; ok {
 			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: &ast.Ident{Name: to, NamePos: sel.Sel.Pos()}}
 		}
-		if styleNames[name] && !uiNames[name] {
+		if styleNames[name] && !uiNames[name] && goneHints[name] == "" {
 			return &ast.SelectorExpr{X: &ast.Ident{Name: m.styleName(), NamePos: sel.Pos()}, Sel: sel.Sel}
 		}
 		return sel
 	}
-	// t.TextMuted with t := c.Theme(), c.Theme().TextMuted → s.Palette.TextMuted.
-	if paletteColors[sel.Sel.Name] {
+	// t.TextMuted with t := c.Theme(), c.Theme().TextMuted → s.Palette.TextMuted,
+	// except inside Mix/MixOklab/Over where Palette tokens would mix as black.
+	if paletteColors[sel.Sel.Name] && !m.inColorBlend(sel) {
 		theme := false
 		switch x := sel.X.(type) {
 		case *ast.Ident:
@@ -1467,7 +1478,7 @@ var pointerHints = map[string]string{
 	"Table":        "ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany",
 	"OutlineTable": "ui.OutlineTable takes the items, a key and their children in 1.0, not an *OutlineState: ui.OutlineTable(items, key, children, columns, func(it T, col int) { … }); what is open is .Expanded(set)",
 	"Outline":      "ui.Outline is ui.Tree in 1.0: ui.Tree(roots, key, children, func(it T, r ui.TreeRow) { … }); what is open is .Expanded(set), a *ui.Set of keys",
-	"GridView":     "ui.GridView takes the items and a key in 1.0, not a *GridState: ui.GridView(items, key, func(it T, r ui.ListRow) { … })",
+	"GridView":     "ui.GridView takes the items and a key in 1.0, not a *GridState: ui.GridView(items, key, func(it T, r ui.ListRow) { … }).CellSize(minWidth, height)",
 	"Breadcrumbs":  "ui.Breadcrumbs takes a function in 1.0, not a pointer: ui.Breadcrumbs(items, func(i int) { … }) runs it with the crumb chosen",
 }
 
@@ -1723,7 +1734,7 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 			m.todo(call, "."+name+"() returns a ui.Reader[bool] in 1.0: read it with Get in a binding")
 		}
 	case "TextRanges":
-		if len(call.Args) != 1 || !isFuncLit(call.Args[0]) {
+		if len(call.Args) != 1 || m.isTextRangeLit(call.Args[0]) {
 			m.todo(call, ".TextRanges takes one list in 1.0 ([]ui.TextRange{…}), or a function, signal or memo giving it, which it follows: given a function of the text, the ranges follow what is typed")
 		}
 	case "TrackLines":
@@ -2221,13 +2232,45 @@ func (m *migration) print() ([]byte, []string, error) {
 			return nil, nil, err
 		}
 	}
+	return src, collectNotes(src), nil
+}
+
+// collectNotes returns every "// TODO(mygo 1.0): ..." line in src with its
+// 1-based line number.
+func collectNotes(src []byte) []string {
 	var notes []string
 	for i, line := range strings.Split(string(src), "\n") {
 		if _, text, ok := strings.Cut(line, "// "+todoPrefix); ok {
 			notes = append(notes, strconv.Itoa(i+1)+": "+text)
 		}
 	}
-	return src, notes, nil
+	return notes
+}
+
+// isTextRangeLit reports whether e is a single ui.TextRange{…} composite literal
+// (not a slice []ui.TextRange{…}), which was a 1-arg variadic call before 1.0.
+func (m *migration) isTextRangeLit(e ast.Expr) bool {
+	lit, ok := e.(*ast.CompositeLit)
+	return ok && lit.Type != nil && m.isUI(lit.Type, "TextRange")
+}
+
+// inColorBlend reports whether e is the receiver or an argument of a .Mix,
+// .MixOklab, or .Over call, where a s.Palette token would blend as black.
+func (m *migration) inColorBlend(e ast.Expr) bool {
+	isBlend := func(name string) bool {
+		return name == "Mix" || name == "MixOklab" || name == "Over"
+	}
+	switch p := m.parents[e].(type) {
+	case *ast.SelectorExpr:
+		if p.X == e && isBlend(p.Sel.Name) {
+			return true
+		}
+	case *ast.CallExpr:
+		if s, ok := p.Fun.(*ast.SelectorExpr); ok && isBlend(s.Sel.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // written reports whether the comment lines next to the sentinel at

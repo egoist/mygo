@@ -106,6 +106,12 @@ func (e *engine) ink(id nodeID) (Rect, bool) {
 		// What is inside it shows only in its box.
 		return r, true
 	}
+	if n.deferred {
+		return r, false
+	}
+	if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid {
+		return union(r, xe.flow.inkRect()), true
+	}
 	keep := true
 	for c := n.first; c != 0; c = e.n(c).next {
 		cn := e.n(c)
@@ -207,7 +213,8 @@ func opsInk(s *scene.Scene, from int) (scene.Rect, bool) {
 			if op.Rect.W > 0 && op.Rect.H > 0 {
 				add(op.Rect, op.Transform, 0)
 			}
-			for _, g := range s.Glyphs[op.Start:op.End] {
+			for gi := op.Start; gi < op.End; gi++ {
+				g := &s.Glyphs[gi]
 				m := op.Transform
 				if g.Transform.Set {
 					m = m.Mul(g.Transform)

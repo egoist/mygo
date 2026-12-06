@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strconv"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/reactive"
 	sa "github.com/egoist/mygo/internal/styleattr"
@@ -16,6 +18,17 @@ func Text[V StringValue](v V) Element {
 	c := here()
 	el := c.add(kindText)
 	id, e := el.id, c.e
+	if _, ok := any((*V)(nil)).(*string); ok {
+		s := *(*string)(unsafe.Pointer(&v))
+		if sayAgain != nil {
+			if say := sayAgain(s); say != nil {
+				reactive.Bind(say, func(s string) { e.setText(id, s) })
+				return el
+			}
+		}
+		e.setText(id, s)
+		return el
+	}
 	bindString(v, func(s string) { e.setText(id, s) })
 	return el
 }
@@ -37,6 +50,22 @@ func Textf(format string, args ...any) Element {
 	if !reactive {
 		e.setText(id, fmt.Sprintf(format, args...))
 		return el
+	}
+	// Fast paths for the common single-value reactive formats ("%d", "%.2f")
+	// avoid fmt.Sprintf boxing and formatter overhead on high-frequency updates.
+	if len(args) == 1 {
+		switch format {
+		case "%d":
+			if r, ok := args[0].(interface{ Get() int }); ok {
+				bindReactive(func() string { return strconv.Itoa(r.Get()) }, func(s string) { e.setText(id, s) })
+				return el
+			}
+		case "%.2f":
+			if r, ok := args[0].(interface{ Get() float64 }); ok {
+				bindReactive(func() string { return strconv.FormatFloat(r.Get(), 'f', 2, 64) }, func(s string) { e.setText(id, s) })
+				return el
+			}
+		}
 	}
 	// Signals and memos format as their values (fmt.Formatter), read as
 	// the binding runs.
@@ -120,6 +149,38 @@ func (d *lineDeco) fancy() bool {
 	return d.wavy || d.dotted || d.color.IsSet() || d.thick > 0 || d.offset != 0 || d.shift != 0
 }
 
+// saMask builds a cstyle.set bitmask for the given styleattr units.
+func saMask(units ...uint) (m [sa.MaskWords]uint64) {
+	for _, u := range units {
+		m[u/64] |= 1 << (u % 64)
+	}
+	return m
+}
+
+func (s *cstyle) hasAny(m [sa.MaskWords]uint64) bool {
+	return s.set[0]&m[0]|s.set[1]&m[1]|s.set[2]&m[2] != 0
+}
+
+// textUnitsMask marks all text-related units in cstyle.set, and
+// rareTextUnitsMask marks the rarer subset checked by inheritText.
+var textUnitsMask = saMask(
+	sa.UFont, sa.UFontSize, sa.UFontWeight, sa.UItalic, sa.UTextAlign,
+	sa.UTextColor, sa.ULineHeight, sa.ULetterSpacing, sa.UMaxLines, sa.UNoWrap,
+	sa.USingleLine, sa.UUnderline, sa.UStrikethrough, sa.UFixedLineHeight,
+	sa.UWavyUnderline, sa.UDottedUnderline, sa.UDecorationColor,
+	sa.UDecorationThickness, sa.UUnderlineOffset, sa.UTextBackground,
+	sa.UTextStroke, sa.UTextShadow, sa.UFontFeatures, sa.UTabSize,
+	sa.UBalance, sa.UPretty, sa.UEllipsis, sa.USelectionColor,
+	sa.UCaretColor, sa.UPlaceholderColor, sa.UCaretWidth,
+)
+
+var rareTextUnitsMask = saMask(
+	sa.UWavyUnderline, sa.UDottedUnderline, sa.UDecorationColor,
+	sa.UDecorationThickness, sa.UUnderlineOffset, sa.UTextBackground,
+	sa.UTextStroke, sa.UTextShadow, sa.UFontFeatures, sa.UTabSize,
+	sa.USelectionColor, sa.UCaretColor, sa.UPlaceholderColor, sa.UCaretWidth,
+)
+
 // textStyleOf returns the inherited text style of id.
 func (e *engine) textStyleOf(id nodeID) textStyle {
 	var out textStyle
@@ -137,8 +198,15 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 				lang = x.lang
 			}
 		}
+		pn := e.n(p)
+		if pn.rstyle == 0 && pn.flags&flagMoving == 0 {
+			continue
+		}
 		// What it paints: a TextColor transition's color on the way.
 		s := e.paintStyle(p)
+		if !s.hasAny(textUnitsMask) && !s.TextColor.IsSet() {
+			continue
+		}
 		if !famSet && s.Font != "" {
 			fam, famSet = s.Font, true
 		}
@@ -185,16 +253,18 @@ func (e *engine) textStyleOf(id nodeID) textStyle {
 		if !wrapSet && s.has(sa.UNoWrap) {
 			out.noWrap, wrapSet = s.NoWrap, true
 		}
-		e.inheritText(&out, s, &waveSet)
-		if !underSet && (s.WavyUnderline || s.DottedUnderline) {
-			// A wavy or dotted line is an underline.
-			out.underline, underSet = true, true
-		}
-		if features == "" {
-			features = s.FontFeatures
-		}
-		if !tabSet && s.has(sa.UTabSize) {
-			tab, tabSet = s.TabSize, true
+		if s.hasAny(rareTextUnitsMask) {
+			e.inheritText(&out, s, &waveSet)
+			if !underSet && (s.WavyUnderline || s.DottedUnderline) {
+				// A wavy or dotted line is an underline.
+				out.underline, underSet = true, true
+			}
+			if features == "" {
+				features = s.FontFeatures
+			}
+			if !tabSet && s.has(sa.UTabSize) {
+				tab, tabSet = s.TabSize, true
+			}
 		}
 	}
 	if fam == "" || size == 0 {
@@ -260,6 +330,14 @@ func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 	}
 }
 
+// bumpTextStyle advances textStyleGen so cached text styles are re-resolved.
+func (e *engine) bumpTextStyle() {
+	e.textStyleGen++
+	if e.textStyleGen == 0 {
+		e.textStyleGen = 1
+	}
+}
+
 // setLanguage has the texts naming no language of their own shaped in
 // tag (text.System.SetLanguage) from the next frame. The shaping a text
 // keeps to break its lines again (shape) is the old language's glyphs,
@@ -268,6 +346,7 @@ func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
 	e.changed(e.localeSig)
 	e.tellLanguage(tag)
+	e.bumpTextStyle()
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }
@@ -289,9 +368,54 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
+	if tc.owned && tc.l != nil && tc.tsGen == e.textStyleGen && !e.themed && e.motion == nil && e.ext[id] == nil && e.n(id).first == 0 {
+		p := tc.l.Params
+		p.Text = e.texts[id]
+		if width < inf {
+			p.Width = max(width, 0.01)
+		} else {
+			p.Width = 0
+		}
+		e.text.LayoutInto(tc.l, p)
+		e.stats.Shaped++
+		tc.width, tc.ok = width, true
+		return tc.l
+	}
 	p, ts := e.textParams(id, width)
+	var tsGen uint32
+	var plain bool
+	if !e.themed && e.motion == nil && e.ext[id] == nil && e.n(id).first == 0 {
+		tsGen = e.textStyleGen
+		plain = ts.plain() && !ts.underline && !ts.strike && ts.maxLines == 0
+	}
+	canOwn := e.n(id).first == 0
+	if canOwn {
+		if x := e.ext[id]; x != nil && x.content != nil {
+			canOwn = false
+		}
+	}
+	if tc.owned && canOwn && tc.l != nil {
+		e.text.LayoutInto(tc.l, p)
+		e.stats.Shaped++
+		tc.width, tc.color, tc.ok, tc.tsGen, tc.plain = width, ts.color, true, tsGen, plain
+		return tc.l
+	}
+	if canOwn && tc.l != nil && (tc.l.Params.Text != p.Text || (tc.l.Params.Width != p.Width && p.Width > 0 && !p.NoWrap && tc.l.Params.Text == p.Text && tc.l.Params.Style == ts.ts && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL)) {
+		// Changing text or repeatedly rewrapping paragraph: switch this node
+		// to a private Layout reused in place to avoid churning the shared cache.
+		owned := &text.Layout{}
+		if tc.l.Params.Text == p.Text && len(tc.l.Runes) > 0 {
+			owned.Params.Text = tc.l.Params.Text
+			owned.Runes = make([]rune, len(tc.l.Runes))
+			copy(owned.Runes, tc.l.Runes)
+		}
+		e.text.LayoutInto(owned, p)
+		e.stats.Shaped++
+		*tc = textCache{l: owned, width: width, tsGen: tsGen, color: ts.color, ok: true, owned: true, plain: plain}
+		return owned
+	}
 	var l *text.Layout
-	if tc.l != nil && tc.ts == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+	if tc.l != nil && !tc.owned && tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
 		// The same text in the same font: its shaping is kept, only its
 		// lines break again.
 		l = e.text.LayoutFrom(tc.l, p)
@@ -299,8 +423,44 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		l = e.text.Layout(p)
 	}
 	e.stats.Shaped++
-	*tc = textCache{l: l, width: width, ts: ts.ts, color: ts.color, ok: true}
+	*tc = textCache{l: l, width: width, tsGen: tsGen, color: ts.color, ok: true, plain: plain}
 	return l
+}
+
+// textHeight returns the height of text node id at width, counting wrapped
+// lines from cached whole-paragraph shaping without building glyphs when
+// possible (off-screen paragraphs in a resizing document).
+func (e *engine) textHeight(id nodeID, width float32) float32 {
+	if e.inline != nil && e.n(id).first != 0 {
+		tl := e.shape(id, width)
+		if len(tl.Lines) == 0 {
+			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+			return lh
+		}
+		return tl.Height
+	}
+	tc := &e.tcache[id]
+	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
+		if len(tc.l.Lines) == 0 {
+			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+			return lh
+		}
+		return tc.l.Height
+	}
+	if tc.l != nil && width < inf {
+		p, ts := e.textParams(id, width)
+		if tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+			if h, ok := e.text.MeasureHeight(tc.l, p); ok {
+				return h
+			}
+		}
+	}
+	tl := e.shape(id, width)
+	if len(tl.Lines) == 0 {
+		_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+		return lh
+	}
+	return tl.Height
 }
 
 // textWidest returns the width of the widest word of text id, which it
@@ -315,8 +475,15 @@ func (e *engine) textWidest(id nodeID) float32 {
 	}
 	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
 	tc := &e.tcache[id]
+	if tc.l != nil && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
+		tc.l.Params.Width == 0 && !tc.l.Truncated &&
+		tc.l.Params.Text == p.Text && tc.l.Params.Spans == "" && !tc.l.Params.RTL && !tc.l.Params.KeepSpaces && tc.l.Params.Style == p.Style {
+		if w, ok := widestPlainASCII(tc.l); ok {
+			return w
+		}
+	}
 	var l *text.Layout
-	if tc.l != nil && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.ts == p.Style {
+	if tc.l != nil && !tc.owned && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.l.Params.Style == p.Style {
 		l = e.text.LayoutFrom(tc.l, p)
 	} else {
 		l = e.text.Layout(p)
@@ -335,6 +502,75 @@ type widestWord struct {
 	text, spans string
 	style       text.Style
 	w           float32
+}
+
+// widestPlainASCII returns the width of the widest word of l, an unwrapped
+// single-line layout of plain ASCII words separated by single spaces, without
+// shaping again. Returns ok=false for anything that could break inside a word
+// or differ from the text engine's NoBreakWords layout.
+func widestPlainASCII(l *text.Layout) (float32, bool) {
+	if len(l.Lines) != 1 || len(l.Runes) == 0 {
+		return 0, false
+	}
+	runes := l.Runes
+	glyphs := l.Lines[0].Glyphs
+	if len(glyphs) != len(runes) || runes[0] == ' ' {
+		return 0, false
+	}
+	n := len(runes)
+	var maxW float32
+	for i := 0; i < n; {
+		start := i
+		for i < n && runes[i] != ' ' {
+			r := runes[i]
+			if r < 0x20 || r > 0x7E || glyphs[i].Cluster != i {
+				return 0, false
+			}
+			i++
+		}
+		if !plainASCIIWord(runes[start:i]) {
+			return 0, false
+		}
+		if w := glyphs[i-1].X + glyphs[i-1].Advance - glyphs[start].X; w > maxW {
+			maxW = w
+		}
+		if i < n {
+			if glyphs[i].Cluster != i {
+				return 0, false
+			}
+			i++
+			if i < n && runes[i] == ' ' {
+				return 0, false
+			}
+		}
+	}
+	return maxW, true
+}
+
+// plainASCIIWord matches internal/text's plainWord for ASCII: optional opening
+// brackets/quotes, letters/digits/apostrophes, optional closing punctuation.
+func plainASCIIWord(word []rune) bool {
+	i, n := 0, len(word)
+	for i < n && (word[i] == '(' || word[i] == '[' || word[i] == '{' || word[i] == '"' || word[i] == '\'') {
+		i++
+	}
+	for n > i {
+		switch word[n-1] {
+		case '.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'':
+			n--
+			continue
+		}
+		break
+	}
+	if i == n {
+		return false
+	}
+	for _, r := range word[i:n] {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\'') {
+			return false
+		}
+	}
+	return true
 }
 
 // textParams returns the parameters of the layout of text id at width,

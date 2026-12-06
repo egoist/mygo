@@ -625,6 +625,8 @@ func TestInspectorValues(t *testing.T) {
 		}
 		// What is written reads back the same.
 		s2, bad := applyEdits(cstyle{}, []inspEdit{{field: i, value: got}})
+		s.canon()
+		s2.canon()
 		if bad[0] || !s2.equal(&s) {
 			t.Errorf("%s: %s does not read back", tc.field, got)
 		}

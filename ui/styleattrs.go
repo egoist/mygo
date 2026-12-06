@@ -115,19 +115,25 @@ func (h *styleHost) BindEval(id, gen uint32, x style.Attr) {
 	el := Element{(*Context)(h), nodeID(id), gen}
 	k := el.c.e.addLayer(el.id, true)
 	op := sa.OpOf(&x)
+	again := false
 	reactive.Bind(func() restyled {
 		e := el.c.e
 		t := &e.styles
 		m := t.take()
 		op.Eval(m.p(), x)
 		// The style of the value before, if the same; else one of its own
-		// (fresh), as a value changing each frame is no other's.
+		// (fresh), as a value changing each frame is no other's. Among
+		// other layers, which alone hold it, one changed in place (own).
 		v := e.boundStyle(el, k)
-		if v == 0 || !t.valid(v) || !t.get(v).equal(m) {
+		if id := el.node(); id != 0 && e.n(id).styled == appLayers {
+			v = t.own(v, m)
+		} else if v == 0 || !t.valid(v) || !t.get(v).equal(m) {
 			v = t.fresh(m)
 		}
 		t.give()
-		return el.setBound(k, v)
+		r := el.setBound(k, v, again)
+		again = true
+		return r
 	}, restyleTo)
 }
 
@@ -138,12 +144,15 @@ func (h *styleHost) BindWhen(id, gen uint32, x style.Attr) {
 	k := el.c.e.addLayer(el.id, true)
 	_, _, p := sa.Words(x)
 	w := (*sa.When)(p)
+	again := false
 	reactive.Bind(func() restyled {
 		v := uint32(0)
 		if sa.Read[bool](w.Src, w.Cond) {
 			v = el.c.e.styles.bundleID(w.Then)
 		}
-		return el.setBound(k, v)
+		r := el.setBound(k, v, again)
+		again = true
+		return r
 	}, restyleTo)
 }
 
@@ -152,9 +161,14 @@ func (h *styleHost) BindDynamic(id, gen uint32, x style.Attr) {
 	el := Element{(*Context)(h), nodeID(id), gen}
 	k := el.c.e.addLayer(el.id, true)
 	src, _, fn := sa.Words(x)
+	again := false
 	reactive.Bind(func() restyled {
 		e := el.c.e
-		return el.setBound(k, e.styles.dynamicID(sa.Read[style.Attr](sa.Src(src), fn), e.boundStyle(el, k)))
+		x := sa.Read[style.Attr](sa.Src(src), fn)
+		id := el.node()
+		r := el.setBound(k, e.styles.dynamicID(x, e.boundStyle(el, k), id != 0 && e.n(id).styled == appLayers), again)
+		again = true
+		return r
 	}, restyleTo)
 }
 
@@ -231,25 +245,43 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 // dynamicID returns the id of the style of x, given by a Dynamic's
 // function, read now: a bundle of constants made once is interned once,
 // as its id is kept in it.
-func (t *styleTable) dynamicID(x style.Attr, prev uint32) uint32 {
+//
+// A bundle made as the function ran is in a style of its own, prev, the
+// one before, kept if the same: among other layers (own), changed in
+// place (styleTable.own).
+func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
 	if op := sa.OpOf(&x); op != nil && op.Kind == sa.KindBundle {
 		_, _, p := sa.Words(x)
 		if b := (*sa.Bundle)(p); b.Parts == nil {
-			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c>>32 == t.serial && t.valid(uint32(c)) {
+			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c != 0 {
 				return t.bundleID(b)
 			}
+			// Mark this bundle as seen once: a fresh s.Of(...) created per call
+			// is only seen once and stays uninterned; a reused bundle (such as
+			// package-level styles returned from a Dynamic switch) is interned
+			// and cached on its second use.
+			b.Cache.CompareAndSwap(0, 1)
 			// A bundle made as the function ran, as s.Of in it makes one
 			// each time: decoded in the slot a style of its own would take
 			// (fresh), not looked for among the others, and kept as the
 			// style before it if the same.
+			if own {
+				m := t.take()
+				sa.DecodeConsts(m.p(), b.Consts)
+				v := t.own(prev, m)
+				t.give()
+				return v
+			}
 			slot := t.reserve()
 			m := &t.list[slot]
 			sa.DecodeConsts(m.p(), b.Consts)
+			if sa.HasStates(m.p()) {
+				t.canonStates(m)
+			}
 			if prev != 0 && t.valid(prev) && t.get(prev).equal(m) {
 				t.unreserve(slot)
 				return prev
 			}
-			t.canonStates(m)
 			return t.commit(slot, 0)
 		}
 	}
@@ -387,14 +419,21 @@ type restyled struct {
 }
 
 // setBound sets layer k of the element's style, which a binding redoes,
-// to the style v.
-func (el Element) setBound(k int, v uint32) restyled {
+// to the style v. Run again in a flush (again), the binding of a layer
+// among others leaves the layers to merge as the flush ends (queueLayer),
+// and the element's style as it is until then.
+func (el Element) setBound(k int, v uint32, again bool) restyled {
 	id := el.node()
 	if id == 0 {
 		// Gone, or its id another's: the binding outlived it.
 		return restyled{el, 0}
 	}
-	return restyled{el, el.c.e.setLayer(id, k, v)}
+	e := el.c.e
+	if again && e.n(id).styled == appLayers && reactive.Flushing() {
+		e.queueLayer(id, k, v)
+		return restyled{el, e.n(id).style}
+	}
+	return restyled{el, e.setLayer(id, k, v)}
 }
 
 // restyleTo sets the style a binding of Style interned, while its

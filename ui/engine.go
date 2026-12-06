@@ -88,10 +88,20 @@ type engine struct {
 	width, height, scale float32
 	// laidW and laidH are the size the root was last laid out at.
 	laidW, laidH float32
+	// layClip is the active scroll-viewport clip in the local coordinates
+	// of the node being arranged, when layClipped is set.
+	layClip    Rect
+	layClipped bool
+	// tightDirty holds laid-out fixed-size boxes whose descendants became
+	// layout-dirty without needing their ancestors to re-run flex.
+	tightDirty []nodeID
 	// pass counts layout passes; kidsBuf is the stack of children being
 	// laid out.
-	pass    uint32
-	kidsBuf []kid
+	pass uint32
+	// textStyleGen bumps whenever any inherited text style, direction,
+	// language or theme changes, so plain text nodes can skip ancestor walks.
+	textStyleGen uint32
+	kidsBuf      []kid
 	// floors are the narrowest the children of a row being shrunk go
 	// (shrinkKids); widest the widths of texts' widest words found
 	// (textWidest), by node, for the text they were found for.
@@ -105,6 +115,12 @@ type engine struct {
 	stickies   []stickyRef
 	stuckMoved uint32
 	zBuf       []nodeID
+	// layersDue are the elements whose layers bindings set in the flush
+	// running, which merge as it ends (queueLayer): through mergeDue,
+	// mergeQueued, registered with the flush once (layersAfter).
+	layersDue   []queuedLayers
+	layersAfter bool
+	mergeDue    func()
 	// barDrag is the scroll bar's thumb the pointer drags, barOver the
 	// scroll container whose bar it is over and which (scrollbar.go).
 	barDrag     barDrag
@@ -308,6 +324,10 @@ type engine struct {
 	// which the next takes up.
 	spareMoving  []movingRef
 	reduceMotion bool
+	// hasExit says at least one node in the engine has been styled with an
+	// Exit transition, so depart/For must check leave instead of retiring
+	// directly.
+	hasExit bool
 	// wheels are the notches of a mouse wheel on their way (wheel.go).
 	wheels []wheelGlide
 	// ahead says the frame asked for the next already (frameAhead).
@@ -462,6 +482,18 @@ type engine struct {
 	// changed (tellAccess). accessTelling says the host is being told.
 	accessTold, accessSpare *platform.AccessTree
 	accessTelling           bool
+	// accessPace is how often at most a window tells what changed while
+	// the user did nothing (putOffAccess), 0 for every frame (a
+	// Tester's), and accessLater how it runs a function on the main
+	// thread once a time passed; accessToldAt is when it last made a tree
+	// to tell. accessDue says a frame put off telling what it changed,
+	// which accessLater then has a frame tell (accessTimer says it was
+	// asked to), and accessUrgent that the user did something since the
+	// last tree.
+	accessPace                           time.Duration
+	accessLater                          func(d time.Duration, fn func())
+	accessToldAt                         time.Time
+	accessDue, accessTimer, accessUrgent bool
 	// accessRanges, accessWalks and accessKey are what the walk of the
 	// next tree takes from the one told last (access_reuse.go);
 	// accessDerivedTold and accessDerivedNew tell, for each node of the
@@ -472,6 +504,8 @@ type engine struct {
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
 	asked                               bool
+	// inner is innerText's memory.
+	inner innerTexts
 	// held says that a frame left work for the next while nothing of
 	// the window showed: the frames wait until some of it shows again
 	// (SurfaceShown), as browsers pause the animation frames of windows
@@ -649,13 +683,14 @@ type Stats struct {
 
 func newEngine(h host) *engine {
 	e := &engine{
-		host:   h,
-		styles: newStyleTable(),
-		text:   text.Shared(),
-		theme:  LightTheme(),
-		cur:    &scene.Scene{},
-		prev:   &scene.Scene{},
-		scale:  1,
+		host:         h,
+		styles:       newStyleTable(),
+		text:         text.Shared(),
+		theme:        LightTheme(),
+		cur:          &scene.Scene{},
+		prev:         &scene.Scene{},
+		scale:        1,
+		textStyleGen: 1,
 		// Text of the usual size until the desktop tells otherwise.
 		prefs: Preferences{TextScale: 1},
 	}
@@ -804,7 +839,7 @@ const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.access && e.accessDirty {
@@ -1028,9 +1063,14 @@ func (e *engine) tellAccess() {
 		e.accessDirty = true
 		return
 	}
-	e.accessDirty = false
+	if e.access && e.putOffAccess() {
+		e.accessDirty = false
+		return
+	}
+	e.accessDirty, e.accessDue, e.accessUrgent = false, false, false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
+		e.accessToldAt = e.clock()
 		// Made in the memory of the tree told before the last, which the
 		// host let go of as it was told the last.
 		t := e.accessSpare
@@ -1068,6 +1108,42 @@ func (e *engine) tellAccess() {
 		h.heard(append(append([]string(nil), e.saidNow...), e.announcing...))
 	}
 	e.announcing = e.announcing[:0]
+}
+
+// accessPace is how often at most a window on screen tells assistive
+// technology what changes while the user does nothing, as Chromium
+// defers such updates by 150 ms.
+const accessPace = 100 * time.Millisecond
+
+// putOffAccess reports whether the frame leaves telling assistive
+// technology what changed to a later one, and has a timer tell it then.
+// What changes every frame without the user doing anything, as a list
+// scrolling by itself or a dashboard's 600 numbers, is told at most every
+// accessPace, rather than have the window make a tree, and the platform
+// raise an event for each change, every frame: what the user did (an
+// input event, an action of assistive technology), the focus moving, a
+// layer or the size changing and announcements are told at once.
+func (e *engine) putOffAccess() bool {
+	if e.accessPace == 0 || e.accessTold == nil || e.accessUrgent || len(e.said)+len(e.announcing) > 0 {
+		return false
+	}
+	now := e.clock()
+	if now.Sub(e.accessToldAt) >= e.accessPace ||
+		e.accessKey != (accessKey{e.focused, e.topModal(), len(e.layers), e.width, e.height, e.zoomed()}) {
+		return false
+	}
+	e.accessDue = true
+	if !e.accessTimer {
+		e.accessTimer = true
+		e.accessLater(e.accessToldAt.Add(e.accessPace).Sub(now), func() {
+			e.accessTimer = false
+			if e.accessDue {
+				e.accessDirty = true
+				e.wake()
+			}
+		})
+	}
+	return true
 }
 
 // devTools is what the inspector does in the engine's frames, input and
@@ -1110,6 +1186,7 @@ func (e *engine) setTheme(t *Theme) {
 		spaced := t.Space(1) != e.theme.Space(1)
 		old := e.theme
 		e.theme = t
+		e.bumpTextStyle()
 		if e.motion != nil {
 			e.motion.theme(e, old)
 		}

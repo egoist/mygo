@@ -30,7 +30,7 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 					e.menuGone = false
 					for c := id; c != 0; c = e.n(c).parent {
 						if x := e.ext[c]; x != nil && x.menuPress != nil {
-							x.menuPress()
+							x.menuPress(id)
 						}
 					}
 					if e.menuGone {
@@ -261,6 +261,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	if n.kind == kindGroup {
 		cx, cy = ox, oy
 	}
+	if n.deferred {
+		e.realize(id)
+		n = e.n(id)
+	}
 	// Whether p is over a box inside it, which hitIn of the children
 	// tells; an element taking presses takes those over what it holds
 	// out of its box as well, as they bubble to it.
@@ -276,6 +280,18 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			}
 		}
 		e.zBuf = e.zBuf[:base]
+	} else if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid {
+		fi := xe.flow
+		coord := p.Y - cy
+		if fi.row {
+			coord = p.X - cx
+		}
+		a, b := flowHitRange(fi.spans, coord)
+		for i := b - 1; i >= a; i-- {
+			if h := e.hitIn(fi.spans[i].id, p, cx, cy); h != 0 {
+				return h
+			}
+		}
 	} else {
 		for c := n.last; c != 0; c = e.n(c).prev {
 			if h := e.hitIn(c, p, cx, cy); h != 0 {
@@ -366,6 +382,13 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if e.touch != nil {
 			e.touch.typed()
 		}
+	}
+	switch ev.Kind {
+	case platform.PointerDown, platform.PointerUp, platform.PointerCancel, platform.KeyPressed, platform.KeyReleased,
+		platform.RawKeyPressed, platform.TextInput, platform.TextComposition, platform.SurfaceCommand, platform.AccessAction:
+		// What the user did is told assistive technology at once
+		// (putOffAccess), as a box they checked.
+		e.accessUrgent = true
 	}
 	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
 		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)

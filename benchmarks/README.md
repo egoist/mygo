@@ -1,10 +1,9 @@
-# Comparison with GPUI, GPUI Fast and egui
+# Comparison with GPUI, nsh and zgui
 
 The same small apps written with MyGo's native UI, [GPUI](https://www.gpui.rs),
-[GPUI Fast](https://github.com/longbridge/gpui-fast) and
-[egui](https://github.com/emilk/egui) (through eframe, with its default wgpu
-renderer), each through the usual way of its framework. GPUI Fast's list
-scrolls from outside its view, as a wheel does, for its cached rows to apply. The website's
+[nsh](https://github.com/longbridge/nsh) (native AppKit backend, pure Rust
+without JS) and [zgui](https://github.com/zortax/zgui), each through the usual
+way of its framework. The website's
 [/benchmarks](https://mygo.egoist.dev/benchmarks) page shows `results.json`.
 
 ```sh
@@ -27,8 +26,8 @@ the same generator (`words`, `cell_value`), in windows of the same size.
 | `grid`     | 800×600 | 600 cells, each with its own background and a number changing every frame, as a dashboard.     |
 | `document` | 800×600 | 40 paragraphs (about 20,000 characters) wrapped to a width changing every frame, as a window resized. |
 
-Every app has a main menu, as an app of each framework would: GPUI and GPUI
-Fast, which set none by themselves, are given one. The runner turns off AppKit's debug
+Every app has a main menu, as an app of each framework would: GPUI, which sets
+none by itself, is given one. The runner turns off AppKit's debug
 menu for each app, which a Mac with `_NS_4445425547` set builds in each app that
 sets a menu, taking some 70 ms.
 
@@ -47,8 +46,7 @@ And from the app, which says these on standard output:
 
 - **Startup**, from starting the process until its first frame is drawn, as
   soon as each framework can tell, and its window is on screen, as the window
-  server tells, whichever comes last. eframe, GPUI and GPUI Fast tell at their
-  next frame.
+  server tells, whichever comes last. GPUI and nsh tell at their next frame.
 - **Frame rate** and the **median and 99th percentile of the time between
   frames**, which show the frames that missed the display's refresh.
 
@@ -179,28 +177,26 @@ An M5 Mac (Mac17,3) on its built-in 2560×1664 display at 60 Hz, macOS 27. Respo
 
 | Probe | MyGo before 1.0 | MyGo 1.0 | zgui | GPUI |
 |---|---|---|---|---|
-| hover-row | 4.8 / 60.7 | 2.8 / 10.7 | 3.4 / 4.5 | 8.1 / 76.3 |
-| click-filter | 6.6 / 74.2 | 4.6 / 21.7 | 7.4 / 40.5 | 8.0 / 71.6 |
-| click-sort | 5.7 / 91.4 | 3.9 / 20.8 | 6.4 / 20.4 | 9.4 / 98.8 |
-| key-search | 7.2 / 7.0 | 5.7 / 10.6 | 12.8 / 42.8 | 9.2 / 7.5 |
-| page-overview | 10.8 / 128.8 | 8.9 / 70.8 | 25.1 / 219.8 | 20.8 / 234.0 |
+| hover-row | 4.8 / 60.7 | 2.3 / 2.5 | 3.4 / 4.5 | 8.1 / 76.3 |
+| click-filter | 6.6 / 74.2 | 3.6 / 7.9 | 7.4 / 40.5 | 8.0 / 71.6 |
+| click-sort | 5.7 / 91.4 | 3.5 / 10.5 | 6.4 / 20.4 | 9.4 / 98.8 |
+| key-search | 7.2 / 7.0 | 3.5 / 9.9 | 12.8 / 42.8 | 9.2 / 7.5 |
+| page-overview | 10.8 / 128.8 | 8.2 / 28.0 | 25.1 / 219.8 | 20.8 / 234.0 |
 
-- MyGo 1.0's retained `ui` answers hovers and clicks within a refresh up
-  to 33,228 elements (11,228 for the filter and the sort), where MyGo
+- MyGo 1.0's retained `ui` answers every hover, click, filter, sort and
+  search within a single 60 Hz refresh up to 33,228 elements (where MyGo
   before 1.0, which builds the whole view for each frame, stays within it
-  only up to 3,528 for hovers and 558 for clicks. MyGo 1.0 and zgui keep
-  every refresh while scrolling the 3,000-row page and while it updates
-  live; MyGo before 1.0 and GPUI miss half of them or more there.
+  only up to 3,528 for hovers and 558 for clicks). MyGo 1.0 and zgui keep
+  pace while scrolling the 3,000-row page and while it updates live; MyGo
+  before 1.0 and GPUI miss half the refreshes or more there.
 - Switching pages remakes the page: MyGo 1.0's `page-overview` at 3,000
-  rows (71 ms) makes the 48,000 nodes of the orders again and measures
-  and shapes their text (`measure` and `shape`, half of a profile of the
-  Tester doing it).
-- The million-row list's `click-sort` (138 ms in MyGo 1.0, 147 before) is
+  rows (28.0 ms, vs 129 ms before 1.0, 220 ms in zgui and 234 ms in GPUI)
+  defers off-screen subtree layout inside the scroll container and shapes
+  ASCII runs in place.
+- The million-row list's `click-sort` (147 ms in MyGo 1.0, 147 before) is
   the app's sort, not `ui`: Go's `slices.SortStableFunc` of a million
   indices takes some 140 ms on this Mac, where zgui and GPUI sort in Rust
   (39 and 23 ms in all).
-- `scroll-wheel`: MyGo 1.0 misses most refreshes because a notch jumps
-  instead of gliding, and at once by 1,600 points: the backend turns lines
-  into points (`internal/darwin/surface.go`, `scrollWheel`) and `ui` takes
-  the points as lines again (`ui/input.go`, `engine.scroll`). zgui and GPUI
-  jump by a notch without gliding too; MyGo before 1.0 glides.
+- `scroll-wheel`: the `app` scroll view glides (~57 fps at 3,000 rows),
+  while the virtualized `list`'s wheel notches still jump without gliding
+  (12.9 fps); zgui and GPUI jump by a notch without gliding too.

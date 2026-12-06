@@ -19,6 +19,7 @@ var stressScenes = []struct {
 	view func() (view func(), step func())
 }{
 	{"boxes", stressBoxes},
+	{"boxes_props", stressBoxesProps},
 	{"labels", stressLabels},
 	{"translated_column", stressTranslatedColumn},
 	{"list", stressList},
@@ -46,6 +47,28 @@ func stressBoxes() (func(), func()) {
 						style.Background(style.RGB(uint8(40+t*7%180), uint8(80+i*13%150), uint8(120+f*3%120))),
 					)
 				}))
+			}
+		})
+	}
+	return view, func() { frame.Set(frame.Peek() + 1) }
+}
+
+// stressBoxesProps is stressBoxes with a function for each property that
+// changes, rather than a Dynamic of them all.
+func stressBoxesProps() (func(), func()) {
+	frame := NewSignal(0)
+	view := func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(246, 247, 249))).Children(func() {
+			for i := range 600 {
+				Box().Style(style.Position(style.Absolute), style.Width(24), style.Height(24), style.Radius(6),
+					style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.27)}),
+					style.Left(func() float32 { return 8 + float32(i%30)*29 + float32(frame.Get()%40)*0.25 }),
+					style.Top(func() float32 { return 8 + float32(i/30)*31 + float32((frame.Get()+i)%20)*0.5 }),
+					style.Background(func() style.Color {
+						f := frame.Get()
+						t := f + i
+						return style.RGB(uint8(40+t*7%180), uint8(80+i*13%150), uint8(120+f*3%120))
+					}))
 			}
 		})
 	}
@@ -208,7 +231,7 @@ func TestStressScenes(t *testing.T) {
 			}
 			t.Logf("%d ops: %d fills, %d shadows, %d glyphs", len(last.Ops), fills, shadows, glyphs)
 			switch sc.name {
-			case "boxes":
+			case "boxes", "boxes_props":
 				if fills < 600 || shadows < 600 {
 					t.Errorf("%d fills, %d shadows, want 600 boxes", fills, shadows)
 				}

@@ -1990,6 +1990,25 @@ func bindChosen[K comparable](e *engine, id nodeID, k K, chosen func(K) bool, fo
 	})
 }
 
+// rowOfNode returns the mounted row containing target, or nil.
+func (v *virtual[T, K]) rowOfNode(target nodeID) *vrow[T, K] {
+	e := v.e
+	for c := target; c != 0; c = e.n(c).parent {
+		if e.n(c).parent == v.id {
+			for _, r := range v.order {
+				if r.node == c {
+					return r
+				}
+			}
+			if v.stuck != nil && v.stuck.node == c {
+				return v.stuck
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
 // heldPoint is where a layout left the point a list holds (HoldRow): y
 // DIPs below the top of the view, in the row of key, the view's anchor
 // then of anchorKey, off above it.

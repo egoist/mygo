@@ -415,7 +415,10 @@ type dwrite struct {
 	han     []uint16
 	hanRead bool
 
-	exists  map[string]bool // whether the system has a family
+	exists map[string]bool // whether the system has a family
+	// picks are the families of family lists (family), until the app
+	// registers a font.
+	picks   map[string]familyPick
 	formats map[formatKey]uintptr
 	// fallbacks are the font fallbacks of family lists, 0 for a list of
 	// one family.
@@ -424,8 +427,10 @@ type dwrite struct {
 	// fonts are the Fonts of faces at sizes, which hold a reference to
 	// their face until they are unreachable (nativeFonts).
 	fonts map[fontKey]*Font
-	// numbers holds what text formats shape numbers into (shapeNumber).
+	// numbers holds what text formats shape numbers into (shapeNumber),
+	// and ascii what text formats shape short printable ASCII into.
 	numbers map[formatKey]*numberFont
+	ascii   map[formatKey]*asciiFont
 	// wholes are the texts wrapping lately, shaped into one line, wrapFonts
 	// what wrapping them keeps for text formats (wrapWhole), textSeed seeds
 	// the hashes of their keys, and frame counts the frames.
@@ -527,11 +532,13 @@ func newDWrite() (*dwrite, error) {
 	}
 	e := &dwrite{
 		exists:    map[string]bool{},
+		picks:     map[string]familyPick{},
 		formats:   map[formatKey]uintptr{},
 		fallbacks: map[string]uintptr{},
 		faces:     map[faceKey]dwFace{},
 		fonts:     map[fontKey]*Font{},
 		numbers:   map[formatKey]*numberFont{},
+		ascii:     map[formatKey]*asciiFont{},
 		wholes:    map[wholeKey]*keptWhole{},
 		wrapFonts: map[formatKey]*wrapFont{},
 		textSeed:  maphash.MakeSeed(),
@@ -638,9 +645,27 @@ func (e *dwrite) hasSystem(family string) bool {
 	return ok
 }
 
+// familyPick is the family a list draws with, and whether it is the app's.
+type familyPick struct {
+	name   string
+	custom bool
+}
+
 // family returns the first family of a list the app or the system has,
 // and whether it is the app's.
 func (e *dwrite) family(list string) (string, bool) {
+	if p, ok := e.picks[list]; ok {
+		return p.name, p.custom
+	}
+	name, custom := e.pickFamily(list)
+	if len(e.picks) >= 256 {
+		clear(e.picks)
+	}
+	e.picks[list] = familyPick{name, custom}
+	return name, custom
+}
+
+func (e *dwrite) pickFamily(list string) (string, bool) {
 	for _, f := range familyList(list) {
 		if g := generic(f); g != "" {
 			for _, name := range dwGeneric[g] {
@@ -1031,6 +1056,9 @@ func collect(run *dwGlyphRun, desc *dwGlyphRunDescription) {
 
 func (e *dwrite) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {
 	if lines := e.shapeNumber(text, style, spans, width, rtl); lines != nil {
+		return lines
+	}
+	if lines := e.shapeASCII(text, style, spans, width, rtl); lines != nil {
 		return lines
 	}
 	if wrapsFromWhole(text, style, spans, width, rtl, wholeWords) {
@@ -2117,6 +2145,8 @@ func (e *dwrite) register(data []byte, family string) error {
 	for _, name := range names {
 		e.aliases[strings.ToLower(name)] = name
 	}
+	// Lists may draw with the app's fonts now.
+	clear(e.picks)
 	if family != "" {
 		e.aliases[strings.ToLower(family)] = alias
 		// Listed under the name the app gave it, which is the one it uses.
@@ -2460,6 +2490,7 @@ func (e *dwrite) fontCount() int { return len(e.fonts) }
 func (e *dwrite) forgetFonts() {
 	clear(e.fonts)
 	clear(e.numbers)
+	clear(e.ascii)
 	clear(e.wholes)
 	clear(e.wrapFonts)
 	e.dropScratch()

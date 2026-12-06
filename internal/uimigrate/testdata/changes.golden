@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 )
 
-// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's Style.Pose
+// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's s.Pose(s.Transform{…}) or s.RotateX/s.RotateY/s.TranslateZ/s.Perspective
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // TODO(mygo 1.0): ui.Placement places popovers and menus in 1.0 (Side, Align, Offset); where a timeline's tween starts (ui.AtTime, ui.AfterPrevious…) is a ui.TweenPlacement
 // TODO(mygo 1.0): ui.Selector is a reactive selector in 1.0 (ui.NewSelector); a collection's multiple selection is a *ui.Set[K] given to .SelectMany, one row a *ui.Signal[K] given to .Select
@@ -44,7 +44,7 @@ func (a *app) view() {
 	ui.Text("fading").Style(s.Opacity(a.opacity), s.Width(120))
 	x := float32(len(names)) * 10
 	ui.Box().Style(s.Width(x))
-	// TODO(mygo 1.0): style.Pose has no Fade: fade with s.Opacity(1 - fade) (Fade 0.5 was left out)
+	// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade 0.5 was left out)
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	ui.Box().AnimatePose(s.Transform{X: 4}, ui.Smooth)
 	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
@@ -104,7 +104,7 @@ func (a *app) view() {
 	})
 	r := ui.NewRouter(nil)
 	r.Transition = ui.PageFade
-	// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's Style.Pose
+	// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's s.Pose(s.Transform{…}) or s.RotateX/s.RotateY/s.TranslateZ/s.Perspective
 	a.m = ui.Identity
 	a.doc.SetAlign(richtext.AlignCenter)
 	_ = richtext.DefaultTheme()

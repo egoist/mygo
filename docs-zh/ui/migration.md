@@ -15,7 +15,7 @@ MyGo 1.0 用一个保留式、基于信号的引擎取代了即时模式的 `ui`
 | 链式样式方法（`.Padding(16).Gap(8).Bold()`） | 样式属性 `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`，配合 `s "github.com/egoist/mygo/style"`，用 `s.Of` 打包 |
 | `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`、`.Wrap()`、`.GapX(8)` | 在子元素或容器的样式中给出 `s.Columns(s.Tracks(s.FitContent(), s.Fr(1)))`、`s.ColumnSpan(2)`、`s.Wrap(true)`、`s.GapX(8)` |
 | `if row.Hovered() { row.Background(t.SurfaceHover) }` | `s.Hover(s.Background(s.Palette.SurfaceHover))`（还有 `s.Pressed`、`s.Focused`、`s.FocusVisible`、`s.Disabled`、`s.Checked`、`s.Invalid`） |
-| `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`、`s.LightDark(light, dark)` 和 `theme.Resolve(c)` |
+| `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`、`s.LightDark(light, dark)` 和 `t.Resolve(color)` |
 | 用 `ui.Handle` + `.Bind(&h)` 跨帧保持标识 | `ui.Element` 与元素存在得一样久（`.Ref(&el)`、`el.Focus()`、`el.Bounds()`、`el.Valid()`） |
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` 和 `ui.OnCleanup` |
 | 从 goroutine 调用 `c.Services()` / `win.Update(...)` | 在启动 goroutine 之前获取 `c := ui.Current()`，然后调用 `c.Post(func() { ... })`（或 `win.Update`） |
@@ -56,6 +56,9 @@ router.Transition = ui.PageFade
 下面这些原样（或几乎原样）就能编译，做的却是别的事：
 
 - **零值的 `ui.Matrix` 会把平面压扁。** 零值的 `ui.Transform` 什么也不改变；未设置的 `ui.Matrix` 经 `p.Transform` 什么也画不出来。从 `ui.Identity` 开始，或从 `ui.Translation`、`ui.Rotation`、`ui.Scaling` 或 `ui.Skewing` 开始。
+- **`style.Color{R, G, B, A}` 字面量会被样式属性忽略。** `style.Color` 内部有一个未导出的 `set` 标记，样式属性用它区分未设置的零色与显式设置的颜色。结构体字面量会使 `set` 保持 false（`IsSet() == false`），因此 `s.Background(s.Color{R: 255, A: 255})` 能通过编译但什么也不画。请使用 `s.RGB`、`s.RGBA`、`s.Hex`、`s.Oklch`、`s.P3` 或 `s.Transparent` 构造颜色。
+- **`s.Palette.X.Mix(…)` 和 `.Over(…)` 会按黑色混合。** 调色板令牌是绘制时才解析的符号占位，其 RGB 通道全为 0：只有 `.Alpha(…)` 会保留令牌。在 `s.Palette` 颜色上调用 `.Mix`、`.MixOklab` 或 `.Over` 会与黑色混合。混合颜色请使用 `c.Theme()` 的具体颜色（例如 `t.Surface.Mix(t.Accent, 0.2)`），先用 `c.Theme().Resolve(s.Palette.X)` 解析，或使用 `s.LightDark(light, dark)`。
+- **`ui.Auto`（自动外边距）变成了 `s.AutoMargin`，不是 `s.Auto`。** `s.Auto` 是 `style.Length`（`s.Width(s.Auto)`）；自动外边距请用 `s.AutoMargin`（`s.Margin(0, 0, 0, s.AutoMargin)`）。
 - **`p.Stroke(r, color, radius, width)` 变成了 `p.Border(r, color, width, radius)`。** 半径和宽度交换了位置，两者都是 `float32`：只改调用的名称，边框的宽度就会等于原来圆角的半径。
 - **`Tab()` 和 `Segment()` 不接收索引。** `TabsParts.Tab(i)` 和 `SegmentedParts.Segment(i)` 变成了 `Tab()` 和 `Segment()`：第一次调用创建标签页 0，下一次创建标签页 1。按索引的顺序创建它们。
 - **`el.Focus()` 只给一次焦点。** 以前每帧调用它，焦点就一直留在元素上；现在它在调用时给一次焦点，不返回任何东西。在视图中用 `el.AutoFocus()`，它在元素首次显示时聚焦元素；在处理器中调用 `Focus()`。
@@ -70,7 +73,7 @@ router.Transition = ui.PageFade
 - **行函数每行只运行一次。** `ListRow.Index()` 和 `Selected()` 在绑定中会被跟随；在行函数的主体中读取，得到的是行创建时的值。
 - **`Recorder.Frame(at, fn)` 不再构建视图。** 视图只运行一次；`fn` 在帧之前修改状态，什么也没改变的帧返回前一帧的场景。
 - **在读取信号之前因普通值而返回的 watch 再也不会运行。** 旧的视图每帧都运行，所以 `if !dragging { return }` 会在下一帧再次读取 `dragging`。`ui.Watch` 的 compute、`Effect` 或记忆值只跟随上一次运行读取过的信号：第一次运行就因普通 Go 值而返回的，什么信号也没读，什么也不依赖，之后再也不会运行，即使 `dragging` 变为 true 也不会。先读取信号，或把这个值放进信号（见[副作用](data.md#副作用以及信号在哪里写入)）。开发构建会记录这样的 `Watch` 或 `Effect` 及其创建位置，`Tester.StaticEffects()` 返回这些位置，`mygo vet` 会标出这种简单形式。
-- **并行的测试轮流运行。** 进程中的所有视图共享一张信号图，所以调用 `t.Parallel` 并使用 `Tester`、`Recorder` 或信号的测试，要先调用 `ui.TakeTurn(t)`；之后它会等待在它之前取得轮次的测试结束（见[测试](testing.md#tests-in-parallel)）。
+- **并行的测试轮流运行。** 进程中的所有视图共享一张信号图，所以调用 `t.Parallel` 并使用 `Tester`、`Recorder` 或信号的测试，要先调用 `ui.TakeTurn(t)`；之后它会等待在它之前取得轮次的测试结束（见[测试](testing.md#并行的测试)）。
 - **`Tester` 的时钟从一个固定时刻开始**：`time.Unix(1_000_000, 0)`，而不是当前时间，读取时间的代码（`c.Now`、`Painter.Now`）每次运行结果都相同。`TesterOptions.Now` 可以让它从别的时刻开始。每个发送输入的步骤都以一帧结束，把时钟推进 16 ms；`Advance(d)` 推进 `d` 再加上这一帧。
 
 在 `ui` 之外的包中（见 [`ui` 之外的包](#ui-之外的包)）：
@@ -94,7 +97,7 @@ router.Transition = ui.PageFade
 
 - 去掉 `c *ui.Context` 参数，以及 `ui` 调用和你自己接收上下文的函数的 `c` 参数（`ui.Box(c)` 变成 `ui.Box()`）。仍在使用 `c` 的视图以 `c := ui.Current()` 开头。
 - 元素上的一串样式方法变成一次传入属性的 `Style` 调用：`.Padding(16).Gap(8).Bold()` 变成 `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))`，并把 `style` 包导入为 `s`（文件中 `s` 已被占用时则用包名）。`.Radius(0)` 变成 `s.Radius(0)`，透明色变成 `s.Transparent`。
-- 移动了位置的名称随之更改：`ui.Hex`、`ui.RGBA`、各种对齐方式以及 `style` 包的其他值，颜色保留它们的方法（`Alpha`、`Mix`、`Over`）；主题的颜色（`t.Surface`、`c.Theme().Accent`）变成 `s.Palette` 的颜色。改名的元素换用新名称（`ui.Scroll` 改为 `ui.ScrollView`，`ui.Progress` 改为 `ui.ProgressBar`）。
+- 移动了位置的名称随之更改：`ui.Hex`、`ui.RGBA`、各种对齐方式以及 `style` 包的其他值（`ui.Auto` 变成 `s.AutoMargin`，`ui.ScrollAlign` 变成 `s.Alignment`），颜色保留它们的方法（`Alpha`、`Mix`、`Over`）；主题的颜色（`t.Surface`、`c.Theme().Accent`）变成 `s.Palette` 的颜色，但在 `.Mix`、`.MixOklab` 或 `.Over` 中除外（调色板令牌在其中会按黑色混合）。改名的元素换用新名称（`ui.Scroll` 改为 `ui.ScrollView`，`ui.Progress` 改为 `ui.ProgressBar`）。
 - 简单的 `if el.Clicked() { … }`（没有初始化语句，没有 `else`，也没有从中 `return` 或 `break`）变成 `el.OnClick(func() { … })`，`Submitted()` 变成 `OnSubmit`，`c.Shortcut(mods, key)` 变成 `ui.Shortcut(mods, key,
   func() { … })`。`c.Key(k)` 变成元素上的 `.Key(k)`。
 - `ui.Text(fmt.Sprintf(…))` 变成 `ui.Textf(…)`。
@@ -105,6 +108,7 @@ router.Transition = ui.PageFade
 - `p.Stroke(r, c, radius, width)` 变成 `p.Border(r, c, width, radius)`，`p.Transform(t, ox, oy, fn)` 变成 `p.Transform(t.Around(ox, oy), fn)`。
 - `TabsBase` 和 `SegmentedBase` 去掉数量参数，`Tab(i)` 和 `Segment(i)` 去掉索引。
 - `.Shrink(0)` 变成 `s.NoShrink(true)`，其他系数变成 `s.Shrink(f)`：`s.Shrink(1)` 也一样，它让保持自身尺寸的控件（如复选框或标签页）可以收缩，就像 `.Shrink(1)` 以前那样。
+- `.Transition(ui.ElementTransition{…})` 变成 `ui.Animate(&ui.Transition{…})`，保留原来的动画效果（见[静默的变化](#调用不变行为改变)）；带有 `Enter` 或 `Exit` 的会留下 TODO，因为它们已改为属性 `s.Enter` 和 `s.Exit`。
 - `plugins/updater/native` 的 `Plugin` 和 `New` 变成 `plugins/updater` 的，它们显示更新器的窗口。
 - 其他包中：`doc.SetAlign(ui.Center)` 变成 `doc.SetAlign(richtext.AlignCenter)`，`richtext.DefaultTheme(t)` 变成 `richtext.DefaultTheme()`，`glass.NewGroup(c)` 变成 `glass.NewGroup(glass.Group{})`，以指针形式传入的可选颜色（`&t.Surface`）变成值。
 - 由 `ui.Span` 字面量组成的 `ui.RichText(c, spans…)` 变成由 `ui.Text` 文本段组成的 `ui.RichText(func() { … })`，它的 `.Children(fn)` 移入其中；以其他方式给出的文本段变成 `ui.Spans(…)`。每个 `ui.Span` 字面量的外观移入它的 `Style`（见[富文本](#富文本)）。
@@ -328,7 +332,7 @@ ui.Tree(roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { r
 	func(n *Node, r ui.TreeRow) { ui.Text(n.Name) }).Select(current)
 ```
 
-`ui.GridView(c, &state, n, cellW, cellH, func(i int))` 变成 `ui.GridView(items, key, func(item T, r ui.ListRow))`。`Breadcrumbs`、`Select`、`Combobox`、`Autocomplete` 和 `TokenField` 除了切片，也接收条目的函数、信号或记忆值。
+`ui.GridView(c, &state, n, cellW, cellH, func(i int))` 变成 `ui.GridView(items, key, func(item T, r ui.ListRow)).CellSize(cellW, cellH)`。`Breadcrumbs`、`Select`、`Combobox`、`Autocomplete` 和 `TokenField` 除了切片，也接收条目的函数、信号或记忆值。
 
 ### 警告框、浮层和对话框
 
@@ -420,9 +424,12 @@ t.List.Children(func() {
 | `el.Mixed()` | `el.AccessMixed(v)`，或 `ui.CheckboxState(sig, label)` 配合 `ui.CheckMixed` |
 | `el.IsDisabled()` | 在 `Draw` 中用 `p.Disabled()`，它也考虑包含该元素的各层元素 |
 | `el.PassThrough()` | `el.PassThrough(true)`，或像 `IgnoreInput` 一样跟随的函数、信号或 memo |
+| `el.Password()`、`el.Grayscale()` | `*ui.TextInputElement` 上的 `.Password(true)`、`*ui.ImageElement` 上的 `.Grayscale(true)`（或 `BoolValue`：函数、信号或 memo），在 `Style` 之前调用 |
 | `el.ReplaceText(start, end, s)` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法：在 `ui.TextInput` 返回的元素上调用它，用 `.Ref` 或变量保存该元素 |
 | `el.Composing()` | 不变，是 `*ui.TextInputElement` 和 `*ui.TextAreaElement` 的方法，绑定会跟随它 |
 | `ui.KeyboardType`、`ui.ReturnKeyType`、`ui.Capitalization` | `ui.KeyboardKind`、`ui.ReturnKeyKind`、`ui.CapitalizeKind` |
+| `ui.Align`、`ui.Cursor`、`ui.BorderStyle`、`ui.Pose` | `style.Alignment`、`style.CursorShape`、`style.LineStyle`（`s.Solid`、`s.Dashed`）、`style.Transform`（它们在 `style` 中的旧名称现在是属性函数） |
+| `TextRange.Weight`（`int`） | `style.Weight` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
 属性接收一个值，或者要跟随的东西。文本接收字符串，或字符串的函数、信号或记忆值；数字（`Meter`、`Blur`、`Range`……）接收 `int`、`float32` 或 `float64`，或 `func() float64` 或 `*ui.Signal[float64]`，但不接收 `func() float32` 或 `*ui.Signal[float32]`：在函数中转换。`ui.Icon` 和 `ui.Themed` 以同样的方式接收 SVG 和主题。
@@ -439,7 +446,7 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-图片的 `Fit` 和 `ObjectPosition` 是 `ui.Image` 返回的 `*ui.ImageElement` 的方法：在 `Style` 之前调用。
+图片的 `ObjectPosition` 也是 `ui.Image` 返回的 `*ui.ImageElement` 的方法：在 `Style` 之前调用。
 
 ### 取代轮询的事件
 
@@ -460,7 +467,7 @@ ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 | `el.OnChange(fn)`、`el.SetChanged()` | 不变，只针对用户的编辑；对信号使用 `ui.Watch` 或 `ui.Effect`，也会跟随应用的写入 |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`、`ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`、`HandleTextInput(client)`、`TextCaret(r)`、`TextAnchorCaret`、`InputMethod(on)` | `OnPointer`、`OnKey`、`OnScroll`、`OnPinch`、`OnTouch`；`el.TextInputClient(client)`、`el.TextClient(tc)` |
-| `InputEvent` 的 `DX`、`DY`、`Momentum`、`Precise`、`Scale`、`Rotation`、`PhysicalKey` | `ui.ScrollEvent`（`OnScroll`）、`ui.Pinch`（`OnPinch`）、`KeyEvent.Physical` |
+| `InputEvent` 的 `DX`、`DY`、`Momentum`、`Precise`、`Scale`、`Rotation`、`PhysicalKey`、`Start`、`End`、`Time`；`InputPointerMove`、`InputScroll`、`InputSelect`、`InputZoom` | `ui.ScrollEvent`（`OnScroll`）、`ui.Pinch`（`OnPinch`）、`KeyEvent.Physical` 与 `InputEvent.Physical`（用 `OnPointer`、`OnScroll`、`OnPinch` 取代已移除的 `InputKind` 常量） |
 
 ```go
 // Pre-1.0
@@ -538,7 +545,7 @@ card := s.Of(
 | `var st ui.ScrollState`，带字段 `X`、`Y`、`MaxX`、`MaxY` | `st := ui.NewScrollState()`，带方法 `X()`、`Y()`、`MaxX()`、`MaxY()`，在绑定中读取；`.TrackScroll(st)` 把它绑定到容器。它的 `Handle` 已移除。 |
 | `st.ScrollTo(x, y, a)` | `st.ScrollTo(x, y)`，动画可选 |
 | `el.ScrollIntoView()`、`el.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter, Inline: …})` | `el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})`：选项是必需的，不返回任何东西 |
-| `ui.ScrollStart`、`ScrollCenter`、`ScrollEnd`、`ScrollNearest`、`ui.ScrollAlign` | `s.Start`、`s.Center`、`s.End`，零值表示最近，类型为 `style.Align` |
+| `ui.ScrollStart`、`ScrollCenter`、`ScrollEnd`、`ScrollNearest`、`ui.ScrollAlign` | `s.Start`、`s.Center`、`s.End`，零值表示最近，类型为 `style.Alignment` |
 | `el.ScrollSnap(ui.SnapMandatory)`、`ui.SnapNone` | `el.ScrollSnap(s.SnapMandatory)`；不设置即为无 |
 | `el.ScrollbarInsets(top, right, bottom, left)` | `el.ScrollbarInsets(s.Edges{…})` |
 | `el.InView()`，带 `InViewAmount` 和 `InViewMargin` | `el.InView(ui.InViewOptions{Amount, Margin})`，一个 `Reader[bool]` |
@@ -558,13 +565,17 @@ card := s.Of(
 | `el.Bold()` | `s.FontWeight(s.Bold)` |
 | `el.Clip()`、`Absolute()`、`Sticky()` | `s.Overflow(s.Clip)`、`s.Position(s.Absolute)`、`s.Position(s.Sticky)` |
 | `el.Border(w, c)` | `s.BorderWidth(w), s.BorderColor(c)` |
+| `el.Row()`、`el.Column()` | `s.Direction(s.Horizontal)`、`s.Direction(s.Vertical)` |
+| `el.Start(v)`、`el.End(v)` | `s.InsetStart(v)`、`s.InsetEnd(v)`（`s.Start` 和 `s.End` 是对齐方式） |
+| `ui.Auto`（自动外边距） | `s.AutoMargin`（`s.Auto` 是 `style.Length`） |
 | `el.GridRows(n)` | `s.Rows(s.Repeat(n, s.Fr(1)))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`、`ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
-| `el.ClipX()`、`el.ClipY()` | `s.Overflow` |
+| `el.ClipX()`、`el.ClipY()` | `s.Overflow(s.ClipX)`、`s.Overflow(s.ClipY)` |
 | `el.InsetShadow(…)` | 带内阴影（`Inset: true`）的 `s.Shadow` |
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
-| `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
+| `el.BorderStartWidth(w)`、`BorderEndWidth(w)` | `s.BorderWidth(s.Pad(top, end, bottom, start).Logical())` |
+| `el.LinearGradient(…)`、`RadialGradient(…)`、`ConicGradient(…)` | `ui.GradientFill(ui.LinearGradient{…})`（以及 `RadialGradient`、`ConicGradient`） |
 | `el.BorderLinearGradient(…)`、`BorderConicGradient(…)` | `ui.BorderGradient` |
 | `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
 | `el.Masks(layers…)`、`MaskLinearGradient(…)`、`MaskRadialGradient(…)`、`MaskConicGradient(…)`；`ui.MaskImage` | `el.Mask(layers…)`，其中 `Mask.Image` 是渐变：`ui.LinearGradient{…}`、`ui.RadialGradient{…}`、`ui.ConicGradient{…}` |
@@ -578,8 +589,8 @@ card := s.Of(
 | 1.0 之前 | 1.0 |
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`，然后 `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`、`ui.ShapeRichText(spans, font, w)`、`Font.LineHeight` | `ui.ShapeText(str, st, w)` 和 `ui.ShapeRichText(spans, st, w)`，接收一个属性或属性包（`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`），`mygo migrate-ui` 会把 `ui.Font{…}` 改写成它；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
-| `p.TextLayout(…)`、`ui.TextLayout` | `ShapeText`，以及 `p.Text` 或 `p.TextColored`；它的排版结果有 `CaretAt`、`IndexAt`、`PositionAt`、`MoveCaret`、`SelectionRanges`、`PreviousBoundary` 和 `NextBoundary`，`SelectionRects` 则用 `Selection(start, end)`，以 rune 计数，而不是 UTF-16 单元（`TextBuffer` 的 `UTF16Offset` 和 `RuneOffset` 可以换算） |
+| `ui.ShapeText(s, font, w)`、`ui.ShapeRichText(spans, font, w)`、`ui.ShapeRichTextWith(spans, font, shape)`、`Font.LineHeight` | `ui.ShapeText(str, st, w)`、`ui.ShapeRichText(spans, st, w)` 和 `ui.ShapeRichTextWith(spans, st, shape)`，接收一个属性或属性包（`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`），`mygo migrate-ui` 会把 `ui.Font{…}` 改写成它；排版结果的类型不导出，所以把它保存在变量中，而不是字段中 |
+| `p.TextLayout(…)`、`ui.TextLayout` | `ShapeText`，以及 `p.Text` 或 `p.TextColored`；它的排版结果将 `Width`、`Height` 和 `Lines` 暴露为字段（不再是方法），`Caret(i)` 和 `CaretAt(p)` 返回 `(x, y, h float32)` 而非 `ui.Rect`，`IndexAt(x, y)` 和 `PositionAt(x, y)` 接收 `(float32, float32)` 而非 `ui.Point`，`MoveCaret`、`SelectionRanges`、`PreviousBoundary`、`NextBoundary` 和 `Selection(start, end)`（取代 `SelectionRects`）以 rune 计数，而不是 UTF-16 单元（`TextBuffer` 的 `UTF16Offset` 和 `RuneOffset` 可以换算） |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`：**最后两个参数交换** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`，一个半径 |
@@ -623,7 +634,7 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | `tt.Move(x, y)` | `tt.MoveTo(p)`，或 `tt.Hover("text")` |
 | `tt.Scroll(x, y, dx, dy)`、`tt.Wheel(x, y, dx, dy)`、`tt.Pinch(x, y, s)` | `tt.Scroll(p, dx, dy)`、`tt.Wheel(p, dx, dy, precise, mods)`、`tt.Pinch(p, s)` |
 | `tt.KeyDown(k)`、`tt.KeyUp(k)`、`KeyRepeat`、`KeyAt`、`TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`、`tt.KeyUp(mods, k)` 或 `tt.KeyRelease(mods, k)`、`tt.Key(mods, k)`、`tt.Type(text)` |
-| `tt.TouchDown`、`TouchMove`、`TouchUp`、`TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
+| `tt.TouchDown`、`TouchMove`、`TouchUp(id, x, y)`、`TouchCancel(id)` | `tt.Touch(id, phase, p)`、`tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`、`ClickAtWith` | `tt.Press(p, mods)` 和 `tt.Release(p)`（`CancelPress` 保留） |
 | `tt.SetSize(w, h)`、`tt.Now()`、`tt.FramePending()` | `tt.Resize(w, h)`、`tt.Advance(d)`（时钟，从 `time.Unix(1_000_000, 0)` 开始）、`tt.FrameRequested()`（等待中的定时器不算请求的帧：`tt.Timers()`、`tt.NextTimer()`） |
 | `tt.CodeDown`、`CodeUp`、`Command` | 不变，返回窗口是否处理了它 |
@@ -699,7 +710,7 @@ lang := &editor.Language{Name: "Go", Tokenizer: editor.HighlighterFunc(newParser
 
 #### 富文本编辑器（`ui/richtext`）
 
-`Editor(…).Changed()` 变成 `EditorOptions.OnChange`。`Font` 是字体族，旁边有 `FontSize` 和 `LineHeight`。`HideMarker` 只接收段落的样式，`SpansVersion` 是编辑器跟随的函数，例如信号的 `Get`：
+`Editor(…).Changed()` 变成 `EditorOptions.OnChange`。`EditorOptions.TagStyle` 从 `func(tag string, s *ui.Span)` 改为 `func(tag string) style.Attr`。`Font` 是字体族，旁边有 `FontSize` 和 `LineHeight`。`HideMarker` 只接收段落的样式，`SpansVersion` 是编辑器跟随的函数，例如信号的 `Get`：
 
 ```go
 // 1.0
@@ -710,7 +721,7 @@ richtext.Editor(doc, richtext.EditorOptions{
 }).Style(s.Grow(1))
 ```
 
-对齐方式是 `richtext.Alignment`：`doc.SetAlign(richtext.AlignCenter)`（`AlignStart`、`AlignEnd`），`ParagraphStyle.Align` 也一样，保存方式与以前相同。`ScrollToParagraph` 接收 `style.Align`（0 只滚动必要的距离）。`DefaultTheme()` 不接收主题。
+对齐方式是 `richtext.Alignment`：`doc.SetAlign(richtext.AlignCenter)`（`AlignStart`、`AlignEnd`），`ParagraphStyle.Align` 也一样，保存方式与以前相同。`ScrollToParagraph` 接收 `style.Alignment`（0 只滚动必要的距离）。`DefaultTheme()` 不接收主题。
 
 现在 `Document` 像信号一样在主线程上使用：在其他 goroutine 中用 `c.Post` 投递编辑。`CaretRect` 和 `VisibleParagraphs` 报告上一帧的布局，所以 `ScrollBy` 之后，它们要到下一帧之后才变化。`Attachment` 的 `Element` 只创建一次，使用当时的宽度。
 
@@ -748,9 +759,9 @@ pal := command.NewState()
 command.Palette(pal, app.commands, func(id string) { app.run(id) })
 ```
 
-用 `command.NewState()` 创建状态：`Open` 和 `Query` 是信号，零值的 `command.State` 会 panic。
+用 `command.NewState()` 创建状态：`Open` 和 `Query` 是信号，零值的 `command.State` 会 panic。`command.Palette` 接收条目的切片、函数、信号或记忆值（`ui.ListValue[Item]`），`command.Shortcut` 是 `ui.KeyShortcut` 的别名。
 
-`chart.Select` 接收 `chart.Selection` 并返回绘图区；图的标签间距是 `Axes.Gap`：
+`chart.Select` 接收 `chart.Selection` 并返回绘图区；`chart.Anchor` 接收 `style.Alignment` 值，图的标签间距是 `Axes.Gap`：
 
 ```go
 // 1.0
@@ -762,7 +773,7 @@ chart.Plot(chart.Axes{Left: y.Ticks(4), Gap: 6}, func(area ui.Element) {
 
 标记只创建一次：数据会变化时，给 `Style` 一个返回 `chart.RectStyle(…)` 的函数，或用 `chart.AnimateLinear` 缩放。
 
-`netimage.Image(url)` 加载创建它时的 URL：URL 变化时，用 URL 作为元素的键（`ui.For`、`ui.Dynamic`）。`netimage.Load(url)` 返回图片的读取器，不返回错误：`ui.Image(netimage.Load(url).Get)`。`Options.Placeholder` 是 `style.Color`，默认为主题的边框颜色。
+`netimage.Image(url)` 加载创建它时的 URL：URL 变化时，用 URL 作为元素的键（`ui.For`、`ui.Dynamic`）。`netimage.Load(url)` 返回图片的读取器，不返回错误：`ui.Image(netimage.Load(url).Get)`。`Options.Placeholder` 是 `style.Color`，默认为主题的边框颜色。在 `ui/shader` 中，`Values.Color` 和 `Options.Uniforms` 接收 `style.Color`。
 
 #### 视频（`plugins/render`）
 
@@ -772,7 +783,7 @@ chart.Plot(chart.Axes{Left: y.Ticks(4), Gap: 6}, func(area ui.Element) {
 // Pre-1.0
 View:
 func(c *ui.Context, f render.Frame) {
-	ui.Text(c, "Hello").Style(ui.LiveOpacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))))
+	ui.Text(c, "Hello").Opacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))
 	f.Audio(music, render.AudioOptions{Volume: f.Interpolate([]float64{0, 30}, []float64{0, 1})})
 }
 

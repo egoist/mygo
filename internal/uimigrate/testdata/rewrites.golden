@@ -41,7 +41,7 @@ func (a *app) view(query *ui.Signal[string], tab *ui.Signal[int], gain *ui.Signa
 	r := ui.NewRouter("/")
 	r.Transition = ui.PageFade
 	a.page = ui.PageNone
-	// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's Style.Pose
+	// TODO(mygo 1.0): ui.Transform is ui.Matrix in 1.0, whose zero value collapses the plane (ui.Transform{} was no transform): start from ui.Identity; p.Transform takes the origin as m.Around(x, y); 3D is an element's s.Pose(s.Transform{…}) or s.RotateX/s.RotateY/s.TranslateZ/s.Perspective
 	var m ui.Matrix = ui.Identity
 	_ = m
 	a.doc.SetAlign(richtext.AlignCenter)

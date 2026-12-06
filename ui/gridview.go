@@ -318,7 +318,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 			return nil
 		})
 	}
-	e.x(id).menuPress = func() {
+	e.x(id).menuPress = func(nodeID) {
 		if i, ok := g.current(cr.i, k); ok {
 			g.ch.menuPress(i)
 		} else {

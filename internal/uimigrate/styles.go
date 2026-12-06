@@ -307,6 +307,8 @@ func init() {
 		styleMethods[name+"Left"] = side(name, 3)
 		styleMethods[name+"Y"] = side(name, 0, 2)
 		styleMethods[name+"X"] = side(name, 1, 3)
+		styleMethods[name+"Start"] = plain(name + "Start")
+		styleMethods[name+"End"] = plain(name + "End")
 	}
 	for _, name := range []string{"Start", "End"} {
 		styleMethods[name] = length(name)
@@ -427,10 +429,12 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 		call.Args = []ast.Expr{m.styleCall("Pad", call.Args...)}
 		return call
 	}
-	if name == "PassThrough" && len(call.Args) == 0 {
-		// It takes whether it lets the pointer through, as IgnoreInput.
+	if (name == "PassThrough" || name == "Password" || name == "Grayscale") && len(call.Args) == 0 {
+		// In 1.0 these take a BoolValue (true, function, signal or memo).
 		call.Args = []ast.Expr{ast.NewIdent("true")}
-		return call
+		if name == "PassThrough" {
+			return call
+		}
 	}
 	if name == "Dividers" && len(call.Args) == 2 && !call.Ellipsis.IsValid() {
 		// A width and a color, as a rule.
@@ -978,7 +982,7 @@ func (m *migration) elementTransition(e ast.Expr) *ast.CompositeLit {
 			} else {
 				animation = &ast.StarExpr{X: kv.Value}
 			}
-		case "ExitDuration", "ExitEase", "ExitDelay":
+		case "ExitDuration", "ExitEase", "ExitDelay", "AfterExits", "Match", "Fly", "ScaleContent":
 			rest = append(rest, &ast.KeyValueExpr{Key: ast.NewIdent(key.Name), Value: kv.Value})
 		case "Position", "Size", "Colors", "Width", "Height":
 			named = true

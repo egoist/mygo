@@ -20,7 +20,7 @@ changed signals update, lay out and paint.
 | Fluent style methods (`.Padding(16).Gap(8).Bold()`) | style attributes, `.Style(s.Padding(16), s.Gap(8), s.FontWeight(s.Bold))` with `s "github.com/egoist/mygo/style"`, bundled with `s.Of` |
 | `ui.Grid(c).ColumnTracks(ui.FitContent(), ui.Fr(1)).ColumnSpan(2)`, `.Wrap()`, `.GapX(8)` | `s.Columns(s.Tracks(s.FitContent(), s.Fr(1)))`, `s.ColumnSpan(2)`, `s.Wrap(true)`, `s.GapX(8)` in the child's or container's style |
 | `if row.Hovered() { row.Background(t.SurfaceHover) }` | `s.Hover(s.Background(s.Palette.SurfaceHover))` (also `s.Pressed`, `s.Focused`, `s.FocusVisible`, `s.Disabled`, `s.Checked`, `s.Invalid`) |
-| `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`, `s.LightDark(light, dark)`, and `theme.Resolve(c)` |
+| `t := c.Theme(); ...Background(t.Surface)` | `s.Palette.Surface`, `s.LightDark(light, dark)`, and `t.Resolve(color)` |
 | `ui.Handle` + `.Bind(&h)` for identity across frames | `ui.Element` lasts as long as the element (`.Ref(&el)`, `el.Focus()`, `el.Bounds()`, `el.Valid()`) |
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` and `ui.OnCleanup` |
 | `c.Services()` / `win.Update(...)` from goroutines | Capture `c := ui.Current()` before starting the goroutine, then `c.Post(func() { ... })` (or `win.Update`) |
@@ -68,6 +68,22 @@ These compile as they are, or nearly, and do something else:
   changed nothing; a `ui.Matrix` left unset draws nothing through
   `p.Transform`. Start from `ui.Identity`, or from `ui.Translation`,
   `ui.Rotation`, `ui.Scaling` or `ui.Skewing`.
+- **`style.Color{R, G, B, A}` literals are ignored by style attributes.**
+  `style.Color` carries an unexported `set` flag so style attributes can
+  tell an unset zero color from a set one. Struct literals leave `set`
+  false (`IsSet() == false`), so `s.Background(s.Color{R: 255, A: 255})`
+  compiles and draws nothing. Construct colors with `s.RGB`, `s.RGBA`,
+  `s.Hex`, `s.Oklch`, `s.P3` or `s.Transparent`.
+- **`s.Palette.X.Mix(…)` and `.Over(…)` blend as black.** Palette tokens
+  are symbolic placeholders with zero RGB channels resolved at paint time:
+  only `.Alpha(…)` keeps the token. Calling `.Mix`, `.MixOklab` or
+  `.Over` on a `s.Palette` color blends against black. Blend concrete
+  colors from `c.Theme()` (for example `t.Surface.Mix(t.Accent, 0.2)`),
+  resolve a token first with `c.Theme().Resolve(s.Palette.X)`, or use
+  `s.LightDark(light, dark)`.
+- **`ui.Auto` (auto margins) is `s.AutoMargin`, not `s.Auto`.** `s.Auto`
+  is a `style.Length` (`s.Width(s.Auto)`); automatic margins take
+  `s.AutoMargin` (`s.Margin(0, 0, 0, s.AutoMargin)`).
 - **`p.Stroke(r, color, radius, width)` is `p.Border(r, color, width,
   radius)`.** Radius and width swap places, both `float32`: rename the
   call and the border is as wide as its corners were round.
@@ -202,11 +218,13 @@ It rewrites what is mechanical:
   `.Radius(0)` is `s.Radius(0)`, and a transparent color
   `s.Transparent`.
 - Names that moved follow: `ui.Hex`, `ui.RGBA`, the alignments and the
-  other values of package `style`, whose colors keep their methods
+  other values of package `style` (`ui.Auto` becomes `s.AutoMargin`,
+  `ui.ScrollAlign` `s.Alignment`), whose colors keep their methods
   (`Alpha`, `Mix`, `Over`); the theme's colors (`t.Surface`,
-  `c.Theme().Accent`) become `s.Palette`'s. Renamed elements take their
-  new names (`ui.Scroll` is `ui.ScrollView`, `ui.Progress` is
-  `ui.ProgressBar`).
+  `c.Theme().Accent`) become `s.Palette`'s except inside `.Mix`,
+  `.MixOklab` or `.Over` (where palette tokens would blend as black).
+  Renamed elements take their new names (`ui.Scroll` is `ui.ScrollView`,
+  `ui.Progress` is `ui.ProgressBar`).
 - A plain `if el.Clicked() { … }` (no init, no `else`, no `return` or
   `break` out of it) becomes `el.OnClick(func() { … })`, `Submitted()`
   `OnSubmit`, and `c.Shortcut(mods, key)` `ui.Shortcut(mods, key,
@@ -581,9 +599,9 @@ ui.Tree(roots, func(n *Node) string { return n.Path }, func(n *Node) []*Node { r
 ```
 
 `ui.GridView(c, &state, n, cellW, cellH, func(i int))` is
-`ui.GridView(items, key, func(item T, r ui.ListRow))`. `Breadcrumbs`,
-`Select`, `Combobox`, `Autocomplete` and `TokenField` take a function,
-signal or memo of their items as well as a slice.
+`ui.GridView(items, key, func(item T, r ui.ListRow)).CellSize(cellW, cellH)`.
+`Breadcrumbs`, `Select`, `Combobox`, `Autocomplete` and `TokenField` take a
+function, signal or memo of their items as well as a slice.
 
 ### Alerts, popovers and dialogs
 
@@ -711,9 +729,12 @@ t.List.Children(func() {
 | `el.Mixed()` | `el.AccessMixed(v)`, or `ui.CheckboxState(sig, label)` with `ui.CheckMixed` |
 | `el.IsDisabled()` | `p.Disabled()` in a `Draw`, which counts the elements it is inside |
 | `el.PassThrough()` | `el.PassThrough(true)`, or a function, signal or memo it follows, as `IgnoreInput` |
+| `el.Password()`, `el.Grayscale()` | `.Password(true)` on `*ui.TextInputElement`, `.Grayscale(true)` on `*ui.ImageElement` (or a `BoolValue`: function, signal or memo), called before `Style` |
 | `el.ReplaceText(start, end, s)` | the same, a method of `*ui.TextInputElement` and `*ui.TextAreaElement`: call it on what `ui.TextInput` returns, kept with `.Ref` or in a variable |
 | `el.Composing()` | the same, a method of `*ui.TextInputElement` and `*ui.TextAreaElement`, which a binding follows |
 | `ui.KeyboardType`, `ui.ReturnKeyType`, `ui.Capitalization` | `ui.KeyboardKind`, `ui.ReturnKeyKind`, `ui.CapitalizeKind` |
+| `ui.Align`, `ui.Cursor`, `ui.BorderStyle`, `ui.Pose` | `style.Alignment`, `style.CursorShape`, `style.LineStyle` (`s.Solid`, `s.Dashed`), `style.Transform` (their old names in `style` are attribute functions) |
+| `TextRange.Weight` (`int`) | `style.Weight` |
 | `SelectedText.ID` | `SelectedText.Element` |
 
 Properties take a value or something to follow. A text takes a string, or
@@ -745,8 +766,8 @@ ui.TextInput(c, &app.query).Padding(4).Placeholder("Search").Submitted()
 ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 ```
 
-An image's `Fit` and `ObjectPosition` are methods of the `*ui.ImageElement`
-`ui.Image` returns: call them before `Style`.
+An image's `ObjectPosition` is also a method of the `*ui.ImageElement`
+`ui.Image` returns: call it before `Style`.
 
 ### Events the polls left
 
@@ -767,7 +788,7 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 | `el.OnChange(fn)`, `el.SetChanged()` | the same, the user's edits alone; `ui.Watch` or `ui.Effect` on the signal follow the app's writes too |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`, `ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret`, `InputMethod(on)` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
-| `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` |
+| `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey`, `Start`, `End`, `Time`; `InputPointerMove`, `InputScroll`, `InputSelect`, `InputZoom` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` and `InputEvent.Physical` (use `OnPointer`, `OnScroll`, `OnPinch` instead of the removed `InputKind` constants) |
 
 ```go
 // Pre-1.0
@@ -847,7 +868,7 @@ card := s.Of(
 | `var st ui.ScrollState`, with fields `X`, `Y`, `MaxX`, `MaxY` | `st := ui.NewScrollState()`, with methods `X()`, `Y()`, `MaxX()`, `MaxY()` read in bindings; `.TrackScroll(st)` binds it to a container. Its `Handle` is gone. |
 | `st.ScrollTo(x, y, a)` | `st.ScrollTo(x, y)`, the animation optional |
 | `el.ScrollIntoView()`, `el.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter, Inline: …})` | `el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})`: the options are required, and returns nothing |
-| `ui.ScrollStart`, `ScrollCenter`, `ScrollEnd`, `ScrollNearest`, `ui.ScrollAlign` | `s.Start`, `s.Center`, `s.End`, and zero for nearest, of type `style.Align` |
+| `ui.ScrollStart`, `ScrollCenter`, `ScrollEnd`, `ScrollNearest`, `ui.ScrollAlign` | `s.Start`, `s.Center`, `s.End`, and zero for nearest, of type `style.Alignment` |
 | `el.ScrollSnap(ui.SnapMandatory)`, `ui.SnapNone` | `el.ScrollSnap(s.SnapMandatory)`; leave it unset for none |
 | `el.ScrollbarInsets(top, right, bottom, left)` | `el.ScrollbarInsets(s.Edges{…})` |
 | `el.InView()`, with `InViewAmount` and `InViewMargin` | `el.InView(ui.InViewOptions{Amount, Margin})`, a `Reader[bool]` |
@@ -868,13 +889,17 @@ migrate-ui` moves them. These are not:
 | `el.Bold()` | `s.FontWeight(s.Bold)` |
 | `el.Clip()`, `Absolute()`, `Sticky()` | `s.Overflow(s.Clip)`, `s.Position(s.Absolute)`, `s.Position(s.Sticky)` |
 | `el.Border(w, c)` | `s.BorderWidth(w), s.BorderColor(c)` |
+| `el.Row()`, `el.Column()` | `s.Direction(s.Horizontal)`, `s.Direction(s.Vertical)` |
+| `el.Start(v)`, `el.End(v)` | `s.InsetStart(v)`, `s.InsetEnd(v)` (`s.Start` and `s.End` are alignments) |
+| `ui.Auto` (auto margin) | `s.AutoMargin` (`s.Auto` is a `style.Length`) |
 | `el.GridRows(n)` | `s.Rows(s.Repeat(n, s.Fr(1)))` |
 | `el.Shrink(0)` | `s.NoShrink(true)` |
 | `el.ClipInset(…)`, `ClipInsetPercent(…)` | `s.ClipInset(s.Inset{…})` |
-| `el.ClipX()`, `el.ClipY()` | `s.Overflow` |
+| `el.ClipX()`, `el.ClipY()` | `s.Overflow(s.ClipX)`, `s.Overflow(s.ClipY)` |
 | `el.InsetShadow(…)` | `s.Shadow` with an inset shadow (`Inset: true`) |
 | `el.NoShadow()` | `s.Shadow(s.BoxShadow{})` |
-| `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(top, right, bottom, left)` |
+| `el.BorderStartWidth(w)`, `BorderEndWidth(w)` | `s.BorderWidth(s.Pad(top, end, bottom, start).Logical())` |
+| `el.LinearGradient(…)`, `RadialGradient(…)`, `ConicGradient(…)` | `ui.GradientFill(ui.LinearGradient{…})` (and `RadialGradient`, `ConicGradient`) |
 | `el.BorderLinearGradient(…)`, `BorderConicGradient(…)` | `ui.BorderGradient` |
 | `el.Stripes(color, width, gap, angle)` | `ui.GradientFill(ui.Stripes{Color, Width, Gap, Angle})` |
 | `el.Masks(layers…)`, `MaskLinearGradient(…)`, `MaskRadialGradient(…)`, `MaskConicGradient(…)`; `ui.MaskImage` | `el.Mask(layers…)`, with `Mask.Image` a gradient: `ui.LinearGradient{…}`, `ui.RadialGradient{…}`, `ui.ConicGradient{…}` |
@@ -888,8 +913,8 @@ migrate-ui` moves them. These are not:
 | Pre-1.0 | 1.0 |
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`, then `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)` and `ui.ShapeRichText(spans, st, w)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
-| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout has `CaretAt`, `IndexAt`, `PositionAt`, `MoveCaret`, `SelectionRanges`, `PreviousBoundary` and `NextBoundary`, and `Selection(start, end)` for `SelectionRects`, counting runes, not UTF-16 units (a `TextBuffer`'s `UTF16Offset` and `RuneOffset` convert) |
+| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `ui.ShapeRichTextWith(spans, font, shape)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)`, `ui.ShapeRichText(spans, st, w)` and `ui.ShapeRichTextWith(spans, st, shape)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
+| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout exposes `Width`, `Height` and `Lines` as fields (not methods), `Caret(i)` and `CaretAt(p)` return `(x, y, h float32)` instead of `ui.Rect`, `IndexAt(x, y)` and `PositionAt(x, y)` take `(float32, float32)` instead of `ui.Point`, and `MoveCaret`, `SelectionRanges`, `PreviousBoundary`, `NextBoundary` and `Selection(start, end)` (for `SelectionRects`) count runes, not UTF-16 units (a `TextBuffer`'s `UTF16Offset` and `RuneOffset` convert) |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
@@ -943,7 +968,7 @@ the window's:
 | `tt.Move(x, y)` | `tt.MoveTo(p)`, or `tt.Hover("text")` |
 | `tt.Scroll(x, y, dx, dy)`, `tt.Wheel(x, y, dx, dy)`, `tt.Pinch(x, y, s)` | `tt.Scroll(p, dx, dy)`, `tt.Wheel(p, dx, dy, precise, mods)`, `tt.Pinch(p, s)` |
 | `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyRepeat`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyUp(mods, k)` or `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
-| `tt.TouchDown`, `TouchMove`, `TouchUp`, `TouchCancel(id, x, y)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
+| `tt.TouchDown`, `TouchMove`, `TouchUp(id, x, y)`, `TouchCancel(id)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith` | `tt.Press(p, mods)` and `tt.Release(p)` (`CancelPress` stays) |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
 | `tt.CodeDown`, `CodeUp`, `Command` | the same, returning whether the window took it |
@@ -1056,9 +1081,10 @@ input methods compose, or physical keys.
 
 #### Rich text editor (`ui/richtext`)
 
-`Editor(…).Changed()` is `EditorOptions.OnChange`. `Font` is a family,
-with `FontSize` and `LineHeight` beside it. `HideMarker` takes the
-paragraph's style alone, and `SpansVersion` is a function the editor
+`Editor(…).Changed()` is `EditorOptions.OnChange`. `EditorOptions.TagStyle`
+changed from `func(tag string, s *ui.Span)` to `func(tag string) style.Attr`.
+`Font` is a family, with `FontSize` and `LineHeight` beside it. `HideMarker`
+takes the paragraph's style alone, and `SpansVersion` is a function the editor
 follows, such as a signal's `Get`:
 
 ```go
@@ -1072,7 +1098,7 @@ richtext.Editor(doc, richtext.EditorOptions{
 
 Alignment is `richtext.Alignment`: `doc.SetAlign(richtext.AlignCenter)`
 (`AlignStart`, `AlignEnd`), and `ParagraphStyle.Align` the same, saved as
-before. `ScrollToParagraph` takes a `style.Align` (0 scrolls as little
+before. `ScrollToParagraph` takes a `style.Alignment` (0 scrolls as little
 as needed). `DefaultTheme()` takes no theme.
 
 A `Document` is used on the main thread now, as signals are: post edits
@@ -1126,10 +1152,13 @@ command.Palette(pal, app.commands, func(id string) { app.run(id) })
 ```
 
 Make the state with `command.NewState()`: `Open` and `Query` are
-signals, and a zero `command.State` panics.
+signals, and a zero `command.State` panics. `command.Palette` accepts a
+slice, function, signal or memo of items (`ui.ListValue[Item]`), and
+`command.Shortcut` is an alias for `ui.KeyShortcut`.
 
-`chart.Select` takes a `chart.Selection` and returns the area; the
-plot's label gap is `Axes.Gap`:
+`chart.Select` takes a `chart.Selection` and returns the area;
+`chart.Anchor` takes `style.Alignment` values, and the plot's label gap
+is `Axes.Gap`:
 
 ```go
 // 1.0
@@ -1146,7 +1175,8 @@ returning `chart.RectStyle(…)`, or scale with `chart.AnimateLinear`.
 URL (`ui.For`, `ui.Dynamic`) when it changes. `netimage.Load(url)`
 returns a reader of the image and no error:
 `ui.Image(netimage.Load(url).Get)`. `Options.Placeholder` is a
-`style.Color`, the theme's border color by default.
+`style.Color`, the theme's border color by default. In `ui/shader`,
+`Values.Color` and `Options.Uniforms` take `style.Color`.
 
 #### Videos (`plugins/render`)
 
@@ -1160,7 +1190,7 @@ runs as it starts.
 // Pre-1.0
 View:
 func(c *ui.Context, f render.Frame) {
-	ui.Text(c, "Hello").Style(ui.LiveOpacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1}))))
+	ui.Text(c, "Hello").Opacity(float32(f.Interpolate([]float64{0, 20}, []float64{0, 1})))
 	f.Audio(music, render.AudioOptions{Volume: f.Interpolate([]float64{0, 30}, []float64{0, 1})})
 }
 

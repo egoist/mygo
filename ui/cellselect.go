@@ -161,10 +161,12 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	x := e.x(r.node)
 	press := x.onPointer
 	x.onPointer = func(ev PointerEvent) {
-		press(ev)
+		if press != nil {
+			press(ev)
+		}
 		tb.cellPointer(r, ev)
 	}
-	x.menuPress = func() {
+	x.menuPress = func(nodeID) {
 		// The rows may have changed since this one was placed: it is its
 		// item's, wherever it went, and opens no menu where it went away.
 		i, ok := l.v.current(r)

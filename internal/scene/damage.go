@@ -457,7 +457,8 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 			// The glyphs without transforms of their own as one box, which
 			// the op's transform maps, the others each.
 			x0, y0, x1, y1 := float32(math.MaxFloat32), float32(math.MaxFloat32), float32(-math.MaxFloat32), float32(-math.MaxFloat32)
-			for _, g := range s.Glyphs[op.Start:op.End] {
+			for gi := op.Start; gi < op.End; gi++ {
+				g := &s.Glyphs[gi]
 				// The GPU's renderers draw the bitmap's own size, at a
 				// whole pixel.
 				w, h := max(g.W, float32(g.UW)), max(g.H, float32(g.VH))
@@ -500,11 +501,11 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 		// So does a clip that starts or stops holding one that reaches
 		// into its rounded corners, or those of a clip it is in
 		// (ClipCorners).
-		if corners || op.Kind != OpPopClip && Reshaped(s, op) {
-			j := len(d.pushes) - 1
-			if op.Kind == OpPushClip {
-				j--
-			}
+		j := len(d.pushes) - 1
+		if op.Kind == OpPushClip {
+			j--
+		}
+		if j >= 0 && !d.encloses2[d.pushes[j]] && (corners || op.Kind != OpPopClip && Reshaped(s, op)) {
 			for ; j >= 0 && !d.encloses2[d.pushes[j]]; j-- {
 				d.encloses2[d.pushes[j]] = true
 			}

@@ -195,6 +195,10 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			// Nor is what is going, as a page a Router leaves.
 			return false
 		}
+		if n.deferred {
+			e.realize(id)
+			n = e.n(id)
+		}
 		// What is in a disabled element is too.
 		gone = gone || n.flags&flagDisabled != 0
 		off = off || gone

@@ -620,7 +620,8 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 			var plainMask uintptr
 			var plainScissor Scissor
 			prepared, plainOK := false, false
-			for _, g := range s.Glyphs[op.Start:op.End] {
+			for gi := op.Start; gi < op.End; gi++ {
+				g := &s.Glyphs[gi]
 				a, kind, contrast := s.MaskAtlas, float32(2), s.Text.Contrast
 				switch {
 				case g.Colored:
@@ -638,7 +639,7 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 				aw, ah := float32(a.W), float32(a.H)
 				if g.Transform.Set {
 					in := Instance{}
-					b.glyphInstance(&in, s, op, &g, kind, contrast, boost, aw, ah, grad, c1, c2)
+					b.glyphInstance(&in, s, op, g, kind, contrast, boost, aw, ah, grad, c1, c2)
 					b.add(in, 0, op.Transform.Mul(g.Transform))
 					continue
 				}
@@ -656,7 +657,7 @@ func (b *Builder) Build(s *scene.Scene, image func(*scene.Image) uintptr) *scene
 				n := len(b.Instances)
 				b.Instances = slices.Grow(b.Instances, 1)[:n+1]
 				in := &b.Instances[n]
-				b.glyphInstance(in, s, op, &g, kind, contrast, boost, aw, ah, grad, c1, c2)
+				b.glyphInstance(in, s, op, g, kind, contrast, boost, aw, ah, grad, c1, c2)
 				in.Transform0, in.Transform1, in.Transform2 = plain.Transform0, plain.Transform1, plain.Transform2
 				in.Clip, in.ClipRadii = plain.Clip, plain.ClipRadii
 				b.preparedMask = plainMask
@@ -868,11 +869,12 @@ func (b *Builder) markEnclosing(s *scene.Scene) {
 		// (zoomed content filling a card). Drawing or a clip only moved,
 		// as a label by a fraction of a pixel, which glyphs are not folded
 		// by, is cut as drawing that is not: no mask around it (#1002).
-		transformed := scene.Reshaped(s, op)
-		// Every clip open around it encloses it, from the innermost out to
-		// the first already marked, whose own are.
-		for j := len(b.pushes) - 1; transformed && j >= 0 && !b.encloses[b.pushes[j]]; j-- {
-			b.encloses[b.pushes[j]] = true
+		if j := len(b.pushes) - 1; j >= 0 && !b.encloses[b.pushes[j]] && scene.Reshaped(s, op) {
+			// Every clip open around it encloses it, from the innermost out to
+			// the first already marked, whose own are.
+			for ; j >= 0 && !b.encloses[b.pushes[j]]; j-- {
+				b.encloses[b.pushes[j]] = true
+			}
 		}
 		if op.Kind == scene.OpPushClip {
 			// A clip reaching into the rounded corners of one around it
@@ -1258,7 +1260,8 @@ func (b *Builder) addMaskedEffect(s *scene.Scene, op *scene.Op, fx *scene.Effect
 	}
 	aw, ah := float32(a.W), float32(a.H)
 	first := true
-	for _, g := range s.Glyphs[fx.Glyphs[0]:fx.Glyphs[1]] {
+	for gi := fx.Glyphs[0]; gi < fx.Glyphs[1]; gi++ {
+		g := &s.Glyphs[gi]
 		if g.Colored || g.Subpixel {
 			continue
 		}
