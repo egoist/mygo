@@ -1350,6 +1350,13 @@ func (m *menuParts) drawnItem(d *drawnMenu, it *platform.MenuItem, mi *MenuItem,
 		if mi.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
 			color = t.Danger
 		}
+		if mutedLegibleOn(t.TextMuted, t.Accent, t.AccentText) {
+			// A pale highlight keeps the subtitle, the trailing text,
+			// the keys and the submenu's arrow muted, as they are on
+			// the other rows; on a saturated one TextMuted all but
+			// disappears, and they take the highlight's text.
+			muted = t.TextMuted
+		}
 		row.Background(t.Accent).TextColor(color)
 	case mi.danger:
 		row.TextColor(color)
@@ -1430,6 +1437,15 @@ func (m *menuParts) drawnItem(d *drawnMenu, it *platform.MenuItem, mi *MenuItem,
 // bg takes, when that is less.
 func legibleOn(fg, bg, text Color) bool {
 	return contrastRatio(fg, bg) >= min(4.5, contrastRatio(text, bg))
+}
+
+// mutedLegibleOn reports whether muted text in color fg stays legible on
+// bg: its contrast with bg is at least 3:1, the least WCAG asks of large
+// text and of the parts of controls, or that of the color text on bg
+// takes, when that is less. Muted text is held to less than text is:
+// the themes' own TextMuted is near 4:1 on their SurfaceHover.
+func mutedLegibleOn(fg, bg, text Color) bool {
+	return contrastRatio(fg, bg) >= min(3, contrastRatio(text, bg))
 }
 
 // contrastRatio returns WCAG's contrast ratio of two opaque colors, from

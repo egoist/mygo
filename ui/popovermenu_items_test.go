@@ -153,6 +153,47 @@ func TestPopoverMenuDangerItem(t *testing.T) {
 	}
 }
 
+// The muted text of the item highlighted, its subtitle, trailing text
+// and keys, takes the highlight's text on the themes' saturated
+// highlights, which TextMuted is not legible on, and stays TextMuted on
+// a pale one (#2937).
+func TestPopoverMenuMutedOnHighlight(t *testing.T) {
+	light := LightTheme()
+	pale := LightTheme()
+	pale.Accent, pale.AccentText = pale.Background.Mix(pale.Text, 0.10), pale.Text
+	darkPale := DarkTheme()
+	darkPale.Accent, darkPale.AccentText = darkPale.Background.Mix(darkPale.Text, 0.10), darkPale.Text
+	for _, tc := range []struct {
+		name  string
+		theme *Theme
+		muted Color
+	}{
+		{"light", light, light.AccentText},
+		{"dark", DarkTheme(), DarkTheme().AccentText},
+		{"pale", pale, pale.TextMuted},
+		{"dark pale", darkPale, darkPale.TextMuted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &itemsApp{theme: tc.theme}
+			a.build = func(m *Menu) {
+				m.Item("Back Up Now").Subtitle("Last run: 3 minutes ago").Trailing("2.4 MB").Shortcut(Cmd, KeyB)
+			}
+			tt := coreNewTester(a.view, 400, 300)
+			tt.Click("File")
+			r, _ := tt.Find("Back Up Now")
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			if c := textColor(t, tt, "Back Up Now"); !sameRGB(c, tc.theme.AccentText) {
+				t.Errorf("the label in %v, not AccentText %v", c, tc.theme.AccentText)
+			}
+			for _, s := range []string{"Last run: 3 minutes ago", "2.4 MB", shortcutText(accelerator(Cmd, KeyB))} {
+				if c := textColor(t, tt, s); !sameRGB(c, tc.muted) {
+					t.Errorf("%s in %v, not %v", s, c, tc.muted)
+				}
+			}
+		})
+	}
+}
+
 func TestPopoverMenuSubtitleAndTrailing(t *testing.T) {
 	a := &itemsApp{}
 	a.build = func(m *Menu) {
