@@ -30,11 +30,7 @@ func (l *Layout) visualStops(li int) []caretStop {
 	if line.stops != nil {
 		return line.stops
 	}
-	if l.boundaries == nil {
-		var b Boundaries
-		b.Reset(l.Runes)
-		l.boundaries = b.GraphemeOffsets()
-	}
+	l.graphemeStarts()
 	var stops []caretStop
 	// Offsets the glyph scan appended, so the boundary sweep below skips
 	// them without rescanning the stops. Stops outside the line's range
@@ -277,4 +273,42 @@ func (l *Layout) SelectionRanges(a, b CaretPosition) []Range {
 		}
 	}
 	return out
+}
+
+// graphemeStarts returns the start of every grapheme of the text, then
+// len(Runes), finding them once.
+func (l *Layout) graphemeStarts() []int {
+	if l.boundaries == nil {
+		var b Boundaries
+		b.Reset(l.Runes)
+		l.boundaries = b.GraphemeOffsets()
+	}
+	return l.boundaries
+}
+
+// PreviousBoundary returns the grapheme boundary before rune index, 0 at
+// the start, and NextBoundary the one after it, len(Runes) at the end:
+// where a custom text control's Backspace and Delete stop, or its caret
+// moves in the text's order, never inside a cluster of runes.
+func (l *Layout) PreviousBoundary(index int) int {
+	b := l.graphemeStarts()
+	i, _ := slices.BinarySearch(b, index)
+	if i == 0 {
+		return 0
+	}
+	return b[i-1]
+}
+
+// NextBoundary returns the grapheme boundary after rune index (see
+// PreviousBoundary).
+func (l *Layout) NextBoundary(index int) int {
+	b := l.graphemeStarts()
+	i, found := slices.BinarySearch(b, index)
+	if found {
+		i++
+	}
+	if i >= len(b) {
+		return len(l.Runes)
+	}
+	return b[i]
 }

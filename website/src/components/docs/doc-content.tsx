@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router"
 import * as React from "react"
 
+import { copyText, markCopied } from "@/lib/copy"
 import { useLanguage } from "@/lib/i18n"
 import { localePath } from "@/lib/locale"
 
@@ -17,11 +18,8 @@ export function DocContent({ html }: { html: string }) {
       const target = e.target as Element
       const copy = target.closest<HTMLButtonElement>(".copy-button")
       if (copy) {
-        const code = copy.parentElement?.querySelector("pre")?.textContent ?? ""
-        void navigator.clipboard.writeText(code).then(() => {
-          copy.dataset.copied = ""
-          setTimeout(() => delete copy.dataset.copied, 1500)
-        })
+        const code = copy.closest(".code-block")?.querySelector("pre")?.textContent ?? ""
+        void copyText(code).then((ok) => ok && markCopied(copy))
         return
       }
       const a = target.closest("a")

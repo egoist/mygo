@@ -132,6 +132,28 @@ func TestCoreTextItalicFallbackSpans(t *testing.T) {
 	}
 }
 
+// An upright span in an italic text of a font without an italic face, as
+// a CJK one, is not slanted: its runes stay upright, the others slanted,
+// in one font Core Text would shape as one run.
+func TestCoreTextUprightFallbackSpans(t *testing.T) {
+	s := newSystem()
+	for _, family := range []string{"Helvetica", "PingFang SC"} {
+		for _, text := range []string{"中文中文", "😀文中文"} {
+			l := s.Layout(Params{Text: text, Style: Style{Family: family, Size: 32, Italic: true},
+				Spans: EncodeSpans([]Span{{End: 2}, {End: 4, Upright: true}})})
+			for _, g := range l.Lines[0].Glyphs {
+				want := obliqueSkew
+				if g.Cluster >= 2 || g.Font.color {
+					want = 0
+				}
+				if got := ct.fontGetMatrix(g.Font.native).c; got != want {
+					t.Fatalf("%s %q cluster %d: skew %v, want %v", family, text, g.Cluster, got, want)
+				}
+			}
+		}
+	}
+}
+
 // Core Text draws color glyphs upright whatever the font's matrix, so
 // emoji in italic text keep the upright font, as in WebKit.
 func TestCoreTextItalicColorGlyphs(t *testing.T) {

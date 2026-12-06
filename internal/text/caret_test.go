@@ -380,3 +380,16 @@ func visualStopsFullScan(l *Layout, li int) []caretStop {
 	})
 	return stops
 }
+
+// TestBoundaries steps over whole graphemes, a combining mark and an
+// emoji with its skin tone among them, and stays within the text.
+func TestBoundaries(t *testing.T) {
+	l := &Layout{Runes: []rune("éx👍🏽")} // graphemes at 0, 2, 3, then 5
+	for _, c := range []struct{ at, prev, next int }{
+		{0, 0, 2}, {1, 0, 2}, {2, 0, 3}, {3, 2, 5}, {4, 3, 5}, {5, 3, 5}, {9, 5, 5},
+	} {
+		if p, n := l.PreviousBoundary(c.at), l.NextBoundary(c.at); p != c.prev || n != c.next {
+			t.Errorf("at %d: previous %d, next %d, want %d and %d", c.at, p, n, c.prev, c.next)
+		}
+	}
+}

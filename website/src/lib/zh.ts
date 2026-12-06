@@ -20,6 +20,7 @@ export const zh: Record<string, string> = {
   System: "系统",
   Close: "关闭",
   Copy: "复制",
+  "Copy code": "复制代码",
   "Search docs…": "搜索文档…",
   "Search docs": "搜索文档",
   "Search the docs": "搜索文档",
@@ -51,45 +52,176 @@ export const zh: Record<string, string> = {
   "MyGo — Desktop apps in Go, with native UI or a web frontend": "MyGo — 用 Go 构建桌面应用，支持原生 UI 或 Web 前端",
   "Desktop apps in Go.": "用 Go 构建桌面应用。",
   "Tiny, fast, fully typed.": "小巧、快速、一应俱全",
-  "One small binary for macOS, Windows and Linux. Native UI or a web frontend in Go, with installers and auto-updates included.":
-    "用 Go 构建桌面应用，界面可选原生 UI 或 Web 前端。在 macOS、Windows 和 Linux 上都只需一个小巧的可执行文件，还支持生成安装包和自动更新。",
+  "A Go framework for desktop apps, with native UI or a web frontend.": "用 Go 构建桌面应用的框架，界面可选原生 UI 或 Web 前端。",
+  "One small binary for macOS, Windows and Linux, with typed IPC, installers and signed auto-updates built in, and the same app on iOS and Android.":
+    "在 macOS、Windows 和 Linux 上都只需一个小巧的可执行文件，内置类型安全的 IPC、安装包和带签名的自动更新，同一个应用还能运行在 iOS 和 Android 上。",
   "Get started": "开始使用",
+  "Sponsored by": "赞助商",
   "Become a sponsor": "成为赞助商",
-  "Kind of window": "窗口类型",
-  "Web frontend": "Web 前端",
-  "is generated from main.go, with the types of your structs and the docs of your methods.": "由 main.go 生成，包含你的结构体类型和方法文档。",
-  "No webview": "无 webview",
-  "The view is a Go function of your app's state. MyGo calls it to build each frame and draws it on the GPU, with Metal, Direct3D or OpenGL: no HTML, no JavaScript, no bindings.":
-    "视图用 Go 函数描述，根据应用状态生成界面。MyGo 每帧调用这个函数，再通过 Metal、Direct3D 或 OpenGL 在 GPU 上绘制，无需 HTML、JavaScript 或绑定代码。",
-  "Its windows open at once, and an app of native UI alone needs only Go to build and no webview to run.":
-    "窗口一启动就能显示。纯原生 UI 应用只需 Go 即可构建，运行时无需 webview。",
-  "Start a project": "创建项目",
   Binary: "二进制文件",
   "Memory, native UI": "内存（原生 UI）",
   "Memory, webview included": "内存（含 webview）",
   "CPU at idle": "空闲时 CPU 占用",
+  "On this page": "本页内容",
+  layout: "布局",
+  paint: "绘制",
+  redraw: "重绘",
+  drawing: "正在绘制",
+  "idle, no frames drawn": "空闲，不绘制任何帧",
+  "The framework": "框架概览",
+  "Coding agents": "编程智能体",
+  "Phones and browsers": "手机与浏览器",
+  FAQ: "常见问题",
+
+  // The home page's index of features.
+  "Everything a desktop app needs.": "桌面应用所需，一应俱全。",
+  "Windows of native UI or web pages, the desktop's APIs, and all it takes to ship, in one Go module with no cgo.":
+    "原生 UI 或网页窗口、桌面 API，以及发布所需的一切，都在一个无需 cgo 的 Go 模块中。",
+  Interfaces: "界面",
+  "Views in Go, drawn on the GPU, with no webview at all.": "用 Go 编写视图，由 GPU 绘制，完全不需要 webview。",
   "Web frontends": "Web 前端",
-  "Any web stack, in the webview the OS already has: WKWebView, WebKitGTK, WebView2. No browser bundled.":
-    "前端技术栈不限，页面在系统自带的 webview 中运行：WKWebView、WebKitGTK、WebView2。无需打包浏览器。",
-  "Interfaces written in Go alone and drawn on the GPU: flexbox and grid layout, widgets, text editing, screen reader support. No webview at all.":
-    "仅用 Go 编写界面并由 GPU 绘制：支持 flexbox 和 grid 布局、控件、文本编辑与屏幕阅读器。完全不需要 webview。",
+  "Web frontend": "Web 前端",
+  "Any web stack, in the webview the OS already has.": "前端技术栈不限，运行在系统自带的 webview 中。",
   "Typed IPC": "类型安全的 IPC",
-  "Pages call bound Go services, stream values through channels and get typed events. The TypeScript client is generated from your Go code.":
-    "页面可以调用已绑定的 Go 服务，通过通道流式接收数据，并订阅带类型的事件。TypeScript 客户端直接从你的 Go 代码生成。",
+  "Bound services, channels and events, with a generated client.": "绑定服务、通道和事件，客户端自动生成。",
+  Plugins: "插件",
+  "SQLite, fetch, WebSockets, Liquid Glass, a terminal and more.": "SQLite、fetch、WebSocket、Liquid Glass、终端等。",
+  "The desktop": "桌面",
+  Windows: "窗口",
+  "Pages or native UI, in panels, flyouts, child and modal windows.": "网页或原生 UI，可放在面板、浮出窗口、子窗口和模态窗口中。",
+  "Menus and tray": "菜单与托盘",
+  "Menu bars, context menus, the Dock's menu and tray icons.": "菜单栏、右键菜单、Dock 菜单和托盘图标。",
   "Desktop APIs": "桌面 API",
-  "Windows, menus, tray, dialogs, notifications, global shortcuts, deep links, file associations and more, for windows of both kinds.":
-    "两种窗口都支持窗口管理、菜单、托盘、对话框、通知、全局快捷键、深度链接、文件关联等桌面功能。",
-  "Pure Go, no cgo": "纯 Go，无 cgo",
-  "Build for every platform from any machine.": "在任意机器上都能交叉编译各平台的应用。",
-  "Ready to ship": "从打包到发布",
-  "App bundles and disk images, Windows installers, Debian and RPM packages, code signing, notarization and signed auto-updates.":
-    "支持生成应用包、磁盘映像、Windows 安装程序、Debian 和 RPM 软件包，并提供代码签名、公证和带签名校验的自动更新。",
+  "Dialogs, notifications, the clipboard, global shortcuts, power and more.": "对话框、通知、剪贴板、全局快捷键、电源管理等。",
+  Documents: "文档",
+  "Document-based apps, with autosave and recovery, on every platform.": "在各平台上构建基于文档的应用，支持自动保存和恢复。",
+  "The toolkit": "UI 工具包",
+  Layout: "布局",
+  "Rows, columns, flexbox and grids, from left or right.": "行、列、flexbox 和网格，支持从左到右或从右到左。",
+  "Text input": "文本输入",
+  "Text fields and editors, with input methods and on-screen keyboards.": "文本框和编辑器，支持输入法和屏幕键盘。",
+  Accessibility: "无障碍",
+  "VoiceOver, Narrator, NVDA and Orca read and act on native UI.": "VoiceOver、讲述人、NVDA 和 Orca 都能朗读并操作原生 UI。",
+  Testing: "测试",
+  "Views run without a window, as fast as a unit test.": "视图无需窗口即可运行，和单元测试一样快。",
+  Shipping: "发布",
+  Distribution: "打包分发",
+  "App bundles, disk images, installers, Debian and RPM packages.": "应用包、磁盘映像、安装程序，以及 Debian 和 RPM 软件包。",
+  Updates: "更新",
+  "Signed auto-updates, delta updates and an update window.": "带签名的自动更新、增量更新和更新窗口。",
+  "GitHub Actions": "GitHub Actions",
+  "Build, sign and release every platform when you push a tag.": "推送标签时，为各平台构建、签名并发布。",
+  "Catalogs of messages, a typed function each, with plural forms.": "消息目录，每条消息生成一个类型化函数，支持复数形式。",
+
+  // The home page's sections.
+  "Native UI, drawn by MyGo.": "原生 UI，由 MyGo 绘制。",
+  "Interfaces written in Go alone, drawn on the GPU with Metal, Direct3D or Vulkan. No HTML, no JavaScript and no webview, so windows open at once and take little memory.":
+    "仅用 Go 编写界面，通过 Metal、Direct3D 或 Vulkan 在 GPU 上绘制。无需 HTML、JavaScript 或 webview，窗口即开即显，内存占用很小。",
+  "Views in Go alone.": "纯 Go 编写的视图。",
+  "A view runs once and follows the app's state in signals. Flexbox and grid layout, widgets, text editing, animations and screen reader support.":
+    "视图只运行一次，通过 signal 跟随应用状态更新。支持 flexbox 和网格布局、控件、文本编辑、动画与屏幕阅读器。",
+  "Native UI docs": "原生 UI 文档",
+  "Tested without a window.": "无需窗口即可测试。",
+  "Click, type and read a view in a plain go test, with what screen readers see and announce.":
+    "在普通的 go test 中点击、输入并读取视图，还能检查屏幕阅读器看到和播报的内容。",
+  "Testing docs": "测试文档",
+  "Any web frontend, typed end to end.": "任意 Web 前端，端到端类型安全。",
+  "Build pages with any web tools, in the webview the OS already has: WKWebView, WebKitGTK, WebView2. No browser bundled, and no API to write: pages call your Go.":
+    "用任意 Web 工具构建页面，运行在系统自带的 webview 中：WKWebView、WebKitGTK、WebView2。无需打包浏览器，也无需编写 API：页面直接调用你的 Go 代码。",
+  "Bind a Go service.": "绑定 Go 服务。",
+  "Bind a value, and pages call its exported methods, with their errors and cancellation.": "绑定一个值，页面即可调用它的导出方法，并获得错误信息和取消能力。",
+  "Bindings docs": "绑定文档",
+  "A client generated from your Go.": "从 Go 代码生成的客户端。",
+  "The TypeScript client has the types of your structs and the docs of your methods, and follows your Go as you change it.":
+    "TypeScript 客户端包含你的结构体类型和方法文档，并随 Go 代码的修改同步更新。",
+  "Frontend docs": "前端文档",
+  "Stream values through channels.": "通过通道流式传输数据。",
+  "A method sends values as it works, and the page reads them with for await. Typed events reach one window or all of them.":
+    "方法在运行时持续发送数据，页面用 for await 读取。带类型的事件可以发给单个窗口或所有窗口。",
+  "Channels docs": "通道文档",
+  "Typed on the page too.": "页面端同样类型安全。",
+  "Channels are async iterables, and events are typed from the Go struct they carry.": "通道是异步可迭代对象，事件的类型来自它所携带的 Go 结构体。",
+  "Events docs": "事件文档",
+  "The desktop, from Go.": "用 Go 掌控桌面。",
+  "Windows, menus, tray icons, dialogs, notifications, global shortcuts, deep links and file associations, for windows of both kinds, and safe to call from any goroutine.":
+    "窗口、菜单、托盘图标、对话框、通知、全局快捷键、深度链接和文件关联，两种窗口都能使用，并且可以在任意 goroutine 中安全调用。",
+  "Menus as plain values.": "菜单就是普通的值。",
+  "Menu bars, context menus and the Dock's, with roles for the standard items, accelerators, checkboxes and radio groups.":
+    "菜单栏、右键菜单和 Dock 菜单，支持标准菜单项角色、快捷键、复选框和单选组。",
+  "Menus docs": "菜单文档",
+  "Tray icons.": "托盘图标。",
+  "An icon in the menu bar or the notification area, with a menu and a title, tinted to match the menu bar on macOS.":
+    "菜单栏或通知区域中的图标，可带菜单和标题，在 macOS 上自动着色以匹配菜单栏。",
+  "Tray docs": "托盘文档",
+  "Dialogs and notifications.": "对话框与通知。",
+  "The system's open and save panels, message boxes with destructive buttons, and notifications that bring the app back when clicked.":
+    "系统的打开和保存面板、带破坏性按钮的消息框，以及点击后能唤回应用的通知。",
+  "Desktop API docs": "桌面 API 文档",
+  "Ready to ship.": "随时可以发布。",
+  "App bundles and disk images, Windows installers, Debian and RPM packages and PKGBUILDs, signed and notarized, with signed auto-updates.":
+    "应用包和磁盘映像、Windows 安装程序、Debian 和 RPM 软件包以及 PKGBUILD，均可签名和公证，并支持带签名的自动更新。",
+  "One config, every platform.": "一份配置，覆盖所有平台。",
+  "Name, identifier, version, signing, notarization and updates, typed, in mygo.config.ts.": "名称、标识符、版本、签名、公证和更新，都在带类型的 mygo.config.ts 中配置。",
+  "Distribution docs": "打包分发文档",
+  "Signed auto-updates.": "带签名的自动更新。",
+  "Updates signed with your key, from GitHub Releases, S3 or any server, with delta updates. Ask in your own UI, or show Sparkle's window.":
+    "更新用你的密钥签名，可来自 GitHub Releases、S3 或任意服务器，并支持增量更新。可以用自己的界面提示，也可以显示 Sparkle 风格的更新窗口。",
+  "Updates docs": "更新文档",
+  "Pure Go, no cgo.": "纯 Go，无 cgo。",
+  "Build for every desktop from any machine, or let a GitHub Actions workflow build, sign and release them when you push a tag.":
+    "在任意机器上为各桌面平台构建，或在推送标签时让 GitHub Actions 工作流完成构建、签名和发布。",
+  "GitHub Actions docs": "GitHub Actions 文档",
+  "Phones and browsers too.": "手机和浏览器也能运行。",
+  "The same app runs on iPhones, iPads and Android, with its Go code, its bound services and its events unchanged, and its native UI runs in browsers.":
+    "同一个应用可以运行在 iPhone、iPad 和 Android 上，Go 代码、绑定服务和事件都无需改动；它的原生 UI 还能在浏览器中运行。",
+  "iOS and Android.": "iOS 和 Android。",
+  "Pages in the system's web view, native UI on the GPU, live reload on a simulator, an emulator or a device, and builds for the App Store and Google Play.":
+    "页面运行在系统的 web view 中，原生 UI 由 GPU 绘制；可在模拟器或真机上实时重载，并构建用于 App Store 和 Google Play 的安装包。",
+  "Phones docs": "手机文档",
+  "Native UI in the browser.": "浏览器中的原生 UI。",
+  "Compiled to WebAssembly and drawn with WebGL 2 by the same renderer, with nothing changed in the app.": "编译为 WebAssembly，由同一个渲染器通过 WebGL 2 绘制，应用无需任何改动。",
+  "Browsers docs": "浏览器文档",
+  "Built for coding agents.": "为编程智能体而设计。",
+  "New projects come with skills that teach agents MyGo's practices, and agents can drive the running app to see what they changed.":
+    "新项目自带技能，让智能体了解 MyGo 的最佳实践；智能体还能操作运行中的应用，查看自己改动的效果。",
+  "Skills in every project.": "每个项目都带有技能。",
+  "mygo init puts them in .agents/skills/, and mygo install-skills refreshes them when you upgrade.": "mygo init 会把它们放进 .agents/skills/，升级后用 mygo install-skills 刷新。",
+  "CLI docs": "CLI 文档",
+  "Agents drive the app.": "智能体操作应用。",
+  "mygo-automation reads a window's elements and acts on them in short commands, printing what changed.": "mygo-automation 用简短的命令读取并操作窗口中的元素，并打印发生的变化。",
+  "Automation docs": "自动化文档",
+
+  // The home page's questions, and its end.
+  "Questions and answers.": "常见问题。",
+  "Do I need to know JavaScript?": "我需要会 JavaScript 吗？",
+  "No. Windows of native UI are written in Go alone, and an app of native UI alone needs only Go to build. A web frontend is there when you want one, built with any web tools.":
+    "不需要。原生 UI 窗口完全用 Go 编写，纯原生 UI 应用只需 Go 即可构建。需要时也可以使用 Web 前端，用任意 Web 工具构建。",
+  "Does MyGo use cgo?": "MyGo 使用 cgo 吗？",
+  "Not on desktops or in browsers: MyGo calls the system's libraries without cgo, so every desktop builds from any machine. iOS and Android link with Xcode's and the NDK's clang, as Go needs for them.":
+    "桌面和浏览器上不使用：MyGo 不借助 cgo 调用系统库，因此在任意机器上都能构建各桌面平台的应用。iOS 和 Android 按 Go 的要求，分别用 Xcode 和 NDK 的 clang 链接。",
+  "Which Go version does MyGo need?": "MyGo 需要哪个 Go 版本？",
+  "Go 1.27.3 or later. A project with a web frontend also uses Bun to run its tools; no app needs it to run.":
+    "Go 1.27.3 或更高版本。带 Web 前端的项目还会用 Bun 运行工具，但应用运行时并不需要它。",
+  "Which platforms does it run on?": "支持哪些平台？",
+  "macOS, Windows and Linux, with web pages in the webview each has or native UI on the GPU. The same app runs on iOS and Android, and its native UI in browsers.":
+    "macOS、Windows 和 Linux：网页运行在各平台自带的 webview 中，原生 UI 由 GPU 绘制。同一个应用还能运行在 iOS 和 Android 上，原生 UI 也能在浏览器中运行。",
+  "How small is an app?": "应用有多小？",
+  "A hello world is about 7 MB on macOS. With native UI it takes about 44 MB of memory, or 62 MB with a webview's processes. An app pays only for the features it uses.":
+    "在 macOS 上，hello world 约 7 MB。使用原生 UI 时内存约 44 MB，算上 webview 的进程约 62 MB。应用只为用到的功能付出体积。",
+  "Can one app have both web pages and native UI?": "一个应用能同时使用网页和原生 UI 吗？",
+  "Yes. Each window shows one or the other, and native UI can show web pages inside it, under the menus and dialogs it shows over them.":
+    "可以。每个窗口显示其中一种，原生 UI 中也可以嵌入网页，并在网页上方显示菜单和对话框。",
+  "Is MyGo open source?": "MyGo 开源吗？",
+  "Yes, under the MIT license.": "是的，采用 MIT 许可证。",
+  "Start building with MyGo.": "开始用 MyGo 构建应用。",
+  "Create a project with one command, and open its first window in minutes.": "一条命令创建项目，几分钟内打开第一个窗口。",
+  "Or native UI, with Go alone:": "或者只用 Go 创建原生 UI 项目：",
 
   // /benchmarks.
   "Benchmarks · MyGo": "基准测试 · MyGo",
   "The same apps, in four frameworks.": "同一批应用，四种框架。",
-  "The same small apps written with MyGo's native UI, GPUI, GPUI Fast and egui, each the usual way of its framework, showing the same text in windows of the same size, and measured on the same Mac.":
-    "用 MyGo 的原生 UI、GPUI、GPUI Fast 和 egui 分别编写的同一批小应用。每个应用都采用其框架的常规写法，在相同尺寸的窗口中显示相同的文本，并在同一台 Mac 上测量。",
+  "The same small apps written with MyGo's native UI, GPUI, nsh and zgui, each the usual way of its framework, showing the same text in windows of the same size, and measured on the same Mac.":
+    "用 MyGo 的原生 UI、GPUI、nsh 和 zgui 分别编写的同一批小应用。每个应用都采用其框架的常规写法，在相同尺寸的窗口中显示相同的文本，并在同一台 Mac 上测量。",
   "The apps": "应用源码",
   "How they are measured": "测量方法",
   "The data": "数据",
@@ -104,12 +236,12 @@ export const zh: Record<string, string> = {
     "测试期间，这台 Mac 仍在正常使用。各框架交替运行，以尽量均衡日常使用带来的干扰。",
   "CPU per frame has moved by as much as a third between full runs of the same build, more than the range of one run shows: read small gaps as ties.":
     "即使使用同一个构建版本，不同轮完整测试的每帧 CPU 时间也可能相差三分之一，比单轮测试显示的波动范围更大。因此，细微差距应视为没有明显差别。",
-  "MyGo's list measures its rows, which may differ in height, where the uniform lists of GPUI and GPUI Fast and egui's rows take one height for all.":
-    "MyGo 的列表会测量每一行，行高可能各不相同；而 GPUI、GPUI Fast 和 egui 的列表则让所有行采用统一的行高。",
-  "GPUI Fast is a fork of GPUI that keeps what did not change between frames. Its list scrolls from outside the view, as a wheel does, so that its cached rows apply; the other scenes change every frame.":
-    "GPUI Fast 是 GPUI 的一个分支，会缓存帧间未变化的内容。测试通过视图外部的操作驱动列表滚动，模拟滚轮输入，让行缓存能够生效；其他测试场景则每帧都会更新内容。",
-  "MyGo, GPUI and GPUI Fast draw text with the system's font and egui with its own. The crates of GPUI and GPUI Fast come without widgets, so their buttons are styled elements, and without scroll bars.":
-    "MyGo、GPUI 和 GPUI Fast 使用系统字体，egui 使用自带字体。GPUI 和 GPUI Fast 的 crate 不自带控件，因此测试中的按钮由普通元素设置样式实现，列表也没有滚动条。",
+  "MyGo and nsh measure list rows, which may differ in height, where GPUI's uniform_list and zgui's VirtualList take one fixed height for all rows.":
+    "MyGo 和 nsh 的列表会测量每一行，行高可能各不相同；而 GPUI 的 uniform_list 和 zgui 的 VirtualList 则让所有行采用统一的固定行高。",
+  "nsh runs in pure Rust (without QuickJS) on its native macOS AppKit/CoreText backend. MyGo, GPUI and zgui render into Metal/wgpu surfaces.":
+    "nsh 以纯 Rust（不含 QuickJS）运行在其原生 macOS AppKit/CoreText 后端上；MyGo、GPUI 和 zgui 则渲染到 Metal/wgpu 表面。",
+  "All four draw text with system fonts. GPUI's crate comes without widgets, so its buttons are styled elements and its list has no scroll bar.":
+    "四个框架均使用系统字体渲染文本。GPUI 的 crate 不自带控件，因此测试中的按钮由普通元素设置样式实现，列表也没有滚动条。",
   "higher is better": "越高越好",
   "{label}: {low} to {high} over {runs} runs": "{label}：{low} 至 {high}，共 {runs} 次运行",
   Measured: "测量时间",
@@ -174,8 +306,8 @@ export const zh: Record<string, string> = {
   // The descriptions of the pages, which their heads give to search engines.
   "Build desktop apps in Go. Windows draw native UI that MyGo paints on the GPU, written in Go alone with package ui, or show a web frontend in the system webview that calls Go through a TypeScript client generated from your code. Pure Go with no cgo, and a few megabytes per app.":
     "用 Go 构建桌面应用：使用 ui 包以纯 Go 编写原生 UI，由 MyGo 在 GPU 上绘制；或选择 Web 前端，在系统 webview 中运行，通过自动生成的 TypeScript 客户端调用 Go 代码。无需 cgo，每个应用仅几 MB。",
-  "MyGo's native UI, GPUI, GPUI Fast and egui on the same apps: startup, memory, scrolling a long list, a live dashboard and wrapping text, measured on the same machine.":
-    "MyGo 的原生 UI、GPUI、GPUI Fast 和 egui 运行同一批应用的对比：启动、内存、滚动长列表、实时仪表盘与文本换行，均在同一台机器上测量。",
+  "MyGo's native UI, GPUI, nsh and zgui on the same apps: startup, memory, scrolling a long list, a live dashboard and wrapping text, measured on the same machine.":
+    "MyGo 的原生 UI、GPUI、nsh 和 zgui 运行同一批应用的对比：启动、内存、滚动长列表、实时仪表盘与文本换行，均在同一台机器上测量。",
   "Apps built with MyGo by the community, with native UI or a web frontend.": "社区使用 MyGo 构建的应用，包括原生 UI 应用和 Web 前端应用。",
   "Sponsor MyGo for $500 per month: your banner in the README and on the website.": "每月 500 美元赞助 MyGo：你的横幅将显示在 README 和网站上。",
 
