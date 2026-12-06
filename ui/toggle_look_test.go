@@ -106,6 +106,7 @@ func TestToggleRingsItsMark(t *testing.T) {
 		{"CheckboxGroup", func() { CheckboxGroup("Mail", func() {}) }, 16, 16},
 		{"Radio", func() { Radio(NewSignal(1), 1, "Mail") }, 16, 16},
 		{"Switch", func() { Switch(NewSignal(true), "Wi-Fi") }, 36, 20},
+		{"Switch without a label", func() { Switch(NewSignal(false), "") }, 36, 20},
 	} {
 		tt := NewTester(func() {
 			k.view()
@@ -134,5 +135,29 @@ func TestToggleRingsItsMark(t *testing.T) {
 				t.Errorf("%s: its ring is left as the focus goes: %+v", k.name, op.Rect)
 			}
 		}
+	}
+}
+
+// A switch without a label is as large as its track, as a Switch was
+// before it took one: a click beside it does not turn it.
+func TestSwitchAloneIsItsTrack(t *testing.T) {
+	on := NewSignal(false)
+	var sw Element
+	tt := NewTester(func() {
+		Column().Children(func() { sw = Switch(on, "") })
+	}, 300, 100)
+	tt.Frame()
+	if b := sw.Bounds(); b.W != 36 || b.H != 20 {
+		t.Fatalf("a switch without a label is %v, want 36×20", b)
+	}
+	tt.ClickAt(Point{200, 10})
+	tt.Frame()
+	if on.Get() {
+		t.Fatal("a click beside the switch turned it on")
+	}
+	tt.ClickAt(Point{18, 10})
+	tt.Frame()
+	if !on.Get() {
+		t.Fatal("a click on the switch did not turn it on")
 	}
 }

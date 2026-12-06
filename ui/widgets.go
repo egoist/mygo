@@ -160,11 +160,27 @@ func paintCheck(p *Painter, r Rect, mixed bool) {
 	p.StrokePath(&path, 2, ink)
 }
 
+// The look of a switch's row; without a label, it is as large as its
+// track, as a Switch was before it took one.
+var (
+	switchStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.NoShrink(true))
+	}}
+	switchAloneStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(switchStyle.get(), style.Width(36), style.Height(20))
+	}}
+)
+
 // Switch returns a switch, which turns on on and off.
 func Switch(on *Signal[bool], label string) Element {
 	c := here()
-	// Its track rings its focus.
-	el := SwitchBase(on).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Label(label).FocusRing(false)
+	// Its track rings its focus. Without a label, it is as large as its
+	// track.
+	st := switchStyle.get()
+	if label == "" {
+		st = switchAloneStyle.get()
+	}
+	el := SwitchBase(on).baseStyle(st).Label(label).FocusRing(false)
 	el.Children(func() {
 		// A track of 36 by 20 and a knob that slides across it in 140
 		// ms, painted as one: on at the end, the left right to left, as
