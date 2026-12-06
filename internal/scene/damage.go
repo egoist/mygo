@@ -118,9 +118,13 @@ func (d *Differ) Invalidate() { d.valid = false }
 // until the next Diff.
 func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.diffs++
-	d.keptMode = d.valid && s.Frame != 0 && s.KeptFrom != 0 && s.KeptFrom == d.frame && len(d.raw) == d.count
+	// A scene painted from the last one is compared by its Kept runs, and
+	// the last scene itself, given again (a frame held, as a video's), op
+	// for op in place: the Frame of a scene changes with what it holds.
+	again := s.Frame != 0 && s.Frame == d.frame && len(s.Ops) == d.count
+	d.keptMode = d.valid && s.Frame != 0 && (s.KeptFrom != 0 && s.KeptFrom == d.frame || again) && len(d.raw) == d.count
 	if d.keptMode {
-		d.mapKept(s)
+		d.mapKept(s, again)
 	}
 	d.next = d.opBounds(s, d.next[:0])
 	d.pre, d.suf, d.n, d.m = 0, 0, 0, len(s.Ops)
@@ -511,13 +515,20 @@ func (d *Differ) opBounds(s *Scene, out []image.Rectangle) []image.Rectangle {
 	return out
 }
 
-// mapKept sets d.from, from the Kept runs of s, the scene Diff is given.
-func (d *Differ) mapKept(s *Scene) {
+// mapKept sets d.from, from the Kept runs of s, the scene Diff is given,
+// or each op to itself for the last scene given again.
+func (d *Differ) mapKept(s *Scene, again bool) {
 	m := len(s.Ops)
 	if cap(d.from) < m {
 		d.from = make([]int32, m)
 	}
 	d.from = d.from[:m]
+	if again {
+		for j := range d.from {
+			d.from[j] = int32(j)
+		}
+		return
+	}
 	for j := range d.from {
 		d.from[j] = -1
 	}
@@ -646,11 +657,14 @@ func (d *Differ) Remember(s *Scene) {
 	d.clear, d.text = s.Clear, s.Text
 	d.frame, d.count = s.Frame, len(s.Ops)
 	d.raw, d.rawNext = d.rawNext, d.raw
-	d.stored = s.Frame == 0
+	// A scene painted from the last one (KeptFrom) is followed by one
+	// painted from it, as a window paints, which is compared by its Kept
+	// runs: no op of it needs keeping, but where they draw (bounds, raw),
+	// whether its clips hold reshaped ops (encloses) and its images'
+	// versions. A scene painted whole, as a Recorder's are, is kept to
+	// compare op by op.
+	d.stored = s.Frame == 0 || s.KeptFrom == 0
 	if !d.stored {
-		// The next scene is compared by its Kept runs: no op of this one
-		// needs keeping, but where they draw (bounds, raw), whether its
-		// clips hold reshaped ops (encloses) and its images' versions.
 		clear(d.ops)
 		d.ops = d.ops[:0]
 		clear(d.effects)
