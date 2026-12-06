@@ -1243,6 +1243,10 @@ func (p *Painter) text(id nodeID, x, y float32) {
 	l, _, r, _ := st.edges()
 	cw := max(n.w-l-r, 0)
 	l2 := e.shape(id, cw)
+	if tc := &e.tcache[id]; tc.ok && tc.tsGen == e.textStyleGen && tc.plain && !e.themed && e.motion == nil && e.ext[id] == nil {
+		p.Text(l2, x, y, tc.color)
+		return
+	}
 	// The style's color as it is now: a new TextColor repaints, and
 	// shapes nothing again.
 	outer := p.ts

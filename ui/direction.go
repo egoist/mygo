@@ -112,6 +112,7 @@ func (e *engine) setDirection(rtl bool) {
 // redirect lays out and paints anew what is in id, whose direction
 // changed, its texts shaped anew.
 func (e *engine) redirect(id nodeID) {
+	e.bumpTextStyle()
 	e.markTree(id, dirtyLayout|dirtyText|dirtyPaint|dirtyAccess)
 	e.changed(e.dirSig)
 	var walk func(nodeID)

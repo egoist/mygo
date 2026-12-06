@@ -356,8 +356,17 @@ type textCache struct {
 	l *text.Layout
 	// width is the width it was shaped at.
 	width float32
+	// tsGen is engine.textStyleGen when color, plain and l.Params's style
+	// fields were resolved for this node.
+	tsGen uint32
 	color style.Color
 	ok    bool
+	// owned reports that l is private to this node and reused in place via
+	// text.System.LayoutInto rather than shared with the layout cache.
+	owned bool
+	// plain reports that the resolved textStyle has no decorations, custom
+	// text stroke/shadow/background or maxLines clipping.
+	plain bool
 }
 
 // growNodes doubles the capacity of the parallel node tables at once,
@@ -457,6 +466,11 @@ func (e *engine) link(parent, id, before nodeID) {
 	n := e.n(id)
 	p := e.n(parent)
 	n.parent = parent
+	if n.kind == kindText {
+		e.tcache[id].tsGen = 0
+	} else if n.first != 0 {
+		e.bumpTextStyle()
+	}
 	if before == 0 {
 		n.prev, n.next = p.last, 0
 		if p.last != 0 {
@@ -707,6 +721,22 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			child = p
 			continue
 		}
+		if lay != 0 && e.isTightBoundary(p) {
+			if pn.dirty&(dirtyLayout<<16) == 0 {
+				pn.dirtyKid = child
+				e.tightDirty = append(e.tightDirty, p)
+			} else if pn.dirtyKid != child {
+				pn.dirtyKid = dirtyKidMany
+			}
+			pn.dirty |= up
+			lay = 0
+			up &^= dirtyLayout << 16
+			if up == 0 {
+				break
+			}
+			child = p
+			continue
+		}
 		if lay != 0 {
 			if pn.dirty&(dirtyLayout<<16) == 0 {
 				pn.dirtyKid = child
@@ -869,6 +899,9 @@ func (e *engine) restyle(id nodeID) {
 		// boxes, as web views, looks again.
 		e.moved++
 		e.repose(id)
+	}
+	if d&(dirtyInherit|dirtyText) != 0 {
+		e.bumpTextStyle()
 	}
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint

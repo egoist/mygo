@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -49,6 +50,22 @@ func Textf(format string, args ...any) Element {
 	if !reactive {
 		e.setText(id, fmt.Sprintf(format, args...))
 		return el
+	}
+	// Fast paths for the common single-value reactive formats ("%d", "%.2f")
+	// avoid fmt.Sprintf boxing and formatter overhead on high-frequency updates.
+	if len(args) == 1 {
+		switch format {
+		case "%d":
+			if r, ok := args[0].(interface{ Get() int }); ok {
+				bindReactive(func() string { return strconv.Itoa(r.Get()) }, func(s string) { e.setText(id, s) })
+				return el
+			}
+		case "%.2f":
+			if r, ok := args[0].(interface{ Get() float64 }); ok {
+				bindReactive(func() string { return strconv.FormatFloat(r.Get(), 'f', 2, 64) }, func(s string) { e.setText(id, s) })
+				return el
+			}
+		}
 	}
 	// Signals and memos format as their values (fmt.Formatter), read as
 	// the binding runs.
@@ -313,6 +330,14 @@ func (e *engine) inheritText(out *textStyle, s *cstyle, waveSet *bool) {
 	}
 }
 
+// bumpTextStyle advances textStyleGen so cached text styles are re-resolved.
+func (e *engine) bumpTextStyle() {
+	e.textStyleGen++
+	if e.textStyleGen == 0 {
+		e.textStyleGen = 1
+	}
+}
+
 // setLanguage has the texts naming no language of their own shaped in
 // tag (text.System.SetLanguage) from the next frame. The shaping a text
 // keeps to break its lines again (shape) is the old language's glyphs,
@@ -321,6 +346,7 @@ func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
 	e.changed(e.localeSig)
 	e.tellLanguage(tag)
+	e.bumpTextStyle()
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }
@@ -342,7 +368,52 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
 		return tc.l
 	}
+	if tc.owned && tc.l != nil && tc.tsGen == e.textStyleGen && !e.themed && e.motion == nil && e.ext[id] == nil && e.n(id).first == 0 {
+		p := tc.l.Params
+		p.Text = e.texts[id]
+		if width < inf {
+			p.Width = max(width, 0.01)
+		} else {
+			p.Width = 0
+		}
+		e.text.LayoutInto(tc.l, p)
+		e.stats.Shaped++
+		tc.width, tc.ok = width, true
+		return tc.l
+	}
 	p, ts := e.textParams(id, width)
+	var tsGen uint32
+	var plain bool
+	if !e.themed && e.motion == nil && e.ext[id] == nil && e.n(id).first == 0 {
+		tsGen = e.textStyleGen
+		plain = ts.plain() && !ts.underline && !ts.strike && ts.maxLines == 0
+	}
+	canOwn := e.n(id).first == 0
+	if canOwn {
+		if x := e.ext[id]; x != nil && x.content != nil {
+			canOwn = false
+		}
+	}
+	if tc.owned && canOwn && tc.l != nil {
+		e.text.LayoutInto(tc.l, p)
+		e.stats.Shaped++
+		tc.width, tc.color, tc.ok, tc.tsGen, tc.plain = width, ts.color, true, tsGen, plain
+		return tc.l
+	}
+	if canOwn && tc.l != nil && (tc.l.Params.Text != p.Text || (tc.l.Params.Width != p.Width && p.Width > 0 && !p.NoWrap && tc.l.Params.Text == p.Text && tc.l.Params.Style == ts.ts && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL)) {
+		// Changing text or repeatedly rewrapping paragraph: switch this node
+		// to a private Layout reused in place to avoid churning the shared cache.
+		owned := &text.Layout{}
+		if tc.l.Params.Text == p.Text && len(tc.l.Runes) > 0 {
+			owned.Params.Text = tc.l.Params.Text
+			owned.Runes = make([]rune, len(tc.l.Runes))
+			copy(owned.Runes, tc.l.Runes)
+		}
+		e.text.LayoutInto(owned, p)
+		e.stats.Shaped++
+		*tc = textCache{l: owned, width: width, tsGen: tsGen, color: ts.color, ok: true, owned: true, plain: plain}
+		return owned
+	}
 	var l *text.Layout
 	if tc.l != nil && tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
 		// The same text in the same font: its shaping is kept, only its
@@ -352,8 +423,44 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		l = e.text.Layout(p)
 	}
 	e.stats.Shaped++
-	*tc = textCache{l: l, width: width, color: ts.color, ok: true}
+	*tc = textCache{l: l, width: width, tsGen: tsGen, color: ts.color, ok: true, plain: plain}
 	return l
+}
+
+// textHeight returns the height of text node id at width, counting wrapped
+// lines from cached whole-paragraph shaping without building glyphs when
+// possible (off-screen paragraphs in a resizing document).
+func (e *engine) textHeight(id nodeID, width float32) float32 {
+	if e.inline != nil && e.n(id).first != 0 {
+		tl := e.shape(id, width)
+		if len(tl.Lines) == 0 {
+			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+			return lh
+		}
+		return tl.Height
+	}
+	tc := &e.tcache[id]
+	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
+		if len(tc.l.Lines) == 0 {
+			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+			return lh
+		}
+		return tc.l.Height
+	}
+	if tc.l != nil && width < inf {
+		p, ts := e.textParams(id, width)
+		if tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+			if h, ok := e.text.MeasureHeight(tc.l, p); ok {
+				return h
+			}
+		}
+	}
+	tl := e.shape(id, width)
+	if len(tl.Lines) == 0 {
+		_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+		return lh
+	}
+	return tl.Height
 }
 
 // textWidest returns the width of the widest word of text id, which it

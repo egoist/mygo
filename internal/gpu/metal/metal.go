@@ -448,6 +448,7 @@ type Renderer struct {
 	// gamut, and layerWide that the layer's drawables hold them; wideErr
 	// is why they cannot.
 	wide, layerWide bool
+	layerReadable   bool
 	wideErr         error
 	// layer is the CAMetalLayer in superlayer, the view's.
 	layer, superlayer id
@@ -547,9 +548,9 @@ func New(layer uintptr) (r *Renderer, err error) {
 		}
 		send(ml, "setDevice:", r.device)
 		send(ml, "setPixelFormat:", pixelFormatBGRA8Unorm)
-		// Effects read their backdrops from the drawable, which their
-		// passes sample then.
-		send(ml, "setFramebufferOnly:", 0)
+		// Framebuffer-only lets Apple Silicon compress drawables until a
+		// scene draws backdrop effects that sample from the drawable.
+		send(ml, "setFramebufferOnly:", 1)
 		// Two drawables are too few: on a ProMotion display, frames
 		// waited for one most of each refresh. Three, as Core
 		// Animation makes while a window animates, also let both instance
@@ -758,6 +759,21 @@ func (r *Renderer) setLayerWide(on bool) (changed bool) {
 	send(r.layer, "setColorspace:", space)
 	send(tx, "commit")
 	r.layerWide = on
+	return true
+}
+
+// setLayerReadable clears framebufferOnly once a scene draws backdrop effects
+// that sample from the drawable.
+func (r *Renderer) setLayerReadable(on bool) bool {
+	if !on || r.layerReadable || r.layer == 0 {
+		return false
+	}
+	tx := class("CATransaction")
+	send(tx, "begin")
+	send(tx, "setDisableActions:", 1)
+	send(r.layer, "setFramebufferOnly:", 0)
+	send(tx, "commit")
+	r.layerReadable = true
 	return true
 }
 
@@ -1819,6 +1835,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 		r.cur = &r.formats[1]
 	}
 	changed := r.setLayerWide(r.wide)
+	changed = r.setLayerReadable(len(s.Effects) > 0) || changed
 	changed = r.fit(s.Width, s.Height, scale) || changed
 	// A frame changing the layer, or showing web views, which move with
 	// the window's other changes, presents with the Core Animation

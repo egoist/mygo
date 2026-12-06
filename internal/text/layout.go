@@ -429,6 +429,8 @@ type Layout struct {
 	// gen is the system's Generation the layout was made in: LayoutFrom
 	// shapes anew from one made before, as in another language.
 	gen uint64
+	// glyphBuf is an owned backing buffer reused in place by LayoutInto.
+	glyphBuf []Glyph
 }
 
 // Line is a line of a Layout.
@@ -460,16 +462,16 @@ type Line struct {
 // Glyph is a positioned glyph.
 type Glyph struct {
 	Font *Font
-	ID   uint32
+	// Cluster is the first rune of the glyph's cluster, Runes how many
+	// runes the cluster holds; glyphs of the ellipsis have Runes 0.
+	Cluster, Runes int
+	ID             uint32
 	// Size is the font size in DIPs.
 	Size float32
 	// X is the glyph's drawing origin, including shaping offsets, Y its
 	// baseline. Advance moves the pen independently of those offsets.
 	X, Y    float32
 	Advance float32
-	// Cluster is the first rune of the glyph's cluster, Runes how many
-	// runes the cluster holds; glyphs of the ellipsis have Runes 0.
-	Cluster, Runes int
 	// RTL marks a glyph of a right-to-left run, whose cluster's first
 	// rune is on its right.
 	RTL bool
@@ -1154,6 +1156,81 @@ func (s *System) ReleaseShaping() {
 // modified.
 func (s *System) Layout(p Params) *Layout { return s.LayoutFrom(nil, p) }
 
+// heightMeasurer is an optional fast path for text engines that keep whole-line
+// shaping across widths (wrap_darwin.go), returning the line count and run font
+// of text wrapped to width without allocating lines or glyphs.
+type heightMeasurer interface {
+	measureWrappedLines(text []rune, style Style, width float32, rtl, wholeWords bool) (lines int, runFont *Font, ok bool)
+}
+
+// MeasureHeight returns the height of p when it can be computed from l's cached
+// whole-line shaping without allocating lines or glyph slices. Returns (0, false)
+// when full LayoutFrom is needed.
+func (s *System) MeasureHeight(l *Layout, p Params) (float32, bool) {
+	if l == nil || p.Width <= 0 || p.NoWrap || p.MaxLines > 0 || p.Balance || p.Pretty || p.Indent > 0 || p.Spans != "" || p.After != "" {
+		return 0, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takeAppFonts()
+	if c, ok := s.layouts[p]; ok {
+		s.useLayout(c)
+		return c.layout.Height, true
+	}
+	if l.gen != s.gen || l.Params.Text != p.Text || len(l.Runes) == 0 {
+		return 0, false
+	}
+	hm, ok := s.engine().(heightMeasurer)
+	if !ok {
+		return 0, false
+	}
+	st := p.Style
+	if st.Lang == "" {
+		st.Lang = s.lang
+	}
+	lines, runFont, ok := hm.measureWrappedLines(l.Runes, st, p.Width, p.RTL, p.NoBreakWords)
+	if !ok || lines <= 0 {
+		return 0, false
+	}
+	m := metricsOf(s.font(p.Style), p.Style)
+	ascent, descent := m.ascent, m.descent
+	if runFont != nil {
+		ascent = max(ascent, runFont.Ascent)
+		descent = max(descent, runFont.Descent)
+	}
+	lh := max(m.lineHeight, ascent+descent)
+	var y float32
+	for range lines {
+		y += lh
+	}
+	return y, true
+}
+
+// LayoutInto lays out p into dst, reusing dst's Runes, Lines and glyphBuf
+// backing storage without inserting into the shared layout cache. dst must be
+// owned exclusively by the caller (not returned by Layout or LayoutFrom).
+func (s *System) LayoutInto(dst *Layout, p Params) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takeAppFonts()
+	reuseRunes := dst.gen == s.gen && dst.Params.Text == p.Text && len(dst.Runes) > 0
+	if !reuseRunes {
+		dst.Runes = dst.Runes[:0]
+		for _, r := range p.Text {
+			dst.Runes = append(dst.Runes, r)
+		}
+	}
+	dst.Params = p
+	dst.Width, dst.Height = 0, 0
+	dst.boundaries = nil
+	dst.caretPadding = nil
+	dst.Truncated = false
+	dst.gen = s.gen
+	dst.Lines = dst.Lines[:0]
+	dst.glyphBuf = dst.glyphBuf[:0]
+	s.populateLayout(dst, p, dst.Runes, &dst.glyphBuf)
+}
+
 // LayoutFrom lays out p as Layout does, from l, if not nil, a layout of the
 // same text at another width, as a box growing or shrinking lays its text
 // out at each width: where l wraps none of its lines and fits p's width, p
@@ -1168,6 +1245,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		s.useLayout(c)
 		return &c.layout
 	}
+	prev := l
 	if l == nil || l.gen != s.gen || !alike(l, p) {
 		l = nil
 		if u, ok := s.layouts[unwrappedParams(p)]; ok && p.Width > 0 && alike(&u.layout, p) {
@@ -1183,15 +1261,46 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 	} else {
 		// A short label may be a slice of a large document. Cache owned
 		// strings so the memory estimate reflects what those parameters
-		// keep alive.
-		p.Text = strings.Clone(p.Text)
-		p.Spans = strings.Clone(p.Spans)
-		p.After = strings.Clone(p.After)
-		p.Ellipsis = strings.Clone(p.Ellipsis)
-		p.Style.Family = strings.Clone(p.Style.Family)
-		p.Style.Features = strings.Clone(p.Style.Features)
-		p.Style.Lang = strings.Clone(p.Style.Lang)
-		c = s.layout(p)
+		// keep alive; reuse already-owned strings and runes from prev when
+		// only wrapping parameters changed.
+		var reuseRunes []rune
+		if prev != nil && prev.gen == s.gen && prev.Params.Text == p.Text {
+			p.Text = prev.Params.Text
+			reuseRunes = prev.Runes
+		} else {
+			p.Text = strings.Clone(p.Text)
+		}
+		if prev != nil && prev.Params.Spans == p.Spans {
+			p.Spans = prev.Params.Spans
+		} else {
+			p.Spans = strings.Clone(p.Spans)
+		}
+		if prev != nil && prev.Params.After == p.After {
+			p.After = prev.Params.After
+		} else {
+			p.After = strings.Clone(p.After)
+		}
+		if prev != nil && prev.Params.Ellipsis == p.Ellipsis {
+			p.Ellipsis = prev.Params.Ellipsis
+		} else {
+			p.Ellipsis = strings.Clone(p.Ellipsis)
+		}
+		if prev != nil && prev.Params.Style.Family == p.Style.Family {
+			p.Style.Family = prev.Params.Style.Family
+		} else {
+			p.Style.Family = strings.Clone(p.Style.Family)
+		}
+		if prev != nil && prev.Params.Style.Features == p.Style.Features {
+			p.Style.Features = prev.Params.Style.Features
+		} else {
+			p.Style.Features = strings.Clone(p.Style.Features)
+		}
+		if prev != nil && prev.Params.Style.Lang == p.Style.Lang {
+			p.Style.Lang = prev.Params.Style.Lang
+		} else {
+			p.Style.Lang = strings.Clone(p.Style.Lang)
+		}
+		c = s.layoutWithRunes(p, reuseRunes)
 		c.bytes = layoutBytes(c)
 	}
 	c.layout.gen = s.gen
@@ -1304,11 +1413,11 @@ func unwrappedParams(p Params) Params {
 // A layout above maxLayoutBytes is kept, up to maxLargeLayoutBytes, only
 // within the live budget beside the layouts recent frames used.
 const (
-	liveLayoutFrames    = 8
+	liveLayoutFrames    = 2
 	maxLiveLayoutBytes  = 64 << 20
 	maxLayoutBytes      = 8 << 20
 	maxLargeLayoutBytes = maxLiveLayoutBytes / 2
-	maxLayouts          = 4096
+	maxLayouts          = 2048
 )
 
 // roomBesideLive tells whether n more bytes fit within the live budget by
@@ -1477,13 +1586,25 @@ func metricsOf(f *Font, style Style) lineMetrics {
 }
 
 func (s *System) layout(p Params) *cached {
+	return s.layoutWithRunes(p, nil)
+}
+
+func (s *System) layoutWithRunes(p Params, runes []rune) *cached {
+	if runes == nil {
+		runes = []rune(p.Text)
+	}
+	c := &cached{layout: Layout{Params: p, Runes: runes}}
+	l := &c.layout
+	l.Lines = c.line[:0]
+	s.populateLayout(l, p, runes, nil)
+	return c
+}
+
+func (s *System) populateLayout(l *Layout, p Params, runes []rune, glyphBuf *[]Glyph) {
 	s.made++
 	s.engine().resetScratch()
 	m := metricsOf(s.font(p.Style), p.Style)
-	runes := []rune(p.Text)
 	spans := DecodeSpans(p.Spans)
-	c := &cached{layout: Layout{Params: p, Runes: runes}}
-	l := &c.layout
 	// The layout keeps its parameters as they came; the engine shapes in
 	// the system's language where they name none.
 	if p.Style.Lang == "" {
@@ -1492,7 +1613,6 @@ func (s *System) layout(p Params) *cached {
 	if p.Style.TabSize > 0 && s.tabs != nil && strings.ContainsRune(p.Text, '\t') {
 		p.Style.tabStop = s.tabs(s, p.Style)
 	}
-	l.Lines = c.line[:0]
 	y := float32(0)
 	// goesOn is set when the text's last line ends as wrapped before
 	// p.After.
@@ -1511,7 +1631,7 @@ func (s *System) layout(p Params) *cached {
 		if end == len(runes) && p.After != "" && p.MaxLines <= 0 && !p.Balance && !p.Pretty {
 			after = []rune(p.After)
 		}
-		l.Lines, truncated, goesOn = s.paragraph(l.Lines, p, spans, runes, start, end, maxLines, end < len(runes), after, m, &y)
+		l.Lines, truncated, goesOn = s.paragraph(l.Lines, p, spans, runes, start, end, maxLines, end < len(runes), after, m, &y, glyphBuf)
 		if truncated {
 			l.Truncated = true
 			break
@@ -1587,7 +1707,6 @@ func (s *System) layout(p Params) *cached {
 			l.Width = max(l.Width, line.Width)
 		}
 	}
-	return c
 }
 
 // tabStop returns the distance between the tab stops of a style, TabSize
@@ -1618,7 +1737,7 @@ func (s *System) tabStop(style Style) float32 {
 // continues after the paragraph when continues is set. after, when not
 // empty, follows the paragraph's text (Params.After); it reports whether
 // the lines ended as wrapped before it.
-func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, start, end, maxLines int, continues bool, after []rune, m lineMetrics, y *float32) (_ []Line, truncated, wrapped bool) {
+func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, start, end, maxLines int, continues bool, after []rune, m lineMetrics, y *float32, glyphBuf *[]Glyph) (_ []Line, truncated, wrapped bool) {
 	text := runes[start:end]
 	// A carriage return before the newline is part of it.
 	if n := len(text); n > 0 && text[n-1] == '\r' {
@@ -1718,7 +1837,22 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 	}
 	var room []Glyph
 	if n > 0 {
-		room = make([]Glyph, n)
+		if glyphBuf != nil {
+			base := len(*glyphBuf)
+			if cap(*glyphBuf) < base+n {
+				if base == 0 {
+					*glyphBuf = make([]Glyph, n)
+					room = *glyphBuf
+				} else {
+					room = make([]Glyph, n)
+				}
+			} else {
+				*glyphBuf = (*glyphBuf)[:base+n]
+				room = (*glyphBuf)[base : base+n]
+			}
+		} else {
+			room = make([]Glyph, n)
+		}
 	}
 	first := len(out)
 	pads := padded(spans)
@@ -2298,6 +2432,18 @@ func advance(l shapedLine) float32 {
 // strongly directional rune is, else neutral.
 func isRTL(para []rune, neutral bool) bool {
 	for _, r := range para {
+		if r < 0x80 {
+			if 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' {
+				return false
+			}
+			continue
+		}
+		if r < 0x0590 {
+			if unicode.IsLetter(r) {
+				return false
+			}
+			continue
+		}
 		switch {
 		case unicode.In(r, unicode.Hebrew, unicode.Arabic, unicode.Syriac, unicode.Thaana, unicode.Nko, unicode.Samaritan, unicode.Mandaic, unicode.Adlam):
 			return true

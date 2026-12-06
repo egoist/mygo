@@ -322,12 +322,7 @@ func (e *engine) contentHeight(id nodeID, s *cstyle, cw float32) float32 {
 	switch {
 	case n.kind == kindText:
 		e.textReady(id)
-		tl := e.shape(id, max(cw, 1))
-		if len(tl.Lines) == 0 {
-			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
-			return lh
-		}
-		return tl.Height
+		return e.textHeight(id, max(cw, 1))
 	case n.flags&flagVirtual != 0:
 		// As high as its rows, known or estimated: it does not measure
 		// them.
@@ -1304,4 +1299,175 @@ func (e *engine) isIcon(id nodeID) bool {
 		return ok
 	}
 	return false
+}
+
+// isTightBoundary reports whether id is a laid-out fixed-size box whose own
+// outer size cannot change when a descendant's layout changes.
+func (e *engine) isTightBoundary(id nodeID) bool {
+	if e.insets.Bottom > 0 {
+		return false
+	}
+	n := e.n(id)
+	if !n.laid || n.deferred || n.kind != kindBox || n.dirty&dirtyLayout != 0 ||
+		n.flags&(flagVirtual|flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
+		return false
+	}
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+		return false
+	}
+	s := e.style(id)
+	if s.isGrid() || s.Align == style.Baseline || s.AlignSelf == style.Baseline || s.Collapse || s.AspectRatio != 0 {
+		return false
+	}
+	if sx, sy := s.scrolls(); sx || sy {
+		return false
+	}
+	if _, ok := s.Width.Resolve(inf); !ok {
+		return false
+	}
+	if _, ok := s.Height.Resolve(inf); !ok {
+		return false
+	}
+	for p := n.parent; p != 0; p = e.n(p).parent {
+		pn := e.n(p)
+		if pn.kind == kindGroup {
+			continue
+		}
+		if e.style(p).Align == style.Baseline {
+			return false
+		}
+		break
+	}
+	return true
+}
+
+// layoutTight arranges queued tight relayout boundaries in place without
+// running flex on their ancestors.
+func (e *engine) layoutTight() {
+	n := len(e.tightDirty)
+	for i := 0; i < n; i++ {
+		id := e.tightDirty[i]
+		bn := e.n(id)
+		if bn.flags&(flagRemoved|flagHidden|flagExiting) != 0 || !bn.laid || bn.deferred || bn.dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
+			continue
+		}
+		e.arrange(id, bn.w, bn.h)
+		if e.n(id).flags&flagOverflows != 0 {
+			e.overflowUp(id)
+		}
+	}
+	e.tightDirty = append(e.tightDirty[:0], e.tightDirty[n:]...)
+}
+
+// tryArrangeSingleText arranges a plain box holding a single non-wrapping text
+// child directly, bypassing flex, contentWidths and naturalHeight.
+func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
+	n := e.n(id)
+	c := n.first
+	if c == 0 || n.flags&flagVirtual != 0 {
+		return false
+	}
+	cn := e.n(c)
+	if cn.next != 0 || cn.kind != kindText || cn.first != 0 ||
+		cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
+		return false
+	}
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+		return false
+	}
+	s := e.style(id)
+	if s.isGrid() || s.Align == style.Baseline || s.Wrap || s.WrapReverse {
+		return false
+	}
+	if sx, sy := s.scrolls(); sx || sy {
+		return false
+	}
+	if e.rtlAt(id) {
+		return false
+	}
+	cs := e.style(c)
+	if cs.outOfFlow() || cs.Collapse || cs.AlignSelf != 0 || cs.Margin.IsSet() ||
+		cs.Width != 0 || cs.Height != 0 || cs.MinWidth != 0 || cs.MinHeight != 0 ||
+		cs.MaxWidth != 0 || cs.MaxHeight != 0 || cs.AspectRatio != 0 ||
+		cs.Grow != 0 || cs.Basis != 0 || cs.NoShrink || cs.Shrink != 0 {
+		return false
+	}
+	if !cs.NoWrap {
+		return false
+	}
+	l, t, r, b := s.edges()
+	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
+	cl, ct, cr, cb := cs.edges()
+	e.textReady(c)
+	tl := e.shape(c, inf)
+	th := tl.Height
+	if len(tl.Lines) == 0 {
+		_, _, th = e.text.Metrics(e.textStyleOf(c).ts)
+	}
+	tw := tl.Width + cl + cr
+	th += ct + cb
+	if tw > iw || th > ih {
+		return false
+	}
+	var x, y, cw, ch float32
+	if s.Direction == style.Horizontal {
+		cw = tw
+		switch s.Justify {
+		case 0, style.Start:
+			x = l
+		case style.Center:
+			x = l + (iw-tw)/2
+		case style.End:
+			x = l + iw - tw
+		default:
+			return false
+		}
+		switch s.Align {
+		case 0, style.Stretch:
+			y, ch = t, ih
+		case style.Start:
+			y, ch = t, th
+		case style.Center:
+			y, ch = t+(ih-th)/2, th
+		case style.End:
+			y, ch = t+ih-th, th
+		default:
+			return false
+		}
+	} else {
+		ch = th
+		switch s.Justify {
+		case 0, style.Start:
+			y = t
+		case style.Center:
+			y = t + (ih-th)/2
+		case style.End:
+			y = t + ih - th
+		default:
+			return false
+		}
+		switch s.Align {
+		case 0, style.Stretch:
+			x, cw = l, iw
+		case style.Start:
+			x, cw = l, tw
+		case style.Center:
+			x, cw = l+(iw-tw)/2, tw
+		case style.End:
+			x, cw = l+iw-tw, tw
+		default:
+			return false
+		}
+	}
+	cn = e.n(c)
+	moved := !cn.laid || cn.x != x || cn.y != y || cn.w != cw || cn.h != ch
+	cn.x, cn.y, cn.w, cn.h, cn.laid = x, y, cw, ch, true
+	cn.dirty &^= dirtyLayout | dirtyLayout<<16 | dirtyText
+	cn.dirtyKid = 0
+	cn.hpass, cn.hpass2, cn.ipass = 0, 0, 0
+	if moved {
+		cn.dirty |= dirtyPaint
+		e.n(id).dirty |= dirtyPaint << 16
+	}
+	return true
 }

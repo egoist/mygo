@@ -253,9 +253,14 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
 	if op := sa.OpOf(&x); op != nil && op.Kind == sa.KindBundle {
 		_, _, p := sa.Words(x)
 		if b := (*sa.Bundle)(p); b.Parts == nil {
-			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c>>32 == t.serial && t.valid(uint32(c)) {
+			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c != 0 {
 				return t.bundleID(b)
 			}
+			// Mark this bundle as seen once: a fresh s.Of(...) created per call
+			// is only seen once and stays uninterned; a reused bundle (such as
+			// package-level styles returned from a Dynamic switch) is interned
+			// and cached on its second use.
+			b.Cache.CompareAndSwap(0, 1)
 			// A bundle made as the function ran, as s.Of in it makes one
 			// each time: decoded in the slot a style of its own would take
 			// (fresh), not looked for among the others, and kept as the

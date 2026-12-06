@@ -92,9 +92,15 @@ type engine struct {
 	// of the node being arranged, when layClipped is set.
 	layClip    Rect
 	layClipped bool
+	// tightDirty holds laid-out fixed-size boxes whose descendants became
+	// layout-dirty without needing their ancestors to re-run flex.
+	tightDirty []nodeID
 	// pass counts layout passes; kidsBuf is the stack of children being
 	// laid out.
 	pass    uint32
+	// textStyleGen bumps whenever any inherited text style, direction,
+	// language or theme changes, so plain text nodes can skip ancestor walks.
+	textStyleGen uint32
 	kidsBuf []kid
 	// floors are the narrowest the children of a row being shrunk go
 	// (shrinkKids); widest the widths of texts' widest words found
@@ -663,13 +669,14 @@ type Stats struct {
 
 func newEngine(h host) *engine {
 	e := &engine{
-		host:   h,
-		styles: newStyleTable(),
-		text:   text.Shared(),
-		theme:  LightTheme(),
-		cur:    &scene.Scene{},
-		prev:   &scene.Scene{},
-		scale:  1,
+		host:         h,
+		styles:       newStyleTable(),
+		text:         text.Shared(),
+		theme:        LightTheme(),
+		cur:          &scene.Scene{},
+		prev:         &scene.Scene{},
+		scale:        1,
+		textStyleGen: 1,
 		// Text of the usual size until the desktop tells otherwise.
 		prefs: Preferences{TextScale: 1},
 	}
@@ -818,7 +825,7 @@ const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.access && e.accessDirty {
@@ -1124,6 +1131,7 @@ func (e *engine) setTheme(t *Theme) {
 		spaced := t.Space(1) != e.theme.Space(1)
 		old := e.theme
 		e.theme = t
+		e.bumpTextStyle()
 		if e.motion != nil {
 			e.motion.theme(e, old)
 		}

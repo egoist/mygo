@@ -138,6 +138,7 @@ func (el Element) Lang[V StringValue](v V) Element {
 				return
 			}
 			e.x(id).lang = tag
+			e.bumpTextStyle()
 			e.markTree(id, dirtyText|dirtyLayout|dirtyPaint)
 		})
 	}

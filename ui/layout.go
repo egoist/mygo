@@ -45,6 +45,8 @@ rounds:
 				h -= e.dockH
 			}
 			e.arrange(e.root, w, h)
+		case len(e.tightDirty) > 0:
+			e.layoutTight()
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
 			// Only virtual containers place rows again: scrolled, or a row
 			// in them laid out anew. Nothing around them lays out.
@@ -347,6 +349,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			l, t, r, _ := e.style(id).edges()
 			e.inline.place(id, l, t, max(w-l-r, 0))
 		}
+		return
+	}
+	if e.tryArrangeSingleText(id, w, h) {
 		return
 	}
 	e.stats.Arranged++
