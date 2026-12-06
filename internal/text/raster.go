@@ -71,15 +71,15 @@ type glyphKey struct {
 	subX     uint8  // the position within a pixel, of placement.n
 	shade    Shade
 	subpixel bool
+	// unhinted tells the outline was drawn as it is, not fitted to the
+	// pixel grid (Glyph's hint).
+	unhinted bool
 	// stroke is the width of a stroke of the glyph's outline in 1/16
 	// pixels (StrokeGlyph), 0 for the glyph itself; shadow is 1 + the
 	// standard deviation of the blur of its shadow in 1/16 pixels
 	// (ShadowGlyph), 0 for none.
 	stroke uint16
 	shadow uint16
-	// unhinted tells the outline was drawn as it is, not fitted to the
-	// pixel grid (Glyph's hint).
-	unhinted bool
 }
 
 // placement is how the system's text stack places glyphs of a font at a
@@ -307,13 +307,52 @@ type glyphFastEntry struct {
 }
 
 func (s *System) clearFastGlyphs() {
-	clear(s.glyphFast[:])
+	if s.glyphFast != nil {
+		clear(s.glyphFast[:])
+	}
 	s.lastPlaceKey = placeKey{}
 }
 
 func fastGlyphSlot(f *Font, id uint32, q uint8) uint32 {
 	h := uint32(uintptr(unsafe.Pointer(f))>>4)*2654435761 ^ id*40503 ^ uint32(q)*101
-	return (h ^ (h >> 9)) & 511
+	return (h ^ (h >> 8)) & 255
+}
+
+// glyphMiss resolves a glyph that missed the L1 fast table: from s.glyphs or
+// by rasterizing, populating fe when cached in the atlas.
+//
+//go:noinline
+func (s *System) glyphMiss(fe *glyphFastEntry, key glyphKey, scale float32, q, n int, hint bool, derive func(s *System, f *Font, id uint32, scale, dx float32, shade Shade, hint bool, amount float32) GlyphImage) GlyphImage {
+	e, ok := s.glyphs[key]
+	if !ok {
+		if _, out := s.outGlyphs[key]; out {
+			return GlyphImage{}
+		}
+		failed := s.failed
+		var g GlyphImage
+		switch {
+		case key.stroke > 0:
+			g = derive(s, key.font, key.id, scale, float32(q)/float32(n), key.shade, hint, float32(key.stroke)/16)
+		case key.shadow > 0:
+			g = derive(s, key.font, key.id, scale, float32(q)/float32(n), key.shade, hint, float32(key.shadow-1)/16)
+		default:
+			g = s.rasterize(key.font, key.id, scale, float32(q)/float32(n), key.shade, key.subpixel, hint)
+		}
+		e = &atlasEntry{g, s.frame}
+		if s.failed == failed { // not left out of a full atlas
+			s.glyphs[key] = e
+		} else {
+			if s.outGlyphs == nil {
+				s.outGlyphs = map[glyphKey]struct{}{}
+			}
+			s.outGlyphs[key] = struct{}{}
+			return g
+		}
+	}
+	fe.key = key
+	fe.entry = e
+	e.used = s.frame
+	return e.GlyphImage
 }
 
 // glyphLocked looks up or rasterizes a glyph with s.mu already held.
@@ -326,45 +365,17 @@ func (s *System) glyphLocked(f *Font, id uint32, scale, x float32, shade Shade, 
 	hint = !s.unhinted(hint)
 	q, n, carry := s.place(f, scale, subpixel, x)
 	key := glyphKey{font: f, id: id, scale: uint32(scale*256 + 0.5), subX: uint8(q), shade: shade, subpixel: subpixel, stroke: stroke, shadow: shadow, unhinted: !hint}
-	slot := fastGlyphSlot(f, id, uint8(q))
-	fe := &s.glyphFast[slot]
-	var e *atlasEntry
-	if fe.entry != nil && fe.key == key {
-		e = fe.entry
-	} else {
-		var ok bool
-		e, ok = s.glyphs[key]
-		if !ok {
-			if _, out := s.outGlyphs[key]; out {
-				return GlyphImage{}
-			}
-			failed := s.failed
-			var g GlyphImage
-			switch {
-			case stroke > 0:
-				g = derive(s, f, id, scale, float32(q)/float32(n), key.shade, hint, float32(stroke)/16)
-			case shadow > 0:
-				g = derive(s, f, id, scale, float32(q)/float32(n), key.shade, hint, float32(shadow-1)/16)
-			default:
-				g = s.rasterize(f, id, scale, float32(q)/float32(n), key.shade, key.subpixel, hint)
-			}
-			e = &atlasEntry{g, s.frame}
-			if s.failed == failed { // not left out of a full atlas
-				s.glyphs[key] = e
-			} else {
-				if s.outGlyphs == nil {
-					s.outGlyphs = map[glyphKey]struct{}{}
-				}
-				s.outGlyphs[key] = struct{}{}
-				g.Left += carry
-				return g
-			}
-		}
-		fe.key = key
-		fe.entry = e
+	if s.glyphFast == nil {
+		s.glyphFast = new([256]glyphFastEntry)
 	}
-	e.used = s.frame
-	g := e.GlyphImage
+	fe := &s.glyphFast[fastGlyphSlot(f, id, uint8(q))]
+	var g GlyphImage
+	if fe.entry != nil && fe.key == key {
+		fe.entry.used = s.frame
+		g = fe.entry.GlyphImage
+	} else {
+		g = s.glyphMiss(fe, key, scale, q, n, hint, derive)
+	}
 	g.Left += carry
 	return g
 }
@@ -386,6 +397,10 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 	useHint := !unhint
 	subpixel := opaque && s.subpixel
 	scaleKey := uint32(scale*256 + 0.5)
+	if s.glyphFast == nil {
+		s.glyphFast = new([256]glyphFastEntry)
+	}
+	fast := s.glyphFast
 	culls := 0
 	for li := range l.Lines {
 		line := &l.Lines[li]
@@ -394,11 +409,6 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 			continue
 		}
 		baseline := eng.baseline((y+line.Baseline)*scale + dy)
-		if cap(dst)-len(dst) < len(line.Glyphs) {
-			grown := make([]scene.Glyph, len(dst), max(2*cap(dst), len(dst)+len(line.Glyphs)))
-			copy(grown, dst)
-			dst = grown
-		}
 		for i := range line.Glyphs {
 			g := &line.Glyphs[i]
 			if g.Object {
@@ -412,47 +422,14 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 			fshade := f.shadeFor(shade)
 			q, n, carry := s.placeScaled(f, scaleKey, scale, subpixel, pen)
 			key := glyphKey{font: f, id: g.ID, scale: scaleKey, subX: uint8(q), shade: fshade, subpixel: subpixel, unhinted: unhint}
-			slot := fastGlyphSlot(f, g.ID, uint8(q))
-			fe := &s.glyphFast[slot]
-			var e *atlasEntry
+			fe := &fast[fastGlyphSlot(f, g.ID, uint8(q))]
+			var gi GlyphImage
 			if fe.entry != nil && fe.key == key {
-				e = fe.entry
+				fe.entry.used = s.frame
+				gi = fe.entry.GlyphImage
 			} else {
-				var ok bool
-				e, ok = s.glyphs[key]
-				if !ok {
-					if _, out := s.outGlyphs[key]; out {
-						continue
-					}
-					failed := s.failed
-					gi := s.rasterize(f, g.ID, scale, float32(q)/float32(n), fshade, subpixel, useHint)
-					e = &atlasEntry{gi, s.frame}
-					if s.failed == failed {
-						s.glyphs[key] = e
-					} else {
-						if s.outGlyphs == nil {
-							s.outGlyphs = map[glyphKey]struct{}{}
-						}
-						s.outGlyphs[key] = struct{}{}
-						if gi.OK {
-							gb := baseline
-							if g.Y != line.Baseline {
-								gb = eng.baseline((y+g.Y)*scale + dy)
-							}
-							dst = append(dst, scene.Glyph{
-								X: float32(math.Floor(float64(pen))) + gi.Left + carry, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
-								U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-								Color: gc, Wide: gw, Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
-							})
-						}
-						continue
-					}
-				}
-				fe.key = key
-				fe.entry = e
+				gi = s.glyphMiss(fe, key, scale, q, n, useHint, nil)
 			}
-			e.used = s.frame
-			gi := e.GlyphImage
 			if !gi.OK {
 				continue
 			}
@@ -486,8 +463,21 @@ func (s *System) Origin(f *Font, scale, x float32, opaque bool) float32 {
 // place returns where the system's text stack draws a glyph of f whose pen
 // is at x: at position q of the n within a pixel, carry pixels right of
 // the pixel x is in.
+//go:noinline
 func (s *System) place(f *Font, scale float32, subpixel bool, x float32) (q, n int, carry float32) {
 	return s.placeScaled(f, uint32(scale*256+0.5), scale, subpixel, x)
+}
+
+//go:noinline
+func (s *System) loadPlace(pk placeKey, scale float32) placement {
+	pl, ok := s.places[pk]
+	if !ok {
+		pl.n, pl.round = s.engine().positions(pk.font, scale, pk.subpixel)
+		pl.n = max(pl.n, 1)
+		s.places[pk] = pl
+	}
+	s.lastPlaceKey, s.lastPlace = pk, pl
+	return pl
 }
 
 func (s *System) placeScaled(f *Font, scaleKey uint32, scale float32, subpixel bool, x float32) (q, n int, carry float32) {
@@ -496,14 +486,7 @@ func (s *System) placeScaled(f *Font, scaleKey uint32, scale float32, subpixel b
 	if pk == s.lastPlaceKey {
 		pl = s.lastPlace
 	} else {
-		var ok bool
-		pl, ok = s.places[pk]
-		if !ok {
-			pl.n, pl.round = s.engine().positions(f, scale, subpixel)
-			pl.n = max(pl.n, 1)
-			s.places[pk] = pl
-		}
-		s.lastPlaceKey, s.lastPlace = pk, pl
+		pl = s.loadPlace(pk, scale)
 	}
 	frac := float64(x) - math.Floor(float64(x))
 	if pl.round {

@@ -195,9 +195,9 @@ func (e *dwrite) releaseShaping() { clear(e.wholes) }
 // reports false where shape would not wrap the text from that line, as
 // before the font's first wrappings were checked against DirectWrite's.
 func (e *dwrite) measureWrappedLines(text []rune, style Style, width float32, rtl, wholeWords bool) (int, *Font, bool) {
-	// As shape tries them: numbers and short ASCII are put together
+	// As shape tries them: short ASCII (including numbers) is put together
 	// otherwise.
-	if !wrapsFromWhole(text, style, nil, width, rtl, wholeWords) || mayBeNumber(text, style, nil, rtl) || mayBeASCII(text, style, nil, rtl) {
+	if !wrapsFromWhole(text, style, nil, width, rtl, wholeWords) || mayBeASCII(text, style, nil, rtl) {
 		return 0, nil, false
 	}
 	family, custom := e.family(style.Family)

@@ -119,12 +119,18 @@ func layoutDirty(n *node) bool { return n.dirty&(dirtyLayout|dirtyLayout<<16) !=
 
 // firstKid returns the first child of p in the flow: groups give their
 // children in their place, and hidden nodes are skipped.
-func (e *engine) firstKid(p nodeID) nodeID { return e.flowFrom(e.n(p).first, p) }
+func (e *engine) firstKid(p nodeID) nodeID { return e.flowFrom(e.n(p).first, p, false) }
 
 // nextKid returns the child of p in the flow after c.
-func (e *engine) nextKid(c, p nodeID) nodeID { return e.flowFrom(e.after(c, p), p) }
+func (e *engine) nextKid(c, p nodeID) nodeID { return e.flowFrom(e.after(c, p), p, false) }
 
-func (e *engine) flowFrom(c, p nodeID) nodeID {
+// firstKidCommit and nextKidCommit walk id's children in the flow while
+// committing a layout, clearing layout dirty bits on any groups traversed
+// so single-dirty-child tracking starts clean on subsequent frames.
+func (e *engine) firstKidCommit(p nodeID) nodeID { return e.flowFrom(e.n(p).first, p, true) }
+func (e *engine) nextKidCommit(c, p nodeID) nodeID { return e.flowFrom(e.after(c, p), p, true) }
+
+func (e *engine) flowFrom(c, p nodeID, commit bool) nodeID {
 	for c != 0 {
 		n := e.n(c)
 		switch {
@@ -134,6 +140,10 @@ func (e *engine) flowFrom(c, p nodeID) nodeID {
 			// row of a For, holds nodes leaving, which say so.
 			c = e.after(c, p)
 		case n.kind == kindGroup:
+			if commit {
+				n.dirty &^= dirtyLayout | dirtyLayout<<16
+				n.dirtyKid = 0
+			}
 			if n.first != 0 {
 				c = n.first
 			} else {
@@ -333,8 +343,10 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		if n.hpass != e.pass {
 			n.hpass = 0
 		}
-		if n.hpass2 != e.pass {
-			n.hpass2 = 0
+		if e.altHeight != nil {
+			if ah, ok := e.altHeight[id]; ok && ah.pass != e.pass {
+				delete(e.altHeight, id)
+			}
 		}
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
@@ -413,6 +425,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	// or across what scrolls of it.
 	rtl := e.rtlAt(id)
 	span := iw
+	hasOutOfFlow := true
 	if s.isGrid() && gridlayout.Layout != nil {
 		gw, gh := iw, ih
 		if sx {
@@ -423,14 +436,17 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 		extentW, extentH = e.layoutGrid(id, gw, gh, true)
 	} else {
-		extentW, extentH, span = e.flex(id, s, iw, ih, true, sx, sy, l, t)
+		extentW, extentH, span, hasOutOfFlow = e.flex(id, s, iw, ih, true, sx, sy, l, t)
 	}
 	if x != nil && x.widget != nil {
 		if a, ok := x.widget.(childAligner); ok {
 			a.alignChildren()
+			hasOutOfFlow = true
 		}
 	}
-	e.arrangeOutOfFlow(id, s, w, h, rtl, nil)
+	if hasOutOfFlow {
+		e.arrangeOutOfFlow(id, s, w, h, rtl, nil)
+	}
 	if sx || sy {
 		x := e.x(id)
 		was := x.contentW

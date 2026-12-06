@@ -313,13 +313,10 @@ func graphemeLayout(s string) *Layout {
 // without touching the cache.
 func visualStopsFullScan(l *Layout, li int) []caretStop {
 	line := &l.Lines[li]
-	if l.boundaries == nil {
-		var b Boundaries
-		b.Reset(l.Runes)
-		l.boundaries = b.GraphemeOffsets()
-	}
+	bounds := l.graphemeStarts()
 	var stops []caretStop
-	line.upstream = slices.Clone(l.lineCarets(line))
+	upstream := slices.Clone(l.lineCarets(line))
+	line.caret.upstream = upstream
 	for i := 0; i < len(line.Glyphs); {
 		g := line.Glyphs[i]
 		x0, x1 := g.X, g.X+g.Advance
@@ -334,7 +331,7 @@ func visualStopsFullScan(l *Layout, li int) []caretStop {
 		}
 		for k := 0; k <= g.Runes; k++ {
 			at := g.Cluster + k
-			if _, ok := slices.BinarySearch(l.boundaries, at); !ok {
+			if _, ok := slices.BinarySearch(bounds, at); !ok {
 				continue
 			}
 			x := x0 + (x1-x0)*float32(k)/float32(g.Runes)
@@ -352,16 +349,16 @@ func visualStopsFullScan(l *Layout, li int) []caretStop {
 				arrival = -arrival
 			}
 			if affinity == Upstream && at >= line.Start && at <= line.End {
-				line.upstream[at-line.Start] = x
+				upstream[at-line.Start] = x
 			}
 			stops = append(stops, caretStop{CaretPosition{at, affinity}, x, arrival})
 		}
 	}
 	// Keep trimmed spaces and empty lines navigable too.
 	carets := l.lineCarets(line)
-	first, _ := slices.BinarySearch(l.boundaries, line.Start)
-	for k := first; k < len(l.boundaries) && l.boundaries[k] <= line.End; k++ {
-		at := l.boundaries[k]
+	first, _ := slices.BinarySearch(bounds, line.Start)
+	for k := first; k < len(bounds) && bounds[k] <= line.End; k++ {
+		at := bounds[k]
 		if !slices.ContainsFunc(stops, func(s caretStop) bool { return s.position.Index == at }) {
 			stops = append(stops, caretStop{CaretPosition{at, Downstream}, carets[at-line.Start], 0})
 		}

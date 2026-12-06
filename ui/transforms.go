@@ -230,9 +230,23 @@ func (m mat4) facesAway() bool {
 	return det3(0, 1, 3, 0, 1, 3)*det < 0
 }
 
+// poseUnitsMask1 covers all Pose and Transforms units (UPoseX..UTransforms,
+// all in set[1]).
+const poseUnitsMask1 = uint64(1)<<(sa.UPoseX-64) | uint64(1)<<(sa.UPoseY-64) | uint64(1)<<(sa.UPoseXPercent-64) |
+	uint64(1)<<(sa.UPoseYPercent-64) | uint64(1)<<(sa.UPoseScale-64) | uint64(1)<<(sa.UPoseRotate-64) |
+	uint64(1)<<(sa.UPoseOriginX-64) | uint64(1)<<(sa.UPoseOriginY-64) | uint64(1)<<(sa.UPoseScaleX-64) |
+	uint64(1)<<(sa.UPoseScaleY-64) | uint64(1)<<(sa.UPoseSkewX-64) | uint64(1)<<(sa.UPoseSkewY-64) |
+	uint64(1)<<(sa.UPoseRotateX-64) | uint64(1)<<(sa.UPoseRotateY-64) | uint64(1)<<(sa.UPoseZ-64) |
+	uint64(1)<<(sa.UPosePerspective-64) | uint64(1)<<(sa.UTransforms-64)
+
 // posed reports whether the style moves the element where it paints: a
 // Pose, or Transforms.
-func (s *cstyle) posed() bool { return s.Pose != (style.Transform{}) || s.Transforms != nil }
+func (s *cstyle) posed() bool {
+	if s.set[1]&poseUnitsMask1 == 0 {
+		return false
+	}
+	return s.Transforms != nil || s.Pose != (style.Transform{})
+}
 
 // transformsMatrix returns the Transforms of st, of an element whose box
 // in the window is r, as a map of window DIPs around its origin, and

@@ -32,8 +32,8 @@ func (l *Layout) clusterAt(line *Line, i int) (editCluster, int) {
 		c.left = min(c.left, g.X)
 		c.right = max(c.right, g.X+g.Advance)
 	}
-	if l.caretPadding != nil && line.padding > 0 && c.runes > 0 {
-		c.padLeft, c.padRight = l.caretPadding(line, i, next)
+	if l.extra != nil && l.extra.caretPadding != nil && line.padding > 0 && c.runes > 0 {
+		c.padLeft, c.padRight = l.extra.caretPadding(line, i, next)
 	}
 	return c, next
 }
@@ -46,7 +46,7 @@ func (l *Layout) EnablePaddedCarets() {
 	if !padded(spans) {
 		return
 	}
-	l.caretPadding = func(line *Line, at, next int) (left, right float32) {
+	l.getExtra().caretPadding = func(line *Line, at, next int) (left, right float32) {
 		b := lineBox{spans, line.Start, line.End, line.RTL}
 		g := line.Glyphs[at]
 		k := spanIndex(spans, g.Cluster)
@@ -103,8 +103,8 @@ func (c editCluster) edge(at int) float32 {
 // split the cluster evenly. It caches them in the line, so a layout's
 // caret methods must be used from one goroutine at a time.
 func (l *Layout) lineCarets(line *Line) []float32 {
-	if line.carets != nil {
-		return line.carets
+	if line.caret != nil && line.caret.carets != nil {
+		return line.caret.carets
 	}
 	n := line.End - line.Start + 1
 	carets := make([]float32, n)
@@ -140,7 +140,10 @@ func (l *Layout) lineCarets(line *Line) []float32 {
 			set[i] = true
 		}
 	}
-	line.carets = carets
+	if line.caret == nil {
+		line.caret = &lineCaret{}
+	}
+	line.caret.carets = carets
 	return carets
 }
 

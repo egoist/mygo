@@ -53,23 +53,25 @@ func Textf(format string, args ...any) Element {
 	}
 	// Fast paths for the common single-value reactive formats ("%d", "%.2f")
 	// avoid fmt.Sprintf boxing and formatter overhead on high-frequency updates.
+	var read func() string
 	if len(args) == 1 {
 		switch format {
 		case "%d":
 			if r, ok := args[0].(interface{ Get() int }); ok {
-				bindReactive(func() string { return strconv.Itoa(r.Get()) }, func(s string) { e.setText(id, s) })
-				return el
+				read = func() string { return strconv.Itoa(r.Get()) }
 			}
 		case "%.2f":
 			if r, ok := args[0].(interface{ Get() float64 }); ok {
-				bindReactive(func() string { return strconv.FormatFloat(r.Get(), 'f', 2, 64) }, func(s string) { e.setText(id, s) })
-				return el
+				read = func() string { return strconv.FormatFloat(r.Get(), 'f', 2, 64) }
 			}
 		}
 	}
-	// Signals and memos format as their values (fmt.Formatter), read as
-	// the binding runs.
-	bindReactive(func() string { return fmt.Sprintf(format, args...) }, func(s string) { e.setText(id, s) })
+	if read == nil {
+		// Signals and memos format as their values (fmt.Formatter), read as
+		// the binding runs.
+		read = func() string { return fmt.Sprintf(format, args...) }
+	}
+	bindReactive(read, func(s string) { e.setText(id, s) })
 	return el
 }
 
@@ -149,37 +151,29 @@ func (d *lineDeco) fancy() bool {
 	return d.wavy || d.dotted || d.color.IsSet() || d.thick > 0 || d.offset != 0 || d.shift != 0
 }
 
-// saMask builds a cstyle.set bitmask for the given styleattr units.
-func saMask(units ...uint) (m [sa.MaskWords]uint64) {
-	for _, u := range units {
-		m[u/64] |= 1 << (u % 64)
-	}
-	return m
-}
-
 func (s *cstyle) hasAny(m [sa.MaskWords]uint64) bool {
 	return s.set[0]&m[0]|s.set[1]&m[1]|s.set[2]&m[2] != 0
 }
 
 // textUnitsMask marks all text-related units in cstyle.set, and
 // rareTextUnitsMask marks the rarer subset checked by inheritText.
-var textUnitsMask = saMask(
-	sa.UFont, sa.UFontSize, sa.UFontWeight, sa.UItalic, sa.UTextAlign,
-	sa.UTextColor, sa.ULineHeight, sa.ULetterSpacing, sa.UMaxLines, sa.UNoWrap,
-	sa.USingleLine, sa.UUnderline, sa.UStrikethrough, sa.UFixedLineHeight,
-	sa.UWavyUnderline, sa.UDottedUnderline, sa.UDecorationColor,
-	sa.UDecorationThickness, sa.UUnderlineOffset, sa.UTextBackground,
-	sa.UTextStroke, sa.UTextShadow, sa.UFontFeatures, sa.UTabSize,
-	sa.UBalance, sa.UPretty, sa.UEllipsis, sa.USelectionColor,
-	sa.UCaretColor, sa.UPlaceholderColor, sa.UCaretWidth,
-)
+var textUnitsMask = [sa.MaskWords]uint64{
+	1: 1<<(sa.UFont-64) | 1<<(sa.UFontSize-64) | 1<<(sa.UFontWeight-64) | 1<<(sa.UItalic-64) |
+		1<<(sa.UTextAlign-64) | 1<<(sa.UTextColor-64) | 1<<(sa.ULineHeight-64) | 1<<(sa.ULetterSpacing-64) |
+		1<<(sa.UMaxLines-64) | 1<<(sa.UNoWrap-64) | 1<<(sa.USingleLine-64) | 1<<(sa.UUnderline-64) |
+		1<<(sa.UStrikethrough-64) | 1<<(sa.UFixedLineHeight-64) | 1<<(sa.UWavyUnderline-64) | 1<<(sa.UDottedUnderline-64) |
+		1<<(sa.UDecorationColor-64) | 1<<(sa.UDecorationThickness-64) | 1<<(sa.UUnderlineOffset-64) | 1<<(sa.UBaselineShift-64) | 1<<(sa.UTextBackground-64) |
+		1<<(sa.UTextStroke-64) | 1<<(sa.UTextShadow-64) | 1<<(sa.UFontFeatures-64) | 1<<(sa.UTabSize-64) |
+		1<<(sa.UBalance-64) | 1<<(sa.UPretty-64) | 1<<(sa.UEllipsis-64) | 1<<(sa.USelectionColor-64) |
+		1<<(sa.UCaretColor-64) | 1<<(sa.UPlaceholderColor-64) | 1<<(sa.UCaretWidth-64),
+}
 
-var rareTextUnitsMask = saMask(
-	sa.UWavyUnderline, sa.UDottedUnderline, sa.UDecorationColor,
-	sa.UDecorationThickness, sa.UUnderlineOffset, sa.UTextBackground,
-	sa.UTextStroke, sa.UTextShadow, sa.UFontFeatures, sa.UTabSize,
-	sa.USelectionColor, sa.UCaretColor, sa.UPlaceholderColor, sa.UCaretWidth,
-)
+var rareTextUnitsMask = [sa.MaskWords]uint64{
+	1: 1<<(sa.UWavyUnderline-64) | 1<<(sa.UDottedUnderline-64) | 1<<(sa.UDecorationColor-64) |
+		1<<(sa.UDecorationThickness-64) | 1<<(sa.UUnderlineOffset-64) | 1<<(sa.UTextBackground-64) |
+		1<<(sa.UTextStroke-64) | 1<<(sa.UTextShadow-64) | 1<<(sa.UFontFeatures-64) | 1<<(sa.UTabSize-64) |
+		1<<(sa.USelectionColor-64) | 1<<(sa.UCaretColor-64) | 1<<(sa.UPlaceholderColor-64) | 1<<(sa.UCaretWidth-64),
+}
 
 // textStyleOf returns the inherited text style of id.
 func (e *engine) textStyleOf(id nodeID) textStyle {
@@ -351,6 +345,51 @@ func (e *engine) setLanguage(tag string) {
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)
 }
 
+var singleTextRejectMask = [sa.MaskWords]uint64{
+	0: 1<<sa.UPosition | 1<<sa.UAttach | 1<<sa.UAlignSelf |
+		1<<sa.UMarginTop | 1<<sa.UMarginRight | 1<<sa.UMarginBottom | 1<<sa.UMarginLeft | 1<<sa.UMarginFlags |
+		1<<sa.ULeft | 1<<sa.URight | 1<<sa.UTop | 1<<sa.UBottom | 1<<sa.UStart | 1<<sa.UEnd |
+		1<<sa.UWidth | 1<<sa.UHeight | 1<<sa.UMinWidth | 1<<sa.UMinHeight | 1<<sa.UMaxWidth | 1<<sa.UMaxHeight |
+		1<<sa.UAspectRatio | 1<<sa.UGrow | 1<<sa.UBasis | 1<<sa.UNoShrink | 1<<sa.UShrink,
+	1: 1 << (sa.UCollapse - 64),
+}
+
+//go:noinline
+func (tc *textCache) fits(width float32) bool {
+	return tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l))
+}
+
+//go:noinline
+func (e *engine) layoutHeight(id nodeID, tl *text.Layout) float32 {
+	if len(tl.Lines) == 0 {
+		_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
+		return lh
+	}
+	return tl.Height
+}
+
+//go:noinline
+func sameTextKey(a, b *text.Params) bool {
+	return a.Text == b.Text && a.Style == b.Style && a.Spans == b.Spans && a.RTL == b.RTL
+}
+
+//go:noinline
+func (e *engine) shapeOwned(tc *textCache, p *text.Params, width float32, tsGen uint32, color style.Color, plain bool) *text.Layout {
+	owned := tc.l
+	if !tc.owned || owned == nil {
+		owned = &text.Layout{}
+		if tc.l != nil && tc.l.Params.Text == p.Text && len(tc.l.Runes) > 0 {
+			owned.Params.Text = tc.l.Params.Text
+			owned.Runes = make([]rune, len(tc.l.Runes))
+			copy(owned.Runes, tc.l.Runes)
+		}
+	}
+	e.text.LayoutInto(owned, *p)
+	e.stats.Shaped++
+	*tc = textCache{l: owned, width: width, tsGen: tsGen, color: color, ok: true, owned: true, plain: plain}
+	return owned
+}
+
 // shape returns the layout of a text node at width (inf for none). A
 // layout on one line at its left, whole, is the same at any width it
 // fits, wider or narrower than the one it was laid out at.
@@ -365,7 +404,7 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 		}
 	}
 	tc := &e.tcache[id]
-	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
+	if tc.fits(width) {
 		return tc.l
 	}
 	if tc.owned && tc.l != nil && tc.tsGen == e.textStyleGen && !e.themed && e.motion == nil && e.ext[id] == nil && e.n(id).first == 0 {
@@ -394,34 +433,19 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 			canOwn = false
 		}
 	}
-	if tc.owned && canOwn && tc.l != nil {
-		e.text.LayoutInto(tc.l, p)
-		e.stats.Shaped++
-		tc.width, tc.color, tc.ok, tc.tsGen, tc.plain = width, ts.color, true, tsGen, plain
-		return tc.l
-	}
-	if canOwn && tc.l != nil && (tc.l.Params.Text != p.Text || (tc.l.Params.Width != p.Width && p.Width > 0 && !p.NoWrap && tc.l.Params.Text == p.Text && tc.l.Params.Style == ts.ts && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL)) {
+	sameKey := tc.l != nil && sameTextKey(&tc.l.Params, &p)
+	if canOwn && tc.l != nil && (tc.owned || tc.l.Params.Text != p.Text || (sameKey && tc.l.Params.Width != p.Width && p.Width > 0 && !p.NoWrap)) {
 		// Changing text or repeatedly rewrapping paragraph: switch this node
 		// to a private Layout reused in place to avoid churning the shared cache.
-		owned := &text.Layout{}
-		if tc.l.Params.Text == p.Text && len(tc.l.Runes) > 0 {
-			owned.Params.Text = tc.l.Params.Text
-			owned.Runes = make([]rune, len(tc.l.Runes))
-			copy(owned.Runes, tc.l.Runes)
-		}
-		e.text.LayoutInto(owned, p)
-		e.stats.Shaped++
-		*tc = textCache{l: owned, width: width, tsGen: tsGen, color: ts.color, ok: true, owned: true, plain: plain}
-		return owned
+		return e.shapeOwned(tc, &p, width, tsGen, ts.color, plain)
 	}
-	var l *text.Layout
-	if tc.l != nil && !tc.owned && tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+	var prev *text.Layout
+	if !tc.owned && sameKey {
 		// The same text in the same font: its shaping is kept, only its
 		// lines break again.
-		l = e.text.LayoutFrom(tc.l, p)
-	} else {
-		l = e.text.Layout(p)
+		prev = tc.l
 	}
+	l := e.text.LayoutFrom(prev, p)
 	e.stats.Shaped++
 	*tc = textCache{l: l, width: width, tsGen: tsGen, color: ts.color, ok: true, plain: plain}
 	return l
@@ -432,35 +456,21 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 // possible (off-screen paragraphs in a resizing document).
 func (e *engine) textHeight(id nodeID, width float32) float32 {
 	if e.inline != nil && e.n(id).first != 0 {
-		tl := e.shape(id, width)
-		if len(tl.Lines) == 0 {
-			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
-			return lh
-		}
-		return tl.Height
+		return e.layoutHeight(id, e.shape(id, width))
 	}
 	tc := &e.tcache[id]
-	if tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l)) {
-		if len(tc.l.Lines) == 0 {
-			_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
-			return lh
-		}
-		return tc.l.Height
+	if tc.fits(width) {
+		return e.layoutHeight(id, tc.l)
 	}
 	if tc.l != nil && width < inf {
-		p, ts := e.textParams(id, width)
-		if tc.l.Params.Style == ts.ts && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL {
+		p, _ := e.textParams(id, width)
+		if sameTextKey(&tc.l.Params, &p) {
 			if h, ok := e.text.MeasureHeight(tc.l, p); ok {
 				return h
 			}
 		}
 	}
-	tl := e.shape(id, width)
-	if len(tl.Lines) == 0 {
-		_, _, lh := e.text.Metrics(e.textStyleOf(id).ts)
-		return lh
-	}
-	return tl.Height
+	return e.layoutHeight(id, e.shape(id, width))
 }
 
 // textWidest returns the width of the widest word of text id, which it
@@ -475,19 +485,18 @@ func (e *engine) textWidest(id nodeID) float32 {
 	}
 	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
 	tc := &e.tcache[id]
-	if tc.l != nil && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
-		tc.l.Params.Width == 0 && !tc.l.Truncated &&
-		tc.l.Params.Text == p.Text && tc.l.Params.Spans == "" && !tc.l.Params.RTL && !tc.l.Params.KeepSpaces && tc.l.Params.Style == p.Style {
+	sameKey := tc.l != nil && sameTextKey(&tc.l.Params, &p)
+	if sameKey && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
+		tc.l.Params.Width == 0 && !tc.l.Truncated && !tc.l.Params.KeepSpaces {
 		if w, ok := widestPlainASCII(tc.l); ok {
 			return w
 		}
 	}
-	var l *text.Layout
-	if tc.l != nil && !tc.owned && tc.l.Params.Text == p.Text && tc.l.Params.Spans == p.Spans && tc.l.Params.RTL == p.RTL && tc.l.Params.Style == p.Style {
-		l = e.text.LayoutFrom(tc.l, p)
-	} else {
-		l = e.text.Layout(p)
+	var prev *text.Layout
+	if sameKey && !tc.owned {
+		prev = tc.l
 	}
+	l := e.text.LayoutFrom(prev, p)
 	key.w = l.Width
 	if e.widest == nil {
 		e.widest = map[nodeID]widestWord{}
@@ -528,8 +537,27 @@ func widestPlainASCII(l *text.Layout) (float32, bool) {
 			}
 			i++
 		}
-		if !plainASCIIWord(runes[start:i]) {
+		// Match internal/text's plainWord for ASCII: optional opening brackets/quotes,
+		// letters/digits/apostrophes, optional closing punctuation.
+		a, b := start, i
+		for a < b && (runes[a] == '(' || runes[a] == '[' || runes[a] == '{' || runes[a] == '"' || runes[a] == '\'') {
+			a++
+		}
+		for b > a {
+			switch runes[b-1] {
+			case '.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'':
+				b--
+				continue
+			}
+			break
+		}
+		if a == b {
 			return 0, false
+		}
+		for _, r := range runes[a:b] {
+			if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\'') {
+				return 0, false
+			}
 		}
 		if w := glyphs[i-1].X + glyphs[i-1].Advance - glyphs[start].X; w > maxW {
 			maxW = w
@@ -545,32 +573,6 @@ func widestPlainASCII(l *text.Layout) (float32, bool) {
 		}
 	}
 	return maxW, true
-}
-
-// plainASCIIWord matches internal/text's plainWord for ASCII: optional opening
-// brackets/quotes, letters/digits/apostrophes, optional closing punctuation.
-func plainASCIIWord(word []rune) bool {
-	i, n := 0, len(word)
-	for i < n && (word[i] == '(' || word[i] == '[' || word[i] == '{' || word[i] == '"' || word[i] == '\'') {
-		i++
-	}
-	for n > i {
-		switch word[n-1] {
-		case '.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'':
-			n--
-			continue
-		}
-		break
-	}
-	if i == n {
-		return false
-	}
-	for _, r := range word[i:n] {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\'') {
-			return false
-		}
-	}
-	return true
 }
 
 // textParams returns the parameters of the layout of text id at width,

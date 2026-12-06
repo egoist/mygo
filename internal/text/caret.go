@@ -27,16 +27,18 @@ type caretStop struct {
 
 func (l *Layout) visualStops(li int) []caretStop {
 	line := &l.Lines[li]
-	if line.stops != nil {
-		return line.stops
+	if line.caret != nil && line.caret.stops != nil {
+		return line.caret.stops
 	}
-	l.graphemeStarts()
+	bounds := l.graphemeStarts()
 	var stops []caretStop
 	// Offsets the glyph scan appended, so the boundary sweep below skips
 	// them without rescanning the stops. Stops outside the line's range
 	// can't match a swept offset, so only in-range ones set a flag.
 	seen := make([]bool, line.End-line.Start+1)
-	line.upstream = slices.Clone(l.lineCarets(line))
+	carets := l.lineCarets(line)
+	upstream := slices.Clone(carets)
+	line.caret.upstream = upstream
 	for i := 0; i < len(line.Glyphs); {
 		c, next := l.clusterAt(line, i)
 		i = next
@@ -45,7 +47,7 @@ func (l *Layout) visualStops(li int) []caretStop {
 		}
 		for k := 0; k <= c.runes; k++ {
 			at := c.start + k
-			if _, ok := slices.BinarySearch(l.boundaries, at); !ok {
+			if _, ok := slices.BinarySearch(bounds, at); !ok {
 				continue
 			}
 			x := c.edge(k)
@@ -60,7 +62,7 @@ func (l *Layout) visualStops(li int) []caretStop {
 				arrival = -arrival
 			}
 			if affinity == Upstream && at >= line.Start && at <= line.End {
-				line.upstream[at-line.Start] = x
+				upstream[at-line.Start] = x
 			}
 			stops = append(stops, caretStop{CaretPosition{at, affinity}, x, arrival})
 			if at >= line.Start && at <= line.End {
@@ -69,10 +71,9 @@ func (l *Layout) visualStops(li int) []caretStop {
 		}
 	}
 	// Keep trimmed spaces and empty lines navigable too.
-	carets := l.lineCarets(line)
-	first, _ := slices.BinarySearch(l.boundaries, line.Start)
-	for k := first; k < len(l.boundaries) && l.boundaries[k] <= line.End; k++ {
-		at := l.boundaries[k]
+	first, _ := slices.BinarySearch(bounds, line.Start)
+	for k := first; k < len(bounds) && bounds[k] <= line.End; k++ {
+		at := bounds[k]
 		if !seen[at-line.Start] {
 			stops = append(stops, caretStop{CaretPosition{at, Downstream}, carets[at-line.Start], 0})
 		}
@@ -89,7 +90,7 @@ func (l *Layout) visualStops(li int) []caretStop {
 		}
 		return 0
 	})
-	line.stops = stops
+	line.caret.stops = stops
 	return stops
 }
 
@@ -114,10 +115,11 @@ func (l *Layout) CaretAt(p CaretPosition) (x, y, h float32) {
 	li := l.caretLine(p)
 	l.visualStops(li)
 	line := &l.Lines[li]
-	i := max(0, min(p.Index-line.Start, len(line.carets)-1))
-	x = line.carets[i]
+	lc := line.caret
+	i := max(0, min(p.Index-line.Start, len(lc.carets)-1))
+	x = lc.carets[i]
 	if p.Affinity == Upstream {
-		x = line.upstream[i]
+		x = lc.upstream[i]
 	}
 	return x, line.Y, line.Height
 }
@@ -246,9 +248,10 @@ func (l *Layout) SelectionRanges(a, b CaretPosition) []Range {
 			}
 		}
 		l.visualStops(li)
-		first, _ := slices.BinarySearch(l.boundaries, line.Start)
-		for k := first; k+1 < len(l.boundaries) && l.boundaries[k] < line.End; k++ {
-			start, end := l.boundaries[k], l.boundaries[k+1]
+		bounds := l.graphemeStarts()
+		first, _ := slices.BinarySearch(bounds, line.Start)
+		for k := first; k+1 < len(bounds) && bounds[k] < line.End; k++ {
+			start, end := bounds[k], bounds[k+1]
 			if start < line.Start || end > line.End {
 				continue
 			}
@@ -278,12 +281,13 @@ func (l *Layout) SelectionRanges(a, b CaretPosition) []Range {
 // graphemeStarts returns the start of every grapheme of the text, then
 // len(Runes), finding them once.
 func (l *Layout) graphemeStarts() []int {
-	if l.boundaries == nil {
+	ex := l.getExtra()
+	if ex.boundaries == nil {
 		var b Boundaries
 		b.Reset(l.Runes)
-		l.boundaries = b.GraphemeOffsets()
+		ex.boundaries = b.GraphemeOffsets()
 	}
-	return l.boundaries
+	return ex.boundaries
 }
 
 // PreviousBoundary returns the grapheme boundary before rune index, 0 at

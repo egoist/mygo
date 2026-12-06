@@ -426,11 +426,16 @@ import (
 			fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.U%s, Off: sa.Off%s, Eval: func(d unsafe.Pointer, x Attr) {\n%s\n}}\n\n", name, p.fn, p.unit, p.unit, p.eval)
 			continue
 		}
-		decode := "put" + title(helper)
 		if k.words {
-			decode = "sa.PutWords"
+			fieldType := k.typ
+			if p.kind == "int16" {
+				fieldType = "int16"
+			}
+			fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, WordSize: uint8(unsafe.Sizeof(*(*%s)(nil))), Off: sa.Off%s, Decode: sa.PutWords}\n\n", name, p.fn, p.unit, fieldType, p.unit)
+		} else {
+			decode := "put" + title(helper)
+			fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: %s}\n\n", name, p.fn, p.unit, p.unit, decode)
 		}
-		fmt.Fprintf(&b, "var %sOp = sa.Op{Name: %q, Unit: sa.U%s, Off: sa.Off%s, Decode: %s}\n\n", name, p.fn, p.unit, p.unit, decode)
 		fmt.Fprintf(&b, "var %sEval = sa.Op{Name: %q, Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.U%s, Off: sa.Off%s, Eval: eval%s}\n\n", name, p.fn, p.unit, p.unit, title(helper))
 	}
 	// What Resolve reads: the value of each property of one field.

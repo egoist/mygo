@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"runtime"
 	"slices"
 
@@ -286,7 +287,7 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 		if fi.row {
 			coord = p.X - cx
 		}
-		a, b := flowHitRange(fi.spans, coord)
+		a, b := flowRange(fi.spans, coord, math.Nextafter32(coord, float32(math.Inf(1))))
 		for i := b - 1; i >= a; i-- {
 			if h := e.hitIn(fi.spans[i].id, p, cx, cy); h != 0 {
 				return h

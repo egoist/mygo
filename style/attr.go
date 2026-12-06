@@ -61,9 +61,14 @@ func Of(attrs ...Attr) Attr {
 		return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Parts: parts}))
 	}
 	b := sa.NewConsts(n)
-	for i := range attrs {
-		if sa.OpOf(&attrs[i]) != nil {
-			b.Consts = append(b.Consts, attrs[i])
+	if n == len(attrs) {
+		b.Consts = b.Consts[:n]
+		copy(b.Consts, attrs)
+	} else {
+		for i := range attrs {
+			if sa.OpOf(&attrs[i]) != nil {
+				b.Consts = append(b.Consts, attrs[i])
+			}
 		}
 	}
 	return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(b))
@@ -72,7 +77,14 @@ func Of(attrs ...Attr) Attr {
 func init() {
 	sa.DecodeConsts = func(m unsafe.Pointer, consts []Attr) {
 		for i := range consts {
-			decodeStatic(m, &consts[i], "")
+			x := &consts[i]
+			if op := sa.OpOf(x); op != nil {
+				if op.WordSize != 0 {
+					sa.PutWordsFast(m, x)
+				} else {
+					decodeStatic(m, x, "")
+				}
+			}
 		}
 	}
 }
@@ -106,7 +118,11 @@ func decodeStatic(m unsafe.Pointer, x *Attr, in string) {
 	_, _, p := sa.Words(*x)
 	switch op.Kind {
 	case sa.KindPlain:
-		op.Decode(m, *x)
+		if op.WordSize != 0 {
+			sa.PutWordsFast(m, x)
+		} else {
+			op.Decode(m, *x)
+		}
 	case sa.KindBundle:
 		b := (*sa.Bundle)(p)
 		if in != "" && sa.HasStates(b.Resolved()) {

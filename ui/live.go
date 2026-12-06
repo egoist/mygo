@@ -92,6 +92,7 @@ func (l *liveValues) show(s *cstyle) {
 func (l *liveValues) apply(s *cstyle) {
 	if l.posed {
 		s.Pose = overPose(l.basePose, l.pose)
+		sa.Mark(s.p(), sa.UPoseX)
 	}
 	if l.faded {
 		o := float32(1)

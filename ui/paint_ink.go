@@ -29,12 +29,8 @@ var noInkCull = false
 // style or comes and goes inside it marks it (engine.mark).
 type inkCache struct {
 	r     Rect
-	paint uint64
+	paint uint32
 	ok    bool
-	// draw is what its Draw and DrawOver functions painted last, relative
-	// to its corner, and drawn tells that they painted it (drawnInk).
-	draw  Rect
-	drawn bool
 }
 
 // inkOf returns the ink of id, relative to its corner (for a group, its
@@ -42,12 +38,12 @@ type inkCache struct {
 func (e *engine) inkOf(id nodeID) (Rect, bool) {
 	n := e.n(id)
 	c := &e.inks[id]
-	if c.ok && (c.paint == e.paints || n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0) {
+	if c.ok && (c.paint == uint32(e.paints) || n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0) {
 		return c.r, c.r != unbounded
 	}
 	r, keep := e.ink(id)
 	c = &e.inks[id]
-	c.r, c.paint, c.ok = r, e.paints, keep
+	c.r, c.paint, c.ok = r, uint32(e.paints), keep
 	return r, r != unbounded
 }
 
@@ -91,14 +87,13 @@ func (e *engine) ink(id nodeID) (Rect, bool) {
 		}
 		r = Rect{-m, -m, n.w + 2*m, n.h + 2*m}
 		if xe := e.ext[id]; xe != nil && (xe.draw != nil || xe.drawOver != nil || xe.rules != nil && xe.rules.debug) {
-			c := &e.inks[id]
-			if !c.drawn || n.dirty&(dirtyPaint|dirtyRedraw) != 0 || xe.rules != nil && xe.rules.debug {
+			if !xe.drawnInk || n.dirty&(dirtyPaint|dirtyRedraw) != 0 || xe.rules != nil && xe.rules.debug {
 				return unbounded, false
 			}
-			if c.draw == unbounded {
+			if xe.drawInk == unbounded {
 				return unbounded, true
 			}
-			r = union(r, c.draw)
+			r = union(r, xe.drawInk)
 		}
 		clips = st.clipsBoth()
 	}
@@ -144,33 +139,33 @@ func union(a, b Rect) Rect {
 }
 
 // drawnInk notes what id's Draw or DrawOver function painted into the
-// painter's scene from op from on (inkCache.draw), as id's box is box,
+// painter's scene from op from on (nodeExt.drawInk), as id's box is box,
 // anew if first, else with what the other painted; spilled is
 // engine.spilled before it painted.
 func (p *Painter) drawnInk(id nodeID, box Rect, from int, spilled uint64, first bool) {
-	c := &p.e.inks[id]
+	xe := p.e.x(id)
 	if first {
-		c.draw, c.drawn = Rect{}, true
+		xe.drawInk, xe.drawnInk = Rect{}, true
 	}
-	if c.draw == unbounded {
+	if xe.drawInk == unbounded {
 		return
 	}
 	if p.xf.Set || p.e.spilled() != spilled {
 		// Under a pose, where, in its own space, is not told; nor where
 		// paths spilled into a layer painted (pathSpill).
-		c.draw = unbounded
+		xe.drawInk = unbounded
 		return
 	}
 	b, ok := opsInk(p.s, from)
 	if !ok {
-		c.draw = unbounded
+		xe.drawInk = unbounded
 		return
 	}
 	if b.Empty() {
 		return
 	}
 	s := p.scale
-	c.draw = union(c.draw, Rect{b.X/s - box.X, b.Y/s - box.Y, b.W / s, b.H / s})
+	xe.drawInk = union(xe.drawInk, Rect{b.X/s - box.X, b.Y/s - box.Y, b.W / s, b.H / s})
 }
 
 // opsInk returns the bounds of what the ops of s from from on paint, in

@@ -605,6 +605,7 @@ func (m *motionState) show(st *cstyle) {
 				p.Perspective = max(float32(v[13]), 0)
 			}
 			s.Pose = p
+			sa.Mark(s.p(), sa.UPoseX)
 		case propPosition:
 			m.dx, m.dy = float32(v[0]), float32(v[1])
 		case propSize:

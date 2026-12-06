@@ -77,10 +77,12 @@ type Op struct {
 	Name string
 	Kind Kind
 	// Unit is the unit a state's attributes are joined into, and the
-	// first unit a plain op writes; Off is its offset in a resolved
-	// style.
-	Unit uint8
-	Off  uintptr
+	// first unit a plain op writes; WordSize, when non-zero, says the
+	// op's constant form writes that many bytes from Attr's words directly
+	// at Off (PutWordsFast); Off is its offset in a resolved style.
+	Unit     uint8
+	WordSize uint8
+	Off      uintptr
 	// Decode writes the property into dst, a resolved style.
 	Decode func(dst unsafe.Pointer, x Attr)
 	// Eval reads a reactive attribute's value, tracked, and writes it
@@ -229,9 +231,19 @@ func Empty(p unsafe.Pointer) bool { return *Mask(p) == [MaskWords]uint64{} }
 // a unit larger than a word. It is the Decode of the ops of numbers,
 // lengths, flags, enumerations and colors, one function for all of them.
 func PutWords(p unsafe.Pointer, x Attr) {
+	putWordsSized(p, &x, uint8(Units[x.op.Unit].Size))
+}
+
+// PutWordsFast writes x, a constant op with op.WordSize > 0, into p without
+// looking up Units or making an indirect Decode call.
+func PutWordsFast(p unsafe.Pointer, x *Attr) {
+	putWordsSized(p, x, x.op.WordSize)
+}
+
+func putWordsSized(p unsafe.Pointer, x *Attr, n uint8) {
 	op := x.op
 	at := unsafe.Add(p, op.Off)
-	switch n := Units[op.Unit].Size; n {
+	switch n {
 	case 1:
 		*(*uint8)(at) = uint8(x.a)
 	case 2:
@@ -240,6 +252,12 @@ func PutWords(p unsafe.Pointer, x Attr) {
 		*(*uint32)(at) = uint32(x.a)
 	case 8:
 		*(*uint64)(at) = x.a
+	case 12:
+		*(*uint64)(at) = x.a
+		*(*uint32)(unsafe.Add(at, 8)) = uint32(x.b)
+	case 16:
+		*(*uint64)(at) = x.a
+		*(*uint64)(unsafe.Add(at, 8)) = x.b
 	default:
 		w := [2]uint64{x.a, x.b}
 		copy(unsafe.Slice((*byte)(at), n), unsafe.Slice((*byte)(unsafe.Pointer(&w)), n))

@@ -162,11 +162,17 @@ func (h *styleHost) BindDynamic(id, gen uint32, x style.Attr) {
 	k := el.c.e.addLayer(el.id, true)
 	src, _, fn := sa.Words(x)
 	again := false
+	var ping [2]uint32
 	reactive.Bind(func() restyled {
 		e := el.c.e
 		x := sa.Read[style.Attr](sa.Src(src), fn)
 		id := el.node()
-		r := el.setBound(k, e.styles.dynamicID(x, e.boundStyle(el, k), id != 0 && e.n(id).styled == appLayers), again)
+		own := id != 0 && e.n(id).styled == appLayers
+		var pp *[2]uint32
+		if !own && !(inspectorBuilt && e.insp != nil) {
+			pp = &ping
+		}
+		r := el.setBound(k, e.styles.dynamicID(x, e.boundStyle(el, k), own, pp), again)
 		again = true
 		return r
 	}, restyleTo)
@@ -197,7 +203,11 @@ func (t *styleTable) decode(m *cstyle, x style.Attr) {
 	_, _, p := sa.Words(x)
 	switch op.Kind {
 	case sa.KindPlain:
-		op.Decode(m.p(), x)
+		if op.WordSize != 0 {
+			sa.PutWordsFast(m.p(), &x)
+		} else {
+			op.Decode(m.p(), x)
+		}
 	case sa.KindBundle:
 		t.merge(m, (*cstyle)((*sa.Bundle)(p).Resolved()))
 	case sa.KindState:
@@ -249,7 +259,7 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 // A bundle made as the function ran is in a style of its own, prev, the
 // one before, kept if the same: among other layers (own), changed in
 // place (styleTable.own).
-func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
+func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool, ping *[2]uint32) uint32 {
 	if op := sa.OpOf(&x); op != nil && op.Kind == sa.KindBundle {
 		_, _, p := sa.Words(x)
 		if b := (*sa.Bundle)(p); b.Parts == nil {
@@ -272,6 +282,36 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
 				t.give()
 				return v
 			}
+			// Single-layer Dynamic: ping-pong between two hashOwn slots so
+			// per-frame style updates don't churn the table or trigger sweeps
+			// while keeping prev intact for restyle's styleDiff.
+			pi := 0
+			if ping != nil {
+				if ping[0] == prev {
+					pi = 1
+				}
+				if oldID := ping[pi]; oldID != 0 && t.valid(oldID) && t.hashed[oldID&styleSlotMask] == hashOwn {
+					slot := oldID & styleSlotMask
+					if nextGen := (t.gens[slot] + 1) & styleGenMask; nextGen != 0 {
+						m := &t.list[slot]
+						*m = cstyle{}
+						sa.DecodeConsts(m.p(), b.Consts)
+						if sa.HasStates(m.p()) {
+							t.canonStates(m)
+						}
+						if prev != 0 && t.valid(prev) && t.get(prev).equal(m) {
+							return prev
+						}
+						if !t.logical && m.anyLogical() {
+							t.logical = true
+						}
+						t.gens[slot] = nextGen
+						id := slot | uint32(nextGen)<<styleSlotBits
+						ping[pi] = id
+						return id
+					}
+				}
+			}
 			slot := t.reserve()
 			m := &t.list[slot]
 			sa.DecodeConsts(m.p(), b.Consts)
@@ -282,7 +322,12 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool) uint32 {
 				t.unreserve(slot)
 				return prev
 			}
-			return t.commit(slot, 0)
+			id := t.commit(slot, 0)
+			if ping != nil {
+				t.hashed[slot] = hashOwn
+				ping[pi] = id
+			}
+			return id
 		}
 	}
 	m := t.take()

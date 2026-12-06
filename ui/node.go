@@ -52,14 +52,11 @@ type node struct {
 	// The box layout gave the node, relative to its parent's box.
 	x, y, w, h float32
 	// The height of its content when it was hw wide was hh, in layout
-	// pass hpass (0 for none), and before that hh2 at hw2: a flex
-	// container measures a child at one width, then lays it out at
-	// another, and keeps measuring both from frame to frame
-	// (naturalHeight). The node's size as last arranged is w×h.
-	hw, hh   float32
-	hpass    uint32
-	hw2, hh2 float32
-	hpass2   uint32
+	// pass hpass (0 for none); a second measured width, when a flex
+	// container measures a child at two widths, lives in engine.altHeight.
+	// The node's size as last arranged is w×h.
+	hw, hh float32
+	hpass  uint32
 	// imax and imin are the max-content and min-content widths of its
 	// content in layout pass ipass, 0 for none (contentWidths).
 	imax, imin float32
@@ -242,6 +239,11 @@ type nodeExt struct {
 	// flow indexes the children of a large monotonic flex container or
 	// group for O(log N) hit testing and paint culling (flowindex.go).
 	flow *flowIndex
+	// drawInk is what its Draw and DrawOver functions painted last,
+	// relative to its corner, and drawnInk tells that they painted it
+	// (paint_ink.go).
+	drawInk  Rect
+	drawnInk bool
 	// virt lays out the children of a flagVirtual node.
 	virt virtualLayout
 	// What assistive technology reads of a row of a collection: its
@@ -370,7 +372,7 @@ type textCache struct {
 }
 
 // growNodes doubles the capacity of the parallel node tables at once,
-// avoiding Go append's 1.25x growth reallocations across six slices
+// avoiding Go append's 1.25x growth reallocations across five slices
 // when mounting large trees.
 func (e *engine) growNodes() {
 	n := len(e.nodes)
@@ -390,10 +392,6 @@ func (e *engine) growNodes() {
 	ext := make([]*nodeExt, n, c)
 	copy(ext, e.ext)
 	e.ext = ext
-
-	clips := make([]Rect, n, c)
-	copy(clips, e.clips)
-	e.clips = clips
 
 	inks := make([]inkCache, n, c)
 	copy(inks, e.inks)
@@ -415,7 +413,6 @@ func (e *engine) alloc(k kind) nodeID {
 		e.texts = e.texts[:n+1]
 		e.tcache = e.tcache[:n+1]
 		e.ext = e.ext[:n+1]
-		e.clips = e.clips[:n+1]
 		e.inks = e.inks[:n+1]
 		id = nodeID(n)
 	}
@@ -638,6 +635,8 @@ func (e *engine) recycle() {
 		return
 	}
 	hasWidest := len(e.widest) > 0
+	hasClips := len(e.clips) > 0
+	hasAltH := len(e.altHeight) > 0
 	if need := len(e.free) + len(e.retired); need > cap(e.free) {
 		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
 		copy(f, e.free)
@@ -656,6 +655,12 @@ func (e *engine) recycle() {
 			if hasWidest {
 				delete(e.widest, id)
 			}
+		}
+		if hasClips {
+			delete(e.clips, id)
+		}
+		if hasAltH {
+			delete(e.altHeight, id)
 		}
 		e.ext[id] = nil
 		e.free = append(e.free, id)
@@ -867,7 +872,7 @@ func (e *engine) restyle(id nodeID) {
 	if b.ZIndex != 0 || b.Position == style.Sticky {
 		e.noteOrder(id, b)
 	}
-	if b.Shadow != a.Shadow || b.Shadows != a.Shadows || b.Blur != a.Blur || b.ZIndex != a.ZIndex || b.Position != a.Position || b.posed() != a.posed() {
+	if e.hasFlow && (b.Shadow != a.Shadow || b.Shadows != a.Shadows || b.Blur != a.Blur || b.ZIndex != a.ZIndex || b.Position != a.Position || b.posed() != a.posed()) {
 		e.invalidateFlow(n.parent)
 	}
 	if b.posed() {
@@ -929,7 +934,13 @@ func (e *engine) restyle(id nodeID) {
 // pose or the opacity the element and what is inside it paint with
 // (repose), which lays nothing out.
 func reposes(a, b *cstyle) bool {
-	return a.Opacity != b.Opacity || a.Pose != b.Pose || a.Transforms != b.Transforms
+	if a.Opacity != b.Opacity {
+		return true
+	}
+	if (a.set[1]|b.set[1])&poseUnitsMask1 == 0 {
+		return false
+	}
+	return a.Transforms != b.Transforms || a.Pose != b.Pose
 }
 
 // repose has id paint anew, with what is inside it, as its pose or its

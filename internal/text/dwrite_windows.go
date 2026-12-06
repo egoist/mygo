@@ -427,10 +427,8 @@ type dwrite struct {
 	// fonts are the Fonts of faces at sizes, which hold a reference to
 	// their face until they are unreachable (nativeFonts).
 	fonts map[fontKey]*Font
-	// numbers holds what text formats shape numbers into (shapeNumber),
-	// and ascii what text formats shape short printable ASCII into.
-	numbers map[formatKey]*numberFont
-	ascii   map[formatKey]*asciiFont
+	// ascii holds what text formats shape short printable ASCII into.
+	ascii map[formatKey]*asciiFont
 	// wholes are the texts wrapping lately, shaped into one line, wrapFonts
 	// what wrapping them keeps for text formats (wrapWhole), textSeed seeds
 	// the hashes of their keys, and frame counts the frames.
@@ -537,7 +535,6 @@ func newDWrite() (*dwrite, error) {
 		fallbacks: map[string]uintptr{},
 		faces:     map[faceKey]dwFace{},
 		fonts:     map[fontKey]*Font{},
-		numbers:   map[formatKey]*numberFont{},
 		ascii:     map[formatKey]*asciiFont{},
 		wholes:    map[wholeKey]*keptWhole{},
 		wrapFonts: map[formatKey]*wrapFont{},
@@ -1055,9 +1052,6 @@ func collect(run *dwGlyphRun, desc *dwGlyphRunDescription) {
 }
 
 func (e *dwrite) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {
-	if lines := e.shapeNumber(text, style, spans, width, rtl); lines != nil {
-		return lines
-	}
 	if lines := e.shapeASCII(text, style, spans, width, rtl); lines != nil {
 		return lines
 	}
@@ -2489,7 +2483,6 @@ func (e *dwrite) fontCount() int { return len(e.fonts) }
 // refers to them (releaseFonts).
 func (e *dwrite) forgetFonts() {
 	clear(e.fonts)
-	clear(e.numbers)
 	clear(e.ascii)
 	clear(e.wholes)
 	clear(e.wrapFonts)

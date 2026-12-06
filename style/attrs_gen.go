@@ -652,7 +652,7 @@ func Direction[V AxisValue](v V) Attr {
 	panic("unreachable")
 }
 
-var directionOp = sa.Op{Name: "Direction", Unit: sa.UDirection, Off: sa.OffDirection, Decode: sa.PutWords}
+var directionOp = sa.Op{Name: "Direction", Unit: sa.UDirection, WordSize: uint8(unsafe.Sizeof(*(*Axis)(nil))), Off: sa.OffDirection, Decode: sa.PutWords}
 
 var directionEval = sa.Op{Name: "Direction", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UDirection, Off: sa.OffDirection, Eval: evalAxis}
 
@@ -670,7 +670,7 @@ func Reverse[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var reverseOp = sa.Op{Name: "Reverse", Unit: sa.UReverse, Off: sa.OffReverse, Decode: sa.PutWords}
+var reverseOp = sa.Op{Name: "Reverse", Unit: sa.UReverse, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffReverse, Decode: sa.PutWords}
 
 var reverseEval = sa.Op{Name: "Reverse", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UReverse, Off: sa.OffReverse, Eval: evalBool}
 
@@ -690,7 +690,7 @@ func Width[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var widthOp = sa.Op{Name: "Width", Unit: sa.UWidth, Off: sa.OffWidth, Decode: sa.PutWords}
+var widthOp = sa.Op{Name: "Width", Unit: sa.UWidth, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffWidth, Decode: sa.PutWords}
 
 var widthEval = sa.Op{Name: "Width", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UWidth, Off: sa.OffWidth, Eval: evalLen}
 
@@ -708,7 +708,7 @@ func Height[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var heightOp = sa.Op{Name: "Height", Unit: sa.UHeight, Off: sa.OffHeight, Decode: sa.PutWords}
+var heightOp = sa.Op{Name: "Height", Unit: sa.UHeight, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffHeight, Decode: sa.PutWords}
 
 var heightEval = sa.Op{Name: "Height", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UHeight, Off: sa.OffHeight, Eval: evalLen}
 
@@ -728,7 +728,7 @@ func MinWidth[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var minWidthOp = sa.Op{Name: "MinWidth", Unit: sa.UMinWidth, Off: sa.OffMinWidth, Decode: sa.PutWords}
+var minWidthOp = sa.Op{Name: "MinWidth", Unit: sa.UMinWidth, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffMinWidth, Decode: sa.PutWords}
 
 var minWidthEval = sa.Op{Name: "MinWidth", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMinWidth, Off: sa.OffMinWidth, Eval: evalLen}
 
@@ -746,7 +746,7 @@ func MinHeight[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var minHeightOp = sa.Op{Name: "MinHeight", Unit: sa.UMinHeight, Off: sa.OffMinHeight, Decode: sa.PutWords}
+var minHeightOp = sa.Op{Name: "MinHeight", Unit: sa.UMinHeight, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffMinHeight, Decode: sa.PutWords}
 
 var minHeightEval = sa.Op{Name: "MinHeight", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMinHeight, Off: sa.OffMinHeight, Eval: evalLen}
 
@@ -764,7 +764,7 @@ func MaxWidth[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var maxWidthOp = sa.Op{Name: "MaxWidth", Unit: sa.UMaxWidth, Off: sa.OffMaxWidth, Decode: sa.PutWords}
+var maxWidthOp = sa.Op{Name: "MaxWidth", Unit: sa.UMaxWidth, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffMaxWidth, Decode: sa.PutWords}
 
 var maxWidthEval = sa.Op{Name: "MaxWidth", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMaxWidth, Off: sa.OffMaxWidth, Eval: evalLen}
 
@@ -782,7 +782,7 @@ func MaxHeight[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var maxHeightOp = sa.Op{Name: "MaxHeight", Unit: sa.UMaxHeight, Off: sa.OffMaxHeight, Decode: sa.PutWords}
+var maxHeightOp = sa.Op{Name: "MaxHeight", Unit: sa.UMaxHeight, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffMaxHeight, Decode: sa.PutWords}
 
 var maxHeightEval = sa.Op{Name: "MaxHeight", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMaxHeight, Off: sa.OffMaxHeight, Eval: evalLen}
 
@@ -800,7 +800,7 @@ func Gap[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var gapOp = sa.Op{Name: "Gap", Unit: sa.UGap, Off: sa.OffGap, Decode: sa.PutWords}
+var gapOp = sa.Op{Name: "Gap", Unit: sa.UGap, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffGap, Decode: sa.PutWords}
 
 var gapEval = sa.Op{Name: "Gap", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UGap, Off: sa.OffGap, Eval: evalNum}
 
@@ -817,7 +817,7 @@ func GapX[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var gapXOp = sa.Op{Name: "GapX", Unit: sa.UGapX, Off: sa.OffGapX, Decode: sa.PutWords}
+var gapXOp = sa.Op{Name: "GapX", Unit: sa.UGapX, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffGapX, Decode: sa.PutWords}
 
 var gapXEval = sa.Op{Name: "GapX", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UGapX, Off: sa.OffGapX, Eval: evalNum}
 
@@ -834,7 +834,7 @@ func GapY[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var gapYOp = sa.Op{Name: "GapY", Unit: sa.UGapY, Off: sa.OffGapY, Decode: sa.PutWords}
+var gapYOp = sa.Op{Name: "GapY", Unit: sa.UGapY, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffGapY, Decode: sa.PutWords}
 
 var gapYEval = sa.Op{Name: "GapY", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UGapY, Off: sa.OffGapY, Eval: evalNum}
 
@@ -852,7 +852,7 @@ func Wrap[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var wrapOp = sa.Op{Name: "Wrap", Unit: sa.UWrap, Off: sa.OffWrap, Decode: sa.PutWords}
+var wrapOp = sa.Op{Name: "Wrap", Unit: sa.UWrap, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffWrap, Decode: sa.PutWords}
 
 var wrapEval = sa.Op{Name: "Wrap", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UWrap, Off: sa.OffWrap, Eval: evalBool}
 
@@ -869,7 +869,7 @@ func WrapReverse[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var wrapReverseOp = sa.Op{Name: "WrapReverse", Unit: sa.UWrapReverse, Off: sa.OffWrapReverse, Decode: sa.PutWords}
+var wrapReverseOp = sa.Op{Name: "WrapReverse", Unit: sa.UWrapReverse, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffWrapReverse, Decode: sa.PutWords}
 
 var wrapReverseEval = sa.Op{Name: "WrapReverse", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UWrapReverse, Off: sa.OffWrapReverse, Eval: evalBool}
 
@@ -888,7 +888,7 @@ func Grow[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var growOp = sa.Op{Name: "Grow", Unit: sa.UGrow, Off: sa.OffGrow, Decode: sa.PutWords}
+var growOp = sa.Op{Name: "Grow", Unit: sa.UGrow, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffGrow, Decode: sa.PutWords}
 
 var growEval = sa.Op{Name: "Grow", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UGrow, Off: sa.OffGrow, Eval: evalNum}
 
@@ -905,7 +905,7 @@ func NoShrink[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, Off: sa.OffNoShrink, Decode: sa.PutWords}
+var noShrinkOp = sa.Op{Name: "NoShrink", Unit: sa.UNoShrink, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffNoShrink, Decode: sa.PutWords}
 
 var noShrinkEval = sa.Op{Name: "NoShrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoShrink, Off: sa.OffNoShrink, Eval: evalBool}
 
@@ -927,7 +927,7 @@ func Basis[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var basisOp = sa.Op{Name: "Basis", Unit: sa.UBasis, Off: sa.OffBasis, Decode: sa.PutWords}
+var basisOp = sa.Op{Name: "Basis", Unit: sa.UBasis, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffBasis, Decode: sa.PutWords}
 
 var basisEval = sa.Op{Name: "Basis", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBasis, Off: sa.OffBasis, Eval: evalLen}
 
@@ -947,7 +947,7 @@ func Shrink[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var shrinkOp = sa.Op{Name: "Shrink", Unit: sa.UShrink, Off: sa.OffShrink, Decode: sa.PutWords}
+var shrinkOp = sa.Op{Name: "Shrink", Unit: sa.UShrink, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffShrink, Decode: sa.PutWords}
 
 var shrinkEval = sa.Op{Name: "Shrink", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UShrink, Off: sa.OffShrink, Eval: evalNum}
 
@@ -966,7 +966,7 @@ func AspectRatio[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var aspectRatioOp = sa.Op{Name: "AspectRatio", Unit: sa.UAspectRatio, Off: sa.OffAspectRatio, Decode: sa.PutWords}
+var aspectRatioOp = sa.Op{Name: "AspectRatio", Unit: sa.UAspectRatio, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffAspectRatio, Decode: sa.PutWords}
 
 var aspectRatioEval = sa.Op{Name: "AspectRatio", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UAspectRatio, Off: sa.OffAspectRatio, Eval: evalNum}
 
@@ -983,7 +983,7 @@ func Align[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var alignOp = sa.Op{Name: "Align", Unit: sa.UAlign, Off: sa.OffAlign, Decode: sa.PutWords}
+var alignOp = sa.Op{Name: "Align", Unit: sa.UAlign, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffAlign, Decode: sa.PutWords}
 
 var alignEval = sa.Op{Name: "Align", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UAlign, Off: sa.OffAlign, Eval: evalAlign}
 
@@ -1001,7 +1001,7 @@ func Justify[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var justifyOp = sa.Op{Name: "Justify", Unit: sa.UJustify, Off: sa.OffJustify, Decode: sa.PutWords}
+var justifyOp = sa.Op{Name: "Justify", Unit: sa.UJustify, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffJustify, Decode: sa.PutWords}
 
 var justifyEval = sa.Op{Name: "Justify", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UJustify, Off: sa.OffJustify, Eval: evalAlign}
 
@@ -1018,7 +1018,7 @@ func AlignSelf[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var alignSelfOp = sa.Op{Name: "AlignSelf", Unit: sa.UAlignSelf, Off: sa.OffAlignSelf, Decode: sa.PutWords}
+var alignSelfOp = sa.Op{Name: "AlignSelf", Unit: sa.UAlignSelf, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffAlignSelf, Decode: sa.PutWords}
 
 var alignSelfEval = sa.Op{Name: "AlignSelf", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UAlignSelf, Off: sa.OffAlignSelf, Eval: evalAlign}
 
@@ -1037,7 +1037,7 @@ func AlignContent[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var alignContentOp = sa.Op{Name: "AlignContent", Unit: sa.UAlignContent, Off: sa.OffAlignContent, Decode: sa.PutWords}
+var alignContentOp = sa.Op{Name: "AlignContent", Unit: sa.UAlignContent, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffAlignContent, Decode: sa.PutWords}
 
 var alignContentEval = sa.Op{Name: "AlignContent", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UAlignContent, Off: sa.OffAlignContent, Eval: evalAlign}
 
@@ -1091,7 +1091,7 @@ func JustifyItems[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var justifyItemsOp = sa.Op{Name: "JustifyItems", Unit: sa.UJustifyItems, Off: sa.OffJustifyItems, Decode: sa.PutWords}
+var justifyItemsOp = sa.Op{Name: "JustifyItems", Unit: sa.UJustifyItems, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffJustifyItems, Decode: sa.PutWords}
 
 var justifyItemsEval = sa.Op{Name: "JustifyItems", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UJustifyItems, Off: sa.OffJustifyItems, Eval: evalAlign}
 
@@ -1108,7 +1108,7 @@ func JustifySelf[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var justifySelfOp = sa.Op{Name: "JustifySelf", Unit: sa.UJustifySelf, Off: sa.OffJustifySelf, Decode: sa.PutWords}
+var justifySelfOp = sa.Op{Name: "JustifySelf", Unit: sa.UJustifySelf, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffJustifySelf, Decode: sa.PutWords}
 
 var justifySelfEval = sa.Op{Name: "JustifySelf", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UJustifySelf, Off: sa.OffJustifySelf, Eval: evalAlign}
 
@@ -1125,7 +1125,7 @@ func ColumnStart[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var columnStartOp = sa.Op{Name: "ColumnStart", Unit: sa.UColumnStart, Off: sa.OffColumnStart, Decode: sa.PutWords}
+var columnStartOp = sa.Op{Name: "ColumnStart", Unit: sa.UColumnStart, WordSize: uint8(unsafe.Sizeof(*(*int16)(nil))), Off: sa.OffColumnStart, Decode: sa.PutWords}
 
 var columnStartEval = sa.Op{Name: "ColumnStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UColumnStart, Off: sa.OffColumnStart, Eval: evalInt16}
 
@@ -1142,7 +1142,7 @@ func RowStart[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var rowStartOp = sa.Op{Name: "RowStart", Unit: sa.URowStart, Off: sa.OffRowStart, Decode: sa.PutWords}
+var rowStartOp = sa.Op{Name: "RowStart", Unit: sa.URowStart, WordSize: uint8(unsafe.Sizeof(*(*int16)(nil))), Off: sa.OffRowStart, Decode: sa.PutWords}
 
 var rowStartEval = sa.Op{Name: "RowStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URowStart, Off: sa.OffRowStart, Eval: evalInt16}
 
@@ -1159,7 +1159,7 @@ func ColumnSpan[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var columnSpanOp = sa.Op{Name: "ColumnSpan", Unit: sa.UColumnSpan, Off: sa.OffColumnSpan, Decode: sa.PutWords}
+var columnSpanOp = sa.Op{Name: "ColumnSpan", Unit: sa.UColumnSpan, WordSize: uint8(unsafe.Sizeof(*(*int16)(nil))), Off: sa.OffColumnSpan, Decode: sa.PutWords}
 
 var columnSpanEval = sa.Op{Name: "ColumnSpan", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UColumnSpan, Off: sa.OffColumnSpan, Eval: evalInt16}
 
@@ -1176,7 +1176,7 @@ func RowSpan[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var rowSpanOp = sa.Op{Name: "RowSpan", Unit: sa.URowSpan, Off: sa.OffRowSpan, Decode: sa.PutWords}
+var rowSpanOp = sa.Op{Name: "RowSpan", Unit: sa.URowSpan, WordSize: uint8(unsafe.Sizeof(*(*int16)(nil))), Off: sa.OffRowSpan, Decode: sa.PutWords}
 
 var rowSpanEval = sa.Op{Name: "RowSpan", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URowSpan, Off: sa.OffRowSpan, Eval: evalInt16}
 
@@ -1198,7 +1198,7 @@ func Position[V PositionValue](v V) Attr {
 	panic("unreachable")
 }
 
-var positionOp = sa.Op{Name: "Position", Unit: sa.UPosition, Off: sa.OffPosition, Decode: sa.PutWords}
+var positionOp = sa.Op{Name: "Position", Unit: sa.UPosition, WordSize: uint8(unsafe.Sizeof(*(*PositionMode)(nil))), Off: sa.OffPosition, Decode: sa.PutWords}
 
 var positionEval = sa.Op{Name: "Position", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPosition, Off: sa.OffPosition, Eval: evalPosition}
 
@@ -1218,7 +1218,7 @@ func Top[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var topOp = sa.Op{Name: "Top", Unit: sa.UTop, Off: sa.OffTop, Decode: sa.PutWords}
+var topOp = sa.Op{Name: "Top", Unit: sa.UTop, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffTop, Decode: sa.PutWords}
 
 var topEval = sa.Op{Name: "Top", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTop, Off: sa.OffTop, Eval: evalOffset}
 
@@ -1237,7 +1237,7 @@ func Right[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var rightOp = sa.Op{Name: "Right", Unit: sa.URight, Off: sa.OffRight, Decode: sa.PutWords}
+var rightOp = sa.Op{Name: "Right", Unit: sa.URight, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffRight, Decode: sa.PutWords}
 
 var rightEval = sa.Op{Name: "Right", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.URight, Off: sa.OffRight, Eval: evalOffset}
 
@@ -1256,7 +1256,7 @@ func Bottom[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var bottomOp = sa.Op{Name: "Bottom", Unit: sa.UBottom, Off: sa.OffBottom, Decode: sa.PutWords}
+var bottomOp = sa.Op{Name: "Bottom", Unit: sa.UBottom, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffBottom, Decode: sa.PutWords}
 
 var bottomEval = sa.Op{Name: "Bottom", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBottom, Off: sa.OffBottom, Eval: evalOffset}
 
@@ -1275,7 +1275,7 @@ func Left[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var leftOp = sa.Op{Name: "Left", Unit: sa.ULeft, Off: sa.OffLeft, Decode: sa.PutWords}
+var leftOp = sa.Op{Name: "Left", Unit: sa.ULeft, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffLeft, Decode: sa.PutWords}
 
 var leftEval = sa.Op{Name: "Left", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULeft, Off: sa.OffLeft, Eval: evalOffset}
 
@@ -1295,7 +1295,7 @@ func InsetStart[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var insetStartOp = sa.Op{Name: "InsetStart", Unit: sa.UStart, Off: sa.OffStart, Decode: sa.PutWords}
+var insetStartOp = sa.Op{Name: "InsetStart", Unit: sa.UStart, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffStart, Decode: sa.PutWords}
 
 var insetStartEval = sa.Op{Name: "InsetStart", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStart, Off: sa.OffStart, Eval: evalOffset}
 
@@ -1315,7 +1315,7 @@ func InsetEnd[V LengthValue](v V) Attr {
 	panic("unreachable")
 }
 
-var insetEndOp = sa.Op{Name: "InsetEnd", Unit: sa.UEnd, Off: sa.OffEnd, Decode: sa.PutWords}
+var insetEndOp = sa.Op{Name: "InsetEnd", Unit: sa.UEnd, WordSize: uint8(unsafe.Sizeof(*(*Length)(nil))), Off: sa.OffEnd, Decode: sa.PutWords}
 
 var insetEndEval = sa.Op{Name: "InsetEnd", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UEnd, Off: sa.OffEnd, Eval: evalOffset}
 
@@ -1334,7 +1334,7 @@ func ZIndex[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var zIndexOp = sa.Op{Name: "ZIndex", Unit: sa.UZIndex, Off: sa.OffZIndex, Decode: sa.PutWords}
+var zIndexOp = sa.Op{Name: "ZIndex", Unit: sa.UZIndex, WordSize: uint8(unsafe.Sizeof(*(*int16)(nil))), Off: sa.OffZIndex, Decode: sa.PutWords}
 
 var zIndexEval = sa.Op{Name: "ZIndex", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UZIndex, Off: sa.OffZIndex, Eval: evalInt16}
 
@@ -1353,7 +1353,7 @@ func Overflow[V OverflowValue](v V) Attr {
 	panic("unreachable")
 }
 
-var overflowOp = sa.Op{Name: "Overflow", Unit: sa.UOverflow, Off: sa.OffOverflow, Decode: sa.PutWords}
+var overflowOp = sa.Op{Name: "Overflow", Unit: sa.UOverflow, WordSize: uint8(unsafe.Sizeof(*(*OverflowMode)(nil))), Off: sa.OffOverflow, Decode: sa.PutWords}
 
 var overflowEval = sa.Op{Name: "Overflow", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UOverflow, Off: sa.OffOverflow, Eval: evalOverflow}
 
@@ -1372,7 +1372,7 @@ func SnapAlign[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var snapAlignOp = sa.Op{Name: "SnapAlign", Unit: sa.USnapAlign, Off: sa.OffSnapAlign, Decode: sa.PutWords}
+var snapAlignOp = sa.Op{Name: "SnapAlign", Unit: sa.USnapAlign, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffSnapAlign, Decode: sa.PutWords}
 
 var snapAlignEval = sa.Op{Name: "SnapAlign", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USnapAlign, Off: sa.OffSnapAlign, Eval: evalAlign}
 
@@ -1388,7 +1388,7 @@ func SnapAlignX[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var snapAlignXOp = sa.Op{Name: "SnapAlignX", Unit: sa.USnapAlignX, Off: sa.OffSnapAlignX, Decode: sa.PutWords}
+var snapAlignXOp = sa.Op{Name: "SnapAlignX", Unit: sa.USnapAlignX, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffSnapAlignX, Decode: sa.PutWords}
 
 var snapAlignXEval = sa.Op{Name: "SnapAlignX", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USnapAlignX, Off: sa.OffSnapAlignX, Eval: evalAlign}
 
@@ -1404,7 +1404,7 @@ func SnapAlignY[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var snapAlignYOp = sa.Op{Name: "SnapAlignY", Unit: sa.USnapAlignY, Off: sa.OffSnapAlignY, Decode: sa.PutWords}
+var snapAlignYOp = sa.Op{Name: "SnapAlignY", Unit: sa.USnapAlignY, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffSnapAlignY, Decode: sa.PutWords}
 
 var snapAlignYEval = sa.Op{Name: "SnapAlignY", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USnapAlignY, Off: sa.OffSnapAlignY, Eval: evalAlign}
 
@@ -1423,7 +1423,7 @@ func Invisible[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var invisibleOp = sa.Op{Name: "Invisible", Unit: sa.UInvisible, Off: sa.OffInvisible, Decode: sa.PutWords}
+var invisibleOp = sa.Op{Name: "Invisible", Unit: sa.UInvisible, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffInvisible, Decode: sa.PutWords}
 
 var invisibleEval = sa.Op{Name: "Invisible", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UInvisible, Off: sa.OffInvisible, Eval: evalBool}
 
@@ -1439,7 +1439,7 @@ func Background[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var backgroundOp = sa.Op{Name: "Background", Unit: sa.UBackground, Off: sa.OffBackground, Decode: sa.PutWords}
+var backgroundOp = sa.Op{Name: "Background", Unit: sa.UBackground, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffBackground, Decode: sa.PutWords}
 
 var backgroundEval = sa.Op{Name: "Background", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBackground, Off: sa.OffBackground, Eval: evalColor}
 
@@ -1455,7 +1455,7 @@ func BorderStyle[V LineStyleValue](v V) Attr {
 	panic("unreachable")
 }
 
-var borderStyleOp = sa.Op{Name: "BorderStyle", Unit: sa.UBorderStyle, Off: sa.OffBorderStyle, Decode: sa.PutWords}
+var borderStyleOp = sa.Op{Name: "BorderStyle", Unit: sa.UBorderStyle, WordSize: uint8(unsafe.Sizeof(*(*LineStyle)(nil))), Off: sa.OffBorderStyle, Decode: sa.PutWords}
 
 var borderStyleEval = sa.Op{Name: "BorderStyle", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBorderStyle, Off: sa.OffBorderStyle, Eval: evalLine}
 
@@ -1471,7 +1471,7 @@ func BorderColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var borderColorOp = sa.Op{Name: "BorderColor", Unit: sa.UBorderColor, Off: sa.OffBorderColor, Decode: sa.PutWords}
+var borderColorOp = sa.Op{Name: "BorderColor", Unit: sa.UBorderColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffBorderColor, Decode: sa.PutWords}
 
 var borderColorEval = sa.Op{Name: "BorderColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBorderColor, Off: sa.OffBorderColor, Eval: evalColor}
 
@@ -1508,7 +1508,7 @@ func BackfaceHidden[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var backfaceHiddenOp = sa.Op{Name: "BackfaceHidden", Unit: sa.UBackfaceHidden, Off: sa.OffBackfaceHidden, Decode: sa.PutWords}
+var backfaceHiddenOp = sa.Op{Name: "BackfaceHidden", Unit: sa.UBackfaceHidden, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffBackfaceHidden, Decode: sa.PutWords}
 
 var backfaceHiddenEval = sa.Op{Name: "BackfaceHidden", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBackfaceHidden, Off: sa.OffBackfaceHidden, Eval: evalBool}
 
@@ -1528,7 +1528,7 @@ func Collapse[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var collapseOp = sa.Op{Name: "Collapse", Unit: sa.UCollapse, Off: sa.OffCollapse, Decode: sa.PutWords}
+var collapseOp = sa.Op{Name: "Collapse", Unit: sa.UCollapse, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffCollapse, Decode: sa.PutWords}
 
 var collapseEval = sa.Op{Name: "Collapse", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UCollapse, Off: sa.OffCollapse, Eval: evalBool}
 
@@ -1544,7 +1544,7 @@ func Cursor[V CursorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var cursorOp = sa.Op{Name: "Cursor", Unit: sa.UCursor, Off: sa.OffCursor, Decode: sa.PutWords}
+var cursorOp = sa.Op{Name: "Cursor", Unit: sa.UCursor, WordSize: uint8(unsafe.Sizeof(*(*CursorShape)(nil))), Off: sa.OffCursor, Decode: sa.PutWords}
 
 var cursorEval = sa.Op{Name: "Cursor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UCursor, Off: sa.OffCursor, Eval: evalCursor}
 
@@ -1562,7 +1562,7 @@ func Blur[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var blurOp = sa.Op{Name: "Blur", Unit: sa.UBlur, Off: sa.OffBlur, Decode: sa.PutWords}
+var blurOp = sa.Op{Name: "Blur", Unit: sa.UBlur, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffBlur, Decode: sa.PutWords}
 
 var blurEval = sa.Op{Name: "Blur", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBlur, Off: sa.OffBlur, Eval: evalNum}
 
@@ -1596,7 +1596,7 @@ func FontSize[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var fontSizeOp = sa.Op{Name: "FontSize", Unit: sa.UFontSize, Off: sa.OffFontSize, Decode: sa.PutWords}
+var fontSizeOp = sa.Op{Name: "FontSize", Unit: sa.UFontSize, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffFontSize, Decode: sa.PutWords}
 
 var fontSizeEval = sa.Op{Name: "FontSize", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UFontSize, Off: sa.OffFontSize, Eval: evalNum}
 
@@ -1613,7 +1613,7 @@ func FontWeight[V WeightValue](v V) Attr {
 	panic("unreachable")
 }
 
-var fontWeightOp = sa.Op{Name: "FontWeight", Unit: sa.UFontWeight, Off: sa.OffFontWeight, Decode: sa.PutWords}
+var fontWeightOp = sa.Op{Name: "FontWeight", Unit: sa.UFontWeight, WordSize: uint8(unsafe.Sizeof(*(*Weight)(nil))), Off: sa.OffFontWeight, Decode: sa.PutWords}
 
 var fontWeightEval = sa.Op{Name: "FontWeight", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UFontWeight, Off: sa.OffFontWeight, Eval: evalWeight}
 
@@ -1630,7 +1630,7 @@ func Italic[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var italicOp = sa.Op{Name: "Italic", Unit: sa.UItalic, Off: sa.OffItalic, Decode: sa.PutWords}
+var italicOp = sa.Op{Name: "Italic", Unit: sa.UItalic, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffItalic, Decode: sa.PutWords}
 
 var italicEval = sa.Op{Name: "Italic", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UItalic, Off: sa.OffItalic, Eval: evalBool}
 
@@ -1647,7 +1647,7 @@ func TextAlign[V AlignmentValue](v V) Attr {
 	panic("unreachable")
 }
 
-var textAlignOp = sa.Op{Name: "TextAlign", Unit: sa.UTextAlign, Off: sa.OffTextAlign, Decode: sa.PutWords}
+var textAlignOp = sa.Op{Name: "TextAlign", Unit: sa.UTextAlign, WordSize: uint8(unsafe.Sizeof(*(*Alignment)(nil))), Off: sa.OffTextAlign, Decode: sa.PutWords}
 
 var textAlignEval = sa.Op{Name: "TextAlign", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTextAlign, Off: sa.OffTextAlign, Eval: evalAlign}
 
@@ -1663,7 +1663,7 @@ func TextColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var textColorOp = sa.Op{Name: "TextColor", Unit: sa.UTextColor, Off: sa.OffTextColor, Decode: sa.PutWords}
+var textColorOp = sa.Op{Name: "TextColor", Unit: sa.UTextColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffTextColor, Decode: sa.PutWords}
 
 var textColorEval = sa.Op{Name: "TextColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTextColor, Off: sa.OffTextColor, Eval: evalColor}
 
@@ -1680,7 +1680,7 @@ func LineHeight[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var lineHeightOp = sa.Op{Name: "LineHeight", Unit: sa.ULineHeight, Off: sa.OffLineHeight, Decode: sa.PutWords}
+var lineHeightOp = sa.Op{Name: "LineHeight", Unit: sa.ULineHeight, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffLineHeight, Decode: sa.PutWords}
 
 var lineHeightEval = sa.Op{Name: "LineHeight", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULineHeight, Off: sa.OffLineHeight, Eval: evalNum}
 
@@ -1697,7 +1697,7 @@ func LetterSpacing[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var letterSpacingOp = sa.Op{Name: "LetterSpacing", Unit: sa.ULetterSpacing, Off: sa.OffLetterSpacing, Decode: sa.PutWords}
+var letterSpacingOp = sa.Op{Name: "LetterSpacing", Unit: sa.ULetterSpacing, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffLetterSpacing, Decode: sa.PutWords}
 
 var letterSpacingEval = sa.Op{Name: "LetterSpacing", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.ULetterSpacing, Off: sa.OffLetterSpacing, Eval: evalNum}
 
@@ -1714,7 +1714,7 @@ func MaxLines[V IntValue](v V) Attr {
 	panic("unreachable")
 }
 
-var maxLinesOp = sa.Op{Name: "MaxLines", Unit: sa.UMaxLines, Off: sa.OffMaxLines, Decode: sa.PutWords}
+var maxLinesOp = sa.Op{Name: "MaxLines", Unit: sa.UMaxLines, WordSize: uint8(unsafe.Sizeof(*(*int)(nil))), Off: sa.OffMaxLines, Decode: sa.PutWords}
 
 var maxLinesEval = sa.Op{Name: "MaxLines", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UMaxLines, Off: sa.OffMaxLines, Eval: evalInt}
 
@@ -1730,7 +1730,7 @@ func NoWrap[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var noWrapOp = sa.Op{Name: "NoWrap", Unit: sa.UNoWrap, Off: sa.OffNoWrap, Decode: sa.PutWords}
+var noWrapOp = sa.Op{Name: "NoWrap", Unit: sa.UNoWrap, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffNoWrap, Decode: sa.PutWords}
 
 var noWrapEval = sa.Op{Name: "NoWrap", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UNoWrap, Off: sa.OffNoWrap, Eval: evalBool}
 
@@ -1749,7 +1749,7 @@ func SingleLine[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var singleLineOp = sa.Op{Name: "SingleLine", Unit: sa.USingleLine, Off: sa.OffSingleLine, Decode: sa.PutWords}
+var singleLineOp = sa.Op{Name: "SingleLine", Unit: sa.USingleLine, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffSingleLine, Decode: sa.PutWords}
 
 var singleLineEval = sa.Op{Name: "SingleLine", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USingleLine, Off: sa.OffSingleLine, Eval: evalBool}
 
@@ -1766,7 +1766,7 @@ func Underline[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var underlineOp = sa.Op{Name: "Underline", Unit: sa.UUnderline, Off: sa.OffUnderline, Decode: sa.PutWords}
+var underlineOp = sa.Op{Name: "Underline", Unit: sa.UUnderline, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffUnderline, Decode: sa.PutWords}
 
 var underlineEval = sa.Op{Name: "Underline", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UUnderline, Off: sa.OffUnderline, Eval: evalBool}
 
@@ -1782,7 +1782,7 @@ func Strikethrough[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var strikethroughOp = sa.Op{Name: "Strikethrough", Unit: sa.UStrikethrough, Off: sa.OffStrikethrough, Decode: sa.PutWords}
+var strikethroughOp = sa.Op{Name: "Strikethrough", Unit: sa.UStrikethrough, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffStrikethrough, Decode: sa.PutWords}
 
 var strikethroughEval = sa.Op{Name: "Strikethrough", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UStrikethrough, Off: sa.OffStrikethrough, Eval: evalBool}
 
@@ -1799,7 +1799,7 @@ func FixedLineHeight[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var fixedLineHeightOp = sa.Op{Name: "FixedLineHeight", Unit: sa.UFixedLineHeight, Off: sa.OffFixedLineHeight, Decode: sa.PutWords}
+var fixedLineHeightOp = sa.Op{Name: "FixedLineHeight", Unit: sa.UFixedLineHeight, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffFixedLineHeight, Decode: sa.PutWords}
 
 var fixedLineHeightEval = sa.Op{Name: "FixedLineHeight", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UFixedLineHeight, Off: sa.OffFixedLineHeight, Eval: evalNum}
 
@@ -1816,7 +1816,7 @@ func DecorationColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var decorationColorOp = sa.Op{Name: "DecorationColor", Unit: sa.UDecorationColor, Off: sa.OffDecorationColor, Decode: sa.PutWords}
+var decorationColorOp = sa.Op{Name: "DecorationColor", Unit: sa.UDecorationColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffDecorationColor, Decode: sa.PutWords}
 
 var decorationColorEval = sa.Op{Name: "DecorationColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UDecorationColor, Off: sa.OffDecorationColor, Eval: evalColor}
 
@@ -1833,7 +1833,7 @@ func DecorationThickness[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var decorationThicknessOp = sa.Op{Name: "DecorationThickness", Unit: sa.UDecorationThickness, Off: sa.OffDecorationThickness, Decode: sa.PutWords}
+var decorationThicknessOp = sa.Op{Name: "DecorationThickness", Unit: sa.UDecorationThickness, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffDecorationThickness, Decode: sa.PutWords}
 
 var decorationThicknessEval = sa.Op{Name: "DecorationThickness", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UDecorationThickness, Off: sa.OffDecorationThickness, Eval: evalNum}
 
@@ -1851,7 +1851,7 @@ func UnderlineOffset[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var underlineOffsetOp = sa.Op{Name: "UnderlineOffset", Unit: sa.UUnderlineOffset, Off: sa.OffUnderlineOffset, Decode: sa.PutWords}
+var underlineOffsetOp = sa.Op{Name: "UnderlineOffset", Unit: sa.UUnderlineOffset, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffUnderlineOffset, Decode: sa.PutWords}
 
 var underlineOffsetEval = sa.Op{Name: "UnderlineOffset", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UUnderlineOffset, Off: sa.OffUnderlineOffset, Eval: evalNum}
 
@@ -1871,7 +1871,7 @@ func BaselineShift[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var baselineShiftOp = sa.Op{Name: "BaselineShift", Unit: sa.UBaselineShift, Off: sa.OffBaselineShift, Decode: sa.PutWords}
+var baselineShiftOp = sa.Op{Name: "BaselineShift", Unit: sa.UBaselineShift, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffBaselineShift, Decode: sa.PutWords}
 
 var baselineShiftEval = sa.Op{Name: "BaselineShift", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBaselineShift, Off: sa.OffBaselineShift, Eval: evalNum}
 
@@ -1888,7 +1888,7 @@ func TextBackground[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var textBackgroundOp = sa.Op{Name: "TextBackground", Unit: sa.UTextBackground, Off: sa.OffTextBackground, Decode: sa.PutWords}
+var textBackgroundOp = sa.Op{Name: "TextBackground", Unit: sa.UTextBackground, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffTextBackground, Decode: sa.PutWords}
 
 var textBackgroundEval = sa.Op{Name: "TextBackground", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTextBackground, Off: sa.OffTextBackground, Eval: evalColor}
 
@@ -1925,7 +1925,7 @@ func TabSize[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var tabSizeOp = sa.Op{Name: "TabSize", Unit: sa.UTabSize, Off: sa.OffTabSize, Decode: sa.PutWords}
+var tabSizeOp = sa.Op{Name: "TabSize", Unit: sa.UTabSize, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffTabSize, Decode: sa.PutWords}
 
 var tabSizeEval = sa.Op{Name: "TabSize", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UTabSize, Off: sa.OffTabSize, Eval: evalNum}
 
@@ -1943,7 +1943,7 @@ func Balance[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var balanceOp = sa.Op{Name: "Balance", Unit: sa.UBalance, Off: sa.OffBalance, Decode: sa.PutWords}
+var balanceOp = sa.Op{Name: "Balance", Unit: sa.UBalance, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffBalance, Decode: sa.PutWords}
 
 var balanceEval = sa.Op{Name: "Balance", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBalance, Off: sa.OffBalance, Eval: evalBool}
 
@@ -1960,7 +1960,7 @@ func Pretty[V BoolValue](v V) Attr {
 	panic("unreachable")
 }
 
-var prettyOp = sa.Op{Name: "Pretty", Unit: sa.UPretty, Off: sa.OffPretty, Decode: sa.PutWords}
+var prettyOp = sa.Op{Name: "Pretty", Unit: sa.UPretty, WordSize: uint8(unsafe.Sizeof(*(*bool)(nil))), Off: sa.OffPretty, Decode: sa.PutWords}
 
 var prettyEval = sa.Op{Name: "Pretty", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPretty, Off: sa.OffPretty, Eval: evalBool}
 
@@ -1995,7 +1995,7 @@ func SelectionColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var selectionColorOp = sa.Op{Name: "SelectionColor", Unit: sa.USelectionColor, Off: sa.OffSelectionColor, Decode: sa.PutWords}
+var selectionColorOp = sa.Op{Name: "SelectionColor", Unit: sa.USelectionColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffSelectionColor, Decode: sa.PutWords}
 
 var selectionColorEval = sa.Op{Name: "SelectionColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.USelectionColor, Off: sa.OffSelectionColor, Eval: evalColor}
 
@@ -2012,7 +2012,7 @@ func CaretColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var caretColorOp = sa.Op{Name: "CaretColor", Unit: sa.UCaretColor, Off: sa.OffCaretColor, Decode: sa.PutWords}
+var caretColorOp = sa.Op{Name: "CaretColor", Unit: sa.UCaretColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffCaretColor, Decode: sa.PutWords}
 
 var caretColorEval = sa.Op{Name: "CaretColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UCaretColor, Off: sa.OffCaretColor, Eval: evalColor}
 
@@ -2029,7 +2029,7 @@ func PlaceholderColor[V ColorValue](v V) Attr {
 	panic("unreachable")
 }
 
-var placeholderColorOp = sa.Op{Name: "PlaceholderColor", Unit: sa.UPlaceholderColor, Off: sa.OffPlaceholderColor, Decode: sa.PutWords}
+var placeholderColorOp = sa.Op{Name: "PlaceholderColor", Unit: sa.UPlaceholderColor, WordSize: uint8(unsafe.Sizeof(*(*Color)(nil))), Off: sa.OffPlaceholderColor, Decode: sa.PutWords}
 
 var placeholderColorEval = sa.Op{Name: "PlaceholderColor", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UPlaceholderColor, Off: sa.OffPlaceholderColor, Eval: evalColor}
 
@@ -2048,7 +2048,7 @@ func CaretWidth[V NumberValue](v V) Attr {
 	panic("unreachable")
 }
 
-var caretWidthOp = sa.Op{Name: "CaretWidth", Unit: sa.UCaretWidth, Off: sa.OffCaretWidth, Decode: sa.PutWords}
+var caretWidthOp = sa.Op{Name: "CaretWidth", Unit: sa.UCaretWidth, WordSize: uint8(unsafe.Sizeof(*(*float32)(nil))), Off: sa.OffCaretWidth, Decode: sa.PutWords}
 
 var caretWidthEval = sa.Op{Name: "CaretWidth", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UCaretWidth, Off: sa.OffCaretWidth, Eval: evalNum}
 

@@ -349,12 +349,16 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		dx, dy := e.stickyShift(id)
 		x, y = x+dx, y+dy
 	}
-	if p.inkOutOfView(id, x, y) {
-		// Out of view, by what it paints: it paints when it comes into it.
-		n.painted = false
-		n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
-		p.culls++
-		return
+	if n.kind == kindGroup || n.w <= 0 || n.h <= 0 ||
+		x+n.w <= p.clip.X || x >= p.clip.X+p.clip.W || y+n.h <= p.clip.Y || y >= p.clip.Y+p.clip.H ||
+		e.paintStyle(id).Invisible {
+		if p.inkOutOfView(id, x, y) {
+			// Out of view, by what it paints: it paints when it comes into it.
+			n.painted = false
+			n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+			p.culls++
+			return
+		}
 	}
 	if n.deferred {
 		e.realize(id)
@@ -365,9 +369,12 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// only under the clip it painted under: one grown shows more of it.
 	clean := n.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) == 0 && (n.whole || e.clips[id] == p.clip) && !n.fleeting
 	// Whether what lies under it is opaque, which its glyphs' subpixels
-	// tell (Painter.opaque): a group's, its parent's.
-	lcd := p.lcd()
-	if n.kind != kindGroup {
+	// tell (Painter.opaque): a group's, its parent's; a plain leaf box
+	// paints no glyphs.
+	lcd := false
+	if n.kind == kindGroup {
+		lcd = p.lcd()
+	} else if n.kind == kindText || n.first != 0 || e.ext[id] != nil {
 		lcd = p.lcdAt(Rect{x, y, n.w, n.h})
 	}
 	clean = clean && n.lcd == lcd
@@ -402,25 +409,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	if n.kind == kindGroup {
 		if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
 			fi := xe.flow
-			var lo, hi float32
-			if fi.row {
-				lo, hi = p.clip.X-ox-fi.pad, p.clip.X+p.clip.W-ox+fi.pad
-			} else {
-				lo, hi = p.clip.Y-oy-fi.pad, p.clip.Y+p.clip.H-oy+fi.pad
-			}
-			visA, visB := flowRange(fi.spans, lo, hi)
-			if fi.visA < fi.visB {
-				if fi.visA < visA {
-					e.clearFlowRange(fi, fi.visA, min(fi.visB, visA))
-				}
-				if fi.visB > visB {
-					e.clearFlowRange(fi, max(fi.visA, visB), fi.visB)
-				}
-			}
-			fi.visA, fi.visB = visA, visB
-			if visA > 0 || visB < len(fi.spans) {
-				p.culls++
-			}
+			visA, visB := p.flowVisible(fi, ox, oy)
 			for i := visA; i < visB; i++ {
 				p.node(fi.spans[i].id, ox, oy, childPrev, start, childPrevOK)
 			}
@@ -443,8 +432,41 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	// drawn on the CPU, which a later paint reuses (pathSpill), paints
 	// anew.
 	n.fleeting = e.text.TransientUses() != fleeting || e.spilled() != spilled
-	e.clips[id] = clip
+	if !n.whole {
+		if e.clips == nil {
+			e.clips = map[nodeID]Rect{}
+		}
+		e.clips[id] = clip
+	} else if e.clips != nil {
+		delete(e.clips, id)
+	}
 	n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+}
+
+// flowVisible finds the visible range of spans in fi at (ox, oy), clears
+// painted flags on spans that left view, and updates fi's range.
+func (p *Painter) flowVisible(fi *flowIndex, ox, oy float32) (int, int) {
+	pad := fi.pad
+	var lo, hi float32
+	if fi.row {
+		lo, hi = p.clip.X-ox-pad, p.clip.X+p.clip.W-ox+pad
+	} else {
+		lo, hi = p.clip.Y-oy-pad, p.clip.Y+p.clip.H-oy+pad
+	}
+	visA, visB := flowRange(fi.spans, lo, hi)
+	if fi.visA < fi.visB {
+		if fi.visA < visA {
+			p.e.clearFlowRange(fi, fi.visA, min(fi.visB, visA))
+		}
+		if fi.visB > visB {
+			p.e.clearFlowRange(fi, max(fi.visA, visB), fi.visB)
+		}
+	}
+	fi.visA, fi.visB = visA, visB
+	if visA > 0 || visB < len(fi.spans) {
+		p.culls++
+	}
+	return visA, visB
 }
 
 // copyMoved appends what n painted in the last scene translated by (dx,
@@ -568,19 +590,13 @@ func (p *Painter) self(id nodeID, x, y float32, childPrev, start [3]int32, prevO
 	e := p.e
 	saved, savedXF, savedClip, savedID, savedTheme := p.opacity, p.xf, p.clip, p.id, e.theme
 	savedOpaque, savedPin, under := p.opaque, p.pin, len(p.under)
-	// pushed counts the clips it pushed: its collapsing's, its own.
 	pushed := 0
-	// One defer and one return, which the compiler opens in place: in
-	// paintSelf, with its many returns, the defer of every element took
-	// the runtime's slow path.
-	defer func() {
-		for ; pushed > 0; pushed-- {
-			p.popClip()
-		}
-		p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
-		p.opaque, p.pin, p.under = savedOpaque, savedPin, p.under[:under]
-	}()
 	p.paintSelf(id, x, y, childPrev, start, prevOK, &pushed)
+	for ; pushed > 0; pushed-- {
+		p.popClip()
+	}
+	p.opacity, p.xf, p.clip, p.id, e.theme = saved, savedXF, savedClip, savedID, savedTheme
+	p.opaque, p.pin, p.under = savedOpaque, savedPin, p.under[:under]
 }
 
 // paintSelf paints for self, counting in pushed the clips it pushes,
@@ -678,21 +694,25 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			}
 		}
 	}
-	if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
-		// Painted whole, its background covers what lies under it.
-		p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
+	// Only elements with children, text, or custom drawing read p.under / p.opaque.
+	if n.first != 0 || n.kind == kindText || xe != nil && (xe.draw != nil || xe.drawOver != nil) {
+		if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
+			// Painted whole, its background covers what lies under it.
+			p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
+		}
+		// What it paints lands on an opaque background when all of it that
+		// shows does.
+		p.opaque = p.covered(box.Intersect(p.clip))
 	}
-	// What it paints lands on an opaque background when all of it that
-	// shows does.
-	p.opaque = p.covered(box.Intersect(p.clip))
 	radii := st.radii()
+	pr := p.pixelRadii(radii)
 	if st.Shadow.Color.IsSet() && !st.Shadow.Inset {
-		p.boxShadow(box, radii, st.Shadow)
+		p.boxShadow(box, radii, pr, st.Shadow)
 	}
 	if st.Shadows != nil {
 		for _, sh := range *st.Shadows {
 			if !sh.Inset {
-				p.boxShadow(box, radii, sh)
+				p.boxShadow(box, radii, pr, sh)
 			}
 		}
 	}
@@ -701,7 +721,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	// The border goes over them instead.
 	clips := st.clips()
 	borderOver := clips && st.clipsBoth() && n.first != 0 && st.bordered() && st.Gradient == nil && st.BorderGradient == nil
-	p.background(id, xe, box, radii, st, !borderOver)
+	p.background(id, xe, box, radii, pr, st, !borderOver)
 	if st.Shadow.Color.IsSet() && st.Shadow.Inset {
 		p.insetShadow(box, radii, st.borderSides(), st.Shadow)
 	}
@@ -788,26 +808,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		e.zBuf = e.zBuf[:base]
 	} else if xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
 		fi := xe.flow
-		pad := fi.pad
-		var lo, hi float32
-		if fi.row {
-			lo, hi = p.clip.X-ox-pad, p.clip.X+p.clip.W-ox+pad
-		} else {
-			lo, hi = p.clip.Y-oy-pad, p.clip.Y+p.clip.H-oy+pad
-		}
-		visA, visB := flowRange(fi.spans, lo, hi)
-		if fi.visA < fi.visB {
-			if fi.visA < visA {
-				e.clearFlowRange(fi, fi.visA, min(fi.visB, visA))
-			}
-			if fi.visB > visB {
-				e.clearFlowRange(fi, max(fi.visA, visB), fi.visB)
-			}
-		}
-		fi.visA, fi.visB = visA, visB
-		if visA > 0 || visB < len(fi.spans) {
-			p.culls++
-		}
+		visA, visB := p.flowVisible(fi, ox, oy)
 		for i := visA; i < visB; i++ {
 			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
 		}
@@ -1008,7 +1009,7 @@ func (p *Painter) pixelRadii(r [4]float32) [4]float32 {
 // place, and its border, with the corners' radii in DIPs. A gradient in
 // either place paints through gradientBox, which only the gradients'
 // methods reach: apps that make none do not link painting them.
-func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32, st *cstyle, withBorder bool) {
+func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii, pr [4]float32, st *cstyle, withBorder bool) {
 	if g := st.Gradient; g != nil || st.BorderGradient != nil {
 		if g == nil {
 			g = st.BorderGradient
@@ -1017,7 +1018,6 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii [4]float32,
 		return
 	}
 	t := p.e.theme
-	pr := p.pixelRadii(radii)
 	bc := t.shown(st.BorderColor)
 	border := withBorder && st.bordered() && bc.A > 0
 	if xe != nil && xe.material != nil {
@@ -1133,7 +1133,8 @@ func (p *Painter) Border(r Rect, c style.Color, width, radius float32) {
 // y, blurred by blur and grown by spread DIPs, and only outside r, so that
 // it does not show through what is drawn there.
 func (p *Painter) Shadow(r Rect, radius, x, y, blur, spread float32, c style.Color) {
-	p.boxShadow(r, [4]float32{radius, radius, radius, radius}, style.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c})
+	rad := [4]float32{radius, radius, radius, radius}
+	p.boxShadow(r, rad, p.pixelRadii(rad), style.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: c})
 }
 
 // InsetShadow paints an inner shadow of r, as CSS's box-shadow: inset:
@@ -1145,22 +1146,26 @@ func (p *Painter) InsetShadow(r Rect, radius, x, y, blur, spread float32, c styl
 
 // boxShadow paints the shadow sh of box, rounded by radii in DIPs,
 // outside box, as CSS's box-shadow does.
-func (p *Painter) boxShadow(box Rect, radii [4]float32, sh style.BoxShadow) {
+func (p *Painter) boxShadow(box Rect, radii, pr [4]float32, sh style.BoxShadow) {
 	c := p.e.theme.shown(sh.Color)
 	if c.A == 0 || sh.Blur <= 0 && sh.Spread <= 0 && sh.X == 0 && sh.Y == 0 {
 		return
 	}
 	r := Rect{box.X + sh.X - sh.Spread, box.Y + sh.Y - sh.Spread, box.W + 2*sh.Spread, box.H + 2*sh.Spread}
-	grown := radii
-	for i := range grown {
-		if grown[i] > 0 {
-			grown[i] = max(grown[i]+sh.Spread, 0)
+	grownPR := pr
+	if sh.Spread != 0 {
+		grown := radii
+		for i := range grown {
+			if grown[i] > 0 {
+				grown[i] = max(grown[i]+sh.Spread, 0)
+			}
 		}
+		grownPR = p.pixelRadii(grown)
 	}
 	op := p.newOp()
-	op.Kind, op.Rect, op.Radii, op.Continuous = scene.OpShadow, p.snap(r), p.pixelRadii(grown), continuousCorners
+	op.Kind, op.Rect, op.Radii, op.Continuous = scene.OpShadow, p.snap(r), grownPR, continuousCorners
 	op.Color, op.Wide, op.Blur = sceneColor(c), p.wide(c, style.Color{}, style.Color{}), max(sh.Blur, 0)*p.scale
-	op.Cast, op.CastRadii = p.snap(box), p.pixelRadii(radii)
+	op.Cast, op.CastRadii = p.snap(box), pr
 	p.added(op)
 }
 

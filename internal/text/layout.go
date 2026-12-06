@@ -422,18 +422,30 @@ type Layout struct {
 	// Width is the width of the longest line, the first line's indent
 	// included, Height the sum of the line heights.
 	Width, Height float32
-	boundaries    []int // retained whole-grapheme offsets for visual navigation
-	caretPadding  func(line *Line, at, next int) (left, right float32)
+	// gen is the system's Generation the layout was made in: LayoutFrom
+	// shapes anew from one made before, as in another language.
+	gen uint32
 	// Truncated reports that MaxLines cut the text.
 	Truncated bool
 	// owned marks layouts mutated in place by LayoutInto; LayoutFrom must
 	// never alias their backing storage into the shared layout cache.
 	owned bool
-	// gen is the system's Generation the layout was made in: LayoutFrom
-	// shapes anew from one made before, as in another language.
-	gen uint64
-	// glyphBuf is an owned backing buffer reused in place by LayoutInto.
-	glyphBuf []Glyph
+	// extra holds lazily initialized editing geometry (grapheme boundaries,
+	// padded caret callback) and LayoutInto's reusable glyph buffer.
+	extra *layoutExtra
+}
+
+type layoutExtra struct {
+	boundaries   []int // retained whole-grapheme offsets for visual navigation
+	caretPadding func(line *Line, at, next int) (left, right float32)
+	glyphBuf     []Glyph // owned backing buffer reused in place by LayoutInto
+}
+
+func (l *Layout) getExtra() *layoutExtra {
+	if l.extra == nil {
+		l.extra = &layoutExtra{}
+	}
+	return l.extra
 }
 
 // Line is a line of a Layout.
@@ -443,6 +455,9 @@ type Line struct {
 	// Baseline is the y of the baseline; Ascent and Descent the extent of
 	// the fonts above and below it.
 	Baseline, Ascent, Descent float32
+	// padding is the room the padding of spans' pieces takes in the line
+	// (Span.PaddingX).
+	padding float32
 	// Start and End are the line's runes; a newline ending it is not
 	// included.
 	Start, End int
@@ -454,12 +469,15 @@ type Line struct {
 	// each other.
 	Glyphs []Glyph
 
+	// caret holds lazily computed caret/hit-test slices (caret.go, edit.go).
+	caret *lineCaret
+}
+
+// lineCaret holds the lazily computed caret geometry for a Line.
+type lineCaret struct {
 	carets   []float32
 	stops    []caretStop
 	upstream []float32
-	// padding is the room the padding of spans' pieces takes in the line
-	// (Span.PaddingX).
-	padding float32
 }
 
 // Glyph is a positioned glyph.
@@ -517,8 +535,11 @@ type System struct {
 	watchers map[*func()]func()
 
 	// Layouts are kept by recency within a memory budget, not by how
-	// many frames a scrolling window has drawn.
-	layouts        map[Params]*cached
+	// many frames a scrolling window has drawn. Keyed by 64-bit hash with
+	// per-bucket chaining (cached.same) so the ~184-byte Params key is not
+	// duplicated inside map buckets.
+	layouts        map[uint64]*cached
+	layoutCount    int
 	oldest, newest *cached
 	layoutBytes    int
 	frame          uint64
@@ -528,9 +549,9 @@ type System struct {
 
 	glyphs map[glyphKey]*atlasEntry
 	places map[placeKey]placement
-	// glyphFast is a direct-mapped L1 cache in front of glyphs, and
-	// lastPlace caches the most recent placement lookup.
-	glyphFast    [512]glyphFastEntry
+	// glyphFast is a lazily allocated direct-mapped L1 cache in front of
+	// glyphs, and lastPlace caches the most recent placement lookup.
+	glyphFast    *[256]glyphFastEntry
 	lastPlaceKey placeKey
 	lastPlace    placement
 	// runs holds joined glyphs (GlyphRun).
@@ -599,9 +620,65 @@ type markKey struct {
 type cached struct {
 	layout     Layout
 	line       [1]Line
-	used       uint64
-	bytes      int
+	hash       uint64
+	used       uint32
+	bytes      int32
 	prev, next *cached
+	same       *cached
+}
+
+//go:noinline
+func hashStr(h uint64, s string) uint64 {
+	h ^= uint64(len(s)) * 0x9e3779b97f4a7c15
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 0x100000001b3
+	}
+	return h
+}
+
+func hashParams(p *Params) uint64 {
+	const prime = 0x100000001b3
+	var h uint64 = 0xcbf29ce484222325
+	h = hashStr(h, p.Text)
+	h = (h ^ (uint64(math.Float32bits(p.Style.Size+0)) | uint64(math.Float32bits(p.Width+0))<<32)) * prime
+	h = (h ^ (uint64(p.Style.Weight) ^ uint64(p.MaxLines)<<16 ^ uint64(p.Align)<<32)) * prime
+	var flags uint64
+	for i, b := range [10]bool{
+		p.Style.Italic, p.NoWrap, p.RTL, p.KeepSpaces, p.NoBreakWords,
+		p.Justify, p.Balance, p.Pretty, p.TruncateMiddle, p.TruncateStart,
+	} {
+		if b {
+			flags |= 1 << i
+		}
+	}
+	h = (h ^ flags) * prime
+	if p.Style.LineHeight != 0 || p.Style.LetterSpacing != 0 || p.Style.TabSize != 0 || p.Indent != 0 {
+		h = (h ^ (uint64(math.Float32bits(p.Style.LineHeight+0)) | uint64(math.Float32bits(p.Style.LetterSpacing+0))<<32)) * prime
+		h = (h ^ (uint64(math.Float32bits(p.Style.TabSize+0)) | uint64(math.Float32bits(p.Indent+0))<<32)) * prime
+	}
+	for _, s := range [6]string{p.Style.Family, p.Ellipsis, p.Style.Features, p.Style.Lang, p.Spans, p.After} {
+		if s != "" {
+			h = hashStr(h, s)
+		}
+	}
+	return h
+}
+
+func (s *System) findLayout(p *Params, h uint64) *cached {
+	for c := s.layouts[h]; c != nil; c = c.same {
+		if c.layout.Params == *p {
+			return c
+		}
+	}
+	return nil
+}
+
+func (s *System) putLayout(c *cached, h uint64) {
+	c.hash = h
+	c.same = s.layouts[h]
+	s.layouts[h] = c
+	s.layoutCount++
 }
 
 var shared = sync.OnceValue(newSystem)
@@ -609,7 +686,7 @@ var shared = sync.OnceValue(newSystem)
 func newSystem() *System {
 	s := &System{
 		fonts:     map[Style]*Font{},
-		layouts:   map[Params]*cached{},
+		layouts:   map[uint64]*cached{},
 		marks:     map[markKey]float32{},
 		glyphs:    map[glyphKey]*atlasEntry{},
 		places:    map[placeKey]placement{},
@@ -1140,7 +1217,7 @@ func (s *System) EndFrame() {
 	for s.oldest != nil && s.overLayoutBudget(0) {
 		s.removeLayout(s.oldest)
 	}
-	for s.oldest != nil && s.frame-s.oldest.used > 240 {
+	for s.oldest != nil && uint32(s.frame)-s.oldest.used > 240 {
 		s.removeLayout(s.oldest)
 	}
 }
@@ -1176,11 +1253,11 @@ func (s *System) MeasureHeight(l *Layout, p Params) (float32, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.takeAppFonts()
-	if c, ok := s.layouts[p]; ok {
+	if c := s.findLayout(&p, hashParams(&p)); c != nil {
 		s.useLayout(c)
 		return c.layout.Height, true
 	}
-	if l.gen != s.gen || l.Params.Text != p.Text || len(l.Runes) == 0 {
+	if l.gen != uint32(s.gen) || l.Params.Text != p.Text || len(l.Runes) == 0 {
 		return 0, false
 	}
 	hm, ok := s.engine().(heightMeasurer)
@@ -1216,7 +1293,7 @@ func (s *System) LayoutInto(dst *Layout, p Params) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.takeAppFonts()
-	reuseRunes := dst.gen == s.gen && dst.Params.Text == p.Text && len(dst.Runes) > 0
+	reuseRunes := dst.gen == uint32(s.gen) && dst.Params.Text == p.Text && len(dst.Runes) > 0
 	if !reuseRunes {
 		dst.Runes = dst.Runes[:0]
 		for _, r := range p.Text {
@@ -1225,14 +1302,15 @@ func (s *System) LayoutInto(dst *Layout, p Params) {
 	}
 	dst.Params = p
 	dst.Width, dst.Height = 0, 0
-	dst.boundaries = nil
-	dst.caretPadding = nil
+	ex := dst.getExtra()
+	ex.boundaries = nil
+	ex.caretPadding = nil
 	dst.Truncated = false
 	dst.owned = true
-	dst.gen = s.gen
+	dst.gen = uint32(s.gen)
 	dst.Lines = dst.Lines[:0]
-	dst.glyphBuf = dst.glyphBuf[:0]
-	s.populateLayout(dst, p, dst.Runes, &dst.glyphBuf)
+	ex.glyphBuf = ex.glyphBuf[:0]
+	s.populateLayout(dst, p, dst.Runes, &ex.glyphBuf)
 }
 
 // LayoutFrom lays out p as Layout does, from l, if not nil, a layout of the
@@ -1245,7 +1323,8 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.takeAppFonts()
-	if c, ok := s.layouts[p]; ok {
+	h := hashParams(&p)
+	if c := s.findLayout(&p, h); c != nil {
 		s.useLayout(c)
 		return &c.layout
 	}
@@ -1253,74 +1332,49 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		l = nil
 	}
 	prev := l
-	if l == nil || l.gen != s.gen || !alike(l, p) {
+	if l == nil || l.gen != uint32(s.gen) || !alike(l, p) {
 		l = nil
-		if u, ok := s.layouts[unwrappedParams(p)]; ok && p.Width > 0 && alike(&u.layout, p) {
-			s.useLayout(u)
-			l = &u.layout
+		if p.Width > 0 {
+			up := unwrappedParams(p)
+			if u := s.findLayout(&up, hashParams(&up)); u != nil && alike(&u.layout, p) {
+				s.useLayout(u)
+				l = &u.layout
+			}
 		}
 	}
 	var c *cached
 	if l != nil {
-		c = &cached{layout: *l, bytes: int(unsafe.Sizeof(cached{}))}
+		c = &cached{layout: *l, bytes: int32(unsafe.Sizeof(cached{}))}
 		c.layout.Params.Width, c.layout.Params.Justify, c.layout.Params.Balance, c.layout.Params.Pretty = p.Width, p.Justify, p.Balance, p.Pretty
-		c.bytes += realign(&c.layout, l)
+		c.bytes += int32(realign(&c.layout, l))
 	} else {
 		// A short label may be a slice of a large document. Cache owned
 		// strings so the memory estimate reflects what those parameters
 		// keep alive; reuse already-owned strings and runes from prev when
 		// only wrapping parameters changed.
 		var reuseRunes []rune
-		if prev != nil && prev.gen == s.gen && prev.Params.Text == p.Text {
+		if prev != nil && prev.gen == uint32(s.gen) && prev.Params.Text == p.Text {
 			p.Text = prev.Params.Text
 			reuseRunes = prev.Runes
 		} else {
 			p.Text = strings.Clone(p.Text)
 		}
-		if prev != nil && prev.Params.Spans == p.Spans {
-			p.Spans = prev.Params.Spans
-		} else {
-			p.Spans = strings.Clone(p.Spans)
-		}
-		if prev != nil && prev.Params.After == p.After {
-			p.After = prev.Params.After
-		} else {
-			p.After = strings.Clone(p.After)
-		}
-		if prev != nil && prev.Params.Ellipsis == p.Ellipsis {
-			p.Ellipsis = prev.Params.Ellipsis
-		} else {
-			p.Ellipsis = strings.Clone(p.Ellipsis)
-		}
-		if prev != nil && prev.Params.Style.Family == p.Style.Family {
-			p.Style.Family = prev.Params.Style.Family
-		} else {
-			p.Style.Family = strings.Clone(p.Style.Family)
-		}
-		if prev != nil && prev.Params.Style.Features == p.Style.Features {
-			p.Style.Features = prev.Params.Style.Features
-		} else {
-			p.Style.Features = strings.Clone(p.Style.Features)
-		}
-		if prev != nil && prev.Params.Style.Lang == p.Style.Lang {
-			p.Style.Lang = prev.Params.Style.Lang
-		} else {
-			p.Style.Lang = strings.Clone(p.Style.Lang)
-		}
+		cloneParams(prev, &p)
 		c = s.layoutWithRunes(p, reuseRunes)
-		c.bytes = layoutBytes(c)
+		c.bytes = int32(layoutBytes(c))
 	}
-	c.layout.gen = s.gen
+	c.layout.gen = uint32(s.gen)
 	// A large paragraph is kept only where it fits next to the layouts
 	// recent frames used: evicting those for it would have the ordinary
 	// labels and lines of other windows laid out again. Otherwise it still
 	// lays out correctly, every time.
-	if c.bytes <= maxLayoutBytes || c.bytes <= maxLargeLayoutBytes && s.roomBesideLive(c.bytes) {
-		for s.oldest != nil && (s.overLayoutBudget(c.bytes) || len(s.layouts) >= maxLayouts) {
+	cb := int(c.bytes)
+	if cb <= maxLayoutBytes || cb <= maxLargeLayoutBytes && s.roomBesideLive(cb) {
+		for s.oldest != nil && (s.overLayoutBudget(cb) || s.layoutCount >= maxLayouts) {
 			s.removeLayout(s.oldest)
 		}
-		s.layouts[c.layout.Params] = c
-		s.layoutBytes += c.bytes
+		s.putLayout(c, h)
+		s.layoutBytes += cb
 		s.useLayout(c)
 	}
 	return &c.layout
@@ -1373,7 +1427,7 @@ func realign(n, l *Layout) int {
 			line.Glyphs[j].X += d
 		}
 		// Its carets and stops, laid out where it was, are found anew.
-		line.carets, line.stops, line.upstream = nil, nil, nil
+		line.caret = nil
 		bytes += len(line.Glyphs) * int(unsafe.Sizeof(Glyph{}))
 	}
 	return bytes
@@ -1409,6 +1463,25 @@ func alignedAt(l *Layout, i int, p Params, box float32) float32 {
 	return lo
 }
 
+func cloneParams(prev *Layout, p *Params) {
+	dst := [6]*string{&p.Spans, &p.After, &p.Ellipsis, &p.Style.Family, &p.Style.Features, &p.Style.Lang}
+	var src [6]string
+	if prev != nil {
+		q := &prev.Params
+		src = [6]string{q.Spans, q.After, q.Ellipsis, q.Style.Family, q.Style.Features, q.Style.Lang}
+	}
+	for i, sp := range dst {
+		if *sp == "" {
+			continue
+		}
+		if prev != nil && *sp == src[i] {
+			*sp = src[i]
+		} else {
+			*sp = strings.Clone(*sp)
+		}
+	}
+}
+
 // unwrappedParams returns p without a width.
 func unwrappedParams(p Params) Params {
 	p.Width, p.Justify, p.Balance, p.Pretty = 0, false, false, false
@@ -1431,12 +1504,12 @@ const (
 // evicting only layouts no frame used within liveLayoutFrames. The list
 // is in order of use, so those are the oldest.
 func (s *System) roomBesideLive(n int) bool {
-	free, count := maxLiveLayoutBytes-s.layoutBytes, len(s.layouts)
+	free, count := maxLiveLayoutBytes-s.layoutBytes, s.layoutCount
 	for c := s.oldest; free < n || count >= maxLayouts; c = c.next {
-		if c == nil || s.frame-c.used < liveLayoutFrames {
+		if c == nil || uint32(s.frame)-c.used < liveLayoutFrames {
 			return false
 		}
-		free, count = free+c.bytes, count-1
+		free, count = free+int(c.bytes), count-1
 	}
 	return true
 }
@@ -1448,12 +1521,12 @@ func (s *System) roomBesideLive(n int) bool {
 // while all windows are idle.
 func (s *System) overLayoutBudget(n int) bool {
 	return s.layoutBytes+n > maxLiveLayoutBytes ||
-		s.layoutBytes+n > maxLayoutBytes && s.oldest != nil && s.frame-s.oldest.used >= liveLayoutFrames
+		s.layoutBytes+n > maxLayoutBytes && s.oldest != nil && uint32(s.frame)-s.oldest.used >= liveLayoutFrames
 }
 
 func layoutBytes(c *cached) int {
 	l, p := &c.layout, c.layout.Params
-	n := int(unsafe.Sizeof(*c)+unsafe.Sizeof(p)) + len(p.Text) + len(p.Spans) + len(p.After) + len(p.Ellipsis) + len(p.Style.Family) + len(p.Style.Features) + len(p.Style.Lang)
+	n := int(unsafe.Sizeof(*c)) + len(p.Text) + len(p.Spans) + len(p.After) + len(p.Ellipsis) + len(p.Style.Family) + len(p.Style.Features) + len(p.Style.Lang)
 	n += cap(l.Runes) * int(unsafe.Sizeof(rune(0)))
 	if cap(l.Lines) > 1 {
 		n += cap(l.Lines) * int(unsafe.Sizeof(Line{}))
@@ -1484,7 +1557,7 @@ func (s *System) unlinkLayout(c *cached) {
 }
 
 func (s *System) useLayout(c *cached) {
-	c.used = s.frame
+	c.used = uint32(s.frame)
 	if s.newest == c {
 		return
 	}
@@ -1502,15 +1575,34 @@ func (s *System) useLayout(c *cached) {
 
 func (s *System) removeLayout(c *cached) {
 	s.unlinkLayout(c)
-	delete(s.layouts, c.layout.Params)
-	s.layoutBytes -= c.bytes
+	head := s.layouts[c.hash]
+	if head == c {
+		if c.same == nil {
+			delete(s.layouts, c.hash)
+		} else {
+			s.layouts[c.hash] = c.same
+		}
+	} else {
+		for prev := head; prev != nil; prev = prev.same {
+			if prev.same == c {
+				prev.same = c.same
+				break
+			}
+		}
+	}
+	c.same = nil
+	s.layoutCount--
+	s.layoutBytes -= int(c.bytes)
 }
 
 func (s *System) clearLayouts() {
 	for s.oldest != nil {
-		s.unlinkLayout(s.oldest)
+		c := s.oldest
+		s.unlinkLayout(c)
+		c.same = nil
 	}
 	clear(s.layouts)
+	s.layoutCount = 0
 	s.layoutBytes = 0
 }
 
@@ -1546,7 +1638,7 @@ func (s *System) Shape(p Params) *Layout {
 	defer s.mu.Unlock()
 	s.takeAppFonts()
 	c := s.layout(p)
-	c.layout.gen = s.gen
+	c.layout.gen = uint32(s.gen)
 	return &c.layout
 }
 

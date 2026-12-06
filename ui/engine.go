@@ -21,10 +21,10 @@ type engine struct {
 	texts  []string
 	tcache []textCache
 	ext    []*nodeExt
-	// clips are the clips the nodes last painted anew under, by id: a
-	// node that left part of itself out for being out of view (not
-	// whole) copies what it painted only under the same clip.
-	clips []Rect
+	// clips are the clips the nodes last painted anew under, by id, for
+	// nodes that left part of themselves out for being out of view (not
+	// whole): they copy what they painted only under the same clip.
+	clips map[nodeID]Rect
 	// inks are the nodes' inks, as paint found them (inkOf).
 	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
@@ -102,11 +102,19 @@ type engine struct {
 	// language or theme changes, so plain text nodes can skip ancestor walks.
 	textStyleGen uint32
 	kidsBuf      []kid
+	// kidsIdle counts frames since flex needed more than 64 entries in
+	// kidsBuf, so an oversized scratch buffer is released once settled.
+	kidsIdle uint8
+	// hasFlow says at least one node in the engine has built a flowIndex.
+	hasFlow bool
 	// floors are the narrowest the children of a row being shrunk go
 	// (shrinkKids); widest the widths of texts' widest words found
-	// (textWidest), by node, for the text they were found for.
-	floors []float32
-	widest map[nodeID]widestWord
+	// (textWidest), by node, for the text they were found for; altHeight
+	// holds the second cached width/height pair for nodes measured at two
+	// widths (naturalHeight).
+	floors    []float32
+	widest    map[nodeID]widestWord
+	altHeight map[nodeID]altHeight
 	// zUsed says a style ordering an element among its siblings, or
 	// making it sticky, was resolved; stickies are the sticky elements,
 	// and stuckMoved the count of moves when they last painted anew; zBuf
@@ -695,13 +703,13 @@ func newEngine(h host) *engine {
 		prefs: Preferences{TextScale: 1},
 	}
 	e.lit = e.theme
-	// Id 0 is no node.
-	e.nodes = append(e.nodes, node{})
-	e.texts = append(e.texts, "")
-	e.tcache = append(e.tcache, textCache{})
-	e.ext = append(e.ext, nil)
-	e.clips = append(e.clips, Rect{})
-	e.inks = append(e.inks, inkCache{})
+	// Id 0 is no node; start with room for a small tree so alloc does not
+	// immediately reallocate on root.
+	e.nodes = make([]node, 1, 64)
+	e.texts = make([]string, 1, 64)
+	e.tcache = make([]textCache, 1, 64)
+	e.ext = make([]*nodeExt, 1, 64)
+	e.inks = make([]inkCache, 1, 64)
 	e.root = e.alloc(kindBox)
 	root := e.styles.styleID(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.TextColor(style.Palette.Text))
 	e.n(e.root).base = root
@@ -925,6 +933,7 @@ func (e *engine) frame(now time.Time) {
 	// maximizes where it already filled the screen, paints anew: each
 	// frame asks it (surface.Conn.ContentCorners).
 	if !e.dirty() && e.prev.Width > 0 && !e.revealFocus && len(e.beforeLayout) == 0 && (e.corners == nil || e.corner() == e.cornerR) {
+		e.trimKidsBuf()
 		// Nothing to lay out or paint: what assistive technology reads,
 		// if that changed alone, and the input method, which an event
 		// asking for the frame may have changed (a tap's keyboard).
@@ -1004,6 +1013,7 @@ func (e *engine) frame(now time.Time) {
 		e.tracks.sync(true)
 	}
 	e.recycle()
+	e.trimKidsBuf()
 	e.rehover()
 	if d, ok := e.gesture.(*dragger); ok {
 		d.reover()

@@ -1203,7 +1203,8 @@ func styleDiff(a, b *cstyle) uint32 {
 		return 0
 	}
 	var d uint32
-	if a.Direction != b.Direction || a.Width != b.Width || a.Height != b.Height ||
+	if a.Left != b.Left || a.Top != b.Top || a.Width != b.Width || a.Height != b.Height ||
+		a.Direction != b.Direction ||
 		a.MinWidth != b.MinWidth || a.MinHeight != b.MinHeight || a.MaxWidth != b.MaxWidth ||
 		a.MaxHeight != b.MaxHeight || a.Padding != b.Padding || a.Gap != b.Gap || a.Grow != b.Grow || a.yieldGrow != b.yieldGrow ||
 		a.GapX != b.GapX || a.GapY != b.GapY || a.Wrap != b.Wrap || a.AlignContent != b.AlignContent ||
@@ -1211,8 +1212,8 @@ func styleDiff(a, b *cstyle) uint32 {
 		a.JustifySelf != b.JustifySelf || a.ColumnStart != b.ColumnStart || a.RowStart != b.RowStart ||
 		a.ColumnSpan != b.ColumnSpan || a.RowSpan != b.RowSpan ||
 		a.NoShrink != b.NoShrink || a.Basis != b.Basis || a.Shrink != b.Shrink || a.Align != b.Align || a.Justify != b.Justify ||
-		a.AlignSelf != b.AlignSelf || a.Position != b.Position || a.Top != b.Top ||
-		a.Right != b.Right || a.Bottom != b.Bottom || a.Left != b.Left || a.Overflow != b.Overflow ||
+		a.AlignSelf != b.AlignSelf || a.Position != b.Position ||
+		a.Right != b.Right || a.Bottom != b.Bottom || a.Overflow != b.Overflow ||
 		a.BorderWidth != b.BorderWidth || a.Collapse != b.Collapse ||
 		a.Reverse != b.Reverse || a.Margin != b.Margin || a.WrapReverse != b.WrapReverse ||
 		a.AspectRatio != b.AspectRatio || a.Start != b.Start || a.End != b.End || a.Attach != b.Attach ||
@@ -1220,9 +1221,9 @@ func styleDiff(a, b *cstyle) uint32 {
 		a.SnapAlignX != b.SnapAlignX || a.SnapAlignY != b.SnapAlignY {
 		d |= dirtyLayout | dirtyPaint
 	}
-	// The units of text, side by side from Font to CaretWidth: the same
-	// bytes, as most changes leave them, are the same values.
-	if !sameRange(a, b, sa.OffFont, sa.OffHover) {
+	// The units of text, side by side from Font to CaretWidth: skip the
+	// byte comparison when neither style sets any text unit.
+	if (a.hasAny(textUnitsMask) || b.hasAny(textUnitsMask)) && !sameRange(a, b, sa.OffFont, sa.OffHover) {
 		d |= textDiff(a, b)
 	}
 	if d&dirtyPaint == 0 && (a.Background != b.Background || a.BorderColor != b.BorderColor || a.Radius != b.Radius ||

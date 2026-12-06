@@ -238,6 +238,9 @@ var styleFields = []styleField{
 			x, err := one(xs)
 			if err == nil {
 				s.Pose, err = toPose(x)
+				if err == nil {
+					sa.Mark(s.p(), sa.UPoseX)
+				}
 			}
 			return err
 		},

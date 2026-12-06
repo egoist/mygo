@@ -278,6 +278,12 @@ func (e *engine) heightAt(id nodeID, w, cb float32) float32 {
 	return clampH(s, e.naturalHeight(id, s, w, cb), cb)
 }
 
+// altHeight is a node's second cached width/height measurement (naturalHeight).
+type altHeight struct {
+	w, h float32
+	pass uint32
+}
+
 // naturalHeight returns the height of id when it is w wide, before its
 // minimum and maximum: its flex base size in a column. What it measures
 // it keeps at two widths while id and what is inside it stay as they are.
@@ -298,8 +304,10 @@ func (e *engine) naturalHeight(id nodeID, s *cstyle, w, cb float32) float32 {
 	if n.hpass != 0 && (ok || n.hpass == e.pass) && n.hw == w {
 		return n.hh
 	}
-	if n.hpass2 != 0 && (ok || n.hpass2 == e.pass) && n.hw2 == w {
-		return n.hh2
+	if e.altHeight != nil {
+		if ah, has := e.altHeight[id]; has && ah.pass != 0 && (ok || ah.pass == e.pass) && ah.w == w {
+			return ah.h
+		}
 	}
 	e.stats.Measured++
 	l, _, r, _ := s.edges()
@@ -307,9 +315,12 @@ func (e *engine) naturalHeight(id nodeID, s *cstyle, w, cb float32) float32 {
 	n = e.n(id)
 	if n.hpass != 0 && (!layoutDirty(n) || n.hpass == e.pass) {
 		// The last measure stays good beside this one.
-		n.hw2, n.hh2, n.hpass2 = n.hw, n.hh, n.hpass
-	} else {
-		n.hpass2 = 0
+		if e.altHeight == nil {
+			e.altHeight = map[nodeID]altHeight{}
+		}
+		e.altHeight[id] = altHeight{w: n.hw, h: n.hh, pass: n.hpass}
+	} else if e.altHeight != nil {
+		delete(e.altHeight, id)
 	}
 	n.hw, n.hh, n.hpass = w, h, e.pass
 	return h
@@ -337,7 +348,7 @@ func (e *engine) contentHeight(id nodeID, s *cstyle, cw float32) float32 {
 		_, h := e.layoutGrid(id, cw, inf, false)
 		return h
 	}
-	_, h, _ := e.flex(id, s, cw, inf, false, false, false, 0, 0)
+	_, h, _, _ := e.flex(id, s, cw, inf, false, false, false, 0, 0)
 	return h
 }
 
@@ -402,31 +413,38 @@ type flexLine struct {
 	pos, base   float32
 }
 
-// firstKidCommit and nextKidCommit walk id's children in the flow while
-// committing a layout, clearing layout dirty bits on any groups traversed
-// so single-dirty-child tracking starts clean on subsequent frames.
-func (e *engine) firstKidCommit(p nodeID) nodeID { return e.flowFromCommit(e.n(p).first, p) }
-func (e *engine) nextKidCommit(c, p nodeID) nodeID { return e.flowFromCommit(e.after(c, p), p) }
-
-func (e *engine) flowFromCommit(c, p nodeID) nodeID {
-	for c != 0 {
-		n := e.n(c)
-		switch {
-		case n.flags&flagHidden != 0 || n.kind != kindGroup && n.flags&(flagExiting|flagCollapsing) == flagExiting:
-			c = e.after(c, p)
-		case n.kind == kindGroup:
-			n.dirty &^= dirtyLayout | dirtyLayout<<16
-			n.dirtyKid = 0
-			if n.first != 0 {
-				c = n.first
-			} else {
-				c = e.after(c, p)
-			}
-		default:
-			return c
-		}
+// clearDirtyChain clears layout dirty bits on id and intermediate groups to c.
+//
+//go:noinline
+func (e *engine) clearDirtyChain(id, c nodeID) {
+	n := e.n(id)
+	n.dirty &^= dirtyLayout << 16
+	n.dirtyKid = 0
+	for p := e.n(c).parent; p != 0 && p != id; p = e.n(p).parent {
+		pn := e.n(p)
+		pn.dirty &^= dirtyLayout | dirtyLayout<<16
+		pn.dirtyKid = 0
 	}
-	return 0
+}
+
+// restoreDirtyChain restores layout dirty bits from c up to id.
+//
+//go:noinline
+func (e *engine) restoreDirtyChain(id, c nodeID) {
+	prev := c
+	for p := e.n(c).parent; p != 0; p = e.n(p).parent {
+		pn := e.n(p)
+		pn.dirty |= dirtyLayout << 16
+		if pn.dirtyKid == 0 {
+			pn.dirtyKid = prev
+		} else if pn.dirtyKid != prev {
+			pn.dirtyKid = dirtyKidMany
+		}
+		if p == id {
+			break
+		}
+		prev = p
+	}
 }
 
 // tryArrangeSingleDirty checks if id only has a single dirty descendant
@@ -438,6 +456,12 @@ func (e *engine) tryArrangeSingleDirty(id nodeID, w, h float32) bool {
 		return false
 	}
 	return e.tryFastArrange(id, w, h, false, 0)
+}
+
+//go:noinline
+func resolves(l style.Length, base float32) bool {
+	_, ok := l.Resolve(base)
+	return ok
 }
 
 // tryFastArrange arranges id's single dirty descendant in place when its
@@ -486,32 +510,6 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if cs.AlignSelf == style.Baseline || cs.Collapse {
 		return false
 	}
-	clearChain := func() {
-		n := e.n(id)
-		n.dirty &^= dirtyLayout << 16
-		n.dirtyKid = 0
-		for p := e.n(c).parent; p != 0 && p != id; p = e.n(p).parent {
-			pn := e.n(p)
-			pn.dirty &^= dirtyLayout | dirtyLayout<<16
-			pn.dirtyKid = 0
-		}
-	}
-	restoreChain := func() {
-		prev := c
-		for p := e.n(c).parent; p != 0; p = e.n(p).parent {
-			pn := e.n(p)
-			pn.dirty |= dirtyLayout << 16
-			if pn.dirtyKid == 0 {
-				pn.dirtyKid = prev
-			} else if pn.dirtyKid != prev {
-				pn.dirtyKid = dirtyKidMany
-			}
-			if p == id {
-				break
-			}
-			prev = p
-		}
-	}
 	arrangedChild := false
 	chainCleared := false
 	if cs.outOfFlow() {
@@ -520,13 +518,8 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 		}
 		bt, br, bb, bl := s.borders()
 		pw, ph := max(w-bl-br, 0), max(h-bt-bb, 0)
-		_, hasL := cs.Left.Resolve(pw)
-		_, hasR := cs.Right.Resolve(pw)
-		_, hasT := cs.Top.Resolve(ph)
-		_, hasB := cs.Bottom.Resolve(ph)
-		_, wFixed := cs.Width.Resolve(pw)
-		_, hFixed := cs.Height.Resolve(ph)
-		if !(wFixed || hasL && hasR) || !(hFixed || hasT && hasB) {
+		if !(resolves(cs.Width, pw) || resolves(cs.Left, pw) && resolves(cs.Right, pw)) ||
+			!(resolves(cs.Height, ph) || resolves(cs.Top, ph) && resolves(cs.Bottom, ph)) {
 			return false
 		}
 	} else {
@@ -556,73 +549,68 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 			}
 		}
 		stretch := al == style.Stretch && !autoCross && !e.isIcon(c)
-		_, wFixed := cs.Width.Resolve(cw)
-		_, hFixed := cs.Height.Resolve(ch)
+		mainAvail, crossAvail := ch, cw
+		mainLen, minMainLen, crossLen := cs.Height, cs.MinHeight, cs.Width
 		if row {
-			_, hasBasis := cs.basis(true).Resolve(cw)
-			_, hasMinW := cs.MinWidth.Resolve(cw)
-			_, wPx := cs.Width.Resolve(inf)
-			wBoundary := (hasBasis || wFixed) && (hasMinW || wPx || e.clipsContent(c, cs, true))
-			hBoundary := hFixed || (stretch && ch < inf && cs.AspectRatio == 0)
-			if !wBoundary || !hBoundary {
+			mainAvail, crossAvail = cw, ch
+			mainLen, minMainLen, crossLen = cs.Width, cs.MinWidth, cs.Height
+		}
+		hasBasis := resolves(cs.basis(row), mainAvail)
+		mainFixed := resolves(mainLen, mainAvail)
+		mainPx := resolves(mainLen, inf)
+		crossFixed := resolves(crossLen, crossAvail)
+		crossBoundary := crossFixed || (stretch && crossAvail < inf && (!row || cs.AspectRatio == 0))
+		if !crossBoundary {
+			return false
+		}
+		mainBoundary := (hasBasis || mainFixed) && (resolves(minMainLen, mainAvail) || mainPx || (!row && cs.growIn(false) != 0) || e.clipsContent(c, cs, row))
+		if needSameHeight {
+			// At ch = inf (naturalHeight), percentage heights/bases do not resolve,
+			// so only a pixel Height makes c's naturalHeight independent of its subtree.
+			mainBoundary = mainPx
+		}
+		if !mainBoundary {
+			if row || sx || hasBasis || cs.AspectRatio != 0 {
 				return false
 			}
-		} else {
-			_, hasBasis := cs.basis(false).Resolve(ch)
-			_, hasMinH := cs.MinHeight.Resolve(ch)
-			_, hPx := cs.Height.Resolve(inf)
-			grow := cs.growIn(false)
-			wBoundary := wFixed || (stretch && cw < inf)
-			if !wBoundary {
-				return false
-			}
-			hBoundary := (hasBasis || hFixed) && (hasMinH || hPx || grow != 0 || e.clipsContent(c, cs, false))
-			if needSameHeight {
-				// At ch = inf (naturalHeight), percentage heights/bases do not resolve,
-				// so only a pixel Height makes c's naturalHeight independent of its subtree.
-				hBoundary = hPx
-			}
-			if !hBoundary {
-				if sx || hasBasis || cs.AspectRatio != 0 {
-					return false
+			// Clear id and its intermediate groups before arranging c so
+			// any relayout/mark triggered inside c is preserved for the
+			// next frame, just as arrange does before flex.
+			e.clearDirtyChain(id, c)
+			chainCleared = true
+			outer := e.arranging
+			e.arranging = id
+			if e.tryFastArrange(c, cn.w, cn.h, true, depth+1) {
+				e.arranging = outer
+				arrangedChild = true
+			} else {
+				cn = e.n(c)
+				sameH := !mainFixed && cn.hpass != 0 && cn.hpass != e.pass && cn.hw == cn.w
+				if sameH {
+					oldH := cn.hh
+					if newH := e.naturalHeight(c, cs, cn.w, ch); newH != oldH {
+						sameH = false
+					}
 				}
-				// Clear id and its intermediate groups before arranging c so
-				// any relayout/mark triggered inside c is preserved for the
-				// next frame, just as arrange does before flex.
-				clearChain()
-				chainCleared = true
-				outer := e.arranging
-				e.arranging = id
-				if e.tryFastArrange(c, cn.w, cn.h, true, depth+1) {
-					e.arranging = outer
-					arrangedChild = true
-				} else {
-					cn = e.n(c)
-					sameH := !hFixed && cn.hpass != 0 && cn.hpass != e.pass && cn.hw == cn.w
-					if sameH {
-						oldH := cn.hh
-						if newH := e.naturalHeight(c, cs, cn.w, ch); newH != oldH {
-							sameH = false
-						}
-					}
-					e.arranging = outer
-					if !sameH {
-						restoreChain()
-						return false
-					}
+				e.arranging = outer
+				if !sameH {
+					e.restoreDirtyChain(id, c)
+					return false
 				}
 			}
 		}
 	}
 	if !chainCleared {
-		clearChain()
+		e.clearDirtyChain(id, c)
 	}
 	n = e.n(id)
 	if n.ipass != e.pass {
 		n.ipass = 0
 	}
-	if n.hpass2 != e.pass {
-		n.hpass2 = 0
+	if e.altHeight != nil {
+		if ah, ok := e.altHeight[id]; ok && ah.pass != e.pass {
+			delete(e.altHeight, id)
+		}
 	}
 	if !needSameHeight || n.hw != w {
 		if n.hpass != e.pass {
@@ -646,12 +634,27 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	return true
 }
 
+// trimKidsBuf releases an oversized flex scratch buffer once a window has
+// settled for a couple of frames without laying out a large flex container.
+func (e *engine) trimKidsBuf() {
+	if cap(e.kidsBuf) <= 64 {
+		e.kidsIdle = 0
+		return
+	}
+	e.kidsIdle++
+	if e.kidsIdle >= 2 {
+		e.kidsBuf = nil
+		e.kidsIdle = 0
+	}
+}
+
 // flex lays the children of id out in its content box cw×ch (inf when not
-// known, or where it scrolls) and returns the size they take, and the
-// width they mirror across right to left. With commit it gives them their
-// boxes, from (l, t) in id, and lays them out in turn; sx and sy say that
-// id scrolls sideways or down in a content box of the size id has.
-func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool, l, t float32) (usedW, usedH, spanX float32) {
+// known, or where it scrolls) and returns the size they take, the width
+// they mirror across right to left, and whether id has any out-of-flow
+// children. With commit it gives them their boxes, from (l, t) in id, and
+// lays them out in turn; sx and sy say that id scrolls sideways or down in
+// a content box of the size id has.
+func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool, l, t float32) (usedW, usedH, spanX float32, hasOutOfFlow bool) {
 	row := s.Direction == style.Horizontal
 	visW, visH := cw, ch
 	if commit {
@@ -698,6 +701,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		}
 		cs := e.style(c)
 		if cs.outOfFlow() {
+			hasOutOfFlow = true
 			c = nextC
 			continue
 		}
@@ -845,8 +849,17 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			cur.main += gap * k.f
 		}
 		cur.main += outer
+		if len(e.kidsBuf) == cap(e.kidsBuf) {
+			grown := make([]kid, len(e.kidsBuf), max(cap(e.kidsBuf)*2, 16))
+			copy(grown, e.kidsBuf)
+			e.kidsBuf = grown
+		}
 		e.kidsBuf = append(e.kidsBuf, k)
 		c = nextC
+	}
+	inFlow := len(e.kidsBuf) - start
+	if len(e.kidsBuf) > 64 {
+		e.kidsIdle = 0
 	}
 	if len(e.kidsBuf) > start {
 		cur.b = len(e.kidsBuf)
@@ -991,7 +1004,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		usedW, usedH = linesCross, usedMain
 	}
 	if !commit {
-		return usedW, usedH, 0
+		return usedW, usedH, 0, hasOutOfFlow
 	}
 
 	// Place the items, along the main axis from its start (the right of a
@@ -1142,8 +1155,11 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		}
 		crossPos += ln.cross + crossGap + crossBetween
 	}
-	e.updateFlowIndex(id, row, !sWrap && !s.Reverse && !rtl && (!e.zUsed || !e.zOrdered(id)))
-	return usedW, usedH, spanX
+	eligible := inFlow >= flowIndexMin && !sWrap && !s.Reverse && !rtl && (!e.zUsed || !e.zOrdered(id))
+	if eligible || e.hasFlow {
+		e.updateFlowIndex(id, row, eligible)
+	}
+	return usedW, usedH, spanX, hasOutOfFlow
 }
 
 // resolveFlexible grows or shrinks the kids of a line to fill space,
@@ -1257,7 +1273,8 @@ func (e *engine) realize(id nodeID) {
 	if !n.deferred {
 		return
 	}
-	hpass, hpass2, ipass := n.hpass, n.hpass2, n.ipass
+	hpass, ipass := n.hpass, n.ipass
+	ah, hasAlt := e.altHeight[id]
 	n.deferred = false
 	n.dirty |= dirtyLayout
 	wasClip := e.layClipped
@@ -1274,8 +1291,10 @@ func (e *engine) realize(id nodeID) {
 	if n.hpass == 0 {
 		n.hpass = hpass
 	}
-	if n.hpass2 == 0 {
-		n.hpass2 = hpass2
+	if hasAlt {
+		if _, exists := e.altHeight[id]; !exists {
+			e.altHeight[id] = ah
+		}
 	}
 	if n.ipass == 0 {
 		n.ipass = ipass
@@ -1331,10 +1350,7 @@ func (e *engine) isTightBoundary(id nodeID) bool {
 	if sx, sy := s.scrolls(); sx || sy {
 		return false
 	}
-	if _, ok := s.Width.Resolve(inf); !ok {
-		return false
-	}
-	if _, ok := s.Height.Resolve(inf); !ok {
+	if !resolves(s.Width, inf) || !resolves(s.Height, inf) {
 		return false
 	}
 	for p := n.parent; p != 0; p = e.n(p).parent {
@@ -1395,14 +1411,7 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		return false
 	}
 	cs := e.style(c)
-	if cs.Position != 0 || cs.outOfFlow() || cs.Collapse || cs.AlignSelf != 0 || cs.Margin.IsSet() ||
-		cs.Left != 0 || cs.Right != 0 || cs.Top != 0 || cs.Bottom != 0 || cs.Start != 0 || cs.End != 0 ||
-		cs.Width != 0 || cs.Height != 0 || cs.MinWidth != 0 || cs.MinHeight != 0 ||
-		cs.MaxWidth != 0 || cs.MaxHeight != 0 || cs.AspectRatio != 0 ||
-		cs.Grow != 0 || cs.Basis != 0 || cs.NoShrink || cs.Shrink != 0 {
-		return false
-	}
-	if !cs.NoWrap {
+	if !cs.NoWrap || cs.hasAny(singleTextRejectMask) {
 		return false
 	}
 	l, t, r, b := s.edges()
@@ -1410,64 +1419,24 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 	cl, ct, cr, cb := cs.edges()
 	e.textReady(c)
 	tl := e.shape(c, inf)
-	th := tl.Height
-	if len(tl.Lines) == 0 {
-		_, _, th = e.text.Metrics(e.textStyleOf(c).ts)
-	}
+	th := e.layoutHeight(c, tl) + ct + cb
 	tw := tl.Width + cl + cr
-	th += ct + cb
 	if tw > iw || th > ih {
 		return false
 	}
 	var x, y, cw, ch float32
+	var ok1, ok2 bool
 	if s.Direction == style.Horizontal {
 		cw = tw
-		switch s.Justify {
-		case 0, style.Start:
-			x = l
-		case style.Center:
-			x = l + (iw-tw)/2
-		case style.End:
-			x = l + iw - tw
-		default:
-			return false
-		}
-		switch s.Align {
-		case 0, style.Stretch:
-			y, ch = t, ih
-		case style.Start:
-			y, ch = t, th
-		case style.Center:
-			y, ch = t+(ih-th)/2, th
-		case style.End:
-			y, ch = t+ih-th, th
-		default:
-			return false
-		}
+		x, _, ok1 = alignSingle(s.Justify, l, iw, tw, false)
+		y, ch, ok2 = alignSingle(s.Align, t, ih, th, true)
 	} else {
 		ch = th
-		switch s.Justify {
-		case 0, style.Start:
-			y = t
-		case style.Center:
-			y = t + (ih-th)/2
-		case style.End:
-			y = t + ih - th
-		default:
-			return false
-		}
-		switch s.Align {
-		case 0, style.Stretch:
-			x, cw = l, iw
-		case style.Start:
-			x, cw = l, tw
-		case style.Center:
-			x, cw = l+(iw-tw)/2, tw
-		case style.End:
-			x, cw = l+iw-tw, tw
-		default:
-			return false
-		}
+		y, _, ok1 = alignSingle(s.Justify, t, ih, th, false)
+		x, cw, ok2 = alignSingle(s.Align, l, iw, tw, true)
+	}
+	if !ok1 || !ok2 {
+		return false
 	}
 	cn = e.n(c)
 	posChanged := !cn.laid || cn.x != x || cn.y != y
@@ -1475,7 +1444,10 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 	cn.x, cn.y, cn.w, cn.h, cn.laid = x, y, cw, ch, true
 	cn.dirty &^= dirtyLayout | dirtyLayout<<16 | dirtyText
 	cn.dirtyKid = 0
-	cn.hpass, cn.hpass2, cn.ipass = 0, 0, 0
+	cn.hpass, cn.ipass = 0, 0
+	if e.altHeight != nil {
+		delete(e.altHeight, c)
+	}
 	if posChanged || resized {
 		e.moved++
 		if posChanged {
@@ -1484,4 +1456,20 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		e.mark(c, dirtyPaint)
 	}
 	return true
+}
+
+//go:noinline
+func alignSingle(a style.Alignment, pad, avail, size float32, cross bool) (pos, out float32, ok bool) {
+	if cross && (a == 0 || a == style.Stretch) {
+		return pad, avail, true
+	}
+	switch a {
+	case 0, style.Start:
+		return pad, size, true
+	case style.Center:
+		return pad + (avail-size)/2, size, true
+	case style.End:
+		return pad + avail - size, size, true
+	}
+	return 0, 0, false
 }

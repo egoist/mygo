@@ -34,19 +34,21 @@ type flowIndex struct {
 	valid      bool
 }
 
-// invalidateFlow clears any spatial index on id and, when id is a group,
-// on its parent group/container too.
-func (e *engine) invalidateFlow(id nodeID) {
-	if id == 0 {
-		return
-	}
+func (e *engine) invalidateNodeFlow(id nodeID) {
 	if x := e.ext[id]; x != nil && x.flow != nil {
 		x.flow.valid = false
 	}
+}
+
+// invalidateFlow clears any spatial index on id and, when id is a group,
+// on its parent group/container too.
+func (e *engine) invalidateFlow(id nodeID) {
+	if !e.hasFlow || id == 0 {
+		return
+	}
+	e.invalidateNodeFlow(id)
 	if p := e.n(id).parent; p != 0 {
-		if px := e.ext[p]; px != nil && px.flow != nil {
-			px.flow.valid = false
-		}
+		e.invalidateNodeFlow(p)
 	}
 }
 
@@ -69,14 +71,13 @@ func (e *engine) clearFlowRange(fi *flowIndex, a, b int) {
 // its large direct child groups, such as a ui.For) after flex commits.
 func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 	if !eligible {
-		if x := e.ext[id]; x != nil && x.flow != nil {
-			x.flow.valid = false
+		if !e.hasFlow {
+			return
 		}
+		e.invalidateNodeFlow(id)
 		for c := e.n(id).first; c != 0; c = e.n(c).next {
 			if e.n(c).kind == kindGroup {
-				if cx := e.ext[c]; cx != nil && cx.flow != nil {
-					cx.flow.valid = false
-				}
+				e.invalidateNodeFlow(c)
 			}
 		}
 		return
@@ -92,21 +93,19 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 		count++
 	}
 	if count >= flowIndexMin {
-		e.buildFlowIndex(id, row)
+		e.buildFlowIndex(id, row, count)
 		if x := e.ext[id]; x != nil && x.flow != nil && x.flow.valid {
 			if hasGroup {
 				for c := e.n(id).first; c != 0; c = e.n(c).next {
 					if e.n(c).kind == kindGroup {
-						if cx := e.ext[c]; cx != nil && cx.flow != nil {
-							cx.flow.valid = false
-						}
+						e.invalidateNodeFlow(c)
 					}
 				}
 			}
 			return
 		}
-	} else if x := e.ext[id]; x != nil && x.flow != nil {
-		x.flow.valid = false
+	} else {
+		e.invalidateNodeFlow(id)
 	}
 	if !hasGroup {
 		return
@@ -120,9 +119,9 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 			gc++
 		}
 		if gc >= flowIndexMin {
-			e.buildFlowIndex(c, row)
-		} else if cx := e.ext[c]; cx != nil && cx.flow != nil {
-			cx.flow.valid = false
+			e.buildFlowIndex(c, row, gc)
+		} else {
+			e.invalidateNodeFlow(c)
 		}
 	}
 }
@@ -130,7 +129,7 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 // buildFlowIndex indexes the direct children of id along row (X) or !row (Y)
 // if every visible child is an in-flow, non-overflowing, non-posed monotonic
 // span (either a concrete node or a single-child group).
-func (e *engine) buildFlowIndex(id nodeID, row bool) {
+func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 	n := e.n(id)
 	var fi *flowIndex
 	if x := e.ext[id]; x != nil && x.flow != nil {
@@ -210,6 +209,9 @@ func (e *engine) buildFlowIndex(id nodeID, row bool) {
 				maxPad = m
 			}
 		}
+		if spans == nil && capHint > 0 {
+			spans = make([]flowSpan, 0, capHint)
+		}
 		spans = append(spans, flowSpan{id: c, start: s, end: end})
 	}
 	if len(spans) < flowIndexMin {
@@ -229,6 +231,7 @@ func (e *engine) buildFlowIndex(id nodeID, row bool) {
 		fi.visA, fi.visB = 0, 0
 	}
 	fi.valid = true
+	e.hasFlow = true
 }
 
 // inkRect returns the conservative ink bounding box of all spans in fi,
@@ -262,32 +265,6 @@ func flowRange(spans []flowSpan, lo, hi float32) (a, b int) {
 	for l < r {
 		m := int(uint(l+r) >> 1)
 		if spans[m].start < hi {
-			l = m + 1
-		} else {
-			r = m
-		}
-	}
-	return a, l
-}
-
-// flowHitRange returns the half-open slice [a, b) of fi.spans containing coord.
-func flowHitRange(spans []flowSpan, coord float32) (a, b int) {
-	// First index with spans[i].end > coord.
-	l, r := 0, len(spans)
-	for l < r {
-		m := int(uint(l+r) >> 1)
-		if spans[m].end <= coord {
-			l = m + 1
-		} else {
-			r = m
-		}
-	}
-	a = l
-	// First index >= a with spans[i].start > coord.
-	r = len(spans)
-	for l < r {
-		m := int(uint(l+r) >> 1)
-		if spans[m].start <= coord {
 			l = m + 1
 		} else {
 			r = m
