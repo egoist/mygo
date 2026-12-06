@@ -558,6 +558,7 @@ func TestInstallScriptMacOS(t *testing.T) {
 // TestInstallScriptVerify checks install.sh's Ed25519 verification on macOS
 // against Go's signatures.
 func TestInstallScriptVerify(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("verifies on macOS")
 	}
@@ -594,6 +595,7 @@ func TestInstallScriptVerify(t *testing.T) {
 // vectors of RFC 8032 and Go's signatures, and that it rejects what
 // crypto/ed25519 rejects.
 func TestInstallScriptVerifier(t *testing.T) {
+	t.Parallel()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("needs Node.js")
