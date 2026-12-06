@@ -30,7 +30,7 @@ func Resolve(attrs ...Attr) Resolved {
 	for i := range attrs {
 		x := &attrs[i]
 		if op := sa.OpOf(x); op != nil && op.Kind == sa.KindBundle {
-			if _, _, p := sa.Words(*x); (*sa.Bundle)(p).Style == nil {
+			if _, _, p := sa.Words(*x); (*sa.Bundle)(p).Parts != nil {
 				panic("style: Resolve given a bundle of attributes that change")
 			}
 		}

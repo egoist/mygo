@@ -84,10 +84,12 @@ func (s *Scene) validKept(prevOps int) []KeptRun {
 // fields, but for where its glyphs, stops, effect and wide colors are in
 // its scene's lists, and those.
 func sameContent(a *Scene, i int32, b *Scene, j int32) bool {
-	x, y := a.Ops[i], b.Ops[j]
-	if x.Kind != y.Kind {
+	// Most ops painted anew differ in their kind, box or color: told
+	// apart before copying them.
+	if p, q := &a.Ops[i], &b.Ops[j]; p.Kind != q.Kind || p.Rect != q.Rect || p.Color != q.Color {
 		return false
 	}
+	x, y := a.Ops[i], b.Ops[j]
 	var gx, gy []Glyph
 	switch {
 	case x.Kind == OpGlyphs:

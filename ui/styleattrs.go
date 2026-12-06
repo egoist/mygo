@@ -60,7 +60,7 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 		if m == nil {
 			m = t.take()
 			if one != nil {
-				*m, one = *(*cstyle)(one.Style), nil
+				*m, one = *(*cstyle)(one.Resolved()), nil
 			}
 		}
 		return m
@@ -84,7 +84,7 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 			case m == nil && one == nil:
 				one = b
 			default:
-				t.merge(run(), (*cstyle)(b.Style))
+				t.merge(run(), (*cstyle)(b.Resolved()))
 			}
 		default:
 			// Reactive, When, Dynamic and live attributes bind through
@@ -178,10 +178,10 @@ func (t *styleTable) decode(m *cstyle, x style.Attr) {
 	case sa.KindPlain:
 		op.Decode(m.p(), x)
 	case sa.KindBundle:
-		t.merge(m, (*cstyle)((*sa.Bundle)(p).Style))
+		t.merge(m, (*cstyle)((*sa.Bundle)(p).Resolved()))
 	case sa.KindState:
 		at := (*unsafe.Pointer)(unsafe.Add(m.p(), op.Off))
-		*at = t.Join(*at, (*sa.Bundle)(p).Style)
+		*at = t.Join(*at, (*sa.Bundle)(p).Resolved())
 		sa.Mark(m.p(), uint(op.Unit))
 	}
 }
@@ -212,7 +212,7 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 	case sa.KindWhen:
 		w := (*sa.When)(p)
 		if sa.Read[bool](w.Src, w.Cond) {
-			t.merge(m, (*cstyle)(w.Then.Style))
+			t.merge(m, (*cstyle)(w.Then.Resolved()))
 		}
 	case sa.KindDynamic:
 		t.decodeAll(m, sa.Read[style.Attr](sa.Src(a), p))
@@ -243,7 +243,18 @@ func (t *styleTable) bundleID(b *sa.Bundle) uint32 {
 	if c := b.Cache.Load(); c>>32 == t.serial && t.valid(uint32(c)) {
 		return uint32(c)
 	}
-	id := t.internp((*cstyle)(b.Style))
+	var id uint32
+	if m := b.Decoded(); m != nil || b.Consts == nil {
+		id = t.internp((*cstyle)(m))
+	} else {
+		// Its attributes, not decoded yet, decoded where it is used, as a
+		// Dynamic's function makes a bundle each time it runs: nothing of
+		// it is kept but its id.
+		m := t.take()
+		sa.DecodeConsts(m.p(), b.Consts)
+		id = t.internp(m)
+		t.give()
+	}
 	b.Cache.Store(t.serial<<32 | uint64(id))
 	return id
 }
@@ -336,10 +347,10 @@ func resolved(attrs ...style.Attr) cstyle {
 		case sa.KindPlain:
 			op.Decode(m.p(), x)
 		case sa.KindBundle:
-			sa.Merge(m.p(), (*sa.Bundle)(p).Style, sa.Fresh)
+			sa.Merge(m.p(), (*sa.Bundle)(p).Resolved(), sa.Fresh)
 		case sa.KindState:
 			at := (*unsafe.Pointer)(unsafe.Add(m.p(), op.Off))
-			*at = sa.Fresh.Join(*at, (*sa.Bundle)(p).Style)
+			*at = sa.Fresh.Join(*at, (*sa.Bundle)(p).Resolved())
 			sa.Mark(m.p(), uint(op.Unit))
 		}
 	}

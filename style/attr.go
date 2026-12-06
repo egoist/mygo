@@ -61,11 +61,21 @@ func Of(attrs ...Attr) Attr {
 			return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Parts: parts}))
 		}
 	}
-	m := sa.New()
-	for i := range attrs {
-		decodeStatic(m, &attrs[i], "")
+	consts := make([]Attr, 0, n)
+	for _, x := range attrs {
+		if sa.OpOf(&x) != nil {
+			consts = append(consts, x)
+		}
 	}
-	return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Style: m}))
+	return sa.Make(&bundleOp, 0, 0, unsafe.Pointer(&sa.Bundle{Consts: consts}))
+}
+
+func init() {
+	sa.DecodeConsts = func(m unsafe.Pointer, consts []Attr) {
+		for i := range consts {
+			decodeStatic(m, &consts[i], "")
+		}
+	}
 }
 
 var bundleOp = sa.Op{Name: "Of", Kind: sa.KindBundle}
@@ -100,16 +110,16 @@ func decodeStatic(m unsafe.Pointer, x *Attr, in string) {
 		op.Decode(m, *x)
 	case sa.KindBundle:
 		b := (*sa.Bundle)(p)
-		if in != "" && sa.HasStates(b.Style) {
+		if in != "" && sa.HasStates(b.Resolved()) {
 			panic("style: a bundle with states, Enter or Exit given to s." + in + ": the attributes of a state are properties")
 		}
-		sa.Merge(m, b.Style, sa.Fresh)
+		sa.Merge(m, b.Resolved(), sa.Fresh)
 	case sa.KindState:
 		if in != "" {
 			panic("style: s." + op.Name + " inside s." + in + ": the attributes of a state, Enter or Exit are properties, not states")
 		}
 		at := (*unsafe.Pointer)(unsafe.Add(m, op.Off))
-		*at = sa.Fresh.Join(*at, (*sa.Bundle)(p).Style)
+		*at = sa.Fresh.Join(*at, (*sa.Bundle)(p).Resolved())
 		sa.Mark(m, uint(op.Unit))
 	default:
 		if in != "" {

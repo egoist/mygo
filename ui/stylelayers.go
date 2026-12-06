@@ -103,6 +103,12 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 	if id == e.root {
 		return e.compose(n.base, n.app, 1)
 	}
+	if n.base == 0 && f == 1 {
+		// Over no style of its own, at the default spacing, the app's
+		// is its style (TestComposeOverNothing): nothing to merge, nor
+		// another style to make, as a Dynamic's changes each frame.
+		return n.app
+	}
 	t := &e.styles
 	if f != t.composedAt {
 		for i := range t.pairs {

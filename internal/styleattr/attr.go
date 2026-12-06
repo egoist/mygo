@@ -141,8 +141,16 @@ func FuncPtr[F any](f F) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Point
 // Bundle is attributes made one (style.Of), decoded once.
 type Bundle struct {
 	// Style is the attributes decoded, a resolved style (*Mem): nil when
-	// Parts holds them.
+	// Parts holds them, and until Resolved decodes Consts. Read it with
+	// Resolved.
 	Style unsafe.Pointer
+	// Consts are the attributes of a bundle of constants that Of keeps
+	// rather than decode them as it makes it: a bundle given once, as a
+	// Dynamic's function makes one each time it runs, is decoded where
+	// it is used (DecodeConsts), into memory of the user's, and the 875
+	// bytes of a resolved style are made only for one that a style merges
+	// (Resolved).
+	Consts []Attr
 	// Parts are the attributes, in order, of a bundle holding attributes
 	// that are not constants (reactive, When, Dynamic, live), which an
 	// element mounting it makes bindings of.
@@ -394,3 +402,25 @@ func EachState(p unsafe.Pointer, fn func(at *unsafe.Pointer)) {
 		}
 	}
 }
+
+// DecodeConsts decodes the constant attributes of a bundle into the
+// resolved style m, as package style decodes them (set by it).
+var DecodeConsts func(m unsafe.Pointer, consts []Attr)
+
+// Resolved returns the attributes of b decoded, a resolved style (*Mem),
+// decoding its Consts the first time.
+func (b *Bundle) Resolved() unsafe.Pointer {
+	if p := atomic.LoadPointer(&b.Style); p != nil || b.Consts == nil {
+		return p
+	}
+	m := New()
+	DecodeConsts(m, b.Consts)
+	if !atomic.CompareAndSwapPointer(&b.Style, nil, m) {
+		return atomic.LoadPointer(&b.Style)
+	}
+	return m
+}
+
+// Decoded returns the attributes of b decoded, or nil when Resolved has
+// not decoded its Consts yet.
+func (b *Bundle) Decoded() unsafe.Pointer { return atomic.LoadPointer(&b.Style) }

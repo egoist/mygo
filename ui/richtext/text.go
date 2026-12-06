@@ -451,7 +451,7 @@ func (t Text) paraStart(p int) int {
 	if p <= 0 {
 		return 0
 	}
-	return rope.Prefix(t.text, rope.LineStart(t.text, p)).Runes
+	return rope.LineStartRunes(t.text, p)
 }
 
 // ParagraphRange returns where the paragraph holding rune i starts and

@@ -37,7 +37,12 @@ func TestStyleTableIntern(t *testing.T) {
 		if again := tb.styleID(s); again != id {
 			t.Fatalf("%+v is id %d, then %d", s, id, again)
 		}
-		if r := resolved(s); !tb.get(id).equal(&r) {
+		// Its padding zeroed (canon) and its states the table's
+		// (canonStates), as interning makes them.
+		r := resolved(s)
+		r.canon()
+		tb.canonStates(&r)
+		if !tb.get(id).equal(&r) {
 			t.Fatalf("id %d holds another style", id)
 		}
 	}
@@ -141,6 +146,7 @@ func TestStyleTableInternEqual(t *testing.T) {
 		style.Width(style.Fill), style.Font("Inter"), style.Opacity(0.5), style.Hover(hover))
 	id := tb.styleID(want)
 	wantS := resolved(want)
+	tb.canonStates(&wantS) // its states are the table's, as interning makes them
 	merged := style.Of(style.Gap(8), style.Padding(4, 8), style.Font("Inter"), style.Radius(6), style.Background(style.Palette.Surface),
 		style.Width(style.Fill), style.Opacity(0.5), style.Hover(hover))
 	copied := wantS
@@ -271,3 +277,23 @@ func stylePadding(off uintptr) bool {
 
 // ptr returns a pointer to a copy of v.
 func ptr[T any](v T) *T { return &v }
+
+// TestComposeOverNothing: an app's style over no style of an element's
+// own, at the default spacing, is the app's, as composeStyle takes it
+// without merging: properties, states, Enter and Exit.
+func TestComposeOverNothing(t *testing.T) {
+	tt := NewTester(func() { Box() }, 100, 100)
+	e := tt.e
+	for _, a := range []style.Attr{
+		style.Width(10),
+		style.Of(style.Width(10), style.Padding(4, 8), style.Grow(1), style.Hover(style.Background(style.RGB(1, 2, 3)))),
+		style.Of(style.Position(style.Absolute), style.Left(3), style.Right(4), style.Pressed(style.Opacity(0.5))),
+		style.Of(style.Font("Inter"), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0))),
+		style.Of(style.Shadow(style.BoxShadow{Y: 2, Blur: 8}), style.Radius(6), style.MinWidth(40), style.NoShrink(true)),
+	} {
+		app := e.styles.styleID(a)
+		if got := e.compose(0, app, 1); got != app {
+			t.Errorf("%s over nothing is style %d, not the app's %d", describeAttr(a), got, app)
+		}
+	}
+}
