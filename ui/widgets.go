@@ -110,7 +110,7 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 		)
 		box.Style(style.Dynamic(func() style.Attr {
 			if state() != CheckOff {
-				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
+				return checkedBoxStyle.get()
 			}
 			return style.Attr{}
 		}))
@@ -126,6 +126,14 @@ func checkboxLook(c *Context, el Element, state func() CheckState, label string)
 		}
 	})
 }
+
+// checkedBoxStyle is the look of a check box's box while it is checked
+// or mixed: a fill in the accent, without a border, even as the pointer
+// comes over it. The border is clear, not gone, so that checking a box
+// lays nothing out.
+var checkedBoxStyle = &lazyStyle{make: func() style.Attr {
+	return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(style.Transparent)))
+}}
 
 // paintCheck paints the check of a check box's box r, or its dash when
 // it is mixed.

@@ -27,7 +27,7 @@ func toggleLooksOf() *toggleLooks {
 				style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
 				style.Hover(style.BorderColor(style.Palette.Accent)),
 			),
-			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent)),
+			dotOn:  style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(style.Transparent))),
 			group:  style.Of(style.Gap(8), style.NoShrink(true)),
 			checks: style.Of(style.Gap(8), style.Padding(0, 0, 0, 24)),
 		}
@@ -346,7 +346,7 @@ func CheckboxGroup(label string, fn func()) Element {
 		head.Checked(func() bool { return state.Get() == 1 })
 		box.Style(style.Dynamic(func() style.Attr {
 			if state.Get() != 0 {
-				return style.Of(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent))
+				return checkedBoxStyle.get()
 			}
 			return style.Attr{}
 		}))
