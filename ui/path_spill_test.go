@@ -282,3 +282,75 @@ func TestPathsNotDrawnAreLogged(t *testing.T) {
 		t.Errorf("a path not drawn was told %d times", w)
 	}
 }
+
+// crowdingFaces fills n large translucent triangles across a w×h window in
+// light gradients, as the faces of a light under the nodes of a graph, each
+// a mask millions of pixels large, whose shape no other shares.
+func crowdingFaces(p *Painter, n int, w, h float32) {
+	for i := range n {
+		// A fixed walk over the window, the same every frame.
+		k := float32(i)
+		var face Path
+		face.MoveTo(w*fract(0.13+k*0.618), h*fract(0.71+k*0.382)).
+			LineTo(w*fract(0.57+k*0.414), h*fract(0.29+k*0.732)).
+			LineTo(w*fract(0.91+k*0.236), h*fract(0.47+k*0.577)).Close()
+		p.FillPathGradient(&face, LinearGradient{From: RGBA(255, 255, 255, 0.5), To: RGBA(232, 224, 208, 0.5), Angle: 37 * k})
+	}
+}
+
+func fract(x float32) float32 { return x - float32(int(x)) }
+
+// TestGlyphsDrawWhenPathsCrowdTheAtlas paints large faces of light, then
+// text in letters of many sizes over them, at the scale of a Retina display:
+// the faces' masks fill the largest mask atlas, which the frame keeps for
+// them as it makes room, so the glyphs painted after them found none, frame
+// after frame, and the text showed with letters missing where they went,
+// their advances kept. Paths draw on the CPU when the atlas has no room
+// (pathSpill); glyphs cannot: the frame's last paint has the large paths
+// give the atlas up to them, and every letter shows, in every frame.
+func TestGlyphsDrawWhenPathsCrowdTheAtlas(t *testing.T) {
+	const w, h = 1728, 1084
+	var words []string
+	for size := 14; size <= 58; size += 4 {
+		words = append(words, "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789")
+	}
+	view := func(faces int) func(c *context) {
+		return func(c *context) {
+			coreBox(c).Fill().Background(RGB(244, 239, 230)).Draw(func(p *Painter, r Rect) {
+				crowdingFaces(p, faces, w, h)
+				y := float32(20)
+				for i, s := range words {
+					size := float32(14 + 4*i)
+					p.Text(20, y, s, size, RGB(0, 0, 0))
+					y += size * 1.3
+				}
+			})
+		}
+	}
+	// The dark pixels of the text: the faces are light, and add none.
+	ink := func(tt *Tester) int {
+		img := tt.Image()
+		n := 0
+		for i := 0; i < len(img.Pix); i += 4 {
+			if img.Pix[i] < 100 && img.Pix[i+1] < 100 && img.Pix[i+2] < 100 {
+				n++
+			}
+		}
+		return n
+	}
+	alone := coreNewTester(view(0), w, h)
+	alone.SetScale(2)
+	alone.Frame()
+	want := ink(alone)
+	if want == 0 {
+		t.Fatal("the text alone shows no ink")
+	}
+	tt := coreNewTester(view(12), w, h)
+	tt.SetScale(2)
+	for frame := 1; frame <= 4; frame++ {
+		tt.Frame()
+		if got := ink(tt); got < want*98/100 {
+			t.Errorf("frame %d: the text over the faces shows %d dark pixels, %d alone: letters are missing", frame, got, want)
+		}
+	}
+}

@@ -34,9 +34,14 @@ import (
 // it: in the frame's last paint (engine.makeRoom), which no paint makes
 // room for again, and in the paints after one that spilled
 // (pathCrowdedPaints), without asking for room the frame would paint
-// again for (System.TryMask). The fast path, a mask in the atlas drawn by
-// the GPU, is unchanged for the paths that fit; the first spill is
-// logged once, and so is a path that still cannot draw (pathLost).
+// again for (System.TryMask). Glyphs the atlas has no room for cannot draw
+// elsewhere: when the frame's last paint comes with glyphs left out, as
+// large paths painted before text keep the atlas full, large paths spill
+// at once, in that paint and the paints after it (pathCrowdedPaints), and
+// the text gets the room their masks took. The fast path, a mask in the
+// atlas drawn by the GPU, is unchanged for the paths that fit; the first
+// spill is logged once, and so is a path that still cannot draw
+// (pathLost).
 
 // pathSpills is the engine's layers of spilled paths, and when paths
 // spill.
@@ -51,6 +56,9 @@ type pathSpills struct {
 	// once, without asking for room.
 	last  bool
 	until uint64
+	// yield is the last paint in which large paths spill at once, without
+	// trying the atlas, which glyphs found no room in (engine.makeRoom).
+	yield uint64
 	// opened counts the layers opened in the window's scene, and inParts
 	// those its parts painted again by themselves opened (paintPart),
 	// which the rest of the scene must open none beside.

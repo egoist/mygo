@@ -678,12 +678,14 @@ func (p *Painter) drawPathPaint(f *flatPath, width float32, c Color, g *LinearGr
 	// what of it the atlas has no room for may spill into a new one.
 	ps.cur = spillPath{op: op, tint: tint}
 	ps.cur.tint.Wide = 0
+	sum, large := hs.Sum64(), w > pathTile || h > pathTile
 	if l := p.spillOnTop(); l != nil {
 		ps.cur.layer, ps.cur.into, ps.cur.start = l, true, int32(len(l.mini.Glyphs))
-	} else if spillEveryPath {
+	} else if spillEveryPath || large && ps.spill.yield >= p.rt.paints {
+		// While large paths leave the atlas to the glyphs it had no room
+		// for (engine.makeRoom), they draw on the CPU.
 		p.spillAll()
 	}
-	sum, large := hs.Sum64(), w > pathTile || h > pathTile
 	tiled := w > pathMaskMax || h > pathMaskMax || large && p.rt.paths.crowded >= p.rt.paints ||
 		ps.cur.into && !p.transform.Set && (w > spillTile || h > spillTile)
 	if !tiled {

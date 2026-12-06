@@ -1287,6 +1287,15 @@ func (rt *engine) makeRoom(last bool) {
 		// keep their compacted layout once paths already draw as tiles.
 		rt.text.Unkeep(ps.large)
 	}
+	if last && rt.text.GlyphsLeftOut() {
+		// Paths painted before text can keep the atlas so full that the
+		// glyphs after them find no room in any paint, frame after frame.
+		// A path's mask can draw on the CPU; a glyph cannot: in the last
+		// paint, and the paints after it, large paths draw there at once,
+		// and the room their masks took goes to the text.
+		ps.spill.yield = rt.paints + pathCrowdedPaints
+		rt.text.Unkeep(ps.large)
+	}
 	// What of the paths still finds no room in the last paint draws on
 	// the CPU (pathSpill).
 	ps.spill.last = last

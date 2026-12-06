@@ -517,6 +517,9 @@ type System struct {
 	// padding: area alone does not tell whether a long, thin mask fits.
 	wantSize [2]image.Point
 	failed   int
+	// glyphsOut tells that the coverage atlas left out glyphs, rather than
+	// masks only (GlyphsLeftOut).
+	glyphsOut bool
 	// outGlyphs, outRuns and outMasks are what the atlases left out since they
 	// last could have room: a glyph a frame draws a thousand times counts
 	// once in want, which sizes the atlas, and is rasterized once.
