@@ -980,6 +980,24 @@ func TestNativeGlassOverWebView(t *testing.T) {
 	if class := hitView(w, 200, 250); !strings.Contains(class, "WebView") {
 		t.Errorf("the view at the page is %q, not the web view", class)
 	}
+	// A vertical-only shrink keeps top-left GlassPlacement rects identical,
+	// yet the glass view must stay pinned to the top of the shorter window.
+	w.SetSize(400, 220)
+	eventually(t, "the window shrunk vertically", func() bool { return float64(w.ContentBounds().Height) < h-50 })
+	eventually(t, "the system's glass repositioned after vertical shrink", func() bool {
+		_, f, _, ok := nativeGlass(w)
+		if !ok {
+			return false
+		}
+		nh := float64(w.ContentBounds().Height)
+		want := [4]float64{0, nh - 60, 400, 60}
+		for i := range want {
+			if math.Abs(f[i]-want[i]) > 1 {
+				return false
+			}
+		}
+		return true
+	})
 	// The glass of an element that goes away is removed, not only hidden.
 	w.Update(func() { show.Store(false) })
 	eventually(t, "the glass removed", func() bool { class, _, _, ok := nativeGlass(w); return !ok || class == "" })
