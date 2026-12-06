@@ -27,7 +27,7 @@ func (e *engine) clearGroup(id nodeID) {
 // depart takes id out of the view: at once, or, where it has an Exit,
 // once it went there, and reports whether it stays as it leaves.
 func (e *engine) depart(id nodeID) bool {
-	if e.motion != nil {
+	if e.motion != nil && (e.hasExit || e.matches != nil) {
 		return e.motion.leave(e, id)
 	}
 	e.remove(id)
@@ -431,7 +431,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	}
 	seen := map[K]bool{}
 	update := func(list []T) {
-		if len(list) == 0 && len(rows) > 0 && e.motion == nil && len(leaving) == 0 && len(odd) == 0 && len(oddLeaving) == 0 {
+		if len(list) == 0 && len(rows) > 0 && !e.hasExit && e.matches == nil && len(leaving) == 0 && len(odd) == 0 && len(oddLeaving) == 0 {
 			// Fast bulk clear: detach all row groups from id once and
 			// retire them without per-row mark/inside walks.
 			e.invalidateFlow(id)

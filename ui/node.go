@@ -823,6 +823,9 @@ func (e *engine) restyle(id nodeID) {
 		// link (TransitionValue).
 		e.motion = b.Transition.motion()
 	}
+	if b.Exit != nil {
+		e.hasExit = true
+	}
 	if e.motion != nil && (b.Transition != nil || n.flags&flagMoving != 0) {
 		// What its transition animates paints from what it showed.
 		e.motion.restyled(e, id, a, b)

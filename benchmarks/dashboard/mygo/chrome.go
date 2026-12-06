@@ -15,7 +15,7 @@ var (
 	brandName    = s.Of(s.FontSize(titleFont), s.FontWeight(s.Semibold), s.TextColor(col(colCardBG)), s.NoWrap(true))
 	navStyle     = s.Of(s.Padding(navTop-topbarHeight, navX, 0, navX), s.Gap(navStride-navHeight), s.NoShrink(true))
 	navItem      = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Height(navHeight), s.Padding(0, 12, 0, 16),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Height(navHeight), s.Padding(0, 12, 0, 16),
 		s.Radius(navRadius), s.TextColor(col(colSidebarText)), s.NoWrap(true),
 		s.Hover(s.Background(col(colNavHover))),
 	)

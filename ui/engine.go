@@ -318,6 +318,10 @@ type engine struct {
 	// which the next takes up.
 	spareMoving  []movingRef
 	reduceMotion bool
+	// hasExit says at least one node in the engine has been styled with an
+	// Exit transition, so depart/For must check leave instead of retiring
+	// directly.
+	hasExit bool
 	// wheels are the notches of a mouse wheel on their way (wheel.go).
 	wheels []wheelGlide
 	// ahead says the frame asked for the next already (frameAhead).
