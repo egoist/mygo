@@ -315,6 +315,7 @@ func TestOtherCode(t *testing.T) {
 		name, src string
 		want      []string
 		notes     []string
+		not       []string // what the result must not have
 	}{
 		{
 			name: "renamed import",
@@ -360,6 +361,24 @@ func TestOtherCode(t *testing.T) {
 				"func newView() *view {\n\tv := &view{scroll: ui.NewScrollState()}\n\tui.ScrollView().TrackScroll(v.scroll)\n\treturn v\n}\n",
 		},
 		{
+			// A file half migrated: a function still takes the context,
+			// but its scroll state is made with 1.0's ui.NewScrollState,
+			// which the old ui did not have.
+			name: "1.0 scroll state beside a context",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype view struct{ scroll *ui.ScrollState }\n\n" +
+				"func newView() *view { return &view{scroll: ui.NewScrollState()} }\n\n" +
+				"func (v *view) body(c *ui.Context) {\n\tui.ScrollView().TrackScroll(v.scroll)\n}\n",
+			want: []string{"func (v *view) body() {", "ui.ScrollView().TrackScroll(v.scroll)"},
+			not:  []string{"TODO"},
+		},
+		{
+			name: "0.11 scroll state",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype view struct{ scroll ui.ScrollState }\n\n" +
+				"func (v *view) body(c *ui.Context) {\n\tui.ScrollView(c).TrackScroll(&v.scroll)\n}\n",
+			want:  []string{"func (v *view) body() {"},
+			notes: []string{"ui.NewScrollState()"},
+		},
+		{
 			name: "1.0 shaping",
 			src: "package app\n\nimport (\n\ts \"github.com/egoist/mygo/style\"\n\t\"github.com/egoist/mygo/ui\"\n)\n\n" +
 				"func font() s.Attr { return s.Of(s.FontSize(14)) }\n\n" +
@@ -403,6 +422,11 @@ func TestOtherCode(t *testing.T) {
 			for _, want := range tc.want {
 				if !strings.Contains(string(got.Source), want) {
 					t.Errorf("missing %s in:\n%s", want, got.Source)
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(string(got.Source), not) {
+					t.Errorf("%s in:\n%s", not, got.Source)
 				}
 			}
 			notes := strings.Join(got.Notes, "\n")

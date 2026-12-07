@@ -1766,6 +1766,15 @@ func (m *migration) isContextKey(e ast.Expr) bool {
 // removed context still used for what 1.0's context has not, names and
 // methods that went.
 func (m *migration) leftovers() {
+	// The old ui had no ui.NewScrollState: a file that calls it already
+	// makes its scroll states as 1.0 does.
+	newScroll := false
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && m.isUI(call.Fun, "NewScrollState") {
+			newScroll = true
+		}
+		return !newScroll
+	})
 	ast.Inspect(m.f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
@@ -1782,7 +1791,7 @@ func (m *migration) leftovers() {
 				}
 				m.todoOnce(x, hint)
 			}
-			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") && m.old {
+			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") && m.old && !(x.Sel.Name == "ScrollState" && newScroll) {
 				m.todoOnce(x, hint)
 			}
 			if m.isUI(x, "Selector") {
