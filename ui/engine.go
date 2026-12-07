@@ -427,6 +427,10 @@ type engine struct {
 	// *transitionings (transitioning.go), and sizes those telling their
 	// size, a *sizeWatches (elsize.go).
 	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
+	// unpace has the display refresh at its own rate again, for a frame
+	// asked for while the drawings asking for a rate had it refresh less
+	// often (framerate.go); nil until one asks.
+	unpace func()
 	// spanPaint is what Painter.TextSpans paints a layout's runs with,
 	// kept from one call to the next: a *textNode, which a field of its
 	// type would link the painting of rich text into every app.
@@ -798,7 +802,18 @@ func (e *engine) mount(view func()) {
 // for the next as it ends if something is left to do (needsFrame), and
 // not for what it did itself.
 func (e *engine) wake() {
-	if e.asked || e.closed || e.closing || e.host == nil {
+	if e.closed || e.closing || e.host == nil {
+		return
+	}
+	if e.unpace != nil && !e.inFrame {
+		// What asked, as a key or the wheel, would wait for the display's
+		// next refresh at the lower rate (a fifth of a second at 5 frames
+		// a second), even with a frame already asked for: the frame comes
+		// at the display's rate, and the drawings tell theirs again as
+		// they paint (engine.pace).
+		e.unpace()
+	}
+	if e.asked {
 		return
 	}
 	e.asked = true
