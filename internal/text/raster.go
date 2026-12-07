@@ -187,11 +187,13 @@ func (s *System) MakeRoom() {
 }
 
 // keptGlyphFrames is how many frames a glyph no frame drew since stays as
-// an atlas makes room, and keptAtlasSide how large an atlas grows to keep
-// such glyphs: 2048 pixels a side.
+// an atlas makes room, and keptAtlasBytes how large an atlas grows to keep
+// such glyphs: 4 MB, 2048 pixels a side for the mask atlas and 1024 for
+// the color one, as Skia's glyph atlases are at most 2048×2048 of coverage
+// and 8 MB of color.
 const (
 	keptGlyphFrames = 360
-	keptAtlasSide   = 2048
+	keptAtlasBytes  = 4 << 20
 )
 
 func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
@@ -216,7 +218,7 @@ func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
 		}
 	}
 	// Glyphs and runs drawn in the last keptGlyphFrames frames stay too when
-	// they fit half an atlas of keptAtlasSide, or of this one if larger:
+	// they fit half an atlas of keptAtlasBytes, or of this one if larger:
 	// rasterizing a glyph again costs more than its room (on Android a call
 	// into the platform's text stack each), and text scrolled back to, or a
 	// page shown again, draws them again soon. Else those of this frame stay.
@@ -235,7 +237,7 @@ func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
 			recent += (int(e.W) + 1) * (int(e.H) + 1)
 		}
 	}
-	if recent*2 > max(keptAtlasSide*keptAtlasSide, a.W*a.H) {
+	if recent*2 > max(keptAtlasBytes/a.BPP, a.W*a.H) {
 		since = s.frame
 	}
 	for k, e := range s.glyphs {

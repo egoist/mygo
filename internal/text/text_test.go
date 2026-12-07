@@ -489,15 +489,36 @@ func TestUnkeep(t *testing.T) {
 	s.EndFrame()
 }
 
-// squareEngine draws every glyph as a square of 20 pixels, and counts them.
+// squareEngine draws every glyph as a square of 20 pixels, of coverage or
+// in color, and counts them.
 type squareEngine struct {
 	stubEngine
+	color bool
 	drawn int
 }
 
 func (e *squareEngine) glyph(*Font, uint32, float32, float32, Shade, bool) bitmap {
 	e.drawn++
+	if e.color {
+		return bitmap{w: 20, h: 20, pix: make([]byte, 4*20*20), color: true}
+	}
 	return bitmap{w: 20, h: 20, pix: make([]byte, 20*20)}
+}
+
+// paintPage paints a frame of glyphs first to first+n-1 of f, again once
+// room is made, as windows paint.
+func paintPage(s *System, f *Font, first, n uint32) {
+	s.BeginFrame()
+	for range 3 {
+		for id := first; id < first+n; id++ {
+			s.Glyph(f, id, 1, 0, 0, false, true)
+		}
+		if !s.Full() {
+			break
+		}
+		s.MakeRoom()
+	}
+	s.EndFrame()
 }
 
 // A page shown again soon after another filled the atlas, as text scrolled
@@ -508,19 +529,7 @@ func TestMakeRoomKeepsRecentGlyphs(t *testing.T) {
 	e := &squareEngine{}
 	s.eng = e
 	f := e.font(Style{})
-	page := func(first uint32) { // 100 glyphs, more than half the first atlas
-		s.BeginFrame()
-		for range 2 { // painted again once room is made, as windows paint
-			for id := first; id < first+100; id++ {
-				s.Glyph(f, id, 1, 0, 0, false, true)
-			}
-			if !s.Full() {
-				break
-			}
-			s.MakeRoom()
-		}
-		s.EndFrame()
-	}
+	page := func(first uint32) { paintPage(s, f, first, 100) } // more than half the first atlas
 	page(0)
 	page(100)
 	drawn := e.drawn
@@ -543,6 +552,28 @@ func TestMakeRoomKeepsRecentGlyphs(t *testing.T) {
 	}
 	if len(s.glyphs) != 100 {
 		t.Errorf("%d glyphs kept, not the second page's 100", len(s.glyphs))
+	}
+}
+
+// Recent glyphs stay only while the atlas that holds them takes at most
+// keptAtlasBytes: color ones, four bytes a pixel, grow no atlas past 1024
+// pixels a side to stay; the frame's glyphs alone stay then.
+func TestMakeRoomKeepsRecentGlyphsWithinBudget(t *testing.T) {
+	s := newSystem()
+	e := &squareEngine{color: true}
+	s.eng = e
+	f := e.font(Style{})
+	// 1100 squares, 441 pixels each with their gaps: two pages would keep
+	// an atlas of 2048×2048, 16 MB, half full.
+	paintPage(s, f, 0, 1100)
+	paintPage(s, f, 2000, 1100)
+	drawn := e.drawn
+	paintPage(s, f, 0, 1100)
+	if n := e.drawn - drawn; n < 1100 {
+		t.Errorf("the first page shown again rasterized %d glyphs, not all its 1100: two pages' don't fit the budget", n)
+	}
+	if a := s.ColorAtlas; a.W*a.H*a.BPP > keptAtlasBytes {
+		t.Errorf("the color atlas grew to %d×%d to keep recent glyphs", a.W, a.H)
 	}
 }
 
