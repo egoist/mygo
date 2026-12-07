@@ -180,7 +180,9 @@ Links to `#a-heading` scroll the view to the heading of that slug, and
 footnote references to their footnote, unless `OnLink` is set. `Anchor`
 opens a document at a heading, as a docs reader opens `guide.md#install`:
 a function, such as a signal's `Get`, returning its slug with or without
-the `#`. The view scrolls the heading to the top of the scroll containers
+the `#`. As on GitHub, a heading whose slug an earlier one has takes
+`-1`, `-2` and on: the second `## Install` is `#install-1`. The view
+scrolls the heading to the top of the scroll containers
 around it as the document first shows, as another document replaces it,
 and as `Anchor` changes; a heading still streaming in is scrolled to as it
 shows. `ViewElement.ScrollToAnchor` scrolls to one at any time, and
