@@ -155,7 +155,7 @@ export default defineConfig({
 | `minimumSystemVersion` | `"17.0"` | 应用支持的最旧 iOS 版本 |
 | `team` | | 为设备签署应用的 Apple 开发者团队的 ID |
 | `provisioningProfile` | 已安装的描述文件中最合适的一个 | 签名所用的描述文件：它的名称、UUID 或 `.mobileprovision` 文件的路径 |
-| `distribution` | `"app-store"` | 构建的用途：`app-store`（以及 TestFlight）、`ad-hoc`、`development` 或 `enterprise` |
+| `distribution` | `"app-store"` | 构建的用途：`app-store`（以及 TestFlight）、`ad-hoc`、`development` 或 `enterprise`；或 `unsigned`：不带签名和描述文件的 `.ipa`，构建时两者都不需要，之后再签名，例如由侧载工具签名 |
 | `buildNumber` | `version` | `CFBundleVersion`，同一版本每次上传都必须增大 |
 | `orientations` | 两者 | 应用在 iPhone 上会转到的方向，`portrait` 和 `landscape`；iPad 支持所有方向 |
 | `multipleWindows` | `false` | 让 `WindowOptions.OwnScene` 在 iPad 上打开系统自己的窗口 |

@@ -164,7 +164,7 @@ See [Linux](distribution.md#linux).
 | `minimumSystemVersion` | `"17.0"` | the oldest iOS the app runs on |
 | `team` | | the ID of the Apple developer team that signs the app for devices |
 | `provisioningProfile` | the installed one that best fits | the profile to sign with: its name, UUID or the path of a `.mobileprovision` |
-| `distribution` | `"app-store"` | what the build is for: `app-store` (and TestFlight), `ad-hoc`, `development` or `enterprise` |
+| `distribution` | `"app-store"` | what the build is for: `app-store` (and TestFlight), `ad-hoc`, `development` or `enterprise`; or `unsigned`, an `.ipa` with no signature or profile, which needs neither, signed later, as a sideloading tool signs it |
 | `buildNumber` | `version` | `CFBundleVersion`, which must grow with every upload of a version |
 | `orientations` | both | the orientations the app turns to on iPhones, `portrait` and `landscape`; iPads take every one |
 | `multipleWindows` | `false` | lets `WindowOptions.OwnScene` open windows of the system's own on iPad |

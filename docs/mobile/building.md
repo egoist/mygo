@@ -15,7 +15,9 @@ which is also TestFlight's), whose certificate is in the keychain; it
 carries the privacy manifest App Store Connect asks for, made from what the
 app's code uses, unless the project has its own
 `ios/PrivacyInfo.xcprivacy`. The CLI refuses a build that names Apple's private methods, which App
-Review turns down.
+Review turns down. With `ios.distribution` set to `unsigned`, the `.ipa`
+has no signature or profile and the build needs neither, for one signed
+later, as a sideloading tool signs it.
 
 The `.aab` is what Google Play takes, the `.apk` what other stores and
 devices install. Release builds are signed with `android.keystore`, its

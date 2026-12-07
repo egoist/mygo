@@ -275,7 +275,9 @@ type IOS struct {
 	// best fits the identifier and the distribution).
 	ProvisioningProfile string `json:"provisioningProfile"`
 	// Distribution is what the build is for: "app-store" (default, and
-	// TestFlight), "ad-hoc", "development" or "enterprise".
+	// TestFlight), "ad-hoc", "development" or "enterprise"; or "unsigned",
+	// an .ipa with no signature or profile, which needs neither, signed
+	// later, as a sideloading tool signs it.
 	Distribution string `json:"distribution"`
 	// MultipleWindows lets WindowOptions.OwnScene open windows of the system's
 	// own on iPad, beside each other (default: the app has one).
