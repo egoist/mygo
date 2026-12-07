@@ -157,6 +157,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		owner: el.id,
 		count: func() int { return len(g.items) },
 		key:   func(i int) K { return key(g.items[i]) },
+		gen:   func() uint32 { return g.gen },
 		show:  func(i int) { v.show(i/g.cols, 0) },
 		step:  g.step,
 	}

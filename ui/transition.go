@@ -1603,7 +1603,8 @@ func (e *engine) dropGhost(root nodeID) {
 
 // themeTransition animates the colors of the elements whose transitions
 // animate them from how the theme old showed them to how the window's
-// theme does.
+// theme does; after DisableAnimations, they take them at once, as for
+// any other change.
 func (e *engine) themeTransition(old *Theme) {
 	for i := 1; i < len(e.nodes); i++ {
 		id := nodeID(i)
@@ -1618,6 +1619,13 @@ func (e *engine) themeTransition(old *Theme) {
 		if tr == nil || !tr.Colors && !tr.Shadow || !st.hasTokens() {
 			continue
 		}
+		if e.instant || tr.Animation.Duration < 0 {
+			// As transition does: what moves goes to its target at once.
+			if n.flags&flagMoving != 0 {
+				e.stopMotion(id)
+			}
+			continue
+		}
 		// What it showed, in the theme it showed it in.
 		from := *e.paintStyle(id)
 		from.Background = old.Resolve(from.Background)
@@ -1625,6 +1633,7 @@ func (e *engine) themeTransition(old *Theme) {
 		from.TextColor = old.Resolve(from.TextColor)
 		from.Shadow.Color = old.Resolve(from.Shadow.Color)
 		e.animate(id, &from, st, &Transition{Animation: tr.Animation, Colors: tr.Colors, Shadow: tr.Shadow})
+		e.themeFades = append(e.themeFades, id)
 	}
 }
 
@@ -1819,10 +1828,21 @@ func (e *engine) unposeAt(id nodeID, r Rect, p Point) (Point, bool) {
 // disablesAnimations: for a change that should not show as motion, as
 // restoring a window's state or jumping to a search result. Call it
 // before making the change. What moves already goes to its new target at
-// once too.
+// once too. A theme changed since the last frame takes its colors at
+// once, its cross-fades ending: call it in a watch of Theme for the
+// window to take the system's new appearance in one frame.
 func (c *Context) DisableAnimations() {
-	c.e.instant = true
-	c.e.wake()
+	e := c.e
+	e.instant = true
+	// The theme changed before, as the system's appearance does before a
+	// watch of Theme runs: its cross-fades end at once too.
+	for _, id := range e.themeFades {
+		if n := e.n(id); n.flags&(flagMoving|flagRemoved) == flagMoving {
+			e.stopMotion(id)
+		}
+	}
+	e.themeFades = e.themeFades[:0]
+	e.wake()
 }
 
 // Instant reports whether the changes until the next frame show at once

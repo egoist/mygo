@@ -223,6 +223,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		owner: el.id,
 		count: func() int { return len(l.items) },
 		key:   func(i int) K { return key(l.items[i]) },
+		gen:   func() uint32 { return v.gen },
 		show: func(i int) {
 			v.show(i, 0)
 			v.noteUser()
