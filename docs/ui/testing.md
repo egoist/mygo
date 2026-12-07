@@ -226,6 +226,18 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 })
 ```
 
+## Closing a tester
+
+A tester the test no longer reaches goes with it. `tt.Close()` closes
+its window as an app's closes, disposing of what its view made: a view
+reading something that outlives the test, as a signal of the app's or a
+message in the app's language, keeps its tester until it closes.
+
+```go
+tt := ui.NewTester(view, 320, 240)
+t.Cleanup(tt.Close)
+```
+
 ## Tests in parallel
 
 Every view in a process shares one graph of signals, which runs on one
