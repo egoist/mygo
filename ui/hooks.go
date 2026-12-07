@@ -447,7 +447,9 @@ func (ev ScrollEvent) Distance() (dx, dy float32) { return ev.DX, ev.DY }
 func (el Element) OnScroll(fn func(ScrollEvent) bool) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		e.x(id).onScroll = func(dx, dy float32) bool {
+		x := e.x(id)
+		x.appScroll = true
+		x.onScroll = func(dx, dy float32) bool {
 			ev := e.wheel
 			r := e.absRect(id)
 			ev.X -= r.X
