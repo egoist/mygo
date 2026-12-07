@@ -335,3 +335,34 @@ func TestLanguageSaidOnOtherGoroutines(t *testing.T) {
 		t.Errorf("%q", tt.Texts())
 	}
 }
+
+// A Tester's language is the one the app's catalogs say their messages in,
+// as a window's is, without the app's changing: tests of an app with
+// catalogs check its views in another language with SetLocale alone. The
+// next Tester shows the app's language again.
+func TestTesterLocaleSaysCatalogs(t *testing.T) {
+	say, _, _ := translatedApp(t) // the app shows English
+	view := func() {
+		Column().Children(func() {
+			Text(say("hello"))
+			Text(func() string { return say("items", 3) })
+		})
+	}
+	tt := NewTester(view, 300, 200)
+	tt.SetLocale("de")
+	if !tt.HasExactText("Hallo") || !tt.HasExactText("3 Dinge") {
+		t.Errorf("in German: %q", tt.Texts())
+	}
+	if l := i18n.Locale(); l != "de" {
+		t.Errorf("i18n.Locale() = %q in a Tester showing German", l)
+	}
+	tt.SetLocale("")
+	if !tt.HasExactText("Hello") || !tt.HasExactText("3 items") {
+		t.Errorf("back in the app's language: %q", tt.Texts())
+	}
+	tt.SetLocale("de")
+	tt = NewTester(view, 300, 200)
+	if !tt.HasExactText("Hello") || i18n.Locale() != "en" {
+		t.Errorf("the next Tester: %q in %q", tt.Texts(), i18n.Locale())
+	}
+}
