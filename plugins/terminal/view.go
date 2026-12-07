@@ -32,8 +32,9 @@ import (
 // and paste on macOS, as do Control+Shift+C and Control+Shift+V
 // elsewhere), and to the program; the keys it leaves go on to the
 // window's shortcuts. Other Command keys on macOS never reach the program,
-// and go to the app's shortcuts. The Edit menu's roles copy, paste and
-// select all too. The wheel scrolls the scrollback unless the program
+// and go to the app's shortcuts, but for one a performable keybind leaves.
+// The Edit menu's roles copy, paste and select all too; its Copy is
+// enabled only with a selection. The wheel scrolls the scrollback unless the program
 // takes the mouse, and zooms with Control held (Command on macOS;
 // Options.OnZoom). A sideways wheel goes to a program that takes the
 // mouse, and otherwise on to the handlers and scroll containers around
@@ -778,6 +779,9 @@ type pendingKey struct {
 	// macOS still types or composes for it is dropped; its release goes
 	// as any key's.
 	sent bool
+	// command: a key with Command held that a performable binding left
+	// went to the program, which hears its release too.
+	command bool
 }
 
 const blinkPeriod = 600 * time.Millisecond
@@ -1128,11 +1132,19 @@ func (v *view) Command(name string, run bool) bool {
 		return false
 	}
 	if !run {
+		if name == "copy" {
+			// Disabled without a selection, as text fields' Copy is,
+			// so that a performable Command+C reaches the view and
+			// goes on to the program.
+			return v.selected()
+		}
 		return true
 	}
 	switch name {
 	case "copy":
-		v.copy(false)
+		// The Edit menu takes Command+C on macOS before the view
+		// sees it: a copy performable there lets go of the selection.
+		v.copy(v.copyKeyPerformable())
 	case "paste":
 		v.paste()
 	case "selectAll":
@@ -1179,6 +1191,7 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	mac := goos == "darwin"
 	mods, key := ev.Mods, ev.Key
+	left := false
 	if b, ok := t.binding(mods, key); ok {
 		if v.perform(b.Action, b.Performable) || !b.Performable {
 			// Its text and release are the binding's too.
@@ -1186,13 +1199,27 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 			v.pending = &pendingKey{key: k, taken: true}
 			return true
 		}
+		// A performable binding that did nothing: the key goes to the
+		// program, Command held or not, as in Ghostty.
+		left = true
 	}
-	if mods&ui.Super != 0 {
+	if mods&ui.Super != 0 && !left {
 		return false // the app's shortcuts
 	}
 	k, unshifted := vtKey(key)
 	if k == vt.KeyUnidentified {
 		return false
+	}
+	if mods&ui.Super != 0 {
+		// Command types no text: the key goes now, and its release
+		// after it.
+		v.pending = &pendingKey{key: k, sent: true, command: true}
+		action := vt.KeyPress
+		if ev.Repeat {
+			action = vt.KeyRepeat
+		}
+		v.sendKey(vt.KeyEvent{Action: action, Key: k, Mods: vtMods(mods), Unshifted: unshifted})
+		return true
 	}
 	altMeta := mods&ui.Alt != 0 && (!mac || t.opts.OptionAsAlt)
 	// AltGr types text on Windows, where it is Control and Alt.
@@ -1323,10 +1350,12 @@ func (v *view) KeyReleased(ev ui.KeyEvent) bool {
 		v.pending = nil
 		return true
 	}
+	command := false
 	if p := v.pending; p != nil && p.sent && p.key == k {
 		v.pending = nil // sent as it went down
+		command = p.command
 	}
-	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 {
+	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 && !command {
 		return false
 	}
 	if p := v.pending; p != nil && p.key == k {
@@ -1462,6 +1491,26 @@ func (v *view) sendText(text string) {
 	t.mu.Unlock()
 	t.Send([]byte(text))
 	v.blinkStart = v.now()
+}
+
+// selected reports whether there is a selection to copy.
+func (v *view) selected() bool {
+	t := v.t
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.term == nil {
+		return false
+	}
+	text, ok := t.term.SelectionText()
+	return ok && text != ""
+}
+
+// copyKeyPerformable reports whether the Edit menu's Copy key on macOS,
+// Command+C, is bound to a performable copy, which lets go of the
+// selection.
+func (v *view) copyKeyPerformable() bool {
+	b, ok := v.t.binding(ui.Super, ui.KeyC)
+	return goos == "darwin" && ok && b.Action == ActionCopy && b.Performable
 }
 
 // copy copies the selection, letting go of it with clear, and reports

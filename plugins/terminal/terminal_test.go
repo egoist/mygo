@@ -3360,3 +3360,58 @@ func TestBlurEndsSelecting(t *testing.T) {
 		t.Errorf("the selection followed the pointer with no button held: %q", got)
 	}
 }
+
+// TestPerformableCommandC: Command+C bound as a performable copy goes on
+// to the program without a selection (#3049), as Ghostty's performable:
+// does, the Edit menu's Copy being disabled then so that it doesn't take
+// the key first; with a selection the menu's Copy, which takes the key on
+// macOS, copies and lets go of it.
+func TestPerformableCommandC(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn, Keybinds: []Keybind{
+		{Mods: ui.Super, Key: ui.KeyC, Action: ActionCopy, Performable: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	term.Feed([]byte("some text\x1b[>3u")) // kitty keyboard protocol, with releases
+	tt.Frame()
+	conn.take(term)
+	if term.v.Command("copy", false) {
+		t.Error("Edit › Copy enabled without a selection")
+	}
+	tt.Key(ui.Super, ui.KeyC)
+	if got, want := conn.take(term), "\x1b[99;9u\x1b[99;9:3u"; got != want {
+		t.Errorf("Command+C without a selection sent %q, want %q", got, want)
+	}
+	tt.Command("selectAll")
+	if !term.v.Command("copy", false) {
+		t.Error("Edit › Copy disabled with a selection")
+	}
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Edit › Copy copied %q", got)
+	}
+	if term.v.Command("copy", false) {
+		t.Error("Edit › Copy, as performable Command+C, kept the selection")
+	}
+	if got := conn.take(term); got != "" {
+		t.Errorf("Edit › Copy sent %q", got)
+	}
+	// Other Command keys, unbound, stay the app's.
+	tt.Key(ui.Super, ui.KeyJ)
+	if got := conn.take(term); got != "" {
+		t.Errorf("unbound Command+J sent %q", got)
+	}
+	// Without the kitty keyboard protocol, Command+C has no encoding and
+	// sends nothing.
+	term.Feed([]byte("\x1b[<u"))
+	tt.Frame()
+	tt.Key(ui.Super, ui.KeyC)
+	if got := conn.take(term); got != "" {
+		t.Errorf("Command+C in the legacy encoding sent %q", got)
+	}
+}
