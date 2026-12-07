@@ -972,7 +972,7 @@ the window's:
 | `tt.Press(x, y)`, `PressButton(b, x, y)`, `ReleaseButton(b, x, y)` | `tt.Press(p, mods)`, `PressButton(p, button, clicks)`, `ReleaseButton(p, button)` |
 | `tt.Move(x, y)` | `tt.MoveTo(p)`, or `tt.Hover("text")` |
 | `tt.Scroll(x, y, dx, dy)`, `tt.Wheel(x, y, dx, dy)`, `tt.Pinch(x, y, s)` | `tt.Scroll(p, dx, dy)`, `tt.Wheel(p, dx, dy, precise, mods)`, `tt.Pinch(p, s)` |
-| `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyRepeat`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyUp(mods, k)` or `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
+| `tt.KeyDown(k)`, `tt.KeyUp(k)`, `KeyAt`, `TypeKey(mods, k, text)` | `tt.KeyPress(mods, k)`, `tt.KeyUp(mods, k)` or `tt.KeyRelease(mods, k)`, `tt.Key(mods, k)`, `tt.Type(text)` |
 | `tt.TouchDown`, `TouchMove`, `TouchUp(id, x, y)`, `TouchCancel(id)` | `tt.Touch(id, phase, p)`, `tt.FingerCancel()` |
 | `tt.ClickWith(mods, s)`, `ClickAtWith` | `tt.Press(p, mods)` and `tt.Release(p)` (`CancelPress` stays) |
 | `tt.SetSize(w, h)`, `tt.Now()`, `tt.FramePending()` | `tt.Resize(w, h)`, `tt.Advance(d)` (the clock, starting at `time.Unix(1_000_000, 0)`), `tt.FrameRequested()` (timers waiting are not frames asked for: `tt.Timers()`, `tt.NextTimer()`) |
