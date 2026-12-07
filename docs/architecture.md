@@ -1152,10 +1152,14 @@ APIs. Phones' build modes need cgo to link (`c-archive` linked into the
 Swift host by swiftc, `c-shared` loaded by the Kotlin one), the only cgo of
 MyGo, in `glue_ios.go` and `glue_android.go` (with `jni_android.c`, which
 keeps the `JavaVM*` and a global reference to the application's `Context`
-that `mygo.JavaVM` and `mygo.AndroidContext` hand to apps' C); the
-rest of the backend builds anywhere, and its tests run on desktops with a
-fake host. Desktop files of `darwin` and `linux` exclude `ios` and
-`android`, which their constraints otherwise include.
+that `mygo.JavaVM` and `mygo.AndroidContext` hand to apps' C, and
+`sigsys_android.c`, whose SIGSYS handler answers `ENOSYS` to the pidfd
+calls Android's seccomp forbids before Android 12, which Go's `os`
+tries as it first starts a process: a shared library's runtime leaves
+SIGSYS to the host, whose handler kills the app, and other SIGSYS still
+go to it); the rest of the backend builds anywhere, and its tests run
+on desktops with a fake host. Desktop files of `darwin` and `linux`
+exclude `ios` and `android`, which their constraints otherwise include.
 
 - **Threads.** Go runs on a thread of its own, the core's main thread:
   the host's `mygo_start` (once the app launched) runs the app's `main`
@@ -3749,7 +3753,11 @@ closed window is retained.
     `Untrack` does not exempt them) call `reactive.WriteInOwnedScope`
     unless the signal opted in (`Signal.OwnedWrite`, the `writable`
     status bit); reading a signal with an active owner but no observer
-    (e.g., directly in a component body) calls `reactive.UntrackedRead`.
+    (e.g., directly in a component body) calls `reactive.UntrackedRead`,
+    as does the app reading a window value that is read like a signal
+    (`Context.Theme`, `Preferences`, `Zoom`, `Modifiers`, `Direction`:
+    `readWindowValue` in `ui/tracked.go`) there; package ui's own reads,
+    as it makes its widgets, are not reported.
     Development builds' inspector and `Tester` (`Untracked`,
     `OwnedWrites`) report both with the caller's file and line, and a
     `ui.Watch` or `ui.Effect` whose first run read nothing tracked

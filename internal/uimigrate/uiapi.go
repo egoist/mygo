@@ -241,6 +241,13 @@ var uiMethods = set(
 	"WindowToLocal",
 )
 
+// elementReaders are Element's methods taking nothing and returning a value that is not an element.
+var elementReaders = set(
+	"AttachedPlacement", "Bounds", "FocusVisible", "FocusWithin", "Focused", "ID",
+	"LayoutBounds", "SelectedTexts", "Selecting", "Shown", "Size", "Transitioning",
+	"Truncated", "Valid",
+)
+
 // elementFuncs are the functions of package ui returning an element or its parts.
 var elementFuncs = set(
 	"Accordion", "AccordionBase", "AccordionItem", "Autocomplete", "Avatar", "BackButton",

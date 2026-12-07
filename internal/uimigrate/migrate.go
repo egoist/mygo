@@ -90,9 +90,10 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		key := filepath.Dir(name) + "\x00" + f.Name.Name
 		facts := takes[key]
 		if facts == nil {
-			facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}}
+			facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 			takes[key] = facts
 		}
+		facts.addFields(f, alias)
 		for _, decl := range f.Decls {
 			d, ok := decl.(*ast.FuncDecl)
 			if !ok {
@@ -223,6 +224,45 @@ type packageFacts struct {
 	// elements are its functions and methods returning an element of
 	// ui, by name.
 	elements map[string]bool
+	// elementFields are the fields of its structs holding a ui.Element,
+	// by name.
+	elementFields map[string]bool
+	// otherFields are the fields of its structs holding something else,
+	// by name: a name in both is not taken for an element's.
+	otherFields map[string]bool
+}
+
+// addFields adds the fields of f's structs that hold a ui.Element.
+func (p *packageFacts) addFields(f *ast.File, alias string) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		if st, ok := n.(*ast.StructType); ok {
+			for _, field := range st.Fields.List {
+				fields := p.otherFields
+				if isPlainElement(field.Type, alias) {
+					fields = p.elementFields
+				}
+				for _, name := range field.Names {
+					fields[name.Name] = true
+				}
+			}
+		}
+		return true
+	})
+}
+
+// isPlainElement reports whether e is ui.Element, or a pointer to one:
+// the element whose methods are all 1.0's Element's, where a
+// *ui.SplitElement has a Gap of its own.
+func isPlainElement(e ast.Expr, alias string) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Element" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == alias
 }
 
 func importName(f *ast.File, path string) string {
@@ -341,7 +381,8 @@ type migration struct {
 
 func newMigration(fs *token.FileSet, f *ast.File, alias string, facts *packageFacts) *migration {
 	if facts == nil {
-		facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}}
+		facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
+		facts.addFields(f, alias)
 	}
 	m := &migration{
 		fs: fs, f: f, ui: alias, facts: facts,
@@ -840,19 +881,38 @@ func exprString(e ast.Expr) string {
 }
 
 // rootedAtUI reports whether e is a chain of calls starting with an
-// element, as ui.Button(…).Label(…), or a variable holding one.
+// element, as ui.Button(…).Label(…), or a variable holding one: one made
+// in the function, or a parameter, variable or field of type ui.Element,
+// or an element of a base's parts.
 func (m *migration) rootedAtUI(e ast.Expr) bool {
 	for {
 		switch x := e.(type) {
 		case *ast.Ident:
-			return x.Obj != nil && m.elements[x.Obj]
+			if x.Obj == nil {
+				return false
+			}
+			if m.elements[x.Obj] {
+				return true
+			}
+			switch d := x.Obj.Decl.(type) {
+			case *ast.Field:
+				return isPlainElement(d.Type, m.ui)
+			case *ast.ValueSpec:
+				return d.Type != nil && isPlainElement(d.Type, m.ui)
+			}
+			return false
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && id.Obj == nil && m.imported(id.Name) {
+				return false // a package's
+			}
+			return m.facts.elementFields[x.Sel.Name] && !m.facts.otherFields[x.Sel.Name] || partsElements[x.Sel.Name] && m.partsType(x.X) != ""
 		case *ast.CallExpr:
 			if m.rootName(x) != "" {
 				return true
 			}
 			sel, ok := x.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return false
+			if !ok || len(x.Args) == 0 && elementReaders[sel.Sel.Name] {
+				return false // el.Bounds() is a ui.Rect
 			}
 			e = sel.X
 		default:
@@ -1362,6 +1422,11 @@ func (m *migration) rewriteSelector(sel *ast.SelectorExpr) ast.Expr {
 		}
 		return sel
 	}
+	// parts.Track of ui.SegmentedBase → parts.Group.
+	if sel.Sel.Name == "Track" && m.partsType(sel.X) == "SegmentedParts" {
+		sel.Sel = &ast.Ident{Name: "Group", NamePos: sel.Sel.Pos()}
+		return sel
+	}
 	// t.TextMuted with t := c.Theme(), c.Theme().TextMuted → s.Palette.TextMuted,
 	// except inside Mix/MixOklab/Over where Palette tokens would mix as black.
 	if paletteColors[sel.Sel.Name] && !m.inColorBlend(sel) {
@@ -1595,9 +1660,6 @@ func (m *migration) rewriteMethod(call *ast.CallExpr, fun ast.Expr) ast.Expr {
 		}
 	case m.isPainter(sel.X) && name == "MeasureText":
 		m.todoOnce(call, methodHints["MeasureText"])
-	case name == "Track" && len(a) == 0 && m.baseRoot(sel.X) == "SegmentedBase":
-		sel.Sel = &ast.Ident{Name: "Group", NamePos: sel.Sel.Pos()}
-		return call
 	case (name == "Tab" || name == "Segment") && len(a) == 1 && m.fromBase(sel.X):
 		// The n-th call is tab n.
 		m.todo(call, "."+name+"() takes no index in 1.0: the first call makes "+strings.ToLower(name)+" 0, the next "+strings.ToLower(name)+" 1, so call it in their order (it was "+exprString(a[0])+")")
@@ -1627,10 +1689,50 @@ func (m *migration) rewriteMethod(call *ast.CallExpr, fun ast.Expr) ast.Expr {
 }
 
 // fromBase reports whether e is the parts of ui.TabsBase or
-// ui.SegmentedBase, or a variable holding them.
+// ui.SegmentedBase, or a variable or parameter holding them.
 func (m *migration) fromBase(e ast.Expr) bool {
-	name := m.baseRoot(e)
-	return name == "TabsBase" || name == "SegmentedBase"
+	name := m.partsType(e)
+	return name == "TabsParts" || name == "SegmentedParts"
+}
+
+// partsElements are the fields of the parts of bases holding an element,
+// 0.x's and 1.0's: SegmentedParts' Track is Group in 1.0.
+var partsElements = set("Root", "Trigger", "Input", "Group", "Button", "Arrow", "List", "Row", "Track")
+
+// partsType is the type of the parts of a base that e is, as
+// "SegmentedParts": the call of the base, a variable it made, or a
+// parameter or variable of that type; "" for another value.
+func (m *migration) partsType(e ast.Expr) string {
+	if id, ok := e.(*ast.Ident); ok && id.Obj != nil {
+		var t ast.Expr
+		switch d := id.Obj.Decl.(type) {
+		case *ast.Field:
+			t = d.Type
+		case *ast.ValueSpec:
+			t = d.Type
+		}
+		if star, ok := t.(*ast.StarExpr); ok {
+			t = star.X
+		}
+		if t != nil && m.isUI(t, "") && strings.HasSuffix(t.(*ast.SelectorExpr).Sel.Name, "Parts") {
+			return t.(*ast.SelectorExpr).Sel.Name
+		}
+	}
+	if name := m.baseRoot(e); strings.HasSuffix(name, "Base") {
+		return strings.TrimSuffix(name, "Base") + "Parts"
+	}
+	return ""
+}
+
+// imported reports whether name is the name of a package f imports.
+func (m *migration) imported(name string) bool {
+	for _, im := range m.f.Imports {
+		p, _ := strconv.Unquote(im.Path.Value)
+		if im.Name != nil && im.Name.Name == name || im.Name == nil && filepath.Base(p) == name {
+			return true
+		}
+	}
+	return false
 }
 
 // baseRoot is rootName of e, or of what the variable e was made with.
@@ -1728,11 +1830,7 @@ func (m *migration) leftovers() {
 				return true
 			}
 			if _, ok := styleMethods[name]; ok && methodHints[name] == "" {
-				attr := styleMethodHint[name]
-				if attr == "" {
-					attr = "s." + name + "(…)"
-				}
-				m.todo(x, "."+name+" is an attribute now: put "+attr+" in the element's Style, given a signal or a function of the state")
+				m.todo(x, m.attrHint(name, x.Args))
 				return true
 			}
 			hint, ok := methodHints[name]

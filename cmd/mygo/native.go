@@ -508,7 +508,12 @@ func copyPath(src, dst string) error {
 		return err
 	}
 	if runtime.GOOS != "darwin" {
-		// Off macOS, the builds of go test are a library, no bundle.
+		// Off macOS, the builds of go test are a library, which a running
+		// program may have loaded, but an app for macOS made here takes
+		// the frameworks and bundles of published Swift builds.
+		if info, err := os.Stat(src); err == nil && info.IsDir() {
+			return copyResource(src, dst)
+		}
 		return replaceFile(src, dst)
 	}
 	out, err := exec.Command("ditto", src, dst).CombinedOutput()
