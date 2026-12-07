@@ -56,6 +56,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 		mountHook(st)
 	}
 	ed.c, ed.st, ed.opts = c, st, opts
+	ed.owner = reactive.CurrentOwner()
 	ed.view.sys = c.TextSystem()
 	ed.texts = l10n.In(c.Locale())
 	// The theme as the editor is made, which followOptions follows.
