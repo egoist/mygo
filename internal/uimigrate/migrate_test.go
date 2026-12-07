@@ -353,6 +353,25 @@ func TestOtherCode(t *testing.T) {
 			notes: []string{"Changed() is gone"},
 		},
 		{
+			// 1.0 code: a scroll state, shaping in attributes, and a With
+			// of another type are left as they are, with no TODO.
+			name: "1.0 scroll state",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype view struct{ scroll *ui.ScrollState }\n\n" +
+				"func newView() *view {\n\tv := &view{scroll: ui.NewScrollState()}\n\tui.ScrollView().TrackScroll(v.scroll)\n\treturn v\n}\n",
+		},
+		{
+			name: "1.0 shaping",
+			src: "package app\n\nimport (\n\ts \"github.com/egoist/mygo/style\"\n\t\"github.com/egoist/mygo/ui\"\n)\n\n" +
+				"func font() s.Attr { return s.Of(s.FontSize(14)) }\n\n" +
+				"func shape(spans []ui.Span) int {\n\treturn len(ui.ShapeRichTextWith(spans, font(), ui.TextShape{}).Runes)\n}\n",
+		},
+		{
+			name: "a With of another type",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype Modifiers uint8\n\n" +
+				"type chord struct{ mods Modifiers }\n\n" +
+				"func normalize(m Modifiers, c chord) Modifiers {\n\tvar out Modifiers\n\tif ui.Cmd == ui.Super {\n\t\tout = out.With(1)\n\t\tout = m.With(2)\n\t\tout = c.mods.With(3)\n\t}\n\treturn out\n}\n",
+		},
+		{
 			// 1.0 code: what an element's reader returns is not the
 			// element (Rect's Contains), and a field named as an element's
 			// field of another struct holds something else.
@@ -360,6 +379,17 @@ func TestOtherCode(t *testing.T) {
 			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype values struct{ edge *ui.Signal[float32] }\n\n" +
 				"type app struct {\n\tinput, edge ui.Element\n\tsh          values\n}\n\n" +
 				"func (a *app) on(p ui.Point) bool {\n\tvar st ui.Element\n\treturn a.input.Bounds().Contains(p) || st.Bounds().Contains(p) || a.sh.edge.Get() > 0\n}\n",
+		},
+		{
+			// 1.0 code: a pointer given a function that takes one, as
+			// ui.Animate its transition, and an element's reader kept in a
+			// variable read with Get, are as they should be, with no TODO.
+			name: "1.0 pointers and readers",
+			src: "package app\n\nimport (\n\t\"github.com/egoist/mygo/style\"\n\t\"github.com/egoist/mygo/ui\"\n)\n\n" +
+				"var fade ui.Transition\n\ntype app struct {\n\tbuf    ui.TextBuffer\n\tlevels ui.MeterLevels\n}\n\n" +
+				"func (a *app) view() {\n\tui.Box().Style(ui.Animate(&fade), style.Enter(style.Opacity(0)))\n\tui.TextInputBuffer(&a.buf)\n\tui.Meter(0.5, 0, 1, &a.levels)\n" +
+				"\tname := ui.Text(\"x\")\n\tcut, moving := name.Truncated(), name.Transitioning()\n\tvar shown = name.Truncated()\n" +
+				"\tui.Text(func() string {\n\t\tif cut.Get() || moving.Get() || shown.Peek() {\n\t\t\treturn \"…\"\n\t\t}\n\t\treturn \"\"\n\t})\n}\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

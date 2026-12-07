@@ -282,6 +282,13 @@ var contextMethods = set(
 	"Zoom",
 )
 
+// pointerFuncs are the functions of package ui taking a pointer to what is not a signal: &x given them is what they take.
+var pointerFuncs = set(
+	"Animate", "Avatar", "BackButton", "ForwardButton", "Meter", "Reconcile",
+	"ReconcileByIndex", "Refresh", "SidebarItem", "TextAreaBuffer", "TextAreaBufferBase",
+	"TextInputBuffer", "TextInputBufferBase", "Video",
+)
+
 // stylesElsewhere are 0.x's style methods that some elements of 1.0 have
 // methods of their own named as, with the functions making those elements:
 // ui.Split(…).Gap(4) is SplitElement's Gap, ui.Row().Gap(4) a style.
