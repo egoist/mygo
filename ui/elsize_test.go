@@ -67,3 +67,36 @@ func TestElementReadersInABinding(t *testing.T) {
 		t.Errorf("moving watched %d times", len(v.list))
 	}
 }
+
+// An element made again, as Show brings it back, is a new element: asking
+// it returns a new reader, which tells its own size, and the watch of the
+// one removed goes.
+func TestElementSizeOfAnElementMadeAgain(t *testing.T) {
+	wide := NewSignal(true)
+	tt := NewTester(func() {
+		Show(wide.Get, func() {
+			panel := Box().Style(style.Width(80), style.Height(30))
+			Text(func() string { return fmt.Sprintf("%.0f wide", panel.Size().Get().Width) })
+		}, func() {
+			panel := Box().Style(style.Width(50), style.Height(30))
+			Text(func() string { return fmt.Sprintf("%.0f wide", panel.Size().Get().Width) })
+		})
+	}, 200, 100)
+	for range 2 {
+		tt.Frame()
+	}
+	if !tt.HasExactText("80 wide") {
+		t.Errorf("the text reads %q, want 80 wide", tt.Texts())
+	}
+	wide.Set(false)
+	for range 2 {
+		tt.Frame()
+	}
+	if !tt.HasExactText("50 wide") {
+		t.Errorf("made again, the text reads %q, want 50 wide", tt.Texts())
+	}
+	v, _ := tt.e.sizes.(*sizeWatches)
+	if len(v.list) != 1 || len(v.of) != 1 {
+		t.Errorf("made again, %d watches and %d found by element, want 1", len(v.list), len(v.of))
+	}
+}

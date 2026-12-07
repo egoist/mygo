@@ -3,6 +3,8 @@ package ui
 // sizeWatches are the window's elements telling their size (Element.Size).
 type sizeWatches struct {
 	list []*sizeWatch
+	// of is the live watch of each element, which asking again returns.
+	of map[nodeID]*sizeWatch
 	// moved is the engine's count as the list was last looked through:
 	// frames that moved no box leave every size as it was.
 	moved uint32
@@ -41,15 +43,17 @@ func (el Element) Size() Reader[Size] {
 		e.afterFrame(func() { e.checkSizes(v) })
 	}
 	gen := e.n(id).gen
-	for _, w := range v.list {
-		if w.id == id && w.gen == gen {
-			return w.size
-		}
+	if w := v.of[id]; w != nil && w.gen == gen {
+		return w.size
 	}
-	sig := NewSignal(Size{})
-	v.list = append(v.list, &sizeWatch{id: id, gen: gen, size: sig})
+	w := &sizeWatch{id: id, gen: gen, size: NewSignal(Size{})}
+	v.list = append(v.list, w)
+	if v.of == nil {
+		v.of = map[nodeID]*sizeWatch{}
+	}
+	v.of[id] = w
 	v.first = true
-	return sig
+	return w.size
 }
 
 // checkSizes tells the elements their sizes, after a frame that moved
@@ -66,6 +70,9 @@ func (e *engine) checkSizes(v *sizeWatches) {
 		w := v.list[i]
 		nd := e.n(w.id)
 		if nd.gen != w.gen || nd.flags&flagRemoved != 0 {
+			if v.of[w.id] == w {
+				delete(v.of, w.id)
+			}
 			continue
 		}
 		v.list[live] = w
