@@ -493,6 +493,24 @@ func TestOtherCode(t *testing.T) {
 	if again, err := Files(files); err != nil || again["a.go"].Changed || again["b.go"].Changed {
 		t.Errorf("a second migration changed them (%v):\n%s\n%s", err, again["a.go"].Source, again["b.go"].Source)
 	}
+
+	// A field named as an element's of another struct, in a file of the
+	// package that does not import ui, holds something else: what is
+	// called on it is its own.
+	files = map[string][]byte{
+		"a.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype row struct{ el ui.Element }\n\n" +
+			"func version(d doc) uint64 { return d.el.Changes().Get() }\n"),
+		"doc.go": []byte("package app\n\nimport \"example.com/page\"\n\ntype doc struct{ el *page.Element }\n"),
+	}
+	got, err = Files(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range files {
+		if r := got[name]; r.Changed || string(r.Source) != string(src) || len(r.Notes) != 0 {
+			t.Errorf("%s changed:\n%s\n%q", name, r.Source, r.Notes)
+		}
+	}
 }
 
 // TestFlowOverState points only at the if, for and switch whose way may
