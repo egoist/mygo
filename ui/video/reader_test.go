@@ -1,11 +1,23 @@
 package video
 
 import (
+	_ "embed"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+)
+
+// The readers' samples, embedded: on phones' simulators the test runs
+// without the package's directory.
+var (
+	//go:embed testdata/frames.mp4
+	framesMP4 []byte
+	//go:embed testdata/frames-rotated.mov
+	framesRotatedMOV []byte
 )
 
 // luma is the mean luma of a picture's middle row.
@@ -18,8 +30,12 @@ func luma(img *ui.YUVImage) int {
 	return sum / img.Width
 }
 
-func openReader(t *testing.T, path string, o ReaderOptions) *Reader {
+func openReader(t *testing.T, name string, data []byte, o ReaderOptions) *Reader {
 	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r, err := NewReader(path, o)
 	if errors.Is(err, ErrUnsupported) {
 		t.Skip(err)
@@ -39,7 +55,7 @@ func frameOf(img *ui.YUVImage) int {
 }
 
 func TestReaderFrames(t *testing.T) {
-	r := openReader(t, "testdata/frames.mp4", ReaderOptions{})
+	r := openReader(t, "frames.mp4", framesMP4, ReaderOptions{})
 	if w, h := r.Size(); w != 64 || h != 48 {
 		t.Fatalf("size %d×%d, want 64×48", w, h)
 	}
@@ -79,7 +95,7 @@ func TestReaderFrames(t *testing.T) {
 }
 
 func TestReaderScalesAndTurns(t *testing.T) {
-	r := openReader(t, "testdata/frames-rotated.mov", ReaderOptions{MaxWidth: 12})
+	r := openReader(t, "frames-rotated.mov", framesRotatedMOV, ReaderOptions{MaxWidth: 12})
 	// Stored 64×48, turned a quarter: 48×64 upright, fit to 12 wide.
 	if w, h := r.Size(); w != 12 || h != 16 {
 		t.Fatalf("size %d×%d, want 12×16", w, h)
@@ -96,8 +112,15 @@ func TestReaderScalesAndTurns(t *testing.T) {
 	}
 }
 
+func TestReaderMissingFile(t *testing.T) {
+	_, err := NewReader(filepath.Join(t.TempDir(), "none.mp4"), ReaderOptions{})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v, want an error of os.ErrNotExist", err)
+	}
+}
+
 func TestReaderClosed(t *testing.T) {
-	r := openReader(t, "testdata/frames.mp4", ReaderOptions{})
+	r := openReader(t, "frames.mp4", framesMP4, ReaderOptions{})
 	r.Close()
 	if _, _, err := r.Frame(0); !errors.Is(err, ErrClosed) {
 		t.Errorf("after Close: %v, want ErrClosed", err)

@@ -3,6 +3,7 @@ package video
 import (
 	"errors"
 	"math"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -79,6 +80,9 @@ var ErrClosed = errors.New("video: reader closed")
 func NewReader(path string, o ReaderOptions) (*Reader, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(abs); err != nil {
 		return nil, err
 	}
 	fr, err := newFrameReader(abs)
@@ -240,7 +244,7 @@ func newNV12(w, h int, m ui.YUVMatrix, full bool) *ui.YUVImage {
 	pix := make([]byte, w*h+cw*2*ch)
 	return &ui.YUVImage{
 		Format: ui.NV12, Width: w, Height: h,
-		Planes:  [3][]byte{pix[:w*h:w*h], pix[w*h:]},
+		Planes:  [3][]byte{pix[: w*h : w*h], pix[w*h:]},
 		Strides: [3]int{w, cw * 2},
 		Matrix:  m, FullRange: full,
 	}
