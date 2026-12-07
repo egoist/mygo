@@ -132,7 +132,7 @@ export default defineConfig({
 `webcredentials:example.com`, stays as it is); the app ID needs the capability
 Associated Domains, and the host an `apple-app-site-association` file.
 `android.appLinks` adds a verified intent filter per host (`*.example.com`
-takes its subdomains), and each host serves
+takes its subdomains, `example.com/s` only that path), and each host serves
 `/.well-known/assetlinks.json` naming the app and its signing key.
 
 **Android's icon**: `android.adaptiveIcon` is the launcher icon of Android 8.0

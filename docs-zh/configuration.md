@@ -175,7 +175,7 @@ export default defineConfig({
 | `permissions` | | 清单在 INTERNET 和通知之外声明的权限，如 `CAMERA` |
 | `keystore` | 调试密钥 | 存放为发布构建签名的上传密钥的密钥库，密码来自 `MYGO_ANDROID_KEYSTORE_PASSWORD` 和 `MYGO_ANDROID_KEY_PASSWORD` |
 | `keyAlias` | | 上传密钥在密钥库中的别名 |
-| `appLinks` | | 应用打开其链接的域名，如 `example.com` |
+| `appLinks` | | 应用打开其链接的域名，如 `example.com`，或域名加应用只打开的那一个路径，如 `example.com/s` |
 | `adaptiveIcon` | | 启动器的分层图标：`foreground`，一个正方形 PNG，以及 `background`，一种颜色 |
 | `splash` | 主题的颜色 | 应用启动时显示的颜色，如 `#102030` |
 | `extractNativeLibs` | `false` | 安装时解压原生库，让应用可以执行它以 `lib<name>.so` 形式附带的可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |

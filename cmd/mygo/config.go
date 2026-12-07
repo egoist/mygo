@@ -359,7 +359,8 @@ type Android struct {
 	// AppLinks are the hosts of the app's https deep links, verified by
 	// Android (android:autoVerify), which reach mygo.App.OnOpenURL: each
 	// serves /.well-known/assetlinks.json naming the app. "*.example.com"
-	// takes its subdomains.
+	// takes its subdomains; "example.com/s" only that path, leaving the
+	// host's other pages to the browser.
 	AppLinks []string `json:"appLinks"`
 	// AdaptiveIcon is the launcher icon of Android 8.0 and later, which the
 	// launcher masks and moves. Without it, launchers show icon as it is.
@@ -634,9 +635,10 @@ func (c *Config) validateMobile() error {
 		}
 		names[name] = true
 	}
-	for _, h := range c.Android.AppLinks {
-		if !hostRe.MatchString(h) {
-			return fmt.Errorf("android.appLinks: %q is not a host, as example.com or *.example.com, without https://", h)
+	for _, l := range c.Android.AppLinks {
+		h, path, ok := strings.Cut(l, "/")
+		if !hostRe.MatchString(h) || ok && !appLinkPathRe.MatchString(path) {
+			return fmt.Errorf("android.appLinks: %q is not a host, as example.com or *.example.com, or a host and a path, as example.com/s, without https://", l)
 		}
 	}
 	if a := c.Android.AdaptiveIcon; a != nil {
@@ -691,6 +693,9 @@ var (
 	extRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_+-]*$`)
 	// packageRe matches an Android package, as Android's build takes it.
 	packageRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$`)
+	// appLinkPathRe matches the path of an app link after its host's
+	// slash, as s or open/app.
+	appLinkPathRe = regexp.MustCompile(`^[a-zA-Z0-9._~-]+(/[a-zA-Z0-9._~-]+)*$`)
 )
 
 // forAndroid is the configuration of the Android app: its identifier is

@@ -306,15 +306,21 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
             </intent-filter>
 `, s)
 	}
-	for _, h := range c.Android.AppLinks {
+	for _, l := range c.Android.AppLinks {
 		// One filter a host: Android verifies the hosts of a filter together.
+		// A path keeps the host's other pages in the browser.
+		h, path, ok := strings.Cut(l, "/")
+		data := fmt.Sprintf("android:host=%q", h)
+		if ok {
+			data += fmt.Sprintf(" android:path=%q", "/"+path)
+		}
 		fmt.Fprintf(&b, `            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host=%q />
+                <data android:scheme="https" %s />
             </intent-filter>
-`, h)
+`, data)
 	}
 	b.WriteString("        </activity>\n")
 	for _, x := range plugins.manifestApplication() {
