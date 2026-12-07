@@ -741,6 +741,9 @@ func (a *analysis) makesElements(d *ast.FuncDecl) bool {
 				return false
 			}
 			if lit, ok := n.(*ast.FuncLit); ok {
+				if a.ownView(lit) {
+					return false
+				}
 				r := a.roleOf(lit).role
 				return r == roleInline || r == roleBuild || r == roleUntracked
 			}
@@ -766,6 +769,28 @@ func (a *analysis) makesElements(d *ast.FuncDecl) bool {
 		a.makes[d] = -1
 	}
 	return found
+}
+
+// ownView reports whether lit is given to a function of package ui as
+// the view of a window or tester of its own (View, Render, NewTester,
+// NewRecorder): it makes that window's elements, not those of the
+// function giving it, which may be a command's run as a handler's is.
+func (a *analysis) ownView(lit *ast.FuncLit) bool {
+	call, ok := a.parents[lit].(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := a.callee(call)
+	if fn == nil || !isUI(fn.Pkg()) || recvName(fn) != "" {
+		return false
+	}
+	sig, _ := fn.Type().(*types.Signature)
+	for i, arg := range call.Args {
+		if arg == lit && i < sig.Params().Len() {
+			return sig.Params().At(i).Name() == "view"
+		}
+	}
+	return false
 }
 
 // makers are the functions of package ui that make elements without
@@ -852,6 +877,15 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 	return false, false
 }
 
+// ownedWrites reports whether fn is a method of ui.Animated, whose
+// signals take writes where the graph reports others (OwnedWrite): set in
+// a view's body or an effect, it moves. AnimatedColor's count of its
+// colors does not.
+func ownedWrites(fn *types.Func) bool {
+	tn := recvNamed(fn)
+	return tn != nil && tn.Pkg() != nil && tn.Pkg().Path() == uiPath && tn.Name() == "Animated"
+}
+
 // windowValue reports whether fn is a method of *ui.Context returning a
 // value of the window that is read as a signal is: followed in a
 // binding, a memo or an effect, read once in a view's body. The language
@@ -924,7 +958,7 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			case roleTracked, roleDynamic:
 				a.report(call.Pos(), "%s writes a signal while %s runs: a binding only reads; change signals in handlers or a Watch's apply, or derive the value with NewMemo", a.src(call), r)
 			case roleBuild, roleEffect:
-				if !a.ownedReceiver(call) {
+				if !a.ownedReceiver(call) && !ownedWrites(fn) {
 					a.report(call.Pos(), "%s writes a signal in %s, where writes are reported: give the signal its value as it is made, derive it with NewMemo, or write it in a handler or a Watch's apply", a.src(call), r)
 				}
 			case roleGoroutine:
