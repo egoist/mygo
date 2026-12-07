@@ -577,3 +577,38 @@ func TestSpatialFocusTie(t *testing.T) {
 		}
 	}
 }
+
+// TestSpatialFocusTouching checks that an element ending where another
+// starts, the way of the arrow, is not wholly nearer than it, wherever
+// layout's rounding put the two: Right from a tall button goes to the one
+// in line with it over the small one at its top corner that ends where it
+// starts.
+func TestSpatialFocusTouching(t *testing.T) {
+	clicked := ""
+	for i := range 40 {
+		off := float32(i) * 0.37
+		h1, h2 := 3+float32(i%11)*0.173, 10+float32(i%7)*0.29
+		tt := spatialTester(func() {
+			Row().Style(style.Padding(off, 0, 0, off)).Children(func() {
+				tile("Src", &clicked, style.Width(20), style.Height(260))
+				Column().Children(func() {
+					Row().Children(func() {
+						Box().Style(style.Width(h1))
+						tile("A", &clicked, style.Width(h2))
+					})
+					Row().Children(func() {
+						Box().Style(style.Width(h1 + h2))
+						tile("B", &clicked, style.Width(20), style.Height(180))
+					})
+				})
+			})
+		}, 600, 400)
+		if got := focusedOf(tt, "Src", "A", "B"); got != "Src" {
+			t.Fatalf("offset %v: shown with the focus on %q, want Src", off, got)
+		}
+		tt.Key(0, KeyRight)
+		if got := focusedOf(tt, "Src", "A", "B"); got != "B" {
+			t.Errorf("offset %v, A %v wide: Right went to %q, want B", off, h2, got)
+		}
+	}
+}

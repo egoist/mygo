@@ -375,11 +375,11 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 		case beam && !bestBeam:
 			// One in the beam wins, but over one wholly nearer in the same
 			// part of the page.
-			if bestLCA >= lca && spatialFarEdge(key, src, items[best].r) < spatialNearEdge(key, src, it.r) {
+			if bestLCA >= lca && spatialBefore(spatialFarEdge(key, src, items[best].r), spatialNearEdge(key, src, it.r)) {
 				continue
 			}
 		case !beam && bestBeam:
-			if lca < bestLCA || spatialFarEdge(key, src, it.r) >= spatialNearEdge(key, src, items[best].r) {
+			if lca < bestLCA || !spatialBefore(spatialFarEdge(key, src, it.r), spatialNearEdge(key, src, items[best].r)) {
 				continue
 			}
 		case !beam && lca != bestLCA:
@@ -387,12 +387,12 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 			if lca < bestLCA {
 				continue
 			}
-		case spatialFarEdge(key, src, it.r) < spatialNearEdge(key, src, items[best].r):
+		case spatialBefore(spatialFarEdge(key, src, it.r), spatialNearEdge(key, src, items[best].r)):
 			// Both in the beam or both off to the side, one wholly nearer
 			// the arrow's way: down goes to the next row, however far along
 			// it its elements are, and up from a wide button to the slider
 			// right over it rather than to a card over that.
-		case spatialFarEdge(key, src, items[best].r) < spatialNearEdge(key, src, it.r):
+		case spatialBefore(spatialFarEdge(key, src, items[best].r), spatialNearEdge(key, src, it.r)):
 			continue
 		case !spatialNearer(score, bestScore):
 			continue
@@ -546,6 +546,14 @@ func spatialFarEdge(key Key, src, dst Rect) float32 {
 		return max(1, src.Y-dst.Y)
 	}
 	return max(1, dst.Y+dst.H-(src.Y+src.H))
+}
+
+// spatialBefore reports whether far edge a comes before near edge b by
+// more than a sixteenth of a pixel, as spatialNearer does distances: one
+// element ending where another starts is not wholly nearer, however layout
+// rounded the two.
+func spatialBefore(a, b float32) bool {
+	return a+1.0/16 < b
 }
 
 // spatialScore weighs the distance the way key points against the offset
