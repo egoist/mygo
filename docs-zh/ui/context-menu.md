@@ -101,6 +101,13 @@ m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}),
 	s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0)))
 ```
 
+`m.ItemStyle` 在主题外观之上、高亮样式之下设置每个菜单项行（及其子菜单的行）的样式：更紧凑的行，或不同的圆角。`m.SeparatorStyle` 设置每条分隔线的样式，分隔线默认高 1 DIP，使用主题的 `Border` 颜色，上下各有 4 的外边距：可以改它的颜色，或用外边距让它与面板边缘留出距离。与 `m.Style` 一样，两者都作用于在它们之后创建的子菜单：
+
+```go
+m.ItemStyle(s.Padding(2, 8), s.Radius(6))
+m.SeparatorStyle(s.Margin(4, 8))
+```
+
 ### 窗口的每个菜单
 
 `Context.SetMenuPresentation(ui.PopoverMenus)` 按主题外观在窗口中绘制每个 `ContextMenu` 和 `Element.Menu`（包括[代码编辑器](code-editor.md)和[富文本编辑器](rich-text-editor.md)等控件的菜单），无需改动任何菜单函数。传入 `ui.SystemMenus` 恢复默认值：

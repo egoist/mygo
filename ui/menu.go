@@ -45,9 +45,13 @@ type Menu struct {
 	style  style.Attr
 	styled bool
 	// itemStyle styles the rows of its items over the theme's look
-	// (PopoverMenuButtonOptions.Item), when itemStyled.
+	// (ItemStyle, PopoverMenuButtonOptions.Item), when itemStyled;
+	// sepStyle its separators (SeparatorStyle,
+	// PopoverMenuButtonOptions.Separator), when sepStyled.
 	itemStyle  style.Attr
 	itemStyled bool
+	sepStyle   style.Attr
+	sepStyled  bool
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
 	e     *engine
@@ -89,7 +93,7 @@ func (m *Menu) Separator() { m.add("", platform.MenuItemSeparator) }
 // fills.
 func (m *Menu) Submenu(label string, build func(m *Menu)) *MenuItem {
 	it := m.add(label, platform.MenuItemSubmenu)
-	it.sub = &Menu{e: m.e, owner: m.owner, style: m.style, styled: m.styled, itemStyle: m.itemStyle, itemStyled: m.itemStyled}
+	it.sub = &Menu{e: m.e, owner: m.owner, style: m.style, styled: m.styled, itemStyle: m.itemStyle, itemStyled: m.itemStyled, sepStyle: m.sepStyle, sepStyled: m.sepStyled}
 	build(it.sub)
 	return it
 }
@@ -116,14 +120,26 @@ func (m *Menu) panelStyle(st style.Attr) {
 }
 
 // item styles the rows of m's items, and of its submenus', with st over
-// the theme's look.
+// the theme's look, under the styles they were given.
 func (m *Menu) item(st style.Attr) {
 	if m == nil {
 		return
 	}
-	m.itemStyle, m.itemStyled = st, true
+	m.itemStyle, m.itemStyled = style.Of(st, m.itemStyle), true
 	for _, it := range m.items {
 		it.sub.item(st)
+	}
+}
+
+// separator styles the separators of m, and of its submenus, with st
+// over the theme's look, under the styles they were given.
+func (m *Menu) separator(st style.Attr) {
+	if m == nil {
+		return
+	}
+	m.sepStyle, m.sepStyled = style.Of(st, m.sepStyle), true
+	for _, it := range m.items {
+		it.sub.separator(st)
 	}
 }
 
@@ -136,6 +152,29 @@ func (m *Menu) item(st style.Attr) {
 //	m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(-4)))
 func (m *Menu) Style(attrs ...style.Attr) *Menu {
 	m.style, m.styled = style.Of(m.style, style.Of(attrs...)), true
+	return m
+}
+
+// ItemStyle styles the row of each item of the menu as drawn in the
+// window, over the theme's look and under the highlight, and those of
+// its submenus made after it: a slimmer row, or other corners. The row
+// keeps its content. The system's menus take no style from it.
+//
+//	m.ItemStyle(s.Padding(2, 8), s.Radius(6))
+func (m *Menu) ItemStyle(attrs ...style.Attr) *Menu {
+	m.itemStyle, m.itemStyled = style.Of(m.itemStyle, style.Of(attrs...)), true
+	return m
+}
+
+// SeparatorStyle styles the line of each separator of the menu as drawn
+// in the window, over the theme's look (1 DIP high in the Border color,
+// with a margin of 4 above and below), and those of its submenus made
+// after it: its color, or a margin setting it in from the panel's edges.
+// The system's menus take no style from it.
+//
+//	m.SeparatorStyle(s.Margin(4, 8))
+func (m *Menu) SeparatorStyle(attrs ...style.Attr) *Menu {
+	m.sepStyle, m.sepStyled = style.Of(m.sepStyle, style.Of(attrs...)), true
 	return m
 }
 
@@ -425,9 +464,13 @@ type PopoverMenuButtonOptions struct {
 	// shadow.
 	Panel style.Attr
 	// Item styles the row of each item of the menu and of its submenus
-	// over the theme's look, under the highlight: a slimmer row, or
-	// other corners. The row keeps its content.
+	// over the theme's look, under the highlight, as Menu.ItemStyle
+	// does: a slimmer row, or other corners. The row keeps its content.
 	Item style.Attr
+	// Separator styles the line of each separator of the menu and of its
+	// submenus over the theme's look, as Menu.SeparatorStyle does: its
+	// color, or a margin setting it in from the panel's edges.
+	Separator style.Attr
 }
 
 // popoverMenuTrigger is PopoverMenuButton with options, linked only by
@@ -681,6 +724,9 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			if o.Item != (style.Attr{}) {
 				m.item(o.Item)
 			}
+			if o.Separator != (style.Attr{}) {
+				m.separator(o.Separator)
+			}
 		}
 	} else {
 		// At the point, going with the element it opened on.
@@ -736,6 +782,12 @@ func menuRowStyle() style.Attr {
 	return style.Of(
 		style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(4, 8), style.MinHeight(24), style.Radius(5),
 	)
+}
+
+// menuSeparatorStyle is the look of a menu's separator: a line between
+// its groups of items.
+func menuSeparatorStyle() style.Attr {
+	return style.Of(style.Height(1), style.Margin(4, 0), style.NoShrink(true), style.Background(style.Palette.Border))
 }
 
 func menuHiStyle() style.Attr {
@@ -891,9 +943,11 @@ func (dm *drawnMenu) rowsIn() {
 	dm.rows = make([]nodeID, len(dm.m.items))
 	for i, it := range dm.m.items {
 		if it.kind == platform.MenuItemSeparator {
-			Box().Style(style.Padding(4, 0)).Children(func() {
-				Box().Style(style.Height(1), style.Background(style.Palette.Border)).Role(RoleSeparator)
-			})
+			sepStyle := menuSeparatorStyle()
+			if dm.m.sepStyled {
+				sepStyle = style.Of(sepStyle, dm.m.sepStyle)
+			}
+			c.add(kindBox).baseStyle(sepStyle).Role(RoleSeparator)
 			continue
 		}
 		rowStyle := menuRowStyle()
