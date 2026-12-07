@@ -82,6 +82,49 @@ func TestClipboardFileReferenceURL(t *testing.T) {
 	})
 }
 
+// The Finder writes every copied file to NSFilenamesPboardType but only the
+// first to public.file-url; a read of the file list must hold all of them.
+func TestClipboardFileListHoldsEveryFile(t *testing.T) {
+	load()
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt"), filepath.Join(dir, "c.txt")}
+	for _, p := range paths {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withPool(func() {
+		// NSPasteboardItem takes no legacy type name; a pasteboard does, as
+		// the Finder's does.
+		pb := send(class("NSPasteboard"), "pasteboardWithUniqueName")
+		u := send(fileURL(paths[0]), "absoluteString")
+		if !sendBool(pb, "declareTypes:owner:", uintptr(nsArray(nsString("public.file-url"), nsString("NSFilenamesPboardType"))), 0) {
+			t.Fatal("declareTypes failed")
+		}
+		if !sendBool(pb, "setData:forType:", uintptr(nsData([]byte(goString(u)))), uintptr(nsString("public.file-url"))) {
+			t.Fatal("public.file-url not set")
+		}
+		values := make([]id, len(paths))
+		for n, p := range paths {
+			values[n] = nsString(p)
+		}
+		if !sendBool(pb, "setPropertyList:forType:", uintptr(nsArray(values...)), uintptr(nsString("NSFilenamesPboardType"))) {
+			t.Fatal("NSFilenamesPboardType not set")
+		}
+		// The pasteboard answers the same types, dataForType: and
+		// propertyListForType: as an item.
+		reps, err := macClipboardReadItem(pb, []transfer.Format{transfer.FileList, transfer.URIList})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := transfer.New(transfer.NewItem(reps...))
+		if got, err := d.Files(); err != nil || !slices.Equal(got, paths) {
+			t.Fatalf("files %q, %v; want %q", got, err, paths)
+		}
+		send(pb, "releaseGlobally")
+	})
+}
+
 func TestClipboardConcealedItem(t *testing.T) {
 	load()
 	registerClipboardClass()

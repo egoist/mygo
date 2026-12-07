@@ -265,12 +265,16 @@ func macClipboardReadItem(item id, formats []transfer.Format) ([]transfer.Repres
 		}
 		names := available[f]
 		// Put full serialized URI/file lists before single URL fallbacks.
+		// The Finder's pasteboard holds every copied file in
+		// NSFilenamesPboardType but only the first in public.file-url, so the
+		// former is read first; read the latter alone would record a copy of
+		// three files as a copy of one.
 		preferred := []string{macType(f)}
 		if f == transfer.FileList {
-			preferred = []string{"dev.mygo.file-list", macType(f)}
+			preferred = []string{"dev.mygo.file-list", "NSFilenamesPboardType", macType(f)}
 		}
 		if f == transfer.URIList {
-			preferred = []string{macType(f), "dev.mygo.file-list"}
+			preferred = []string{macType(f), "dev.mygo.file-list", "NSFilenamesPboardType"}
 		}
 		var ordered []string
 		for _, name := range append(preferred, names...) {
