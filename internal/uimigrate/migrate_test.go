@@ -543,3 +543,105 @@ func view(c *ui.Context, q *ui.Signal[string], img *ui.Bitmap, sh ui.TextShadow,
 	}
 }
 
+func TestMigrateRealWorldFixes(t *testing.T) {
+	src := []byte(`package p
+
+import "github.com/egoist/mygo/ui"
+
+type section struct {
+	body func(c *ui.Context)
+}
+
+func wrap(c *ui.Context, fn func(*ui.Context)) {
+	defer helper(c)
+	fn(c)
+}
+
+func helper(c *ui.Context) {}
+
+func view(c *ui.Context, tab *ui.Signal[int], active *bool) {
+	// 1. Two-arg .Size(w, h) becomes s.Width(w), s.Height(h), while 0-arg .Size() stays.
+	box := ui.Box(c).Size(24, 32)
+	_ = box.Size()
+
+	// 2. Color locals from ui.Hex / ui.RGB are not elements, so .Alpha / .Mix get no TODO.
+	fg := ui.Hex("#ffffff")
+	bg := ui.RGB(10, 20, 30)
+	ui.Box(c).Background(fg.Alpha(0.5).Mix(bg, 0.2))
+
+	// 3. Control flow inside Draw / DrawOver runs on every paint, not once at build time.
+	ui.Box(c).Draw(func(p *ui.Painter, r ui.Rect) {
+		if *active {
+			_ = p.MeasureText(0, ui.Span{Text: "hi"})
+			p.Transform(ui.Rotation(45), 0, 0, func() {})
+		}
+	})
+
+	// 4. SegmentedParts.Track becomes Group.
+	seg := ui.SegmentedBase(c, tab, 2)
+	seg.Track().Children(func() {
+		seg.Segment(0).Children(func() { ui.Text(c, "A") })
+	})
+
+	// 5. MenuItem.Chosen() becomes .OnClick(func() { ... }).
+	ui.Button(c, "Menu").ContextMenu(func(m *ui.Menu) {
+		if m.Item("Copy").Chosen() {
+			helper(c)
+		}
+	})
+
+	// 6. Leftover style method hints name the actual 1.0 attributes.
+	box.Center()
+	box.AlignItems(ui.Center)
+	box.Size(10, 20)
+}
+`)
+	got, err := File("p.go", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(got.Source)
+	for _, want := range []string{
+		`body func()`,
+		`func wrap(fn func())`,
+		`defer helper()`,
+		`fn()`,
+		`box := ui.Box().Style(s.Width(24), s.Height(32))`,
+		`_ = box.Size()`,
+		`seg.Group().Children(func() {`,
+		`m.Item("Copy").OnClick(func() {`,
+		`put s.Align(s.Center), s.Justify(s.Center)`,
+		`put s.Align(…)`,
+		`put s.Width(…), s.Height(…)`,
+		`MeasureText is gone: lay the text out with ui.ShapeText`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, wrong := range []string{
+		`.Alpha is not in 1.0`,
+		`.Mix is not in 1.0`,
+		`this if runs once`,
+		`put s.Center(…)`,
+		`put s.AlignItems(…)`,
+		`put s.Size(…)`,
+		`seg.Track()`,
+		`m.Item("Copy").Chosen()`,
+		`defer helper(c)`,
+		`func(*ui.Context)`,
+	} {
+		if strings.Contains(out, wrong) {
+			t.Errorf("unexpected %q in:\n%s", wrong, out)
+		}
+	}
+	// Idempotent: a second pass makes no further changes.
+	again, err := File("p.go", got.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Changed {
+		t.Errorf("second pass changed output:\n%s", again.Source)
+	}
+}
+

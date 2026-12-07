@@ -213,7 +213,9 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle style.Attr) *ListElement[T, K] {
 	key = hashableKey(key)
 	v, el := newVirtual(c, key, style)
-	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false), rowStyle: rowStyle}
+	// focus is the list's own state, which it writes as it is set up
+	// (KeepAccent, KeepFocus) as well as when the focus moves.
+	l := &ListElement[T, K]{Element: el, v: v, focus: NewSignal(false).OwnedWrite(), rowStyle: rowStyle}
 	v.same = sameItem[T]()
 	v.at = func(i int) T { return l.items[i] }
 	l.ch = &choice[K]{
