@@ -1096,13 +1096,24 @@ func TestTruncateMiddle(t *testing.T) {
 	}
 }
 
+// graphemesRoom is a width at which text, repeats of one grapheme, is
+// cut with at least two of them showing besides the ellipsis, 90 or more:
+// without a color emoji font, a family of four shows as four glyphs.
+func graphemesRoom(s *System, text string) float32 {
+	var b Boundaries
+	b.Reset([]rune(text))
+	one := s.Layout(Params{Text: string([]rune(text)[:b.graphemes[1]]), Style: Style{Size: 14}}).Width
+	ellipsis := s.Layout(Params{Text: "…", Style: Style{Size: 14}}).Width
+	return max(90, 2*one+ellipsis+1)
+}
+
 func TestTruncateMiddleGraphemes(t *testing.T) {
 	s := newSystem()
 	s.UseTruncateMiddle()
 	// Each grapheme is two runes: an e and its accent, and a family of
 	// four joined into one emoji is seven.
 	for _, text := range []string{strings.Repeat("é", 40), strings.Repeat("👩‍👩‍👧‍👦", 12)} {
-		l := s.Layout(Params{Text: text, Style: Style{Size: 14}, Width: 90, MaxLines: 1, TruncateMiddle: true})
+		l := s.Layout(Params{Text: text, Style: Style{Size: 14}, Width: graphemesRoom(s, text), MaxLines: 1, TruncateMiddle: true})
 		cut, resume := checkMiddleCut(t, l)
 		var b Boundaries
 		b.Reset(l.Runes)
@@ -1269,7 +1280,7 @@ func TestTruncateStartGraphemes(t *testing.T) {
 	s := newSystem()
 	s.UseTruncateStart()
 	for _, text := range []string{strings.Repeat("é", 40), strings.Repeat("👩‍👩‍👧‍👦", 12)} {
-		l := s.Layout(Params{Text: text, Style: Style{Size: 14}, Width: 90, MaxLines: 1, TruncateStart: true})
+		l := s.Layout(Params{Text: text, Style: Style{Size: 14}, Width: graphemesRoom(s, text), MaxLines: 1, TruncateStart: true})
 		resume := checkStartCut(t, l)
 		var b Boundaries
 		b.Reset(l.Runes)
