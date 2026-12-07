@@ -1,5 +1,7 @@
 package ui
 
+import "math"
+
 // Spatial focus: a TV's remote, or a game pad, has arrows and OK but no
 // pointer and no Tab. With it on, the elements that click take the focus
 // as buttons do, an arrow moves the focus to the nearest one that way, as
@@ -127,7 +129,7 @@ func (s *spatialNav) keep() {
 		best, bestD := -1, float32(0)
 		for i, it := range items {
 			d := spatialDist(s.from(), it.r)
-			if best < 0 || d < bestD {
+			if best < 0 || spatialNearer(d, bestD) {
 				best, bestD = i, d
 			}
 		}
@@ -156,6 +158,15 @@ func spatialDist(a, b Rect) float32 {
 	dx := b.X + b.W/2 - (a.X + a.W/2)
 	dy := b.Y + b.H/2 - (a.Y + a.H/2)
 	return dx*dx + dy*dy
+}
+
+// spatialNearer reports whether distance squared a is nearer than b by
+// more than a sixteenth of a pixel. Nearer by less, as the two buttons
+// over and under the middle of the one beside them, both are as near,
+// and the first in the page wins, as Tab goes to it first: where layout
+// put them is rounded, and would choose either.
+func spatialNearer(a, b float32) bool {
+	return math.Sqrt(float64(a))+1.0/16 < math.Sqrt(float64(b))
 }
 
 // focus moves the focus to id from the keyboard, and scrolls it into view.
@@ -331,7 +342,7 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 		// The first: the nearest to the top left corner.
 		best, bestD := -1, float32(0)
 		for i, it := range items {
-			if d := spatialDist(Rect{}, it.r); best < 0 || d < bestD {
+			if d := spatialDist(Rect{}, it.r); best < 0 || spatialNearer(d, bestD) {
 				best, bestD = i, d
 			}
 		}
@@ -383,7 +394,7 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 			// right over it rather than to a card over that.
 		case spatialFarEdge(key, src, items[best].r) < spatialNearEdge(key, src, it.r):
 			continue
-		case score >= bestScore:
+		case !spatialNearer(score, bestScore):
 			continue
 		}
 		best, bestBeam, bestScore, bestLCA = i, beam, score, lca

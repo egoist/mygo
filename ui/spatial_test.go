@@ -543,3 +543,37 @@ func TestSpatialFocusNearerRowInBeam(t *testing.T) {
 		}
 	}
 }
+
+// TestSpatialFocusTie checks that of two elements as near, the buttons
+// over and under the middle of the one beside them, the first in the page
+// takes the focus, wherever layout's rounding put them: Right from the
+// one beside them, and as the one with the focus goes away.
+func TestSpatialFocusTie(t *testing.T) {
+	clicked := ""
+	for i := range 40 {
+		top, h := float32(i)*0.37, 23+float32(i%7)*0.29
+		shown := NewSignal(true)
+		tt := spatialTester(func() {
+			Row().Style(style.Gap(10), style.Padding(top, 0, 0, 0)).Children(func() {
+				Show(shown, func() { tile("Sort", &clicked, style.Height(2*h+7.3)) })
+				Column().Style(style.Gap(7.3)).Children(func() {
+					tile("Up", &clicked, style.Height(h))
+					tile("Down", &clicked, style.Height(h))
+				})
+			})
+		}, 600, 400)
+		if got := focusedOf(tt, "Sort", "Up", "Down"); got != "Sort" {
+			t.Fatalf("top %v: shown with the focus on %q, want Sort", top, got)
+		}
+		tt.Key(0, KeyRight)
+		if got := focusedOf(tt, "Sort", "Up", "Down"); got != "Up" {
+			t.Errorf("top %v, height %v: Right went to %q, want Up", top, h, got)
+		}
+		tt.Key(0, KeyLeft)
+		shown.Set(false)
+		tt.Frame()
+		if got := focusedOf(tt, "Sort", "Up", "Down"); got != "Up" {
+			t.Errorf("top %v, height %v: Sort gone, the focus went to %q, want Up", top, h, got)
+		}
+	}
+}
