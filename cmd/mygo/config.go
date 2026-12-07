@@ -384,6 +384,11 @@ type Android struct {
 	// it out from minSdk 24, but some phones' installers still refuse an
 	// APK without it.
 	V1Signing bool `json:"v1Signing"`
+	// TVBanner puts the app on Android TV's launcher: the banner it shows
+	// there, a 320x180dp PNG or vector drawable (.xml). The manifest then
+	// declares LEANBACK_LAUNCHER, and leanback and a touchscreen as not
+	// required, so TVs install it from a store too; phones are unchanged.
+	TVBanner string `json:"tvBanner"`
 }
 
 // AndroidAdaptiveIcon is an icon of two layers.
@@ -649,6 +654,11 @@ func (c *Config) validateMobile() error {
 	}
 	if id := c.Android.Identifier; id != "" && !packageRe.MatchString(id) {
 		return fmt.Errorf("android.identifier: %q is not a package, as com.example.app (two or more names of letters, digits and _, each starting with a letter)", id)
+	}
+	if b := c.Android.TVBanner; b != "" {
+		if ext := strings.ToLower(filepath.Ext(b)); ext != ".png" && ext != ".xml" {
+			return fmt.Errorf("android.tvBanner: %q is not a PNG or a vector drawable (.xml)", b)
+		}
 	}
 	if c.Android.Splash != "" {
 		if _, err := parseHexColor(c.Android.Splash); err != nil {

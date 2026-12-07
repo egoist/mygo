@@ -190,6 +190,7 @@ See [Linux](distribution.md#linux).
 | `extractNativeLibs` | `false` | extracts the native libraries on install, so the app can exec an executable it ships as `lib<name>.so` (see [Executables](mobile/building.md#executables)) |
 | `abis` | all three | the ABIs the app is built for, as `arm64`, `arm` or `amd64`: for native modules with prebuilt libraries for some only, as an executable (see [Executables](mobile/building.md#executables)) |
 | `v1Signing` | `false` | signs the APK with the JAR signature (v1) too, which some phones' installers still ask for |
+| `tvBanner` | | the banner of Android TV's launcher, a 320x180dp PNG or vector drawable (`.xml`): the app then has an entry on a TV's launcher and needs no touchscreen |
 
 See [Building and publishing for phones](mobile/building.md).
 

@@ -428,6 +428,12 @@ export interface AndroidConfig {
    * (default: `false`).
    */
   v1Signing?: boolean;
+  /**
+   * The banner of Android TV's launcher, a 320x180dp PNG or vector drawable
+   * (`.xml`): with it the app has an entry on a TV's launcher
+   * (LEANBACK_LAUNCHER), and needs no touchscreen.
+   */
+  tvBanner?: string;
 }
 
 /** An icon of two layers. */

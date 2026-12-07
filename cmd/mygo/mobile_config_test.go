@@ -53,6 +53,7 @@ func TestMobileConfigValidate(t *testing.T) {
 		`{"android": {"adaptiveIcon": {"foreground": "a.png"}}}`:                  "background",
 		`{"android": {"adaptiveIcon": {"foreground": "a", "background": "#12"}}}`: "background",
 		`{"android": {"splash": "#12345g"}}`:                                      "splash",
+		`{"android": {"tvBanner": "banner.jpg"}}`:                                 "tvBanner",
 	} {
 		dir := t.TempDir()
 		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(config))
@@ -64,7 +65,7 @@ func TestMobileConfigValidate(t *testing.T) {
 	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{
 		"ios": {"associatedDomains": ["example.com", "webcredentials:example.com", "applinks:*.example.com?mode=developer"],
 			"launchScreen": {"background": "#102030"}, "backgroundModes": ["audio"]},
-		"android": {"appLinks": ["example.com", "*.example.org"], "splash": "#fff",
+		"android": {"appLinks": ["example.com", "*.example.org"], "splash": "#fff", "tvBanner": "tv.png",
 			"adaptiveIcon": {"foreground": "fg.png", "background": "#102030"}}
 	}`))
 	if _, err := loadConfig(dir); err != nil {
@@ -462,6 +463,43 @@ func TestAndroidABIs(t *testing.T) {
 	}
 	if want := `prop("mygoAbis")?.let { ndk { abiFilters +=`; !strings.Contains(string(src), want) {
 		t.Errorf("build.gradle.kts has no %s", want)
+	}
+}
+
+// A TV banner puts the app on Android TV's launcher; without one the
+// manifest is a phone's, as before.
+func TestAndroidTVBanner(t *testing.T) {
+	plain := string(androidManifest(&Config{}, nil))
+	for _, s := range []string{"leanback", "LEANBACK_LAUNCHER", "android:banner", "touchscreen"} {
+		if strings.Contains(plain, s) {
+			t.Errorf("manifest without a banner has %q", s)
+		}
+	}
+	c := &Config{Android: Android{TVBanner: "tv.xml"}}
+	m := string(androidManifest(c, nil))
+	for _, s := range []string{
+		`<uses-feature android:name="android.software.leanback" android:required="false" />`,
+		`<uses-feature android:name="android.hardware.touchscreen" android:required="false" />`,
+		`android:banner="@drawable/mygo_tv_banner"`,
+		`<category android:name="android.intent.category.LEANBACK_LAUNCHER" />`,
+		`<category android:name="android.intent.category.LAUNCHER" />`,
+	} {
+		if !strings.Contains(m, s) {
+			t.Errorf("no %s in:\n%s", s, m)
+		}
+	}
+	if strings.Index(m, "<uses-feature") > strings.Index(m, "<application") {
+		t.Errorf("uses-feature after <application>:\n%s", m)
+	}
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Banner.XML")
+	writeBytes(t, src, []byte("<vector/>"))
+	if err := writeTVBanner(src, filepath.Join(dir, "res")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "res", "drawable", "mygo_tv_banner.xml")); err != nil || string(b) != "<vector/>" {
+		t.Errorf("%q, %v", b, err)
 	}
 }
 

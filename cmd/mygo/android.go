@@ -276,13 +276,22 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
 	for _, p := range perms {
 		fmt.Fprintf(&b, "    <uses-permission android:name=%q />\n", p)
 	}
+	banner, leanback := "", ""
+	if c.Android.TVBanner != "" {
+		// Android TV: an entry on its launcher, and no touchscreen needed.
+		b.WriteString(`    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+`)
+		banner = "\n        android:banner=\"@drawable/mygo_tv_banner\""
+		leanback = "\n                <category android:name=\"android.intent.category.LEANBACK_LAUNCHER\" />"
+	}
 	theme := "Theme.MyGo"
 	if c.Android.Splash != "" {
 		theme = androidSplashTheme
 	}
 	b.WriteString(`    <application
         android:label="${mygoAppName}"
-        android:icon="${mygoIcon}"
+        android:icon="${mygoIcon}"` + banner + `
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/` + theme + `">
@@ -294,7 +303,7 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />` + leanback + `
             </intent-filter>
 `)
 	for _, s := range c.URLSchemes {
@@ -445,6 +454,18 @@ func writeAndroidSplash(res, background string) error {
 	})
 }
 
+// writeTVBanner copies the banner of Android TV's launcher into res as
+// drawable/mygo_tv_banner, a PNG or a vector drawable.
+func writeTVBanner(src, res string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return fmt.Errorf("android.tvBanner: %w", err)
+	}
+	return writeResFiles(res, map[string]string{
+		filepath.Join("drawable", "mygo_tv_banner"+strings.ToLower(filepath.Ext(src))): string(data),
+	})
+}
+
 func writeResFiles(res string, files map[string]string) error {
 	for name, content := range files {
 		path := filepath.Join(res, name)
@@ -498,6 +519,11 @@ func (t *androidToolchain) gradle(ctx context.Context, c, dc *Config, dir, work,
 	}
 	if dc.Android.Splash != "" {
 		if err := writeAndroidSplash(res, dc.Android.Splash); err != nil {
+			return err
+		}
+	}
+	if b := dc.Android.TVBanner; b != "" {
+		if err := writeTVBanner(dc.path(b), res); err != nil {
 			return err
 		}
 	}
