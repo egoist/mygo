@@ -169,9 +169,10 @@ func (s *System) MaskFull() bool {
 }
 
 // MakeRoom makes room in the atlases that filled up: it keeps what the
-// frame being painted drew, growing the atlas when that and what the frame
-// still needs take much of it, or when room made for the frame before did
-// not suffice, and forgets everything else. Everything kept moves, so the
+// frame being painted drew, and the glyphs recent frames drew
+// (keptGlyphFrames), growing the atlas when that and what the frame still
+// needs take much of it, or when room made for the frame before did not
+// suffice, and forgets everything else. Everything kept moves, so the
 // frame must be painted again.
 func (s *System) MakeRoom() {
 	s.mu.Lock()
@@ -184,6 +185,14 @@ func (s *System) MakeRoom() {
 	}
 	s.forgetLeftOut()
 }
+
+// keptGlyphFrames is how many frames a glyph no frame drew since stays as
+// an atlas makes room, and keptAtlasSide how large an atlas grows to keep
+// such glyphs: 2048 pixels a side.
+const (
+	keptGlyphFrames = 360
+	keptAtlasSide   = 2048
+)
 
 func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
 	a := s.MaskAtlas
@@ -206,11 +215,34 @@ func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
 			keep = append(keep, e)
 		}
 	}
+	// Glyphs and runs drawn in the last keptGlyphFrames frames stay too when
+	// they fit half an atlas of keptAtlasSide, or of this one if larger:
+	// rasterizing a glyph again costs more than its room (on Android a call
+	// into the platform's text stack each), and text scrolled back to, or a
+	// page shown again, draws them again soon. Else those of this frame stay.
+	since := s.frame - min(s.frame, keptGlyphFrames)
+	recent := need
+	for _, e := range keep {
+		recent += (int(e.W) + 1) * (int(e.H) + 1)
+	}
+	for _, e := range s.glyphs {
+		if e.OK && e.inColor() == color && e.used >= since {
+			recent += (int(e.W) + 1) * (int(e.H) + 1)
+		}
+	}
+	for _, e := range s.runs {
+		if e.inColor() == color && e.used >= since {
+			recent += (int(e.W) + 1) * (int(e.H) + 1)
+		}
+	}
+	if recent*2 > max(keptAtlasSide*keptAtlasSide, a.W*a.H) {
+		since = s.frame
+	}
 	for k, e := range s.glyphs {
 		if !e.OK || e.inColor() != color {
 			continue // blank glyphs take no room
 		}
-		if e.used != s.frame {
+		if e.used < since {
 			delete(s.glyphs, k)
 			continue
 		}
@@ -220,7 +252,7 @@ func (s *System) makeRoom(color bool, want int, size image.Point, grow bool) {
 		if e.inColor() != color {
 			continue
 		}
-		if e.used != s.frame {
+		if e.used < since {
 			delete(s.runs, k)
 			continue
 		}

@@ -489,6 +489,63 @@ func TestUnkeep(t *testing.T) {
 	s.EndFrame()
 }
 
+// squareEngine draws every glyph as a square of 20 pixels, and counts them.
+type squareEngine struct {
+	stubEngine
+	drawn int
+}
+
+func (e *squareEngine) glyph(*Font, uint32, float32, float32, Shade, bool) bitmap {
+	e.drawn++
+	return bitmap{w: 20, h: 20, pix: make([]byte, 20*20)}
+}
+
+// A page shown again soon after another filled the atlas, as text scrolled
+// back to, draws its glyphs without rasterizing them again; glyphs no frame
+// drew for keptGlyphFrames go as the atlas makes room.
+func TestMakeRoomKeepsRecentGlyphs(t *testing.T) {
+	s := newSystem()
+	e := &squareEngine{}
+	s.eng = e
+	f := e.font(Style{})
+	page := func(first uint32) { // 100 glyphs, more than half the first atlas
+		s.BeginFrame()
+		for range 2 { // painted again once room is made, as windows paint
+			for id := first; id < first+100; id++ {
+				s.Glyph(f, id, 1, 0, 0, false, true)
+			}
+			if !s.Full() {
+				break
+			}
+			s.MakeRoom()
+		}
+		s.EndFrame()
+	}
+	page(0)
+	page(100)
+	drawn := e.drawn
+	page(0)
+	if n := e.drawn - drawn; n != 0 {
+		t.Fatalf("the first page shown again rasterized %d glyphs", n)
+	}
+	for range keptGlyphFrames {
+		page(100)
+	}
+	s.BeginFrame()
+	s.Glyph(f, 100, 1, 0, 0, false, true)
+	s.leftOut(false, 20, 20)
+	s.MakeRoom()
+	s.EndFrame()
+	for k := range s.glyphs {
+		if k.id < 100 {
+			t.Fatalf("glyph %d, last drawn %d frames ago, is kept", k.id, keptGlyphFrames+1)
+		}
+	}
+	if len(s.glyphs) != 100 {
+		t.Errorf("%d glyphs kept, not the second page's 100", len(s.glyphs))
+	}
+}
+
 // What a frame draws many times counts once in the room it needs: an atlas
 // that grew by every use of a glyph took 2048×2048 pixels, 16 MB of memory and
 // as much of the GPU's, for 24 paragraphs that fill 3% of it.
