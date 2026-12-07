@@ -3363,9 +3363,9 @@ func TestBlurEndsSelecting(t *testing.T) {
 
 // TestPerformableCommandC: Command+C bound as a performable copy goes on
 // to the program without a selection (#3049), as Ghostty's performable:
-// does, the Edit menu's Copy being disabled then so that it doesn't take
-// the key first; with a selection the menu's Copy, which takes the key on
-// macOS, copies and lets go of it.
+// does, whether the view hears the key or, as on macOS, the Edit menu's
+// Copy takes it first, Command held; clicked without a selection, Copy is
+// disabled. With a selection, Command+C copies and lets go of it.
 func TestPerformableCommandC(t *testing.T) {
 	loadLib(t)
 	conn := newPipe()
@@ -3387,19 +3387,41 @@ func TestPerformableCommandC(t *testing.T) {
 	if got, want := conn.take(term), "\x1b[99;9u\x1b[99;9:3u"; got != want {
 		t.Errorf("Command+C without a selection sent %q, want %q", got, want)
 	}
-	tt.Command("selectAll")
+	// The Edit menu's Copy from Command+C.
+	tt.HoldModifiers(ui.Super)
 	if !term.v.Command("copy", false) {
-		t.Error("Edit › Copy disabled with a selection")
+		t.Error("Edit › Copy disabled for Command+C")
 	}
+	tt.Command("copy")
+	tt.KeyRelease(ui.Super, ui.KeyC)
+	if got, want := conn.take(term), "\x1b[99;9u\x1b[99;9:3u"; got != want {
+		t.Errorf("Edit › Copy from Command+C without a selection sent %q, want %q", got, want)
+	}
+	tt.Command("selectAll")
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Edit › Copy from Command+C copied %q", got)
+	}
+	if got := conn.take(term); got != "" {
+		t.Errorf("Edit › Copy from Command+C with a selection sent %q", got)
+	}
+	tt.HoldModifiers(0)
+	if term.v.Command("copy", false) {
+		t.Error("Command+C kept the selection")
+	}
+	// Clicked, Copy copies and keeps the selection.
+	tt.SetClipboard("")
+	tt.Command("selectAll")
 	tt.Command("copy")
 	if got := tt.Clipboard(); got != "some text" {
 		t.Errorf("Edit › Copy copied %q", got)
 	}
-	if term.v.Command("copy", false) {
-		t.Error("Edit › Copy, as performable Command+C, kept the selection")
+	if !term.v.Command("copy", false) {
+		t.Error("Edit › Copy let go of the selection")
 	}
+	tt.Key(ui.Super, ui.KeyC)
 	if got := conn.take(term); got != "" {
-		t.Errorf("Edit › Copy sent %q", got)
+		t.Errorf("Command+C with a selection sent %q", got)
 	}
 	// Other Command keys, unbound, stay the app's.
 	tt.Key(ui.Super, ui.KeyJ)

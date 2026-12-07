@@ -34,7 +34,8 @@ import (
 // window's shortcuts. Other Command keys on macOS never reach the program,
 // and go to the app's shortcuts, but for one a performable keybind leaves.
 // The Edit menu's roles copy, paste and select all too; its Copy is
-// enabled only with a selection. The wheel scrolls the scrollback unless the program
+// enabled only with a selection, or for Command+C bound as a performable
+// copy, which the menu takes on macOS. The wheel scrolls the scrollback unless the program
 // takes the mouse, and zooms with Control held (Command on macOS;
 // Options.OnZoom). A sideways wheel goes to a program that takes the
 // mouse, and otherwise on to the handlers and scroll containers around
@@ -1127,28 +1128,41 @@ func (v *view) PointerCursor(x, y float32) style.CursorShape {
 // (ui.TextClient).
 func (v *view) Command(name string, run bool) bool {
 	switch name {
-	case "copy", "paste", "selectAll":
+	case "copy":
+		return v.copyCommand(run)
+	case "paste", "selectAll":
 	default:
 		return false
 	}
-	if !run {
-		if name == "copy" {
-			// Disabled without a selection, as text fields' Copy is,
-			// so that a performable Command+C reaches the view and
-			// goes on to the program.
-			return v.selected()
+	if run {
+		if name == "paste" {
+			v.paste()
+		} else {
+			v.selectAll()
+		}
+	}
+	return true
+}
+
+// copyCommand does, or tells whether it would act, the Edit menu's copy.
+// It copies a selection, and is disabled without one, as text fields'
+// Copy is. On macOS the menu takes Command+C before the view sees it,
+// enabled or not, so a copy from Command+C bound as a performable copy
+// (Command held) is the key's: it lets go of the selection, and without
+// one the key goes to the program (#3049).
+func (v *view) copyCommand(run bool) bool {
+	key := v.copyKeyPerformable() && v.c.Modifiers() == ui.Super
+	if v.selected() {
+		if run {
+			v.copy(key)
 		}
 		return true
 	}
-	switch name {
-	case "copy":
-		// The Edit menu takes Command+C on macOS before the view
-		// sees it: a copy performable there lets go of the selection.
-		v.copy(v.copyKeyPerformable())
-	case "paste":
-		v.paste()
-	case "selectAll":
-		v.selectAll()
+	if !key {
+		return false
+	}
+	if run {
+		v.keyDown(ui.KeyEvent{Mods: ui.Super, Key: ui.KeyC})
 	}
 	return true
 }
@@ -1506,8 +1520,7 @@ func (v *view) selected() bool {
 }
 
 // copyKeyPerformable reports whether the Edit menu's Copy key on macOS,
-// Command+C, is bound to a performable copy, which lets go of the
-// selection.
+// Command+C, is bound to a performable copy.
 func (v *view) copyKeyPerformable() bool {
 	b, ok := v.t.binding(ui.Super, ui.KeyC)
 	return goos == "darwin" && ok && b.Action == ActionCopy && b.Performable
