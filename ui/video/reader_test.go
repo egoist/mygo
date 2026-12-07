@@ -94,6 +94,24 @@ func TestReaderFrames(t *testing.T) {
 	}
 }
 
+// Scaled down, the pictures are the same frames, as wide as asked.
+func TestReaderScales(t *testing.T) {
+	r := openReader(t, "frames.mp4", framesMP4, ReaderOptions{MaxWidth: 16})
+	if w, h := r.Size(); w != 16 || h != 12 {
+		t.Fatalf("size %d×%d, want 16×12", w, h)
+	}
+	img, _, err := r.Frame(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Width != 16 || img.Height != 12 {
+		t.Fatalf("picture %d×%d, want 16×12", img.Width, img.Height)
+	}
+	if got := frameOf(img); got != 30 {
+		t.Errorf("frame %d (luma %d), want 30", got, luma(img))
+	}
+}
+
 // frames-rotated.mov is frames.mp4's frames with their left half at luma
 // 40, stored 64×48 and shown a quarter turn counterclockwise, 48×64, as
 // its display matrix says: upright, the right half, which counts the

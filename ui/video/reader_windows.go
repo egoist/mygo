@@ -15,9 +15,9 @@ import (
 )
 
 // On Windows, a Media Foundation Source Reader decodes the pictures of
-// the file's first video stream, synchronously, into NV12 at the size
-// asked, which its advanced video processing scales to; their planes are
-// copied out. A frame asked for after the last reads on from it; one
+// the file's first video stream, synchronously, into NV12 by its advanced
+// video processing, at the stream's size, which Reader scales; their
+// planes are copied out. A frame asked for after the last reads on from it; one
 // before it, or far after, sets the reader's position there, which goes to
 // the keyframe before, and reads on to it. The stream's MF_MT_VIDEO_ROTATION
 // says how Reader turns them upright.
@@ -241,6 +241,9 @@ func (r *mfReader) output(w, h int) error {
 
 func (r *mfReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration, error) {
 	defer comThread()()
+	// Decoded at the stream's size, which Reader scales: the video
+	// processor's resizing gave black pictures, scaling a turned stream.
+	w, h = r.inf.w, r.inf.h
 	if w != r.w || h != r.h {
 		r.drop()
 		if err := r.output(w, h); err != nil {
@@ -294,7 +297,12 @@ func (r *mfReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration
 // seek has the reader read from the keyframe before t.
 func (r *mfReader) seek(t time.Duration) error {
 	r.drop()
-	pv := propVariant{vt: vtI8, val: int64((t + r.origin) / 100)}
+	pos := t + r.origin
+	if d := r.inf.duration; d > 0 && pos >= d {
+		// Within the stream, which the origin may push t past.
+		pos = max(0, d-time.Second/10)
+	}
+	pv := propVariant{vt: vtI8, val: int64(pos / 100)}
 	if hr := call(r.reader, readerSetCurrentPosition, uintptr(unsafe.Pointer(&guidNull)), uintptr(unsafe.Pointer(&pv))); failed(hr) {
 		return hrError("the system cannot seek in the video", hr)
 	}
