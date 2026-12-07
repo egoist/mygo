@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"image"
+	"image/color"
+	"image/draw"
 	"testing"
 	"time"
 
@@ -151,5 +154,30 @@ func TestEffectLayerKept(t *testing.T) {
 	}
 	if last := fx.parts[len(fx.parts)-1]; last != [2]int{230 + 6, 30 + 6} {
 		t.Errorf("last part %v, want the box and its margin", last)
+	}
+}
+
+// A bitmap showing a new picture (Bitmap.Update, a video's next frame)
+// renders the layer of an Image with an effect showing it again: the
+// effect draws the new picture, not the one its layer held.
+func TestEffectShowsBitmapUpdates(t *testing.T) {
+	fill := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		return img
+	}
+	bmp := NewBitmap(fill(color.RGBA{255, 0, 0, 255}))
+	tt := NewTester(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(gWhite), style.Padding(10), style.Align(style.Start)).Children(func() {
+			Image(bmp).Style(style.Width(40), style.Height(20)).Effect(imageEffect{true})
+		})
+	}, 100, 60)
+	if p := tt.Image().RGBAAt(30, 20); p.R != 255 || p.B > 10 {
+		t.Fatalf("before: %v, want red", p)
+	}
+	bmp.Update(fill(color.RGBA{0, 0, 255, 255}))
+	tt.Frame()
+	if p := tt.Image().RGBAAt(30, 20); p.B != 255 || p.R > 10 {
+		t.Errorf("after Update: %v, want blue", p)
 	}
 }
