@@ -144,6 +144,18 @@ m.Style(s.Radius(12), ui.Animate(&ui.Transition{Animation: ui.Snappy}),
 	s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0)))
 ```
 
+`m.ItemStyle` styles the row of each item, and its submenus', over the
+theme's look and under the highlight: a slimmer row, or other corners.
+`m.SeparatorStyle` styles the line of each separator, which is 1 DIP
+high in the theme's `Border` color with a margin of 4 above and below: its
+color, or a margin setting it in from the panel's edges. Like `m.Style`,
+both reach the submenus made after them:
+
+```go
+m.ItemStyle(s.Padding(2, 8), s.Radius(6))
+m.SeparatorStyle(s.Margin(4, 8))
+```
+
 ### Every menu of a window
 
 `Context.SetMenuPresentation(ui.PopoverMenus)` draws every `ContextMenu`
