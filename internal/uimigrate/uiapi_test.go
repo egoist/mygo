@@ -87,9 +87,26 @@ func generateAPI(t *testing.T) []byte {
 	// the makers of elements with a method of their own named as a 0.x
 	// style method, by its name.
 	elementMethods := map[string]bool{}
+	// readers are Element's methods taking nothing and returning one value
+	// that is not an element: a chain of calls on an element leaves it
+	// there, as el.Bounds().Contains(p).
+	var readers []string
 	ems := types.NewMethodSet(types.NewPointer(ui.Scope().Lookup("Element").Type()))
 	for i := range ems.Len() {
-		elementMethods[ems.At(i).Obj().Name()] = true
+		fn := ems.At(i).Obj()
+		elementMethods[fn.Name()] = true
+		sig := fn.Type().(*types.Signature)
+		if !fn.Exported() || sig.Params().Len() != 0 || sig.Results().Len() != 1 {
+			continue
+		}
+		t := sig.Results().At(0).Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() == ui && strings.HasSuffix(n.Obj().Name(), "Element") {
+			continue
+		}
+		readers = append(readers, fn.Name())
 	}
 	elsewhere := map[string][]string{}
 	for _, name := range ui.Scope().Names() {
@@ -142,6 +159,7 @@ func generateAPI(t *testing.T) []byte {
 	writeSet(&b, "uiNames are the names package ui exports.", "uiNames", exported(ui))
 	writeSet(&b, "styleNames are the names package style exports.", "styleNames", exported(style))
 	writeSet(&b, "uiMethods are the methods of package ui's elements: Element and the *…Element types.", "uiMethods", keys(methods))
+	writeSet(&b, "elementReaders are Element's methods taking nothing and returning a value that is not an element.", "elementReaders", readers)
 	writeSet(&b, "elementFuncs are the functions of package ui returning an element or its parts.", "elementFuncs", makers)
 	writeSet(&b, "contextMethods are the methods of *ui.Context.", "contextMethods", keys(context))
 	b.WriteString("// stylesElsewhere are 0.x's style methods that some elements of 1.0 have\n" +
