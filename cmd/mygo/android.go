@@ -292,11 +292,17 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
+`)
+	launcher := `            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-`)
+`
+	// With a launcherAlias the launcher's entry is the alias's alone: one icon.
+	alias := c.Android.LauncherAlias
+	if alias == "" {
+		b.WriteString(launcher)
+	}
 	for _, s := range c.URLSchemes {
 		fmt.Fprintf(&b, `            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -317,6 +323,14 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
 `, h)
 	}
 	b.WriteString("        </activity>\n")
+	if alias != "" {
+		fmt.Fprintf(&b, `        <activity-alias
+            android:name=%q
+            android:targetActivity="dev.mygo.MyGoActivity"
+            android:exported="true">
+%s        </activity-alias>
+`, alias, launcher)
+	}
 	for _, x := range plugins.manifestApplication() {
 		b.WriteString(x + "\n")
 	}
