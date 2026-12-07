@@ -340,6 +340,12 @@ func TestOtherCode(t *testing.T) {
 			want: []string{`ui.Checkbox(v, "Done").Key("done").Disabled(false)`, "c := ui.Current()", "if c != nil {"},
 		},
 		{
+			// 1.0's scroll state, in code of 1.0, is left as it is.
+			name: "scroll state",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype page struct{ scroll *ui.ScrollState }\n\n" +
+				"func (p *page) view() {\n\tp.scroll = ui.NewScrollState()\n\tui.ScrollView().TrackScroll(p.scroll)\n}\n",
+		},
+		{
 			// Polling is left as it was, with what to do instead.
 			name: "polling",
 			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype app struct{ checked *ui.Signal[bool] }\n\n" +

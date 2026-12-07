@@ -1677,7 +1677,7 @@ func (m *migration) leftovers() {
 				}
 				m.todoOnce(x, hint)
 			}
-			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") {
+			if hint := changedHints[x.Sel.Name]; hint != "" && m.old && m.isUI(x, "") {
 				m.todoOnce(x, hint)
 			}
 			if m.isUI(x, "Selector") {
