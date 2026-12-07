@@ -1491,7 +1491,7 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 			// The font a text is laid out in is a ui.Style in 1.0.
 			if st, ok := m.fontStyle(call.Args[1]); ok {
 				call.Args[1] = st
-			} else if !m.fromStyle(call.Args[1]) {
+			} else if m.old && !m.fromStyle(call.Args[1]) {
 				m.todoOnce(call, "ui."+name+" takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))")
 			}
 		}
@@ -1782,7 +1782,7 @@ func (m *migration) leftovers() {
 				}
 				m.todoOnce(x, hint)
 			}
-			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") {
+			if hint := changedHints[x.Sel.Name]; hint != "" && m.isUI(x, "") && m.old {
 				m.todoOnce(x, hint)
 			}
 			if m.isUI(x, "Selector") {
