@@ -3,11 +3,19 @@
 package web
 
 import (
+	"bytes"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	"image/png"
 	"log"
 	"math"
 	"strconv"
+	"strings"
 	"syscall/js"
 	"unicode/utf8"
+
+	_ "golang.org/x/image/webp"
 
 	"github.com/egoist/mygo/internal/gpu/gl"
 	"github.com/egoist/mygo/internal/platform"
@@ -297,44 +305,21 @@ func (s *surface) listen() {
 		}
 		e.Call("preventDefault")
 		x, y := s.point(e)
-		list := e.Get("dataTransfer").Get("files")
-		names := make([]string, list.Length())
-		reads := make([]any, list.Length())
-		for i := range names {
-			f := list.Index(i)
-			names[i] = f.Get("name").String()
-			reads[i] = f.Call("arrayBuffer")
+		droppedFiles := jsFileList(e.Get("dataTransfer").Get("files"))
+		if len(droppedFiles) == 0 {
+			s.send(platform.SurfaceEvent{Kind: platform.FileDragLeave})
+			return
 		}
-		var done js.Func
-		done = js.FuncOf(func(_ js.Value, args []js.Value) any {
-			done.Release()
-			results := args[0]
-			s.w.b.sync(func() {
-				// Folders have no bytes to read: they are left out.
-				var kept []string
-				var data [][]byte
-				for i, name := range names {
-					r := results.Index(i)
-					if r.Get("status").String() != "fulfilled" {
-						continue
-					}
-					buf := js.Global().Get("Uint8Array").New(r.Get("value"))
-					b := make([]byte, buf.Length())
-					js.CopyBytesToGo(b, buf)
-					kept, data = append(kept, name), append(data, b)
-				}
-				if s.closed {
-					return
-				}
-				if len(kept) == 0 {
-					s.send(platform.SurfaceEvent{Kind: platform.FileDragLeave})
-					return
-				}
-				s.send(platform.SurfaceEvent{Kind: platform.FileDrop, X: x, Y: y, Files: drops.add(kept, data)})
-			})
-			return nil
+		readJSFiles(s.w.b, droppedFiles, func(kept, _ []string, data [][]byte) {
+			if s.closed {
+				return
+			}
+			if len(kept) == 0 {
+				s.send(platform.SurfaceEvent{Kind: platform.FileDragLeave})
+				return
+			}
+			s.send(platform.SurfaceEvent{Kind: platform.FileDrop, X: x, Y: y, Files: drops.add(kept, data)})
 		})
-		js.Global().Get("Promise").Call("allSettled", reads).Call("then", done)
 	})
 
 	s.on(in, "focus", true, func(js.Value) {
@@ -380,33 +365,128 @@ func (s *surface) listen() {
 	})
 	s.on(in, "copy", false, func(e js.Value) { s.copy(e, "copy") })
 	s.on(in, "cut", false, func(e js.Value) { s.copy(e, "cut") })
-	s.on(in, "paste", false, func(e js.Value) {
-		e.Call("preventDefault")
-		data := e.Get("clipboardData")
-		if data.IsNull() || data.IsUndefined() {
-			return
-		}
-		// The text formats pasted: plain text, HTML, and those of apps.
-		var reps []transfer.Representation
-		types := data.Get("types")
+	s.on(in, "paste", false, func(e js.Value) { s.paste(e) })
+}
+
+// paste reads the browser's clipboardData into the backend's clipboard before
+// forwarding the paste command. Plain text and HTML are read synchronously;
+// pasted images and files are read asynchronously via File.arrayBuffer(),
+// exposed as transfer.PNG (for Clipboard.ReadImage / ReadFormat) and as
+// virtual /mygo-drop paths (for Clipboard.ReadFiles / os.ReadFile).
+func (s *surface) paste(e js.Value) {
+	e.Call("preventDefault")
+	data := e.Get("clipboardData")
+	if data.IsNull() || data.IsUndefined() {
+		return
+	}
+	// The text formats pasted: plain text, HTML, and those of apps.
+	var reps []transfer.Representation
+	if types := data.Get("types"); !types.IsNull() && !types.IsUndefined() {
 		for i := range types.Length() {
-			f := types.Index(i).String()
-			if f == "Files" {
+			f := jsString(types.Index(i))
+			if f == "" || f == "Files" {
 				continue
 			}
-			if v := data.Call("getData", f).String(); v != "" {
+			if v := jsString(data.Call("getData", f)); v != "" {
 				reps = append(reps, transfer.Bytes(transfer.Format(f), []byte(v)))
 			}
 		}
+	}
+	text := jsString(data.Call("getData", "text/plain"))
+	pastedFiles := clipboardFiles(data)
+	if len(pastedFiles) == 0 {
 		s.w.b.mu.Lock()
-		s.w.b.clip = data.Call("getData", "text/plain").String()
+		s.w.b.clip = text
 		s.w.b.clipData = transfer.Data{}
 		if len(reps) > 0 {
 			s.w.b.clipData = transfer.New(transfer.NewItem(reps...))
 		}
 		s.w.b.mu.Unlock()
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: "paste"})
+		return
+	}
+	readJSFiles(s.w.b, pastedFiles, func(kept, mimes []string, blobs [][]byte) {
+		if s.closed {
+			return
+		}
+		var items []transfer.Item
+		var primaryReps []transfer.Representation
+		var pngBytes []byte
+		for i, blob := range blobs {
+			if len(blob) == 0 {
+				continue
+			}
+			mime := mimes[i]
+			if pngBytes == nil && (strings.HasPrefix(mime, "image/") || isPNG(blob)) {
+				pngBytes = imageToPNG(mime, blob)
+				if len(pngBytes) > 0 {
+					primaryReps = append(primaryReps, transfer.Bytes(transfer.PNG, pngBytes))
+				}
+				if mime != "" && mime != string(transfer.PNG) && !strings.ContainsAny(mime, "\x00\r\n") {
+					primaryReps = append(primaryReps, transfer.Bytes(transfer.Format(mime), blob))
+				}
+			}
+		}
+		primaryReps = append(primaryReps, reps...)
+		if len(primaryReps) > 0 {
+			items = append(items, transfer.NewItem(primaryReps...))
+		}
+		if len(kept) > 0 {
+			paths := drops.add(kept, blobs)
+			if fd, err := transfer.FileData(paths...); err == nil {
+				items = append(items, fd.Items()...)
+			}
+		}
+		s.w.b.mu.Lock()
+		s.w.b.clip = text
+		s.w.b.clipData = transfer.Data{}
+		if len(items) > 0 {
+			s.w.b.clipData = transfer.New(items...)
+		}
+		s.w.b.mu.Unlock()
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: "paste"})
 	})
+}
+
+func clipboardFiles(data js.Value) []js.Value {
+	var out []js.Value
+	if items := data.Get("items"); !items.IsNull() && !items.IsUndefined() {
+		for i := range items.Length() {
+			item := items.Index(i)
+			if item.IsNull() || item.IsUndefined() || jsString(item.Get("kind")) != "file" {
+				continue
+			}
+			f := item.Call("getAsFile")
+			if !f.IsNull() && !f.IsUndefined() {
+				out = append(out, f)
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	return jsFileList(data.Get("files"))
+}
+
+var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+
+func isPNG(b []byte) bool {
+	return bytes.HasPrefix(b, pngMagic)
+}
+
+func imageToPNG(mime string, raw []byte) []byte {
+	if mime == "image/png" || isPNG(raw) {
+		return raw
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 // lineHeight is how many DIPs a line of a wheel scrolls.

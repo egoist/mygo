@@ -3,7 +3,12 @@
 package web
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"io/fs"
 	"os"
 	"path"
@@ -11,8 +16,10 @@ import (
 	"slices"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/transfer"
 )
 
 func TestKeyOf(t *testing.T) {
@@ -431,5 +438,271 @@ func TestInputMode(t *testing.T) {
 		if got := inputMode(tc.state); got != tc.want {
 			t.Errorf("inputMode(%+v) = %q, want %q", tc.state, got, tc.want)
 		}
+	}
+}
+
+func makeMockJSFile(name, mime string, raw []byte) (js.Value, func()) {
+	u8 := js.Global().Get("Uint8Array").New(len(raw))
+	js.CopyBytesToJS(u8, raw)
+	buf := u8.Get("buffer")
+	abFn := js.FuncOf(func(js.Value, []js.Value) any {
+		return js.Global().Get("Promise").Call("resolve", buf)
+	})
+	f := js.Global().Get("Object").New()
+	f.Set("name", name)
+	f.Set("type", mime)
+	f.Set("arrayBuffer", abFn)
+	return f, abFn.Release
+}
+
+func makeTinyImage(t *testing.T, asJPEG bool) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	var buf bytes.Buffer
+	if asJPEG {
+		if err := jpeg.Encode(&buf, img, nil); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+type pasteTestHandler struct {
+	platform.WindowHandler
+	events chan platform.SurfaceEvent
+}
+
+func (h *pasteTestHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
+	h.events <- ev
+	return true
+}
+
+func TestPasteImage(t *testing.T) {
+	installFiles()
+	for _, tc := range []struct {
+		name   string
+		fname  string
+		mime   string
+		asJPEG bool
+	}{
+		{"png", "shot.png", "image/png", false},
+		{"jpeg_converted_to_png", "", "image/jpeg", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := makeTinyImage(t, tc.asJPEG)
+			fileObj, releaseFile := makeMockJSFile(tc.fname, tc.mime, raw)
+			defer releaseFile()
+
+			getAsFile := js.FuncOf(func(js.Value, []js.Value) any { return fileObj })
+			defer getAsFile.Release()
+			item := js.Global().Get("Object").New()
+			item.Set("kind", "file")
+			item.Set("type", tc.mime)
+			item.Set("getAsFile", getAsFile)
+
+			getData := js.FuncOf(func(js.Value, []js.Value) any { return "" })
+			defer getData.Release()
+			cd := js.Global().Get("Object").New()
+			cd.Set("types", js.ValueOf([]any{"Files"}))
+			cd.Set("items", js.ValueOf([]any{item}))
+			cd.Set("getData", getData)
+
+			prevent := js.FuncOf(func(js.Value, []js.Value) any { return nil })
+			defer prevent.Release()
+			ev := js.Global().Get("Object").New()
+			ev.Set("clipboardData", cd)
+			ev.Set("preventDefault", prevent)
+
+			h := &pasteTestHandler{events: make(chan platform.SurfaceEvent, 1)}
+			b := &Backend{}
+			s := &surface{w: &window{b: b, h: h}}
+			s.paste(ev)
+
+			select {
+			case got := <-h.events:
+				if got.Kind != platform.SurfaceCommand || got.Text != "paste" {
+					t.Fatalf("event = %+v, want paste command", got)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for paste event")
+			}
+
+			gotPNG := b.Clipboard().ReadImage()
+			if len(gotPNG) == 0 || !isPNG(gotPNG) {
+				t.Fatalf("ReadImage returned %d bytes (isPNG=%v)", len(gotPNG), isPNG(gotPNG))
+			}
+			if !tc.asJPEG && !bytes.Equal(gotPNG, raw) {
+				t.Errorf("ReadImage bytes mismatch for PNG")
+			}
+
+			d, err := b.Clipboard().ReadData([]transfer.Format{transfer.FileList})
+			if err != nil {
+				t.Fatalf("ReadData(FileList) = %v", err)
+			}
+			paths, err := d.Files()
+			if err != nil || len(paths) != 1 {
+				t.Fatalf("Files() = %v, %v", paths, err)
+			}
+			gotFile, err := os.ReadFile(paths[0])
+			if err != nil || !bytes.Equal(gotFile, raw) {
+				t.Errorf("ReadFile(%s) = %d bytes, %v (want %d bytes)", paths[0], len(gotFile), err, len(raw))
+			}
+		})
+	}
+}
+
+func TestPasteTextAndHTML(t *testing.T) {
+	getData := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		switch args[0].String() {
+		case "text/plain":
+			return "hello"
+		case "text/html":
+			return "<b>hello</b>"
+		default:
+			return ""
+		}
+	})
+	defer getData.Release()
+	cd := js.Global().Get("Object").New()
+	cd.Set("types", js.ValueOf([]any{"text/plain", "text/html"}))
+	cd.Set("getData", getData)
+
+	prevent := js.FuncOf(func(js.Value, []js.Value) any { return nil })
+	defer prevent.Release()
+	ev := js.Global().Get("Object").New()
+	ev.Set("clipboardData", cd)
+	ev.Set("preventDefault", prevent)
+
+	h := &pasteTestHandler{events: make(chan platform.SurfaceEvent, 1)}
+	b := &Backend{}
+	s := &surface{w: &window{b: b, h: h}}
+	s.paste(ev)
+
+	evGot := <-h.events
+	if evGot.Kind != platform.SurfaceCommand || evGot.Text != "paste" {
+		t.Fatalf("event = %+v, want paste command", evGot)
+	}
+	if got := b.Clipboard().ReadText(); got != "hello" {
+		t.Errorf("ReadText() = %q, want %q", got, "hello")
+	}
+	if got := b.Clipboard().ReadHTML(); got != "<b>hello</b>" {
+		t.Errorf("ReadHTML() = %q, want %q", got, "<b>hello</b>")
+	}
+	if got := b.Clipboard().ReadImage(); got != nil {
+		t.Errorf("ReadImage() = %d bytes, want nil", len(got))
+	}
+}
+
+func TestDialogAccept(t *testing.T) {
+	got := dialogAccept([]platform.FileFilter{
+		{Name: "Images", Extensions: []string{"png", ".jpg", "*.webp", "*"}, MIMETypes: []string{"image/*"}},
+		{Name: "Dup", Extensions: []string{"png"}},
+	})
+	if want := "image/*,.png,.jpg,.webp"; got != want {
+		t.Errorf("dialogAccept = %q, want %q", got, want)
+	}
+}
+
+func TestShowOpenDialog(t *testing.T) {
+	installFiles()
+	b := &Backend{}
+
+	// Directory-only selection remains unsupported in browsers.
+	var dirErr error
+	b.Dialogs().ShowOpenDialog(nil, &platform.OpenDialogOptions{OpenDirectories: true}, func(_ []string, err error) {
+		dirErr = err
+	})
+	if !errors.Is(dirErr, platform.ErrUnsupported) {
+		t.Fatalf("OpenDirectories err = %v, want ErrUnsupported", dirErr)
+	}
+
+	// Mock document.createElement("input") for file selection and cancel.
+	origDoc := js.Global().Get("document")
+	defer js.Global().Set("document", origDoc)
+
+	for _, tc := range []struct {
+		name     string
+		canceled bool
+	}{
+		{"selected", false},
+		{"canceled", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte("picked-content")
+			fileObj, releaseFile := makeMockJSFile("photo.png", "image/png", raw)
+			defer releaseFile()
+
+			listeners := map[string]js.Value{}
+			addListener := js.FuncOf(func(_ js.Value, args []js.Value) any {
+				listeners[args[0].String()] = args[1]
+				return nil
+			})
+			defer addListener.Release()
+
+			input := js.Global().Get("Object").New()
+			input.Set("addEventListener", addListener)
+			clickFn := js.FuncOf(func(js.Value, []js.Value) any {
+				if tc.canceled {
+					listeners["cancel"].Invoke()
+				} else {
+					input.Set("files", js.ValueOf([]any{fileObj}))
+					listeners["change"].Invoke()
+				}
+				return nil
+			})
+			defer clickFn.Release()
+			input.Set("click", clickFn)
+
+			createEl := js.FuncOf(func(js.Value, []js.Value) any { return input })
+			defer createEl.Release()
+			doc := js.Global().Get("Object").New()
+			doc.Set("createElement", createEl)
+			js.Global().Set("document", doc)
+
+			done := make(chan struct {
+				paths []string
+				err   error
+			}, 1)
+			b.Dialogs().ShowOpenDialog(nil, &platform.OpenDialogOptions{
+				OpenFiles: true,
+				Multiple:  true,
+				Filters:   []platform.FileFilter{{Extensions: []string{"png"}}},
+			}, func(paths []string, err error) {
+				done <- struct {
+					paths []string
+					err   error
+				}{paths, err}
+			})
+
+			select {
+			case res := <-done:
+				if res.err != nil {
+					t.Fatalf("ShowOpenDialog err = %v", res.err)
+				}
+				if tc.canceled {
+					if res.paths != nil {
+						t.Errorf("canceled paths = %v, want nil", res.paths)
+					}
+					return
+				}
+				if input.Get("type").String() != "file" || !input.Get("multiple").Bool() || input.Get("accept").String() != ".png" {
+					t.Errorf("input attrs: type=%v multiple=%v accept=%v", input.Get("type"), input.Get("multiple"), input.Get("accept"))
+				}
+				if len(res.paths) != 1 {
+					t.Fatalf("paths = %v, want 1 file", res.paths)
+				}
+				got, err := os.ReadFile(res.paths[0])
+				if err != nil || !bytes.Equal(got, raw) {
+					t.Errorf("ReadFile(%s) = %q, %v; want %q", res.paths[0], got, err, raw)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for ShowOpenDialog callback")
+			}
+		})
 	}
 }
