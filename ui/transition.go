@@ -1702,12 +1702,15 @@ func (e *engine) slide(id nodeID, dx, dy float32, a Animation) {
 		m.tracks[propPosition] = t
 	} else {
 		// Where it shows stays where it was: its offset grows by what its
-		// place moved, and goes on to it as it went.
+		// place moved, and goes on to it as it went, a spring at its speed,
+		// a curve again from there: a curve's values come from where it
+		// started, and one turned back would be at its place at once.
 		t.advance(now)
 		t.value[0] += float64(dx)
 		t.value[1] += float64(dy)
-		t.from[0] += float64(dx)
-		t.from[1] += float64(dy)
+		if t.curve {
+			t.from, t.start = t.value, t.at
+		}
 	}
 	t.to([]float64{0, 0}, a, now)
 	e.startMoving(id, m)
