@@ -62,6 +62,9 @@ type TextShape struct {
 	NoBreakWords bool
 	// Balance and Pretty wrap lines as s.Balance and s.Pretty do.
 	Balance, Pretty bool
+	// BreakAll breaks lines between any two graphemes, within words too, as
+	// Element.BreakAll does.
+	BreakAll bool
 }
 
 // ShapeRichText lays spans out as ShapeText lays a string, wrapping at
@@ -108,8 +111,11 @@ func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layou
 	if shape.Pretty {
 		sys.UsePretty()
 	}
+	if shape.BreakAll {
+		sys.UseBreakAll()
+	}
 	p := text.Params{Text: b.String(), Style: ts, Width: shape.Width, KeepSpaces: true, RTL: shape.RTL,
-		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty}
+		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty, BreakAll: shape.BreakAll}
 	if len(runs) > 1 || len(runs) == 1 && !sameFont(runs[0], text.Span{End: runs[0].End}) {
 		p.Spans = text.EncodeSpans(runs)
 	}

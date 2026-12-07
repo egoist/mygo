@@ -1,12 +1,26 @@
 package ui
 
-// What Element.TruncateMiddle, TruncateStart and PreserveSpaces set of a
-// text (nodeExt.textCut).
+// What Element.TruncateMiddle, TruncateStart, PreserveSpaces and BreakAll
+// set of a text (nodeExt.textCut).
 const (
 	cutMiddle uint8 = 1 << iota
 	cutStart
 	keepSpaces
+	breakAll
 )
+
+// BreakAll breaks lines of the element's text between any two graphemes,
+// within words too, as CSS's word-break: break-all does: a dense log line,
+// path or JSON string fills the available width instead of leaving a short
+// line before a long word. Combining sequences and emoji stay intact, and
+// selecting or copying yields the original text.
+func (el Element) BreakAll() Element {
+	if el.node() != 0 {
+		el.c.e.text.UseBreakAll()
+		el.setTextCut(breakAll)
+	}
+	return el
+}
 
 // TruncateMiddle puts the ellipsis of a text that its style's MaxLines
 // cuts in the middle of its last line rather than at its end, so that it

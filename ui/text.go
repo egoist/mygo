@@ -479,14 +479,14 @@ func (e *engine) textHeight(id nodeID, width float32) float32 {
 func (e *engine) textWidest(id nodeID) float32 {
 	p, _ := e.textParams(id, 0.01)
 	p.MaxLines, p.Ellipsis, p.TruncateMiddle, p.TruncateStart = 0, "", false, false
-	key := widestWord{text: p.Text, spans: p.Spans, style: p.Style}
-	if m, ok := e.widest[id]; ok && m.text == key.text && m.spans == key.spans && m.style == key.style {
+	key := widestWord{text: p.Text, spans: p.Spans, style: p.Style, breakAll: p.BreakAll}
+	if m, ok := e.widest[id]; ok && m.text == key.text && m.spans == key.spans && m.style == key.style && m.breakAll == key.breakAll {
 		return m.w
 	}
 	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
 	tc := &e.tcache[id]
 	sameKey := tc.l != nil && sameTextKey(&tc.l.Params, &p)
-	if sameKey && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
+	if !p.BreakAll && sameKey && !p.RTL && p.Spans == "" && !p.KeepSpaces &&
 		tc.l.Params.Width == 0 && !tc.l.Truncated && !tc.l.Params.KeepSpaces {
 		if w, ok := widestPlainASCII(tc.l); ok {
 			return w
@@ -510,6 +510,7 @@ func (e *engine) textWidest(id nodeID) float32 {
 type widestWord struct {
 	text, spans string
 	style       text.Style
+	breakAll    bool
 	w           float32
 }
 
@@ -594,6 +595,7 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		}
 		p.TruncateMiddle, p.TruncateStart = x.textCut&cutMiddle != 0, x.textCut&cutStart != 0
 		p.KeepSpaces = x.textCut&keepSpaces != 0
+		p.BreakAll = x.textCut&breakAll != 0
 	}
 	if width < inf {
 		// No room is a width, the narrowest: a layout's 0 is none.

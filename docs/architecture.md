@@ -4792,7 +4792,12 @@ closed window is retained.
   is a word alone, bisecting for the widest width at which the line
   before gives it a word and they stay two, at a space
   (`System.prettyLines`), which the first text or `TextShape` asking for
-  it turns on (`System.UsePretty`). The layout cache keys both with
+  it turns on (`System.UsePretty`). `Params.BreakAll`
+  (`Element.BreakAll`, `TextShape.BreakAll`) breaks lines between any two
+  graphemes in one shared pass (`System.breakAllLines`), linked only when
+  asked for (`System.UseBreakAll`), slicing unbroken shaping on plain runs
+  and reshaping split ligatures, mixed BiDi, joining scripts and tabbed
+  lines so every engine breaks alike. The layout cache keys them with
   the other params, so a build lays it out once.
   A `RichText` is made of the elements made inside it
   (`ui/richtext_compose.go`): a `Text`, `Textf`, `Link` or `Spans` made
