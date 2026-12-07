@@ -90,7 +90,7 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		key := filepath.Dir(name) + "\x00" + f.Name.Name
 		facts := takes[key]
 		if facts == nil {
-			facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
+			facts = &packageFacts{funcs: map[string]contextFunc{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 			takes[key] = facts
 		}
 		facts.addFields(f, alias)
@@ -100,7 +100,9 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 				continue
 			}
 			if i := contextParam(d.Type, alias); i >= 0 {
-				facts.funcs[d.Name.Name] = i
+				if cf, ok := newContextFunc(d.Type, i, alias); ok {
+					facts.funcs[d.Name.Name] = cf
+				}
 			}
 			if r := d.Type.Results; r != nil && len(r.List) == 1 && len(r.List[0].Names) <= 1 && isElementType(r.List[0].Type, alias) {
 				facts.elements[d.Name.Name] = true
@@ -219,8 +221,8 @@ func nativeUpdater(f *ast.File) bool {
 // packageFacts are what a package's files share.
 type packageFacts struct {
 	// funcs are the package's functions and methods taking a
-	// *ui.Context, by name, with the index of that parameter.
-	funcs map[string]int
+	// *ui.Context, by name.
+	funcs map[string]contextFunc
 	// elements are its functions and methods returning an element of
 	// ui, by name.
 	elements map[string]bool
@@ -275,6 +277,35 @@ func importName(f *ast.File, path string) string {
 		}
 	}
 	return ""
+}
+
+// contextFunc is a function of the package taking a *ui.Context: the
+// index of that parameter, and how many it takes, to tell its calls
+// from those of another type's method of its name.
+type contextFunc struct {
+	index, params int
+	variadic      bool
+}
+
+// newContextFunc describes a function type whose context is parameter
+// index; not one taking c, d *ui.Context, which keeps them.
+func newContextFunc(ft *ast.FuncType, index int, alias string) (contextFunc, bool) {
+	f := contextFunc{index: index}
+	for _, field := range ft.Params.List {
+		if isContextType(field.Type, alias) && len(field.Names) > 1 {
+			return f, false
+		}
+		f.params += max(1, len(field.Names))
+		_, f.variadic = field.Type.(*ast.Ellipsis)
+	}
+	return f, true
+}
+
+// takes reports whether call, of a function of its name, gives the
+// context at i: its arguments are as many as the function's parameters.
+func (f contextFunc) takes(call *ast.CallExpr, i int) bool {
+	n := len(call.Args)
+	return i == f.index && (n == f.params || f.variadic && n >= f.params-1)
 }
 
 // contextParam returns the index of a function type's *ui.Context
@@ -344,6 +375,10 @@ type migration struct {
 	// take it with ui.Current().
 	ctx     map[*ast.Object]bool
 	current map[*ast.BlockStmt]string
+	// given are the local variables given as a context to a function
+	// that lost it, whose declaration of ui.Current() goes with their
+	// last use.
+	given map[*ast.Object]bool
 	// migrated are the bodies of functions that took a context: the
 	// view code whose plain control flow the TODOs point at.
 	migrated []*ast.BlockStmt
@@ -381,12 +416,12 @@ type migration struct {
 
 func newMigration(fs *token.FileSet, f *ast.File, alias string, facts *packageFacts) *migration {
 	if facts == nil {
-		facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
+		facts = &packageFacts{funcs: map[string]contextFunc{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 		facts.addFields(f, alias)
 	}
 	m := &migration{
 		fs: fs, f: f, ui: alias, facts: facts,
-		ctx: map[*ast.Object]bool{}, current: map[*ast.BlockStmt]string{},
+		ctx: map[*ast.Object]bool{}, current: map[*ast.BlockStmt]string{}, given: map[*ast.Object]bool{},
 		todos: map[ast.Stmt][]string{}, declTodos: map[ast.Decl][]string{}, parents: map[ast.Node]ast.Node{},
 		elements: map[*ast.Object]bool{}, themes: map[*ast.Object]bool{},
 		made: map[*ast.CompositeLit]bool{}, noted: map[string]bool{},
@@ -617,6 +652,7 @@ func (m *migration) run() {
 	m.setParents()
 	m.leftovers()
 	m.flowTODOs()
+	m.dropUnusedCurrent()
 	m.takeCurrent()
 	m.fixImports()
 }
@@ -1534,16 +1570,25 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 	}
 	// Any other call: the context goes, as it went from ui's types'
 	// methods (Router.View) and from the package's functions.
+	f, own := m.facts.funcs[name]
 	args := call.Args[:0]
 	for i, arg := range call.Args {
 		switch {
 		case m.isContext(arg):
 			continue
-		case m.isContextKey(arg):
-			if j, ok := m.facts.funcs[name]; ok && j == i {
-				m.todo(call, name+" no longer takes a context: give the key to the element it makes with .Key")
-				continue
+		case own && f.takes(call, i) && m.isContextKey(arg):
+			m.todo(call, name+" no longer takes a context: give the key to the element it makes with .Key")
+			continue
+		case own && f.takes(call, i):
+			// The function lost its context whatever gives it here
+			// (ui.Current(), a variable of it): its call must too.
+			if id, ok := arg.(*ast.Ident); ok && id.Obj != nil {
+				m.given[id.Obj] = true
 			}
+			if !m.isCurrent(arg) && !m.isCurrentVar(arg) {
+				m.todo(call, name+" reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type")
+			}
+			continue
 		}
 		args = append(args, arg)
 	}
@@ -2204,6 +2249,79 @@ func (m *migration) makesElements(n ast.Node) bool {
 		return true
 	})
 	return found
+}
+
+// isCurrentVar reports whether e is a variable declared c := ui.Current().
+func (m *migration) isCurrentVar(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok || id.Obj == nil {
+		return false
+	}
+	as, ok := id.Obj.Decl.(*ast.AssignStmt)
+	return ok && as.Tok == token.DEFINE && len(as.Lhs) == 1 && len(as.Rhs) == 1 && m.isCurrent(as.Rhs[0])
+}
+
+// currentSetter returns the variable a statement declares or sets to
+// ui.Current() (c := ui.Current(), c = ui.Current(), var c *ui.Context),
+// or nil.
+func (m *migration) currentSetter(stmt ast.Stmt) *ast.Ident {
+	switch s := stmt.(type) {
+	case *ast.AssignStmt:
+		if (s.Tok == token.DEFINE || s.Tok == token.ASSIGN) && len(s.Lhs) == 1 && len(s.Rhs) == 1 && m.isCurrent(s.Rhs[0]) {
+			id, _ := s.Lhs[0].(*ast.Ident)
+			return id
+		}
+	case *ast.DeclStmt:
+		gd, ok := s.Decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR || len(gd.Specs) != 1 {
+			return nil
+		}
+		vs := gd.Specs[0].(*ast.ValueSpec)
+		if len(vs.Names) == 1 && len(vs.Values) == 0 && isContextType(vs.Type, m.ui) {
+			return vs.Names[0]
+		}
+	}
+	return nil
+}
+
+// dropUnusedCurrent removes the declarations and settings of a context
+// variable given only to functions that lost their context: left, it
+// would not build.
+func (m *migration) dropUnusedCurrent() {
+	if len(m.given) == 0 {
+		return
+	}
+	setters := map[*ast.Ident]bool{}
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		if stmt, ok := n.(ast.Stmt); ok {
+			if id := m.currentSetter(stmt); id != nil {
+				setters[id] = true
+			}
+		}
+		return true
+	})
+	used := map[*ast.Object]bool{}
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Obj != nil && m.given[id.Obj] && !setters[id] {
+			used[id.Obj] = true
+		}
+		return true
+	})
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		block, ok := n.(*ast.BlockStmt)
+		if !ok {
+			return true
+		}
+		kept := block.List[:0]
+		for _, stmt := range block.List {
+			if id := m.currentSetter(stmt); id != nil && id.Obj != nil && m.given[id.Obj] && !used[id.Obj] {
+				continue
+			}
+			kept = append(kept, stmt)
+		}
+		block.List = kept
+		return true
+	})
 }
 
 // takeCurrent declares c := ui.Current() in the functions that lost

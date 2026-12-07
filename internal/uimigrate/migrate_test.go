@@ -432,6 +432,39 @@ func TestOtherCode(t *testing.T) {
 	if a := string(got["a.go"].Source); !strings.Contains(a, "func header(title string) ui.Element {") {
 		t.Errorf("a.go:\n%s", a)
 	}
+
+	// Its calls lose the context whatever gives it, as in 1.0's code,
+	// where it is ui.Current()'s: a call left with it would not build.
+	// A method of another type, taking other arguments, keeps its own.
+	files := map[string][]byte{
+		"a.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype app struct{}\n\n" +
+			"func (a *app) shellIn(c *ui.Context) string { return c.Theme().Name }\n\nfunc header(c *ui.Context, title string) {}\n"),
+		"b.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype other struct{}\n\nfunc (other) header(v any) {}\n\n" +
+			"func (a *app) view() {\n\tc := ui.Current()\n\tui.Text(func() string { return a.shellIn(c) })\n\theader(ui.Current(), \"x\")\n\theader(c, \"y\")\n\tother{}.header(c)\n}\n\n" +
+			"func (a *app) bar() {\n\tc := ui.Current()\n\theader(c, \"z\")\n}\n\n" +
+			"func (a *app) kept(run func(func())) {\n\tvar c *ui.Context\n\trun(func() { c = ui.Current() })\n\theader(c, \"w\")\n}\n"),
+	}
+	got, err = Files(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(got["b.go"].Source)
+	for _, want := range []string{"return a.shellIn() })", `header("x")`, `header("y")`, "other{}.header(c)", "func (a *app) bar() {\n\theader(\"z\")\n}",
+		"\trun(func() {})\n\t// TODO(mygo 1.0): header reads ui.Current() itself in 1.0"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("b.go has no %q:\n%s", want, b)
+		}
+	}
+	if strings.Count(b, "TODO") != 1 || strings.Contains(b, "var c") {
+		t.Errorf("b.go wants one TODO, at the call given a context taken elsewhere, and no c left:\n%s", b)
+	}
+	if a := string(got["a.go"].Source); !strings.Contains(a, "func (a *app) shellIn() string {") {
+		t.Errorf("a.go:\n%s", a)
+	}
+	files["a.go"], files["b.go"] = got["a.go"].Source, got["b.go"].Source
+	if again, err := Files(files); err != nil || again["a.go"].Changed || again["b.go"].Changed {
+		t.Errorf("a second migration changed them (%v):\n%s\n%s", err, again["a.go"].Source, again["b.go"].Source)
+	}
 }
 
 // TestFlowOverState points only at the if, for and switch whose way may
