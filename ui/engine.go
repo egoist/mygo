@@ -1522,7 +1522,8 @@ func (el Element) Label[V StringValue](v V) Element {
 		e := el.c.e
 		bindString(v, func(s string) {
 			if el.node() != 0 {
-				e.x(id).label = s
+				x := e.x(id)
+				x.label, x.named = s, s != ""
 				e.mark(id, dirtyAccess)
 			}
 		})

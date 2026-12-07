@@ -84,16 +84,18 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		}
 		files[name] = f
 		alias := importName(f, uiPath)
-		if alias == "" {
-			continue
-		}
 		key := filepath.Dir(name) + "\x00" + f.Name.Name
 		facts := takes[key]
 		if facts == nil {
 			facts = &packageFacts{funcs: map[string]contextFunc{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 			takes[key] = facts
 		}
+		// The fields of a file that does not import ui too: they hold
+		// something else, under names elements' fields may have.
 		facts.addFields(f, alias)
+		if alias == "" {
+			continue
+		}
 		for _, decl := range f.Decls {
 			d, ok := decl.(*ast.FuncDecl)
 			if !ok {

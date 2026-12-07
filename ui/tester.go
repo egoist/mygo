@@ -903,7 +903,7 @@ func (t *Tester) Texts() []string {
 // label, or the placeholder of an input, which names it while it has
 // none of its own.
 func (t *Tester) labelShown(id nodeID, x *nodeExt) bool {
-	if ed, ok := x.widget.(*textEdit); ok && ed.placeholder == x.label {
+	if _, ok := x.widget.(*textEdit); ok && !x.named {
 		return true
 	}
 	e := t.e
