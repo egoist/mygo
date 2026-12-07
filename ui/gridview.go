@@ -167,7 +167,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	if e.rowMenu == nil {
 		e.rowMenu = chosenRowMenu
 	}
-	bindItems(items, func(list []T) {
+	bindItems(el.Valid, items, func(list []T) {
 		g.items = list
 		g.gen++
 		v.setItems(g.rows())

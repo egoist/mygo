@@ -205,7 +205,7 @@ func List[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(
 		row(r.item, ListRow{r})
 	}
 	l.Role(RoleList)
-	bindItems(items, l.setItems)
+	bindItems(l.Valid, items, l.setItems)
 	return l
 }
 
@@ -435,7 +435,9 @@ func (l *ListElement[T, K]) setItems(list []T) {
 
 // bindItems calls set with items now and as they change: every time
 // what gives them runs, as a slice changed in place is the same slice.
-func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
+// Once alive reports the element they show in gone, it stops: the
+// element's id may be another's by then (#3045).
+func bindItems[T any, V ListValue[T]](alive func() bool, items V, set func([]T)) {
 	var get func() []T
 	switch x := any(items).(type) {
 	case []T:
@@ -450,7 +452,7 @@ func bindItems[T any, V ListValue[T]](items V, set func([]T)) {
 	default:
 		get, _ = asyncRead(x).(func() []T)
 	}
-	reactive.NewWatch(get, func(list, _ []T) { set(list) }, nil)
+	watchWhile(alive, get, func(list, _ []T) { set(list) }, nil)
 }
 
 // RowHeight gives every row the height h, which spares measuring them:
