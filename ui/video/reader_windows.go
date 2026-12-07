@@ -46,6 +46,7 @@ var (
 	mfMediaTypeVideo                            = guid{0x73646976, 0x0000, 0x0010, [8]byte{0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}}
 	mfVideoFormatNV12                           = guid{0x3231564e, 0x0000, 0x0010, [8]byte{0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}}
 	iidIMF2DBuffer                              = guid{0x7dc9d5f9, 0x9ed9, 0x44ec, [8]byte{0x9b, 0xbf, 0x06, 0x00, 0xbb, 0x58, 0x9f, 0xbb}}
+	iidIMF2DBuffer2                             = guid{0x33ae5ea6, 0x4316, 0x436f, [8]byte{0x8d, 0xdd, 0xd7, 0x3d, 0x22, 0xf8, 0x29, 0xec}}
 	guidNull                                    = guid{}
 )
 
@@ -70,6 +71,9 @@ const (
 	bufferGetCurrentLength          = 5
 	buffer2DLock2D                  = 3
 	buffer2DUnlock2D                = 4
+	buffer2DLock2DSize              = 10 // IMF2DBuffer2, after IMF2DBuffer's seven
+
+	mf2DBufferLockRead = 1 // MF2DBuffer_LockFlags_Read
 )
 
 const (
@@ -104,7 +108,12 @@ type mfReader struct {
 	cur, next       uintptr
 	curPTS, nextPTS time.Duration
 	positioned      bool
-	given, ended    bool
+	// origin is when the stream's first picture starts as the reader
+	// tells it, which counts as 0: Windows on Arm's MPEG-4 reader ignores
+	// edit lists, and an H.264 stream with B-frames starts as late as
+	// they reorder (two frames, as x264 writes them).
+	origin       time.Duration
+	given, ended bool
 }
 
 // comThread runs the calling goroutine on its thread, in COM's
@@ -178,6 +187,7 @@ func newFrameReader(path string) (frameReader, error) {
 		r.inf.duration = time.Duration(pv.val) * 100
 	}
 	procPropVariantClear.Call(uintptr(unsafe.Pointer(&pv)))
+	r.origin = r.firstPTS()
 	if r.inf.w <= 0 || r.inf.h <= 0 {
 		r.close()
 		return nil, errors.New("video: the video track of " + path + " has no size")
@@ -186,6 +196,30 @@ func newFrameReader(path string) (frameReader, error) {
 }
 
 func (r *mfReader) info() readerInfo { return r.inf }
+
+// firstPTS is when the stream's first picture starts, as the reader tells
+// it: of its first sample as stored, which is a keyframe, the first
+// picture shown, read before anything is decoded. The reader reads from
+// its start again after.
+func (r *mfReader) firstPTS() time.Duration {
+	var stream, flags uint32
+	var ts int64
+	var sample uintptr
+	for range 8 {
+		hr := call(r.reader, readerReadSample, mfFirstVideoStream, 0, uintptr(unsafe.Pointer(&stream)), uintptr(unsafe.Pointer(&flags)), uintptr(unsafe.Pointer(&ts)), uintptr(unsafe.Pointer(&sample)))
+		if failed(hr) || flags&(mfReaderError|mfReaderEndOfStream) != 0 {
+			break
+		}
+		if sample != 0 {
+			free(&sample)
+			if ts > 0 && ts < int64(time.Second/100) {
+				return time.Duration(ts) * 100
+			}
+			break
+		}
+	}
+	return 0
+}
 
 // output has the reader decode NV12 at w×h.
 func (r *mfReader) output(w, h int) error {
@@ -232,7 +266,7 @@ func (r *mfReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration
 			} else if r.next == 0 {
 				continue // a gap, or a change of type
 			}
-			r.nextPTS = time.Duration(ts) * 100
+			r.nextPTS = time.Duration(ts)*100 - r.origin
 		}
 		if r.next == 0 || (r.cur != 0 && r.nextPTS > t) {
 			break
@@ -260,7 +294,7 @@ func (r *mfReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration
 // seek has the reader read from the keyframe before t.
 func (r *mfReader) seek(t time.Duration) error {
 	r.drop()
-	pv := propVariant{vt: vtI8, val: int64(t / 100)}
+	pv := propVariant{vt: vtI8, val: int64((t + r.origin) / 100)}
 	if hr := call(r.reader, readerSetCurrentPosition, uintptr(unsafe.Pointer(&guidNull)), uintptr(unsafe.Pointer(&pv))); failed(hr) {
 		return hrError("the system cannot seek in the video", hr)
 	}
@@ -275,18 +309,34 @@ func (r *mfReader) copySample(sample uintptr) (*ui.YUVImage, error) {
 		return nil, hrError("cannot read the picture", hr)
 	}
 	defer free(&buf)
+	// length is how many bytes from data the planes may take: of the
+	// buffer's 2D layout, whose rows are pitch apart and may be padded, or
+	// of its contiguous one, whose rows are as long as its default stride.
 	var length uint32
-	call(buf, bufferGetCurrentLength, uintptr(unsafe.Pointer(&length)))
 	var data uintptr
 	var pitch int32
 	var b2 uintptr
-	if hr := call(buf, comQueryInterface, uintptr(unsafe.Pointer(&iidIMF2DBuffer)), uintptr(unsafe.Pointer(&b2))); !failed(hr) && b2 != 0 {
+	if hr := call(buf, comQueryInterface, uintptr(unsafe.Pointer(&iidIMF2DBuffer2)), uintptr(unsafe.Pointer(&b2))); !failed(hr) && b2 != 0 {
+		defer free(&b2)
+		var start uintptr
+		if hr := call(b2, buffer2DLock2DSize, mf2DBufferLockRead, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&pitch)), uintptr(unsafe.Pointer(&start)), uintptr(unsafe.Pointer(&length))); failed(hr) {
+			return nil, hrError("cannot read the picture", hr)
+		}
+		defer call(b2, buffer2DUnlock2D)
+		if data >= start {
+			length -= uint32(data - start)
+		}
+	} else if hr := call(buf, comQueryInterface, uintptr(unsafe.Pointer(&iidIMF2DBuffer)), uintptr(unsafe.Pointer(&b2))); !failed(hr) && b2 != 0 {
 		defer free(&b2)
 		if hr := call(b2, buffer2DLock2D, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&pitch))); failed(hr) {
 			return nil, hrError("cannot read the picture", hr)
 		}
 		defer call(b2, buffer2DUnlock2D)
+		// The length of its 2D layout is not told: as many rows as the
+		// picture, which a decoder padding them still has.
+		length = 0
 	} else {
+		call(buf, bufferGetCurrentLength, uintptr(unsafe.Pointer(&length)))
 		var max, cur uint32
 		if hr := call(buf, bufferLock, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&max)), uintptr(unsafe.Pointer(&cur))); failed(hr) {
 			return nil, hrError("cannot read the picture", hr)
