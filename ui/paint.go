@@ -1418,3 +1418,20 @@ func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *text.Lay
 	}
 	return e.text.Layout(text.Params{Text: s, Style: shapeStyle(st, fam, size), Width: width})
 }
+
+// ShapeRichText lays spans out as a RichText of the window shows them,
+// wrapping at width (0 for none): each span in the font its Style gives
+// over attrs', and attrs in the theme's font and size where it names
+// none. A table sizes its columns so, from what its cells show.
+func (c *Context) ShapeRichText(spans []Span, attrs style.Attr, width float32) *text.Layout {
+	e := c.e
+	st := e.styles.resolveAttrs(attrs)
+	fam, size := st.Font, st.FontSize
+	if fam == "" {
+		fam = e.theme.Font
+	}
+	if size == 0 {
+		size = e.theme.FontSize
+	}
+	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width})
+}

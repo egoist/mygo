@@ -97,7 +97,9 @@ another opening closes it.
 
 `Panel` styles the menu's panel, and each submenu's, over the theme's
 look, as `Menu.Style` does, for a menu that wears an app's own surface;
-`Item` styles the row of each item, under the highlight:
+`Item` styles the row of each item, under the highlight, as
+`Menu.ItemStyle` does; `Separator` styles the line of each separator, as
+`Menu.SeparatorStyle` does. The menu's own styles go over the options':
 
 ```go
 moreOpen := ui.NewSignal(false)
@@ -109,6 +111,7 @@ ui.Button("").Label("More").Children(func() {
 	Open:      moreOpen,
 	Panel:     s.Of(s.Background(s.Hex("#1f2937")), s.Radius(12)),
 	Item:      s.Of(s.Padding(2, 8), s.Radius(6)),
+	Separator: s.Margin(4, 8),
 })
 
 // Later, on an event from elsewhere:
