@@ -333,6 +333,8 @@ export interface WindowsPackageIdentity {
 /** Linux packaging. */
 /** The iOS app. */
 export interface IOSConfig {
+  /** The iOS app's bundle identifier, in place of `identifier`, for an app whose bundle identifier was settled before: iOS builds and their development app use it (default: `identifier`). */
+  identifier?: string;
   /** The oldest iOS the app runs on (default: `17.0`). */
   minimumSystemVersion?: string;
   /** The ID of the Apple developer team that signs the app for devices. */

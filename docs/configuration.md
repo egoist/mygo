@@ -161,6 +161,7 @@ See [Linux](distribution.md#linux).
 
 | Field | Default | |
 |---|---|---|
+| `identifier` | `identifier` | the iOS app's bundle identifier, for one settled before, as an app moving to MyGo that updates the one it replaces: iOS builds and their development app use it, the other platforms `identifier` |
 | `minimumSystemVersion` | `"17.0"` | the oldest iOS the app runs on |
 | `team` | | the ID of the Apple developer team that signs the app for devices |
 | `provisioningProfile` | the installed one that best fits | the profile to sign with: its name, UUID or the path of a `.mobileprovision` |

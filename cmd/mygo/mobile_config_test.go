@@ -533,3 +533,35 @@ func TestAndroidDebuggable(t *testing.T) {
 		t.Errorf("the release build type has no %s", want)
 	}
 }
+
+// ios.identifier is the iOS app's bundle identifier, in place of the
+// identifier, for an app whose bundle identifier was settled before it
+// moved to MyGo: iOS builds and their development app use it, every other
+// platform the identifier.
+func TestIOSIdentifier(t *testing.T) {
+	dir := t.TempDir()
+	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{"identifier": "dev.example.app", "ios": {"identifier": "com.example.App-Old"}}`))
+	c, err := loadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.forIOS().Identifier; got != "com.example.App-Old" {
+		t.Errorf("iOS's identifier %q", got)
+	}
+	if got := devConfig(c.forIOS()).Identifier; got != "com.example.App-Old.dev" {
+		t.Errorf("iOS's development identifier %q", got)
+	}
+	if c.Identifier != "dev.example.app" || c.forAndroid().Identifier != "dev.example.app" {
+		t.Errorf("the other platforms' identifier became %q", c.Identifier)
+	}
+	c.IOS.Identifier = ""
+	if got := c.forIOS().Identifier; got != "dev.example.app" {
+		t.Errorf("without ios.identifier, iOS's is %q", got)
+	}
+	for _, id := range []string{"app", "com.example_app", "com..example", "com.example.", "com.exämple"} {
+		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{"ios": {"identifier": "`+id+`"}}`))
+		if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), "ios.identifier") {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}

@@ -10,7 +10,9 @@ mygo build -platform android/arm64   # one ABI: arm64, arm or amd64
 ```
 
 The `.ipa` is signed with the installed provisioning profile that best
-fits the app's identifier and `ios.distribution` (`app-store` by default,
+fits the app's identifier (`ios.identifier` when it is set: the bundle
+identifier of an app settled before it moved to MyGo, which must update the
+app it replaces) and `ios.distribution` (`app-store` by default,
 which is also TestFlight's), whose certificate is in the keychain; it
 carries the privacy manifest App Store Connect asks for, made from what the
 app's code uses, unless the project has its own

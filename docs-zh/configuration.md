@@ -152,6 +152,7 @@ export default defineConfig({
 
 | 字段 | 默认值 | |
 |---|---|---|
+| `identifier` | `identifier` | iOS 应用的 bundle identifier，用于此前已确定的应用，例如迁移到 MyGo、要更新所替代应用的应用：iOS 构建和它们的开发版应用使用它，其他平台使用 `identifier` |
 | `minimumSystemVersion` | `"17.0"` | 应用支持的最旧 iOS 版本 |
 | `team` | | 为设备签署应用的 Apple 开发者团队的 ID |
 | `provisioningProfile` | 已安装的描述文件中最合适的一个 | 签名所用的描述文件：它的名称、UUID 或 `.mobileprovision` 文件的路径 |

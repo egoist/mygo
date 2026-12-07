@@ -264,6 +264,12 @@ type MacOSExtension struct {
 
 // IOS configures the iOS app (mygo build -platform ios, ios/simulator).
 type IOS struct {
+	// Identifier is the iOS app's bundle identifier, in place of the
+	// identifier (default: the identifier): for an app whose bundle
+	// identifier was settled before, as one moving to MyGo that must update
+	// the app it replaces. iOS builds and their development app
+	// ("<identifier>.dev") use it; the other platforms the identifier.
+	Identifier string `json:"identifier"`
 	// MinimumSystemVersion is the oldest iOS version supported (default
 	// "17.0").
 	MinimumSystemVersion string `json:"minimumSystemVersion"`
@@ -647,6 +653,9 @@ func (c *Config) validateMobile() error {
 			return fmt.Errorf("android.adaptiveIcon.background: %w", err)
 		}
 	}
+	if id := c.IOS.Identifier; id != "" && !bundleIDRe.MatchString(id) {
+		return fmt.Errorf("ios.identifier: %q is not a bundle identifier, as com.example.app (two or more names of letters, digits and -)", id)
+	}
 	if id := c.Android.Identifier; id != "" && !packageRe.MatchString(id) {
 		return fmt.Errorf("android.identifier: %q is not a package, as com.example.app (two or more names of letters, digits and _, each starting with a letter)", id)
 	}
@@ -691,6 +700,8 @@ var (
 	extRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_+-]*$`)
 	// packageRe matches an Android package, as Android's build takes it.
 	packageRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$`)
+	// bundleIDRe matches a bundle identifier, as App Store Connect takes it.
+	bundleIDRe = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$`)
 )
 
 // forAndroid is the configuration of the Android app: its identifier is
@@ -701,6 +712,17 @@ func (c *Config) forAndroid() *Config {
 	}
 	d := *c
 	d.Identifier = c.Android.Identifier
+	return &d
+}
+
+// forIOS is the configuration of the iOS app: its identifier is
+// ios.identifier, when it is set.
+func (c *Config) forIOS() *Config {
+	if c.IOS.Identifier == "" {
+		return c
+	}
+	d := *c
+	d.Identifier = c.IOS.Identifier
 	return &d
 }
 
