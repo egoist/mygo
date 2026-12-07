@@ -4,8 +4,9 @@ import "math"
 
 // blurBitmap returns the coverage of b blurred by a Gaussian of standard
 // deviation sigma pixels, as a mask reaching three of them past b on each
-// side: a glyph's shadow. Color glyphs blur their alpha, subpixel ones
-// their most covered channel; a sigma of 0 leaves the coverage sharp.
+// side: a glyph's shadow. From boxBlurFrom the Gaussian is three box
+// blurs, as browsers blur shadows. Color glyphs blur their alpha, subpixel
+// ones their most covered channel; a sigma of 0 leaves the coverage sharp.
 func blurBitmap(b bitmap, sigma float32) bitmap {
 	pad := 0
 	if sigma > 0 {
@@ -72,14 +73,16 @@ func blurBitmap(b bitmap, sigma float32) bitmap {
 // multiplications a pixel and a pass, which for the large glows of big type
 // on a dense screen (a sigma of 20 pixels and more) took 10 ms a glyph on a
 // phone, and a frame that showed new glyphs 40 to 70. Three boxes cost the
-// same for any sigma and differ from the Gaussian by less than 6 levels of
-// coverage in 255 (TestBoxBlurNearGaussian); below it the kernel is cheap
-// and stays exact.
+// same for any sigma and differ from the Gaussian by at most 7 levels of
+// coverage in 255, a bold glyph's at sigma 3, and fewer above it
+// (TestBoxBlurNearGaussian); below it the kernel is cheap and stays exact.
 const boxBlurFrom = 3
 
 // boxBlur blurs cov, w by h, in place by three box blurs in rows, then
-// three in columns, of the odd widths whose variances sum to sigma's square
-// (W3C's filter effects approximate a Gaussian so). What falls outside cov
+// three in columns, of the odd widths whose variances sum to sigma's square.
+// Browsers approximate a shadow's Gaussian by three boxes too (W3C's filter
+// effects, Skia from a sigma of 2, WebKit's ShadowBlur, Firefox's
+// AlphaBoxBlur); odd widths keep the blur centered. What falls outside cov
 // is zero: blurBitmap pads it by more than the boxes reach.
 func boxBlur(cov []float32, w, h int, sigma float32) {
 	var radii [3]int
