@@ -414,7 +414,10 @@ func TestSwiftResourceBundles(t *testing.T) {
 	}
 	mk("libSpeech.dylib", "lib")
 	mk("libDep.dylib", "dep")
-	mk("Dep.framework/Dep", "fw")
+	mk("Dep.framework/Versions/A/Dep", "fw")
+	if err := os.Symlink("Versions/A/Dep", filepath.Join(bin, "Dep.framework", "Dep")); err != nil {
+		t.Fatal(err)
+	}
 	mk("mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib", "shaders")
 	mk("Speech_Speech.bundle/strings.json", "{}")
 	mk("Speech.swiftmodule/x", "")
@@ -448,6 +451,11 @@ func TestSwiftResourceBundles(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(app, filepath.FromSlash(want))); err != nil {
 			t.Errorf("the app lacks %s", want)
 		}
+	}
+	// A framework keeps its links, on Linux and Windows too, which make
+	// apps for macOS with published Swift builds.
+	if link, err := os.Readlink(filepath.Join(app, "Contents", "Frameworks", "Dep.framework", "Dep")); err != nil || filepath.ToSlash(link) != "Versions/A/Dep" {
+		t.Errorf("the framework's link: %q, %v", link, err)
 	}
 	// Built again, a bundle is replaced, not merged with the old one.
 	if err := copyBundles(resources[:1], filepath.Join(app, "Contents", "Resources")); err != nil {
