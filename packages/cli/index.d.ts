@@ -409,6 +409,12 @@ export interface AndroidConfig {
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
   splash?: string;
   /**
+   * Shows the splash of Android 12 and later without the app's icon, its
+   * color alone, for an app whose first screen shows its own logo
+   * (default: `false`).
+   */
+  hideSplashIcon?: boolean;
+  /**
    * Has the installer extract the app's native libraries to `nativeLibraryDir`,
    * the one place an app may exec its own files from: for an executable that
    * ships as `lib<name>.so` in a native module's `jniLibs` (default: `false`,

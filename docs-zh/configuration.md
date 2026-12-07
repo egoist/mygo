@@ -178,6 +178,7 @@ export default defineConfig({
 | `appLinks` | | 应用打开其链接的域名，如 `example.com` |
 | `adaptiveIcon` | | 启动器的分层图标：`foreground`，一个正方形 PNG，以及 `background`，一种颜色 |
 | `splash` | 主题的颜色 | 应用启动时显示的颜色，如 `#102030` |
+| `hideSplashIcon` | `false` | Android 12 及以上的启动画面不放应用图标，用于首屏自己会显示 logo 的应用 |
 | `extractNativeLibs` | `false` | 安装时解压原生库，让应用可以执行它以 `lib<name>.so` 形式附带的可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |
 | `abis` | 全部三种 | 应用构建的目标 ABI，如 `arm64`、`arm` 或 `amd64`：用于只为部分 ABI 提供预构建库的原生模块，例如可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |
 | `v1Signing` | `false` | 同时用 JAR 签名（v1）为 APK 签名，有些手机的安装程序仍要求这种签名 |

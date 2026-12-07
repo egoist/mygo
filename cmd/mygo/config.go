@@ -367,6 +367,11 @@ type Android struct {
 	// Splash is the color of the screen the system shows while the app
 	// starts, as "#102030" (default: the theme's).
 	Splash string `json:"splash"`
+	// HideSplashIcon shows the splash of Android 12 and later without the
+	// app's icon, which it has by default: its color alone, as an iOS launch
+	// screen without an image, for an app whose first screen shows its own
+	// logo.
+	HideSplashIcon bool `json:"hideSplashIcon"`
 	// ExtractNativeLibs has the installer extract the app's native
 	// libraries to nativeLibraryDir, the one place an app may exec its own
 	// files from: for an executable that ships as lib<name>.so in a native

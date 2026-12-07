@@ -169,7 +169,7 @@ func TestAndroidIconsWithoutOne(t *testing.T) {
 // another of the same name there would clash with.
 func TestAndroidSplash(t *testing.T) {
 	res := t.TempDir()
-	if err := writeAndroidSplash(res, "#102030"); err != nil {
+	if err := writeAndroidSplash(res, Android{Splash: "#102030"}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -187,6 +187,41 @@ func TestAndroidSplash(t *testing.T) {
 	}
 	if s := read("values/mygo_splash_color.xml"); !strings.Contains(s, `<color name="mygo_splash">#102030</color>`) {
 		t.Errorf("color: %s", s)
+	}
+	if s := read("values-v31/mygo_splash.xml"); strings.Contains(s, "windowSplashScreenAnimatedIcon") {
+		t.Errorf("the icon is hidden by default: %s", s)
+	}
+}
+
+// Without its icon, Android 12's splash is its color alone, as an iOS launch
+// screen without an image: for an app whose first frame shows its own logo.
+func TestAndroidSplashWithoutIcon(t *testing.T) {
+	c := &Config{Android: Android{HideSplashIcon: true}}
+	if m := string(androidManifest(c, nil)); !strings.Contains(m, `android:theme="@style/`+androidSplashTheme+`"`) {
+		t.Errorf("no splash theme:\n%s", m)
+	}
+	res := t.TempDir()
+	if err := writeAndroidSplash(res, c.Android); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(res, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if s := read("values-v31/mygo_splash.xml"); !strings.Contains(s, `<item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`) {
+		t.Errorf("v31: %s", s)
+	}
+	// Without a color, the theme's stays.
+	for _, name := range []string{"values/mygo_splash.xml", "values-v31/mygo_splash.xml"} {
+		if s := read(name); strings.Contains(s, "@color/mygo_splash") {
+			t.Errorf("%s names a color: %s", name, s)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(res, "values", "mygo_splash_color.xml")); err == nil {
+		t.Error("a color without android.splash")
 	}
 }
 
