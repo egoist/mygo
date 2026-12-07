@@ -34,11 +34,13 @@ type truncation struct {
 //		}
 //		return ""
 //	})
+//
+// Asked again, as a binding asks each time it runs, it returns the same
+// reader, which tells what the last frame cut.
 func (el Element) Truncated() Reader[bool] {
-	sig := NewSignal(false)
 	id := el.node()
 	if id == 0 {
-		return sig
+		return NewSignal(false)
 	}
 	e := el.c.e
 	v, _ := e.truncs.(*truncations)
@@ -47,7 +49,14 @@ func (el Element) Truncated() Reader[bool] {
 		e.truncs = v
 		e.afterFrame(func() { e.checkTruncated(v) })
 	}
-	v.list = append(v.list, &truncation{id: id, gen: e.n(id).gen, cut: sig})
+	gen := e.n(id).gen
+	for _, w := range v.list {
+		if w.id == id && w.gen == gen {
+			return w.cut
+		}
+	}
+	sig := NewSignal(false)
+	v.list = append(v.list, &truncation{id: id, gen: gen, cut: sig})
 	v.first = true
 	return sig
 }

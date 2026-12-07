@@ -24,12 +24,14 @@ type sizeWatch struct {
 //	size := panel.Size()
 //	ui.Text(func() string { return fmt.Sprintf("%.0f wide", size.Get().Width) })
 //
+// Asked again, as a binding asks each time it runs, it returns the same
+// reader, which tells what the last frame laid out.
+//
 // LayoutBounds reads the box once, in a handler.
 func (el Element) Size() Reader[Size] {
-	sig := NewSignal(Size{})
 	id := el.node()
 	if id == 0 {
-		return sig
+		return NewSignal(Size{})
 	}
 	e := el.c.e
 	v, _ := e.sizes.(*sizeWatches)
@@ -38,7 +40,14 @@ func (el Element) Size() Reader[Size] {
 		e.sizes = v
 		e.afterFrame(func() { e.checkSizes(v) })
 	}
-	v.list = append(v.list, &sizeWatch{id: id, gen: e.n(id).gen, size: sig})
+	gen := e.n(id).gen
+	for _, w := range v.list {
+		if w.id == id && w.gen == gen {
+			return w.size
+		}
+	}
+	sig := NewSignal(Size{})
+	v.list = append(v.list, &sizeWatch{id: id, gen: gen, size: sig})
 	v.first = true
 	return sig
 }

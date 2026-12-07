@@ -35,3 +35,35 @@ func TestElementSize(t *testing.T) {
 		t.Errorf("resized, the text reads %q, want 150×30", tt.Texts())
 	}
 }
+
+// A binding that asks for an element's Size, Truncated, InView or
+// Transitioning as it runs reads what the element is, and asking again
+// watches it no more than once.
+func TestElementReadersInABinding(t *testing.T) {
+	tt := NewTester(func() {
+		panel := Box().Style(style.Width(80), style.Height(30))
+		name := Text("a name too long for its box").Style(style.Width(40), style.MaxLines(1))
+		Text(func() string {
+			return fmt.Sprintf("%.0f wide, cut %v, in view %v, moving %v", panel.Size().Get().Width,
+				name.Truncated().Get(), panel.InView(InViewOptions{}).Get(), panel.Transitioning().Get())
+		})
+	}, 200, 100)
+	for range 3 {
+		tt.Frame()
+	}
+	if want := "80 wide, cut true, in view true, moving false"; !tt.HasExactText(want) {
+		t.Errorf("the text reads %q, want %q", tt.Texts(), want)
+	}
+	if v, _ := tt.e.sizes.(*sizeWatches); v == nil || len(v.list) != 1 {
+		t.Errorf("sizes watched %d times", len(v.list))
+	}
+	if v, _ := tt.e.truncs.(*truncations); v == nil || len(v.list) != 1 {
+		t.Errorf("a cut watched %d times", len(v.list))
+	}
+	if v, _ := tt.e.inViews.(*inViews); v == nil || len(v.list) != 1 {
+		t.Errorf("being in view watched %d times", len(v.list))
+	}
+	if v, _ := tt.e.inMotion.(*transitionings); v == nil || len(v.list) != 1 {
+		t.Errorf("moving watched %d times", len(v.list))
+	}
+}

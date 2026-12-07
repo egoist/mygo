@@ -24,11 +24,13 @@ type transitioning struct {
 //			settle()
 //		}
 //	})
+//
+// Asked again, as a binding asks each time it runs, it returns the same
+// reader, which tells what the last frame moved.
 func (el Element) Transitioning() Reader[bool] {
-	sig := NewSignal(false)
 	id := el.node()
 	if id == 0 {
-		return sig
+		return NewSignal(false)
 	}
 	e := el.c.e
 	v, _ := e.inMotion.(*transitionings)
@@ -37,7 +39,14 @@ func (el Element) Transitioning() Reader[bool] {
 		e.inMotion = v
 		e.afterFrame(func() { e.checkTransitioning(v) })
 	}
-	v.list = append(v.list, &transitioning{id: id, gen: e.n(id).gen, moving: sig})
+	gen := e.n(id).gen
+	for _, w := range v.list {
+		if w.id == id && w.gen == gen {
+			return w.moving
+		}
+	}
+	sig := NewSignal(false)
+	v.list = append(v.list, &transitioning{id: id, gen: gen, moving: sig})
 	return sig
 }
 
