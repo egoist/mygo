@@ -124,9 +124,6 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	if disableDMABUF(opts.DMABUFRenderer, os.Getenv, "/") {
 		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 	}
-	if sig := jscGCSignal(os.Getenv, signalFree); sig != "" {
-		_ = os.Setenv("JSC_SIGNAL_FOR_GC", sig)
-	}
 	chooseRenderer()
 	// The program is its executable, by whichever name started it, as a
 	// link in /usr/bin of another name (linux.command): GTK names the class
