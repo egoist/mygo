@@ -104,6 +104,21 @@ func boolField(name string, text bool, f func(*cstyle) *bool) styleField {
 		unset: func(s *cstyle) { *f(s) = false }}
 }
 
+// breakAllField is s.BreakAll's field, which turns breaking lines
+// between any graphemes on as the attribute does.
+func breakAllField() styleField {
+	f := boolField("BreakAll", true, func(s *cstyle) *bool { return &s.BreakAll })
+	set := f.set
+	f.set = func(s *cstyle, xs []valExpr, raw string) error {
+		err := set(s, xs, raw)
+		if s.BreakAll {
+			uses{}.BreakAll()
+		}
+		return err
+	}
+	return f
+}
+
 func stringField(name string, text bool, f func(*cstyle) *string) styleField {
 	return styleField{name: name, text: text,
 		get: func(s *cstyle) (string, bool) { v := *f(s); return fmt.Sprintf("%q", v), v != "" },
@@ -335,6 +350,7 @@ var styleFields = []styleField{
 	floatField("TabSize", true, func(s *cstyle) *float32 { return &s.TabSize }),
 	boolField("Balance", false, func(s *cstyle) *bool { return &s.Balance }),
 	boolField("Pretty", false, func(s *cstyle) *bool { return &s.Pretty }),
+	breakAllField(),
 	stringField("Ellipsis", false, func(s *cstyle) *string { return &s.Ellipsis }),
 	colorField("SelectionColor", true, func(s *cstyle) *style.Color { return &s.SelectionColor }),
 	colorField("CaretColor", true, func(s *cstyle) *style.Color { return &s.CaretColor }),

@@ -178,12 +178,12 @@ type engine struct {
 	// textGen is the text system's atlas generations prev was painted
 	// with: glyphs of another refer to other places in the atlases.
 	textGen [2]uint64
-	// tabsUsed and prettyUsed say the window's text system was told to
-	// set tab stops and keep last lines from holding a word alone, as the
-	// first text asked: each window's, which may be its own (a
+	// tabsUsed, prettyUsed and breakAllUsed say the window's text system
+	// was told to set tab stops, keep last lines from holding a word alone
+	// and break lines between any graphemes, as the first text asked: each window's, which may be its own (a
 	// Recorder's, a Tester's).
-	tabsUsed, prettyUsed bool
-	theme0               *Theme
+	tabsUsed, prettyUsed, breakAllUsed bool
+	theme0                             *Theme
 
 	hovered, pressed, focused nodeID
 	// spaceHeld is the button with the focus that Space holds down, which

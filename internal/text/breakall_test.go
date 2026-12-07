@@ -240,7 +240,7 @@ func (e *tabEngine) shape(text []rune, style Style, spans []Span, width float32,
 	for i, r := range text {
 		adv := float32(10)
 		if r == '\t' {
-			adv = (float32(int(x/40+1e-4)) + 1)*40 - x
+			adv = (float32(int(x/40+1e-4))+1)*40 - x
 		}
 		run.glyphs = append(run.glyphs, Glyph{Font: f, ID: uint32(r), X: x, Advance: adv, Cluster: i, RTL: rtl})
 		x += adv

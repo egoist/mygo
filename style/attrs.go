@@ -709,6 +709,15 @@ func Attach(at, self Anchor) Attr { return sa.Make(&attachOp, uint64(attachment(
 
 // putUnderline writes a wavy or dotted underline, taking the other away
 // when on.
+// putBreakAll writes s.BreakAll, telling package ui as it is on, which
+// links breaking lines between any graphemes only then (sa.Uses).
+func putBreakAll(d unsafe.Pointer, on bool) {
+	sa.Put(d, sa.OffBreakAll, sa.UBreakAll, on)
+	if on && sa.Uses != nil {
+		sa.Uses.BreakAll()
+	}
+}
+
 func putUnderline(d unsafe.Pointer, on, wavy bool) {
 	off, u, other := sa.OffWavyUnderline, uint(sa.UWavyUnderline), uint(sa.UDottedUnderline)
 	if !wavy {

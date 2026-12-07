@@ -305,7 +305,7 @@ func TestTextDiffRange(t *testing.T) {
 	typ := reflect.TypeFor[cstyle]()
 	for _, name := range []string{"Font", "FontSize", "FontWeight", "Italic", "LineHeight", "LetterSpacing",
 		"TextAlign", "MaxLines", "NoWrap", "SingleLine", "FixedLineHeight", "FontFeatures", "TabSize",
-		"Balance", "Pretty", "Ellipsis", "BaselineShift", "TextColor", "Underline", "Strikethrough",
+		"Balance", "Pretty", "BreakAll", "Ellipsis", "BaselineShift", "TextColor", "Underline", "Strikethrough",
 		"WavyUnderline", "DottedUnderline", "DecorationColor", "DecorationThickness", "UnderlineOffset",
 		"TextBackground", "TextStroke", "TextShadow", "SelectionColor", "CaretColor", "PlaceholderColor", "CaretWidth"} {
 		f, ok := typ.FieldByName(name)

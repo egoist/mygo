@@ -3,8 +3,6 @@ package text
 import (
 	"slices"
 	"unicode"
-
-	"github.com/go-text/typesetting/segmenter"
 )
 
 // Breaking lines between any graphemes (Params.BreakAll), as CSS's
@@ -37,21 +35,11 @@ func (s *System) breakAllLines(text []rune, style Style, spans []Span, width, in
 		pads:      padded(spans),
 		graphemes: make([]bool, len(text)+1),
 	}
-	var seg segmenter.Segmenter
-	seg.Init(text)
-	var prev int
-	for it := seg.GraphemeIterator(); it.Next(); {
-		off := it.Grapheme().Offset
-		// Work around go-text/typesetting's GB11 state machine resetting
-		// inPictoExtend when two Extended_Pictographic runes are adjacent
-		// (e.g. "👩‍👩‍👧👨‍💻"): recheck any break right after ZWJ from prev.
-		if off > 0 && text[off-1] == '\u200D' && joinsAfterZWJ(text[prev:off+1]) {
-			continue
-		}
-		b.graphemes[off] = true
-		prev = off
+	var bounds Boundaries
+	bounds.Reset(text)
+	for _, g := range bounds.graphemes {
+		b.graphemes[g] = true
 	}
-	b.graphemes[len(text)] = true
 
 	lastTab := -1
 	for i := len(text) - 1; i >= 0; i-- {
@@ -115,15 +103,6 @@ func (s *System) breakAllLines(text []rune, style Style, spans []Span, width, in
 	return b.out
 }
 
-// joinsAfterZWJ reports whether runes, starting at a grapheme boundary and
-// ending one rune past a ZWJ, form a single grapheme under UAX #29 GB11.
-func joinsAfterZWJ(runes []rune) bool {
-	var seg segmenter.Segmenter
-	seg.Init(runes)
-	it := seg.GraphemeIterator()
-	return it.Next() && !it.Next()
-}
-
 // hasJoining reports whether text contains a script whose letters change
 // shape contextually across adjacent graphemes (Arabic, Syriac, Indic, etc.).
 func hasJoining(text []rune) bool {
@@ -133,13 +112,13 @@ func hasJoining(text []rune) bool {
 		}
 		switch {
 		case r <= 0x06FF, // Arabic
-			r >= 0x0700 && r <= 0x077F, // Syriac, Arabic Supplement
-			r >= 0x07C0 && r <= 0x07FF, // NKo
-			r >= 0x0840 && r <= 0x08FF, // Mandaic, Arabic Extended
-			r >= 0x0900 && r <= 0x109F, // Indic, Thai, Lao, Tibetan, Myanmar
-			r >= 0x1780 && r <= 0x18AF, // Khmer, Mongolian
-			r >= 0xFB50 && r <= 0xFDFF, // Arabic Presentation Forms-A
-			r >= 0xFE70 && r <= 0xFEFF, // Arabic Presentation Forms-B
+			r >= 0x0700 && r <= 0x077F,   // Syriac, Arabic Supplement
+			r >= 0x07C0 && r <= 0x07FF,   // NKo
+			r >= 0x0840 && r <= 0x08FF,   // Mandaic, Arabic Extended
+			r >= 0x0900 && r <= 0x109F,   // Indic, Thai, Lao, Tibetan, Myanmar
+			r >= 0x1780 && r <= 0x18AF,   // Khmer, Mongolian
+			r >= 0xFB50 && r <= 0xFDFF,   // Arabic Presentation Forms-A
+			r >= 0xFE70 && r <= 0xFEFF,   // Arabic Presentation Forms-B
 			r >= 0x1E900 && r <= 0x1E95F: // Adlam
 			return true
 		}

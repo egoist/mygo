@@ -33,7 +33,7 @@ func TestBreakAllTextAndRichText(t *testing.T) {
 	tt := NewTester(func() {
 		Column().Style(style.Width(width), style.Align(style.Start)).Children(func() {
 			plainText = Text("ab cdef").Style(mono, style.Width(style.Fill))
-			breakText = Text("ab cdef").Style(mono, style.Width(style.Fill)).BreakAll()
+			breakText = Text("ab cdef").Style(mono, style.Width(style.Fill), style.BreakAll(true))
 			plainSpans = Spans([]Span{
 				{Text: "ab ", Style: style.TextColor(style.RGB(120, 120, 120))},
 				{Text: "cdef", Style: style.FontWeight(style.Bold)},
@@ -41,12 +41,12 @@ func TestBreakAllTextAndRichText(t *testing.T) {
 			breakSpans = Spans([]Span{
 				{Text: "ab ", Style: style.TextColor(style.RGB(120, 120, 120))},
 				{Text: "cdef", Style: style.FontWeight(style.Bold)},
-			}).Style(mono, style.Width(style.Fill)).BreakAll()
+			}).Style(mono, style.Width(style.Fill), style.BreakAll(true))
 			inlineRich = RichText(func() {
 				Text("ab ")
 				Link("cdef", "https://example.com").OnClick(func() { clicks++ })
-			}).Style(mono, style.Width(style.Fill)).BreakAll()
-			noWrap = Text("ab cdef").Style(mono, style.Width(style.Fill), style.NoWrap(true)).BreakAll()
+			}).Style(mono, style.Width(style.Fill), style.BreakAll(true))
+			noWrap = Text("ab cdef").Style(mono, style.Width(style.Fill), style.NoWrap(true), style.BreakAll(true))
 		})
 	}, 300, 400)
 
@@ -103,11 +103,11 @@ func TestBreakAllEmojiAndCombining(t *testing.T) {
 	var txt, rich Element
 	tt := NewTester(func() {
 		Column().Style(style.Width(1), style.Align(style.Start)).Children(func() {
-			txt = Text(joined).Style(style.FontSize(16), style.Width(style.Fill)).BreakAll()
+			txt = Text(joined).Style(style.FontSize(16), style.Width(style.Fill), style.BreakAll(true))
 			rich = Spans([]Span{
 				{Text: strings.Join(graphemes[:4], "")},
 				{Text: strings.Join(graphemes[4:], ""), Style: style.FontWeight(style.Bold)},
-			}).Style(style.FontSize(16), style.Width(style.Fill)).BreakAll()
+			}).Style(style.FontSize(16), style.Width(style.Fill), style.BreakAll(true))
 		})
 	}, 200, 400)
 
@@ -170,11 +170,11 @@ func TestBreakAllSelectableCopy(t *testing.T) {
 					col := Column().Style(style.Padding(12), style.Width(width+24))
 					if shared {
 						col.Selectable().Children(func() {
-							rich = Spans(tc.spans).Style(mono, style.Width(style.Fill)).BreakAll()
+							rich = Spans(tc.spans).Style(mono, style.Width(style.Fill), style.BreakAll(true))
 						})
 					} else {
 						col.Children(func() {
-							rich = Spans(tc.spans).Style(mono, style.Width(style.Fill)).BreakAll().Selectable()
+							rich = Spans(tc.spans).Style(mono, style.Width(style.Fill), style.BreakAll(true)).Selectable()
 						})
 					}
 				}, 300, 200)
@@ -213,7 +213,7 @@ func TestBreakAllSelectableCopy(t *testing.T) {
 	var rich Element
 	tt := NewTester(func() {
 		Column().Style(style.Padding(12), style.Width(width+24)).Children(func() {
-			rich = Spans([]Span{{Text: "ab cdef"}}).Style(mono, style.Width(style.Fill)).BreakAll().Selectable()
+			rich = Spans([]Span{{Text: "ab cdef"}}).Style(mono, style.Width(style.Fill), style.BreakAll(true)).Selectable()
 		})
 	}, 300, 200)
 	if got := breakAllLines(tt.e.tcache[rich.id].l); !slices.Equal(got, []string{"ab cd", "ef"}) {
@@ -241,7 +241,7 @@ func TestBreakAllMinContent(t *testing.T) {
 				plain = Text(token).Style(mono)
 			})
 			Row().Style(style.Width(60)).Children(func() {
-				broken = Text(token).Style(mono).BreakAll()
+				broken = Text(token).Style(mono, style.BreakAll(true))
 			})
 		})
 	}, 300, 200)
@@ -268,7 +268,7 @@ func TestBreakAllDynamicWidth(t *testing.T) {
 	var target Element
 	tt := NewTester(func() {
 		Column().Style(style.Width(w)).Children(func() {
-			target = Text("ab cdef").Style(mono, style.Width(style.Fill)).BreakAll()
+			target = Text("ab cdef").Style(mono, style.Width(style.Fill), style.BreakAll(true))
 		})
 	}, 200, 200)
 
@@ -301,5 +301,45 @@ func TestTextShapeBreakAll(t *testing.T) {
 	broken := ShapeRichTextWith(spans, mono, TextShape{Width: width, BreakAll: true})
 	if ls := broken.Lines; len(ls) != 2 || ls[0].End != 5 || ls[1].Start != 5 || ls[1].End != 7 {
 		t.Errorf("BreakAll ShapeRichTextWith lines = %+v, want [0..5, 5..7]", ls)
+	}
+}
+
+// TestBreakAllInherited breaks the lines of the texts inside an element
+// setting s.BreakAll, as CSS's word-break is inherited, but of a text
+// setting it false; a signal turns it on and off again.
+func TestBreakAllInherited(t *testing.T) {
+	mono := style.Of(style.Font("monospace"), style.FontSize(16))
+	char := ShapeText("a", mono, 0).Width
+	on := NewSignal(true)
+	var inner, own, rich Element
+	tt := NewTester(func() {
+		Column().Style(style.Width(5*char+0.5), style.Align(style.Start), style.BreakAll(on)).Children(func() {
+			inner = Text("ab cdef").Style(mono, style.Width(style.Fill))
+			own = Text("ab cdef").Style(mono, style.Width(style.Fill), style.BreakAll(false))
+			rich = RichText(func() {
+				Text("ab ")
+				Text("cdef").Style(style.FontWeight(style.Bold))
+			}).Style(mono, style.Width(style.Fill))
+		})
+	}, 300, 300)
+	lines := func(el Element) []string { return breakAllLines(tt.e.tcache[el.id].l) }
+	if got := lines(inner); !slices.Equal(got, []string{"ab cd", "ef"}) {
+		t.Errorf("inherited lines = %q, want [\"ab cd\" \"ef\"]", got)
+	}
+	if got := lines(rich); !slices.Equal(got, []string{"ab cd", "ef"}) {
+		t.Errorf("inherited RichText lines = %q, want [\"ab cd\" \"ef\"]", got)
+	}
+	if got := lines(own); !slices.Equal(got, []string{"ab ", "cdef"}) {
+		t.Errorf("s.BreakAll(false) lines = %q, want [\"ab \" \"cdef\"]", got)
+	}
+	on.Set(false)
+	tt.Frame()
+	if got := lines(inner); !slices.Equal(got, []string{"ab ", "cdef"}) {
+		t.Errorf("lines once turned off = %q, want [\"ab \" \"cdef\"]", got)
+	}
+	on.Set(true)
+	tt.Frame()
+	if got := lines(inner); !slices.Equal(got, []string{"ab cd", "ef"}) {
+		t.Errorf("lines once turned on again = %q, want [\"ab cd\" \"ef\"]", got)
 	}
 }

@@ -307,7 +307,7 @@ the caret, as a field drawing its own does.`},
 
 // custom are the attributes of one value written by statements of their
 // own (prop.decode, prop.eval): the sides of edges, the parts of a pose,
-// the opacity and the underlines.
+// the opacity, the underlines and BreakAll.
 var custom = []customProp{
 	{prop: prop{fn: "PaddingX", unit: "PaddingLeft", kind: "num", doc: `is the padding on the left and the right, the other sides staying.`},
 		decode: "a, _, _ := sa.Words(x)\nputSide(d, &paddingX, f32(a))", eval: "a, _, p := sa.Words(x)\nputSide(d, &paddingX, readNumber(a, p))"},
@@ -367,6 +367,14 @@ var custom = []customProp{
 		decode: "a, _, _ := sa.Words(x)\nputUnderline(d, a != 0, true)", eval: "a, _, p := sa.Words(x)\nputUnderline(d, sa.Read[bool](sa.Src(a), p), true)"},
 	{prop: prop{fn: "DottedUnderline", unit: "DottedUnderline", kind: "bool", doc: `underlines the text in dots, over a WavyUnderline.`},
 		decode: "a, _, _ := sa.Words(x)\nputUnderline(d, a != 0, false)", eval: "a, _, p := sa.Words(x)\nputUnderline(d, sa.Read[bool](sa.Src(a), p), false)"},
+	{prop: prop{fn: "BreakAll", unit: "BreakAll", kind: "bool", doc: `breaks the lines of the text between any two graphemes, within words
+too, as CSS's word-break: break-all and the platforms' character
+wrapping: a log line, a path or JSON fills each line rather than moving
+a long word to the next. A letter with its marks or an emoji stays whole,
+the spaces ending a line hang, and selecting or copying the text gives
+it as it is. NoWrap wins over it. The text inside the element takes it,
+unless it sets its own.`},
+		decode: "a, _, _ := sa.Words(x)\nputBreakAll(d, a != 0)", eval: "a, _, p := sa.Words(x)\nputBreakAll(d, sa.Read[bool](sa.Src(a), p))"},
 }
 
 func main() {

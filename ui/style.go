@@ -282,7 +282,12 @@ type cstyle struct {
 	// MaxLines cuts in place of "…". Like MaxLines, they apply to the
 	// element's own text.
 	Balance, Pretty bool
-	Ellipsis        string
+	// BreakAll breaks lines of the text between any two graphemes, within
+	// words too, as CSS's word-break: break-all and the platforms'
+	// character wrapping. The text inside the element takes it, unless it
+	// sets its own.
+	BreakAll bool
+	Ellipsis string
 	// SelectionColor is the highlight of selected text in place of the
 	// theme's Selection, as text on a colored bubble needs one that shows
 	// on it; CaretColor the color of the caret of text inputs, as CSS's
@@ -1259,7 +1264,7 @@ func textDiff(a, b *cstyle) uint32 {
 		a.Italic != b.Italic || a.LineHeight != b.LineHeight || a.LetterSpacing != b.LetterSpacing ||
 		a.TextAlign != b.TextAlign || a.MaxLines != b.MaxLines || a.NoWrap != b.NoWrap || a.SingleLine != b.SingleLine ||
 		a.FixedLineHeight != b.FixedLineHeight || a.FontFeatures != b.FontFeatures || a.TabSize != b.TabSize ||
-		a.Balance != b.Balance || a.Pretty != b.Pretty || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
+		a.Balance != b.Balance || a.Pretty != b.Pretty || a.BreakAll != b.BreakAll || a.Ellipsis != b.Ellipsis || a.BaselineShift != b.BaselineShift {
 		d |= dirtyText | dirtyLayout | dirtyPaint | dirtyInherit
 	}
 	if a.TextColor != b.TextColor || a.Underline != b.Underline || a.Strikethrough != b.Strikethrough ||

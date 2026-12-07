@@ -70,12 +70,19 @@ func (l *Layout) visualStops(li int) []caretStop {
 			}
 		}
 	}
-	// Keep trimmed spaces and empty lines navigable too.
+	// Keep trimmed spaces and empty lines navigable too. The end of a
+	// line that breaks there is its own upstream: hit there, the caret
+	// stays on the line rather than going to the start of the next.
+	soft := li+1 < len(l.Lines) && l.Lines[li+1].Start == line.End
 	first, _ := slices.BinarySearch(bounds, line.Start)
 	for k := first; k < len(bounds) && bounds[k] <= line.End; k++ {
 		at := bounds[k]
 		if !seen[at-line.Start] {
-			stops = append(stops, caretStop{CaretPosition{at, Downstream}, carets[at-line.Start], 0})
+			affinity := Downstream
+			if at == line.End && soft && at > line.Start {
+				affinity = Upstream
+			}
+			stops = append(stops, caretStop{CaretPosition{at, affinity}, carets[at-line.Start], 0})
 		}
 	}
 	if len(stops) == 0 {

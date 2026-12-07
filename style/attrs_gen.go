@@ -2725,6 +2725,34 @@ var dottedUnderlineEval = sa.Op{Name: "DottedUnderline", Kind: sa.KindReactive, 
 	putUnderline(d, sa.Read[bool](sa.Src(a), p), false)
 }}
 
+// BreakAll breaks the lines of the text between any two
+// graphemes, within words too, as CSS's word-break: break-all and the
+// platforms' character wrapping: a log line, a path or JSON fills each
+// line rather than moving a long word to the next. A letter with its
+// marks or an emoji stays whole, the spaces ending a line hang, and
+// selecting or copying the text gives it as it is. NoWrap wins over it.
+// The text inside the element takes it, unless it sets its own.
+func BreakAll[V BoolValue](v V) Attr {
+	if x, ok := boolOf(&breakAllOp, any((*V)(nil)), unsafe.Pointer(&v)); ok {
+		return x
+	}
+	switch x := any(v).(type) {
+	case func() bool, *reactive.Signal[bool], *reactive.Memo[bool]:
+		return reactiveOf[bool](&breakAllEval, x)
+	}
+	panic("unreachable")
+}
+
+var breakAllOp = sa.Op{Name: "BreakAll", Unit: sa.UBreakAll, Off: sa.OffBreakAll, Decode: func(d unsafe.Pointer, x Attr) {
+	a, _, _ := sa.Words(x)
+	putBreakAll(d, a != 0)
+}}
+
+var breakAllEval = sa.Op{Name: "BreakAll", Kind: sa.KindReactive, Bind: sa.BindEval, Unit: sa.UBreakAll, Off: sa.OffBreakAll, Eval: func(d unsafe.Pointer, x Attr) {
+	a, _, p := sa.Words(x)
+	putBreakAll(d, sa.Read[bool](sa.Src(a), p))
+}}
+
 // Direction returns the value the attributes give Direction, zero for none.
 func (r Resolved) Direction() Axis { return *(*Axis)(r.at(sa.OffDirection)) }
 

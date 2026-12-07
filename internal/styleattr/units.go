@@ -10,7 +10,7 @@ const (
 	MaskWords         = 3
 	OffSet    uintptr = 800
 	Size      uintptr = 824
-	NUnits            = 140
+	NUnits            = 141
 )
 
 // The units of a resolved style, by their names.
@@ -136,25 +136,26 @@ const (
 	UTabSize             = 118
 	UBalance             = 119
 	UPretty              = 120
-	UEllipsis            = 121
-	USelectionColor      = 122
-	UCaretColor          = 123
-	UPlaceholderColor    = 124
-	UCaretWidth          = 125
-	UHover               = 126
-	UPressed             = 127
-	UFocused             = 128
-	UFocusVisible        = 129
-	UDisabled            = 130
-	UChecked             = 131
-	UInvalid             = 132
-	UFocusWithin         = 133
-	UGroupHover          = 134
-	UGroupPressed        = 135
-	UGroupFocusWithin    = 136
-	UTransition          = 137
-	UEnter               = 138
-	UExit                = 139
+	UBreakAll            = 121
+	UEllipsis            = 122
+	USelectionColor      = 123
+	UCaretColor          = 124
+	UPlaceholderColor    = 125
+	UCaretWidth          = 126
+	UHover               = 127
+	UPressed             = 128
+	UFocused             = 129
+	UFocusVisible        = 130
+	UDisabled            = 131
+	UChecked             = 132
+	UInvalid             = 133
+	UFocusWithin         = 134
+	UGroupHover          = 135
+	UGroupPressed        = 136
+	UGroupFocusWithin    = 137
+	UTransition          = 138
+	UEnter               = 139
+	UExit                = 140
 )
 
 // The offsets of the units.
@@ -280,6 +281,7 @@ const (
 	OffTabSize             uintptr = 616
 	OffBalance             uintptr = 620
 	OffPretty              uintptr = 621
+	OffBreakAll            uintptr = 622
 	OffEllipsis            uintptr = 624
 	OffSelectionColor      uintptr = 640
 	OffCaretColor          uintptr = 652
@@ -424,6 +426,7 @@ var Units = [NUnits]Unit{
 	{616, 4, UnitBytes},
 	{620, 1, UnitBytes},
 	{621, 1, UnitBytes},
+	{622, 1, UnitBytes},
 	{624, 16, UnitString},
 	{640, 12, UnitBytes},
 	{652, 12, UnitBytes},
@@ -568,6 +571,7 @@ var UnitNames = [NUnits]string{
 	"TabSize",
 	"Balance",
 	"Pretty",
+	"BreakAll",
 	"Ellipsis",
 	"SelectionColor",
 	"CaretColor",
@@ -590,7 +594,7 @@ var UnitNames = [NUnits]string{
 }
 
 // stateUnits are the bits of the units that are states.
-var stateUnits = [MaskWords]uint64{0x0, 0xc000000000000000, 0xdff}
+var stateUnits = [MaskWords]uint64{0x0, 0x8000000000000000, 0x1bff}
 
 // Mem is a resolved style's memory: as large, with pointers where it
 // has them, so that a style package ui will read is made with them.

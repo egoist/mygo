@@ -63,7 +63,7 @@ type TextShape struct {
 	// Balance and Pretty wrap lines as s.Balance and s.Pretty do.
 	Balance, Pretty bool
 	// BreakAll breaks lines between any two graphemes, within words too, as
-	// Element.BreakAll does.
+	// s.BreakAll does.
 	BreakAll bool
 }
 

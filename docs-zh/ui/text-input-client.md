@@ -82,7 +82,7 @@ p.Text(layout, originX, originY, p.Theme().Text)
 - `Align` 在 `Width` 内对齐各行：`s.Start`、`s.Center` 或 `s.End`；`RTL` 按从右到左布局的元素中那样排版。
 - `Justify` 把 `Width` 换行出来的每一行拉伸到 `Width`（每个段落的最后一行除外），加宽单词之间的空格以及汉字和假名之后的间距。`Align` 放置最后的行，以及没有可加宽之处的行，例如跨行断开的长单词。行尾的空白悬挂在 `Width` 之外，排版会保留它。
 - `Indent` 让文本的第一行从段落开始的一侧向内移动这么多 DIP，并让它换行时窄这么多，如同 CSS 的 `text-indent`；换行符之后的行不缩进。
-- `NoBreakWords` 让比 `Width` 更宽的单词超出 `Width`，而不是断开；`Balance` 和 `Pretty` 的换行方式与 `s.Balance` 和 `s.Pretty` 相同。
+- `NoBreakWords` 让比 `Width` 更宽的单词超出 `Width`，而不是断开；`Balance`、`Pretty` 和 `BreakAll` 的换行方式与 `s.Balance`、`s.Pretty` 和 `s.BreakAll` 相同。
 
 ```go
 layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
