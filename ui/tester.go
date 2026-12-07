@@ -858,6 +858,14 @@ func (t *Tester) CloseMenu() {
 	t.Frame()
 }
 
+// Close closes the Tester's window, as an app's closes: what its view
+// and its layers made is disposed of, and the window stops following the
+// app's language. A test closes its Tester as it ends,
+// t.Cleanup(tt.Close), to free it at once, where the view holds on to
+// something that lives on, as a signal of the app's. The Tester is not
+// used after.
+func (t *Tester) Close() { t.e.close() }
+
 // Texts returns the texts the window shows and the labels of its
 // elements (Element.Label), in tree order, an element's label before
 // what it shows. A label naming an element by what it shows, as a
