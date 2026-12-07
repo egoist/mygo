@@ -339,10 +339,57 @@ func (d *device) newPipeline(fs uintptr, spec *[8]uint32, format uint32, mode bl
 	return d.graphicsPipeline(stages[:], d.layout, format, &blend)
 }
 
+// effectVariant is the code an effect's fragment shader keeps of what its
+// tail draws (effect.glsl): bits for instances under a transform, with
+// continuous corners, and mask glyphs. Without them the driver compiles
+// a shader as large as the general one around every effect, which spills
+// registers on some GPUs and runs several times as slow there (#2955).
+type effectVariant uint8
+
+const (
+	effectTransformed effectVariant = 1 << iota
+	effectContinuous
+	effectGlyph
+	numEffectVariants = 1 << iota
+)
+
+// effectVariantOf returns the variant drawing the instances inst of an
+// effect's batch: the code of each that any of them needs, as classOf
+// (internal/gpu) tells it for the renderer's own instances.
+func effectVariantOf(inst []gpu.Instance) effectVariant {
+	neg := func(r [4]float32) bool { return r[0] < 0 || r[1] < 0 || r[2] < 0 || r[3] < 0 }
+	var v effectVariant
+	for i := range inst {
+		in := &inst[i]
+		if in.Transform0[3] > 0.5 {
+			v |= effectTransformed
+		}
+		// The shader cuts the clip itself unless a mask or the builder
+		// does.
+		if in.Transform1[3] == 0 && neg(in.ClipRadii) || neg(in.Radii) {
+			v |= effectContinuous
+		}
+		if in.Params[1] > 0.5 {
+			v |= effectGlyph
+		}
+	}
+	return v
+}
+
 // newEffectPipeline makes the pipeline of an effect's fragment module fs,
-// blending its premultiplied colors over what is drawn.
-func (d *device) newEffectPipeline(fs uintptr, format uint32) (uintptr, error) {
-	return d.newPipeline(fs, nil, format, blendOver, false)
+// specialized as v says, blending its premultiplied colors over what is
+// drawn. The constants of the fills, shadows and images, which the tail
+// does not read, keep their defaults.
+func (d *device) newEffectPipeline(fs uintptr, format uint32, v effectVariant) (uintptr, error) {
+	on := func(bit effectVariant) uint32 {
+		if v&bit != 0 {
+			return 1
+		}
+		return 0
+	}
+	// kTransformed, kContinuous and kGlyph are 0, 1 and 5 (shader.glsl).
+	spec := [8]uint32{on(effectTransformed), on(effectContinuous), 1, 1, 1, on(effectGlyph), 1, 1}
+	return d.newPipeline(fs, &spec, format, blendOver, false)
 }
 
 // passPipe returns the pipeline of the down pass, or the blur pass, into
