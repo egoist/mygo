@@ -195,6 +195,63 @@ func TestPictureFollowsTheTextColor(t *testing.T) {
 	}
 }
 
+// Pictures of one SVG at one size in two text colors each show their
+// own: one changing color then leaves the other's as it was.
+func TestPicturesInTwoColors(t *testing.T) {
+	logo := MustParseSVG([]byte(logoSrc))
+	second := NewSignal(style.RGB(0, 0, 255))
+	tt := NewTester(func() {
+		Row().Children(func() {
+			Image(logo).Style(style.Width(30), style.Height(30), style.TextColor(style.RGB(0, 255, 255))).Label("cyan")
+			Image(logo).Style(style.Width(30), style.Height(30), style.Dynamic(func() style.Attr { return style.TextColor(second.Get()) })).Label("second")
+		})
+	}, 100, 100)
+	at := func(label string) color.RGBA {
+		r := box(t, tt, label)
+		return tt.Image().RGBAAt(int(r.X+r.W*25/30), int(r.Y+r.H/2))
+	}
+	if c := at("cyan"); c != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("the cyan picture shows %v", c)
+	}
+	if c := at("second"); c != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("the blue picture shows %v", c)
+	}
+	second.Set(style.RGB(255, 0, 255))
+	tt.Frame()
+	if c := at("cyan"); c != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("the cyan picture shows %v once the other changed color", c)
+	}
+	if c := at("second"); c != (color.RGBA{255, 0, 255, 255}) {
+		t.Errorf("the other picture shows %v after its change of color", c)
+	}
+	second.Set(style.RGB(0, 255, 255))
+	tt.Frame()
+	second.Set(style.RGB(0, 0, 255))
+	tt.Frame()
+	if c := at("cyan"); c != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("the cyan picture shows %v once the other took its color and left it", c)
+	}
+	if n := len(tt.e.pictures); n > 3 {
+		t.Errorf("%d pictures for two elements", n)
+	}
+	// The element that drew a picture another shows changes color.
+	first := NewSignal(style.RGB(0, 255, 255))
+	tt = NewTester(func() {
+		Row().Children(func() {
+			Image(logo).Style(style.Width(30), style.Height(30), style.Dynamic(func() style.Attr { return style.TextColor(first.Get()) })).Label("second")
+			Image(logo).Style(style.Width(30), style.Height(30), style.TextColor(style.RGB(0, 255, 255))).Label("cyan")
+		})
+	}, 100, 100)
+	first.Set(style.RGB(255, 0, 255))
+	tt.Frame()
+	if c := at("cyan"); c != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("the cyan picture shows %v once the element that drew it changed color", c)
+	}
+	if c := at("second"); c != (color.RGBA{255, 0, 255, 255}) {
+		t.Errorf("the element that drew the picture shows %v after its change of color", c)
+	}
+}
+
 func TestIconsInAccessibility(t *testing.T) {
 	check := MustParseSVG([]byte(checkSrc))
 	tt := NewTester(func() {

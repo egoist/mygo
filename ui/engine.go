@@ -166,6 +166,9 @@ type engine struct {
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*picture
+	// picturesBy are the pictures of each element, by the key of none
+	// of their colors.
+	picturesBy map[pictureOf]pictureKey
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
 	// opaqueUnder and holes are the painter's, kept from one paint to the next
