@@ -90,7 +90,7 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		key := filepath.Dir(name) + "\x00" + f.Name.Name
 		facts := takes[key]
 		if facts == nil {
-			facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}}
+			facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 			takes[key] = facts
 		}
 		facts.addFields(f, alias)
@@ -227,6 +227,9 @@ type packageFacts struct {
 	// elementFields are the fields of its structs holding a ui.Element,
 	// by name.
 	elementFields map[string]bool
+	// otherFields are the fields of its structs holding something else,
+	// by name: a name in both is not taken for an element's.
+	otherFields map[string]bool
 }
 
 // addFields adds the fields of f's structs that hold a ui.Element.
@@ -234,10 +237,12 @@ func (p *packageFacts) addFields(f *ast.File, alias string) {
 	ast.Inspect(f, func(n ast.Node) bool {
 		if st, ok := n.(*ast.StructType); ok {
 			for _, field := range st.Fields.List {
+				fields := p.otherFields
 				if isPlainElement(field.Type, alias) {
-					for _, name := range field.Names {
-						p.elementFields[name.Name] = true
-					}
+					fields = p.elementFields
+				}
+				for _, name := range field.Names {
+					fields[name.Name] = true
 				}
 			}
 		}
@@ -376,7 +381,7 @@ type migration struct {
 
 func newMigration(fs *token.FileSet, f *ast.File, alias string, facts *packageFacts) *migration {
 	if facts == nil {
-		facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}}
+		facts = &packageFacts{funcs: map[string]int{}, elements: map[string]bool{}, elementFields: map[string]bool{}, otherFields: map[string]bool{}}
 		facts.addFields(f, alias)
 	}
 	m := &migration{
@@ -900,14 +905,14 @@ func (m *migration) rootedAtUI(e ast.Expr) bool {
 			if id, ok := x.X.(*ast.Ident); ok && id.Obj == nil && m.imported(id.Name) {
 				return false // a package's
 			}
-			return m.facts.elementFields[x.Sel.Name] || partsElements[x.Sel.Name] && m.partsType(x.X) != ""
+			return m.facts.elementFields[x.Sel.Name] && !m.facts.otherFields[x.Sel.Name] || partsElements[x.Sel.Name] && m.partsType(x.X) != ""
 		case *ast.CallExpr:
 			if m.rootName(x) != "" {
 				return true
 			}
 			sel, ok := x.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return false
+			if !ok || len(x.Args) == 0 && elementReaders[sel.Sel.Name] {
+				return false // el.Bounds() is a ui.Rect
 			}
 			e = sel.X
 		default:

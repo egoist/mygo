@@ -352,6 +352,15 @@ func TestOtherCode(t *testing.T) {
 			want:  []string{`if ui.Checkbox(a.checked, "Field").Changed() {`, "a.save()"},
 			notes: []string{"Changed() is gone"},
 		},
+		{
+			// 1.0 code: what an element's reader returns is not the
+			// element (Rect's Contains), and a field named as an element's
+			// field of another struct holds something else.
+			name: "1.0 element readers and fields",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype values struct{ edge *ui.Signal[float32] }\n\n" +
+				"type app struct {\n\tinput, edge ui.Element\n\tsh          values\n}\n\n" +
+				"func (a *app) on(p ui.Point) bool {\n\tvar st ui.Element\n\treturn a.input.Bounds().Contains(p) || st.Bounds().Contains(p) || a.sh.edge.Get() > 0\n}\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := File("app.go", []byte(tc.src))
