@@ -177,9 +177,10 @@ func newFrameReader(path string) (frameReader, error) {
 	}
 	var rot uint32
 	if hr := call(native, attrGetUINT32, uintptr(unsafe.Pointer(&mfMTVideoRotation)), uintptr(unsafe.Pointer(&rot))); !failed(hr) {
-		// Counterclockwise, as the stream turns to show; Reader turns
-		// clockwise.
-		r.inf.rotation = (360 - int(rot)%360) % 360
+		// How far the stored picture is turned counterclockwise from
+		// upright: as far as Reader turns it clockwise to show it (a
+		// display matrix turning a quarter counterclockwise is 270).
+		r.inf.rotation = int(rot) % 360
 	}
 	free(&native)
 	var pv propVariant
