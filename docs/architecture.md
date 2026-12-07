@@ -597,6 +597,19 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `dmabufSafe` (`dmabuf.go`) finds Wayland and a GPU of Mesa's outside
   containers and virtual machines (`auto`, whose call links that probe in
   with `LinkDMABUFProbe`). WebKitGTK 6.0 reads the variable as 4.1 did.
+- `JSConfigureSignalForGC(34)` (`jsc_signal.go`) is called from
+  `loadWebKit` right after opening `libjavascriptcoregtk-6.0.so.1` unless
+  the user set `JSC_SIGNAL_FOR_GC` or libc's `sigaction` rejects signal
+  `34` or reports a non-default handler. Go's runtime installs handlers on
+  `SIGUSR1` (10), `SIGUSR2` (12) and signals 35–64 at startup, so
+  WebKitGTK's JavaScriptCore would otherwise log `Overriding existing
+  handler for signal 10` and clobber Go's `SIGUSR1` handler without
+  `SA_ONSTACK`; Go skips signal 34 (`_SigSetStack`, reserved for musl's
+  `SIGSYNCCALL`), which on glibc is free (`SIGRTMIN`) and on musl is
+  rejected with `EINVAL` by `sigaction`. Using `JSConfigureSignalForGC`
+  avoids setting `JSC_SIGNAL_FOR_GC` in the environment, which
+  `JSC::Options::initialize` rejects with `ERROR: invalid option:
+  JSC_SIGNAL_FOR_GC=...` in both the UI process and `WebKitWebProcess`.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that
@@ -1241,6 +1254,10 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   attach is released and made anew; the one kept goes with the window
   and with `SurfaceLowMemory`, so a backgrounded app keeps its GL objects
   until the system is short of memory.
+  On 32-bit ARM, Android's libraries take floats in core registers
+  (softfp) while Go builds hard float (`GOARM=7`) and purego passes them
+  in VFP registers, so the GL functions taking floats are registered
+  again with integers and passed the floats' bits (`softFloatArgs`).
   Android's text is Minikin's and Skia's, through the host's `Paint`
   (`internal/text/paint_android.go`): an engine sharing the browsers'
   layout of grapheme clusters (`clusters.go`), whose words the host
