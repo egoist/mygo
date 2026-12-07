@@ -268,8 +268,12 @@ the reader gives. Asking again for a time within the picture returned
 last returns that picture; any other is new, its planes the caller's.
 Use a reader from one goroutine at a time, off the main thread.
 
-Readers read with AVFoundation on macOS and iOS; on other systems
-`NewReader` returns an error wrapping `ErrUnsupported`, for now.
+Readers decode with the system's framework, as players do, and read the
+formats its players play: AVFoundation's `AVAssetReader` on macOS and
+iOS, Media Foundation's Source Reader on Windows, and GStreamer on Linux
+(`gstreamer1.0-plugins-base`, and a decoder such as
+`gstreamer1.0-libav`'s for H.264). Elsewhere `NewReader` returns an error
+wrapping `ErrUnsupported`.
 
 ## Accessibility
 

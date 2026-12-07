@@ -26,8 +26,10 @@ import (
 //
 // A Reader is used by one goroutine at a time, any goroutine: keep it off
 // the main thread, as decoding a frame far from the last takes a while.
-// It is supported on macOS and iOS (AVFoundation); elsewhere NewReader
-// returns an error wrapping ErrUnsupported.
+// It reads with AVFoundation on macOS and iOS, a Media Foundation Source
+// Reader on Windows and GStreamer on Linux, which read the formats their
+// players play; elsewhere NewReader returns an error wrapping
+// ErrUnsupported.
 type Reader struct {
 	mu   sync.Mutex
 	fr   frameReader
@@ -71,6 +73,10 @@ type frameReader interface {
 	frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration, error)
 	close() error
 }
+
+// farAhead is how far after the last picture a frame may be asked for and
+// still be decoded on to, rather than from its keyframe.
+const farAhead = time.Second
 
 // ErrClosed reports a Reader used after Close.
 var ErrClosed = errors.New("video: reader closed")

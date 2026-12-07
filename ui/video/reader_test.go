@@ -94,21 +94,33 @@ func TestReaderFrames(t *testing.T) {
 	}
 }
 
+// frames-rotated.mov is frames.mp4's frames with their left half at luma
+// 40, stored 64×48 and shown a quarter turn counterclockwise, 48×64, as
+// its display matrix says: upright, the right half, which counts the
+// frames, is at the top.
 func TestReaderScalesAndTurns(t *testing.T) {
 	r := openReader(t, "frames-rotated.mov", framesRotatedMOV, ReaderOptions{MaxWidth: 12})
-	// Stored 64×48, turned a quarter: 48×64 upright, fit to 12 wide.
 	if w, h := r.Size(); w != 12 || h != 16 {
 		t.Fatalf("size %d×%d, want 12×16", w, h)
 	}
-	img, _, err := r.Frame(time.Second / 3)
+	img, _, err := r.Frame(1500 * time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if img.Width != 12 || img.Height != 16 {
 		t.Fatalf("picture %d×%d, want 12×16", img.Width, img.Height)
 	}
-	if got := frameOf(img); got != 10 {
-		t.Errorf("frame %d, want 10", got)
+	row := func(y int) int {
+		sum := 0
+		for x := range img.Width {
+			sum += int(img.Planes[0][y*img.Strides[0]+x])
+		}
+		return sum / img.Width
+	}
+	// Frame 45: luma 180 at the top, 40 at the bottom (video range, as
+	// x264 keeps it, within a few steps).
+	if top, bottom := row(2), row(13); top < 160 || bottom > 60 {
+		t.Errorf("top row luma %d, bottom %d: want the bright half on top", top, bottom)
 	}
 }
 

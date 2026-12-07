@@ -50,9 +50,6 @@ const (
 	readerReading   = 1 // AVAssetReaderStatusReading
 	readerFailed    = 3 // AVAssetReaderStatusFailed
 	cmTimeAfterward = 4 // kCMTimeFlags_PositiveInfinity
-	// farAhead is how far after the last picture a frame may be asked for
-	// and still be decoded on to, rather than from its keyframe.
-	farAhead = time.Second
 )
 
 func loadReader() error {
