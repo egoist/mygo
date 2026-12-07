@@ -798,3 +798,57 @@ func TestTransitionFlipsWithItsAttachment(t *testing.T) {
 		t.Errorf("above without Flip, it comes from %v", y)
 	}
 }
+
+// TestTransitionMatchesListRows checks an element of a Match in a row a
+// List makes as its items change, which it makes as it lays out, coming
+// from where the element of its Match showed in a row going: a download's
+// picture flying from its card to its tile.
+func TestTransitionMatchesListRows(t *testing.T) {
+	type entry struct {
+		key  string
+		tile bool
+	}
+	items := NewSignalFunc([]entry{{"card", false}}, nil)
+	tr := &Transition{Animation: lin100ms, Match: photo{7}}
+	var pic Element
+	tt := NewTester(func() {
+		List(items, func(e entry) string { return e.key }, func(e entry, _ ListRow) {
+			if e.tile {
+				Box().Style(style.Height(200), style.Padding(0, 0, 0, 200)).Children(func() {
+					pic = Box().Style(style.Width(100), style.Height(50), Animate(tr))
+				})
+				return
+			}
+			Box().Style(style.Height(100), style.Padding(20, 0, 0, 20)).Children(func() {
+				Box().Style(style.Width(40), style.Height(20), Animate(tr))
+			})
+		}).Style(style.Padding(0))
+	}, 400, 300)
+	tt.Advance(time.Second)
+	items.Set([]entry{{"tile", true}})
+	tt.Frame()
+	if b := tt.e.shownRect(pic.node()); !nearRect(b, Rect{20, 20, 40, 20}) {
+		t.Fatalf("appearing in its row, the picture shows at %v, not where the card's was", b)
+	}
+	untilRest(t, tt)
+	if b := tt.e.shownRect(pic.node()); b != (Rect{200, 0, 100, 50}) {
+		t.Errorf("once over, the picture shows at %v", b)
+	}
+}
+
+// TestListRowNoHigherThanZeroPaints checks a row of a List laid out no
+// higher than 0 still paints what it holds out of its box, as a box in
+// any other parent does: a download's card fading where it was as the
+// rows below take its place.
+func TestListRowNoHigherThanZeroPaints(t *testing.T) {
+	tt := NewTester(func() {
+		List([]int{1}, func(i int) int { return i }, func(int, ListRow) {
+			Column().Style(style.NoShrink(true), style.Height(0)).Children(func() {
+				Box().Style(style.NoShrink(true), style.Width(80), style.Height(60), style.Background(style.RGB(255, 0, 0)))
+			})
+		}).Style(style.Padding(0), style.Height(200))
+	}, 400, 300)
+	if c := tt.Image().RGBAAt(40, 30); c.R < 200 || c.G > 50 {
+		t.Errorf("what the row holds out of its box shows as %v, not red", c)
+	}
+}
