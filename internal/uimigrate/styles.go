@@ -480,7 +480,11 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	}
 	for _, a := range call.Args {
 		if m.changing(a, 0) {
-			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s."+name+"(func() … {…}), or the style s.Dynamic(func() s.Attr {…})")
+			attr := strings.ReplaceAll(strings.Join(m.styleAttrs(name, len(call.Args)), ", "), "(…)", "(func() … {…})")
+			if attr == "" {
+				attr = "s." + name + "(func() … {…})"
+			}
+			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, "+attr+", or the style s.Dynamic(func() s.Attr {…})")
 			break
 		}
 	}
@@ -733,6 +737,22 @@ func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
 				continue
 			}
 			replaceValue(f, fn)
+		}
+		if v.CanAddr() {
+			switch s := v.Addr().Interface().(type) {
+			case *ast.DeferStmt:
+				if s.Call != nil {
+					if out, ok := fn(s.Call).(*ast.CallExpr); ok {
+						s.Call = out
+					}
+				}
+			case *ast.GoStmt:
+				if s.Call != nil {
+					if out, ok := fn(s.Call).(*ast.CallExpr); ok {
+						s.Call = out
+					}
+				}
+			}
 		}
 	case reflect.Slice:
 		for i := range v.Len() {
