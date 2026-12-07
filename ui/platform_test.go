@@ -214,6 +214,44 @@ func TestFileDrops(t *testing.T) {
 	}
 }
 
+// OnDragMove tells where a value dragged within the window is, as it comes
+// over the element taking it and as it moves over it, not again while it
+// rests, and none of a type the element does not take.
+func TestValueDragMove(t *testing.T) {
+	a := &card{"a"}
+	var moves []Point
+	var folderMoves int
+	tt := NewTester(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start)).Children(func() {
+			Button("Card").Style(style.Width(100), style.Height(40)).Drag(a)
+			Box().Label("Timeline").Style(style.Width(200), style.Height(100)).
+				OnDrop(func(*card, Point) {}).
+				OnDragMove(func(v *card, at Point) { moves = append(moves, at) }).
+				OnDragMove(func(*folder, Point) { folderMoves++ })
+		})
+	}, 300, 300)
+	cardBox, _ := tt.Find("Card")
+	tl, _ := tt.Find("Timeline")
+	from := cardBox.Center()
+	e := tt.e
+	at := func(p Point) {
+		e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
+		tt.Frame()
+	}
+	at(from)
+	e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
+	at(Point{260, from.Y}) // drags, not over the timeline
+	p1, p2 := Point{tl.X + 20, tl.Y + 30}, Point{tl.X + 120, tl.Y + 30}
+	at(p1)
+	at(p1)
+	at(p2)
+	e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p2.X), Y: float64(p2.Y)})
+	tt.Frame()
+	if !slices.Equal(moves, []Point{p1, p2}) || folderMoves != 0 {
+		t.Errorf("moves %v (folders %d), want %v then %v", moves, folderMoves, p1, p2)
+	}
+}
+
 type card struct{ name string }
 
 type folder struct{ name string }

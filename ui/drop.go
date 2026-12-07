@@ -100,6 +100,21 @@ func (el Element) OnDragOver[T any](fn func(v T, over bool)) Element {
 	return el
 }
 
+// OnDragMove runs fn with a value of type T dragged within the app over
+// the element, which takes it (OnDrop), and where it is, in the window,
+// as it comes over the element and as it moves over it: a timeline
+// inserting clips between others shows where the value would go, and
+// OnDrop puts it there.
+func (el Element) OnDragMove[T any](fn func(v T, at Point)) Element {
+	if t := el.dropTarget(); t != nil {
+		t.values = append(t.values, valueTaker{
+			takes: func(v any) bool { _, ok := v.(T); return ok },
+			move:  func(v any, at Point) { fn(v.(T), at) },
+		})
+	}
+	return el
+}
+
 // drops are a window's drop targets.
 type drops struct {
 	e       *engine
@@ -122,6 +137,9 @@ type drops struct {
 	scrolling func()
 	// fileAt is where files were last told to be over fileOver.
 	fileAt Point
+	// valueAt is where a value was last told to be over valueOver or
+	// dataOver (OnDragMove).
+	valueAt Point
 }
 
 // dropRecord is what an element takes.
@@ -141,6 +159,21 @@ type valueTaker struct {
 	takes func(any) bool
 	drop  func(any, Point)
 	over  func(any, bool)
+	move  func(any, Point)
+}
+
+// moved tells the takers of r that v is dragged at p, as it entered their
+// element or moved from where they were told it was last.
+func (d *drops) moved(r *dropRecord, v any, p Point, entered bool) {
+	if r == nil || !entered && p == d.valueAt {
+		return
+	}
+	d.valueAt = p
+	for _, t := range r.values {
+		if t.move != nil && t.takes(v) {
+			d.e.handle(func() { t.move(v, p) })
+		}
+	}
 }
 
 // takesValue reports whether r takes v dropped.
@@ -368,10 +401,15 @@ func (d *drops) dataDrag(ev platform.SurfaceEvent) bool {
 	if dd == nil {
 		return false
 	}
-	id, _ := d.dataTarget(evPoint(ev), dd)
+	p := evPoint(ev)
+	id, r := d.dataTarget(p, dd)
+	entered := id != d.dataOver
 	in := *dd
 	in.Offer.Formats = slices.Clone(dd.Offer.Formats)
 	d.setDataOver(id, &in)
+	if dd.Local != nil && r != nil && r.takesValue(dd.Local) {
+		d.moved(r, dd.Local, p, entered)
+	}
 	return id != 0
 }
 

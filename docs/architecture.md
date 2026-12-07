@@ -4103,7 +4103,7 @@ closed window is retained.
   providers, GTK selections, and Windows OLE `IDataObject`/`IDropSource`/
   `IDropTarget` without blocking the main thread. `Element.OnDataDrop`,
   `OnDataDragOver`, `OnFileDrop`, `OnFileDragOver`, `OnFileDragMove`, and in-window typed
-  `Drag`/`OnDrop[T]` wire into `engine` via `ui/platform.go` hooks.
+  `Drag`/`OnDrop[T]`/`OnDragMove[T]` wire into `engine` via `ui/platform.go` hooks.
 - **Menus, widgets, and subpackages.**
   - *Menus* (`ui/menu.go`): `Element.ContextMenu`, `Element.Menu`, and
     `MenuButton` collect a `platform.Menu` and present it through

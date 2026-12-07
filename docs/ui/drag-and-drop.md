@@ -50,6 +50,25 @@ ui.Column().
   as a button) inside a draggable element drags that element once the
   pointer moves, without clicking the button. Controls that handle pointer
   moves themselves (such as text inputs and sliders) keep their own drags.
+- **Where it is.** `Element.OnDragMove[T](func(v T, at ui.Point))` tells
+  where, in the window, a value the element takes is as it comes over the
+  element and as it moves, for a target that takes values at a place of
+  its own: a timeline shows where a clip would go between others, and its
+  `OnDrop` puts it there.
+
+  ```go
+  ui.Box().Ref(&timeline).
+  	OnDragMove(func(_ *Clip, at ui.Point) {
+  		x, _, _ := timeline.WindowToLocal(at.X, at.Y)
+  		insertAt.Set(slotAt(x))
+  	}).
+  	OnDragOver(func(_ *Clip, in bool) {
+  		if !in {
+  			insertAt.Set(-1)
+  		}
+  	}).
+  	OnDrop(func(c *Clip, _ ui.Point) { insert(c, insertAt.Peek()) })
+  ```
 - **Canceling.** Escape cancels a drag in progress.
 - **Missed drops.** `Element.OnDragMissed(func(at ui.Point))` runs when a
   `Drag` value is released over no accepting target, with the release
