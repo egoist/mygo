@@ -318,6 +318,35 @@ func TestOtherCode(t *testing.T) {
 		not       []string // what the result must not have
 	}{
 		{
+			// A function taking one of ui's events is a handler's, by
+			// name: the focus it gives, it gives once.
+			name: "focus from a handler by name",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\n" +
+				"func key(ctx *ui.Context, root ui.Element, ev ui.KeyEvent) bool {\n\tif ctx.FocusTakesText() {\n\t\treturn false\n\t}\n\troot.Focus()\n\treturn true\n}\n\n" +
+				"func view(ctx *ui.Context) {\n\troot := ui.Column()\n\troot.OnKey(func(ev ui.KeyEvent) bool { return key(ctx, root, ev) })\n}\n",
+			want: []string{"func key(root ui.Element, ev ui.KeyEvent) bool {", "root.Focus()", "return key(root, ev) })"},
+			not:  []string{"TODO"},
+		},
+		{
+			// What 1.0 runs outside the frame, and the old ui had not:
+			// an effect, a watch's, a dynamic's part.
+			name: "focus from an effect",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype app struct{ ask, mode *ui.Signal[int] }\n\n" +
+				"func (a *app) title(c *ui.Context) { ui.Text(c, \"x\") }\n\n" +
+				"func (a *app) view() {\n\tin := ui.TextInput(nil)\n\tui.Effect(func() {\n\t\tif a.ask.Get() > 0 {\n\t\t\tin.Focus()\n\t\t}\n\t})\n" +
+				"\tui.Watch(a.ask.Get, func(int, int) { in.Focus() })\n\tui.DynamicOn(a.mode.Get, func(int) { in.Focus() })\n}\n",
+			want: []string{"func (a *app) title() {", "in.Focus()"},
+			not:  []string{"TODO"},
+		},
+		{
+			// The old ui's view gave it every frame.
+			name: "focus in an old view",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\n" +
+				"func view(c *ui.Context, open bool) {\n\tin := ui.TextInput(c, nil)\n\tui.Column(c).Children(func() { in.Focus() })\n}\n",
+			want:  []string{"func view(open bool) {"},
+			notes: []string{".Focus() gives the focus once"},
+		},
+		{
 			name: "renamed import",
 			src: "package app\n\nimport native \"github.com/egoist/mygo/ui\"\n\nfunc view(c *native.Context, v *bool) {\n" +
 				"\tnative.Column(c).Padding(16).Children(func() {\n\t\te := native.Text(c, \"Hello\")\n\t\tif e.Valid() {\n\t\t\te.Focus()\n\t\t}\n" +

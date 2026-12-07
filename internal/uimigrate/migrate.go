@@ -1967,21 +1967,55 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 }
 
 // inHandler reports whether n is in a function given to an On… method,
-// ui.Shortcut, or the context's Post or After: a handler.
+// ui.Shortcut, or the context's Post or After: a handler. So is a
+// function taking one of ui's events, which handlers call by name, and
+// one given to what 1.0 runs outside the frame (afterFrame).
 func (m *migration) inHandler(n ast.Node) bool {
 	for p := m.parents[n]; p != nil; p = m.parents[p] {
+		if d, ok := p.(*ast.FuncDecl); ok && m.takesEvent(d.Type) {
+			return true
+		}
 		lit, ok := p.(*ast.FuncLit)
 		if !ok {
 			continue
+		}
+		if m.takesEvent(lit.Type) {
+			return true
 		}
 		call, ok := m.parents[lit].(*ast.CallExpr)
 		if !ok {
 			continue
 		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+		fun := call.Fun
+		if ix, ok := fun.(*ast.IndexExpr); ok {
+			fun = ix.X // ui.Watch[int]
+		}
+		if sel, ok := fun.(*ast.SelectorExpr); ok {
 			if strings.HasPrefix(sel.Sel.Name, "On") || sel.Sel.Name == "Post" || sel.Sel.Name == "After" || m.isUI(sel, "Shortcut") {
 				return true
 			}
+			if afterFrame[sel.Sel.Name] && m.isUI(sel, "") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// afterFrame are the functions of ui that run those given them as state
+// changes, which the old ui had not: what is in them was written for 1.0.
+var afterFrame = map[string]bool{"Effect": true, "Watch": true, "WatchFunc": true, "Dynamic": true, "DynamicOn": true}
+
+// takesEvent reports whether a function has a parameter that is one of
+// ui's events, as ui.KeyEvent: it runs as one comes, not every frame.
+func (m *migration) takesEvent(ft *ast.FuncType) bool {
+	for _, field := range ft.Params.List {
+		t := field.Type
+		if star, ok := t.(*ast.StarExpr); ok {
+			t = star.X
+		}
+		if sel, ok := t.(*ast.SelectorExpr); ok && strings.HasSuffix(sel.Sel.Name, "Event") && m.isUI(sel, "") {
+			return true
 		}
 	}
 	return false
