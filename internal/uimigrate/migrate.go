@@ -2251,19 +2251,25 @@ func (m *migration) makesElements(n ast.Node) bool {
 	return found
 }
 
-// isCurrentVar reports whether e is a variable declared c := ui.Current().
+// isCurrentVar reports whether e is a variable declared c := ui.Current()
+// or var c = ui.Current().
 func (m *migration) isCurrentVar(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
 	if !ok || id.Obj == nil {
 		return false
 	}
-	as, ok := id.Obj.Decl.(*ast.AssignStmt)
-	return ok && as.Tok == token.DEFINE && len(as.Lhs) == 1 && len(as.Rhs) == 1 && m.isCurrent(as.Rhs[0])
+	switch d := id.Obj.Decl.(type) {
+	case *ast.AssignStmt:
+		return d.Tok == token.DEFINE && len(d.Lhs) == 1 && len(d.Rhs) == 1 && m.isCurrent(d.Rhs[0])
+	case *ast.ValueSpec:
+		return len(d.Names) == 1 && len(d.Values) == 1 && m.isCurrent(d.Values[0])
+	}
+	return false
 }
 
 // currentSetter returns the variable a statement declares or sets to
-// ui.Current() (c := ui.Current(), c = ui.Current(), var c *ui.Context),
-// or nil.
+// ui.Current() (c := ui.Current(), c = ui.Current(), var c *ui.Context,
+// var c = ui.Current()), or nil.
 func (m *migration) currentSetter(stmt ast.Stmt) *ast.Ident {
 	switch s := stmt.(type) {
 	case *ast.AssignStmt:
@@ -2277,7 +2283,7 @@ func (m *migration) currentSetter(stmt ast.Stmt) *ast.Ident {
 			return nil
 		}
 		vs := gd.Specs[0].(*ast.ValueSpec)
-		if len(vs.Names) == 1 && len(vs.Values) == 0 && isContextType(vs.Type, m.ui) {
+		if len(vs.Names) == 1 && (len(vs.Values) == 0 && isContextType(vs.Type, m.ui) || len(vs.Values) == 1 && m.isCurrent(vs.Values[0])) {
 			return vs.Names[0]
 		}
 	}
@@ -2307,19 +2313,26 @@ func (m *migration) dropUnusedCurrent() {
 		}
 		return true
 	})
-	ast.Inspect(m.f, func(n ast.Node) bool {
-		block, ok := n.(*ast.BlockStmt)
-		if !ok {
-			return true
-		}
-		kept := block.List[:0]
-		for _, stmt := range block.List {
+	drop := func(list []ast.Stmt) []ast.Stmt {
+		kept := list[:0]
+		for _, stmt := range list {
 			if id := m.currentSetter(stmt); id != nil && id.Obj != nil && m.given[id.Obj] && !used[id.Obj] {
 				continue
 			}
 			kept = append(kept, stmt)
 		}
-		block.List = kept
+		return kept
+	}
+	// Statements are in blocks and in the cases of switches and selects.
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		switch s := n.(type) {
+		case *ast.BlockStmt:
+			s.List = drop(s.List)
+		case *ast.CaseClause:
+			s.Body = drop(s.Body)
+		case *ast.CommClause:
+			s.Body = drop(s.Body)
+		}
 		return true
 	})
 }

@@ -442,7 +442,11 @@ func TestOtherCode(t *testing.T) {
 		"b.go": []byte("package app\n\nimport \"github.com/egoist/mygo/ui\"\n\ntype other struct{}\n\nfunc (other) header(v any) {}\n\n" +
 			"func (a *app) view() {\n\tc := ui.Current()\n\tui.Text(func() string { return a.shellIn(c) })\n\theader(ui.Current(), \"x\")\n\theader(c, \"y\")\n\tother{}.header(c)\n}\n\n" +
 			"func (a *app) bar() {\n\tc := ui.Current()\n\theader(c, \"z\")\n}\n\n" +
-			"func (a *app) kept(run func(func())) {\n\tvar c *ui.Context\n\trun(func() { c = ui.Current() })\n\theader(c, \"w\")\n}\n"),
+			"func (a *app) kept(run func(func())) {\n\tvar c *ui.Context\n\trun(func() { c = ui.Current() })\n\theader(c, \"w\")\n}\n\n" +
+			// Declared with var, and in the cases of a switch and a select.
+			"func (a *app) declared() {\n\tvar c = ui.Current()\n\theader(c, \"v\")\n}\n\n" +
+			"func (a *app) cases(x int, ch chan int) {\n\tswitch x {\n\tcase 1:\n\t\tc := ui.Current()\n\t\theader(c, \"s\")\n\t}\n" +
+			"\tselect {\n\tcase <-ch:\n\t\tc := ui.Current()\n\t\theader(c, \"t\")\n\t}\n}\n"),
 	}
 	got, err = Files(files)
 	if err != nil {
@@ -455,7 +459,7 @@ func TestOtherCode(t *testing.T) {
 			t.Errorf("b.go has no %q:\n%s", want, b)
 		}
 	}
-	if strings.Count(b, "TODO") != 1 || strings.Contains(b, "var c") {
+	if strings.Count(b, "TODO") != 1 || strings.Contains(b, "var c") || strings.Count(b, "c := ui.Current()") != 1 {
 		t.Errorf("b.go wants one TODO, at the call given a context taken elsewhere, and no c left:\n%s", b)
 	}
 	if a := string(got["a.go"].Source); !strings.Contains(a, "func (a *app) shellIn() string {") {
