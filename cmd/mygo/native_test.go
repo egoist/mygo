@@ -454,7 +454,7 @@ func TestSwiftResourceBundles(t *testing.T) {
 	}
 	// A framework keeps its links, on Linux and Windows too, which make
 	// apps for macOS with published Swift builds.
-	if link, err := os.Readlink(filepath.Join(app, "Contents", "Frameworks", "Dep.framework", "Dep")); err != nil || link != "Versions/A/Dep" {
+	if link, err := os.Readlink(filepath.Join(app, "Contents", "Frameworks", "Dep.framework", "Dep")); err != nil || filepath.ToSlash(link) != "Versions/A/Dep" {
 		t.Errorf("the framework's link: %q, %v", link, err)
 	}
 	// Built again, a bundle is replaced, not merged with the old one.
