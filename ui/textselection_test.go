@@ -247,6 +247,40 @@ func TestSelectableContainer(t *testing.T) {
 	}
 }
 
+func TestSelectableContainerMenuWithinSelectedParagraph(t *testing.T) {
+	const first, last = "First paragraph.", "Second paragraph."
+	tt := coreNewTester(func(c *context) {
+		coreColumn(c).Selectable().Padding(20).Gap(12).Children(func() {
+			coreText(c, first)
+			coreText(c, last)
+		})
+	}, 400, 200)
+
+	selectBetween(t, tt, first, 0, first, 5)
+	x, y := selectableAt(t, tt, first, 10)
+	tt.RightClickAt(x, y)
+	if err := tt.ChooseMenuItem("Copy"); err != nil {
+		t.Fatalf("right-clicking an unselected word in the selected paragraph: %v", err)
+	}
+	if tt.Clipboard() != "First" {
+		t.Errorf("copied %q, want the original selection", tt.Clipboard())
+	}
+
+	selectBetween(t, tt, first, 0, first, 5)
+	x, y = selectableAt(t, tt, last, 4)
+	tt.RightClickAt(x, y)
+	if err := tt.ChooseMenuItem("Copy"); err == nil {
+		t.Error("right-clicking another paragraph kept Copy enabled")
+	}
+	if err := tt.ChooseMenuItem("Select All"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(Cmd, KeyC)
+	if tt.Clipboard() != first+"\n"+last {
+		t.Errorf("Select All copied %q", tt.Clipboard())
+	}
+}
+
 func TestSelectableContainerKeyboard(t *testing.T) {
 	tt := coreNewTester(func(c *context) {
 		coreColumn(c).Selectable().Padding(20).Gap(10).Children(func() {

@@ -546,7 +546,9 @@ func (rt *engine) textSelectionMenu(s *state, x, y float32) bool {
 	}
 	p := textHit(s, x, y)
 	a, b, selected := rt.textSelectionBounds()
-	if !rt.textSelectionVisible(s) || !selected || rt.compareTextPoints(p, a) < 0 || rt.compareTextPoints(p, b) > 0 {
+	before := p.id != a.id && rt.compareTextPoints(p, a) < 0
+	after := p.id != b.id && rt.compareTextPoints(p, b) > 0
+	if !rt.textSelectionVisible(s) || !selected || before || after {
 		rt.selection = textSelection{scope: s.textScope, anchor: p, caret: p}
 	}
 	rt.focused, rt.focusVisible = s.id, false
