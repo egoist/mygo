@@ -10,17 +10,18 @@ import (
 	"testing"
 )
 
-func TestJSCGCSignal(t *testing.T) {
+func TestPickJSCSignal(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		env  string
-		free bool
-		want string
+		name      string
+		env       string
+		free      bool
+		wantSig   int32
+		wantProbe int
 	}{
-		{"unset and free", "", true, "34"},
-		{"unset and unavailable", "", false, ""},
-		{"user set", "12", true, ""},
-		{"user set and unavailable", "35", false, ""},
+		{"unset and free", "", true, jscGCSig, jscGCSig},
+		{"unset and unavailable", "", false, 0, jscGCSig},
+		{"user set", "12", true, 0, 0},
+		{"user set and unavailable", "35", false, 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			getenv := func(k string) string {
@@ -34,14 +35,16 @@ func TestJSCGCSignal(t *testing.T) {
 				probed = sig
 				return c.free
 			}
-			if got := jscGCSignal(getenv, free); got != c.want {
-				t.Errorf("jscGCSignal = %q, want %q", got, c.want)
+			var configured int32
+			ok := pickJSCSignal(getenv, free, func(sig int32) bool {
+				configured = sig
+				return true
+			})
+			if ok != (c.wantSig != 0) || configured != c.wantSig {
+				t.Errorf("pickJSCSignal = (%v, sig %d), want (%v, sig %d)", ok, configured, c.wantSig != 0, c.wantSig)
 			}
-			if c.env != "" && probed != 0 {
-				t.Errorf("probed signal %d despite JSC_SIGNAL_FOR_GC=%q", probed, c.env)
-			}
-			if c.env == "" && probed != jscGCSig {
-				t.Errorf("probed signal %d, want %d", probed, jscGCSig)
+			if probed != c.wantProbe {
+				t.Errorf("probed signal %d, want %d", probed, c.wantProbe)
 			}
 		})
 	}
@@ -61,15 +64,15 @@ func TestSignalFree(t *testing.T) {
 
 func TestWebKitNoSignalOverrideWarning(t *testing.T) {
 	if os.Getenv("MYGO_TEST_JSC_SIGNAL_CHILD") == "1" {
-		if err := loadWebKit(); err != nil {
-			t.Skipf("WebKitGTK unavailable: %v", err)
-		}
 		usr1Before, ok := signalHandler(int(syscall.SIGUSR1))
 		if !ok || usr1Before == 0 {
 			t.Fatalf("SIGUSR1 handler before init = (%#x, %v), want Go's handler", usr1Before, ok)
 		}
-		if sig := jscGCSignal(os.Getenv, signalFree); sig != "" {
-			_ = os.Setenv("JSC_SIGNAL_FOR_GC", sig)
+		if err := loadWebKit(); err != nil {
+			t.Skipf("WebKitGTK unavailable: %v", err)
+		}
+		if got := os.Getenv("JSC_SIGNAL_FOR_GC"); got != "" {
+			t.Fatalf("loadWebKit set JSC_SIGNAL_FOR_GC=%q, want unset", got)
 		}
 		var wtfInit func()
 		if !bind(libJSC, &wtfInit, "_ZN3WTF10initializeEv") {
@@ -82,6 +85,17 @@ func TestWebKitNoSignalOverrideWarning(t *testing.T) {
 		}
 		if signalFree(jscGCSig) {
 			t.Fatalf("signal %d still SIG_DFL after WTF::initialize", jscGCSig)
+		}
+		// Also initialize JSC options (via a JSC context) to verify no
+		// "ERROR: invalid option: JSC_SIGNAL_FOR_GC=..." is logged.
+		var newCtx func() ptr
+		if bind(libJSC, &newCtx, "jsc_context_new") {
+			if ctx := newCtx(); ctx != 0 {
+				var unref func(ptr)
+				if bind(libGObject, &unref, "g_object_unref") {
+					unref(ctx)
+				}
+			}
 		}
 		return
 	}
@@ -103,5 +117,8 @@ func TestWebKitNoSignalOverrideWarning(t *testing.T) {
 	}
 	if strings.Contains(string(out), "Overriding existing handler for signal") {
 		t.Fatalf("unexpected WebKit signal warning:\n%s", out)
+	}
+	if strings.Contains(string(out), "invalid option") {
+		t.Fatalf("unexpected JSC option error:\n%s", out)
 	}
 }
