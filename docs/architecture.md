@@ -1250,6 +1250,10 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   attach is released and made anew; the one kept goes with the window
   and with `SurfaceLowMemory`, so a backgrounded app keeps its GL objects
   until the system is short of memory.
+  On 32-bit ARM, Android's libraries take floats in core registers
+  (softfp) while Go builds hard float (`GOARM=7`) and purego passes them
+  in VFP registers, so the GL functions taking floats are registered
+  again with integers and passed the floats' bits (`softFloatArgs`).
   Android's text is Minikin's and Skia's, through the host's `Paint`
   (`internal/text/paint_android.go`): an engine sharing the browsers'
   layout of grapheme clusters (`clusters.go`), whose words the host
