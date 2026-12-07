@@ -739,8 +739,9 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 	}
 }
 
-// syncPara makes the spans of the text of block j anew where it changed.
-func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
+// syncPara makes the spans of the text of block j anew where it changed,
+// and reports whether it did.
+func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 	d := st.doc
 	b := d.Block(j)
 	d.Inlines(j) // their revision
@@ -749,7 +750,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
 	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
-		return
+		return false
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
 	sb := &st.sb
@@ -774,6 +775,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	if r.plain != nil {
 		r.plain.Set(spansText(r.para.spans))
 	}
+	return true
 }
 
 // pieceRow is what shows a piece of a paragraph (piece): a run of its

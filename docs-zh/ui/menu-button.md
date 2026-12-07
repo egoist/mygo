@@ -63,7 +63,7 @@ ui.Row().PopoverMenu(menu).Children(func() {
 
 `ui.PopoverMenuButtonOptions` 放在构建函数之后，可以把菜单放到别处、让应用打开和关闭菜单，以及设置菜单的样式。`Placement` 像放置[弹出框](popover.md#位置与样式)的面板一样放置菜单：`s.Align(s.End)` 让菜单与按钮的末端对齐，适合窗口末端的 ⋯ 按钮；`Side: ui.SideTop` 把菜单放在按钮上方，`Side: ui.SideRight` 放在按钮之后。窗口空间不够时，菜单仍会换到另一侧。`Open` 是 `*ui.Signal[bool]`，表示菜单是否显示：用户打开和关闭菜单时，按钮会设置它；应用设置它来打开菜单，或者关闭菜单，例如菜单作用的对象在后台消失时。应用打开的菜单会获得焦点，不高亮任何菜单项，关闭时把焦点交还；禁用的按钮不打开菜单，并把 `Open` 设回 false。一个窗口同一时间只显示一个绘制的菜单：另一个菜单打开时会关闭它。
 
-`Panel` 在主题外观之上设置菜单面板及每个子菜单面板的样式，与 `Menu.Style` 相同，用于让菜单采用应用自己的表面；`Item` 设置每个菜单项行的样式，位于高亮样式之下：
+`Panel` 在主题外观之上设置菜单面板及每个子菜单面板的样式，与 `Menu.Style` 相同，用于让菜单采用应用自己的表面；`Item` 设置每个菜单项行的样式，位于高亮样式之下，与 `Menu.ItemStyle` 相同；`Separator` 设置每条分隔线的样式，与 `Menu.SeparatorStyle` 相同。菜单自己的样式位于这些选项之上：
 
 ```go
 moreOpen := ui.NewSignal(false)
@@ -75,6 +75,7 @@ ui.Button("").Label("More").Children(func() {
 	Open:      moreOpen,
 	Panel:     s.Of(s.Background(s.Hex("#1f2937")), s.Radius(12)),
 	Item:      s.Of(s.Padding(2, 8), s.Radius(6)),
+	Separator: s.Margin(4, 8),
 })
 
 // Later, on an event from elsewhere:

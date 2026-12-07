@@ -949,7 +949,7 @@ var goneHints = map[string]string{
 	"TranslationZ":        "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
 	"Perspective":         "3D transforms are attributes in 1.0 (s.RotateX, s.RotateY, s.TranslateZ, s.Perspective); painting takes a 2D ui.Matrix",
 	"RoleAuto":            "ui.RoleAuto is gone: set no role, and the element's own is used",
-	"PopoverMenuOptions":  "ui.PopoverMenuOptions is gone: el.PopoverMenu(build) takes none; style the menu with its Style",
+	"PopoverMenuOptions":  "ui.PopoverMenuOptions is gone: el.PopoverMenu(build) takes none; style the menu in build: Panel is m.Style(...), Item is m.ItemStyle(...)",
 	"TextObject":          "ui.TextObject is gone: the glyphs of a layout marked Object are the boxes of its inline objects; in a RichText, an element stands among the words in place of an object",
 }
 
