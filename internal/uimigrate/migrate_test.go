@@ -361,6 +361,17 @@ func TestOtherCode(t *testing.T) {
 				"type app struct {\n\tinput, edge ui.Element\n\tsh          values\n}\n\n" +
 				"func (a *app) on(p ui.Point) bool {\n\tvar st ui.Element\n\treturn a.input.Bounds().Contains(p) || st.Bounds().Contains(p) || a.sh.edge.Get() > 0\n}\n",
 		},
+		{
+			// 1.0 code: a pointer given a function that takes one, as
+			// ui.Animate its transition, and an element's reader kept in a
+			// variable read with Get, are as they should be, with no TODO.
+			name: "1.0 pointers and readers",
+			src: "package app\n\nimport (\n\t\"github.com/egoist/mygo/style\"\n\t\"github.com/egoist/mygo/ui\"\n)\n\n" +
+				"var fade ui.Transition\n\ntype app struct {\n\tbuf    ui.TextBuffer\n\tlevels ui.MeterLevels\n}\n\n" +
+				"func (a *app) view() {\n\tui.Box().Style(ui.Animate(&fade), style.Enter(style.Opacity(0)))\n\tui.TextInputBuffer(&a.buf)\n\tui.Meter(0.5, 0, 1, &a.levels)\n" +
+				"\tname := ui.Text(\"x\")\n\tcut, moving := name.Truncated(), name.Transitioning()\n\tvar shown = name.Truncated()\n" +
+				"\tui.Text(func() string {\n\t\tif cut.Get() || moving.Get() || shown.Peek() {\n\t\t\treturn \"…\"\n\t\t}\n\t\treturn \"\"\n\t})\n}\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := File("app.go", []byte(tc.src))

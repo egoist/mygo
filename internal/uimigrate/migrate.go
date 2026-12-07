@@ -1575,6 +1575,9 @@ func (m *migration) pointerArgs(call *ast.CallExpr) {
 		fun = ix.X
 	}
 	name := fun.(*ast.SelectorExpr).Sel.Name
+	if pointerFuncs[name] {
+		return
+	}
 	for _, arg := range call.Args {
 		if u, ok := arg.(*ast.UnaryExpr); ok && u.Op == token.AND {
 			if _, lit := u.X.(*ast.CompositeLit); lit {
@@ -1891,7 +1894,7 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 			m.todo(call, ".InView takes ui.InViewOptions{Amount, Margin} and returns a ui.Reader[bool] in 1.0: read it with Get in a binding")
 		}
 	case "Truncated", "Transitioning":
-		if !chained && len(call.Args) == 0 {
+		if !chained && len(call.Args) == 0 && !m.readWithGet(call) {
 			m.todo(call, "."+name+"() returns a ui.Reader[bool] in 1.0: read it with Get in a binding")
 		}
 	case "TextRanges":
@@ -2418,6 +2421,35 @@ func collectNotes(src []byte) []string {
 		}
 	}
 	return notes
+}
+
+// readWithGet reports whether call's value is kept in a variable read
+// with Get or Peek: a ui.Reader of 1.0 code.
+func (m *migration) readWithGet(call *ast.CallExpr) bool {
+	var id *ast.Ident
+	switch p := m.parents[call].(type) {
+	case *ast.AssignStmt:
+		if i := slices.Index(p.Rhs, ast.Expr(call)); i >= 0 && len(p.Lhs) == len(p.Rhs) {
+			id, _ = p.Lhs[i].(*ast.Ident)
+		}
+	case *ast.ValueSpec:
+		if i := slices.Index(p.Values, ast.Expr(call)); i >= 0 && len(p.Names) == len(p.Values) {
+			id = p.Names[i]
+		}
+	}
+	if id == nil || id.Obj == nil {
+		return false
+	}
+	read := false
+	ast.Inspect(m.f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Get" || sel.Sel.Name == "Peek") {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Obj == id.Obj {
+				read = true
+			}
+		}
+		return !read
+	})
+	return read
 }
 
 // isTextRangeLit reports whether e is a single ui.TextRange{…} composite literal

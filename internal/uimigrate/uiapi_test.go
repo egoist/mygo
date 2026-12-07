@@ -109,8 +109,22 @@ func generateAPI(t *testing.T) []byte {
 		readers = append(readers, fn.Name())
 	}
 	elsewhere := map[string][]string{}
+	// pointers are the functions taking a pointer to what is not a signal.
+	var pointers []string
 	for _, name := range ui.Scope().Names() {
 		if fn, ok := ui.Scope().Lookup(name).(*types.Func); ok && fn.Exported() {
+			params := fn.Type().(*types.Signature).Params()
+			for i := range params.Len() {
+				p, ok := types.Unalias(params.At(i).Type()).(*types.Pointer)
+				if !ok {
+					continue
+				}
+				if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Name() == "Signal" { // ui's, reactive's
+					continue
+				}
+				pointers = append(pointers, name)
+				break
+			}
 			res := fn.Type().(*types.Signature).Results()
 			for i := range res.Len() {
 				t := res.At(i).Type()
@@ -162,6 +176,7 @@ func generateAPI(t *testing.T) []byte {
 	writeSet(&b, "elementReaders are Element's methods taking nothing and returning a value that is not an element.", "elementReaders", readers)
 	writeSet(&b, "elementFuncs are the functions of package ui returning an element or its parts.", "elementFuncs", makers)
 	writeSet(&b, "contextMethods are the methods of *ui.Context.", "contextMethods", keys(context))
+	writeSet(&b, "pointerFuncs are the functions of package ui taking a pointer to what is not a signal: &x given them is what they take.", "pointerFuncs", pointers)
 	b.WriteString("// stylesElsewhere are 0.x's style methods that some elements of 1.0 have\n" +
 		"// methods of their own named as, with the functions making those elements:\n" +
 		"// ui.Split(…).Gap(4) is SplitElement's Gap, ui.Row().Gap(4) a style.\n" +
