@@ -408,6 +408,8 @@ export interface AndroidConfig {
   adaptiveIcon?: AndroidAdaptiveIcon;
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
   splash?: string;
+  /** The color of that screen while the system is in dark mode (default: `splash`). */
+  splashDark?: string;
   /**
    * Has the installer extract the app's native libraries to `nativeLibraryDir`,
    * the one place an app may exec its own files from: for an executable that

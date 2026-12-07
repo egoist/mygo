@@ -428,8 +428,9 @@ const androidSplashTheme = "Theme.MyGo.Splash"
 
 // writeAndroidSplash writes the style of the splash screen into res. Android
 // 12 and later take its color from windowSplashScreenBackground, and
-// earlier systems show the window's background while the app starts.
-func writeAndroidSplash(res, background string) error {
+// earlier systems show the window's background while the app starts. dark,
+// if any, is the color in dark mode.
+func writeAndroidSplash(res, background, dark string) error {
 	style := func(items string) string {
 		return `<resources>
     <style name="` + androidSplashTheme + `" parent="Theme.MyGo">
@@ -438,11 +439,18 @@ func writeAndroidSplash(res, background string) error {
 </resources>
 `
 	}
-	return writeResFiles(res, map[string]string{
-		filepath.Join("values", "mygo_splash_color.xml"): fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", background),
+	color := func(c string) string {
+		return fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", c)
+	}
+	files := map[string]string{
+		filepath.Join("values", "mygo_splash_color.xml"): color(background),
 		filepath.Join("values", "mygo_splash.xml"):       style(""),
 		filepath.Join("values-v31", "mygo_splash.xml"):   style("        <item name=\"android:windowSplashScreenBackground\">@color/mygo_splash</item>\n"),
-	})
+	}
+	if dark != "" {
+		files[filepath.Join("values-night", "mygo_splash_color.xml")] = color(dark)
+	}
+	return writeResFiles(res, files)
 }
 
 func writeResFiles(res string, files map[string]string) error {
@@ -497,7 +505,7 @@ func (t *androidToolchain) gradle(ctx context.Context, c, dc *Config, dir, work,
 		return err
 	}
 	if dc.Android.Splash != "" {
-		if err := writeAndroidSplash(res, dc.Android.Splash); err != nil {
+		if err := writeAndroidSplash(res, dc.Android.Splash, dc.Android.SplashDark); err != nil {
 			return err
 		}
 	}

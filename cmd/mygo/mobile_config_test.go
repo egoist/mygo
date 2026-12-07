@@ -169,7 +169,7 @@ func TestAndroidIconsWithoutOne(t *testing.T) {
 // another of the same name there would clash with.
 func TestAndroidSplash(t *testing.T) {
 	res := t.TempDir()
-	if err := writeAndroidSplash(res, "#102030"); err != nil {
+	if err := writeAndroidSplash(res, "#102030", ""); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -187,6 +187,38 @@ func TestAndroidSplash(t *testing.T) {
 	}
 	if s := read("values/mygo_splash_color.xml"); !strings.Contains(s, `<color name="mygo_splash">#102030</color>`) {
 		t.Errorf("color: %s", s)
+	}
+}
+
+// android.splashDark is the splash screen's color in dark mode, a color
+// of values-night; without it, dark mode shows android.splash too.
+func TestAndroidSplashDark(t *testing.T) {
+	res := t.TempDir()
+	if err := writeAndroidSplash(res, "#f0f0f0", "#101010"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"values": "#f0f0f0", "values-night": "#101010"} {
+		data, err := os.ReadFile(filepath.Join(res, name, "mygo_splash_color.xml"))
+		if err != nil || !strings.Contains(string(data), `<color name="mygo_splash">`+want+`</color>`) {
+			t.Errorf("%s: %s, %v", name, data, err)
+		}
+	}
+	res = t.TempDir()
+	if err := writeAndroidSplash(res, "#f0f0f0", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(res, "values-night")); err == nil {
+		t.Error("without android.splashDark, a color for dark mode")
+	}
+	dir := t.TempDir()
+	for cfg, want := range map[string]string{
+		`{"android": {"splash": "#f0f0f0", "splashDark": "dark"}}`: "android.splashDark",
+		`{"android": {"splashDark": "#101010"}}`:                   "android.splashDark needs android.splash",
+	} {
+		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(cfg))
+		if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", cfg, err)
+		}
 	}
 }
 

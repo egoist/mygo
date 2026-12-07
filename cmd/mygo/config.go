@@ -367,6 +367,9 @@ type Android struct {
 	// Splash is the color of the screen the system shows while the app
 	// starts, as "#102030" (default: the theme's).
 	Splash string `json:"splash"`
+	// SplashDark is Splash's color while the system is in dark mode
+	// (default: Splash).
+	SplashDark string `json:"splashDark"`
 	// ExtractNativeLibs has the installer extract the app's native
 	// libraries to nativeLibraryDir, the one place an app may exec its own
 	// files from: for an executable that ships as lib<name>.so in a native
@@ -653,6 +656,14 @@ func (c *Config) validateMobile() error {
 	if c.Android.Splash != "" {
 		if _, err := parseHexColor(c.Android.Splash); err != nil {
 			return fmt.Errorf("android.splash: %w", err)
+		}
+	}
+	if c.Android.SplashDark != "" {
+		if c.Android.Splash == "" {
+			return errors.New("android.splashDark needs android.splash")
+		}
+		if _, err := parseHexColor(c.Android.SplashDark); err != nil {
+			return fmt.Errorf("android.splashDark: %w", err)
 		}
 	}
 	for _, a := range c.Android.ABIs {

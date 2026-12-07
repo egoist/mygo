@@ -145,7 +145,8 @@ both, with no storyboard: the CLI compiles them into the app's asset catalog
 and names them in `UILaunchScreen`. The image is a PNG at the size of a 3×
 screen, so a logo of 600×600 pixels takes 200×200 points. `android.splash` is
 the color of the screen the system shows while the app starts, under the
-app's icon.
+app's icon, and `android.splashDark` its color while the system is in dark
+mode.
 
 **Background modes**: `ios.backgroundModes` are the app's
 `UIBackgroundModes`, with those its plugins ask for.
