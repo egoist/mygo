@@ -343,3 +343,28 @@ func TestBreakAllInherited(t *testing.T) {
 		t.Errorf("lines once turned on again = %q, want [\"ab cd\" \"ef\"]", got)
 	}
 }
+
+// TestBreakAllTextArea breaks the lines of a text area between any
+// graphemes as its style or an ancestor's says, as CSS's word-break does
+// a textarea's.
+func TestBreakAllTextArea(t *testing.T) {
+	mono := style.Of(style.Font("monospace"), style.FontSize(16))
+	on := NewSignal(true)
+	v := NewSignal("ab " + strings.Repeat("c", 40))
+	tt := NewTester(func() {
+		Column().Style(style.BreakAll(on)).Children(func() {
+			TextArea(v).Label("area").Style(mono, style.Width(200), style.Height(120))
+		})
+	}, 300, 300)
+	ed := editOf(t, tt, "area")
+	lines := func() []string { return breakAllLines(ed.layoutOf(0)) }
+	// The first line takes "ab " and as much of the word as fits.
+	if got := lines(); len(got) < 2 || !strings.HasPrefix(got[0], "ab cc") {
+		t.Errorf("text area lines = %q, want the word begun on the first", got)
+	}
+	on.Set(false)
+	tt.Frame()
+	if got := lines(); len(got) < 2 || got[0] != "ab " {
+		t.Errorf("text area lines once turned off = %q, want the word on the next", got)
+	}
+}

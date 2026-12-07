@@ -594,12 +594,7 @@ func (e *engine) textParams(id nodeID, width float32) (text.Params, textStyle) {
 		e.prettyUsed = true
 		e.text.UsePretty()
 	}
-	if p.BreakAll && !e.breakAllUsed {
-		if use := useBreakAll.Load(); use != nil {
-			e.breakAllUsed = true
-			(*use)(e.text)
-		}
-	}
+	p.BreakAll = e.breakAll(p.BreakAll)
 	if x := e.ext[id]; x != nil {
 		if s, ok := x.widget.(spanSource); ok {
 			p.Spans = s.spanParams()
@@ -630,6 +625,18 @@ func init() { sa.Uses = uses{} }
 // useBreakAll is System.UseBreakAll once an s.BreakAll was made on: an
 // app that makes none links no breaking of lines between any graphemes.
 var useBreakAll atomic.Pointer[func(*text.System)]
+
+// breakAll returns on, turning breaking lines between any graphemes on in
+// the window's text system the first time.
+func (e *engine) breakAll(on bool) bool {
+	if on && !e.breakAllUsed {
+		if use := useBreakAll.Load(); use != nil {
+			e.breakAllUsed = true
+			(*use)(e.text)
+		}
+	}
+	return on
+}
 
 func (uses) BreakAll() {
 	if useBreakAll.Load() == nil {

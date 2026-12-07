@@ -90,8 +90,11 @@ type textEdit struct {
 	// frame while a press drags past its edges, at dragAt in the
 	// element.
 	noWrap bool
-	drag   func()
-	dragAt Point
+	// breakAll breaks a text area's lines between any graphemes
+	// (s.BreakAll).
+	breakAll bool
+	drag     func()
+	dragAt   Point
 	// vis is the selection as the arrows left it in text of both
 	// directions (textedit_visual.go).
 	vis          visualSel
@@ -432,7 +435,7 @@ func (ed *textEdit) params(s string) text.Params {
 	p := text.Params{Text: s, Style: ed.ts, KeepSpaces: true, RTL: ed.rtl}
 	if ed.multi && ed.width < inf {
 		// NoWrap aligns the lines in the width, past which they go.
-		p.Width, p.Align, p.NoWrap = max(ed.width, 1), ed.align, ed.noWrap
+		p.Width, p.Align, p.NoWrap, p.BreakAll = max(ed.width, 1), ed.align, ed.noWrap, ed.breakAll
 	} else {
 		p.NoWrap = true
 	}
@@ -448,10 +451,11 @@ func (ed *textEdit) setWidth(width float32) {
 	tst := ed.e.textStyleOf(ed.id)
 	ts, rtl := tst.ts, ed.e.rtlAt(ed.id)
 	align, noWrap := textAlign(tst.align, rtl), ed.multi && tst.noWrap
-	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl && noWrap == ed.noWrap {
+	breakAll := ed.multi && ed.e.breakAll(tst.breakAll)
+	if ts == ed.ts && width == ed.width && align == ed.align && rtl == ed.rtl && noWrap == ed.noWrap && breakAll == ed.breakAll {
 		return
 	}
-	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap = ts, width, align, rtl, noWrap
+	ed.ts, ed.width, ed.align, ed.rtl, ed.noWrap, ed.breakAll = ts, width, align, rtl, noWrap, breakAll
 	ed.geo++
 	_, _, lh := ed.e.text.Metrics(ts)
 	ed.lineH = lh
