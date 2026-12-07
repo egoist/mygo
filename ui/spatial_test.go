@@ -468,3 +468,78 @@ func TestSpatialFocusMenuButtonOpensOnOK(t *testing.T) {
 		t.Fatalf("Down opened the menu (%q) or stayed", tt.Menu())
 	}
 }
+
+// TestSpatialFocusSliderKeepsArrowsAlongIt checks that a slider takes the
+// arrows along it and lets those across it move the focus on, as
+// Android's SeekBar does, so that it does not keep the focus: Up and Down
+// leave one across, Left and Right one up and down.
+func TestSpatialFocusSliderKeepsArrowsAlongIt(t *testing.T) {
+	across, upDown := NewSignal(0.5), NewSignal(0.5)
+	clicked := ""
+	tt := spatialTester(func() {
+		Row().Style(style.Gap(20)).Children(func() {
+			Column().Style(style.Gap(20)).Children(func() {
+				tile("A", &clicked)
+				Slider(across, 0, 1).Label("Across")
+			})
+			SliderBase(upDown, 0, 1, SliderOptions{Orientation: Vertical, Step: 0.1}).
+				Style(style.Width(20), style.Height(120)).Label("Up and down")
+		})
+	}, 600, 400)
+	tt.Key(0, KeyDown)
+	if !tt.Focused("Across") {
+		t.Fatal("Down from A is not on the slider under it")
+	}
+	tt.Key(0, KeyRight)
+	if !tt.Focused("Across") || across.Get() <= 0.5 {
+		t.Fatalf("Right on the slider: focused %v, value %v, want it kept and raised", tt.Focused("Across"), across.Get())
+	}
+	tt.Key(0, KeyUp)
+	if !tt.Focused("A") || across.Get() <= 0.5 {
+		t.Fatalf("Up from the slider: on A %v, value %v, want the focus on A and the value kept", tt.Focused("A"), across.Get())
+	}
+	tt.Key(0, KeyRight)
+	if !tt.Focused("Up and down") {
+		t.Fatal("Right from A is not on the slider going up and down")
+	}
+	tt.Key(0, KeyUp)
+	if !tt.Focused("Up and down") || upDown.Get() <= 0.5 {
+		t.Fatalf("Up on the slider going up and down: focused %v, value %v", tt.Focused("Up and down"), upDown.Get())
+	}
+	v := upDown.Get()
+	tt.Key(0, KeyLeft)
+	if tt.Focused("Up and down") || upDown.Get() != v {
+		t.Fatalf("Left from the slider going up and down kept the focus or changed it to %v", upDown.Get())
+	}
+}
+
+// TestSpatialFocusNearerRowInBeam checks that, of the elements straight
+// up from a wide button, the one wholly nearer wins: the slider right over
+// it, not a card over that, nearer the button's middle.
+func TestSpatialFocusNearerRowInBeam(t *testing.T) {
+	v := NewSignal(0.5)
+	clicked := ""
+	names := []string{"C1", "C2", "C3", "C4", "Volume", "Wide"}
+	tt := spatialTester(func() {
+		Column().Style(style.Gap(24)).Children(func() {
+			Row().Style(style.Gap(24)).Children(func() {
+				for _, n := range names[:4] {
+					tile(n, &clicked, style.Width(180), style.Height(100))
+				}
+			})
+			Slider(v, 0, 1).Label("Volume").Style(style.Width(400))
+			Button("Wide").Style(style.Width(900)).OnClick(func() {})
+		})
+	}, 960, 540)
+	for i, s := range []struct {
+		key  Key
+		want string
+	}{
+		{KeyDown, "Volume"}, {KeyDown, "Wide"}, {KeyUp, "Volume"}, {KeyUp, "C2"},
+	} {
+		tt.Key(0, s.key)
+		if got := focusedOf(tt, names...); got != s.want {
+			t.Fatalf("step %d (%v): the focus is on %q, want %q", i, s.key, got, s.want)
+		}
+	}
+}

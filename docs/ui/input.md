@@ -206,8 +206,9 @@ Tab. `ui.Current().SetSpatialFocus(true)` has the arrows move the focus
 by where the elements are, as Android TV does: to the nearest element
 that way that takes the focus or clicks (`OnClick`), in the dialog on
 top while one shows, and OK (Enter) clicks it. An arrow an element takes
-itself stays its own; one with nothing that way scrolls, and the focus
-goes on to what comes into view. The focus shows, and stays on
+itself stays its own, as a slider's along it, those across it moving on;
+one with nothing that way scrolls, and the focus goes on to what comes
+into view. The focus shows, and stays on
 something: at the top left as the window shows, and on the nearest
 element when the one with it goes away. A card that clicks gives way to
 the buttons in it, and moving into a `FocusGroup` lands where Tab would.

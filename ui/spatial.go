@@ -22,7 +22,8 @@ package ui
 // from; OK opens it for typing, and the on-screen keyboard with it. Open,
 // Left and Right move its caret, and leave it at its ends, Up and Down
 // leave it, and Back (Escape) closes it. A menu button opens with OK
-// alone, its Up and Down moving on.
+// alone, its Up and Down moving on, and a slider takes the arrows along
+// it alone, those across it moving on.
 //
 //	if tv {
 //		ui.Current().SetSpatialFocus(true)
@@ -177,7 +178,19 @@ func (s *spatialNav) key(k KeyEvent, first bool) bool {
 		if e.n(e.focused).flags&flagTextInput != 0 {
 			return s.inputKey(k)
 		}
-		if x := e.ext[e.focused]; x != nil && x.role == RoleMenuButton && (k.Key == KeyUp || k.Key == KeyDown) {
+		x := e.ext[e.focused]
+		if x == nil {
+			return false
+		}
+		upDown := k.Key == KeyUp || k.Key == KeyDown
+		leftRight := k.Key == KeyLeft || k.Key == KeyRight
+		switch {
+		case x.role == RoleMenuButton && upDown:
+			return s.move(k.Key, true)
+		case x.role == RoleSlider && (upDown && !e.toldVertical(x) || leftRight && e.toldVertical(x)):
+			// A slider takes the arrows along it alone, as Android's
+			// SeekBar does: those across it move on, or it would keep
+			// the focus.
 			return s.move(k.Key, true)
 		}
 		return false
@@ -363,10 +376,12 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 			if lca < bestLCA {
 				continue
 			}
-		case !beam && spatialFarEdge(key, src, it.r) < spatialNearEdge(key, src, items[best].r):
-			// Off to the side both, one wholly nearer the arrow's way: down
-			// goes to the next row, however far along it its elements are.
-		case !beam && spatialFarEdge(key, src, items[best].r) < spatialNearEdge(key, src, it.r):
+		case spatialFarEdge(key, src, it.r) < spatialNearEdge(key, src, items[best].r):
+			// Both in the beam or both off to the side, one wholly nearer
+			// the arrow's way: down goes to the next row, however far along
+			// it its elements are, and up from a wide button to the slider
+			// right over it rather than to a card over that.
+		case spatialFarEdge(key, src, items[best].r) < spatialNearEdge(key, src, it.r):
 			continue
 		case score >= bestScore:
 			continue
