@@ -3368,6 +3368,8 @@ func TestBlurEndsSelecting(t *testing.T) {
 // disabled. With a selection, Command+C copies and lets go of it.
 func TestPerformableCommandC(t *testing.T) {
 	loadLib(t)
+	defer func(was string) { goos = was }(goos)
+	goos = "darwin" // Command's keys and the Edit menu as on macOS
 	conn := newPipe()
 	term, err := New(Options{Conn: conn, Keybinds: []Keybind{
 		{Mods: ui.Super, Key: ui.KeyC, Action: ActionCopy, Performable: true},
