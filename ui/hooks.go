@@ -264,10 +264,12 @@ func (e *engine) command(name string, run bool) bool {
 	return took
 }
 
-// commandKeys are the keys of the Edit menu's commands.
+// commandKeys are the keys of the Edit menu's commands, and of the View
+// menu's zoom, which native UI has no page for.
 var commandKeys = map[string]KeyEvent{
 	"copy": {Mods: Cmd, Key: KeyC}, "cut": {Mods: Cmd, Key: KeyX}, "paste": {Mods: Cmd, Key: KeyV},
 	"selectAll": {Mods: Cmd, Key: KeyA}, "undo": {Mods: Cmd, Key: KeyZ}, "redo": {Mods: Cmd | Shift, Key: KeyZ},
+	"zoomIn": {Mods: Cmd, Key: KeyEqual}, "zoomOut": {Mods: Cmd, Key: KeyMinus}, "resetZoom": {Mods: Cmd, Key: Key0},
 }
 
 // commandKey has an Edit menu's command that the focus does not take go
