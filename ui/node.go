@@ -186,6 +186,9 @@ type nodeExt struct {
 	// scrollRTL says it scrolls sideways from the right, as laid out
 	// right to left last.
 	scrollRTL bool
+	// appScroll says onScroll is the app's (OnScroll), in place of a
+	// list's own wheel, which the notches of a wheel then do not glide.
+	appScroll bool
 	// under is how far it goes on under the window's inset at the
 	// bottom, past where layout ended it (extendUnderBottom).
 	under float32

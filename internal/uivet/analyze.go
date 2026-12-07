@@ -852,6 +852,22 @@ func reactiveMethod(fn *types.Func) (read, write bool) {
 	return false, false
 }
 
+// windowValue reports whether fn is a method of *ui.Context returning a
+// value of the window that is read as a signal is: followed in a
+// binding, a memo or an effect, read once in a view's body. The language
+// is not one: a body that reads it is made anew as it changes.
+func windowValue(fn *types.Func) bool {
+	tn := recvNamed(fn)
+	if tn == nil || tn.Pkg() == nil || tn.Pkg().Path() != uiPath || tn.Name() != "Context" {
+		return false
+	}
+	switch fn.Name() {
+	case "Theme", "Preferences", "Zoom", "Modifiers", "Direction":
+		return true
+	}
+	return false
+}
+
 // reactiveValue reports whether t is a signal, a memo, an async value or
 // an animated number, which fmt reads with Get as it formats them.
 func reactiveValue(t types.Type) bool {
@@ -914,6 +930,12 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			case roleGoroutine:
 				a.report(call.Pos(), "%s writes a signal in a goroutine: signals belong to the main thread; take c := ui.Current() before the goroutine starts and change it in c.Post", a.src(call))
 			}
+		}
+		return
+	}
+	if windowValue(fn) {
+		if a.context(call, true) == roleBuild {
+			a.report(call.Pos(), "%s reads a value of the window in a view's body, which runs once: it is what it was as the view was made and is never followed; read it in a function given to the element, a memo or an effect (for colors, style with s.Palette), or once on purpose in ui.Untrack", a.src(call))
 		}
 		return
 	}

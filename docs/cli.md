@@ -90,8 +90,10 @@ guidance.
 ## mygo vet
 
 `mygo vet [dir]` runs Go vet and then checks the native UI of the
-packages for the mistakes of the 1.0 model: a signal read in a view's
-body outside any binding, elements made outside a view (in a handler, a
+packages for the mistakes of the 1.0 model: a signal, or a value of the
+window read like one (`c.Theme()`, `c.Preferences()`, `c.Zoom()`,
+`c.Modifiers()`, `c.Direction()`), read in a view's body outside any
+binding, elements made outside a view (in a handler, a
 goroutine, `init` or a package variable), `Draw` reading signals,
 `ui.Current()` in a goroutine, signals written while a binding runs, in
 a view's body, in an `Effect` or from a goroutine, `ui.Refresh` outside

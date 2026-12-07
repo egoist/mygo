@@ -118,7 +118,9 @@ These compile as they are, or nearly, and do something else:
   `c.Preferences()`, `c.Zoom()`, `c.Modifiers()` and `c.Direction()` keep
   their signatures: read in a binding, a memo or an effect, they are
   followed; read in a view's body, which runs once, they are what they
-  were as the view was made. `c.Size()`, `c.SafeArea()`, `c.WindowActive()`
+  were as the view was made, and `Tester.Untracked` and `mygo vet` report
+  the read as they report a signal's (`ui.Untrack` reads once on
+  purpose). `c.Size()`, `c.SafeArea()`, `c.WindowActive()`
   and the others that change return a `ui.Reader` (see [The window's
   context](#the-windows-context)).
 - **A language change can make a view anew.** A message the body shows
@@ -315,8 +317,11 @@ finding has a file and a line:
   component's body runs once, as the element is made, and never updates:
   pass the signal or a function to the property, read it in `Show`,
   `For`, `Dynamic`, `Watch` or `Effect`, or `Peek` it when once is
-  meant. The same goes for formatting a `*ui.Signal` with `fmt`. This is
-  the static twin of `Tester.Untracked`.
+  meant. The same goes for formatting a `*ui.Signal` with `fmt`, and for
+  the window's values read like signals (`c.Theme()`, `c.Preferences()`,
+  `c.Zoom()`, `c.Modifiers()`, `c.Direction()`): read them in a binding,
+  or in `ui.Untrack` when once is meant. This is the static twin of
+  `Tester.Untracked`.
 - **Elements made outside a view.** Making an element in a handler, a
   goroutine, `init` or a package variable panics; in a binding's
   function (a property's, `Effect`'s) it is made again on every change.
