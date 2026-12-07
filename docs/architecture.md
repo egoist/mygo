@@ -3745,7 +3745,11 @@ closed window is retained.
     `Untrack` does not exempt them) call `reactive.WriteInOwnedScope`
     unless the signal opted in (`Signal.OwnedWrite`, the `writable`
     status bit); reading a signal with an active owner but no observer
-    (e.g., directly in a component body) calls `reactive.UntrackedRead`.
+    (e.g., directly in a component body) calls `reactive.UntrackedRead`,
+    as does the app reading a window value that is read like a signal
+    (`Context.Theme`, `Preferences`, `Zoom`, `Modifiers`, `Direction`:
+    `readWindowValue` in `ui/tracked.go`) there; package ui's own reads,
+    as it makes its widgets, are not reported.
     Development builds' inspector and `Tester` (`Untracked`,
     `OwnedWrites`) report both with the caller's file and line, and a
     `ui.Watch` or `ui.Effect` whose first run read nothing tracked

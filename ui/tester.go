@@ -304,9 +304,10 @@ func untrackedAt() string {
 	}
 }
 
-// Untracked returns where the view read signals in a component's body,
-// outside any binding, since the Tester was made: reads that happen once
-// and never update.
+// Untracked returns where the view read signals, or the window's values
+// read like them (Context's Theme, Preferences, Zoom, Modifiers and
+// Direction), in a component's body, outside any binding, since the
+// Tester was made: reads that happen once and never update.
 func (t *Tester) Untracked() []string { return untrackedReads[t.from:] }
 
 // OwnedWrites returns where the view wrote signals while a component's

@@ -1,9 +1,14 @@
 package uimigrate
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -543,3 +548,53 @@ func view(c *ui.Context, q *ui.Signal[string], img *ui.Bitmap, sh ui.TextShadow,
 	}
 }
 
+// TestAttrHints checks that the TODO at each style method the migration
+// leaves names attributes and values that packages style and ui have
+// (#3002: s.InsetShadow, which style has not).
+func TestAttrHints(t *testing.T) {
+	// The exported names of a package, true for those that can be
+	// called: functions and types.
+	exported := func(dir string) map[string]bool {
+		names := map[string]bool{}
+		pkgs, err := parser.ParseDir(token.NewFileSet(), dir, func(fi fs.FileInfo) bool {
+			return !strings.HasSuffix(fi.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pkgs {
+			for _, f := range p.Files {
+				for name, obj := range f.Scope.Objects {
+					if ast.IsExported(name) {
+						names[name] = names[name] || obj.Kind == ast.Fun || obj.Kind == ast.Typ
+					}
+				}
+			}
+		}
+		return names
+	}
+	pkgs := map[string]map[string]bool{"s": exported("../../style"), "ui": exported("../../ui")}
+	f, err := parser.ParseFile(token.NewFileSet(), "a.go", "package a\n\nimport \"github.com/egoist/mygo/ui\"\n", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newMigration(token.NewFileSet(), f, "ui", nil)
+	name := regexp.MustCompile(`\b(s|ui)\.([A-Za-z]+)(\(?)`)
+	for method := range styleMethods {
+		if methodHints[method] != "" {
+			continue
+		}
+		for n := range 6 {
+			hint := m.attrHint(method, make([]ast.Expr, n))
+			for _, sub := range name.FindAllStringSubmatch(hint, -1) {
+				callable, ok := pkgs[sub[1]][sub[2]]
+				if !ok || sub[3] != "" && !callable {
+					t.Errorf("the TODO at .%s with %d arguments names %s.%s%s, which is not there: %s", method, n, sub[1], sub[2], sub[3], hint)
+				}
+			}
+		}
+	}
+	if m.styleUsed || m.timeUsed {
+		t.Error("a TODO's text made the file import package style or time")
+	}
+}

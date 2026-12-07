@@ -58,8 +58,9 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	ed.c, ed.st, ed.opts = c, st, opts
 	ed.view.sys = c.TextSystem()
 	ed.texts = l10n.In(c.Locale())
-	ed.uiTheme = c.Theme()
-	ed.init(buf, opts(), c.Theme())
+	// The theme as the editor is made, which followOptions follows.
+	ed.uiTheme = ui.Untrack(c.Theme)
+	ed.init(buf, opts(), ed.uiTheme)
 	ed.sync()
 	ed.rows = map[int]*rowNode{}
 	ed.frameNow = c.Now()

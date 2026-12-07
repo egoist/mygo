@@ -1313,7 +1313,7 @@ func (e *engine) handle(fn func()) {
 // Theme returns the window's theme. A binding, memo or effect reading it
 // runs again when the theme changes; a view's body reads it as it is now.
 func (c *Context) Theme() *Theme {
-	readChanges(&c.e.themeSig)
+	readWindowValue(&c.e.themeSig)
 	if c.e.themed && c.parent != 0 {
 		// Inside a Themed, as its elements are made.
 		if t := c.e.scopedTheme(c.parent); t != nil {

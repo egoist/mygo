@@ -167,7 +167,9 @@ if after.Made != before.Made {
 }
 ```
 
-`tt.Untracked()` returns file and line locations where a signal was read
+`tt.Untracked()` returns file and line locations where a signal, or a
+value of the window read like one (`c.Theme()`, `c.Preferences()`,
+`c.Zoom()`, `c.Modifiers()`, `c.Direction()`), was read
 in a view body outside any binding or effect since the tester was
 created — reads that run once and never update. Checking `tt.Untracked()`
 at the end of a test catches forgotten closures or missing `Peek()` calls.

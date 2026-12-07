@@ -535,7 +535,7 @@ func (el Element) OnKeyUp(fn func(KeyEvent) bool) Element {
 //		app.choose(item)
 //	})
 func (c *Context) Modifiers() Modifiers {
-	readChanges(&c.e.modsSig)
+	readWindowValue(&c.e.modsSig)
 	if c.e.clicking {
 		return c.e.clickMods
 	}
