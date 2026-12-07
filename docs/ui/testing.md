@@ -75,7 +75,9 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.FinishDataDrag(result)`.
 - **Keyboard and text.** `tt.Key(mods, key)`, `tt.KeyUp(mods, key)`,
   `tt.KeyPress(mods, key)` and `tt.KeyRelease(mods, key)` (setting
-  `KeyEvent.Physical`), `tt.Type(s)` (commits text into the focused
+  `KeyEvent.Physical`), `tt.KeyRepeat(mods, key)` (the auto-repeat of a
+  key held down, for `KeyEvent.Repeat` and `c.ShortcutRepeated()`),
+  `tt.Type(s)` (commits text into the focused
   element), `tt.Compose(s, caret)` (IME preedit composition),
   `tt.Command(name)` (Edit/Format menu commands such as `"copy"` or
   `"bold"`), `tt.Focus(s)`, `tt.Focused(s)`, `tt.TextInputActive()` (whether the
