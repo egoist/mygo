@@ -14,6 +14,39 @@ import (
 // spread, an unknown count), leaving the call to a TODO.
 var styleMethods = map[string]func(m *migration, args []ast.Expr) []field{}
 
+// styleMethodHint gives the 1.0 attribute(s) for 0.x fluent style methods
+// whose 1.0 attribute is not s.<Name>(…).
+var styleMethodHint = map[string]string{
+	"AlignItems":     "s.Align(…)",
+	"Fill":           "s.Width(s.Fill), s.Height(s.Fill)",
+	"FillWidth":      "s.Width(s.Fill)",
+	"FillHeight":     "s.Height(s.Fill)",
+	"Center":         "s.Align(s.Center), s.Justify(s.Center)",
+	"Row":            "s.Direction(s.Horizontal)",
+	"Column":         "s.Direction(s.Vertical)",
+	"Absolute":       "s.Position(s.Absolute)",
+	"Sticky":         "s.Position(s.Sticky)",
+	"Clip":           "s.Overflow(s.Clip)",
+	"ClipX":          "s.Overflow(s.ClipX)",
+	"ClipY":          "s.Overflow(s.ClipY)",
+	"Bold":           "s.FontWeight(s.Bold)",
+	"Size":           "s.Width(…), s.Height(…)",
+	"Border":         "s.BorderWidth(…), s.BorderColor(…)",
+	"Grid":           "s.Columns(…)",
+	"GridRows":       "s.Rows(…)",
+	"ColumnTracks":   "s.Columns(s.Tracks(…))",
+	"RowTracks":      "s.Rows(s.Tracks(…))",
+	"Gradient":       "ui.GradientFill(ui.LinearGradient{…})",
+	"LinearGradient": "ui.GradientFill(…)",
+	"RadialGradient": "ui.GradientFill(…)",
+	"ConicGradient":  "ui.GradientFill(…)",
+	"InsetShadow":    "s.Shadow(s.BoxShadow{…, Inset: true})",
+	"NoShadow":       "s.Shadow(s.BoxShadow{})",
+	"TextStroke":     "ui.TextStroke(…)",
+	"TextShadow":     "ui.TextShadow(…)",
+	"Transition":     "ui.Animate(&ui.Transition{…})",
+}
+
 // field is a field of a ui.Style literal.
 type field struct {
 	name  string
@@ -464,7 +497,7 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	if typedMethods[name][m.rootName(sel.X)] {
 		return m.typedFirst(call, sel)
 	}
-	if m.isMethod(name, sel.X) {
+	if m.isMethod(name, sel.X, len(call.Args)) {
 		return call
 	}
 	if name == "Wrap" && len(call.Args) == 0 && m.textRoot(sel.X) {
@@ -480,7 +513,11 @@ func (m *migration) styleChain(call *ast.CallExpr) ast.Expr {
 	}
 	for _, a := range call.Args {
 		if m.changing(a, 0) {
-			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s."+name+"(func() … {…}), or the style s.Dynamic(func() s.Attr {…})")
+			attr := styleMethodHint[name]
+			if attr == "" {
+				attr = "s." + name + "(func() … {…})"
+			}
+			m.todo(call, "."+name+"("+exprString(a)+") became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, "+attr+", or the style s.Dynamic(func() s.Attr {…})")
 			break
 		}
 	}
@@ -734,6 +771,22 @@ func replaceValue(v reflect.Value, fn func(ast.Expr) ast.Expr) {
 			}
 			replaceValue(f, fn)
 		}
+		if v.CanAddr() {
+			switch s := v.Addr().Interface().(type) {
+			case *ast.DeferStmt:
+				if s.Call != nil {
+					if out, ok := fn(s.Call).(*ast.CallExpr); ok {
+						s.Call = out
+					}
+				}
+			case *ast.GoStmt:
+				if s.Call != nil {
+					if out, ok := fn(s.Call).(*ast.CallExpr); ok {
+						s.Call = out
+					}
+				}
+			}
+		}
 	case reflect.Slice:
 		for i := range v.Len() {
 			e := v.Index(i)
@@ -758,9 +811,12 @@ var paintStyles = map[string]bool{"Opacity": true}
 // isMethod reports whether .name on the chain x is a method of 1.0: of
 // the element the chain's function makes, for a name some elements have
 // a method of and others take as a style (stylesElsewhere).
-func (m *migration) isMethod(name string, x ast.Expr) bool {
+func (m *migration) isMethod(name string, x ast.Expr, nargs int) bool {
 	if paintStyles[name] {
 		return false
+	}
+	if name == "Size" && nargs == 2 {
+		return false // 0.x's .Size(w, h) style, not 1.0's 0-arg Element.Size()
 	}
 	if makers, ok := stylesElsewhere[name]; ok {
 		return makers[m.rootName(x)]
