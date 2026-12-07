@@ -597,6 +597,19 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `dmabufSafe` (`dmabuf.go`) finds Wayland and a GPU of Mesa's outside
   containers and virtual machines (`auto`, whose call links that probe in
   with `LinkDMABUFProbe`). WebKitGTK 6.0 reads the variable as 4.1 did.
+- `JSConfigureSignalForGC(34)` (`jsc_signal.go`) is called from
+  `loadWebKit` right after opening `libjavascriptcoregtk-6.0.so.1` unless
+  the user set `JSC_SIGNAL_FOR_GC` or libc's `sigaction` rejects signal
+  `34` or reports a non-default handler. Go's runtime installs handlers on
+  `SIGUSR1` (10), `SIGUSR2` (12) and signals 35–64 at startup, so
+  WebKitGTK's JavaScriptCore would otherwise log `Overriding existing
+  handler for signal 10` and clobber Go's `SIGUSR1` handler without
+  `SA_ONSTACK`; Go skips signal 34 (`_SigSetStack`, reserved for musl's
+  `SIGSYNCCALL`), which on glibc is free (`SIGRTMIN`) and on musl is
+  rejected with `EINVAL` by `sigaction`. Using `JSConfigureSignalForGC`
+  avoids setting `JSC_SIGNAL_FOR_GC` in the environment, which
+  `JSC::Options::initialize` rejects with `ERROR: invalid option:
+  JSC_SIGNAL_FOR_GC=...` in both the UI process and `WebKitWebProcess`.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that
@@ -6419,8 +6432,11 @@ bun scripts/version.ts 0.2.0   # mygo.Version, the CLI, every package.json and b
 git commit -am "Release 0.2.0" && git tag v0.2.0 && git push origin main v0.2.0
 ```
 
-The tag starts `.github/workflows/release.yml`, which checks that the tag
-matches the versions (`bun scripts/version.ts --check`) and runs
+The tag starts `.github/workflows/release.yml`. Its `check` job checks that
+the tag matches the versions (`bun scripts/version.ts --check`); then two
+jobs run side by side. `github` asks the Go module proxy for the tag and
+creates the GitHub release with generated notes, unless the release exists
+(a rerun keeps it as it is), so neither waits for npm. `publish` runs
 `bun scripts/publish.ts --provenance`: it publishes mygo-runtime and the
 plugins' packages while it builds the CLI's binaries, each platform package
 once its binary is built, then mygo-cli once npm serves them to package
@@ -6428,8 +6444,10 @@ managers, skipping versions already on npm. Every release, betas too,
 becomes npm's `latest` dist-tag and GitHub's latest release. npm serves a package minutes after accepting it ("Your package
 is being processed"), and a package manager installs mygo-cli without a platform
 package it cannot fetch; bun then keeps that package out while its lockfile
-lacks it, even with `--force`. The workflow then asks the Go module proxy
-for the tag and creates the GitHub release.
+lacks it, even with `--force`. When npm is slower than publish.ts waits,
+only `publish` fails: rerun it once npm serves the packages
+(`gh run rerun <id> --failed`), and it skips
+what is already there.
 
 It does not run the tests again: `ci.yml` runs them on every push to main,
 for every platform, GUI tests included, so tag a commit whose CI passed.
