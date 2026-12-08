@@ -2061,26 +2061,35 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 		cb("", errors.New("mygo: Eval requires macOS 11 or later"))
 		return
 	}
+	throwing := webKitConvertsWithJSC()
+	if throwing {
+		body = evalThrowing(body)
+	}
 	withPool(func() {
 		blk := newBlock(func(_ objc.Block, result id, err id) {
 			if err != 0 {
-				res, err := evalResult(nsError(err))
-				cb(res, err)
+				err := nsError(err)
+				if throwing {
+					res, err := evalResult(err)
+					cb(res, err)
+					return
+				}
+				cb("", err)
 				return
 			}
 			cb(goString(result), nil)
 		})
 		defer blk.Release()
 		send(w.web, "callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:",
-			uintptr(nsString(evalThrowing(body))), 0, 0, uintptr(send(class("WKContentWorld"), "pageWorld")), uintptr(blk))
+			uintptr(nsString(body)), 0, 0, uintptr(send(class("WKContentWorld"), "pageWorld")), uintptr(blk))
 	})
 }
 
 // evalMark brackets the result of a function that CallAsyncFunction runs,
-// which the function throws rather than returns. WebKit before macOS 26
-// turns a returned value into an Objective-C object with JavaScriptCore on
-// the main thread, as it does script messages (#3131, mygo's fetchIPC),
-// and hands over the message of an exception as a string. It is the
+// which the function throws rather than returns where WebKit turns a
+// returned value into an Objective-C object with JavaScriptCore on the
+// main thread, as it does script messages (webKitConvertsWithJSC): it
+// hands over the message of an exception as a string. It is the
 // process's own, out of reach of the page's scripts, which never see the
 // functions MyGo runs.
 var evalMark = func() string {

@@ -37,7 +37,7 @@ func (w *Window) bridgeScript() string {
 
 // fetchIPC tells whether the bridge posts its messages with fetch
 // (bridge.IPC) rather than to the script message handler, which the
-// backend says: WebKit before macOS 26 turns the body of every script
+// backend says: older WebKit on macOS turns the body of every script
 // message into an Objective-C object with JavaScriptCore on the main
 // thread, whose garbage collector can then catch that thread running Go
 // code, on a stack it does not expect, and crash the app (#3131).

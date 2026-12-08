@@ -29,7 +29,8 @@ export interface BridgeConfig {
    * CSS pixels; absent for other windows. */
   fit?: FitLimits;
   /** Where the bridge posts its messages with fetch (ipc.ts), on macOS
-   * before 26; absent where it posts them to the script message handler. */
+   * with WebKit before 622; absent where it posts them to the script message
+   * handler. */
   ipc?: IPCConfig;
 }
 

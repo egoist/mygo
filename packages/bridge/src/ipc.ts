@@ -1,10 +1,10 @@
 // Posting to Go with fetch, through the web view's handler of MyGo's URL
 // schemes, rather than through WebKit's script message handler.
 //
-// Older WebKit (macOS before 26) turns the body of every script message
-// into an Objective-C object with JavaScriptCore on the app's main thread,
-// which registers that thread with the garbage collector of a VM in the
-// app's process. The collector scans the stacks of the threads it knows
+// WebKit before 622 (Safari 26, which older macOS gets with Safari's
+// updates) turns the body of every script message into an Objective-C
+// object with JavaScriptCore on the app's main thread, which registers
+// that thread with the garbage collector of a VM in the app's process. The collector scans the stacks of the threads it knows
 // from threads of its own, and the main thread of a Go app runs Go code on
 // goroutine stacks, outside the stack the collector expects: when a
 // collection catches it there, the app dies (#3131). A request to a scheme
