@@ -154,8 +154,11 @@ type nodeExt struct {
 	run *runExt
 
 	label string
-	role  platform.AccessRole
-	value string
+	// labelBy counts the node's Label calls: a binding of one sets the
+	// label only while no later call has named the node.
+	labelBy uint32
+	role    platform.AccessRole
+	value   string
 	// onClick runs as the node is clicked, or activated from the
 	// keyboard; onKey takes keys while it has the focus; onHover hears the
 	// pointer enter and leave it; onPointer hears presses, moves and

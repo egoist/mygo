@@ -874,9 +874,11 @@ func (e *engine) outOfSight() bool {
 	return ok && h.occluded()
 }
 
-// dirty reports whether the next frame has anything to lay out or paint.
+// dirty reports whether the next frame has anything to lay out or paint:
+// a fixed-size box to lay out anew in place (tightDirty) too, which marks
+// nothing above it.
 func (e *engine) dirty() bool {
-	return e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
+	return e.n(e.root).dirty&workBits != 0 || len(e.tightDirty) > 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
 }
 
 // frame lays out and paints what changed, and presents it.
@@ -1496,14 +1498,21 @@ func (el Element) Children(fn func()) Element {
 }
 
 // Label names the element for assistive technology, and for Tester's
-// lookups.
+// lookups. The last call names it: a value an earlier call gave as a
+// function or a signal no longer does as it changes, as a Button's own
+// text, which names it, once the app calls Label.
 func (el Element) Label[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		x := e.x(id)
+		x.labelBy++
+		by := x.labelBy
 		bindString(v, func(s string) {
 			if el.node() != 0 {
-				e.x(id).label = s
-				e.mark(id, dirtyAccess)
+				if x := e.x(id); x.labelBy == by {
+					x.label = s
+					e.mark(id, dirtyAccess)
+				}
 			}
 		})
 	}
