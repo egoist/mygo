@@ -241,6 +241,35 @@ func (e *engine) markPaintFast(id nodeID) {
 	e.mark(id, dirtyPaint)
 }
 
+// arrangeClipped arranges child c, placed at x, y in its parent, at w×h
+// under the clip of an enclosing scroll container (layClip, in the
+// parent's space). A box more than deferMargin out of the clip that can
+// wait (canDefer) takes its size alone: its children are arranged when it
+// shows or is asked where they are (realize).
+func (e *engine) arrangeClipped(c nodeID, x, y, w, h float32) {
+	const deferMargin = 128
+	if (x+w <= e.layClip.X-deferMargin || x >= e.layClip.X+e.layClip.W+deferMargin ||
+		y+h <= e.layClip.Y-deferMargin || y >= e.layClip.Y+e.layClip.H+deferMargin) && e.canDefer(c) {
+		kn := &e.nodes[c]
+		if !kn.laid || kn.w != w || kn.h != h || layoutDirty(kn) {
+			resized := kn.laid && (kn.w != w || kn.h != h)
+			kn.w, kn.h, kn.laid, kn.deferred = w, h, true, true
+			kn.tight = false
+			if resized {
+				e.moved++
+				kn.painted = false
+				e.markPaintFast(c)
+			}
+		}
+		return
+	}
+	e.layClip.X -= x
+	e.layClip.Y -= y
+	e.arrange(c, w, h)
+	e.layClip.X += x
+	e.layClip.Y += y
+}
+
 // clearLeafDirty clears cached intrinsic/height measurements on a dirty leaf.
 //
 //go:noinline
@@ -807,11 +836,7 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, cw, ch, l, t, nw, nh float32
 			e.place(c, xPos, py)
 			e.layWIndep, e.layHIndep = true, true
 			if clipped {
-				e.layClip.X -= xPos
-				e.layClip.Y -= py
-				e.arrange(c, w, h)
-				e.layClip.X += xPos
-				e.layClip.Y += py
+				e.arrangeClipped(c, xPos, py, w, h)
 			} else {
 				e.arrange(c, w, h)
 			}
@@ -1046,32 +1071,11 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 		} else {
 			e.place(c, px, py)
 			if clipped {
-				const deferMargin = 128
-				off := px+w <= e.layClip.X-deferMargin || px >= e.layClip.X+e.layClip.W+deferMargin ||
-					py+h <= e.layClip.Y-deferMargin || py >= e.layClip.Y+e.layClip.H+deferMargin
-				if off && e.canDefer(c) {
-					kn := &e.nodes[c]
-					if !kn.laid || kn.w != w || kn.h != h || layoutDirty(kn) {
-						resized := kn.laid && (kn.w != w || kn.h != h)
-						kn.w, kn.h, kn.laid, kn.deferred = w, h, true, true
-						kn.tight = false
-						if resized {
-							e.moved++
-							kn.painted = false
-							e.markPaintFast(c)
-						}
-					}
-				} else {
-					e.layWIndep, e.layHIndep = wIndep, hIndep
-					e.layClip.X -= px
-					e.layClip.Y -= py
-					e.arrange(c, w, h)
-					e.layClip.X += px
-					e.layClip.Y += py
-					e.layWIndep, e.layHIndep = prevWI, prevHI
-					kn := &e.nodes[c]
-					e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
-				}
+				e.layWIndep, e.layHIndep = wIndep, hIndep
+				e.arrangeClipped(c, px, py, w, h)
+				e.layWIndep, e.layHIndep = prevWI, prevHI
+				kn := &e.nodes[c]
+				e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
 			} else {
 				e.layWIndep, e.layHIndep = wIndep, hIndep
 				e.arrange(c, w, h)
@@ -1491,11 +1495,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			e.place(k.id, px, py)
 			e.layWIndep, e.layHIndep = wIndep, hIndep
 			if clipped {
-				e.layClip.X -= px
-				e.layClip.Y -= py
-				e.arrange(k.id, w, h)
-				e.layClip.X += px
-				e.layClip.Y += py
+				e.arrangeClipped(k.id, px, py, w, h)
 			} else {
 				e.arrange(k.id, w, h)
 			}
@@ -1851,11 +1851,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			e.place(k.id, px, py)
 			e.layWIndep, e.layHIndep = wIndep, hIndep
 			if clipped {
-				e.layClip.X -= px
-				e.layClip.Y -= py
-				e.arrange(k.id, w, h)
-				e.layClip.X += px
-				e.layClip.Y += py
+				e.arrangeClipped(k.id, px, py, w, h)
 			} else {
 				e.arrange(k.id, w, h)
 			}

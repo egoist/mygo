@@ -838,6 +838,13 @@ func (e *engine) mark(id nodeID, bits uint32) {
 						delete(e.altHeight, q)
 					}
 				}
+				// Layout deferred a box around p with the bits marked
+				// in it, and arranged what holds the box, which forgot
+				// them: what holds the box must measure it again.
+				if d := e.deferredAround(p); d != 0 {
+					p, child = d, d
+					continue
+				}
 			}
 			break
 		}
@@ -845,6 +852,22 @@ func (e *engine) mark(id nodeID, bits uint32) {
 		child = p
 	}
 	e.wake()
+}
+
+// deferredAround returns the deferred box that holds id within the chain
+// of its ancestors marked as holding a node to lay out, or 0. Only layout
+// leaves those bits on what it does not arrange.
+func (e *engine) deferredAround(id nodeID) nodeID {
+	for q := e.nodes[id].parent; q != 0; q = e.nodes[q].parent {
+		qn := &e.nodes[q]
+		if qn.deferred {
+			return q
+		}
+		if qn.dirty&(dirtyLayout<<16) == 0 {
+			return 0
+		}
+	}
+	return 0
 }
 
 // markAccess marks id, and the nodes holding it as holding it, for the
