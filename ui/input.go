@@ -698,6 +698,9 @@ func (e *engine) track(p Point) {
 	for ; id != 0 && t == nil; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil {
 			t, _ = x.widget.(pointerTracker)
+			if sc := x.selecting(); sc != nil {
+				t = sc
+			}
 		}
 		if t != nil {
 			break

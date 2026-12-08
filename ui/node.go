@@ -238,6 +238,9 @@ type nodeExt struct {
 	owner *reactive.Owner
 	// widget is the state of a widget, as a text input's editor.
 	widget any
+	// scope is the selection of a Selectable container whose widget is
+	// another's, as a list's (a plain container's is its widget).
+	scope *selScope
 	// key is the key of a row of a For.
 	key any
 	// dir is the direction given to it (Element.Direction): 0 for that
