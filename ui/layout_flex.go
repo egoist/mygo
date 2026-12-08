@@ -1984,6 +1984,7 @@ func (e *engine) layoutStack(id nodeID, s *cstyle, cw, ch float32, commit, sx, s
 		} else {
 			e.arrange(k.id, k.main, k.cross)
 		}
+		e.nodes[k.id].tight = false
 	}
 	e.kidsBuf = e.kidsBuf[:start]
 	return usedW, usedH, spanX, hasOutOfFlow

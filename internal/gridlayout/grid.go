@@ -205,9 +205,15 @@ func expandRepeat(s *Scratch, tpl []Track, mode RepeatMode, avail, gap float32) 
 	switch t.Kind {
 	case Fixed:
 		step = max(t.V, t.Min)
+		if t.Max > 0 {
+			step = min(step, max(t.Max, t.Min))
+		}
 	case Percent:
 		if finite(avail) {
 			step = max(avail*t.V/100, t.Min)
+			if t.Max > 0 {
+				step = min(step, max(t.Max, t.Min))
+			}
 		} else {
 			step = t.Min
 		}
@@ -238,7 +244,7 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 
 	nc, nr := place(s, g, items)
 	cfirst := len(s.cs)
-	needF := 3*nc + 4*nr + 3*len(items)
+	needF := 3*nc + 4*nr + 2*len(items)
 	at := len(s.f)
 	if cap(s.f)-at < needF {
 		grown := make([]float32, at+needF, max(cap(s.f)*2, at+needF))
@@ -254,7 +260,7 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 	rows, rlimits, rowAt, rowBase := f[:nr], f[nr:2*nr], f[2*nr:3*nr], f[3*nr:4*nr]
 	f = f[4*nr:]
 	nitems := len(items)
-	widths, bases, itemH := f[:nitems], f[nitems:2*nitems], f[2*nitems:3*nitems]
+	widths, bases := f[:nitems], f[nitems:2*nitems]
 
 	// Auto-fit: mark occupied tracks so empty trailing tracks collapse to 0.
 	var colUsed, rowUsed []bool
@@ -356,9 +362,6 @@ func lay(h Host, s *Scratch, g *Grid, items []Item, base int, cw, ch float32, co
 			} else {
 				v = h.GridHeight(base+i, iw, Unbounded, false)
 			}
-			itemH[i] = v
-		} else {
-			itemH[i] = -1
 		}
 		if bl {
 			hasBaseline = true
@@ -1176,7 +1179,6 @@ func sizeTracks(tracks, auto []Track, n int, avail, gap float32, cs []contrib, s
 		t := trackAt(tracks, auto, i)
 		if t.Max > 0 && effKind(t) == Fit {
 			capV := max(t.Max, t.Min)
-			sizes[i] = min(sizes[i], capV)
 			limits[i] = min(limits[i], capV)
 		}
 		limits[i] = max(limits[i], sizes[i])

@@ -730,4 +730,169 @@ func TestLayoutReviewRegressions(t *testing.T) {
 			t.Errorf("selfB.Y after font size growth = %v (was %v), want shifted down", s1.Y, s0.Y)
 		}
 	})
+
+	t.Run("switching parent from Column to ZStack or Grid clears child tight flag", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			target func() sty.Attr
+		}{
+			{
+				name: "Stacked",
+				target: func() sty.Attr {
+					return sty.Of(sty.Direction(sty.Stacked), sty.Justify(sty.Start))
+				},
+			},
+			{
+				name: "Grid",
+				target: func() sty.Attr {
+					return sty.Of(sty.Columns(sty.Tracks(sty.FitContent(), sty.Fr(1))), sty.JustifyItems(sty.Start))
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				switched := NewSignal(false)
+				sig := NewSignal("a")
+				tt := NewTester(func() {
+					Box().Style(
+						sty.Width(200), sty.Height(100),
+						sty.Dynamic(func() sty.Attr {
+							if switched.Get() {
+								return tc.target()
+							}
+							return sty.Of()
+						}),
+					).Children(func() {
+						Box().Label("child").Style(sty.Height(30)).Children(func() {
+							Text(sig)
+						})
+					})
+				}, 200, 100)
+				// Initially stretched to 200 by fastCol and marked tight.
+				if got := box(t, tt, "child"); !nearF(got.W, 200) {
+					t.Fatalf("initial child.W = %v, want 200", got.W)
+				}
+				switched.Set(true)
+				tt.Frame()
+				wNarrow := box(t, tt, "child").W
+				if wNarrow >= 40 {
+					t.Fatalf("after switching to %s, child.W = %v, want narrow", tc.name, wNarrow)
+				}
+				sig.Set("a much longer text label here")
+				tt.Frame()
+				wWide := box(t, tt, "child").W
+				if wWide <= wNarrow+40 {
+					t.Errorf("after growing sig in %s, child.W = %v (was %v), want widened", tc.name, wWide, wNarrow)
+				}
+			})
+		}
+	})
+
+	t.Run("switching Column with flowIndex to Stacked or Grid invalidates flowIndex", func(t *testing.T) {
+		// Column -> Stacked: ClickAt(50, 10) must hit topmost child 39, not stale child 0.
+		mode := NewSignal(0) // 0=Column, 1=Stacked, 2=Grid
+		clicked := -1
+		tt := NewTester(func() {
+			Box().Style(
+				sty.Width(100), sty.Height(800),
+				sty.Dynamic(func() sty.Attr {
+					switch mode.Get() {
+					case 1:
+						return sty.Of(sty.Direction(sty.Stacked), sty.Align(sty.Start))
+					case 2:
+						return sty.Of(sty.Columns(sty.Repeat(4, sty.Fixed(25))))
+					default:
+						return sty.Of()
+					}
+				}),
+			).Children(func() {
+				for i := range 40 {
+					idx := i
+					Box().Style(sty.Height(20)).OnClick(func() { clicked = idx })
+				}
+			})
+		}, 100, 800)
+
+		// Verify flow index was built on the 40-child Column.
+		colID := tt.e.n(tt.e.root).first
+		if x := tt.e.ext[colID]; x == nil || x.flow == nil || !x.flow.valid {
+			t.Fatalf("expected valid flowIndex on 40-child Column")
+		}
+
+		// Switch to Stacked: topmost child (39) covers (50, 10).
+		mode.Set(1)
+		tt.Frame()
+		clicked = -1
+		tt.ClickAt(Point{50, 10})
+		if clicked != 39 {
+			t.Errorf("Stacked ClickAt(50,10) hit child %d, want 39", clicked)
+		}
+
+		// Switch back to Column (rebuilds flowIndex), then to 4-col Grid: (60, 10) is col 2 -> child 2.
+		mode.Set(0)
+		tt.Frame()
+		mode.Set(2)
+		tt.Frame()
+		clicked = -1
+		tt.ClickAt(Point{60, 10})
+		if clicked != 2 {
+			t.Errorf("Grid ClickAt(60,10) hit child %d, want 2", clicked)
+		}
+	})
+
+	t.Run("grid FitContent Max caps growth limit without shrinking below min-content", func(t *testing.T) {
+		b, _ := boxesOf(t, func() {
+			Column().Style(sty.Width(300), sty.Height(160)).Children(func() {
+				// With Fr(1): min-content 100 exceeds Max(40), so col 0 stays 100 and col 1 gets 200.
+				Box().Style(sty.Columns(sty.Tracks(sty.FitContent().Max(40), sty.Fr(1))), sty.Width(300), sty.Height(40)).Children(func() {
+					Box().Label("a1").Style(sty.Width(100), sty.Height(40))
+					Box().Label("b1").Style(sty.Height(40))
+				})
+				// Without Fr (stretch loop): col 0 stays 100 (does not shrink to 40 or stretch), col 1 gets 200.
+				Box().Style(sty.Columns(sty.Tracks(sty.FitContent().Max(40), sty.FitContent())), sty.Width(300), sty.Height(40)).Children(func() {
+					Box().Label("a2").Style(sty.Width(100), sty.Height(40))
+					Box().Label("b2").Style(sty.Height(40))
+				})
+				// Wrapping item with min-content < 60 < max-content: FitContent().Max(60) caps at 60.
+				Box().Style(sty.Columns(sty.Tracks(sty.FitContent().Max(60), sty.Fr(1))), sty.Width(300), sty.Height(80)).Children(func() {
+					Box().Label("a3").Measure(func(maxW, maxH float32) (float32, float32) {
+						if maxW <= 30 {
+							return 30, 40
+						}
+						return 120, 20
+					})
+					Box().Label("b3").Style(sty.Height(40))
+				})
+			})
+		}, 300, 160, "a1", "b1", "a2", "b2", "a3", "b3")
+		if !nearF(b["a1"].W, 100) || !nearF(b["b1"].X, 100) || !nearF(b["b1"].W, 200) {
+			t.Errorf("FitContent.Max(40)+Fr(1): a1=%+v b1=%+v, want a1.W=100 b1.X=100 b1.W=200", b["a1"], b["b1"])
+		}
+		if !nearF(b["a2"].W, 100) || !nearF(b["b2"].X, 100) || !nearF(b["b2"].W, 200) {
+			t.Errorf("FitContent.Max(40)+FitContent(): a2=%+v b2=%+v, want a2.W=100 b2.X=100 b2.W=200", b["a2"], b["b2"])
+		}
+		if !nearF(b["a3"].W, 60) || !nearF(b["b3"].X, 60) || !nearF(b["b3"].W, 240) {
+			t.Errorf("FitContent.Max(60)+Fr(1): a3=%+v b3=%+v, want a3.W=60 b3.X=60 b3.W=240", b["a3"], b["b3"])
+		}
+	})
+
+	t.Run("grid RepeatAutoFill applies Max cap to repetition step", func(t *testing.T) {
+		b, _ := boxesOf(t, func() {
+			Box().Style(
+				sty.Columns(sty.RepeatAutoFill(sty.Fixed(100).Max(50))),
+				sty.Width(500), sty.Height(100),
+			).Children(func() {
+				for i := range 10 {
+					if i == 9 {
+						Box().Label("last").Style(sty.Height(30))
+					} else {
+						Box().Style(sty.Height(30))
+					}
+				}
+			})
+		}, 500, 100, "last")
+		// 500 / min(100, 50) = 10 tracks of 50px -> 10th item lands at X=450, Y=0, W=50.
+		if !nearF(b["last"].X, 450) || !nearF(b["last"].Y, 0) || !nearF(b["last"].W, 50) {
+			t.Errorf("RepeatAutoFill(Fixed(100).Max(50)) last=%+v, want X=450 Y=0 W=50", b["last"])
+		}
+	})
 }

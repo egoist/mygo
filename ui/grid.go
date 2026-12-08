@@ -440,6 +440,7 @@ func (g *gridState) GridArrangeAll(base int, boxes []gridlayout.Box) {
 			metas = e.styles.meta
 			ext = e.ext
 			kn = &nodes[c]
+			kn.tight = false
 			if px < 0 || py < 0 || px+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
 				over = true
 			}
@@ -456,6 +457,7 @@ func (g *gridState) GridArrangeAll(base int, boxes []gridlayout.Box) {
 		metas = e.styles.meta
 		ext = e.ext
 		kn = &nodes[c]
+		kn.tight = false
 		if px < 0 || py < 0 || px+cw > nw || py+ch > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
 			over = true
 		}

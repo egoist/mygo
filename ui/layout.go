@@ -491,6 +491,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		e.layWIndep, e.layHIndep = false, false
 		extentW, extentH = e.layoutGrid(id, gw, gh, true)
 		e.layWIndep, e.layHIndep = prevWI, prevHI
+		if e.hasFlow {
+			e.updateFlowIndex(id, false, false)
+		}
 		hasOutOfFlow = e.grid.lastHasOOF
 		inlineOver = e.grid.lastOver
 		needNoteOverflow = hasOutOfFlow
@@ -499,6 +502,9 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		e.layWIndep, e.layHIndep = false, false
 		extentW, extentH, span, hasOutOfFlow = e.layoutStack(id, s, iw, ih, true, sx, sy, l, t)
 		e.layWIndep, e.layHIndep = prevWI, prevHI
+		if e.hasFlow {
+			e.updateFlowIndex(id, false, false)
+		}
 		needNoteOverflow = true
 	} else if ew, eh, sp, os, ov, ok := e.flexFast(id, m, iw, ih, rtl, sx, sy, l, t); ok {
 		extentW, extentH, span = ew, eh, sp
