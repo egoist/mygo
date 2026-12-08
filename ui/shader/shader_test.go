@@ -336,6 +336,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	return Right
 }
 `)
+	// The goroutine compiling its code for the GPU allocates as it goes,
+	// which AllocsPerRun would count as the draws' own.
+	shader.WaitPrecompiled(s)
 	left, right, split, flip, steps := s.Uniform("Left"), s.Uniform("Right"), s.Uniform("Split"), s.Uniform("Flip"), s.Uniform("Steps")
 	v := s.NewValues().Color(left, style.RGB(255, 0, 0)).Vec4(right, 0, 0, 1, 1).Float(split, 20).Ints(steps, 5, 5).Bool(flip, false)
 	var allocs float64

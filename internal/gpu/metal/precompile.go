@@ -44,6 +44,17 @@ func PrecompileShader(src string) {
 	}()
 }
 
+// WaitShader waits for what PrecompileShader started making of src, for
+// tests that count what the program allocates as they draw.
+func WaitShader(src string) {
+	shaders.mu.Lock()
+	e := shaders.byKey[src]
+	shaders.mu.Unlock()
+	if e != nil {
+		<-e.done
+	}
+}
+
 // shaders holds what PrecompileShader made, by source.
 var shaders struct {
 	once   sync.Once

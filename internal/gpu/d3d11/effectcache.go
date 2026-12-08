@@ -38,6 +38,14 @@ func PrecompileEffect(src string) {
 	}()
 }
 
+// WaitEffect waits for the compilation PrecompileEffect started of src,
+// for tests that count what the program allocates as they draw.
+func WaitEffect(src string) {
+	if f := sharedEffectCode.Load(); f != nil {
+		(*f)(src)
+	}
+}
+
 // sharedEffectCode returns the code of an effect's pixel shader from the
 // cache, once PrecompileEffect made it, from any goroutine.
 var sharedEffectCode atomic.Pointer[func(src string) ([]byte, error)]
