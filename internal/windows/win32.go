@@ -1,4 +1,4 @@
-//go:build windows && (amd64 || arm64)
+﻿//go:build windows && (amd64 || arm64)
 
 // Package windows implements the MyGo backend for Windows: Win32 windows
 // hosting WebView2, called through the syscall package (no cgo).
@@ -201,6 +201,7 @@ var (
 	procSetBkMode          = gdi32.NewProc("SetBkMode")
 	procSetTextColor       = gdi32.NewProc("SetTextColor")
 	procGdiFlush           = gdi32.NewProc("GdiFlush")
+	procGetDeviceCaps      = gdi32.NewProc("GetDeviceCaps")
 
 	// ole32
 	procCoInitializeEx        = ole32.NewProc("CoInitializeEx")
@@ -731,6 +732,17 @@ func dpiOf(hwnd uintptr) int {
 	if has(procGetDpiForSystem) {
 		if d, _, _ := procGetDpiForSystem.Call(); d != 0 {
 			return int(d)
+		}
+	}
+	// Win7 fallback: system DPI via GetDeviceCaps(LOGPIXELSX).
+	if has(procGetDeviceCaps) {
+		hdc, _, _ := procGetDC.Call(0)
+		if hdc != 0 {
+			d, _, _ := procGetDeviceCaps.Call(hdc, 88 /* LOGPIXELSX */)
+			procReleaseDC.Call(0, hdc)
+			if d != 0 {
+				return int(d)
+			}
 		}
 	}
 	return 96
