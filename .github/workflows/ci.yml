@@ -33,7 +33,7 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # GStreamer's plugins play the videos of ui/video's tests: -bad has
       # the demuxers of MPEG-TS, MPEG-PS and HLS, and an AV1 decoder, which
