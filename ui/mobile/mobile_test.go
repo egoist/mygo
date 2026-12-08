@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -240,6 +241,41 @@ func TestSwipeRowActionsOffRest(t *testing.T) {
 	advance(tt, time.Second)
 	if taps == 0 || deleted != 1 {
 		t.Errorf("a tap at rest: %d taps, %d deletes", taps, deleted)
+	}
+}
+
+// Closing, a row's actions stay under the face as it slides back over
+// them, as they did when they were always built: the edge it has not
+// covered yet still shows them, until it is back.
+func TestSwipeRowClosesOverActions(t *testing.T) {
+	var s SwipeState
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true}}},
+			func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200)
+	at := func() color.RGBA {
+		img := tt.Image()
+		k := img.Bounds().Dx() / 300
+		return img.RGBAAt(295*k, 30*k)
+	}
+	rest := at()
+	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
+	action := at()
+	if action == rest {
+		t.Fatal("open, the row's edge does not show its action")
+	}
+	s.Close()
+	tt.Advance(16 * time.Millisecond)
+	tt.Advance(16 * time.Millisecond)
+	if got := at(); got != action {
+		t.Errorf("two frames into closing, the row's edge shows %v, not the action's %v", got, action)
+	}
+	advance(tt, time.Second)
+	if got := at(); got != rest {
+		t.Errorf("closed, the row's edge shows %v, not the face's %v", got, rest)
+	}
+	if slices.Contains(tt.Texts(), "Delete") {
+		t.Error("closed, the row keeps its actions")
 	}
 }
 

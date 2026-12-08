@@ -71,13 +71,16 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 				if len(list) == 0 {
 					return
 				}
+				// Closing, they leave as the face slides back over them:
+				// clipped away toward the row's edge with the face's
+				// spring, so they stay under it until it is back.
 				st := style.Of(style.Direction(style.Horizontal), style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Align(style.Stretch))
 				if end {
-					st = style.Of(st, style.Right(0))
+					st = style.Of(st, style.Right(0), style.Exit(style.ClipInset(style.Inset{Left: 100, Percent: true})))
 				} else {
-					st = style.Of(st, style.Left(0))
+					st = style.Of(st, style.Left(0), style.Exit(style.ClipInset(style.Inset{Right: 100, Percent: true})))
 				}
-				ui.Row().Style(st, ui.Animate(settleTransition())).Children(func() {
+				ui.Row().Style(st, ui.Animate(coverTransition())).Children(func() {
 					for _, a := range list {
 						bg := a.Color
 						if !bg.IsSet() {
@@ -130,4 +133,15 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 		face.Children(content)
 	})
 	return box
+}
+
+// cover is how a SwipeRow's actions leave as its face closes over them:
+// with the face's spring (settleTransition), clipped from the face's side.
+var cover *ui.Transition
+
+func coverTransition() *ui.Transition {
+	if cover == nil {
+		cover = &ui.Transition{Animation: ui.Snappy, ClipInset: true}
+	}
+	return cover
 }
