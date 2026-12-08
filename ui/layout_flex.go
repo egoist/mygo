@@ -254,7 +254,7 @@ func (e *engine) measureWidths(id nodeID) (most, least float32) {
 		if cn.kind == kindGroup {
 			return e.measureWidthsGrouped(id, pad, row, wrap, gap, sx, sy)
 		}
-		if cn.flags&(flagHidden|flagExiting) != 0 {
+		if skipInFlow(cn.flags) {
 			continue
 		}
 		cm := &metas[cn.rstyle&styleSlotMask]
@@ -862,9 +862,12 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 		cn = e.n(c)
 		outer := e.arranging
 		wasClip := e.layClipped
+		prevWI, prevHI := e.layWIndep, e.layHIndep
 		e.arranging = id
 		e.layClipped = false
+		e.layWIndep, e.layHIndep = cn.tight, cn.tight
 		e.arrange(c, cn.w, cn.h)
+		e.layWIndep, e.layHIndep = prevWI, prevHI
 		e.layClipped = wasClip
 		e.arranging = outer
 	}
@@ -1704,7 +1707,9 @@ func (e *engine) layoutTight() {
 		if bn.flags&(flagRemoved|flagHidden|flagExiting) != 0 || !bn.laid || bn.deferred || bn.dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
 			continue
 		}
+		e.layWIndep, e.layHIndep = true, true
 		e.arrange(id, bn.w, bn.h)
+		e.layWIndep, e.layHIndep = false, false
 		if e.n(id).flags&flagOverflows != 0 {
 			e.overflowUp(id)
 			e.invalidateFlow(id)

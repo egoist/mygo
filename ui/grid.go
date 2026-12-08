@@ -33,6 +33,7 @@ type gridState struct {
 // gridFrame is a grid being laid out: its tracks from tracks on the
 // stack, its children from kids.
 type gridFrame struct {
+	id           nodeID
 	g            gridlayout.Grid
 	tracks, kids int
 	x0, y0       float32
@@ -83,7 +84,7 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 	// Right to left, the children mirror across the content box: the first
 	// column is on the right. A grid scrolling sideways does not.
 	f := gridFrame{
-		tracks: len(g.tracks), kids: len(g.kids),
+		id: id, tracks: len(g.tracks), kids: len(g.kids),
 		w: g.w, h: g.h, nw: n.w, nh: n.h,
 		rtl: g.w < inf && e.rtlAt(id),
 	}
@@ -114,7 +115,7 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 			nextC = nodes[c].next
 		}
 		cn := &nodes[c]
-		if !hasGroups && cn.flags&(flagHidden|flagExiting) != 0 {
+		if !hasGroups && skipInFlow(cn.flags) {
 			c = nextC
 			continue
 		}
@@ -295,6 +296,14 @@ func (g *gridState) GridIntrinsic(k int) (least, most float32) {
 		w := e.measureWidth(c, inf) + mx
 		return w, w
 	}
+	if cm.flags&lmHasAspect != 0 || (e.ext[c] != nil && e.measurer(c) != nil) {
+		most := e.fitWidth(c, inf, inf)
+		least := most
+		if cm.flags&lmPctW == 0 {
+			least = e.fitWidth(c, 0, inf)
+		}
+		return least + mx, most + mx
+	}
 	hi, lo := e.intrinsicPair(c)
 	if cm.flags&lmHasMinMaxW != 0 {
 		// Re-clamp with 0 available for percentage min/max if needed.
@@ -371,6 +380,7 @@ func (g *gridState) GridArrangeAll(base int, boxes []gridlayout.Box) {
 	fIdx := len(g.grids) - 1
 	f := &g.grids[fIdx]
 	e := g.e
+	gid := f.id
 	rtl := f.rtl
 	x0, y0, fw, fh, nw, nh := f.x0, f.y0, f.w, f.h, f.nw, f.nh
 	nodes := e.nodes
@@ -391,7 +401,7 @@ func (g *gridState) GridArrangeAll(base int, boxes []gridlayout.Box) {
 		cm := &metas[kn.rstyle&styleSlotMask]
 		if cm.flags&(lmHasMargin|lmRelative) == 0 {
 			px, py := x0+x, y0+y
-			if kn.kind == kindBox && kn.first == 0 && kn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
+			if kn.parent == gid && kn.kind == kindBox && kn.first == 0 && kn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
 				ext[c] == nil && cm.flags&(lmGrid|lmScrollX|lmScrollY) == 0 && noMotion {
 				posChanged := !kn.laid || kn.x != px || kn.y != py
 				sizeChanged := !kn.laid || kn.w != w || kn.h != h

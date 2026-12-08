@@ -44,7 +44,9 @@ rounds:
 				w -= e.dock
 				h -= e.dockH
 			}
+			e.layWIndep, e.layHIndep = true, true
 			e.arrange(e.root, w, h)
+			e.layWIndep, e.layHIndep = false, false
 		case len(e.tightDirty) > 0:
 			e.layoutTight()
 		case root.dirty&(dirtyWindow|dirtyWindow<<16) != 0:
@@ -352,7 +354,10 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		if e.inline != nil && n.first != 0 {
 			// The elements inside it, where their objects went.
 			m := e.meta(id)
+			prevWI, prevHI := e.layWIndep, e.layHIndep
+			e.layWIndep, e.layHIndep = false, false
 			e.inline.place(id, m.padL, m.padT, max(w-m.padL-m.padR, 0))
+			e.layWIndep, e.layHIndep = prevWI, prevHI
 			e.noteOverflow(id)
 		} else {
 			n.flags &^= flagOverflows
@@ -382,10 +387,13 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	if n.flags&flagVirtual != 0 {
 		n.dirty &^= dirtyWindow
 		v := e.ext[id].virt
+		prevWI, prevHI := e.layWIndep, e.layHIndep
+		e.layWIndep, e.layHIndep = false, false
 		v.layout(true)
 		if r, ok := v.(rowsOwner); ok {
 			e.arrangeListExtras(id, w, h, r)
 		}
+		e.layWIndep, e.layHIndep = prevWI, prevHI
 		e.arranging = outer
 		e.noteOverflow(id)
 		return
@@ -410,20 +418,12 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		justify := m.justify
 		var ov, ok bool
 		if m.flags&lmWrap != 0 {
-			if m.flags&lmRow != 0 && (justify == 0 || justify == style.Start) && iw < inf && !e.styles.list[n.rstyle&styleSlotMask].WrapReverse {
-				_, _, ov, ok = e.fastWrapRow(id, m, align, iw, ih, l, t, w, h, oofStart)
+			if m.flags&lmRow != 0 && (justify == 0 || justify == style.Start) && (align == style.Start || align == style.Stretch) && iw < inf && !e.styles.list[n.rstyle&styleSlotMask].WrapReverse {
+				_, _, ov, ok = e.fastWrapRow(id, m, iw, ih, l, t, w, h, oofStart)
 			}
 		} else if m.flags&lmRow != 0 {
 			if iw < inf && ih < inf {
 				_, _, ov, ok = e.fastRow(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
-			}
-		} else if (justify == 0 || justify == style.Start) && e.canStreamFirst(id) {
-			_, _, ov, ok = e.streamColumn(id, m, align, iw, ih, l, t, w, h, oofStart)
-			if !ok {
-				e.oofBuf = e.oofBuf[:oofStart]
-				if iw < inf && ih < inf {
-					_, _, ov, ok = e.fastCol(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
-				}
 			}
 		} else if iw < inf && ih < inf {
 			_, _, ov, ok = e.fastCol(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
@@ -487,12 +487,18 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		if sy {
 			gh = inf
 		}
+		prevWI, prevHI := e.layWIndep, e.layHIndep
+		e.layWIndep, e.layHIndep = false, false
 		extentW, extentH = e.layoutGrid(id, gw, gh, true)
+		e.layWIndep, e.layHIndep = prevWI, prevHI
 		hasOutOfFlow = e.grid.lastHasOOF
 		inlineOver = e.grid.lastOver
 		needNoteOverflow = hasOutOfFlow
 	} else if m.flags&lmStacked != 0 {
+		prevWI, prevHI := e.layWIndep, e.layHIndep
+		e.layWIndep, e.layHIndep = false, false
 		extentW, extentH, span, hasOutOfFlow = e.layoutStack(id, s, iw, ih, true, sx, sy, l, t)
+		e.layWIndep, e.layHIndep = prevWI, prevHI
 		needNoteOverflow = true
 	} else if ew, eh, sp, os, ov, ok := e.flexFast(id, m, iw, ih, rtl, sx, sy, l, t); ok {
 		extentW, extentH, span = ew, eh, sp
@@ -500,7 +506,10 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		inlineOver = ov
 		hasOutOfFlow = len(e.oofBuf) > oofStart
 	} else {
+		prevWI, prevHI := e.layWIndep, e.layHIndep
+		e.layWIndep, e.layHIndep = false, false
 		extentW, extentH, span, hasOutOfFlow = e.flex(id, s, iw, ih, true, sx, sy, l, t)
+		e.layWIndep, e.layHIndep = prevWI, prevHI
 		needNoteOverflow = true
 	}
 	if x != nil && x.widget != nil {
@@ -572,71 +581,98 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		if !cs.outOfFlow() {
 			continue
 		}
-		left, hasL := cs.Left.Resolve(pw)
-		right, hasR := cs.Right.Resolve(pw)
-		top, hasT := cs.Top.Resolve(ph)
-		bottom, hasB := cs.Bottom.Resolve(ph)
-		var mt, mr, mb, ml float32
-		if m := &cs.Margin; m.IsSet() {
-			mt, mr, mb, ml = noAuto(m.Top), noAuto(m.Right), noAuto(m.Bottom), noAuto(m.Left)
+		e.arrangeOneOutOfFlow(c, cs, bl, bt, pw, ph, w, h, rtl)
+	}
+}
+
+// arrangeOneOutOfFlow places and arranges a single out-of-flow child c inside
+// its parent's padding box (bl, bt, pw, ph) of outer size w×h, returning
+// whether c overflows w×h.
+func (e *engine) arrangeOneOutOfFlow(c nodeID, cs *cstyle, bl, bt, pw, ph, w, h float32, rtl bool) bool {
+	left, hasL := cs.Left.Resolve(pw)
+	right, hasR := cs.Right.Resolve(pw)
+	top, hasT := cs.Top.Resolve(ph)
+	bottom, hasB := cs.Bottom.Resolve(ph)
+	var mt, mr, mb, ml float32
+	if m := &cs.Margin; m.IsSet() {
+		mt, mr, mb, ml = noAuto(m.Top), noAuto(m.Right), noAuto(m.Bottom), noAuto(m.Left)
+	}
+	prevWI, prevHI := e.layWIndep, e.layHIndep
+	if at, self, ok := cs.Attach.Anchors(); ok {
+		// Its point self on the point at of the padding box, moved by
+		// its insets.
+		cw, ch := e.measure(c, pw, ph)
+		ax, ay := at.Physical(rtl).Fractions()
+		fx, fy := self.Physical(rtl).Fractions()
+		px := bl + ax*pw - fx*cw + left - right + ml - mr
+		py := bt + ay*ph - fy*ch + top - bottom + mt - mb
+		e.place(c, px, py)
+		e.layWIndep, e.layHIndep = false, false
+		e.arrange(c, cw, ch)
+		e.layWIndep, e.layHIndep = prevWI, prevHI
+		kn := &e.nodes[c]
+		kn.tight = false
+		return px < 0 || py < 0 || px+cw > w || py+ch > h || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0
+	}
+	// As wide as it says, as the room between its insets on both
+	// sides, or as its content, and as high.
+	var cw, ch float32
+	wIndep, hIndep := false, false
+	noIntW := !cs.MinWidth.IsIntrinsic() && !cs.MaxWidth.IsIntrinsic()
+	noIntH := !cs.MinHeight.IsIntrinsic() && !cs.MaxHeight.IsIntrinsic()
+	if v, ok := cs.Width.Resolve(pw); ok {
+		cw = e.clampWFor(c, cs, v, pw)
+		_, wFixed := cs.Width.Resolve(inf)
+		wIndep = noIntW && (wFixed || prevWI)
+	} else if hasL && hasR {
+		cw = e.clampWFor(c, cs, pw-left-right-ml-mr, pw)
+		wIndep = noIntW && prevWI
+	} else {
+		cw = e.fitWidth(c, pw-ml-mr, pw)
+	}
+	if v, ok := cs.Height.Resolve(ph); ok {
+		ch = e.clampHFor(c, cs, v, cw, ph)
+		_, hFixed := cs.Height.Resolve(inf)
+		hIndep = noIntH && (hFixed || prevHI)
+	} else if hasT && hasB {
+		ch = e.clampHFor(c, cs, ph-top-bottom-mt-mb, cw, ph)
+		hIndep = noIntH && prevHI
+	} else {
+		ch = e.heightAt(c, cw, ph)
+	}
+	if m := &cs.Margin; m.IsSet() {
+		// Automatic margins take the room left between the insets
+		// on both sides, as CSS's: both center it.
+		if hasL && hasR {
+			ml += autoShare(m.Left, m.Right, pw-left-right-cw-ml-mr)
 		}
-		if at, self, ok := cs.Attach.Anchors(); ok {
-			// Its point self on the point at of the padding box, moved by
-			// its insets.
-			cw, ch := e.measure(c, pw, ph)
-			ax, ay := at.Physical(rtl).Fractions()
-			fx, fy := self.Physical(rtl).Fractions()
-			x := bl + ax*pw - fx*cw + left - right + ml - mr
-			y := bt + ay*ph - fy*ch + top - bottom + mt - mb
-			e.place(c, x, y)
-			e.arrange(c, cw, ch)
-			continue
-		}
-		// As wide as it says, as the room between its insets on both
-		// sides, or as its content, and as high.
-		var cw, ch float32
-		if v, ok := cs.Width.Resolve(pw); ok {
-			cw = e.clampWFor(c, cs, v, pw)
-		} else if hasL && hasR {
-			cw = e.clampWFor(c, cs, pw-left-right-ml-mr, pw)
-		} else {
-			cw = e.fitWidth(c, pw-ml-mr, pw)
-		}
-		if v, ok := cs.Height.Resolve(ph); ok {
-			ch = e.clampHFor(c, cs, v, cw, ph)
-		} else if hasT && hasB {
-			ch = e.clampHFor(c, cs, ph-top-bottom-mt-mb, cw, ph)
-		} else {
-			ch = e.heightAt(c, cw, ph)
-		}
-		if m := &cs.Margin; m.IsSet() {
-			// Automatic margins take the room left between the insets
-			// on both sides, as CSS's: both center it.
-			if hasL && hasR {
-				ml += autoShare(m.Left, m.Right, pw-left-right-cw-ml-mr)
-			}
-			if hasT && hasB {
-				mt += autoShare(m.Top, m.Bottom, ph-top-bottom-ch-mt-mb)
-			}
-		}
-		x, y := left+ml, top+mt
-		if !hasL && (hasR || rtl) {
-			x = pw - right - cw - mr
-		}
-		if !hasT && hasB {
-			y = ph - bottom - ch - mb
-		}
-		e.place(c, bl+x, bt+y)
-		if e.layClipped {
-			e.layClip.X -= bl + x
-			e.layClip.Y -= bt + y
-			e.arrange(c, cw, ch)
-			e.layClip.X += bl + x
-			e.layClip.Y += bt + y
-		} else {
-			e.arrange(c, cw, ch)
+		if hasT && hasB {
+			mt += autoShare(m.Top, m.Bottom, ph-top-bottom-ch-mt-mb)
 		}
 	}
+	x, y := left+ml, top+mt
+	if !hasL && (hasR || rtl) {
+		x = pw - right - cw - mr
+	}
+	if !hasT && hasB {
+		y = ph - bottom - ch - mb
+	}
+	px, py := bl+x, bt+y
+	e.place(c, px, py)
+	e.layWIndep, e.layHIndep = wIndep, hIndep
+	if e.layClipped {
+		e.layClip.X -= px
+		e.layClip.Y -= py
+		e.arrange(c, cw, ch)
+		e.layClip.X += px
+		e.layClip.Y += py
+	} else {
+		e.arrange(c, cw, ch)
+	}
+	e.layWIndep, e.layHIndep = prevWI, prevHI
+	kn := &e.nodes[c]
+	e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
+	return px < 0 || py < 0 || px+cw > w || py+ch > h || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0
 }
 
 // rowsOwner is a virtual layout that makes its children, as a list its

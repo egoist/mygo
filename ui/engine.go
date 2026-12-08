@@ -90,8 +90,13 @@ type engine struct {
 	laidW, laidH float32
 	// layClip is the active scroll-viewport clip in the local coordinates
 	// of the node being arranged, when layClipped is set.
+	// layWIndep and layHIndep report whether the node currently being arranged
+	// received a width/height independent of its own content (so stretched or
+	// percentage children can safely act as relayout boundaries).
 	layClip    Rect
 	layClipped bool
+	layWIndep  bool
+	layHIndep  bool
 	// tightDirty holds laid-out fixed-size boxes whose descendants became
 	// layout-dirty without needing their ancestors to re-run flex.
 	tightDirty []nodeID

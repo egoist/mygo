@@ -22,12 +22,13 @@ type layMeta struct {
 
 // Extra metadata flags (in layMeta.extra).
 const (
-	lmeStickyOrZ uint8 = 1 << iota
-	lmeHasInk          // Shadow, Shadows, or Blur > 0
-	lmeClipBoth        // Overflow == Clip
-	lmeClipX           // Overflow == ClipX
-	lmeGridItem        // ColumnStart/RowStart/ColumnSpan/RowSpan/JustifySelf/AlignSelf set
-	lmeSimpleAbs       // out-of-flow, Attach==0, Right==0, Bottom==0, fixed/unset Left & Top
+	lmeStickyOrZ         uint8 = 1 << iota
+	lmeHasInk                  // Shadow, Shadows, or Blur > 0
+	lmeClipBoth                // Overflow == Clip
+	lmeClipX                   // Overflow == ClipX
+	lmeGridItem                // ColumnStart/RowStart/ColumnSpan/RowSpan/JustifySelf/AlignSelf set
+	lmeSimpleAbs               // out-of-flow, Attach==0, Right==0, Bottom==0, fixed/unset Left & Top
+	lmeAlignSelfBaseline       // AlignSelf == style.Baseline
 )
 
 // Layout metadata flags (32 bits).
@@ -187,6 +188,9 @@ func (t *styleTable) updateMeta(slot uint32) {
 	}
 	if s.AlignSelf != 0 {
 		f |= lmHasAlignSelf
+		if s.AlignSelf == style.Baseline {
+			ex |= lmeAlignSelfBaseline
+		}
 	}
 	if s.Align == style.Baseline {
 		f |= lmBaseline
@@ -255,12 +259,23 @@ func (e *engine) clearLeafDirty(cid nodeID, kn *node) {
 	}
 }
 
+// skipInFlow reports whether a non-group child is skipped by flow layout
+// (matching flowFrom: hidden nodes, and exiting nodes that are not collapsing).
+func skipInFlow(flags uint16) bool {
+	return flags&flagHidden != 0 || flags&(flagExiting|flagCollapsing) == flagExiting
+}
+
+// lmTightReject holds child style flags that disqualify a node from acting as
+// a relayout boundary (matching isTightBoundary: grids, stacks, scrollers,
+// baseline alignment, collapse, aspect ratio).
+const lmTightReject = lmGrid | lmStacked | lmScrollX | lmScrollY | lmBaseline | lmHasCollapse | lmHasAspect
+
 // setTight sets cn.tight when c is eligible to act as a relayout boundary
 // given that both its width and height in its parent were independent of c's content.
 func (e *engine) setTight(c nodeID, cn *node, cm *layMeta, wIndep, hIndep bool) {
 	if !wIndep || !hIndep || e.insets.Bottom > 0 || cn.kind != kindBox || cn.deferred ||
 		cn.flags&(flagVirtual|flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 ||
-		cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) != 0 {
+		cm.flags&lmTightReject != 0 || cm.extra&lmeAlignSelfBaseline != 0 {
 		cn.tight = false
 		return
 	}
@@ -278,18 +293,19 @@ func (e *engine) placeArrangeLeaf(cid nodeID, px, py, w, h, pw, ph float32, isTi
 	kn := &e.nodes[cid]
 	if kn.kind != kindBox || kn.first != 0 ||
 		kn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) != 0 ||
-		e.ext[cid] != nil {
+		e.ext[cid] != nil || (kn.parent != 0 && e.nodes[kn.parent].kind == kindGroup) {
 		return false, false, false
 	}
 	cm := &e.styles.meta[kn.rstyle&styleSlotMask]
 	if cm.flags&(lmGrid|lmScrollX|lmScrollY) != 0 {
 		return false, false, false
 	}
+	tight := isTight && e.insets.Bottom == 0 && cm.flags&lmTightReject == 0 && cm.extra&lmeAlignSelfBaseline == 0 &&
+		kn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
 	posChanged := !kn.laid || kn.x != px || kn.y != py
 	sizeChanged := !kn.laid || kn.w != w || kn.h != h
 	if !posChanged && !sizeChanged && !layoutDirty(kn) && !kn.deferred {
-		kn.tight = isTight && e.insets.Bottom == 0 && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0 &&
-			kn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
+		kn.tight = tight
 		over = px < 0 || py < 0 || px+w > pw || py+h > ph
 		return true, false, over
 	}
@@ -307,8 +323,7 @@ func (e *engine) placeArrangeLeaf(cid nodeID, px, py, w, h, pw, ph float32, isTi
 	kn.dirty &^= dirtyLayout | dirtyLayout<<16
 	kn.dirtyKid = 0
 	kn.flags &^= flagOverflows
-	kn.tight = isTight && e.insets.Bottom == 0 && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0 &&
-		kn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
+	kn.tight = tight
 	if sizeChanged || posChanged {
 		if e.access || e.painting {
 			e.mark(cid, dirtyPaint)
@@ -584,26 +599,11 @@ func (e *engine) contentHeightWithConst(id nodeID, s *cstyle, m *layMeta, cw flo
 	return h, false
 }
 
-// canStreamFirst reports whether id's first child looks like a fixed-height
-// non-growing item (so bounded streamColumn avoids writing e.fkBuf for large
-// fixed-height lists while skipping pre-scans on growing/auto-height columns).
-func (e *engine) canStreamFirst(id nodeID) bool {
-	c := e.nodes[id].first
-	if c == 0 {
-		return false
-	}
-	cn := &e.nodes[c]
-	if cn.kind == kindGroup {
-		return false
-	}
-	f := e.styles.meta[cn.rstyle&styleSlotMask].flags
-	return f&(lmFixedH|lmHasGrow|lmHasAutoMargin|lmHasOrder|lmHasCollapse|lmHasBasis|lmHasAspect|lmHasMinMaxH|lmHasMargin|lmClips|lmScrollX|lmScrollY) == lmFixedH
-}
-
 // flexFast handles common commit==true flex containers using precomputed
-// layMeta, engine.fkBuf scratch slices, single-pass streaming for Columns
-// and wrapping chip Rows, inline leaf box placement, inline overflow tracking,
-// and out-of-flow collection. Returns handled==false to fall back to general flex.
+// layMeta, engine.fkBuf scratch slices, single-pass streaming for unbounded
+// Columns and wrapping chip Rows, inline leaf box placement, inline overflow
+// tracking, and out-of-flow collection. Returns handled==false to fall back
+// to general flex.
 func (e *engine) flexFast(id nodeID, m *layMeta, iw, ih float32, rtl, sx, sy bool, l, t float32) (usedW, usedH, spanX float32, oofStart int, over, handled bool) {
 	if e.motion != nil || rtl || sx {
 		return 0, 0, 0, len(e.oofBuf), false, false
@@ -620,8 +620,9 @@ func (e *engine) flexFast(id nodeID, m *layMeta, iw, ih float32, rtl, sx, sy boo
 	// Fast wrapping Row path (e.g. chip/tag clouds, responsive wrapping bars).
 	if m.flags&lmWrap != 0 {
 		if row && m.flags&(lmGrid|lmStacked|lmReverse|lmBaseline|lmHasAlignContent) == 0 &&
-			(justify == 0 || justify == style.Start) && !sy && iw < inf && !e.styles.list[e.nodes[id].rstyle&styleSlotMask].WrapReverse {
-			if uw, uh, ov, ok := e.fastWrapRow(id, m, align, iw, ih, l, t, nw, nh, oofStart); ok {
+			(justify == 0 || justify == style.Start) && (align == style.Start || align == style.Stretch) &&
+			!sy && iw < inf && !e.styles.list[e.nodes[id].rstyle&styleSlotMask].WrapReverse {
+			if uw, uh, ov, ok := e.fastWrapRow(id, m, iw, ih, l, t, nw, nh, oofStart); ok {
 				return uw, uh, iw, oofStart, ov, true
 			}
 			e.oofBuf = e.oofBuf[:oofStart]
@@ -648,16 +649,15 @@ func (e *engine) flexFast(id nodeID, m *layMeta, iw, ih float32, rtl, sx, sy boo
 		return 0, 0, 0, oofStart, false, false
 	}
 
-	// Unbounded Column (e.g. ScrollView) or fixed-height streaming Column.
-	if (justify == 0 || justify == style.Start) && (ch >= inf || e.canStreamFirst(id)) {
-		if uw, uh, ov, ok := e.streamColumn(id, m, align, cw, ch, l, t, nw, nh, oofStart); ok {
+	// Unbounded Column (e.g. ScrollView): main size is inf so items never grow or shrink.
+	if (justify == 0 || justify == style.Start) && ch >= inf {
+		if uw, uh, ov, ok := e.streamColumn(id, m, align, cw, l, t, nw, nh, oofStart); ok {
 			return uw, uh, cw, oofStart, ov, true
 		}
 		e.oofBuf = e.oofBuf[:oofStart]
 	}
 
-	// Bounded Column: fastCol handles Grow, Shrink, fixed-H, and any child count
-	// in one pass without pre-scanning; fall back to streamColumn only if needed.
+	// Bounded Column: fastCol handles Grow, Shrink, fixed-H, and any child count.
 	if cw < inf && ch < inf {
 		if uw, uh, ov, ok := e.fastCol(id, m, align, justify, cw, ch, l, t, nw, nh, oofStart); ok {
 			return uw, uh, cw, oofStart, ov, true
@@ -668,9 +668,36 @@ func (e *engine) flexFast(id nodeID, m *layMeta, iw, ih float32, rtl, sx, sy boo
 	return 0, 0, 0, oofStart, false, false
 }
 
-// fastWrapRow lays out a wrapping LTR Row whose children are simple fixed-size
-// non-growing boxes in a single streaming pass with inline leaf placement.
-func (e *engine) fastWrapRow(id nodeID, m *layMeta, align style.Alignment, cw, ch, l, t, nw, nh float32, oofStart int) (usedW, usedH float32, over, ok bool) {
+// finishFlowIndex commits or invalidates id's vertical flow index built inline
+// by streamColumn or fastCol.
+func (e *engine) finishFlowIndex(id nodeID, fi *flowIndex, spans []flowSpan, maxPad, crossMin, crossMax float32, trackFlow, hasGroups bool, inFlow int, zOk bool) {
+	if trackFlow && len(spans) >= flowIndexMin {
+		if fi == nil {
+			fi = &flowIndex{}
+			e.x(id).flow = fi
+		}
+		fi.spans = spans
+		fi.row = false
+		fi.pad = max(maxPad, 32)
+		fi.crossMin, fi.crossMax = crossMin, crossMax
+		if e.nodes[id].painted {
+			fi.visA, fi.visB = 0, len(spans)
+		} else {
+			fi.visA, fi.visB = 0, 0
+		}
+		fi.valid = true
+		e.hasFlow = true
+	} else if hasGroups && inFlow >= flowIndexMin {
+		e.updateFlowIndex(id, false, zOk)
+	} else if e.hasFlow {
+		e.invalidateNodeFlow(id)
+	}
+}
+
+// fastWrapRow lays out a wrapping LTR Row (align Start or Stretch) whose
+// children are simple fixed-size non-growing boxes in a single streaming pass
+// with inline leaf placement.
+func (e *engine) fastWrapRow(id nodeID, m *layMeta, cw, ch, l, t, nw, nh float32, oofStart int) (usedW, usedH float32, over, ok bool) {
 	nodes := e.nodes
 	metas := e.styles.meta
 	ext := e.ext
@@ -683,7 +710,7 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, align style.Alignment, cw, c
 		if cn.kind == kindGroup {
 			return 0, 0, false, false
 		}
-		if cn.flags&(flagHidden|flagExiting) != 0 {
+		if skipInFlow(cn.flags) {
 			continue
 		}
 		cm := &metas[cn.rstyle&styleSlotMask]
@@ -699,190 +726,14 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, align style.Alignment, cw, c
 	clipped := e.layClipped
 	noAccessPaint := !e.access && !e.painting
 	noBottomInset := e.insets.Bottom == 0
-
-	// When align is Start or Stretch (fixed-height items are never stretched),
-	// cy is always 0: place every child in ONE single pass with zero flushLine!
-	if align == style.Start || align == style.Stretch {
-		var lineW, lineH, crossPos float32
-		lineCount := 0
-		xPos := l
-		for c := nodes[id].first; c != 0; c = nodes[c].next {
-			cn := &nodes[c]
-			if cn.flags&(flagHidden|flagExiting) != 0 {
-				continue
-			}
-			cm := &metas[cn.rstyle&styleSlotMask]
-			if cm.flags&lmOutOfFlow != 0 {
-				e.oofBuf = append(e.oofBuf, c)
-				continue
-			}
-			w, h := cm.w, cm.h
-			if lineCount > 0 && lineW+gapX+w > cw {
-				if lineW > usedW {
-					usedW = lineW
-				}
-				if usedH > 0 {
-					usedH += gapY
-				}
-				usedH += lineH
-				crossPos = usedH + gapY
-				lineW, lineH, lineCount = 0, 0, 0
-				xPos = l
-			}
-			if lineCount == 0 {
-				lineW = w
-				lineH = h
-			} else {
-				xPos += gapX
-				lineW += gapX + w
-				if h > lineH {
-					lineH = h
-				}
-			}
-			lineCount++
-			py := t + crossPos
-			if cn.kind == kindBox && cn.first == 0 && cn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
-				ext[c] == nil && cm.flags&(lmGrid|lmScrollX|lmScrollY) == 0 {
-				posChanged := !cn.laid || cn.x != xPos || cn.y != py
-				sizeChanged := !cn.laid || cn.w != w || cn.h != h
-				if posChanged || sizeChanged {
-					e.stats.Arranged++
-					e.moved++
-					if layoutDirty(cn) {
-						e.clearLeafDirty(c, cn)
-					}
-					cn.x, cn.y, cn.w, cn.h, cn.laid, cn.deferred = xPos, py, w, h, true, false
-					cn.dirty &^= dirtyLayout | dirtyLayout<<16
-					cn.dirtyKid = 0
-					cn.flags &^= flagOverflows
-					cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
-					if noAccessPaint {
-						cn.dirty |= dirtyPaint
-					} else {
-						e.mark(c, dirtyPaint)
-					}
-					parentPaintDirty = true
-				} else if layoutDirty(cn) || cn.deferred {
-					e.stats.Arranged++
-					e.clearLeafDirty(c, cn)
-					cn.deferred = false
-					cn.dirty &^= dirtyLayout | dirtyLayout<<16
-					cn.dirtyKid = 0
-					cn.flags &^= flagOverflows
-					cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
-				} else {
-					cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
-				}
-				if xPos < 0 || py < 0 || xPos+w > nw || py+h > nh {
-					over = true
-				}
-			} else {
-				e.place(c, xPos, py)
-				if clipped {
-					e.layClip.X -= xPos
-					e.layClip.Y -= py
-					e.arrange(c, w, h)
-					e.layClip.X += xPos
-					e.layClip.Y += py
-				} else {
-					e.arrange(c, w, h)
-				}
-				kn := &e.nodes[c]
-				e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], true, true)
-				if xPos < 0 || py < 0 || xPos+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
-					over = true
-				}
-			}
-			xPos += w
-		}
-		if lineCount > 0 {
-			if lineW > usedW {
-				usedW = lineW
-			}
-			if usedH > 0 {
-				usedH += gapY
-			}
-			usedH += lineH
-		}
-		if parentPaintDirty {
-			e.markPaintFast(id)
-		}
-		if e.hasFlow {
-			e.updateFlowIndex(id, true, false)
-		}
-		return usedW, usedH, over, true
-	}
+	prevWI, prevHI := e.layWIndep, e.layHIndep
 
 	var lineW, lineH, crossPos float32
-	lineFirst := nodeID(0)
 	lineCount := 0
-	flushLine := func(end nodeID) {
-		if lineCount == 0 {
-			return
-		}
-		if lineW > usedW {
-			usedW = lineW
-		}
-		xPos := l
-		first := true
-		for c := lineFirst; c != end; c = nodes[c].next {
-			cn := &nodes[c]
-			if cn.flags&(flagHidden|flagExiting) != 0 {
-				continue
-			}
-			cm := &metas[cn.rstyle&styleSlotMask]
-			if cm.flags&lmOutOfFlow != 0 {
-				continue
-			}
-			if !first {
-				xPos += gapX
-			}
-			first = false
-			w, h := cm.w, cm.h
-			var cy float32
-			switch align {
-			case style.Center:
-				cy = (lineH - h) / 2
-			case style.End:
-				cy = lineH - h
-			}
-			py := t + crossPos + cy
-			if handled, chg, ov := e.placeArrangeLeaf(c, xPos, py, w, h, nw, nh, true); handled {
-				if chg {
-					parentPaintDirty = true
-				}
-				if ov {
-					over = true
-				}
-			} else {
-				e.place(c, xPos, py)
-				if clipped {
-					e.layClip.X -= xPos
-					e.layClip.Y -= py
-					e.arrange(c, w, h)
-					e.layClip.X += xPos
-					e.layClip.Y += py
-				} else {
-					e.arrange(c, w, h)
-				}
-				kn := &e.nodes[c]
-				e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], true, true)
-				if xPos < 0 || py < 0 || xPos+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
-					over = true
-				}
-			}
-			xPos += w
-		}
-		if crossPos > 0 || usedH > 0 {
-			usedH += gapY
-		}
-		usedH += lineH
-		crossPos = usedH + gapY
-		lineW, lineH, lineCount = 0, 0, 0
-	}
+	xPos := l
 	for c := nodes[id].first; c != 0; c = nodes[c].next {
 		cn := &nodes[c]
-		if cn.flags&(flagHidden|flagExiting) != 0 {
+		if skipInFlow(cn.flags) {
 			continue
 		}
 		cm := &metas[cn.rstyle&styleSlotMask]
@@ -892,21 +743,96 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, align style.Alignment, cw, c
 		}
 		w, h := cm.w, cm.h
 		if lineCount > 0 && lineW+gapX+w > cw {
-			flushLine(c)
+			if lineW > usedW {
+				usedW = lineW
+			}
+			if usedH > 0 {
+				usedH += gapY
+			}
+			usedH += lineH
+			crossPos = usedH + gapY
+			lineW, lineH, lineCount = 0, 0, 0
+			xPos = l
 		}
 		if lineCount == 0 {
-			lineFirst = c
 			lineW = w
 			lineH = h
 		} else {
+			xPos += gapX
 			lineW += gapX + w
 			if h > lineH {
 				lineH = h
 			}
 		}
 		lineCount++
+		py := t + crossPos
+		if cn.kind == kindBox && cn.first == 0 && cn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
+			ext[c] == nil && cm.flags&(lmGrid|lmScrollX|lmScrollY) == 0 {
+			isTight := noBottomInset && cm.flags&lmTightReject == 0 && cm.extra&lmeAlignSelfBaseline == 0 &&
+				cn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
+			posChanged := !cn.laid || cn.x != xPos || cn.y != py
+			sizeChanged := !cn.laid || cn.w != w || cn.h != h
+			if posChanged || sizeChanged {
+				e.stats.Arranged++
+				e.moved++
+				if layoutDirty(cn) {
+					e.clearLeafDirty(c, cn)
+				}
+				cn.x, cn.y, cn.w, cn.h, cn.laid, cn.deferred = xPos, py, w, h, true, false
+				cn.dirty &^= dirtyLayout | dirtyLayout<<16
+				cn.dirtyKid = 0
+				cn.flags &^= flagOverflows
+				cn.tight = isTight
+				if noAccessPaint {
+					cn.dirty |= dirtyPaint
+				} else {
+					e.mark(c, dirtyPaint)
+				}
+				parentPaintDirty = true
+			} else if layoutDirty(cn) || cn.deferred {
+				e.stats.Arranged++
+				e.clearLeafDirty(c, cn)
+				cn.deferred = false
+				cn.dirty &^= dirtyLayout | dirtyLayout<<16
+				cn.dirtyKid = 0
+				cn.flags &^= flagOverflows
+				cn.tight = isTight
+			} else {
+				cn.tight = isTight
+			}
+			if xPos < 0 || py < 0 || xPos+w > nw || py+h > nh {
+				over = true
+			}
+		} else {
+			e.place(c, xPos, py)
+			e.layWIndep, e.layHIndep = true, true
+			if clipped {
+				e.layClip.X -= xPos
+				e.layClip.Y -= py
+				e.arrange(c, w, h)
+				e.layClip.X += xPos
+				e.layClip.Y += py
+			} else {
+				e.arrange(c, w, h)
+			}
+			e.layWIndep, e.layHIndep = prevWI, prevHI
+			kn := &e.nodes[c]
+			e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], true, true)
+			if xPos < 0 || py < 0 || xPos+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
+				over = true
+			}
+		}
+		xPos += w
 	}
-	flushLine(0)
+	if lineCount > 0 {
+		if lineW > usedW {
+			usedW = lineW
+		}
+		if usedH > 0 {
+			usedH += gapY
+		}
+		usedH += lineH
+	}
 	if parentPaintDirty {
 		e.markPaintFast(id)
 	}
@@ -916,235 +842,19 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, align style.Alignment, cw, c
 	return usedW, usedH, over, true
 }
 
-// streamColumn lays out a vertical non-wrapping LTR column with Justify Start
-// in ONE streaming pass without buffering kids when no child grows, has auto
-// margins, sets Order, or can shrink when overflowing.
-func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, ch, l, t, nw, nh float32, oofStart int) (usedW, usedH float32, over, ok bool) {
+// streamColumn lays out an unbounded (ch == inf, e.g. ScrollView) vertical
+// non-wrapping LTR column with Justify Start in ONE streaming pass without
+// buffering kids when no child sets Order, Collapse, or auto margins.
+func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, l, t, nw, nh float32, oofStart int) (usedW, usedH float32, over, ok bool) {
 	gap := m.gapY
 	pos := float32(0)
 	inFlow := 0
 	parentPaintDirty := false
 	nodes := e.nodes
-	styles := e.styles.list
 	metas := e.styles.meta
 	clipped := e.layClipped
-	if ch < inf {
-		hasComplex := false
-		cnt := 0
-		for c := nodes[id].first; c != 0; c = nodes[c].next {
-			cn := &nodes[c]
-			if cn.kind == kindGroup {
-				return 0, 0, false, false
-			}
-			if cn.flags&(flagHidden|flagExiting) != 0 {
-				continue
-			}
-			cm := &metas[cn.rstyle&styleSlotMask]
-			if cm.flags&lmOutOfFlow != 0 {
-				e.oofBuf = append(e.oofBuf, c)
-				continue
-			}
-			if cm.flags&(lmHasGrow|lmHasAutoMargin|lmHasOrder|lmHasCollapse|lmHasBasis|lmHasAspect|lmHasMinMaxH|lmHasMargin|lmClips|lmScrollX|lmScrollY) != 0 ||
-				cm.flags&lmFixedH == 0 {
-				hasComplex = true
-				break
-			}
-			cnt++
-		}
-		if hasComplex {
-			return 0, 0, false, false
-		}
-		if cnt == 0 {
-			return 0, 0, false, true
-		}
-		// Build flowIndex inline if eligible, eliminating two extra 2000-node walks!
-		zOk := !e.zUsed || !e.zOrdered(id)
-		var fi *flowIndex
-		var spans []flowSpan
-		var maxPad, crossMin, crossMax float32
-		trackFlow := cnt >= flowIndexMin && zOk
-		if trackFlow {
-			if x := e.ext[id]; x != nil && x.flow != nil {
-				fi = x.flow
-				fi.valid = false
-				spans = fi.spans[:0]
-			} else {
-				spans = make([]flowSpan, 0, cnt)
-			}
-		}
-		stretchDefault := align == style.Stretch && cw < inf
-		for c := nodes[id].first; c != 0; c = nodes[c].next {
-			cn := &nodes[c]
-			if cn.flags&(flagHidden|flagExiting) != 0 {
-				continue
-			}
-			cm := &metas[cn.rstyle&styleSlotMask]
-			if cm.flags&lmOutOfFlow != 0 {
-				trackFlow = false
-				continue
-			}
-			if inFlow > 0 {
-				pos += gap
-			}
-			al := align
-			if cm.flags&lmHasAlignSelf != 0 {
-				al = styles[cn.rstyle&styleSlotMask].AlignSelf
-			}
-			var w float32
-			wIndep := false
-			if cm.flags&lmFixedW != 0 && cm.flags&lmHasMinMaxW == 0 {
-				w, wIndep = cm.w, true
-			} else if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW) == 0 && (stretchDefault && cm.flags&lmHasAlignSelf == 0 || al == style.Stretch && cw < inf) && (e.ext[c] == nil || !e.isIcon(c)) {
-				w = max(cw, cm.padL+cm.padR)
-				wIndep = true
-			} else {
-				cs := &styles[cn.rstyle&styleSlotMask]
-				noIntMinMax := !cs.MinWidth.IsIntrinsic() && !cs.MaxWidth.IsIntrinsic()
-				if v, rok := cs.Width.Resolve(cw); rok {
-					w, wIndep = e.clampWFor(c, cs, v, cw), noIntMinMax
-				} else if al == style.Stretch && cw < inf && cm.flags&lmIntrinsicW == 0 && !e.isIcon(c) {
-					w, wIndep = e.clampWFor(c, cs, cw, cw), noIntMinMax
-				} else {
-					w = e.fitWidthIn(c, cw, cw, ch)
-				}
-			}
-			h := cm.h
-			var crossOff float32
-			switch al {
-			case style.Center:
-				crossOff = (cw - w) / 2
-			case style.End:
-				crossOff = cw - w
-			}
-			px, py := l+crossOff, t+pos
-			if cm.flags&lmRelative != 0 {
-				dx, dy := styles[cn.rstyle&styleSlotMask].relative(false, cw, ch)
-				px, py = px+dx, py+dy
-			}
-			if w > usedW {
-				usedW = w
-			}
-			if handled, chg, ov := e.placeArrangeLeaf(c, px, py, w, h, nw, nh, wIndep); handled {
-				if chg {
-					parentPaintDirty = true
-				}
-				if ov {
-					over = true
-				}
-			} else {
-				e.place(c, px, py)
-				if clipped {
-					const deferMargin = 128
-					off := px+w <= e.layClip.X-deferMargin || px >= e.layClip.X+e.layClip.W+deferMargin ||
-						py+h <= e.layClip.Y-deferMargin || py >= e.layClip.Y+e.layClip.H+deferMargin
-					if off && e.canDefer(c) {
-						kn := &e.nodes[c]
-						if !kn.laid || kn.w != w || kn.h != h || layoutDirty(kn) {
-							resized := kn.laid && (kn.w != w || kn.h != h)
-							kn.w, kn.h, kn.laid, kn.deferred = w, h, true, true
-							kn.tight = false
-							if resized {
-								e.moved++
-								kn.painted = false
-								e.markPaintFast(c)
-							}
-						}
-					} else {
-						e.layClip.X -= px
-						e.layClip.Y -= py
-						e.arrange(c, w, h)
-						e.layClip.X += px
-						e.layClip.Y += py
-						kn := &e.nodes[c]
-						e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, true)
-					}
-				} else {
-					e.arrange(c, w, h)
-					kn := &e.nodes[c]
-					e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, true)
-				}
-				kn := &e.nodes[c]
-				if px < 0 || py < 0 || px+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
-					over = true
-				}
-			}
-			if trackFlow {
-				kn := &e.nodes[c]
-				if kn.flags&(flagExiting|flagPosed|flagMoving|flagEntering|flagCollapsing|flagOverflows) != 0 || kn.lifted || cm.extra&lmeStickyOrZ != 0 {
-					trackFlow = false
-				} else if tx := e.ext[c]; tx != nil && (tx.draw != nil || tx.drawOver != nil || tx.fx != nil || tx.rules != nil && tx.rules.debug) {
-					trackFlow = false
-				} else {
-					s0, e0 := py, py+h
-					if len(spans) > 0 {
-						prev := spans[len(spans)-1]
-						if s0 < prev.start || e0 < prev.end {
-							trackFlow = false
-						} else {
-							if px < crossMin {
-								crossMin = px
-							}
-							if px+w > crossMax {
-								crossMax = px + w
-							}
-						}
-					} else {
-						crossMin, crossMax = px, px+w
-					}
-					if trackFlow {
-						if cm.extra&lmeHasInk != 0 {
-							cs := &e.styles.list[kn.rstyle&styleSlotMask]
-							if im := e.reach(c, false) + 3*max(cs.Blur, 0) + 16; im > maxPad {
-								maxPad = im
-							}
-						}
-						spans = append(spans, flowSpan{id: c, start: s0, end: e0})
-					}
-				}
-			}
-			pos += h
-			inFlow++
-		}
-		if parentPaintDirty {
-			e.markPaintFast(id)
-		}
-		if trackFlow && len(spans) >= flowIndexMin {
-			if fi == nil {
-				fi = &flowIndex{}
-				e.x(id).flow = fi
-			}
-			fi.spans = spans
-			fi.row = false
-			fi.pad = max(maxPad, 32)
-			fi.crossMin, fi.crossMax = crossMin, crossMax
-			if e.nodes[id].painted {
-				fi.visA, fi.visB = 0, len(spans)
-			} else {
-				fi.visA, fi.visB = 0, 0
-			}
-			fi.valid = true
-			e.hasFlow = true
-		} else if e.hasFlow {
-			e.invalidateNodeFlow(id)
-		}
-		return usedW, pos, over, true
-	}
+	prevWI, prevHI := e.layWIndep, e.layHIndep
 
-	// ch == inf (e.g. ScrollView!): mainSize is unbounded so NO item ever grows
-	// or shrinks! Stream every child in ONE pass, building flowIndex inline!
-	visH := max(nh-m.padT-m.padB, 0)
-	zOk := !e.zUsed || !e.zOrdered(id)
-	var fi *flowIndex
-	var spans []flowSpan
-	var maxPad, crossMin, crossMax float32
-	trackFlow := zOk
-	if trackFlow {
-		if x := e.ext[id]; x != nil && x.flow != nil {
-			fi = x.flow
-			fi.valid = false
-			spans = fi.spans[:0]
-		}
-	}
 	hasGroups := false
 	for raw := nodes[id].first; raw != 0; raw = nodes[raw].next {
 		if nodes[raw].kind == kindGroup {
@@ -1152,8 +862,40 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			break
 		}
 	}
-	if hasGroups {
-		trackFlow = false
+	// Pre-scan for unsupported child features before placing any child so we
+	// never partially commit positions and return ok=false.
+	for sc := func() nodeID {
+		if hasGroups {
+			return e.firstKid(id)
+		}
+		return nodes[id].first
+	}(); sc != 0; {
+		sn := &nodes[sc]
+		if hasGroups || !skipInFlow(sn.flags) {
+			sm := &metas[sn.rstyle&styleSlotMask]
+			if sm.flags&lmOutOfFlow == 0 && sm.flags&(lmHasOrder|lmHasCollapse|lmHasAutoMargin) != 0 {
+				return 0, 0, false, false
+			}
+		}
+		if hasGroups {
+			sc = e.nextKid(sc, id)
+		} else {
+			sc = sn.next
+		}
+	}
+
+	visH := max(nh-m.padT-m.padB, 0)
+	zOk := !e.zUsed || !e.zOrdered(id)
+	var fi *flowIndex
+	var spans []flowSpan
+	var maxPad, crossMin, crossMax float32
+	trackFlow := zOk && !hasGroups
+	if trackFlow {
+		if x := e.ext[id]; x != nil && x.flow != nil {
+			fi = x.flow
+			fi.valid = false
+			spans = fi.spans[:0]
+		}
 	}
 	var c nodeID
 	if hasGroups {
@@ -1169,7 +911,7 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			nextC = nodes[c].next
 		}
 		cn := &e.nodes[c]
-		if !hasGroups && cn.flags&(flagHidden|flagExiting) != 0 {
+		if !hasGroups && skipInFlow(cn.flags) {
 			c = nextC
 			continue
 		}
@@ -1179,9 +921,6 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			trackFlow = false
 			c = nextC
 			continue
-		}
-		if cm.flags&(lmHasOrder|lmHasCollapse|lmHasAutoMargin) != 0 {
-			return 0, 0, false, false
 		}
 		var mt, mb, ml, mr float32
 		if cm.flags&lmHasMargin != 0 {
@@ -1198,14 +937,15 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			w, wIndep = cm.w, true
 		} else if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW) == 0 && al == style.Stretch && cw < inf && (e.ext[c] == nil || !e.isIcon(c)) {
 			w = max(cw-ml-mr, cm.padL+cm.padR)
-			wIndep = true
+			wIndep = prevWI
 		} else {
 			cs := &e.styles.list[cn.rstyle&styleSlotMask]
 			noIntMinMax := !cs.MinWidth.IsIntrinsic() && !cs.MaxWidth.IsIntrinsic()
 			if v, rok := cs.Width.Resolve(cw); rok {
-				w, wIndep = e.clampWFor(c, cs, v, cw), noIntMinMax
+				w = e.clampWFor(c, cs, v, cw)
+				wIndep = noIntMinMax && (cm.flags&lmFixedW != 0 || prevWI)
 			} else if al == style.Stretch && cw < inf && cm.flags&lmIntrinsicW == 0 && !e.isIcon(c) {
-				w, wIndep = e.clampWFor(c, cs, cw-ml-mr, cw), noIntMinMax
+				w, wIndep = e.clampWFor(c, cs, cw-ml-mr, cw), prevWI && noIntMinMax
 			} else {
 				w = e.fitWidthIn(c, cw-ml-mr, cw, inf)
 			}
@@ -1241,6 +981,9 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			pad := cm.padT + cm.padB
 			minMain, maxMain := float32(0), inf
 			if cm.flags&lmHasMinMaxH != 0 {
+				if cs.MinHeight.IsIntrinsic() || cs.MaxHeight.IsIntrinsic() {
+					hIndep = false
+				}
 				if v, rok := e.resolveHeightBound(c, cs, cs.MaxHeight, w, inf); rok {
 					maxMain = v
 				}
@@ -1319,16 +1062,20 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 						}
 					}
 				} else {
+					e.layWIndep, e.layHIndep = wIndep, hIndep
 					e.layClip.X -= px
 					e.layClip.Y -= py
 					e.arrange(c, w, h)
 					e.layClip.X += px
 					e.layClip.Y += py
+					e.layWIndep, e.layHIndep = prevWI, prevHI
 					kn := &e.nodes[c]
 					e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
 				}
 			} else {
+				e.layWIndep, e.layHIndep = wIndep, hIndep
 				e.arrange(c, w, h)
+				e.layWIndep, e.layHIndep = prevWI, prevHI
 				kn := &e.nodes[c]
 				e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
 			}
@@ -1378,27 +1125,7 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 	if parentPaintDirty {
 		e.markPaintFast(id)
 	}
-	if trackFlow && len(spans) >= flowIndexMin {
-		if fi == nil {
-			fi = &flowIndex{}
-			e.x(id).flow = fi
-		}
-		fi.spans = spans
-		fi.row = false
-		fi.pad = max(maxPad, 32)
-		fi.crossMin, fi.crossMax = crossMin, crossMax
-		if e.nodes[id].painted {
-			fi.visA, fi.visB = 0, len(spans)
-		} else {
-			fi.visA, fi.visB = 0, 0
-		}
-		fi.valid = true
-		e.hasFlow = true
-	} else if hasGroups && inFlow >= flowIndexMin {
-		e.updateFlowIndex(id, false, zOk)
-	} else if e.hasFlow {
-		e.invalidateNodeFlow(id)
-	}
+	e.finishFlowIndex(id, fi, spans, maxPad, crossMin, crossMax, trackFlow, hasGroups, inFlow, zOk)
 	return usedW, pos, over, true
 }
 
@@ -1433,6 +1160,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 	var sumHyp, totalGrow, totalShrink float32
 	canShrinkAny := false
 	needCrossMeasure := false
+	prevWI, prevHI := e.layWIndep, e.layHIndep
 	nodes := e.nodes
 	styles := e.styles.list
 	metas := e.styles.meta
@@ -1443,7 +1171,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			e.fkBuf = e.fkBuf[:start]
 			return 0, 0, false, false
 		}
-		if cn.flags&(flagHidden|flagExiting) != 0 {
+		if skipInFlow(cn.flags) {
 			continue
 		}
 		cm := &metas[cn.rstyle&styleSlotMask]
@@ -1472,18 +1200,36 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			fk.flags |= fkCrossKnown | fkHIndep
 		} else if cm.flags&(lmFixedH|lmPctH) != 0 {
 			cs := &styles[cn.rstyle&styleSlotMask]
+			if cs.MinHeight.IsIntrinsic() || cs.MaxHeight.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
 			if v, rok := cs.Height.Resolve(ch); rok {
 				fk.cross = clampH(cs, v, ch)
-				fk.flags |= fkCrossKnown | fkHIndep
+				fk.flags |= fkCrossKnown
+				if cm.flags&lmFixedH != 0 || prevHI {
+					fk.flags |= fkHIndep
+				}
 			} else {
 				needCrossMeasure = true
 			}
 		} else if al == style.Stretch && (ext[c] == nil || !e.isIcon(c)) {
-			fk.flags |= fkStretch | fkCrossKnown | fkHIndep
+			fk.flags |= fkStretch | fkCrossKnown
 			if cm.flags&lmHasMinMaxH == 0 {
 				fk.cross = max(ch, cm.padT+cm.padB)
+				if prevHI {
+					fk.flags |= fkHIndep
+				}
 			} else {
-				fk.cross = clampH(&styles[cn.rstyle&styleSlotMask], ch, ch)
+				cs := &styles[cn.rstyle&styleSlotMask]
+				if cs.MinHeight.IsIntrinsic() || cs.MaxHeight.IsIntrinsic() {
+					e.fkBuf = e.fkBuf[:start]
+					return 0, 0, false, false
+				}
+				fk.cross = clampH(cs, ch, ch)
+				if prevHI {
+					fk.flags |= fkHIndep
+				}
 			}
 		} else {
 			needCrossMeasure = true
@@ -1505,7 +1251,12 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			own, owns = styles[cn.rstyle&styleSlotMask].Width.Resolve(cw)
 		}
 		if cm.flags&lmHasBasis != 0 {
-			if v, rok := styles[cn.rstyle&styleSlotMask].Basis.Resolve(cw); rok {
+			b := styles[cn.rstyle&styleSlotMask].Basis
+			if b.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
+			if v, rok := b.Resolve(cw); rok {
 				fk.base, hasBasis = v, true
 			}
 		} else if grow > 0 {
@@ -1528,6 +1279,10 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 		minFromContent := false
 		if cm.flags&lmHasMinMaxW != 0 {
 			cs := &styles[cn.rstyle&styleSlotMask]
+			if cs.MinWidth.IsIntrinsic() || cs.MaxWidth.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
 			if v, rok := cs.MaxWidth.Resolve(cw); rok {
 				fk.maxMain = v
 			}
@@ -1554,6 +1309,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 				fk.minMain = cm.w
 			} else if isEmptyLeaf {
 				fk.minMain = pad
+				minFromContent = true
 			} else if cn.ipass != 0 {
 				// Inline contentWidths cache hit!
 				fk.minMain = max(cn.imin, pad)
@@ -1594,7 +1350,8 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 				canShrinkAny = true
 			}
 		}
-		if wIndep || (!minFromContent && (hasBasis || owns)) {
+		fixedMain := cm.flags&lmFixedW != 0 && !hasBasis && grow == 0
+		if (wIndep || (!minFromContent && (hasBasis || owns))) && (fixedMain || prevWI) {
 			fk.flags |= fkWIndep
 		}
 		sumHyp += fk.hyp
@@ -1695,7 +1452,8 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 		cm := &e.styles.meta[kn.rstyle&styleSlotMask]
 		if kn.kind == kindBox && kn.first == 0 && kn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
 			e.ext[k.id] == nil && cm.flags&(lmGrid|lmScrollX|lmScrollY) == 0 {
-			isTight := wIndep && hIndep && noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
+			isTight := wIndep && hIndep && noBottomInset && cm.flags&lmTightReject == 0 && cm.extra&lmeAlignSelfBaseline == 0 &&
+				kn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
 			posChanged := !kn.laid || kn.x != px || kn.y != py
 			sizeChanged := !kn.laid || kn.w != w || kn.h != h
 			if posChanged || sizeChanged {
@@ -1731,6 +1489,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			}
 		} else {
 			e.place(k.id, px, py)
+			e.layWIndep, e.layHIndep = wIndep, hIndep
 			if clipped {
 				e.layClip.X -= px
 				e.layClip.Y -= py
@@ -1740,6 +1499,7 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			} else {
 				e.arrange(k.id, w, h)
 			}
+			e.layWIndep, e.layHIndep = prevWI, prevHI
 			kn = &e.nodes[k.id]
 			e.setTight(k.id, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
 			if px < 0 || py < 0 || px+w > nw || py+h > nh || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
@@ -1768,6 +1528,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 	gap := m.gapY
 	var sumHyp, totalGrow, totalShrink float32
 	canShrinkAny := false
+	prevWI, prevHI := e.layWIndep, e.layHIndep
 	nodes := e.nodes
 	styles := e.styles.list
 	metas := e.styles.meta
@@ -1778,7 +1539,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			e.fkBuf = e.fkBuf[:start]
 			return 0, 0, false, false
 		}
-		if cn.flags&(flagHidden|flagExiting) != 0 {
+		if skipInFlow(cn.flags) {
 			continue
 		}
 		cm := &metas[cn.rstyle&styleSlotMask]
@@ -1807,16 +1568,34 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			fk.flags |= fkCrossKnown | fkWIndep
 		} else if cm.flags&(lmFixedW|lmPctW) != 0 {
 			cs := &styles[cn.rstyle&styleSlotMask]
+			if cs.MinWidth.IsIntrinsic() || cs.MaxWidth.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
 			if v, rok := cs.Width.Resolve(cw); rok {
 				fk.cross = clampW(cs, v, cw)
-				fk.flags |= fkCrossKnown | fkWIndep
+				fk.flags |= fkCrossKnown
+				if cm.flags&lmFixedW != 0 || prevWI {
+					fk.flags |= fkWIndep
+				}
 			}
 		} else if al == style.Stretch && (ext[c] == nil || !e.isIcon(c)) {
-			fk.flags |= fkStretch | fkCrossKnown | fkWIndep
+			fk.flags |= fkStretch | fkCrossKnown
 			if cm.flags&lmHasMinMaxW == 0 {
 				fk.cross = max(cw, cm.padL+cm.padR)
+				if prevWI {
+					fk.flags |= fkWIndep
+				}
 			} else {
-				fk.cross = clampW(&styles[cn.rstyle&styleSlotMask], cw, cw)
+				cs := &styles[cn.rstyle&styleSlotMask]
+				if cs.MinWidth.IsIntrinsic() || cs.MaxWidth.IsIntrinsic() {
+					e.fkBuf = e.fkBuf[:start]
+					return 0, 0, false, false
+				}
+				fk.cross = clampW(cs, cw, cw)
+				if prevWI {
+					fk.flags |= fkWIndep
+				}
 			}
 		} else {
 			fk.cross = e.fitWidth(c, cw, cw)
@@ -1839,7 +1618,12 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			own, owns = styles[cn.rstyle&styleSlotMask].Height.Resolve(ch)
 		}
 		if cm.flags&lmHasBasis != 0 {
-			if v, rok := styles[cn.rstyle&styleSlotMask].Basis.Resolve(ch); rok {
+			b := styles[cn.rstyle&styleSlotMask].Basis
+			if b.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
+			if v, rok := b.Resolve(ch); rok {
 				fk.base, hasBasis = v, true
 			}
 		} else if grow > 0 {
@@ -1861,6 +1645,10 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 		minFromContent := false
 		if cm.flags&lmHasMinMaxH != 0 {
 			cs := &styles[cn.rstyle&styleSlotMask]
+			if cs.MinHeight.IsIntrinsic() || cs.MaxHeight.IsIntrinsic() {
+				e.fkBuf = e.fkBuf[:start]
+				return 0, 0, false, false
+			}
 			if v, rok := cs.MaxHeight.Resolve(ch); rok {
 				fk.maxMain = v
 			}
@@ -1921,7 +1709,8 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 				canShrinkAny = true
 			}
 		}
-		if hIndep || (!minFromContent && (hasBasis || owns)) || (owns && cm.flags&lmFixedH != 0 && !hasBasis) {
+		fixedMain := cm.flags&lmFixedH != 0 && !hasBasis && grow == 0
+		if (owns && !hasBasis && grow == 0 && (fixedMain || prevHI)) || (prevHI && (hIndep || (!minFromContent && hasBasis))) {
 			fk.flags |= fkHIndep
 		}
 		sumHyp += fk.hyp
@@ -2021,12 +1810,10 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 		hIndep := k.flags&fkHIndep != 0 && (!lineShrunk || k.shrink == 0)
 		kn := &e.nodes[k.id]
 		cm := &e.styles.meta[kn.rstyle&styleSlotMask]
-		if !lineShrunk && !hIndep && cm.flags&lmPctH != 0 {
-			hIndep = true
-		}
 		if kn.kind == kindBox && kn.first == 0 && kn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 &&
 			e.ext[k.id] == nil && cm.flags&(lmGrid|lmScrollX|lmScrollY) == 0 {
-			isTight := wIndep && hIndep && noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
+			isTight := wIndep && hIndep && noBottomInset && cm.flags&lmTightReject == 0 && cm.extra&lmeAlignSelfBaseline == 0 &&
+				kn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
 			posChanged := !kn.laid || kn.x != px || kn.y != py
 			sizeChanged := !kn.laid || kn.w != w || kn.h != h
 			if posChanged || sizeChanged {
@@ -2062,6 +1849,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			}
 		} else {
 			e.place(k.id, px, py)
+			e.layWIndep, e.layHIndep = wIndep, hIndep
 			if clipped {
 				e.layClip.X -= px
 				e.layClip.Y -= py
@@ -2071,6 +1859,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 			} else {
 				e.arrange(k.id, w, h)
 			}
+			e.layWIndep, e.layHIndep = prevWI, prevHI
 			kn = &e.nodes[k.id]
 			cm = &e.styles.meta[kn.rstyle&styleSlotMask]
 			e.setTight(k.id, kn, cm, wIndep, hIndep)
@@ -2117,25 +1906,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 	if parentPaintDirty {
 		e.markPaintFast(id)
 	}
-	if trackFlow && len(spans) >= flowIndexMin {
-		if fi == nil {
-			fi = &flowIndex{}
-			e.x(id).flow = fi
-		}
-		fi.spans = spans
-		fi.row = false
-		fi.pad = max(maxPad, 32)
-		fi.crossMin, fi.crossMax = crossMin, crossMax
-		if e.nodes[id].painted {
-			fi.visA, fi.visB = 0, len(spans)
-		} else {
-			fi.visA, fi.visB = 0, 0
-		}
-		fi.valid = true
-		e.hasFlow = true
-	} else if e.hasFlow {
-		e.invalidateNodeFlow(id)
-	}
+	e.finishFlowIndex(id, fi, spans, maxPad, crossMin, crossMax, trackFlow, false, n, false)
 	return usedCross, usedMain, over, true
 }
 
@@ -2224,7 +1995,6 @@ func (e *engine) arrangeOutOfFlowList(id nodeID, s *cstyle, w, h float32, rtl bo
 	bt, br, bb, bl := s.borders()
 	pw, ph := max(w-bl-br, 0), max(h-bt-bb, 0)
 	parentPaintDirty := false
-	clipped := e.layClipped
 	oofEnd := len(e.oofBuf)
 	nodes := e.nodes
 	styles := e.styles.list
@@ -2240,9 +2010,12 @@ func (e *engine) arrangeOutOfFlowList(id nodeID, s *cstyle, w, h float32, rtl bo
 		cm := &metas[slot]
 		if cm.extra&lmeSimpleAbs != 0 && cm.flags&(lmHasMargin|lmHasMinMaxW|lmHasMinMaxH|lmHasAspect|lmIntrinsicW|lmIntrinsicH|lmGrid|lmScrollX|lmScrollY) == 0 &&
 			cm.flags&(lmFixedW|lmFixedH) == (lmFixedW|lmFixedH) && !rtl &&
-			cn.kind == kindBox && cn.first == 0 && cn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 && ext[c] == nil && noMotion {
+			cn.kind == kindBox && cn.first == 0 && cn.flags&(flagVirtual|flagMoving|flagEntering|flagPosed) == 0 && ext[c] == nil && noMotion &&
+			(cn.parent == 0 || nodes[cn.parent].kind != kindGroup) {
 			// Ultra-fast direct leaf absolute box path using layMeta alone (never touches cstyle!).
 			px, py, cw, ch := bl+cm.absL, bt+cm.absT, cm.w, cm.h
+			isTight := noBottomInset && cm.flags&lmTightReject == 0 && cm.extra&lmeAlignSelfBaseline == 0 &&
+				cn.flags&(flagHidden|flagExiting|flagCollapsing) == 0
 			posChanged := !cn.laid || cn.x != px || cn.y != py
 			sizeChanged := !cn.laid || cn.w != cw || cn.h != ch
 			if posChanged || sizeChanged {
@@ -2255,7 +2028,7 @@ func (e *engine) arrangeOutOfFlowList(id nodeID, s *cstyle, w, h float32, rtl bo
 				cn.dirty &^= dirtyLayout | dirtyLayout<<16
 				cn.dirtyKid = 0
 				cn.flags &^= flagOverflows
-				cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
+				cn.tight = isTight
 				if noAccessPaint {
 					cn.dirty |= dirtyPaint
 				} else {
@@ -2269,97 +2042,22 @@ func (e *engine) arrangeOutOfFlowList(id nodeID, s *cstyle, w, h float32, rtl bo
 				cn.dirty &^= dirtyLayout | dirtyLayout<<16
 				cn.dirtyKid = 0
 				cn.flags &^= flagOverflows
-				cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
+				cn.tight = isTight
 			} else {
-				cn.tight = noBottomInset && cm.flags&(lmBaseline|lmHasCollapse|lmHasAspect) == 0
+				cn.tight = isTight
 			}
 			if px < 0 || py < 0 || px+cw > w || py+ch > h {
 				over = true
 			}
 			continue
 		}
-		cs := &styles[slot]
-		left, hasL := cs.Left.Resolve(pw)
-		right, hasR := cs.Right.Resolve(pw)
-		top, hasT := cs.Top.Resolve(ph)
-		bottom, hasB := cs.Bottom.Resolve(ph)
-		var mt, mr, mb, ml float32
-		if cm.flags&lmHasMargin != 0 {
-			mg := &cs.Margin
-			mt, mr, mb, ml = noAuto(mg.Top), noAuto(mg.Right), noAuto(mg.Bottom), noAuto(mg.Left)
+		if e.arrangeOneOutOfFlow(c, &styles[slot], bl, bt, pw, ph, w, h, rtl) {
+			over = true
 		}
-		if at, self, ok := cs.Attach.Anchors(); ok {
-			cw, ch := e.measure(c, pw, ph)
-			ax, ay := at.Physical(rtl).Fractions()
-			fx, fy := self.Physical(rtl).Fractions()
-			px := bl + ax*pw - fx*cw + left - right + ml - mr
-			py := bt + ay*ph - fy*ch + top - bottom + mt - mb
-			e.place(c, px, py)
-			e.arrange(c, cw, ch)
-			kn := &e.nodes[c]
-			kn.tight = false
-			if px < 0 || py < 0 || px+cw > w || py+ch > h || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
-				over = true
-			}
-			continue
-		}
-		var cw, ch float32
-		wIndep, hIndep := false, false
-		if v, ok := cs.Width.Resolve(pw); ok {
-			cw, wIndep = e.clampWFor(c, cs, v, pw), true
-		} else if hasL && hasR {
-			cw, wIndep = e.clampWFor(c, cs, pw-left-right-ml-mr, pw), true
-		} else {
-			cw = e.fitWidth(c, pw-ml-mr, pw)
-		}
-		if v, ok := cs.Height.Resolve(ph); ok {
-			ch, hIndep = e.clampHFor(c, cs, v, cw, ph), true
-		} else if hasT && hasB {
-			ch, hIndep = e.clampHFor(c, cs, ph-top-bottom-mt-mb, cw, ph), true
-		} else {
-			ch = e.heightAt(c, cw, ph)
-		}
-		if cm.flags&lmHasAutoMargin != 0 {
-			mg := &cs.Margin
-			if hasL && hasR {
-				ml += autoShare(mg.Left, mg.Right, pw-left-right-cw-ml-mr)
-			}
-			if hasT && hasB {
-				mt += autoShare(mg.Top, mg.Bottom, ph-top-bottom-ch-mt-mb)
-			}
-		}
-		x, y := left+ml, top+mt
-		if !hasL && (hasR || rtl) {
-			x = pw - right - cw - mr
-		}
-		if !hasT && hasB {
-			y = ph - bottom - ch - mb
-		}
-		px, py := bl+x, bt+y
-		if handled, chg, ov := e.placeArrangeLeaf(c, px, py, cw, ch, w, h, wIndep && hIndep); handled {
-			if chg {
-				parentPaintDirty = true
-			}
-			if ov {
-				over = true
-			}
-		} else {
-			e.place(c, px, py)
-			if clipped {
-				e.layClip.X -= px
-				e.layClip.Y -= py
-				e.arrange(c, cw, ch)
-				e.layClip.X += px
-				e.layClip.Y += py
-			} else {
-				e.arrange(c, cw, ch)
-			}
-			kn := &e.nodes[c]
-			e.setTight(c, kn, &e.styles.meta[kn.rstyle&styleSlotMask], wIndep, hIndep)
-			if px < 0 || py < 0 || px+cw > w || py+ch > h || kn.flags&(flagOverflows|flagPosed|flagMoving) != 0 {
-				over = true
-			}
-		}
+		nodes = e.nodes
+		styles = e.styles.list
+		metas = e.styles.meta
+		ext = e.ext
 	}
 	if parentPaintDirty {
 		e.markPaintFast(id)

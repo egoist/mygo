@@ -364,7 +364,9 @@ func (e *engine) layoutLayer(l *layer) {
 	n := e.n(l.root)
 	if l.flags&layerFill != 0 {
 		e.place(l.root, 0, 0)
+		e.layWIndep, e.layHIndep = true, true
 		e.arrange(l.root, e.layerWidth(l), e.layerHeight(l))
+		e.layWIndep, e.layHIndep = false, false
 		return
 	}
 	a, ok := e.anchorRect(l)

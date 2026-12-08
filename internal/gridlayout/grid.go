@@ -707,6 +707,9 @@ func placeColumn(s *Scratch, g *Grid, items []Item, minCols, nr int, dense bool)
 	occFirst := len(s.occ)
 	// Indexed as c*nr + r so columns can grow without re-striding.
 	occupied := func(r, c int) bool {
+		if r >= nr {
+			return false
+		}
 		i := occFirst + c*nr + r
 		return i < len(s.occ) && s.occ[i]
 	}
@@ -720,8 +723,40 @@ func placeColumn(s *Scratch, g *Grid, items []Item, minCols, nr int, dense bool)
 		}
 		return true
 	}
+	growRows := func(needNR int) {
+		if needNR <= nr {
+			return
+		}
+		cols := (len(s.occ) - occFirst) / nr
+		newLen := occFirst + cols*needNR
+		if cap(s.occ) < newLen {
+			grown := make([]bool, newLen, max(cap(s.occ)*2, newLen))
+			copy(grown[:occFirst], s.occ[:occFirst])
+			for c := range cols {
+				copy(grown[occFirst+c*needNR:occFirst+c*needNR+nr], s.occ[occFirst+c*nr:occFirst+(c+1)*nr])
+			}
+			s.occ = grown
+		} else {
+			oldLen := len(s.occ)
+			s.occ = s.occ[:newLen]
+			if newLen > oldLen {
+				clear(s.occ[oldLen:])
+			}
+			for c := cols - 1; c >= 0; c-- {
+				dst := occFirst + c*needNR
+				src := occFirst + c*nr
+				copy(s.occ[dst:dst+nr], s.occ[src:src+nr])
+				clear(s.occ[dst+nr : dst+needNR])
+				if c > 0 && src < dst {
+					clear(s.occ[src:min(src+nr, dst)])
+				}
+			}
+		}
+		nr = needNR
+	}
 	mark := func(it *Item, r, c int) {
 		it.Row, it.Col = r, c
+		growRows(r + it.RowSpan)
 		if need := occFirst + (c+it.ColSpan)*nr; need > len(s.occ) {
 			if cap(s.occ) < need {
 				grown := make([]bool, need, max(cap(s.occ)*2, need))
@@ -746,14 +781,14 @@ func placeColumn(s *Scratch, g *Grid, items []Item, minCols, nr int, dense bool)
 			mark(it, it.Row, it.Col)
 		}
 	}
-	// 2. Definite column only: scan rows from 0.
+	// 2. Definite column only: scan rows from 0, adding implicit rows if needed.
 	for i := range items {
 		it := &items[i]
 		if it.Col < 0 || it.Row >= 0 {
 			continue
 		}
 		r := 0
-		for r+it.RowSpan < nr && !fits(it, r, it.Col) {
+		for !fits(it, r, it.Col) {
 			r++
 		}
 		mark(it, r, it.Col)
@@ -834,53 +869,106 @@ func contributes(tracks, auto []Track, start, span int, avail float32) bool {
 	return false
 }
 
-// frSize finds the size of an fr over n tracks of sizes sizes, filling
-// space, honoring minimum sizes and optional Max bounds on Fr tracks.
-func frSize(tracks, auto []Track, n int, space float32, sizes []float32, used []bool) float32 {
-	var fr float32
+// sizeFr distributes space across the Fr tracks of n tracks, honoring each
+// track's minimum (sizes[i]) and optional Max cap without leaving room unused
+// when some tracks hit Min and others hit Max. frozen is caller scratch of len n.
+func sizeFr(tracks, auto []Track, n int, space float32, sizes, frozen []float32, used []bool) {
+	var f float32
 	for i := range n {
+		frozen[i] = 0
 		if used != nil && !used[i] {
 			continue
 		}
 		if t := trackAt(tracks, auto, i); t.Kind == Fr {
-			fr += t.V
+			f += t.V
 		} else {
 			space -= sizes[i]
 		}
 	}
-	unit := max(space, 0) / max(fr, 1)
-	// Tracks pinned at their minimum or maximum are set aside until stable.
-	for iter := 0; iter <= n; iter++ {
-		left, f := space, float32(0)
-		changed := false
+	// Violation-sign freezing (CSS Flexbox §9.7 / CSS Grid §12.7.1): on each
+	// pass freeze only the tracks violating in the dominant direction so that
+	// capping one track frees space for tracks that had provisionally hit Min.
+	for range n + 1 {
+		if f <= 0 {
+			return
+		}
+		unit := max(space, 0) / max(f, 1)
+		var viol float32
 		for i := range n {
-			if used != nil && !used[i] {
+			if frozen[i] != 0 || (used != nil && !used[i]) {
 				continue
 			}
 			if t := trackAt(tracks, auto, i); t.Kind == Fr {
-				share := unit * t.V
-				if sizes[i] > share {
-					left -= sizes[i]
-				} else if t.Max > 0 && share > max(t.Max, sizes[i]) {
-					left -= max(t.Max, sizes[i])
-				} else {
-					f += t.V
+				raw := unit * t.V
+				lo := sizes[i]
+				sz := max(raw, lo)
+				if t.Max > 0 {
+					sz = min(sz, max(t.Max, lo))
+				}
+				viol += sz - raw
+			}
+		}
+		if viol == 0 || (viol > -1e-4 && viol < 1e-4) {
+			for i := range n {
+				if frozen[i] != 0 || (used != nil && !used[i]) {
+					continue
+				}
+				if t := trackAt(tracks, auto, i); t.Kind == Fr {
+					sz := max(unit*t.V, sizes[i])
+					if t.Max > 0 {
+						sz = min(sz, max(t.Max, sizes[i]))
+					}
+					sizes[i] = sz
+				}
+			}
+			return
+		}
+		frozeAny := false
+		if viol > 0 {
+			for i := range n {
+				if frozen[i] != 0 || (used != nil && !used[i]) {
+					continue
+				}
+				if t := trackAt(tracks, auto, i); t.Kind == Fr && unit*t.V < sizes[i] {
+					frozen[i] = 1
+					space -= sizes[i]
+					f -= t.V
+					frozeAny = true
+				}
+			}
+		} else {
+			for i := range n {
+				if frozen[i] != 0 || (used != nil && !used[i]) {
+					continue
+				}
+				if t := trackAt(tracks, auto, i); t.Kind == Fr && t.Max > 0 {
+					capV := max(t.Max, sizes[i])
+					if unit*t.V > capV {
+						sizes[i] = capV
+						frozen[i] = 1
+						space -= capV
+						f -= t.V
+						frozeAny = true
+					}
 				}
 			}
 		}
-		next := max(left, 0) / max(f, 1)
-		if next == unit || f == 0 {
-			return next
-		}
-		if next != unit {
-			changed = true
-		}
-		unit = next
-		if !changed {
-			break
+		if !frozeAny {
+			for i := range n {
+				if frozen[i] != 0 || (used != nil && !used[i]) {
+					continue
+				}
+				if t := trackAt(tracks, auto, i); t.Kind == Fr {
+					sz := max(unit*t.V, sizes[i])
+					if t.Max > 0 {
+						sz = min(sz, max(t.Max, sizes[i]))
+					}
+					sizes[i] = sz
+				}
+			}
+			return
 		}
 	}
-	return unit
 }
 
 // sizeTracks sizes n tracks along an axis, of which tracks are explicit and
@@ -1174,20 +1262,17 @@ func sizeTracks(tracks, auto []Track, n int, avail, gap float32, cs []contrib, s
 	}
 	free = max(free, 0)
 	if frSum > 0 {
-		unit := free / max(frSum, 1)
 		if floors {
-			unit = frSize(tracks, auto, n, avail-gaps, sizes, used)
+			sizeFr(tracks, auto, n, avail-gaps, sizes, limits, used)
+			return
 		}
+		unit := free / max(frSum, 1)
 		for i := range n {
 			if used != nil && !used[i] {
 				continue
 			}
 			if t := trackAt(tracks, auto, i); t.Kind == Fr {
-				sz := max(sizes[i], unit*t.V)
-				if t.Max > 0 {
-					sz = min(sz, max(t.Max, sizes[i]))
-				}
-				sizes[i] = sz
+				sizes[i] = unit * t.V
 			}
 		}
 		return

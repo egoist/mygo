@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	sty "github.com/egoist/mygo/style"
 )
@@ -410,6 +411,323 @@ func TestRelayoutBoundaryAndDeferredCacheInvalidation(t *testing.T) {
 		afterContentH := tt.e.ext[sv].contentH
 		if !nearF(afterContentH, 2850) {
 			t.Errorf("contentH after mutating deferred row = %v, want 2850", afterContentH)
+		}
+	})
+}
+
+func TestLayoutReviewRegressions(t *testing.T) {
+	t.Run("grid and streamColumn repaint moved leaves inside groups", func(t *testing.T) {
+		// Grid with For of leaf boxes: resizing moves column 2 and must repaint it.
+		items := []string{"a", "b"}
+		tt := NewTester(func() {
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Width(sty.Percent(100)), sty.Height(100)).Children(func() {
+				For(items, func(s string) string { return s }, func(s string) {
+					if s == "b" {
+						Box().Label("leafB").Style(sty.Height(40), sty.Background(sty.RGB(255, 0, 0)))
+					} else {
+						Box().Label("leafA").Style(sty.Height(40))
+					}
+				})
+			})
+		}, 200, 100)
+		// Initial render: leafB is at [100..200, 0..40].
+		if px := tt.Image().RGBAAt(150, 20); px.R != 255 || px.G != 0 || px.B != 0 {
+			t.Fatalf("initial grid leafB pixel at (150,20) = %+v, want red", px)
+		}
+		// Resize to 400x100: leafB moves to [200..400, 0..40].
+		tt.Resize(400, 100)
+		if px := tt.Image().RGBAAt(250, 20); px.R != 255 || px.G != 0 || px.B != 0 {
+			t.Errorf("resized grid leafB pixel at (250,20) = %+v, want red", px)
+		}
+		if px := tt.Image().RGBAAt(150, 20); px.R == 255 && px.G == 0 && px.B == 0 {
+			t.Errorf("resized grid stale pixel at (150,20) = %+v, want non-red", px)
+		}
+
+		// Unbounded ScrollView (streamColumn) with Show holding a leaf box.
+		topH := NewSignal[sty.Length](sty.Px(20))
+		shown := NewSignal(true)
+		tt2 := NewTester(func() {
+			ScrollView().Style(sty.Width(200), sty.Height(200)).Children(func() {
+				Box().Style(sty.Height(topH))
+				Show(shown, func() {
+					Box().Label("groupedLeaf").Style(sty.Height(40), sty.Background(sty.RGB(0, 0, 255)))
+				})
+			})
+		}, 200, 200)
+		if px := tt2.Image().RGBAAt(50, 40); px.B != 255 || px.R != 0 {
+			t.Fatalf("initial streamColumn leaf pixel at (50,40) = %+v, want blue", px)
+		}
+		topH.Set(sty.Px(80))
+		tt2.Frame()
+		if px := tt2.Image().RGBAAt(50, 100); px.B != 255 || px.R != 0 {
+			t.Errorf("moved streamColumn leaf pixel at (50,100) = %+v, want blue", px)
+		}
+		if px := tt2.Image().RGBAAt(50, 40); px.B == 255 && px.R == 0 {
+			t.Errorf("stale streamColumn leaf pixel at (50,40) = %+v, want non-blue", px)
+		}
+	})
+
+	t.Run("stretched width in content-sized container is not a relayout boundary", func(t *testing.T) {
+		sig := NewSignal("a")
+		tt := NewTester(func() {
+			Row().Children(func() {
+				Column().Label("col").Children(func() {
+					Box().Label("box").Style(sty.Height(30)).Children(func() {
+						Text(sig)
+					})
+				})
+			})
+		}, 400, 100)
+		b0 := box(t, tt, "box")
+		c0 := box(t, tt, "col")
+		sig.Set("a much longer label that widens the column")
+		tt.Frame()
+		b1 := box(t, tt, "box")
+		c1 := box(t, tt, "col")
+		if b1.W <= b0.W+40 {
+			t.Errorf("box width after text grew = %v (was %v), want widened", b1.W, b0.W)
+		}
+		if !nearF(c1.W, b1.W) || c1.W <= c0.W+40 {
+			t.Errorf("col width after text grew = %v (box %v, was %v), want widened", c1.W, b1.W, c0.W)
+		}
+	})
+
+	t.Run("streamColumn fallback on Order still repaints moved earlier leaves", func(t *testing.T) {
+		topH := NewSignal[sty.Length](sty.Px(20))
+		tt := NewTester(func() {
+			ScrollView().Style(sty.Width(200), sty.Height(200)).Children(func() {
+				Box().Style(sty.Height(topH))
+				Box().Label("mid").Style(sty.Height(40), sty.Background(sty.RGB(255, 0, 0)))
+				Box().Label("first").Style(sty.Height(20), sty.Order(-1))
+			})
+		}, 200, 200)
+		// first is at Y=0..20, spacer at Y=20..40, mid at Y=40..80.
+		if px := tt.Image().RGBAAt(50, 60); px.R != 255 || px.G != 0 || px.B != 0 {
+			t.Fatalf("initial mid pixel at (50,60) = %+v, want red", px)
+		}
+		topH.Set(sty.Px(70))
+		tt.Frame()
+		if got := box(t, tt, "mid"); !nearF(got.Y, 90) {
+			t.Fatalf("mid Y = %v, want 90", got.Y)
+		}
+		if px := tt.Image().RGBAAt(50, 110); px.R != 255 || px.G != 0 || px.B != 0 {
+			t.Errorf("moved mid pixel at (50,110) = %+v, want red", px)
+		}
+		if px := tt.Image().RGBAAt(50, 50); px.R == 255 && px.G == 0 && px.B == 0 {
+			t.Errorf("stale mid pixel at (50,50) = %+v, want non-red", px)
+		}
+	})
+
+	t.Run("bounded Column shrinks virtual and clipped fixed-height children like general flex", func(t *testing.T) {
+		items := []string{"x"}
+		rowFn := func(s string, _ ListRow) { Text(s) }
+		keyFn := func(s string) string { return s }
+		b, _ := boxesOf(t, func() {
+			Row().Style(sty.Width(400), sty.Height(100)).Children(func() {
+				Column().Style(sty.Width(100), sty.Height(100)).Children(func() {
+					List(items, keyFn, rowFn).Label("v0").Style(sty.Height(50))
+					List(items, keyFn, rowFn).Label("v1").Style(sty.Height(50))
+					List(items, keyFn, rowFn).Label("v2").Style(sty.Height(50))
+				})
+				Column().Style(sty.Width(100), sty.Height(100)).Children(func() {
+					Box().Label("c0").Style(sty.Height(50), sty.Overflow(sty.Clip))
+					Box().Label("c1").Style(sty.Height(50), sty.Overflow(sty.Clip))
+					Box().Label("c2").Style(sty.Height(50), sty.Overflow(sty.Clip))
+				})
+				Column().Style(sty.Width(100), sty.Height(100)).Children(func() {
+					Box().Label("m0").Style(sty.Height(50), sty.MinHeight(0))
+					Box().Label("m1").Style(sty.Height(50), sty.MinHeight(0))
+					Box().Label("m2").Style(sty.Height(50), sty.MinHeight(0))
+				})
+				// Reference using general flex (via Order(0) / Margin(0) -> Margin top 0? Use Order(1)).
+				Column().Style(sty.Width(100), sty.Height(100)).Children(func() {
+					Box().Label("ref0").Style(sty.Height(50), sty.Overflow(sty.Clip), sty.Order(1))
+					Box().Label("ref1").Style(sty.Height(50), sty.Overflow(sty.Clip), sty.Order(2))
+					Box().Label("ref2").Style(sty.Height(50), sty.Overflow(sty.Clip), sty.Order(3))
+				})
+			})
+		}, 400, 100, "v0", "v1", "v2", "c0", "c1", "c2", "m0", "m1", "m2", "ref0", "ref1", "ref2")
+		wantH := float32(100) / 3
+		for _, name := range []string{"v0", "v1", "v2", "c0", "c1", "c2", "m0", "m1", "m2", "ref0", "ref1", "ref2"} {
+			if !nearF(b[name].H, wantH) {
+				t.Errorf("%s.H = %v, want %v", name, b[name].H, wantH)
+			}
+		}
+	})
+
+	t.Run("grid frSize distributes leftover room when Min and Max tracks both clamp", func(t *testing.T) {
+		b, _ := boxesOf(t, func() {
+			Column().Style(sty.Width(100), sty.Height(120)).Children(func() {
+				Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(60), sty.Fr(1).Max(10))), sty.Width(100), sty.Height(40)).Children(func() {
+					Box().Label("a1").Style(sty.Height(40))
+					Box().Label("b1").Style(sty.Height(40))
+				})
+				Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Min(80), sty.Fr(1).Max(40))), sty.Width(100), sty.Height(40)).Children(func() {
+					Box().Label("a2").Style(sty.Height(40))
+					Box().Label("b2").Style(sty.Height(40))
+				})
+				Box().Style(sty.Columns(sty.Tracks(sty.Fr(1).Max(20), sty.Fr(1).Max(20))), sty.Width(100), sty.Height(40)).Children(func() {
+					Box().Label("a3").Style(sty.Height(40))
+					Box().Label("b3").Style(sty.Height(40))
+				})
+			})
+		}, 100, 120, "a1", "b1", "a2", "b2", "a3", "b3")
+		if !nearF(b["a1"].W, 90) || !nearF(b["b1"].W, 10) {
+			t.Errorf("Min(60)+Max(10) in 100 = (%v, %v), want (90, 10)", b["a1"].W, b["b1"].W)
+		}
+		if !nearF(b["a2"].W, 80) || !nearF(b["b2"].W, 20) {
+			t.Errorf("Min(80)+Max(40) in 100 = (%v, %v), want (80, 20)", b["a2"].W, b["b2"].W)
+		}
+		if !nearF(b["a3"].W, 20) || !nearF(b["b3"].W, 20) {
+			t.Errorf("Max(20)+Max(20) in 100 = (%v, %v), want (20, 20)", b["a3"].W, b["b3"].W)
+		}
+	})
+
+	t.Run("grid FlowColumn definite column avoids overlapping occupied rows past explicit count", func(t *testing.T) {
+		b, _ := boxesOf(t, func() {
+			Box().Style(
+				sty.Rows(sty.Repeat(2, sty.Fixed(40))),
+				sty.AutoFlow(sty.FlowColumn),
+				sty.Width(200), sty.Height(200),
+			).Children(func() {
+				Box().Label("a").Style(sty.RowStart(1), sty.ColumnStart(1), sty.Height(40))
+				Box().Label("b").Style(sty.RowStart(2), sty.ColumnStart(1), sty.Height(40))
+				Box().Label("c").Style(sty.ColumnStart(1), sty.Height(40))
+			})
+		}, 200, 200, "a", "b", "c")
+		if !nearF(b["a"].Y, 0) || !nearF(b["b"].Y, 40) || !nearF(b["c"].Y, 80) {
+			t.Errorf("FlowColumn Y positions = a:%v b:%v c:%v, want 0, 40, 80", b["a"].Y, b["b"].Y, b["c"].Y)
+		}
+	})
+
+	t.Run("grid FitContent column honors AspectRatio and custom Measure", func(t *testing.T) {
+		b, _ := boxesOf(t, func() {
+			Column().Style(sty.Width(300), sty.Height(200)).Children(func() {
+				Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.Fr(1))), sty.Width(300), sty.Height(100)).Children(func() {
+					Box().Label("aspect").Style(sty.Height(90), sty.AspectRatio(2))
+					Box().Label("rest1").Style(sty.Height(90))
+				})
+				Box().Style(sty.Columns(sty.Tracks(sty.FitContent(), sty.Fr(1))), sty.Width(300), sty.Height(100)).Children(func() {
+					Box().Label("meas").Measure(func(maxW, maxH float32) (float32, float32) {
+						return 130, 40
+					})
+					Box().Label("rest2").Style(sty.Height(40))
+				})
+			})
+		}, 300, 200, "aspect", "rest1", "meas", "rest2")
+		if !nearF(b["aspect"].W, 180) || !nearF(b["rest1"].X, 180) || !nearF(b["rest1"].W, 120) {
+			t.Errorf("AspectRatio FitContent: aspect=%+v rest1=%+v, want W=180 and rest1 X=180 W=120", b["aspect"], b["rest1"])
+		}
+		if !nearF(b["meas"].W, 130) || !nearF(b["rest2"].X, 130) || !nearF(b["rest2"].W, 170) {
+			t.Errorf("Measure FitContent: meas=%+v rest2=%+v, want W=130 and rest2 X=130 W=170", b["meas"], b["rest2"])
+		}
+	})
+
+	t.Run("collapsing exiting child stays in flow in Grid and content-sized Row", func(t *testing.T) {
+		lin := &Transition{Animation: Animation{Duration: 100 * time.Millisecond, Ease: Linear}}
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Column().Style(sty.Align(sty.Start)).Children(func() {
+				Box().Style(sty.Columns(sty.Repeat(2, sty.Fixed(60))), sty.Width(120), sty.Height(40)).Children(func() {
+					Show(open, func() {
+						Box().Label("gLeave").Style(sty.Height(40), Animate(lin), sty.Exit(sty.Collapse(true)))
+					})
+					Box().Label("gStay").Style(sty.Height(40))
+				})
+				Row().Label("bar").Style(sty.Height(40)).Children(func() {
+					Show(open, func() {
+						Box().Label("rLeave").Style(sty.Width(60), sty.Height(40), Animate(lin), sty.Exit(sty.Collapse(true)))
+					})
+					Box().Label("rStay").Style(sty.Width(40), sty.Height(40))
+				})
+			})
+		}, 200, 120)
+		if g := box(t, tt, "gStay"); !nearF(g.X, 60) {
+			t.Fatalf("initial gStay.X = %v, want 60", g.X)
+		}
+		if bar := box(t, tt, "bar"); !nearF(bar.W, 100) {
+			t.Fatalf("initial bar.W = %v, want 100", bar.W)
+		}
+		open.Set(false)
+		tt.Frame()
+		tt.Advance(48 * time.Millisecond)
+		if g := box(t, tt, "gStay"); !nearF(g.X, 60) {
+			t.Errorf("mid-collapse gStay.X = %v, want 60 (exiting collapsing child must stay in grid flow)", g.X)
+		}
+		if bar := box(t, tt, "bar"); bar.W <= 45 {
+			t.Errorf("mid-collapse bar.W = %v, want > 45 (exiting collapsing child must stay in measureWidths)", bar.W)
+		}
+		for tt.Animating() {
+			tt.Frame()
+		}
+		if g := box(t, tt, "gStay"); !nearF(g.X, 0) {
+			t.Errorf("post-collapse gStay.X = %v, want 0", g.X)
+		}
+		if bar := box(t, tt, "bar"); !nearF(bar.W, 40) {
+			t.Errorf("post-collapse bar.W = %v, want 40", bar.W)
+		}
+	})
+
+	t.Run("setTight excludes scrollers grids stacks and baseline-aligned items", func(t *testing.T) {
+		innerH := NewSignal[sty.Length](sty.Px(500))
+		fs := NewSignal[float32](12)
+		tt := NewTester(func() {
+			Column().Style(sty.Width(300), sty.Height(400)).Children(func() {
+				ScrollView().Label("sv").Style(sty.Width(200), sty.Height(100)).Children(func() {
+					Box().Label("svInner").Style(sty.Height(innerH))
+				})
+				Box().Label("gr").Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Width(200), sty.Height(40)).Children(func() {
+					Box().Style(sty.Height(40))
+				})
+				ZStack().Label("st").Style(sty.Width(200), sty.Height(40)).Children(func() {
+					Box().Style(sty.Width(20), sty.Height(20))
+				})
+				Row().Style(sty.Width(300), sty.Height(80), sty.Align(sty.Baseline)).Children(func() {
+					Box().Label("baseA").Style(sty.Width(100), sty.Height(50)).Children(func() {
+						Text("Hi").Style(sty.FontSize(fs))
+					})
+					Text("there").Label("baseB")
+				})
+				Row().Style(sty.Width(300), sty.Height(80)).Children(func() {
+					Box().Label("selfA").Style(sty.Width(100), sty.Height(50), sty.AlignSelf(sty.Baseline)).Children(func() {
+						Text("Hi").Style(sty.FontSize(fs))
+					})
+					Text("there").Label("selfB").Style(sty.AlignSelf(sty.Baseline))
+				})
+			})
+		}, 300, 400)
+
+		for _, name := range []string{"sv", "gr", "st", "baseA", "selfA"} {
+			id := tt.find(name)
+			if id == 0 {
+				t.Fatalf("node %q not found", name)
+			}
+			if tt.e.n(id).tight {
+				t.Errorf("node %q has tight=true, want false", name)
+			}
+		}
+
+		// Scroll down, then shrink svInner: scrollY must clamp back down.
+		svID := tt.find("sv")
+		tt.e.x(svID).scrollY = 300
+		innerH.Set(sty.Px(120))
+		tt.Frame()
+		if sy := tt.e.ext[svID].scrollY; sy > 20.5 {
+			t.Errorf("scrollY after shrinking content = %v, want <= 20", sy)
+		}
+
+		// Increase font size inside fixed-size baseline items: siblings must shift down.
+		b0 := box(t, tt, "baseB")
+		s0 := box(t, tt, "selfB")
+		fs.Set(36)
+		tt.Frame()
+		b1 := box(t, tt, "baseB")
+		s1 := box(t, tt, "selfB")
+		if b1.Y <= b0.Y+5 {
+			t.Errorf("baseB.Y after font size growth = %v (was %v), want shifted down", b1.Y, b0.Y)
+		}
+		if s1.Y <= s0.Y+5 {
+			t.Errorf("selfB.Y after font size growth = %v (was %v), want shifted down", s1.Y, s0.Y)
 		}
 	})
 }
