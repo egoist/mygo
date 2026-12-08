@@ -584,6 +584,10 @@ type engine struct {
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
 	overlayKeys  func(k KeyEvent) bool
+	// madeIn hears a Show, For or Dynamic make its elements anew, in the
+	// group it gives (Toolbar, which styles its buttons): nil until a
+	// widget that needs it is made.
+	madeIn func(group nodeID)
 	// repeat says the key the shortcut running took came as the
 	// auto-repeat of a key held (ShortcutRepeated).
 	repeat bool
@@ -1448,6 +1452,9 @@ func (c *Context) in(id, before nodeID, fn func()) {
 		reactive.ExitBody(u)
 	}()
 	fn()
+	if c.e.madeIn != nil && c.e.n(id).kind == kindGroup {
+		c.e.madeIn(id)
+	}
 }
 
 // madeOutside says which element was made outside a view, and what to do:
