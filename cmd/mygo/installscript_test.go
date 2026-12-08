@@ -231,11 +231,16 @@ func TestInstallScript(t *testing.T) {
 	// It warns when the library cache has no WebKitGTK, and only then.
 	libc := "\tlibc.so.6 (libc6,x86-64, OS ABI: Linux 3.2.0) => /lib/x86_64-linux-gnu/libc.so.6\n"
 	// gtk is the cache's line for a GTK 4 of version, its library linked
-	// as the distributions link it: libgtk-4.so.1 to libgtk-4.so.1.1400.2
-	// for 4.14.2.
+	// as the distributions link it and named as GTK's build names it:
+	// libgtk-4.so.1 to libgtk-4.so.1.1400.2 for 4.14.2, and, as the
+	// interface age of a development release (odd minor) is 0, to
+	// libgtk-4.so.1.1307.0 for 4.13.7.
 	libDir := t.TempDir()
 	gtk := func(minor, micro int) string {
 		file := fmt.Sprintf("libgtk-4.so.1.%d.%d", minor*100, micro)
+		if minor%2 == 1 {
+			file = fmt.Sprintf("libgtk-4.so.1.%d.0", minor*100+micro)
+		}
 		os.WriteFile(filepath.Join(libDir, file), nil, 0o644)
 		link := filepath.Join(libDir, fmt.Sprintf("v%d.%d", minor, micro), "libgtk-4.so.1")
 		os.MkdirAll(filepath.Dir(link), 0o755)
