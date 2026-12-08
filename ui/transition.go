@@ -1731,6 +1731,43 @@ func (e *engine) slide(id nodeID, dx, dy float32, a Animation) {
 	}
 	t.to([]float64{0, 0}, a, now)
 	e.startMoving(id, m)
+	e.carryFlights(id, dx, dy)
+}
+
+// carryFlights keeps the elements of a Match flying inside id where they
+// show, as the layout moves id by (-dx, -dy) and it glides from where it
+// showed: lifted, they paint from their place at rest, which moved with
+// id's at once, so their way grows by what it moved and goes on from
+// there, as id's does. Without it, an element still flying as the element
+// around it is moved again shows across the window for a frame.
+func (e *engine) carryFlights(id nodeID, dx, dy float32) {
+	t, _ := e.matches.(*matchTable)
+	if t == nil || dx == 0 && dy == 0 {
+		return
+	}
+	now := e.clock()
+	for _, r := range t.flying {
+		ms := e.flight(r)
+		if ms == nil || ms.start || ms.done || r.id == id || !e.within(r.id, id) {
+			continue
+		}
+		m := e.ext[r.id].motion
+		pos := m.tracks[propPosition]
+		tr := transitionOf(e.style(r.id))
+		if pos == nil || tr == nil {
+			continue
+		}
+		pos.advance(now)
+		pos.value[0] += float64(dx)
+		pos.value[1] += float64(dy)
+		if pos.curve {
+			pos.from, pos.start = pos.value, pos.at
+		}
+		pos.to([]float64{0, 0}, tr.Animation, now)
+		// In this frame too, which showed it already.
+		m.show(e.style(r.id))
+		e.markTree(r.id, dirtyPaint)
+	}
 }
 
 // sized returns the size id shows as the layout gives it w×h: w×h, or
