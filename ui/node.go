@@ -1159,6 +1159,18 @@ func (e *engine) setState(id nodeID, states uint8, on bool) {
 // style returns the resolved style of id.
 func (e *engine) style(id nodeID) *cstyle { return e.styles.get(e.n(id).rstyle) }
 
+// hides reports whether id hides what is in it: a run of a RichText (a
+// Link, or a RichText inside another) is a hidden node whose words its
+// paragraph shows, so it hides only when the app hid it (Element.Hidden).
+func (e *engine) hides(id nodeID) bool {
+	n := e.n(id)
+	if n.kind == kindRun {
+		x := e.ext[id]
+		return x != nil && x.run != nil && x.run.off
+	}
+	return n.flags&flagHidden != 0
+}
+
 // visible reports whether id and its ancestors are not hidden.
 func (e *engine) shown(id nodeID) bool {
 	for ; id != 0; id = e.n(id).parent {
