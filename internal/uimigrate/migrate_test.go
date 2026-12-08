@@ -703,6 +703,47 @@ func view(c *ui.Context, q *ui.Signal[string], img *ui.Bitmap, sh ui.TextShadow,
 	}
 }
 
+// TestMultilineTODO checks a TODO quoting code the printer puts on
+// several lines, a func literal called in place (#3169): the TODO stays
+// one line comment, so the migrated file parses.
+func TestMultilineTODO(t *testing.T) {
+	src := []byte(`package p
+
+import "github.com/egoist/mygo/ui"
+
+func view(c *ui.Context) {
+	ui.Box(c).MarginStart(func() float32 { return 4 }())
+	ui.Box(c).MarginEnd(func() float32 { x := 2; return x * 2 }())
+}
+`)
+	got, err := File("p.go", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(got.Source)
+	if _, err := parser.ParseFile(token.NewFileSet(), "p.go", got.Source, 0); err != nil {
+		t.Fatalf("migrated file does not parse: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"// TODO(mygo 1.0): .MarginStart(func() float32 { return 4 }()) became",
+		"// TODO(mygo 1.0): .MarginEnd(func() float32 { x := 2; return x * 2 }()) became",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if len(got.Notes) != 2 {
+		t.Errorf("notes = %q, want 2", got.Notes)
+	}
+	again, err := File("p.go", got.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Changed {
+		t.Errorf("a second migration changed it:\n%s", again.Source)
+	}
+}
+
 // TestAttrHints checks that the TODO at each style method the migration
 // leaves names attributes and values that packages style and ui have
 // (#3002: s.InsetShadow, which style has not).
