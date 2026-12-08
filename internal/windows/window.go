@@ -487,6 +487,12 @@ func (w *window) placeInitially() {
 // not the window's, WM_DPICHANGED keeps r, rather than the rectangle it
 // suggests, which scales r's size by the change of DPI a second time.
 func (w *window) place(r rect, flags uintptr) {
+	if zoomed, _, _ := procIsZoomed.Call(w.hwnd); zoomed != 0 {
+		// SetWindowPos moves a maximized window without taking it out of
+		// maximized, leaving its client area at the maximized geometry. Clear
+		// the state itself: SW_RESTORE would show a hidden window.
+		setWindowLong(w.hwnd, gwlStyle, windowLong(w.hwnd, gwlStyle)&^wsMaximize)
+	}
 	prev := w.placing
 	w.placing = &r
 	procSetWindowPos.Call(w.hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoZOrder|swpNoActivate|flags)
