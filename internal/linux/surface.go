@@ -1033,10 +1033,8 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 
 // GDK's sources of devices, and its tools' types.
 const (
-	gdkSourceMouse       = 0
 	gdkSourcePen         = 1
 	gdkSourceTouchscreen = 3
-	gdkSourceTouchpad    = 4
 	gdkToolPen           = 1
 	gdkToolEraser        = 2
 	gdkScrollUnitSurface = 1
@@ -1088,40 +1086,48 @@ func (s *surface) emulated(event ptr) bool {
 }
 
 // scrollEvent converts a GdkScrollEvent to the content's scroll at x, y.
-// A wheel's notches scroll 50 DIPs each; a touchpad's scrolls (GDK's
-// surface unit) by its pixels.
+// A wheel's notches scroll 50 DIPs each, and glide; a touchpad's scrolls
+// (GDK's surface unit) by its pixels, precisely.
 func scrollEvent(event ptr, x, y float64) platform.SurfaceEvent {
 	ev := platform.SurfaceEvent{Kind: platform.PointerScroll, X: x, Y: y, Mods: gdkMods(gdkEventGetModifierState(event))}
 	const step = 50
-	switch gdkScrollEventGetDirection(event) {
-	case 0:
-		ev.DY = -step
-	case 1:
-		ev.DY = step
-	case 2:
-		ev.DX = -step
-	case 3:
-		ev.DX = step
-	case 4: // smooth
-		var dx, dy float64
-		gdkScrollEventGetDeltas(event, &dx, &dy)
-		// A wheel's notches scroll 50 DIPs each, and glide as the other
-		// platforms' do: GDK hands even a wheel's notches over as smooth
-		// deltas, a notch and a half on some devices, but they are no
-		// touchpad's precise scroll. A touchpad's deltas are GDK's surface
-		// units, by pixels, and precise however GDK hands them over.
-		unit := gdkScrollEventGetUnit(event)
-		if unit == gdkScrollUnitSurface {
-			ev.DX, ev.DY = dx, dy
-		} else {
-			ev.DX, ev.DY = dx*step, dy*step
+	var dx, dy float64
+	gdkScrollEventGetDeltas(event, &dx, &dy)
+	switch dir := gdkScrollEventGetDirection(event); dir {
+	case 4: // smooth: a touchpad's, or on X11 one in the wheel's unit
+		if gdkScrollEventGetUnit(event) == gdkScrollUnitSurface {
+			ev.DX, ev.DY, ev.Precise = dx, dy, true
+			break
 		}
-		d := gdkEventGetDevice(event)
-		ev.Precise = unit == gdkScrollUnitSurface ||
-			(d != 0 && gdkDeviceGetSource(d) == gdkSourceTouchpad)
+		ev.DX, ev.DY = dx*step, dy*step
+		ev.Precise = !whole(dx) || !whole(dy)
+	default:
+		// A wheel: its deltas are its notches, ±1 each, or what a wheel
+		// of high resolution turned of one (value120 / 120). They, not
+		// the direction, are how far and which way it turned, as GTK's
+		// own scroll controller reads them: on Wayland GDK gives a notch
+		// to the right the direction left. A fraction of a notch follows
+		// the wheel at once, as on Windows; notches glide.
+		if dx == 0 && dy == 0 {
+			switch dir {
+			case 0:
+				dy = -1
+			case 1:
+				dy = 1
+			case 2:
+				dx = -1
+			case 3:
+				dx = 1
+			}
+		}
+		ev.DX, ev.DY = dx*step, dy*step
+		ev.Precise = !whole(dx) || !whole(dy)
 	}
 	return ev
 }
+
+// whole tells that a wheel's delta is whole notches.
+func whole(d float64) bool { return d == float64(int64(d)) }
 
 func gdkMods(state uint32) platform.Modifiers {
 	var m platform.Modifiers

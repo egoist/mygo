@@ -11,106 +11,87 @@ import (
 )
 
 // testScroll is what the accessors of GdkScrollEvent read in these tests.
-// device is a stand-in for the event's GdkDevice: 0 for none, or one of
-// the testDevice values gdkDeviceGetSource tells apart.
 type testScroll struct {
 	direction int32
 	state     uint32
 	dx, dy    float64
 	unit      int32
-	device    ptr
 }
 
+// GdkScrollDirection's values.
 const (
-	testDeviceMouse    = ptr(0x10)
-	testDeviceTouchpad = ptr(0x20)
+	scrollUp, scrollDown, scrollLeft, scrollRight, scrollSmooth int32 = 0, 1, 2, 3, 4
 )
 
-// scrollSurface stands in for the library for one scroll event, as
-// keySurface does for a key.
+// scrollSurface stands in for the library for scroll events, as
+// keySurface does for keys.
 func scrollSurface(t *testing.T) {
 	t.Helper()
-	direction, state, deltas, unit, device, deviceSource := gdkScrollEventGetDirection, gdkEventGetModifierState, gdkScrollEventGetDeltas, gdkScrollEventGetUnit, gdkEventGetDevice, gdkDeviceGetSource
+	direction, state, deltas, unit := gdkScrollEventGetDirection, gdkEventGetModifierState, gdkScrollEventGetDeltas, gdkScrollEventGetUnit
 	t.Cleanup(func() {
-		gdkScrollEventGetDirection, gdkEventGetModifierState, gdkScrollEventGetDeltas, gdkScrollEventGetUnit, gdkEventGetDevice, gdkDeviceGetSource = direction, state, deltas, unit, device, deviceSource
+		gdkScrollEventGetDirection, gdkEventGetModifierState, gdkScrollEventGetDeltas, gdkScrollEventGetUnit = direction, state, deltas, unit
 	})
 	read := func(e ptr) *testScroll { return at[testScroll](e, 0) }
 	gdkScrollEventGetDirection = func(e ptr) int32 { return read(e).direction }
 	gdkEventGetModifierState = func(e ptr) uint32 { return read(e).state }
 	gdkScrollEventGetDeltas = func(e ptr, dx, dy *float64) { s := read(e); *dx, *dy = s.dx, s.dy }
 	gdkScrollEventGetUnit = func(e ptr) int32 { return read(e).unit }
-	gdkEventGetDevice = func(e ptr) ptr { return read(e).device }
-	gdkDeviceGetSource = func(dev ptr) int32 {
-		if dev == testDeviceTouchpad {
-			return gdkSourceTouchpad
-		}
-		return gdkSourceMouse
-	}
 }
 
-func sendScroll(direction int32, unit int32, device ptr, dx, dy float64) platform.SurfaceEvent {
-	ev := testScroll{direction: direction, unit: unit, device: device, dx: dx, dy: dy}
+func sendScroll(ev testScroll) platform.SurfaceEvent {
 	defer runtime.KeepAlive(&ev)
 	return scrollEvent(ptr(unsafe.Pointer(&ev)), 12, 34)
 }
 
-// A wheel's notches glide: GDK hands even a physical wheel's notches over
-// as smooth deltas, a notch and a half on some devices, but they step as
-// the discrete directions do, not as a touchpad's precise scroll.
-func TestScrollEventWheelGlides(t *testing.T) {
+// A wheel scrolls by GDK's deltas, as GTK's scroll controller does, not
+// by the direction: GDK gives a notch its delta of ±1, a wheel of high
+// resolution what it turned of one (value120 / 120), and on Wayland a
+// notch to the right the direction left. Notches glide; a fraction of
+// one follows the wheel at once, as on Windows.
+func TestScrollEventWheel(t *testing.T) {
 	scrollSurface(t)
 	for _, c := range []struct {
-		name   string
-		dx, dy float64
-		DX, DY float64
+		name    string
+		ev      testScroll
+		DX, DY  float64
+		precise bool
 	}{
-		{"a whole notch", 0, 1, 0, 50},
-		{"a notch and a half", 0, 1.5, 0, 75},
-		{"sideways", -1.5, 0, -75, 0},
+		{"a notch down", testScroll{direction: scrollDown, dy: 1}, 0, 50, false},
+		{"a notch up", testScroll{direction: scrollUp, dy: -1}, 0, -50, false},
+		{"two notches at once", testScroll{direction: scrollDown, dy: 2}, 0, 100, false},
+		{"a notch right, on Wayland", testScroll{direction: scrollLeft, dx: 1}, 50, 0, false},
+		{"a notch left, on Wayland", testScroll{direction: scrollRight, dx: -1}, -50, 0, false},
+		{"an eighth of a notch", testScroll{direction: scrollDown, dy: 0.125}, 0, 6.25, true},
+		{"0.15 of a notch up", testScroll{direction: scrollUp, dy: -0.15}, 0, -7.5, true},
+		{"no deltas: the direction", testScroll{direction: scrollLeft}, -50, 0, false},
 	} {
-		got := sendScroll(4 /* smooth */, 0 /* GDK_SCROLL_UNIT_WHEEL */, testDeviceMouse, c.dx, c.dy)
-		checkEvents(t, []platform.SurfaceEvent{got}, []platform.SurfaceEvent{
-			{Kind: platform.PointerScroll, X: 12, Y: 34, DX: c.DX, DY: c.DY},
-		})
+		got := sendScroll(c.ev)
+		if got.Kind != platform.PointerScroll || got.X != 12 || got.Y != 34 ||
+			got.DX != c.DX || got.DY != c.DY || got.Precise != c.precise {
+			t.Errorf("%s: got %+v, want DX %v DY %v Precise %v", c.name, got, c.DX, c.DY, c.precise)
+		}
 	}
 }
 
-// A touchpad keeps scrolling precisely, by its surface units, and stays
-// precise even where its deltas come in the wheel's unit.
-func TestScrollEventTouchpadStaysPrecise(t *testing.T) {
+// A smooth scroll is a touchpad's, by its pixels in GDK's surface unit,
+// or on X11 one in the wheel's unit (a touchpad's or a trackpoint's),
+// precise unless it is whole notches.
+func TestScrollEventSmooth(t *testing.T) {
 	scrollSurface(t)
 	for _, c := range []struct {
-		name   string
-		unit   int32
-		device ptr
-		dx, dy float64
+		name    string
+		ev      testScroll
+		DX, DY  float64
+		precise bool
 	}{
-		{"a finger", gdkScrollUnitSurface, testDeviceTouchpad, 0, 3.25},
-		{"a wheel's unit, still a touchpad", 0, testDeviceTouchpad, 0, 1.5},
+		{"a finger", testScroll{direction: scrollSmooth, unit: gdkScrollUnitSurface, dy: 3.25}, 0, 3.25, true},
+		{"a finger, whole pixels", testScroll{direction: scrollSmooth, unit: gdkScrollUnitSurface, dx: -4}, -4, 0, true},
+		{"X11's touchpad", testScroll{direction: scrollSmooth, dy: 0.3}, 0, 15, true},
+		{"X11's whole notch", testScroll{direction: scrollSmooth, dy: 1}, 0, 50, false},
 	} {
-		got := sendScroll(4 /* smooth */, c.unit, c.device, c.dx, c.dy)
-		checkEvents(t, []platform.SurfaceEvent{got}, []platform.SurfaceEvent{
-			{Kind: platform.PointerScroll, X: 12, Y: 34, DX: c.dx, DY: c.dy, Precise: true},
-		})
-	}
-}
-
-// The discrete directions scroll a step each, as they did.
-func TestScrollEventDiscreteSteps(t *testing.T) {
-	scrollSurface(t)
-	for _, c := range []struct {
-		name      string
-		direction int32
-		DX, DY    float64
-	}{
-		{"up", 0, 0, -50},
-		{"down", 1, 0, 50},
-		{"left", 2, -50, 0},
-		{"right", 3, 50, 0},
-	} {
-		got := sendScroll(c.direction, 0, testDeviceMouse, 0, 0)
-		checkEvents(t, []platform.SurfaceEvent{got}, []platform.SurfaceEvent{
-			{Kind: platform.PointerScroll, X: 12, Y: 34, DX: c.DX, DY: c.DY},
-		})
+		got := sendScroll(c.ev)
+		if got.DX != c.DX || got.DY != c.DY || got.Precise != c.precise {
+			t.Errorf("%s: got %+v, want DX %v DY %v Precise %v", c.name, got, c.DX, c.DY, c.precise)
+		}
 	}
 }
