@@ -153,11 +153,12 @@ func TestTableFollowsSpacing(t *testing.T) {
 					want = rowHeight
 				}
 				// Measured, a row is as high as its cell, the text and 1.5
-				// units above and below it, and at least the header.
-				rowOK := r0.H == want
+				// units above and below it, and at least the header. The
+				// text's height is the platform's font's.
 				if rowHeight == 0 {
-					rowOK = r0.H >= unit && r0.H < unit+1
+					want = max(unit, box(t, tt, names[0]).H+3*spacing)
 				}
+				rowOK := r0.H == want
 				if h.H != unit || r0.Y != h.Y+h.H+1 || !rowOK || r1.Y != r0.Y+r0.H {
 					t.Errorf("%s, RowHeight %v, Spacing %v: header %v, rows %v and %v; want a header %v high, a line of 1, rows %v high",
 						scope, rowHeight, spacing, h, r0, r1, unit, want)
