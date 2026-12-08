@@ -637,6 +637,25 @@ func (el Element) OverlayShortcut(mods Modifiers, key Key, fn func()) Element {
 // layer first, and reports whether one did. A modal layer holds those
 // below it, and Escape goes to a layer it closes above them first.
 func (e *engine) overlayKey(list []*overlayShortcut, k KeyEvent) bool {
+	best := e.overlayFor(list, k)
+	if best == nil {
+		return false
+	}
+	e.repeat = k.Repeat
+	e.handle(best.fn)
+	e.repeat = false
+	return true
+}
+
+// overlayTakes reports whether an overlay's shortcut takes key, without
+// modifiers, now.
+func (e *engine) overlayTakes(key Key) bool {
+	st, _ := e.inputs.(*inputState)
+	return st != nil && st.overlayList != nil && e.overlayFor(*st.overlayList, KeyEvent{Key: key}) != nil
+}
+
+// overlayFor returns the overlay shortcut that takes k, or nil.
+func (e *engine) overlayFor(list []*overlayShortcut, k KeyEvent) *overlayShortcut {
 	floor := e.topModal()
 	if k.Key == KeyEscape {
 		for i := len(e.layers) - 1; i > floor; i-- {
@@ -657,13 +676,7 @@ func (e *engine) overlayKey(list []*overlayShortcut, k KeyEvent) bool {
 			best, bestAt = s, at
 		}
 	}
-	if best == nil {
-		return false
-	}
-	e.repeat = k.Repeat
-	e.handle(best.fn)
-	e.repeat = false
-	return true
+	return best
 }
 
 // Modal makes the element, made in an Overlay, a dialog's backdrop, as

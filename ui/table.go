@@ -663,6 +663,14 @@ func (tb *TableElement[T, K]) RowHeight(h float32) *TableElement[T, K] {
 	return tb
 }
 
+// KeepOffset keeps the table where it is scrolled as its items change,
+// while v is true, rather than with the item at its top, as a List's
+// KeepOffset does: for rows sorted again as they change.
+func (tb *TableElement[T, K]) KeepOffset[V BoolValue](v V) *TableElement[T, K] {
+	tb.Rows.KeepOffset(v)
+	return tb
+}
+
 // RowLabel names the items, as a List's RowLabel does.
 func (tb *TableElement[T, K]) RowLabel(fn func(T) string) *TableElement[T, K] {
 	tb.Rows.RowLabel(fn)
