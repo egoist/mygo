@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -195,6 +196,51 @@ func TestSwipeRow(t *testing.T) {
 		t.Errorf("down the list: open %v", ui.Untrack(s.Open))
 	}
 	tt.FingerUp(ui.Point{X: 151, Y: 100})
+}
+
+// A row at rest builds no actions: nothing of the actions' color then sits
+// behind the face, whose edges an over-scrolling list scales, and a line of
+// that color shows through (#2931). Swiping builds them, the action's tap
+// closes the row, and the actions go again once it rests closed.
+func TestSwipeRowActionsOffRest(t *testing.T) {
+	var s SwipeState
+	deleted, taps := 0, 0
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { deleted++ }}}},
+				func() {
+					ui.Box().Style(style.Height(60), style.Width(style.Fill)).OnClick(func() { taps++ })
+				})
+			ui.Box().Style(style.Height(1000), style.NoShrink(true))
+		})
+	}, 300, 200)
+	hasDelete := func() bool { return slices.Contains(tt.Texts(), "Delete") }
+	if hasDelete() {
+		t.Error("at rest, the row builds its actions")
+	}
+	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
+	if !ui.Untrack(s.Open) {
+		t.Fatal("swiped, it stays closed")
+	}
+	if !hasDelete() {
+		t.Error("open, the row does not build its actions")
+	}
+	tt.FingerDown(ui.Point{X: 260, Y: 30})
+	tt.FingerUp(ui.Point{X: 260, Y: 30})
+	advance(tt, time.Second)
+	if deleted != 1 || ui.Untrack(s.Open) {
+		t.Fatalf("tapping the action: %d deletes, open %v", deleted, ui.Untrack(s.Open))
+	}
+	if hasDelete() {
+		t.Error("closed again, the row keeps its actions")
+	}
+	// A tap at rest reaches the content, not actions that are not there.
+	tt.FingerDown(ui.Point{X: 260, Y: 30})
+	tt.FingerUp(ui.Point{X: 260, Y: 30})
+	advance(tt, time.Second)
+	if taps == 0 || deleted != 1 {
+		t.Errorf("a tap at rest: %d taps, %d deletes", taps, deleted)
+	}
 }
 
 // Two fingers pinch a Zoomable around the point between them, and a
