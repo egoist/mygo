@@ -1033,10 +1033,13 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 
 // GDK's sources of devices, and its tools' types.
 const (
+	gdkSourceMouse       = 0
 	gdkSourcePen         = 1
 	gdkSourceTouchscreen = 3
+	gdkSourceTouchpad    = 4
 	gdkToolPen           = 1
 	gdkToolEraser        = 2
+	gdkScrollUnitSurface = 1
 )
 
 // eventDevice returns the device of a button or motion event, and the
@@ -1102,12 +1105,20 @@ func scrollEvent(event ptr, x, y float64) platform.SurfaceEvent {
 	case 4: // smooth
 		var dx, dy float64
 		gdkScrollEventGetDeltas(event, &dx, &dy)
-		if gdkScrollEventGetUnit(event) == 1 { // GDK_SCROLL_UNIT_SURFACE
-			ev.DX, ev.DY, ev.Precise = dx, dy, true
-			break
+		// A wheel's notches scroll 50 DIPs each, and glide as the other
+		// platforms' do: GDK hands even a wheel's notches over as smooth
+		// deltas, a notch and a half on some devices, but they are no
+		// touchpad's precise scroll. A touchpad's deltas are GDK's surface
+		// units, by pixels, and precise however GDK hands them over.
+		unit := gdkScrollEventGetUnit(event)
+		if unit == gdkScrollUnitSurface {
+			ev.DX, ev.DY = dx, dy
+		} else {
+			ev.DX, ev.DY = dx*step, dy*step
 		}
-		ev.DX, ev.DY = dx*step, dy*step
-		ev.Precise = dx != float64(int64(dx)) || dy != float64(int64(dy))
+		d := gdkEventGetDevice(event)
+		ev.Precise = unit == gdkScrollUnitSurface ||
+			(d != 0 && gdkDeviceGetSource(d) == gdkSourceTouchpad)
 	}
 	return ev
 }
