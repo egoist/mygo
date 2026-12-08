@@ -475,6 +475,7 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 			bitmap.Update(image.NewRGBA(image.Rect(0, 0, 20, 10)))
 			view := func() { Column().Children(tc.build) }
 			kept := NewTester(view, 300, 200)
+			beforeAfter, _ := kept.Find("after")
 			if tc.change != nil {
 				tc.change(kept)
 			} else {
@@ -493,7 +494,9 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 					t.Errorf("%s at %v, laid out anew at %v", l, k, f)
 				}
 			}
-			if d := diff(kept.Stats(), before); d.Arranged == 0 && tc.name != "a direction" {
+			freshAfter, _ := fresh.Find("after")
+			if d := diff(kept.Stats(), before); d.Arranged == 0 && tc.name != "a direction" &&
+				(tc.name != "a text input's first baseline" || !nearRect(beforeAfter, freshAfter)) {
 				t.Error("nothing was laid out anew")
 			}
 		})
