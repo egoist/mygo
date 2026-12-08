@@ -490,8 +490,12 @@ func (w *window) place(r rect, flags uintptr) {
 	if zoomed, _, _ := procIsZoomed.Call(w.hwnd); zoomed != 0 {
 		// SetWindowPos moves a maximized window without taking it out of
 		// maximized, leaving its client area at the maximized geometry. Clear
-		// the state itself: SW_RESTORE would show a hidden window.
+		// the state itself, as macOS takes a window given a frame out of
+		// zoomed: SW_RESTORE would show a hidden window. The frame is
+		// computed again, a maximized one's (frameCalcSize) being another,
+		// also where r keeps the window's size.
 		setWindowLong(w.hwnd, gwlStyle, windowLong(w.hwnd, gwlStyle)&^wsMaximize)
+		flags |= swpFrameChanged
 	}
 	prev := w.placing
 	w.placing = &r
@@ -1239,6 +1243,7 @@ func utf16Decode(b []uint16) []rune {
 // SetBounds moves the window to r, in the screen's DIPs (dipSpace), at
 // the scale of the display r is on.
 func (w *window) SetBounds(r platform.Rect) {
+	w.showMaximized = false // given bounds, it is no longer to show maximized
 	p, _ := screenSpace().rectToPixels(r)
 	w.place(rect{int32(p.X), int32(p.Y), int32(p.X + p.Width), int32(p.Y + p.Height)}, 0)
 }
@@ -1254,6 +1259,7 @@ func (w *window) Bounds() platform.Rect {
 // SetContentBounds moves the window so that its client area is r, in the
 // screen's DIPs, at the scale of the display r is on.
 func (w *window) SetContentBounds(r platform.Rect) {
+	w.showMaximized = false
 	s := screenSpace()
 	p, i := s.rectToPixels(r)
 	dpi := s.dpiOf(i)
