@@ -758,13 +758,15 @@ func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
 	return h, true
 }
 
-// full returns the height row r is laid out at.
+// full returns the height row r is laid out at: its height at the width
+// put lays it out at, whatever its content's widths, which are not
+// measured, as a row's text growing would lay it out at its widest and
+// narrowest too.
 func (v *virtual[T, K]) full(r *vrow[T, K]) float32 {
 	if v.fixed > 0 {
 		return v.fixed
 	}
-	_, h := v.e.measure(r.node, v.rowWidth(), inf)
-	return h
+	return v.e.heightAt(r.node, v.rowWidth(), inf)
 }
 
 // put places row r at y in the view, h high.
