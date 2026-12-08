@@ -355,6 +355,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 				delete(e.altHeight, id)
 			}
 		}
+		e.forgetGridWidths(id)
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
 	n.dirtyKid = 0

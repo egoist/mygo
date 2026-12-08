@@ -366,6 +366,8 @@ func TestLayoutCacheReuses(t *testing.T) {
 func TestLayoutCacheInvalidates(t *testing.T) {
 	bitmap := NewBitmap(image.NewRGBA(image.Rect(0, 0, 20, 10)))
 	v := NewSignal(false)
+	typed := NewSignal("")
+	isGrid, item := NewSignal(true), NewSignal(true)
 	pick := func(a, b float32) func() float32 {
 		return func() float32 {
 			if v.Get() {
@@ -405,6 +407,53 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 				Text("b").Label("b")
 			})
 		}, nil},
+		{"a text input's first baseline", func() {
+			// Arabic falls back to a font of a taller ascent, which moves the
+			// input's baseline but not its size.
+			Row().Style(sty.Align(sty.Baseline)).Children(func() {
+				TextInput(typed)
+				Text("after").Label("after")
+			})
+		}, func(*Tester) { typed.Set("مرحبا بالعالم") }},
+		{"a child of a fixed-size box in an invisible one", func() {
+			Box().Style(sty.Invisible(true)).Children(func() {
+				Box().Children(func() {
+					Box().Style(sty.Width(50), sty.Height(90)).Children(func() {
+						Show(v, func() { Text("after").Label("after") })
+					})
+				})
+			})
+		}, nil},
+		{"a grid item's text removed as it aligns by its baseline", func() {
+			// Finding its baseline lays it out before the grid asks its width.
+			Box().Style(sty.Columns(sty.Repeat(2, sty.Fr(1))), sty.Overflow(sty.ScrollX)).Children(func() {
+				Box().Label("a").Style(sty.Dynamic(func() sty.Attr {
+					if v.Get() {
+						return sty.AlignSelf(sty.Baseline)
+					}
+					return sty.Attr{}
+				})).Children(func() {
+					Show(func() bool { return !v.Get() }, func() { Text("7") })
+				})
+			})
+		}, nil},
+		{"a grid item changed while its parent was no grid", func() {
+			Box().Style(sty.Dynamic(func() sty.Attr {
+				if isGrid.Get() {
+					return sty.Of(sty.Columns(sty.Tracks(sty.Fixed(40), sty.Fr(1), sty.Fr(2))), sty.Overflow(sty.ScrollX))
+				}
+				return sty.Attr{}
+			})).Children(func() {
+				Text("7")
+				Box().Label("b").Children(func() { Show(item, func() { Text("7") }) })
+			})
+		}, func(tt *Tester) {
+			isGrid.Set(false)
+			tt.Frame()
+			item.Set(false)
+			tt.Frame()
+			isGrid.Set(true)
+		}},
 		{"keyed children reordered", func() {
 			Row().Children(func() {
 				For(func() []string {
@@ -419,6 +468,7 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			v.Set(false)
+			typed.Set("")
 			bitmap.Update(image.NewRGBA(image.Rect(0, 0, 20, 10)))
 			view := func() { Column().Children(tc.build) }
 			kept := NewTester(view, 300, 200)

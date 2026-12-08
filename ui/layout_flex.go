@@ -617,6 +617,7 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 			delete(e.altHeight, id)
 		}
 	}
+	e.forgetGridWidths(id)
 	if !needSameHeight || n.hw != w {
 		if n.hpass != e.pass {
 			n.hpass = 0
@@ -1453,6 +1454,7 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 	if e.altHeight != nil {
 		delete(e.altHeight, c)
 	}
+	e.forgetGridWidths(c)
 	if posChanged || resized {
 		e.moved++
 		if posChanged {

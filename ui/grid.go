@@ -50,6 +50,19 @@ type gridMem struct {
 	has         uint8
 }
 
+// forgetGridWidths drops what a grid remembers of id's widths from passes
+// before this one, as id lays out anew: as arrange does its other
+// measures. A grid asks them when they say nothing changed, which they
+// no longer say once laid out, by whatever laid them out: a baseline
+// found, or their parent while it is not a grid.
+func (e *engine) forgetGridWidths(id nodeID) {
+	if g := e.grid; g != nil && g.mem != nil {
+		if m, ok := g.mem[id]; ok && m.pass != e.pass {
+			delete(g.mem, id)
+		}
+	}
+}
+
 // layoutGrid lays out the children of grid id in its content box cw×ch
 // (inf when unknown), and returns the size its tracks take; with commit
 // it gives the children their boxes.
