@@ -308,6 +308,12 @@ func (d *dynamic) run(fn func()) {
 	}
 }
 
+// replaced reports whether id is in what a Dynamic making its elements
+// anew replaces: it leaves once the run went through.
+func (e *engine) replaced(id nodeID) bool {
+	return id != 0 && e.replacing != 0 && e.within(id, e.replacing) && !e.within(id, e.building)
+}
+
 // ListValue is what For takes: a slice, or a function, signal, memo or
 // Async giving one.
 type ListValue[T any] interface {
