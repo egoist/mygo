@@ -976,11 +976,19 @@ func (e *engine) stopMotion(id nodeID) {
 func (e *engine) relayout(id nodeID) {
 	n := e.n(id)
 	n.dirty |= dirtyLayout
+	n.ipass, n.hpass, n.hConst = 0, 0, false
+	if e.altHeight != nil {
+		delete(e.altHeight, id)
+	}
 	e.mark(id, dirtyPaint)
 	for p := n.parent; p != 0; p = e.n(p).parent {
 		pn := e.n(p)
 		pn.dirty |= dirtyLayout << 16
 		pn.dirtyKid = dirtyKidMany
+		pn.ipass, pn.hpass, pn.hConst = 0, 0, false
+		if e.altHeight != nil {
+			delete(e.altHeight, p)
+		}
 		if pn.flags&flagVirtual != 0 {
 			// In a row of a virtual list, which places its rows by their
 			// heights: it places them again, measured as they show.

@@ -314,47 +314,33 @@ func (s *cstyle) flexGaps(row bool) (along, lines float32) {
 
 // arrange gives id the size w×h, and lays its children out in it.
 func (e *engine) arrange(id nodeID, w, h float32) {
-	n := e.n(id)
+	n := &e.nodes[id]
 	if (n.laid && (n.w != w || n.h != h || n.flags&flagMoving != 0) || n.flags&flagEntering != 0) && e.motion != nil {
 		// A Size transition gives it the size it shows on the way.
 		w, h = e.motion.sized(e, id, w, h)
-		n = e.n(id)
+		n = &e.nodes[id]
 	}
 	if !layoutDirty(n) && n.laid && !n.deferred && n.w == w && n.h == h {
 		return
 	}
-	if e.tryArrangeSingleDirty(id, w, h) {
-		return
+	if n.dirty&dirtyLayout == 0 && n.dirty&(dirtyLayout<<16) != 0 && n.laid && !n.deferred && n.w == w && n.h == h {
+		if e.tryArrangeSingleDirty(id, w, h) {
+			return
+		}
 	}
-	defer e.noteOverflow(id)
 	resized := n.w != w || n.h != h
 	n.w, n.h, n.laid, n.deferred = w, h, true, false
 	if resized {
 		e.moved++
 		// What it paints, and what is inside it that it clips, changes.
 		n.dirty |= dirtyPaint
-		e.mark(id, dirtyPaint)
+		e.markPaintFast(id)
 		if n.flags&flagPosed != 0 && n.first != 0 {
 			// Its pose turns and scales around its middle, and moves by
 			// shares of its size: what is inside it paints anew posed so.
 			e.repose(id)
 		}
-		n = e.n(id)
-	}
-	if layoutDirty(n) {
-		// What it measured before it changed is stale once it no longer
-		// says it changed: measured again from now on.
-		if n.ipass != e.pass {
-			n.ipass = 0
-		}
-		if n.hpass != e.pass {
-			n.hpass = 0
-		}
-		if e.altHeight != nil {
-			if ah, ok := e.altHeight[id]; ok && ah.pass != e.pass {
-				delete(e.altHeight, id)
-			}
-		}
+		n = &e.nodes[id]
 	}
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
 	n.dirtyKid = 0
@@ -365,29 +351,34 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 		if e.inline != nil && n.first != 0 {
 			// The elements inside it, where their objects went.
-			l, t, r, _ := e.style(id).edges()
-			e.inline.place(id, l, t, max(w-l-r, 0))
+			m := e.meta(id)
+			e.inline.place(id, m.padL, m.padT, max(w-m.padL-m.padR, 0))
+			e.noteOverflow(id)
+		} else {
+			n.flags &^= flagOverflows
 		}
 		return
 	}
-	if e.tryArrangeSingleText(id, w, h) {
-		return
-	}
-	e.stats.Arranged++
 	if n.first == 0 && n.flags&flagVirtual == 0 {
 		// Nothing inside it to lay out, as most boxes: nor anything for
 		// a widget to choose, a scroll to reach or a grid to draw.
+		e.stats.Arranged++
+		m := e.meta(id)
 		if x := e.ext[id]; x == nil || x.widget == nil {
-			if s := e.style(id); !s.isGrid() {
-				if sx, sy := s.scrolls(); !sx && !sy {
-					return
-				}
+			if m.flags&(lmGrid|lmScrollX|lmScrollY) == 0 {
+				n.flags &^= flagOverflows
+				return
 			}
 		}
+	} else {
+		if c := n.first; e.nodes[c].next == 0 && e.nodes[c].kind == kindText && e.tryArrangeSingleText(id, w, h) {
+			e.noteOverflow(id)
+			return
+		}
+		e.stats.Arranged++
 	}
 	outer := e.arranging
 	e.arranging = id
-	defer func() { e.arranging = outer }()
 	if n.flags&flagVirtual != 0 {
 		n.dirty &^= dirtyWindow
 		v := e.ext[id].virt
@@ -395,21 +386,77 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		if r, ok := v.(rowsOwner); ok {
 			e.arrangeListExtras(id, w, h, r)
 		}
+		e.arranging = outer
+		e.noteOverflow(id)
 		return
 	}
-	s := e.style(id)
-	l, t, r, b := s.edges()
+	m := &e.styles.meta[n.rstyle&styleSlotMask]
+	l, t, r, b := m.padL, m.padT, m.padR, m.padB
 	iw, ih := max(w-l-r, 0), max(h-t-b, 0)
 	x := e.ext[id]
+	rtl := e.rtl
+	if e.dirs != 0 {
+		rtl = e.rtlAt(id)
+	}
+	// Ultra-fast direct path for plain non-scrolling, non-clipping, non-widget,
+	// non-motion LTR flex containers (the vast majority of interior UI nodes).
+	if (x == nil || x.widget == nil) && e.motion == nil && !e.layClipped && !rtl &&
+		m.flags&(lmGrid|lmStacked|lmScrollX|lmScrollY|lmClips|lmReverse|lmBaseline|lmHasAlignContent) == 0 {
+		oofStart := len(e.oofBuf)
+		align := m.align
+		if align == 0 {
+			align = style.Stretch
+		}
+		justify := m.justify
+		var ov, ok bool
+		if m.flags&lmWrap != 0 {
+			if m.flags&lmRow != 0 && (justify == 0 || justify == style.Start) && iw < inf && !e.styles.list[n.rstyle&styleSlotMask].WrapReverse {
+				_, _, ov, ok = e.fastWrapRow(id, m, align, iw, ih, l, t, w, h, oofStart)
+			}
+		} else if m.flags&lmRow != 0 {
+			if iw < inf && ih < inf {
+				_, _, ov, ok = e.fastRow(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
+			}
+		} else if (justify == 0 || justify == style.Start) && e.canStreamFirst(id) {
+			_, _, ov, ok = e.streamColumn(id, m, align, iw, ih, l, t, w, h, oofStart)
+			if !ok {
+				e.oofBuf = e.oofBuf[:oofStart]
+				if iw < inf && ih < inf {
+					_, _, ov, ok = e.fastCol(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
+				}
+			}
+		} else if iw < inf && ih < inf {
+			_, _, ov, ok = e.fastCol(id, m, align, justify, iw, ih, l, t, w, h, oofStart)
+		}
+		if ok {
+			if len(e.oofBuf) > oofStart {
+				if e.arrangeOutOfFlowList(id, e.style(id), w, h, false, oofStart) {
+					ov = true
+				}
+			}
+			e.oofBuf = e.oofBuf[:oofStart]
+			e.arranging = outer
+			n = &e.nodes[id]
+			if ov {
+				n.flags |= flagOverflows
+			} else {
+				n.flags &^= flagOverflows
+			}
+			return
+		}
+		e.oofBuf = e.oofBuf[:oofStart]
+	}
+	s := e.style(id)
 	if x != nil && x.widget != nil {
 		if f, ok := x.widget.(contentFitter); ok {
 			// It chooses the children that show at this size, as a
 			// toolbar those that fit.
 			f.fit(iw, ih)
 			s = e.style(id)
+			m = e.meta(id)
 		}
 	}
-	sx, sy := s.scrolls()
+	sx, sy := m.flags&lmScrollX != 0, m.flags&lmScrollY != 0
 	prevClip, prevClipped := e.layClip, e.layClipped
 	if n.flags&(flagPosed|flagMoving) != 0 {
 		e.layClipped = false
@@ -423,17 +470,16 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			vc.Y += x.scrollY
 		}
 		e.layClip, e.layClipped = vc, true
-	} else if s.clips() && e.layClipped {
+	} else if m.flags&lmClips != 0 && e.layClipped {
 		e.layClip = e.layClip.Intersect(s.clipTo(Rect{0, 0, w, h}))
 	}
-	defer func() { e.layClip, e.layClipped = prevClip, prevClipped }()
 	var extentW, extentH float32
-	// Right to left, the children's boxes mirror across the content box,
-	// or across what scrolls of it.
-	rtl := e.rtlAt(id)
 	span := iw
+	needNoteOverflow := false
+	inlineOver := false
 	hasOutOfFlow := true
-	if s.isGrid() && gridlayout.Layout != nil {
+	oofStart := -1
+	if m.flags&lmGrid != 0 && gridlayout.Layout != nil {
 		gw, gh := iw, ih
 		if sx {
 			gw = inf
@@ -442,17 +488,40 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			gh = inf
 		}
 		extentW, extentH = e.layoutGrid(id, gw, gh, true)
+		hasOutOfFlow = e.grid.lastHasOOF
+		inlineOver = e.grid.lastOver
+		needNoteOverflow = hasOutOfFlow
+	} else if m.flags&lmStacked != 0 {
+		extentW, extentH, span, hasOutOfFlow = e.layoutStack(id, s, iw, ih, true, sx, sy, l, t)
+		needNoteOverflow = true
+	} else if ew, eh, sp, os, ov, ok := e.flexFast(id, m, iw, ih, rtl, sx, sy, l, t); ok {
+		extentW, extentH, span = ew, eh, sp
+		oofStart = os
+		inlineOver = ov
+		hasOutOfFlow = len(e.oofBuf) > oofStart
 	} else {
 		extentW, extentH, span, hasOutOfFlow = e.flex(id, s, iw, ih, true, sx, sy, l, t)
+		needNoteOverflow = true
 	}
 	if x != nil && x.widget != nil {
 		if a, ok := x.widget.(childAligner); ok {
 			a.alignChildren()
 			hasOutOfFlow = true
+			oofStart = -1
+			needNoteOverflow = true
 		}
 	}
 	if hasOutOfFlow {
-		e.arrangeOutOfFlow(id, s, w, h, rtl, nil)
+		if oofStart >= 0 {
+			if e.arrangeOutOfFlowList(id, s, w, h, rtl, oofStart) {
+				inlineOver = true
+			}
+			e.oofBuf = e.oofBuf[:oofStart]
+		} else {
+			e.arrangeOutOfFlow(id, s, w, h, rtl, nil)
+		}
+	} else if oofStart >= 0 {
+		e.oofBuf = e.oofBuf[:oofStart]
 	}
 	if sx || sy {
 		x := e.x(id)
@@ -473,6 +542,18 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			x.scrollX, x.scrollRTL = 0, false
 		}
 		e.clampScroll(id)
+	}
+	e.layClip, e.layClipped = prevClip, prevClipped
+	e.arranging = outer
+	if needNoteOverflow {
+		e.noteOverflow(id)
+	} else {
+		n = &e.nodes[id]
+		if inlineOver {
+			n.flags |= flagOverflows
+		} else {
+			n.flags &^= flagOverflows
+		}
 	}
 }
 
@@ -515,16 +596,16 @@ func (e *engine) arrangeOutOfFlow(id nodeID, s *cstyle, w, h float32, rtl bool, 
 		// sides, or as its content, and as high.
 		var cw, ch float32
 		if v, ok := cs.Width.Resolve(pw); ok {
-			cw = clampW(cs, v, pw)
+			cw = e.clampWFor(c, cs, v, pw)
 		} else if hasL && hasR {
-			cw = clampW(cs, pw-left-right-ml-mr, pw)
+			cw = e.clampWFor(c, cs, pw-left-right-ml-mr, pw)
 		} else {
 			cw = e.fitWidth(c, pw-ml-mr, pw)
 		}
 		if v, ok := cs.Height.Resolve(ph); ok {
-			ch = clampH(cs, v, ph)
+			ch = e.clampHFor(c, cs, v, cw, ph)
 		} else if hasT && hasB {
-			ch = clampH(cs, ph-top-bottom-mt-mb, ph)
+			ch = e.clampHFor(c, cs, ph-top-bottom-mt-mb, cw, ph)
 		} else {
 			ch = e.heightAt(c, cw, ph)
 		}
@@ -617,6 +698,7 @@ func (e *engine) showListExtra(id, c nodeID, empty bool, rows rowsOwner) bool {
 		return !hidden
 	case !hidden:
 		n.flags |= flagHidden
+		n.tight = false
 		e.x(c).over = true
 		if e.focused != 0 && e.within(e.focused, c) {
 			e.setFocus(0, false)
@@ -862,12 +944,17 @@ func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 }
 
 // place moves id to (x, y) in its flow parent, marking it to paint where
-// it moved.
+// it moved. Split so the unchanged fast path inlines.
 func (e *engine) place(id nodeID, x, y float32) {
-	n := e.n(id)
+	n := &e.nodes[id]
 	if n.x == x && n.y == y {
 		return
 	}
+	e.placeSlow(id, x, y)
+}
+
+func (e *engine) placeSlow(id nodeID, x, y float32) {
+	n := &e.nodes[id]
 	ox, oy := n.x, n.y
 	n.x, n.y = x, y
 	e.moved++
@@ -875,9 +962,9 @@ func (e *engine) place(id nodeID, x, y float32) {
 	// painted translated, when it moved by whole device pixels
 	// (Painter.copyMoved).
 	if n.parent != 0 {
-		e.mark(n.parent, dirtyPaint)
+		e.markPaintFast(n.parent)
 	} else {
-		e.mark(id, dirtyPaint)
+		e.markPaintFast(id)
 	}
 	// The groups between it and its flow parent stay at the origin.
 	if n.laid && e.motion != nil && !e.resized {

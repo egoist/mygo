@@ -102,6 +102,8 @@ type engine struct {
 	// language or theme changes, so plain text nodes can skip ancestor walks.
 	textStyleGen uint32
 	kidsBuf      []kid
+	fkBuf        []fastKid
+	oofBuf       []nodeID
 	// kidsIdle counts frames since flex needed more than 64 entries in
 	// kidsBuf, so an oversized scratch buffer is released once settled.
 	kidsIdle uint8
@@ -894,7 +896,7 @@ func (e *engine) outOfSight() bool {
 
 // dirty reports whether the next frame has anything to lay out or paint.
 func (e *engine) dirty() bool {
-	return e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
+	return len(e.tightDirty) > 0 || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH || e.layersDirty()
 }
 
 // frame lays out and paints what changed, and presents it.
@@ -1975,6 +1977,14 @@ func Column() Element { return here().add(kindBox) }
 // Row returns an element laying its children out side by side.
 func Row() Element {
 	return here().add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center))
+}
+
+// ZStack returns an element overlaying its children on top of each other along
+// the Z axis, as SwiftUI's ZStack, centered in both axes and sized to its
+// largest child. Justify/JustifySelf align horizontally, Align/AlignSelf
+// vertically.
+func ZStack() Element {
+	return here().add(kindBox).baseStyle(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
 }
 
 // Spacer returns an element taking the room left in its parent.
