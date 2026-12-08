@@ -347,6 +347,9 @@ type engine struct {
 	// instant says the changes until the next frame is laid out go to
 	// their targets at once (Context.DisableAnimations).
 	instant bool
+	// themeFades are the elements whose colors the theme's change began
+	// cross-fading since the last frame, which DisableAnimations settles.
+	themeFades []nodeID
 	// langInBody says a body of the view read the language, which a
 	// change of the language makes the view anew for (mount).
 	langInBody bool
@@ -427,6 +430,10 @@ type engine struct {
 	// *transitionings (transitioning.go), and sizes those telling their
 	// size, a *sizeWatches (elsize.go).
 	matches, inViews, truncs, pacing, repaints, inMotion, sizes any
+	// unpace has the display refresh at its own rate again, for a frame
+	// asked for while the drawings asking for a rate had it refresh less
+	// often (framerate.go); nil until one asks.
+	unpace func()
 	// spanPaint is what Painter.TextSpans paints a layout's runs with,
 	// kept from one call to the next: a *textNode, which a field of its
 	// type would link the painting of rich text into every app.
@@ -798,7 +805,18 @@ func (e *engine) mount(view func()) {
 // for the next as it ends if something is left to do (needsFrame), and
 // not for what it did itself.
 func (e *engine) wake() {
-	if e.asked || e.closed || e.closing || e.host == nil {
+	if e.closed || e.closing || e.host == nil {
+		return
+	}
+	if e.unpace != nil && !e.inFrame {
+		// What asked, as a key or the wheel, would wait for the display's
+		// next refresh at the lower rate (a fifth of a second at 5 frames
+		// a second), even with a frame already asked for: the frame comes
+		// at the display's rate, and the drawings tell theirs again as
+		// they paint (engine.pace).
+		e.unpace()
+	}
+	if e.asked {
 		return
 	}
 	e.asked = true
@@ -948,6 +966,7 @@ func (e *engine) frame(now time.Time) {
 		e.updateTextInput()
 		// DisableAnimations lasts until the next frame, this one.
 		e.instant = false
+		e.themeFades = e.themeFades[:0]
 		return
 	}
 	e.fstats.lap(phaseAnimate)
@@ -993,6 +1012,7 @@ func (e *engine) frame(now time.Time) {
 		}
 	}
 	e.instant = false
+	e.themeFades = e.themeFades[:0]
 	if e.moved != e.hoverMoved {
 		// What moved, as a list scrolling, brought another element under
 		// the pointer: the frame paints it hovering, not the one it left.
@@ -1315,7 +1335,7 @@ func (e *engine) handle(fn func()) {
 // Theme returns the window's theme. A binding, memo or effect reading it
 // runs again when the theme changes; a view's body reads it as it is now.
 func (c *Context) Theme() *Theme {
-	readChanges(&c.e.themeSig)
+	readWindowValue(&c.e.themeSig)
 	if c.e.themed && c.parent != 0 {
 		// Inside a Themed, as its elements are made.
 		if t := c.e.scopedTheme(c.parent); t != nil {
@@ -1510,7 +1530,7 @@ func (el Element) Label[V StringValue](v V) Element {
 		bindString(v, func(s string) {
 			if el.node() != 0 {
 				if x := e.x(id); x.labelBy == by {
-					x.label = s
+					x.label, x.named = s, s != ""
 					e.mark(id, dirtyAccess)
 				}
 			}
