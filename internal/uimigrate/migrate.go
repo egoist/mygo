@@ -1768,7 +1768,11 @@ func (m *migration) partsType(e ast.Expr) string {
 			return t.(*ast.SelectorExpr).Sel.Name
 		}
 	}
-	if name := m.baseRoot(e); strings.HasSuffix(name, "Base") {
+	name := m.baseRoot(e)
+	if t := partsFuncs[name]; t != "" {
+		return t
+	}
+	if strings.HasSuffix(name, "Base") {
 		return strings.TrimSuffix(name, "Base") + "Parts"
 	}
 	return ""
@@ -1877,7 +1881,7 @@ func (m *migration) leftovers() {
 			if root := m.rootName(sel.X); uiNames[root] && !elementFuncs[root] {
 				return true // a value of ui, as ui.Rotation(45).Around(x, y)
 			}
-			if partsMethods[sel.Sel.Name] && strings.HasSuffix(m.baseRoot(sel.X), "Base") {
+			if partsMethods[sel.Sel.Name] && m.partsType(sel.X) != "" {
 				return true // of a base's parts, as TabsParts.Tab
 			}
 			name := sel.Sel.Name

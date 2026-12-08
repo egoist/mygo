@@ -429,6 +429,14 @@ func TestOtherCode(t *testing.T) {
 				"func (a *app) on(p ui.Point) bool {\n\tvar st ui.Element\n\treturn a.input.Bounds().Contains(p) || st.Bounds().Contains(p) || a.sh.edge.Get() > 0\n}\n",
 		},
 		{
+			// 1.0 code: the parts of a base whose name goes on after
+			// Base, as ui.SelectBaseOpen, have the methods of its parts.
+			name: "1.0 bases named past Base",
+			src: "package app\n\nimport \"github.com/egoist/mygo/ui\"\n\n" +
+				"func open(value *ui.Signal[string], shown *ui.Signal[bool]) ui.Element {\n\tsel := ui.SelectBaseOpen(value, shown)\n\tsel.Popup(func(panel ui.Element) {\n\t\tsel.Item(\"a\").Label(\"A\")\n\t})\n\treturn sel.Trigger\n}\n\n" +
+				"func multi(values *ui.Signal[[]string]) ui.Element {\n\tsel := ui.SelectBaseMultiple(values)\n\tsel.Popup(func(panel ui.Element) {\n\t\tsel.Item(\"a\").Label(\"A\")\n\t})\n\treturn sel.Trigger\n}\n",
+		},
+		{
 			// 1.0 code: a pointer given a function that takes one, as
 			// ui.Animate its transition, and an element's reader kept in a
 			// variable read with Get, are as they should be, with no TODO.
