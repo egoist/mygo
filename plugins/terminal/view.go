@@ -32,8 +32,10 @@ import (
 // and paste on macOS, as do Control+Shift+C and Control+Shift+V
 // elsewhere), and to the program; the keys it leaves go on to the
 // window's shortcuts. Other Command keys on macOS never reach the program,
-// and go to the app's shortcuts. The Edit menu's roles copy, paste and
-// select all too. The wheel scrolls the scrollback unless the program
+// and go to the app's shortcuts, but for one a performable keybind leaves.
+// The Edit menu's roles copy, paste and select all too; its Copy is
+// enabled only with a selection, or for Command+C bound as a performable
+// copy, which the menu takes on macOS. The wheel scrolls the scrollback unless the program
 // takes the mouse, and zooms with Control held (Command on macOS;
 // Options.OnZoom). A sideways wheel goes to a program that takes the
 // mouse, and otherwise on to the handlers and scroll containers around
@@ -80,6 +82,9 @@ func View(t *Terminal) ui.Element {
 	ui.OnCleanup(func() {
 		if t.v == v {
 			t.draw.Store(nil)
+		}
+		if v.root == root {
+			v.resetPointer()
 		}
 		v.stopTimers()
 	})
@@ -184,6 +189,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 		t.v = v
 	}
 	v.stopTimers()
+	v.resetPointer()
 	v.c = c
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
@@ -393,6 +399,14 @@ func (v *view) invalidate() {
 		return
 	}
 	v.c.Post(v.refresh)
+}
+
+// resetPointer drops pointer and hover state tied to a single mounted view,
+// whose release or leave event never arrives once its element is removed.
+func (v *view) resetPointer() {
+	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
+	v.reporting = false
+	v.inView, v.overBar, v.barHover = false, false, false
 }
 
 // stopTimers stops what the view waits on.
@@ -778,6 +792,9 @@ type pendingKey struct {
 	// macOS still types or composes for it is dropped; its release goes
 	// as any key's.
 	sent bool
+	// command: a key with Command held that a performable binding left
+	// went to the program, which hears its release too.
+	command bool
 }
 
 const blinkPeriod = 600 * time.Millisecond
@@ -1123,20 +1140,41 @@ func (v *view) PointerCursor(x, y float32) style.CursorShape {
 // (ui.TextClient).
 func (v *view) Command(name string, run bool) bool {
 	switch name {
-	case "copy", "paste", "selectAll":
+	case "copy":
+		return v.copyCommand(run)
+	case "paste", "selectAll":
 	default:
 		return false
 	}
-	if !run {
+	if run {
+		if name == "paste" {
+			v.paste()
+		} else {
+			v.selectAll()
+		}
+	}
+	return true
+}
+
+// copyCommand does, or tells whether it would act, the Edit menu's copy.
+// It copies a selection, and is disabled without one, as text fields'
+// Copy is. On macOS the menu takes Command+C before the view sees it,
+// enabled or not, so a copy from Command+C bound as a performable copy
+// (Command held) is the key's: it lets go of the selection, and without
+// one the key goes to the program (#3049).
+func (v *view) copyCommand(run bool) bool {
+	key := v.copyKeyPerformable() && v.c.Modifiers() == ui.Super
+	if v.selected() {
+		if run {
+			v.copy(key)
+		}
 		return true
 	}
-	switch name {
-	case "copy":
-		v.copy(false)
-	case "paste":
-		v.paste()
-	case "selectAll":
-		v.selectAll()
+	if !key {
+		return false
+	}
+	if run {
+		v.keyDown(ui.KeyEvent{Mods: ui.Super, Key: ui.KeyC})
 	}
 	return true
 }
@@ -1179,6 +1217,7 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	mac := goos == "darwin"
 	mods, key := ev.Mods, ev.Key
+	left := false
 	if b, ok := t.binding(mods, key); ok {
 		if v.perform(b.Action, b.Performable) || !b.Performable {
 			// Its text and release are the binding's too.
@@ -1186,13 +1225,27 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 			v.pending = &pendingKey{key: k, taken: true}
 			return true
 		}
+		// A performable binding that did nothing: the key goes to the
+		// program, Command held or not, as in Ghostty.
+		left = true
 	}
-	if mods&ui.Super != 0 {
+	if mods&ui.Super != 0 && !left {
 		return false // the app's shortcuts
 	}
 	k, unshifted := vtKey(key)
 	if k == vt.KeyUnidentified {
 		return false
+	}
+	if mods&ui.Super != 0 {
+		// Command types no text: the key goes now, and its release
+		// after it.
+		v.pending = &pendingKey{key: k, sent: true, command: true}
+		action := vt.KeyPress
+		if ev.Repeat {
+			action = vt.KeyRepeat
+		}
+		v.sendKey(vt.KeyEvent{Action: action, Key: k, Mods: vtMods(mods), Unshifted: unshifted})
+		return true
 	}
 	altMeta := mods&ui.Alt != 0 && (!mac || t.opts.OptionAsAlt)
 	// AltGr types text on Windows, where it is Control and Alt.
@@ -1323,10 +1376,12 @@ func (v *view) KeyReleased(ev ui.KeyEvent) bool {
 		v.pending = nil
 		return true
 	}
+	command := false
 	if p := v.pending; p != nil && p.sent && p.key == k {
 		v.pending = nil // sent as it went down
+		command = p.command
 	}
-	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 {
+	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 && !command {
 		return false
 	}
 	if p := v.pending; p != nil && p.key == k {
@@ -1462,6 +1517,25 @@ func (v *view) sendText(text string) {
 	t.mu.Unlock()
 	t.Send([]byte(text))
 	v.blinkStart = v.now()
+}
+
+// selected reports whether there is a selection to copy.
+func (v *view) selected() bool {
+	t := v.t
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.term == nil {
+		return false
+	}
+	text, ok := t.term.SelectionText()
+	return ok && text != ""
+}
+
+// copyKeyPerformable reports whether the Edit menu's Copy key on macOS,
+// Command+C, is bound to a performable copy.
+func (v *view) copyKeyPerformable() bool {
+	b, ok := v.t.binding(ui.Super, ui.KeyC)
+	return goos == "darwin" && ok && b.Action == ActionCopy && b.Performable
 }
 
 // copy copies the selection, letting go of it with clear, and reports

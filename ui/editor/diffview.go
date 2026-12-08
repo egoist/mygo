@@ -175,9 +175,13 @@ type DiffState struct {
 	held          *ui.Signal[bool]
 	move          func(dx float32)
 	unwatch       func()
+	// mounts counts the viewer's mounts: a cleanup leaves the viewer to
+	// a mount made after its own.
+	mounts        int
 	sideEls       [2]ui.Element
 	width, height float32
 	elems         map[string]*elemNode
+	owner         *reactive.Owner
 	partsPass     int
 	// pointerPart is the part the pointer is over (Revert and Keep, the gutter's
 	// button), which keeps the change or the line it shows for, as the
