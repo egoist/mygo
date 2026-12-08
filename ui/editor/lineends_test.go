@@ -1,10 +1,13 @@
 package editor
 
 import (
+	"errors"
+	"io"
 	"math/rand/v2"
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -449,5 +452,60 @@ func TestLineEndsMoveLines(t *testing.T) {
 	}
 	if got := written(t, b); got != "b\nd\r\nc\ra" {
 		t.Fatalf("after redo %q", got)
+	}
+}
+
+func TestWriteToUniformLineEndsAcrossChunks(t *testing.T) {
+	for _, tc := range []struct {
+		name, end string
+	}{
+		{"CRLF", "\r\n"},
+		{"CR", "\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A multi-byte rune crosses the nominal chunk boundary.
+			line := strings.Repeat("a", rope.ChunkBytes-2) + "中" + tc.end
+			src := strings.Repeat(line, 3) + "tail🙂"
+			var out strings.Builder
+			n, err := NewBuffer(src).WriteTo(&out)
+			if err != nil || n != int64(len(src)) || out.String() != src {
+				t.Fatalf("WriteTo returned %d bytes, %v; want %d exact bytes", n, err, len(src))
+			}
+		})
+	}
+}
+
+type lineEndWriterFunc func([]byte) (int, error)
+
+func (w lineEndWriterFunc) Write(p []byte) (int, error) { return w(p) }
+
+func TestWriteToUniformLineEndsPartialWrite(t *testing.T) {
+	failure := errors.New("write failed")
+	buf := NewBuffer(strings.Repeat("line\r\n", rope.ChunkBytes))
+	for _, tc := range []struct {
+		name           string
+		writerErr, err error
+	}{
+		{"short write", nil, io.ErrShortWrite},
+		{"write error", failure, failure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls, accepted int
+			w := lineEndWriterFunc(func(p []byte) (int, error) {
+				calls++
+				if calls == 1 {
+					accepted = len(p)
+					return len(p), nil
+				}
+				if calls > 2 {
+					t.Fatal("WriteTo continued after a partial write")
+				}
+				accepted += 2
+				return 2, tc.writerErr
+			})
+			if n, err := buf.WriteTo(w); calls != 2 || n != int64(accepted) || !errors.Is(err, tc.err) {
+				t.Errorf("WriteTo = (%d, %v) in %d calls; want (%d, %v) in 2 calls", n, err, calls, accepted, tc.err)
+			}
+		})
 	}
 }

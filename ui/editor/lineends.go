@@ -231,10 +231,25 @@ func writeText(t rope.Text, e lineEnds, w io.Writer) (int64, error) {
 	var n int64
 	var err error
 	if only != "" {
+		var buf []byte
 		t.Chunks(0, t.Len(), func(s string) bool {
+			buf = buf[:0]
+			for {
+				i := strings.IndexByte(s, '\n')
+				if i < 0 {
+					buf = append(buf, s...)
+					break
+				}
+				buf = append(buf, s[:i]...)
+				buf = append(buf, only...)
+				s = s[i+1:]
+			}
 			var k int
-			k, err = io.WriteString(w, strings.ReplaceAll(s, "\n", only))
+			k, err = w.Write(buf)
 			n += int64(k)
+			if err == nil && k != len(buf) {
+				err = io.ErrShortWrite
+			}
 			return err == nil
 		})
 		return n, err
