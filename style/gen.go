@@ -51,13 +51,14 @@ var kinds = map[string]kind{
 		enc: "a, p = uint64(len(v)), unsafe.Pointer(unsafe.StringData(v))", dec: "unsafe.String((*byte)(p), int(a))", unset: `v == ""`},
 	"align":    enumKind("Alignment"),
 	"axis":     enumKind("Axis"),
+	"gridflow": enumKind("GridFlow"),
 	"position": enumKind("PositionMode"),
 	"overflow": enumKind("OverflowMode"),
 	"cursor":   enumKind("CursorShape"),
 	"line":     enumKind("LineStyle"),
 	"weight": {typ: "Weight", words: true, constraint: "WeightValue", consts: map[string]string{"int": "Weight(x)"},
 		enc: "a = uint64(int64(v))", dec: "Weight(int64(a))", unset: "v == 0"},
-	"tracks": {typ: "TrackList", constraint: "TracksValue", enc: "p = unsafe.Pointer(v.l)", dec: "TrackList{(*[]Track)(p)}", unset: "v.l == nil"},
+	"tracks": {typ: "TrackList", constraint: "TracksValue", enc: "p = unsafe.Pointer(v.l)", dec: "TrackList{(*trackListData)(p)}", unset: "v.l == nil"},
 	"inset":  {typ: "Inset", constraint: "InsetValue", enc: "p = unsafe.Pointer(&v)", dec: "*(*Inset)(p)", unset: "!v.IsSet()"},
 }
 
@@ -184,6 +185,12 @@ children fill its cells row by row, or go where ColumnStart and RowStart
 put them, and the grid adds rows, fitting their content, as they need
 them.`},
 	{"Rows", "Rows", "tracks", `sets the rows of a grid, as Columns its columns.`},
+	{"AutoRows", "AutoRows", "tracks", `sets the track sizes of implicitly created rows of a grid, cycling
+through the tracks when more than one is given, as CSS's grid-auto-rows.`},
+	{"AutoColumns", "AutoColumns", "tracks", `sets the track sizes of implicitly created columns of a grid, cycling
+through the tracks when more than one is given, as CSS's grid-auto-columns.`},
+	{"AutoFlow", "AutoFlow", "gridflow", `controls how auto-placed items fill a grid: FlowRow (default),
+FlowColumn, FlowRowDense or FlowColumnDense, as CSS's grid-auto-flow.`},
 	{"JustifyItems", "JustifyItems", "align", `places a grid's children in their cells horizontally (Stretch by
 default); Align places them vertically.`},
 	{"JustifySelf", "JustifySelf", "align", `places the element in its grid cell horizontally, over its grid's
@@ -193,6 +200,8 @@ JustifyItems, as AlignSelf does vertically.`},
 	{"ColumnSpan", "ColumnSpan", "int16", `makes the element span that many columns of its grid, a negative
 span every column to the last the grid sets.`},
 	{"RowSpan", "RowSpan", "int16", `makes the element span that many rows of its grid, as ColumnSpan.`},
+	{"Order", "Order", "int16", `sets the layout order of a flex or grid item among its siblings (0 by
+default; lower values come first, ties keep tree order), as CSS's order.`},
 	{"Position", "Position", "position", `takes the element out of its parent's flow: Absolute places it by
 Top, Right, Bottom and Left from the parent's edges inside its border
 (CSS's padding box), of which their percentages are; Sticky leaves it
@@ -392,7 +401,7 @@ import (
 
 `)
 	seen := map[string]bool{}
-	for _, name := range []string{"len", "offset", "num", "int16", "int", "bool", "color", "string", "align", "axis", "position", "overflow", "cursor", "line", "weight", "tracks", "inset"} {
+	for _, name := range []string{"len", "offset", "num", "int16", "int", "bool", "color", "string", "align", "axis", "gridflow", "position", "overflow", "cursor", "line", "weight", "tracks", "inset"} {
 		k := kinds[name]
 		if !seen[k.constraint] {
 			seen[k.constraint] = true
