@@ -33,13 +33,19 @@ func TestShapeTextAsTextLaysOut(t *testing.T) {
 // or SingleLine with "…", as a text of that style is cut (#3107).
 func TestShapeTextCuts(t *testing.T) {
 	const str = "A long label that cannot fit in eighty DIPs"
+	// Uncut, it takes more than two lines: how many depends on the
+	// platform's font (3 on macOS, 4 with Linux's).
+	whole := len(ShapeText(str, style.FontSize(12), 80).Lines)
+	if whole <= 2 {
+		t.Fatalf("uncut: %d lines; want more than 2", whole)
+	}
 	for _, c := range []struct {
 		name  string
 		st    style.Attr
 		lines int
 		cut   bool
 	}{
-		{"none", style.FontSize(12), 3, false},
+		{"none", style.FontSize(12), whole, false},
 		{"MaxLines(1)", style.Of(style.FontSize(12), style.MaxLines(1)), 1, true},
 		{"MaxLines(2)", style.Of(style.FontSize(12), style.MaxLines(2)), 2, true},
 		{"SingleLine", style.Of(style.FontSize(12), style.SingleLine(true)), 1, true},
