@@ -92,7 +92,8 @@ type window struct {
 		live    bool
 	}
 	// taskbarButton is whether Explorer has sent TaskbarButtonCreated for
-	// the window's current taskbar button.
+	// the window: it made the window's taskbar button, which skipTaskbar
+	// takes away (DeleteTab) and brings back (AddTab).
 	taskbarButton bool
 	// badgeShown is whether the shell took the app's badge as the overlay
 	// of the window's taskbar button.
@@ -157,7 +158,7 @@ type window struct {
 	// the keyboard is in the menu bar.
 	autoHideMenu, revealed bool
 	inMenu                 bool    // in a menu loop, of the bar or a popup
-	menusHaveKeyboard      bool    // the bar's menu loop took the keyboard from the page (takeKeyboardForMenus)
+	menusHaveKeyboard      bool    // a menu loop keeps the keyboard from the page (takeKeyboardForMenus, or a page that came during it)
 	menuKey                menuKey // the letter that opened popupMenuBar
 
 	programmatic bool

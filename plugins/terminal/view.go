@@ -83,6 +83,9 @@ func View(t *Terminal) ui.Element {
 		if t.v == v {
 			t.draw.Store(nil)
 		}
+		if v.root == root {
+			v.resetPointer()
+		}
 		v.stopTimers()
 	})
 	v.invalidate()
@@ -186,6 +189,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 		t.v = v
 	}
 	v.stopTimers()
+	v.resetPointer()
 	v.c = c
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
@@ -395,6 +399,14 @@ func (v *view) invalidate() {
 		return
 	}
 	v.c.Post(v.refresh)
+}
+
+// resetPointer drops pointer and hover state tied to a single mounted view,
+// whose release or leave event never arrives once its element is removed.
+func (v *view) resetPointer() {
+	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
+	v.reporting = false
+	v.inView, v.overBar, v.barHover = false, false, false
 }
 
 // stopTimers stops what the view waits on.
