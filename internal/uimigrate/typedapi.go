@@ -19,6 +19,7 @@ var typedMethods = map[string]map[string]bool{
 	"Gap":              set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"Grayscale":        set("Image", "Video"),
 	"Groups":           set("OneTimeCodeInput"),
+	"Handle":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"Keyboard":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Length":           set("OneTimeCodeInput"),
 	"Limits":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),

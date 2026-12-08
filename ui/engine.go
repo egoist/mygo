@@ -347,6 +347,9 @@ type engine struct {
 	// instant says the changes until the next frame is laid out go to
 	// their targets at once (Context.DisableAnimations).
 	instant bool
+	// themeFades are the elements whose colors the theme's change began
+	// cross-fading since the last frame, which DisableAnimations settles.
+	themeFades []nodeID
 	// langInBody says a body of the view read the language, which a
 	// change of the language makes the view anew for (mount).
 	langInBody bool
@@ -961,6 +964,7 @@ func (e *engine) frame(now time.Time) {
 		e.updateTextInput()
 		// DisableAnimations lasts until the next frame, this one.
 		e.instant = false
+		e.themeFades = e.themeFades[:0]
 		return
 	}
 	e.fstats.lap(phaseAnimate)
@@ -1006,6 +1010,7 @@ func (e *engine) frame(now time.Time) {
 		}
 	}
 	e.instant = false
+	e.themeFades = e.themeFades[:0]
 	if e.moved != e.hoverMoved {
 		// What moved, as a list scrolling, brought another element under
 		// the pointer: the frame paints it hovering, not the one it left.
@@ -1517,7 +1522,8 @@ func (el Element) Label[V StringValue](v V) Element {
 		e := el.c.e
 		bindString(v, func(s string) {
 			if el.node() != 0 {
-				e.x(id).label = s
+				x := e.x(id)
+				x.label, x.named = s, s != ""
 				e.mark(id, dirtyAccess)
 			}
 		})

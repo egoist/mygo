@@ -209,12 +209,12 @@ var uiMethods = set(
 	"Error", "ErrorMessage", "EstimatedRowHeight", "Expanded", "ExtendTo", "FillEqually",
 	"Fit", "Focus", "FocusBind", "FocusGroup", "FocusRing", "FocusRingColor",
 	"FocusRingOffset", "FocusVisible", "FocusWithin", "Focusable", "Focused",
-	"FollowAnimation", "FollowEnd", "Gap", "Grayscale", "Group", "Groups", "HasPopup",
-	"Header", "HeaderCell", "HeaderMenu", "Hidden", "HitTest", "HoldPlace", "HoldRow", "ID",
-	"IgnoreInput", "InView", "Indent", "Invalid", "ItemLabel", "Keep", "KeepAccent",
-	"KeepFocus", "KeepOpen", "KeepScrollbars", "Key", "KeyShortcuts", "Keyboard", "Label",
-	"LabelledBy", "Lang", "LayoutBounds", "Length", "Level", "Limits", "Lines",
-	"LocalToWindow", "MadeWhileShown", "Mask", "Masked", "Material", "MaterialFunc",
+	"FollowAnimation", "FollowEnd", "Gap", "Grayscale", "Group", "Groups", "Handle",
+	"HasPopup", "Header", "HeaderCell", "HeaderMenu", "Hidden", "HitTest", "HoldPlace",
+	"HoldRow", "ID", "IgnoreInput", "InView", "Indent", "Invalid", "ItemLabel", "Keep",
+	"KeepAccent", "KeepFocus", "KeepOpen", "KeepScrollbars", "Key", "KeyShortcuts",
+	"Keyboard", "Label", "LabelledBy", "Lang", "LayoutBounds", "Length", "Level", "Limits",
+	"Lines", "LocalToWindow", "MadeWhileShown", "Mask", "Masked", "Material", "MaterialFunc",
 	"MaxLength", "MaximizeButton", "Measure", "MeasureWithin", "Menu", "MenuKeepsSelection",
 	"Modal", "Months", "MoveAnimation", "Multiline", "Multiselectable", "NativeGlass",
 	"NearEnd", "ObjectPosition", "ObserveInput", "OnActivate", "OnChange", "OnChoose",
@@ -280,6 +280,13 @@ var contextMethods = set(
 	"ShortcutRepeated", "Size", "TextSystem", "Theme", "TitleBar", "Toast", "ToastAction",
 	"Vibrancy", "WindowActive", "WindowHidden", "WriteClipboard", "WriteClipboardThen",
 	"Zoom",
+)
+
+// pointerFuncs are the functions of package ui taking a pointer to what is not a signal: &x given them is what they take.
+var pointerFuncs = set(
+	"Animate", "Avatar", "BackButton", "ForwardButton", "Meter", "Reconcile",
+	"ReconcileByIndex", "Refresh", "SidebarItem", "TextAreaBuffer", "TextAreaBufferBase",
+	"TextInputBuffer", "TextInputBufferBase", "Video",
 )
 
 // stylesElsewhere are 0.x's style methods that some elements of 1.0 have
