@@ -2831,8 +2831,14 @@ func registerWindowClasses() {
 				if w := b().windowFor(self); w != nil {
 					w.enteringFullScreen = false
 					if w.hideAfterFullScreen {
-						// Hidden on its way in: it goes out again.
-						send(w.win, "toggleFullScreen:", 0)
+						// Hidden on its way in: it goes out again, once
+						// AppKit has ended the transition, which ignores
+						// toggleFullScreen: until then.
+						w.b.post(func() {
+							if w.hideAfterFullScreen && !w.closed && w.IsFullScreen() {
+								send(w.win, "toggleFullScreen:", 0)
+							}
+						})
 					}
 					w.h.EnteredFullScreen()
 					if w.hiddenTitleBar() {
