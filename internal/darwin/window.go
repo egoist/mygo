@@ -3,6 +3,8 @@
 package darwin
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -2062,15 +2064,47 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 	withPool(func() {
 		blk := newBlock(func(_ objc.Block, result id, err id) {
 			if err != 0 {
-				cb("", nsError(err))
+				res, err := evalResult(nsError(err))
+				cb(res, err)
 				return
 			}
 			cb(goString(result), nil)
 		})
 		defer blk.Release()
 		send(w.web, "callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:",
-			uintptr(nsString(body)), 0, 0, uintptr(send(class("WKContentWorld"), "pageWorld")), uintptr(blk))
+			uintptr(nsString(evalThrowing(body))), 0, 0, uintptr(send(class("WKContentWorld"), "pageWorld")), uintptr(blk))
 	})
+}
+
+// evalMark brackets the result of a function that CallAsyncFunction runs,
+// which the function throws rather than returns. WebKit before macOS 26
+// turns a returned value into an Objective-C object with JavaScriptCore on
+// the main thread, as it does script messages (#3131, mygo's fetchIPC),
+// and hands over the message of an exception as a string. It is the
+// process's own, out of reach of the page's scripts, which never see the
+// functions MyGo runs.
+var evalMark = func() string {
+	var b [12]byte
+	rand.Read(b[:])
+	return "mygo-eval-" + hex.EncodeToString(b[:]) + ";"
+}()
+
+// evalThrowing wraps the body of an async function to throw its result,
+// a string, between evalMark's.
+func evalThrowing(body string) string {
+	return "const r=await(async()=>{" + body + "\n})();throw " + strconv.Quote(evalMark) + "+r+" + strconv.Quote(evalMark)
+}
+
+// evalResult returns the result an evalThrowing function threw, which is
+// err, or err when the function failed.
+func evalResult(err error) (string, error) {
+	msg := err.Error()
+	i := strings.Index(msg, evalMark)
+	j := strings.LastIndex(msg, evalMark)
+	if i < 0 || j <= i {
+		return "", err
+	}
+	return msg[i+len(evalMark) : j], nil
 }
 
 func (w *window) SetZoom(f float64) { msgSetFloat(w.web, sel("setPageZoom:"), f) }
