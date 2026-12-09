@@ -166,10 +166,11 @@ func (ed *editor) update() {
 }
 
 // track has a binding reading the editor's text or selections follow
-// them (State.Version, CursorPos, Selections).
+// them (State.Version, CursorPos, Selections). Reading them may notify
+// of the app's edit while the binding runs, a write the graph expects.
 func (ed *editor) track() {
 	if ed.changes == nil {
-		ed.changes = reactive.NewSignal(uint64(0))
+		ed.changes = reactive.NewSignal(uint64(0)).OwnedWrite()
 	}
 	ed.changes.Get()
 }
