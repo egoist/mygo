@@ -796,6 +796,7 @@ func (l *ListElement[T, K]) ScrollToEnd() {
 func (l *ListElement[T, K]) Header(fn func(item T) bool) *ListElement[T, K] {
 	isHeader := func(i int) bool { return fn(l.items[i]) }
 	l.v.header = isHeader
+	l.ch.skip = isHeader
 	step := l.ch.step
 	l.ch.step = func(i int, k Key) int {
 		j := step(i, k)
