@@ -367,14 +367,16 @@ func uncappedResize(t *testing.T, r *Renderer, composed, flushed *atomic.Int32, 
 // and its last change, to the uncapped frames once the swap chain settled.
 // A resize the app made with SetWindowPos had a present take 2 s on a
 // Radeon 780M, at its first frame or after its last change, while the
-// frame of a new size called DwmFlush on the main thread.
+// frame of a new size called DwmFlush on the main thread. The waits are
+// checked by their calls, not their time, which is the runner's: DwmFlush
+// never called on the main thread, where it is told and not made, and the
+// main thread's waits for DWM bounded by two refreshes at most.
 func TestUncappedResizeWhileDWMStalls(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer func(on bool) { pacing.Uncapped = on }(pacing.Uncapped)
 	defer func(d time.Duration) { settleDelay = d }(settleDelay)
 	pacing.Uncapped = true
-	settleDelay = 400 * time.Millisecond
 	// A frame DXGI refused waits to present for as long as it does here;
 	// TestUncappedRefusedThroughSettle has one held maxHeld present on
 	// another goroutine.
@@ -393,7 +395,15 @@ func TestUncappedResizeWhileDWMStalls(t *testing.T) {
 		}
 		dwmFlushCall = f
 	}(dwmFlushCall)
-	dwmFlushCall = func() { <-stalled }
+	var m mainWaits
+	m.main = threadID()
+	dwmFlushCall = func() {
+		if threadID() == m.main {
+			m.flushed.Add(1)
+			return
+		}
+		<-stalled
+	}
 	// Count the waits of frames of a new size, the only ones with no least.
 	var shown atomic.Int32
 	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
@@ -402,6 +412,9 @@ func TestUncappedResizeWhileDWMStalls(t *testing.T) {
 		if least == 0 {
 			shown.Add(1)
 		}
+		if threadID() == m.main {
+			m.most = max(m.most, most)
+		}
 		await(least, most)
 	}
 	for _, newRenderer := range []func(uintptr) (*Renderer, error){New, NewComposed} {
@@ -409,9 +422,18 @@ func TestUncappedResizeWhileDWMStalls(t *testing.T) {
 		if err != nil {
 			t.Skip("no Direct3D 11:", err)
 		}
-		resizeWhileDWMStalls(t, r, &shown)
+		resizeWhileDWMStalls(t, r, &shown, &m)
 		r.Release()
 	}
+}
+
+// mainWaits is what the main thread, main, waited for DWM: the calls to
+// DwmFlush it made (flushed), and the longest bound of its waits for a
+// refresh (most), which only it changes.
+type mainWaits struct {
+	main    uintptr
+	flushed atomic.Int32
+	most    time.Duration
 }
 
 // inFlightFlush returns what closes once the call to DwmFlush under way
@@ -433,18 +455,17 @@ func inFlightFlush() <-chan struct{} {
 	return done
 }
 
-func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32) {
+func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32, m *mainWaits) {
 	t.Helper()
+	// The swap chain settles only once the test has it (below), however
+	// long the runner takes between two frames.
+	settleDelay = 2 * wait.Guard
 	kind := "window"
 	if r.composed {
 		kind = "composition"
 	}
 	posted := make(chan func(), 16)
 	r.SetPost(func(f func()) { posted <- f })
-	// Two refreshes, the longest a frame waits, and time for a slow
-	// machine to draw, far below the 2 s seen: WARP on a busy Windows
-	// ARM64 runner has taken 235 ms for a frame of a new size.
-	tooLong := 2*r.cost.refreshPeriod() + 500*time.Millisecond
 	colors := []scene.Color{{R: 24, G: 24, B: 27, A: 255}, {R: 250, G: 250, B: 250, A: 255}}
 	n := 0
 	// frame draws a frame of w×h, changing the background, once it can, as
@@ -459,12 +480,15 @@ func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32) {
 			}
 		}
 		n++
-		start := time.Now()
+		period := r.cost.refreshPeriod()
+		m.most = 0
 		if err := r.Render(&scene.Scene{Width: w, Height: h, Background: colors[n%2]}); err != nil {
 			t.Fatal(err)
 		}
-		if d := time.Since(start); d > tooLong {
-			t.Errorf("%s: a %dx%d frame took %v, resizing %v; want at most %v", kind, w, h, d, r.resizing, tooLong)
+		// The longest a frame waits for DWM: two refreshes.
+		if bound := 2 * max(period, r.cost.refreshPeriod()); m.flushed.Load() != 0 || m.most > bound {
+			t.Fatalf("%s: a %dx%d frame, resizing %v: %d calls to DwmFlush on the main thread, a wait for a refresh of %v at most; want none, %v at most",
+				kind, w, h, r.resizing, m.flushed.Load(), m.most, bound)
 		}
 	}
 	frame(200, 150)
@@ -498,10 +522,12 @@ func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32) {
 		frame(w, h)
 		frame(w, h)
 	}
-	// The frames after the last change, until one settles the swap chain.
-	for end := time.Now().Add(settleDelay/2 + 20*time.Millisecond); time.Now().Before(end); {
-		frame(w, h)
+	if !r.resizing {
+		t.Fatalf("%s: the swap chain settled while the test changed its size", kind)
 	}
+	// The frame after the last change that settleDelay/2 later the settle
+	// timer asks for settles the swap chain.
+	settleDelay = 0
 	frame(w, h)
 	if r.resizing || r.bw != w || r.bh != h {
 		t.Fatalf("%s: settled: resizing %v, buffers %dx%d; want %dx%d", kind, r.resizing, r.bw, r.bh, w, h)
