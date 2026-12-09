@@ -774,6 +774,8 @@ type picture struct {
 	img    *scene.Image
 	by     nodeID
 	shared bool
+	// used is the frame that last painted it (sweepPictures).
+	used uint64
 }
 
 // pictureOf is an element's picture of an SVG at a size, in whatever
@@ -792,16 +794,19 @@ func (e *engine) picture(s *SVG, k pictureKey, by nodeID) *scene.Image {
 		e.pictures = map[pictureKey]*picture{}
 		e.picturesBy = map[pictureOf]pictureKey{}
 	}
+	now := uint64(e.stats.Frames)
 	if pic, ok := e.pictures[k]; ok {
 		if pic.by != by {
 			pic.shared = true
 		}
+		pic.used = now
 		return pic.img
 	}
+	e.sweepPictures(now)
 	of := pictureOf{k, by}
 	of.k.current = color.NRGBA{}
-	pic := &picture{by: by}
-	if old, ok := e.picturesBy[of]; ok && e.pictures[old] != nil && !e.pictures[old].shared {
+	pic := &picture{by: by, used: now}
+	if old, ok := e.picturesBy[of]; ok && e.pictures[old] != nil && e.pictures[old].by == by && !e.pictures[old].shared {
 		pic = e.pictures[old]
 		delete(e.pictures, old)
 		clear(pic.img.Pix)
@@ -814,6 +819,27 @@ func (e *engine) picture(s *SVG, k pictureKey, by nodeID) *scene.Image {
 	k.doc.Draw(&image.RGBA{Pix: pic.img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
 	pic.img.Changed()
 	return pic.img
+}
+
+// sweepPictures forgets the pictures no frame painted lately, as the
+// colors a color's transition went through, once there are many: those
+// an element still shows stay in its scene, and are drawn again if it
+// paints again.
+func (e *engine) sweepPictures(now uint64) {
+	if len(e.pictures) < e.picturesMax {
+		return
+	}
+	for k, pic := range e.pictures {
+		if pic.used+2 < now {
+			delete(e.pictures, k)
+		}
+	}
+	for of, k := range e.picturesBy {
+		if pic := e.pictures[k]; pic == nil || pic.by != of.by {
+			delete(e.picturesBy, of)
+		}
+	}
+	e.picturesMax = max(2*len(e.pictures), 32)
 }
 
 var svgSeed = maphash.MakeSeed()

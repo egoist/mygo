@@ -389,3 +389,30 @@ func TestSVGImage(t *testing.T) {
 		t.Errorf("an image of no pixels is %v", b)
 	}
 }
+
+// The colors a transition goes through leave no pictures behind: those
+// no frame painted lately are forgotten once there are many, and the
+// icons still show their own colors.
+func TestPicturesOfPastColorsForgotten(t *testing.T) {
+	logo := MustParseSVG([]byte(logoSrc))
+	col := NewSignal(style.RGB(0, 0, 0))
+	tt := NewTester(func() {
+		Row().Children(func() {
+			Image(logo).Style(style.Width(30), style.Height(30), style.TextColor(style.RGB(0, 255, 255))).Label("still")
+			for range 3 {
+				Image(logo).Style(style.Width(30), style.Height(30), style.Dynamic(func() style.Attr { return style.TextColor(col.Get()) }))
+			}
+		})
+	}, 200, 100)
+	for i := range 200 {
+		col.Set(style.RGB(uint8(i), 0, 255))
+		tt.Frame()
+	}
+	if n := len(tt.e.pictures); n > 40 {
+		t.Errorf("%d pictures kept after 200 colors", n)
+	}
+	r := box(t, tt, "still")
+	if c := tt.Image().RGBAAt(int(r.X+r.W*25/30), int(r.Y+r.H/2)); c != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("the icon that stayed shows %v", c)
+	}
+}
