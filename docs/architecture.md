@@ -841,15 +841,19 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   display, at its rectangle, and `place` moves it, keeping its rectangle
   in `WM_DPICHANGED`, whose suggested one would scale the size, already
   in the new display's scale, a second time (#1039). Frameless windows, and
-  those with a hidden title bar, drop the caption in `WM_NCCALCSIZE` but
-  keep the side and bottom borders, which Windows 10+ draws invisibly
-  outside the window, so they still resize. On Windows 11 a hidden title
-  bar keeps one pixel of its top, under the window's border, without which
-  the maximize button opens no snap layouts while the window is not
-  maximized. Windows 10, which has no snap layouts, keeps none: over a
-  window that keeps any of its top it draws its whole title bar. A
-  resizable frameless window on Windows 10 takes the visible pixel of its
-  borders into its client area too, where the content covers the line DWM
+  those with a hidden title bar, drop the caption in `WM_NCCALCSIZE`. On
+  Windows 10 they give their whole rectangle to the client area, the
+  invisible side and bottom borders that resize them included, so the
+  content paints to the edge and the window is the size its options ask
+  for; their edges resize through child windows of their own
+  (`resizeedge.go`). On Windows 11 they keep the side and bottom borders,
+  which Windows draws invisibly outside the window, so they still resize. A
+  hidden title bar keeps one pixel of its top, under the window's border,
+  without which the maximize button opens no snap layouts while the window
+  is not maximized. Windows 10, which has no snap layouts, keeps none: over
+  a window that keeps any of its top it draws its whole title bar. A
+  resizable frameless window on Windows 10 keeps the visible pixel of its
+  borders in its client area too, where the content covers the line DWM
   draws there, white whatever the content (#916), and its frame is not
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
@@ -863,16 +867,20 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   a shadow. A shadow or borders given later (`SetHasShadow`,
   `SetResizable`) bring the caption back (`fitStyle`). The build comes
   from `RtlGetVersion`, which no manifest changes.
-- The top edge of a window without a caption (`topedge.go`), which
+- The resize edges of a window without a caption (`resizeedge.go`), which
   `WM_NCCALCSIZE` gives to the client area, where the webview's or the
-  surface's window answers `HTCLIENT`, is a child window above them: a
-  layered window without a bitmap (`WS_EX_NOREDIRECTIONBITMAP`), as tall
-  as the sizing frame, that answers `HTTOP`, and `HTTOPLEFT` and
-  `HTTOPRIGHT` near the corners it reaches, and sends the window's presses
-  on, so it resizes; Windows Terminal's caption works the same way. Below
-  it, `--app-region: drag` still moves the window. It spans a frameless
-  window and stops at a hidden title bar's buttons, and hides while the
-  window is maximized, in full screen or not resizable.
+  surface's window answers `HTCLIENT`, are child windows above them:
+  layered windows without a bitmap (`WS_EX_NOREDIRECTIONBITMAP`), as wide
+  as the sizing frame, that answer `HTTOP`, `HTBOTTOM`, `HTLEFT` and
+  `HTRIGHT`, and the corners near them, and send the window's presses on,
+  so it resizes; Windows Terminal's caption works the same way. Below
+  them, `--app-region: drag` still moves the window. The top edge spans a
+  frameless window and stops at a hidden title bar's buttons; on Windows
+  10 the other three run along the content, the right one below those
+  buttons. They hide while the window is maximized, in full screen or not
+  resizable, and Windows 11, whose own borders are still outside the
+  client area, has the top edge only.
+
 - A hidden title bar (`titlebar.go`) gets its controls from a child window
   above the webview's, beside the top edge. The buttons are a layered
   window (`UpdateLayeredWindow`, premultiplied BGRA): Segoe Fluent Icons

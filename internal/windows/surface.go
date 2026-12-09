@@ -819,6 +819,26 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	}
 	switch m {
+	case wmNCHitTest:
+		// The content covers the whole client area of a window without a
+		// frame (fullClientArea on Windows 10), so the window itself is never
+		// asked: points land here, and the edges above the content answer
+		// most of them. This is the one fallback, for the moment an edge has
+		// not been laid out yet; the middle stays the UI's, whose drag region
+		// moves the window. Windows 11 keeps its native borders, and never
+		// sends this to the content.
+		if w := s.w; w.fullClientArea() && !w.fullScreen && !w.IsMaximized() && w.hasStyle(wsThickFrame) {
+			if hit, ok := w.resizeHitTest(getXParam(lp), getYParam(lp)); ok {
+				return hit, true
+			}
+		}
+	case wmNCLButtonDown, wmNCLButtonDblClk:
+		// Once the hit test says a border, the system sends the button down
+		// to this child, which cannot resize its parent on its own. Forward
+		// it, and the resize loop starts (resizeedge.go's edge windows
+		// forward too).
+		r, _, _ := procSendMessageW.Call(s.w.hwnd, uintptr(m), wp, lp)
+		return r, true
 	case wmMouseMove, wmLButtonDown, wmLButtonDblClk, wmLButtonUp, wmRButtonDown, wmRButtonDblClk, wmRButtonUp,
 		wmMButtonDown, wmMButtonDblClk, wmMButtonUp, wmXButtonDown, wmXButtonDblClk, wmXButtonUp, wmMouseWheel, wmMouseHWheel:
 		if s.forwardMouse(m, wp, lp) {

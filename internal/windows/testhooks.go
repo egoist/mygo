@@ -165,6 +165,10 @@ func TestMouseActivate(hwnd uintptr, x, y float64) (res uintptr, class string) {
 	return res, syscall.UTF16ToString(buf[:n])
 }
 
+// TestWindowsBuild returns the build number of Windows MyGo runs on, for
+// tests that cover what only Windows 10 or Windows 11 does.
+func TestWindowsBuild() uint32 { return windowsBuild() }
+
 // TestEndMenu leaves the menus, as Escape does.
 func TestEndMenu() { procEndMenu.Call() }
 
