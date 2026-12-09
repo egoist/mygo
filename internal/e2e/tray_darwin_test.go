@@ -292,3 +292,36 @@ func TestTrayRemovable(t *testing.T) {
 		t.Fatal("SetVisible(true) did not restore hidden tray")
 	}
 }
+
+// TestTrayShowsAgainAfterDraggedOut drags a tray icon with an ID out of the
+// menu bar as the user does with ⌘, and checks that the icon shows as the
+// app, quit without destroying it, makes it again under that ID: macOS keeps
+// under the ID that it is hidden, and nothing else would bring it back.
+func TestTrayShowsAgainAfterDraggedOut(t *testing.T) {
+	const name = "e2e.dragged-out"
+	mygo.RunOnMain(func() { darwin.TestForgetStatusItem(name) })
+	defer mygo.RunOnMain(func() { darwin.TestForgetStatusItem(name) })
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: name, Icon: squarePNG()})
+	if err != nil {
+		t.Skip("no tray: ", err)
+	}
+	waitTrayLaidOut(tray)
+	var putBack func()
+	mygo.RunOnMain(func() {
+		darwin.TestDragOutStatusItem(name)
+		putBack = darwin.TestKeepStatusItemDefaults(name)
+	})
+	tray.Destroy()
+	mygo.RunOnMain(putBack)
+
+	tray, err = mygo.NewTray(mygo.TrayOptions{ID: name, Icon: squarePNG()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tray.Destroy()
+	var visible bool
+	mygo.RunOnMain(func() { visible = darwin.TestStatusItemVisible(name) })
+	if !visible {
+		t.Error("the icon the user dragged out stays hidden as the app makes it again")
+	}
+}

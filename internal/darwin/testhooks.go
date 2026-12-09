@@ -2017,3 +2017,73 @@ func TestClearStatusItemVisible(name string) {
 		send(defaults, "removeObjectForKey:", uintptr(nsString("NSStatusItem VisibleCC "+name)))
 	})
 }
+
+// TestDragOutStatusItem hides the tray icon named name, as the user does by
+// dragging it out of the menu bar with ⌘; macOS keeps that it is hidden in
+// the app's defaults.
+func TestDragOutStatusItem(name string) {
+	for _, t := range theBackend.trays {
+		if t.autosave == name {
+			withPool(func() { send(t.item, "setVisible:", 0) })
+		}
+	}
+}
+
+// TestStatusItemVisible reports whether the tray icon named name shows in
+// the menu bar.
+func TestStatusItemVisible(name string) (visible bool) {
+	for _, t := range theBackend.trays {
+		if t.autosave == name {
+			visible = sendBool(t.item, "isVisible")
+		}
+	}
+	return visible
+}
+
+// TestForgetStatusItem deletes what macOS keeps in the app's defaults for
+// the tray icon named name: its place and whether it shows.
+func TestForgetStatusItem(name string) {
+	withPool(func() {
+		defaults := send(class("NSUserDefaults"), "standardUserDefaults")
+		for k := range statusItemDefaults(defaults, name) {
+			send(defaults, "removeObjectForKey:", uintptr(nsString(k)))
+		}
+	})
+}
+
+// TestKeepStatusItemDefaults keeps what macOS keeps in the app's defaults for
+// the tray icon named name, and returns a function that puts it back, as
+// after an app that quit without destroying its icon: removing the status
+// item deletes it.
+func TestKeepStatusItemDefaults(name string) (putBack func()) {
+	kept := map[string]id{}
+	withPool(func() {
+		for k, v := range statusItemDefaults(send(class("NSUserDefaults"), "standardUserDefaults"), name) {
+			kept[k] = retain(v)
+		}
+	})
+	return func() {
+		withPool(func() {
+			defaults := send(class("NSUserDefaults"), "standardUserDefaults")
+			for k, v := range kept {
+				send(defaults, "setObject:forKey:", uintptr(v), uintptr(nsString(k)))
+				release(v)
+			}
+		})
+	}
+}
+
+// statusItemDefaults is the keys and values macOS keeps in defaults for the
+// status item with the autosave name name.
+func statusItemDefaults(defaults id, name string) map[string]id {
+	dict := send(defaults, "dictionaryRepresentation")
+	keys := send(dict, "allKeys")
+	found := map[string]id{}
+	for i := range sendInt(keys, "count") {
+		k := send(keys, "objectAtIndex:", uintptr(i))
+		if s := goString(k); strings.HasPrefix(s, "NSStatusItem ") && strings.HasSuffix(s, " "+name) {
+			found[s] = send(dict, "objectForKey:", uintptr(k))
+		}
+	}
+	return found
+}
