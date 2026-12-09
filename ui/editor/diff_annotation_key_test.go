@@ -179,3 +179,28 @@ func TestDiffAnnotationKeysRemainIndependent(t *testing.T) {
 		t.Fatalf("RenderAnnotation counts after moving one: %v", made)
 	}
 }
+
+// Two annotations given the same Key both show, the second keyed by its
+// line as one without a key.
+func TestDiffAnnotationSameKeyTwice(t *testing.T) {
+	old := strings.Repeat("same line\n", 30)
+	nw := strings.Replace(old, "same line\n", "changed line\n", 1)
+	d := &DiffState{
+		Layout: DiffUnified,
+		Old:    NewBuffer(old),
+		New:    NewBuffer(nw),
+		Annotations: []DiffAnnotation{
+			{Side: DiffNew, Line: 1, Height: 40, Key: "dup"},
+			{Side: DiffNew, Line: 2, Height: 40, Key: "dup"},
+		},
+	}
+	d.RenderAnnotation = func(a DiffAnnotation) { ui.Text(fmt.Sprintf("note on %d", a.Line)) }
+	tt := newTester(func() {
+		DiffView(d).Style(fillStyle)
+	}, 500, 600)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("note on 1") || !tt.HasText("note on 2") {
+		t.Fatalf("both annotations of one key: %q", tt.Texts())
+	}
+}

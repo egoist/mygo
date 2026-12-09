@@ -617,8 +617,12 @@ func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
 		if a.Key != nil {
 			// A key names the annotation while it is mounted, not the line
 			// it happens to be on. Keep the element, and what it holds, as
-			// the annotation moves.
-			key = fmt.Sprint("annotation keyed ", a.Side, " ", a.Key)
+			// the annotation moves; a key given twice keys the second by its
+			// line, as one without a key.
+			keyed := fmt.Sprint("annotation keyed ", a.Side, " ", a.Key)
+			if n := d.elems[keyed]; n == nil || n.pass != d.partsPass {
+				key = keyed
+			}
 		}
 		el := d.elem(key, func(e ui.Element) {
 			e.OnPointer(func(ui.PointerEvent) {})
