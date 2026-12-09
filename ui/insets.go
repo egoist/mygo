@@ -92,3 +92,59 @@ func (e *engine) extendUnderBottom() {
 	}
 	walk(e.root, 0)
 }
+
+func (e *engine) titleScrollSurface() platform.TitleScrollSurface {
+	if s, ok := e.host.(platform.TitleScrollSurface); ok {
+		return s
+	}
+	if h, ok := e.host.(*windowHost); ok {
+		if s, ok := h.conn.Surface.(platform.TitleScrollSurface); ok {
+			return s
+		}
+	}
+	return nil
+}
+
+// extendUnderTop has vertical scroll containers that start at the window's top
+// inset extend upward under it, shifting their children down by that inset so
+// content begins clear of the bar and slides behind it while scrolling.
+func (e *engine) extendUnderTop() {
+	if e.titleScrollSurface() == nil {
+		return
+	}
+	t := float32(e.insets.Top)
+	if t <= 0 {
+		return
+	}
+	near := func(a, b float32) bool { return a-b < 0.5 && b-a < 0.5 }
+	var walk func(id nodeID, y float32)
+	walk = func(id nodeID, y float32) {
+		for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+			n := e.n(c)
+			cy := y + n.y
+			if _, sy := e.style(c).scrolls(); !sy {
+				walk(c, cy)
+				continue
+			}
+			x := e.x(c)
+			if x.virt != nil {
+				continue
+			}
+			if x.underTop == t && near(cy, 0) || !near(cy, t) {
+				continue
+			}
+			n.y -= t
+			n.h += t
+			x.contentH += t
+			x.underTop = t
+			for k := e.firstKid(c); k != 0; k = e.nextKid(k, c) {
+				e.n(k).y += t
+			}
+			e.mark(c, dirtyPaint)
+			for p := n.parent; p != 0; p = e.n(p).parent {
+				e.n(p).flags |= flagOverflows
+			}
+		}
+	}
+	walk(e.root, 0)
+}

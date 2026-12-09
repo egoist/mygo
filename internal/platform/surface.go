@@ -308,6 +308,12 @@ type StackSurface interface {
 	StackShown()
 }
 
+// TitleScrollSurface is a Surface whose host navigation bar tracks the
+// page's vertical scroll offset (e.g. iOS large title collapse).
+type TitleScrollSurface interface {
+	SetTitleScroll(y float64)
+}
+
 // StackScreen is a screen of a StackSurface's stack: a page of a Router,
 // Key telling it apart from the other pages.
 type StackScreen struct {

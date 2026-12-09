@@ -1435,9 +1435,10 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		// The pad gives way to r, which shows whole when it fits.
 		px := min(pad*k, max((box.W-r.W)/2, 0))
 		py := min(pad*k, max((box.H-r.H)/2, 0))
-		// What goes on under the bottom inset, as under the keyboard,
-		// is out of view there.
-		box.H = max(box.H-x.under*k, 0)
+		// What goes on under the top or bottom inset, as under a bar or the
+		// keyboard, is out of view there.
+		box.Y += x.underTop * k
+		box.H = max(box.H-(x.under+x.underTop)*k, 0)
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.

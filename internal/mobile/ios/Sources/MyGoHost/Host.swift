@@ -184,6 +184,9 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
         return SetStackReply()
     }
     func stackShown(_ c: StackShownCall) { windows[c.id].map { Navigation.shared.stackShown($0) } }
+    func setTitleScroll(_ c: SetTitleScrollCall) {
+        if let w = windows[c.id] { Navigation.shared.setTitleScroll(w, y: c.y) }
+    }
     func popWindow(_ c: PopWindowCall) {
         guard let w = windows[c.id] else { return }
         Navigation.shared.pop(w, animated: c.animated)
