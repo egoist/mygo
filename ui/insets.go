@@ -93,16 +93,17 @@ func (e *engine) extendUnderBottom() {
 	walk(e.root, 0)
 }
 
+// titleScrollSurface is the surface whose bars follow the page's scroll,
+// or nil.
 func (e *engine) titleScrollSurface() platform.TitleScrollSurface {
-	if s, ok := e.host.(platform.TitleScrollSurface); ok {
-		return s
+	s, ok := e.host.(platform.TitleScrollSurface)
+	if h, isWindow := e.host.(*windowHost); !ok && isWindow {
+		s, ok = h.conn.Surface.(platform.TitleScrollSurface)
 	}
-	if h, ok := e.host.(*windowHost); ok {
-		if s, ok := h.conn.Surface.(platform.TitleScrollSurface); ok {
-			return s
-		}
+	if !ok || !s.TitleScrolls() {
+		return nil
 	}
-	return nil
+	return s
 }
 
 // extendUnderTop has vertical scroll containers that start at the window's top

@@ -308,9 +308,15 @@ type StackSurface interface {
 	StackShown()
 }
 
-// TitleScrollSurface is a Surface whose host navigation bar tracks the
-// page's vertical scroll offset (e.g. iOS large title collapse).
+// TitleScrollSurface is a Surface whose host's bars follow the page's
+// vertical scroll, as iOS's navigation bar collapses its large title as the
+// page scrolls under it. The page's scroll views then start under the top
+// inset, their content below it, and slide under the bars.
 type TitleScrollSurface interface {
+	// TitleScrolls reports whether the bars follow the page (iOS's do;
+	// Android's, which nothing covers the page with, don't).
+	TitleScrolls() bool
+	// SetTitleScroll tells the host how far the page is scrolled down.
 	SetTitleScroll(y float64)
 }
 

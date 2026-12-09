@@ -72,6 +72,8 @@ type titleScrollHost struct {
 	scrolls []float64
 }
 
+func (h *titleScrollHost) TitleScrolls() bool { return true }
+
 func (h *titleScrollHost) SetTitleScroll(y float64) {
 	h.scrolls = append(h.scrolls, y)
 }
