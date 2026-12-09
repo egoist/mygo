@@ -33,6 +33,10 @@ func TestDirectManipulation(hwnd uintptr, any bool, x, y float64) (sx, sy int32,
 	return pt.X, pt.Y, d.hits, d.sent, d.stop == nil, true
 }
 
+// TestWindowUnder describes the window at a point of the screen, in
+// pixels, for a test's report of where its input went.
+func TestWindowUnder(x, y int32) string { return windowAt(point{x, y}) }
+
 // TestInjectTouch drags a finger through points on the screen, in pixels,
 // a point each interval, with the system's touch injection, and lifts it
 // at the last. It must run off the main thread, which takes the input

@@ -29,7 +29,7 @@ func TestContentWindowTouchpadScroll(t *testing.T) {
 	var frames, precise, notches, momentum atomic.Int32
 	var content ui.Element // main thread only
 	w := newWindow(t, mygo.WindowOptions{
-		Title: "Touchpad", Width: 400, Height: 400, X: 40, Y: 40,
+		Title: "Touchpad", Width: 400, Height: 400, X: 300, Y: 200,
 		Content: ui.View(func() {
 			ui.ScrollView().Style(fill).Draw(countFrames(&frames)).
 				OnScroll(func(ev ui.ScrollEvent) bool {
@@ -69,7 +69,8 @@ func TestContentWindowTouchpadScroll(t *testing.T) {
 	to := at(200, 100)
 	defer func() {
 		if t.Failed() {
-			t.Logf("the viewport: %+v; scrolled %v DIPs; %d precise, %d momentum, %d notched events", at(0, 0), scrolled(), precise.Load(), momentum.Load(), notches.Load())
+			t.Logf("the viewport: %+v; scrolled %v DIPs; %d precise, %d momentum, %d notched events; under the finger: %s",
+				at(0, 0), scrolled(), precise.Load(), momentum.Load(), notches.Load(), onMain(func() string { return win.TestWindowUnder(from.x, from.y) }))
 		}
 	}()
 	dpi := float64(from.y-to.y) / 200
