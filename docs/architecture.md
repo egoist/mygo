@@ -848,9 +848,10 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   the maximize button opens no snap layouts while the window is not
   maximized. Windows 10, which has no snap layouts, keeps none: over a
   window that keeps any of its top it draws its whole title bar. A
-  resizable frameless window on Windows 10 takes the visible pixel of its
-  borders into its client area too, where the content covers the line DWM
-  draws there, white whatever the content (#916), and its frame is not
+  resizable window without a caption on Windows 10 takes the visible pixel
+  of its borders into its client area too, where the content covers the
+  line DWM draws there, white while it is active whatever the content
+  (#916, #3197), and its frame is not
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
   extend it by a pixel, without which a window with no borders has no
@@ -3898,12 +3899,15 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  asks `has`. `internal/styleattr/units*.go`, the table of units (an
   offset, a size and a kind each, six bytes; their names in `UnitNames`,
   which only the inspector and tests read) and the layout `Mem` shares
   with `cstyle`, is generated from `cstyle` by `go test ./ui -run
-  TestStyleUnits -update`. Each window's `styleTable`
-  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  TestStyleUnits -update`: `units.go` what every target shares,
+  `units64.go` and `units32.go` the offsets on 64-bit and on 32-bit
+  targets (386, arm), whose pointers are smaller, both written on any
+  host from `cstyle` laid out as gc lays it out there. Each window's
+  `styleTable` interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
   `node.style` merges the app's layers over it, and `node.rstyle` caches

@@ -615,6 +615,13 @@ var (
 	partStatus = style.Of(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.MinWidth(64))
 )
 
+// themeRadius rounds a bar's corners by the window theme's Radius, as
+// the controls in it are.
+func themeRadius() style.Attr {
+	c := ui.Current()
+	return style.Radius(func() float32 { return max(c.Theme().Radius, 0) })
+}
+
 // DefaultFindBar fills bar with the editor's own find bar: the query and
 // its options, the count of matches and the buttons going through them,
 // and the replacement below it while replacing. In a narrow editor it
@@ -622,7 +629,7 @@ var (
 // hiding the replacement and the close button.
 func DefaultFindBar(bar ui.Element, f *FindBar) {
 	tx := f.ed.texts
-	bar.Style(partPanel)
+	bar.Style(partPanel, themeRadius())
 	size := f.Size()
 	button := func(label, tip string, fn func()) ui.Element {
 		return ui.Button(label).Label(tip).Tooltip(tip).Style(partButton).OnClick(fn)
@@ -727,7 +734,7 @@ func (g *GoToLineBar) Close() {
 // field, and where the caret is.
 func DefaultGoToLine(bar ui.Element, g *GoToLineBar) {
 	tx := g.ed.texts
-	bar.Style(partPanel, style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8))
+	bar.Style(partPanel, themeRadius(), style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8))
 	g.Input(ui.TextInput(g.Text()).Placeholder(g.Range().Peek())).Label(tx.GoToLine()).Style(partField)
 	ui.Text(g.Status()).Style(partStatus)
 }
