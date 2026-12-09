@@ -655,15 +655,24 @@ object Navigation {
         val s = sheetOf(w) ?: return null
         val decor = s.dialog?.window?.decorView ?: return IntArray(5)
         if (decor.width == 0 || decor.height == 0) return IntArray(5)
-        val loc = IntArray(2)
-        w.view.getLocationInWindow(loc)
+        // Walk layout positions up to the dialog's decor view: BottomSheetBehavior
+        // offsets design_bottom_sheet via top, while Navigation.push animates
+        // translationX (which getLocationInWindow would wrongly count as right inset).
+        var x = 0
+        var y = 0
+        var v: View? = w.view
+        while (v != null && v !== decor) {
+            x += v.left
+            y += v.top
+            v = v.parent as? View
+        }
         val vw = if (w.view.width > 0) w.view.width else decor.width
         val vh = if (w.view.height > 0) w.view.height else decor.height
-        val top = maxOf(0, s.bars.top - loc[1])
-        val left = maxOf(0, s.bars.left - loc[0])
-        val bottom = maxOf(0, (loc[1] + vh) - (decor.height - s.bars.bottom))
-        val right = maxOf(0, (loc[0] + vw) - (decor.width - s.bars.right))
-        val ime = maxOf(0, (loc[1] + vh) - (decor.height - s.ime.bottom))
+        val top = maxOf(0, s.bars.top - y)
+        val left = maxOf(0, s.bars.left - x)
+        val bottom = maxOf(0, (y + vh) - (decor.height - s.bars.bottom))
+        val right = maxOf(0, (x + vw) - (decor.width - s.bars.right))
+        val ime = maxOf(0, (y + vh) - (decor.height - s.ime.bottom))
         return intArrayOf(top, left, bottom, right, ime)
     }
 
