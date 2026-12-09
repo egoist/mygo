@@ -119,6 +119,14 @@ func DiffView(d *DiffState) ui.Element {
 		}
 	}
 	root.Placer(&diffPlacer{d})
+	// A change of the window's theme only paints again, while the
+	// separators are made with the theme's colors as the viewer is laid
+	// out: it lays out again, which makes them anew (placeSeparators).
+	ui.Watch(c.Theme, func(_, prev *ui.Theme) {
+		if prev != nil && d.mounts == mount {
+			d.update()
+		}
+	})
 	// The wheel over what is over the lines, as a separator, scrolls the
 	// diff.
 	root.OnScroll(func(ev ui.ScrollEvent) bool {
@@ -505,6 +513,9 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 		default:
 			return
 		}
+		// Made again as the theme changes, whose colors it is built
+		// with.
+		key += fmt.Sprint(" look ", ed.lookGen)
 		label, desc := s.Header, ""
 		if s.Lines > 0 {
 			label = tx.UnmodifiedLines(s.Lines)
