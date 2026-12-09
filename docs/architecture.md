@@ -848,9 +848,10 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   the maximize button opens no snap layouts while the window is not
   maximized. Windows 10, which has no snap layouts, keeps none: over a
   window that keeps any of its top it draws its whole title bar. A
-  resizable frameless window on Windows 10 takes the visible pixel of its
-  borders into its client area too, where the content covers the line DWM
-  draws there, white whatever the content (#916), and its frame is not
+  resizable window without a caption on Windows 10 takes the visible pixel
+  of its borders into its client area too, where the content covers the
+  line DWM draws there, white while it is active whatever the content
+  (#916, #3197), and its frame is not
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
   extend it by a pixel, without which a window with no borders has no
@@ -1207,7 +1208,14 @@ exclude `ios` and `android`, which their constraints otherwise include.
   on its stack, a `UINavigationController` on iOS and a page with a
   `MaterialToolbar` on Android, and the user's back (the bar's button,
   iOS's edge swipe, Android's back) pops it, which the host reports
-  (`Popped`) and the core takes as a close. A `ui.Router` with
+  (`Popped`) and the core takes as a close. `mygo.PresentSheet` presents a
+  window modally as a native sheet (`UISheetPresentationController` on iOS,
+  Material's `BottomSheetDialog` on Android, wrapped in its own stack so
+  `Push` and `Router.SystemStack` work inside sheets too), with detents
+  (`SetSheetDetent`, `SheetDetent`), `DismissSheet` / `SheetDismissed`, and
+  scroll-to-sheet handoff for native UI via `ScrollsAt`
+  (`platform.SurfaceScrollsAt`, answered by `ui/touch.go`'s `takesVerticalDrag`).
+  A `ui.Router` with
   `SystemStack` shows its history as a window's stack
   (`platform.StackSurface`, `ui/router_stack.go`): as the router moves,
   before the frame that shows the new page presents, the core sends the
@@ -1460,7 +1468,30 @@ document start into the main frame. It installs:
   selected instead. Being JavaScript, it works the same in every engine.
 
 The transport is `window.webkit.messageHandlers.mygo.postMessage` on both
-WebKit platforms and `window.chrome.webview.postMessage` on WebView2.
+WebKit platforms and `window.chrome.webview.postMessage` on WebView2, but
+for older WebKit on macOS. WebKit before 622 (Safari 26, which older macOS
+gets with Safari's updates) turns the body of every script message, and
+the value `callAsyncJavaScript` returns, into an Objective-C object with
+JavaScriptCore on the main thread. That registers the main thread with the
+garbage collector of a VM in the app's process, whose collector scans the
+stacks of the threads it knows from threads of its own; when it catches
+the main thread running Go code, on a goroutine's stack outside the
+thread's, it reads a stack of a negative size and the app dies with
+"Trace/BPT trap: 5" (#3131). There the backend's `BridgeFetch` says so,
+and the bridge (`ipc.ts`) posts its messages with `fetch` to
+`/__mygo/ipc` instead: on the page's own origin when MyGo serves its
+scheme, else on `mygo://localhost` (a dev server's page, a loaded
+string, a file; pages of secure sites keep the script message handler).
+Go takes the request off the scheme handler as bytes (`ipcRequest`), with
+no JavaScriptCore in the app's process. One request goes at a time, with
+the messages posted meanwhile a line each in the next, so that Go gets
+them in order; what the user does that Go acts on before the web view goes
+on (a context menu, a drag, a drop, Escape) goes at once. A page being
+left posts at once too, and a fetch that fails, as when a Content Security
+Policy refuses it, sends its messages, and the page's later ones, to the
+script message handler. There `CallAsyncFunction` has the function throw
+its result between two marks of the process's own, and reads it back from
+the exception's message, which WebKit hands over as a string.
 
 ### The `mygo-runtime` package (`packages/runtime`)
 
@@ -3868,12 +3899,15 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  asks `has`. `internal/styleattr/units*.go`, the table of units (an
   offset, a size and a kind each, six bytes; their names in `UnitNames`,
   which only the inspector and tests read) and the layout `Mem` shares
   with `cstyle`, is generated from `cstyle` by `go test ./ui -run
-  TestStyleUnits -update`. Each window's `styleTable`
-  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  TestStyleUnits -update`: `units.go` what every target shares,
+  `units64.go` and `units32.go` the offsets on 64-bit and on 32-bit
+  targets (386, arm), whose pointers are smaller, both written on any
+  host from `cstyle` laid out as gc lays it out there. Each window's
+  `styleTable` interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
   `node.style` merges the app's layers over it, and `node.rstyle` caches
@@ -5274,7 +5308,12 @@ closed window is retained.
     (lavapipe) is refused, unless `MYGO_GPU=1`: lavapipe draws slower than
     `internal/raster` and costs as much memory as a driver.
     `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
-    otherwise an integrated GPU comes before a discrete one. A window's
+    otherwise the renderer takes the first GPU in Vulkan's order, as GTK's
+    Vulkan renderer does, so that GTK composites frames drawn on its own
+    GPU: on a laptop with two, a frame drawn on the other GPU crosses
+    between them in the linear format, which NVIDIA's driver fails to
+    import from an Intel GPU. Mesa's device-select layer puts the
+    compositor's GPU first in both processes' lists. A window's
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since

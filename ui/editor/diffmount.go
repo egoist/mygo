@@ -22,18 +22,11 @@ func DiffView(d *DiffState) ui.Element {
 	if d.New == nil {
 		d.New = NewBuffer("")
 	}
-	// The texts compared: a large comparison runs off the main thread
-	// for a window showing them, which draws again once it is done.
-	if d.unwatch != nil {
-		d.unwatch()
-	}
-	d.unwatch = d.New.watch(func(bool) {
-		c.Post(func() {
-			if d.c != nil {
-				d.update()
-			}
-		})
-	})
+	d.watchNew(c)
+	// A viewer made again while it shows, by a Dynamic, whose cleanup
+	// runs once the new one is made: it is this one's now.
+	d.mounts++
+	mount := d.mounts
 	d.ensure()
 	tx := l10n.In(c.Locale())
 	d.endMark = "  " + tx.NoNewlineAtEnd()
@@ -71,6 +64,9 @@ func DiffView(d *DiffState) ui.Element {
 		// again over the separators, which span the sides, as the line
 		// crosses them. The line comes between the sides, for Tab.
 		if d.Layout == DiffUnified {
+			// No editor of the old text, as there was in a split view
+			// this one is made in place of.
+			d.eds[0].detach()
 			d.oldView.setBuffer(d.Old)
 			d.oldView.sync(nil)
 		} else {
@@ -112,6 +108,14 @@ func DiffView(d *DiffState) ui.Element {
 		}
 	}
 	root.Placer(&diffPlacer{d})
+	// A change of the window's theme only paints again, while the
+	// separators are made with the theme's colors as the viewer is laid
+	// out: it lays out again, which makes them anew (placeSeparators).
+	ui.Watch(c.Theme, func(_, prev *ui.Theme) {
+		if prev != nil && d.mounts == mount {
+			d.update()
+		}
+	})
 	// The wheel over what is over the lines, as a separator, scrolls the
 	// diff.
 	root.OnScroll(func(ev ui.ScrollEvent) bool {
@@ -127,6 +131,9 @@ func DiffView(d *DiffState) ui.Element {
 		return d.eds[1].onScroll(dx, dy)
 	})
 	ui.OnCleanup(func() {
+		if d.mounts != mount {
+			return
+		}
 		if d.unwatch != nil {
 			d.unwatch()
 			d.unwatch = nil
@@ -495,6 +502,9 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 		default:
 			return
 		}
+		// Made again as the theme changes, whose colors it is built
+		// with.
+		key += fmt.Sprint(" look ", ed.lookGen)
 		label, desc := s.Header, ""
 		if s.Lines > 0 {
 			label = tx.UnmodifiedLines(s.Lines)
@@ -713,9 +723,47 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 	n.el.Place(x+2, float32(g.rows-ed.scrollY)+2, 16, v.lineHeight-4)
 }
 
+// followBuffers has the viewer show Old and New as they are now, when
+// the app set other buffers in their place after it was made (Refresh).
+func (d *DiffState) followBuffers() {
+	if d.c == nil {
+		return
+	}
+	if d.Old == nil {
+		d.Old = NewBuffer("")
+	}
+	if d.New == nil {
+		d.New = NewBuffer("")
+	}
+	if ed := &d.eds[0]; ed.c != nil {
+		ed.setBuffer(d.Old)
+	}
+	if ed := &d.eds[1]; ed.c != nil && ed.view.buf != d.New {
+		d.watchNew(d.c)
+		ed.setBuffer(d.New)
+	}
+}
+
+// watchNew follows the edits of the new text: a large comparison runs
+// off the main thread for a window showing them, which draws again once
+// it is done.
+func (d *DiffState) watchNew(c *ui.Context) {
+	if d.unwatch != nil {
+		d.unwatch()
+	}
+	d.unwatch = d.New.watch(func(bool) {
+		c.Post(func() {
+			if d.c != nil {
+				d.update()
+			}
+		})
+	})
+}
+
 // update has the viewer show its state in the next frame: its sides
 // place their lines again, and it what is over them.
 func (d *DiffState) update() {
+	d.followBuffers()
 	for i := range d.eds {
 		d.eds[i].update()
 	}
