@@ -1347,6 +1347,28 @@ func crossingIgnored(controller ptr) bool {
 	return false
 }
 
+// handleInput handles an input event of the content (fn) now, or after
+// the synchronous read of the clipboard under way, in order with the rest
+// (holdInput). The surface, once its window closed, takes none.
+func (s *surface) handleInput(fn func()) {
+	if !inputHeld() {
+		fn()
+		return
+	}
+	holdInput(func() {
+		if !s.w.closed {
+			fn()
+		}
+	})
+}
+
+// sendInput sends an input event as handleInput handles it.
+func (s *surface) sendInput(ev platform.SurfaceEvent) { s.handleInput(func() { s.send(ev) }) }
+
+// testSurfaceEvent, set by the tests, sees each event the content's
+// controller gets, held or not.
+var testSurfaceEvent func(event ptr)
+
 func initSurfaceCallbacks() {
 	b := func() *Backend { return theBackend }
 	// MyGoWidget's class: GtkWidget's, with its functions.
@@ -1460,7 +1482,24 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceEvent = purego.NewCallback(func(controller, event, data ptr) bool {
 		s := b().surfaceOf(data)
-		return s != nil && !s.w.closed && s.event(event)
+		if s == nil || s.w.closed {
+			return false
+		}
+		if testSurfaceEvent != nil {
+			testSurfaceEvent(event)
+		}
+		if inputHeld() {
+			// Held, it is the content's: nothing else takes it after.
+			event = gdkEventRef(event)
+			holdInput(func() {
+				defer gdkEventUnref(event)
+				if !s.w.closed {
+					s.event(event)
+				}
+			})
+			return true
+		}
+		return s.event(event)
 	})
 	cbSurfaceEnter = purego.NewCallback(func(controller ptr, x, y float64, data ptr) {
 		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
@@ -1468,12 +1507,12 @@ func initSurfaceCallbacks() {
 			if ev := gtkEventControllerGetCurrentEvent(controller); ev != 0 {
 				mods = gdkMods(gdkEventGetModifierState(ev))
 			}
-			s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: mods})
+			s.sendInput(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: mods})
 		}
 	})
 	cbSurfaceLeave = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
-			s.send(platform.SurfaceEvent{Kind: platform.PointerLeave})
+			s.sendInput(platform.SurfaceEvent{Kind: platform.PointerLeave})
 		}
 	})
 	// Input methods let go of the widget before it goes, as GtkText has
@@ -1490,17 +1529,21 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			if !s.rawInput() {
-				gtkIMContextFocusIn(s.im)
-			}
-			s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+			s.handleInput(func() {
+				if !s.rawInput() {
+					gtkIMContextFocusIn(s.im)
+				}
+				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+			})
 		}
 	})
 	cbSurfaceFocusOut = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			gtkIMContextFocusOut(s.im)
-			s.down.clear()
-			s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+			s.handleInput(func() {
+				gtkIMContextFocusOut(s.im)
+				s.down.clear()
+				s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+			})
 		}
 	})
 	cbIMCommit = purego.NewCallback(func(im, str, data ptr) {
