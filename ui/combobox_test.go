@@ -209,3 +209,122 @@ func TestAutocompleteActiveDescendant(t *testing.T) {
 		t.Errorf("chose %q, texts %q", city.Peek(), tt.Texts())
 	}
 }
+
+func TestComboboxRefreshesOptionsWhenReopened(t *testing.T) {
+	selected := NewSignal("Arial")
+	// Options read from something no signal follows are read again as
+	// they show again.
+	items := []string{"Arial", "Helvetica"}
+	tt := NewTester(func() {
+		Combobox(selected, func() []string { return items }).Label("Font")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Helvetica") {
+		t.Fatalf("initial options: %q", tt.Texts())
+	}
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Helvetica") {
+		t.Fatal("Escape left the popup open")
+	}
+
+	items = []string{"Arial", "Courier"}
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Courier") || tt.HasText("Helvetica") {
+		t.Fatalf("reopened options: %q", tt.Texts())
+	}
+}
+
+func TestAutocompleteSharesOptions(t *testing.T) {
+	input := NewSignal("")
+	items := []string{"Gopher", "Golang", "Gold"}
+	reads := 0
+	tt := NewTester(func() {
+		Autocomplete(input, func() []string {
+			reads++
+			return items
+		}).Label("Word")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Word"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("go")
+	if !tt.HasText("Gopher") || !tt.HasText("Gold") {
+		t.Fatalf("initial suggestions: %q", tt.Texts())
+	}
+	reads = 0
+	tt.Type("l")
+	if reads != 1 {
+		t.Errorf("read suggestions %d times for one edit, want 1", reads)
+	}
+	if !tt.HasText("Golang") || !tt.HasText("Gold") || tt.HasText("Gopher") {
+		t.Fatalf("updated suggestions: %q", tt.Texts())
+	}
+}
+
+// TestComboboxOptionsChangeWhileOpen checks that the options a combobox
+// shares follow a signal changing while they show, its expanded state
+// with them, and that another combobox keeps its own.
+func TestComboboxOptionsChangeWhileOpen(t *testing.T) {
+	font, size := NewSignal(""), NewSignal("")
+	fonts := NewSignalFunc([]string{"Arial", "Helvetica"}, nil)
+	sizes := []string{"Small", "Large"}
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Combobox(font, fonts).Label("Font")
+			Combobox(size, sizes).Label("Size")
+		})
+	}, 400, 400)
+	defer tt.Close()
+	tt.UseScreenReader()
+	expanded := func() bool {
+		for _, n := range tt.Access().Nodes {
+			if n.Role == platform.RoleComboBox && n.Label == "Font" {
+				return n.States&platform.AccessExpanded != 0
+			}
+		}
+		t.Fatal("no Font combobox")
+		return false
+	}
+	tt.Focus("Font")
+	tt.Key(0, KeyDown)
+	if !tt.HasText("Helvetica") || !expanded() {
+		t.Fatalf("opened: %q", tt.Texts())
+	}
+	fonts.Set([]string{"Arial", "Courier"})
+	tt.Frame()
+	if !tt.HasText("Courier") || tt.HasText("Helvetica") || !expanded() {
+		t.Fatalf("after the options changed: %q", tt.Texts())
+	}
+	// Typing filters the new options.
+	tt.Key(Cmd, KeyA)
+	tt.Type("cou")
+	if !tt.HasText("Courier") || tt.HasText("Arial") {
+		t.Fatalf("filtered: %q", tt.Texts())
+	}
+	// None left hides them, and the combobox is no longer expanded; they
+	// show again as some come back.
+	fonts.Set(nil)
+	tt.Frame()
+	if tt.HasText("Courier") || expanded() {
+		t.Fatalf("without options: %q, expanded %v", tt.Texts(), expanded())
+	}
+	fonts.Set([]string{"Courier New"})
+	tt.Frame()
+	if !tt.HasText("Courier New") || !expanded() {
+		t.Fatalf("options back: %q", tt.Texts())
+	}
+	// The other combobox shows its own.
+	tt.Focus("Size")
+	tt.Key(0, KeyDown)
+	if !tt.HasText("Small") || !tt.HasText("Large") || tt.HasText("Courier New") {
+		t.Fatalf("the other combobox: %q", tt.Texts())
+	}
+}
