@@ -459,3 +459,35 @@ func TestListAndTableIgnoreBubbledKeysFromTextInput(t *testing.T) {
 		t.Errorf("bubbled keys from EditableText mutated list selection: sel %d, set %v", lsel.Peek(), chosenKeys(lset))
 	}
 }
+
+// In a table whose rows reorder, a press on a cell out of the block, on
+// one of several rows chosen, keeps the rows for the drag, as without
+// CellSelect, and the release chooses the cell alone.
+func TestCellSelectReorderHoldsRowsOutOfBlock(t *testing.T) {
+	var moved []int
+	s := cellTable(6, 3, 0, func(tb *TableElement[int, int]) {
+		tb.Reorder(func(rows []int, to int) { moved = slices.Clone(rows) })
+	})
+	tt := s.tt
+	tt.Click("r1c1")
+	clickWith(tt, "r2c2", Shift)
+	s.want(t, "2x2 block", []int{1, 2}, ColumnRange{Cursor: "B", Anchor: "A"}, []string{"A", "B"})
+
+	p13 := textBox(tt, "r1c3").Center()
+	tt.Press(p13, 0)
+	s.want(t, "press r1c3 out of the block", []int{1, 2}, ColumnRange{Cursor: "B", Anchor: "A"}, []string{"A", "B"})
+	tt.Release(p13)
+	s.want(t, "release r1c3", []int{1}, ColumnRange{Cursor: "C", Anchor: "C"}, []string{"C"})
+
+	// The drag carries both rows chosen.
+	tt.Click("r1c1")
+	clickWith(tt, "r2c2", Shift)
+	p43 := textBox(tt, "r4c3").Center()
+	tt.Press(p13, 0)
+	tt.MoveTo(Point{p13.X, p13.Y + 8})
+	tt.MoveTo(p43)
+	tt.Release(p43)
+	if !slices.Equal(moved, []int{1, 2}) {
+		t.Errorf("drag from r1c3 moved rows %v, want [1 2]", moved)
+	}
+}

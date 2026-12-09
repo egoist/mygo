@@ -415,7 +415,10 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 			}
 			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil {
 				hold := l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key)
-				if l.across != nil && l.across.chosen != nil {
+				if l.across != nil && l.across.chosen != nil && l.reorder == nil && l.out == nil {
+					// A drag over the cells chooses them: the press
+					// waits only inside the block. Rows that drag out
+					// or reorder keep all those chosen for the drag.
 					hold = l.across.chosen(l.ch.set.PeekHas(r.key), ev.Window)
 				}
 				if hold {
