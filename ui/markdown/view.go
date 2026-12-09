@@ -155,6 +155,14 @@ type Options struct {
 	// Code, Math or HTML makes, it shares that view's, whose Copy as
 	// Markdown copies its text as the Markdown of its own source.
 	ShareSelection bool
+	// Marks, when set, returns the runs of the source to mark, as a find
+	// field marks its matches: each shows on its Background, under the
+	// text of paragraphs, headings, cells, inline code and code blocks,
+	// cut where markup cuts it. The view follows it as a binding does, so
+	// a change repaints the marked runs without parsing again. The app
+	// finds, in the source it gives the view; ViewElement.ScrollToMark
+	// brings a mark into view.
+	Marks func() []Mark
 
 	images sync.Map // url → *imageEntry
 }
@@ -311,6 +319,8 @@ type viewState struct {
 	// (followResolvers).
 	texts  []textRow
 	synced *ui.Signal[int]
+	// marks are Options.Marks', sorted by Start, nil without it.
+	marks *ui.Memo[[]Mark]
 }
 
 // textRow is the row of a paragraph, a heading or a cell, and its block.
@@ -359,6 +369,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	th := &st.th
 	sv := style.Of(style.FontSize(th.FontSize), style.LineHeight(th.LineHeight), style.TextColor(th.Text), style.Font(th.Font))
 	root := ui.Column().BaseStyle(sv)
+	st.followMarks()
 	ui.OnCleanup(func() {
 		if st.ticking {
 			st.stopTick()
@@ -788,6 +799,9 @@ type pieceRow struct {
 	// spans are its words, and cur those it was given last.
 	spans *ui.Signal[[]ui.Span]
 	cur   []ui.Span
+	// srcs are where its spans come from in the source, kept while the
+	// view has Options.Marks.
+	srcs []runMark
 	// link is what a link does, tip what its tooltip says.
 	link paraLink
 	tip  *ui.Signal[string]
@@ -861,8 +875,11 @@ func (st *viewState) syncPieces(r *blockRow) {
 			row.size.Set([3]float32{row.obj.w, row.obj.h, row.obj.depth})
 			// It may draw otherwise at the same size.
 			row.el.Repaint()
-		} else if spans := p.spans[from:pc.end]; !slices.EqualFunc(spans, row.cur, sameSpan) {
+		} else if spans := p.spans[from:pc.end]; !slices.EqualFunc(spans, row.cur, sameSpan) || st.marks != nil && !slices.Equal(p.marks[from:pc.end], row.srcs) {
 			row.cur = spans
+			if st.marks != nil {
+				row.srcs = slices.Clone(p.marks[from:pc.end])
+			}
 			row.spans.Set(spans)
 		}
 		from = pc.end
@@ -1147,7 +1164,7 @@ func (st *viewState) text(r *blockRow, s style.Attr) ui.Element {
 // itself at its size, standing on the baseline.
 func (st *viewState) piece(row *pieceRow) {
 	if row.kind&pieceObject == 0 {
-		el := ui.Spans(row.spans)
+		el := st.spansOf(row.spans, &row.srcs)
 		if row.kind&pieceLink != 0 {
 			st.linkOf(el, row)
 		}

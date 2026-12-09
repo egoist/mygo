@@ -118,6 +118,33 @@ within another, as one a `Code` hook makes of a block of Markdown, shares
 that view's, whose Copy as Markdown copies its text as the Markdown of its
 own source.
 
+## Marking text
+
+`Marks` marks runs of the source, as a find field marks its matches
+([find bar](find-bar.md)): each `markdown.Mark` is a range of byte offsets
+in the source, shown on its `Background` (and, unless zero, in its `Text`
+color) under the text of paragraphs, headings, cells, inline code and
+code blocks, cut where markup cuts it. The view follows the function as a
+binding does: a change repaints the marked runs without parsing again.
+The app finds, in the source it gives the view; `ScrollToMark(i)` brings
+the block of the i-th mark, in order of `Start`, into view.
+
+```go
+opts.Marks = func() []markdown.Mark {
+	var marks []markdown.Mark
+	for k, at := range matches(reply.Text, query.Get()) {
+		bg := match
+		if k == current.Get() {
+			bg = currentMatch
+		}
+		marks = append(marks, markdown.Mark{Start: at, End: at + len(query.Get()), Background: bg})
+	}
+	return marks
+}
+view := markdown.Stream(text, done, &opts)
+ui.Watch(current.Get, func(i, _ int) { view.ScrollToMark(i) })
+```
+
 ## Links, mentions, and images
 
 By default, links to `http`, `https`, and `mailto` addresses open in the

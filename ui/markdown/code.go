@@ -50,6 +50,10 @@ type codeState struct {
 	ends   []uint64
 	toks   [][]syntax.Token
 	chunks []*codeChunk
+	// starts and pads are where each line starts in the source, and how
+	// many spaces it begins with that the source does not hold there,
+	// kept while the view has Options.Marks.
+	starts, pads []int
 	// list is the chunks shown, text the code and open whether it is
 	// still being written; copied says the code was copied a moment ago.
 	list   *ui.Signal[[]*codeChunk]
@@ -62,7 +66,10 @@ type codeState struct {
 // that a block growing as it streams lays out only its last chunk anew.
 type codeChunk struct {
 	spans *ui.Signal[[]ui.Span]
-	ok    bool
+	// srcs are where its spans come from in the source, kept while the
+	// view has Options.Marks.
+	srcs []runMark
+	ok   bool
 }
 
 const chunkLines = 32
@@ -133,6 +140,20 @@ func (st *viewState) highlight(cs *codeState, i int) {
 	for k := k0 / chunkLines; k < chunks; k++ {
 		cs.chunks[k].ok = false
 	}
+	if st.marks != nil {
+		// Marks are in the source: a chunk whose lines moved in it, as
+		// text before the block changed, is made anew.
+		src := d.Source()
+		cs.starts, cs.pads = slices.Grow(cs.starts[:min(len(cs.starts), n)], n)[:n], slices.Grow(cs.pads[:min(len(cs.pads), n)], n)[:n]
+		for k := range n {
+			line, start := d.Line(i, k)
+			pad := linePad(src, line, start)
+			if cs.starts[k] != start || cs.pads[k] != pad {
+				cs.starts[k], cs.pads[k] = start, pad
+				cs.chunks[k/chunkLines].ok = false
+			}
+		}
+	}
 	cc := st.th.CodeColors
 	for k, ch := range cs.chunks {
 		if ch.ok {
@@ -167,6 +188,9 @@ func (st *viewState) highlight(cs *codeState, i int) {
 		}
 		if len(spans) == 0 {
 			spans = append(spans, ui.Span{Text: " "})
+		}
+		if st.marks != nil {
+			ch.srcs = codeSources(d.Source(), cs, first, last, spans)
 		}
 		ch.spans.Set(spans)
 		ch.ok = true
@@ -292,7 +316,7 @@ func (b *CodeBlockView) Body() ui.Element {
 		}
 		ui.Column().Style(col).Children(func() {
 			ui.For(b.cs.list, func(ch *codeChunk) *codeChunk { return ch }, func(ch *codeChunk) {
-				st.note(ui.Spans(ch.spans).Style(style.NoWrap(!st.o.WrapCode)), b.r, ch, 0)
+				st.note(st.spansOf(ch.spans, &ch.srcs).Style(style.NoWrap(!st.o.WrapCode)), b.r, ch, 0)
 			})
 		})
 	})
