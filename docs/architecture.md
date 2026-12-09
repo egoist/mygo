@@ -3899,12 +3899,15 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  asks `has`. `internal/styleattr/units*.go`, the table of units (an
   offset, a size and a kind each, six bytes; their names in `UnitNames`,
   which only the inspector and tests read) and the layout `Mem` shares
   with `cstyle`, is generated from `cstyle` by `go test ./ui -run
-  TestStyleUnits -update`. Each window's `styleTable`
-  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  TestStyleUnits -update`: `units.go` what every target shares,
+  `units64.go` and `units32.go` the offsets on 64-bit and on 32-bit
+  targets (386, arm), whose pointers are smaller, both written on any
+  host from `cstyle` laid out as gc lays it out there. Each window's
+  `styleTable` interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
   `node.style` merges the app's layers over it, and `node.rstyle` caches
