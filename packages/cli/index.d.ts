@@ -437,6 +437,14 @@ export interface AndroidConfig {
    * (default: `false`).
    */
   v1Signing?: boolean;
+  /**
+   * The fully qualified name of the launcher's entry, for an app moving to
+   * MyGo from one whose launcher activity had another, as
+   * `com.example.app.MainActivity`: launchers keep home-screen icons and
+   * pinned shortcuts by it. The entry is then an activity-alias of MyGo's
+   * activity under this name, the only one the launcher shows.
+   */
+  launcherAlias?: string;
 }
 
 /** An icon of two layers. */

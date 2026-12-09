@@ -57,6 +57,7 @@ func TestMobileConfigValidate(t *testing.T) {
 		`{"android": {"adaptiveIcon": {"foreground": "a.png"}}}`:                  "background",
 		`{"android": {"adaptiveIcon": {"foreground": "a", "background": "#12"}}}`: "background",
 		`{"android": {"splash": "#12345g"}}`:                                      "splash",
+		`{"android": {"launcherAlias": ".MainActivity"}}`:                         "launcherAlias",
 	} {
 		dir := t.TempDir()
 		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(config))
@@ -68,7 +69,7 @@ func TestMobileConfigValidate(t *testing.T) {
 	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{
 		"ios": {"associatedDomains": ["example.com", "webcredentials:example.com", "applinks:*.example.com?mode=developer"],
 			"launchScreen": {"background": "#102030"}, "backgroundModes": ["audio"]},
-		"android": {"appLinks": ["example.com", "*.example.org", "example.net/s", "example.net/open/app"], "splash": "#fff",
+		"android": {"appLinks": ["example.com", "*.example.org", "example.net/s", "example.net/open/app"], "splash": "#fff", "launcherAlias": "com.example.old.MainActivity",
 			"adaptiveIcon": {"foreground": "fg.png", "background": "#102030"}}
 	}`))
 	if _, err := loadConfig(dir); err != nil {
@@ -516,6 +517,40 @@ func TestAndroidABIs(t *testing.T) {
 	}
 	if want := `prop("mygoAbis")?.let { ndk { abiFilters +=`; !strings.Contains(string(src), want) {
 		t.Errorf("build.gradle.kts has no %s", want)
+	}
+}
+
+// A launcherAlias moves the launcher's entry to an activity-alias of that
+// name, so an app replacing one whose launcher activity had it keeps its
+// home-screen icons; MyGoActivity then has no entry of its own, and the
+// launcher shows one icon. Without it the manifest is as before.
+func TestAndroidLauncherAlias(t *testing.T) {
+	plain := string(androidManifest(&Config{}, nil))
+	if strings.Contains(plain, "activity-alias") || !strings.Contains(plain, `<category android:name="android.intent.category.LAUNCHER" />`) {
+		t.Errorf("manifest without launcherAlias:\n%s", plain)
+	}
+	c := &Config{URLSchemes: []string{"myapp"}, Android: Android{LauncherAlias: "com.example.old.MainActivity"}}
+	m := string(androidManifest(c, nil))
+	if n := strings.Count(m, "android.intent.category.LAUNCHER"); n != 1 {
+		t.Errorf("%d launcher entries, want 1:\n%s", n, m)
+	}
+	act := strings.Index(m, `android:name="dev.mygo.MyGoActivity"`)
+	end := strings.Index(m, "</activity>")
+	alias := strings.Index(m, `<activity-alias
+            android:name="com.example.old.MainActivity"
+            android:targetActivity="dev.mygo.MyGoActivity"
+            android:exported="true">`)
+	aliasEnd := strings.Index(m, "</activity-alias>")
+	// Android wants the target before its alias.
+	if act < 0 || end < act || alias < end || aliasEnd < alias {
+		t.Fatalf("want MyGoActivity, then the alias:\n%s", m)
+	}
+	if body := m[alias:aliasEnd]; !strings.Contains(body, "android.intent.action.MAIN") || !strings.Contains(body, "android.intent.category.LAUNCHER") {
+		t.Errorf("alias has no launcher entry:\n%s", body)
+	}
+	// Links still reach the activity itself.
+	if !strings.Contains(m[act:end], `<data android:scheme="myapp" />`) {
+		t.Errorf("the URL scheme left MyGoActivity:\n%s", m)
 	}
 }
 

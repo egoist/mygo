@@ -192,6 +192,7 @@ See [Linux](distribution.md#linux).
 | `extractNativeLibs` | `false` | extracts the native libraries on install, so the app can exec an executable it ships as `lib<name>.so` (see [Executables](mobile/building.md#executables)) |
 | `abis` | all three | the ABIs the app is built for, as `arm64`, `arm` or `amd64`: for native modules with prebuilt libraries for some only, as an executable (see [Executables](mobile/building.md#executables)) |
 | `v1Signing` | `false` | signs the APK with the JAR signature (v1) too, which some phones' installers still ask for |
+| `launcherAlias` | | the launcher entry's fully qualified name, as `com.example.app.MainActivity`, for an app replacing one whose launcher activity had it: launchers keep its home-screen icons and pinned shortcuts. The entry is an activity-alias of MyGo's activity, the only one the launcher shows |
 
 See [Building and publishing for phones](mobile/building.md).
 
