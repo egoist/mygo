@@ -317,6 +317,18 @@ jobs:
           go vet ./...
           # Production builds leave the inspector of native UI out.
           go vet -tags mygo_noinspector ./...
+      # Native-UI-only apps on macOS and Linux can leave the web view out.
+      - name: Build without a webview
+        if: matrix.goos == 'darwin' || matrix.goos == 'linux'
+        env:
+          GOOS: ${{ matrix.goos }}
+        run: |
+          go vet -tags mygo_nowebview ./internal/$GOOS/... . ./ui/...
+          go build -tags mygo_nowebview -o "$RUNNER_TEMP/nowebview" ./examples/counter-native
+          if grep -qaE 'WebKit\.framework|libwebkitgtk|libjavascriptcoregtk' "$RUNNER_TEMP/nowebview"; then
+            echo "a mygo_nowebview build still loads the web engine" >&2
+            exit 1
+          fi
       # Native-UI-only Windows apps can leave WebView2 out, with the
       # strings antivirus heuristics flag.
       - name: Build without WebView2
