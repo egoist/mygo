@@ -27,7 +27,7 @@ func Overlay(fn func()) {
 // they start.
 func popoverStyle() style.Attr {
 	return style.Of(
-		style.Padding(4), style.Gap(4), style.Radius(8), style.MinWidth(120),
+		style.Padding(4), style.Gap(4), themedRadius(8), style.MinWidth(120),
 		style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 		style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)}),
 	)
