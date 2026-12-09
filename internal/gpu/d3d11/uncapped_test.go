@@ -3,6 +3,7 @@
 package d3d11
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"sync"
@@ -525,14 +526,16 @@ func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32) {
 // Present here refuses for as long as the test says, as it would while DWM
 // is held up, and only then; a frame waits for as long as it refuses
 // (TestUncappedHeldFrameGivenUp bounds that). The paced default, and frames
-// once the swap chain settled, present without the flag.
+// once the swap chain settled, present without the flag. What the main
+// thread does is checked by its calls, not their time, which is the
+// runner's: while resizing, every present has the flag, and one call, a
+// frame or what the renderer posts, tries Present for a refresh at most
+// (showSoon), each try a millisecond after the last.
 func TestUncappedResizePresentRefused(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer func(on bool) { pacing.Uncapped = on }(pacing.Uncapped)
 	defer func(d time.Duration) { settleDelay = d }(settleDelay)
-	// The swap chain settles only once the test stops changing the size.
-	settleDelay = time.Second
 	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
 	awaitRefresh = func(_, _ time.Duration) {}
 	// A hidden window's frame latency object is not signaled: paced frames
@@ -552,6 +555,9 @@ func TestUncappedResizePresentRefused(t *testing.T) {
 			if err != nil {
 				t.Skip("no Direct3D 11:", err)
 			}
+			// The swap chain settles only once the test has it (below),
+			// however long the runner takes between two frames.
+			settleDelay = 2 * wait.Guard
 			p = refusingPresent{}
 			presentRefused(t, r, &p)
 			r.Release()
@@ -568,9 +574,11 @@ func TestUncappedResizePresentRefused(t *testing.T) {
 // the flag after a resize's last ones were refused, for seconds, until the
 // app made a call that waited; waitedOnMain counts the calls that waited on
 // main, the test's thread, and stalling those waiting now; acceptedAt is
-// when it stopped refusing so, and takenAt when it took a frame after. The
-// calls may come from another goroutine (goAside): fakeMu guards what they
-// change.
+// when it stopped refusing so, and takenAt when it took a frame after.
+// With limit, it refuses at most limit presents since the since'th refused,
+// and takes the ones after, saying so (overran): a call that tries Present
+// with no bound then fails, rather than hang. The calls may come from
+// another goroutine (goAside): fakeMu guards what they change.
 type refusingPresent struct {
 	refuse             bool
 	stall              time.Duration
@@ -583,6 +591,8 @@ type refusingPresent struct {
 	stalling           int
 	acceptedAt         time.Time
 	takenAt            time.Time
+	limit, since       int
+	overran            bool
 }
 
 var fakeMu sync.Mutex
@@ -603,7 +613,9 @@ func (p *refusingPresent) call(present func(_, _, _ uintptr, _ *presentParameter
 		fakeMu.Lock()
 		p.flags = append(p.flags, flags)
 		if flags&presentDoNotWait != 0 {
-			if p.refuse {
+			if p.limit > 0 && p.refused-p.since >= p.limit {
+				p.overran = true
+			} else if p.refuse {
 				p.refused++
 				fakeMu.Unlock()
 				return dxgiErrorWasStillDrawing
@@ -691,9 +703,31 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	}
 	posted := make(chan func(), 16)
 	r.SetPost(func(f func()) { posted <- f })
-	// A refresh, which Present is tried for, and time for a slow machine
-	// to draw, far below the 2 s seen.
-	tooLong := r.cost.refreshPeriod() + 200*time.Millisecond
+	// onMain runs what the main thread runs, a frame or what the renderer
+	// posted, and checks its calls to Present: uncapped and resizing, each
+	// with DXGI_PRESENT_DO_NOT_WAIT, as one without waits for DXGI, and
+	// tried for a refresh at most, each try a millisecond after the last
+	// (showSoon), which is that many tries and one; twice that, should the
+	// period read from DWM change meanwhile, and more refused are taken
+	// (overran), so that a call that tries with no bound fails here.
+	onMain := func(what string, f func()) {
+		t.Helper()
+		from := len(p.flags)
+		p.since, p.limit, p.overran = p.refused, 2*int(r.cost.refreshPeriod()/time.Millisecond)+2, false
+		f()
+		if p.overran {
+			t.Fatalf("%s: %s tried Present %d times, refused; want a refresh's tries at most", kind, what, p.refused-p.since)
+		}
+		p.limit = 0
+		if !r.uncapped || !r.resizing {
+			return
+		}
+		for _, fl := range p.flags[from:] {
+			if fl&presentDoNotWait == 0 {
+				t.Fatalf("%s: %s, resizing, presented with flags %#x; want DXGI_PRESENT_DO_NOT_WAIT", kind, what, p.flags[from:])
+			}
+		}
+	}
 	colors := []scene.Color{{R: 24, G: 24, B: 27, A: 255}, {R: 250, G: 250, B: 250, A: 255}}
 	n := 0
 	// render draws a frame of w×h, changing what it starts with and the
@@ -703,13 +737,16 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	render := func(w, h int) {
 		t.Helper()
 		n++
-		start := time.Now()
-		if err := r.Render(&scene.Scene{Width: w, Height: h, Clear: colors[n%2], Background: colors[n%2]}); err != nil {
-			t.Fatal(err)
-		}
-		if d := time.Since(start); r.uncapped && d > tooLong {
-			t.Errorf("%s: a %dx%d frame took %v, resizing %v; want at most %v", kind, w, h, d, r.resizing, tooLong)
-		}
+		onMain(fmt.Sprintf("a %dx%d frame", w, h), func() {
+			if err := r.Render(&scene.Scene{Width: w, Height: h, Clear: colors[n%2], Background: colors[n%2]}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	// next runs the next thing the renderer posts.
+	next := func(what string) {
+		t.Helper()
+		onMain("what the renderer posted", wait.For(t, kind+": "+what, posted))
 	}
 	// ready has the next frame wait until it can draw, as the window host
 	// does, running what the renderer posts meanwhile.
@@ -720,7 +757,7 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 			return
 		}
 		for !woke {
-			wait.For(t, kind+": what the frame after waits for", posted)()
+			next("what the frame after waits for")
 		}
 	}
 	frame := func(w, h int) {
@@ -755,8 +792,8 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	}
 
 	// A frame of a new size, which Present refuses for longer than a
-	// refresh, returns to the window's messages within about that, and
-	// waits to present.
+	// refresh, returns to the window's messages after a refresh's tries,
+	// and waits to present.
 	p.refuse = true
 	w, h = w+17, h+9
 	ready()
@@ -775,11 +812,7 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	}
 	// Tried again after the composition, it waits again while refused.
 	refused := p.refused
-	start := time.Now()
-	wait.For(t, kind+": the composition the frame waits for", posted)()
-	if d := time.Since(start); d > tooLong {
-		t.Errorf("%s: trying the frame again took %v; want at most %v", kind, d, tooLong)
-	}
+	next("the composition the frame waits for")
 	if woke || !r.unpresented || !r.refreshing || p.refused == refused {
 		t.Fatalf("%s: tried again while refused: woken %v, unpresented %v, refreshing %v, %d more refused; want waiting, unpresented, refused",
 			kind, woke, r.unpresented, r.refreshing, p.refused-refused)
@@ -789,7 +822,7 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	p.refuse = false
 	presented := p.presented
 	for !woke {
-		wait.For(t, kind+": the frame's present and its composition", posted)()
+		next("the frame's present and its composition")
 	}
 	if r.unpresented || p.presented != presented+1 {
 		t.Fatalf("%s: once taken: unpresented %v, %d presents; want one", kind, r.unpresented, p.presented-presented)
@@ -815,15 +848,17 @@ func presentRefused(t *testing.T, r *Renderer, p *refusingPresent) {
 	if p.presented != presented+1 {
 		t.Fatalf("%s: the frame refused presented after the one that took its place", kind)
 	}
-
-	// The frames after the last change, until one settles the swap chain,
-	// then present without the flag.
-	for end := time.Now().Add(settleDelay/2 + 20*time.Millisecond); time.Now().Before(end); {
-		frame(w, h)
+	if !r.resizing {
+		t.Fatalf("%s: the swap chain settled while the test changed its size", kind)
 	}
+
+	// The frame after the last change that settleDelay/2 later the settle
+	// timer asks for settles the swap chain, and frames then present
+	// without the flag.
+	settleDelay = 0
 	frame(w, h)
-	if r.resizing {
-		t.Fatalf("%s: the swap chain did not settle", kind)
+	if r.resizing || r.bw != w || r.bh != h {
+		t.Fatalf("%s: settled: resizing %v, buffers %dx%d; want %dx%d", kind, r.resizing, r.bw, r.bh, w, h)
 	}
 	from = len(p.flags)
 	for range 3 {
