@@ -608,14 +608,10 @@ func (c clipboard) Clear()                { c.WriteText("") }
 func (c clipboard) AvailableFormats() []string {
 	c.b.mu.Lock()
 	d := c.b.clipData
-	hasText := c.b.clip != ""
 	c.b.mu.Unlock()
 	fs := d.Formats()
 	if len(fs) == 0 {
-		if hasText {
-			return []string{string(transfer.Text)}
-		}
-		return []string{"text/plain"}
+		return []string{string(transfer.Text)}
 	}
 	out := make([]string, len(fs))
 	for i, f := range fs {

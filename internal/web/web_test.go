@@ -16,9 +16,9 @@ import (
 	"slices"
 	"syscall/js"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -472,6 +472,50 @@ func makeTinyImage(t *testing.T, asJPEG bool) []byte {
 	return buf.Bytes()
 }
 
+// fakeBrowserPNG stands in for the browser's image decoding and encoding
+// (createImageBitmap, OffscreenCanvas), which make png of any image, and
+// returns what puts them back.
+func fakeBrowserPNG(png []byte) func() {
+	g := js.Global()
+	prevBitmap, prevCanvas := g.Get("createImageBitmap"), g.Get("OffscreenCanvas")
+	var funcs []js.Func
+	fn := func(f func(this js.Value, args []js.Value) any) js.Func {
+		jf := js.FuncOf(f)
+		funcs = append(funcs, jf)
+		return jf
+	}
+	resolve := func(v any) js.Value { return g.Get("Promise").Call("resolve", v) }
+	g.Set("createImageBitmap", fn(func(js.Value, []js.Value) any {
+		bmp := g.Get("Object").New()
+		bmp.Set("width", 2)
+		bmp.Set("height", 2)
+		bmp.Set("close", fn(func(js.Value, []js.Value) any { return nil }))
+		return resolve(bmp)
+	}))
+	g.Set("OffscreenCanvas", fn(func(this js.Value, _ []js.Value) any {
+		ctx := g.Get("Object").New()
+		ctx.Set("drawImage", fn(func(js.Value, []js.Value) any { return nil }))
+		this.Set("getContext", fn(func(js.Value, []js.Value) any { return ctx }))
+		this.Set("convertToBlob", fn(func(js.Value, []js.Value) any {
+			blob := g.Get("Object").New()
+			blob.Set("arrayBuffer", fn(func(js.Value, []js.Value) any {
+				u8 := g.Get("Uint8Array").New(len(png))
+				js.CopyBytesToJS(u8, png)
+				return resolve(u8.Get("buffer"))
+			}))
+			return resolve(blob)
+		}))
+		return nil
+	}))
+	return func() {
+		g.Set("createImageBitmap", prevBitmap)
+		g.Set("OffscreenCanvas", prevCanvas)
+		for _, f := range funcs {
+			f.Release()
+		}
+	}
+}
+
 type pasteTestHandler struct {
 	platform.WindowHandler
 	events chan platform.SurfaceEvent
@@ -492,9 +536,14 @@ func TestPasteImage(t *testing.T) {
 	}{
 		{"png", "shot.png", "image/png", false},
 		{"jpeg_converted_to_png", "", "image/jpeg", true},
+		{"jpeg_without_a_decoder", "", "image/jpeg", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := makeTinyImage(t, tc.asJPEG)
+			converted := makeTinyImage(t, false)
+			if tc.name == "jpeg_converted_to_png" {
+				defer fakeBrowserPNG(converted)()
+			}
 			fileObj, releaseFile := makeMockJSFile(tc.fname, tc.mime, raw)
 			defer releaseFile()
 
@@ -523,21 +572,31 @@ func TestPasteImage(t *testing.T) {
 			s := &surface{w: &window{b: b, h: h}}
 			s.paste(ev)
 
-			select {
-			case got := <-h.events:
-				if got.Kind != platform.SurfaceCommand || got.Text != "paste" {
-					t.Fatalf("event = %+v, want paste command", got)
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("timed out waiting for paste event")
+			if got := wait.For(t, "the paste", h.events); got.Kind != platform.SurfaceCommand || got.Text != "paste" {
+				t.Fatalf("event = %+v, want paste command", got)
 			}
 
 			gotPNG := b.Clipboard().ReadImage()
-			if len(gotPNG) == 0 || !isPNG(gotPNG) {
-				t.Fatalf("ReadImage returned %d bytes (isPNG=%v)", len(gotPNG), isPNG(gotPNG))
+			switch tc.name {
+			case "png":
+				if !bytes.Equal(gotPNG, raw) {
+					t.Errorf("ReadImage returned %d bytes, not the PNG pasted", len(gotPNG))
+				}
+			case "jpeg_converted_to_png":
+				if !bytes.Equal(gotPNG, converted) {
+					t.Errorf("ReadImage returned %d bytes, not the browser's PNG", len(gotPNG))
+				}
+			default:
+				// Without the browser's decoder: no PNG, the JPEG as it is.
+				if gotPNG != nil {
+					t.Errorf("ReadImage returned %d bytes without a decoder", len(gotPNG))
+				}
 			}
-			if !tc.asJPEG && !bytes.Equal(gotPNG, raw) {
-				t.Errorf("ReadImage bytes mismatch for PNG")
+			if tc.asJPEG {
+				d, err := b.Clipboard().ReadData([]transfer.Format{"image/jpeg"})
+				if b, rerr := d.Read("image/jpeg"); err != nil || rerr != nil || !bytes.Equal(b, raw) {
+					t.Errorf("the JPEG as pasted: %v, %v", err, rerr)
+				}
 			}
 
 			d, err := b.Clipboard().ReadData([]transfer.Format{transfer.FileList})
@@ -679,8 +738,8 @@ func TestShowOpenDialog(t *testing.T) {
 				}{paths, err}
 			})
 
-			select {
-			case res := <-done:
+			{
+				res := wait.For(t, "the open dialog's callback", done)
 				if res.err != nil {
 					t.Fatalf("ShowOpenDialog err = %v", res.err)
 				}
@@ -700,8 +759,6 @@ func TestShowOpenDialog(t *testing.T) {
 				if err != nil || !bytes.Equal(got, raw) {
 					t.Errorf("ReadFile(%s) = %q, %v; want %q", res.paths[0], got, err, raw)
 				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("timed out waiting for ShowOpenDialog callback")
 			}
 		})
 	}

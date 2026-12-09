@@ -4,18 +4,12 @@ package web
 
 import (
 	"bytes"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	"image/png"
 	"log"
 	"math"
 	"strconv"
 	"strings"
 	"syscall/js"
 	"unicode/utf8"
-
-	_ "golang.org/x/image/webp"
 
 	"github.com/egoist/mygo/internal/gpu/gl"
 	"github.com/egoist/mygo/internal/platform"
@@ -409,43 +403,65 @@ func (s *surface) paste(e js.Value) {
 		if s.closed {
 			return
 		}
-		var items []transfer.Item
-		var primaryReps []transfer.Representation
-		var pngBytes []byte
+		// The first image is the clipboard's image, as PNG (ReadImage),
+		// and in its own format: the browser makes PNG of the others, as
+		// it decodes what it shows, which leaves Go's decoders out of
+		// every app.
+		img := -1
 		for i, blob := range blobs {
-			if len(blob) == 0 {
-				continue
-			}
-			mime := mimes[i]
-			if pngBytes == nil && (strings.HasPrefix(mime, "image/") || isPNG(blob)) {
-				pngBytes = imageToPNG(mime, blob)
-				if len(pngBytes) > 0 {
-					primaryReps = append(primaryReps, transfer.Bytes(transfer.PNG, pngBytes))
-				}
-				if mime != "" && mime != string(transfer.PNG) && !strings.ContainsAny(mime, "\x00\r\n") {
-					primaryReps = append(primaryReps, transfer.Bytes(transfer.Format(mime), blob))
-				}
+			if len(blob) > 0 && (strings.HasPrefix(mimes[i], "image/") || isPNG(blob)) {
+				img = i
+				break
 			}
 		}
-		primaryReps = append(primaryReps, reps...)
-		if len(primaryReps) > 0 {
-			items = append(items, transfer.NewItem(primaryReps...))
-		}
-		if len(kept) > 0 {
-			paths := drops.add(kept, blobs)
-			if fd, err := transfer.FileData(paths...); err == nil {
-				items = append(items, fd.Items()...)
+		if img < 0 || isPNG(blobs[img]) {
+			var png []byte
+			if img >= 0 {
+				png = blobs[img]
 			}
+			s.pasted(text, reps, kept, mimes, blobs, img, png)
+			return
 		}
-		s.w.b.mu.Lock()
-		s.w.b.clip = text
-		s.w.b.clipData = transfer.Data{}
-		if len(items) > 0 {
-			s.w.b.clipData = transfer.New(items...)
-		}
-		s.w.b.mu.Unlock()
-		s.send(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: "paste"})
+		browserPNG(s.w.b, blobs[img], mimes[img], func(png []byte) {
+			if !s.closed {
+				s.pasted(text, reps, kept, mimes, blobs, img, png)
+			}
+		})
 	})
+}
+
+// pasted keeps what was pasted on the clipboard, then pastes: the image
+// img of blobs (-1 for none) as png, unless nil, and in its own format,
+// the text formats reps, and the files kept, as paths of /mygo-drop.
+func (s *surface) pasted(text string, reps []transfer.Representation, kept, mimes []string, blobs [][]byte, img int, png []byte) {
+	var items []transfer.Item
+	var primaryReps []transfer.Representation
+	if img >= 0 {
+		if len(png) > 0 {
+			primaryReps = append(primaryReps, transfer.Bytes(transfer.PNG, png))
+		}
+		if mime := mimes[img]; mime != "" && mime != string(transfer.PNG) && !strings.ContainsAny(mime, "\x00\r\n") {
+			primaryReps = append(primaryReps, transfer.Bytes(transfer.Format(mime), blobs[img]))
+		}
+	}
+	primaryReps = append(primaryReps, reps...)
+	if len(primaryReps) > 0 {
+		items = append(items, transfer.NewItem(primaryReps...))
+	}
+	if len(kept) > 0 {
+		paths := drops.add(kept, blobs)
+		if fd, err := transfer.FileData(paths...); err == nil {
+			items = append(items, fd.Items()...)
+		}
+	}
+	s.w.b.mu.Lock()
+	s.w.b.clip = text
+	s.w.b.clipData = transfer.Data{}
+	if len(items) > 0 {
+		s.w.b.clipData = transfer.New(items...)
+	}
+	s.w.b.mu.Unlock()
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: "paste"})
 }
 
 func clipboardFiles(data js.Value) []js.Value {
@@ -474,19 +490,47 @@ func isPNG(b []byte) bool {
 	return bytes.HasPrefix(b, pngMagic)
 }
 
-func imageToPNG(mime string, raw []byte) []byte {
-	if mime == "image/png" || isPNG(raw) {
-		return raw
+// browserPNG has the browser decode raw, an image of type mime, and
+// encode it as PNG (createImageBitmap, OffscreenCanvas), and calls done
+// on the main goroutine with the PNG, nil where it could not.
+func browserPNG(b *Backend, raw []byte, mime string, done func([]byte)) {
+	g := js.Global()
+	if g.Get("createImageBitmap").Type() != js.TypeFunction || g.Get("OffscreenCanvas").Type() != js.TypeFunction {
+		done(nil)
+		return
 	}
-	img, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil {
+	u8 := g.Get("Uint8Array").New(len(raw))
+	js.CopyBytesToJS(u8, raw)
+	blob := g.Get("Blob").New([]any{u8}, map[string]any{"type": mime})
+	var draw, read, got, fail js.Func
+	release := func() {
+		draw.Release()
+		read.Release()
+		got.Release()
+		fail.Release()
+	}
+	draw = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		bmp := args[0]
+		c := g.Get("OffscreenCanvas").New(bmp.Get("width"), bmp.Get("height"))
+		c.Call("getContext", "2d").Call("drawImage", bmp, 0, 0)
+		bmp.Call("close")
+		return c.Call("convertToBlob", map[string]any{"type": "image/png"})
+	})
+	read = js.FuncOf(func(_ js.Value, args []js.Value) any { return args[0].Call("arrayBuffer") })
+	got = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		buf := g.Get("Uint8Array").New(args[0])
+		png := make([]byte, buf.Length())
+		js.CopyBytesToGo(png, buf)
+		release()
+		b.sync(func() { done(png) })
 		return nil
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	})
+	fail = js.FuncOf(func(js.Value, []js.Value) any {
+		release()
+		b.sync(func() { done(nil) })
 		return nil
-	}
-	return buf.Bytes()
+	})
+	g.Call("createImageBitmap", blob).Call("then", draw).Call("then", read).Call("then", got).Call("catch", fail)
 }
 
 // lineHeight is how many DIPs a line of a wheel scrolls.
