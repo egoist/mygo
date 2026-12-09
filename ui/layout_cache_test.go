@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/text"
 	sty "github.com/egoist/mygo/style"
 )
 
@@ -36,19 +37,22 @@ var lcTexts = []string{"", "7", "Hello", "a line of text that wraps in a narrow 
 // lcStyles are the styles of the random trees' elements, each a list of
 // choices, the first of which sets nothing.
 var lcStyles = [][]sty.Attr{
-	{sty.Attr{}, sty.Direction(sty.Horizontal), sty.Columns(sty.Repeat(2, sty.Fr(1))),
+	{sty.Attr{}, sty.Direction(sty.Horizontal), sty.Direction(sty.Stacked), sty.Columns(sty.Repeat(2, sty.Fr(1))),
 		sty.Of(sty.Direction(sty.Horizontal), sty.Wrap(true)), sty.Reverse(true),
 		sty.Of(sty.Direction(sty.Horizontal), sty.WrapReverse(true)),
-		sty.Columns(sty.Tracks(sty.Fixed(40), sty.Fr(1), sty.Fr(2)))},
+		sty.Columns(sty.Tracks(sty.Fixed(40), sty.Fr(1), sty.Fr(2))),
+		sty.Columns(sty.RepeatAutoFill(sty.Fr(1).Min(45))),
+		sty.Columns(sty.RepeatAutoFit(sty.Fr(1).Min(45))),
+		sty.Of(sty.Columns(sty.Tracks(sty.PercentTrack(30), sty.Fr(1).Max(80))), sty.AutoFlow(sty.FlowRowDense), sty.AutoRows(sty.Tracks(sty.Fixed(25), sty.FitContent())))},
 	{sty.Attr{}, sty.Padding(4), sty.Padding(2, 8, 0, 3),
 		sty.Padding(sty.Pad(0, 0, 0, 9).Logical())},
 	{sty.Attr{}, sty.Margin(5), sty.Margin(0, sty.AutoMargin),
 		sty.Margin(sty.Pad(0, 0, 0, 7).Logical()), sty.Margin(sty.AutoMargin, 3)},
 	{sty.Attr{}, sty.Gap(6), sty.Of(sty.GapX(3), sty.GapY(11))},
 	{sty.Attr{}, sty.Width(50), sty.Width(130), sty.Width(sty.Percent(40)),
-		sty.Width(sty.Fill)},
+		sty.Width(sty.Fill), sty.Width(sty.MinContent), sty.Width(sty.MaxContent), sty.Width(sty.Fit)},
 	{sty.Attr{}, sty.Height(30), sty.Height(90), sty.Height(sty.Percent(50)),
-		sty.Height(sty.Fill)},
+		sty.Height(sty.Fill), sty.Height(sty.Fit)},
 	{sty.Attr{}, sty.MinWidth(60), sty.MaxWidth(80), sty.MinHeight(20),
 		sty.MaxHeight(40), sty.MaxWidth(sty.Percent(50)), sty.MinWidth(0)},
 	{sty.Attr{}, sty.Grow(1), sty.Grow(2)},
@@ -79,7 +83,7 @@ var lcStyles = [][]sty.Attr{
 	{sty.Attr{}, sty.BorderWidth(3), sty.BorderWidth(1, 0, 6, 2)},
 	{sty.Attr{}, sty.Top(5), sty.Left(-3), sty.InsetEnd(4),
 		sty.Of(sty.Position(sty.Sticky), sty.Top(5))},
-	{sty.Attr{}, sty.Invisible(true), sty.Collapse(true)},
+	{sty.Attr{}, sty.Invisible(true), sty.Collapse(true), sty.Order(-1), sty.Order(2)},
 }
 
 // lcHidden is the index of the style choice that hides an element, past
@@ -409,7 +413,8 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 		}, nil},
 		{"a text input's first baseline", func() {
 			// Arabic falls back to a font of a taller ascent, which moves the
-			// input's baseline but not its size.
+			// input's baseline but not its size: on macOS, and in the fixed
+			// text system this case lays out with on every system.
 			Row().Style(sty.Align(sty.Baseline)).Children(func() {
 				TextInput(typed)
 				Text("after").Label("after")
@@ -471,7 +476,14 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 			typed.Set("")
 			bitmap.Update(image.NewRGBA(image.Rect(0, 0, 20, 10)))
 			view := func() { Column().Children(tc.build) }
-			kept := NewTester(view, 300, 200)
+			newTester := NewTester
+			if tc.name == "a text input's first baseline" {
+				// Not every system's UI font lacks Arabic.
+				newTester = func(view func(), w, h float32) *Tester {
+					return newTesterWith(func(h *testHost) { h.text = text.NewFixed() }, view, w, h)
+				}
+			}
+			kept := newTester(view, 300, 200)
 			if tc.change != nil {
 				tc.change(kept)
 			} else {
@@ -479,7 +491,7 @@ func TestLayoutCacheInvalidates(t *testing.T) {
 			}
 			before := kept.Stats()
 			kept.Frame()
-			fresh := NewTester(view, 300, 200)
+			fresh := newTester(view, 300, 200)
 			if tc.name == "a direction" {
 				fresh.SetDirection(RightToLeft)
 			}

@@ -90,8 +90,13 @@ type engine struct {
 	laidW, laidH float32
 	// layClip is the active scroll-viewport clip in the local coordinates
 	// of the node being arranged, when layClipped is set.
+	// layWIndep and layHIndep report whether the node currently being arranged
+	// received a width/height independent of its own content (so stretched or
+	// percentage children can safely act as relayout boundaries).
 	layClip    Rect
 	layClipped bool
+	layWIndep  bool
+	layHIndep  bool
 	// tightDirty holds laid-out fixed-size boxes whose descendants became
 	// layout-dirty without needing their ancestors to re-run flex.
 	tightDirty []nodeID
@@ -102,6 +107,8 @@ type engine struct {
 	// language or theme changes, so plain text nodes can skip ancestor walks.
 	textStyleGen uint32
 	kidsBuf      []kid
+	fkBuf        []fastKid
+	oofBuf       []nodeID
 	// kidsIdle counts frames since flex needed more than 64 entries in
 	// kidsBuf, so an oversized scratch buffer is released once settled.
 	kidsIdle uint8
@@ -407,8 +414,9 @@ type engine struct {
 	corners func() float64
 	cornerR float32
 	// escape does what an Escape nothing took does to the window
-	// (surface.Conn.Escape): a flyout closes.
-	escape func()
+	// (surface.Conn.Escape): a flyout closes. It reports whether it did
+	// anything.
+	escape func() bool
 	// web is the window's web views and views of the platform, a
 	// *webViews (webview.go); drop its drop targets, a *drops (drop.go);
 	// touches its fingers, a *touches (touches.go); glass its system's
@@ -577,6 +585,10 @@ type engine struct {
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
 	overlayKeys  func(k KeyEvent) bool
+	// madeIn hears a Show, For or Dynamic make its elements anew, in the
+	// group it gives (Toolbar, which styles its buttons): nil until a
+	// widget that needs it is made.
+	madeIn func(group nodeID)
 	// repeat says the key the shortcut running took came as the
 	// auto-repeat of a key held (ShortcutRepeated).
 	repeat bool
@@ -1220,6 +1232,7 @@ func (e *engine) setTheme(t *Theme) {
 	if t = e.drawnTheme(t); t != e.theme {
 		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
 		spaced := t.Space(1) != e.theme.Space(1)
+		rounded := t.Radius != e.theme.Radius
 		old := e.theme
 		e.theme = t
 		e.bumpTextStyle()
@@ -1238,9 +1251,12 @@ func (e *engine) setTheme(t *Theme) {
 				}
 			}
 		}
-		if spaced {
-			// The widgets' metrics follow the Spacing (composeStyle).
+		if spaced || rounded {
+			// The widgets' metrics follow the Spacing, and their corners
+			// the Radius (composeStyle).
 			e.restyleAll()
+		}
+		if spaced {
 			bits |= dirtyLayout
 		}
 		e.markAll(bits)
@@ -1441,6 +1457,9 @@ func (c *Context) in(id, before nodeID, fn func()) {
 		reactive.ExitBody(u)
 	}()
 	fn()
+	if c.e.madeIn != nil && c.e.n(id).kind == kindGroup {
+		c.e.madeIn(id)
+	}
 }
 
 // madeOutside says which element was made outside a view, and what to do:
@@ -1983,6 +2002,14 @@ func Column() Element { return here().add(kindBox) }
 // Row returns an element laying its children out side by side.
 func Row() Element {
 	return here().add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center))
+}
+
+// ZStack returns an element overlaying its children on top of each other along
+// the Z axis, as SwiftUI's ZStack, centered in both axes and sized to its
+// largest child. Justify/JustifySelf align horizontally, Align/AlignSelf
+// vertically.
+func ZStack() Element {
+	return here().add(kindBox).baseStyle(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
 }
 
 // Spacer returns an element taking the room left in its parent.
