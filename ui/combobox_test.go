@@ -63,13 +63,10 @@ func TestComboboxBase(t *testing.T) {
 	if !slices.Contains(in.Controls, list.ID) {
 		t.Errorf("the input controls %v, not the options %d", in.Controls, list.ID)
 	}
-	if got := tt.Access().Focus; got != in.ID {
-		t.Errorf("with none highlighted, assistive technology's focus is on %d, not the input", got)
-	}
-	// Down highlights the first, which assistive technology reads.
-	tt.Key(0, KeyDown)
+	// Typing highlights the first, for Enter to choose, which assistive
+	// technology reads (as in 0.11).
 	if v, ok := cb.Highlighted(); !ok || v != "Courier" || !tt.Checked("Courier") {
-		t.Fatalf("Down highlighted %q", v)
+		t.Fatalf("typing highlighted %q", v)
 	}
 	courier, _ := accessNodeOf(tt, "Courier")
 	if f := tt.Access().Focus; f != courier.ID {
@@ -79,12 +76,16 @@ func TestComboboxBase(t *testing.T) {
 		t.Error("the option highlighted is not read as selected")
 	}
 	wantFocus(t, tt, "Font")
-	// Moving the highlight runs the bindings of the two options alone.
+	// Down moves the highlight, running the bindings of the two options
+	// alone.
 	before := tt.Stats()
 	tt.Key(0, KeyDown)
 	tt.Frame()
 	if d := tt.Stats().Bindings - before.Bindings; d > 4 {
 		t.Errorf("moving the highlight ran %d bindings", d)
+	}
+	if v, _ := cb.Highlighted(); v != "Comic Sans" {
+		t.Fatalf("Down highlighted %q", v)
 	}
 	tt.Key(0, KeyEnter)
 	if text.Peek() != "Comic Sans" || !slices.Equal(chosen, []string{"Comic Sans"}) || tt.HasText("Courier") {
@@ -131,9 +132,9 @@ func TestComboboxBase(t *testing.T) {
 	}
 }
 
-// TestComboboxHighlightFollowsTyping checks that the highlight leaves an
-// option that no longer matches, and that a Combobox highlights the first
-// as the user types and its choice as a click shows them all.
+// TestComboboxHighlightFollowsTyping checks that typing highlights the
+// first match again, the arrows having moved the highlight, and that a
+// Combobox highlights its choice as a click shows them all.
 func TestComboboxHighlightFollowsTyping(t *testing.T) {
 	text := NewSignal("")
 	var chosen []string
@@ -143,13 +144,15 @@ func TestComboboxHighlightFollowsTyping(t *testing.T) {
 	tt.Type("c")
 	tt.Key(0, KeyDown)
 	tt.Key(0, KeyDown)
-	if v, _ := cb.Highlighted(); v != "Comic Sans" {
+	if v, _ := cb.Highlighted(); v != "Helvetica" {
 		t.Fatalf("highlighted %q", v)
 	}
+	// Typing on highlights the first match again, Helvetica no longer
+	// matching.
 	tt.Type("o")
 	tt.Type("u")
-	if v, ok := cb.Highlighted(); ok {
-		t.Errorf("%q stays highlighted with cou typed", v)
+	if v, _ := cb.Highlighted(); v != "Courier" {
+		t.Errorf("%q is highlighted with cou typed", v)
 	}
 
 	font := NewSignal("Times")
@@ -204,5 +207,124 @@ func TestAutocompleteActiveDescendant(t *testing.T) {
 	tt.Key(0, KeyEnter)
 	if city.Peek() != "Paris" || tt.HasText("Prague") {
 		t.Errorf("chose %q, texts %q", city.Peek(), tt.Texts())
+	}
+}
+
+func TestComboboxRefreshesOptionsWhenReopened(t *testing.T) {
+	selected := NewSignal("Arial")
+	// Options read from something no signal follows are read again as
+	// they show again.
+	items := []string{"Arial", "Helvetica"}
+	tt := NewTester(func() {
+		Combobox(selected, func() []string { return items }).Label("Font")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Helvetica") {
+		t.Fatalf("initial options: %q", tt.Texts())
+	}
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Helvetica") {
+		t.Fatal("Escape left the popup open")
+	}
+
+	items = []string{"Arial", "Courier"}
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Courier") || tt.HasText("Helvetica") {
+		t.Fatalf("reopened options: %q", tt.Texts())
+	}
+}
+
+func TestAutocompleteSharesOptions(t *testing.T) {
+	input := NewSignal("")
+	items := []string{"Gopher", "Golang", "Gold"}
+	reads := 0
+	tt := NewTester(func() {
+		Autocomplete(input, func() []string {
+			reads++
+			return items
+		}).Label("Word")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Word"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("go")
+	if !tt.HasText("Gopher") || !tt.HasText("Gold") {
+		t.Fatalf("initial suggestions: %q", tt.Texts())
+	}
+	reads = 0
+	tt.Type("l")
+	if reads != 1 {
+		t.Errorf("read suggestions %d times for one edit, want 1", reads)
+	}
+	if !tt.HasText("Golang") || !tt.HasText("Gold") || tt.HasText("Gopher") {
+		t.Fatalf("updated suggestions: %q", tt.Texts())
+	}
+}
+
+// TestComboboxOptionsChangeWhileOpen checks that the options a combobox
+// shares follow a signal changing while they show, its expanded state
+// with them, and that another combobox keeps its own.
+func TestComboboxOptionsChangeWhileOpen(t *testing.T) {
+	font, size := NewSignal(""), NewSignal("")
+	fonts := NewSignalFunc([]string{"Arial", "Helvetica"}, nil)
+	sizes := []string{"Small", "Large"}
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Combobox(font, fonts).Label("Font")
+			Combobox(size, sizes).Label("Size")
+		})
+	}, 400, 400)
+	defer tt.Close()
+	tt.UseScreenReader()
+	expanded := func() bool {
+		for _, n := range tt.Access().Nodes {
+			if n.Role == platform.RoleComboBox && n.Label == "Font" {
+				return n.States&platform.AccessExpanded != 0
+			}
+		}
+		t.Fatal("no Font combobox")
+		return false
+	}
+	tt.Focus("Font")
+	tt.Key(0, KeyDown)
+	if !tt.HasText("Helvetica") || !expanded() {
+		t.Fatalf("opened: %q", tt.Texts())
+	}
+	fonts.Set([]string{"Arial", "Courier"})
+	tt.Frame()
+	if !tt.HasText("Courier") || tt.HasText("Helvetica") || !expanded() {
+		t.Fatalf("after the options changed: %q", tt.Texts())
+	}
+	// Typing filters the new options.
+	tt.Key(Cmd, KeyA)
+	tt.Type("cou")
+	if !tt.HasText("Courier") || tt.HasText("Arial") {
+		t.Fatalf("filtered: %q", tt.Texts())
+	}
+	// None left hides them, and the combobox is no longer expanded; they
+	// show again as some come back.
+	fonts.Set(nil)
+	tt.Frame()
+	if tt.HasText("Courier") || expanded() {
+		t.Fatalf("without options: %q, expanded %v", tt.Texts(), expanded())
+	}
+	fonts.Set([]string{"Courier New"})
+	tt.Frame()
+	if !tt.HasText("Courier New") || !expanded() {
+		t.Fatalf("options back: %q", tt.Texts())
+	}
+	// The other combobox shows its own.
+	tt.Focus("Size")
+	tt.Key(0, KeyDown)
+	if !tt.HasText("Small") || !tt.HasText("Large") || tt.HasText("Courier New") {
+		t.Fatalf("the other combobox: %q", tt.Texts())
 	}
 }
