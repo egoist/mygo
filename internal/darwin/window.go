@@ -146,11 +146,12 @@ type window struct {
 	maximized     bool
 	// auxiliary tells that SetVisibleOnAllWorkspaces made a window that
 	// cannot go full screen an auxiliary of full-screen Spaces, to undo.
-	auxiliary     bool
-	programmatic  bool
-	closed        bool
-	sheet         bool
-	trafficLights *platform.Point
+	auxiliary              bool
+	programmatic           bool
+	closed                 bool
+	sheet                  bool
+	trafficLights          *platform.Point
+	layingOutTrafficLights bool
 	// surface shows the content MyGo draws, in place of the web view.
 	surface *surface
 	// webViews are the web views under the surface (webview.go), and host
@@ -1931,12 +1932,11 @@ func (w *window) Close() {
 
 // layoutTrafficLights puts the top-left corner of the close button at the
 // requested position, and the other buttons after it, in a title bar that
-// leaves as much room below them as above. AppKit lays the title bar out
-// again when the window resizes, its title changes or the appearance
-// changes, so this runs after each of them.
+// leaves as much room below them as above. AppKit can lay the title bar out
+// again, including when a window is shared.
 func (w *window) layoutTrafficLights() {
 	p := w.trafficLights
-	if p == nil || w.closed || w.IsFullScreen() {
+	if p == nil || w.closed || w.layingOutTrafficLights || w.IsFullScreen() {
 		return
 	}
 	closeBtn := send(w.win, "standardWindowButton:", 0)
@@ -1947,19 +1947,26 @@ func (w *window) layoutTrafficLights() {
 	if container == 0 {
 		return
 	}
+	w.layingOutTrafficLights = true
+	defer func() { w.layingOutTrafficLights = false }()
 	btnFrame := msgRect(closeBtn, sel("frame"))
 	height := btnFrame.Size.Height + 2*float64(p.Y)
 	winFrame := msgRect(w.win, sel("frame"))
 	cf := msgRect(container, sel("frame"))
-	cf.Size.Height = height
-	cf.Origin.Y = winFrame.Size.Height - height
-	msgSetRect(container, sel("setFrame:"), cf)
+	if cf.Size.Height != height || cf.Origin.Y != winFrame.Size.Height-height {
+		cf.Size.Height = height
+		cf.Origin.Y = winFrame.Size.Height - height
+		msgSetRect(container, sel("setFrame:"), cf)
+	}
 
 	mini := send(w.win, "standardWindowButton:", 1)
 	gap := msgRect(mini, sel("frame")).Origin.X - btnFrame.Origin.X
 	for i := uintptr(0); i < 3; i++ {
 		btn := send(w.win, "standardWindowButton:", i)
-		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)})
+		pos := NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)}
+		if msgRect(btn, sel("frame")).Origin != pos {
+			msgSetPoint(btn, sel("setFrameOrigin:"), pos)
+		}
 	}
 }
 
@@ -2669,7 +2676,19 @@ func registerWindowClasses() {
 			sendSuper(self, class, cmd, uintptr(view))
 		}
 	}
+	layoutIfNeeded := func(className string) func(id, objc.SEL) {
+		return func(self id, cmd objc.SEL) {
+			sendSuper(self, className, cmd)
+			if theBackend == nil {
+				return
+			}
+			if w := theBackend.byNSWindow[self]; w != nil {
+				w.layoutTrafficLights()
+			}
+		}
+	}
 	classDef("MyGoWindow", "NSWindow", nil, []objc.MethodDef{
+		method("layoutIfNeeded", layoutIfNeeded("MyGoWindow")),
 		method("orderWindow:relativeTo:", orderWindowRelativeTo("MyGoWindow")),
 		method("canBecomeKeyWindow", func(self id, _ objc.SEL) bool { return true }),
 		method("canBecomeMainWindow", func(self id, _ objc.SEL) bool { return true }),
@@ -2679,6 +2698,7 @@ func registerWindowClasses() {
 	// A panel (WindowOptions.Panel) takes the keyboard, without
 	// activating the app, and is never the main window.
 	classDef("MyGoPanel", "NSPanel", nil, []objc.MethodDef{
+		method("layoutIfNeeded", layoutIfNeeded("MyGoPanel")),
 		method("orderWindow:relativeTo:", orderWindowRelativeTo("MyGoPanel")),
 		method("canBecomeKeyWindow", func(self id, _ objc.SEL) bool {
 			w := theBackend.byNSWindow[self]
