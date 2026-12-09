@@ -209,3 +209,60 @@ func TestAutocompleteActiveDescendant(t *testing.T) {
 		t.Errorf("chose %q, texts %q", city.Peek(), tt.Texts())
 	}
 }
+
+func TestComboboxRefreshesOptionsWhenReopened(t *testing.T) {
+	selected := NewSignal("Arial")
+	items := []string{"Arial", "Helvetica"}
+	tt := NewTester(func() {
+		Combobox(selected, items).Label("Font")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Helvetica") {
+		t.Fatalf("initial options: %q", tt.Texts())
+	}
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Helvetica") {
+		t.Fatal("Escape left the popup open")
+	}
+
+	items[1] = "Courier"
+	if err := tt.Click("Font"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Courier") || tt.HasText("Helvetica") {
+		t.Fatalf("reopened options: %q", tt.Texts())
+	}
+}
+
+func TestAutocompleteSharesOptions(t *testing.T) {
+	input := NewSignal("")
+	items := []string{"Gopher", "Golang", "Gold"}
+	reads := 0
+	tt := NewTester(func() {
+		Autocomplete(input, func() []string {
+			reads++
+			return items
+		}).Label("Word")
+	}, 400, 400)
+	defer tt.Close()
+
+	if err := tt.Click("Word"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("go")
+	if !tt.HasText("Gopher") || !tt.HasText("Gold") {
+		t.Fatalf("initial suggestions: %q", tt.Texts())
+	}
+	reads = 0
+	tt.Type("l")
+	if reads != 1 {
+		t.Errorf("read suggestions %d times for one edit, want 1", reads)
+	}
+	if !tt.HasText("Golang") || !tt.HasText("Gold") || tt.HasText("Gopher") {
+		t.Fatalf("updated suggestions: %q", tt.Texts())
+	}
+}
