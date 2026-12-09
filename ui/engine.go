@@ -758,7 +758,11 @@ func newEngine(h host) *engine {
 // the view's body said it once, the view is made anew then, as it was
 // made first, keeping the focus where it was.
 func (e *engine) mount(view func()) {
-	e.owner = reactive.NewOwner()
+	// The window's owner belongs to no computation that runs as it
+	// mounts: a binding waiting on the main thread (mygo's offMain) runs
+	// the event loop, and another window's first frame in it (#3239).
+	// The window disposes it as it closes (detach).
+	e.owner = reactive.NewDetached()
 	followLanguage(e)
 	e.owner.Run(func() {
 		e.ctx.in(e.root, 0, func() {

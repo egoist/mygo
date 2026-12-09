@@ -268,6 +268,12 @@ to it, unguarded. A goroutine takes the window's context (`ui.Current()`)
 before it starts and changes signals through `Context.Post`, or through
 `Window.Update` outside a view, which run a function on the main thread
 and wake the window's next frame (see [Native UI](#native-ui-ui)).
+A call that waits on the main thread (`await`: a dialog, `Page.Eval`,
+`Secrets`) runs other windows' events and frames while it waits, so a
+binding or effect should not make it: read such values in a handler or
+a goroutine and set a signal. A window's reactive owner is made under
+none (`reactive.NewDetached`), so one whose first frame comes in such a
+wait is still its own, not the waiting binding's (#3239).
 
 Main-thread-only fields are marked as such in comments (for example
 `Window.native`, `Window.trusted`). Fields shared with other goroutines are
