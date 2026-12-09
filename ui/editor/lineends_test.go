@@ -509,3 +509,81 @@ func TestWriteToUniformLineEndsPartialWrite(t *testing.T) {
 		})
 	}
 }
+
+// wantWritten is what a snapshot's WriteTo writes: its lines joined by
+// their endings, worked out from the whole text rather than by chunk.
+func wantWritten(s Snapshot) string {
+	lines := strings.Split(s.t.String(), "\n")
+	codes := s.ends.codes.String()
+	var out strings.Builder
+	for i, line := range lines {
+		out.WriteString(line)
+		if i < len(lines)-1 {
+			c := byte(endLF)
+			if i < len(codes) {
+				c = codes[i]
+			}
+			out.WriteString(ending(c))
+		}
+	}
+	return out.String()
+}
+
+// Saving texts of many chunks writes them byte for byte, with every kind
+// of line ending, with and without a final one, and again after edits,
+// also from other goroutines while the buffer is edited.
+func TestWriteToRandomLarge(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 103))
+	words := []string{"a", "bc", "中文", "🙂", "def ghi", strings.Repeat("x", rope.ChunkBytes-1)}
+	for _, end := range []string{"\n", "\r\n", "\r", "mixed"} {
+		for _, final := range []bool{false, true} {
+			var src strings.Builder
+			for i := range 2000 {
+				for range r.IntN(4) {
+					src.WriteString(words[r.IntN(len(words))])
+				}
+				if i < 1999 || final {
+					e := end
+					if e == "mixed" {
+						e = []string{"\n", "\r\n", "\r"}[r.IntN(3)]
+					}
+					src.WriteString(e)
+				}
+			}
+			b := NewBuffer(src.String())
+			if got := written(t, b); got != src.String() {
+				t.Fatalf("%q, final %v: wrote %d bytes, want the %d read", end, final, len(got), src.Len())
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for range 20 {
+					s := b.Snapshot()
+					var out strings.Builder
+					if n, err := s.WriteTo(&out); err != nil || n != int64(out.Len()) || out.String() != wantWritten(s) {
+						t.Errorf("a snapshot saved from another goroutine wrote %d bytes, %v", n, err)
+						return
+					}
+				}
+			}()
+			for range 20 {
+				at := r.IntN(b.Len() + 1)
+				b.Edit(Edit{Start: at, End: min(b.Len(), at+r.IntN(200)), Text: words[r.IntN(len(words))] + "\n" + words[r.IntN(len(words))]})
+				for range 2 { // saved twice in a row
+					s := b.Snapshot()
+					var out strings.Builder
+					n, err := s.WriteTo(&out)
+					if want := wantWritten(s); err != nil || n != int64(len(want)) || out.String() != want {
+						t.Fatalf("%q, final %v: wrote %d bytes, %v; want %d", end, final, n, err, len(want))
+					}
+				}
+			}
+			<-done
+		}
+	}
+	for _, src := range []string{"", "\r\n", "\r", "\n", "x", "x\r\n", "x\r", "\r\n\r\n", "\r\r"} {
+		if got := written(t, NewBuffer(src)); got != src {
+			t.Errorf("%q written as %q", src, got)
+		}
+	}
+}
