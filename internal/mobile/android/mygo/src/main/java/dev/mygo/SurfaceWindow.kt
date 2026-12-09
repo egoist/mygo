@@ -286,6 +286,31 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         return true
     }
 
+    /** Forwards a touch event from a ScrollToContainer child view into surface coordinates. */
+    fun forwardTouch(e: MotionEvent, from: View) {
+        val a = IntArray(2)
+        val b = IntArray(2)
+        from.getLocationInWindow(a)
+        surface.getLocationInWindow(b)
+        val copy = MotionEvent.obtain(e)
+        copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
+        surface.onTouchEvent(copy)
+        copy.recycle()
+    }
+
+    /** Forwards a pointer wheel scroll event from a ScrollToContainer child view. */
+    fun forwardScroll(e: MotionEvent, from: View): Boolean {
+        val a = IntArray(2)
+        val b = IntArray(2)
+        from.getLocationInWindow(a)
+        surface.getLocationInWindow(b)
+        val copy = MotionEvent.obtain(e)
+        copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
+        val handled = surface.onGenericMotionEvent(copy)
+        copy.recycle()
+        return handled
+    }
+
     fun requestFrame() {
         if (framePending) return
         framePending = true
