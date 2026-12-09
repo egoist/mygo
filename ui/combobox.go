@@ -52,9 +52,10 @@ type ComboboxParts struct {
 // ComboboxBase returns a combobox without a look: a text input editing
 // text, whose popup of options, made with Popup and Item, shows below it
 // as the user types in it, clicks it or presses Down. The input keeps the
-// focus while the options show: Up and Down highlight one, Enter or a
-// click chooses it, which sets text to its value and runs its OnClick,
-// and Escape, or the input losing the focus, closes them.
+// focus while the options show: what is typed highlights the first, Up
+// and Down another, Enter or a click chooses it, which sets text to its
+// value and runs its OnClick, and Escape, or the input losing the focus,
+// closes them.
 //
 //	cb := ui.ComboboxBase(query)
 //	cb.Input.Label("Font").Style(fieldStyle)
@@ -74,6 +75,7 @@ type ComboboxParts struct {
 func ComboboxBase(text *Signal[string]) *ComboboxParts {
 	c := cur()
 	cb := newCombobox(c, text, TextInputBase(text))
+	cb.first = true
 	cb.anchorTo(cb.Input.Element)
 	return cb
 }
@@ -325,12 +327,18 @@ func (cb *ComboboxParts) options() []nodeID {
 	if cb.panel == 0 || len(cb.items) == 0 {
 		return nil
 	}
+	// The panel's children, not the panel: hidden while it had nothing
+	// to show (blank), it shows again only once its binding reads the
+	// options just made, after the highlight looks for them.
 	var ids []nodeID
-	cb.e.eachShown(cb.panel, func(id nodeID) {
-		if _, ok := cb.items[id]; ok && cb.e.n(id).flags&flagDisabled == 0 {
-			ids = append(ids, id)
-		}
-	})
+	e := cb.e
+	for c := e.n(cb.panel).first; c != 0; c = e.n(c).next {
+		e.eachShown(c, func(id nodeID) {
+			if _, ok := cb.items[id]; ok && e.n(id).flags&flagDisabled == 0 {
+				ids = append(ids, id)
+			}
+		})
+	}
 	return ids
 }
 
@@ -411,8 +419,12 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 		}
 	case KeyEscape:
 		if open {
+			// It closes the options, and goes on to what holds the input
+			// (a dialog closing) when none showed: the popup was open
+			// with nothing to show (shows, blank).
+			showed := cb.shows() && !cb.blank()
 			cb.Close()
-			return true
+			return showed
 		}
 	}
 	return false
@@ -437,15 +449,23 @@ func comboLooksOf() *comboLooks {
 // themedOptions makes the options of cb with the theme's look: those
 // that options returns, which it follows.
 func (cb *ComboboxParts) themedOptions(options func() []string) {
+	// The popup, its expanded state and the rows share the same options.
+	// Reopening computes them again even if the source is a plain slice.
+	items := NewMemoFunc(func() []string {
+		if !cb.open.Get() {
+			return nil
+		}
+		return options()
+	}, nil)
 	l := comboLooksOf()
 	cb.Popup(func(panel Element) {
 		panel.baseStyle(l.panel)
-		For(options, func(s string) string { return s }, func(o string) {
+		For(items, func(s string) string { return s }, func(o string) {
 			cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
 				Text(o).Style(style.SingleLine(true))
 			})
 		})
 	})
 	// The options show only while there are some.
-	cb.has = func() bool { return len(options()) > 0 }
+	cb.has = func() bool { return len(items.Get()) > 0 }
 }
