@@ -42,6 +42,11 @@ func fileWatchEntryInfo(root *os.Root, entry fs.DirEntry) (os.FileInfo, error) {
 
 // fileWatchUnchangedEntry reports whether Windows already returned the
 // identity and metadata of a known regular file in the directory listing.
+// NTFS updates what a listing says of a file lazily: not while a handle
+// still writes it, nor for the other names of a hard link. Those changes
+// come with notices of their own (or none, for the other names), which
+// stat the file; only a listing after polling or lost notices stats
+// every file again.
 func fileWatchUnchangedEntry(entry fs.DirEntry, old fileWatchEntry) bool {
 	if old.id.index == 0 || !old.mode.IsRegular() || !entry.Type().IsRegular() {
 		return false

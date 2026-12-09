@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -97,7 +96,7 @@ func TestFileWatchListingMatchesRescan(t *testing.T) {
 		} else {
 			t.Logf("%s: %v", name, got)
 		}
-		if !maps_equal(listed.entries, rescanned.entries) {
+		if !fileWatchSameEntries(listed.entries, rescanned.entries) {
 			t.Errorf("%s: the scans keep different entries", name)
 		}
 	}
@@ -108,7 +107,13 @@ func TestFileWatchListingMatchesRescan(t *testing.T) {
 		}
 	}
 	step("same size and time, new content", func() { write("a", "xyz", true) })
-	step("same size, new time", func() { write("a", "def", false); write("a", "ghi", false) })
+	step("same size, new time", func() {
+		write("a", "def", true)
+		later := stamp.Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(dir, "a"), later, later); err != nil {
+			t.Fatal(err)
+		}
+	})
 	step("new size", func() { write("b", "abcd", false) })
 	step("renamed", func() { rename("b", "e") })
 	step("replaced by a file of the same size and time", func() {
@@ -156,7 +161,8 @@ func TestFileWatchListingMatchesRescan(t *testing.T) {
 	os.Chmod(filepath.Join(dir, "c"), 0600)
 }
 
-func maps_equal(a, b map[string]fileWatchEntry) bool {
+// fileWatchSameEntries reports whether two scans keep the same entries.
+func fileWatchSameEntries(a, b map[string]fileWatchEntry) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -166,54 +172,6 @@ func maps_equal(a, b map[string]fileWatchEntry) bool {
 		}
 	}
 	return true
-}
-
-// TestFileWatchListingStaleEntries logs what reading a directory says of a
-// file written through a handle still open, and of a hard link written
-// through its other name, next to what a stat says.
-func TestFileWatchListingStaleEntries(t *testing.T) {
-	dir := t.TempDir()
-	read := func(name string) (listed, statted os.FileInfo) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range entries {
-			if e.Name() == name {
-				listed, _ = e.Info()
-			}
-		}
-		statted, err = os.Lstat(filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	f, err := os.Create(filepath.Join(dir, "open"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	f.WriteString("abc")
-	l, s := read("open")
-	t.Logf("open handle after write: listing size %d time %v; stat size %d time %v", l.Size(), l.ModTime(), s.Size(), s.ModTime())
-	f.WriteString(strings.Repeat("x", 1<<20))
-	l, s = read("open")
-	t.Logf("open handle after 1 MB more: listing size %d time %v; stat size %d time %v", l.Size(), l.ModTime(), s.Size(), s.ModTime())
-	l, _ = read("open")
-	t.Logf("listing again after the stat: size %d", l.Size())
-
-	if err := os.WriteFile(filepath.Join(dir, "link1"), []byte("abc"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Link(filepath.Join(dir, "link1"), filepath.Join(dir, "link2")); err != nil {
-		t.Skip(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "link1"), []byte("abcdef"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	l, s = read("link2")
-	t.Logf("hard link written through its other name: listing size %d; stat size %d", l.Size(), s.Size())
 }
 
 // BenchmarkFileWatchListing times what a Windows watch does after a file
