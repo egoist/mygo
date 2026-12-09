@@ -1301,7 +1301,13 @@ func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uin
 			return s.rawKey(kind, keycode, mods, repeat)
 		}
 	}
-	s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat})
+	taken := s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat})
+	if !taken && kind == platform.KeyPressed && len(s.w.roleKeys) > 0 {
+		// The key stops here, so the shortcuts of items with a role,
+		// which are in the bubble phase, never see it: a key the content
+		// leaves runs its item, as under a web view (cbWebViewKey).
+		s.w.roleKey(keyval, state)
+	}
 	return true
 }
 

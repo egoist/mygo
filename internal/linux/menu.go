@@ -577,8 +577,9 @@ func (w *window) installShortcuts(list []shortcut) {
 	}
 }
 
-// roleKey runs the item with a role whose shortcut a key is, which a web
-// view under native UI left unhandled, and reports whether there was one.
+// roleKey runs the item with a role whose shortcut a key is, which the
+// content or a web view under it left unhandled, and reports whether
+// there was one.
 func (w *window) roleKey(keyval, state uint32) bool {
 	key, ok := w.roleKeys[[2]uint32{gdkKeyvalToLower(keyval), state & modifierMask}]
 	if !ok {
