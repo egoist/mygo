@@ -313,6 +313,10 @@ func (s *surface) SetStack(screens []platform.StackScreen) {
 
 func (s *surface) StackShown() { s.w.b.call(&wire.StackShown{ID: s.w.id}, nil) }
 
+func (s *surface) SetTitleScroll(y float64) {
+	s.w.b.call(&wire.SetTitleScroll{ID: s.w.id, Y: y}, nil)
+}
+
 func (s *surface) ShowMagnifier(x, y float64) {
 	s.w.b.call(&wire.ShowMagnifier{ID: s.w.id, X: x, Y: y}, nil)
 }

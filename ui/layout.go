@@ -29,6 +29,9 @@ func (e *engine) layout() {
 	e.pass++
 	moved := e.moved
 	defer func() {
+		if e.insets.Top > 0 && (e.moved != moved || e.resized) {
+			e.extendUnderTop()
+		}
 		if e.insets.Bottom > 0 && (e.moved != moved || e.resized) {
 			e.extendUnderBottom()
 		}

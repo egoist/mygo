@@ -394,6 +394,7 @@ object HostImpl : HostCalls {
         return SetStackReply()
     }
     override fun stackShown(c: StackShownCall) {}
+    override fun setTitleScroll(c: SetTitleScrollCall) {}
     override fun popWindow(c: PopWindowCall) {
         windows[c.id]?.let { Navigation.pop(it, c.animated) }
         updateBack()

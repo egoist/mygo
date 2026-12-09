@@ -192,6 +192,9 @@ type fingers struct {
 	pressTimer, holdTimer func()
 	// backOn is what the surface was last told of the back.
 	backOn, backTold bool
+	// titleScrollY is what the surface was last told of the page's scroll.
+	titleScrollY    float64
+	titleScrollTold bool
 	// tx is the handles and the edit menu of the text a finger edits
 	// (touch_text.go).
 	tx touchText
@@ -273,6 +276,7 @@ func newFingers(e *engine) toucher {
 		return f.takesVerticalDrag(float32(ev.X), float32(ev.Y), float32(ev.DY))
 	})
 	e.afterFrame(f.tellBack)
+	e.afterFrame(f.tellTitleScroll)
 	return f
 }
 
@@ -1344,6 +1348,35 @@ func (f *fingers) tellBack() {
 			s.SetBackAvailable(on)
 		}
 	}
+}
+
+func (f *fingers) tellTitleScroll() {
+	e := f.e
+	surf := e.titleScrollSurface()
+	if surf == nil {
+		return
+	}
+	x, y := e.width/2, e.height/2
+	var off float64
+	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		v, _ := f.scrollsAlong(id)
+		if !v {
+			continue
+		}
+		if xe := e.ext[id]; xe != nil && xe.virt != nil {
+			o, _, _ := xe.virt.bar()
+			off = float64(o)
+		} else {
+			xe := e.x(id)
+			off = float64(xe.scrollY + xe.overY)
+		}
+		break
+	}
+	if f.titleScrollTold && math.Abs(off-f.titleScrollY) < 0.25 && (off != 0 || f.titleScrollY == 0) {
+		return
+	}
+	f.titleScrollTold, f.titleScrollY = true, off
+	surf.SetTitleScroll(off)
 }
 
 // scrollToTop sends what scrolls under the middle of the window back to
