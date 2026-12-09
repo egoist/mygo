@@ -340,6 +340,59 @@ func TestHeldViews(t *testing.T) {
 	}
 }
 
+// ScrollToContainer reaches the host on CreateWindow for embedded web views.
+func TestHeldWebViewScrollToContainer(t *testing.T) {
+	b, h := startBackend(t)
+	w, _ := surfaceWindow(t, b, h)
+	var mu sync.Mutex
+	var got []bool
+	h.mu.Lock()
+	h.answer = func(op uint64, r *wire.Reader) []byte {
+		if op == wire.CallCreateWindow {
+			_ = r.Int()     // ID
+			_ = r.Bool()    // Surface
+			_ = r.Bool()    // OwnScene
+			_ = r.Int()     // Background
+			_ = r.Bool()    // HasBackground
+			_ = r.Strings() // Schemes
+			_ = r.Strings() // Scripts
+			_ = r.Strings() // ScriptFlags
+			_ = r.String()  // UserAgent
+			_ = r.String()  // UserAgentSuffix
+			_ = r.Bool()    // Inspectable
+			_ = r.Bool()    // Autoplay
+			_ = r.Bool()    // SwipeNavigation
+			_ = r.Bool()    // PinchZoom
+			_ = r.Bool()    // NoBackgroundThrottling
+			stc := r.Bool() // ScrollToContainer
+			parent := r.Int()
+			if parent == w.id {
+				mu.Lock()
+				got = append(got, stc)
+				mu.Unlock()
+			}
+		}
+		return nil
+	}
+	h.mu.Unlock()
+
+	for _, on := range []bool{true, false} {
+		onMain(b, func() {
+			v, err := w.s.NewWebView(&platform.WindowOptions{ScrollToContainer: on}, &winHandler{})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			v.Close()
+		})
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 2 || !got[0] || got[1] {
+		t.Fatalf("CreateWindow.ScrollToContainer = %v, want [true false]", got)
+	}
+}
+
 // Four fingers open the inspector where developer tools are on, and do nothing
 // in a release, whose apps may take them.
 func TestFourFingers(t *testing.T) {

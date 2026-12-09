@@ -203,6 +203,7 @@ class CreateWindowCall(
     @JvmField var swipeNavigation: Boolean = false,
     @JvmField var pinchZoom: Boolean = false,
     @JvmField var noBackgroundThrottling: Boolean = false,
+    @JvmField var scrollToContainer: Boolean = false,
     @JvmField var parent: Long = 0L,
     @JvmField var viewType: String = "",
     @JvmField var viewArgs: String = "",
@@ -223,6 +224,7 @@ class CreateWindowCall(
         swipeNavigation = r.bool()
         pinchZoom = r.bool()
         noBackgroundThrottling = r.bool()
+        scrollToContainer = r.bool()
         parent = r.int()
         viewType = r.string()
         viewArgs = r.string()

@@ -1199,7 +1199,11 @@ exclude `ios` and `android`, which their constraints otherwise include.
   comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
   and document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
-  trust it, before its scripts run.
+  trust it, before its scripts run. Embedded web views with
+  `ScrollToContainer` disable their own vertical scroll and forward
+  single-finger vertical drags and pointer scroll wheels to their host
+  `SurfaceWindow`, leaving taps, long-press selection, horizontal drags
+  and multi-touch pinches to the page.
 - **Navigation** (`navigation.go`, `platform.NavigationBackend`, which
   only phones implement: desktops show the windows as windows). `Tabs`
   are UIKit's `UITabBarController` and Material's

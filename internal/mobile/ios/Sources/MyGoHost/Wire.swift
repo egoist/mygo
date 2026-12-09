@@ -184,6 +184,7 @@ public struct CreateWindowCall {
     public var swipeNavigation: Bool = false
     public var pinchZoom: Bool = false
     public var noBackgroundThrottling: Bool = false
+    public var scrollToContainer: Bool = false
     public var parent: Int = 0
     public var viewType: String = ""
     public var viewArgs: String = ""
@@ -204,6 +205,7 @@ public struct CreateWindowCall {
         swipeNavigation = r.bool()
         pinchZoom = r.bool()
         noBackgroundThrottling = r.bool()
+        scrollToContainer = r.bool()
         parent = r.int()
         viewType = r.string()
         viewArgs = r.string()
