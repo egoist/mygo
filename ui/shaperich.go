@@ -83,6 +83,17 @@ func ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
 //	l := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),
 //		ui.TextShape{Width: column, Justify: true, Indent: 17 * 1.2})
 func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layout {
+	look := resolved(st)
+	ts := text.Style{Family: look.Font, Size: look.FontSize, Weight: int(look.FontWeight), Italic: look.Italic,
+		LineHeight: look.LineHeight, LetterSpacing: look.LetterSpacing, Features: look.FontFeatures}
+	if ts.Size == 0 {
+		ts.Size = defaultFontSize()
+	}
+	return shapeRich(text.Shared(), spans, ts, shape)
+}
+
+// shapeRich lays spans out in sys, over the text style ts, as shape says.
+func shapeRich(sys *text.System, spans []Span, ts text.Style, shape TextShape) *text.Layout {
 	var b strings.Builder
 	var runs []text.Span
 	end := 0
@@ -98,13 +109,6 @@ func ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *text.Layou
 			runs = append(runs, run)
 		}
 	}
-	look := resolved(st)
-	ts := text.Style{Family: look.Font, Size: look.FontSize, Weight: int(look.FontWeight), Italic: look.Italic,
-		LineHeight: look.LineHeight, LetterSpacing: look.LetterSpacing, Features: look.FontFeatures}
-	if ts.Size == 0 {
-		ts.Size = defaultFontSize()
-	}
-	sys := text.Shared()
 	if shape.Justify {
 		sys.UseJustify()
 	}
