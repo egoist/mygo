@@ -268,6 +268,12 @@ to it, unguarded. A goroutine takes the window's context (`ui.Current()`)
 before it starts and changes signals through `Context.Post`, or through
 `Window.Update` outside a view, which run a function on the main thread
 and wake the window's next frame (see [Native UI](#native-ui-ui)).
+A call that waits on the main thread (`await`: a dialog, `Page.Eval`,
+`Secrets`) runs other windows' events and frames while it waits, so a
+binding or effect should not make it: read such values in a handler or
+a goroutine and set a signal. A window's reactive owner is made under
+none (`reactive.NewDetached`), so one whose first frame comes in such a
+wait is still its own, not the waiting binding's (#3239).
 
 Main-thread-only fields are marked as such in comments (for example
 `Window.native`, `Window.trusted`). Fields shared with other goroutines are
@@ -320,7 +326,18 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `objc_msgSend`: `send(obj, "selector:", args...)` for integer arguments and
   pre-registered typed variants (`msgRect`, `msgSetFloat`, `msgInitWindow`,
   …) for the rest. On amd64, methods returning structs larger than 16 bytes go
-  through `objc_msgSend_stret`.
+  through `objc_msgSend_stret`. WebKit is not among the frameworks it
+  loads: `class` and `hasClass` open it (`openWebKit`, `webkit.go`) the
+  first time a name of WebKit's (`WK…`, `MyGoWebView`) is looked up,
+  registering `MyGoWebView` then and adding WebKit's protocols to
+  `MyGoWindowDelegate` and `MyGoSchemeHandler`, so an app whose windows
+  all show native UI never opens it (#3050). `BridgeFetch` reads
+  WebKit's version from its bundle's path, which loads none of its code.
+  (On macOS 27 AppKit itself maps WebKit later on, through
+  SafariServices.) The tag `mygo_nowebview` (`webkit_off.go`) makes
+  `webViewBuilt` false: a window or web view of a page and the data
+  stores' calls fail with `errBuiltWithoutWebView`, and `openWebKit`
+  panics, which leaves its code out.
 - Classes are defined at run time with `objc.RegisterClass`: `MyGoWindow`
   (borderless-friendly `NSWindow`), `MyGoWebView` (records the last
   `mouseDown:` for drag regions; `window_drag.go` follows the press with a
@@ -379,7 +396,10 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   first such window (`webKit`), or to clear browsing data: an app that
   shows only native UI never maps them and the 75 or so libraries they
   bring, some 7 MB and 20 ms of startup. Without them, `errWebKit` says
-  what to install when such a window is created. Symbols of later GTK
+  what to install when such a window is created. Built with the tag
+  `mygo_nowebview` (`webkit_off.go`), `webKit` returns
+  `errBuiltWithoutWebView` and the code that loads and binds them is
+  left out. Symbols of later GTK
   versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
   feature-detected (`gdkMemoryBuilderNew != nil`).
 - Signals are connected with `g_signal_connect_data`, passing the window
@@ -623,7 +643,8 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   presses meant for Wayland windows, so a grab there fires only while a
   window of the app has the focus. A session binds its
   shortcuts once, so every change closes the session and creates one that
-  binds them all; the ids are canonical accelerators and the session token
+  binds them all; the ids are the app's (`GlobalShortcutOptions.ID`), else
+  canonical accelerators, and the session token
   is named after the app, so desktops keep the keys the user picked. The
   portal may ask the user to confirm new shortcuts and needs the app's ID
   (portals from 1.21 refuse without it), so the app must be installed.
@@ -1200,7 +1221,11 @@ exclude `ios` and `android`, which their constraints otherwise include.
   comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
   and document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
-  trust it, before its scripts run.
+  trust it, before its scripts run. Embedded web views with
+  `ScrollToContainer` disable their own vertical scroll and forward
+  single-finger vertical drags and pointer scroll wheels to their host
+  `SurfaceWindow`, leaving taps, long-press selection, horizontal drags
+  and multi-touch pinches to the page.
 - **Navigation** (`navigation.go`, `platform.NavigationBackend`, which
   only phones implement: desktops show the windows as windows). `Tabs`
   are UIKit's `UITabBarController` and Material's

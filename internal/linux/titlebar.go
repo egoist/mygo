@@ -137,13 +137,16 @@ func (w *window) measureControls() {
 		if bar == 0 {
 			continue
 		}
-		var minimum, width, height int32
+		var minimum, width, height, buttons int32
 		gtkWidgetMeasure(bar, gtkOrientationHorizontal, -1, &minimum, &width, nil, nil)
 		gtkWidgetMeasure(bar, gtkOrientationVertical, width, &minimum, &height, nil, nil)
+		gtkWidgetMeasure(c.buttons[side], gtkOrientationHorizontal, -1, &minimum, &buttons, nil, nil)
+		// The bar centers the buttons, its title, in its padding.
+		inset := int(max(width-buttons, 0) / 2)
 		if side == 0 {
-			room.Left = int(width)
+			room.Left, room.ControlsLeft = int(width), inset
 		} else {
-			room.Right = int(width)
+			room.Right, room.ControlsRight = int(width), inset
 		}
 		if w.opts.TitleBarHeight == 0 {
 			room.Height = max(room.Height, int(height))

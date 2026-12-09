@@ -98,7 +98,8 @@ type DiffState struct {
 	OnGutterButton func(DiffLineRange)
 	// Annotations show what RenderAnnotation builds under lines, as
 	// comments of a review, as high as each asks; the other side of a
-	// split view leaves the room empty.
+	// split view leaves the room empty. A non-nil DiffAnnotation.Key keeps
+	// the annotation's element when its line changes.
 	Annotations      []DiffAnnotation
 	RenderAnnotation func(a DiffAnnotation)
 	// OnView runs as a frame lays the diff out with its view elsewhere
@@ -252,7 +253,11 @@ type DiffLineRange struct {
 
 // DiffAnnotation is room under a line of a side for what
 // RenderAnnotation builds there, Height DIPs high. Key identifies it
-// among the others.
+// among the others. A non-nil Key keeps the same mounted element when Line
+// changes, preserving what it holds, such as an input's caret. RenderAnnotation
+// is not called again for that move: the a it received is the annotation from
+// when the element was mounted, so content following the annotation's current
+// data reads it by Key.
 type DiffAnnotation struct {
 	Side   DiffSide
 	Line   int

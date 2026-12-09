@@ -334,6 +334,7 @@ type CreateWindow struct {
 	SwipeNavigation        bool
 	PinchZoom              bool
 	NoBackgroundThrottling bool
+	ScrollToContainer      bool
 	Parent                 int
 	ViewType               string
 	ViewArgs               string
@@ -356,6 +357,7 @@ func (m *CreateWindow) Encode(w *Writer) {
 	w.Bool(m.SwipeNavigation)
 	w.Bool(m.PinchZoom)
 	w.Bool(m.NoBackgroundThrottling)
+	w.Bool(m.ScrollToContainer)
 	w.Int(m.Parent)
 	w.String(m.ViewType)
 	w.String(m.ViewArgs)

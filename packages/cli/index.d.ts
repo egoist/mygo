@@ -346,6 +346,8 @@ export interface WindowsPackageIdentity {
 /** Linux packaging. */
 /** The iOS app. */
 export interface IOSConfig {
+  /** The iOS app's bundle identifier, in place of `identifier`, for an app whose bundle identifier was settled before: iOS builds and their development app use it (default: `identifier`). */
+  identifier?: string;
   /** The oldest iOS the app runs on (default: `17.0`). */
   minimumSystemVersion?: string;
   /** The ID of the Apple developer team that signs the app for devices. */
@@ -422,6 +424,12 @@ export interface AndroidConfig {
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
   splash?: string;
   /**
+   * Shows the splash of Android 12 and later without the app's icon, its
+   * color alone, for an app whose first screen shows its own logo
+   * (default: `false`).
+   */
+  hideSplashIcon?: boolean;
+  /**
    * Has the installer extract the app's native libraries to `nativeLibraryDir`,
    * the one place an app may exec its own files from: for an executable that
    * ships as `lib<name>.so` in a native module's `jniLibs` (default: `false`,
@@ -441,6 +449,14 @@ export interface AndroidConfig {
    * (default: `false`).
    */
   v1Signing?: boolean;
+  /**
+   * The fully qualified name of the launcher's entry, for an app moving to
+   * MyGo from one whose launcher activity had another, as
+   * `com.example.app.MainActivity`: launchers keep home-screen icons and
+   * pinned shortcuts by it. The entry is then an activity-alias of MyGo's
+   * activity under this name, the only one the launcher shows.
+   */
+  launcherAlias?: string;
 }
 
 /** An icon of two layers. */

@@ -1053,6 +1053,9 @@ var schemeOnce sync.Once
 // first call, persistCookies, waits for the main thread, whose users of
 // WebKit all call webKit first.
 func webKit() error {
+	if !webViewBuilt {
+		return errBuiltWithoutWebView
+	}
 	webKitOnce.Do(func() {
 		errWebKit = loadWebKit()
 		webKitLoaded.Store(errWebKit == nil)

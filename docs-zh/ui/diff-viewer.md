@@ -62,6 +62,16 @@ diff.RenderAnnotation = func(a editor.DiffAnnotation) {
 }
 ```
 
+非 nil 的 `Key` 是批注挂载期间的身份。只改变 `Line` 时，查看器移动现有元素，因此其中的输入框会保留焦点和光标。`RenderAnnotation` 每次挂载只调用一次；它收到的 `a` 是该次挂载时的批注。需要跟随批注当前数据时，请用 `Key` 读取应用中的数据，并把变化放在信号中。`Key == nil` 时仍按行确定身份，`Line` 改变会重建元素。
+
+要替换两段文本而不替换 `DiffState` 或已挂载的批注元素，请重置现有缓冲区并刷新查看器：
+
+```go
+diff.Old.Reset(newOld)
+diff.New.Reset(newNew)
+diff.Refresh()
+```
+
 `ActiveSide`、`Cursor`、`CursorPos`、`CurrentHunk`、`Run`、`Find`、`FindQuery`、`SetFindQuery` 和 `Focus` 让工具栏或菜单控制活动的一侧：
 
 ```go

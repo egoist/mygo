@@ -614,8 +614,22 @@ func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
 		stacked[at] += float64(a.Height)
 		a := a
 		key := fmt.Sprint("annotation ", a.Side, " ", a.Line, " ", a.Key, " ", n, " ", old)
+		if a.Key != nil {
+			// A key names the annotation while it is mounted, not the line
+			// it happens to be on. Keep the element, and what it holds, as
+			// the annotation moves; a key given twice keys the second by its
+			// line, as one without a key.
+			keyed := fmt.Sprint("annotation keyed ", a.Side, " ", a.Key)
+			if n := d.elems[keyed]; n == nil || n.pass != d.partsPass {
+				key = keyed
+			}
+		}
 		el := d.elem(key, func(e ui.Element) {
 			e.OnPointer(func(ui.PointerEvent) {})
+			// RenderAnnotation runs when this element is mounted. A keyed
+			// element is not mounted again when only its line changes, so a
+			// is that mount's annotation; content following the annotation's
+			// current data reads it by Key.
 			e.Children(func() { d.RenderAnnotation(a) })
 		})
 		el.el.Place(x+ed.gutterW, float32(top-ed.scrollY), max(ed.r.W-ed.gutterW-ed.trackWidth(), 0), a.Height)
