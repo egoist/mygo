@@ -39,3 +39,22 @@ func fileWatchInaccessible(err error) bool {
 func fileWatchEntryInfo(root *os.Root, entry fs.DirEntry) (os.FileInfo, error) {
 	return root.Lstat(entry.Name())
 }
+
+// fileWatchUnchangedEntry reports whether Windows already returned the
+// identity and metadata of a known regular file in the directory listing.
+func fileWatchUnchangedEntry(entry fs.DirEntry, old fileWatchEntry) bool {
+	if old.id.index == 0 || !old.mode.IsRegular() || !entry.Type().IsRegular() {
+		return false
+	}
+	info, err := entry.Info()
+	if err != nil {
+		return false
+	}
+	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	if !ok || data.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return false
+	}
+	id, ok := fileWatchIdentity(info)
+	return ok && id.volume != 0 && id == old.id &&
+		info.Mode() == old.mode && info.Size() == old.size && info.ModTime().UnixNano() == old.mtime
+}
