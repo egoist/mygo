@@ -367,3 +367,57 @@ func TestReviewDiffDeletedAnnotations(t *testing.T) {
 		t.Fatalf("selected %+v (%v), want old line 3", r, ok)
 	}
 }
+
+// A keyed annotation keeps its element and input caret when it moves to
+// another line, and when SetBuffers replaces Old and New in place.
+func TestReviewDiffAnnotationKeptAcrossLineChange(t *testing.T) {
+	old := strings.Repeat("same line\n", 30)
+	nw := strings.Replace(old, "same line\n", "changed line\n", 1)
+	draft := ui.NewSignal("")
+	made := 0
+	d := &DiffState{Layout: DiffUnified, Old: NewBuffer(old), New: NewBuffer(nw)}
+	d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 1, Height: 40, Key: "comment-1"}}
+	d.RenderAnnotation = func(a DiffAnnotation) {
+		made++
+		ui.TextInput(draft).AutoFocus().Label("Comment")
+	}
+	tt := newTester(func() { DiffView(d).Style(fillStyle).Label("Diff") }, 500, 600)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("Comment"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("abc")
+	tt.Key(0, ui.KeyHome)
+	tt.Type("X")
+	d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 2, Height: 40, Key: "comment-1"}}
+	d.Refresh()
+	tt.Frame()
+	tt.Frame()
+	tt.Type("Y")
+	if made != 1 {
+		t.Fatalf("element made %d times after line move, want 1", made)
+	}
+	if got := draft.Peek(); got != "XYabc" {
+		t.Fatalf("draft after line move = %q, want %q", got, "XYabc")
+	}
+
+	// Replacing Old and New in place keeps the element and caret too,
+	// while updating the diff to the new buffers.
+	old2 := "header\n" + old
+	nw2 := "header\n" + strings.Replace(old, "same line\n", "updated line\n", 1)
+	d.Annotations = []DiffAnnotation{{Side: DiffNew, Line: 3, Height: 40, Key: "comment-1"}}
+	d.SetBuffers(NewBuffer(old2), NewBuffer(nw2))
+	tt.Frame()
+	tt.Frame()
+	tt.Type("Z")
+	if made != 1 {
+		t.Fatalf("element made %d times after SetBuffers, want 1", made)
+	}
+	if got := draft.Peek(); got != "XYZabc" {
+		t.Fatalf("draft after SetBuffers = %q, want %q", got, "XYZabc")
+	}
+	if got, want := d.Hunks(), []DiffHunk{{1, 2, 1, 2}}; !slices.Equal(got, want) {
+		t.Fatalf("hunks after SetBuffers = %v, want %v", got, want)
+	}
+}
