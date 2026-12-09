@@ -253,8 +253,7 @@ collapses out, moving its siblings, and changing, it opens and closes a
 panel, with a transition.`},
 	{"Cursor", "Cursor", "cursor", `is the pointer's shape over the element.`},
 	{"Blur", "Blur", "num", `blurs the element and what is in it by that many DIPs, as an Enter
-or Exit crossing through a blur. Its code comes with transitions': it
-blurs in apps with a transition.`},
+or Exit crossing through a blur.`},
 	{"Font", "Font", "string", `is the family of the text inside the element (the theme's when no
 element sets it). Text properties are inherited by the text inside the
 element, as in CSS.`},
