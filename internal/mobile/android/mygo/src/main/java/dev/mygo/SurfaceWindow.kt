@@ -457,8 +457,9 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
 
         override fun surfaceCreated(h: SurfaceHolder) {
             // The view takes keys from the start: without the focus, a TV
-            // remote's first arrow only moves the focus to it.
-            requestFocus()
+            // remote's first arrow only moves the focus to it. A web view
+            // in focus as the surface comes back keeps it.
+            if (rootView.findFocus() == null) requestFocus()
             native = MyGoNative.nativeWindow(h.surface)
             drawnOnSurface = false
             tellSurface(true)
