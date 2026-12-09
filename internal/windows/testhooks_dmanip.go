@@ -1,0 +1,86 @@
+//go:build windows && (amd64 || arm64)
+
+package windows
+
+import (
+	"errors"
+	"time"
+	"unsafe"
+)
+
+var (
+	procCreateSyntheticPointerDevice  = user32.NewProc("CreateSyntheticPointerDevice")
+	procInjectSyntheticPointerInput   = user32.NewProc("InjectSyntheticPointerInput")
+	procDestroySyntheticPointerDevice = user32.NewProc("DestroySyntheticPointerDevice")
+)
+
+// TestDirectManipulation makes the DirectManipulation viewport of a
+// window's surface take the contacts of touch screens too, as it takes a
+// precision touchpad's, which a test cannot make, or no longer (any). It
+// returns the screen's pixel at (x, y) in the surface, in DIPs, how many
+// scroll and zoom events the viewport sent, whether it is idle (no
+// contact, no inertia), and whether the surface has a viewport. It must
+// run on the main thread.
+func TestDirectManipulation(hwnd uintptr, any bool, x, y float64) (sx, sy int32, events int, idle, ok bool) {
+	w := theBackend.windows[hwnd]
+	if w == nil || w.surface == nil || w.surface.dm == nil {
+		return 0, 0, 0, false, false
+	}
+	dmTakesAnyPointer = any
+	dpi := float64(w.surface.dpi()) / 96
+	pt := point{int32(x * dpi), int32(y * dpi)}
+	procClientToScreen.Call(w.surface.hwnd, uintptr(unsafe.Pointer(&pt)))
+	d := w.surface.dm
+	return pt.X, pt.Y, d.sent, d.stop == nil, true
+}
+
+// pointerTypeInfo is POINTER_TYPE_INFO, of a touch.
+type pointerTypeInfo struct {
+	Type  uint32
+	_     uint32
+	Touch pointerTouchInfo
+}
+
+// TestInjectTouch drags a finger through points on the screen, in pixels,
+// a point each interval, with the system's synthetic pointer input, and
+// lifts it at the last. It must run off the main thread, which takes the
+// input meanwhile.
+func TestInjectTouch(points [][2]int32, interval time.Duration) error {
+	if len(points) < 2 || !has(procCreateSyntheticPointerDevice) {
+		return errors.ErrUnsupported
+	}
+	const (
+		pointerFlagInRange   = 0x2
+		pointerFlagInContact = 0x4
+		pointerFlagDown      = 0x10000
+		pointerFlagUpdate    = 0x20000
+		pointerFlagUp        = 0x40000
+		pointerFeedbackNone  = 3
+	)
+	device, _, err := procCreateSyntheticPointerDevice.Call(ptTouch, 1, pointerFeedbackNone)
+	if device == 0 {
+		return err
+	}
+	defer procDestroySyntheticPointerDevice.Call(device)
+	for i, p := range points {
+		var in pointerTypeInfo
+		in.Type = ptTouch
+		in.Touch.Info.Type = ptTouch
+		in.Touch.Info.Pixel = point{p[0], p[1]}
+		switch i {
+		case 0:
+			in.Touch.Info.Flags = pointerFlagDown | pointerFlagInRange | pointerFlagInContact
+		case len(points) - 1:
+			in.Touch.Info.Flags = pointerFlagUp
+		default:
+			in.Touch.Info.Flags = pointerFlagUpdate | pointerFlagInRange | pointerFlagInContact
+		}
+		in.Touch.Mask = touchMaskContactArea
+		in.Touch.Contact = rect{p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2}
+		if ok, _, err := procInjectSyntheticPointerInput.Call(device, uintptr(unsafe.Pointer(&in)), 1); ok == 0 {
+			return err
+		}
+		time.Sleep(interval)
+	}
+	return nil
+}
