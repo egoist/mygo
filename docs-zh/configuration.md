@@ -152,6 +152,7 @@ export default defineConfig({
 
 | 字段 | 默认值 | |
 |---|---|---|
+| `identifier` | `identifier` | iOS 应用的 bundle identifier，用于此前已确定的应用，例如迁移到 MyGo、要更新所替代应用的应用：iOS 构建和它们的开发版应用使用它，其他平台使用 `identifier` |
 | `minimumSystemVersion` | `"17.0"` | 应用支持的最旧 iOS 版本 |
 | `team` | | 为设备签署应用的 Apple 开发者团队的 ID |
 | `provisioningProfile` | 已安装的描述文件中最合适的一个 | 签名所用的描述文件：它的名称、UUID 或 `.mobileprovision` 文件的路径 |
@@ -178,9 +179,11 @@ export default defineConfig({
 | `appLinks` | | 应用打开其链接的域名，如 `example.com` |
 | `adaptiveIcon` | | 启动器的分层图标：`foreground`，一个正方形 PNG，以及 `background`，一种颜色 |
 | `splash` | 主题的颜色 | 应用启动时显示的颜色，如 `#102030` |
+| `hideSplashIcon` | `false` | Android 12 及以上的启动画面不放应用图标，用于首屏自己会显示 logo 的应用 |
 | `extractNativeLibs` | `false` | 安装时解压原生库，让应用可以执行它以 `lib<name>.so` 形式附带的可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |
 | `abis` | 全部三种 | 应用构建的目标 ABI，如 `arm64`、`arm` 或 `amd64`：用于只为部分 ABI 提供预构建库的原生模块，例如可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |
 | `v1Signing` | `false` | 同时用 JAR 签名（v1）为 APK 签名，有些手机的安装程序仍要求这种签名 |
+| `launcherAlias` | | 启动器入口的完整类名，如 `com.example.app.MainActivity`，用于替换一个启动 activity 用这个名字的应用：启动器上的图标和固定的快捷方式得以保留。入口是 MyGo 的 activity 的 activity-alias，启动器只显示它一个 |
 | `tvBanner` | | Android TV 启动器上的横幅，320x180dp 的 PNG 或矢量图（`.xml`）：设了它，应用会出现在电视的启动器上，也不再要求触摸屏 |
 
 见[为手机构建和发布](mobile/building.md)。

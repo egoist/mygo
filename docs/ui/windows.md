@@ -237,17 +237,20 @@ are disposed and its nodes and GPU resources are released.
 
 ## No webview
 
-An app whose windows all use native UI needs no webview: on Linux it
-needs only GTK 4 (not WebKitGTK), and on Windows no WebView2 Runtime.
+An app whose windows all use native UI needs no webview: MyGo opens the
+web engine only when the first page or web view needs it, so on macOS
+MyGo never opens WebKit, on Linux the app needs only GTK 4 (not
+WebKitGTK), and on Windows no WebView2 Runtime.
 
-On Windows, the build tag `mygo_nowebview` omits WebView2 loader code and
-strings from the binary (~500 KB smaller):
+The build tag `mygo_nowebview` says so in the binary, on macOS, Linux
+and Windows: the code that loads the web engine is left out (on Windows,
+WebView2's loader code and strings, ~500 KB smaller):
 
 ```sh
-GOFLAGS=-tags=mygo_nowebview go tool mygo build -platform windows/amd64
+GOFLAGS=-tags=mygo_nowebview go tool mygo build
 GOOS=windows go build -tags mygo_nowebview .
 ```
 
 With `mygo_nowebview`, `NewWindow` panics for webview windows (without
 `Content`), `Window.NewWebView` returns an error, `WebViewAvailable`
-returns false, and cookie calls fail. Other platforms ignore the tag.
+returns false, and cookie and browsing-data calls fail.

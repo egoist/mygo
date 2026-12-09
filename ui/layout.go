@@ -1024,6 +1024,15 @@ func (e *engine) clampScroll(id nodeID) {
 	n := e.n(id)
 	sx := max(min(x.scrollX, x.contentW-n.w), 0)
 	sy := max(min(x.scrollY, x.contentH-n.h), 0)
+	if x.followEnd {
+		// It showed its end as last laid out: it shows it still, in this
+		// frame, however much what it holds grew or it shrank.
+		end := max(x.contentH-n.h, 0)
+		if x.scrollY >= x.endY-0.5 {
+			sy = end
+		}
+		x.endY = end
+	}
 	if sx != x.scrollX || sy != x.scrollY {
 		x.scrollX, x.scrollY = sx, sy
 		e.moved++
