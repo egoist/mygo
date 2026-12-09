@@ -165,7 +165,7 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 					// as far as band lets it, it leaves no gap at the
 					// window's bottom.
 					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(style.Percent(50)),
-						style.Height(style.Percent(50+100/tall)), style.Background(bg))
+						style.Background(bg), style.Dynamic(func() style.Attr { return style.Height(style.Percent(50 + 100/tall())) }))
 					if !o.NoGrabber {
 						ui.Box().Style(style.Width(36), style.Height(5), style.Radius(2.5), style.Background(style.Palette.TextMuted.Alpha(0.35)),
 							style.AlignSelf(style.Center), style.NoShrink(true), style.Top(8))
