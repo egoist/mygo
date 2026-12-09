@@ -101,6 +101,22 @@ diff.RenderAnnotation = func(a editor.DiffAnnotation) {
 }
 ```
 
+A non-nil `Key` is the annotation's identity while it is mounted. Changing
+only `Line` moves the existing element, so an input in it keeps its focus and
+caret. `RenderAnnotation` is called once per mount; the `a` it receives is the
+annotation at that mount. Use `Key` to read the annotation's current app data,
+and keep changing data in signals. With `Key == nil`, the annotation keeps its
+line-based identity and is rebuilt when `Line` changes.
+
+To replace both texts without replacing `DiffState` or its mounted annotation
+elements, reset the existing buffers and refresh the viewer:
+
+```go
+diff.Old.Reset(newOld)
+diff.New.Reset(newNew)
+diff.Refresh()
+```
+
 `ActiveSide`, `Cursor`, `CursorPos`, `CurrentHunk`, `Run`, `Find`,
 `FindQuery`, `SetFindQuery`, and `Focus` control the active side from toolbars
 or menus:
