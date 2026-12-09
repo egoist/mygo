@@ -1306,7 +1306,7 @@ func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uin
 		// The key stops here, so the shortcuts of items with a role,
 		// which are in the bubble phase, never see it: a key the content
 		// leaves runs its item, as under a web view (cbWebViewKey).
-		s.w.roleKey(keyval, state)
+		s.w.roleKey(keyval, keycode, state)
 	}
 	return true
 }
