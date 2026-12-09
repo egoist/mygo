@@ -277,7 +277,7 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
 		fmt.Fprintf(&b, "    <uses-permission android:name=%q />\n", p)
 	}
 	theme := "Theme.MyGo"
-	if c.Android.Splash != "" {
+	if c.Android.Splash != "" || c.Android.HideSplashIcon {
 		theme = androidSplashTheme
 	}
 	b.WriteString(`    <application
@@ -421,28 +421,37 @@ func flattenAdaptiveIcon(fg image.Image, background string) (image.Image, error)
 	return out, nil
 }
 
-// androidSplashTheme is the style the manifest names with android.splash:
-// the host's theme, which a resource of the same name could not replace in
-// its source set, with the splash screen's color.
+// androidSplashTheme is the style the manifest names with android.splash or
+// android.hideSplashIcon: the host's theme, which a resource of the same name
+// could not replace in its source set, with the splash screen's color and
+// icon.
 const androidSplashTheme = "Theme.MyGo.Splash"
 
 // writeAndroidSplash writes the style of the splash screen into res. Android
-// 12 and later take its color from windowSplashScreenBackground, and
+// 12 and later take its color from windowSplashScreenBackground and show
+// the app's icon on it unless windowSplashScreenAnimatedIcon hides it, and
 // earlier systems show the window's background while the app starts.
-func writeAndroidSplash(res, background string) error {
+func writeAndroidSplash(res string, o Android) error {
 	style := func(items string) string {
 		return `<resources>
     <style name="` + androidSplashTheme + `" parent="Theme.MyGo">
-        <item name="android:windowBackground">@color/mygo_splash</item>
 ` + items + `    </style>
 </resources>
 `
 	}
-	return writeResFiles(res, map[string]string{
-		filepath.Join("values", "mygo_splash_color.xml"): fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", background),
-		filepath.Join("values", "mygo_splash.xml"):       style(""),
-		filepath.Join("values-v31", "mygo_splash.xml"):   style("        <item name=\"android:windowSplashScreenBackground\">@color/mygo_splash</item>\n"),
-	})
+	files := map[string]string{}
+	var items, v31 string
+	if o.Splash != "" {
+		files[filepath.Join("values", "mygo_splash_color.xml")] = fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", o.Splash)
+		items = "        <item name=\"android:windowBackground\">@color/mygo_splash</item>\n"
+		v31 = "        <item name=\"android:windowSplashScreenBackground\">@color/mygo_splash</item>\n"
+	}
+	if o.HideSplashIcon {
+		v31 += "        <item name=\"android:windowSplashScreenAnimatedIcon\">@android:color/transparent</item>\n"
+	}
+	files[filepath.Join("values", "mygo_splash.xml")] = style(items)
+	files[filepath.Join("values-v31", "mygo_splash.xml")] = style(items + v31)
+	return writeResFiles(res, files)
 }
 
 func writeResFiles(res string, files map[string]string) error {
@@ -496,8 +505,8 @@ func (t *androidToolchain) gradle(ctx context.Context, c, dc *Config, dir, work,
 	if err != nil {
 		return err
 	}
-	if dc.Android.Splash != "" {
-		if err := writeAndroidSplash(res, dc.Android.Splash); err != nil {
+	if dc.Android.Splash != "" || dc.Android.HideSplashIcon {
+		if err := writeAndroidSplash(res, dc.Android); err != nil {
 			return err
 		}
 	}

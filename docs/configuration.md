@@ -161,6 +161,7 @@ See [Linux](distribution.md#linux).
 
 | Field | Default | |
 |---|---|---|
+| `identifier` | `identifier` | the iOS app's bundle identifier, for one settled before, as an app moving to MyGo that updates the one it replaces: iOS builds and their development app use it, the other platforms `identifier` |
 | `minimumSystemVersion` | `"17.0"` | the oldest iOS the app runs on |
 | `team` | | the ID of the Apple developer team that signs the app for devices |
 | `provisioningProfile` | the installed one that best fits | the profile to sign with: its name, UUID or the path of a `.mobileprovision` |
@@ -187,6 +188,7 @@ See [Linux](distribution.md#linux).
 | `appLinks` | | the domains the app opens links of, as `example.com` |
 | `adaptiveIcon` | | the launcher's icon, in layers: `foreground`, a square PNG, and `background`, a color |
 | `splash` | the theme's | the color that shows as the app launches, as `#102030` |
+| `hideSplashIcon` | `false` | leaves the app's icon off the splash of Android 12 and later, for an app whose first screen shows its own logo |
 | `extractNativeLibs` | `false` | extracts the native libraries on install, so the app can exec an executable it ships as `lib<name>.so` (see [Executables](mobile/building.md#executables)) |
 | `abis` | all three | the ABIs the app is built for, as `arm64`, `arm` or `amd64`: for native modules with prebuilt libraries for some only, as an executable (see [Executables](mobile/building.md#executables)) |
 | `v1Signing` | `false` | signs the APK with the JAR signature (v1) too, which some phones' installers still ask for |

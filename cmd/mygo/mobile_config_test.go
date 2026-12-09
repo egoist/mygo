@@ -169,7 +169,7 @@ func TestAndroidIconsWithoutOne(t *testing.T) {
 // another of the same name there would clash with.
 func TestAndroidSplash(t *testing.T) {
 	res := t.TempDir()
-	if err := writeAndroidSplash(res, "#102030"); err != nil {
+	if err := writeAndroidSplash(res, Android{Splash: "#102030"}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -187,6 +187,41 @@ func TestAndroidSplash(t *testing.T) {
 	}
 	if s := read("values/mygo_splash_color.xml"); !strings.Contains(s, `<color name="mygo_splash">#102030</color>`) {
 		t.Errorf("color: %s", s)
+	}
+	if s := read("values-v31/mygo_splash.xml"); strings.Contains(s, "windowSplashScreenAnimatedIcon") {
+		t.Errorf("the icon is hidden by default: %s", s)
+	}
+}
+
+// Without its icon, Android 12's splash is its color alone, as an iOS launch
+// screen without an image: for an app whose first frame shows its own logo.
+func TestAndroidSplashWithoutIcon(t *testing.T) {
+	c := &Config{Android: Android{HideSplashIcon: true}}
+	if m := string(androidManifest(c, nil)); !strings.Contains(m, `android:theme="@style/`+androidSplashTheme+`"`) {
+		t.Errorf("no splash theme:\n%s", m)
+	}
+	res := t.TempDir()
+	if err := writeAndroidSplash(res, c.Android); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(res, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if s := read("values-v31/mygo_splash.xml"); !strings.Contains(s, `<item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`) {
+		t.Errorf("v31: %s", s)
+	}
+	// Without a color, the theme's stays.
+	for _, name := range []string{"values/mygo_splash.xml", "values-v31/mygo_splash.xml"} {
+		if s := read(name); strings.Contains(s, "@color/mygo_splash") {
+			t.Errorf("%s names a color: %s", name, s)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(res, "values", "mygo_splash_color.xml")); err == nil {
+		t.Error("a color without android.splash")
 	}
 }
 
@@ -531,5 +566,37 @@ func TestAndroidDebuggable(t *testing.T) {
 	release := string(src)[strings.Index(string(src), "release {"):]
 	if want := `isDebuggable = prop("mygoDebuggable") == "true"`; !strings.Contains(release[:strings.Index(release, "\n        }")], want) {
 		t.Errorf("the release build type has no %s", want)
+	}
+}
+
+// ios.identifier is the iOS app's bundle identifier, in place of the
+// identifier, for an app whose bundle identifier was settled before it
+// moved to MyGo: iOS builds and their development app use it, every other
+// platform the identifier.
+func TestIOSIdentifier(t *testing.T) {
+	dir := t.TempDir()
+	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{"identifier": "dev.example.app", "ios": {"identifier": "com.example.App-Old"}}`))
+	c, err := loadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.forIOS().Identifier; got != "com.example.App-Old" {
+		t.Errorf("iOS's identifier %q", got)
+	}
+	if got := devConfig(c.forIOS()).Identifier; got != "com.example.App-Old.dev" {
+		t.Errorf("iOS's development identifier %q", got)
+	}
+	if c.Identifier != "dev.example.app" || c.forAndroid().Identifier != "dev.example.app" {
+		t.Errorf("the other platforms' identifier became %q", c.Identifier)
+	}
+	c.IOS.Identifier = ""
+	if got := c.forIOS().Identifier; got != "dev.example.app" {
+		t.Errorf("without ios.identifier, iOS's is %q", got)
+	}
+	for _, id := range []string{"app", "com.example_app", "com..example", "com.example.", "com.exämple"} {
+		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{"ios": {"identifier": "`+id+`"}}`))
+		if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), "ios.identifier") {
+			t.Errorf("%s: %v", id, err)
+		}
 	}
 }

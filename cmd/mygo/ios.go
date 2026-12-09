@@ -602,6 +602,7 @@ func checkPrivateAPIs(bin string) error {
 // buildIOS builds the app for iOS: a signed .ipa for devices (and the App
 // Store), or with simulator an .app for the simulator.
 func buildIOS(c *Config, opts buildOptions, simulator bool) ([]string, error) {
+	c = c.forIOS()
 	t, err := newIOSToolchain(c, simulator)
 	if err != nil {
 		return nil, err
