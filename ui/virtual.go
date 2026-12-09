@@ -1590,6 +1590,8 @@ type choice[K comparable] struct {
 	// label returns the text of an item, for typing its first letters;
 	// nil for none.
 	label func(i int) string
+	// skip reports items that cannot be chosen, as section headers (List.Header).
+	skip func(i int) bool
 	// show scrolls to item i; activate does what Enter or a double click
 	// does to it, when set.
 	show     func(i int)
@@ -1765,6 +1767,8 @@ func (ch *choice[K]) toggle(i int) {
 	ch.lead(i, true)
 }
 
+func (ch *choice[K]) skipped(i int) bool { return ch.skip != nil && ch.skip(i) }
+
 // extend chooses the items from the pivot to i, as Shift does: on macOS
 // in place of those it last chose, elsewhere in place of all others
 // unless keep.
@@ -1788,7 +1792,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		case !keep:
 			in := 0
 			for j := lo; j <= hi; j++ {
-				if s.PeekHas(ch.key(j)) {
+				if !ch.skipped(j) && s.PeekHas(ch.key(j)) {
 					in++
 				}
 			}
@@ -1798,7 +1802,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 			}
 		}
 		for j := lo; j <= hi; j++ {
-			if s.Set(ch.key(j), true) {
+			if !ch.skipped(j) && s.Set(ch.key(j), true) {
 				ch.dirty = true
 			}
 		}
@@ -1810,12 +1814,17 @@ func (ch *choice[K]) extend(i int, keep bool) {
 // all chooses every item.
 func (ch *choice[K]) all() {
 	n := ch.count()
-	keys := make([]K, n)
-	same := ch.set.PeekLen() == n
+	keys := make([]K, 0, n)
+	same := true
 	for j := range n {
-		keys[j] = ch.key(j)
-		same = same && ch.set.PeekHas(keys[j])
+		if ch.skipped(j) {
+			continue
+		}
+		k := ch.key(j)
+		keys = append(keys, k)
+		same = same && ch.set.PeekHas(k)
 	}
+	same = same && ch.set.PeekLen() == len(keys)
 	ch.set.Replace(keys...)
 	ch.dirty = ch.dirty || !same
 	ch.notify()
@@ -1964,6 +1973,9 @@ func (ch *choice[K]) find(text string, cur int, in bool) int {
 	}
 	for d := range n {
 		i := (from + d) % n
+		if ch.skipped(i) {
+			continue
+		}
 		if l := ch.label(i); len(l) >= len(text) && equalFold(l[:len(text)], text) {
 			return i
 		}
