@@ -206,7 +206,7 @@ type MacOS struct {
 	// in place of the one rendered from icon, for an icon drawn per size.
 	Icon string `json:"icon"`
 	// MinimumSystemVersion is the oldest macOS version supported (default
-	// "12.0").
+	// "13.0", the oldest Go's programs run on).
 	MinimumSystemVersion string `json:"minimumSystemVersion"`
 	// SigningIdentity signs the app and the disk image, e.g.
 	// "Developer ID Application: Jane Doe (TEAMID)". The default "-" signs
@@ -484,7 +484,14 @@ func (c *Config) setVersion(v string) error {
 	return c.validate()
 }
 
+// minMacOS is the oldest macOS Go's programs run on: Go 1.27's linker marks
+// them for macOS 13 and later, which older systems refuse to launch.
+const minMacOS = "13.0"
+
 func (c *Config) validate() error {
+	if v := c.MacOS.MinimumSystemVersion; v != "" && olderMacOS(v, minMacOS) {
+		return fmt.Errorf("macos.minimumSystemVersion: %s is older than macOS %s, the oldest the app's Go program runs on", v, minMacOS)
+	}
 	if n := c.MacOS.Notarize; n != nil && n.KeychainProfile == "" {
 		return errors.New("macos.notarize needs a keychainProfile (see xcrun notarytool store-credentials)")
 	}
@@ -742,7 +749,7 @@ func (c *Config) applyDefaults() {
 		c.Icon = filepath.Join(resourcesDir, "icon.png")
 	}
 	if c.MacOS.MinimumSystemVersion == "" {
-		c.MacOS.MinimumSystemVersion = "12.0"
+		c.MacOS.MinimumSystemVersion = minMacOS
 	}
 	if c.MacOS.SigningIdentity == "" {
 		c.MacOS.SigningIdentity = "-"
@@ -940,4 +947,23 @@ func (c *Config) devIcon() string {
 		return ""
 	}
 	return dev
+}
+
+// olderMacOS reports whether the macOS version a, as "12.0" or "13", is
+// older than b.
+func olderMacOS(a, b string) bool {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range max(len(as), len(bs)) {
+		var x, y int
+		if i < len(as) {
+			x, _ = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			y, _ = strconv.Atoi(bs[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }

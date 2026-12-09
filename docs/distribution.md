@@ -110,7 +110,7 @@ file, and compiles nothing when `--app-icon` differs.
 ```sh
 mkdir -p icon
 xcrun actool AppIcon.icon --compile icon --platform macosx --target-device mac \
-  --minimum-deployment-target 12.0 --app-icon AppIcon \
+  --minimum-deployment-target 13.0 --app-icon AppIcon \
   --output-partial-info-plist icon/partial.plist
 ```
 
@@ -430,8 +430,8 @@ export default defineConfig({
 
 `entitlements` signs the app with a property list of entitlements, and
 `helperEntitlements` [helper executables](#helper-executables).
-`minimumSystemVersion` is the oldest macOS the app runs on, 12.0 by
-default.
+`minimumSystemVersion` is the oldest macOS the app runs on, 13.0 by
+default and at the least: Go's programs run on macOS 13 and later.
 
 ### Provisioning profiles
 

@@ -107,7 +107,7 @@ export default defineConfig({
 | 字段 | 默认值 | |
 |---|---|---|
 | `icon` | | 以资源目录（asset catalog）、`Assets.car` 或 Icon Composer 的 `.icon` 提供图标，放在 `icon` 指定的 `.icns` 旁边；也可用另一个 `.icns` 替代原图标。见[图标](distribution.md#名称图标与版本) |
-| `minimumSystemVersion` | `12.0` | 应用支持的最旧 macOS 版本 |
+| `minimumSystemVersion` | `13.0` | 应用支持的最旧 macOS 版本，不早于 13.0：Go 编译的程序需要 macOS 13 |
 | `signingIdentity` | `-`，临时签名 | 签署应用及其磁盘映像的身份，例如 `Developer ID Application: Jane Doe (TEAMID)` |
 | `signCommand` | | 代替 `codesign` 为应用包签名的命令，`%1` 表示应用包路径，可在任何系统上运行，例如在 Linux 上用 rcodesign。见[在 Mac 以外签名](distribution.md#在-mac-以外签名) |
 | `entitlements` | | 用于签署应用的权限（entitlements）属性列表 |

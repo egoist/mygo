@@ -224,7 +224,7 @@ export interface MacOSConfig {
    * icon drawn per size.
    */
   icon?: string;
-  /** The oldest macOS the app runs on (default: `12.0`). */
+  /** The oldest macOS the app runs on, 13.0 or later (default: `13.0`). */
   minimumSystemVersion?: string;
   /** The identity that signs the app and its disk image, e.g. `Developer ID Application: Jane Doe (TEAMID)` (default: `-`, ad hoc). */
   signingIdentity?: string;

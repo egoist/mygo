@@ -343,3 +343,29 @@ func TestMacOSFormats(t *testing.T) {
 		t.Errorf("a zip: %v", err)
 	}
 }
+
+// Go's programs run on macOS 13 and later, which is macos.minimumSystemVersion's
+// default and its least: an older one would promise a system the app can't
+// launch on.
+func TestMacOSMinimum(t *testing.T) {
+	dir := t.TempDir()
+	for cfg, want := range map[string]string{
+		`{}`: "13.0",
+		`{"macos": {"minimumSystemVersion": "13"}}`:    "13",
+		`{"macos": {"minimumSystemVersion": "14.2"}}`:  "14.2",
+		`{"macos": {"minimumSystemVersion": "12.0"}}`:  "",
+		`{"macos": {"minimumSystemVersion": "10.15"}}`: "",
+	} {
+		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(cfg))
+		c, err := loadConfig(dir)
+		if want == "" {
+			if err == nil || !strings.Contains(err.Error(), "macos.minimumSystemVersion") {
+				t.Errorf("%s: %v", cfg, err)
+			}
+			continue
+		}
+		if err != nil || c.MacOS.MinimumSystemVersion != want {
+			t.Errorf("%s: %v, %v", cfg, c, err)
+		}
+	}
+}
