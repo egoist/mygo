@@ -19,8 +19,13 @@ import (
 // finger, injected, stands for them, which the viewport takes as it would
 // a touchpad's. A slow drag that stops before it lifts scrolls as far as
 // the finger went, by pixels, not by a wheel's notches; a flick goes on by
-// inertia after the finger left, as momentum.
+// inertia after the finger left, as momentum. Windows Server sends
+// injected touches to no window: the test runs on Windows 11 (CI's ARM64
+// job).
 func TestContentWindowTouchpadScroll(t *testing.T) {
+	if !win.TestTouchInjects() {
+		t.Skip("Windows Server sends injected touches to no window")
+	}
 	var frames, precise, notches, momentum atomic.Int32
 	var content ui.Element // main thread only
 	w := newWindow(t, mygo.WindowOptions{
@@ -46,13 +51,13 @@ func TestContentWindowTouchpadScroll(t *testing.T) {
 	// The injected finger lands on what is on top there.
 	takeForeground(w)
 	type state struct {
-		x, y        int32
-		events      int
-		idle, hasDM bool
+		x, y         int32
+		hits, events int
+		idle, hasDM  bool
 	}
 	at := func(x, y float64) (st state) {
 		mygo.RunOnMain(func() {
-			st.x, st.y, st.events, st.idle, st.hasDM = win.TestDirectManipulation(w.NativeHandle(), true, x, y)
+			st.x, st.y, st.hits, st.events, st.idle, st.hasDM = win.TestDirectManipulation(w.NativeHandle(), true, x, y)
 		})
 		return st
 	}
@@ -62,6 +67,11 @@ func TestContentWindowTouchpadScroll(t *testing.T) {
 		t.Fatal("the surface has no DirectManipulation viewport")
 	}
 	to := at(200, 100)
+	defer func() {
+		if t.Failed() {
+			t.Logf("the viewport: %+v; scrolled %v DIPs; %d precise, %d momentum, %d notched events", at(0, 0), scrolled(), precise.Load(), momentum.Load(), notches.Load())
+		}
+	}()
 	dpi := float64(from.y-to.y) / 200
 
 	// A slow drag up by 200 DIPs, held still before the finger lifts.
@@ -75,7 +85,7 @@ func TestContentWindowTouchpadScroll(t *testing.T) {
 	}
 	points = append(points, points[len(points)-1])
 	if err := win.TestInjectTouch(points, 16*time.Millisecond); err != nil {
-		t.Skipf("no synthetic touch input: %v", err)
+		t.Fatalf("injecting touches: %v", err)
 	}
 	eventually(t, "the viewport idle after the drag", func() bool {
 		st := at(200, 300)

@@ -192,10 +192,11 @@ type dmViewport struct {
 	// the viewport runs, by the fingers or by inertia: the viewport is
 	// updated at the display's refreshes meanwhile (tick).
 	interacting, moving bool
-	// sent counts the scroll and zoom events sent, for tests.
-	sent    int
-	stop    chan struct{}
-	pending atomic.Bool
+	// hits and sent count the contacts that began over the surface and
+	// the scroll and zoom events sent, for tests.
+	hits, sent int
+	stop       chan struct{}
+	pending    atomic.Bool
 }
 
 func initDM() {
@@ -371,6 +372,7 @@ func (d *dmViewport) hitTest(wp uintptr) {
 		return
 	}
 	id := uint32(loword(wp))
+	d.hits++
 	var kind uint32
 	if r, _, _ := procGetPointerType.Call(uintptr(id), uintptr(unsafe.Pointer(&kind))); r == 0 || kind != ptTouchpad {
 		if !dmTakesAnyPointer {
