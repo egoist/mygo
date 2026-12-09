@@ -237,7 +237,8 @@ func DialogFor[T comparable](item *Signal[T], fn func(v T, panel Element)) {
 	held, dismiss := refusable(func() { item.Set(zero) })
 	l := &layer{flags: layerModal | layerFill | layerOutside | layerEscape, dismiss: dismiss}
 	if c.parent != 0 {
-		l.from, l.fromGen = c.parent, c.e.n(c.parent).gen
+		from := c.e.kept(c.parent)
+		l.from, l.fromGen = from, c.e.n(from).gen
 	}
 	reactive.NewWatch(func() T {
 		if v := item.Get(); v != zero || !held() {
