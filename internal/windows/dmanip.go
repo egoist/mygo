@@ -398,13 +398,23 @@ var dmTakesAnyPointer bool
 func (d *dmViewport) statusChanged(current, previous int32) {
 	d.moving = current == dmRunning || current == dmInertia
 	if d.tracker.status(current, previous) {
-		if dmZoomToRect == nil {
-			fn := *(*uintptr)(unsafe.Add(native(*(*uintptr)(native(d.viewport))), dmViewportZoomToRect*int(unsafe.Sizeof(uintptr(0)))))
-			purego.RegisterFunc(&dmZoomToRect, fn)
-		}
-		dmZoomToRect(d.viewport, 0, 0, float32(d.width), float32(d.height), 0)
+		d.zoomToRect(0, 0, false)
 	}
 	d.tick()
+}
+
+// zoomToRect moves the content so that the viewport shows it from (x, y),
+// in pixels, at once or animated.
+func (d *dmViewport) zoomToRect(x, y float32, animate bool) {
+	if dmZoomToRect == nil {
+		fn := *(*uintptr)(unsafe.Add(native(*(*uintptr)(native(d.viewport))), dmViewportZoomToRect*int(unsafe.Sizeof(uintptr(0)))))
+		purego.RegisterFunc(&dmZoomToRect, fn)
+	}
+	var a int32
+	if animate {
+		a = 1
+	}
+	dmZoomToRect(d.viewport, x, y, x+float32(d.width), y+float32(d.height), a)
 }
 
 func (d *dmViewport) contentUpdated(content uintptr) {

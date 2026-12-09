@@ -33,6 +33,19 @@ func TestDirectManipulation(hwnd uintptr, any bool, x, y float64) (sx, sy int32,
 	return pt.X, pt.Y, d.hits, d.sent, d.stop == nil, true
 }
 
+// TestDirectManipulationAnimate has the DirectManipulation viewport of a
+// window's surface move its content by dy DIPs, animated, as inertia
+// would: its updates come as scrolling, through the same callbacks as a
+// touchpad's. It must run on the main thread.
+func TestDirectManipulationAnimate(hwnd uintptr, dy float64) bool {
+	w := theBackend.windows[hwnd]
+	if w == nil || w.surface == nil || w.surface.dm == nil {
+		return false
+	}
+	w.surface.dm.zoomToRect(0, float32(dy*float64(w.surface.dpi())/96), true)
+	return true
+}
+
 // TestWindowUnder describes the window at a point of the screen, in
 // pixels, for a test's report of where its input went.
 func TestWindowUnder(x, y int32) string { return windowAt(point{x, y}) }
