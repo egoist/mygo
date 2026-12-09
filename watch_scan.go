@@ -48,6 +48,10 @@ type fileWatchScan struct {
 	// to list every directory, after the system lost changes.
 	lists, stats, writes map[string]bool
 	all                  bool
+	// lost says a target stopped watching since the last update, so
+	// listings stat every entry rather than take what reading the
+	// directory says of the files they know.
+	lost bool
 	// races are entries that changed while the scan looked at them, which
 	// are reported as written.
 	races map[string]bool
@@ -293,6 +297,9 @@ func (s *fileWatchScan) mark(n platform.FileWatchNotice) error {
 	if !ok {
 		return nil
 	}
+	if n.Kind == platform.FileWatchLost {
+		s.lost = true
+	}
 	if p == ".." {
 		name := filepath.Base(s.w.root)
 		if n.Kind == platform.FileWatchLost {
@@ -415,8 +422,10 @@ func (s *fileWatchScan) update() ([]FileEvent, error) {
 		clear(s.stats)
 		return s.events(), nil
 	}
-	// Polling and lost notices require fresh stats, even if a listing looks unchanged.
-	reuseFileInfo := !s.all && (s.subtree || s.noFiles)
+	// After polling, an overflow or a lost target, every entry is stat'ed
+	// again, even where a listing says it is unchanged.
+	reuseFileInfo := !s.all && !s.lost && (s.subtree || s.noFiles)
+	s.lost = false
 	if s.all {
 		s.all = false
 		for p, e := range s.entries {
