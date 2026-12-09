@@ -51,8 +51,8 @@ func TestLaidOutAndWillShowAsked(t *testing.T) {
 				asked:  append([][2]int32(nil), tc.asked...),
 			}
 			w.willShow()
-			if w.requested == nil || len(w.asked) != 0 {
-				t.Fatalf("after willShow: requested=%v, asked=%v", w.requested, w.asked)
+			if w.requested == nil || len(w.asked) != 0 || !w.placeAgain {
+				t.Fatalf("after willShow: requested=%v, asked=%v, placeAgain=%v", w.requested, w.asked, w.placeAgain)
 			}
 			w.laidOut()
 			if w.requested != nil || w.width != 1280 || w.height != 775 {
@@ -73,4 +73,25 @@ func TestLaidOutAndWillShowAsked(t *testing.T) {
 			t.Fatalf("willShow cleared asked while request was pending: %v", w.asked)
 		}
 	})
+}
+
+// A window shown again that the window manager places elsewhere than it
+// was is asked once to move back, then reports where it is.
+func TestShownElsewhereMovesOnceThenTakesWhereItIs(t *testing.T) {
+	shown := &window{b: &Backend{}, requested: &platform.Rect{X: 40, Y: 166}, placeAgain: true}
+	shown.shownElsewhere()
+	if shown.requested == nil || !shown.movedAgain {
+		t.Fatalf("first placement elsewhere: requested=%v, movedAgain=%v", shown.requested, shown.movedAgain)
+	}
+	shown.shownElsewhere()
+	if shown.requested != nil {
+		t.Fatalf("second placement elsewhere kept the request %v", *shown.requested)
+	}
+
+	asked := &window{b: &Backend{}, requested: &platform.Rect{X: 40, Y: 166}}
+	asked.shownElsewhere()
+	asked.shownElsewhere()
+	if asked.requested == nil {
+		t.Fatal("a request of SetBounds was dropped as a show placement")
+	}
 }

@@ -149,6 +149,12 @@ type window struct {
 	requested     *platform.Rect
 	requestFrame  extents
 	requestInside bool
+	// placeAgain tells that requested holds where a window shown again
+	// was, which an X window manager may not keep: GDK sets the size hints
+	// anew without the position before it maps the window, and x11Mapped
+	// adds the position back only after the map. movedAgain tells that
+	// the window, mapped elsewhere, was asked to move there once more.
+	placeAgain, movedAgain bool
 	// relayout tells that the window asks for its default size again once
 	// GTK has laid it out.
 	relayout bool
@@ -621,6 +627,7 @@ func (w *window) setBounds(r platform.Rect, inside bool) {
 	if w.requested == nil {
 		w.previous = [2]int32{w.width, w.height}
 		w.asked = w.asked[:0]
+		w.placeAgain = false
 	}
 	w.asked = append(w.asked, [2]int32{width, height})
 	w.requested, w.requestFrame, w.requestInside = &r, f, inside
@@ -938,6 +945,7 @@ func (w *window) willShow() {
 		// that of its frame.
 		inside := w.opts.UseContentSize || w.seenFrame
 		w.requested, w.requestFrame, w.requestInside = &b, w.frameExtents(), inside
+		w.placeAgain, w.movedAgain = true, false
 		w.previous = [2]int32{w.width, w.height}
 		w.asked = w.asked[:0]
 	}
@@ -1963,6 +1971,25 @@ func (w *window) atRequested() bool {
 	return ok && x-f.left == int32(r.X) && y-f.top == int32(r.Y)
 }
 
+// shownElsewhere takes the window manager's placing of a window shown
+// again elsewhere than it was: the window is asked once to move back, a
+// move the window manager takes from a mapped window, and is where it is
+// if it is placed elsewhere again, so that Bounds tells where the window
+// is rather than where it never got.
+func (w *window) shownElsewhere() {
+	r := w.requested
+	switch {
+	case r == nil || !w.placeAgain:
+	case !w.movedAgain:
+		w.movedAgain = true
+		if id := w.xid(); id != 0 {
+			xMove(id, int32(r.X), int32(r.Y))
+		}
+	default:
+		w.requested = nil
+	}
+}
+
 // xConfigured takes an X11 configure notify of the window, the window
 // manager's own (synthetic) once it framed and moved the window, or a
 // change of its frame.
@@ -1989,8 +2016,12 @@ func (w *window) xConfigured(synthetic bool) {
 				gtkWindowSetDefaultSize(w.win, rw, rh)
 			}
 		}
-		if rw, rh := w.size(); w.width == rw && w.height == rh && w.atRequested() {
-			w.requested = nil
+		if rw, rh := w.size(); w.width == rw && w.height == rh {
+			if w.atRequested() {
+				w.requested = nil
+			} else if synthetic {
+				w.shownElsewhere()
+			}
 		}
 	}
 	if w.requested != nil {
