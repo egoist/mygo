@@ -22,18 +22,7 @@ func DiffView(d *DiffState) ui.Element {
 	if d.New == nil {
 		d.New = NewBuffer("")
 	}
-	// The texts compared: a large comparison runs off the main thread
-	// for a window showing them, which draws again once it is done.
-	if d.unwatch != nil {
-		d.unwatch()
-	}
-	d.unwatch = d.New.watch(func(bool) {
-		c.Post(func() {
-			if d.c != nil {
-				d.update()
-			}
-		})
-	})
+	d.watchNew(c)
 	// A viewer made again while it shows, by a Dynamic, whose cleanup
 	// runs once the new one is made: it is this one's now.
 	d.mounts++
@@ -744,9 +733,47 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 	n.el.Place(x+2, float32(g.rows-ed.scrollY)+2, 16, v.lineHeight-4)
 }
 
+// followBuffers has the viewer show Old and New as they are now, when
+// the app set other buffers in their place after it was made (Refresh).
+func (d *DiffState) followBuffers() {
+	if d.c == nil {
+		return
+	}
+	if d.Old == nil {
+		d.Old = NewBuffer("")
+	}
+	if d.New == nil {
+		d.New = NewBuffer("")
+	}
+	if ed := &d.eds[0]; ed.c != nil {
+		ed.setBuffer(d.Old)
+	}
+	if ed := &d.eds[1]; ed.c != nil && ed.view.buf != d.New {
+		d.watchNew(d.c)
+		ed.setBuffer(d.New)
+	}
+}
+
+// watchNew follows the edits of the new text: a large comparison runs
+// off the main thread for a window showing them, which draws again once
+// it is done.
+func (d *DiffState) watchNew(c *ui.Context) {
+	if d.unwatch != nil {
+		d.unwatch()
+	}
+	d.unwatch = d.New.watch(func(bool) {
+		c.Post(func() {
+			if d.c != nil {
+				d.update()
+			}
+		})
+	})
+}
+
 // update has the viewer show its state in the next frame: its sides
 // place their lines again, and it what is over them.
 func (d *DiffState) update() {
+	d.followBuffers()
 	for i := range d.eds {
 		d.eds[i].update()
 	}

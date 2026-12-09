@@ -76,6 +76,56 @@ func TestSheet(t *testing.T) {
 	}
 }
 
+// A sheet whose detents follow a signal grows and shrinks with it while
+// it shows, without going away and coming up again, and still goes down
+// and away.
+func TestSheetDetentsFollow(t *testing.T) {
+	open := ui.NewSignal(true)
+	tall := ui.NewSignal[float32](0.3)
+	made := 0
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+		Sheet(open, SheetOptions{DetentsFunc: func() []float32 { return []float32{tall.Get()} }}, func() {
+			made++
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Label("content")
+		})
+	}, 400, 800)
+	advance(tt, 2*time.Second)
+	at := func() float32 {
+		r, ok := tt.Find("content")
+		if !ok {
+			t.Fatal("no content")
+		}
+		return r.Y
+	}
+	end := func() float32 { r, _ := tt.Find("content"); return r.Y + r.H }
+	bottom := end()
+	if y := at(); y < 800*0.7-30 || y > 800*0.7+30 {
+		t.Fatalf("at 0.3 of the window, its content starts at %v", y)
+	}
+	tall.Set(0.6)
+	advance(tt, 2*time.Second)
+	if y := at(); y < 800*0.4-30 || y > 800*0.4+30 {
+		t.Errorf("grown to 0.6, its content starts at %v", y)
+	}
+	if b := end(); b != bottom {
+		t.Errorf("grown, its content ends at %v, not %v", b, bottom)
+	}
+	tall.Set(0.3)
+	advance(tt, 2*time.Second)
+	if y := at(); y < 800*0.7-30 || y > 800*0.7+30 {
+		t.Errorf("back to 0.3, its content starts at %v", y)
+	}
+	if made != 1 || !open.Peek() {
+		t.Errorf("its content made %d times, open %v", made, open.Peek())
+	}
+	tt.FingerDown(ui.Point{X: 200, Y: 100})
+	tt.FingerUp(ui.Point{X: 200, Y: 100})
+	if open.Peek() {
+		t.Error("a tap outside left it open")
+	}
+}
+
 // Escape, as Android's back, closes a sheet.
 func TestSheetBack(t *testing.T) {
 	open := ui.NewSignal(true)

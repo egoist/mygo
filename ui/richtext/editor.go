@@ -484,7 +484,6 @@ func (ed *editor) mount(k rowKey, r ui.ListRow) {
 		}
 		pv.el = ui.Element{}
 	})
-	el.OnPointer(ed.pointer)
 	if k.block {
 		if i, ok := ed.index(k.id); ok {
 			if at := blockAttachment(seqAt(ed.text.seq(), i)); at != nil {
