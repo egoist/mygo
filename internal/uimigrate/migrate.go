@@ -118,7 +118,8 @@ func Files(sources map[string][]byte) (map[string]Result, error) {
 		alias := importName(f, uiPath)
 		if alias == "" || alias == "_" {
 			if !moved {
-				results[name] = Result{Source: sources[name]}
+				// The TODOs of a file a run before left without ui.
+				results[name] = Result{Source: sources[name], Notes: collectNotes(sources[name])}
 				continue
 			}
 			var buf bytes.Buffer
@@ -515,6 +516,7 @@ func (m *migration) styleName() string {
 // todo leaves a TODO before the statement holding n, or before the
 // declaration holding it when no statement does (a parameter's type).
 func (m *migration) todo(n ast.Node, text string) {
+	text = oneLine(text)
 	stmt := m.statement(n)
 	if stmt == nil {
 		m.declTODO(n, text)
@@ -526,6 +528,34 @@ func (m *migration) todo(n ast.Node, text string) {
 		}
 	}
 	m.todos[stmt] = append(m.todos[stmt], text)
+}
+
+// oneLine folds the lines of the code a TODO quotes, as a func literal
+// printed on several, into one, since a TODO is a line comment:
+// func() float32 {\n\treturn 4\n}() becomes func() float32 { return 4 }(),
+// and the statements of a body are joined with "; ".
+func oneLine(text string) string {
+	if !strings.Contains(text, "\n") {
+		return text
+	}
+	var b strings.Builder
+	for i, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if i > 0 && b.Len() > 0 {
+			prev := b.String()
+			if strings.HasSuffix(prev, "{") || strings.HasSuffix(prev, "(") || strings.HasSuffix(prev, ",") ||
+				strings.HasPrefix(line, "}") || strings.HasPrefix(line, ")") {
+				b.WriteByte(' ')
+			} else {
+				b.WriteString("; ")
+			}
+		}
+		b.WriteString(line)
+	}
+	return b.String()
 }
 
 // todoOnce is todo, once per text in a declaration of the top level.
@@ -1256,6 +1286,43 @@ func (m *migration) dropThemes() {
 	})
 }
 
+// textf turns ui.Text(fmt.Sprintf(f, args...)) into ui.Textf(f, args...).
+func textf(call *ast.CallExpr) {
+	if len(call.Args) != 1 {
+		return
+	}
+	inner, ok := call.Args[0].(*ast.CallExpr)
+	if !ok || len(inner.Args) == 0 || inner.Ellipsis.IsValid() {
+		return
+	}
+	if s, ok := inner.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Sprintf" {
+		if id, ok := s.X.(*ast.Ident); ok && id.Name == "fmt" && id.Obj == nil {
+			sel := call.Fun.(*ast.SelectorExpr)
+			sel.Sel = &ast.Ident{Name: "Textf", NamePos: sel.Sel.Pos()}
+			call.Args = inner.Args
+		}
+	}
+}
+
+// fromCurrent reports whether e is a variable declared as ui.Current(),
+// as the migration declares one in place of a context parameter.
+func (m *migration) fromCurrent(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok || id.Obj == nil {
+		return false
+	}
+	as, ok := id.Obj.Decl.(*ast.AssignStmt)
+	if !ok || len(as.Lhs) != len(as.Rhs) {
+		return false
+	}
+	for i, l := range as.Lhs {
+		if l, ok := l.(*ast.Ident); ok && l.Obj == id.Obj {
+			return m.isCurrent(as.Rhs[i])
+		}
+	}
+	return false
+}
+
 // isCurrent reports whether e is ui.Current().
 func (m *migration) isCurrent(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
@@ -1513,16 +1580,8 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 		if name == "RichText" {
 			return m.richText(call)
 		}
-		// ui.Text(fmt.Sprintf(f, args...)) → ui.Textf(f, args...).
-		if name == "Text" && len(call.Args) == 1 {
-			if inner, ok := call.Args[0].(*ast.CallExpr); ok && len(inner.Args) > 0 && !inner.Ellipsis.IsValid() {
-				if s, ok := inner.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Sprintf" {
-					if id, ok := s.X.(*ast.Ident); ok && id.Name == "fmt" && id.Obj == nil {
-						fun.(*ast.SelectorExpr).Sel = &ast.Ident{Name: "Textf", NamePos: fun.(*ast.SelectorExpr).Sel.Pos()}
-						call.Args = inner.Args
-					}
-				}
-			}
+		if name == "Text" {
+			textf(call)
 		}
 		m.pointerArgs(call)
 		if (name == "ShapeText" || name == "ShapeRichText" || name == "ShapeRichTextWith") && len(call.Args) >= 2 {
@@ -1768,7 +1827,11 @@ func (m *migration) partsType(e ast.Expr) string {
 			return t.(*ast.SelectorExpr).Sel.Name
 		}
 	}
-	if name := m.baseRoot(e); strings.HasSuffix(name, "Base") {
+	name := m.baseRoot(e)
+	if t := partsFuncs[name]; t != "" {
+		return t
+	}
+	if strings.HasSuffix(name, "Base") {
 		return strings.TrimSuffix(name, "Base") + "Parts"
 	}
 	return ""
@@ -1877,7 +1940,7 @@ func (m *migration) leftovers() {
 			if root := m.rootName(sel.X); uiNames[root] && !elementFuncs[root] {
 				return true // a value of ui, as ui.Rotation(45).Around(x, y)
 			}
-			if partsMethods[sel.Sel.Name] && strings.HasSuffix(m.baseRoot(sel.X), "Base") {
+			if partsMethods[sel.Sel.Name] && m.partsType(sel.X) != "" {
 				return true // of a base's parts, as TabsParts.Tab
 			}
 			name := sel.Sel.Name
@@ -1925,7 +1988,7 @@ func (m *migration) changedCall(call *ast.CallExpr) {
 		}
 		return
 	}
-	if name == "Invalidate" && len(call.Args) == 0 && m.old && m.mygo != "" && !m.rootedAtUI(sel.X) {
+	if name == "Invalidate" && len(call.Args) == 0 && m.old && m.mygo != "" && !m.rootedAtUI(sel.X) && !m.fromCurrent(sel.X) {
 		// Most likely a *mygo.Window's, which ran the view again before
 		// 1.0 and only repaints now.
 		m.todoOnce(call, "w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)")

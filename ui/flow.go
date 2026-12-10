@@ -222,6 +222,15 @@ func (d *dynamic) enter(o *reactive.Owner, fn func()) {
 func (d *dynamic) run(fn func()) {
 	c, id := d.c, d.id
 	e := c.e
+	// The focus in what showed stays in the element in the same place of
+	// what fn makes, as a view made anew keeps it (mount): a control whose
+	// change remakes what holds it, as a disclosure expanding a pane, keeps
+	// the keyboard.
+	var focus focusPath
+	refocus, visible := false, e.focusVisible
+	if d.shown != nil && e.focused != 0 && e.focused != id && e.within(e.focused, id) {
+		focus, refocus = e.pathOf(e.focused)
+	}
 	// Made in an owner of its own, kept only once fn ran through: the
 	// first run in place, the next aside, in a group of their own,
 	// while what showed stays until then.
@@ -285,6 +294,35 @@ func (d *dynamic) run(fn func()) {
 		}
 		e.remove(g)
 	})
+	if refocus && (e.focused == 0 || e.n(e.focused).flags&flagExiting != 0) {
+		// Once the frame laid out what fn made, as a list mounts its rows
+		// then, the element in the focus's place takes the keyboard.
+		e.beforeLayout = append(e.beforeLayout, func() {
+			if e.focused != 0 && e.n(e.focused).flags&flagExiting == 0 {
+				return
+			}
+			if n := e.at(focus); n != 0 && e.n(n).flags&(flagFocusable|flagTextInput) != 0 {
+				e.setFocus(n, visible)
+			}
+		})
+	}
+}
+
+// kept returns the element that keeps what is made in id: the Dynamic's
+// own group for the group it builds a later run in aside, which goes once
+// the run went through, as a shortcut or a layer made in the run belongs
+// to it as it does in the first run.
+func (e *engine) kept(id nodeID) nodeID {
+	if id != 0 && id == e.building {
+		return e.replacing
+	}
+	return id
+}
+
+// replaced reports whether id is in what a Dynamic making its elements
+// anew replaces: it leaves once the run went through.
+func (e *engine) replaced(id nodeID) bool {
+	return id != 0 && e.replacing != 0 && e.within(id, e.replacing) && !e.within(id, e.building)
 }
 
 // ListValue is what For takes: a slice, or a function, signal, memo or
@@ -438,7 +476,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	group := c.group()
 	id := group.id
 	e := c.e
-	rows := map[K]*forRow[T]{}
+	var rows map[K]*forRow[T]
 	// leaving are the rows whose keys went, on their way out: one comes
 	// back, from where it is, if its key does.
 	var leaving map[K]*forRow[T]
@@ -467,17 +505,22 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 		r.group = e.alloc(kindGroup)
 		r.gen = e.n(r.group).gen
 		e.insert(id, r.group, 0)
-		e.x(r.group).key = k
+		e.setNodeKey(r.group, k)
 		makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
 		return r
 	}
 	// depart makes r go, after its Exit if it has one, reporting whether
 	// it is on its way out.
 	depart := func(r *forRow[T]) bool {
-		e.x(r.group).owner = r.owner
-		return e.depart(r.group)
+		if e.motion != nil && (e.hasExit || e.matches != nil) {
+			e.x(r.group).owner = r.owner
+			return e.motion.leave(e, r.group)
+		}
+		e.remove(r.group)
+		r.owner.Dispose()
+		return false
 	}
-	seen := map[K]bool{}
+	var seen map[K]bool
 	update := func(list []T) {
 		if len(list) == 0 && len(rows) > 0 && !e.hasExit && e.matches == nil && len(leaving) == 0 && len(odd) == 0 && len(oddLeaving) == 0 {
 			// Fast bulk clear: detach all row groups from id once and
@@ -496,8 +539,8 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				k = next
 			}
 			for _, r := range rows {
-				e.x(r.group).owner = r.owner
 				e.retire(r.group)
+				r.owner.Dispose()
 			}
 			if e.inline != nil {
 				e.inline.moved(id)
@@ -506,7 +549,18 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			e.mark(id, dirtyLayout|dirtyPaint|dirtyAccess)
 			return
 		}
-		clear(seen)
+		if len(list) > 0 {
+			if rows == nil {
+				rows = make(map[K]*forRow[T], len(list))
+			}
+			if seen == nil {
+				seen = make(map[K]bool, len(list))
+			} else {
+				clear(seen)
+			}
+		} else {
+			clear(seen)
+		}
 		// Made or kept, in order.
 		order := make([]*forRow[T], 0, len(list))
 		var kept []*forRow[T]

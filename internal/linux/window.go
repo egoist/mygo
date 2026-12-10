@@ -52,7 +52,10 @@ type window struct {
 	// keys and modifiers (menu.go). menuSpec is the menu the bar shows.
 	roleShortcuts ptr
 	roleKeys      map[[2]uint32]ptr
-	menuSpec      *platform.Menu
+	// rolePlaces are the same actions by the place of their key on a US
+	// keyboard and their modifiers, for a layout that types no US key.
+	rolePlaces map[rolePlace]ptr
+	menuSpec   *platform.Menu
 	// menuKeys reveals a menu bar that hides; revealed are the popovers
 	// of its menus whose closing hides it again.
 	menuKeys ptr
@@ -1554,7 +1557,7 @@ func (w *window) undecorated() bool { return w.opts.Frameless || w.hiddenTitleBa
 func (w *window) useCSD() bool {
 	o := w.opts
 	return !w.b.onX11 && o.HasShadow && !o.Transparent && o.Flyout == nil && !o.Panel && !w.layer &&
-		!(w.hiddenTitleBar() && w.b.compositorDecorates)
+		!(w.hiddenTitleBar() && w.b.prefersServerDecorations())
 }
 
 // decorate has GTK decorate the window itself, before it is realized, with

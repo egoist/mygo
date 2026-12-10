@@ -566,6 +566,9 @@ func (h *windowHost) present(s *scene.Scene) {
 	h.presents++
 	h.deferred = false
 	if h.render(s) {
+		if h.soft.Image.Pix != nil {
+			h.soft.Release()
+		}
 		if d, ok := h.gpu.(deferringRenderer); ok {
 			h.deferred = d.Deferred()
 		}
