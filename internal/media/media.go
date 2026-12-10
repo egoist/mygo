@@ -57,7 +57,8 @@ type Engine interface {
 // system's media framework.
 type NativePlayer interface {
 	// NativePlayer returns the player object, the AVPlayer on Apple's
-	// systems. The engine owns it and releases it in Close.
+	// systems, or 0 once the engine is closed. The engine owns it and
+	// releases it in Close.
 	NativePlayer() uintptr
 }
 

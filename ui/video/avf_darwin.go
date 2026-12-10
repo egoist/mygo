@@ -705,7 +705,16 @@ func (e *avEngine) SetRate(r float64) {
 	}
 }
 
-func (e *avEngine) NativePlayer() uintptr { return uintptr(e.player) }
+// NativePlayer returns 0 once the engine is closed: Close releases the
+// player.
+func (e *avEngine) NativePlayer() uintptr {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return 0
+	}
+	return uintptr(e.player)
+}
 
 func (e *avEngine) Followed() (playing, changed bool) {
 	e.mu.Lock()
@@ -714,6 +723,13 @@ func (e *avEngine) Followed() (playing, changed bool) {
 	e.followsSeen = e.follows
 	return e.playing, changed
 }
+
+// The players of package ui reach these by type assertions, which fail
+// without a word when a method changes.
+var (
+	_ media.NativePlayer = (*avEngine)(nil)
+	_ media.Follower     = (*avEngine)(nil)
+)
 
 func (e *avEngine) SetVolume(v float64) { msgSetFloat32(e.player, sel("setVolume:"), float32(v)) }
 
