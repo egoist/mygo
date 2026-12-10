@@ -16,6 +16,21 @@ import (
 	"github.com/egoist/mygo/transfer"
 )
 
+// ErrDownloadCanceled is the cause a download the app canceled ends with;
+// mygo.ErrDownloadCanceled equals it, so a backend reports the cancel with
+// it and the core does not wrap it twice.
+var ErrDownloadCanceled error = DownloadError("mygo: download canceled")
+
+// ErrNoDownload is what download controls (DownloadAction) return for a
+// download that is not running.
+var ErrNoDownload error = DownloadError("mygo: no such download in progress")
+
+// DownloadError is an error of downloads: a type, so that its values are
+// static data rather than what every app's initialization makes.
+type DownloadError string
+
+func (e DownloadError) Error() string { return string(e) }
+
 // ErrUnsupported is returned by features the current backend cannot provide.
 // It is errors.ErrUnsupported too (errors.Is), which apps check.
 var ErrUnsupported error = unsupportedError{}
@@ -58,8 +73,11 @@ type Rect struct{ X, Y, Width, Height int }
 // with a hidden title bar, in DIPs: they sit in a band of Height along the
 // top edge, Left wide from the left edge and Right wide from the right,
 // and end Bottom below the top edge, which is Height where they fill the
-// band.
-type TitleBar struct{ Height, Left, Right, Bottom int }
+// band. ControlsLeft is how far from the left edge the controls on the
+// left start, as the traffic lights' close button on macOS, and
+// ControlsRight how far from the right edge those on the right end: the
+// room before them, part of Left and Right.
+type TitleBar struct{ Height, Left, Right, Bottom, ControlsLeft, ControlsRight int }
 
 // Color is an 8-bit RGBA color.
 type Color struct{ R, G, B, A uint8 }
@@ -131,10 +149,11 @@ type Backend interface {
 	// NewTray makes a tray icon. id is TrayOptions.ID, which Linux needs
 	// as the icon is made; the other backends take it through Tray.SetID.
 	NewTray(id string, h TrayHandler) (Tray, error)
-	// RegisterHotkey makes accelerator a global shortcut. description says
-	// what it does, for desktops that show the app's shortcuts to the
-	// user; such desktops tell the keys they bound with HotkeyBound.
-	RegisterHotkey(id int, accelerator, description string) error
+	// RegisterHotkey makes accelerator a global shortcut. o names it and
+	// says what it does, for desktops that bind the app's shortcuts and
+	// show them to the user; such desktops tell the keys they bound with
+	// HotkeyBound.
+	RegisterHotkey(id int, accelerator string, o HotkeyOptions) error
 	UnregisterHotkey(id int)
 
 	NotificationsSupported() bool
@@ -479,6 +498,7 @@ type WindowOptions struct {
 	// HideWindowButtons hides the window controls of a hidden title bar,
 	// which the page draws itself: TitleBar is then zero.
 	HideWindowButtons    bool
+	HideTabsWhenPushed   bool
 	TrafficLightPosition *Point
 	Vibrancy             string
 	// VibrancyTint tints the material, where the platform's material takes
@@ -700,6 +720,9 @@ type Window interface {
 	// "paused" or "error", value between 0 and 1.
 	SetProgressBar(state string, value float64)
 	FlashFrame(flash bool)
+	// SetAspectRatio keeps the window's content at width/height ratio
+	// while the user resizes it; 0 removes the constraint.
+	SetAspectRatio(ratio float64)
 	SetSkipTaskbar(v bool)
 	SetVisibleOnAllWorkspaces(v bool)
 	// SetIcon sets the window icon from a PNG image; nil restores the
@@ -830,6 +853,32 @@ type Page interface {
 	DroppedFiles() []string
 	Print()
 }
+
+// DownloadProgress reports how far the download of url saved at path
+// got, which the handler h of its page heard of, total 0 when unknown: the
+// function a backend's LinkDownloadControls is given (DownloadAction).
+type DownloadProgress func(h WindowHandler, url, path string, received, total int64)
+
+// DownloadAction is what a backend's download controls do to the download
+// of a page: the function its LinkDownloadControls returns, given the
+// function that reports progress (DownloadProgress), neither of which a
+// backend method or WindowHandler reaches, so that apps that never
+// control a download link none of them. It controls the download of url
+// saved at path, which DownloadStarted reported; pausing and resuming
+// return ErrUnsupported where the engine cannot pause (WKWebView,
+// WebKitGTK), and it returns ErrNoDownload when no such download is
+// running.
+type DownloadAction int
+
+const (
+	DownloadPause DownloadAction = iota
+	DownloadResume
+	DownloadCancel
+	// DownloadWatch has the backend report the download's progress
+	// (DownloadProgress) from then on, once: backends
+	// report none of a download nobody watches.
+	DownloadWatch
+)
 
 // CaptureKind is a kind of device a page captures (Page.CaptureState).
 type CaptureKind int
@@ -1696,10 +1745,11 @@ type BarItem struct {
 }
 
 // NavigationBackend is a Backend with the navigation of phones: a bar of
-// tabs, each showing a window, and stacks of windows pushed over others,
-// both the system's own (UIKit's tab bar and navigation controllers,
-// Android's bottom navigation and toolbars). Backends of desktops have
-// none: the core shows the windows as windows.
+// tabs, each showing a window, stacks of windows pushed over others, and
+// windows presented as native sheets, all the system's own (UIKit's tab
+// bar, navigation controllers and UISheetPresentationController; Android's
+// bottom navigation, toolbars and Material bottom sheets). Backends of
+// desktops have none: the core shows the windows as windows.
 type NavigationBackend interface {
 	// NewTabs shows a bar of tabs at the bottom of the screen, tab i
 	// showing tabs[i].Window, over the windows shown before.
@@ -1709,6 +1759,30 @@ type NavigationBackend interface {
 	PushWindow(parent, child Window, animated bool)
 	// PopWindow takes w out of its stack, back to the window under it.
 	PopWindow(w Window, animated bool)
+	// PresentSheet shows child modally over parent as a native bottom sheet;
+	// h hears when it is dismissed or moved to another detent.
+	PresentSheet(parent, child Window, opts SheetOptions, animated bool, h SheetHandler)
+	// DismissSheet takes a window presented by PresentSheet away.
+	DismissSheet(w Window, animated bool)
+	// SetSheetDetent moves a presented sheet to opts.Detents[index].
+	SetSheetDetent(w Window, index int, animated bool)
+}
+
+// SheetOptions configures NavigationBackend.PresentSheet.
+type SheetOptions struct {
+	// Detents are the heights the sheet rests at, as fractions of the
+	// available height in (0, 1]; the sheet opens at Detents[0].
+	Detents []float64
+	// NoGrabber hides the drag handle at the top of the sheet.
+	NoGrabber bool
+	// NoDismiss prevents user-initiated dismissal (drag, outside tap, back).
+	NoDismiss bool
+	// CornerRadius is the top corner radius in DIPs; 0 uses the system default.
+	CornerRadius float64
+	// UndimmedUpTo leaves the background interactive up to this detent
+	// fraction on iOS (largestUndimmedDetentIdentifier); 0 dims at every
+	// detent.
+	UndimmedUpTo float64
 }
 
 // Tab is a tab of a TabBar.
@@ -1742,8 +1816,22 @@ type NavigationHandler interface {
 	Popped()
 }
 
+// SheetHandler is a WindowHandler told of a window presented as a native
+// sheet: when it is dismissed and when the user moves it to another detent.
+type SheetHandler interface {
+	SheetDismissed()
+	SheetDetent(index int)
+}
+
 // ThumbBarHandler is a WindowHandler told that the user clicked a button
 // of its window's thumbnail toolbar, by its ID (Windows).
 type ThumbBarHandler interface {
 	ThumbButtonClicked(id int)
+}
+
+// HotkeyOptions are what desktops that bind an app's global shortcuts
+// (the GlobalShortcuts portal) know of one: Name, the id they keep it by,
+// the accelerator when empty, and Description, what it does.
+type HotkeyOptions struct {
+	Name, Description string
 }

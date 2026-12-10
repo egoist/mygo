@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"html"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -51,9 +53,9 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 		}
 		align := ""
 		switch st.Align {
-		case ui.Center:
+		case AlignCenter:
 			align = ` style="text-align:center"`
-		case ui.End:
+		case AlignEnd:
 			align = ` style="text-align:right"`
 		}
 		switch {
@@ -109,15 +111,20 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 			}
 			writeRuns(b, p.Runs)
 		case st.CodeBlock:
-			b.WriteString("<pre><code>")
+			b.WriteString("<pre><code")
+			if f := strings.Fields(st.CodeInfo); len(f) > 0 {
+				// As CommonMark writes a block's language.
+				b.WriteString(` class="language-` + html.EscapeString(f[0]) + `"`)
+			}
+			b.WriteString(">")
 			empty := false
-			for ; i < len(paras) && paras[i].Style.CodeBlock; i++ {
+			for ; i < len(paras) && sameCodeBlock(st, paras[i].Style); i++ {
 				empty = true
 				for _, r := range paras[i].Runs {
 					b.WriteString(html.EscapeString(r.Text))
 					empty = empty && r.Text == ""
 				}
-				if i+1 < len(paras) && paras[i+1].Style.CodeBlock {
+				if i+1 < len(paras) && sameCodeBlock(st, paras[i+1].Style) {
 					b.WriteByte('\n')
 				}
 			}
@@ -134,11 +141,42 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 			if len(p.Runs) == 0 {
 				b.WriteString("<br>")
 			}
-			writeRuns(b, p.Runs)
+			runs := p.Runs
+			if st.Row == HeaderRow {
+				// A header row goes as bold text, as the editor read it
+				// before it had rows, so what's pasted elsewhere looks
+				// as it did.
+				runs = boldRuns(runs)
+			}
+			writeRuns(b, runs)
 			b.WriteString("</" + tag + ">")
 		}
 	}
 	closeLists(0)
+}
+
+// preLanguage returns the language of a <pre>, as its class or its
+// code's names it: language-go, as CommonMark writes it, or lang-go.
+func preLanguage(n *xhtml.Node) string {
+	nodes := []*xhtml.Node{n}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == xhtml.ElementNode {
+			if c.DataAtom == atom.Code {
+				nodes = append(nodes, c)
+			}
+			break
+		}
+	}
+	for _, n := range nodes {
+		for _, class := range strings.Fields(attr(n, "class")) {
+			for _, prefix := range []string{"language-", "lang-"} {
+				if lang, ok := strings.CutPrefix(class, prefix); ok && lang != "" {
+					return lang
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // imageSide returns the width or height an img's attribute gives, or 0.
@@ -271,7 +309,7 @@ func writeRun(b *strings.Builder, r Run) {
 }
 
 // cssColor returns c as CSS.
-func cssColor(c ui.Color) string {
+func cssColor(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
@@ -287,10 +325,10 @@ func cssFamily(f string) string {
 }
 
 // parseCSSColor reads a CSS color: #rgb, #rrggbb, rgb() and rgba().
-func parseCSSColor(s string) (ui.Color, bool) {
+func parseCSSColor(s string) (style.Color, bool) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" || s == "transparent" || s == "inherit" || s == "initial" {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	if strings.HasPrefix(s, "#") {
 		h := s[1:]
@@ -298,16 +336,16 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 		}
 		if len(h) != 6 && len(h) != 8 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		v, err := strconv.ParseUint(h, 16, 32)
 		if err != nil {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		if len(h) == 8 {
-			return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
+			return style.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
 		}
-		return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+		return style.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 	}
 	if inner, ok := strings.CutPrefix(s, "rgba("); ok {
 		s = "rgb(" + inner
@@ -316,14 +354,14 @@ func parseCSSColor(s string) (ui.Color, bool) {
 		inner = strings.TrimSuffix(inner, ")")
 		parts := strings.FieldsFunc(inner, func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(parts) < 3 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		var c [4]float64
 		c[3] = 1
 		for i, p := range parts[:min(len(parts), 4)] {
 			f, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
 			if err != nil {
-				return ui.Color{}, false
+				return style.Color{}, false
 			}
 			if strings.HasSuffix(p, "%") {
 				f = f / 100 * 255
@@ -334,11 +372,11 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			c[i] = f
 		}
 		if c[3] <= 0 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
-		return ui.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
+		return style.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 // htmlBuilder builds a Text from the nodes of an HTML document.
@@ -593,7 +631,7 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		block = true
 	case atom.Pre:
 		b.flush()
-		b.style = ParagraphStyle{CodeBlock: true, Indent: saved.Indent, Quote: saved.Quote, QuoteDepth: saved.QuoteDepth}
+		b.style = ParagraphStyle{CodeBlock: true, CodeInfo: preLanguage(n), Indent: saved.Indent, Quote: saved.Quote, QuoteDepth: saved.QuoteDepth}
 		b.pre++
 		defer func() { b.pre-- }()
 		block = true
@@ -606,9 +644,9 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 	if block {
 		switch strings.ToLower(attr(n, "align")) {
 		case "center":
-			b.style.Align = ui.Center
+			b.style.Align = AlignCenter
 		case "right":
-			b.style.Align = ui.End
+			b.style.Align = AlignEnd
 		}
 	}
 	paras := len(b.paras)
@@ -669,11 +707,11 @@ func applyCSS(style string, a Attributes, ps *ParagraphStyle, block bool) Attrib
 			if block {
 				switch value {
 				case "center":
-					ps.Align = ui.Center
+					ps.Align = AlignCenter
 				case "right", "end":
-					ps.Align = ui.End
+					ps.Align = AlignEnd
 				case "left", "start", "justify":
-					ps.Align = ui.Start
+					ps.Align = AlignStart
 				}
 			}
 		}
@@ -694,4 +732,15 @@ func hasAttr(n *xhtml.Node, key string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// boldRuns returns runs bold where they have no weight of their own.
+func boldRuns(runs []Run) []Run {
+	out := slices.Clone(runs)
+	for k := range out {
+		if out[k].Attributes.Weight == 0 {
+			out[k].Attributes.Weight = 700
+		}
+	}
+	return out
 }
