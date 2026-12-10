@@ -3913,7 +3913,18 @@ closed window is retained.
     owner and a scaffolding group of its own, kept only once it ran
     through, so a run that reads an async not ready or panics leaves what
     showed; meanwhile `engine.replacing` makes the old elements count as
-    leaving for `Transition.AfterExits`). `ui.Loading` and `ui.Errored`
+    leaving for `Transition.AfterExits`). Testers and windows with
+    developer tools count what each run made anew (`ui/remakes.go`,
+    `engine.remakes`, an interface nothing sets in apps, so the cost
+    there is a nil test per run and per frame): `dynamic.rk` names the
+    call site, `leaving` counts each child of what showed before it
+    departs, as at once or playing its `Exit` by its flags after, and
+    the frame's end counts what the group holds then, so the rows a
+    list mounts as it lays out are the boundary's. A run of a frame
+    inside another's group is marked `Inside` it, whose count holds its
+    nodes. A `DynamicOn` key that changed while printing the same
+    (`%#v`, on the 1st, 2nd, 4th, 8th... change of a place) is a hint
+    of a key equal by identity alone. `ui.Loading` and `ui.Errored`
     make their content in one group and their fallback in the next,
     hiding the content (`flagHidden`) while the fallback shows. While
     views mount or `Children`, `Show`, `For`,

@@ -1084,6 +1084,11 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.tellAccess()
 	e.updateTextInput()
+	if inspectorBuilt {
+		if l := e.remakeLog(); l != nil {
+			l.frameEnd()
+		}
+	}
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameEnd()
 	}

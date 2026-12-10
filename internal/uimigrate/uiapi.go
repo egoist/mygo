@@ -98,6 +98,7 @@ var uiNames = set(
 	"RadialGradient", "Radio", "RadioBase", "RadioGroup", "RangeCalendar",
 	"RangeCalendarElement", "RangeSlider", "Rating", "Reader", "Reconcile",
 	"ReconcileByIndex", "Recorder", "RecorderOptions", "Rect", "Refresh", "RegisterFont",
+	"Remake", "RemakeCause", "RemakeKey", "RemakeMount", "RemakeRead", "RemakeSameKey",
 	"Render", "RepeatForever", "ReturnDefault", "ReturnDone", "ReturnGo", "ReturnKeyKind",
 	"ReturnNext", "ReturnSearch", "ReturnSend", "RichText", "RightToLeft", "RoleAlert",
 	"RoleAlertDialog", "RoleArticle", "RoleBanner", "RoleButton", "RoleCell", "RoleCheckBox",
