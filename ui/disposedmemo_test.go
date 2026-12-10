@@ -15,6 +15,28 @@ type sharedView struct {
 	items *Memo[int]
 }
 
+func TestDisposedMemoWindowClose(t *testing.T) {
+	var memo *Memo[int]
+	tt := NewTester(func() {
+		memo = NewMemo(func() int { return 1 })
+		Text("content")
+	}, 100, 100)
+	defer tt.Close()
+	tt.e.handle(func() {
+		Current().pushLayer(&layer{flags: layerFill}, func(Element) {
+			Text(func() string { return fmt.Sprint(memo.Get()) })
+		})
+	})
+	tt.Frame()
+	if !tt.HasText("1") || len(tt.DisposedMemos()) != 0 {
+		t.Fatalf("layer did not mount cleanly: %q, %q", tt.Texts(), tt.DisposedMemos())
+	}
+	tt.Close()
+	if got := tt.DisposedMemos(); len(got) != 0 {
+		t.Fatalf("closing the window and its layer reports %q", got)
+	}
+}
+
 // mountShared shows sh in a view made anew each time focus flips, the
 // new view made before the old goes, as a pane remade as its focus
 // changes. The first view makes sh's memo; extra, if set, is read too.
