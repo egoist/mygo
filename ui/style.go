@@ -351,6 +351,12 @@ type cstyle struct {
 
 	// set marks the units the attributes set (styleattr.Mask).
 	set [sa.MaskWords]uint64
+
+	// naturalRatio says Width is the size of an Image's picture, which the
+	// app's style does not size but bounds, and AspectRatio its shape: an
+	// automatic size, as CSS's of a replaced element, which MinHeight and
+	// MaxHeight bound through the ratio (ratioWidthBounds).
+	naturalRatio bool
 }
 
 // p returns s as package styleattr takes it.

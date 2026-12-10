@@ -292,6 +292,16 @@ func (e *engine) compose(base, app uint32, f, d float32) uint32 {
 			m.Height = 0
 		}
 	}
+	if m.natural && m.Width > 0 && m.Height > 0 && !s.has(sa.UWidth) && !s.has(sa.UHeight) && !s.has(sa.UAspectRatio) &&
+		(s.has(sa.UMinWidth) || s.has(sa.UMaxWidth) || s.has(sa.UMinHeight) || s.has(sa.UMaxHeight)) {
+		// A picture at its own size that the app bounds keeps its shape
+		// within the bounds, as CSS's replaced elements (CSS 2 §10.4):
+		// as wide as it is, within MinWidth and MaxWidth and its height's
+		// bounds through its ratio, as high as its width makes it.
+		w, _ := m.Width.Resolve(inf)
+		h, _ := m.Height.Resolve(inf)
+		m.AspectRatio, m.Height, m.naturalRatio = w/h, 0, true
+	}
 	if m.NoShrink && (s.has(sa.UMinWidth) || s.has(sa.UShrink)) {
 		// And its NoShrink to a least width the app sets, as a
 		// button's that keeps its label whole, or to a Shrink, as the
