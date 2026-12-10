@@ -537,6 +537,10 @@ type Terminal struct {
 	events  events
 	closed  bool
 	clipOut []string // what programs copied, for the view to write
+
+	// input follows ConPTY's win32-input-mode (DEC private mode 9001),
+	// which keys are sent in while it is on (encodeWin32Key).
+	input win32InputMode
 	// prompt is guarded by mu too; shellDir is immutable after New and removed
 	// once the program exits, including a terminal closed before it starts.
 	prompt   promptTracker
@@ -867,6 +871,9 @@ func (t *Terminal) write(p []byte) {
 			t.prompt.feed(p)
 		}
 		t.resetLeftModes()
+		if runtime.GOOS == "windows" {
+			t.input.track(p)
+		}
 		t.term.Write(p)
 		ev, t.events = t.events, events{}
 		if ev.title {
