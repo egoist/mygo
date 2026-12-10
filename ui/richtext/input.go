@@ -25,6 +25,15 @@ func (ed *editor) pointer(ev ui.PointerEvent) {
 	}
 }
 
+// at returns where ev is in the box the layout gave the editor, from the
+// window's top left: where the editor finds its rows and the text in
+// them, whatever pose a parent shows it with (ev.Window is where the
+// pose shows the pointer).
+func (ed *editor) at(ev ui.PointerEvent) ui.Point {
+	b := ed.el.LayoutBounds()
+	return ui.Point{X: b.X + ev.X, Y: b.Y + ev.Y}
+}
+
 // press puts the caret where the pointer pressed, or selects the word or
 // the paragraph there for a double or triple press; on a task's box, it
 // checks the task.
@@ -35,19 +44,20 @@ func (ed *editor) press(ev ui.PointerEvent) {
 	ed.sync()
 	ed.commitCompose()
 	ed.pressLink = ""
-	if i, ok := ed.taskBox(ev.Window); ok && ev.Clicks <= 1 && !ed.opts.ReadOnly {
+	p := ed.at(ev)
+	if i, ok := ed.taskBox(p); ok && ev.Clicks <= 1 && !ed.opts.ReadOnly {
 		ed.doc.ToggleChecked(ed.text.paraStart(i))
 		ed.sync()
 		ed.changed()
 		return
 	}
-	i, aff := ed.hit(ev.Window)
+	i, aff := ed.hit(p)
 	ed.pressAt = ev.Window
 	if ev.Clicks <= 1 && ev.Mods&ui.Shift == 0 {
-		ed.pressLink = ed.linkAt(ev.Window, i)
+		ed.pressLink = ed.linkAt(p, i)
 	}
 	ed.dragging = true
-	ed.dragAt = ev.Window
+	ed.dragAt = p
 	ed.hasDesired = false
 	ed.dragUnit = min(max(ev.Clicks, 1), 3)
 	switch ed.dragUnit {
@@ -68,6 +78,10 @@ func (ed *editor) press(ev ui.PointerEvent) {
 // TextArea, so that the menu acts there; the editor takes the focus.
 func (ed *editor) menuPress(p ui.Point) {
 	ed.sync()
+	if x, y, ok := ed.el.WindowToLocal(p.X, p.Y); ok {
+		b := ed.el.LayoutBounds()
+		p = ui.Point{X: b.X + x, Y: b.Y + y}
+	}
 	if !ed.el.Focused() {
 		ed.el.Focus()
 	}
@@ -94,8 +108,8 @@ func (ed *editor) drag(ev ui.PointerEvent) {
 	if !ed.dragging {
 		return
 	}
-	ed.dragAt = ev.Window
-	ed.dragTo(ev.Window)
+	ed.dragAt = ed.at(ev)
+	ed.dragTo(ed.dragAt)
 	dx, dy := ev.Window.X-ed.pressAt.X, ev.Window.Y-ed.pressAt.Y
 	if ed.caret != ed.dragStart[0] || ed.dragUnit != 1 || dx*dx+dy*dy >= 16 {
 		ed.pressLink = ""
@@ -137,7 +151,8 @@ func (ed *editor) release(ev ui.PointerEvent) {
 	if link == "" || ev.Kind == ui.PointerCancel || ed.caret != ed.anchor {
 		return
 	}
-	if i, _ := ed.hit(ev.Window); ed.linkAt(ev.Window, i) != link {
+	p := ed.at(ev)
+	if i, _ := ed.hit(p); ed.linkAt(p, i) != link {
 		return
 	}
 	if ed.opts.OnLink != nil {
