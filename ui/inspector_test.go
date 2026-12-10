@@ -16,7 +16,7 @@ import (
 func inspected(view func()) (*Tester, *inspector) {
 	tt := NewTester(view, 1000, 600)
 	in := newInspector(tt.e)
-	in.untrackedFrom = tt.from
+	in.untrackedFrom, in.disposedFrom = tt.from, tt.disposedFrom
 	return tt, in
 }
 
@@ -540,6 +540,36 @@ func TestInspectorIssues(t *testing.T) {
 	}
 	tt.Click("Issues")
 	if !tt.HasText(issues[0]) {
+		t.Errorf("the Issues tab: %q", shownTexts(tt))
+	}
+}
+
+// Issues lists a memo used after the component that made it went.
+func TestInspectorIssuesDisposedMemo(t *testing.T) {
+	sh := &sharedView{rows: NewSignal(1)}
+	focus := NewSignal(false)
+	tt, in := inspected(func() {
+		DynamicOn(focus.Get, func(bool) {
+			if sh.items == nil {
+				sh.items = NewMemo(func() int { return sh.rows.Get() * 10 })
+			}
+			Textf("items %d", sh.items)
+		})
+	})
+	focus.Set(true)
+	tt.Frame()
+	openInspector(tt, in)
+	var found []string
+	for _, s := range in.issues.Peek() {
+		if strings.Contains(s, "A memo was used after the component that made it went") && strings.Contains(s, "inspector_test.go") {
+			found = append(found, s)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("issues: %q", in.issues.Peek())
+	}
+	tt.Click("Issues")
+	if !tt.HasText(found[0]) {
 		t.Errorf("the Issues tab: %q", shownTexts(tt))
 	}
 }

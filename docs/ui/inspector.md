@@ -177,5 +177,12 @@ and paints it and its ancestors. The inspector's own work is left out.
   what a compute returning on a plain Go value before reading a signal
   does (`if !dragging { return }`); read the signal first, or keep the
   value in a signal.
+- A memo used after the component that made it went, kept on the model
+  or an object several views share: read by `Get` or `Peek` (the issue
+  says where, and where the memo was made), or still depended on by a
+  binding, effect or memo once the teardown that disposed it ended. It
+  keeps its last value for good; make the memo in each view that shows
+  it, or keep the state in signals of the model. Windows with developer
+  tools log each once.
 - Two elements under one parent given the same `Key`: automation finds
   one of them by it.

@@ -3878,6 +3878,21 @@ closed window is retained.
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
     function of values fixed at creation is fine there.
+    A memo disposed with its owner keeps its last value, and `mark`
+    skips it, so its readers never run for it again. A read of one
+    (`Memo.Get`, which takes its slow path for a disposed memo, or
+    `Peek`) calls `reactive.DisposedRead`, and a memo disposed with
+    readers is kept (`gone` in `internal/reactive/disposed.go`, only
+    while `reactive.DisposedDepended` is set) until no `Dispose`,
+    batch, flush or computation runs, when each reader still not going
+    calls `DisposedDepended`: a teardown that took the memo and its
+    readers together reports nothing. Reads in a disposal (cleanups)
+    and by a reader that is going (disposed, or whose owners up its
+    `up` chain are) are not reported. `Node.Func` gives the function
+    of the memo and of the reader, whose place the reports name
+    (`ui/disposedmemo.go`: `Tester.DisposedMemos`, and the
+    inspector's Issues). Without the hooks, the cost is the flag test
+    `Get` already makes and a nil test where a teardown ends.
   - *Stores* (`internal/reactive/store.go`, `reconcile.go`; aliased as
     `ui.Store`). A store is a tree of nodes, each with a version: the
     root, the `Field`s readers made (lenses, `func(*T) *E`, kept in their

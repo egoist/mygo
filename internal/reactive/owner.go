@@ -441,6 +441,9 @@ func (o *Owner) Dispose() {
 		if p := o.parent; p != nil && !p.disposing {
 			p.dead++
 		}
+		if gone.memos != nil {
+			settleGone()
+		}
 	}()
 	o.disposeOwned()
 }
@@ -454,10 +457,12 @@ func (o *Owner) disposeOwned() {
 		return
 	}
 	o.disposing = true
+	gone.disposals++
 	prevObs, prevOwner, prevNode, prevUntracked, prevOwned := rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned
 	rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned = nil, nil, nil, true, false
 	defer func() {
 		o.disposing = false
+		gone.disposals--
 		rt.observer, rt.owner, rt.ownerNode, rt.untracked, rt.owned = prevObs, prevOwner, prevNode, prevUntracked, prevOwned
 	}()
 	var first any
@@ -528,6 +533,9 @@ func disposeNode(n *node) {
 	}
 	n.flags |= disposed
 	n.flags &^= dirty
+	if DisposedDepended != nil {
+		keepGone(n)
+	}
 	if n.flags&running == 0 {
 		unlinkDeps(n)
 	}
