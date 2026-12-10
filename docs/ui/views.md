@@ -202,6 +202,8 @@ reader may have read it last before it went. The log and the inspector's
 **Issues** say where, and a `ui.Tester`'s `DisposedMemos()` returns them.
 A teardown that takes the memo with all its readers, a cleanup reading
 it, and the bindings of an element playing its Exit are not reported.
+If an exiting row comes back, a dependency it still has on the
+disposed memo is reported even without another read.
 
 Writes apply together: what an event handler's writes woke runs once, as
 the handler returns, and `ui.Flush()` applies it sooner when the rest of

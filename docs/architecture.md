@@ -3884,11 +3884,13 @@ closed window is retained.
     `Peek`) calls `reactive.DisposedRead`, and a memo disposed with
     readers is kept (`gone` in `internal/reactive/disposed.go`, only
     while `reactive.DisposedDepended` is set) until no `Dispose`,
-    batch, flush or computation runs, when each reader still not going
+    batch, flush or computation runs and any enclosing teardown (such
+    as a window closing) finishes, when each reader still not going
     calls `DisposedDepended`: a teardown that took the memo and its
     readers together reports nothing. Reads in a disposal (cleanups)
-    and by a reader that is going (disposed, or whose owners up its
-    `up` chain are) are not reported. `Node.Func` gives the function
+    and by a reader that is disposed or playing its Exit are not
+    reported. An exiting reader's surviving dependencies are checked
+    again if it returns before the animation ends. `Node.Func` gives the function
     of the memo and of the reader, whose place the reports name
     (`ui/disposedmemo.go`: `Tester.DisposedMemos`, and the
     inspector's Issues). Without the hooks, the cost is the flag test

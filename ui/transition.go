@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
@@ -1196,7 +1197,17 @@ func (e *engine) enters(id nodeID) bool {
 // leave takes id out of the view: at once, or, where it or the nodes a
 // group of it holds have an Exit, once they went to it. It reports whether
 // something of id stays as it leaves.
-func (e *engine) leave(id nodeID) bool {
+func (e *engine) leave(id nodeID) (stays bool) {
+	if reactive.DisposedDepended != nil || reactive.DisposedRead != nil {
+		if x := e.ext[id]; x != nil && x.owner != nil {
+			owner := x.owner
+			defer func() {
+				if stays {
+					owner.SetExiting(true)
+				}
+			}()
+		}
+	}
 	n := e.n(id)
 	if n.kind == kindGroup {
 		if !e.leaveChildren(id) {

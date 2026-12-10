@@ -415,7 +415,7 @@ func end(obs *node, s saved, ok bool) {
 		// Writes made while it ran, as an effect made at mount writes.
 		flush()
 	}
-	if gone.memos != nil {
+	if gone.memos != nil || gone.revived != nil {
 		settleGone()
 	}
 }
@@ -571,7 +571,7 @@ func Batch(fn func()) {
 		if rt.batch == 0 && rt.computing == 0 {
 			flush()
 		}
-		if gone.memos != nil {
+		if gone.memos != nil || gone.revived != nil {
 			settleGone()
 		}
 	}()
@@ -591,7 +591,7 @@ func Handle(fn func()) {
 		if rt.batch == 0 && rt.computing == 0 {
 			flush()
 		}
-		if gone.memos != nil {
+		if gone.memos != nil || gone.revived != nil {
 			settleGone()
 		}
 	}()
@@ -623,7 +623,7 @@ func flush() {
 	rt.flushes++
 	defer func() {
 		rt.flushing = false
-		if gone.memos != nil {
+		if gone.memos != nil || gone.revived != nil {
 			settleGone()
 		}
 	}()

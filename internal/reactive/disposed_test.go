@@ -139,8 +139,8 @@ func TestDisposedMemoGoingQuiet(t *testing.T) {
 	var m *Memo[int]
 	var kept *Owner
 	a.Run(func() {
-		// The row: a root made under a, which a's disposal leaves.
 		kept = NewRoot()
+		kept.SetExiting(true)
 		kept.Run(func() {
 			NewEffect(func() {
 				if tick.Get() > 0 {
@@ -163,6 +163,28 @@ func TestDisposedMemoGoingQuiet(t *testing.T) {
 	m.Peek()
 	if r.peeks != 1 {
 		t.Errorf("a read once all went is reported %d times, want 1", r.peeks)
+	}
+}
+
+func TestDisposedMemoIndependentNestedRoot(t *testing.T) {
+	r := watchDisposed(t)
+	a := NewRoot()
+	tick := NewSignal(0)
+	var m *Memo[int]
+	var nested *Owner
+	a.Run(func() {
+		m = NewMemo(func() int { return 1 })
+		nested = NewRoot()
+		nested.Run(func() { NewEffect(func() { tick.Get(); m.Get() }) })
+	})
+	defer nested.Dispose()
+	a.Dispose()
+	if len(r.depended) != 1 {
+		t.Fatalf("got %d reports for a surviving dependent, want 1", len(r.depended))
+	}
+	tick.Set(1)
+	if r.gets != 1 {
+		t.Fatalf("got %d reports for a stale read, want 1", r.gets)
 	}
 }
 

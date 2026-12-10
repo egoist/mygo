@@ -16,9 +16,10 @@ type Owner struct {
 	cleanups []func()
 	// dead counts what it owns that went on its own, which owned still
 	// holds until it is compacted.
-	dead      int32
-	disposed  bool
-	disposing bool
+	dead       int32
+	disposed   bool
+	disposing  bool
+	manualRoot bool
 }
 
 // ownedThing is a memo or effect, or an owner made with NewOwner.
@@ -85,7 +86,7 @@ func NewOwner() *Owner {
 
 // NewRoot returns an owner belonging to none: its maker disposes it.
 func NewRoot() *Owner {
-	o := &Owner{}
+	o := &Owner{manualRoot: true}
 	if p := currentOwner(); p != nil {
 		o.up, o.depth = p, p.depth+1
 	}
@@ -441,7 +442,10 @@ func (o *Owner) Dispose() {
 		if p := o.parent; p != nil && !p.disposing {
 			p.dead++
 		}
-		if gone.memos != nil {
+		if gone.exits != nil {
+			delete(gone.exits, o)
+		}
+		if gone.memos != nil || gone.revived != nil {
 			settleGone()
 		}
 	}()

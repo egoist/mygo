@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -34,6 +35,49 @@ func TestDisposedMemoWindowClose(t *testing.T) {
 	tt.Close()
 	if got := tt.DisposedMemos(); len(got) != 0 {
 		t.Fatalf("closing the window and its layer reports %q", got)
+	}
+}
+
+func TestDisposedMemoExitAndRevival(t *testing.T) {
+	var memo *Memo[int]
+	on, tick := NewSignal(true), NewSignal(0)
+	items := NewSignalFunc([]int{1}, nil)
+	staleReads := 0
+	tt := NewTester(func() {
+		Show(on, func() {
+			memo = NewMemo(func() int { return 7 })
+		})
+		For(items, func(i int) int { return i }, func(int) {
+			Box().Style(style.Height(20), Animate(linear), style.Exit(style.Opacity(0))).Children(func() {
+				Text(func() string {
+					if tick.Get() > 0 && !on.Peek() {
+						staleReads++
+					}
+					return fmt.Sprint(memo.Get())
+				})
+			})
+		})
+	}, 100, 100)
+	defer tt.Close()
+	reactive.Batch(func() {
+		on.Set(false)
+		items.Set(nil)
+	})
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("row is not exiting")
+	}
+	tick.Set(1)
+	if staleReads != 1 || len(tt.DisposedMemos()) != 0 {
+		t.Fatalf("exit: %d stale reads, reports %q", staleReads, tt.DisposedMemos())
+	}
+	items.Set([]int{1})
+	if staleReads != 1 || len(disposedOf(tt, "is still depended on")) != 1 {
+		t.Fatalf("revival: %d stale reads, reports %q", staleReads, tt.DisposedMemos())
+	}
+	tick.Set(2)
+	if staleReads != 2 || len(disposedOf(tt, "Get at")) != 1 {
+		t.Fatalf("revived row: %d stale reads, reports %q", staleReads, tt.DisposedMemos())
 	}
 }
 
