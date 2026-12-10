@@ -123,6 +123,7 @@ ui.Button("B").OnClick(doc.ToggleBold).Style(s.Dynamic(func() s.Attr {
 | `InsertText`, `Insert`, `InsertAttachment` | replaces the selection |
 | `Edit(fn)` | applies multiple operations as one undo step |
 | `Undo`, `Redo`, `BreakUndoCoalescing` | navigates undo history |
+| `UndoName`, `RedoName` | what the step Undo or Redo takes did, as "Typing" or "Format" for an Edit menu's "Undo Typing"; `Edit.Name` names an app's step |
 | `SetText` | replaces the document and clears history |
 | `IdentifyParagraphs(newID)` | assigns IDs to paragraphs without one |
 

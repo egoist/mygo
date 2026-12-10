@@ -180,6 +180,9 @@ type editor struct {
 	// texts are MyGo's strings in the window's language, as of the last
 	// frame.
 	texts l10n.Messages
+	// step is what the command running calls the step of undo its edits
+	// make, as l10n's undoStep selects it (naming); "" for typing.
+	step string
 
 	sels   []sel
 	nextID int

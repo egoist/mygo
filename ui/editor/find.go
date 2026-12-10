@@ -418,6 +418,7 @@ func (f *finder) step(ed *editor, dir int) bool {
 // replaceOne replaces the current match when selected, and goes to the
 // next.
 func (f *finder) replaceOne(ed *editor) {
+	defer ed.naming("replace")()
 	f.search(ed)
 	p := ed.primary()
 	text := f.textForReplacing(ed)
@@ -439,6 +440,7 @@ func (f *finder) replaceOne(ed *editor) {
 
 // replaceAll replaces every match, as one step of undo.
 func (f *finder) replaceAll(ed *editor) {
+	defer ed.naming("replaceAll")()
 	f.search(ed)
 	if len(f.matches) == 0 {
 		return
