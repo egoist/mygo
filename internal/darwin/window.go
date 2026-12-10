@@ -1446,7 +1446,10 @@ func (w *window) Hide() {
 		send(w.win, "orderOut:", 0)
 		return
 	}
-	if w.IsFullScreen() {
+	// A window only due to go full screen (fullScreenOnShow) orders out
+	// as it is, and goes there when it shows again: toggleFullScreen:
+	// would show it, and take it into full screen instead of out.
+	if w.hasStyle(styleFullScreen) {
 		// Ordered out in full screen, the window would leave its Space
 		// empty and on screen: it leaves full screen first, and orders out
 		// once out (windowDidExitFullScreen:), as hiding the app does.
