@@ -295,6 +295,9 @@ st.SetDiagnostics(buf.Version(), lsp.Diagnostics())
   or `ClosePopup` closes it and returns focus to the editor.
 - `Rect(offset)`, `TextX()`, and `OffsetAt(p)` convert between byte offsets
   and coordinates in the editor's box.
+- For overlays, `GutterWidth()` gives the gutter's right edge in the editor's
+  box and `ColumnX(col)` gives the position of a zero-based guide column after
+  horizontal scrolling.
 
 ## Replacing ranges
 

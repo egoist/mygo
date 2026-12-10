@@ -75,6 +75,31 @@ func TestStateTextX(t *testing.T) {
 	}
 }
 
+func TestStateGutterGeometry(t *testing.T) {
+	ct := newEditorTest(t, "", strings.Repeat("x", 400)+"\n|")
+	st := ct.st
+	gutter := st.GutterWidth()
+	if gutter <= 0 || gutter >= st.TextX() {
+		t.Fatalf("gutter width %v, want a positive width short of TextX %v", gutter, st.TextX())
+	}
+	if x := st.ColumnX(0); x != st.TextX() {
+		t.Fatalf("ColumnX(0) = %v, want TextX %v before scrolling", x, st.TextX())
+	}
+	const col = 12
+	before := st.ColumnX(col)
+	st.SetScrollX(25)
+	ct.tt.Frame()
+	if width := st.GutterWidth(); width != gutter {
+		t.Errorf("gutter width after scrolling = %v, want %v", width, gutter)
+	}
+	if x := st.ColumnX(col); math.Abs(float64(x-(before-25))) > 0.01 {
+		t.Errorf("ColumnX(%d) = %v after scrolling 25 DIPs, want %v", col, x, before-25)
+	}
+	if r, ok := st.Rect(col); !ok || math.Abs(float64(st.ColumnX(col)-r.X)) > 0.01 {
+		t.Errorf("ColumnX(%d) = %v, want the monospaced caret's X (%v, %v)", col, st.ColumnX(col), r.X, ok)
+	}
+}
+
 // Scrolled, a Rect moves with the text, left and up.
 func TestStateRectScrolled(t *testing.T) {
 	ct := newEditorTest(t, "", strings.Repeat("x", 400)+"\n"+strings.Repeat("y\n", 60)+"|")

@@ -448,6 +448,17 @@ func (st *State) LineTop(line int) float64 {
 // Y of the line's Rect.
 func (st *State) TextX() float32 { return st.ed.textX }
 
+// GutterWidth returns the gutter's width in DIPs as the last frame laid it out.
+// It is zero when the editor has no gutter.
+func (st *State) GutterWidth() float32 { return st.ed.gutterW }
+
+// ColumnX returns the x coordinate of a zero-based column in the editor's
+// box, in DIPs after horizontal scrolling, before the guides round to
+// pixels. Use Rect for the position of a byte offset in the text.
+func (st *State) ColumnX(col int) float32 {
+	return st.ed.columnX(st.TextX()-st.ScrollX(), col)
+}
+
 // Rect returns where the caret at byte offset off shows, in DIPs from the
 // top left of the editor's box, as the last frame laid it out, and whether
 // its line shows: a line a fold hides doesn't. It is as high as a row; the

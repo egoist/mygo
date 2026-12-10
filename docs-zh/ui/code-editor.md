@@ -207,6 +207,7 @@ st.SetDiagnostics(buf.Version(), lsp.Diagnostics())
 - `OnDefinition` 在 Cmd+单击（`MultiCursorModifier` 为 `ui.Cmd` 时是 Alt+单击）和 F12 时运行；`NoDefinitionClick` 和 `NoDefinitionLink` 用于自定义链接行为。
 - `ShowPopup(offset, func(panel ui.Element))` 在 `offset` 下方打开一个可获得焦点的面板（在 `panel.OnKey` 上处理按键）；Escape、在外部按下、一次编辑或 `ClosePopup` 会关闭它，并把焦点还给编辑器。
 - `Rect(offset)`、`TextX()` 和 `OffsetAt(p)` 在字节偏移量与编辑器盒子中的坐标之间转换。
+- 绘制覆盖层时，`GutterWidth()` 给出行号栏右边缘在编辑器盒子中的位置，`ColumnX(col)` 给出从 0 开始的引导列在横向滚动后的位置。
 
 ## 替换区段
 

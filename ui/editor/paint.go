@@ -803,15 +803,19 @@ func (ed *editor) ruleRange(p *ui.Painter, f *frame, l *lineLayout, row *rowLayo
 	}
 }
 
+// columnX places a guide column from the scrolled text origin ox.
+func (ed *editor) columnX(ox float32, col int) float32 {
+	return ox + float32(col)*ed.view.charWidth
+}
+
 // paintGuides draws the indent guides of a line, down its rows.
 func (ed *editor) paintGuides(p *ui.Painter, f *frame, line int, ox, y float32, rows int) {
-	v := &ed.view
 	ct := ed.theme
 	tab := ed.tabSize()
 	in := ed.lineIndent(line)
-	h := v.rowHeight(line) * float32(rows)
+	h := ed.view.rowHeight(line) * float32(rows)
 	for level := 0; level*tab < in; level++ {
-		x := float32(math.Round(float64(ox + float32(level*tab)*v.charWidth)))
+		x := float32(math.Round(float64(ed.columnX(ox, level*tab))))
 		c := ct.IndentGuide
 		if level == f.activeGuide.level && line >= f.activeGuide.from && line <= f.activeGuide.to {
 			c = ct.ActiveIndentGuide
@@ -819,7 +823,7 @@ func (ed *editor) paintGuides(p *ui.Painter, f *frame, line int, ox, y float32, 
 		p.Fill(ui.Rect{X: x, Y: y, W: 1, H: h}, c, 0)
 	}
 	for _, col := range ed.o.wrapGuides {
-		x := float32(math.Round(float64(ox + float32(col)*v.charWidth)))
+		x := float32(math.Round(float64(ed.columnX(ox, col))))
 		p.Fill(ui.Rect{X: x, Y: y, W: 1, H: h}, ct.WrapGuide, 0)
 	}
 }
