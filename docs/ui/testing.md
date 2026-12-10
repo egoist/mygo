@@ -114,8 +114,8 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   moves the clock on by 16 ms, runs due timers (`c.After`), and lays out
   and paints a frame. A tester has a virtual clock that starts at a fixed
   time, `time.Unix(1_000_000, 0)`, not the current time (so a run on any
-  day does the same; `TesterOptions.Now` starts it elsewhere), and stands
-  still until a step moves it: never sleep in tests, advance the clock
+  day does the same; `TesterOptions.Now` starts it elsewhere; `tt.Now()`
+  reads it), and stands still until a step moves it: never sleep in tests, advance the clock
   instead. `tt.Advance(d)` moves it by `d`, running the frames due on the
   way at their times, as a window draws them: one each 16 ms while
   something moves or asks for a frame (an animation, a glide, a frame
@@ -137,6 +137,30 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   	t.Error("the panel keeps asking for frames")
   }
   ```
+
+**Code under test reads one clock: the tester's.** `c.Now()` in the
+view, its handlers and what `c.After` runs gives the tester's clock,
+which `tt.Now()` returns, and never `time.Now()`. A test that calls
+the app's logic itself hands it `tt.Now()` too. Mixing the two clocks
+is a mistake no tester can catch, since `time.Now()` is the system's,
+but the default start (January 1970) makes it loud: a duration between
+a time of one clock and a time of the other is about 56 years, or minus
+that, never a few milliseconds that pass unnoticed. Code that keeps a
+time between calls (a toast's clock measuring how long it was shown)
+and goes negative or decades ahead in a test was given both:
+
+```go
+// Wrong: the view's Watch ticks at c.Now(), the test at time.Now().
+a.tick(time.Now())
+// Right: one clock.
+a.tick(tt.Now())
+tt.Advance(time.Second)
+a.tick(tt.Now())
+```
+
+Code that must read the time outside a view, with no `ui.Context` at
+hand, takes a clock (a `func() time.Time` field, `time.Now` by default)
+that the test sets to `tt.Now`.
 
 Each tool answers its own question:
 

@@ -38,7 +38,7 @@ func TestCounter(t *testing.T) {
 - **菜单。** `tt.RightClick` 打开上下文菜单；`tt.Menu()` 列出正在显示的系统菜单的标签（分隔线为 `"-"`），`tt.SystemMenu()` 返回该菜单，`tt.ChooseMenuItem("Move to", "Archive")` 激活一个菜单项，`tt.CloseMenu()` 关闭菜单。`tt.SetSystemMenus(false)` 切换为在窗口中绘制的菜单，与浏览器中相同。
 - **窗口。** `tt.Resize(w, h)`、`tt.SetScale(s)`、`tt.SetDark(dark)`、`tt.SetPreferences(pr)`、`tt.SetReduceMotion(on)`、`tt.SetLocale(tag)`、`tt.SetFocused(on)`（窗口获得或失去键盘焦点）、`tt.SetTitleBar(bar)`、`tt.SetVibrancy(on)`、`tt.SetNativeGlass(on)`、`tt.SetInsets(top, right, bottom, left)`、`tt.WindowDrags()`、`tt.TitleBarDoubleClicks()`、`tt.MaximizeButton()` 和 `tt.DragRegionAt(p)`。
 - **显示的内容。** `tt.Texts()`（显示的文本和元素的标签，不含占位文字）、`tt.HasText(s)`（某个文本或标签包含 `s`：“Deleted 3 items” 里的 “3 items”）、`tt.HasExactText(s)`（某个文本或标签整体就是 `s`，测试 “page /a” 已经离开而 “page /a/b” 还在时需要它）、`tt.Find(s)`、`tt.Checked(s)`、`tt.Cursor()`、`tt.OpenedURLs()`、`tt.WebViewAt(p)`（在 `p` 处接收指针的 [Web 视图](web-view.md)，没有则为 nil）、`tt.Access()`（辅助功能树）、`tt.Image()`（在 CPU 上把最后一帧渲染为 `*image.RGBA`），以及 `ui.Render(view, w, h, scale)`（不保留测试器，只渲染一帧）。
-- **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），把时钟推进 16 ms，运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它从一个固定时刻 `time.Unix(1_000_000, 0)` 开始，而不是当前时间（因此哪天运行结果都一样；`TesterOptions.Now` 可以让它从别的时刻开始），并且保持不动，直到某一步推进它：测试中永远不要 sleep，而是推进时钟。`tt.Advance(d)` 把它推进 `d`，并像窗口那样在途中按时运行到期的帧：有东西在动或请求帧时（动画、滑动、帧循环）每 16 ms 一帧，定时器到期时一帧；之后再运行一帧，所以共推进 `d` + 16 ms；**每个发送输入或改变窗口的步骤（`Click`、`MoveTo`、`Press`、`Release`、`Key`、`Type`、`Resize`……）都以一帧结束，把时钟推进 16 ms**：五次移动的拖动耗时 80 ms，由它测出的速度（抛掷、甩动）也会反映这一点。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
+- **帧和时间。** `tt.Frame()` 处理已投递的回调（`c.Post`），把时钟推进 16 ms，运行到期的定时器（`c.After`），并布局和绘制一帧。测试器有一个虚拟时钟，它从一个固定时刻 `time.Unix(1_000_000, 0)` 开始，而不是当前时间（因此哪天运行结果都一样；`TesterOptions.Now` 可以让它从别的时刻开始；`tt.Now()` 读取它），并且保持不动，直到某一步推进它：测试中永远不要 sleep，而是推进时钟。`tt.Advance(d)` 把它推进 `d`，并像窗口那样在途中按时运行到期的帧：有东西在动或请求帧时（动画、滑动、帧循环）每 16 ms 一帧，定时器到期时一帧；之后再运行一帧，所以共推进 `d` + 16 ms；**每个发送输入或改变窗口的步骤（`Click`、`MoveTo`、`Press`、`Release`、`Key`、`Type`、`Resize`……）都以一帧结束，把时钟推进 16 ms**：五次移动的拖动耗时 80 ms，由它测出的速度（抛掷、甩动）也会反映这一点。`tt.Animating()` 报告过渡是否仍在进行，`tt.FrameRequested()` 报告上一帧是否请求了下一帧（或有回调被投递）：
 
   ```go
   tt := ui.NewTester(panelView, 320, 240)
@@ -49,6 +49,19 @@ func TestCounter(t *testing.T) {
   	t.Error("the panel keeps asking for frames")
   }
   ```
+
+**被测代码只读一个时钟：测试器的时钟。** 视图、它的处理器以及 `c.After` 运行的代码中，`c.Now()` 给出测试器的时钟，即 `tt.Now()` 返回的时间，而不是 `time.Now()`。测试自己调用应用的逻辑时，也要把 `tt.Now()` 交给它。混用两个时钟是任何测试器都发现不了的错误，因为 `time.Now()` 是系统的时钟；但默认的起点（1970 年 1 月）让这种错误十分显眼：一个时钟的时刻与另一个时钟的时刻之间相差约 56 年，或负 56 年，绝不会是几毫秒而不被察觉。在调用之间保存时间的代码（比如 toast 的时钟，测量它显示了多久）在测试中变成负数或超前几十年，说明它同时拿到了两个时钟：
+
+```go
+// Wrong: the view's Watch ticks at c.Now(), the test at time.Now().
+a.tick(time.Now())
+// Right: one clock.
+a.tick(tt.Now())
+tt.Advance(time.Second)
+a.tick(tt.Now())
+```
+
+必须在视图之外读取时间、手头没有 `ui.Context` 的代码，接收一个时钟（一个 `func() time.Time` 字段，默认为 `time.Now`），测试把它设为 `tt.Now`。
 
 每个工具回答各自的问题：
 

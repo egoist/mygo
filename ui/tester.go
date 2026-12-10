@@ -403,6 +403,14 @@ func (t *Tester) Advance(d time.Duration) {
 	t.Frame()
 }
 
+// Now returns the Tester's clock: the time Context.Now gives the view
+// and its handlers, and timers (Context.After) run by, which only the
+// Tester's steps move. It starts at TesterOptions.Now, by default
+// time.Unix(1_000_000, 0), decades away from time.Now: a test that hands
+// code a time hands it tt.Now(), never time.Now(), whose difference with
+// the Tester's would be decades.
+func (t *Tester) Now() time.Time { return t.now }
+
 // due returns when the next frame is due: the next refresh if one was
 // asked for, else the first timer's time.
 func (t *Tester) due() (time.Time, bool) {
