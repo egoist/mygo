@@ -1,0 +1,40 @@
+import { Column, Row, Text, TextInput, Button, PrimaryButton, createSignal, createStyle } from "mygo/ui"
+import { Greeter, useSignal } from "mygo/go"
+
+const page = createStyle({
+  width: "fill",
+  height: "fill",
+  align: "center",
+  justify: "center",
+  gap: 16,
+  padding: 24,
+})
+
+const title = createStyle({
+  fontSize: 26,
+  fontWeight: "bold",
+})
+
+const inputStyle = createStyle({ width: 240 })
+const mutedStyle = createStyle({ color: "textMuted" })
+const controlsStyle = createStyle({ gap: 10 })
+const stepBtnStyle = createStyle({ width: 44 })
+const countStyle = createStyle({ fontSize: 20, width: 48, textAlign: "center" })
+
+export default function App() {
+  const [name] = createSignal("")
+  const [count, setCount] = useSignal<number>("count")
+
+  return (
+    <Column style={page}>
+      <Text style={title}>{{"{"}}{{json .Name}}{{"}"}}</Text>
+      <TextInput value={name} placeholder="Your name" label="Name" style={inputStyle} />
+      <Text style={mutedStyle}>{Greeter.greet(name())}</Text>
+      <Row style={controlsStyle}>
+        <Button style={stepBtnStyle} onClick={() => setCount(n => n - 1)}>−</Button>
+        <Text style={countStyle}>{count()}</Text>
+        <PrimaryButton style={stepBtnStyle} onClick={() => setCount(n => n + 1)}>+</PrimaryButton>
+      </Row>
+    </Column>
+  )
+}

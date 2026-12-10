@@ -30,6 +30,7 @@ Commands:
 	i18n check [dir]     check the app's catalogs of messages
 	dev                  run a development build with live reload
 	build                build production apps (a .app and a .dmg on macOS)
+	tsx build            precompile a TSX app into binary .moebc bytecode
 	native <command>     make, check, call and build native modules in Swift,
 	                     Kotlin, Rust or Zig, experimental (mygo native help)
 	keygen               create the key pair that signs updates
@@ -82,6 +83,8 @@ func main() {
 		err = runI18n(args)
 	case "build":
 		err = runBuild(args)
+	case "tsx":
+		err = runTSX(args)
 	case "native":
 		err = runNative(args)
 	case "doctor":

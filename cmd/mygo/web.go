@@ -129,14 +129,14 @@ func webIcon(c *Config) ([]byte, error) {
 }
 
 // compileWeb compiles the app for browsers into out.
-func compileWeb(ctx context.Context, c *Config, t *task, out string, debug bool, overlay string) error {
+func compileWeb(ctx context.Context, c *Config, t *task, out string, debug bool, overlay string, extraTags ...string) error {
 	ldflags := "-s -w"
 	if !debug {
 		ldflags += " -X github.com/egoist/mygo.production=1"
 	}
 	ldflags += extraLDFlags()
 	flags := []string{"-trimpath", "-ldflags", ldflags}
-	flags = append(flags, productionTags(debug)...)
+	flags = append(flags, productionTags(debug, extraTags...)...)
 	if overlay != "" {
 		flags = append(flags, "-overlay", overlay)
 	}
@@ -166,7 +166,7 @@ func buildWeb(c *Config, opts buildOptions) ([]string, error) {
 	t := con.start("Compiling " + webPlatform)
 	overlay, err := writeOverlay(filepath.Join(opts.work, "overlay.json"), opts.overlay)
 	if err == nil {
-		err = compileWeb(context.Background(), c, t, wasm, opts.debug, overlay)
+		err = compileWeb(context.Background(), c, t, wasm, opts.debug, overlay, opts.extraTags()...)
 	}
 	if err == nil {
 		err = checkSize(wasm, opts.maxSize)
@@ -336,7 +336,22 @@ func (d *webDev) build(ctx context.Context, wasm, why string) bool {
 		}
 		c = c2
 		if icon, err = webIcon(c); err == nil {
-			err = compileWeb(ctx, c, t, wasm, true, "")
+			var overlay string
+			var extraTags []string
+			if c.TSX != nil {
+				var pkg string
+				if pkg, err = packageDir(c); err == nil {
+					ovWork := filepath.Dir(wasm)
+					var ov map[string]string
+					if ov, err = tsxBuildFiles(c, pkg, ovWork); err == nil {
+						overlay, err = writeOverlay(filepath.Join(ovWork, "overlay.json"), ov)
+						extraTags = append(extraTags, tsxPrebuiltTag)
+					}
+				}
+			}
+			if err == nil {
+				err = compileWeb(ctx, c, t, wasm, true, overlay, extraTags...)
+			}
 		}
 	}
 	var data []byte
@@ -412,6 +427,33 @@ func runWebDev(ctx context.Context, c *Config, port int, open bool, locale strin
 		warnf("%v", err)
 	}
 	changes := w.watch(ctx, 250*time.Millisecond)
+	var tsxChanges <-chan struct{}
+	if c.TSX != nil {
+		ch := make(chan struct{}, 1)
+		tsxChanges = ch
+		srcDir := tsxDir(c)
+		snap := snapshotTSXDir(srcDir)
+		go func() {
+			ticker := time.NewTicker(200 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					next := snapshotTSXDir(srcDir)
+					if sameTSXSnapshot(snap, next) {
+						continue
+					}
+					snap = next
+					select {
+					case ch <- struct{}{}:
+					default:
+					}
+				}
+			}
+		}()
+	}
 	keys := readKeys()
 	if err := generateI18n(c); err != nil {
 		return err
@@ -437,6 +479,8 @@ func runWebDev(ctx context.Context, c *Config, port int, open bool, locale strin
 					w.set(in)
 				}
 			}
+		case <-tsxChanges:
+			d.build(ctx, wasm, "TSX changed")
 		case key, ok := <-keys:
 			switch {
 			case !ok:

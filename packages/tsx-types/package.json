@@ -1,0 +1,30 @@
+{
+  "name": "@egoist/mygo-tsx-types",
+  "version": "1.0.0-beta.9",
+  "description": "TypeScript declarations for MyGo TSX native UI apps (mygo/ui, mygo/app, mygo/go, and JSX)",
+  "keywords": [
+    "mygo",
+    "desktop",
+    "tsx",
+    "typescript",
+    "types",
+    "go"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/egoist/mygo.git",
+    "directory": "packages/tsx-types"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.d.ts",
+    "README.md"
+  ]
+}

@@ -107,6 +107,12 @@ export interface Config {
    * app; `mygo dev` serves it from disk without `devUrl`.
    */
   frontendDist?: string;
+  /**
+   * Precompile a TSX/TypeScript native UI app into binary moejs bytecode
+   * (`.moebc`) in `mygo dev` (live-reloaded via `.mygo/mygo_tsx.moebc`)
+   * and `mygo build` (embedded via `-overlay`).
+   */
+  tsx?: TSXConfig;
 
   /**
    * Files and directories copied into the app of every platform under their
@@ -499,6 +505,16 @@ export interface LinuxConfig {
    * the PKGBUILD packages it; `[]` writes it alone.
    */
   formats?: ("deb" | "rpm" | "pkgbuild")[];
+}
+
+/** Precompiled TSX bytecode configuration for `mygo dev` and `mygo build`. */
+export interface TSXConfig {
+  /** Directory holding TSX/TypeScript source files (default: `"app"`). */
+  dir?: string;
+  /** Entry module path relative to `dir` (default: `"App.tsx"`). */
+  entry?: string;
+  /** Keep raw source text in the bytecode bundle (default: `false`). */
+  keepSource?: boolean;
 }
 
 /**

@@ -19,7 +19,11 @@ const flags = process.argv.slice(2);
 // runtime and the plugins while the binaries build, and each platform
 // package once its binary is built.
 await writeManifests(await version());
-const libraries = [join(root, "packages", "runtime"), ...pluginPackages.map((p) => join(root, p))];
+const libraries = [
+  join(root, "packages", "runtime"),
+  join(root, "packages", "tsx-types"),
+  ...pluginPackages.map((p) => join(root, p)),
+];
 const publishing = libraries.map(publish);
 for (const platform of platforms) {
   await buildBinary(platform);

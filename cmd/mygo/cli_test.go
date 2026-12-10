@@ -249,7 +249,7 @@ func TestTemplate(t *testing.T) {
 }
 
 func TestTemplateSkills(t *testing.T) {
-	for _, tmpl := range []string{webTemplate, nativeTemplate} {
+	for _, tmpl := range []string{webTemplate, nativeTemplate, tsxTemplate} {
 		t.Run(tmpl, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := writeTemplate(dir, tmpl, templateData{Name: "Demo", Slug: "demo"}); err != nil {
@@ -322,6 +322,55 @@ func TestNativeTemplate(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = &out, &out
 		if err := cmd.Run(); err != nil {
 			t.Fatalf("go %s in the native template: %v\n%s", strings.Join(args, " "), err, out.String())
+		}
+	}
+}
+
+// TestTSXTemplate writes the TSX template, validates its config and files,
+// and builds/tests the app against this checkout.
+func TestTSXTemplate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	data := templateData{
+		Name:       `The "Demo" App`,
+		Slug:       "demo-app",
+		Module:     "demo-app",
+		Identifier: "com.example.demoapp",
+		TSXTypes:   "^" + version,
+		CLI:        "^" + version,
+		Mygo:       "mygo",
+	}
+	if err := writeTemplate(dir, tsxTemplate, data); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"main.go", "main_test.go", jsonConfig, "package.json", "tsconfig.json", ".gitignore", filepath.Join("app", "App.tsx")} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("missing %s", f)
+		}
+	}
+	c, err := loadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name != data.Name || c.Identifier != data.Identifier || c.TSX == nil || c.TSX.Dir != "app" || c.TSX.Entry != "App.tsx" {
+		t.Errorf("template configuration: %+v", c)
+	}
+
+	if testing.Short() {
+		t.Skip("building the app")
+	}
+	checkout, _ := filepath.Abs(filepath.Join("..", ".."))
+	sum, _ := os.ReadFile(filepath.Join(checkout, "go.sum"))
+	gomod := "module demo-app\n\ngo " + goVersion() + "\n\nrequire github.com/egoist/mygo v0.0.0\n\nreplace github.com/egoist/mygo => " + checkout + "\n"
+	if os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644) != nil || os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o644) != nil {
+		t.Fatal("cannot write the module")
+	}
+	for _, args := range [][]string{{"vet", "."}, {"test", "-count=1", "."}} {
+		cmd := goCommand(dir, []string{"GOFLAGS=-mod=mod", "GOPROXY=off", "GOWORK=off"}, args...)
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("go %s in the tsx template: %v\n%s", strings.Join(args, " "), err, out.String())
 		}
 	}
 }

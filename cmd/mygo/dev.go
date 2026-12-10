@@ -386,6 +386,19 @@ func (s *devSession) run(ctx context.Context, c *Config) error {
 		t.stop()
 	}()
 
+	if c.TSX != nil {
+		bcPath := devTSXBytecodePath(s.root)
+		t := con.start("Prebuilding TSX bytecode")
+		if err := devBuildTSX(c, bcPath); err != nil {
+			_ = t.end(err, "")
+			con.details(err)
+		} else {
+			_ = t.end(nil, "Prebuilt TSX bytecode")
+		}
+		s.env = append(s.env, "MYGO_TSX_BYTECODE="+bcPath)
+		startTSXDevWatcher(ctx, c, bcPath)
+	}
+
 	start()
 	for {
 		var exited <-chan struct{}
@@ -645,7 +658,11 @@ func (s *devSession) buildAndLaunch(ctx context.Context, t *task, running [32]by
 		cleanup()
 		return nil, sum, err
 	}
-	err = goBuild(ctx, c, t, bin, nil, "-ldflags", strings.TrimSpace(packageFlags(dc)))
+	buildFlags := []string{"-ldflags", strings.TrimSpace(packageFlags(dc))}
+	if c.TSX != nil {
+		buildFlags = append([]string{"-tags", tsxPrebuiltTag}, buildFlags...)
+	}
+	err = goBuild(ctx, c, t, bin, nil, buildFlags...)
 	cleanup()
 	if err != nil {
 		return nil, sum, err
@@ -707,6 +724,17 @@ func (s *devSession) buildAndLaunch(ctx context.Context, t *task, running [32]by
 		}
 		if changed {
 			logf("Wrote %s", cyan(relPathTo(c.root, c.path(c.Bindings))))
+		}
+	}
+	if c.TSX != nil {
+		t.set("generating TSX types")
+		out := tsxTypesPath(c)
+		changed, err := generateTSXTypes(c, bin, out)
+		if err != nil {
+			return nil, sum, err
+		}
+		if changed {
+			logf("Wrote %s", cyan(relPathTo(c.root, out)))
 		}
 	}
 	exe := filepath.Join(dir, name)

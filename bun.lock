@@ -65,6 +65,10 @@
       "name": "mygo-runtime",
       "version": "1.0.0-beta.10",
     },
+    "packages/tsx-types": {
+      "name": "@egoist/mygo-tsx-types",
+      "version": "1.0.0-beta.9",
+    },
     "plugins/fetch": {
       "name": "@mygo-plugins/fetch",
       "version": "1.0.0-beta.10",
@@ -244,6 +248,8 @@
     "@egoist/mygo-cli-win32-arm64": ["@egoist/mygo-cli-win32-arm64@workspace:packages/cli/npm/win32-arm64"],
 
     "@egoist/mygo-cli-win32-x64": ["@egoist/mygo-cli-win32-x64@workspace:packages/cli/npm/win32-x64"],
+
+    "@egoist/mygo-tsx-types": ["@egoist/mygo-tsx-types@workspace:packages/tsx-types"],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 

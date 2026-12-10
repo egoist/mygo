@@ -197,7 +197,7 @@ func (t *androidToolchain) buildGo(ctx context.Context, c, dc *Config, tk *task,
 	}
 	ldflags += extraLDFlags()
 	flags := []string{"-trimpath", "-buildmode=c-shared", "-ldflags", ldflags}
-	flags = append(flags, productionTags(opts.debug)...)
+	flags = append(flags, productionTags(opts.debug, opts.extraTags()...)...)
 	overlay, err := writeOverlay(filepath.Join(opts.work, "overlay-android.json"), opts.overlay)
 	if err != nil {
 		return err

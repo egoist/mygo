@@ -1,0 +1,11 @@
+{
+  "name": "MyGo TSX",
+  "identifier": "com.example.mygo-tsx",
+  "tsx": {
+    "dir": "app",
+    "entry": "App.tsx"
+  },
+  "linux": {
+    "webview": false
+  }
+}

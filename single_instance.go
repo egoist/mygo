@@ -65,8 +65,8 @@ type secondInstanceMessage struct {
 // (Relaunch's, an update's, or the user's) waits for it to exit and runs
 // then.
 func (a *Application) RequestSingleInstanceLock() bool {
-	if os.Getenv("MYGO_GENERATE") != "" {
-		return true // Run will only write the TypeScript client.
+	if os.Getenv("MYGO_GENERATE") != "" || isGeneratingTSX() {
+		return true // Run will only write generated TypeScript files.
 	}
 	singleInstance.Lock()
 	defer singleInstance.Unlock()

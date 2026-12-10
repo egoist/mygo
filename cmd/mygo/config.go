@@ -82,6 +82,10 @@ type Config struct {
 	// embeds it into the app, which serves it at mygo://localhost/. During
 	// `mygo dev` without DevURL, it is served from disk.
 	FrontendDist string `json:"frontendDist"`
+	// TSX configures precompiling a TSX/TypeScript native UI app into binary
+	// moejs bytecode (.moebc) during `mygo build`, so production builds load
+	// bytecode directly without shipping the parser, compiler, or TSX sources.
+	TSX *TSX `json:"tsx"`
 
 	// Resources lists extra files and directories to ship with the app of
 	// every platform. Each is copied under its base name into the app's
@@ -155,6 +159,16 @@ func (c *Config) configName() string {
 		return jsonConfig
 	}
 	return filepath.Base(c.file)
+}
+
+// TSX configures AOT bytecode prebuilding for a TSX native UI application.
+type TSX struct {
+	// Dir is the directory holding the TSX/TypeScript sources (default "app").
+	Dir string `json:"dir"`
+	// Entry is the entry module path relative to Dir (default "App.tsx").
+	Entry string `json:"entry"`
+	// KeepSource keeps raw source text in the bytecode bundle (default false).
+	KeepSource bool `json:"keepSource"`
 }
 
 // FileAssociation is a type of file the app opens: the system lists the app

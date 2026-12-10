@@ -1,0 +1,49 @@
+package main
+
+import (
+	"log"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/tsx"
+	"github.com/egoist/mygo/ui"
+)
+
+// Greeter is a Go service called directly from TSX (`import { Greeter } from "mygo/go"`).
+type Greeter struct{}
+
+func (Greeter) Greet(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "Hello!"
+	}
+	return "Hello, " + name + "!"
+}
+
+func newApp() (*tsx.App, *ui.Signal[int]) {
+	app := tsx.New()
+	count := ui.NewSignal(0)
+	app.Bind(Greeter{})
+	tsx.BindSignal(app, "count", count)
+	return app, count
+}
+
+func main() {
+	app, _ := newApp()
+	defer app.Close()
+
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:     {{printf "%q" .Name}},
+			Width:     480,
+			Height:    360,
+			MinWidth:  320,
+			MinHeight: 280,
+			StateKey:  "main",
+			Content:   app.View(),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}

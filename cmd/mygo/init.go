@@ -29,6 +29,8 @@ type templateData struct {
 	Identifier string
 	// Runtime is the version of the mygo-runtime npm package.
 	Runtime string
+	// TSXTypes is the version of the @egoist/mygo-tsx-types npm package.
+	TSXTypes string
 	// CLI is the version of the mygo-cli npm package, which runs mygo in
 	// the scripts of package.json, and Mygo the command they run.
 	CLI, Mygo string
@@ -36,10 +38,12 @@ type templateData struct {
 	ConfigImport string
 }
 
-// The templates of mygo init: a TypeScript frontend, and native UI.
+// The templates of mygo init: a TypeScript frontend, native UI in Go, and
+// native UI in TSX.
 const (
 	webTemplate    = "web"
 	nativeTemplate = "native"
+	tsxTemplate    = "tsx"
 )
 
 // cliTool is the package of the CLI, which projects of native UI depend on
@@ -47,11 +51,11 @@ const (
 const cliTool = "github.com/egoist/mygo/cmd/mygo"
 
 func runInit(args []string) error {
-	flags := newFlags("init", "[flags] <dir>", "Creates a new MyGo project. The web template has a TypeScript frontend built\nwith Vite: Bun installs its dependencies, the mygo-cli package among them,\nand runs its scripts, bun run dev and bun run build. The native template\nshows a user interface MyGo draws itself, written in Go with package ui:\nthe module has the CLI as a tool, for go tool mygo dev and go tool mygo\nbuild.")
+	flags := newFlags("init", "[flags] <dir>", "Creates a new MyGo project. The web template has a TypeScript frontend built\nwith Vite: Bun installs its dependencies, the mygo-cli package among them,\nand runs its scripts, bun run dev and bun run build. The native template\nshows a user interface MyGo draws itself, written in Go with package ui:\nthe module has the CLI as a tool, for go tool mygo dev and go tool mygo\nbuild. The tsx template writes MyGo native UI in TypeScript/TSX precompiled\nto moejs bytecode, with @egoist/mygo-tsx-types for IDE types.")
 	name := flags.String("name", "", "application name (default: directory name)")
 	module := flags.String("module", "", "Go module path (default: directory name)")
 	local := flags.String("mygo", "", "path to a local checkout of MyGo to use via a replace directive")
-	tmpl := flags.String("template", webTemplate, "the project: web (a TypeScript frontend) or native (native UI in Go)")
+	tmpl := flags.String("template", webTemplate, "the project: web (a TypeScript frontend), native (native UI in Go), or tsx (native UI in TSX)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -59,15 +63,18 @@ func runInit(args []string) error {
 		flags.Usage()
 		return flag2Err("missing project directory")
 	}
-	if *tmpl != webTemplate && *tmpl != nativeTemplate {
-		return flag2Err(fmt.Sprintf("unknown template %q: web or native", *tmpl))
+	if *tmpl != webTemplate && *tmpl != nativeTemplate && *tmpl != tsxTemplate {
+		return flag2Err(fmt.Sprintf("unknown template %q: web, native, or tsx", *tmpl))
 	}
 	dir, data, err := newProject(flags.Arg(0), *name, *module)
 	if err != nil {
 		return err
 	}
-	if *tmpl == nativeTemplate {
+	switch *tmpl {
+	case nativeTemplate:
 		return initNative(dir, data, *local)
+	case tsxTemplate:
+		return initTSX(dir, data, *local)
 	}
 	data.Runtime, data.CLI, data.Mygo, data.ConfigImport = "^"+version, "^"+version, "mygo", "mygo-cli"
 	if *local != "" {
@@ -146,6 +153,46 @@ func initNative(dir string, data templateData, local string) error {
 		return err
 	}
 	fmt.Printf("\nCreated %s. Next steps:\n\n  cd %s\n  go tool mygo dev      # develop with live reload\n  go tool mygo dev -platform ios      # on the iOS simulator (needs Xcode)\n  go tool mygo dev -platform android  # on an Android device or emulator (needs Android Studio)\n  go test               # test the view without a window\n  go tool mygo build    # package the app\n\n", data.Name, relPath(dir))
+	return nil
+}
+
+// initTSX creates a project of native UI written in TSX (precompiled to moejs
+// bytecode) with @egoist/mygo-tsx-types for IDE autocomplete.
+func initTSX(dir string, data templateData, local string) error {
+	data.TSXTypes, data.CLI, data.Mygo = "^"+version, "^"+version, "mygo"
+	if local != "" {
+		checkout, err := filepath.Abs(local)
+		if err != nil {
+			return err
+		}
+		data.TSXTypes = "file:" + filepath.Join(checkout, "packages", "tsx-types")
+		data.CLI, data.Mygo = "", "go run github.com/egoist/mygo/cmd/mygo"
+	}
+
+	logf("Creating %s", dir)
+	if err := writeProject(dir, tsxTemplate, data, local, true); err != nil {
+		return err
+	}
+
+	if _, err := exec.LookPath("bun"); err != nil {
+		warnf("Bun not found: install it from https://bun.sh for TypeScript editor types, or run go tool mygo dev directly")
+	} else {
+		t := con.start("Installing TypeScript types")
+		if err := t.end(run(t, "bun", dir, "bun install"), "Installed TypeScript types"); err != nil {
+			return err
+		}
+	}
+	if c, err := loadConfig(dir); err != nil {
+		warnf("%v; run mygo generate once it can be read", err)
+	} else {
+		bin := tempBinary(c.executableName())
+		defer os.Remove(bin)
+		if err := buildBinary(c, bin, nil, "-tags", tsxPrebuiltTag); err == nil {
+			_, _ = generateTSXTypes(c, bin, tsxTypesPath(c))
+		}
+	}
+
+	fmt.Printf("\nCreated %s. Next steps:\n\n  cd %s\n  bun run dev          # develop with live reload (or: go tool mygo dev)\n  bun run dev:ios      # on the iOS simulator (needs Xcode)\n  bun run dev:android  # on an Android device or emulator (needs Android Studio)\n  go test              # test the TSX view without a window\n  bun run build        # package the app (or: go tool mygo build)\n\n", data.Name, relPath(dir))
 	return nil
 }
 

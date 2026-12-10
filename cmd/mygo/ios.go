@@ -104,7 +104,7 @@ func (t *iosToolchain) buildApp(ctx context.Context, c, dc *Config, tk *task, op
 	}
 	ldflags += extraLDFlags()
 	flags := []string{"-trimpath", "-buildmode=c-archive", "-ldflags", ldflags}
-	flags = append(flags, productionTags(opts.debug)...)
+	flags = append(flags, productionTags(opts.debug, opts.extraTags()...)...)
 	overlay, err := writeOverlay(filepath.Join(work, "overlay.json"), opts.overlay)
 	if err != nil {
 		return "", err
