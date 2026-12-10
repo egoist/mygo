@@ -1197,17 +1197,7 @@ func (e *engine) enters(id nodeID) bool {
 // leave takes id out of the view: at once, or, where it or the nodes a
 // group of it holds have an Exit, once they went to it. It reports whether
 // something of id stays as it leaves.
-func (e *engine) leave(id nodeID) (stays bool) {
-	if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
-		if x := e.ext[id]; x != nil && x.owner != nil {
-			owner := x.owner
-			defer func() {
-				if stays {
-					owner.SetExiting(true)
-				}
-			}()
-		}
-	}
+func (e *engine) leave(id nodeID) bool {
 	n := e.n(id)
 	if n.kind == kindGroup {
 		if !e.leaveChildren(id) {
@@ -1216,10 +1206,16 @@ func (e *engine) leave(id nodeID) (stays bool) {
 		}
 		n = e.n(id)
 		n.flags |= flagExiting
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 		return true
 	}
 	if e.startExit(id) {
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		if t, _ := e.matches.(*matchTable); t != nil {
 			// What flies inside it from here goes with what came from it.
 			e.claimLeaving(t, id)
@@ -1227,10 +1223,21 @@ func (e *engine) leave(id nodeID) (stays bool) {
 		return true
 	}
 	if e.matches != nil && e.holdForMatch(id) {
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		return true
 	}
 	e.remove(id)
 	return false
+}
+
+func (e *engine) noteOwnerExiting(id nodeID) {
+	if reactive.DisposedDepended != nil || reactive.DisposedRead != nil {
+		if x := e.ext[id]; x != nil && x.owner != nil {
+			x.owner.SetExiting(true)
+		}
+	}
 }
 
 // leaveChildren has the children of id leave, and reports whether one

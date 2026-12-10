@@ -106,7 +106,7 @@ func ownerFate(o *Owner) (exiting *Owner, dead bool) {
 				exiting = o
 			}
 		}
-		owned = owned && !o.manualRoot
+		owned = owned && o.parent != o
 	}
 	return exiting, false
 }
