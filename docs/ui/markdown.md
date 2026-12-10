@@ -282,6 +282,16 @@ up to the width of the view, keeping their shape as they shrink:
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
 ```
 
+An app that fetches and decodes images itself, with its own authorization,
+size limits or cache, gives them with `SetImage`. Views sharing the options
+show one at once, with or without `LoadImage`; views already showing or
+waiting for that image show it next, and a load still running doesn't
+replace it. A nil image forgets it, so views made after load it again:
+
+```go
+opts.SetImage("https://example.com/chart.png", ui.NewBitmap(decoded))
+```
+
 ## Task lists
 
 Task list items (`- [ ]` and `- [x]`) show check boxes. Without `OnTask`, they

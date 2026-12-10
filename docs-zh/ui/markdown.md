@@ -166,6 +166,12 @@ opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
 ```
 
+应用自己获取并解码图像时（例如带自己的授权、大小限制或缓存），用 `SetImage` 提供它们。共享这些选项的视图会立即显示它，无论有没有 `LoadImage`；已经显示或正在等待该图像的视图会接着显示它，仍在进行的加载不会替换它。传入 nil 会忘掉该图像，之后创建的视图会再次加载它：
+
+```go
+opts.SetImage("https://example.com/chart.png", ui.NewBitmap(decoded))
+```
+
 ## 任务列表
 
 任务列表项（`- [ ]` 和 `- [x]`）显示复选框。没有 `OnTask` 时，它们只用于显示。设置了 `OnTask` 时，单击复选框（或在它具有焦点时按 Space 或 Enter）会以源文本中从 1 开始的行号和请求的状态调用 `OnTask(line, checked)`。复选框反映的是源文本，因此要在 `OnTask` 中更新 Markdown 的信号：
