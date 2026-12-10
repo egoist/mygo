@@ -950,6 +950,10 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 	rowsH := float32(g.below - g.rows)
 	gutter := ui.Rect{X: r.X, Y: y, W: ed.gutterW, H: rowsH}
 	p.Clip(gutter, 0, func() {
+		active := f.activeLines[line] && ed.o.decor == nil
+		if active && ct.ActiveLineGutter.A > 0 {
+			p.Fill(gutter, ct.ActiveLineGutter, 0)
+		}
 		numRight := r.X + ed.gutterW - 4 - v.charWidth*0.5
 		if ed.o.folding && ed.o.decor == nil {
 			numRight -= lh * 0.8
@@ -976,7 +980,6 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 			// too.
 			paintEdges(p, &st, r.X, ed.gutterW, y, rowsH, true, true)
 		}
-		active := f.activeLines[line]
 		if numbersOn {
 			n := line + 1
 			if ed.o.decor != nil {
@@ -990,7 +993,7 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 				lay := v.shaped.get(s, v.style)
 				row := rowLayout{pieces: []rowPiece{{to: len(s), l: lay, ascii: true, width: lay.Width}}, to: len(s)}
 				col := ct.LineNumber
-				if active && ed.o.decor == nil {
+				if active {
 					col = ct.ActiveLineNumber
 				}
 				if st.number.A > 0 {

@@ -181,6 +181,8 @@ st.OnInput = func(ev editor.InputEvent) bool {
   respects opening and closing punctuation.
 - `LineNumbers` (`LineNumbersOn`, `LineNumbersRelative`, `LineNumbersOff`),
   `GutterDigits` (3 when zero), `GutterMarks`, and `OnGutterClick`.
+- `Theme.ActiveLineGutter` fills the gutter on lines with a caret, including
+  wrapped rows. The color defaults to transparent.
 - `LineBackgrounds` and `TextBackgrounds` fill lines or byte ranges under the
   text and selections; recompute them when `st.Version()` changes.
 - `TabSize` and `Indent` (`IndentAuto`, `IndentSpaces`, `IndentTabs`,

@@ -69,7 +69,7 @@ type State struct {
 	// NoFolding hides the fold markers of the gutter and turns folding
 	// off.
 	NoFolding bool
-	// NoActiveLine stops highlighting the lines with a caret.
+	// NoActiveLine stops highlighting the text area of lines with a caret.
 	NoActiveLine bool
 	// CursorShape is the shape of the carets: bars by default, blocks
 	// over the character after them, as Vim's normal mode has,
