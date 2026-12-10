@@ -39,6 +39,14 @@ func TestShortcutLeavesTypingToField(t *testing.T) {
 	if handled := press(Alt, KeyF); handled == platform.MacKeys || (alt == 1) == platform.MacKeys {
 		t.Errorf("Alt+F in a field: handled %v, ran %d", handled, alt)
 	}
+	// In a browser on a Mac, Option types as it does in an app there.
+	macBrowser := platform.MacBrowser
+	platform.MacBrowser = true
+	handled := press(Alt, KeyF)
+	platform.MacBrowser = macBrowser
+	if was := alt; handled || alt != was {
+		t.Errorf("Option+F in a field in a Mac browser: handled")
+	}
 	if err := tt.Click("go"); err != nil {
 		t.Fatal(err)
 	}
