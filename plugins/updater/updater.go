@@ -74,6 +74,13 @@ type Options struct {
 	//		"sv": {Title: "Programuppdatering", ...},
 	//	}
 	Strings map[string]Strings
+	// ErrorDetail is the detail line the error window shows under its
+	// message. Nil shows the error's own text, which names the framework
+	// and is untranslated. An app that shows its users something else
+	// returns that text, or an empty string to hide the line, as it logs
+	// the error itself. It is called on the goroutine of the check, not
+	// on the main thread, so it must be safe to call from any goroutine.
+	ErrorDetail func(error) string
 }
 
 // Plugin is the plugin with the default options.
@@ -305,6 +312,16 @@ func newUpdater(opts Options, open func(*session)) *updater {
 		opts.Interval = 24 * time.Hour
 	}
 	return &updater{opts: opts, open: open}
+}
+
+// detail returns the detail line the error window shows for err: the
+// app's own text for it, if it has one (Options.ErrorDetail), else the
+// error's own text.
+func (u *updater) detail(err error) string {
+	if f := u.opts.ErrorDetail; f != nil {
+		return f(err)
+	}
+	return err.Error()
 }
 
 // text returns the texts of the window in the language the app shows now
@@ -554,7 +571,7 @@ func (u *updater) run(s *session) {
 	switch {
 	case err != nil:
 		if s.User() {
-			s.set(t.errorView(t.CheckError, err))
+			s.set(t.errorView(t.CheckError, u.detail(err)))
 			s.wait()
 		}
 		return
@@ -660,7 +677,7 @@ func (u *updater) install(s *session, r *release) {
 	}
 	if err != nil {
 		if s.User() || s.isShown() {
-			s.set(t.errorView(t.InstallError, err))
+			s.set(t.errorView(t.InstallError, u.detail(err)))
 			s.show()
 			s.wait()
 		}
