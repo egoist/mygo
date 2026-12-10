@@ -187,11 +187,24 @@ func (x *nodeExt) virtual() virtualLayout {
 }
 
 // Place puts the element at (x, y) in its parent's content box, w×h, and
-// lays out what is inside it: from a Placer's Place. An element that only
-// moves by whole device pixels replays what it painted, translated.
+// lays out what is inside it: from a Placer's Place. It places the
+// element's children, or elements deeper inside boxes it placed, as the
+// code editor places its lines in a box over all of it. Never a scroll
+// container's child, unless the container is the element placing: a
+// scroll view knows how far it scrolls by laying out what it holds
+// itself, and does not scroll over what was placed from outside; give
+// its child a Placer of its own. An element that only moves by whole
+// device pixels replays what it painted, translated.
 func (el Element) Place(x, y, w, h float32) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if inspectorBuilt && e.windowing != 0 {
+			if p := e.flowParent(id); p != e.windowing && p != 0 {
+				if sx, sy := e.style(p).scrolls(); sx || sy {
+					inspectStrayPlace()
+				}
+			}
+		}
 		pst := e.style(e.n(id).parent)
 		l, t, _, _ := pst.edges()
 		e.place(id, l+x, t+y)

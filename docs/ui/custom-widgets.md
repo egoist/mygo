@@ -145,6 +145,58 @@ file — implement `ui.Placer` (`ContentSize() (w, h float32)` and
   whenever the visible slice changes. `el.Reveal(rect)` scrolls enclosing
   scroll containers to bring a sub-rectangle into view.
 
+`Place` places the element's children, or elements inside plain boxes
+it placed, as `ui/editor` places its lines in a box over the whole
+editor. It never places a scroll container's child from outside the
+container: a scroll view knows how far it scrolls by laying out what it
+holds itself, and does not scroll over what was placed past it. A Placer
+that holds a scroll view places the scroll view, and the scroll view's
+child, if it places what it holds, has a `Placer` of its own, as large
+as what it holds (`ContentSize`). The inspector's builds log such a
+`Place`, once for each place in the code. For a picture zoomed in a
+scroll view, centered while it is smaller, no Placer is needed (see
+[Scroll view](scroll.md)).
+
+A picture fitted to the room it is given, or zoomed in it and scrolling,
+needs the room's size to fit it: one Placer on the scroll view's child,
+at least as large as the view (`s.MinWidth(s.Percent(100))`), learns it
+as it lays out, on the first frame and as the room changes, and says the
+scale it shows at in a signal the header reads, in the same frame:
+
+```go
+type fit struct {
+	nw, nh, pad float32  // the picture's size, and the room around it
+	zoom  func() float32 // 0: fitted, up to its own size
+	shown *ui.Signal[float32]
+	pic   *ui.Element
+}
+
+// As large as the zoomed picture; fitted, the view's size.
+func (f fit) ContentSize() (float32, float32) {
+	if z := ui.Untrack(f.zoom); z > 0 {
+		return f.nw*z + 2*f.pad, f.nh*z + 2*f.pad
+	}
+	return 0, 0
+}
+
+func (f fit) Place(w, h float32) {
+	sc := ui.Untrack(f.zoom)
+	if sc == 0 {
+		sc = min(1, (w-2*f.pad)/f.nw, (h-2*f.pad)/f.nh)
+	}
+	pw, ph := f.nw*sc, f.nh*sc
+	f.pic.Place((w-pw)/2, (h-ph)/2, pw, ph)
+	f.shown.Set(sc)
+}
+
+ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+	content := ui.Box().Style(s.MinWidth(s.Percent(100)), s.MinHeight(s.Percent(100)))
+	content.Placer(fit{nw: w, nh: h, pad: 16, zoom: zoom.Get, shown: shown, pic: &pic})
+	content.Children(func() { pic = ui.Image(photo).Style(s.Width(s.Fill), s.Height(s.Fill)) })
+	ui.Watch(zoom.Get, func(_, _ float32) { content.Relayout() })
+})
+```
+
 ## Custom text editors
 
 For custom text widgets that manage their own buffer, caret, selection and
