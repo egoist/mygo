@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/internal/i18ngen"
 	"github.com/egoist/mygo/internal/update"
 )
 
@@ -562,8 +561,8 @@ func keepInspector() bool { return os.Getenv("MYGO_INSPECTOR") == "1" }
 const noDownloadTag = "mygo_nodownload"
 
 // productionTags returns the -tags of a build: those GOFLAGS sets, which a
-// -tags flag would override, the catalog compression, the downloader's, and
-// the inspector's in a production build unless it keeps it.
+// -tags flag would override, the downloader's, and the inspector's in a
+// production build unless it keeps it.
 func productionTags(debug bool) []string {
 	if debug {
 		return nil
@@ -574,7 +573,7 @@ func productionTags(debug bool) []string {
 			tags = append(tags, v)
 		}
 	}
-	tags = append(tags, i18ngen.CatalogZipTag, noDownloadTag)
+	tags = append(tags, noDownloadTag)
 	if !keepInspector() {
 		tags = append(tags, inspectorTag)
 	}

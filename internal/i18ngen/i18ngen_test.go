@@ -147,9 +147,7 @@ func TestGoZip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"//go:build " + CatalogZipTag,
 		`"archive/zip"`,
-		`"bytes"`,
 		"//go:embed " + CatalogZipFile,
 		"zip.NewReader",
 		"i18n.NewCatalog(files",
