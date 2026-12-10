@@ -627,3 +627,44 @@ func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
 		t.Fatalf("composed window: %d frames in memory, %d renderers, asked %d times", cs.pixels, len(renderers), len(asked))
 	}
 }
+
+// idleGPU is a GPU renderer that counts its idle trims.
+type idleGPU struct {
+	testGPU
+	trims int
+}
+
+func (g *idleGPU) TrimIdleImages() { g.trims++ }
+
+// idleSurface is a test surface that counts the times it was told idle.
+type idleSurface struct {
+	testSurface
+	idles int
+}
+
+func (s *idleSurface) Idle() { s.idles++ }
+
+// A window that drew nothing for frameIdle gives back what its frames
+// took: the GPU renderer the textures its frames no longer show (as a
+// group's layer once its fade ended), and the surface its memory; one
+// that drew since waits on.
+func TestIdleWindowGivesBack(t *testing.T) {
+	g := &idleGPU{}
+	h, _, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) { return g, nil })
+	s := &idleSurface{}
+	h.conn.Surface = s
+	frame()
+	if g.frames == 0 {
+		t.Fatal("no frame on the GPU")
+	}
+	h.lastFrame = time.Now().Add(time.Hour) // as if a frame came since
+	h.idle()
+	if g.trims != 0 || s.idles != 0 {
+		t.Fatalf("a window drawing frames trimmed %d times, idled %d times", g.trims, s.idles)
+	}
+	h.lastFrame = time.Now().Add(-frameIdle)
+	h.idle()
+	if g.trims != 1 || s.idles != 1 {
+		t.Errorf("an idle window trimmed %d times, idled %d times, want 1 each", g.trims, s.idles)
+	}
+}

@@ -414,6 +414,9 @@ type Renderer struct {
 	video       videoState
 	frame       uint64
 	swept       uint64 // the frame of the last sweep
+	// drewCanvases is the last frame that drew its canvases: a frame
+	// that changes nothing shows those of that one.
+	drewCanvases uint64
 	// canvases are the textures canvases are drawn into, and drawing the
 	// render target drawn into now: the back buffer's, or a canvas's.
 	canvases map[uint64]*canvasTexture
@@ -1208,6 +1211,7 @@ func (r *Renderer) batchKey(i int) uint64 {
 // drawCanvases draws the canvases s draws anew or shows into their
 // textures, unless they hold their versions already.
 func (r *Renderer) drawCanvases(s *scene.Scene) (err error) {
+	r.drewCanvases = r.frame
 	s.EachCanvas(func(c *scene.Image) {
 		if err == nil {
 			err = r.drawCanvas(c)
@@ -2099,14 +2103,25 @@ func (r *Renderer) FrameInfo() string {
 // multiples, and never sweep.
 const sweepEvery = 120
 
-// TrimIdleImages releases textures of collected images once the window
-// stops drawing. It runs on the UI thread, like Render and Release.
+// TrimIdleImages releases, once the window stops drawing, the textures of
+// collected images, and those of canvases the last frame did not show: a
+// group's layer as its fade ended, an overlay's that closed, which no
+// frame may collect for long. A canvas shown again draws anew from its
+// scene, as after Metal's and Vulkan's renderers trim. It runs on the UI
+// thread, like Render and Release.
 func (r *Renderer) TrimIdleImages() {
 	removed := false
 	for id, t := range r.images {
 		if t.chroma == nil && t.source.Value() == nil {
 			freeTexture(t)
 			delete(r.images, id)
+			removed = true
+		}
+	}
+	for id, t := range r.canvases {
+		if t.canvas.Value() == nil || t.lastFrame != r.drewCanvases {
+			freeCanvas(t)
+			delete(r.canvases, id)
 			removed = true
 		}
 	}

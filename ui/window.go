@@ -296,6 +296,12 @@ type windowHost struct {
 	// could take it.
 	wait    *displayWait
 	frameAt time.Time
+	// idleTimer runs idle once frames stop, at idleAt when idleArmed;
+	// lastFrame is when the last frame was drawn.
+	idleTimer *time.Timer
+	idleAt    time.Time
+	idleArmed bool
+	lastFrame time.Time
 }
 
 // direction lays the window out in the direction of the app's language,
@@ -547,6 +553,8 @@ func (h *windowHost) present(s *scene.Scene) {
 		return
 	}
 	h.unshown = false
+	h.lastFrame = time.Now()
+	h.armIdle(frameIdle)
 	due := !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)
 	switch {
 	case h.waitGPU():
@@ -582,6 +590,57 @@ func (h *windowHost) present(s *scene.Scene) {
 		h.conn.Surface.PresentPixels(m.Pix, m.Stride, m.W, m.H)
 	}
 	h.refreshPresented()
+}
+
+// frameIdle is how long after the last frame the host frees the frame
+// drawn in memory, as large as the window, the text shaped lately, the
+// textures of the GPU renderer's frames no longer show (a group's layer
+// as its fade ended, a faded overlay's that closed), and the surface gives
+// back what its frames took (platform.IdleSurface).
+const frameIdle = 2 * time.Second
+
+// armIdle has idle run d from now, unless it runs sooner already.
+func (h *windowHost) armIdle(d time.Duration) {
+	if h.conn.Post == nil {
+		return
+	}
+	at := time.Now().Add(d)
+	if h.idleArmed && !h.idleAt.After(at) {
+		return
+	}
+	h.idleAt, h.idleArmed = at, true
+	if h.idleTimer == nil {
+		h.idleTimer = time.AfterFunc(d, func() { h.conn.Post(h.idle) })
+	} else {
+		h.idleTimer.Reset(d)
+	}
+}
+
+// idle runs on the main thread after frames stop: once the window drew
+// nothing for frameIdle, it gives back what drawing frames took, which
+// the next frames make again. A frame since rearms it.
+func (h *windowHost) idle() {
+	h.idleArmed = false
+	if h.detached {
+		return
+	}
+	if since := time.Since(h.lastFrame); since < frameIdle {
+		h.armIdle(frameIdle - since)
+		return
+	}
+	h.trimIdle()
+}
+
+// trimIdle gives back what drawing frames took (idle).
+func (h *windowHost) trimIdle() {
+	h.soft.Release()
+	h.e.text.ReleaseShaping()
+	if r, ok := h.gpu.(interface{ TrimIdleImages() }); ok {
+		r.TrimIdleImages()
+	}
+	if s, ok := h.conn.Surface.(platform.IdleSurface); ok {
+		s.Idle()
+	}
 }
 
 // ready tells the surface and the window that the first frame reached it.
@@ -841,6 +900,9 @@ func (h *windowHost) capture() (int, int, []byte) {
 // detach lets go of everything once the window closed.
 func (h *windowHost) detach() {
 	h.detached = true
+	if h.idleTimer != nil {
+		h.idleTimer.Stop()
+	}
 	h.e.close()
 	h.soft.Release()
 	if h.gpu != nil {

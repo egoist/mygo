@@ -79,6 +79,12 @@ func (p *Painter) flatten(id nodeID, st *effectState) {
 		st.drawn = false
 		p.e.forgetPaint(id)
 	}
+	if st.img != nil {
+		// Kept no more: the renderers free its texture once frames stop
+		// showing it, rather than once it is collected, which may not be
+		// for long.
+		st.img.Transient = true
+	}
 	st.img, st.bmp = nil, nil
 }
 
