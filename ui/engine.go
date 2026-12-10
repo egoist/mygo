@@ -1800,12 +1800,15 @@ func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 // OnShortcut runs fn for key pressed with exactly the modifiers mods
 // while the element, or one inside it, has the focus, unless one inside
 // it takes the key first: a shortcut of a panel or an editor rather than
-// the window's (Shortcut). It is an OnKey taking that key.
+// the window's (Shortcut). It is an OnKey taking that key. A field inside
+// it taking text takes the keys that type, as Shortcut's do; given to the
+// field itself, it runs.
 //
 //	editor.OnShortcut(ui.Cmd, ui.KeyB, app.bold)
 func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
+	id := el.node()
 	return el.OnKey(func(k KeyEvent) bool {
-		if k.Mods != mods || k.Key != key {
+		if e := el.c.e; k.Mods != mods || k.Key != key || e.focused != id && e.leavesToText(k) {
 			return false
 		}
 		fn()
