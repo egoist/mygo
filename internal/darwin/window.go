@@ -99,6 +99,11 @@ type window struct {
 	// was miniaturized, which it then no longer shows as (IsVisible),
 	// until it shows or deminiaturizes again.
 	hidMiniaturized bool
+	// orderedOut tells that Hide ordered the window out, until it is
+	// ordered in again (orderWindowRelativeTo): its surface shows
+	// nothing from then on, though AppKit tells so (occlusionState) only
+	// some time after.
+	orderedOut bool
 	// onTop is what AlwaysOnTop asked for, which the window's level
 	// follows, or its parent's when higher (applyLevel). attached tells
 	// that a child window is an AppKit child window of its parent, which
@@ -1428,15 +1433,29 @@ func (w *window) Hide() {
 	}
 	if w.modalToFlyout() {
 		w.leaveFlyout()
-		send(w.win, "orderOut:", 0)
+		w.orderOutHidden()
 		return
 	}
 	w.hiddenWithParent = false
 	w.hidMiniaturized = w.IsMinimized()
 	// Attached, AppKit would show it again with its parent.
 	w.detach()
-	send(w.win, "orderOut:", 0)
+	w.orderOutHidden()
 	w.hideChildren()
+}
+
+// orderOutHidden orders the window out for Hide, and has its surface
+// tell at once that nothing of it shows. AppKit updates occlusionState
+// some time after, and the frames asked for until then, as by the click
+// or key that hid the window, would draw into a drawable as large as the
+// window, which nobody sees and which stays as the layer's contents while
+// the window is hidden, as a menu bar app's main window is (#3342).
+func (w *window) orderOutHidden() {
+	w.orderedOut = true
+	send(w.win, "orderOut:", 0)
+	if s := w.surface; s != nil {
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	}
 }
 
 // IsVisible reports whether Show (or the options) showed the window and

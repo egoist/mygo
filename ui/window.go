@@ -450,6 +450,13 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		h.requestFrame()
 		return false
 	case platform.SurfaceHidden, platform.SurfaceShown:
+		if ev.Kind == platform.SurfaceHidden {
+			// Input that came before, as the click or key that hid the
+			// window, draws as it shows again, as what changes out of
+			// sight does: a frame drawn now would only take a drawable
+			// as large as the window, which nobody sees (#3342).
+			h.inputDue = false
+		}
 		h.tellOccluded()
 		if ev.Kind == platform.SurfaceShown && h.held && !h.occluded() {
 			// What changed out of sight draws now.

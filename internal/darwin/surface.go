@@ -630,10 +630,11 @@ func (s *surface) metalLayer() id {
 // get display link ticks.
 func (s *surface) Occluded() bool { return !s.visible() }
 
-// visible reports whether some of the window shows on screen.
+// visible reports whether some of the window shows on screen: none since
+// Hide ordered it out (orderedOut), before AppKit tells so.
 func (s *surface) visible() bool {
 	const occlusionStateVisible = 1 << 1
-	return sendInt(s.w.win, "occlusionState")&occlusionStateVisible != 0
+	return !s.w.orderedOut && sendInt(s.w.win, "occlusionState")&occlusionStateVisible != 0
 }
 
 // refresh returns the time between two refreshes of the window's display.
