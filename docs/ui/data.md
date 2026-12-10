@@ -307,6 +307,29 @@ with the window's `ui.Current()`. For values `==` cannot compare, use
 `ui.WatchFunc(compute, apply, equal)`; with a `nil` `equal`, `apply` runs
 every time `compute` does.
 
+**Following several values at once.** When `apply` only needs to know
+that one of several values changed (start a clock again when the list,
+the hover or the window's focus changes), read them all in `compute`
+and return `struct{}` with a `nil` `equal`, rather than naming a
+comparable struct of their values:
+
+```go
+ui.WatchFunc(func() struct{} {
+	keys.Get()   // a Select of the store
+	hover.Get()  // a signal
+	active.Get() // c.WindowActive()
+	return struct{}{}
+}, func(struct{}, struct{}) { restartClock() }, nil)
+```
+
+`compute` runs again only when something it read changed: signals wake
+nothing for an equal `Set`, and memos and `Select`s nothing when they
+compute the same value, so `apply` runs as often as with the struct,
+once per batch of changes. Read `Select`s or memos of a store there,
+not its `Get`: a store whose type `==` can't compare wakes on every
+`Update`. When `apply` needs the values, return them (a struct, or one
+value) from `compute` and use `ui.Watch`.
+
 `ui.Effect(fn)` reads and acts in one step, every signal it reads
 subscribing it: for work that reads as it goes, as drawing a value to
 something outside the window. It may not write signals; when it reads an
