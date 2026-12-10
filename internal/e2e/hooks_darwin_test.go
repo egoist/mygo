@@ -253,6 +253,12 @@ func pressKey(w *mygo.Window, code uint16, chars string) (ok bool) {
 	return ok
 }
 
+// pressKeyFlags is pressKey with the modifier flags (NSEventModifierFlags) held.
+func pressKeyFlags(w *mygo.Window, code uint16, chars string, flags uint) (ok bool) {
+	mygo.RunOnMain(func() { ok = darwin.TestKeyFlags(w.NativeHandle(), code, chars, flags) })
+	return ok
+}
+
 // dragFiles drags files from another application to (x, y) and drops them
 // there, as AppKit does: the surface is the view under the pointer, in the
 // content or over a page, whose drag it hands to the page's web view.
@@ -533,3 +539,15 @@ func requireForeground(_ *testing.T, w *mygo.Window) { w.Focus() }
 // Only X servers keep a keyboard's state for the tests after a test: see
 // left_behind_linux_test.go.
 func keyboardState() (state string, restore func()) { return "", func() {} }
+
+// shownOnScreen returns at once: AppKit shows a window as it orders it in,
+// and clicks reach it before its first frame.
+func shownOnScreen(*testing.T, *mygo.Window) {}
+
+// pointerOnContent moves nothing here: tests that open something under
+// the pointer leave it where it is.
+func pointerOnContent(*mygo.Window, float64, float64) {}
+
+// accessCan reports whether assistive technology can do an action: on
+// macOS, all the tests do.
+func accessCan(string) bool { return true }

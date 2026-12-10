@@ -68,7 +68,7 @@ export default defineConfig({
 ```sh
 mkdir -p icon
 xcrun actool AppIcon.icon --compile icon --platform macosx --target-device mac \
-  --minimum-deployment-target 12.0 --app-icon AppIcon \
+  --minimum-deployment-target 13.0 --app-icon AppIcon \
   --output-partial-info-plist icon/partial.plist
 ```
 
@@ -120,7 +120,7 @@ resources/
 └── windows-amd64/bin/server.exe    Windows on x86-64
 ```
 
-目录名采用与 `-platform` 目标相同的命名：只写系统（`darwin`、`linux` 或 `windows`）时适用于该系统的所有架构；同时指定系统和架构（如 `darwin-arm64` 或 `windows-amd64`）时只适用于对应目标。构建会将当前目标的平台资源与通用资源合并，所以上例的 Linux x86-64 应用包含 `data/seed.db` 和对应的 `bin/server`，不包含其他平台的资源。如果两个目录的文件会安装到同一路径，构建就会失败；使用其他工具的平台命名（如 `darwin-x64` 或 `macos`）也会报错，避免这些目录被误当作通用资源带入所有平台。如果同一系统下已有其他架构的目录，构建还会提示缺少专用目录的目标，例如已有 `linux-amd64` 时提示 `linux/arm64`。
+目录名采用与 `-platform` 目标相同的命名：只写系统（`darwin`、`linux` 或 `windows`）时适用于该系统的所有架构；同时指定系统和架构（如 `darwin-arm64` 或 `windows-amd64`）时只适用于对应目标。构建会将当前目标的平台资源与通用资源合并，所以上例的 Linux x86-64 应用包含 `data/seed.db` 和对应的 `bin/server`，不包含其他平台的资源。如果两个目录的文件会安装到同一路径，构建就会失败（两个目录都有、内容也相同的点文件，如 `.gitkeep`，只放入一次）；使用其他工具的平台命名（如 `darwin-x64` 或 `macos`）也会报错，避免这些目录被误当作通用资源带入所有平台。如果同一系统下已有其他架构的目录，构建还会提示缺少专用目录的目标，例如已有 `linux-amd64` 时提示 `linux/arm64`。
 
 通用 macOS 应用（`darwin/universal`）会带上 `darwin` 和 `darwin-universal`，并合并 `darwin-arm64` 与 `darwin-amd64`：一边的每个文件都必须在另一边有对应文件，程序和库会变成通用二进制文件（如 `lipo` 生成的那样），其他文件必须完全相同。两种架构都要用的内容，例如已经是通用二进制文件的程序，放在 `darwin` 里。
 
@@ -189,6 +189,21 @@ export default defineConfig({
 
 `mygo build` 会生成应用包，为它签名，再放进一个磁盘映像；磁盘映像的窗口会提示用户把应用拖到“应用程序”文件夹。
 
+### 安装包
+
+`macos.formats` 中有 `"pkg"` 时，`mygo build` 还会把应用打成一个安装包 `my-app-1.2.0-arm64.pkg`（命名方式与磁盘映像相同），它把应用安装到 /Applications。Mac App Store 只接受安装包形式的应用，设备管理服务（Jamf、Intune）也安装这种包。安装包由 macOS 自带的 `productbuild` 生成，并用 `macos.installerIdentity` 签名：在 Mac App Store 以外分发时用 Developer ID Installer 身份，设置了 `macos.notarize` 时还会对它进行公证；面向 Mac App Store 时用 3rd Party Mac Developer Installer 身份。没有设置身份时，安装包不签名。
+
+```ts
+export default defineConfig({
+  macos: {
+    signingIdentity: "Developer ID Application: Jane Doe (TEAMID)",
+    installerIdentity: "Developer ID Installer: Jane Doe (TEAMID)",
+    formats: ["dmg", "pkg"],
+    notarize: { keychainProfile: "notary" },
+  },
+});
+```
+
 ### 签名与公证
 
 默认使用 ad hoc 签名，应用能在构建它的 Mac 上运行，但会在其他 Mac 上被 Gatekeeper 拦截。要分发应用，应使用 [Apple Developer Program](https://developer.apple.com/programs/) 提供的 Developer ID 签名，并提交 Apple 公证：
@@ -229,8 +244,8 @@ export default defineConfig({
 
 ```sh
 #!/bin/sh
-# scripts/sign-macos.sh：用 Developer ID 为应用签名，再用 App Store Connect
-# API 密钥公证，并附加公证票据。
+# scripts/sign-macos.sh: sign the app with a Developer ID, then notarize
+# it with an App Store Connect API key and staple the ticket.
 set -e
 rcodesign sign --p12-file "$MACOS_CERTIFICATE_FILE" --p12-password "$MACOS_CERTIFICATE_PASSWORD" \
   --code-signature-flags runtime "$1"
@@ -259,7 +274,7 @@ export default defineConfig({
 });
 ```
 
-`entitlements` 指定一份授权属性列表，用于为应用签名；`helperEntitlements` 则为[辅助可执行文件](#辅助可执行文件)签名。`minimumSystemVersion` 是应用支持的最旧 macOS，默认 12.0。
+`entitlements` 指定一份授权属性列表，用于为应用签名；`helperEntitlements` 则为[辅助可执行文件](#辅助可执行文件)签名。`minimumSystemVersion` 是应用支持的最旧 macOS，默认也最早是 13.0：Go 编译的程序只能在 macOS 13 及更高版本上运行。
 
 ### 描述文件
 
@@ -311,6 +326,13 @@ export default defineConfig({
 
 `mygo dev` 不带上扩展，所以开发应用不会在“共享”菜单中再添一份。构建出的应用运行过一次后，`pluginkit -m -i com.example.app.share` 可以查看 macOS 是否找到了扩展。
 
+### Mac App Store
+
+App Review 可能会拒绝使用私有 API 的应用。MyGo 只在应用设置了某些选项时才会调用 AppKit 的少数私有方法，所以面向 Mac App Store 的应用不要使用这些选项：
+
+- 带标题栏窗口上的 `WindowOptions.CornerRadius`，这种窗口的圆角由 AppKit 绘制：MyGo 会覆盖 AppKit 窗口框架的私有方法 `_getCachedWindowCornerRadii`、`_getCachedDefaultWindowCornerRadius` 和 `_adjustedCornerRadii:`，这些覆盖所在的类只在创建第一个带圆角半径的标题栏窗口时才定义。无边框窗口的 `CornerRadius` 只用公开 API；不给任何带标题栏的窗口设置半径的应用不会定义这些类，不过这些方法的名称仍然在它的可执行文件中。
+- `Window.SetActiveAppearance(true)`，它通过一个 AppKit 私有调用让窗口保持活动外观（见[尺寸、位置和状态](windows.md#尺寸位置和状态)）。
+
 ## Windows
 
 可执行文件包含图标、版本信息和应用清单（启用逐显示器 DPI 感知及现代控件），运行时不显示控制台窗口。可以在主包中放入自己的 `.syso` 文件来替换这些内容。
@@ -349,7 +371,7 @@ export default defineConfig({
 
 ### 安装程序钩子
 
-`windows.installerInclude` 向安装程序添加应用自己的步骤：一个相对于项目目录的 NSIS 脚本，安装程序会在 MUI2.nsh 及其语言之后包含它，就像 electron-builder 的 `include`。它定义的宏中，`customInstall` 在安装结束时运行，此时应用的文件已在 `$INSTDIR` 中；`customUnInstall` 在卸载时运行，在卸载程序移除 `$INSTDIR` 之前；`customInit` 在 `.onInit` 中运行，也就是安装程序启动时，例如在安装任何东西之前检查应用需要什么。脚本没有定义的宏会被跳过；脚本不存在时，`mygo build` 会停止。
+`windows.installerInclude` 向安装程序添加应用自己的步骤：一个相对于项目目录的 NSIS 脚本，安装程序会在 MUI2.nsh 及其语言之后包含它，就像 electron-builder 的 `include`。它定义的宏中，`customInstall` 在安装结束时运行，此时应用的文件已在 `$INSTDIR` 中；`customUnInstallBefore` 在卸载开始时运行，此时应用已关闭，卸载程序还没有删除快捷方式、注册表键和文件关联，例如趁安装仍完整时注销[包标识](configuration.md#windows)；`customUnInstall` 在卸载时运行，在卸载程序移除 `$INSTDIR` 之前；`customInit` 在 `.onInit` 中运行，也就是安装程序启动时，例如在安装任何东西之前检查应用需要什么。脚本没有定义的宏会被跳过；脚本不存在时，`mygo build` 会停止。
 
 ```ts
 export default defineConfig({
@@ -383,10 +405,10 @@ Var RemoveData
 Var RemoveDataBox
 
 !macro customUnPage
-  !insertmacro MUI_HEADER_TEXT "卸载 My App" "选择要删除的内容。"
+  !insertmacro MUI_HEADER_TEXT "Uninstall My App" "Choose what to remove."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateCheckbox} 0 0 100% 12u "同时删除我的数据和设置"
+  ${NSD_CreateCheckbox} 0 0 100% 12u "Also remove my data and settings"
   Pop $RemoveDataBox
   nsDialogs::Show
 !macroend
@@ -437,16 +459,16 @@ export default defineConfig({
     comment: "Take notes",
     categories: ["Office"],
     depends: {
-      deb: ["libayatana-appindicator3-1"],
-      rpm: ["libayatana-appindicator-gtk3"],
-      arch: ["libayatana-appindicator"],
+      deb: ["libnotify4"],
+      rpm: ["libnotify"],
+      arch: ["libnotify"],
     },
     command: "my-app",
   },
 });
 ```
 
-这些包依赖 GTK 3 和 WebKitGTK；`depends` 可以为每种格式（`deb`、`rpm` 和 `arch`）添加更多包，也可以接受一个 Debian 包列表（如 `["libayatana-appindicator3-1"]`），由 MyGo 映射到它知道的 Arch Linux 和 RPM 包。
+这些包依赖 GTK 4.14 或更高版本，即 MyGo 能运行的最低版本（Debian 包中为 `libgtk-4-1 (>= 4.14)`，PKGBUILD 中为 `gtk4>=1:4.14`，RPM 包中为 GTK 的库加上 `(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)`，即 Fedora 或 openSUSE 的包），以及 WebKitGTK 6.0；`depends` 可以为每种格式（`deb`、`rpm` 和 `arch`）添加更多包，也可以接受一个 Debian 包列表（如 `["libnotify4"]`），由 MyGo 映射到它知道的 Arch Linux 和 RPM 包。
 完全不显示网页的应用（窗口和 `ui.WebView` 中都没有网页），例如[原生 UI](native.md) 应用，只需要 GTK。设置 `webview: false` 后，包依赖不再包含 WebKitGTK，`install.sh` 和在项目中运行的 `mygo doctor` 也不再检查它，因为应用不会加载它。
 `maintainer` 默认取 package.json 的 `author`，否则取应用名称。
 `comment` 在桌面条目和包中描述应用，`categories` 把它放进应用程序菜单（默认 `Utility`）。
@@ -483,7 +505,7 @@ makepkg -si
 | `arch` | amd64 为 `x86_64`，arm64 为 `aarch64` |
 | `url` | package.json 的 `homepage`，否则为 `updates.github` 的仓库 |
 | `license` | mygo.json 中的 `license`，否则 package.json 中的，否则 `LicenseRef-custom` |
-| `depends` | `gtk3`；除非 `linux.webview` 为 `false`，否则还有 `webkit2gtk-4.1`；然后是 `linux.depends.arch`。当 `linux.depends` 是 Debian 包列表时，则是其中每个 Debian 包对应的、MyGo 知道的 Arch Linux 包，如 `libnotify4` 对应 `libnotify`；对于找不到对应 Arch Linux 包的 Debian 包，构建会发出警告并将其省略 |
+| `depends` | `gtk4>=1:4.14`；除非 `linux.webview` 为 `false`，否则还有 `webkitgtk-6.0`；然后是 `linux.depends.arch`。当 `linux.depends` 是 Debian 包列表时，则是其中每个 Debian 包对应的、MyGo 知道的 Arch Linux 包，如 `libnotify4` 对应 `libnotify`；对于找不到对应 Arch Linux 包的 Debian 包，构建会发出警告并将其省略 |
 
 `-upload` 不会带上 PKGBUILD：PKGBUILD 打包的是它旁边的归档，而每个架构都有自己的 PKGBUILD。把它连同图标复制到从发布版本中下载的归档旁边，就能为该发布版本打包。
 
@@ -507,6 +529,7 @@ sh install.sh --uninstall   # keeps the settings and data of the app
 ```
 
 再次运行会在已安装版本之上安装它找到的版本；指向应用已不再使用的名称的链接（slug 除外）会保留，就像用户自己创建的链接一样，直到 `--uninstall` 移除 `~/.local/bin` 中所有指向应用的链接。
+应用需要 GTK 4.14 或更高版本：系统的库缓存中的 GTK 4 比它旧，或只有 GTK 3 而没有 GTK 4 时，`install.sh` 不安装任何东西，并说明系统中是哪个 GTK 以及该怎么做。无法判断，或完全没有 GTK（如服务器）时，照常安装。
 应用需要 WebKitGTK，而 `install.sh` 不安装它：系统的库缓存中没有它时，脚本会在安装后说明这一点，并给出在 Debian、Ubuntu、Fedora、Arch 和 openSUSE 上安装它的命令，除非 `linux.webview` 为 `false`。
 应用自我更新时，会重新注册新版本的桌面条目和文件类型，因此新添加的 URL 协议或文件类型也会生效。希望通过系统包管理器更新应用时，可使用 Debian 或 RPM 包；其他情况可使用 `install.sh`，以便应用在 Linux 上自我更新。
 
