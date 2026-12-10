@@ -79,7 +79,7 @@ func TestTextAreaLinesRevealsInScrollView(t *testing.T) {
 	if r := box(t, tt, "Message"); r.Y+r.H > 212 || r.Y+r.H < 180 {
 		t.Errorf("the caret's line is out of view: the text at %v", r)
 	}
-	tt.Key(Cmd, KeyUp) // the start of the text
+	tt.Key(Ctrl, KeyHome) // the start of the text, on every platform
 	tt.Frame()
 	// Its first line shows; the padding over it may not.
 	start := box(t, tt, "Message")
