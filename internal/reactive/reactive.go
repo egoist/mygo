@@ -526,6 +526,9 @@ func refresh(m *node) {
 		}
 	}
 	old := m.version
+	if DisposedDepended != nil {
+		defer DeferDisposedReports()()
+	}
 	if m.self.compute() {
 		m.version++
 	}

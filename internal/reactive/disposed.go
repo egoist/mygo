@@ -30,6 +30,19 @@ var DisposedDepended func(memo, dep Node)
 var gone struct {
 	memos     []*node
 	disposals int
+	scopes    int
+}
+
+// DeferDisposedReports keeps dependent reports pending through one operation
+// that can dispose several owners. It does not defer ordinary graph work.
+func DeferDisposedReports() func() {
+	gone.scopes++
+	return func() {
+		gone.scopes--
+		if gone.memos != nil {
+			settleGone()
+		}
+	}
 }
 
 // readDisposed reports a read of n, a disposed memo, unless what reads it
@@ -82,7 +95,7 @@ func keepGone(n *node) {
 // effect not going still depends on, once no disposal, batch, flush or
 // computation runs: what a teardown disposed together has gone by then.
 func settleGone() {
-	if gone.disposals > 0 || rt.batch > 0 || rt.computing > 0 || rt.flushing {
+	if gone.disposals > 0 || gone.scopes > 0 || rt.batch > 0 || rt.computing > 0 || rt.flushing || rt.count > 0 {
 		return
 	}
 	memos := gone.memos

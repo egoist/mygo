@@ -41,6 +41,9 @@ func NewWatch[T any](compute func() T, apply func(v, prev T), equal func(a, b T)
 
 // computeNode is compute, which computer calls.
 func (w *Watch[T]) computeNode() bool {
+	if DisposedDepended != nil {
+		defer DeferDisposedReports()()
+	}
 	defer catch(&w.n)
 	rt.stats.Effects++
 	v := w.read()

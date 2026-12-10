@@ -179,3 +179,57 @@ func TestDisposedMemoOffKeepsNothing(t *testing.T) {
 	}
 	b.Dispose()
 }
+
+func TestDisposedMemoInitialWatch(t *testing.T) {
+	for _, disposeInApply := range []bool{false, true} {
+		r := watchDisposed(t)
+		a, b := NewRoot(), NewRoot()
+		var m *Memo[int]
+		a.Run(func() { m = NewMemo(func() int { return 1 }) })
+		b.Run(func() { NewEffect(func() { m.Get() }) })
+		w := NewWatch(func() int {
+			if !disposeInApply {
+				a.Dispose()
+			}
+			return 1
+		}, func(int, int) {
+			if disposeInApply {
+				a.Dispose()
+			} else {
+				b.Dispose()
+			}
+		}, nil)
+		want := 0
+		if disposeInApply {
+			want = 1
+		}
+		if got := len(r.depended); got != want {
+			t.Errorf("dispose in apply=%t: got %d live dependents, want %d", disposeInApply, got, want)
+		}
+		w.Dispose()
+		b.Dispose()
+	}
+}
+
+func TestDisposedMemoBoundaryCompletesTeardown(t *testing.T) {
+	r := watchDisposed(t)
+	a, b, boundary := NewRoot(), NewRoot(), NewRoot()
+	var m *Memo[int]
+	a.Run(func() { m = NewMemo(func() int { return 1 }) })
+	b.Run(func() { NewEffect(func() { m.Get() }) })
+	caught := false
+	boundary.OnError(func(any) {
+		caught = true
+		b.Dispose()
+	})
+	boundary.Run(func() {
+		NewEffect(func() {
+			a.Dispose()
+			panic("failed to mount")
+		})
+	})
+	defer boundary.Dispose()
+	if !caught || len(r.depended) != 0 {
+		t.Fatalf("caught=%t, reported %d dependents; the boundary tears down the reader", caught, len(r.depended))
+	}
+}
