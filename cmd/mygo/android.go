@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"image/draw"
@@ -280,9 +281,13 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
 	if c.Android.Splash != "" || c.Android.HideSplashIcon {
 		theme = androidSplashTheme
 	}
+	security := ""
+	if len(c.Android.cleartextHosts(c.DevURL)) > 0 {
+		security = "\n        android:networkSecurityConfig=\"@xml/" + androidNetworkSecurity + "\""
+	}
 	b.WriteString(`    <application
         android:label="${mygoAppName}"
-        android:icon="${mygoIcon}"
+        android:icon="${mygoIcon}"` + security + `
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/` + theme + `">
@@ -481,6 +486,42 @@ func writeAndroidSplash(res string, o Android) error {
 	return writeResFiles(res, files)
 }
 
+// androidNetworkSecurity is the network security configuration the
+// manifest names when the app may reach hosts over plain http.
+const androidNetworkSecurity = "mygo_network_security"
+
+// cleartextHosts returns the hosts the app may reach over plain http: the
+// loopback with cleartextLocalhost, and in development builds also the dev
+// server's host, which a device that isn't reaching it through adb reverse
+// loads from the network (Capacitor's and Expo's live reload do the same).
+// Release builds without cleartextLocalhost have none.
+func (a *Android) cleartextHosts(devURL string) []string {
+	if !a.dev && !a.CleartextLocalhost {
+		return nil
+	}
+	hosts := []string{"localhost", "127.0.0.1", "::1"}
+	if !a.dev || devURL == "" {
+		return hosts
+	}
+	if u, err := url.Parse(devURL); err == nil && u.Scheme == "http" && u.Hostname() != "" && !slices.Contains(hosts, u.Hostname()) {
+		hosts = append(hosts, u.Hostname())
+	}
+	return hosts
+}
+
+// writeAndroidNetworkSecurity writes the network security configuration that
+// lets the app reach hosts over plain http. Everything else keeps the
+// system's default, https only.
+func writeAndroidNetworkSecurity(res string, hosts []string) error {
+	var b strings.Builder
+	b.WriteString("<network-security-config>\n    <domain-config cleartextTrafficPermitted=\"true\">\n")
+	for _, h := range hosts {
+		fmt.Fprintf(&b, "        <domain includeSubdomains=\"false\">%s</domain>\n", html.EscapeString(h))
+	}
+	b.WriteString("    </domain-config>\n</network-security-config>\n")
+	return writeResFiles(res, map[string]string{filepath.Join("xml", androidNetworkSecurity+".xml"): b.String()})
+}
+
 func writeResFiles(res string, files map[string]string) error {
 	for name, content := range files {
 		path := filepath.Join(res, name)
@@ -534,6 +575,11 @@ func (t *androidToolchain) gradle(ctx context.Context, c, dc *Config, dir, work,
 	}
 	if dc.Android.Splash != "" || dc.Android.HideSplashIcon {
 		if err := writeAndroidSplash(res, dc.Android); err != nil {
+			return err
+		}
+	}
+	if hosts := dc.Android.cleartextHosts(dc.DevURL); len(hosts) > 0 {
+		if err := writeAndroidNetworkSecurity(res, hosts); err != nil {
 			return err
 		}
 	}

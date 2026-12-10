@@ -379,6 +379,16 @@ type Android struct {
 	// takes its subdomains; "example.com/s" only that path, leaving the
 	// host's other pages to the browser.
 	AppLinks []string `json:"appLinks"`
+	// CleartextLocalhost lets the app's web views and requests reach
+	// localhost, 127.0.0.1 and ::1 over plain http, which Android refuses
+	// otherwise before Android 16: for a server of the app's own on the
+	// loopback, as a sidecar's. Every other host stays https only.
+	// Development builds always have it, and the dev server's host too.
+	CleartextLocalhost bool `json:"cleartextLocalhost"`
+
+	// dev is set on development builds' configuration, which reach the dev
+	// server over plain http.
+	dev bool
 	// AdaptiveIcon is the launcher icon of Android 8.0 and later, which the
 	// launcher masks and moves. Without it, launchers show icon as it is.
 	AdaptiveIcon *AndroidAdaptiveIcon `json:"adaptiveIcon"`

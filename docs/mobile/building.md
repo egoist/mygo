@@ -139,6 +139,15 @@ Associated Domains, and the host an `apple-app-site-association` file.
 takes its subdomains, `example.com/s` only that path), and each host serves
 `/.well-known/assetlinks.json` naming the app and its signing key.
 
+**Plain http**: Android refuses http in web views and requests before
+Android 16, as iOS does without an exception in `infoPlist`.
+`android.cleartextLocalhost` allows it to `localhost`, `127.0.0.1` and `::1`
+only, for a server of the app's own on the loopback, as a sidecar's; every
+other host stays https only. For what the app's Go code serves, a
+[`Protocol.Handle`](../frontend.md#custom-protocols) is the better route: same origin, no
+port. `mygo dev -platform android` builds always allow the loopback and the
+dev server's host, and release builds don't unless the app asks.
+
 **Android's icon**: `android.adaptiveIcon` is the launcher icon of Android 8.0
 and later, a PNG of 432×432 or more over a color. Launchers crop to the middle
 72/108 of it and may move it, so keep what matters there. `icon` stays what

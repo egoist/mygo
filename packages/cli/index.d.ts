@@ -420,6 +420,13 @@ export interface AndroidConfig {
    * path, leaving the host's other pages to the browser.
    */
   appLinks?: string[];
+  /**
+   * Lets the app reach `localhost`, `127.0.0.1` and `::1` over plain http,
+   * which Android refuses before Android 16, for a server of its own on the
+   * loopback (default: false). Development builds always have it, and the
+   * dev server's host too.
+   */
+  cleartextLocalhost?: boolean;
   /** The launcher icon of Android 8.0 and later, which the launcher masks and moves. Without it, launchers show `icon` as it is. */
   adaptiveIcon?: AndroidAdaptiveIcon;
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
