@@ -17,7 +17,8 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         let avPlayer: AVPlayer
         let view = PlayerView()
         let controller: AVPictureInPictureController
-        var startWhenPossible = false
+        // wantsStart is a start asked for that has not begun.
+        var wantsStart = false
         var starting = false
         var possible: NSKeyValueObservation?
         var restoring: ((Bool) -> Void)?
@@ -64,10 +65,12 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
             v.view.isUserInteractionEnabled = false
             v.view.layer.zPosition = -2
             v.controller.delegate = self
-            v.possible = v.controller.observe(\.isPictureInPicturePossible) { [weak v] c, _ in
-                guard let v, v.startWhenPossible, c.isPictureInPicturePossible else { return }
-                v.startWhenPossible = false
-                c.startPictureInPicture()
+            v.possible = v.controller.observe(\.isPictureInPicturePossible) { [weak self, weak v] c, _ in
+                guard let v, v.wantsStart, c.isPictureInPicturePossible else { return }
+                // AVKit tells while it still changes its status.
+                DispatchQueue.main.async { [weak self, weak v] in
+                    if let self, let v { start(v) }
+                }
             }
             // Picture in picture keeps the sound only under .playback.
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -97,10 +100,24 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         guard let v = videos[player] else { return }
         if v.controller.isPictureInPictureActive {
             v.controller.stopPictureInPicture()
-        } else if v.controller.isPictureInPicturePossible {
-            v.controller.startPictureInPicture()
         } else {
-            v.startWhenPossible = true
+            v.wantsStart = true
+            start(v)
+        }
+    }
+
+    // start starts picture in picture once it is possible. For a moment
+    // after the controller is made, AVKit says it is possible while its
+    // status still forbids it, and a start then fails without a word or a
+    // delegate call: it tries again until one begins, for a second.
+    private func start(_ v: Video, tries: Int = 10) {
+        let c = v.controller
+        guard videos[v.player] === v, v.wantsStart, !v.starting, !c.isPictureInPictureActive,
+              c.isPictureInPicturePossible else { return }
+        c.startPictureInPicture()
+        guard tries > 1 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak v] in
+            if let self, let v { start(v, tries: tries - 1) }
         }
     }
 
@@ -115,7 +132,9 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     func pictureInPictureControllerWillStartPictureInPicture(_ c: AVPictureInPictureController) {
-        if let p = player(of: c) { videos[p]?.starting = true }
+        guard let p = player(of: c), let v = videos[p] else { return }
+        v.starting = true
+        v.wantsStart = false
     }
 
     func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) {
@@ -132,6 +151,7 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         NSLog("MyGo: picture in picture failed to start: %@", error.localizedDescription)
         guard let p = player(of: c), let v = videos[p] else { return }
         v.starting = false
+        v.wantsStart = false
         if UIApplication.shared.applicationState == .background { v.view.playerLayer.player = nil }
     }
 
