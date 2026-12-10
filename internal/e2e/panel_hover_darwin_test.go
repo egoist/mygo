@@ -1,3 +1,5 @@
+//go:build darwin && !ios
+
 package e2e
 
 import (
@@ -14,13 +16,8 @@ import (
 func TestPanelHoverWhileInactive(t *testing.T) {
 	var moves atomic.Int32
 	var drawn atomic.Bool
-	view := func(c *ui.Context) {
-		ui.Box(c).Fill().HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputPointerMove {
-				moves.Add(1)
-			}
-			return false
-		}).Draw(func(*ui.Painter, ui.Rect) { drawn.Store(true) })
+	view := func() {
+		ui.Box().Style(fill).OnPointerMove(func(float32, float32) { moves.Add(1) }).Draw(func(*ui.Painter, ui.Rect) { drawn.Store(true) })
 	}
 	// The app activates as it starts: done before another app is.
 	other := newWindow(t, mygo.WindowOptions{Title: "Other", Width: 200, Height: 100})
@@ -48,7 +45,9 @@ func TestPanelHoverWhileInactive(t *testing.T) {
 	dx := 0.0
 	eventually(t, "the pointer moving over the panel", func() bool {
 		var ok bool
-		mygo.RunOnMain(func() { ok = darwin.TestPostMouseMove(float64(b.X)+float64(b.Width)/2+dx, float64(b.Y)+float64(b.Height)/2) })
+		mygo.RunOnMain(func() {
+			ok = darwin.TestPostMouseMove(float64(b.X)+float64(b.Width)/2+dx, float64(b.Y)+float64(b.Height)/2)
+		})
 		if !ok {
 			t.Skip("this process may not post events (Accessibility)")
 		}
