@@ -116,6 +116,10 @@ func defaultPath(name PathName) (path string, create bool, err error) {
 		exe, err := os.Executable()
 		return exe, false, err
 	case PathDesktop, PathDocuments, PathDownloads, PathMusic, PathPictures, PathVideos:
+		// Where the user moved it on Windows, as the shell knows it.
+		if p := knownFolder(name); p != "" {
+			return p, false, nil
+		}
 		return userDir(home, name), false, nil
 	}
 	return "", false, fmt.Errorf("mygo: unknown path %q", name)
