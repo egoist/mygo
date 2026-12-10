@@ -83,7 +83,7 @@ const (
 )
 
 func subscribePortalSettings(conn ptr) {
-	if portalSubscribed || conn == 0 {
+	if portalSubscribed || conn == 0 || cbPortalSignal == 0 {
 		return
 	}
 	portalSubscribed = true
