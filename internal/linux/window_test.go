@@ -76,22 +76,23 @@ func TestLaidOutAndWillShowAsked(t *testing.T) {
 }
 
 // A window shown again that the window manager places elsewhere than it
-// was is asked once to move back, then reports where it is.
-func TestShownElsewhereMovesOnceThenTakesWhereItIs(t *testing.T) {
+// was is asked once to move back: the places the window manager gave it
+// keep the request until it gets there, and a place it never had, the
+// user's, ends it.
+func TestShownElsewhereMovesBackOnceThenTakesTheUsersPlace(t *testing.T) {
 	shown := &window{b: &Backend{}, requested: &platform.Rect{X: 40, Y: 166}, placeAgain: true}
-	shown.shownElsewhere()
+	shown.shownElsewhere(300, 200)
 	if shown.requested == nil || !shown.movedAgain {
-		t.Fatalf("first placement elsewhere: requested=%v, movedAgain=%v", shown.requested, shown.movedAgain)
+		t.Fatalf("placed elsewhere: requested=%v, movedAgain=%v", shown.requested, shown.movedAgain)
 	}
-	shown.shownElsewhere()
-	if shown.requested != nil {
-		t.Fatalf("second placement elsewhere kept the request %v", *shown.requested)
+	shown.shownElsewhere(300, 200)
+	shown.shownElsewhere(301, 220) // the same place, the frame's origin reported apart
+	shown.shownElsewhere(300, 200)
+	if shown.requested == nil {
+		t.Fatal("a place the window manager gave the window before dropped the request")
 	}
-
-	asked := &window{b: &Backend{}, requested: &platform.Rect{X: 40, Y: 166}}
-	asked.shownElsewhere()
-	asked.shownElsewhere()
-	if asked.requested == nil {
-		t.Fatal("a request of SetBounds was dropped as a show placement")
+	shown.shownElsewhere(520, 310)
+	if shown.requested != nil || shown.placeAgain {
+		t.Fatalf("the user's place kept the request %v", *shown.requested)
 	}
 }
