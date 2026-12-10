@@ -52,7 +52,7 @@ var typedMethods = map[string]map[string]bool{
 var partsMethods = set(
 	"ActionButton", "CheckItem", "Close", "CloseButton", "Dismiss", "Empty", "Filter",
 	"Filtering", "Group", "Highlighted", "Item", "Open", "Panel", "Popup", "RadioItem",
-	"Segment", "Separator", "SetOpen", "Submenu", "Tab",
+	"Segment", "Separator", "SetOpen", "Submenu", "Suggest", "Tab",
 )
 
 // partsFuncs are the functions of ui returning the parts of a base, with

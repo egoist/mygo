@@ -173,7 +173,7 @@ func (tb *toolbar) flatten(top nodeID) {
 			for s := nd.first; s != 0; s = e.n(s).next {
 				sn := e.n(s)
 				look := l.splitLine
-				if sx := e.ext[s]; sx != nil && sx.role == RoleButton {
+				if sx := e.ext[s]; sx != nil && (sx.role == RoleButton || sx.role == RoleMenuButton) {
 					look = style.Of(l.splitSegment, trail)
 					if s == nd.first {
 						look = style.Of(l.splitSegment, lead, l.toolbarPad)

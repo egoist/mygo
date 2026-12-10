@@ -1557,7 +1557,7 @@ func (w *window) undecorated() bool { return w.opts.Frameless || w.hiddenTitleBa
 func (w *window) useCSD() bool {
 	o := w.opts
 	return !w.b.onX11 && o.HasShadow && !o.Transparent && o.Flyout == nil && !o.Panel && !w.layer &&
-		!(w.hiddenTitleBar() && w.b.compositorDecorates)
+		!(w.hiddenTitleBar() && w.b.prefersServerDecorations())
 }
 
 // decorate has GTK decorate the window itself, before it is realized, with

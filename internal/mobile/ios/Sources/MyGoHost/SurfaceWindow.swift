@@ -128,6 +128,12 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     private var wheelLast = CGPoint.zero
 
     @objc private func wheeled(_ g: UIPanGestureRecognizer) {
+        forwardWheel(g)
+    }
+
+    /// Forwards a wheel or trackpad pan gesture (from this view or an embedded
+    /// ScrollToContainer web view) to native UI as a scroll event.
+    func forwardWheel(_ g: UIPanGestureRecognizer) {
         if g.state == .began { wheelLast = .zero }
         let t = g.translation(in: self)
         let p = g.location(in: self)

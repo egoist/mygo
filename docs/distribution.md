@@ -110,7 +110,7 @@ file, and compiles nothing when `--app-icon` differs.
 ```sh
 mkdir -p icon
 xcrun actool AppIcon.icon --compile icon --platform macosx --target-device mac \
-  --minimum-deployment-target 12.0 --app-icon AppIcon \
+  --minimum-deployment-target 13.0 --app-icon AppIcon \
   --output-partial-info-plist icon/partial.plist
 ```
 
@@ -304,6 +304,28 @@ package has no file for fails.
 `mygo build` makes an app bundle, signs it, and puts it in a disk image
 whose window invites users to drag the app to Applications.
 
+### The installer package
+
+With `"pkg"` in `macos.formats`, `mygo build` also packages the app in an
+installer package, `my-app-1.2.0-arm64.pkg`, named as the disk image is,
+which installs it in /Applications. The Mac App Store takes apps only as
+packages, and device management services (Jamf, Intune) install them.
+`productbuild`, which ships with macOS, makes it, and signs it with
+`macos.installerIdentity`: a Developer ID Installer identity outside the
+Mac App Store, which `macos.notarize` also has notarized, or a 3rd Party
+Mac Developer Installer one for it. Without one the package is unsigned.
+
+```ts
+export default defineConfig({
+  macos: {
+    signingIdentity: "Developer ID Application: Jane Doe (TEAMID)",
+    installerIdentity: "Developer ID Installer: Jane Doe (TEAMID)",
+    formats: ["dmg", "pkg"],
+    notarize: { keychainProfile: "notary" },
+  },
+});
+```
+
 ### Signing and notarization
 
 Apps signed ad hoc, the default, run on the Mac that built them, but
@@ -408,8 +430,8 @@ export default defineConfig({
 
 `entitlements` signs the app with a property list of entitlements, and
 `helperEntitlements` [helper executables](#helper-executables).
-`minimumSystemVersion` is the oldest macOS the app runs on, 12.0 by
-default.
+`minimumSystemVersion` is the oldest macOS the app runs on, 13.0 by
+default and at the least: Go's programs run on macOS 13 and later.
 
 ### Provisioning profiles
 
