@@ -398,6 +398,7 @@ func TestHTMLUnderItem(t *testing.T) {
 		TextOf(p(item, ""), p(ParagraphStyle{Indent: 1, CodeBlock: true}, "x")),
 		TextOf(p(item, ""), p(ParagraphStyle{List: Bullets, Indent: 1}, "x"), p(under, "b")),
 		TextOf(p(ParagraphStyle{List: Bullets, Indent: 1}, "x"), p(under, "b")),
+		TextOf(p(item, "a"), p(ParagraphStyle{Indent: 1, CodeBlock: true}, "x := 1"), p(ParagraphStyle{CodeBlock: true}, "y")),
 	} {
 		html := in.HTML()
 		if got := ParseHTML(html); dump(got) != dump(in) {

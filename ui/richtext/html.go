@@ -118,13 +118,15 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 			}
 			b.WriteString(">")
 			empty := false
-			for ; i < len(paras) && sameCodeBlock(st, paras[i].Style); i++ {
+			// One block per depth and language: a code paragraph dedented out
+			// of a list item is not a line of the block under it.
+			for ; i < len(paras) && paras[i].Style.Indent == st.Indent && sameCodeBlock(st, paras[i].Style); i++ {
 				empty = true
 				for _, r := range paras[i].Runs {
 					b.WriteString(html.EscapeString(r.Text))
 					empty = empty && r.Text == ""
 				}
-				if i+1 < len(paras) && sameCodeBlock(st, paras[i+1].Style) {
+				if i+1 < len(paras) && paras[i+1].Style.Indent == st.Indent && sameCodeBlock(st, paras[i+1].Style) {
 					b.WriteByte('\n')
 				}
 			}
