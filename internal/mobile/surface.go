@@ -605,7 +605,9 @@ func (s *surface) accessTree() []byte {
 		w.Int(int(n.Role))
 		w.String(n.Label)
 		value := n.Value
-		if n.Role.Ranged() && value == "" && n.Max > n.Min {
+		// Now below Min is an unknown length (a Spinner, an indeterminate
+		// progress): there is no percentage to read.
+		if n.Role.Ranged() && value == "" && n.Max > n.Min && n.Now >= n.Min {
 			value = strconv.Itoa(int(math.Round(100*(n.Now-n.Min)/(n.Max-n.Min)))) + "%"
 		}
 		w.String(value)
