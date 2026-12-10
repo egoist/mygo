@@ -174,7 +174,7 @@ await currentWindow.toggleMaximize();
 | `isCallError(err)` | 一次拒绝是否来自 Go 的 error |
 | `isMyGo()` | 页面是否运行在 MyGo 窗口里，而不是开发服务器的浏览器标签页里 |
 | `runtime()` | 运行时：`platform`（`"darwin"`、`"linux"` 或 `"win32"`）、`windowId`（Go 窗口的 `ID()`）和 `version`；在 MyGo 之外会抛出错误 |
-| `currentWindow` | 页面的窗口：`minimize`、`maximize`、`unmaximize`、`toggleMaximize`、`isMaximized`、`toggleFullScreen`、`close` 和 `setTitle` |
+| `currentWindow` | 页面的窗口：`minimize`、`maximize`、`unmaximize`、`toggleMaximize`、`isMaximized`、`isMinimized`、`toggleFullScreen`、`setFullScreen`、`isFullScreen`、`close`、`setTitle`、`focus`、`isFocused`、`setSize`、`setPosition`、`center`、`setAlwaysOnTop`、`isAlwaysOnTop` 和 `getBounds` |
 | `onFileDrop(listener)` | 拖放到窗口上的文件及其路径 |
 | `preferences()` | 桌面的强调色和辅助功能设置；在 MyGo 之外会抛出错误 |
 | `onPreferences(listener)` | `preferences()` 的变化 |
@@ -211,6 +211,8 @@ maximizeButton.onclick = () => currentWindow.toggleMaximize();
 closeButton.onclick = () => currentWindow.close();
 ```
 
+应用在 Go 中调用 `mygo.BindWindowControls()` 之后（在此之前它们会被拒绝），页面还可以向自己的窗口要求更多，这些都是 `Window` 给 Go 的能力；只有调用了它的应用才会链接这些控制：`isMinimized()`、`isFullScreen()` 和 `isFocused()` 告诉窗口现在在哪，`getBounds()` 告诉它在哪里、有多大，`setFullScreen(on)` 和 `setAlwaysOnTop(on)` 决定它去哪，`setSize(width, height)` 和 `setPosition(x, y)` 放置它（含标题栏）；`center()` 把它放到所在屏幕的中央，`focus()` 把它提到前面。长度以 DIP 为单位，和窗口自己的长度一样，不是整数的会四舍五入到最近的整数，不是有限数的会以 `TypeError` 拒绝。全屏中的窗口保持自己的大小和位置，Wayland 合成器自己摆放窗口，因此在那里忽略 `setPosition`。
+
 该属性会被继承：`no-drag` 可以把区域中的部分重新排除在外，区域内的按钮、链接、输入框和其他交互元素仍然可以点击。双击区域的效果与双击标题栏相同。
 
 无边框窗口仍可从边缘调整大小。在 Wayland 下的 Linux 上，GTK 会像 GNOME 的应用那样，自己装饰无边框窗口和隐藏了标题栏的窗口，但装饰中不含标题栏：它在页面周围绘制阴影和细边框，可以从紧贴页面外侧的位置调整窗口大小，并在窗口最大化或全屏时去掉它们。在 Linux 的其他地方，GTK 不会给没有装饰的窗口加边框（例如 X11，或设置了 `DisableShadow`、`Transparent` 或 `Panel` 的窗口），此时页面最外侧 5 px 充当边框：那里显示调整大小的光标，页面在那里收不到点击或指针移动。
@@ -240,6 +242,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `--mygo-titlebar-height` | 标题栏的高度 |
 | `--mygo-titlebar-inset-left`, `--mygo-titlebar-inset-right` | 控件从左右边缘占用的空间 |
 | `--mygo-titlebar-controls-bottom` | 控件从顶部边缘算起结束的位置：macOS 上交通灯按钮的底部，Linux 和 Windows 上标题栏的高度 |
+| `--mygo-titlebar-controls-left`、`--mygo-titlebar-controls-right` | 左侧控件从左边缘开始的距离（macOS 上交通灯按钮中的关闭按钮），以及右侧控件结束处到右边缘的距离（Windows 上为 `0px`） |
 
 在全屏时它们是 `0px`，此时控件隐藏（在 macOS 上，它们会随菜单栏一起回来）。页面的标题栏避开控件，并标记 `--app-region: drag`，以便拖动窗口：
 
@@ -271,7 +274,7 @@ mygo.NewWindow(mygo.WindowOptions{
 })
 ```
 
-完整的自定义标题栏见 `examples/frameless`。原生 UI 以同样的方式显示材质（[Vibrancy](ui/windows.md#材质)），正如 `examples/vibrancy` 用内嵌标题栏下方的半透明侧边栏所展示的那样。
+完整的自定义标题栏见 `examples/frameless`。原生 UI 以同样的方式显示材质（[Vibrancy](ui/windows.md#活力效果)），正如 `examples/vibrancy` 用内嵌标题栏下方的半透明侧边栏所展示的那样。
 
 ## 拖放的文件
 
@@ -356,7 +359,7 @@ const off = onPreferences(apply);
 }
 ```
 
-窗口本身或其某个浮出窗口具有键盘焦点时，该窗口就是活动的：窗口的浮出窗口不会让窗口失去活动状态，而在同样的情况下，DOM 焦点会离开页面。面板、没有父窗口的浮出窗口，以及 `SetActiveAppearance` 始终保持活动的窗口，都是活动的。页面一开始是活动的，DOM 就绪后才会被告知相反的状态；`mygo-runtime` 的 `windowActive()` 读取状态，`onWindowActive` 会告知它的变化。透明页面后面的材质会自行跟随（macOS 上在面板和浮出窗口之外的窗口中，Windows 上是 Mica）。显示它的窗口见[原生 UI](ui/windows.md#活动与非活动窗口)。
+窗口本身或其某个浮出窗口具有键盘焦点时，该窗口就是活动的：窗口的浮出窗口不会让窗口失去活动状态，而在同样的情况下，DOM 焦点会离开页面。面板、没有父窗口的浮出窗口，以及 `SetActiveAppearance` 始终保持活动的窗口，都是活动的。页面一开始是活动的，DOM 就绪后才会被告知相反的状态；`mygo-runtime` 的 `windowActive()` 读取状态，`onWindowActive` 会告知它的变化。透明页面后面的材质会自行跟随（macOS 上在面板和浮出窗口之外的窗口中，Windows 上是 Mica）。显示它的窗口见[原生 UI](ui/windows.md#活动隐藏和区域)。
 
 ## 调整自身窗口大小的页面
 
