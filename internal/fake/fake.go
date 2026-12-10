@@ -56,6 +56,7 @@ type Backend struct {
 	updates          []*platform.MenuItem
 	hotkeys          map[int]string
 	hotkeyNames      map[int]string
+	hotkeyIDs        map[int]string
 	clipboard        transfer.Data
 	clipboardRelease func()
 	// ClipboardConcealed is whether the last write marked its content
@@ -159,6 +160,8 @@ type Backend struct {
 	OnOpenDialog func(opts *platform.OpenDialogOptions) []string
 	OnSaveDialog func(opts *platform.SaveDialogOptions) string
 	OnMessageBox func(opts *platform.MessageBoxOptions) platform.MessageBoxResult
+	// NotificationSenders is what NotificationSendersSupported reports.
+	NotificationSenders bool
 	// NotificationError, when set, is what showing a notification fails
 	// with.
 	NotificationError error
@@ -238,6 +241,12 @@ func (b *Backend) Quit() {
 	}
 }
 
+// ClaimMainThread makes the calling goroutine the main thread before Init
+// does, as a real backend knows its main thread from the start: until
+// then every goroutine passes for it, and a call made off it before Run
+// can't be told from one made on it.
+func (b *Backend) ClaimMainThread() { b.mainID = goroutineID() }
+
 func (b *Backend) IsMainThread() bool { return b.mainID == 0 || goroutineID() == b.mainID }
 
 func (b *Backend) Signal() {
@@ -291,7 +300,7 @@ func (b *Backend) Windows() []*Window {
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
-	w := &Window{b: b, H: h, Opts: o, title: o.Title, zoom: o.Zoom, bounds: platform.Rect{X: o.X, Y: o.Y, Width: o.Width, Height: o.Height}, maximized: o.Maximized, full: o.FullScreen, opacity: o.Opacity}
+	w := &Window{b: b, H: h, Opts: o, title: o.Title, zoom: o.Zoom, bounds: platform.Rect{X: o.X, Y: o.Y, Width: o.Width, Height: o.Height}, maximized: o.Maximized, full: o.FullScreen, opacity: o.Opacity, alwaysOnTop: o.AlwaysOnTop}
 	if o.Surface {
 		w.surface = &Surface{w: w, Scale: 1}
 	}
@@ -360,24 +369,32 @@ func (b *Backend) SetApplicationMenu(m *platform.Menu) {
 	b.mu.Unlock()
 }
 
-// PopupMenu notes the context menu shown, which Popups returns.
-func (b *Backend) PopupMenu(m *platform.Menu, _ platform.Window, pos *platform.Point) {
+// PopupMenu notes the context menu shown, which WindowPopups returns.
+func (b *Backend) PopupMenu(m *platform.Menu, w platform.Window, pos *platform.Point) {
 	b.mu.Lock()
-	b.popups = append(b.popups, Popup{Menu: m, Pos: pos})
+	b.popups = append(b.popups, Popup{Menu: m, Window: w, Pos: pos})
 	b.mu.Unlock()
 }
 
-// Popup is a context menu shown at Pos.
+// Popup is a context menu shown over Window (nil for none) at Pos.
 type Popup struct {
-	Menu *platform.Menu
-	Pos  *platform.Point
+	Menu   *platform.Menu
+	Window platform.Window
+	Pos    *platform.Point
 }
 
-// Popups returns the context menus shown, in order.
-func (b *Backend) Popups() []Popup {
+// WindowPopups returns the context menus shown over w, in order. The
+// backend outlives tests, so each reads the menus of its own windows.
+func (b *Backend) WindowPopups(w platform.Window) []Popup {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return slices.Clone(b.popups)
+	var out []Popup
+	for _, p := range b.popups {
+		if p.Window == w {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (b *Backend) UpdateMenuItem(it *platform.MenuItem) {
@@ -445,13 +462,17 @@ func (b *Backend) MonospacedTrayTitles() int {
 	return b.trayMonospaced
 }
 
-func (b *Backend) RegisterHotkey(id int, acc, description string) error {
+func (b *Backend) RegisterHotkey(id int, acc string, o platform.HotkeyOptions) error {
 	b.mu.Lock()
 	b.hotkeys[id] = acc
 	if b.hotkeyNames == nil {
 		b.hotkeyNames = map[int]string{}
 	}
-	b.hotkeyNames[id] = description
+	b.hotkeyNames[id] = o.Description
+	if b.hotkeyIDs == nil {
+		b.hotkeyIDs = map[int]string{}
+	}
+	b.hotkeyIDs[id] = o.Name
 	b.mu.Unlock()
 	return nil
 }
@@ -483,6 +504,15 @@ func (b *Backend) HotkeyDescription(acc string) string {
 	return b.hotkeyNames[id]
 }
 
+// HotkeyID returns the id a global shortcut was given
+// (GlobalShortcutOptions.ID), "" for none.
+func (b *Backend) HotkeyID(acc string) string {
+	id := b.hotkey(acc)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.hotkeyIDs[id]
+}
+
 // BindHotkey simulates a desktop that binds global shortcuts for apps
 // telling the keys it has for one, "" for none.
 func (b *Backend) BindHotkey(acc, keys string) {
@@ -500,7 +530,8 @@ func (b *Backend) PressHotkey(acc string) {
 
 // Notifications are recorded rather than shown, so that a test can see
 // what the app asked for and report a click as a platform does.
-func (b *Backend) NotificationsSupported() bool { return true }
+func (b *Backend) NotificationsSupported() bool       { return true }
+func (b *Backend) NotificationSendersSupported() bool { return b.NotificationSenders }
 
 // WebViewAvailable reports whether the fake system webview is there:
 // windows showing web pages work, unless NoWebView says otherwise.
@@ -589,13 +620,17 @@ type Window struct {
 	minimized bool
 	maximized bool
 	full      bool
-	zoom      float64
-	closed    bool
-	devtools  bool
-	pid       int  // SetProcessID
-	gpuPID    int  // SetGPUProcessID
-	audible   bool // SetAudible
-	muted     bool // SetAudioMuted
+	// alwaysOnTop is what SetAlwaysOnTop set last, and centers counts the
+	// calls of Center.
+	alwaysOnTop bool
+	centers     int
+	zoom        float64
+	closed      bool
+	devtools    bool
+	pid         int  // SetProcessID
+	gpuPID      int  // SetGPUProcessID
+	audible     bool // SetAudible
+	muted       bool // SetAudioMuted
 	// capture is the page's capture of each kind (SetCapture).
 	capture [platform.CaptureDisplay + 1]platform.CaptureState
 	pip     bool // TogglePictureInPicture
@@ -779,12 +814,21 @@ func (w *Window) SetMaximizable(bool)              {}
 func (w *Window) IsMaximizable() bool              { return w.Opts.Maximizable }
 func (w *Window) SetClosable(bool)                 {}
 func (w *Window) IsClosable() bool                 { return w.Opts.Closable }
-func (w *Window) SetAlwaysOnTop(bool)              {}
-func (w *Window) IsAlwaysOnTop() bool              { return w.Opts.AlwaysOnTop }
+func (w *Window) SetAlwaysOnTop(v bool)            { w.mu.Lock(); w.alwaysOnTop = v; w.mu.Unlock() }
+func (w *Window) IsAlwaysOnTop() bool              { w.mu.Lock(); defer w.mu.Unlock(); return w.alwaysOnTop }
+func (w *Window) focusable() bool {
+	if w.Opts == nil {
+		return true
+	}
+	if w.Opts.Flyout != nil {
+		return w.Opts.Flyout.Focusable
+	}
+	return w.Opts.Focusable
+}
 func (w *Window) Show() {
 	w.mu.Lock()
 	w.visible = true
-	w.focused = w.focused || w.Opts.Flyout == nil || w.Opts.Flyout.Focusable
+	w.focused = w.focused || w.focusable()
 	w.mu.Unlock()
 	w.framesOnShow()
 }
@@ -799,9 +843,29 @@ func (w *Window) framesOnShow() {
 
 func (w *Window) Hide()           { w.mu.Lock(); w.visible = false; w.mu.Unlock() }
 func (w *Window) IsVisible() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.visible }
-func (w *Window) Focus()          { w.H.Focused() }
-func (w *Window) Blur()           { w.H.Blurred() }
-func (w *Window) IsFocused() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.focused }
+func (w *Window) Focus() {
+	if !w.focusable() {
+		return
+	}
+	w.mu.Lock()
+	w.focused = true
+	w.mu.Unlock()
+	w.H.Focused()
+}
+func (w *Window) Blur() {
+	w.mu.Lock()
+	w.focused = false
+	w.mu.Unlock()
+	w.H.Blurred()
+}
+func (w *Window) IsFocused() bool {
+	if !w.focusable() {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.focused
+}
 
 // CornerRadius is the frameless window's WindowOptions.CornerRadius, as
 // macOS rounds it, or SetCornerRadius's.
@@ -820,15 +884,18 @@ func (w *Window) CornerRadius() float64 {
 // SetCornerRadius makes CornerRadius r, as a system that rounds the window.
 func (w *Window) SetCornerRadius(r float64) { w.mu.Lock(); w.radius = r; w.mu.Unlock() }
 
-func (w *Window) Minimize()                       { w.mu.Lock(); w.minimized = true; w.mu.Unlock(); w.H.Minimized() }
-func (w *Window) IsMinimized() bool               { w.mu.Lock(); defer w.mu.Unlock(); return w.minimized }
-func (w *Window) Maximize()                       { w.mu.Lock(); w.maximized = true; w.mu.Unlock(); w.H.Maximized() }
-func (w *Window) Unmaximize()                     { w.mu.Lock(); w.maximized = false; w.mu.Unlock(); w.H.Unmaximized() }
-func (w *Window) IsMaximized() bool               { w.mu.Lock(); defer w.mu.Unlock(); return w.maximized }
-func (w *Window) Restore()                        { w.mu.Lock(); w.minimized = false; w.mu.Unlock(); w.H.Restored() }
-func (w *Window) SetFullScreen(v bool)            { w.mu.Lock(); w.full = v; w.mu.Unlock() }
-func (w *Window) IsFullScreen() bool              { w.mu.Lock(); defer w.mu.Unlock(); return w.full }
-func (w *Window) Center()                         {}
+func (w *Window) Minimize()            { w.mu.Lock(); w.minimized = true; w.mu.Unlock(); w.H.Minimized() }
+func (w *Window) IsMinimized() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.minimized }
+func (w *Window) Maximize()            { w.mu.Lock(); w.maximized = true; w.mu.Unlock(); w.H.Maximized() }
+func (w *Window) Unmaximize()          { w.mu.Lock(); w.maximized = false; w.mu.Unlock(); w.H.Unmaximized() }
+func (w *Window) IsMaximized() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.maximized }
+func (w *Window) Restore()             { w.mu.Lock(); w.minimized = false; w.mu.Unlock(); w.H.Restored() }
+func (w *Window) SetFullScreen(v bool) { w.mu.Lock(); w.full = v; w.mu.Unlock() }
+func (w *Window) IsFullScreen() bool   { w.mu.Lock(); defer w.mu.Unlock(); return w.full }
+func (w *Window) Center()              { w.mu.Lock(); w.centers++; w.mu.Unlock() }
+
+// Centers returns how many times Center was called.
+func (w *Window) Centers() int                    { w.mu.Lock(); defer w.mu.Unlock(); return w.centers }
 func (w *Window) SetOpacity(v float64)            { w.mu.Lock(); w.opacity = v; w.mu.Unlock() }
 func (w *Window) Opacity() float64                { w.mu.Lock(); defer w.mu.Unlock(); return w.opacity }
 func (w *Window) SetHasShadow(bool)               {}
@@ -852,33 +919,33 @@ func (w *Window) SetThumbBar(buttons []platform.ThumbButton) error {
 }
 
 // ActiveAppearance reports what SetActiveAppearance set last.
-func (w *Window) ActiveAppearance() bool             { w.mu.Lock(); defer w.mu.Unlock(); return w.active }
-func (w *Window) SetMenu(m *platform.Menu)           { w.mu.Lock(); w.menu = m; w.mu.Unlock() }
-func (w *Window) StartDrag()                         {}
-func (w *Window) TitleBarDoubleClicked()             {}
-func (w *Window) LoadURL(url string)                 { w.mu.Lock(); w.url = url; w.mu.Unlock() }
-func (w *Window) LoadHTML(html, _ string)            { w.addHTML(html) }
-func (w *Window) LoadFile(path, _ string)            { w.mu.Lock(); w.url = "file://" + path; w.mu.Unlock() }
-func (w *Window) Reload(bool)                        {}
-func (w *Window) StopLoading()                       {}
-func (w *Window) GoBack()                            {}
-func (w *Window) GoForward()                         {}
-func (w *Window) CanGoBack() bool                    { return false }
-func (w *Window) CanGoForward() bool                 { return false }
-func (w *Window) URL() string                        { w.mu.Lock(); defer w.mu.Unlock(); return w.url }
-func (w *Window) IsLoading() bool                    { return false }
-func (w *Window) SetZoom(f float64)                  { w.mu.Lock(); w.zoom = f; w.mu.Unlock() }
-func (w *Window) Zoom() float64                      { w.mu.Lock(); defer w.mu.Unlock(); return w.zoom }
-func (w *Window) SetUserAgent(string)                {}
-func (w *Window) UserAgent() string                  { return "fake" }
-func (w *Window) ProcessID() int                     { w.mu.Lock(); defer w.mu.Unlock(); return w.pid }
-func (w *Window) GPUProcessID() int                  { w.mu.Lock(); defer w.mu.Unlock(); return w.gpuPID }
-func (w *Window) IsAudible() bool                    { w.mu.Lock(); defer w.mu.Unlock(); return w.audible }
-func (w *Window) SetAudioMuted(v bool)               { w.mu.Lock(); w.muted = v; w.mu.Unlock() }
-func (w *Window) IsAudioMuted() bool                 { w.mu.Lock(); defer w.mu.Unlock(); return w.muted }
-func (w *Window) OpenDevTools()                      { w.mu.Lock(); w.devtools = true; w.mu.Unlock() }
-func (w *Window) CloseDevTools()                     { w.mu.Lock(); w.devtools = false; w.mu.Unlock() }
-func (w *Window) IsDevToolsOpened() bool             { w.mu.Lock(); defer w.mu.Unlock(); return w.devtools }
+func (w *Window) ActiveAppearance() bool   { w.mu.Lock(); defer w.mu.Unlock(); return w.active }
+func (w *Window) SetMenu(m *platform.Menu) { w.mu.Lock(); w.menu = m; w.mu.Unlock() }
+func (w *Window) StartDrag()               {}
+func (w *Window) TitleBarDoubleClicked()   {}
+func (w *Window) LoadURL(url string)       { w.mu.Lock(); w.url = url; w.mu.Unlock() }
+func (w *Window) LoadHTML(html, _ string)  { w.addHTML(html) }
+func (w *Window) LoadFile(path, _ string)  { w.mu.Lock(); w.url = "file://" + path; w.mu.Unlock() }
+func (w *Window) Reload(bool)              {}
+func (w *Window) StopLoading()             {}
+func (w *Window) GoBack()                  {}
+func (w *Window) GoForward()               {}
+func (w *Window) CanGoBack() bool          { return false }
+func (w *Window) CanGoForward() bool       { return false }
+func (w *Window) URL() string              { w.mu.Lock(); defer w.mu.Unlock(); return w.url }
+func (w *Window) IsLoading() bool          { return false }
+func (w *Window) SetZoom(f float64)        { w.mu.Lock(); w.zoom = f; w.mu.Unlock() }
+func (w *Window) Zoom() float64            { w.mu.Lock(); defer w.mu.Unlock(); return w.zoom }
+func (w *Window) SetUserAgent(string)      {}
+func (w *Window) UserAgent() string        { return "fake" }
+func (w *Window) ProcessID() int           { w.mu.Lock(); defer w.mu.Unlock(); return w.pid }
+func (w *Window) GPUProcessID() int        { w.mu.Lock(); defer w.mu.Unlock(); return w.gpuPID }
+func (w *Window) IsAudible() bool          { w.mu.Lock(); defer w.mu.Unlock(); return w.audible }
+func (w *Window) SetAudioMuted(v bool)     { w.mu.Lock(); w.muted = v; w.mu.Unlock() }
+func (w *Window) IsAudioMuted() bool       { w.mu.Lock(); defer w.mu.Unlock(); return w.muted }
+func (w *Window) OpenDevTools()            { w.mu.Lock(); w.devtools = true; w.mu.Unlock() }
+func (w *Window) CloseDevTools()           { w.mu.Lock(); w.devtools = false; w.mu.Unlock() }
+func (w *Window) IsDevToolsOpened() bool   { w.mu.Lock(); defer w.mu.Unlock(); return w.devtools }
 func (w *Window) CapturePage(cb func([]byte, error)) {
 	if w.CaptureCallback != nil {
 		w.CaptureCallback(cb)
@@ -886,7 +953,7 @@ func (w *Window) CapturePage(cb func([]byte, error)) {
 	}
 	cb([]byte("png"), nil)
 }
-func (w *Window) Print()                             {}
+func (w *Window) Print() {}
 
 // ControlDownload records a control of a download, as the backends'
 // download controls (platform.DownloadAction) do it; tests link it in
@@ -1695,6 +1762,7 @@ type Surface struct {
 	Scale float64
 
 	mu          sync.Mutex
+	capture     bool
 	requests    int
 	frames      int
 	pixels      []byte
@@ -1796,6 +1864,22 @@ func (s *Surface) PresentPixels(pix []byte, stride, width, height int) {
 	for y := 0; y < height; y++ {
 		copy(s.pixels[y*4*width:(y+1)*4*width], pix[y*stride:])
 	}
+}
+
+// CaptureKeys records whether the content takes every key first
+// (CapturingKeys).
+func (s *Surface) CaptureKeys(on bool) {
+	s.mu.Lock()
+	s.capture = on
+	s.mu.Unlock()
+}
+
+// CapturingKeys reports whether the content asked for every key first, as
+// a shortcut recorder does while it records.
+func (s *Surface) CapturingKeys() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.capture
 }
 
 func (s *Surface) SetCursor(c platform.Cursor) {
