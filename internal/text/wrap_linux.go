@@ -84,16 +84,19 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 	}
 	if !f.spaceKnown {
 		f.spaceKnown = true
-		f.space = -1
+		f.space, f.midSpace = -1, -1
 		if w.font != nil && w.font.native != 0 {
 			if id, adv := e.space(w.font.native, ' '); id != pangoGlyphEmpty {
 				f.space = float32(adv) / pangoScale
 			}
 		}
-		if f.space < 0 {
-			if run := oneRun(e.shapeOne([]rune{' '}, style)); run != nil && len(run.glyphs) == 1 {
-				f.space = run.glyphs[0].Advance
+		if run := oneRun(e.shapeOne([]rune{' '}, style)); run != nil && len(run.glyphs) == 1 {
+			f.midSpace = run.glyphs[0].Advance
+			if f.space < 0 {
+				f.space = f.midSpace
 			}
+		} else if f.space >= 0 {
+			f.midSpace = f.space
 		}
 	}
 	if f.space < 0 {
@@ -126,8 +129,10 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 				if i-spStart > 1 {
 					extra = w.pens[i-1] - w.pens[spStart]
 				}
-				if d := math.Ceil(float64(f.space)) - float64(w.advances[i-1]); d > 0 {
-					extra += d
+				if w.advances[i-1] != f.midSpace {
+					if d := float64(f.midSpace) - float64(w.advances[i-1]); d > 0 {
+						extra += d
+					}
 				}
 			}
 			fits := wordEnd+extra <= limit
@@ -290,8 +295,10 @@ func (e *pangoEngine) measureWrappedLines(text []rune, style Style, width float3
 				if i-spStart > 1 {
 					extra = w.pens[i-1] - w.pens[spStart]
 				}
-				if d := math.Ceil(float64(f.space)) - float64(w.advances[i-1]); d > 0 {
-					extra += d
+				if w.advances[i-1] != f.midSpace {
+					if d := float64(f.midSpace) - float64(w.advances[i-1]); d > 0 {
+						extra += d
+					}
 				}
 			}
 			fits := wordEnd+extra <= limit
