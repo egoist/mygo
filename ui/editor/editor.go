@@ -90,7 +90,10 @@ type options struct {
 	noDefinitionClick, noDefinitionLink bool
 }
 
-// sharedScroll is the vertical scroll several editors share.
+// sharedScroll is the vertical scroll several editors share: the sides of
+// a split diff scroll together, by the same distance. A side shorter than
+// the other, as the unaligned layout's, scrolls past its end through a
+// transparent tail.
 type sharedScroll struct {
 	y   float64
 	eds []*editor
@@ -105,11 +108,18 @@ func (s *sharedScroll) setX(x float32) {
 	}
 }
 
-func (s *sharedScroll) set(y float64) {
+// scrollMax is how far the editors scroll: as far as the one that
+// scrolls the furthest does.
+func (s *sharedScroll) scrollMax() float64 {
 	m := 0.0
 	for _, ed := range s.eds {
-		m = max(m, ed.scrollMax())
+		m = max(m, ed.naturalScrollMax())
 	}
+	return m
+}
+
+func (s *sharedScroll) set(y float64) {
+	m := s.scrollMax()
 	s.y = max(0, min(y, m))
 	for _, ed := range s.eds {
 		if ed.scrollY != s.y {
@@ -147,6 +157,9 @@ type lineLook struct {
 	bar                style.Color
 	stripes            bool   // the bar is striped, as deletions' are
 	sign               string // "+" or "-" in classic indicators
+	// edgeTop and edgeBottom are lines across the line, where the other
+	// side has lines the side lacks, as of an IDE's diff (unaligned).
+	edgeTop, edgeBottom style.Color
 }
 
 // diffRange is a range of a line's bytes a diff highlights.
@@ -860,8 +873,17 @@ func (ed *editor) verticalMove(off int, goal float32, rows int) (int, float32) {
 	return l.start + l.fromDisp(dd), goal
 }
 
-// scrollMax returns how far the content scrolls down.
+// scrollMax returns how far the content scrolls down: as far as the
+// editors sharing its scroll do.
 func (ed *editor) scrollMax() float64 {
+	if s := ed.o.sharedScroll; s != nil {
+		return s.scrollMax()
+	}
+	return ed.naturalScrollMax()
+}
+
+// naturalScrollMax returns how far the editor's own content scrolls down.
+func (ed *editor) naturalScrollMax() float64 {
 	total := ed.view.heights.total()
 	if ed.o.scrollPastEnd {
 		return max(0, total-float64(ed.view.lineHeight))

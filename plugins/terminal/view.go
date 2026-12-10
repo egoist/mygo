@@ -187,13 +187,14 @@ func cursorOf(shape int) style.CursorShape {
 func (t *Terminal) viewOf(c *ui.Context) *view {
 	v := t.v
 	if v == nil {
-		v = &view{t: t}
+		v = &view{t: t, painterGen: -1}
 		v.shaped.init(4096)
 		t.v = v
 	}
 	v.stopTimers()
 	v.resetPointer()
 	v.c = c
+	v.posts.Store(c)
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
 	v.prompting = ui.NewSignal[*clipboardRequest](nil)
@@ -226,8 +227,15 @@ func (v *view) setRow(y int, el ui.Element) {
 // view is what the view of a terminal keeps: its elements, and what its
 // rows paint. Main thread only.
 type view struct {
-	t *Terminal
-	c *ui.Context
+	// painter is the terminal's CursorPainter, painterGen which of them
+	// it is, and painterChanged says it changed since the rows painted.
+	painter        CursorPainter
+	painterGen     int
+	painterChanged bool
+	// posts is c, for invalidate, which the reader's goroutine calls.
+	posts atomic.Pointer[ui.Context]
+	t     *Terminal
+	c     *ui.Context
 	// root is the view's element, rowEls the elements of its rows, which
 	// rows0 counts, and overlay the element painting over them.
 	root, overlay ui.Element
@@ -398,10 +406,11 @@ func (v *view) now() time.Time {
 // goroutine: what the program wrote, a key or the pointer changed the
 // terminal.
 func (v *view) invalidate() {
-	if v.c == nil || !v.queued.CompareAndSwap(false, true) {
+	c := v.posts.Load()
+	if c == nil || !v.queued.CompareAndSwap(false, true) {
 		return
 	}
-	v.c.Post(v.refresh)
+	c.Post(v.refresh)
 }
 
 // resetPointer drops pointer and hover state tied to a single mounted view,
@@ -490,6 +499,7 @@ func (v *view) paintRoot(p *ui.Painter, r ui.Rect) {
 		ox, oy, cw, ch, _ := v.grid(r)
 		v.extendPadding(p, r, ox, oy, cw, ch)
 	}
+	v.paintCursor(p, CursorUnder, r)
 }
 
 // grid returns where the grid starts in the window, the size of a cell
@@ -517,6 +527,12 @@ func (v *view) refresh() {
 	v.lang = c.Locale()
 	now := c.Now()
 	t.mu.Lock()
+	// A new CursorPainter, or none, paints every row again: the rows
+	// paint the view's own cursor only without one.
+	if v.painterGen != t.painterGen {
+		v.painter, v.painterGen = t.opts.CursorPainter, t.painterGen
+		v.painterChanged = true
+	}
 	theme := t.opts.Theme
 	if v.dark && t.opts.DarkTheme != nil {
 		theme = t.opts.DarkTheme
@@ -576,7 +592,8 @@ func (v *view) refresh() {
 		v.answerReads(term)
 	}
 	if v.pscale > 0 {
-		v.update(now, themeChanged)
+		v.update(now, themeChanged || v.painterChanged)
+		v.painterChanged = false
 	}
 	if v.ticking {
 		v.after(&v.tickTimer, 40*time.Millisecond)
@@ -693,10 +710,17 @@ func (v *view) update(now time.Time, all bool) {
 		for y := range v.lines {
 			repaint(y)
 		}
+		if v.painter != nil {
+			v.overlay.Repaint()
+		}
 	} else {
 		for y, m := range v.moved {
 			if m {
 				repaint(y)
+				if v.painter != nil {
+					// The text a CursorPainter may draw over (DrawText).
+					v.overlay.Repaint()
+				}
 			}
 		}
 	}
@@ -714,6 +738,11 @@ func (v *view) update(now time.Time, all bool) {
 		repaint(v.shownCursor.cursor.Y)
 		repaint(look.cursor.Y)
 		v.shownCursor = look
+		if v.painter != nil {
+			// The CursorPainter's layers.
+			v.root.Repaint()
+			v.overlay.Repaint()
+		}
 	}
 	// The search's matches, the hovered link and the images.
 	if !slices.Equal(oldMatches, v.matches) {

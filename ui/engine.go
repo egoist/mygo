@@ -21,6 +21,9 @@ type engine struct {
 	texts  []string
 	tcache []textCache
 	ext    []*nodeExt
+	// keys are the keys given to nodes (Element.Key, For, ForStore, List,
+	// Grid), kept aside from nodeExt so a keyed row group needs none of it.
+	keys map[nodeID]any
 	// clips are the clips the nodes last painted anew under, by id, for
 	// nodes that left part of themselves out for being out of view (not
 	// whole): they copy what they painted only under the same clip.
@@ -173,6 +176,12 @@ type engine struct {
 	painter Painter
 	// pictures are the SVGs drawn in their own colors, by size.
 	pictures map[pictureKey]*picture
+	// picturesBy are the pictures of each element, by the key of none
+	// of their colors.
+	picturesBy map[pictureOf]pictureKey
+	// picturesMax is how many pictures there may be before those no
+	// frame painted lately are forgotten (sweepPictures).
+	picturesMax int
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
 	// opaqueUnder and holes are the painter's, kept from one paint to the next
@@ -758,7 +767,11 @@ func newEngine(h host) *engine {
 // the view's body said it once, the view is made anew then, as it was
 // made first, keeping the focus where it was.
 func (e *engine) mount(view func()) {
-	e.owner = reactive.NewOwner()
+	// The window's owner belongs to no computation that runs as it
+	// mounts: a binding waiting on the main thread (mygo's offMain) runs
+	// the event loop, and another window's first frame in it (#3239).
+	// The window disposes it as it closes (detach).
+	e.owner = reactive.NewDetached()
 	followLanguage(e)
 	e.owner.Run(func() {
 		e.ctx.in(e.root, 0, func() {
@@ -1044,11 +1057,11 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
-	for _, fn := range e.framed {
-		fn()
-	}
-	if e.tracks != nil {
-		e.tracks.sync(true)
+	if len(e.framed) > 0 || e.tracks != nil {
+		// What the frame showed, as sizes (Element.Size) and scroll
+		// places (ScrollState), is written in one batch: what reads
+		// several of them runs once, seeing them all as shown.
+		e.handle(e.afterPresent)
 	}
 	e.recycle()
 	e.trimKidsBuf()
@@ -1790,12 +1803,15 @@ func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 // OnShortcut runs fn for key pressed with exactly the modifiers mods
 // while the element, or one inside it, has the focus, unless one inside
 // it takes the key first: a shortcut of a panel or an editor rather than
-// the window's (Shortcut). It is an OnKey taking that key.
+// the window's (Shortcut). It is an OnKey taking that key. A field inside
+// it taking text takes the keys that type, as Shortcut's do; given to the
+// field itself, it runs.
 //
 //	editor.OnShortcut(ui.Cmd, ui.KeyB, app.bold)
 func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
+	id := el.node()
 	return el.OnKey(func(k KeyEvent) bool {
-		if k.Mods != mods || k.Key != key {
+		if e := el.c.e; k.Mods != mods || k.Key != key || e.focused != id && e.leavesToText(k) {
 			return false
 		}
 		fn()
@@ -1999,9 +2015,25 @@ func Box() Element { return here().add(kindBox) }
 // Column returns an element laying its children out top to bottom.
 func Column() Element { return here().add(kindBox) }
 
+// setBaseStyleID sets the element's base style to an interned one, as
+// baseStyle does: Row, ZStack and Spacer keep theirs in the style table.
+func (el Element) setBaseStyleID(base uint32) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.n(id).base = base
+		e.setStyle(id, e.composeStyle(id))
+	}
+	return el
+}
+
 // Row returns an element laying its children out side by side.
 func Row() Element {
-	return here().add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center))
+	el := here().add(kindBox)
+	t := &el.c.e.styles
+	if t.rowBase == 0 {
+		t.rowBase = t.styleID(style.Direction(style.Horizontal), style.Align(style.Center))
+	}
+	return el.setBaseStyleID(t.rowBase)
 }
 
 // ZStack returns an element overlaying its children on top of each other along
@@ -2009,8 +2041,31 @@ func Row() Element {
 // largest child. Justify/JustifySelf align horizontally, Align/AlignSelf
 // vertically.
 func ZStack() Element {
-	return here().add(kindBox).baseStyle(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
+	el := here().add(kindBox)
+	t := &el.c.e.styles
+	if t.zstackBase == 0 {
+		t.zstackBase = t.styleID(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
+	}
+	return el.setBaseStyleID(t.zstackBase)
 }
 
 // Spacer returns an element taking the room left in its parent.
-func Spacer() Element { return here().add(kindBox).baseStyle(style.Grow(1)) }
+func Spacer() Element {
+	el := here().add(kindBox)
+	t := &el.c.e.styles
+	if t.spacerBase == 0 {
+		t.spacerBase = t.styleID(style.Grow(1))
+	}
+	return el.setBaseStyleID(t.spacerBase)
+}
+
+// afterPresent runs what waited for the frame to be shown, and writes
+// where the tracked scroll containers are.
+func (e *engine) afterPresent() {
+	for _, fn := range e.framed {
+		fn()
+	}
+	if e.tracks != nil {
+		e.tracks.sync(true)
+	}
+}

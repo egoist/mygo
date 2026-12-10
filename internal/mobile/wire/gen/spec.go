@@ -45,6 +45,7 @@ var calls = []msg{
 			f("Schemes", "strings"), f("Scripts", "strings"), f("ScriptFlags", "strings"),
 			f("UserAgent", "string"), f("UserAgentSuffix", "string"), f("Inspectable", "bool"),
 			f("Autoplay", "bool"), f("SwipeNavigation", "bool"), f("PinchZoom", "bool"), f("NoBackgroundThrottling", "bool"),
+			f("ScrollToContainer", "bool"),
 			f("Parent", "int"), f("ViewType", "string"), f("ViewArgs", "string"),
 		},
 		reply: []field{f("Error", "string"), f("Layer", "int")}},
@@ -190,6 +191,8 @@ var calls = []msg{
 		args: []field{f("ID", "int"), f("Animated", "bool")}},
 	{name: "SetSheetDetent", doc: "moves a presented sheet to Detents[Index]",
 		args: []field{f("ID", "int"), f("Index", "int"), f("Animated", "bool")}},
+	{name: "SetTitleScroll", doc: "updates the host navigation bar's scroll offset for large title collapse",
+		args: []field{f("ID", "int"), f("Y", "float")}},
 }
 
 // events go from the host to Go.

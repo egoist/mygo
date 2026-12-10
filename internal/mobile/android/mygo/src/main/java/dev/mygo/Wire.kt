@@ -203,6 +203,7 @@ class CreateWindowCall(
     @JvmField var swipeNavigation: Boolean = false,
     @JvmField var pinchZoom: Boolean = false,
     @JvmField var noBackgroundThrottling: Boolean = false,
+    @JvmField var scrollToContainer: Boolean = false,
     @JvmField var parent: Long = 0L,
     @JvmField var viewType: String = "",
     @JvmField var viewArgs: String = "",
@@ -223,6 +224,7 @@ class CreateWindowCall(
         swipeNavigation = r.bool()
         pinchZoom = r.bool()
         noBackgroundThrottling = r.bool()
+        scrollToContainer = r.bool()
         parent = r.int()
         viewType = r.string()
         viewArgs = r.string()
@@ -1339,6 +1341,16 @@ class SetSheetDetentCall(
     }
 }
 
+class SetTitleScrollCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var y: Double = 0.0,
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        y = r.float()
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1486,6 +1498,8 @@ interface HostCalls {
     fun dismissSheet(c: DismissSheetCall)
     /** moves a presented sheet to Detents[Index] */
     fun setSheetDetent(c: SetSheetDetentCall)
+    /** updates the host navigation bar's scroll offset for large title collapse */
+    fun setTitleScroll(c: SetTitleScrollCall)
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1585,6 +1599,7 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         90 -> h.presentSheet(PresentSheetCall(r))
         91 -> h.dismissSheet(DismissSheetCall(r))
         92 -> h.setSheetDetent(SetSheetDetentCall(r))
+        93 -> h.setTitleScroll(SetTitleScrollCall(r))
     }
     return null
 }

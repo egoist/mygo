@@ -2655,6 +2655,34 @@ func TestGlobalShortcut(t *testing.T) {
 	}
 }
 
+// A shortcut's ID is what the desktop keeps it by, the accelerator
+// without one; two shortcuts cannot share one (#3158).
+func TestGlobalShortcutID(t *testing.T) {
+	defer GlobalShortcut.UnregisterAll()
+	opts := GlobalShortcutOptions{ID: "toggle-window", Description: "Show or hide the window"}
+	if err := GlobalShortcut.RegisterWith("CmdOrCtrl+Alt+J", opts, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := GlobalShortcut.Register("CmdOrCtrl+Alt+K", func() {}); err != nil {
+		t.Fatal(err)
+	}
+	onMain(func() {
+		if id := fb.HotkeyID("CmdOrCtrl+Alt+J"); id != "toggle-window" {
+			t.Errorf("the desktop heard the ID %q", id)
+		}
+		if id := fb.HotkeyID("CmdOrCtrl+Alt+K"); id != "" {
+			t.Errorf("a shortcut without an ID got %q", id)
+		}
+	})
+	if err := GlobalShortcut.RegisterWith("CmdOrCtrl+Alt+L", opts, func() {}); err == nil {
+		t.Error("a second shortcut took the same ID")
+	}
+	GlobalShortcut.Unregister("CmdOrCtrl+Alt+J")
+	if err := GlobalShortcut.RegisterWith("CmdOrCtrl+Alt+L", opts, func() {}); err != nil {
+		t.Errorf("the ID of a shortcut that went: %v", err)
+	}
+}
+
 func TestGlobalShortcutKeys(t *testing.T) {
 	defer GlobalShortcut.UnregisterAll()
 	const acc = "CmdOrCtrl+Alt+."

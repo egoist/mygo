@@ -1453,6 +1453,7 @@ func (r *Renderer) Idle() {
 	r.releaseImages()
 	r.ages.Reset()
 	r.diff.Release()
+	trimHeapIdle()
 }
 
 // Release frees the renderer's GPU objects.
