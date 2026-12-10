@@ -117,7 +117,8 @@ type shortcut struct {
 
 // Shortcut runs fn when key is pressed with mods, anywhere in the window,
 // unless the element with the focus takes it, for as long as the component
-// calling it lasts.
+// calling it lasts. A field taking text takes the keys that type, as J or
+// Shift+J (FocusTakesText): Cmd+S runs in it, S types.
 func Shortcut(mods Modifiers, key Key, fn func()) {
 	shortcutWhen(here(), mods, key, nil, fn)
 }
@@ -1269,7 +1270,7 @@ func (e *engine) key(k KeyEvent) bool {
 		e.activateKey(k) {
 		return true
 	}
-	if s := e.shortcutFor(k.Mods, k.Key); s != nil {
+	if s := e.shortcutFor(k.Mods, k.Key); s != nil && !e.leavesToText(k) {
 		e.repeat = k.Repeat
 		e.handle(s.fn)
 		e.repeat = false
@@ -1349,6 +1350,16 @@ func typingKey(k KeyEvent) bool {
 		return true
 	}
 	return k.Key >= Key0 && k.Key <= Key9 || k.Key >= KeyA && k.Key <= KeyZ
+}
+
+// leavesToText reports whether k types and the focus takes text, which a
+// shortcut of k leaves the key to: a field takes the keys that type
+// before the shortcuts of the window and of its ancestors, as AppKit's
+// text views and the web's fields do, else J moving down a list would
+// never type in its filter. Alt types only as the Mac's Option, in a
+// browser too; elsewhere Alt+F is a chord.
+func (e *engine) leavesToText(k KeyEvent) bool {
+	return typingKey(k) && (k.Mods&Alt == 0 || platform.MacKeys || platform.MacBrowser) && e.ctx.FocusTakesText()
 }
 
 // moveFocus moves the focus to the next node that takes it, in tree
