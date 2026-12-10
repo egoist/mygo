@@ -22,18 +22,7 @@ func DiffView(d *DiffState) ui.Element {
 	if d.New == nil {
 		d.New = NewBuffer("")
 	}
-	// The texts compared: a large comparison runs off the main thread
-	// for a window showing them, which draws again once it is done.
-	if d.unwatch != nil {
-		d.unwatch()
-	}
-	d.unwatch = d.New.watch(func(bool) {
-		c.Post(func() {
-			if d.c != nil {
-				d.update()
-			}
-		})
-	})
+	d.watchNew(c)
 	// A viewer made again while it shows, by a Dynamic, whose cleanup
 	// runs once the new one is made: it is this one's now.
 	d.mounts++
@@ -119,6 +108,14 @@ func DiffView(d *DiffState) ui.Element {
 		}
 	}
 	root.Placer(&diffPlacer{d})
+	// A change of the window's theme only paints again, while the
+	// separators are made with the theme's colors as the viewer is laid
+	// out: it lays out again, which makes them anew (placeSeparators).
+	ui.Watch(c.Theme, func(_, prev *ui.Theme) {
+		if prev != nil && d.mounts == mount {
+			d.update()
+		}
+	})
 	// The wheel over what is over the lines, as a separator, scrolls the
 	// diff.
 	root.OnScroll(func(ev ui.ScrollEvent) bool {
@@ -417,6 +414,10 @@ func (d *DiffState) placeParts() {
 	d.placeAnnotations(ed, newX, false)
 	d.placeHunkActions(ed, newX)
 	if d.Layout != DiffUnified && d.eds[0].c != nil {
+		d.placeLineActions(&d.eds[0], 0, DiffOld)
+	}
+	d.placeLineActions(ed, newX, DiffNew)
+	if d.Layout != DiffUnified && d.eds[0].c != nil {
 		d.placeGutterButton(&d.eds[0], 0, DiffOld)
 	}
 	d.placeGutterButton(ed, newX, DiffNew)
@@ -505,6 +506,9 @@ func (d *DiffState) placeSeparators(ed *editor, newX float32) {
 		default:
 			return
 		}
+		// Made again as the theme changes, whose colors it is built
+		// with.
+		key += fmt.Sprint(" look ", ed.lookGen)
 		label, desc := s.Header, ""
 		if s.Lines > 0 {
 			label = tx.UnmodifiedLines(s.Lines)
@@ -614,8 +618,22 @@ func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
 		stacked[at] += float64(a.Height)
 		a := a
 		key := fmt.Sprint("annotation ", a.Side, " ", a.Line, " ", a.Key, " ", n, " ", old)
+		if a.Key != nil {
+			// A key names the annotation while it is mounted, not the line
+			// it happens to be on. Keep the element, and what it holds, as
+			// the annotation moves; a key given twice keys the second by its
+			// line, as one without a key.
+			keyed := fmt.Sprint("annotation keyed ", a.Side, " ", a.Key)
+			if n := d.elems[keyed]; n == nil || n.pass != d.partsPass {
+				key = keyed
+			}
+		}
 		el := d.elem(key, func(e ui.Element) {
 			e.OnPointer(func(ui.PointerEvent) {})
+			// RenderAnnotation runs when this element is mounted. A keyed
+			// element is not mounted again when only its line changes, so a
+			// is that mount's annotation; content following the annotation's
+			// current data reads it by Key.
 			e.Children(func() { d.RenderAnnotation(a) })
 		})
 		el.el.Place(x+ed.gutterW, float32(top-ed.scrollY), max(ed.r.W-ed.gutterW-ed.trackWidth(), 0), a.Height)
@@ -681,6 +699,63 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	n.el.Place(x+ed.r.W-ed.trackWidth()-6-bw, float32(top-ed.scrollY)+2, bw, bh)
 }
 
+// placeLineActions places what RenderLineActions makes at the right edge
+// of the rows of the app's LineActions of the side ed shows, whose box
+// starts at x. A unified view shows the old side's too: an unchanged line
+// on the new line it is kept as, a deleted one in its block.
+func (d *DiffState) placeLineActions(ed *editor, x float32, side DiffSide) {
+	if d.RenderLineActions == nil || len(d.LineActions) == 0 {
+		return
+	}
+	v := &ed.view
+	h := &v.heights
+	if h.n == 0 {
+		return
+	}
+	unified := side == DiffNew && d.sides[1].unified
+	y0, y1 := ed.viewRange()
+	first, last := h.lineAt(y0), h.lineAt(y1)
+	for _, a := range d.LineActions {
+		line := a.Line
+		var top float64
+		switch {
+		case a.Side == side:
+		case unified && a.Side == DiffOld:
+			nl, ok := d.model.newLineOf(a.Line)
+			switch {
+			case ok:
+				line = nl
+			case a.Line < d.Old.LineCount():
+				line, top = -1, d.deletedTop(a.Line)
+			default:
+				continue
+			}
+		default:
+			continue
+		}
+		if line >= 0 {
+			if line < first || line > last || line >= v.text.LineCount() {
+				continue
+			}
+			g := h.geometry(line)
+			if g.hidden {
+				continue
+			}
+			top = g.rows
+		}
+		if top < y0-float64(v.lineHeight) || top > y1 {
+			continue
+		}
+		key := fmt.Sprint("line actions ", a.Side, " ", a.Line, " ", a.Key)
+		n := d.elem(key, func(e ui.Element) {
+			e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
+			d.RenderLineActions(e, a)
+		})
+		bw, bh := n.el.MeasureWithin(ed.r.W, 1e30)
+		n.el.Place(x+ed.r.W-ed.trackWidth()-6-bw, float32(top-ed.scrollY)+2, bw, bh)
+	}
+}
+
 // placeGutterButton places the gutter's button on the line under the
 // pointer, of the side ed shows, whose box starts at x.
 func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
@@ -723,9 +798,47 @@ func (d *DiffState) placeGutterButton(ed *editor, x float32, side DiffSide) {
 	n.el.Place(x+2, float32(g.rows-ed.scrollY)+2, 16, v.lineHeight-4)
 }
 
+// followBuffers has the viewer show Old and New as they are now, when
+// the app set other buffers in their place after it was made (Refresh).
+func (d *DiffState) followBuffers() {
+	if d.c == nil {
+		return
+	}
+	if d.Old == nil {
+		d.Old = NewBuffer("")
+	}
+	if d.New == nil {
+		d.New = NewBuffer("")
+	}
+	if ed := &d.eds[0]; ed.c != nil {
+		ed.setBuffer(d.Old)
+	}
+	if ed := &d.eds[1]; ed.c != nil && ed.view.buf != d.New {
+		d.watchNew(d.c)
+		ed.setBuffer(d.New)
+	}
+}
+
+// watchNew follows the edits of the new text: a large comparison runs
+// off the main thread for a window showing them, which draws again once
+// it is done.
+func (d *DiffState) watchNew(c *ui.Context) {
+	if d.unwatch != nil {
+		d.unwatch()
+	}
+	d.unwatch = d.New.watch(func(bool) {
+		c.Post(func() {
+			if d.c != nil {
+				d.update()
+			}
+		})
+	})
+}
+
 // update has the viewer show its state in the next frame: its sides
 // place their lines again, and it what is over them.
 func (d *DiffState) update() {
+	d.followBuffers()
 	for i := range d.eds {
 		d.eds[i].update()
 	}

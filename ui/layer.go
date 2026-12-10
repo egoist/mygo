@@ -258,7 +258,8 @@ func (e *engine) popLayer(l *layer) {
 func (c *Context) showLayer(show func() bool, l *layer, fn func(root Element)) {
 	e := c.e
 	if l.from == 0 && c.parent != 0 {
-		l.from, l.fromGen = c.parent, e.n(c.parent).gen
+		from := e.kept(c.parent)
+		l.from, l.fromGen = from, e.n(from).gen
 	}
 	reactive.NewWatch(show, func(on, _ bool) {
 		if on {
@@ -527,7 +528,7 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		}
 	}
 	if l.anchor == 0 {
-		if l.byFrom && (!e.alive(l.from, l.fromGen) || !e.shown(l.from) || e.goingAway(l.from)) {
+		if l.byFrom && (!e.alive(l.from, l.fromGen) || !e.anchorShown(l.from) || e.goingAway(l.from)) {
 			gone()
 		}
 		return l.at, true
@@ -550,13 +551,16 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 	return l.at, true
 }
 
-// anchorShown reports whether an anchor shows: a run of a RichText, as a
-// Link, is a hidden node whose words its paragraph shows.
+// anchorShown reports whether an anchor, or what a layer was opened
+// from, shows: a run of a RichText, as a Link, and the RichTexts around it
+// are hidden nodes whose words their paragraph shows (hides).
 func (e *engine) anchorShown(id nodeID) bool {
-	if n := e.n(id); n.kind == kindRun {
-		return e.runShown(id) && e.shown(n.parent)
+	for ; id != 0; id = e.n(id).parent {
+		if e.hides(id) || e.n(id).flags&(flagRemoved|flagExiting) != 0 {
+			return false
+		}
 	}
-	return e.shown(id)
+	return true
 }
 
 // goingAway reports whether id is in an element going away while it

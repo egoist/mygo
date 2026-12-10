@@ -188,8 +188,10 @@ type Painter struct {
 	// in device pixels, which every op it paints takes.
 	xf scene.Affine
 	// copying says the painter paints a copy of an element elsewhere, as
-	// one a drag shows under the pointer.
+	// one a drag shows under the pointer; copies are the layers it paints
+	// into in place of the elements' own (copyLayer).
 	copying bool
+	copies  map[*effectState]*effectState
 	// at is the element whose Draw function paints.
 	at nodeID
 	// ts is the text style of the text being painted, which painters of
@@ -669,7 +671,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			fade *= 2
 		}
 		group := fade < 1 && n.first != 0
-		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 && e.motion != nil || xe.fx != nil) {
+		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 || xe.fx != nil) {
 			// Opaque now, or in a layer of another kind, which fades it
 			// as one too.
 			p.dropGroup(id, xe)
@@ -677,7 +679,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		// Blurred (s.Blur), it renders into a layer, which takes its
 		// pose, clip and opacity, as an Effect's does. Blurred no more,
 		// the layer goes, and what painted into it paints anew.
-		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && e.motion != nil && e.motion.blur(p, id, x, y) {
+		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && p.paintBlur(id, x, y) {
 			return
 		}
 		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {

@@ -268,6 +268,12 @@ to it, unguarded. A goroutine takes the window's context (`ui.Current()`)
 before it starts and changes signals through `Context.Post`, or through
 `Window.Update` outside a view, which run a function on the main thread
 and wake the window's next frame (see [Native UI](#native-ui-ui)).
+A call that waits on the main thread (`await`: a dialog, `Page.Eval`,
+`Secrets`) runs other windows' events and frames while it waits, so a
+binding or effect should not make it: read such values in a handler or
+a goroutine and set a signal. A window's reactive owner is made under
+none (`reactive.NewDetached`), so one whose first frame comes in such a
+wait is still its own, not the waiting binding's (#3239).
 
 Main-thread-only fields are marked as such in comments (for example
 `Window.native`, `Window.trusted`). Fields shared with other goroutines are
@@ -320,7 +326,18 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `objc_msgSend`: `send(obj, "selector:", args...)` for integer arguments and
   pre-registered typed variants (`msgRect`, `msgSetFloat`, `msgInitWindow`,
   …) for the rest. On amd64, methods returning structs larger than 16 bytes go
-  through `objc_msgSend_stret`.
+  through `objc_msgSend_stret`. WebKit is not among the frameworks it
+  loads: `class` and `hasClass` open it (`openWebKit`, `webkit.go`) the
+  first time a name of WebKit's (`WK…`, `MyGoWebView`) is looked up,
+  registering `MyGoWebView` then and adding WebKit's protocols to
+  `MyGoWindowDelegate` and `MyGoSchemeHandler`, so an app whose windows
+  all show native UI never opens it (#3050). `BridgeFetch` reads
+  WebKit's version from its bundle's path, which loads none of its code.
+  (On macOS 27 AppKit itself maps WebKit later on, through
+  SafariServices.) The tag `mygo_nowebview` (`webkit_off.go`) makes
+  `webViewBuilt` false: a window or web view of a page and the data
+  stores' calls fail with `errBuiltWithoutWebView`, and `openWebKit`
+  panics, which leaves its code out.
 - Classes are defined at run time with `objc.RegisterClass`: `MyGoWindow`
   (borderless-friendly `NSWindow`), `MyGoWebView` (records the last
   `mouseDown:` for drag regions; `window_drag.go` follows the press with a
@@ -379,7 +396,10 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   first such window (`webKit`), or to clear browsing data: an app that
   shows only native UI never maps them and the 75 or so libraries they
   bring, some 7 MB and 20 ms of startup. Without them, `errWebKit` says
-  what to install when such a window is created. Symbols of later GTK
+  what to install when such a window is created. Built with the tag
+  `mygo_nowebview` (`webkit_off.go`), `webKit` returns
+  `errBuiltWithoutWebView` and the code that loads and binds them is
+  left out. Symbols of later GTK
   versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
   feature-detected (`gdkMemoryBuilderNew != nil`).
 - Signals are connected with `g_signal_connect_data`, passing the window
@@ -623,7 +643,8 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   presses meant for Wayland windows, so a grab there fires only while a
   window of the app has the focus. A session binds its
   shortcuts once, so every change closes the session and creates one that
-  binds them all; the ids are canonical accelerators and the session token
+  binds them all; the ids are the app's (`GlobalShortcutOptions.ID`), else
+  canonical accelerators, and the session token
   is named after the app, so desktops keep the keys the user picked. The
   portal may ask the user to confirm new shortcuts and needs the app's ID
   (portals from 1.21 refuse without it), so the app must be installed.
@@ -848,9 +869,10 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   the maximize button opens no snap layouts while the window is not
   maximized. Windows 10, which has no snap layouts, keeps none: over a
   window that keeps any of its top it draws its whole title bar. A
-  resizable frameless window on Windows 10 takes the visible pixel of its
-  borders into its client area too, where the content covers the line DWM
-  draws there, white whatever the content (#916), and its frame is not
+  resizable window without a caption on Windows 10 takes the visible pixel
+  of its borders into its client area too, where the content covers the
+  line DWM draws there, white while it is active whatever the content
+  (#916, #3197), and its frame is not
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
   extend it by a pixel, without which a window with no borders has no
@@ -1199,7 +1221,11 @@ exclude `ios` and `android`, which their constraints otherwise include.
   comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
   and document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
-  trust it, before its scripts run.
+  trust it, before its scripts run. Embedded web views with
+  `ScrollToContainer` disable their own vertical scroll and forward
+  single-finger vertical drags and pointer scroll wheels to their host
+  `SurfaceWindow`, leaving taps, long-press selection, horizontal drags
+  and multi-touch pinches to the page.
 - **Navigation** (`navigation.go`, `platform.NavigationBackend`, which
   only phones implement: desktops show the windows as windows). `Tabs`
   are UIKit's `UITabBarController` and Material's
@@ -1207,7 +1233,14 @@ exclude `ios` and `android`, which their constraints otherwise include.
   on its stack, a `UINavigationController` on iOS and a page with a
   `MaterialToolbar` on Android, and the user's back (the bar's button,
   iOS's edge swipe, Android's back) pops it, which the host reports
-  (`Popped`) and the core takes as a close. A `ui.Router` with
+  (`Popped`) and the core takes as a close. `mygo.PresentSheet` presents a
+  window modally as a native sheet (`UISheetPresentationController` on iOS,
+  Material's `BottomSheetDialog` on Android, wrapped in its own stack so
+  `Push` and `Router.SystemStack` work inside sheets too), with detents
+  (`SetSheetDetent`, `SheetDetent`), `DismissSheet` / `SheetDismissed`, and
+  scroll-to-sheet handoff for native UI via `ScrollsAt`
+  (`platform.SurfaceScrollsAt`, answered by `ui/touch.go`'s `takesVerticalDrag`).
+  A `ui.Router` with
   `SystemStack` shows its history as a window's stack
   (`platform.StackSurface`, `ui/router_stack.go`): as the router moves,
   before the frame that shows the new page presents, the core sends the
@@ -1460,7 +1493,30 @@ document start into the main frame. It installs:
   selected instead. Being JavaScript, it works the same in every engine.
 
 The transport is `window.webkit.messageHandlers.mygo.postMessage` on both
-WebKit platforms and `window.chrome.webview.postMessage` on WebView2.
+WebKit platforms and `window.chrome.webview.postMessage` on WebView2, but
+for older WebKit on macOS. WebKit before 622 (Safari 26, which older macOS
+gets with Safari's updates) turns the body of every script message, and
+the value `callAsyncJavaScript` returns, into an Objective-C object with
+JavaScriptCore on the main thread. That registers the main thread with the
+garbage collector of a VM in the app's process, whose collector scans the
+stacks of the threads it knows from threads of its own; when it catches
+the main thread running Go code, on a goroutine's stack outside the
+thread's, it reads a stack of a negative size and the app dies with
+"Trace/BPT trap: 5" (#3131). There the backend's `BridgeFetch` says so,
+and the bridge (`ipc.ts`) posts its messages with `fetch` to
+`/__mygo/ipc` instead: on the page's own origin when MyGo serves its
+scheme, else on `mygo://localhost` (a dev server's page, a loaded
+string, a file; pages of secure sites keep the script message handler).
+Go takes the request off the scheme handler as bytes (`ipcRequest`), with
+no JavaScriptCore in the app's process. One request goes at a time, with
+the messages posted meanwhile a line each in the next, so that Go gets
+them in order; what the user does that Go acts on before the web view goes
+on (a context menu, a drag, a drop, Escape) goes at once. A page being
+left posts at once too, and a fetch that fails, as when a Content Security
+Policy refuses it, sends its messages, and the page's later ones, to the
+script message handler. There `CallAsyncFunction` has the function throw
+its result between two marks of the process's own, and reads it back from
+the exception's message, which WebKit hands over as a string.
 
 ### The `mygo-runtime` package (`packages/runtime`)
 
@@ -2192,7 +2248,12 @@ does not import `internal/l10n`.
 `catalog_gen.go` in the catalogs' directory (an embed, the catalog,
 registered for apps, and a function and a method of `Messages` per key)
 and the TypeScript module, which carries the messages with each
-language's fallback chain. `internal/l10n` is MyGo's own catalog,
+language's fallback chain. `mygo build` compresses the catalogs
+(`cmd/mygo/catalog_zip.go`): the overlay replaces `catalog_gen.go` with
+accessors that embed a deflate zip of the JSON files (`i18ngen.GoZip`),
+written into the build's temporary directory, when it saves more than the
+reader (`archive/zip`, about 85 KB) costs; `go build`, `go test` and
+`mygo dev` embed the files as they are. `internal/l10n` is MyGo's own catalog,
 generated by the same code (`go generate ./internal/l10n`, with
 `i18ngen.Options.Own`), whose keys apps change as `mygo.<key>`; the CLI
 checks those keys against it (`l10n.FS`, the files as written, which only
@@ -3868,12 +3929,15 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  asks `has`. `internal/styleattr/units*.go`, the table of units (an
   offset, a size and a kind each, six bytes; their names in `UnitNames`,
   which only the inspector and tests read) and the layout `Mem` shares
   with `cstyle`, is generated from `cstyle` by `go test ./ui -run
-  TestStyleUnits -update`. Each window's `styleTable`
-  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  TestStyleUnits -update`: `units.go` what every target shares,
+  `units64.go` and `units32.go` the offsets on 64-bit and on 32-bit
+  targets (386, arm), whose pointers are smaller, both written on any
+  host from `cstyle` laid out as gc lays it out there. Each window's
+  `styleTable` interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
   `node.style` merges the app's layers over it, and `node.rstyle` caches
@@ -5274,7 +5338,12 @@ closed window is retained.
     (lavapipe) is refused, unless `MYGO_GPU=1`: lavapipe draws slower than
     `internal/raster` and costs as much memory as a driver.
     `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
-    otherwise an integrated GPU comes before a discrete one. A window's
+    otherwise the renderer takes the first GPU in Vulkan's order, as GTK's
+    Vulkan renderer does, so that GTK composites frames drawn on its own
+    GPU: on a laptop with two, a frame drawn on the other GPU crosses
+    between them in the linear format, which NVIDIA's driver fails to
+    import from an Intel GPU. Mesa's device-select layer puts the
+    compositor's GPU first in both processes' lists. A window's
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since
@@ -5861,7 +5930,8 @@ make it work, and phones a fourth:
   (`embed.go`): `go build -overlay` adds a generated `mygo_frontend_gen.go`
   to the main package, with `//go:embed all:mygo_frontend` and a call to
   `SetFrontend`, and maps every `frontendDist` file into that virtual
-  directory, so the frontend may live anywhere. macOS targets become `.app`
+  directory, so the frontend may live anywhere. The same overlay
+  compresses an app's catalogs (see "Catalogs of messages"). macOS targets become `.app`
   bundles (Info.plist, `.icns` rendered in pure Go, and with `macos.icon`
   an `Assets.car`, as it is or compiled from an Icon Composer `.icon` by
   `xcrun actool`), signed with
@@ -6089,7 +6159,9 @@ make it work, and phones a fourth:
   pure Go (`dsstore.go`, byte-identical to dmgbuild's `ds_store` package)
   that lays out the Finder window in a folder, `hdiutil` creates a writable
   HFS+ image of it, as large as its files need (APFS where HFS+ fails, as
-  on macOS 26.7.1), the CLI sets the volume's
+  on macOS 26.7.1), the CLI attaches it (again while `hdiutil` says
+  "no mountable file systems" of it, as it now and then does on GitHub's
+  macOS runners, or a resource is busy) and sets the volume's
   Finder flags, then `hdiutil convert` compresses it with LZMA.
   No AppleScript or Finder automation is involved, so it works headless and
   in CI. The image is signed with a real identity and, with `macos.notarize`,
