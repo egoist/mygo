@@ -2015,7 +2015,8 @@ func Box() Element { return here().add(kindBox) }
 // Column returns an element laying its children out top to bottom.
 func Column() Element { return here().add(kindBox) }
 
-// Row returns an element laying its children out side by side.
+// setBaseStyleID sets the element's base style to an interned one, as
+// baseStyle does: Row, ZStack and Spacer keep theirs in the style table.
 func (el Element) setBaseStyleID(base uint32) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -2025,6 +2026,7 @@ func (el Element) setBaseStyleID(base uint32) Element {
 	return el
 }
 
+// Row returns an element laying its children out side by side.
 func Row() Element {
 	el := here().add(kindBox)
 	t := &el.c.e.styles
