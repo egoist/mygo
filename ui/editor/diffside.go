@@ -90,7 +90,7 @@ func (s *diffSide) lineStyle(line int) lineLook {
 // side's text, or a deleted line of a unified view.
 func (s *diffSide) selectedLook(ed *editor, side DiffSide, line int, st lineLook) lineLook {
 	d := s.d
-	if !d.hasSel || d.selected.Side != side || line < d.selected.Start || line > d.selected.End {
+	if !d.lineSelected(side, line) {
 		return st
 	}
 	m := ed.theme.Modified
