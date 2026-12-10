@@ -690,9 +690,10 @@ type host interface {
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
 	clipboard() clipboard
-	// now is the time; wakeAt has the engine's timers run at t.
+	// now is the time; wakeAt has the engine's timers run at t, and
+	// returns a function stopping that, nil where nothing is to stop.
 	now() time.Time
-	wakeAt(t time.Time)
+	wakeAt(t time.Time) (stop func())
 	// popupMenu shows m as the system's menu at (x, y), calling chosen
 	// with the ID of the item chosen, if one is; it reports whether the
 	// host has such menus.
