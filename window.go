@@ -147,12 +147,23 @@ type WindowOptions struct {
 	// and Close; the --mygo-titlebar-* CSS variables and
 	// ui.Context.TitleBar are then zero.
 	HideWindowButtons bool
+	// HideTabsWhenPushed hides the bar of tabs on phones while this window,
+	// pushed (Window.Push) onto a tab's stack, is on it, with the windows
+	// pushed over it, as UIKit's hidesBottomBarWhenPushed. It has no effect
+	// on desktops.
+	HideTabsWhenPushed bool
 
-	DisableResize     bool
-	DisableMove       bool
-	DisableMinimize   bool
-	DisableMaximize   bool
-	DisableClose      bool
+	DisableResize   bool
+	DisableMove     bool
+	DisableMinimize bool
+	DisableMaximize bool
+	DisableClose    bool
+	// DisableFocus keeps the window from taking focus or activating the
+	// application when shown or clicked: pointer input still reaches the
+	// window, Focus is a no-op, and IsFocused stays false. Because it never
+	// takes keyboard focus, it cannot receive text input. Desktop only;
+	// flyouts follow FlyoutOptions.Focusable instead.
+	DisableFocus      bool
 	DisableFullScreen bool
 	DisableShadow     bool
 	AlwaysOnTop       bool
@@ -191,7 +202,12 @@ type WindowOptions struct {
 	// Transparent: its BackgroundColor fills its content, inside the
 	// corners. On a titled window, macOS draws its corners at this radius
 	// in place of the system's, and still widens them near the rounded
-	// corners of a display, as it does its own. Windows 11 rounds a
+	// corners of a display, as it does its own. For that MyGo overrides
+	// private methods of AppKit's window frame, in classes it defines
+	// only when it creates the app's first titled window with a radius:
+	// App Review may reject an app for the Mac App Store that uses private
+	// API, so such an app should give its titled windows none. A
+	// frameless window's corners use public API alone. Windows 11 rounds a
 	// frameless window given one with the corners of its own windows,
 	// whatever the radius. On Windows 10 and Linux, whose windows keep
 	// square corners, a Transparent frameless window's native UI cuts its
@@ -253,8 +269,8 @@ type WindowOptions struct {
 	// The view first runs once NewWindow returned, so that it can use the
 	// window NewWindow returns, kept in a variable:
 	//
-	//	a.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func(c *ui.Context) {
-	//		ui.Text(c, a.win.Title())
+	//	a.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func() {
+	//		ui.Text(a.win.Title())
 	//	})})
 	//
 	// Called on the main thread, as in App.WhenReady or an event handler,
@@ -782,41 +798,42 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		x, y, center = o.Position.X, o.Position.Y, false
 	}
 	p := &platform.WindowOptions{
-		Title:             o.Title,
-		X:                 x,
-		Y:                 y,
-		Width:             or(o.Width, 800),
-		Height:            or(o.Height, 600),
-		Center:            center,
-		UseContentSize:    o.UseContentSize,
-		MinSize:           platform.Size{Width: o.MinWidth, Height: o.MinHeight},
-		MaxSize:           platform.Size{Width: o.MaxWidth, Height: o.MaxHeight},
-		Resizable:         !o.DisableResize,
-		Movable:           !o.DisableMove,
-		Minimizable:       !o.DisableMinimize,
-		Maximizable:       !o.DisableMaximize,
-		Closable:          !o.DisableClose,
-		Focusable:         true,
-		Fullscreenable:    !o.DisableFullScreen,
-		AlwaysOnTop:       o.AlwaysOnTop,
-		FullScreen:        o.FullScreen,
-		Maximized:         o.Maximized,
-		SkipTaskbar:       o.SkipTaskbar,
-		AutoHideMenu:      o.AutoHideMenuBar,
-		HasShadow:         !o.DisableShadow,
-		Frameless:         o.Frameless,
-		Transparent:       o.Transparent,
-		TitleBarStyle:     string(o.TitleBarStyle),
-		TitleBarHeight:    max(o.TitleBarHeight, 0),
-		HideWindowButtons: o.HideWindowButtons,
-		Vibrancy:          string(o.Vibrancy),
-		VibrancyTint:      w.vibrancyTintColor(),
-		CornerRadius:      max(o.CornerRadius, 0),
-		Opacity:           o.Opacity,
-		Modal:             o.Modal,
-		UserAgent:         po.UserAgent,
-		UserAgentSuffix:   strings.TrimSpace(po.UserAgentSuffix),
-		Zoom:              po.ZoomFactor,
+		Title:              o.Title,
+		X:                  x,
+		Y:                  y,
+		Width:              or(o.Width, 800),
+		Height:             or(o.Height, 600),
+		Center:             center,
+		UseContentSize:     o.UseContentSize,
+		MinSize:            platform.Size{Width: o.MinWidth, Height: o.MinHeight},
+		MaxSize:            platform.Size{Width: o.MaxWidth, Height: o.MaxHeight},
+		Resizable:          !o.DisableResize,
+		Movable:            !o.DisableMove,
+		Minimizable:        !o.DisableMinimize,
+		Maximizable:        !o.DisableMaximize,
+		Closable:           !o.DisableClose,
+		Focusable:          !o.DisableFocus,
+		Fullscreenable:     !o.DisableFullScreen,
+		AlwaysOnTop:        o.AlwaysOnTop,
+		FullScreen:         o.FullScreen,
+		Maximized:          o.Maximized,
+		SkipTaskbar:        o.SkipTaskbar,
+		AutoHideMenu:       o.AutoHideMenuBar,
+		HasShadow:          !o.DisableShadow,
+		Frameless:          o.Frameless,
+		Transparent:        o.Transparent,
+		TitleBarStyle:      string(o.TitleBarStyle),
+		TitleBarHeight:     max(o.TitleBarHeight, 0),
+		HideWindowButtons:  o.HideWindowButtons,
+		HideTabsWhenPushed: o.HideTabsWhenPushed,
+		Vibrancy:           string(o.Vibrancy),
+		VibrancyTint:       w.vibrancyTintColor(),
+		CornerRadius:       max(o.CornerRadius, 0),
+		Opacity:            o.Opacity,
+		Modal:              o.Modal,
+		UserAgent:          po.UserAgent,
+		UserAgentSuffix:    strings.TrimSpace(po.UserAgentSuffix),
+		Zoom:               po.ZoomFactor,
 		// Tab reaches every control, as desktop apps do, unless the app
 		// asked for Safari's behavior.
 		TabFocusesLinks:        !po.SafariTabFocus,
