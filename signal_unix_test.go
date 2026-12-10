@@ -40,27 +40,35 @@ func TestSystemTerm(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = cmd.Process.Kill() })
-			lines := make(chan string)
-			exited := make(chan error, 1)
+			// The output after the first line, and how the process ended,
+			// come together once it has: a process that never ends fails
+			// in wait.For instead of hanging the test.
+			type end struct {
+				out string
+				err error
+			}
+			ready := make(chan string, 1)
+			exited := make(chan end, 1)
 			go func() {
 				s := bufio.NewScanner(stdout)
-				for s.Scan() {
-					lines <- s.Text()
+				if s.Scan() {
+					ready <- s.Text()
 				}
-				close(lines)
-				exited <- cmd.Wait()
+				close(ready)
+				var out string
+				for s.Scan() {
+					out += s.Text() + "\n"
+				}
+				exited <- end{out, cmd.Wait()}
 			}()
-			if got := wait.For(t, "the app ready", lines); got != "ready" {
+			if got := wait.For(t, "the app ready", ready); got != "ready" {
 				t.Fatalf("first line %q", got)
 			}
 			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}
-			out := "ready\n"
-			for l := range lines {
-				out += l + "\n"
-			}
-			err = wait.For(t, "the process ended", exited)
+			e := wait.For(t, "the process ended", exited)
+			out, err := "ready\n"+e.out, e.err
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {
 				t.Fatalf("exit: %v", err)
