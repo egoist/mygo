@@ -296,6 +296,10 @@ type engine struct {
 	shortcuts []*shortcut
 	// textInput is the node a text input method edits, 0 for none.
 	textInput nodeID
+	// sentInput is the state last told the host, so an unchanged frame
+	// does not ask the platform again.
+	sentInput    platform.TextInputState
+	sentInputSet bool
 	// unfocused says the window does not have the keyboard (inactive is
 	// whether it is drawn active, which it can be without); activeFn, set
 	// once a text input is made, follows it changing (caret.go); blink
