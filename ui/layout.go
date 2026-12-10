@@ -187,6 +187,13 @@ func (s *cstyle) edges() (l, t, r, b float32) {
 	return s.Padding.Left + bl, s.Padding.Top + bt, s.Padding.Right + br, s.Padding.Bottom + bb
 }
 
+// pctMinMaxH reports whether s's MinHeight or MaxHeight is a percentage.
+func (s *cstyle) pctMinMaxH() bool {
+	_, minPct := s.MinHeight.Percent()
+	_, maxPct := s.MaxHeight.Percent()
+	return minPct || maxPct
+}
+
 // padAlong returns the room padding and border take along a row's
 // direction or a column's.
 func (s *cstyle) padAlong(row bool) float32 {
