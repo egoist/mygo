@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -16,9 +17,8 @@ import (
 // click; or, for what follows the pointer that way (a slider, an element
 // with OnPointer), drags it. Past the content's ends the content follows
 // less and less far, and goes back as the finger lifts (overscrollKind).
-// Lifted while it moves, it flings the content on, which slows down as
-// UIKit's decelerates (UIScrollView.DecelerationRate.normal), from frame
-// to frame. Held still it long-presses.
+// Lifted while it moves, it flings the content on, which slows down as the
+// platform's scroll views do, from frame to frame. Held still it long-presses.
 //
 // Desktops send no touches: a window has fingers (engine.touch) only
 // where the platform has touch screens (touch_mobile.go sets newTouch),
@@ -57,7 +57,7 @@ const (
 	touchSlop = 8
 	// flingDecay is how much of its speed a fling keeps each millisecond,
 	// UIKit's normal deceleration; flingStop the speed, in DIPs a second,
-	// under which it stops.
+	// under which it stops. Android uses OverScroller's spline instead.
 	flingDecay = 0.998
 	flingStop  = 20
 	// pressDelay is how long a finger on what scrolls waits before it
@@ -257,6 +257,11 @@ type fling struct {
 	x, y   float32
 	vx, vy float32 // DIPs a second
 	at     time.Time
+	// Android's OverScroller spline: its total travel and duration, and the
+	// fraction of that travel already shown. Zero on UIKit's exponential path.
+	splineDistance [2]float32
+	splineDuration time.Duration
+	splineProgress float64
 }
 
 // enableTouch has the window follow fingers.
@@ -474,6 +479,9 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.startBounce(was.target, vx*o.bandSlope(0, f.e, was.target), vy*o.bandSlope(1, f.e, was.target))
 		} else if math.Hypot(float64(vx), float64(vy)) > flingStop && !e.reduceMotion {
 			f.fl = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: f.now()}
+			if overscrollKind == overscrollStretch {
+				f.initAndroidFling()
+			}
 			f.stepAt = f.now()
 			e.fingersMove = true
 			e.wake()
@@ -1160,6 +1168,194 @@ func (f *fingers) bounceStep(dt float32) {
 	f.bouncing = kept
 }
 
+const (
+	androidFlingFriction       = 0.015
+	androidFlingInflection     = 0.35
+	androidFlingGravity        = 9.80665
+	androidFlingInchesPerMeter = 39.37
+	androidFlingTuning         = 0.84
+)
+
+// androidFlingCoefficient is OverScroller's physical coefficient in pixels
+// a second squared, for density device pixels a DIP.
+func androidFlingCoefficient(density float64) float64 {
+	return androidFlingFriction * androidFlingGravity * androidFlingInchesPerMeter * (160 * density) * androidFlingTuning
+}
+
+func androidFlingRate() float64 { return math.Log(0.78) / math.Log(0.9) }
+
+// androidFling returns the DIPs and duration of Android OverScroller's spline
+// for a speed in DIPs a second. Its inputs and distances are physical pixels,
+// so the display density converts both ways.
+func androidFling(velocity, density float32) (float32, time.Duration) {
+	if velocity <= 0 || density <= 0 {
+		return 0, 0
+	}
+	v := float64(velocity) * float64(density)
+	coefficient := androidFlingCoefficient(float64(density))
+	rate := androidFlingRate()
+	l := math.Log(androidFlingInflection * v / coefficient)
+	distance := coefficient * math.Exp(rate/(rate-1)*l) / float64(density)
+	ms := 1000 * math.Exp(l/(rate-1))
+	return float32(distance), time.Duration(ms * float64(time.Millisecond))
+}
+
+// androidFlingVelocity is androidFling's inverse, for scroll-to-top's known
+// distance. The density cancels, but keeping it here makes the units explicit.
+func androidFlingVelocity(distance, density float32) float32 {
+	if distance <= 0 || density <= 0 {
+		return 0
+	}
+	d := float64(distance) * float64(density)
+	coefficient := androidFlingCoefficient(float64(density))
+	rate := androidFlingRate()
+	l := (rate - 1) / rate * math.Log(d/coefficient)
+	velocity := coefficient / androidFlingInflection * math.Exp(l)
+	return float32(velocity / float64(density))
+}
+
+// androidSplinePositions builds OverScroller's 100-sample position table on
+// first use, so apps that never fling on Android pay none of it.
+var androidSplineState struct {
+	once      sync.Once
+	positions [101]float64
+}
+
+func androidSplinePositions() *[101]float64 {
+	androidSplineState.once.Do(func() {
+		table := &androidSplineState.positions
+		const samples = 100
+		p1 := 0.5 * androidFlingInflection
+		p2 := 1 - (1 - androidFlingInflection)
+		for i := range samples {
+			alpha := float64(i) / samples
+			lo, hi := 0.0, 1.0
+			var x, coef, tx float64
+			for {
+				x = lo + (hi-lo)/2
+				coef = 3 * x * (1 - x)
+				tx = coef*((1-x)*p1+x*p2) + x*x*x
+				if math.Abs(tx-alpha) < 1e-5 {
+					break
+				}
+				if tx > alpha {
+					hi = x
+				} else {
+					lo = x
+				}
+			}
+			table[i] = coef*((1-x)*0.5+x) + x*x*x
+		}
+		table[samples] = 1
+	})
+	return &androidSplineState.positions
+}
+
+// androidSplineProgress returns the fraction of an OverScroller fling's
+// distance at time fraction t, and its derivative with respect to t.
+func androidSplineProgress(t float64) (position, velocity float64) {
+	if t <= 0 {
+		return 0, 0
+	}
+	if t >= 1 {
+		return 1, 0
+	}
+	table := androidSplinePositions()
+	x := t * 100
+	i := int(x)
+	if i >= 100 {
+		return 1, 0
+	}
+	velocity = (table[i+1] - table[i]) * 100
+	return table[i] + (x-float64(i))/100*velocity, velocity
+}
+
+// initAndroidFling records the spline's total travel for the current speed.
+func (f *fingers) initAndroidFling() {
+	fl := &f.fl
+	speed := float32(math.Hypot(float64(fl.vx), float64(fl.vy)))
+	distance, duration := androidFling(speed, f.e.scale)
+	fl.splineDistance = [2]float32{}
+	fl.splineDuration = duration
+	fl.splineProgress = 0
+	if speed > 0 && distance > 0 {
+		fl.splineDistance[0] = fl.vx / speed * distance
+		fl.splineDistance[1] = fl.vy / speed * distance
+	}
+}
+
+// androidFlingStep moves flinging content along OverScroller's spline.
+func (f *fingers) androidFlingStep(now time.Time) bool {
+	fl := &f.fl
+	if !fl.on {
+		return false
+	}
+	if fl.splineDuration <= 0 {
+		if fl.vx == 0 && fl.vy == 0 {
+			fl.on = false
+			return false
+		}
+		f.initAndroidFling()
+		if fl.splineDuration <= 0 {
+			fl.on = false
+			return false
+		}
+	}
+	elapsed := now.Sub(fl.at)
+	if elapsed <= 0 {
+		return true
+	}
+	progress, velocityFactor := androidSplineProgress(float64(elapsed) / float64(fl.splineDuration))
+	delta := progress - fl.splineProgress
+	if delta <= 0 {
+		if progress >= 1 {
+			fl.on = false
+			return false
+		}
+		return true
+	}
+	dx := float32(float64(fl.splineDistance[0]) * delta)
+	dy := float32(float64(fl.splineDistance[1]) * delta)
+	speed := float32(math.Hypot(float64(fl.splineDistance[0]), float64(fl.splineDistance[1])))
+	if speed > 0 {
+		v := speed * float32(velocityFactor) / float32(fl.splineDuration.Seconds())
+		fl.vx, fl.vy = fl.splineDistance[0]/speed*v, fl.splineDistance[1]/speed*v
+	}
+	fl.splineProgress = progress
+	stop := func() bool {
+		fl.on = false
+		if fl.target != 0 && !f.e.reduceMotion {
+			vx, vy := float32(0), float32(0)
+			if f.canOverscroll(fl.target, 0) {
+				vx = fl.vx
+			}
+			if f.canOverscroll(fl.target, 1) {
+				vy = fl.vy
+			}
+			if vx != 0 || vy != 0 {
+				f.startBounce(fl.target, vx, vy)
+			}
+		}
+		return false
+	}
+	if dx != 0 || dy != 0 {
+		axes := panAxes(0)
+		if dx != 0 {
+			axes |= panX
+		}
+		if dy != 0 {
+			axes |= panY
+		}
+		if !f.pan(fl.target, axes, fl.x, fl.y, dx, dy, true) {
+			return stop()
+		}
+	}
+	if progress >= 1 {
+		return stop()
+	}
+	return true
+}
+
 // flingStep moves flinging content on to now, slowing it down, and stops
 // it once it is slow or can go no further, where a spring takes its speed.
 // It reports whether it goes on.
@@ -1167,6 +1363,12 @@ func (f *fingers) flingStep(now time.Time) bool {
 	fl := &f.fl
 	if !fl.on {
 		return false
+	}
+	if overscrollKind == overscrollStretch {
+		if fl.splineDuration <= 0 {
+			f.initAndroidFling()
+		}
+		return f.androidFlingStep(now)
 	}
 	ms := float32(now.Sub(fl.at).Seconds() * 1000)
 	if ms <= 0 {
@@ -1404,7 +1606,15 @@ func (f *fingers) scrollToTop() {
 			return
 		}
 		speed := off * -float32(math.Log(flingDecay)) * 1000
-		f.fl = fling{on: true, target: id, x: x, y: y, vy: -speed - flingStop, at: f.now()}
+		if overscrollKind == overscrollStretch {
+			speed = androidFlingVelocity(off, e.scale)
+		} else {
+			speed += flingStop
+		}
+		f.fl = fling{on: true, target: id, x: x, y: y, vy: -speed, at: f.now()}
+		if overscrollKind == overscrollStretch {
+			f.initAndroidFling()
+		}
 		e.fingersMove = true
 		e.wake()
 		return
