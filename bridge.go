@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
@@ -30,7 +31,30 @@ func (w *Window) bridgeScript() string {
 		Locale:   App.Locale(),
 		Dir:      appDir(),
 		Fit:      w.fitLimits(),
+		IPC:      ipcConfig(),
 	})
+}
+
+// fetchIPC tells whether the bridge posts its messages with fetch
+// (bridge.IPC) rather than to the script message handler, which the
+// backend says: older WebKit on macOS turns the body of every script
+// message into an Objective-C object with JavaScriptCore on the main
+// thread, whose garbage collector can then catch that thread running Go
+// code, on a stack it does not expect, and crash the app (#3131).
+var fetchIPC = func() bool {
+	b, ok := backend().(interface{ BridgeFetch() bool })
+	return ok && b.BridgeFetch()
+}
+
+// ipcConfig returns where the bridge posts its messages with fetch, or
+// nil where it posts them to the script message handler.
+func ipcConfig() *bridge.IPC {
+	if !fetchIPC() {
+		return nil
+	}
+	schemes := Protocol.schemes()
+	slices.Sort(schemes)
+	return &bridge.IPC{Schemes: schemes, Path: bridge.IPCPath, Origin: frontendScheme + "://localhost"}
 }
 
 // fitLimits returns the limits of the size of a window that takes its
@@ -71,7 +95,12 @@ const preferencesScriptIndex = 1
 
 // pageScripts are the scripts a page of the window gets at document start:
 // the bridge, the preferences of the page and the preload script.
+// It binds the controls of a title bar the first time a window has a page
+// (bindTitleBarControls).
 func (w *Window) pageScripts() []platform.UserScript {
+	if !w.content {
+		bindTitleBarControls()
+	}
 	scripts := []platform.UserScript{{Source: w.bridgeScript()}, {Source: preferencesScript()}}
 	if w.preload != "" {
 		scripts = append(scripts, platform.UserScript{Source: w.preload, AllFrames: w.preloadAllFrames})
@@ -172,8 +201,9 @@ const (
 )
 
 // evalCanceled, a hook of tests, runs after eval delivered the
-// cancellation of its context.
-var evalCanceled func()
+// cancellation of its context. Cancellations run on goroutines of their
+// own, which may outlive the test that set it, so it is atomic.
+var evalCanceled atomic.Pointer[func()]
 
 // eval returns the JSON result of code, which shares the memory of the
 // page's answer.
@@ -190,8 +220,8 @@ func (w *Window) eval(ctx context.Context, code string) (jsontext.Value, error) 
 	ch := make(chan result, 3)
 	stop := context.AfterFunc(ctx, func() {
 		deliver(ch, result{err: ctx.Err()})
-		if evalCanceled != nil {
-			evalCanceled()
+		if f := evalCanceled.Load(); f != nil {
+			(*f)()
 		}
 	})
 	defer stop()
