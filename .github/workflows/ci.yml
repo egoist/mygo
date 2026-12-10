@@ -40,7 +40,7 @@ jobs:
       # TestFormatMatrix plays. Mesa's Vulkan drivers bring lavapipe, which
       # draws native UI with Vulkan on runners without a GPU; spirv-tools
       # validates the SPIR-V that package shaderir/spirv writes.
-      LINUX_PACKAGES: libgtk-4-1 libwebkitgtk-6.0-4 at-spi2-core libgtk4-layer-shell0 xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      LINUX_PACKAGES: libgtk-4-1 libwebkitgtk-6.0-4 at-spi2-core libgtk4-layer-shell0 xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston openbox xcompmgr gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
     strategy:
       fail-fast: false
       matrix:
@@ -279,6 +279,28 @@ jobs:
           XDG_DATA_HOME: ${{ runner.temp }}/xdg-data
           XDG_CONFIG_HOME: ${{ runner.temp }}/xdg-config
         run: xvfb-run -a dbus-run-session -- go test ./internal/e2e
+      # xvfb-run starts neither a window manager nor a compositing manager,
+      # without which GTK keeps windows square: the rounded corners of
+      # windows without decorations, with Openbox and xcompmgr, which the
+      # tests wait for (MYGO_E2E_COMPOSITED), and on Wayland, where GTK
+      # decorates them itself, in Weston.
+      - name: GUI tests of rounded corners, composited
+        if: runner.os == 'Linux'
+        env:
+          MYGO_E2E: 1
+          MYGO_E2E_COMPOSITED: 1
+        run: xvfb-run -a dbus-run-session -- sh -c 'openbox & xcompmgr & go test -run Corners ./internal/e2e'
+      - name: GUI tests of rounded corners on Wayland
+        if: runner.os == 'Linux'
+        env:
+          MYGO_E2E: 1
+          MYGO_E2E_COMPOSITED: 1
+          GDK_BACKEND: wayland
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          weston --backend=headless --renderer=pixman --socket=mygo-e2e --no-config &
+          until [ -S "$XDG_RUNTIME_DIR/mygo-e2e" ]; do sleep 0.1; done
+          WAYLAND_DISPLAY=mygo-e2e dbus-run-session -- go test -run Corners ./internal/e2e
       # Runners have no GPU, so native UI draws on the CPU above; MYGO_GPU=1
       # draws it with Vulkan all the same, on Mesa's lavapipe.
       - name: GUI tests of native UI drawn with Vulkan
