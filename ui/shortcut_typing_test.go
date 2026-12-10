@@ -10,11 +10,12 @@ import (
 // takes text: the key types, as it would with no such shortcut.
 func TestShortcutLeavesTypingToField(t *testing.T) {
 	name := NewSignal("")
-	ran := 0
+	ran, alt := 0, 0
 	tt := NewTester(func() {
 		Shortcut(0, KeyS, func() { ran++ })
 		Shortcut(Shift, KeyJ, func() { ran++ })
 		Shortcut(Cmd, KeyS, func() { ran += 10 })
+		Shortcut(Alt, KeyF, func() { alt++ })
 		Column().Children(func() {
 			TextInput(name).Label("name")
 			Button("go")
@@ -33,6 +34,10 @@ func TestShortcutLeavesTypingToField(t *testing.T) {
 	}
 	if !press(Cmd, KeyS) || ran != 10 {
 		t.Errorf("Cmd+S in a field: ran %d", ran)
+	}
+	// Option+F types on a Mac; elsewhere Alt+F is a chord, the shortcut's.
+	if handled := press(Alt, KeyF); handled == platform.MacKeys || (alt == 1) == platform.MacKeys {
+		t.Errorf("Alt+F in a field: handled %v, ran %d", handled, alt)
 	}
 	if err := tt.Click("go"); err != nil {
 		t.Fatal(err)

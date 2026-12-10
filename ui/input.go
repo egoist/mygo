@@ -1271,8 +1271,10 @@ func (e *engine) key(k KeyEvent) bool {
 	}
 	// A key that types is the text's while a field takes it: a window's
 	// shortcut of a plain letter, as J moving down a list, steps aside, as
-	// the web's and AppKit's do, else the field would never type it.
-	if s := e.shortcutFor(k.Mods, k.Key); s != nil && !(typingKey(k) && e.ctx.FocusTakesText()) {
+	// the web's and AppKit's do, else the field would never type it. Alt
+	// types only as the Mac's Option; elsewhere Alt+F is a chord.
+	typesText := typingKey(k) && (k.Mods&Alt == 0 || platform.MacKeys)
+	if s := e.shortcutFor(k.Mods, k.Key); s != nil && !(typesText && e.ctx.FocusTakesText()) {
 		e.repeat = k.Repeat
 		e.handle(s.fn)
 		e.repeat = false
