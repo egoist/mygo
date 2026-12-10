@@ -1493,11 +1493,14 @@ func (r *renderer) glyphs(op *scene.Op) {
 		pt = &p
 	}
 	text := r.s.Text
+	// The coverage of corrected text for each of a mask's 256 levels, kept
+	// for the run's glyphs of one color: the same floats TextCoverage
+	// gives, so the pixels are those of computing it for each.
 	var (
+		lut      [256]float32
 		lutValid bool
 		lutColor scene.Color
 		lutThin  bool
-		lutByte  [256]byte
 	)
 	runLen := op.End - op.Start
 	for _, g := range r.s.Glyphs[op.Start:op.End] {
@@ -1524,32 +1527,26 @@ func (r *renderer) glyphs(op *scene.Op) {
 			boost = scene.ThinBoost
 		}
 		correct := contrast != 0 || boost != 0 || text.GammaRatios != [4]float32{}
-		if !g.Colored && !g.Subpixel && pt == nil {
-			if g.Color.A == 0 {
-				continue
-			}
+		// A mask of one color, corrected over many pixels of it (each
+		// level's coverage once), or not corrected.
+		if !g.Colored && !g.Subpixel && pt == nil && (!correct || runLen >= 4 || (x1-x0)*(y1-y0) >= 256) {
 			box := image.Rect(x0, y0, x1, y1)
-			if !correct {
-				if g.Color.A == 255 {
-					r.maskOpaque(atlas, g, gx, gy, box, nil)
-				} else {
-					r.maskAlpha(atlas, g, gx, gy, box, tint, false, contrast, boost, text.GammaRatios)
-				}
-				continue
-			}
-			if g.Color.A == 255 && (runLen >= 4 || box.Dx()*box.Dy() >= 256) {
+			switch {
+			case g.Color.A == 0:
+			case !correct && g.Color.A == 255:
+				r.maskOpaque(atlas, g, gx, gy, box)
+			case !correct:
+				r.maskAlpha(atlas, g, gx, gy, box, tint, nil)
+			default:
 				if !lutValid || lutColor != g.Color || lutThin != g.Thin {
-					col := [3]float32{float32(g.Color.R) / 255, float32(g.Color.G) / 255, float32(g.Color.B) / 255}
-					lutByte[0] = 0
+					c := unpremul(tint)
 					for m := 1; m < 256; m++ {
-						lutByte[m] = to8(scene.TextCoverage(float32(m)/255, col, contrast, boost, text.GammaRatios))
+						lut[m] = scene.TextCoverage(float32(m)/255, c, contrast, boost, text.GammaRatios)
 					}
 					lutValid, lutColor, lutThin = true, g.Color, g.Thin
 				}
-				r.maskOpaque(atlas, g, gx, gy, box, &lutByte)
-				continue
+				r.maskAlpha(atlas, g, gx, gy, box, tint, &lut)
 			}
-			r.maskAlpha(atlas, g, gx, gy, box, tint, true, contrast, boost, text.GammaRatios)
 			continue
 		}
 		for y := y0; y < y1; y++ {
@@ -1603,11 +1600,10 @@ func (r *renderer) glyphs(op *scene.Op) {
 	}
 }
 
-// maskOpaque draws ordinary opaque text and masks with 8-bit coverage,
-// optionally mapped through a precomputed TextCoverage lookup table lut.
-// Integer blending avoids converting every destination channel to and from
+// maskOpaque draws ordinary opaque text with 8-bit coverage. Integer
+// blending avoids converting every destination channel to and from
 // floats; rounded clip edges still use the general coverage calculation.
-func (r *renderer) maskOpaque(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle, lut *[256]byte) {
+func (r *renderer) maskOpaque(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle) {
 	c := g.Color
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		cl, ch := r.clipSolid(y)
@@ -1617,12 +1613,6 @@ func (r *renderer) maskOpaque(a *scene.Atlas, g scene.Glyph, gx, gy int, box ima
 		for i, m := range masks {
 			if m == 0 {
 				continue
-			}
-			if lut != nil {
-				m = lut[m]
-				if m == 0 {
-					continue
-				}
 			}
 			p := row[4*i : 4*i+4]
 			if x := box.Min.X + i; x < cl || x >= ch {
@@ -1642,24 +1632,11 @@ func (r *renderer) maskOpaque(a *scene.Atlas, g scene.Glyph, gx, gy int, box ima
 	}
 }
 
-// maskAlpha draws solid-color monochrome masks when maskOpaque is not used
-// (translucent masks, or tiny corrected glyphs where a 256-entry LUT is not
-// worthwhile), skipping empty atlas pixels before clip checks.
-func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle, tint [4]float32, correct bool, contrast, boost float32, gamma [4]float32) {
-	var (
-		col     [3]float32
-		lut     [256]float32
-		useLUT  bool
-	)
-	if correct {
-		col = [3]float32{float32(g.Color.R) / 255, float32(g.Color.G) / 255, float32(g.Color.B) / 255}
-		if box.Dx()*box.Dy() >= 256 {
-			for m := 1; m < 256; m++ {
-				lut[m] = scene.TextCoverage(float32(m)/255, col, contrast, boost, gamma)
-			}
-			useLUT = true
-		}
-	}
+// maskAlpha draws a solid color's mask as the general path does, blending
+// in floats, the coverage of each level from lut when there is one (text
+// whose coverage is corrected), skipping the mask's empty pixels before
+// the clip is looked at.
+func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle, tint [4]float32, lut *[256]float32) {
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		cl, ch := r.clipSolid(y)
 		at := (int(g.V)+y-gy)*a.W + int(g.U) + box.Min.X - gx
@@ -1675,16 +1652,11 @@ func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box imag
 					continue
 				}
 			}
-			var covM float32
-			switch {
-			case useLUT:
-				covM = lut[m]
-			case correct:
-				covM = scene.TextCoverage(float32(m)/255, col, contrast, boost, gamma)
-			default:
-				covM = float32(m) / 255
+			c := float32(m) / 255
+			if lut != nil {
+				c = lut[m]
 			}
-			blend(row[4*i:4*i+4], tint, cov*covM)
+			blend(row[4*i:4*i+4], tint, cov*c)
 		}
 	}
 }

@@ -287,8 +287,8 @@ func TestGlyphsTextCoverageParity(t *testing.T) {
 		thin  bool
 		tol   int
 	}{
-		{"opaque-dark", scene.Color{R: 30, G: 100, B: 220, A: 255}, false, 1},
-		{"opaque-light-thin", scene.Color{R: 235, G: 240, B: 245, A: 255}, true, 1},
+		{"opaque-dark", scene.Color{R: 30, G: 100, B: 220, A: 255}, false, 0},
+		{"opaque-light-thin", scene.Color{R: 235, G: 240, B: 245, A: 255}, true, 0},
 		{"translucent", scene.Color{R: 220, G: 70, B: 60, A: 160}, false, 0},
 		{"translucent-thin", scene.Color{R: 40, G: 160, B: 90, A: 128}, true, 0},
 	}
