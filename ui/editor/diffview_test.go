@@ -119,6 +119,43 @@ func TestCodeDiffRevertAccept(t *testing.T) {
 	}
 }
 
+// TestCodeDiffRevertAcceptEmptyTarget checks that reverting or accepting
+// a single hunk into an empty buffer settles in one edit with no trailing
+// newline added.
+func TestCodeDiffRevertAcceptEmptyTarget(t *testing.T) {
+	for _, src := range []string{"a\nb", "a\nb\n", "a\n", "\n", "origo"} {
+		old, nw := NewBuffer(src), NewBuffer("")
+		var d diffModel
+		d.set(old, nw, false)
+		d.update()
+		d.revert(0)
+		d.update()
+		if nw.String() != src || len(d.hunks) != 0 {
+			t.Errorf("one revert of %q over empty gave %q with hunks %v", src, nw.String(), d.hunks)
+		}
+
+		old, nw = NewBuffer(""), NewBuffer(src)
+		d = diffModel{}
+		d.set(old, nw, false)
+		d.update()
+		d.accept(0)
+		d.update()
+		if old.String() != src || len(d.hunks) != 0 {
+			t.Errorf("one accept of %q over empty gave %q with hunks %v", src, old.String(), d.hunks)
+		}
+	}
+	// A buffer ending with a newline is not empty: keep its preceding lines.
+	old, nw := NewBuffer("a\nb\n"), NewBuffer("a\n")
+	var d diffModel
+	d.set(old, nw, false)
+	d.update()
+	d.revert(0)
+	d.update()
+	if nw.String() != "a\nb\n" || len(d.hunks) != 0 {
+		t.Errorf("one revert of %q over %q gave %q with hunks %v", "a\nb\n", "a\n", nw.String(), d.hunks)
+	}
+}
+
 func TestDiffViewer(t *testing.T) {
 	var oldText, newText strings.Builder
 	for i := range 200 {
