@@ -64,8 +64,19 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 		s = &SwipeState{}
 	}
 	rest := s.offset()
-	trailing := float32(len(o.Trailing)) * swipeActionWidth
-	leading := float32(len(o.Leading)) * swipeActionWidth
+	// How far the face opens: over the actions, and over the room around
+	// Rounded tiles, which keeps the first apart from the face too.
+	width := func(list []SwipeAction) float32 {
+		if len(list) == 0 {
+			return 0
+		}
+		w := float32(len(list)) * swipeActionWidth
+		if o.Rounded {
+			w += swipeTileInset
+		}
+		return w
+	}
+	trailing, leading := width(o.Trailing), width(o.Leading)
 	box := ui.Box().BaseStyle(style.Width(style.Fill), style.Overflow(style.Clip))
 	d := newDrag(c, style.Horizontal)
 	// The actions show only while the face is off its rest: dragged, or

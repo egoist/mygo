@@ -631,4 +631,10 @@ func TestSwipeRowRounded(t *testing.T) {
 	if middle.R < 150 || middle.G > 150 {
 		t.Errorf("the tile's middle is %v, not its Danger color", middle)
 	}
+	// The tile stands apart from the face as from the row's edge.
+	tile, _ := tt.Find("Delete")
+	face := 300 + ui.Untrack(s.offset().Get)
+	if gap, edge := tile.X-face, 300-(tile.X+tile.W); gap < swipeTileInset-0.5 || gap > edge+0.5 || gap < edge-0.5 {
+		t.Errorf("the tile %v: %v from the face, %v from the row's edge", tile, gap, edge)
+	}
 }
