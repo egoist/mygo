@@ -34,6 +34,7 @@ editor.DiffView(diff).Style(s.Grow(1), s.Width(s.Fill))
 - `Layout`：`editor.DiffSplit`（旧文本在左，新文本在右，一起滚动）或 `editor.DiffUnified`（删除的行在其更改上方行内显示）。
 - `SplitPercent`：分栏布局中旧文本一侧所占宽度的百分比（为 0 时为 50%）。用户可以拖动分隔条，或在它具有焦点时用方向键移动它；保存 `diff.SplitPercent` 以记住用户的偏好。
 - `Connectors`：在分栏布局中，把两侧之间的细线加宽成一列，用色带把旧文本一侧的每处更改连到新文本一侧对应的位置，效果和 IDE 的 diff 相同。两侧各按自己的行高排列，不再为对方新增的行留空白填充，并按相同的距离一起滚动；缺少某处更改的那一侧，会在这些行本应所在的位置画一条线，通向色带。色带的颜色取自两端的行，`DiffBars` 的更改色条会让位给色带。两侧各有自己的分隔条，新文本一侧的只显示横条：`RenderSeparator` 收到的这些分隔条设置了 `Blank`。在统一布局中不起作用，默认关闭。
+- `SideMin`：分栏布局中每侧的最小宽度（DIP），用于应用需要比行号栏加 12 列文本更宽的情况，例如在某一侧的行旁显示卡片。分隔条会停在这里，辅助技术读到的范围也到此为止。
 - `Inline`：`editor.DiffInlineWordAlt`（默认值，合并相隔 1 个字符的单词）、`DiffInlineWord`、`DiffInlineWordLine`、`DiffInlineChar` 或 `DiffInlineNone`。
 - `Indicators`：`editor.DiffBars`（默认值）、`DiffClassic`（`+` / `-`）或 `DiffNoIndicators`。`NoBackground` 隐藏更改行的底色；`NoLineNumbers` 隐藏行号。
 - `ContextLines`：更改周围保留的未更改行数（为 0 时为 3；负数表示不保留）。折叠的连续行显示分隔条，每次单击展开 `ExpansionLines` 行（为 0 时为 100），按住 Shift 则全部展开。`ExpandUnchanged`、`ExpandAll()` 和 `CollapseAll()` 控制折叠。

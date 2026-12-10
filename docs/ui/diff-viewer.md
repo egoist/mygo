@@ -61,6 +61,10 @@ empty line after the final newline so typing can append lines.
   them. Each side has its own separators, the new side's showing the bar
   alone: a `RenderSeparator` gets those with `Blank` set. It does nothing in
   unified layout and is off by default.
+- `SideMin`: the least width of each side in split layout, in DIPs, where
+  the app needs more than the gutter and 12 columns of text, as for cards
+  shown by a side's lines. The divider stops there, and so does the range
+  assistive technology reads.
 - `Inline`: `editor.DiffInlineWordAlt` (default, joins words 1 char apart),
   `DiffInlineWord`, `DiffInlineWordLine`, `DiffInlineChar`, or
   `DiffInlineNone`.

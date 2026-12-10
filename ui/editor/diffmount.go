@@ -206,6 +206,7 @@ func (p *diffPlacer) Place(w, h float32) {
 	// The line in the middle of the gap, over the bridge of connectors.
 	d.bridge.Place(ws[0], 0, gap, h)
 	d.divider.Place(ws[0]+(gap-1)/2, 0, 1, h)
+	d.tellRange(ws[0])
 	d.sideEls[1].Place(ws[0]+gap, 0, ws[1], h)
 	d.over.Place(0, 0, w, h)
 	d.bars[0].Place(0, 0, ws[0], h)
@@ -296,10 +297,30 @@ func (d *DiffState) shareWidth() {
 	}
 }
 
+// tellRange tells assistive technology where the line between the sides
+// is, at shown, and how far it moves: from the least width of the old
+// side to the room less that of the new one, or nowhere where the view is
+// too narrow for both.
+func (d *DiffState) tellRange(shown float32) {
+	room := max(d.split.width-d.split.gapW(), 0)
+	minSide := d.sideMin()
+	lo, hi := minSide, max(room-minSide, minSide)
+	if room < 2*minSide {
+		lo, hi = shown, shown
+	}
+	if r := [3]float32{lo, hi, shown}; r != d.told {
+		d.told = r
+		d.divider.Range(float64(lo), float64(hi), float64(shown)).Step(10)
+	}
+}
+
 // sideMin returns the least width of a side of a split view: its gutter
-// and diffMinColumns columns.
+// and diffMinColumns columns, and SideMin.
 func (d *DiffState) sideMin() float32 {
 	m := float32(40)
+	if d.SideMin > m { // false for NaN, which max would keep
+		m = d.SideMin
+	}
 	for i := range d.eds {
 		ed := &d.eds[i]
 		m = max(m, ed.textX+diffMinColumns*ed.view.charWidth+ed.trackWidth()+4)
