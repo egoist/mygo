@@ -121,6 +121,31 @@ func TestLinkIconWraps(t *testing.T) {
 	}
 }
 
+// TestLinkIconAccess gives a link's node to assistive technology the
+// box of its words and its icon: the icon draws inside the link, which
+// the node's box then covers, and the icon's joiner is no node of its
+// own.
+func TestLinkIconAccess(t *testing.T) {
+	var icon ui.Rect
+	tt, _ := rvView(t, "See [docs](a.md) now\n", linkIcons(&icon))
+	if icon.W == 0 {
+		t.Fatalf("no icon drawn")
+	}
+	var links []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleLink {
+			links = append(links, a)
+		}
+	}
+	if len(links) != 1 {
+		t.Fatalf("%d link nodes, want 1: %v", len(links), links)
+	}
+	b := links[0].Bounds
+	if b.W == 0 || b.X > icon.X || b.X+b.W < icon.X+icon.W {
+		t.Errorf("the link's box %v leaves out its icon at %v", b, icon)
+	}
+}
+
 // TestLinkIconNone leaves out icons where LinkIcon makes none, in code,
 // and in links still being written.
 func TestLinkIconNone(t *testing.T) {
