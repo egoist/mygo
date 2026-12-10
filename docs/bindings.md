@@ -377,6 +377,65 @@ methods that return one or take one inside another value.
 Events or channels? An event goes to every listener of a page, for as long
 as it lives; a channel carries the answer of one call and ends with it.
 
+## Sources
+
+A method that consumes values over time — an upload's chunks, a recording's
+samples, a long text as it is typed — receives them through a
+`*mygo.Source[T]` parameter, the other direction of a channel:
+
+```go
+// Save writes what the page sends to a file.
+func (Files) Save(ctx context.Context, name string, data *mygo.Source[[]byte]) error {
+	f, err := os.Create(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	for chunk, err := range data.Values() {
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(chunk); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+```
+
+The client types the parameter as a `Source` of `mygo-runtime`, which the
+page creates, passes in its place, then fills and closes:
+
+```ts
+import { Source } from "mygo-runtime";
+import { Files } from "./mygo";
+
+const data = new Source<string>();
+const done = Files.save("report.bin", data);
+for (const chunk of chunks) await data.send(btoa(chunk));
+data.close();
+await done; // rejects if Save returned an error
+```
+
+- A Go `[]byte` parameter crosses as a base64 string, as everywhere in the
+  JSON API: a page sending bytes encodes them (`btoa` above); the method
+  receives their bytes.
+- Values arrive in order. `Recv` returns one at a time, and `io.EOF` once
+  the page closed the source and its values are taken. `Values` iterates
+  them and ends there, without an error: it yields one only when something
+  else ended the source.
+- The page's `close()` ends the sending, not the call: the method still
+  returns its result, which arrives after. The source closes when the
+  method returns too, or calls `Close`: `send` rejects from then on.
+- `send` waits while the method has more than a MiB of values yet to take
+  (each counts its JSON text plus 64), so a page faster than the method
+  does not pile them up in memory.
+- Navigating away and closing the window cancel the call: `Recv` returns
+  the context's error.
+
+A source serves one call, and is a parameter only, as a channel is. Pass it
+to the call before sending: `send` rejects until then.
+
 ## Without the generated client
 
 `mygo-runtime` calls methods and subscribes to events by name, and pages
@@ -433,7 +492,7 @@ as `net/http`'s middleware wraps requests: authentication, logging, rate
 limiting, metrics, in one place instead of in every method.
 
 ```go
-mygo.Intercept(func(ctx context.Context, call mygo.Call, next func(context.Context) (any, error)) (any, error) {
+mygo.Intercept(func(ctx context.Context, call mygo.CallInfo, next func(context.Context) (any, error)) (any, error) {
 	if !signedIn(mygo.CallerWindow(ctx)) {
 		return nil, errors.New("sign in first")
 	}
@@ -459,8 +518,10 @@ a middleware becomes the call's error, as one in the method does.
 
 `Intercept(a, b)` runs `a` around `b` around the method; later calls append
 to the chain. Register before `App.Run` to wrap every call. Plugins' calls
-go through the chain too, named `plugin:<name>.<Method>`; filter on
-`call.Method` to leave them alone.
+go through the chain too, named `plugin:<name>.<Method>`, and so do MyGo's
+own calls of a page to its window, named `mygo:window.<Method>` (the
+controls of a title bar the page draws, and those of
+`BindWindowControls`); filter on `call.Method` to leave them alone.
 
 ## From Go to the page
 
