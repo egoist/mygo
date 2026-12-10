@@ -41,7 +41,7 @@ func TestDisposedMemoDependent(t *testing.T) {
 	got := 0
 	b.Run(func() { NewEffect(func() { got = m.Get() }) })
 	a.Dispose()
-	if len(r.depended) != 1 || r.depended[0].Memo() {
+	if len(r.depended) != 1 || IsMemo(r.depended[0]) {
 		t.Fatalf("the effect left depending on the memo is reported %d times", len(r.depended))
 	}
 	src.Set(2)
@@ -142,7 +142,7 @@ func TestDisposedMemoGoingQuiet(t *testing.T) {
 	var kept *Owner
 	a.Run(func() {
 		kept = NewRoot()
-		kept.SetExiting(true)
+		SetOwnerExiting(kept, true)
 		kept.Run(func() {
 			NewEffect(func() {
 				if tick.Get() > 0 {

@@ -22,7 +22,7 @@ func disposedReadText(memo reactive.Node, peek bool, at string) string {
 	if peek {
 		how = "Peek"
 	}
-	made, _ := funcSite(memo.Func())
+	made, _ := funcSite(reactive.NodeFunc(memo))
 	return fmt.Sprintf("%s at %s of a memo disposed with its owner, made at %s", how, at, made)
 }
 
@@ -30,13 +30,13 @@ func disposedReadText(memo reactive.Node, peek bool, at string) string {
 // on a memo disposed with its owner.
 func disposedDependedText(memo, dep reactive.Node) string {
 	by := "an effect or binding"
-	if dep.Memo() {
+	if reactive.IsMemo(dep) {
 		by = "a memo"
 	}
-	if at, app := funcSite(dep.Func()); app {
+	if at, app := funcSite(reactive.NodeFunc(dep)); app {
 		by += " at " + at
 	}
-	made, _ := funcSite(memo.Func())
+	made, _ := funcSite(reactive.NodeFunc(memo))
 	return fmt.Sprintf("a memo made at %s, disposed with its owner, is still depended on by %s", made, by)
 }
 

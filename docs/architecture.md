@@ -3890,7 +3890,7 @@ closed window is retained.
     readers together reports nothing. Reads in a disposal (cleanups)
     and by a reader that is disposed or playing its Exit are not
     reported. An exiting reader's surviving dependencies are checked
-    again if it returns before the animation ends. `Node.Func` gives the function
+    again if it returns before the animation ends. `NodeFunc` gives the function
     of the memo and of the reader, whose place the reports name
     (`ui/disposedmemo.go`: `Tester.DisposedMemos`, and the
     inspector's Issues). Untagged builds without the hooks don't collect

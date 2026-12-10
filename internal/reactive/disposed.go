@@ -37,9 +37,9 @@ var gone struct {
 
 type disposedUse struct{ memo, dep *node }
 
-// SetExiting marks a retained exit animation. If the owner comes back,
+// SetOwnerExiting marks a retained exit animation. If the owner comes back,
 // recheck the dependencies it kept while leaving, without forcing a read.
-func (o *Owner) SetExiting(exiting bool) {
+func SetOwnerExiting(o *Owner, exiting bool) {
 	if exiting {
 		if o.disposed {
 			return
@@ -167,25 +167,5 @@ func settleGone() {
 	}
 }
 
-// runner is a memo or effect that tells the function it runs.
-type runner interface{ runs() any }
-
-func (m *Memo[T]) runs() any    { return m.fn }
-func (e *Effect) runs() any     { return e.fn }
-func (b *Binding[T]) runs() any { return b.read }
-func (c watchComputer[T]) runs() any {
-	return c.w.compute
-}
-
-// Func returns the function n runs: a memo's, an effect's, a binding's
-// read or a watch's compute, nil for others. Reports tell where it was
-// written.
-func (n Node) Func() any {
-	if f, ok := n.n.self.(runner); ok {
-		return f.runs()
-	}
-	return nil
-}
-
-// Memo reports whether n is a memo.
-func (n Node) Memo() bool { return n.n != nil && n.n.kind == kindMemo }
+// IsMemo reports whether n is a memo.
+func IsMemo(n Node) bool { return n.n != nil && n.n.kind == kindMemo }
