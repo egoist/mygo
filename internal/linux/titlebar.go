@@ -69,7 +69,7 @@ func (w *window) newControls() {
 func (w *window) layoutControls() {
 	c := w.controls
 	start, end := buttonLayout()
-	if w.b.compositorDecorates {
+	if w.b.prefersServerDecorations() {
 		start, end = "", ""
 	}
 	for side, buttons := range [2]string{start, end} {
@@ -191,10 +191,21 @@ func buttonLayout() (start, end string) {
 	return windowButtons(before), windowButtons(after)
 }
 
+func (b *Backend) prefersServerDecorations() bool {
+	if !b.onWayland || b.onKWin || !b.hasServerDecoration {
+		return false
+	}
+	if !b.decorationsChecked {
+		b.decorationsChecked = true
+		b.compositorDecorates = serverDecorates()
+	}
+	return b.compositorDecorates
+}
+
 // WindowButtons returns the buttons of the desktop's layout, none where a
 // tiling compositor decorates windows itself (platform.WindowButtonsBackend).
 func (b *Backend) WindowButtons() (start, end []string) {
-	if b.compositorDecorates {
+	if b.prefersServerDecorations() {
 		return nil, nil
 	}
 	s, e := buttonLayout()

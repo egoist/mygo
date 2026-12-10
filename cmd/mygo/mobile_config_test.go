@@ -49,6 +49,10 @@ func TestMobileConfigValidate(t *testing.T) {
 		`{"ios": {"launchScreen": {"background": "red"}}}`:                        "launchScreen.background",
 		`{"ios": {"backgroundModes": ["not one"]}}`:                               "backgroundModes",
 		`{"android": {"appLinks": ["https://example.com"]}}`:                      "appLinks",
+		`{"android": {"appLinks": ["example.com/"]}}`:                             "appLinks",
+		`{"android": {"appLinks": ["example.com//s"]}}`:                           "appLinks",
+		`{"android": {"appLinks": ["example.com/s?x"]}}`:                          "appLinks",
+		`{"android": {"appLinks": ["https://example.com/s"]}}`:                    "appLinks",
 		`{"android": {"adaptiveIcon": {"background": "#000"}}}`:                   "foreground",
 		`{"android": {"adaptiveIcon": {"foreground": "a.png"}}}`:                  "background",
 		`{"android": {"adaptiveIcon": {"foreground": "a", "background": "#12"}}}`: "background",
@@ -65,7 +69,7 @@ func TestMobileConfigValidate(t *testing.T) {
 	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{
 		"ios": {"associatedDomains": ["example.com", "webcredentials:example.com", "applinks:*.example.com?mode=developer"],
 			"launchScreen": {"background": "#102030"}, "backgroundModes": ["audio"]},
-		"android": {"appLinks": ["example.com", "*.example.org"], "splash": "#fff", "launcherAlias": "com.example.old.MainActivity",
+		"android": {"appLinks": ["example.com", "*.example.org", "example.net/s", "example.net/open/app"], "splash": "#fff", "launcherAlias": "com.example.old.MainActivity",
 			"adaptiveIcon": {"foreground": "fg.png", "background": "#102030"}}
 	}`))
 	if _, err := loadConfig(dir); err != nil {
@@ -95,6 +99,21 @@ func TestAndroidManifestOfConfig(t *testing.T) {
 	c.Android.Splash = "#102030"
 	if m := string(androidManifest(c, nil)); !strings.Contains(m, `android:theme="@style/`+androidSplashTheme+`"`) {
 		t.Errorf("no splash theme:\n%s", m)
+	}
+}
+
+// An app link with a path opens only that path in the app; the host's
+// other pages stay in the browser.
+func TestAndroidAppLinkPath(t *testing.T) {
+	c := &Config{Android: Android{AppLinks: []string{"example.com/s", "example.org"}}}
+	m := string(androidManifest(c, nil))
+	for _, want := range []string{
+		`<data android:scheme="https" android:host="example.com" android:path="/s" />`,
+		`<data android:scheme="https" android:host="example.org" />`,
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("no %s in:\n%s", want, m)
+		}
 	}
 }
 
@@ -223,6 +242,38 @@ func TestAndroidSplashWithoutIcon(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(res, "values", "mygo_splash_color.xml")); err == nil {
 		t.Error("a color without android.splash")
+	}
+}
+
+// android.splashDark is the splash screen's color in dark mode, a color
+// of values-night; without it, dark mode shows android.splash too.
+func TestAndroidSplashDark(t *testing.T) {
+	res := t.TempDir()
+	if err := writeAndroidSplash(res, Android{Splash: "#f0f0f0", SplashDark: "#101010"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"values": "#f0f0f0", "values-night": "#101010"} {
+		data, err := os.ReadFile(filepath.Join(res, name, "mygo_splash_color.xml"))
+		if err != nil || !strings.Contains(string(data), `<color name="mygo_splash">`+want+`</color>`) {
+			t.Errorf("%s: %s, %v", name, data, err)
+		}
+	}
+	res = t.TempDir()
+	if err := writeAndroidSplash(res, Android{Splash: "#f0f0f0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(res, "values-night")); err == nil {
+		t.Error("without android.splashDark, a color for dark mode")
+	}
+	dir := t.TempDir()
+	for cfg, want := range map[string]string{
+		`{"android": {"splash": "#f0f0f0", "splashDark": "dark"}}`: "android.splashDark",
+		`{"android": {"splashDark": "#101010"}}`:                   "android.splashDark needs android.splash",
+	} {
+		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(cfg))
+		if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", cfg, err)
+		}
 	}
 }
 

@@ -189,6 +189,21 @@ export default defineConfig({
 
 `mygo build` 会生成应用包，为它签名，再放进一个磁盘映像；磁盘映像的窗口会提示用户把应用拖到“应用程序”文件夹。
 
+### 安装包
+
+`macos.formats` 中有 `"pkg"` 时，`mygo build` 还会把应用打成一个安装包 `my-app-1.2.0-arm64.pkg`（命名方式与磁盘映像相同），它把应用安装到 /Applications。Mac App Store 只接受安装包形式的应用，设备管理服务（Jamf、Intune）也安装这种包。安装包由 macOS 自带的 `productbuild` 生成，并用 `macos.installerIdentity` 签名：在 Mac App Store 以外分发时用 Developer ID Installer 身份，设置了 `macos.notarize` 时还会对它进行公证；面向 Mac App Store 时用 3rd Party Mac Developer Installer 身份。没有设置身份时，安装包不签名。
+
+```ts
+export default defineConfig({
+  macos: {
+    signingIdentity: "Developer ID Application: Jane Doe (TEAMID)",
+    installerIdentity: "Developer ID Installer: Jane Doe (TEAMID)",
+    formats: ["dmg", "pkg"],
+    notarize: { keychainProfile: "notary" },
+  },
+});
+```
+
 ### 签名与公证
 
 默认使用 ad hoc 签名，应用能在构建它的 Mac 上运行，但会在其他 Mac 上被 Gatekeeper 拦截。要分发应用，应使用 [Apple Developer Program](https://developer.apple.com/programs/) 提供的 Developer ID 签名，并提交 Apple 公证：

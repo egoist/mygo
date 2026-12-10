@@ -17,8 +17,9 @@ import (
 // with OnPointer), drags it. Past the content's ends the content follows
 // less and less far, and goes back as the finger lifts (overscrollKind).
 // Lifted while it moves, it flings the content on, which slows down as
-// UIKit's decelerates (UIScrollView.DecelerationRate.normal), from frame
-// to frame. Held still it long-presses.
+// the system's scroll views do: as UIKit's decelerates on iOS
+// (UIScrollView.DecelerationRate.normal), along OverScroller's spline on
+// Android (touch_spline.go). Held still it long-presses.
 //
 // Desktops send no touches: a window has fingers (engine.touch) only
 // where the platform has touch screens (touch_mobile.go sets newTouch),
@@ -57,7 +58,8 @@ const (
 	touchSlop = 8
 	// flingDecay is how much of its speed a fling keeps each millisecond,
 	// UIKit's normal deceleration; flingStop the speed, in DIPs a second,
-	// under which it stops.
+	// under which it stops. Android's flings follow a spline instead
+	// (androidSpline).
 	flingDecay = 0.998
 	flingStop  = 20
 	// pressDelay is how long a finger on what scrolls waits before it
@@ -257,6 +259,9 @@ type fling struct {
 	x, y   float32
 	vx, vy float32 // DIPs a second
 	at     time.Time
+	// spline is each axis's way along OverScroller's spline from at, on
+	// Android; iOS's flings decay instead.
+	spline [2]splineAxis
 }
 
 // enableTouch has the window follow fingers.
@@ -472,8 +477,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			}
 			// The content moves slower than the finger, on the band.
 			f.startBounce(was.target, vx*o.bandSlope(0, f.e, was.target), vy*o.bandSlope(1, f.e, was.target))
-		} else if math.Hypot(float64(vx), float64(vy)) > flingStop && !e.reduceMotion {
+		} else if vx, vy, ok := flingSpeed(vx, vy); ok && !e.reduceMotion {
 			f.fl = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: f.now()}
+			if overscrollKind == overscrollStretch {
+				f.fl.spline = [2]splineAxis{androidSpline(vx, e.scale), androidSpline(vy, e.scale)}
+			}
 			f.stepAt = f.now()
 			e.fingersMove = true
 			e.wake()
@@ -1168,27 +1176,38 @@ func (f *fingers) flingStep(now time.Time) bool {
 	if !fl.on {
 		return false
 	}
-	ms := float32(now.Sub(fl.at).Seconds() * 1000)
-	if ms <= 0 {
+	var dx, dy float32
+	ends := false
+	if overscrollKind == overscrollStretch {
+		dx, dy, ends = fl.splineStep(now)
+		if dx == 0 && dy == 0 {
+			fl.on = !ends
+			return fl.on
+		}
+	} else {
+		ms := float32(now.Sub(fl.at).Seconds() * 1000)
+		if ms <= 0 {
+			fl.at = now
+			return true
+		}
+		// The distance of a speed decaying by flingDecay each millisecond.
+		k := float32(math.Pow(flingDecay, float64(ms)))
+		scale := (1 - k) / -float32(math.Log(flingDecay)) / 1000
+		dx, dy = fl.vx*scale, fl.vy*scale
+		if dx == 0 && dy == 0 {
+			// Too soon after the last to move it: the time adds up to the
+			// next frame.
+			return true
+		}
 		fl.at = now
-		return true
+		fl.vx, fl.vy = fl.vx*k, fl.vy*k
+		ends = math.Hypot(float64(fl.vx), float64(fl.vy)) < flingStop
 	}
-	// The distance of a speed decaying by flingDecay each millisecond.
-	k := float32(math.Pow(flingDecay, float64(ms)))
-	scale := (1 - k) / -float32(math.Log(flingDecay)) / 1000
-	dx, dy := fl.vx*scale, fl.vy*scale
-	if dx == 0 && dy == 0 {
-		// Too soon after the last to move it: the time adds up to the
-		// next frame.
-		return true
-	}
-	fl.at = now
-	fl.vx, fl.vy = fl.vx*k, fl.vy*k
 	axes := panAxes(0)
-	if fl.vx != 0 {
+	if dx != 0 {
 		axes |= panX
 	}
-	if fl.vy != 0 {
+	if dy != 0 {
 		axes |= panY
 	}
 	if !f.pan(fl.target, axes, fl.x, fl.y, dx, dy, true) {
@@ -1207,7 +1226,7 @@ func (f *fingers) flingStep(now time.Time) bool {
 		}
 		return false
 	}
-	if math.Hypot(float64(fl.vx), float64(fl.vy)) < flingStop {
+	if ends {
 		fl.on = false
 		return false
 	}

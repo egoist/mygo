@@ -27,7 +27,14 @@ func Text[V StringValue](v V) Element {
 				return el
 			}
 		}
-		e.setText(id, s)
+		if e.n(id).kind == kindText {
+			// Fresh text node: c.add already marked parent and left id dirty
+			// with tcache.ok == false. Inside a RichText, c.add turns it into
+			// kindRun, which still needs setText to notify e.inline.runChanged.
+			e.texts[id] = s
+		} else {
+			e.setText(id, s)
+		}
 		return el
 	}
 	bindString(v, func(s string) { e.setText(id, s) })
