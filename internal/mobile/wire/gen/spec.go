@@ -193,6 +193,11 @@ var calls = []msg{
 		args: []field{f("ID", "int"), f("Index", "int"), f("Animated", "bool")}},
 	{name: "SetTitleScroll", doc: "updates the host navigation bar's scroll offset for large title collapse",
 		args: []field{f("ID", "int"), f("Y", "float")}},
+	{name: "PictureInPicture", doc: "readies picture in picture for Player, the AVPlayer of a video window ID shows at X, Y, Width, Height, auto-starting in the background when Auto",
+		args: []field{f("ID", "int"), f("Player", "int"), f("X", "float"), f("Y", "float"), f("Width", "float"), f("Height", "float"), f("Auto", "bool")}},
+	{name: "ReleasePictureInPicture", doc: "stops and forgets Player's picture in picture", args: []field{f("Player", "int")}},
+	{name: "TogglePictureInPicture", doc: "moves Player's video into or out of picture in picture", args: []field{f("Player", "int")}},
+	{name: "PictureInPictureRestored", doc: "the app shows Player's video again: the system may finish restoring it", args: []field{f("Player", "int")}},
 }
 
 // events go from the host to Go.
@@ -292,6 +297,8 @@ var events = []msg{
 		args: []field{f("ID", "int")}},
 	{name: "SheetDetent", doc: "the user moved a sheet to Detents[Index]",
 		args: []field{f("ID", "int"), f("Index", "int")}},
+	{name: "PictureInPictureChanged", doc: "Player's video went into or out of picture in picture", args: []field{f("Player", "int"), f("Active", "bool")}},
+	{name: "PictureInPictureRestore", doc: "the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored", args: []field{f("Player", "int")}},
 	{name: "ScrollsAt", doc: "whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)", wait: true,
 		args: []field{f("ID", "int"), f("X", "float"), f("Y", "float"), f("DY", "float")}, reply: []field{f("Taken", "bool")}},
 }

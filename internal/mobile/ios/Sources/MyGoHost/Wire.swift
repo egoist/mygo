@@ -1334,6 +1334,50 @@ public struct SetTitleScrollCall {
     }
 }
 
+public struct PictureInPictureCall {
+    public var id: Int = 0
+    public var player: Int = 0
+    public var x: Double = 0
+    public var y: Double = 0
+    public var width: Double = 0
+    public var height: Double = 0
+    public var auto: Bool = false
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        player = r.int()
+        x = r.float()
+        y = r.float()
+        width = r.float()
+        height = r.float()
+        auto = r.bool()
+    }
+}
+
+public struct ReleasePictureInPictureCall {
+    public var player: Int = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        player = r.int()
+    }
+}
+
+public struct TogglePictureInPictureCall {
+    public var player: Int = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        player = r.int()
+    }
+}
+
+public struct PictureInPictureRestoredCall {
+    public var player: Int = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        player = r.int()
+    }
+}
+
 /// The calls Go makes of the host, on the main thread.
 public protocol HostCalls: AnyObject {
     /// the app's bundle and the system's settings, asked once at start
@@ -1483,6 +1527,14 @@ public protocol HostCalls: AnyObject {
     func setSheetDetent(_ c: SetSheetDetentCall)
     /// updates the host navigation bar's scroll offset for large title collapse
     func setTitleScroll(_ c: SetTitleScrollCall)
+    /// readies picture in picture for Player, the AVPlayer of a video window ID shows at X, Y, Width, Height, auto-starting in the background when Auto
+    func pictureInPicture(_ c: PictureInPictureCall)
+    /// stops and forgets Player's picture in picture
+    func releasePictureInPicture(_ c: ReleasePictureInPictureCall)
+    /// moves Player's video into or out of picture in picture
+    func togglePictureInPicture(_ c: TogglePictureInPictureCall)
+    /// the app shows Player's video again: the system may finish restoring it
+    func pictureInPictureRestored(_ c: PictureInPictureRestoredCall)
 }
 
 /// Runs a call on h and encodes its reply, nil for a call not waited for.
@@ -1768,6 +1820,18 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         return nil
     case 93:
         h.setTitleScroll(SetTitleScrollCall(&r))
+        return nil
+    case 94:
+        h.pictureInPicture(PictureInPictureCall(&r))
+        return nil
+    case 95:
+        h.releasePictureInPicture(ReleasePictureInPictureCall(&r))
+        return nil
+    case 96:
+        h.togglePictureInPicture(TogglePictureInPictureCall(&r))
+        return nil
+    case 97:
+        h.pictureInPictureRestored(PictureInPictureRestoredCall(&r))
         return nil
     default:
         return nil
@@ -2299,10 +2363,25 @@ public enum Event {
         w.int(index)
         return w.buf
     }
+    /// Player's video went into or out of picture in picture
+    public static func pictureInPictureChanged(player: Int, active: Bool) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(65)
+        w.int(player)
+        w.bool(active)
+        return w.buf
+    }
+    /// the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored
+    public static func pictureInPictureRestore(player: Int) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(66)
+        w.int(player)
+        return w.buf
+    }
     /// whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)
     public static func scrollsAt(id: Int, x: Double, y: Double, dy: Double) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(65)
+        w.uvarint(67)
         w.int(id)
         w.float(x)
         w.float(y)

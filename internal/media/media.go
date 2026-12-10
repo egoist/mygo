@@ -53,6 +53,15 @@ type Engine interface {
 	Close() error
 }
 
+// A SystemPlayer is an Engine playing with the system's player (AVPlayer).
+type SystemPlayer interface {
+	// SystemPlayer returns the player object, valid until Close.
+	SystemPlayer() uintptr
+	// Followed reports whether it plays, and if the system played or
+	// paused it since: picture in picture's buttons, a call, headphones.
+	Followed() (playing, changed bool)
+}
+
 // A Picture is a frame of video where the engine left it.
 type Picture struct {
 	Surface *scene.Surface
