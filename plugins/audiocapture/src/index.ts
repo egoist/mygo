@@ -80,8 +80,8 @@ export interface VADOptions {
   silenceTimeoutMs?: number;
   /** Only trigger silenceTimeoutMs after at least one speech segment. */
   requireSpeechForTimeout?: boolean;
-  /** Milliseconds of audio buffered before speech onset when trimSilence is true. */
-  preRollMs?: number;
+	/** Milliseconds of audio buffered before speech onset when trimSilence is true (0-5000). */
+	preRollMs?: number;
   /** Omit non-speech chunks from output and flush preRoll before speech. */
   trimSilence?: boolean;
 }
@@ -105,6 +105,8 @@ export interface CaptureOptions {
   highPass?: boolean;
   /** Stream PCM chunks to JavaScript (default true in startCapture, false in recordToFile). */
   streamPCM?: boolean;
+  /** Maximum decoded PCM chunks buffered when iteration lags (default 256; oldest dropped). */
+  maxQueueChunks?: number;
   /** Optional plain filename to stream WAV directly to disk in the plugin's Directory. */
   fileName?: string;
   wavEncoding?: WAVEncoding;
@@ -127,6 +129,7 @@ export type AudioCaptureErrorCode =
   | "no-device"
   | "device-not-found"
   | "invalid-file"
+  | "invalid-option"
   | "unsupported"
   | "io";
 
@@ -167,6 +170,8 @@ export interface CaptureResult {
 export interface CaptureSession extends AsyncIterable<AudioChunk> {
   readonly id: string;
   readonly format: AudioFormat;
+  /** Number of decoded PCM chunks dropped on the JS side due to maxQueueChunks overflow. */
+  readonly droppedChunks: number;
   /** Resolves with the final CaptureResult once capture ends, or rejects on error. */
   readonly closed: Promise<CaptureResult>;
   pause(): Promise<void>;
@@ -209,6 +214,7 @@ const errorCodes: readonly string[] = [
   "no-device",
   "device-not-found",
   "invalid-file",
+  "invalid-option",
   "unsupported",
   "io",
 ];
@@ -239,10 +245,21 @@ export function float32ToPCM16(src: Float32Array): Int16Array {
     } else if (v <= -1) {
       out[i] = -32768;
     } else {
-      out[i] = Math.round(v * 32768);
+      const rounded = Math.round(v * 32768);
+      out[i] = rounded > 32767 ? 32767 : rounded < -32768 ? -32768 : rounded;
     }
   }
   return out;
+}
+
+function safeInvoke<T extends unknown[]>(cb: (...args: T) => void, ...args: T): void {
+  try {
+    cb(...args);
+  } catch (err) {
+    queueMicrotask(() => {
+      throw err;
+    });
+  }
 }
 
 /** Lists available native audio capture devices (microphones and system loopback). */
@@ -258,6 +275,9 @@ export async function listDevices(): Promise<AudioDevice[]> {
 export async function startCapture(options: CaptureOptions = {}): Promise<CaptureSession> {
   if (options.signal?.aborted) throw options.signal.reason;
   const streamPCM = options.streamPCM ?? true;
+  const rawMax = options.maxQueueChunks;
+  const maxQueue =
+    typeof rawMax === "number" && Number.isFinite(rawMax) && rawMax >= 1 ? Math.floor(rawMax) : 256;
   const parts = new Channel<StreamPart>();
   const iter = parts[Symbol.asyncIterator]();
 
@@ -319,32 +339,57 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
   // Avoid unhandled rejections before callers await closed/stop.
   done.catch(() => {});
 
-  // Wait for the initial "ready" part so startup errors reject startCapture immediately.
-  const first = await iter.next();
-  if (first.done || first.value.type !== "ready") {
+  // Wait for the initial "ready" part, racing against `done` so local call
+  // failures (e.g., request serialization errors) reject immediately instead
+  // of leaving iter.next() pending forever.
+  const firstOrDone = await Promise.race([
+    iter.next().then((r) => ({ kind: "part" as const, r })),
+    done.then(
+      () => ({ kind: "ended" as const }),
+      (err) => ({ kind: "rejected" as const, err }),
+    ),
+  ]);
+  if (firstOrDone.kind === "rejected") {
+    parts.close();
+    throw firstOrDone.err;
+  }
+  if (firstOrDone.kind === "ended" || firstOrDone.r.done || firstOrDone.r.value.type !== "ready") {
+    parts.close();
     await done;
     throw new AudioCaptureError("io", "audio capture ended before starting");
   }
+  const first = firstOrDone.r;
   sessionId = first.value.id ?? "";
   if (first.value.format) format = first.value.format;
 
-  // Dispatch non-audio events cleanly and buffer audio chunks for AsyncIterable consumers.
+  // Dispatch non-audio events safely and buffer PCM chunks in a bounded queue
+  // with FIFO multi-waiter support.
   const queue: AudioChunk[] = [];
-  let waitResolve: ((res: IteratorResult<AudioChunk>) => void) | null = null;
+  const waiters: Array<(res: IteratorResult<AudioChunk>) => void> = [];
+  let droppedChunks = 0;
   let pumpDone = false;
 
   const pushChunk = (chunk: AudioChunk) => {
-    if (waitResolve) {
-      const r = waitResolve;
-      waitResolve = null;
-      r({ value: chunk, done: false });
-    } else if (streamPCM) {
-      queue.push(chunk);
+    if (waiters.length > 0) {
+      const resolve = waiters.shift()!;
+      resolve({ value: chunk, done: false });
+      return;
     }
+    if (!streamPCM) return;
+    if (queue.length >= maxQueue) {
+      queue.shift();
+      droppedChunks++;
+    }
+    queue.push(chunk);
   };
 
   // Defer starting the pump to a microtask so synchronous listener registration
   // immediately after `await startCapture()` never misses early events.
+  let resolvePump!: () => void;
+  const pumpFinished = new Promise<void>((resolve) => {
+    resolvePump = resolve;
+  });
+
   queueMicrotask(() => {
     void (async () => {
       try {
@@ -355,38 +400,55 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
           const pos = p.positionMs ?? 0;
           const speaking = p.speaking ?? false;
           if (p.type === "speech-start") {
-            for (const cb of speechStartListeners) cb(pos);
+            for (const cb of speechStartListeners) safeInvoke(cb, pos);
             continue;
           }
           if (p.type === "speech-end") {
-            for (const cb of speechEndListeners) cb(pos, p.durationMs ?? 0);
+            for (const cb of speechEndListeners) safeInvoke(cb, pos, p.durationMs ?? 0);
             continue;
           }
           if (p.level) {
-            for (const cb of levelListeners) cb(p.level, pos, speaking);
+            for (const cb of levelListeners) safeInvoke(cb, p.level, pos, speaking);
           }
           if (p.type === "audio" && p.pcm16) {
-            const pcm16 = decodeBase64PCM16(p.pcm16);
-            const lvl = p.level ?? { peak: 0, rms: 0, peakDB: -100, rmsDB: -100, clipped: false };
-            pushChunk({
-              pcm16,
-              float32: () => pcm16ToFloat32(pcm16),
-              level: lvl,
-              positionMs: pos,
-              speaking,
-            });
+            try {
+              const pcm16 = decodeBase64PCM16(p.pcm16);
+              const lvl = p.level ?? { peak: 0, rms: 0, peakDB: -100, rmsDB: -100, clipped: false };
+              pushChunk({
+                pcm16,
+                float32: () => pcm16ToFloat32(pcm16),
+                level: lvl,
+                positionMs: pos,
+                speaking,
+              });
+            } catch {
+              // Ignore malformed chunk rather than stranding the native session.
+            }
           }
         }
       } finally {
         pumpDone = true;
-        if (waitResolve) {
-          const r = waitResolve;
-          waitResolve = null;
-          r({ value: undefined, done: true });
+        while (waiters.length > 0) {
+          waiters.shift()!({ value: undefined, done: true });
         }
+        resolvePump();
       }
     })();
   });
+
+  // Ensure closed settles only after both the Go call and JS event pump finish
+  // so listeners and queue state are complete when callers await closed/stop.
+  const settled = done.then(
+    async (res) => {
+      await pumpFinished;
+      return res;
+    },
+    async (err) => {
+      await pumpFinished;
+      throw err;
+    },
+  );
+  settled.catch(() => {});
 
   const control = (action: string, gain = 0) =>
     call<void>("plugin:audiocapture.Control", { id: sessionId, action, gain });
@@ -398,17 +460,25 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
     get format() {
       return format;
     },
-    closed: done,
+    get droppedChunks() {
+      return droppedChunks;
+    },
+    closed: settled,
     pause: () => control("pause"),
     resume: () => control("resume"),
     setMuted: (muted: boolean) => control(muted ? "mute" : "unmute"),
     setGain: (gain: number) => control("gain", gain),
     async stop(): Promise<CaptureResult> {
       if (!finished) {
-        await control("stop").catch(() => {});
-        parts.close();
+        // Request graceful stop via Control so Go flushes buffered tail frames
+        // and finalizes WAV files; only abort the channel if Control fails.
+        try {
+          await control("stop");
+        } catch {
+          parts.close();
+        }
       }
-      return done;
+      return settled;
     },
     onLevel(cb) {
       levelListeners.add(cb);
@@ -431,13 +501,19 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
             return { value: undefined, done: true };
           }
           const res = await new Promise<IteratorResult<AudioChunk>>((resolve) => {
-            waitResolve = resolve;
+            waiters.push(resolve);
           });
           if (res.done) await done;
           return res;
         },
         async return(): Promise<IteratorResult<AudioChunk>> {
-          if (!finished) parts.close();
+          if (!finished) {
+            try {
+              await control("stop");
+            } catch {
+              parts.close();
+            }
+          }
           await done.catch(() => {});
           return { value: undefined, done: true };
         },

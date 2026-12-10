@@ -1,6 +1,7 @@
 // Package audiocapture captures audio from microphones, line-in inputs, and
-// system/desktop audio (loopback) with no cgo, low latency, and zero
-// allocations on the capture hot path.
+// system/desktop audio (loopback) with no cgo on desktops and browsers, low
+// latency, and zero heap allocations on the core Go DSP primitives (RingBuffer,
+// Resampler, ComputeLevel, Float32ToPCM16, Float32ToPCM24, VAD, and WAVWriter).
 //
 // It works in Go and native UI apps directly (no mygo.Use needed), and also
 // exports [Plugin] and [New] for webview pages using @mygo-plugins/audiocapture.

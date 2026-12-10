@@ -359,14 +359,53 @@ func (r *Resampler) Reset() {
 }
 
 // MaxOutputSamples returns an upper bound on the number of float32 samples
-// Process will produce for an input slice of len(src) float32 samples.
+// Process will produce for an input slice of len(src) float32 samples,
+// including any backlog currently retained in the filter history.
 func (r *Resampler) MaxOutputSamples(srcSamples int) int {
 	srcFrames := srcSamples / r.srcFmt.Channels
 	if r.srcFmt.SampleRate == r.dstFmt.SampleRate {
 		return srcFrames * r.dstFmt.Channels
 	}
-	dstFrames := int(math.Ceil(float64(srcFrames)/r.ratio)) + r.halfTap + 4
+	pendingSrc := float64(r.histLen) - r.phase + float64(srcFrames)
+	if pendingSrc < 0 {
+		pendingSrc = 0
+	}
+	dstFrames := int(math.Ceil(pendingSrc/r.ratio)) + r.halfTap + 4
 	return dstFrames * r.dstFmt.Channels
+}
+
+// Flush drains any remaining delayed output frames from the FIR lookahead
+// buffer by zero-padding the tail, preserving exact output frame counts at EOF.
+// Reset the resampler before reusing it after Flush.
+func (r *Resampler) Flush(dst []float32) int {
+	if r.srcFmt.SampleRate == r.dstFmt.SampleRate || r.histLen <= r.halfTap {
+		return 0
+	}
+	dstCh := r.dstFmt.Channels
+	// Append halfTap zero frames so phase can advance right up to the end of
+	// the real input frames (which ended at r.histLen before padding).
+	realEnd := float64(r.histLen)
+	for range r.halfTap * dstCh {
+		r.hist = append(r.hist, 0)
+	}
+	r.histLen += r.halfTap
+
+	maxOutFrames := len(dst) / dstCh
+	outFrames := r.convolve(dst, maxOutFrames, realEnd)
+
+	// Discard consumed history frames.
+	discard := int(math.Floor(r.phase)) - r.halfTap
+	if discard > 0 {
+		if discard > r.histLen {
+			discard = r.histLen
+		}
+		rem := r.histLen - discard
+		copy(r.hist[:rem*dstCh], r.hist[discard*dstCh:r.histLen*dstCh])
+		r.histLen = rem
+		r.hist = r.hist[:rem*dstCh]
+		r.phase -= float64(discard)
+	}
+	return outFrames * dstCh
 }
 
 // Process converts src (interleaved in srcFmt) into dst (interleaved in dstFmt),
@@ -403,8 +442,27 @@ func (r *Resampler) Process(dst, src []float32) int {
 
 	// Produce output frames while we have at least halfTap lookahead frames.
 	maxOutFrames := len(dst) / dstCh
-	outFrames := 0
 	limit := float64(r.histLen - r.halfTap)
+	outFrames := r.convolve(dst, maxOutFrames, limit)
+
+	// Discard consumed history frames, keeping halfTap frames before phase.
+	discard := int(math.Floor(r.phase)) - r.halfTap
+	if discard > 0 {
+		if discard > r.histLen {
+			discard = r.histLen
+		}
+		rem := r.histLen - discard
+		copy(r.hist[:rem*dstCh], r.hist[discard*dstCh:r.histLen*dstCh])
+		r.histLen = rem
+		r.hist = r.hist[:rem*dstCh]
+		r.phase -= float64(discard)
+	}
+	return outFrames * dstCh
+}
+
+func (r *Resampler) convolve(dst []float32, maxOutFrames int, limit float64) int {
+	dstCh := r.dstFmt.Channels
+	outFrames := 0
 	kernel := r.kernel
 	maxKIdx := len(kernel) - 2
 	hist := r.hist
@@ -472,20 +530,7 @@ func (r *Resampler) Process(dst, src []float32) int {
 		outFrames++
 		r.phase += r.ratio
 	}
-
-	// Discard consumed history frames, keeping halfTap frames before phase.
-	discard := int(math.Floor(r.phase)) - r.halfTap
-	if discard > 0 {
-		if discard > r.histLen {
-			discard = r.histLen
-		}
-		rem := r.histLen - discard
-		copy(r.hist[:rem*dstCh], r.hist[discard*dstCh:r.histLen*dstCh])
-		r.histLen = rem
-		r.hist = r.hist[:rem*dstCh]
-		r.phase -= float64(discard)
-	}
-	return outFrames * dstCh
+	return outFrames
 }
 
 func convertChannels(dst, src []float32, srcCh, dstCh int) {

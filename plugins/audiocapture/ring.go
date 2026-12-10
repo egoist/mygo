@@ -54,22 +54,36 @@ func (r *RingBuffer) Available() int {
 // consumer fell behind and the buffer was full.
 func (r *RingBuffer) Dropped() uint64 { return r.dropped.Load() }
 
-// Reset clears any buffered samples. Call only when no concurrent Write is active.
+// Reset clears any buffered samples and resets the drop counter. Call only when
+// neither Write nor Read is running concurrently.
 func (r *RingBuffer) Reset() {
-	r.read.Store(r.write.Load())
+	w := r.write.Load()
+	r.read.Store(w)
+	r.dropped.Store(0)
 }
 
 // Write appends as many samples from src as fit without overwriting unread data.
 // Any overflow samples are counted in Dropped. It returns the number of samples
 // written. Write never allocates and never blocks.
 func (r *RingBuffer) Write(src []float32) int {
-	n := len(src)
+	return r.WriteAligned(src, 1)
+}
+
+// WriteAligned appends whole stride-sample frames from src without overwriting
+// unread data or splitting a multi-channel frame across an overflow boundary.
+// Any dropped samples are counted in Dropped. Never allocates and never blocks.
+func (r *RingBuffer) WriteAligned(src []float32, stride int) int {
+	if stride < 1 {
+		stride = 1
+	}
+	n := len(src) - len(src)%stride
 	if n == 0 {
 		return 0
 	}
 	w := r.write.Load()
 	rd := r.read.Load()
 	free := len(r.buf) - int(w-rd)
+	free -= free % stride
 	if free <= 0 {
 		r.dropped.Add(uint64(n))
 		return 0

@@ -8,13 +8,15 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall/js"
 	"unsafe"
 )
 
 // Browsers capture audio via MediaDevices (getUserMedia / getDisplayMedia) and
 // an AudioWorkletProcessor that streams interleaved Float32Array chunks to Go
-// without blocking the main browser thread.
+// without blocking the main browser thread. Track "ended" events and AudioContext
+// resume failures are propagated so Read() never hangs when capture stops.
 
 type jsBackend struct{}
 
@@ -134,20 +136,36 @@ func (jsBackend) Devices() ([]Device, error) {
 }
 
 type jsCaptureStream struct {
-	format  Format
-	ctx     js.Value
-	stream  js.Value
-	node    js.Value
-	srcNode js.Value
-	onMsg   js.Func
-
-	chunks   chan []float32
-	left     []float32
+	format   Format
+	ctx      js.Value
+	stream   js.Value
+	node     js.Value
+	srcNode  js.Value
+	tracks   []js.Value
+	onMsg    js.Func
+	onEnded  js.Func
+	ring     *RingBuffer
+	readyCh  chan struct{}
 	closedCh chan struct{}
 	once     sync.Once
+
+	errMu     sync.Mutex
+	streamErr error
+	errCh     chan struct{}
+	errOnce   sync.Once
+	stopping  atomic.Bool
 }
 
-func (jsBackend) Open(req StreamRequest) (Stream, error) {
+func (s *jsCaptureStream) fail(err error) {
+	s.errOnce.Do(func() {
+		s.errMu.Lock()
+		s.streamErr = err
+		s.errMu.Unlock()
+		close(s.errCh)
+	})
+}
+
+func (jsBackend) Open(req StreamRequest) (outStream Stream, retErr error) {
 	md := js.Global().Get("navigator").Get("mediaDevices")
 	if !md.Truthy() {
 		return nil, errors.New("audiocapture: browser has no navigator.mediaDevices")
@@ -179,12 +197,21 @@ func (jsBackend) Open(req StreamRequest) (Stream, error) {
 		return nil, err
 	}
 
-	stopTracks := func() {
-		tracks := mediaStream.Call("getTracks")
-		for i := range tracks.Length() {
-			tracks.Index(i).Call("stop")
+	var ctx js.Value
+	ok := false
+	defer func() {
+		if !ok {
+			if mediaStream.Truthy() {
+				tracks := mediaStream.Call("getTracks")
+				for i := range tracks.Length() {
+					tracks.Index(i).Call("stop")
+				}
+			}
+			if ctx.Truthy() {
+				ctx.Call("close")
+			}
 		}
-	}
+	}()
 
 	// For getDisplayMedia, stop any unwanted video tracks immediately.
 	if req.SystemAudio || req.DeviceID == "system" {
@@ -193,15 +220,12 @@ func (jsBackend) Open(req StreamRequest) (Stream, error) {
 			vTracks.Index(i).Call("stop")
 		}
 		if mediaStream.Call("getAudioTracks").Length() == 0 {
-			stopTracks()
 			return nil, fmt.Errorf("%w: no audio track shared", ErrNoDevice)
 		}
 	}
 
-	ctx := acClass.New(map[string]any{"sampleRate": req.Format.SampleRate, "latencyHint": "interactive"})
+	ctx = acClass.New(map[string]any{"sampleRate": req.Format.SampleRate, "latencyHint": "interactive"})
 	if !ctx.Get("audioWorklet").Truthy() {
-		stopTracks()
-		ctx.Call("close")
 		return nil, errors.New("audiocapture: browser has no AudioWorklet")
 	}
 
@@ -210,8 +234,6 @@ func (jsBackend) Open(req StreamRequest) (Stream, error) {
 	_, err = awaitPromise(ctx.Get("audioWorklet").Call("addModule", url))
 	js.Global().Get("URL").Call("revokeObjectURL", url)
 	if err != nil {
-		stopTracks()
-		ctx.Call("close")
 		return nil, err
 	}
 
@@ -231,18 +253,30 @@ func (jsBackend) Open(req StreamRequest) (Stream, error) {
 	srcNode := ctx.Call("createMediaStreamSource", mediaStream)
 	srcNode.Call("connect", node)
 
+	if strings.EqualFold(ctx.Get("state").String(), "suspended") {
+		if _, err := awaitPromise(ctx.Call("resume")); err != nil {
+			srcNode.Call("disconnect")
+			node.Call("disconnect")
+			return nil, err
+		}
+	}
+
 	s := &jsCaptureStream{
 		format:   actualFmt,
 		ctx:      ctx,
 		stream:   mediaStream,
 		node:     node,
 		srcNode:  srcNode,
-		chunks:   make(chan []float32, 32),
+		ring:     NewRingBuffer(max(actualFmt.SampleRate*actualFmt.Channels, chunkFrames*actualFmt.Channels*8)),
+		readyCh:  make(chan struct{}, 1),
 		closedCh: make(chan struct{}),
+		errCh:    make(chan struct{}),
 	}
 
+	// Reusable scratch buffer for JS->Go copy inside onMsg.
+	var copyScratch []float32
 	s.onMsg = js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if len(args) == 0 {
+		if s.stopping.Load() || len(args) == 0 {
 			return nil
 		}
 		arr := args[0].Get("data")
@@ -250,50 +284,86 @@ func (jsBackend) Open(req StreamRequest) (Stream, error) {
 		if n <= 0 {
 			return nil
 		}
-		buf := make([]float32, n)
+		if cap(copyScratch) < n {
+			copyScratch = make([]float32, n)
+		}
+		buf := copyScratch[:n]
 		dstBytes := unsafe.Slice((*byte)(unsafe.Pointer(&buf[0])), n*4)
 		srcBytes := js.Global().Get("Uint8Array").New(arr.Get("buffer"), arr.Get("byteOffset"), arr.Get("byteLength"))
 		js.CopyBytesToGo(dstBytes, srcBytes)
+		s.ring.WriteAligned(buf, s.format.Channels)
 		select {
-		case s.chunks <- buf:
+		case s.readyCh <- struct{}{}:
 		default:
-			// Drop oldest if Go consumer is stalled rather than blocking browser thread.
 		}
 		return nil
 	})
 	node.Get("port").Set("onmessage", s.onMsg)
-	if strings.EqualFold(ctx.Get("state").String(), "suspended") {
-		ctx.Call("resume")
+
+	// Listen for MediaStreamTrack "ended" (permission revoked / screen-share stopped).
+	s.onEnded = js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		if !s.stopping.Load() {
+			s.fail(fmt.Errorf("%w: media track ended", ErrNoDevice))
+		}
+		return nil
+	})
+	audioTracks := mediaStream.Call("getAudioTracks")
+	if audioTracks.Length() == 0 {
+		s.Close()
+		return nil, fmt.Errorf("%w: no live audio track", ErrNoDevice)
 	}
+	for i := range audioTracks.Length() {
+		tr := audioTracks.Index(i)
+		tr.Call("addEventListener", "ended", s.onEnded)
+		s.tracks = append(s.tracks, tr)
+		if tr.Get("readyState").String() != "live" {
+			s.Close()
+			return nil, fmt.Errorf("%w: media track ended during setup", ErrNoDevice)
+		}
+	}
+
+	ok = true
 	return s, nil
 }
 
 func (s *jsCaptureStream) Format() Format { return s.format }
 
 func (s *jsCaptureStream) Read(dst []float32) (int, error) {
+	ch := s.format.Channels
+	dst = dst[:len(dst)/ch*ch]
 	if len(dst) == 0 {
 		return 0, nil
 	}
-	if len(s.left) > 0 {
-		n := copy(dst, s.left)
-		s.left = s.left[n:]
-		return n, nil
-	}
-	select {
-	case <-s.closedCh:
-		return 0, io.EOF
-	case chunk := <-s.chunks:
-		n := copy(dst, chunk)
-		if n < len(chunk) {
-			s.left = chunk[n:]
+	for {
+		if n := s.ring.Read(dst); n > 0 {
+			return n, nil
 		}
-		return n, nil
+		select {
+		case <-s.closedCh:
+			if n := s.ring.Read(dst); n > 0 {
+				return n, nil
+			}
+			return 0, io.EOF
+		case <-s.errCh:
+			if n := s.ring.Read(dst); n > 0 {
+				return n, nil
+			}
+			s.errMu.Lock()
+			err := s.streamErr
+			s.errMu.Unlock()
+			return 0, err
+		case <-s.readyCh:
+		}
 	}
 }
 
 func (s *jsCaptureStream) Close() error {
 	s.once.Do(func() {
+		s.stopping.Store(true)
 		close(s.closedCh)
+		for _, tr := range s.tracks {
+			tr.Call("removeEventListener", "ended", s.onEnded)
+		}
 		s.node.Get("port").Set("onmessage", js.Null())
 		s.srcNode.Call("disconnect")
 		s.node.Call("disconnect")
@@ -303,6 +373,7 @@ func (s *jsCaptureStream) Close() error {
 		}
 		s.ctx.Call("close")
 		s.onMsg.Release()
+		s.onEnded.Release()
 	})
 	return nil
 }

@@ -3,8 +3,23 @@ import Foundation
 
 final class AudioCapturePlugin: MyGoPlugin {
     private let queue = DispatchQueue(label: "dev.mygo.audiocapture")
+    private let idLock = NSLock()
     private var engine: AVAudioEngine?
-    private var activeID: String?
+    private var _activeID: String?
+    private var starting = false
+
+    private var activeID: String? {
+        get {
+            idLock.lock()
+            defer { idLock.unlock() }
+            return _activeID
+        }
+        set {
+            idLock.lock()
+            _activeID = newValue
+            idLock.unlock()
+        }
+    }
 
     func call(_ method: String, _ args: [String: Any], _ reply: @escaping PluginReply) {
         queue.async {
@@ -14,7 +29,7 @@ final class AudioCapturePlugin: MyGoPlugin {
             case "start":
                 self.start(args, reply)
             case "stop":
-                self.stop(args["id"] as? String)
+                self.stop(args["id"] as? String, emitEnded: false)
                 reply(.success(nil))
             default:
                 reply(.failure(PluginFailure("NoMethod", method)))
@@ -24,7 +39,7 @@ final class AudioCapturePlugin: MyGoPlugin {
 
     private func listDevices(_ reply: @escaping PluginReply) {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
+        try? session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothHFP])
         let inputs = session.availableInputs ?? []
         let currentUID = session.currentRoute.inputs.first?.uid
         let list: [[String: Any]] = inputs.map { port in
@@ -41,10 +56,15 @@ final class AudioCapturePlugin: MyGoPlugin {
     }
 
     private func start(_ args: [String: Any], _ reply: @escaping PluginReply) {
-        stop(nil)
+        if starting || activeID != nil {
+            reply(.failure(PluginFailure("Busy", "an audio capture session is already active")))
+            return
+        }
+        starting = true
         let session = AVAudioSession.sharedInstance()
         let perm = session.recordPermission
         if perm == .denied {
+            starting = false
             reply(.failure(PluginFailure("PermissionDenied", "microphone permission denied")))
             return
         }
@@ -54,6 +74,7 @@ final class AudioCapturePlugin: MyGoPlugin {
                     if granted {
                         self.startEngine(args, reply)
                     } else {
+                        self.starting = false
                         reply(.failure(PluginFailure("PermissionDenied", "microphone permission denied")))
                     }
                 }
@@ -64,9 +85,11 @@ final class AudioCapturePlugin: MyGoPlugin {
     }
 
     private func startEngine(_ args: [String: Any], _ reply: @escaping PluginReply) {
+        defer { starting = false }
+        let id = (args["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothHFP])
             if let devID = args["deviceId"] as? String, !devID.isEmpty,
                let port = session.availableInputs?.first(where: { $0.uid == devID }) {
                 try session.setPreferredInput(port)
@@ -81,6 +104,7 @@ final class AudioCapturePlugin: MyGoPlugin {
         let input = engine.inputNode
         let hwFormat = input.outputFormat(forBus: 0)
         if hwFormat.sampleRate <= 0 || hwFormat.channelCount == 0 {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
             reply(.failure(PluginFailure("NoDevice", "no audio input available")))
             return
         }
@@ -96,17 +120,21 @@ final class AudioCapturePlugin: MyGoPlugin {
             channels: reqChannels,
             interleaved: true
         ) else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
             reply(.failure(PluginFailure("Format", "unsupported audio format")))
             return
         }
 
-        let converter = AVAudioConverter(from: hwFormat, to: targetFmt)
-        let id = UUID().uuidString
+        guard let converter = AVAudioConverter(from: hwFormat, to: targetFmt) else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            reply(.failure(PluginFailure("Format", "failed to create AVAudioConverter")))
+            return
+        }
         self.engine = engine
         self.activeID = id
 
         input.installTap(onBus: 0, bufferSize: tapFrames, format: hwFormat) { [weak self] buffer, _ in
-            guard let self, self.activeID == id, let converter else { return }
+            guard let self, self.activeID == id else { return }
             let ratio = targetFmt.sampleRate / hwFormat.sampleRate
             let outCap = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
             guard let outBuf = AVAudioPCMBuffer(pcmFormat: targetFmt, frameCapacity: outCap) else { return }
@@ -140,18 +168,23 @@ final class AudioCapturePlugin: MyGoPlugin {
                 "channels": Int(reqChannels),
             ]))
         } catch {
-            stop(id)
+            stop(id, emitEnded: false)
             reply(.failure(PluginFailure("StartFailed", error.localizedDescription)))
         }
     }
 
-    private func stop(_ id: String?) {
-        if let id, let activeID, id != activeID { return }
+    private func stop(_ id: String?, emitEnded: Bool) {
+        let cur = activeID
+        if let id, !id.isEmpty, let cur, id != cur { return }
         activeID = nil
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
             self.engine = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        if emitEnded, let cur {
+            PluginHost.emit("audiocapture", "ended", ["id": cur])
         }
     }
 }

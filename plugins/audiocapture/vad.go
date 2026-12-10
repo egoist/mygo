@@ -2,6 +2,17 @@ package audiocapture
 
 import "time"
 
+const (
+	// maxPreRollDuration bounds PreRoll to prevent unbounded allocations.
+	maxPreRollDuration = 5 * time.Second
+	// maxMinSpeechDuration bounds MinSpeech to prevent multi-gigabyte candidate
+	// speech buffers when TrimSilence is enabled.
+	maxMinSpeechDuration = 5 * time.Second
+	// stationaryWindow is how long steady energy must stay within a narrow band
+	// before AdaptiveNoiseFloor treats it as background noise (e.g., HVAC / fan).
+	stationaryWindow = 1200 * time.Millisecond
+)
+
 // VADOptions configures the built-in energy + adaptive noise-floor Voice
 // Activity Detector.
 type VADOptions struct {
@@ -9,8 +20,9 @@ type VADOptions struct {
 	// When AdaptiveNoiseFloor is true, the effective threshold is
 	// max(ThresholdDB, noiseFloorDB + NoiseMarginDB).
 	ThresholdDB float32 `json:"thresholdDB,omitempty"`
-	// AdaptiveNoiseFloor tracks the background noise floor during silence and
-	// adapts the speech threshold automatically to noisy rooms.
+	// AdaptiveNoiseFloor tracks the background noise floor (including steady
+	// stationary background noise above ThresholdDB) and adapts the speech
+	// threshold automatically to noisy rooms.
 	AdaptiveNoiseFloor bool `json:"adaptiveNoiseFloor,omitempty"`
 	// NoiseMarginDB is how many dB above the adaptive noise floor audio must
 	// rise to trigger speech (default 10 dB).
@@ -31,11 +43,12 @@ type VADOptions struct {
 	RequireSpeechForTimeout bool `json:"requireSpeechForTimeout,omitempty"`
 
 	// PreRoll keeps the most recent duration of audio before speech onset so
-	// that when speech starts, the leading syllables are not clipped. Only used
-	// when TrimSilence is true.
+	// that when speech starts, the leading syllables are not clipped. Clamped
+	// to [0, 10s]. Only used when TrimSilence is true.
 	PreRoll time.Duration `json:"preRoll,omitempty"`
 	// TrimSilence, when true, suppresses non-speech frames from OnSamples and
-	// ReadFloat32/ReadPCM16, flushing PreRoll right before speech begins.
+	// ReadFloat32/ReadPCM16, flushing PreRoll + MinSpeech onset frames right
+	// before speech begins.
 	TrimSilence bool `json:"trimSilence,omitempty"`
 }
 
@@ -49,11 +62,23 @@ func (o VADOptions) normalized() VADOptions {
 	if o.MinSpeech == 0 {
 		o.MinSpeech = 100 * time.Millisecond
 	}
+	if o.MinSpeech < 0 {
+		o.MinSpeech = 0
+	}
+	if o.MinSpeech > maxMinSpeechDuration {
+		o.MinSpeech = maxMinSpeechDuration
+	}
 	if o.MinSilence == 0 {
 		o.MinSilence = 400 * time.Millisecond
 	}
+	if o.MinSilence < 0 {
+		o.MinSilence = 0
+	}
 	if o.PreRoll < 0 {
 		o.PreRoll = 0
+	}
+	if o.PreRoll > maxPreRollDuration {
+		o.PreRoll = maxPreRollDuration
 	}
 	return o
 }
@@ -71,16 +96,21 @@ const (
 // VAD is a stateful, zero-allocation Voice Activity Detector. It can be used
 // standalone or automatically via Options.VAD.
 type VAD struct {
-	opts           VADOptions
-	speaking       bool
-	hadSpeech      bool
-	noiseFloorDB   float32
-	aboveDur       time.Duration
-	belowDur       time.Duration
-	speechDur      time.Duration
-	lastSpeechDur  time.Duration
-	silenceTotal   time.Duration
-	timedOut       bool
+	opts          VADOptions
+	speaking      bool
+	hadSpeech     bool
+	noiseFloorDB  float32
+	aboveDur      time.Duration
+	belowDur      time.Duration
+	speechDur     time.Duration
+	lastSpeechDur time.Duration
+	silenceTotal  time.Duration
+	timedOut      bool
+
+	// Minimum-statistics / stationary background tracker for AdaptiveNoiseFloor.
+	steadyRefDB float32
+	steadyDur   time.Duration
+	hasSteady   bool
 }
 
 // NewVAD creates a standalone Voice Activity Detector with opts.
@@ -95,6 +125,32 @@ func NewVAD(opts VADOptions) *VAD {
 // Process feeds one chunk's Level and duration into the detector and returns
 // any state transition event. Zero allocations.
 func (v *VAD) Process(lvl Level, dur time.Duration) VADEvent {
+	// Track stationary background noise: real speech modulates significantly
+	// over >1 s, whereas fans / room hum stay within a narrow +/- 3 dB band.
+	if v.opts.AdaptiveNoiseFloor {
+		if !v.hasSteady {
+			v.steadyRefDB = lvl.RMSDB
+			v.steadyDur = dur
+			v.hasSteady = true
+		} else {
+			diff := lvl.RMSDB - v.steadyRefDB
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff <= 3.0 {
+				v.steadyRefDB = v.steadyRefDB*0.9 + lvl.RMSDB*0.1
+				v.steadyDur += dur
+				if v.steadyDur >= stationaryWindow {
+					// Stationary signal detected: adapt noise floor toward it.
+					v.noiseFloorDB = v.noiseFloorDB*0.8 + v.steadyRefDB*0.2
+				}
+			} else {
+				v.steadyRefDB = lvl.RMSDB
+				v.steadyDur = dur
+			}
+		}
+	}
+
 	thresh := v.opts.ThresholdDB
 	if v.opts.AdaptiveNoiseFloor {
 		adaptive := v.noiseFloorDB + v.opts.NoiseMarginDB
@@ -106,7 +162,6 @@ func (v *VAD) Process(lvl Level, dur time.Duration) VADEvent {
 	active := lvl.RMSDB >= thresh
 
 	if !v.speaking {
-		// Slowly adapt noise floor downward fast, upward slowly during silence.
 		if v.opts.AdaptiveNoiseFloor && !active {
 			if lvl.RMSDB < v.noiseFloorDB {
 				v.noiseFloorDB = v.noiseFloorDB*0.8 + lvl.RMSDB*0.2
@@ -163,6 +218,10 @@ func (v *VAD) Process(lvl Level, dur time.Duration) VADEvent {
 // Speaking reports whether speech is currently detected.
 func (v *VAD) Speaking() bool { return v.speaking }
 
+// CandidateSpeech reports whether the detector is currently accumulating
+// candidate speech frames prior to confirming MinSpeech.
+func (v *VAD) CandidateSpeech() bool { return !v.speaking && v.aboveDur > 0 }
+
 // LastSpeechDuration returns the duration of the most recently completed speech segment.
 func (v *VAD) LastSpeechDuration() time.Duration { return v.lastSpeechDur }
 
@@ -183,6 +242,9 @@ func (v *VAD) Reset() {
 	v.lastSpeechDur = 0
 	v.silenceTotal = 0
 	v.timedOut = false
+	v.steadyRefDB = 0
+	v.steadyDur = 0
+	v.hasSteady = false
 }
 
 // preRollBuffer keeps the last N float32 samples in a circular slice so

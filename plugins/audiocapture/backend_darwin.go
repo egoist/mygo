@@ -9,6 +9,7 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -16,17 +17,19 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// macOS captures microphones via AudioToolbox AudioQueueNewInput (with
-// dispatch_semaphore_signal as the callback so ZERO Go code runs on CoreAudio's
-// real-time thread), enumerates devices via CoreAudio HAL, and captures system
-// audio loopback on macOS 14.2+ via CoreAudio Process Tap + private aggregate
-// device.
+// macOS captures microphones via AudioToolbox AudioQueueNewInput with a single
+// process-wide AudioQueueInputCallback and property listener (routed by stream
+// ID), enumerates devices via CoreAudio HAL, and captures system audio loopback
+// on macOS 14.2+ via CoreAudio Process Tap + private aggregate device.
+//
+// Read() only drains a Go RingBuffer and never touches native handles; Close()
+// is the sole owner of AudioQueueStop, AudioQueueDispose, and tap teardown.
 
 type darwinBackend struct{}
 
 func defaultBackend() Backend { return darwinBackend{} }
 
-// CoreAudio / AudioToolbox structs.
+// CoreAudio / AudioToolbox structs (verified against macOS SDK headers).
 
 type audioStreamBasicDescription struct {
 	sampleRate       float64
@@ -67,6 +70,7 @@ const (
 	kAudioFormatLinearPCM          = 0x6C70636D // 'lpcm'
 	kAudioFormatFlagIsFloat        = 1
 	kAudioFormatFlagIsPacked       = 8
+	kAudioQueuePropertyIsRunning   = 0x6171726E // 'aqrn'
 	kAudioQueuePropertyCurDevice   = 0x61716364 // 'aqcd'
 	kAudioObjectSystemObject       = 1
 	kAudioObjectPropertyScopeGlob  = 0x676C6F62 // 'glob'
@@ -74,16 +78,20 @@ const (
 	kAudioObjectPropertyElemMain   = 0
 
 	// CoreAudio property selectors.
-	kAudioHardwarePropertyDevices                   = 0x64657623 // 'dev#'
-	kAudioHardwarePropertyDefaultInputDevice        = 0x64496E20 // 'dIn '
-	kAudioHardwarePropertyTranslatePIDToProcObj     = 0x69643270 // 'id2p'
-	kAudioDevicePropertyDeviceUID                   = 0x75696420 // 'uid '
-	kAudioObjectPropertyName                        = 0x6C6E616D // 'lnam'
-	kAudioDevicePropertyStreamConfiguration         = 0x736C6179 // 'slay'
-	kAudioDevicePropertyNominalSampleRate           = 0x6E737274 // 'nsrt'
-	kAudioTapPropertyUID                            = 0x74756964 // 'tuid'
-	kCFStringEncodingUTF8                    uint32 = 0x08000100
-	dispatchTimeNow                                 = 0
+	kAudioHardwarePropertyDevices                      = 0x64657623 // 'dev#'
+	kAudioHardwarePropertyDefaultInputDevice           = 0x64496E20 // 'dIn '
+	kAudioHardwarePropertyTranslatePIDToProcObj        = 0x69643270 // 'id2p'
+	kAudioDevicePropertyDeviceUID                      = 0x75696420 // 'uid '
+	kAudioObjectPropertyName                           = 0x6C6E616D // 'lnam'
+	kAudioDevicePropertyStreamConfiguration            = 0x736C6179 // 'slay'
+	kAudioDevicePropertyNominalSampleRate              = 0x6E737274 // 'nsrt'
+	kAudioTapPropertyUID                               = 0x74756964 // 'tuid'
+	kCFStringEncodingUTF8                       uint32 = 0x08000100
+
+	// AudioQueue SDK error codes (AudioQueue.h).
+	kAudioQueueErrPermissions   = -66676
+	kAudioQueueErrInvalidRunSt  = -66678
+	kAudioQueueErrInvalidDevice = -66680
 
 	darwinSystemDeviceID = "system"
 )
@@ -93,38 +101,41 @@ var (
 	darwinErr  error
 
 	// AudioToolbox.
-	audioQueueNewInput       func(format *audioStreamBasicDescription, callback uintptr, user uintptr, runLoop, runLoopMode uintptr, flags uint32, out *uintptr) int32
-	audioQueueAllocateBuffer func(q uintptr, size uint32, out **audioQueueBuffer) int32
-	audioQueueSetProperty    func(q uintptr, prop uint32, data unsafe.Pointer, size uint32) int32
-	audioQueueStart          func(q uintptr, at uintptr) int32
-	audioQueueStop           func(q uintptr, immediate bool) int32
-	audioQueueDispose        func(q uintptr, immediate bool) int32
-	audioQueueEnqueueBuffer  uintptr // hot path via cCaller
+	audioQueueNewInput          func(format *audioStreamBasicDescription, callback uintptr, user uintptr, runLoop, runLoopMode uintptr, flags uint32, out *uintptr) int32
+	audioQueueAllocateBuffer    func(q uintptr, size uint32, out **audioQueueBuffer) int32
+	audioQueueSetProperty       func(q uintptr, prop uint32, data unsafe.Pointer, size uint32) int32
+	audioQueueGetProperty       func(q uintptr, prop uint32, data unsafe.Pointer, size *uint32) int32
+	audioQueueAddPropListener   func(q uintptr, prop uint32, proc uintptr, user uintptr) int32
+	audioQueueStart             func(q uintptr, at uintptr) int32
+	audioQueueStop              func(q uintptr, immediate bool) int32
+	audioQueueDispose           func(q uintptr, immediate bool) int32
+	audioQueueEnqueueBufferAddr uintptr // C-memory-only call on callback path
+
+	// Process-wide callbacks created once at load time.
+	aqInputCB uintptr
+	aqPropCB  uintptr
 
 	// CoreAudio HAL.
-	audioObjectGetPropertyDataSize    func(obj uint32, addr *audioObjectPropertyAddress, qualSize uint32, qual unsafe.Pointer, outSize *uint32) int32
-	audioObjectGetPropertyData        func(obj uint32, addr *audioObjectPropertyAddress, qualSize uint32, qual unsafe.Pointer, ioSize *uint32, out unsafe.Pointer) int32
-	audioHardwareCreateAggregateDev   func(desc uintptr, outDeviceID *uint32) int32
-	audioHardwareDestroyAggregateDev  func(deviceID uint32) int32
-	audioHardwareCreateProcessTap     func(desc uintptr, outTapID *uint32) int32
-	audioHardwareDestroyProcessTap    func(tapID uint32) int32
-	darwinHasProcessTap               bool
+	audioObjectGetPropertyDataSize   func(obj uint32, addr *audioObjectPropertyAddress, qualSize uint32, qual unsafe.Pointer, outSize *uint32) int32
+	audioObjectGetPropertyData       func(obj uint32, addr *audioObjectPropertyAddress, qualSize uint32, qual unsafe.Pointer, ioSize *uint32, out unsafe.Pointer) int32
+	audioHardwareCreateAggregateDev  func(desc uintptr, outDeviceID *uint32) int32
+	audioHardwareDestroyAggregateDev func(deviceID uint32) int32
+	audioHardwareCreateProcessTap    func(desc uintptr, outTapID *uint32) int32
+	audioHardwareDestroyProcessTap   func(tapID uint32) int32
+	darwinHasProcessTap              bool
 
-	// CoreFoundation.
+	// CoreFoundation & libobjc.
 	cfRelease                     func(ref uintptr)
 	cfStringCreateWithCString     func(alloc uintptr, cstr *byte, enc uint32) uintptr
 	cfStringGetLength             func(s uintptr) int64
 	cfStringGetMaxSizeForEncoding func(length int64, enc uint32) int64
 	cfStringGetCString            func(s uintptr, buf *byte, bufSize int64, enc uint32) bool
+	objcPoolPush                  uintptr
+	objcPoolPop                   uintptr
 
-	// libdispatch & libobjc.
-	dispatchSemaphoreCreate func(value int) uintptr
-	dispatchRelease         func(obj uintptr)
-	dispatchSemaphoreWait   uintptr // hot path via cCaller
-	dispatchSemaphoreSignal uintptr // AudioQueue callback + Close wakeup
-	dispatchTime            uintptr // hot path via cCaller
-	objcPoolPush            uintptr
-	objcPoolPop             uintptr
+	// Active AudioQueue stream registry keyed by monotonic handle ID.
+	aqNextHandle atomic.Uintptr
+	aqRegistry   sync.Map // uintptr -> *aqCaptureStream
 )
 
 func loadDarwinAudio() error {
@@ -144,7 +155,6 @@ func loadDarwinAudio() error {
 			darwinErr = fmt.Errorf("audiocapture: load CoreFoundation: %w", err)
 			return
 		}
-		// Ensure Foundation is loaded for NSString/NSArray/NSDictionary when using Process Tap.
 		_, _ = purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 		objcLib, err := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 		if err != nil {
@@ -155,10 +165,16 @@ func loadDarwinAudio() error {
 		purego.RegisterLibFunc(&audioQueueNewInput, atLib, "AudioQueueNewInput")
 		purego.RegisterLibFunc(&audioQueueAllocateBuffer, atLib, "AudioQueueAllocateBuffer")
 		purego.RegisterLibFunc(&audioQueueSetProperty, atLib, "AudioQueueSetProperty")
+		purego.RegisterLibFunc(&audioQueueGetProperty, atLib, "AudioQueueGetProperty")
+		purego.RegisterLibFunc(&audioQueueAddPropListener, atLib, "AudioQueueAddPropertyListener")
 		purego.RegisterLibFunc(&audioQueueStart, atLib, "AudioQueueStart")
 		purego.RegisterLibFunc(&audioQueueStop, atLib, "AudioQueueStop")
 		purego.RegisterLibFunc(&audioQueueDispose, atLib, "AudioQueueDispose")
-		audioQueueEnqueueBuffer = cFunc(atLib, "AudioQueueEnqueueBuffer")
+		audioQueueEnqueueBufferAddr, err = purego.Dlsym(atLib, "AudioQueueEnqueueBuffer")
+		if err != nil {
+			darwinErr = fmt.Errorf("audiocapture: dlsym AudioQueueEnqueueBuffer: %w", err)
+			return
+		}
 
 		purego.RegisterLibFunc(&audioObjectGetPropertyDataSize, caLib, "AudioObjectGetPropertyDataSize")
 		purego.RegisterLibFunc(&audioObjectGetPropertyData, caLib, "AudioObjectGetPropertyData")
@@ -181,15 +197,71 @@ func loadDarwinAudio() error {
 		purego.RegisterLibFunc(&cfStringGetMaxSizeForEncoding, cfLib, "CFStringGetMaximumSizeForEncoding")
 		purego.RegisterLibFunc(&cfStringGetCString, cfLib, "CFStringGetCString")
 
-		purego.RegisterLibFunc(&dispatchSemaphoreCreate, purego.RTLD_DEFAULT, "dispatch_semaphore_create")
-		purego.RegisterLibFunc(&dispatchRelease, purego.RTLD_DEFAULT, "dispatch_release")
-		dispatchSemaphoreWait = cFunc(purego.RTLD_DEFAULT, "dispatch_semaphore_wait")
-		dispatchSemaphoreSignal = cFunc(purego.RTLD_DEFAULT, "dispatch_semaphore_signal")
-		dispatchTime = cFunc(purego.RTLD_DEFAULT, "dispatch_time")
-		objcPoolPush = cFunc(objcLib, "objc_autoreleasePoolPush")
-		objcPoolPop = cFunc(objcLib, "objc_autoreleasePoolPop")
+		objcPoolPush, err = purego.Dlsym(objcLib, "objc_autoreleasePoolPush")
+		if err != nil {
+			darwinErr = fmt.Errorf("audiocapture: dlsym objc_autoreleasePoolPush: %w", err)
+			return
+		}
+		objcPoolPop, err = purego.Dlsym(objcLib, "objc_autoreleasePoolPop")
+		if err != nil {
+			darwinErr = fmt.Errorf("audiocapture: dlsym objc_autoreleasePoolPop: %w", err)
+			return
+		}
+
+		// Create each purego callback ONCE for the lifetime of the process.
+		aqInputCB = purego.NewCallback(aqInputCallback)
+		aqPropCB = purego.NewCallback(aqPropertyCallback)
 	})
 	return darwinErr
+}
+
+// aqInputCallback is the single process-wide AudioQueueInputCallback.
+// It copies filled C buffer samples into the stream's lock-free RingBuffer
+// and re-enqueues the exact returned buffer pointer.
+func aqInputCallback(userData, aq uintptr, buf *audioQueueBuffer, _ uintptr, _ uint32, _ uintptr) {
+	v, ok := aqRegistry.Load(userData)
+	if !ok {
+		return
+	}
+	d := v.(*aqCaptureStream)
+	if d.stopping.Load() || buf == nil {
+		return
+	}
+	if nSamples := int(buf.audioDataByteSize) / 4; nSamples > 0 && buf.audioData != nil {
+		src := unsafe.Slice((*float32)(buf.audioData), nSamples)
+		d.ring.WriteAligned(src, d.format.Channels)
+		select {
+		case d.readyCh <- struct{}{}:
+		default:
+		}
+	}
+	if !d.stopping.Load() {
+		// buf is C memory owned by AudioQueue; SyscallN allocates nothing.
+		st, _, _ := purego.SyscallN(audioQueueEnqueueBufferAddr, aq, uintptr(unsafe.Pointer(buf)), 0, 0)
+		if int32(st) != 0 && !d.stopping.Load() {
+			d.fail(darwinOSStatusError("AudioQueueEnqueueBuffer", int32(st)))
+		}
+	}
+}
+
+// aqPropertyCallback detects unexpected device loss / AudioQueue invalidation.
+func aqPropertyCallback(userData, aq uintptr, propID uint32) {
+	if propID != kAudioQueuePropertyIsRunning {
+		return
+	}
+	v, ok := aqRegistry.Load(userData)
+	if !ok {
+		return
+	}
+	d := v.(*aqCaptureStream)
+	if d.stopping.Load() {
+		return
+	}
+	var running uint32
+	size := uint32(unsafe.Sizeof(running))
+	if st := audioQueueGetProperty(aq, kAudioQueuePropertyIsRunning, unsafe.Pointer(&running), &size); st == 0 && running == 0 {
+		d.fail(fmt.Errorf("%w: audio queue stopped unexpectedly", ErrNoDevice))
+	}
 }
 
 func cfStringToGo(ref uintptr) string {
@@ -249,8 +321,6 @@ func darwinDeviceInputChannels(devID uint32) int {
 		return 0
 	}
 	numBufs := *(*uint32)(unsafe.Pointer(&raw[0]))
-	// On 64-bit Darwin, AudioBufferList has 4 bytes padding after mNumberBuffers
-	// because AudioBuffer contains a void* (8-byte aligned).
 	const bufOffset = 8
 	bufSize := int(unsafe.Sizeof(audioBuffer{}))
 	total := 0
@@ -352,27 +422,32 @@ func (darwinBackend) Devices() ([]Device, error) {
 	return devs, nil
 }
 
-// aqCaptureStream captures via AudioQueueNewInput using dispatch_semaphore_signal
-// as the callback so no Go code runs on CoreAudio's real-time thread.
 type aqCaptureStream struct {
-	format  Format
-	q       uintptr
-	sema    uintptr
-	bufs    []*audioQueueBuffer
-	next    int
-	left    []float32 // residual samples if caller's dst was smaller than one AQ buffer
-	leftBuf []float32
-	c       cCaller
-
-	// Optional CoreAudio Process Tap + aggregate device for SystemAudio capture.
+	handle      uintptr
+	format      Format
+	q           uintptr
 	tapID       uint32
 	aggDeviceID uint32
 
-	// Refcount coordinates safe disposal when Close() races with Read().
-	mu      sync.Mutex
-	closed  bool
-	readers int
-	disposed bool
+	ring      *RingBuffer
+	readyCh   chan struct{}
+	closedCh  chan struct{}
+	stopping  atomic.Bool
+	closeOnce sync.Once
+
+	errMu     sync.Mutex
+	streamErr error
+	errCh     chan struct{}
+	errOnce   sync.Once
+}
+
+func (d *aqCaptureStream) fail(err error) {
+	d.errOnce.Do(func() {
+		d.errMu.Lock()
+		d.streamErr = err
+		d.errMu.Unlock()
+		close(d.errCh)
+	})
 }
 
 func (darwinBackend) Open(req StreamRequest) (Stream, error) {
@@ -394,7 +469,6 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 		tapID = tID
 		aggDeviceID = aID
 	} else if req.DeviceID != "" {
-		// Verify device exists so callers get ErrDeviceNotFound for bad IDs.
 		devs, err := (darwinBackend{}).Devices()
 		if err != nil {
 			return nil, err
@@ -412,17 +486,7 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 		targetUID = req.DeviceID
 	}
 
-	cleanupTap := func() {
-		if aggDeviceID != 0 {
-			audioHardwareDestroyAggregateDev(aggDeviceID)
-		}
-		if tapID != 0 {
-			audioHardwareDestroyProcessTap(tapID)
-		}
-	}
-
 	framesPerBuf := max(128, f.FramesForDuration(req.FrameDuration))
-	// Queue at least 6 buffers (~120 ms at 20 ms/buf) to absorb OS scheduling jitter.
 	const numBufs = 6
 	desc := audioStreamBasicDescription{
 		sampleRate:       float64(f.SampleRate),
@@ -435,23 +499,21 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 		bitsPerChannel:   32,
 	}
 
-	sema := dispatchSemaphoreCreate(0)
-	if sema == 0 {
-		cleanupTap()
-		return nil, errors.New("audiocapture: dispatch_semaphore_create failed")
-	}
-
+	handle := aqNextHandle.Add(1)
 	d := &aqCaptureStream{
+		handle:      handle,
 		format:      f,
-		sema:        sema,
-		bufs:        make([]*audioQueueBuffer, numBufs),
 		tapID:       tapID,
 		aggDeviceID: aggDeviceID,
+		ring:        NewRingBuffer(max(framesPerBuf*numBufs*f.Channels*2, f.SampleRate*f.Channels)),
+		readyCh:     make(chan struct{}, 1),
+		closedCh:    make(chan struct{}),
+		errCh:       make(chan struct{}),
 	}
+	aqRegistry.Store(handle, d)
 
-	if st := audioQueueNewInput(&desc, dispatchSemaphoreSignal, d.sema, 0, 0, 0, &d.q); st != 0 {
-		dispatchRelease(d.sema)
-		cleanupTap()
+	if st := audioQueueNewInput(&desc, aqInputCB, handle, 0, 0, 0, &d.q); st != 0 {
+		d.Close()
 		return nil, darwinOSStatusError("AudioQueueNewInput", st)
 	}
 
@@ -460,25 +522,31 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 		st := audioQueueSetProperty(d.q, kAudioQueuePropertyCurDevice, unsafe.Pointer(&cfUID), uint32(unsafe.Sizeof(cfUID)))
 		cfRelease(cfUID)
 		if st != 0 {
-			d.disposeNow()
+			d.Close()
 			return nil, darwinOSStatusError("AudioQueueSetProperty(CurrentDevice)", st)
 		}
 	}
 
+	if st := audioQueueAddPropListener(d.q, kAudioQueuePropertyIsRunning, aqPropCB, handle); st != 0 {
+		d.Close()
+		return nil, darwinOSStatusError("AudioQueueAddPropertyListener", st)
+	}
+
 	bufBytes := uint32(framesPerBuf * f.Channels * 4)
-	for i := range d.bufs {
-		if st := audioQueueAllocateBuffer(d.q, bufBytes, &d.bufs[i]); st != 0 {
-			d.disposeNow()
+	for range numBufs {
+		var b *audioQueueBuffer
+		if st := audioQueueAllocateBuffer(d.q, bufBytes, &b); st != 0 {
+			d.Close()
 			return nil, darwinOSStatusError("AudioQueueAllocateBuffer", st)
 		}
-		if st := int32(d.c.call(audioQueueEnqueueBuffer, d.q, uintptr(unsafe.Pointer(d.bufs[i])), 0, 0)); st != 0 {
-			d.disposeNow()
-			return nil, darwinOSStatusError("AudioQueueEnqueueBuffer", st)
+		if st, _, _ := purego.SyscallN(audioQueueEnqueueBufferAddr, d.q, uintptr(unsafe.Pointer(b)), 0, 0); int32(st) != 0 {
+			d.Close()
+			return nil, darwinOSStatusError("AudioQueueEnqueueBuffer", int32(st))
 		}
 	}
 
 	if st := audioQueueStart(d.q, 0); st != 0 {
-		d.disposeNow()
+		d.Close()
 		return nil, darwinOSStatusError("AudioQueueStart", st)
 	}
 
@@ -486,14 +554,15 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 }
 
 func darwinOSStatusError(what string, st int32) error {
-	// Common CoreAudio / AudioToolbox error codes.
 	switch st {
 	case -50: // paramErr
 		return fmt.Errorf("audiocapture: %s invalid parameter (OSStatus %d)", what, st)
-	case 0x21707269, -66632: // '!pri' or kAudioQueueErr_Permissions
+	case kAudioQueueErrPermissions, 0x21707269: // -66676 or '!pri'
 		return fmt.Errorf("%w (%s OSStatus %d)", ErrPermissionDenied, what, st)
-	case -66681: // kAudioQueueErr_InvalidDevice
+	case kAudioQueueErrInvalidDevice: // -66680
 		return fmt.Errorf("%w (%s OSStatus %d)", ErrNoDevice, what, st)
+	case kAudioQueueErrInvalidRunSt: // -66678
+		return fmt.Errorf("audiocapture: %s invalid run state (OSStatus %d)", what, st)
 	default:
 		return fmt.Errorf("audiocapture: %s failed (OSStatus %d)", what, st)
 	}
@@ -502,129 +571,56 @@ func darwinOSStatusError(what string, st int32) error {
 func (d *aqCaptureStream) Format() Format { return d.format }
 
 func (d *aqCaptureStream) Read(dst []float32) (int, error) {
+	ch := d.format.Channels
+	dst = dst[:len(dst)/ch*ch]
 	if len(dst) == 0 {
 		return 0, nil
 	}
-	// Drain residual samples from a previous larger AQ buffer first.
-	if len(d.left) > 0 {
-		n := copy(dst, d.left)
-		d.left = d.left[n:]
-		return n, nil
-	}
-
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return 0, io.EOF
-	}
-	d.readers++
-	d.mu.Unlock()
-
-	defer func() {
-		d.mu.Lock()
-		d.readers--
-		shouldDispose := d.closed && d.readers == 0 && !d.disposed
-		if shouldDispose {
-			d.disposed = true
-		}
-		d.mu.Unlock()
-		if shouldDispose {
-			d.disposeNow()
-		}
-	}()
-
-	// Wait for CoreAudio to fill the oldest queued buffer (zero allocations).
 	for {
-		deadline := d.c.call(dispatchTime, dispatchTimeNow, uintptr(250*time.Millisecond))
-		waited := d.c.call(dispatchSemaphoreWait, d.sema, deadline)
-
-		d.mu.Lock()
-		closed := d.closed
-		d.mu.Unlock()
-		if closed {
-			return 0, io.EOF
+		if n := d.ring.Read(dst); n > 0 {
+			return n, nil
 		}
-		if waited == 0 {
-			break
-		}
-	}
-
-	b := d.bufs[d.next]
-	d.next = (d.next + 1) % len(d.bufs)
-
-	gotSamples := int(b.audioDataByteSize) / 4
-	var copied int
-	if gotSamples > 0 {
-		src := unsafe.Slice((*float32)(b.audioData), gotSamples)
-		copied = copy(dst, src)
-		if copied < gotSamples {
-			rem := gotSamples - copied
-			if cap(d.leftBuf) < rem {
-				d.leftBuf = make([]float32, rem)
+		select {
+		case <-d.closedCh:
+			if n := d.ring.Read(dst); n > 0 {
+				return n, nil
 			}
-			d.left = d.leftBuf[:rem]
-			copy(d.left, src[copied:])
+			return 0, io.EOF
+		case <-d.errCh:
+			if n := d.ring.Read(dst); n > 0 {
+				return n, nil
+			}
+			d.errMu.Lock()
+			err := d.streamErr
+			d.errMu.Unlock()
+			return 0, err
+		case <-d.readyCh:
 		}
 	}
-
-	// Re-enqueue the buffer immediately for the next capture cycle.
-	d.mu.Lock()
-	closed := d.closed
-	d.mu.Unlock()
-	if !closed {
-		if st := int32(d.c.call(audioQueueEnqueueBuffer, d.q, uintptr(unsafe.Pointer(b)), 0, 0)); st != 0 {
-			return copied, darwinOSStatusError("AudioQueueEnqueueBuffer", st)
-		}
-	}
-	return copied, nil
 }
 
 func (d *aqCaptureStream) Close() error {
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return nil
-	}
-	d.closed = true
-	q := d.q
-	sema := d.sema
-	shouldDispose := d.readers == 0 && !d.disposed
-	if shouldDispose {
-		d.disposed = true
-	}
-	d.mu.Unlock()
-
-	if q != 0 {
-		audioQueueStop(q, true)
-	}
-	if sema != 0 {
-		// Wake any blocked Read immediately.
-		_, _, _ = purego.SyscallN(dispatchSemaphoreSignal, sema)
-	}
-	if shouldDispose {
-		d.disposeNow()
-	}
+	d.closeOnce.Do(func() {
+		d.stopping.Store(true)
+		if d.q != 0 {
+			// Synchronous stop + dispose FIRST so any in-flight callback
+			// finishes writing tail samples before closedCh publishes EOF.
+			audioQueueStop(d.q, true)
+			audioQueueDispose(d.q, true)
+			d.q = 0
+		}
+		aqRegistry.Delete(d.handle)
+		if d.aggDeviceID != 0 {
+			audioHardwareDestroyAggregateDev(d.aggDeviceID)
+			d.aggDeviceID = 0
+		}
+		if d.tapID != 0 {
+			audioHardwareDestroyProcessTap(d.tapID)
+			d.tapID = 0
+		}
+		close(d.closedCh)
+	})
 	return nil
-}
-
-func (d *aqCaptureStream) disposeNow() {
-	if d.q != 0 {
-		audioQueueStop(d.q, true)
-		audioQueueDispose(d.q, true)
-		d.q = 0
-	}
-	if d.aggDeviceID != 0 {
-		audioHardwareDestroyAggregateDev(d.aggDeviceID)
-		d.aggDeviceID = 0
-	}
-	if d.tapID != 0 {
-		audioHardwareDestroyProcessTap(d.tapID)
-		d.tapID = 0
-	}
-	if d.sema != 0 {
-		dispatchRelease(d.sema)
-		d.sema = 0
-	}
 }
 
 // createDarwinSystemTap creates a CoreAudio Process Tap + private aggregate
@@ -639,7 +635,6 @@ func createDarwinSystemTap(channels int, excludePIDs []int) (aggUID string, tapI
 	pool, _, _ := purego.SyscallN(objcPoolPush)
 	defer purego.SyscallN(objcPoolPop, pool)
 
-	// Translate excluded PIDs to CoreAudio AudioObjectIDs wrapped in NSNumber.
 	nsMutableArray := objc.ID(objc.GetClass("NSMutableArray"))
 	nsNumber := objc.ID(objc.GetClass("NSNumber"))
 	nsString := objc.ID(objc.GetClass("NSString"))

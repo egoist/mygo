@@ -17,7 +17,53 @@ const (
 	minFrameDuration      = 5 * time.Millisecond
 	maxFrameDuration      = 200 * time.Millisecond
 	defaultBufferDuration = 2 * time.Second
+	maxBufferDuration     = 60 * time.Second
+	// Accommodates up to 5 seconds + 200 ms margin at 192 kHz stereo (~7.6 MiB)
+	// without silently truncating valid 5-second PreRoll / MinSpeech buffers.
+	maxCandSpeechSamples = 192000*2*5 + 192000*2/5
 )
+
+// captureRun isolates per-Start ring buffer, wakeups, and terminal status so
+// starting a new session never races with readers still draining a prior run.
+type captureRun struct {
+	ring       *RingBuffer
+	ready      chan struct{}
+	done       chan struct{}
+	stopping   atomic.Bool
+	stoppedVAD atomic.Bool
+
+	closeOnce sync.Once
+	mu        sync.Mutex
+	stream    Stream
+	err       error
+}
+
+func (cr *captureRun) signalReady() {
+	select {
+	case cr.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (cr *captureRun) closeStream() {
+	cr.closeOnce.Do(func() {
+		cr.mu.Lock()
+		s := cr.stream
+		cr.mu.Unlock()
+		if s != nil {
+			_ = s.Close()
+		}
+	})
+}
+
+// requestStopAsync triggers stream shutdown without blocking the caller, so
+// synchronous capture callbacks can never deadlock even if Stream.Close blocks.
+func (cr *captureRun) requestStopAsync() {
+	if cr.stopping.Swap(true) {
+		return
+	}
+	go cr.closeStream()
+}
 
 // Recorder manages an audio capture session with real-time resampling,
 // metering, optional high-pass filtering, smooth gain/mute control, VAD,
@@ -26,21 +72,20 @@ const (
 //
 // Every method on Recorder is safe to call from any goroutine.
 type Recorder struct {
-	opts    Options
-	format  Format
-	backend Backend
+	opts      Options
+	format    Format
+	backend   Backend
+	bufFrames int
 
-	mu         sync.Mutex
-	state      State
-	stream     Stream
-	runDone    chan struct{}
-	stopping   atomic.Bool
-	lastErr    error
-	stoppedVAD atomic.Bool
+	mu           sync.Mutex
+	state        State
+	starting     bool
+	cancelStart  bool
+	startDone    chan struct{}
+	startWaiters atomic.Int32
+	cur          *captureRun
 
-	// Lock-free hot-path state.
-	ring        *RingBuffer
-	ready       chan struct{}
+	// Lock-free hot-path controls & metering.
 	gainBits    atomic.Uint32 // math.Float32bits(gain)
 	muted       atomic.Bool
 	paused      atomic.Bool
@@ -51,8 +96,9 @@ type Recorder struct {
 	// Optional rolling waveform ring.
 	waveform *waveformRing
 
-	// Pull-mode consumer scratch for ReadPCM16 (serialized by readMu).
-	readMu     sync.Mutex
+	// Context-cancelable semaphore serializing ReadFloat32 and ReadPCM16 so a
+	// canceled reader never waits indefinitely behind another blocked reader.
+	readSem    chan struct{}
 	pcmScratch []float32
 }
 
@@ -75,22 +121,38 @@ func Open(opts Options) (*Recorder, error) {
 	if opts.BufferDuration <= 0 {
 		opts.BufferDuration = defaultBufferDuration
 	}
+	if opts.BufferDuration > maxBufferDuration {
+		opts.BufferDuration = maxBufferDuration
+	}
 	if opts.Gain <= 0 {
 		opts.Gain = 1.0
+	}
+	if opts.VAD != nil {
+		v := opts.VAD.normalized()
+		opts.VAD = &v
 	}
 	backend := opts.Backend
 	if backend == nil {
 		backend = defaultBackend()
 	}
 
-	bufFrames := max(f.FramesForDuration(opts.BufferDuration), f.FramesForDuration(opts.FrameDuration)*4)
+	minBufDur := opts.BufferDuration
+	if opts.VAD != nil && opts.VAD.TrimSilence {
+		// Ensure the ring buffer can absorb a full PreRoll + MinSpeech burst
+		// emitted on speech onset without dropping samples.
+		burst := opts.VAD.PreRoll + opts.VAD.MinSpeech + time.Second
+		if burst > minBufDur {
+			minBufDur = min(burst, maxBufferDuration)
+		}
+	}
+	bufFrames := max(f.FramesForDuration(minBufDur), f.FramesForDuration(opts.FrameDuration)*4)
 	r := &Recorder{
-		opts:    opts,
-		format:  f,
-		backend: backend,
-		state:   StateIdle,
-		ring:    NewRingBuffer(bufFrames * f.Channels),
-		ready:   make(chan struct{}, 1),
+		opts:      opts,
+		format:    f,
+		backend:   backend,
+		bufFrames: bufFrames,
+		state:     StateIdle,
+		readSem:   make(chan struct{}, 1),
 	}
 	r.gainBits.Store(math.Float32bits(opts.Gain))
 	r.muted.Store(opts.Muted)
@@ -100,17 +162,27 @@ func Open(opts Options) (*Recorder, error) {
 	return r, nil
 }
 
+// FrameDuration returns the normalized chunk duration used by the recorder.
+func (r *Recorder) FrameDuration() time.Duration { return r.opts.FrameDuration }
+
 // Start opens the audio input stream and begins capturing. Calling Start again
-// after Stop begins a fresh capture session.
+// after Stop begins a fresh capture session. Start does not hold internal locks
+// while waiting for hardware or OS permission prompts.
 func (r *Recorder) Start() error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.state == StateClosed {
+		r.mu.Unlock()
 		return ErrClosed
 	}
-	if r.state == StateRecording || r.state == StatePaused {
+	if r.starting || r.state == StateRecording || r.state == StatePaused {
+		r.mu.Unlock()
 		return ErrAlreadyStarted
 	}
+	startDone := make(chan struct{})
+	r.starting = true
+	r.cancelStart = false
+	r.startDone = startDone
+	r.mu.Unlock()
 
 	req := StreamRequest{
 		DeviceID:      r.opts.DeviceID,
@@ -120,28 +192,59 @@ func (r *Recorder) Start() error {
 		FrameDuration: r.opts.FrameDuration,
 	}
 	stream, err := r.backend.Open(req)
+
+	r.mu.Lock()
+	canceled := r.cancelStart || r.state == StateClosed
+	closed := r.state == StateClosed
 	if err != nil {
+		r.starting = false
+		r.cancelStart = false
+		r.startDone = nil
+		close(startDone)
+		r.mu.Unlock()
 		return err
 	}
+	if canceled {
+		// Keep r.starting=true and r.startDone live while stream.Close() runs
+		// so concurrent Stop(), Close(), and new Start() callers wait until the
+		// late stream is fully released.
+		r.mu.Unlock()
+		_ = stream.Close()
+		r.mu.Lock()
+		closed = closed || r.state == StateClosed
+		r.starting = false
+		r.cancelStart = false
+		r.startDone = nil
+		close(startDone)
+		r.mu.Unlock()
+		if closed {
+			return ErrClosed
+		}
+		return context.Canceled
+	}
 
-	r.ring.Reset()
+	cr := &captureRun{
+		ring:   NewRingBuffer(r.bufFrames * r.format.Channels),
+		ready:  make(chan struct{}, 1),
+		done:   make(chan struct{}),
+		stream: stream,
+	}
 	r.totalFrames.Store(0)
 	r.speaking.Store(false)
 	r.levelPacked.Store(0)
 	r.paused.Store(false)
-	r.stopping.Store(false)
-	r.stoppedVAD.Store(false)
-	r.lastErr = nil
 	if r.waveform != nil {
 		r.waveform.reset()
 	}
-
-	done := make(chan struct{})
-	r.stream = stream
-	r.runDone = done
+	r.cur = cr
 	r.state = StateRecording
+	r.starting = false
+	r.cancelStart = false
+	r.startDone = nil
+	close(startDone)
+	r.mu.Unlock()
 
-	go r.run(stream, done)
+	go r.run(cr, stream)
 	return nil
 }
 
@@ -176,38 +279,95 @@ func (r *Recorder) Resume() error {
 	return nil
 }
 
-// Stop stops the active capture session, closes the underlying hardware stream,
-// and waits for the capture goroutine to exit. Samples already buffered in the
-// ring buffer remain readable via ReadFloat32 / ReadPCM16 until drained.
+// RequestStop asynchronously requests that any active or in-flight capture
+// session stop without blocking the caller. Safe to call from synchronous
+// callbacks (OnSamples, OnLevel, OnSpeechStart, OnSpeechEnd) without deadlocking.
+func (r *Recorder) RequestStop() {
+	r.mu.Lock()
+	if r.starting {
+		r.cancelStart = true
+	}
+	cr := r.cur
+	r.mu.Unlock()
+	if cr != nil {
+		cr.requestStopAsync()
+	}
+}
+
+// closeAsync marks the recorder closed immediately without blocking the caller
+// and asynchronously stops any active or in-flight stream. Any subsequent
+// Start() immediately returns ErrClosed.
+func (r *Recorder) closeAsync() {
+	r.mu.Lock()
+	r.state = StateClosed
+	if r.starting {
+		r.cancelStart = true
+	}
+	cr := r.cur
+	r.mu.Unlock()
+	if cr != nil {
+		cr.requestStopAsync()
+	}
+}
+
+// Stop stops any active or in-flight capture session, closes the underlying
+// hardware stream, and waits for the capture goroutine to exit. Samples already
+// buffered in the ring buffer remain readable via ReadFloat32 / ReadPCM16 until
+// drained. Do not call Stop from inside synchronous callbacks; use RequestStop.
 func (r *Recorder) Stop() error {
 	r.mu.Lock()
-	if r.state == StateClosed {
-		r.mu.Unlock()
-		return nil
+	if r.starting {
+		r.cancelStart = true
 	}
-	stream := r.stream
-	done := r.runDone
-	if stream == nil {
-		r.mu.Unlock()
-		return nil
-	}
-	r.stopping.Store(true)
+	startDone := r.startDone
+	cr := r.cur
 	r.mu.Unlock()
 
-	_ = stream.Close()
-	if done != nil {
-		<-done
+	if startDone != nil {
+		r.startWaiters.Add(1)
+		<-startDone
+		r.startWaiters.Add(-1)
+		// Re-check r.cur in case Start published a run right before seeing cancelStart.
+		r.mu.Lock()
+		cr = r.cur
+		r.mu.Unlock()
 	}
+	if cr == nil {
+		return nil
+	}
+	cr.stopping.Store(true)
+	cr.closeStream()
+	<-cr.done
 	return nil
 }
 
-// Close stops any active capture and permanently closes the Recorder.
+// Close reserves the closed state immediately (preventing any concurrent Start
+// from opening a new stream), cancels any in-flight startup, stops any active
+// capture, and waits for cleanup.
 func (r *Recorder) Close() error {
-	_ = r.Stop()
 	r.mu.Lock()
 	r.state = StateClosed
+	if r.starting {
+		r.cancelStart = true
+	}
+	startDone := r.startDone
+	cr := r.cur
 	r.mu.Unlock()
-	r.signalReady()
+
+	if startDone != nil {
+		r.startWaiters.Add(1)
+		<-startDone
+		r.startWaiters.Add(-1)
+		r.mu.Lock()
+		cr = r.cur
+		r.mu.Unlock()
+	}
+	if cr != nil {
+		cr.stopping.Store(true)
+		cr.closeStream()
+		<-cr.done
+		cr.signalReady()
+	}
 	return nil
 }
 
@@ -226,9 +386,16 @@ func (r *Recorder) Duration() time.Duration {
 	return r.format.DurationForFrames(int64(r.totalFrames.Load()))
 }
 
-// DroppedFrames returns the number of frames dropped due to consumer backpressure.
+// DroppedFrames returns the number of frames dropped in the current/last run
+// due to consumer backpressure.
 func (r *Recorder) DroppedFrames() uint64 {
-	return r.ring.Dropped() / uint64(r.format.Channels)
+	r.mu.Lock()
+	cr := r.cur
+	r.mu.Unlock()
+	if cr == nil {
+		return 0
+	}
+	return cr.ring.Dropped() / uint64(r.format.Channels)
 }
 
 // Speaking reports whether VAD currently detects speech.
@@ -236,13 +403,24 @@ func (r *Recorder) Speaking() bool { return r.speaking.Load() }
 
 // StoppedBySilence reports whether the last session stopped because
 // VADOptions.SilenceTimeout elapsed.
-func (r *Recorder) StoppedBySilence() bool { return r.stoppedVAD.Load() }
+func (r *Recorder) StoppedBySilence() bool {
+	r.mu.Lock()
+	cr := r.cur
+	r.mu.Unlock()
+	return cr != nil && cr.stoppedVAD.Load()
+}
 
 // Err returns any fatal stream error that ended the last session.
 func (r *Recorder) Err() error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.lastErr
+	cr := r.cur
+	r.mu.Unlock()
+	if cr == nil {
+		return nil
+	}
+	cr.mu.Lock()
+	defer cr.mu.Unlock()
+	return cr.err
 }
 
 // SetGain sets the linear gain multiplier (clamped to >= 0), smoothly ramped
@@ -294,41 +472,64 @@ func (r *Recorder) Peaks(dst []audio.Peak) []audio.Peak {
 	return r.waveform.snapshot(dst)
 }
 
-// ReadFloat32 reads interleaved float32 samples from the lock-free capture ring
-// buffer into dst (always a whole number of frames). It blocks until samples
-// arrive, ctx is canceled, or recording stops and the buffer is drained (in
-// which case it returns 0, io.EOF, or the stream error if capture failed).
+func (r *Recorder) acquireRead(ctx context.Context) error {
+	select {
+	case r.readSem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *Recorder) releaseRead() {
+	<-r.readSem
+}
+
+// ReadFloat32 reads interleaved float32 samples from the active capture ring
+// buffer into dst (always a whole number of frames). It is safe to call from
+// any goroutine; concurrent readers are serialized and respect ctx cancellation
+// even while waiting to acquire the read turn.
 func (r *Recorder) ReadFloat32(ctx context.Context, dst []float32) (int, error) {
+	if err := r.acquireRead(ctx); err != nil {
+		return 0, err
+	}
+	defer r.releaseRead()
+	return r.readFloat32Locked(ctx, dst)
+}
+
+func (r *Recorder) readFloat32Locked(ctx context.Context, dst []float32) (int, error) {
 	ch := r.format.Channels
 	dst = dst[:len(dst)/ch*ch]
 	if len(dst) == 0 {
 		return 0, nil
 	}
+	r.mu.Lock()
+	cr := r.cur
+	r.mu.Unlock()
+	if cr == nil {
+		return 0, io.EOF
+	}
 	for {
-		if n := r.ring.Read(dst); n > 0 {
-			// Ensure we never return a partial frame if ring ever held one.
+		if n := cr.ring.Read(dst); n > 0 {
 			return n, nil
 		}
-		r.mu.Lock()
-		st := r.state
-		done := r.runDone
-		err := r.lastErr
-		r.mu.Unlock()
-
-		if st == StateIdle || st == StateClosed {
-			// Final drain check after state check to avoid missing tail samples.
-			if n := r.ring.Read(dst); n > 0 {
+		select {
+		case <-cr.done:
+			if n := cr.ring.Read(dst); n > 0 {
 				return n, nil
 			}
+			cr.mu.Lock()
+			err := cr.err
+			cr.mu.Unlock()
 			if err != nil {
 				return 0, err
 			}
 			return 0, io.EOF
+		default:
 		}
-
 		select {
-		case <-r.ready:
-		case <-done:
+		case <-cr.ready:
+		case <-cr.done:
 		case <-ctx.Done():
 			return 0, ctx.Err()
 		}
@@ -344,14 +545,16 @@ func (r *Recorder) ReadPCM16(ctx context.Context, dst []byte) (int, error) {
 	if maxFrames == 0 {
 		return 0, nil
 	}
-	r.readMu.Lock()
-	defer r.readMu.Unlock()
+	if err := r.acquireRead(ctx); err != nil {
+		return 0, err
+	}
+	defer r.releaseRead()
 
 	need := maxFrames * r.format.Channels
 	if cap(r.pcmScratch) < need {
 		r.pcmScratch = make([]float32, need)
 	}
-	n, err := r.ReadFloat32(ctx, r.pcmScratch[:need])
+	n, err := r.readFloat32Locked(ctx, r.pcmScratch[:need])
 	if n == 0 {
 		return 0, err
 	}
@@ -360,41 +563,58 @@ func (r *Recorder) ReadPCM16(ctx context.Context, dst []byte) (int, error) {
 }
 
 // PCM16Reader returns an io.Reader streaming little-endian signed 16-bit PCM
-// bytes until ctx is canceled or recording stops.
+// bytes until ctx is canceled or recording stops. It retains leftover bytes
+// when callers read with buffers smaller than a single audio frame.
 func (r *Recorder) PCM16Reader(ctx context.Context) io.Reader {
 	return &pcm16Reader{r: r, ctx: ctx}
 }
 
 type pcm16Reader struct {
-	r   *Recorder
-	ctx context.Context
+	r    *Recorder
+	ctx  context.Context
+	mu   sync.Mutex
+	rem  [4]byte
+	nRem int
 }
 
 func (p *pcm16Reader) Read(dst []byte) (int, error) {
-	return p.r.ReadPCM16(p.ctx, dst)
-}
-
-func (r *Recorder) signalReady() {
-	select {
-	case r.ready <- struct{}{}:
-	default:
+	if len(dst) == 0 {
+		return 0, nil
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.nRem > 0 {
+		n := copy(dst, p.rem[:p.nRem])
+		copy(p.rem[:], p.rem[n:p.nRem])
+		p.nRem -= n
+		return n, nil
+	}
+	frameBytes := p.r.format.Channels * 2
+	if len(dst) >= frameBytes {
+		return p.r.ReadPCM16(p.ctx, dst)
+	}
+	var frame [4]byte
+	n, err := p.r.ReadPCM16(p.ctx, frame[:frameBytes])
+	if n == 0 {
+		return 0, err
+	}
+	copied := copy(dst, frame[:n])
+	if copied < n {
+		p.nRem = copy(p.rem[:], frame[copied:n])
+	}
+	return copied, nil
 }
 
-func (r *Recorder) run(stream Stream, done chan struct{}) {
+func (r *Recorder) run(cr *captureRun, stream Stream) {
 	defer func() {
-		_ = stream.Close()
+		cr.closeStream()
 		r.mu.Lock()
-		if r.stream == stream {
-			r.stream = nil
-			r.runDone = nil
-			if r.state != StateClosed {
-				r.state = StateIdle
-			}
+		if r.cur == cr && r.state != StateClosed {
+			r.state = StateIdle
 		}
 		r.mu.Unlock()
-		close(done)
-		r.signalReady()
+		close(cr.done)
+		cr.signalReady()
 	}()
 
 	srcFmt := stream.Format()
@@ -411,7 +631,7 @@ func (r *Recorder) run(stream Stream, done chan struct{}) {
 
 	var outBuf []float32
 	if needResample {
-		outBuf = make([]float32, resampler.MaxOutputSamples(len(rawBuf))+dstFmt.Channels*16)
+		outBuf = make([]float32, resampler.MaxOutputSamples(len(rawBuf))+dstFmt.Channels*32)
 	}
 
 	var hp *highPassFilter
@@ -428,14 +648,20 @@ func (r *Recorder) run(stream Stream, done chan struct{}) {
 	var vad *VAD
 	var preRoll *preRollBuffer
 	var preRollBuf []float32
+	var candSpeech []float32
 	trimSilence := false
 	if r.opts.VAD != nil {
 		vad = NewVAD(*r.opts.VAD)
 		trimSilence = r.opts.VAD.TrimSilence
-		if trimSilence && r.opts.VAD.PreRoll > 0 {
-			preSamples := dstFmt.FramesForDuration(r.opts.VAD.PreRoll) * dstFmt.Channels
-			preRoll = newPreRollBuffer(preSamples)
-			preRollBuf = make([]float32, preSamples)
+		if trimSilence {
+			if r.opts.VAD.PreRoll > 0 {
+				preSamples := min(dstFmt.FramesForDuration(r.opts.VAD.PreRoll)*dstFmt.Channels, maxCandSpeechSamples)
+				preRoll = newPreRollBuffer(preSamples)
+				preRollBuf = make([]float32, preSamples)
+			}
+			candCap := (dstFmt.FramesForDuration(r.opts.VAD.MinSpeech) + dstFmt.FramesForDuration(r.opts.FrameDuration)*2) * dstFmt.Channels
+			candCap = min(max(candCap, dstFmt.Channels*64), maxCandSpeechSamples)
+			candSpeech = make([]float32, 0, candCap)
 		}
 	}
 
@@ -445,8 +671,8 @@ func (r *Recorder) run(stream Stream, done chan struct{}) {
 			return
 		}
 		prevFrames := r.totalFrames.Add(uint64(frames)) - uint64(frames)
-		r.ring.Write(samples)
-		r.signalReady()
+		cr.ring.WriteAligned(samples, dstFmt.Channels)
+		cr.signalReady()
 
 		if r.opts.OnLevel != nil {
 			r.opts.OnLevel(lvl)
@@ -463,12 +689,117 @@ func (r *Recorder) run(stream Stream, done chan struct{}) {
 		}
 	}
 
+	var processChunk func(chunk []float32, ts time.Time, allowTimeout bool) bool
+	flushResampler := func() {
+		if !needResample {
+			return
+		}
+		needCap := resampler.MaxOutputSamples(0)
+		if cap(outBuf) < needCap {
+			outBuf = make([]float32, needCap)
+		}
+		if m := resampler.Flush(outBuf[:cap(outBuf)]); m > 0 {
+			processChunk(outBuf[:m], time.Now(), false)
+		}
+	}
+
+	processChunk = func(chunk []float32, ts time.Time, allowTimeout bool) bool {
+		if len(chunk) == 0 {
+			return true
+		}
+		if hp != nil {
+			hp.process(chunk)
+		}
+		targetGain := r.Gain()
+		if r.Muted() {
+			targetGain = 0
+		}
+		ramp.apply(chunk, targetGain)
+
+		lvl := ComputeLevel(chunk)
+		packed := uint64(math.Float32bits(lvl.Peak)) | (uint64(math.Float32bits(lvl.RMS)) << 32)
+		r.levelPacked.Store(packed)
+
+		if r.waveform != nil {
+			r.waveform.push(chunk)
+		}
+
+		if vad == nil {
+			emit(chunk, lvl, ts, false)
+			return true
+		}
+
+		chunkDur := dstFmt.DurationForFrames(int64(len(chunk) / dstFmt.Channels))
+		ev := vad.Process(lvl, chunkDur)
+		speaking := vad.Speaking()
+		r.speaking.Store(speaking)
+		pos := r.Duration()
+
+		switch ev {
+		case VADSpeechStart:
+			if r.opts.OnSpeechStart != nil {
+				r.opts.OnSpeechStart(pos)
+			}
+			if trimSilence {
+				if preRoll != nil {
+					flushed := preRoll.drain(preRollBuf)
+					if len(flushed) > 0 {
+						emit(flushed, ComputeLevel(flushed), ts, true)
+					}
+				}
+				if len(candSpeech) > 0 {
+					emit(candSpeech, ComputeLevel(candSpeech), ts, true)
+					candSpeech = candSpeech[:0]
+				}
+			}
+		case VADSpeechEnd:
+			if r.opts.OnSpeechEnd != nil {
+				r.opts.OnSpeechEnd(pos, vad.LastSpeechDuration())
+			}
+		case VADSilenceTimeout:
+			if allowTimeout {
+				// Emit the triggering chunk first when not trimming silence so
+				// flushing the FIR tail never splices across a missing chunk.
+				if !trimSilence {
+					emit(chunk, lvl, ts, speaking)
+					flushResampler()
+				}
+				cr.stoppedVAD.Store(true)
+				if r.opts.OnSilenceTimeout != nil {
+					r.opts.OnSilenceTimeout(r.Duration())
+				}
+				return false
+			}
+		}
+
+		if !trimSilence || speaking {
+			emit(chunk, lvl, ts, speaking)
+		} else if vad.CandidateSpeech() {
+			if len(candSpeech)+len(chunk) <= maxCandSpeechSamples {
+				candSpeech = append(candSpeech, chunk...)
+			}
+		} else {
+			if len(candSpeech) > 0 {
+				if preRoll != nil {
+					preRoll.push(candSpeech)
+				}
+				candSpeech = candSpeech[:0]
+			}
+			if preRoll != nil {
+				preRoll.push(chunk)
+			}
+		}
+		return true
+	}
+
+	sawUnpausedAudio := false
 	for {
 		n, err := stream.Read(rawBuf)
 		if n > 0 {
 			n -= n % srcFmt.Channels
 		}
 		if n > 0 && !r.paused.Load() {
+			sawUnpausedAudio = true
 			ts := time.Now()
 			var chunk []float32
 			if needResample {
@@ -481,73 +812,23 @@ func (r *Recorder) run(stream Stream, done chan struct{}) {
 			} else {
 				chunk = rawBuf[:n]
 			}
-
-			if len(chunk) > 0 {
-				if hp != nil {
-					hp.process(chunk)
-				}
-				targetGain := r.Gain()
-				if r.Muted() {
-					targetGain = 0
-				}
-				ramp.apply(chunk, targetGain)
-
-				lvl := ComputeLevel(chunk)
-				packed := uint64(math.Float32bits(lvl.Peak)) | (uint64(math.Float32bits(lvl.RMS)) << 32)
-				r.levelPacked.Store(packed)
-
-				if r.waveform != nil {
-					r.waveform.push(chunk)
-				}
-
-				if vad != nil {
-					chunkDur := dstFmt.DurationForFrames(int64(len(chunk) / dstFmt.Channels))
-					ev := vad.Process(lvl, chunkDur)
-					speaking := vad.Speaking()
-					r.speaking.Store(speaking)
-					pos := r.Duration()
-
-					switch ev {
-					case VADSpeechStart:
-						if r.opts.OnSpeechStart != nil {
-							r.opts.OnSpeechStart(pos)
-						}
-						if trimSilence && preRoll != nil {
-							flushed := preRoll.drain(preRollBuf)
-							if len(flushed) > 0 {
-								emit(flushed, ComputeLevel(flushed), ts, true)
-							}
-						}
-					case VADSpeechEnd:
-						if r.opts.OnSpeechEnd != nil {
-							r.opts.OnSpeechEnd(pos, vad.LastSpeechDuration())
-						}
-					case VADSilenceTimeout:
-						r.stoppedVAD.Store(true)
-						if r.opts.OnSilenceTimeout != nil {
-							r.opts.OnSilenceTimeout(pos)
-						}
-						return
-					}
-
-					if !trimSilence || speaking {
-						emit(chunk, lvl, ts, speaking)
-					} else if preRoll != nil {
-						preRoll.push(chunk)
-					}
-				} else {
-					emit(chunk, lvl, ts, false)
-				}
+			if !processChunk(chunk, ts, true) {
+				return
 			}
 		}
 
 		if err != nil {
-			if r.stopping.Load() || errors.Is(err, io.EOF) {
+			// Flush delayed FIR tail frames on clean stop / EOF (including stop-while-paused
+			// if audio was captured before pausing).
+			if sawUnpausedAudio && (cr.stopping.Load() || errors.Is(err, io.EOF)) {
+				flushResampler()
+			}
+			if cr.stopping.Load() || errors.Is(err, io.EOF) {
 				return
 			}
-			r.mu.Lock()
-			r.lastErr = err
-			r.mu.Unlock()
+			cr.mu.Lock()
+			cr.err = err
+			cr.mu.Unlock()
 			if r.opts.OnError != nil {
 				r.opts.OnError(err)
 			}

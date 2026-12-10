@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -19,8 +18,10 @@ import (
 //     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM + AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY.
 //   - System Audio (loopback): eRender endpoint with AUDCLNT_STREAMFLAGS_LOOPBACK.
 //
-// Hot-path calls use syscall.SyscallN directly on COM vtable entries for zero
-// heap allocations.
+// Each open stream runs ALL COM activation, packet reading, and COM teardown
+// on one dedicated OS-locked MTA worker goroutine, publishing samples into a
+// lock-free RingBuffer. Read() never touches COM handles, and Close() signals
+// stopEv and waits for the worker to finish before closing stopEv.
 
 type windowsBackend struct{}
 
@@ -116,6 +117,7 @@ const (
 	audclntBufferFlagsSilent      = 0x2
 	waitObject0                   = 0
 	waitTimeout                   = 0x00000102
+	waitFailed                    = 0xFFFFFFFF
 	hrNotFound                    = 0x80070490
 	hrAccessDenied                = 0x80070005
 
@@ -166,6 +168,25 @@ func utf16PtrToString(p *uint16) string {
 		n++
 	}
 	return syscall.UTF16ToString(unsafe.Slice(p, n))
+}
+
+func validateMixFormatFloat32(wf *waveFormatEx) (Format, error) {
+	if wf == nil || wf.channels < 1 || wf.samplesPerSec == 0 {
+		return Format{}, fmt.Errorf("audiocapture: invalid WASAPI mix format")
+	}
+	isFloat := wf.formatTag == waveFormatIEEEFloatTag
+	if wf.formatTag == waveFormatExtensibleTag && wf.cbSize >= 22 {
+		ext := (*waveFormatExtensible)(unsafe.Pointer(wf))
+		isFloat = ext.subFormat == ksDataFormatSubtypeFloat
+	}
+	if !isFloat || wf.bitsPerSample != 32 || wf.blockAlign != wf.channels*4 {
+		return Format{}, fmt.Errorf("audiocapture: unsupported WASAPI loopback format (tag=%#x bits=%d align=%d ch=%d)",
+			wf.formatTag, wf.bitsPerSample, wf.blockAlign, wf.channels)
+	}
+	return Format{
+		SampleRate: int(wf.samplesPerSec),
+		Channels:   int(wf.channels),
+	}, nil
 }
 
 func wasapiDeviceInfo(dev uintptr) (id, name string, ch, rate int) {
@@ -271,23 +292,51 @@ func (windowsBackend) Devices() ([]Device, error) {
 }
 
 type wasapiCaptureStream struct {
-	format    Format
-	loopback  bool
-	client    uintptr
-	capture   uintptr
-	audioEv   uintptr
-	stopEv    uintptr
-	left      []float32
-	leftBuf   []float32
+	format     Format
+	ring       *RingBuffer
+	readyCh    chan struct{}
+	workerDone chan struct{}
+	stopEv     uintptr
+	closeOnce  sync.Once
 
-	mu       sync.Mutex
-	closed   bool
-	readers  int
-	disposed bool
-	comReady atomic.Bool
+	errMu     sync.Mutex
+	streamErr error
+}
+
+type wasapiStartRes struct {
+	format Format
+	err    error
 }
 
 func (windowsBackend) Open(req StreamRequest) (Stream, error) {
+	stopEv, _, err := procCreateEventW.Call(0, 1, 0, 0) // manual-reset event
+	if stopEv == 0 {
+		return nil, fmt.Errorf("audiocapture: CreateEvent failed: %w", err)
+	}
+
+	started := make(chan wasapiStartRes, 1)
+	s := &wasapiCaptureStream{
+		readyCh:    make(chan struct{}, 1),
+		workerDone: make(chan struct{}),
+		stopEv:     stopEv,
+	}
+
+	go s.worker(req, started)
+	res := <-started
+	if res.err != nil {
+		<-s.workerDone
+		procCloseHandle.Call(stopEv)
+		return nil, res.err
+	}
+	s.format = res.format
+	return s, nil
+}
+
+// worker owns the entire COM apartment, WASAPI handles, and capture loop on a
+// single OS-locked thread, preventing cross-thread COM teardown or UAF races.
+func (s *wasapiCaptureStream) worker(req StreamRequest, started chan<- wasapiStartRes) {
+	defer close(s.workerDone)
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hrInit, _, _ := procCoInitializeEx.Call(0, coinitMultithreaded)
@@ -295,12 +344,17 @@ func (windowsBackend) Open(req StreamRequest) (Stream, error) {
 		defer procCoUninitialize.Call()
 	}
 
+	failStart := func(err error) {
+		started <- wasapiStartRes{err: err}
+	}
+
 	var enumerator uintptr
 	if hr, _, _ := procCoCreateInstance.Call(
 		uintptr(unsafe.Pointer(&clsidMMDeviceEnumerator)), 0, clsctxAll,
 		uintptr(unsafe.Pointer(&iidIMMDeviceEnumerator)), uintptr(unsafe.Pointer(&enumerator)),
 	); hrFailed(hr) {
-		return nil, hrError("CoCreateInstance(MMDeviceEnumerator)", hr)
+		failStart(hrError("CoCreateInstance(MMDeviceEnumerator)", hr))
+		return
 	}
 	defer comRelease(enumerator)
 
@@ -311,13 +365,16 @@ func (windowsBackend) Open(req StreamRequest) (Stream, error) {
 	if rawID != "" && rawID != "system" {
 		u16, err := syscall.UTF16PtrFromString(rawID)
 		if err != nil {
-			return nil, err
+			failStart(err)
+			return
 		}
 		if hr := comCall(enumerator, 5, uintptr(unsafe.Pointer(u16)), uintptr(unsafe.Pointer(&dev))); hrFailed(hr) {
 			if uint32(hr) == hrNotFound {
-				return nil, fmt.Errorf("%w: %q", ErrDeviceNotFound, req.DeviceID)
+				failStart(fmt.Errorf("%w: %q", ErrDeviceNotFound, req.DeviceID))
+				return
 			}
-			return nil, hrError("IMMDeviceEnumerator.GetDevice", hr)
+			failStart(hrError("IMMDeviceEnumerator.GetDevice", hr))
+			return
 		}
 	} else {
 		flow := uintptr(eCapture)
@@ -325,43 +382,47 @@ func (windowsBackend) Open(req StreamRequest) (Stream, error) {
 			flow = eRender
 		}
 		if hr := comCall(enumerator, 4, flow, eConsole, uintptr(unsafe.Pointer(&dev))); hrFailed(hr) {
-			return nil, hrError("IMMDeviceEnumerator.GetDefaultAudioEndpoint", hr)
+			failStart(hrError("IMMDeviceEnumerator.GetDefaultAudioEndpoint", hr))
+			return
 		}
 	}
 	defer comRelease(dev)
 
 	var client uintptr
 	if hr := comCall(dev, 3, uintptr(unsafe.Pointer(&iidIAudioClient)), clsctxAll, 0, uintptr(unsafe.Pointer(&client))); hrFailed(hr) {
-		return nil, hrError("IMMDevice.Activate(IAudioClient)", hr)
+		failStart(hrError("IMMDevice.Activate(IAudioClient)", hr))
+		return
 	}
+	defer comRelease(client)
 
-	actualFmt := req.Format
-	var flags uintptr
-	var wfPtr uintptr
-	var mixFmt *waveFormatEx
-	var wf waveFormatExtensible
+	bufDur := max(req.FrameDuration*4, 80*time.Millisecond)
+	duration100ns := uintptr(bufDur / 100)
 
+	var actualFmt Format
 	if loopback {
-		// WASAPI loopback requires the endpoint's exact mix format (which is
-		// IEEE float32 on Windows Vista+ shared mode). Recorder resamples
-		// transparently to req.Format if needed.
+		var mixFmt *waveFormatEx
 		if hr := comCall(client, 8, uintptr(unsafe.Pointer(&mixFmt))); hrFailed(hr) || mixFmt == nil {
-			comRelease(client)
-			return nil, hrError("IAudioClient.GetMixFormat", hr)
+			failStart(hrError("IAudioClient.GetMixFormat", hr))
+			return
 		}
 		defer procCoTaskMemFree.Call(uintptr(unsafe.Pointer(mixFmt)))
-		actualFmt = Format{
-			SampleRate: int(mixFmt.samplesPerSec),
-			Channels:   int(mixFmt.channels),
+		f, err := validateMixFormatFloat32(mixFmt)
+		if err != nil {
+			failStart(err)
+			return
 		}
-		wfPtr = uintptr(unsafe.Pointer(mixFmt))
-		flags = audclntStreamFlagsLoopback
+		actualFmt = f
+		if hr := comCall(client, 3, audclntShareModeShared, audclntStreamFlagsLoopback, duration100ns, 0, uintptr(unsafe.Pointer(mixFmt)), 0); hrFailed(hr) {
+			failStart(hrError("IAudioClient.Initialize(Loopback)", hr))
+			return
+		}
 	} else {
+		actualFmt = req.Format
 		mask := uint32(speakerFrontCenter)
 		if actualFmt.Channels == 2 {
 			mask = speakerFrontLeft | speakerFrontRight
 		}
-		wf = waveFormatExtensible{
+		wf := waveFormatExtensible{
 			formatTag:      waveFormatExtensibleTag,
 			channels:       uint16(actualFmt.Channels),
 			samplesPerSec:  uint32(actualFmt.SampleRate),
@@ -373,222 +434,162 @@ func (windowsBackend) Open(req StreamRequest) (Stream, error) {
 			channelMask:    mask,
 			subFormat:      ksDataFormatSubtypeFloat,
 		}
-		wfPtr = uintptr(unsafe.Pointer(&wf))
-		flags = audclntStreamFlagsEventCB | audclntStreamFlagsAutoConvert | audclntStreamFlagsSRCQuality
-	}
-
-	bufDur := max(req.FrameDuration*4, 80*time.Millisecond)
-	duration100ns := uintptr(bufDur / 100)
-	if hr := comCall(client, 3, audclntShareModeShared, flags, duration100ns, 0, wfPtr, 0); hrFailed(hr) {
-		comRelease(client)
-		return nil, hrError("IAudioClient.Initialize", hr)
+		flags := uintptr(audclntStreamFlagsEventCB | audclntStreamFlagsAutoConvert | audclntStreamFlagsSRCQuality)
+		// Per Microsoft WASAPI contract for shared-mode event-driven streams,
+		// pass 0 for both hnsBufferDuration and hnsPeriodicity.
+		if hr := comCall(client, 3, audclntShareModeShared, flags, 0, 0, uintptr(unsafe.Pointer(&wf)), 0); hrFailed(hr) {
+			failStart(hrError("IAudioClient.Initialize", hr))
+			return
+		}
 	}
 
 	var capture uintptr
 	if hr := comCall(client, 14, uintptr(unsafe.Pointer(&iidIAudioCaptureClient)), uintptr(unsafe.Pointer(&capture))); hrFailed(hr) {
-		comRelease(client)
-		return nil, hrError("IAudioClient.GetService(IAudioCaptureClient)", hr)
+		failStart(hrError("IAudioClient.GetService(IAudioCaptureClient)", hr))
+		return
 	}
-
-	stopEv, _, err := procCreateEventW.Call(0, 1, 0, 0) // manual-reset event
-	if stopEv == 0 {
-		comRelease(capture)
-		comRelease(client)
-		return nil, fmt.Errorf("audiocapture: CreateEvent failed: %w", err)
-	}
+	defer comRelease(capture)
 
 	var audioEv uintptr
 	if !loopback {
+		var err error
 		audioEv, _, err = procCreateEventW.Call(0, 0, 0, 0)
 		if audioEv == 0 {
-			procCloseHandle.Call(stopEv)
-			comRelease(capture)
-			comRelease(client)
-			return nil, fmt.Errorf("audiocapture: CreateEvent failed: %w", err)
+			failStart(fmt.Errorf("audiocapture: CreateEvent failed: %w", err))
+			return
 		}
+		defer procCloseHandle.Call(audioEv)
 		if hr := comCall(client, 13, audioEv); hrFailed(hr) {
-			procCloseHandle.Call(audioEv)
-			procCloseHandle.Call(stopEv)
-			comRelease(capture)
-			comRelease(client)
-			return nil, hrError("IAudioClient.SetEventHandle", hr)
+			failStart(hrError("IAudioClient.SetEventHandle", hr))
+			return
 		}
 	}
 
 	if hr := comCall(client, 10); hrFailed(hr) {
-		if audioEv != 0 {
-			procCloseHandle.Call(audioEv)
-		}
-		procCloseHandle.Call(stopEv)
-		comRelease(capture)
-		comRelease(client)
-		return nil, hrError("IAudioClient.Start", hr)
+		failStart(hrError("IAudioClient.Start", hr))
+		return
+	}
+	defer comCall(client, 11) // IAudioClient.Stop
+
+	s.ring = NewRingBuffer(max(actualFmt.SampleRate*actualFmt.Channels, 4096))
+	started <- wasapiStartRes{format: actualFmt}
+
+	ch := actualFmt.Channels
+	silentBuf := make([]float32, max(1024/ch*ch, actualFmt.FramesForDuration(req.FrameDuration)*ch))
+
+	setErr := func(err error) {
+		s.errMu.Lock()
+		s.streamErr = err
+		s.errMu.Unlock()
 	}
 
-	return &wasapiCaptureStream{
-		format:   actualFmt,
-		loopback: loopback,
-		client:   client,
-		capture:  capture,
-		audioEv:  audioEv,
-		stopEv:   stopEv,
-	}, nil
-}
-
-func (s *wasapiCaptureStream) Format() Format { return s.format }
-
-func (s *wasapiCaptureStream) Read(dst []float32) (int, error) {
-	if len(dst) == 0 {
-		return 0, nil
-	}
-	if len(s.left) > 0 {
-		n := copy(dst, s.left)
-		s.left = s.left[n:]
-		return n, nil
-	}
-
-	if !s.comReady.Swap(true) {
-		// Ensure this capture goroutine's OS thread belongs to the COM MTA.
-		runtime.LockOSThread()
-		procCoInitializeEx.Call(0, coinitMultithreaded)
-	}
-
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return 0, io.EOF
-	}
-	s.readers++
-	s.mu.Unlock()
-
-	defer func() {
-		s.mu.Lock()
-		s.readers--
-		shouldDispose := s.closed && s.readers == 0 && !s.disposed
-		if shouldDispose {
-			s.disposed = true
-		}
-		s.mu.Unlock()
-		if shouldDispose {
-			s.disposeNow()
-		}
-	}()
-
-	ch := s.format.Channels
 	for {
 		var packetFrames uint32
-		if hr, _, _ := syscall.SyscallN(comMethod(s.capture, 5), s.capture, uintptr(unsafe.Pointer(&packetFrames))); hrFailed(hr) {
-			return 0, hrError("IAudioCaptureClient.GetNextPacketSize", hr)
+		if hr, _, _ := syscall.SyscallN(comMethod(capture, 5), capture, uintptr(unsafe.Pointer(&packetFrames))); hrFailed(hr) {
+			setErr(hrError("IAudioCaptureClient.GetNextPacketSize", hr))
+			return
 		}
 		if packetFrames > 0 {
 			var data unsafe.Pointer
 			var numFrames uint32
 			var flags uint32
 			if hr, _, _ := syscall.SyscallN(
-				comMethod(s.capture, 3), s.capture,
+				comMethod(capture, 3), capture,
 				uintptr(unsafe.Pointer(&data)),
 				uintptr(unsafe.Pointer(&numFrames)),
 				uintptr(unsafe.Pointer(&flags)),
 				0, 0,
 			); hrFailed(hr) {
-				return 0, hrError("IAudioCaptureClient.GetBuffer", hr)
+				setErr(hrError("IAudioCaptureClient.GetBuffer", hr))
+				return
 			}
 			totalSamples := int(numFrames) * ch
-			var copied int
 			if totalSamples > 0 {
 				if flags&audclntBufferFlagsSilent != 0 || data == nil {
-					copied = min(len(dst), totalSamples)
-					clear(dst[:copied])
-					if copied < totalSamples {
-						rem := totalSamples - copied
-						if cap(s.leftBuf) < rem {
-							s.leftBuf = make([]float32, rem)
+					rem := totalSamples
+					for rem > 0 {
+						n := min(rem, len(silentBuf))
+						n -= n % ch
+						if n == 0 {
+							break
 						}
-						s.left = s.leftBuf[:rem]
-						clear(s.left)
+						s.ring.WriteAligned(silentBuf[:n], ch)
+						rem -= n
 					}
 				} else {
-					src := unsafe.Slice((*float32)(data), totalSamples)
-					copied = copy(dst, src)
-					if copied < totalSamples {
-						rem := totalSamples - copied
-						if cap(s.leftBuf) < rem {
-							s.leftBuf = make([]float32, rem)
-						}
-						s.left = s.leftBuf[:rem]
-						copy(s.left, src[copied:])
-					}
+					s.ring.WriteAligned(unsafe.Slice((*float32)(data), totalSamples), ch)
+				}
+				select {
+				case s.readyCh <- struct{}{}:
+				default:
 				}
 			}
-			if hr, _, _ := syscall.SyscallN(comMethod(s.capture, 4), s.capture, uintptr(numFrames)); hrFailed(hr) {
-				return copied, hrError("IAudioCaptureClient.ReleaseBuffer", hr)
-			}
-			if copied > 0 {
-				return copied, nil
+			if hr, _, _ := syscall.SyscallN(comMethod(capture, 4), capture, uintptr(numFrames)); hrFailed(hr) {
+				setErr(hrError("IAudioCaptureClient.ReleaseBuffer", hr))
+				return
 			}
 			continue
 		}
 
-		// No packet ready yet: wait for audio event or stop event.
-		if s.loopback {
+		if loopback {
 			handles := [1]uintptr{s.stopEv}
-			r, _, _ := procWaitForMultipleObjects.Call(1, uintptr(unsafe.Pointer(&handles[0])), 0, 10)
+			r, _, err := procWaitForMultipleObjects.Call(1, uintptr(unsafe.Pointer(&handles[0])), 0, 10)
 			if r == waitObject0 {
-				return 0, io.EOF
+				return
+			}
+			if r == waitFailed {
+				setErr(fmt.Errorf("audiocapture: WaitForMultipleObjects failed: %w", err))
+				return
 			}
 		} else {
-			handles := [2]uintptr{s.stopEv, s.audioEv}
-			r, _, _ := procWaitForMultipleObjects.Call(2, uintptr(unsafe.Pointer(&handles[0])), 0, 100)
+			handles := [2]uintptr{s.stopEv, audioEv}
+			r, _, err := procWaitForMultipleObjects.Call(2, uintptr(unsafe.Pointer(&handles[0])), 0, 100)
 			if r == waitObject0 {
-				return 0, io.EOF
+				return
+			}
+			if r == waitFailed {
+				setErr(fmt.Errorf("audiocapture: WaitForMultipleObjects failed: %w", err))
+				return
 			}
 		}
+	}
+}
 
-		s.mu.Lock()
-		closed := s.closed
-		s.mu.Unlock()
-		if closed {
+func (s *wasapiCaptureStream) Format() Format { return s.format }
+
+func (s *wasapiCaptureStream) Read(dst []float32) (int, error) {
+	ch := s.format.Channels
+	dst = dst[:len(dst)/ch*ch]
+	if len(dst) == 0 {
+		return 0, nil
+	}
+	for {
+		if n := s.ring.Read(dst); n > 0 {
+			return n, nil
+		}
+		select {
+		case <-s.workerDone:
+			if n := s.ring.Read(dst); n > 0 {
+				return n, nil
+			}
+			s.errMu.Lock()
+			err := s.streamErr
+			s.errMu.Unlock()
+			if err != nil {
+				return 0, err
+			}
 			return 0, io.EOF
+		case <-s.readyCh:
 		}
 	}
 }
 
 func (s *wasapiCaptureStream) Close() error {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return nil
-	}
-	s.closed = true
-	stopEv := s.stopEv
-	shouldDispose := s.readers == 0 && !s.disposed
-	if shouldDispose {
-		s.disposed = true
-	}
-	s.mu.Unlock()
-
-	if stopEv != 0 {
-		procSetEvent.Call(stopEv)
-	}
-	if shouldDispose {
-		s.disposeNow()
-	}
-	return nil
-}
-
-func (s *wasapiCaptureStream) disposeNow() {
-	if s.client != 0 {
-		comCall(s.client, 11) // Stop
-	}
-	comRelease(s.capture)
-	comRelease(s.client)
-	s.capture, s.client = 0, 0
-	if s.audioEv != 0 {
-		procCloseHandle.Call(s.audioEv)
-		s.audioEv = 0
-	}
-	if s.stopEv != 0 {
+	s.closeOnce.Do(func() {
+		procSetEvent.Call(s.stopEv)
+		<-s.workerDone
 		procCloseHandle.Call(s.stopEv)
 		s.stopEv = 0
-	}
+	})
+	return nil
 }

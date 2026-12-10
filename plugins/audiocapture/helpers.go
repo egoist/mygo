@@ -5,13 +5,18 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo/audio"
 )
 
 // RecordToWAV records audio until ctx is canceled (or VADOptions.SilenceTimeout
-// triggers) and streams it straight to path as a standard WAV file with
-// constant memory usage. The optional encoding defaults to [WAVPCM16].
+// triggers) and streams it to path as a standard WAV file with constant memory
+// usage. The optional encoding defaults to [WAVPCM16].
+//
+// Samples are written to a temporary file in path's directory and atomically
+// renamed to path only after WAV finalization succeeds, so an existing file at
+// path is never truncated or deleted if opening the audio device fails.
 //
 // When ctx is canceled, RecordToWAV cleanly flushes all buffered samples and
 // finalizes the WAV RIFF header, returning nil error (not context.Canceled) so
@@ -21,19 +26,31 @@ func RecordToWAV(ctx context.Context, path string, opts Options, encoding ...WAV
 	if len(encoding) > 0 {
 		enc = encoding[0]
 	}
-	f, err := os.Create(path)
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".mygo-rec-*.wav.tmp")
 	if err != nil {
 		return Result{}, err
 	}
-	res, recErr := RecordToWriter(ctx, f, opts, enc)
-	closeErr := f.Close()
+	tmpPath := tmp.Name()
+	keepTmp := false
+	defer func() {
+		if !keepTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	res, recErr := RecordToWriter(ctx, tmp, opts, enc)
+	closeErr := tmp.Close()
 	if recErr != nil {
-		_ = os.Remove(path)
 		return Result{}, recErr
 	}
 	if closeErr != nil {
 		return Result{}, closeErr
 	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return Result{}, err
+	}
+	keepTmp = true
 	res.Path = path
 	return res, nil
 }
@@ -71,7 +88,8 @@ func RecordToWriter(ctx context.Context, w io.WriteSeeker, opts Options, encodin
 		}
 	}()
 
-	buf := make([]float32, max(1024, rec.Format().FramesForDuration(opts.FrameDuration)*rec.Format().Channels))
+	// Size read buffer from the clamped/normalized FrameDuration, never raw opts.
+	buf := make([]float32, max(1024, rec.Format().FramesForDuration(rec.FrameDuration())*rec.Format().Channels))
 	var writeErr error
 	for {
 		n, rerr := rec.ReadFloat32(context.Background(), buf)

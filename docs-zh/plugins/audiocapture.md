@@ -1,6 +1,6 @@
 # 音频录制采集（Audio Capture）
 
-`audiocapture` 插件提供零 cgo、低延迟、采集热路径零堆分配的原生音频录制与系统内录能力，覆盖麦克风、线性输入及系统音频回环（Loopback）等常见场景。
+`audiocapture` 插件提供桌面与浏览器零 cgo、低延迟、核心 Go DSP 原语零堆分配（`RingBuffer`、`Resampler`、`ComputeLevel`、`Float32ToPCM16`、`Float32ToPCM24`、`VAD`、`WAVWriter`）的原生音频录制与系统内录能力，覆盖麦克风、线性输入及系统音频回环（Loopback）等常见场景。
 
 在 Go 和原生 UI 应用中可直接调用（无需 `mygo.Use`），同时也导出 `audiocapture.Plugin` 与 `@mygo-plugins/audiocapture`，供 WebView 页面使用。
 
@@ -8,7 +8,7 @@
 
 ### 直接录制为 WAV 文件
 
-`RecordToWAV` 以恒定内存占用将采样流式写入磁盘（支持 16-bit PCM、24-bit PCM、32-bit Float），并在 `ctx` 取消或静音超时触发时自动回填标准 RIFF 文件头：
+`RecordToWAV` 以恒定内存占用将采样流式写入同目录临时文件（支持 16-bit PCM、24-bit PCM 及带标准 `fact` chunk 的 32-bit Float），在 `ctx` 取消或静音超时触发时自动回填 RIFF 文件头，仅在完整成功后原子替换目标路径：
 
 ```go
 ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -62,11 +62,13 @@ if err := rec.Start(); err != nil {
 _, err = io.Copy(dst, rec.PCM16Reader(ctx))
 ```
 
-在原生 UI 中以 60 fps 无锁、零分配轮询实时电平与滚动波形：
+若需在同步回调（`OnSamples`、`OnLevel`、`OnSpeechStart`、`OnSpeechEnd`）内部停止录制，请调用非阻塞的 `rec.RequestStop()` 而非 `rec.Stop()`，避免等待当前采集协程导致死锁。
+
+在原生 UI 中轮询实时电平（无锁、零分配）与滚动波形快照：
 
 ```go
-lvl := rec.Level()          // Peak、RMS、PeakDB、RMSDB、Clipped（0 allocs）
-peaks := rec.Peaks(scratch) // []audio.Peak 实时波形峰值
+lvl := rec.Level()          // Peak、RMS、PeakDB、RMSDB、Clipped（无锁、0 allocs）
+peaks := rec.Peaks(scratch) // []audio.Peak 实时波形峰值快照
 ```
 
 ## 设备枚举与系统内录（Loopback）
@@ -81,13 +83,13 @@ sys, err := audiocapture.SystemDevice()
 
 | 平台 | 麦克风后端 | 系统音频内录（Loopback） |
 | --- | --- | --- |
-| macOS | CoreAudio HAL + AudioToolbox `AudioQueueNewInput`（实时音频线程零 Go 代码） | CoreAudio Process Tap（macOS 14.2+），支持 `ExcludePIDs` 排除指定进程 |
-| Windows | WASAPI 共享模式事件驱动采集（纯 `syscall`） | WASAPI 渲染端点 `AUDCLNT_STREAMFLAGS_LOOPBACK` |
-| Linux | PulseAudio / PipeWire（`libpulse-simple`），自动回退至 ALSA（`libasound`） | PulseAudio / PipeWire `@DEFAULT_MONITOR@` |
+| macOS | CoreAudio HAL + AudioToolbox `AudioQueueNewInput`（进程级单一复用回调） | CoreAudio Process Tap（macOS 14.2+），支持 `ExcludePIDs` 排除指定进程 |
+| Windows | WASAPI 共享模式单线程 COM worker（纯 `syscall`） | WASAPI 渲染端点 `AUDCLNT_STREAMFLAGS_LOOPBACK` |
+| Linux | PulseAudio / PipeWire 异步线程主循环（`libpulse.so.0`），自动回退至 ALSA（`libasound.so.2`） | PulseAudio / PipeWire `@DEFAULT_MONITOR@` |
 | 浏览器（`js/wasm`） | `getUserMedia` + `AudioWorklet` | `getDisplayMedia` 音频轨 |
 | iOS / Android | `AVAudioEngine` / `AudioRecord`（`mygo-plugin.json`） | — |
 
-在 macOS 上请求麦克风权限需在 `mygo.config.ts` 的 `macos.infoPlist` 中声明 `NSMicrophoneUsageDescription`，系统音频采集需声明 `NSAudioCaptureUsageDescription`。可配合 [PermissionFlow](permissionflow.md) 完成权限检测与引导。
+在 macOS 上请求麦克风权限需在 `mygo.config.ts` 的 `macos.infoPlist` 中声明 `NSMicrophoneUsageDescription`，系统音频采集需声明 `NSAudioCaptureUsageDescription`。在 iOS 上 `mygo-plugin.json` 已附带默认 `NSMicrophoneUsageDescription`（可在 `mygo.config.ts` 的 `ios.infoPlist` 中覆盖），Android 已声明 `RECORD_AUDIO` 并在启动录音时自动申请运行时权限。桌面端可配合 [PermissionFlow](permissionflow.md) 完成权限检测与引导。
 
 ## 格式预设与高性能 DSP 管线
 
@@ -99,11 +101,11 @@ sys, err := audiocapture.SystemDevice()
 | `PresetStudio` | 48 kHz 立体声 | 专业音频、视频配音、高保真采集 |
 
 内置管线特性：
-- **抗混叠重采样与声道转换**：预计算 Kaiser 窗 Sinc FIR 滤波器（`Resampler`），>45 dB 阻带衰减，处理热路径 0 堆分配。
-- **无锁单生产者单消费者环形缓冲区（`RingBuffer`）**：隔离实时音频线程与磁盘/网络抖动。
+- **抗混叠重采样与声道转换**：预计算 Kaiser 窗 Sinc FIR 滤波器（`Resampler`），>45 dB 阻带衰减，稳定处理阶段 0 堆分配，EOF 时自动 `Flush()` 保留完整尾帧。
+- **无锁单生产者单消费者环形缓冲区（`RingBuffer`）**：隔离实时音频采集与磁盘/网络抖动（`0 allocs/op`）。
 - **无爆音增益与静音控制**：`SetGain` / `SetMuted` 采用 5 ms 平滑斜坡过渡。
 - **直流/低频高通滤波器**：可选 80 Hz 一阶高通滤波（`HighPass: true`）。
-- **语音活动检测（`VAD`）**：支持固定阈值与自适应底噪追踪、防吞字预缓冲（`PreRoll`）、静音裁剪及静音自动停止。
+- **语音活动检测（`VAD`）**：支持固定阈值与稳态底噪自适应追踪、防吞字预缓冲（`PreRoll`）与 `MinSpeech` 确认帧保留、静音裁剪及静音自动停止。
 
 ## 无硬件单元测试
 
@@ -118,6 +120,8 @@ mygo.Use(audiocapture.New(audiocapture.PluginOptions{
 	Directory: recordingsDir,
 }))
 ```
+
+WebView 桥接对外暴露由宿主维护的不透明设备令牌（绝不将页面字符串直接传给原生音频驱动），在调用 `Allow` 前解析设备真实 `SystemAudio` 类型，通过 `os.OpenRoot` 将 WAV 写入严格沙盒化在 `Directory` 内，并在 `OnBeforeQuit` 阶段异步完成 WAV 封尾（不阻塞主线程，同时保留 `OnQuit` 兜底）。
 
 前端安装并调用：
 
