@@ -191,6 +191,8 @@ var calls = []msg{
 		args: []field{f("ID", "int"), f("Animated", "bool")}},
 	{name: "SetSheetDetent", doc: "moves a presented sheet to Detents[Index]",
 		args: []field{f("ID", "int"), f("Index", "int"), f("Animated", "bool")}},
+	{name: "SetTitleScroll", doc: "updates the host navigation bar's scroll offset for large title collapse",
+		args: []field{f("ID", "int"), f("Y", "float")}},
 }
 
 // events go from the host to Go.

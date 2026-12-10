@@ -1324,6 +1324,16 @@ public struct SetSheetDetentCall {
     }
 }
 
+public struct SetTitleScrollCall {
+    public var id: Int = 0
+    public var y: Double = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        y = r.float()
+    }
+}
+
 /// The calls Go makes of the host, on the main thread.
 public protocol HostCalls: AnyObject {
     /// the app's bundle and the system's settings, asked once at start
@@ -1471,6 +1481,8 @@ public protocol HostCalls: AnyObject {
     func dismissSheet(_ c: DismissSheetCall)
     /// moves a presented sheet to Detents[Index]
     func setSheetDetent(_ c: SetSheetDetentCall)
+    /// updates the host navigation bar's scroll offset for large title collapse
+    func setTitleScroll(_ c: SetTitleScrollCall)
 }
 
 /// Runs a call on h and encodes its reply, nil for a call not waited for.
@@ -1753,6 +1765,9 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         return nil
     case 92:
         h.setSheetDetent(SetSheetDetentCall(&r))
+        return nil
+    case 93:
+        h.setTitleScroll(SetTitleScrollCall(&r))
         return nil
     default:
         return nil

@@ -116,6 +116,8 @@ export default defineConfig({
 | `extensions` | | 预先构建的应用扩展，如共享扩展，每个是 `path`，即它的 `.appex`，已用它自己的权限签名：复制进 `Contents/PlugIns/`，用应用的签名身份签名，并保留这些权限；`mygo dev` 不带上它们。见[应用扩展](distribution.md#应用扩展) |
 | `infoPlist` | | 添加到应用 `Info.plist` 的键，替换 MyGo 的，例如 `NSCameraUsageDescription` |
 | `dmgTitle` | `name` | 磁盘映像的卷名 |
+| `formats` | `["dmg"]` | `mygo build` 打包应用的格式：`dmg` 磁盘映像，`pkg` 安装包（见[安装包](distribution.md#安装包)） |
+| `installerIdentity` | | 为安装包签名的身份，如 `Developer ID Installer: Jane Doe (TEAMID)` |
 | `notarize` | | 对生产构建的应用和磁盘映像进行公证：`keychainProfile`，即 `xcrun notarytool store-credentials` 的钥匙串描述文件，以及可选的 `keychain`，存放该描述文件的钥匙串 |
 
 见 [macOS](distribution.md#macos)。
@@ -156,7 +158,7 @@ export default defineConfig({
 | `minimumSystemVersion` | `"17.0"` | 应用支持的最旧 iOS 版本 |
 | `team` | | 为设备签署应用的 Apple 开发者团队的 ID |
 | `provisioningProfile` | 已安装的描述文件中最合适的一个 | 签名所用的描述文件：它的名称、UUID 或 `.mobileprovision` 文件的路径 |
-| `distribution` | `"app-store"` | 构建的用途：`app-store`（以及 TestFlight）、`ad-hoc`、`development` 或 `enterprise` |
+| `distribution` | `"app-store"` | 构建的用途：`app-store`（以及 TestFlight）、`ad-hoc`、`development` 或 `enterprise`；或 `unsigned`：不带签名和描述文件的 `.ipa`，构建时两者都不需要，之后再签名，例如由侧载工具签名 |
 | `buildNumber` | `version` | `CFBundleVersion`，同一版本每次上传都必须增大 |
 | `orientations` | 两者 | 应用在 iPhone 上会转到的方向，`portrait` 和 `landscape`；iPad 支持所有方向 |
 | `multipleWindows` | `false` | 让 `WindowOptions.OwnScene` 在 iPad 上打开系统自己的窗口 |
@@ -176,9 +178,10 @@ export default defineConfig({
 | `permissions` | | 清单在 INTERNET 和通知之外声明的权限，如 `CAMERA` |
 | `keystore` | 调试密钥 | 存放为发布构建签名的上传密钥的密钥库，密码来自 `MYGO_ANDROID_KEYSTORE_PASSWORD` 和 `MYGO_ANDROID_KEY_PASSWORD` |
 | `keyAlias` | | 上传密钥在密钥库中的别名 |
-| `appLinks` | | 应用打开其链接的域名，如 `example.com` |
+| `appLinks` | | 应用打开其链接的域名，如 `example.com`，或域名加应用只打开的那一个路径，如 `example.com/s` |
 | `adaptiveIcon` | | 启动器的分层图标：`foreground`，一个正方形 PNG，以及 `background`，一种颜色 |
 | `splash` | 主题的颜色 | 应用启动时显示的颜色，如 `#102030` |
+| `splashDark` | `splash` | 系统处于深色模式时，应用启动时显示的颜色 |
 | `hideSplashIcon` | `false` | Android 12 及以上的启动画面不放应用图标，用于首屏自己会显示 logo 的应用 |
 | `extractNativeLibs` | `false` | 安装时解压原生库，让应用可以执行它以 `lib<name>.so` 形式附带的可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |
 | `abis` | 全部三种 | 应用构建的目标 ABI，如 `arm64`、`arm` 或 `amd64`：用于只为部分 ABI 提供预构建库的原生模块，例如可执行文件（见[可执行文件](mobile/building.md#可执行文件)） |

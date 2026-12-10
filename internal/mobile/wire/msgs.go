@@ -96,6 +96,7 @@ const (
 	CallPresentSheet           = 90
 	CallDismissSheet           = 91
 	CallSetSheetDetent         = 92
+	CallSetTitleScroll         = 93
 )
 
 // Numbers of events.
@@ -1905,6 +1906,21 @@ func (m *SetSheetDetent) Encode(w *Writer) {
 
 // Wait reports whether the caller waits for the host to run it.
 func (*SetSheetDetent) Wait() bool { return false }
+
+// SetTitleScroll is updates the host navigation bar's scroll offset for large title collapse.
+type SetTitleScroll struct {
+	ID int
+	Y  float64
+}
+
+func (m *SetTitleScroll) Encode(w *Writer) {
+	w.Uvarint(CallSetTitleScroll)
+	w.Int(m.ID)
+	w.Float(m.Y)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*SetTitleScroll) Wait() bool { return false }
 
 // ReadyEvent is the app finished launching.
 type ReadyEvent struct {
