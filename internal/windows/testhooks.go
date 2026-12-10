@@ -105,6 +105,14 @@ func TestEnterMenuBar(hwnd uintptr) bool {
 	return true
 }
 
+// TestKeyboardInThread reports whether the keyboard is in a window of the
+// main thread, rather than in a page's, of WebView2's process.
+func TestKeyboardInThread() bool {
+	focus, _, _ := procGetFocus.Call()
+	t, _, _ := procGetWindowThreadProcessId.Call(focus, 0)
+	return focus != 0 && uint32(t) == currentThreadID()
+}
+
 // TestInMenuLoop reports whether a window runs a menu loop, of its bar or
 // a popup, which reads the keys typed from then on.
 func TestInMenuLoop(hwnd uintptr) bool {
@@ -409,16 +417,45 @@ func pumpInputMessages(stopMsg uint32) (stopped, gotQuit bool) {
 	}
 }
 
+// awaitShown waits for a window to show before the system's input goes to
+// it, as a user clicks what shows. A window of native UI is cloaked until a
+// frame shows in it (reveal): one shown before its first frame is active,
+// focused and ready to show (OnReadyToShow) before it uncloaks, once DWM
+// composed the frame. And Windows routes a press that comes a millisecond
+// or two after a window uncloaked as though the window were not there yet:
+// to the window under it, on GitHub's runners the desktop, whose
+// activation takes the foreground from the app, while the window gets
+// neither the press nor the release. So awaitShown handles the messages
+// that come until the window uncloaked, then waits for DWM to compose what
+// windows uncloaked since it last waited.
+func awaitShown(w *window) {
+	for deadline := time.Now().Add(10 * time.Second); w.surface != nil && w.surface.cloaked && !w.closed && w.IsVisible() && time.Now().Before(deadline); {
+		procMsgWaitForMultipleObjectsEx.Call(0, 0, 100, qsAllInput, mwmoInputAvailable)
+		if _, gotQuit := pumpInputMessages(0); gotQuit {
+			return
+		}
+	}
+	if w.b.uncloaked {
+		w.b.uncloaked = false
+		awaitComposition()
+	}
+}
+
 // TestInputClick clicks a point of a window with the system's input, as a
-// mouse does: the window it lands on activates as for the user. For native
-// UI, it handles the messages that come until the release reaches a window
-// of the app, so that the app handled the click when it returns; when no
-// release came in 10 seconds, missed describes the window under the point.
-// For a window showing a web page, WebView2 handles the click in its own
-// process, so callers wait on the page after TestInputClick returns.
+// mouse does: the window it lands on activates as for the user. It waits
+// for the window to show first (awaitShown). For native UI, it handles the
+// messages that come until the release reaches a window of the app, so
+// that the app handled the click when it returns; when no release came in
+// 10 seconds, missed describes the window under the point. For a window
+// showing a web page, WebView2 handles the click in its own process, so
+// callers wait on the page after TestInputClick returns.
 func TestInputClick(hwnd uintptr, x, y float64) (ok bool, missed string) {
 	w := theBackend.windows[hwnd]
 	if w == nil {
+		return false, ""
+	}
+	awaitShown(w)
+	if w.closed {
 		return false, ""
 	}
 	pt := screenPointForInput(w, x, y)
@@ -442,12 +479,14 @@ func TestInputClick(hwnd uintptr, x, y float64) (ok bool, missed string) {
 	return true, windowAt(pt)
 }
 
-// TestInputMove moves the system pointer to (x, y) DIPs in hwnd's content.
+// TestInputMove moves the system pointer to (x, y) DIPs in hwnd's content,
+// once the window shows (awaitShown).
 func TestInputMove(hwnd uintptr, x, y float64) bool {
 	w := theBackend.windows[hwnd]
 	if w == nil {
 		return false
 	}
+	awaitShown(w)
 	pt := screenPointForInput(w, x, y)
 	setCursor := user32.NewProc("SetCursorPos")
 	setCursor.Call(uintptr(pt.X-10), uintptr(pt.Y))
@@ -459,12 +498,13 @@ func TestInputMove(hwnd uintptr, x, y float64) bool {
 }
 
 // TestInputWheel turns the mouse wheel a notch down at (x, y) DIPs in
-// hwnd's content using system input.
+// hwnd's content using system input, once the window shows (awaitShown).
 func TestInputWheel(hwnd uintptr, x, y float64) bool {
 	w := theBackend.windows[hwnd]
 	if w == nil {
 		return false
 	}
+	awaitShown(w)
 	pt := screenPointForInput(w, x, y)
 	user32.NewProc("SetCursorPos").Call(uintptr(pt.X), uintptr(pt.Y))
 	const mouseWheel = 0x0800
@@ -838,6 +878,24 @@ func TestSurfaceKey(hwnd uintptr, vk byte, mods ...byte) bool {
 	return true
 }
 
+// TestGeneralAutofill reports whether WebView2 saves and suggests what is
+// typed into a window's page. ok is false without a web view or a runtime
+// with ICoreWebView2Settings4.
+func TestGeneralAutofill(hwnd uintptr) (on, ok bool) {
+	w := theBackend.windows[hwnd]
+	if w == nil || w.settings == 0 {
+		return false, false
+	}
+	s4 := queryInterface(w.settings, &iidICoreWebView2Settings4)
+	if s4 == 0 {
+		return false, false
+	}
+	defer release(s4)
+	var v int32
+	comCall(s4, set4GetIsGeneralAutofillEnabled, uintptr(unsafe.Pointer(&v)))
+	return v != 0, true
+}
+
 // TestBrowserAcceleratorKeys reports whether WebView2's own keys (F5 and
 // Ctrl+R reloading, Ctrl+P printing, ...) work in a window's page; ok is
 // false without a web view or a runtime with ICoreWebView2Settings3.
@@ -1136,6 +1194,13 @@ func TestBackgroundThrottlingOff(hwnd uintptr, webView bool) (off bool, settings
 func TestThumbBarLive(hwnd uintptr) bool {
 	w := theBackend.windows[hwnd]
 	return w != nil && w.thumb.live
+}
+
+// TestBadgeShown reports whether the shell has the app's badge as the
+// overlay of the window's taskbar button. Call on the main thread.
+func TestBadgeShown(hwnd uintptr) bool {
+	w := theBackend.windows[hwnd]
+	return w != nil && w.badgeShown
 }
 
 // TestThumbButtonClicked posts the WM_COMMAND the shell sends when the
