@@ -1832,6 +1832,27 @@ func (el Element) OnFocus(fn func(bool)) Element {
 	return el
 }
 
+// Baseline puts the element's baseline y DIPs below its top, where a row
+// aligned by its baselines (s.Align(s.Baseline)) lines it up, in place of
+// that of its first line of text or its first child: an icon beside text
+// declares where the text's baseline goes through it, as SF Symbols do.
+//
+//	ui.Box().Style(s.Width(13), s.Height(13)).Baseline(11.1)
+func (el Element) Baseline(y float32) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		x := e.x(id)
+		if x.hasBaseline && x.ownBaseline == y {
+			return el
+		}
+		x.ownBaseline, x.hasBaseline = y, true
+		if p := e.n(id).parent; p != 0 {
+			e.relayout(p)
+		}
+	}
+	return el
+}
+
 // KeepFocus leaves the keyboard focus where it is while the element, or
 // what is inside it, is pressed: the popups and bars of a control that
 // keeps typing while the user picks in them, as a field's toolbar whose

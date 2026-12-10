@@ -195,7 +195,7 @@ single line with `ui.Font` (`Family`, `Size`, `Weight`, `Italic`,
 `Features`, `Lang`, `Thicken`, `Antialiased`) and returns `[]ui.Glyph` in
 visual order (`Cluster`, `Runes`, `X`, `Advance`, `RTL`). Adjust each
 glyph's `X` and paint with `p.Glyphs(glyphs, x, baselineY, color)`.
-`font.Metrics()` returns `Ascent`, `Descent` and `LineGap`; `p.Scale()`
+`font.Metrics()` returns `Ascent`, `Descent`, `LineGap` and `CapHeight`; `p.Scale()`
 returns device pixels per DIP. `ui.Shape` does not cache its output, so
 keep the slice when painting across frames.
 

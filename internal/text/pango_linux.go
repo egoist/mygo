@@ -142,6 +142,7 @@ var pangoLib struct {
 	fontDescribeAbsolute      func(font uintptr) uintptr
 	fontGetHBFont             uintptr
 	hbNominalGlyph            uintptr
+	hbOTMetricsPosition       uintptr
 	hbGlyphHAdvance           uintptr
 	metricsGetAscent          func(metrics uintptr) int32
 	metricsGetUnderlinePos    func(metrics uintptr) int32
@@ -377,6 +378,7 @@ func loadPango() error {
 	sym(pango, &l.fontGetHBFont, "pango_font_get_hb_font")
 	if hb, err := open("libharfbuzz.so.0"); err == nil {
 		sym(hb, &l.hbNominalGlyph, "hb_font_get_nominal_glyph")
+		sym(hb, &l.hbOTMetricsPosition, "hb_ot_metrics_get_position") // HarfBuzz 2.6
 		sym(hb, &l.hbGlyphHAdvance, "hb_font_get_glyph_h_advance")
 	}
 	if ft, err := open("libpangoft2-1.0.so.0"); err == nil {
@@ -770,8 +772,31 @@ func (e *pangoEngine) fontOf(font uintptr) *Font {
 		}
 		l.metricsUnref(m)
 	}
+	f.CapHeight = e.capHeight(font)
 	e.fonts[font] = f
 	return f
+}
+
+// hbCapHeight is HarfBuzz's HB_OT_METRICS_TAG_CAP_HEIGHT, 'cpht'.
+const hbCapHeight = 'c'<<24 | 'p'<<16 | 'h'<<8 | 't'
+
+// capHeight returns the cap height of a PangoFont in DIPs, from the
+// font's OS/2 table as HarfBuzz reads it, or 0 where HarfBuzz is older
+// than 2.6. Pango's HarfBuzz fonts are scaled in Pango units.
+func (e *pangoEngine) capHeight(font uintptr) float32 {
+	l := &pangoLib
+	if l.fontGetHBFont == 0 || l.hbOTMetricsPosition == 0 {
+		return 0
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, font)
+	if hb == 0 {
+		return 0
+	}
+	var pos int32
+	if ok, _, _ := purego.SyscallN(l.hbOTMetricsPosition, hb, hbCapHeight, uintptr(unsafe.Pointer(&pos))); int32(ok) == 0 {
+		return 0
+	}
+	return float32(pos) / pangoScale
 }
 
 func (e *pangoEngine) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {

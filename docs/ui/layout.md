@@ -156,7 +156,10 @@ One alignment type, `s.Align`, serves `Align`, `Justify` and `AlignSelf`:
 - **`s.Baseline`**, as a row's or a grid's `Align` or a child's `AlignSelf`, lines up
   the first lines of text of the children, as CSS's `baseline`: a label
   beside a larger number, or text beside a field. A child without text
-  lines up its first child's baseline, or its bottom.
+  lines up its first child's baseline, or its bottom, unless it declares
+  one: `el.Baseline(y)` puts it `y` DIPs below the element's top, as an
+  icon beside text says where the text's baseline goes through it
+  (`sfsymbols.Symbol` does).
 
 ```go
 ui.Column().Style(
