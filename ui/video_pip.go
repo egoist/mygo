@@ -33,8 +33,8 @@ func (p *VideoPlayer) TogglePictureInPicture() {
 	st := p.pipState()
 	st.used = true
 	p.syncPiP()
-	if sp, ok := p.eng.(media.SystemPlayer); ok && st.surface != nil {
-		st.surface.TogglePictureInPicture(sp.SystemPlayer())
+	if np, ok := p.eng.(media.NativePlayer); ok && st.surface != nil {
+		st.surface.TogglePictureInPicture(np.NativePlayer())
 	}
 }
 
@@ -68,7 +68,7 @@ func (p *VideoPlayer) syncPiP() {
 	if st == nil || !st.used || p.closed || p.e == nil {
 		return
 	}
-	sp, ok := p.eng.(media.SystemPlayer)
+	np, ok := p.eng.(media.NativePlayer)
 	h, _ := p.e.host.(pipSurfaceHost)
 	if !ok || h == nil {
 		return
@@ -81,7 +81,7 @@ func (p *VideoPlayer) syncPiP() {
 	if r, ok := p.pipFrame(p.e); ok {
 		st.frame = r
 	}
-	s.SetPictureInPicture(sp.SystemPlayer(), st.frame, st.auto, videoPiPHandler{p})
+	s.SetPictureInPicture(np.NativePlayer(), st.frame, st.auto, videoPiPHandler{p})
 }
 
 // pipFrame returns where an element of window e shows the video.
@@ -102,14 +102,14 @@ func (p *VideoPlayer) placePiP(e *engine) {
 	if st == nil || st.surface == nil || st.win != e || p.closed {
 		return
 	}
-	sp := p.eng.(media.SystemPlayer)
+	np := p.eng.(media.NativePlayer)
 	if r, ok := p.pipFrame(e); ok && r != st.frame {
 		st.frame = r
-		st.surface.SetPictureInPicture(sp.SystemPlayer(), r, st.auto, videoPiPHandler{p})
+		st.surface.SetPictureInPicture(np.NativePlayer(), r, st.auto, videoPiPHandler{p})
 	}
 	if st.restoring {
 		st.restoring = false
-		st.surface.PictureInPictureRestored(sp.SystemPlayer())
+		st.surface.PictureInPictureRestored(np.NativePlayer())
 	}
 }
 
@@ -130,8 +130,8 @@ func (p *VideoPlayer) releasePiP() {
 	if st == nil || st.surface == nil {
 		return
 	}
-	if sp, ok := p.eng.(media.SystemPlayer); ok {
-		st.surface.ReleasePictureInPicture(sp.SystemPlayer())
+	if np, ok := p.eng.(media.NativePlayer); ok {
+		st.surface.ReleasePictureInPicture(np.NativePlayer())
 	}
 	st.surface = nil
 	st.active.Set(false)
@@ -167,5 +167,5 @@ func (h videoPiPHandler) PictureInPictureRestore() {
 			return
 		}
 	}
-	st.surface.PictureInPictureRestored(p.eng.(media.SystemPlayer).SystemPlayer())
+	st.surface.PictureInPictureRestored(p.eng.(media.NativePlayer).NativePlayer())
 }

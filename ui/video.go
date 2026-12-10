@@ -485,9 +485,9 @@ func (p *VideoPlayer) tick() {
 // tickEngine shows the picture the system's engine has due.
 func (p *VideoPlayer) tickEngine() {
 	v := p.eng
-	if sp, ok := v.(media.SystemPlayer); ok {
+	if f, ok := v.(media.Follower); ok {
 		// The system played or paused it.
-		if playing, changed := sp.Followed(); changed {
+		if playing, changed := f.Followed(); changed {
 			p.paused = !playing
 		}
 	}

@@ -15,7 +15,7 @@ type pipEngine struct {
 }
 
 func (f *pipEngine) SetWake(w func())      { f.wake = w }
-func (f *pipEngine) SystemPlayer() uintptr { return 42 }
+func (f *pipEngine) NativePlayer() uintptr { return 42 }
 func (f *pipEngine) Followed() (bool, bool) {
 	changed := f.followsPending
 	f.followsPending = false

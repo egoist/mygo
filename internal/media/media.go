@@ -53,12 +53,19 @@ type Engine interface {
 	Close() error
 }
 
-// A SystemPlayer is an Engine playing with the system's player (AVPlayer).
-type SystemPlayer interface {
-	// SystemPlayer returns the player object, valid until Close.
-	SystemPlayer() uintptr
-	// Followed reports whether it plays, and if the system played or
-	// paused it since: picture in picture's buttons, a call, headphones.
+// A NativePlayer is an Engine that plays with a player object of the
+// system's media framework.
+type NativePlayer interface {
+	// NativePlayer returns the player object, the AVPlayer on Apple's
+	// systems. The engine owns it and releases it in Close.
+	NativePlayer() uintptr
+}
+
+// A Follower is an Engine whose player the system plays and pauses too:
+// picture in picture's buttons, a call, headphones that disconnect.
+type Follower interface {
+	// Followed reports whether it plays, and whether the system played
+	// or paused it since the last call.
 	Followed() (playing, changed bool)
 }
 

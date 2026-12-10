@@ -705,7 +705,7 @@ func (e *avEngine) SetRate(r float64) {
 	}
 }
 
-func (e *avEngine) SystemPlayer() uintptr { return uintptr(e.player) }
+func (e *avEngine) NativePlayer() uintptr { return uintptr(e.player) }
 
 func (e *avEngine) Followed() (playing, changed bool) {
 	e.mu.Lock()

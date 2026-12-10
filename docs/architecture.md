@@ -4073,9 +4073,9 @@ closed window is retained.
   Picture in picture (`ui/video_pip.go`) goes through the window's
   `platform.PictureInPictureSurface`. The player calls it only after the
   app calls `TogglePictureInPicture` or
-  `SetPictureInPictureAutomatically`. An engine that plays with a system
-  player implements `media.SystemPlayer`, which returns the AVFoundation
-  engine's `AVPlayer`, and the player hands that pointer to the surface
+  `SetPictureInPictureAutomatically`. An engine that plays with a player
+  object of the system's media framework implements `media.NativePlayer`,
+  which returns the AVFoundation engine's `AVPlayer`, and the player hands that pointer to the surface
   with the frame of the element showing the video. After each frame, the
   window sends that frame again if it moved. On iOS, the Swift host
   (`PictureInPicture.swift`) attaches an `AVPlayerLayer` to the
@@ -4091,7 +4091,7 @@ closed window is retained.
   AVFoundation engine treats rate changes it did not make as the system's
   plays and pauses, as picture in picture's buttons, a call or lost
   headphones make, and the player reads them each time it moves the video
-  on (`SystemPlayer.Followed`). The engine sets the player's `defaultRate`
+  on (`media.Follower`). The engine sets the player's `defaultRate`
   to the app's rate, so the system's play button keeps it. A muted video
   keeps playing while the app is out of sight. As the app goes to the
   background, the host takes the player off each layer not in picture in
