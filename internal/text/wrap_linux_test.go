@@ -200,3 +200,23 @@ func TestPangoMeasureHeight(t *testing.T) {
 		t.Fatal("MeasureHeight never ran")
 	}
 }
+
+func TestPangoDescCacheEviction(t *testing.T) {
+	s := newSystem()
+	// Non-ASCII text ensures shaping goes through layoutLines and e.desc().
+	sample := "héllo — wörld"
+	small := s.Layout(Params{Text: sample, Style: Style{Size: 10}})
+	// Evict the 256-entry desc cache so newly allocated PangoFontDescriptions
+	// may reuse previously freed addresses.
+	for i := range 270 {
+		_ = s.Layout(Params{Text: sample, Style: Style{Size: 10 + float32(i)*0.25}})
+	}
+	big := s.Layout(Params{Text: sample, Style: Style{Size: 40}})
+	if big.Width <= small.Width*2 {
+		t.Fatalf("after desc cache eviction: big.Width=%v, small.Width=%v (reused layout kept stale font?)", big.Width, small.Width)
+	}
+	again := s.Layout(Params{Text: sample, Style: Style{Size: 10}})
+	if again.Width != small.Width {
+		t.Fatalf("after desc cache eviction: small width changed from %v to %v", small.Width, again.Width)
+	}
+}

@@ -2016,15 +2016,22 @@ func Box() Element { return here().add(kindBox) }
 func Column() Element { return here().add(kindBox) }
 
 // Row returns an element laying its children out side by side.
+func (el Element) setBaseStyleID(base uint32) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		e.n(id).base = base
+		e.setStyle(id, e.composeStyle(id))
+	}
+	return el
+}
+
 func Row() Element {
 	el := here().add(kindBox)
-	e := el.c.e
-	if e.styles.rowBase == 0 {
-		e.styles.rowBase = e.styles.styleID(style.Direction(style.Horizontal), style.Align(style.Center))
+	t := &el.c.e.styles
+	if t.rowBase == 0 {
+		t.rowBase = t.styleID(style.Direction(style.Horizontal), style.Align(style.Center))
 	}
-	e.n(el.id).base = e.styles.rowBase
-	e.setStyle(el.id, e.composeStyle(el.id))
-	return el
+	return el.setBaseStyleID(t.rowBase)
 }
 
 // ZStack returns an element overlaying its children on top of each other along
@@ -2033,25 +2040,21 @@ func Row() Element {
 // vertically.
 func ZStack() Element {
 	el := here().add(kindBox)
-	e := el.c.e
-	if e.styles.zstackBase == 0 {
-		e.styles.zstackBase = e.styles.styleID(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
+	t := &el.c.e.styles
+	if t.zstackBase == 0 {
+		t.zstackBase = t.styleID(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
 	}
-	e.n(el.id).base = e.styles.zstackBase
-	e.setStyle(el.id, e.composeStyle(el.id))
-	return el
+	return el.setBaseStyleID(t.zstackBase)
 }
 
 // Spacer returns an element taking the room left in its parent.
 func Spacer() Element {
 	el := here().add(kindBox)
-	e := el.c.e
-	if e.styles.spacerBase == 0 {
-		e.styles.spacerBase = e.styles.styleID(style.Grow(1))
+	t := &el.c.e.styles
+	if t.spacerBase == 0 {
+		t.spacerBase = t.styleID(style.Grow(1))
 	}
-	e.n(el.id).base = e.styles.spacerBase
-	e.setStyle(el.id, e.composeStyle(el.id))
-	return el
+	return el.setBaseStyleID(t.spacerBase)
 }
 
 // afterPresent runs what waited for the frame to be shown, and writes

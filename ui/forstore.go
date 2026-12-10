@@ -296,8 +296,8 @@ func (f *forStoreList[T, K]) depart(r *forStoreRow[T, K]) bool {
 		f.e.x(r.group).owner = r.owner
 		return f.e.motion.leave(f.e, r.group)
 	}
-	r.owner.Dispose()
 	f.e.remove(r.group)
+	r.owner.Dispose()
 	return false
 }
 

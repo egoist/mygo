@@ -306,7 +306,7 @@ func sameKey(a, b any) bool {
 // through groups, has the key k.
 func (e *engine) siblingKeyed(id nodeID, k any) bool {
 	p := e.n(id).parent
-	for p != 0 && e.n(p).kind == kindGroup && e.ext[p] == nil {
+	for p != 0 && e.n(p).kind == kindGroup && e.ext[p] == nil && e.nodeKey(p) == nil {
 		p = e.n(p).parent
 	}
 	found := false

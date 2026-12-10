@@ -106,7 +106,6 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 	for start := 0; start < n; {
 		end, pen, plain := start, w.pens[start], true
 		last := rune(0)
-		var nextWordStart int
 		for i := start; i < n; {
 			word := i
 			for i < n && text[i] != ' ' {
@@ -139,7 +138,6 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 				if wordEnd <= limit {
 					return nil
 				}
-				nextWordStart = word
 				break
 			}
 			if spStart > word {
@@ -147,7 +145,6 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 			}
 			end = i
 		}
-		_ = nextWordStart
 		if end == start || end < n && (!plain || !pangoBreaksAcross(last, text[end])) {
 			return nil
 		}
@@ -246,8 +243,14 @@ func (e *pangoEngine) endFrame() {
 	}
 }
 
-// releaseShaping lets go of all kept texts, as windows go idle.
-func (e *pangoEngine) releaseShaping() { clear(e.wholes) }
+// releaseShaping lets go of all kept texts and layout scratch buffers, as
+// windows go idle.
+func (e *pangoEngine) releaseShaping() {
+	clear(e.wholes)
+	e.resetLayout()
+	e.utf8Buf = nil
+	e.idxBuf = nil
+}
 
 // measureWrappedLines counts the lines text wraps into at width from its one
 // line, kept by wrapWhole, allocating nothing (heightMeasurer).

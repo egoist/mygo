@@ -719,6 +719,7 @@ func (e *pangoEngine) desc(style Style) uintptr {
 			l.descFree(d)
 		}
 		clear(e.descs)
+		e.layoutDesc = 0
 	}
 	d := l.descNew()
 	l.descSetFamily(d, pangoFamily(key.Family, e.uiFamily, nil))

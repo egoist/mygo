@@ -516,8 +516,8 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			e.x(r.group).owner = r.owner
 			return e.motion.leave(e, r.group)
 		}
-		r.owner.Dispose()
 		e.remove(r.group)
+		r.owner.Dispose()
 		return false
 	}
 	var seen map[K]bool
@@ -539,8 +539,8 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				k = next
 			}
 			for _, r := range rows {
-				r.owner.Dispose()
 				e.retire(r.group)
+				r.owner.Dispose()
 			}
 			if e.inline != nil {
 				e.inline.moved(id)

@@ -28,6 +28,7 @@ var (
 	// portalSettingsCache caches ReadAll for the settings namespaces we read,
 	// invalidated whenever the portal emits SettingChanged.
 	portalSettingsCache ptr
+	portalSubscribed    bool
 )
 
 // portalSignal handles the signals of the portal the backend subscribes
@@ -81,15 +82,20 @@ const (
 	gnomeInterfaceSettings = "org.gnome.desktop.interface"
 )
 
+func subscribePortalSettings(conn ptr) {
+	if portalSubscribed || conn == 0 {
+		return
+	}
+	portalSubscribed = true
+	gDBusConnectionSignalSubscribe(conn, cs(portalName), cs("org.freedesktop.portal.Settings"), cs("SettingChanged"), cs(portalPath), nil, 0, cbPortalSignal, 0, 0)
+}
+
 // watchPortalSettings follows the changes of the settings the desktop
 // portal gives, connecting to the session bus asynchronously when not yet
 // connected so startup does not wait on a D-Bus handshake.
 func watchPortalSettings() {
-	subscribe := func(conn ptr) {
-		gDBusConnectionSignalSubscribe(conn, cs(portalName), cs("org.freedesktop.portal.Settings"), cs("SettingChanged"), cs(portalPath), nil, 0, cbPortalSignal, 0, 0)
-	}
 	if sessionBus != 0 {
-		subscribe(sessionBus)
+		subscribePortalSettings(sessionBus)
 		return
 	}
 	id := pending.add(func(_, res ptr) {
@@ -102,7 +108,12 @@ func watchPortalSettings() {
 		} else {
 			gObjectUnref(conn)
 		}
-		subscribe(sessionBus)
+		if !portalSubscribed {
+			subscribePortalSettings(sessionBus)
+			// Any cached snapshot taken before subscribing could have missed
+			// a SettingChanged signal.
+			clearPortalSettingsCache()
+		}
 	})
 	gBusGet(2, 0, cbAsyncReady, id) // G_BUS_TYPE_SESSION
 }
@@ -120,8 +131,7 @@ func isCachedPortalNS(ns string) bool {
 
 // portalSettings reads the settings of namespaces from the desktop portal,
 // as a{sa{sv}}, which the caller unrefs. Read-only settings queries share a
-// single cached ReadAll snapshot (invalidated on SettingChanged) and skip
-// Registry.Register, which only interactive portals need.
+// single cached ReadAll snapshot, invalidated on SettingChanged.
 func portalSettings(namespaces ...string) (ptr, bool) {
 	allCached := len(namespaces) > 0
 	for _, n := range namespaces {
@@ -144,14 +154,21 @@ func portalSettings(namespaces ...string) (ptr, bool) {
 	typ := gVariantTypeNew(cs("s"))
 	arr := gVariantNewArray(typ, unsafe.Pointer(&names[0]), uintptr(len(names)))
 	gVariantTypeFree(typ) // the array has its own
-	res, err := dbusCall(portalName, portalPath, "org.freedesktop.portal.Settings", "ReadAll", tuple(arr), "(a{sa{sv}})")
+	// Register before the first portal call (portalCall) so interactive portals
+	// used later (e.g. global shortcuts) are accepted by xdg-desktop-portal.
+	res, err := portalCall(portalPath, "org.freedesktop.portal.Settings", "ReadAll", tuple(arr), "(a{sa{sv}})")
 	if err != nil {
 		return 0, false
 	}
 	all := gVariantGetChildValue(res, 0)
 	gVariantUnref(res)
 	if allCached && all != 0 {
-		portalSettingsCache = gVariantRef(all)
+		// Ensure SettingChanged is subscribed on the connected bus before
+		// caching so the snapshot cannot go stale.
+		subscribePortalSettings(sessionBus)
+		if portalSubscribed {
+			portalSettingsCache = gVariantRef(all)
+		}
 	}
 	return all, true
 }
