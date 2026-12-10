@@ -74,7 +74,7 @@ func (ed *editor) menuPress(p ui.Point) {
 	// Not on the scroll bar, right of the rows.
 	for _, pv := range ed.rows {
 		if pv.el.Valid() {
-			if b := pv.el.Bounds(); p.X >= b.X+b.W {
+			if b := pv.el.LayoutBounds(); p.X >= b.X+b.W {
 				return
 			}
 			break
@@ -154,7 +154,7 @@ func (ed *editor) rowAt(p ui.Point) (*paraView, int, ui.Rect, bool) {
 		if !pv.el.Valid() || pv.t == nil {
 			continue
 		}
-		b := pv.el.Bounds()
+		b := pv.el.LayoutBounds()
 		if b.Contains(p) {
 			i, ok := ed.index(pv.id)
 			return pv, i, b, ok
@@ -197,7 +197,9 @@ func (ed *editor) linkAt(p ui.Point, i int) string {
 // hand over a link, an arrow over a task's box, the editor's I-beam
 // elsewhere.
 func (ed *editor) PointerCursor(x, y float32) style.CursorShape {
-	b := ed.el.Bounds()
+	// (x, y) is in the box the layout gave the editor (the pointer is
+	// unposed before it arrives), not where a parent's pose shows it.
+	b := ed.el.LayoutBounds()
 	p := ui.Point{X: b.X + x, Y: b.Y + y}
 	if _, ok := ed.taskBox(p); ok {
 		return style.CursorDefault
@@ -570,7 +572,7 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 			return false
 		}
 		ed.commitCompose()
-		view := ed.el.Bounds().H
+		view := ed.el.LayoutBounds().H
 		lines := max(int(view/(ed.look.size*1.3))-1, 1)
 		if key == ui.KeyPageUp {
 			lines = -lines
