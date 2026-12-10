@@ -68,6 +68,14 @@ func wantedRate() int {
 	return wantedRateLocked()
 }
 
+// primaryRate returns the rate of the voice the app marked primary last, or
+// 0 when none plays.
+func primaryRate() int {
+	mu.Lock()
+	defer mu.Unlock()
+	return primaryRateLocked()
+}
+
 // mixFor mixes into buf for an output open at latency lat and playing at
 // the rate at, and reports whether anything plays; ok is false, and it
 // mixes nothing, once tests mix by hand or the latency changed.
@@ -110,9 +118,11 @@ func run() {
 		idle := time.Duration(0)
 		per := frames(int64(n), at)
 		for {
-			if r := wantedRate(); r != 0 && r != want {
-				// Another voice is what the output follows now, at another
-				// rate: it opens again at that rate.
+			if r := primaryRate(); r != 0 && r != want {
+				// The app marked a voice of another rate primary: the output
+				// opens again at its rate. Without one, it keeps the rate it
+				// opened at while anything plays, rather than open again,
+				// dropping what it held, as the voice that started it ends.
 				break
 			}
 			busy, ok := mixFor(buf, lat, at)

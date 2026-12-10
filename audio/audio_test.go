@@ -636,6 +636,24 @@ func TestSetLatencyReopens(t *testing.T) {
 	}
 }
 
+// liveOutput runs the output on open, as apps do, until the test ends,
+// when it waits for the output to close: an output left open would play on
+// into the next test with this one's device.
+func liveOutput(t *testing.T, open openDeviceFunc) {
+	t.Helper()
+	openOutput = open
+	mu.Lock()
+	testMode = false
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		testMode = true
+		mu.Unlock()
+		wait.Until(t, "the output to close", func() bool { return OutputRate() == 0 })
+		openOutput = openDevice
+	})
+}
+
 // A pacedDevice takes what it is given a little at a time.
 type pacedDevice struct{}
 
@@ -647,19 +665,10 @@ func (pacedDevice) close()                {}
 func TestOutputOpensAtTheVoiceRate(t *testing.T) {
 	setup(t)
 	opened := make(chan int, 8)
-	openOutput = func(ahead time.Duration, rate int) (device, int, int, error) {
+	liveOutput(t, func(ahead time.Duration, rate int) (device, int, int, error) {
 		opened <- rate
 		return pacedDevice{}, nullFrames, rate, nil
-	}
-	defer func() { openOutput = openDevice }()
-	mu.Lock()
-	testMode = false
-	mu.Unlock()
-	defer func() {
-		mu.Lock()
-		testMode = true
-		mu.Unlock()
-	}()
+	})
 	p := NewSound(44100, 1, make([]float32, 44100)).NewPlayer().SetLoop(true)
 	p.Play()
 	defer p.Close()
@@ -674,19 +683,10 @@ func TestOutputOpensAtTheVoiceRate(t *testing.T) {
 func TestPrimaryTakesTheOutputRate(t *testing.T) {
 	setup(t)
 	opened := make(chan int, 8)
-	openOutput = func(ahead time.Duration, rate int) (device, int, int, error) {
+	liveOutput(t, func(ahead time.Duration, rate int) (device, int, int, error) {
 		opened <- rate
 		return pacedDevice{}, nullFrames, rate, nil
-	}
-	defer func() { openOutput = openDevice }()
-	mu.Lock()
-	testMode = false
-	mu.Unlock()
-	defer func() {
-		mu.Lock()
-		testMode = true
-		mu.Unlock()
-	}()
+	})
 	snd := NewSound(48000, 1, make([]float32, 48000)).NewPlayer().SetLoop(true)
 	snd.Play()
 	defer snd.Close()
@@ -700,6 +700,51 @@ func TestPrimaryTakesTheOutputRate(t *testing.T) {
 	defer music.Close()
 	if got := wait.For(t, "the output to open again", opened); got != 44100 {
 		t.Errorf("opened again at %d Hz, want 44100", got)
+	}
+}
+
+// Without a primary voice, the output keeps the rate it opened at while
+// anything plays: a voice of another rate left playing as the first ends
+// is resampled, rather than the output opening again and dropping what it
+// held.
+func TestOutputKeepsItsRateWithoutPrimary(t *testing.T) {
+	setup(t)
+	opened := make(chan int, 8)
+	liveOutput(t, func(ahead time.Duration, rate int) (device, int, int, error) {
+		opened <- rate
+		return pacedDevice{}, nullFrames, rate, nil
+	})
+	first := NewSound(48000, 1, make([]float32, 48000)).NewPlayer().SetLoop(true)
+	first.Play()
+	if got := wait.For(t, "the output to open", opened); got != 48000 {
+		t.Errorf("opened at %d Hz, want 48000", got)
+	}
+	second := NewSound(44100, 1, make([]float32, 44100)).NewPlayer().SetLoop(true)
+	second.Play()
+	defer second.Close()
+	first.Close()
+	wait.Until(t, "the first voice to leave", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(voices) == 1
+	})
+	// Mixes go on at 48 kHz: had the output opened again, it would have
+	// at 44.1 kHz before these.
+	mu.Lock()
+	m := mixed
+	mu.Unlock()
+	wait.Until(t, "the output to mix on", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return mixed > m+4*nullFrames
+	})
+	select {
+	case r := <-opened:
+		t.Errorf("opened again at %d Hz", r)
+	default:
+	}
+	if r := OutputRate(); r != 48000 {
+		t.Errorf("OutputRate %d, want 48000", r)
 	}
 }
 
