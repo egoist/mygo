@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/i18ngen"
 	"github.com/egoist/mygo/internal/update"
 )
 
@@ -159,6 +160,11 @@ WebAssembly, named by its content: a static site, to serve from anywhere.`)
 	}
 	if opts.overlay, err = frontendFiles(c, opts.pkg, work); err != nil {
 		return err
+	}
+	if !opts.debug {
+		if err := catalogOverlay(c, work, opts.overlay); err != nil {
+			return err
+		}
 	}
 
 	var built []string
@@ -556,8 +562,8 @@ func keepInspector() bool { return os.Getenv("MYGO_INSPECTOR") == "1" }
 const noDownloadTag = "mygo_nodownload"
 
 // productionTags returns the -tags of a build: those GOFLAGS sets, which a
-// -tags flag would override, the downloader's, and the inspector's in a
-// production build unless it keeps it.
+// -tags flag would override, the catalog compression, the downloader's, and
+// the inspector's in a production build unless it keeps it.
 func productionTags(debug bool) []string {
 	if debug {
 		return nil
@@ -568,7 +574,7 @@ func productionTags(debug bool) []string {
 			tags = append(tags, v)
 		}
 	}
-	tags = append(tags, noDownloadTag)
+	tags = append(tags, i18ngen.CatalogZipTag, noDownloadTag)
 	if !keepInspector() {
 		tags = append(tags, inspectorTag)
 	}
