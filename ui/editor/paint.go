@@ -193,8 +193,34 @@ func (ed *editor) paintText(p *ui.Painter, l *lineLayout, row *rowLayout, x, y f
 	ed.view.paintRow(p, l, row, x, y, ed.rowX+ed.gutterW, ed.rowX+ed.r.W, cc, override)
 }
 
-// paintOverlay paints what is over the lines: the carets, and the scroll
-// bars with their marks.
+// paintGutterBorder draws the separator under the lines so marks stay visible
+// even when a narrow gutter and its separator share a device pixel.
+func (ed *editor) paintGutterBorder(p *ui.Painter, r ui.Rect) {
+	if ed.hasGutterBorder() {
+		x, width := ed.gutterBorder(r.X, p.Scale())
+		p.Fill(ui.Rect{X: x, Y: r.Y, W: width, H: r.H}, ed.theme.GutterBorder, 0)
+	}
+}
+
+// gutterBorder sizes the separator in pixels inside the snapped text clip.
+func (ed *editor) gutterBorder(boxX, scale float32) (x, width float32) {
+	edge := float32(math.Floor(float64((boxX+ed.gutterW)*scale) + 0.5))
+	pixels := max(1, float32(math.Round(float64(scale))))
+	return (edge - pixels) / scale, pixels / scale
+}
+
+// fillGutter fills a gutter background up to the separator.
+func (ed *editor) fillGutter(p *ui.Painter, r ui.Rect, color style.Color) {
+	if ed.hasGutterBorder() {
+		x, _ := ed.gutterBorder(r.X, p.Scale())
+		r.W = x - r.X
+	}
+	if r.W > 0 {
+		p.Fill(r, color, 0)
+	}
+}
+
+// paintOverlay paints the carets and the scroll bars with their marks.
 func (ed *editor) paintOverlay(p *ui.Painter, r ui.Rect) {
 	ed.followTheme(p)
 	if ed.caretsOn && ed.focused || ed.o.cursorShape == CursorBlock && !ed.focused {
@@ -808,13 +834,19 @@ func (ed *editor) columnX(ox float32, col int) float32 {
 	return ox + float32(col)*ed.view.charWidth
 }
 
+func (ed *editor) hasGutterBorder() bool { return ed.gutterW > 0 && ed.theme.GutterBorder.A > 0 }
+
 // paintGuides draws the indent guides of a line, down its rows.
 func (ed *editor) paintGuides(p *ui.Painter, f *frame, line int, ox, y float32, rows int) {
 	ct := ed.theme
 	tab := ed.tabSize()
 	in := ed.lineIndent(line)
 	h := ed.view.rowHeight(line) * float32(rows)
-	for level := 0; level*tab < in; level++ {
+	first := 0
+	if ed.hasGutterBorder() {
+		first = 1
+	}
+	for level := first; level*tab < in; level++ {
 		x := float32(math.Round(float64(ed.columnX(ox, level*tab))))
 		c := ct.IndentGuide
 		if level == f.activeGuide.level && line >= f.activeGuide.from && line <= f.activeGuide.to {
@@ -952,7 +984,7 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 	p.Clip(gutter, 0, func() {
 		active := f.activeLines[line] && ed.o.decor == nil
 		if active && ct.ActiveLineGutter.A > 0 {
-			p.Fill(gutter, ct.ActiveLineGutter, 0)
+			ed.fillGutter(p, gutter, ct.ActiveLineGutter)
 		}
 		numRight := r.X + ed.gutterW - 4 - v.charWidth*0.5
 		if ed.o.folding && ed.o.decor == nil {
@@ -974,7 +1006,7 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 		if ed.o.decor != nil {
 			st = ed.o.decor.lineStyle(line)
 			if st.gutter.A > 0 {
-				p.Fill(ui.Rect{X: r.X, Y: y, W: ed.gutterW, H: rowsH}, st.gutter, 0)
+				ed.fillGutter(p, gutter, st.gutter)
 			}
 			// The lines across a change the side lacks go over its gutter
 			// too.
