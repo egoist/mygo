@@ -602,7 +602,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 					// Back, from where it is.
 					e.ext[r.group].owner = nil
 					e.motion.revive(e, r.group)
-					if reactive.DisposedDepended != nil || reactive.DisposedRead != nil {
+					if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 						r.owner.SetExiting(false)
 					}
 					rows[k] = r

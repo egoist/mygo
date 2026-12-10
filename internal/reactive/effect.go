@@ -35,7 +35,7 @@ func newPreEffect(fn func()) *Effect {
 }
 
 func (e *Effect) compute() bool {
-	if DisposedDepended != nil {
+	if DisposedMemoDiagnostics && DisposedDepended != nil {
 		defer DeferDisposedReports()()
 	}
 	defer catch(&e.n)
@@ -121,7 +121,7 @@ func Bind[T comparable](read func() T, write func(T)) *Binding[T] {
 }
 
 func (b *Binding[T]) compute() bool {
-	if DisposedDepended != nil {
+	if DisposedMemoDiagnostics && DisposedDepended != nil {
 		defer DeferDisposedReports()()
 	}
 	defer catch(&b.n)

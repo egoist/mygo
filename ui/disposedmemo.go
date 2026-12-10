@@ -105,5 +105,11 @@ func reportDisposedDepended(memo, dep reactive.Node) {
 // and its readers never hear of a change again: it was kept past its
 // component, on a model or an object that several views share. Derive
 // the value in each view that shows it, or keep it in signals of the
-// model (see "Signals and memos" in the views guide).
-func (t *Tester) DisposedMemos() []string { return disposedMemos[t.disposedFrom:] }
+// model (see "Signals and memos" in the views guide). Builds with
+// mygo_noinspector return nil.
+func (t *Tester) DisposedMemos() []string {
+	if !reactive.DisposedMemoDiagnostics {
+		return nil
+	}
+	return disposedMemos[t.disposedFrom:]
+}

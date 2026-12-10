@@ -1198,7 +1198,7 @@ func (e *engine) enters(id nodeID) bool {
 // group of it holds have an Exit, once they went to it. It reports whether
 // something of id stays as it leaves.
 func (e *engine) leave(id nodeID) (stays bool) {
-	if reactive.DisposedDepended != nil || reactive.DisposedRead != nil {
+	if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 		if x := e.ext[id]; x != nil && x.owner != nil {
 			owner := x.owner
 			defer func() {

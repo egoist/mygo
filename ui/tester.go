@@ -208,8 +208,10 @@ func watchGraph() {
 	reactive.UntrackedRead = reportUntracked
 	reactive.WriteInOwnedScope = reportOwnedWrite
 	reactive.StoreWrittenOutside = reportStoreWrite
-	reactive.DisposedRead = reportDisposedRead
-	reactive.DisposedDepended = reportDisposedDepended
+	if reactive.DisposedMemoDiagnostics {
+		reactive.DisposedRead = reportDisposedRead
+		reactive.DisposedDepended = reportDisposedDepended
+	}
 	reportStatic = reportStaticEffect
 }
 
@@ -246,8 +248,11 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		e.enableTouch()
 	}
 	e.setSize(width, height, e.scale)
-	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites), disposedFrom: len(disposedMemos)}
-	disposedFrom = t.disposedFrom
+	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites)}
+	if reactive.DisposedMemoDiagnostics {
+		t.disposedFrom = len(disposedMemos)
+		disposedFrom = t.disposedFrom
+	}
 	if !o.Now.IsZero() {
 		t.now = o.Now
 	}

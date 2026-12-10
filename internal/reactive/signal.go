@@ -220,7 +220,7 @@ func setStatus(n *node, st status, err *AsyncError) bool {
 func (m *Memo[T]) Get() T {
 	// Up to date first, so that the link records the version read. A
 	// disposed memo takes the slow path too, to be reported.
-	if m.n.flags&(dirty|disposed) != 0 || m.n.checked != rt.epoch {
+	if m.n.flags&memoReadFlags != 0 || m.n.checked != rt.epoch {
 		refreshRead(&m.n)
 	}
 	track(&m.n)
@@ -234,7 +234,7 @@ func (m *Memo[T]) Get() T {
 // computation panics: what read it then runs again as n changes, once it
 // computes without panicking.
 func refreshRead(n *node) {
-	if n.flags&disposed != 0 {
+	if DisposedMemoDiagnostics && n.flags&disposed != 0 {
 		// Gone: it keeps its last value (DisposedRead).
 		if DisposedRead != nil {
 			readDisposed(n, false)
@@ -265,7 +265,7 @@ func refreshQuiet(n *node) (ok bool) {
 
 // Peek returns the value, computing it if needed, without subscribing.
 func (m *Memo[T]) Peek() T {
-	if m.n.flags&disposed != 0 && DisposedRead != nil {
+	if DisposedMemoDiagnostics && m.n.flags&disposed != 0 && DisposedRead != nil {
 		readDisposed(&m.n, true)
 	}
 	refresh(&m.n)

@@ -3893,8 +3893,8 @@ closed window is retained.
     again if it returns before the animation ends. `Node.Func` gives the function
     of the memo and of the reader, whose place the reports name
     (`ui/disposedmemo.go`: `Tester.DisposedMemos`, and the
-    inspector's Issues). Without the hooks, the cost is the flag test
-    `Get` already makes and a nil test where a teardown ends.
+    inspector's Issues). Untagged builds without the hooks don't collect
+    reports. `mygo_noinspector` compiles out the diagnostic checks.
   - *Stores* (`internal/reactive/store.go`, `reconcile.go`; aliased as
     `ui.Store`). A store is a tree of nodes, each with a version: the
     root, the `Field`s readers made (lenses, `func(*T) *E`, kept in their

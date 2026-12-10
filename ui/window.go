@@ -864,7 +864,7 @@ func (e *engine) close() {
 	}
 	e.closing = false
 	e.closed = true
-	if reactive.DisposedDepended != nil {
+	if reactive.DisposedMemoDiagnostics && reactive.DisposedDepended != nil {
 		defer reactive.DeferDisposedReports()()
 	}
 	if d, ok := e.gesture.(*dragger); ok {
