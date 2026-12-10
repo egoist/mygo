@@ -382,6 +382,7 @@ func TestReadDir(t *testing.T) {
 func TestListBuildInputs(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	c := &Config{root: root, Main: "./cmd/mygo", Icon: "icon.png", Resources: []string{"notes"},
+		IOS:   IOS{DarkIcon: "art/dark.png", TintedIcon: "art/tinted.png"},
 		MacOS: MacOS{Entitlements: "app.plist", HelperEntitlements: map[string]string{"bin/tool": "tool.plist"}}}
 	in, err := listBuildInputs(c)
 	if err != nil {
@@ -396,6 +397,7 @@ func TestListBuildInputs(t *testing.T) {
 		}
 	}
 	for _, f := range []string{filepath.Join(root, "go.mod"), filepath.Join(root, "mygo.json"), filepath.Join(root, "icon.png"),
+		filepath.Join(root, "art", "dark.png"), filepath.Join(root, "art", "tinted.png"),
 		filepath.Join(root, "app.plist"), filepath.Join(root, "tool.plist")} {
 		if !slices.Contains(in.files, f) {
 			t.Errorf("files lacks %s: %q", f, in.files)

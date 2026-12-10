@@ -49,6 +49,11 @@ type DiffState struct {
 	ContextLines    int
 	ExpansionLines  int
 	ExpandUnchanged bool
+	// Connectors widens the line between the sides of a split view into a
+	// column where a band joins each change on the old side to its place on
+	// the new one, as an IDE's diff does: each side is then as high as its
+	// own lines, without fillers, and the sides scroll together.
+	Connectors bool
 	// NoBackground leaves changed lines without their tint, and
 	// NoLineNumbers the gutter without numbers.
 	NoBackground  bool
@@ -149,6 +154,12 @@ type DiffState struct {
 	deletedTops [][]float64
 	scroll      sharedScroll
 	split       diffSplit
+	// bridge is the column of Connectors between the sides, bridged what
+	// it painted of, and bridgeOn whether it shows, which hides the line
+	// between the sides.
+	bridge   ui.Element
+	bridged  bridgeKey
+	bridgeOn *ui.Signal[bool]
 	// revealed are the unchanged lines expanded, in the old text, which
 	// edits of the new text leave where they are; revealedVer is the old
 	// text's version they are of.
@@ -738,14 +749,16 @@ type diffSplit struct {
 	// grow are the sides' factors of growth as built, by which the frame
 	// lays them out (widths).
 	grow [2]float32
+	// gap is the width of what lies between the sides.
+	gap float32
 }
 
 // widths returns the widths the layout gives the sides in a view w wide,
-// the divider taking 1 DIP: its arithmetic, that of a row whose items
+// the divider taking 1 DIP, or the bridge's width: its arithmetic, that of a row whose items
 // grow from nothing, so that the sides are laid out for painting at the
 // widths they are drawn at to the bit.
 func (s *diffSplit) widths(w float32) [2]float32 {
-	free := w - 1
+	free := w - s.gapW()
 	var sum float32
 	sum += s.grow[0]
 	sum += s.grow[1]
@@ -769,6 +782,7 @@ func (d *DiffState) fit() {
 		d.oldView.setStyle(ed.view.font, ed.o.lineHeight, max(1, ed.view.scale), ed.tabSize())
 		d.oldView.setWrap(ed.view.wrap, ed.view.wrapWidth)
 	}
+	d.split.gap = d.bridgeGap()
 	layout := func() {
 		d.prepare()
 		for i := range eds {

@@ -1007,7 +1007,7 @@ func TestChannels(t *testing.T) {
 	const size = 600 << 10
 	page(fw, `{"t":"call","id":2,"k":"tok","m":"Stream.Blobs","a":[3,`+fmt.Sprint(size)+`,8]}`)
 	for range 2 {
-		if err := <-s.sent; err != nil {
+		if err := wait.For(t, "the send to be acknowledged", s.sent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1037,7 +1037,7 @@ func TestChannels(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	page(fw, `{"t":"chan-ack","c":8,"k":"tok","n":2}`)
-	if err := <-s.sent; err != nil {
+	if err := wait.For(t, "the page to acknowledge the values", s.sent); err != nil {
 		t.Fatal(err)
 	}
 	received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(2) })
@@ -1046,10 +1046,10 @@ func TestChannels(t *testing.T) {
 	page(fw, `{"t":"call","id":3,"k":"tok","m":"Stream.Wait","a":[9]}`)
 	received(t, fw, func(m map[string]any) bool { return m["c"] == float64(9) && m["p"] == "ready" })
 	page(fw, `{"t":"chan-close","c":9,"k":"tok"}`)
-	if err := <-s.stopped; !errors.Is(err, context.Canceled) {
+	if err := wait.For(t, "the call to be canceled", s.stopped); !errors.Is(err, context.Canceled) {
 		t.Errorf("call context: %v", err)
 	}
-	if err := <-s.sent; !errors.Is(err, ErrChannelClosed) {
+	if err := wait.For(t, "the send to be canceled", s.sent); !errors.Is(err, ErrChannelClosed) {
 		t.Errorf("Send after the page closed the channel = %v", err)
 	}
 	received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(3) })
@@ -1063,10 +1063,10 @@ func TestChannels(t *testing.T) {
 	page(fw, `{"t":"call","id":4,"k":"tok","m":"Stream.Wait","a":[10]}`)
 	received(t, fw, func(m map[string]any) bool { return m["c"] == float64(10) && m["p"] == "ready" })
 	onMain(func() { fw.H.NavigationCommitted("about:blank#next") })
-	if err := <-s.stopped; !errors.Is(err, context.Canceled) {
+	if err := wait.For(t, "the call to be canceled", s.stopped); !errors.Is(err, context.Canceled) {
 		t.Errorf("call context after navigating: %v", err)
 	}
-	if err := <-s.sent; !errors.Is(err, ErrChannelClosed) {
+	if err := wait.For(t, "the send to be canceled", s.sent); !errors.Is(err, ErrChannelClosed) {
 		t.Errorf("Send after navigating = %v", err)
 	}
 
@@ -1083,7 +1083,7 @@ func TestChannels(t *testing.T) {
 	case <-time.After(wait.Guard):
 		t.Fatal("a channel the page closed before its call started did not cancel the call")
 	}
-	if err := <-s.sent; !errors.Is(err, ErrChannelClosed) {
+	if err := wait.For(t, "the send to be canceled", s.sent); !errors.Is(err, ErrChannelClosed) {
 		t.Errorf("Send on a channel closed early = %v", err)
 	}
 
@@ -1413,7 +1413,7 @@ func TestEvalAnsweredByNextPage(t *testing.T) {
 		v, err := w.Page().Eval("navigator.userAgent")
 		done <- res{v, err}
 	}()
-	reply := <-replies
+	reply := wait.For(t, "the call to reach the page", replies)
 	onMain(func() { fw.H.NavigationCommitted("app://localhost/") })
 	onMain(func() { reply(`{"ok":true,"v":"Agent"}`, nil) })
 	select {

@@ -66,7 +66,9 @@ The terminal does what terminal apps do:
   or the Kitty keyboard protocol, and input methods, which compose at the
   cursor. In legacy sequences Ctrl+I, Ctrl+M and Ctrl+[ send Tab, Enter
   and Esc, as in xterm, where Ghostty sends fixterms' CSI u, which
-  shells don't read;
+  shells don't read. On Windows, once ConPTY asks for win32-input-mode
+  (mode 9001), keys go as the console's input records, as Windows
+  Terminal sends them, so that Shift+Enter keeps its Shift;
 - mouse reports, focus reports, bracketed paste, synchronized output,
   hyperlinks (OSC 8), the title (OSC 0 and 2), the working directory
   (OSC 7), copying to and reading the clipboard (OSC 52, OSC 5522) as the
@@ -577,6 +579,12 @@ The terminal's methods are safe from any goroutine:
   in the view, as `OpenLink` takes it, whether it is a file path, and the
   rectangle of its cells relative to the view; `Options.OnHoverLink`
   tells it as it changes, to show a preview of the link over the view.
+- `Viewport` tells what the terminal shows of its rows, which count from
+  the top of the scrollback, and `ScrollToRow` and `ScrollToBottom` move
+  it. `RowText` reads a row it shows and `CursorRow` finds the cursor's.
+  `RowMetrics` gives a row's height and the first row's distance from the
+  view's top, once a view drew it: with them, an app can draw over rows it
+  knows, or move between them, such as a shell's prompts.
 - `SetFont` and `SetTheme` change the font and the colors; `SetFont` also
   sets the size a zoom resets to, and drops the zoom. `SetCursorPainter`
   changes `CursorPainter`, nil giving the cursor back to the view.

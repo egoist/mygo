@@ -44,7 +44,7 @@ func main() {
 - Unicode：宽字符、emoji 和字形簇占用其宽度对应的单元格，如同在 Ghostty 中，系统字体会补上终端字体缺少的内容；
 - 框线字符、方块和 Powerline 的分隔符由终端绘制而非取自字体，使全屏程序的线条能够相接；
 - 在终端调整大小时会重排的回滚缓冲区，以及全屏程序的备用屏幕；
-- 按程序要求的键盘：传统序列、xterm 的 modifyOtherKeys 或 Kitty 键盘协议，以及输入法（在光标处组合）。在传统序列中，Ctrl+I、Ctrl+M 和 Ctrl+[ 发送 Tab、Enter 和 Esc，如同 xterm，而 Ghostty 发送 fixterms 的 CSI u，shell 不会读取它；
+- 按程序要求的键盘：传统序列、xterm 的 modifyOtherKeys 或 Kitty 键盘协议，以及输入法（在光标处组合）。在传统序列中，Ctrl+I、Ctrl+M 和 Ctrl+[ 发送 Tab、Enter 和 Esc，如同 xterm，而 Ghostty 发送 fixterms 的 CSI u，shell 不会读取它。在 Windows 上，一旦 ConPTY 请求 win32-input-mode（模式 9001），按键就以控制台的输入记录发送，如同 Windows Terminal，因此 Shift+Enter 保留其 Shift；
 - 鼠标报告、焦点报告、括号粘贴、同步输出、超链接（OSC 8）、标题（OSC 0 和 2）、工作目录（OSC 7）、在应用允许时复制到剪贴板和读取剪贴板（OSC 52、OSC 5522；见 `ClipboardRead`），以及 Kitty 剪贴板协议的粘贴事件（OSC 5522，模式 5522），后者让程序接收粘贴的图像。
 
 ## 使用

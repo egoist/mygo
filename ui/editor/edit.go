@@ -636,8 +636,9 @@ func (ed *editor) newline() bool {
 		// goes on at; at the line's end, Return stays a plain newline.
 		l := ed.language()
 		lineComment := l != nil && l.LineComment != "" && strings.HasPrefix(strings.TrimLeft(before, " \t"), l.LineComment)
+		hasFollowingText := strings.TrimSpace(after) != ""
 		trailing, marker := false, 0
-		if !lineComment && strings.TrimSpace(after) != "" {
+		if !lineComment && hasFollowingText {
 			marker, trailing = ed.inLineComment(s.start())
 		}
 		next := indent
@@ -655,7 +656,10 @@ func (ed *editor) newline() bool {
 			next = outdentOnce(next, ed.tabSize())
 		}
 		if lineComment {
-			next = indent + l.LineComment + " "
+			next = indent
+			if !ed.o.noCommentAtEnd || hasFollowingText {
+				next += l.LineComment + " "
+			}
 		} else if trailing {
 			lineComment = true
 			next += l.LineComment + " "

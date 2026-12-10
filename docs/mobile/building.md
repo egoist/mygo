@@ -144,6 +144,14 @@ and later, a PNG of 432×432 or more over a color. Launchers crop to the middle
 72/108 of it and may move it, so keep what matters there. `icon` stays what
 older systems show.
 
+Set `ios.darkIcon` or `ios.tintedIcon` to add Home Screen appearances
+on iOS and iPadOS 18 or later. Both are optional PNG paths relative to
+the project, alongside the default `icon` (or `resources/icon.png`).
+MyGo scales them to 1024×1024 and keeps their transparency. Use a
+transparent background for the dark icon and grayscale artwork for the
+tinted icon. Older systems show the default icon. `mygo dev` watches
+the files for changes. [Apple’s asset catalog guide](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
+
 **Launch screens**: `ios.launchScreen` is a color, an image centered on it, or
 both, with no storyboard: the CLI compiles them into the app's asset catalog
 and names them in `UILaunchScreen`. The image is a PNG at the size of a 3×

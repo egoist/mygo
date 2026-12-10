@@ -17,6 +17,7 @@ import (
 	"image"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -457,12 +458,16 @@ type Renderer struct {
 	scale             float64
 
 	// synced tells that the layer presents with the Core Animation
-	// transaction, and holes that the last frame had holes (web views
-	// under it). pre fetches the drawables of frames following each
-	// other, and pending is a frame waiting for its drawable (present.go).
-	synced, holes bool
-	pre           presenter
-	pending       pendingFrame
+	// transaction, and holes where the last frame had holes (web views and
+	// the system's glass under it), which nextHoles and holeClips are
+	// reused to find for the next one. pre fetches the drawables of frames
+	// following each other, and pending is a frame waiting for its
+	// drawable (present.go).
+	synced           bool
+	holes, nextHoles []holeShape
+	holeClips        []int
+	pre              presenter
+	pending          pendingFrame
 	// post runs a function on the main thread (SetPost), fetched has the
 	// presenter's thread draw pending through it, and wake is what Ready
 	// was given while a frame was pending.
@@ -1760,15 +1765,44 @@ func (r *Renderer) fitBackdrop(b *gpu.Builder) error {
 	return nil
 }
 
-// hasHoles reports whether s has holes (scene.OpHole), where it shows
-// web views under it.
-func hasHoles(s *scene.Scene) bool {
+// holeShape is what places a hole (scene.OpHole), where a frame shows web
+// views or the system's glass under it, or a clip a hole is drawn in.
+type holeShape struct {
+	kind       scene.Kind
+	rect       scene.Rect
+	transform  scene.Affine
+	radii      [4]float32
+	continuous bool
+	opacity    float32
+}
+
+// holeShapes appends to dst where s's holes are: each hole after the clips
+// it is drawn in, outermost first. Frames whose holes are where the last
+// frame's were show the views under them where they were.
+func (r *Renderer) holeShapes(dst []holeShape, s *scene.Scene) []holeShape {
+	clips := r.holeClips[:0]
 	for i := range s.Ops {
-		if s.Ops[i].Kind == scene.OpHole {
-			return true
+		op := &s.Ops[i]
+		switch op.Kind {
+		case scene.OpPushClip:
+			clips = append(clips, i)
+		case scene.OpPopClip:
+			if len(clips) > 0 {
+				clips = clips[:len(clips)-1]
+			}
+		case scene.OpHole:
+			for _, c := range clips {
+				dst = append(dst, shapeOf(&s.Ops[c]))
+			}
+			dst = append(dst, shapeOf(op))
 		}
 	}
-	return false
+	r.holeClips = clips
+	return dst
+}
+
+func shapeOf(op *scene.Op) holeShape {
+	return holeShape{op.Kind, op.Rect, op.Transform, op.Radii, op.Continuous, op.Opacity}
 }
 
 // Ready reports whether a frame following the last one can draw at once,
@@ -1818,11 +1852,15 @@ func (r *Renderer) render(s *scene.Scene) error {
 		scale /= float64(s.Zoom)
 	}
 	changes := r.layerChanges(s, scale)
+	// Holes that appear, go or move since the last frame move with the
+	// views under them, which the window places in the transaction.
+	r.nextHoles = r.holeShapes(r.nextHoles[:0], s)
+	movedHoles := !slices.Equal(r.nextHoles, r.holes)
 	if r.pending.cb != 0 {
 		// A frame not paced by the display, as a resize's, draws after
 		// the one waiting for its drawable, which fetches none for it
 		// when it takes its own.
-		if err := r.finishPending(!changes && !hasHoles(s) && !r.holes); err != nil {
+		if err := r.finishPending(!changes && !movedHoles); err != nil {
 			return err
 		}
 	}
@@ -1837,19 +1875,19 @@ func (r *Renderer) render(s *scene.Scene) error {
 	changed := r.setLayerWide(r.wide)
 	changed = r.setLayerReadable(len(s.Effects) > 0) || changed
 	changed = r.fit(s.Width, s.Height, scale) || changed
-	// A frame changing the layer, or showing web views, which move with
-	// the window's other changes, presents with the Core Animation
-	// transaction, so that they show together, as during a live resize.
-	// Others present as soon as the GPU has them, sparing a commit of the
-	// transaction for each.
-	holes := hasHoles(s)
-	sync := changed || holes || r.holes
+	// A frame changing the layer, or moving the holes web views and the
+	// system's glass show through, which move with the window's other
+	// changes, presents with the Core Animation transaction, so that they
+	// show together, as during a live resize. Others, holes that stay
+	// where they were included, present as soon as the GPU has them,
+	// sparing a commit of the transaction for each.
+	sync := changed || movedHoles
 	if runtime.GOOS == "ios" {
 		// The frames draw on Go's thread, apart from UIKit's, which has
 		// no run loop to commit a transaction they would present with.
 		sync = false
 	}
-	r.holes = holes
+	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync {
 		// A drawable fetched before the layer changed, or to present
 		// on its own, is not this frame's.

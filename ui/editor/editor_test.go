@@ -195,6 +195,44 @@ func TestCodeEditorNewline(t *testing.T) {
 	ct.want("def f():\n    |")
 }
 
+func TestCodeEditorNewlineNoExtendCommentsAtEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name, lang, input, want string
+	}{
+		{"go", "go", "\t// done|", "\t// done\n\t|"},
+		{"python", "python", "    # done|", "    # done\n    |"},
+		{"lua", "lua", "-- done|", "-- done\n|"},
+		{"trailing spaces", "go", "// done|  ", "// done\n|  "},
+		{"selected tail", "go", "\t// done[ with more]", "\t// done\n\t|"},
+		{"split line comment", "go", "\t// call(|)", "\t// call(\n\t// |)"},
+		{"split trailing comment", "python", "if x: # note|more", "if x: # note\n    # |more"},
+		{"trailing comment at end", "go", "\tif x { // done|", "\tif x { // done\n\t\t|"},
+		{"code between braces", "go", "func main() {|}", "func main() {\n\t|\n}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ct := newEditorTest(t, tc.lang, tc.input)
+			ct.st.NoExtendCommentsAtEnd = true
+			ct.tt.Frame()
+			ct.key(0, ui.KeyEnter)
+			ct.want(tc.want)
+		})
+	}
+}
+
+func TestCodeEditorNewlineNoExtendCommentsAtEndMultipleCarets(t *testing.T) {
+	const input = "\t// first|\n\t// cal|l()\n\tif x {|}"
+	const want = "\t// first\n\t|\n\t// cal\n\t// |l()\n\tif x {\n\t\t|\n\t}"
+	ct := newEditorTest(t, "go", input)
+	ct.st.NoExtendCommentsAtEnd = true
+	ct.tt.Frame()
+	ct.st.Run(Newline)
+	ct.want(want)
+	ct.st.Run(Undo)
+	ct.want(input)
+	ct.st.Run(Redo)
+	ct.want(want)
+}
+
 func TestCodeEditorNewlineKeepsClosersInLineComments(t *testing.T) {
 	for _, tc := range []struct {
 		name, lang, input, want string

@@ -19,6 +19,13 @@ func (e *engine) atlasesMoved() bool {
 	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 }
 
+// atlasesWritten reports whether anything was put in the atlases since
+// the last frame painted, as another window's frame does: it may have
+// drawn over the masks the frame put in their transient room.
+func (e *engine) atlasesWritten() bool {
+	return e.textVer != [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
+}
+
 // corner returns the radius, in DIPs, that the frames cut their corners
 // to (surface.Conn.ContentCorners): 0 for a frame too small for it.
 func (e *engine) corner() float32 {
@@ -151,6 +158,7 @@ func (e *engine) paint() {
 	}
 	e.text.EndFrame()
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+	e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
 	e.theme0 = e.theme
 	e.cur, e.prev = prev, cur
 	// The frame before this one served to copy what did not change: let
