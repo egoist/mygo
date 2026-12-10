@@ -85,6 +85,12 @@ type invalidator interface{ Invalidate() }
 // frame as one is let go, in which the scene renders again.
 type deferringRenderer interface{ Deferred() bool }
 
+// skippingRenderer is a GPU renderer that paces the frames following each
+// other only as it presents one (Direct3D's): a frame that renders
+// nothing, as one in which a frame loop changed nothing, tells it
+// (SkipFrame) for the next to wait for the display's refresh all the same.
+type skippingRenderer interface{ SkipFrame() }
+
 // renewableRenderer is a GPU renderer that outlives the surface's native
 // objects (Android's).
 type renewableRenderer interface {
@@ -487,6 +493,8 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.frame(at)
 		if (h.unshown || again && h.presents == n) && h.last != nil {
 			h.present(h.last)
+		} else if h.presents == n && e.asked && h.last != nil {
+			h.skipped()
 		}
 		return false
 	}
@@ -580,6 +588,21 @@ func (h *windowHost) present(s *scene.Scene) {
 		d.PresentDamage(m.Pix, m.Stride, m.W, m.H, damage)
 	} else {
 		h.conn.Surface.PresentPixels(m.Pix, m.Stride, m.W, m.H)
+	}
+	h.refreshPresented()
+}
+
+// skipped paces the frame following one that changed nothing and so
+// presented nothing, as a frame loop's that changes nothing it shows, as
+// one presented is paced: on a surface whose frames come as soon as asked
+// for (platform.ImmediateFrameSurface), as Windows', they would otherwise
+// follow each other as fast as the main thread runs them (#3359).
+func (h *windowHost) skipped() {
+	if h.gpu != nil {
+		if r, ok := h.gpu.(skippingRenderer); ok {
+			r.SkipFrame()
+		}
+		return
 	}
 	h.refreshPresented()
 }
