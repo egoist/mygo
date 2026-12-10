@@ -252,6 +252,35 @@ readers run, and their `Select`s wake only if their values changed. Read
 rows through `Select`s of the row's store, not of the whole model, so
 that a change to one row runs only that row's bindings.
 
+A type that holds a func, a slice or a map (a toast whose buttons run
+funcs) can say itself when it changed with an `Equal` method, as
+`time.Time` does. A store's part of that type, and each row of a
+`ForStore` over a list of it, is then compared with `Equal` instead of
+counting as changed on every `Update`, so an `Update` that changes one
+item runs that row's bindings alone:
+
+```go
+type Toast struct {
+	ID      int
+	Text    string
+	Buttons []Button // each with a Title and a Run func
+}
+
+// Equal compares what a toast shows, not the funcs its buttons run.
+func (t Toast) Equal(o Toast) bool {
+	return t.ID == o.ID && t.Text == o.Text &&
+		slices.EqualFunc(t.Buttons, o.Buttons, func(a, b Button) bool { return a.Title == b.Title })
+}
+```
+
+The method is `func (T) Equal(T) bool` (or on `*T`). What `Equal` ignores
+still reaches the store: a row's store gives the item as it is now, its
+new funcs included, but wakes nothing for them. `Equal` compares the value
+with a shallow copy of the value last told, which shares its slices and
+maps, so an `Update` changes a slice that `Equal` reads by replacing it
+(`t.Buttons = append(t.Buttons[:len(t.Buttons):len(t.Buttons)], b)`),
+not by writing its elements in place, which `Equal` would see in both.
+
 ### Reconciling fresh data
 
 When the server sends the whole list again, put it in the store with
