@@ -243,6 +243,15 @@ type MacOS struct {
 	InfoPlist map[string]any `json:"infoPlist"`
 	// DMGTitle is the volume name of the disk image (default: name).
 	DMGTitle string `json:"dmgTitle"`
+	// Formats lists what mygo build packages the app in besides its
+	// bundle: "dmg", a disk image to drag it from, and "pkg", an installer
+	// package that installs it in /Applications, which the Mac App Store
+	// takes and device management services install (default: "dmg").
+	Formats []string `json:"formats"`
+	// InstallerIdentity signs the installer package: "Developer ID
+	// Installer: …" outside the Mac App Store, "3rd Party Mac Developer
+	// Installer: …" for it. Without one the package is unsigned.
+	InstallerIdentity string `json:"installerIdentity"`
 	// Notarize submits the app, then the disk image holding it, to Apple's
 	// notary service and staples the tickets to both. It needs a Developer
 	// ID signing identity.
@@ -281,7 +290,9 @@ type IOS struct {
 	// best fits the identifier and the distribution).
 	ProvisioningProfile string `json:"provisioningProfile"`
 	// Distribution is what the build is for: "app-store" (default, and
-	// TestFlight), "ad-hoc", "development" or "enterprise".
+	// TestFlight), "ad-hoc", "development" or "enterprise"; or "unsigned",
+	// an .ipa with no signature or profile, which needs neither, signed
+	// later, as a sideloading tool signs it.
 	Distribution string `json:"distribution"`
 	// MultipleWindows lets WindowOptions.OwnScene open windows of the system's
 	// own on iPad, beside each other (default: the app has one).
@@ -365,7 +376,8 @@ type Android struct {
 	// AppLinks are the hosts of the app's https deep links, verified by
 	// Android (android:autoVerify), which reach mygo.App.OnOpenURL: each
 	// serves /.well-known/assetlinks.json naming the app. "*.example.com"
-	// takes its subdomains.
+	// takes its subdomains; "example.com/s" only that path, leaving the
+	// host's other pages to the browser.
 	AppLinks []string `json:"appLinks"`
 	// AdaptiveIcon is the launcher icon of Android 8.0 and later, which the
 	// launcher masks and moves. Without it, launchers show icon as it is.
@@ -373,6 +385,9 @@ type Android struct {
 	// Splash is the color of the screen the system shows while the app
 	// starts, as "#102030" (default: the theme's).
 	Splash string `json:"splash"`
+	// SplashDark is Splash's color while the system is in dark mode
+	// (default: Splash).
+	SplashDark string `json:"splashDark"`
 	// HideSplashIcon shows the splash of Android 12 and later without the
 	// app's icon, which it has by default: its color alone, as an iOS launch
 	// screen without an image, for an app whose first screen shows its own
@@ -575,6 +590,11 @@ func (c *Config) validate() error {
 			return fmt.Errorf("linux.command names %q twice", cmd)
 		}
 	}
+	for _, f := range c.MacOS.Formats {
+		if !slices.Contains(macOSFormats, f) {
+			return fmt.Errorf("macos.formats %q is not a macOS package format, which are %s", f, strings.Join(macOSFormats, ", "))
+		}
+	}
 	for _, f := range c.Linux.Formats {
 		if !slices.Contains(linuxFormats, f) {
 			return fmt.Errorf("linux.formats %q is not a Linux package format, which are %s", f, strings.Join(linuxFormats, ", "))
@@ -659,9 +679,10 @@ func (c *Config) validateMobile() error {
 		}
 		names[name] = true
 	}
-	for _, h := range c.Android.AppLinks {
-		if !hostRe.MatchString(h) {
-			return fmt.Errorf("android.appLinks: %q is not a host, as example.com or *.example.com, without https://", h)
+	for _, l := range c.Android.AppLinks {
+		h, path, ok := strings.Cut(l, "/")
+		if !hostRe.MatchString(h) || ok && !appLinkPathRe.MatchString(path) {
+			return fmt.Errorf("android.appLinks: %q is not a host, as example.com or *.example.com, or a host and a path, as example.com/s, without https://", l)
 		}
 	}
 	if a := c.Android.AdaptiveIcon; a != nil {
@@ -684,6 +705,14 @@ func (c *Config) validateMobile() error {
 	if c.Android.Splash != "" {
 		if _, err := parseHexColor(c.Android.Splash); err != nil {
 			return fmt.Errorf("android.splash: %w", err)
+		}
+	}
+	if c.Android.SplashDark != "" {
+		if c.Android.Splash == "" {
+			return errors.New("android.splashDark needs android.splash")
+		}
+		if _, err := parseHexColor(c.Android.SplashDark); err != nil {
+			return fmt.Errorf("android.splashDark: %w", err)
 		}
 	}
 	for _, a := range c.Android.ABIs {
@@ -722,6 +751,9 @@ var (
 	extRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_+-]*$`)
 	// packageRe matches an Android package, as Android's build takes it.
 	packageRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$`)
+	// appLinkPathRe matches the path of an app link after its host's
+	// slash, as s or open/app.
+	appLinkPathRe = regexp.MustCompile(`^[a-zA-Z0-9._~-]+(/[a-zA-Z0-9._~-]+)*$`)
 	// bundleIDRe matches a bundle identifier, as App Store Connect takes it.
 	bundleIDRe = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$`)
 )

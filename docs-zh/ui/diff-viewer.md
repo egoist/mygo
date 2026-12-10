@@ -45,6 +45,8 @@ editor.DiffView(diff).Style(s.Grow(1), s.Width(s.Fill))
 
 - `HunkActions: true` 在悬停或活动的差异块上显示 Revert 和 Keep 按钮（`Revert(i)` 在 `New` 中恢复旧的行；`Accept(i)` 把新的行复制到 `Old` 中）。
 - `LineSelection: true` 允许通过单击、Shift 单击或拖动行号选择一个 `DiffLineRange`，由 `OnLineSelection` 报告，并可通过 `SelectedLines`、`SetSelectedLines` 和 `DraggingLines` 读取和设置。单击唯一选中的行号会清除选择，`OnLineSelection` 以零值 `DiffLineRange` 报告（此时 `SelectedLines` 返回 false）；`SetSelectedLines` 不报告。
+- `SetExtraSelectedLines` 会把另外几段行范围也画成选中状态，与 `SetSelectedLines` 保存的那一段并存。它们只改变行的外观：点击和按键仍然只会扩展那一段选区，需要同时保留多个独立选区的应用，可以把那一段当作最近一次的选择。传入 nil 即可清除。
+- `LineActions` 会把 `RenderLineActions` 构建的内容放在某一侧某一行的右边缘，类似合并工具放在冲突标记上的按钮（`DiffLineAction` 包含 `Side`、`Line` 和用来区分各项的 `Key`）。它们不占用额外空间，会随着滚动、编辑和重新换行跟着该行移动；折叠区域里的行没有这些按钮。统一视图也会在旧文本的行上显示它们。
 - `OnGutterButton` 在悬停行的行号栏上显示一个 `+` 按钮，并以该行的 `DiffLineRange` 调用回调。
 - `Annotations` 和 `RenderAnnotation` 在行下方预留空间，用于审查评论或行内控件：
 
