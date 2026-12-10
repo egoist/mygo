@@ -27,7 +27,13 @@ func Text[V StringValue](v V) Element {
 				return el
 			}
 		}
-		e.setText(id, s)
+		if e.n(id).kind == kindText {
+			// Freshly inserted text node: c.add already marked parent and left
+			// id dirty with tcache.ok == false.
+			e.texts[id] = s
+		} else {
+			e.setText(id, s)
+		}
 		return el
 	}
 	bindString(v, func(s string) { e.setText(id, s) })

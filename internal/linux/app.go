@@ -73,6 +73,11 @@ type Backend struct {
 	x11ID func(surface ptr) ptr
 	// compositorDecorates reports a tiling Wayland compositor that
 	// decorates windows itself, and wants no buttons of GTK's (titlebar.go).
+	// Checked lazily (prefersServerDecorations) only when a window or
+	// WindowButtons needs it, and skipped when the compositor does not
+	// advertise org_kde_kwin_server_decoration_manager.
+	hasServerDecoration bool
+	decorationsChecked  bool
 	compositorDecorates bool
 	// onKWin reports KWin under Wayland, which activates a layer surface
 	// that takes the keyboard on demand as it maps (layerMode).
@@ -141,7 +146,13 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	}
 	// Before any page loads, so that the first already has the desktop's
 	// prefers-color-scheme; Run then applies a source the app set.
-	followSystemScheme(gtkSettingsGetDefault())
+	// GTK 4.20+ already populates gtk-interface-color-scheme from the portal
+	// during gtk_init_check, so skip the synchronous D-Bus round-trip when
+	// GTK already knows the scheme.
+	settings := gtkSettingsGetDefault()
+	if interfaceColorScheme(settings) == 0 {
+		followSystemScheme(settings)
+	}
 	display := gdkDisplayGetDefault()
 	var x11Type, waylandType func() uintptr
 	b.onX11 = bind(libGDK, &x11Type, "gdk_x11_display_get_type") && gTypeCheckInstanceIsA(display, x11Type()) &&
@@ -150,11 +161,12 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	// KWin prefers them too, but it draws title bars, with buttons where
 	// KDE's layout puts GTK's. It alone offers its title bars' palette.
 	var offers func(display ptr, global *byte) bool
-	b.onKWin = b.onWayland && bind(libGDK, &offers, "gdk_wayland_display_query_registry") &&
-		offers(display, cs("org_kde_kwin_server_decoration_palette_manager"))
-	// GTK has the compositor's default decoration mode once the display is
-	// open, and decides with it which windows it decorates.
-	b.compositorDecorates = b.onWayland && !b.onKWin && serverDecorates()
+	if b.onWayland && bind(libGDK, &offers, "gdk_wayland_display_query_registry") {
+		b.onKWin = offers(display, cs("org_kde_kwin_server_decoration_palette_manager"))
+		b.hasServerDecoration = offers(display, cs("org_kde_kwin_server_decoration_manager"))
+	} else {
+		b.hasServerDecoration = b.onWayland
+	}
 	initCallbacks()
 	// Something may have posted while GLib was loading: dispatch it.
 	b.signalable.Store(true)

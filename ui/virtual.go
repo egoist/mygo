@@ -661,8 +661,8 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	}
 	x := e.x(id)
 	x.owner = r.owner
-	x.key = k
 	x.role = v.role
+	e.setNodeKey(id, k)
 	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
 	if v.placed != nil {
 		v.placed(r)
@@ -675,11 +675,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 // isRow reports whether c is one of the rows the list made, rather than
 // a child given it besides.
 func (v *virtual[T, K]) isRow(c nodeID) bool {
-	x := v.e.ext[c]
-	if x == nil {
-		return false
-	}
-	k, ok := x.key.(K)
+	k, ok := v.e.nodeKey(c).(K)
 	if !ok {
 		return false
 	}

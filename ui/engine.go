@@ -21,6 +21,9 @@ type engine struct {
 	texts  []string
 	tcache []textCache
 	ext    []*nodeExt
+	// keys are the keys given to nodes (Element.Key, For, ForStore, List,
+	// Grid), kept aside from nodeExt so a keyed row group needs none of it.
+	keys map[nodeID]any
 	// clips are the clips the nodes last painted anew under, by id, for
 	// nodes that left part of themselves out for being out of view (not
 	// whole): they copy what they painted only under the same clip.
@@ -2014,7 +2017,14 @@ func Column() Element { return here().add(kindBox) }
 
 // Row returns an element laying its children out side by side.
 func Row() Element {
-	return here().add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Center))
+	el := here().add(kindBox)
+	e := el.c.e
+	if e.styles.rowBase == 0 {
+		e.styles.rowBase = e.styles.styleID(style.Direction(style.Horizontal), style.Align(style.Center))
+	}
+	e.n(el.id).base = e.styles.rowBase
+	e.setStyle(el.id, e.composeStyle(el.id))
+	return el
 }
 
 // ZStack returns an element overlaying its children on top of each other along
@@ -2022,11 +2032,27 @@ func Row() Element {
 // largest child. Justify/JustifySelf align horizontally, Align/AlignSelf
 // vertically.
 func ZStack() Element {
-	return here().add(kindBox).baseStyle(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
+	el := here().add(kindBox)
+	e := el.c.e
+	if e.styles.zstackBase == 0 {
+		e.styles.zstackBase = e.styles.styleID(style.Direction(style.Stacked), style.Align(style.Center), style.Justify(style.Center))
+	}
+	e.n(el.id).base = e.styles.zstackBase
+	e.setStyle(el.id, e.composeStyle(el.id))
+	return el
 }
 
 // Spacer returns an element taking the room left in its parent.
-func Spacer() Element { return here().add(kindBox).baseStyle(style.Grow(1)) }
+func Spacer() Element {
+	el := here().add(kindBox)
+	e := el.c.e
+	if e.styles.spacerBase == 0 {
+		e.styles.spacerBase = e.styles.styleID(style.Grow(1))
+	}
+	e.n(el.id).base = e.styles.spacerBase
+	e.setStyle(el.id, e.composeStyle(el.id))
+	return el
+}
 
 // afterPresent runs what waited for the frame to be shown, and writes
 // where the tracked scroll containers are.
