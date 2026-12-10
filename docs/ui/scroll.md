@@ -28,6 +28,71 @@ ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() 
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
+A child's `MinWidth`, `MaxWidth`, `MinHeight` and `MaxHeight` in
+percentages are of the scroll container's content box, the part that
+shows inside its padding, as CSS's: `s.MinWidth(s.Percent(100))` and
+`s.MinHeight(s.Percent(100))` make a child at least as large as the view
+and larger where its content is, as a zoomed picture centered while it is
+smaller than the view and scrolling once it is larger:
+
+```go
+ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+	ui.Box().Style(s.MinWidth(s.Percent(100)), s.MinHeight(s.Percent(100)),
+		s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+		ui.Image(photo).Style(s.Width(func() float32 { return w * zoom.Get() }),
+			s.Height(func() float32 { return h * zoom.Get() }), s.NoShrink(true))
+	})
+})
+```
+
+Along the directions it scrolls, a child's own `Width` and `Height` in
+percentages (`s.Fill` too) and its `Grow` leave it as large as its
+content, which the view scrolls over; across them, a percentage is of
+the view. CSS would make a child with `height: 100%` the view's height
+and scroll over what overflows it; a MyGo scroll view scrolls over its
+children's boxes, so a child as high as its content is what scrolls.
+
+A picture fitted to the room it is given, or zoomed in it and scrolling,
+needs the room's size to fit it: one Placer on the scroll view's child,
+at least as large as the view (`s.MinWidth(s.Percent(100))`), learns it
+as it lays out, on the first frame and as the room changes, and says the
+scale it shows at in a signal (see [Custom widgets](custom-widgets.md)
+for `Placer`):
+
+```go
+type fit struct {
+	nw, nh, pad float32  // the picture's size, and the room around it
+	zoom  func() float32 // 0: fitted, up to its own size
+	shown *ui.Signal[float32]
+	pic   *ui.Element
+}
+
+// As large as the zoomed picture; fitted, the view's size.
+func (f fit) ContentSize() (float32, float32) {
+	if z := ui.Untrack(f.zoom); z > 0 {
+		return f.nw*z + 2*f.pad, f.nh*z + 2*f.pad
+	}
+	return 0, 0
+}
+
+func (f fit) Place(w, h float32) {
+	sc := ui.Untrack(f.zoom)
+	if sc == 0 {
+		sc = min(1, (w-2*f.pad)/f.nw, (h-2*f.pad)/f.nh)
+	}
+	pw, ph := f.nw*sc, f.nh*sc
+	f.pic.Place((w-pw)/2, (h-ph)/2, pw, ph)
+	f.shown.Set(sc)
+}
+
+ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+	content := ui.Box().Style(s.MinWidth(s.Percent(100)), s.MinHeight(s.Percent(100)))
+	content.Placer(fit{nw: w, nh: h, pad: 16, zoom: zoom.Get, shown: shown, pic: &pic})
+	content.Children(func() { pic = ui.Image(photo).Style(s.Width(s.Fill), s.Height(s.Fill)) })
+	ui.Watch(zoom.Get, func(_, _ float32) { content.Relayout() })
+})
+```
+
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
 Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
