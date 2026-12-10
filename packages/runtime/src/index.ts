@@ -24,7 +24,7 @@ import type {
   WindowControls,
 } from "./types";
 
-export type { CallOptions, Direction, LocaleChange, Platform, Runtime, ThemePreferences, WindowControls } from "./types";
+export type { CallOptions, Direction, LocaleChange, Platform, Runtime, ThemePreferences, WindowBounds, WindowControls } from "./types";
 
 declare global {
   interface Window {
@@ -136,12 +136,15 @@ export const Channel = function <T>(onmessage?: (value: T) => void): Channel<T> 
  * values and close when done:
  *
  * ```ts
- * const data = new Source<Uint8Array>();
+ * const data = new Source<string>(); // a Go []byte crosses as base64
  * const done = Files.save("report.bin", data);
- * for (const chunk of chunks) await data.send(chunk);
+ * for (const chunk of chunks) await data.send(btoa(chunk));
  * data.close();
  * await done;
  * ```
+ *
+ * Values cross as JSON, so a `[]byte` method parameter takes base64
+ * strings, as everywhere in the JSON API.
  *
  * The method receives the values in order; its result arrives after the
  * source is closed. `send` waits while the method is behind, and rejects
@@ -361,7 +364,18 @@ export const currentWindow: WindowControls = {
   unmaximize: async () => runtime().window.unmaximize(),
   toggleMaximize: async () => runtime().window.toggleMaximize(),
   isMaximized: async () => runtime().window.isMaximized(),
+  isMinimized: async () => runtime().window.isMinimized(),
   toggleFullScreen: async () => runtime().window.toggleFullScreen(),
+  setFullScreen: async (on) => runtime().window.setFullScreen(on),
+  isFullScreen: async () => runtime().window.isFullScreen(),
   close: async () => runtime().window.close(),
   setTitle: async (title) => runtime().window.setTitle(title),
+  focus: async () => runtime().window.focus(),
+  isFocused: async () => runtime().window.isFocused(),
+  setSize: async (width, height) => runtime().window.setSize(width, height),
+  setPosition: async (x, y) => runtime().window.setPosition(x, y),
+  center: async () => runtime().window.center(),
+  setAlwaysOnTop: async (on) => runtime().window.setAlwaysOnTop(on),
+  isAlwaysOnTop: async () => runtime().window.isAlwaysOnTop(),
+  getBounds: async () => runtime().window.getBounds(),
 };
