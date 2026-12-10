@@ -79,7 +79,20 @@ macOS) jump between changes, as does `GoToHunk`.
 - `LineSelection: true` lets clicking, Shift-clicking, or dragging line
   numbers select a `DiffLineRange`, reported by `OnLineSelection` and
   readable/settable via `SelectedLines`, `SetSelectedLines`, and
-  `DraggingLines`.
+  `DraggingLines`. Clicking the one line selected clears the selection,
+  which `OnLineSelection` reports with the zero range (`SelectedLines`
+  then returns false); `SetSelectedLines` reports nothing.
+- `SetExtraSelectedLines` paints further line ranges as selected, beside
+  the one `SetSelectedLines` holds. They only change how the lines look:
+  clicks and keys still extend the one range, which an app that keeps
+  several independent selections uses as the latest. Pass nil to clear
+  them.
+- `LineActions` put what `RenderLineActions` builds at the right edge of
+  the row of a line of a side (`DiffLineAction`: `Side`, `Line` and a
+  `Key` that tells them apart), as the buttons a merge tool puts on a
+  conflict marker. They take no room of their own and follow the line as
+  the sides scroll, edit and rewrap; a line in a collapsed run has none.
+  A unified view shows the old side's on its rows too.
 - `OnGutterButton` shows a `+` button on the hovered line's gutter and calls
   the callback with its `DiffLineRange`.
 - `Annotations` and `RenderAnnotation` reserve room under lines for review
@@ -97,6 +110,22 @@ diff.OnGutterButton = func(r editor.DiffLineRange) {
 diff.RenderAnnotation = func(a editor.DiffAnnotation) {
 	commentView(comments[a.Key.(int)])
 }
+```
+
+A non-nil `Key` is the annotation's identity while it is mounted. Changing
+only `Line` moves the existing element, so an input in it keeps its focus and
+caret. `RenderAnnotation` is called once per mount; the `a` it receives is the
+annotation at that mount. Use `Key` to read the annotation's current app data,
+and keep changing data in signals. With `Key == nil`, the annotation keeps its
+line-based identity and is rebuilt when `Line` changes.
+
+To replace both texts without replacing `DiffState` or its mounted annotation
+elements, reset the existing buffers and refresh the viewer:
+
+```go
+diff.Old.Reset(newOld)
+diff.New.Reset(newNew)
+diff.Refresh()
 ```
 
 `ActiveSide`, `Cursor`, `CursorPos`, `CurrentHunk`, `Run`, `Find`,
