@@ -153,7 +153,9 @@ type Options struct {
 	// the view, as one across a chat's messages, rather than giving the
 	// view one of its own. Within another view, as a block its CodeBlock,
 	// Code, Math or HTML makes, it shares that view's, whose Copy as
-	// Markdown copies its text as the Markdown of its own source.
+	// Markdown copies its text as the Markdown of its own source. A
+	// container that is no view copies it as the view would with
+	// CopyData, and as Markdown with CopyMarkdown.
 	ShareSelection bool
 
 	images sync.Map // url → *imageEntry
@@ -346,7 +348,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		o = &defaultOptions
 	}
 	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0)}
-	st.th = resolve(o.Theme, DefaultTheme(c.Theme()))
+	// The theme as the view is made: its colors are the palette's, which
+	// follow the window's theme.
+	st.th = resolve(o.Theme, DefaultTheme(ui.Untrack(c.Theme)))
 	ext := o.Extensions
 	if ext == 0 {
 		ext = parser.Default
@@ -371,6 +375,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 					outer.nested = slices.Delete(outer.nested, i, i+1)
 				}
 			})
+		} else {
+			// A container's selection: CopyData copies it as the view does.
+			shareSelection(st)
 		}
 	} else {
 		// One selection across the view's blocks, copied as text, HTML
