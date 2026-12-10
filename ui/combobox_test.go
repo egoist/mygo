@@ -95,8 +95,9 @@ func TestComboboxBaseChoiceContinues(t *testing.T) {
 	if text.Peek() != "status:4xx" || !tt.Focused("Query") {
 		t.Errorf("Enter chose %q, the focus in the input %v", text.Peek(), tt.Focused("Query"))
 	}
-	// A value without Suggest: the options close.
-	if tt.HasText("status:4xx") || cb.Open() {
+	// A value without Suggest: the options close, the input alone
+	// showing it.
+	if n := countTexts(tt.Texts(), "status:4xx"); n != 1 || cb.Open() {
 		t.Errorf("the value's options stay: %q, open %v", tt.Texts(), cb.Open())
 	}
 	// A click on the key, from the options a click shows, goes on too.
@@ -474,4 +475,15 @@ func TestComboboxOptionsChangeWhileOpen(t *testing.T) {
 	if !tt.HasText("Small") || !tt.HasText("Large") || tt.HasText("Courier New") {
 		t.Fatalf("the other combobox: %q", tt.Texts())
 	}
+}
+
+// countTexts counts the texts of texts that are s.
+func countTexts(texts []string, s string) int {
+	n := 0
+	for _, x := range texts {
+		if x == s {
+			n++
+		}
+	}
+	return n
 }

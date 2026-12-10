@@ -101,7 +101,8 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
   `tt.DragRegionAt(p)`.
 - **What it shows.** `tt.Texts()` (the texts shown and the elements'
-  labels, not placeholders), `tt.HasText(s)` (a text or a label with `s`
+  labels, with what text inputs and text areas hold, typed or set, a
+  password's as its bullets, but not placeholders), `tt.HasText(s)` (a text or a label with `s`
   in it: "3 items" of "Deleted 3 items"), `tt.HasExactText(s)` (one that
   is `s`, whole, which a test that "page /a" went while "page /a/b"
   shows needs), `tt.Find(s)`,
