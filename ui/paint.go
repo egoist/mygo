@@ -19,6 +19,13 @@ func (e *engine) atlasesMoved() bool {
 	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 }
 
+// atlasesWritten reports whether anything was put in the atlases since
+// the last frame painted, as another window's frame does: it may have
+// drawn over the masks the frame put in their transient room.
+func (e *engine) atlasesWritten() bool {
+	return e.textVer != [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
+}
+
 // corner returns the radius, in DIPs, that the frames cut their corners
 // to (surface.Conn.ContentCorners): 0 for a frame too small for it.
 func (e *engine) corner() float32 {
@@ -151,6 +158,7 @@ func (e *engine) paint() {
 	}
 	e.text.EndFrame()
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+	e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
 	e.theme0 = e.theme
 	e.cur, e.prev = prev, cur
 	// The frame before this one served to copy what did not change: let
@@ -188,8 +196,10 @@ type Painter struct {
 	// in device pixels, which every op it paints takes.
 	xf scene.Affine
 	// copying says the painter paints a copy of an element elsewhere, as
-	// one a drag shows under the pointer.
+	// one a drag shows under the pointer; copies are the layers it paints
+	// into in place of the elements' own (copyLayer).
 	copying bool
+	copies  map[*effectState]*effectState
 	// at is the element whose Draw function paints.
 	at nodeID
 	// ts is the text style of the text being painted, which painters of
@@ -669,7 +679,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			fade *= 2
 		}
 		group := fade < 1 && n.first != 0
-		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 && e.motion != nil || xe.fx != nil) {
+		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 || xe.fx != nil) {
 			// Opaque now, or in a layer of another kind, which fades it
 			// as one too.
 			p.dropGroup(id, xe)
@@ -677,7 +687,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		// Blurred (s.Blur), it renders into a layer, which takes its
 		// pose, clip and opacity, as an Effect's does. Blurred no more,
 		// the layer goes, and what painted into it paints anew.
-		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && e.motion != nil && e.motion.blur(p, id, x, y) {
+		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && p.paintBlur(id, x, y) {
 			return
 		}
 		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {
@@ -1396,6 +1406,19 @@ func shapeStyle(st cstyle, fam string, size float32) text.Style {
 		LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
 }
 
+// shapeParams returns the parameters of s laid out alone in st, as
+// ShapeText lays it out at width: cut as a text of that style is, to its
+// MaxLines (one for SingleLine) with its Ellipsis, kept on its lines by
+// NoWrap.
+func shapeParams(s string, st cstyle, fam string, size, width float32) text.Params {
+	p := text.Params{Text: s, Style: shapeStyle(st, fam, size), Width: width,
+		NoWrap: st.NoWrap, MaxLines: st.MaxLines, Ellipsis: st.Ellipsis}
+	if st.SingleLine {
+		p.MaxLines = 1
+	}
+	return p
+}
+
 // TextSystem returns the window's text system: the shared one, unless the
 // window is a Tester's or a Recorder's, whose own keeps its shaping and
 // its glyph atlases apart from the other windows'. What a widget shapes
@@ -1405,7 +1428,8 @@ func (c *Context) TextSystem() *text.System { return c.e.text }
 
 // ShapeText lays text out in a style, wrapping at width (0 for none), to
 // paint with Painter.Text: as a text of that style lays out, its letter
-// spacing and font features with it.
+// spacing and font features with it, cut to its MaxLines or SingleLine
+// with "…" (Layout.Truncated reports it).
 func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *text.Layout {
 	e := c.e
 	st := e.styles.resolveAttrs(attrs)
@@ -1416,7 +1440,7 @@ func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *text.Lay
 	if size == 0 {
 		size = e.theme.FontSize
 	}
-	return e.text.Layout(text.Params{Text: s, Style: shapeStyle(st, fam, size), Width: width})
+	return e.text.Layout(shapeParams(s, st, fam, size, width))
 }
 
 // ShapeRichText lays spans out as a RichText of the window shows them,

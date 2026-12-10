@@ -94,6 +94,7 @@ framework safely. Read it before changing anything under `internal/`.
 │   ├── automationcli/  mygo-automation, the command line client of plugins/automation's socket
 │   ├── watchdriver/    the goroutine that runs a backend's file watcher
 │   ├── bridge/         embeds bridge.js, built from packages/bridge
+│   ├── jsexpr/         tells JavaScript that cannot be an expression from its tokens, for Page.Eval
 │   ├── surface/        the connection between a window and its native UI
 │   ├── pacing/         whether frames wait for the display (MYGO_UNCAPPED)
 │   ├── scene/          display lists and glyph atlases, what renderers draw
@@ -268,6 +269,12 @@ to it, unguarded. A goroutine takes the window's context (`ui.Current()`)
 before it starts and changes signals through `Context.Post`, or through
 `Window.Update` outside a view, which run a function on the main thread
 and wake the window's next frame (see [Native UI](#native-ui-ui)).
+A call that waits on the main thread (`await`: a dialog, `Page.Eval`,
+`Secrets`) runs other windows' events and frames while it waits, so a
+binding or effect should not make it: read such values in a handler or
+a goroutine and set a signal. A window's reactive owner is made under
+none (`reactive.NewDetached`), so one whose first frame comes in such a
+wait is still its own, not the waiting binding's (#3239).
 
 Main-thread-only fields are marked as such in comments (for example
 `Window.native`, `Window.trusted`). Fields shared with other goroutines are
@@ -320,7 +327,18 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `objc_msgSend`: `send(obj, "selector:", args...)` for integer arguments and
   pre-registered typed variants (`msgRect`, `msgSetFloat`, `msgInitWindow`,
   …) for the rest. On amd64, methods returning structs larger than 16 bytes go
-  through `objc_msgSend_stret`.
+  through `objc_msgSend_stret`. WebKit is not among the frameworks it
+  loads: `class` and `hasClass` open it (`openWebKit`, `webkit.go`) the
+  first time a name of WebKit's (`WK…`, `MyGoWebView`) is looked up,
+  registering `MyGoWebView` then and adding WebKit's protocols to
+  `MyGoWindowDelegate` and `MyGoSchemeHandler`, so an app whose windows
+  all show native UI never opens it (#3050). `BridgeFetch` reads
+  WebKit's version from its bundle's path, which loads none of its code.
+  (On macOS 27 AppKit itself maps WebKit later on, through
+  SafariServices.) The tag `mygo_nowebview` (`webkit_off.go`) makes
+  `webViewBuilt` false: a window or web view of a page and the data
+  stores' calls fail with `errBuiltWithoutWebView`, and `openWebKit`
+  panics, which leaves its code out.
 - Classes are defined at run time with `objc.RegisterClass`: `MyGoWindow`
   (borderless-friendly `NSWindow`), `MyGoWebView` (records the last
   `mouseDown:` for drag regions; `window_drag.go` follows the press with a
@@ -379,7 +397,10 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   first such window (`webKit`), or to clear browsing data: an app that
   shows only native UI never maps them and the 75 or so libraries they
   bring, some 7 MB and 20 ms of startup. Without them, `errWebKit` says
-  what to install when such a window is created. Symbols of later GTK
+  what to install when such a window is created. Built with the tag
+  `mygo_nowebview` (`webkit_off.go`), `webKit` returns
+  `errBuiltWithoutWebView` and the code that loads and binds them is
+  left out. Symbols of later GTK
   versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
   feature-detected (`gdkMemoryBuilderNew != nil`).
 - Signals are connected with `g_signal_connect_data`, passing the window
@@ -623,7 +644,8 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   presses meant for Wayland windows, so a grab there fires only while a
   window of the app has the focus. A session binds its
   shortcuts once, so every change closes the session and creates one that
-  binds them all; the ids are canonical accelerators and the session token
+  binds them all; the ids are the app's (`GlobalShortcutOptions.ID`), else
+  canonical accelerators, and the session token
   is named after the app, so desktops keep the keys the user picked. The
   portal may ask the user to confirm new shortcuts and needs the app's ID
   (portals from 1.21 refuse without it), so the app must be installed.
@@ -848,9 +870,10 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   the maximize button opens no snap layouts while the window is not
   maximized. Windows 10, which has no snap layouts, keeps none: over a
   window that keeps any of its top it draws its whole title bar. A
-  resizable frameless window on Windows 10 takes the visible pixel of its
-  borders into its client area too, where the content covers the line DWM
-  draws there, white whatever the content (#916), and its frame is not
+  resizable window without a caption on Windows 10 takes the visible pixel
+  of its borders into its client area too, where the content covers the
+  line DWM draws there, white while it is active whatever the content
+  (#916, #3197), and its frame is not
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
   extend it by a pixel, without which a window with no borders has no
@@ -1152,10 +1175,14 @@ APIs. Phones' build modes need cgo to link (`c-archive` linked into the
 Swift host by swiftc, `c-shared` loaded by the Kotlin one), the only cgo of
 MyGo, in `glue_ios.go` and `glue_android.go` (with `jni_android.c`, which
 keeps the `JavaVM*` and a global reference to the application's `Context`
-that `mygo.JavaVM` and `mygo.AndroidContext` hand to apps' C); the
-rest of the backend builds anywhere, and its tests run on desktops with a
-fake host. Desktop files of `darwin` and `linux` exclude `ios` and
-`android`, which their constraints otherwise include.
+that `mygo.JavaVM` and `mygo.AndroidContext` hand to apps' C, and
+`sigsys_android.c`, whose SIGSYS handler answers `ENOSYS` to the pidfd
+calls Android's seccomp forbids before Android 12, which Go's `os`
+tries as it first starts a process: a shared library's runtime leaves
+SIGSYS to the host, whose handler kills the app, and other SIGSYS still
+go to it); the rest of the backend builds anywhere, and its tests run
+on desktops with a fake host. Desktop files of `darwin` and `linux`
+exclude `ios` and `android`, which their constraints otherwise include.
 
 - **Threads.** Go runs on a thread of its own, the core's main thread:
   the host's `mygo_start` (once the app launched) runs the app's `main`
@@ -1195,7 +1222,11 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
   and document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
-  trust it, before its scripts run.
+  trust it, before its scripts run. Embedded web views with
+  `ScrollToContainer` disable their own vertical scroll and forward
+  single-finger vertical drags and pointer scroll wheels to their host
+  `SurfaceWindow`, leaving taps, long-press selection, horizontal drags
+  and multi-touch pinches to the page.
 - **Navigation** (`navigation.go`, `platform.NavigationBackend`, which
   only phones implement: desktops show the windows as windows). `Tabs`
   are UIKit's `UITabBarController` and Material's
@@ -1203,7 +1234,14 @@ fake host. Desktop files of `darwin` and `linux` exclude `ios` and
   on its stack, a `UINavigationController` on iOS and a page with a
   `MaterialToolbar` on Android, and the user's back (the bar's button,
   iOS's edge swipe, Android's back) pops it, which the host reports
-  (`Popped`) and the core takes as a close. A `ui.Router` with
+  (`Popped`) and the core takes as a close. `mygo.PresentSheet` presents a
+  window modally as a native sheet (`UISheetPresentationController` on iOS,
+  Material's `BottomSheetDialog` on Android, wrapped in its own stack so
+  `Push` and `Router.SystemStack` work inside sheets too), with detents
+  (`SetSheetDetent`, `SheetDetent`), `DismissSheet` / `SheetDismissed`, and
+  scroll-to-sheet handoff for native UI via `ScrollsAt`
+  (`platform.SurfaceScrollsAt`, answered by `ui/touch.go`'s `takesVerticalDrag`).
+  A `ui.Router` with
   `SystemStack` shows its history as a window's stack
   (`platform.StackSurface`, `ui/router_stack.go`): as the router moves,
   before the frame that shows the new page presents, the core sends the
@@ -1456,7 +1494,30 @@ document start into the main frame. It installs:
   selected instead. Being JavaScript, it works the same in every engine.
 
 The transport is `window.webkit.messageHandlers.mygo.postMessage` on both
-WebKit platforms and `window.chrome.webview.postMessage` on WebView2.
+WebKit platforms and `window.chrome.webview.postMessage` on WebView2, but
+for older WebKit on macOS. WebKit before 622 (Safari 26, which older macOS
+gets with Safari's updates) turns the body of every script message, and
+the value `callAsyncJavaScript` returns, into an Objective-C object with
+JavaScriptCore on the main thread. That registers the main thread with the
+garbage collector of a VM in the app's process, whose collector scans the
+stacks of the threads it knows from threads of its own; when it catches
+the main thread running Go code, on a goroutine's stack outside the
+thread's, it reads a stack of a negative size and the app dies with
+"Trace/BPT trap: 5" (#3131). There the backend's `BridgeFetch` says so,
+and the bridge (`ipc.ts`) posts its messages with `fetch` to
+`/__mygo/ipc` instead: on the page's own origin when MyGo serves its
+scheme, else on `mygo://localhost` (a dev server's page, a loaded
+string, a file; pages of secure sites keep the script message handler).
+Go takes the request off the scheme handler as bytes (`ipcRequest`), with
+no JavaScriptCore in the app's process. One request goes at a time, with
+the messages posted meanwhile a line each in the next, so that Go gets
+them in order; what the user does that Go acts on before the web view goes
+on (a context menu, a drag, a drop, Escape) goes at once. A page being
+left posts at once too, and a fetch that fails, as when a Content Security
+Policy refuses it, sends its messages, and the page's later ones, to the
+script message handler. There `CallAsyncFunction` has the function throw
+its result between two marks of the process's own, and reads it back from
+the exception's message, which WebKit hands over as a string.
 
 ### The `mygo-runtime` package (`packages/runtime`)
 
@@ -1661,13 +1722,25 @@ script that does not compile answers null, the only thing taken as a compile
 error there: it reads "SyntaxError: the script does not compile", without
 V8's message or the position, which `evaluateJavascript` does not return,
 and an error the page reports itself never starts with `SyntaxError`. The
-code is first wrapped as an async arrow function returning `(code)`, whose
-result goes back as `JSON.stringify({ok, v})`; if that fails to compile the
-code is not an expression, and it is run again as the arrow's body. A
+code is first tried as an expression in an async arrow function returning
+`(code)`. If it fails to compile, it is run again as the arrow's body. A
 compile error means nothing executed, so code never runs
-twice. The result travels as a JSON string and is decoded in Go. A page whose
-window closed never answers, so a window closing fails the evals waiting for
-it, and an eval with the quit under way fails at once. WebKit runs the
+twice. WebKit, though, tells the page's `error` event of a script that does
+not compile (`ScriptController::callInWorld` reports the exception, as
+`Script error.`: the script has no URL), so code that cannot be an
+expression runs as a function body without the try. `internal/jsexpr` tells
+it from its tokens alone (outside brackets, a `;`, a word only statements
+have, or two operands in a row), and answers "maybe" where they don't settle
+it, as for a `/` after `}`: that code is tried as before.
+`TestNotExpressionInTheEngine` checks its answers against the webview's
+engine. Compiling the code in the page (`new Function`) would tell every case,
+but the page world, which Eval runs in, is subject to the page's CSP: without
+`'unsafe-eval'` that throws an `EvalError` and reports the violation to the
+page (`securitypolicyviolation`, and its `report-uri`), and a Trusted Types
+default policy would see the code. The result travels as a JSON string and is
+decoded in Go. A page whose window closed never answers, so a window closing
+fails the evals waiting for it, and an eval with the quit under way fails at
+once. WebKit runs the
 microtasks scripts queued once a listener of an event returns, and an eval
 that runs in a page just as a navigation away commits can leave its
 continuation, which answers, queued: the bridge listens to `pagehide`, so
@@ -1809,7 +1882,8 @@ build` like mygo-runtime and released with the same version.
   or closing the connection, calls `Conn.Interrupt` (`sqlite3_interrupt`,
   which the busy handler checks too) and waits for it before the next one.
   Transactions hold one connection through BEGIN IMMEDIATE, COMMIT or
-  rollback. The page client preserves int64 and BLOB values with tagged
+  rollback: a batch, or Go's `TransactionFunc`, whose `Tx` runs the
+  function's statements until it returns. The page client preserves int64 and BLOB values with tagged
   cells and confines database files to the Go-configured directory.
   Connections belong to their page and close on navigation or app quit.
   Go and native UI apps can also open connections directly.
@@ -2149,6 +2223,14 @@ Package `i18n` is a leaf (it imports golang.org/x/text/language only):
   records Node's Intl for every formatting locale, with the full matrix
   compressed in `testdata/relative_time_icu.json.gz`; the tests name the
   CLDR/ICU data differences explicitly.
+- **Lists** (`list.go`) join already formatted strings using the patterns
+  of the pinned cldr-misc-full tarball, in `list_tables.go`, a compressed
+  blob reached only by `NewListFormatter`. The generator checks that
+  each pattern has `{0}` before `{1}`, once each; formatting expands the
+  nested start/middle/end patterns in linear time, allocating only the
+  result. Spanish and Hebrew endings follow ICU's contextual rules, not
+  just CLDR's templates. `scripts/list-golden.ts` records Node's Intl for
+  every formatting locale in `testdata/list_icu.json.gz`.
 - **MessageFormat** (`message.go`, `format.go`) parses ICU's syntax as
   ICU's MessagePattern does (apostrophe mode DOUBLE_OPTIONAL, `#` only in
   a plural's own cases), and formats numbers and dates with the
@@ -2188,7 +2270,12 @@ does not import `internal/l10n`.
 `catalog_gen.go` in the catalogs' directory (an embed, the catalog,
 registered for apps, and a function and a method of `Messages` per key)
 and the TypeScript module, which carries the messages with each
-language's fallback chain. `internal/l10n` is MyGo's own catalog,
+language's fallback chain. `mygo build` compresses the catalogs
+(`cmd/mygo/catalog_zip.go`): the overlay replaces `catalog_gen.go` with
+accessors that embed a deflate zip of the JSON files (`i18ngen.GoZip`),
+written into the build's temporary directory, when it saves more than the
+reader (`archive/zip`, about 85 KB) costs; `go build`, `go test` and
+`mygo dev` embed the files as they are. `internal/l10n` is MyGo's own catalog,
 generated by the same code (`go generate ./internal/l10n`, with
 `i18ngen.Options.Own`), whose keys apps change as `mygo.<key>`; the CLI
 checks those keys against it (`l10n.FS`, the files as written, which only
@@ -2384,7 +2471,25 @@ as in Tauri:
   The lock is held until the process exits and released by the system
   then, also on a crash or a kill; the file is never removed, and its
   handle is not inherited (`O_CLOEXEC`, a handle Windows does not
-  inherit), so a process the app started cannot keep it. The holder
+  inherit), so a process the app started cannot keep it. On Unix both
+  files are in a folder only the user can reach, made with mode 0700:
+  `mygo` in `XDG_RUNTIME_DIR` when that is the user's own and closed to
+  others (it is not, say, under `sudo -E`), else `mygo-<uid>` in the
+  temporary folder, then in `/tmp`. A folder that is a link, another
+  user's or open to others, or in a parent others can rename it in (one
+  neither sticky nor closed to them), is refused for the next one; with
+  none left the app runs without the lock rather than trust one, and
+  logs why. The holder takes command lines only from processes of its
+  user (`SO_PEERCRED` on Linux, `getpeereid` on macOS, `LOCAL_PEERCRED`
+  on FreeBSD; elsewhere the folder alone keeps others out). On Windows
+  both are in the user's temporary folder, as before. An older MyGo kept
+  both files (`mygo-<uid>-<hash>`) in `XDG_RUNTIME_DIR` itself, else in
+  the temporary folder. Where that folder is private too, as
+  `XDG_RUNTIME_DIR` and macOS's `$TMPDIR` are (not `/tmp`), a launch
+  also hands its command line to that socket and holds that lock, so a
+  new version waits for an old one, as after an update; and the holder
+  listens on that socket too, so an old version's launch hands its
+  command line over instead of waiting. The holder
   removes a stale socket and listens; the socket only carries the
   command lines of later instances (JSON), and closes on `OnQuit`. A
   launch first hands its command line to whoever answers the socket (the
@@ -2393,7 +2498,10 @@ as in Tauri:
   is starting, or quit and is ending, as for `Relaunch` and updates) it
   tries both again until the lock is free, logging after
   `singleInstanceWait` (10 s): a relaunch must land however long the
-  shutdown takes.
+  shutdown takes. On Android and iOS (`singleInstanceBySystem`), which
+  start an app once and pass it later launches (Android's `singleTask`
+  activity), it returns true at once: no lock, no socket, and no log
+  where no folder would be private (Android's cache is mode 02771).
 - `Relaunch` runs the quit sequence, then (after `OnQuit`, which closes
   the single instance socket; the new instance waits for the lock, which
   this one holds until it exits) starts the executable again with the same
@@ -2872,12 +2980,12 @@ goes through `internal/platform` nor needs the app running. Players are
 voices (`audio/mixer.go`) under one mutex. Each reads frames from a source,
 an in-memory sound or a stream that a goroutine of its own decodes about a
 second ahead into a ring (`audio/source.go`); the mixer never waits on a
-stream, playing silence for one that is late. Voices resample to 48 kHz
-stereo at their rate times their speed, and ramp their gains (a 2×2 matrix
-of volume and pan) over 5 ms on every change, pause and resume. Looping
-happens in the source, so a loop has no gap; the voice counts frames past
-it modulo the length for `Position`. A stream's decoder sleeps until a
-quarter of its ring is free.
+stream, playing silence for one that is late. Voices resample to the
+output's rate, stereo, at their rate times their speed, and ramp their
+gains (a 2×2 matrix of volume and pan) over 5 ms on every change, pause
+and resume. Looping happens in the source, so a loop has no gap; the
+voice counts frames past it modulo the length for `Position`. A stream's
+decoder sleeps until a quarter of its ring is free.
 
 `ReadPeaks` runs a decoder independently of playback and keeps the
 extrema across the played channels in fixed groups of source frames. It holds
@@ -2886,11 +2994,12 @@ the exact end of the waveform even with an unknown length or partial
 last group.
 
 Up to one source frame an output frame, a voice interpolates with a
-Catmull-Rom spline. Faster (a sound above 48 kHz, or one sped up), a spline
-would fold what is above 24 kHz back below it, so the voice interpolates
+Catmull-Rom spline. Faster (a sound above the output's rate, or one sped
+up), a spline would fold what is above the output's Nyquist frequency back
+below it, so the voice interpolates
 with a Kaiser-windowed sinc (`audio/resample.go`), a low-pass at the
-output's rate: 32 output frames either side, -6 dB at 22 kHz, flat to
-20 kHz and 80 dB down from 24 kHz, as many times wider in source frames,
+output's rate: 32 output frames either side, -6 dB at 0.458 of it, flat
+to 0.417 and 80 dB down from half of it, as many times wider in source frames,
 and its cutoff as many times lower, as the source is faster. Its weights
 are a bank the voice computes when its step changes, for 128 phases an
 output frame (fewer source frames apart, the faster), from a table of the
@@ -2898,8 +3007,9 @@ kernel made once; it interpolates between the two phases either side, so a
 frame costs two multiply-adds a source frame and channel, about 1% of a
 core at 96 kHz. Past 8 source frames an output frame, the kernel stops at
 256 frames either side: its window narrows to those, and its cutoff comes
-down so that its stopband still starts at 24 kHz, as far as it can (to
-48× it does). The voice keeps the frames around where it is in a ring of
+down so that its stopband still starts at half the output's rate, as far
+as it can (to 48× it does). The voice keeps the frames around where it is
+in a ring of
 512, stored twice over so that its kernel's are in a row, and reads its
 source as far ahead as the interpolation reaches; `Position` stays where
 the output is, not where the voice read to, and a seek clears the ring.
@@ -2934,12 +3044,18 @@ until the output plays what it mixed since.
 The output (`audio/output.go`) is a goroutine that
 opens the device when a voice starts, mixes 10 to 21 ms at a time and
 writes it with a call that blocks while the device holds enough, and
-closes the device after five idle seconds. `audio.SetLatency` chooses how
+closes the device after five idle seconds. It opens the device at the rate
+of the voice that starts it, so that a sound of 44.1 kHz is not resampled
+to 48 kHz first, and opens it again when the rate changes, which drops
+what it held; `Player.SetPrimary` says which voice the output follows,
+and `audio.OutputRate` reports the rate it plays at. `audio.SetLatency`
+chooses how
 much the device holds ahead, 40 ms or 250 ms; the output opens it again
 when that changes. It yields once a buffer, or the runtime would keep
 waking to take back the P it holds in C, and writes without allocating:
 through a `cCaller` (`audio/ccall.go`), and `syscall.SyscallN` on
-Windows. Each platform gives one `openDevice`, which takes it:
+Windows. Each platform gives one `openDevice`, which takes the rate to
+play at and reports the rate it plays at:
 
 - macOS: an Audio Queue of buffers of 512 frames, as many as hold that (4
   or 24), started once all hold audio; its callback is
@@ -2958,8 +3074,8 @@ Windows. Each platform gives one `openDevice`, which takes it:
   frames (three, or twelve) and posts a request whenever it used one; the
   output waits for a request before mixing the next, and asks more or
   answers fewer when the latency changes. One AudioContext serves the
-  page, with the `latencyHint` it began with; closing suspends it, and the
-  first pointer or key input resumes it.
+  page, with the `latencyHint` and the rate it began with; closing
+  suspends it, and the first pointer or key input resumes it.
 
 Where `openDevice` fails, a null device takes the frames on the wall
 clock and fails after two seconds, so the output tries the device again;
@@ -3749,7 +3865,11 @@ closed window is retained.
     `Untrack` does not exempt them) call `reactive.WriteInOwnedScope`
     unless the signal opted in (`Signal.OwnedWrite`, the `writable`
     status bit); reading a signal with an active owner but no observer
-    (e.g., directly in a component body) calls `reactive.UntrackedRead`.
+    (e.g., directly in a component body) calls `reactive.UntrackedRead`,
+    as does the app reading a window value that is read like a signal
+    (`Context.Theme`, `Preferences`, `Zoom`, `Modifiers`, `Direction`:
+    `readWindowValue` in `ui/tracked.go`) there; package ui's own reads,
+    as it makes its widgets, are not reported.
     Development builds' inspector and `Tester` (`Untracked`,
     `OwnedWrites`) report both with the caller's file and line, and a
     `ui.Watch` or `ui.Effect` whose first run read nothing tracked
@@ -3860,12 +3980,15 @@ closed window is retained.
   (a property, or a side of edges and a part of a pose, which set
   apart), so that zero means zero: merging copies the units set, and
   code that tells a zero set from none (gaps, the inheritance of text)
-  asks `has`. `internal/styleattr/units.go`, the table of units (an
+  asks `has`. `internal/styleattr/units*.go`, the table of units (an
   offset, a size and a kind each, six bytes; their names in `UnitNames`,
   which only the inspector and tests read) and the layout `Mem` shares
   with `cstyle`, is generated from `cstyle` by `go test ./ui -run
-  TestStyleUnits -update`. Each window's `styleTable`
-  interns every distinct style to a `uint32` ID; a bundle keeps its id in
+  TestStyleUnits -update`: `units.go` what every target shares,
+  `units64.go` and `units32.go` the offsets on 64-bit and on 32-bit
+  targets (386, arm), whose pointers are smaller, both written on any
+  host from `cstyle` laid out as gc lays it out there. Each window's
+  `styleTable` interns every distinct style to a `uint32` ID; a bundle keeps its id in
   `Bundle.Cache`, with the table's `serial`, so that giving an element a
   bundle looks nothing up. `node.base` holds a widget's base style,
   `node.style` merges the app's layers over it, and `node.rstyle` caches
@@ -5266,7 +5389,12 @@ closed window is retained.
     (lavapipe) is refused, unless `MYGO_GPU=1`: lavapipe draws slower than
     `internal/raster` and costs as much memory as a driver.
     `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
-    otherwise an integrated GPU comes before a discrete one. A window's
+    otherwise the renderer takes the first GPU in Vulkan's order, as GTK's
+    Vulkan renderer does, so that GTK composites frames drawn on its own
+    GPU: on a laptop with two, a frame drawn on the other GPU crosses
+    between them in the linear format, which NVIDIA's driver fails to
+    import from an Intel GPU. Mesa's device-select layer puts the
+    compositor's GPU first in both processes' lists. A window's
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since
@@ -5853,7 +5981,8 @@ make it work, and phones a fourth:
   (`embed.go`): `go build -overlay` adds a generated `mygo_frontend_gen.go`
   to the main package, with `//go:embed all:mygo_frontend` and a call to
   `SetFrontend`, and maps every `frontendDist` file into that virtual
-  directory, so the frontend may live anywhere. macOS targets become `.app`
+  directory, so the frontend may live anywhere. The same overlay
+  compresses an app's catalogs (see "Catalogs of messages"). macOS targets become `.app`
   bundles (Info.plist, `.icns` rendered in pure Go, and with `macos.icon`
   an `Assets.car`, as it is or compiled from an Icon Composer `.icon` by
   `xcrun actool`), signed with
@@ -6020,7 +6149,8 @@ make it work, and phones a fourth:
   app gets a signed uninstaller too, as with Tauri: `!uninstfinalize`
   (NSIS 3.08 and later) makes makensis run `mygo sign-uninstaller` on the
   uninstaller it generates, before it puts it into the installer, and the
-  CLI signs it as it signs the app. The executable and the Windows
+  CLI signs it as it signs the app; an older makensis stops the build
+  rather than ship an unsigned uninstaller. The executable and the Windows
   configuration reach it through the environment (`MYGO_SIGNER`,
   `MYGO_SIGN_SETTINGS`), since NSIS reads `$` in the script as its own
   syntax. Linux
@@ -6045,7 +6175,12 @@ make it work, and phones a fourth:
   `1.2.0`, as a remainder starting with a separator wins), `depends`
   takes per-format `deb`, `rpm` and `arch` lists, or maps a list of
   Debian dependencies through `archPackages` and `rpmPackages`, warning
-  about those they lack, and `options` keeps the executable unstripped. Every
+  about those they lack, and `options` keeps the executable unstripped.
+  The packages of the app name the Linux packages they need in the
+  `linux` key of their `mygo-plugin.json` (`linux_manifest.go`), which
+  the CLI reads from the packages of the app (`packageDirs`): the app
+  depends on what they depend on and recommends what they recommend,
+  and every app recommends the system keyring and the tray icon. Every
   value is quoted for the shell, and `-upload` leaves it out (`uploads`
   takes only known kinds). `linux.formats` chooses which of the three
   packages a build writes (`writeLinuxPackages`), all by default; the
@@ -6081,7 +6216,9 @@ make it work, and phones a fourth:
   pure Go (`dsstore.go`, byte-identical to dmgbuild's `ds_store` package)
   that lays out the Finder window in a folder, `hdiutil` creates a writable
   HFS+ image of it, as large as its files need (APFS where HFS+ fails, as
-  on macOS 26.7.1), the CLI sets the volume's
+  on macOS 26.7.1), the CLI attaches it (again while `hdiutil` says
+  "no mountable file systems" of it, as it now and then does on GitHub's
+  macOS runners, or a resource is busy) and sets the volume's
   Finder flags, then `hdiutil convert` compresses it with LZMA.
   No AppleScript or Finder automation is involved, so it works headless and
   in CI. The image is signed with a real identity and, with `macos.notarize`,
@@ -6534,7 +6671,7 @@ which npm allows only for packages that exist: the first release uses an
 | auto-hide menu bar | ignored | the bar widget hides; `can-activate-accel` keeps its shortcuts; Alt alone or F10 show it and open its first menu until it deactivates | the menu is attached only for the `SC_KEYMENU` menu loop that Alt alone or F10 start; shortcuts come from the webview |
 | tray | NSStatusItem, click events (a Control-click a right-click) | StatusNotifierItem and dbusmenu over D-Bus, served by MyGo: a menu, and activation (`Activate`) for an icon with an `OnClick` listener | notification area icon, click events |
 | global shortcuts | Carbon hot keys | X11: `XGrabKey` on the root window (with Caps/Num Lock variants), key presses from a GDK filter. Wayland, and XWayland where the desktop offers it: the XDG `GlobalShortcuts` portal (see [Linux](#linux-internallinux)) | `RegisterHotKey` |
-| notifications | UserNotifications, packaged apps only; `Group` is the `threadIdentifier`; `Image` a `UNNotificationAttachment` of a temporary file named for its format, which the system moves into its store; optional `Sender` uses communication notifications with the signed capability; the delegate is attached at launch, for the click that launched the app | org.freedesktop.Notifications over D-Bus; `Image` is the `image-data` hint, decoded by GdkPixbuf and fit to 256 pixels; ignores `Group` and `Sender` | notification-area balloons (toasts); `Image` is the balloon's large icon (`hBalloonIcon`, `NIIF_LARGE_ICON`), decoded by WIC, twice `SM_CXICON`; ignores `Group` and `Sender` |
+| notifications | UserNotifications, packaged apps only; `Group` is the `threadIdentifier`; `Image` a `UNNotificationAttachment` of a temporary file named for its format, which the system moves into its store; optional `Sender` uses communication notifications with the signed capability; `Level` is the `interruptionLevel` (macOS 12+), and the delegate presents a passive one in the list alone in the foreground; the delegate is attached at launch, for the click that launched the app | org.freedesktop.Notifications over D-Bus; `Image` is the `image-data` hint, decoded by GdkPixbuf and fit to 256 pixels; ignores `Group`, `Sender` and `Level` | notification-area balloons (toasts); `Image` is the balloon's large icon (`hBalloonIcon`, `NIIF_LARGE_ICON`), decoded by WIC, twice `SM_CXICON`; a passive `Level` only adds `NIIF_NOSOUND`, as balloons have no history-only mode (that would take toasts, with an AppUserModelID of their own); ignores `Group` and `Sender` |
 | notification removal | `removeDeliveredNotificationsWithIdentifiers:`; `ClearNotifications` removes all, earlier runs' too | `CloseNotification` on the bus, for those of this run | hides the balloon, which goes away by itself anyway |
 | a web view scaled and rounded with native UI (`WebViewPlacement`) | the pane's bounds scale it, its layer's corners cut it | WebKitGTK zooms the page to its view's size, which `resize`s it at the same width; `draw` clipped to the corners on whole pixels | the visual's transform scales it, a rectangle clip cuts it |
 | WebViewAvailable (any goroutine, before `Run` too) | `WKWebView` is there, which macOS always has | WebKitGTK 6.0, JavaScriptCore 6.0 and libsoup 3 load, as `webKit` loads them for a window showing a page | `internal/webview2` finds a runtime, or a `WebView2Loader.dll` next to the executable exports what `createEnvironment` calls; once an environment was made, whether that worked. A runtime whose files are there but whose browser is not passes, and fails later, making the web view |

@@ -158,6 +158,13 @@ func (w *window) createWebView() {
 			}
 			return
 		}
+		if storeOf(w.opts.DataStore).closedProxy() {
+			if controller != 0 {
+				closeController()
+			}
+			w.webViewFailed(errSessionClosed)
+			return
+		}
 		if failed(hr) || controller == 0 {
 			w.creationFailed(hr)
 			return
@@ -202,7 +209,8 @@ func (w *window) creationFailed(hr uintptr) {
 // a web view made after another's creation failed. Asked for twice, it
 // got two controllers, the first never closed.
 func (w *window) asksAgain() bool {
-	return w.controller == 0 && w.webViewErr == nil && !w.creating
+	// A view the app gives (EmbedView) has no WebView2 to make.
+	return !w.foreign && w.controller == 0 && w.webViewErr == nil && !w.creating
 }
 
 func (w *window) setUp(controller uintptr) {
@@ -354,9 +362,25 @@ func (w *window) setUp(controller uintptr) {
 	}
 	w.b.applyWebViewTheme(w)
 	if w.IsFocused() {
-		w.focusWebView()
+		if w.inMenu {
+			// A menu loop reads the keys typed from the window's thread:
+			// the page, of WebView2's process, takes the keyboard once its
+			// menus close (giveKeyboardBack), or it reads some of their
+			// keys.
+			w.menusHaveKeyboard = true
+		} else {
+			w.focusWebView()
+		}
 	}
 
+	if s := storeOf(w.opts.DataStore); s != nil && s.proxied && proxySetupAuthHook != nil {
+		proxySetupAuthHook(s, w, func() {
+			if !w.closed && !w.b.holdForCookies(w) {
+				w.becomeReady()
+			}
+		})
+		return
+	}
 	if !w.b.holdForCookies(w) {
 		w.becomeReady()
 	}
@@ -1113,7 +1137,7 @@ func (w *window) GPUProcessID() int {
 	if w.webview == 0 {
 		return 0
 	}
-	env8 := queryInterface(w.b.env, &iidICoreWebView2Environment8)
+	env8 := queryInterface(w.environment(), &iidICoreWebView2Environment8)
 	if env8 == 0 {
 		return 0
 	}
@@ -1467,7 +1491,7 @@ func (w *window) respondStream(args, deferral uintptr, status int, header http.H
 		}
 	}
 	var resp uintptr
-	hr := comCall(w.b.env, envCreateWebResourceResponse, stream, uintptr(status),
+	hr := comCall(w.environment(), envCreateWebResourceResponse, stream, uintptr(status),
 		uintptr(unsafe.Pointer(u16(http.StatusText(status)))), uintptr(unsafe.Pointer(u16(raw.String()))), uintptr(unsafe.Pointer(&resp)))
 	release(stream)
 	if !failed(hr) && resp != 0 {

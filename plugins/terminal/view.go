@@ -32,8 +32,10 @@ import (
 // and paste on macOS, as do Control+Shift+C and Control+Shift+V
 // elsewhere), and to the program; the keys it leaves go on to the
 // window's shortcuts. Other Command keys on macOS never reach the program,
-// and go to the app's shortcuts. The Edit menu's roles copy, paste and
-// select all too. The wheel scrolls the scrollback unless the program
+// and go to the app's shortcuts, but for one a performable keybind leaves.
+// The Edit menu's roles copy, paste and select all too; its Copy is
+// enabled only with a selection, or for Command+C bound as a performable
+// copy, which the menu takes on macOS. The wheel scrolls the scrollback unless the program
 // takes the mouse, and zooms with Control held (Command on macOS;
 // Options.OnZoom). A sideways wheel goes to a program that takes the
 // mouse, and otherwise on to the handlers and scroll containers around
@@ -46,6 +48,10 @@ import (
 func View(t *Terminal) ui.Element {
 	c := ui.Current()
 	v := t.viewOf(c)
+	// What this view asks frames with. A view made again, as its place in
+	// the layout changes, takes the same state (viewOf) before the old one
+	// is cleaned up: the old one's cleanup must not stop the new one.
+	draw := t.draw.Load()
 	// A terminal's grid is left to right in a right-to-left interface too:
 	// the view places its cells itself.
 	root := ui.Box().BaseStyle(style.Overflow(style.Clip)).Label("Terminal")
@@ -78,10 +84,12 @@ func View(t *Terminal) ui.Element {
 		ui.Dynamic(v.prompt)
 	})
 	ui.OnCleanup(func() {
-		if t.v == v {
-			t.draw.Store(nil)
+		if v.root == root {
+			v.resetPointer()
 		}
-		v.stopTimers()
+		if t.draw.CompareAndSwap(draw, nil) {
+			v.stopTimers()
+		}
 	})
 	v.invalidate()
 	return root
@@ -91,7 +99,7 @@ func View(t *Terminal) ui.Element {
 // and paints only its part.
 var cover = style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Width(style.Fill), style.Height(style.Fill))
 
-// ptrEvent is the pointer pressing, moving or releasing over the view:
+// ptrEvent is a press, move, release or cancel over the view:
 // button -1 for a move with none pressed.
 type ptrEvent struct {
 	kind   ui.PointerEventKind
@@ -179,12 +187,14 @@ func cursorOf(shape int) style.CursorShape {
 func (t *Terminal) viewOf(c *ui.Context) *view {
 	v := t.v
 	if v == nil {
-		v = &view{t: t}
+		v = &view{t: t, painterGen: -1}
 		v.shaped.init(4096)
 		t.v = v
 	}
 	v.stopTimers()
+	v.resetPointer()
 	v.c = c
+	v.posts.Store(c)
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
 	v.prompting = ui.NewSignal[*clipboardRequest](nil)
@@ -217,8 +227,15 @@ func (v *view) setRow(y int, el ui.Element) {
 // view is what the view of a terminal keeps: its elements, and what its
 // rows paint. Main thread only.
 type view struct {
-	t *Terminal
-	c *ui.Context
+	// painter is the terminal's CursorPainter, painterGen which of them
+	// it is, and painterChanged says it changed since the rows painted.
+	painter        CursorPainter
+	painterGen     int
+	painterChanged bool
+	// posts is c, for invalidate, which the reader's goroutine calls.
+	posts atomic.Pointer[ui.Context]
+	t     *Terminal
+	c     *ui.Context
 	// root is the view's element, rowEls the elements of its rows, which
 	// rows0 counts, and overlay the element painting over them.
 	root, overlay ui.Element
@@ -318,6 +335,8 @@ type view struct {
 	// selecting tells that the primary button selects; reporting that a
 	// press went to the program, which gets the release too.
 	selecting, reporting bool
+	// middleHeld keeps the moves and release of a middle press that pasted.
+	middleHeld bool
 	// extending keeps a Shift-click drag anchored to the existing selection.
 	extending bool
 	pointer   [2]float32
@@ -358,6 +377,8 @@ type view struct {
 	zoomed     float32 // wheel with the zoom modifier not yet a notch
 	scrollZoom bool    // a touchpad scroll gesture zooms, from how it began
 	ticking    bool    // an autoscroll tick is due
+	// middlePaste asks input to paste once pointerEvent releases t.mu.
+	middlePaste bool
 
 	// reads are the program's reads of the clipboard waiting to be
 	// answered; prompting is the one the terminal's own prompt asks
@@ -389,10 +410,19 @@ func (v *view) now() time.Time {
 // goroutine: what the program wrote, a key or the pointer changed the
 // terminal.
 func (v *view) invalidate() {
-	if v.c == nil || !v.queued.CompareAndSwap(false, true) {
+	c := v.posts.Load()
+	if c == nil || !v.queued.CompareAndSwap(false, true) {
 		return
 	}
-	v.c.Post(v.refresh)
+	c.Post(v.refresh)
+}
+
+// resetPointer drops pointer and hover state tied to a single mounted view,
+// whose release or leave event never arrives once its element is removed.
+func (v *view) resetPointer() {
+	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
+	v.reporting = false
+	v.inView, v.overBar, v.barHover = false, false, false
 }
 
 // stopTimers stops what the view waits on.
@@ -473,6 +503,7 @@ func (v *view) paintRoot(p *ui.Painter, r ui.Rect) {
 		ox, oy, cw, ch, _ := v.grid(r)
 		v.extendPadding(p, r, ox, oy, cw, ch)
 	}
+	v.paintCursor(p, CursorUnder, r)
 }
 
 // grid returns where the grid starts in the window, the size of a cell
@@ -500,6 +531,12 @@ func (v *view) refresh() {
 	v.lang = c.Locale()
 	now := c.Now()
 	t.mu.Lock()
+	// A new CursorPainter, or none, paints every row again: the rows
+	// paint the view's own cursor only without one.
+	if v.painterGen != t.painterGen {
+		v.painter, v.painterGen = t.opts.CursorPainter, t.painterGen
+		v.painterChanged = true
+	}
 	theme := t.opts.Theme
 	if v.dark && t.opts.DarkTheme != nil {
 		theme = t.opts.DarkTheme
@@ -559,7 +596,8 @@ func (v *view) refresh() {
 		v.answerReads(term)
 	}
 	if v.pscale > 0 {
-		v.update(now, themeChanged)
+		v.update(now, themeChanged || v.painterChanged)
+		v.painterChanged = false
 	}
 	if v.ticking {
 		v.after(&v.tickTimer, 40*time.Millisecond)
@@ -676,10 +714,17 @@ func (v *view) update(now time.Time, all bool) {
 		for y := range v.lines {
 			repaint(y)
 		}
+		if v.painter != nil {
+			v.overlay.Repaint()
+		}
 	} else {
 		for y, m := range v.moved {
 			if m {
 				repaint(y)
+				if v.painter != nil {
+					// The text a CursorPainter may draw over (DrawText).
+					v.overlay.Repaint()
+				}
 			}
 		}
 	}
@@ -697,6 +742,11 @@ func (v *view) update(now time.Time, all bool) {
 		repaint(v.shownCursor.cursor.Y)
 		repaint(look.cursor.Y)
 		v.shownCursor = look
+		if v.painter != nil {
+			// The CursorPainter's layers.
+			v.root.Repaint()
+			v.overlay.Repaint()
+		}
 	}
 	// The search's matches, the hovered link and the images.
 	if !slices.Equal(oldMatches, v.matches) {
@@ -778,6 +828,9 @@ type pendingKey struct {
 	// macOS still types or composes for it is dropped; its release goes
 	// as any key's.
 	sent bool
+	// command: a key with Command held that a performable binding left
+	// went to the program, which hears its release too.
+	command bool
 }
 
 const blinkPeriod = 600 * time.Millisecond
@@ -1123,20 +1176,41 @@ func (v *view) PointerCursor(x, y float32) style.CursorShape {
 // (ui.TextClient).
 func (v *view) Command(name string, run bool) bool {
 	switch name {
-	case "copy", "paste", "selectAll":
+	case "copy":
+		return v.copyCommand(run)
+	case "paste", "selectAll":
 	default:
 		return false
 	}
-	if !run {
+	if run {
+		if name == "paste" {
+			v.paste()
+		} else {
+			v.selectAll()
+		}
+	}
+	return true
+}
+
+// copyCommand does, or tells whether it would act, the Edit menu's copy.
+// It copies a selection, and is disabled without one, as text fields'
+// Copy is. On macOS the menu takes Command+C before the view sees it,
+// enabled or not, so a copy from Command+C bound as a performable copy
+// (Command held) is the key's: it lets go of the selection, and without
+// one the key goes to the program (#3049).
+func (v *view) copyCommand(run bool) bool {
+	key := v.copyKeyPerformable() && v.c.Modifiers() == ui.Super
+	if v.selected() {
+		if run {
+			v.copy(key)
+		}
 		return true
 	}
-	switch name {
-	case "copy":
-		v.copy(false)
-	case "paste":
-		v.paste()
-	case "selectAll":
-		v.selectAll()
+	if !key {
+		return false
+	}
+	if run {
+		v.keyDown(ui.KeyEvent{Mods: ui.Super, Key: ui.KeyC})
 	}
 	return true
 }
@@ -1156,6 +1230,11 @@ func (v *view) input(ev ptrEvent) {
 		v.copying = ""
 		v.c.Clipboard().SetText(text)
 		v.copied(text, CopySelect)
+	}
+	if v.middlePaste {
+		v.middlePaste = false
+		v.clearSelection()
+		v.paste()
 	}
 	v.invalidate()
 }
@@ -1179,6 +1258,7 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	mac := goos == "darwin"
 	mods, key := ev.Mods, ev.Key
+	left := false
 	if b, ok := t.binding(mods, key); ok {
 		if v.perform(b.Action, b.Performable) || !b.Performable {
 			// Its text and release are the binding's too.
@@ -1186,13 +1266,27 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 			v.pending = &pendingKey{key: k, taken: true}
 			return true
 		}
+		// A performable binding that did nothing: the key goes to the
+		// program, Command held or not, as in Ghostty.
+		left = true
 	}
-	if mods&ui.Super != 0 {
+	if mods&ui.Super != 0 && !left {
 		return false // the app's shortcuts
 	}
 	k, unshifted := vtKey(key)
 	if k == vt.KeyUnidentified {
 		return false
+	}
+	if mods&ui.Super != 0 {
+		// Command types no text: the key goes now, and its release
+		// after it.
+		v.pending = &pendingKey{key: k, sent: true, command: true}
+		action := vt.KeyPress
+		if ev.Repeat {
+			action = vt.KeyRepeat
+		}
+		v.sendKey(vt.KeyEvent{Action: action, Key: k, Mods: vtMods(mods), Unshifted: unshifted})
+		return true
 	}
 	altMeta := mods&ui.Alt != 0 && (!mac || t.opts.OptionAsAlt)
 	// AltGr types text on Windows, where it is Control and Alt.
@@ -1323,10 +1417,12 @@ func (v *view) KeyReleased(ev ui.KeyEvent) bool {
 		v.pending = nil
 		return true
 	}
+	command := false
 	if p := v.pending; p != nil && p.sent && p.key == k {
 		v.pending = nil // sent as it went down
+		command = p.command
 	}
-	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 {
+	if k == vt.KeyUnidentified || ev.Mods&ui.Super != 0 && !command {
 		return false
 	}
 	if p := v.pending; p != nil && p.key == k {
@@ -1410,14 +1506,19 @@ func (v *view) encodeKey(k vt.KeyEvent, press bool) bool {
 	if t.term == nil {
 		return false
 	}
-	if v.keys == nil {
-		var err error
-		if v.keys, err = vt.NewKeyEncoder(); err != nil {
-			return false
+	var b []byte
+	if t.input.on {
+		b = encodeWin32Key(k)
+	} else {
+		if v.keys == nil {
+			var err error
+			if v.keys, err = vt.NewKeyEncoder(); err != nil {
+				return false
+			}
 		}
+		v.keys.Sync(t.term, t.opts.OptionAsAlt)
+		b = v.keys.Encode(k)
 	}
-	v.keys.Sync(t.term, t.opts.OptionAsAlt)
-	b := v.keys.Encode(k)
 	if len(b) == 0 {
 		b = controlKey(k)
 	}
@@ -1462,6 +1563,25 @@ func (v *view) sendText(text string) {
 	t.mu.Unlock()
 	t.Send([]byte(text))
 	v.blinkStart = v.now()
+}
+
+// selected reports whether there is a selection to copy.
+func (v *view) selected() bool {
+	t := v.t
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.term == nil {
+		return false
+	}
+	text, ok := t.term.SelectionText()
+	return ok && text != ""
+}
+
+// copyKeyPerformable reports whether the Edit menu's Copy key on macOS,
+// Command+C, is bound to a performable copy.
+func (v *view) copyKeyPerformable() bool {
+	b, ok := v.t.binding(ui.Super, ui.KeyC)
+	return goos == "darwin" && ok && b.Action == ActionCopy && b.Performable
 }
 
 // copy copies the selection, letting go of it with clear, and reports
@@ -1587,8 +1707,16 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	if ev.kind == ui.PointerCancel {
 		// The system took the press: what it did ends.
 		v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
-		v.reporting = false
+		v.reporting, v.middleHeld = false, false
 		return true
+	}
+	if v.middleHeld && ev.button == 2 {
+		// Keep the drag and release even if the application starts
+		// tracking the mouse or Shift is released during the press.
+		v.middleHeld = ev.kind == ui.PointerMove
+		if ev.kind != ui.PointerPress {
+			return true
+		}
 	}
 	if v.linkPress {
 		// The press opened a link: its moves and its release are no one
@@ -1613,6 +1741,10 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	tracking := t.term.MouseTracking() && ev.mods&ui.Shift == 0
 	if tracking && !v.selecting || v.reporting {
 		return v.report(ev)
+	}
+	if ev.kind == ui.PointerPress && ev.button == 2 && t.opts.MiddleClickPaste {
+		v.middleHeld, v.middlePaste = true, true
+		return true
 	}
 	if v.gesture == nil {
 		g, err := vt.NewGesture(uint64(500*time.Millisecond), 5*float64(v.scale))
