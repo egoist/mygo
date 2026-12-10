@@ -163,6 +163,28 @@ func todosView(st *ui.Store[Model]) {
 - **`Select(fn)`** 返回 `fn` 从值派生出的内容的记忆值，只有它变化时才唤醒读取者（`==` 不能比较的值用 `SelectFunc`）。`Get` 读取整个值并跟随；`Peek` 读取一次。
 - **在切片的 store 上用 `ui.ForStore`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
 
+### 筛选、限制数量和排序的行
+
+在 store 切片的函数（筛选它的 `func() []Todo`）上用 `ui.ForStore`，每一行得到的是条目的只读副本，副本随列表变化，所以处理器必须按键找到条目，再通过 store 写入。`ui.Pick` 让行保持可写：它接受一个切片的 store，以及一个按显示顺序返回要显示的条目索引的函数，每一行的 store 就是该条目在 store 中自己的 store：
+
+```go
+open := ui.Pick(todos, func(l []Todo) []int {
+	var ix []int
+	for i, t := range l {
+		if !t.Done && (filter.Get() == "" || strings.Contains(t.Title, filter.Get())) {
+			ix = append(ix, i)
+		}
+	}
+	return ix[max(0, len(ix)-50):] // the newest 50
+})
+ui.ForStore(open, todoID, func(t *ui.Store[Todo]) {
+	ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+	ui.Button("Done").OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
+})
+```
+
+store 变化时，这个函数再次运行；它读取的信号和记忆值（上面的 `filter`）变化时也是如此，就像 `Watch` 的 compute 跟随它们一样。它只读取。选出的键保持原有顺序时，每一行的 store 比较它的条目，只唤醒变化的内容；否则像 `ForStore` 的行一样重新放置各行，保留键仍在的行。行自己的 `Update` 把它的条目移出选出的范围时（上面的 `Done`），会移除这一行。改变条目的 `Update` 会在整个切片上运行这个函数，所以这里一行的 `Update` 代价是 O(条目数)，而不是直接用在 store 上时的 O(1)。超出范围的索引被略去；键相同的条目，最先选出的那个生效。
+
 一部分如何判断自己变化了，取决于它的类型。不包含指针、切片、map、接口、通道或函数的类型（如上面的 `Todo`）用 `==` 比较（指向这种类型的指针按它指向的值比较），因此读取它在变化之前不花任何代价。其他部分（如模型本身）在每次到达它们的 `Update` 时都可能已经变化：它们的读取者会运行，而它们的 `Select` 只在值变化时才唤醒。通过行的 store 的 `Select` 读取行，而不是通过整个模型的，这样一行的变化只运行这一行的绑定。
 
 ### 协调新数据

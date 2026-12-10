@@ -243,6 +243,42 @@ func todosView(st *ui.Store[Model]) {
   over `st.Get` shows the items as values, and makes a row anew when its
   item changes.)
 
+### Filtered, limited and sorted rows
+
+`ui.ForStore` over a function of a store's slice (`func() []Todo` that
+filters it) gives each row a read-only copy of its item, which the list
+changes, so a handler has to find the item by key and write it through
+the store. `ui.Pick` keeps the rows writable: it takes the store of a
+slice and a function returning the indices of the items to show, in the
+order to show them, and each row's store is the item's own in the store:
+
+```go
+open := ui.Pick(todos, func(l []Todo) []int {
+	var ix []int
+	for i, t := range l {
+		if !t.Done && (filter.Get() == "" || strings.Contains(t.Title, filter.Get())) {
+			ix = append(ix, i)
+		}
+	}
+	return ix[max(0, len(ix)-50):] // the newest 50
+})
+ui.ForStore(open, todoID, func(t *ui.Store[Todo]) {
+	ui.Text(t.Select(func(t *Todo) string { return t.Title }))
+	ui.Button("Done").OnClick(func() { t.Update(func(t *Todo) { t.Done = true }) })
+})
+```
+
+The function runs again as the store changes and as the signals and
+memos it reads do (`filter` above), as a `Watch`'s compute follows them,
+and only reads. When the keys it picks stay in their order, each row's
+store diffs its item, waking only what changed; otherwise the rows are
+placed again, as a `ForStore`'s, keeping those whose keys stay. A row's
+own `Update` that takes its item out of the picked ones (`Done` above)
+removes its row. An `Update` that changes an item runs the function
+over the whole slice, so a row's `Update` costs O(items) here rather
+than O(1) as over the store itself. Indices out of range are left out,
+and of items of the same key the first picked wins.
+
 How a part tells that it changed depends on its type. A type holding no
 pointer, slice, map, interface, channel or func, as `Todo` above, is
 compared with `==` (a pointer to one, by what it points to), so that
