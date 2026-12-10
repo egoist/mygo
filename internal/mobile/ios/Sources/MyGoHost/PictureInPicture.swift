@@ -38,7 +38,7 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         super.init()
         // iOS pauses a player whose layer shows as the app goes to the
         // background: one not in picture in picture lets go of the layer,
-        // to play on unseen as Go's other videos do.
+        // so that the layer does not pause it.
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
