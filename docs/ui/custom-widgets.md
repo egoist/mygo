@@ -129,8 +129,11 @@ file — implement `ui.Placer` (`ContentSize() (w, h float32)` and
 - Inside `Place`, size children with `child.MeasureWithin(maxW, maxH)`,
   place them with `child.Place(x, y, w, h)`, and discard children that
   left the viewport with `child.Remove()`.
-- Call `el.Relayout()` when the placer needs to place its children again
-  without relaying out ancestors.
+- Call `el.Relayout()` when what the placer places or its `ContentSize`
+  changed: it places its children again without laying out ancestors and,
+  where the element is sized by its content and `ContentSize` returns
+  another size, measures it again and lays out what is around it, in the
+  same frame. Setting the `Placer` again is not needed for that.
 - Call `el.Shown()` inside `Place` if the element is sized to its content
   inside an outer scroll container; the engine will call `Place` again
   whenever the visible slice changes. `el.Reveal(rect)` scrolls enclosing

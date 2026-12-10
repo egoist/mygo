@@ -100,7 +100,7 @@ el := ui.Box().Measure(func(maxW, maxH float32) (w, h float32) {
 对于在用户滚动时自行创建、定位和移除子元素的容器，例如管理大文件可见行的 `ui/editor`，实现 `ui.Placer`（`ContentSize() (w, h float32)` 和 `Place(w, h float32)`），并用 `Element.Placer(p)` 附加它：
 
 - 在 `Place` 中，用 `child.MeasureWithin(maxW, maxH)` 确定子元素的尺寸，用 `child.Place(x, y, w, h)` 放置它们，并用 `child.Remove()` 丢弃离开视口的子元素。
-- 放置器需要重新放置子元素而不重新布局祖先时，调用 `el.Relayout()`。
+- 放置器放置的内容或它的 `ContentSize` 变化时，调用 `el.Relayout()`：它重新放置子元素，不重新布局祖先；如果元素按内容确定尺寸，而 `ContentSize` 返回了另一个尺寸，它还会在同一帧内重新测量元素，并布局元素周围的内容。为此不需要再次设置 `Placer`。
 - 如果元素在外层滚动容器中按内容确定尺寸，在 `Place` 中调用 `el.Shown()`；可见部分变化时，引擎会再次调用 `Place`。`el.Reveal(rect)` 滚动外围的滚动容器，使某个子矩形进入视图。
 
 ## 自定义文本编辑器
