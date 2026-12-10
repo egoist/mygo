@@ -82,6 +82,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("MYGO_TEST_EVAL_AFTER_QUIT") == "1" {
 		evalAfterQuit()
 	}
+	if mode := os.Getenv("MYGO_TEST_SYSTEM_TERM"); mode != "" {
+		systemTerm(mode)
+	}
 	// A quit that a test lets through must not end the tests.
 	stopGrace = 0
 	if os.Getenv("MYGO_TEST_BEFORE_RUN") == "1" {

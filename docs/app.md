@@ -87,7 +87,7 @@ mygo.App.OnActivate(func(hasVisibleWindows bool) {
 - `App.Quit()` closes every window, which `OnClose` listeners can refuse,
   then quits; `OnBeforeQuit` and `OnWillQuit` listeners can cancel it too.
   Cmd+Q, the Quit menu item and Ctrl+C in the terminal (SIGINT and SIGTERM)
-  quit the same way; a second signal exits at once.
+  quit the same way on desktops; a second signal exits at once.
 - When one of them cancels the quit, `OnQuitCanceled` runs: an app that set
   its own quitting state in `OnBeforeQuit` clears it there, or it would go on
   running with that state set. The windows a canceled `OnWillQuit` had
@@ -101,6 +101,11 @@ mygo.App.OnActivate(func(hasVisibleWindows bool) {
   only finishes. Linux tells MyGo of no session end: shutdown, and a
   logout that stops the user's processes, send SIGTERM, which quits like
   `App.Quit()`.
+- On iOS and Android the system ends apps, and a SIGTERM is the system
+  ending the process: it runs what the system's own termination runs (the
+  quit listeners with `SessionEnding` set and the windows' `OnClose`, which
+  can't cancel it, then `OnQuit`), and the process ends by SIGTERM, after
+  at most two seconds should the main thread not get to them.
 - `App.Exit(code)` exits right away, without events.
 - `App.Relaunch()` quits, then starts the app again with the same
   arguments, for example after a setting that needs a restart.
