@@ -156,9 +156,12 @@ type GlassPlacement struct {
 
 // ViewSurface is a Surface that shows views of the platform's own under
 // it, as it shows web views: those of native modules (package native),
-// shown with ui.NativeView. macOS's surfaces are.
+// shown with ui.NativeView. macOS's and Windows' surfaces are.
 type ViewSurface interface {
-	// EmbedView puts view, an NSView on macOS, under the surface, hidden
+	// EmbedView puts view, an NSView on macOS, or on Windows content
+	// IDCompositionVisual::SetContent takes (an IDXGISwapChain1 made with
+	// CreateSwapChainForComposition, scaled to the element, or an
+	// IDCompositionSurface), under the surface, hidden
 	// until PlaceWebViews shows it as it shows a web view. The WebView it
 	// returns stands for it there; of its Page, only what concerns a view
 	// applies (Focus, TabInto, Close, which takes the view out of the

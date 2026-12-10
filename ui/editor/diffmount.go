@@ -414,6 +414,10 @@ func (d *DiffState) placeParts() {
 	d.placeAnnotations(ed, newX, false)
 	d.placeHunkActions(ed, newX)
 	if d.Layout != DiffUnified && d.eds[0].c != nil {
+		d.placeLineActions(&d.eds[0], 0, DiffOld)
+	}
+	d.placeLineActions(ed, newX, DiffNew)
+	if d.Layout != DiffUnified && d.eds[0].c != nil {
 		d.placeGutterButton(&d.eds[0], 0, DiffOld)
 	}
 	d.placeGutterButton(ed, newX, DiffNew)
@@ -693,6 +697,63 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	})
 	bw, bh := n.el.MeasureWithin(ed.r.W, v.lineHeight)
 	n.el.Place(x+ed.r.W-ed.trackWidth()-6-bw, float32(top-ed.scrollY)+2, bw, bh)
+}
+
+// placeLineActions places what RenderLineActions makes at the right edge
+// of the rows of the app's LineActions of the side ed shows, whose box
+// starts at x. A unified view shows the old side's too: an unchanged line
+// on the new line it is kept as, a deleted one in its block.
+func (d *DiffState) placeLineActions(ed *editor, x float32, side DiffSide) {
+	if d.RenderLineActions == nil || len(d.LineActions) == 0 {
+		return
+	}
+	v := &ed.view
+	h := &v.heights
+	if h.n == 0 {
+		return
+	}
+	unified := side == DiffNew && d.sides[1].unified
+	y0, y1 := ed.viewRange()
+	first, last := h.lineAt(y0), h.lineAt(y1)
+	for _, a := range d.LineActions {
+		line := a.Line
+		var top float64
+		switch {
+		case a.Side == side:
+		case unified && a.Side == DiffOld:
+			nl, ok := d.model.newLineOf(a.Line)
+			switch {
+			case ok:
+				line = nl
+			case a.Line < d.Old.LineCount():
+				line, top = -1, d.deletedTop(a.Line)
+			default:
+				continue
+			}
+		default:
+			continue
+		}
+		if line >= 0 {
+			if line < first || line > last || line >= v.text.LineCount() {
+				continue
+			}
+			g := h.geometry(line)
+			if g.hidden {
+				continue
+			}
+			top = g.rows
+		}
+		if top < y0-float64(v.lineHeight) || top > y1 {
+			continue
+		}
+		key := fmt.Sprint("line actions ", a.Side, " ", a.Line, " ", a.Key)
+		n := d.elem(key, func(e ui.Element) {
+			e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
+			d.RenderLineActions(e, a)
+		})
+		bw, bh := n.el.MeasureWithin(ed.r.W, 1e30)
+		n.el.Place(x+ed.r.W-ed.trackWidth()-6-bw, float32(top-ed.scrollY)+2, bw, bh)
+	}
 }
 
 // placeGutterButton places the gutter's button on the line under the

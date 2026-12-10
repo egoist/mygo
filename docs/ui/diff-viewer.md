@@ -82,6 +82,17 @@ macOS) jump between changes, as does `GoToHunk`.
   `DraggingLines`. Clicking the one line selected clears the selection,
   which `OnLineSelection` reports with the zero range (`SelectedLines`
   then returns false); `SetSelectedLines` reports nothing.
+- `SetExtraSelectedLines` paints further line ranges as selected, beside
+  the one `SetSelectedLines` holds. They only change how the lines look:
+  clicks and keys still extend the one range, which an app that keeps
+  several independent selections uses as the latest. Pass nil to clear
+  them.
+- `LineActions` put what `RenderLineActions` builds at the right edge of
+  the row of a line of a side (`DiffLineAction`: `Side`, `Line` and a
+  `Key` that tells them apart), as the buttons a merge tool puts on a
+  conflict marker. They take no room of their own and follow the line as
+  the sides scroll, edit and rewrap; a line in a collapsed run has none.
+  A unified view shows the old side's on its rows too.
 - `OnGutterButton` shows a `+` button on the hovered line's gutter and calls
   the callback with its `DiffLineRange`.
 - `Annotations` and `RenderAnnotation` reserve room under lines for review

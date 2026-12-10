@@ -254,6 +254,19 @@ export interface MacOSConfig {
   infoPlist?: Record<string, unknown>;
   /** The volume name of the disk image (default: the name). */
   dmgTitle?: string;
+  /**
+   * What `mygo build` packages the app in besides its bundle: `dmg`, a disk
+   * image to drag it from, and `pkg`, an installer package that installs it
+   * in /Applications, which the Mac App Store takes and device management
+   * services install (default: `["dmg"]`).
+   */
+  formats?: ("dmg" | "pkg")[];
+  /**
+   * Signs the installer package: `Developer ID Installer: …` outside the Mac
+   * App Store, `3rd Party Mac Developer Installer: …` for it (default:
+   * unsigned).
+   */
+  installerIdentity?: string;
   /** Notarizes the app and the disk image of production builds. */
   notarize?: NotarizeConfig;
   /**
@@ -341,8 +354,8 @@ export interface IOSConfig {
   team?: string;
   /** The provisioning profile to sign with: its name, UUID or the path of a `.mobileprovision` (default: the installed one that best fits). */
   provisioningProfile?: string;
-  /** What the build is for (default: `app-store`, TestFlight too). */
-  distribution?: "app-store" | "ad-hoc" | "development" | "enterprise";
+  /** What the build is for (default: `app-store`, TestFlight too); `unsigned`, an `.ipa` with no signature or profile, signed later. */
+  distribution?: "app-store" | "ad-hoc" | "development" | "enterprise" | "unsigned";
   /** `CFBundleVersion`, which must grow with every upload of a version (default: the version). */
   /** Lets WindowOptions.OwnScene open windows of the system's own on iPad. */
   multipleWindows?: boolean;
@@ -403,13 +416,16 @@ export interface AndroidConfig {
   /**
    * The hosts of the app's https deep links, verified by Android, which reach
    * `App.OnOpenURL`: each serves `/.well-known/assetlinks.json` naming the
-   * app. `*.example.com` takes its subdomains.
+   * app. `*.example.com` takes its subdomains; `example.com/s` only that
+   * path, leaving the host's other pages to the browser.
    */
   appLinks?: string[];
   /** The launcher icon of Android 8.0 and later, which the launcher masks and moves. Without it, launchers show `icon` as it is. */
   adaptiveIcon?: AndroidAdaptiveIcon;
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
   splash?: string;
+  /** The color of that screen while the system is in dark mode (default: `splash`). */
+  splashDark?: string;
   /**
    * Shows the splash of Android 12 and later without the app's icon, its
    * color alone, for an app whose first screen shows its own logo

@@ -312,15 +312,21 @@ func androidManifest(c *Config, plugins mobilePlugins) []byte {
             </intent-filter>
 `, s)
 	}
-	for _, h := range c.Android.AppLinks {
+	for _, l := range c.Android.AppLinks {
 		// One filter a host: Android verifies the hosts of a filter together.
+		// A path keeps the host's other pages in the browser.
+		h, path, ok := strings.Cut(l, "/")
+		data := fmt.Sprintf("android:host=%q", h)
+		if ok {
+			data += fmt.Sprintf(" android:path=%q", "/"+path)
+		}
 		fmt.Fprintf(&b, `            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host=%q />
+                <data android:scheme="https" %s />
             </intent-filter>
-`, h)
+`, data)
 	}
 	b.WriteString("        </activity>\n")
 	if alias != "" {
@@ -445,6 +451,7 @@ const androidSplashTheme = "Theme.MyGo.Splash"
 // 12 and later take its color from windowSplashScreenBackground and show
 // the app's icon on it unless windowSplashScreenAnimatedIcon hides it, and
 // earlier systems show the window's background while the app starts.
+// o.SplashDark, if any, is the color in dark mode.
 func writeAndroidSplash(res string, o Android) error {
 	style := func(items string) string {
 		return `<resources>
@@ -453,10 +460,16 @@ func writeAndroidSplash(res string, o Android) error {
 </resources>
 `
 	}
+	color := func(c string) string {
+		return fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", c)
+	}
 	files := map[string]string{}
 	var items, v31 string
 	if o.Splash != "" {
-		files[filepath.Join("values", "mygo_splash_color.xml")] = fmt.Sprintf("<resources>\n    <color name=\"mygo_splash\">%s</color>\n</resources>\n", o.Splash)
+		files[filepath.Join("values", "mygo_splash_color.xml")] = color(o.Splash)
+		if o.SplashDark != "" {
+			files[filepath.Join("values-night", "mygo_splash_color.xml")] = color(o.SplashDark)
+		}
 		items = "        <item name=\"android:windowBackground\">@color/mygo_splash</item>\n"
 		v31 = "        <item name=\"android:windowSplashScreenBackground\">@color/mygo_splash</item>\n"
 	}
