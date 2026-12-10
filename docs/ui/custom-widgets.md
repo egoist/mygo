@@ -219,7 +219,7 @@ A base of one element returns it; a base of several returns its parts
 | `CheckboxBase(checked)`, `CheckboxStateBase(state)`, `SwitchBase(on)` | the box, `Checked` while on; `CheckboxStateBase` can be mixed (`CheckOff`, `CheckOn`, `CheckMixed`) |
 | `SliderBase(value, lo, hi, options)` | the slider, set by the pointer and the keys, across or up (`SliderOptions{Orientation, Step, LargeStep}`); draw it from `value` |
 | `TextInputBase(value)`, `TextAreaBase(value)` | the field, editing as `TextInput` and `TextArea` do |
-| `TabsBase(selected)` | `List`, and `Tab()` for each tab |
+| `TabsBase(selected)` | `List`, and `Tab()` for each tab; `Reorder(move)` and `OnClose(close)` let the user drag and close them, with a `CloseButton()` in each |
 | `SegmentedBase(selected)` | `Group`, and `Segment()` for each segment |
 | `CollapsibleBase(open)` | `Trigger`, and `Panel(fn)` |
 | `AccordionBase()` | `Root`, and `Item(open)` for each section's `Trigger` and `Panel` |
@@ -228,6 +228,9 @@ A base of one element returns it; a base of several returns its parts
 | `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
 | `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
 | `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `PreviewCardBase(trigger, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
+
+`Element.MenuBase(open)` makes an element the app made, as a split
+button's arrow, a menu button with the same parts, keeping its look.
 
 A base that holds a label beside something is a row, as it was before
 1.0: `ButtonBase` (centering what it holds) and so a menu's or a select's

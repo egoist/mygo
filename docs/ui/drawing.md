@@ -59,7 +59,11 @@ frame over a picture or a badge over an icon; `Draw` paints before them.
   `p.StrokeDashed(r, c, radius, width)` a dashed one, as a drop zone's.
 - `p.Shadow(r, radius, x, y, blur, spread, c)` casts a box shadow, and
   `p.InsetShadow(r, radius, x, y, blur, spread, c)` an inner one, inside
-  the rectangle's edges.
+  the rectangle's edges. `p.ShadowRadii(r, radii, …)` and
+  `p.InsetShadowRadii(r, radii, border, …)` paint those of a rectangle
+  whose corners have radii of their own, as `p.FillRadii` fills one, the
+  inner one within a border `border` DIPs wide, the pixels an element
+  with those radii, that border and shadows paints.
 - `p.Line(x0, y0, x1, y1, width, c)` draws a horizontal or vertical line.
 - `p.Clip(r, radius, fn)` clips everything `fn` paints to a rounded
   rectangle, and `p.ClipPath(&path, fn)` to the inside of a path, by its
@@ -154,7 +158,10 @@ rasterizing a new path mask each frame.
 
 Lay out a paragraph with `p.ShapeText(text, style, width)` (or
 `c.ShapeText` / `ui.ShapeText`, with `width == 0` for no wrap) and paint
-it with `p.Text(layout, x, y, color)`:
+it with `p.Text(layout, x, y, color)`. The style's `s.MaxLines` and
+`s.SingleLine` cut it as they cut a `Text`, ending in `…` (or
+`s.Ellipsis`), and `layout.Truncated` reports the cut; `s.NoWrap` keeps
+each paragraph on one line:
 
 ```go
 ui.Box().Style(s.Width(200), s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {

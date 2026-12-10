@@ -56,6 +56,7 @@ type Backend struct {
 	updates          []*platform.MenuItem
 	hotkeys          map[int]string
 	hotkeyNames      map[int]string
+	hotkeyIDs        map[int]string
 	clipboard        transfer.Data
 	clipboardRelease func()
 	// ClipboardConcealed is whether the last write marked its content
@@ -461,13 +462,17 @@ func (b *Backend) MonospacedTrayTitles() int {
 	return b.trayMonospaced
 }
 
-func (b *Backend) RegisterHotkey(id int, acc, description string) error {
+func (b *Backend) RegisterHotkey(id int, acc string, o platform.HotkeyOptions) error {
 	b.mu.Lock()
 	b.hotkeys[id] = acc
 	if b.hotkeyNames == nil {
 		b.hotkeyNames = map[int]string{}
 	}
-	b.hotkeyNames[id] = description
+	b.hotkeyNames[id] = o.Description
+	if b.hotkeyIDs == nil {
+		b.hotkeyIDs = map[int]string{}
+	}
+	b.hotkeyIDs[id] = o.Name
 	b.mu.Unlock()
 	return nil
 }
@@ -497,6 +502,15 @@ func (b *Backend) HotkeyDescription(acc string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.hotkeyNames[id]
+}
+
+// HotkeyID returns the id a global shortcut was given
+// (GlobalShortcutOptions.ID), "" for none.
+func (b *Backend) HotkeyID(acc string) string {
+	id := b.hotkey(acc)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.hotkeyIDs[id]
 }
 
 // BindHotkey simulates a desktop that binds global shortcuts for apps
@@ -613,10 +627,12 @@ type Window struct {
 	zoom        float64
 	closed      bool
 	devtools    bool
-	pid         int  // SetProcessID
-	gpuPID      int  // SetGPUProcessID
-	audible     bool // SetAudible
-	muted       bool // SetAudioMuted
+	pid         int                   // SetProcessID
+	gpuPID      int                   // SetGPUProcessID
+	audible     bool                  // SetAudible
+	muted       bool                  // SetAudioMuted
+	memory      platform.MemoryTarget // SetMemoryTarget
+	suspended   bool                  // Suspend, until Resume or Show
 	// capture is the page's capture of each kind (SetCapture).
 	capture [platform.CaptureDisplay + 1]platform.CaptureState
 	pip     bool // TogglePictureInPicture
@@ -814,11 +830,17 @@ func (w *Window) focusable() bool {
 func (w *Window) Show() {
 	w.mu.Lock()
 	w.visible = true
+	w.suspended = false // a page wakes as it shows
 	w.focused = w.focused || w.focusable()
 	w.mu.Unlock()
 	w.framesOnShow()
 }
-func (w *Window) ShowInactive() { w.mu.Lock(); w.visible = true; w.mu.Unlock(); w.framesOnShow() }
+func (w *Window) ShowInactive() {
+	w.mu.Lock()
+	w.visible, w.suspended = true, false
+	w.mu.Unlock()
+	w.framesOnShow()
+}
 
 // framesOnShow draws the frame the content asked for with FramesOnShow.
 func (w *Window) framesOnShow() {
@@ -950,6 +972,38 @@ func (w *Window) ControlDownload(url, path string, action platform.DownloadActio
 	w.mu.Unlock()
 	return nil
 }
+
+// SetMemoryTarget records the target, which MemoryTarget returns.
+func (w *Window) SetMemoryTarget(t platform.MemoryTarget) { w.mu.Lock(); w.memory = t; w.mu.Unlock() }
+
+// MemoryTarget returns what SetMemoryTarget set last.
+func (w *Window) MemoryTarget() platform.MemoryTarget {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.memory
+}
+
+// ErrPageShows is Suspend's error for a page whose window is visible.
+var ErrPageShows = errors.New("fake: the page shows")
+
+// Suspend suspends the page of a window not visible, as WebView2 suspends
+// an invisible web view only; Show and Resume wake it.
+func (w *Window) Suspend(cb func(error)) {
+	w.mu.Lock()
+	visible := w.visible
+	if !visible {
+		w.suspended = true
+	}
+	w.mu.Unlock()
+	if visible {
+		cb(ErrPageShows)
+		return
+	}
+	cb(nil)
+}
+
+func (w *Window) Resume()           { w.mu.Lock(); w.suspended = false; w.mu.Unlock() }
+func (w *Window) IsSuspended() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.suspended }
 
 // TogglePictureInPicture moves the page's video into picture in picture
 // or back, as a page with a video it can move.

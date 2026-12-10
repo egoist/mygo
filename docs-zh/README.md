@@ -115,6 +115,7 @@ func main() {
 - [玻璃](plugins/glass.md)：原生 UI 的 Liquid Glass，在每个平台上都像 macOS 绘制的那样，带 macOS 的滚动边缘和背景模糊。
 - [游戏](plugins/game.md)：按需启用的游戏功能，包括固定步长的游戏循环及输入处理、摄像机，以及采用统一标准布局的游戏手柄。
 - [Loading](plugins/loading.md)：loading.dev 的 29 种原生 UI 加载指示器。
+- [Lottie](plugins/lottie.md)：用于原生 UI 的 Lottie 动画，由 MyGo 绘制和播放的 Lottie JSON 子集。
 - [SF Symbols](plugins/sfsymbols.md)：macOS 上用于原生 UI 的 Apple SF Symbols，由系统绘制。
 - [自动化](plugins/automation.md)：供端到端测试工具和智能体从其他进程控制运行中的应用，包括窗口、元素、输入、菜单和截图，以及面向智能体的命令行客户端 `mygo-automation`。
 - [PermissionFlow](plugins/permissionflow.md)：检查并请求需要用户授权的系统权限，例如“辅助功能”和“屏幕录制”，并引导用户前往“系统设置”，将应用拖入对应的权限列表。
@@ -135,7 +136,7 @@ func main() {
 
 | 平台 | 带网页的窗口需要 | 原生 UI 的窗口需要 |
 |---|---|---|
-| macOS 12 或更高版本 | 什么都不需要：WKWebView 是 macOS 的一部分 | 什么都不需要：它们用 Metal 绘制 |
+| macOS 13 或更高版本 | 什么都不需要：WKWebView 是 macOS 的一部分 | 什么都不需要：它们用 Metal 绘制 |
 | Linux（x64、arm64） | GTK 4.14 或更高版本和 WebKitGTK 6.0：Debian 和 Ubuntu 上 `libwebkitgtk-6.0-4`，Fedora 上 `webkitgtk6.0`，Arch Linux 上 `webkitgtk-6.0` | 仅 GTK 4.14 或更高版本：用 Vulkan 绘制，没有 Vulkan 驱动时在 CPU 上绘制 |
 | Windows 10 和 11（x64、arm64） | [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，Windows 11 已包含 | 什么都不需要：它们用 Direct3D 11 绘制 |
 

@@ -88,6 +88,22 @@ mygo.Use(updater.New(updater.Options{
   app's resources, the icon that `mygo build` uses, when there is one.
 - `Language` and `Strings` choose and change the window's texts (see
   [languages](#languages)).
+- `ErrorDetail` is the detail line the window shows under the message of
+  an error. By default it is the error's own text, which names the
+  framework and is not translated. An app that shows its users something
+  else returns that text instead, or an empty string to hide the line, as
+  it logs the error itself. It is called on the goroutine of the check,
+  not on the main thread, so it must be safe to call from any goroutine:
+
+```go
+updater.New(updater.Options{
+	ErrorDetail: func(err error) string {
+		log.Print("the update check failed: ", err)
+		return "The update server is unreachable. Try again later."
+	},
+})
+```
+
 
 ## Preferences
 

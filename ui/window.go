@@ -566,6 +566,9 @@ func (h *windowHost) present(s *scene.Scene) {
 	h.presents++
 	h.deferred = false
 	if h.render(s) {
+		if h.soft.Image.Pix != nil {
+			h.soft.Release()
+		}
 		if d, ok := h.gpu.(deferringRenderer); ok {
 			h.deferred = d.Deferred()
 		}
@@ -815,9 +818,11 @@ func (h *windowHost) mount() {
 // capture renders the last frame in memory.
 func (h *windowHost) capture() (int, int, []byte) {
 	h.mount()
-	if h.last != nil && h.e.atlasesMoved() {
+	if h.last != nil && (h.e.atlasesMoved() || h.e.atlasesWritten()) {
 		// Another window made room in the glyph atlases since the last
-		// frame painted: its glyphs are elsewhere now (#1920).
+		// frame painted, so its glyphs are elsewhere now (#1920), or drew
+		// in them, maybe over the masks the frame drew for the first time
+		// (#750). A capture is rare: paint the frame again.
 		h.e.markAll(dirtyPaint)
 	}
 	if h.last == nil || h.e.dirty() {

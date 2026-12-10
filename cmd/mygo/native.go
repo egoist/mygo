@@ -440,6 +440,11 @@ func buildSwiftProduct(dir, src, product, what string, args []string, key, goarc
 		config = "release"
 	}
 	cmdArgs := []string{"build", "--package-path", src, "-c", config, "--product", product}
+	if !release {
+		// Debug builds keep their own folder: SwiftPM shares files of one
+		// between configurations, and a switch rebuilds every dependency.
+		cmdArgs = append(cmdArgs, "--scratch-path", filepath.Join(src, ".build", "mygo-debug"))
+	}
 	if !linux {
 		cmdArgs = append(cmdArgs, swiftArchs(goarch)...)
 	}
@@ -508,7 +513,12 @@ func copyPath(src, dst string) error {
 		return err
 	}
 	if runtime.GOOS != "darwin" {
-		// Off macOS, the builds of go test are a library, no bundle.
+		// Off macOS, the builds of go test are a library, which a running
+		// program may have loaded, but an app for macOS made here takes
+		// the frameworks and bundles of published Swift builds.
+		if info, err := os.Stat(src); err == nil && info.IsDir() {
+			return copyResource(src, dst)
+		}
 		return replaceFile(src, dst)
 	}
 	out, err := exec.Command("ditto", src, dst).CombinedOutput()
