@@ -202,7 +202,8 @@ func (w *window) creationFailed(hr uintptr) {
 // a web view made after another's creation failed. Asked for twice, it
 // got two controllers, the first never closed.
 func (w *window) asksAgain() bool {
-	return w.controller == 0 && w.webViewErr == nil && !w.creating
+	// A view the app gives (EmbedView) has no WebView2 to make.
+	return !w.foreign && w.controller == 0 && w.webViewErr == nil && !w.creating
 }
 
 func (w *window) setUp(controller uintptr) {

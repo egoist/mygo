@@ -908,6 +908,12 @@ func (ed *textEdit) sel() (int, int) {
 // or when the first baseline a layout lined up with moved, and tells the
 // input method, once the frame is made.
 func (ed *textEdit) changed() {
+	ed.change()
+	ed.revealAround()
+}
+
+// change is changed without showing the caret around the input.
+func (ed *textEdit) change() {
 	ed.reveal = true
 	bits := dirtyPaint | dirtyAccess
 	if ed.multi {
@@ -921,17 +927,28 @@ func (ed *textEdit) changed() {
 	ed.blink()
 }
 
+// revealAround has a text area as high as its text (Lines) show its caret
+// through the scroll containers around it once the frame is laid out, as
+// it shows it within itself: it scrolls only while its text passes its
+// max lines.
+func (ed *textEdit) revealAround() {
+	if ed.multi && ed.lines[1] > 0 && ed.e.focused == ed.id {
+		ed.e.revealFocus = true
+	}
+}
+
 // appChanged repaints the input after the app set its text, and lays it
 // out again: the view stays where it is, as a log the app appends to
 // stays where the wheel put it, rather than going to the caret.
 func (ed *textEdit) appChanged() {
-	ed.changed()
+	ed.change()
 	ed.reveal = false
 }
 
 // moved repaints the input after the caret moved.
 func (ed *textEdit) moved() {
 	ed.reveal = true
+	ed.revealAround()
 	ed.hist.last = editOther
 	ed.e.mark(ed.id, dirtyPaint|dirtyAccess)
 	ed.blink()

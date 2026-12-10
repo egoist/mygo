@@ -1859,7 +1859,8 @@ func (w *window) hiddenTitleBar() bool {
 }
 
 // TitleBar returns the room the traffic lights take, from the left edge to
-// the right edge of the zoom button and from the top edge to their bottom
+// the right edge of the zoom button (from the left edge of the close
+// button: ControlsLeft) and from the top edge to their bottom
 // edge, in the title bar, which is as tall as the window's own or, with
 // TrafficLightPosition, leaves as much room below them as above. They hide
 // in full screen, and with HideWindowButtons.
@@ -1877,9 +1878,10 @@ func (w *window) TitleBar() platform.TitleBar {
 		// Where layoutTrafficLights puts them, which may not have run yet.
 		right := float64(p.X) + z.Origin.X - c.Origin.X + z.Size.Width
 		return platform.TitleBar{
-			Height: int(math.Round(c.Size.Height + 2*float64(p.Y))),
-			Left:   int(math.Ceil(right)),
-			Bottom: int(math.Ceil(float64(p.Y) + c.Size.Height)),
+			Height:       int(math.Round(c.Size.Height + 2*float64(p.Y))),
+			Left:         int(math.Ceil(right)),
+			Bottom:       int(math.Ceil(float64(p.Y) + c.Size.Height)),
+			ControlsLeft: int(math.Floor(float64(p.X))),
 		}
 	}
 	frame := msgRect(w.win, sel("frame"))
@@ -1889,9 +1891,10 @@ func (w *window) TitleBar() platform.TitleBar {
 	// bottom-left corner of its frame.
 	lights := msgConvertRectView(closeBtn, sel("convertRect:toView:"), NSRect{Size: c.Size}, 0)
 	return platform.TitleBar{
-		Height: int(math.Round(height)),
-		Left:   int(math.Ceil(z.Origin.X + z.Size.Width)),
-		Bottom: int(math.Ceil(frame.Size.Height - lights.Origin.Y)),
+		Height:       int(math.Round(height)),
+		Left:         int(math.Ceil(z.Origin.X + z.Size.Width)),
+		Bottom:       int(math.Ceil(frame.Size.Height - lights.Origin.Y)),
+		ControlsLeft: int(math.Floor(lights.Origin.X)),
 	}
 }
 

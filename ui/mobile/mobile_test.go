@@ -573,3 +573,68 @@ func TestPulledPastShowsNoGap(t *testing.T) {
 		}
 	}
 }
+
+// An action with an Icon shows it above its label, as Mail's swipe
+// actions; one without keeps its label in the middle.
+func TestSwipeRowActionIcon(t *testing.T) {
+	var s SwipeState
+	icon := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>`))
+	archived := 0
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{
+			{Label: "Archive", Icon: icon, OnTap: func() { archived++ }},
+			{Label: "Delete", Destructive: true},
+		}}, func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200)
+	swipe(tt, ui.Point{X: 290, Y: 30}, ui.Point{X: 100, Y: 30})
+	if !ui.Untrack(s.Open) {
+		t.Fatal("swiped, it stays closed")
+	}
+	// The icon, white, is drawn above the middle of its action; the
+	// action without one has only its color there.
+	img := tt.Image()
+	k := img.Bounds().Dx() / 300
+	archive, _ := tt.Find("Archive")
+	x := int(archive.X + archive.W/2)
+	if c := img.RGBAAt(x*k, 20*k); c.R < 200 || c.G < 200 || c.B < 200 {
+		t.Errorf("above the middle of an action with an icon: %v, not its white icon", c)
+	}
+	del, _ := tt.Find("Delete")
+	if c := img.RGBAAt(int(del.X+del.W/2)*k, 20*k); c.G > 150 {
+		t.Errorf("above the middle of an action without an icon: %v, not its color", c)
+	}
+	tt.Click("Archive")
+	advance(tt, time.Second)
+	if archived != 1 {
+		t.Errorf("tapping the action with an icon: %d archives", archived)
+	}
+}
+
+// Rounded actions are tiles a little in from the row's edges: the row's
+// corner shows the page, the tile's middle its color.
+func TestSwipeRowRounded(t *testing.T) {
+	var s SwipeState
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{Rounded: true, Trailing: []SwipeAction{{Label: "Delete", Destructive: true}}},
+			func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200)
+	swipe(tt, ui.Point{X: 280, Y: 30}, ui.Point{X: 170, Y: 30})
+	if !ui.Untrack(s.Open) {
+		t.Fatal("swiped, it stays closed")
+	}
+	img := tt.Image()
+	k := img.Bounds().Dx() / 300
+	corner, middle := img.RGBAAt(298*k, 1*k), img.RGBAAt(260*k, 30*k)
+	if corner == middle {
+		t.Errorf("the row's corner shows the tile's color %v", middle)
+	}
+	if middle.R < 150 || middle.G > 150 {
+		t.Errorf("the tile's middle is %v, not its Danger color", middle)
+	}
+	// The tile stands apart from the face as from the row's edge.
+	tile, _ := tt.Find("Delete")
+	face := 300 + ui.Untrack(s.offset().Get)
+	if gap, edge := tile.X-face, 300-(tile.X+tile.W); gap < swipeTileInset-0.5 || gap > edge+0.5 || gap < edge-0.5 {
+		t.Errorf("the tile %v: %v from the face, %v from the row's edge", tile, gap, edge)
+	}
+}

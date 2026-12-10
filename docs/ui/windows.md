@@ -60,6 +60,13 @@ ui.Column().DragWindow().Style(s.Dynamic(func() s.Attr {
 })
 ```
 
+`b.ControlsLeft` is how far from the left edge the controls on the left
+start (the close button of the traffic lights on macOS), and
+`b.ControlsRight` how far from the right edge those on the right end (0 on
+Windows, where they reach it). On macOS, where `b.Left` ends at the zoom
+button, a sidebar under the traffic lights `b.Left + b.ControlsLeft` wide
+leaves as much room after them as before.
+
 In a `Frameless` window, `DragWindow` moves the window and double-clicking
 maximizes it. To handle double-clicks yourself while keeping window
 dragging — for example, creating a new item when double-clicking empty

@@ -83,6 +83,15 @@ type DiffState struct {
 	// or the caret's, which put the old lines back in New, or make the
 	// new lines Old's, as an agent's changes are reviewed.
 	HunkActions bool
+	// LineActions show what RenderLineActions makes at the right edge of
+	// the row of a line of a side, as the buttons a merge tool puts on a
+	// conflict marker: they take no room of their own and follow the line
+	// as the sides scroll, edit and rewrap, the old side's on its rows of
+	// a unified view too. RenderLineActions is given the element placed
+	// there to fill, once as it comes into view: give an action another
+	// Key for another look.
+	LineActions       []DiffLineAction
+	RenderLineActions func(bar ui.Element, a DiffLineAction)
 	// LineSelection lets the numbers of lines be clicked and dragged to
 	// select lines, which OnLineSelection reports. A drag selects from the
 	// line pressed to the one under the pointer, on the side it started
@@ -98,7 +107,8 @@ type DiffState struct {
 	OnGutterButton func(DiffLineRange)
 	// Annotations show what RenderAnnotation builds under lines, as
 	// comments of a review, as high as each asks; the other side of a
-	// split view leaves the room empty.
+	// split view leaves the room empty. A non-nil DiffAnnotation.Key keeps
+	// the annotation's element when its line changes.
 	Annotations      []DiffAnnotation
 	RenderAnnotation func(a DiffAnnotation)
 	// OnView runs as a frame lays the diff out with its view elsewhere
@@ -148,6 +158,9 @@ type DiffState struct {
 	expandV     int
 	selected    DiffLineRange
 	hasSel      bool
+	// extraSel are further ranges painted as selected, beside the one the
+	// clicks and keys extend (SetExtraSelectedLines).
+	extraSel []DiffLineRange
 	// selAnchor is the line of selected a drag or Shift-click extends
 	// from: the one pressed, or the end Shift-click left in place.
 	selAnchor int
@@ -252,12 +265,24 @@ type DiffLineRange struct {
 
 // DiffAnnotation is room under a line of a side for what
 // RenderAnnotation builds there, Height DIPs high. Key identifies it
-// among the others.
+// among the others. A non-nil Key keeps the same mounted element when Line
+// changes, preserving what it holds, such as an input's caret. RenderAnnotation
+// is not called again for that move: the a it received is the annotation from
+// when the element was mounted, so content following the annotation's current
+// data reads it by Key.
 type DiffAnnotation struct {
 	Side   DiffSide
 	Line   int
 	Height float32
 	Key    any
+}
+
+// DiffLineAction is a place for what RenderLineActions makes on the line
+// Line, from 0, of a side. Key tells it from the others.
+type DiffLineAction struct {
+	Side DiffSide
+	Line int
+	Key  any
 }
 
 // DiffHunk is a change: the old lines OldStart to OldEnd, exclusive,
@@ -404,6 +429,28 @@ func (d *DiffState) SetSelectedLines(r DiffLineRange, ok bool) {
 		r.Start, r.End = r.End, r.Start
 	}
 	d.selected, d.hasSel, d.selAnchor = r, ok, r.Start
+}
+
+// SetExtraSelectedLines paints further line ranges as selected, beside the
+// range SetSelectedLines holds. They only change how the lines look: clicks
+// and keys still extend the one range, which a caller that keeps several
+// independent selections uses as the latest. Pass nil to clear them.
+func (d *DiffState) SetExtraSelectedLines(ranges []DiffLineRange) {
+	d.extraSel = append(d.extraSel[:0:0], ranges...)
+	d.update()
+}
+
+// lineSelected reports whether a line of a side is painted as selected.
+func (d *DiffState) lineSelected(side DiffSide, line int) bool {
+	if d.hasSel && d.selected.Side == side && line >= d.selected.Start && line <= d.selected.End {
+		return true
+	}
+	for _, r := range d.extraSel {
+		if r.Side == side && line >= r.Start && line <= r.End {
+			return true
+		}
+	}
+	return false
 }
 
 // GoToHunk puts the caret of the active side (ActiveSide) at the start

@@ -73,8 +73,11 @@ type Rect struct{ X, Y, Width, Height int }
 // with a hidden title bar, in DIPs: they sit in a band of Height along the
 // top edge, Left wide from the left edge and Right wide from the right,
 // and end Bottom below the top edge, which is Height where they fill the
-// band.
-type TitleBar struct{ Height, Left, Right, Bottom int }
+// band. ControlsLeft is how far from the left edge the controls on the
+// left start, as the traffic lights' close button on macOS, and
+// ControlsRight how far from the right edge those on the right end: the
+// room before them, part of Left and Right.
+type TitleBar struct{ Height, Left, Right, Bottom, ControlsLeft, ControlsRight int }
 
 // Color is an 8-bit RGBA color.
 type Color struct{ R, G, B, A uint8 }
@@ -146,10 +149,11 @@ type Backend interface {
 	// NewTray makes a tray icon. id is TrayOptions.ID, which Linux needs
 	// as the icon is made; the other backends take it through Tray.SetID.
 	NewTray(id string, h TrayHandler) (Tray, error)
-	// RegisterHotkey makes accelerator a global shortcut. description says
-	// what it does, for desktops that show the app's shortcuts to the
-	// user; such desktops tell the keys they bound with HotkeyBound.
-	RegisterHotkey(id int, accelerator, description string) error
+	// RegisterHotkey makes accelerator a global shortcut. o names it and
+	// says what it does, for desktops that bind the app's shortcuts and
+	// show them to the user; such desktops tell the keys they bound with
+	// HotkeyBound.
+	RegisterHotkey(id int, accelerator string, o HotkeyOptions) error
 	UnregisterHotkey(id int)
 
 	NotificationsSupported() bool
@@ -1823,4 +1827,11 @@ type SheetHandler interface {
 // of its window's thumbnail toolbar, by its ID (Windows).
 type ThumbBarHandler interface {
 	ThumbButtonClicked(id int)
+}
+
+// HotkeyOptions are what desktops that bind an app's global shortcuts
+// (the GlobalShortcuts portal) know of one: Name, the id they keep it by,
+// the accelerator when empty, and Description, what it does.
+type HotkeyOptions struct {
+	Name, Description string
 }

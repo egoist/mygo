@@ -483,10 +483,27 @@ type styleTable struct {
 	// (composedAt) or radius (composedRadius) its compositions.
 	pairs                      *[256]stylePair
 	composedAt, composedRadius float32
+	// rowBase, zstackBase and spacerBase cache the base style IDs of Row,
+	// ZStack and Spacer. Sweeps clear them.
+	rowBase, zstackBase, spacerBase uint32
+	// attrCache caches interned style IDs for short lists of constant
+	// plain/bundle attributes passed to Element.Style. Sweeps clear it.
+	attrCache *[attrCacheSize]attrCacheEntry
 	// scratch are styles attributes are decoded into, taken (take) up to
 	// taken.
 	scratch []*cstyle
 	taken   int
+}
+
+const (
+	attrCacheSize = 256
+	attrCacheMax  = 6
+)
+
+type attrCacheEntry struct {
+	n     uint8
+	id    uint32 // interned style ID + 1 (0 = empty)
+	attrs [attrCacheMax]style.Attr
 }
 
 // A stylePair is an entry of styleTable.pairs: what op made of a and b,
@@ -853,6 +870,10 @@ func (t *styleTable) sweep(held func(keep func(id uint32))) {
 	clear(t.states)
 	t.recent = [4]uint32{}
 	clear(t.pairs[:])
+	t.rowBase, t.zstackBase, t.spacerBase = 0, 0, 0
+	if t.attrCache != nil {
+		clear(t.attrCache[:])
+	}
 	n := 0
 	for slot := range t.list {
 		switch {
