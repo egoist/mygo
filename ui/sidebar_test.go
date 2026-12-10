@@ -207,6 +207,14 @@ func TestSidebarSectionAction(t *testing.T) {
 	if _, ok := tt.AccessNamed("New Feed"); !ok {
 		t.Fatal("no button named New Feed")
 	}
+	// The items still read as the section's, under its title.
+	tree := tt.Access()
+	if n := accessNode(t, tree, platform.RoleTreeItem, "Lists"); n.Level != 2 {
+		t.Errorf("Lists in a section with an action: level %d, want 2", n.Level)
+	}
+	if n := accessNode(t, tree, platform.RoleTreeItem, "My feeds"); n.Level != 1 || n.States&platform.AccessExpanded == 0 {
+		t.Errorf("the section's title: %+v", n)
+	}
 	title, _ := tt.Find("My feeds")
 	button, _ := tt.Find("New Feed")
 	if button.X <= title.X || button.Y > title.Y+title.H || button.Y+button.H < title.Y {

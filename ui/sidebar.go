@@ -98,6 +98,19 @@ func (it *sidebarItem) describe(n *platform.AccessNode) {
 // always.
 type sidebarSection struct{ open *Signal[bool] }
 
+// sidebarSectionRow is the row holding a section's header beside its
+// action (SidebarSectionOptions.Action).
+type sidebarSectionRow struct{}
+
+// isSectionHead says a widget is a section's header, or the row holding it.
+func isSectionHead(w any) bool {
+	switch w.(type) {
+	case *sidebarSection, sidebarSectionRow:
+		return true
+	}
+	return false
+}
+
 func (s *sidebarSection) describe(n *platform.AccessNode) {
 	n.Level = 1
 	if s.open != nil {
@@ -273,7 +286,10 @@ func SidebarSectionWith(title string, open *Signal[bool], o SidebarSectionOption
 			// Beside the title, not in it: a tree item reads as one, so a
 			// button in it would be lost to assistive technology, and its
 			// click would fold the section.
-			Row().Style(style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			row := Row().Style(style.Align(style.Center), style.NoShrink(true))
+			// The items under it count it as their section's header.
+			e.x(row.node()).widget = sidebarSectionRow{}
+			row.Children(func() {
 				head = c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Style(style.Grow(1)).Role(RoleTreeItem).Label(title)
 				Box().Style(style.Width(18), style.Height(18), style.Margin(0, 4, 0, 0), style.Radius(4), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 					style.Hover(style.Background(style.Palette.SurfaceHover)), style.Pressed(style.Background(style.Palette.SurfacePressed))).
@@ -340,7 +356,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		// The sections around it, by their headers.
 		for k := e.n(p).first; k != 0; k = e.n(k).next {
 			if x := e.ext[k]; x != nil {
-				if _, ok := x.widget.(*sidebarSection); ok {
+				if isSectionHead(x.widget) {
 					it.level++
 					break
 				}
