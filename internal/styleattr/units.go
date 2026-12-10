@@ -6,7 +6,7 @@ package styleattr
 // words.
 const (
 	MaskWords = 3
-	NUnits    = 146
+	NUnits    = 147
 )
 
 // The units of a resolved style, by their names.
@@ -157,6 +157,7 @@ const (
 	UAutoColumns         = 143
 	UAutoFlow            = 144
 	UOrder               = 145
+	UNaturalRatio        = 146
 )
 
 // UnitNames are the names of the units, which the inspector reads.
@@ -307,6 +308,7 @@ var UnitNames = [NUnits]string{
 	"AutoColumns",
 	"AutoFlow",
 	"Order",
+	"naturalRatio",
 }
 
 // stateUnits are the bits of the units that are states.
