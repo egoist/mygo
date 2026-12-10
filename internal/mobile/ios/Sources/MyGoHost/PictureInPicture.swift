@@ -80,7 +80,10 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         }
         let frame = CGRect(x: c.x, y: c.y, width: c.width, height: c.height)
         v.view.frame = frame.isEmpty ? surface.bounds : frame
-        v.controller.canStartPictureInPictureAutomaticallyFromInline = c.auto
+        // Set again on every frame of a scroll, it would make AVKit update its status each time.
+        if v.controller.canStartPictureInPictureAutomaticallyFromInline != c.auto {
+            v.controller.canStartPictureInPictureAutomaticallyFromInline = c.auto
+        }
     }
 
     func release(_ player: Int) {
