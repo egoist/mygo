@@ -2363,10 +2363,20 @@ public enum Event {
         w.int(index)
         return w.buf
     }
+    /// whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)
+    public static func scrollsAt(id: Int, x: Double, y: Double, dy: Double) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(65)
+        w.int(id)
+        w.float(x)
+        w.float(y)
+        w.float(dy)
+        return w.buf
+    }
     /// Player's video went into or out of picture in picture
     public static func pictureInPictureChanged(player: Int, active: Bool) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(65)
+        w.uvarint(66)
         w.int(player)
         w.bool(active)
         return w.buf
@@ -2374,18 +2384,8 @@ public enum Event {
     /// the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored
     public static func pictureInPictureRestore(player: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(66)
-        w.int(player)
-        return w.buf
-    }
-    /// whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)
-    public static func scrollsAt(id: Int, x: Double, y: Double, dy: Double) -> [UInt8] {
-        var w = WireWriter()
         w.uvarint(67)
-        w.int(id)
-        w.float(x)
-        w.float(y)
-        w.float(dy)
+        w.int(player)
         return w.buf
     }
 }

@@ -169,9 +169,9 @@ const (
 	EventAccessibilityAction     = 62
 	EventSheetDismissed          = 63
 	EventSheetDetent             = 64
-	EventPictureInPictureChanged = 65
-	EventPictureInPictureRestore = 66
-	EventScrollsAt               = 67
+	EventScrollsAt               = 65
+	EventPictureInPictureChanged = 66
+	EventPictureInPictureRestore = 67
 )
 
 // AppInfo is the app's bundle and the system's settings, asked once at start.
@@ -2921,26 +2921,6 @@ func (m *SheetDetentEvent) Decode(r *Reader) {
 	m.Index = r.Int()
 }
 
-// PictureInPictureChangedEvent is Player's video went into or out of picture in picture.
-type PictureInPictureChangedEvent struct {
-	Player int
-	Active bool
-}
-
-func (m *PictureInPictureChangedEvent) Decode(r *Reader) {
-	m.Player = r.Int()
-	m.Active = r.Bool()
-}
-
-// PictureInPictureRestoreEvent is the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored.
-type PictureInPictureRestoreEvent struct {
-	Player int
-}
-
-func (m *PictureInPictureRestoreEvent) Decode(r *Reader) {
-	m.Player = r.Int()
-}
-
 // ScrollsAtEvent is whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up).
 type ScrollsAtEvent struct {
 	ID int
@@ -2962,6 +2942,26 @@ type ScrollsAtReply struct {
 
 func (m *ScrollsAtReply) Encode(w *Writer) {
 	w.Bool(m.Taken)
+}
+
+// PictureInPictureChangedEvent is Player's video went into or out of picture in picture.
+type PictureInPictureChangedEvent struct {
+	Player int
+	Active bool
+}
+
+func (m *PictureInPictureChangedEvent) Decode(r *Reader) {
+	m.Player = r.Int()
+	m.Active = r.Bool()
+}
+
+// PictureInPictureRestoreEvent is the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored.
+type PictureInPictureRestoreEvent struct {
+	Player int
+}
+
+func (m *PictureInPictureRestoreEvent) Decode(r *Reader) {
+	m.Player = r.Int()
 }
 
 // EventWaits reports whether the host waits for the reply of event op.

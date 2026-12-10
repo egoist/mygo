@@ -297,8 +297,8 @@ var events = []msg{
 		args: []field{f("ID", "int")}},
 	{name: "SheetDetent", doc: "the user moved a sheet to Detents[Index]",
 		args: []field{f("ID", "int"), f("Index", "int")}},
-	{name: "PictureInPictureChanged", doc: "Player's video went into or out of picture in picture", args: []field{f("Player", "int"), f("Active", "bool")}},
-	{name: "PictureInPictureRestore", doc: "the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored", args: []field{f("Player", "int")}},
 	{name: "ScrollsAt", doc: "whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)", wait: true,
 		args: []field{f("ID", "int"), f("X", "float"), f("Y", "float"), f("DY", "float")}, reply: []field{f("Taken", "bool")}},
+	{name: "PictureInPictureChanged", doc: "Player's video went into or out of picture in picture", args: []field{f("Player", "int"), f("Active", "bool")}},
+	{name: "PictureInPictureRestore", doc: "the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored", args: []field{f("Player", "int")}},
 }

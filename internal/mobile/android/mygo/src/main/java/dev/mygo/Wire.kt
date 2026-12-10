@@ -2185,10 +2185,20 @@ object Event {
         w.int(index)
         return w.toByteArray()
     }
+    /** whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up) */
+    @JvmStatic fun scrollsAt(id: Long, x: Double, y: Double, dy: Double): ByteArray {
+        val w = WireWriter()
+        w.uvarint(65)
+        w.int(id)
+        w.float(x)
+        w.float(y)
+        w.float(dy)
+        return w.toByteArray()
+    }
     /** Player's video went into or out of picture in picture */
     @JvmStatic fun pictureInPictureChanged(player: Long, active: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(65)
+        w.uvarint(66)
         w.int(player)
         w.bool(active)
         return w.toByteArray()
@@ -2196,18 +2206,8 @@ object Event {
     /** the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored */
     @JvmStatic fun pictureInPictureRestore(player: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(66)
-        w.int(player)
-        return w.toByteArray()
-    }
-    /** whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up) */
-    @JvmStatic fun scrollsAt(id: Long, x: Double, y: Double, dy: Double): ByteArray {
-        val w = WireWriter()
         w.uvarint(67)
-        w.int(id)
-        w.float(x)
-        w.float(y)
-        w.float(dy)
+        w.int(player)
         return w.toByteArray()
     }
 }
