@@ -67,6 +67,23 @@ func TestDeepInlineNesting(t *testing.T) {
 	}
 }
 
+// Release notes come from the update feed, capped at 1 MiB: nesting
+// deeper than a changelog ever goes must flatten, not recurse until
+// the stack overflows (fatal, on the automatic check, every launch).
+func TestDeepNesting(t *testing.T) {
+	quote := HTML(Parse(strings.Repeat(">", 5000) + " x"))
+	if n := strings.Count(quote, "<blockquote>"); n > 32 {
+		t.Errorf("%d nested quotes kept, want at most 32", n)
+	}
+	var list strings.Builder
+	for i := range 200 {
+		list.WriteString(strings.Repeat("  ", i) + "- x\n")
+	}
+	if n := strings.Count(HTML(Parse(list.String())), "<ul>"); n > 32 {
+		t.Errorf("%d nested lists kept, want at most 32", n)
+	}
+}
+
 func TestParse(t *testing.T) {
 	got := Parse("## Fixed\n\n- A **bold [link](https://example.com)** fix\n  1. nested\n\n> `code`")
 	want := []Block{
