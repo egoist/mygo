@@ -725,10 +725,10 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		if e.disabledIn(id, 0) {
+			return 0
+		}
 		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
-			if e.n(id).flags&flagDisabled != 0 {
-				return 0
-			}
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
@@ -748,6 +748,9 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		if e.disabledIn(id, 0) {
+			return false
+		}
 		n := e.n(id)
 		if xe := e.ext[id]; follows(xe) && n.flags&flagDisabled == 0 {
 			if xe.touch != nil && xe.touch.drags != 0 {
@@ -815,6 +818,9 @@ func (f *fingers) cancelPress() {
 func (f *fingers) panTarget(x, y float32, axis panAxes) (nodeID, panAxes) {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		if e.disabledIn(id, 0) {
+			return 0, axis
+		}
 		v, h := f.scrollsAlong(id)
 		switch {
 		case v && h:
@@ -858,6 +864,9 @@ func (f *fingers) state(id nodeID) *overState {
 func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentum bool) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0 && id != target; id = e.n(id).parent {
+		if e.disabledIn(id, 0) {
+			break
+		}
 		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && xe.virt == nil && e.n(id).flags&flagDisabled == 0 {
 			took := false
 			fn := xe.onScroll
@@ -867,7 +876,7 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 			}
 		}
 	}
-	if target == 0 || int(target) >= len(e.nodes) || e.n(target).flags&flagRemoved != 0 {
+	if target == 0 || int(target) >= len(e.nodes) || e.n(target).flags&flagRemoved != 0 || e.disabledIn(target, 0) {
 		return false
 	}
 	if axes&panX == 0 {
@@ -1290,14 +1299,23 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		n := e.n(id)
-		if n.kind == kindGroup || n.flags&flagDisabled != 0 {
+		if n.flags&flagDisabled != 0 {
+			return 0
+		}
+		if n.kind == kindGroup {
 			continue
 		}
 		xe := e.ext[id]
 		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
+			if e.disabledIn(id, 0) {
+				return 0
+			}
 			return id
 		}
 		if g := e.gesture; g != nil && g.lifts(id) {
+			if e.disabledIn(id, 0) {
+				return 0
+			}
 			return id
 		}
 	}
@@ -1310,7 +1328,7 @@ func (f *fingers) longPress() {
 	f.holdTimer = nil
 	id := t.holds
 	t.holds = 0
-	if id == 0 || !t.down || t.panning || e.n(id).flags&flagRemoved != 0 {
+	if id == 0 || !t.down || t.panning || e.n(id).flags&flagRemoved != 0 || e.disabledIn(id, 0) {
 		return
 	}
 	f.haptic("medium")
