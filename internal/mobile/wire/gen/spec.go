@@ -29,9 +29,11 @@ var calls = []msg{
 		f("System", "string"), f("SystemVersion", "string"), f("Model", "string"), f("Restoring", "bool"), f("Background", "bool"),
 	}},
 	{name: "TimeZone", doc: "the name of the system's time zone; any thread", wait: true, reply: []field{f("ID", "string")}},
-	{name: "Theme", doc: "the appearance and the accessibility preferences", wait: true, reply: []field{
+	{name: "Theme", doc: "the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's", wait: true, reply: []field{
 		f("Dark", "bool"), f("Accent", "int"), f("ReduceMotion", "bool"), f("ReduceTransparency", "bool"),
 		f("IncreaseContrast", "bool"), f("TextScale", "float"),
+		f("TouchSlop", "float"), f("PagingTouchSlop", "float"), f("LongPressTimeout", "int"),
+		f("MinimumFling", "float"), f("MaximumFling", "float"),
 	}},
 	{name: "SetAppearance", doc: `the appearance the app asks for: "light", "dark" or "system"`, args: []field{f("Source", "string")}},
 	{name: "Screen", doc: "the screen's size in DIPs and scale", wait: true, reply: []field{

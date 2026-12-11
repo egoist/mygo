@@ -146,6 +146,11 @@ class ThemeReply(
     @JvmField var reduceTransparency: Boolean = false,
     @JvmField var increaseContrast: Boolean = false,
     @JvmField var textScale: Double = 0.0,
+    @JvmField var touchSlop: Double = 0.0,
+    @JvmField var pagingTouchSlop: Double = 0.0,
+    @JvmField var longPressTimeout: Long = 0L,
+    @JvmField var minimumFling: Double = 0.0,
+    @JvmField var maximumFling: Double = 0.0,
 ) {
     fun encode(w: WireWriter) {
         w.bool(dark)
@@ -154,6 +159,11 @@ class ThemeReply(
         w.bool(reduceTransparency)
         w.bool(increaseContrast)
         w.float(textScale)
+        w.float(touchSlop)
+        w.float(pagingTouchSlop)
+        w.int(longPressTimeout)
+        w.float(minimumFling)
+        w.float(maximumFling)
     }
 }
 
@@ -1418,7 +1428,7 @@ interface HostCalls {
     fun appInfo(): AppInfoReply
     /** the name of the system's time zone; any thread */
     fun timeZone(): TimeZoneReply
-    /** the appearance and the accessibility preferences */
+    /** the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's */
     fun theme(): ThemeReply
     /** the appearance the app asks for: "light", "dark" or "system" */
     fun setAppearance(c: SetAppearanceCall)

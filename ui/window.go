@@ -338,6 +338,7 @@ func (h *windowHost) locale() string {
 func (h *windowHost) preferences() {
 	if h.conn.Preferences != nil {
 		pr := h.conn.Preferences()
+		h.e.touchCfg = pr.Touch
 		h.e.setPreferences(platformPreferences(pr))
 	}
 }

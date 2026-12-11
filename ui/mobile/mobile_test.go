@@ -638,3 +638,48 @@ func TestSwipeRowRounded(t *testing.T) {
 		t.Errorf("the tile %v: %v from the face, %v from the row's edge", tile, gap, edge)
 	}
 }
+
+// flick moves a finger from one point to another in a few frames and
+// lifts it at once, throwing what it moved.
+func flick(tt *ui.Tester, from, to ui.Point) {
+	tt.FingerDown(from)
+	const n = 3
+	for i := 1; i <= n; i++ {
+		f := float32(i) / n
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: from.X + (to.X-from.X)*f, Y: from.Y + (to.Y-from.Y)*f})
+	}
+	tt.FingerUp(to)
+	advance(tt, 2*time.Second)
+}
+
+// A page turns thrown as ViewPager's does: past 25 DIPs at 400 DIPs a
+// second or more, the way it was thrown; a quick throw shorter than that
+// turns none.
+func TestPageViewThrow(t *testing.T) {
+	page := ui.NewSignal(1)
+	tt := ui.NewTester(func() {
+		PageView(page, 5, func(i int) {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 400, 400)
+	// A quarter of the way, quickly.
+	flick(tt, ui.Point{X: 300, Y: 200}, ui.Point{X: 200, Y: 200})
+	if page.Peek() != 2 {
+		t.Fatalf("thrown 100 DIPs left: page %d, want 2", page.Peek())
+	}
+	flick(tt, ui.Point{X: 200, Y: 200}, ui.Point{X: 300, Y: 200})
+	if page.Peek() != 1 {
+		t.Fatalf("thrown 100 DIPs right: page %d, want 1", page.Peek())
+	}
+	// Short of the fling distance, however quick.
+	tt.FingerDown(ui.Point{X: 300, Y: 200})
+	tt.FingerMove(ui.Point{X: 290, Y: 200})
+	tt.Advance(time.Millisecond)
+	tt.FingerMove(ui.Point{X: 278, Y: 200})
+	tt.FingerUp(ui.Point{X: 278, Y: 200})
+	advance(tt, 2*time.Second)
+	if page.Peek() != 1 {
+		t.Errorf("thrown 22 DIPs: page %d, want 1", page.Peek())
+	}
+}
