@@ -37,9 +37,15 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 	}
 	p := evPoint(ev)
 	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagDisabled != 0 {
+			return false
+		}
 		xe := e.ext[id]
-		if xe == nil || xe.touch == nil || xe.touch.onPinch == nil || e.n(id).flags&flagDisabled != 0 {
+		if xe == nil || xe.touch == nil || xe.touch.onPinch == nil {
 			continue
+		}
+		if e.disabledIn(id, 0) {
+			return false
 		}
 		r := e.absRect(id)
 		at := e.unpose(id, p)
