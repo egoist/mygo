@@ -30,6 +30,7 @@ func textRow(i int, r ListRow) { Textf("Row %d", i) }
 // Scrolling to the end of a list whose rows are all zero high mounts
 // a bounded number of rows, not one per row above the target: the
 // walk up measures past a cap with estimates instead of mounting.
+// The bound is the walk cap plus the placement cap (4096 rows each).
 func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
 	const n = 16000
 	made := 0
@@ -46,6 +47,56 @@ func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
 	tt.Frame()
 	if made > 9000 {
 		t.Errorf("ScrollTo the end of %d zero-height rows mounted %d rows, want bounded by the row cap", n, made)
+	}
+}
+
+// Scrolling to the end of a mixed list (tall rows, then a bulk of
+// zero-height ones) lands the tall rows in view even though the walk
+// up passes its mount cap and re-aims over the next frames.
+func TestListScrollToMixedHeightsLands(t *testing.T) {
+	const n = 16000
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, func(i int, r ListRow) {
+			h := float32(0)
+			if i < 100 {
+				h = 30
+			}
+			Box().Style(style.Height(h))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	l.ScrollTo(n-1, style.End)
+	for range 20 {
+		tt.Frame()
+	}
+	r, ok := rowBox(l, 99)
+	if !ok || r.Y < 0 || r.Y+r.H > 400 {
+		t.Errorf("row 99 box=%v ok=%v, want it in the view at the end", r, ok)
+	}
+}
+
+// Wheel-up into the tall rows from deep in the zero bulk lands them
+// in view, re-aiming past the mount cap over frames.
+func TestListWheelUpMixedHeightsLands(t *testing.T) {
+	const n = 16000
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, func(i int, r ListRow) {
+			h := float32(0)
+			if i < 100 {
+				h = 30
+			}
+			Box().Style(style.Height(h))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	l.v.anchor = 12000
+	tt.Scroll(Point{X: 150, Y: 200}, 0, -100)
+	for range 20 {
+		tt.Frame()
+	}
+	r, ok := rowBox(l, 99)
+	if !ok || r.Y < 0 || r.Y >= 400 {
+		t.Errorf("row 99 box=%v ok=%v after wheel-up, want it in the view", r, ok)
 	}
 }
 
