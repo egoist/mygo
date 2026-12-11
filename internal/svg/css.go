@@ -304,7 +304,14 @@ func (s *selector) match(e *elem) bool {
 	// whether the parts so far end at chain[j]. Dynamic programming
 	// keeps this polynomial where backtracking over ancestor choices
 	// is exponential in parts and depth.
-	var chain []*elem
+	depth := 0
+	for p := e; p != nil; p = p.parent {
+		depth++
+	}
+	if n > depth {
+		return false // every part needs its own element of the chain
+	}
+	chain := make([]*elem, 0, depth)
 	for p := e; p != nil; p = p.parent {
 		chain = append(chain, p)
 	}
@@ -312,11 +319,11 @@ func (s *selector) match(e *elem) bool {
 		chain[i], chain[j] = chain[j], chain[i]
 	}
 	dp := make([]bool, len(chain))
+	next := make([]bool, len(chain))
 	for j, p := range chain {
 		dp[j] = s.parts[0].match(p)
 	}
 	for k := 1; k < n; k++ {
-		next := make([]bool, len(chain))
 		above := false // any dp at an element above the previous one
 		for j, p := range chain {
 			if s.child[k-1] {
@@ -326,7 +333,7 @@ func (s *selector) match(e *elem) bool {
 				above = above || dp[j]
 			}
 		}
-		dp = next
+		dp, next = next, dp
 	}
 	return dp[len(chain)-1]
 }
