@@ -45,6 +45,16 @@ type wrapFont struct {
 	// system agreed with, and disagreed that it did not with one.
 	lines, checked uint64
 	disagreed      bool
+	// alone caches a rune's advance shaped on its own, in DIPs.
+	alone map[rune]float32
+	// hyphenW is the width Pango adds at a mid-word break, where it
+	// inserts a hyphen; hyphenKnown tells that it was measured.
+	hyphenW     float32
+	hyphenKnown bool
+	// midBad tells that a mid-word break's prediction once failed
+	// its fragment check, so counting lines from predictions alone
+	// is not trusted for this font.
+	midBad bool
 }
 
 // shapedWhole is a text shaped into one line: for each rune its glyph, its
