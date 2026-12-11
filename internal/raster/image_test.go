@@ -60,6 +60,32 @@ func TestImagePixelsMatchSampling(t *testing.T) {
 	}
 }
 
+// A source rect extending past the left or top of the image (or clear
+// of it) draws edge-clamped or nothing; it must not panic.
+func TestImageSourceOutsideImage(t *testing.T) {
+	img := imagePixelsFixture(16, 16)
+	for name, src := range map[string]scene.Rect{
+		"left partial": {X: -10, W: 20, H: 16},
+		"top partial":  {Y: -10, W: 16, H: 20},
+		"disjoint":     {X: 1000, Y: 1000, W: 4, H: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &scene.Scene{Width: 20, Height: 20, Ops: []scene.Op{
+				{Kind: scene.OpImage, Rect: scene.Rect{W: 20, H: 20}, Src: src, Image: img},
+			}}
+			dst := NewImage(20, 20)
+			Render(dst, s) // must not panic
+			if name == "disjoint" {
+				for _, b := range dst.Pix {
+					if b != 0 {
+						t.Fatalf("a disjoint source drew %d", b)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestImagePixelsRejectsFilteredCases(t *testing.T) {
 	img := imagePixelsFixture(23, 17)
 	base := scene.Op{Kind: scene.OpImage, Image: img, Rect: scene.Rect{W: 20, H: 12}, Src: scene.Rect{W: 20, H: 12}}
