@@ -85,6 +85,9 @@ type renderer struct {
 	// over draws the first operation over what dst holds, rather than over
 	// the scene's clear color (Layer.Over).
 	over bool
+	// ink holds which cells of a transformed mask's pixels its ink may
+	// reach (inkCells).
+	ink []bool
 }
 
 // Render draws s into dst, which must be s.Width×s.Height.

@@ -4846,7 +4846,14 @@ closed window is retained.
   without trying the atlas, in that paint and the `pathCrowdedPaints`
   after it, so that the text gets their room. Only a mask's cells that
   are not empty are drawn, and paths drawn there whole take tiles of 128
-  pixels. A layer composites what
+  pixels. A tile of a dashed stroke strokes only the dashes within its
+  reach (`strokeDash`), not every dash of the path, and the rasterizer
+  sums each row only from the first to the last cell its edges reached
+  (`vec.Rasterizer`'s spans), filling the rest, so that a long thin
+  path's masks cost about what its ink does. Under a transform, as a
+  layer composites masks under a pan and zoom, the CPU renderer skips
+  the cells of pixels that sample none of a large mask's ink
+  (`raster.inkCells`), and the pixels whose samples are empty. A layer composites what
   its paths would, within the rounding of its 8 bits, and ends with a
   part painted again by itself (`paintPart`), whose layers its next paint
   reuses. The first spill is logged once, and so is a path that still
