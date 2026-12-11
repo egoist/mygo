@@ -1800,11 +1800,10 @@ func sample(img *scene.Image, u, v float32, src scene.Rect) [4]float32 {
 	u, v = u-0.5, v-0.5
 	x0, y0 := int(math.Floor(float64(u))), int(math.Floor(float64(v)))
 	tx, ty := u-float32(x0), v-float32(y0)
-	minX, minY := max(int(src.X), 0), max(int(src.Y), 0)
-	maxX, maxY := int(math.Ceil(float64(src.X+src.W)))-1, int(math.Ceil(float64(src.Y+src.H)))-1
-	maxX, maxY = min(maxX, img.W-1), min(maxY, img.H-1)
+	minX, minY := min(max(int(src.X), 0), img.W-1), min(max(int(src.Y), 0), img.H-1)
+	maxX, maxY := min(max(int(math.Ceil(float64(src.X+src.W)))-1, 0), img.W-1), min(max(int(math.Ceil(float64(src.Y+src.H)))-1, 0), img.H-1)
 	if minX > maxX || minY > maxY {
-		return [4]float32{} // clear of the image: nothing to draw
+		return [4]float32{} // a degenerate range draws nothing
 	}
 	at := func(x, y int) []byte {
 		x, y = max(minX, min(x, maxX)), max(minY, min(y, maxY))
