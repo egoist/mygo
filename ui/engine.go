@@ -724,6 +724,9 @@ type Stats struct {
 	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
+	// Hovers is how many times the engine found what is under the
+	// pointer anew: a hit test over the window's nodes.
+	Hovers int
 	// Restyled is how many times an element's resolved style changed: a
 	// style set, or a state of its own or of its group's that it has a
 	// style for.
@@ -1078,7 +1081,12 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.trimKidsBuf()
-	e.rehover()
+	if e.moved != e.hoverMoved || e.hoverLost {
+		// The frame's own work, or what its afterPresent handlers and
+		// recycling changed, moved what is under the pointer, or its
+		// element went: hit test once now, not every frame (#3302).
+		e.rehover()
+	}
 	if d, ok := e.gesture.(*dragger); ok {
 		d.reover()
 	}
