@@ -374,3 +374,57 @@ func TestDisabledToggleMidGesture(t *testing.T) {
 	}
 	tt.FingerUp(Point{50, 50})
 }
+
+// A finger drag whose hit leaf sits inside a disabled middle does not
+// pass through it to a DragAxis candidate around it.
+func TestDisabledDragAlongPassThrough(t *testing.T) {
+	moves, presses := 0, 0
+	tt := NewTester(func() {
+		Box().Style(style.Width(200), style.Height(200)).OnPointer(func(ev PointerEvent) {
+			switch ev.Kind {
+			case PointerPress:
+				presses++
+			case PointerMove:
+				moves++
+			}
+		}).DragAxis(style.Vertical).Children(func() {
+			Box().Style(style.Width(200), style.Height(200)).Disabled(true).Children(func() {
+				Box().Style(style.Width(200), style.Height(200))
+			})
+		})
+	}, 200, 300)
+	tt.FingerDown(Point{100, 100})
+	tt.FingerMove(Point{100, 40})
+	tt.Frame()
+	if presses != 0 || moves != 0 {
+		t.Errorf("a finger drag through a disabled middle: %d presses, %d moves", presses, moves)
+	}
+	tt.FingerUp(Point{100, 40})
+}
+
+// A pan locked onto a scroll container stops when an ancestor is
+// disabled mid-gesture, instead of scrolling on.
+func TestDisabledPanStopsMidGesture(t *testing.T) {
+	off := NewSignal(false)
+	var sv Element
+	tt := NewTester(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(off).Children(func() {
+			sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				Box().Style(tall)
+			})
+		})
+	}, 200, 200)
+	tt.FingerDown(Point{100, 150})
+	tt.FingerMove(Point{100, 140})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(Point{100, 110})
+	y1, _ := scrollOf(tt, sv)
+	handle(func() { off.Set(true) })
+	tt.Frame()
+	tt.FingerMove(Point{100, 60})
+	y2, _ := scrollOf(tt, sv)
+	if y2 != y1 {
+		t.Errorf("a pan kept scrolling after its ancestor was disabled mid-gesture: %v -> %v", y1, y2)
+	}
+	tt.FingerUp(Point{100, 60})
+}
