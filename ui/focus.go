@@ -56,8 +56,8 @@ func (el Element) TabStop(stop bool) Element {
 // FocusGroup makes the elements inside the element that take the focus
 // one stop of Tab, as the controls of a toolbar, a radio group or a tab
 // list are: Tab moves the focus into the group, to the element of it that
-// had it last (else, in a group of role RoleRadioGroup or RoleTabList,
-// the one Checked, else the first), and on out of it; the arrows that o
+// had it last, else the first (in a group of role RoleRadioGroup or
+// RoleTabList, to the one Checked), and on out of it; the arrows that o
 // names move it among them, round from the last to the first, and Home
 // and End to the first and the last. Horizontal is Left and Right (which
 // swap right to left), Vertical Up and Down, Horizontal|Vertical all
@@ -121,10 +121,9 @@ func (e *engine) groupMembers(g nodeID) []nodeID {
 }
 
 // groupEntry returns the element of the focus group g Tab moves the focus
-// to: the one that had it last, the one checked, or the first; in a radio
-// group or a tab list, the one checked first; in a toolbar, the one that
-// had it last or the first. One Tab does not stop at (TabStop(false)) is
-// never it.
+// to: in a radio group or a tab list, the one checked first; else the one
+// that had it last, or the first. One Tab does not stop at
+// (TabStop(false)) is never it.
 func (e *engine) groupEntry(g nodeID) nodeID {
 	members := e.groupMembers(g)
 	members = slices.DeleteFunc(members, func(id nodeID) bool { return e.ext[id] != nil && e.ext[id].noTab })
@@ -132,19 +131,15 @@ func (e *engine) groupEntry(g nodeID) nodeID {
 		return 0
 	}
 	x := e.ext[g]
-	checked := nodeID(0)
-	for _, m := range members {
-		if e.n(m).state&stateChecked != 0 {
-			checked = m
-			break
+	if x.role == platform.RoleRadioGroup || x.role == platform.RoleTabList {
+		for _, m := range members {
+			if e.n(m).state&stateChecked != 0 {
+				return m
+			}
 		}
 	}
-	chooses := x.role == platform.RoleRadioGroup || x.role == platform.RoleTabList
-	if x.stop != 0 && slices.Contains(members, x.stop) && (checked == 0 || !chooses) {
+	if x.stop != 0 && slices.Contains(members, x.stop) {
 		return x.stop
-	}
-	if checked != 0 && x.role != platform.RoleToolbar {
-		return checked
 	}
 	return members[0]
 }
