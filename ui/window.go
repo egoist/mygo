@@ -240,6 +240,10 @@ func platformPreferences(p platform.Preferences) Preferences {
 		ReduceMotion: p.ReduceMotion, ReduceTransparency: p.ReduceTransparency, HighContrast: p.HighContrast,
 		TextScale: float32(p.TextScale), Pointer: PointerAccuracy(p.Pointer), AnyPointer: PointerAccuracy(p.AnyPointer),
 		NoHover: p.NoHover, NoAnyHover: p.NoAnyHover,
+		TouchSlop: p.TouchSlop, PagingTouchSlop: p.PagingTouchSlop,
+		LongPressTimeout:     time.Duration(p.LongPressTimeoutMS) * time.Millisecond,
+		MinimumFlingVelocity: p.MinimumFlingVelocity,
+		MaximumFlingVelocity: p.MaximumFlingVelocity,
 	}
 	if p.Accent.A > 0 {
 		pr.Accent = style.RGB(p.Accent.R, p.Accent.G, p.Accent.B)

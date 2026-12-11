@@ -1519,6 +1519,21 @@ type Preferences struct {
 	// TextScale is how many times larger than usual text should be, as
 	// Windows's and GNOME's text size settings say; 0 or 1 for usual.
 	TextScale float64
+	// TouchSlop is how far a finger moves, in DIPs, before it pans rather
+	// than presses, as Android's scaled touch slop says; 0 for the usual.
+	TouchSlop float32
+	// PagingTouchSlop is the slop a page drag claims at, in DIPs, as
+	// Android's scaled paging touch slop says; 0 for twice TouchSlop.
+	PagingTouchSlop float32
+	// LongPressTimeoutMS is how long a finger stays before it
+	// long-presses, in milliseconds, as Android's long press timeout
+	// says; 0 for the usual 500.
+	LongPressTimeoutMS int64
+	// MinimumFlingVelocity and MaximumFlingVelocity bound a fling, in
+	// DIPs a second, as Android's scaled fling velocities say; 0 for
+	// the usual.
+	MinimumFlingVelocity float32
+	MaximumFlingVelocity float32
 	// Pointer is how accurate the primary pointing device is, and
 	// AnyPointer the most accurate of all, as Media Queries 4's pointer
 	// and any-pointer: PointerFine, a mouse's, where it is not known.

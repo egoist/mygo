@@ -262,7 +262,10 @@ func (t theme) Preferences() platform.Preferences {
 	var r wire.ThemeReply
 	t.b.call(&wire.Theme{}, &r)
 	return platform.Preferences{Accent: colorOf(r.Accent), ReduceMotion: r.ReduceMotion,
-		ReduceTransparency: r.ReduceTransparency, HighContrast: r.IncreaseContrast, TextScale: r.TextScale}
+		ReduceTransparency: r.ReduceTransparency, HighContrast: r.IncreaseContrast, TextScale: r.TextScale,
+		TouchSlop: float32(r.TouchSlop), PagingTouchSlop: float32(r.PagingTouchSlop),
+		LongPressTimeoutMS:   int64(r.LongPressTimeout),
+		MinimumFlingVelocity: float32(r.MinimumFlingVelocity), MaximumFlingVelocity: float32(r.MaximumFlingVelocity)}
 }
 
 type power struct {
