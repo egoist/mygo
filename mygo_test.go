@@ -792,21 +792,18 @@ func TestUntrustedOriginsCannotCall(t *testing.T) {
 	}
 }
 
-// A page at an origin the app did not trust gets the untrusted page's
-// handling without being marked Untrusted: a call that fits under
-// maxUntrustedMessage is rejected on the spot, with its reply flushed by
-// the loop barriers queued behind it, and a call above the limit is
-// dropped before it is decoded, as an untrusted page's is. Neither spawns
-// a goroutine to decode first: the oversized one's arguments would
-// otherwise expand many times over in the decoder before the rejection.
-// A trusted page's oversized call is still decoded and answered.
+// A call from a page at an origin the app did not trust is refused on
+// the spot, from its id and token alone: its arguments are never decoded,
+// which would otherwise expand many times over in the decoder before the
+// refusal, and no goroutine is started for it. A trusted page's call of
+// the same size is still decoded and answered.
 func TestCallFromUntrustedOriginAboveLimit(t *testing.T) {
 	bindForTest(t, "Trust", &testService{})
 	_, fw := readyWindow(t, WindowOptions{Page: PageOptions{TrustedOrigins: []string{"https://partner.example"}}})
 	onMain(func() { fw.H.NavigationCommitted("https://evil.example/") })
-	answered := func(id string) bool {
+	refused := func(id string) bool {
 		for _, s := range fw.Scripts() {
-			if strings.Contains(s, `"id":`+id) {
+			if strings.Contains(s, `"id":`+id+`,`) && strings.Contains(s, "not allowed to call Go methods") {
 				return true
 			}
 		}
@@ -815,20 +812,23 @@ func TestCallFromUntrustedOriginAboveLimit(t *testing.T) {
 	page(fw, `{"t":"call","id":30,"k":"tok","m":"Trust.Hello","a":["x"]}`)
 	onMain(func() {}) // behind the reply's flush in the loop queue
 	onMain(func() {})
-	if !answered("30") {
-		t.Error("a small call from an untrusted origin was not rejected on the spot")
+	if !refused("30") {
+		t.Error("a small call from an untrusted origin was not refused on the spot")
 	}
+	// Arguments that are not even JSON: decoding them would fail, so a
+	// refusal shows they were never read.
 	big := strings.Repeat("0,", 100000)
-	page(fw, fmt.Sprintf(`{"t":"call","id":40,"k":"tok","m":"Trust.Hello","a":[%s0]}`, big))
-	call(t, fw, 41, "Trust.Hello") // the barrier: answered after 40 was handled
-	if answered("40") {
-		t.Error("an oversized call from an untrusted origin was decoded")
+	page(fw, fmt.Sprintf(`{"t":"call","id":40,"k":"tok","m":"Trust.Hello","a":[%s!]}`, big))
+	onMain(func() {})
+	onMain(func() {})
+	if !refused("40") {
+		t.Error("an oversized call from an untrusted origin was not refused from its id alone")
 	}
 	onMain(func() { fw.H.NavigationCommitted("https://partner.example/page") })
 	page(fw, fmt.Sprintf(`{"t":"call","id":50,"k":"tok","m":"Trust.Hello","a":[%s0]}`, big))
 	m := received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(50) })
 	if strings.Contains(fmt.Sprint(m["e"]), "not allowed") {
-		t.Errorf("a trusted page's oversized call was rejected: %v", m["e"])
+		t.Errorf("a trusted page's oversized call was refused: %v", m["e"])
 	}
 }
 

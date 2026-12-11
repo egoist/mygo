@@ -313,9 +313,8 @@ func (w *Window) sendActive() {
 }
 
 // maxUntrustedMessage is the size of the largest message an untrusted
-// page (PageOptions.Untrusted) may post, and of the largest call a page
-// that is not trusted may post: what MyGo's bridge posts in pages that
-// call no Go method is much smaller.
+// page (PageOptions.Untrusted) may post: what MyGo's bridge posts in pages
+// that call no Go method is much smaller.
 const maxUntrustedMessage = 4 << 10
 
 // handleMessage routes a message posted by the page bridge. It runs on the
@@ -332,12 +331,10 @@ func (w *Window) handleMessage(msg string) {
 	// is captured here so a navigation cannot slip in between.
 	if len(msg) > 12 && msg[:12] == `{"t":"call",` {
 		if !w.trusted {
-			// Rejected right away, without a goroutine per message; above
-			// the limit the call is dropped without a decode at all.
-			if len(msg) > maxUntrustedMessage {
-				return
-			}
-			handleCall(w, nil, msg, false)
+			// Refused right away, without a goroutine per message, and
+			// without decoding its arguments, which could expand many
+			// times over in the decoder.
+			refuseCall(w, msg)
 			return
 		}
 		go handleCall(w, w.pageContext(), msg, w.trusted)

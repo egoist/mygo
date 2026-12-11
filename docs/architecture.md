@@ -1776,9 +1776,9 @@ frontend (`mygo:` and the `mygo dev` server), custom-scheme pages
 servers in development, and origins listed in `PageOptions.TrustedOrigins`
 (`"*"` trusts everything). The decision is
 recomputed on every committed navigation. Untrusted calls are rejected
-without running any Go code. A call from a page at an origin the app did
-not trust is rejected the same way, without a goroutine, and dropped
-undecoded above `maxUntrustedMessage`.
+without running any Go code, on the main thread and from the call's id
+and token alone (`refuseCall`): their arguments are never decoded, so a
+page cannot make the process decode a call it may not make.
 
 `PageOptions.Untrusted` (`Window.untrusted`, fixed when the window or web
 view is made) makes `isTrusted` false whatever the URL, for a plugin's UI
