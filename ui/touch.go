@@ -435,16 +435,33 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				toward = dx
 			}
 			if d := f.dragAlong(t.x0, t.y0, axis, toward); d != 0 && d != e.pressed {
-				// What drags that way around what the finger pressed
-				// takes it, as a row a finger swipes aside.
-				if t.waiting {
-					t.waiting = false
-					f.stopTimers()
-				} else {
-					f.cancelPress()
+				// A DragAxis drag claims at the paging slop, two to
+				// one, as ViewPager intercepts: a slightly diagonal
+				// scroll belongs to what scrolls under it.
+				if math.Hypot(float64(dx), float64(dy)) < float64(e.pagingTouchSlop()) {
+					return t.waiting
 				}
-				f.pressOn(d)
-				return false
+				dom, cross := abs32(dx), abs32(dy)
+				if axis == panY {
+					dom, cross = cross, dom
+				}
+				if dom > 2*cross {
+					// What drags that way around what the finger pressed
+					// takes it, as a row a finger swipes aside.
+					if t.waiting {
+						t.waiting = false
+						f.stopTimers()
+					} else {
+						f.cancelPress()
+					}
+					f.pressOn(d)
+					return false
+				}
+				if axis == panX {
+					axis = panY
+				} else {
+					axis = panX
+				}
 			}
 			if f.dragsPress(axis) {
 				return false
