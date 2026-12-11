@@ -2,6 +2,7 @@ package raster
 
 import (
 	"image"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -43,5 +44,41 @@ func TestBlurImagesCaches(t *testing.T) {
 	fourth := d.blurImages(s, area, bounds)
 	if fourth[0] == third[0] {
 		t.Error("a different blur kept the old blur")
+	}
+
+	// A different source rectangle is a different blur.
+	s.Ops[0].Blur = 2
+	s.Ops[0].Src = scene.Rect{W: 8, H: 8}
+	fifth := d.blurImages(s, area, bounds)
+	if fifth[0] == first[0] {
+		t.Error("a different source rect kept the old blur")
+	}
+
+	// A scene that no longer blurs the image lets its entry go.
+	s.Ops[0].Blur = 0
+	d.blurImages(s, area, bounds)
+	s.Ops[0].Blur = 2
+	s.Ops[0].Src = scene.Rect{W: 16, H: 16}
+	sixth := d.blurImages(s, area, bounds)
+	if sixth[0] == first[0] {
+		t.Error("an evicted blur was kept")
+	}
+
+	// A NaN blur is no blur: a NaN key could never be found or evicted.
+	s.Ops[0].Blur = float32(math.NaN())
+	if got := d.blurImages(s, area, bounds); got != nil {
+		t.Error("a NaN blur was not skipped")
+	}
+
+	// An image too short on pixels blurs to nothing, kept nowhere.
+	short := scene.NewImageRGBA(16, 16, make([]byte, 4))
+	s2 := &scene.Scene{Width: 16, Height: 16, Ops: []scene.Op{{Kind: scene.OpImage, Rect: scene.Rect{W: 16, H: 16}, Src: scene.Rect{W: 16, H: 16}, Image: short, Blur: 2}}}
+	a := d.blurImages(s2, area, bounds)
+	b := d.blurImages(s2, area, bounds)
+	if a[0] == nil || a[0].img.W != 0 {
+		t.Fatalf("short pixels blurred to %+v", a[0])
+	}
+	if b[0] == a[0] {
+		t.Error("an empty blur was kept")
 	}
 }

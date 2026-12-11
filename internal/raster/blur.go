@@ -37,7 +37,7 @@ func (d *drawer) blurImages(s *scene.Scene, area image.Rectangle, bounds []image
 	var used map[blurKey]bool
 	for i := range s.Ops {
 		op := &s.Ops[i]
-		if op.Kind != scene.OpImage || op.Blur <= 0 || op.Image == nil || op.Image.W == 0 || op.Image.H == 0 {
+		if op.Kind != scene.OpImage || !(op.Blur > 0) || op.Image == nil || op.Image.W == 0 || op.Image.H == 0 {
 			continue
 		}
 		if s := op.Image.Surface; s != nil && s.Format == scene.SurfaceNV12 {
