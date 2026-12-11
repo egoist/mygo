@@ -239,6 +239,84 @@ func TestFlingIntoPullRefreshTop(t *testing.T) {
 			if y, _ := scrollOf(tt, sv); y != 0 || tt.FingersMoving() {
 				t.Errorf("a fling into the top ended at %v, moving %v", y, tt.FingersMoving())
 			}
+			// The bottom end of the same container still bounces.
+			f.fl = fling{on: true, target: sv.id, x: 100, y: 100, vy: -v, at: f.now()}
+			if c.kind == overscrollStretch {
+				f.fl.spline = [2]splineAxis{androidSpline(0, 2.75), androidSpline(-v, 2.75)}
+			}
+			f.stepAt = f.now()
+			f.e.fingersMove = true
+			f.e.wake()
+			most := float32(0)
+			for range 200 {
+				tt.Advance(16 * time.Millisecond)
+				if o := f.overOf(sv.id); o != nil && o.over[1] > most {
+					most = o.over[1]
+				}
+			}
+			if fired != 0 {
+				t.Errorf("a fling into the bottom refreshed: fired %d", fired)
+			}
+			if most <= 0 {
+				t.Errorf("a fling into the bottom of a pull container did not bounce")
+			}
+			if y, _ := scrollOf(tt, sv); y != 100 || tt.FingersMoving() {
+				t.Errorf("a fling into the bottom ended at %v, moving %v", y, tt.FingersMoving())
+			}
+		})
+	}
+}
+
+// A diagonal fling into a pull to refresh's top corner keeps its
+// horizontal way and still never overscrolls past the top.
+func TestFlingDiagonalIntoPullRefreshTop(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kind overscroll
+	}{
+		{"Android stretch", overscrollStretch},
+		{"bounce", overscrollBounce},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withOverscroll(t, c.kind)
+			refreshing := NewSignal(false)
+			fired := 0
+			var sv Element
+			tt := NewTester(func() {
+				sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).PullToRefresh(refreshing, func() { fired++ }).Children(func() {
+					Box().Style(style.Width(300), style.Height(2100), style.NoShrink(true))
+				})
+			}, 200, 2000)
+			tt.SetScale(2.75)
+			tt.e.enableTouch()
+			tt.Advance(16 * time.Millisecond)
+			x := tt.e.x(sv.id)
+			x.scrollX, x.scrollY = 100, 100
+			f := tt.e.touch.(*fingers)
+			const v = -3000
+			f.fl = fling{on: true, target: sv.id, x: 100, y: 100, vx: v, vy: v, at: f.now()}
+			if c.kind == overscrollStretch {
+				f.fl.spline = [2]splineAxis{androidSpline(v, 2.75), androidSpline(v, 2.75)}
+			}
+			f.stepAt = f.now()
+			f.e.fingersMove = true
+			f.e.wake()
+			least := float32(0)
+			for range 200 {
+				tt.Advance(16 * time.Millisecond)
+				if o := f.overOf(sv.id); o != nil && o.over[1] < least {
+					least = o.over[1]
+				}
+			}
+			if fired != 0 || refreshing.Peek() {
+				t.Errorf("a diagonal fling refreshed: fired %d, refreshing %v", fired, refreshing.Peek())
+			}
+			if least < 0 {
+				t.Errorf("a diagonal fling overscrolled past the top by %v, bringing the indicator down", -least)
+			}
+			if y, _ := scrollOf(tt, sv); y != 0 || tt.e.x(sv.id).scrollX != 0 || tt.FingersMoving() {
+				t.Errorf("a diagonal fling into the corner ended at %v, %v, moving %v", tt.e.x(sv.id).scrollX, y, tt.FingersMoving())
+			}
 		})
 	}
 }
