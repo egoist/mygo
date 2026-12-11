@@ -537,7 +537,6 @@ type blockRow struct {
 	number *ui.Signal[int]
 	task   *ui.Signal[parser.Task]
 	label  *ui.Signal[string]
-	line   int
 	// A list's markers' width.
 	width *ui.Signal[float32]
 	// The text of HTML and math blocks.
@@ -1269,7 +1268,6 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 		ib := d.Block(k)
 		item.number.Set(n)
 		item.task.Set(ib.Task)
-		item.line = lineAt(d.Source(), ib.Start)
 		if ib.Task != parser.NoTask {
 			item.label.Set(st.taskName(k))
 		}
@@ -1376,7 +1374,7 @@ func (st *viewState) checkBox(item *blockRow) {
 		if onTask := st.o.OnTask; onTask != nil {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
-			cb.Focusable().OnClick(func() { onTask(item.line, item.task.Peek() != parser.Checked) })
+			cb.Focusable().OnClick(func() { onTask(lineAt(st.doc.Source(), item.key.start), item.task.Peek() != parser.Checked) })
 		} else {
 			cb.ReadOnly(true)
 		}
