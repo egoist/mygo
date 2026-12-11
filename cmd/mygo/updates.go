@@ -387,6 +387,13 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 	}
 	var bases []update.Archive
 	for _, a := range append([]update.Archive{{Version: published.Version, URL: published.URL, Size: published.Size, Signature: published.Signature, Signature2: published.Signature2}}, published.Previous...) {
+		if versionBad(a.Version) {
+			// The manifest is not signed (only its archives are, and
+			// a replayed archive verifies): a version that is not a
+			// version never names a delta file.
+			warnf("Skipping the delta base %q for %s: not a version", a.Version, target)
+			continue
+		}
 		if update.Compare(a.Version, c.Version) < 0 && !slices.ContainsFunc(bases, func(b update.Archive) bool { return b.Version == a.Version }) {
 			bases = append(bases, a)
 		}
@@ -416,7 +423,11 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 	var files []string
 	for i, base := range bases {
 		name := c.slug() + "-" + base.Version + "-to-" + c.Version + "-" + target + ".delta"
-		path := filepath.Join(stage, name)
+		path, inside := deltaPath(stage, name)
+		if !inside {
+			warnf("No delta update from %s for %s: its delta path escapes the staging directory", base.Version, target)
+			continue
+		}
 		d, err := writeDelta(get, key, base, filepath.Join(work, strconv.Itoa(i)), path, update.File{App: c.Identifier, Target: target, Version: c.Version}, newDir, newEntries)
 		switch {
 		case err != nil:
