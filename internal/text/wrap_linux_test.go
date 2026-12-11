@@ -111,6 +111,9 @@ func TestPangoWrapOverlongWord(t *testing.T) {
 		{strings.Repeat("x", 5000), 100},
 		{strings.Repeat("x", 5000), 40},
 		{"the " + strings.Repeat("y", 500), 100},
+		{strings.Repeat("don't", 800), 41},
+		{strings.Repeat("12345abcde", 400), 50},
+		{strings.Repeat("café", 1000), 60},
 	} {
 		text := []rune(tc.text)
 		e.resetScratch()
@@ -126,6 +129,37 @@ func TestPangoWrapOverlongWord(t *testing.T) {
 	}
 	if f := e.wrapFonts[styleKey(style)]; f != nil && f.disagreed {
 		t.Error("overlong wrapping disagreed with Pango")
+	}
+}
+
+// Counting an overlong apostrophe token's lines at a new width must
+// not rest on mid-word break predictions alone: a break landing
+// before an apostrophe carries no hyphen, which text shaped at other
+// widths never checked. Declining is the safe answer.
+func TestPangoMeasureOverlongWord(t *testing.T) {
+	s := newSystem()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.engine().(*pangoEngine)
+	style := Style{Size: 13}
+	text := []rune(strings.Repeat("don't", 60))
+	e.resetScratch()
+	e.wrapWhole(text, style, 100)
+	f := e.wrapFonts[styleKey(style)]
+	if f == nil {
+		t.Fatal("no wrap font for the style")
+	}
+	f.checked = wrapCheckedFirst
+	f.lines = 1
+	f.disagreed = false
+	e.resetScratch()
+	lines, _, ok := e.measureWrappedLines(text, style, 41, false, false)
+	if !ok {
+		return
+	}
+	want := len(e.layoutLines(text, style, nil, 41, false, false, nil))
+	if lines != want {
+		t.Fatalf("counted %d lines, Pango wraps %d", lines, want)
 	}
 }
 
