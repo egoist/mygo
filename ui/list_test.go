@@ -31,7 +31,7 @@ func textRow(i int, r ListRow) { Textf("Row %d", i) }
 // a bounded number of rows in the frame, not one per row above the
 // target: the walk up measures past a cap with estimates instead of
 // mounting. The bound is the walk cap plus the placement cap
-// (4096 rows each) for that first frame.
+// (4096 rows each, plus overscan slack) for that first frame.
 func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
 	const n = 16000
 	made := 0
