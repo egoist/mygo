@@ -1767,6 +1767,10 @@ func abs32(v float32) float32 { return float32(math.Abs(float64(v))) }
 // then converted to RGB (scene.YUVMatrix.YUVToRGB).
 func sampleNV12(img *scene.Image, s *scene.Surface, u, v float32, src scene.Rect) [4]float32 {
 	cw, ch := (img.W+1)/2, (img.H+1)/2
+	if len(s.Planes[0].Pix) < (img.H-1)*s.Planes[0].Stride+img.W ||
+		len(s.Planes[1].Pix) < (ch-1)*s.Planes[1].Stride+2*cw {
+		return [4]float32{} // planes shorter than their stride promises: draw nothing
+	}
 	plane := func(p scene.Plane, w, h, bpp, k int, u, v float32, src scene.Rect) float32 {
 		// Clamped to the centers of the texels at src's edges.
 		u = min(max(u-0.5, src.X), src.X+src.W-1)
