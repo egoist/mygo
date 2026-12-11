@@ -62,15 +62,20 @@ type Inline struct {
 	URL string
 }
 
+// maxNestDepth bounds how deep quotes and lists may nest. Past it
+// they flatten to text: notes are server-supplied, and unbounded
+// recursion here is a fatal stack overflow, not a recoverable panic.
+const maxNestDepth = 32
+
 // Parse parses release notes.
 func Parse(src string) []Block {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
 	src = strings.ReplaceAll(src, "\t", "    ")
-	return parseBlocks(strings.Split(src, "\n"))
+	return parseBlocks(strings.Split(src, "\n"), 0)
 }
 
 // parseBlocks parses lines as blocks.
-func parseBlocks(lines []string) []Block {
+func parseBlocks(lines []string, depth int) []Block {
 	var blocks []Block
 	var para []string
 	flush := func() {
@@ -112,12 +117,16 @@ func parseBlocks(lines []string) []Block {
 				q := strings.TrimPrefix(strings.TrimSpace(lines[i]), ">")
 				quote = append(quote, strings.TrimPrefix(q, " "))
 			}
-			blocks = append(blocks, Block{Kind: Quote, Blocks: parseBlocks(quote)})
+			if depth < maxNestDepth {
+				blocks = append(blocks, Block{Kind: Quote, Blocks: parseBlocks(quote, depth+1)})
+			} else {
+				blocks = append(blocks, Block{Kind: Paragraph, Inlines: parseInline(strings.Join(quote, "\n"))})
+			}
 		default:
-			if _, _, ok := listMarker(line); ok && (len(para) == 0 || startsList(line)) {
+			if _, _, ok := listMarker(line); ok && depth < maxNestDepth && (len(para) == 0 || startsList(line)) {
 				flush()
 				var list Block
-				list, i = parseList(lines, i)
+				list, i = parseList(lines, i, depth)
 				blocks = append(blocks, list)
 				continue
 			}
@@ -131,7 +140,7 @@ func parseBlocks(lines []string) []Block {
 
 // parseList parses the list starting at lines[i] and returns it with the
 // index of the line after it.
-func parseList(lines []string, i int) (Block, int) {
+func parseList(lines []string, i int, depth int) (Block, int) {
 	indent, ordered, _ := listMarker(lines[i])
 	list := Block{Kind: List, Ordered: ordered}
 	for i < len(lines) {
@@ -170,7 +179,7 @@ func parseList(lines []string, i int) (Block, int) {
 		for len(item) > 0 && item[len(item)-1] == "" {
 			item = item[:len(item)-1]
 		}
-		list.Items = append(list.Items, parseBlocks(item))
+		list.Items = append(list.Items, parseBlocks(item, depth+1))
 	}
 	return list, i
 }
