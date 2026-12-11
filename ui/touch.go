@@ -1233,6 +1233,8 @@ func (f *fingers) flingStep(now time.Time) bool {
 	}
 	if !f.pan(fl.target, axes, fl.x, fl.y, dx, dy, true) {
 		fl.on = false
+		// The end spring stays suppressed under reduce motion; the
+		// fling's travel does not (see the lift).
 		if fl.target != 0 && !f.e.reduceMotion {
 			vx, vy := float32(0), float32(0)
 			if f.canOverscroll(fl.target, 0) {
