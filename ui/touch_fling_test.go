@@ -163,6 +163,36 @@ func TestFlingAndroidFinger(t *testing.T) {
 	}
 }
 
+// With reduce motion on, a lifted finger still flings: momentum the
+// user threw is not decorative motion.
+func TestFlingWithReduceMotion(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kind overscroll
+	}{
+		{"Android stretch", overscrollStretch},
+		{"bounce", overscrollBounce},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withOverscroll(t, c.kind)
+			var sv Element
+			tt := NewTesterWith(tallScroller(&sv, 1e5), 200, 2000, TesterOptions{ReduceMotion: true})
+			tt.SetScale(2.75)
+			at := swipe(tt, sv, 80, 20)
+			for range 1000 {
+				tt.Advance(16 * time.Millisecond)
+			}
+			end, _ := scrollOf(tt, sv)
+			if end-at <= 100 {
+				t.Errorf("with reduce motion a fast swipe flung %v, want the momentum kept", end-at)
+			}
+			if tt.FingersMoving() {
+				t.Errorf("with reduce motion a fast swipe is still moving")
+			}
+		})
+	}
+}
+
 // Flung into its end on Android, content stretches there at the speed it
 // had, and settles back.
 func TestFlingAndroidIntoEnd(t *testing.T) {
