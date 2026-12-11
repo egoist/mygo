@@ -649,6 +649,11 @@ func (c *Config) validate() error {
 			return fmt.Errorf("urlSchemes: %q is not a URL scheme (a letter, then letters, digits, +, - or .)", scheme)
 		}
 	}
+	if strings.ContainsFunc(c.Version, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == '\\'
+	}) {
+		return fmt.Errorf("version %q is not a version", c.Version)
+	}
 	for _, v := range []string{c.Name, c.Version, c.Identifier} {
 		if strings.Contains(v, "'") && strings.Contains(v, `"`) {
 			return fmt.Errorf("%q cannot contain both kinds of quotes", v)
