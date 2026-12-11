@@ -70,7 +70,6 @@ func (e *pangoEngine) aloneAdvance(f *wrapFont, style Style, r rune) (float32, b
 	}
 	run := oneRun(e.shapeOneClean([]rune{r}, style))
 	if run == nil || len(run.glyphs) != 1 {
-		f.alone[r] = 0
 		return 0, false
 	}
 	adv := run.glyphs[0].Advance
@@ -82,18 +81,23 @@ func (e *pangoEngine) aloneAdvance(f *wrapFont, style Style, r rune) (float32, b
 // mid-word break (WORD_CHAR wrapping): U+2010 where the font has
 // it, '-' otherwise, shaped on its own.
 func (e *pangoEngine) hyphenAdvance(f *wrapFont, style Style, font *Font) float32 {
-	if f.hyphenKnown {
+	var native uintptr
+	if font != nil {
+		native = font.native
+	}
+	if f.hyphenKnown && f.hyphenFont == native {
 		return f.hyphenW
 	}
-	f.hyphenKnown = true
 	r := rune('-')
-	if font != nil && font.native != 0 && e.hasGlyph(font.native, 0x2010) {
+	if native != 0 && e.hasGlyph(native, 0x2010) {
 		r = 0x2010
 	}
-	if adv, ok := e.aloneAdvance(f, style, r); ok {
-		f.hyphenW = adv
+	adv, ok := e.aloneAdvance(f, style, r)
+	if !ok {
+		return 0
 	}
-	return f.hyphenW
+	f.hyphenW, f.hyphenFont, f.hyphenKnown = adv, native, true
+	return adv
 }
 
 // hasGlyph reports whether font has a glyph for r, from its
@@ -115,8 +119,11 @@ func (e *pangoEngine) hasGlyph(font uintptr, r rune) bool {
 // midWordEnd is where a plain word longer than the line breaks: the
 // last rune whose shaped width fits limit, at least one rune. The
 // width drops the last rune's kern to the next: shaped alone, it has
-// none. Inside the word, after a letter, it also carries the hyphen
-// Pango inserts at the break.
+// none. A break after a letter, before a letter or digit, also
+// carries the hyphen Pango inserts there; it inserts none at a word
+// boundary (before an apostrophe or closing punctuation) or after a
+// digit. The kern to that hyphen is not in the width: where it is
+// not zero the fragment check in wrapWhole declines.
 func (e *pangoEngine) midWordEnd(w *shapedWhole, f *wrapFont, style Style, text []rune, pen float64, word, spStart int, limit float64) int {
 	end := word + 1
 	for end < spStart {
@@ -124,7 +131,8 @@ func (e *pangoEngine) midWordEnd(w *shapedWhole, f *wrapFont, style Style, text 
 		if adv, ok := e.aloneAdvance(f, style, text[end]); ok {
 			wdt -= float64(w.advances[end] - adv)
 		}
-		if end+1 < spStart && unicode.IsLetter(text[end]) {
+		if end+1 < spStart && unicode.IsLetter(text[end]) &&
+			(unicode.IsLetter(text[end+1]) || unicode.IsDigit(text[end+1])) {
 			wdt += float64(e.hyphenAdvance(f, style, w.font))
 		}
 		if wdt > limit {
@@ -326,7 +334,6 @@ func (e *pangoEngine) wrapWhole(text []rune, style Style, width float32) []shape
 			// whole line's shaping cannot say.
 			glyphs = e.fragmentGlyphs(text, style, width, start, end, w.font)
 			if glyphs == nil {
-				f.midBad = true
 				return nil
 			}
 		} else {
@@ -434,7 +441,7 @@ func (e *pangoEngine) measureWrappedLines(text []rune, style Style, width float3
 	}
 	skey := styleKey(style)
 	f := e.wrapFonts[skey]
-	if f == nil || f.disagreed || f.midBad || f.checked < wrapCheckedFirst || !f.spaceKnown || f.space < 0 {
+	if f == nil || f.disagreed || f.checked < wrapCheckedFirst || !f.spaceKnown || f.space < 0 {
 		return 0, nil, false
 	}
 	kept := e.wholes[pangoWholeKey{skey, textHash(e.textSeed, text)}]
@@ -476,10 +483,12 @@ func (e *pangoEngine) measureWrappedLines(text []rune, style Style, width float3
 				if wordEnd <= limit {
 					return 0, nil, false
 				}
-				if word == start && plain {
-					end = e.midWordEnd(w, f, style, text, pen, word, spStart, limit)
-					break
-				}
+				// A mid-word break's place is checked against
+				// Pango's fragment in wrapWhole; counting it
+				// from predictions alone could rest on a kern
+				// to the inserted hyphen that this path cannot
+				// see, and no width yet shaped may have checked
+				// one. Decline and let shaping decide.
 				break
 			}
 			if spStart > word {
