@@ -164,6 +164,10 @@ type virtual[T any, K comparable] struct {
 	// wantFrames counts re-aims of a capped walk: while estimates stood
 	// in for measured rows, the want stays pending for the next layout.
 	wantFrames int
+	// walkCapped says a walk up in this layout estimated rows past the
+	// cap of rows it makes (measuredHeight), and rewalk that one in the
+	// layout before did: this one re-aims it.
+	walkCapped, rewalk bool
 	// stale says the items changed since the rows were placed, and
 	// entering that the rows being placed are so, which come in with
 	// their Enter (rowsEnter), unlike rows scrolled into view.
@@ -387,7 +391,8 @@ func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
 // setRowPlace shows row i at the top of the view, off DIPs into it.
 func (v *virtual[T, K]) setRowPlace(i int, off float64) {
 	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
-	v.want, v.wantPart, v.wantFrames, v.upLeft = -1, false, 0, 0
+	v.upLeft = 0
+	v.dropRetained()
 	v.e.stopWheel(v.id) // the app takes over from the wheel
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
@@ -408,7 +413,7 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 	v.off -= v.upLeft
 	v.upLeft = 0
 	if v.land == nil {
-		v.want, v.wantPart, v.wantFrames = -1, false, 0
+		v.dropRetained()
 	}
 	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
 		return false
@@ -458,7 +463,7 @@ func (v *virtual[T, K]) scroll(dx, dy float32) bool {
 	// notches of a wheel on their way (wheelBy).
 	v.e.stopScroll(v.id)
 	v.e.stopWheel(v.id)
-	v.want, v.wantPart, v.wantFrames = -1, false, 0
+	v.dropRetained()
 	if v.side != nil {
 		if v.e.mods&Shift != 0 && dx == 0 {
 			// Shift turns the wheel sideways.
@@ -522,7 +527,7 @@ func (v *virtual[T, K]) wheelAt() (float32, float32) {
 // wheelBy scrolls the rows by dx, dy of the notches of a wheel on their
 // way, as scroll does, and reports whether they moved.
 func (v *virtual[T, K]) wheelBy(dx, dy float32) bool {
-	v.want, v.wantPart, v.wantFrames = -1, false, 0
+	v.dropRetained()
 	moved := false
 	if dx != 0 && v.side != nil {
 		moved = v.side.scrollBy(v, dx)
@@ -615,9 +620,19 @@ func (v *virtual[T, K]) takeOver() {
 	v.e.stopWheel(v.id)
 	v.e.stopScroll(v.id)
 	v.land = nil
-	v.want, v.wantPart, v.wantFrames = -1, false, 0
+	v.dropRetained()
 	v.off -= v.upLeft
 	v.upLeft = 0
+}
+
+// dropRetained drops a want kept past its first layout, as a capped walk
+// up re-aims it (wantFrames): the user's or the app's scrolling takes
+// over from the re-aims. A want not yet placed is the app's, which the
+// next layout places as before.
+func (v *virtual[T, K]) dropRetained() {
+	if v.wantFrames > 0 {
+		v.want, v.wantPart, v.wantFrames = -1, false, 0
+	}
 }
 
 // row returns the row of index i, made if it is not, and kept in this
@@ -1014,6 +1029,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		x0 -= v.side.left(v.w, e.rtlAt(v.id))
 	}
 	v.pass++
+	v.rewalk, v.walkCapped = v.walkCapped, false
 	if v.stale {
 		// Rows placed before: the rows made now are of items that came.
 		v.entering = v.laid
@@ -1041,7 +1057,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.anchor--
 		mounts++
 		if row := v.row(v.anchor); row != nil {
-			v.off += float64(v.size(row)) + float64(v.gap)
+			v.off += float64(v.size(row) + v.gap)
 		} else {
 			v.off += v.height(v.anchor) + float64(v.gap)
 		}
@@ -1510,34 +1526,39 @@ func (v *virtual[T, K]) stick(l, t float32) {
 	v.stuck = r
 }
 
-// measuredHeight is row j's height for a walk upward: fresh from the
-// row where it was made, recorded where its epoch (items generation
-// and row width) is current, mounted and measured while mounts remain
-// under virtualMaxRows, estimated past it. Past the cap, a bulk of
-// zero-height rows would otherwise mount O(n) rows in one frame to
-// learn heights the estimate already states. The bool reports an
-// estimate was used. A dropped row that grew by a signal while away
-// keeps its recorded height until the walk or placement remounts it.
+// measuredHeight is row j's height for a walk upward: measured from
+// its row, made if it is not while the walk has made fewer than
+// virtualMaxRows, and estimated past that, from the heights known near
+// it. Past the cap, a bulk of zero-height rows would otherwise make O(n)
+// rows in one frame to learn heights the estimate already states. The
+// bool reports an estimate stood in, which re-aims the walk in the next
+// layout (rewalk): there the heights recorded under the current epoch
+// (items generation and row width) count as measured, so that the rows
+// measured go on from those of the layout before. A row that grew by a
+// signal while it was not made keeps its recorded height in those
+// re-aims, until the rows placed measure it again.
 func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
 		return float64(v.fixed), false
 	}
 	it := v.at(j)
-	if r := v.rows[v.keyOf(it)]; r != nil && r.i == j && (r.made == v.gen || v.same != nil && v.same(r.item, it)) {
-		return float64(v.size(r)), false // row() would reuse it: fresh size, no mount
+	if r := v.rows[v.keyOf(it)]; r == nil || r.i != j || r.made != v.gen && (v.same == nil || !v.same(r.item, it)) {
+		// row would make it.
+		if v.rewalk {
+			if h, ok := v.hs.knownHeight(j, v.gen, v.rowWidth()); ok {
+				return h, false
+			}
+		}
+		if *mounts >= virtualMaxRows {
+			v.walkCapped = true
+			return v.hs.localEstimate(j), true
+		}
+		*mounts++
 	}
-	if h, ok := v.hs.knownHeight(j, v.gen, v.rowWidth()); ok {
-		return h, false
+	if row := v.row(j); row != nil {
+		return float64(v.size(row)), false
 	}
-	if *mounts >= virtualMaxRows {
-		return v.hs.localEstimate(j), true
-	}
-	*mounts++
-	row := v.row(j)
-	if row == nil {
-		return v.hs.localEstimate(j), true
-	}
-	return float64(v.size(row)), false
+	return 0, false
 }
 
 // showPart scrolls when the rows are next placed to show the part of row

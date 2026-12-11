@@ -203,6 +203,34 @@ func TestListScrollToStaleHeightsLands(t *testing.T) {
 	}
 }
 
+// Rows that grew by a signal while they were not made: ScrollTo at
+// the end of one measures them as they are now, not as recorded when
+// they last showed, and lands it at the view's bottom.
+func TestListScrollToRemeasuresRowsGrownAway(t *testing.T) {
+	tall := NewSignal(false)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(500), self, func(i int, r ListRow) {
+			h := float32(20)
+			if tall.Get() {
+				h = 40
+			}
+			Box().Style(style.Height(h))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	l.ScrollTo(300, style.End)
+	tt.Frame()
+	l.ScrollTo(0, style.Start)
+	tt.Frame()
+	tall.Set(true)
+	tt.Frame()
+	l.ScrollTo(300, style.End)
+	tt.Frame()
+	if r, ok := rowBox(l, 300); !ok || r.Y+r.H != 400 {
+		t.Errorf("row 300 box=%v ok=%v, want it ending at the view's bottom", r, ok)
+	}
+}
+
 // placed returns the rows of a list made, in the order of their indexes,
 // with their boxes in the window.
 func placed[T any, K comparable](l *ListElement[T, K]) (idx []int, boxes []Rect) {
