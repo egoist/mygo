@@ -667,6 +667,17 @@ func TestWriteDeltas(t *testing.T) {
 			published.Previous = append(published.Previous, a)
 		}
 	}
+	// A previous entry whose version traverses: its archive (1.0.0's,
+	// genuinely signed) verifies, but the version is not a version, so
+	// no delta is made from it and nothing outside stage is touched.
+	evil := published.Previous[0]
+	evil.Version = "0.0-" + strings.Repeat("../", 3) + "victim/pwn"
+	published.Previous = append(published.Previous, evil)
+	sentinel := "/tmp/victim/pwn-to-1.2.0-linux-amd64.delta"
+	os.MkdirAll(filepath.Dir(sentinel), 0o755)
+	os.WriteFile(sentinel, []byte("VICTIM"), 0o644)
+	t.Cleanup(func() { os.Remove(sentinel) })
+
 	data, _ := json.Marshal(published)
 	os.WriteFile(filepath.Join(serve, update.ManifestName("linux-amd64")), data, 0o644)
 
@@ -722,6 +733,9 @@ func TestWriteDeltas(t *testing.T) {
 	m, _ := build(3)
 	if deltas, previous := versions(m); !slices.Equal(deltas, []string{"1.1.0", "1.0.0"}) || !slices.Equal(previous, []string{"1.1.0", "1.0.0"}) {
 		t.Errorf("3 deltas: from %v, previous %v", deltas, previous)
+	}
+	if b, _ := os.ReadFile(sentinel); string(b) != "VICTIM" {
+		t.Errorf("the traversal base overwrote %s: %q", sentinel, b)
 	}
 	if d := m.Deltas[0]; d.URL != srv.URL+"/app-1.1.0-to-1.2.0-linux-amd64.delta" || d.Size > m.Size/4 {
 		t.Errorf("delta %+v, archive of %d bytes", d, m.Size)
@@ -900,6 +914,8 @@ func TestDeltaPath(t *testing.T) {
 		{"app-0.1.0-to-0.2.0-linux-amd64.delta", true},
 		{"app-0.0-../../../../tmp/pwn-to-0.2.0-linux-amd64.delta", false},
 		{"..", false},
+		{".", false},
+		{"..foo", true},
 		{"sub/../x.delta", true},
 	} {
 		path, ok := deltaPath(stage, tc.name)
