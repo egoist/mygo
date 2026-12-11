@@ -121,6 +121,10 @@ func (s *service) fetch(ctx context.Context, req request, send func(part) error)
 		case "error":
 			return errors.New("redirected with redirect mode \"error\"")
 		}
+		// Credentials and body would resend over plaintext: never downgrade.
+		if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && next.URL.Scheme == "http" {
+			return errors.New("refused an https to http redirect")
+		}
 		if check != nil {
 			if err := check(next, via); err != nil {
 				return err
