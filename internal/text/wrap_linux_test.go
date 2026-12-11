@@ -95,6 +95,40 @@ func TestPangoWrapKept(t *testing.T) {
 	}
 }
 
+// A word longer than the line breaks mid-word from the one line, as
+// Pango breaks it, instead of leaving the paragraph to Pango's
+// quadratic wrap of the overlong word.
+func TestPangoWrapOverlongWord(t *testing.T) {
+	s := newSystem()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.engine().(*pangoEngine)
+	style := Style{Size: 13}
+	for ci, tc := range []struct {
+		text  string
+		width float32
+	}{
+		{strings.Repeat("x", 5000), 100},
+		{strings.Repeat("x", 5000), 40},
+		{"the " + strings.Repeat("y", 500), 100},
+	} {
+		text := []rune(tc.text)
+		e.resetScratch()
+		got := e.wrapWhole(text, style, tc.width)
+		if got == nil {
+			t.Fatalf("case %d width %v: overlong word left to Pango", ci, tc.width)
+		}
+		want := e.layoutLines(text, style, nil, tc.width, false, false, nil)
+		if !sameLines(got, want) {
+			reportPango(t, text, style, tc.width, got, want)
+			return
+		}
+	}
+	if f := e.wrapFonts[styleKey(style)]; f != nil && f.disagreed {
+		t.Error("overlong wrapping disagreed with Pango")
+	}
+}
+
 // reportPango tells the first line where wrapped text differs from Pango's.
 func reportPango(t *testing.T, text []rune, style Style, width float32, got, want []shapedLine) {
 	t.Helper()
