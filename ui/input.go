@@ -742,6 +742,9 @@ func (e *engine) rehover() {
 		// held it is left.
 		e.setHover(e.hovered)
 	}
+	if e.refileHover != nil {
+		e.refileHover()
+	}
 }
 
 // setHover moves the hover to id and its ancestors, and with none, the

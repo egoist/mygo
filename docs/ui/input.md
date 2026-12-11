@@ -370,6 +370,37 @@ ui.Box().
 	OnFileDrop(func(files []string) { insert(files, insertAt.Peek()) })
 ```
 
+`Element.OnFileDragHover(func(over bool))` passively observes a native drag
+that advertises files without accepting it, negotiating copy or move, or
+reading file data. The topmost element under the drag and its ancestors
+receive `true` while hovered and `false` when the drag leaves, the element
+is disabled or covered, or after a drop is delivered; hover also follows
+layout, clipping, disabled and content zoom changes under a stationary
+pointer. Drop acceptance, copy or move negotiation and file reads stay
+with `OnFileDrop` or `OnDataDrop`.
+
+A collapsed sidebar can observe one container covering both its edge and
+its expanded drawer; hover holds while the drop is delivered so the
+revealed drop target receives the files before the drawer closes:
+
+```go
+open := ui.NewSignal(false)
+ui.Column().
+	Style(s.Height(160), s.Dynamic(func() s.Attr {
+		if open.Get() {
+			return s.Width(260)
+		}
+		return s.Width(12)
+	})).
+	OnFileDragHover(open.Set).
+	Children(func() {
+		ui.Show(open, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
+				OnFileDrop(func(files []string) { loadFiles(files) })
+		})
+	})
+```
+
 For dragging Go values or typed `transfer.Data` within or between windows
 and apps, see [Drag and drop](drag-and-drop.md).
 

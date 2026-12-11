@@ -446,7 +446,8 @@ type engine struct {
 	escape func() bool
 	// web is the window's web views and views of the platform, a
 	// *webViews (webview.go); drop its drop targets, a *drops (drop.go);
-	// touches its fingers, a *touches (touches.go); glass its system's
+	// fileHover its passive file drag observers, a *fileHoverState
+	// (file_hover.go); touches its fingers, a *touches (touches.go); glass its system's
 	// glass, a *glasses (nativeglass.go); bar the room its controls take, a
 	// *Signal[TitleBar], and winCtl and maxBtn what a title bar drawn by
 	// the view does, a *windowControls and a *maximizeButton
@@ -455,7 +456,11 @@ type engine struct {
 	// type, whose descriptors would come into every app. gesture follows
 	// presses beyond what elements do with them, as dragging values and
 	// data out of elements (dragdrop.go), and paints over the frame.
-	web, drop, touches, glass, bar, winCtl, maxBtn, material any
+	web, drop, fileHover, touches, glass, bar, winCtl, maxBtn, material any
+	// refileHover rechecks passive file drag hover after layout, clipping,
+	// disabled or zoom changes (file_hover.go): nil until OnFileDragHover,
+	// so apps without it link none of it.
+	refileHover func() bool
 	// matches are the elements with a Match, a *matchTable (match.go);
 	// inViews those telling whether they show, an *inViews (inview.go),
 	// truncs whether their text is cut, a *truncations (truncated.go),
@@ -1062,6 +1067,12 @@ func (e *engine) frame(now time.Time) {
 		// the pointer: the frame paints it hovering, not the one it left.
 		// What that changes, as a button showing on the row, lays out.
 		e.rehover()
+		e.layout()
+	}
+	if e.refileHover != nil && e.refileHover() {
+		if e.closing {
+			return
+		}
 		e.layout()
 	}
 	e.paint()
