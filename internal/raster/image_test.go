@@ -76,7 +76,8 @@ func TestImageSourceOutsideImage(t *testing.T) {
 			dst := NewImage(20, 20)
 			Render(dst, s) // must not panic
 			if name == "disjoint" {
-				want := img.Pix[4*(15*16+15) : 4*(15*16+15)+4]
+				texel := img.Pix[4*(15*16+15) : 4*(15*16+15)+4]
+				want := []byte{texel[2], texel[1], texel[0], texel[3]} // dst is BGRA
 				got := dst.Pix[4*(10*20+10) : 4*(10*20+10)+4]
 				if !bytes.Equal(got, want) {
 					t.Errorf("a disjoint source drew %v at the centre, want the edge texel %v smeared", got, want)
