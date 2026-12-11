@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -197,8 +198,12 @@ func portalSetting(all ptr, namespace, key, typ string) ptr {
 // portalCall calls a method of the portal, after registering the app with
 // it, which must come first.
 func portalCall(path, iface, method string, params ptr, replyType string) (ptr, error) {
+	return portalCallWithFDs(path, iface, method, params, replyType, 0)
+}
+
+func portalCallWithFDs(path, iface, method string, params ptr, replyType string, fdList ptr) (ptr, error) {
 	registerWithPortal()
-	return dbusCall(portalName, path, iface, method, params, replyType)
+	return dbusCallWithFDs(portalName, path, iface, method, params, replyType, fdList)
 }
 
 // registerWithPortal tells the portal the app's ID, the name of its
@@ -222,6 +227,13 @@ func registerWithPortal() {
 // response code, 0 when the request succeeded, and the results, which it
 // must not keep.
 func portalRequest(iface, method string, args []ptr, options []ptr, done func(code uint32, results ptr)) error {
+	return portalRequestWithFDs(iface, method, args, options, 0, done)
+}
+
+func portalRequestWithFDs(iface, method string, args []ptr, options []ptr, fdList ptr, done func(code uint32, results ptr)) error {
+	if cbPortalSignal == 0 {
+		return errors.New("mygo: portal listener not initialized")
+	}
 	conn, err := bus()
 	if err != nil {
 		return err
@@ -236,7 +248,7 @@ func portalRequest(iface, method string, args []ptr, options []ptr, done func(co
 	path := portalPath + "/request/" + sender + "/" + token
 	portalRequests[path] = done
 	options = append(options, vardictEntry("handle_token", gVariantNewString(cs(token))))
-	res, err := portalCall(portalPath, iface, method, tuple(append(args, vardict(options...))...), "(o)")
+	res, err := portalCallWithFDs(portalPath, iface, method, tuple(append(args, vardict(options...))...), "(o)", fdList)
 	if err != nil {
 		delete(portalRequests, path)
 		return err

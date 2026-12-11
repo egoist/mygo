@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -109,14 +112,40 @@ func pngFromPixbuf(pix ptr) []byte {
 
 type shell struct{}
 
-// launch opens uri in its default application, with the display's launch
-// context, which gives it startup notification or the activation token that
-// lets it take the focus: GNOME shows an app that has none behind, and
-// tells in a notification that it is ready.
-func launch(uri string) error {
+const openURIPortal = "org.freedesktop.portal.OpenURI"
+
+var (
+	openFileOnce sync.Once
+
+	gVariantNewHandle                     func(v int32) ptr
+	gUnixFDListNew                        func() ptr
+	gUnixFDListAppend                     func(list ptr, fd int32, err *ptr) int32
+	gDBusConnectionCallWithUnixFDListSync func(conn ptr, name, path, iface, method *byte, params, replyType ptr, flags, timeout int32, fdList ptr, outFDList *ptr, cancellable ptr, err *ptr) ptr
+)
+
+func loadOpenFile() {
+	if gVariantNewHandle != nil && gUnixFDListNew != nil && gUnixFDListAppend != nil && gDBusConnectionCallWithUnixFDListSync != nil {
+		return
+	}
+	openFileOnce.Do(func() {
+		mustBind(libGLib, &gVariantNewHandle, "g_variant_new_handle")
+		mustBind(libGIO, &gUnixFDListNew, "g_unix_fd_list_new")
+		mustBind(libGIO, &gUnixFDListAppend, "g_unix_fd_list_append")
+		mustBind(libGIO, &gDBusConnectionCallWithUnixFDListSync, "g_dbus_connection_call_with_unix_fd_list_sync")
+	})
+}
+
+// launchDirect opens uri through GIO directly inside the caller's process tree,
+// used as a fallback when the XDG Desktop Portal is unavailable or fails.
+func launchDirect(uri string) error {
 	loadLaunch()
-	ctx := gdkDisplayGetAppLaunchContext(gdkDisplayGetDefault())
-	defer gObjectUnref(ctx)
+	var ctx ptr
+	if d := gdkDisplayGetDefault(); d != 0 {
+		ctx = gdkDisplayGetAppLaunchContext(d)
+		if ctx != 0 {
+			defer gObjectUnref(ctx)
+		}
+	}
 	var gerr ptr
 	if !gAppInfoLaunchDefaultForURI(cs(uri), ctx, &gerr) {
 		return gErr(gerr)
@@ -130,8 +159,132 @@ func fileURI(path string) string {
 	return takeStr(gFileGetURI(f))
 }
 
-func (shell) OpenExternal(url string) error { return launch(url) }
-func (shell) OpenPath(path string) error    { return launch(fileURI(path)) }
+func portalParentWindow() string {
+	if theBackend != nil {
+		return theBackend.portalParent()
+	}
+	return ""
+}
+
+func launchToken(scheme, contentType string) (ctx ptr, token string) {
+	loadLaunch()
+	d := gdkDisplayGetDefault()
+	if d == 0 {
+		return 0, ""
+	}
+	ctx = gdkDisplayGetAppLaunchContext(d)
+	if ctx == 0 {
+		return 0, ""
+	}
+	var info ptr
+	if scheme != "" {
+		info = gAppInfoGetDefaultForURIScheme(cs(scheme))
+	} else if contentType != "" {
+		info = gAppInfoGetDefaultForType(cs(contentType), false)
+	}
+	if info == 0 {
+		return ctx, ""
+	}
+	defer gObjectUnref(info)
+	return ctx, takeStr(gAppLaunchContextGetStartupID(ctx, info, 0))
+}
+
+func cancelLaunchToken(ctx ptr, token string) {
+	if ctx == 0 {
+		return
+	}
+	if token != "" {
+		gAppLaunchContextLaunchFailed(ctx, cs(token))
+	}
+	gObjectUnref(ctx)
+}
+
+// launchViaPortal delegates opening to org.freedesktop.portal.OpenURI so the
+// target application runs in its own desktop/systemd scope instead of
+// inheriting the caller's cgroup, falling back to launchDirect when the portal
+// is unavailable or fails.
+func launchViaPortal(method, fallbackURI, scheme, contentType string, fdList ptr, makeArgs func(parent string) []ptr) error {
+	if cbPortalSignal == 0 {
+		return launchDirect(fallbackURI)
+	}
+	if _, err := bus(); err != nil {
+		return launchDirect(fallbackURI)
+	}
+	ctx, token := launchToken(scheme, contentType)
+	var options []ptr
+	if token != "" {
+		options = append(options, vardictEntry("activation_token", gVariantNewString(cs(token))))
+	}
+	err := portalRequestWithFDs(openURIPortal, method, makeArgs(portalParentWindow()), options, fdList, func(code uint32, _ ptr) {
+		// 0: opened, 1: user cancelled; 2+: portal failed.
+		if code != 0 && code != 1 {
+			if err := launchDirect(fallbackURI); err != nil {
+				log.Printf("mygo: open %s: %v", fallbackURI, err)
+			}
+		}
+	})
+	if err != nil {
+		cancelLaunchToken(ctx, token)
+		return launchDirect(fallbackURI)
+	}
+	if ctx != 0 {
+		gObjectUnref(ctx)
+	}
+	return nil
+}
+
+func openLocalPath(path, uri string) error {
+	if cbPortalSignal == 0 {
+		return launchDirect(uri)
+	}
+	if _, err := bus(); err != nil {
+		return launchDirect(uri)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return launchDirect(uri)
+	}
+	defer f.Close()
+	loadOpenFile()
+	fdList := gUnixFDListNew()
+	if fdList == 0 {
+		return launchDirect(uri)
+	}
+	defer gObjectUnref(fdList)
+	var gerr ptr
+	idx := gUnixFDListAppend(fdList, int32(f.Fd()), &gerr)
+	if idx < 0 {
+		_ = gErr(gerr)
+		return launchDirect(uri)
+	}
+	ct := "application/octet-stream"
+	if fi, err := f.Stat(); err == nil && fi.IsDir() {
+		ct = "inode/directory"
+	}
+	return launchViaPortal("OpenFile", uri, "", ct, fdList, func(parent string) []ptr {
+		return []ptr{gVariantNewString(cs(parent)), gVariantNewHandle(idx)}
+	})
+}
+
+func (shell) OpenExternal(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err == nil && u.Scheme == "file" {
+		if path := takeStr(gFilenameFromURI(rawURL, 0, 0)); path != "" {
+			return openLocalPath(path, rawURL)
+		}
+		return launchDirect(rawURL)
+	}
+	if err == nil && u.Scheme != "" {
+		return launchViaPortal("OpenURI", rawURL, u.Scheme, "", 0, func(parent string) []ptr {
+			return []ptr{gVariantNewString(cs(parent)), gVariantNewString(cs(rawURL))}
+		})
+	}
+	return launchDirect(rawURL)
+}
+
+func (shell) OpenPath(path string) error {
+	return openLocalPath(path, fileURI(path))
+}
 
 func (s shell) ShowItemInFolder(path string) {
 	uri := fileURI(path)
@@ -724,6 +877,10 @@ func tuple(children ...ptr) ptr {
 }
 
 func dbusCall(name, path, iface, method string, params ptr, replyType string) (ptr, error) {
+	return dbusCallWithFDs(name, path, iface, method, params, replyType, 0)
+}
+
+func dbusCallWithFDs(name, path, iface, method string, params ptr, replyType string, fdList ptr) (ptr, error) {
 	conn, err := bus()
 	if err != nil {
 		return 0, err
@@ -735,7 +892,13 @@ func dbusCall(name, path, iface, method string, params ptr, replyType string) (p
 		defer gVariantTypeFree(rt)
 	}
 	var gerr ptr
-	res := gDBusConnectionCallSync(conn, cs(name), cs(path), cs(iface), cs(method), params, rt, 0, 3000, 0, &gerr)
+	var res ptr
+	if fdList != 0 {
+		loadOpenFile()
+		res = gDBusConnectionCallWithUnixFDListSync(conn, cs(name), cs(path), cs(iface), cs(method), params, rt, 0, 3000, fdList, nil, 0, &gerr)
+	} else {
+		res = gDBusConnectionCallSync(conn, cs(name), cs(path), cs(iface), cs(method), params, rt, 0, 3000, 0, &gerr)
+	}
 	if res == 0 {
 		return 0, gErr(gerr)
 	}

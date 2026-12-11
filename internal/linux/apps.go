@@ -33,6 +33,9 @@ var (
 // loadLaunch binds what launches an application with the display's launch
 // context, apart from loadApps, which Shell's openers do without.
 func loadLaunch() {
+	if gdkDisplayGetAppLaunchContext != nil && gAppLaunchContextGetStartupID != nil && gAppLaunchContextLaunchFailed != nil {
+		return
+	}
 	launchOnce.Do(func() {
 		mustBind(libGDK, &gdkDisplayGetAppLaunchContext, "gdk_display_get_app_launch_context")
 		mustBind(libGIO, &gAppLaunchContextGetStartupID, "g_app_launch_context_get_startup_notify_id")
