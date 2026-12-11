@@ -292,25 +292,43 @@ func (c *compound) match(e *elem) bool {
 }
 
 func (s *selector) match(e *elem) bool {
-	n := len(s.parts) - 1
-	return s.parts[n].match(e) && s.matchFrom(n, e)
-}
-
-// matchFrom reports whether the parts before i match the ancestors of e,
-// which parts[i] matches.
-func (s *selector) matchFrom(i int, e *elem) bool {
-	if i == 0 {
+	n := len(s.parts)
+	if !s.parts[n-1].match(e) {
+		return false
+	}
+	if n == 1 {
 		return true
 	}
-	for p := e.parent; p != nil; p = p.parent {
-		if s.parts[i-1].match(p) && s.matchFrom(i-1, p) {
-			return true
-		}
-		if s.child[i-1] {
-			break
-		}
+	// The parts match along e's ancestor chain, root first, e last:
+	// each part at its own element, the subject at e. dp[j] is
+	// whether the parts so far end at chain[j]. Dynamic programming
+	// keeps this polynomial where backtracking over ancestor choices
+	// is exponential in parts and depth.
+	var chain []*elem
+	for p := e; p != nil; p = p.parent {
+		chain = append(chain, p)
 	}
-	return false
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	dp := make([]bool, len(chain))
+	for j, p := range chain {
+		dp[j] = s.parts[0].match(p)
+	}
+	for k := 1; k < n; k++ {
+		next := make([]bool, len(chain))
+		above := false // any dp at an element above the previous one
+		for j, p := range chain {
+			if s.child[k-1] {
+				next[j] = j > 0 && dp[j-1] && s.parts[k].match(p)
+			} else {
+				next[j] = above && s.parts[k].match(p)
+				above = above || dp[j]
+			}
+		}
+		dp = next
+	}
+	return dp[len(chain)-1]
 }
 
 // parse adds the rules of a style sheet, in media.
