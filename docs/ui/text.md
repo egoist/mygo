@@ -262,6 +262,11 @@ A run's `Style` also takes what only a run of words has:
   cap or a mention chip: the left and the right take room in the line,
   the larger of the two at the run's start, and the top and the bottom
   only paint, over the lines around. `Radius` rounds the background.
+- `Margin`'s left and right keep room outside that, between the run and
+  the words beside it on its line, as code within a sentence: none at
+  the start or end of a line, as CJK typesetting drops the spacing
+  between scripts there. `MarginStart` and `MarginEnd` follow the
+  paragraph's direction.
 - `BaselineShift` raises it above the baseline, or lowers it when
   negative, for superscripts and subscripts with a smaller `FontSize`.
   The line makes room for it, and its underline goes with it.
