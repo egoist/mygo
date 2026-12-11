@@ -70,7 +70,7 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	m = update.Manifest{Version: version, Notes: "- Faster", Date: "2026-09-27T10:00:00Z", Size: int64(archive.Len()), Signature: update.Sign(priv, sum[:]),
-		Signature2: update.SignFile(priv, update.File{Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
+		Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
 	var mu sync.Mutex
 	counts := map[string]int{}
 	mux := http.NewServeMux()
@@ -94,7 +94,7 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 		}
 		sum := sha256.Sum256(delta.Bytes())
 		m.Deltas = []update.Delta{{From: deltaFrom, URL: srv.URL + "/app.delta", Size: int64(delta.Len()), Signature: update.Sign(priv, sum[:]),
-			Signature2: update.SignFile(priv, update.File{Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
+			Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
 		mux.HandleFunc("/app.delta", func(w http.ResponseWriter, r *http.Request) { w.Write(delta.Bytes()) })
 	}
 	mux.HandleFunc("/update.json", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(m) })
@@ -199,14 +199,16 @@ func TestUpdater(t *testing.T) {
 	if err := installUpdate(ctx, httpGet, bad, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
 		t.Errorf("bad signature: %v", err)
 	}
-	// So is an archive signed with the app's key for another version or
-	// platform, or with the bare signature of its digest alone: a feed that
-	// served an older version's archive as this one's, or another
-	// platform's, is not believed.
+	// So is an archive signed with the app's key for another version,
+	// platform or app, or with the bare signature of its digest alone: a
+	// feed that served an older version's archive as this one's, another
+	// platform's, or that of another app signed with the same key, is not
+	// believed.
 	for _, f := range []update.File{
-		{Kind: "archive", Target: updateTarget(), Version: "1.1.0"},
-		{Kind: "archive", Target: "plan9-386", Version: up.Version},
-		{Kind: "delta", Target: updateTarget(), Version: up.Version},
+		{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: "1.1.0"},
+		{App: packageIdentifier, Kind: "archive", Target: "plan9-386", Version: up.Version},
+		{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: up.Version},
+		{App: "com.example.other", Kind: "archive", Target: updateTarget(), Version: up.Version},
 	} {
 		priv, _ := updateKeys.Load(key)
 		resp, err := http.Get(up.manifest.URL)

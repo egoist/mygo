@@ -125,7 +125,9 @@ triple-clicking a paragraph, or with Shift and the arrows, and copy it
 with Cmd+C (Ctrl+C on Linux and Windows) or the Edit menu's Copy; Cmd+A
 selects all of it. Dragging near the edges of the scroll container it is
 in, or past them, scrolls it, faster nearer, the selection following the
-text coming in. Its context menu has Copy and Select All:
+text coming in. Its context menu has Copy and Select All. On Linux the
+selection is also offered as the PRIMARY selection, which a middle click
+pastes in other apps, as GTK's labels do; the clipboard stays as it was:
 
 ```go
 ui.Text(apiKey).Style(s.Font("monospace")).Selectable()

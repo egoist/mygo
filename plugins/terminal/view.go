@@ -1143,6 +1143,17 @@ func (v *view) TextInputState() ui.TextInputState {
 	return ui.TextInputState{Caret: r}
 }
 
+// PrimarySelectionText returns the terminal's selection for the system PRIMARY.
+func (v *view) PrimarySelectionText() string {
+	v.t.mu.Lock()
+	defer v.t.mu.Unlock()
+	if v.t.term == nil {
+		return ""
+	}
+	text, _ := v.t.term.SelectionText()
+	return text
+}
+
 // PointerCursor is the pointer's shape over the view at (x, y): the hand
 // over a link Command is held over, the bar's over the scroll bar, else
 // the program's (pointerShape).

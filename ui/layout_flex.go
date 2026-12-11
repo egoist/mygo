@@ -1730,6 +1730,11 @@ func (e *engine) layoutTight() {
 		if bn.flags&(flagRemoved|flagHidden|flagExiting) != 0 || !bn.laid || bn.deferred || bn.dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
 			continue
 		}
+		if e.underHidden(id) {
+			// Inside a hidden element, as a page a router keeps: it keeps
+			// its marks and lays out as that shows again.
+			continue
+		}
 		e.layWIndep, e.layHIndep = true, true
 		e.arrange(id, bn.w, bn.h)
 		e.layWIndep, e.layHIndep = false, false
@@ -1739,6 +1744,17 @@ func (e *engine) layoutTight() {
 		}
 	}
 	e.tightDirty = append(e.tightDirty[:0], e.tightDirty[n:]...)
+}
+
+// underHidden reports whether an ancestor of id is hidden, but by its
+// toolbar, which measures what it hides.
+func (e *engine) underHidden(id nodeID) bool {
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if e.n(p).flags&flagHidden != 0 && !e.overHidden(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // tryArrangeSingleText arranges a plain box holding a single non-wrapping text

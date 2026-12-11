@@ -391,6 +391,12 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		// What the user did is told assistive technology at once
 		// (putOffAccess), as a box they checked.
 		e.accessUrgent = true
+		// It may have changed the focused editor's selection, which the
+		// next frame offers as PRIMARY (updatePrimary).
+		e.primaryStale = true
+	case platform.PointerMove:
+		// A drag selects.
+		e.primaryStale = e.primaryStale || e.pressed != 0
 	}
 	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
 		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)

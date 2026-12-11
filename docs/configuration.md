@@ -108,6 +108,8 @@ Signed [auto-updates](updates.md). `publicKey` and one of `github` and
 | `url` | | instead of `github`, the HTTPS URL of a directory holding the updates |
 | `s3` | | the bucket that serves `url`, which `mygo build -upload` uploads to: `bucket`, and optionally `prefix`, its directory, `region` (default: `AWS_REGION`, else `us-east-1`), `endpoint`, of a compatible service such as Cloudflare R2, and `pathStyle` (see [publishing to S3](updates.md#publishing-to-s3)) |
 | `privateKey` | | the path of `mygo-update.key`, for `mygo build`; the `MYGO_UPDATER_PRIVATE_KEY` environment variable, holding the key, takes precedence |
+| `publicKeys` | | [post-quantum public keys](updates.md#post-quantum-signatures) by algorithm, such as `ml-dsa-65`, from `mygo keygen -algorithm`: updates are signed with each too, and apps install only updates each signed |
+| `privateKeys` | | the paths of their secret keys, by algorithm; `MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>`, as `MYGO_UPDATER_PRIVATE_KEY_ML_DSA_65`, takes precedence |
 | `changelog` | `CHANGELOG.md` when it exists | a Markdown file whose `## <version>` section becomes the release notes |
 | `deltas` | `3` | how many earlier versions get a [delta update](updates.md#delta-updates); `0` for none |
 

@@ -798,6 +798,25 @@ func (ed *textEdit) replaceText(start, end int, s string) {
 	ed.maxLen, ed.readOnly = maxLen, ro
 }
 
+// carry takes the caret, the selection and the history of edits of the
+// editor from, which a Dynamic remade ed in place of, when both edit the
+// same value or buffer and have the same text: the user goes on typing
+// where they were, and undo takes back what they typed before.
+func (ed *textEdit) carry(from any) {
+	old, ok := from.(*textEdit)
+	if !ok || old == ed || !ed.alive() || old.multi != ed.multi || old.value != ed.value || old.buf != ed.buf ||
+		old.composing != "" || ed.buf == nil && old.text != ed.text || ed.buf != nil && old.bver != ed.bver {
+		return
+	}
+	n := ed.n()
+	ed.caret, ed.anchor = min(old.caret, n), min(old.anchor, n)
+	ed.vis = old.vis
+	ed.goal, ed.goalX = false, 0
+	ed.moved()
+	ed.hist = old.hist
+	old.hist = textHistory{}
+}
+
 func (ed *textEdit) setSelection(start, end int) {
 	if !ed.alive() {
 		return
