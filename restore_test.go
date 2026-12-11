@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -72,6 +73,30 @@ func TestRestoredState(t *testing.T) {
 	if got := App.RestoredState(); got != nil {
 		t.Fatalf("a desktop restored %q", got)
 	}
+}
+
+// OnSaveState is safe from any goroutine: registering the provider
+// while writeState reads it on the main thread races nothing.
+func TestOnSaveStateRace(t *testing.T) {
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				App.OnSaveState(func() []byte { return nil })
+			}
+		}
+	}()
+	for range 200 {
+		onMain(func() { App.writeState() })
+	}
+	close(stop)
+	wg.Wait()
 }
 
 // KeepState writes the value down as it goes, and the next launch comes
