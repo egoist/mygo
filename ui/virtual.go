@@ -458,6 +458,7 @@ func (v *virtual[T, K]) scroll(dx, dy float32) bool {
 	// notches of a wheel on their way (wheelBy).
 	v.e.stopScroll(v.id)
 	v.e.stopWheel(v.id)
+	v.want, v.wantPart, v.wantFrames = -1, false, 0
 	if v.side != nil {
 		if v.e.mods&Shift != 0 && dx == 0 {
 			// Shift turns the wheel sideways.
@@ -730,7 +731,7 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 		h *= f
 	}
 	if v.fixed == 0 {
-		v.hs.set(r.i, h)
+		v.hs.setE(r.i, h, v.gen, v.w)
 	}
 	if v.whileShown != nil && v.whileShown(r.i) {
 		old, ok := v.shownH[r.key]
@@ -770,7 +771,7 @@ func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
 		set = false
 	}
 	if set && v.fixed == 0 {
-		v.hs.set(i, float32(h))
+		v.hs.setE(i, float32(h), v.gen, v.w)
 	}
 	top := y
 	if dir < 0 {
@@ -1067,19 +1068,17 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.landed()
 	}
 	if v.want >= 0 && v.want < v.n {
-		anchor, off := v.anchor, v.off
 		if v.wantPart {
 			capped = v.showPart(v.want, v.wantY, v.wantH, t)
 		} else {
 			capped = v.scrollTo(v.want, v.wantAlign, l, t)
 		}
-		moved := v.anchor != anchor || v.off != off
-		if capped && (moved || v.wantFrames == 0) && v.wantFrames < 600 {
+		if capped && v.wantFrames < v.n/virtualMaxRows+16 {
 			// Estimates stood in for measured rows: re-aim next
-			// layout while the walk still makes progress, with the
-			// rows this one measured known. The timer marks the list
-			// dirty at the next frame, so the re-aim does not spend
-			// this frame's mount budget again.
+			// layout while the frontier of measured rows grows
+			// toward the target. The timer marks the list dirty at
+			// the next frame, so the re-aim does not spend this
+			// frame's mount budget again.
 			v.wantFrames++
 			v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
 		} else {
@@ -1142,10 +1141,15 @@ func (v *virtual[T, K]) layout(full bool) {
 			// the bottom, measuring the rows above as they come.
 			v.off -= H - bottom
 			mounts := 0
+			capped = false
 			for v.off < 0 && v.anchor > 0 {
 				v.anchor--
-				h, _ := v.measuredHeight(v.anchor, &mounts)
+				h, est := v.measuredHeight(v.anchor, &mounts)
+				capped = capped || est
 				v.off += h + gap
+			}
+			if capped {
+				v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
 			}
 			v.off = max(v.off, 0)
 			continue
@@ -1507,11 +1511,12 @@ func (v *virtual[T, K]) stick(l, t float32) {
 }
 
 // measuredHeight is row j's height for a walk upward: fresh from the
-// row where it was made this pass, mounted and measured while mounts
-// remain under virtualMaxRows, estimated past it. Past the cap, a
-// bulk of zero-height rows would otherwise mount O(n) rows in one
-// frame to learn heights the estimate already states. The bool
-// reports an estimate was used.
+// row where it was made, recorded where its epoch (items generation
+// and width) is current, mounted and measured while mounts remain
+// under virtualMaxRows, estimated past it. Past the cap, a bulk of
+// zero-height rows would otherwise mount O(n) rows in one frame to
+// learn heights the estimate already states. The bool reports an
+// estimate was used.
 func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
 		return float64(v.fixed), false
@@ -1520,7 +1525,7 @@ func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if r := v.rows[v.keyOf(it)]; r != nil && r.i == j && (r.made == v.gen || v.same != nil && v.same(r.item, it)) {
 		return float64(v.size(r)), false // row() would reuse it: fresh size, no mount
 	}
-	if h, ok := v.hs.knownHeight(j); ok {
+	if h, ok := v.hs.knownHeight(j, v.gen, v.w); ok {
 		return h, false
 	}
 	if *mounts >= virtualMaxRows {
@@ -2246,10 +2251,15 @@ func (v *virtual[T, K]) keepHeld() {
 	gap := float64(v.gap)
 	v.anchor, v.off = i, float64(y)-h.y
 	mounts := 0
+	capped := false
 	for v.off < 0 && v.anchor > 0 {
 		v.anchor--
-		h, _ := v.measuredHeight(v.anchor, &mounts)
+		h, est := v.measuredHeight(v.anchor, &mounts)
+		capped = capped || est
 		v.off += h + gap
+	}
+	if capped {
+		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
 	}
 	v.off = max(v.off, 0)
 }

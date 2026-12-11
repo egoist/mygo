@@ -31,6 +31,12 @@ type heights struct {
 	h     [heightBlock]float32
 	known uint64
 	sum   float64
+	// gen and width stamp per row when its height was measured:
+	// items generation and view width. Recorded heights from another
+	// epoch still serve top() estimates, but only a current stamp
+	// counts as measured.
+	gen   [heightBlock]uint32
+	width [heightBlock]float32
 }
 
 // block returns where block b is or would go among the blocks, and
@@ -81,10 +87,11 @@ func (hs *rowHeights) localEstimate(i int) float64 {
 	return hs.estimate()
 }
 
-// knownHeight returns row i's measured height, if it was measured.
-func (hs *rowHeights) knownHeight(i int) (float64, bool) {
+// knownHeight returns row i's measured height, if it was measured
+// under the given items generation and width.
+func (hs *rowHeights) knownHeight(i int, gen uint32, width float32) (float64, bool) {
 	if k, ok := hs.block(i / heightBlock); ok {
-		if blk := hs.blocks[k]; blk.known&(1<<(i%heightBlock)) != 0 {
+		if blk := hs.blocks[k]; blk.known&(1<<(i%heightBlock)) != 0 && blk.gen[i%heightBlock] == gen && blk.width[i%heightBlock] == width {
 			return float64(blk.h[i%heightBlock]), true
 		}
 	}
@@ -147,8 +154,13 @@ func (hs *rowHeights) rowAt(y, gap float64) int {
 	return i
 }
 
-// set records that row i measured h.
-func (hs *rowHeights) set(i int, h float32) {
+// set records that row i measured h (no epoch: knownHeight never
+// trusts it as current).
+func (hs *rowHeights) set(i int, h float32) { hs.setE(i, h, 0, 0) }
+
+// setE records that row i measured h under items generation gen at
+// view width width.
+func (hs *rowHeights) setE(i int, h float32, gen uint32, width float32) {
 	if i < 0 || i >= hs.n {
 		return
 	}
@@ -160,11 +172,12 @@ func (hs *rowHeights) set(i int, h float32) {
 	}
 	blk := hs.blocks[k]
 	bit := uint64(1) << j
-	if blk.known&bit != 0 && blk.h[j] == h {
+	if blk.known&bit != 0 && blk.h[j] == h && blk.gen[j] == gen && blk.width[j] == width {
 		return
 	}
 	blk.known |= bit
 	blk.h[j] = h
+	blk.gen[j], blk.width[j] = gen, width
 	blk.total()
 	hs.dirty = true
 }
@@ -201,7 +214,7 @@ func (hs *rowHeights) shift(d int) {
 	for k, blk := range blocks {
 		for at := range heightBlock {
 			if blk.known&(1<<at) != 0 {
-				hs.set(ids[k]*heightBlock+at+d, blk.h[at])
+				hs.setE(ids[k]*heightBlock+at+d, blk.h[at], 0, 0)
 			}
 		}
 	}
