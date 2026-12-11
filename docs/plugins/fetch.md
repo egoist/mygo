@@ -130,11 +130,11 @@ try {
 - `redirect: "manual"` returns the redirect response itself, with its
   status and `Location`, instead of an opaque response. `"error"` rejects
   on a redirect, and `"follow"`, the default, follows up to 20 redirects
-  and sets `res.redirected` and `res.url`. A redirect from https to http
-  is refused, as is one to a non-http(s) URL: credentials and custom
-  headers would resend over plaintext on the first, whatever the
-  client's `CheckRedirect` or `Allow` decides (both are re-checked
-  around, so neither can rewrite a redirect into a downgrade).
+  and sets `res.redirected` and `res.url`. It refuses a redirect from
+  https to http, which would resend credentials and custom headers over
+  plaintext, and one to a URL that is not http(s), whatever the
+  client's `CheckRedirect` and `Allow` decide: the check runs before
+  and after them, so neither can rewrite a redirect into a downgrade.
   `"manual"` still returns such a response itself, unfollowed.
 - URLs whose scheme is not http or https, such as the app's own pages in
   builds (`mygo://localhost`), `data:` and `blob:` URLs, go to the
