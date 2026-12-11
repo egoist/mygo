@@ -257,6 +257,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		e.setPreferences(o.Preferences)
 	}
 	if o.Dark {
+		e.systemDark, e.systemDarkSet = true, true
 		e.setTheme(darkTheme)
 	}
 	if o.ReduceMotion {
