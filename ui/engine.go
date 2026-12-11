@@ -53,6 +53,11 @@ type engine struct {
 	// the appearance with, when the app set them (SetThemes).
 	themeSet bool
 	themes   [2]*Theme
+	// systemDark is the system's dark appearance where the host cannot
+	// say it itself, as a Tester's (SetDark records it), which
+	// systemTheme and SetThemes follow as a window follows the desktop's.
+	systemDark    bool
+	systemDarkSet bool
 	// lit is the theme the app set or the appearance chose, which theme
 	// is unless the window is not drawn active (inactive), when theme is
 	// its copy in its InactiveAccent, dim.
@@ -1418,7 +1423,12 @@ func (c *Context) SetThemes(light, dark *Theme) {
 		e.systemTheme()
 		return
 	}
-	// Elsewhere, as in a Tester, the appearance is the theme's.
+	// Elsewhere, as in a Tester, the appearance is what SetDark recorded
+	// of the system's, or the current theme's while nothing was recorded.
+	if e.systemDarkSet {
+		e.applySystemTheme(e.systemDark)
+		return
+	}
 	switch {
 	case e.themes[0] == nil:
 	case e.theme.Dark:
