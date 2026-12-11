@@ -378,6 +378,11 @@ func (h *windowHost) post(fn func()) {
 	}
 }
 
+func (h *windowHost) primarySelection() primarySelectionSurface {
+	s, _ := h.conn.Surface.(primarySelectionSurface)
+	return s
+}
+
 func (h *windowHost) clipboard() clipboard {
 	if h.conn.Clipboard == nil {
 		return nil

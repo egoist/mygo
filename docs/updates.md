@@ -82,12 +82,14 @@ Next to the installers of each platform it writes:
   each delta.
 
 Each file is signed twice. `signature2` signs what the file is with its
-SHA-256 digest: an archive or a delta, the target, the version it
-installs and, for a delta, the version it updates. So a feed cannot serve
-an older version's archive, or another platform's, as this one, though
-each is signed with your key. Apps check `signature2`; `signature` signs
-the digest alone, which apps built with an earlier MyGo check, so that
-they update to this release too.
+SHA-256 digest: the app's `identifier`, an archive or a delta, the target,
+the version it installs and, for a delta, the version it updates. So a
+feed cannot serve an older version's archive, another platform's, or
+another of your apps', as this one, though each is signed with your key,
+and a release that changes the `identifier` stops the updates of the
+copies installed before it. Apps check `signature2`; `signature` signs the
+digest alone, which apps built with an earlier MyGo check, so that they
+update to this release too.
 
 Without a key, `mygo build` builds the apps and skips the update files,
 but for the Linux archives, which [`install.sh`](distribution.md#the-install-script)
@@ -407,8 +409,8 @@ manifest's, so a service that writes its own manifests from those of
 and signatures stay: `signature2` too, of the archive and of each delta.
 An app refuses a manifest without it, so a service that copies the
 fields it knows, and not that one, stops its apps' updates. The
-statement `signature2` signs holds the version and the target, and for a
-delta the version it updates, not the URL, so those must stay as `mygo
+statement `signature2` signs holds the app's identifier, the version and
+the target, and for a delta the version it updates, not the URL, so those must stay as `mygo
 build` wrote them, and the files may be renamed. `SetSource(nil)` goes back to the feed.
 
 ## Where apps can update

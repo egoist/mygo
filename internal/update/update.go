@@ -118,8 +118,12 @@ func Verify(key ed25519.PublicKey, digest []byte, signature string) error {
 // File is what a file of an update is, which Signature2 signs with its
 // digest: the bare digest Signature signs says nothing of it, so a feed
 // could serve, signed with the app's key, the archive of an older version,
-// of another platform, or a delta as an archive.
+// of another platform, of another app signed with the same key, or a delta
+// as an archive.
 type File struct {
+	// App is the identifier of the app (mygo.config.ts' identifier): a
+	// developer may sign the updates of several apps with one key.
+	App string
 	// Kind is "archive" or "delta".
 	Kind string
 	// Target is the platform of the app, as darwin-arm64 or
@@ -133,7 +137,7 @@ type File struct {
 // Statement is the message that signs the file f of SHA-256 digest digest:
 // a line of the format, then one of each of f's fields and of the digest.
 func (f File) Statement(digest []byte) []byte {
-	return fmt.Appendf(nil, "mygo-update-file-1\nkind %s\ntarget %s\nversion %s\nfrom %s\nsha256 %x\n", f.Kind, f.Target, f.Version, f.From, digest)
+	return fmt.Appendf(nil, "mygo-update-file-2\napp %s\nkind %s\ntarget %s\nversion %s\nfrom %s\nsha256 %x\n", f.App, f.Kind, f.Target, f.Version, f.From, digest)
 }
 
 // SignFile signs the statement of the file f of SHA-256 digest digest.
@@ -145,7 +149,11 @@ func SignFile(key ed25519.PrivateKey, f File, digest []byte) string {
 // SHA-256 digest digest.
 func VerifyFile(key ed25519.PublicKey, f File, digest []byte, signature string) error {
 	if Verify(key, f.Statement(digest), signature) != nil {
-		return fmt.Errorf("the update is not signed with the app's key as the %s of %s for %s", f.Kind, f.Version, f.Target)
+		what := f.Version
+		if f.App != "" {
+			what = f.App + " " + f.Version
+		}
+		return fmt.Errorf("the update is not signed with the app's key as the %s of %s for %s", f.Kind, what, f.Target)
 	}
 	return nil
 }

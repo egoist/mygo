@@ -360,14 +360,19 @@ func main() {
 	if d := m.Deltas[0]; d.Size > m.Size/5 {
 		t.Errorf("the delta update takes %d bytes, the archive %d", d.Size, m.Size)
 	}
-	// Each file is signed as what it is: the archive of 1.1.0 for target,
-	// the delta from 1.0.0 to it.
+	// Each file is signed as what it is: the archive of 1.1.0 of this app
+	// for target, the delta from 1.0.0 to it, and as nothing else.
+	c, err := loadConfig(dir)
+	if err != nil || c.Identifier == "" {
+		t.Fatalf("the app's identifier: %q, %v", c.Identifier, err)
+	}
+	app := c.Identifier
 	for _, f := range []struct {
 		url, sig string
 		file     update.File
 	}{
-		{m.URL, m.Signature2, update.File{Kind: "archive", Target: target, Version: "1.1.0"}},
-		{m.Deltas[0].URL, m.Deltas[0].Signature2, update.File{Kind: "delta", Target: target, Version: "1.1.0", From: "1.0.0"}},
+		{m.URL, m.Signature2, update.File{App: app, Kind: "archive", Target: target, Version: "1.1.0"}},
+		{m.Deltas[0].URL, m.Deltas[0].Signature2, update.File{App: app, Kind: "delta", Target: target, Version: "1.1.0", From: "1.0.0"}},
 	} {
 		b, err := os.ReadFile(filepath.Join(serve, filepath.Base(f.url)))
 		if err != nil {
@@ -376,6 +381,11 @@ func main() {
 		sum := sha256.Sum256(b)
 		if err := update.VerifyFile(pub, f.file, sum[:], f.sig); err != nil {
 			t.Errorf("%s: %v", filepath.Base(f.url), err)
+		}
+		other := f.file
+		other.App = "com.example.other"
+		if update.VerifyFile(pub, other, sum[:], f.sig) == nil {
+			t.Errorf("%s is signed for another app too", filepath.Base(f.url))
 		}
 	}
 

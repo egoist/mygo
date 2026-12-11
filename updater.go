@@ -409,7 +409,7 @@ func installUpdate(ctx context.Context, get update.Getter, m update.Manifest, ke
 		return fmt.Errorf("invalid size %d", m.Size)
 	}
 	archive := filepath.Join(work, "update.tar.gz")
-	file := update.File{Kind: "archive", Target: updateTarget(), Version: m.Version}
+	file := update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: m.Version}
 	if err := download(ctx, get, m.URL, m.Size, file, m.Signature2, pub, archive, progress); err != nil {
 		return err
 	}
@@ -448,7 +448,7 @@ func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25
 		return fmt.Errorf("invalid size %d", d.Size)
 	}
 	path := filepath.Join(work, "update.delta")
-	file := update.File{Kind: "delta", Target: updateTarget(), Version: version, From: d.From}
+	file := update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: d.From}
 	if err := download(ctx, get, d.URL, d.Size, file, d.Signature2, pub, path, progress); err != nil {
 		return err
 	}

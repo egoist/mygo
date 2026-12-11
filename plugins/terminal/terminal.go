@@ -151,9 +151,9 @@ type Options struct {
 	OptionAsAlt bool
 	// CopyOnSelect copies what the pointer selects as the selection
 	// ends, and what Select All selects: CopyOnSelectClipboard to the
-	// clipboard, as Ghostty's copy-on-select = clipboard. Ghostty's
-	// primary, the selection clipboard of Linux, is not there: ui has
-	// none. SetCopyOnSelect changes it.
+	// clipboard, as Ghostty's copy-on-select = clipboard. On Linux the
+	// selection is always offered as PRIMARY too, as Ghostty's default
+	// copy-on-select = true. SetCopyOnSelect changes it.
 	CopyOnSelect CopyOnSelect
 	// Keybinds bind keys to actions over DefaultKeybinds, as Ghostty's
 	// keybind option: a binding replaces the defaults of its key and

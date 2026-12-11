@@ -300,6 +300,9 @@ func (sc *selScope) sync() {
 		sc.hooked = true
 		e.afterFrame(sc.check)
 	}
+	if primary := e.primarySelection(); primary != nil {
+		e.publishPrimary(primary, sc.el, sc.plainText(sc.shown))
+	}
 	if sc.sig != nil {
 		sc.sig.Set(sc.sig.Peek() + 1)
 	}
@@ -606,6 +609,12 @@ func (sc *selScope) copy() {
 			return
 		}
 	}
+	if cb := sc.e.host.clipboard(); cb != nil {
+		cb.WriteText(sc.plainText(parts))
+	}
+}
+
+func (sc *selScope) plainText(parts []SelectedText) string {
 	var out strings.Builder
 	for i, p := range parts {
 		if i > 0 {
@@ -618,9 +627,7 @@ func (sc *selScope) copy() {
 		}
 		out.WriteString(string([]rune(p.Text)[p.Start:p.End]))
 	}
-	if cb := sc.e.host.clipboard(); cb != nil {
-		cb.WriteText(out.String())
-	}
+	return out.String()
 }
 
 // key copies, selects all, and moves the selection's caret with Shift

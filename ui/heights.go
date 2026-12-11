@@ -163,6 +163,21 @@ func (hs *rowHeights) resize(n int) {
 	hs.dirty = true
 }
 
+// shift moves the heights known d rows down (up below 0), as rows came
+// or went above them, forgetting those that go past the ends.
+func (hs *rowHeights) shift(d int) {
+	ids, blocks := hs.ids, hs.blocks
+	hs.ids, hs.blocks = nil, nil
+	for k, blk := range blocks {
+		for at := range heightBlock {
+			if blk.known&(1<<at) != 0 {
+				hs.set(ids[k]*heightBlock+at+d, blk.h[at])
+			}
+		}
+	}
+	hs.dirty = true
+}
+
 // clear forgets every height.
 func (hs *rowHeights) clear() {
 	clear(hs.blocks)

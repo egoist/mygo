@@ -238,7 +238,7 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 	}
 	name := c.slug() + "-" + c.Version + "-" + target + ".tar.gz"
 	archive := filepath.Join(stage, name)
-	size, sig, sig2, err := writeSigned(archive, key, update.File{Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
+	size, sig, sig2, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
 		return update.WriteArchive(w, stage, entries)
 	})
 	if err != nil {
@@ -405,7 +405,7 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 	for i, base := range bases {
 		name := c.slug() + "-" + base.Version + "-to-" + c.Version + "-" + target + ".delta"
 		path := filepath.Join(stage, name)
-		d, err := writeDelta(get, key, base, filepath.Join(work, strconv.Itoa(i)), path, target, c.Version, newDir, newEntries)
+		d, err := writeDelta(get, key, base, filepath.Join(work, strconv.Itoa(i)), path, update.File{App: c.Identifier, Target: target, Version: c.Version}, newDir, newEntries)
 		switch {
 		case err != nil:
 			warnf("No delta update from %s for %s: %v", base.Version, target, err)
@@ -424,9 +424,9 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 }
 
 // writeDelta downloads the archive of base into work with get, checks that
-// it is signed with key, and writes the delta from it to the app of version
-// in newDir, the app of target, to path.
-func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, work, path, target, version, newDir string, newEntries []string) (update.Delta, error) {
+// it is signed with key, and writes the delta from it to the app in newDir,
+// the delta file (its From is base's version), to path.
+func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, work, path string, file update.File, newDir string, newEntries []string) (update.Delta, error) {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return update.Delta{}, err
 	}
@@ -451,8 +451,9 @@ func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, 
 		}
 		oldDir = filepath.Join(oldDir, all[0].Name())
 	}
-	size, sig, sig2, err := writeSigned(path, key, update.File{Kind: "delta", Target: target, Version: version, From: base.Version}, func(w io.Writer) error {
-		return update.WriteDelta(w, base.Version, version, oldDir, newDir, newEntries)
+	file.Kind, file.From = "delta", base.Version
+	size, sig, sig2, err := writeSigned(path, key, file, func(w io.Writer) error {
+		return update.WriteDelta(w, base.Version, file.Version, oldDir, newDir, newEntries)
 	})
 	if err != nil {
 		os.Remove(path)

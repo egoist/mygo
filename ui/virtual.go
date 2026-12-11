@@ -877,10 +877,23 @@ func (v *virtual[T, K]) sync() {
 	// Where the view was, as the heights known put it, for a scroll on its
 	// way to go on from where the anchor goes.
 	was := v.top(v.anchor) + v.off
+	moved := 0
+	if v.keyed && !v.keepOffset && v.n > 0 {
+		// Near where it was: rows came or went above, as older messages
+		// load. Sorted far away, the view stays where it was.
+		if i, ok := v.find(v.anchorKey, v.anchor, false); ok {
+			moved = i - v.anchor
+			v.anchor = i
+		}
+	}
 	if v.fixed == 0 {
-		// The heights known were of the rows at those indexes before. The
-		// rows kept are measured again as they are placed.
-		v.hs.clear()
+		// The heights known stay with the rows around the anchor, as
+		// before 1.0: items that run again unchanged keep the offset
+		// where it was. The rows placed are measured again.
+		if moved != 0 {
+			v.hs.resize(max(v.n, v.hs.n))
+			v.hs.shift(moved)
+		}
 	}
 	v.hs.resize(v.n)
 	if len(v.shownH) > 2*v.n+64 {
@@ -896,13 +909,6 @@ func (v *virtual[T, K]) sync() {
 			}
 		}
 		v.shownH = live
-	}
-	if v.keyed && !v.keepOffset && v.n > 0 {
-		// Near where it was: rows came or went above, as older messages
-		// load. Sorted far away, the view stays where it was.
-		if i, ok := v.find(v.anchorKey, v.anchor, false); ok {
-			v.anchor = i
-		}
 	}
 	if v.land != nil {
 		// A ScrollTo on its way lands on its item, wherever it went.

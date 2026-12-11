@@ -76,7 +76,9 @@ func (e *engine) updateTextInput() {
 			f.focusIn()
 		}
 	}
-	e.tellTextInput(e.windowInput(ed.inputState()))
+	state := ed.inputState()
+	e.tellTextInput(e.windowInput(state))
+	e.updatePrimary(ed, state)
 }
 
 // tellTextInput gives the platform the input method's state when it
