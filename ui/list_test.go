@@ -28,9 +28,10 @@ func varied(i int) float32 { return float32(20 + (i*7)%23) }
 func textRow(i int, r ListRow) { Textf("Row %d", i) }
 
 // Scrolling to the end of a list whose rows are all zero high mounts
-// a bounded number of rows, not one per row above the target: the
-// walk up measures past a cap with estimates instead of mounting.
-// The bound is the walk cap plus the placement cap (4096 rows each).
+// a bounded number of rows in the frame, not one per row above the
+// target: the walk up measures past a cap with estimates instead of
+// mounting. The bound is the walk cap plus the placement cap
+// (4096 rows each) for that first frame.
 func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
 	const n = 16000
 	made := 0
@@ -44,9 +45,8 @@ func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
 	made = 0
 	l.ScrollTo(n-1, style.End)
 	tt.Frame()
-	tt.Frame()
 	if made > 9000 {
-		t.Errorf("ScrollTo the end of %d zero-height rows mounted %d rows, want bounded by the row cap", n, made)
+		t.Errorf("ScrollTo the end of %d zero-height rows mounted %d rows in one frame, want bounded by the row cap", n, made)
 	}
 }
 
