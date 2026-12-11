@@ -471,6 +471,27 @@ export interface AndroidConfig {
    * activity under this name, the only one the launcher shows.
    */
   launcherAlias?: string;
+  /**
+   * The banner of Android TV's launcher, a 320x180dp PNG or vector drawable
+   * (`.xml`): with it the app has an entry on a TV's launcher
+   * (LEANBACK_LAUNCHER), and needs no touchscreen.
+   */
+  tvBanner?: string;
+  /** The Gradle Wrapper the build runs, which downloads Gradle on the first build. */
+  gradle?: AndroidGradle;
+}
+
+/** The Gradle Wrapper. */
+export interface AndroidGradle {
+  /**
+   * The URL of a directory serving Gradle's distributions as
+   * `https://services.gradle.org/distributions` does, such as a regional
+   * mirror's or a repository manager's: the wrapper downloads the version
+   * MyGo builds with, `gradle-<version>-bin.zip`, from there.
+   */
+  mirror?: string;
+  /** How long the wrapper waits on that download, in milliseconds (default: `10000`). */
+  networkTimeout?: number;
 }
 
 /** An icon of two layers. */

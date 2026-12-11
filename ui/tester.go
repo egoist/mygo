@@ -28,8 +28,9 @@ type Tester struct {
 	now  time.Time
 	from int
 	// writesFrom is the first of ownedWrites that are this Tester's,
-	// staticFrom of staticEffects, and storeFrom of storeWrites.
-	writesFrom, staticFrom, storeFrom int
+	// staticFrom of staticEffects, storeFrom of storeWrites, and
+	// disposedFrom of disposedMemos.
+	writesFrom, staticFrom, storeFrom, disposedFrom int
 	// held are the modifier keys held for the pointer's events
 	// (HoldModifiers).
 	held Modifiers
@@ -135,9 +136,9 @@ func (h *testHost) pending() bool {
 	defer h.mu.Unlock()
 	return len(h.posted) > 0
 }
-func (h *testHost) clipboard() clipboard { return &h.clip }
-func (h *testHost) now() time.Time       { return h.clock }
-func (h *testHost) wakeAt(time.Time)     {}
+func (h *testHost) clipboard() clipboard    { return &h.clip }
+func (h *testHost) now() time.Time          { return h.clock }
+func (h *testHost) wakeAt(time.Time) func() { return nil }
 
 func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) bool {
 	if !h.native {
@@ -214,6 +215,10 @@ func watchGraph() {
 	reactive.UntrackedRead = reportUntracked
 	reactive.WriteInOwnedScope = reportOwnedWrite
 	reactive.StoreWrittenOutside = reportStoreWrite
+	if reactive.DisposedMemoDiagnostics {
+		reactive.DisposedRead = reportDisposedRead
+		reactive.DisposedDepended = reportDisposedDepended
+	}
 	reportStatic = reportStaticEffect
 }
 
@@ -254,6 +259,10 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		h.remakes = newRemakeLog(e)
 	}
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites)}
+	if reactive.DisposedMemoDiagnostics {
+		t.disposedFrom = len(disposedMemos)
+		disposedFrom = t.disposedFrom
+	}
 	if !o.Now.IsZero() {
 		t.now = o.Now
 	}
@@ -262,6 +271,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		e.setPreferences(o.Preferences)
 	}
 	if o.Dark {
+		e.systemDark, e.systemDarkSet = true, true
 		e.setTheme(darkTheme)
 	}
 	if o.ReduceMotion {
