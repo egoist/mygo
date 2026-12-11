@@ -238,6 +238,29 @@ func TestPageViewDiagonalScrollsList(t *testing.T) {
 	}
 }
 
+// A finger creeping between the touch slop and the paging slop toward
+// a page drag presses nothing: the claim waits, and so must the click.
+func TestPageViewCreepClicksNothing(t *testing.T) {
+	page := ui.NewSignal(0)
+	clicks := 0
+	tt := ui.NewTester(func() {
+		PageView(page, 3, func(i int) {
+			ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(60)).OnClick(func() { clicks++ })
+				ui.Box().Style(style.Width(style.Fill), style.Height(2000), style.NoShrink(true))
+			})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 400, 400)
+	tt.FingerDown(ui.Point{X: 200, Y: 30})
+	tt.FingerMove(ui.Point{X: 188, Y: 30}) // 12 DIPs: past touch slop, short of paging slop
+	advance(tt, 200*time.Millisecond)
+	tt.FingerUp(ui.Point{X: 188, Y: 30})
+	advance(tt, time.Second)
+	if clicks != 0 {
+		t.Errorf("a creep toward a page drag clicked %d times", clicks)
+	}
+}
+
 // A flick flips a page only past 25 DIPs of travel at over 400 DIPs a
 // second, as ViewPager's minimum fling distance and velocity say: a
 // fast flick that barely travelled stays.
