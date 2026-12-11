@@ -357,10 +357,30 @@ func TestStyleSheetsDeepAncestors(t *testing.T) {
 		{"a > rect", color.RGBA{255, 0, 0, 255}},
 		{"b > rect", color.RGBA{0, 0, 0, 255}},
 		{"a a > rect", color.RGBA{255, 0, 0, 255}},
+		{"a :root rect", color.RGBA{0, 0, 0, 255}},                    // :root has no a above it
+		{strings.Repeat("a ", 70) + "rect", color.RGBA{0, 0, 0, 255}}, // more parts than depth
 	} {
 		img := draw(t, deep(tc.sel), 1, 1)
 		if got := at(img, 0, 0); got != tc.want {
 			t.Errorf("%q: %v, want %v", tc.sel, got, tc.want)
+		}
+	}
+	// Strictness and mixed combinators over a shallow chain.
+	shallow := func(sel string, na int) string {
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><style>` + sel + `{fill:#f00}</style>` +
+			strings.Repeat("<a>", na) + `<rect width="1" height="1"/>` + strings.Repeat("</a>", na) + `</svg>`
+	}
+	for i, tc := range []struct {
+		src  string
+		want color.RGBA
+	}{
+		{shallow("a a rect", 1), color.RGBA{0, 0, 0, 255}}, // one a cannot satisfy two parts
+		{shallow("a a rect", 2), color.RGBA{255, 0, 0, 255}},
+		{`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><style>a > g rect{fill:#f00}</style><a><g><a><rect width="1" height="1"/></a></g></a></svg>`, color.RGBA{255, 0, 0, 255}},
+	} {
+		img := draw(t, tc.src, 1, 1)
+		if got := at(img, 0, 0); got != tc.want {
+			t.Errorf("case %d %q: %v, want %v", i, tc.src[:60], got, tc.want)
 		}
 	}
 }
