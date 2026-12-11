@@ -4091,7 +4091,12 @@ closed window is retained.
   and `maxW2`/`maxH2` → `mw2`/`mh2`, stamped by layout pass `mpass`/`mpass2`)
   so flex parents measuring a child unconstrained and then constrained hit the
   cache on subsequent frames; `arrange` skips any clean subtree whose assigned
-  size did not change. Virtual containers (`flagVirtual`, `virtualLayout` in
+  size did not change. A container with one child to lay out whose box
+  cannot change (a relayout boundary, or a row of a scroll view whose
+  content keeps its height) arranges that child alone, not its siblings
+  (`tryFastArrange`): a child's own `dirtyLayout` says what is in it
+  changed, as a restyle that may move it among its siblings marks its
+  parent's `dirtyKid` many (`reslot`). Virtual containers (`flagVirtual`, `virtualLayout` in
   `ui/virtual.go`, backing `List`, `Table`, `Tree`, and `GridView`, plus
   `Placer` in `ui/hooks.go` for `ui/editor`) materialize only the rows in view
   plus `virtualOverscan` (2), anchor their scroll position by an anchor row

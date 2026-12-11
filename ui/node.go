@@ -1084,6 +1084,7 @@ func (e *engine) restyle(id nodeID) {
 		// Own layout-affecting style (including inherited text metrics) changed:
 		// its box in its parent may change.
 		n.tight = false
+		defer e.reslot(id)
 	}
 	if d&(dirtyInherit|dirtyText) != 0 {
 		e.bumpTextStyle()
@@ -1108,6 +1109,17 @@ func (e *engine) restyle(id nodeID) {
 		d = d&^dirtyPaint | dirtyRedraw
 	}
 	e.mark(id, d)
+}
+
+// reslot has the parent of id, whose style changed what places it
+// among its siblings (its margins, its alignment, its offsets), lay out
+// all its children as id is laid out next, not id alone in its place
+// (tryFastArrange): id's own layout bit tells this from a change of
+// what is in it, as a text's words.
+func (e *engine) reslot(id nodeID) {
+	if p := e.n(id).parent; p != 0 && layoutDirty(e.n(p)) {
+		e.n(p).dirtyKid = dirtyKidMany
+	}
 }
 
 // reposes reports whether a change of style from a to b changes the
