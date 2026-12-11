@@ -180,8 +180,9 @@ func (el Element) DragAxis(d style.Axis) Element {
 	return el
 }
 
-// OnLongPress runs fn when a finger holds the element still for half a
-// second, on a touch screen: the press then clicks nothing as it lifts.
+// OnLongPress runs fn when a finger holds the element still for the
+// long press timeout, on a touch screen: the press then clicks nothing
+// as it lifts.
 func (el Element) OnLongPress(fn func()) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -437,13 +438,20 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			if d := f.dragAlong(t.x0, t.y0, axis, toward); d != 0 && d != e.pressed {
 				// A DragAxis drag claims at the paging slop, two to
 				// one, as ViewPager intercepts: a slightly diagonal
-				// scroll belongs to what scrolls under it.
-				if math.Hypot(float64(dx), float64(dy)) < float64(e.pagingTouchSlop()) {
-					return t.waiting
-				}
+				// scroll belongs to what scrolls under it. Past the
+				// touch slop nothing presses while the claim waits.
 				dom, cross := abs32(dx), abs32(dy)
 				if axis == panY {
 					dom, cross = cross, dom
+				}
+				if dom <= e.pagingTouchSlop() {
+					if t.waiting {
+						t.waiting = false
+						f.stopTimers()
+					} else {
+						f.cancelPress()
+					}
+					return true
 				}
 				if dom > 2*cross {
 					// What drags that way around what the finger pressed
@@ -1336,7 +1344,7 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 	return 0
 }
 
-// longPress is a finger held still for longPressDelay.
+// longPress is a finger held still for the long press timeout.
 func (f *fingers) longPress() {
 	e, t := f.e, &f.t
 	f.holdTimer = nil
