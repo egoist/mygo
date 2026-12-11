@@ -1237,7 +1237,8 @@ func (f *fingers) flingStep(now time.Time) bool {
 			if f.canOverscroll(fl.target, 0) {
 				vx = fl.vx
 			}
-			if f.canOverscroll(fl.target, 1) {
+			// Momentum stops at a pull to refresh's top; only a finger arms it.
+			if f.canOverscroll(fl.target, 1) && (fl.vy >= 0 || !f.pulls(fl.target)) {
 				vy = fl.vy
 			}
 			if vx != 0 || vy != 0 {
