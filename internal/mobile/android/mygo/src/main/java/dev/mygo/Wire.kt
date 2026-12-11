@@ -146,6 +146,11 @@ class ThemeReply(
     @JvmField var reduceTransparency: Boolean = false,
     @JvmField var increaseContrast: Boolean = false,
     @JvmField var textScale: Double = 0.0,
+    @JvmField var touchSlop: Double = 0.0,
+    @JvmField var pagingTouchSlop: Double = 0.0,
+    @JvmField var longPressTimeout: Long = 0L,
+    @JvmField var minimumFlingVelocity: Double = 0.0,
+    @JvmField var maximumFlingVelocity: Double = 0.0,
 ) {
     fun encode(w: WireWriter) {
         w.bool(dark)
@@ -154,6 +159,11 @@ class ThemeReply(
         w.bool(reduceTransparency)
         w.bool(increaseContrast)
         w.float(textScale)
+        w.float(touchSlop)
+        w.float(pagingTouchSlop)
+        w.int(longPressTimeout)
+        w.float(minimumFlingVelocity)
+        w.float(maximumFlingVelocity)
     }
 }
 

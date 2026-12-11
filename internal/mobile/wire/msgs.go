@@ -257,12 +257,17 @@ func (m *Theme) Encode(w *Writer) {
 func (*Theme) Wait() bool { return true }
 
 type ThemeReply struct {
-	Dark               bool
-	Accent             int
-	ReduceMotion       bool
-	ReduceTransparency bool
-	IncreaseContrast   bool
-	TextScale          float64
+	Dark                 bool
+	Accent               int
+	ReduceMotion         bool
+	ReduceTransparency   bool
+	IncreaseContrast     bool
+	TextScale            float64
+	TouchSlop            float64
+	PagingTouchSlop      float64
+	LongPressTimeout     int
+	MinimumFlingVelocity float64
+	MaximumFlingVelocity float64
 }
 
 func (m *ThemeReply) Decode(r *Reader) {
@@ -272,6 +277,11 @@ func (m *ThemeReply) Decode(r *Reader) {
 	m.ReduceTransparency = r.Bool()
 	m.IncreaseContrast = r.Bool()
 	m.TextScale = r.Float()
+	m.TouchSlop = r.Float()
+	m.PagingTouchSlop = r.Float()
+	m.LongPressTimeout = r.Int()
+	m.MinimumFlingVelocity = r.Float()
+	m.MaximumFlingVelocity = r.Float()
 }
 
 // SetAppearance is the appearance the app asks for: "light", "dark" or "system".

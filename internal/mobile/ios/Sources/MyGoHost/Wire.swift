@@ -127,6 +127,11 @@ public struct ThemeReply {
     public var reduceTransparency: Bool = false
     public var increaseContrast: Bool = false
     public var textScale: Double = 0
+    public var touchSlop: Double = 0
+    public var pagingTouchSlop: Double = 0
+    public var longPressTimeout: Int = 0
+    public var minimumFlingVelocity: Double = 0
+    public var maximumFlingVelocity: Double = 0
     public init() {}
     func encode(_ w: inout WireWriter) {
         w.bool(dark)
@@ -135,6 +140,11 @@ public struct ThemeReply {
         w.bool(reduceTransparency)
         w.bool(increaseContrast)
         w.float(textScale)
+        w.float(touchSlop)
+        w.float(pagingTouchSlop)
+        w.int(longPressTimeout)
+        w.float(minimumFlingVelocity)
+        w.float(maximumFlingVelocity)
     }
 }
 

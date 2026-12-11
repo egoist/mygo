@@ -32,6 +32,8 @@ var calls = []msg{
 	{name: "Theme", doc: "the appearance and the accessibility preferences", wait: true, reply: []field{
 		f("Dark", "bool"), f("Accent", "int"), f("ReduceMotion", "bool"), f("ReduceTransparency", "bool"),
 		f("IncreaseContrast", "bool"), f("TextScale", "float"),
+		f("TouchSlop", "float"), f("PagingTouchSlop", "float"), f("LongPressTimeout", "int"),
+		f("MinimumFlingVelocity", "float"), f("MaximumFlingVelocity", "float"),
 	}},
 	{name: "SetAppearance", doc: `the appearance the app asks for: "light", "dark" or "system"`, args: []field{f("Source", "string")}},
 	{name: "Screen", doc: "the screen's size in DIPs and scale", wait: true, reply: []field{
