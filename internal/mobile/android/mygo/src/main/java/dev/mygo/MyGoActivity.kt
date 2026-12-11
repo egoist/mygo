@@ -117,7 +117,7 @@ class MyGoActivity : ComponentActivity() {
         lastConfig = Configuration(c)
         if (old == null) return
         val diff = old.diff(c)
-        if (diff and (ActivityInfoChanges.UI_MODE or ActivityInfoChanges.FONT_SCALE) != 0) {
+        if (diff and (ActivityInfoChanges.UI_MODE or ActivityInfoChanges.FONT_SCALE or ActivityInfoChanges.DENSITY) != 0) {
             HostImpl.applyBars()
             Navigation.themeChanged()
             Go.send(Event.themeChanged())
@@ -161,4 +161,5 @@ private object ActivityInfoChanges {
     const val LOCALE = android.content.pm.ActivityInfo.CONFIG_LOCALE
     const val UI_MODE = android.content.pm.ActivityInfo.CONFIG_UI_MODE
     const val FONT_SCALE = android.content.pm.ActivityInfo.CONFIG_FONT_SCALE
+    const val DENSITY = android.content.pm.ActivityInfo.CONFIG_DENSITY
 }
