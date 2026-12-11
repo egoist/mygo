@@ -299,43 +299,56 @@ func (s *selector) match(e *elem) bool {
 	if n == 1 {
 		return true
 	}
-	// The parts match along e's ancestor chain, root first, e last:
-	// each part at its own element, the subject at e. dp[j] is
-	// whether the parts so far end at chain[j]. Dynamic programming
-	// keeps this polynomial where backtracking over ancestor choices
-	// is exponential in parts and depth.
+	// The parts before the subject match e's ancestors, each at its own
+	// element. Going up from e, reach[j] is whether the parts from k on
+	// match with parts[k] at chain[j], the j-th element up. Dynamic
+	// programming keeps this parts times depth, where backtracking over
+	// the choices of ancestors is exponential in both; it asks a part
+	// only where the parts below it reach, and stops at the first match.
 	depth := 0
 	for p := e; p != nil; p = p.parent {
 		depth++
 	}
 	if n > depth {
-		return false // every part needs its own element of the chain
+		return false // every part needs its own element
 	}
-	chain := make([]*elem, 0, depth)
+	// Most documents are shallow: their chains fit on the stack.
+	var chainBuf [32]*elem
+	var reachBuf, nextBuf [32]bool
+	chain, reach, next := chainBuf[:0], reachBuf[:0], nextBuf[:0]
+	if depth > len(chainBuf) {
+		chain, reach, next = make([]*elem, 0, depth), make([]bool, 0, depth), make([]bool, 0, depth)
+	}
+	chain, reach, next = chain[:depth], reach[:depth], next[:depth]
+	j := 0
 	for p := e; p != nil; p = p.parent {
-		chain = append(chain, p)
+		chain[j] = p
+		j++
 	}
-	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
-		chain[i], chain[j] = chain[j], chain[i]
-	}
-	dp := make([]bool, len(chain))
-	next := make([]bool, len(chain))
-	for j, p := range chain {
-		dp[j] = s.parts[0].match(p)
-	}
-	for k := 1; k < n; k++ {
-		above := false // any dp at an element above the previous one
-		for j, p := range chain {
-			if s.child[k-1] {
-				next[j] = j > 0 && dp[j-1] && s.parts[k].match(p)
-			} else {
-				next[j] = above && s.parts[k].match(p)
-				above = above || dp[j]
+	reach[0] = true
+	for k := n - 2; k >= 0; k-- {
+		clear(next)
+		found, below := false, false
+		// parts[k] needs an element for each part above it.
+		for j := 1; j < depth-k; j++ {
+			ok := reach[j-1]
+			if !s.child[k] {
+				below = below || ok
+				ok = below
+			}
+			if ok && s.parts[k].match(chain[j]) {
+				if k == 0 {
+					return true
+				}
+				next[j], found = true, true
 			}
 		}
-		dp, next = next, dp
+		if !found {
+			return false
+		}
+		reach, next = next, reach
 	}
-	return dp[len(chain)-1]
+	return false
 }
 
 // parse adds the rules of a style sheet, in media.
