@@ -593,7 +593,8 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         }
 
         private fun key(code: Int, e: KeyEvent, down: Boolean): Boolean {
-            val name = keyNames[code] ?: e.unicodeChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
+            val keyChar = e.getUnicodeChar(e.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK).inv())
+            val name = keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
             var mods = 0L
             if (e.isShiftPressed) mods = mods or 1
             if (e.isCtrlPressed) mods = mods or 2
@@ -638,6 +639,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                 "done" -> EditorInfo.IME_ACTION_DONE
                 else -> if (c.multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE
             }
+            if (c.keyboard == "ascii") info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_FORCE_ASCII
             if (c.multiline && c.returnKey.isEmpty()) info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_ENTER_ACTION
             info.initialSelStart = c.selStart.toInt()
             info.initialSelEnd = c.selEnd.toInt()

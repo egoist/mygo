@@ -461,6 +461,12 @@ func makeRow[T any](e *engine, r *forRow[T], fn func()) {
 	ok = true
 }
 
+// rowsPlaced hears a For settle its rows, which came, went or moved, with
+// its group: what numbers elements by their places follows them, as a row
+// of tabs does (choiceBase), the first of which sets it, so that apps
+// without one link none of it.
+var rowsPlaced func(e *engine, id nodeID)
+
 // For makes a row of elements for each item, with row, keyed by key: when
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
@@ -596,6 +602,9 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 					// Back, from where it is.
 					e.ext[r.group].owner = nil
 					e.motion.revive(e, r.group)
+					if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
+						reactive.SetOwnerExiting(r.owner, false)
+					}
 					rows[k] = r
 				} else {
 					r = nil
@@ -650,6 +659,9 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				e.insert(id, g, before)
 			}
 			before = g
+		}
+		if rowsPlaced != nil {
+			rowsPlaced(e, id)
 		}
 	}
 	// Once the group went, the rows' bindings go with what updates them.

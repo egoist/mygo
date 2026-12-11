@@ -415,8 +415,10 @@ type TextInputState struct {
 	ShowKeyboard uint32
 }
 
-// TextTraits describe a text input to on-screen keyboards, as phones have.
-// Other platforms ignore them. Zero values are the keyboard's defaults.
+// TextTraits describe a text input to on-screen keyboards. On macOS and
+// Windows, ASCII keyboard kinds also start the input in alphanumeric mode
+// while leaving the input method available. Zero values are the keyboard's
+// defaults.
 type TextTraits struct {
 	Keyboard    KeyboardKind
 	ReturnKey   ReturnKeyKind
@@ -438,7 +440,20 @@ const (
 	KeyboardPhone
 	KeyboardURL
 	KeyboardSearch
+	// KeyboardASCII requests a keyboard capable of entering ASCII characters.
+	KeyboardASCII
 )
+
+// ASCII reports whether the kind starts in alphanumeric mode on desktops
+// that support it.
+func (k KeyboardKind) ASCII() bool {
+	switch k {
+	case KeyboardASCII, KeyboardEmail, KeyboardURL, KeyboardNumber, KeyboardDecimal, KeyboardPhone:
+		return true
+	default:
+		return false
+	}
+}
 
 // ReturnKeyKind is what the return key of an on-screen keyboard says.
 type ReturnKeyKind uint8
@@ -770,6 +785,10 @@ type SurfaceEvent struct {
 	// has no hover: a drag of one pans what scrolls under it, and no
 	// pointer stays over the content after it lifts.
 	Touch bool
+	// TouchTime is when the finger was where the event says, in seconds
+	// of the host's monotonic clock (iOS's and Android's event times), or 0
+	// where the host gives none.
+	TouchTime float64
 	// Paced marks a SurfaceFrame of frames following each other at the
 	// display's refreshes (PacedSurface): the content may draw it later,
 	// once the display can take it, which it tells by returning true from
