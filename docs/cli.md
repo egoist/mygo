@@ -387,6 +387,7 @@ to the configuration.
 |---|---|
 | `-o` | the directory to write the keys to (default: `mygo/update-keys` in the user's configuration directory) |
 | `-force` | replaces existing keys |
+| `-algorithm` | the algorithm of the keys: `ed25519` (default), or a [post-quantum](updates.md#post-quantum-signatures) one such as `ml-dsa-65` or `slh-dsa-sha2-128s`, whose pair is `mygo-update-<algorithm>.key` and `.pub`, for `updates.publicKeys`; repeat it for several |
 
 ## mygo doctor
 
@@ -410,6 +411,7 @@ Prints the version of the CLI.
 | `GOFLAGS` | Go's flags; `mygo build` adds the tags of its `-tags=…` to its own, such as `-tags=mygo_nowebview` for an app [without a webview](ui/windows.md#no-webview) |
 | `MYGO_INSPECTOR` | `1` keeps the [inspector of native UI](ui/inspector.md) in production builds of `mygo build`, which leave it out |
 | `MYGO_UPDATER_PRIVATE_KEY` | the secret key that signs updates, for `mygo build` |
+| `MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>` | the secret key of a [post-quantum](updates.md#post-quantum-signatures) algorithm of `updates.publicKeys`, as `MYGO_UPDATER_PRIVATE_KEY_ML_DSA_65` |
 | `MYGO_WINDOWS_CERTIFICATE_PASSWORD` | the password of `windows.certificate`, for `mygo build` |
 | `MYGO_CLI_BINARY` | a build of the CLI for the `mygo-cli` package to run |
 | `MYGO_ENV` | `production` makes an app behave like a production build, e.g. without the web inspector |

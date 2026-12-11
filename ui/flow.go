@@ -247,9 +247,13 @@ func (d *dynamic) run(fn func()) {
 	// change remakes what holds it, as a disclosure expanding a pane, keeps
 	// the keyboard.
 	var focus focusPath
+	var from any // the focused element's widget, as a text input's editor
 	refocus, visible := false, e.focusVisible
 	if d.shown != nil && e.focused != 0 && e.focused != id && e.within(e.focused, id) {
 		focus, refocus = e.pathOf(e.focused)
+		if x := e.ext[e.focused]; x != nil {
+			from = x.widget
+		}
 	}
 	// Made in an owner of its own, kept only once fn ran through: the
 	// first run in place, the next aside, in a group of their own,
@@ -329,10 +333,23 @@ func (d *dynamic) run(fn func()) {
 			}
 			if n := e.at(focus); n != 0 && e.n(n).flags&(flagFocusable|flagTextInput) != 0 {
 				e.setFocus(n, visible)
+				// A text input editing the same text goes on where the
+				// one before left it: its caret, its selection and its
+				// history of edits.
+				if x := e.ext[n]; x != nil && from != nil {
+					if c, ok := x.widget.(editCarrier); ok {
+						c.carry(from)
+					}
+				}
 			}
 		})
 	}
 }
+
+// editCarrier is the editor of a text input, which takes the caret, the
+// selection and the history of edits of the one a Dynamic remade it in
+// place of.
+type editCarrier interface{ carry(from any) }
 
 // kept returns the element that keeps what is made in id: the Dynamic's
 // own group for the group it builds a later run in aside, which goes once

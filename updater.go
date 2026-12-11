@@ -32,11 +32,14 @@ import (
 // Set by `mygo build` with -ldflags -X when mygo.config.ts configures updates:
 // the manifest of this build's target, or with a tag prefix on GitHub its
 // feed in the newest tagged release (update.TaggedFeed), the public key
-// updates must be signed with, and the target the build is of, as
+// updates must be signed with, the post-quantum public keys of
+// updates.publicKeys, which must have signed them too
+// (pq.FormatKeys), and the target the build is of, as
 // darwin-universal, which its updates are signed for.
 var (
 	packageUpdateFeed   string
 	packageUpdateKey    string
+	packageUpdateKeys   string
 	packageUpdateTarget string
 )
 
@@ -283,6 +286,10 @@ func checkUpdate(ctx context.Context, src UpdateSource, key, current string, pre
 	if update.Compare(m.Version, current) <= 0 {
 		return nil, nil
 	}
+	// Not offered when Install would refuse it for want of a signature.
+	if name := update.MissingSignature(packageUpdateKeys, m.Signatures); name != "" {
+		return nil, fmt.Errorf("mygo: checking for updates: the manifest of %s has no %s signature", m.Version, name)
+	}
 	notes := m.NotesSince(current)
 	m.Changelog = nil // The installer only needs the archive and delta metadata.
 	up := &Update{Version: m.Version, Notes: notes, manifest: m, key: key, current: current, source: src}
@@ -410,7 +417,7 @@ func installUpdate(ctx context.Context, get update.Getter, m update.Manifest, ke
 	}
 	archive := filepath.Join(work, "update.tar.gz")
 	file := update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: m.Version}
-	if err := download(ctx, get, m.URL, m.Size, file, m.Signature2, pub, archive, progress); err != nil {
+	if err := download(ctx, get, m.URL, m.Size, file, m.Signature2, m.Signatures, pub, archive, progress); err != nil {
 		return err
 	}
 	f, err := os.Open(archive)
@@ -449,7 +456,7 @@ func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25
 	}
 	path := filepath.Join(work, "update.delta")
 	file := update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: d.From}
-	if err := download(ctx, get, d.URL, d.Size, file, d.Signature2, pub, path, progress); err != nil {
+	if err := download(ctx, get, d.URL, d.Size, file, d.Signature2, d.Signatures, pub, path, progress); err != nil {
 		return err
 	}
 	f, err := os.Open(path)
@@ -467,8 +474,9 @@ func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25
 }
 
 // download fetches url, the update file file, with get into the file path
-// and checks its size and the signature of its statement.
-func download(ctx context.Context, get update.Getter, url string, size int64, file update.File, signature string, pub ed25519.PublicKey, path string, progress func(downloaded, total int64)) error {
+// and checks its size and the signatures of its statement: signature, with
+// pub, and sigs, with the post-quantum keys the app was built with.
+func download(ctx context.Context, get update.Getter, url string, size int64, file update.File, signature string, sigs []update.Signature, pub ed25519.PublicKey, path string, progress func(downloaded, total int64)) error {
 	body, err := get(ctx, url)
 	if err != nil {
 		return err
@@ -489,8 +497,27 @@ func download(ctx context.Context, get update.Getter, url string, size int64, fi
 	if n != size {
 		return fmt.Errorf("downloaded %d bytes, want %d", n, size)
 	}
-	return update.VerifyFile(pub, file, sum.Sum(nil), signature)
+	digest := sum.Sum(nil)
+	if err := update.VerifyFile(pub, file, digest, signature); err != nil {
+		return err
+	}
+	if packageUpdateKeys == "" {
+		return nil
+	}
+	if verifyPostQuantum == nil {
+		// Built with the keys but without the tag mygo build gives them:
+		// what would check them is missing, and nothing installs unchecked.
+		return errors.New("this build cannot check the post-quantum signatures of its updates: build it with mygo build")
+	}
+	return verifyPostQuantum(packageUpdateKeys, file, digest, sigs)
 }
+
+// verifyPostQuantum checks that the post-quantum public keys keys
+// (pq.FormatKeys) signed the statement of the file f of SHA-256 digest
+// digest, with sigs. Set in the builds of apps with post-quantum keys alone
+// (the build tag mygo_updates_pq of updater_pq.go), so that other apps link
+// no post-quantum cryptography.
+var verifyPostQuantum func(keys string, f update.File, digest []byte, sigs []update.Signature) error
 
 // stagedUpdate is a new version of the app bundle target, at bundle in
 // work, a directory next to target that the update was made in, and the

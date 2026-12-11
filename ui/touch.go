@@ -216,8 +216,10 @@ type overState struct {
 	// rather than moves (overscrollStretch).
 	shown     [2]float32
 	barsUntil time.Time
-	// fired says a pull refreshed, as the finger lifted.
-	fired bool
+	// fired says a pull refreshed, as the finger lifted; thrown that a
+	// fling took it past its ends, not a finger, which shows no pull to
+	// refresh's indicator.
+	fired, thrown bool
 }
 
 // touchPan is the finger on the screen.
@@ -916,6 +918,7 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 		return went != 0
 	}
 	o.raw[axis] = left
+	o.thrown = false
 	f.setOver(id, o, axis)
 	return true
 }
@@ -1101,6 +1104,7 @@ func (f *fingers) catchBounces() {
 				o.raw[axis] = f.rawFor(id, axis, o.over[axis])
 			}
 			o.v = [2]float32{}
+			o.thrown = false
 			f.caught = append(f.caught, id)
 		}
 	}
@@ -1237,11 +1241,16 @@ func (f *fingers) flingStep(now time.Time) bool {
 			if f.canOverscroll(fl.target, 0) {
 				vx = fl.vx
 			}
-			if f.canOverscroll(fl.target, 1) {
+			// Only a finger pulls a pull to refresh: on Android momentum
+			// stops at its top, as SwipeRefreshLayout takes no flings; on
+			// iOS it bounces there as any scroll view, its indicator
+			// hidden.
+			if f.canOverscroll(fl.target, 1) && (fl.vy >= 0 || !f.pulls(fl.target) || overscrollKind != overscrollStretch) {
 				vy = fl.vy
 			}
 			if vx != 0 || vy != 0 {
 				f.startBounce(fl.target, vx, vy)
+				f.state(fl.target).thrown = true
 			}
 		}
 		return false
@@ -1467,6 +1476,9 @@ func (f *fingers) paint(p *Painter, id nodeID, box Rect) {
 	}
 	pulled := -o.over[1]
 	spinning := f.refreshHold(id) != 0
+	if o.thrown && !spinning {
+		return
+	}
 	alpha := min(pulled/refreshPull, 1)
 	cx, cy := box.X+box.W/2, box.Y+pulled/2
 	if overscrollKind == overscrollStretch {

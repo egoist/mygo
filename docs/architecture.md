@@ -2530,7 +2530,10 @@ as in Tauri:
   (`.mygo/dev/relaunch-args`), and `mygo dev` starts the same build again
   with them, also when that happens before it was ready.
 - Updates (`updater.go`, `internal/update`, `cmd/mygo/updates.go`), in pure
-  Go on every platform. `mygo keygen` creates an Ed25519 key pair; with
+  Go on every platform. `mygo keygen` creates an Ed25519 key pair, and
+  with `-algorithm` an ML-DSA or SLH-DSA one for `updates.publicKeys`,
+  whose signatures `internal/update/pq` makes and checks; only builds with
+  such keys link it (the tag `mygo_updates_pq`, `updater_pq.go`); with
   `updates` in the configuration (the public key, and a GitHub repository or a base
   URL) `mygo build` links the manifest URL of the target and the public key
   into the app, and when the private key is available
