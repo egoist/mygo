@@ -515,6 +515,9 @@ type lineCaret struct {
 	carets   []float32
 	stops    []caretStop
 	upstream []float32
+	// up and down hold whether the line's glyph clusters never fall
+	// and never rise in visual order, for AppendSelection's seek.
+	up, down bool
 }
 
 // Glyph is a positioned glyph.

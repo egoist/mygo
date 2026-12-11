@@ -707,11 +707,9 @@ func (a *Application) OnWindowCreated(fn func(w *Window)) (off func()) {
 // other sessions, or some kinds of data.
 func (a *Application) ClearBrowsingData() error {
 	needsApp("App.ClearBrowsingData")
-	ch := make(chan error, 1)
-	onMain(func() {
-		backend().App().ClearBrowsingData(nil, platform.SiteDataAll, func(err error) { deliver(ch, err) })
-	})
-	return await(ch)
+	return nativeCall(func(done func(nativeResult)) {
+		backend().App().ClearBrowsingData(nil, platform.SiteDataAll, func(err error) { done(nativeResult{err: err}) })
+	}).err
 }
 
 // Dock controls the application's Dock icon (macOS). Its methods do

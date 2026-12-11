@@ -774,6 +774,9 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 // replaceText puts s in place of the runes from start to end as the
 // app's edit, a step of undo of its own (ReplaceText).
 func (ed *textEdit) replaceText(start, end int, s string) {
+	if !ed.alive() {
+		return
+	}
 	n := ed.n()
 	start, end = max(0, min(start, n)), max(0, min(end, n))
 	start, end = min(start, end), max(start, end)
@@ -796,6 +799,9 @@ func (ed *textEdit) replaceText(start, end int, s string) {
 }
 
 func (ed *textEdit) setSelection(start, end int) {
+	if !ed.alive() {
+		return
+	}
 	ed.commitComposition()
 	ed.tx = false
 	n := ed.n()

@@ -834,6 +834,9 @@ func (tn *textNode) colors(ts *textStyle) []style.Color {
 // glyphs laid out in l from (x, y), in a text of ts.
 func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *textStyle, colors []style.Color) {
 	start := 0
+	// Runs before the first fancy one draw at once; from it on, every run
+	// waits for the one sweep of the glyphs that places the fancy ones.
+	var decos []spanDeco
 	for k := range tn.spans {
 		if tn.skips(k) {
 			start = tn.ends[k]
@@ -848,12 +851,19 @@ func (tn *textNode) paintLines(p *Painter, l *text.Layout, x, y float32, ts *tex
 		if st.has(sa.UStrikethrough) {
 			strike = st.Strikethrough
 		}
-		if d := st.lines(ts.lines); d.fancy() {
-			p.decoLines(l, x, y, tn, k, d, colors[k], under, strike)
+		d := st.lines(ts.lines)
+		if decos == nil && d.fancy() {
+			decos = make([]spanDeco, len(tn.spans))
+		}
+		if decos != nil {
+			decos[k] = spanDeco{d: d, c: colors[k], under: under, strike: strike, start: start, fancy: d.fancy(), on: true}
 		} else {
 			p.decorate(l, x, y, start, tn.ends[k], colors[k], under, strike)
 		}
 		start = tn.ends[k]
+	}
+	if decos != nil {
+		p.decoLines(l, x, y, tn, decos)
 	}
 }
 
