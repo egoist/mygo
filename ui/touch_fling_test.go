@@ -180,6 +180,24 @@ func TestFlingMinimumFromPreferences(t *testing.T) {
 	}
 }
 
+// A maximum fling velocity from the preferences caps an Android fling
+// at its spline distance.
+func TestFlingMaximumFromPreferences(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	var sv Element
+	tt := NewTesterWith(tallScroller(&sv, 1e5), 200, 2000, TesterOptions{Preferences: Preferences{MaximumFlingVelocity: 300}})
+	tt.SetScale(2.75)
+	at := swipe(tt, sv, 80, 20)
+	for range 1000 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	end, _ := scrollOf(tt, sv)
+	want := androidSpline(300, 2.75).distance
+	if abs32(end-at-want) > 0.01 {
+		t.Errorf("a fast swipe flung %v, want the 300 DIPs a second spline's %v", end-at, want)
+	}
+}
+
 // Flung into its end on Android, content stretches there at the speed it
 // had, and settles back.
 func TestFlingAndroidIntoEnd(t *testing.T) {

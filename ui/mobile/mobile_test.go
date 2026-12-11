@@ -238,6 +238,39 @@ func TestPageViewDiagonalScrollsList(t *testing.T) {
 	}
 }
 
+// A paging slop from the preferences is how far a finger moves before
+// the pager claims it.
+func TestPageViewPagingSlopFromPreferences(t *testing.T) {
+	page := ui.NewSignal(0)
+	tt := ui.NewTesterWith(func() {
+		PageView(page, 3, func(i int) {
+			ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(2000), style.NoShrink(true)).Label("page")
+			})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 400, 400, ui.TesterOptions{Preferences: ui.Preferences{PagingTouchSlop: 40}})
+	at := func() float32 {
+		r, ok := tt.Find("page")
+		if !ok {
+			t.Fatal("no page")
+		}
+		return r.X
+	}
+	x0 := at()
+	tt.FingerDown(ui.Point{X: 350, Y: 200})
+	tt.FingerMove(ui.Point{X: 320, Y: 200}) // 30 DIPs: past the usual 16, short of 40
+	tt.Advance(16 * time.Millisecond)
+	if x := at(); x != x0 {
+		t.Errorf("a 30 DIP move claimed the pager to %v, want %v under a 40 DIP paging slop", x, x0)
+	}
+	tt.FingerMove(ui.Point{X: 300, Y: 200}) // 50: claims
+	tt.Advance(16 * time.Millisecond)
+	if x := at(); x == x0 {
+		t.Errorf("a 50 DIP move did not claim the pager")
+	}
+	tt.FingerUp(ui.Point{X: 300, Y: 200})
+}
+
 // A finger creeping between the touch slop and the paging slop toward
 // a page drag presses nothing: the claim waits, and so must the click.
 func TestPageViewCreepClicksNothing(t *testing.T) {

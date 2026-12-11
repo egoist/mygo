@@ -50,9 +50,9 @@ type Preferences struct {
 	// as Android's long press timeout says (400ms by default, longer
 	// where the user set it); 0 for the usual 500ms.
 	LongPressTimeout time.Duration
-	// MinimumFlingVelocity and MaximumFlingVelocity bound a fling, in
-	// DIPs a second, as Android's scaled fling velocities say; 0 for the
-	// usual 50 and 8000.
+	// MinimumFlingVelocity and MaximumFlingVelocity bound an Android
+	// fling, in DIPs a second, as scaled fling velocities say; 0 for
+	// the usual 50 and 8000. Other platforms decay by their own rule.
 	MinimumFlingVelocity float32
 	MaximumFlingVelocity float32
 }
