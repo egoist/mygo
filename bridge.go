@@ -444,7 +444,7 @@ func (w *Window) handleMessage(msg string) {
 		w.pageClosedChannel(m.C, m.K)
 	case "src-end":
 		if !w.trusted {
-			return
+			return // a page that may not call holds no sources either
 		}
 		if hooks := sourceHooksPtr.Load(); hooks != nil {
 			hooks.message(w, m.C, m.K, nil, true)
