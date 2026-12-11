@@ -2011,6 +2011,12 @@ func (el Element) Focus(options ...FocusOptions) {
 	}
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if e.n(id).kind == kindRun {
+			if e.inline != nil {
+				e.inline.focusRun(id, options)
+			}
+			return
+		}
 		if e.heldIn(id) {
 			// Unseen until its siblings left: it takes it as it shows.
 			e.focusAfter = &heldFocus{el, e.n(id).gen, options}

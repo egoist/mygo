@@ -54,15 +54,22 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		checkAnimation(*o.Animation) // panics now for invalid options
 	}
 	e := el.c.e
-	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) == 0 && len(e.tightDirty) == 0 {
-		e.realizeAncestors(id)
+	layoutID := id
+	if e.n(id).kind == kindRun && e.inline != nil {
+		layoutID = e.paraOf(e.n(id).parent)
+		if layoutID == 0 {
+			return
+		}
 	}
-	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 || len(e.tightDirty) > 0 {
+	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) == 0 && len(e.tightDirty) == 0 {
+		e.realizeAncestors(layoutID)
+	}
+	if e.n(layoutID).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 || len(e.tightDirty) > 0 {
 		// Where it goes is not known yet: once the frame laid it out.
 		e.beforeLayout = append(e.beforeLayout, func() {
 			if el.node() != 0 {
-				e.realizeAncestors(id)
-				if e.n(id).dirty&dirtyLayout == 0 {
+				e.realizeAncestors(layoutID)
+				if e.n(layoutID).dirty&dirtyLayout == 0 {
 					el.ScrollIntoView(o)
 				}
 			}

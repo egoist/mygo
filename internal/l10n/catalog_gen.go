@@ -2604,6 +2604,24 @@ func (msgs Messages) CopyAsMarkdown() string {
 	return Catalog.Format(msgs.locale, "copyAsMarkdown", nil)
 }
 
+// FootnoteBack says "Return to footnote reference"
+// in the language the app shows.
+//
+// Names the link in a Markdown footnote that returns to the place the
+// reader followed it from.
+func FootnoteBack() string {
+	return i18n.Say(func(l string) string { return In(l).FootnoteBack() })
+}
+
+// FootnoteBack says "Return to footnote reference"
+// in the language of msgs.
+//
+// Names the link in a Markdown footnote that returns to the place the
+// reader followed it from.
+func (msgs Messages) FootnoteBack() string {
+	return Catalog.Format(msgs.locale, "footnoteBack", nil)
+}
+
 // Image says "Image"
 // in the language the app shows.
 //

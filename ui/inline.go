@@ -38,6 +38,11 @@ type inliner interface {
 	// runRect returns the box of run id's words in the window, around
 	// all of its lines (richtext_compose.go).
 	runRect(id nodeID) Rect
+	// focusRun gives the keyboard focus to link run id of a RichText
+	// (richtext_compose.go).
+	focusRun(id nodeID, options []FocusOptions)
+	// focusedRun returns the focused link run inside RichText p, or 0.
+	focusedRun(p nodeID) nodeID
 	// posed reports whether a run of text id has a pose, which may show
 	// its words out of the text's box (richtext_pose.go).
 	posed(id nodeID) bool

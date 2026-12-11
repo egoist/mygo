@@ -56,6 +56,7 @@ type piece struct {
 // whether its destination is all there, for Options.Preview.
 type paraLink struct {
 	dest, tip, note string
+	refStart        int
 	live            bool
 }
 
@@ -118,10 +119,12 @@ type spanBuilder struct {
 	// linkIcon the objects at the start of links (Options.LinkIcon).
 	math     func(tex string, size float32) (InlineObject, bool)
 	linkIcon func(dest string, size float32) (InlineObject, bool)
-	// note is the label of the reference to a footnote being added, and
-	// noteLink 1 + the index of its paraLink once made.
-	note     string
-	noteLink int
+	// note is the label of the reference to a footnote being added,
+	// noteStart its byte offset in the source, and noteLink 1 + the index
+	// of its paraLink once made.
+	note      string
+	noteStart int
+	noteLink  int
 	// cur is the link being built: its inline and destination, and 1 +
 	// the index of its paraLink once its first span made it.
 	cur     *parser.Inline
@@ -317,7 +320,7 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	if sb.note != "" {
 		// A click scrolls to the footnote.
 		if sb.noteLink == 0 {
-			p.links = append(p.links, paraLink{note: sb.note})
+			p.links = append(p.links, paraLink{note: sb.note, refStart: sb.noteStart})
 			sb.noteLink = len(p.links)
 		}
 		link = sb.noteLink
@@ -572,7 +575,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				label = itoa(num)
 			}
 			// A click scrolls to the footnote.
-			sb.note, sb.noteLink = n.Text, 0
+			sb.note, sb.noteStart, sb.noteLink = n.Text, n.Start, 0
 			sb.add("["+label+"]", n.Start, n.End, false, cs)
 			sb.note = ""
 		}
