@@ -76,7 +76,7 @@ ui.Box().Style(s.Grow(1)).OnPointer(func(ev ui.PointerEvent) {
 - `el.OnFocus(func(in bool))` 在 `el` 获得或失去焦点时运行。
 - `el.Disabled(v)` 在 `v` 为 true 时让元素不再接收焦点和输入。
 - 元素具有焦点时按 Escape 会让它失去焦点（如果没有其他东西先处理 Escape，例如关闭浮层）。
-- `el.Focus(ui.FocusOptions{PreventScroll: true})` 移动焦点但不滚动，与 Web 的 `focus({preventScroll: true})` 相同。
+- `el.Focus(ui.FocusOptions{PreventScroll: true})` 移动焦点但不滚动，与 Web 的 `focus({preventScroll: true})` 相同；`ui.FocusOptions{FocusVisible: true}` 即使在单击之后也显示焦点环，与 `focus({focusVisible: true})` 相同，用于手柄或遥控器移动的焦点（见[方向焦点](#方向焦点)）。下一次移动焦点的单击会隐藏焦点环。
 - `el.AutoFocus()` 在元素显示时把焦点交给它，与 HTML 的 `autofocus` 相同：表单的第一个字段、对话框的按钮。
 - `el.TabStop(false)` 让元素可以通过单击或 `Focus` 获得焦点，而 Tab 会跳过它，与 HTML 的 `tabindex="-1"` 相同。
 - `el.OnFocusLeave(func())` 在焦点离开元素及其内部（包括附着在它们上的浮层），或窗口失去键盘时运行：组合框关闭它的列表，行内编辑器提交。
@@ -110,6 +110,34 @@ focus := ui.NewSignal(name)
 ui.TextInput(nameText).Label("Name").FocusBind(focus, name)
 ui.TextInput(emailText).OnSubmit(func() { focus.Set(none) }).Label("Email").FocusBind(focus, email)
 ```
+
+## 方向焦点
+
+`c.MoveFocus` 按方向键、遥控器或开关控制的方式移动键盘焦点：移到该方向上最近的可见控件，依据上一帧已经提交的布局来判断。`ui.FocusUp`、`ui.FocusDown`、`ui.FocusLeft` 和 `ui.FocusRight` 是窗口的四边，从右向左排版时也一样。它会显示焦点环，并像 Tab 那样把目标滚进视野，给焦点环留出位置。它报告这个方向有没有被用掉。它不回绕；禁用、隐藏、正在退场、惰性、`TabStop(false)` 或完全被裁剪出视野的控件会被跳过。
+
+```go
+c := ui.Current()
+var last gamepad.State
+ui.OnFrame(func(ui.Frame) bool {
+	s := pad.State()
+	if s.JustPressed(last, gamepad.Down) {
+		c.MoveFocus(ui.FocusDown)
+	}
+	if s.JustPressed(last, gamepad.South) {
+		if !c.ActivateFocused() && c.FocusTakesText() {
+			app.openKeyboard()
+		}
+	}
+	last = s
+	return true
+})
+```
+
+在方向被按下时调用它（在 `OnFrame` 循环、事件处理器或投递的闭包中），不要每帧都调用。它留在最上面的模态对话框里，也留在焦点所在的打开弹出层里。在 `FocusGroup` 中，它像方向键那样在组内移动，并从最后一个控件绕回第一个。组里的滑块、步进器或文本框保留这些方向，`MoveFocus` 返回 false，应用自己去步进滑块或移动插入符。在组外，它会离开滑块或文本框，但不改数值、也不动插入符；手柄应该编辑文字时，先看 `c.FocusTakesText()`。
+
+打开的 `Select` 或 `Combobox` 占用上和下（左右留在弹出层内），打开的菜单占用四个方向，移动的是方向键会移动的高亮。随后 `c.ActivateFocused()` 像 Enter 那样选中高亮项。关闭的下拉框或菜单按钮不会被打开：`ActivateFocused` 打开下拉框或菜单按钮，点击按钮、链接、复选框、开关、单选框、标签页或切换按钮，在文本框上返回 false，应用可以据此打开屏幕键盘。
+
+带 `FocusVisible: true` 的 `el.Focus(ui.FocusOptions{FocusVisible: true})` 为应用自己移走的焦点显示同一枚焦点环。之后一次把焦点移走的指针按下会把它藏起来，和 Tab 之后一样。`List` 只有一个焦点，用方向键移动自己的光标；`MoveFocus` 会离开列表，列表有焦点时由应用移动光标。
 
 ## 快捷键
 
