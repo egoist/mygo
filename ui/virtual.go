@@ -143,8 +143,11 @@ type virtual[T any, K comparable] struct {
 
 	// The place: the anchor row, of anchorKey when keyed, and how far its
 	// top is above the view's.
-	anchor    int
-	off       float64
+	anchor int
+	off    float64
+	// upLeft is wheel-up travel the last walk could not measure past
+	// the mount cap, applied again next layout.
+	upLeft    float64
 	anchorKey K
 	keyed     bool
 	// keepOffset keeps the anchor row's index, rather than its item, as
@@ -158,6 +161,9 @@ type virtual[T any, K comparable] struct {
 	// wantH high, rather than the row (reveal).
 	wantPart     bool
 	wantY, wantH float32
+	// wantFrames counts re-aims of a capped walk: while estimates stood
+	// in for measured rows, the want stays pending for the next layout.
+	wantFrames int
 	// stale says the items changed since the rows were placed, and
 	// entering that the rows being placed are so, which come in with
 	// their Enter (rowsEnter), unlike rows scrolled into view.
@@ -1010,10 +1016,28 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	// Scrolled up past the anchor: the rows above, measured as they come,
 	// so that the rows in view move by as much as the wheel did.
+	v.off -= v.upLeft
+	v.upLeft = 0
 	mounts := 0
+	capped := false
 	for v.off < 0 && v.anchor > 0 {
+		if mounts >= virtualMaxRows {
+			// Past the cap the walk stops and re-aims next layout:
+			// estimates would misland the wheel travel.
+			capped = true
+			break
+		}
 		v.anchor--
-		v.off += v.measuredHeight(v.anchor, &mounts) + float64(v.gap)
+		mounts++
+		if row := v.row(v.anchor); row != nil {
+			v.off += float64(v.size(row)) + float64(v.gap)
+		} else {
+			v.off += v.height(v.anchor) + float64(v.gap)
+		}
+	}
+	if capped && v.off < 0 {
+		v.upLeft = -v.off // re-aim next layout instead of discarding it
+		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
 	}
 	v.off = max(v.off, 0)
 	if v.held != nil {
@@ -1032,14 +1056,24 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.land != nil {
 		v.landed()
 	}
+	capped = false
 	if v.want >= 0 && v.want < v.n {
 		if v.wantPart {
-			v.showPart(v.want, v.wantY, v.wantH, t)
+			capped = v.showPart(v.want, v.wantY, v.wantH, t)
 		} else {
-			v.scrollTo(v.want, v.wantAlign, l, t)
+			capped = v.scrollTo(v.want, v.wantAlign, l, t)
 		}
 	}
-	v.want, v.wantPart = -1, false
+	if capped && v.wantFrames < 16 {
+		// Estimates stood in for measured rows: re-aim next layout,
+		// with the rows this one measured known. The timer marks the
+		// list dirty at the next frame, so the re-aim does not spend
+		// this frame's mount budget again.
+		v.wantFrames++
+		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+	} else {
+		v.want, v.wantPart, v.wantFrames = -1, false, 0
+	}
 	v.pass++
 	if v.coverFor != nil {
 		v.coverFor(t)
@@ -1096,7 +1130,8 @@ func (v *virtual[T, K]) layout(full bool) {
 			mounts := 0
 			for v.off < 0 && v.anchor > 0 {
 				v.anchor--
-				v.off += v.measuredHeight(v.anchor, &mounts) + gap
+				h, _ := v.measuredHeight(v.anchor, &mounts)
+				v.off += h + gap
 			}
 			v.off = max(v.off, 0)
 			continue
@@ -1338,7 +1373,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 		v.lagFrom = 0
 		return 0
 	}
-	v.want = -1
+	v.want, v.wantFrames = -1, 0
 	v.gliding = true // the next frame glides on
 	return lag
 }
@@ -1457,29 +1492,30 @@ func (v *virtual[T, K]) stick(l, t float32) {
 	v.stuck = r
 }
 
-// showPart scrolls when the rows are next placed to show the part of row
-// i from y down, h high, as little as shows it: a caret in a row taller
-// than the view.
 // measuredHeight is row j's height for a walk upward: mounted and
 // measured while mounts remain under virtualMaxRows, estimated past
 // it. Past the cap, a bulk of zero-height rows would otherwise mount
 // O(n) rows in one frame to learn heights the estimate already states.
-func (v *virtual[T, K]) measuredHeight(j int, mounts *int) float64 {
+// The bool reports an estimate was used.
+func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
-		return float64(v.fixed)
+		return float64(v.fixed), false
 	}
 	if *mounts >= virtualMaxRows {
-		return v.height(j)
+		return v.height(j), true
 	}
 	*mounts++
 	row := v.row(j)
 	if row == nil {
-		return v.height(j)
+		return v.height(j), true
 	}
-	return float64(v.size(row))
+	return float64(v.size(row)), false
 }
 
-func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
+// showPart scrolls when the rows are next placed to show the part of row
+// i from y down, h high, as little as shows it: a caret in a row taller
+// than the view. It reports whether estimates stood in for measured rows.
+func (v *virtual[T, K]) showPart(i int, y, h, t float32) bool {
 	H := float64(v.h)
 	gap := float64(v.gap)
 	top := v.top(i) - v.top(v.anchor) - v.off
@@ -1487,6 +1523,7 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 		top = float64(v.e.n(row.node).y - t)
 	}
 	a, b := top+float64(y), top+float64(y+h)
+	capped := false
 	switch {
 	case a < 0 && y >= 0:
 		v.anchor, v.off = i, float64(y)
@@ -1497,7 +1534,9 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 		mounts := 0
 		for acc > 0 && j > 0 {
 			j--
-			acc -= v.measuredHeight(j, &mounts) + gap
+			h, est := v.measuredHeight(j, &mounts)
+			capped = capped || est
+			acc -= h + gap
 		}
 		v.anchor, v.off = j, max(-acc, 0)
 	case b > H:
@@ -1507,24 +1546,30 @@ func (v *virtual[T, K]) showPart(i int, y, h, t float32) {
 		mounts := 0
 		for acc < H && j > 0 {
 			j--
-			acc += v.measuredHeight(j, &mounts) + gap
+			h, est := v.measuredHeight(j, &mounts)
+			capped = capped || est
+			acc += h + gap
 		}
 		v.anchor, v.off = j, max(acc-H, 0)
 	default:
-		return
+		return capped
 	}
 	v.keyed = false
+	return capped
 }
 
 // scrollTo moves the anchor to show row i at align.
-func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) {
+func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) bool {
 	H := float64(v.h)
 	gap := float64(v.gap)
 	// The height of row i and those above it, measured, up to past
 	// what the view takes.
 	mounts := 0
+	capped := false
 	measure := func(j int) float64 {
-		return v.measuredHeight(j, &mounts)
+		h, est := v.measuredHeight(j, &mounts)
+		capped = capped || est
+		return h
 	}
 	// pad is the header of row i's section, pinned at the top of the view
 	// while it shows the row (Header): the row shows below it.
@@ -1550,7 +1595,7 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) {
 		case y+hi > H:
 			align = style.End
 		default:
-			return
+			return capped
 		}
 	}
 	switch align {
@@ -1576,6 +1621,7 @@ func (v *virtual[T, K]) scrollTo(i int, align style.Alignment, l, t float32) {
 		v.anchor, v.off = j, max(acc-room, 0)
 	}
 	v.keyed = false
+	return capped
 }
 
 // choice is what a collection's user chooses among its items, by key:
@@ -2180,7 +2226,8 @@ func (v *virtual[T, K]) keepHeld() {
 	mounts := 0
 	for v.off < 0 && v.anchor > 0 {
 		v.anchor--
-		v.off += v.measuredHeight(v.anchor, &mounts) + gap
+		h, _ := v.measuredHeight(v.anchor, &mounts)
+		v.off += h + gap
 	}
 	v.off = max(v.off, 0)
 }
