@@ -816,6 +816,15 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	return h.sum()
 }
 
+// resolveColor resolves a theme or adaptive color for hashing so changes
+// between Palette tokens or LightDark colors produce distinct overlay keys.
+func (ed *editor) resolveColor(c style.Color) style.Color {
+	if ed.uiTheme != nil {
+		return ed.uiTheme.Resolve(c)
+	}
+	return c
+}
+
 // overlayKey hashes what the overlay paints: the carets and the scroll
 // bars.
 func (ed *editor) overlayKey() uint64 {
@@ -852,10 +861,55 @@ func (ed *editor) overlayKey() uint64 {
 	h.bool(ed.scrollbar.horizontal)
 	h.bool(ed.find.open)
 	h.int(len(ed.find.matches))
-	h.int(len(ed.diags))
 	h.int(len(ed.sels))
 	if ed.view.buf != nil {
 		h.int(int(ed.view.version))
+	}
+	vBar, hBar := ed.scrollbars()
+	h.bool(vBar)
+	h.bool(hBar)
+	if vBar {
+		h.int(int(ed.view.heights.version))
+		h.int(int(ed.view.heights.wraps.version))
+		if ds, isDiff := ed.o.decor.(*diffSide); isDiff {
+			h.int(int(ds.d.model.version))
+			h.int(ds.d.blocksV)
+			h.int(int(ds.d.Layout))
+			h.bool(ds.d.Connectors)
+			h.bool(ds.d.Editable)
+			oldH := &ds.d.eds[0].view.heights
+			if ds.d.Layout == DiffUnified {
+				oldH = &ds.d.oldView.heights
+			}
+			h.int(int(oldH.version))
+			h.int(int(oldH.wraps.version))
+			marks := ds.d.ScrollMarks[:min(len(ds.d.ScrollMarks), maxScrollMarks)]
+			h.int(len(marks))
+			for _, m := range marks {
+				h.int(int(m.Side))
+				h.int(m.Start)
+				h.int(m.End)
+				h.color(ed.resolveColor(m.Color))
+			}
+		} else if gd := ed.gitDiff; gd != nil {
+			h.bool(true)
+			h.int(int(gd.d.version))
+		} else {
+			h.bool(false)
+		}
+		marks := ed.o.scrollMarks[:min(len(ed.o.scrollMarks), maxScrollMarks)]
+		h.int(len(marks))
+		for _, m := range marks {
+			h.int(m.Start)
+			h.int(m.End)
+			h.color(ed.resolveColor(m.Color))
+		}
+		diags := ed.diags[:min(len(ed.diags), 2001)]
+		h.int(len(diags))
+		for _, d := range diags {
+			h.int(d.Start)
+			h.int(int(d.Severity))
+		}
 	}
 	return h.sum()
 }
