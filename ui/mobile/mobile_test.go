@@ -190,6 +190,54 @@ func TestPageView(t *testing.T) {
 	}
 }
 
+// A slightly diagonal drag on a page's list scrolls the list: the
+// pager claims only a horizontal drag past the paging slop, two to one.
+func TestPageViewDiagonalScrollsList(t *testing.T) {
+	page := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		PageView(page, 3, func(i int) {
+			ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(2000), style.NoShrink(true)).Label("list")
+			})
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 400, 400)
+	at := func() (float32, float32) {
+		r, ok := tt.Find("list")
+		if !ok {
+			t.Fatal("no list")
+		}
+		return r.X, r.Y
+	}
+	x0, y0 := at()
+	// 12 DIPs straight left: short of the 16 DIP paging slop (twice the
+	// 8 DIP touch slop), the pager does not claim it.
+	tt.FingerDown(ui.Point{X: 350, Y: 350})
+	tt.FingerMove(ui.Point{X: 338, Y: 350})
+	tt.Advance(16 * time.Millisecond)
+	if x, _ := at(); x != x0 {
+		t.Errorf("a 12 DIP move claimed the pager: list at %v, want %v", x, x0)
+	}
+	tt.FingerUp(ui.Point{X: 338, Y: 350})
+	advance(tt, time.Second)
+	// 60 left and 30 up: horizontal-ish, but not two to one, so the
+	// list scrolls and the page stays.
+	tt.FingerDown(ui.Point{X: 350, Y: 350})
+	for i := 1; i <= 8; i++ {
+		f := float32(i) / 8
+		tt.FingerMove(ui.Point{X: 350 - 60*f, Y: 350 - 30*f})
+		tt.Advance(16 * time.Millisecond)
+	}
+	advance(tt, 200*time.Millisecond)
+	if _, y := at(); y >= y0 {
+		t.Errorf("a diagonal drag left the list at %v, want it scrolled from %v", y, y0)
+	}
+	tt.FingerUp(ui.Point{X: 290, Y: 320})
+	advance(tt, time.Second)
+	if page.Peek() != 0 {
+		t.Errorf("a diagonal drag flipped to page %d", page.Peek())
+	}
+}
+
 // A wheel lands on the item it was spun to.
 func TestWheel(t *testing.T) {
 	v := ui.NewSignal(0)
