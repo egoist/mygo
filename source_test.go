@@ -366,6 +366,74 @@ func TestEarlySourceAggregateBound(t *testing.T) {
 	}
 }
 
+// A wrong-token push during a live source waits in early; closing the
+// source releases its entry and budget instead of stranding both.
+func TestEarlySourceCloseReleasesEarlyEntry(t *testing.T) {
+	sourceServiceFor(t)
+	w := &Window{}
+	sourceWindowSetup(w)
+	s := w.newSource(w.pageContext(), context.Background(), 7, "tok")
+	w.sourceMessage(7, "wrong", []byte(`"x"`), false)
+	w.mu.Lock()
+	st, _ := w.sourceStates.(*sourceStore)
+	held := st != nil && st.early[7] != nil
+	w.mu.Unlock()
+	if !held {
+		t.Fatal("a wrong-token push held no early entry to release")
+	}
+	s.close(closedByGo)
+	w.mu.Lock()
+	st, _ = w.sourceStates.(*sourceStore)
+	left := st != nil && (st.early[7] != nil || st.earlyBytes != 0)
+	w.mu.Unlock()
+	if left {
+		t.Errorf("close stranded the early entry or its budget")
+	}
+}
+
+// Repeated ends for one waiting source are held once: the page's end
+// is idempotent, and ends ride outside flow control.
+func TestEarlySourceRepeatedEndsHeldOnce(t *testing.T) {
+	sourceServiceFor(t)
+	w := &Window{}
+	sourceWindowSetup(w)
+	for range 5 {
+		w.sourceMessage(7, "tok", nil, true)
+	}
+	w.mu.Lock()
+	st, _ := w.sourceStates.(*sourceStore)
+	n := 0
+	if st != nil && st.early[7] != nil {
+		n = len(st.early[7].values)
+	}
+	w.mu.Unlock()
+	if n != 1 {
+		t.Errorf("repeated ends held %d values, want 1", n)
+	}
+}
+
+// Draining a waiting source back into its call returns its bytes to
+// the aggregate budget, so a later source fits again.
+func TestEarlySourceDrainReturnsBudget(t *testing.T) {
+	sourceServiceFor(t)
+	w := &Window{}
+	sourceWindowSetup(w)
+	raw := make([]byte, 1<<20)
+	for id := int64(1); id <= 40; id++ {
+		w.sourceMessage(id, "tok", raw, false)
+	}
+	w.newSource(w.pageContext(), context.Background(), 1, "tok")
+	w.sourceMessage(99, "tok", raw, false)
+	w.mu.Lock()
+	st, _ := w.sourceStates.(*sourceStore)
+	held := st != nil && st.early[99] != nil
+	gone := st != nil && st.gone[99]
+	w.mu.Unlock()
+	if !held || gone {
+		t.Errorf("after a drain a new source held %v, gone %v; want it held", held, gone)
+	}
+}
+
 // The values a bridge sends straight after its call — many small ones,
 // within the window's bytes — are not a flood: the call must get them.
 func TestSourceManySmallEarlyValues(t *testing.T) {
