@@ -110,7 +110,7 @@ opts.LinkMenu = func(m *ui.Menu, url string) {
 
 ### 锚点
 
-没有设置 `OnLink` 时，指向 `#某个标题` 的链接把视图滚动到该 slug 的标题，脚注引用滚动到它的脚注。`Anchor` 让文档打开在某个标题处，就像文档阅读器打开 `guide.md#install`：它是一个函数（例如信号的 `Get`），返回带或不带 `#` 的 slug。和 GitHub 一样，slug 与前面某个标题相同的标题依次加上 `-1`、`-2` 等：第二个 `## Install` 是 `#install-1`。文档首次显示时、另一个文档替换它时，以及 `Anchor` 变化时，视图把该标题滚动到外围滚动容器的顶部；仍在流式传入的标题会在出现时滚动到。`ViewElement.ScrollToAnchor` 随时滚动到某个锚点，并报告文档中是否有它：
+没有设置 `OnLink` 时，指向 `#某个标题` 的链接把视图滚动到该 slug 的标题，脚注引用滚动到它的脚注并将焦点交给返回链接；激活返回链接会滚动回刚才的引用并恢复其键盘焦点，同一脚注有多处引用时也是如此。`Anchor` 让文档打开在某个标题处，就像文档阅读器打开 `guide.md#install`：它是一个函数（例如信号的 `Get`），返回带或不带 `#` 的 slug。和 GitHub 一样，slug 与前面某个标题相同的标题依次加上 `-1`、`-2` 等：第二个 `## Install` 是 `#install-1`。文档首次显示时、另一个文档替换它时，以及 `Anchor` 变化时，视图把该标题滚动到外围滚动容器的顶部；仍在流式传入的标题会在出现时滚动到。`ViewElement.ScrollToAnchor` 随时滚动到某个锚点，并报告文档中是否有它：
 
 ```go
 anchor := ui.NewSignal("#install")

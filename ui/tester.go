@@ -509,7 +509,8 @@ func (t *Tester) walkLabeled(s string, fn func(nodeID) bool) {
 		if n.flags&(flagHidden|flagExiting) != 0 && !e.runShown(id) {
 			return false
 		}
-		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s {
+		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s ||
+			n.kind == kindRun && x != nil && x.run != nil && x.run.spans && runSpansMatch(x.run.list, s) {
 			if fn(id) {
 				return true
 			}
@@ -528,6 +529,19 @@ func (t *Tester) walkLabeled(s string, fn func(nodeID) bool) {
 		}
 	}
 	walk(e.root)
+}
+
+func runSpansMatch(spans []Span, want string) bool {
+	if len(spans) == 0 {
+		return want == ""
+	}
+	for _, sp := range spans {
+		if !strings.HasPrefix(want, sp.Text) {
+			return false
+		}
+		want = want[len(sp.Text):]
+	}
+	return want == ""
 }
 
 // Find returns the box of the element labeled or showing s, in the

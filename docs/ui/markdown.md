@@ -209,7 +209,10 @@ opts.LinkMenu = func(m *ui.Menu, url string) {
 ### Anchors
 
 Links to `#a-heading` scroll the view to the heading of that slug, and
-footnote references to their footnote, unless `OnLink` is set. `Anchor`
+footnote references to their footnote, unless `OnLink` is set. Following
+a footnote reference focuses its return link, which scrolls back to the
+exact reference that opened it and restores keyboard focus even when a
+footnote is referenced more than once. `Anchor`
 opens a document at a heading, as a docs reader opens `guide.md#install`:
 a function, such as a signal's `Get`, returning its slug with or without
 the `#`. As on GitHub, a heading whose slug an earlier one has takes
