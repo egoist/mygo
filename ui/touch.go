@@ -480,7 +480,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			}
 			// The content moves slower than the finger, on the band.
 			f.startBounce(was.target, vx*o.bandSlope(0, f.e, was.target), vy*o.bandSlope(1, f.e, was.target))
-		} else if vx, vy, ok := flingSpeed(vx, vy); ok && !e.reduceMotion {
+		} else if vx, vy, ok := flingSpeed(vx, vy); ok {
+			// Momentum the user threw is not decorative motion.
 			f.fl = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: f.now()}
 			if overscrollKind == overscrollStretch {
 				f.fl.spline = [2]splineAxis{androidSpline(vx, e.scale), androidSpline(vy, e.scale)}
