@@ -89,10 +89,20 @@ func TestRustLifetimes(t *testing.T) {
 			name:  "space_char_and_byte_char_and_where_bound",
 			lines: []string{`let sp = ' '; let b = b'x'; where T: 'a + 'static`},
 			want: fmt.Sprintf(
-				"%d:let %d:sp %d:= %d:' ' %d:; %d:let %d:b %d:= %d:b %d:'x' %d:; %d:where %d:T %d:: %d:'a %d:+ %d:'static",
+				"%d:let %d:sp %d:= %d:' ' %d:; %d:let %d:b %d:= %d:b'x' %d:; %d:where %d:T %d:: %d:'a %d:+ %d:'static",
 				TokenKeyword, TokenVariable, TokenOperator, TokenString, TokenPunctuation,
-				TokenKeyword, TokenVariable, TokenOperator, TokenVariable, TokenString, TokenPunctuation,
+				TokenKeyword, TokenVariable, TokenOperator, TokenString, TokenPunctuation,
 				TokenKeyword, TokenType, TokenOperator, TokenType, TokenOperator, TokenType,
+			),
+		},
+		{
+			name:  "byte_chars_and_raw_lifetime",
+			lines: []string{`let q = b'\''; fn f<'r#async>(x: &'r#async u8) {}`},
+			want: fmt.Sprintf(
+				"%d:let %d:q %d:= %d:b' %d:\\' %d:' %d:; %d:fn %d:f %d:< %d:'r#async %d:> %d:( %d:x %d:: %d:& %d:'r#async %d:u8 %d:) %d:{}",
+				TokenKeyword, TokenVariable, TokenOperator, TokenString, TokenEscape, TokenString, TokenPunctuation,
+				TokenKeyword, TokenVariable, TokenOperator, TokenType, TokenOperator, TokenPunctuation, TokenVariable, TokenOperator,
+				TokenOperator, TokenType, TokenType, TokenPunctuation, TokenPunctuation,
 			),
 		},
 	}

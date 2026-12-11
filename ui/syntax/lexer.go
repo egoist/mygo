@@ -484,8 +484,8 @@ func (lx *lexer) startsComment(s string) bool {
 }
 
 // lifetimeOrChar scans a Rust-style lifetime or loop label ('a, 'static,
-// 'outer, '_) as TokenType while leaving single-rune and escaped char
-// literals ('a', '\n', '🦀') to stringStart.
+// 'outer, '_, 'r#async) as TokenType while leaving single-rune and escaped
+// char literals ('a', '\n', '🦀') to stringStart.
 func (lx *lexer) lifetimeOrChar(st *lexState, i int) (int, bool) {
 	line := st.line
 	n := len(line)
@@ -496,10 +496,15 @@ func (lx *lexer) lifetimeOrChar(st *lexState, i int) (int, bool) {
 	if i+1+size < n && line[i+1+size] == '\'' {
 		return 0, false
 	}
-	if !identStart(line[i+1:], lx.identChars) {
+	start := i + 1
+	// A raw lifetime, as 'r#async.
+	if strings.HasPrefix(line[start:], "r#") && start+2 < n && identStart(line[start+2:], lx.identChars) {
+		start += 2
+	}
+	if !identStart(line[start:], lx.identChars) {
 		return 0, false
 	}
-	j := lx.scanIdent(line, i+1)
+	j := lx.scanIdent(line, start)
 	st.out.add(j, TokenType)
 	st.prevDot, st.regexOK = false, false
 	return j, true
