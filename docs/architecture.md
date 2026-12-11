@@ -6076,12 +6076,15 @@ make it work, and phones a fourth:
   an `Assets.car`, as it is or compiled from an Icon Composer `.icon` by
   `xcrun actool`), signed with
   `macos.signingIdentity` (hardened runtime and timestamp for real
-  identities, ad hoc by default). The prebuilt app extensions of
-  `macos.extensions` go in `Contents/PlugIns` (`macos_extensions.go`)
-  once their identifiers start with the app's, and keep the entitlements
-  they were signed with, as macOS loads them only in the App Sandbox:
-  `appCodesigning` signs each item of `Contents/PlugIns` with `--deep`
-  and `--preserve-metadata=entitlements`, then the app without `--deep`,
+  identities, ad hoc by default). The prebuilt extensions of
+  `macos.extensions` go in `Contents/PlugIns` (an `.appex`) or
+  `Contents/Library/SystemExtensions` (a `.systemextension`)
+  (`macos_extensions.go`) once their identifiers start with the app's,
+  and keep the entitlements they were signed with, as macOS loads an app
+  extension only in the App Sandbox and a system extension only with what
+  its profile grants: `appCodesigning` signs each item of both folders
+  with `--deep` and `--preserve-metadata=entitlements`, then the app
+  without `--deep`,
   which would give them, and the code `signNestedCode` signed in
   `Contents/Frameworks`, the app's entitlements. `mygo dev` leaves them
   out (`devConfig`). `darwin/universal` combines both
