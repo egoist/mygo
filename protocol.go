@@ -3,6 +3,7 @@
 package mygo
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
@@ -120,6 +122,11 @@ func (h *windowHandler) SchemeRequest(req *platform.SchemeRequest) {
 	Protocol.serve(h.w, req)
 }
 
+// stringOf shares b as a string without copying it: b must outlive the
+// messages it makes and not be modified meanwhile, as a request body is
+// not between its arrival and its response.
+func stringOf(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
+
 // ipcRequest takes a batch of messages the bridge posted with fetch
 // (bridge.IPC), a line each with the window's secret, as the script
 // message handler takes them one by one, and reports whether req was one.
@@ -132,13 +139,31 @@ func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
 	if u, err := url.Parse(req.URL); err != nil || u.Path != bridge.IPCPath {
 		return false
 	}
-	body, _ := io.ReadAll(req.Body)
-	if !strings.HasPrefix(string(body), w.secret) {
-		req.Body = platform.BytesBody(body)
-		return false
-	}
-	for msg := range strings.SplitSeq(string(body), "\n") {
-		w.handleMessage(msg)
+	if body, ok := req.BodyBytes(); ok {
+		// The body the backend already holds: split it in place, sharing
+		// its bytes with the messages, with no copy of the whole batch.
+		if !bytes.HasPrefix(body, stringBytes(w.secret)) {
+			return false
+		}
+		for line := range bytes.SplitSeq(body, []byte{'\n'}) {
+			w.handleMessage(stringOf(line))
+		}
+	} else {
+		// A streaming body: read only the secret's length to tell the
+		// batch from the handler's, putting back what was read either way.
+		secret := stringBytes(w.secret)
+		prefix := make([]byte, len(secret))
+		n, _ := io.ReadFull(req.Body, prefix)
+		prefix = prefix[:n]
+		rest, _ := io.ReadAll(req.Body)
+		body := append(prefix, rest...)
+		if !bytes.Equal(prefix, secret) {
+			req.Body = platform.BytesBody(body)
+			return false
+		}
+		for line := range bytes.SplitSeq(body, []byte{'\n'}) {
+			w.handleMessage(stringOf(line))
+		}
 	}
 	req.Responder.Respond(http.StatusNoContent, nil)
 	req.Responder.Finish()
