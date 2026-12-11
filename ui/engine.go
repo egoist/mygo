@@ -1768,7 +1768,7 @@ func (el Element) OnPress(fn func(down bool)) Element {
 func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onPointer = beforePointer(fn, x.onPointer)
+		x.onPointer, x.selects = beforePointer(fn, x.onPointer), false
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
