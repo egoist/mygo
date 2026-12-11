@@ -13,7 +13,7 @@ func TestWindowSchemesFor(t *testing.T) {
 	b := &Backend{schemes: map[string]bool{"myapp": true}}
 	store := &dataStore{b: b, schemes: map[string]bool{"files": true}}
 
-	def := &window{b: b}
+	def := &window{b: b, opts: &platform.WindowOptions{}}
 	if got := def.schemesFor(); !got["myapp"] || got["files"] {
 		t.Errorf("default window schemes = %v, want only myapp", got)
 	}

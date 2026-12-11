@@ -157,6 +157,9 @@ func networkSession(store platform.DataStore) ptr {
 // schemesFor is the set of custom schemes registered for w's web
 // context: its data store's, or the default context's.
 func (w *window) schemesFor() map[string]bool {
+	if s, ok := w.opts.DataStore.(*dataStore); ok {
+		return s.schemes
+	}
 	return w.b.schemes
 }
 
@@ -164,9 +167,9 @@ func (w *window) schemesFor() map[string]bool {
 // web context of its store.
 func (w *window) newWebView() ptr {
 	sessionsOnce.Do(bindSessions)
-	ctx, schemes := webkitWebContextGetDefault(), w.b.schemes
+	ctx, schemes := webkitWebContextGetDefault(), w.schemesFor()
 	if s, ok := w.opts.DataStore.(*dataStore); ok {
-		ctx, schemes = s.ctx, s.schemes
+		ctx = s.ctx
 	}
 	for _, scheme := range w.opts.Schemes {
 		w.b.registerScheme(ctx, schemes, scheme)
