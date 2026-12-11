@@ -363,18 +363,6 @@ func writeSigned(path string, key ed25519.PrivateKey, file update.File, write fu
 // downloads. It adds them to m, with the archives the next version makes
 // deltas from, and returns the files written. Deltas only save downloads,
 // so a version without one is skipped with a message.
-// deltaPath joins name into stage, reporting false when the joined
-// path escapes it: a version from an unauthenticated manifest (or a
-// config) must never name a file outside the staging directory.
-func deltaPath(stage, name string) (string, bool) {
-	path := filepath.Join(stage, name)
-	rel, err := filepath.Rel(stage, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", false
-	}
-	return path, true
-}
-
 func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entries []string, m *update.Manifest, n int) ([]string, error) {
 	published, err := fetchDeltaManifest(c, target)
 	if err != nil {
@@ -399,7 +387,7 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 		}
 	}
 	if len(bases) == 0 {
-		logf("No delta updates for %s: the published version is %s", target, published.Version)
+		logf("No delta updates for %s: the published version is %q", target, published.Version)
 		return nil, nil
 	}
 	bases = bases[:min(len(bases), n)]
@@ -444,6 +432,18 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 		logf("Made the delta update from %s for %s: %s, instead of %s", base.Version, target, formatSize(d.Size), formatSize(m.Size))
 	}
 	return files, nil
+}
+
+// deltaPath joins name into stage, reporting false when the joined
+// path escapes it: a version from an unauthenticated manifest (or a
+// config) must never name a file outside the staging directory.
+func deltaPath(stage, name string) (string, bool) {
+	path := filepath.Join(stage, name)
+	rel, err := filepath.Rel(stage, path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return path, true
 }
 
 // writeDelta downloads the archive of base into work with get, checks that

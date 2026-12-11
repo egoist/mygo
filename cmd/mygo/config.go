@@ -535,7 +535,7 @@ func (c *Config) setVersion(v string) error {
 		prefix = c.Updates.TagPrefix
 	}
 	v = strings.TrimPrefix(v, prefix)
-	if v == "" || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == '\\' }) {
+	if v == "" || versionBad(v) {
 		return fmt.Errorf("-version %q is not a version", v)
 	}
 	c.Version = v
