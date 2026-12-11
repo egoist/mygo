@@ -92,12 +92,14 @@ func (e *pangoEngine) hyphenAdvance(f *wrapFont, style Style, font *Font) float3
 	if native != 0 && e.hasGlyph(native, 0x2010) {
 		r = 0x2010
 	}
-	adv, ok := e.aloneAdvance(f, style, r)
-	if !ok {
+	// Measured here, not through aloneAdvance: its cache is per
+	// style, this one per font.
+	run := oneRun(e.shapeOneClean([]rune{r}, style))
+	if run == nil || len(run.glyphs) != 1 || run.glyphs[0].Advance <= 0 {
 		return 0
 	}
-	f.hyphenW, f.hyphenFont, f.hyphenKnown = adv, native, true
-	return adv
+	f.hyphenW, f.hyphenFont, f.hyphenKnown = run.glyphs[0].Advance, native, true
+	return f.hyphenW
 }
 
 // hasGlyph reports whether font has a glyph for r, from its
@@ -120,10 +122,10 @@ func (e *pangoEngine) hasGlyph(font uintptr, r rune) bool {
 // last rune whose shaped width fits limit, at least one rune. The
 // width drops the last rune's kern to the next: shaped alone, it has
 // none. A break after a letter, before a letter or digit, also
-// carries the hyphen Pango inserts there; it inserts none at a word
-// boundary (before an apostrophe or closing punctuation) or after a
-// digit. The kern to that hyphen is not in the width: where it is
-// not zero the fragment check in wrapWhole declines.
+// carries the hyphen Pango inserts there; it inserts none before an
+// apostrophe or closing punctuation, or after a digit. The kern to
+// that hyphen is not in the width: where it is not zero the fragment
+// check in wrapWhole can decline.
 func (e *pangoEngine) midWordEnd(w *shapedWhole, f *wrapFont, style Style, text []rune, pen float64, word, spStart int, limit float64) int {
 	end := word + 1
 	for end < spStart {
