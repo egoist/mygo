@@ -725,6 +725,9 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+		if e.disabledIn(id, 0) {
+			return 0
+		}
 		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
 			if e.disabledIn(id, 0) {
 				return 0
@@ -876,7 +879,7 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 			}
 		}
 	}
-	if target == 0 || int(target) >= len(e.nodes) || e.n(target).flags&flagRemoved != 0 {
+	if target == 0 || int(target) >= len(e.nodes) || e.n(target).flags&flagRemoved != 0 || e.disabledIn(target, 0) {
 		return false
 	}
 	if axes&panX == 0 {

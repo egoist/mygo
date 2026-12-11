@@ -884,6 +884,13 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			return
 		}
 	}
+	// A press over a disabled subtree under the hit takes nothing,
+	// even where the hit is a handler around that subtree: hit()
+	// stops at taking nodes, so the chain below would never see the
+	// disabled middle the point geometrically sits in.
+	if deep := e.deepHit(p); deep != 0 && id != 0 && e.within(deep, id) && e.disabledIn(deep, id) {
+		id = 0
+	}
 	// The innermost that takes presses, or the focus, unless it or what
 	// holds it is disabled.
 	var target nodeID
