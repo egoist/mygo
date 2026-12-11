@@ -5,6 +5,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// pageFlingDistance and pageFlingVelocity are ViewPager's minimum
+// fling distance and velocity, in DIPs and DIPs a second.
+const (
+	pageFlingDistance = 25
+	pageFlingVelocity = 400
+)
+
 // PageView shows one of count pages at a time, page, which a finger swipes
 // between, as UIPageViewController and ViewPager do, one page a throw.
 // Only the pages next to the one shown are made. It grows in its parent:
@@ -36,10 +43,16 @@ func PageView(page *ui.Signal[int], count int, build func(i int)) ui.Element {
 				return
 			}
 			p := ui.Untrack(at)
-			switch to := pos + throw(velocity); {
-			case to < -w/2:
+			// ViewPager flips on a fling past its minimum distance
+			// at its minimum velocity, else on the drag past halfway.
+			switch {
+			case velocity < -pageFlingVelocity && pos < -pageFlingDistance:
 				p++
-			case to > w/2:
+			case velocity > pageFlingVelocity && pos > pageFlingDistance:
+				p--
+			case pos < -w/2:
+				p++
+			case pos > w/2:
 				p--
 			}
 			page.Set(max(0, min(p, count-1)))
