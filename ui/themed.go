@@ -69,12 +69,14 @@ func Themed[V ThemeValue](t V) Element {
 			if e.n(id).first == 0 {
 				e.setStyle(id, e.composeStyle(id))
 			} else {
-				e.restyleAll()
+				e.restyleTree(id)
+				e.themedLayers(id, e.restyleTree)
 			}
 			bits |= dirtyLayout
 		}
-		// What it holds, and the layers opened from inside it.
-		e.markAll(bits)
+		// What it holds, and the layers opened from inside it (#3301).
+		e.markTree(id, bits)
+		e.themedLayers(id, func(root nodeID) { e.markTree(root, bits) })
 	}
 	switch x := any(t).(type) {
 	case *Theme:
@@ -89,6 +91,28 @@ func Themed[V ThemeValue](t V) Element {
 		bindAsync(x, set)
 	}
 	return el
+}
+
+// themedLayers runs fn for the root of every layer opened from an
+// element inside id, whose theme follows id's.
+func (e *engine) themedLayers(id nodeID, fn func(root nodeID)) {
+	for _, l := range e.layers {
+		if (l.from != 0 && e.within(l.from, id)) || (l.anchor != 0 && e.within(l.anchor, id)) {
+			fn(l.root)
+		}
+	}
+}
+
+// restyleTree composes the style of every element inside id again, as
+// restyleAll does the window's.
+func (e *engine) restyleTree(id nodeID) {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		n := e.n(c)
+		if n.flags&flagRemoved == 0 && n.base != 0 {
+			e.setStyle(c, e.composeStyle(c))
+		}
+		e.restyleTree(c)
+	}
 }
 
 // themeOf returns the theme id shows in: that of the innermost Themed
