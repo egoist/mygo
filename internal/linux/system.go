@@ -111,11 +111,11 @@ type shell struct{}
 
 // launch opens uri in its default application, with the display's launch
 // context, which gives it startup notification or the activation token that
-// lets it take the focus: GNOME shows an app that has none behind, and
-// tells in a notification that it is ready.
+// lets it take the focus (GNOME shows an app that has none behind, and
+// tells in a notification that it is ready), and moves it into a scope of
+// its own (scope.go).
 func launch(uri string) error {
-	loadLaunch()
-	ctx := gdkDisplayGetAppLaunchContext(gdkDisplayGetDefault())
+	ctx := launchContext()
 	defer gObjectUnref(ctx)
 	var gerr ptr
 	if !gAppInfoLaunchDefaultForURI(cs(uri), ctx, &gerr) {
