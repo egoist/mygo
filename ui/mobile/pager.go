@@ -44,11 +44,14 @@ func PageView(page *ui.Signal[int], count int, build func(i int)) ui.Element {
 			}
 			p := ui.Untrack(at)
 			// ViewPager flips on a fling past its minimum distance
-			// at its minimum velocity, else on the drag past halfway.
+			// at its minimum velocity, the way the velocity throws,
+			// else on the drag past halfway.
+			flung := (velocity > pageFlingVelocity || velocity < -pageFlingVelocity) &&
+				(pos > pageFlingDistance || pos < -pageFlingDistance)
 			switch {
-			case velocity < -pageFlingVelocity && pos < -pageFlingDistance:
+			case flung && velocity < 0:
 				p++
-			case velocity > pageFlingVelocity && pos > pageFlingDistance:
+			case flung:
 				p--
 			case pos < -w/2:
 				p++
