@@ -31,7 +31,7 @@ func TestRestoredState(t *testing.T) {
 	// the flag of it makes writeState and RestoredState act.
 	var saved []byte
 	App.OnSaveState(func() []byte { return saved })
-	t.Cleanup(func() { App.saveState = nil })
+	t.Cleanup(func() { App.OnSaveState(nil) })
 	onMain(func() { devLaunched = true })
 	t.Cleanup(func() { onMain(func() { devLaunched = false }) })
 
@@ -113,7 +113,14 @@ func TestKeepState(t *testing.T) {
 		}
 	})
 	path := filepath.Join(dir, "restoration.state")
-	t.Cleanup(func() { onMain(func() { App.saveState, devLaunched = nil, false }) })
+	t.Cleanup(func() {
+		onMain(func() {
+			App.mu.Lock()
+			App.saveState, App.keepingState = nil, false
+			App.mu.Unlock()
+			devLaunched = false
+		})
+	})
 
 	type kept struct {
 		Tab   int
@@ -127,7 +134,15 @@ func TestKeepState(t *testing.T) {
 	// The value is written down as it is when it is asked for, not as it
 	// was when KeepState was called. KeepState reads it on the main thread.
 	onMain(func() { v.Tab = 5 })
-	data := onMainValue(func() []byte { return App.saveState() })
+	data := onMainValue(func() []byte {
+		App.mu.Lock()
+		fn := App.saveState
+		App.mu.Unlock()
+		if fn == nil {
+			return nil
+		}
+		return fn()
+	})
 	if data == nil {
 		t.Fatal("KeepState gave nothing to keep")
 	}
@@ -145,7 +160,11 @@ func TestKeepState(t *testing.T) {
 	waitFor(t, "the kept state to come back", func() bool {
 		return onMainValue(func() bool { return *back == kept{Tab: 5, Title: "Docs"} })
 	})
-	if onMainValue(func() bool { return App.keepingState }) {
+	if onMainValue(func() bool {
+		App.mu.Lock()
+		defer App.mu.Unlock()
+		return App.keepingState
+	}) {
 		t.Error("the test started keeping the state every second")
 	}
 }
