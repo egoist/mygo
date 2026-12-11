@@ -251,11 +251,11 @@ func newInspector(e *engine) *inspector {
 	in.sourceOf = in.source
 	in.find = inspFind{open: NewSignal(false), query: NewSignal(""), current: NewSignal(0), count: NewSignal(0)}
 	e.insp = in
-	// A Tester's counts what its Dynamics make anew; a window's, the last
-	// ones.
+	// A Tester's counts what its Dynamics make anew; a window's logs and
+	// lists the places that remake too much.
 	if in.remakes = e.remakeLog(); in.remakes == nil {
 		in.remakes = newRemakeLog(e)
-		in.remakes.keep, in.remakes.warn = 256, logRemake
+		in.remakes.warn = logRemake
 	}
 	in.remakes.mine = in.mine
 	return in

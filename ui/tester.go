@@ -257,6 +257,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 	e.setSize(width, height, e.scale)
 	if inspectorBuilt {
 		h.remakes = newRemakeLog(e)
+		h.remakes.record = true
 	}
 	t := &Tester{e: e, h: h, now: time.Unix(1_000_000, 0), from: len(untrackedReads), writesFrom: len(ownedWrites), staticFrom: len(staticEffects), storeFrom: len(storeWrites)}
 	if reactive.DisposedMemoDiagnostics {

@@ -3939,9 +3939,11 @@ closed window is retained.
     through, so a run that reads an async not ready or panics leaves what
     showed; meanwhile `engine.replacing` makes the old elements count as
     leaving for `Transition.AfterExits`). Testers and windows with
-    developer tools count what each run made anew (`ui/remakes.go`,
-    `engine.remakes`, an interface nothing sets in apps, so the cost
-    there is a nil test per run and per frame): `dynamic.rk` names the
+    developer tools count what each run made anew (`ui/remakes.go`: a
+    `remakeLog` held by a Tester's host or the inspector, reached by
+    `engine.remakeLog` behind `inspectorBuilt`, so builds without the
+    inspector link none of it and other windows pay a nil test per
+    boundary and per frame): `dynamic.rk` names the
     call site, `leaving` counts each child of what showed before it
     departs, as at once or playing its `Exit` by its flags after, and
     the frame's end counts what the group holds then, so the rows a

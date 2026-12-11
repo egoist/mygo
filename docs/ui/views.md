@@ -390,10 +390,9 @@ and one whose key changed but prints the same, which a window with
 developer tools logs once; a `ui.Tester`'s `Remakes()` returns them all,
 for a test to budget ([testing](testing.md#work-budgets-and-untracked-reads)).
 
-A pointer key may follow identity on purpose: a pane's header keyed by
-the pane's node, beside another node that looks the same. Key it by the
-bare pointer; there is no need to wrap it in a struct. Moving to a node
-that looks like the last, once or back and forth among a few, is a
+A pointer key may follow identity on purpose, as a pane's header keyed
+by the pane's node beside another node that looks the same. Moving to a
+node that looks like the last, once or back and forth among a few, is a
 remake for a new key; only a key that goes to a new pointer printing as
 the last three times in a row, as a memo's copy does on each update, is
 reported as one that prints the same.

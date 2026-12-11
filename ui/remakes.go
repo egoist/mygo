@@ -117,9 +117,11 @@ const (
 // remakeLog is what an engine's Dynamics and DynamicOns did.
 type remakeLog struct {
 	e *engine
-	// keep is how many Remakes runs keeps, the last; 0 for all.
-	keep int
-	runs []Remake
+	// record says runs keeps every Remake, as a Tester's does
+	// (Tester.Remakes); a window's inspector keeps none, as its Issues
+	// need only what the places did.
+	record bool
+	runs   []Remake
 	// sites are the places of the code that made boundaries, in order,
 	// and stacks the place of each call stack that made one, by its
 	// program counters, so that a place is found once.
@@ -493,11 +495,9 @@ func (l *remakeLog) frameEnd() {
 // add records rm, laid out by the frame of now, and what s, its place,
 // did.
 func (l *remakeLog) add(rm Remake, s *remakeSite, now time.Time) {
-	if l.keep > 0 && len(l.runs) == l.keep {
-		copy(l.runs, l.runs[1:])
-		l.runs = l.runs[:len(l.runs)-1]
+	if l.record {
+		l.runs = append(l.runs, rm)
 	}
-	l.runs = append(l.runs, rm)
 	if !rm.Remade() {
 		s.mounts += rm.Runs
 		return
