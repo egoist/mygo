@@ -64,6 +64,10 @@ func (p *Page) PrintToPDF(opts PDFOptions) ([]byte, error) {
 	}
 	var pdf []byte
 	r := nativeCall(func(done func(nativeResult)) {
+		if p.w.IsDestroyed() {
+			done(nativeResult{err: errDestroyed})
+			return
+		}
 		p.w.do(func(n platform.Window) {
 			n.PrintToPDF(pdfOpts, func(b []byte, err error) {
 				pdf = b
