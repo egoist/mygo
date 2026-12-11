@@ -68,12 +68,17 @@ func (p *Page) PrintToPDF(opts PDFOptions) ([]byte, error) {
 			done(nativeResult{err: errDestroyed})
 			return
 		}
+		ran := false
 		p.w.do(func(n platform.Window) {
+			ran = true
 			n.PrintToPDF(pdfOpts, func(b []byte, err error) {
 				pdf = b
 				done(nativeResult{err: err})
 			})
 		})
+		if !ran {
+			done(nativeResult{err: errDestroyed})
+		}
 	})
 	if r.err != nil {
 		return nil, r.err
