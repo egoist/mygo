@@ -182,6 +182,12 @@ that it never runs again: a compute that returns on a plain Go value
 before reading any signal ([data](data.md#effects-and-where-signals-are-written)).
 `tt.StoreWrites()` returns where a store's `Update` found a part that a
 view reads changed outside `Update` ([data](data.md#reads-and-writes-that-go-wrong)).
+`tt.DisposedMemos()` returns the memos used after the component that
+made them went, each once: a `Get` or `Peek` of one, with where it was
+read and where the memo was made, and a binding, effect or memo still
+depending on one once the teardown that disposed it ended. Such a memo
+keeps its last value for good ([views](views.md#state)). The reports are
+disabled in builds with `mygo_noinspector`.
 
 ## Accessibility
 

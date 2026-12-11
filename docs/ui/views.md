@@ -111,7 +111,8 @@ that compares two values, or nil to wake readers on every `Set`:
 tags := ui.NewSignalFunc([]string{"go"}, slices.Equal)
 ```
 
-Signals a component makes last as long as it does. State that outlives a
+A signal belongs to no one: it lasts as long as something holds it,
+whether a component made it or the app's model did. State that outlives a
 component, or that several share, goes in signals of the app's model,
 made once and passed to the components that show it:
 
@@ -166,6 +167,43 @@ shown := ui.NewMemoFunc(func() []string {
 	return out
 }, slices.Equal)
 ```
+
+A memo, unlike a signal, belongs to the component that made it, as its
+effects and bindings do, and goes with it: from then on it keeps its last
+value, and nothing that reads it hears of a change again. So a memo made
+in a view is not kept past it, on the model or on an object that several
+views share. A view made again (a `Show` turned on again, a `Dynamic`, a
+pane made anew as its focus changes) would read the memo of the view that
+went, and show its last value for good. Share the signals, and derive in
+each view that shows the value:
+
+```go
+type Thread struct {
+	Rows *ui.Signal[[]Row] // the model's, shared by every view of the thread
+}
+
+func transcript(th *Thread) {
+	// The view's own: each view of the thread makes one, which goes with it.
+	shown := ui.NewMemoFunc(func() []Row { return visible(th.Rows.Get()) }, slices.Equal)
+	ui.For(shown, func(r Row) string { return r.ID }, row)
+}
+```
+
+A derived value the model needs itself, apart from any view, is a memo
+made with the model, outside any component (not lazily by the first view
+that shows it): it belongs to no one, and lasts as long as the model
+holds it.
+
+Development builds report a memo used after the component that made it
+went: a read of it, by `Get` or `Peek`, with where it was read and where
+the memo was made, and a binding, effect or memo still depending on it
+once the teardown that disposed it ends, which no read would show, as its
+reader may have read it last before it went. The log and the inspector's
+**Issues** say where, and a `ui.Tester`'s `DisposedMemos()` returns them.
+A teardown that takes the memo with all its readers, a cleanup reading
+it, and the bindings of an element playing its Exit are not reported.
+If an exiting row comes back, a dependency it still has on the
+disposed memo is reported even without another read.
 
 Writes apply together: what an event handler's writes woke runs once, as
 the handler returns, and `ui.Flush()` applies it sooner when the rest of

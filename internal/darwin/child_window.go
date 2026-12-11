@@ -341,7 +341,8 @@ func (w *window) releaseChildren() {
 // named, which AppKit orders a window in or out with whatever orders it:
 // orderFront:, makeKeyAndOrderFront:, orderFrontRegardless, orderBack:,
 // a click, the Dock, Mission Control, assistive technology raising it. A
-// window ordered in orders its child windows above it again once AppKit
+// window created in full screen goes there as it is ordered in. A window
+// ordered in orders its child windows above it again once AppKit
 // is done, for the key window too, which tells nothing else as it comes
 // in front of its children. The orderings of the children themselves,
 // while orderingChildren, order nothing more. A window ordered in from
@@ -364,6 +365,9 @@ func orderWindowRelativeTo(className string) func(self id, cmd objc.SEL, place, 
 		}
 		if s := w.surface; s != nil && !wasVisible {
 			s.relink()
+		}
+		if w.fullScreenOnShow {
+			w.enterFullScreenLater()
 		}
 		if w.orderedOut {
 			// Shown again after Hide. A window that AppKit had not told

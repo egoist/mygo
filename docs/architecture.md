@@ -2445,6 +2445,14 @@ as in Tauri:
   a window maximized: `zoom:` on macOS, `gtk_window_maximize` before
   mapping on Linux, `SW_SHOWMAXIMIZED` on the first show on Windows, where
   `Maximize` on a hidden window also waits for it to be shown.
+  On macOS, one that starts in full screen (`WindowOptions.FullScreen`)
+  goes there on the main loop's next turn after it is first ordered in
+  (`enterFullScreenLater`), as `toggleFullScreen:` shows a hidden window;
+  `IsFullScreen` reports it in full screen until then, for its saved
+  state. `App.SetActivationPolicy` waits for a window on its way into full
+  screen (`enteringFullScreen`, from `windowWillEnterFullScreen:` until it
+  is there, fails or closes): AppKit leaves the window on a Space that
+  does not show where the Dock icon hides meanwhile (#2642).
 - Deep links (`deeplink.go`). `mygo build` and `mygo dev` link the name,
   version, identifier and `urlSchemes` of the configuration into the binary
   (`-X …packageName=…`), which is how Linux builds know them (`IsPackaged`,
@@ -3880,6 +3888,23 @@ closed window is retained.
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
     function of values fixed at creation is fine there.
+    A memo disposed with its owner keeps its last value, and `mark`
+    skips it, so its readers never run for it again. A read of one
+    (`Memo.Get`, which takes its slow path for a disposed memo, or
+    `Peek`) calls `reactive.DisposedRead`, and a memo disposed with
+    readers is kept (`gone` in `internal/reactive/disposed.go`, only
+    while `reactive.DisposedDepended` is set) until no `Dispose`,
+    batch, flush or computation runs and any enclosing teardown (such
+    as a window closing) finishes, when each reader still not going
+    calls `DisposedDepended`: a teardown that took the memo and its
+    readers together reports nothing. Reads in a disposal (cleanups)
+    and by a reader that is disposed or playing its Exit are not
+    reported. An exiting reader's surviving dependencies are checked
+    again if it returns before the animation ends. `NodeFunc` gives the function
+    of the memo and of the reader, whose place the reports name
+    (`ui/disposedmemo.go`: `Tester.DisposedMemos`, and the
+    inspector's Issues). Untagged builds without the hooks don't collect
+    reports. `mygo_noinspector` compiles out the diagnostic checks.
   - *Stores* (`internal/reactive/store.go`, `reconcile.go`; aliased as
     `ui.Store`). A store is a tree of nodes, each with a version: the
     root, the `Field`s readers made (lenses, `func(*T) *E`, kept in their
