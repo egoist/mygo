@@ -186,8 +186,27 @@ func TestFlingAndroidIntoEnd(t *testing.T) {
 	}
 }
 
-// A fling into a pull to refresh's top stops there: momentum never
-// overscrolls into the refresh container, as only a finger arms it.
+// indicatorPixels counts the pixels of the top of a window at scale
+// 2.75, 200 DIPs wide, that a pull to refresh's indicator paints over
+// the background.
+func indicatorPixels(tt *Tester) int {
+	img := tt.Image()
+	bg := img.RGBAAt(2, img.Bounds().Dy()-2)
+	n := 0
+	for y := 0; y < 90*275/100; y++ {
+		for x := 80 * 275 / 100; x < 120*275/100; x++ {
+			if img.RGBAAt(x, y) != bg {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// A fling into a pull to refresh's top brings no indicator down: only a
+// finger pulls it. On Android momentum stops at the top, as
+// SwipeRefreshLayout takes no flings; on iOS it bounces there, as
+// UIKit's scroll views do, with no indicator.
 func TestFlingIntoPullRefreshTop(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -224,20 +243,44 @@ func TestFlingIntoPullRefreshTop(t *testing.T) {
 			f.e.fingersMove = true
 			f.e.wake()
 			least := float32(0)
+			shown := -1
 			for range 200 {
 				tt.Advance(16 * time.Millisecond)
 				if o := f.overOf(sv.id); o != nil && o.over[1] < least {
 					least = o.over[1]
+					if least < -30 && shown < 0 {
+						shown = indicatorPixels(tt)
+					}
 				}
 			}
 			if fired != 0 || refreshing.Peek() {
 				t.Errorf("a fling refreshed: fired %d, refreshing %v", fired, refreshing.Peek())
 			}
-			if least < 0 {
+			if c.kind == overscrollStretch && least < 0 {
 				t.Errorf("a fling overscrolled past the top by %v, bringing the indicator down", -least)
+			}
+			if c.kind == overscrollBounce && least > -30 {
+				t.Errorf("a fling bounced %v past the top, want it to bounce as UIKit's", -least)
+			}
+			if shown > 0 {
+				t.Errorf("a fling bounced with the indicator showing: %d pixels", shown)
 			}
 			if y, _ := scrollOf(tt, sv); y != 0 || tt.FingersMoving() {
 				t.Errorf("a fling into the top ended at %v, moving %v", y, tt.FingersMoving())
+			}
+			// A finger pulling as far shows it.
+			tt.FingerDown(Point{100, 100})
+			for i := 1; i <= 8; i++ {
+				tt.Advance(16 * time.Millisecond)
+				tt.FingerMove(Point{100, 100 + float32(i)*15})
+			}
+			if n := indicatorPixels(tt); n == 0 {
+				t.Errorf("a finger pulled with no indicator showing")
+			}
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerCancel()
+			for range 100 {
+				tt.Advance(16 * time.Millisecond)
 			}
 			// The bottom end of the same container still bounces.
 			f.fl = fling{on: true, target: sv.id, x: 100, y: 100, vy: -v, at: f.now()}
@@ -268,7 +311,7 @@ func TestFlingIntoPullRefreshTop(t *testing.T) {
 }
 
 // A diagonal fling into a pull to refresh's top corner keeps its
-// horizontal way and still never overscrolls past the top.
+// horizontal way, and on Android never overscrolls past the top.
 func TestFlingDiagonalIntoPullRefreshTop(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -311,8 +354,11 @@ func TestFlingDiagonalIntoPullRefreshTop(t *testing.T) {
 			if fired != 0 || refreshing.Peek() {
 				t.Errorf("a diagonal fling refreshed: fired %d, refreshing %v", fired, refreshing.Peek())
 			}
-			if least < 0 {
+			if c.kind == overscrollStretch && least < 0 {
 				t.Errorf("a diagonal fling overscrolled past the top by %v, bringing the indicator down", -least)
+			}
+			if c.kind == overscrollBounce && least > -30 {
+				t.Errorf("a diagonal fling bounced %v past the top, want it to bounce as UIKit's", -least)
 			}
 			if y, _ := scrollOf(tt, sv); y != 0 || tt.e.x(sv.id).scrollX != 0 || tt.FingersMoving() {
 				t.Errorf("a diagonal fling into the corner ended at %v, %v, moving %v", tt.e.x(sv.id).scrollX, y, tt.FingersMoving())
