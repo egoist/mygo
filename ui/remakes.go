@@ -51,8 +51,12 @@ const (
 	RemakeKey
 	// RemakeSameKey is a DynamicOn made anew as its key changed, though
 	// it prints the same as the one before: equal by identity alone, as a
-	// new pointer to the same contents. It is a hint, checked on some of
-	// the runs of each place only; a key may follow identity on purpose.
+	// new pointer to the same contents. A pointer key is its pointee's
+	// identity, which a key may follow on purpose (the node a header is
+	// made for): one is reported only as the copy a memo makes, a pointer
+	// new to the boundary printing as the one before, three times in a
+	// row. It
+	// is a hint, checked on some of the runs of each place only.
 	RemakeSameKey
 )
 
@@ -169,6 +173,13 @@ type remakeDyn struct {
 	// mark is how many boundaries were pending as its run started: those
 	// after are what the run made.
 	mark int
+	// For a pointer key (keyedPointer): changes counts its changes,
+	// sameAt is the last that went to a new pointer printing as the one
+	// before (0 for none), sameRun how many did in a row up to it, and
+	// keys are the last pointers it had.
+	changes, sameAt, sameRun int
+	keys                     [8]uintptr
+	nextKey                  int
 	// What it did since the last frame: pend says it is pending.
 	pend    bool
 	runs    int
@@ -266,16 +277,75 @@ func (l *remakeLog) keyed(d *dynamic, prev, k any) {
 	r.cause = RemakeKey
 	s := r.site
 	s.checks++
+	if !printable(k) {
+		return
+	}
+	if reflect.TypeOf(k).Kind() == reflect.Pointer {
+		l.keyedPointer(r, prev, k)
+		return
+	}
 	// Printed only on the first change of each place, then the 2nd, 4th,
 	// 8th: a key with a lot in it is printed a few times only.
-	if s.checks&(s.checks-1) != 0 || !printable(k) {
+	if s.checks&(s.checks-1) != 0 || !printsSame(prev, k) {
 		return
 	}
-	same := false
-	untracked(func() { same = fmt.Sprintf("%#v", prev) == fmt.Sprintf("%#v", k) })
-	if !same {
+	l.sameKey(r)
+}
+
+// keyedPointer tells that the pointer key of r changed from prev to k.
+// Two pointers printing the same are two things that look alike, which
+// a key may tell apart on purpose (a pane's node, beside another that
+// looks the same), or a copy of the same thing (a memo returning a new
+// pointer to the same contents), which makes all anew on each update.
+// The copy is new each time and comes on every change: it is told by a
+// pointer the boundary never had, printing as the one before, on
+// sameKeyRun changes in a row. Going back and forth among things that
+// look alike, or once to one, is no copy. Printed on the 1st, 2nd, 4th
+// and 8th change and so on, and on the two after each.
+func (l *remakeLog) keyedPointer(r *remakeDyn, prev, k any) {
+	r.changes++
+	n := r.changes
+	from, to := reflect.ValueOf(prev).Pointer(), reflect.ValueOf(k).Pointer()
+	fresh := to != 0 && from != 0 && !slices.Contains(r.keys[:], to)
+	r.remember(from)
+	r.remember(to)
+	pow2 := func(i int) bool { return i > 0 && i&(i-1) == 0 }
+	if !fresh || !pow2(n) && !pow2(n-1) && !pow2(n-2) || !printsSame(prev, k) {
 		return
 	}
+	if r.sameAt != 0 && r.sameAt == n-1 {
+		r.sameRun++
+	} else {
+		r.sameRun = 1
+	}
+	r.sameAt = n
+	if r.sameRun >= sameKeyRun {
+		l.sameKey(r)
+	}
+}
+
+// sameKeyRun is how many changes in a row a pointer key goes to a new
+// pointer printing as the one before, before it is told as a copy.
+const sameKeyRun = 3
+
+// remember notes p as a key r had, of the last few.
+func (r *remakeDyn) remember(p uintptr) {
+	if p == 0 || slices.Contains(r.keys[:], p) {
+		return
+	}
+	r.keys[r.nextKey] = p
+	r.nextKey = (r.nextKey + 1) % len(r.keys)
+}
+
+// printsSame reports whether a and b, keys, print the same (%#v).
+func printsSame(a, b any) (same bool) {
+	untracked(func() { same = fmt.Sprintf("%#v", a) == fmt.Sprintf("%#v", b) })
+	return same
+}
+
+// sameKey tells that r's key changed to one that prints the same.
+func (l *remakeLog) sameKey(r *remakeDyn) {
+	s := r.site
 	r.cause = RemakeSameKey
 	s.sameKey++
 	if l.warn != nil && s.warned&1 == 0 {
@@ -472,7 +542,7 @@ func (l *remakeLog) issues() []string {
 
 func sameKeyText(s *remakeSite) string {
 	return fmt.Sprintf("A DynamicOn at %s made its elements anew as its key changed, though the new key prints the same as the old: "+
-		"they are equal by identity alone, as a new pointer to the same contents (a memo returning a copy). "+
+		"they are equal by identity alone, as a new pointer to the same contents (a memo returning a copy), new on each change. "+
 		"Key it by a value, or keep the same pointer while nothing changed; if it follows identity on purpose, ignore this.", s.at)
 }
 

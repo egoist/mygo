@@ -93,9 +93,11 @@ func TestRemakesFreshPointerKey(t *testing.T) {
 				}
 				sum += r.Made
 			}
-			// Checked on the 1st, 2nd, 4th and 8th change only.
-			if same != 4 {
-				t.Errorf("%d of %d remakes say the key prints the same, want 4", same, bumps)
+			// Printed on the 1st to 6th, 8th, 9th and 10th change, and told
+			// on the third of three in a row: the 3rd, 4th, 5th, 6th and
+			// 10th.
+			if same != 5 {
+				t.Errorf("%d of %d remakes say the key prints the same, want 5", same, bumps)
 			}
 			if sum != made {
 				t.Errorf("the remakes made %d nodes, the frames %d", sum, made)
@@ -275,5 +277,55 @@ func TestRemakesExitsAndRunsInAFrame(t *testing.T) {
 	got = remadeSince(tt, n)
 	if len(got) != 1 || got[0].Runs != 2 || got[0].Made != 6 || got[0].Exiting != 2 || got[0].Retired != 4 {
 		t.Fatalf("two runs in a frame: %+v", got)
+	}
+}
+
+// A DynamicOn keyed by a bare pointer to one of several things that look
+// alike (a pane's node beside another, both empty) follows their
+// identity on purpose: moving to another once, or back and forth among
+// them, is a remake for a new key (RemakeKey), never RemakeSameKey, as
+// with the pointer wrapped in a struct, which prints its address.
+func TestRemakesLookalikePointerKeys(t *testing.T) {
+	nodes := []*paneLayout{{panes: 1}, {panes: 1}, {panes: 1}}
+	for _, tc := range []struct {
+		name  string
+		steps []int // the nodes the key goes to, after the first
+	}{
+		{"once", []int{1}},
+		{"back and forth", []int{1, 0, 1, 0, 1, 0, 1, 0, 1, 0}},
+		{"round", []int{1, 2, 0, 1, 2, 0, 1, 2, 0}},
+	} {
+		for _, wrapped := range []bool{false, true} {
+			name := tc.name
+			if wrapped {
+				name += " wrapped"
+			}
+			t.Run(name, func(t *testing.T) {
+				at := NewSignal(0)
+				tt := NewTester(func() {
+					if wrapped {
+						type place struct{ node *paneLayout }
+						DynamicOn(func() place { return place{nodes[at.Get()]} }, func(place) { Text("header") })
+					} else {
+						DynamicOn(func() *paneLayout { return nodes[at.Get()] }, func(*paneLayout) { Text("header") })
+					}
+				}, 200, 100)
+				defer tt.Close()
+				n := len(tt.Remakes())
+				for _, i := range tc.steps {
+					at.Set(i)
+					tt.Frame()
+				}
+				got := remadeSince(tt, n)
+				if len(got) != len(tc.steps) {
+					t.Fatalf("%d remakes of %d moves: %+v", len(got), len(tc.steps), got)
+				}
+				for i, r := range got {
+					if r.Cause != RemakeKey {
+						t.Errorf("move %d: cause %v, want %v", i+1, r.Cause, RemakeKey)
+					}
+				}
+			})
+		}
 	}
 }

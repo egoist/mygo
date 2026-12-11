@@ -68,8 +68,9 @@ func TestInspectorIssuesRemakes(t *testing.T) {
 	if got := remakeIssues(in, "prints the same"); len(got) != 0 {
 		t.Fatalf("listed before the key changed: %q", got)
 	}
-	// The layout settles update after update, nothing changed.
-	for range remakeStreak {
+	// The layout settles three times, nothing changed: a new copy each
+	// time, three in a row.
+	for range max(3, remakeStreak) {
 		ver.Set(ver.Peek() + 1)
 		tt.Frame()
 	}
