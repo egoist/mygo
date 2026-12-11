@@ -58,6 +58,7 @@ func TestMobileConfigValidate(t *testing.T) {
 		`{"android": {"adaptiveIcon": {"foreground": "a", "background": "#12"}}}`: "background",
 		`{"android": {"splash": "#12345g"}}`:                                      "splash",
 		`{"android": {"launcherAlias": ".MainActivity"}}`:                         "launcherAlias",
+		`{"android": {"tvBanner": "banner.jpg"}}`:                                 "tvBanner",
 	} {
 		dir := t.TempDir()
 		writeBytes(t, filepath.Join(dir, jsonConfig), []byte(config))
@@ -69,7 +70,7 @@ func TestMobileConfigValidate(t *testing.T) {
 	writeBytes(t, filepath.Join(dir, jsonConfig), []byte(`{
 		"ios": {"associatedDomains": ["example.com", "webcredentials:example.com", "applinks:*.example.com?mode=developer"],
 			"launchScreen": {"background": "#102030"}, "backgroundModes": ["audio"]},
-		"android": {"appLinks": ["example.com", "*.example.org", "example.net/s", "example.net/open/app"], "splash": "#fff", "launcherAlias": "com.example.old.MainActivity", "cleartextLocalhost": true,
+		"android": {"appLinks": ["example.com", "*.example.org", "example.net/s", "example.net/open/app"], "splash": "#fff", "launcherAlias": "com.example.old.MainActivity", "tvBanner": "tv.png", "cleartextLocalhost": true,
 			"adaptiveIcon": {"foreground": "fg.png", "background": "#102030"}}
 	}`))
 	if _, err := loadConfig(dir); err != nil {
@@ -637,6 +638,43 @@ func TestAndroidLauncherAlias(t *testing.T) {
 	}
 }
 
+// A TV banner puts the app on Android TV's launcher; without one the
+// manifest is a phone's, as before.
+func TestAndroidTVBanner(t *testing.T) {
+	plain := string(androidManifest(&Config{}, nil))
+	for _, s := range []string{"leanback", "LEANBACK_LAUNCHER", "android:banner", "touchscreen"} {
+		if strings.Contains(plain, s) {
+			t.Errorf("manifest without a banner has %q", s)
+		}
+	}
+	c := &Config{Android: Android{TVBanner: "tv.xml"}}
+	m := string(androidManifest(c, nil))
+	for _, s := range []string{
+		`<uses-feature android:name="android.software.leanback" android:required="false" />`,
+		`<uses-feature android:name="android.hardware.touchscreen" android:required="false" />`,
+		`android:banner="@drawable/mygo_tv_banner"`,
+		`<category android:name="android.intent.category.LEANBACK_LAUNCHER" />`,
+		`<category android:name="android.intent.category.LAUNCHER" />`,
+	} {
+		if !strings.Contains(m, s) {
+			t.Errorf("no %s in:\n%s", s, m)
+		}
+	}
+	if strings.Index(m, "<uses-feature") > strings.Index(m, "<application") {
+		t.Errorf("uses-feature after <application>:\n%s", m)
+	}
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Banner.XML")
+	writeBytes(t, src, []byte("<vector/>"))
+	if err := writeTVBanner(src, filepath.Join(dir, "res")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "res", "drawable", "mygo_tv_banner.xml")); err != nil || string(b) != "<vector/>" {
+		t.Errorf("%q, %v", b, err)
+	}
+}
+
 // android.v1Signing reaches the host's Gradle build as a property, which
 // turns the JAR signature on for every signing config.
 func TestAndroidV1Signing(t *testing.T) {
@@ -735,5 +773,15 @@ func TestIOSIdentifier(t *testing.T) {
 		if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), "ios.identifier") {
 			t.Errorf("%s: %v", id, err)
 		}
+	}
+}
+
+// With a launcherAlias, TV's launcher entry goes with the phone's to the
+// alias, so MyGoActivity keeps none and each launcher shows one entry.
+func TestAndroidTVBannerWithAlias(t *testing.T) {
+	m := string(androidManifest(&Config{Android: Android{TVBanner: "tv.png", LauncherAlias: "com.example.old.MainActivity"}}, nil))
+	alias := strings.Index(m, "<activity-alias")
+	if alias < 0 || strings.Count(m, "LEANBACK_LAUNCHER") != 1 || strings.Index(m, "LEANBACK_LAUNCHER") < alias {
+		t.Errorf("LEANBACK_LAUNCHER not in the alias alone:\n%s", m)
 	}
 }

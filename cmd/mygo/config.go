@@ -431,6 +431,11 @@ type Android struct {
 	// activity-alias of MyGoActivity under this name, and MyGoActivity
 	// itself has none, so the launcher shows one icon.
 	LauncherAlias string `json:"launcherAlias"`
+	// TVBanner puts the app on Android TV's launcher: the banner it shows
+	// there, a 320x180dp PNG or vector drawable (.xml). The manifest then
+	// declares LEANBACK_LAUNCHER, and leanback and a touchscreen as not
+	// required, so TVs install it from a store too; phones are unchanged.
+	TVBanner string `json:"tvBanner"`
 }
 
 // AndroidAdaptiveIcon is an icon of two layers.
@@ -718,6 +723,11 @@ func (c *Config) validateMobile() error {
 	}
 	if a := c.Android.LauncherAlias; a != "" && !packageRe.MatchString(a) {
 		return fmt.Errorf("android.launcherAlias: %q is not a fully qualified class name, as com.example.app.MainActivity", a)
+	}
+	if b := c.Android.TVBanner; b != "" {
+		if ext := strings.ToLower(filepath.Ext(b)); ext != ".png" && ext != ".xml" {
+			return fmt.Errorf("android.tvBanner: %q is not a PNG or a vector drawable (.xml)", b)
+		}
 	}
 	if c.Android.Splash != "" {
 		if _, err := parseHexColor(c.Android.Splash); err != nil {
