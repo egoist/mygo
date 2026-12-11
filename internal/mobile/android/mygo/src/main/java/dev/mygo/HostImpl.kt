@@ -280,8 +280,8 @@ object HostImpl : HostCalls {
             r.increaseContrast = (app.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).contrast > 0.5f
         }
         r.textScale = c.fontScale.toDouble()
-        val vc = ViewConfiguration.get(app)
-        val density = app.resources.displayMetrics.density.toDouble()
+        val vc = ViewConfiguration.get(activity ?: app)
+        val density = (activity ?: app).resources.displayMetrics.density.toDouble()
         r.touchSlop = vc.scaledTouchSlop / density
         r.pagingTouchSlop = vc.scaledPagingTouchSlop / density
         r.longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
