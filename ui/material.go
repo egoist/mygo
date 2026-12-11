@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
@@ -37,6 +39,22 @@ type Preferences struct {
 	// Queries 4's hover: none and any-hover: none. Tooltips and what shows
 	// on hover alone want a pointer that hovers.
 	NoHover, NoAnyHover bool
+	// TouchSlop is how far a finger moves, in DIPs, before it pans rather
+	// than presses, as Android's scaled touch slop says; 0 for the usual 8.
+	TouchSlop float32
+	// PagingTouchSlop is how far a finger moves before a DragAxis drag
+	// claims it, in DIPs, as Android's scaled paging touch slop says; 0
+	// for twice TouchSlop.
+	PagingTouchSlop float32
+	// LongPressTimeout is how long a finger stays before it long-presses,
+	// as Android's long press timeout says (400ms by default, longer
+	// where the user set it); 0 for the usual 500ms.
+	LongPressTimeout time.Duration
+	// MinimumFlingVelocity and MaximumFlingVelocity bound a fling, in
+	// DIPs a second, as Android's scaled fling velocities say; 0 for the
+	// usual 50 and 8000.
+	MinimumFlingVelocity float32
+	MaximumFlingVelocity float32
 }
 
 // PointerAccuracy is how accurately a pointing device points.

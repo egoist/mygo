@@ -309,6 +309,50 @@ func TestTouchPansList(t *testing.T) {
 	}
 }
 
+// A touch slop from the preferences is the distance a finger moves
+// before it pans.
+func TestTouchSlopFromPreferences(t *testing.T) {
+	var sv Element
+	tt := NewTester(func() {
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(tall).OnClick(func() {})
+		})
+	}, 200, 200)
+	tt.SetPreferences(Preferences{TouchSlop: 20})
+	tt.FingerDown(Point{100, 100})
+	tt.FingerMove(Point{100, 88}) // 12 DIPs: past the usual 8, short of 20
+	if y, _ := scrollOf(tt, sv); y != 0 {
+		t.Fatalf("a 12 DIP move panned %v, short of a 20 DIP slop", y)
+	}
+	tt.FingerMove(Point{100, 76}) // 24: past it, the pan claims here
+	if y, _ := scrollOf(tt, sv); y != 0 {
+		t.Fatalf("the claiming move jumped %v", y)
+	}
+	tt.FingerMove(Point{100, 66})
+	if y, _ := scrollOf(tt, sv); y != 10 {
+		t.Errorf("past a 20 DIP slop a 10 DIP move panned %v", y)
+	}
+}
+
+// The long press timeout from the preferences is how long a finger
+// stays before it long-presses.
+func TestLongPressTimeoutFromPreferences(t *testing.T) {
+	long := 0
+	tt := NewTester(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).OnLongPress(func() { long++ })
+	}, 200, 200)
+	tt.SetPreferences(Preferences{LongPressTimeout: 100 * time.Millisecond})
+	tt.FingerDown(Point{50, 50})
+	tt.Advance(90 * time.Millisecond)
+	if long != 0 {
+		t.Fatal("long-pressed before a 100ms timeout")
+	}
+	tt.Advance(20 * time.Millisecond)
+	if long != 1 {
+		t.Fatalf("a 100ms timeout long-pressed %d times by 110ms", long)
+	}
+}
+
 // A finger held still long-presses, which clicks nothing; moved first, it
 // does not.
 func TestTouchLongPress(t *testing.T) {

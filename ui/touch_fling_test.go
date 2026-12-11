@@ -163,6 +163,23 @@ func TestFlingAndroidFinger(t *testing.T) {
 	}
 }
 
+// A minimum fling velocity from the preferences is the speed a finger
+// must lift at for content to fling on Android.
+func TestFlingMinimumFromPreferences(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	var sv Element
+	tt := NewTesterWith(tallScroller(&sv, 1e5), 200, 2000, TesterOptions{Preferences: Preferences{MinimumFlingVelocity: 2000}})
+	tt.SetScale(2.75)
+	at := swipe(tt, sv, 16, 20)
+	for range 1000 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	end, _ := scrollOf(tt, sv)
+	if end != at {
+		t.Errorf("a swipe under a 2000 DIPs a second minimum flung %v", end-at)
+	}
+}
+
 // Flung into its end on Android, content stretches there at the speed it
 // had, and settles back.
 func TestFlingAndroidIntoEnd(t *testing.T) {
