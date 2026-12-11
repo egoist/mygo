@@ -1290,11 +1290,17 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		n := e.n(id)
-		if n.kind == kindGroup || n.flags&flagDisabled != 0 {
+		if n.flags&flagDisabled != 0 {
+			return 0
+		}
+		if n.kind == kindGroup {
 			continue
 		}
 		xe := e.ext[id]
 		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
+			if e.disabledIn(id, 0) {
+				return 0
+			}
 			return id
 		}
 		if g := e.gesture; g != nil && g.lifts(id) {
