@@ -340,6 +340,31 @@ func TestStyleSheets(t *testing.T) {
 	}
 }
 
+// A selector with many descendant parts over many ancestors matches
+// in polynomial time: twelve a parts over sixty nested a elements
+// used to backtrack exponentially and hang the parse.
+func TestStyleSheetsDeepAncestors(t *testing.T) {
+	deep := func(sel string) string {
+		return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><style>` + sel + `{fill:#f00}</style>` +
+			strings.Repeat("<a>", 60) + `<rect width="1" height="1"/>` + strings.Repeat("</a>", 60) + `</svg>`
+	}
+	for _, tc := range []struct {
+		sel  string
+		want color.RGBA
+	}{
+		{"b a a a a a a a a a a a a rect", color.RGBA{0, 0, 0, 255}}, // no b: no match
+		{"a a a rect", color.RGBA{255, 0, 0, 255}},
+		{"a > rect", color.RGBA{255, 0, 0, 255}},
+		{"b > rect", color.RGBA{0, 0, 0, 255}},
+		{"a a > rect", color.RGBA{255, 0, 0, 255}},
+	} {
+		img := draw(t, deep(tc.sel), 1, 1)
+		if got := at(img, 0, 0); got != tc.want {
+			t.Errorf("%q: %v, want %v", tc.sel, got, tc.want)
+		}
+	}
+}
+
 func TestUse(t *testing.T) {
 	img := draw(t, `<svg viewBox="0 0 20 10">
 		<defs><rect id="r" width="5" height="5"/>
