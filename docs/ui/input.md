@@ -147,8 +147,11 @@ scrolls enclosing scroll containers just enough to reveal the element.
 - `el.OnFocus(func(in bool))` runs when `el` gains or loses focus.
 - `el.Disabled(v)` removes the element from focus and input while `v` is
   true.
-- Pressing Escape while an element has focus blurs it (if nothing handled
-  Escape first, such as an overlay closing).
+- An Escape that nothing handles (no overlay closes, no shortcut or
+  `OnKey` takes it) leaves the focus where it is, as in a browser, and
+  the next Tab goes on from it. To let go of the focus on Escape, as an
+  empty search field may, take Escape in its `OnKey` and set its
+  `FocusBind` signal to the zero value.
 - `el.Focus(ui.FocusOptions{PreventScroll: true})` moves the focus without
   scrolling, as the web's `focus({preventScroll: true})`, and
   `ui.FocusOptions{FocusVisible: true}` shows its ring even after a click,

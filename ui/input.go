@@ -1296,15 +1296,15 @@ func (e *engine) key(k KeyEvent) bool {
 			return true
 		}
 	case k.Key == KeyEscape && (e.focused != 0 || k.Mods == 0 && e.escape != nil):
-		e.setFocus(0, false)
 		// An Escape nothing took is the window's too: a flyout closes on
-		// it (surface.Conn.Escape).
+		// it (surface.Conn.Escape). The focus stays where it is, as in a
+		// browser, and the next Tab goes on from it.
 		if k.Mods == 0 && e.escape != nil && e.escape() {
 			return true
 		}
 		// On a touch screen it is the system's back (Android's), which
-		// goes on to the Back key: letting go of the focus, or a window
-		// closing nothing, is not taking it.
+		// goes on to the Back key: a window closing nothing is not taking
+		// it.
 		return e.touch == nil
 	}
 	// What nothing took scrolls the container around the focus, or under
