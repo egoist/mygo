@@ -21,7 +21,8 @@ type Span struct {
 	// DecorationThickness, UnderlineOffset, TextStroke, TextShadow,
 	// BaselineShift), and Background, which highlights it. Padding pads
 	// the background, which then hugs its glyphs, and Radius rounds it,
-	// as CSS's inline boxes (see RichText).
+	// as CSS's inline boxes; the left and right of Margin keep room
+	// between the run and the text beside it on its line (see RichText).
 	Style style.Attr
 	// ObjectWidth and ObjectHeight, when ObjectWidth is set, make each
 	// rune of the run, an object replacement character (U+FFFC), an
@@ -66,6 +67,9 @@ var linkSpan = &lazyStyle{make: func() style.Attr {
 // Background, which then hugs its glyphs, as a key cap or a mention chip:
 // the left and the right take room in the line, the top and the bottom
 // only paint, over the lines around; its Radius rounds the background.
+// Its Margin's left and right keep room outside that, between the run
+// and the words beside it, as code in a sentence: none at the start or
+// end of a line, as the spacing CJK typesetting puts between scripts.
 // Its BaselineShift raises it, as a superscript.
 //
 // A run with OnClick, as a Link, is a link: Tab and Shift+Tab stop at it,
@@ -288,7 +292,7 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 			rs = append(rs, run)
 		}
 		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.Upright || run.SpacingSet ||
-			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0
+			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0 || run.MarginLeft > 0 || run.MarginRight > 0
 	}
 	enc := ""
 	if fonts {
@@ -341,8 +345,8 @@ func (tn *textNode) runLooks() (shadows, strokes bool) {
 func (tn *textNode) spanParams() string { return tn.enc }
 
 // run returns the run of the text's layout the span, of the style st,
-// ends at end, in runes: its font, its objects, its shift and its
-// padding. A run that sets Italic, false too, is italic or upright
+// ends at end, in runes: its font, its objects, its shift, its padding
+// and its margins. A run that sets Italic, false too, is italic or upright
 // whatever the text's italics: s.Italic(false) inside italics is upright.
 func (sp *Span) run(st *cstyle, end int) text.Span {
 	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
@@ -350,7 +354,19 @@ func (sp *Span) run(st *cstyle, end int) text.Span {
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
 		BaselineShift: st.BaselineShift}
 	r.PaddingX, r.PaddingStart = st.inlinePadding()
+	if m := &st.Margin; m.IsSet() {
+		r.MarginLeft, r.MarginRight, r.MarginLogical = inlineMargin(m.Left), inlineMargin(m.Right), m.IsLogical()
+	}
 	return r
+}
+
+// inlineMargin returns how much room a side of a run's Margin keeps: an
+// auto margin, as CSS's of an inline box, and a negative one none.
+func inlineMargin(v float32) float32 {
+	if style.IsAutoMargin(v) || v < 0 {
+		return 0
+	}
+	return v
 }
 
 // inlinePadding returns how the left and right of the style's Padding pad

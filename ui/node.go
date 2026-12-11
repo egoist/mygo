@@ -717,6 +717,9 @@ func (e *engine) recycle() {
 		if hasKeys {
 			delete(e.keys, id)
 		}
+		if x := e.ext[id]; x != nil {
+			letGoOfLayers(x)
+		}
 		e.ext[id] = nil
 		e.free = append(e.free, id)
 	}

@@ -49,7 +49,7 @@ type Updates struct {
 	// PrivateKey is the path of mygo-update.key. MYGO_UPDATER_PRIVATE_KEY,
 	// holding the key itself, takes precedence.
 	PrivateKey string `json:"privateKey"`
-	// Changelog is a Markdown file whose "## <version>" section becomes the
+	// Changelog is a Markdown file whose "## <version>" sections become
 	// release notes (default CHANGELOG.md when it exists).
 	Changelog string `json:"changelog"`
 	// Deltas is how many earlier versions get a delta update: a smaller
@@ -139,7 +139,22 @@ func updateFlags(c *Config, target string) string {
 		return ""
 	}
 	return " -X " + ldflagsQuote("github.com/egoist/mygo.packageUpdateFeed="+c.updateFeed(target)) +
-		" -X github.com/egoist/mygo.packageUpdateKey=" + c.Updates.PublicKey
+		" -X github.com/egoist/mygo.packageUpdateKey=" + c.Updates.PublicKey +
+		" -X github.com/egoist/mygo.packageUpdateTarget=" + target
+}
+
+// updatesTag is the build tag of an app with updates, which judges the
+// first start of an update at the app's start (the package's
+// updater_start.go): apps without updates leave it out.
+const updatesTag = "mygo_updates"
+
+// updateTags returns the build tags of updates: updatesTag for an app with
+// them.
+func updateTags(c *Config) []string {
+	if c.Updates == nil {
+		return nil
+	}
+	return []string{updatesTag}
 }
 
 // signingKey returns the private key that signs updates, or nil when none
@@ -171,24 +186,24 @@ func (c *Config) signingKey() (ed25519.PrivateKey, error) {
 	return key, nil
 }
 
-// releaseNotes returns the changelog section of this version.
-func (c *Config) releaseNotes() (string, error) {
+// releaseNotes reads the changelog for this version and earlier releases.
+func (c *Config) releaseNotes() (string, []update.ReleaseNote, error) {
 	name := c.Updates.Changelog
 	if name == "" {
 		name = "CHANGELOG.md"
 		if !fileExists(c.path(name)) {
-			return "", nil
+			return "", nil, nil
 		}
 	}
 	data, err := os.ReadFile(c.path(name))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	notes := update.ReleaseNotes(string(data), c.Version)
+	notes, history := update.ReleaseNotes(string(data), c.Version)
 	if notes == "" {
-		return "", fmt.Errorf("%s has no notes for %s: add a \"## %s\" section", name, c.Version, c.Version)
+		return "", nil, fmt.Errorf("%s has no notes for %s: add a \"## %s\" section", name, c.Version, c.Version)
 	}
-	return notes, nil
+	return notes, history, nil
 }
 
 // writeArchive archives the entries of stage, the app of target: updates
@@ -214,15 +229,16 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 		warnUnsignedUpdate(c, target, entries)
 	}
 	var notes string
+	var history []update.ReleaseNote
 	if key != nil {
 		var err error
-		if notes, err = c.releaseNotes(); err != nil {
+		if notes, history, err = c.releaseNotes(); err != nil {
 			return nil, err
 		}
 	}
 	name := c.slug() + "-" + c.Version + "-" + target + ".tar.gz"
 	archive := filepath.Join(stage, name)
-	size, sig, err := writeSigned(archive, key, func(w io.Writer) error {
+	size, sig, sig2, err := writeSigned(archive, key, update.File{Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
 		return update.WriteArchive(w, stage, entries)
 	})
 	if err != nil {
@@ -232,12 +248,14 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 		return []string{archive}, nil
 	}
 	m := update.Manifest{
-		Version:   c.Version,
-		Notes:     notes,
-		Date:      time.Now().UTC().Format(time.RFC3339),
-		URL:       c.updateFile(name, false),
-		Size:      size,
-		Signature: sig,
+		Version:    c.Version,
+		Notes:      notes,
+		Changelog:  history,
+		Date:       time.Now().UTC().Format(time.RFC3339),
+		URL:        c.updateFile(name, false),
+		Size:       size,
+		Signature:  sig,
+		Signature2: sig2,
 	}
 	files := []string{archive}
 	if n := c.Updates.deltas(); n > 0 {
@@ -247,12 +265,55 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 		}
 		files = append(files, deltas...)
 	}
-	data, _ := json.MarshalIndent(m, "", "  ")
+	data, err := marshalUpdateManifest(m)
+	if err != nil {
+		return nil, err
+	}
 	manifest := filepath.Join(stage, update.ManifestName(target))
 	if err := os.WriteFile(manifest, append(data, '\n'), 0o644); err != nil {
 		return nil, err
 	}
 	return append(files, manifest), nil
+}
+
+// Keep the extra bytes small on each check. Count the encoded history
+// after JSON escaping and leave room for the rest of the manifest.
+const maxChangelogBytes = 64 << 10
+
+func marshalUpdateManifest(m update.Manifest) ([]byte, error) {
+	history := m.Changelog
+	m.Changelog = nil
+	base, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	available := update.MaxManifestSize - len(base) - 1 // trailing newline
+	if available < 0 {
+		return nil, fmt.Errorf("update manifest exceeds %d bytes", update.MaxManifestSize)
+	}
+	budget := min(available, maxChangelogBytes)
+	left := budget
+	// The strings alone give a lower bound before allocating the JSON.
+	for i, note := range history {
+		left -= len(note.Version) + len(note.Notes)
+		if left < 0 {
+			history = history[:i]
+			break
+		}
+	}
+	limit := len(base) + budget
+	for len(history) > 0 {
+		m.Changelog = history
+		data, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if len(data) <= limit {
+			return data, nil
+		}
+		history = history[:len(history)-1]
+	}
+	return base, nil
 }
 
 // warnUnsignedUpdate says that the update of a macOS build holds a bundle
@@ -269,12 +330,13 @@ func warnUnsignedUpdate(c *Config, target string, entries []string) {
 		`  "macos": { "signCommand": "scripts/sign-macos.sh %1" }`)
 }
 
-// writeSigned writes a file with write and returns its size and signature,
-// none without a key.
-func writeSigned(path string, key ed25519.PrivateKey, write func(io.Writer) error) (int64, string, error) {
+// writeSigned writes the update file file with write and returns its size,
+// the signature of its digest and that of its statement, none without a
+// key.
+func writeSigned(path string, key ed25519.PrivateKey, file update.File, write func(io.Writer) error) (size int64, sig, sig2 string, err error) {
 	f, err := os.Create(path)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	sum := sha256.New()
 	err = write(io.MultiWriter(f, sum))
@@ -282,16 +344,17 @@ func writeSigned(path string, key ed25519.PrivateKey, write func(io.Writer) erro
 		err = cerr
 	}
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	info, err := os.Stat(path)
 	switch {
 	case err != nil:
-		return 0, "", err
+		return 0, "", "", err
 	case key == nil:
-		return info.Size(), "", nil
+		return info.Size(), "", "", nil
 	}
-	return info.Size(), update.Sign(key, sum.Sum(nil)), nil
+	digest := sum.Sum(nil)
+	return info.Size(), update.Sign(key, digest), update.SignFile(key, file, digest), nil
 }
 
 // writeDeltas makes delta updates to the app of target in stage from the
@@ -311,7 +374,7 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 		return nil, nil
 	}
 	var bases []update.Archive
-	for _, a := range append([]update.Archive{{Version: published.Version, URL: published.URL, Size: published.Size, Signature: published.Signature}}, published.Previous...) {
+	for _, a := range append([]update.Archive{{Version: published.Version, URL: published.URL, Size: published.Size, Signature: published.Signature, Signature2: published.Signature2}}, published.Previous...) {
 		if update.Compare(a.Version, c.Version) < 0 && !slices.ContainsFunc(bases, func(b update.Archive) bool { return b.Version == a.Version }) {
 			bases = append(bases, a)
 		}
@@ -342,7 +405,7 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 	for i, base := range bases {
 		name := c.slug() + "-" + base.Version + "-to-" + c.Version + "-" + target + ".delta"
 		path := filepath.Join(stage, name)
-		d, err := writeDelta(get, key, base, filepath.Join(work, strconv.Itoa(i)), path, c.Version, newDir, newEntries)
+		d, err := writeDelta(get, key, base, filepath.Join(work, strconv.Itoa(i)), path, target, c.Version, newDir, newEntries)
 		switch {
 		case err != nil:
 			warnf("No delta update from %s for %s: %v", base.Version, target, err)
@@ -362,8 +425,8 @@ func writeDeltas(c *Config, key ed25519.PrivateKey, stage, target string, entrie
 
 // writeDelta downloads the archive of base into work with get, checks that
 // it is signed with key, and writes the delta from it to the app of version
-// in newDir to path.
-func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, work, path, version, newDir string, newEntries []string) (update.Delta, error) {
+// in newDir, the app of target, to path.
+func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, work, path, target, version, newDir string, newEntries []string) (update.Delta, error) {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return update.Delta{}, err
 	}
@@ -388,14 +451,14 @@ func writeDelta(get archiveGetter, key ed25519.PrivateKey, base update.Archive, 
 		}
 		oldDir = filepath.Join(oldDir, all[0].Name())
 	}
-	size, sig, err := writeSigned(path, key, func(w io.Writer) error {
+	size, sig, sig2, err := writeSigned(path, key, update.File{Kind: "delta", Target: target, Version: version, From: base.Version}, func(w io.Writer) error {
 		return update.WriteDelta(w, base.Version, version, oldDir, newDir, newEntries)
 	})
 	if err != nil {
 		os.Remove(path)
 		return update.Delta{}, err
 	}
-	return update.Delta{From: base.Version, Size: size, Signature: sig}, nil
+	return update.Delta{From: base.Version, Size: size, Signature: sig, Signature2: sig2}, nil
 }
 
 var errNotPublished = errors.New("not published")
