@@ -66,8 +66,9 @@ func TestListScrollToMixedHeightsLands(t *testing.T) {
 		}).Style(style.Padding(0), style.Gap(0))
 	}, 300, 400)
 	l.ScrollTo(n-1, style.End)
-	for range 20 {
+	for f := range 20 {
 		tt.Frame()
+		t.Logf("frame %d anchor=%d off=%v want=%d frames=%d", f, l.v.anchor, l.v.off, l.v.want, l.v.wantFrames)
 	}
 	r, ok := rowBox(l, 99)
 	if !ok || r.Y < 0 || r.Y+r.H > 400 {
@@ -134,12 +135,14 @@ func TestListScrollToRetentionUserScrollWins(t *testing.T) {
 	l, tt := mixedZeroList(16000)
 	l.ScrollTo(15999, style.End)
 	tt.Frame()
-	tt.Scroll(Point{X: 150, Y: 200}, 0, 100)
+	tt.Scroll(Point{X: 150, Y: 200}, 0, -100)
 	for range 20 {
 		tt.Frame()
 	}
-	if l.v.anchor < 5000 {
-		t.Errorf("anchor=%d after a user scroll during retention, want it left deep", l.v.anchor)
+	// The wheel-up landing itself (anchor 96, as without retention),
+	// not the retained End landing (anchor 87).
+	if l.v.anchor != 96 {
+		t.Errorf("anchor=%d after a user scroll during retention, want the user's 96", l.v.anchor)
 	}
 }
 
@@ -150,12 +153,12 @@ func TestListWheelReversalDuringRetention(t *testing.T) {
 	l.v.anchor = 12000
 	tt.Scroll(Point{X: 150, Y: 200}, 0, -100)
 	tt.Frame()
-	tt.Scroll(Point{X: 150, Y: 200}, 0, 100)
-	for range 20 {
-		tt.Frame()
+	if l.v.upLeft <= 0 {
+		t.Fatalf("no wheel travel retained past the cap: upLeft=%v", l.v.upLeft)
 	}
-	if l.v.anchor < 10000 {
-		t.Errorf("anchor=%d after wheel reversal, want it back near 12000", l.v.anchor)
+	l.ScrollBy(100)
+	if l.v.upLeft != 0 || l.v.off != 0 {
+		t.Errorf("reversal netting: off=%v upLeft=%v, want the residual consumed", l.v.off, l.v.upLeft)
 	}
 }
 

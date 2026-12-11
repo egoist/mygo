@@ -387,6 +387,7 @@ func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
 // setRowPlace shows row i at the top of the view, off DIPs into it.
 func (v *virtual[T, K]) setRowPlace(i int, off float64) {
 	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
+	v.want, v.wantPart, v.wantFrames, v.upLeft = -1, false, 0, 0
 	v.e.stopWheel(v.id) // the app takes over from the wheel
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
@@ -404,6 +405,11 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 		v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 		return true
 	}
+	v.off -= v.upLeft
+	v.upLeft = 0
+	if v.land == nil {
+		v.want, v.wantPart, v.wantFrames = -1, false, 0
+	}
 	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
 		return false
 	}
@@ -419,7 +425,7 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 		// estimated or past it, as End does, the last row shows at the
 		// bottom, measured as the rows are placed.
 		if to := v.top(v.anchor) + v.off + dy; dy > 0 && to >= v.total()-float64(v.h)-0.5 {
-			v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+			v.want, v.wantAlign, v.wantPart, v.wantFrames = v.n-1, style.End, false, 0
 		} else {
 			v.moveTo(to)
 		}
@@ -515,6 +521,7 @@ func (v *virtual[T, K]) wheelAt() (float32, float32) {
 // wheelBy scrolls the rows by dx, dy of the notches of a wheel on their
 // way, as scroll does, and reports whether they moved.
 func (v *virtual[T, K]) wheelBy(dx, dy float32) bool {
+	v.want, v.wantPart, v.wantFrames = -1, false, 0
 	moved := false
 	if dx != 0 && v.side != nil {
 		moved = v.side.scrollBy(v, dx)
@@ -586,7 +593,7 @@ func (v *virtual[T, K]) landed() {
 		return
 	}
 	if !v.land.moving && !v.land.pending && v.landRow < v.n {
-		v.want, v.wantAlign, v.wantPart = v.landRow, v.landAlign, false
+		v.want, v.wantAlign, v.wantPart, v.wantFrames = v.landRow, v.landAlign, false, 0
 	}
 	v.land = nil
 }
@@ -595,8 +602,8 @@ func (v *virtual[T, K]) landed() {
 // shows it at the top, End at the bottom, Center in the middle, and 0 as
 // little scrolling as shows it.
 func (v *virtual[T, K]) show(i int, align style.Alignment) {
-	v.want, v.wantAlign, v.wantPart = i, align, false
 	v.takeOver()
+	v.want, v.wantAlign, v.wantPart, v.wantFrames = i, align, false, 0
 	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
 }
 
@@ -607,6 +614,9 @@ func (v *virtual[T, K]) takeOver() {
 	v.e.stopWheel(v.id)
 	v.e.stopScroll(v.id)
 	v.land = nil
+	v.want, v.wantPart, v.wantFrames = -1, false, 0
+	v.off -= v.upLeft
+	v.upLeft = 0
 }
 
 // row returns the row of index i, made if it is not, and kept in this
@@ -1056,21 +1066,25 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.land != nil {
 		v.landed()
 	}
-	capped = false
 	if v.want >= 0 && v.want < v.n {
+		anchor, off := v.anchor, v.off
 		if v.wantPart {
 			capped = v.showPart(v.want, v.wantY, v.wantH, t)
 		} else {
 			capped = v.scrollTo(v.want, v.wantAlign, l, t)
 		}
-	}
-	if capped && v.wantFrames < 16 {
-		// Estimates stood in for measured rows: re-aim next layout,
-		// with the rows this one measured known. The timer marks the
-		// list dirty at the next frame, so the re-aim does not spend
-		// this frame's mount budget again.
-		v.wantFrames++
-		v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+		moved := v.anchor != anchor || v.off != off
+		if capped && (moved || v.wantFrames == 0) && v.wantFrames < 600 {
+			// Estimates stood in for measured rows: re-aim next
+			// layout while the walk still makes progress, with the
+			// rows this one measured known. The timer marks the list
+			// dirty at the next frame, so the re-aim does not spend
+			// this frame's mount budget again.
+			v.wantFrames++
+			v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+		} else {
+			v.want, v.wantPart, v.wantFrames = -1, false, 0
+		}
 	} else {
 		v.want, v.wantPart, v.wantFrames = -1, false, 0
 	}
@@ -1304,7 +1318,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 		v.ends.seen = false
 		return 0
 	}
-	v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+	v.want, v.wantAlign, v.wantPart, v.wantFrames = v.n-1, style.End, false, 0
 	if v.glide == nil {
 		return 0
 	}
@@ -1492,22 +1506,30 @@ func (v *virtual[T, K]) stick(l, t float32) {
 	v.stuck = r
 }
 
-// measuredHeight is row j's height for a walk upward: mounted and
-// measured while mounts remain under virtualMaxRows, estimated past
-// it. Past the cap, a bulk of zero-height rows would otherwise mount
-// O(n) rows in one frame to learn heights the estimate already states.
-// The bool reports an estimate was used.
+// measuredHeight is row j's height for a walk upward: fresh from the
+// row where it was made this pass, mounted and measured while mounts
+// remain under virtualMaxRows, estimated past it. Past the cap, a
+// bulk of zero-height rows would otherwise mount O(n) rows in one
+// frame to learn heights the estimate already states. The bool
+// reports an estimate was used.
 func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
 		return float64(v.fixed), false
 	}
+	it := v.at(j)
+	if r := v.rows[v.keyOf(it)]; r != nil && r.i == j && (r.made == v.gen || v.same != nil && v.same(r.item, it)) {
+		return float64(v.size(r)), false // row() would reuse it: fresh size, no mount
+	}
+	if h, ok := v.hs.knownHeight(j); ok {
+		return h, false
+	}
 	if *mounts >= virtualMaxRows {
-		return v.height(j), true
+		return v.hs.localEstimate(j), true
 	}
 	*mounts++
 	row := v.row(j)
 	if row == nil {
-		return v.height(j), true
+		return v.hs.localEstimate(j), true
 	}
 	return float64(v.size(row)), false
 }

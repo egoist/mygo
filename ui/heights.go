@@ -61,6 +61,36 @@ func (hs *rowHeights) estimate() float64 {
 	return hs.def
 }
 
+// localEstimate returns the average height of the measured rows near
+// row i (within sixteen blocks either side), or the global estimate
+// where none are measured nearby. A walk stepping through a bulk of
+// one height reads that bulk's height, not the whole list's average.
+func (hs *rowHeights) localEstimate(i int) float64 {
+	hs.index()
+	b := i / heightBlock
+	lo, _ := hs.block(b - 16)
+	hi, _ := hs.block(b + 16)
+	sum, count := 0.0, 0
+	for k := lo; k < hi && k < len(hs.blocks); k++ {
+		sum += hs.blocks[k].sum
+		count += bits.OnesCount64(hs.blocks[k].known)
+	}
+	if count > 0 {
+		return sum / float64(count)
+	}
+	return hs.estimate()
+}
+
+// knownHeight returns row i's measured height, if it was measured.
+func (hs *rowHeights) knownHeight(i int) (float64, bool) {
+	if k, ok := hs.block(i / heightBlock); ok {
+		if blk := hs.blocks[k]; blk.known&(1<<(i%heightBlock)) != 0 {
+			return float64(blk.h[i%heightBlock]), true
+		}
+	}
+	return 0, false
+}
+
 // height returns the height of row i, measured or estimated.
 func (hs *rowHeights) height(i int) float64 {
 	if k, ok := hs.block(i / heightBlock); ok {
