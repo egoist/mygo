@@ -428,3 +428,22 @@ func TestDisabledPanStopsMidGesture(t *testing.T) {
 	}
 	tt.FingerUp(Point{100, 60})
 }
+
+// The leaf inside the disabled middle hears nothing itself, so the
+// hit lands on handlers around it: they must not hear through it.
+func TestDisabledGesturesPlainLeaf(t *testing.T) {
+	touches, pinches := 0, 0
+	tt := NewTester(func() {
+		Box().Style(style.Width(300), style.Height(300)).OnTouch(func(Touch) { touches++ }).OnPinch(func(Pinch) { pinches++ }).Children(func() {
+			Box().Style(style.Width(200), style.Height(200)).Disabled(true).Children(func() {
+				Box().Style(style.Width(100), style.Height(100))
+			})
+		})
+	}, 300, 300)
+	tt.Touch(1, TouchBegan, Point{50, 50})
+	tt.Pinch(Point{50, 50}, 1.5)
+	tt.Frame()
+	if touches != 0 || pinches != 0 {
+		t.Errorf("gestures through a disabled subtree at a plain leaf: %d touches, %d pinches", touches, pinches)
+	}
+}
