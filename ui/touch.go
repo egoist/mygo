@@ -729,9 +729,6 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 			return 0
 		}
 		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
-			if e.disabledIn(id, 0) {
-				return 0
-			}
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
