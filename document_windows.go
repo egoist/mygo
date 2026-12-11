@@ -9,7 +9,19 @@ import (
 	"unsafe"
 )
 
-func fileLinks(os.FileInfo) int { return 1 }
+// A Windows os.Stat result does not contain the hard-link count.
+func fileLinks(path string, _ os.FileInfo) int {
+	f, err := os.Open(path)
+	if err != nil {
+		return 1
+	}
+	defer f.Close()
+	var info syscall.ByHandleFileInformation
+	if err := syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &info); err != nil {
+		return 1
+	}
+	return int(info.NumberOfLinks)
+}
 
 // openShared opens the file at path to read it, sharing its deletion as
 // Notepad and VS Code do: os.Open shares reading and writing only, so

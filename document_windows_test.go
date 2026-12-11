@@ -3,6 +3,7 @@
 package mygo
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -73,5 +74,84 @@ func TestOpenSharedLetsAppsSave(t *testing.T) {
 	}
 	if b, err := io.ReadAll(f); err != nil || string(b) != "one" {
 		t.Errorf("read %q, %v from the file opened before it was deleted", b, err)
+	}
+}
+
+// Saving through a hard link must update the contents seen by both names.
+func TestDocumentSaveKeepsWindowsHardLinks(t *testing.T) {
+	ds := testDocs(t, DocumentsOptions[string]{Autosave: AutosaveOff})
+	path := writeTemp(t, "doc.txt", "before")
+	link := filepath.Join(filepath.Dir(path), "linked.txt")
+	if err := os.Link(path, link); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ds.Open(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Set("after")
+	if err := doc.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readString(t, path); got != "after" {
+		t.Errorf("original name reads %q, want after", got)
+	}
+	if got := readString(t, link); got != "after" {
+		t.Errorf("linked name reads %q, want after", got)
+	}
+	original, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := os.Stat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(original, linked) {
+		t.Error("saving split the two names into separate files")
+	}
+}
+
+// A serializer can fail after writing some bytes; none of the names
+// sharing the original file should expose those bytes.
+func TestDocumentSaveFailureKeepsWindowsHardLinks(t *testing.T) {
+	failed := errors.New("cannot serialize")
+	ds := testDocs(t, DocumentsOptions[string]{
+		Autosave: AutosaveOff,
+		Write: func(w io.Writer, text string) error {
+			if _, err := io.WriteString(w, text); err != nil {
+				return err
+			}
+			return failed
+		},
+	})
+	path := writeTemp(t, "doc.txt", "before")
+	link := filepath.Join(filepath.Dir(path), "linked.txt")
+	if err := os.Link(path, link); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ds.Open(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Set("partial")
+	if err := doc.Save(); !errors.Is(err, failed) {
+		t.Fatalf("save error = %v, want %v", err, failed)
+	}
+	if got := readString(t, path); got != "before" {
+		t.Errorf("original name reads %q, want before", got)
+	}
+	if got := readString(t, link); got != "before" {
+		t.Errorf("linked name reads %q, want before", got)
+	}
+	if !doc.IsEdited() {
+		t.Error("saving failed but the document is no longer marked edited")
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("save left temporary files: %v", entries)
 	}
 }

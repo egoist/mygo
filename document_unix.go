@@ -9,7 +9,7 @@ import (
 )
 
 // fileLinks returns how many hard links a file has.
-func fileLinks(info os.FileInfo) int {
+func fileLinks(_ string, info os.FileInfo) int {
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
 		return int(st.Nlink)
 	}

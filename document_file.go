@@ -192,9 +192,7 @@ func writeFileSafely(path string, write func(io.Writer) error) (fileStamp, error
 	}
 	info, err := os.Stat(path)
 	exists := err == nil
-	if exists && fileLinks(info) > 1 {
-		return writeFileInPlace(path, write)
-	}
+	keepLinks := exists && fileLinks(path, info) > 1
 	tmp, err := createSibling(path)
 	if err != nil {
 		if exists && errors.Is(err, fs.ErrPermission) {
@@ -209,6 +207,20 @@ func writeFileSafely(path string, write func(io.Writer) error) (fileStamp, error
 	}
 	replacing := err == nil
 	if replacing {
+		if keepLinks {
+			defer os.Remove(name)
+			// Finish serialization before touching the file shared by all
+			// its links. A failed serializer must leave every name intact.
+			src, err := os.Open(name)
+			if err != nil {
+				return fileStamp{}, err
+			}
+			defer src.Close()
+			return writeFileInPlace(path, func(w io.Writer) error {
+				_, err := io.Copy(w, src)
+				return err
+			})
+		}
 		err = backend().ReplaceFile(path, name)
 	}
 	if err != nil {
