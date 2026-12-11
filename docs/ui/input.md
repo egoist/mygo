@@ -153,7 +153,8 @@ scrolls enclosing scroll containers just enough to reveal the element.
   scrolling, as the web's `focus({preventScroll: true})`, and
   `ui.FocusOptions{FocusVisible: true}` shows its ring even after a click,
   as `focus({focusVisible: true})` does. Use it for focus that a gamepad or
-  a remote moved. The next click that moves the focus hides the ring.
+  a remote moved (see [Directional focus](#directional-focus)). The next
+  click that moves the focus hides the ring.
 - `el.AutoFocus()` gives the element the focus once it shows, as HTML's
   `autofocus`: the first field of a form, the button of a dialog.
 - `el.TabStop(false)` takes the focus from a click or `Focus` while Tab
@@ -206,6 +207,60 @@ focus := ui.NewSignal(name)
 ui.TextInput(nameText).Label("Name").FocusBind(focus, name)
 ui.TextInput(emailText).OnSubmit(func() { focus.Set(none) }).Label("Email").FocusBind(focus, email)
 ```
+
+## Directional focus
+
+`c.MoveFocus` moves the keyboard focus the way a directional pad, a remote
+or a switch control does: to the nearest visible control in that direction,
+judged from the layout the last frame committed. `ui.FocusUp`,
+`ui.FocusDown`, `ui.FocusLeft` and `ui.FocusRight` are the sides of the
+window, in a right-to-left layout too. It shows the focus ring and scrolls
+the target into view with room for the ring, as Tab does. It reports
+whether the direction was taken. Nothing wraps, and a control that is
+disabled, hidden, exiting, inert, `TabStop(false)` or fully clipped out of
+view is skipped.
+
+```go
+c := ui.Current()
+var last gamepad.State
+ui.OnFrame(func(ui.Frame) bool {
+	s := pad.State()
+	if s.JustPressed(last, gamepad.Down) {
+		c.MoveFocus(ui.FocusDown)
+	}
+	if s.JustPressed(last, gamepad.South) {
+		if !c.ActivateFocused() && c.FocusTakesText() {
+			app.openKeyboard()
+		}
+	}
+	last = s
+	return true
+})
+```
+
+Call it when the direction is pressed (in an `OnFrame` loop, an event
+handler or a posted closure), not on every frame. It stays inside the modal
+dialog on top, and inside an open popover the focus is in. In a
+`FocusGroup` it steps the way the arrow keys do, around from the last
+control to the first. A slider, stepper or text field in the group keeps
+those directions, and `MoveFocus` reports false so the app can step the
+slider or move the caret. Outside a group it leaves a slider or a text
+field without changing the value or the caret; check `c.FocusTakesText()`
+first when the pad should edit.
+
+An open `Select` or `Combobox` takes up and down (keeping focus on left and
+right), and an open menu takes every direction, moving the highlight the
+arrow keys move. `c.ActivateFocused()` then chooses that option, as Enter
+does. A closed select or menu button stays closed: `ActivateFocused` opens
+a select or menu button, clicks a button, link, checkbox, switch, radio,
+tab or toggle, and reports false on a text field, so the app can open an
+on-screen keyboard.
+
+`el.Focus(ui.FocusOptions{FocusVisible: true})` shows the same ring for a
+focus the app moved itself. A later pointer press that moves the focus
+hides it, as it does after Tab. A `List` keeps a single focus and moves its
+own cursor with the arrow keys; `MoveFocus` leaves the list, and the app
+moves the cursor when the list is focused.
 
 ## Shortcuts
 
