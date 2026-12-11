@@ -33,8 +33,8 @@ func TestRestoredState(t *testing.T) {
 	var saved []byte
 	App.OnSaveState(func() []byte { return saved })
 	t.Cleanup(func() { App.OnSaveState(nil) })
-	onMain(func() { devLaunched = true })
-	t.Cleanup(func() { onMain(func() { devLaunched = false }) })
+	onMain(func() { devLaunched.Store(true) })
+	t.Cleanup(func() { onMain(func() { devLaunched.Store(false) }) })
 
 	saved = []byte("tab=3")
 	onMain(func() { appHandler{}.PowerEvent("suspend") })
@@ -62,7 +62,7 @@ func TestRestoredState(t *testing.T) {
 	}
 
 	// Not under mygo dev, a desktop writes nothing and reads nothing.
-	onMain(func() { devLaunched = false })
+	onMain(func() { devLaunched.Store(false) })
 	saved = []byte("tab=4")
 	onMain(func() { App.writeState() })
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -121,7 +121,7 @@ func TestKeepState(t *testing.T) {
 			App.mu.Lock()
 			App.saveState, App.keepingState = nil, false
 			App.mu.Unlock()
-			devLaunched = false
+			devLaunched.Store(false)
 		})
 	})
 
@@ -158,7 +158,7 @@ func TestKeepState(t *testing.T) {
 	back := &kept{}
 	onMain(func() {
 		KeepState(back)
-		devLaunched = true
+		devLaunched.Store(true)
 	})
 	waitFor(t, "the kept state to come back", func() bool {
 		return onMainValue(func() bool { return *back == kept{Tab: 5, Title: "Docs"} })
