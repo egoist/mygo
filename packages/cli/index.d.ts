@@ -189,6 +189,10 @@ export interface UpdatesConfig {
   s3?: S3Config;
   /** The path of mygo-update.key; `MYGO_UPDATER_PRIVATE_KEY`, holding the key, takes precedence. */
   privateKey?: string;
+  /** Post-quantum public keys by algorithm, such as `ml-dsa-65` or `slh-dsa-sha2-128s` (`mygo keygen -algorithm`): updates are signed with each too, and apps built with them install only updates each signed. */
+  publicKeys?: Record<string, string>;
+  /** The paths of their private keys, by algorithm; `MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>`, as `MYGO_UPDATER_PRIVATE_KEY_ML_DSA_65`, takes precedence. */
+  privateKeys?: Record<string, string>;
   /** A Markdown file whose `## <version>` section becomes the release notes (default: `CHANGELOG.md` when it exists). */
   changelog?: string;
   /** How many earlier versions get a delta update, a smaller download of what changed (default: `3`; `0` for none). */

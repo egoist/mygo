@@ -229,7 +229,7 @@ func (e *engine) textNode(id nodeID) *textNode {
 	}
 	tn := &textNode{e: e, id: id, hover: -1, press: -1, fl: -1}
 	x.widget = tn
-	x.onPointer, x.selects = tn.pointer, true
+	x.onPointer, x.fingerPans = tn.pointer, true
 	x.onHover = tn.hovered
 	return tn
 }
