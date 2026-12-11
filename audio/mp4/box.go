@@ -161,7 +161,7 @@ func parseTrack(trak, mdia, mvex []byte, tables bool) (*track, error) {
 	case len(mdhd) >= 32 && mdhd[0] == 1:
 		a.Timescale = int64(binary.BigEndian.Uint32(mdhd[20:]))
 		a.Duration = int64(binary.BigEndian.Uint64(mdhd[24:]))
-	case len(mdhd) >= 20:
+	case len(mdhd) >= 20 && mdhd[0] == 0:
 		a.Timescale = int64(binary.BigEndian.Uint32(mdhd[12:]))
 		a.Duration = int64(binary.BigEndian.Uint32(mdhd[16:]))
 	}
