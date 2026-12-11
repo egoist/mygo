@@ -183,11 +183,55 @@ func TestFlingWithReduceMotion(t *testing.T) {
 				tt.Advance(16 * time.Millisecond)
 			}
 			end, _ := scrollOf(tt, sv)
-			if end-at <= 100 {
-				t.Errorf("with reduce motion a fast swipe flung %v, want the momentum kept", end-at)
+			var sv2 Element
+			tt2 := NewTester(tallScroller(&sv2, 1e5), 200, 2000)
+			tt2.SetScale(2.75)
+			at2 := swipe(tt2, sv2, 80, 20)
+			for range 1000 {
+				tt2.Advance(16 * time.Millisecond)
+			}
+			end2, _ := scrollOf(tt2, sv2)
+			if abs32(end-at-(end2-at2)) > 0.01 {
+				t.Errorf("with reduce motion a fast swipe flung %v, want %v as without", end-at, end2-at2)
 			}
 			if tt.FingersMoving() {
 				t.Errorf("with reduce motion a fast swipe is still moving")
+			}
+		})
+	}
+}
+
+// With reduce motion on, a fling into the end stops there with no
+// spring: the end handoff stays suppressed, the travel does not.
+func TestFlingIntoEndWithReduceMotion(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kind overscroll
+	}{
+		{"Android stretch", overscrollStretch},
+		{"bounce", overscrollBounce},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withOverscroll(t, c.kind)
+			var sv Element
+			tt := NewTesterWith(tallScroller(&sv, 2400), 200, 2000, TesterOptions{ReduceMotion: true})
+			tt.SetScale(2.75)
+			swipe(tt, sv, 60, 5)
+			stretched := false
+			for range 200 {
+				tt.Advance(16 * time.Millisecond)
+				if o := tt.e.touch.(*fingers).overOf(sv.id); o != nil && o.over[1] > 0 {
+					stretched = true
+				}
+			}
+			if y, _ := scrollOf(tt, sv); y != 400 || tt.FingersMoving() {
+				t.Errorf("a reduce-motion fling into the end stopped at %v, moving %v", y, tt.FingersMoving())
+			}
+			if stretched {
+				t.Errorf("a reduce-motion fling into the end sprang past it")
+			}
+			if o := tt.e.touch.(*fingers).overOf(sv.id); o != nil && (o.over != ([2]float32{}) || o.raw != ([2]float32{})) {
+				t.Errorf("settled showing %v of %v", o.over, o.raw)
 			}
 		})
 	}
