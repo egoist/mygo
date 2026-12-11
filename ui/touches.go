@@ -144,6 +144,9 @@ func (t *touches) event(ev platform.SurfaceEvent) bool {
 	if !has || h.gen != f.gen {
 		return false
 	}
+	if phase == TouchMoved && e.disabledIn(f.id, 0) {
+		return false
+	}
 	// In the element's units, as its pose or its ancestors' show it.
 	r := e.absRect(f.id)
 	at, start := e.unpose(f.id, p), e.unpose(f.id, f.start)
