@@ -146,6 +146,57 @@ func TestFetchAllowRedirect(t *testing.T) {
 	}
 }
 
+func TestFetchRedirectDowngradeRefused(t *testing.T) {
+	var hits int
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		io.WriteString(w, r.Header.Get("Authorization"))
+	}))
+	defer target.Close()
+	var tls *httptest.Server
+	tls = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/next":
+			io.WriteString(w, r.Header.Get("Authorization"))
+		case "/secure":
+			http.Redirect(w, r, tls.URL+"/next", http.StatusTemporaryRedirect)
+		default:
+			http.Redirect(w, r, target.URL+"/next", http.StatusTemporaryRedirect)
+		}
+	}))
+	defer tls.Close()
+	s := New(Options{Client: tls.Client()}).Service.(*service)
+
+	// An https to http redirect is refused before the plaintext hop:
+	// credentials and body never reach it.
+	_, err := run(t, s, request{
+		URL:     tls.URL + "/items",
+		Method:  "POST",
+		Headers: [][2]string{{"Authorization", "Bearer SECRET"}},
+		Body:    []byte(`{"n":1}`),
+	})
+	if err == nil || !strings.Contains(err.Error(), "https to http") {
+		t.Errorf("downgrade redirect: err=%v, want refused", err)
+	}
+	if hits != 0 {
+		t.Errorf("downgrade redirect reached the http target %d times", hits)
+	}
+
+	// An https to https redirect still follows, headers intact.
+	parts, err := run(t, s, request{
+		URL:     tls.URL + "/secure",
+		Method:  "POST",
+		Headers: [][2]string{{"Authorization", "Bearer SECRET"}},
+		Body:    []byte(`{"n":1}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parts[0].Status != 200 || !parts[0].Redirected || body(parts) != "Bearer SECRET" {
+		t.Errorf("secure redirect: %+v body %q", parts[0], body(parts))
+	}
+}
+
 func TestFetchEmptyBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
