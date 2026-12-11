@@ -66,9 +66,8 @@ func TestListScrollToMixedHeightsLands(t *testing.T) {
 		}).Style(style.Padding(0), style.Gap(0))
 	}, 300, 400)
 	l.ScrollTo(n-1, style.End)
-	for f := range 20 {
+	for range 20 {
 		tt.Frame()
-		t.Logf("frame %d anchor=%d off=%v want=%d frames=%d", f, l.v.anchor, l.v.off, l.v.want, l.v.wantFrames)
 	}
 	r, ok := rowBox(l, 99)
 	if !ok || r.Y < 0 || r.Y+r.H > 400 {
@@ -139,8 +138,7 @@ func TestListScrollToRetentionUserScrollWins(t *testing.T) {
 	for range 20 {
 		tt.Frame()
 	}
-	// The wheel-up landing itself (anchor 96, as without retention),
-	// not the retained End landing (anchor 87).
+	// The wheel-up landing itself, not the retained End landing.
 	if l.v.anchor != 96 {
 		t.Errorf("anchor=%d after a user scroll during retention, want the user's 96", l.v.anchor)
 	}
@@ -159,6 +157,49 @@ func TestListWheelReversalDuringRetention(t *testing.T) {
 	l.ScrollBy(100)
 	if l.v.upLeft != 0 || l.v.off != 0 {
 		t.Errorf("reversal netting: off=%v upLeft=%v, want the residual consumed", l.v.off, l.v.upLeft)
+	}
+}
+
+// A tall cluster in the middle of zero rows: ScrollTo the end lands
+// it in view by coverage, not by an estimate that reads the bulk as
+// the cluster's height.
+func TestListScrollToMidClusterLands(t *testing.T) {
+	const n = 16000
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, func(i int, r ListRow) {
+			h := float32(0)
+			if i >= 5000 && i < 5100 {
+				h = 30
+			}
+			Box().Style(style.Height(h))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	l.ScrollTo(n-1, style.End)
+	for range 40 {
+		tt.Frame()
+	}
+	r, ok := rowBox(l, 5099)
+	if !ok || r.Y+r.H < 390 || r.Y+r.H > 400 {
+		t.Errorf("row 5099 box=%v ok=%v, want it ending at the view's bottom", r, ok)
+	}
+}
+
+// Recorded heights from another epoch (a wider window left these
+// rows 3 high; they are 30) are not trusted as measured: the walk
+// mounts them fresh and lands the tall rows.
+func TestListScrollToStaleHeightsLands(t *testing.T) {
+	l, tt := mixedZeroList(16000)
+	for i := 0; i < 100; i++ {
+		l.v.hs.set(i, 3)
+	}
+	l.ScrollTo(15999, style.End)
+	for range 40 {
+		tt.Frame()
+	}
+	r, ok := rowBox(l, 99)
+	if !ok || r.Y < 0 || r.Y+r.H > 400 {
+		t.Errorf("row 99 box=%v ok=%v with planted stale heights, want it in view", r, ok)
 	}
 }
 
