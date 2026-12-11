@@ -504,6 +504,10 @@ func (s *source) close(by int) {
 		if st.sources[s.id] == s {
 			delete(st.sources, s.id)
 		}
+		if e := st.early[s.id]; e != nil {
+			st.earlyBytes -= e.bytes
+			delete(st.early, s.id)
+		}
 		s.w.markSourceGone(st, s.id)
 	}
 	s.w.mu.Unlock()
