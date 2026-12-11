@@ -871,3 +871,43 @@ func TestFetchSignedRetry(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionBad(t *testing.T) {
+	for _, tc := range []struct {
+		v   string
+		bad bool
+	}{
+		{"1.2.3", false},
+		{"0.0-../../../../tmp/pwn", true},
+		{`a\b`, true},
+		{"a b", true},
+		{"a\tb", true},
+		{"a\x00b", true},
+		{"", false},
+	} {
+		if got := versionBad(tc.v); got != tc.bad {
+			t.Errorf("versionBad(%q) = %v, want %v", tc.v, got, tc.bad)
+		}
+	}
+}
+
+func TestDeltaPath(t *testing.T) {
+	stage := filepath.Join(t.TempDir(), "stage")
+	for _, tc := range []struct {
+		name   string
+		inside bool
+	}{
+		{"app-0.1.0-to-0.2.0-linux-amd64.delta", true},
+		{"app-0.0-../../../../tmp/pwn-to-0.2.0-linux-amd64.delta", false},
+		{"..", false},
+		{"sub/../x.delta", true},
+	} {
+		path, ok := deltaPath(stage, tc.name)
+		if ok != tc.inside {
+			t.Errorf("deltaPath(%q): inside=%v path=%q, want %v", tc.name, ok, path, tc.inside)
+		}
+		if ok && !strings.HasPrefix(path, stage+string(filepath.Separator)) {
+			t.Errorf("deltaPath(%q) = %q, want under %q", tc.name, path, stage)
+		}
+	}
+}

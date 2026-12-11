@@ -546,6 +546,15 @@ func (c *Config) setVersion(v string) error {
 // them for macOS 13 and later, which older systems refuse to launch.
 const minMacOS = "13.0"
 
+// versionBad reports whether v cannot be a version: it holds a path
+// separator, whitespace or a control character. Versions name files
+// (delta archives), so a separator in one is a traversal.
+func versionBad(v string) bool {
+	return strings.ContainsFunc(v, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == '\\'
+	})
+}
+
 func (c *Config) validate() error {
 	if v := c.MacOS.MinimumSystemVersion; v != "" && olderMacOS(v, minMacOS) {
 		return fmt.Errorf("macos.minimumSystemVersion: %s is older than macOS %s, the oldest the app's Go program runs on", v, minMacOS)
