@@ -202,3 +202,31 @@ func TestFlingIOSDecays(t *testing.T) {
 		t.Errorf("in 100ms it went %v, want %v", went[1], want)
 	}
 }
+
+// Reduce motion keeps a finger's fling, as the system's lists do with
+// animations off: the content goes on as the finger lifts.
+func TestFlingWithReduceMotion(t *testing.T) {
+	for _, k := range []overscroll{overscrollStretch, overscrollBounce} {
+		withOverscroll(t, k)
+		var sv Element
+		tt := NewTester(func() {
+			sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				Box().Style(style.Height(5000), style.NoShrink(true))
+			})
+		}, 200, 400)
+		tt.SetReduceMotion(true)
+		tt.FingerDown(Point{100, 300})
+		for i := 1; i <= 5; i++ {
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(Point{100, 300 - float32(i)*30})
+		}
+		tt.FingerUp(Point{100, 150})
+		lifted, _ := scrollOf(tt, sv)
+		for range 200 {
+			tt.Advance(16 * time.Millisecond)
+		}
+		if y, _ := scrollOf(tt, sv); y <= lifted+20 {
+			t.Errorf("overscroll %v: with reduce motion the content stopped at %v as the finger lifted at %v", k, y, lifted)
+		}
+	}
+}
