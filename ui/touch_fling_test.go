@@ -186,6 +186,63 @@ func TestFlingAndroidIntoEnd(t *testing.T) {
 	}
 }
 
+// A fling into a pull to refresh's top stops there: momentum never
+// overscrolls into the refresh container, as only a finger arms it.
+func TestFlingIntoPullRefreshTop(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kind overscroll
+	}{
+		{"Android stretch", overscrollStretch},
+		{"bounce", overscrollBounce},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withOverscroll(t, c.kind)
+			refreshing := NewSignal(false)
+			fired := 0
+			var sv Element
+			tt := NewTester(func() {
+				sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).PullToRefresh(refreshing, func() { fired++ }).Children(func() {
+					Box().Style(style.Height(2100), style.NoShrink(true))
+				})
+			}, 200, 2000)
+			tt.SetScale(2.75)
+			swipe(tt, sv, 60, 5)
+			for range 200 {
+				tt.Advance(16 * time.Millisecond)
+			}
+			if y, _ := scrollOf(tt, sv); y != 100 || tt.FingersMoving() {
+				t.Fatalf("settled at the bottom: at %v, moving %v", y, tt.FingersMoving())
+			}
+			f := tt.e.touch.(*fingers)
+			const v = -3000
+			f.fl = fling{on: true, target: sv.id, x: 100, y: 100, vy: v, at: f.now()}
+			if c.kind == overscrollStretch {
+				f.fl.spline = [2]splineAxis{androidSpline(0, 2.75), androidSpline(v, 2.75)}
+			}
+			f.stepAt = f.now()
+			f.e.fingersMove = true
+			f.e.wake()
+			least := float32(0)
+			for range 200 {
+				tt.Advance(16 * time.Millisecond)
+				if o := f.overOf(sv.id); o != nil && o.over[1] < least {
+					least = o.over[1]
+				}
+			}
+			if fired != 0 || refreshing.Peek() {
+				t.Errorf("a fling refreshed: fired %d, refreshing %v", fired, refreshing.Peek())
+			}
+			if least < 0 {
+				t.Errorf("a fling overscrolled past the top by %v, bringing the indicator down", -least)
+			}
+			if y, _ := scrollOf(tt, sv); y != 0 || tt.FingersMoving() {
+				t.Errorf("a fling into the top ended at %v, moving %v", y, tt.FingersMoving())
+			}
+		})
+	}
+}
+
 // iOS keeps UIKit's deceleration: a speed decaying by flingDecay a
 // millisecond.
 func TestFlingIOSDecays(t *testing.T) {
