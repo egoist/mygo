@@ -486,9 +486,9 @@ func TestRowsFollowTheTheme(t *testing.T) {
 		}
 		return r2.Y - r.Y
 	}
-	before := row()
-	if before != 48 {
-		t.Errorf("rows %v apart with the default theme, want 48", before)
+	// The default text is 13 on macOS and 14 elsewhere.
+	if got, want := row(), max(48, c.Theme().FontSize*1.5+28); got != want {
+		t.Errorf("rows %v apart with the default theme's text of %v, want %v", got, c.Theme().FontSize, want)
 	}
 	th := *c.Theme()
 	th.FontSize = 30
