@@ -61,10 +61,10 @@ for `Placer`):
 
 ```go
 type fit struct {
-	nw, nh, pad float32  // the picture's size, and the room around it
-	zoom  func() float32 // 0: fitted, up to its own size
-	shown *ui.Signal[float32]
-	pic   *ui.Element
+	nw, nh, pad float32        // the picture's size, and the room around it
+	zoom        func() float32 // 0: fitted, up to its own size
+	shown       *ui.Signal[float32]
+	pic         *ui.Element
 }
 
 // As large as the zoomed picture; fitted, the view's size.

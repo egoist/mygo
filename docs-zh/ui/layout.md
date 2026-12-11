@@ -26,7 +26,7 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 
 - 正数表示 DIP：`s.Width(240)`。
 - `s.Width(0)` 设置为 0 DIP，与 `s.Px(0)` 相同。
-- `s.Percent(p)` 取父元素内容盒子（有界时）的百分比。
+- `s.Percent(p)` 取父元素内容盒子（有界时）的百分比。在滚动容器中，`MinWidth`、`MaxWidth`、`MinHeight` 或 `MaxHeight` 的百分比取显示出来的部分，与 CSS 相同：`s.MinHeight(s.Percent(100))` 让子元素至少与视图等高（见[滚动视图](scroll.md)）。沿滚动方向，它自身的 `Width` 和 `Height` 仍取内容的大小。
 - `s.Fill` 取父元素内容盒子的 100%。
 - `s.Auto` 按元素的内容确定尺寸（默认值）。
 
