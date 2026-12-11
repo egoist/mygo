@@ -1363,6 +1363,55 @@ class SetTitleScrollCall(
     }
 }
 
+class PictureInPictureCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var player: Long = 0L,
+    @JvmField var x: Double = 0.0,
+    @JvmField var y: Double = 0.0,
+    @JvmField var width: Double = 0.0,
+    @JvmField var height: Double = 0.0,
+    @JvmField var auto: Boolean = false,
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        player = r.int()
+        x = r.float()
+        y = r.float()
+        width = r.float()
+        height = r.float()
+        auto = r.bool()
+    }
+}
+
+class ReleasePictureInPictureCall(
+    @JvmField var player: Long = 0L,
+) {
+    constructor(r: WireReader) : this() {
+        player = r.int()
+    }
+}
+
+class ReleasePictureInPictureReply() {
+    fun encode(w: WireWriter) {
+    }
+}
+
+class TogglePictureInPictureCall(
+    @JvmField var player: Long = 0L,
+) {
+    constructor(r: WireReader) : this() {
+        player = r.int()
+    }
+}
+
+class PictureInPictureRestoredCall(
+    @JvmField var player: Long = 0L,
+) {
+    constructor(r: WireReader) : this() {
+        player = r.int()
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1514,6 +1563,14 @@ interface HostCalls {
     fun setSheetDetent(c: SetSheetDetentCall)
     /** updates the host navigation bar's scroll offset for large title collapse */
     fun setTitleScroll(c: SetTitleScrollCall)
+    /** readies picture in picture for Player, the AVPlayer of a video window ID shows at X, Y, Width, Height, auto-starting in the background when Auto */
+    fun pictureInPicture(c: PictureInPictureCall)
+    /** stops and forgets Player's picture in picture; Go waits for it before it releases Player, which an earlier PictureInPicture still in the queue takes */
+    fun releasePictureInPicture(c: ReleasePictureInPictureCall): ReleasePictureInPictureReply
+    /** moves Player's video into or out of picture in picture */
+    fun togglePictureInPicture(c: TogglePictureInPictureCall)
+    /** the app shows Player's video again: the system may finish restoring it */
+    fun pictureInPictureRestored(c: PictureInPictureRestoredCall)
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1615,6 +1672,10 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         92 -> h.dismissSheet(DismissSheetCall(r))
         93 -> h.setSheetDetent(SetSheetDetentCall(r))
         94 -> h.setTitleScroll(SetTitleScrollCall(r))
+        95 -> h.pictureInPicture(PictureInPictureCall(r))
+        96 -> { h.releasePictureInPicture(ReleasePictureInPictureCall(r)).encode(w); return w.toByteArray() }
+        97 -> h.togglePictureInPicture(TogglePictureInPictureCall(r))
+        98 -> h.pictureInPictureRestored(PictureInPictureRestoredCall(r))
     }
     return null
 }
@@ -2152,6 +2213,21 @@ object Event {
         w.float(x)
         w.float(y)
         w.float(dy)
+        return w.toByteArray()
+    }
+    /** Player's video went into or out of picture in picture */
+    @JvmStatic fun pictureInPictureChanged(player: Long, active: Boolean): ByteArray {
+        val w = WireWriter()
+        w.uvarint(66)
+        w.int(player)
+        w.bool(active)
+        return w.toByteArray()
+    }
+    /** the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored */
+    @JvmStatic fun pictureInPictureRestore(player: Long): ByteArray {
+        val w = WireWriter()
+        w.uvarint(67)
+        w.int(player)
         return w.toByteArray()
     }
 }
