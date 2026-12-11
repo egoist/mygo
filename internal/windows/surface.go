@@ -178,6 +178,13 @@ type surface struct {
 	// menuRan tells that the key down ran a menu item (menuShortcut): its
 	// character goes nowhere.
 	menuRan bool
+	// acted tells that a handler of the content acted on the key down, as
+	// an editor's Ctrl+Space opening its completions (SurfaceEvent's
+	// Handled): the characters TranslateMessage made of it type nothing,
+	// as AppKit's views keep the keys they handle from
+	// interpretKeyEvents: and a browser drops the keypress of a keydown
+	// whose default was prevented.
+	acted bool
 	// held are the keys the content got pressed and not yet released,
 	// whose releases a menu's loop or an input method may take (liftKeys).
 	held platform.HeldKeys
@@ -1213,7 +1220,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	case wmKeyDown, wmSysKeyDown:
 		s.clientComposition.Reset()
-		s.keyTaken, s.menuRan = false, false
+		s.keyTaken, s.menuRan, s.acted = false, false, false
 		modifiers := mods()
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
@@ -1226,7 +1233,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		rawTaken := false
 		k, physical, ok := keyAndPosition(wp, lp, false, modifiers)
 		if ok {
-			s.keyTaken = s.send(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: k, PhysicalKey: physical, Code: keyCode(wp, lp), Mods: modifiers, Repeat: lp&(1<<30) != 0})
+			s.keyTaken = s.send(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: k, PhysicalKey: physical, Code: keyCode(wp, lp), Mods: modifiers, Repeat: lp&(1<<30) != 0, Handled: &s.acted})
 		} else {
 			rawTaken = s.rawKey(platform.RawKeyPressed, wp, lp, physical, modifiers)
 			s.keyTaken = rawTaken
@@ -1273,7 +1280,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			return 0, true
 		}
 	case wmChar:
-		if s.menuRan {
+		if s.menuRan || s.acted {
 			return 0, true
 		}
 		c := uint16(wp)

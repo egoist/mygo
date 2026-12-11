@@ -579,13 +579,18 @@ func (f *fingers) releaseCaught(was *touchPan) {
 	f.caught = f.caught[:0]
 }
 
+// follows reports whether xe follows a finger itself, as a slider or an
+// element given OnPointer does. A text that only selects does not: a
+// finger pans over it, and held on it chooses a word, as before 1.0.
+func follows(xe *nodeExt) bool { return xe != nil && xe.onPointer != nil && !xe.selects }
+
 // overScroller reports whether a finger at x, y is on what scrolls, whose
 // press waits for pressDelay, rather than on what follows it itself, as a
 // slider, which it presses at once.
 func (f *fingers) overScroller(x, y float32) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
-		if xe := e.ext[id]; xe != nil && xe.onPointer != nil && e.n(id).flags&flagDisabled == 0 {
+		if follows(e.ext[id]) && e.n(id).flags&flagDisabled == 0 {
 			return false
 		}
 		if v, h := f.scrollsAlong(id); v || h {
@@ -672,7 +677,7 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		return false
 	}
 	xe := e.ext[p]
-	if xe == nil || xe.onPointer == nil {
+	if !follows(xe) {
 		return false
 	}
 	if xe.touch != nil && xe.touch.drags != 0 {
@@ -721,7 +726,7 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		n := e.n(id)
-		if xe := e.ext[id]; xe != nil && xe.onPointer != nil && n.flags&flagDisabled == 0 {
+		if xe := e.ext[id]; follows(xe) && n.flags&flagDisabled == 0 {
 			if xe.touch != nil && xe.touch.drags != 0 {
 				if xe.touch.drags&panY != 0 {
 					return true
@@ -1249,8 +1254,8 @@ func (f *fingers) flingStep(now time.Time) bool {
 }
 
 // longPressTarget returns the innermost element under x, y that a finger
-// held still does something to: what asked (OnLongPress), a text input,
-// whose word it chooses, a context menu.
+// held still does something to: what asked (OnLongPress), a text input or
+// a text that can be selected, whose word it chooses, a context menu.
 func (f *fingers) longPressTarget(x, y float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
@@ -1259,7 +1264,7 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 			continue
 		}
 		xe := e.ext[id]
-		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 {
+		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
 			return id
 		}
 	}
@@ -1294,6 +1299,14 @@ func (f *fingers) longPress() {
 		e.pointerDown(p, 0, 2, e.mods)
 		e.pointerUp(p, 0, false, e.mods)
 		f.wordChosen(id)
+	case e.selectsWord(id):
+		// The same in a text that can be selected, which takes the
+		// focus, with the system's edit menu over it.
+		e.pointerDown(p, 0, 2, e.mods)
+		e.pointerUp(p, 0, false, e.mods)
+		if e.focused != 0 {
+			f.wordChosen(e.focused)
+		}
 	default:
 		// The context menu, as the secondary button does.
 		e.contextMenu(id, p, false)

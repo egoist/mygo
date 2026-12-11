@@ -4163,6 +4163,33 @@ closed window is retained.
   view did not show it (`engine.sweepVideos`); one with sound plays on.
   On Windows, arm64's doubles go through two thunks of machine code, as
   `syscall` passes and returns only integers there.
+  Picture in picture (`ui/video_pip.go`) goes through the window's
+  `platform.PictureInPictureSurface`. The player calls it only after the
+  app calls `TogglePictureInPicture` or
+  `SetPictureInPictureAutomatically`. An engine that plays with a player
+  object of the system's media framework implements `media.NativePlayer`,
+  which returns the AVFoundation engine's `AVPlayer`, and the player hands that pointer to the surface
+  with the frame of the element showing the video. After each frame, the
+  window sends that frame again if it moved. On iOS, the Swift host
+  (`PictureInPicture.swift`) attaches an `AVPlayerLayer` to the
+  `AVPlayer`, puts it in a view at that frame under the surface's layer,
+  behind the content, and creates an `AVPictureInPictureController` on it,
+  so the system animates from and back to the video. The wire carries the
+  `PictureInPicture`, `ReleasePictureInPicture`, `TogglePictureInPicture`
+  and `PictureInPictureRestored` calls and the `PictureInPictureChanged`
+  and `PictureInPictureRestore` events. The host keeps the system's
+  restore completion until Go sends `PictureInPictureRestored`, which it
+  does after the app's handler ran and the next frame showed the video.
+  The host completes it by itself after a second if no frame comes. The
+  AVFoundation engine treats rate changes it did not make as the system's
+  plays and pauses, as picture in picture's buttons, a call or lost
+  headphones make, and the player reads them each time it moves the video
+  on (`media.Follower`). The engine sets the player's `defaultRate`
+  to the app's rate, so the system's play button keeps it. A muted video
+  keeps playing while the app is out of sight. As the app goes to the
+  background, the host takes the player off each layer not in picture in
+  picture, since iOS pauses a player whose layer shows, and puts it back
+  as the app returns.
 - **Motion and transitions** (`ui/motion.go`, `ui/transition.go`,
   `ui/content.go`). Animation lives below the view on retained node tracks
   (`nodeExt.motion`, `nodeExt.content`), stepped by `engine.motion.tick`
