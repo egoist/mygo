@@ -238,6 +238,37 @@ func TestPageViewDiagonalScrollsList(t *testing.T) {
 	}
 }
 
+// A flick flips a page only past 25 DIPs of travel at over 400 DIPs a
+// second, as ViewPager's minimum fling distance and velocity say: a
+// fast flick that barely travelled stays.
+func TestPageViewFlickNeedsTravel(t *testing.T) {
+	page := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		PageView(page, 3, func(i int) {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 100, 200)
+	flick := func(to float32) {
+		tt.FingerDown(ui.Point{X: 90, Y: 100})
+		for range 3 {
+			tt.Advance(16 * time.Millisecond)
+			tt.FingerMove(ui.Point{X: 90, Y: 100})
+		}
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: to, Y: 100})
+		tt.FingerUp(ui.Point{X: to, Y: 100})
+		advance(tt, time.Second)
+	}
+	flick(70) // 20 DIPs of travel, over 400 DIPs a second
+	if page.Peek() != 0 {
+		t.Fatalf("a flick of 20 DIPs flipped to page %d", page.Peek())
+	}
+	flick(60) // 30 DIPs of travel, over 400 DIPs a second
+	if page.Peek() != 1 {
+		t.Errorf("a flick of 30 DIPs stayed on page %d", page.Peek())
+	}
+}
+
 // A wheel lands on the item it was spun to.
 func TestWheel(t *testing.T) {
 	v := ui.NewSignal(0)
