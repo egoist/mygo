@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -79,6 +80,7 @@ func TestRestoredState(t *testing.T) {
 // while writeState reads it on the main thread races nothing.
 func TestOnSaveStateRace(t *testing.T) {
 	stop := make(chan struct{})
+	t.Cleanup(func() { App.OnSaveState(nil) })
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -89,6 +91,7 @@ func TestOnSaveStateRace(t *testing.T) {
 				return
 			default:
 				App.OnSaveState(func() []byte { return nil })
+				runtime.Gosched()
 			}
 		}
 	}()
