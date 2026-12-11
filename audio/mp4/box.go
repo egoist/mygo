@@ -177,9 +177,12 @@ func parseTrack(trak, mdia, mvex []byte, tables bool) (*track, error) {
 		if tkhd := child(trak, "tkhd"); len(tkhd) >= 16 {
 			at := 12
 			if tkhd[0] == 1 {
+				// Version 1 keeps 64-bit times, so the ID starts later.
 				at = 20
 			}
-			a.id = binary.BigEndian.Uint32(tkhd[at:])
+			if len(tkhd) >= at+4 {
+				a.id = binary.BigEndian.Uint32(tkhd[at:])
+			}
 		}
 		for typ, trex := range boxes(mvex) {
 			if typ == "trex" && len(trex) >= 24 && binary.BigEndian.Uint32(trex[4:]) == a.id {
