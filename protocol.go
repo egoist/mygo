@@ -122,9 +122,10 @@ func (h *windowHandler) SchemeRequest(req *platform.SchemeRequest) {
 	Protocol.serve(h.w, req)
 }
 
-// stringOf shares b as a string without copying it: b must outlive the
-// messages it makes and not be modified meanwhile, as a request body is
-// not between its arrival and its response.
+// stringOf shares b as a string without copying it: b must not be
+// modified while the string exists. A request body is never modified
+// once it arrives, and the string's pointer keeps its bytes alive
+// until the messages sharing it are decoded.
 func stringOf(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
 
 // ipcRequest takes a batch of messages the bridge posted with fetch
