@@ -44,15 +44,15 @@ type splineAxis struct {
 // in DIPs a second, flings on, and whether it does. On Android, as its
 // scroll views do with VelocityTracker's speed, an axis slower than the
 // minimum fling velocity flings not, and one faster goes at the maximum.
-func flingSpeed(vx, vy float32) (float32, float32, bool) {
+func flingSpeed(vx, vy, lo, hi float32) (float32, float32, bool) {
 	if overscrollKind != overscrollStretch {
 		return vx, vy, math.Hypot(float64(vx), float64(vy)) > flingStop
 	}
 	axis := func(v float32) float32 {
-		if abs32(v) < androidMinFling {
+		if abs32(v) < lo {
 			return 0
 		}
-		return max(-androidMaxFling, min(v, androidMaxFling))
+		return max(-hi, min(v, hi))
 	}
 	vx, vy = axis(vx), axis(vy)
 	return vx, vy, vx != 0 || vy != 0

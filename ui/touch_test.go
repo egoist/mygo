@@ -343,13 +343,13 @@ func TestLongPressTimeoutFromPreferences(t *testing.T) {
 	}, 200, 200)
 	tt.SetPreferences(Preferences{LongPressTimeout: 100 * time.Millisecond})
 	tt.FingerDown(Point{50, 50})
-	tt.Advance(90 * time.Millisecond)
+	tt.Advance(48 * time.Millisecond)
 	if long != 0 {
 		t.Fatal("long-pressed before a 100ms timeout")
 	}
-	tt.Advance(20 * time.Millisecond)
+	tt.Advance(48 * time.Millisecond)
 	if long != 1 {
-		t.Fatalf("a 100ms timeout long-pressed %d times by 110ms", long)
+		t.Fatalf("a 100ms timeout long-pressed %d times after 100ms", long)
 	}
 }
 

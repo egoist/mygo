@@ -53,9 +53,11 @@ var overscrollKind = func() overscroll {
 }()
 
 const (
-	// touchSlop is how far a finger moves, in DIPs, before it pans rather
-	// than presses: UIKit's and Android's touch slop, about a millimeter.
-	touchSlop = 8
+	// defaultTouchSlop is how far a finger moves, in DIPs, before it pans
+	// rather than presses: UIKit's and Android's touch slop, about a
+	// millimeter. Preferences.TouchSlop replaces it where the system
+	// reports its own.
+	defaultTouchSlop = 8
 	// flingDecay is how much of its speed a fling keeps each millisecond,
 	// UIKit's normal deceleration; flingStop the speed, in DIPs a second,
 	// under which it stops. Android's flings follow a spline instead
@@ -67,9 +69,11 @@ const (
 	// pressing nothing, as UIKit's scroll views delay their content's
 	// touches.
 	pressDelay = 100 * time.Millisecond
-	// longPressDelay is how long a finger stays before it long-presses, as
-	// UIKit's long press recognizer and Android's timeout.
-	longPressDelay = 500 * time.Millisecond
+	// defaultLongPressDelay is how long a finger stays before it
+	// long-presses, as UIKit's long press recognizer and Android's
+	// timeout. Preferences.LongPressTimeout replaces it where the
+	// system reports its own.
+	defaultLongPressDelay = 500 * time.Millisecond
 	// springOmega is how fast overscrolled content springs back, in
 	// radians a second: critically damped, about half a second, as a
 	// UIScrollView's bounce.
@@ -93,6 +97,50 @@ const (
 	// shows, to refresh; refreshing, the content rests that far down.
 	refreshPull = 60
 )
+
+// touchSlopDIP is how far a finger moves, in DIPs, before it pans rather
+// than presses: the preferences' TouchSlop, or the default.
+func (e *engine) touchSlopDIP() float32 {
+	if e.prefs.TouchSlop > 0 {
+		return e.prefs.TouchSlop
+	}
+	return defaultTouchSlop
+}
+
+// pagingTouchSlop is how far a finger moves before a DragAxis drag
+// claims it: the preferences' PagingTouchSlop, or twice the touch slop,
+// as Android's scaled paging touch slop is twice its touch slop.
+func (e *engine) pagingTouchSlop() float32 {
+	if e.prefs.PagingTouchSlop > 0 {
+		return e.prefs.PagingTouchSlop
+	}
+	return 2 * e.touchSlopDIP()
+}
+
+// longPressTimeout is how long a finger stays before it long-presses:
+// the preferences' LongPressTimeout, or the default.
+func (e *engine) longPressTimeout() time.Duration {
+	if e.prefs.LongPressTimeout > 0 {
+		return e.prefs.LongPressTimeout
+	}
+	return defaultLongPressDelay
+}
+
+// minFlingVelocity and maxFlingVelocity bound a fling, in DIPs a second:
+// the preferences', or Android's usual minimum and maximum.
+func (e *engine) minFlingVelocity() float32 {
+	if e.prefs.MinimumFlingVelocity > 0 {
+		return e.prefs.MinimumFlingVelocity
+	}
+	return androidMinFling
+}
+
+func (e *engine) maxFlingVelocity() float32 {
+	if e.prefs.MaximumFlingVelocity > 0 {
+		return e.prefs.MaximumFlingVelocity
+	}
+	return androidMaxFling
+}
 
 // touchExt is what an element does with fingers beyond the pointer's
 // presses (nodeExt.touch).
@@ -328,7 +376,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			return true
 		}
 		if t.holds = f.longPressTarget(x, y); t.holds != 0 {
-			f.holdTimer = e.schedule(longPressDelay, f.longPress)
+			f.holdTimer = e.schedule(e.longPressTimeout(), f.longPress)
 		}
 		if f.overScroller(x, y) {
 			t.waiting, t.clicks = true, max(ev.Clicks, 1)
@@ -351,7 +399,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			return true
 		}
 		if t.swallow {
-			if !t.caught || math.Hypot(float64(x-t.x0), float64(y-t.y0)) < touchSlop {
+			if !t.caught || math.Hypot(float64(x-t.x0), float64(y-t.y0)) < float64(e.touchSlopDIP()) {
 				return true
 			}
 			t.swallow, t.caught = false, false
@@ -366,7 +414,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		}
 		if !t.panning {
 			dx, dy := x-t.x0, y-t.y0
-			if math.Hypot(float64(dx), float64(dy)) < touchSlop {
+			if math.Hypot(float64(dx), float64(dy)) < float64(e.touchSlopDIP()) {
 				return t.waiting
 			}
 			f.stopHold()
@@ -480,7 +528,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			}
 			// The content moves slower than the finger, on the band.
 			f.startBounce(was.target, vx*o.bandSlope(0, f.e, was.target), vy*o.bandSlope(1, f.e, was.target))
-		} else if vx, vy, ok := flingSpeed(vx, vy); ok && !e.reduceMotion {
+		} else if vx, vy, ok := flingSpeed(vx, vy, e.minFlingVelocity(), e.maxFlingVelocity()); ok && !e.reduceMotion {
 			f.fl = fling{on: true, target: was.target, x: was.x0, y: was.y0, vx: vx, vy: vy, at: f.now()}
 			if overscrollKind == overscrollStretch {
 				f.fl.spline = [2]splineAxis{androidSpline(vx, e.scale), androidSpline(vy, e.scale)}
