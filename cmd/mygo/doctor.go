@@ -131,7 +131,7 @@ func probeDoctor(emit func(doctorCheck)) {
 		if vk := libs(`libvulkan\.so\.1`); vk != "" {
 			check("vulkan", true, vk)
 		} else {
-			fmt.Printf("- %-10s not found (optional: native UI draws on the CPU without it; install libvulkan1 and mesa-vulkan-drivers)\n", "vulkan")
+			skip("vulkan", "not found (optional: native UI draws on the CPU without it; install libvulkan1 and mesa-vulkan-drivers)")
 		}
 		// Only web pages need WebKitGTK: not the project in the current
 		// directory when it says it shows none.

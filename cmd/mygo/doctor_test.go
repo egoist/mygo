@@ -32,7 +32,7 @@ func TestDoctorCommandJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, output := range map[string]string{"go": "go version test", "ldconfig": "libgtk-3.so.0"} {
+	for name, output := range map[string]string{"go": "go version test", "ldconfig": "libgtk-4.so.1"} {
 		script := "#!/bin/sh\nprintf '%s\\n' '" + output + "'\n"
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
@@ -69,7 +69,7 @@ func TestDoctorCommandJSON(t *testing.T) {
 			if report.SchemaVersion != 1 || report.Platform != "linux" || report.Arch != runtime.GOARCH || report.OK != (test.exitCode == 0) {
 				t.Errorf("unexpected report metadata: %s", out)
 			}
-			want := map[string]doctorStatus{"go": doctorPass, "gtk": doctorPass, "webkit": test.webkit, "bun": doctorSkip, "android": doctorWarn}
+			want := map[string]doctorStatus{"go": doctorPass, "gtk": doctorPass, "vulkan": doctorSkip, "webkit": test.webkit, "bun": doctorSkip, "android": doctorWarn}
 			for _, check := range report.Checks {
 				if status, ok := want[check.Name]; ok {
 					if check.Status != status {
@@ -96,7 +96,7 @@ func TestReportDoctorJSON(t *testing.T) {
 		status string
 	}{
 		{doctorCheck{Name: "go", Status: doctorPass, Detail: "go version test"}, "pass"},
-		{doctorCheck{Name: "gtk", Status: doctorFail, Detail: "GTK 3 not found"}, "fail"},
+		{doctorCheck{Name: "gtk", Status: doctorFail, Detail: "GTK 4 not found"}, "fail"},
 		{doctorCheck{Name: "xcode", Status: doctorWarn, Detail: "missing SDK\nSettings › Components"}, "warn"},
 		{doctorCheck{Name: "webkit", Status: doctorSkip, Detail: "not needed"}, "skip"},
 	}
