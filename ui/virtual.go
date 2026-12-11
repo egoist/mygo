@@ -731,7 +731,7 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 		h *= f
 	}
 	if v.fixed == 0 {
-		v.hs.setE(r.i, h, v.gen, v.w)
+		v.hs.setE(r.i, h, v.gen, v.rowWidth())
 	}
 	if v.whileShown != nil && v.whileShown(r.i) {
 		old, ok := v.shownH[r.key]
@@ -771,7 +771,7 @@ func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
 		set = false
 	}
 	if set && v.fixed == 0 {
-		v.hs.setE(i, float32(h), v.gen, v.w)
+		v.hs.set(i, float32(h))
 	}
 	top := y
 	if dir < 0 {
@@ -1512,11 +1512,12 @@ func (v *virtual[T, K]) stick(l, t float32) {
 
 // measuredHeight is row j's height for a walk upward: fresh from the
 // row where it was made, recorded where its epoch (items generation
-// and width) is current, mounted and measured while mounts remain
+// and row width) is current, mounted and measured while mounts remain
 // under virtualMaxRows, estimated past it. Past the cap, a bulk of
 // zero-height rows would otherwise mount O(n) rows in one frame to
 // learn heights the estimate already states. The bool reports an
-// estimate was used.
+// estimate was used. A dropped row that grew by a signal while away
+// keeps its recorded height until the walk or placement remounts it.
 func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
 		return float64(v.fixed), false
@@ -1525,7 +1526,7 @@ func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if r := v.rows[v.keyOf(it)]; r != nil && r.i == j && (r.made == v.gen || v.same != nil && v.same(r.item, it)) {
 		return float64(v.size(r)), false // row() would reuse it: fresh size, no mount
 	}
-	if h, ok := v.hs.knownHeight(j, v.gen, v.w); ok {
+	if h, ok := v.hs.knownHeight(j, v.gen, v.rowWidth()); ok {
 		return h, false
 	}
 	if *mounts >= virtualMaxRows {

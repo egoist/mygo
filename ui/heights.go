@@ -154,9 +154,10 @@ func (hs *rowHeights) rowAt(y, gap float64) int {
 	return i
 }
 
-// set records that row i measured h (no epoch: knownHeight never
-// trusts it as current).
-func (hs *rowHeights) set(i int, h float32) { hs.setE(i, h, 0, 0) }
+// set records that row i measured h under no epoch: knownHeight
+// never trusts it as current (its stamp is a sentinel no generation
+// or width reaches in practice).
+func (hs *rowHeights) set(i int, h float32) { hs.setE(i, h, ^uint32(0), 0) }
 
 // setE records that row i measured h under items generation gen at
 // view width width.
@@ -214,7 +215,7 @@ func (hs *rowHeights) shift(d int) {
 	for k, blk := range blocks {
 		for at := range heightBlock {
 			if blk.known&(1<<at) != 0 {
-				hs.setE(ids[k]*heightBlock+at+d, blk.h[at], 0, 0)
+				hs.setE(ids[k]*heightBlock+at+d, blk.h[at], ^uint32(0), 0)
 			}
 		}
 	}
