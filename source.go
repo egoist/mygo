@@ -356,6 +356,7 @@ func (w *Window) markSourceGone(st *sourceStore, id int64) {
 type earlySource struct {
 	values []earlySourceValue
 	bytes  int // as the method counts them when it takes them
+	ended  bool
 }
 
 // earlySourceValue is a value or end that arrived before its source.
@@ -412,6 +413,12 @@ func (w *Window) sourceMessage(id int64, token string, raw []byte, end bool) {
 		}
 		early.bytes += size
 		st.earlyBytes += size
+	}
+	if end {
+		if early.ended {
+			return // an end already waits for this source
+		}
+		early.ended = true
 	}
 	early.values = append(early.values, earlySourceValue{token: token, raw: bytes.Clone(raw), end: end})
 }
