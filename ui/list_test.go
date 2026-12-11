@@ -27,6 +27,28 @@ func varied(i int) float32 { return float32(20 + (i*7)%23) }
 // textRow makes a row showing "Row i".
 func textRow(i int, r ListRow) { Textf("Row %d", i) }
 
+// Scrolling to the end of a list whose rows are all zero high mounts
+// a bounded number of rows, not one per row above the target: the
+// walk up measures past a cap with estimates instead of mounting.
+func TestListScrollToZeroHeightRowsMountsBounded(t *testing.T) {
+	const n = 16000
+	made := 0
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, func(i int, r ListRow) {
+			made++
+			Box().Style(style.Height(0))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	made = 0
+	l.ScrollTo(n-1, style.End)
+	tt.Frame()
+	tt.Frame()
+	if made > 9000 {
+		t.Errorf("ScrollTo the end of %d zero-height rows mounted %d rows, want bounded by the row cap", n, made)
+	}
+}
+
 // placed returns the rows of a list made, in the order of their indexes,
 // with their boxes in the window.
 func placed[T any, K comparable](l *ListElement[T, K]) (idx []int, boxes []Rect) {
