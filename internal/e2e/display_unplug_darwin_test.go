@@ -111,19 +111,19 @@ func TestDisplayLinkRemadeWhenShown(t *testing.T) {
 	})})
 	waitOnScreen(w)
 	framesGoOn(t, w, &frames, "once shown")
-	link := func() (l uintptr) {
-		mygo.RunOnMain(func() { l = darwin.TestSurfaceLink(w.NativeHandle()) })
-		return l
+	links := func() (n int, ok bool) {
+		mygo.RunOnMain(func() { n, ok = darwin.TestSurfaceLinks(w.NativeHandle()) })
+		return n, ok
 	}
-	before := link()
-	if before == 0 {
+	before, ok := links()
+	if !ok {
 		t.Skip("no display link (macOS 14 and later)")
 	}
 	w.Hide()
 	eventually(t, "the window hidden", func() bool { return !w.IsVisible() })
 	w.Show()
 	waitOnScreen(w)
-	eventually(t, "a display link made anew", func() bool { l := link(); return l != 0 && l != before })
+	eventually(t, "a display link made anew", func() bool { n, ok := links(); return ok && n > before })
 	framesGoOn(t, w, &frames, "shown again")
 }
 

@@ -145,6 +145,7 @@ type surface struct {
 	linkRunning bool
 	due         bool
 	fps         float64 // asked for with SetFrameRate, 0 for the display's
+	links       int     // display links made, for tests (TestSurfaceLinks)
 	// deferred tells that the content left the last paced frame to draw
 	// later (FrameNow): the link keeps running meanwhile. soon tells that
 	// a frame waits for the backend's queue (drawSoon), asked for after
@@ -306,6 +307,7 @@ func (s *surface) newLink() {
 	send(s.link, "setPaused:", 1)
 	send(s.link, "addToRunLoop:forMode:", uintptr(send(class("NSRunLoop"), "mainRunLoop")), kCFRunLoopCommonModes)
 	s.linkRunning = false
+	s.links++
 	if s.fps > 0 {
 		s.SetFrameRate(s.fps)
 	}
