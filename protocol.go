@@ -140,31 +140,20 @@ func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
 	if u, err := url.Parse(req.URL); err != nil || u.Path != bridge.IPCPath {
 		return false
 	}
-	if body, ok := req.BodyBytes(); ok {
-		// The body the backend already holds: split it in place, sharing
-		// its bytes with the messages, with no copy of the whole batch.
-		if !bytes.HasPrefix(body, stringBytes(w.secret)) {
-			return false
-		}
-		for line := range bytes.SplitSeq(body, []byte{'\n'}) {
-			w.handleMessage(stringOf(line))
-		}
-	} else {
-		// A streaming body: read only the secret's length to tell the
-		// batch from the handler's, putting back what was read either way.
-		secret := stringBytes(w.secret)
-		prefix := make([]byte, len(secret))
-		n, _ := io.ReadFull(req.Body, prefix)
-		prefix = prefix[:n]
-		rest, _ := io.ReadAll(req.Body)
-		body := append(prefix, rest...)
-		if !bytes.Equal(prefix, secret) {
-			req.Body = platform.BytesBody(body)
-			return false
-		}
-		for line := range bytes.SplitSeq(body, []byte{'\n'}) {
-			w.handleMessage(stringOf(line))
-		}
+	body, ok := req.BodyBytes()
+	if !ok {
+		// A body that streams (every backend holds its body in memory):
+		// read it whole, and put it back for the handler.
+		body, _ = io.ReadAll(req.Body)
+		req.Body = platform.BytesBody(body)
+	}
+	if !bytes.HasPrefix(body, stringBytes(w.secret)) {
+		return false
+	}
+	// Split the batch in place, its messages sharing its bytes: no copy of
+	// the whole batch.
+	for line := range bytes.SplitSeq(body, []byte{'\n'}) {
+		w.handleMessage(stringOf(line))
 	}
 	req.Responder.Respond(http.StatusNoContent, nil)
 	req.Responder.Finish()
