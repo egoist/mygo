@@ -371,6 +371,10 @@ export interface IOSConfig {
    * provisioning profile needs the capability Associated Domains.
    */
   associatedDomains?: string[];
+  /** A PNG for the dark Home Screen appearance on iOS 18 and later. Requires a default icon. */
+  darkIcon?: string;
+  /** A grayscale PNG for the tinted Home Screen appearance on iOS 18 and later. Requires a default icon. */
+  tintedIcon?: string;
   /** What the system shows while the app starts (default: the system background). */
   launchScreen?: IOSLaunchScreen;
   /** The app's `UIBackgroundModes`, as `audio`, `fetch` or `remote-notification`, with those its plugins ask for. */
@@ -420,6 +424,13 @@ export interface AndroidConfig {
    * path, leaving the host's other pages to the browser.
    */
   appLinks?: string[];
+  /**
+   * Lets the app reach `localhost`, `127.0.0.1` and `::1` over plain http,
+   * which Android refuses before Android 16, for a server of its own on the
+   * loopback (default: false). Development builds always have it, and the
+   * dev server's host too.
+   */
+  cleartextLocalhost?: boolean;
   /** The launcher icon of Android 8.0 and later, which the launcher masks and moves. Without it, launchers show `icon` as it is. */
   adaptiveIcon?: AndroidAdaptiveIcon;
   /** The color of the screen the system shows while the app starts, as `#102030` (default: the theme's). */
@@ -460,6 +471,27 @@ export interface AndroidConfig {
    * activity under this name, the only one the launcher shows.
    */
   launcherAlias?: string;
+  /**
+   * The banner of Android TV's launcher, a 320x180dp PNG or vector drawable
+   * (`.xml`): with it the app has an entry on a TV's launcher
+   * (LEANBACK_LAUNCHER), and needs no touchscreen.
+   */
+  tvBanner?: string;
+  /** The Gradle Wrapper the build runs, which downloads Gradle on the first build. */
+  gradle?: AndroidGradle;
+}
+
+/** The Gradle Wrapper. */
+export interface AndroidGradle {
+  /**
+   * The URL of a directory serving Gradle's distributions as
+   * `https://services.gradle.org/distributions` does, such as a regional
+   * mirror's or a repository manager's: the wrapper downloads the version
+   * MyGo builds with, `gradle-<version>-bin.zip`, from there.
+   */
+  mirror?: string;
+  /** How long the wrapper waits on that download, in milliseconds (default: `10000`). */
+  networkTimeout?: number;
 }
 
 /** An icon of two layers. */
@@ -477,7 +509,10 @@ export interface LinuxConfig {
   comment?: string;
   /** The categories of the desktop entry (default: `["Utility"]`). */
   categories?: string[];
-  /** Packages the app needs besides GTK and WebKitGTK, by package format or as Debian packages mapped to Arch Linux and RPM where MyGo knows them. */
+  /**
+   * Packages the app needs besides GTK and WebKitGTK, by package format or as Debian packages mapped to Arch Linux and RPM where MyGo knows them.
+   * The packages the app imports name the Linux packages they need in their manifests, which the build merges in.
+   */
   depends?: string[] | LinuxDepends;
   /**
    * `false` for an app that shows no web page, in a window or a `ui.WebView`,

@@ -245,6 +245,9 @@ type touchPan struct {
 	aimX, aimY float32
 	samples    [6]touchSample
 	n          int
+	// hostTimed tells that samples hold the host's times of the events
+	// (SurfaceEvent.TouchTime), not the window clock's.
+	hostTimed bool
 }
 
 type touchSample struct {
@@ -308,7 +311,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 	case platform.PointerDown:
 		f.stopTimers()
 		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, aimX: t.aimX, aimY: t.aimY}
-		t.sample(f.now(), x, y)
+		t.sample(f.now(), ev.TouchTime, x, y)
 		if h := f.handleAt(x, y); h != handleNone {
 			// A text handle takes the finger before what is under it;
 			// the edit menu goes while it drags.
@@ -354,7 +357,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			t.swallow, t.caught = false, false
 		}
 		if t.edge {
-			t.sample(f.now(), x, y)
+			t.sample(f.now(), ev.TouchTime, x, y)
 			t.lx, t.ly = x, y
 			if e.width > 0 {
 				f.swipeTo(abs32(x-t.x0) / e.width)
@@ -372,7 +375,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				axis = panX
 			}
 			if axis == panX && f.startEdgeSwipe(dx) {
-				t.sample(f.now(), x, y)
+				t.sample(f.now(), ev.TouchTime, x, y)
 				t.lx, t.ly = x, y
 				if e.width > 0 {
 					f.swipeTo(abs32(dx) / e.width)
@@ -412,7 +415,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		}
 		dx, dy := t.lx-x, t.ly-y
 		t.lx, t.ly = x, y
-		t.sample(f.now(), x, y)
+		t.sample(f.now(), ev.TouchTime, x, y)
 		f.pan(t.target, t.axes, t.x0, t.y0, dx, dy, false)
 		return true
 	case platform.PointerUp, platform.PointerCancel:
@@ -436,8 +439,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			return true
 		}
 		if was.edge {
-			t.sample(f.now(), x, y)
-			vx, _ := t.velocity(f.now())
+			t.sample(f.now(), ev.TouchTime, x, y)
+			vx, _ := t.velocity()
 			// The finger's speed: velocity is the content's way.
 			f.endEdgeSwipe(was, x, -vx)
 			return true
@@ -454,8 +457,8 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.e.schedule(0, f.textTapped)
 			return false
 		}
-		t.sample(f.now(), x, y)
-		vx, vy := t.velocity(f.now())
+		t.sample(f.now(), ev.TouchTime, x, y)
+		vx, vy := t.velocity()
 		if was.axes&panX == 0 {
 			vx = 0
 		}
@@ -576,13 +579,18 @@ func (f *fingers) releaseCaught(was *touchPan) {
 	f.caught = f.caught[:0]
 }
 
+// follows reports whether xe follows a finger itself, as a slider or an
+// element given OnPointer does. A text that only selects does not: a
+// finger pans over it, and held on it chooses a word, as before 1.0.
+func follows(xe *nodeExt) bool { return xe != nil && xe.onPointer != nil && !xe.selects }
+
 // overScroller reports whether a finger at x, y is on what scrolls, whose
 // press waits for pressDelay, rather than on what follows it itself, as a
 // slider, which it presses at once.
 func (f *fingers) overScroller(x, y float32) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
-		if xe := e.ext[id]; xe != nil && xe.onPointer != nil && e.n(id).flags&flagDisabled == 0 {
+		if follows(e.ext[id]) && e.n(id).flags&flagDisabled == 0 {
 			return false
 		}
 		if v, h := f.scrollsAlong(id); v || h {
@@ -622,25 +630,37 @@ func (f *fingers) pressNow() {
 	e.pointerDown(p, 0, max(t.clicks, 1), e.mods)
 }
 
-func (t *touchPan) sample(now time.Time, x, y float32) {
+// sample adds where the finger is: at the host's time of the event when
+// it gives one, which phones do, so that events it queued and delivers
+// together don't read as a fast fling, else at now. Samples of the two
+// clocks never mix.
+func (t *touchPan) sample(now time.Time, hostTime float64, x, y float32) {
+	hostTimed := hostTime > 0
+	if hostTimed {
+		now = time.Unix(0, int64(hostTime*float64(time.Second)))
+	}
+	if hostTimed != t.hostTimed {
+		t.n, t.hostTimed = 0, hostTimed
+	}
 	copy(t.samples[1:], t.samples[:len(t.samples)-1])
 	t.samples[0] = touchSample{now, x, y}
 	t.n = min(t.n+1, len(t.samples))
 }
 
-// velocity is the finger's speed over its last tenth of a second, in DIPs
-// a second the content moves: against the finger.
-func (t *touchPan) velocity(now time.Time) (float32, float32) {
+// velocity is the finger's speed over the last tenth of a second before
+// its last sample, which its release makes, in DIPs a second the content
+// moves: against the finger.
+func (t *touchPan) velocity() (float32, float32) {
 	last := t.samples[0]
 	first := last
 	for i := 1; i < t.n; i++ {
-		if now.Sub(t.samples[i].t) > 100*time.Millisecond {
+		if last.t.Sub(t.samples[i].t) > 100*time.Millisecond {
 			break
 		}
 		first = t.samples[i]
 	}
 	dt := float32(last.t.Sub(first.t).Seconds())
-	if dt <= 0 || now.Sub(last.t) > 100*time.Millisecond {
+	if dt <= 0 {
 		return 0, 0
 	}
 	return (first.x - last.x) / dt, (first.y - last.y) / dt
@@ -657,7 +677,7 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		return false
 	}
 	xe := e.ext[p]
-	if xe == nil || xe.onPointer == nil {
+	if !follows(xe) {
 		return false
 	}
 	if xe.touch != nil && xe.touch.drags != 0 {
@@ -706,7 +726,7 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
 		n := e.n(id)
-		if xe := e.ext[id]; xe != nil && xe.onPointer != nil && n.flags&flagDisabled == 0 {
+		if xe := e.ext[id]; follows(xe) && n.flags&flagDisabled == 0 {
 			if xe.touch != nil && xe.touch.drags != 0 {
 				if xe.touch.drags&panY != 0 {
 					return true
@@ -1234,8 +1254,8 @@ func (f *fingers) flingStep(now time.Time) bool {
 }
 
 // longPressTarget returns the innermost element under x, y that a finger
-// held still does something to: what asked (OnLongPress), a text input,
-// whose word it chooses, a context menu.
+// held still does something to: what asked (OnLongPress), a text input or
+// a text that can be selected, whose word it chooses, a context menu.
 func (f *fingers) longPressTarget(x, y float32) nodeID {
 	e := f.e
 	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
@@ -1244,7 +1264,7 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 			continue
 		}
 		xe := e.ext[id]
-		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 {
+		if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
 			return id
 		}
 	}
@@ -1279,6 +1299,14 @@ func (f *fingers) longPress() {
 		e.pointerDown(p, 0, 2, e.mods)
 		e.pointerUp(p, 0, false, e.mods)
 		f.wordChosen(id)
+	case e.selectsWord(id):
+		// The same in a text that can be selected, which takes the
+		// focus, with the system's edit menu over it.
+		e.pointerDown(p, 0, 2, e.mods)
+		e.pointerUp(p, 0, false, e.mods)
+		if e.focused != 0 {
+			f.wordChosen(e.focused)
+		}
 	default:
 		// The context menu, as the secondary button does.
 		e.contextMenu(id, p, false)

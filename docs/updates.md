@@ -78,8 +78,16 @@ Next to the installers of each platform it writes:
 - [delta updates](#delta-updates) from the versions before, such as
   `my-app-1.1.0-to-1.2.0-darwin-arm64.delta`, and
 - `update-darwin-arm64.json`, the manifest: the version, its release
-  notes, the date, and the URL, size and signature of the archive and of
+  notes, the date, and the URL, size and signatures of the archive and of
   each delta.
+
+Each file is signed twice. `signature2` signs what the file is with its
+SHA-256 digest: an archive or a delta, the target, the version it
+installs and, for a delta, the version it updates. So a feed cannot serve
+an older version's archive, or another platform's, as this one, though
+each is signed with your key. Apps check `signature2`; `signature` signs
+the digest alone, which apps built with an earlier MyGo check, so that
+they update to this release too.
 
 Without a key, `mygo build` builds the apps and skips the update files,
 but for the Linux archives, which [`install.sh`](distribution.md#the-install-script)
@@ -91,6 +99,13 @@ The release notes are the section of the version in `CHANGELOG.md`
 (`updates.changelog` names another file), under a `## 1.2.0` heading, or
 `## [1.2.0] - 2026-09-19` as in [Keep a Changelog](https://keepachangelog.com).
 When the file exists, it must have that section.
+
+The manifest keeps that section in `notes` for older clients. It can
+also include notes for up to 20 earlier releases, newest first, in
+`changelog`. This adds at most 64 KiB of encoded JSON and leaves the whole
+manifest within the updater's 1 MiB limit. When space runs out, the
+oldest sections are left out. Stable releases carry stable history,
+and prereleases can include earlier previews.
 
 Publish the files where `updates` points to:
 
@@ -260,7 +275,10 @@ func checkForUpdates(ctx context.Context) {
 ```
 
 - `Check` returns the newer version, with its `Version`, `Notes` and
-  `Date`, or nil when the app is up to date.
+  `Date`, or nil when the app is up to date. If the manifest has notes
+  for skipped releases, `Notes` shows each version newer than the
+  running app under its own heading, newest first. Single-version
+  upgrades and manifests without history keep the target's notes as is.
 - `Install` downloads the archive, or the delta of the running version,
   checks its signature, and replaces the app. The progress callback gets
   the bytes of the delta, and when the delta fails, starts over with those
@@ -275,6 +293,24 @@ func checkForUpdates(ctx context.Context) {
   before MyGo wrote the list has none, so its first update removes
   nothing. On Windows, when the installer's entry in Settings > Apps is
   the app's folder, it shows the new version.
+- The version an update replaces is kept until the new one has started
+  well: until it shows its first window, or quits normally before. A
+  start of the new version that follows a first start that ended sooner,
+  as one that crashed, puts the previous version back and opens it
+  instead, so an update that cannot start is not one the user is stuck
+  with. A second copy of the app opened while the first start runs does
+  not count. The version put back is offered no more, only a newer one,
+  and `RolledBack` returns it once, for the app to tell the user. That
+  version is remembered in `mygo-rolled-back` in the app's user data,
+  written where `PathUserData` is as `App.Run` starts: an app that moves
+  it with `App.SetPath` does so before `Run`, or the file is not found
+  there and that version may be offered again. An app without windows,
+  as one of the menu bar's, calls `ConfirmStart` once it is up. The
+  previous version waits in `.mygo-previous` in the app's folder, or
+  beside the bundle on macOS (`.My App.app.previous`); the uninstallers
+  of `mygo build` remove it with the app. Apps built without `updates`
+  carry none of it: `mygo build` builds those with it with the tag
+  `mygo_updates`.
 - `Enabled` reports whether the app can update itself: it was built with
   updates, and it can write where it is installed. Development builds
   cannot, and `Check` returns `mygo.ErrUpdatesDisabled` in them.
@@ -368,7 +404,12 @@ the archive or delta through its `Open`; `prereleases` is what
 `SetPrereleases` set, for a source with a beta channel. The URLs are the
 manifest's, so a service that writes its own manifests from those of
 `mygo build` may name the files by ids of its own, as long as the sizes
-and signatures stay. `SetSource(nil)` goes back to the feed.
+and signatures stay: `signature2` too, of the archive and of each delta.
+An app refuses a manifest without it, so a service that copies the
+fields it knows, and not that one, stops its apps' updates. The
+statement `signature2` signs holds the version and the target, and for a
+delta the version it updates, not the URL, so those must stay as `mygo
+build` wrote them, and the files may be renamed. `SetSource(nil)` goes back to the feed.
 
 ## Where apps can update
 

@@ -600,6 +600,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	el.OnClick(func() { t.toggle(true) })
 	x := e.x(id)
 	prev := x.onPointer
+	x.selects = false
 	x.onPointer = func(ev PointerEvent) {
 		if ev.Kind == PointerPress && ev.Button == 0 && e.pressed == id {
 			// The menu takes the press: no click follows its release.
@@ -742,6 +743,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	// presses it.
 	dm.l = layer{flags: layerOutside | layerEscape}
 	if t.button {
+		dm.trigger = id
 		dm.l.anchor, dm.l.place = id, Placement{Offset: 4}
 		if o := t.opts; o != nil {
 			dm.l.place = o.Placement
@@ -862,6 +864,9 @@ type drawnMenu struct {
 	// reads expanded by; name is a submenu's, its item's label.
 	subAt   *Signal[int]
 	name    string
+	// trigger is the menu button a root menu opened from, which names
+	// it when it has no name of its own, as ARIA's menu button pattern.
+	trigger nodeID
 	typed   string
 	typedAt time.Time
 	// sel follows hi for the rows. made are the nodes of the items' rows
@@ -929,6 +934,14 @@ func (dm *drawnMenu) build() {
 		panel.Access(func(n *platform.AccessNode) {
 			if n.Label == "" {
 				n.Label = name
+			}
+		})
+	} else if t := dm.trigger; t != 0 {
+		// A menu button's menu is named by the button.
+		e, gen := dm.c.e, dm.c.e.n(t).gen
+		panel.Access(func(n *platform.AccessNode) {
+			if n.Label == "" && e.n(t).gen == gen {
+				n.Label = e.accessName(t)
 			}
 		})
 	}
