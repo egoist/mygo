@@ -1391,6 +1391,11 @@ class ReleasePictureInPictureCall(
     }
 }
 
+class ReleasePictureInPictureReply() {
+    fun encode(w: WireWriter) {
+    }
+}
+
 class TogglePictureInPictureCall(
     @JvmField var player: Long = 0L,
 ) {
@@ -1560,8 +1565,8 @@ interface HostCalls {
     fun setTitleScroll(c: SetTitleScrollCall)
     /** readies picture in picture for Player, the AVPlayer of a video window ID shows at X, Y, Width, Height, auto-starting in the background when Auto */
     fun pictureInPicture(c: PictureInPictureCall)
-    /** stops and forgets Player's picture in picture */
-    fun releasePictureInPicture(c: ReleasePictureInPictureCall)
+    /** stops and forgets Player's picture in picture; Go waits for it before it releases Player, which an earlier PictureInPicture still in the queue takes */
+    fun releasePictureInPicture(c: ReleasePictureInPictureCall): ReleasePictureInPictureReply
     /** moves Player's video into or out of picture in picture */
     fun togglePictureInPicture(c: TogglePictureInPictureCall)
     /** the app shows Player's video again: the system may finish restoring it */
@@ -1668,7 +1673,7 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         93 -> h.setSheetDetent(SetSheetDetentCall(r))
         94 -> h.setTitleScroll(SetTitleScrollCall(r))
         95 -> h.pictureInPicture(PictureInPictureCall(r))
-        96 -> h.releasePictureInPicture(ReleasePictureInPictureCall(r))
+        96 -> { h.releasePictureInPicture(ReleasePictureInPictureCall(r)).encode(w); return w.toByteArray() }
         97 -> h.togglePictureInPicture(TogglePictureInPictureCall(r))
         98 -> h.pictureInPictureRestored(PictureInPictureRestoredCall(r))
     }

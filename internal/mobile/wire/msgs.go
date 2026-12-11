@@ -1971,7 +1971,7 @@ func (m *PictureInPicture) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*PictureInPicture) Wait() bool { return false }
 
-// ReleasePictureInPicture is stops and forgets Player's picture in picture.
+// ReleasePictureInPicture is stops and forgets Player's picture in picture; Go waits for it before it releases Player, which an earlier PictureInPicture still in the queue takes.
 type ReleasePictureInPicture struct {
 	Player int
 }
@@ -1982,7 +1982,13 @@ func (m *ReleasePictureInPicture) Encode(w *Writer) {
 }
 
 // Wait reports whether the caller waits for the host to run it.
-func (*ReleasePictureInPicture) Wait() bool { return false }
+func (*ReleasePictureInPicture) Wait() bool { return true }
+
+type ReleasePictureInPictureReply struct {
+}
+
+func (m *ReleasePictureInPictureReply) Decode(r *Reader) {
+}
 
 // TogglePictureInPicture is moves Player's video into or out of picture in picture.
 type TogglePictureInPicture struct {

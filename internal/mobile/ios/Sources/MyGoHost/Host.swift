@@ -676,7 +676,10 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
     func showMagnifier(_ c: ShowMagnifierCall) { surface(c.id)?.showMagnifier(c) }
     func hideMagnifier(_ c: HideMagnifierCall) { surface(c.id)?.hideMagnifier() }
     func pictureInPicture(_ c: PictureInPictureCall) { surface(c.id).map { PictureInPicture.shared.set(c, in: $0) } }
-    func releasePictureInPicture(_ c: ReleasePictureInPictureCall) { PictureInPicture.shared.release(c.player) }
+    func releasePictureInPicture(_ c: ReleasePictureInPictureCall) -> ReleasePictureInPictureReply {
+        PictureInPicture.shared.release(c.player)
+        return ReleasePictureInPictureReply()
+    }
     func togglePictureInPicture(_ c: TogglePictureInPictureCall) { PictureInPicture.shared.toggle(c.player) }
     func pictureInPictureRestored(_ c: PictureInPictureRestoredCall) { PictureInPicture.shared.restored(c.player) }
     // Go lays out and draws text with Core Text on iOS.

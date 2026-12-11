@@ -400,7 +400,7 @@ object HostImpl : HostCalls {
 
     // Android's picture in picture is an activity's, not a player's.
     override fun pictureInPicture(c: PictureInPictureCall) {}
-    override fun releasePictureInPicture(c: ReleasePictureInPictureCall) {}
+    override fun releasePictureInPicture(c: ReleasePictureInPictureCall) = ReleasePictureInPictureReply()
     override fun togglePictureInPicture(c: TogglePictureInPictureCall) {}
     override fun pictureInPictureRestored(c: PictureInPictureRestoredCall) {}
     override fun popWindow(c: PopWindowCall) {

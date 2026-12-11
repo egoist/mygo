@@ -296,6 +296,8 @@ func (s *surface) SetPictureInPicture(player uintptr, frame platform.RectF, auto
 
 func (s *surface) ReleasePictureInPicture(player uintptr) {
 	delete(s.w.b.pips, player)
+	// It waits: the engine releases player next, and the host may not
+	// have taken it yet from a PictureInPicture before this in the queue.
 	s.w.b.call(&wire.ReleasePictureInPicture{Player: int(player)}, nil)
 }
 

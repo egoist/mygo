@@ -1374,6 +1374,12 @@ public struct ReleasePictureInPictureCall {
     }
 }
 
+public struct ReleasePictureInPictureReply {
+    public init() {}
+    func encode(_ w: inout WireWriter) {
+    }
+}
+
 public struct TogglePictureInPictureCall {
     public var player: Int = 0
     public init() {}
@@ -1543,8 +1549,8 @@ public protocol HostCalls: AnyObject {
     func setTitleScroll(_ c: SetTitleScrollCall)
     /// readies picture in picture for Player, the AVPlayer of a video window ID shows at X, Y, Width, Height, auto-starting in the background when Auto
     func pictureInPicture(_ c: PictureInPictureCall)
-    /// stops and forgets Player's picture in picture
-    func releasePictureInPicture(_ c: ReleasePictureInPictureCall)
+    /// stops and forgets Player's picture in picture; Go waits for it before it releases Player, which an earlier PictureInPicture still in the queue takes
+    func releasePictureInPicture(_ c: ReleasePictureInPictureCall) -> ReleasePictureInPictureReply
     /// moves Player's video into or out of picture in picture
     func togglePictureInPicture(_ c: TogglePictureInPictureCall)
     /// the app shows Player's video again: the system may finish restoring it
@@ -1842,8 +1848,8 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         h.pictureInPicture(PictureInPictureCall(&r))
         return nil
     case 96:
-        h.releasePictureInPicture(ReleasePictureInPictureCall(&r))
-        return nil
+        h.releasePictureInPicture(ReleasePictureInPictureCall(&r)).encode(&w)
+        return w.buf
     case 97:
         h.togglePictureInPicture(TogglePictureInPictureCall(&r))
         return nil
