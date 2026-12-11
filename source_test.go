@@ -79,9 +79,11 @@ func (s *sourceService) CloseEarly(ctx context.Context, src *Source[string]) err
 }
 
 // sourceWindowSetup gives the window a page context and keeps its outbox
-// from flushing, so a test reads what the call queued.
+// from flushing, so a test reads what the call queued. It is a trusted
+// page: its calls and sources are in.
 func sourceWindowSetup(w *Window) {
 	w.resetPage()
+	w.trusted = true
 	w.outMu.Lock()
 	w.flushing = true
 	w.outMu.Unlock()
