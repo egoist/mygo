@@ -100,6 +100,65 @@ func TestListWheelUpMixedHeightsLands(t *testing.T) {
 	}
 }
 
+func mixedZeroList(n int) (*ListElement[int, int], *Tester) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(ints(n), self, func(i int, r ListRow) {
+			h := float32(0)
+			if i < 100 {
+				h = 30
+			}
+			Box().Style(style.Height(h))
+		}).Style(style.Padding(0), style.Gap(0))
+	}, 300, 400)
+	return l, tt
+}
+
+// The mixed landing at a larger scale: re-aims keep converging past
+// sixteen frames until the tall rows fill the view.
+func TestListScrollToMixedHeightsLandsLarge(t *testing.T) {
+	l, tt := mixedZeroList(60000)
+	l.ScrollTo(59999, style.End)
+	for range 40 {
+		tt.Frame()
+	}
+	r, ok := rowBox(l, 99)
+	if !ok || r.Y < 0 || r.Y+r.H > 400 {
+		t.Errorf("row 99 box=%v ok=%v at 60000 rows, want it in the view at the end", r, ok)
+	}
+}
+
+// A user scroll during a retained want wins: the re-aim must not
+// fight the wheel for frames afterward.
+func TestListScrollToRetentionUserScrollWins(t *testing.T) {
+	l, tt := mixedZeroList(16000)
+	l.ScrollTo(15999, style.End)
+	tt.Frame()
+	tt.Scroll(Point{X: 150, Y: 200}, 0, 100)
+	for range 20 {
+		tt.Frame()
+	}
+	if l.v.anchor < 5000 {
+		t.Errorf("anchor=%d after a user scroll during retention, want it left deep", l.v.anchor)
+	}
+}
+
+// Wheel-up then wheel-down netting to zero returns near the start,
+// residual travel included.
+func TestListWheelReversalDuringRetention(t *testing.T) {
+	l, tt := mixedZeroList(16000)
+	l.v.anchor = 12000
+	tt.Scroll(Point{X: 150, Y: 200}, 0, -100)
+	tt.Frame()
+	tt.Scroll(Point{X: 150, Y: 200}, 0, 100)
+	for range 20 {
+		tt.Frame()
+	}
+	if l.v.anchor < 10000 {
+		t.Errorf("anchor=%d after wheel reversal, want it back near 12000", l.v.anchor)
+	}
+}
+
 // placed returns the rows of a list made, in the order of their indexes,
 // with their boxes in the window.
 func placed[T any, K comparable](l *ListElement[T, K]) (idx []int, boxes []Rect) {
