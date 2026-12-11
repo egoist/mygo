@@ -101,3 +101,22 @@ func TestTouchPagerTakesFingerAtTwoToOne(t *testing.T) {
 		})
 	}
 }
+
+// The system's fastest fling caps an Android fling: a fast swipe goes as
+// far as the spline of that speed.
+func TestTouchSystemMaxFling(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	var sv Element
+	tt := NewTester(tallScroller(&sv, 1e5), 200, 2000)
+	tt.e.enableTouch()
+	tt.e.touchCfg = platform.TouchConfig{MaxFling: 300}
+	tt.SetScale(2.75)
+	at := swipe(tt, sv, 80, 20)
+	for range 1000 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	end, _ := scrollOf(tt, sv)
+	if want := androidSpline(300, 2.75).distance; abs32(end-at-want) > 0.01 {
+		t.Errorf("a fast swipe flung %v, want the 300 DIPs a second spline's %v", end-at, want)
+	}
+}
