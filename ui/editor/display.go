@@ -65,6 +65,7 @@ type heights struct {
 	hiddenRows []int
 	wraps      wrapRows
 	wrapsSeen  uint64 // the version of wraps the spans' rows count
+	version    uint64 // incremented each time update rebuilds the tables
 	dirty      bool
 	// blocks owns a value snapshot: callers may reuse their row buffer.
 	// scratch sorts changed input without reflection or new allocations.
@@ -273,6 +274,7 @@ func (h *heights) update() {
 		return
 	}
 	h.dirty = false
+	h.version++
 	h.wrapsSeen = h.wraps.version
 	h.entries = h.entries[:0]
 	for _, b := range h.blocks {

@@ -83,6 +83,24 @@ empty line after the final newline so typing can append lines.
 - `ScrollPastEnd`, `KeepScrollbars`, `NoScrollbars`, `Font`, `LineHeight`,
   `TabSize`, `Theme`, `Bindings`, and `MultiCursorModifier` match
   [Code editor](code-editor.md#options).
+- The vertical scroll bar marks changes from both sides using the theme's
+  `Added`, `Deleted`, and `Modified` colors; click or drag its track to
+  navigate. Use `ScrollMarks` to add app marks, such as review comments, on
+  either side (calling `diff.Refresh()` after updating). Each
+  `editor.DiffScrollMark` colors a zero-based, end-exclusive range `[Start, End)`
+  and follows collapsed context, wrapping, and unified deletions. Use indices
+  in the side's current buffer (which for `SetPatch` contains the lines of
+  the patch), and update the ranges when editing moves them:
+
+  ```go
+  diff.ScrollMarks = []editor.DiffScrollMark{
+  	{Side: editor.DiffOld, Start: 12, End: 13, Color: commentColor},
+  }
+  diff.Refresh()
+  ```
+
+  With `FitContent`, the surrounding container handles scrolling, so the diff
+  has no vertical track for marks.
 
 ## Editing and review
 

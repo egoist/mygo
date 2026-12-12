@@ -228,6 +228,7 @@ func (p *diffPlacer) Place(w, h float32) {
 // (prepare), and the scroll the sides share.
 func (d *DiffState) placing(ed *editor, w, h float32) {
 	scale := ed.scaleOr1()
+	beforeVer := d.model.version
 	d.ensure()
 	d.split.gap = d.bridgeGap()
 	if d.Layout == DiffUnified {
@@ -274,9 +275,9 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 			d.scroll.set(ed.scrollY)
 		}
 	}
-	if d.blocksV != before {
-		// The other side's blocks changed with this one's: it places its
-		// lines again.
+	if d.blocksV != before || d.model.version != beforeVer {
+		// The other side's blocks or changes changed with this one's: it
+		// places its lines and updates its scroll bar again.
 		for i := range d.eds {
 			if e := &d.eds[i]; e != ed {
 				e.update()
@@ -785,6 +786,10 @@ func (d *DiffState) placeLineActions(ed *editor, x float32, side DiffSide) {
 		return
 	}
 	unified := side == DiffNew && d.sides[1].unified
+	newLines := 0
+	if unified {
+		newLines = d.shownLines(v.text, false)
+	}
 	y0, y1 := ed.viewRange()
 	first, last := h.lineAt(y0), h.lineAt(y1)
 	for _, a := range d.LineActions {
@@ -798,7 +803,8 @@ func (d *DiffState) placeLineActions(ed *editor, x float32, side DiffSide) {
 			case ok:
 				line = nl
 			case a.Line < d.Old.LineCount():
-				line, top = -1, d.deletedTop(a.Line)
+				top, _ = d.deletedLineRows(a.Line, newLines)
+				line = -1
 			default:
 				continue
 			}
