@@ -154,11 +154,18 @@ type window struct {
 	maximized     bool
 	// auxiliary tells that SetVisibleOnAllWorkspaces made a window that
 	// cannot go full screen an auxiliary of full-screen Spaces, to undo.
-	auxiliary     bool
-	programmatic  bool
-	closed        bool
-	sheet         bool
-	trafficLights *platform.Point
+	auxiliary              bool
+	programmatic           bool
+	closed                 bool
+	sheet                  bool
+	trafficLights          *platform.Point
+	layingOutTrafficLights bool
+	trafficLightsAgain     bool
+	// trafficLightGap is how far apart AppKit puts the buttons, and
+	// trafficLightViews the buttons and their container, whose frames
+	// it watches to put them back when AppKit lays them out again.
+	trafficLightGap   float64
+	trafficLightViews [4]id
 	// surface shows the content MyGo draws, in place of the web view.
 	surface *surface
 	// webViews are the web views under the surface (webview.go), and host
@@ -916,6 +923,7 @@ func (w *window) cleanup() {
 	w.stopObserving()
 	if w.trafficLights != nil {
 		send(w.win, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString("effectiveAppearance")))
+		w.watchTrafficLights([4]id{})
 	}
 	send(w.ucc, "removeScriptMessageHandlerForName:", uintptr(nsString("mygo")))
 	if w.opts.PictureInPicture {
@@ -2013,9 +2021,30 @@ func (w *window) Close() {
 // layoutTrafficLights puts the top-left corner of the close button at the
 // requested position, and the other buttons after it, in a title bar that
 // leaves as much room below them as above. AppKit lays the title bar out
-// again when the window resizes, its title changes or the appearance
-// changes, so this runs after each of them.
+// again when the window resizes, its title or appearance changes, or a
+// screen capture of it starts or stops, so this runs whenever AppKit moves
+// the buttons or their container (NSViewFrameDidChangeNotification).
 func (w *window) layoutTrafficLights() {
+	if w.layingOutTrafficLights {
+		// AppKit moved one as this moved another: once more after.
+		w.trafficLightsAgain = true
+		return
+	}
+	w.layingOutTrafficLights = true
+	defer func() { w.layingOutTrafficLights = false }()
+	// What it moves can have AppKit move the others again, which a few
+	// rounds settle.
+	for range 4 {
+		w.trafficLightsAgain = false
+		w.placeTrafficLights()
+		if !w.trafficLightsAgain {
+			return
+		}
+	}
+}
+
+// placeTrafficLights is a round of layoutTrafficLights.
+func (w *window) placeTrafficLights() {
 	p := w.trafficLights
 	if p == nil || w.closed || w.hasStyle(styleFullScreen) {
 		return
@@ -2028,19 +2057,48 @@ func (w *window) layoutTrafficLights() {
 	if container == 0 {
 		return
 	}
+	views := [4]id{closeBtn, send(w.win, "standardWindowButton:", 1), send(w.win, "standardWindowButton:", 2), container}
+	if w.trafficLightGap == 0 {
+		// Where AppKit put them, before they moved.
+		w.trafficLightGap = msgRect(views[1], sel("frame")).Origin.X - msgRect(closeBtn, sel("frame")).Origin.X
+	}
+	if views != w.trafficLightViews {
+		w.watchTrafficLights(views)
+	}
 	btnFrame := msgRect(closeBtn, sel("frame"))
 	height := btnFrame.Size.Height + 2*float64(p.Y)
 	winFrame := msgRect(w.win, sel("frame"))
 	cf := msgRect(container, sel("frame"))
-	cf.Size.Height = height
-	cf.Origin.Y = winFrame.Size.Height - height
-	msgSetRect(container, sel("setFrame:"), cf)
+	if cf.Size.Height != height || cf.Origin.Y != winFrame.Size.Height-height {
+		cf.Size.Height = height
+		cf.Origin.Y = winFrame.Size.Height - height
+		msgSetRect(container, sel("setFrame:"), cf)
+	}
+	for i, btn := range views[:3] {
+		pos := NSPoint{float64(p.X) + float64(i)*w.trafficLightGap, float64(p.Y)}
+		if msgRect(btn, sel("frame")).Origin != pos {
+			msgSetPoint(btn, sel("setFrameOrigin:"), pos)
+		}
+	}
+}
 
-	mini := send(w.win, "standardWindowButton:", 1)
-	gap := msgRect(mini, sel("frame")).Origin.X - btnFrame.Origin.X
-	for i := uintptr(0); i < 3; i++ {
-		btn := send(w.win, "standardWindowButton:", i)
-		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)})
+const frameDidChange = "NSViewFrameDidChangeNotification"
+
+// watchTrafficLights tells the delegate when AppKit moves the buttons or
+// their container, the ones watched before being forgotten (views zero).
+func (w *window) watchTrafficLights(views [4]id) {
+	center := send(class("NSNotificationCenter"), "defaultCenter")
+	for _, v := range w.trafficLightViews {
+		if v != 0 {
+			send(center, "removeObserver:name:object:", uintptr(w.delegate), uintptr(nsString(frameDidChange)), uintptr(v))
+		}
+	}
+	w.trafficLightViews = views
+	for _, v := range views {
+		if v != 0 {
+			send(v, "setPostsFrameChangedNotifications:", 1)
+			send(center, "addObserver:selector:name:object:", uintptr(w.delegate), uintptr(sel("trafficLightsMoved:")), uintptr(nsString(frameDidChange)), uintptr(v))
+		}
 	}
 }
 
@@ -2844,6 +2902,11 @@ func registerWindowClasses() {
 							b().post(w.dismissFlyout)
 						}
 					}
+				}
+			}),
+			method("trafficLightsMoved:", func(self id, _ objc.SEL, n id) {
+				if w := b().windowFor(self); w != nil {
+					w.layoutTrafficLights()
 				}
 			}),
 			method("windowDidResize:", func(self id, _ objc.SEL, n id) {
