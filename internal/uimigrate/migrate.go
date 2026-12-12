@@ -1191,7 +1191,7 @@ var methodHints = map[string]string{
 	"Highlighted":          "Highlighted is gone: a menu item's .OnHighlight(fn), a combobox's Highlighted()",
 	"HandleTextInput":      "HandleTextInput is gone: el.TextInputClient(client), or el.TextClient(tc)",
 	"TextCaret":            "TextCaret is gone: the text client reports its caret (el.TextInputClient, el.TextClient)",
-	"InputMethod":          "InputMethod is gone: el.TextInputClient(client), or el.TextClient(tc)",
+	"InputMethod":          "InputMethod is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style); an editor of its own: el.TextInputClient(client), whose NoInputMethod keeps input methods out",
 	"ReplaceText":          "ReplaceText is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
 	"Composing":            "Composing is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
 	"ItemKey":              "ItemKey is gone: a collection's key is its second argument (ui.List(items, key, row))",
