@@ -37,6 +37,9 @@ func TestMain(m *testing.M) {
 	}
 	switch os.Getenv("MYGO_FAKE_APP") {
 	case "":
+		// The builds of native libraries stay out of the user's cache;
+		// the tests of the cache name their own.
+		os.Setenv("MYGO_NATIVE_CACHE", "off")
 		os.Exit(m.Run())
 	case "run":
 		// Like an app mygo dev launched: run until SIGTERM.
