@@ -38,6 +38,15 @@ type State struct {
 	// columns when narrower.
 	SoftWrap   bool
 	WrapColumn int
+	// TextAlign places the rows of lines in the editor's width, or in
+	// WrapColumn columns when narrower: Start (the default), Center or
+	// End, as a word processor aligns paragraphs; SpaceBetween justifies
+	// them, widening the spaces between the words of each row of a
+	// wrapped line but its last, and not of a row with right-to-left
+	// text. The spaces a row ends with do not count.
+	// A row wider than the room stays at the start. Indent guides do not
+	// show while the text is not at the start.
+	TextAlign style.Alignment
 	// LineNumbers shows the numbers of lines in the gutter, absolute by
 	// default.
 	LineNumbers LineNumbers
@@ -286,7 +295,7 @@ func (st *State) options() options {
 	}
 	return options{
 		readOnly: st.ReadOnly, font: st.Font, lineHeight: st.LineHeight, tabSize: st.TabSize, indent: st.Indent,
-		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
+		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, textAlign: st.TextAlign, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
 		wrapGuides: st.WrapGuides, indentGuides: !st.NoIndentGuides,
 		scrollPastEnd: !st.NoScrollPastEnd && !st.FitContent, scrollMargin: scrollMargin,
 		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, scrollbar: st.Scrollbar,
@@ -550,7 +559,7 @@ func (st *State) OffsetAt(p ui.Point) (int, bool) {
 		return 0, false
 	}
 	row := &l.rows[ri]
-	if cx > row.indent+row.width+v.charWidth/2 {
+	if cx > row.indent+row.width+v.charWidth/2 || (v.align != style.Start && cx < row.indent-v.charWidth/2) {
 		return 0, false
 	}
 	d := v.dispAt(l, row, cx)
