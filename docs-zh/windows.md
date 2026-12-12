@@ -222,6 +222,26 @@ inner := max(win.CornerRadius()-8, 0) // a card 8 DIPs in from the edges
 
 窗口所属的可聚焦浮出窗口获得键盘焦点时，父窗口仍保持活动状态，在 Windows 上其标题栏和 Mica 材质也保持活动外观。尚未获得过键盘焦点的窗口默认视为活动，以便即将获得焦点的窗口从第一帧起就呈现活动外观；通过 `ShowInactive` 显示的窗口除外。面板和没有父窗口的浮出窗口始终保持活动状态。
 
+## 分享
+
+`Window.Share` 为窗口显示系统的分享面板，列出能接收文本、链接或文件的应用和服务：macOS 上是邮件、信息、隔空投送和备忘录，Windows 上是附近共享、邮件和作为分享目标的应用，手机上是系统自己的分享面板：
+
+```go
+b := shareButton.Bounds()
+err := win.Share(mygo.ShareOptions{
+	Text:  "Our trip",
+	URL:   "https://example.com/trip",
+	Files: []string{photoPath},
+	// 分享按钮，macOS 的选择器和 iPad 的面板会指向它。
+	X: float64(b.X), Y: float64(b.Y), Width: float64(b.W), Height: float64(b.H),
+})
+if errors.Is(err, errors.ErrUnsupported) {
+	// Linux 没有分享面板。
+}
+```
+
+`mygo.Share` 在获得焦点的窗口上做同样的事；在桌面上没有获得焦点的窗口时，返回 `mygo.ErrNoWindow`。在 macOS 上，选择器指向窗口内容区域中的 `X`、`Y`、`Width` 和 `Height`，没有设置时指向内容的中央。Windows 自己摆放分享窗口，并在顶部显示 `Title`，默认是第一个文件的名称、URL 或文本。`Share` 在面板显示后就返回，而不是等用户选好服务或关闭面板。Linux 桌面和浏览器没有分享面板，`Share` 在那里返回满足 `errors.ErrUnsupported` 的错误。`examples/share` 用按钮分享文本、链接和文件。
+
 ## 子窗口和模态窗口
 
 设置 `Parent` 后，子窗口保持在父窗口之上，并随父窗口关闭。在所有平台上，子窗口都可以移到任意显示器，父窗口移动时子窗口不会跟随。在 macOS 上，父窗口每次移到前台，子窗口都会排在其上方；父窗口设为 `AlwaysOnTop` 时也一样，子窗口还会随父窗口进入全屏，在父窗口最小化或隐藏时隐藏。设置 `Modal` 后，子窗口还会像对话框一样阻止用户操作父窗口，直到子窗口关闭：

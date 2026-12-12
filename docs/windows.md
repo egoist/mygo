@@ -367,6 +367,38 @@ the keyboard counts as active, so that the first frame of a window about
 to take it is drawn active; one shown with `ShowInactive` is not. Panels,
 and flyouts without a parent, are always active.
 
+## Sharing
+
+`Window.Share` shows the system's share sheet for the window, which offers
+the apps and services that take text, a link or files: Mail, Messages,
+AirDrop and Notes on macOS, Nearby Share, Mail and the apps that are share
+targets on Windows, and the phones' sheets:
+
+```go
+b := shareButton.Bounds()
+err := win.Share(mygo.ShareOptions{
+	Text:  "Our trip",
+	URL:   "https://example.com/trip",
+	Files: []string{photoPath},
+	// The share button, which macOS's picker and an iPad's sheet point at.
+	X: float64(b.X), Y: float64(b.Y), Width: float64(b.W), Height: float64(b.H),
+})
+if errors.Is(err, errors.ErrUnsupported) {
+	// Linux has no share sheet.
+}
+```
+
+`mygo.Share` does the same over the focused window, and fails with
+`mygo.ErrNoWindow` on a desktop with none focused. On macOS the picker
+points at `X`, `Y`, `Width` and `Height`, in the window's content area,
+or at its middle without them. Windows places its share window itself and
+shows `Title` at its top, which defaults to the first file's name, the URL
+or the text. `Share` returns once the sheet shows, not when the user has
+picked a service or dismissed it. Linux desktops and browsers have no
+share sheet, and `Share` fails there with an error that is
+`errors.ErrUnsupported`. `examples/share` shares text, a link and a file
+from its buttons.
+
 ## Child and modal windows
 
 A window with a `Parent` stays above it and closes with it. It can go to
