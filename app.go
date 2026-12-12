@@ -465,7 +465,9 @@ func (a *Application) SetMenu(m *Menu) {
 	ready := a.ready
 	a.mu.Unlock()
 	if ready {
-		onMain(func() { backend().SetApplicationMenu(m.snapshot()) })
+		// The menu set last: calls may reach the main thread in
+		// another order than they assigned.
+		onMain(func() { backend().SetApplicationMenu(a.Menu().snapshot()) })
 	}
 }
 
@@ -494,7 +496,9 @@ func (a *Application) SetActivationPolicy(p ActivationPolicy) {
 	running := a.running
 	a.mu.Unlock()
 	if running {
-		onMain(func() { backend().App().SetActivationPolicy(string(p)) })
+		// The policy set last: calls may reach the main thread in
+		// another order than they assigned.
+		onMain(func() { backend().App().SetActivationPolicy(string(a.ActivationPolicy())) })
 	}
 }
 
