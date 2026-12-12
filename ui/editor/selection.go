@@ -280,12 +280,15 @@ func graphemeRight(r rope.Text, off int) int {
 			return off + 1
 		}
 	}
+	if isBreak(c) {
+		// Nothing extends a line break, not even a mark starting the line.
+		return off
+	}
 	for off < n {
 		c, size := r.RuneAt(off)
-		if c == 0x200d { // a joiner and what it joins
+		if c == 0x200d { // a joiner and what it joins, but not a line break
 			off += size
-			if off < n {
-				_, size = r.RuneAt(off)
+			if d, size := r.RuneAt(off); off < n && !isBreak(d) {
 				off += size
 			}
 			continue
@@ -312,6 +315,9 @@ func graphemeLeft(r rope.Text, off int) int {
 			return off
 		}
 		if extends(c) {
+			if p, _ := r.RuneBefore(off); isBreak(p) {
+				return off // a mark starting a line extends no line break
+			}
 			continue
 		}
 		if p, size := r.RuneBefore(off); p == 0x200d {
@@ -346,6 +352,9 @@ func regionalBefore(r rope.Text, off int) int {
 	}
 	return n
 }
+
+// isBreak reports whether c ends a line, which nothing extends.
+func isBreak(c rune) bool { return c == '\n' || c == '\r' }
 
 // extends reports whether c goes with the character before it.
 func extends(c rune) bool {
