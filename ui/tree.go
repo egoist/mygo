@@ -103,6 +103,7 @@ func (h treeRow[T, K]) toggle() {
 }
 func (h treeRow[T, K]) index() int       { return h.r.index() }
 func (h treeRow[T, K]) selected() bool   { return h.r.selected() }
+func (h treeRow[T, K]) focused() bool    { return h.r.focused() }
 func (h treeRow[T, K]) element() Element { return h.r.element() }
 func (h treeRow[T, K]) arrow() Element   { return h.t.arrowBox(h.r, Box()) }
 

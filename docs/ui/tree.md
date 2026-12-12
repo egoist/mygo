@@ -35,7 +35,7 @@ ui.Tree(roots,
 
 ## TreeRow
 
-`ui.TreeRow` embeds `ui.ListRow` (`Index()`, `Selected()`, `Element()`) and
+`ui.TreeRow` embeds `ui.ListRow` (`Index()`, `Selected()`, `Focused()`, `Element()`) and
 adds:
 
 - `r.Depth()` — nesting depth, `0` for root items;

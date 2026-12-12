@@ -579,8 +579,8 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 }).SelectMany(chosen)
 ```
 
-`ListRow` has `Index()`, `Selected()` and `Element()`; read `Index()`
-and `Selected()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
+`ListRow` has `Index()`, `Selected()`, `Focused()` and `Element()`; read
+`Index()`, `Selected()` and `Focused()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
 `ListFocused` and `PointerPosition` are gone: style rows with the list's
 `.RowStyle(s.Hover(…))`. Chosen rows get the accent,
 or gray while the list lacks the focus (`.SelectionColor` changes it;

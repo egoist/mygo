@@ -322,7 +322,7 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 }).SelectMany(chosen)
 ```
 
-`ListRow` 有 `Index()`、`Selected()` 和 `Element()`；在绑定中读取 `Index()` 和 `Selected()`。它的 `Hovered`、`Pressed`、`Emphasized`、`ListFocused` 和 `PointerPosition` 已移除：用列表的 `.RowStyle(s.Hover(…))` 设置行的样式。选中的行使用强调色，列表没有焦点时为灰色（`.SelectionColor` 可以改变它；`ListState.KeepAccent` 变成 `.KeepAccent()`）。`RowClicked` 和 `RowDoubleClicked` 变成 `.OnActivate(func(item T))`，用于 Enter 和双击，或者在行的元素上加处理器。
+`ListRow` 有 `Index()`、`Selected()`、`Focused()` 和 `Element()`；在绑定中读取 `Index()`、`Selected()` 和 `Focused()`。它的 `Hovered`、`Pressed`、`Emphasized`、`ListFocused` 和 `PointerPosition` 已移除：用列表的 `.RowStyle(s.Hover(…))` 设置行的样式。选中的行使用强调色，列表没有焦点时为灰色（`.SelectionColor` 可以改变它；`ListState.KeepAccent` 变成 `.KeepAccent()`）。`RowClicked` 和 `RowDoubleClicked` 变成 `.OnActivate(func(item T))`，用于 Enter 和双击，或者在行的元素上加处理器。
 
 `ui.Table(c, &state, cols, n, func(row, col int))` 变成 `ui.Table(items, key, cols, func(item T, col int))`。`ui.OutlineTable` 和 `ui.Tree` 在键之后接收 `children func(T) []T`。由元素构建的树（`ui.Tree(c, fn)` 配合 `ui.TreeItem(c, label, &open, fn)`）和带 `OutlineState` 的 `ui.Outline` 都变成数据驱动的 `ui.Tree`；哪些条目展开由键的 `*ui.Set[K]` 表示（`.Expanded(set)`），默认是树自己的。`ui.TreeBase` 接收与 `ui.Tree` 相同的参数，但没有它的外观。
 
