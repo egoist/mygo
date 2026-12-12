@@ -641,8 +641,7 @@ func (p *VideoPlayer) Play() {
 	p.paused = false
 	if p.eng != nil {
 		if p.state == media.Ended {
-			p.eng.Seek(0)
-			p.state = media.Ready
+			p.seekEngine(0)
 		}
 		if !p.held {
 			p.eng.Play()
@@ -768,12 +767,7 @@ func (p *VideoPlayer) Seek(d time.Duration) {
 		return
 	}
 	if p.eng != nil {
-		p.eng.Seek(max(d, 0))
-		now := time.Now()
-		p.seekUntil, p.seekLast, p.sought = now.Add(time.Second), now.Add(10*time.Second), false
-		if p.state == media.Ended {
-			p.state = media.Ready
-		}
+		p.seekEngine(max(d, 0))
 	} else {
 		if p.e != nil {
 			p.at = p.e.clock()
@@ -781,6 +775,19 @@ func (p *VideoPlayer) Seek(d time.Duration) {
 		p.seekDecoder(max(d, 0))
 	}
 	p.changed()
+}
+
+// seekEngine seeks the system's engine to d, and looks for the picture
+// there each frame for a while (seekUntil): a paused engine may give it
+// with no wake, as when Play plays an ended video again from its start
+// and the app pauses it at once.
+func (p *VideoPlayer) seekEngine(d time.Duration) {
+	p.eng.Seek(d)
+	now := time.Now()
+	p.seekUntil, p.seekLast, p.sought = now.Add(time.Second), now.Add(10*time.Second), false
+	if p.state == media.Ended {
+		p.state = media.Ready
+	}
 }
 
 // SetRate plays the video r times as fast, keeping the pitch of its
