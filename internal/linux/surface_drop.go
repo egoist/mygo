@@ -200,14 +200,19 @@ func (s *surface) dropRead(drop *gtkDataDrop, mime string, formats []transfer.Fo
 	gObjectUnref(drop.drop)
 }
 
-// dropAction returns the action a drop finishes with: none unless taken,
-// and one GDK has for it, as finishing with another is an error.
+// dropAction returns the action a drop finishes with: none unless taken.
+// A copy of what GDK offers to move alone (Hyprland's, see gtkOffer)
+// finishes with none too: finishing with an action GDK hasn't is an error,
+// and with Move a compositor that tells the source what was chosen, as
+// Hyprland does after 0.57.2, has it delete the files the app only copied.
 func dropAction(drop ptr, taken bool, op transfer.Operation) int32 {
 	switch {
 	case !taken:
 		return 0
-	case op == transfer.Move, gdkDropGetActions(drop) == gdkActionMove:
+	case op == transfer.Move:
 		return gdkActionMove
+	case gdkDropGetActions(drop)&gdkActionCopy == 0:
+		return 0
 	}
 	return gdkActionCopy
 }
@@ -266,7 +271,7 @@ func gtkOffer(drop ptr) (*platform.DataDragEvent, map[transfer.Format]string) {
 	if src := dragSources[gdkDropGetDrag(drop)]; src != nil && src.dragRequest != nil {
 		d.Session = src.dragRequest.Session
 	} else if d.HasFiles && actions == transfer.Move && onHyprland() {
-		// Hyprland until 0.57 chooses Move for any source that can move,
+		// Hyprland up to 0.57.2 chooses Move for any source that can move,
 		// before the target says what it takes, and GDK tells the chosen
 		// action alone: files of file managers can be copied too.
 		d.Offer.Operations, d.Offer.Suggested = transfer.Copy|transfer.Move, transfer.Copy

@@ -11,8 +11,9 @@ import (
 )
 
 // Hyprland says Move for whatever may move, and GDK tells no more: files of
-// other apps can be copied still, and the drop finishes with what GDK has
-// (#3587). Elsewhere, and for drags of the app's own, Move alone is that.
+// other apps can be copied still, and the drop finishes with none, so that
+// no source deletes them (#3587). Elsewhere, and for drags of the app's
+// own, Move alone is that.
 func TestFilesHyprlandOffersToMove(t *testing.T) {
 	savedActions, savedFormats, savedDrag := gdkDropGetActions, gdkDropGetFormats, gdkDropGetDrag
 	savedTypes, savedBackend := gdkContentFormatsGetMimeTypes, theBackend
@@ -43,7 +44,7 @@ func TestFilesHyprlandOffersToMove(t *testing.T) {
 		want            transfer.Operation // for a target that copies
 		finish          int32
 	}{
-		{"files on Hyprland", true, false, "text/uri-list", 0, gdkActionMove, transfer.Copy, gdkActionMove},
+		{"files on Hyprland", true, false, "text/uri-list", 0, gdkActionMove, transfer.Copy, 0},
 		{"files that can be copied", true, false, "text/uri-list", 0, both, transfer.Copy, gdkActionCopy},
 		{"files on another compositor", false, false, "text/uri-list", 0, gdkActionMove, transfer.None, 0},
 		{"files through XWayland", true, true, "text/uri-list", 0, gdkActionMove, transfer.None, 0},
