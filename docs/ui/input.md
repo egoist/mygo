@@ -136,7 +136,9 @@ ui.Box().Style(s.Grow(1)).OnPointer(func(ev ui.PointerEvent) {
 Shift+Tab order. Moving focus with the keyboard draws the focus ring and
 scrolls enclosing scroll containers just enough to reveal the element.
 
-- `el.Focus()` moves keyboard focus to `el`.
+- `el.Focus()` moves keyboard focus to `el`. Its focus ring shows as the
+  last input left it, as with the web's `focus()`: after Tab or a key that
+  pressed a button, but not after a click.
 - `el.Focused()` reports whether `el` currently has focus; `el.FocusWithin()`
   reports whether `el` or a descendant has focus, and `el.FocusVisible()`
   whether `el` has it from the keyboard. Read in a binding, a memo or an
@@ -145,10 +147,16 @@ scrolls enclosing scroll containers just enough to reveal the element.
 - `el.OnFocus(func(in bool))` runs when `el` gains or loses focus.
 - `el.Disabled(v)` removes the element from focus and input while `v` is
   true.
-- Pressing Escape while an element has focus blurs it (if nothing handled
-  Escape first, such as an overlay closing).
+- An Escape that nothing handles (no overlay closes, no shortcut or
+  `OnKey` takes it) leaves the focus where it is, as in a browser, and
+  the next Tab goes on from it. To let go of the focus on Escape, as an
+  empty search field may, take Escape in its `OnKey` and set its
+  `FocusBind` signal to the zero value.
 - `el.Focus(ui.FocusOptions{PreventScroll: true})` moves the focus without
-  scrolling, as the web's `focus({preventScroll: true})`.
+  scrolling, as the web's `focus({preventScroll: true})`, and
+  `ui.FocusOptions{FocusVisible: true}` shows its ring even after a click,
+  as `focus({focusVisible: true})` does. Use it for focus that a gamepad or
+  a remote moved. The next click that moves the focus hides the ring.
 - `el.AutoFocus()` gives the element the focus once it shows, as HTML's
   `autofocus`: the first field of a form, the button of a dialog.
 - `el.TabStop(false)` takes the focus from a click or `Focus` while Tab

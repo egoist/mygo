@@ -43,6 +43,8 @@ type Backend struct {
 
 	t      *transport
 	h      platform.AppHandler
+	// keepRunning counts the holds of Power.KeepRunning, main thread only.
+	keepRunning int
 	mainID uint64
 
 	// notify wakes the event loop: for events, Signal or Wake.
@@ -66,6 +68,7 @@ type Backend struct {
 	// shown lists the windows on screen, the one in front last.
 	shown []*window
 	dark  bool
+	pips  map[uintptr]platform.PictureInPictureHandler
 	// pluginEvents hears the events of plugins' native code.
 	pluginEvents func(plugin, name string, data []byte)
 	// ready is set once the core heard Ready, background while the app is

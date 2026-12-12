@@ -43,7 +43,8 @@ class MyGoActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, back)
         HostImpl.backCallback = back
-        HostImpl.updateBack()
+        // The windows an Activity takes over are shown once its decor is attached.
+        window.decorView.post { HostImpl.updateBack() }
         HostImpl.startGo(this, intent)
         openIntent(intent, openURL = savedInstanceState == null)
     }

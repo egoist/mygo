@@ -56,6 +56,12 @@ type Options struct {
 	// SetAutomaticChecks turns them on, for apps that ask the user first or
 	// only check from the menu.
 	DisableAutomaticChecks bool
+	// OfferRelaunch shows the update window offering to relaunch the app
+	// once an update found in the background is installed without asking
+	// (AutomaticDownloads), as it does after the user installed one.
+	// Otherwise such an update runs at the next launch, and the window
+	// offers to relaunch into it only when the user checks for updates.
+	OfferRelaunch bool
 	// Icon is the PNG image shown in the update window. Nil means icon.png
 	// among the app's resources, the default icon of `mygo build`, when
 	// there is one.
@@ -661,7 +667,8 @@ func (u *updater) recheck(s *session, r *release) *release {
 }
 
 // install downloads and installs r, showing its progress when the window
-// shows, then offers to relaunch.
+// shows, then offers to relaunch: when the window shows, or for an update
+// installed in the background, when OfferRelaunch asks.
 func (u *updater) install(s *session, r *release) {
 	t := s.t
 	s.set(t.downloadingView(0, 0))
@@ -688,7 +695,7 @@ func (u *updater) install(s *session, r *release) {
 	installs := slices.Clone(u.installs)
 	u.mu.Unlock()
 	call(installs)
-	if s.User() || s.isShown() {
+	if s.User() || s.isShown() || u.opts.OfferRelaunch {
 		u.offerRelaunch(s, r)
 	}
 }

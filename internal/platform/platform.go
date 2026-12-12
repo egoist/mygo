@@ -844,6 +844,22 @@ type Page interface {
 	// the main thread exactly once, maybe before PictureInPictureActive
 	// returns.
 	PictureInPictureActive(cb func(active bool))
+	// SetMemoryTarget asks the web engine to keep the page's memory at
+	// target, applied once the web view is made; a backend without such
+	// a hint does nothing.
+	SetMemoryTarget(target MemoryTarget)
+	// Suspend suspends the page, which must not show: its scripts,
+	// timers and animations stop, and the engine may give its memory
+	// back. cb runs on the main thread exactly once, maybe before Suspend
+	// returns, with nil once the page is suspended, ErrUnsupported where
+	// the backend can't suspend a page.
+	Suspend(cb func(err error))
+	// Resume lets a page that Suspend suspended run again; it does
+	// nothing for one running.
+	Resume()
+	// IsSuspended reports whether the page is suspended, false where the
+	// backend can't suspend a page.
+	IsSuspended() bool
 	// SessionState returns the engine's own state of the page's
 	// back/forward list, with the scroll positions and form state it
 	// saved of its entries, nil where the backend keeps none.
@@ -913,6 +929,16 @@ const (
 	CaptureNone CaptureState = iota
 	CaptureActive
 	CaptureMuted
+)
+
+// MemoryTarget is how much memory a page's web engine aims to use
+// (Page.SetMemoryTarget). The values are WebView2's
+// COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL.
+type MemoryTarget int
+
+const (
+	MemoryNormal MemoryTarget = iota
+	MemoryLow
 )
 
 // WebView is a web view in a window showing a Surface, which its content
@@ -1197,6 +1223,16 @@ func (r *bytesBody) Read(p []byte) (int, error) {
 }
 
 func (r *bytesBody) Len() int { return len(r.b) }
+
+// BodyBytes returns the request's body held in memory, if it is one
+// (BytesBody), without copying or consuming it.
+func (r *SchemeRequest) BodyBytes() ([]byte, bool) {
+	bb, ok := r.Body.(*bytesBody)
+	if !ok {
+		return nil, false
+	}
+	return bb.b, true
+}
 
 func (*bytesBody) Close() error { return nil }
 
@@ -1501,6 +1537,24 @@ type Preferences struct {
 	// touch screen, and NoAnyHover that none can (hover and any-hover:
 	// none).
 	NoHover, NoAnyHover bool
+	// Touch is the system's thresholds of touch gestures, where it has
+	// its own.
+	Touch TouchConfig
+}
+
+// TouchConfig is the system's thresholds of touch gestures, as Android's
+// ViewConfiguration for the device and the user's settings: zero for
+// MyGo's own.
+type TouchConfig struct {
+	// Slop is how far, in DIPs, a finger moves before it scrolls rather
+	// than presses, and PagingSlop before it turns a pager's page.
+	Slop, PagingSlop float64
+	// LongPress is how long, in milliseconds, a finger stays before it
+	// long-presses.
+	LongPress int
+	// MinFling and MaxFling are the slowest a lifted finger flings, in
+	// DIPs a second, and the fastest.
+	MinFling, MaxFling float64
 }
 
 // PointerAccuracy is how accurately a pointing device points.
@@ -1634,12 +1688,23 @@ type TrayHandler interface {
 	// AppearanceChanged tells that the bar the icon shows on turned dark
 	// or light.
 	AppearanceChanged()
+	// VisibleChanged tells that the icon became visible or hidden (for
+	// example, when the user ⌘-drags a removable icon out of the macOS
+	// menu bar).
+	VisibleChanged(visible bool)
 }
 
 // Tray is a status bar / notification area icon.
 type Tray interface {
 	// SetID names the icon across launches (macOS's autosave name).
 	SetID(id string)
+	// SetRemovable allows the user to remove the icon from the menu bar
+	// by dragging it out while holding ⌘ (macOS).
+	SetRemovable(on bool)
+	// Visible reports whether the icon is currently shown.
+	Visible() bool
+	// SetVisible shows or hides the icon.
+	SetVisible(visible bool)
 	// Dark reports whether the bar the icon shows on is dark.
 	Dark() bool
 	SetImage(png []byte, template bool) error

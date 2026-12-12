@@ -357,6 +357,19 @@ opts.CodeBlock = func(b *markdown.CodeBlockView) {
 }
 ```
 
+Code is indented with tabs of four columns, as in editors; a hook sets
+`b.TabSize` before it makes the block for other stops, as for a
+language written with two:
+
+```go
+opts.CodeBlock = func(b *markdown.CodeBlockView) {
+	if b.Language == "js" {
+		b.TabSize = 2
+	}
+	markdown.DefaultCodeBlock(b)
+}
+```
+
 `SourceLine` is the line of the view's source a block starts on, from 1:
 its opening fence, or indented code's first line. Line k of a fenced
 block's code is line `SourceLine()+k` of the source, so a block shown as
@@ -462,7 +475,9 @@ A `Theme` configures fonts and line heights (`Font`, `FontSize`, `LineHeight`,
 `CodeFont`, `CodeLineHeight`), colors (`Text`, `Muted`, `Link`, `Strong`,
 `Code`, `CodeBackground`, `Rule`, `Mark`, `Checkbox`), weights
 (`StrongWeight`, `LinkWeight`), code sizes (`CodeSize`, `InlineCodeSize`),
-spacing (`BlockSpacing`, `ItemSpacing`, `ListIndent`), headings (`Headings`),
+the room between a code span's background and the text beside it
+(`InlineCodeMargin`, 0.125em by default, none beside a space or at a
+line's ends, negative for none at all), spacing (`BlockSpacing`, `ItemSpacing`, `ListIndent`), headings (`Headings`),
 block quotes and GitHub alerts (`QuoteBar`, `QuoteText`, `QuoteBarWidth`,
 `Alerts`), code blocks (`CodeBlockBackground`, `CodeBlockBorder`,
 `CodeBlockRadius`, `CodeBlockPadding`, `CodeColors` /

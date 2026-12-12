@@ -256,7 +256,7 @@ func TestTemplateSkills(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"SKILL.md", "agents/openai.yaml"} {
-				path := ".agents/skills/mygo-maintenance/" + name
+				path := ".agents/skills/mygo-skills/" + name
 				want, err := templateFS.ReadFile("template/shared/" + path)
 				if err != nil {
 					t.Fatal(err)
@@ -265,8 +265,6 @@ func TestTemplateSkills(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// In particular, the skill's {{.Dir}} example is literal
-				// Markdown, not a Go template to evaluate.
 				if !bytes.Equal(got, want) {
 					t.Errorf("%s: shared skill content changed during scaffolding", path)
 				}
@@ -465,6 +463,13 @@ func TestProductionTags(t *testing.T) {
 	t.Setenv("MYGO_INSPECTOR", "1")
 	if got := tags(false); got != "-tags sqlite,fts5,mygo_nodownload" {
 		t.Errorf("MYGO_INSPECTOR=1 leaves %q", got)
+	}
+	// An app with updates has their tag, in a debug build too.
+	if got := strings.Join(productionTags(true, updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates" {
+		t.Errorf("a debug build with updates has %q", got)
+	}
+	if got := strings.Join(productionTags(false, updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates,mygo_nodownload" {
+		t.Errorf("a production build with updates has %q", got)
 	}
 }
 

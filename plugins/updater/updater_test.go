@@ -425,6 +425,38 @@ func TestAutomaticDownloads(t *testing.T) {
 	}
 }
 
+// With OfferRelaunch, an update installed in the background shows the
+// window offering to relaunch, as one the user installed does.
+func TestAutomaticDownloadsOfferRelaunch(t *testing.T) {
+	h := newHarness(t, Options{OfferRelaunch: true})
+	h.u.update(func(s *state) { s.AutomaticDownloads = true })
+	h.result = func(context.Context) (*release, error) { return newRelease("2.0.0", nil), nil }
+	done := h.begin(false)
+	s := h.shown()
+	v := waitView(t, s, "Ready to Relaunch")
+	if !strings.Contains(v.Message, "2.0.0 is installed") {
+		t.Errorf("message %q", v.Message)
+	}
+	s.Respond(v.Prompt, actionLater, false)
+	waitDone(t, done)
+	if h.relaunches.Load() != 0 {
+		t.Error("Later relaunched")
+	}
+
+	// Later leaves the update for the next launch: background checks do
+	// not offer it again, and the user's check offers to relaunch.
+	waitDone(t, h.begin(false))
+	h.noWindow()
+	done = h.begin(true)
+	s = h.shown()
+	v = waitView(t, s, "Ready to Relaunch")
+	s.Respond(v.Prompt, actionRelaunch, false)
+	waitDone(t, done)
+	if h.relaunches.Load() != 1 || h.checks.Load() != 1 {
+		t.Errorf("relaunches %d, checks %d", h.relaunches.Load(), h.checks.Load())
+	}
+}
+
 func TestCancelDownload(t *testing.T) {
 	h := newHarness(t, Options{})
 	canceled := make(chan error, 1)
