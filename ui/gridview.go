@@ -237,7 +237,8 @@ func (g *GridElement[T, K]) placeCell(c *Context, row nodeID, j int, same func(a
 			cr.owner.Run(func() { g.mountCell(c, cr, cell) })
 			ok = true
 		}()
-		e.x(cr.node).owner = cr.owner
+		x := e.x(cr.node)
+		x.owner, x.owns = cr.owner, true
 		e.setNodeKey(cr.node, k)
 		cr.placed = g.gen
 		g.cells[k] = cr

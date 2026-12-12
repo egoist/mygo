@@ -3977,11 +3977,28 @@ closed window is retained.
   re-break lines without reshaping when only width changes), and sparse
   `ext []*nodeExt` allocated on first use (`engine.x`) for event handlers,
   accessibility labels/roles/values, scroll and overscroll offsets, `virt`,
-  `motion`, `content`, `material`, `fx`, `owner`, and widget state. Removing a
-  node (`remove`/`retire`) marks `flagRemoved`, disposes any `x.owner`, runs
-  `x.gone`, clears hover/focus/press, and appends it to `retired`;
+  `motion`, `content`, `material`, `fx`, `owner` (the reactive owner whose
+  bindings made what is inside the node, and `owns`, whether disposing it is
+  the node's to do), and widget state. Removing a
+  node (`remove`/`retire`) marks `flagRemoved`, disposes the owner if the node
+  owns it, runs `x.gone`, clears hover/focus/press, and appends it to `retired`;
   `engine.recycle` frees retired slots after the frame presents, bumping `gen`
   so stale `Element` handles cannot alias recycled nodes.
+- **Moves** (`ui/reparent.go`). `Element.ReparentTo` and `ReparentBefore` unlink
+  a node and insert it under another parent, or before a sibling there, keeping
+  its node, state and bindings; a failed move changes nothing. They check
+  everything first: one window, one top (the view or a layer) and not its root,
+  no text run nor group moved (nor a text as parent), no cycle, parents alive,
+  the same owner (`engine.ownerOf` walks to the nearest `nodeExt.owner`, which a
+  group made in an owner its parent is not in records), and no container that
+  places its children itself (`nodeExt.keepChildren`, as a Table, a Form, a
+  virtual list or a Placer) on either side. A container may also answer for its
+  own children: `childReleaser` refuses a move out, `childAdopter` refuses one
+  in or picks the place (a Toolbar keeps its overflow button last), and
+  `childMoved` hears of moves of anything below it (a toolbar takes its look off
+  what leaves and puts it on what comes, and drops what leaves its overflow
+  menu). The moved subtree is marked for paint, and the next frame lays it out
+  and paints it where it now is.
 - **Style attributes** (`style`, `internal/styleattr`, `ui/styleattrs.go`).
   An app styles an element with attributes of package `style` (imported
   as `s`): `s.Width(240)`, `s.Hover(…)`, `s.When(cond, …)`, bundles made

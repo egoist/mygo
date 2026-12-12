@@ -849,6 +849,7 @@ func (e *engine) mount(view func()) {
 				}
 				e.langInBody = false
 				shown = reactive.NewRoot()
+				e.x(e.root).owner = shown
 				shown.Run(func() { c.in(e.root, 0, view) })
 				if refocus {
 					untracked(func() {

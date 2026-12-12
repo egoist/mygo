@@ -291,6 +291,7 @@ func Errored(fallback func(err error, reset func()), content func()) {
 	mount := func() {
 		b.Run(func() {
 			owner = reactive.NewOwner()
+			e.x(cg).owner, e.x(cg).owns = owner, true
 			owner.Run(func() {
 				defer func() {
 					if r := recover(); r != nil && thrown == nil {

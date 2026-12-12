@@ -122,6 +122,7 @@ func (el Element) Placer(p Placer) Element {
 		e := el.c.e
 		e.n(id).flags |= flagVirtual
 		e.x(id).virt = &placer{e: e, id: id, p: p}
+		e.x(id).keepChildren = true
 		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 	return el

@@ -276,6 +276,7 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.At
 	x := e.x(el.id)
 	x.virt = v
 	x.onScroll = v.scroll
+	x.keepChildren = true
 	reactive.OnCleanup(func() {
 		for _, r := range v.rows {
 			r.owner.Dispose()
@@ -692,7 +693,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 		run()
 	}
 	x := e.x(id)
-	x.owner = r.owner
+	x.owner, x.owns = r.owner, true
 	x.role = v.role
 	e.setNodeKey(id, k)
 	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
