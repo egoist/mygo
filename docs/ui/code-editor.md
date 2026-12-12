@@ -201,7 +201,9 @@ st.OnInput = func(ev editor.InputEvent) bool {
 - `SoftWrap` wraps lines at the editor's width or `WrapColumn`; CJK wrapping
   respects opening and closing punctuation.
 - `LineNumbers` (`LineNumbersOn`, `LineNumbersRelative`, `LineNumbersOff`),
-  `GutterDigits` (3 when zero), `GutterMarks`, and `OnGutterClick`.
+  `GutterDigits` (3 when zero), `GutterPadding` (the space between the
+  gutter and the text: 4 DIPs with a gutter and 8 without when zero, none
+  when negative), `GutterMarks`, and `OnGutterClick`.
 - `LineBackgrounds` and `TextBackgrounds` fill lines or byte ranges under the
   text and selections; recompute them when `st.Version()` changes.
 - `TabSize` and `Indent` (`IndentAuto`, `IndentSpaces`, `IndentTabs`,
