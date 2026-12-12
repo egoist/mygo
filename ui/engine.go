@@ -750,6 +750,9 @@ type Stats struct {
 	Painted, Reused, Moved int
 	// Bindings is how many times bindings and effects ran.
 	Bindings int
+	// Hovers is how many times the engine found what is under the
+	// pointer anew: a hit test over the window's nodes.
+	Hovers int
 	// Restyled is how many times an element's resolved style changed: a
 	// style set, or a state of its own or of its group's that it has a
 	// style for.
@@ -1077,10 +1080,14 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.instant = false
 	e.themeFades = e.themeFades[:0]
+	// Whether the frame found what is under the pointer before painting,
+	// and how many bindings had run by then.
+	hovered, effects := false, 0
 	if e.moved != e.hoverMoved {
 		// What moved, as a list scrolling, brought another element under
 		// the pointer: the frame paints it hovering, not the one it left.
 		// What that changes, as a button showing on the row, lays out.
+		hovered, effects = true, reactive.ReadStats().Effects
 		e.rehover()
 		e.layout()
 	}
@@ -1104,7 +1111,15 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.recycle()
 	e.trimKidsBuf()
-	e.rehover()
+	if !hovered || e.moved != e.hoverMoved || e.hoverLost || reactive.ReadStats().Effects != effects {
+		// What the frame changed may take the pointer anew where nothing
+		// moved, as an element turning invisible or taking clicks; or
+		// what ran after the hit test above, as the hover's handlers or
+		// afterPresent's, moved or changed something; or the hovered
+		// element went. A frame that found it before painting, with
+		// nothing since, does not look again (#3302).
+		e.rehover()
+	}
 	if d, ok := e.gesture.(*dragger); ok {
 		d.reover()
 	}

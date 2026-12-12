@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"runtime"
 	"testing"
 	"time"
 
@@ -474,12 +473,11 @@ func TestScaledInlineTransform(t *testing.T) {
 // it rests at each, by a fraction of a pixel a step: not by whole pixels
 // at a few of them, as glyphs fitted to the pixel grid at each size grow
 // where the system's text stack hints them, as on Linux (#2708).
-// DirectWrite draws glyphs at whole pixels per em, even unhinted and
-// under a transform, for fonts that ask for it (Segoe UI's head table):
-// there the stem grows by about 0.75 px each time the size reaches the
-// next whole pixel, so only its final height is checked.
 func TestScaledTextGrowsWithScale(t *testing.T) {
-	steps := runtime.GOOS != "windows"
+	testScaledTextGrowsWithScale(t, func(tt *Tester) *image.RGBA { return tt.Image() })
+}
+
+func testScaledTextGrowsWithScale(t *testing.T, frame func(*Tester) *image.RGBA) {
 	scale := float32(1.02)
 	var canvas Element
 	tt := newScaleTester(func() {
@@ -493,7 +491,7 @@ func TestScaledTextGrowsWithScale(t *testing.T) {
 	}, 200, 200, 1)
 	// The most ink in a column: the stem's height, in pixels.
 	stem := func() float64 {
-		img := tt.Image()
+		img := frame(tt)
 		best := 0.0
 		for x := range img.Bounds().Dx() {
 			sum := 0.0
@@ -521,7 +519,7 @@ func TestScaledTextGrowsWithScale(t *testing.T) {
 		canvas.Repaint()
 		tt.Frame() // changed: at its bucket
 		h := stem()
-		if d := math.Abs(h - moving); steps && d > 0.4 {
+		if d := math.Abs(h - moving); d > 0.4 {
 			t.Errorf("at %.3f, while scaling, the stem grew %.2f px in a step, from %.2f to %.2f", scale, d, moving, h)
 		}
 		if r := left(); r > float32(math.Exp2(scaleSlack/scaleSteps))*1.0001 || r < float32(math.Exp2(-1.0/scaleSteps))*0.999 {
@@ -536,7 +534,7 @@ func TestScaledTextGrowsWithScale(t *testing.T) {
 			t.Errorf("at %.3f, at rest, glyphs drawn as %+v, want them on the frame's pixels", scale, ops)
 		}
 		h = stem()
-		if d := math.Abs(h - resting); steps && d > 0.4 {
+		if d := math.Abs(h - resting); d > 0.4 {
 			t.Errorf("at %.3f, at rest, the stem grew %.2f px in a step, from %.2f to %.2f", scale, d, resting, h)
 		}
 		resting = h
