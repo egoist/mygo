@@ -680,7 +680,7 @@ func (e *engine) flexFast(id nodeID, m *layMeta, iw, ih float32, rtl, sx, sy boo
 
 	// Unbounded Column (e.g. ScrollView): main size is inf so items never grow or shrink.
 	if (justify == 0 || justify == style.Start) && ch >= inf {
-		if uw, uh, ov, ok := e.streamColumn(id, m, align, cw, l, t, nw, nh, oofStart); ok {
+		if uw, uh, ov, ok := e.streamColumn(id, m, align, cw, l, t, nw, nh, oofStart, sy); ok {
 			return uw, uh, cw, oofStart, ov, true
 		}
 		e.oofBuf = e.oofBuf[:oofStart]
@@ -870,7 +870,10 @@ func (e *engine) fastWrapRow(id nodeID, m *layMeta, cw, ch, l, t, nw, nh float32
 // streamColumn lays out an unbounded (ch == inf, e.g. ScrollView) vertical
 // non-wrapping LTR column with Justify Start in ONE streaming pass without
 // buffering kids when no child sets Order, Collapse, or auto margins.
-func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, l, t, nw, nh float32, oofStart int) (usedW, usedH float32, over, ok bool) {
+// With scrolls, it scrolls down: a child's MinHeight or MaxHeight that
+// is a percentage of its content box, which it does not resolve, is
+// flex's.
+func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, l, t, nw, nh float32, oofStart int, scrolls bool) (usedW, usedH float32, over, ok bool) {
 	gap := m.gapY
 	pos := float32(0)
 	inFlow := 0
@@ -899,6 +902,9 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 		if hasGroups || !skipInFlow(sn.flags) {
 			sm := &metas[sn.rstyle&styleSlotMask]
 			if sm.flags&lmOutOfFlow == 0 && sm.flags&(lmHasOrder|lmHasCollapse|lmHasAutoMargin) != 0 {
+				return 0, 0, false, false
+			}
+			if scrolls && sm.flags&lmOutOfFlow == 0 && sm.flags&lmHasMinMaxH != 0 && e.styles.list[sn.rstyle&styleSlotMask].pctMinMaxH() {
 				return 0, 0, false, false
 			}
 		}
