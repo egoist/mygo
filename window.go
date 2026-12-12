@@ -2203,10 +2203,10 @@ func (w *Window) cancelCall(id int64, token string) {
 	if c.token != token {
 		return // another page's call
 	}
-	delete(w.cancels, id)
 	if c.cancel == nil {
-		return // the call ran and is over: there is nothing left to cancel
+		return // the call ran and is over: keep its tombstone for the next late cancel
 	}
+	delete(w.cancels, id)
 	c.cancel()
 }
 
