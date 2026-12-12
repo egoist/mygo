@@ -539,12 +539,7 @@ func (d *DiffState) SetScrollY(y float64) {
 // scroll that way: the app's OnScroll hears the swipe first.
 func (d *DiffState) ScrollX(side DiffSide) float32 { return d.viewerOf(side).scrollX }
 
-func (d *DiffState) MaxScrollX(side DiffSide) float32 {
-	if ed := d.viewerOf(side); ed.r.W > 0 && !ed.view.wrap {
-		return ed.maxScrollX()
-	}
-	return 0
-}
+func (d *DiffState) MaxScrollX(side DiffSide) float32 { return d.viewerOf(side).laidScrollX() }
 
 // viewerOf is the editor that shows the lines of side.
 func (d *DiffState) viewerOf(side DiffSide) *editor {
