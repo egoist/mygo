@@ -513,6 +513,22 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   decorates a probe window GTK realizes at startup (`serverDecorates`),
   but KWin, which draws title bars, and which GNOME and KDE keep the
   layout in step with.
+- An opaque window without the window manager's decorations, frameless
+  or with a hidden title bar, given a `CornerRadius`, is rounded by GTK
+  (`corners.go`): a style class of the radius gives the `GtkWindow` a
+  `border-radius`, but while it is maximized, in full screen or tiled.
+  GtkWindow clips what it draws, the page and native UI too, to it, and
+  picks no widget outside it; GTK's decorations draw their shadow around
+  it. The class is on while the display composites windows with an alpha
+  channel (`notify::composited`): on X11 without a compositing manager
+  the clear corners would show black. The input region of a window GTK
+  does not decorate leaves out the pixels outside the corners (`shapeCorners`, through
+  `applyInputShape`, where an input region of the app's or ignoring the
+  mouse take its place), so that a press there reaches what is beneath.
+  GTK before 4.16 sets the opaque region from the window's background,
+  without cutting the corners of a window it does not decorate: the rule
+  clears that background there, under the content. Transparent windows
+  are left to their content (`contentCorners`).
 - Flyouts (`flyout.go`) are `GtkPopover`s of their parent's content: an
   `xdg_popup` on Wayland, which the compositor places with its positioner
   and which follows the parent by itself, and an override-redirect window

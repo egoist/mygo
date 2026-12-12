@@ -209,11 +209,16 @@ type WindowOptions struct {
 	// API, so such an app should give its titled windows none. A
 	// frameless window's corners use public API alone. Windows 11 rounds a
 	// frameless window given one with the corners of its own windows,
-	// whatever the radius. On Windows 10 and Linux, whose windows keep
-	// square corners, a Transparent frameless window's native UI cuts its
-	// frames to the radius itself, as does, on Linux, a Transparent one
-	// with a hidden title bar (TitleBarHidden, TitleBarHiddenInset), which
-	// the window manager does not decorate.
+	// whatever the radius. On Linux GTK rounds an opaque window that the
+	// window manager does not decorate, frameless or with a hidden title
+	// bar (TitleBarHidden, TitleBarHiddenInset), at the radius: its page
+	// or native UI is cut to the corners, which let the pointer through,
+	// or GTK's shadow follows them where it decorates the window. That
+	// takes a display that composites windows: on X11 without a
+	// compositing manager the corners stay square. On Windows 10, whose
+	// windows keep square corners, and on Linux for a Transparent window,
+	// a frameless one's or one with a hidden title bar, native UI cuts its
+	// frames to the radius itself.
 	CornerRadius int
 	// Opacity of the window between 0 and 1 (default 1).
 	Opacity float64
@@ -1149,11 +1154,14 @@ func (w *Window) IsFocused() bool { return get(w, platform.Window.IsFocused) }
 // d. On macOS it is the window's WindowOptions.CornerRadius, or the one
 // the system draws the window with, which depends on the system
 // and the title bar (on macOS 26, 26 with TitleBarHiddenInset's toolbar
-// and 16 without one); on Windows 11, the 8 of its rounded windows. It is 0 where the corners are square (full screen, a maximized
-// window on Windows, Linux, browsers) or the system does not tell it: a
-// transparent frameless window on Windows 10 or Linux rounds its content's
-// corners itself, at its WindowOptions.CornerRadius, as the system keeps them
-// square.
+// and 16 without one); on Windows 11, the 8 of its rounded windows; on
+// Linux, the WindowOptions.CornerRadius of an opaque window without the
+// window manager's decorations, while its corners show. It is 0 where the
+// corners are square (full screen, a maximized or tiled window on Windows
+// and Linux, other windows on Linux, browsers) or the system does not
+// tell it: a transparent frameless window on Windows 10 or Linux rounds
+// its content's corners itself, at its WindowOptions.CornerRadius, as the
+// system keeps them square.
 func (w *Window) CornerRadius() float64 { return get(w, platform.Window.CornerRadius) }
 
 // Minimize minimizes the window.

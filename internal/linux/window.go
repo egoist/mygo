@@ -88,6 +88,9 @@ type window struct {
 	// title bar itself, with an empty title bar: it draws the shadow and
 	// the border, and resizes the window at its edges (see useCSD).
 	csd bool
+	// cornerClass is the style class of the corners the backend rounds
+	// (corners.go), empty for a window it leaves to the window manager.
+	cornerClass string
 	// asked are the sizes asked for since requested was, the last the
 	// one it asks for (setBounds, laidOut).
 	asked [][2]int32
@@ -342,6 +345,9 @@ func (w *window) newToplevel() {
 	w.applyGeometry()
 	if o.Transparent {
 		gtkWidgetAddCSSClass(w.win, cs("mygo-transparent"))
+	}
+	if w.roundsCorners() {
+		w.initCorners()
 	}
 	if p, ok := o.Parent.(*window); ok && p != nil {
 		gtkWindowSetTransientFor(w.win, p.toplevel().win)
@@ -1015,10 +1021,6 @@ func (w *window) IsFocused() bool {
 	return gtkWindowIsActive(w.win)
 }
 
-// CornerRadius is 0: the window manager draws the corners, and GTK does
-// not tell their radius.
-func (w *window) CornerRadius() float64 { return 0 }
-
 func (w *window) Minimize() {
 	if !w.popover {
 		gtkWindowMinimize(w.win)
@@ -1310,12 +1312,15 @@ func (w *window) SetIgnoreMouseEvents(v bool) {
 }
 
 // shapesInput tells that the window has an input shape of MyGo's.
-func (w *window) shapesInput() bool { return w.ignoreMouse || w.inputRegion != nil }
+func (w *window) shapesInput() bool {
+	return w.ignoreMouse || w.inputRegion != nil || w.cornerClass != "" && !w.csd
+}
 
 // applyInputShape gives the window's surface an input region, which passes
 // the pointer through to what is beneath outside it: an empty one to
-// ignore the mouse, the input region's rectangles, or the window's own,
-// without the shadow GTK draws around a window it decorates. A window not
+// ignore the mouse, the input region's rectangles, the window's own
+// without the shadow GTK draws around a window it decorates, or without
+// the clear pixels outside the corners the backend rounds. A window not
 // realized yet gets it as it realizes, and again as it maps. GTK gives a
 // window it decorates itself an input region of its own as its size
 // changes: the surface's layout, after GTK's, shapes it again (laidOut),
@@ -1351,6 +1356,8 @@ func (w *window) applyInputShape() {
 		region := cairoRegionCreateRectangle(&r)
 		gdkSurfaceSetInputRegion(s, region)
 		cairoRegionDestroy(region)
+	case w.cornerClass != "":
+		shapeCorners(w, s)
 	default:
 		gdkSurfaceSetInputRegion(s, 0)
 	}
@@ -2053,6 +2060,9 @@ func (w *window) xConfigured(synthetic bool) {
 func (w *window) stateChanged(state uint32) {
 	changed := state ^ w.state
 	w.state = state
+	if w.cornerClass != "" && !w.csd && changed&(stateMaximized|stateFullscreen|stateTiledEdges) != 0 {
+		w.applyInputShape()
+	}
 	if changed&stateIconified != 0 {
 		if state&stateIconified != 0 {
 			w.h.Minimized()
