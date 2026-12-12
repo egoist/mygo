@@ -316,6 +316,11 @@ type windowHost struct {
 	// could take it.
 	wait    *displayWait
 	frameAt time.Time
+	// frameClock0 is the host's time of the frame that anchored its
+	// display's clock to Go's at frameOrigin, and lastFrameAt the time of
+	// the last frame mapped (frameTime).
+	frameClock0              float64
+	frameOrigin, lastFrameAt time.Time
 }
 
 // direction lays the window out in the direction of the app's language,
@@ -507,11 +512,16 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.wake()
 		return false
 	case platform.SurfaceFrame:
-		if ev.Paced && h.waitDisplay(time.Now()) {
+		// At the display's time for the frame, where the host gives one;
+		// a frame that waits for the display draws at it too (frameAt).
+		at := time.Now()
+		if ev.FrameTime > 0 {
+			at = h.frameTime(ev.FrameTime, at)
+		}
+		if ev.Paced && h.waitDisplay(at) {
 			return true
 		}
 		h.drawsNow()
-		at := time.Now()
 		if !h.frameAt.IsZero() {
 			// Drawn once the display could take it (waitDisplay): at the
 			// time it asked for the frame. One held as well draws at the
@@ -557,6 +567,24 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 	}
 	took := e.event(ev)
 	return took
+}
+
+// frameTime maps hostTime, the time the host's display shows a frame at
+// (SurfaceEvent.FrameTime), in seconds of its monotonic clock, to Go's
+// clock, so that flings and animations step by the display's refreshes
+// rather than by when Go happens to wake up: anchored at now on the first
+// frame, and again whenever the two drift more than 50 ms apart, as after
+// a frame that ran late. Frames never go back in time.
+func (h *windowHost) frameTime(hostTime float64, now time.Time) time.Time {
+	t := h.frameOrigin.Add(time.Duration((hostTime - h.frameClock0) * float64(time.Second)))
+	if d := t.Sub(now); h.frameClock0 == 0 || hostTime < h.frameClock0 || d > 50*time.Millisecond || d < -50*time.Millisecond {
+		h.frameClock0, h.frameOrigin, t = hostTime, now, now
+	}
+	if t.Before(h.lastFrameAt) {
+		t = h.lastFrameAt
+	}
+	h.lastFrameAt = t
+	return t
 }
 
 // holds reports whether the frame the surface asks for waits until some
