@@ -217,7 +217,9 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
 - `Element.Blur(sigma)` blurs the element and its children by `sigma`
   DIPs, as CSS's `filter: blur()`, from a bitmap of them as `Cache` keeps:
   a blur a signal or a transition moves blurs that bitmap again, without
-  painting what is inside.
+  painting what is inside. On a run of a
+  [`RichText`](text.md#rich-text) it blurs that run's words alone,
+  under its pose, the words beside them crisp.
 
 ## Interactive states
 

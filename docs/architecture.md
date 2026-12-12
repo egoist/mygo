@@ -5047,7 +5047,12 @@ closed window is retained.
   pointer by the boxes of its runes (`Selection`) and gives it its hover,
   its clicks, its tooltip and its menu; it keeps the focus while Tab
   walks its links, and paints their focus rings. A run's box (`absRect`)
-  is around its words, for its tooltip and the `Tester`. Assistive
+  is around its words, for its tooltip and the `Tester`. A run with a
+  pose or a blur paints apart (`ui/richtext_pose.go`): the paragraph
+  paints the other runs' words, then each such run's under its pose,
+  a blurred one's into a layer of its own (the run's `Element.Blur`
+  state, `ui/richtext_blur.go`) drawn blurred as an element's is; the
+  pointer finds a posed run's words where they show. Assistive
   technology sees the links and the elements that are more than text as
   nodes inside the paragraph's. All of it is reached through
   `engine.inline`, which `RichText` sets, so that apps without one link
