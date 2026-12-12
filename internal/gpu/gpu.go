@@ -453,6 +453,10 @@ type clip struct {
 	// maskArea are the frame pixels the clip's mask covers, with
 	// maskTexture.
 	maskArea image.Rectangle
+	// A rectangular axial gradient may use a one-dimensional texture.
+	gradientTexture uintptr
+	gradientArea    [4]float32
+	gradientTried   bool
 	// scaled and scaledRect are the transform and rectangle a clip was
 	// pushed with when its shape folds a scale into its rectangle
 	// (scene.MovedClipOp): drawing under the same transform shares them.

@@ -631,6 +631,7 @@ func (e *engine) pressHover(p Point) {
 
 // hoverAt moves the hover to what is at p.
 func (e *engine) hoverAt(p Point) {
+	e.stats.Hovers++
 	h, under := e.hitUnder(p)
 	// Over a scroll container's room where nothing takes the pointer, h
 	// is 0 and under the container: setHover would clear under only for

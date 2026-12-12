@@ -192,6 +192,11 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 		}
 		an := platform.AccessNode{ID: id, Parent: parent, Role: platform.RoleLink, Label: label, Value: value,
 			Bounds: rectF(b), States: platform.AccessFocusable, Actions: platform.ActionFocus | platform.ActionPress | platform.ActionScrollIntoView}
+		if tn.runPosed(tn.runs[k]) && tn.runAway(tn.runs[k]) {
+			// Its back turned and hidden, none of it shows, as of an
+			// element's (paintedPart).
+			an.Bounds, an.States = rectF(Rect{b.X, b.Y, 0, 0}), an.States|platform.AccessOffscreen
+		}
 		if x := e.ext[tn.runs[k]]; x != nil && x.desc != "" {
 			// What its tip says describes it.
 			an.Description = x.desc

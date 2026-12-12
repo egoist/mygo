@@ -1099,6 +1099,74 @@ func TestSetCopyOnSelect(t *testing.T) {
 	}
 }
 
+func TestSetRightClick(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("hello"))
+	tt := newTester(func() { show(term) }, 400, 200)
+	x, y := cellCenter(term, 1, 0)
+	tt.Command("selectAll")
+	tt.SetClipboard("before")
+	term.SetRightClick(RightClickIgnore)
+	tt.RightClickAt(x, y)
+	if tt.Menu() != nil || tt.Clipboard() != "before" || conn.take(term) != "" {
+		t.Error("a secondary click was not ignored")
+	}
+	term.SetRightClick(RightClickCopy)
+	tt.RightClickAt(x, y)
+	if got := tt.Clipboard(); got != "hello" {
+		t.Errorf("Copy copied %q, want hello", got)
+	}
+	term.SetRightClick(RightClickPaste)
+	tt.RightClickAt(x, y)
+	if got := conn.take(term); got != "hello" {
+		t.Errorf("Paste sent %q, want hello", got)
+	}
+	term.SetRightClick(RightClickContextMenu)
+	tt.SetClipboard("")
+	tt.Command("selectAll")
+	tt.RightClickAt(x, y)
+	if err := tt.ChooseMenuItem("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != "hello" {
+		t.Errorf("the menu's Copy copied %q, want hello", got)
+	}
+}
+
+// A program taking the mouse receives the secondary click even when
+// the terminal would paste. Shift gives the click to the terminal.
+func TestRightClickMouseTracking(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn, RightClick: RightClickPaste})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	term.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
+	tt.Frame()
+	tt.SetClipboard("paste")
+	p := pt(cellCenter(term, 1, 0))
+	tt.PressButton(p, 1, 1)
+	tt.ReleaseButton(p, 1)
+	if got := conn.take(term); got != "\x1b[<2;2;1M\x1b[<2;2;1m" {
+		t.Errorf("a secondary click sent %q, want a press and a release", got)
+	}
+	tt.HoldModifiers(ui.Shift)
+	tt.PressButton(p, 1, 1)
+	tt.ReleaseButton(p, 1)
+	if got := conn.take(term); got != "paste" {
+		t.Errorf("Shift and a secondary click sent %q, want paste", got)
+	}
+}
+
 // TestCopyAndPasteKeys: Windows Terminal's keys, performable Control-C
 // and -V, Control-Insert and Shift-Insert, and a secondary click that
 // copies or pastes.
@@ -3114,6 +3182,114 @@ func TestPointerShape(t *testing.T) {
 	step("\x1b]22;\x07", 0, style.CursorText, "OSC 22 reset, to the I-beam")
 }
 
+func TestOnResize(t *testing.T) {
+	loadLib(t)
+	var sizes [][2]int
+	var term *Terminal
+	onResize := func(cols, rows int) {
+		if c, r := term.Size(); c != cols || r != rows {
+			t.Errorf("Size = %dx%d in callback for %dx%d", c, r, cols, rows)
+		}
+		sizes = append(sizes, [2]int{cols, rows})
+		if cols == 90 && rows == 24 {
+			term.Resize(cols, rows)
+			term.ResizePixels(cols, 25, 0, 0)
+		}
+	}
+	term, err := New(Options{Conn: newPipe(), OnResize: onResize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Resize(80, 24)
+	term.ResizePixels(80, 24, 12, 20)
+	term.Resize(90, 24)
+	term.ResizePixels(90, 25, 15, 30)
+	term.Resize(0, -1)
+	term.Resize(1, 1)
+	if want := [][2]int{{90, 24}, {90, 25}, {1, 1}}; !slices.Equal(sizes, want) {
+		t.Errorf("OnResize saw %v, want %v", sizes, want)
+	}
+}
+
+// A callback still running leaves the terminal free to resize and close.
+func TestOnResizeConcurrent(t *testing.T) {
+	loadLib(t)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	term, err := New(Options{Conn: newPipe(), OnResize: func(cols, rows int) {
+		if cols == 90 {
+			close(entered)
+			<-release
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		term.Resize(90, 24)
+		close(done)
+	}()
+	wait.For(t, "first resize callback", entered)
+	go func() {
+		term.Resize(100, 24)
+		term.Close()
+		close(release)
+	}()
+	wait.For(t, "first resize returned", done)
+	if c, r := term.Size(); c != 100 || r != 24 {
+		t.Errorf("Size = %dx%d, want 100x24", c, r)
+	}
+}
+
+func TestOnResizeView(t *testing.T) {
+	loadLib(t)
+	var sizes [][2]int
+	var term *Terminal
+	onResize := func(cols, rows int) {
+		sizes = append(sizes, [2]int{cols, rows})
+		if cols == 81 {
+			term.Close()
+		}
+	}
+	// Measure the cells with the same font the next view will use.
+	term, err := New(Options{Conn: newPipe(), OnResize: onResize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newTester(func() { show(term) }, 1, 1)
+	v := term.v
+	w, h := float32(80*v.cellW+2*v.ox)/v.scale, float32(24*v.cellH+2*v.oy)/v.scale
+	term.Close()
+	if want := [][2]int{{1, 1}}; !slices.Equal(sizes, want) {
+		t.Fatalf("first view reported %v, want %v", sizes, want)
+	}
+
+	// Fitting the initial 80×24 changes only the cell metrics.
+	sizes = nil
+	term, err = New(Options{Conn: newPipe(), OnResize: onResize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, w, h)
+	tt.Frame()
+	if len(sizes) != 0 {
+		t.Fatalf("unchanged grid reported %v", sizes)
+	}
+	tt.Resize(w+float32(v.cellW)/v.scale, h)
+	tt.Frame()
+	term.Resize(100, 40)
+	tt.Frame()
+	if want := [][2]int{{81, 24}}; !slices.Equal(sizes, want) {
+		t.Errorf("OnResize saw %v, want %v", sizes, want)
+	}
+	if len(term.v.lines) != 0 {
+		t.Error("the view kept rows after Close in OnResize")
+	}
+}
+
 // sizedPipe is a pipe told the size, as a server's connection is.
 type sizedPipe struct {
 	*pipe
@@ -3130,7 +3306,10 @@ func (p sizedPipe) Resize(cols, rows int) error {
 func TestResizeByConn(t *testing.T) {
 	loadLib(t)
 	conn := sizedPipe{newPipe(), make(chan [2]int, 16)}
-	term, err := New(Options{Conn: conn, ResizeByConn: true})
+	var sizes [][2]int
+	term, err := New(Options{Conn: conn, ResizeByConn: true, OnResize: func(cols, rows int) {
+		sizes = append(sizes, [2]int{cols, rows})
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3151,8 +3330,14 @@ func TestResizeByConn(t *testing.T) {
 	if c, r := term.Size(); c != 30 || r != 10 {
 		t.Errorf("the screen took the view's size, %dx%d, before Resize", c, r)
 	}
+	if want := [][2]int{{30, 10}}; !slices.Equal(sizes, want) {
+		t.Errorf("before confirmation OnResize saw %v, want %v", sizes, want)
+	}
 	term.Resize(asked[0], asked[1])
 	tt.Frame()
+	if want := [][2]int{{30, 10}, asked}; !slices.Equal(sizes, want) {
+		t.Errorf("after confirmation OnResize saw %v, want %v", sizes, want)
+	}
 	if c, r := term.Size(); c != asked[0] || r != asked[1] {
 		t.Errorf("after Resize the screen is %dx%d, want %v", c, r, asked)
 	}
