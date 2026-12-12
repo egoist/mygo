@@ -182,11 +182,12 @@ type nodeExt struct {
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	onPress   func(bool)
-	// selects says onPointer only selects text, as a Selectable text's or
-	// container's does: a finger pans over it rather than following it,
-	// and held on it chooses a word (touch.go), as before 1.0. Any other
-	// handler given it (OnPointer, Draggable) clears it.
-	selects bool
+	// fingerPans says onPointer only selects text, as a Selectable text's
+	// or container's does, or opens a menu button's menu as a mouse
+	// presses it: a finger pans over it rather than following it
+	// (touch.go), as before 1.0. Any other handler given it (OnPointer,
+	// Draggable) clears it.
+	fingerPans bool
 	// onMove hears the pointer move over it, not pressed.
 	onMove   func(x, y float32)
 	onFocus  func(bool)

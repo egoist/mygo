@@ -652,6 +652,11 @@ type pointerGesture interface {
 	release(p Point, canceled bool) bool
 	// escape reports whether the gesture took Escape, giving up.
 	escape() bool
+	// lifts reports whether id is a source of what the gesture drags,
+	// which a finger held on it lifts (touch.go), and dragging whether
+	// the gesture drags now.
+	lifts(id nodeID) bool
+	dragging() bool
 	// paint paints over the frame.
 	paint(p *Painter)
 }
@@ -1777,7 +1782,7 @@ func (el Element) OnPress(fn func(down bool)) Element {
 func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onPointer, x.selects = beforePointer(fn, x.onPointer), false
+		x.onPointer, x.fingerPans = beforePointer(fn, x.onPointer), false
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el

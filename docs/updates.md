@@ -225,6 +225,60 @@ the version published, code signature included. When anything fails, for
 example because the app was changed since it was installed, it downloads
 the archive instead.
 
+## Post-quantum signatures
+
+Ed25519, which signs updates, falls to a large enough quantum computer.
+Every installed copy of your app trusts the key it was built with, and a
+new key reaches them only through updates, so add a post-quantum key well
+before then. Create one with `mygo keygen -algorithm`:
+
+```sh
+mygo keygen -algorithm ml-dsa-65
+```
+
+It writes `mygo-update-ml-dsa-65.key` and `.pub` beside the Ed25519 pair.
+Add the public key to `publicKeys`, by algorithm; `publicKey` stays:
+
+```ts
+export default defineConfig({
+  updates: {
+    publicKey: "…",
+    publicKeys: { "ml-dsa-65": "…the contents of mygo-update-ml-dsa-65.pub…" },
+    github: "you/my-app",
+  },
+});
+```
+
+`mygo build` then signs each archive and delta with every key, giving the
+statement `signature2` signs a signature of each algorithm in
+`signatures`, and builds the app with the keys: it installs an update only
+when each of them, and Ed25519, signed it. Apps built before, and
+`install.sh`, still check Ed25519 alone. The secret key comes from
+`MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>`, as
+`MYGO_UPDATER_PRIVATE_KEY_ML_DSA_65`, or from the file
+`privateKeys["ml-dsa-65"]` names; a build that signs with Ed25519 but lacks
+one of them fails, as apps would refuse its update.
+
+The algorithms are ML-DSA (FIPS 204: `ml-dsa-44`, `ml-dsa-65`,
+`ml-dsa-87`), on lattices, and SLH-DSA (FIPS 205: `slh-dsa-sha2-128s`
+to `slh-dsa-shake-256f`), on hash functions alone, which is slower to
+sign and gives larger signatures, but rests on the weakest assumption.
+Keys of both are allowed, so that a break of one alone makes no update:
+
+| Algorithm | Public key | Signature |
+|---|---|---|
+| `ml-dsa-44`, `-65`, `-87` | 1312, 1952, 2592 bytes | 2420, 3309, 4627 bytes |
+| `slh-dsa-*-128s`, `-128f` | 32 bytes | 7856, 17088 bytes |
+| `slh-dsa-*-192s`, `-192f` | 48 bytes | 16224, 35664 bytes |
+| `slh-dsa-*-256s`, `-256f` | 64 bytes | 29792, 49856 bytes |
+
+The archive and each delta carry the signatures in the manifest, in
+base64, so the largest sets, with many delta updates, can near the 1 MiB
+a manifest may have, which `mygo build` refuses to exceed. Once your apps
+check a key, keep
+signing with it: the copies installed with it refuse updates without its
+signature. Apps that use no post-quantum key link none of their code.
+
 ## The update window
 
 The [updater plugin](plugins/updater.md) gives an app the update window
@@ -406,7 +460,8 @@ the archive or delta through its `Open`; `prereleases` is what
 `SetPrereleases` set, for a source with a beta channel. The URLs are the
 manifest's, so a service that writes its own manifests from those of
 `mygo build` may name the files by ids of its own, as long as the sizes
-and signatures stay: `signature2` too, of the archive and of each delta.
+and signatures stay: `signature2` too, of the archive and of each delta,
+and `signatures` with [post-quantum keys](#post-quantum-signatures).
 An app refuses a manifest without it, so a service that copies the
 fields it knows, and not that one, stops its apps' updates. The
 statement `signature2` signs holds the app's identifier, the version and

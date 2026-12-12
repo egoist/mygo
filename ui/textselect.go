@@ -777,14 +777,14 @@ func (e *engine) selectableBox(el Element, id nodeID) {
 	sc.made = true
 	if x.scope == sc {
 		// The widget's own handlers hear the pointer and the focus too.
-		x.onPointer, x.selects = beforePointer(sc.pointer, x.onPointer), x.onPointer == nil || x.selects
+		x.onPointer, x.fingerPans = beforePointer(sc.pointer, x.onPointer), x.onPointer == nil || x.fingerPans
 		if own := x.onFocus; own != nil {
 			x.onFocus = func(on bool) { sc.focus(on); own(on) }
 		} else {
 			x.onFocus = sc.focus
 		}
 	} else {
-		x.onPointer, x.selects = sc.pointer, true
+		x.onPointer, x.fingerPans = sc.pointer, true
 		x.onFocus = sc.focus
 	}
 	// Keys the selection does not take go to the container's own.

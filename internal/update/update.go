@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -35,6 +36,9 @@ type Manifest struct {
 	Size       int64  `json:"size"`
 	Signature  string `json:"signature"`
 	Signature2 string `json:"signature2,omitempty"`
+	// Signatures sign the archive's Statement too, with the post-quantum
+	// algorithms of updates.publicKeys (package pq).
+	Signatures []Signature `json:"signatures,omitempty"`
 	// Deltas update earlier versions with smaller downloads (delta.go).
 	Deltas []Delta `json:"deltas,omitempty"`
 	// Previous are the archives of the versions before, newest first,
@@ -45,20 +49,46 @@ type Manifest struct {
 // Delta is a delta update of the app of version From, signed like the
 // archive.
 type Delta struct {
-	From       string `json:"from"`
-	URL        string `json:"url"`
-	Size       int64  `json:"size"`
-	Signature  string `json:"signature"`
-	Signature2 string `json:"signature2,omitempty"`
+	From       string      `json:"from"`
+	URL        string      `json:"url"`
+	Size       int64       `json:"size"`
+	Signature  string      `json:"signature"`
+	Signature2 string      `json:"signature2,omitempty"`
+	Signatures []Signature `json:"signatures,omitempty"`
 }
 
-// Archive is the archive of an earlier version.
+// Archive is the archive of an earlier version. Only `mygo build` reads it,
+// checking Signature, so it carries no post-quantum Signatures, which would
+// make manifests larger for nothing.
 type Archive struct {
 	Version    string `json:"version"`
 	URL        string `json:"url"`
 	Size       int64  `json:"size"`
 	Signature  string `json:"signature"`
 	Signature2 string `json:"signature2,omitempty"`
+}
+
+// Signature is a signature of a file's Statement with a post-quantum
+// algorithm (package pq), in base64.
+type Signature struct {
+	Algorithm string `json:"algorithm"`
+	Signature string `json:"signature"`
+}
+
+// MissingSignature returns the first algorithm of keys, the post-quantum
+// public keys an app is built with (pq.FormatKeys), that sigs hold no
+// signature of, or "".
+func MissingSignature(keys string, sigs []Signature) string {
+	if keys == "" {
+		return ""
+	}
+	for pair := range strings.SplitSeq(keys, ",") {
+		name, _, _ := strings.Cut(pair, ":")
+		if !slices.ContainsFunc(sigs, func(s Signature) bool { return s.Algorithm == name }) {
+			return name
+		}
+	}
+	return ""
 }
 
 // Delta returns the delta update of version from, or nil.

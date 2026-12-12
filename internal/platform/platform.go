@@ -1224,6 +1224,16 @@ func (r *bytesBody) Read(p []byte) (int, error) {
 
 func (r *bytesBody) Len() int { return len(r.b) }
 
+// BodyBytes returns the request's body held in memory, if it is one
+// (BytesBody), without copying or consuming it.
+func (r *SchemeRequest) BodyBytes() ([]byte, bool) {
+	bb, ok := r.Body.(*bytesBody)
+	if !ok {
+		return nil, false
+	}
+	return bb.b, true
+}
+
 func (*bytesBody) Close() error { return nil }
 
 // SchemeResponder delivers a custom protocol response to the webview.
