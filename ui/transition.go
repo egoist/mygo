@@ -1564,6 +1564,17 @@ func (e *engine) finishExit(id nodeID) {
 		return
 	}
 	parent := n.parent
+	if parent == 0 && n.kind != kindGroup {
+		// A layer's root whose Exit ended takes along what it held
+		// that had no Exit of its own (leaveLayer).
+		for c := n.first; c != 0; {
+			next := e.n(c).next
+			if e.n(c).flags&flagExiting == 0 {
+				e.remove(c)
+			}
+			c = next
+		}
+	}
 	if (n.kind == kindGroup || parent == 0) && n.first != 0 {
 		return
 	}
@@ -1585,9 +1596,19 @@ func (e *engine) leaveLayer(l *layer) bool {
 		return false
 	}
 	root := l.root
-	stays := e.leaveChildren(root)
-	if e.startExit(root) {
-		stays = true
+	stays := e.startExit(root)
+	if stays {
+		// The root takes along what it holds, as an element leaving in
+		// the view does; a child with an Exit of its own goes to it.
+		for c := e.n(root).first; c != 0; {
+			next := e.n(c).next
+			if n := e.n(c); n.kind != kindGroup && n.flags&flagExiting == 0 && e.style(c).Exit != nil {
+				e.leave(c)
+			}
+			c = next
+		}
+	} else {
+		stays = e.leaveChildren(root)
 	}
 	if !stays {
 		return false
