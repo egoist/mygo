@@ -292,6 +292,33 @@ func TestFocusGroupEntersAtItsFirstPastWhatIsOn(t *testing.T) {
 	}
 }
 
+// TestFocusGroupEntersAtTheChosenSegment: a group of another role that
+// holds a segmented control (a radio group, part of it) is entered at the
+// segment chosen, as before 1.0, and where the focus left it once it was
+// in it; a toolbar is entered at its first (TestToolbarEntersAtItsFirst).
+func TestFocusGroupEntersAtTheChosenSegment(t *testing.T) {
+	labels := []string{"Before", "Cut", "List", "Grid", "After"}
+	view := NewSignal(1)
+	tt := NewTester(func() {
+		Button("Before")
+		Row().FocusGroup(Horizontal).Children(func() {
+			Button("Cut")
+			Segmented(view, "List", "Grid").Label("View")
+		})
+		Button("After")
+	}, 400, 300)
+	if got := tabs(tt, 0, 2, labels...); !slices.Equal(got, []string{"Before", "Grid"}) {
+		t.Fatalf("Tab went %q, want the segment chosen", got)
+	}
+	tt.Click("Cut")
+	if got := tabs(tt, 0, 1, labels...); !slices.Equal(got, []string{"After"}) {
+		t.Fatalf("Tab out of the group went %q", got)
+	}
+	if got := tabs(tt, Shift, 1, labels...); !slices.Equal(got, []string{"Cut"}) {
+		t.Errorf("Shift+Tab back went %q, want where the focus left the group", got)
+	}
+}
+
 // TestTabStopFalse checks that an element of TabStop(false) takes the
 // focus from a click and from Focus while Tab passes over it, as HTML's
 // tabindex="-1".

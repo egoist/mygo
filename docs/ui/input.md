@@ -178,10 +178,12 @@ ui.Shortcut(ui.Cmd, ui.KeyK, func() { search.Focus() })
 
 `FocusGroup(o)` makes the focusable elements inside an element one Tab
 stop, as a toolbar's, a radio group's or a tab list's: Tab enters at the
-one focused last (in a radio group or a tab list, the one checked), the
-arrows of `o` (`ui.Horizontal`, `ui.Vertical`, or both) move among them,
-Home and End to the ends. Elements that take the arrows themselves, as a
-text input or a slider, keep them:
+one focused last, else at the radio button or tab chosen (never at a
+check box or a toggle that is on), else at the first; in a radio group or
+a tab list at the one checked first, and in a toolbar never at the one
+chosen. The arrows of `o` (`ui.Horizontal`, `ui.Vertical`, or both) move
+among them, Home and End to the ends. Elements that take the arrows
+themselves, as a text input or a slider, keep them:
 
 ```go
 ui.Row().Role(ui.RoleToolbar).Label("Format").FocusGroup(ui.Horizontal).Children(func() {

@@ -88,7 +88,7 @@ ui.TextInput(query).Ref(&search).Placeholder("Search")
 ui.Shortcut(ui.Cmd, ui.KeyK, func() { search.Focus() })
 ```
 
-`FocusGroup(o)` 把元素内可获得焦点的元素变成 Tab 的一站，就像工具栏、单选组或标签列表那样：Tab 进入最后获得焦点的那个（在单选组或标签列表中是选中的那个），`o` 指定的方向键（`ui.Horizontal`、`ui.Vertical` 或两者）在它们之间移动，Home 和 End 移到两端。自己处理方向键的元素，如文本输入框或滑块，保留这些键：
+`FocusGroup(o)` 把元素内可获得焦点的元素变成 Tab 的一站，就像工具栏、单选组或标签列表那样：Tab 进入最后获得焦点的那个，否则进入选中的单选按钮或标签（从不进入已打开的复选框或开关），否则进入第一个；在单选组或标签列表中先进入选中的那个，在工具栏中从不进入选中的那个。`o` 指定的方向键（`ui.Horizontal`、`ui.Vertical` 或两者）在它们之间移动，Home 和 End 移到两端。自己处理方向键的元素，如文本输入框或滑块，保留这些键：
 
 ```go
 ui.Row().Role(ui.RoleToolbar).Label("Format").FocusGroup(ui.Horizontal).Children(func() {
