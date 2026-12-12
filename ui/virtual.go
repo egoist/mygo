@@ -384,6 +384,29 @@ func (v *virtual[T, K]) moveTo(y float64) {
 	v.keyed = false
 }
 
+// jumpTo puts the top of the view at y in the content, as the heights
+// known put it, for a ScrollTo of the app at once: 0 shows the first
+// row at the top, and y at the end or past it the last row at the
+// bottom, as End does.
+func (v *virtual[T, K]) jumpTo(y float64) {
+	if v.n == 0 {
+		return
+	}
+	if v.stale {
+		v.sync()
+	}
+	if off, _, _ := v.bar(); y == off && v.off >= 0 {
+		return
+	}
+	if y > 0 && y >= v.total()-float64(v.h)-0.5 {
+		v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+	} else {
+		v.moveTo(y)
+	}
+	v.userMoved = true
+	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
+}
+
 // rowPlace returns the row at the top of the view and how far into it
 // the view starts, which a ScrollState keeps.
 func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
