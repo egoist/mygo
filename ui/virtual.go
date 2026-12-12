@@ -76,6 +76,8 @@ type vrow[T any, K comparable] struct {
 	// that placed it first, for MoveAnimation.
 	moved, fresh uint32
 	slid         float32
+	// named is set once the row's RowLabel binding is made.
+	named bool
 }
 
 func (r *vrow[T, K]) index() int {

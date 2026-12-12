@@ -289,7 +289,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		x := c.e.x(r.node)
 		x.posInSet, x.setSize = r.i+1, v.n
 		if l.label != nil {
-			x.label = l.label(r.item)
+			l.nameRow(r)
 		}
 		c.e.mark(r.node, dirtyAccess)
 	}
@@ -600,11 +600,44 @@ func (l *ListElement[T, K]) RowStyle(s style.Attr) *ListElement[T, K] {
 
 // RowLabel names the items: assistive technology reads a row's name, and
 // typing the first letters of a name while the list has the focus chooses
-// its row.
+// its row. A row's name follows the signals fn reads, as a Label given a
+// function does; a row the row function names with Label keeps its own.
 func (l *ListElement[T, K]) RowLabel(fn func(T) string) *ListElement[T, K] {
 	l.label = fn
 	l.ch.label = func(i int) string { return fn(l.items[i]) }
 	return l
+}
+
+// nameRow names row r with RowLabel's function as it is placed. The first
+// time, it binds the name to what the function reads, for as long as the
+// row lasts; after, the item may be another under the same key, so it is
+// read again. A row the app named with Label keeps that name.
+func (l *ListElement[T, K]) nameRow(r *vrow[T, K]) {
+	el := r.element()
+	if r.named {
+		l.setRowName(el, l.label(r.item))
+		return
+	}
+	r.named = true
+	r.owner.Run(func() {
+		follow(func() {
+			s := l.label(r.item)
+			untracked(func() { l.setRowName(el, s) })
+		})
+	})
+}
+
+// setRowName names row el s, unless the app named it with Label.
+func (l *ListElement[T, K]) setRowName(el Element, s string) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	e := l.c.e
+	if x := e.x(id); x.labelBy == 0 && x.label != s {
+		x.label = s
+		e.mark(id, dirtyAccess)
+	}
 }
 
 // Select lets the user choose a row: a click, or Up, Down, Home and End

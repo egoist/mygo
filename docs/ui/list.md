@@ -109,7 +109,9 @@ what is around it, as the list's own `OnPointer`, as before 1.0.
 - `OnActivate(fn)` runs `fn(item)` on a double click or when Enter is pressed
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
-  selection while the list has the focus.
+  selection while the list has the focus. A row's name follows the signals
+  `fn` reads; a row the row function names with `Label` keeps that name,
+  and `fn` still serves type-ahead.
 - `DragSelect()` lets a drag over the rows choose them, with `SelectMany`:
   those from the row pressed to the one under the pointer, besides the rows
   chosen when Cmd (Ctrl on Linux and Windows) was held as it began. Held
