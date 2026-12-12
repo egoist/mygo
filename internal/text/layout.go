@@ -803,6 +803,12 @@ func (s *System) Reuse() {
 		k.releaseShaping()
 	}
 	s.frame += liveLayoutFrames
+	s.resetAtlases()
+}
+
+// resetAtlases has the glyph atlases start empty, as a new System's, and
+// forgets what was in them.
+func (s *System) resetAtlases() {
 	s.MaskAtlas, s.ColorAtlas = newAtlases()
 	clear(s.glyphs)
 	s.clearFastGlyphs()
@@ -1238,6 +1244,29 @@ func (s *System) Forget() {
 	if f, ok := s.eng.(fontForgetter); ok {
 		s.forgetAll(f)
 	}
+}
+
+// Release lets go of all the System keeps for windows to draw with: what
+// Forget lets go of, what the engine keeps of text shaped lately, and the
+// glyph atlases, which start empty again, as a new System's, and grow
+// again as windows draw. Package ui calls it once the app's last window
+// closed (#3375): no window may draw with the System meanwhile. Layouts
+// kept elsewhere keep their Fonts, which still lay out and draw.
+func (s *System) Release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f, ok := s.eng.(fontForgetter); ok {
+		s.forgetAll(f)
+		f.releaseFonts()
+	} else {
+		s.gen++
+		s.clearLayouts()
+		clear(s.marks)
+	}
+	if k, ok := s.eng.(shapingKeeper); ok {
+		k.releaseShaping()
+	}
+	s.resetAtlases()
 }
 
 // EndFrame forgets layouts no frame used for a while. The ui package calls

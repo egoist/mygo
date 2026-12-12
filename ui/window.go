@@ -121,6 +121,7 @@ var prepareGPU func(s platform.Surface, ready func()) bool
 // AttachContent connects the content to a window; package mygo calls it.
 func (v *Content) AttachContent(conn *surface.Conn) {
 	h := &windowHost{conn: conn}
+	windowOpened(h)
 	e := newEngine(h)
 	e.accessPace, e.accessLater = accessPace, h.later
 	h.e = e
@@ -901,6 +902,7 @@ func (h *windowHost) capture() (int, int, []byte) {
 // detach lets go of everything once the window closed.
 func (h *windowHost) detach() {
 	h.detached = true
+	defer windowClosed(h)
 	h.e.close()
 	for rt := range h.timers {
 		rt.Stop()
