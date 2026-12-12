@@ -624,6 +624,9 @@ type engine struct {
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
 	overlayKeys  func(k KeyEvent) bool
+	// spatial moves the focus with the arrows by where the elements are
+	// (SetSpatialFocus).
+	spatial spatialKeys
 	// madeIn hears a Show, For or Dynamic make its elements anew, in the
 	// group it gives (Toolbar, which styles its buttons): nil until a
 	// widget that needs it is made.

@@ -1024,8 +1024,11 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
          */
         const val FIRST_FRAME_WAIT_MS = 4000L
 
+        // A TV remote's OK is DPAD_CENTER, as a game pad's A is once Go
+        // leaves it (the system's fallback): Enter, as Android's
+        // KeyEvent.isConfirmKey takes them both.
         private val keyNames = mapOf(
-            KeyEvent.KEYCODE_ENTER to "Enter", KeyEvent.KEYCODE_ESCAPE to "Escape", KeyEvent.KEYCODE_DEL to "Backspace",
+            KeyEvent.KEYCODE_ENTER to "Enter", KeyEvent.KEYCODE_DPAD_CENTER to "Enter", KeyEvent.KEYCODE_ESCAPE to "Escape", KeyEvent.KEYCODE_DEL to "Backspace",
             KeyEvent.KEYCODE_TAB to "Tab", KeyEvent.KEYCODE_SPACE to "Space", KeyEvent.KEYCODE_FORWARD_DEL to "Delete",
             KeyEvent.KEYCODE_MOVE_HOME to "Home", KeyEvent.KEYCODE_MOVE_END to "End", KeyEvent.KEYCODE_PAGE_UP to "PageUp",
             KeyEvent.KEYCODE_PAGE_DOWN to "PageDown", KeyEvent.KEYCODE_DPAD_LEFT to "ArrowLeft",

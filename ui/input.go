@@ -1223,6 +1223,9 @@ func (e *engine) key(k KeyEvent) bool {
 	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {
 		return true
 	}
+	if e.spatial != nil && e.spatial.key(k, true) {
+		return true
+	}
 	took := false
 	e.keyTypes = false
 	e.chain(e.focused, func(a nodeID) bool {
@@ -1241,9 +1244,10 @@ func (e *engine) key(k KeyEvent) bool {
 	if took {
 		return true
 	}
-	// The arrows a focus group moves the focus with (FocusGroup), and the
+	// The arrows that move the focus by where the elements are
+	// (SetSpatialFocus) or among a focus group's (FocusGroup), and the
 	// keys of overlays (OverlayShortcut).
-	if e.groupKeys != nil && e.groupKeys(k) || e.overlayKeys != nil && e.overlayKeys(k) {
+	if e.spatial != nil && e.spatial.key(k, false) || e.groupKeys != nil && e.groupKeys(k) || e.overlayKeys != nil && e.overlayKeys(k) {
 		return true
 	}
 	// Escape closes the layer on top, the menu key or Shift+F10 opens the
@@ -1304,8 +1308,8 @@ func (e *engine) key(k KeyEvent) bool {
 		}
 		// On a touch screen it is the system's back (Android's), which
 		// goes on to the Back key: a window closing nothing is not taking
-		// it.
-		return e.touch == nil
+		// it. A remote's Back is too (SetSpatialFocus).
+		return e.touch == nil && (e.spatial == nil || !e.spatial.on())
 	}
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.
