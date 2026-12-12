@@ -619,6 +619,8 @@ func (h *windowHost) present(s *scene.Scene) {
 		}
 		return
 	}
+	// Moving layers on whole pixels: copied, not resampled, every frame.
+	h.soft.Snap = true
 	damage := h.soft.Render(s)
 	m := &h.soft.Image
 	if d, ok := h.conn.Surface.(platform.DamageSurface); ok {
