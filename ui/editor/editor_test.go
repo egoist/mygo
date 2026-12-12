@@ -1320,6 +1320,47 @@ func TestCodeEditorGutterDigits(t *testing.T) {
 	}
 }
 
+// GutterPadding moves the text's origin without widening the gutter itself.
+func TestCodeEditorGutterPadding(t *testing.T) {
+	ct := newEditorTest(t, "", "first\nsecond\nthird")
+	st, ed := ct.st, &ct.st.ed
+	if got := st.TextX() - ed.gutterW; got != 4 {
+		t.Fatalf("default gutter padding = %v, want 4", got)
+	}
+	gutterWidth := ed.gutterW
+	clickedLine := -1
+	st.OnGutterClick = func(line int) { clickedLine = line }
+	st.GutterPadding = 16
+	ct.tt.Frame()
+	if got := st.TextX() - ed.gutterW; got != 16 {
+		t.Fatalf("configured gutter padding = %v, want 16", got)
+	}
+	if ed.gutterW != gutterWidth {
+		t.Fatalf("gutter width = %v, want unchanged %v", ed.gutterW, gutterWidth)
+	}
+	caret, ok := st.Rect(st.Buffer.Offset(Pos{Line: 1}))
+	if !ok || caret.X != st.TextX() {
+		t.Fatalf("line starts at %+v, want text origin %v", caret, st.TextX())
+	}
+
+	ct.tt.ClickAt(ed.gutterW-4, ed.r.Y+st.ed.view.lineHeight*1.5)
+	if clickedLine != 1 {
+		t.Fatalf("gutter click line = %d, want 1", clickedLine)
+	}
+	ct.tt.ClickAt(st.TextX()+1, ed.r.Y+st.ed.view.lineHeight*1.5)
+	if got := st.CursorPos(); got.Line != 1 || got.Col != 0 {
+		t.Fatalf("text click caret = %+v, want line 1 column 0", got)
+	}
+
+	st.GutterPadding = 0
+	st.LineNumbers = LineNumbersOff
+	st.NoFolding = true
+	ct.tt.Frame()
+	if ed.gutterW != 0 || st.TextX() != 8 {
+		t.Fatalf("without a gutter, origin = %v and gutter = %v, want 8 and 0", st.TextX(), ed.gutterW)
+	}
+}
+
 // A double click selects the word under it and a triple click its line,
 // on a backend that does not count clicks.
 func TestCodeEditorMultiClick(t *testing.T) {
