@@ -121,6 +121,15 @@ what is around it, as the list's own `OnPointer`, as before 1.0.
   them, for the menu to act on the rows chosen; `MenuKeepsSelection()`
   leaves them as they are. Choosing one row (`Select` alone), a right-click
   chooses nothing.
+- `Toggles()`, with `SelectMany`, makes a click on a row take it into the
+  choice or out of it, as a Cmd-click does, with no key held: rows with
+  check boxes. `ToggleAt(fn)` does so only where `fn(item, at)` reports
+  true, `at` being where the click is in the row's box: on a check box at
+  the row's start, while a click past it chooses the row alone. Shift-clicks
+  still extend.
+- A row made a group (`r.Element().Group()`) shows its cells'
+  `s.GroupPressed` looks while it is pressed, and the press still goes to
+  the row, which chooses it.
 
 Files chosen by ID and deleted:
 

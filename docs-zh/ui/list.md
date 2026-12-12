@@ -54,6 +54,8 @@ ui.Show(func() bool { return len(results.Get()) == 0 }, func() {
 - `RowLabel(fn)` 为辅助技术命名条目，并在列表具有焦点时启用键入选择。
 - `DragSelect()` 配合 `SelectMany`，让在行上拖动来选择它们：从按下的行到指针下的行，再加上开始时按住 Cmd（Linux 和 Windows 上为 Ctrl）的情况下已选中的行。拖动停在列表顶部或底部附近，或越过它们时，列表会滚动。`list.DragSelecting()` 报告是否正在拖动选择，以便把跟随选择的工作推迟到拖动结束。
 - 可以选择多行、而被右键单击的行不在已选中的行中时，右键单击打开该行的上下文菜单（`r.Element().ContextMenu`）会单独选中这一行，让菜单作用于选中的行；`MenuKeepsSelection()` 让选择保持原样。只能选择一行时（只有 `Select`），右键单击不选择任何行。
+- `Toggles()` 配合 `SelectMany`，让单击一行时像 Cmd 单击那样把它加入或移出选择，无需按住任何键，适合带复选框的行。`ToggleAt(fn)` 只在 `fn(item, at)` 返回 true 时这样做，`at` 是单击在行框内的位置：例如行首的复选框，单击其右侧则只选中这一行。Shift 单击仍然扩展选择。
+- 成为组的行（`r.Element().Group()`）在被按下时显示其单元格的 `s.GroupPressed` 样式，按下仍交给行，由它选择该行。
 
 按 ID 选择并删除文件：
 

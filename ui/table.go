@@ -644,6 +644,20 @@ func (tb *TableElement[T, K]) MenuKeepsSelection() *TableElement[T, K] {
 	return tb
 }
 
+// Toggles makes a click on a row take it into the choice or out of it,
+// as a List's Toggles does.
+func (tb *TableElement[T, K]) Toggles() *TableElement[T, K] {
+	tb.Rows.Toggles()
+	return tb
+}
+
+// ToggleAt makes a click on a row toggle it only where fn reports true,
+// as a List's ToggleAt does: on a check box in the row's first cell.
+func (tb *TableElement[T, K]) ToggleAt(fn func(item T, at Point) bool) *TableElement[T, K] {
+	tb.Rows.ToggleAt(fn)
+	return tb
+}
+
 // OnActivate runs fn with the item of a row double clicked, or chosen
 // when Enter is pressed.
 func (tb *TableElement[T, K]) OnActivate(fn func(item T)) *TableElement[T, K] {

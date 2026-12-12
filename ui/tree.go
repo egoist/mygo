@@ -487,6 +487,20 @@ func (t *TreeElement[T, K]) MenuKeepsSelection() *TreeElement[T, K] {
 	return t
 }
 
+// Toggles makes a click on an item take it into the choice or out of
+// it, as a List's Toggles does.
+func (t *TreeElement[T, K]) Toggles() *TreeElement[T, K] {
+	t.ListElement.Toggles()
+	return t
+}
+
+// ToggleAt makes a click on an item toggle it only where fn reports true,
+// as a List's ToggleAt does.
+func (t *TreeElement[T, K]) ToggleAt(fn func(item T, at Point) bool) *TreeElement[T, K] {
+	t.ListElement.ToggleAt(func(e treeEntry[T], at Point) bool { return fn(e.item, at) })
+	return t
+}
+
 // OnActivate runs fn with an item double clicked, or chosen when Enter
 // is pressed.
 func (t *TreeElement[T, K]) OnActivate(fn func(item T)) *TreeElement[T, K] {
