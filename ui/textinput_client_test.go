@@ -101,6 +101,57 @@ func TestTextInputWithoutInputMethods(t *testing.T) {
 	if active, off := tt.TextInputActive(); !active || off {
 		t.Fatalf("an input as made: takes text %v, keeps input methods out %v; want input methods in", active, off)
 	}
+	v := NewSignal("")
+	tt = NewTester(func() {
+		TextArea(v).InputMethod(false).Label("notes").Style(style.Width(300)).AutoFocus()
+	}, 300, 100)
+	tt.Frame()
+	if active, off := tt.TextInputActive(); !active || !off {
+		t.Fatalf("a text area: takes text %v, keeps input methods out %v; want both", active, off)
+	}
+	tt.Compose("c", 1)
+	tt.Type("cc")
+	if v.Peek() != "cc" {
+		t.Fatalf("a text area: typed %q", v.Peek())
+	}
+}
+
+// InputMethod follows a signal while the input has the focus, as a field
+// with modes of its own turns input methods off and on again: turned
+// off, what was composing is dropped, and the platform hears at once.
+func TestTextInputInputMethodFollowsSignal(t *testing.T) {
+	v, on := NewSignal("ab"), NewSignal(true)
+	var input *TextInputElement
+	tt := NewTester(func() {
+		input = TextInput(v).InputMethod(on)
+		input.Label("field").Style(style.Width(300)).AutoFocus()
+	}, 300, 100)
+	tt.Frame()
+	if _, off := tt.TextInputActive(); off {
+		t.Fatal("on: input methods kept out")
+	}
+	tt.Compose("ni", 2)
+	if !input.Composing() {
+		t.Fatal("setup: nothing composing")
+	}
+	on.Set(false)
+	tt.Frame()
+	if active, off := tt.TextInputActive(); !active || !off {
+		t.Fatalf("turned off: takes text %v, keeps input methods out %v; want both", active, off)
+	}
+	if input.Composing() || v.Peek() != "ab" {
+		t.Fatalf("turned off while composing: composing %v, value %q; want nothing composing, \"ab\"", input.Composing(), v.Peek())
+	}
+	tt.Type("c")
+	on.Set(true)
+	tt.Frame()
+	if _, off := tt.TextInputActive(); off || v.Peek() != "abc" {
+		t.Fatalf("on again: input methods kept out %v, value %q", off, v.Peek())
+	}
+	tt.Compose("d", 1)
+	if !input.Composing() {
+		t.Fatal("on again: nothing composing")
+	}
 }
 
 // A password tells input methods none of its text, yet takes what they
