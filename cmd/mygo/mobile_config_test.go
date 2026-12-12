@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"image"
 	"image/color"
 	"image/png"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -201,6 +204,114 @@ func TestAndroidAppLinkPath(t *testing.T) {
 		if !strings.Contains(m, want) {
 			t.Errorf("no %s in:\n%s", want, m)
 		}
+	}
+}
+
+func TestAndroidManifestFileAssociationsAreShareTargets(t *testing.T) {
+	without := string(androidManifest(&Config{}, nil))
+	for _, action := range []string{"android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"} {
+		if strings.Contains(without, action) {
+			t.Fatalf("unconfigured manifest has %s filter:\n%s", action, without)
+		}
+	}
+	c := &Config{Slug: "notes", FileAssociations: []FileAssociation{
+		{Ext: []string{"md", "markdown"}, MimeType: "text/markdown"},
+		{Ext: []string{"note"}},
+	}}
+	m := string(androidManifest(c, nil))
+	for _, want := range []string{
+		`<action android:name="android.intent.action.VIEW" />`,
+		`<action android:name="android.intent.action.SEND" />`,
+		`<action android:name="android.intent.action.SEND_MULTIPLE" />`,
+		`<data android:mimeType="text/markdown" />`,
+		`<data android:mimeType="application/x-notes-note" />`,
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("configured manifest lacks %s:\n%s", want, m)
+		}
+	}
+}
+
+func TestAndroidManifestEscapesFileAssociationMIMEType(t *testing.T) {
+	m := androidManifest(&Config{FileAssociations: []FileAssociation{{MimeType: "text/a&b"}}}, nil)
+	if !strings.Contains(string(m), `android:mimeType="text/a&amp;b"`) {
+		t.Fatalf("manifest does not escape MIME type:\n%s", m)
+	}
+	var manifest struct {
+		XMLName xml.Name `xml:"manifest"`
+	}
+	if err := xml.Unmarshal(m, &manifest); err != nil {
+		t.Fatalf("manifest is not valid XML: %v\n%s", err, m)
+	}
+}
+
+func TestIOSDocumentTypes(t *testing.T) {
+	system := map[string]string{"md": "net.daringfireball.markdown", "markdown": "net.daringfireball.markdown", "json": "public.json"}
+	c := &Config{Slug: "notes", Identifier: "com.example.notes", FileAssociations: []FileAssociation{
+		{Ext: []string{"md", "markdown"}, Name: "Markdown", MimeType: "text/markdown"},
+		{Ext: []string{"note"}, Role: "Viewer"},
+		{Ext: []string{"Ab_c"}, MimeType: "application/vnd.example"},
+		{Ext: []string{"json"}},
+		{Name: "no extensions"},
+	}}
+	docs, exported, imported := iosDocumentTypes(c, func(ext string) string { return system[ext] })
+	want := []any{
+		map[string]any{"CFBundleTypeName": "Markdown", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Default",
+			"LSItemContentTypes": []any{"net.daringfireball.markdown"}},
+		map[string]any{"CFBundleTypeName": "NOTE file", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Default",
+			"LSItemContentTypes": []any{"com.example.notes.note"}},
+		map[string]any{"CFBundleTypeName": "AB_C file", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Default",
+			"LSItemContentTypes": []any{"com.example.notes.ab-c"}},
+		map[string]any{"CFBundleTypeName": "JSON file", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Default",
+			"LSItemContentTypes": []any{"public.json"}},
+	}
+	if !reflect.DeepEqual(docs, want) {
+		t.Errorf("document types\n%#v\nwant\n%#v", docs, want)
+	}
+	wantExported := []any{map[string]any{
+		"UTTypeIdentifier": "com.example.notes.note", "UTTypeDescription": "NOTE file",
+		"UTTypeConformsTo": []any{"public.data", "public.content"},
+		"UTTypeTagSpecification": map[string]any{
+			"public.filename-extension": []any{"note"}, "public.mime-type": []any{"application/x-notes-note"}},
+	}}
+	if !reflect.DeepEqual(exported, wantExported) {
+		t.Errorf("exported types\n%#v\nwant\n%#v", exported, wantExported)
+	}
+	wantImported := []any{map[string]any{
+		"UTTypeIdentifier": "com.example.notes.ab-c", "UTTypeDescription": "AB_C file",
+		"UTTypeConformsTo": []any{"public.data", "public.content"},
+		"UTTypeTagSpecification": map[string]any{
+			"public.filename-extension": []any{"Ab_c"}, "public.mime-type": []any{"application/vnd.example"}},
+	}}
+	if !reflect.DeepEqual(imported, wantImported) {
+		t.Errorf("imported types\n%#v\nwant\n%#v", imported, wantImported)
+	}
+}
+
+func TestIOSInfoPlistFileAssociations(t *testing.T) {
+	if _, err := exec.LookPath("xcrun"); err != nil {
+		t.Skip("xcrun is not installed")
+	}
+	tt := &iosToolchain{sdkName: "iphoneos", minimumVersion: "17.0"}
+	info, err := tt.infoPlist(&Config{
+		Name: "Notes", Identifier: "com.example.notes", Version: "1.0",
+		FileAssociations: []FileAssociation{{Ext: []string{"md"}, Name: "Markdown", MimeType: "text/markdown"}},
+	}, "Notes")
+	if err != nil {
+		t.Skipf("iOS SDK is not installed: %v", err)
+	}
+	docs, _ := info["CFBundleDocumentTypes"].([]any)
+	if len(docs) != 1 {
+		t.Fatalf("document types %#v", info["CFBundleDocumentTypes"])
+	}
+	if types := docs[0].(map[string]any)["LSItemContentTypes"]; !reflect.DeepEqual(types, []any{"net.daringfireball.markdown"}) {
+		t.Errorf("Markdown documents are of types %#v", types)
+	}
+	if info["LSSupportsOpeningDocumentsInPlace"] != true {
+		t.Errorf("documents are not opened in place: %#v", info["LSSupportsOpeningDocumentsInPlace"])
+	}
+	if _, ok := info["UISupportsDocumentBrowser"]; ok {
+		t.Errorf("Info.plist unconditionally enables the document browser: %#v", info["UISupportsDocumentBrowser"])
 	}
 }
 
