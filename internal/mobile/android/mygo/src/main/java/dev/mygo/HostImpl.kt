@@ -102,11 +102,13 @@ object HostImpl : HostCalls {
         a.setContentView(root)
         ViewCompat.requestApplyInsets(root)
         Navigation.attachActivity(a)
+        NowPlaying.attach()
     }
 
     fun detach(a: Activity) {
         if (activity === a) {
             Navigation.detachActivity()
+            NowPlaying.release()
             activity = null
         }
     }
@@ -1053,6 +1055,9 @@ object HostImpl : HostCalls {
         Sound.close()
         return AudioCloseReply()
     }
+
+    override fun setNowPlaying(c: SetNowPlayingCall) = NowPlaying.set(c)
+    override fun clearNowPlaying() = NowPlaying.clear()
 
     override fun haptic(c: HapticCall) {
         val v: View = front()?.view ?: root

@@ -1406,6 +1406,32 @@ public struct PictureInPictureRestoredCall {
     }
 }
 
+public struct SetNowPlayingCall {
+    public var title: String = ""
+    public var artist: String = ""
+    public var artists: [String] = []
+    public var album: String = ""
+    public var artwork: [UInt8] = []
+    public var durationMs: Int = 0
+    public var positionMs: Int = 0
+    public var rate: Double = 0
+    public var state: String = ""
+    public var commands: Int = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        title = r.string()
+        artist = r.string()
+        artists = r.strings()
+        album = r.string()
+        artwork = r.bytes()
+        durationMs = r.int()
+        positionMs = r.int()
+        rate = r.float()
+        state = r.string()
+        commands = r.int()
+    }
+}
+
 /// The calls Go makes of the host, on the main thread.
 public protocol HostCalls: AnyObject {
     /// the app's bundle and the system's settings, asked once at start
@@ -1565,6 +1591,10 @@ public protocol HostCalls: AnyObject {
     func togglePictureInPicture(_ c: TogglePictureInPictureCall)
     /// the app shows Player's video again: the system may finish restoring it
     func pictureInPictureRestored(_ c: PictureInPictureRestoredCall)
+    /// the media shown in the system's controls
+    func setNowPlaying(_ c: SetNowPlayingCall)
+    /// removes the media from the system's controls
+    func clearNowPlaying()
 }
 
 /// Runs a call on h and encodes its reply, nil for a call not waited for.
@@ -1865,6 +1895,12 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         return nil
     case 98:
         h.pictureInPictureRestored(PictureInPictureRestoredCall(&r))
+        return nil
+    case 99:
+        h.setNowPlaying(SetNowPlayingCall(&r))
+        return nil
+    case 100:
+        h.clearNowPlaying()
         return nil
     default:
         return nil
@@ -2419,6 +2455,14 @@ public enum Event {
         var w = WireWriter()
         w.uvarint(67)
         w.int(player)
+        return w.buf
+    }
+    /// a command from the system's media controls; PositionMs is used for seeking
+    public static func mediaCommand(command: Int, positionMs: Int) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(68)
+        w.int(command)
+        w.int(positionMs)
         return w.buf
     }
 }

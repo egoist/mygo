@@ -102,6 +102,8 @@ const (
 	CallReleasePictureInPicture  = 96
 	CallTogglePictureInPicture   = 97
 	CallPictureInPictureRestored = 98
+	CallSetNowPlaying            = 99
+	CallClearNowPlaying          = 100
 )
 
 // Numbers of events.
@@ -173,6 +175,7 @@ const (
 	EventScrollsAt               = 65
 	EventPictureInPictureChanged = 66
 	EventPictureInPictureRestore = 67
+	EventMediaCommand            = 68
 )
 
 // AppInfo is the app's bundle and the system's settings, asked once at start.
@@ -2026,6 +2029,48 @@ func (m *PictureInPictureRestored) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*PictureInPictureRestored) Wait() bool { return false }
 
+// SetNowPlaying is the media shown in the system's controls.
+type SetNowPlaying struct {
+	Title      string
+	Artist     string
+	Artists    []string
+	Album      string
+	Artwork    []byte
+	DurationMs int
+	PositionMs int
+	Rate       float64
+	State      string
+	Commands   int
+}
+
+func (m *SetNowPlaying) Encode(w *Writer) {
+	w.Uvarint(CallSetNowPlaying)
+	w.String(m.Title)
+	w.String(m.Artist)
+	w.Strings(m.Artists)
+	w.String(m.Album)
+	w.Bytes(m.Artwork)
+	w.Int(m.DurationMs)
+	w.Int(m.PositionMs)
+	w.Float(m.Rate)
+	w.String(m.State)
+	w.Int(m.Commands)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*SetNowPlaying) Wait() bool { return false }
+
+// ClearNowPlaying is removes the media from the system's controls.
+type ClearNowPlaying struct {
+}
+
+func (m *ClearNowPlaying) Encode(w *Writer) {
+	w.Uvarint(CallClearNowPlaying)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*ClearNowPlaying) Wait() bool { return false }
+
 // ReadyEvent is the app finished launching.
 type ReadyEvent struct {
 }
@@ -2996,6 +3041,17 @@ type PictureInPictureRestoreEvent struct {
 
 func (m *PictureInPictureRestoreEvent) Decode(r *Reader) {
 	m.Player = r.Int()
+}
+
+// MediaCommandEvent is a command from the system's media controls; PositionMs is used for seeking.
+type MediaCommandEvent struct {
+	Command    int
+	PositionMs int
+}
+
+func (m *MediaCommandEvent) Decode(r *Reader) {
+	m.Command = r.Int()
+	m.PositionMs = r.Int()
 }
 
 // EventWaits reports whether the host waits for the reply of event op.

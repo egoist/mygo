@@ -77,6 +77,10 @@ func (h *fakeHost) called(op uint64) bool {
 type app struct {
 	b     *Backend
 	ready chan struct{}
+	media chan struct {
+		cmd platform.MediaCommand
+		pos time.Duration
+	}
 	mu    sync.Mutex
 	posts []func()
 	urls  []string
@@ -111,16 +115,24 @@ func (a *app) OpenFiles(files []string) {
 	a.files = append(a.files, files...)
 	a.mu.Unlock()
 }
-func (a *app) MenuItemClicked(int)                               {}
-func (a *app) ThemeChanged()                                     { a.themes.Add(1) }
-func (a *app) DisplaysChanged()                                  {}
-func (a *app) LocaleChanged()                                    {}
-func (a *app) PowerEvent(string)                                 {}
-func (a *app) NetworkChanged(platform.NetworkStatus)             {}
-func (a *app) HotkeyPressed(int)                                 {}
-func (a *app) NotificationClicked(string)                        {}
-func (a *app) MediaCommand(platform.MediaCommand, time.Duration) {}
-func (a *app) MemoryWarning()                                    {}
+func (a *app) MenuItemClicked(int)                   {}
+func (a *app) ThemeChanged()                         { a.themes.Add(1) }
+func (a *app) DisplaysChanged()                      {}
+func (a *app) LocaleChanged()                        {}
+func (a *app) PowerEvent(string)                     {}
+func (a *app) NetworkChanged(platform.NetworkStatus) {}
+func (a *app) HotkeyPressed(int)                     {}
+func (a *app) NotificationClicked(string)            {}
+func (a *app) MediaCommand(cmd platform.MediaCommand, pos time.Duration) {
+	select {
+	case a.media <- struct {
+		cmd platform.MediaCommand
+		pos time.Duration
+	}{cmd, pos}:
+	default:
+	}
+}
+func (a *app) MemoryWarning() {}
 
 // startBackend runs a backend with a fake host, its loop on a goroutine of its
 // own, the main thread, and returns them once the app is ready.
@@ -136,7 +148,10 @@ func startBackendApp(t *testing.T) (*Backend, *fakeHost, *app) {
 	t.Cleanup(func() { theHost = nil })
 	b := New()
 	h.b = b
-	a := &app{b: b, ready: make(chan struct{})}
+	a := &app{b: b, ready: make(chan struct{}), media: make(chan struct {
+		cmd platform.MediaCommand
+		pos time.Duration
+	}, 8)}
 	inited := make(chan error, 1)
 	go func() {
 		if err := b.Init(a, platform.AppOptions{}); err != nil {
