@@ -449,23 +449,31 @@ func (st *viewState) update(text string, streaming bool) {
 		// it arrives and at the frame after.
 		st.reveal.last = now
 	}
-	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
+	// Whether text extends what showed, compared once here: step and
+	// the document need the same verdict, and over a stream each
+	// comparison scans the shown prefix.
+	edited := st.reveal.shown > len(text) || !strings.HasPrefix(text, st.reveal.src[:st.reveal.shown])
+	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal, edited)
 	st.doc.SetStreaming(streaming || revealing)
-	if old, now := st.doc.Source(), text[:shown]; !strings.HasPrefix(now, old) {
+	old := st.doc.Source()
+	extended := !edited || strings.HasPrefix(text, old)
+	if !extended {
 		// An edit, not more of the text. One as a task checked keeps the
 		// rows of the blocks where they were, and the elements and the
 		// focus in them: they show what the blocks are now. A text with
 		// nothing in common at its start is another document, whose
 		// blocks' rows are new.
-		if now == "" || now[0] != old[0] {
+		if shown == 0 || text[0] != old[0] {
 			st.gen++
 		}
 		if st.o.Anchor != nil {
 			// The anchor, in the new document.
 			st.anchor = ui.Untrack(st.o.Anchor)
 		}
+		st.doc.Set(text[:shown])
+	} else {
+		st.doc.Append(text[len(old):shown])
 	}
-	st.doc.Set(text[:shown])
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
