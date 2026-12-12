@@ -9,15 +9,20 @@ import (
 // them, about the box around them, as an element's pose moves what it
 // paints: the text paints in parts (paintText), the words of the runs
 // without a pose first, then each posed run's under its pose, and the
-// pointer finds a posed run's words where they show (linkAt). A run with
+// pointer finds a posed run's words where they show (linkAt). A pose
+// turning the run in 3D is a projective map (pose3D), under which its
+// glyphs paint as an element's do; with BackfaceHidden, a run whose back
+// it turns to the viewer paints nothing and takes no pointer. A run with
 // a Blur paints apart too, its words blurred (richtext_blur.go).
 
 // posedRun is a run of a text that paints apart, as it paints: the run,
-// its pose about the box of its words, if posed, and its blur, in DIPs.
+// its pose about the box of its words, if posed, whether that turns its
+// hidden back to the viewer, and its blur, in DIPs.
 type posedRun struct {
 	id    nodeID
 	m     scene.Affine
 	posed bool
+	away  bool
 	blur  float32
 }
 
@@ -47,6 +52,12 @@ func (tn *textNode) runRange(id nodeID) (start, end int) {
 // one its transitions show.
 func (tn *textNode) runPosed(id nodeID) bool {
 	return id != 0 && tn.e.n(id).flags&(flagPosed|flagMoving) != 0
+}
+
+// runAway reports whether run id of tn, posed, hides its back and its
+// pose turns that to the viewer (s.BackfaceHidden), as an element's.
+func (tn *textNode) runAway(id nodeID) bool {
+	return backTurned(tn.e.paintStyle(id))
 }
 
 // runPose returns the pose of run id of tn laid out as lay from (x, y),
@@ -81,6 +92,7 @@ func (tn *textNode) posedRuns(buf []posedRun, lay *text.Layout, x, y float32) []
 		r := posedRun{id: id}
 		if posed && tn.runPosed(id) {
 			r.m, r.posed = tn.runPose(id, lay, x, y)
+			r.away = r.posed && tn.runAway(id)
 		}
 		if blurs {
 			r.blur = tn.runBlur(id)
@@ -121,6 +133,9 @@ func (tn *textNode) paintParts(p *Painter, l *text.Layout, x, y float32, ts *tex
 	defer func() { tn.parted, tn.part, tn.posed = false, 0, tn.posed[:0] }()
 	tn.paintAll(p, l, x, y, ts)
 	for _, r := range tn.posed {
+		if r.away {
+			continue // its back turned, nothing of it shows
+		}
 		tn.part = r.id
 		xf, clip := p.xf, p.clip
 		if r.posed {
@@ -176,7 +191,7 @@ func (tn *textNode) posedLinkAt(lay *text.Layout, l, t, x, y float32) int {
 			continue
 		}
 		m, ok := tn.runPose(id, lay, l, t)
-		if !ok {
+		if !ok || tn.runAway(id) {
 			continue
 		}
 		inv, ok := m.Inverse()

@@ -5053,7 +5053,11 @@ closed window is retained.
   paints the other runs' words, then each such run's under its pose,
   a blurred one's into a layer of its own (the run's `Element.Blur`
   state, `ui/richtext_blur.go`) drawn blurred as an element's is; the
-  pointer finds a posed run's words where they show. Assistive
+  pointer finds a posed run's words where they show. A pose in 3D is a
+  projective map (`pose3D`), under which the glyphs, or the blurred
+  layer, paint as an element's do in every renderer; with
+  `BackfaceHidden`, a run whose back it turns paints nothing, takes no
+  pointer and reads offscreen (`backTurned`, as `visiblePart`). Assistive
   technology sees the links and the elements that are more than text as
   nodes inside the paragraph's. All of it is reached through
   `engine.inline`, which `RichText` sets, so that apps without one link

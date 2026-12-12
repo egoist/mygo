@@ -273,6 +273,57 @@ func TestGPUBlursRuns(t *testing.T) {
 	}
 }
 
+// TestGPUTurnsRuns draws the letters of a title turned in 3D, run by run,
+// as the CPU renderer does: flipping in about their horizontal axis in
+// perspective, fading and coming into focus, and turning about their
+// vertical one with their backs hidden, as on a rolling drum.
+func TestGPUTurnsRuns(t *testing.T) {
+	comp := Composition{
+		Width: 240, Height: 140, Frames: 10, Background: style.RGB(250, 250, 250),
+		View: func(f Frame) {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10), style.Gap(10)).Children(func() {
+				ui.RichText(func() {
+					for i, r := range "Title" {
+						in := func() float64 { return min(max(f.Progress()*5-float64(i), 0), 1) }
+						ui.Text(string(r)).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Pose(style.Transform{RotateX: float32(-90 * (1 - in())), Perspective: 200}), style.Opacity(float32(in())))
+						})).Blur(func() float64 { return 4 * (1 - in()) })
+					}
+				}).Style(style.FontSize(40))
+				ui.RichText(func() {
+					for i, r := range "Rolling" {
+						turn := func() float32 { return float32(f.Progress()*180) + float32(i-3)*40 }
+						ui.Text(string(r)).Style(style.BackfaceHidden(true), style.Dynamic(func() style.Attr {
+							return style.Pose(style.Transform{RotateY: turn(), Perspective: 120})
+						}))
+					}
+				}).Style(style.FontSize(40))
+			})
+		},
+	}
+	var cpu []*image.RGBA
+	if err := Frames(context.Background(), comp, Options{Renderer: CPU}, func(_ int, img *image.RGBA) error {
+		cpu = append(cpu, img)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	i := 0
+	err := Frames(context.Background(), comp, Options{Renderer: GPU}, func(_ int, img *image.RGBA) error {
+		if d := maxDiff(img, cpu[i]); d > 64 {
+			t.Errorf("frame %d differs by %d from the CPU's", i, d)
+		}
+		i++
+		return nil
+	})
+	if err != nil {
+		t.Skip("no GPU renderer:", err)
+	}
+	if i != len(cpu) {
+		t.Errorf("%d frames on the GPU, %d on the CPU", i, len(cpu))
+	}
+}
+
 func maxDiff(a, b *image.RGBA) int {
 	d := 0
 	for i := range a.Pix {

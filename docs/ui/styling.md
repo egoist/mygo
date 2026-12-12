@@ -134,7 +134,9 @@ panics, and `mygo vet` reports it.
 - **Pose:** `s.Pose(s.Transform{X, Y, XPercent, YPercent, Scale, Rotate, OriginX, OriginY})`,
   or a part of it (`s.X`, `s.Y`, `s.Translate`, `s.Scale`, `s.Rotate`,
   `s.Origin`, …), moves, scales and turns the element at paint time
-  without affecting layout (see [Motion](motion.md#poses)).
+  without affecting layout (see [Motion](motion.md#poses)); on a run of
+  a [`RichText`](text.md#rich-text) it poses that run's words alone,
+  in 3D too, the words beside them where they were.
 - **Cursor:** `s.Cursor` takes any `s.Cursor...` value (`s.CursorPointer`,
   `s.CursorText`, `s.CursorGrab`, `s.CursorGrabbing`, `s.CursorMove`,
   `s.CursorResizeEW`, `s.CursorResizeNS`, `s.CursorResizeColumn`,

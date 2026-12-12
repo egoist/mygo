@@ -71,9 +71,11 @@ var linkSpan = &lazyStyle{make: func() style.Attr {
 // and the words beside it, as code in a sentence: none at the start or
 // end of a line, as the spacing CJK typesetting puts between scripts.
 // Its BaselineShift raises it, as a superscript. Its Pose shows its
-// words where it puts them, about their box, its Opacity fades them and
-// its Blur (Element.Blur) blurs them, all without moving the words
-// around them.
+// words where it puts them, about their box, turning them in 3D
+// (RotateX, RotateY, Z, Perspective) as it turns an element, and
+// BackfaceHidden hides them while their back is turned; its Opacity
+// fades them and its Blur (Element.Blur) blurs them, all without moving
+// the words around them.
 //
 // A run with OnClick, as a Link, is a link: Tab and Shift+Tab stop at it,
 // the focus ring goes around its words on each line they take, and Enter
