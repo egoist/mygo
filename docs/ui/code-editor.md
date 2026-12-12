@@ -218,7 +218,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
   commented.
 - `FitContent` sizes the editor to the height of its lines for embedding
   inside a scroll view; find and go-to-line bars stick to the visible top.
-- `KeepScrollbars`, `NoScrollbars`, and `Scrollbar` (`editor.ScrollbarStyle`);
+- `KeepScrollbars`, `NoScrollbars`, and `Scrollbar` (`editor.ScrollbarStyle`):
 
   ```go
   st.Scrollbar = editor.ScrollbarStyle{

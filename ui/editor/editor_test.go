@@ -473,6 +473,17 @@ func TestCodeEditorNoScrollbarCarets(t *testing.T) {
 	}
 }
 
+// The diff viewer's sides, which have no NoScrollbarCarets, keep the
+// carets' marks.
+func TestDiffViewScrollbarCarets(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a"), New: NewBuffer("b")}
+	for _, old := range []bool{false, true} {
+		if d.sideOptions(old).noScrollbarCarets {
+			t.Errorf("the diff viewer's side (old %v) hides the carets' marks", old)
+		}
+	}
+}
+
 // TestCodeEditorAutoscroll checks that a selection dragged past the
 // text's right or left edge scrolls the editor that way.
 func TestCodeEditorAutoscroll(t *testing.T) {
