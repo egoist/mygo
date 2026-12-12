@@ -736,6 +736,17 @@ func TestWebViewAttached(handle uintptr) bool {
 	return w != nil && send(w.web, "window") == w.win
 }
 
+// TestWebViewInWindow reports whether the web view of index webView of a
+// window of native UI is in the window, as WebKit sees it.
+func TestWebViewInWindow(handle uintptr, webView int) bool {
+	w := theBackend.byNSWindow[id(handle)]
+	if w == nil || webView >= len(w.webViews) {
+		return false
+	}
+	v := w.webViews[webView]
+	return send(v.web, "window") == w.win
+}
+
 // TestTabFocusesLinks reports whether Tab reaches links and form controls
 // that are not text fields in a window's page.
 func TestTabFocusesLinks(handle uintptr) bool {
