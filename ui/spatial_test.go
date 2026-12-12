@@ -267,9 +267,98 @@ func TestSpatialFocusTextInput(t *testing.T) {
 	if tt.TextInputState().Active || !tt.Focused("Name") {
 		t.Fatal("Back did not close the open input, keeping the focus on it")
 	}
+	took := tt.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(KeyEscape)})
+	tt.Frame()
+	if took || !tt.Focused("Name") {
+		t.Fatalf("Back on the closed input was taken (%v), the focus on %q: it goes on to the system", took, focusedOf(tt, names...))
+	}
+}
+
+// TestSpatialFocusBackClosesDialogFromInput checks that Back with the
+// focus on a text input not opened closes the dialog it is in, as it does
+// from a button, rather than moving the focus.
+func TestSpatialFocusBackClosesDialogFromInput(t *testing.T) {
+	open := NewSignal(true)
+	tt := spatialTester(func() {
+		Button("Behind").OnClick(func() {})
+		Dialog(open, func(panel Element) {
+			Column().Style(style.Gap(10)).Children(func() {
+				TextInput(NewSignal("")).Label("Name").Style(style.Width(200))
+				Button("OK").OnClick(func() {})
+			})
+		})
+	}, 600, 400)
+	if !tt.Focused("Name") {
+		t.Fatalf("the dialog showed with the focus on %q, want Name", focusedOf(tt, "Behind", "Name", "OK"))
+	}
+	if tt.TextInputState().Active {
+		// The dialog focused it as a press does: Back closes it first.
+		tt.Key(0, KeyEscape)
+		if !open.Peek() || tt.TextInputState().Active || !tt.Focused("Name") {
+			t.Fatal("Back on the open input did not close it alone")
+		}
+	}
 	tt.Key(0, KeyEscape)
-	if tt.Focused("Name") || focusedOf(tt, names...) == "" {
-		t.Fatalf("Back on the closed input left the focus on %q", focusedOf(tt, names...))
+	if open.Peek() {
+		t.Fatalf("Back on the closed input did not close the dialog, the focus on %q", focusedOf(tt, "Behind", "Name", "OK"))
+	}
+}
+
+// TestSpatialFocusStartsAtTopStart checks that, right to left, the focus
+// starts on the element at the top right, the first in the row.
+func TestSpatialFocusStartsAtTopStart(t *testing.T) {
+	tt := NewTester(func() {
+		Current().e.setDirection(true)
+		Current().SetSpatialFocus(true)
+		Row().Style(style.Gap(10)).Children(func() {
+			Button("First").OnClick(func() {})
+			Button("Second").OnClick(func() {})
+			Button("Third").OnClick(func() {})
+		})
+	}, 600, 400)
+	if got := focusedOf(tt, "First", "Second", "Third"); got != "First" {
+		t.Fatalf("right to left, the focus starts on %q, want First at the top right", got)
+	}
+	tt.Key(0, KeyLeft)
+	if got := focusedOf(tt, "First", "Second", "Third"); got != "Second" {
+		t.Fatalf("Left from First went to %q, want Second", got)
+	}
+}
+
+// TestSpatialFocusTurnedOnAgain checks that spatial focus turned off and
+// on again, as an app does as a game pad comes and goes, works as before
+// and adds nothing each time.
+func TestSpatialFocusTurnedOnAgain(t *testing.T) {
+	on := NewSignal(true)
+	tt := NewTester(func() {
+		Effect(func() { Current().SetSpatialFocus(on.Get()) })
+		Column().Children(func() {
+			Box().Label("Card").Style(style.Width(100), style.Height(40)).OnClick(func() {})
+			Button("Below").OnClick(func() {})
+		})
+	}, 600, 400)
+	hooks := len(tt.e.focusMoved)
+	on.Set(false)
+	tt.Frame()
+	tt.Key(0, KeyDown)
+	if tt.Focused("Below") {
+		t.Fatal("turned off, Down still moved the focus")
+	}
+	for range 3 {
+		on.Set(true)
+		tt.Frame()
+		on.Set(false)
+		tt.Frame()
+	}
+	on.Set(true)
+	tt.Frame()
+	if n := len(tt.e.focusMoved); n != hooks {
+		t.Fatalf("turned off and on again, %d hooks on the focus, want %d", n, hooks)
+	}
+	tt.Focus("Card")
+	tt.Key(0, KeyDown)
+	if !tt.Focused("Below") {
+		t.Fatalf("turned on again, Down went to %q, want Below", focusedOf(tt, "Card", "Below"))
 	}
 }
 

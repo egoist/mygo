@@ -217,12 +217,14 @@ that way that takes the focus or clicks (`OnClick`), in the dialog on
 top while one shows, and OK (Enter) clicks it. An arrow an element takes
 itself stays its own, as a slider's along it, those across it moving on;
 one with nothing that way scrolls, and the focus goes on to what comes
-into view. The focus shows, and stays on
-something: at the top left as the window shows, and on the nearest
-element when the one with it goes away. A card that clicks gives way to
-the buttons in it, and moving into a `FocusGroup` lands where Tab would.
-A text input is one more stop: OK opens it for typing, with the
-on-screen keyboard, and Back (Escape) closes it.
+into view. The focus shows, and stays on something: at the top start
+(left, or right in a window read right to left) as the window shows, and
+on the nearest element when the one with it goes away. A card that
+clicks gives way to the buttons in it, and moving into a `FocusGroup`
+lands where Tab would. A text input is one more stop: OK opens it for
+typing, with the on-screen keyboard, and Back (Escape) closes it. Back
+elsewhere keeps the focus where it is: it closes the dialog on top, or
+goes on to the system.
 
 ```go
 if tv {

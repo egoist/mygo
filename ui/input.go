@@ -1309,7 +1309,7 @@ func (e *engine) key(k KeyEvent) bool {
 		// On a touch screen it is the system's back (Android's), which
 		// goes on to the Back key: a window closing nothing is not taking
 		// it. A remote's Back is too (SetSpatialFocus).
-		return e.touch == nil && e.spatial == nil
+		return e.touch == nil && (e.spatial == nil || !e.spatial.on())
 	}
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.

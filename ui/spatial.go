@@ -10,45 +10,63 @@ import "math"
 
 // SetSpatialFocus sets whether the arrow keys move the keyboard focus by
 // where the elements are, for a TV's remote or a game pad: to the nearest
-// element that way that takes the focus or clicks (OnClick), in the
-// dialog on top while one shows. An arrow an element takes itself, as a
-// slider takes Left and Right, stays its own; one with nothing that way
-// scrolls, and the focus goes on to what comes into view. The focus
-// always shows, and stays on something: on the element at the top left
-// as the window shows, and on the one nearest to where it was when the
-// element with it goes away. An element holding others that take the
-// focus, as a card holding its buttons, gives way to them. Moving into a
-// FocusGroup lands where Tab would, as the tab shown of a tab list.
+// element that way that takes the focus or clicks (OnClick), in the dialog
+// on top while one shows. An arrow an element takes itself, as a slider
+// takes Left and Right, stays its own; one with nothing that way scrolls,
+// and the focus goes on to what comes into view. The focus always shows,
+// and stays on something: on the element at the top start (left, or right
+// in a window read right to left) as the window shows, and on the one
+// nearest to where it was when the element with it goes away. An element
+// holding others that take the focus, as a card holding its buttons, gives
+// way to them. Moving into a FocusGroup lands where Tab would, as the tab
+// shown of a tab list.
 //
 // A text input the focus moves onto is one more place the arrows go on
 // from; OK opens it for typing, and the on-screen keyboard with it. Open,
 // Left and Right move its caret, and leave it at its ends, Up and Down
-// leave it, and Back (Escape) closes it. A menu button opens with OK
-// alone, its Up and Down moving on, and a slider takes the arrows along
-// it alone, those across it moving on.
+// leave it, and Back (Escape) closes it. Back elsewhere keeps the focus
+// where it is, closing the dialog on top, or goes on to the system. A menu
+// button opens with OK alone, its Up and Down moving on, and a slider
+// takes the arrows along it alone, those across it moving on.
 //
 //	if tv {
 //		ui.Current().SetSpatialFocus(true)
 //	}
 func (c *Context) SetSpatialFocus(on bool) {
 	e := c.e
-	if s, _ := e.spatial.(*spatialNav); s != nil && !on {
-		s.off = true
-		e.spatial = nil
-		e.updateTextInput()
+	s, _ := e.spatial.(*spatialNav)
+	if s == nil {
+		if !on {
+			return
+		}
+		// Made once, and kept while off: turned on again, it hears the
+		// focus move as before.
+		s = &spatialNav{e: e, off: true}
+		e.spatial = s
+		e.focusMoved = append(e.focusMoved, s.moved)
 	}
-	if !on || e.spatial != nil {
+	if s.off != on {
 		return
 	}
-	s := &spatialNav{e: e}
-	e.spatial = s
-	e.focusMoved = append(e.focusMoved, s.moved)
-	s.keep()
+	s.off = !on
+	s.pending = 0
+	// A text input typed in keeps the keyboard.
+	s.editing = 0
+	if on && e.focused != 0 && e.n(e.focused).flags&flagTextInput != 0 {
+		s.editing = e.focused
+	}
+	e.updateTextInput()
+	if on {
+		s.had = false
+		s.keep()
+	}
 }
 
 // spatialKeys is a window's spatial focus (SetSpatialFocus). An interface,
 // so that apps without it link none of it.
 type spatialKeys interface {
+	// on reports whether it is on.
+	on() bool
 	// key takes a key: first before the element with the focus and those
 	// around it (OnKey) do, else after them, for the keys they left.
 	key(k KeyEvent, first bool) bool
@@ -85,6 +103,8 @@ type spatialItem struct {
 	r  Rect
 }
 
+func (s *spatialNav) on() bool { return !s.off }
+
 // held reports whether the on-screen keyboard waits for OK: the focus is
 // on a text input not opened for typing.
 func (s *spatialNav) held() bool {
@@ -113,7 +133,7 @@ func (s *spatialNav) moved(_, to nodeID) {
 }
 
 // keep puts the focus, on none, on the element nearest to where it last
-// was, or at the top left, as the next frame lays out.
+// was, or at the top start, as the next frame lays out.
 func (s *spatialNav) keep() {
 	if s.keeping {
 		return
@@ -128,7 +148,7 @@ func (s *spatialNav) keep() {
 		items := s.items()
 		best, bestD := -1, float32(0)
 		for i, it := range items {
-			d := spatialDist(s.from(), it.r)
+			d := s.dist(it.r)
 			if best < 0 || spatialNearer(d, bestD) {
 				best, bestD = i, d
 			}
@@ -140,21 +160,23 @@ func (s *spatialNav) keep() {
 	e.wake()
 }
 
-// from is where the focus goes on from with none on an element: where it
-// last was, else the window's top left corner, as a page reads.
-func (s *spatialNav) from() Rect {
+// dist is how far r is, squared, from where the focus goes on from with
+// none on an element: the middle of where it last was, else the window's
+// top start corner, as a page reads (its top right, right to left), from
+// r's.
+func (s *spatialNav) dist(r Rect) float32 {
 	if s.had {
-		return s.last
+		return spatialDist(s.last, r)
 	}
-	return Rect{}
+	x := r.X
+	if s.e.rtl {
+		x = s.e.width - (r.X + r.W)
+	}
+	return x*x + r.Y*r.Y
 }
 
-// spatialDist is how far apart the middles of a and b are, squared; from
-// an empty a at the origin, how far b's top left corner is.
+// spatialDist is how far apart the middles of a and b are, squared.
 func spatialDist(a, b Rect) float32 {
-	if a.W == 0 && a.H == 0 {
-		return b.X*b.X + b.Y*b.Y
-	}
 	dx := b.X + b.W/2 - (a.X + a.W/2)
 	dy := b.Y + b.H/2 - (a.Y + a.H/2)
 	return dx*dx + dy*dy
@@ -179,7 +201,7 @@ func (s *spatialNav) focus(id nodeID) {
 // button; after, the arrows the focus left.
 func (s *spatialNav) key(k KeyEvent, first bool) bool {
 	e := s.e
-	if k.Mods != 0 {
+	if s.off || k.Mods != 0 {
 		return false
 	}
 	if first {
@@ -229,17 +251,13 @@ func (s *spatialNav) inputKey(k KeyEvent) bool {
 		e.updateTextInput()
 		return true
 	case KeyEscape:
-		// Back: it closes the input opened; on one not opened, it takes
-		// the focus out of it, to the nearest element any way.
+		// Back: it closes the input opened; on one not opened, it goes on
+		// as elsewhere, closing the dialog on top or going to the system,
+		// as Android's Back does past an EditText without its keyboard.
 		if open {
 			s.editing = 0
 			e.updateTextInput()
 			return true
-		}
-		for _, key := range []Key{KeyUp, KeyDown, KeyLeft, KeyRight} {
-			if s.move(key, false) {
-				return true
-			}
 		}
 		return false
 	case KeyLeft, KeyRight:
@@ -339,10 +357,10 @@ func (s *spatialNav) move(key Key, scroll bool) bool {
 		}
 	}
 	if from < 0 && !s.had {
-		// The first: the nearest to the top left corner.
+		// The first: the nearest to the top start corner.
 		best, bestD := -1, float32(0)
 		for i, it := range items {
-			if d := spatialDist(Rect{}, it.r); best < 0 || spatialNearer(d, bestD) {
+			if d := s.dist(it.r); best < 0 || spatialNearer(d, bestD) {
 				best, bestD = i, d
 			}
 		}
