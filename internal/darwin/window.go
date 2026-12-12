@@ -1183,7 +1183,7 @@ func (w *window) showOverFlyout(key bool) {
 		send(w.b.app, "activateIgnoringOtherApps:", 1)
 		send(w.win, "makeKeyAndOrderFront:", 0)
 	} else {
-		send(w.win, "orderFrontRegardless")
+		w.orderFrontRegardless()
 	}
 	if !p.closed && p.win != 0 && sendBool(p.win, "isVisible") && send(w.win, "parentWindow") == 0 {
 		send(p.win, "addChildWindow:ordered:", uintptr(w.win), 1) // NSWindowAbove
