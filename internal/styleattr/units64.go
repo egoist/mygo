@@ -10,7 +10,7 @@ import "unsafe"
 // the size of a resolved style, on targets of 8-byte words.
 const (
 	OffSet uintptr = 824
-	Size   uintptr = 848
+	Size   uintptr = 856
 )
 
 // The offsets of the units.
@@ -161,6 +161,7 @@ const (
 	OffAutoColumns         uintptr = 808
 	OffAutoFlow            uintptr = 816
 	OffOrder               uintptr = 818
+	OffNaturalRatio        uintptr = 848
 )
 
 // Units are the units of a resolved style.
@@ -311,6 +312,7 @@ var Units = [NUnits]Unit{
 	{808, 8, UnitPointer},
 	{816, 1, UnitBytes},
 	{818, 2, UnitBytes},
+	{848, 1, UnitBytes},
 }
 
 // Mem is a resolved style's memory: as large, with pointers where it
@@ -352,5 +354,5 @@ type Mem struct {
 	_ unsafe.Pointer
 	_ unsafe.Pointer
 	_ unsafe.Pointer
-	_ [4]uintptr
+	_ [5]uintptr
 }
