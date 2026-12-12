@@ -204,6 +204,11 @@ type surface struct {
 	accessDead    bool
 	dataDrag      *macDataSource
 	dragOperation transfer.Operation
+	// dragFiles are the paths of the files dragged over the surface, read
+	// once per pasteboard and change count (dragFilesPB, dragFilesChange).
+	dragFilesPB     id
+	dragFilesChange int
+	dragFiles       []string
 	// pageDrag is the web view the drag came in over last, if any: its
 	// page takes the drag, and hears the rest of it (webViewAtDrag).
 	// pageDropped says the drop came, and the page took it: the rest of the
