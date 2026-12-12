@@ -47,6 +47,18 @@ func darkness(img *image.RGBA, r Rect) float64 {
 	return d
 }
 
+// inkTop returns the first row of img with dark pixels in r's columns.
+func inkTop(t *testing.T, img *image.RGBA, r Rect) int {
+	t.Helper()
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		if darkness(img, Rect{r.X, float32(y), r.W, 1}) > 0 {
+			return y
+		}
+	}
+	t.Fatalf("no ink in the columns of %v", r)
+	return 0
+}
+
 // around returns r grown by m on each side.
 func around(r Rect, m float32) Rect {
 	return Rect{r.X - m, r.Y - m, r.W + 2*m, r.H + 2*m}
@@ -80,9 +92,11 @@ func TestRichTextRunBlur(t *testing.T) {
 	if got, was := darkness(img, around(blurred, 14)), darkness(crisp, around(blurred, 14)); got < was*0.95 || got > was*1.05 {
 		t.Errorf("the blurred run darkens %.0f pixels' worth, %.0f unblurred", got, was)
 	}
-	top := Rect{blurred.X, blurred.Y - 8, blurred.W, 4}
+	// Above its glyphs, where the font puts them in their line (Windows'
+	// leaves a dozen DIPs over them), the blur darkens what was white.
+	top := Rect{blurred.X, float32(inkTop(t, crisp, blurred)) - 8, blurred.W, 4}
 	if d := darkness(img, top); d < 1 || darkness(crisp, top) != 0 {
-		t.Errorf("above the blurred run's line, it darkens %.1f pixels' worth, want some", d)
+		t.Errorf("above the blurred run's glyphs, it darkens %.1f pixels' worth, want some", d)
 	}
 	// The run beside it paints as it does with nothing blurred.
 	for y := int(other.Y - 10); y < int(other.Y+other.H+10); y++ {
