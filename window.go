@@ -2164,9 +2164,9 @@ func (w *Window) removeCancel(id int64, token string) {
 	defer w.mu.Unlock()
 	c, ok := w.cancels[id]
 	if !ok || c.token != token {
-		// The page reloaded or navigated while the call ran, or gave the
-		// call up: the call is of no page's business now, and the id may
-		// be the one of a call of the page that loaded since.
+		// The page reloaded or navigated while the call ran: the call is
+		// of no page's business now, and the id may be the one of a call
+		// of the page that loaded since.
 		return
 	}
 	delete(w.canceledEarly, id)
@@ -2206,7 +2206,10 @@ func (w *Window) cancelCall(id int64, token string) {
 	if c.cancel == nil {
 		return // the call ran and is over: keep its tombstone for the next late cancel
 	}
-	delete(w.cancels, id)
+	// The call is given up but may still run: a cancel sent again, as a
+	// redelivered batch does, finds it given up, and removeCancel
+	// remembers it as run when it ends.
+	w.cancels[id] = pageCancel{token: token}
 	c.cancel()
 }
 
