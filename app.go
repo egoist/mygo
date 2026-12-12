@@ -496,6 +496,8 @@ func (a *Application) SetActivationPolicy(p ActivationPolicy) {
 	running := a.running
 	a.mu.Unlock()
 	if running {
+		// The policy set last: calls may reach the main thread in
+		// another order than they assigned.
 		onMain(func() { backend().App().SetActivationPolicy(string(a.ActivationPolicy())) })
 	}
 }
