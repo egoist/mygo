@@ -322,6 +322,9 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	// from one.
 	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
 	el.OnKey(func(k KeyEvent) bool {
+		if c.e.focused != el.id && c.e.editor() != nil {
+			return false
+		}
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
 			return true
 		}
@@ -437,12 +440,22 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 				if l.held {
 					l.held = false
 					if ok {
-						l.ch.click(i, 0)
+						reactive.Batch(func() {
+							l.ch.click(i, 0)
+							if l.across != nil && l.across.commit != nil {
+								l.across.commit()
+							}
+						})
+					} else if l.across != nil && l.across.clear != nil {
+						l.across.clear()
 					}
 				}
 				return
 			case PointerCancel:
 				l.held = false
+				if l.across != nil && l.across.clear != nil {
+					l.across.clear()
+				}
 				return
 			case PointerPress:
 			default:
@@ -451,11 +464,20 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 			if l.v.header != nil && l.v.header(i) {
 				return
 			}
-			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
-				// Dragging the rows chosen keeps them; a click on one of them
-				// chooses it alone as the pointer goes up.
-				l.held = true
-				return
+			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil {
+				hold := l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key)
+				if l.across != nil && l.across.chosen != nil && l.reorder == nil && l.out == nil {
+					// A drag over the cells chooses them: the press
+					// waits only inside the block. Rows that drag out
+					// or reorder keep all those chosen for the drag.
+					hold = l.across.chosen(l.ch.set.PeekHas(r.key), ev.Window)
+				}
+				if hold {
+					// Dragging the rows chosen keeps them; a click on one of them
+					// chooses it alone as the pointer goes up.
+					l.held = true
+					return
+				}
 			}
 			if l.editors != nil {
 				l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))

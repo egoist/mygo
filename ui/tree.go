@@ -301,10 +301,13 @@ func (t *treeModel[T, K]) indexOf(k K, i int) int {
 // keyDown opens and closes with Right and Left, all inside with
 // treeAllMod.
 func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
+	l := t.l
+	if t.c.e.focused != l.id && t.c.e.editor() != nil {
+		return false
+	}
 	if k.Mods != 0 && k.Mods != treeAllMod() || k.Key != KeyLeft && k.Key != KeyRight {
 		return false
 	}
-	l := t.l
 	i, ok := l.ch.cursor()
 	if !ok || l.ch.sel == nil {
 		return false

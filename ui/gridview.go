@@ -162,7 +162,12 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		step:  g.step,
 	}
 	el.OnFocus(func(on bool) { g.focus.Set(on) })
-	el.OnKey(func(k KeyEvent) bool { return g.ch.keyDown(k) || v.pageKeys(k) })
+	el.OnKey(func(k KeyEvent) bool {
+		if e.focused != el.id && e.editor() != nil {
+			return false
+		}
+		return g.ch.keyDown(k) || v.pageKeys(k)
+	})
 	// The menu key opens the menu of the item chosen.
 	e.x(el.id).widget = g
 	if e.rowMenu == nil {

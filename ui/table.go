@@ -143,6 +143,11 @@ type TableElement[T any, K comparable] struct {
 	// outline leaves Left and Right to an OutlineTable's rows, which they
 	// expand and collapse.
 	outline bool
+	// held is the column press waiting for release or drag alongside
+	// Rows.held (CellSelect).
+	held    bool
+	heldID  string
+	heldAll bool
 }
 
 // Table returns a table of items under a header of columns, a row for
