@@ -537,7 +537,11 @@ type blockRow struct {
 	number *ui.Signal[int]
 	task   *ui.Signal[parser.Task]
 	label  *ui.Signal[string]
-	line   int
+	// taskRev and taskEnd key the label cache above: the revision
+	// and end of the item's first paragraph when it was taken.
+	taskRev uint32
+	taskEnd int
+	line    int
 	// A list's markers' width.
 	width *ui.Signal[float32]
 	// The text of HTML and math blocks.
@@ -1271,7 +1275,17 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 		item.task.Set(ib.Task)
 		item.line = lineAt(d.Source(), ib.Start)
 		if ib.Task != parser.NoTask {
-			item.label.Set(st.taskName(k))
+			// The label is its first paragraph's plain text, kept
+			// until that paragraph changes, as syncPara keeps spans.
+			rev, end := uint32(0), 0
+			if k+1 < ib.Next && d.Block(k+1).Kind == parser.Paragraph {
+				d.Inlines(k + 1)
+				rev, end = d.Block(k+1).Revision(), d.Block(k+1).End
+			}
+			if rev != item.taskRev || end != item.taskEnd {
+				item.taskRev, item.taskEnd = rev, end
+				item.label.Set(st.taskName(k))
+			}
 		}
 		st.syncKids(item, k, b.Tight, base)
 		items.add(item)
