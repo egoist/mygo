@@ -202,6 +202,11 @@ var calls = []msg{
 	{name: "ReleasePictureInPicture", doc: "stops and forgets Player's picture in picture; Go waits for it before it releases Player, which an earlier PictureInPicture still in the queue takes", wait: true, args: []field{f("Player", "int")}},
 	{name: "TogglePictureInPicture", doc: "moves Player's video into or out of picture in picture", args: []field{f("Player", "int")}},
 	{name: "PictureInPictureRestored", doc: "the app shows Player's video again: the system may finish restoring it", args: []field{f("Player", "int")}},
+	{name: "SetNowPlaying", doc: "the media shown in the system's controls", args: []field{
+		f("Title", "string"), f("Artist", "string"), f("Artists", "strings"), f("Album", "string"), f("Artwork", "bytes"),
+		f("DurationMs", "int"), f("PositionMs", "int"), f("Rate", "float"), f("State", "string"), f("Commands", "int"),
+	}},
+	{name: "ClearNowPlaying", doc: "removes the media from the system's controls"},
 }
 
 // events go from the host to Go.
@@ -305,4 +310,5 @@ var events = []msg{
 		args: []field{f("ID", "int"), f("X", "float"), f("Y", "float"), f("DY", "float")}, reply: []field{f("Taken", "bool")}},
 	{name: "PictureInPictureChanged", doc: "Player's video went into or out of picture in picture", args: []field{f("Player", "int"), f("Active", "bool")}},
 	{name: "PictureInPictureRestore", doc: "the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored", args: []field{f("Player", "int")}},
+	{name: "MediaCommand", doc: "a command from the system's media controls; PositionMs is used for seeking", args: []field{f("Command", "int"), f("PositionMs", "int")}},
 }
