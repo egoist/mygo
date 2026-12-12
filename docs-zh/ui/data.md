@@ -195,6 +195,19 @@ ui.Watch(selectedID.Get, func(id, prev string) {
 
 `compute` 读取未就绪的异步值时，`apply` 不运行：值到来后它才运行。`apply` 中创建的内容（`ui.OnCleanup`、记忆值、副作用）属于这次监视：在 `apply` 再次运行之前以及组件移除时销毁，`compute` 返回相等的值时保留。两者运行时窗口的 `ui.Current()` 都处于活动状态。对于 `==` 无法比较的值，用 `ui.WatchFunc(compute, apply, equal)`；`equal` 为 `nil` 时，每次 `compute` 运行都会运行 `apply`。
 
+**同时跟随多个值。** 如果 `apply` 只需要知道几个值中有一个变了（列表、悬停状态或窗口焦点变化后重新启动计时器），就在 `compute` 中读取全部这些值，返回 `struct{}` 并让 `equal` 为 `nil`，不必为它们的值定义一个可比较的结构体：
+
+```go
+ui.WatchFunc(func() struct{} {
+	keys.Get()   // a Select of the store
+	hover.Get()  // a signal
+	active.Get() // c.WindowActive()
+	return struct{}{}
+}, func(struct{}, struct{}) { restartClock() }, nil)
+```
+
+`compute` 只在它读取的内容变化后再次运行：信号在 `Set` 相等的值时不唤醒任何东西，记忆值和 `Select` 算出相同的值也不唤醒，所以 `apply` 运行的次数与使用结构体时相同，每批变化一次。在那里读取 store 的 `Select` 或记忆值，而不是它的 `Get`：类型无法用 `==` 比较的 store 每次 `Update` 都会唤醒。`apply` 需要这些值时，从 `compute` 返回它们（一个结构体，或一个值），并使用 `ui.Watch`。
+
 `ui.Effect(fn)` 在一步之中读取并行动，它读取的每个信号都会让它订阅：用于边读边做的工作，例如把一个值画到窗口之外的某处。它不可以写入信号；读取未就绪的异步值时，它在那里停下（只完成了一部分），值到来时再次运行。
 
 **计算只跟随它上一次运行读取的内容。** `Watch` 的 compute、`Effect`、记忆值或绑定，只有在上一次运行读取过的信号或记忆值变化时才会再次运行。它读取的普通 Go 值不会被跟随，所以在读取任何信号之前因这样的值而返回的 compute，可能最终什么也不依赖：
