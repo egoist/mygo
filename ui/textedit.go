@@ -124,6 +124,8 @@ type textEdit struct {
 	lineMeasured float32
 	submit       func()
 	readOnly     bool
+	// noInputMethod keeps input methods out (TextInputElement.InputMethod).
+	noInputMethod bool
 	// maxLen is the most UTF-16 units the user may make the text
 	// (MaxLength), none when <= 0; onPaste sees a paste first (OnPaste).
 	maxLen  int

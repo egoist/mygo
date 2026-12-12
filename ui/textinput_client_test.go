@@ -77,6 +77,32 @@ func TestWidgetCompositionCancelLeavesNoUndoStep(t *testing.T) {
 	}
 }
 
+// An input with InputMethod(false), as a field a security key types a
+// one-time code into, keeps input methods out: keys type the characters
+// of the keyboard's layout and nothing is composed, a password's too.
+func TestTextInputWithoutInputMethods(t *testing.T) {
+	for _, password := range []bool{false, true} {
+		v := NewSignal("")
+		tt := NewTester(func() {
+			TextInput(v).Password(password).InputMethod(false).Label("code").Style(style.Width(300)).AutoFocus()
+		}, 300, 100)
+		tt.Frame()
+		if active, off := tt.TextInputActive(); !active || !off {
+			t.Fatalf("password %v: takes text %v, keeps input methods out %v; want both", password, active, off)
+		}
+		tt.Compose("c", 1)
+		tt.Type("cc")
+		if v.Peek() != "cc" {
+			t.Fatalf("password %v: typed %q", password, v.Peek())
+		}
+	}
+	tt := NewTester(func() { TextInput(NewSignal("")).Label("words").AutoFocus() }, 300, 100)
+	tt.Frame()
+	if active, off := tt.TextInputActive(); !active || off {
+		t.Fatalf("an input as made: takes text %v, keeps input methods out %v; want input methods in", active, off)
+	}
+}
+
 // A password tells input methods none of its text, yet takes what they
 // type; a read-only input turns them off, and a client kept from before
 // edits it no more.
