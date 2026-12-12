@@ -4,7 +4,8 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
+
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // A menu built from an async value that has not landed holds, as a binding
@@ -32,13 +33,9 @@ func TestMenuButtonBuildHoldsOnAsync(t *testing.T) {
 		t.Fatalf("menu %q before its items landed", tt.Menu())
 	}
 	close(release)
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		tt.Frame()
-		tt.Click("Edit")
-		if tt.Menu() != nil {
-			break
-		}
-	}
+	wait.Until(t, "the items posted", tt.h.pending)
+	tt.Frame()
+	tt.Click("Edit")
 	if !slices.Equal(tt.Menu(), []string{"Copy"}) {
 		t.Fatalf("menu %q after its items landed", tt.Menu())
 	}
