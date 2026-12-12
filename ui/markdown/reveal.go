@@ -71,8 +71,8 @@ type revealMark struct {
 
 // step returns how much of src shows this frame, and whether more is to
 // come in. edited, computed by the caller from rs, says src does not
-// extend what showed: it cannot also be told apart by comparing here,
-// which would scan the shown prefix a second time.
+// extend what showed; step trusts it rather than scanning the shown
+// prefix a second time.
 func (rs *revealState) step(now time.Time, src string, streaming bool, r *Reveal, edited bool) (int, bool) {
 	if r == nil {
 		r = &DefaultReveal
