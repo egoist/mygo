@@ -109,6 +109,32 @@ func TestCancelCallOfACallThatRan(t *testing.T) {
 	}
 }
 
+// The same late cancel twice, as a redelivered batch can send: the
+// second must find the tombstone too. Deleting it on the first would
+// wait in canceledEarly for a call that already ran, filling it to
+// its cap with duplicates until a genuine early cancel is dropped.
+func TestCancelCallOfACallThatRanTwice(t *testing.T) {
+	w := &Window{}
+	for id := int64(1); id <= maxCanceledEarly; id++ {
+		w.addCancel(id, "tok", func() {})
+		w.removeCancel(id, "tok")
+		w.cancelCall(id, "tok")
+		w.cancelCall(id, "tok")
+	}
+	if len(w.canceledEarly) != 0 {
+		t.Errorf("the window waits for %d cancels of calls that ran", len(w.canceledEarly))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.cancelCall(maxCanceledEarly+2, "tok")
+	w.addCancel(maxCanceledEarly+2, "tok", cancel)
+	select {
+	case <-ctx.Done():
+	default:
+		t.Fatal("the call was not canceled")
+	}
+}
+
 // A page that navigates while a cancelable call runs: the call ends after
 // the new page's bookkeeping began, and must not write to it.
 func TestCancelCallPageReloaded(t *testing.T) {
