@@ -20,4 +20,10 @@ func TestIOSBundlePathStaysInDir(t *testing.T) {
 			t.Errorf("name %q: bundle %q is not directly in %q", name, bundle, dir)
 		}
 	}
+	if got := iosBundlePath(dir, &Config{Name: "My App"}); got != filepath.Join(dir, "My App.app") {
+		t.Errorf("a plain name: bundle %q, want %q", got, filepath.Join(dir, "My App.app"))
+	}
+	if got := iosBundlePath(dir, &Config{}); got != filepath.Join(dir, "app.app") {
+		t.Errorf("an empty name: bundle %q, want %q", got, filepath.Join(dir, "app.app"))
+	}
 }
