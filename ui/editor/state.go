@@ -90,11 +90,14 @@ type State struct {
 	// anywhere to scroll, rather than only while the pointer is over the
 	// editor or drags a thumb, as ui's KeepScrollbars does for a scroll
 	// container; they look the same either way.
+	// NoScrollbarCarets hides the carets' marks on the vertical bar while
+	// keeping its thumb and the marks of changes, matches and diagnostics.
 	// NoScrollbars takes the scroll bars away, with the marks of changes,
 	// matches and diagnostics on them, and their room, which goes to the
 	// text; the wheel, the keys and SetScrollY still scroll it.
-	KeepScrollbars bool
-	NoScrollbars   bool
+	KeepScrollbars    bool
+	NoScrollbars      bool
+	NoScrollbarCarets bool
 	// Scrollbar styles the editor's scroll bars, as a theme's
 	// ScrollbarStyle does: their track and thumb colors, the widths of
 	// their bars and thumbs, their corners and shortest thumb. Its zero
@@ -289,7 +292,7 @@ func (st *State) options() options {
 		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
 		wrapGuides: st.WrapGuides, indentGuides: !st.NoIndentGuides,
 		scrollPastEnd: !st.NoScrollPastEnd && !st.FitContent, scrollMargin: scrollMargin,
-		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, scrollbar: st.Scrollbar,
+		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, scrollbarCarets: !st.NoScrollbarCarets, scrollbar: st.Scrollbar,
 		autoClose: !st.NoAutoClose, noCommentAtEnd: st.NoExtendCommentsAtEnd,
 		folding: !st.NoFolding, activeLine: !st.NoActiveLine, cursorShape: st.CursorShape, fitContent: st.FitContent,
 		placeholder: st.Placeholder, label: st.Label, theme: st.Theme, bindings: st.Bindings, multiCursorModifier: st.MultiCursorModifier, gutterMarks: st.GutterMarks,

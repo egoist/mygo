@@ -218,7 +218,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
   commented.
 - `FitContent` sizes the editor to the height of its lines for embedding
   inside a scroll view; find and go-to-line bars stick to the visible top.
-- `KeepScrollbars`, `NoScrollbars`, and `Scrollbar` (`editor.ScrollbarStyle`):
+- `KeepScrollbars`, `NoScrollbars`, and `Scrollbar` (`editor.ScrollbarStyle`);
 
   ```go
   st.Scrollbar = editor.ScrollbarStyle{
@@ -229,6 +229,8 @@ st.OnInput = func(ev editor.InputEvent) bool {
   }
   ```
 
+- `NoScrollbarCarets` hides the caret marks on the vertical scroll bar while
+  keeping its thumb and the marks of changes, matches, and diagnostics.
 - `Font` (`editor.Font`) and `LineHeight` (13 DIP monospace, 1.5× by default).
 - `CursorShape` (`CursorBar`, `CursorBlock`, `CursorUnderline`, `CursorNone`).
 - `DiffBase` (`*editor.Buffer`) shows added/changed/deleted markers in the
