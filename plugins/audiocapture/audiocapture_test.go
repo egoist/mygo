@@ -417,6 +417,42 @@ func TestRecorderVADSpeechOnsetAdaptiveFloorAndTimeout(t *testing.T) {
 	}
 }
 
+// A recording that ends in the middle of speech detects none anymore,
+// however it ends.
+func TestRecorderNotSpeakingOnceEnded(t *testing.T) {
+	for name, end := range map[string]func(*Recorder) error{
+		"Stop":  (*Recorder).Stop,
+		"Close": (*Recorder).Close,
+	} {
+		t.Run(name, func(t *testing.T) {
+			speech := make(chan struct{})
+			rec, err := Open(Options{
+				Format:        PresetSpeech,
+				Backend:       NewToneBackend(440, 0.5, PresetSpeech, 0, false),
+				VAD:           &VADOptions{},
+				OnSpeechStart: func(time.Duration) { close(speech) },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rec.Close()
+			if err := rec.Start(); err != nil {
+				t.Fatal(err)
+			}
+			wait.For(t, "speech", speech)
+			if !rec.Speaking() {
+				t.Fatal("not speaking once speech started")
+			}
+			if err := end(rec); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Speaking() {
+				t.Fatal("still speaking once the recording ended")
+			}
+		})
+	}
+}
+
 func TestRecorderConcurrentReadsAndNoDuplicateFrames(t *testing.T) {
 	const totalFrames = 32_000
 	src := make([]float32, totalFrames)

@@ -1,10 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<!-- The five "!" of MyGO!!!!!, in its members' colors, leaning as in the wordmark. -->
-<rect width="60" height="60" x="2" y="2" rx="14" fill="#1c1c22"/>
-<rect width="59" height="59" x="2.5" y="2.5" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
-<g fill="#77bbdd" transform="rotate(-3 11 48.5)"><rect x="7.8" y="15" width="6.4" height="24" rx="3.2"/><circle cx="11" cy="48.5" r="3.9"/></g>
-<g fill="#ff8899" transform="rotate(2 21.5 48.5)"><rect x="18.3" y="11" width="6.4" height="28" rx="3.2"/><circle cx="21.5" cy="48.5" r="3.9"/></g>
-<g fill="#77dd77" transform="rotate(-1.5 32 48.5)"><rect x="28.8" y="18" width="6.4" height="21" rx="3.2"/><circle cx="32" cy="48.5" r="3.9"/></g>
-<g fill="#ffdd88" transform="rotate(2.5 42.5 48.5)"><rect x="39.3" y="13" width="6.4" height="26" rx="3.2"/><circle cx="42.5" cy="48.5" r="3.9"/></g>
-<g fill="#7777aa" transform="rotate(-2 53 48.5)"><rect x="49.8" y="16" width="6.4" height="23" rx="3.2"/><circle cx="53" cy="48.5" r="3.9"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- One "!" in MyGO!!!!!'s members' colors, leaning as the wordmark's first. -->
+<defs><clipPath id="bar"><rect x="208" y="74" width="96" height="260" rx="48"/></clipPath></defs>
+<rect width="480" height="480" x="16" y="16" rx="112" fill="#1c1c22"/>
+<rect width="472" height="472" x="20" y="20" rx="108" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="8"/>
+<g transform="translate(256 244) scale(1.15) translate(-256 -256) rotate(-9 256 256)">
+<g clip-path="url(#bar)">
+<rect x="208" y="74" width="96" height="52.5" fill="#77bbdd"/>
+<rect x="208" y="126" width="96" height="52.5" fill="#ff8899"/>
+<rect x="208" y="178" width="96" height="52.5" fill="#77dd77"/>
+<rect x="208" y="230" width="96" height="52.5" fill="#ffdd88"/>
+<rect x="208" y="282" width="96" height="52" fill="#7777aa"/>
+</g>
+<circle cx="256" cy="410" r="50" fill="#fff"/>
+</g>
 </svg>
