@@ -173,6 +173,10 @@ type window struct {
 	clip    id
 	pane    id
 	mask    id
+	// clipsToVisible tells that WebKit paints only the part of the page
+	// that shows and what each placement prepares around it (prepare),
+	// rather than the whole page, for a web view with ScrollToContainer.
+	clipsToVisible bool
 	// pointerIn tells that the page of a web view has the pointer, where
 	// nothing the content painted covers it.
 	pointerIn bool
