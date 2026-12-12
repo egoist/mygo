@@ -317,6 +317,10 @@ func (ed *editor) activeGuide(f *frame, line int) {
 		return
 	}
 	level := (in - 1) / tab
+	// A scoped theme may resolve a themed border differently at paint time.
+	if level == 0 && ed.hasGutterBorder() && ed.o.theme != nil && !ed.o.theme.GutterBorder.Themed() {
+		return
+	}
 	from, to := line, line
 	for from > 0 && line-from < 2000 {
 		if ed.lineIndent(from-1) <= level*tab {

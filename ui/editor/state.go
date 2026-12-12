@@ -441,8 +441,8 @@ func (st *State) LineTop(line int) float64 {
 	return st.ed.view.heights.top(line)
 }
 
-// TextX returns where the text starts in the editor's box, right of the
-// gutter, in DIPs, as the last frame laid it out. Unlike a Rect, it stays
+// TextX returns where the text starts in the editor's content box, right
+// of the gutter, in DIPs, as the last frame laid it out. Unlike a Rect, it stays
 // as the text scrolls sideways: what belongs to a line rather than to a
 // place in it, as a mark beside its number, is drawn left of TextX at the
 // Y of the line's Rect.
