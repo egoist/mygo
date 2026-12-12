@@ -4,7 +4,10 @@ import "github.com/egoist/mygo/internal/reactive"
 
 // Signal holds a value that the elements and memos reading it follow.
 // Get reads it, and subscribes what is being bound or computed; Set
-// changes it, waking what reads it, once per batch of changes.
+// changes it, waking what reads it, once per batch of changes. The zero
+// Signal holds the zero value, ready to use as a field of a model kept by
+// pointer: each of its Sets wakes what reads it, as NewSignalFunc(v,
+// nil)'s; NewSignal's compares with ==. It must not be copied once used.
 //
 // Its methods (go doc github.com/egoist/mygo/internal/reactive.Signal tells more):
 //
@@ -69,7 +72,9 @@ type Selector[K comparable] = reactive.Selector[K]
 // and Selects in a component's body read once, and are reported in
 // development. A part that a view reads, changed outside Update through
 // a pointer or a slice a read handed out, is reported as the next Update
-// starts. See docs/ui/data.md.
+// starts. The zero Store holds the zero value, ready to use as a field
+// of a model kept by pointer (&App{}), and must not be copied once used
+// (go vet reports a copy). See docs/ui/data.md.
 //
 // Its methods (go doc github.com/egoist/mygo/internal/reactive.Store tells more):
 //
