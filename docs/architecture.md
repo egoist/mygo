@@ -1289,7 +1289,12 @@ exclude `ios` and `android`, which their constraints otherwise include.
   (`gl.Window.Detach`), keeping the context with its programs, atlases and
   textures; the first frame on the next ANativeWindow makes an EGL surface
   for it with the saved configuration and makes the same context current
-  (`Attach`), and draws whole, in milliseconds. Making the context and
+  (`Attach`), and draws whole, in milliseconds. Later frames draw only
+  what changed where EGL keeps the surface's buffer across a swap (a
+  configuration with `EGL_SWAP_BEHAVIOR_PRESERVED_BIT`, the surface's
+  `EGL_SWAP_BEHAVIOR` set to `EGL_BUFFER_PRESERVED`: `gl.Window.Preserved`,
+  `gl.Renderer.Partial`), and elsewhere whole, or not at all when the
+  scene is the last one's (`gl.Renderer.Unchanged`). Making the context and
   compiling the shaders again took a second or more, past the second
   Android's `SurfaceSyncGroup` waits for the window's first draw, which
   showed black as the app came back (#2055). A renderer that cannot
