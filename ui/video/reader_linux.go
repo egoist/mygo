@@ -16,14 +16,14 @@ import (
 )
 
 // On Linux, a playbin decodes the pictures, video only, into a bin of
-// videoconvert, videoscale and an appsink taking NV12 at the size asked,
-// as stored, which takes them as fast as they decode (sync=false) rather
-// than as they come due; the stream's orientation tag says how Reader
-// turns them upright. (Turned in the pipeline by videoflip, which learns
-// the orientation after the caps are negotiated, they were scaled for the
-// picture before it turned, with borders.) A frame asked for after the last pulls on from it; one
-// before it, or far after, seeks there, accurately and flushing, and pulls
-// from there. The frames' times are of the stream, through their segment.
+// videoconvert and an appsink taking NV12 at the stream's native size
+// (sync=false); sampleImage downscales directly out of the mapped buffer
+// when smaller pictures are asked for, avoiding pipeline rebuilds and
+// scaling skipped frames. The stream's orientation tag says how Reader
+// turns them upright. A frame asked for after the last pulls on from it;
+// one before it, or past a later keyframe, seeks there accurately and
+// flushing, and pulls from there. The frames' times are of the stream,
+// through their segment.
 
 var (
 	gstReaderOnce sync.Once
@@ -86,8 +86,6 @@ type gstReader struct {
 	path            string
 	pipe, sink, bus uintptr
 	inf             readerInfo
-	// w and h are the size the capsfilter asks for, 0 for the video's.
-	w, h int
 	// cur is the sample frame returned last, held, curPTS when it starts;
 	// next the one pulled after it, held back as it starts after the time
 	// asked for. ended says the stream ended; started that the pipeline
@@ -96,6 +94,11 @@ type gstReader struct {
 	curPTS, nextPTS time.Duration
 	started, given  bool
 	ended           bool
+	// keyPTS holds MP4/MOV keyframe presentation times, populated lazily
+	// on the first forward jump so frame never seeks backwards into a GOP
+	// it already decoded.
+	keyScanned bool
+	keyPTS     []time.Duration
 }
 
 func newFrameReader(path string) (frameReader, error) {
@@ -103,8 +106,8 @@ func newFrameReader(path string) (frameReader, error) {
 		return nil, err
 	}
 	r := &gstReader{path: path}
-	// Prerolled once at the video's size, to learn it.
-	if err := r.build(0, 0); err != nil {
+	// Prerolled once at the video's native NV12 size, reused by frame.
+	if err := r.build(); err != nil {
 		r.close()
 		return nil, err
 	}
@@ -162,23 +165,17 @@ func (r *gstReader) orientation() int {
 	return 0
 }
 
-// build makes the pipeline, its pictures w×h (0 for the video's size),
-// and prerolls it.
-func (r *gstReader) build(w, h int) error {
+// build makes the native-size NV12 pipeline and prerolls it.
+func (r *gstReader) build() error {
 	r.close()
-	r.w, r.h = w, h
-	caps := "video/x-raw,format=NV12"
-	if w > 0 && h > 0 {
-		caps += fmt.Sprintf(",width=%d,height=%d,pixel-aspect-ratio=1/1", w, h)
-	}
 	r.pipe = gstElementFactoryMake("playbin", "")
 	var gerr uintptr
-	bin := gstParseBinFromDescription("videoconvert ! videoscale add-borders=false ! capsfilter caps="+caps+" ! appsink name=sink sync=false max-buffers=4 drop=false enable-last-sample=false", true, &gerr)
+	bin := gstParseBinFromDescription("videoconvert ! capsfilter caps=video/x-raw,format=NV12 ! appsink name=sink sync=false max-buffers=4 drop=false enable-last-sample=false", true, &gerr)
 	if gerr != 0 {
 		gErrorFree(gerr)
 	}
 	if r.pipe == 0 || bin == 0 {
-		return fmt.Errorf("%w: GStreamer has no playbin, videoconvert, videoscale or appsink (gst-plugins-base)", ErrUnsupported)
+		return fmt.Errorf("%w: GStreamer has no playbin, videoconvert or appsink (gst-plugins-base)", ErrUnsupported)
 	}
 	r.sink = gstBinGetByName(bin, "sink")
 	// The playbin holds the bin, its video sink, from now on.
@@ -220,12 +217,9 @@ func (r *gstReader) failure() error {
 
 func (r *gstReader) info() readerInfo { return r.inf }
 
-func (r *gstReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duration, error) {
-	if w == r.inf.w && h == r.inf.h {
-		w, h = 0, 0
-	}
-	if !r.started || w != r.w || h != r.h || (r.cur != 0 && (t < r.curPTS || t > r.curPTS+farAhead)) || (r.cur == 0 && r.given) {
-		if err := r.start(t, w, h); err != nil {
+func (r *gstReader) frame(t time.Duration, dw, dh int) (*ui.YUVImage, time.Duration, error) {
+	if r.shouldSeek(t) {
+		if err := r.start(t); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -257,7 +251,7 @@ func (r *gstReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duratio
 	if !moved && r.given {
 		return nil, r.curPTS, nil
 	}
-	img, err := sampleImage(r.cur)
+	img, err := sampleImage(r.cur, dw, dh)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -265,12 +259,40 @@ func (r *gstReader) frame(t time.Duration, w, h int) (*ui.YUVImage, time.Duratio
 	return img, r.curPTS, nil
 }
 
-// start plays the pipeline from t, its pictures w×h (0 for the video's
-// size), dropping what it held.
-func (r *gstReader) start(t time.Duration, w, h int) error {
+// shouldSeek reports whether reaching t is faster by seeking than by
+// decoding forward from r.curPTS. It avoids seeking backwards into the
+// same GOP when keyframes are farther apart than farAhead.
+func (r *gstReader) shouldSeek(t time.Duration) bool {
+	if !r.started || (r.cur == 0 && r.given) {
+		return true
+	}
+	if r.cur == 0 {
+		return false
+	}
+	if t < r.curPTS {
+		return true
+	}
+	const minJumpToCheck = 300 * time.Millisecond
+	if t <= r.curPTS+minJumpToCheck {
+		return false
+	}
+	if !r.keyScanned {
+		r.keyScanned = true
+		if keys, ok := mp4Keyframes(r.path); ok && len(keys) > 0 {
+			r.keyPTS = keys
+		}
+	}
+	if len(r.keyPTS) == 0 {
+		return t > r.curPTS+farAhead
+	}
+	return lastKeyAtOrBefore(r.keyPTS, t) > r.curPTS+250*time.Millisecond
+}
+
+// start plays the pipeline from t, dropping what it held.
+func (r *gstReader) start(t time.Duration) error {
 	r.drop()
-	if w != r.w || h != r.h || r.pipe == 0 {
-		if err := r.build(w, h); err != nil {
+	if r.pipe == 0 {
+		if err := r.build(); err != nil {
 			return err
 		}
 		r.started = false
@@ -328,8 +350,10 @@ func samplePTS(sample uintptr) time.Duration {
 	return time.Duration(pts)
 }
 
-// sampleImage copies a sample's NV12 planes into memory.
-func sampleImage(sample uintptr) (*ui.YUVImage, error) {
+// sampleImage copies a sample's NV12 planes into memory, downsampling
+// directly to dw×dh when smaller than the decoded picture to avoid
+// allocating and copying full-resolution planes for thumbnails.
+func sampleImage(sample uintptr, dw, dh int) (*ui.YUVImage, error) {
 	buf, caps := gstSampleGetBuffer(sample), gstSampleGetCaps(sample)
 	if buf == 0 || caps == 0 {
 		return nil, errors.New("video: a picture without data")
@@ -362,13 +386,21 @@ func sampleImage(sample uintptr) (*ui.YUVImage, error) {
 		return nil, errors.New("video: a picture smaller than its size")
 	}
 	data := unsafe.Slice((*byte)(mi.data), mi.size)
-	img := newNV12(w, h, ui.BT709, rng == 1) // GST_VIDEO_COLOR_RANGE_0_255
+	mat := ui.BT709
 	switch gstMatrix(matrix, h) {
 	case scene.BT601:
-		img.Matrix = ui.BT601
+		mat = ui.BT601
 	case scene.BT2020:
-		img.Matrix = ui.BT2020
+		mat = ui.BT2020
 	}
+	full := rng == 1 // GST_VIDEO_COLOR_RANGE_0_255
+	if dw > 0 && dh > 0 && dw <= w && dh <= h && (dw < w || dh < h) {
+		img := newNV12(dw, dh, mat, full)
+		boxLuma(img.Planes[0], img.Strides[0], dw, dh, data[offset[0]:], stride[0], w, h)
+		boxChroma(img.Planes[1], img.Strides[1], (dw+1)/2, (dh+1)/2, data[offset[1]:], stride[1], cw, ch)
+		return img, nil
+	}
+	img := newNV12(w, h, mat, full)
 	rows := [2]struct{ bytes, n int }{{w, h}, {2 * cw, ch}}
 	for p, pl := range rows {
 		for y := range pl.n {
