@@ -165,6 +165,24 @@ func todosView(st *ui.Store[Model]) {
 
 一部分如何判断自己变化了，取决于它的类型。不包含指针、切片、map、接口、通道或函数的类型（如上面的 `Todo`）用 `==` 比较（指向这种类型的指针按它指向的值比较），因此读取它在变化之前不花任何代价。其他部分（如模型本身）在每次到达它们的 `Update` 时都可能已经变化：它们的读取者会运行，而它们的 `Select` 只在值变化时才唤醒。通过行的 store 的 `Select` 读取行，而不是通过整个模型的，这样一行的变化只运行这一行的绑定。
 
+包含函数、切片或 map 的类型（例如提示条，它的按钮运行函数）可以用 `Equal` 方法自己说明何时变化，就像 `time.Time` 那样。store 中这种类型的部分，以及在它的列表上用 `ForStore` 得到的每一行，于是都用 `Equal` 比较，不再在每次 `Update` 时都算作已变化，因此改变一个条目的 `Update` 只运行那一行的绑定：
+
+```go
+type Toast struct {
+	ID      int
+	Text    string
+	Buttons []Button // each with a Title and a Run func
+}
+
+// Equal compares what a toast shows, not the funcs its buttons run.
+func (t Toast) Equal(o Toast) bool {
+	return t.ID == o.ID && t.Text == o.Text &&
+		slices.EqualFunc(t.Buttons, o.Buttons, func(a, b Button) bool { return a.Title == b.Title })
+}
+```
+
+方法是 `func (T) Equal(T) bool`（也可以定义在 `*T` 上）。`Equal` 忽略的内容仍会到达 store：行的 store 给出条目当前的样子，包括它的新函数，但不会为这些函数唤醒任何东西。`Equal` 把值与上次通知的值的浅拷贝比较，浅拷贝与它共享切片和 map，所以 `Update` 改变 `Equal` 读取的切片时，要替换这个切片（`t.Buttons = append(t.Buttons[:len(t.Buttons):len(t.Buttons)], b)`），而不是原地写入它的元素：那样的写入 `Equal` 在两边都会看到。
+
 ### 协调新数据
 
 服务器再次发来整个列表时，用 `ui.Reconcile` 把它放进 store，按键协调，就像 Solid 2 中的 `reconcile(value, key)`：键仍在的条目保留它们的身份，只在不同处取新值，因此未变条目的行不会被唤醒，新键创建行，消失的键移除它们的行：
