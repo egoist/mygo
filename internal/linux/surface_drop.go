@@ -91,7 +91,7 @@ func initDropCallbacks() {
 	cbDropMotion = purego.NewCallback(func(target, drop ptr, x, y float64, data ptr) int32 { return over(drop, x, y, data) })
 	cbDropLeave = purego.NewCallback(func(target, drop, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: &platform.DataDragEvent{}})
+			s.dataDragLeave()
 		}
 	})
 	cbDropDrop = purego.NewCallback(func(target, drop ptr, x, y float64, data ptr) bool {
@@ -101,6 +101,9 @@ func initDropCallbacks() {
 		}
 		d, from := gtkOffer(drop)
 		if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Drag: d}) {
+			if d.TrackHover {
+				s.dataDragLeave()
+			}
 			return false
 		}
 		if len(d.Data.Formats()) > 0 {
@@ -122,6 +125,9 @@ func initDropCallbacks() {
 			}
 		}
 		if len(order) == 0 {
+			if d.TrackHover {
+				s.dataDragLeave()
+			}
 			gdkDropFinish(drop, 0)
 			gObjectUnref(drop2.drop)
 			return true
@@ -194,6 +200,8 @@ func (s *surface) dropRead(drop *gtkDataDrop, mime string, formats []transfer.Fo
 	if !drop.failed && !s.w.closed {
 		drop.event.Data = transfer.New(transfer.NewItem(drop.reps...))
 		taken = s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: drop.x, Y: drop.y, Drag: drop.event})
+	} else if drop.event.TrackHover && !s.w.closed {
+		s.dataDragLeave()
 	}
 	gdkDropFinish(drop.drop, dropAction(taken, drop.event.Operation))
 	gObjectUnref(drop.drop)
@@ -338,6 +346,10 @@ func (s *surface) cancelPendingDrop() {
 		gdkDropFinish(d.drop, 0)
 		gObjectUnref(d.drop)
 	}
+}
+
+func (s *surface) dataDragLeave() {
+	s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: &platform.DataDragEvent{}})
 }
 
 func (s *surface) fileDragOver(x, y float64) bool {
