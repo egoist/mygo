@@ -118,7 +118,7 @@ func TestReaderKeyframes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []int{0}
-	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "windows" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "windows" || runtime.GOOS == "linux" {
 		want = []int{0, 15, 30, 45}
 	}
 	if !slices.Equal(frames, want) {
@@ -153,7 +153,7 @@ func TestReaderKeyframesRotated(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCount := 1
-	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "windows" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "windows" || runtime.GOOS == "linux" {
 		wantCount = 5
 	}
 	if len(times) != wantCount {

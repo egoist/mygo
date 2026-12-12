@@ -510,7 +510,7 @@ func (r *mfReader) shouldSeek(t time.Duration) bool {
 	if len(r.keyPTS) == 0 {
 		return t > r.curPTS+farAhead
 	}
-	kf := r.lastKeyAtOrBefore(t)
+	kf := lastKeyAtOrBefore(r.keyPTS, t)
 	// Seek only when the keyframe for t is far enough ahead of curPTS
 	// that skipping intermediate frames beats the cost of a seek.
 	return kf > r.curPTS+250*time.Millisecond
@@ -565,23 +565,6 @@ func (r *mfReader) ensureKeyIndex() {
 			r.keyPTS = append(r.keyPTS, at)
 		}
 	}
-}
-
-// lastKeyAtOrBefore returns the largest keyframe PTS <= t, or -1 if none.
-func (r *mfReader) lastKeyAtOrBefore(t time.Duration) time.Duration {
-	lo, hi := 0, len(r.keyPTS)
-	for lo < hi {
-		mid := int(uint(lo+hi) >> 1)
-		if r.keyPTS[mid] <= t {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	if lo == 0 {
-		return -1
-	}
-	return r.keyPTS[lo-1]
 }
 
 // seek has the reader read from the keyframe before t.

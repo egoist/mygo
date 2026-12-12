@@ -173,9 +173,9 @@ func (r *Reader) Frame(t time.Duration) (*ui.YUVImage, time.Duration, error) {
 // that decode on their own, in order, and the time each starts, until fn
 // returns false or the video ends: pictures across a whole video, as
 // thumbnails want, many times faster than Frame at times across it, as
-// nothing between keyframes decodes. Where the system's decoder does not
-// decode keyframes alone (Linux), the pictures are Frame's every
-// KeyframeSpacing instead. The pictures are the caller's to keep. fn
+// nothing between keyframes decodes. Where a backend does not decode
+// keyframes alone, the pictures are Frame's every KeyframeSpacing
+// instead. The pictures are the caller's to keep. fn
 // must not use the reader: it holds it until Keyframes returns, after
 // which Frame goes on from where it was.
 func (r *Reader) Keyframes(fn func(img *ui.YUVImage, at time.Duration) bool) error {
