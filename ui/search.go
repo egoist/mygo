@@ -119,10 +119,15 @@ func matching(options []string, query string) []string {
 // among them and Enter takes one, as does a click; Enter on none is the
 // input's OnSubmit, and Escape closes them. suggestions is a slice, or a
 // function, signal or memo giving one, which the suggestions follow as it
-// changes. Name it with Label.
+// changes. Name it with Label. Nothing shows until something is typed,
+// unless options say OpenOnClick.
 //
 //	ui.Autocomplete(app.city, cities).Label("City")
-func Autocomplete[V ListValue[string]](value *Signal[string], suggestions V) *TextInputElement {
+func Autocomplete[V ListValue[string]](value *Signal[string], suggestions V, options ...AutocompleteOptions) *TextInputElement {
+	var o AutocompleteOptions
+	if len(options) > 0 {
+		o = options[0]
+	}
 	c := cur()
 	input := TextInput(value)
 	input.AutoComplete(AutoCompleteList)
@@ -131,18 +136,34 @@ func Autocomplete[V ListValue[string]](value *Signal[string], suggestions V) *Te
 	cb.themedOptions(func() []string {
 		v := cb.Filter()
 		if strings.TrimSpace(v) == "" {
-			return nil
+			if !o.OpenOnClick {
+				return nil
+			}
+			return readListNow[string](suggestions)
 		}
 		all := readListNow[string](suggestions)
 		var shown []string
-		for _, o := range matching(all, v) {
-			if !strings.EqualFold(o, v) {
-				shown = append(shown, o)
+		for _, s := range matching(all, v) {
+			if !strings.EqualFold(s, v) {
+				shown = append(shown, s)
 			}
 		}
 		return shown
 	})
 	return input
+}
+
+// AutocompleteOptions are how an Autocomplete shows its suggestions. The
+// zero options show them only as the user types.
+type AutocompleteOptions struct {
+	// OpenOnClick shows all the suggestions as the field is clicked, or
+	// Down or Up is pressed, and as what was typed is taken out, as
+	// Base UI's Autocomplete with openOnInputClick and an input's
+	// datalist in browsers: for a field taking free text whose user picks
+	// among values they may not know, as a filter or an ID. None is
+	// highlighted for a click, the first or the last for Down or Up, and
+	// typing then shows those containing what was typed, as without it.
+	OpenOnClick bool
 }
 
 // TokenFieldElement is a TokenField: the field, which Style lays out and
