@@ -257,6 +257,17 @@ func (t *TextInputElement) ReadOnly[V BoolValue](v V) *TextInputElement {
 	return t
 }
 
+// InputMethod sets whether the system's input methods compose text in
+// the input, as they do by default. Turned off, keys type the characters
+// of the keyboard's layout and nothing is composed, as a field that a
+// security key types a one-time code into wants with a Chinese input
+// method on. Browsers, which cannot turn input methods off, and iOS and
+// Android ignore it: input methods compose there still.
+func (t *TextInputElement) InputMethod(on bool) *TextInputElement {
+	t.ed.noInputMethod = !on
+	return t
+}
+
 // Password hides what the input holds while v is true: it shows a bullet
 // for each character, copies and cuts nothing, tells input methods and
 // assistive technology none of its text (which sees a password field)

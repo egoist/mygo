@@ -792,7 +792,8 @@ Besides the polls in [What 1.0 leaves out](#what-10-leaves-out):
 | `el.WindowDoubleClicked()` | `el.OnWindowDoubleClick(fn)` |
 | `el.OnChange(fn)`, `el.SetChanged()` | the same, the user's edits alone; `ui.Watch` or `ui.Effect` on the signal follow the app's writes too |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`, `ComboboxParts.Highlighted()` |
-| `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret`, `InputMethod(on)` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
+| `el.HandleInput(fn)`, `HandleTextInput(client)`, `TextCaret(r)`, `TextAnchorCaret` | `OnPointer`, `OnKey`, `OnScroll`, `OnPinch`, `OnTouch`; `el.TextInputClient(client)`, `el.TextClient(tc)` |
+| `el.InputMethod(on)` | `TextInput(v).InputMethod(on)`; an editor of its own: `ui.TextInputOptions`' `NoInputMethod()` on its `TextInputClient` |
 | `InputEvent`'s `DX`, `DY`, `Momentum`, `Precise`, `Scale`, `Rotation`, `PhysicalKey`, `Start`, `End`, `Time`; `InputPointerMove`, `InputScroll`, `InputSelect`, `InputZoom` | `ui.ScrollEvent` (`OnScroll`), `ui.Pinch` (`OnPinch`), `KeyEvent.Physical` and `InputEvent.Physical` (use `OnPointer`, `OnScroll`, `OnPinch` instead of the removed `InputKind` constants) |
 
 ```go
