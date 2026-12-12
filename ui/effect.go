@@ -415,9 +415,25 @@ func (el Element) Cache() Element {
 // accessibility do not change: only what shows.
 //
 //	ui.Box().Style(card).Blur(func() float64 { return 8 * hidden.Get() })
+//
+// A run of a RichText (a Text, Textf or Link inside it) blurs its words
+// alone, where they are in the lines or where its Pose shows them, the
+// words beside them crisp and the lines laid out as they were: a title
+// whose letters come into focus one by one. Its words render into their
+// layer again each time the paragraph paints.
+//
+//	ui.RichText(func() {
+//		for i, r := range "Title" {
+//			ui.Text(string(r)).Blur(func() float64 { return 8 * (1 - shown(i)) })
+//		}
+//	})
 func (el Element) Blur[V FloatValue](sigma V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		run := e.n(id).kind == kindRun
+		if run {
+			blurRuns()
+		}
 		bindFloat(sigma, func(v float64) {
 			if el.node() == 0 {
 				return
@@ -425,10 +441,15 @@ func (el Element) Blur[V FloatValue](sigma V) Element {
 			st := e.layer(id)
 			if b := max(float32(v), 0); b != st.blur {
 				st.blur = b
-				// The blur alone, of what the layer holds.
+				// The blur alone, of what the layer holds; a run's
+				// paragraph paints its words again (richtext_blur.go).
 				e.mark(id, dirtyRedraw)
 			}
 		})
+		if run && e.inline != nil {
+			// Its paragraph paints it apart from the others.
+			e.inline.runChanged(id)
+		}
 	}
 	return el
 }
@@ -711,6 +732,10 @@ func (e *engine) reach(id nodeID, layer bool) float32 {
 			}
 			blur = max(blur, fx.blur)
 		}
+	}
+	if runsBlur != nil && e.n(id).kind == kindText {
+		// Its blurred runs' (richtext_blur.go).
+		blur = max(blur, runsBlur(e, id))
 	}
 	// A blur of sigma reaches three of it out, as its layer does.
 	return r + 3*blur

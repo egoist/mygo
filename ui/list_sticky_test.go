@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -101,5 +102,66 @@ func TestStickyReveal(t *testing.T) {
 	}
 	if p := tt.e.shownBox(tip.node()); p.X != c.X || p.Y != c.Y+30 {
 		t.Errorf("attached to the cell at %v, %v, at %v, %v", c.X, c.Y, p.X, p.Y)
+	}
+}
+
+// Headers are not chosen by Shift-extending across them, Cmd+A, or
+// type-ahead, in lists or tables choosing cells.
+func TestListHeaderSkippedByRangeAllAndTypeAhead(t *testing.T) {
+	names := []string{"Today", "alpha", "beta", "Yesterday", "gamma", "Add"}
+	isHeader := func(i int) bool { return i == 0 || i == 3 || i == 5 }
+
+	sel := NewSignal(-1)
+	set := NewSet[int]()
+	tt := NewTester(func() {
+		List(ints(len(names)), self, func(i int, r ListRow) {
+			Text(names[i])
+		}).RowHeight(24).Select(sel).SelectMany(set).Header(isHeader).RowLabel(func(i int) string { return names[i] })
+	}, 300, 300)
+
+	tt.Click("alpha")
+	tt.Key(Shift, KeyDown)
+	tt.Key(Shift, KeyDown)
+	if got := chosenKeys(set); !slices.Equal(got, []int{1, 2, 4}) {
+		t.Errorf("Shift+Down across header chose %v, want [1 2 4]", got)
+	}
+	tt.Click("alpha")
+	clickWith(tt, "gamma", Shift)
+	if got := chosenKeys(set); !slices.Equal(got, []int{1, 2, 4}) {
+		t.Errorf("Shift-click across header chose %v, want [1 2 4]", got)
+	}
+	tt.Key(Cmd, KeyA)
+	if got := chosenKeys(set); !slices.Equal(got, []int{1, 2, 4}) {
+		t.Errorf("Cmd+A with headers chose %v, want [1 2 4]", got)
+	}
+	// Type-ahead skips headers whose label matches ("Today", "Yesterday").
+	tt.Click("alpha")
+	tt.Key(0, KeyT)
+	if sel.Peek() != 1 || !slices.Equal(chosenKeys(set), []int{1}) {
+		t.Errorf("type-ahead 't' matched header: sel %d, set %v", sel.Peek(), chosenKeys(set))
+	}
+
+	// Table with CellSelect and RowHeader "#" select-all also excludes headers.
+	tset := NewSet[int]()
+	cells := NewSignal(ColumnRange{})
+	cols := []TableColumn{{Title: "#", RowHeader: true, Width: 36, Fixed: true}, {Title: "Name"}}
+	t2 := NewTester(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Table(ints(len(names)), self, cols, func(row, col int) {
+				if isHeader(row) && col == 0 || !isHeader(row) && col == 1 {
+					Text(names[row])
+				}
+			}).SelectMany(tset).CellSelect(cells).Header(isHeader)
+		})
+	}, 300, 300)
+	t2.Click("alpha")
+	t2.Key(Cmd, KeyA)
+	if got := chosenKeys(tset); !slices.Equal(got, []int{1, 2, 4}) || !cells.Peek().All {
+		t.Errorf("Table Cmd+A with headers: rows %v, cells %+v; want [1 2 4], All=true", got, cells.Peek())
+	}
+	t2.Click("beta")
+	t2.Click("#")
+	if got := chosenKeys(tset); !slices.Equal(got, []int{1, 2, 4}) || !cells.Peek().All {
+		t.Errorf("Table '#' header click with headers: rows %v, cells %+v; want [1 2 4], All=true", got, cells.Peek())
 	}
 }

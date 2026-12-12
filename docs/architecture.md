@@ -2394,7 +2394,8 @@ as in Tauri:
   Apple Events, and SIGINT/SIGTERM alike (`signal_unix.go`; a second signal
   exits immediately).
   When the OS ends the session instead (`AppHandler.Terminating`:
-  `WM_ENDSESSION` on Windows, `applicationWillTerminate:` on macOS), the
+  `WM_ENDSESSION` on Windows, the quit Apple Event's `why?` parameter
+  or `applicationWillTerminate:` on macOS), the
   loop does not stop first: `Application.endSession` calls the same
   listeners, with `QuitEvent.SessionEnding` set and what they prevent
   ignored, then `finish`; it skips them when a quit's sequence ran or is
@@ -5047,7 +5048,16 @@ closed window is retained.
   pointer by the boxes of its runes (`Selection`) and gives it its hover,
   its clicks, its tooltip and its menu; it keeps the focus while Tab
   walks its links, and paints their focus rings. A run's box (`absRect`)
-  is around its words, for its tooltip and the `Tester`. Assistive
+  is around its words, for its tooltip and the `Tester`. A run with a
+  pose or a blur paints apart (`ui/richtext_pose.go`): the paragraph
+  paints the other runs' words, then each such run's under its pose,
+  a blurred one's into a layer of its own (the run's `Element.Blur`
+  state, `ui/richtext_blur.go`) drawn blurred as an element's is; the
+  pointer finds a posed run's words where they show. A pose in 3D is a
+  projective map (`pose3D`), under which the glyphs, or the blurred
+  layer, paint as an element's do in every renderer; with
+  `BackfaceHidden`, a run whose back it turns paints nothing, takes no
+  pointer and reads offscreen (`backTurned`, as `visiblePart`). Assistive
   technology sees the links and the elements that are more than text as
   nodes inside the paragraph's. All of it is reached through
   `engine.inline`, which `RichText` sets, so that apps without one link
