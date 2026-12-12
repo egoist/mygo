@@ -47,8 +47,9 @@ type State struct {
 	// numbers need more digits.
 	GutterDigits int
 	// GutterPadding is the space between the gutter and the text, in DIPs.
-	// Zero uses the default of 4 with a gutter and 8 without one. It moves
-	// the text, not the line numbers or other gutter marks.
+	// Zero uses the default of 4 with a gutter and 8 without one, and a
+	// negative value removes the space. It moves the text, not the line
+	// numbers or other gutter marks.
 	GutterPadding float32
 	// ReadOnly makes the text selectable and copyable, not editable.
 	ReadOnly bool

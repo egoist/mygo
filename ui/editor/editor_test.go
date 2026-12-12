@@ -1352,6 +1352,12 @@ func TestCodeEditorGutterPadding(t *testing.T) {
 		t.Fatalf("text click caret = %+v, want line 1 column 0", got)
 	}
 
+	st.GutterPadding = -1
+	ct.tt.Frame()
+	if st.TextX() != ed.gutterW {
+		t.Fatalf("negative gutter padding: origin = %v, want the gutter's edge %v", st.TextX(), ed.gutterW)
+	}
+
 	st.GutterPadding = 0
 	st.LineNumbers = LineNumbersOff
 	st.NoFolding = true

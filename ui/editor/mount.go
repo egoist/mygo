@@ -623,6 +623,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.color(bs.Hover)
 	h.color(bs.Active)
 	h.int(o.minDigits)
+	h.f32(o.gutterPad)
 	h.bool(o.signs)
 	h.bool(o.diffBase != nil)
 	h.bool(ed.toggledWrap)

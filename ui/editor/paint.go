@@ -37,8 +37,8 @@ func (ed *editor) layout(w, h, scale float32) {
 	v := &ed.view
 	v.setStyle(ed.o.font, ed.o.lineHeight, scale, ed.tabSize())
 	ed.gutterW = ed.gutterWidth()
-	pad := ed.o.gutterPad
-	if pad <= 0 {
+	pad := max(ed.o.gutterPad, 0)
+	if ed.o.gutterPad == 0 {
 		pad = 4
 		if ed.gutterW == 0 {
 			pad = 8

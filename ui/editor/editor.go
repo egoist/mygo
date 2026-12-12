@@ -81,7 +81,8 @@ type options struct {
 	scrollbar                      ScrollbarStyle
 	// minDigits is how many digits the gutter has room for at least.
 	minDigits int
-	// gutterPad is the space after the gutter; zero uses the default.
+	// gutterPad is the space after the gutter: zero uses the default,
+	// a negative value none.
 	gutterPad float32
 	// sharedScroll scrolls the sides of a split diff together.
 	sharedScroll *sharedScroll
