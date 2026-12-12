@@ -86,9 +86,10 @@ const (
 	pixelFormatRGBA16Float = 115
 	pixelFormatRGBA32Float = 125
 
-	// gpuFamilyMac2 is MTLGPUFamilyMac2, gpuFamilyApple10
-	// MTLGPUFamilyApple10.
+	// gpuFamilyMac2 is MTLGPUFamilyMac2, gpuFamilyApple4 is MTLGPUFamilyApple4,
+	// gpuFamilyApple10 is MTLGPUFamilyApple10.
 	gpuFamilyMac2    = 2002
+	gpuFamilyApple4  = 1004
 	gpuFamilyApple10 = 1010
 
 	usageShaderRead   = 1
@@ -456,7 +457,10 @@ type Renderer struct {
 	// is why they cannot.
 	wide, layerWide bool
 	layerReadable   bool
-	wideErr         error
+	// layerOpaque says the layer is marked opaque, and opaqueBefore that
+	// the last frame rendered could have been (setLayerOpaque).
+	layerOpaque, opaqueBefore bool
+	wideErr                   error
 	// layer is the CAMetalLayer in superlayer, the view's.
 	layer, superlayer id
 	w, h              int
@@ -643,9 +647,11 @@ func (r *Renderer) init() (err error) {
 	// Specialized pipelines compile on a worker while frames draw: a
 	// Haswell GPU on macOS 14 (through OpenCore Legacy Patcher) hung in
 	// a frame drawn while two of them compiled (#1566). GPUs older than
-	// the Mac2 family keep to the general pipeline, from the first frame.
+	// the Mac2 or Apple4 family keep to the general pipeline, from the
+	// first frame.
 	families := respondsTo(r.device, "supportsFamily:")
-	r.canSpecialize = families && byte(send(r.device, "supportsFamily:", gpuFamilyMac2)) != 0
+	r.canSpecialize = families && (byte(send(r.device, "supportsFamily:", gpuFamilyMac2)) != 0 ||
+		byte(send(r.device, "supportsFamily:", gpuFamilyApple4)) != 0)
 	r.maxTexture = 16384
 	if families && byte(send(r.device, "supportsFamily:", gpuFamilyApple10)) != 0 {
 		r.maxTexture = 32768
@@ -793,6 +799,30 @@ func (r *Renderer) setLayerReadable(on bool) bool {
 	flushTransactions()
 	r.layerReadable = true
 	return true
+}
+
+// setLayerOpaque marks the CAMetalLayer opaque while frames fill it with
+// an opaque background and have no holes for the views under it, so that
+// Core Animation neither blends it with what is under it nor keeps it from
+// being shown directly. A layer that was not opaque becomes so one such
+// frame later: until this frame presents, the last one, whose holes or
+// rounded corners showed what is under the layer, would show black there.
+func (r *Renderer) setLayerOpaque(on bool) {
+	on, r.opaqueBefore = on && r.opaqueBefore, on
+	if on == r.layerOpaque || r.layer == 0 {
+		return
+	}
+	v := uintptr(0)
+	if on {
+		v = 1
+	}
+	tx := class("CATransaction")
+	send(tx, "begin")
+	send(tx, "setDisableActions:", 1)
+	send(r.layer, "setOpaque:", v)
+	send(tx, "commit")
+	flushTransactions()
+	r.layerOpaque = on
 }
 
 // blendMode is how a pipeline blends the shader's colors with the target.
@@ -1895,6 +1925,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 	}
 	changed := r.setLayerWide(r.wide)
 	changed = r.setLayerReadable(len(s.Effects) > 0) || changed
+	r.setLayerOpaque(s.Background.A == 255 && len(r.nextHoles) == 0)
 	changed = r.fit(s.Width, s.Height, scale) || changed
 	// A frame changing the layer, or moving the holes web views and the
 	// system's glass show through, which move with the window's other
