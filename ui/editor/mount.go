@@ -378,6 +378,7 @@ func (ed *editor) Place(w, h float32) {
 	}
 	if k := ed.backgroundKey(w, h); k != ed.bgPainted {
 		ed.bgPainted = k
+		ed.root.Repaint()
 		ed.content.Repaint()
 	}
 	ed.placeParts(w, h)
@@ -610,6 +611,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.bool(o.keepScrollbars)
 	h.bool(o.hideScrollbars)
 	h.bool(o.noScrollbar)
+	h.bool(o.noScrollbarCarets)
 	bs := ed.barStyle
 	h.f32(bs.TrackWidth)
 	h.f32(bs.ThumbWidth)
@@ -622,6 +624,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.color(bs.Hover)
 	h.color(bs.Active)
 	h.int(o.minDigits)
+	h.f32(o.gutterPad)
 	h.bool(o.signs)
 	h.bool(o.diffBase != nil)
 	h.bool(ed.toggledWrap)

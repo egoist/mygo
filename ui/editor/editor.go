@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"hash/maphash"
 	"math"
 	"slices"
 	"strconv"
@@ -40,6 +41,7 @@ type options struct {
 	scrollPastEnd       bool
 	scrollMargin        int
 	autoClose           bool
+	noCommentAtEnd      bool
 	folding             bool
 	activeLine          bool
 	cursorShape         CursorShape
@@ -69,7 +71,9 @@ type options struct {
 	decor decor
 	// noScrollbar draws no vertical scroll bar, as the old side of a split
 	// diff, whose sides share the new one's, though it keeps its room.
-	noScrollbar bool
+	// noScrollbarCarets draws no marks of the carets along the vertical
+	// bar (NoScrollbarCarets).
+	noScrollbar, noScrollbarCarets bool
 	// keepScrollbars shows the thumbs with the pointer away, and
 	// hideScrollbars shows no bars, nor keeps their room (KeepScrollbars,
 	// NoScrollbars). scrollbar is how the bars look (Scrollbar).
@@ -77,6 +81,9 @@ type options struct {
 	scrollbar                      ScrollbarStyle
 	// minDigits is how many digits the gutter has room for at least.
 	minDigits int
+	// gutterPad is the space after the gutter: zero uses the default,
+	// a negative value none.
+	gutterPad float32
 	// sharedScroll scrolls the sides of a split diff together.
 	sharedScroll *sharedScroll
 	// signs leaves room for a diff's + and - before the text.
@@ -268,6 +275,8 @@ type editor struct {
 	// beforePlace and afterPlace are a diff's, around its side's Place.
 	beforePlace func(w, h float32)
 	afterPlace  func()
+	// beforeParts is a diff's, as its side's parts follow its state.
+	beforeParts func()
 	// barsIn holds the bars in place of the editor's element: a diff's
 	// box over its side, above what it shows over its lines.
 	barsIn    ui.Element
@@ -374,13 +383,37 @@ type editor struct {
 
 // lastClip is what an editor last copied, which pasting its text in any
 // editor takes the pieces and lines of, as Zed keeps them with the
-// clipboard's text. Editors build on the main thread.
+// clipboard's text. It keeps the text's length and hash, not the text,
+// as Zed's clipboard on macOS does, so a large copy isn't held twice
+// for as long as nothing else is copied. Editors build on the main
+// thread.
 var lastClip clipboard
 
+var clipSeed = maphash.MakeSeed()
+
 type clipboard struct {
-	text   string
-	pieces []string
+	size   int    // the text's length
+	sum    uint64 // its hash, with clipSeed
+	pieces []int  // the pieces' lengths
 	lines  []bool // pieces copied as whole lines
+}
+
+// holds reports whether text is what was copied.
+func (c *clipboard) holds(text string) bool {
+	return c.pieces != nil && len(text) == c.size && maphash.String(clipSeed, text) == c.sum
+}
+
+// split cuts the text c holds into its pieces, which a newline joins
+// after each piece that isn't whole lines.
+func (c *clipboard) split(text string) []string {
+	pieces := make([]string, len(c.pieces))
+	for i, n := range c.pieces {
+		if i > 0 && !c.lines[i-1] {
+			text = text[1:]
+		}
+		pieces[i], text = text[:n], text[n:]
+	}
+	return pieces
 }
 
 type autoclose struct {

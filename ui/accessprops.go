@@ -52,7 +52,14 @@ func (el Element) IgnoreInput[V BoolValue](v V) Element {
 			if on && e.focused != 0 && e.within(e.focused, id) {
 				e.setFocus(0, false)
 			}
-			e.rehover()
+			if e.n(id).laid {
+				e.rehover()
+			} else {
+				// One made ignoring input is under the pointer only once
+				// it laid out: mounting it is no hit test of its own
+				// (#3302); the frame rehovers once for them all.
+				e.moved++
+			}
 		})
 	}
 	return el
@@ -170,6 +177,24 @@ func (e *engine) inert(id nodeID) bool {
 	for ; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.ignore {
 			return true
+		}
+	}
+	return false
+}
+
+// inertTree reports whether id is inert as HTML's inert makes it: it, or
+// an element around it, ignores input (IgnoreInput), and it, or an
+// element around it, is hidden from assistive technology (AccessHidden),
+// as a popover an app still draws as it closes. A tooltip, which ignores
+// input alone to let the pointer through, is not.
+func (e *engine) inertTree(id nodeID) bool {
+	ignores, hidden := false, false
+	for ; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil {
+			ignores, hidden = ignores || x.ignore, hidden || x.accessHidden
+			if ignores && hidden {
+				return true
+			}
 		}
 	}
 	return false

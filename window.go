@@ -1905,6 +1905,20 @@ func (p *Page) SetUserAgent(ua string) { p.w.page(func(n platform.Window) { n.Se
 // UserAgent returns the user agent of the page.
 func (p *Page) UserAgent() string { return pageGet(p.w, platform.Window.UserAgent) }
 
+// NativeHandle returns the native web view showing the page: WKWebView*
+// on macOS, WebKitWebView* on Linux and ICoreWebView2* on Windows; 0 for
+// a window showing native UI, after the window closed, on phones and in
+// browsers. It reaches what MyGo doesn't wrap, as WebView2's
+// CallDevToolsProtocolMethod. The object stays MyGo's: use it on the main
+// thread (RunOnMain), don't release it, and don't keep it past the
+// window's close.
+func (p *Page) NativeHandle() uintptr {
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		return 0 // the host's web view, which Go code can't reach
+	}
+	return pageGet(p.w, platform.Window.WebViewHandle)
+}
+
 // ProcessID returns the ID of the operating system's process that runs
 // the page, 0 when it is unknown: before the web view started one, after
 // the window closed, for a window showing native UI, and on Linux. Which
@@ -2150,9 +2164,9 @@ func (w *Window) removeCancel(id int64, token string) {
 	defer w.mu.Unlock()
 	c, ok := w.cancels[id]
 	if !ok || c.token != token {
-		// The page reloaded or navigated while the call ran, or gave the
-		// call up: the call is of no page's business now, and the id may
-		// be the one of a call of the page that loaded since.
+		// The page reloaded or navigated while the call ran: the call is
+		// of no page's business now, and the id may be the one of a call
+		// of the page that loaded since.
 		return
 	}
 	delete(w.canceledEarly, id)
@@ -2189,10 +2203,13 @@ func (w *Window) cancelCall(id int64, token string) {
 	if c.token != token {
 		return // another page's call
 	}
-	delete(w.cancels, id)
 	if c.cancel == nil {
-		return // the call ran and is over: there is nothing left to cancel
+		return // the call ran and is over: keep its tombstone for the next late cancel
 	}
+	// The call is given up but may still run: a cancel sent again, as a
+	// redelivered batch does, finds it given up, and removeCancel
+	// remembers it as run when it ends.
+	w.cancels[id] = pageCancel{token: token}
 	c.cancel()
 }
 

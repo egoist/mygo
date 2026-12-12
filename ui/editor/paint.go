@@ -37,9 +37,12 @@ func (ed *editor) layout(w, h, scale float32) {
 	v := &ed.view
 	v.setStyle(ed.o.font, ed.o.lineHeight, scale, ed.tabSize())
 	ed.gutterW = ed.gutterWidth()
-	pad := float32(4)
-	if ed.gutterW == 0 {
-		pad = 8
+	pad := max(ed.o.gutterPad, 0)
+	if ed.o.gutterPad == 0 {
+		pad = 4
+		if ed.gutterW == 0 {
+			pad = 8
+		}
 	}
 	ed.textX = ed.gutterW + pad
 	if ed.o.signs {
@@ -277,7 +280,7 @@ func (ed *editor) prepare(f *frame) {
 		i := sort.Search(len(m), func(i int) bool { return m[i].end >= a })
 		j := sort.Search(len(m), func(i int) bool { return m[i].start > z })
 		f.matches = m[i:j]
-		if ed.find.current < len(m) {
+		if ed.find.current < len(m) && ed.find.ownsCurrent() {
 			f.current = m[ed.find.current]
 		}
 	}
@@ -1131,7 +1134,7 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect, f *frame) {
 	// The thumbs and the carets' marks show while the pointer is over the
 	// editor, or drags a thumb, as a scroll container's do, or always
 	// when kept (KeepScrollbars), looking the same; the marks of changes,
-	// matches and diagnostics always.
+	// matches and diagnostics always. NoScrollbarCarets draws no carets'.
 	shown := ed.pointerIn || ed.scrollbar.active || ed.o.keepScrollbars
 	if vertical {
 		width := ed.barWidth()
@@ -1202,7 +1205,7 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect, f *frame) {
 			return
 		}
 		// Carets.
-		if len(ed.sels) <= 100 {
+		if !ed.o.noScrollbarCarets && len(ed.sels) <= 100 {
 			for _, s := range ed.sels {
 				mark(h.top(v.text.LineOf(s.head)), 2, 0, width, ct.Text.Alpha(0.5))
 			}
