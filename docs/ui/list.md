@@ -197,8 +197,9 @@ start one. Where the desktop asks for less motion the end shows at once.
 
 - `list.AtEnd()` reports whether the list showed its end in its last
   frame; a binding reading it follows it.
-- `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
-  follows again.
+- `list.ScrollToEnd()` scrolls to the end as the rows are next placed, rows
+  added after the call (in the same handler) included; a list with
+  `FollowEnd` follows it again.
 - `list.HoldPlace()` keeps the list where it is in its next layout rather
   than following the end, as a fold opening in the last message does, for
   the line clicked to stay under the pointer; it follows again once it

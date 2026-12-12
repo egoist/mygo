@@ -828,8 +828,9 @@ func (l *ListElement[T, K]) AtEnd() bool {
 	return v.atEndSig.Get()
 }
 
-// ScrollToEnd scrolls the list to its end, which a list with FollowEnd
-// follows again.
+// ScrollToEnd scrolls the list to its end, as the rows are next placed:
+// rows added after the call, as in the handler that adds a message, are
+// included. A list with FollowEnd follows it again.
 func (l *ListElement[T, K]) ScrollToEnd() {
 	if !l.Valid() || l.v.n == 0 {
 		return
@@ -837,6 +838,8 @@ func (l *ListElement[T, K]) ScrollToEnd() {
 	v := l.v
 	v.following, v.lagFrom = true, 0
 	v.show(v.n-1, style.End)
+	// The end as the rows are next placed, rows added since included.
+	v.wantEnd = true
 }
 
 // Header says which items head sections: the header of the section at the
