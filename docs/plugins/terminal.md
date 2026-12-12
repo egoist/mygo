@@ -786,8 +786,22 @@ report a missing library before showing a window.
 
 The library runs on macOS 13 or later, as Ghostty does, so apps with a
 terminal set `minimumSystemVersion` to 13.0 or later; on Linux with glibc
-2.28 or later (Debian 10, Ubuntu 20.04), on x64 and arm64; and on Windows
-10 1809 or later, whose ConPTY runs the program, on x64 and arm64.
+2.28 or later (Debian 10, Ubuntu 20.04), on x64 and arm64; on Windows
+10 1809 or later, whose ConPTY runs the program, on x64 and arm64; and on
+Android (arm64, x86_64) and iOS (arm64 device and simulator).
+
+## Mobile (Android and iOS)
+
+Android and iOS do not run a local pseudo-terminal: pass `Options.Conn` to
+connect the terminal to a remote stream (such as SSH or a remote PTY). Calling
+`New` with `Conn == nil` on Android or iOS returns an error.
+
+`mygo build` and `mygo dev` bundle `libghostty-vt` automatically:
+- **Android**: staged into `jniLibs/<abi>/libghostty-vt.so` and loaded by
+  soname through the dynamic linker.
+- **iOS**: wrapped as `Frameworks/libghostty-vt.framework` (with `Info.plist`
+  and `MinimumOSVersion`), signed with the app, and loaded from the bundle's
+  `Frameworks` directory.
 
 ## Testing
 

@@ -635,10 +635,20 @@ type events struct {
 	notify [][2]string
 }
 
+func validatePlatformOptions(goos string, opts Options) error {
+	if (goos == "android" || goos == "ios") && opts.Conn == nil {
+		return errors.New("terminal: mobile platforms require Options.Conn (no local PTY)")
+	}
+	return nil
+}
+
 // New makes a terminal running opts.Command, or connected to opts.Conn.
 // The program starts once a view shows the terminal, at the size of the
 // view, or half a second later at 80×24 when none does.
 func New(opts Options) (*Terminal, error) {
+	if err := validatePlatformOptions(runtime.GOOS, opts); err != nil {
+		return nil, err
+	}
 	if err := Load(); err != nil {
 		return nil, err
 	}
