@@ -1411,6 +1411,11 @@ func registerSurfaceClass() {
 			return sendSuperPoint(self, "MyGoSurfaceView", cmd, p)
 		}),
 		method("acceptsFirstResponder", func(self id, _ objc.SEL) bool { return true }),
+		// Every key goes to keyDown:, Control-Tab and Control-Shift-Tab
+		// too, which the window otherwise keeps for its key-view loop
+		// (#3341): the content moves the focus itself, and apps switch
+		// tabs with them. Chromium's and WebKit's views answer YES too.
+		method("_wantsKeyDownForEvent:", func(self id, _ objc.SEL, ev id) bool { return true }),
 		method("acceptsFirstMouse:", func(self id, _ objc.SEL, ev id) bool {
 			s := b().surfaceOf(self)
 			return s == nil || !s.w.opts.ConsumeActivationClick
