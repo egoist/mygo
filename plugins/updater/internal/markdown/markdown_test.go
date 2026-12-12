@@ -71,6 +71,19 @@ func TestDeepNesting(t *testing.T) {
 	}
 }
 
+// Links nest the same way quotes do, and nested brackets rescan:
+// 5000-deep link nesting and bracket floods flatten and bail
+// instead of recursing and rescanning per level.
+func TestDeepInlineNesting(t *testing.T) {
+	nested := strings.Repeat("[", 5000) + "x" + strings.Repeat("](mailto:a)", 5000)
+	if n := strings.Count(HTML(Parse(nested)), "<a "); n > 32 {
+		t.Errorf("%d nested links kept, want at most 32", n)
+	}
+	if got := HTML(Parse(strings.Repeat("[", 5000) + "x")); !strings.Contains(got, strings.Repeat("[", 100)) {
+		t.Errorf("bracket flood lost its text: %.40q", got)
+	}
+}
+
 func TestParse(t *testing.T) {
 	got := Parse("## Fixed\n\n- A **bold [link](https://example.com)** fix\n  1. nested\n\n> `code`")
 	want := []Block{

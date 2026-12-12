@@ -535,7 +535,7 @@ func (c *Config) setVersion(v string) error {
 		prefix = c.Updates.TagPrefix
 	}
 	v = strings.TrimPrefix(v, prefix)
-	if v == "" || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == '\\' }) {
+	if v == "" || versionBad(v) {
 		return fmt.Errorf("-version %q is not a version", v)
 	}
 	c.Version = v
@@ -545,6 +545,15 @@ func (c *Config) setVersion(v string) error {
 // minMacOS is the oldest macOS Go's programs run on: Go 1.27's linker marks
 // them for macOS 13 and later, which older systems refuse to launch.
 const minMacOS = "13.0"
+
+// versionBad reports whether v cannot be a version: it holds a path
+// separator, whitespace or a control character. Versions name files
+// (delta archives), so a separator in one is a traversal.
+func versionBad(v string) bool {
+	return strings.ContainsFunc(v, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' || r == '\\'
+	})
+}
 
 func (c *Config) validate() error {
 	if v := c.MacOS.MinimumSystemVersion; v != "" && olderMacOS(v, minMacOS) {

@@ -746,6 +746,19 @@ func TestWriteDeltas(t *testing.T) {
 			published.Previous = append(published.Previous, a)
 		}
 	}
+	// After 1.0.0, a version that is not one: the manifest is not signed,
+	// so it can name 1.0.0's signed archive with a version whose delta
+	// file would be ../../victim-to-1.2.0-linux-amd64.delta from the
+	// stage, the test's temporary directory beside it. It is skipped,
+	// before it takes the third delta, and the file there stays.
+	evil := published.Previous[0]
+	evil.Version = "0.0-../../victim"
+	published.Previous = slices.Insert(published.Previous, 1, evil)
+	victim := filepath.Join(filepath.Dir(t.TempDir()), "victim-to-1.2.0-linux-amd64.delta")
+	if err := os.WriteFile(victim, []byte("victim"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	data, _ := json.Marshal(published)
 	os.WriteFile(filepath.Join(serve, update.ManifestName("linux-amd64")), data, 0o644)
 
@@ -798,9 +811,16 @@ func TestWriteDeltas(t *testing.T) {
 		return deltas, previous
 	}
 
+	output := consoleOutput(t)
 	m, _ := build(3)
 	if deltas, previous := versions(m); !slices.Equal(deltas, []string{"1.1.0", "1.0.0"}) || !slices.Equal(previous, []string{"1.1.0", "1.0.0"}) {
 		t.Errorf("3 deltas: from %v, previous %v", deltas, previous)
+	}
+	if out := output(); !strings.Contains(out, `Skipping the delta base "0.0-../../victim"`) || !strings.Contains(out, "from 0.9.0") {
+		t.Errorf("the version that is not one took a delta:\n%s", out)
+	}
+	if b, err := os.ReadFile(victim); string(b) != "victim" {
+		t.Errorf("a delta escaped the stage: %s holds %q, %v", victim, b, err)
 	}
 	if d := m.Deltas[0]; d.URL != srv.URL+"/app-1.1.0-to-1.2.0-linux-amd64.delta" || d.Size > m.Size/4 {
 		t.Errorf("delta %+v, archive of %d bytes", d, m.Size)
@@ -947,6 +967,48 @@ func TestFetchSignedRetry(t *testing.T) {
 		// A wait of get's retries is not a stall, which would add one of fetchSigned's.
 		if tc.waitPastStall && waits != tc.requests-1 {
 			t.Errorf("%v: waited %d times, want %d", tc.responses, waits, tc.requests-1)
+		}
+	}
+}
+
+func TestVersionBad(t *testing.T) {
+	for _, tc := range []struct {
+		v   string
+		bad bool
+	}{
+		{"1.2.3", false},
+		{"0.0-../../../../tmp/pwn", true},
+		{`a\b`, true},
+		{"a b", true},
+		{"a\tb", true},
+		{"a\x00b", true},
+		{"", false},
+	} {
+		if got := versionBad(tc.v); got != tc.bad {
+			t.Errorf("versionBad(%q) = %v, want %v", tc.v, got, tc.bad)
+		}
+	}
+}
+
+func TestDeltaPath(t *testing.T) {
+	stage := filepath.Join(t.TempDir(), "stage")
+	for _, tc := range []struct {
+		name   string
+		inside bool
+	}{
+		{"app-0.1.0-to-0.2.0-linux-amd64.delta", true},
+		{"app-0.0-../../../../tmp/pwn-to-0.2.0-linux-amd64.delta", false},
+		{"..", false},
+		{".", false},
+		{"..foo", true},
+		{"sub/../x.delta", true},
+	} {
+		path, ok := deltaPath(stage, tc.name)
+		if ok != tc.inside {
+			t.Errorf("deltaPath(%q): inside=%v path=%q, want %v", tc.name, ok, path, tc.inside)
+		}
+		if ok && !strings.HasPrefix(path, stage+string(filepath.Separator)) {
+			t.Errorf("deltaPath(%q) = %q, want under %q", tc.name, path, stage)
 		}
 	}
 }

@@ -245,7 +245,7 @@ func (m *TimeZoneReply) Decode(r *Reader) {
 	m.ID = r.String()
 }
 
-// Theme is the appearance and the accessibility preferences.
+// Theme is the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's.
 type Theme struct {
 }
 
@@ -263,6 +263,11 @@ type ThemeReply struct {
 	ReduceTransparency bool
 	IncreaseContrast   bool
 	TextScale          float64
+	TouchSlop          float64
+	PagingTouchSlop    float64
+	LongPressTimeout   int
+	MinimumFling       float64
+	MaximumFling       float64
 }
 
 func (m *ThemeReply) Decode(r *Reader) {
@@ -272,6 +277,11 @@ func (m *ThemeReply) Decode(r *Reader) {
 	m.ReduceTransparency = r.Bool()
 	m.IncreaseContrast = r.Bool()
 	m.TextScale = r.Float()
+	m.TouchSlop = r.Float()
+	m.PagingTouchSlop = r.Float()
+	m.LongPressTimeout = r.Int()
+	m.MinimumFling = r.Float()
+	m.MaximumFling = r.Float()
 }
 
 // SetAppearance is the appearance the app asks for: "light", "dark" or "system".

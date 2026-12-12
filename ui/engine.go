@@ -370,6 +370,9 @@ type engine struct {
 	// which the next takes up.
 	spareMoving  []movingRef
 	reduceMotion bool
+	// touchCfg is the system's thresholds of touch gestures, zero for
+	// MyGo's own (touch.go).
+	touchCfg platform.TouchConfig
 	// desktopReduce is whether the desktop asks for less motion, which
 	// the app's motion setting (Context.SetMotion) may override into
 	// reduceMotion.
