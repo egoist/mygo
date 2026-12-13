@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -112,24 +113,34 @@ func TestContentWindowShowsFrameDrawnHidden(t *testing.T) {
 	}
 }
 
-// TestContentWindowShowsUncloaked checks that a window of native UI that
-// NewWindow shows, once its first frame drew while it was hidden, shows
-// uncloaked, so that DWM plays its open animation: with its first frame
-// drawn in memory, as it is while the GPU renderer's device is made, it
-// stayed cloaked as it showed, and popped in (#3634).
+// TestContentWindowShowsUncloaked checks that a window of native UI shows
+// uncloaked, with its first frame, so that DWM plays its open animation:
+// one NewWindow shows, and one made hidden and shown at once, on the GPU
+// and with frames drawn in memory. Cloaked as it showed, it popped in: with
+// its first frame drawn in memory, as it is while the GPU renderer's device
+// is made, or not drawn yet as it showed (#3634).
 func TestContentWindowShowsUncloaked(t *testing.T) {
-	t.Setenv("MYGO_GPU", "0") // every frame drawn in memory
-	var w *mygo.Window
-	mygo.RunOnMain(func() {
-		w = newWindow(t, mygo.WindowOptions{Width: 320, Height: 240, Content: ui.View(func() {
-			setBackground(style.RGB(30, 30, 30))
-		})})
-	})
-	eventually(t, "the window shown", func() bool { return w.IsVisible() && firstFrameRevealed(w) })
-	var showedCloaked bool
-	mygo.RunOnMain(func() { showedCloaked = win.TestShowedCloaked(w.NativeHandle()) })
-	if showedCloaked {
-		t.Fatal("cloaked as it showed: DWM plays no open animation for it")
+	for _, gpu := range []string{"", "0"} {
+		for _, hidden := range []bool{false, true} {
+			t.Run(fmt.Sprintf("MYGO_GPU=%s,hidden=%v", gpu, hidden), func(t *testing.T) {
+				t.Setenv("MYGO_GPU", gpu)
+				var w *mygo.Window
+				mygo.RunOnMain(func() {
+					w = newWindow(t, mygo.WindowOptions{Hidden: hidden, Width: 320, Height: 240, Content: ui.View(func() {
+						setBackground(style.RGB(30, 30, 30))
+					})})
+					if hidden {
+						w.Show()
+					}
+				})
+				eventually(t, "the window shown", func() bool { return w.IsVisible() && firstFrameRevealed(w) })
+				var showedCloaked bool
+				mygo.RunOnMain(func() { showedCloaked = win.TestShowedCloaked(w.NativeHandle()) })
+				if showedCloaked {
+					t.Fatal("cloaked as it showed: DWM plays no open animation for it")
+				}
+			})
+		}
 	}
 }
 

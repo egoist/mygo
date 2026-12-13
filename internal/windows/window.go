@@ -1424,13 +1424,38 @@ func (w *window) focusable() bool {
 	return w.opts.Focusable
 }
 
+// readyToShow readies a window of native UI, hidden and cloaked, to show
+// its first frame uncloaked, which DWM animates (surface.showDrawn), and
+// returns what to do once it is shown, if anything. ok is false when the
+// first frame, drawn now (surface.drawFirst), closed the window.
+func (w *window) readyToShow() (shown func(), ok bool) {
+	s := w.surface
+	if s == nil || !s.cloaked || w.IsVisible() {
+		return nil, true
+	}
+	s.drawFirst()
+	if w.closed {
+		return nil, false
+	}
+	if !s.drawn {
+		// The content holds its first frame back: the window shows
+		// cloaked, and WM_PAINT's frame reveals it.
+		return nil, true
+	}
+	return s.showDrawn(), true
+}
+
 func (w *window) Show() {
 	if !w.focusable() {
 		w.ShowInactive()
 		return
 	}
-	if w.surface != nil && w.surface.cloaked && w.surface.drawn && !w.IsVisible() {
-		defer w.surface.showDrawn()()
+	shown, ok := w.readyToShow()
+	if !ok {
+		return
+	}
+	if shown != nil {
+		defer shown()
 	}
 	if w.showMaximized {
 		w.showMaximized = false
@@ -1442,8 +1467,12 @@ func (w *window) Show() {
 }
 
 func (w *window) ShowInactive() {
-	if w.surface != nil && w.surface.cloaked && w.surface.drawn && !w.IsVisible() {
-		defer w.surface.showDrawn()()
+	shown, ok := w.readyToShow()
+	if !ok {
+		return
+	}
+	if shown != nil {
+		defer shown()
 	}
 	if w.showMaximized {
 		w.showMaximized = false

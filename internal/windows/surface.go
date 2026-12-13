@@ -507,6 +507,20 @@ func (s *surface) paintHidden() {
 	procGdiFlush.Call()
 }
 
+// drawFirst draws the content's first frame now, in a window about to
+// show, should it have asked for it (drawHidden) and not drawn it yet, as
+// when the window shows on the turn it was made. Shown before, the window
+// would show cloaked and uncloak once WM_PAINT drew the frame, which DWM
+// does not animate (#3634). Within that frame, as when its view shows the
+// window, hiddenFrame is false already, so it is not drawn twice. A window
+// whose frames show through DirectComposition is left to show cloaked: its
+// frame, presented now, would reach DWM after the window (reveal).
+func (s *surface) drawFirst() {
+	if !s.drawn && s.hiddenFrame && !s.viaComposition() {
+		s.drawHidden()
+	}
+}
+
 // heldFrame is a frame drawn in memory while the window was hidden (hiddenPix).
 type heldFrame struct {
 	pix                   []byte
