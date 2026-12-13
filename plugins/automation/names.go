@@ -74,9 +74,9 @@ var actionKinds = map[string]platform.AccessActionKind{
 	"insertText":     platform.AccessInsertText,
 }
 
-// maxClicks bounds an event's clicks: a click is one press, a double
-// click two, and nothing a window reports counts higher. The bound
-// stops a small request expanding clicks into unbounded events.
+// maxClicks bounds an event's clicks: windows tell presses apart
+// only up to a triple click, and this stops a small request
+// expanding clicks into unbounded events.
 const maxClicks = 8
 
 // inputEvent is an event of an input request.
