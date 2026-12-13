@@ -335,27 +335,9 @@ func TestFailedPluginViewNotRetained(t *testing.T) {
 		if op != wire.CallCreateWindow {
 			return nil
 		}
-		// Decode CreateWindow fields in spec order to find ViewType.
-		r.Int()        // ID
-		r.Bool()       // Surface
-		r.Bool()       // OwnScene
-		r.Int()        // Background
-		r.Bool()       // HasBackground
-		r.Strings()    // Schemes
-		r.Strings()    // Scripts
-		r.Strings()    // ScriptFlags
-		_ = r.String() // UserAgent
-		_ = r.String() // UserAgentSuffix
-		for range 6 {
-			r.Bool() // Inspectable..ScrollToContainer
-		}
-		r.Int() // Parent
-		viewType := r.String()
-		if viewType == "" {
-			return nil
-		}
+		// The host's refusal of a view type this app lacks.
 		var w wire.Writer
-		w.String("mygo: no view " + viewType + " in this app")
+		w.String("mygo: no view no.such.view in this app")
 		w.Int(0)
 		return w.Buf
 	}
