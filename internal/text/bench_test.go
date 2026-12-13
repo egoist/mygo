@@ -127,3 +127,18 @@ func BenchmarkLayoutNumbers(b *testing.B) {
 		s.EndFrame()
 	}
 }
+
+// BenchmarkLayoutStyledLines lays out a single rich text block with
+// a bold label and a value on each line, as when its width changes.
+func BenchmarkLayoutStyledLines(b *testing.B) {
+	const line = "Status: connected\n"
+	for _, n := range []int{1, 100, 1000, 5000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			var spans []Span
+			for i := range n {
+				spans = append(spans, Span{End: i*len(line) + 7, Weight: 700}, Span{End: (i + 1) * len(line)})
+			}
+			benchLayout(b, Params{Text: strings.Repeat(line, n), Spans: EncodeSpans(spans), Style: Style{Size: 14}, Width: 300})
+		})
+	}
+}

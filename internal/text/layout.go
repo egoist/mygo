@@ -1788,6 +1788,12 @@ func (s *System) populateLayout(l *Layout, p Params, runes []rune, glyphBuf *[]G
 		if end == len(runes) && p.After != "" && p.MaxLines <= 0 && !p.Balance && !p.Pretty {
 			after = []rune(p.After)
 		}
+		// Paragraphs advance in rune order. Skip spans ending before
+		// this paragraph once, instead of scanning them again for
+		// every subsequent paragraph in a styled block.
+		for len(spans) > 0 && spans[0].End < start {
+			spans = spans[1:]
+		}
 		l.Lines, truncated, goesOn = s.paragraph(l.Lines, p, spans, runes, start, end, maxLines, end < len(runes), after, m, &y, glyphBuf)
 		if truncated {
 			l.Truncated = true
