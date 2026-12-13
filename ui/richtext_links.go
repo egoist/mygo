@@ -185,6 +185,13 @@ func (tn *textNode) linkRange(k int) (start, end int) {
 	}
 	if st := tn.e.x(tn.id).inline; st != nil {
 		for i := slices.Index(st.slots, start-1); i >= 0; i = slices.Index(st.slots, start-1) {
+			// slots are of the composed children, ids of the ones
+			// found this frame; the two can disagree for a frame,
+			// and then no object tells whether it is hidden: keep
+			// the range as it is.
+			if i >= len(st.ids) {
+				break
+			}
 			if x := tn.e.ext[st.ids[i]]; x == nil || !x.accessHidden {
 				break
 			}
