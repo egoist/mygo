@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"math"
 	"weak"
 
@@ -66,16 +67,6 @@ func weakOf[T any, P interface {
 func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
 	if s, ok := decodeBitmapScaledPNG(data, maxSide); ok {
 		return &Bitmap{img: s, w: s.W, h: s.H}, nil
-	}
-	// The fallback decodes the whole picture before shrinking it, so
-	// a PNG the streaming path declined (interlaced, or malformed
-	// past its header) must not size that allocation by its header
-	// alone past the streaming path's own cap.
-	if maxSide > 0 {
-		if header, isPNG, herr := parseStreamPNGHeader(data); isPNG && herr == nil &&
-			uint64(header.w)*uint64(header.h) > maxStreamPNGAllocation/4 {
-			return nil, fmt.Errorf("ui: a PNG of %d×%d is too large to decode for a thumbnail", header.w, header.h)
-		}
 	}
 	s, err := decodeImage(data)
 	if err != nil {
@@ -150,6 +141,9 @@ func shrinkTo(s *scene.Image, w, h int) *scene.Image {
 // decodeImage decodes the bytes to a premultiplied RGBA bitmap, upright
 // as a JPEG's EXIF orientation says.
 func decodeImage(data []byte) (*scene.Image, error) {
+	if pngTooShort(data) {
+		return nil, png.FormatError("not enough pixel data")
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -159,6 +153,36 @@ func decodeImage(data []byte) (*scene.Image, error) {
 		s = orient(s, o)
 	}
 	return s, nil
+}
+
+// maxDeflateRatio is the most a deflate stream inflates by: a match of
+// 258 bytes in 2 bits.
+const maxDeflateRatio = 1032
+
+// pngTooShort reports whether data is a PNG whose header claims more
+// pixels than all its bytes could inflate to, which image/png would find
+// short only after allocating the picture its header sizes: a few bytes
+// must not cost a gigabyte. It is image/png's error, without the
+// allocation; a PNG that may hold its pixels is left to image/png.
+func pngTooShort(data []byte) bool {
+	h, ok, err := parseStreamPNGHeader(data)
+	if !ok || err != nil {
+		return false
+	}
+	channels := uint64(1)
+	switch h.colorType {
+	case 2:
+		channels = 3
+	case 4:
+		channels = 2
+	case 6:
+		channels = 4
+	}
+	bits := channels * uint64(max(h.depth, 1))
+	// Interlaced or not, the inflated data holds every pixel's bits
+	// once, and filter bytes besides.
+	most := (uint64(len(data))*maxDeflateRatio + 64) * 8
+	return uint64(h.w)*uint64(h.h) > most/bits
 }
 
 // ReleasePixels drops the CPU pixels of a bitmap, those of its picture and
