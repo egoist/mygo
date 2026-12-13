@@ -106,7 +106,8 @@ type Config struct {
 	// mygo.App.RegisterURLScheme where there is no installer.
 	URLSchemes []string `json:"urlSchemes"`
 	// FileAssociations are the types of files the app opens, which reach
-	// mygo.App.OnOpenFile.
+	// mygo.App.OnOpenFile. On Android they also make the app a target of
+	// the Share sheet for one or many files of their MIME types.
 	FileAssociations []FileAssociation `json:"fileAssociations"`
 	// I18n configures the catalogs of the app's messages, which make the
 	// languages it ships. Without it, the app ships English only.
@@ -164,11 +165,11 @@ type FileAssociation struct {
 	Ext []string `json:"ext"`
 	// Name describes the files, e.g. "Markdown Document".
 	Name string `json:"name"`
-	// MimeType of the files. Linux identifies files by it; the app defines
+	// MimeType of the files. Linux and Android identify files by it; the app defines
 	// an unregistered one (x-), and without one
 	// application/x-<name>-<first extension>.
 	MimeType string `json:"mimeType"`
-	// Role is "Editor" (default) or "Viewer" (macOS).
+	// Role is "Editor" (default) or "Viewer" (macOS and iOS).
 	Role string `json:"role"`
 }
 
@@ -204,6 +205,8 @@ type MacOS struct {
 	// which builds compile on a Mac with Xcode 26 or later and skip
 	// elsewhere. The .icns from icon remains the fallback. Or it is an .icns
 	// in place of the one rendered from icon, for an icon drawn per size.
+	// Beside it, the same name with -dev, as AppIcon-dev.icon, is the
+	// development app's, when it exists.
 	Icon string `json:"icon"`
 	// MinimumSystemVersion is the oldest macOS version supported (default
 	// "13.0", the oldest Go's programs run on).
@@ -658,6 +661,9 @@ func (c *Config) validate() error {
 			return fmt.Errorf("urlSchemes: %q is not a URL scheme (a letter, then letters, digits, +, - or .)", scheme)
 		}
 	}
+	if versionBad(c.Version) {
+		return fmt.Errorf("version %q is not a version", c.Version)
+	}
 	for _, v := range []string{c.Name, c.Version, c.Identifier} {
 		if strings.Contains(v, "'") && strings.Contains(v, `"`) {
 			return fmt.Errorf("%q cannot contain both kinds of quotes", v)
@@ -1056,8 +1062,7 @@ func (c *Config) devIcon() string {
 	if c.Icon == "" {
 		return ""
 	}
-	ext := filepath.Ext(c.Icon)
-	dev := strings.TrimSuffix(c.Icon, ext) + "-dev" + ext
+	dev := devIconPath(c.Icon)
 	if !fileExists(c.path(dev)) {
 		return ""
 	}
@@ -1081,4 +1086,10 @@ func olderMacOS(a, b string) bool {
 		}
 	}
 	return false
+}
+
+// devIconPath names the -dev sibling of icon, preserving its extension.
+func devIconPath(icon string) string {
+	ext := filepath.Ext(icon)
+	return strings.TrimSuffix(icon, ext) + "-dev" + ext
 }

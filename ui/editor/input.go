@@ -103,7 +103,11 @@ func (ed *editor) Command(name string, run bool) bool {
 		return false
 	}
 	if run {
-		return ed.input(InputEvent{Kind: InputCommand, Text: name, Time: ed.c.Now()})
+		// What it did shows in the next frame, as a key's does: the
+		// buffer's edit is the editor's own, which watchBuffer leaves to it.
+		took := ed.input(InputEvent{Kind: InputCommand, Text: name, Time: ed.c.Now()})
+		ed.afterInput()
+		return took
 	}
 	switch cmd {
 	case Cut, Paste:
@@ -550,6 +554,15 @@ func (ed *editor) contentWidth() float32 {
 // maxScrollX is how far the content scrolls right.
 func (ed *editor) maxScrollX() float32 {
 	return max(0, ed.contentWidth()+ed.view.charWidth*4-(ed.r.W-ed.textX))
+}
+
+// laidScrollX is how far the content scrolls right as the last frame
+// laid it out: 0 before it is laid out and while the lines wrap.
+func (ed *editor) laidScrollX() float32 {
+	if ed.r.W <= 0 || ed.view.wrap {
+		return 0
+	}
+	return ed.maxScrollX()
 }
 
 // scrollbarPress grabs a thumb, or jumps to where the track was pressed.

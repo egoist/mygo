@@ -192,6 +192,7 @@ const maxLaid = 512
 // newTextEdit returns the editor of the element id, editing value or buf.
 func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, multi bool) *textEdit {
 	ed := &textEdit{e: e, id: id, gen: e.n(id).gen, value: value, buf: buf, multi: multi, width: -1}
+	middlePaste = (*engine).pastePrimary
 	if buf != nil {
 		snap := buf.Snapshot()
 		ed.load(rope.TextOf(snap.root))

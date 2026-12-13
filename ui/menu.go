@@ -686,7 +686,8 @@ func (t *menuTrigger) show(p Point, keys bool) {
 			}
 		}, nil)
 	})
-	if len(m.items) == 0 {
+	// m is nil when build held, reading an async value that has not landed.
+	if m == nil || len(m.items) == 0 {
 		follow.Dispose()
 		// Nothing to show: an Open the app set says so.
 		if t.open.Peek() {

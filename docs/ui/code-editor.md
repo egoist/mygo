@@ -175,9 +175,13 @@ Programmatic control on `State`:
   `SelectedText`, `Insert`, `GoTo`, and `ScrollTo`;
 - `Find`, `FindMatches`, `FindQuery`, and `SetFindQuery`;
 - `Fold`, `Unfold`, `Folded`, and `FoldImports`;
-- `Focused`, `VisibleLines`, `ScrollY`, `SetScrollY`, `ScrollX`, `SetScrollX`,
-  `ViewportHeight`, and `LineTop` (`LineTop(buf.LineCount())` is the total
-  content height).
+- `Composing` and `MarkedRange`: whether an input method is composing text,
+  and the bytes it composes at the newest selection. Bindings reading them
+  follow the composition, so a live preview built with `SetReplacements` can
+  keep its markers as they are until it commits or cancels;
+- `Focused`, `VisibleLines`, `ScrollY`, `SetScrollY`, `ScrollX`, `MaxScrollX`,
+  `SetScrollX`, `ViewportHeight`, and `LineTop` (`LineTop(buf.LineCount())`
+  is the total content height).
 
 `OnInput` intercepts `editor.InputEvent` values (keys, `editor.InputText`,
 `editor.InputCommand`, pointer, scroll) before the editor handles them;
@@ -201,7 +205,14 @@ st.OnInput = func(ev editor.InputEvent) bool {
 - `SoftWrap` wraps lines at the editor's width or `WrapColumn`; CJK wrapping
   respects opening and closing punctuation.
 - `LineNumbers` (`LineNumbersOn`, `LineNumbersRelative`, `LineNumbersOff`),
-  `GutterDigits` (3 when zero), `GutterMarks`, and `OnGutterClick`.
+  `GutterDigits` (3 when zero), `GutterPadding` (the space between the
+  gutter and the text: 4 DIPs with a gutter and 8 without when zero, none
+  when negative), `GutterMarks`, and `OnGutterClick`.
+- In `View`, `Theme.ActiveLineGutter` fills the gutter on lines with a caret,
+  including wrapped rows. `DiffView` uses its diff gutter styling even when
+  `DiffState.Editable` is enabled. `Theme.GutterBorder` draws a separator
+  inside the gutter's right edge in place of the outermost indent guide. Both
+  colors default to transparent.
 - `LineBackgrounds` and `TextBackgrounds` fill lines or byte ranges under the
   text and selections; recompute them when `st.Version()` changes.
 - `TabSize` and `Indent` (`IndentAuto`, `IndentSpaces`, `IndentTabs`,
@@ -229,6 +240,8 @@ st.OnInput = func(ev editor.InputEvent) bool {
   }
   ```
 
+- `NoScrollbarCarets` hides the caret marks on the vertical scroll bar while
+  keeping its thumb and the marks of changes, matches, and diagnostics.
 - `Font` (`editor.Font`) and `LineHeight` (13 DIP monospace, 1.5× by default).
 - `CursorShape` (`CursorBar`, `CursorBlock`, `CursorUnderline`, `CursorNone`).
 - `DiffBase` (`*editor.Buffer`) shows added/changed/deleted markers in the
@@ -319,7 +332,12 @@ st.SetDiagnostics(buf.Version(), lsp.Diagnostics())
   `offset` (handle keys on `panel.OnKey`); Escape, an outside press, an edit,
   or `ClosePopup` closes it and returns focus to the editor.
 - `Rect(offset)`, `TextX()`, and `OffsetAt(p)` convert between byte offsets
-  and coordinates in the editor's box.
+  and coordinates in the editor's content box.
+- For overlays, measure x in DIPs from the left edge of the editor's content
+  box, inside its border and padding.
+  `GutterWidth()` gives the gutter's right edge, fixed during horizontal
+  scrolling. `ColumnX(col)` gives the scrolled x of a zero-based guide column
+  before pixel rounding.
 
 ## Replacing ranges
 
@@ -435,6 +453,20 @@ th := editor.DefaultTheme(ui.Current().Theme())
 th.Tokens[editor.TokenKeyword] = editor.TokenStyle{Color: s.RGB(0xc6, 0x78, 0xdd), Bold: true}
 st.Theme = th
 ```
+
+Besides `Color`, `Bold` and `Italic`, a `TokenStyle` can draw a token
+`Underline`d or with a `Strikethrough`, in another `Font` family (inline
+code in prose), at a `SizeScale` of the line's font size, and raised or
+lowered by `BaselineShift` (superscripts and subscripts):
+
+```go
+th.Tokens[editor.TokenCode].Font = "monospace"
+th.Tokens[editor.TokenDeleted].Strikethrough = true
+```
+
+Decorations are painted over the shaped text, so changing only them (or
+`Color`) lays nothing out again. Rows keep the line's height: use
+`SetLineStyles` for larger lines, as headings.
 
 ### Bars and popups
 

@@ -115,10 +115,14 @@ func (clipboard) WatchChanges(changed func()) (func(), error) {
 	return func() { clipboardChanged = nil }, nil
 }
 
-func (clipboard) ReadText() string {
-	b := readClipboardSync(string(mimeTypes([]transfer.Format{transfer.Text})[0]))
+func (clipboard) ReadText() string { return readBoardText(clip()) }
+
+// readBoardText reads board's text, "" for none. The clipboard's
+// functions must be bound (clip).
+func readBoardText(board ptr) string {
+	b := readBoardSync(board, string(mimeTypes([]transfer.Format{transfer.Text})[0]))
 	if b == nil {
-		b = readClipboardSync("text/plain")
+		b = readBoardSync(board, "text/plain")
 	}
 	return string(b)
 }
@@ -173,8 +177,10 @@ func (clipboard) AvailableFormats() []string {
 
 // readClipboardSync reads the clipboard's data of a MIME type, nil for
 // none.
-func readClipboardSync(mime string) []byte {
-	board := clip()
+func readClipboardSync(mime string) []byte { return readBoardSync(clip(), mime) }
+
+// readBoardSync reads board's data of a MIME type, nil for none.
+func readBoardSync(board ptr, mime string) []byte {
 	if !slices.Contains(contentFormats(gdkClipboardGetFormats(board)), mime) {
 		return nil
 	}
@@ -325,7 +331,7 @@ func (c clipboard) Close() {
 func gtkURIFileList(body []byte) []byte {
 	var files []string
 	for _, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimSpace(line)
+		line = strings.Trim(line, "\x00 \t\r\n")
 		if strings.HasPrefix(strings.ToLower(line), "file:") {
 			files = append(files, line)
 		}
