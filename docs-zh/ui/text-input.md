@@ -86,7 +86,14 @@ ui.Effect(func() { lines.Get(); gutter.Repaint() })
 
 文本框只排视野中的行及其附近的行；其余行的高度在显示前是估计的，滚动条的也一样。
 
-用 `area.SetScrollY(y)` 恢复阅读位置，或跟随预览滚动源文窗格。下一次绘制时会应用该偏移量，单位与 `TrackLines().Get().ScrollY` 相同，并限制在文本可滚动的范围内。光标、选区和输入法组合文本在文中的位置会保留。之后键入文字或移动光标时，文本区会照常滚动到光标所在处。两个窗格折行不同时，可用 `TextLines.Top` 将源文行号映射为滚动偏移量。
+## 滚动文本
+
+`area.ScrollTo(x, y)` 把文本滚动到距开头 `y` DIP 处，单位与 `TrackLines().Get().ScrollY` 相同，可用来恢复阅读位置，或让源文窗格跟随旁边的预览。给定动画时，如 `area.ScrollTo(0, y, ui.Smooth)`，平滑滚动过去。下一次绘制把偏移量限制在文本的范围内，只排进入视野的行。光标、选区和输入法组合文本都留在原处；之后键入文字或移动光标时，照常滚动到光标所在处。`NoWrap` 的文本框还会横向滚动到 `x`。两个窗格折行不同时，用 `TextLines.Top` 把源文行号换算成偏移量：
+
+```go
+lines := area.TrackLines()
+area.ScrollTo(0, lines.Get().Top(line))
+```
 
 ## 长文本：TextBuffer
 

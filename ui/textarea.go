@@ -1,10 +1,6 @@
 package ui
 
-import (
-	"math"
-
-	"github.com/egoist/mygo/style"
-)
+import "github.com/egoist/mygo/style"
 
 // textAreaStyle is the look of a TextArea: a text input's, with room for
 // a few lines.
@@ -119,24 +115,6 @@ func (t *TextAreaElement) TextSelection() (start, end int) { return t.ed.sel() }
 // TextInputElement.SetTextSelection.
 func (t *TextAreaElement) SetTextSelection(start, end int) *TextAreaElement {
 	t.ed.setSelection(start, end)
-	return t
-}
-
-// SetScrollY scrolls the area's text down to y DIPs from its start, as
-// TrackLines reports ScrollY. The next paint clamps y to the available
-// scroll range using the heights known then. The caret, selection, and
-// input method composition keep their positions in the text.
-func (t *TextAreaElement) SetScrollY(y float32) *TextAreaElement {
-	ed := t.ed
-	if !ed.alive() {
-		return t
-	}
-	if math.IsNaN(float64(y)) {
-		panic("ui: TextArea.SetScrollY to NaN")
-	}
-	ed.scrollTarget, ed.scrollPending = y, true
-	ed.reveal = false
-	ed.e.mark(ed.id, dirtyPaint)
 	return t
 }
 
