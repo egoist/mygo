@@ -850,8 +850,11 @@ func (ed *editor) paintTokenDecorations(p *ui.Painter, f *frame, l *lineLayout, 
 		linkA, linkB = l.toDisp(a-l.start, false), l.toDisp(z-l.start, false)
 	}
 
+	// The token's displayed bytes, less inlays and widgets: on the stack
+	// unless a token runs past many of them.
 	type dispSpan struct{ a, b int }
-	var spans []dispSpan
+	var buf, nbuf [8]dispSpan
+	spans := buf[:0]
 
 	prev := 0
 	for _, tok := range l.toks {
@@ -877,7 +880,7 @@ func (ed *editor) paintTokenDecorations(p *ui.Painter, f *frame, l *lineLayout, 
 			if sb <= da || sa >= db {
 				continue
 			}
-			next := make([]dispSpan, 0, len(spans)+1)
+			next := nbuf[:0]
 			for _, sp := range spans {
 				if sb <= sp.a || sa >= sp.b {
 					next = append(next, sp)
@@ -890,7 +893,7 @@ func (ed *editor) paintTokenDecorations(p *ui.Painter, f *frame, l *lineLayout, 
 					next = append(next, dispSpan{sb, sp.b})
 				}
 			}
-			spans = next
+			spans = append(buf[:0], next...)
 			if len(spans) == 0 {
 				break
 			}
@@ -899,20 +902,32 @@ func (ed *editor) paintTokenDecorations(p *ui.Painter, f *frame, l *lineLayout, 
 			continue
 		}
 
+		// Placed and as thick as ui's text decorations (ui/decorate.go),
+		// for the token's font size, snapped to device pixels.
 		tf := normalizeTokenFace(ts)
-		scale := tf.sizeScale
-		if scale == 0 {
-			scale = 1
+		size := v.style.Size
+		if l.owner != nil {
+			size = l.owner.style.Size
 		}
+		if tf.sizeScale > 0 {
+			size *= tf.sizeScale
+		}
+		ds := p.Scale()
+		if ds <= 0 {
+			ds = 1
+		}
+		snap := func(v float32) float32 { return float32(math.Round(float64(v*ds))) / ds }
+		thick := float32(math.Max(1, math.Round(float64(size/14*ds)))) / ds
+		base := baseline - tf.baselineShift
+		underY := max(y, min(y+rowHeight-thick, snap(base+max(1, size*0.09))))
+		strikeY := max(y, min(y+rowHeight-thick, snap(base-size*0.28)-thick/2))
 		col := ct.TokenColor(tok.Kind)
-		underY := max(y, min(y+rowHeight-1, baseline+max(float32(1), descent*0.35*scale)-tf.baselineShift))
-		strikeY := max(y, min(y+rowHeight-1, baseline-ascent*0.32*scale-tf.baselineShift))
 
 		for _, sp := range spans {
 			f.rects = mergeRects(v.rangeRects(l, row, sp.a, sp.b, f.rects[:0]))
 			if ts.Strikethrough {
 				for _, rc := range f.rects {
-					p.Fill(ui.Rect{X: ox + rc.X, Y: strikeY, W: rc.W, H: 1}, col, 0)
+					p.Fill(ui.Rect{X: ox + rc.X, Y: strikeY, W: rc.W, H: thick}, col, 0)
 				}
 			}
 			if ts.Underline {
@@ -920,7 +935,7 @@ func (ed *editor) paintTokenDecorations(p *ui.Painter, f *frame, l *lineLayout, 
 					continue
 				}
 				for _, rc := range f.rects {
-					p.Fill(ui.Rect{X: ox + rc.X, Y: underY, W: rc.W, H: 1}, col, 0)
+					p.Fill(ui.Rect{X: ox + rc.X, Y: underY, W: rc.W, H: thick}, col, 0)
 				}
 			}
 		}

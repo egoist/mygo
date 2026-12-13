@@ -66,7 +66,9 @@ type TokenStyle struct {
 	// inline code in proportional prose). Empty keeps the line's font family.
 	Font string
 	// SizeScale scales the line's font size for this token (for example, 0.78
-	// for superscripts and subscripts). Zero or negative keeps 1.0.
+	// for superscripts and subscripts). Zero or negative keeps 1.0. Rows keep
+	// the line's height, so text scaled above 1 can reach into the rows next
+	// to it: a LineStyle's Font makes a whole line larger.
 	SizeScale float32
 	// BaselineShift raises glyphs that many DIPs above the baseline, or lowers
 	// them when negative, as ui.Span.BaselineShift does. It does not change row
