@@ -303,9 +303,11 @@ func (t *Terminal) dropFiles(paths []string) {
 	if len(paths) == 0 {
 		return
 	}
-	escaped := make([]string, len(paths))
-	for i, p := range paths {
-		escaped[i] = t.quoting.quote(p)
+	var escaped []string
+	for _, p := range paths {
+		if q := t.quoting.quote(p); q != "" {
+			escaped = append(escaped, q)
+		}
 	}
 	text := transfer.Bytes(transfer.Text, []byte(strings.Join(escaped, " ")))
 	d, err := transfer.FileData(paths...)
@@ -333,6 +335,8 @@ const (
 	// path doubled. A POSIX shell takes them too.
 	quotePowerShell
 	// quoteCmd: double quotes, in which cmd.exe reads & | < > ^ as text.
+	// A path with control characters, % or a quote is refused (""):
+	// cmd cannot carry it in a pasted line without running it.
 	quoteCmd
 )
 
@@ -390,6 +394,14 @@ func (q quoting) quote(path string) string {
 		b.WriteByte('\'')
 		return b.String()
 	case quoteCmd:
+		// cmd cannot carry these in a pasted line: a control ends
+		// it, % expands even inside quotes, and a quote breaks out
+		// of them. Refuse the path (dropFiles skips it) rather than
+		// paste a form that runs something else, as other shells'
+		// quoting refuses them too.
+		if strings.ContainsFunc(path, unicode.IsControl) || strings.ContainsAny(path, `"%`) {
+			return ""
+		}
 		if strings.ContainsAny(path, " \t&()[]{}^=;!'+,`~|<>") {
 			return `"` + path + `"`
 		}
