@@ -368,6 +368,24 @@ func (st *State) SelectedText() string {
 	return st.ed.selectedText()
 }
 
+// Composing reports whether an input method is currently composing marked
+// text in the editor. Live-preview editors can use this to freeze inline
+// marker reveal/collapse until the composition commits or cancels.
+func (st *State) Composing() bool {
+	return st.ed.markedActive && len(st.ed.marked) > 0
+}
+
+// MarkedRange returns the UTF-8 byte range of the primary active IME
+// composition, if any.
+func (st *State) MarkedRange() (start, end int, ok bool) {
+	if !st.ed.markedActive || len(st.ed.marked) == 0 {
+		return 0, 0, false
+	}
+	i := min(newest(st.ed.sels), len(st.ed.marked)-1)
+	m := st.ed.marked[i]
+	return m.Start, m.End, true
+}
+
 // Insert replaces each selection with text, as typing or pasting it.
 func (st *State) Insert(text string) {
 	st.ensure()
