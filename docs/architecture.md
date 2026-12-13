@@ -1213,7 +1213,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   inside them (`platform.InsetSurface`, `ui`'s `setInsets`, the scroll
   containers ending at the bottom going on under the inset there:
   `extendUnderBottom`; views read them with `Context.SafeArea`), pages inside
-  the bars on Android and as WKWebView insets them on iOS.
+  the bars on Android and as WKWebView insets them on iOS. On Android a web
+  view in native UI, which the content keeps clear of the bars or scrolls out
+  of the window, only keeps above the keyboard.
 - **Pages.** WKWebView takes the app's schemes as `WKURLSchemeHandler`s
   and the bridge's messages through `messageHandlers.mygo`, as on macOS.
   Android's WebView loads no custom scheme: as WebView2, it is served the
