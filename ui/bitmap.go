@@ -67,6 +67,16 @@ func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
 	if s, ok := decodeBitmapScaledPNG(data, maxSide); ok {
 		return &Bitmap{img: s, w: s.W, h: s.H}, nil
 	}
+	// The fallback decodes the whole picture before shrinking it, so
+	// a PNG the streaming path declined (interlaced, or malformed
+	// past its header) must not size that allocation by its header
+	// alone past the streaming path's own cap.
+	if maxSide > 0 {
+		if header, isPNG, herr := parseStreamPNGHeader(data); isPNG && herr == nil &&
+			uint64(header.w)*uint64(header.h) > maxStreamPNGAllocation/4 {
+			return nil, fmt.Errorf("ui: a PNG of %d×%d is too large to decode for a thumbnail", header.w, header.h)
+		}
+	}
 	s, err := decodeImage(data)
 	if err != nil {
 		return nil, err
