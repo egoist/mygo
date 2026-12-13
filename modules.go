@@ -1455,9 +1455,15 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 	return err
 }
 
-// Close removes the notification.
+// Close removes the notification, unless a newer one sharing its ID
+// replaced it: then this one is already gone from wherever it
+// showed, and closing must not remove its replacement.
 func (n *Notification) Close() {
 	notifications.Lock()
+	if notifications.byID[n.id] != n {
+		notifications.Unlock()
+		return
+	}
 	delete(notifications.byID, n.id)
 	notifications.Unlock()
 	onMain(func() { backend().RemoveNotification(n.id) })
