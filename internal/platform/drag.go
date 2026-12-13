@@ -32,4 +32,7 @@ type DataDragEvent struct {
 	Formats   []transfer.Format
 	HasFiles  bool
 	Resolved  bool // the core substituted its process-local data
+	// TrackHover asks the backend to keep sending motion and leave to an
+	// observer even when there is no negotiated drop operation.
+	TrackHover bool
 }
