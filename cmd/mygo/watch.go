@@ -244,9 +244,27 @@ func snapshot(in *buildInputs) map[string]string {
 		})
 	}
 	for _, dir := range in.fileDirs {
-		// Builds write their Windows resources into the main package,
-		// which may embed files too.
-		list(dir, func(name string) bool { return !mygoSyso(name) })
+		// Embedded trees are watched whole, subdirectories included:
+		// a file appearing in a new subdirectory is an embed change
+		// too, and inputs refresh only after a build, so a missed
+		// change would never cure itself. Builds write their Windows
+		// resources into the main package, which may embed files too,
+		// so .syso files stay out, as do hidden directories.
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+				s[path] = "-"
+			case d.IsDir():
+				if path != dir && (hiddenName(d.Name()) || slices.Contains(in.generated, path)) {
+					return filepath.SkipDir
+				}
+			case !mygoSyso(d.Name()):
+				if info, err := d.Info(); err == nil {
+					add(path, info)
+				}
+			}
+			return nil
+		})
 	}
 	for _, f := range in.files {
 		if info, err := os.Stat(f); err == nil {
