@@ -430,20 +430,55 @@ func TestDisabledPanStopsMidGesture(t *testing.T) {
 }
 
 // The leaf inside the disabled middle hears nothing itself, so the
-// hit lands on handlers around it: they must not hear through it.
+// hit lands on handlers around it: they must not hear a touch through
+// it, as a press does not. (A pinch passes to them, as scrolls do:
+// TestZoomDisabledAncestor.)
 func TestDisabledGesturesPlainLeaf(t *testing.T) {
-	touches, pinches := 0, 0
+	touches := 0
 	tt := NewTester(func() {
-		Box().Style(style.Width(300), style.Height(300)).OnTouch(func(Touch) { touches++ }).OnPinch(func(Pinch) { pinches++ }).Children(func() {
+		Box().Style(style.Width(300), style.Height(300)).OnTouch(func(Touch) { touches++ }).Children(func() {
 			Box().Style(style.Width(200), style.Height(200)).Disabled(true).Children(func() {
 				Box().Style(style.Width(100), style.Height(100))
 			})
 		})
 	}, 300, 300)
 	tt.Touch(1, TouchBegan, Point{50, 50})
-	tt.Pinch(Point{50, 50}, 1.5)
 	tt.Frame()
-	if touches != 0 || pinches != 0 {
-		t.Errorf("gestures through a disabled subtree at a plain leaf: %d touches, %d pinches", touches, pinches)
+	if touches != 0 {
+		t.Errorf("touches through a disabled subtree at a plain leaf: %d", touches)
+	}
+}
+
+// Scrolling is not a press: over what is disabled it passes to the
+// scroll containers around it, as a page scrolls under a disabled
+// button in browsers and UIKit, by the wheel, a finger, or a drag
+// a sheet would take.
+func TestDisabledPassesScrollsAround(t *testing.T) {
+	var sv Element
+	build := func() {
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Width(200), style.Height(100), style.NoShrink(true)).Disabled(true).OnClick(func() {})
+			Box().Style(tall)
+		})
+	}
+	tt := NewTester(build, 200, 200)
+	tt.Scroll(Point{100, 50}, 0, 40)
+	if y, _ := scrollOf(tt, sv); y == 0 {
+		t.Error("the wheel over a disabled button scrolled nothing around it")
+	}
+
+	tt = NewTester(build, 200, 200)
+	tt.FingerDown(Point{100, 90})
+	tt.FingerMove(Point{100, 80})
+	tt.Advance(16 * time.Millisecond)
+	tt.FingerMove(Point{100, 40})
+	if y, _ := scrollOf(tt, sv); y == 0 {
+		t.Error("a finger pan from a disabled button scrolled nothing around it")
+	}
+	tt.FingerUp(Point{100, 40})
+
+	tt = NewTester(build, 200, 200)
+	if !tt.SurfaceScrollsAt(Point{100, 50}, -10) {
+		t.Error("a drag up from a disabled button is not the scroll container's to take")
 	}
 }

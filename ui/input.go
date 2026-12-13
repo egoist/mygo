@@ -1542,10 +1542,8 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 	if e.mods&Shift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
-	hit := e.deepHit(p)
-	if hit != 0 && e.disabledIn(hit, 0) {
-		return false, false
-	}
+	// What is disabled takes none of it; what is around it does.
+	hit := e.aroundDisabled(e.deepHit(p))
 	// From the innermost element out, the first handler to take it: one
 	// leaving it passes it on to the handlers around it, as an editor
 	// scrolls under what it shows over its text. The scroll containers
