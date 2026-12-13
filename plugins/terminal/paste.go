@@ -395,14 +395,15 @@ func (q quoting) quote(path string) string {
 		return b.String()
 	case quoteCmd:
 		// cmd cannot carry these in a pasted line: a control ends
-		// it, % expands even inside quotes, and a quote breaks out
-		// of them. Refuse the path (dropFiles skips it) rather than
-		// paste a form that runs something else, as other shells'
-		// quoting refuses them too.
+		// it (a tab completes in its line editor), % expands even
+		// inside quotes, and a quote breaks out of them. Other
+		// shells encode these exactly; cmd has no exact encoding,
+		// so refuse the path (dropFiles skips it) rather than paste
+		// a form that runs something else.
 		if strings.ContainsFunc(path, unicode.IsControl) || strings.ContainsAny(path, `"%`) {
 			return ""
 		}
-		if strings.ContainsAny(path, " \t&()[]{}^=;!'+,`~|<>") {
+		if strings.ContainsAny(path, " &()[]{}^=;!'+,`~|<>") {
 			return `"` + path + `"`
 		}
 		return path
