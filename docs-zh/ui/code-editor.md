@@ -134,7 +134,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
 
 ## 选项
 
-- `SoftWrap` 在编辑器的宽度或 `WrapColumn` 处换行；CJK 换行遵守开标点和闭标点的规则。
+- `SoftWrap` 在编辑器的宽度或 `WrapColumn` 处换行；CJK 换行遵守开标点和闭标点的规则。`WrapIndent` 决定一行折出的后续各行从哪里开始：与该行同样缩进（`WrapIndentSame`，默认）、顶格（`WrapIndentNone`）或再缩进一级（`WrapIndentDeeper`）。
 - `LineNumbers`（`LineNumbersOn`、`LineNumbersRelative`、`LineNumbersOff`）、`GutterDigits`（为零时取 3）、`GutterMarks` 和 `OnGutterClick`。
 - `LineBackgrounds` 和 `TextBackgrounds` 在文本和选区下方填充整行或字节区段；`st.Version()` 变化时重新计算它们。
 - `TabSize` 和 `Indent`（`IndentAuto`、`IndentSpaces`、`IndentTabs`、`IndentDetect`，以及独立的 `DetectIndent`）。
