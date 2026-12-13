@@ -80,6 +80,18 @@ func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
 	e.wake()
 }
 
+// wheelTurning reports whether notches on their way through container id
+// go against dx, dy: turned back before they moved it, the wheel can
+// scroll it that way though it is still at the end.
+func (e *engine) wheelTurning(id nodeID, dx, dy float32) bool {
+	for _, g := range e.wheels {
+		if g.id == id && g.gen == e.n(id).gen && ((g.toX-g.lastX)*dx < 0 || (g.toY-g.lastY)*dy < 0) {
+			return true
+		}
+	}
+	return false
+}
+
 // newWheelGlide starts a glide of container id by dx, dy from where it
 // is scrolled.
 func (e *engine) newWheelGlide(id nodeID, now time.Time, dx, dy float32) wheelGlide {

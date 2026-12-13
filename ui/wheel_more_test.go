@@ -439,3 +439,28 @@ func TestScrollbarPressStopsWheelGlide(t *testing.T) {
 		tt.Release(thumb)
 	})
 }
+
+// Turned back at the end before the first notch's frame, the wheel's
+// notches the other way take the glide back there: they are not left to
+// an ancestor because the content has not moved yet (#3619).
+func TestWheelReversedAtEnd(t *testing.T) {
+	s := NewScrollState()
+	tt := wheelView(s)
+	tt.SetReduceMotion(false)
+	p := Point{100, 100}
+	tt.Scroll(p, 0, 800)
+	if s.Y() != 800 {
+		t.Fatalf("scrolled to %v, want 800", s.Y())
+	}
+	wheelNotch(tt, p, -99)
+	if !wheelNotch(tt, p, 99) {
+		t.Error("the notch back down was not taken")
+	}
+	for range 5 {
+		wheelNotch(tt, p, 99)
+	}
+	tt.Advance(time.Second)
+	if s.Y() != s.MaxY() {
+		t.Errorf("rests at %v, want %v", s.Y(), s.MaxY())
+	}
+}

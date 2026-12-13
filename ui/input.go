@@ -1565,6 +1565,10 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 					e.wheelScroll(id, gx, gy)
 					return true, gx != 0
 				}
+				if e.wheelTurning(id, dx, dy) {
+					e.wheelScroll(id, dx, dy)
+					return true, dx != 0
+				}
 			} else {
 				off, _, _ := x.virt.bar()
 				took := false
@@ -1587,7 +1591,8 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 		x := e.x(id)
 		n := e.n(id)
 		can := sy && (dy > 0 && x.scrollY < x.contentH-n.h || dy < 0 && x.scrollY > 0) ||
-			sx && (dx > 0 && x.scrollX < x.contentW-n.w || dx < 0 && x.scrollX > 0)
+			sx && (dx > 0 && x.scrollX < x.contentW-n.w || dx < 0 && x.scrollX > 0) ||
+			!precise && !e.reduceMotion && e.wheelTurning(id, dx, dy)
 		if can {
 			if !sx {
 				dx = 0
