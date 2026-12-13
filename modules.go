@@ -1455,12 +1455,14 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 	return err
 }
 
-// Close removes the notification, unless a newer one sharing its ID
-// replaced it: then this one is already gone from wherever it
-// showed, and closing must not remove its replacement.
+// Close removes the notification, unless another one sharing its ID is
+// shown: then that one replaced this one, which is already gone, and
+// closing must not remove the replacement. A notification with the ID of
+// one an earlier run showed, which no notification of this run holds,
+// removes that one.
 func (n *Notification) Close() {
 	notifications.Lock()
-	if notifications.byID[n.id] != n {
+	if current := notifications.byID[n.id]; current != nil && current != n {
 		notifications.Unlock()
 		return
 	}

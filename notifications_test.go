@@ -110,6 +110,20 @@ func TestNotificationStaleClose(t *testing.T) {
 	}
 }
 
+// A notification of an earlier run, which outlives it, is closed by a
+// new notification with its ID: nothing of this run holds that ID.
+func TestNotificationCloseEarlierRun(t *testing.T) {
+	earlier := showNotification(t, NotificationOptions{ID: "earlier-run", Body: "earlier"})
+	// The run that showed it has ended.
+	notifications.Lock()
+	delete(notifications.byID, earlier.id)
+	notifications.Unlock()
+	NewNotification(NotificationOptions{ID: "earlier-run"}).Close()
+	if got := fb.Notification("earlier-run"); got != nil {
+		t.Fatalf("the earlier run's notification is still shown: %v", got)
+	}
+}
+
 // TestNotificationCloseOnClick: a click reaches the notification's
 // listeners, which may Close it, as macOS keeps it otherwise, and show
 // another, as answering a message does, which stays.
