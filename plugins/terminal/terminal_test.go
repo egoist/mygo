@@ -3643,6 +3643,8 @@ func TestQuotePaths(t *testing.T) {
 		{quoteCmd, "C:\\tmp\\a\rcalc.exe", ""},
 		{quoteCmd, `C:\tmp\%PATH%\x.txt`, ""},
 		{quoteCmd, `C:\tmp\a"b.txt`, ""},
+		{quoteCmd, `C:\tmp\100% done.txt`, `"C:\tmp\100% done.txt"`},
+		{quoteCmd, `C:\tmp\50%.txt`, `C:\tmp\50%.txt`},
 	}
 	for _, c := range cases {
 		if got := c.q.quote(c.path); got != c.want {

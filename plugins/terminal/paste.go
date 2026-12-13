@@ -335,8 +335,8 @@ const (
 	// path doubled. A POSIX shell takes them too.
 	quotePowerShell
 	// quoteCmd: double quotes, in which cmd.exe reads & | < > ^ as text.
-	// A path with control characters, % or a quote is refused (""):
-	// cmd cannot carry it in a pasted line without running it.
+	// A path with control characters, a quote or two % (which may name
+	// a variable) is refused (""): cmd cannot carry it in a pasted line.
 	quoteCmd
 )
 
@@ -395,12 +395,13 @@ func (q quoting) quote(path string) string {
 		return b.String()
 	case quoteCmd:
 		// cmd cannot carry these in a pasted line: a control ends
-		// it (a tab completes in its line editor), % expands even
-		// inside quotes, and a quote breaks out of them. Other
+		// it (a tab completes in its line editor), %name% expands
+		// even inside quotes, and a quote breaks out of them. Other
 		// shells encode these exactly; cmd has no exact encoding,
 		// so refuse the path (dropFiles skips it) rather than paste
-		// a form that runs something else.
-		if strings.ContainsFunc(path, unicode.IsControl) || strings.ContainsAny(path, `"%`) {
+		// a form that runs something else. A lone %, as in
+		// "100% done.txt", expands nothing and is kept.
+		if strings.ContainsFunc(path, unicode.IsControl) || strings.ContainsRune(path, '"') || strings.Count(path, "%") > 1 {
 			return ""
 		}
 		if strings.ContainsAny(path, " &()[]{}^=;!'+,`~|<>") {
