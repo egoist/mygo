@@ -300,6 +300,7 @@ func TestInputRequest(t *testing.T) {
 		`[{"type": "key", "key": "Hyper+A"}]`,
 		`[{"type": "key", "key": "VolumeUp"}]`,
 		`[{"type": "click", "button": "fourth"}]`,
+		`[{"type": "click", "clicks": 100000}]`,
 		`[{"type": "click", "mods": ["fn"]}]`,
 		`[{"type": "text"}]`,
 	} {
