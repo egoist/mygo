@@ -276,9 +276,9 @@ func (ed *editor) unfoldAt(off int, recursive bool) bool {
 // indentEnds returns, for each line, the last line an indent fold
 // starting there hides: the last line indented more than it before
 // a line indented no more, blank lines skipped as foldEnd skips
-// them (0 for lines starting no indent fold). One stack pass over
-// the lines, so each line is read and measured once however many
-// folds the text has.
+// them (the line itself for lines starting no indent fold). One
+// stack pass over the lines, so each line is read and measured
+// once however many folds the text has.
 func (ed *editor) indentEnds() []int {
 	r := &ed.view.text
 	n := r.LineCount()
