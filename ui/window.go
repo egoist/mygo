@@ -120,6 +120,7 @@ var prepareGPU func(s platform.Surface, ready func()) bool
 
 // AttachContent connects the content to a window; package mygo calls it.
 func (v *Content) AttachContent(conn *surface.Conn) {
+	surface.Current = currentConn
 	h := &windowHost{conn: conn}
 	e := newEngine(h)
 	e.accessPace, e.accessLater = accessPace, h.later
@@ -253,6 +254,19 @@ func platformPreferences(p platform.Preferences) Preferences {
 // The themes a window follows the system's appearance with.
 var lightTheme, darkTheme = LightTheme(), DarkTheme()
 
+// currentConn returns the connection of the window whose view is being
+// made or whose handlers run, and nil outside them, or in a Tester
+// (surface.Current, for mygo.CurrentWindow).
+func currentConn() *surface.Conn {
+	if top == &outside {
+		return nil
+	}
+	if h, ok := top.e.host.(*windowHost); ok {
+		return h.conn
+	}
+	return nil
+}
+
 // windowHost presents frames on a window's surface, with a GPU renderer
 // when the platform has one and in memory otherwise.
 type windowHost struct {
@@ -321,6 +335,65 @@ type windowHost struct {
 	// the last frame mapped (frameTime).
 	frameClock0              float64
 	frameOrigin, lastFrameAt time.Time
+	// lastPresent is when the last frame was presented, and idleTimer
+	// runs idle once frames stop, at idleAt when idleArmed.
+	lastPresent time.Time
+	idleTimer   *time.Timer
+	idleAt      time.Time
+	idleArmed   bool
+}
+
+// frameIdle is how long after the last frame the host frees the frame
+// drawn in memory, as large as the window, the GPU renderer the textures
+// of images gone (TrimIdleImages), and the surface gives back what its
+// frames took (platform.IdleSurface). The next frame draws whole.
+const frameIdle = 2 * time.Second
+
+// idleImageTrimmer is a GPU renderer that frees the textures of images
+// collected since it drew them once the window is idle (Direct3D 11's),
+// which it would otherwise sweep only as frames go by.
+type idleImageTrimmer interface{ TrimIdleImages() }
+
+// armIdle has idle run d from now, unless it runs sooner already.
+func (h *windowHost) armIdle(d time.Duration) {
+	if h.conn.Post == nil {
+		return
+	}
+	at := time.Now().Add(d)
+	if h.idleArmed && !h.idleAt.After(at) {
+		return
+	}
+	h.idleAt, h.idleArmed = at, true
+	if h.idleTimer == nil {
+		h.idleTimer = time.AfterFunc(d, func() { h.conn.Post(h.idle) })
+	} else {
+		h.idleTimer.Reset(d)
+	}
+}
+
+// idle runs on the main thread after frames stop: it frees the frame drawn
+// in memory, what text shaped lately keeps and the textures of images
+// gone, and has the surface give back memory, once the window is idle for
+// frameIdle. A frame since rearms it.
+func (h *windowHost) idle() {
+	h.idleArmed = false
+	if h.detached {
+		return
+	}
+	if since := time.Since(h.lastPresent); since < frameIdle {
+		h.armIdle(frameIdle - since)
+		return
+	}
+	h.soft.Release()
+	if h.e.text != nil {
+		h.e.text.ReleaseShaping()
+	}
+	if r, ok := h.gpu.(idleImageTrimmer); ok {
+		r.TrimIdleImages()
+	}
+	if s, ok := h.conn.Surface.(platform.IdleSurface); ok {
+		s.Idle()
+	}
 }
 
 // direction lays the window out in the direction of the app's language,
@@ -620,6 +693,8 @@ func (h *windowHost) present(s *scene.Scene) {
 		return
 	}
 	h.unshown = false
+	h.lastPresent = time.Now()
+	h.armIdle(frameIdle)
 	due := !h.retryAt.IsZero() && !time.Now().Before(h.retryAt)
 	switch {
 	case h.waitGPU():
@@ -934,6 +1009,9 @@ func (h *windowHost) detach() {
 		rt.Stop()
 	}
 	h.timers = nil
+	if h.idleTimer != nil {
+		h.idleTimer.Stop()
+	}
 	h.soft.Release()
 	if h.gpu != nil {
 		h.gpu.Release()
