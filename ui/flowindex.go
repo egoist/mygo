@@ -56,11 +56,11 @@ func (e *engine) clearFlowRange(fi *flowIndex, a, b int) {
 		cid := fi.spans[i].id
 		cn := e.n(cid)
 		cn.painted = false
-		cn.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+		e.unmarkPaint(cid)
 		if cn.kind == kindGroup && cn.first != 0 {
 			k := e.n(cn.first)
 			k.painted = false
-			k.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+			e.unmarkPaint(cn.first)
 		}
 	}
 }
