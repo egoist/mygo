@@ -49,7 +49,14 @@ final class PushPlugin: MyGoPlugin {
                 r(.success(["token": token]))
                 waiting = nil
             }
-            PluginHost.emit("push", "token", token)
+            // UIKit gives the token on every registration; it changed only
+            // if it isn't the last one, as Firebase's onNewToken tells on
+            // Android. An app registering again as it hears one would loop.
+            let defaults = UserDefaults.standard
+            if defaults.string(forKey: "dev.mygo.push.token") != token {
+                defaults.set(token, forKey: "dev.mygo.push.token")
+                PluginHost.emit("push", "token", token)
+            }
         case .pushError(let e):
             waiting?(.failure(PluginFailure("Failed", e.localizedDescription)))
             waiting = nil
