@@ -314,6 +314,8 @@ func TestWatcher(t *testing.T) {
 	expect(false, "resources of a build removed")
 	put("index.html", "x")
 	expect(true, "new embedded file")
+	put("assets/new.txt", "x")
+	expect(true, "embedded file in a new subdirectory")
 	w.set(&buildInputs{sourceDirs: []string{dir}})
 	expect(false, "new inputs")
 
