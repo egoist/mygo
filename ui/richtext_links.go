@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/text"
@@ -223,7 +224,10 @@ func (tn *textNode) accessLinks(t *platform.AccessTree, parent int) {
 		for i := k; i < len(tn.spans) && tn.ends[i] <= end; i++ {
 			label.WriteString(tn.spans[i].Text)
 		}
-		name, value, role := label.String(), "", platform.RoleLink
+		// What its words read, without the format characters at its
+		// edges, as the joiner after a link's icon, which read as nothing.
+		name := strings.TrimFunc(label.String(), func(r rune) bool { return unicode.Is(unicode.Cf, r) })
+		value, role := "", platform.RoleLink
 		if x := e.ext[tn.runs[k]]; x != nil {
 			if x.label != "" {
 				name = x.label
