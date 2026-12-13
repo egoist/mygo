@@ -84,6 +84,21 @@ func TestDeepNesting(t *testing.T) {
 	}
 }
 
+// A long paragraph collects its text in one builder, not a string grown
+// per character: that was quadratic, and a 1 MiB paragraph in the feed
+// froze the app for most of a minute.
+func TestLongParagraph(t *testing.T) {
+	src := strings.Repeat("a", 1<<16)
+	var got []Block
+	allocs := testing.AllocsPerRun(1, func() { got = Parse(src) })
+	if allocs > 100 {
+		t.Errorf("%v allocations for a paragraph of %d bytes, want at most 100", allocs, len(src))
+	}
+	if len(got) != 1 || len(got[0].Inlines) != 1 || got[0].Inlines[0].Text != src {
+		t.Errorf("Parse of a long paragraph changed its text")
+	}
+}
+
 func TestParse(t *testing.T) {
 	got := Parse("## Fixed\n\n- A **bold [link](https://example.com)** fix\n  1. nested\n\n> `code`")
 	want := []Block{
