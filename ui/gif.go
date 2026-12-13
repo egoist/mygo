@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/gif"
 	"io"
@@ -48,6 +49,11 @@ func NewGIFDecoder(data []byte) (VideoDecoder, error) {
 			r = r.Union(f.Bounds())
 		}
 		w, h = r.Max.X, r.Max.Y
+	}
+	// The canvas is retained for the decoder's life at this size:
+	// cap it as the APNG and thumbnail paths cap theirs.
+	if uint64(w)*uint64(h) > maxStreamPNGAllocation/4 {
+		return nil, errors.New("ui: a GIF of an invalid size")
 	}
 	return &gifDecoder{g: g, pic: image.NewRGBA(image.Rect(0, 0, w, h))}, nil
 }
