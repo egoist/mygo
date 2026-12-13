@@ -552,6 +552,15 @@ func (ed *editor) maxScrollX() float32 {
 	return max(0, ed.contentWidth()+ed.view.charWidth*4-(ed.r.W-ed.textX))
 }
 
+// laidScrollX is how far the content scrolls right as the last frame
+// laid it out: 0 before it is laid out and while the lines wrap.
+func (ed *editor) laidScrollX() float32 {
+	if ed.r.W <= 0 || ed.view.wrap {
+		return 0
+	}
+	return ed.maxScrollX()
+}
+
 // scrollbarPress grabs a thumb, or jumps to where the track was pressed.
 func (ed *editor) scrollbarPress(ev InputEvent, horizontal bool) bool {
 	t0, n := ed.bar(horizontal).Thumb()
@@ -711,6 +720,9 @@ func (ed *editor) TextForRange(r ui.TextInputRange) (string, ui.TextInputRange) 
 	a, z := t.FromUTF16(min(r.Start, r.End)), t.FromUTF16(max(r.Start, r.End))
 	return t.Slice(a, z), ui.TextInputRange{Start: t.UTF16(a), End: t.UTF16(z)}
 }
+
+// PrimarySelectionText includes all selections, in the same order as Copy.
+func (ed *editor) PrimarySelectionText() string { return ed.selectedText() }
 
 func (ed *editor) Selection() ui.TextInputSelection {
 	ed.sync()

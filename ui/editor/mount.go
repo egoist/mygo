@@ -99,7 +99,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	root.Children(func() {
 		// The lines and the app's elements, under the carets and the
 		// scroll bars, under the parts.
-		ed.content = ui.Box().Placer(placedByEditor{})
+		ed.content = ui.Box().Placer(placedByEditor{}).Draw(ed.paintGutterBorder)
 		ed.content.Children(func() {
 			ed.lines = ui.Box().Placer(placedByEditor{})
 			ed.elemBox = ui.Box().Placer(placedByEditor{})
@@ -379,6 +379,7 @@ func (ed *editor) Place(w, h float32) {
 	if k := ed.backgroundKey(w, h); k != ed.bgPainted {
 		ed.bgPainted = k
 		ed.root.Repaint()
+		ed.content.Repaint()
 	}
 	ed.placeParts(w, h)
 	ed.syncParts()
@@ -610,6 +611,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.bool(o.keepScrollbars)
 	h.bool(o.hideScrollbars)
 	h.bool(o.noScrollbar)
+	h.bool(o.noScrollbarCarets)
 	bs := ed.barStyle
 	h.f32(bs.TrackWidth)
 	h.f32(bs.ThumbWidth)
@@ -622,6 +624,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.color(bs.Hover)
 	h.color(bs.Active)
 	h.int(o.minDigits)
+	h.f32(o.gutterPad)
 	h.bool(o.signs)
 	h.bool(o.diffBase != nil)
 	h.bool(ed.toggledWrap)
@@ -816,8 +819,7 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	return h.sum()
 }
 
-// overlayKey hashes what the overlay paints: the carets and the scroll
-// bars.
+// overlayKey hashes what the overlay paints: the carets and the scroll bars.
 func (ed *editor) overlayKey() uint64 {
 	h := ed.hash
 	if h == nil {
@@ -860,8 +862,7 @@ func (ed *editor) overlayKey() uint64 {
 	return h.sum()
 }
 
-// backgroundKey hashes what the editor's own element paints under its
-// lines.
+// backgroundKey hashes the background and gutter border under the lines.
 func (ed *editor) backgroundKey(w, h float32) uint64 {
 	hs := ed.hash
 	hs.h.Reset()

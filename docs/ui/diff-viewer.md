@@ -37,7 +37,10 @@ reactively.
 
 Texts totaling more than 10,000 lines or 1 MB are diffed off the main thread
 so opening large files never stalls the UI: `Comparing()` reports true until
-the diff finishes, while edits to `New` keep working.
+the diff finishes, while edits to `New` keep working. Meanwhile the viewer
+keeps the changes it found before, moved with the edits since, so resetting
+both buffers to a file read again keeps the folds, and the annotations on
+lines that did not change keep their elements.
 
 An empty non-editable side shows no lines (as `git diff` counts them), and
 lines are compared with their final newlines, marking a missing final newline
@@ -61,6 +64,10 @@ empty line after the final newline so typing can append lines.
   them. Each side has its own separators, the new side's showing the bar
   alone: a `RenderSeparator` gets those with `Blank` set. It does nothing in
   unified layout and is off by default.
+- `SideMin`: the least width of each side in split layout, in DIPs, where
+  the app needs more than the gutter and 12 columns of text, as for cards
+  shown by a side's lines. The divider stops there, and so does the range
+  assistive technology reads.
 - `Inline`: `editor.DiffInlineWordAlt` (default, joins words 1 char apart),
   `DiffInlineWord`, `DiffInlineWordLine`, `DiffInlineChar`, or
   `DiffInlineNone`.
@@ -138,6 +145,14 @@ diff.New.Reset(newNew)
 diff.Refresh()
 ```
 
+A split view has one find: its bar is on the new side, and the old side
+follows its query and options. Matches on both sides light up, are counted
+together (`FindBar.Matches`) and stepped through together, the old side's
+first. Ctrl/Cmd+F with the keyboard on the old side opens the new side's
+bar, Find Next and Find Previous there step the same search from its caret,
+and closing the bar closes the search on both. Replace changes the new
+side's matches only, the old side being read-only.
+
 `ActiveSide`, `Cursor`, `CursorPos`, `CurrentHunk`, `Run`, `Find`,
 `FindQuery`, `SetFindQuery`, and `Focus` control the active side from toolbars
 or menus:
@@ -168,6 +183,9 @@ ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 
 ### Minimap with `OnView`
 
+`ScrollX(side)` and `MaxScrollX(side)` tell how far a side's lines are
+scrolled sideways and how far they scroll, as an `OnScroll` around the viewer
+reads whether a sideways swipe is the viewer's.
 `ScrollY`, `SetScrollY`, `ViewportHeight`, and `LineTop(side, line)` report
 and control the scroll geometry, and `OnView` runs whenever the diff scrolls,
 resizes, or changes height so a custom minimap repaints only when needed:

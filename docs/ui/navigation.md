@@ -108,6 +108,10 @@ and `Alt+Left` forward.
   back, the page below moving a little the other way; pages across, as
   from `/notes` to `/settings`, fade in. In a right-to-left interface the
   slides mirror.
+- `ui.PageSlide` slides a page in from the right going forward in the
+  history and out to the right going back, whatever the paths, as from
+  `/explore` to `/item/42`, as a phone's navigation stack does; a page
+  replacing another (`Replace`) fades in.
 - `ui.PageFade` fades pages in.
 - `ui.PageNone` shows pages at once.
 - `ui.PageMatch` fades the page going out as the page coming fades in,
@@ -161,9 +165,11 @@ an independent history of its own.
 
 ## Pages keep their state
 
-A router keeps up to 10 pages on either side of the current entry mounted
-(hidden), so going back restores scroll positions, local signals, typed
-text and focus without rebuilding the page.
+A router keeps the 10 pages nearest the current entry mounted (hidden),
+counting both sides of the history, so going back restores scroll
+positions, local signals, typed text and focus without rebuilding the
+page. A hidden page's bindings keep running; its layout waits until it
+shows again.
 
 Navigating to the same path with a different query string keeps the same
 mounted page in a new history entry. Read query parameters reactively with
@@ -184,8 +190,8 @@ edge of the screen (the right one, right to left) moves the page shown
 off the page before it, which shows beneath: let go past half the way,
 or quickly, it goes back, and otherwise it slides back. Android's
 predictive back moves the page part of the way as the gesture goes, and
-going back slides it on from there. Pages that slide (`ui.PageAuto`,
-where less motion is not asked for) follow the finger; others go back as
+going back slides it on from there. Pages that slide (`ui.PageAuto` or
+`ui.PageSlide`, where less motion is not asked for) follow the finger; others go back as
 it lifts. The router whose page moves is the one the back key goes back
 in: a router inside a page before the router around it, and nothing
 while something open, as a sheet or a menu, takes the system's back.

@@ -4,6 +4,8 @@ package mygo
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -82,6 +84,37 @@ func TestTraySetters(t *testing.T) {
 	rate.PopUpMenu()
 	if got := fb.TrayStates()[i].PopUps; got != 1 {
 		t.Fatalf("the menu was shown %d times", got)
+	}
+}
+
+// Concurrent SetMenu calls converge: the icon ends with the menu the
+// tray keeps, which PopUpMenu shows. Calls reach the main thread in post
+// order, so the menu is kept there, in the order the icon is told.
+func TestTraySetMenuConcurrentConverges(t *testing.T) {
+	rate, err := NewTray(TrayOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rate.Destroy()
+	i := len(fb.TrayStates()) - 1
+	for round := range 300 {
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for g := range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				rate.SetMenu(NewMenu([]*MenuItem{{Label: fmt.Sprintf("round%d-g%d", round, g)}}))
+			}()
+		}
+		close(start)
+		wg.Wait()
+		want := onMainValue(func() string { return rate.menu.items[0].Label })
+		got := fb.TrayStates()[i].Menu
+		if got == nil || len(got.Items) != 1 || got.Items[0].Label != want {
+			t.Fatalf("round %d: the tray keeps %q, the icon was told %+v", round, want, got)
+		}
 	}
 }
 
@@ -219,5 +252,54 @@ func TestTrayAccessibilitySizeAndFileDrop(t *testing.T) {
 	})
 	if len(hovers) != 2 || len(drops) != 1 {
 		t.Fatalf("unsubscribed listeners still fired: hovers=%v drops=%v", hovers, drops)
+	}
+}
+
+// Removable configures whether the user may ⌘-drag the icon out of the menu
+// bar, Visible reports its current visibility, SetVisible changes it, and
+// OnVisibleChange fires when it changes.
+func TestTrayRemovableAndVisibility(t *testing.T) {
+	icon, err := NewTray(TrayOptions{ID: "removable", Removable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := len(fb.TrayStates()) - 1
+	if st := fb.TrayStates()[i]; !st.Removable || !st.Visible {
+		t.Fatalf("removable tray state = %+v, want Removable=true Visible=true", st)
+	}
+	if !icon.Visible() {
+		t.Fatal("Visible() = false, want true")
+	}
+
+	var events []bool
+	off := icon.OnVisibleChange(func(visible bool) { events = append(events, visible) })
+
+	// System-initiated removal (e.g. ⌘-drag off the menu bar).
+	onMain(func() { fb.SetTrayVisible(i, false) })
+	if icon.Visible() {
+		t.Fatal("Visible() = true after removal, want false")
+	}
+	if len(events) != 1 || events[0] != false {
+		t.Fatalf("OnVisibleChange events = %v, want [false]", events)
+	}
+
+	// Restoring visibility via SetVisible(true).
+	icon.SetVisible(true)
+	if !icon.Visible() {
+		t.Fatal("Visible() = false after SetVisible(true), want true")
+	}
+	if len(events) != 2 || events[1] != true {
+		t.Fatalf("OnVisibleChange events = %v, want [false true]", events)
+	}
+
+	off()
+	icon.SetVisible(false)
+	if len(events) != 2 {
+		t.Fatalf("after off, OnVisibleChange received %v", events)
+	}
+
+	icon.Destroy()
+	if icon.Visible() {
+		t.Fatal("Visible() = true after Destroy, want false")
 	}
 }
