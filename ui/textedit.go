@@ -108,7 +108,9 @@ type textEdit struct {
 	top          int
 	topOff       float32
 	viewW, viewH float32
-	reveal       bool
+	// scrollTarget waits for the area's width and viewport before applying.
+	scrollTarget          float32
+	scrollPending, reveal bool
 
 	// unit is what the press selects by (1 runes, 2 words, 3
 	// paragraphs with their newlines), and from and to what it selected

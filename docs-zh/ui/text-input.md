@@ -86,6 +86,8 @@ ui.Effect(func() { lines.Get(); gutter.Repaint() })
 
 文本框只排视野中的行及其附近的行；其余行的高度在显示前是估计的，滚动条的也一样。
 
+用 `area.SetScrollY(y)` 恢复阅读位置，或跟随预览滚动源文窗格。下一次绘制时会应用该偏移量，单位与 `TrackLines().Get().ScrollY` 相同，并限制在文本可滚动的范围内。光标、选区和输入法组合文本在文中的位置会保留。之后键入文字或移动光标时，文本区会照常滚动到光标所在处。两个窗格折行不同时，可用 `TextLines.Top` 将源文行号映射为滚动偏移量。
+
 ## 长文本：TextBuffer
 
 `*ui.TextBuffer` 把文本保存在一棵持久化的分块树中：编辑只复制它触及的块，而不是整个文本；`Snapshot` 不花任何代价就能保留文本的一个版本，可从任何 goroutine 读取。`ui.TextAreaBuffer(buf)` 和 `ui.TextInputBuffer(buf)` 像 `TextArea` 和 `TextInput` 编辑信号那样编辑它，且从不整体复制：

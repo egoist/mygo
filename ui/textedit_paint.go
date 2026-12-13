@@ -164,6 +164,12 @@ func (ed *textEdit) place(w, h, cw float32) {
 		ed.reveal = false
 		return
 	}
+	// A caret move after SetScrollY takes precedence over the queued jump.
+	scroll := ed.scrollPending && !reveal
+	ed.scrollPending = false
+	if scroll {
+		ed.setScroll(max(0, min(ed.scrollTarget, ed.height()-h)))
+	}
 	ed.layVisible(h)
 	if ed.reveal {
 		_, cy, ch = ed.caretXY(ed.caret)
@@ -188,7 +194,11 @@ func (ed *textEdit) place(w, h, cw float32) {
 	// Within the text, as its heights are known now: what comes into
 	// view at its end is measured, which may move the end again.
 	for range 3 {
-		y := max(0, min(ed.scrollY, ed.height()-h))
+		y := ed.scrollY
+		if scroll {
+			y = ed.scrollTarget
+		}
+		y = max(0, min(y, ed.height()-h))
 		if y == ed.scrollY {
 			break
 		}

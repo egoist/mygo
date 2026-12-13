@@ -133,6 +133,14 @@ ui.Effect(func() { lines.Get(); gutter.Repaint() })
 The area lays out the lines in view and those around them; the heights
 of the others are estimated until they show, as the scroll bar's are.
 
+Use `area.SetScrollY(y)` to restore a reading position or to scroll a
+source pane in response to its preview. The next paint applies the
+offset in the same DIPs as `TrackLines().Get().ScrollY` and clamps it to
+the text's available scroll range. The caret, selection, and any active
+composition keep their positions. Later typing and caret movement bring
+the caret into view as usual. When the two panes wrap differently, map a
+source line to its offset with `TextLines.Top`.
+
 ## Long texts: TextBuffer
 
 A `*ui.TextBuffer` holds a text in a persistent tree of chunks: an edit
