@@ -31,6 +31,13 @@ type gifDecoder struct {
 // The player's SetLoop, not the GIF's loop count, says whether it plays
 // again.
 func NewGIFDecoder(data []byte) (VideoDecoder, error) {
+	// Refuse a logical screen past the canvas cap before DecodeAll:
+	// it allocates each frame at its descriptor size, which the
+	// logical screen bounds, so the header check covers them too.
+	if cfg, err := gif.DecodeConfig(bytes.NewReader(data)); err == nil &&
+		uint64(cfg.Width)*uint64(cfg.Height) > maxStreamPNGAllocation/4 {
+		return nil, errors.New("ui: a GIF of an invalid size")
+	}
 	g, err := gif.DecodeAll(bytes.NewReader(data))
 	if err != nil {
 		whole := gifWholeFrames(data)
