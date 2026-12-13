@@ -336,16 +336,16 @@ func TestFailedPluginViewNotRetained(t *testing.T) {
 			return nil
 		}
 		// Decode CreateWindow fields in spec order to find ViewType.
-		r.Int()     // ID
-		r.Bool()    // Surface
-		r.Bool()    // OwnScene
-		r.Int()     // Background
-		r.Bool()    // HasBackground
-		r.Strings() // Schemes
-		r.Strings() // Scripts
-		r.Strings() // ScriptFlags
-		r.String()  // UserAgent
-		r.String()  // UserAgentSuffix
+		r.Int()        // ID
+		r.Bool()       // Surface
+		r.Bool()       // OwnScene
+		r.Int()        // Background
+		r.Bool()       // HasBackground
+		r.Strings()    // Schemes
+		r.Strings()    // Scripts
+		r.Strings()    // ScriptFlags
+		_ = r.String() // UserAgent
+		_ = r.String() // UserAgentSuffix
 		for range 6 {
 			r.Bool() // Inspectable..ScrollToContainer
 		}
