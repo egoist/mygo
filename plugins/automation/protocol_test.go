@@ -23,14 +23,15 @@ import (
 
 // fakeDriver records what requests ask of the app.
 type fakeDriver struct {
-	access *platform.AccessTree
-	keys   map[uint64]any
-	acted  []platform.SurfaceEvent
-	sent   []platform.SurfaceEvent
-	menus  [][]string
-	png    []byte
-	evalFn func(string) (any, error)
-	waited time.Duration
+	access    *platform.AccessTree
+	keys      map[uint64]any
+	beforeAct func()
+	acted     []platform.SurfaceEvent
+	sent      []platform.SurfaceEvent
+	menus     [][]string
+	png       []byte
+	evalFn    func(string) (any, error)
+	waited    time.Duration
 }
 
 func (d *fakeDriver) windows() ([]windowInfo, error) {
@@ -44,7 +45,16 @@ func (d *fakeDriver) tree(window int) (int, *platform.AccessTree, map[uint64]any
 	return 1, d.access, d.keys, nil
 }
 
-func (d *fakeDriver) act(window int, ev platform.SurfaceEvent) error {
+func (d *fakeDriver) act(window int, ev platform.SurfaceEvent, key []byte) error {
+	if d.beforeAct != nil {
+		d.beforeAct()
+	}
+	if err := resolveAction(&ev, key, d.access, d.keys); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(d.access.Nodes, func(n platform.AccessNode) bool { return n.ID == ev.ID }) {
+		return errorf(codeNoElement, "window %d shows no element %d", window, ev.ID)
+	}
 	d.acted = append(d.acted, ev)
 	return nil
 }
@@ -247,6 +257,22 @@ func TestActRequest(t *testing.T) {
 		if m := do(t, d, c.line); errCode(m) != c.code {
 			t.Errorf("%s: error %v, want %s", c.line, m["error"], c.code)
 		}
+	}
+}
+
+func TestActByKeyAfterRebuild(t *testing.T) {
+	tree, keys := testTree()
+	d := &fakeDriver{access: tree, keys: keys}
+	d.beforeAct = func() {
+		d.access = &platform.AccessTree{Nodes: []platform.AccessNode{{ID: 12, Role: platform.RoleButton}}}
+		d.keys = map[uint64]any{12: "add"}
+	}
+	m := do(t, d, `{"id": 1, "method": "act", "params": {"window": 1, "key": "add", "action": "press"}}`)
+	if m["error"] != nil {
+		t.Fatalf("act by key after rebuild: %v", m["error"])
+	}
+	if len(d.acted) != 1 || d.acted[0].ID != 12 || d.acted[0].Action != platform.AccessPress {
+		t.Fatalf("actions = %+v, want one press on node 12", d.acted)
 	}
 }
 
