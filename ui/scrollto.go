@@ -19,7 +19,7 @@ func (el Element) ScrollTo(x, y float32, a ...Animation) {
 	if id == 0 {
 		return
 	}
-	el.c.e.scrollTo(id, x, y, a)
+	el.c.e.scrollToAt(id, x, y, a)
 }
 
 // ScrollIntoViewOptions say how ScrollIntoView scrolls.
@@ -231,6 +231,21 @@ func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	}
 	t.to([]float64{float64(x), float64(y)}, a[0], now)
 	e.startMoving(id, m)
+}
+
+// scrollToAt scrolls id to (x, y) as the app asked, as scrollTo does,
+// but a virtual list at once goes to y as the heights known put it,
+// rather than stepping there from the rows it shows: the rows it would
+// pass, measured on the way, would take up the step short of y.
+func (e *engine) scrollToAt(id nodeID, x, y float32, a []Animation) {
+	xe := e.x(id)
+	if j, ok := xe.virt.(interface{ jumpTo(y float64) }); ok && virtualList(xe) != nil && (len(a) == 0 || e.reduceMotion || e.instant) {
+		e.stopWheel(id)
+		e.stopScroll(id)
+		j.jumpTo(float64(y))
+		return
+	}
+	e.scrollTo(id, x, y, a)
 }
 
 // virtualList returns the virtual list (List, GridView) xe is, whose
