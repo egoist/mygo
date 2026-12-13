@@ -135,6 +135,10 @@ func TestSurfaceRGBATruncatedPlanes(t *testing.T) {
 	if p := bg.RGBA(nil, 2, 2); p != nil {
 		t.Errorf("RGBA of a short BGRA plane = %d bytes, want nil", len(p))
 	}
+	bg = Surface{Format: SurfaceBGRA, Planes: [2]Plane{{Pix: make([]byte, 16), Stride: 4}}}
+	if p := bg.RGBA(nil, 2, 2); p != nil {
+		t.Errorf("RGBA of a BGRA plane with a short stride = %d bytes, want nil", len(p))
+	}
 	nv := Surface{Format: SurfaceNV12, Matrix: BT601 + FullRange, Planes: [2]Plane{
 		{Pix: make([]byte, 16), Stride: 4},
 	}}

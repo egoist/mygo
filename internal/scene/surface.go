@@ -104,7 +104,7 @@ func clamp01(v float32) float32 { return min(max(v, 0), 1) }
 // each pixel's chroma bilinear between the chroma samples around it
 // (centered between luma's, as MPEG-1 and JPEG place them). It returns
 // nil without planes, or with planes too short for their size and
-// stride, as sampleNV12 draws nothing for those.
+// stride: draw nothing, as sampleNV12 does for short ones.
 func (s *Surface) RGBA(dst []byte, w, h int) []byte {
 	if s.Planes[0].Pix == nil || w <= 0 || h <= 0 {
 		return nil
