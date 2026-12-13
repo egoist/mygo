@@ -237,8 +237,7 @@ func (g *GridElement[T, K]) placeCell(c *Context, row nodeID, j int, same func(a
 			cr.owner.Run(func() { g.mountCell(c, cr, cell) })
 			ok = true
 		}()
-		x := e.x(cr.node)
-		x.owner, x.owns = cr.owner, true
+		e.x(cr.node).owner = cr.owner
 		e.setNodeKey(cr.node, k)
 		cr.placed = g.gen
 		g.cells[k] = cr
@@ -271,6 +270,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 	el := c.add(kindBox).baseStyle(gridCellStyle.get()).Role(RoleListItem)
 	id := el.id
 	cr.node, cr.gen = id, e.n(id).gen
+	e.n(id).grp |= groupBoundary
 	x := e.x(id)
 	x.posInSet, x.setSize = cr.i+1, len(g.items)
 	if g.label != nil {

@@ -6,14 +6,16 @@ import "github.com/egoist/mygo/internal/reactive"
 // its node, state and bindings. It reports whether the element is there
 // afterwards: a container that places its children itself, as a Toolbar,
 // may refuse the move or choose where the element goes, and a move stays
-// in the owner whose bindings made the element, a For's row or a Show's
-// branch.
+// within the same lifetime boundary, such as a For row or a reactive
+// Show branch. This check follows the element tree. A binding created
+// in another scope (for example, by calling Children on an outside
+// element from a Show branch) still ends with its original scope.
 func (el Element) ReparentTo(parent Element) bool {
 	return el.reparent(parent, 0)
 }
 
 // ReparentBefore moves the element into parent, before before, a live
-// child of parent, as ReparentTo moves it last.
+// child of parent, subject to the same restrictions as ReparentTo.
 func (el Element) ReparentBefore(parent, before Element) bool {
 	if el.c != before.c {
 		return false
@@ -37,7 +39,13 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 	if e.within(pid, id) {
 		return false
 	}
-	if e.topOf(id) != e.topOf(pid) || id == e.topOf(id) {
+	n := e.n(id)
+	old := n.parent
+	if old == 0 || n.grp&groupBoundary != 0 || n.flags&flagExiting != 0 {
+		return false
+	}
+	boundary := e.moveBoundary(old)
+	if boundary == 0 || boundary != e.moveBoundary(pid) {
 		return false
 	}
 	switch e.n(pid).kind {
@@ -48,22 +56,11 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 	case kindRun, kindGroup:
 		return false
 	}
-	if e.n(id).flags&flagExiting != 0 || e.n(pid).flags&flagExiting != 0 {
-		return false
-	}
-	old := e.n(id).parent
-	if old != 0 && e.keepsChildren(old) {
-		return false
-	}
-	if e.keepsChildren(pid) {
+	if e.keepsChildren(old) || e.keepsChildren(pid) {
 		return false
 	}
 
-	if before != 0 && (before == id || e.n(before).parent != pid) {
-		return false
-	}
-
-	if e.ownerOf(id) != e.ownerOf(pid) {
+	if before != 0 && (before == id || e.n(before).parent != pid || e.n(before).flags&flagExiting != 0) {
 		return false
 	}
 
@@ -120,6 +117,29 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 	}
 	notify(old)
 	notify(pid)
+	// The focused control stays focused. Only its ancestors changed.
+	if old != pid && e.within(e.focused, id) {
+		was := e.withinChain
+		e.moveWithin(e.focused)
+		if e.wakeFocus != nil {
+			// Both parents may already have held the focus (moving a
+			// button up one level). Wake only ancestors that gained or
+			// lost it, after the styles and container state are current.
+			now := e.withinChain
+			reactive.Batch(func() {
+				for _, r := range was {
+					if !hoverHas(now, r) && e.alive(r.id, r.gen) {
+						e.wakeFocus(r.id, r.id)
+					}
+				}
+				for _, r := range now {
+					if !hoverHas(was, r) {
+						e.wakeFocus(r.id, r.id)
+					}
+				}
+			})
+		}
+	}
 	return true
 }
 
@@ -165,8 +185,11 @@ func (e *engine) adopterAt(id nodeID) (childAdopter, bool) {
 }
 
 func (e *engine) keepsChildren(id nodeID) bool {
-	x := e.ext[id]
-	return x != nil && x.keepChildren
+	// A static Show is transparent to the container placing its children.
+	for id != 0 && e.n(id).kind == kindGroup {
+		id = e.n(id).parent
+	}
+	return id != 0 && e.n(id).grp&groupManaged != 0
 }
 
 func (e *engine) movedAt(id nodeID) (childMoved, bool) {
@@ -201,12 +224,19 @@ func (e *engine) restyleMoved(id nodeID) {
 	})
 }
 
-// ownerOf returns the owner whose bindings made the elements of id.
-func (e *engine) ownerOf(id nodeID) *reactive.Owner {
+// moveBoundary finds the nearest lifetime boundary, managed container
+// or root. Walk from the parent so a whole Form can move but a wrapper
+// around its fields cannot carry them out. Check for Exit all the way up.
+func (e *engine) moveBoundary(id nodeID) nodeID {
+	var boundary nodeID
 	for ; id != 0; id = e.n(id).parent {
-		if x := e.ext[id]; x != nil && x.owner != nil {
-			return x.owner
+		n := e.n(id)
+		if n.flags&(flagExiting|flagRemoved) != 0 {
+			return 0
+		}
+		if boundary == 0 && (n.grp&(groupBoundary|groupManaged) != 0 || n.parent == 0) {
+			boundary = id
 		}
 	}
-	return e.owner
+	return boundary
 }

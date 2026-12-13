@@ -138,7 +138,8 @@ type toolbar struct {
 	over  []hid
 	extra []func(m *Menu)
 	// flats are the base styles the toolbar's look went over, by node.
-	flats map[nodeID]flatStyle
+	flats   map[nodeID]flatStyle
+	sweepAt int
 }
 
 // flatStyle is the base style a node had before a toolbar's look.
@@ -193,11 +194,6 @@ func toolbarMadeIn(e *engine) func(nodeID) {
 // the toolbar's look, under what the app styled.
 func (tb *toolbar) flatten(top nodeID) {
 	c, e, l := tb.c, tb.e, toolbarLooksOf()
-	for n, f := range tb.flats {
-		if !e.alive(n, f.gen) {
-			delete(tb.flats, n)
-		}
-	}
 	var split uint32
 	if splitLooksMade != nil {
 		split = e.styles.styleID(splitLooksMade.group)
@@ -217,10 +213,10 @@ func (tb *toolbar) flatten(top nodeID) {
 			lead, trail := segmentCorners(e, n, 6)
 			for s := nd.first; s != 0; s = e.n(s).next {
 				sn := e.n(s)
-				sx := e.x(s)
+				sx := e.ext[s]
 				sbase := tb.flatBase(s, sn)
 				look := l.splitLine
-				if sx.role == RoleButton || sx.role == RoleMenuButton {
+				if sx != nil && (sx.role == RoleButton || sx.role == RoleMenuButton) {
 					look = style.Of(l.splitSegment, trail)
 					if s == nd.first {
 						look = style.Of(l.splitSegment, lead, l.toolbarPad)
@@ -329,9 +325,19 @@ func (tb *toolbar) flatBase(n nodeID, nd *node) uint32 {
 func (tb *toolbar) keepFlat(n nodeID, nd *node, base uint32) {
 	if tb.flats == nil {
 		tb.flats = make(map[nodeID]flatStyle)
+		tb.sweepAt = 32
 	}
 	if f, ok := tb.flats[n]; !ok || f.gen != nd.gen {
 		tb.flats[n] = flatStyle{gen: nd.gen, base: base}
+		// Sweep on growth, not every time a new For row is styled.
+		if len(tb.flats) >= tb.sweepAt {
+			for id, f := range tb.flats {
+				if !tb.e.alive(id, f.gen) {
+					delete(tb.flats, id)
+				}
+			}
+			tb.sweepAt = max(32, 2*len(tb.flats))
+		}
 	}
 }
 

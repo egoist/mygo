@@ -184,7 +184,6 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	}
 	e.wake()
 	l.owner = reactive.NewRoot()
-	e.x(l.root).owner, e.x(l.root).owns = l.owner, true
 	root := Element{c: c, id: l.root, gen: e.n(l.root).gen}
 	l.owner.Run(func() { c.in(l.root, 0, func() { fn(root) }) })
 	if l.panel == 0 && l.flags&layerFill == 0 {

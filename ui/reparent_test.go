@@ -384,3 +384,153 @@ func TestReparentToolbar(t *testing.T) {
 	}
 	tt.Frame()
 }
+
+func TestReparentReactiveShow(t *testing.T) {
+	visible := NewSignal(true)
+	var inside, sibling, outside Element
+	tt := NewTester(func() {
+		outside = Box()
+		Show(visible, func() { inside = Box(); sibling = Box() })
+	}, 300, 200)
+	if inside.ReparentTo(outside) || outside.ReparentTo(sibling) {
+		t.Fatal("crossed a reactive Show branch")
+	}
+	if !inside.ReparentTo(sibling) {
+		t.Fatal("move within a branch failed")
+	}
+	visible.Set(false)
+	tt.Frame()
+	if inside.Valid() || !outside.Valid() {
+		t.Fatal("wrong elements survived hiding the branch")
+	}
+}
+
+func TestReparentDynamicRuns(t *testing.T) {
+	tick := NewSignal(0)
+	var old, current, target Element
+	var crossed bool
+	tt := NewTester(func() {
+		Dynamic(func() {
+			if tick.Get() == 0 {
+				old = Box()
+				return
+			}
+			current = Box()
+			target = Box()
+			crossed = old.ReparentTo(target) || current.ReparentTo(old)
+		})
+	}, 300, 200)
+	tick.Set(1)
+	tt.Frame()
+	if crossed || old.Valid() || !current.ReparentTo(target) {
+		t.Fatal("Dynamic did not isolate consecutive runs")
+	}
+}
+
+func TestReparentLoading(t *testing.T) {
+	var inside, outside Element
+	tt := NewTester(func() {
+		outside = Box()
+		Loading(func() {}, func() { inside = Box() })
+	}, 300, 200)
+	if inside.ReparentTo(outside) || outside.ReparentTo(inside) {
+		t.Fatal("crossed a Loading boundary")
+	}
+	tt.Frame()
+}
+
+func TestReparentForRows(t *testing.T) {
+	var rows [2]Element
+	tt := NewTester(func() {
+		For([]int{0, 1}, func(i int) int { return i }, func(i int) { rows[i] = Box() })
+	}, 300, 200)
+	if rows[0].ReparentTo(rows[1]) {
+		t.Fatal("moved between rows")
+	}
+	for _, row := range rows {
+		group := tt.e.n(row.id).parent
+		if tt.e.ext[group] != nil {
+			t.Fatal("a plain For row allocated a nodeExt")
+		}
+	}
+}
+
+func TestReparentFocusedSubtree(t *testing.T) {
+	var left, right, panel, button Element
+	var a, b bool
+	var changes, runs int
+	tt := NewTester(func() {
+		left = Column().Children(func() {
+			panel = Box().Children(func() { button = Button("Move").OnFocus(func(bool) { changes++ }) })
+		})
+		right = Column()
+		Effect(func() { a, b = left.FocusWithin(), right.FocusWithin(); runs++ })
+	}, 400, 300)
+	button.Focus()
+	tt.Frame()
+	if !a || b || !button.Focused() {
+		t.Fatal("button did not start focused on the left")
+	}
+	before, prev := changes, runs
+	if !panel.ReparentTo(right) {
+		t.Fatal("move failed")
+	}
+	tt.Frame()
+	if !button.Focused() || changes != before {
+		t.Fatal("move changed the focused control")
+	}
+	if a || !b || runs != prev+1 {
+		t.Fatalf("FocusWithin: left %v, right %v, effect ran %d times", a, b, runs-prev)
+	}
+	if tt.e.n(left.id).state&stateFocusWithin != 0 || tt.e.n(right.id).state&stateFocusWithin == 0 {
+		t.Fatal("FocusWithin styles stayed on the old ancestor chain")
+	}
+	prev = runs
+	if !button.ReparentTo(right) || runs != prev || panel.FocusWithin() {
+		t.Fatal("moving up a level woke a shared ancestor or left focus in the panel")
+	}
+}
+
+func TestReparentFormGroups(t *testing.T) {
+	var form, wrapper, outside, sibling Element
+	var direct, nested *FieldElement
+	tt := NewTester(func() {
+		outside = Box()
+		form = Form(func() {
+			Show(true, func() { direct = Field("Name", func() { Text("A") }) })
+			wrapper = Column().Children(func() { nested = Field("Age", func() { Text("42") }) })
+			sibling = Box()
+		})
+	}, 400, 300)
+	if direct.Element.ReparentTo(sibling) {
+		t.Fatal("static Show hid the managed parent")
+	}
+	if nested.Element.ReparentTo(outside) || wrapper.ReparentTo(outside) || outside.ReparentTo(wrapper) {
+		t.Fatal("crossed the form through a wrapper")
+	}
+	if !form.ReparentTo(outside) {
+		t.Fatal("could not move the whole form")
+	}
+	tt.Frame()
+}
+
+func TestReparentSplitButton(t *testing.T) {
+	var parts SplitButtonParts
+	var toolbar, outside Element
+	tt := NewTester(func() {
+		outside = Column().Children(func() { parts = SplitButton("Move") })
+		toolbar = Toolbar(func() {})
+	}, 400, 300)
+	line := tt.e.n(parts.Button.id).next
+	if tt.e.ext[line] != nil {
+		t.Fatal("unexpected split button divider state")
+	}
+	base := tt.e.n(line).base
+	if !parts.Group.ReparentTo(toolbar) || tt.e.ext[line] != nil {
+		t.Fatal("moving a split button allocated divider state or failed")
+	}
+	if !parts.Group.ReparentTo(outside) || tt.e.n(line).base != base {
+		t.Fatal("split button lost its divider style")
+	}
+	tt.Frame()
+}

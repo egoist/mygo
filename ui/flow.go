@@ -9,19 +9,12 @@ import (
 )
 
 // group makes a group node: what Show, For and Dynamic make goes in it,
-// laid out in its place in its parent. A group made in an owner its parent
-// is not in keeps it, so a move tells whose bindings made what is inside.
-// What makes it runs again as signals change, which may be after the group
-// went, with an element Remove took out, and its id went to another node:
-// the Element tells whether it is still there (Element.node), and once it
-// is not, what runs stops, without touching the node that has its id.
-func (c *Context) group() Element {
-	el := c.add(kindGroup)
-	if o := reactive.CurrentOwner(); o != nil && o != c.e.ownerOf(c.parent) {
-		c.e.x(el.id).owner = o
-	}
-	return el
-}
+// laid out in its place in its parent. What makes it runs again as
+// signals change, which may be after the group went, with an element
+// Remove took out, and its id went to another node: the Element tells
+// whether it is still there (Element.node), and once it is not, what
+// runs stops, without touching the node that has its id.
+func (c *Context) group() Element { return c.add(kindGroup) }
 
 // clearGroup removes what a group holds: at once, or, for what has an
 // Exit, once it went there.
@@ -100,6 +93,7 @@ func Show[V BoolValue](cond V, then func(), otherwise ...func()) {
 		build(read())
 		return
 	}
+	e.n(id).grp |= groupBoundary
 	// apply runs as cond changes, and again after a branch panicked (an
 	// Errored's reset), with the same value: either way what the group
 	// holds goes, the other branch or what the one that panicked made.
@@ -203,6 +197,7 @@ type dynamic struct {
 func newDynamic(tracked bool) *dynamic {
 	c := here()
 	g := c.group()
+	c.e.n(g.id).grp |= groupBoundary
 	d := &dynamic{c: c, id: g.id, group: g, tracked: tracked}
 	if inspectorBuilt {
 		if l := c.e.remakeLog(); l != nil {
@@ -266,10 +261,11 @@ func (d *dynamic) run(fn func()) {
 	// first run in place, the next aside, in a group of their own,
 	// while what showed stays until then.
 	o := reactive.NewRoot()
-	e.x(id).owner, e.x(id).owns = o, true
 	g := id
 	if d.shown != nil {
 		g = e.alloc(kindGroup)
+		// Keep this run separate from the previous one until it succeeds.
+		e.n(g).grp |= groupBoundary
 		e.stats.Made-- // scaffolding, not an element
 		e.insert(id, g, 0)
 	}
@@ -560,20 +556,23 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	newRow := func(k K, item T) *forRow[T] {
 		r := &forRow[T]{owner: reactive.NewRoot(), item: item}
 		r.group = e.alloc(kindGroup)
+		e.n(r.group).grp |= groupBoundary
 		r.gen = e.n(r.group).gen
 		e.insert(id, r.group, 0)
 		e.setNodeKey(r.group, k)
-		x := e.x(r.group)
-		x.owner, x.owns = r.owner, true
 		makeRow(e, r, func() { c.in(r.group, 0, func() { row(item) }) })
 		return r
 	}
 	// depart makes r go, after its Exit if it has one, reporting whether
 	// it is on its way out.
 	depart := func(r *forRow[T]) bool {
-		x := e.x(r.group)
-		x.owner, x.owns = r.owner, true
-		return e.depart(r.group)
+		if e.motion != nil && (e.hasExit || e.matches != nil) {
+			e.x(r.group).owner = r.owner
+			return e.motion.leave(e, r.group)
+		}
+		e.remove(r.group)
+		r.owner.Dispose()
+		return false
 	}
 	var seen map[K]bool
 	update := func(list []T) {
@@ -594,8 +593,6 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				k = next
 			}
 			for _, r := range rows {
-				x := e.x(r.group)
-				x.owner, x.owns = r.owner, true
 				e.retire(r.group)
 				r.owner.Dispose()
 			}
@@ -651,7 +648,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				g := e.n(r.group)
 				if g.gen == r.gen && g.flags&(flagRemoved|flagExiting) == flagExiting && same(r.item, item) {
 					// Back, from where it is.
-					e.ext[r.group].owns = false
+					e.ext[r.group].owner = nil
 					e.motion.revive(e, r.group)
 					if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 						reactive.SetOwnerExiting(r.owner, false)

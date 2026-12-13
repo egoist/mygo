@@ -633,7 +633,7 @@ func Form(fn func()) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(formLooks().formStyle)
 	c.e.x(el.id).widget = &formState{e: c.e}
-	c.e.x(el.id).keepChildren = true
+	c.e.n(el.id).grp |= groupManaged
 	return el.Children(fn)
 }
 

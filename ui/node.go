@@ -248,15 +248,10 @@ type nodeExt struct {
 	scales *scaleWatches
 	// mask masks it and what is inside it (Element.Mask, mask.go).
 	mask masker // *maskState
-	// owner is the reactive owner whose bindings made the elements inside
-	// this node; owns says it was made for this node and goes with it.
+	// owner is a Show's, For's or Dynamic's, whose nodes go with it.
 	owner *reactive.Owner
-	owns  bool
 	// widget is the state of a widget, as a text input's editor.
 	widget any
-	// keepChildren says a container places its children itself: no move
-	// takes one in or out.
-	keepChildren bool
 	// scope is the selection of a Selectable container whose widget is
 	// another's, as a list's (a plain container's is its widget).
 	scope *selScope
@@ -642,7 +637,7 @@ func (e *engine) retire(id nodeID) {
 		e.groups.retired(e, id)
 	}
 	if x := e.ext[id]; x != nil {
-		if x.owns && x.owner != nil {
+		if x.owner != nil {
 			x.owner.Dispose()
 		}
 		if x.gone != nil {

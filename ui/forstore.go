@@ -253,11 +253,10 @@ func (f *forStoreList[T, K]) newRow(k K, item T, i int) *forStoreRow[T, K] {
 	e, c := f.e, f.c
 	r := &forStoreRow[T, K]{owner: reactive.NewRoot(), item: item, key: k, index: i}
 	r.group = e.alloc(kindGroup)
+	e.n(r.group).grp |= groupBoundary
 	r.gen = e.n(r.group).gen
 	e.insert(f.id, r.group, 0)
 	e.setNodeKey(r.group, k)
-	x := e.x(r.group)
-	x.owner, x.owns = r.owner, true
 	if f.src != nil {
 		r.at = func() *T { return f.at(r) }
 		r.node = reactive.NewElement(f.view, r.at, f.kind, func() { f.moved(r) })
@@ -294,8 +293,13 @@ func (f *forStoreList[T, K]) depart(r *forStoreRow[T, K]) bool {
 	if f.src != nil {
 		reactive.Detach(r.node, r.item)
 	}
-	f.e.x(r.group).owner, f.e.x(r.group).owns = r.owner, true
-	return f.e.depart(r.group)
+	if f.e.motion != nil && (f.e.hasExit || f.e.matches != nil) {
+		f.e.x(r.group).owner = r.owner
+		return f.e.motion.leave(f.e, r.group)
+	}
+	f.e.remove(r.group)
+	r.owner.Dispose()
+	return false
 }
 
 // update keeps, moves, makes and removes the rows for list.
@@ -330,7 +334,7 @@ func (f *forStoreList[T, K]) update(list []T) {
 			g := e.n(r.group)
 			if g.gen == r.gen && g.flags&(flagRemoved|flagExiting) == flagExiting {
 				// Back, from where it is.
-				e.ext[r.group].owns = false
+				e.ext[r.group].owner = nil
 				e.motion.revive(e, r.group)
 				if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 					reactive.SetOwnerExiting(r.owner, false)
