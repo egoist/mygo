@@ -877,7 +877,12 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmWindowPosChanged:
 		// Shown or hidden, by ShowWindow or SetWindowPos: WM_SHOWWINDOW
 		// comes before the window changes, and not from SetWindowPos.
-		if (*windowPos)(native(lp)).Flags&(swpShowWindow|swpHideWindow) != 0 && w.surface != nil {
+		if f := (*windowPos)(native(lp)).Flags; f&(swpShowWindow|swpHideWindow) != 0 && w.surface != nil {
+			if f&swpShowWindow != 0 {
+				// Visible now, before DWM composes it: the frame drawn
+				// while it was hidden shows as it does.
+				w.surface.paintHidden()
+			}
 			w.surface.tellOcclusion()
 		}
 	case wmWindowPosChanging:
