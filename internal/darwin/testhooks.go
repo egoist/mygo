@@ -656,16 +656,25 @@ func TestSwipe(handle uintptr, back bool) (ok bool) {
 	return ok
 }
 
-// TestTrafficLights returns where the top-left corner of a window's close
+// TestWindowButtonPosition returns where the top-left corner of a standard window
 // button is, in points from the top-left corner of the window.
-func TestTrafficLights(handle uintptr) (x, y float64) {
+func TestWindowButtonPosition(handle, button uintptr) (x, y float64) {
 	win := id(handle)
-	btn := send(win, "standardWindowButton:", 0)
+	btn := send(win, "standardWindowButton:", button)
 	f := msgRect(btn, sel("frame"))
 	parent := send(btn, "superview")
 	a := msgPointFromView(parent, sel("convertPoint:toView:"), f.Origin, 0)
 	b := msgPointFromView(parent, sel("convertPoint:toView:"), NSPoint{f.Origin.X + f.Size.Width, f.Origin.Y + f.Size.Height}, 0)
 	return math.Min(a.X, b.X), msgRect(win, sel("frame")).Size.Height - math.Max(a.Y, b.Y)
+}
+
+// TestRelayoutTitlebar makes AppKit lay a window's title bar out again, as
+// starting or stopping a screen capture of it does.
+func TestRelayoutTitlebar(handle uintptr) {
+	win := id(handle)
+	send(win, "setTitleVisibility:", 0)
+	send(win, "setTitleVisibility:", 1)
+	send(win, "layoutIfNeeded")
 }
 
 // TestSetWindowAppearance gives a window its own dark or light appearance,
