@@ -98,6 +98,8 @@ func TestNotificationStaleClose(t *testing.T) {
 	second := showNotification(t, NotificationOptions{ID: "stale-close", Body: "second"})
 	clicked := 0
 	second.OnClick(func() { clicked++ })
+	// A never-shown notification with the shown ID closes nothing.
+	NewNotification(NotificationOptions{ID: "stale-close", Body: "ghost"}).Close()
 	first.Close()
 	if got := fb.Notification("stale-close"); got == nil || got.Body != "second" {
 		t.Fatalf("after the replaced notification closed, shown = %v, want the replacement", got)
