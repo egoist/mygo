@@ -73,6 +73,7 @@ type window struct {
 	buttonsTheme           string      // "light" or "dark" for the controls (SetWindowButtonsTheme), "" as the app
 	topEdge                uintptr     // the window over the top resize border of one without a caption (topedge.go), or 0
 	noRedirect             bool        // no redirection bitmap, for a material behind the page
+	frameInset             int32       // the border band DefWindowProc keeps, which frameCalcSize takes into the client area of a captionless window (edge hit testing)
 	fullScreen             bool
 	fullByApp              bool     // the app asked for the full screen; the page's own does not end it
 	pageFull               bool     // the page has an element full screen (webview.go)
@@ -564,6 +565,9 @@ func (w *window) addFrame(r *rect, menu uintptr, dpi int) {
 	if captionless && style&wsThickFrame == 0 || !has(procAdjustWindowRectExForDpi) {
 		return
 	}
+	if captionless && !windows11() {
+		return // frameCalcSize takes the whole border band into the client area
+	}
 	top := r.Top
 	if captionless {
 		menu = 0
@@ -851,6 +855,23 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		if w.captionless() && wp != 0 && !w.fullScreen {
 			return w.frameCalcSize(wp, lp), true
 		}
+	case wmNCHitTest:
+		// The borders of a captionless resizable window are client area now
+		// (frameCalcSize), so DefWindowProc answers htClient along them and
+		// the window could not be resized by its edges. Answer with the
+		// resize zone where the cursor is in the border band instead; a
+		// maximized or fullscreen window takes the plain answer.
+		if w.captionless() && w.hasStyle(wsThickFrame) && !w.fullScreen {
+			if zoomed, _, _ := procIsZoomed.Call(w.hwnd); zoomed == 0 {
+				ht, _, _ := procDefWindowProcW.Call(w.hwnd, uintptr(m), wp, lp)
+				if int32(ht) == htClient && w.frameInset > 0 {
+					if h := w.edgeHitTest(lp); h != 0 {
+						return h, true
+					}
+				}
+				return ht, true
+			}
+		}
 	case wmEraseBkgnd:
 		brush := w.bgBrush
 		if w.surface != nil && w.surface.bgBrush != 0 {
@@ -1124,8 +1145,8 @@ func (w *window) plainCaption() {
 // Windows 10 has no snap layouts, and over a window that keeps any of its top
 // it draws its whole title bar, above the page and the controls.
 //
-// On Windows 10 the window takes the visible pixel of its borders too
-// (frameBorder), and keeps only the invisible ones.
+// On Windows 10 the window takes its whole border band too, as client area:
+// the visible line DWM draws at its inner edge is covered by the content.
 func (w *window) frameCalcSize(wp, lp uintptr) uintptr {
 	params := (*ncCalcSizeParams)(native(lp))
 	if w.IsMaximized() {
@@ -1142,17 +1163,58 @@ func (w *window) frameCalcSize(wp, lp uintptr) uintptr {
 		return 0
 	}
 	if windowLong(w.hwnd, gwlStyle)&wsThickFrame != 0 {
-		top := params.Rgrc[0].Top
+		wr := params.Rgrc[0] // on entry this is the window rectangle
 		procDefWindowProcW.Call(w.hwnd, wmNCCalcSize, wp, lp)
-		params.Rgrc[0].Top = top
-		if w.hiddenTitleBar && windows11() {
-			params.Rgrc[0].Top++
+		if windows11() {
+			// The visible line is a Windows 10 artifact: Windows 11 keeps
+			// the original border handling (no absorption, no edge hit
+			// testing).
+			params.Rgrc[0].Top = wr.Top
+			if w.hiddenTitleBar {
+				params.Rgrc[0].Top++
+			}
+			return 0
 		}
-		if b := w.frameBorder(); b > 0 {
-			params.Rgrc[0].Left -= b
-			params.Rgrc[0].Right += b
-			params.Rgrc[0].Bottom += b
+		if inset := params.Rgrc[0].Left - wr.Left; inset > 0 {
+			w.frameInset = inset // the band DefWindowProc kept, for edge hit testing
 		}
+		params.Rgrc[0] = wr // the borders become client area too: the content
+		// covers the visible line DWM draws at their inner edge, edge
+		// resizing is restored by the wmNCHitTest handler, and the shadow
+		// by the pixel frame SetHasShadow extends the glass by.
+	}
+	return 0
+}
+
+// edgeHitTest returns the resize zone of the cursor at lp, in the border
+// band frameCalcSize took into the client area of a captionless window, or 0
+// when the cursor is not in it.
+func (w *window) edgeHitTest(lp uintptr) uintptr {
+	x := int32(int16(loword(lp)))
+	y := int32(int16(hiword(lp)))
+	var r rect
+	procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&r)))
+	left := x-r.Left < w.frameInset
+	right := r.Right-x <= w.frameInset
+	top := y-r.Top < w.frameInset
+	bottom := r.Bottom-y <= w.frameInset
+	switch {
+	case top && left:
+		return htTopLeft
+	case top && right:
+		return htTopRight
+	case bottom && left:
+		return htBottomLeft
+	case bottom && right:
+		return htBottomRight
+	case left:
+		return htLeft
+	case right:
+		return htRight
+	case top:
+		return htTop
+	case bottom:
+		return htBottom
 	}
 	return 0
 }
@@ -1751,10 +1813,9 @@ func (w *window) updateLayered() {
 // SetHasShadow casts DWM's shadow around a window without a caption, or
 // none, by extending its frame a pixel into the client area: a window
 // whose client area is all of it, with no borders, has no shadow
-// otherwise. A resizable one on Windows 10 keeps borders,
-// invisible ones (frameBorder), which DWM casts the shadow around: it is
-// left unextended, as Windows 10 draws the frame extended as a white line
-// along the top of the client area.
+// otherwise. The borders of a resizable one on Windows 10 are client area
+// too (frameCalcSize), so no non-client area is left to cast the shadow:
+// the pixel frame brings it back.
 func (w *window) SetHasShadow(v bool) {
 	w.shadow = v
 	w.fitStyle()
@@ -1763,7 +1824,7 @@ func (w *window) SetHasShadow(v bool) {
 		return
 	}
 	m := margins{}
-	if v && w.frameBorder() == 0 {
+	if v {
 		m.Top = 1 // a frame the size of a pixel brings the shadow back
 	}
 	procDwmExtendFrameIntoClientArea.Call(w.hwnd, uintptr(unsafe.Pointer(&m)))

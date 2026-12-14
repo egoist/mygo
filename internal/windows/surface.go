@@ -1250,6 +1250,29 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		}
 		s.send(ev)
 		return 0, true
+	case wmNCHitTest:
+		// The borders of a captionless resizable window are the client
+		// area of the parent window now (window.frameCalcSize), and this
+		// surface spans them too: let the mouse through where the cursor
+		// is in the border band, for the parent to answer the resize
+		// zones of its own wmNCHitTest. A maximized or fullscreen window
+		// keeps the plain answer.
+		if w := s.w; w != nil && w.frameInset > 0 && w.captionless() &&
+			w.hasStyle(wsThickFrame) && !w.fullScreen {
+			if zoomed, _, _ := procIsZoomed.Call(w.hwnd); zoomed == 0 {
+				ht, _, _ := procDefWindowProcW.Call(hwnd, uintptr(m), wp, lp)
+				if int32(ht) == htClient {
+					x := int32(int16(loword(lp)))
+					y := int32(int16(hiword(lp)))
+					var r rect
+					procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&r)))
+					if x-r.Left < w.frameInset || r.Right-x <= w.frameInset ||
+						y-r.Top < w.frameInset || r.Bottom-y <= w.frameInset {
+						return ^uintptr(0), true // HTTRANSPARENT: the parent takes it
+					}
+				}
+			}
+		}
 	case wmSetCursor:
 		if loword(lp) == htClient {
 			if s.webCursor() {
