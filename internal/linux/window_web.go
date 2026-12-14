@@ -215,8 +215,23 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 }
 
 // SetZoom zooms the page, a web view's as the content scales it too.
-func (w *window) SetZoom(f float64) { webkitWebViewSetZoomLevel(w.web, f*cmp.Or(w.pageScale, 1)) }
-func (w *window) Zoom() float64     { return webkitWebViewGetZoomLevel(w.web) / cmp.Or(w.pageScale, 1) }
+// SetZoom sets the page's zoom, which also repaints it at a new scale: a
+// nudge in flight (nudgeZoom) has nothing left to restore.
+func (w *window) SetZoom(f float64) {
+	w.scaleZoom = 0
+	webkitWebViewSetZoomLevel(w.web, f*cmp.Or(w.pageScale, 1))
+}
+
+// Zoom is the page's zoom, the one before a nudge in flight.
+func (w *window) Zoom() float64 { return w.zoomLevel() / cmp.Or(w.pageScale, 1) }
+
+// zoomLevel is the web view's zoom, unnudged.
+func (w *window) zoomLevel() float64 {
+	if w.scaleZoom != 0 {
+		return w.scaleZoom
+	}
+	return webkitWebViewGetZoomLevel(w.web)
+}
 
 // nudgeZoom forces a web view's page to repaint at a display's new scale.
 // WebKitGTK learns the new device scale when its window moves between
