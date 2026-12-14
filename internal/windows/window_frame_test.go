@@ -190,11 +190,13 @@ func TestFrameCalcSize(t *testing.T) {
 			if w.opts == nil {
 				w.opts = &platform.WindowOptions{}
 			}
-			if w.hwnd = createWindow(0, appClass, "", style, 0, 0, 0, 0, 0); w.hwnd == 0 {
+			if w.hwnd = createWindow(0, appClass, "", style, frame.Left, frame.Top, frame.Right-frame.Left, frame.Bottom-frame.Top, 0); w.hwnd == 0 {
 				t.Fatal("cannot create the window")
 			}
 			defer procDestroyWindow.Call(w.hwnd)
-			var params ncCalcSizeParams
+			// As Windows sends it: DefWindowProc leaves the rectangle as it
+			// is without the window's position.
+			params := ncCalcSizeParams{Pos: &windowPos{}}
 			params.Rgrc[0] = frame
 			w.frameCalcSize(1, uintptr(unsafe.Pointer(&params)))
 			got := params.Rgrc[0]
