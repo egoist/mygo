@@ -2031,27 +2031,33 @@ const (
 	awaitFirstPollAt = time.Millisecond
 )
 
-// awaitFirst waits until the GPU has drawn what was submitted so far,
-// awaitFirstMost at most.
-func (r *Renderer) awaitFirst() {
+// awaitFirst waits until the GPU has drawn what r submitted so far,
+// awaitFirstMost at most, and reports whether it has; tests replace it.
+var awaitFirst = (*Renderer).awaitDrawn
+
+func (r *Renderer) awaitDrawn() bool {
 	if r.device == 0 || r.ctx == 0 {
-		return
+		return false
 	}
 	desc := [2]uint32{queryEvent, 0}
 	var q uintptr
 	if failed(call(r.device, devCreateQuery, uintptr(unsafe.Pointer(&desc)), uintptr(unsafe.Pointer(&q)))) {
-		return
+		return false
 	}
 	defer free(&q)
 	ctxCall(r.ctx, ctxEnd, q)
 	ctxCall(r.ctx, ctxFlush)
 	for deadline := time.Now().Add(awaitFirstMost); time.Now().Before(deadline); {
-		if ctxCall(r.ctx, ctxGetData, q, 0, 0, getDataNoFlush) != sFalse {
-			// Drawn, or the device is gone, which the next frame finds.
-			return
+		switch hr := ctxCall(r.ctx, ctxGetData, q, 0, 0, getDataNoFlush); {
+		case hr == 0:
+			return true
+		case hr != sFalse:
+			// The device is gone, which the next frame finds.
+			return false
 		}
 		time.Sleep(awaitFirstPollAt)
 	}
+	return false
 }
 
 // present shows the back buffer, after sync vertical blanks, once the
@@ -2090,7 +2096,7 @@ func (r *Renderer) show(sync uintptr) error {
 	r.held = r.ctx1 != 0 && uint32(hr) != dxgiStatusOccluded
 	if !r.shownOnce {
 		r.shownOnce = true
-		r.awaitFirst()
+		awaitFirst(r)
 	}
 	if r.gaveUp && !r.resizing && r.refused == 0 {
 		// DXGI took a frame at once, the swap chain settled: frames
