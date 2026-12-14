@@ -218,6 +218,25 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 func (w *window) SetZoom(f float64) { webkitWebViewSetZoomLevel(w.web, f*cmp.Or(w.pageScale, 1)) }
 func (w *window) Zoom() float64     { return webkitWebViewGetZoomLevel(w.web) / cmp.Or(w.pageScale, 1) }
 
+// nudgeZoom forces a web view's page to repaint at a display's new scale.
+// WebKitGTK learns the new device scale when its window moves between
+// displays of different scales, but keeps drawing the tiles it laid out at
+// the old one; queueing a resize or a redraw of the view does not repaint
+// them, as the view's size in DIPs does not change. Raising the zoom by a
+// hair lays the page out again at the new scale, and cbScaleZoom restores
+// the zoom once the page has painted at the nudged one. A nudge already in
+// flight covers a second scale change: its restore repaints a second time.
+func (w *window) nudgeZoom() {
+	if w.web == 0 || w.scaleZoom != 0 {
+		return
+	}
+	if zoom := webkitWebViewGetZoomLevel(w.web); zoom > 0 {
+		w.scaleZoom = zoom
+		webkitWebViewSetZoomLevel(w.web, zoom*1.001)
+		gIdleAddFull(0, cbScaleZoom, ptr(w.id), 0)
+	}
+}
+
 func (w *window) SetUserAgent(ua string) {
 	settings := webkitWebViewGetSettings(w.web)
 	suffix := w.opts.UserAgentSuffix
