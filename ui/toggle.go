@@ -114,16 +114,17 @@ func ToggleGroup(fn func()) *ChoiceElement {
 }
 
 // roveIn makes the members of the group id one stop of Tab, the first
-// the one Tab stops at until rove moves it. Its members are the elements
-// inside it that take the focus, with those disabled or hidden as it is
-// made, which may take it later.
+// the one Tab stops at until rove moves it, and returns those it has as
+// it is made. Its members are the elements inside it that take the
+// focus, with those disabled or hidden as it is made, which may take it
+// later, and those added later.
 func (e *engine) roveIn(id nodeID) []nodeID {
 	e.skipTab = e.skipsTab
+	e.x(id).roves = true
 	var members []nodeID
 	e.eachIn(id, func(n nodeID) {
 		if n != id && e.n(n).flags&(flagFocusable|flagTextInput) != 0 {
 			members = append(members, n)
-			e.x(n).rove = id
 		}
 	})
 	if len(members) > 0 {
@@ -277,25 +278,8 @@ func RadioGroup(fn func()) Element {
 	el := c.add(kindBox).baseStyle(toggleLooksOf().group).Role(RoleRadioGroup).control()
 	id := el.id
 	el.Children(fn)
-	members := e.roveIn(id)
-	var ons []*Memo[bool]
-	for _, m := range members {
-		if r, ok := e.x(m).widget.(radioOn); ok {
-			ons = append(ons, r.on)
-		} else {
-			ons = append(ons, nil)
-		}
-	}
-	// Tab stops at the one chosen.
-	Effect(func() {
-		at := nodeID(0)
-		for i, on := range ons {
-			if on != nil && on.Get() {
-				at = members[i]
-			}
-		}
-		e.rove(id, at)
-	})
+	// Tab stops at the one chosen (tabStop).
+	e.roveIn(id)
 	el.OnKey(func(k KeyEvent) bool { return e.groupKey(id, k, true) })
 	return el
 }

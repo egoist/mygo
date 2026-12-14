@@ -325,11 +325,12 @@ type nodeExt struct {
 	// hover or press (Painter.Hovered), which then repaint it.
 	material    Material
 	paintStates bool
-	// rove is the group whose members are one stop of Tab, for a member
-	// of it, and stop the member Tab stops at, for the group: Tab passes
-	// the others, which take the focus from a press or the arrows, as
-	// ARIA's roving tab index (skipsTab).
-	rove, stop nodeID
+	// roves says the node is a group whose members are one stop of Tab,
+	// and stop is the member Tab stops at: Tab passes the others, which
+	// take the focus from a press or the arrows, as ARIA's roving tab
+	// index (skipsTab).
+	roves bool
+	stop  nodeID
 	// ignore lets the pointer and the keyboard through the node and what
 	// is inside it (IgnoreInput); accessHidden leaves them out of what
 	// assistive technology reads (AccessHidden), accessDisabled tells it

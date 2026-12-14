@@ -125,7 +125,7 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 }
 
 // skipsTab reports whether Tab passes over id: a member of a group that
-// is one stop of Tab (nodeExt.rove) other than the one Tab stops at.
+// is one stop of Tab (nodeExt.roves) other than the one Tab stops at.
 func (e *engine) skipsTab(id nodeID) bool {
 	x := e.ext[id]
 	if x != nil && x.noTab {
@@ -141,17 +141,29 @@ func (e *engine) skipsTab(id nodeID) bool {
 			return e.groupEntry(g) != id
 		}
 	}
-	if x == nil || x.rove == 0 || e.ext[x.rove] == nil {
-		return false
+	g := nodeID(0)
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if x := e.ext[p]; x != nil && x.roves {
+			g = p
+		}
 	}
-	return e.tabStop(x.rove) != id
+	return g != 0 && e.tabStop(g) != id
 }
 
-// tabStop returns the member of the group g that Tab stops at: its stop,
-// or while that one takes no focus, as disabled, its first that does.
+// tabStop returns the member of the group g that Tab stops at: in a
+// radio group the one checked, else its stop, or while that one takes
+// no focus, as disabled, its first that does.
 func (e *engine) tabStop(g nodeID) nodeID {
 	members := e.roving(g)
 	stop := e.ext[g].stop
+	if e.ext[g].role == RoleRadioGroup {
+		stop = 0
+		for _, m := range members {
+			if e.n(m).state&stateChecked != 0 {
+				stop = m
+			}
+		}
+	}
 	for _, m := range members {
 		if m == stop {
 			return m

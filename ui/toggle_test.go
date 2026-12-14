@@ -149,6 +149,43 @@ func TestRadioGroupEnabledLater(t *testing.T) {
 	}
 }
 
+// Radios a For adds after the group is made are one stop of Tab with
+// the others, which enters at the one chosen, and the arrows move among
+// them all.
+func TestRadioGroupFollowsRowsAddedLater(t *testing.T) {
+	rows, value := NewSignal(0), NewSignal("")
+	labels := []string{"Before", "a", "b", "c", "After"}
+	tt := NewTester(func() {
+		Column().Style(style.Padding(10), style.Gap(8)).Children(func() {
+			Button("Before")
+			RadioGroup(func() {
+				For(func() []string { return []string{"a", "b", "c"}[:rows.Get()] }, func(s string) string { return s }, func(s string) { Radio(value, s, s) })
+			}).Label("Letters")
+			Button("After")
+		})
+	}, 400, 300)
+	if s := tt.StaticEffects(); len(s) > 0 {
+		t.Errorf("static effects: %v", s)
+	}
+	rows.Set(2)
+	tt.Frame()
+	if got := tabs(tt, 0, 3, labels...); !slices.Equal(got, []string{"Before", "a", "After"}) {
+		t.Fatalf("none chosen, Tab went %q", got)
+	}
+	rows.Set(3)
+	value.Set("b")
+	tt.Frame()
+	if got := tabs(tt, Shift, 2, labels...); !slices.Equal(got, []string{"b", "Before"}) {
+		t.Fatalf("b chosen, Shift+Tab went %q", got)
+	}
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyDown)
+	tt.Key(0, KeyDown)
+	if value.Peek() != "a" || !tt.Focused("a") {
+		t.Errorf("Down, Down from b chose %q, not round to a", value.Peek())
+	}
+}
+
 func TestToggle(t *testing.T) {
 	bold := NewSignal(false)
 	tt := NewTester(func() { Toggle(bold, "Bold") }, 300, 200)
