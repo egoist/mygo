@@ -806,7 +806,7 @@ slow work. Each `On…` method returns a function that removes the listener.
 
 | Event | When |
 |---|---|
-| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open |
+| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open, and `e.Quitting` tells a close the app's quit caused |
 | `OnClosed` | the window closed |
 | `OnFocus`, `OnBlur` | it gained or lost the keyboard focus |
 | `OnShow`, `OnHide` | it was shown or hidden |

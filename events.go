@@ -21,6 +21,13 @@ func (p *Preventable) DefaultPrevented() bool { return p.prevented }
 type CloseEvent struct {
 	Preventable
 	Window *Window
+	// Quitting is true when the close is part of the application quitting:
+	// App.Quit(), the last window closing, a quit requested by the system,
+	// or the OS ending the session. It is false for a window the user, or
+	// Window.Close, closes on its own. A resident app that hides its main
+	// window instead of closing it tells the two apart in one OnClose
+	// listener, without a flag of its own.
+	Quitting bool
 }
 
 // QuitEvent is passed to Application.OnBeforeQuit and OnWillQuit listeners.
