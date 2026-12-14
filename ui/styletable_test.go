@@ -276,11 +276,6 @@ func stylePadding(off uintptr) bool {
 	return false
 }
 
-// ptr returns a pointer to a copy of v.
-//
-//go:fix inline
-func ptr[T any](v T) *T { return new(v) }
-
 // TestComposeOverNothing: an app's style over no style of an element's
 // own, at the default spacing, is the app's, as composeStyle takes it
 // without merging: properties, states, Enter and Exit.

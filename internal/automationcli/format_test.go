@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-//go:fix inline
-func f(v float64) *float64 { return new(v) }
-
 func TestLine(t *testing.T) {
 	for _, c := range []struct {
 		n    node
