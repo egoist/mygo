@@ -53,6 +53,8 @@ func (ed *textEdit) scrollXY(dx, dy float32) bool {
 	if !ed.multi {
 		return false
 	}
+	// The wheel, the bars or a drag take over from a ScrollTo on its way.
+	ed.e.stopScroll(ed.id)
 	moved := false
 	if ed.noWrap {
 		lo, hi := ed.extentX(ed.viewW)
@@ -164,6 +166,12 @@ func (ed *textEdit) place(w, h, cw float32) {
 		ed.reveal = false
 		return
 	}
+	// Where ScrollTo goes, unless the caret moved since: it shows then.
+	scroll := ed.scrollPending && !reveal
+	ed.scrollPending = false
+	if scroll {
+		ed.setScroll(max(0, min(ed.scrollToY, ed.height()-h)))
+	}
 	ed.layVisible(h)
 	if ed.reveal {
 		_, cy, ch = ed.caretXY(ed.caret)
@@ -188,7 +196,11 @@ func (ed *textEdit) place(w, h, cw float32) {
 	// Within the text, as its heights are known now: what comes into
 	// view at its end is measured, which may move the end again.
 	for range 3 {
-		y := max(0, min(ed.scrollY, ed.height()-h))
+		y := ed.scrollY
+		if scroll {
+			y = ed.scrollToY
+		}
+		y = max(0, min(y, ed.height()-h))
 		if y == ed.scrollY {
 			break
 		}
@@ -200,8 +212,10 @@ func (ed *textEdit) place(w, h, cw float32) {
 		return
 	}
 	// Sideways, a NoWrap area's: the caret comes into view as it moves,
-	// and the view stays within the lines.
-	if reveal {
+	// ScrollTo goes where it says, and the view stays within the lines.
+	if scroll {
+		ed.scrollX = ed.scrollToX
+	} else if reveal {
 		cx, _, _ = ed.caretXY(ed.caret)
 		if cx < ed.scrollX {
 			ed.scrollX = cx
@@ -243,12 +257,17 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
-			pp, px := ed.params(ed.placeholder), ox
+			pp, px, py := ed.params(ed.placeholder), ox, oy
 			if !ed.multi {
-				// Aligned in the content box, as wide as its layout.
+				// Aligned in the content box, as wide as its layout, and
+				// centered in it as the value is: its line may be taller.
 				pp.Width, pp.Align, px = max(caretRoom(w, caretW), 1), ed.align, x0
 			}
-			p.Text(e.text.Layout(pp), px, oy, placeholder)
+			pl := e.text.Layout(pp)
+			if !ed.multi {
+				py = y0 + max((h-pl.Height)/2, 0)
+			}
+			p.Text(pl, px, py, placeholder)
 		}
 		a, b := ed.sel()
 		rs := ed.ranges()

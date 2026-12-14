@@ -191,11 +191,55 @@ func TestSidebarLeavesShortcuts(t *testing.T) {
 	}
 }
 
-// SidebarSection and SidebarItem accept reactive StringValue labels, updating
-// rendered text, accessibility names and typeahead in place without remounting.
+// A section's action is a button on its title: a click runs it and
+// leaves the section open, and a click on the rest of the title still
+// folds it.
+func TestSidebarSectionAction(t *testing.T) {
+	open := NewSignal(true)
+	adds := 0
+	plus := MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 4h2v16h-2zM4 11h16v2H4z"/></svg>`))
+	tt := NewTester(func() {
+		Sidebar(NewSignal(""), func() {
+			SidebarSectionWith("My feeds", open, SidebarSectionOptions{Action: &SidebarAction{Icon: plus, Label: "New Feed", OnClick: func() { adds++ }}},
+				func() { SidebarItem("lists", nil, "Lists") })
+		}).Style(style.Width(200), style.Height(style.Fill))
+	}, 400, 300)
+	if _, ok := tt.AccessNamed("New Feed"); !ok {
+		t.Fatal("no button named New Feed")
+	}
+	// The items still read as the section's, under its title.
+	tree := tt.Access()
+	if n := accessNode(t, tree, platform.RoleTreeItem, "Lists"); n.Level != 2 {
+		t.Errorf("Lists in a section with an action: level %d, want 2", n.Level)
+	}
+	if n := accessNode(t, tree, platform.RoleTreeItem, "My feeds"); n.Level != 1 || n.States&platform.AccessExpanded == 0 {
+		t.Errorf("the section's title: %+v", n)
+	}
+	title, _ := tt.Find("My feeds")
+	button, _ := tt.Find("New Feed")
+	if button.X <= title.X || button.Y > title.Y+title.H || button.Y+button.H < title.Y {
+		t.Errorf("the button %v is not on the title %v", button, title)
+	}
+	tt.Click("New Feed")
+	if adds != 1 || !open.Peek() {
+		t.Fatalf("a click on the button: %d adds, open %v", adds, open.Peek())
+	}
+	tt.Click("My feeds")
+	if open.Peek() {
+		t.Error("a click on the title leaves the section open")
+	}
+	if adds != 1 {
+		t.Errorf("a click on the title ran the action: %d adds", adds)
+	}
+}
+
+// SidebarSection, SidebarSectionWith and SidebarItem accept reactive StringValue
+// labels, updating rendered text, accessibility names and typeahead in place
+// without remounting.
 func TestSidebarReactiveLabels(t *testing.T) {
 	place := NewSignal("recents")
 	sectionTitle := NewSignal("Favorites")
+	actionSectionTitle := NewSignal("Feeds")
 	itemLabel := NewSignal("Documents")
 	derived := NewMemo(func() string { return "All " + itemLabel.Get() })
 	var itemEl Element
@@ -206,12 +250,16 @@ func TestSidebarReactiveLabels(t *testing.T) {
 				itemEl = SidebarItem("documents", nil, itemLabel).Children(func() { Badge("2") })
 				SidebarItem("derived", nil, derived)
 			})
+			SidebarSectionWith(actionSectionTitle, nil, SidebarSectionOptions{
+				Action: &SidebarAction{Label: "New Feed"},
+			}, func() {})
 		}).Style(style.Width(220), style.Height(style.Fill))
 	}, 400, 300)
 
 	origID, origGen := itemEl.id, itemEl.gen
 	tt.Click("Recents")
 	sectionTitle.Set("Pinned")
+	actionSectionTitle.Set("Streams")
 	itemLabel.Set("Zebra")
 	tt.Frame()
 
@@ -221,11 +269,15 @@ func TestSidebarReactiveLabels(t *testing.T) {
 	if !tt.HasText("Pinned") || tt.HasText("Favorites") {
 		t.Errorf("section title did not update: %q", tt.Texts())
 	}
+	if !tt.HasText("Streams") || tt.HasText("Feeds") {
+		t.Errorf("action section title did not update: %q", tt.Texts())
+	}
 	if !tt.HasText("Zebra") || tt.HasText("Documents") || !tt.HasText("All Zebra") {
 		t.Errorf("item labels did not update: %q", tt.Texts())
 	}
 	tree := tt.Access()
 	accessNode(t, tree, platform.RoleTreeItem, "Pinned")
+	accessNode(t, tree, platform.RoleTreeItem, "Streams")
 	accessNode(t, tree, platform.RoleTreeItem, "Zebra 2")
 	accessNode(t, tree, platform.RoleTreeItem, "All Zebra")
 

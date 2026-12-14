@@ -494,6 +494,18 @@ func (e *uiaElement) disconnect() {
 	if has(procUiaDisconnectProvider) {
 		procUiaDisconnectProvider.Call(e.ptr(ifaceSimple))
 	}
+	// Clear n (including WebView) before tree so onPage stops reaching e.tree,
+	// and clear links so any COM reference kept past disconnect or
+	// destroyAccess cannot pin the unmounted subtree or uiaTree -> surface -> window.
+	e.n = platform.AccessNode{}
+	e.textRunes = nil
+	e.runesOf = ""
+	e.tree = nil
+	e.parent = nil
+	clear(e.children)
+	e.children = nil
+	clear(e.oldChildren)
+	e.oldChildren = nil
 	e.release()
 }
 
@@ -897,7 +909,7 @@ func initUIA() {
 	// identifier of its own.
 	uiaVtbls[ifaceSimple] = vtbl(
 		cb(func(this, p uintptr) uintptr { // get_ProviderOptions
-			if e := uiaOf(this); e.onPage() {
+			if e := uiaOf(this); !e.dead && e.onPage() {
 				if hr, ok := e.pageCall(uiaGetProviderOptions, p); ok {
 					return hr
 				}
@@ -941,7 +953,7 @@ func initUIA() {
 				r, _, _ := procUiaHostProviderFromHwnd.Call(e.tree.s.hwnd, p)
 				return r
 			}
-			if e.onPage() {
+			if !e.dead && e.onPage() {
 				if hr, ok := e.pageCall(uiaGetHostRawElementProvider, p); ok {
 					return hr
 				}
@@ -1556,7 +1568,7 @@ func (e *uiaElement) pageCall(method int, args ...uintptr) (uintptr, bool) {
 // pageOfWindow returns the node of the page that WebView2 shows with the
 // window hwnd, a child of the surface's, if one does.
 func (t *uiaTree) pageOfWindow(hwnd uintptr) *uiaElement {
-	env4 := queryInterface(t.s.w.b.env, &iidICoreWebView2Environment4)
+	env4 := queryInterface(t.s.w.environment(), &iidICoreWebView2Environment4)
 	if env4 == 0 {
 		return nil
 	}

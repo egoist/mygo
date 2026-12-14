@@ -68,7 +68,7 @@ export default defineConfig({
 ```sh
 mkdir -p icon
 xcrun actool AppIcon.icon --compile icon --platform macosx --target-device mac \
-  --minimum-deployment-target 12.0 --app-icon AppIcon \
+  --minimum-deployment-target 13.0 --app-icon AppIcon \
   --output-partial-info-plist icon/partial.plist
 ```
 
@@ -189,6 +189,21 @@ export default defineConfig({
 
 `mygo build` 会生成应用包，为它签名，再放进一个磁盘映像；磁盘映像的窗口会提示用户把应用拖到“应用程序”文件夹。
 
+### 安装包
+
+`macos.formats` 中有 `"pkg"` 时，`mygo build` 还会把应用打成一个安装包 `my-app-1.2.0-arm64.pkg`（命名方式与磁盘映像相同），它把应用安装到 /Applications。Mac App Store 只接受安装包形式的应用，设备管理服务（Jamf、Intune）也安装这种包。安装包由 macOS 自带的 `productbuild` 生成，并用 `macos.installerIdentity` 签名：在 Mac App Store 以外分发时用 Developer ID Installer 身份，设置了 `macos.notarize` 时还会对它进行公证；面向 Mac App Store 时用 3rd Party Mac Developer Installer 身份。没有设置身份时，安装包不签名。
+
+```ts
+export default defineConfig({
+  macos: {
+    signingIdentity: "Developer ID Application: Jane Doe (TEAMID)",
+    installerIdentity: "Developer ID Installer: Jane Doe (TEAMID)",
+    formats: ["dmg", "pkg"],
+    notarize: { keychainProfile: "notary" },
+  },
+});
+```
+
 ### 签名与公证
 
 默认使用 ad hoc 签名，应用能在构建它的 Mac 上运行，但会在其他 Mac 上被 Gatekeeper 拦截。要分发应用，应使用 [Apple Developer Program](https://developer.apple.com/programs/) 提供的 Developer ID 签名，并提交 Apple 公证：
@@ -259,7 +274,7 @@ export default defineConfig({
 });
 ```
 
-`entitlements` 指定一份授权属性列表，用于为应用签名；`helperEntitlements` 则为[辅助可执行文件](#辅助可执行文件)签名。`minimumSystemVersion` 是应用支持的最旧 macOS，默认 12.0。
+`entitlements` 指定一份授权属性列表，用于为应用签名；`helperEntitlements` 则为[辅助可执行文件](#辅助可执行文件)签名。`minimumSystemVersion` 是应用支持的最旧 macOS，默认也最早是 13.0：Go 编译的程序只能在 macOS 13 及更高版本上运行。
 
 ### 描述文件
 
@@ -310,6 +325,8 @@ export default defineConfig({
 `mygo build` 把每个扩展复制进 `Contents/PlugIns`，并在签名应用之前用 `signingIdentity` 为它签名：使用 Developer ID 时启用强化运行时并加上时间戳，同时保留它签名时的授权。随后应用从内到外逐个签名，而不用 `codesign --deep`，因为后者会用应用的授权替换扩展自己的授权。扩展的标识符必须以应用的标识符加一个点开头，如 `com.example.app.share`。请以 Release 配置构建扩展：Xcode 给调试构建加上的 `com.apple.security.get-task-allow` 授权会被扩展保留下来，而公证会拒绝它。在其他系统上构建时不签名，只能读取 XML 格式的 `Info.plist`。
 
 `mygo dev` 不带上扩展，所以开发应用不会在“共享”菜单中再添一份。构建出的应用运行过一次后，`pluginkit -m -i com.example.app.share` 可以查看 macOS 是否找到了扩展。
+
+iOS 上的应用扩展——WidgetKit 小组件、ActivityKit 实时活动的 widget 或 Network Extension 的 packet tunnel——是应用 `PlugIns/` 中扁平的包，每个都有自己的描述文件。它们在 [`ios.extensions`](mobile/building.md#应用扩展) 中配置。
 
 ### Mac App Store
 
@@ -454,6 +471,29 @@ export default defineConfig({
 ```
 
 这些包依赖 GTK 4.14 或更高版本，即 MyGo 能运行的最低版本（Debian 包中为 `libgtk-4-1 (>= 4.14)`，PKGBUILD 中为 `gtk4>=1:4.14`，RPM 包中为 GTK 的库加上 `(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)`，即 Fedora 或 openSUSE 的包），以及 WebKitGTK 6.0；`depends` 可以为每种格式（`deb`、`rpm` 和 `arch`）添加更多包，也可以接受一个 Debian 包列表（如 `["libnotify4"]`），由 MyGo 映射到它知道的 Arch Linux 和 RPM 包。
+
+应用导入的包可以在自己的 `mygo-plugin.json`（与源码放在一起）里用 `linux` 键声明它需要的 Linux 包：
+
+```json
+{
+  "linux": {
+    "depends": {
+      "deb": ["gstreamer1.0-plugins-base"],
+      "rpm": ["gstreamer1-plugins-base"],
+      "arch": ["gst-plugins-base"]
+    },
+    "recommends": {
+      "deb": ["gstreamer1.0-libav"],
+      "rpm": ["gstreamer1-plugin-libav"],
+      "arch": ["gst-libav: h.264 and aac"]
+    }
+  }
+}
+```
+
+每种格式的包都按确切的名字写出，与 `linux.depends` 一样，而且只接受对象形式：包的作者知道每种格式的包名。应用依赖它的包所依赖的包（Debian 包的 `Depends:`、RPM 的 requires、PKGBUILD 的 `depends`），也推荐它们推荐的包（Debian 包的 `Recommends:`、RPM 的 recommends、PKGBUILD 的 `optdepends`）；应用自己已经依赖的包不会再次被推荐。Arch Linux 的推荐项可以在冒号后带上原因，就像 PKGBUILD 的 `optdepends` 那样。
+
+每个应用都会推荐存放密钥的系统密钥环（Debian 的 `libsecret-1-0`、RPM 的 `libsecret-1.so.0`、Arch Linux 的 `libsecret`），大多数桌面系统上已经有了。托盘图标不需要任何库：应用直接在会话总线上以 StatusNotifierItem 提供它，由桌面的面板显示（KDE Plasma 和大多数面板都支持；GNOME 需要 AppIndicator 扩展，Ubuntu 自带）。
 完全不显示网页的应用（窗口和 `ui.WebView` 中都没有网页），例如[原生 UI](native.md) 应用，只需要 GTK。设置 `webview: false` 后，包依赖不再包含 WebKitGTK，`install.sh` 和在项目中运行的 `mygo doctor` 也不再检查它，因为应用不会加载它。
 `maintainer` 默认取 package.json 的 `author`，否则取应用名称。
 `comment` 在桌面条目和包中描述应用，`categories` 把它放进应用程序菜单（默认 `Utility`）。
@@ -491,6 +531,7 @@ makepkg -si
 | `url` | package.json 的 `homepage`，否则为 `updates.github` 的仓库 |
 | `license` | mygo.json 中的 `license`，否则 package.json 中的，否则 `LicenseRef-custom` |
 | `depends` | `gtk4>=1:4.14`；除非 `linux.webview` 为 `false`，否则还有 `webkitgtk-6.0`；然后是 `linux.depends.arch`。当 `linux.depends` 是 Debian 包列表时，则是其中每个 Debian 包对应的、MyGo 知道的 Arch Linux 包，如 `libnotify4` 对应 `libnotify`；对于找不到对应 Arch Linux 包的 Debian 包，构建会发出警告并将其省略 |
+| `optdepends` | 应用推荐的包：它的包所推荐的包（冒号后带原因），以及系统密钥环 |
 
 `-upload` 不会带上 PKGBUILD：PKGBUILD 打包的是它旁边的归档，而每个架构都有自己的 PKGBUILD。把它连同图标复制到从发布版本中下载的归档旁边，就能为该发布版本打包。
 
