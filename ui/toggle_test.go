@@ -419,6 +419,37 @@ func TestCheckboxGroupFollowsRowsAddedLater(t *testing.T) {
 	}
 }
 
+// A check box a For adds inside a CheckboxGroup within another tells
+// both: the outer one checks it too.
+func TestNestedCheckboxGroupFollowsRowsAddedLater(t *testing.T) {
+	more := NewSignal(false)
+	mail, push := NewSignal(false), NewSignal(false)
+	tt := NewTester(func() {
+		CheckboxGroup("All", func() {
+			CheckboxGroup("Alerts", func() {
+				Checkbox(mail, "Mail")
+				Show(more.Get, func() { Checkbox(push, "Push") })
+			})
+		})
+	}, 300, 300)
+	tt.Click("Mail")
+	if !tt.Checked("All") {
+		t.Fatalf("with its only box checked, the outer group is not checked")
+	}
+	more.Set(true)
+	tt.Frame()
+	if n := accessNode(t, tt.Access(), platform.RoleCheckBox, "All"); n.States&platform.AccessMixed == 0 {
+		t.Fatalf("with one of two checked, the outer group: %+v", n)
+	}
+	tt.Click("All")
+	if !push.Peek() {
+		t.Fatalf("a click on the outer group left the box added later unchecked")
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}
+
 func TestToggleBases(t *testing.T) {
 	on := NewSignal(false)
 	radio := NewSignal("a")

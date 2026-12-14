@@ -426,15 +426,15 @@ func (g *checkGroup) moved() {
 // that apps without one link none of it.
 var checkboxMade func(e *engine, id nodeID)
 
-// checkboxJoined tells the CheckboxGroup the check box id is in, if it is
-// in one, that it came, and again as it goes.
+// checkboxJoined tells the CheckboxGroups the check box id is in, each
+// of those nested too, which all check it, that it came, and again as it
+// goes.
 func (e *engine) checkboxJoined(id nodeID) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		if x := e.ext[p]; x != nil {
 			if g, ok := x.widget.(*checkGroup); ok {
 				g.moved()
 				OnCleanup(g.moved)
-				return
 			}
 		}
 	}
