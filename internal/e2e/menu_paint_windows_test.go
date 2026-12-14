@@ -11,9 +11,9 @@ import (
 	win "github.com/egoist/mygo/internal/windows"
 )
 
-// menuPainted reports whether the popup menu showing over w is painted.
-func menuPainted(w *mygo.Window) (painted, ok bool) {
-	mygo.RunOnMain(func() { painted, ok = win.TestMenuPainted(w.NativeHandle()) })
+// menuPainted reports whether the popup menu the app shows is painted.
+func menuPainted() (painted, ok bool) {
+	mygo.RunOnMain(func() { painted, ok = win.TestMenuPainted() })
 	return
 }
 
@@ -34,7 +34,7 @@ func TestPopupMenuPainted(t *testing.T) {
 	}()
 	t.Cleanup(func() { mygo.RunOnMain(win.TestEndMenu) })
 	eventually(t, "the menu painted as it opened", func() bool {
-		painted, ok := menuPainted(w)
+		painted, ok := menuPainted()
 		return ok && painted
 	})
 	mygo.RunOnMain(win.TestEndMenu)

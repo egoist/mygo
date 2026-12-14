@@ -780,7 +780,6 @@ func TestPopupItemWidths(hwnd uintptr) (items []PopupItemWidth, known bool) {
 }
 
 var (
-	procGetGUIThreadInfo       = user32.NewProc("GetGUIThreadInfo")
 	procPrintWindow            = user32.NewProc("PrintWindow")
 	procGetPixel               = gdi32.NewProc("GetPixel")
 	procCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
@@ -1292,47 +1291,36 @@ func describeWindow(hwnd, other uintptr) string {
 	return fmt.Sprintf("another process's (%d, %s)", pid, class)
 }
 
-// guiThreadInfo is GUITHREADINFO.
-type guiThreadInfo struct {
-	Size      uint32
-	Flags     uint32
-	Active    uintptr
-	Focus     uintptr
-	Capture   uintptr
-	MenuOwner uintptr
-	MoveSize  uintptr
-	Caret     uintptr
-	CaretRect rect
-}
-
-const guiInMenu = 0x00000010
-
-// TestMenuPainted reports whether the popup menu showing over the window
-// hwnd has been painted: whether any of its client area is the ink of its
+// TestMenuPainted reports whether the popup menu the main thread shows
+// has been painted on the screen: whether any of it is the ink of its
 // items, which is all a menu that Windows showed without invalidating it
-// lacks. ok is false when no menu shows over the window.
-func TestMenuPainted(hwnd uintptr) (painted, ok bool) {
-	menu := menuWindowOf(hwnd)
-	if menu == 0 {
+// lacks. It reads the screen, what DWM composites, rather than asking the
+// menu to print itself, which would paint it. ok is false when no menu
+// shows.
+func TestMenuPainted() (painted, ok bool) {
+	popups := threadPopups()
+	if len(popups) == 0 {
 		return false, false
 	}
-	var client rect
-	procGetClientRect.Call(menu, uintptr(unsafe.Pointer(&client)))
-	if client.Right <= 0 || client.Bottom <= 0 {
+	var r rect
+	if got, _, _ := procGetWindowRect.Call(popups[0], uintptr(unsafe.Pointer(&r))); got == 0 {
+		return false, false
+	}
+	w, h := r.Right-r.Left, r.Bottom-r.Top
+	if w <= 0 || h <= 0 {
 		return false, false
 	}
 	screen, _, _ := procGetDC.Call(0)
 	defer procReleaseDC.Call(0, screen)
 	dc, _, _ := procCreateCompatibleDC.Call(screen)
 	defer procDeleteDC.Call(dc)
-	bmp, _, _ := procCreateCompatibleBitmap.Call(screen, uintptr(client.Right), uintptr(client.Bottom))
+	bmp, _, _ := procCreateCompatibleBitmap.Call(screen, uintptr(w), uintptr(h))
 	defer procDeleteObject.Call(bmp)
 	old, _, _ := procSelectObject.Call(dc, bmp)
 	defer procSelectObject.Call(dc, old)
-	// The full content, as DWM composites it: a menu's window is layered,
-	// and its own DC holds what GDI drew, not what shows.
-	const pwRenderFullContent = 2
-	if r, _, _ := procPrintWindow.Call(menu, dc, pwRenderFullContent); r == 0 {
+	// CAPTUREBLT: with the layered windows, as a menu's is.
+	const captureBlt = 0x40000000
+	if got, _, _ := procBitBlt.Call(dc, 0, 0, uintptr(w), uintptr(h), screen, uintptr(r.Left), uintptr(r.Top), srcCopy|captureBlt); got == 0 {
 		return false, false
 	}
 	ink := theBackend.menuPalette().text
@@ -1344,28 +1332,12 @@ func TestMenuPainted(hwnd uintptr) (painted, ok bool) {
 		}
 		return true
 	}
-	for y := int32(0); y < client.Bottom; y++ {
-		for x := int32(0); x < client.Right; x++ {
+	for y := range h {
+		for x := range w {
 			if px, _, _ := procGetPixel.Call(dc, uintptr(x), uintptr(y)); near(uint32(px)) {
 				return true, true
 			}
 		}
 	}
 	return false, true
-}
-
-// menuWindowOf returns the menu window showing over the window hwnd, or 0
-// when none shows: the popup menu of the thread's menus, as Windows
-// creates it, when it belongs to this process.
-func menuWindowOf(hwnd uintptr) uintptr {
-	var info guiThreadInfo
-	info.Size = uint32(unsafe.Sizeof(info))
-	thread, _, _ := procGetWindowThreadProcessId.Call(hwnd, 0)
-	if r, _, _ := procGetGUIThreadInfo.Call(thread, uintptr(unsafe.Pointer(&info))); r == 0 {
-		return 0
-	}
-	if info.Flags&guiInMenu == 0 || info.MenuOwner != hwnd {
-		return 0
-	}
-	return info.Active
 }
