@@ -1324,7 +1324,26 @@ func (w *window) ContentBounds() platform.Rect {
 	return s.toDIPOn(s.pixelDisplay(pixelRect(wr)), platform.Rect{X: int(origin.X), Y: int(origin.Y), Width: int(r.Right), Height: int(r.Bottom)})
 }
 
-func (w *window) SetMinimumSize(s platform.Size) { w.minW, w.minH = s.Width, s.Height }
+func (w *window) SetMinimumSize(s platform.Size) {
+	w.minW, w.minH = s.Width, s.Height
+	if w.hwnd == 0 {
+		return
+	}
+	// WM_GETMINMAXINFO limits the next drag, not the window as it is now:
+	// one smaller than its new minimum grows to it, as the GTK backend grows
+	// one, so that a view which needs more room gets it at once.
+	b := w.Bounds()
+	n := b
+	if w.minW > 0 && n.Width < w.minW {
+		n.Width = w.minW
+	}
+	if w.minH > 0 && n.Height < w.minH {
+		n.Height = w.minH
+	}
+	if n != b {
+		w.SetBounds(n)
+	}
+}
 func (w *window) SetMaximumSize(s platform.Size) { w.maxW, w.maxH = s.Width, s.Height }
 
 func (w *window) SetAspectRatio(ratio float64) {

@@ -1039,6 +1039,20 @@ func (w *window) ContentBounds() platform.Rect {
 
 func (w *window) SetMinimumSize(s platform.Size) {
 	msgSetSize(w.win, sel("setMinSize:"), NSSize{float64(s.Width), float64(s.Height)})
+	// setMinSize: limits the next drag, not the frame the window has now:
+	// one smaller than its new minimum grows to it, as the GTK backend grows
+	// one, so that a view which needs more room gets it at once.
+	frame := msgRect(w.win, sel("frame"))
+	n := frame
+	if s.Width > 0 && n.Size.Width < float64(s.Width) {
+		n.Size.Width = float64(s.Width)
+	}
+	if s.Height > 0 && n.Size.Height < float64(s.Height) {
+		n.Size.Height = float64(s.Height)
+	}
+	if n.Size != frame.Size {
+		msgSetRectBool(w.win, sel("setFrame:display:"), n, true)
+	}
 }
 
 func (w *window) SetMaximumSize(s platform.Size) {
