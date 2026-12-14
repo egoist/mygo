@@ -49,11 +49,32 @@ fi
 
 typeset -gi __p9k_force_term_shell_integration=1
 
+_mygo_report_pwd() {
+  emulate -L zsh
+  (( ZSH_SUBSHELL == 0 )) && [[ -t 1 ]] || return
+  setopt no_multibyte
+  local LC_ALL=C url="" i ch hex
+  if [[ $PWD != *[^/._~A-Za-z0-9-]* ]]; then
+    url=$PWD
+  else
+    for ((i = 1; i <= ${#PWD}; ++i)); do
+      ch=$PWD[i]
+      if [[ $ch == [/._~A-Za-z0-9-] ]]; then
+        url+=$ch
+      else
+        printf -v hex '%02X' $(( #ch ))
+        url+="%$hex"
+      fi
+    done
+  fi
+  printf '\e]7;file://%s%s\a' "${HOST}" "$url"
+}
 _mygo_mark_prompt() {
   local code=$?
   emulate -L zsh
   if ! zle; then
     printf '\e]133;D;%d\a' $code
+    _mygo_report_pwd
   fi
   [[ -o promptpercent ]] || return
   local start=$'%{\e]133;A;cl=line;redraw=1\a%}' input=$'%{\e]133;B\a%}'
@@ -72,6 +93,7 @@ _mygo_install_marks() {
   add-zsh-hook -d precmd _mygo_install_marks
   add-zsh-hook precmd _mygo_mark_prompt
   add-zsh-hook preexec _mygo_command_start
+  add-zsh-hook chpwd _mygo_report_pwd
   _mygo_mark_prompt
 }
 typeset -ga precmd_functions

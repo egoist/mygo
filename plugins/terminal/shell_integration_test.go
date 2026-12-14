@@ -6,7 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
@@ -295,4 +297,81 @@ func TestShellIntegrationCloseBeforeStart(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("temporary configuration leaked before start: %v", err)
 	}
+}
+
+func TestShellIntegrationZshDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a Unix zsh PTY")
+	}
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh is not installed")
+	}
+	loadLib(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "a b 100%#中文")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, ".zshrc"), []byte("PROMPT='ready> '\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	var dirs []string
+	t.Setenv("SHELL", zsh)
+	term, err := New(Options{
+		Dir:              root,
+		ShellIntegration: true,
+		Env:              []string{"ZDOTDIR=" + config, "TERM_PROGRAM="},
+		OnDirChange: func(dir string) {
+			mu.Lock()
+			dirs = append(dirs, dir)
+			mu.Unlock()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Resize(200, 24)
+
+	hasDirs := func(want ...string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Equal(dirs, want)
+	}
+
+	wait.Until(t, "initial zsh OSC 7 directory", func() bool {
+		return term.Dir() == root && hasDirs(root)
+	})
+
+	term.Send([]byte("cd 'a b 100%#中文'\r"))
+	wait.Until(t, "cd into special-character directory", func() bool {
+		return term.Dir() == sub && hasDirs(root, sub)
+	})
+
+	// Command substitutions and subshells must not pollute stdout or change Dir.
+	term.Send([]byte("out=$(cd .. && pwd); printf 'OUT=[%s]\\n' \"$out\"\r"))
+	wait.Until(t, "command substitution output", func() bool {
+		return strings.Contains(term.Text(), "OUT=["+root+"]")
+	})
+	if got := term.Dir(); got != sub {
+		t.Fatalf("command substitution changed Dir: got %q, want %q", got, sub)
+	}
+	if !hasDirs(root, sub) {
+		mu.Lock()
+		got := slices.Clone(dirs)
+		mu.Unlock()
+		t.Fatalf("command substitution emitted unexpected OnDirChange: %v", got)
+	}
+
+	term.Send([]byte("cd ..\r"))
+	wait.Until(t, "cd back to root directory", func() bool {
+		return term.Dir() == root && hasDirs(root, sub, root)
+	})
 }

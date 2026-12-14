@@ -86,7 +86,8 @@ type Options struct {
 	// the Finder.
 	Env []string
 	// ShellIntegration marks a local zsh's prompt so resizing can clear its
-	// old layout before zsh redraws it, including right and multiline prompts.
+	// old layout before zsh redraws it, including right and multiline prompts,
+	// and reports its working directory via OSC 7 for Dir and OnDirChange.
 	// User startup files are sourced normally and are never modified. Other
 	// local shells are unchanged. With Conn, the source must supply OSC 133
 	// markers and redraw its prompt on resize. A command start followed by
@@ -1037,8 +1038,8 @@ func (t *Terminal) Title() string {
 	return t.term.Title()
 }
 
-// Dir returns the working directory the shell reported (OSC 7, which the
-// shells of macOS report), or "".
+// Dir returns the working directory the shell reported via OSC 7 (which
+// ShellIntegration emits for local zsh), or "".
 func (t *Terminal) Dir() string {
 	t.mu.Lock()
 	pwd := ""

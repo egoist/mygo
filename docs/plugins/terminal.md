@@ -163,9 +163,12 @@ term, err := terminal.New(terminal.Options{
   shell (`-zsh`), as terminal apps start it, so that it reads the user's
   profile: `$SHELL`, else `/bin/zsh` on macOS and `/bin/sh` elsewhere, and
   PowerShell on Windows.
-- `ShellIntegration: true` enables zsh prompt integration. A temporary
-  `.zshenv` restores the original `ZDOTDIR` before sourcing the user's startup
-  files and installs OSC 133 prompt markers after the user's prompt theme.
+- `ShellIntegration: true` enables zsh prompt and working-directory
+  integration. A temporary `.zshenv` restores the original `ZDOTDIR` before
+  sourcing the user's startup files, installs OSC 133 prompt markers after
+  the user's prompt theme, and reports the working directory via OSC 7 on
+  prompts (`precmd`) and directory changes (`chpwd`) so `Dir` and
+  `OnDirChange` work without custom shell hooks.
   Powerlevel10k is asked to emit its own markers for asynchronous redraws.
   When columns change, the marked prompt is cleared at its old width before
   reflow, and zsh redraws it after `SIGWINCH`; right and multiline prompts
