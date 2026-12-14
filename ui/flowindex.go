@@ -295,11 +295,6 @@ func (e *engine) reuseForSlot(id nodeID, fi *flowIndex, order []nodeID, at int) 
 	if a.kind != kindText || b.kind != kindText || a.first != 0 || b.first != 0 || !a.laid || a.deferred || a.rstyle != b.rstyle || a.flags != flagRemoved || b.flags != 0 || e.ext[old.first] != nil || e.ext[row.first] != nil {
 		return
 	}
-	for i, g := range order {
-		if i != at && fi.spans[i].id != g {
-			return
-		}
-	}
 	b.x, b.y, b.w, b.h, b.laid = a.x, a.y, a.w, a.h, true
 	group.dirty &^= dirtyLayout
 	row.dirty = row.dirty&^dirtyLayout | dirtyLayout<<16

@@ -616,6 +616,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 		for _, item := range list {
 			k := key(item)
 			if k != k {
+				indexed = nil
 				var r *forRow[T]
 				if len(kept) < len(odd) {
 					r = odd[len(kept)]
@@ -634,6 +635,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			}
 			r := rows[k]
 			if r != nil && r.seen == revision {
+				indexed = nil
 				continue // the first of a key wins
 			}
 			if r == nil && leaving[k] != nil {
@@ -652,9 +654,12 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 					r = nil
 				}
 			}
+			if indexed != nil && (r == nil || indexed.spans[len(order)].id != r.group) {
+				indexed = nil
+			}
 			if r != nil && !same(r.item, item) {
 				if indexed != nil {
-					if changed >= 0 || indexed.spans[len(order)].id != r.group {
+					if changed >= 0 {
 						indexed = nil
 					} else {
 						changed = len(order)
@@ -702,19 +707,27 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				}
 			}
 		}
-		// Into place from the end, so that rows already in place stay;
-		// rows leaving stay where they are among them.
-		var before nodeID
-		for i := len(order) - 1; i >= 0; i-- {
-			g := order[i]
-			if e.nextLive(g) != before || e.n(g).parent != id {
-				e.unlink(g)
-				e.insert(id, g, before)
+		if indexed != nil {
+			// The indexed groups were already in order. Only a replacement,
+			// appended by newRow, can need moving.
+			if changed >= 0 {
+				if changed+1 < len(order) {
+					e.unlink(order[changed])
+					e.insert(id, order[changed], order[changed+1])
+				}
+				e.reuseForSlot(id, indexed, order, changed)
 			}
-			before = g
-		}
-		if indexed != nil && changed >= 0 && len(order) == len(indexed.spans) {
-			e.reuseForSlot(id, indexed, order, changed)
+		} else {
+			// Work backwards to keep leaving rows in place.
+			var before nodeID
+			for i := len(order) - 1; i >= 0; i-- {
+				g := order[i]
+				if e.nextLive(g) != before || e.n(g).parent != id {
+					e.unlink(g)
+					e.insert(id, g, before)
+				}
+				before = g
+			}
 		}
 		if rowsPlaced != nil {
 			rowsPlaced(e, id)
