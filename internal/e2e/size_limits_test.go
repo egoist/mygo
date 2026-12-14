@@ -17,6 +17,12 @@ func TestSizeLimitsResizeTheWindow(t *testing.T) {
 	w.Page().LoadHTML("<p>limits</p>", "")
 	eventually(t, "the window shown", w.IsVisible)
 	before := w.Bounds()
+	defer func() {
+		if t.Failed() {
+			cw, ch := w.ContentSize()
+			t.Logf("the window: %+v, its page area %d by %d", w.Bounds(), cw, ch)
+		}
+	}()
 
 	w.SetMinimumSize(420, 360)
 	eventually(t, "a window of 420 by 360", func() bool { b := w.Bounds(); return b.Width == 420 && b.Height == 360 })
@@ -39,6 +45,12 @@ func TestSizeLimitsOfContent(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{X: 120, Y: 140, Width: 300, Height: 200, UseContentSize: true, MinWidth: 320, MinHeight: 240})
 	w.Page().LoadHTML("<p>limits</p>", "")
 	eventually(t, "the window shown", w.IsVisible)
+	defer func() {
+		if t.Failed() {
+			cw, ch := w.ContentSize()
+			t.Logf("the window: %+v, its page area %d by %d", w.Bounds(), cw, ch)
+		}
+	}()
 	contentIs := func(width, height int) func() bool {
 		return func() bool { cw, ch := w.ContentSize(); return cw == width && ch == height }
 	}
