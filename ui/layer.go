@@ -38,6 +38,11 @@ type layer struct {
 	anchorGen uint32
 	at        Rect
 	place     Placement
+	// follow narrows the anchor's box to the pointer at pt, as a tip
+	// following it (Element.TooltipFollowsPointer) is placed: across (1),
+	// down (2) or both (3).
+	follow uint8
+	pt     Point
 	// side is the side of its anchor it went to, flipped or not, and
 	// placed what the view reads of it (Element.AttachedPlacement), made
 	// as it first does.
@@ -548,7 +553,14 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 		return l.at, e.n(l.root).laid
 	}
 	l.at = e.shownBox(a)
-	return l.at, true
+	r := l.at
+	if l.follow&1 != 0 {
+		r.X, r.W = min(max(l.pt.X, r.X), r.X+r.W), 0
+	}
+	if l.follow&2 != 0 {
+		r.Y, r.H = min(max(l.pt.Y, r.Y), r.Y+r.H), 0
+	}
+	return r, true
 }
 
 // anchorShown reports whether an anchor, or what a layer was opened
@@ -630,6 +642,7 @@ func (e *engine) pressOutside(p Point) bool {
 		return false
 	}
 	layers := slices.Clone(e.layers)
+	dismissed := false
 	for i := len(layers) - 1; i >= 0; i-- {
 		l := layers[i]
 		if !l.open || l.flags&layerNoInput != 0 {
@@ -637,12 +650,32 @@ func (e *engine) pressOutside(p Point) bool {
 		}
 		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
 			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && e.shownBox(l.anchor).Contains(p) {
-			return false
+			break
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {
+			dismissed = true
 			e.handle(l.dismiss)
 		}
 		if l.flags&(layerModal|layerSwallow) != 0 {
+			return true
+		}
+	}
+	// If dismissing a non-modal layer dirtied layout (for example a Dynamic or
+	// custom Placer rebuilding elements in response to open becoming false),
+	// settle layout before the caller hit-tests this press so newly created
+	// elements have valid bounds.
+	if dismissed && !e.closed && !e.closing && e.laidW > 0 && e.laidH > 0 && e.needsLayout() {
+		e.layout()
+	}
+	return false
+}
+
+func (e *engine) needsLayout() bool {
+	if layoutDirty(e.n(e.root)) || len(e.tightDirty) > 0 {
+		return true
+	}
+	for _, l := range e.layers {
+		if l.open && l.root != 0 && layoutDirty(e.n(l.root)) {
 			return true
 		}
 	}

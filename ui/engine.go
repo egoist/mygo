@@ -338,6 +338,9 @@ type engine struct {
 	// (previewcard.go): both hear the hover move.
 	tips  tipper
 	cards hoverer
+	// marks marks the matches of TextHighlights, once an element has one
+	// (texthighlight.go).
+	marks textMarker
 	// fmts are the regional formats of the controls showing dates and
 	// times, once one shows (formats.go), which localeChanged tells of a
 	// change of the language or the formats.
@@ -513,10 +516,10 @@ type engine struct {
 	// which it takes once it shows, unless the focus moved meanwhile.
 	focusAfter *heldFocus
 	// zoom is the content's zoom and the window's own size (zoom.go), nil
-	// until the view zooms; sizeSig is Context.Size's signal, nil until a
-	// view reads it.
-	zoom    *zoomState
-	sizeSig *reactive.Signal[Size]
+	// until the view zooms. Size and Scale make their signals on first read.
+	zoom     *zoomState
+	sizeSig  windowSignal[Size]
+	scaleSig windowSignal[float32]
 	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
 	// the Context's getters of them read, so that a binding reading one
 	// follows its changes (tracked.go): nil until one is read.
@@ -681,8 +684,13 @@ type toucher interface {
 	paint(p *Painter, id nodeID, box Rect)
 	bars(id nodeID) float32
 	// stretch returns the transform of what id holds as Android's
-	// stretch shows it.
+	// stretch shows it. paintStretched paints what id holds stretched by
+	// m from a temporary GPU layer of it unstretched
+	// (Painter.paintStretchLayer), or reports false for the painter to
+	// paint it stretched itself: here, for apps of desktops, which have
+	// no touch, not to link it.
 	stretch(id nodeID, box Rect) (scene.Affine, bool)
+	paintStretched(p *Painter, id nodeID, st *cstyle, box, inner Rect, ox, oy, sx, sy float32, m scene.Affine, clips bool) bool
 	// paintTop paints over all the window shows: a text's handles.
 	// typed hears keys typed and commands, which hide them.
 	paintTop(p *Painter)
@@ -814,6 +822,7 @@ func (e *engine) mount(view func()) {
 	// the event loop, and another window's first frame in it (#3239).
 	// The window disposes it as it closes (detach).
 	e.owner = reactive.NewDetached()
+	e.owner.SetScope(e.ctx)
 	followLanguage(e)
 	e.owner.Run(func() {
 		e.ctx.in(e.root, 0, func() {
@@ -1077,6 +1086,10 @@ func (e *engine) frame(now time.Time) {
 			e.reveal(e.focused)
 			e.layout()
 		}
+	}
+	if e.marks != nil && e.marks.laid() {
+		// It scrolled to the current match.
+		e.layout()
 	}
 	e.instant = false
 	e.themeFades = e.themeFades[:0]
@@ -1362,10 +1375,29 @@ var (
 // outside is the context of no window, which has no parent.
 var outside Context
 
+func init() {
+	reactive.CurrentScope = func() any {
+		if top == &outside {
+			return nil
+		}
+		return top
+	}
+	reactive.EnterScope = func(scope any) int {
+		c := scope.(*Context)
+		if top == c {
+			return -1
+		}
+		return push(c)
+	}
+	reactive.ExitScope = func(n int) {
+		pop(n)
+	}
+}
+
 // Current returns the context of the window whose view is being made, or
-// whose event handler, effect, timer, posted function or frame is running.
-// Outside those it panics: a goroutine takes the context before it starts,
-// and posts what it does with it (Context.Post).
+// whose event handler, binding, memo, effect, timer, posted function or
+// frame is running. Outside those it panics: a goroutine takes the context
+// before it starts, and posts what it does with it (Context.Post).
 func Current() *Context {
 	if top == &outside {
 		panic("ui.Current called outside a window: call it while a view is made or while the window's handlers and effects run, and give goroutines the context they need")
@@ -1636,11 +1668,12 @@ func (el Element) Label[V StringValue](v V) Element {
 }
 
 // Disabled turns the element off while v is true, with what is inside
-// it: they take no input and no focus, assistive technology reads them
-// as disabled, and their Disabled styles apply. The element shows at half
-// its opacity (the theme's DisabledOpacity) with what is inside it,
-// unless its Disabled style sets an opacity, DimDisabled(false) keeps it,
-// or the theme's DisableAutoDimming.
+// it: they take no input and no focus, a press held on them ends without
+// a click, assistive technology reads them as disabled, and their
+// Disabled styles apply. The element shows at half its opacity (the
+// theme's DisabledOpacity) with what is inside it, unless its Disabled
+// style sets an opacity, DimDisabled(false) keeps it, or the theme's
+// DisableAutoDimming.
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -1653,6 +1686,9 @@ func (el Element) Disabled[V BoolValue](v V) Element {
 				n.flags |= flagDisabled
 				if e.within(e.focused, id) {
 					e.setFocus(e.focusOutside(id), false)
+				}
+				if e.within(e.pressed, id) {
+					e.cancelPress(e.pointer)
 				}
 			} else {
 				n.flags &^= flagDisabled

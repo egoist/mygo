@@ -117,7 +117,7 @@ Signed [auto-updates](updates.md). `publicKey` and one of `github` and
 
 | Field | Default | |
 |---|---|---|
-| `icon` | | the icon as an asset catalog, an `Assets.car` or an Icon Composer `.icon`, beside the `.icns` of `icon`; or an `.icns` in its place. See [the icon](distribution.md#name-icon-and-version) |
+| `icon` | | the icon as an asset catalog, an `Assets.car` or an Icon Composer `.icon`, beside the `.icns` of `icon`; or an `.icns` in its place. Its name with `-dev`, as `AppIcon-dev.icon`, beside it is the development app's, when it exists. See [the icon](distribution.md#name-icon-and-version) |
 | `minimumSystemVersion` | `13.0` | the oldest macOS the app runs on, 13.0 or later: Go's programs need macOS 13 |
 | `signingIdentity` | `-`, ad hoc | the identity that signs the app and its disk image, e.g. `Developer ID Application: Jane Doe (TEAMID)` |
 | `signCommand` | | instead of `codesign`, a command that signs the app bundle, with `%1` for its path, on any system, e.g. with rcodesign on Linux. See [signing off a Mac](distribution.md#signing-off-a-mac) |
@@ -178,7 +178,7 @@ See [Linux](distribution.md#linux).
 | `tintedIcon` | | a grayscale PNG for the tinted Home Screen appearance on iOS 18 and later, alongside the default `icon` |
 | `launchScreen` | | what shows as the app launches: `background`, a color, and `image`, a file |
 | `backgroundModes` | | the app's `UIBackgroundModes`, as `audio`, with those its plugins ask for |
-| `extensions` | | prebuilt app extensions, as a Network Extension, each `path`, its `.appex`, and `provisioningProfile`: copied into `PlugIns/` and signed with their own profiles (see [App extensions](mobile/building.md#app-extensions)) |
+| `extensions` | | prebuilt app extensions, as a WidgetKit widget, a Live Activity's widget or a Network Extension, each `path`, its `.appex`, and `provisioningProfile`: copied into `PlugIns/` and signed with their own profiles (see [App extensions](mobile/building.md#app-extensions)) |
 | `infoPlist` | | extra keys of Info.plist, which replace MyGo's own, as usage descriptions |
 
 ## android
@@ -192,6 +192,7 @@ See [Linux](distribution.md#linux).
 | `keystore` | the debug key | the keystore of the upload key that signs release builds, its passwords from `MYGO_ANDROID_KEYSTORE_PASSWORD` and `MYGO_ANDROID_KEY_PASSWORD` |
 | `keyAlias` | | the alias of the upload key in the keystore |
 | `appLinks` | | the domains the app opens links of, as `example.com`, or a domain and the one path it opens, as `example.com/s` |
+| `receiveSharedText` | `false` | list the app in the Android Share sheet for plain text and links (`text/plain`), delivered to [`App.OnOpenShare`](app.md#shared-text-on-android) |
 | `cleartextLocalhost` | `false` | lets the app reach `localhost`, `127.0.0.1` and `::1` over plain http, which Android refuses before Android 16, for a server of its own on the loopback. Development builds always have it, and the dev server's host too |
 | `adaptiveIcon` | | the launcher's icon, in layers: `foreground`, a square PNG, and `background`, a color |
 | `splash` | the theme's | the color that shows as the app launches, as `#102030` |
@@ -201,6 +202,7 @@ See [Linux](distribution.md#linux).
 | `abis` | all three | the ABIs the app is built for, as `arm64`, `arm` or `amd64`: for native modules with prebuilt libraries for some only, as an executable (see [Executables](mobile/building.md#executables)) |
 | `v1Signing` | `false` | signs the APK with the JAR signature (v1) too, which some phones' installers still ask for |
 | `launcherAlias` | | the launcher entry's fully qualified name, as `com.example.app.MainActivity`, for an app replacing one whose launcher activity had it: launchers keep its home-screen icons and pinned shortcuts. The entry is an activity-alias of MyGo's activity, the only one the launcher shows |
+| `disableNavigationBarContrast` | `false` | let the app supply the three-button navigation bar background without Android's contrast scrim on Android 10 and later |
 | `tvBanner` | | the banner of Android TV's launcher, a 320x180dp PNG or vector drawable (`.xml`): the app then has an entry on a TV's launcher and needs no touchscreen |
 | `gradle` | | the Gradle Wrapper: `mirror`, the URL of a directory serving Gradle's distributions as services.gradle.org does, which the wrapper downloads Gradle from, and `networkTimeout`, how long it waits on that download in milliseconds (default `10000`; see [Downloads behind a slow or closed network](mobile/building.md#downloads-behind-a-slow-or-closed-network)) |
 

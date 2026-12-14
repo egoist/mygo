@@ -50,7 +50,8 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   the moves of a press tell the button pressing),
   `Clicks` (1 single, 2 double, …) and `Mods`. A canceled press
   (`PointerCancel`, for example when the system or a menu steals the
-  pointer) does not trigger `OnClick`. `Pointer` tells the device
+  pointer, or the element is disabled) does not trigger `OnClick`.
+  `Pointer` tells the device
   (`ui.PointerMouse`, `ui.PointerPen`, `ui.PointerTouch`) and `Pressure`
   how hard it presses, from 0 to 1: a pen's own pressure, 0.5 for a
   device that cannot tell, and 0 once released, as the web's
@@ -326,9 +327,10 @@ For custom scrollable or zoomable views (such as a chart or terminal):
 
 - `Element.OnScroll(func(ui.ScrollEvent) bool)` runs before enclosing
   scroll containers. `ScrollEvent` has `X`, `Y`, `DX`, `DY`, `Precise`
-  (true for touchpads, false for mouse wheel notches), `Momentum`, `Mods`,
-  and `Distance() (dx, dy float32)` (scaling non-precise notches by 40
-  DIPs). Return `false` to let enclosing scroll containers scroll.
+  (true for touchpads, false for mouse wheel notches), `Momentum`, `Phase`,
+  `Mods`, and `Distance() (dx, dy float32)` (scaling non-precise notches
+  by 40 DIPs). Return `false` to let enclosing scroll containers scroll.
+  `Phase` follows the fingers on a touchpad (see below).
 - `Element.OnPinch(func(ui.Pinch))` runs on touchpad or two-finger
   touchscreen pinches (`X`, `Y`, `Scale`, `Rotation`).
 

@@ -1726,6 +1726,12 @@ type choice[K comparable] struct {
 	pivot, span int
 	pivotKey    K
 	pivoted     bool
+	// rangeSet holds the exact contiguous selection of the last plain extension.
+	rangeSet             *reactive.Set[K]
+	rangeRevision        uint64
+	rangeGen             uint32
+	rangePivot, rangeEnd int
+	rangeTracked         bool
 	// keepOnMenu leaves the items chosen as they are for a right-click
 	// (MenuKeepsSelection).
 	keepOnMenu bool
@@ -1765,7 +1771,7 @@ func (ch *choice[K]) cursor() (int, bool) {
 	// Look for it, near where it was first.
 	from := max(0, min(ch.at, n-1))
 	ch.ok = false
-	for d := 0; d < n; d++ {
+	for d := range n {
 		if j := from + d; j < n && ch.key(j) == k {
 			ch.at, ch.atKey, ch.ok = j, k, true
 			break
@@ -1818,6 +1824,7 @@ func (ch *choice[K]) notify() {
 // setPivot makes item i the one Shift chooses from.
 func (ch *choice[K]) setPivot(i int) {
 	ch.pivot, ch.pivotKey, ch.pivoted, ch.span = i, ch.key(i), true, 0
+	ch.rangeSet = nil
 }
 
 // pivotAt returns where the item Shift chooses from is now, looking for
@@ -1882,7 +1889,18 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		return
 	}
 	lo, hi := min(p, i), max(p, i)
+	trackRange := !macKeys && !keep && ch.rangeTracked
 	reactive.Batch(func() {
+		if trackRange {
+			gen := ch.gen()
+			if p == ch.rangePivot && ch.rangeSet == s && ch.rangeGen == gen && ch.rangeRevision == reactive.SetRevision(s) {
+				ch.updateRangeEdges(p, ch.rangeEnd, i)
+				ch.rangeRevision, ch.rangeEnd = reactive.SetRevision(s), i
+				return
+			}
+			ch.rangeGen = gen
+		}
+		ch.rangeSet = nil
 		switch {
 		case macKeys:
 			last := max(0, min(p+ch.span, n-1))
@@ -1908,9 +1926,31 @@ func (ch *choice[K]) extend(i int, keep bool) {
 				ch.dirty = true
 			}
 		}
+		if trackRange && s.PeekLen() == hi-lo+1 {
+			ch.rangeSet, ch.rangeRevision = s, reactive.SetRevision(s)
+			ch.rangePivot, ch.rangeEnd = p, i
+		}
 	})
 	ch.span = i - p
 	ch.lead(i, false)
+}
+
+// updateRangeEdges changes only the rows that crossed the old range's edges.
+// Both ranges contain their common pivot.
+func (ch *choice[K]) updateRangeEdges(pivot, previous, next int) {
+	oldLo, oldHi := min(pivot, previous), max(pivot, previous)
+	lo, hi := min(pivot, next), max(pivot, next)
+	set := func(from, to int, in bool) {
+		for j := from; j < to; j++ {
+			if !ch.skipped(j) && ch.set.Set(ch.key(j), in) {
+				ch.dirty = true
+			}
+		}
+	}
+	set(oldLo, lo, false)
+	set(hi+1, oldHi+1, false)
+	set(lo, oldLo, true)
+	set(oldHi+1, hi+1, true)
 }
 
 // all chooses every item.
@@ -2156,13 +2196,37 @@ func (v *virtual[T, K]) page(i, d int) int {
 	if v.n == 0 {
 		return 0
 	}
+	first, h := v.first, v.pageHeight()
+	if pin := float64(v.h) - h; pin > 0 {
+		// The first below the pinned header, half a DIP in for rounding.
+		first = v.rowAt(v.top(v.anchor) + v.off + pin + 0.5)
+		for first < v.last-1 && v.header(first) {
+			first++
+		}
+	}
 	switch {
 	case d > 0 && i >= v.first && i < v.last-1:
 		return v.last - 1
-	case d < 0 && i > v.first && i < v.last:
-		return v.first
+	case d < 0 && i > first && i < v.last:
+		return first
 	}
-	return v.rowAt(max(0, v.top(i)+float64(d)*float64(v.h)))
+	if d > 0 {
+		// Past a row taller than that, too.
+		return max(v.rowAt(v.top(i)+h), min(i+1, v.n-1))
+	}
+	return v.rowAt(max(0, v.top(i)-h))
+}
+
+// pageHeight is how much of the view a page moves by: what the header
+// pinned at its top (Header) leaves of it, unless that is less than half.
+func (v *virtual[T, K]) pageHeight() float64 {
+	h := float64(v.h)
+	if v.stuck != nil && v.stuck.i < v.n {
+		if pin := v.height(v.stuck.i); pin < h/2 {
+			h -= pin
+		}
+	}
+	return h
 }
 
 // pageKeys scrolls a list a page, as Page Up and Page Down do on macOS,
@@ -2173,9 +2237,9 @@ func (v *virtual[T, K]) pageKeys(k KeyEvent) bool {
 	}
 	switch k.Key {
 	case KeyPageDown:
-		v.scrollBy(float64(v.h))
+		v.scrollBy(v.pageHeight())
 	case KeyPageUp:
-		v.scrollBy(-float64(v.h))
+		v.scrollBy(-v.pageHeight())
 	default:
 		return false
 	}

@@ -385,7 +385,7 @@ func TestCodeEditorScrollbarStyle(t *testing.T) {
 // paints the track, then the marks, then the thumb.
 func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 	var old, nw strings.Builder
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		line := fmt.Sprintf("line %d\n", i)
 		old.WriteString(line)
 		if i == 150 {
@@ -440,7 +440,7 @@ func TestCodeEditorNoScrollbarCarets(t *testing.T) {
 	barPixels := func() []uint32 {
 		img := ct.tt.Image()
 		var px []uint32
-		for y := 0; y < 400; y++ {
+		for y := range 400 {
 			for x := 586; x < 600; x++ {
 				c := img.RGBAAt(x, y)
 				px = append(px, uint32(c.R)<<24|uint32(c.G)<<16|uint32(c.B)<<8|uint32(c.A))
@@ -459,7 +459,7 @@ func TestCodeEditorNoScrollbarCarets(t *testing.T) {
 		if row == y(0) || row == y(0)+1 || row == y(150) || row == y(150)+1 {
 			continue
 		}
-		for col = 0; col < 14; col++ {
+		for col = range 14 {
 			if got, want := withoutCarets[row*14+col], withCarets[row*14+col]; got != want {
 				t.Fatalf("NoScrollbarCarets changed other scrollbar pixels at %d,%d: %#x, want %#x", row, col+586, got, want)
 			}
@@ -948,6 +948,60 @@ func TestCodeEditorComposingEnter(t *testing.T) {
 	ct.tt.Type("に")
 	ct.key(0, ui.KeyEnter)
 	ct.want("aに\n|b")
+}
+
+func TestCodeEditorComposingState(t *testing.T) {
+	var zero State
+	if zero.Composing() {
+		t.Fatal("zero State must not report Composing")
+	}
+	if s, e, ok := zero.MarkedRange(); ok || s != 0 || e != 0 {
+		t.Fatalf("zero State MarkedRange = (%d, %d, %v), want (0, 0, false)", s, e, ok)
+	}
+
+	ct := newEditorTest(t, "", "中文|!")
+	if ct.st.Composing() {
+		t.Fatal("expected Composing false before IME composition")
+	}
+	if _, _, ok := ct.st.MarkedRange(); ok {
+		t.Fatal("expected MarkedRange ok=false before IME composition")
+	}
+
+	ct.tt.Compose("nihao", 5)
+	if !ct.st.Composing() {
+		t.Fatal("expected Composing true while composing")
+	}
+	wantStart := len("中文")
+	wantEnd := wantStart + len("nihao")
+	if s, e, ok := ct.st.MarkedRange(); !ok || s != wantStart || e != wantEnd {
+		t.Fatalf("MarkedRange = (%d, %d, %v), want (%d, %d, true)", s, e, ok, wantStart, wantEnd)
+	}
+
+	// Updating preedit updates the byte range.
+	ct.tt.Compose("你好", 2)
+	wantEnd = wantStart + len("你好")
+	if s, e, ok := ct.st.MarkedRange(); !ok || s != wantStart || e != wantEnd {
+		t.Fatalf("updated MarkedRange = (%d, %d, %v), want (%d, %d, true)", s, e, ok, wantStart, wantEnd)
+	}
+
+	// Committing clears composing state.
+	ct.tt.Type("你好")
+	if ct.st.Composing() {
+		t.Fatal("expected Composing false after commit")
+	}
+	if _, _, ok := ct.st.MarkedRange(); ok {
+		t.Fatal("expected MarkedRange ok=false after commit")
+	}
+
+	// Cancelling composition (empty marked text) also clears composing state.
+	ct.tt.Compose("abc", 3)
+	if !ct.st.Composing() {
+		t.Fatal("expected Composing true for second composition")
+	}
+	ct.tt.Compose("", 0)
+	if ct.st.Composing() {
+		t.Fatal("expected Composing false after cancel")
+	}
 }
 
 func TestCodeEditorFind(t *testing.T) {
