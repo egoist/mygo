@@ -217,3 +217,78 @@ func TestBracketCacheDifferentialRandomized(t *testing.T) {
 		})
 	}
 }
+
+// TestBracketCacheWindowEdge moves the caret and edits on a line whose
+// scan for an opening bracket reaches as far as a '{' from some of its
+// columns and not from others, 64 KiB back by the byte or 1000 lines
+// back by the line: the cache holds only while the result would.
+func TestBracketCacheWindowEdge(t *testing.T) {
+	bytesEdge := func(b *strings.Builder) {
+		for b.Len()+81 <= bracketScanBytes-2 {
+			b.WriteString(strings.Repeat("x", 80) + "\n")
+		}
+		b.WriteString(strings.Repeat("x", bracketScanBytes-2-b.Len()) + "\n")
+	}
+	linesEdge := func(b *strings.Builder) {
+		for range bracketScanLines {
+			b.WriteString("x\n")
+		}
+	}
+	for _, lang := range []string{"go", ""} {
+		for name, pad := range map[string]func(*strings.Builder){"bytes": bytesEdge, "lines": linesEdge} {
+			t.Run(name+"/lang="+lang, func(t *testing.T) {
+				var b strings.Builder
+				b.WriteString("{\n")
+				pad(&b)
+				start := b.Len()
+				b.WriteString("abcdef}\n")
+				st := &State{Buffer: NewBuffer(b.String())}
+				if lang != "" {
+					st.Buffer.SetLanguage(LanguageNamed(lang))
+				}
+				tt := newTester(func() {
+					focus(View(st).Style(fillStyle))
+				}, 800, 600)
+				if lang != "" {
+					st.ed.view.advanceSyntax(st.ed.view.text.LineCount(), time.Hour)
+				}
+				tt.Frame()
+				sweep := func(label string) {
+					line := st.ed.view.text.LineOf(start)
+					n := len(st.ed.view.text.Line(line))
+					for _, cols := range [][2]int{{0, n}, {n, 0}} {
+						for col := cols[0]; ; {
+							st.Select(start+col, start+col)
+							tt.Frame()
+							assertBracketsMatchFresh(t, &st.ed, start+col, label)
+							if col == cols[1] {
+								break
+							}
+							if cols[1] > col {
+								col++
+							} else {
+								col--
+							}
+						}
+					}
+				}
+				sweep("move")
+				for col := range 6 {
+					st.Select(start+col, start+col)
+					tt.Frame()
+					for range 3 {
+						tt.Type("y")
+						tt.Frame()
+						assertBracketsMatchFresh(t, &st.ed, st.ed.sels[0].head, "type")
+					}
+					for range 3 {
+						tt.Key(0, ui.KeyBackspace)
+						tt.Frame()
+						assertBracketsMatchFresh(t, &st.ed, st.ed.sels[0].head, "backspace")
+					}
+				}
+				sweep("move after edits")
+			})
+		}
+	}
+}

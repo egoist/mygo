@@ -156,7 +156,7 @@ func (ed *editor) enclosingBrackets(off int) (Range, Range, bool) {
 	}
 	r := &ed.view.text
 	line := r.LineOf(min(max(off, 0), r.Len()))
-	stopLine := bracketStopLine(r, line, off)
+	stopLine := bracketStopLine(r, off)
 	var open, close Range
 	var ok, noOpener, touching bool
 	if bm, isBM := ed.highlighter().(BracketMatcher); isBM {
@@ -248,8 +248,13 @@ func (ed *editor) enclosingBracketsOf(a, z int) (int, int, bool, bool) {
 	return 0, 0, false, false
 }
 
-func bracketStopLine(r *rope.Text, line, off int) int {
-	return max(line-bracketScanLines, r.LineOf(off-bracketScanBytes))
+// bracketStopLine returns the line where the byte bound stops the scan
+// for an opening bracket before the caret at off, which starts at the
+// byte before off. The scan's line bound is left out: an opening bracket
+// that bound reaches, bracketScanLines back, cannot reach a closing one
+// on the caret's line within scanBracket's own bound of lines.
+func bracketStopLine(r *rope.Text, off int) int {
+	return r.LineOf(off - 1 - bracketScanBytes)
 }
 
 // reuseBracketsOnSameLine updates ed.brackets when the caret moves on the
@@ -275,10 +280,11 @@ func (ed *editor) reuseBracketsOnSameLine(off int) bool {
 	if line != c.line {
 		return false
 	}
-	if c.ok && (off <= c.open.Start || off > c.close.Start) {
+	// A pair far apart may leave the scan's window as the caret moves.
+	if c.ok && (off <= c.open.Start || off > c.close.Start || c.close.Start-c.open.Start >= bracketScanBytes-64) {
 		return false
 	}
-	if !c.ok && bracketStopLine(r, line, off) != c.stopLine {
+	if !c.ok && bracketStopLine(r, off) != c.stopLine {
 		return false
 	}
 	opens, closes := ed.bracketPairs()
@@ -387,7 +393,7 @@ func (ed *editor) advanceBracketCache(oldText rope.Text, oldVersion uint64, oldH
 		}
 		c.open, c.close = newOpen, newClose
 	} else {
-		if bracketStopLine(newText, line, newAt) != c.stopLine {
+		if bracketStopLine(newText, newAt) != c.stopLine {
 			return
 		}
 	}
