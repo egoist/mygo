@@ -2,6 +2,7 @@ package vec
 
 import (
 	"bytes"
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -479,4 +480,112 @@ func TestRasterizerSumsOnlyWhatEdgesReach(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestLineToInteriorMatchesGeneral verifies that the interior scanline fast
+// path in LineTo produces bit-for-bit identical accumulation to the general
+// floor/ceil path across steep, shallow, horizontal, vertical, and subpixel
+// edges.
+func TestLineToInteriorMatchesGeneral(t *testing.T) {
+	const w, h = 64, 48
+	refLineTo := func(acc []float32, ax, ay, bx, by float32) {
+		dir := float32(1)
+		if ay > by {
+			dir = -1
+			ax, ay, bx, by = bx, by, ax, ay
+		}
+		if by-ay <= 0 || by <= 0 || ay >= float32(h) {
+			return
+		}
+		dxdy := (bx - ax) / (by - ay)
+		x := ax
+		y0 := int(math.Floor(float64(ay)))
+		y1 := int(math.Ceil(float64(by)))
+		if y0 < 0 {
+			x += dxdy * (0 - ay)
+			ay = 0
+			y0 = 0
+		}
+		y1 = min(y1, h)
+		for y := y0; y < y1; y++ {
+			fy := float32(y)
+			dy := min(fy+1, by) - max(fy, ay)
+			xNext := x + dy*dxdy
+			d := dy * dir
+			row := acc[y*w : (y+1)*w]
+			x0, x1 := x, xNext
+			if x0 > x1 {
+				x0, x1 = x1, x0
+			}
+			x0i := int(math.Floor(float64(x0)))
+			x0f := float32(x0i)
+			x1i := int(math.Ceil(float64(x1)))
+			x1c := float32(x1i)
+			if x1i <= x0i+1 {
+				xmf := 0.5*(x+xNext) - x0f
+				add(row, x0i, d-d*xmf)
+				add(row, x0i+1, d*xmf)
+			} else {
+				s := 1 / (x1 - x0)
+				x0fr := x0 - x0f
+				omx := 1 - x0fr
+				a0 := 0.5 * s * omx * omx
+				x1fr := x1 - x1c + 1
+				am := 0.5 * s * x1fr * x1fr
+				add(row, x0i, d*a0)
+				if x1i == x0i+2 {
+					add(row, x0i+1, d*(1-a0-am))
+				} else {
+					a1 := s * (1.5 - x0fr)
+					add(row, x0i+1, d*(a1-a0))
+					for xi := x0i + 2; xi < x1i-1; xi++ {
+						add(row, xi, d*s)
+					}
+					a2 := a1 + s*float32(x1i-x0i-3)
+					add(row, x1i-1, d*(1-a2-am))
+				}
+				add(row, x1i, d*am)
+			}
+			x = xNext
+		}
+	}
+
+	var z Rasterizer
+	z.Reset(w, h)
+	ref := make([]float32, w*h)
+
+	// Mix interior edges ([1, w-2)), border-adjacent edges, and out-of-bounds edges.
+	pts := [][2]float32{
+		{2.25, 1.1}, {58.75, 42.9}, {3.5, 41.2}, {61.9, 3.3},
+		{1.0, 10.0}, {61.999, 10.5}, {30.0, 2.0}, {30.0, 46.0},
+		{-4.5, -2.0}, {68.5, 50.0}, {12.3, 24.7}, {12.31, 24.72},
+		{55.1, 15.0}, {4.9, 15.0}, {1.01, 0.25}, {61.95, 47.75},
+	}
+	z.MoveTo(pts[0][0], pts[0][1])
+	for i := 1; i < len(pts); i++ {
+		z.LineTo(pts[i][0], pts[i][1])
+		refLineTo(ref, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1])
+	}
+	z.ClosePath()
+	refLineTo(ref, pts[len(pts)-1][0], pts[len(pts)-1][1], pts[0][0], pts[0][1])
+
+	for i := range ref {
+		if z.acc[i] != ref[i] {
+			t.Fatalf("acc[%d] (x=%d,y=%d) = %v, want %v", i, i%w, i/w, z.acc[i], ref[i])
+		}
+	}
+
+	// NaN coordinates must be ignored without panicking.
+	nan := float32(math.NaN())
+	z.Reset(w, h)
+	z.MoveTo(nan, nan)
+	z.LineTo(10, 10)
+	z.MoveTo(10, 10)
+	z.LineTo(nan, 20)
+	z.MoveTo(10, nan)
+	z.LineTo(20, 30)
+	z.MoveTo(10, 10)
+	z.LineTo(20, nan)
+	dst := make([]byte, w*h)
+	z.Mask(dst, w)
 }
