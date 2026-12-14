@@ -167,6 +167,9 @@ term, err := terminal.New(terminal.Options{
   `.zshenv` restores the original `ZDOTDIR` before sourcing the user's startup
   files and installs OSC 133 prompt markers after the user's prompt theme.
   Powerlevel10k is asked to emit its own markers for asynchronous redraws.
+  zsh also reports its working directory (OSC 7) for `Dir()` and
+  `OnDirChange`, at each prompt and on `cd`, but not from subshells, command
+  substitutions or redirected output.
   When columns change, the marked prompt is cleared at its old width before
   reflow, and zsh redraws it after `SIGWINCH`; right and multiline prompts
   therefore do not accumulate in the scrollback. Command output and alternate
@@ -326,6 +329,16 @@ term, err := terminal.New(terminal.Options{
 - `NoExitMessage` leaves that line out, for an app that tells of the end
   in its own way, or closes the view: `OnExit`, `Done` and `ExitCode` are
   the same either way.
+- `OnResize(cols, rows)` reports each change to the grid's columns or rows.
+  Read `Size()` for the initial size (80×24). The first view reports a
+  change only if it fits a different grid. Changes to cell pixels alone
+  are silent. With `ResizeByConn` the view's request is silent too, until
+  the app applies a new size with `Resize` or `ResizePixels`.
+  The callback runs synchronously on the main thread for a view or in
+  the caller of either method. Keep it brief. It can call the terminal's
+  methods, including `Close`. Calls can nest, overlap or arrive out of
+  order, so `Size()` may already differ from the arguments. `Close` does
+  not wait for callbacks from earlier changes.
 - `OnDirChange` receives the decoded path as `Dir()` returns it when OSC 7
   first reports a working directory and when the path changes. A reset
   (RIS) or an empty OSC 7 clears `Dir()` without a call, and the same

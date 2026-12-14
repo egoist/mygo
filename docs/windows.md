@@ -44,7 +44,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `Width`, `Height` | the size of the window, or of what it shows with `UseContentSize` |
 | `X`, `Y` | the top-left corner; the window is centered when both are 0 |
 | `Position` | the top-left corner, taken as given even at 0, 0: the window is never centered, and `X`, `Y` are ignored |
-| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` | limits of resizing; 0 means none |
+| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` | limits of resizing, of what the window shows with `UseContentSize`; 0 means none |
 | `FitContent` | sizes the page area to its page's content, and follows it, within the limits above, as a [flyout's](#size-a-flyout-to-its-content) |
 | `StateKey` | remembers the window's bounds and state under this key, see [below](#remember-where-windows-were) |
 | `Hidden` | creates the window without showing it |
@@ -104,7 +104,9 @@ such as `IsVisible` or `Maximize`, which finds it shown. `OnShow` added
 right after `NewWindow` hears that show, and `Hide` keeps it from
 happening. Called from another goroutine, `NewWindow` shows the window and
 returns while the main thread goes on drawing it: guard the variable
-there, or set it with `Window.Update`.
+there, or set it with `Window.Update`. A view that has no such variable at
+hand finds its window with `mygo.CurrentWindow()`
+([Finding windows](#finding-windows)).
 
 ## Remember where windows were
 
@@ -278,7 +280,9 @@ Other properties:
   `SetVibrancy` change what the options set. On Windows, `SetVibrancy`
   changes the material of a window created with one, and shows none in
   other windows. On Linux, a window keeps the shadow it was created with
-  (`DisableShadow`).
+  (`DisableShadow`). A window outside the limits `SetMinimumSize` or
+  `SetMaximumSize` gives grows or shrinks to them, its top-left corner
+  staying put, unless it is minimized, maximized or in full screen.
 - `SetIcon(png)` gives the window its own icon in its title bar and taskbar
   button (Linux, Windows).
 - `SetSkipTaskbar` hides the window from the taskbar (Linux, Windows).
@@ -1566,6 +1570,12 @@ than keep the ID.
 - `mygo.Windows()` lists the open windows, `mygo.FocusedWindow()` returns
   the focused one and `mygo.WindowByID(id)` the one with an `ID()`, which
   pages know as `runtime().windowId`.
+- `mygo.CurrentWindow()` returns the window whose native UI runs: the one
+  whose view is being made, or whose event handler, effect or timer runs
+  (a flyout's own window in a flyout), focused or not. A component deep in
+  a view finds its window with it, to parent a dialog to it or close it:
+  `ui.Button("Close").OnClick(func() { mygo.CurrentWindow().Close() })`.
+  Outside native UI, and on other goroutines, it returns nil.
 - `mygo.CallerWindow(ctx)` returns the window whose page called a bound
   method, and `mygo.CallerPage(ctx)` the page: the window's, or that of a
   web view in a window of native UI ([Web view](ui/web-view.md)). Given
@@ -1601,6 +1611,12 @@ if err := mygo.Theme.SetGTKCSS(flatFrame); err != nil {
 - GTK takes the sheet at the user's priority
   (`GTK_STYLE_PROVIDER_PRIORITY_USER`): its rules win over the theme's,
   MyGo's own and those of the user's `~/.config/gtk-4.0/gtk.css`.
+- While the app sets light or dark (`Theme.SetSource`) and the colors of
+  the user's `gtk.css` are the other appearance's, as KDE's `colors.css`
+  names Breeze's for the desktop's scheme, the colors the theme names for
+  the app's appearance come above them. Where the appearances match, the
+  desktop's colors stay. The user's other rules stay too, and the app's
+  sheet still wins.
 - Another call replaces the sheet, as a switch of the app's theme does, and
   `""` removes it. A sheet that does not parse returns GTK's error, with
   where it is, and the sheet set before stays.

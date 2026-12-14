@@ -330,8 +330,8 @@ func (c clipboard) Close() {
 // too: the representation of files, derived apart from the URI list.
 func gtkURIFileList(body []byte) []byte {
 	var files []string
-	for _, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimSpace(line)
+	for line := range strings.SplitSeq(string(body), "\n") {
+		line = strings.Trim(line, "\x00 \t\r\n")
 		if strings.HasPrefix(strings.ToLower(line), "file:") {
 			files = append(files, line)
 		}
