@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -218,4 +219,45 @@ func TestHighlighterHearsEditsBeforeLayout(t *testing.T) {
 	if len(h.behind) > 0 {
 		t.Fatalf("asked for the tokens of %q before hearing of the edit", h.behind)
 	}
+}
+
+// A highlighter's invalidate, called from its own goroutine as editors of
+// its buffer close, races nothing (go test -race).
+func TestHighlighterInvalidatesAsEditorsClose(t *testing.T) {
+	var invalidate func()
+	lang := &Language{Name: "Background", Tokenizer: HighlighterFunc(func(_ Snapshot, inv func()) Highlighter {
+		invalidate = inv
+		return &recordingHighlighter{}
+	})}
+	buf := NewBuffer("one\ntwo\n")
+	buf.SetLanguage(lang)
+	states := make([]*State, 30)
+	for i := range states {
+		states[i] = &State{Buffer: buf}
+	}
+	tt := newTester(func() {
+		ui.Column().Children(func() {
+			for _, st := range states {
+				View(st).Style(style.Width(style.Fill), style.Height(10))
+			}
+		})
+	}, 400, 300)
+	if invalidate == nil {
+		t.Fatal("no highlighter made")
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				invalidate()
+			}
+		}
+	}()
+	tt.Close()
+	close(stop)
+	<-done
 }
