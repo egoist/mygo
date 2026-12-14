@@ -176,6 +176,9 @@ func (ed *editor) watchBuffer(edit bool) {
 // update has the editor show its state in the next frame: it places its
 // lines again, which paint again only where what they show changed.
 func (ed *editor) update() {
+	for _, m := range ed.minimaps {
+		m.el.Relayout()
+	}
 	if ed.c == nil || !ed.root.Valid() {
 		return
 	}
@@ -231,6 +234,45 @@ func (ed *editor) notifyChanges() {
 	if h != ed.changedKey {
 		ed.changedKey = h
 		ed.changes.Set(ed.changes.Peek() + 1)
+	}
+}
+
+type scrollSnapshot struct {
+	scrollY float64
+	scrollX float32
+	maxX    float32
+	shown   [2]int
+}
+
+func (ed *editor) scrollState() scrollSnapshot {
+	return scrollSnapshot{
+		scrollY: ed.scrollY,
+		scrollX: ed.scrollX,
+		maxX:    ed.laidScrollX(),
+		shown:   ed.shown,
+	}
+}
+
+// trackScroll has a binding reading the editor's scroll offsets or visible
+// lines follow them (State.ScrollY, ScrollX, MaxScrollX, VisibleLines).
+func (ed *editor) trackScroll() {
+	if ed.scrollChanges == nil {
+		ed.scrollChanges = reactive.NewSignal(uint64(0)).OwnedWrite()
+		ed.scrollKey = ed.scrollState()
+	}
+	ed.scrollChanges.Get()
+}
+
+// notifyScroll runs the bindings following the editor's scroll or viewport
+// when ScrollY, ScrollX, MaxScrollX or VisibleLines changed: none until one
+// reads them.
+func (ed *editor) notifyScroll() {
+	if ed.scrollChanges == nil {
+		return
+	}
+	if cur := ed.scrollState(); cur != ed.scrollKey {
+		ed.scrollKey = cur
+		ed.scrollChanges.Set(ed.scrollChanges.Peek() + 1)
 	}
 }
 
@@ -399,9 +441,11 @@ func (ed *editor) Place(w, h float32) {
 	}
 	ed.placeParts(w, h)
 	ed.syncParts()
+	ed.followMinimaps()
 	if ed.afterPlace != nil {
 		ed.afterPlace()
 	}
+	ed.notifyScroll()
 	if v.approx || more {
 		// The highlighter or the wraps have more to do: another frame
 		// shows what they find.
