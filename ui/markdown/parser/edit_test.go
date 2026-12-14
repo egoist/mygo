@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestEditKeepsTailInlines checks that incremental edits that resync a
@@ -256,6 +257,104 @@ func TestEditTableRowDifferentialRandomized(t *testing.T) {
 		fresh := Parse(d.Source())
 		if got, want := dumpEditedDocument(d), dumpEditedDocument(fresh); got != want {
 			t.Fatalf("step %d edit [%d,%d)->%q mismatch:\ngot:\n%s\nwant:\n%s", step, from, to, ins, got, want)
+		}
+	}
+}
+
+// dumpTableEdit describes every block, its fields, lines and inlines, and
+// the HTML, to compare an edited document with one parsed whole.
+func dumpTableEdit(d *Document) string {
+	var sb strings.Builder
+	for i := 1; i < d.Len(); i++ {
+		b := d.Block(i)
+		fmt.Fprintf(&sb, "%d %v p%d n%d [%d,%d) open=%v L%d %v%d%c t%v task%d f%v h%v %v %q\n", i, b.Kind, b.Parent, b.Next, b.Start, b.End, b.Open, b.Level, b.Ordered, b.Number, b.Marker, b.Tight, b.Task, b.Fenced, b.Header, b.Align, b.info)
+		for k := 0; k < d.LineCount(i); k++ {
+			l, o := d.Line(i, k)
+			fmt.Fprintf(&sb, "  line %q @%d\n", l, o)
+		}
+		for _, in := range d.Inlines(i) {
+			fmt.Fprintf(&sb, "  %+v\n", in)
+		}
+	}
+	sb.WriteString(d.HTML())
+	return sb.String()
+}
+
+// Random edits of random tables, with text around them, the extensions
+// that change cells, and text appended after edits, match a parse of the
+// whole source, whether the row's edit takes the fast path or not.
+func TestEditTableRowsMatchWhole(t *testing.T) {
+	cells := []string{"a", "**b**", "`c|d`", "[x]", "[^1]", "$m$", "<b>", "x\\|y", "", " ", "*e", "_f_", "<http://a.b>", "www.x.com", "~~s~~", "@u", "#12", "é日本", "[l](/u)", "![i](/p)", "\\", "&amp;"}
+	pieces := []string{"", "x", " ", "|", "\\|", "\\", "*", "**", "`", "[", "]", "(", ")", "#", ">", "-", "1.", "$", "<", "\t", "    ", "[x]", "[^1]", "~", "=", ":", "!", "&", "é", "\r", "\n", "a|b"}
+	before := []string{"", "intro [x]\n\n", "[x]: /u\n\n", "> q\n\n", "- li\n\n", "para\n", "# h\n"}
+	after := []string{"", "\n", "\nafter [x] *ok*\n\n[x]: /v\n", "tail line\n", "> q\n", "[^1]: note\n", "- li\n", "\n\n\n"}
+	aligns := []string{"---", ":--", "--:", ":-:"}
+	exts := []Extensions{Default, Default | ExtDollarMath, Default | ExtFrontmatter, ExtTables, Default | ExtMentions | ExtReferences}
+	r := rand.New(rand.NewPCG(20261214, 3733))
+	for iter := range 300 {
+		var sb strings.Builder
+		sb.WriteString(before[r.IntN(len(before))])
+		cols := 1 + r.IntN(4)
+		for k := range cols {
+			fmt.Fprintf(&sb, "| H%d ", k)
+		}
+		sb.WriteString("|\n")
+		for range cols {
+			sb.WriteString("|" + aligns[r.IntN(len(aligns))])
+		}
+		sb.WriteString("|\n")
+		for range 1 + r.IntN(6) {
+			if r.IntN(3) == 0 {
+				sb.WriteString("  ")
+			}
+			lead := r.IntN(4) != 0
+			if lead {
+				sb.WriteString("|")
+			}
+			for k := range cols + r.IntN(3) - 1 {
+				if k > 0 || lead {
+					sb.WriteString(" ")
+				}
+				sb.WriteString(cells[r.IntN(len(cells))] + " |")
+			}
+			sb.WriteString("\n")
+		}
+		sb.WriteString(after[r.IntN(len(after))])
+		ext := exts[r.IntN(len(exts))]
+		d := New(ext)
+		d.Set(sb.String())
+		if r.IntN(2) == 0 {
+			inlinesAll(d)
+		}
+		for e := range 25 {
+			cur := d.Source()
+			from := r.IntN(len(cur) + 1)
+			to := min(len(cur), from+r.IntN(5))
+			if r.IntN(3) == 0 {
+				to = from
+			}
+			text := pieces[r.IntN(len(pieces))]
+			if r.IntN(5) == 0 {
+				text = cells[r.IntN(len(cells))]
+			}
+			next := cur[:from] + text + cur[to:]
+			if !utf8.ValidString(next) {
+				continue
+			}
+			d.Edit(from, to, text)
+			if r.IntN(8) == 0 {
+				more := pieces[r.IntN(len(pieces))] + "| z |\n"
+				d.Append(more)
+				next += more
+			}
+			if r.IntN(3) == 0 {
+				continue // checked later, once more edits pile up
+			}
+			whole := New(ext)
+			whole.Set(next)
+			if got, want := dumpTableEdit(d), dumpTableEdit(whole); got != want {
+				t.Fatalf("iter %d edit %d [%d,%d)->%q ext %b\nprev %q\ngot:\n%s\nwant:\n%s", iter, e, from, to, text, ext, cur, got, want)
+			}
 		}
 	}
 }
