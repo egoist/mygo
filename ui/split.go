@@ -65,6 +65,7 @@ type splitState struct {
 	gapSet                bool
 	collapsed             bool
 	lim                   SplitLimits
+	limFn                 func(room float32) SplitLimits
 	reset                 float32
 	resetSet              bool
 	dragFrom, dragPointer float32
@@ -189,7 +190,19 @@ func (sp *SplitElement) Gap(v float32) *SplitElement {
 func (sp *SplitElement) Limits(l SplitLimits) *SplitElement {
 	l.FirstMin, l.FirstMax = max(l.FirstMin, 0), max(l.FirstMax, 0)
 	l.SecondMin, l.SecondMax = max(l.SecondMin, 0), max(l.SecondMax, 0)
-	sp.s.lim = l
+	sp.s.lim, sp.s.limFn = l, nil
+	sp.s.layout()
+	return sp
+}
+
+// LimitsFunc gives the panes a minimum and a maximum size that depend on
+// the room they share, in DIPs: fn is called with the room, and what it
+// returns bounds the panes as Limits' limits do, in the same layout pass
+// that gives the split its size. A limit that a pane's maximum or another
+// pane's minimum follows therefore settles at once, without reading
+// Bounds() and posting to the next frame for it.
+func (sp *SplitElement) LimitsFunc(fn func(room float32) SplitLimits) *SplitElement {
+	sp.s.limFn = fn
 	sp.s.layout()
 	return sp
 }
@@ -284,12 +297,18 @@ func (s *splitState) access(n *platform.AccessNode) {
 func (s *splitState) lineShown() bool { return s.dragging || s.hovered.Peek() }
 
 // limits returns the split's limits with the pane its size measures
-// first.
+// first, from the room the panes share where they follow it (LimitsFunc).
 func (s *splitState) limits() SplitLimits {
-	if s.second {
-		return s.lim.swapped()
+	l := s.lim
+	if s.limFn != nil {
+		l = s.limFn(s.total())
+		l.FirstMin, l.FirstMax = max(l.FirstMin, 0), max(l.FirstMax, 0)
+		l.SecondMin, l.SecondMax = max(l.SecondMin, 0), max(l.SecondMax, 0)
 	}
-	return s.lim
+	if s.second {
+		return l.swapped()
+	}
+	return l
 }
 
 // total returns the room the panes share, as last laid out.
