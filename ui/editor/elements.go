@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// elemKey names an element of the app's in the text: a block by its Key
-// (when non-nil) or its id, or a replacement by where it starts.
+// elemKey names an element of the app's in the text: a block by its Key,
+// or its id without one, or a replacement by where it starts.
 type elemKey struct {
 	block bool
 	id    int
@@ -69,15 +69,10 @@ func (ed *editor) placeElements(w, h float32) {
 				}
 				b := &v.blocks[p.blockIndex]
 				ek := elemKey{block: true, id: b.id}
-				if b.Key != nil {
-					// A key names the block while it is mounted, not the line
-					// it happens to be on. Keep the element and its state as
-					// SetBlocks updates or moves it; a key given twice falls
-					// back to the block's positional id for the second.
-					keyed := elemKey{block: true, key: b.Key}
-					if cur := ed.elems[keyed]; cur == nil || cur.pass != ed.pass {
-						ek = keyed
-					}
+				if b.keyed() {
+					// The Key names the element wherever SetBlocks moves
+					// the block.
+					ek = elemKey{block: true, key: b.Key}
 				}
 				n := ed.elem(ek, b.Label, b.Interactive, func(e ui.Element) { b.Content(e, b.Block) })
 				x := ed.textX - ed.gutterW
@@ -156,29 +151,21 @@ func (ed *editor) dropElems(blocks bool) {
 	}
 }
 
-// dropBlockElems removes mounted elements of unkeyed blocks (so updated
-// Content is rebuilt) and of keyed blocks whose keys are no longer present in
-// ed.view.blocks. Keyed blocks still in ed.view.blocks keep their mounted
-// elements across SetBlocks calls, preserving focus and nested widget state.
+// dropBlockElems removes the elements of the blocks, for those set anew
+// to make theirs with their Content, but those of the keyed blocks still
+// shown, which keep theirs.
 func (ed *editor) dropBlockElems() {
 	if len(ed.elems) == 0 {
 		return
 	}
-	var liveKeys map[any]struct{}
-	for i := range ed.view.blocks {
-		if k := ed.view.blocks[i].Key; k != nil {
-			if liveKeys == nil {
-				liveKeys = make(map[any]struct{})
-			}
-			liveKeys[k] = struct{}{}
-		}
-	}
+	v := &ed.view
+	live := v.blockKeysOf(v.blocks)
 	for k, n := range ed.elems {
 		if !k.block {
 			continue
 		}
 		if k.key != nil {
-			if _, ok := liveKeys[k.key]; ok {
+			if _, ok := live[k.key]; ok {
 				continue
 			}
 		}

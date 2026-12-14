@@ -32,12 +32,16 @@ type Block struct {
 	Interactive bool
 	// Label names Content's element for assistive technology.
 	Label string
-	// Key, when non-nil, identifies the block's mounted element across
-	// SetBlocks calls (even if Line or Above changes), preserving what it
-	// holds such as keyboard focus, an embedded editor, or an input's caret.
-	// Key must be comparable. Content is not called again while the same Key
-	// stays mounted; pass a different Key (or leave Key nil) to rebuild the
-	// element.
+	// Key, when not nil, names the block across SetBlocks, as a List's
+	// keys name its rows: set again with the same Key, even on another
+	// line, the block keeps its element and what that holds, such as the
+	// focus and caret of an input in it or an editor's state, and Content
+	// is not called again; the b it received is the block from when its
+	// element was made. Another Key, or none, makes the element anew.
+	// The element goes as the block leaves the view, as any block's.
+	// Keys are compared with ==: give comparable values, such as strings
+	// or ints. A Key given twice names the first of its blocks, the
+	// others going as blocks without one.
 	Key any
 }
 
@@ -48,6 +52,26 @@ type appBlock struct {
 	id       int // names its element from frame to frame
 	height   float32
 	measured bool // height is what the element's layout said
+	dupKey   bool // an earlier block has its Key: it is named by id
+}
+
+// keyed says whether b's Key names it.
+func (b *appBlock) keyed() bool { return b.Key != nil && !b.dupKey }
+
+// blockKeysOf returns blockKeys holding the Key of each block of bs
+// that it names, to the block's index.
+func (v *view) blockKeysOf(bs appBlocks) map[any]int {
+	if v.blockKeys == nil {
+		v.blockKeys = map[any]int{}
+	}
+	keys := v.blockKeys
+	clear(keys)
+	for i := range bs {
+		if bs[i].keyed() {
+			keys[bs[i].Key] = i
+		}
+	}
+	return keys
 }
 
 // appBlocks compares blocks by pointer. Sorting through a view's slice
@@ -84,20 +108,20 @@ func compareBlocks(a, b *appBlock) int {
 	return 1
 }
 
-// setBlocks shows bs, sorted by where they go. Keyed blocks match previous
-// blocks by Key (keeping their id and measured height even if moved); unkeyed
-// blocks match positionally by (Line, Above), so setting them again as the
-// text changes costs no layout.
+// setBlocks shows bs, sorted by where they go. A block with a Key keeps
+// the element, id and measured height of the one shown with that Key,
+// wherever it moved; of those given the same Key, the first does, and
+// the others go as blocks without one. One without a Key at the place
+// of one shown without a Key, in order, keeps its id and height, so that
+// setting them again as the text changes costs no layout.
 func (ed *editor) setBlocks(bs []Block) {
 	v := &ed.view
 	n := v.text.LineCount()
 	in := v.blockScratch[:0]
-	hasNewKey := false
+	keyed := false
 	for _, b := range bs {
 		if b.Content != nil && b.Line >= 0 && b.Line < n {
-			if b.Key != nil {
-				hasNewKey = true
-			}
+			keyed = keyed || b.Key != nil
 			in = append(in, appBlock{Block: b})
 		}
 	}
@@ -106,55 +130,36 @@ func (ed *editor) setBlocks(bs []Block) {
 		sort.Stable(&v.blockScratch)
 	}
 	old := v.blocks
-	var oldKeyIdx map[any]int
-	if hasNewKey {
-		for k := range old {
-			if key := old[k].Key; key != nil {
-				if oldKeyIdx == nil {
-					oldKeyIdx = make(map[any]int)
-				}
-				if _, exists := oldKeyIdx[key]; !exists {
-					oldKeyIdx[key] = k
-				}
-			}
-		}
-	}
-	var oldMatched []bool
-	var matchedIn []bool
-	if len(oldKeyIdx) > 0 {
-		oldMatched = make([]bool, len(old))
-		usedNewKeys := make(map[any]struct{}, len(oldKeyIdx))
+	if keyed {
+		// The shown blocks by Key, the first of each; -1 once taken.
+		keys := v.blockKeysOf(old)
 		for j := range in {
 			b := &in[j]
 			if b.Key == nil {
 				continue
 			}
-			if _, dup := usedNewKeys[b.Key]; dup {
+			k, ok := keys[b.Key]
+			if !ok || k < 0 {
+				b.dupKey = ok
+				keys[b.Key] = -1
 				continue
 			}
-			usedNewKeys[b.Key] = struct{}{}
-			if k, ok := oldKeyIdx[b.Key]; ok && !oldMatched[k] {
-				if matchedIn == nil {
-					matchedIn = make([]bool, len(in))
-				}
-				oldMatched[k] = true
-				matchedIn[j] = true
-				b.id, b.height, b.measured = old[k].id, old[k].height, old[k].measured
-				b.at = v.text.LineStart(b.Line)
-			}
+			keys[b.Key] = -1
+			b.id, b.height, b.measured = old[k].id, old[k].height, old[k].measured
+			b.at = v.text.LineStart(b.Line)
 		}
 	}
 	i := 0
 	for j := range in {
-		if matchedIn != nil && matchedIn[j] {
-			continue
-		}
 		b := &in[j]
-		if b.Key == nil {
-			for i < len(old) && (compareBlocks(&old[i], b) < 0 || old[i].Key != nil || (oldMatched != nil && oldMatched[i])) {
+		if b.id != 0 {
+			continue // matched by Key
+		}
+		if b.Key == nil || b.dupKey {
+			for i < len(old) && (old[i].keyed() || compareBlocks(&old[i], b) < 0) {
 				i++
 			}
-			if i < len(old) && compareBlocks(&old[i], b) == 0 && old[i].Key == nil && (oldMatched == nil || !oldMatched[i]) {
+			if i < len(old) && compareBlocks(&old[i], b) == 0 {
 				// sync already settled this line's start after any edits.
 				b.at, b.id, b.height, b.measured = old[i].at, old[i].id, old[i].height, old[i].measured
 				i++

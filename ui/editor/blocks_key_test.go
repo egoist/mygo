@@ -220,3 +220,65 @@ func TestBlockSameKeyTwice(t *testing.T) {
 		t.Fatalf("both blocks with duplicate key must render: %q", tt.Texts())
 	}
 }
+
+// Setting keyed blocks again, as an app does in every frame, allocates
+// nothing once their elements are made.
+func TestBlockKeySetAgainAllocatesNothing(t *testing.T) {
+	st := &State{Buffer: NewBuffer("zero\none\ntwo\nthree\nfour\n")}
+	content := func(e ui.Element, b Block) {
+		e.Children(func() { ui.Text(b.Label) })
+	}
+	bs := []Block{
+		{Line: 0, Key: "a", Label: "a", Content: content},
+		{Line: 1, Key: 2, Label: "two", Content: content},
+		{Line: 2, Label: "unkeyed", Content: content},
+		{Line: 3, Key: "a", Label: "a again", Content: content},
+	}
+	st.SetBlocks(bs)
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
+	}, 600, 400)
+	tt.Frame()
+	tt.Frame()
+	st.SetBlocks(bs)
+	tt.Frame()
+	allocs := testing.AllocsPerRun(20, func() { st.SetBlocks(bs) })
+	if allocs != 0 {
+		t.Fatalf("setting keyed blocks again: %v allocations, want 0", allocs)
+	}
+	tt.Frame()
+	for _, label := range []string{"a", "two", "unkeyed", "a again"} {
+		if !tt.HasText(label) {
+			t.Fatalf("block %q not shown: %q", label, tt.Texts())
+		}
+	}
+}
+
+// Of the blocks given the same Key, the first keeps its element across
+// SetBlocks, whichever is placed first, and the others are made anew as
+// blocks without a Key.
+func TestBlockSameKeyFirstKeepsElement(t *testing.T) {
+	st := &State{Buffer: NewBuffer("zero\none\ntwo\nthree\n")}
+	made := map[int]int{}
+	block := func(line int) Block {
+		return Block{Line: line, Key: "dup", Content: func(e ui.Element, b Block) {
+			made[line]++
+			e.Children(func() { ui.Text(fmt.Sprintf("block on %d", line)) })
+		}}
+	}
+	st.SetBlocks([]Block{block(2), block(0)})
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
+	}, 600, 400)
+	tt.Frame()
+	for range 3 {
+		st.SetBlocks([]Block{block(2), block(0)})
+		tt.Frame()
+	}
+	if made[0] != 1 || made[2] != 4 {
+		t.Fatalf("made %v, want the first by line (0) once and the other (2) each time", made)
+	}
+	if !tt.HasText("block on 0") || !tt.HasText("block on 2") {
+		t.Fatalf("both blocks must show: %q", tt.Texts())
+	}
+}

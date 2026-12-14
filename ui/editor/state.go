@@ -810,11 +810,10 @@ func (st *State) Replacements() []Replacement { return slices.Clone(st.ed.view.r
 // only those in view built. They move with the edits until set again, a
 // block going with its line's text. Deleting that line attaches the block
 // to the surviving line at that position, with Above unchanged.
-// Set them again as the text changes: unkeyed blocks at the place of one
-// shown keep their measured heights while rebuilding Content; blocks with
-// a non-nil Key keep both their mounted element (preserving focus and
-// widget state) and their measured height across SetBlocks calls, even if
-// they move to another line.
+// Set them again as the text changes: those at the place of one shown
+// keep its height, so this is cheap in every frame, and their elements
+// are made anew with their Content. Those with the Key of one shown keep
+// its element and height wherever they go (Block.Key).
 // Blocks of lines that don't exist are left out.
 //
 // A block on a line a replacement hides shows in place of the lines the
