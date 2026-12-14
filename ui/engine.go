@@ -323,6 +323,10 @@ type engine struct {
 	// keyboard (byPosition), which their releases stand for too.
 	byPos    []Key
 	activeFn func(on bool)
+	// keySeen are the keys pressed here no release has struck off yet
+	// (pressed): the release of a key never pressed here stands for the
+	// chord an input method swallowed (swallowed).
+	keySeen []Key
 	// scopesHooked says a Selectable container follows the focus moving
 	// to and from its texts (selectableBox).
 	scopesHooked bool

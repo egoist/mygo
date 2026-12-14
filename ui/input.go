@@ -197,6 +197,34 @@ func (e *engine) byPosition(ev *platform.SurfaceEvent) {
 	}
 }
 
+// notePressed puts a key pressed here on the ledger of the chords an
+// input method may swallow (swallowed).
+func (e *engine) notePressed(k Key) {
+	if k != KeyUnknown && !slices.Contains(e.keySeen, k) {
+		e.keySeen = append(e.keySeen, k)
+	}
+}
+
+// swallowed stands for the shortcut keydown an input method ate: the
+// Chinese ones swallow a punctuated chord's keydown whole — Ctrl+comma
+// reaches the window as its release alone, and the app's shortcut must
+// still hear it. A key pressed here is on the ledger (pressed), its
+// release a normal one striking the key off; the release of a key never
+// pressed here, a shortcut modifier held, replays the press the window
+// never saw. The ledger keeps no blur: a key held while the window lost
+// the keyboard lets go as a normal release, not a replayed press, and a
+// key whose release went elsewhere is struck off by the key's next
+// press here.
+func (e *engine) swallowed(ev *platform.SurfaceEvent) bool {
+	k := Key(ev.Key)
+	i := slices.Index(e.keySeen, k)
+	if i >= 0 {
+		e.keySeen = slices.Delete(e.keySeen, i, i+1)
+		return false
+	}
+	return k != KeyUnknown && ev.Mods&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) != 0
+}
+
 // hit returns the topmost node at p that takes the pointer, 0 for none.
 func (e *engine) hit(p Point) nodeID {
 	if len(e.layers) > 0 {
@@ -436,6 +464,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 		return took
 	case platform.KeyPressed:
+		e.notePressed(Key(ev.Key))
 		took := e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 		if ev.Handled != nil {
 			// A key that types, taken by an element taking text itself,
@@ -448,6 +477,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		// Router went back in.
 		return took
 	case platform.KeyReleased:
+		// A chord an input method swallowed replays its press here: only
+		// the release ever reached the window (swallowed).
+		if e.swallowed(&ev) {
+			e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
+		}
 		took := Key(ev.Key) == KeySpace && e.spaceHeld != 0
 		if took {
 			e.spaceUp(true)
