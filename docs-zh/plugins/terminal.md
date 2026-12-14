@@ -76,7 +76,7 @@ term, err := terminal.New(terminal.Options{
 ```
 
 - `Command` 运行程序而不是 shell。shell 作为登录 shell（`-zsh`）运行，如同终端应用启动它，以便读取用户的配置文件：`$SHELL`，否则 macOS 上是 `/bin/zsh`，其他地方是 `/bin/sh`，Windows 上是 PowerShell。
-- `ShellIntegration: true` 启用 zsh 提示符集成。临时的 `.zshenv` 会在加载用户的启动文件之前恢复原来的 `ZDOTDIR`，并在用户的提示符主题之后安装 OSC 133 提示符标记。Powerlevel10k 会被要求为异步重绘发出自己的标记。当列数改变时，在重排之前按原宽度清除已标记的提示符，zsh 在 `SIGWINCH` 之后重绘它；因此右侧和多行提示符不会在回滚缓冲区中累积。命令输出和备用屏幕保留其正常的调整大小行为。用户的文件从不会被修改，临时文件在终端退出或关闭时删除，其他本地 shell 不变。使用 `Conn` 时，数据源必须提供 OSC 133 标记并在调整大小时重绘其提示符；插件不会向远程会话注入 shell 启动配置。集成默认关闭。
+- `ShellIntegration: true` 启用 zsh 提示符集成。临时的 `.zshenv` 会在加载用户的启动文件之前恢复原来的 `ZDOTDIR`，并在用户的提示符主题之后安装 OSC 133 提示符标记。Powerlevel10k 会被要求为异步重绘发出自己的标记。zsh 还会为 `Dir()` 和 `OnDirChange` 报告其工作目录（OSC 7），在每个提示符和 `cd` 时报告，但不会从子 shell、命令替换或重定向的输出中报告。当列数改变时，在重排之前按原宽度清除已标记的提示符，zsh 在 `SIGWINCH` 之后重绘它；因此右侧和多行提示符不会在回滚缓冲区中累积。命令输出和备用屏幕保留其正常的调整大小行为。用户的文件从不会被修改，临时文件在终端退出或关闭时删除，其他本地 shell 不变。使用 `Conn` 时，数据源必须提供 OSC 133 标记并在调整大小时重绘其提示符；插件不会向远程会话注入 shell 启动配置。集成默认关闭。
 - `Env` 添加到环境，环境中已有 `TERM=xterm-256color`、`COLORTERM=truecolor`，在没有设置区域设置时有 `LANG=en_US.UTF-8`，如同从 Finder 启动的应用。
 - `Font` 设置字体：默认是 13 DIP 的系统等宽字体（见[字体](#字体)）。
 - `Theme` 设置颜色：前景、背景、光标及其下方文本、选择及选中文本，以及 16 色调色板；如果也设置了 `DarkTheme`，它会设置深色窗口的对应颜色（见[主题](#主题)）。`terminal.DarkTheme()` 和 `terminal.LightTheme()` 使用窗口的背景和文本颜色，配上 Visual Studio Code 的调色板；没有主题时，终端会采用窗口当前外观的主题，并随外观变化而更新。程序可以更改颜色（OSC 4、10、11、12）。
@@ -96,7 +96,7 @@ term, err := terminal.New(terminal.Options{
 - `OptionAsAlt` 让 macOS 上的 Option 成为程序的 Alt 键（Meta），而不是输入重音字母的键：Option-E 发送 Esc 和 e，而不是原本会输入的 ´。
 - `CopyOnSelect: terminal.CopyOnSelectClipboard` 在指针结束选择时以及全选形成选择时，把选择内容复制到剪贴板，如同 Ghostty 的 `copy-on-select = clipboard`。Ghostty 的 `primary`（Linux 的选择剪贴板）在这里没有提供，因为原生 UI 没有这种剪贴板。`SetCopyOnSelect` 在运行中的终端里更改它。
 - `Keybinds` 在默认值之上把按键绑定到动作（见[按键](#按键)）。
-- `RightClick` 是次要点击所做的事，如同 Ghostty 的 `right-click-action`：默认是上下文菜单，`RightClickPaste`、`RightClickCopy`、`RightClickCopyOrPaste`（复制选择，没有选择时粘贴，如同 Windows Terminal）或 `RightClickIgnore`。复制后会取消选择。接收鼠标的程序仍会收到点击，除非按住 Shift。
+- `RightClick` 是次要点击所做的事，如同 Ghostty 的 `right-click-action`：默认是上下文菜单，`RightClickPaste`、`RightClickCopy`、`RightClickCopyOrPaste`（复制选择，没有选择时粘贴，如同 Windows Terminal）或 `RightClickIgnore`。复制后会取消选择。接收鼠标的程序仍会收到点击，除非按住 Shift。`EditMenu` 把上下文菜单里的复制、粘贴和全选加到终端之外的应用菜单上，比如标签页的菜单：`tab.Menu(term.EditMenu)`。程序结束后，粘贴会被禁用。
 - `MiddleClickPaste` 在按下中键时粘贴系统剪贴板，并取消选择。它和粘贴快捷键走同一路径，先调用 `OnPaste`，并在程序请求时使用 bracketed paste。启用鼠标报告的程序会收到中键点击，按住 Shift 时则由终端粘贴。即使先松开 Shift，这次粘贴的中键释放事件也由终端处理。
 - `NoClipboardWrite` 阻止程序写入剪贴板（OSC 52 和 OSC 5522），如同 Ghostty 的 `clipboard-write = deny`；读取由 `ClipboardRead` 管理，而粘贴时向程序提供的内容仍会得到回应。
 - `ClipboardRead` 决定如何处理程序的剪贴板读取请求（OSC 52 的“?”，以及 Kitty 剪贴板协议的 OSC 5522）：默认为 `ClipboardDeny`，对应 Ghostty 的 `clipboard-read = deny`（Ghostty 默认询问，但询问需要有视图显示终端）；`ClipboardAllow` 用剪贴板内容响应，`ClipboardAsk` 则先询问应用。视图刷新时，会在主线程上读取剪贴板并写入响应，终端自带的提示框也在这时显示：没有视图显示的终端会等待，已关闭的终端则不会再响应读取请求。

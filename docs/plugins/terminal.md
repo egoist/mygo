@@ -167,6 +167,9 @@ term, err := terminal.New(terminal.Options{
   `.zshenv` restores the original `ZDOTDIR` before sourcing the user's startup
   files and installs OSC 133 prompt markers after the user's prompt theme.
   Powerlevel10k is asked to emit its own markers for asynchronous redraws.
+  zsh also reports its working directory (OSC 7) for `Dir()` and
+  `OnDirChange`, at each prompt and on `cd`, but not from subshells, command
+  substitutions or redirected output.
   When columns change, the marked prompt is cleared at its old width before
   reflow, and zsh redraws it after `SIGWINCH`; right and multiline prompts
   therefore do not accumulate in the scrollback. Command output and alternate
@@ -244,6 +247,9 @@ term, err := terminal.New(terminal.Options{
   `RightClickIgnore`. Copying lets go of the selection. A program that
   takes the mouse still gets the click, unless Shift is held.
   `SetRightClick` changes the action in a running terminal.
+  `EditMenu` adds the context menu's Copy, Paste and Select All to a
+  menu of the app's outside the terminal, as a tab's menu:
+  `tab.Menu(term.EditMenu)`. Paste is disabled once the program ended.
 - `MiddleClickPaste` pastes the clipboard on a middle-button press and
   clears the selection. It follows the same path as the paste keys, with
   `OnPaste` first and bracketed paste when the program requests it.
