@@ -285,6 +285,20 @@ func benchTester(doc *Document) *ui.Tester {
 	return tt
 }
 
+// BenchmarkCopySelection includes slicing the selection and preparing
+// all three clipboard representations, without system clipboard I/O.
+func BenchmarkCopySelection(b *testing.B) {
+	for _, n := range []int{1, 100, 1000} {
+		doc := longText(n)
+		b.Run(fmt.Sprintf("Styled/%d", n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				clipboardData(doc.Slice(0, doc.Len()))
+			}
+		})
+	}
+}
+
 // BenchmarkTextOf builds a document from styled paragraphs, as a
 // paste from HTML does, and from a single run of plain pasted text.
 func BenchmarkTextOf(b *testing.B) {
