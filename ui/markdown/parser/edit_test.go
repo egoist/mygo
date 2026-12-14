@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"runtime"
 	"strings"
 	"testing"
@@ -168,5 +169,93 @@ func TestEditTableInlineReuse(t *testing.T) {
 	}
 	if dumpEditedDocument(d) != dumpEditedDocument(Parse(src[:at]+"next"+src[at+4:])) {
 		t.Fatal("cell edit differs from full parse")
+	}
+}
+
+func TestEditTableRowFastPathAndFallback(t *testing.T) {
+	base := "intro [ref]\n\n" +
+		"| A | B | C |\n" +
+		"| --- | :---: | ---: |\n" +
+		"| r1a | **r1b** | r1c |\n" +
+		"| r2a | a\\|b | r2c |\n" +
+		"| r3a | | r3c |\n\n" +
+		"after [ref] *ok*\n\n" +
+		"[ref]: https://example.com\n"
+
+	cases := []struct {
+		name string
+		find string
+		repl string
+	}{
+		{"grow middle cell", "r2a", "row2alpha"},
+		{"shrink middle cell", "r1b", "b"},
+		{"same length last row", "r3c", "R3C"},
+		{"grow last row", "r3a", "row3alpha"},
+		{"edit escaped pipe", "a\\|b", "x\\|y"},
+		{"unescape pipe", "a\\|b", "a|b"},
+		{"empty a cell", "r2c", ""},
+		{"fill empty cell", "| | r3c", "| filled | r3c"},
+		{"turn row into heading", "| r2a", "# r2a"},
+		{"turn row into quote", "| r2a", "> r2a"},
+		{"turn row into fence", "| r2a", "``` r2a"},
+		{"turn row into list", "| r2a", "- r2a"},
+		{"turn row into thematic break", "| r2a | a\\|b | r2c |", "---"},
+		{"blank out row", "| r2a | a\\|b | r2c |", "   "},
+		{"indent row 4 spaces", "| r2a", "    | r2a"},
+		{"insert newline in row", "r2a", "r2\na"},
+		{"edit header row", "| A |", "| Alpha |"},
+		{"edit delimiter row", ":---:", "---"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			from := strings.Index(base, tc.find)
+			if from < 0 {
+				t.Fatalf("%q not found", tc.find)
+			}
+			to := from + len(tc.find)
+			next := base[:from] + tc.repl + base[to:]
+
+			d := Parse(base)
+			inlinesAll(d)
+			d.Edit(from, to, tc.repl)
+
+			fresh := Parse(next)
+			if got, want := dumpEditedDocument(d), dumpEditedDocument(fresh); got != want {
+				t.Fatalf("mismatch after %s:\ngot:\n%s\nwant:\n%s", tc.name, got, want)
+			}
+		})
+	}
+}
+
+func TestEditTableRowDifferentialRandomized(t *testing.T) {
+	src := "before [x]\n\n" +
+		"| H1 | H2 | H3 |\n" +
+		"| --- | --- | --- |\n" +
+		"| a1 | **b1** | c1 |\n" +
+		"| a2 | b2 | [x] |\n" +
+		"| a3 | b3 | c3 |\n\n" +
+		"tail [x]\n\n" +
+		"[x]: /url\n"
+
+	d := Parse(src)
+	inlinesAll(d)
+	rng := rand.New(rand.NewPCG(20261214, 9999))
+	tokens := []string{"x", "yy", "", " ", "|", "\\|", "*", "#", ">", "-", "`", "\n", "a|b", "[x]"}
+
+	for step := range 300 {
+		cur := d.Source()
+		if len(cur) == 0 {
+			break
+		}
+		from := rng.IntN(len(cur) + 1)
+		to := from + rng.IntN(min(4, len(cur)-from)+1)
+		ins := tokens[rng.IntN(len(tokens))]
+
+		d.Edit(from, to, ins)
+		fresh := Parse(d.Source())
+		if got, want := dumpEditedDocument(d), dumpEditedDocument(fresh); got != want {
+			t.Fatalf("step %d edit [%d,%d)->%q mismatch:\ngot:\n%s\nwant:\n%s", step, from, to, ins, got, want)
+		}
 	}
 }
