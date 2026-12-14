@@ -2,6 +2,7 @@ package editor
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -221,8 +222,9 @@ func TestHighlighterHearsEditsBeforeLayout(t *testing.T) {
 	}
 }
 
-// A highlighter's invalidate, called from its own goroutine as editors of
-// its buffer close, races nothing (go test -race).
+// A highlighter's invalidate, called from its own goroutine, and edits
+// from another, as editors of their buffer close, race nothing (go test
+// -race, #3756).
 func TestHighlighterInvalidatesAsEditorsClose(t *testing.T) {
 	var invalidate func()
 	lang := &Language{Name: "Background", Tokenizer: HighlighterFunc(func(_ Snapshot, inv func()) Highlighter {
@@ -245,9 +247,9 @@ func TestHighlighterInvalidatesAsEditorsClose(t *testing.T) {
 	if invalidate == nil {
 		t.Fatal("no highlighter made")
 	}
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
@@ -256,8 +258,18 @@ func TestHighlighterInvalidatesAsEditorsClose(t *testing.T) {
 				invalidate()
 			}
 		}
-	}()
+	})
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				buf.Set([]string{"one\ntwo\n", "three\n"}[i%2])
+			}
+		}
+	})
 	tt.Close()
 	close(stop)
-	<-done
+	wg.Wait()
 }

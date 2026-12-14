@@ -160,13 +160,15 @@ func (ed *editor) watchBuffer(c *ui.Context) func(edit bool) {
 }
 
 // followBuffer has the editor follow an edit of its buffer, or what its
-// highlighter found, in the next frame of c.
+// highlighter found, in the next frame of c. A post that comes as the
+// editor detaches, or once it is mounted elsewhere, finds ed.c no longer
+// c and leaves it.
 func (ed *editor) followBuffer(c *ui.Context, edit bool) {
 	if c == nil {
 		return
 	}
 	c.Post(func() {
-		if ed.c == nil {
+		if ed.c != c {
 			return
 		}
 		if edit && ed.view.buf != nil && ed.view.version == ed.view.buf.Version() {
