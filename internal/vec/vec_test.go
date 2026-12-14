@@ -2,6 +2,7 @@ package vec
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"testing"
@@ -483,9 +484,11 @@ func TestRasterizerSumsOnlyWhatEdgesReach(t *testing.T) {
 }
 
 // TestLineToInteriorMatchesGeneral verifies that the interior scanline fast
-// path in LineTo produces bit-for-bit identical accumulation to the general
-// floor/ceil path across steep, shallow, horizontal, vertical, and subpixel
-// edges.
+// path in LineTo accumulates what the general floor/ceil path does across
+// steep, shallow, horizontal, vertical, and subpixel edges, and random
+// polygons, and that Mask reads it as a plain running sum would. The two
+// paths agree to a few ulps, not bit for bit: Go may fuse their multiplies
+// and adds differently (FMA on arm64 and amd64 v3).
 func TestLineToInteriorMatchesGeneral(t *testing.T) {
 	const w, h = 64, 48
 	refLineTo := func(acc []float32, ax, ay, bx, by float32) {
@@ -551,28 +554,59 @@ func TestLineToInteriorMatchesGeneral(t *testing.T) {
 	}
 
 	var z Rasterizer
-	z.Reset(w, h)
 	ref := make([]float32, w*h)
+	mask, want := make([]byte, w*h), make([]byte, w*h)
+	draw := func(name string, pts [][2]float32) {
+		t.Helper()
+		z.Reset(w, h)
+		clear(ref)
+		z.MoveTo(pts[0][0], pts[0][1])
+		for i := 1; i < len(pts); i++ {
+			z.LineTo(pts[i][0], pts[i][1])
+			refLineTo(ref, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1])
+		}
+		refLineTo(ref, pts[len(pts)-1][0], pts[len(pts)-1][1], pts[0][0], pts[0][1])
+		z.ClosePath()
+		for i := range ref {
+			if d := z.acc[i] - ref[i]; d > 1e-5 || d < -1e-5 {
+				t.Fatalf("%s: acc[%d] (x=%d,y=%d) = %v, want %v", name, i, i%w, i/w, z.acc[i], ref[i])
+			}
+		}
+		// Mask, which sums only the spans edges reached, as a running
+		// sum of every cell would.
+		for y := range h {
+			var a float32
+			for x := range w {
+				a += z.acc[y*w+x]
+				want[y*w+x] = nonZero(a)
+			}
+		}
+		z.Mask(mask, w)
+		for i := range mask {
+			if mask[i] != want[i] {
+				t.Fatalf("%s: mask[%d] (x=%d,y=%d) = %d, want %d", name, i, i%w, i/w, mask[i], want[i])
+			}
+		}
+	}
 
 	// Mix interior edges ([1, w-2)), border-adjacent edges, and out-of-bounds edges.
-	pts := [][2]float32{
+	draw("fixed", [][2]float32{
 		{2.25, 1.1}, {58.75, 42.9}, {3.5, 41.2}, {61.9, 3.3},
 		{1.0, 10.0}, {61.999, 10.5}, {30.0, 2.0}, {30.0, 46.0},
 		{-4.5, -2.0}, {68.5, 50.0}, {12.3, 24.7}, {12.31, 24.72},
 		{55.1, 15.0}, {4.9, 15.0}, {1.01, 0.25}, {61.95, 47.75},
-	}
-	z.MoveTo(pts[0][0], pts[0][1])
-	for i := 1; i < len(pts); i++ {
-		z.LineTo(pts[i][0], pts[i][1])
-		refLineTo(ref, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1])
-	}
-	z.ClosePath()
-	refLineTo(ref, pts[len(pts)-1][0], pts[len(pts)-1][1], pts[0][0], pts[0][1])
-
-	for i := range ref {
-		if z.acc[i] != ref[i] {
-			t.Fatalf("acc[%d] (x=%d,y=%d) = %v, want %v", i, i%w, i/w, z.acc[i], ref[i])
+	})
+	r := rand.New(rand.NewPCG(7, 11))
+	for n := range 500 {
+		pts := make([][2]float32, 3+r.IntN(6))
+		for i := range pts {
+			// Mostly inside, some across the edges and beyond.
+			pts[i] = [2]float32{r.Float32()*(w+16) - 8, r.Float32()*(h+16) - 8}
+			if r.IntN(4) == 0 {
+				pts[i][0] = 1 + r.Float32()*(w-3)
+			}
 		}
+		draw(fmt.Sprintf("random %d", n), pts)
 	}
 
 	// NaN coordinates must be ignored without panicking.
