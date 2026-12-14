@@ -6,11 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// elemKey names an element of the app's in the text: a block by its id,
-// or a replacement by where it starts.
+// elemKey names an element of the app's in the text: a block by its Key
+// (when non-nil) or its id, or a replacement by where it starts.
 type elemKey struct {
 	block bool
 	id    int
+	key   any
 }
 
 // elemNode is an element of the app's the editor placed: made as it came
@@ -67,7 +68,18 @@ func (ed *editor) placeElements(w, h float32) {
 					continue
 				}
 				b := &v.blocks[p.blockIndex]
-				n := ed.elem(elemKey{true, b.id}, b.Label, b.Interactive, func(e ui.Element) { b.Content(e, b.Block) })
+				ek := elemKey{block: true, id: b.id}
+				if b.Key != nil {
+					// A key names the block while it is mounted, not the line
+					// it happens to be on. Keep the element and its state as
+					// SetBlocks updates or moves it; a key given twice falls
+					// back to the block's positional id for the second.
+					keyed := elemKey{block: true, key: b.Key}
+					if cur := ed.elems[keyed]; cur == nil || cur.pass != ed.pass {
+						ek = keyed
+					}
+				}
+				n := ed.elem(ek, b.Label, b.Interactive, func(e ui.Element) { b.Content(e, b.Block) })
 				x := ed.textX - ed.gutterW
 				_, bh := n.el.MeasureWithin(p.rect.W, 1e30)
 				if bh > 0 && b.rowHeight(v.lineHeight) != bh {
@@ -82,7 +94,7 @@ func (ed *editor) placeElements(w, h float32) {
 			if !ok || r.Content == nil {
 				continue
 			}
-			n := ed.elem(elemKey{false, r.Start}, r.Label, r.Interactive, func(e ui.Element) { r.Content(e, r) })
+			n := ed.elem(elemKey{block: false, id: r.Start}, r.Label, r.Interactive, func(e ui.Element) { r.Content(e, r) })
 			n.el.Place(ed.textX+p.rect.X-ed.scrollX, float32(float64(p.rect.Y)-ed.scrollY), p.rect.W, p.rect.H)
 		}
 		if remeasure {
@@ -141,5 +153,36 @@ func (ed *editor) dropElems(blocks bool) {
 			n.drop()
 			delete(ed.elems, k)
 		}
+	}
+}
+
+// dropBlockElems removes mounted elements of unkeyed blocks (so updated
+// Content is rebuilt) and of keyed blocks whose keys are no longer present in
+// ed.view.blocks. Keyed blocks still in ed.view.blocks keep their mounted
+// elements across SetBlocks calls, preserving focus and nested widget state.
+func (ed *editor) dropBlockElems() {
+	if len(ed.elems) == 0 {
+		return
+	}
+	var liveKeys map[any]struct{}
+	for i := range ed.view.blocks {
+		if k := ed.view.blocks[i].Key; k != nil {
+			if liveKeys == nil {
+				liveKeys = make(map[any]struct{})
+			}
+			liveKeys[k] = struct{}{}
+		}
+	}
+	for k, n := range ed.elems {
+		if !k.block {
+			continue
+		}
+		if k.key != nil {
+			if _, ok := liveKeys[k.key]; ok {
+				continue
+			}
+		}
+		n.drop()
+		delete(ed.elems, k)
 	}
 }
