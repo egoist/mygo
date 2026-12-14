@@ -173,6 +173,40 @@ func TestComposing(t *testing.T) {
 	}
 }
 
+// A binding reading Composing follows a composition the system's input
+// method marks through the text input client, as the platforms do.
+func TestComposingFollowsMarkedText(t *testing.T) {
+	draft := NewSignal("")
+	var area *TextAreaElement
+	tt := NewTester(func() {
+		area = TextArea(draft)
+		area.Label("field")
+		Text(func() string {
+			if area.Composing() {
+				return "composing"
+			}
+			return "idle"
+		})
+	}, 400, 200)
+	if err := tt.Focus("field"); err != nil {
+		t.Fatal(err)
+	}
+	c := tt.TextInputState().Client
+	if c == nil {
+		t.Fatal("no text input client")
+	}
+	c.SetMarkedText(nil, "ni", TextInputRange{Start: 2, End: 2})
+	tt.Frame()
+	if !tt.HasExactText("composing") {
+		t.Errorf("composing, the texts are %q", tt.Texts())
+	}
+	c.ReplaceText(nil, "你")
+	tt.Frame()
+	if !tt.HasExactText("idle") || draft.Peek() != "你" {
+		t.Errorf("committed, the texts are %q and the draft %q", tt.Texts(), draft.Peek())
+	}
+}
+
 // A press in a popover opened from an element of a popover's panel is
 // not outside the panel's popover, and a press in that panel is outside
 // the inner one; outside both, a press closes them and goes on to what
