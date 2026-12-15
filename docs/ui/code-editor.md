@@ -230,10 +230,10 @@ st.OnInput = func(ev editor.InputEvent) bool {
   YAML.
 - `KeepFoldMarkers` keeps fold markers visible when the pointer leaves the
   gutter. By default only folded lines keep their markers. `NoFolding`
-  hides all fold markers.
-- `ReadOnly`, `Placeholder`, `Label`, `NoAutoClose`,
-  `NoActiveLine`, `NoScrollPastEnd`, `ScrollMargin` (3 when zero; negative
-  removes margin).
+  turns folding off and hides them all.
+- `ReadOnly`, `Placeholder`, `Label`, `NoAutoClose`, `NoActiveLine`,
+  `NoScrollPastEnd`, `ScrollMargin` (3 when zero; negative removes
+  margin).
 - `NoExtendCommentsAtEnd` leaves a line comment when Enter is pressed at
   its end: the new line keeps the indentation, without the comment's
   marker. Enter before the rest of a comment still keeps that rest
