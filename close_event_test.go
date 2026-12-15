@@ -1,26 +1,55 @@
+//go:build !js
+
 package mygo
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
-// CloseEvent.Quitting tells a close the app's quit caused from one the user or
-// Window.Close caused, so a resident app hides its window in one listener.
+// CloseEvent.Quitting tells the closes of a quit from those of the window
+// alone, so that an app hides its window in one OnClose listener and still
+// quits. TestEndSession checks it when the OS ends the session.
 func TestCloseEventQuitting(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
 	var got []bool
-	w, _ := testWindow(t, WindowOptions{})
 	w.OnClose(func(e *CloseEvent) {
 		got = append(got, e.Quitting)
-		e.PreventDefault()
+		if !e.Quitting {
+			e.PreventDefault()
+		}
 	})
-
-	onMainValue(w.close)
-	if len(got) != 1 || got[0] {
-		t.Fatalf("a close on its own reported Quitting %v, want false", got)
+	expect := func(what string, want ...bool) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: Quitting %v, want %v", what, got, want)
+		}
+		got = nil
 	}
 
-	onMain(func() { App.quitting = true })
-	t.Cleanup(func() { onMain(func() { App.quitting = false }) })
-	onMainValue(w.close)
-	if len(got) != 2 || !got[1] {
-		t.Fatalf("a close during the quit reported Quitting %v, want true", got)
+	if onMainValue(fw.H.ShouldClose) {
+		t.Error("the user's close was not prevented")
+	}
+	expect("closed by the user", false)
+	w.Close()
+	expect("Window.Close", false)
+
+	// Once a quit is canceled, closes are the window's own again.
+	off := w.OnClose(func(e *CloseEvent) { e.PreventDefault() })
+	if onMainValue(fb.QuitRequested) {
+		t.Fatal("the quit was not canceled")
+	}
+	expect("a canceled quit", true)
+	off()
+	w.Close()
+	expect("Window.Close after a canceled quit", false)
+
+	// The quit closes the window; a listener cancels it after that, for
+	// the tests that follow.
+	defer App.OnWillQuit(func(e *QuitEvent) { e.PreventDefault() })()
+	onMainValue(fb.QuitRequested)
+	expect("a quit", true)
+	if !w.IsDestroyed() {
+		t.Error("the quit left the window open")
 	}
 }
