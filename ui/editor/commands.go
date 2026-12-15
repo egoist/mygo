@@ -7,6 +7,13 @@ import (
 
 // run runs a command, and reports whether it did something.
 func (ed *editor) run(cmd Command) bool {
+	if !ed.o.folding && ed.o.diffSide == 0 {
+		switch cmd {
+		case Fold, ToggleFold, FoldAll, FoldRecursive, FoldSelection,
+			FoldLevel1, FoldLevel2, FoldLevel3, FoldLevel4, FoldLevel5, FoldLevel6, FoldLevel7, FoldLevel8, FoldLevel9:
+			return false
+		}
+	}
 	r := &ed.view.text
 	extra := ed.wordChars()
 	switch cmd {

@@ -1123,6 +1123,32 @@ func TestCodeEditorFold(t *testing.T) {
 	}
 }
 
+func TestCodeEditorNoFolding(t *testing.T) {
+	ct := newEditorTest(t, "", "|one\n  two\nthree")
+	ct.st.Bindings = []Binding{{Key: ui.KeyF2, Command: Fold}}
+	ct.st.NoFolding = true
+	ct.tt.Frame()
+	ct.key(0, ui.KeyF2)
+	if got := ct.st.Folded(); len(got) != 0 {
+		t.Fatalf("Fold with NoFolding folded %v", got)
+	}
+	ct.key(ui.Cmd, ui.KeyK)
+	ct.key(ui.Cmd, ui.Key0)
+	if got := ct.st.Folded(); len(got) != 0 {
+		t.Fatalf("Fold All with NoFolding folded %v", got)
+	}
+	if ct.st.Run(Fold) {
+		t.Fatal("Fold ran with NoFolding")
+	}
+	ct.st.NoFolding = false
+	ct.tt.Frame()
+	ct.key(ui.Cmd, ui.KeyK)
+	ct.key(ui.Cmd, ui.Key0)
+	if got := ct.st.Folded(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("Fold All folded %v, want [0]", got)
+	}
+}
+
 // TestCodeEditorCJKWords moves and deletes by words in Chinese and
 // Japanese: a character at a time, as they have no spaces (#668).
 func TestCodeEditorCJKWords(t *testing.T) {
