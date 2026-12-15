@@ -11,11 +11,13 @@ import (
 	"image/png"
 	"log"
 	"math"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/accelerator"
 	"github.com/egoist/mygo/internal/platform"
@@ -43,10 +45,63 @@ func (ShellModule) OpenPath(path string) error {
 	return onMainValue(func() error { return backend().Shell().OpenPath(path) })
 }
 
-// ShowItemInFolder reveals a file in the file manager.
+// Desktop backends keep the file manager out of Shell so an app that
+// never reveals an item links none of it. The fake desktop, phones and
+// browsers implement it on the shell itself.
+func fileManager() platform.FileManager {
+	if m, ok := backend().Shell().(platform.FileManager); ok {
+		return m
+	}
+	return systemFileManager()
+}
+
+// ShowItemInFolder asks the file manager to select a file or directory.
+// Use [ShellModule.RevealItem] to learn of errors.
 func (ShellModule) ShowItemInFolder(path string) {
 	needsApp("Shell.ShowItemInFolder")
-	onMain(func() { backend().Shell().ShowItemInFolder(path) })
+	onMain(func() { fileManager().ShowItemInFolder(path) })
+}
+
+// RevealItem asks the file manager to select the file or directory at path
+// in its parent folder. A relative path is relative to the working directory.
+// On Linux, if the file manager does not support selection, it opens the
+// parent folder instead. Phones and browsers return [errors.ErrUnsupported].
+//
+// A nil error means the system accepted the request. The file manager may
+// still be opening its window when RevealItem returns.
+func (ShellModule) RevealItem(path string) error {
+	needsApp("Shell.RevealItem")
+	if path == "" || strings.IndexByte(path, 0) >= 0 {
+		return &os.PathError{Op: "reveal", Path: path, Err: os.ErrInvalid}
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	return nativeCall(func(done func(nativeResult)) {
+		finish := func(err error) { done(nativeResult{err: err}) }
+		m := fileManager()
+		if runtime.GOOS != "darwin" && runtime.GOOS != "windows" && runtime.GOOS != "linux" {
+			m.RevealItem(abs, finish)
+			return
+		}
+		// A file manager can accept a request for a missing item. Check
+		// the item itself, even when it is a symlink. A network share
+		// can be slow, so keep the lookup off the main thread.
+		go func() {
+			_, err := os.Lstat(abs)
+			postMain(func() {
+				if nativeCalls.stopped {
+					return // quitting already answered the call
+				}
+				if err != nil {
+					finish(err)
+					return
+				}
+				m.RevealItem(abs, finish)
+			})
+		}()
+	}).err
 }
 
 // TrashItem moves a file or directory to the trash, the recycle bin on
@@ -191,13 +246,98 @@ func (ShellModule) InstalledApps() ([]InstalledApp, error) {
 }
 
 // LaunchApp starts an application of InstalledApps, or brings it to the
-// front if it runs.
+// front if it runs. See LaunchAppWithOptions to pass arguments.
 func (ShellModule) LaunchApp(app InstalledApp) error {
 	needsApp("Shell.LaunchApp")
 	if app.Path == "" {
 		return errors.New("mygo: Shell.LaunchApp: the app has no path")
 	}
 	return onMainValue(func() error { return backend().Shell().OpenApplication(app.Path) })
+}
+
+// LaunchOptions configures a new process started by Shell.
+type LaunchOptions struct {
+	// Args are the arguments after the executable name, passed without
+	// shell expansion. Each entry is one argument, even an empty string.
+	Args []string
+	// Env is the environment as KEY=value pairs. The last value of a key
+	// wins. A nil slice inherits the current environment. An empty slice
+	// inherits nothing. As in os/exec, Windows adds SYSTEMROOT if missing.
+	Env []string
+	// Dir is the working directory. The default is the current directory.
+	// With a nil Env, setting Dir also updates PWD on macOS and Linux.
+	Dir string
+}
+
+// LaunchAppWithOptions calls [ShellModule.LaunchApp] when Args and Dir
+// are empty and Env is nil. Otherwise it starts a new process with
+// [ShellModule.LaunchExecutable] so the options take effect.
+// For a Linux desktop entry or a Windows Start menu item or shortcut,
+// passing options returns an error matching [errors.ErrUnsupported].
+// Use the executable's path instead.
+func (s ShellModule) LaunchAppWithOptions(app InstalledApp, options LaunchOptions) error {
+	needsApp("Shell.LaunchAppWithOptions")
+	if len(options.Args) == 0 && options.Env == nil && options.Dir == "" {
+		if !validLaunchString(app.Path) {
+			return errors.New("mygo: Shell.LaunchAppWithOptions: invalid application path")
+		}
+		return s.LaunchApp(app)
+	}
+	return s.LaunchExecutable(app.Path, options)
+}
+
+// LaunchExecutable starts a new process even with zero options. It returns
+// as soon as the process starts, without waiting for it to exit. The app
+// may itself hand off to another instance and quit.
+//
+// The path names an executable (.exe on Windows) or a .app bundle on
+// macOS, which LaunchServices starts as a new instance: the call returns
+// once the app has checked in, without holding the main thread, and Env
+// adds to its environment. Relative paths are resolved
+// from the caller's working directory, without searching PATH.
+// Browsers and phones return an error matching [errors.ErrUnsupported].
+func (ShellModule) LaunchExecutable(path string, options LaunchOptions) error {
+	needsApp("Shell.LaunchExecutable")
+	if path == "" || !validLaunchString(path) || !validLaunchString(options.Dir) {
+		return errors.New("mygo: Shell.LaunchExecutable: invalid path or working directory")
+	}
+	for i, arg := range options.Args {
+		if !validLaunchString(arg) {
+			return fmt.Errorf("mygo: Shell.LaunchExecutable: invalid Args[%d]", i)
+		}
+	}
+	for i, entry := range options.Env {
+		key := entry
+		if runtime.GOOS == "windows" {
+			// os.Environ can include drive directories such as =C:=C:\work.
+			key = strings.TrimPrefix(key, "=")
+		}
+		if strings.IndexByte(key, '=') <= 0 || !validLaunchString(entry) {
+			return fmt.Errorf("mygo: Shell.LaunchExecutable: invalid Env[%d], want KEY=value", i)
+		}
+	}
+	// Start on the main thread, but wait for the answer off it: macOS
+	// answers for a bundle once the app has checked in.
+	ch := make(chan error, 1)
+	start := func() {
+		if launcher, ok := backend().Shell().(platform.ProcessLauncher); ok {
+			ch <- launcher.LaunchExecutable(path, platform.LaunchOptions(options))
+			return
+		}
+		launchExecutable(path, platform.LaunchOptions(options), func(err error) { deliver(ch, err) })
+	}
+	if isMainThread() {
+		start()
+	} else if !postMain(start) {
+		return errLoopStopped
+	}
+	return await(ch)
+}
+
+// Windows converts the command line and environment to UTF-16. Refuse
+// strings it would change in the conversion.
+func validLaunchString(s string) bool {
+	return strings.IndexByte(s, 0) < 0 && (runtime.GOOS != "windows" || utf8.ValidString(s))
 }
 
 // DefaultApp returns the application the system would use to open url, the
@@ -1455,12 +1595,30 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 	return err
 }
 
-// Close removes the notification.
+// Close removes the notification, unless another one sharing its ID is
+// shown: then that one replaced this one, which is already gone, and
+// closing must not remove the replacement. A notification with the ID of
+// one an earlier run showed, which no notification of this run holds,
+// removes that one.
 func (n *Notification) Close() {
 	notifications.Lock()
+	if current := notifications.byID[n.id]; current != nil && current != n {
+		notifications.Unlock()
+		return
+	}
 	delete(notifications.byID, n.id)
 	notifications.Unlock()
-	onMain(func() { backend().RemoveNotification(n.id) })
+	onMain(func() {
+		// A replacement shown since this Close posted may own the
+		// ID by now: remove only if none does, as the cancellation
+		// cleanup in Show does.
+		notifications.Lock()
+		replaced := notifications.byID[n.id] != nil
+		notifications.Unlock()
+		if !replaced {
+			backend().RemoveNotification(n.id)
+		}
+	})
 }
 
 // ClearNotifications removes the app's notifications, on macOS those of

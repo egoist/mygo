@@ -109,8 +109,15 @@ type node struct {
 	live bool
 }
 
-// dirtyKidMany marks a node with more than one child needing layout.
-const dirtyKidMany = ^nodeID(0)
+// What dirtyKid holds in place of a child's id, above every id.
+const (
+	// dirtyKidSome marks a node with several children to lay out, each for
+	// what is in it (mark): nothing says their places changed.
+	dirtyKidSome = ^nodeID(0) - 1
+	// dirtyKidMany marks a node whose children all lay out again, as one's
+	// place among them may have changed (reslot).
+	dirtyKidMany = ^nodeID(0)
+)
 
 // Flags of a node.
 const (
@@ -153,9 +160,11 @@ const (
 // widgets.
 type nodeExt struct {
 	// layers are the layers of the app's style, a node's Style calls,
-	// where it has more than one (appLayers); layersQueued says a binding
+	// where it has more than one (appLayers); appPing holds two hashOwn
+	// slots that mergeLayers ping-pongs between; layersQueued says a binding
 	// set one, which merge as the flush ends (queueLayer).
 	layers       []uint64
+	appPing      [2]uint32
 	layersQueued bool
 
 	// run is what a run of a RichText holds besides its text (kindRun).
@@ -323,11 +332,12 @@ type nodeExt struct {
 	// hover or press (Painter.Hovered), which then repaint it.
 	material    Material
 	paintStates bool
-	// rove is the group whose members are one stop of Tab, for a member
-	// of it, and stop the member Tab stops at, for the group: Tab passes
-	// the others, which take the focus from a press or the arrows, as
-	// ARIA's roving tab index (skipsTab).
-	rove, stop nodeID
+	// rove marks a group whose members, the elements inside it that take
+	// the focus as they come and go, are one stop of Tab, and stop is the
+	// member Tab stops at: Tab passes the others, which take the focus
+	// from a press or the arrows, as ARIA's roving tab index (skipsTab).
+	rove roveKind
+	stop nodeID
 	// ignore lets the pointer and the keyboard through the node and what
 	// is inside it (IgnoreInput); accessHidden leaves them out of what
 	// assistive technology reads (AccessHidden), accessDisabled tells it
@@ -828,8 +838,8 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			if pn.dirty&(dirtyLayout<<16) == 0 {
 				pn.dirtyKid = child
 				e.tightDirty = append(e.tightDirty, p)
-			} else if pn.dirtyKid != child {
-				pn.dirtyKid = dirtyKidMany
+			} else if pn.dirtyKid != child && pn.dirtyKid != dirtyKidMany {
+				pn.dirtyKid = dirtyKidSome
 			}
 			pn.dirty |= up
 			// Clear cached intrinsic/height measurements on this boundary and
@@ -865,14 +875,14 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			}
 			if pn.dirty&(dirtyLayout<<16) == 0 {
 				pn.dirtyKid = child
-			} else if pn.dirtyKid != child {
-				pn.dirtyKid = dirtyKidMany
+			} else if pn.dirtyKid != child && pn.dirtyKid != dirtyKidMany {
+				pn.dirtyKid = dirtyKidSome
 			}
 		}
 		// A group (Show, For, Dynamic), an unlaid node, or a deferred node
 		// still carries its own dirty bits even while its parent is clean,
 		// so its bits tell nothing of what is marked above.
-		if pn.dirty&up == up && (lay == 0 || pn.dirtyKid == child || pn.dirtyKid == dirtyKidMany) && pn.kind != kindGroup && pn.laid && !pn.deferred {
+		if pn.dirty&up == up && (lay == 0 || pn.dirtyKid == child || pn.dirtyKid >= dirtyKidSome) && pn.kind != kindGroup && pn.laid && !pn.deferred {
 			if lay != 0 {
 				for q := pn.parent; q != 0; q = e.nodes[q].parent {
 					qn := &e.nodes[q]

@@ -86,6 +86,8 @@ func (o *lexOut) add(end int, k TokenKind) {
 			last.End = end
 			return
 		}
+	} else if end == 0 {
+		return
 	}
 	o.toks = append(o.toks, Token{End: end, Kind: k})
 }
@@ -578,7 +580,7 @@ func words(kinds ...any) map[string]TokenKind {
 		case TokenKind:
 			k = v
 		case string:
-			for _, w := range strings.Fields(v) {
+			for w := range strings.FieldsSeq(v) {
 				m[w] = k
 			}
 		}

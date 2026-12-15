@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -28,7 +29,7 @@ var ErrNoReply = errors.New("fake: no reply")
 // Backend is a fake platform backend.
 type Backend struct {
 	h      platform.AppHandler
-	mainID uint64
+	mainID atomic.Uint64 // set by Init, read from any goroutine
 	signal chan struct{}
 	wake   chan struct{}
 	quit   chan struct{}
@@ -219,7 +220,7 @@ func (b *Backend) Name() string { return "fake" }
 
 func (b *Backend) Init(h platform.AppHandler, _ platform.AppOptions) error {
 	b.h = h
-	b.mainID = goroutineID()
+	b.mainID.Store(goroutineID())
 	return nil
 }
 
@@ -252,9 +253,12 @@ func (b *Backend) Quit() {
 // does, as a real backend knows its main thread from the start: until
 // then every goroutine passes for it, and a call made off it before Run
 // can't be told from one made on it.
-func (b *Backend) ClaimMainThread() { b.mainID = goroutineID() }
+func (b *Backend) ClaimMainThread() { b.mainID.Store(goroutineID()) }
 
-func (b *Backend) IsMainThread() bool { return b.mainID == 0 || goroutineID() == b.mainID }
+func (b *Backend) IsMainThread() bool {
+	id := b.mainID.Load()
+	return id == 0 || goroutineID() == id
+}
 
 func (b *Backend) Signal() {
 	select {
@@ -1439,9 +1443,22 @@ func (shell) OpenExternal(url string) error {
 	OpenedExternal = append(OpenedExternal, url)
 	return nil
 }
-func (shell) OpenPath(string) error   { return nil }
-func (shell) ShowItemInFolder(string) {}
-func (shell) Beep()                   {}
+func (shell) OpenPath(string) error { return nil }
+func (shell) Beep()                 {}
+
+// Revealed records requests to select an item in the file manager.
+// RevealError is the error the file manager reports. Main thread only.
+var Revealed []string
+var RevealError error
+
+func (shell) ShowItemInFolder(path string) {
+	Revealed = append(Revealed, path)
+}
+
+func (s shell) RevealItem(path string, done func(error)) {
+	s.ShowItemInFolder(path)
+	done(RevealError)
+}
 
 // Trashed are the paths TrashItem was given.
 var Trashed []string
@@ -1465,11 +1482,25 @@ func (shell) PreviewItem(path string) error {
 	return nil
 }
 
-// Opened are the paths OpenApplication was given.
-var Opened []string
+// Launches records both desktop activation and requests for a new process.
+// Main thread only.
+var Launches []Launch
+
+type Launch struct {
+	Path       string
+	Options    platform.LaunchOptions
+	NewProcess bool
+}
 
 func (shell) OpenApplication(path string) error {
-	Opened = append(Opened, path)
+	Launches = append(Launches, Launch{Path: path})
+	return nil
+}
+
+func (shell) LaunchExecutable(path string, options platform.LaunchOptions) error {
+	options.Args = slices.Clone(options.Args)
+	options.Env = slices.Clone(options.Env)
+	Launches = append(Launches, Launch{Path: path, Options: options, NewProcess: true})
 	return nil
 }
 
@@ -2015,7 +2046,7 @@ func (s *Surface) PresentPixels(pix []byte, stride, width, height int) {
 	s.frames++
 	s.pixW, s.pixH = width, height
 	s.pixels = make([]byte, 4*width*height)
-	for y := 0; y < height; y++ {
+	for y := range height {
 		copy(s.pixels[y*4*width:(y+1)*4*width], pix[y*stride:])
 	}
 }

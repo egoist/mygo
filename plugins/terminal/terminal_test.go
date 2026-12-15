@@ -1002,6 +1002,65 @@ func TestMenus(t *testing.T) {
 	}
 }
 
+func TestExternalEditMenu(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("some text"))
+	tt := newTester(func() {
+		ui.Column().Style(fill).Children(func() {
+			ui.Button("Edit terminal").Menu(term.EditMenu)
+			View(term).Style(style.Of(style.Width(style.Fill), style.Grow(1)))
+		})
+	}, 400, 200)
+	t.Cleanup(tt.Close)
+	choose := func(item string) {
+		t.Helper()
+		if err := tt.Click("Edit terminal"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Copy is disabled while nothing is selected.
+	if err := tt.Click("Edit terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Copy"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("Copy with nothing selected: %v, want disabled", err)
+	}
+	before := tt.Image()
+	choose("Select All")
+	// The terminal shows the selection, though its view was not the
+	// menu's.
+	if bytes.Equal(tt.Image().Pix, before.Pix) {
+		t.Error("Select All from another menu left the terminal unpainted")
+	}
+	choose("Copy")
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Copy copied %q", got)
+	}
+	tt.SetClipboard("pasted")
+	choose("Paste")
+	if got := conn.take(term); got != "pasted" {
+		t.Errorf("Paste sent %q", got)
+	}
+	// Once the program ended, Paste is disabled.
+	conn.Close()
+	wait.For(t, "Done", term.Done())
+	if err := tt.Click("Edit terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Paste"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("Paste after the program ended: %v, want disabled", err)
+	}
+}
+
 func TestCopyOnSelect(t *testing.T) {
 	loadLib(t)
 	for _, on := range []CopyOnSelect{CopyOnSelectNone, CopyOnSelectClipboard} {
@@ -2375,7 +2434,7 @@ func TestPasteImage(t *testing.T) {
 	term.Feed([]byte(read))
 	reply := conn.take(term)
 	var got []byte
-	for _, pkt := range strings.Split(reply, "\x1b\\") {
+	for pkt := range strings.SplitSeq(reply, "\x1b\\") {
 		if _, data, ok := strings.Cut(pkt, "status=DATA:mime="+mime+";"); ok {
 			b, err := base64.StdEncoding.DecodeString(data)
 			if err != nil {
@@ -3639,6 +3698,12 @@ func TestQuotePaths(t *testing.T) {
 		{quotePowerShell, `C:\dl\it's ‘q’.txt`, `'C:\dl\it''s ‘‘q’’.txt'`},
 		{quoteCmd, `C:\tmp\ab.txt`, `C:\tmp\ab.txt`},
 		{quoteCmd, `C:\a b\c&d.txt`, `"C:\a b\c&d.txt"`},
+		{quoteCmd, "C:\\tmp\\a\ncalc.exe", ""},
+		{quoteCmd, "C:\\tmp\\a\rcalc.exe", ""},
+		{quoteCmd, `C:\tmp\%PATH%\x.txt`, ""},
+		{quoteCmd, `C:\tmp\a"b.txt`, ""},
+		{quoteCmd, `C:\tmp\100% done.txt`, `"C:\tmp\100% done.txt"`},
+		{quoteCmd, `C:\tmp\50%.txt`, `C:\tmp\50%.txt`},
 	}
 	for _, c := range cases {
 		if got := c.q.quote(c.path); got != c.want {
