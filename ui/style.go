@@ -349,6 +349,11 @@ type cstyle struct {
 	AutoFlow              style.GridFlow
 	Order                 int16
 
+	// HitSlop grows the box an element takes the pointer in, by that many
+	// DIPs on each side it sets: layout and painting are unchanged (the
+	// issue's s.HitSlop). A zero side grows nothing there.
+	HitSlop style.Edges
+
 	// set marks the units the attributes set (styleattr.Mask).
 	set [sa.MaskWords]uint64
 }
@@ -461,6 +466,10 @@ type styleTable struct {
 	resolved map[uint64]uint32
 	// logical says a style with sides that swap right to left was made.
 	logical bool
+	// slop says a style with a nonzero hit slop was made, so the engine
+	// keeps e.anySlop set (hit's second pass). Once set it stays: a style
+	// swept away leaves the flag, which only costs the unused pass.
+	slop bool
 	// joined are the styles of states merged (join), by the two merged,
 	// so that merging the same styles makes the same style, and one id:
 	// a binding giving the same Hover over a widget's restyles nothing.
@@ -655,6 +664,9 @@ func (t *styleTable) intern(s cstyle) uint32 { return t.internp(&s) }
 // internp returns the id of *s, which it copies. It may zero the padding
 // of *s (canon).
 func (t *styleTable) internp(s *cstyle) uint32 {
+	if !t.slop && (s.HitSlop.Top != 0 || s.HitSlop.Right != 0 || s.HitSlop.Bottom != 0 || s.HitSlop.Left != 0) {
+		t.slop = true
+	}
 	for _, r := range t.recent {
 		if r != 0 && sameBytes(s, &t.list[(r-1)&styleSlotMask]) {
 			return r - 1
@@ -1149,7 +1161,7 @@ func (s *cstyle) groupStyled() bool {
 // logical reports whether the style has sides that swap right to left:
 // logical edges, Start or End.
 func (s *cstyle) logical() bool {
-	return s.Start != 0 || s.End != 0 || s.Padding.IsLogical() || s.Margin.IsLogical() || s.Borders.IsLogical()
+	return s.Start != 0 || s.End != 0 || s.Padding.IsLogical() || s.Margin.IsLogical() || s.Borders.IsLogical() || s.HitSlop.IsLogical()
 }
 
 // anyLogical reports whether the style or one of its states' has sides
@@ -1173,7 +1185,7 @@ func (s *cstyle) anyLogical() bool {
 // physical puts the logical sides of s where they go, right to left
 // (rtl) or left to right: Start and End on Left and Right.
 func (s *cstyle) physical(rtl bool) {
-	s.Padding, s.Margin, s.Borders = s.Padding.Physical(rtl), s.Margin.Physical(rtl), s.Borders.Physical(rtl)
+	s.Padding, s.Margin, s.Borders, s.HitSlop = s.Padding.Physical(rtl), s.Margin.Physical(rtl), s.Borders.Physical(rtl), s.HitSlop.Physical(rtl)
 	start, end := &s.Left, &s.Right
 	su, eu := uint(sa.ULeft), uint(sa.URight)
 	if rtl {

@@ -1020,6 +1020,9 @@ func (e *engine) restyle(id nodeID) {
 		states |= uint16(e.insp.forced(id))
 	}
 	r := e.styles.resolve(n.style, states, e.styles.logical && e.rtlAt(id))
+	if e.styles.slop {
+		e.anySlop = true
+	}
 	if states&uint16(stateDisabled) != 0 {
 		if x := e.ext[id]; x != nil && x.undimmed {
 			r = e.undim(id, r, states)

@@ -219,7 +219,126 @@ func (e *engine) hit(p Point) nodeID {
 			return h
 		}
 	}
-	return e.hitIn(e.root, p, 0, 0)
+	if h := e.hitIn(e.root, p, 0, 0); h != 0 {
+		return h
+	}
+	// Nothing exact took the point: an element's hit slop (s.HitSlop)
+	// may, grown past its box but never past a clip. Only elements
+	// that take the pointer count, as exact hits do. Inactive when
+	// no style sets a slop (e.anySlop), so layouts without one pay
+	// one boolean, not a second walk.
+	if e.anySlop {
+		return e.hitSlop(e.root, p, 0, 0)
+	}
+	return 0
+}
+
+// hitSlop is hit's second pass: the topmost node at p in its grown
+// box, as hitIn finds an exact one, descending only where p is in the
+// grown box or in a child that overflows or is posed/moving, and
+// never past a clipping ancestor's clip.
+func (e *engine) hitSlop(id nodeID, p Point, ox, oy float32) nodeID {
+	n := e.n(id)
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
+		return 0
+	}
+	if x := e.ext[id]; x != nil && x.ignore {
+		return 0
+	}
+	x, y := ox+n.x, oy+n.y
+	if len(e.stickies) > 0 && e.isSticky(id) {
+		dx, dy := e.stickyShift(id)
+		x, y = x+dx, y+dy
+	}
+	if n.kind == kindGroup {
+		x, y = ox, oy
+	} else {
+		var shows bool
+		if p, shows = e.unposeAt(id, Rect{x, y, n.w, n.h}, p); !shows {
+			return 0
+		}
+		st := e.style(id)
+		if st.Invisible {
+			return 0
+		}
+		if st.ClipInset.IsSet() && insetHides(st, Rect{x, y, n.w, n.h}, p) {
+			return 0
+		}
+		if cr, ok := e.visiblePart(id, Rect{x, y, n.w, n.h}); ok && !cr.Contains(p) {
+			return 0
+		}
+	}
+	box := Rect{x, y, n.w, n.h}
+	grown := e.grownBox(id, box)
+	inSlop := n.kind != kindGroup && grown.Contains(p)
+	// A clip here stops children being hit past it, as hitIn checks for
+	// a child reaching out: a descendant's slop does not reach past a
+	// clipping ancestor. It does not stop this node's own grown box.
+	// Descent is not gated on the box or overflow flags here, as hitIn
+	// gates it: between an ancestor and the slop's element the point may
+	// be outside every box on the way, the ancestors not clipping it.
+	clippedOut := n.kind != kindGroup && e.style(id).clips() && !e.style(id).clipTo(box).Contains(p)
+	cx, cy := x, y
+	if xe := e.ext[id]; xe != nil {
+		cx -= xe.scrollX + xe.overX
+		cy -= xe.scrollY + xe.overY
+	}
+	if n.kind == kindGroup {
+		cx, cy = ox, oy
+	}
+	if n.deferred {
+		e.realize(id)
+		n = e.n(id)
+	}
+	outer := e.hitOver
+	e.hitOver = false
+	if clippedOut {
+		// Past this node's clip: no child is hit here (its own slop,
+		// below, still counts).
+	} else if e.zUsed && n.kind != kindGroup && e.zOrdered(id) {
+		base := e.zKids(id)
+		for i := len(e.zBuf) - 1; i >= base; i-- {
+			if h := e.hitSlop(e.zBuf[i], p, cx, cy); h != 0 {
+				e.zBuf = e.zBuf[:base]
+				return h
+			}
+		}
+		e.zBuf = e.zBuf[:base]
+	} else if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid {
+		fi := xe.flow
+		coord := p.Y - cy
+		if fi.row {
+			coord = p.X - cx
+		}
+		a, b := flowRange(fi.spans, coord, math.Nextafter32(coord, float32(math.Inf(1))))
+		for i := b - 1; i >= a; i-- {
+			if h := e.hitSlop(fi.spans[i].id, p, cx, cy); h != 0 {
+				return h
+			}
+		}
+	} else {
+		for c := n.last; c != 0; c = e.n(c).prev {
+			if h := e.hitSlop(c, p, cx, cy); h != 0 {
+				return h
+			}
+		}
+	}
+	over := inSlop || n.kind != kindGroup && e.hitOver
+	e.hitOver = outer || e.hitOver || over && e.takesAt(id, p, box)
+	if over && n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 && e.takesAt(id, p, grown) {
+		return id
+	}
+	return 0
+}
+
+// grownBox returns box grown by id's hit slop, each side by its DIP
+// value there (a negative value shrinks that side).
+func (e *engine) grownBox(id nodeID, box Rect) Rect {
+	s := e.style(id).HitSlop
+	if s.Top == 0 && s.Right == 0 && s.Bottom == 0 && s.Left == 0 {
+		return box
+	}
+	return Rect{box.X - s.Left, box.Y - s.Top, box.W + s.Left + s.Right, box.H + s.Top + s.Bottom}
 }
 
 func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
@@ -1058,12 +1177,34 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		clicks = e.pressClicks[button]
 	}
 	e.pointerTo(id, kind, p, button, clicks)
-	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
+	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p) || e.inSlop(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && !e.disabledIn(id, 0) && e.shown(id) {
 			e.click(x, e.pressMods)
 		}
 	}
 	e.rehover()
+}
+
+// inSlop reports whether p is in id's box grown by its hit slop, as a
+// release there clicks it (pointerUp), past the box itself but inside
+// the clip its ancestors put on it, which holdsAt reaches only where a
+// child overflows.
+func (e *engine) inSlop(id nodeID, p Point) bool {
+	if !e.anySlop {
+		return false
+	}
+	box := e.absRect(id)
+	grown := e.grownBox(id, box)
+	if box.Contains(p) || !grown.Contains(p) {
+		return false
+	}
+	// The clip of every ancestor, as hitIn checks: past it, no click.
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if st := e.style(a); st.clips() && !st.clipTo(e.absRect(a)).Contains(p) {
+			return false
+		}
+	}
+	return true
 }
 
 // holdsAt reports whether p is over what id holds out of its box, as a

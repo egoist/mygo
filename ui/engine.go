@@ -70,6 +70,9 @@ type engine struct {
 	// themed says a Themed was made, whose elements show in a theme of
 	// their own (themeOf).
 	themed bool
+	// anySlop says a style in the window sets HitSlop, so hit tries a
+	// second, grown-box pass only then (input.go).
+	anySlop bool
 	// follows is the default theme the window follows the desktop's
 	// preferences with, made from from for prefs.
 	follows struct {
