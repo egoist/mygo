@@ -3,8 +3,28 @@ package terminal
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
+
+// ShellPhase is the shell activity reported by OSC 133 markers.
+type ShellPhase uint8
+
+const (
+	ShellUnknown ShellPhase = iota // no marker has reported activity yet
+	ShellIdle                      // at a prompt or a command has finished
+	ShellRunning                   // a command started and has not finished
+)
+
+// ShellStatus is the last reported shell activity and result. A running
+// command leaves the previous result available. HasExitCode is false
+// until the shell reports a result, and when a command ends without a
+// valid code or the terminal resets.
+type ShellStatus struct {
+	Phase       ShellPhase
+	ExitCode    int
+	HasExitCode bool
+}
 
 // Ghostty's C API preserves prompts by default. zsh instead redraws the
 // whole prompt on SIGWINCH; the final C leaves the initial screen unmarked.
@@ -109,6 +129,7 @@ type promptTracker struct {
 	length    int
 	atPrompt  bool
 	inCommand bool
+	status    ShellStatus
 }
 
 // feed calls resume at the byte after a new prompt following a command.
@@ -171,6 +192,7 @@ func (p *promptTracker) escape(b byte) {
 	case 'c': // RIS
 		p.atPrompt = false
 		p.inCommand = false
+		p.status = ShellStatus{}
 	case 0x1b:
 		p.state = 1
 	}
@@ -190,12 +212,29 @@ func (p *promptTracker) finish(end int, resume func(int) bool) {
 		if p.inCommand && (resume == nil || resume(end)) {
 			p.inCommand = false
 		}
+		p.setPromptStatus()
 	case 'B', 'I', 'P':
 		p.atPrompt = true
+		p.setPromptStatus()
 	case 'C':
 		p.atPrompt = false
 		p.inCommand = true
+		p.status.Phase = ShellRunning
 	case 'D':
 		p.atPrompt = false
+		p.status = ShellStatus{Phase: ShellIdle}
+		if code, ok := strings.CutPrefix(mark, "D;"); ok {
+			if n, err := strconv.Atoi(code); err == nil {
+				p.status.ExitCode, p.status.HasExitCode = n, true
+			}
+		}
 	}
+}
+
+func (p *promptTracker) setPromptStatus() {
+	if p.status.Phase == ShellRunning {
+		// This prompt ended a command whose result never arrived.
+		p.status = ShellStatus{}
+	}
+	p.status.Phase = ShellIdle
 }
