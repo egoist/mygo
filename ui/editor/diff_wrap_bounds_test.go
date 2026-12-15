@@ -69,3 +69,29 @@ func TestDiffPaletteUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffWrapCacheLifetime(t *testing.T) {
+	d := &DiffState{Old: NewBuffer(""), New: NewBuffer(strings.Repeat("a\tb\n", 2000)), Layout: DiffSplit, Wrap: true, FitContent: true}
+	tt := newTester(func() { DiffView(d) }, 800, 500)
+	defer tt.Close()
+	for range 3 {
+		tt.Frame()
+	}
+	cache := &d.wrapBounds[1]
+	if len(cache.lines) != 2001 {
+		t.Fatalf("cached %d lines", len(cache.lines))
+	}
+	d.New.Set(strings.Repeat("next\n", 200))
+	for range 3 {
+		tt.Frame()
+	}
+	if len(cache.lines) != 201 || cap(cache.lines) > 402 {
+		t.Fatalf("old cache retained: %d/%d", len(cache.lines), cap(cache.lines))
+	}
+	d.Wrap = false
+	d.prepared = diffPrepared{}
+	d.prepare()
+	if cache.lines != nil || !cache.text.Same(rope.Text{}) {
+		t.Fatal("cache retained when wrap disabled")
+	}
+}

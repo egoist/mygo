@@ -62,7 +62,9 @@ func (d *DiffState) prepare() {
 		return
 	}
 	// Measure the wraps of the lines of the hunks, which spacers align.
-	if d.Wrap {
+	if !d.Wrap {
+		d.wrapBounds = [2]diffWrapBounds{}
+	} else {
 		a, b := d.wrapBounds[0].scratch(viewA), d.wrapBounds[1].scratch(viewB)
 		for _, h := range d.model.hunks {
 			for i := h.A0; i < h.A1; i++ {
@@ -270,6 +272,19 @@ func (d *DiffState) prepare() {
 		var filler [2]float32
 		var lastLine [2]int
 		lastLine[0], lastLine[1] = -1, -1
+
+		// A pure insertion or deletion without annotations needs just one
+		// spacer on the empty side. Sum in row order to preserve rounding.
+		if d.Wrap && (nA == 0 || nB == 0) && len(d.Annotations) == 0 {
+			side, first := 0, h.A0
+			if nA == 0 {
+				side, first = 1, h.B0
+			}
+			for i := range rows {
+				filler[1-side] += rowsOf(sides[side].v, first+i)
+			}
+			rows = 0
+		}
 		for r := range rows {
 			var hs [2]float32
 			var ls [2]int
@@ -384,14 +399,19 @@ func (c *diffWrapBounds) scratch(v *view) wrapScratch {
 	for i := 0; i < max(1, len(v.faceTable)); i++ {
 		for _, w := range v.widthsOf(uint8(i)).ascii[32:127] {
 			if w != cell {
+				*c = diffWrapBounds{}
 				return wrapScratch{}
 			}
 		}
 	}
 	if c.tab != v.tabSize || !c.text.Same(v.text) {
 		c.tab, c.text = v.tabSize, v.text
-		c.lines = slices.Grow(c.lines[:0], n)[:n]
-		clear(c.lines)
+		if cap(c.lines) < n || cap(c.lines) > 2*n {
+			c.lines = make([]wrapHint, n)
+		} else {
+			c.lines = c.lines[:n]
+			clear(c.lines)
+		}
 	}
 	return wrapScratch{hints: c.lines, first: v.diffColumns(0)}
 }
