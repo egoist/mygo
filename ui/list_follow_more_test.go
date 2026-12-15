@@ -179,6 +179,49 @@ func TestListFollowGlideRowAboveLastGrows(t *testing.T) {
 	}
 }
 
+// Rows keep coming to a list following its end: each layout measures the
+// rows at the end and those that came, not every row since it started.
+func TestListFollowGlideMeasuresTheEndAlone(t *testing.T) {
+	c := newChatFollow()
+	for range 100 {
+		c.n.Set(c.n.Peek() + 1)
+		c.tt.Frame()
+		c.tt.Advance(time.Second)
+	}
+	// 10 rows fill the view; one came in the last layout.
+	if got := c.l.v.n - c.l.v.endsFrom; got > 11 {
+		t.Errorf("after 100 rows came one by one, a layout measures %d rows at the end, want 11 at most", got)
+	}
+}
+
+// A list that drops its oldest row as one comes, as a log of so many
+// lines does, glides to its end: where its rows fit the view too, whose
+// first row, the one it measured from, is the one that goes.
+func TestListFollowGlideFirstRowDropped(t *testing.T) {
+	for _, rows := range []int{5, 10, 12} {
+		first := NewSignal(0)
+		items := NewMemoFunc(func() []int { return ints(first.Get() + rows)[first.Get():] }, nil)
+		var l *ListElement[int, int]
+		tt := NewTester(func() {
+			Column().Style(style.Height(style.Fill)).Children(func() {
+				l = List(items, self, func(i int, r ListRow) {
+					Box().Style(style.Height(40)).Children(func() { Textf("Line %d", i) })
+				}).Style(laFlat, style.Grow(1), style.Justify(style.End)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+			})
+		}, 300, 400)
+		tt.Frame()
+		first.Set(1)
+		tt.Frame()
+		if end, _, _ := lastRowEnd(l); end != 440 {
+			t.Errorf("%d rows: on the frame one came as the first went, the last row ends at %v, want 440, about to glide", rows, end)
+		}
+		tt.Advance(2 * time.Second)
+		if end, _, _ := lastRowEnd(l); end != 400 {
+			t.Errorf("%d rows: after the glide, the last row ends at %v, want 400", rows, end)
+		}
+	}
+}
+
 // The user scrolls toward the end, less than is left of a glide: the list
 // still follows its end.
 func TestListFollowGlideScrolledTowardTheEnd(t *testing.T) {
