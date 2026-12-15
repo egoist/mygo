@@ -1,9 +1,10 @@
 package interp_test
 
 import (
+	"testing"
+
 	"github.com/egoist/mygo/internal/shader"
 	"github.com/egoist/mygo/internal/shaderir/interp"
-	"testing"
 )
 
 var constructorColor [4]float32
