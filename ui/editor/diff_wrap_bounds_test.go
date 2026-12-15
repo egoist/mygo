@@ -5,49 +5,67 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/rope"
+	"github.com/egoist/mygo/style"
 )
 
-func TestDiffWrapBounds(t *testing.T) {
+func TestDiffWrapHints(t *testing.T) {
 	var v view
 	v.setStyle(Font{}, 0, 1, 4)
-	v.text = rope.New(strings.Repeat("a\tb\n中文 text\n"+strings.Repeat("x", 260)+"\n", 50))
+	v.text = rope.New(strings.Repeat("a\tb\n", 200))
 	var c diffWrapBounds
-	for _, width := range []float32{500, 30, 31, 32, 40, 49, 90, 500} {
-		v.setWrap(true, width)
-		s := c.scratch(&v)
-		for i := range 3 {
-			v.wrapLineNow(i, &s)
-			l := lineLayout{n: i, start: v.text.LineStart(i), text: v.text.Line(i)}
-			v.display(&l)
-			if got, want := v.heights.wraps.rows(i), len(v.wrapBreaks(l.disp, nil, false))+1; got != want {
-				t.Fatalf("line %d width %v got %d rows, want %d", i, width, got, want)
+	for _, mode := range []WrapIndent{WrapIndentNone, WrapIndentDeeper, WrapIndentSame} {
+		v.setWrapIndent(mode)
+		for _, s := range []string{"", "    a b  (foo) == x", strings.Repeat("a", 63) + " " + strings.Repeat("b", 63) + "!", strings.Repeat("a b ", 32), strings.Repeat("x", 128)} {
+			var h wrapHint
+			h.init(s)
+			for i := 1; i <= 129; i++ {
+				v.setWrap(true, float32(i)*v.widths.mono)
+				if v.wrapWidth <= 0 {
+					continue
+				}
+				if got, want := h.rows(&v, v.diffColumns(0)), len(v.wrapBreaks(s, nil, false))+1; got != want {
+					t.Fatalf("%q width %v: %d != %d", s, v.wrapWidth, got, want)
+				}
 			}
 		}
 	}
-	if len(c.upper) == 0 || c.upper[0] != 6 || c.upper[1] != 0 || c.upper[2] != 0 {
-		t.Fatalf("unexpected bounds %v", c.upper)
+	for _, s := range []string{"中文", strings.Repeat("x", 129), "a\r"} {
+		var h wrapHint
+		h.init(s)
+		if h.size != 0 {
+			t.Fatal("unsafe hint")
+		}
+	}
+	v.setWrap(true, 500)
+	a := c.scratch(&v)
+	if len(a.hints) == 0 {
+		t.Fatal("no hints")
+	}
+	v.wrapLineNow(0, &a)
+	if a.hints[0].size != 6 {
+		t.Fatal("tab expansion")
 	}
 	v.tabSize = 8
-	if c.scratch(&v).bounds[0] != 0 {
-		t.Fatal("old tab width retained")
+	if c.scratch(&v).hints[0].size != 0 {
+		t.Fatal("stale tab")
 	}
-	v.setWrap(true, 110)
-	s := c.scratch(&v)
-	v.wrapLineNow(0, &s)
-	if s.bounds[0] != 10 {
-		t.Fatal("missing bound after resize")
-	}
-	v.text = rope.New(strings.Repeat("different\n", 150))
-	if c.scratch(&v).bounds[0] != 0 {
-		t.Fatal("old text retained")
+	a.hints[0].size = 8
+	v.text = rope.New(strings.Repeat("other\n", 200))
+	if c.scratch(&v).hints[0].size != 0 {
+		t.Fatal("stale text")
 	}
 	v.inlays = []inlay{{}}
-	if c.scratch(&v).bounds != nil {
-		t.Fatal("inlays must disable short-line reuse")
+	if c.scratch(&v).hints != nil {
+		t.Fatal("inlay")
 	}
-	v.inlays = nil
-	v.repls = []Replacement{{}}
-	if c.scratch(&v).bounds != nil {
-		t.Fatal("replacements must disable short-line reuse")
+}
+func TestDiffPaletteUpdates(t *testing.T) {
+	var s diffSide
+	ed := editor{theme: &Theme{}}
+	for _, p := range []*style.Color{&ed.theme.Added, &ed.theme.Deleted, &ed.theme.Modified, &ed.theme.Background} {
+		*p = style.RGB(170, 190, 80)
+		if s.colors(&ed) != ed.theme.diff(isDark(ed.theme.Background)) {
+			t.Fatal("stale colors")
+		}
 	}
 }

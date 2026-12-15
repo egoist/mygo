@@ -2,8 +2,10 @@ package editor
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/egoist/mygo/internal/rope"
 )
@@ -60,9 +62,6 @@ func (d *DiffState) prepare() {
 		return
 	}
 	// Measure the wraps of the lines of the hunks, which spacers align.
-	if !d.Wrap {
-		d.wrapBounds = [2]diffWrapBounds{}
-	}
 	if d.Wrap {
 		a, b := d.wrapBounds[0].scratch(viewA), d.wrapBounds[1].scratch(viewB)
 		for _, h := range d.model.hunks {
@@ -361,48 +360,110 @@ func (d *DiffState) setSide(i int, hide []lineSpan, blks []block) {
 	}
 }
 
-// diffWrapBounds remembers a conservative displayed byte count, not a
-// pixel width. Recheck it against the current font and width on each pass.
-// Zero means unknown. Bound the cost for sparse changes in huge files.
 type diffWrapBounds struct {
 	text  rope.Text
 	tab   int
-	upper []uint8
+	lines []wrapHint
+}
+
+// A bit at i means a row may break before byte i. Zero size means
+// unknown; a measured line stores its displayed length plus one.
+type wrapHint struct {
+	breaks        [2]uint64
+	size, leading uint8
 }
 
 func (c *diffWrapBounds) scratch(v *view) wrapScratch {
 	n := v.text.LineCount()
-	if n < 128 || n > 65536 || len(v.inlays) != 0 || len(v.repls) != 0 || v.widths.mono <= 0 || v.tabSize < 1 {
+	cell := v.widths.mono
+	if n < 128 || n > 16384 || cell <= 0 || v.tabSize < 1 || len(v.inlays)+len(v.repls) != 0 || len(v.faceTable) > 256 {
 		*c = diffWrapBounds{}
 		return wrapScratch{}
 	}
-	if c.tab != v.tabSize || !c.text.Same(v.text) {
-		c.tab, c.text = v.tabSize, v.text
-		c.upper = slices.Grow(c.upper[:0], n)[:n]
-		clear(c.upper)
-	}
-	// Use a whole-pixel ceiling for every printable ASCII glyph in
-	// every token face. Even a different highlight cannot exceed it.
-	maxWidth := v.widths.mono
-	for face := 0; face < max(1, len(v.faceTable)); face++ {
-		widths := v.widthsOf(uint8(face))
-		for _, advance := range widths.ascii[32:127] {
-			if advance < 0 {
+	// Require exact advances even when syntax highlighting changes faces.
+	for i := 0; i < max(1, len(v.faceTable)); i++ {
+		for _, w := range v.widthsOf(uint8(i)).ascii[32:127] {
+			if w != cell {
 				return wrapScratch{}
 			}
-			maxWidth = max(maxWidth, advance)
 		}
 	}
-	return wrapScratch{bounds: c.upper, cell: float32(math.Ceil(float64(maxWidth)))}
+	if c.tab != v.tabSize || !c.text.Same(v.text) {
+		c.tab, c.text = v.tabSize, v.text
+		c.lines = slices.Grow(c.lines[:0], n)[:n]
+		clear(c.lines)
+	}
+	return wrapScratch{hints: c.lines, first: v.diffColumns(0)}
 }
 
-// Temporary buffers for one side of a diff, shared only within a layout pass.
+// Compute candidate breaks once from displayed text, after tab expansion.
+func (h *wrapHint) init(s string) {
+	if len(s) > 128 {
+		return
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] > 126 {
+			return
+		}
+		if i > 0 && canBreak(rune(s[i-1]), rune(s[i])) {
+			h.breaks[i/64] |= 1 << (i % 64)
+		}
+	}
+	h.size = uint8(len(s) + 1)
+	h.leading = uint8(len(s) - len(strings.TrimLeft(s, " ")))
+}
+
+// Match rowEnd rounding, including when a single glyph exceeds the width.
+func (v *view) diffColumns(x float32) int {
+	n := 0
+	for n < 128 && (n == 0 || x+v.widths.mono <= v.wrapWidth) {
+		x += v.widths.mono
+		n++
+	}
+	return n
+}
+
+func (h *wrapHint) rows(v *view, first int) int {
+	n := int(h.size) - 1
+	cell := v.widths.mono
+	if n <= first {
+		return 1
+	}
+	indent := float32(0)
+	if v.wrapIndentMode != WrapIndentNone {
+		indent = float32(h.leading) * cell
+		if v.wrapIndentMode == WrapIndentDeeper {
+			indent += float32(v.tabSize) * cell
+		}
+		indent = min(indent, v.wrapWidth/2)
+	}
+	start, rows := 0, 1
+	next := first
+	if indent > 0 {
+		next = v.diffColumns(indent)
+	}
+	for end := first; end < n; end = start + next {
+		last := bits.Len64(h.breaks[0]&((uint64(1)<<(end+1))-1)) - 1
+		if end >= 64 {
+			if b := bits.Len64(h.breaks[1] & ((uint64(1) << (end - 63)) - 1)); b > 0 {
+				last = 63 + b
+			}
+		}
+		if last > start {
+			end = last
+		}
+		start = end
+		rows++
+	}
+	return rows
+}
+
 type wrapScratch struct {
-	cell   float32
-	bounds []uint8
-	toks   []Token
-	segs   []dispSeg
-	faces  []faceRun
+	first int
+	hints []wrapHint
+	toks  []Token
+	segs  []dispSeg
+	faces []faceRun
 }
 
 // wrapLineNow measures the wraps of a line, if not yet, as laying it out
@@ -420,37 +481,19 @@ func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
 		w.set(i, len(l.rows))
 		return
 	}
-	if i < len(scratch.bounds) {
-		if size := scratch.bounds[i]; size != 0 && float32(size)*scratch.cell <= v.wrapWidth {
-			w.set(i, 1)
-			return
-		}
+	if i < len(scratch.hints) && scratch.hints[i].size > 0 && v.wrapWidth > 0 {
+		w.set(i, scratch.hints[i].rows(v, scratch.first))
+		return
 	}
-	start, end := v.text.LineRange(i)
-	l := &lineLayout{n: i, start: start, text: v.text.Slice(start, end)}
-	if i < len(scratch.bounds) && len(l.text) < 256 {
-		upper := len(l.text)
-		for j := 0; j < len(l.text); j++ {
-			b := l.text[j]
-			if b == 9 {
-				upper += v.tabSize - 1
-			} else if b < 32 || b > 126 {
-				upper = 256
-				break
-			}
-		}
-		if upper < 256 {
-			scratch.bounds[i] = uint8(upper)
-			if float32(upper)*scratch.cell <= v.wrapWidth {
-				w.set(i, 1)
-				return
-			}
-		}
-	}
-	l.toks, _ = v.tokens(i, l.text, scratch.toks)
+	l := &lineLayout{n: i, start: v.text.LineStart(i)}
+	l.text = v.text.Slice(l.start, v.text.LineEnd(i))
+	l.toks, l.exact = v.tokens(i, l.text, scratch.toks)
 	scratch.toks = l.toks[:0]
 	l.segs = scratch.segs
 	v.display(l)
+	if l.exact && i < len(scratch.hints) {
+		scratch.hints[i].init(l.disp)
+	}
 	if l.segs != nil {
 		scratch.segs = l.segs[:0]
 	}
@@ -650,4 +693,24 @@ func annotationsKey(anns []DiffAnnotation) uint64 {
 		mix(uint64(math.Float32bits(a.Height)))
 	}
 	return h
+}
+
+// A single row that still fits has the same shaped text at the new width.
+// Keep only exact lines without width-dependent inline decorations.
+func (v *view) resizeDiffWrap(width float32) {
+	previous := v.lines.m
+	old := v.wrapWidth
+	v.setWrap(true, width)
+	if old == v.wrapWidth || v.wrapWidth <= 0 || len(v.inlays) != 0 || len(v.repls) != 0 {
+		return
+	}
+	for i, l := range previous {
+		if !l.exact || len(l.rows) != 1 || len(l.disp) > 128 || !v.summed(l.disp, l.faces, 0, len(l.disp)) || len(v.wrapBreaks(l.disp, l.faces, true)) != 0 {
+			delete(previous, i)
+			continue
+		}
+		v.heights.wraps.set(i, 1)
+		v.measured.set(i, l.width)
+	}
+	v.lines.m = previous
 }
