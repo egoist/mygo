@@ -67,26 +67,16 @@ func Reconcile[E any, K comparable](dst *[]E, src []E, key func(E) K) {
 		// Fast path 2: pure append after a provably unique matching prefix.
 		// Every key in old is consumed by 0..len(old)-1, so src[len(old):]
 		// can never match any remaining entry in old.
-		if prefix == len(old) && len(src) > len(old) && allMono && safeInPlace(old, src[:len(old)]) {
-			mergeSliceInPlace(old, src[:len(old)], info)
-			if cap(old) < len(src) || disjointSlices(old[:cap(old)], src) {
-				*dst = append(old, src[len(old):]...)
-				return
-			}
-			out := make([]E, len(src))
-			copy(out, old)
-			copy(out[len(old):], src[len(old):])
-			*dst = out
+		if prefix == len(old) && len(src) > len(old) && allMono {
+			*dst = mergeSlice(old, src, info)
 			return
 		}
 
 		// Fast path 3: pure tail truncation after a provably unique matching
 		// prefix. Because the map retains the first index of each key, unique
 		// keys in old[:prefix] always match 0..prefix-1 regardless of old[prefix:].
-		if prefix == len(src) && len(src) < len(old) && prefixMono && safeInPlace(old[:prefix], src) {
-			mergeSliceInPlace(old[:prefix], src, info)
-			clear(old[prefix:])
-			*dst = old[:prefix]
+		if prefix == len(src) && len(src) < len(old) && prefixMono {
+			*dst = mergeSlice(old, src, info)
 			return
 		}
 	}
@@ -183,28 +173,7 @@ func ReconcileByIndex[E any](dst *[]E, src []E) {
 		mergeSliceInPlace(old, src, info)
 		return
 	}
-	if len(src) < len(old) && safeInPlace(old[:len(src)], src) {
-		mergeSliceInPlace(old[:len(src)], src, info)
-		clear(old[len(src):])
-		*dst = old[:len(src)]
-		return
-	}
-	if len(src) > len(old) && safeInPlace(old, src[:len(old)]) {
-		mergeSliceInPlace(old, src[:len(old)], info)
-		if cap(old) < len(src) || disjointSlices(old[:cap(old)], src) {
-			*dst = append(old, src[len(old):]...)
-			return
-		}
-	}
-	out := make([]E, len(src))
-	for i := range src {
-		if i < len(old) {
-			out[i], _ = mergeEntry(old[i], src[i], info)
-		} else {
-			out[i] = src[i]
-		}
-	}
-	*dst = out
+	*dst = mergeSlice(old, src, info)
 }
 
 // reconcileInfo caches reflection-derived comparison rules per element type.
@@ -264,6 +233,20 @@ func noInterface(t reflect.Type) bool {
 		return true
 	}
 	return true
+}
+
+// mergeSlice returns src's entries, merged with those of old at the same
+// indexes, in a slice of its own: the caller may hold old's array too, as
+// all the rows a filter shows some of, so a list that gets shorter or
+// longer neither clears the entries that went nor appends in old's array.
+func mergeSlice[E any](old, src []E, info *reconcileInfo) []E {
+	out := make([]E, len(src))
+	n := min(len(old), len(src))
+	for i := range n {
+		out[i], _ = mergeEntry(old[i], src[i], info)
+	}
+	copy(out[n:], src[n:])
+	return out
 }
 
 func mergeSliceInPlace[E any](old, src []E, info *reconcileInfo) {
