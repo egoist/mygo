@@ -349,9 +349,8 @@ type cstyle struct {
 	AutoFlow              style.GridFlow
 	Order                 int16
 
-	// HitSlop grows the box an element takes the pointer in, by that many
-	// DIPs on each side it sets: layout and painting are unchanged (the
-	// issue's s.HitSlop). A zero side grows nothing there.
+	// HitSlop is how far past its box the element takes the pointer, in
+	// DIPs.
 	HitSlop style.Edges
 
 	// set marks the units the attributes set (styleattr.Mask).
@@ -466,10 +465,10 @@ type styleTable struct {
 	resolved map[uint64]uint32
 	// logical says a style with sides that swap right to left was made.
 	logical bool
-	// slop says a style with a nonzero hit slop was made, so the engine
-	// keeps e.anySlop set (hit's second pass). Once set it stays: a style
-	// swept away leaves the flag, which only costs the unused pass.
-	slop bool
+	// slop is the widest side of the hit slops of the styles made, 0 while
+	// none has one: how far past its box an element may take the pointer,
+	// which hit testing looks for elements within.
+	slop float32
 	// joined are the styles of states merged (join), by the two merged,
 	// so that merging the same styles makes the same style, and one id:
 	// a binding giving the same Hover over a widget's restyles nothing.
@@ -664,9 +663,6 @@ func (t *styleTable) intern(s cstyle) uint32 { return t.internp(&s) }
 // internp returns the id of *s, which it copies. It may zero the padding
 // of *s (canon).
 func (t *styleTable) internp(s *cstyle) uint32 {
-	if !t.slop && (s.HitSlop.Top != 0 || s.HitSlop.Right != 0 || s.HitSlop.Bottom != 0 || s.HitSlop.Left != 0) {
-		t.slop = true
-	}
 	for _, r := range t.recent {
 		if r != 0 && sameBytes(s, &t.list[(r-1)&styleSlotMask]) {
 			return r - 1

@@ -227,13 +227,16 @@ func Padding[V EdgesValue](v V, more ...float32) Attr {
 	panic("unreachable")
 }
 
-// HitSlop grows the box the element takes the pointer in, in DIPs, as
-// Padding takes its values: one value for all four sides, or two, three
-// or four for the sides, as Padding does. Layout and painting do not
-// change: a button of its own box with s.HitSlop(6) takes presses 6 DIPs
-// past each edge. An exact hit on a neighbour's own box wins over an
-// element's slop, and a slop does not reach past an ancestor's clip.
-// Hover, press, release, click and the cursor use the grown box.
+// HitSlop is how far past its box the element takes the pointer, in DIPs,
+// as Padding takes its values, so that a small control is easy to hit: an
+// icon of 18 DIPs with s.HitSlop(6) hovers, shows its cursor and takes
+// presses and clicks over 30. It lays out and paints as without one.
+//
+// The slop gives way to what else is there: a neighbour takes the pointer
+// in its own box, and between two slops the nearer element does. Over the
+// element's own ancestors, as a clickable row it is in, the slop is the
+// element's. It stops where an ancestor clips (Overflow), an element's
+// HitTest decides in it too, and a negative value is as 0.
 func HitSlop[V EdgesValue](v V, more ...float32) Attr {
 	if x, ok := edgesOf(&hitslopOp, &hitslopLogicalOp, any((*V)(nil)), unsafe.Pointer(&v), more); ok {
 		return x
