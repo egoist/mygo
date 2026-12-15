@@ -162,9 +162,9 @@ type Reserved struct {
 	// Occlusions are what the screen hides, as a camera in it.
 	Occlusions []Rect
 	// VerticalBar is the edge the system stands its bars on in a column,
-	// "left" or "right", or "" with them at the top and bottom: a bar of
-	// tabs the app draws stands there too.
-	VerticalBar string
+	// SideLeft or SideRight, or zero with them at the top and bottom: a
+	// bar of tabs the app draws stands there too.
+	VerticalBar Side
 }
 
 // Reserved returns what the system keeps of the window inside its safe
@@ -176,7 +176,7 @@ type Reserved struct {
 //
 //	r := c.Reserved()
 //	tabs.Style(s.Dynamic(func() s.Attr {
-//		if r.Get().VerticalBar == "right" {
+//		if r.Get().VerticalBar == ui.SideRight {
 //			return s.Of(s.Right(0), s.Top(0), s.Bottom(0), s.Direction(s.Vertical))
 //		}
 //		return s.Of(s.Left(0), s.Right(0), s.Bottom(0))
@@ -203,7 +203,14 @@ func (e *engine) reservedOf(in platform.Reserved) Reserved {
 		}
 		return r
 	}
-	return Reserved{Divisions: rects(in.Divisions), Occlusions: rects(in.Occlusions), VerticalBar: in.VerticalBar}
+	r := Reserved{Divisions: rects(in.Divisions), Occlusions: rects(in.Occlusions)}
+	switch in.VerticalBar {
+	case "left":
+		r.VerticalBar = SideLeft
+	case "right":
+		r.VerticalBar = SideRight
+	}
+	return r
 }
 
 // setReserved takes what the system keeps of the window, in its DIPs.

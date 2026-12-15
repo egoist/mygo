@@ -61,7 +61,14 @@ func (t *Tester) SetReserved(r Reserved) {
 		}
 		return f
 	}
-	t.e.setReserved(platform.Reserved{Divisions: rects(r.Divisions), Occlusions: rects(r.Occlusions), VerticalBar: r.VerticalBar})
+	in := platform.Reserved{Divisions: rects(r.Divisions), Occlusions: rects(r.Occlusions)}
+	switch r.VerticalBar {
+	case SideLeft:
+		in.VerticalBar = "left"
+	case SideRight:
+		in.VerticalBar = "right"
+	}
+	t.e.setReserved(in)
 	t.Frame()
 }
 

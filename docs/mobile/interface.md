@@ -208,9 +208,10 @@ home indicator, hiding while the keyboard shows.
 window inside those insets, on iOS 27.1 and later: the iPhone Duo's fold
 while it is half-open (`Divisions`), which a dialog or a bar should keep
 to one side of, the camera in its inner screen (`Occlusions`), and the
-edge its bars stand on in a column (`VerticalBar`, "left" or "right"), on
-its outer screen and its inner screen on its side, where a bar of tabs the
-app draws stands too. Other systems and devices report none.
+edge its bars stand on in a column (`VerticalBar`, `ui.SideLeft` or
+`ui.SideRight`), on its outer screen and its inner screen on its side,
+where a bar of tabs the app draws stands too. Other systems and devices
+report none.
 
 `mobile.SetLook` chooses a design whatever the system. `examples/mobile` shows
 them all.
