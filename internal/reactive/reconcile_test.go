@@ -317,6 +317,27 @@ func TestReconcileLeavesCallersRows(t *testing.T) {
 	}
 }
 
+// Values that change in a list of the same keys go in a slice of its own,
+// so that the list as it was read before still tells what changed.
+func TestReconcileLeavesValuesRead(t *testing.T) {
+	type deep struct {
+		ID   int
+		Tags []string
+	}
+	flat := []reconcileFlat{{ID: 1, Label: "a"}, {ID: 2, Label: "b"}}
+	list := flat
+	Reconcile(&list, []reconcileFlat{{ID: 1, Label: "a"}, {ID: 2, Label: "B"}}, func(r reconcileFlat) int { return r.ID })
+	if list[1].Label != "B" || flat[1].Label != "b" {
+		t.Errorf("flat: list %v, read before %v", list, flat)
+	}
+	tagged := []deep{{1, []string{"a"}}, {2, []string{"b"}}}
+	got := tagged
+	Reconcile(&got, []deep{{1, []string{"a"}}, {2, []string{"B"}}}, func(d deep) int { return d.ID })
+	if got[1].Tags[0] != "B" || tagged[1].Tags[0] != "b" {
+		t.Errorf("deep: list %v, read before %v", got, tagged)
+	}
+}
+
 func TestReconcileAllocations(t *testing.T) {
 	const n = 200
 	flatOld := make([]reconcileFlat, n)
@@ -330,21 +351,27 @@ func TestReconcileAllocations(t *testing.T) {
 	// Warm up cached type info.
 	Reconcile(&flatOld, flatSrc, flatKey)
 	if allocs := testing.AllocsPerRun(50, func() {
-		flatSrc[n/2].Done = !flatSrc[n/2].Done
 		Reconcile(&flatOld, flatSrc, flatKey)
 	}); allocs != 0 {
-		t.Errorf("flat same-order Reconcile allocated %v times, want 0", allocs)
+		t.Errorf("unchanged flat Reconcile allocated %v times, want 0", allocs)
+	}
+	// A changed value allocates the new slice alone, no map.
+	if allocs := testing.AllocsPerRun(50, func() {
+		flatSrc[n/2].Done = !flatSrc[n/2].Done
+		Reconcile(&flatOld, flatSrc, flatKey)
+	}); allocs > 1 {
+		t.Errorf("flat same-order Reconcile allocated %v times, want 1", allocs)
 	}
 
-	// Non-monotonic flat keys in same order also allocate nothing.
+	// So do non-monotonic flat keys in the same order.
 	permOld := slices.Clone(flatOld)
 	permOld[0], permOld[5] = permOld[5], permOld[0]
 	permSrc := slices.Clone(permOld)
 	if allocs := testing.AllocsPerRun(50, func() {
 		permSrc[3].Done = !permSrc[3].Done
 		Reconcile(&permOld, permSrc, flatKey)
-	}); allocs != 0 {
-		t.Errorf("flat non-monotonic same-order Reconcile allocated %v times, want 0", allocs)
+	}); allocs > 1 {
+		t.Errorf("flat non-monotonic same-order Reconcile allocated %v times, want 1", allocs)
 	}
 
 	// Pointer slices with strictly monotonic keys allocate nothing.
