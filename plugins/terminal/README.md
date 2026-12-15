@@ -22,6 +22,11 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Terminal", Content: ui.View(func() {
 See [the documentation](../../docs/plugins/terminal.md), and
 `examples/terminal` for an app.
 
+On Android and iOS, there is no local PTY: pass `Options.Conn` to attach the
+terminal to a remote stream (such as SSH or a remote PTY). `mygo build` and
+`mygo dev` bundle `libghostty-vt` into `jniLibs/<abi>/` on Android and
+`Frameworks/libghostty-vt.framework/` on iOS.
+
 `go generate` here builds libghostty-vt for every platform with Zig, from
 the commit of Ghostty in `internal/libbuild`, into `build/`, and writes
 `mygo-plugin.json`, which names the files and their SHA-256 for the CLI and
