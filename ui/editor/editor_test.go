@@ -1140,6 +1140,24 @@ func TestCodeEditorNoFolding(t *testing.T) {
 	if ct.st.Run(Fold) {
 		t.Fatal("Fold ran with NoFolding")
 	}
+	// Every command that folds, but none that unfolds.
+	for cmd := Fold; cmd <= FoldLevel9; cmd++ {
+		ct.st.Run(SelectAll)
+		ct.st.Run(cmd)
+		if got := ct.st.Folded(); len(got) != 0 {
+			t.Fatalf("%v with NoFolding folded %v", cmd, got)
+		}
+	}
+	ct.st.SetSelections(Selection{})
+	for _, cmd := range []Command{Unfold, ToggleFold, UnfoldAll, UnfoldRecursive} {
+		ct.st.Fold(0)
+		if got := ct.st.Folded(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("State.Fold with NoFolding folded %v, want [0]", got)
+		}
+		if !ct.st.Run(cmd) || len(ct.st.Folded()) != 0 {
+			t.Fatalf("%v with NoFolding left %v folded", cmd, ct.st.Folded())
+		}
+	}
 	ct.st.NoFolding = false
 	ct.tt.Frame()
 	ct.key(ui.Cmd, ui.KeyK)
