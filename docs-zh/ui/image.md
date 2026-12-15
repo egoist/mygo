@@ -13,6 +13,15 @@ var logo, _ = ui.DecodeBitmap(logoPNG)
 ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 ```
 
+图像按自身尺寸显示时，如果它的样式只用 `MinWidth`、`MaxWidth`、`MinHeight` 或 `MaxHeight` 限定它，没有别的方式确定尺寸，它会在这些限制内保持图片的形状，就像 CSS 的 `<img>`（CSS 2 §10.4）：`MaxHeight` 让它变矮的同时也变窄。下面是一张适应卡片的图片，最宽与卡片同宽，最高 640 DIP，且从不大于图片本身：
+
+```go
+ui.Image(func() ui.ImageSource { return shot.Get() }).
+	Style(s.MaxWidth(s.Percent(100)), s.MaxHeight(640))
+```
+
+它设定的 `Width` 或 `Height` 属于它自己：受到限定时，它按样式给出的尺寸显示，`Fit` 让图片适应其中。
+
 ## 位图
 
 `ui.NewBitmap` 从 `image.Image` 创建位图，`ui.DecodeBitmap` 解码 PNG、JPEG 或 GIF（取第一帧），并按照片的 EXIF 方向把它们摆正。位图只需在视图之外创建一次：转换图像有开销，而且只要你还在使用位图，MyGo 就会把它保留在 GPU 上。`Size` 返回它的像素尺寸。

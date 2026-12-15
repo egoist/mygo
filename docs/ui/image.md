@@ -15,6 +15,20 @@ var logo, _ = ui.DecodeBitmap(logoPNG)
 ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 ```
 
+At its own size, an image its style bounds with `MinWidth`, `MaxWidth`,
+`MinHeight` or `MaxHeight`, and sizes no other way, keeps its picture's
+shape within them, as CSS's `<img>` does (CSS 2 §10.4): a `MaxHeight`
+makes it narrower as well as shorter. A picture fitted to a card, as wide
+as the card at most, 640 DIPs high at most, and never larger than it is:
+
+```go
+ui.Image(func() ui.ImageSource { return shot.Get() }).
+	Style(s.MaxWidth(s.Percent(100)), s.MaxHeight(640))
+```
+
+A `Width` or `Height` it sets is its own: bounded, it is as its style
+says, and `Fit` fits the picture inside.
+
 ## Bitmaps
 
 `ui.NewBitmap` makes a bitmap of an `image.Image`, and `ui.DecodeBitmap`
