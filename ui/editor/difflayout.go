@@ -60,13 +60,17 @@ func (d *DiffState) prepare() {
 		return
 	}
 	// Measure the wraps of the lines of the hunks, which spacers align.
+	if !d.Wrap {
+		d.wrapBounds = [2]diffWrapBounds{}
+	}
 	if d.Wrap {
+		a, b := d.wrapBounds[0].scratch(viewA), d.wrapBounds[1].scratch(viewB)
 		for _, h := range d.model.hunks {
 			for i := h.A0; i < h.A1; i++ {
-				viewA.wrapLineNow(i)
+				viewA.wrapLineNow(i, &a)
 			}
 			for i := h.B0; i < h.B1; i++ {
-				viewB.wrapLineNow(i)
+				viewB.wrapLineNow(i, &b)
 			}
 		}
 		key.wrapsA, key.wrapsB = viewA.heights.wraps.version, viewB.heights.wraps.version
@@ -357,13 +361,57 @@ func (d *DiffState) setSide(i int, hide []lineSpan, blks []block) {
 	}
 }
 
+// diffWrapBounds remembers a conservative displayed byte count, not a
+// pixel width. Recheck it against the current font and width on each pass.
+// Zero means unknown. Bound the cost for sparse changes in huge files.
+type diffWrapBounds struct {
+	text  rope.Text
+	tab   int
+	upper []uint8
+}
+
+func (c *diffWrapBounds) scratch(v *view) wrapScratch {
+	n := v.text.LineCount()
+	if n < 128 || n > 65536 || len(v.inlays) != 0 || len(v.repls) != 0 || v.widths.mono <= 0 || v.tabSize < 1 {
+		*c = diffWrapBounds{}
+		return wrapScratch{}
+	}
+	if c.tab != v.tabSize || !c.text.Same(v.text) {
+		c.tab, c.text = v.tabSize, v.text
+		c.upper = slices.Grow(c.upper[:0], n)[:n]
+		clear(c.upper)
+	}
+	// Use a whole-pixel ceiling for every printable ASCII glyph in
+	// every token face. Even a different highlight cannot exceed it.
+	maxWidth := v.widths.mono
+	for face := 0; face < max(1, len(v.faceTable)); face++ {
+		widths := v.widthsOf(uint8(face))
+		for _, advance := range widths.ascii[32:127] {
+			if advance < 0 {
+				return wrapScratch{}
+			}
+			maxWidth = max(maxWidth, advance)
+		}
+	}
+	return wrapScratch{bounds: c.upper, cell: float32(math.Ceil(float64(maxWidth)))}
+}
+
+// Temporary buffers for one side of a diff, shared only within a layout pass.
+type wrapScratch struct {
+	cell   float32
+	bounds []uint8
+	toks   []Token
+	segs   []dispSeg
+	faces  []faceRun
+}
+
 // wrapLineNow measures the wraps of a line, if not yet, as laying it out
 // would, with its faces, but without shaping it (wrapBreaks without fit,
 // which laying it out may find a row more than): a diff measures the lines
 // of all its changes at each width the window is resized through, most of
 // them out of view, and shaping them took most of the time. A line laid
 // out already keeps its rows.
-func (v *view) wrapLineNow(i int) {
+func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
 	w := &v.heights.wraps
 	if !w.on || i < 0 || i >= len(w.extra) || w.extra[i] != wrapUnknown {
 		return
@@ -372,12 +420,43 @@ func (v *view) wrapLineNow(i int) {
 		w.set(i, len(l.rows))
 		return
 	}
-	l := &lineLayout{n: i, start: v.text.LineStart(i)}
-	l.text = v.text.Slice(l.start, v.text.LineEnd(i))
-	l.toks, _ = v.tokens(i, l.text, nil)
+	if i < len(scratch.bounds) {
+		if size := scratch.bounds[i]; size != 0 && float32(size)*scratch.cell <= v.wrapWidth {
+			w.set(i, 1)
+			return
+		}
+	}
+	start, end := v.text.LineRange(i)
+	l := &lineLayout{n: i, start: start, text: v.text.Slice(start, end)}
+	if i < len(scratch.bounds) && len(l.text) < 256 {
+		upper := len(l.text)
+		for j := 0; j < len(l.text); j++ {
+			b := l.text[j]
+			if b == 9 {
+				upper += v.tabSize - 1
+			} else if b < 32 || b > 126 {
+				upper = 256
+				break
+			}
+		}
+		if upper < 256 {
+			scratch.bounds[i] = uint8(upper)
+			if float32(upper)*scratch.cell <= v.wrapWidth {
+				w.set(i, 1)
+				return
+			}
+		}
+	}
+	l.toks, _ = v.tokens(i, l.text, scratch.toks)
+	scratch.toks = l.toks[:0]
+	l.segs = scratch.segs
 	v.display(l)
+	if l.segs != nil {
+		scratch.segs = l.segs[:0]
+	}
 	if v.styled || len(l.reps) > 0 {
-		l.faces = v.facesOf(l, nil)
+		l.faces = v.facesOf(l, scratch.faces)
+		scratch.faces = l.faces[:0]
 	}
 	w.set(i, len(v.wrapBreaks(l.disp, l.faces, false))+1)
 }
