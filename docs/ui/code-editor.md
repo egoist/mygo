@@ -228,7 +228,10 @@ st.OnInput = func(ev editor.InputEvent) bool {
   scroll; clicking one brings its line into the text. Brackets make the
   scopes, or indentation in a language of `IndentScopes`, as Python and
   YAML.
-- `ReadOnly`, `Placeholder`, `Label`, `NoAutoClose`, `NoFolding`,
+- `KeepFoldMarkers` keeps fold markers visible when the pointer leaves the
+  gutter. By default only folded lines keep their markers. `NoFolding`
+  hides all fold markers.
+- `ReadOnly`, `Placeholder`, `Label`, `NoAutoClose`,
   `NoActiveLine`, `NoScrollPastEnd`, `ScrollMargin` (3 when zero; negative
   removes margin).
 - `NoExtendCommentsAtEnd` leaves a line comment when Enter is pressed at
