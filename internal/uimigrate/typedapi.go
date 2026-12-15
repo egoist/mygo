@@ -23,6 +23,7 @@ var typedMethods = map[string]map[string]bool{
 	"Keyboard":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Length":           set("OneTimeCodeInput"),
 	"Limits":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
+	"LimitsFunc":       set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"Lines":            set("TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase"),
 	"Masked":           set("OneTimeCodeInput"),
 	"MaxLength":        set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
