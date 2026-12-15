@@ -56,9 +56,8 @@ returns the page's column element if you want to style it.
 - `Replace(target)` replaces the current history entry without adding a
   new one.
 - `ReplaceForward(target)` replaces it too, but goes forward as `Push`
-  does under `ui.PageSlide`, sliding the page in: for a page Back should
-  not return from, as the first page after a splash or a sign-in. Under
-  other transitions it is `Replace`.
+  does under `ui.PageSlide` and `ui.PageSlideFade`. Use it for the first
+  page after a splash or a sign-in. Under other transitions it is `Replace`.
 - `Back()`, `Forward()` and `Go(n)` move through the history.
 - A [`ui.Link`](link.md) whose target is a path navigates within its
   enclosing router: `ui.Link("Open note", "/notes/42")`.
@@ -137,13 +136,41 @@ away, it takes no clicks or focus. In tests, advance the clock past the
 transition (`tt.Advance(time.Second)`) or use `PageNone` before clicking
 in the new page.
 
+In `Router.View`, call `r.Transition(ui.PageSlide)` or `r.Animation(ui.Snappy)`
+to override either setting for one page. The page inherits each setting
+you omit. `Push`, `Forward`, `Replace` and `ReplaceForward` use the
+incoming page’s settings. `Back` uses the outgoing page’s settings.
+Even across several entries, `Go(n)` uses the destination for positive
+`n` and the page you leave for negative `n`.
+
+`r.Transition(ui.PageAuto)` chooses the transition by path.
+`r.Transition(ui.PageNone)` makes entering the page and going back from
+it instant. Pushing another page uses that next page’s settings.
+
 ## Browser history
 
-In a browser (`mygo dev -web`, `mygo build -platform web`), the first
-router a window mounts follows the tab's history in the URL's fragment
-(`#/notes/42`): its pages are entries of the tab's history, so the
-browser's back and forward buttons and reloads go to them, and a link to
-a fragment opens its page.
+In a browser, the first router a window mounts follows the tab's history.
+Back, forward and reload open the page in the URL. By default the router
+uses the fragment (`ui.HistoryHash`, as in `#/notes/42`). Set `HistoryMode`
+to `ui.HistoryMemory` before `View` to leave the tab to another router.
+
+To use the path and query, set `HistoryMode` to `ui.HistoryPath` before
+`View`. For example, with the app under `/app/`, a link to
+`/app/auth/callback?code=abc&state=xyz` opens `/auth/callback` and
+`router.Query("code")` returns `"abc"`. Opening `/app/` itself shows the
+page given to `NewRouter`.
+
+```go
+router := ui.NewRouter("/")
+router.HistoryMode = ui.HistoryPath
+router.BasePath = "/app/"
+```
+
+Set `webBasePath` in [the project configuration](../configuration.md)
+to the same directory. At the site root, use `"/"` and omit `BasePath`.
+`mygo dev -web` serves the app at every route there.
+When deploying `mygo build -platform web`, serve the files from that
+directory and rewrite requests for app routes to its `index.html`.
 
 ## Layouts
 
@@ -175,15 +202,25 @@ an independent history of its own.
 
 ## Pages keep their state
 
-A router keeps the 10 pages nearest the current entry mounted (hidden),
+By default a router keeps the 10 pages nearest the current entry mounted (hidden),
 counting both sides of the history, so going back restores scroll
 positions, local signals, typed text and focus without rebuilding the
 page. A hidden page's bindings keep running; its layout waits until it
 shows again.
 
+Set `Router.MaxKeepAlive` to keep more or fewer pages, as fewer of pages
+with large images; a negative value keeps none. In nested views each view
+has the limit of its own. To keep no state for one page, as a form that
+should start empty each time, call `r.KeepAlive(false)` in its view: the
+router drops it after its exit transition and rebuilds it on return.
+
 Navigating to the same path with a different query string keeps the same
 mounted page in a new history entry. Read query parameters reactively with
-`r.Query("tab")` inside bindings or effects so the page updates in place.
+`r.Query("tab")` or the page's full path and query with `r.Location()`
+inside bindings or effects so the page updates in place without waking
+hidden pages in the history cache. Read `r.Active()` inside a binding or
+effect to follow whether the page is currently shown (including through
+enclosing layouts).
 
 ## Focus
 
@@ -274,3 +311,22 @@ takes a bool, or a signal, memo or function giving one, read as the page
 goes onto the stack. The router's first page shows in the window itself,
 which the bar belongs to, and never hides it (see
 [Interfaces on phones](../mobile/interface.md#tabs-and-stacks)).
+
+A page with edits not saved keeps the user from leaving it by accident with
+`PreventPop`, and asks in `OnPopAttempt`:
+
+```go
+case r.Match("/notes/{id}/edit"):
+	r.PreventPop(app.dirty)
+	r.OnPopAttempt(func() { app.asking.Set(true) }) // a dialog, whose Discard calls app.router.Back()
+	app.editor(r.Param("id"))
+```
+
+`PreventPop` takes a bool, or a signal, memo or function giving one, which
+it follows while the page stays. While it is true, the Back key and its
+shortcuts, `ui.BackButton`, a swipe back, Android's back and the back button
+of the system's stack call `OnPopAttempt` instead of going back, and nothing
+the user goes back with goes past the page from one pushed over it. On iOS,
+UIKit's swipe in the system's stack is off meanwhile. `router.Back()` and
+the router's other methods still leave the page, and a browser's own Back
+button cannot be prevented.

@@ -385,7 +385,7 @@ func TestCodeEditorScrollbarStyle(t *testing.T) {
 // paints the track, then the marks, then the thumb.
 func TestCodeEditorScrollbarTrackUnderMarks(t *testing.T) {
 	var old, nw strings.Builder
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		line := fmt.Sprintf("line %d\n", i)
 		old.WriteString(line)
 		if i == 150 {
@@ -440,7 +440,7 @@ func TestCodeEditorNoScrollbarCarets(t *testing.T) {
 	barPixels := func() []uint32 {
 		img := ct.tt.Image()
 		var px []uint32
-		for y := 0; y < 400; y++ {
+		for y := range 400 {
 			for x := 586; x < 600; x++ {
 				c := img.RGBAAt(x, y)
 				px = append(px, uint32(c.R)<<24|uint32(c.G)<<16|uint32(c.B)<<8|uint32(c.A))
@@ -459,7 +459,7 @@ func TestCodeEditorNoScrollbarCarets(t *testing.T) {
 		if row == y(0) || row == y(0)+1 || row == y(150) || row == y(150)+1 {
 			continue
 		}
-		for col = 0; col < 14; col++ {
+		for col = range 14 {
 			if got, want := withoutCarets[row*14+col], withCarets[row*14+col]; got != want {
 				t.Fatalf("NoScrollbarCarets changed other scrollbar pixels at %d,%d: %#x, want %#x", row, col+586, got, want)
 			}
@@ -1120,6 +1120,50 @@ func TestCodeEditorFold(t *testing.T) {
 	ct.run(UnfoldAll)
 	if h.total() != before {
 		t.Fatalf("unfolded height %v of %v", h.total(), before)
+	}
+}
+
+func TestCodeEditorNoFolding(t *testing.T) {
+	ct := newEditorTest(t, "", "|one\n  two\nthree")
+	ct.st.Bindings = []Binding{{Key: ui.KeyF2, Command: Fold}}
+	ct.st.NoFolding = true
+	ct.tt.Frame()
+	ct.key(0, ui.KeyF2)
+	if got := ct.st.Folded(); len(got) != 0 {
+		t.Fatalf("Fold with NoFolding folded %v", got)
+	}
+	ct.key(ui.Cmd, ui.KeyK)
+	ct.key(ui.Cmd, ui.Key0)
+	if got := ct.st.Folded(); len(got) != 0 {
+		t.Fatalf("Fold All with NoFolding folded %v", got)
+	}
+	if ct.st.Run(Fold) {
+		t.Fatal("Fold ran with NoFolding")
+	}
+	// Every command that folds, but none that unfolds.
+	for cmd := Fold; cmd <= FoldLevel9; cmd++ {
+		ct.st.Run(SelectAll)
+		ct.st.Run(cmd)
+		if got := ct.st.Folded(); len(got) != 0 {
+			t.Fatalf("%v with NoFolding folded %v", cmd, got)
+		}
+	}
+	ct.st.SetSelections(Selection{})
+	for _, cmd := range []Command{Unfold, ToggleFold, UnfoldAll, UnfoldRecursive} {
+		ct.st.Fold(0)
+		if got := ct.st.Folded(); !slices.Equal(got, []int{0}) {
+			t.Fatalf("State.Fold with NoFolding folded %v, want [0]", got)
+		}
+		if !ct.st.Run(cmd) || len(ct.st.Folded()) != 0 {
+			t.Fatalf("%v with NoFolding left %v folded", cmd, ct.st.Folded())
+		}
+	}
+	ct.st.NoFolding = false
+	ct.tt.Frame()
+	ct.key(ui.Cmd, ui.KeyK)
+	ct.key(ui.Cmd, ui.Key0)
+	if got := ct.st.Folded(); !slices.Equal(got, []int{0}) {
+		t.Fatalf("Fold All folded %v, want [0]", got)
 	}
 }
 
