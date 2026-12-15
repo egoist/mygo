@@ -277,9 +277,9 @@ final class RootViewController: UIViewController, UIScrollViewDelegate {
     /// A view of no size at the top of the keyboard's layout guide: as the
     /// guide moves, the view lays out again (keyboardFollowsGuide).
     private let keyboardTop = UIView()
-    /// Counts the keyboard's notifications: the guide is followed only once
-    /// the last one's animation is over, as it lags behind them till then.
-    private var keyboardMoves = 0
+    /// Ends the wait for the animation of the keyboard's last notification,
+    /// nil once it's over: the guide lags behind the keyboard till then.
+    private var keyboardSettling: DispatchWorkItem?
     /// What the app asked of the system's bars and the screen's orientation.
     var barStyle = "auto"
     var barsHidden = false
@@ -349,16 +349,17 @@ final class RootViewController: UIViewController, UIScrollViewDelegate {
             keyboardFrame = frame
             for w in Host.shared.windows.values { w.reportSize() }
         }
-        keyboardMoves += 1
-        let move = keyboardMoves
-        let duration = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.1) { [weak self] in
-            guard let self, self.keyboardMoves == move else { return }
-            self.keyboardMoves = 0
+        keyboardSettling?.cancel()
+        let settled = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.keyboardSettling = nil
             if self.keyboardFollowsGuide() {
                 for w in Host.shared.windows.values { w.reportSize() }
             }
         }
+        keyboardSettling = settled
+        let duration = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.1, execute: settled)
     }
 
     override func viewDidLayoutSubviews() {
@@ -375,7 +376,7 @@ final class RootViewController: UIViewController, UIScrollViewDelegate {
     /// nothing of it: only a guide above that counts, and only once the
     /// keyboard's own animation is over. It reports whether it moved it.
     private func keyboardFollowsGuide() -> Bool {
-        guard keyboardMoves == 0, let frame = keyboardFrame, let screen = view.window?.screen else { return false }
+        guard keyboardSettling == nil, let frame = keyboardFrame, let screen = view.window?.screen else { return false }
         let guide = view.keyboardLayoutGuide.layoutFrame
         if guide.minY >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 { return false }
         let top = view.convert(CGPoint(x: 0, y: guide.minY), to: screen.coordinateSpace).y
