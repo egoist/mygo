@@ -1747,7 +1747,7 @@ object Event {
         w.uvarint(9)
         return w.toByteArray()
     }
-    /** the window's size in DIPs, the scale, and the insets of what covers it: the system's bars, the cutout, the keyboard; the regions the system reserves inside them, as x, y, width and height in DIPs each: where the screen divides in two (a foldable's fold) and what it occludes (a camera); and the edge the system stands its bars on in a column, "left" or "right", or "" */
+    /** the window's size in DIPs, the scale, and the insets of what covers it: the system's bars, the cutout, the keyboard; the regions the system reserves, as x, y, width and height in DIPs each: where the screen divides in two (a foldable's fold) and what it occludes (a camera); and the edge the system stands its bars on in a column, "left" or "right", or "" */
     @JvmStatic fun resized(id: Long, width: Double, height: Double, scale: Double, safeTop: Double, safeLeft: Double, safeBottom: Double, safeRight: Double, keyboard: Double, divisions: DoubleArray, occlusions: DoubleArray, verticalBar: String): ByteArray {
         val w = WireWriter()
         w.uvarint(10)

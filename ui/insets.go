@@ -152,14 +152,17 @@ func (e *engine) extendUnderTop() {
 	walk(e.root, 0)
 }
 
-// Reserved is what the system keeps of the window inside its safe area
-// (Context.Reserved), in DIPs.
+// Reserved is what the system keeps of the window for itself
+// (Context.Reserved), in DIPs from the window's top left corner, whatever
+// its safe area.
 type Reserved struct {
 	// Divisions are where the screen divides in two, as the iPhone Duo's
 	// fold while it is half-open: what the app draws should not cross
 	// them, a dialog keeping to one side, a bar standing on one.
 	Divisions []Rect
-	// Occlusions are what the screen hides, as a camera in it.
+	// Occlusions are what the screen hides, as a camera in it. The safe
+	// area leaves the whole edge of one out: what draws past it, along
+	// that edge, keeps clear of the occlusion alone.
 	Occlusions []Rect
 	// VerticalBar is the edge the system stands its bars on in a column,
 	// SideLeft or SideRight, or zero with them at the top and bottom: a
@@ -167,8 +170,8 @@ type Reserved struct {
 	VerticalBar Side
 }
 
-// Reserved returns what the system keeps of the window inside its safe
-// area: on iOS 27.1 and later, the iPhone Duo's fold while it is
+// Reserved returns what the system keeps of the window, which its safe
+// area doesn't tell: on iOS 27.1 and later, the iPhone Duo's fold while it is
 // half-open and its inner screen's camera (UIKit's reserved regions), and
 // the edge its bars stand on in a column (verticalBarEdge). Other systems
 // and devices report none. It is read as a signal is, and changes as they

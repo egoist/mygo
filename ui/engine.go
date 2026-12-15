@@ -515,8 +515,8 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
-	// reserved is what the system keeps inside the insets, in the
-	// window's DIPs (Context.Reserved).
+	// reserved is what the system keeps of the window, in its DIPs
+	// (Context.Reserved).
 	reserved platform.Reserved
 	// focusAfter is the focus given to an element held back (AfterExits),
 	// which it takes once it shows, unless the focus moved meanwhile.

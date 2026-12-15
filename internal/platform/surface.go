@@ -263,15 +263,15 @@ type InsetSurface interface {
 	Insets() Insets
 }
 
-// ReservedSurface is an InsetSurface parts of whose screen inside the
-// insets the system keeps, and whose bars may stand in a column at a
-// side, as iOS's do on the iPhone Duo.
+// ReservedSurface is an InsetSurface parts of whose screen the system
+// keeps, and whose bars may stand in a column at a side, as iOS's do on
+// the iPhone Duo.
 type ReservedSurface interface {
 	// Reserved is what the system keeps of the content, in DIPs.
 	Reserved() Reserved
 }
 
-// Reserved is what the system keeps of a surface inside its insets: where
+// Reserved is what the system keeps of a surface, whatever its insets: where
 // the screen divides in two, as a foldable's fold half-open, which the
 // content should not cross; what it occludes, as a camera in the screen;
 // and the edge its bars stand on in a column, "left" or "right", or "".

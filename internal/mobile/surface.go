@@ -127,7 +127,7 @@ func (s *surface) Insets() platform.Insets {
 	return in
 }
 
-// Reserved is what iOS keeps inside the insets: the iPhone Duo's fold and
+// Reserved is what iOS keeps of the window: the iPhone Duo's fold and
 // camera, and the edge of its bars in a column. Android reports none.
 func (s *surface) Reserved() platform.Reserved { return s.w.reserved }
 

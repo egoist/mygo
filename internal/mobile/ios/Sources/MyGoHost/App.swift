@@ -384,8 +384,7 @@ class HostWindow: UIView {
         return max(0, bounds.maxY - local.minY)
     }
 
-    /// What the system keeps of the window inside its safe area, as Resized
-    /// tells it.
+    /// What the system keeps of the window, as Resized tells it.
     private struct Reserved: Equatable {
         var divisions: [Double] = []
         var occlusions: [Double] = []

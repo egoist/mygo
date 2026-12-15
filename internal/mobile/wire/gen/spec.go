@@ -216,7 +216,7 @@ var events = []msg{
 	{name: "MemoryWarning"},
 	{name: "Terminating", doc: "the process ends once Go answers", wait: true},
 
-	{name: "Resized", doc: "the window's size in DIPs, the scale, and the insets of what covers it: the system's bars, the cutout, the keyboard; the regions the system reserves inside them, as x, y, width and height in DIPs each: where the screen divides in two (a foldable's fold) and what it occludes (a camera); and the edge the system stands its bars on in a column, \"left\" or \"right\", or \"\"",
+	{name: "Resized", doc: "the window's size in DIPs, the scale, and the insets of what covers it: the system's bars, the cutout, the keyboard; the regions the system reserves, as x, y, width and height in DIPs each: where the screen divides in two (a foldable's fold) and what it occludes (a camera); and the edge the system stands its bars on in a column, \"left\" or \"right\", or \"\"",
 		args: []field{f("ID", "int"), f("Width", "float"), f("Height", "float"), f("Scale", "float"),
 			f("SafeTop", "float"), f("SafeLeft", "float"), f("SafeBottom", "float"), f("SafeRight", "float"), f("Keyboard", "float"),
 			f("Divisions", "floats"), f("Occlusions", "floats"), f("VerticalBar", "string")}},
