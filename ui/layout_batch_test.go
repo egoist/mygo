@@ -91,3 +91,39 @@ func TestScrollTextBatch(t *testing.T) {
 		}
 	}
 }
+
+// Two independent text changes can share a frame without laying out
+// the column. A later row growing must still invalidate the column.
+func TestScrollTextBatchKeepsSlots(t *testing.T) {
+	a, b := NewSignal("first"), NewSignal("second")
+	tt := NewTester(func() {
+		ScrollView().Style(style.Height(400)).Children(func() {
+			Text(a.Get)
+			for range 5 {
+				Text("unchanged")
+			}
+			Text(b.Get)
+			for range 90 {
+				Text("tail")
+			}
+		})
+	}, 300, 400)
+	tt.Frame()
+	for i, tc := range []struct {
+		label  string
+		layout bool
+	}{
+		{"updated", false}, {"two\nlines", true}, {"short", true}, {"again", false},
+	} {
+		a.Set(fmt.Sprint(i))
+		b.Set(tc.label)
+		before := tt.Stats().Arranged
+		tt.Frame()
+		if got := tt.Stats().Arranged != before; got != tc.layout {
+			t.Errorf("step %d: layout=%t, want %t", i, got, tc.layout)
+		}
+		if !tt.HasText(tc.label) || !tt.HasText(fmt.Sprint(i)) {
+			t.Errorf("missing update at step %d", i)
+		}
+	}
+}
