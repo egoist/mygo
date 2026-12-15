@@ -1,9 +1,13 @@
 package terminal
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
@@ -46,6 +50,9 @@ func TestShellStatusFromFeed(t *testing.T) {
 		{"\x1b]133;C\a\x1b]133;D;0\a\x1b]133;A\a", succeeded},
 		{"\x1b]133;C\a\x1b]133;D;invalid\a", idle},
 		{"\x1b]133;C\a\x1b]133;D\a\x1b]133;A\a", idle},
+		{"\x1b]133;C;cmdline_url=" + strings.Repeat("x", 1024) + "\a", running}, // fish
+		{"\x1b]133;D;42;aid=1\a\x1b]133;A\a", failed},
+		{"\x1b]133;D\a\x1b]133;A\a", failed}, // an empty line
 		{"\x1bc", unknown},
 	} {
 		term.Feed([]byte(step.feed))
@@ -53,7 +60,7 @@ func TestShellStatusFromFeed(t *testing.T) {
 			t.Fatalf("after %q, status = %+v, want %+v", step.feed, got, step.want)
 		}
 	}
-	if want := []ShellStatus{idle, running, failed, runningAfterFailure, idle, succeeded, idle, unknown}; !slices.Equal(changes, want) {
+	if want := []ShellStatus{idle, running, failed, runningAfterFailure, idle, succeeded, idle, running, failed, unknown}; !slices.Equal(changes, want) {
 		t.Fatalf("callbacks = %+v, want %+v", changes, want)
 	}
 	term.Feed([]byte("\x1b]133;C\a\x1b[?1003h\x1b]133;D;0\a\x1b]133;A\a"))
@@ -75,13 +82,40 @@ func TestShellStatusWithZsh(t *testing.T) {
 	}
 	loadLib(t)
 	t.Setenv("SHELL", zsh)
-	term, err := New(Options{ShellIntegration: true, Env: []string{"ZDOTDIR=" + t.TempDir()}})
+	config := t.TempDir()
+	// What startup files leave in $? is no command's result.
+	if err := os.WriteFile(filepath.Join(config, ".zshrc"), []byte("PS1='$ '\nfalse\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Every status, as the terminal's reader reports them.
+	var mu sync.Mutex
+	var changes []ShellStatus
+	term, err := New(Options{ShellIntegration: true, Env: []string{"ZDOTDIR=" + config}, OnShellStatus: func(status ShellStatus) {
+		mu.Lock()
+		defer mu.Unlock()
+		changes = append(changes, status)
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer term.Close()
+	defer func() {
+		term.Close()
+		wait.For(t, "zsh exit", term.Done()) // it writes its history first
+	}()
 	term.Resize(80, 24)
 	wait.Until(t, "initial prompt", func() bool { return term.ShellStatus().Phase == ShellIdle })
+	// An empty line and an interrupted one run nothing.
+	term.Send([]byte("\r"))
+	wait.Until(t, "prompt after an empty line", func() bool { return strings.Count(term.Text(), "$") == 2 })
+	term.Send([]byte("typed"))
+	wait.Until(t, "typed line", func() bool { return strings.Contains(term.Text(), "typed") })
+	term.Send([]byte("\x03"))
+	wait.Until(t, "prompt after an interrupted line", func() bool { return strings.Count(term.Text(), "$") == 3 })
+	mu.Lock()
+	if want := []ShellStatus{{Phase: ShellIdle}}; !slices.Equal(changes, want) {
+		t.Errorf("before any command, statuses = %+v, want %+v", changes, want)
+	}
+	mu.Unlock()
 	term.Send([]byte("read hold; false\r"))
 	wait.Until(t, "running command", func() bool { return term.ShellStatus().Phase == ShellRunning })
 	term.Send([]byte("continue\r"))

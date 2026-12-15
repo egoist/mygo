@@ -1044,9 +1044,11 @@ func (t *Terminal) Done() <-chan struct{} { return t.done }
 func (t *Terminal) ExitCode() int { return int(t.code.Load()) }
 
 // ShellStatus returns the last OSC 133 status reported by the shell.
-// Enable ShellIntegration or set OnShellStatus to track it. The zero
-// status means no activity was reported. Use Done to check whether the
-// terminal's session ended.
+// Set OnShellStatus to track the markers of any shell; ShellIntegration
+// alone tracks a local zsh or a Conn. The zero status means no activity was
+// reported. Use Done to check whether the terminal's session ended. A
+// terminal fed by a Mirror gets the markers of its drawing, not the
+// shell's: read the status of the terminal the Mirror is of.
 func (t *Terminal) ShellStatus() ShellStatus {
 	t.mu.Lock()
 	defer t.mu.Unlock()

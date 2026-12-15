@@ -94,7 +94,14 @@ _mygo_mark_prompt() {
   local code=$?
   emulate -L zsh
   if ! zle; then
-    printf '\e]133;D;%d\a' $code
+    # Without a code when no command ran: at the first prompt, and after
+    # an empty or interrupted line.
+    if (( _mygo_command_ran )); then
+      printf '\e]133;D;%d\a' $code
+    else
+      printf '\e]133;D\a'
+    fi
+    _mygo_command_ran=0
   fi
   _mygo_report_dir
   [[ -o promptpercent ]] || return
@@ -105,7 +112,9 @@ _mygo_mark_prompt() {
   fi
   [[ $PS2 == *$'\e]133;'* ]] || PS2=$continuation$PS2$input
 }
+typeset -gi _mygo_command_ran=0
 _mygo_command_start() {
+  _mygo_command_ran=1
   printf '\e]133;C\a'
 }
 _mygo_install_marks() {
@@ -199,12 +208,12 @@ func (p *promptTracker) escape(b byte) {
 }
 
 func (p *promptTracker) finish(end int, resume func(int) bool) {
-	if p.length > 64 {
-		return
-	}
 	mark, ok := strings.CutPrefix(string(p.body), "133;")
 	if !ok || mark == "" || len(mark) > 1 && mark[1] != ';' {
 		return
+	}
+	if p.length > 64 && mark[0] != 'C' && mark[0] != 'D' {
+		return // fish's C holds the whole command line after the mark
 	}
 	switch mark[0] {
 	case 'A', 'N':
@@ -222,11 +231,16 @@ func (p *promptTracker) finish(end int, resume func(int) bool) {
 		p.status.Phase = ShellRunning
 	case 'D':
 		p.atPrompt = false
+		code, hasCode := strings.CutPrefix(mark, "D;")
+		if !hasCode && p.status.Phase != ShellRunning {
+			// An empty or interrupted line: the last command's result stays.
+			p.status.Phase = ShellIdle
+			return
+		}
 		p.status = ShellStatus{Phase: ShellIdle}
-		if code, ok := strings.CutPrefix(mark, "D;"); ok {
-			if n, err := strconv.Atoi(code); err == nil {
-				p.status.ExitCode, p.status.HasExitCode = n, true
-			}
+		code, _, _ = strings.Cut(code, ";") // options may follow
+		if n, err := strconv.Atoi(code); err == nil {
+			p.status.ExitCode, p.status.HasExitCode = n, true
 		}
 	}
 }

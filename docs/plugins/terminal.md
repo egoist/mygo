@@ -347,15 +347,19 @@ term, err := terminal.New(terminal.Options{
   output that follows while it runs. When one chunk contains several
   reports, it observes the final directory.
 - `ShellStatus()` reports the shell's most recent activity and command
-  result from OSC 133. Enable `ShellIntegration` or set `OnShellStatus`
-  to observe those markers. `ShellUnknown` is the initial phase,
+  result from OSC 133. Set `OnShellStatus` to observe the markers of any
+  shell that writes them, as fish does by itself; `ShellIntegration`
+  makes a local zsh write them, and alone observes only that zsh or a
+  `Conn`. `ShellUnknown` is the initial phase,
   `ShellIdle` indicates a prompt or a completed command, and
   `ShellRunning` indicates a command start. `HasExitCode` tells whether
   the result includes a code, including zero for success. A terminal
   tab can use the status to show activity and failures. `OnShellStatus`
   reports the final status of each chunk if it changed. It runs after
   parsing on the reader goroutine or within `Feed`. Use `Done` or
-  `OnExit` to tell when the whole session ends.
+  `OnExit` to tell when the whole session ends. A terminal that a
+  [mirror](#a-servers-terminal-shown-elsewhere) draws gets the markers of the
+  drawing, not the shell's: send it the status of the server's terminal.
 - `OpenLink` takes the links Command+click opens, on the main thread,
   and with it file paths printed as text too (`/abs/path`, `~/notes.md`,
   `./a.go`, `src/app.go:12:3`, `main.go:250`, `app.ts(12,3)`,
