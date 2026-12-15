@@ -405,15 +405,18 @@ func (s *surface) showing() {
 // the frame reaches it after the window (#1591), so it stays cloaked until
 // DWM composed what was presented (awaitComposition), waited for on
 // another goroutine, as DwmFlush may wait on the main thread until
-// something else on the screen changes.
+// something else on the screen changes. So does one whose frame was drawn in
+// memory: what GDI draws into a window that has just become visible reaches
+// DWM a refresh or more after the window, which shows blank until then,
+// white, or black in dark mode (#3746).
 func (s *surface) reveal() {
-	if !s.viaComposition() {
+	if s.revealing {
+		return
+	}
+	if !s.viaComposition() && !s.pixels {
 		s.fillUnder()
 		procGdiFlush.Call()
 		s.uncloak()
-		return
-	}
-	if s.revealing {
 		return
 	}
 	s.revealing = true
@@ -467,29 +470,36 @@ var awaitComposition = func() {
 
 // showDrawn readies the window, cloaked and hidden though its first frame
 // was drawn, to show that frame as Windows shows it, and returns what to do
-// once it is shown. The window uncloaks before it shows, as DWM plays its
-// open animation only for a window that is not cloaked as it shows: one
-// uncloaked later pops in (#3634). A frame of the GPU renderer is in the
-// swap chain, which shows as the window does, over its own pixels, which
-// hold the content's background once it shows (fillUnder). A frame drawn
-// in memory, as the first may be while the GPU renderer's device is made
-// off the main thread (ui's prepareGPU), went nowhere, as GDI draws
-// nothing in a hidden window: the window would show its pixels as Windows
-// made them, white, until the next WM_PAINT drew a frame (#3232). That
-// frame (hiddenPix) is painted into the window as it becomes visible,
-// within ShowWindow (paintHidden).
+// once it is shown. With a frame of the GPU renderer, the window uncloaks
+// before it shows, as DWM plays its open animation only for a window that
+// is not cloaked as it shows: one uncloaked later pops in (#3634). The
+// frame is in the swap chain, which shows as the window does, over its own
+// pixels, which hold the content's background once it shows (fillUnder).
+//
+// A frame drawn in memory, as the first is while the GPU renderer's device
+// is made off the main thread and takes long (ui's awaitGPU), or without a
+// GPU renderer, went nowhere, as GDI draws nothing in a hidden window
+// (#3232). That frame (hiddenPix) is painted into the window as it becomes
+// visible (paintHidden), but DWM shows the window blank until it reaches it,
+// however early it is painted: the window stays cloaked as it shows, and
+// uncloaks once DWM composed the frame (reveal), with no animation (#3746).
 func (s *surface) showDrawn() (shown func()) {
-	s.uncloak()
 	if s.pixels {
-		return s.paintHidden
+		return func() {
+			s.paintHidden()
+			if s.cloaked && s.w.IsVisible() {
+				s.reveal()
+			}
+		}
 	}
+	s.uncloak()
 	return s.fillUnder
 }
 
 // paintHidden paints into the window, now visible, the last frame drawn in
 // memory while it was hidden (hiddenPix), which GDI drew nowhere. The
-// window calls it on WM_WINDOWPOSCHANGED as it shows, before DWM composes
-// it, and Show once ShowWindow returned, in case it did not.
+// window calls it on WM_WINDOWPOSCHANGED as it shows, and Show once
+// ShowWindow returned, in case it did not.
 func (s *surface) paintHidden() {
 	f := s.hiddenPix
 	if f == nil || !s.w.IsVisible() {

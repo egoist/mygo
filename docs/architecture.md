@@ -5301,11 +5301,21 @@ closed window is retained.
     has no pixels of its own there, and DWM would show it black for a
     refresh or more: it stays cloaked until DWM composed the frame
     (`DwmFlush` on a goroutine, within four refreshes at 60 Hz), then
-    uncloaks on the main thread (#1591). A window made hidden gets no `WM_PAINT`: its first frame is
-    drawn while it is hidden (`drawHidden`), which makes it ready to
-    show, and it uncloaks after its first `WM_PAINT` once shown; a
-    present that DXGI reports occluded leaves the next frame to draw
-    whole. Resizing the buffers takes DWM longer
+    uncloaks on the main thread (#1591). A window made hidden gets no
+    `WM_PAINT`: its first frame is drawn while it is hidden
+    (`drawHidden`), which makes it ready to show. With that frame in the
+    swap chain, drawn by the GPU (the first present waits for it), the
+    window uncloaks before it shows, as DWM plays its open animation
+    only for a window that is not cloaked as it shows. A frame drawn in
+    memory cannot show that way: GDI draws nothing in a hidden window,
+    and what it draws as the window becomes visible reaches DWM a
+    refresh or more after the window, blank until then (#3746). That
+    window shows cloaked, and uncloaks once DWM composed the frame, with
+    no animation. So the first frame waits for the Direct3D device, made
+    off the main thread from the time the content is attached, 150 ms at
+    most (`d3d11.AwaitPrepared`), and is drawn in memory only where the
+    driver takes longer. A present that DXGI reports occluded leaves the
+    next frame to draw whole. Resizing the buffers takes DWM longer
     than a frame for a window about as large as a 4K screen, so while
     the window changes size the swap chain has three buffers a quarter
     larger than the window, until a frame a second after the last change,
