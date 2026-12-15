@@ -7,13 +7,12 @@ import (
 	"testing"
 )
 
-// TestStatusText matches http.StatusText for the codes answered here, and
-// gives "" for a code http.StatusText does not know, as it does: the
-// backend must not import net/http to get the texts (issue #3732).
+// TestStatusText checks every status an app's handler may answer with
+// against net/http, which the backend itself does not import.
 func TestStatusText(t *testing.T) {
-	for _, status := range []int{200, 204, 301, 302, 303, 307, 308, 400, 401, 403, 404, 405, 500, 501, 502, 503, 504, 999, 0, -1} {
+	for status := -1; status < 1000; status++ {
 		if got, want := statusText(status), http.StatusText(status); got != want {
-			t.Errorf("statusText(%d) = %q, http.StatusText = %q", status, got, want)
+			t.Errorf("statusText(%d) = %q, http.StatusText gives %q", status, got, want)
 		}
 	}
 }
