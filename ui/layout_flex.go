@@ -714,7 +714,7 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if !n.laid || n.deferred || n.w != w || n.h != h || n.dirty&dirtyLayout != 0 || n.dirty&(dirtyLayout<<16) == 0 {
 		return false
 	}
-	if n.kind != kindBox || n.flags&flagVirtual != 0 || n.dirtyKid == 0 {
+	if n.kind != kindBox || n.flags&flagVirtual != 0 || n.dirtyKid == 0 || n.dirtyKid == dirtyKidMany {
 		return false
 	}
 	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
@@ -728,13 +728,13 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if needSameHeight && row {
 		return false
 	}
-	if n.dirtyKid == dirtyKidMany {
+	if n.dirtyKid == dirtyKidSome {
 		return e.tryTextBatch(id, w, h, needSameHeight, depth)
 	}
 	c := n.dirtyKid
 	for c != 0 && e.n(c).kind == kindGroup {
 		gn := e.n(c)
-		if gn.dirty&dirtyLayout != 0 || gn.flags&(flagHidden|flagExiting) != 0 || gn.dirtyKid == 0 || gn.dirtyKid == dirtyKidMany {
+		if gn.dirty&dirtyLayout != 0 || gn.flags&(flagHidden|flagExiting) != 0 || gn.dirtyKid == 0 || gn.dirtyKid >= dirtyKidSome {
 			return false
 		}
 		c = gn.dirtyKid
@@ -2051,7 +2051,8 @@ func stackOffset(a style.Alignment, free float32, rtl bool) float32 {
 }
 
 // tryTextBatch reuses the single-child checks for a small batch of direct
-// text leaves. Any change of height or new invalidation needs normal flex.
+// text leaves whose words changed, and not their places (dirtyKidSome).
+// Any change of height or new invalidation needs normal flex.
 func (e *engine) tryTextBatch(id nodeID, w, h float32, same bool, depth int) bool {
 	s := e.style(id)
 	sx, sy := s.scrolls()

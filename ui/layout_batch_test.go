@@ -2,9 +2,10 @@ package ui
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/style"
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
 func BenchmarkScrollTextBatch(b *testing.B) {
@@ -124,6 +125,40 @@ func TestScrollTextBatchKeepsSlots(t *testing.T) {
 		}
 		if !tt.HasText(tc.label) || !tt.HasText(fmt.Sprint(i)) {
 			t.Errorf("missing update at step %d", i)
+		}
+	}
+}
+
+// A text whose margin changes moves, and those after it, though another's
+// words change in the same frame: the column lays out.
+func TestScrollTextBatchMovesRestyled(t *testing.T) {
+	for _, first := range []string{"words", "margin"} {
+		label, top := NewSignal("first"), NewSignal[float32](0)
+		tt := NewTester(func() {
+			ScrollView().Style(style.Height(400)).Children(func() {
+				Text(label.Get)
+				Text("moves").Style(style.MarginTop(top.Get))
+				Text("after")
+			})
+		}, 300, 400)
+		tt.Frame()
+		moves, _ := tt.Find("moves")
+		after, _ := tt.Find("after")
+		if first == "words" {
+			label.Set("other")
+			top.Set(40)
+		} else {
+			top.Set(40)
+			label.Set("other")
+		}
+		tt.Frame()
+		moves.Y += 40
+		after.Y += 40
+		if got, _ := tt.Find("moves"); got != moves {
+			t.Errorf("%s first: the text is at %v, want %v", first, got, moves)
+		}
+		if got, _ := tt.Find("after"); got != after {
+			t.Errorf("%s first: the one after it is at %v, want %v", first, got, after)
 		}
 	}
 }
