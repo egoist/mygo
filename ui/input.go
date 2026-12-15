@@ -85,6 +85,16 @@ type PointerEvent struct {
 	// signature pad widens its stroke with it.
 	Pointer  PointerType
 	Pressure float32
+	// Time is the sample's timestamp in milliseconds of the platform's
+	// monotonic clock, including fractional milliseconds, or 0 where
+	// unavailable, as of PointerCancel. It is not the time of day: compare
+	// it with other samples of the same pointer.
+	Time float64
+	// TiltX and TiltY are pen angles in degrees, from -90 to 90,
+	// positive toward the window's right and bottom. Twist is clockwise
+	// rotation around the pen's axis, from 0 to 359 degrees. Each is 0
+	// where the device does not tell it, and of PointerCancel.
+	TiltX, TiltY, Twist int
 }
 
 // PointerEventKind is what the pointer did.
@@ -400,6 +410,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 	}
 	if ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerUp {
 		e.ptr, e.pressure = pointerOf(&ev, e.pressed != 0 || ev.Kind == platform.PointerDown)
+		e.pointerTime, e.tiltX, e.tiltY, e.twist = ev.Time, ev.TiltX, ev.TiltY, ev.Twist
 		e.lastTouch = ev.Touch
 	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
@@ -977,9 +988,12 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	r := e.absRect(id)
 	at := e.unpose(id, p)
 	ev := PointerEvent{Kind: k, X: at.X - r.X, Y: at.Y - r.Y, Window: p, Button: button, Clicks: clicks, Mods: e.mods,
-		Pointer: e.ptr, Pressure: e.pressure}
+		Pointer: e.ptr, Pressure: e.pressure, Time: e.pointerTime, TiltX: e.tiltX, TiltY: e.tiltY, Twist: e.twist}
 	if k == PointerRelease || k == PointerCancel {
 		ev.Pressure = 0
+	}
+	if k == PointerCancel {
+		ev.Time, ev.TiltX, ev.TiltY, ev.Twist = 0, 0, 0, 0
 	}
 	e.handle(func() { x.onPointer(ev) })
 }
@@ -1561,12 +1575,14 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			// A list, which scrolls its rows itself.
 			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
 				// One that snaps, to the next place it rests at.
+				e.tipsScrolled(id)
 				return true, false
 			}
 			if w, ok := x.virt.(wheeler); ok && !x.appScroll && !precise && !e.reduceMotion {
 				// A wheel's notches glide, as in a scroll container; a
 				// touchpad's small moves already follow the fingers.
 				if gx, gy := w.notch(hdx, hdy); gx != 0 || gy != 0 {
+					e.tipsScrolled(id)
 					e.wheelScroll(id, gx, gy)
 					return true, gx != 0
 				}
@@ -1576,6 +1592,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				fn := x.onScroll
 				e.handle(func() { took = fn(hdx, hdy) })
 				if took {
+					e.tipsScrolled(id)
 					if x.snap != nil && precise {
 						e.snap.scrolled(id)
 					}
@@ -1594,6 +1611,7 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 		can := sy && (dy > 0 && x.scrollY < x.contentH-n.h || dy < 0 && x.scrollY > 0) ||
 			sx && (dx > 0 && x.scrollX < x.contentW-n.w || dx < 0 && x.scrollX > 0)
 		if can {
+			e.tipsScrolled(id)
 			if !sx {
 				dx = 0
 			}
@@ -1620,6 +1638,14 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 		}
 	}
 	return false, false
+}
+
+// tipsScrolled tells the tooltips that the wheel or a touchpad scrolls
+// container id.
+func (e *engine) tipsScrolled(id nodeID) {
+	if e.tips != nil {
+		e.tips.scrolled(id)
+	}
 }
 
 // hitAny returns the innermost node at p that shows there, whatever it

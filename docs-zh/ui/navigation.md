@@ -46,7 +46,7 @@ func (app *notesApp) view() {
 
 - `Push(target)` 在当前条目之后导航到新页面（丢弃前进的历史记录）。相对路径的解析方式与网页链接相同（`Push("?tab=info")`、`Push("edit")`、`Push("../")`）。
 - `Replace(target)` 替换当前历史条目，不添加新条目。
-- `ReplaceForward(target)` 同样替换当前条目，但在 `ui.PageSlide` 下像 `Push` 一样前进，让页面滑入：用于返回时不应回到的页面，例如启动画面或登录之后的第一页。在其他过渡下它与 `Replace` 相同。
+- `ReplaceForward(target)` 同样替换当前条目，但在 `ui.PageSlide` 和 `ui.PageSlideFade` 下像 `Push` 一样前进，适用于启动画面或登录之后的第一页。在其他过渡下它与 `Replace` 相同。
 - `Back()`、`Forward()` 和 `Go(n)` 在历史记录中移动。
 - 目标为路径的 [`ui.Link`](link.md) 在其外围的路由器中导航：`ui.Link("Open note", "/notes/42")`。
 
@@ -93,6 +93,10 @@ func (app *notesApp) sidebar() {
 
 设置了 `Router.Animation` 时，它决定页面如何移动：默认情况下，滑动时在 250 ms 内缓出，淡入时为 150 ms，相互淡化时为 300 ms；`ui.PageSlideFade` 与 Android 一样，在 Material 的强调曲线上用 450 ms。桌面要求减少动效时，页面只淡入淡出；`c.DisableAnimations()` 让下一个页面立即显示。页面离开期间，它不接收单击和焦点。在测试中，在新页面中单击之前，先把时钟推进到过渡之后（`tt.Advance(time.Second)`），或者使用 `PageNone`。
 
+在 `Router.View` 中，调用 `r.Transition(ui.PageSlide)` 或 `r.Animation(ui.Snappy)` 可以为单个页面覆盖路由器的过渡或动画设置。未设置的项沿用路由器的设置。`Push`、`Forward`、`Replace` 和 `ReplaceForward` 使用进入页面的设置，`Back` 使用离开页面的设置。即使一次跨过多个历史条目，`Go(n)` 在 `n` 为正时也使用目标页面的设置，在 `n` 为负时使用离开页面的设置。
+
+`r.Transition(ui.PageAuto)` 让路由器根据路径选择过渡。设置 `r.Transition(ui.PageNone)` 后，进入该页面和从该页面后退时都会立即切换。从该页面用 `Push` 前往另一页面时，使用下一页面的设置。
+
 ## 浏览器历史记录
 
 在浏览器中，窗口挂载的第一个路由器会跟随标签页的历史记录。后退、前进和重新加载都会打开 URL 指向的页面。默认使用 URL 片段（`ui.HistoryHash`，如 `#/notes/42`）。在 `View` 前把 `HistoryMode` 设为 `ui.HistoryMemory`，就可以把标签页的历史记录留给其他路由器。
@@ -132,7 +136,9 @@ case r.Match("/settings/{section...}"):
 
 ## 页面保留其状态
 
-路由器会让离当前条目最近的 10 个页面保持挂载（隐藏），历史的前后两侧合计计算，因此后退时无需重建页面，就能恢复滚动位置、局部信号、键入的文本和焦点。隐藏页面的绑定照常运行，它的布局则等到再次显示时才进行。
+默认情况下，路由器会让离当前条目最近的 10 个页面保持挂载（隐藏），历史的前后两侧合计计算，因此后退时无需重建页面，就能恢复滚动位置、局部信号、键入的文本和焦点。隐藏页面的绑定照常运行，它的布局则等到再次显示时才进行。
+
+设置 `Router.MaxKeepAlive` 可以保留更多或更少的页面，例如页面含有大图时少保留一些；设为负数则不保留。嵌套视图各自按此上限计算。要让某个页面不保留状态，例如每次都应从空白开始的表单，在它的视图中调用 `r.KeepAlive(false)`：路由器会在退出过渡结束后卸载该页面，返回时再重建它。
 
 导航到同一路径、但查询字符串不同时，会在新的历史条目中保留同一个已挂载的页面。在绑定或副作用中用 `r.Query("tab")` 以响应式方式读取查询参数，或用 `r.Location()` 读取页面的完整路径与查询字符串，让页面就地更新且不会唤醒缓存中的隐藏页面；用 `r.Active()` 跟踪当前页面（含外层布局）是否处于激活显示状态。
 

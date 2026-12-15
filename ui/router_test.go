@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"testing"
@@ -335,14 +336,19 @@ func TestRouterKeepsPages(t *testing.T) {
 		t.Fatalf("back, scrolled to %v, %q", scrollY(), tt.Texts())
 	}
 	// More than ten pages away, it is too far to keep.
-	for i := range keptPages + 1 {
+	for i := range 10 {
 		r.Push(fmt.Sprintf("/p/%d", i))
 		tt.Frame()
 	}
-	if scroll.Valid() || len(r.live) != keptPages+1 {
-		t.Errorf("a page far away is kept: %d pages", len(r.live))
+	if !scroll.Valid() {
+		t.Fatal("the tenth page back was dropped")
 	}
-	r.Go(-(keptPages + 1))
+	r.Push("/far")
+	tt.Frame()
+	if scroll.Valid() {
+		t.Error("the eleventh page back was kept")
+	}
+	r.Go(-11)
 	tt.Frame()
 	if scrollY() != 0 || !tt.HasText("Clicked 0") {
 		t.Fatalf("far back, scrolled to %v, %q", scrollY(), tt.Texts())
@@ -355,6 +361,142 @@ func TestRouterKeepsPages(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Clicked 0") {
 		t.Fatalf("a page replaced kept its state: %q", tt.Texts())
+	}
+}
+
+// MaxKeepAlive keeps the pages nearest the one shown among those mounted,
+// before it first.
+func TestRouterMaxKeepAlive(t *testing.T) {
+	r := NewRouter("/a")
+	r.Transition = PageNone
+	r.MaxKeepAlive = 2
+	made := map[string]int{}
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			p := rt.Path()
+			made[p]++
+			OnCleanup(func() { delete(made, p) })
+			Text(p)
+		})
+	}, 400, 300)
+	defer tt.Close()
+	check := func(want ...string) {
+		t.Helper()
+		tt.Frame()
+		if got := slices.Sorted(maps.Keys(made)); !slices.Equal(got, want) {
+			t.Errorf("at %s, %q are mounted, want %q", r.Path(), got, want)
+		}
+	}
+	r.Push("/b")
+	r.Push("/c")
+	check("/a", "/b", "/c")
+	r.Push("/d")
+	check("/b", "/c", "/d")
+	// Nothing is made ahead: /a, not mounted, takes no room from /d.
+	r.Go(-2)
+	check("/b", "/c", "/d")
+	r.Back()
+	check("/a", "/b", "/c")
+	r.MaxKeepAlive = -1
+	r.Forward()
+	check("/b")
+}
+
+// Pages that opted out are not kept, so they take no room from those that are.
+func TestRouterKeepAliveTakesNoRoom(t *testing.T) {
+	for _, limit := range []int{0, 2} {
+		r := NewRouter("/")
+		r.Transition = PageNone
+		r.MaxKeepAlive = limit
+		var home Element
+		tt := NewTester(func() {
+			r.View(func(rt *Route) {
+				if rt.Match("/") {
+					home = rt.Page()
+				} else {
+					rt.KeepAlive(false)
+				}
+				Text(rt.Path())
+			})
+		}, 400, 300)
+		for i := range 12 {
+			r.Push(fmt.Sprintf("/edit/%d", i))
+			tt.Frame()
+		}
+		if !home.Valid() {
+			t.Errorf("limit %d: pages that opted out pushed home out", limit)
+		}
+		tt.Close()
+	}
+}
+
+func TestRouterKeepAlive(t *testing.T) {
+	r := NewRouter("/")
+	r.Transition = PageNone
+	var home, edit Element
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			switch rt.Path() {
+			case "/":
+				home = rt.Page()
+			case "/edit":
+				rt.KeepAlive(false)
+				edit = rt.Page()
+			}
+			Text(rt.Path())
+		})
+	}, 400, 300)
+	defer tt.Close()
+	r.Push("/edit")
+	first := edit
+	r.Push("?tab=2")
+	if !first.Valid() {
+		t.Fatal("a query change dropped the page")
+	}
+	r.Replace("/saved")
+	if first.Valid() || !home.Valid() {
+		t.Fatal("replacing the second entry should drop only the editor")
+	}
+	r.Back()
+	tt.Frame()
+	if !edit.Valid() || !tt.HasText("/edit") {
+		t.Fatalf("back to the editor: %q", tt.Texts())
+	}
+	r.Back()
+	if edit.Valid() || !home.Valid() {
+		t.Fatal("going back should drop the editor and keep home")
+	}
+}
+
+func TestRouterKeepAliveInsideLayout(t *testing.T) {
+	r := NewRouter("/settings/edit")
+	r.Transition = PageSlide
+	var layout, edit Element
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			if rt.Match("/settings/{section...}") {
+				layout = rt.Page()
+				rt.View(func(in *Route) {
+					in.KeepAlive(false)
+					edit = Text(in.Path())
+				})
+			}
+		})
+	}, 400, 300)
+	defer tt.Close()
+	r.Push("/about")
+	tt.Frame()
+	if !tt.HasText("/edit") {
+		t.Fatal("the editor disappeared during the layout's slide")
+	}
+	tt.Advance(slideTime)
+	if !layout.Valid() || edit.Valid() {
+		t.Fatal("only the layout should stay mounted")
+	}
+	r.Back()
+	tt.Advance(slideTime)
+	if !tt.HasText("/edit") {
+		t.Fatal("the editor did not return with its layout")
 	}
 }
 
@@ -582,6 +724,33 @@ func TestRouterHiddenPagesWait(t *testing.T) {
 			t.Errorf("transition %v: back, the text is at %v (%v)", tr, rect, ok)
 		}
 		tt.Close()
+	}
+}
+
+// The Back button's menu names the pages that went by their titles.
+func TestRouterMenuTitlesOfDroppedPages(t *testing.T) {
+	r := NewRouter("/settings/a")
+	r.Transition = PageNone
+	r.MaxKeepAlive = -1
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			if rt.Match("/settings/{section...}") {
+				rt.Title("Settings")
+				rt.View(func(in *Route) { in.Title("Section " + in.Path()) })
+				return
+			}
+			rt.Title("Page " + rt.Path())
+		})
+	}, 400, 300)
+	defer tt.Close()
+	r.Push("/settings/b")
+	r.Push("/x")
+	r.Push("/y")
+	tt.Frame()
+	for i, want := range []string{"Section /a", "Section /b", "Page /x", "Page /y"} {
+		if got := r.peekTitle(r.entries[i]); got != want {
+			t.Errorf("entry %d is %q, want %q", i, got, want)
+		}
 	}
 }
 
@@ -1004,5 +1173,103 @@ func TestRouteLocation(t *testing.T) {
 	}
 	if n := tt.Timers(); n != 0 {
 		t.Errorf("timers left running: %d", n)
+	}
+}
+
+// TestRouterHiddenPageNestedLayout: what changed in a fixed-size box of a
+// hidden page, inside others that did not, is laid out as the page shows
+// again: a card that lost a row has no room for it.
+func TestRouterHiddenPageNestedLayout(t *testing.T) {
+	for _, tr := range []PageTransition{PageNone, PageAuto} {
+		r := NewRouter("/a")
+		r.Transition = tr
+		more := NewSignal(true)
+		var card Element
+		tt := NewTester(func() {
+			r.View(func(rt *Route) {
+				if rt.Path() != "/a" {
+					return
+				}
+				Column().Style(style.Grow(1)).Children(func() {
+					card = Column().Style(style.Padding(6))
+					card.Children(func() {
+						Show(more, func() { Box().Style(style.Size(20)) })
+					})
+				})
+			})
+		}, 300, 300)
+		for _, on := range []bool{false, true} {
+			r.Push("/b")
+			tt.Advance(2 * time.Second)
+			more.Set(on)
+			tt.Frame()
+			r.Back()
+			tt.Advance(2 * time.Second)
+			want := float32(12)
+			if on {
+				want = 32
+			}
+			if h := card.Bounds().H; h != want {
+				t.Errorf("transition %v, the row shown %v: back, the card is %v high, want %v", tr, on, h, want)
+			}
+		}
+		tt.Close()
+	}
+}
+
+// TestHiddenNestedLayout: the same in elements hidden with Hidden, one
+// inside the other, shown from the inside out, and in a row of a list.
+func TestHiddenNestedLayout(t *testing.T) {
+	outer, inner, more := NewSignal(false), NewSignal(false), NewSignal(true)
+	var card, row Element
+	fixed := func(h float32, f func()) {
+		Column().Style(style.Width(200), style.Height(h)).Children(func() {
+			Column().Style(style.Grow(1)).Children(f)
+		})
+	}
+	tt := NewTester(func() {
+		Column().Hidden(outer).Children(func() {
+			fixed(150, func() {
+				Column().Hidden(inner).Children(func() {
+					fixed(100, func() {
+						card = Column().Style(style.Padding(6))
+						card.Children(func() {
+							Show(more, func() { Box().Style(style.Size(20)) })
+						})
+					})
+				})
+			})
+			List(func() []int { return []int{1} }, func(i int) int { return i }, func(int, ListRow) {
+				fixed(60, func() {
+					row = Column().Style(style.Padding(6))
+					row.Children(func() {
+						Show(more, func() { Box().Style(style.Size(20)) })
+					})
+				})
+			}).Style(style.Height(100))
+		})
+	}, 300, 300)
+	defer tt.Close()
+	tt.Frame()
+	if c, r := card.Bounds().H, row.Bounds().H; c != 32 || r != 32 {
+		t.Fatalf("the card is %v high and the row's %v, want 32", c, r)
+	}
+	for _, on := range []bool{false, true} {
+		outer.Set(true)
+		inner.Set(true)
+		tt.Frame()
+		more.Set(on)
+		tt.Frame()
+		inner.Set(false)
+		tt.Frame()
+		outer.Set(false)
+		tt.Frame()
+		want := float32(12)
+		if on {
+			want = 32
+		}
+		if c, r := card.Bounds().H, row.Bounds().H; c != want || r != want {
+			t.Errorf("the box shown %v: the card is %v high and the row's %v, want %v", on, c, r, want)
+		}
 	}
 }
