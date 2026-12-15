@@ -141,15 +141,21 @@ type surface struct {
 	now      bool
 	tracking bool
 	buttons  int
-	// pressure is the last WM_POINTER message's (mouseDevice).
-	pressure   float64
-	clicks     platform.ClickCounter
-	cursor     platform.Cursor
-	high       uint16 // a high surrogate of WM_CHAR waiting for its pair
-	ime        bool
-	caret      platform.RectF
-	input      platform.TextInputState
-	candidates uint32 // the bit set of open candidate lists
+	// sample is the latest WM_POINTER input, attached to its promoted
+	// mouse messages. Older pen samples use penHistory's reusable buffer.
+	sample        pointerSample
+	penHistory    []pointerPenInfo
+	penEntries    uint32
+	penMoveSent   bool
+	pointerSerial uint64
+	pointerOrigin point
+	clicks        platform.ClickCounter
+	cursor        platform.Cursor
+	high          uint16 // a high surrogate of WM_CHAR waiting for its pair
+	ime           bool
+	caret         platform.RectF
+	input         platform.TextInputState
+	candidates    uint32 // the bit set of open candidate lists
 
 	// The default input context is shared by the thread's windows: imeASCII
 	// says an ASCII field changed its conversion mode, and imeConversion is
@@ -157,9 +163,6 @@ type surface struct {
 	imeConversion uint32
 	imeASCII      bool
 
-	// pointerAt is where on the screen the last WM_POINTER message's
-	// pointer was, in pixels (pointerMessage).
-	pointerAt point
 	// touch follows the fingers on the surface (fingerMessage).
 	touch platform.TouchGesture
 	// canceledUp tells that the system took the press of the pen or the
@@ -978,18 +981,23 @@ func systemMetric(metric, hwnd uintptr) uintptr {
 
 func (s *surface) pointer(kind platform.SurfaceEventKind, lp uintptr, button int) {
 	x, y := int16(loword(lp)), int16(hiword(lp))
+	at, _, _ := procGetMessageTime.Call()
+	s.pointerSerial++ // a nested mouse event supersedes the pending pen batch
 	clicks := 0
 	if kind == platform.PointerDown {
 		// A press carries no count: it follows the double-click time and
 		// the rectangle centered on the last press, in the window's pixels,
 		// as set.
 		ms, _, _ := procGetDoubleClickTime.Call()
-		at, _, _ := procGetMessageTime.Call()
 		w, h := systemMetric(smCxDoubleClk, s.hwnd), systemMetric(smCyDoubleClk, s.hwnd)
 		clicks = s.clicks.Press(button, float64(x), float64(y), uint32(at), platform.DoubleClick{Time: time.Duration(ms) * time.Millisecond, DX: float64(w) / 2, DY: float64(h) / 2})
 	}
-	pointer, pressure := s.mouseDevice()
-	s.send(platform.SurfaceEvent{Kind: kind, X: s.toDIP(int32(x)), Y: s.toDIP(int32(y)), Button: button, Clicks: clicks, Mods: mods(), Pointer: pointer, Pressure: pressure})
+	extra, _, _ := procGetMessageExtraInfo.Call()
+	p := s.mouseSample(uint32(extra), uint32(at))
+	scale := 96 / float64(s.dpi())
+	ev := p.event(kind, float64(x)*scale, float64(y)*scale)
+	ev.Button, ev.Clicks, ev.Mods = button, clicks, mods()
+	s.sendPointer(ev)
 }
 
 // takeKeyboard gives the surface the keyboard as a press lands on it,

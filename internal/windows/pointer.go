@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"slices"
 	"time"
 	"unsafe"
 
@@ -11,8 +12,8 @@ import (
 
 // Pens and fingers come as WM_POINTER messages. The surface leaves a
 // pen's to DefWindowProc to make mouse messages of, as it does for windows
-// that handle none: the surface reads its pressure from them, and the
-// mouse messages that follow tell what device they come of. A finger's it
+// that handle none: the surface reads its samples and coalesced history,
+// and the mouse messages that follow carry the latest sample. A finger's it
 // takes (fingerMessage), so that DefWindowProc makes no mouse of the first
 // finger, and gives them to a platform.TouchGesture: a finger dragging
 // scrolls, two pinch, a tap clicks and press and hold right-clicks, as on
@@ -26,7 +27,9 @@ var (
 	procGetMessageExtraInfo          = user32.NewProc("GetMessageExtraInfo")
 	procGetPointerType               = user32.NewProc("GetPointerType")
 	procGetPointerPenInfo            = user32.NewProc("GetPointerPenInfo")
+	procGetPointerPenInfoHistory     = user32.NewProc("GetPointerPenInfoHistory")
 	procGetPointerTouchInfo          = user32.NewProc("GetPointerTouchInfo")
+	procQueryPerformanceFrequency    = kernel32.NewProc("QueryPerformanceFrequency")
 )
 
 const (
@@ -49,6 +52,9 @@ const (
 	ptPen   = 3
 
 	penMaskPressure      = 0x1
+	penMaskRotation      = 0x2
+	penMaskTiltX         = 0x4
+	penMaskTiltY         = 0x8
 	touchMaskContactArea = 0x1
 	touchMaskPressure    = 0x4
 
@@ -96,70 +102,209 @@ var (
 	touchInfo   pointerTouchInfo
 )
 
-// pointerPressure returns how hard the pen or the finger of WM_POINTER's
-// pointer id presses, from 0 to 1, or 0 where it does not tell, as a
-// mouse's, with its device and where it is on the screen, in pixels. ok is
-// false where Windows tells none of it.
-func pointerPressure(id uint32) (pressure float64, kind platform.PointerKind, at point, ok bool) {
+// pointerSample is one WM_POINTER input, before its screen pixels become
+// surface DIPs. History belongs to the current message, not to a frame.
+type pointerSample struct {
+	kind                platform.PointerKind
+	at                  point
+	pressure, time      float64
+	tiltX, tiltY, twist int
+	history             uint32
+}
+
+func (p *pointerSample) event(kind platform.SurfaceEventKind, x, y float64) platform.SurfaceEvent {
+	return platform.SurfaceEvent{Kind: kind, X: x, Y: y, Pointer: p.kind, Pressure: p.pressure,
+		Time: p.time, TiltX: p.tiltX, TiltY: p.tiltY, Twist: p.twist}
+}
+
+// The frequency is fixed for the boot. Query it only when pointer input
+// first needs it, on the main thread, without adding startup work.
+var pointerClock struct {
+	read      bool
+	frequency uint64
+}
+
+func pointerFrequency() uint64 {
+	if !pointerClock.read {
+		pointerClock.read = true
+		procQueryPerformanceFrequency.Call(uintptr(unsafe.Pointer(&pointerClock.frequency)))
+	}
+	return pointerClock.frequency
+}
+
+func pointerTime(info *pointerInfo, frequency uint64) float64 {
+	if info.PerformanceCount != 0 && frequency != 0 {
+		return float64(info.PerformanceCount) * 1000 / float64(frequency)
+	}
+	return float64(info.Time)
+}
+
+func penSample(info *pointerPenInfo, frequency uint64) pointerSample {
+	p := pointerSample{kind: platform.PointerPen, at: info.Info.Pixel,
+		time: pointerTime(&info.Info, frequency), history: info.Info.HistoryCount}
+	if info.Mask&penMaskPressure != 0 {
+		p.pressure = float64(info.Pressure) / 1024
+	}
+	if info.Mask&penMaskTiltX != 0 {
+		p.tiltX = int(info.TiltX)
+	}
+	if info.Mask&penMaskTiltY != 0 {
+		p.tiltY = int(info.TiltY)
+	}
+	if info.Mask&penMaskRotation != 0 {
+		p.twist = int(info.Rotation)
+	}
+	return p
+}
+
+// readPointer reads the current message's sample while Windows still
+// owns its data. A failed read must not reuse the preceding sample.
+func readPointer(id uint32) (pointerSample, bool) {
 	if !has(procGetPointerType) {
-		return 0, 0, point{}, false
+		return pointerSample{}, false
 	}
 	if r, _, _ := procGetPointerType.Call(uintptr(id), uintptr(unsafe.Pointer(&pointerType))); r == 0 {
-		return 0, 0, point{}, false
+		return pointerSample{}, false
 	}
 	switch pointerType {
 	case ptPen:
 		if r, _, _ := procGetPointerPenInfo.Call(uintptr(id), uintptr(unsafe.Pointer(&penInfo))); r != 0 {
-			if penInfo.Mask&penMaskPressure != 0 {
-				pressure = float64(penInfo.Pressure) / 1024
-			}
-			return pressure, platform.PointerPen, penInfo.Info.Pixel, true
+			return penSample(&penInfo, pointerFrequency()), true
 		}
 	case ptTouch:
 		if r, _, _ := procGetPointerTouchInfo.Call(uintptr(id), uintptr(unsafe.Pointer(&touchInfo))); r != 0 {
+			p := pointerSample{kind: platform.PointerTouch, at: touchInfo.Info.Pixel,
+				time: pointerTime(&touchInfo.Info, pointerFrequency())}
 			if touchInfo.Mask&touchMaskPressure != 0 {
-				pressure = float64(touchInfo.Pressure) / 1024
+				p.pressure = float64(touchInfo.Pressure) / 1024
 			}
-			return pressure, platform.PointerTouch, touchInfo.Info.Pixel, true
+			return p, true
 		}
 	}
-	return 0, 0, point{}, false
+	return pointerSample{}, false
 }
 
-// pointerMessage handles a WM_POINTER message, and reports whether it
-// took it, of which DefWindowProc then makes no mouse: a finger's goes to
-// the gesture (fingerMessage). Of a pen's, or a finger's the gesture
-// leaves, it notes the pressure, which the mouse messages Windows makes of
-// it carry (mouseDevice). A pen pressing harder or softer where it stands
-// makes no mouse message: the surface moves the pointer where it is, with
-// the new pressure, as Pointer Events fire pointermove.
+// readPenHistory reads before another native message can invalidate the
+// history. Windows returns newest first, including the current sample.
+func (s *surface) readPenHistory(id, count uint32) []pointerPenInfo {
+	if count <= 1 || !has(procGetPointerPenInfoHistory) {
+		return nil
+	}
+	s.penHistory = slices.Grow(s.penHistory[:0], int(count))[:count]
+	s.penEntries = count
+	if r, _, _ := procGetPointerPenInfoHistory.Call(uintptr(id), uintptr(unsafe.Pointer(&s.penEntries)), uintptr(unsafe.Pointer(&s.penHistory[0]))); r == 0 {
+		return nil
+	}
+	return s.penHistory[:min(count, s.penEntries)]
+}
+
+// penUpdate replays older samples and leaves the latest to DefWindowProc's
+// mouse move. At a stationary position, which Windows need not promote,
+// it sends the latest itself, even if only the pen's angles changed.
+func (s *surface) penUpdate(p pointerSample, history []pointerPenInfo, frequency uint64) {
+	previous := s.sample.at
+	s.sample, s.penMoveSent = p, false
+	s.pointerSerial++
+	serial := s.pointerSerial
+	if len(history) <= 1 && p.at != previous {
+		return // the ordinary moving sample needs only its promoted event
+	}
+	// A callback can pump native events. Its nested batch must neither
+	// overwrite this history nor make the rest of this older batch run.
+	buf := s.penHistory
+	s.penHistory = nil
+	defer func() {
+		if cap(buf) > cap(s.penHistory) {
+			s.penHistory = buf
+		}
+	}()
+	s.pointerOrigin = point{}
+	procScreenToClient.Call(s.hwnd, uintptr(unsafe.Pointer(&s.pointerOrigin)))
+	origin, scale, modifiers := s.pointerOrigin, 96/float64(s.dpi()), mods()
+	for i := len(history) - 1; i > 0; i-- {
+		old := penSample(&history[i], frequency)
+		ev := old.event(platform.PointerMove, (float64(old.at.X)+float64(origin.X))*scale, (float64(old.at.Y)+float64(origin.Y))*scale)
+		ev.Mods = modifiers
+		s.send(ev)
+		if s.w.closed || s.pointerSerial != serial {
+			return
+		}
+	}
+	if p.at == previous {
+		ev := p.event(platform.PointerMove, (float64(p.at.X)+float64(origin.X))*scale, (float64(p.at.Y)+float64(origin.Y))*scale)
+		ev.Mods = modifiers
+		s.sendPointer(ev)
+	}
+}
+
+// sendPointer consumes the latest pen move once, whether Windows promotes
+// it or penUpdate already sent it at a stationary position. Button events
+// retain the same sample's metadata even if a move preceded them.
+func (s *surface) sendPointer(ev platform.SurfaceEvent) {
+	if ev.Kind == platform.PointerMove && ev.Pointer == platform.PointerPen {
+		if s.penMoveSent {
+			return
+		}
+		s.penMoveSent = true
+	}
+	s.send(ev)
+}
+
+// mouseSample attaches native sample data only to promoted messages of
+// the same device. Physical mice carry their own message time and no pen
+// axes. Windows may promote both a move and a button from one sample.
+func (s *surface) mouseSample(extra uint32, t uint32) pointerSample {
+	kind := platform.PointerMouse
+	if extra&signatureMask == miWpSignature {
+		kind = platform.PointerPen
+		if extra&0x80 != 0 {
+			kind = platform.PointerTouch
+		}
+		if s.sample.kind == kind {
+			return s.sample
+		}
+	}
+	return pointerSample{kind: kind, time: float64(t)}
+}
+
+// pointerMessage handles a WM_POINTER message. Fingers go to the gesture;
+// pens replay history before DefWindowProc promotes their latest sample.
 func (s *surface) pointerMessage(m uint32, wp uintptr) bool {
-	pressure, kind, at, ok := pointerPressure(uint32(loword(wp)))
+	p, ok := readPointer(uint32(loword(wp)))
 	if !ok {
-		s.pressure = 0
+		s.sample, s.penMoveSent = pointerSample{}, false
+		s.pointerSerial++
 		return false
 	}
-	if kind == platform.PointerTouch {
-		pt := at
+	if p.kind == platform.PointerPen && m == wmPointerUpdate {
+		s.penUpdate(p, s.readPenHistory(uint32(loword(wp)), p.history), pointerFrequency())
+		return false
+	}
+	previousAt, previousPressure := s.sample.at, s.sample.pressure
+	s.sample, s.penMoveSent = p, false
+	s.pointerSerial++
+	if p.kind == platform.PointerTouch {
+		pt := p.at
 		procScreenToClient.Call(s.hwnd, uintptr(unsafe.Pointer(&pt)))
 		x, y := s.toDIP(pt.X), s.toDIP(pt.Y)
 		t, _, _ := procGetMessageTime.Call()
-		if s.fingerMessage(m, wp, x, y, pressure, uint32(t)) {
+		if s.fingerMessage(m, wp, x, y, p.pressure, uint32(t)) {
 			return true
 		}
-		s.sendFinger(m, wp, x, y, pressure)
+		s.sendFinger(m, wp, x, y, p.pressure)
 	}
-	if m == wmPointerUpdate && s.buttons != 0 && at == s.pointerAt && pressure != s.pressure {
-		pt := at
+	if m == wmPointerUpdate && s.buttons != 0 && p.at == previousAt && p.pressure != previousPressure {
+		pt := p.at
 		procScreenToClient.Call(s.hwnd, uintptr(unsafe.Pointer(&pt)))
-		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: s.toDIP(pt.X), Y: s.toDIP(pt.Y), Mods: mods(), Pointer: kind, Pressure: pressure})
+		ev := p.event(platform.PointerMove, s.toDIP(pt.X), s.toDIP(pt.Y))
+		ev.Mods = mods()
+		s.sendPointer(ev)
 	}
-	s.pressure, s.pointerAt = pressure, at
 	return false
 }
 
 // sendFinger sends a finger's WM_POINTER message, at x, y in DIPs, with
-// the contact of the touchInfo pointerPressure read, as a touch, for the
+// the contact of the touchInfo readPointer read, as a touch, for the
 // views that follow each finger (platform.TouchDown): its pointer ID stays
 // with the finger until it lifts. They come besides the taps, scrolls and
 // pinches of the gesture, or the mouse messages Windows makes of a finger
@@ -188,6 +333,7 @@ func (s *surface) sendFinger(m uint32, wp uintptr, x, y, pressure float64) {
 // DefWindowProc, whose mouse the web view gets, or which moves the window
 // as the mouse's press does there.
 func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t uint32) bool {
+	sampleTime := s.sample.time
 	id := uintptr(loword(wp))
 	var evs []platform.SurfaceEvent
 	switch {
@@ -209,7 +355,7 @@ func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t 
 		evs = s.touch.End(id, x, y, t, pointerCanceled(wp))
 	}
 	s.sendFinger(m, wp, x, y, pressure)
-	s.sendTouch(evs, pressure, t)
+	s.sendTouch(evs, pressure, t, sampleTime)
 	return true
 }
 
@@ -233,17 +379,17 @@ func (s *surface) touchCaptureLost(wp uintptr) bool {
 	if !s.touch.Holds(id) {
 		return false
 	}
-	s.sendTouch(s.touch.End(id, 0, 0, 0, true), 0, 0)
+	s.sendTouch(s.touch.End(id, 0, 0, 0, true), 0, 0, 0)
 	return true
 }
 
 // sendTouch sends the events of the gesture, by a finger pressing with
 // pressure at time t: a tap focuses the surface, as a click does, and
 // counts its presses as a mouse's, though taps land further apart.
-func (s *surface) sendTouch(evs []platform.SurfaceEvent, pressure float64, t uint32) {
+func (s *surface) sendTouch(evs []platform.SurfaceEvent, pressure float64, t uint32, sampleTime float64) {
 	for _, ev := range evs {
 		ev.Mods = mods()
-		ev.Pointer, ev.Pressure = platform.PointerTouch, pressure
+		ev.Pointer, ev.Pressure, ev.Time = platform.PointerTouch, pressure, sampleTime
 		if ev.Kind == platform.PointerDown {
 			s.takeKeyboard()
 			// The count is in the window's pixels, as the mouse's.
@@ -278,20 +424,6 @@ func pointerCanceled(wp uintptr) bool { return hiword(wp)&pointerMessageFlagCanc
 func (s *surface) cancelPress() {
 	s.buttons = 0
 	s.send(platform.SurfaceEvent{Kind: platform.PointerCancel, Mods: mods()})
-}
-
-// mouseDevice returns the device of the mouse message being handled, as
-// Windows marks those it makes of a pen's or a finger's, with the pressure
-// that the pointer message before it told.
-func (s *surface) mouseDevice() (platform.PointerKind, float64) {
-	extra, _, _ := procGetMessageExtraInfo.Call()
-	switch {
-	case uint32(extra)&signatureMask != miWpSignature:
-		return platform.PointerMouse, 0
-	case extra&0x80 != 0:
-		return platform.PointerTouch, s.pressure
-	}
-	return platform.PointerPen, s.pressure
 }
 
 // inputMessageSource is INPUT_MESSAGE_SOURCE.
