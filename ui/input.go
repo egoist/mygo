@@ -92,8 +92,8 @@ type PointerEvent struct {
 	// TiltX and TiltY are pen angles in degrees, from -90 to 90,
 	// positive toward the window's right and bottom. Twist is clockwise
 	// rotation around the pen's axis, from 0 to 359 degrees. Each is 0
-	// where unavailable. These fields and Time are currently reported
-	// by Windows; other backends and PointerCancel leave them 0.
+	// where unavailable. Desktop, browser, and mobile backends report available
+	// native sample data; unsupported backends and PointerCancel leave them 0.
 	TiltX, TiltY, Twist int
 }
 

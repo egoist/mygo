@@ -124,7 +124,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         case .ended, .cancelled, .failed: phase = "cancel"
         default: phase = "move"
         }
-        Go.send(Event.touch(id: id, pointer: 0, phase: phase, kind: "mouse", x: Double(p.x), y: Double(p.y), pressure: 0, buttons: 0, time: CACurrentMediaTime()))
+        Go.send(Event.touch(id: id, pointer: 0, phase: phase, kind: "mouse", x: Double(p.x), y: Double(p.y), pressure: 0, buttons: 0, time: CACurrentMediaTime(), tiltX: 0, tiltY: 0, twist: 0))
     }
 
     private var wheelLast = CGPoint.zero
@@ -320,9 +320,21 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         }
         // UITouch's force is up to maximumPossibleForce, the pressure 0 to 1.
         let pressure = sample.maximumPossibleForce > 0 ? Double(sample.force / sample.maximumPossibleForce) : 0
+        let tilt = penAngles(sample)
         Go.send(Event.touch(id: id, pointer: n!, phase: phase, kind: kind, x: Double(p.x), y: Double(p.y),
-                            pressure: pressure, buttons: 1, time: sample.timestamp))
+                            pressure: pressure, buttons: 1, time: sample.timestamp, tiltX: tilt.0, tiltY: tilt.1, twist: 0))
         if phase == "up" || phase == "cancel" { fingers[key] = nil }
+    }
+
+    // Convert UIKit's altitude/azimuth to the signed tilt angles used by
+    // Pointer Events. Apple Pencil does not expose barrel twist.
+    private func penAngles(_ sample: UITouch) -> (Int, Int) {
+        guard sample.type == .pencil else { return (0, 0) }
+        let altitude = tan(sample.altitudeAngle)
+        let azimuth = sample.azimuthAngle(in: self)
+        let tiltX = Int((atan2(cos(azimuth), altitude) * 180 / .pi).rounded())
+        let tiltY = Int((atan2(sin(azimuth), altitude) * 180 / .pi).rounded())
+        return (max(-90, min(90, tiltX)), max(-90, min(90, tiltY)))
     }
 
     private func send(_ touches: Set<UITouch>, _ phase: String) {
@@ -337,7 +349,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         if let all = e?.allTouches {
             let live = Set(all.map { ObjectIdentifier($0) })
             for (key, n) in fingers where !live.contains(key) {
-                Go.send(Event.touch(id: id, pointer: n, phase: "cancel", kind: "touch", x: 0, y: 0, pressure: 0, buttons: 0, time: CACurrentMediaTime()))
+                Go.send(Event.touch(id: id, pointer: n, phase: "cancel", kind: "touch", x: 0, y: 0, pressure: 0, buttons: 0, time: CACurrentMediaTime(), tiltX: 0, tiltY: 0, twist: 0))
                 fingers[key] = nil
             }
         }

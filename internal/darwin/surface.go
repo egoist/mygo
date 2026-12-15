@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"image"
 	pngenc "image/png"
+	"math"
 	"slices"
 	"strings"
 	"structs"
@@ -1059,7 +1060,34 @@ func swipeBack(deltaX float64) (back, ok bool) {
 func (s *surface) mouse(kind platform.SurfaceEventKind, ev id, button int) {
 	x, y := s.location(ev)
 	pointer, pressure := mouseDevice(ev)
-	s.send(platform.SurfaceEvent{Kind: kind, X: x, Y: y, Button: button, Clicks: sendInt(ev, "clickCount"), Mods: eventMods(ev), Pointer: pointer, Pressure: pressure})
+	var tiltX, tiltY, twist int
+	if pointer == platform.PointerPen && int16(sendInt(ev, "subtype")) == 1 {
+		tiltX, tiltY, twist = tabletAngles(ev)
+	}
+	s.send(platform.SurfaceEvent{Kind: kind, X: x, Y: y, Button: button, Clicks: sendInt(ev, "clickCount"), Mods: eventMods(ev),
+		Pointer: pointer, Pressure: pressure, Time: msgFloat(ev, sel("timestamp")) * 1000, TiltX: tiltX, TiltY: tiltY, Twist: twist})
+}
+
+// tabletAngles maps AppKit's normalized pen tilt and clockwise rotation to
+// Pointer Events' integer degrees. Untilted and unsupported axes are zero.
+func tabletAngles(ev id) (tiltX, tiltY, twist int) {
+	tilt := msgPoint(ev, sel("tilt"))
+	tiltX = tabletTiltDegrees(tilt.X)
+	tiltY = tabletTiltDegrees(tilt.Y)
+	twist = normalizeTwist(float64(msgFloat32(ev, sel("rotation"))))
+	return
+}
+
+func tabletTiltDegrees(normalized float64) int {
+	return max(-90, min(90, int(math.Round(normalized*90))))
+}
+
+func normalizeTwist(degrees float64) int {
+	twist := int(math.Round(degrees)) % 360
+	if twist < 0 {
+		twist += 360
+	}
+	return twist
 }
 
 // mouseDevice returns the device of a mouse event, by its subtype, and its
@@ -1088,7 +1116,9 @@ func (s *surface) tabletPoint(ev id) {
 	inWindow := msgRectToRect(s.w.win, sel("convertRectFromScreen:"), NSRect{Origin: p})
 	local := msgPointFromView(s.view, sel("convertPoint:fromView:"), inWindow.Origin, 0)
 	pressure := float64(msgFloat32(ev, sel("pressure")))
-	s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: local.X, Y: local.Y, Mods: eventMods(ev), Pointer: platform.PointerPen, Pressure: pressure})
+	tiltX, tiltY, twist := tabletAngles(ev)
+	s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: local.X, Y: local.Y, Mods: eventMods(ev), Pointer: platform.PointerPen,
+		Pressure: pressure, Time: msgFloat(ev, sel("timestamp")) * 1000, TiltX: tiltX, TiltY: tiltY, Twist: twist})
 }
 
 // macKeys maps virtual key codes that do not type a character.

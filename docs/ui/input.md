@@ -60,10 +60,12 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   not wall time. `TiltX` and `TiltY` are pen angles from −90° to 90°,
   positive toward the window's right and bottom; `Twist` is clockwise
   rotation around the pen's axis from 0° to 359°. Each is zero where
-  unavailable; Windows currently reports these fields, and other backends
-  leave them zero. Windows delivers coalesced pen samples as separate
-  moves, oldest first, each with its own time, pressure and pen angles.
-  A canceled press leaves the new sample fields zero. Given to a widget
+  unavailable. Desktop backends and browsers report native sample data;
+  mobile reports native timestamps and pen angles where available.
+  Windows, Android and iOS deliver available historical samples as
+  separate moves in time order; browsers also send coalesced samples when
+  `getCoalescedEvents()` is available. A canceled press leaves the new sample
+  fields zero. Given to a widget
   that handles the pointer itself (a slider, a `Draggable`, a base), it
   runs before the widget's own handler, which still runs, as Base UI merges
   an app's handlers with its components': a slider given an `OnPointer`
