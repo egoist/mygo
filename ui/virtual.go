@@ -1331,8 +1331,10 @@ func (v *virtual[T, K]) layout(full bool) {
 // follows it, and returns how far below their places the rows show,
 // gliding there (glide): as much as the content that changed moved the
 // rows that stay, they show where they were, and go on to their places.
-// What changed is what is below the row last at the end, whose height
-// it measures: rows that came and rows that grew or shrank.
+// What changed is what is below the first of the rows at the end, which
+// measures it: rows that came and rows that grew or shrank. Rows above
+// it are above the view, and what changes there moves the content and
+// that row alike, so it does not glide.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
 		v.ends.seen = false
@@ -1353,20 +1355,23 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 		v.lagFrom, v.ends.seen = 0, false
 		return 0
 	}
+	// The row last at the end and ref, the first at the end, both still there.
 	p := v.endsWas
-	prev, ok := 0, false
+	ref, ok := 0, false
 	if p.seen {
-		prev, ok = v.find(p.key, p.row, false)
+		if _, ok = v.find(p.key, p.row, false); ok {
+			ref, ok = v.find(p.from, p.fromRow, false)
+		}
 	}
-	// The rows at the end, measured: as high as the view, and down from
-	// the row last at the end. A pass of their own, so that a row the
-	// last layout placed at another index is not taken for a second row
-	// of its key.
+	// The rows at the end, measured: as high as the view, and down to the
+	// row the end was measured from. A pass of their own, so that a row
+	// the last layout placed at another index is not taken for a second
+	// row of its key.
 	v.pass++
 	H, gap := float64(v.h), float64(v.gap)
 	acc := 0.0
-	v.endsFrom = v.n
-	for i := v.n - 1; i >= 0 && (acc < H || ok && i >= prev) && v.n-i <= virtualMaxRows; i-- {
+	v.endsFrom = v.n - 1
+	for i := v.n - 1; i >= 0 && (acc < H || ok && i >= ref) && v.n-i <= virtualMaxRows; i-- {
 		if r := v.row(i); r != nil {
 			acc += float64(v.size(r)) + gap
 		}
@@ -1376,10 +1381,10 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	hugs := math.Abs(H-C) < 0.5
 	if p.seen && p.width == v.w {
 		if !ok {
-			// The row it measured from went: the rows show at their places.
+			// A row it measured from went: the rows show at their places.
 			v.lagFrom = 0
 		} else {
-			d := C - v.top(prev) - p.below
+			d := C - v.top(ref) - p.below
 			if math.Abs(d) < 0.5 {
 				d = 0
 			}
@@ -1401,7 +1406,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 			hugs = hugs || p.hugs && (d != 0 || follows)
 		}
 	}
-	v.ends = followMark[K]{seen: true, key: v.keyOf(v.at(v.n - 1)), row: v.n - 1, below: C - v.top(v.n-1), height: H, width: v.w, hugs: hugs}
+	v.ends = followMark[K]{seen: true, key: v.keyOf(v.at(v.n - 1)), row: v.n - 1, from: v.keyOf(v.at(v.endsFrom)), fromRow: v.endsFrom, below: C - v.top(v.endsFrom), height: H, width: v.w, hugs: hugs}
 	lag := v.lag(e.now)
 	if math.Abs(lag) <= 0.5 {
 		v.lagFrom = 0
@@ -1413,13 +1418,16 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 }
 
 // followMark is the end of a list following it, as a layout left it: the
-// key of the last row, at index row, how high the content is from its
-// top down, how high the view is, how wide, and whether the list is as
-// high as its content.
+// key of the last row, at index row, the key of the first row at the end,
+// at index fromRow, how high the content is from the top of that row
+// down, how high the view is, how wide, and whether the list is as high
+// as its content.
 type followMark[K comparable] struct {
 	seen          bool
 	key           K
 	row           int
+	from          K
+	fromRow       int
 	below, height float64
 	width         float32
 	hugs          bool

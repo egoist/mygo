@@ -122,6 +122,63 @@ func TestListFollowGlideLastRowRemoved(t *testing.T) {
 	}
 }
 
+// A row that is not the last grows while the list follows its end, as a
+// reply streams in above a row that stays (a typing indicator): a row in
+// view moves the end down as it grows, so the end glides there; a row
+// above the view moves nothing in view, so the end shows at once.
+func TestListFollowGlideRowAboveLastGrows(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		row    int
+		glides bool
+	}{{"in view", 9, true}, {"above the view", 0, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			grow := NewSignal[float32](40)
+			var l *ListElement[int, int]
+			tt := NewTester(func() {
+				Column().Style(style.Height(style.Fill)).Children(func() {
+					l = List(ints(11), self, func(i int, r ListRow) {
+						Box().Style(style.Dynamic(func() style.Attr {
+							h := float32(40)
+							if i == tc.row {
+								h = grow.Get()
+							}
+							return style.Height(h)
+						})).Children(func() { Textf("Message %d", i) })
+					}).Style(laFlat, style.Grow(1)).RowStyle(laFlat).FollowEnd().FollowAnimation(Smooth)
+				})
+			}, 300, 400)
+			tt.Frame()
+			grow.Set(120)
+			var ends []float32
+			for range 150 {
+				tt.Advance(16 * time.Millisecond)
+				end, _, _ := lastRowEnd(l)
+				ends = append(ends, end)
+			}
+			if !tc.glides {
+				if ends[0] != 400 {
+					t.Errorf("the row grew above the view: the last row ends at %v at once, want 400", ends[0])
+				}
+				return
+			}
+			moving, largest := 0, float32(0)
+			for i := 1; i < len(ends); i++ {
+				if d := ends[i-1] - ends[i]; d > 0.5 {
+					moving++
+					largest = max(largest, d)
+				}
+			}
+			if moving < 5 || largest > 20 {
+				t.Errorf("the row grew in view: the last row ends at %v on the frame it grew, moving in %d frames, largest step %.0f; want more than 5 frames, steps of 20 or less", ends[0], moving, largest)
+			}
+			if ends[len(ends)-1] != 400 {
+				t.Errorf("after the glide, the last row ends at %v, want 400", ends[len(ends)-1])
+			}
+		})
+	}
+}
+
 // The user scrolls toward the end, less than is left of a glide: the list
 // still follows its end.
 func TestListFollowGlideScrolledTowardTheEnd(t *testing.T) {
