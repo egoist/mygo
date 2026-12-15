@@ -120,3 +120,34 @@ func TestForReplacementLayout(t *testing.T) {
 	rows = rows[1:]
 	check("remove")
 }
+
+// A text row replaced by one as high keeps its slot: the column doesn't
+// lay out again. One of another height does.
+func TestForReplacementKeepsSlot(t *testing.T) {
+	rows := make([]string, 100)
+	for i := range rows {
+		rows[i] = fmt.Sprintf("%02d online", i)
+	}
+	items := NewSignalFunc(slices.Clone(rows), nil)
+	tt := NewTester(func() {
+		ScrollView().Style(style.Height(420)).Children(func() {
+			For(items, func(s string) string { return s[:2] }, func(s string) { Text(s) })
+		})
+	}, 360, 420)
+	tt.Frame()
+	for _, tc := range []struct {
+		row  string
+		lays bool
+	}{{"02 offline", false}, {"02 online", false}, {"02 two\nlines", true}, {"02 online", true}} {
+		rows[2] = tc.row
+		items.Set(slices.Clone(rows))
+		before := tt.Stats().Arranged
+		tt.Frame()
+		if lays := tt.Stats().Arranged != before; lays != tc.lays {
+			t.Errorf("%q: the column laid out: %t, want %t", tc.row, lays, tc.lays)
+		}
+		if !tt.HasText(tc.row) {
+			t.Errorf("%q is not shown", tc.row)
+		}
+	}
+}
