@@ -3,7 +3,6 @@ package e2e
 import (
 	"strings"
 	"sync/atomic"
-	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
@@ -38,16 +37,6 @@ var whiteFill = style.Of(style.Width(style.Fill), style.Height(style.Fill), styl
 // element: put on the view's outer element, it tells the first frame.
 func countFrames(n *atomic.Int32) func(*ui.Painter, ui.Rect) {
 	return func(*ui.Painter, ui.Rect) { n.Add(1) }
-}
-
-// afterChange runs change on the main thread and waits for a frame drawn
-// after it, frames counting them (countFrames). It reads the count with
-// the change: read before it, a frame still on its way, as the one a drop
-// leaves, would pass for the one showing the change.
-func afterChange(t *testing.T, what string, frames *atomic.Int32, change func()) {
-	t.Helper()
-	before := onMain(func() int32 { change(); return frames.Load() })
-	eventually(t, what, func() bool { return frames.Load() > before })
 }
 
 // onMain reads a value on the main thread, where signals are read.
