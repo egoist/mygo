@@ -55,21 +55,21 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   (`ui.PointerMouse`, `ui.PointerPen`, `ui.PointerTouch`) and `Pressure`
   how hard it presses, from 0 to 1: a pen's own pressure, 0.5 for a
   device that cannot tell, and 0 once released, as the web's
-  `PointerEvent.pressure`. `Time` is the sample's timestamp in milliseconds
-  of the platform's monotonic clock, including fractional milliseconds,
-  not wall time. `TiltX` and `TiltY` are pen angles from −90° to 90°,
-  positive toward the window's right and bottom; `Twist` is clockwise
-  rotation around the pen's axis from 0° to 359°. Each is zero where
-  unavailable. Desktop backends and browsers report native sample data;
-  mobile reports native timestamps and pen angles where available.
-  Windows, Android and iOS deliver available historical samples as
-  separate moves in time order; browsers also send coalesced samples when
-  `getCoalescedEvents()` is available. A canceled press leaves the new sample
-  fields zero. Given to a widget
-  that handles the pointer itself (a slider, a `Draggable`, a base), it
-  runs before the widget's own handler, which still runs, as Base UI merges
-  an app's handlers with its components': a slider given an `OnPointer`
-  still drags. Of two
+  `PointerEvent.pressure`. `Time` is when the sample was taken,
+  in milliseconds, with fractions, of the platform's monotonic clock:
+  compare it with the pointer's other samples, not with the time of day.
+  `TiltX` and `TiltY` say how a pen leans, from −90° to 90°, positive
+  toward the window's right and bottom, and `Twist` how far it is turned
+  clockwise around its axis, from 0° to 359°, as the web's `tiltX`,
+  `tiltY` and `twist`; each is 0 where the device does not tell it. The
+  points a system merges into one move between frames come as moves of
+  their own, oldest first, on Windows (a pen's), iOS, Android and in
+  browsers, so a stroke drawn through each of them stays smooth. A
+  `PointerCancel` has no time, pressure or angles.
+  Given to a widget that handles the pointer
+  itself (a slider, a `Draggable`, a base), it runs before the widget's
+  own handler, which still runs, as Base UI merges an app's handlers with
+  its components': a slider given an `OnPointer` still drags. Of two
   `OnPointer` on one element, the last given runs first.
 - **`OnPointerMove(func(x, y float32))`** runs as the unpressed pointer
   moves over the element or its children (and again if modifier keys

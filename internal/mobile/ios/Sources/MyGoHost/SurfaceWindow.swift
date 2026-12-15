@@ -320,21 +320,26 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         }
         // UITouch's force is up to maximumPossibleForce, the pressure 0 to 1.
         let pressure = sample.maximumPossibleForce > 0 ? Double(sample.force / sample.maximumPossibleForce) : 0
-        let tilt = penAngles(sample)
+        let angles = penAngles(sample)
         Go.send(Event.touch(id: id, pointer: n!, phase: phase, kind: kind, x: Double(p.x), y: Double(p.y),
-                            pressure: pressure, buttons: 1, time: sample.timestamp, tiltX: tilt.0, tiltY: tilt.1, twist: 0))
+                            pressure: pressure, buttons: 1, time: sample.timestamp, tiltX: angles.tiltX, tiltY: angles.tiltY, twist: angles.twist))
         if phase == "up" || phase == "cancel" { fingers[key] = nil }
     }
 
-    // Convert UIKit's altitude/azimuth to the signed tilt angles used by
-    // Pointer Events. Apple Pencil does not expose barrel twist.
-    private func penAngles(_ sample: UITouch) -> (Int, Int) {
-        guard sample.type == .pencil else { return (0, 0) }
+    // Converts UIKit's altitude and azimuth to the tilt angles of Pointer
+    // Events, and an Apple Pencil Pro's roll to their twist.
+    private func penAngles(_ sample: UITouch) -> (tiltX: Int, tiltY: Int, twist: Int) {
+        guard sample.type == .pencil else { return (0, 0, 0) }
         let altitude = tan(sample.altitudeAngle)
         let azimuth = sample.azimuthAngle(in: self)
         let tiltX = Int((atan2(cos(azimuth), altitude) * 180 / .pi).rounded())
         let tiltY = Int((atan2(sin(azimuth), altitude) * 180 / .pi).rounded())
-        return (max(-90, min(90, tiltX)), max(-90, min(90, tiltY)))
+        var twist = 0
+        if #available(iOS 17.5, *) {
+            twist = Int((sample.rollAngle * 180 / .pi).rounded()) % 360
+            if twist < 0 { twist += 360 }
+        }
+        return (tiltX, tiltY, twist)
     }
 
     private func send(_ touches: Set<UITouch>, _ phase: String) {

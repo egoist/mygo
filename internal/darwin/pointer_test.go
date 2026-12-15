@@ -4,15 +4,20 @@ package darwin
 
 import "testing"
 
-func TestTabletTiltDegrees(t *testing.T) {
+func TestTabletTilt(t *testing.T) {
 	for _, c := range []struct {
-		value float64
-		want  int
+		tilt NSPoint
+		x, y int
 	}{
-		{-1, -90}, {-0.5, -45}, {0, 0}, {0.5, 45}, {1, 90}, {-2, -90}, {2, 90},
+		{NSPoint{}, 0, 0},
+		{NSPoint{X: 0.5}, 45, 0}, // leaning right
+		{NSPoint{X: -1}, -90, 0},
+		{NSPoint{Y: 0.5}, 0, -45}, // away from the user
+		{NSPoint{Y: -1}, 0, 90},   // toward the user
+		{NSPoint{X: 2, Y: 2}, 90, -90},
 	} {
-		if got := tabletTiltDegrees(c.value); got != c.want {
-			t.Errorf("tabletTiltDegrees(%v) = %d, want %d", c.value, got, c.want)
+		if x, y := tabletTilt(c.tilt); x != c.x || y != c.y {
+			t.Errorf("tabletTilt(%v) = %d, %d, want %d, %d", c.tilt, x, y, c.x, c.y)
 		}
 	}
 }

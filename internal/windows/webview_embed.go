@@ -570,7 +570,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			s.tracking = true
 		}
-		s.pointer(platform.PointerMove, lp, 0)
+		s.mouseMoved(lp)
 	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk, wmXButtonDown, wmXButtonDblClk:
 		if s.webCapture == nil {
 			s.webCapture = v

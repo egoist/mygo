@@ -141,21 +141,20 @@ type surface struct {
 	now      bool
 	tracking bool
 	buttons  int
-	// sample is the latest WM_POINTER input, attached to its promoted
-	// mouse messages. Older pen samples use penHistory's reusable buffer.
-	sample        pointerSample
-	penHistory    []pointerPenInfo
-	penEntries    uint32
-	penMoveSent   bool
-	pointerSerial uint64
-	pointerOrigin point
-	clicks        platform.ClickCounter
-	cursor        platform.Cursor
-	high          uint16 // a high surrogate of WM_CHAR waiting for its pair
-	ime           bool
-	caret         platform.RectF
-	input         platform.TextInputState
-	candidates    uint32 // the bit set of open candidate lists
+	// sample is the last WM_POINTER input the content heard of, which the
+	// mouse messages Windows makes of it carry (mouseSample), and pen the
+	// pen's to send (penMessage). penHistory is the memory
+	// readPenHistory reads into.
+	sample     pointerSample
+	pen        []penStep
+	penHistory []pointerPenInfo
+	clicks     platform.ClickCounter
+	cursor     platform.Cursor
+	high       uint16 // a high surrogate of WM_CHAR waiting for its pair
+	ime        bool
+	caret      platform.RectF
+	input      platform.TextInputState
+	candidates uint32 // the bit set of open candidate lists
 
 	// The default input context is shared by the thread's windows: imeASCII
 	// says an ASCII field changed its conversion mode, and imeConversion is
@@ -979,10 +978,18 @@ func systemMetric(metric, hwnd uintptr) uintptr {
 	return n
 }
 
+// mouseMoved handles a WM_MOUSEMOVE.
+func (s *surface) mouseMoved(lp uintptr) {
+	if s.promotedPen() {
+		s.penMoved(int32(int16(loword(lp))), int32(int16(hiword(lp))))
+		return
+	}
+	s.pointer(platform.PointerMove, lp, 0)
+}
+
 func (s *surface) pointer(kind platform.SurfaceEventKind, lp uintptr, button int) {
 	x, y := int16(loword(lp)), int16(hiword(lp))
 	at, _, _ := procGetMessageTime.Call()
-	s.pointerSerial++ // a nested mouse event supersedes the pending pen batch
 	clicks := 0
 	if kind == platform.PointerDown {
 		// A press carries no count: it follows the double-click time and
@@ -994,10 +1001,9 @@ func (s *surface) pointer(kind platform.SurfaceEventKind, lp uintptr, button int
 	}
 	extra, _, _ := procGetMessageExtraInfo.Call()
 	p := s.mouseSample(uint32(extra), uint32(at))
-	scale := 96 / float64(s.dpi())
-	ev := p.event(kind, float64(x)*scale, float64(y)*scale)
+	ev := p.event(kind, s.toDIP(int32(x)), s.toDIP(int32(y)))
 	ev.Button, ev.Clicks, ev.Mods = button, clicks, mods()
-	s.sendPointer(ev)
+	s.send(ev)
 }
 
 // takeKeyboard gives the surface the keyboard as a press lands on it,
@@ -1125,6 +1131,13 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			s.canceledUp = true
 			procReleaseCapture.Call()
 		}
+		if len(s.pen) > 0 && !s.w.closed {
+			// The pen's moves, once DefWindowProc had the message: a
+			// handler may run a modal loop, as of a drag.
+			r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(m), wp, lp)
+			s.sendPenMoves()
+			return r, true
+		}
 		return 0, false
 	case wmPointerCaptureChanged:
 		// A finger another window took: its touch ends there, and the
@@ -1141,7 +1154,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			s.tracking = true
 		}
-		s.pointer(platform.PointerMove, lp, 0)
+		s.mouseMoved(lp)
 		return 0, true
 	case wmMouseLeave:
 		s.tracking = false

@@ -1044,8 +1044,7 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 	s.touched = true
 	seq, t := gdkEventGetEventSequence(event), gdkEventGetTime(event)
 	x, y := s.point(event)
-	mods, pressure := gdkMods(gdkEventGetModifierState(event)), eventPressure(event)
-	time, tiltX, tiltY, twist := pointerAxes(event, platform.PointerPen)
+	mods, pressure, time := gdkMods(gdkEventGetModifierState(event)), eventPressure(event), float64(t)
 	first := typ == gdkTouchBegin && gdkTouchEventGetEmulating(event)
 	// Each finger, for the views that follow each, besides what the
 	// gesture makes of them. GDK tells no size of their contact: Width
@@ -1059,7 +1058,6 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 	if kind, id, ok := s.points.event(typ, seq); ok {
 		finger.Kind, finger.ID, finger.X, finger.Y = kind, id, x, y
 		finger.Mods, finger.Pressure, finger.Time = mods, pressure, time
-		finger.TiltX, finger.TiltY, finger.Twist = tiltX, tiltY, twist
 		s.send(finger)
 	}
 	var evs []platform.SurfaceEvent
@@ -1135,8 +1133,9 @@ func eventDevice(event ptr) (platform.PointerKind, float64) {
 	return k, eventPressure(event)
 }
 
-// eventPressure returns the pressure of an event's axes, which GDK
-// scales from 0 to 1 (GDK_AXIS_PRESSURE), or 0 for none.
+// pointerAxes returns the time of an event in milliseconds and, of a
+// pen's, its angles as Pointer Events have them, of axes GDK scales: its
+// tilt from -1 to 1, its rotation from 0 to 1.
 func pointerAxes(event ptr, pointer platform.PointerKind) (time float64, tiltX, tiltY, twist int) {
 	time = float64(gdkEventGetTime(event))
 	if pointer != platform.PointerPen {
@@ -1167,6 +1166,8 @@ func axisRotationDegrees(value float64) int {
 	return rotation
 }
 
+// eventPressure returns the pressure of an event's axes, which GDK
+// scales from 0 to 1 (GDK_AXIS_PRESSURE), or 0 for none.
 func eventPressure(event ptr) float64 {
 	var v float64
 	if !gdkEventGetAxis(event, gdkAxisPressure, &v) {

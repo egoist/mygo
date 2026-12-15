@@ -88,112 +88,210 @@ func TestPenSampleAxes(t *testing.T) {
 type penSampleHandler struct {
 	platform.WindowHandler
 	events []platform.SurfaceEvent
-	move   func()
+	onMove func()
 }
 
 func (h *penSampleHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
 	h.events = append(h.events, ev)
-	if h.move != nil {
-		h.move()
+	if f := h.onMove; f != nil && ev.Kind == platform.PointerMove {
+		h.onMove = nil
+		f()
 	}
 	return false
 }
 
-func TestPenHistorySamples(t *testing.T) {
-	const frequency = 10_000_000
-	history := []pointerPenInfo{
-		{Info: pointerInfo{Pixel: point{30, 60}, PerformanceCount: 37_500}, Mask: 15, Pressure: 768, TiltX: -30, TiltY: 30, Rotation: 270},
-		{Info: pointerInfo{Pixel: point{20, 40}, PerformanceCount: 25_000}, Mask: 15, Pressure: 512, TiltX: -20, TiltY: 20, Rotation: 180},
-		{Info: pointerInfo{Pixel: point{10, 20}, PerformanceCount: 12_500}, Mask: 15, Pressure: 256, TiltX: -10, TiltY: 10, Rotation: 90},
+// penSurface returns a surface, with no window, for a pen's messages: at
+// gives the pen's WM_POINTER message m at x, where it is at time x with a
+// tilt and a pressure of x, with those merged into it at older, and mouse
+// the mouse message kind Windows makes of it at x.
+func penSurface(t *testing.T) (h *penSampleHandler, at func(m uint32, x int32, older ...int32), mouse func(kind platform.SurfaceEventKind, x int32)) {
+	// Marks the messages handled as made of a pen's input.
+	runtime.LockOSThread()
+	previous, _, _ := procSetMessageExtraInfo.Call(miWpSignature)
+	t.Cleanup(func() {
+		procSetMessageExtraInfo.Call(previous)
+		runtime.UnlockOSThread()
+	})
+	h = &penSampleHandler{}
+	s := &surface{w: &window{h: h}}
+	info := func(x int32) pointerPenInfo {
+		return pointerPenInfo{Info: pointerInfo{Pixel: point{x, 0}, PerformanceCount: uint64(x)},
+			Mask: penMaskPressure | penMaskTiltX, Pressure: uint32(x), TiltX: x}
 	}
-	for _, stationary := range []bool{false, true} {
-		t.Run(map[bool]string{false: "moving", true: "stationary"}[stationary], func(t *testing.T) {
-			h := &penSampleHandler{}
-			s := &surface{w: &window{h: h}, buttons: 1}
-			if stationary {
-				s.sample.at = history[0].Info.Pixel
-			}
-			s.penUpdate(penSample(&history[0], frequency), history, frequency)
-			if !stationary && len(h.events) != 2 {
-				t.Fatalf("before promotion: got %d samples, want the two older points", len(h.events))
-			}
-			scale := 96 / float64(s.dpi())
-			latest := s.sample.event(platform.PointerMove, 30*scale, 60*scale)
-			s.sendPointer(latest)
-			s.sendPointer(latest) // a repeated promotion must not duplicate the point
-			if len(h.events) != 3 {
-				t.Fatalf("got %d samples, want 3: %+v", len(h.events), h.events)
-			}
-			for i, got := range h.events {
-				n := i + 1
-				if got.Kind != platform.PointerMove || got.Pointer != platform.PointerPen ||
-					got.X != float64(n*10)*scale || got.Y != float64(n*20)*scale || got.Time != float64(n)*1.25 ||
-					got.Pressure != float64(n)*0.25 || got.TiltX != -n*10 || got.TiltY != n*10 || got.Twist != n*90 {
-					t.Errorf("sample %d lost its position, time or pen axes: %+v", i, got)
-				}
-			}
-		})
-	}
-}
-
-func TestPenHistoryFallback(t *testing.T) {
-	for _, failed := range []bool{false, true} {
-		t.Run(map[bool]string{false: "single sample", true: "history read failed"}[failed], func(t *testing.T) {
-			h := &penSampleHandler{}
-			s := &surface{w: &window{h: h}}
-			var history []pointerPenInfo
-			if failed {
-				history = s.readPenHistory(0, 2) // no current native pointer owns this history
-				if len(history) != 0 {
-					t.Fatal("invalid pointer unexpectedly supplied history")
-				}
-			}
-			p := pointerSample{kind: platform.PointerPen, at: point{10, 20}, time: 12.5,
-				pressure: 0.75, tiltX: -15, tiltY: 30, twist: 270}
-			s.penUpdate(p, history, 10_000_000)
-			s.sendPointer(s.sample.event(platform.PointerMove, 10, 20))
-			if len(h.events) != 1 {
-				t.Fatalf("got %d samples after unavailable history, want the current sample", len(h.events))
-			}
-			got := h.events[0]
-			if got.Time != 12.5 || got.Pressure != 0.75 || got.TiltX != -15 || got.TiltY != 30 || got.Twist != 270 {
-				t.Errorf("fallback lost the current sample: %+v", got)
-			}
-		})
-	}
-}
-
-func TestStationaryPenAxes(t *testing.T) {
-	h := &penSampleHandler{}
-	s := &surface{w: &window{h: h}, buttons: 1}
-	p := pointerSample{kind: platform.PointerPen, at: point{10, 20}, time: 1, pressure: 0.5}
-	s.sample = p
-	for i := 1; i <= 3; i++ {
-		p.time++
-		switch i {
-		case 1:
-			p.pressure = 0.75
-		case 2:
-			p.tiltX, p.tiltY = -30, 45
-		case 3:
-			p.twist = 270
+	at = func(m uint32, x int32, older ...int32) {
+		p := info(x)
+		history := []pointerPenInfo{p}
+		for i := len(older) - 1; i >= 0; i-- {
+			history = append(history, info(older[i]))
 		}
-		s.penUpdate(p, nil, 10_000_000)
-		s.sendPointer(p.event(platform.PointerMove, 10, 20))
+		s.penMessage(m, penSample(&p, 1000), history, 1000)
+		s.sendPenMoves()
+	}
+	mouse = func(kind platform.SurfaceEventKind, x int32) {
+		lp := uintptr(uint16(x))
+		if kind == platform.PointerMove {
+			s.mouseMoved(lp)
+			return
+		}
+		if !s.promotedPen() {
+			t.Fatal("a pen's button message reads as a mouse's")
+		}
+		s.penButton(kind)
+		s.buttons = 0
+		if kind == penDown {
+			s.buttons = 1
+		}
+		s.pointer(kind, lp, 0)
+		s.sendPenMoves()
+	}
+	return h, at, mouse
+}
+
+// checkPen checks the events' kinds and where each is, with the sample
+// taken there.
+func checkPen(t *testing.T, events []platform.SurfaceEvent, want ...any) {
+	t.Helper()
+	if len(events) != len(want)/2 {
+		t.Fatalf("got %d events, want %d: %+v", len(events), len(want)/2, events)
+	}
+	for i, ev := range events {
+		kind, x := want[i*2].(platform.SurfaceEventKind), want[i*2+1].(int)
+		if ev.Kind != kind || ev.Pointer != platform.PointerPen || ev.Time != float64(x) || ev.TiltX != x || ev.Pressure != float64(x)/1024 {
+			t.Errorf("event %d: %+v, want kind %v with the sample of %d", i, ev, kind, x)
+		}
+	}
+}
+
+const (
+	penMove = platform.PointerMove
+	penDown = platform.PointerDown
+	penUp   = platform.PointerUp
+)
+
+// The mouse messages of a stroke as Windows sends them: the press, held
+// back until Windows knows it is no press and hold, comes after the
+// messages of the moves that follow it, whose own it merges. The press
+// carries where the pen came down, and no move is lost or precedes it.
+func TestPenStroke(t *testing.T) {
+	h, at, mouse := penSurface(t)
+	at(wmPointerUpdate, 5)
+	mouse(penMove, 5)
+	at(wmPointerDown, 10)
+	at(wmPointerUpdate, 11)
+	at(wmPointerUpdate, 12)
+	at(wmPointerUpdate, 13)
+	checkPen(t, h.events, penMove, 5)
+	mouse(penMove, 10)
+	mouse(penDown, 10)
+	mouse(penMove, 12)
+	mouse(penMove, 13)
+	mouse(penMove, 15) // which Windows may also make before the pen's message
+	at(wmPointerUpdate, 14)
+	at(wmPointerUpdate, 15)
+	at(wmPointerUp, 15)
+	mouse(penMove, 15)
+	mouse(penUp, 15)
+	at(wmPointerUpdate, 16)
+	mouse(penMove, 16)
+	checkPen(t, h.events, penMove, 5, penDown, 10, penMove, 11, penMove, 12, penMove, 13, penMove, 14, penMove, 15, penUp, 15, penMove, 16)
+}
+
+// A tap's mouse messages may all come after the pen's.
+func TestPenTap(t *testing.T) {
+	h, at, mouse := penSurface(t)
+	at(wmPointerDown, 10)
+	at(wmPointerUp, 12)
+	at(wmPointerUpdate, 14)
+	mouse(penMove, 10)
+	mouse(penDown, 10)
+	mouse(penMove, 12)
+	mouse(penUp, 12)
+	mouse(penMove, 14)
+	checkPen(t, h.events, penDown, 10, penUp, 12, penMove, 14)
+}
+
+// The release's mouse message may come before the pen's, whose later moves
+// hover.
+func TestPenReleaseFirst(t *testing.T) {
+	h, at, mouse := penSurface(t)
+	at(wmPointerDown, 10)
+	mouse(penDown, 10)
+	at(wmPointerUpdate, 20)
+	mouse(penUp, 20)
+	at(wmPointerUp, 20)
+	at(wmPointerUpdate, 30)
+	checkPen(t, h.events, penDown, 10, penMove, 20, penUp, 20, penMove, 30)
+}
+
+// The samples Windows merged into a message come as moves, oldest first.
+func TestPenHistorySamples(t *testing.T) {
+	h, at, mouse := penSurface(t)
+	at(wmPointerDown, 10)
+	mouse(penDown, 10)
+	at(wmPointerUpdate, 40, 20, 30)
+	mouse(penMove, 40)
+	checkPen(t, h.events, penDown, 10, penMove, 20, penMove, 30, penMove, 40)
+}
+
+// A handler of a move may pump messages: the moves keep their order.
+func TestPenHistoryNestedInput(t *testing.T) {
+	h, at, _ := penSurface(t)
+	h.onMove = func() { at(wmPointerUpdate, 50) }
+	at(wmPointerUpdate, 40, 20, 30)
+	checkPen(t, h.events, penMove, 20, penMove, 30, penMove, 40, penMove, 50)
+}
+
+// A press whose release never comes, as one that started a drag of the
+// window, holds back no later move.
+func TestPenLostRelease(t *testing.T) {
+	h, at, mouse := penSurface(t)
+	at(wmPointerDown, 10)
+	mouse(penDown, 10)
+	at(wmPointerUp, 20)
+	at(wmPointerUpdate, 30)
+	mouse(penMove, 30)
+	at(wmPointerUpdate, 40)
+	mouse(penMove, 40)
+	checkPen(t, h.events, penDown, 10, penMove, 30, penMove, 40)
+}
+
+// A pen that presses or leans otherwise where it stands makes no mouse
+// message: the surface moves the pointer, and not for a sample that tells
+// nothing new.
+func TestPenStandsStill(t *testing.T) {
+	h := &penSampleHandler{}
+	p := pointerSample{kind: platform.PointerPen, at: point{10, 20}, time: 1, pressure: 0.5}
+	s := &surface{w: &window{h: h}, buttons: 1, sample: p}
+	for _, change := range []func(){
+		func() { p.pressure = 0.75 },
+		func() { p.tiltX, p.tiltY = -30, 45 },
+		func() {},
+		func() { p.twist = 270 },
+	} {
+		p.time++
+		change()
+		s.penMessage(wmPointerUpdate, p, nil, 1000)
+		s.sendPenMoves()
 	}
 	if len(h.events) != 3 {
-		t.Fatalf("got %d stationary samples, want 3", len(h.events))
+		t.Fatalf("got %d moves, want 3: %+v", len(h.events), h.events)
 	}
-	for i, got := range h.events {
-		if got.Time != float64(i+2) || got.Pressure != 0.75 {
-			t.Errorf("sample %d: %+v", i, got)
+	for i, want := range []platform.SurfaceEvent{
+		{Time: 2, Pressure: 0.75},
+		{Time: 3, Pressure: 0.75, TiltX: -30, TiltY: 45},
+		{Time: 5, Pressure: 0.75, TiltX: -30, TiltY: 45, Twist: 270},
+	} {
+		got := h.events[i]
+		if got.Kind != penMove || got.Time != want.Time || got.Pressure != want.Pressure || got.TiltX != want.TiltX || got.TiltY != want.TiltY || got.Twist != want.Twist {
+			t.Errorf("move %d: %+v, want %+v", i, got, want)
 		}
 	}
-	if got := h.events[1]; got.TiltX != -30 || got.TiltY != 45 {
-		t.Errorf("tilt-only update lost: %+v", got)
-	}
-	if got := h.events[2]; got.Twist != 270 {
-		t.Errorf("twist-only update lost: %+v", got)
+}
+
+// No current pointer owns the history: there is none to read.
+func TestPenHistoryUnavailable(t *testing.T) {
+	if history := new(surface).readPenHistory(0, 2); len(history) != 0 {
+		t.Errorf("read %d samples of no pointer", len(history))
 	}
 }
 
@@ -208,50 +306,6 @@ func TestMousePointerSampleTime(t *testing.T) {
 	}
 	if touch := s.mouseSample(miWpSignature|0x80, 100); touch != (pointerSample{kind: platform.PointerTouch, time: 100}) {
 		t.Errorf("promoted finger retained the pen's sample: %+v", touch)
-	}
-}
-
-func TestPromotedPenButtonsCarrySample(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	setExtra := user32.NewProc("SetMessageExtraInfo")
-	previous, _, _ := setExtra.Call(miWpSignature)
-	defer setExtra.Call(previous)
-	h := &penSampleHandler{}
-	s := &surface{w: &window{h: h}, sample: pointerSample{kind: platform.PointerPen,
-		time: 3.75, pressure: 0.75, tiltX: -30, tiltY: 15, twist: 270}}
-	lp := uintptr(20)<<16 | 10
-	s.pointer(platform.PointerMove, lp, 0)
-	s.pointer(platform.PointerDown, lp, 0)
-	s.pointer(platform.PointerMove, lp, 0) // duplicate latest move
-	s.pointer(platform.PointerUp, lp, 0)
-	if len(h.events) != 3 {
-		t.Fatalf("got %d events, want move, press, release: %+v", len(h.events), h.events)
-	}
-	for i, kind := range []platform.SurfaceEventKind{platform.PointerMove, platform.PointerDown, platform.PointerUp} {
-		got := h.events[i]
-		if got.Kind != kind || got.Pointer != platform.PointerPen || got.Time != 3.75 ||
-			got.Pressure != 0.75 || got.TiltX != -30 || got.TiltY != 15 || got.Twist != 270 {
-			t.Errorf("promoted event %d lost the native pen sample: %+v", i, got)
-		}
-	}
-}
-
-func TestPenHistoryNestedInput(t *testing.T) {
-	h := &penSampleHandler{}
-	s := &surface{w: &window{h: h}}
-	history := []pointerPenInfo{
-		{Info: pointerInfo{PerformanceCount: 30_000}},
-		{Info: pointerInfo{PerformanceCount: 20_000}},
-		{Info: pointerInfo{PerformanceCount: 10_000}},
-	}
-	h.move = func() {
-		h.move = nil
-		s.penUpdate(pointerSample{kind: platform.PointerPen, time: 5}, nil, 10_000_000)
-	}
-	s.penUpdate(penSample(&history[0], 10_000_000), history, 10_000_000)
-	if len(h.events) != 2 || h.events[0].Time != 1 || h.events[1].Time != 5 {
-		t.Errorf("older history resumed after nested input: %+v", h.events)
 	}
 }
 

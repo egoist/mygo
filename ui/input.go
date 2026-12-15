@@ -87,13 +87,13 @@ type PointerEvent struct {
 	Pressure float32
 	// Time is the sample's timestamp in milliseconds of the platform's
 	// monotonic clock, including fractional milliseconds, or 0 where
-	// unavailable. Compare samples from the same clock, not wall time.
+	// unavailable, as of PointerCancel. It is not the time of day: compare
+	// it with other samples of the same pointer.
 	Time float64
 	// TiltX and TiltY are pen angles in degrees, from -90 to 90,
 	// positive toward the window's right and bottom. Twist is clockwise
 	// rotation around the pen's axis, from 0 to 359 degrees. Each is 0
-	// where unavailable. Desktop, browser, and mobile backends report available
-	// native sample data; unsupported backends and PointerCancel leave them 0.
+	// where the device does not tell it, and of PointerCancel.
 	TiltX, TiltY, Twist int
 }
 

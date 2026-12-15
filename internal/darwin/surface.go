@@ -1068,20 +1068,22 @@ func (s *surface) mouse(kind platform.SurfaceEventKind, ev id, button int) {
 		Pointer: pointer, Pressure: pressure, Time: msgFloat(ev, sel("timestamp")) * 1000, TiltX: tiltX, TiltY: tiltY, Twist: twist})
 }
 
-// tabletAngles maps AppKit's normalized pen tilt and clockwise rotation to
-// Pointer Events' integer degrees. Untilted and unsupported axes are zero.
+// tabletAngles returns the pen's angles of an event with a tablet's
+// point, as Pointer Events have them.
 func tabletAngles(ev id) (tiltX, tiltY, twist int) {
-	tilt := msgPoint(ev, sel("tilt"))
-	tiltX = tabletTiltDegrees(tilt.X)
-	tiltY = tabletTiltDegrees(tilt.Y)
-	twist = normalizeTwist(float64(msgFloat32(ev, sel("rotation"))))
-	return
+	tiltX, tiltY = tabletTilt(msgPoint(ev, sel("tilt")))
+	return tiltX, tiltY, normalizeTwist(float64(msgFloat32(ev, sel("rotation"))))
 }
 
-func tabletTiltDegrees(normalized float64) int {
-	return max(-90, min(90, int(math.Round(normalized*90))))
+// tabletTilt returns the degrees of AppKit's tilt, from -1 to 1 on each
+// axis. Its y grows upward, away from the user, whatever the view's
+// coordinates; Pointer Events' tiltY grows toward the user.
+func tabletTilt(tilt NSPoint) (x, y int) {
+	degrees := func(v float64) int { return max(-90, min(90, int(math.Round(v*90)))) }
+	return degrees(tilt.X), degrees(-tilt.Y)
 }
 
+// normalizeTwist returns an angle in degrees as one from 0 to 359.
 func normalizeTwist(degrees float64) int {
 	twist := int(math.Round(degrees)) % 360
 	if twist < 0 {

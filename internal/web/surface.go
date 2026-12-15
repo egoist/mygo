@@ -534,9 +534,9 @@ func primary(e js.Value) bool {
 	return p.Type() != js.TypeBoolean || p.Bool()
 }
 
-// touch sends a finger's pointer event as a touch of kind, by its
-// pointerId, with the size of its contact, for the views that follow each
-// finger (platform.TouchDown): the primary finger is the pointer as well.
+// coalescedPointerEvents returns the moves the browser merged into a
+// pointermove since the last frame, oldest first, its own the last, or
+// undefined where the browser tells none.
 func coalescedPointerEvents(e js.Value) js.Value {
 	if e.Get("getCoalescedEvents").Type() != js.TypeFunction {
 		return js.Undefined()
@@ -548,6 +548,7 @@ func coalescedPointerEvents(e js.Value) js.Value {
 	return samples
 }
 
+// sendPointerSample sends the pointer event e as one of kind.
 func (s *surface) sendPointerSample(kind platform.SurfaceEventKind, e js.Value) {
 	x, y := s.point(e)
 	ev := pointerSample(kind, e)
@@ -555,6 +556,8 @@ func (s *surface) sendPointerSample(kind platform.SurfaceEventKind, e js.Value) 
 	s.send(ev)
 }
 
+// pointerSample returns an event of kind with the device, pressure, time
+// and pen angles of the pointer event e.
 func pointerSample(kind platform.SurfaceEventKind, e js.Value) platform.SurfaceEvent {
 	pointer, pressure := device(e)
 	time, tiltX, tiltY, twist := 0.0, 0, 0, 0
@@ -573,6 +576,9 @@ func pointerSample(kind platform.SurfaceEventKind, e js.Value) platform.SurfaceE
 	return platform.SurfaceEvent{Kind: kind, Pointer: pointer, Pressure: pressure, Time: time, TiltX: tiltX, TiltY: tiltY, Twist: twist}
 }
 
+// touch sends a finger's pointer event as a touch of kind, by its
+// pointerId, with the size of its contact, for the views that follow each
+// finger (platform.TouchDown): the primary finger is the pointer as well.
 func (s *surface) touch(e js.Value, kind platform.SurfaceEventKind) {
 	if t := e.Get("pointerType"); t.Type() != js.TypeString || t.String() != "touch" {
 		return
