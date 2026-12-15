@@ -1167,8 +1167,10 @@ func composeSpans(a, b []span) []span {
 	return out
 }
 
-// moveSaved moves the selections an editor saved with a step in place
-// through spans of their text, reusing cs when len(c) > 1.
+// moveSaved moves the selections an editor saved with a step through
+// spans of their text, in place: the step owns them, and who takes them
+// from it copies them with the buffer locked. cs is scratch space for
+// the spans' changes, returned to use again.
 func moveSaved(saved any, c []span, cs []change) []change {
 	s, ok := saved.([]sel)
 	if !ok || len(s) == 0 || len(c) == 0 {
