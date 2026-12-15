@@ -177,8 +177,10 @@ type nodeExt struct {
 	// named says the app gave label (Label, or a Field around the
 	// element), which a text input's placeholder then leaves.
 	named bool
-	role  platform.AccessRole
-	value string
+	// placeholder is the text a custom TextInputClient shows while empty.
+	placeholder string
+	role        platform.AccessRole
+	value       string
 	// onClick runs as the node is clicked, or activated from the
 	// keyboard; onKey takes keys while it has the focus; onHover hears the
 	// pointer enter and leave it; onPointer hears presses, moves and

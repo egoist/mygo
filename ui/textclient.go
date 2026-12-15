@@ -67,6 +67,16 @@ func UTF16Len(s string) int { return platform.UTF16Len(s) }
 // byte, rounding inside a surrogate pair down and clamping to s.
 func UTF16ByteOffset(s string, index int) int { return platform.UTF16ByteOffset(s, max(0, index)) }
 
+// Placeholder shows s while a custom TextInputClient's element is empty, for
+// assistive technology. Built-in text inputs take their own Placeholder.
+func (el Element) Placeholder(s string) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).placeholder = s
+		el.c.e.mark(id, dirtyAccess)
+	}
+	return el
+}
+
 // TextInputClient connects the element to the system's input methods,
 // with client keeping its text: it takes the focus, and what is typed
 // and composed goes to client while it has it. Pair it with OnKey for the
@@ -388,4 +398,53 @@ func (a *clientEditor) accessEdit(ev platform.SurfaceEvent) {
 		set.SetTextSelection(TextInputRange{Start: max(0, ev.From), End: max(0, ev.To)})
 	}
 	a.changed()
+}
+
+// describe tells assistive technology the text, the selection and the
+// placeholder of a client's element.
+func (a *clientEditor) describe(n *platform.AccessNode) {
+	c := a.c
+	// Read the whole text, clamped to a large range.
+	text, _ := c.TextForRange(TextInputRange{End: 1 << 30})
+	n.Value = text
+	// Convert the client's UTF-16 selection to runes.
+	sel := c.Selection()
+	start, end := utf16ToRunes(text, sel.Range.Start), utf16ToRunes(text, sel.Range.End)
+	if start > end {
+		start, end = end, start
+	}
+	n.SelStart, n.SelEnd = start, end
+	if x := a.e.x(a.id); x != nil {
+		n.Placeholder = x.placeholder
+	}
+	if ro, ok := c.(TextInputOptions); ok && ro.ReadOnly() {
+		n.States |= platform.AccessReadOnly
+	}
+}
+
+// utf16ToRunes counts the runes of s up to u UTF-16 code units.
+func utf16ToRunes(s string, u int) int {
+	if u <= 0 {
+		return 0
+	}
+	runes := 0
+	units := 0
+	for _, r := range s {
+		if units >= u {
+			break
+		}
+		runes++
+		if r >= 0x10000 {
+			units += 2
+		} else {
+			units++
+		}
+		if units > u {
+			// Partial surrogate pair: count the rune anyway only if
+			// the offset lands inside it; here it lands before it.
+			runes--
+			break
+		}
+	}
+	return runes
 }

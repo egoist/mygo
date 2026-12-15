@@ -50,6 +50,29 @@ func (c *accessClient) BoundsForRange(r TextInputRange) (Rect, TextInputRange, b
 }
 func (c *accessClient) IndexForPoint(p Point) (int, bool) { return 0, true }
 
+// TestAccessibilityDescribesCustomTextClient: assistive technology reads a
+// custom TextInputClient's value, its selection in runes (the client
+// counts UTF-16 units), and its placeholder, with no Access callback.
+func TestAccessibilityDescribesCustomTextClient(t *testing.T) {
+	client := &accessClient{text: "A😀bc", selection: TextInputSelection{Range: TextInputRange{Start: 1, End: 3}}}
+	tt := NewTester(func() {
+		Box().Style(style.Width(250), style.Height(80)).Role(RoleTextField).Label("Custom").
+			TextInputClient(client).Placeholder("Your name")
+	}, 300, 100)
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
+	field := accessNode(t, tt.h.access, RoleTextField, "Custom")
+	if field.Value != "A😀bc" {
+		t.Fatalf("value = %q, want the client's text", field.Value)
+	}
+	// UTF-16 units 1..3 are runes 1..2 (the emoji is rune 1).
+	if field.SelStart != 1 || field.SelEnd != 2 {
+		t.Fatalf("selection = %d..%d runes, want 1..2", field.SelStart, field.SelEnd)
+	}
+	if field.Placeholder != "Your name" {
+		t.Fatalf("placeholder = %q, want %q", field.Placeholder, "Your name")
+	}
+}
+
 // TestAccessibilityEditsCustomTextInputClient: assistive technology sets
 // the value of a text field whose text a TextInputClient keeps, and types
 // over its selection in UTF-16 units, but not once it is disabled.
