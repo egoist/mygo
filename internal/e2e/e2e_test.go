@@ -4407,9 +4407,7 @@ func TestContentWindow(t *testing.T) {
 		}
 	}
 
-	before := frames.Load()
-	mygo.RunOnMain(func() { label.Set("after") })
-	eventually(t, "a frame after the label changed", func() bool { return frames.Load() > before })
+	afterChange(t, "a frame after the label changed", &frames, func() { label.Set("after") })
 
 	if !click(w, 100, 50) {
 		t.Skip("click automation not available on this platform")
