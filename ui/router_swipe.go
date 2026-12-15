@@ -55,6 +55,11 @@ type routerSwipe struct {
 	swipe *routeView
 }
 
+// routerSwipes is attachRouterSwipe once the app shows a Router, for the
+// windows that follow fingers only after their views are made, as a
+// Tester's (enableTouch).
+var routerSwipes func(e *engine)
+
 // attachRouterSwipe connects a window's touch handler to Router back
 // gestures once, when its first Router.View mounts on a touch platform.
 func attachRouterSwipe(e *engine) {

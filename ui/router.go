@@ -844,6 +844,7 @@ func pageStyle() style.Attr {
 func (r *Router) View(fn func(r *Route)) Element {
 	c := cur()
 	linkNavigate, pageHolds = routeLink, routePageHolds
+	routerSwipes = attachRouterSwipe
 	box := Column().baseStyle(pageStyle())
 	if h := getBrowserHistory(); h != nil {
 		h.claim(r, c.e)

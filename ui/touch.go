@@ -316,6 +316,10 @@ type fling struct {
 func (e *engine) enableTouch() {
 	if e.touch == nil {
 		e.touch = newFingers(e)
+		if routerSwipes != nil {
+			// A Router may be in the view already.
+			routerSwipes(e)
+		}
 		// What fingers show paints, and what they tell, in the next frame.
 		e.mark(e.root, dirtyPaint)
 	}
