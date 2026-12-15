@@ -1177,8 +1177,15 @@ gained one field, `SurfaceNative.Canvas`.
   location goes in the fragment by default, or in the path under `BasePath`
   and the query with `HistoryPath`, and its entry number (`Router.base + at`, `base`
   counting the entries dropped past `maxHistory`) in `history.state`:
-  `Push` is `pushState`, `Replace` `replaceState`, `Go` `history.go`,
-  whose `popstate` finds the router there already. A `popstate` of the
+  `Push` is `pushState`, `Replace` `replaceState`, `Go` `history.go`.
+  The router moves at once and `sync` has the tab follow: it writes the
+  entries the tab lacks (`routeEntry.inTab`) and goes to the one shown,
+  waiting for the `popstate` of each `history.go`, as browsers go through
+  their history later. In browsers `maxHistory` is 50, as many as they keep, and
+  the router drops the entries they forgot (`forget`), counted with the
+  Navigation API where there is one: Chrome keeps a page from before the app
+  and forgets the app's own that the user did nothing at. So what `Router.BeforeNavigate` refuses or
+  redirects after the browser moved needs nothing of its own. A `popstate` of the
   browser's own buttons goes to the entry of its number; one just before
   the router's first or after its last, as after a reload (which takes
   the number of the browser's entry for the router's), becomes the
@@ -6412,6 +6419,8 @@ ui: `GOOS=js GOARCH=wasm go test -c` builds a test binary, which a page
 loads with `wasm_exec.js`, its arguments in `go.argv`, and logs to the
 console. Under Node (`$(go env GOROOT)/lib/wasm/go_js_wasm_exec`), with no
 page, the WebGL tests skip and text falls back to the stub engine.
+CI runs them under Node with `--single-threaded`, without which Node can
+hang as it exits ([nodejs/node#67596](https://github.com/nodejs/node/issues/67596)).
 
 The XDG variables let the URL scheme test check that GLib opens the scheme
 with the handler it registered; without them it writes to temporary
