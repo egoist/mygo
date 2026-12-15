@@ -89,6 +89,8 @@ type engine struct {
 	lastTouch bool
 	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
 	insetsSig *reactive.Signal[Insets]
+	// reservedSig is Context.Reserved's, nil until a view reads it.
+	reservedSig *reactive.Signal[Reserved]
 	// regionChanged reads the user's regional formats again, once a view
 	// asked for them (Region).
 	regionChanged func()
@@ -512,6 +514,9 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// reserved is what the system keeps inside the insets, in the
+	// window's DIPs (Context.Reserved).
+	reserved platform.Reserved
 	// focusAfter is the focus given to an element held back (AfterExits),
 	// which it takes once it shows, unless the focus moved meanwhile.
 	focusAfter *heldFocus

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -148,4 +150,67 @@ func (e *engine) extendUnderTop() {
 		}
 	}
 	walk(e.root, 0)
+}
+
+// Reserved is what the system keeps of the window inside its safe area
+// (Context.Reserved), in DIPs.
+type Reserved struct {
+	// Divisions are where the screen divides in two, as the iPhone Duo's
+	// fold while it is half-open: what the app draws should not cross
+	// them, a dialog keeping to one side, a bar standing on one.
+	Divisions []Rect
+	// Occlusions are what the screen hides, as a camera in it.
+	Occlusions []Rect
+	// VerticalBar is the edge the system stands its bars on in a column,
+	// "left" or "right", or "" with them at the top and bottom: a bar of
+	// tabs the app draws stands there too.
+	VerticalBar string
+}
+
+// Reserved returns what the system keeps of the window inside its safe
+// area: on iOS 27.1 and later, the iPhone Duo's fold while it is
+// half-open and its inner screen's camera (UIKit's reserved regions), and
+// the edge its bars stand on in a column (verticalBarEdge). Other systems
+// and devices report none. It is read as a signal is, and changes as they
+// do:
+//
+//	r := c.Reserved()
+//	tabs.Style(s.Dynamic(func() s.Attr {
+//		if r.Get().VerticalBar == "right" {
+//			return s.Of(s.Right(0), s.Top(0), s.Bottom(0), s.Direction(s.Vertical))
+//		}
+//		return s.Of(s.Left(0), s.Right(0), s.Bottom(0))
+//	}))
+func (c *Context) Reserved() Reader[Reserved] {
+	e := c.e
+	if e.reservedSig == nil {
+		e.reservedSig = reactive.NewSignalFunc(e.reservedOf(e.reserved), reservedEqual)
+	}
+	return e.reservedSig
+}
+
+func reservedEqual(a, b Reserved) bool {
+	return a.VerticalBar == b.VerticalBar && slices.Equal(a.Divisions, b.Divisions) && slices.Equal(a.Occlusions, b.Occlusions)
+}
+
+// reservedOf maps what the system keeps to the content's DIPs.
+func (e *engine) reservedOf(in platform.Reserved) Reserved {
+	z := float64(e.zoomFactor())
+	rects := func(v []platform.RectF) []Rect {
+		var r []Rect
+		for _, f := range v {
+			r = append(r, Rect{float32(f.X / z), float32(f.Y / z), float32(f.W / z), float32(f.H / z)})
+		}
+		return r
+	}
+	return Reserved{Divisions: rects(in.Divisions), Occlusions: rects(in.Occlusions), VerticalBar: in.VerticalBar}
+}
+
+// setReserved takes what the system keeps of the window, in its DIPs.
+func (e *engine) setReserved(in platform.Reserved) {
+	e.reserved = in
+	if e.reservedSig != nil {
+		r := e.reservedOf(in)
+		e.handle(func() { e.reservedSig.Set(r) })
+	}
 }
