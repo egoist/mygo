@@ -741,6 +741,22 @@ func (p *VideoPlayer) Position() time.Duration {
 	return p.position()
 }
 
+// NativePlayer returns the native player object of the system's media
+// framework that plays the video (on macOS the objc id of its AVPlayer),
+// or 0 for an engine without one, a decoder player, and a closed player.
+// The engine owns the object and releases it in Close; a caller that
+// keeps it retains it. Control playback through the player, not the
+// object: the engine keeps its own state.
+func (p *VideoPlayer) NativePlayer() uintptr {
+	if p.eng == nil {
+		return 0
+	}
+	if np, ok := p.eng.(media.NativePlayer); ok {
+		return np.NativePlayer()
+	}
+	return 0
+}
+
 func (p *VideoPlayer) position() time.Duration {
 	if p.eng != nil {
 		if p.closed {
