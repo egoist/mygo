@@ -741,17 +741,21 @@ func (p *VideoPlayer) Position() time.Duration {
 	return p.position()
 }
 
-// NativePlayer returns the native player object of the system's media
-// framework that plays the video (on macOS the objc id of its AVPlayer),
-// or 0 for an engine without one, a decoder player, and a closed player.
-// The engine owns the object and releases it in Close; a caller that
-// keeps it retains it. Control playback through the player, not the
-// object: the engine keeps its own state.
+// NativePlayer returns the object of the system's media framework that
+// plays the video, for what MyGo does not wrap, as AVKit's AirPlay picker
+// (AVRoutePickerView), which routes an AVPlayer:
+//
+//   - macOS and iOS: the AVPlayer
+//   - Windows: the IMFMediaEngine
+//   - Linux: GStreamer's playbin, a GstElement
+//
+// It returns 0 in browsers, for a decoder's video, and once the player is
+// closed. The object is borrowed: Close releases it, so retain it (AddRef,
+// gst_object_ref) to keep it longer. Route and observe the video with it,
+// but play, pause and seek with the VideoPlayer, which keeps its own state.
+// Call it on the main thread.
 func (p *VideoPlayer) NativePlayer() uintptr {
-	if p.eng == nil {
-		return 0
-	}
-	if np, ok := p.eng.(media.NativePlayer); ok {
+	if np, ok := p.eng.(media.NativePlayer); ok && !p.closed {
 		return np.NativePlayer()
 	}
 	return 0
