@@ -23,7 +23,8 @@ type buildOptions struct {
 	maxSize       int64             // the most bytes a compiled program may have (-max-size), 0 for no limit
 	pkg           string            // directory of the main package
 	work          string            // for generated files
-	overlay       map[string]string // go build -overlay entries (the frontend)
+	overlay       map[string]string // go build -overlay entries (the frontend / TSX bytecode)
+	tsxPrebuilt   bool              // true when TSX bytecode was prebuilt for production
 }
 
 func runBuild(args []string) error {
@@ -160,6 +161,23 @@ WebAssembly, named by its content: a static site, to serve from anywhere.`)
 	}
 	if opts.overlay, err = frontendFiles(c, opts.pkg, work); err != nil {
 		return err
+	}
+	if c.TSX != nil {
+		t := con.start("Prebuilding TSX bytecode")
+		tsxOverlay, err := tsxBuildFiles(c, opts.pkg, work)
+		if err != nil {
+			return t.end(err, "")
+		}
+		if err := t.end(nil, "Prebuilt TSX bytecode"); err != nil {
+			return err
+		}
+		if opts.overlay == nil {
+			opts.overlay = map[string]string{}
+		}
+		for k, v := range tsxOverlay {
+			opts.overlay[k] = v
+		}
+		opts.tsxPrebuilt = true
 	}
 	if !opts.debug {
 		if err := catalogOverlay(c, work, opts.overlay); err != nil {
@@ -308,7 +326,7 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 				return err
 			}
 			flags := []string{"-trimpath", "-ldflags", ldflags}
-			flags = append(flags, productionTags(opts.debug, updateTags(c)...)...)
+			flags = append(flags, productionTags(opts.debug, append(updateTags(c), opts.extraTags()...)...)...)
 			if overlay != "" {
 				flags = append(flags, "-overlay", overlay)
 			}
@@ -565,6 +583,13 @@ func keepInspector() bool { return os.Getenv("MYGO_INSPECTOR") == "1" }
 // programs that are not packaged apps (package ffi's fetch.go), and HTTP
 // with it: packaged apps carry theirs.
 const noDownloadTag = "mygo_nodownload"
+
+func (o buildOptions) extraTags() []string {
+	if o.tsxPrebuilt {
+		return []string{tsxPrebuiltTag}
+	}
+	return nil
+}
 
 // productionTags returns the -tags of a build: those GOFLAGS sets, which a
 // -tags flag would override, extra, and in a production build the

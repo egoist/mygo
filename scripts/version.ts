@@ -36,6 +36,7 @@ export const pluginPackages = ["plugins/fetch", "plugins/websocket", "plugins/sq
 /** package.json files of the npm packages. */
 const packages = [
   "packages/runtime",
+  "packages/tsx-types",
   ...pluginPackages,
   "packages/cli",
   ...platforms.map((p) => platformDir(p).slice(root.length + 1)),
@@ -113,7 +114,7 @@ if (import.meta.main) {
       const file = join(root, path);
       await writeFile(file, (await readFile(file, "utf8")).replace(pattern, `${decl} = "${v}"`));
     }
-    for (const dir of ["packages/runtime", ...pluginPackages]) {
+    for (const dir of ["packages/runtime", "packages/tsx-types", ...pluginPackages]) {
       const file = join(root, dir, "package.json");
       const pkg = JSON.parse(await readFile(file, "utf8"));
       pkg.version = v;

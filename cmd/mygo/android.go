@@ -196,7 +196,7 @@ func (t *androidToolchain) buildGo(ctx context.Context, c, dc *Config, tk *task,
 	if err != nil {
 		return err
 	}
-	buildFlags := productionTags(opts.debug)
+	buildFlags := productionTags(opts.debug, opts.extraTags()...)
 	if overlay != "" {
 		buildFlags = append(buildFlags, "-overlay", overlay)
 	}

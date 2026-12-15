@@ -134,6 +134,7 @@ func TestConfigTypes(t *testing.T) {
 	property := regexp.MustCompile(`(?m)^  (\w+)\??:`)
 	for name, typ := range map[string]reflect.Type{
 		"Config":                 reflect.TypeFor[Config](),
+		"TSXConfig":              reflect.TypeFor[TSX](),
 		"FileAssociation":        reflect.TypeFor[FileAssociation](),
 		"I18nConfig":             reflect.TypeFor[I18n](),
 		"UpdatesConfig":          reflect.TypeFor[Updates](),

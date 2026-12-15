@@ -119,6 +119,12 @@ What every app has, whether its windows show native UI or web pages.
 layout, input, navigation and accessibility, and a page for each of its
 components, from buttons to tables.
 
+## TSX
+
+- [Writing applications in TSX](tsx.md): native UI in TypeScript and TSX
+  powered by precompiled moejs bytecode, with fine-grained signals and Go
+  interop.
+
 ## Web pages
 
 - [The frontend](frontend.md): how pages load during development and in

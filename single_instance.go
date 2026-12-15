@@ -89,7 +89,7 @@ func (a *Application) RequestSingleInstanceLock() bool {
 	if singleInstanceBySystem {
 		return true
 	}
-	if os.Getenv("MYGO_GENERATE") != "" {
+	if os.Getenv("MYGO_GENERATE") != "" || isGeneratingTSX() {
 		return true // Run will only write the TypeScript client.
 	}
 	singleInstance.Lock()

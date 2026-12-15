@@ -20,8 +20,13 @@ client, named after the directory (src/locales.ts).`)
 	if err != nil {
 		return err
 	}
+	var tsxOut string
 	if *out != "" {
-		c.Bindings = *out
+		if c.Bindings != "" || c.TSX == nil {
+			c.Bindings = *out
+		} else {
+			tsxOut = c.path(*out)
+		}
 	}
 	modules, err := appNativeModules(c, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -32,11 +37,11 @@ client, named after the directory (src/locales.ts).`)
 			return err
 		}
 	}
-	if c.Bindings == "" && c.I18n == nil {
+	if c.Bindings == "" && c.I18n == nil && c.TSX == nil {
 		if len(modules) > 0 {
 			return nil
 		}
-		return fmt.Errorf("the project has no frontend to write a client for: set bindings in %s, or pass -o", c.configName())
+		return fmt.Errorf("the project has no frontend to write a client for: set bindings or tsx in %s, or pass -o", c.configName())
 	}
 	// The accessors come first: the app's Go code calls them.
 	if err := generateI18n(c); err != nil {
@@ -45,6 +50,11 @@ client, named after the directory (src/locales.ts).`)
 	if c.I18n != nil {
 		if dirs := compiledDirs(c); dirs != nil {
 			checkCatalogImported(c, dirs)
+		}
+	}
+	if c.TSX != nil {
+		if err := writeTSXTypes(context.Background(), c, tsxOut); err != nil {
+			return err
 		}
 	}
 	if c.Bindings == "" {
