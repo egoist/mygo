@@ -57,7 +57,7 @@ func TestAccessibilityDescribesCustomTextClient(t *testing.T) {
 	client := &accessClient{text: "A😀bc", selection: TextInputSelection{Range: TextInputRange{Start: 1, End: 3}}}
 	tt := NewTester(func() {
 		Box().Style(style.Width(250), style.Height(80)).Role(RoleTextField).Label("Custom").
-			TextInputClient(client).Placeholder("Your name")
+			TextInputClient(client).TextClientPlaceholder("Your name")
 	}, 300, 100)
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 	field := accessNode(t, tt.h.access, RoleTextField, "Custom")

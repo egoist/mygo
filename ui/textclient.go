@@ -67,9 +67,10 @@ func UTF16Len(s string) int { return platform.UTF16Len(s) }
 // byte, rounding inside a surrogate pair down and clamping to s.
 func UTF16ByteOffset(s string, index int) int { return platform.UTF16ByteOffset(s, max(0, index)) }
 
-// Placeholder shows s while a custom TextInputClient's element is empty, for
-// assistive technology. Built-in text inputs take their own Placeholder.
-func (el Element) Placeholder(s string) Element {
+// TextClientPlaceholder shows s while a custom TextInputClient's element is
+// empty, for assistive technology. Built-in text inputs take their own
+// Placeholder.
+func (el Element) TextClientPlaceholder(s string) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).placeholder = s
 		el.c.e.mark(id, dirtyAccess)
