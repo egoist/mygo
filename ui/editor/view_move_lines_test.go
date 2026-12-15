@@ -20,6 +20,7 @@ func TestViewMoveLines(t *testing.T) {
 		{"insert newline", []Edit{{Start: 4, End: 4, Text: "x\ny"}}, []int{0, -1, 3, 4, 5, 6, 7}, 8},
 		{"delete newline", []Edit{{Start: 5, End: 6}}, []int{0, -1, -1, 2, 3, 4, 5}, 6},
 		{"compensating batch", []Edit{{Start: 4, End: 4, Text: "x\ny"}, {Start: 14, End: 15}}, []int{0, -1, 3, 4, -1, -1, 6}, 7},
+		{"batch shifting after its first edit", []Edit{{Start: 4, End: 4, Text: "x"}, {Start: 10, End: 10, Text: "\n"}}, []int{0, -1, 2, -1, 5, 6, 7}, 8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			buf := NewBuffer(src)
