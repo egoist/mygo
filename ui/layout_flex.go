@@ -714,7 +714,7 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if !n.laid || n.deferred || n.w != w || n.h != h || n.dirty&dirtyLayout != 0 || n.dirty&(dirtyLayout<<16) == 0 {
 		return false
 	}
-	if n.kind != kindBox || n.flags&flagVirtual != 0 || n.dirtyKid == 0 || n.dirtyKid == dirtyKidMany {
+	if n.kind != kindBox || n.flags&flagVirtual != 0 || n.dirtyKid == 0 {
 		return false
 	}
 	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
@@ -727,6 +727,9 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	row := s.Direction == style.Horizontal
 	if needSameHeight && row {
 		return false
+	}
+	if n.dirtyKid == dirtyKidMany {
+		return e.tryTextBatch(id, w, h, needSameHeight, depth)
 	}
 	c := n.dirtyKid
 	for c != 0 && e.n(c).kind == kindGroup {
@@ -2045,4 +2048,42 @@ func stackOffset(a style.Alignment, free float32, rtl bool) float32 {
 		return 0
 	}
 	return 0
+}
+
+// tryTextBatch reuses the single-child checks for a small batch of direct
+// text leaves. Any change of height or new invalidation needs normal flex.
+func (e *engine) tryTextBatch(id nodeID, w, h float32, same bool, depth int) bool {
+	s := e.style(id)
+	sx, sy := s.scrolls()
+	if sx || !sy || s.Direction == style.Horizontal {
+		return false
+	}
+	var kids [16]nodeID
+	count := 0
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		n := e.n(c)
+		if !layoutDirty(n) {
+			continue
+		}
+		if count == len(kids) || n.kind != kindText || n.first != 0 || n.flags != 0 || n.deferred || !n.laid || e.ext[c] != nil {
+			return false
+		}
+		kids[count] = c
+		count++
+	}
+	if count < 2 {
+		return false
+	}
+	for _, c := range kids[:count] {
+		n := e.n(id)
+		n.dirty |= dirtyLayout << 16
+		n.dirtyKid = c
+		if !e.tryFastArrange(id, w, h, same, depth) || layoutDirty(e.n(id)) {
+			n = e.n(id)
+			n.dirty |= dirtyLayout << 16
+			n.dirtyKid = dirtyKidMany
+			return false
+		}
+	}
+	return true
 }
