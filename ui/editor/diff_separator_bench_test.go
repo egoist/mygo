@@ -3,8 +3,8 @@ package editor
 import (
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -90,12 +90,7 @@ func BenchmarkDiffSeparatorScrollReady(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			tt := newFitBench(20_000, tc.layout, false)
 			d := tt.diffs[0]
-			for deadline := time.Now().Add(3 * time.Second); d.Comparing(); {
-				if time.Now().After(deadline) {
-					b.Fatal("background comparison did not finish")
-				}
-				time.Sleep(time.Millisecond)
-			}
+			wait.Until(b, "the background comparison", func() bool { return !d.Comparing() })
 			tt.Frame()
 			hasSeparator := false
 			for k := range d.elems {
