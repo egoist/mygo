@@ -288,8 +288,8 @@ func (r *Router) resolve(target string) (loc, p string, ok bool) {
 	loc = p
 	if u.RawQuery != "" {
 		query := "?" + u.RawQuery
-		if browserHistory != nil {
-			query = browserHistory.query(r.HistoryMode, query)
+		if h := getBrowserHistory(); h != nil {
+			query = h.query(r.HistoryMode, query)
 		}
 		loc += query
 	}
@@ -351,8 +351,8 @@ func (r *Router) Push(target string) {
 	r.at = len(r.entries) - 1
 	r.step = 1
 	r.changed()
-	if browserHistory != nil {
-		browserHistory.pushed(r)
+	if h := getBrowserHistory(); h != nil {
+		h.pushed(r)
 	}
 }
 
@@ -386,8 +386,8 @@ func (r *Router) replace(target string, step int) {
 	}
 	r.step = step
 	r.changed()
-	if browserHistory != nil {
-		browserHistory.replaced(r)
+	if h := getBrowserHistory(); h != nil {
+		h.replaced(r)
 	}
 }
 
@@ -451,17 +451,17 @@ func (r *Router) Go(n int) {
 	at := max(0, min(r.at+n, len(r.entries)-1))
 	if at != r.at {
 		r.step = at - r.at
-		if browserHistory != nil {
-			browserHistory.went(r, at-r.at)
+		if h := getBrowserHistory(); h != nil {
+			h.went(r, at-r.at)
 		}
 		r.at = at
 		r.changed()
 	}
 }
 
-// browserHistory is the browser tab's history, which the first router of
-// a page in a browser follows (router_js.go), nil elsewhere.
-var browserHistory interface {
+// browserHistoryStore is the browser tab's history, which the first router
+// of a page in a browser follows (router_js.go), nil elsewhere.
+type browserHistoryStore interface {
 	query(mode HistoryMode, query string) string
 	claim(r *Router, e *engine)
 	pushed(r *Router)
@@ -766,7 +766,7 @@ func (r *Router) InSystemStack() bool {
 		return true
 	}
 	e := here().e
-	return e != nil && e.touch != nil && e.touch.canStack()
+	return e != nil && e.touch != nil && canStack(e)
 }
 
 // routeView shows the pages at a level: the router's, or those inside a
@@ -844,17 +844,17 @@ func pageStyle() style.Attr {
 func (r *Router) View(fn func(r *Route)) Element {
 	c := cur()
 	linkNavigate, pageHolds = routeLink, routePageHolds
-	startPagePeek = (*routeView).peekStart
 	box := Column().baseStyle(pageStyle())
-	if browserHistory != nil {
-		browserHistory.claim(r, c.e)
+	if h := getBrowserHistory(); h != nil {
+		h.claim(r, c.e)
 	}
 	r.keys(c)
 	newRouteView(c, r, box, nil, fn)
 	if c.e.touch != nil {
 		// Fingers take the pages back, and phones show them as the
 		// system's stack.
-		c.e.touch.router(r)
+		attachRouterSwipe(c.e)
+		attachRouterStack(c.e, r)
 	}
 	return box
 }

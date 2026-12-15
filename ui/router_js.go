@@ -9,7 +9,9 @@ import (
 	"syscall/js"
 )
 
-func init() { browserHistory = &tabHistory{} }
+var defaultTabHistory tabHistory
+
+func getBrowserHistory() browserHistoryStore { return &defaultTabHistory }
 
 // tabHistory is the history of the browser's tab: the router following
 // it keeps its location in the URL and the number of its entry
