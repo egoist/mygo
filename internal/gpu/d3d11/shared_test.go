@@ -241,45 +241,6 @@ func TestRendererLeavesDeviceRetiredByCompositor(t *testing.T) {
 	drawAndCompare(t, "d3d11 after compositor recovery", r, s)
 }
 
-// TestAwaitPrepared checks that AwaitPrepared waits for the device Prepare
-// is making, gives up on one that takes too long, and does not wait where
-// none is being made.
-func TestAwaitPrepared(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	devices.Lock()
-	none := devices.current == nil
-	devices.Unlock()
-	if !none {
-		t.Skip("a renderer holds the device")
-	}
-	if !AwaitPrepared() {
-		t.Error("gave up on a device nothing makes")
-	}
-	makeDevice := newDevice
-	defer func() { newDevice = makeDevice }()
-	release := make(chan struct{})
-	newDevice = func() (*device.Lease, error) {
-		<-release
-		return makeDevice()
-	}
-	made := make(chan struct{})
-	if Prepare(func() { close(made) }) {
-		t.Fatal("Prepare reported a device made where none is")
-	}
-	if awaitPreparedFor(0) {
-		t.Error("reported a device made while it is being made")
-	}
-	close(release)
-	if !awaitPreparedFor(wait.Guard) {
-		t.Error("the device was not made")
-	}
-	wait.For(t, "Prepare to tell", made)
-	if d := takePrepared(); d != nil {
-		releaseDevice(d)
-	}
-}
-
 // TestPrepareMakesTheDevice checks that Prepare makes the device off the
 // main thread where none is (#2688), tells once it is, and that the next
 // renderer draws on it, holding it in Prepare's place, so that it goes with

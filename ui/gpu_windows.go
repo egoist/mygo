@@ -9,7 +9,6 @@ import (
 
 func init() {
 	prepareGPU = func(_ platform.Surface, ready func()) bool { return d3d11.Prepare(ready) }
-	awaitGPU = d3d11.AwaitPrepared
 }
 
 func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {

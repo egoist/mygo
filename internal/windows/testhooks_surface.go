@@ -480,13 +480,6 @@ func TestShowedCloaked(hwnd uintptr) bool {
 	return s != nil && s.showedCloaked
 }
 
-// TestDrawnOnGPU reports whether the first frame of the native UI in the
-// window hwnd reached its surface and a GPU renderer draws its frames.
-func TestDrawnOnGPU(hwnd uintptr) bool {
-	s := surfaceByHandle(hwnd)
-	return s != nil && s.drawn && !s.pixels
-}
-
 // TestSurfaceComposed reports whether the frames of the native UI in the window
 // hwnd show through DirectComposition: in a window without a redirection
 // bitmap, as a flyout's, and over web views.
@@ -495,11 +488,19 @@ func TestSurfaceComposed(hwnd uintptr) bool {
 	return s != nil && s.viaComposition()
 }
 
-// TestHoldReveal has the windows of native UI whose frames show through
-// DirectComposition, or are drawn in memory, stay cloaked after their first
-// frame, as though DWM had not composed it yet (reveal), until release, which restores the
-// wait: those shown meanwhile do not show when timerUncloak would fire
-// either. Both are called on the main thread.
+// TestWindowAnimations has windows of native UI show as though the system's
+// window animations were on, or off, until restore. Both are called on the
+// main thread.
+func TestWindowAnimations(on bool) (restore func()) {
+	prev := windowsAnimate
+	windowsAnimate = func() bool { return on }
+	return func() { windowsAnimate = prev }
+}
+
+// TestHoldReveal has the windows of native UI that show cloaked stay so
+// after their first frame, as though DWM had not composed it yet (reveal),
+// until release, which restores the wait: those shown meanwhile do not show
+// when timerUncloak would fire either. Both are called on the main thread.
 func TestHoldReveal() (release func()) {
 	held := make(chan struct{})
 	prevWait, prevAfter := awaitComposition, uncloakAfter

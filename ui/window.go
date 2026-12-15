@@ -118,14 +118,6 @@ var newGPU = newGPURenderer
 // thread, after GTK's own, and the device off it (#2965).
 var prepareGPU func(s platform.Surface, ready func()) bool
 
-// awaitGPU, where the platform has it, waits until what prepareGPU makes is
-// made, or failed to be, a short while at most, and reports whether it is.
-// Windows sets it, for a window's first frame to draw on the GPU all the
-// same where the device is nearly made: DWM shows a window opening with the
-// frame in its swap chain, but one drawn in memory only after a refresh or
-// more of a blank window (#3746).
-var awaitGPU func() bool
-
 // AttachContent connects the content to a window; package mygo calls it.
 func (v *Content) AttachContent(conn *surface.Conn) {
 	surface.Current = currentConn
@@ -787,8 +779,7 @@ func (h *windowHost) preparesGPU() bool {
 
 // waitGPU reports whether the frame draws in memory while what the GPU
 // renderer needs is made off the main thread, as it may be for the first
-// frame, which then shows the window at once. The first frame waits for it
-// a short while before it does (awaitGPU).
+// frame, which then shows the window at once.
 func (h *windowHost) waitGPU() bool {
 	if h.gpuWaiting || h.gpuAsked {
 		return h.gpuWaiting
@@ -798,7 +789,6 @@ func (h *windowHost) waitGPU() bool {
 		return false
 	}
 	if n := h.conn.Surface.Native(); n == (platform.SurfaceNative{}) || n.Composed ||
-		awaitGPU != nil && (prepareGPU(h.conn.Surface, nil) || awaitGPU()) ||
 		prepareGPU(h.conn.Surface, func() { h.conn.Post(h.gpuReady) }) {
 		return false
 	}

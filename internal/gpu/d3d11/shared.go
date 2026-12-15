@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"sync"
-	"time"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/gpu"
@@ -212,33 +211,6 @@ func awaitPrepared() {
 // awaitingPrepared tells that a renderer waits for the device Prepare is
 // making; tests replace it.
 var awaitingPrepared = func() {}
-
-// awaitPreparedMost is how long AwaitPrepared waits: the device takes 30 to
-// 80 ms on most machines, part of which went by since Prepare, as the
-// window and its content were made.
-const awaitPreparedMost = 150 * time.Millisecond
-
-// AwaitPrepared waits until the device Prepare is making, if it is, is made
-// or failed to be, awaitPreparedMost at most, and reports whether none is
-// being made any more: a renderer made now does not wait.
-func AwaitPrepared() bool { return awaitPreparedFor(awaitPreparedMost) }
-
-func awaitPreparedFor(most time.Duration) bool {
-	prepared.Lock()
-	done := prepared.done
-	prepared.Unlock()
-	if done == nil {
-		return true
-	}
-	timer := time.NewTimer(most)
-	defer timer.Stop()
-	select {
-	case <-done:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
 
 // takePrepared returns the device Prepare made, with the count it holds of
 // it, for the renderer the caller makes; nil when there is none.

@@ -5302,28 +5302,24 @@ closed window is retained.
     Windows sends it `WM_PAINT` all the same, and uncloaks it after the
     one whose frame reached the surface (`platform.FirstFrameSurface`),
     or a second after it was shown without one (a timer, which only an
-    idle main thread lets fire); a refresh of DWM between the present and
-    its frame showing shows the background under the surface
-    (`fillUnder`). A window whose frames show through DirectComposition
-    (no redirection bitmap, as a flyout's, or web views over the frames)
-    has no pixels of its own there, and DWM would show it black for a
-    refresh or more: it stays cloaked until DWM composed the frame
+    idle main thread lets fire). A frame, presented or painted with GDI,
+    reaches DWM a refresh or more after the window, which would show
+    without it, so the window stays cloaked until DWM composed the frame
     (`DwmFlush` on a goroutine, within four refreshes at 60 Hz), then
-    uncloaks on the main thread (#1591). A window made hidden gets no
-    `WM_PAINT`: its first frame is drawn while it is hidden
-    (`drawHidden`), which makes it ready to show. With that frame in the
-    swap chain, drawn by the GPU (the first present waits for it), the
-    window uncloaks before it shows, as DWM plays its open animation
-    only for a window that is not cloaked as it shows. A frame drawn in
-    memory cannot show that way: GDI draws nothing in a hidden window,
-    and what it draws as the window becomes visible reaches DWM a
-    refresh or more after the window, blank until then (#3746). That
-    window shows cloaked, and uncloaks once DWM composed the frame, with
-    no animation. So the first frame waits for the Direct3D device, made
-    off the main thread from the time the content is attached, 150 ms at
-    most (`d3d11.AwaitPrepared`), and is drawn in memory only where the
-    driver takes longer. A present that DXGI reports occluded leaves the
-    next frame to draw whole. Resizing the buffers takes DWM longer
+    uncloaks on the main thread (#1591, #3746). A window made hidden gets
+    no `WM_PAINT`: its first frame is drawn while it is hidden
+    (`drawHidden`), which makes it ready to show. It uncloaks right before
+    it shows, as DWM plays its open animation only for a window that is
+    not cloaked then (#3634); the animation fades it in, with its frame.
+    Only where the user turned window animations off does it show cloaked,
+    and uncloak as above. A frame drawn in memory while the window was
+    hidden, as the first is while the Direct3D device is made, is held and
+    painted as the window shows (`paintHidden`). GDI refuses, without an
+    error, pixels in memory that spans two reservations, as Go's heap has
+    every 4 MB on Windows: the rasterizer's are outside the heap
+    (`allocPixels`), and a frame GDI refuses is drawn from a DIB section
+    (`setDIBits`). A present that DXGI reports occluded leaves the next
+    frame to draw whole. Resizing the buffers takes DWM longer
     than a frame for a window about as large as a 4K screen, so while
     the window changes size the swap chain has three buffers a quarter
     larger than the window, until a frame a second after the last change,

@@ -944,8 +944,8 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		// comes before the window changes, and not from SetWindowPos.
 		if f := (*windowPos)(native(lp)).Flags; f&(swpShowWindow|swpHideWindow) != 0 && w.surface != nil {
 			if f&swpShowWindow != 0 {
-				// Visible now, so GDI draws into it: the frame drawn while
-				// it was hidden is there once it uncloaks (showDrawn).
+				// Visible now, before DWM composes it: the frame drawn
+				// while it was hidden shows as it does.
 				w.surface.paintHidden()
 			}
 			w.surface.tellOcclusion()
@@ -1496,10 +1496,9 @@ func (w *window) focusable() bool {
 }
 
 // readyToShow readies a window of native UI, hidden and cloaked, to show
-// its first frame, uncloaked when the GPU drew it, which DWM animates
-// (surface.showDrawn), and returns what to do once it is shown, if
-// anything. ok is false when the first frame, drawn now
-// (surface.drawFirst), closed the window.
+// its first frame uncloaked, which DWM animates (surface.showDrawn), and
+// returns what to do once it is shown, if anything. ok is false when the
+// first frame, drawn now (surface.drawFirst), closed the window.
 func (w *window) readyToShow() (shown func(), ok bool) {
 	s := w.surface
 	if s == nil || !s.cloaked || w.IsVisible() {

@@ -414,52 +414,6 @@ func TestClosedWindowKeepsNoFrame(t *testing.T) {
 	runtime.KeepAlive(h)
 }
 
-// Where the platform waits for the device (awaitGPU), the first frame draws
-// with the GPU once it is made meanwhile, and in memory when it takes
-// longer, the window drawn again with the GPU once it is made.
-func TestFirstFrameAwaitsTheDevice(t *testing.T) {
-	prepare, await := prepareGPU, awaitGPU
-	t.Cleanup(func() { prepareGPU, awaitGPU = prepare, await })
-	for _, inTime := range []bool{true, false} {
-		made, waits := false, 0
-		var ready []func()
-		prepareGPU = func(_ platform.Surface, fn func()) bool {
-			if !made && fn != nil {
-				ready = append(ready, fn)
-			}
-			return made
-		}
-		awaitGPU = func() bool {
-			waits++
-			made = inTime
-			return made
-		}
-		gpu := &testGPU{}
-		h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) { return gpu, nil })
-		var posted []func()
-		h.conn.Post = func(fn func()) { posted = append(posted, fn) }
-		frame()
-		if inTime {
-			if s.pixels != 0 || gpu.frames != 1 || len(ready) != 0 {
-				t.Errorf("made in time: %d frames in memory, %d on the GPU, %d waiting for it", s.pixels, gpu.frames, len(ready))
-			}
-			continue
-		}
-		if s.pixels != 1 || gpu.frames != 0 || len(ready) != 1 {
-			t.Fatalf("not made in time: %d frames in memory, %d on the GPU, %d waiting for it", s.pixels, gpu.frames, len(ready))
-		}
-		made = true
-		ready[0]()
-		for _, fn := range posted {
-			fn()
-		}
-		frame()
-		if s.pixels != 1 || gpu.frames != 1 || waits != 1 {
-			t.Errorf("once made: %d frames in memory, %d on the GPU, waited %d times", s.pixels, gpu.frames, waits)
-		}
-	}
-}
-
 // bitmapView returns a view that shows bm as an image and draws it.
 func bitmapView(bm *Bitmap) func() {
 	return func() {
@@ -598,9 +552,6 @@ func (s *composedSurface) Native() platform.SurfaceNative {
 func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
 	made := false
 	var asked []func()
-	await := awaitGPU
-	awaitGPU = nil // no wait for it first (TestFirstFrameAwaitsTheDevice)
-	t.Cleanup(func() { awaitGPU = await })
 	prepareGPU = func(_ platform.Surface, ready func()) bool {
 		if !made {
 			asked = append(asked, ready)
