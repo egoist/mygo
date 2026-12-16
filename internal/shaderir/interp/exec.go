@@ -117,6 +117,9 @@ func (c *compiler) stmt(fn *function, st *shaderir.Stmt) stmt {
 			return runBlock(s, els)
 		}
 	case shaderir.For:
+		if last := c.lastInterval(fn, st); last != nil {
+			return last
+		}
 		return c.loop(fn, st)
 	case shaderir.Continue:
 		return func(*state) control { return continueLoop }
