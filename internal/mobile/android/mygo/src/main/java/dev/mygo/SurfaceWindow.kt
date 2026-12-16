@@ -558,8 +558,9 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             }
         }
 
-        // A mouse's pointer hovers.
+        // A mouse's pointer hovers, or TalkBack's finger explores.
         override fun onHoverEvent(e: MotionEvent): Boolean {
+            explore(e)
             val d = density
             val phase = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) "cancel" else "move"
             val kind = when (e.getToolType(0)) {
@@ -946,6 +947,27 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The element TalkBack's cursor is on. */
     private var accessFocus = View.NO_ID
 
+    /** The element under the finger exploring by touch. */
+    private var explored = View.NO_ID
+
+    /**
+     * Tells TalkBack the element under the finger exploring by touch, as
+     * ExploreByTouchHelper does: it moves its cursor there, which its double
+     * tap presses. Without it, the cursor stays where it was, and the double
+     * tap presses that element instead, or nothing.
+     */
+    private fun explore(e: MotionEvent) {
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        if (!am.isTouchExplorationEnabled) return
+        val id = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) View.NO_ID
+            else Node.at(tree(), e.x, e.y, density)?.id?.toInt() ?: View.NO_ID
+        if (id == explored) return
+        val old = explored
+        explored = id
+        if (id != View.NO_ID) sendVirtual(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        if (old != View.NO_ID) sendVirtual(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+    }
+
     private fun sendVirtual(id: Int, type: Int) {
         // The constructor with a type is API 30, obtain what came before.
         @Suppress("DEPRECATION")
@@ -1095,6 +1117,14 @@ class Node(
                 out.add(n)
             }
             return out
+        }
+
+        /**
+         * The element at x, y in pixels: the last that holds the point, as
+         * children come after their parents and are drawn over them.
+         */
+        fun at(nodes: List<Node>, x: Float, y: Float, density: Double): Node? = nodes.lastOrNull {
+            x >= it.x * density && x < (it.x + it.w) * density && y >= it.y * density && y < (it.y + it.h) * density
         }
     }
 }
