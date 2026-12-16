@@ -69,7 +69,7 @@ func runInit(args []string) error {
 	if *tmpl == nativeTemplate {
 		return initNative(dir, data, *local)
 	}
-	data.Runtime, data.CLI, data.Mygo, data.ConfigImport = "^"+version, "^"+version, "mygo", "mygo-cli"
+	data.Runtime, data.CLI, data.Mygo, data.ConfigImport = version, version, "mygo", "mygo-cli"
 	if *local != "" {
 		// The packages of the local checkout, like the Go module, and its
 		// CLI, which go run builds from the replaced module.
