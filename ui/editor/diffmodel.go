@@ -558,20 +558,97 @@ func (d *diffModel) redo(from, to int, touched []bool) bool {
 		h.A0, h.A1, h.B0, h.B1 = h.A0+shift, h.A1+shift, h.B0+shift, h.B1+shift
 	}
 	hunks := append(append(append([]diff.Hunk{}, before...), mid...), after...)
-	d.hunks = d.dropAlike(pairLastLines(d.oldText, d.newText, mergeHunks(hunks)))
+	d.hunks = d.dropAlike(pairLastLines(d.oldText, d.newText, mergeHunks(hunks)), newFrom, newTo)
 	d.version++
 	d.words = nil
 	return true
 }
 
-// dropAlike drops the hunks between which the texts are alike, line by
-// line. A line deleted from a run of lines alike shows anywhere in the
-// run, so the edit that puts it back may be compared without its hunk,
-// and would leave a line added and another deleted.
-func (d *diffModel) dropAlike(hs []diff.Hunk) []diff.Hunk {
-	out := hs[:0]
-	for i := 0; i < len(hs); i++ {
-		if k := d.alikeTo(hs, i); k >= 0 {
+// dropAlike drops hunks overlapping [from, to] in the new text between
+// which the texts are alike, line by line. A line deleted from a run of
+// lines alike shows anywhere in the run, so the edit that puts it back
+// may be compared without its hunk, and would leave a line added and
+// another deleted.
+func (d *diffModel) dropAlike(hs []diff.Hunk, from, to int) []diff.Hunk {
+	if len(hs) == 0 {
+		return hs
+	}
+	hi := sort.Search(len(hs), func(i int) bool { return hs[i].B0 > to })
+	if hi == 0 {
+		return hs
+	}
+	lo := sort.Search(len(hs), func(i int) bool { return hs[i].B1 >= from })
+	if lo == len(hs) {
+		return hs
+	}
+	// Only a span hs[i..k] with i < hi, k >= lo and the same old-new offset
+	// before i and after k can have become alike; for each i, only the first
+	// k >= i with that offset can succeed, as any later k crosses the same
+	// lines.
+	nOld, nNew := d.comparedLines(d.oldText), d.comparedLines(d.newText)
+	if len(hs) <= 16 {
+		out := hs[:0]
+		for i := 0; i < len(hs); i++ {
+			if i >= hi {
+				if len(out) == i {
+					return hs
+				}
+				return append(out, hs[i:]...)
+			}
+			off := hs[i].A0 - hs[i].B0
+			k := -1
+			for j := i; j < len(hs); j++ {
+				if hs[j].A1-hs[j].B1 == off {
+					k = j
+					break
+				}
+			}
+			if k >= lo && d.spanAlike(hs[i], hs[k], nOld, nNew) {
+				i = k
+				continue
+			}
+			out = append(out, hs[i])
+		}
+		return out
+	}
+	seen := make(map[int]int, min(len(hs)-lo, 64))
+	var match []int // match[i] = k + 1, or 0 for none
+	first := hi
+	record := func(k, m int) {
+		if match == nil {
+			match = make([]int, hi)
+		}
+		match[k] = m + 1
+		first = k
+	}
+	for k := len(hs) - 1; k >= lo; k-- {
+		seen[hs[k].A1-hs[k].B1] = k
+		if k < hi {
+			if m, ok := seen[hs[k].A0-hs[k].B0]; ok {
+				record(k, m)
+			}
+		}
+	}
+	for k := lo - 1; k >= 0 && len(seen) > 0; k-- {
+		delete(seen, hs[k].A1-hs[k].B1)
+		if k < hi {
+			if m, ok := seen[hs[k].A0-hs[k].B0]; ok {
+				record(k, m)
+			}
+		}
+	}
+	if match == nil {
+		return hs
+	}
+	out := hs[:first]
+	for i := first; i < len(hs); i++ {
+		if i >= hi {
+			if len(out) == i {
+				return hs
+			}
+			return append(out, hs[i:]...)
+		}
+		if k := match[i] - 1; k >= 0 && d.spanAlike(hs[i], hs[k], nOld, nNew) {
 			i = k
 			continue
 		}
@@ -580,23 +657,19 @@ func (d *diffModel) dropAlike(hs []diff.Hunk) []diff.Hunk {
 	return out
 }
 
-// alikeTo returns the first hunk, from i on, to whose end the texts are
-// alike from where hunk i starts, or -1.
-func (d *diffModel) alikeTo(hs []diff.Hunk, i int) int {
-	nOld, nNew := d.oldText.LineCount(), d.newText.LineCount()
-	a, b := hs[i].A0, hs[i].B0
-	for k := i; k < len(hs); k++ {
-		for a < hs[k].A1 || b < hs[k].B1 {
-			if a >= nOld || b >= nNew || !d.alike(d.oldText, a, d.newText, b) {
-				return -1
-			}
-			a, b = a+1, b+1
-		}
-		if a-b == hs[k].A1-hs[k].B1 {
-			return k
+// spanAlike reports whether the old and new texts are alike line by line
+// from the start of first to the end of last, which share the same
+// old-new offset.
+func (d *diffModel) spanAlike(first, last diff.Hunk, nOld, nNew int) bool {
+	if last.A1 > nOld || last.B1 > nNew {
+		return false
+	}
+	for a, b := first.A0, first.B0; a < last.A1; a, b = a+1, b+1 {
+		if !d.alike(d.oldText, a, d.newText, b) {
+			return false
 		}
 	}
-	return -1
+	return true
 }
 
 // pairLastLines pairs the empty line after the new text's final newline
