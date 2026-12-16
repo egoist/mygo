@@ -112,3 +112,74 @@ func TestDiffCarryPastEditComparedWhole(t *testing.T) {
 		t.Fatalf("after the comparison: comparing %v, hunks %v, want %v", d.Comparing(), got, want)
 	}
 }
+
+// A line deleted from a run of lines alike shows anywhere in the run, far
+// from where the edit that puts it back is: it leaves no hunks.
+func TestDiffUndoneAmongRepeatedLines(t *testing.T) {
+	for _, eol := range []bool{false, true} {
+		for _, c := range []struct{ name, unit string }{
+			{"line", "\t0,\n"},
+			{"block", "{\n\tx()\n}\n"},
+		} {
+			for at := range 12 {
+				head, tail := "start\n", "end\n"
+				old := head + strings.Repeat(c.unit, 12) + tail
+				m := &diffModel{}
+				m.set(NewBuffer(old), NewBuffer(old), eol, false)
+				m.update()
+				start := len(head) + at*len(c.unit)
+				m.new.Edit(Edit{Start: start, End: start + len(c.unit)})
+				m.update()
+				if add, del := m.stats(); add != 0 || del != strings.Count(c.unit, "\n") {
+					t.Fatalf("%s %d, eol %v: deleted +%d -%d", c.name, at, eol, add, del)
+				}
+				m.new.Edit(Edit{Start: start, End: start, Text: c.unit})
+				m.update()
+				if len(m.hunks) != 0 {
+					t.Errorf("%s %d, eol %v: hunks %v after the line is back, want none", c.name, at, eol, m.hunks)
+				}
+				// And a line added, then deleted again.
+				m.new.Edit(Edit{Start: start, End: start, Text: c.unit})
+				m.update()
+				m.new.Edit(Edit{Start: len(head), End: len(head) + len(c.unit)})
+				m.update()
+				if len(m.hunks) != 0 {
+					t.Errorf("%s %d, eol %v: hunks %v after the line added is gone, want none", c.name, at, eol, m.hunks)
+				}
+			}
+		}
+	}
+}
+
+// Edits undone leave no hunks, whatever lines they touched.
+func TestDiffUndoneLeavesNoHunks(t *testing.T) {
+	lines := []string{"", "}", "\tx()", "a", "a"}
+	for seed := range uint64(6000) {
+		r := rand.New(rand.NewPCG(seed, 9))
+		ls := make([]string, 1+r.IntN(14))
+		for i := range ls {
+			ls[i] = lines[r.IntN(len(lines))]
+		}
+		old := strings.Join(ls, "\n")
+		m := &diffModel{}
+		m.set(NewBuffer(old), NewBuffer(old), seed%2 == 0, false)
+		m.update()
+		var undo []Edit
+		for range 1 + r.IntN(4) {
+			cur := m.new.String()
+			from := r.IntN(len(cur) + 1)
+			to := min(len(cur), from+r.IntN(5))
+			text := []string{"", "a", "\n", "\n\n", "}\n", "\n}"}[r.IntN(6)]
+			undo = append(undo, Edit{Start: from, End: from + len(text), Text: cur[from:to]})
+			m.new.Edit(Edit{Start: from, End: to, Text: text})
+			m.update()
+		}
+		for _, e := range slices.Backward(undo) {
+			m.new.Edit(e)
+			m.update()
+		}
+		if m.new.String() != old || len(m.hunks) != 0 {
+			t.Fatalf("seed %d: hunks %v with %q undone to %q, want none", seed, m.hunks, old, m.new.String())
+		}
+	}
+}

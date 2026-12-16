@@ -454,12 +454,14 @@ func (d *diffModel) count(r rope.Text) int {
 }
 
 // sameLine reports whether lines a and b of r compare as the same.
-func (d *diffModel) sameLine(r rope.Text, a, b int) bool {
-	last := r.LineCount() - 1
-	if d.eol && (a < last) != (b < last) {
+func (d *diffModel) sameLine(r rope.Text, a, b int) bool { return d.alike(r, a, r, b) }
+
+// alike reports whether line a of ra and line b of rb compare as the same.
+func (d *diffModel) alike(ra rope.Text, a int, rb rope.Text, b int) bool {
+	if d.eol && (a < ra.LineCount()-1) != (b < rb.LineCount()-1) {
 		return false
 	}
-	x, y := r.Line(a), r.Line(b)
+	x, y := ra.Line(a), rb.Line(b)
 	return x == y || d.ignoreWhitespace && withoutLineWhitespace(x) == withoutLineWhitespace(y)
 }
 
@@ -556,10 +558,45 @@ func (d *diffModel) redo(from, to int, touched []bool) bool {
 		h.A0, h.A1, h.B0, h.B1 = h.A0+shift, h.A1+shift, h.B0+shift, h.B1+shift
 	}
 	hunks := append(append(append([]diff.Hunk{}, before...), mid...), after...)
-	d.hunks = pairLastLines(d.oldText, d.newText, mergeHunks(hunks))
+	d.hunks = d.dropAlike(pairLastLines(d.oldText, d.newText, mergeHunks(hunks)))
 	d.version++
 	d.words = nil
 	return true
+}
+
+// dropAlike drops the hunks between which the texts are alike, line by
+// line. A line deleted from a run of lines alike shows anywhere in the
+// run, so the edit that puts it back may be compared without its hunk,
+// and would leave a line added and another deleted.
+func (d *diffModel) dropAlike(hs []diff.Hunk) []diff.Hunk {
+	out := hs[:0]
+	for i := 0; i < len(hs); i++ {
+		if k := d.alikeTo(hs, i); k >= 0 {
+			i = k
+			continue
+		}
+		out = append(out, hs[i])
+	}
+	return out
+}
+
+// alikeTo returns the first hunk, from i on, to whose end the texts are
+// alike from where hunk i starts, or -1.
+func (d *diffModel) alikeTo(hs []diff.Hunk, i int) int {
+	nOld, nNew := d.oldText.LineCount(), d.newText.LineCount()
+	a, b := hs[i].A0, hs[i].B0
+	for k := i; k < len(hs); k++ {
+		for a < hs[k].A1 || b < hs[k].B1 {
+			if a >= nOld || b >= nNew || !d.alike(d.oldText, a, d.newText, b) {
+				return -1
+			}
+			a, b = a+1, b+1
+		}
+		if a-b == hs[k].A1-hs[k].B1 {
+			return k
+		}
+	}
+	return -1
 }
 
 // pairLastLines pairs the empty line after the new text's final newline
