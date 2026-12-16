@@ -308,6 +308,8 @@ type viewState struct {
 	cur    *blockRow
 	// anchor is an anchor to scroll to once the document has it.
 	anchor string
+	// headings follows the top-level headings once an app asks for them.
+	headings *ui.Signal[[]Heading]
 	// fmOpen says the block of front matter is open (EnableFrontmatter).
 	fmOpen *ui.Signal[bool]
 	// fmShown says Block made the front matter, which without
@@ -455,6 +457,7 @@ func (st *viewState) update(text string, streaming bool) {
 	// comparison scans the shown prefix.
 	edited := st.reveal.shown > len(text) || !strings.HasPrefix(text, st.reveal.src[:st.reveal.shown])
 	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal, edited)
+	wasStreaming := st.doc.Streaming()
 	st.doc.SetStreaming(streaming || revealing)
 	old := st.doc.Source()
 	extended := !edited || strings.HasPrefix(text, old)
@@ -481,6 +484,9 @@ func (st *viewState) update(text string, streaming bool) {
 	st.texts = st.texts[:0]
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
+	if st.headings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
+		st.headings.Set(st.topHeadings())
+	}
 	if st.synced != nil {
 		st.synced.Set(st.pass)
 	}
@@ -1516,31 +1522,6 @@ func (st *viewState) anchorNamed(name string) int {
 		}
 	}
 	return st.headingNamed(name)
-}
-
-// headingNamed returns the heading whose anchor, as GitHub makes it, is
-// name, or -1: headings of the same slug after the first take -1, -2 and
-// on, in document order, skipping one another heading already has.
-func (st *viewState) headingNamed(name string) int {
-	d := st.doc
-	name = strings.ToLower(name)
-	seen := map[string]int{}
-	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind != parser.Heading {
-			continue
-		}
-		slug := Slug(parser.PlainText(d.Inlines(i)))
-		anchor := slug
-		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
-			seen[slug]++
-			anchor = slug + "-" + itoa(seen[slug])
-		}
-		seen[anchor] = 0
-		if anchor == name {
-			return i
-		}
-	}
-	return -1
 }
 
 // scrollToBlock scrolls the containers around the view to show block i:
