@@ -147,6 +147,33 @@ func TestRouterSwipePageSlide(t *testing.T) {
 	}
 }
 
+func TestRouteSwipeBack(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	r := NewRouter("/home")
+	r.Transition = PageFade
+	tt := phoneTester(nil, func() {
+		r.View(func(rt *Route) {
+			if rt.Match("/detail") {
+				rt.Transition(PageSlide)
+				rt.Animation(Animation{Duration: time.Second, Ease: Linear})
+			}
+			Text(rt.Path())
+		})
+	}, 400, 400)
+	defer tt.Close()
+	r.Push("/detail")
+	tt.Advance(time.Second)
+	swipeFrom(tt, 110)
+	if x := shownX(tt, "/detail"); x != 100 {
+		t.Fatalf("following the finger at %v, want 100", x)
+	}
+	tt.FingerCancel()
+	tt.Advance(500 * time.Millisecond)
+	if x := shownX(tt, "/detail"); x < 45 || x > 55 {
+		t.Errorf("halfway back after cancelling at %v, want about 50", x)
+	}
+}
+
 // Without a page to go back to, an edge swipe is any other finger; with
 // one that doesn't slide (PageNone), it goes back as it lifts, showing
 // nothing beneath.
@@ -424,5 +451,30 @@ func TestRouterSwipeElementDirection(t *testing.T) {
 	tt2.FingerUp(Point{300, 200})
 	if r2.Path() != "/a" {
 		t.Fatalf("LTR subtree past half from left edge: at %s", r2.Path())
+	}
+}
+
+// A Tester's window follows fingers from the first one, after its view was
+// made: a Router shown before takes the swipe back too.
+func TestRouterSwipeBackFirstFinger(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	r := NewRouter("/a")
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			Text("page " + rt.Path())
+			Box().Style(fillStyle)
+		})
+	}, 400, 400)
+	r.Push("/a/b")
+	tt.Advance(time.Second)
+	swipeFrom(tt, 300)
+	if v := r.views[0]; v.peek == nil {
+		t.Error("the page does not follow the first finger")
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.FingerUp(Point{300, 200})
+	tt.Advance(time.Second)
+	if r.Path() != "/a" {
+		t.Errorf("swiped back: at %s", r.Path())
 	}
 }

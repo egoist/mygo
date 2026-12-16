@@ -157,7 +157,7 @@ func ShortcutRecorder(value *Signal[KeyShortcut]) *ShortcutRecorderElement {
 	e := c.e
 	lk := recorderLooksOf()
 	r := &shortcutRecorder{c: c, value: value, recording: NewSignal(false), held: NewSignal(Modifiers(0)),
-		refused: NewSignal(""), empty: NewSignal(l10n.RecordShortcut())}
+		refused: NewSignal(""), empty: NewSignal(l10n.RecordShortcut()).OwnedWrite()} // Placeholder sets it in the view
 	w, _ := e.recorder.(*recorderWindow)
 	if w == nil {
 		w = &recorderWindow{}
@@ -179,6 +179,7 @@ func ShortcutRecorder(value *Signal[KeyShortcut]) *ShortcutRecorderElement {
 	}
 	row := c.add(kindBox).baseStyle(lk.row)
 	el := &ShortcutRecorderElement{Element: row, r: r}
+	e.x(row.id).setPlaceholder = r.empty.Set
 	shown := func() string {
 		if r.recording.Get() {
 			if s := r.refused.Get(); s != "" {

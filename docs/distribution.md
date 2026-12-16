@@ -82,6 +82,11 @@ Beside it, the same name with `-dev` (`resources/icon-dev.png`) is the icon
 of the development app that `mygo dev` builds, when it exists, to tell it
 from the app in the Dock or the taskbar; it does not ship with the app.
 
+On Windows, set `windows.icon` to an `.ico` file, such as `art/app.ico`, to
+draw the small taskbar sizes separately. The executable, installer and
+uninstaller use its images in place of the ones rendered from the PNG.
+`mygo dev` uses `art/app-dev.ico` beside it when present.
+
 On macOS, `macos.icon` adds an asset catalog, which macOS prefers to the
 `.icns`: an `Assets.car` compiled with `actool`, whose app icon is named
 `AppIcon` (or what `macos.infoPlist` sets as `CFBundleIconName`), or an
@@ -523,6 +528,11 @@ adds a second copy of them to the Share menu. Once the built app has run,
 `pluginkit -m -i com.example.app.share` shows whether macOS found the
 extension.
 
+On iOS, app extensions — a WidgetKit widget, an ActivityKit Live Activity's
+widget or a Network Extension's packet tunnel — are flat bundles in the
+app's `PlugIns/`, each with a provisioning profile of its own. They go in
+[`ios.extensions`](mobile/building.md#app-extensions).
+
 ### The Mac App Store
 
 App Review may reject an app that uses private API. MyGo reaches a few of
@@ -802,10 +812,11 @@ recommended too. The Arch Linux recommends may carry a reason after a
 colon, as the `optdepends` of a PKGBUILD do.
 
 Every app recommends the system keyring for its secrets (`libsecret-1-0`
-on Debian, `libsecret-1.so.0` on RPM, `libsecret` on Arch Linux) and the
-tray icon for its indicator (`libayatana-appindicator3-1`,
-`libayatana-appindicator3.so.1` and `libayatana-appindicator`), which most
-desktops have already.
+on Debian, `libsecret-1.so.0` on RPM, `libsecret` on Arch Linux), which
+most desktops have already. A tray icon needs no library: the app serves it
+on the session bus as a StatusNotifierItem, which the desktop's panel
+shows (KDE Plasma and most panels do; GNOME needs the AppIndicator
+extension, which Ubuntu ships).
 An app that shows no web page, in a window or a `ui.WebView`, as an app of
 [native UI](native.md), needs GTK alone: `webview: false` leaves WebKitGTK
 out of its packages, and out of what `install.sh` and `mygo doctor` (in the
@@ -877,7 +888,7 @@ the archive holds the original. Its fields come from the configuration:
 | `url` | `homepage` in package.json, else the repository of `updates.github` |
 | `license` | `license` in mygo.json, else in package.json, else `LicenseRef-custom` |
 | `depends` | `gtk4>=1:4.14` and, unless `linux.webview` is `false`, `webkitgtk-6.0`, then `linux.depends.arch`, or when `linux.depends` is a list of Debian packages, the Arch Linux packages of those MyGo knows, as `libnotify` of `libnotify4`; the build warns about a Debian package it knows no Arch Linux package for, and leaves it out |
-| `optdepends` | the packages the app recommends: those its own packages recommend, with the reason after a colon, and the system keyring and the tray icon |
+| `optdepends` | the packages the app recommends: those its own packages recommend, with the reason after a colon, and the system keyring |
 
 `-upload` leaves the PKGBUILD out: it packages the archive next to it, and
 every architecture has its own. Copy it, with the icons, next to the

@@ -169,7 +169,7 @@ func matchSegments(pattern, name []string) bool {
 // validPattern reports whether p is a pattern of resourcesExclude:
 // segments that path.Match takes, or **, between single slashes.
 func validPattern(p string) bool {
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		if seg == "" || seg == "." || seg == ".." || strings.Contains(seg, `\`) {
 			return false
 		}
@@ -219,6 +219,10 @@ func (c *Config) resourcesWith(goos, goarch string, natives []source, reserved .
 	if icon := c.devIcon(); icon != "" {
 		devIcon = filepath.Clean(c.path(icon))
 	}
+	devICO := ""
+	if icon := c.Windows.Icon; icon != "" {
+		devICO = filepath.Clean(c.path(devIconPath(icon)))
+	}
 	for _, e := range entries {
 		name, path := e.Name(), filepath.Join(dir, e.Name())
 		// The sweep of resources/ takes the top level as it is: a hidden
@@ -227,7 +231,7 @@ func (c *Config) resourcesWith(goos, goarch string, natives []source, reserved .
 		if hiddenName(name) || m.filter.excludes(path, isDir(path)) {
 			continue
 		}
-		if filepath.Clean(path) == devIcon {
+		if clean := filepath.Clean(path); clean == devIcon || clean == devICO {
 			continue // the development app's icon, which no app reads
 		}
 		if _, _, ok := platformDir(name); ok {
@@ -853,8 +857,7 @@ func syncEntry(path, target, tmp string, info fs.FileInfo) error {
 			}
 		}
 		if err := renameResource(f.Name(), target); err != nil {
-			var link *os.LinkError
-			if errors.As(err, &link) {
+			if link, ok := errors.AsType[*os.LinkError](err); ok {
 				err = link.Err
 			}
 			return &resourceInUseError{path, target, err}

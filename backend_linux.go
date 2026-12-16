@@ -9,6 +9,8 @@ import (
 
 func newBackend() platform.Backend { return linux.New() }
 
+func systemFileManager() platform.FileManager { return linux.FileManager{} }
+
 func linkContentRules() { linux.LinkContentRules() }
 
 func linkDownloadControls(progress platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {
@@ -28,5 +30,9 @@ func linkDMABUFProbe() { linux.LinkDMABUFProbe() }
 func linkTrays() { linux.LinkTrays() }
 
 var openProxyStore = linux.NewProxyDataStore
+
+func launchExecutable(path string, options platform.LaunchOptions, done func(error)) {
+	done(linux.LaunchExecutable(path, options))
+}
 
 func supportsSessionProxy() bool { return true }
