@@ -18,8 +18,12 @@ type TesterOptions struct {
 	// ReduceMotion starts with the desktop asking for less motion
 	// (SetReduceMotion), as Preferences.ReduceMotion does: either asks.
 	ReduceMotion bool
-	// Now is the time the Tester's clock starts at, which only Advance
-	// moves: the same in every run, so that a drawing that reads the time
+	// Now is the time the Tester's clock starts at. Advance moves it by
+	// its argument plus one frame (16 ms); every Frame, and every input
+	// step (Click, Key, Type, MoveTo, Resize, SetDark, ...), which ends
+	// with a Frame, moves it 16 ms too. An input's handler runs at the
+	// time before its frame, and Advance(d) moves it d plus one frame.
+	// The same in every run, so that a drawing that reads the time
 	// (Painter.Now, Context.Now) draws the same pixels. The zero time
 	// starts it where NewTester does.
 	Now time.Time
