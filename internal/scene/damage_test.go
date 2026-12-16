@@ -330,6 +330,10 @@ func TestDifferSameOpAndGlyphFields(t *testing.T) {
 		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpFill, Rect: rect, Border: Uniform(1), BorderColor: Color{A: 255}}}},
 		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpFill, Rect: rect, Border: Uniform(1), BorderColor: Color{A: 255}, Dashed: true}}},
 		true)
+	checkDiff("fill borderPaint without border",
+		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpFill, Rect: rect, Paint: PaintLinear, Color: Color{R: 255, A: 255}, Color2: Color{B: 255, A: 255}, Gradient: [4]float32{10, 10, 30, 10}}}},
+		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpFill, Rect: rect, Paint: PaintLinear, Color: Color{R: 255, A: 255}, Color2: Color{B: 255, A: 255}, Gradient: [4]float32{10, 10, 30, 10}, BorderPaint: true}}},
+		true)
 	checkDiff("shadow blur",
 		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpShadow, Rect: rect, Cast: rect, Color: Color{A: 128}, Blur: 4}}},
 		&Scene{Width: 100, Height: 100, Ops: []Op{{Kind: OpShadow, Rect: rect, Cast: rect, Color: Color{A: 128}, Blur: 8}}},
@@ -350,4 +354,23 @@ func TestDifferSameOpAndGlyphFields(t *testing.T) {
 		&Scene{Width: 100, Height: 100, Glyphs: []Glyph{{X: 10, Y: 10, W: 8, H: 12, UW: 8, VH: 12, Color: Color{A: 255}}}, Ops: []Op{{Kind: OpGlyphs, Start: 0, End: 1}}},
 		&Scene{Width: 100, Height: 100, Glyphs: []Glyph{{X: 10, Y: 10, W: 8, H: 12, UW: 8, VH: 12, Color: Color{A: 255}}}, Ops: []Op{{Kind: OpGlyphs, Start: 0, End: 1}}},
 		false)
+	// A zero-sized glyph positioned inside a changed atlas region does not overlap it.
+	atlas := NewAtlas(1, 32, 32)
+	emptyGlyphScene := func() *Scene {
+		return &Scene{
+			Width:     100,
+			Height:    100,
+			MaskAtlas: atlas,
+			Glyphs:    []Glyph{{X: 10, Y: 10, W: 8, H: 12, U: 4, V: 4, UW: 0, VH: 0, Color: Color{A: 255}}},
+			Ops:       []Op{{Kind: OpGlyphs, Start: 0, End: 1}},
+		}
+	}
+	d := Differ{Reach: 1}
+	s0 := emptyGlyphScene()
+	d.Diff(s0)
+	d.Remember(s0)
+	atlas.Put(0, 0, 16, 16, make([]byte, 16*16), 16)
+	if damage, ok := d.Diff(emptyGlyphScene()); !ok || len(damage) != 0 {
+		t.Errorf("zero-sized glyph inside changed atlas rect: damage=%v, ok=%v, want no damage", damage, ok)
+	}
 }

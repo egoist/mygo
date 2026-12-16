@@ -300,7 +300,7 @@ func (d *Differ) same(i int, s *Scene, j int, maskRects, colorRects []image.Rect
 	case OpFill:
 		if a.Rect != b.Rect || a.Color != b.Color || a.Paint != b.Paint ||
 			a.Radii != b.Radii || a.Continuous != b.Continuous ||
-			a.Border != b.Border || a.Opacity != b.Opacity ||
+			a.Border != b.Border || a.BorderPaint != b.BorderPaint || a.Opacity != b.Opacity ||
 			!sameAffine(&a.Transform, &b.Transform) {
 			return false
 		}
@@ -310,7 +310,7 @@ func (d *Differ) same(i int, s *Scene, j int, maskRects, colorRects []image.Rect
 			}
 		}
 		if a.Border != ([4]float32{}) {
-			if a.BorderColor != b.BorderColor || a.Dashed != b.Dashed || a.BorderPaint != b.BorderPaint {
+			if a.BorderColor != b.BorderColor || a.Dashed != b.Dashed {
 				return false
 			}
 		}
@@ -371,7 +371,7 @@ func (d *Differ) same(i int, s *Scene, j int, maskRects, colorRects []image.Rect
 			return false
 		}
 		sa, sb := a.Start, b.Start
-		if int(sa) >= len(d.effects) || int(sb) >= len(s.Effects) || !d.effects[sa].Same(&s.Effects[sb]) {
+		if sa < 0 || sb < 0 || int(sa) >= len(d.effects) || int(sb) >= len(s.Effects) || !d.effects[sa].Same(&s.Effects[sb]) {
 			return false
 		}
 		x, y := d.effects[sa].Glyphs, s.Effects[sb].Glyphs
@@ -477,11 +477,11 @@ func (d *Differ) sameGlyphs(ga []Glyph, s *Scene, gb []Glyph, maskRects, colorRe
 			if g.Colored {
 				rects = colorRects
 			}
-			if len(rects) > 0 {
+			if len(rects) > 0 && g.UW > 0 && g.VH > 0 {
 				x0, y0 := int(g.U), int(g.V)
 				x1, y1 := x0+int(g.UW), y0+int(g.VH)
 				for _, c := range rects {
-					if x0 < c.Max.X && c.Min.X < x1 && y0 < c.Max.Y && c.Min.Y < y1 {
+					if !c.Empty() && x0 < c.Max.X && c.Min.X < x1 && y0 < c.Max.Y && c.Min.Y < y1 {
 						return false
 					}
 				}
