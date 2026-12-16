@@ -49,6 +49,9 @@ func TestViewHeadingsFollowEdits(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("headings after replacing the document = %v, want none", got)
 	}
+	if w, u, s := tt.OwnedWrites(), tt.Untracked(), tt.StaticEffects(); len(w) > 0 || len(u) > 0 || len(s) > 0 {
+		t.Fatalf("reactive warnings: owned=%v untracked=%v static=%v", w, u, s)
+	}
 }
 
 func TestViewHeadingsNavigateFromContents(t *testing.T) {
@@ -102,5 +105,25 @@ func TestStreamHeadingsFollowRevealedSource(t *testing.T) {
 	want = append(want, Heading{3, "Last", "last"})
 	if !slices.Equal(got, want) {
 		t.Fatalf("finished headings = %v, want %v", got, want)
+	}
+}
+
+func TestStreamHeadingsFinishSetext(t *testing.T) {
+	source := ui.NewSignal("Section\n-")
+	done := ui.NewSignal(false)
+	var got []Heading
+	tt := ui.NewTester(func() {
+		md := Stream(source, done, &Options{Reveal: &Reveal{Unit: AtOnce, Fade: -1}})
+		ui.Effect(func() { got = md.Headings() })
+	}, 420, 300)
+	tt.Advance(time.Second)
+	if len(got) != 0 {
+		t.Fatalf("headings while streaming held-back underline = %v, want none", got)
+	}
+	done.Set(true)
+	tt.Advance(time.Second)
+	want := []Heading{{2, "Section", "section"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("headings after stream finishes = %v, want %v", got, want)
 	}
 }

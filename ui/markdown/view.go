@@ -308,8 +308,11 @@ type viewState struct {
 	cur    *blockRow
 	// anchor is an anchor to scroll to once the document has it.
 	anchor string
-	// headings follows the top-level headings once an app asks for them.
-	headings *ui.Signal[[]Heading]
+	// headings and syncHeadings follow the top-level headings once an app
+	// asks for them, kept as functions so views that don't use Headings
+	// link none of it.
+	headings     func() []Heading
+	syncHeadings func()
 	// fmOpen says the block of front matter is open (EnableFrontmatter).
 	fmOpen *ui.Signal[bool]
 	// fmShown says Block made the front matter, which without
@@ -484,8 +487,8 @@ func (st *viewState) update(text string, streaming bool) {
 	st.texts = st.texts[:0]
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
-	if st.headings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
-		st.headings.Set(st.topHeadings())
+	if st.syncHeadings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
+		st.syncHeadings()
 	}
 	if st.synced != nil {
 		st.synced.Set(st.pass)

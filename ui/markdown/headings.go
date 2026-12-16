@@ -23,9 +23,11 @@ type Heading struct {
 func (v *ViewElement) Headings() []Heading {
 	st := v.st
 	if st.headings == nil {
-		st.headings = ui.NewSignalFunc(st.topHeadings(), slices.Equal)
+		sig := ui.NewSignalFunc(st.topHeadings(), slices.Equal)
+		st.headings = sig.Get
+		st.syncHeadings = func() { sig.Set(st.topHeadings()) }
 	}
-	return slices.Clone(st.headings.Get())
+	return slices.Clone(st.headings())
 }
 
 func (st *viewState) topHeadings() []Heading {
