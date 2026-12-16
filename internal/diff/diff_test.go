@@ -206,3 +206,66 @@ func TestLinesBy(t *testing.T) {
 		t.Fatalf("LinesBy(nil) = %v, want %v", gotNil, Lines(a, b))
 	}
 }
+
+func TestDenseMatchesMap(t *testing.T) {
+	// Sparse and negative IDs must still work via the map fallback.
+	if got, want := Ints([]int32{-5, 1 << 25, 3}, []int32{-5, 4, 3}), []Hunk{{1, 2, 1, 2}}; !slices.Equal(got, want) {
+		t.Fatalf("sparse Ints = %v, want %v", got, want)
+	}
+	rng := rand.New(rand.NewPCG(42, 99))
+	for iter := range 200 {
+		vocab := 2 + rng.IntN(40)
+		na, nb := rng.IntN(200), rng.IntN(200)
+		a, b := make([]int32, na), make([]int32, nb)
+		for i := range a {
+			a[i] = int32(rng.IntN(vocab))
+		}
+		for i := range b {
+			b[i] = int32(rng.IntN(vocab))
+		}
+		gotDense := intsWithDense(a, b, vocab)
+		gotMap := intsWithDense(a, b, 0)
+		if !slices.Equal(gotDense, gotMap) {
+			t.Fatalf("iter %d: dense %v != map %v", iter, gotDense, gotMap)
+		}
+	}
+}
+
+func TestLinesTrimMatchesFull(t *testing.T) {
+	// Edge cases where compact slides hunks across the common prefix/suffix boundary.
+	cases := [][2][]string{
+		{nil, nil},
+		{{"a", "b", "c"}, {"a", "b", "c"}},
+		{{"x", "y"}, {"x", "x", "y"}},
+		{{"x", "x", "y"}, {"x", "y"}},
+		{{"a", "b", "b", "c"}, {"a", "b", "c"}},
+		{{"a", "b", "c"}, {"a", "b", "b", "c"}},
+		{{"a", "", "b", "", "c"}, {"a", "", "x", "", "b", "", "c"}},
+	}
+	for i, c := range cases {
+		got := Lines(c[0], c[1])
+		want := LinesBy(c[0], c[1], nil)
+		if !slices.Equal(got, want) {
+			t.Fatalf("case %d: Lines %v != LinesBy(nil) %v", i, got, want)
+		}
+		apply(t, c[0], c[1], got)
+	}
+	rng := rand.New(rand.NewPCG(7, 13))
+	pool := []string{"", "a", "b", "c", "  x", "  y", "}", "{"}
+	for iter := range 200 {
+		na, nb := rng.IntN(120), rng.IntN(120)
+		a, b := make([]string, na), make([]string, nb)
+		for i := range a {
+			a[i] = pool[rng.IntN(len(pool))]
+		}
+		for i := range b {
+			b[i] = pool[rng.IntN(len(pool))]
+		}
+		got := Lines(a, b)
+		want := LinesBy(a, b, nil)
+		if !slices.Equal(got, want) {
+			t.Fatalf("iter %d: Lines %v != LinesBy(nil) %v", iter, got, want)
+		}
+		apply(t, a, b, got)
+	}
+}
