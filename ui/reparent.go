@@ -140,7 +140,28 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 			})
 		}
 	}
+	if old != pid {
+		e.movedInput(id)
+	}
 	return true
+}
+
+// movedInput follows the pointer and the keyboard once id, in another
+// parent now, moved with what they are on.
+func (e *engine) movedInput(id nodeID) {
+	if e.within(e.hovered, id) {
+		// The pointer may stay on it: the frame leaves what held it and
+		// enters what holds it now (rehover).
+		e.hoverLost = true
+		e.moved++
+	}
+	if e.within(e.pressed, id) && e.disabledIn(e.pressed, 0) {
+		e.cancelPress(e.pointer)
+	}
+	if f := e.focused; e.within(f, id) && (e.disabledIn(f, 0) || !e.shown(f) || e.inert(f)) {
+		// Where it is now, nothing takes the focus (setFocus).
+		e.setFocus(e.focusOutside(id), false)
+	}
 }
 
 // childReleaser is a container that may refuse to let a child go. It
