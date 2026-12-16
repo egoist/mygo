@@ -89,6 +89,8 @@ type engine struct {
 	lastTouch bool
 	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
 	insetsSig *reactive.Signal[Insets]
+	// reservedSig is Context.Reserved's, nil until a view reads it.
+	reservedSig *reactive.Signal[Reserved]
 	// regionChanged reads the user's regional formats again, once a view
 	// asked for them (Region).
 	regionChanged func()
@@ -158,6 +160,10 @@ type engine struct {
 	// no press, as a label out of its clickable row's box: the press goes
 	// to the row.
 	hitOver bool
+	// slopHit is the element hitIn found in whose hit slop (s.HitSlop)
+	// the pointer is, the nearest, and slopDist how far its box is, squared.
+	slopHit  nodeID
+	slopDist float32
 	// arranging is the innermost node arranging its children, which
 	// measuring them may lay out (relaid).
 	arranging nodeID
@@ -515,6 +521,9 @@ type engine struct {
 	// the input with the focus into view for.
 	insets      platform.Insets
 	revealFocus bool
+	// reserved is what the system keeps of the window, in its DIPs
+	// (Context.Reserved).
+	reserved platform.Reserved
 	// focusAfter is the focus given to an element held back (AfterExits),
 	// which it takes once it shows, unless the focus moved meanwhile.
 	focusAfter *heldFocus
@@ -709,14 +718,27 @@ type toucher interface {
 	// its insets. lowMemory lets go of what the next frames make again.
 	surface(s platform.Surface)
 	lowMemory()
-	// router follows a Router's View being made, which shows its pages
-	// as the system's stack where it asks and the window can
-	// (router_stack.go); canStack reports whether one made now would. r
-	// is a *Router: a method of *Router's type here would have every app
-	// link the Router's methods, as it does any type an interface's
-	// method names.
-	router(r any)
-	canStack() bool
+	// setBackSwiper connects Router's back-swipe handler to fingers once
+	// per window, returning true the first time (router_swipe.go).
+	// clearBackSwipe drops any active finger swipe when Router.BeginBack
+	// takes over, and resetTitleScroll clears the last title-scroll value
+	// sent to the host when a system stack changes screens (router_stack.go).
+	setBackSwiper(s backSwiper) bool
+	clearBackSwipe()
+	resetTitleScroll()
+}
+
+// backSwiper is what fingers ask of Router's back-swipe gesture
+// (router_swipe.go), registered by Router.View so apps without a Router do
+// not link it.
+type backSwiper interface {
+	edgeRTL() (rtl, ok bool)
+	stackMoves() bool
+	start()
+	to(x float32)
+	giveUp()
+	moving() bool
+	clear()
 }
 
 // newTouch makes what fingers do in a window, where the platform has

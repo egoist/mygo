@@ -131,6 +131,9 @@ jobs:
             ip=$(curl -fsS --retry 3 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$h&type=A" | jq -r '[.Answer[]? | select(.type == 1) | .data][0] // empty' || true)
             if [ -n "$ip" ]; then echo "$ip $h" | sudo tee -a /etc/hosts; fi
           done
+          # The image's source of Microsoft's packages, which has none of
+          # these, answers 403 now and then, which fails apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           debs=$(apt-get install --print-uris -qq -y --no-install-recommends $LINUX_PACKAGES | awk '{print $2}' | sort | sha256sum | cut -c1-16)
           echo "prefix=apt-$ImageOS-${{ runner.arch }}-" >> "$GITHUB_OUTPUT"
@@ -203,12 +206,11 @@ jobs:
       # The SQLite plugin's native module, from its Zig and the SQLite its
       # build.zig.zon pins, which the plugin's tests and the end-to-end
       # tests load: built here, so that they test these sources. The build
-      # takes minutes, and the emulated Zig of the Windows ARM64 job runs
-      # past that job's limit now and then, so the library it builds into
-      # .mygo/native is kept in the Actions cache, under a key of all the
-      # build reads: the module's files, Zig's version, and the CLI code
-      # that generates the module's Go and Zig and builds them. A hit skips
-      # the build; any change to these misses, and builds.
+      # takes minutes, so the library it builds into .mygo/native is kept
+      # in the Actions cache, under a key of all the build reads: the
+      # module's files, Zig's version, and the CLI code that generates the
+      # module's Go and Zig and builds them. A hit skips the build; any
+      # change to these misses, and builds.
       - name: Find where the SQLite plugin's native module goes
         id: sqlitecore
         shell: bash
@@ -491,13 +493,64 @@ jobs:
         shell: bash
         run: go run ./.github/actions/setup-go/trim.go
 
+  # The SQLite plugin's native module for the job below, cross-compiled as
+  # the published one is. Zig 0.16's aarch64 Windows build crashes running
+  # zig build (the build runner segfaults at once), and its x86_64 build,
+  # which Windows on ARM runs emulated, takes five or six minutes to build
+  # the module and now and then never exits. Here it takes one.
+  windows-arm64-sqlitecore:
+    name: SQLite for Windows ARM64
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # Kept as the test job keeps its own, under a key of the same files.
+      - name: Restore the SQLite plugin's native module
+        id: sqlitecore-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .mygo/native/windows-arm64/Sqlitecore.dll
+          key: sqlitecore-windows-arm64-zig${{ env.ZIG_VERSION }}-${{ hashFiles('plugins/sqlite/internal/sqlitecore/**', 'internal/nativegen/**', 'internal/nativelib/**', 'cmd/mygo/native*.go', 'go.mod') }}
+      - uses: ./.github/actions/setup-go
+        if: steps.sqlitecore-cache.outputs.cache-hit != 'true'
+      - uses: mlugg/setup-zig@v2
+        if: steps.sqlitecore-cache.outputs.cache-hit != 'true'
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - name: Build the SQLite plugin's native module
+        id: sqlitecore-build
+        if: steps.sqlitecore-cache.outputs.cache-hit != 'true'
+        # Building for a named target writes the build's hash into
+        # mygo-plugin.json too, to publish it, which changes no source.
+        run: |
+          go run ./cmd/mygo native build -target windows-arm64 -force -out "$RUNNER_TEMP/release" plugins/sqlite/internal/sqlitecore
+          if [ -z "$(git status --porcelain -- plugins/sqlite/internal/sqlitecore ':!*/mygo-plugin.json')" ]; then echo "committed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Save the SQLite plugin's native module
+        if: steps.sqlitecore-cache.outputs.cache-hit != 'true' && steps.sqlitecore-build.outputs.committed == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .mygo/native/windows-arm64/Sqlitecore.dll
+          key: ${{ steps.sqlitecore-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sqlitecore-windows-arm64
+          path: .mygo/native/windows-arm64/Sqlitecore.dll
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   # Windows on ARM64, which no machine of the maintainers runs: DirectWrite's
   # methods taking floats go through purego, which sets the floating point
   # registers syscall leaves alone there, and Direct3D 11 draws native UI.
   # The JavaScript packages are the same everywhere, so Bun is left out.
   windows-arm64:
     name: Windows ARM64
-    needs: changes
+    # A required check, as the test job: without the module it fails,
+    # rather than being skipped, unless only documentation changed.
+    needs: [changes, windows-arm64-sqlitecore]
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: windows-11-arm
     timeout-minutes: 30
@@ -525,77 +578,18 @@ jobs:
             ${{ runner.os == 'Windows' && '~/AppData/Local' || runner.os == 'macOS' && '~/Library/Caches' || '~/.cache' }}/mygo/natives
             ${{ runner.os == 'Windows' && '~/AppData/Local' || runner.os == 'macOS' && '~/Library/Caches' || '~/.cache' }}/mygo/nsis-*
           key: ${{ steps.downloads.outputs.cache-primary-key }}
-      # Zig 0.16's aarch64 Windows build crashes running zig build (the
-      # build runner segfaults at once), so this job uses its x86_64
-      # build, which Windows runs emulated and which cross-compiles the
-      # arm64 library just the same. Installing it with Invoke-WebRequest
-      # and Expand-Archive took 9 to 17 of the job's 30 minutes, so it is
-      # cached, and a miss downloads it with curl and unpacks it with
-      # Windows' tar (libarchive's, which reads zips), minutes faster.
-      - name: Restore Zig (x86_64)
-        id: zig
-        uses: actions/cache/restore@v6
+      - name: Download the SQLite plugin's native module
+        uses: actions/download-artifact@v8
         with:
-          path: ${{ runner.temp }}\zig-x86_64-windows-${{ env.ZIG_VERSION }}
-          key: zig-x86_64-windows-${{ env.ZIG_VERSION }}
-      - name: Download Zig (x86_64)
-        if: steps.zig.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\zig.zip" "https://ziglang.org/download/$env:ZIG_VERSION/zig-x86_64-windows-$env:ZIG_VERSION.zip"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$env:SystemRoot\System32\tar.exe" -xf "$env:RUNNER_TEMP\zig.zip" -C "$env:RUNNER_TEMP"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Remove-Item "$env:RUNNER_TEMP\zig.zip"
-      - name: Save Zig (x86_64)
-        if: steps.zig.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}\zig-x86_64-windows-${{ env.ZIG_VERSION }}
-          key: ${{ steps.zig.outputs.cache-primary-key }}
-      - name: Put Zig on the PATH
-        shell: pwsh
-        run: |
-          & "$env:RUNNER_TEMP\zig-x86_64-windows-$env:ZIG_VERSION\zig.exe" version
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "$env:RUNNER_TEMP\zig-x86_64-windows-$env:ZIG_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-      # As in the job above. The emulated build takes five or six minutes,
-      # and twice it ran past 25, until the job's limit canceled it: one
-      # that runs past 15 fails then, naming this step, rather than
-      # leaving the job's limit to cancel it.
-      - name: Find where the SQLite plugin's native module goes
-        id: sqlitecore
+          name: sqlitecore-windows-arm64
+          path: .mygo/native/windows-arm64
+      # As in the job above.
+      - name: Date the module after its sources
         shell: bash
-        run: |
-          case $RUNNER_OS in Windows) lib=Sqlitecore.dll ;; macOS) lib=libSqlitecore.dylib ;; *) lib=libSqlitecore.so ;; esac
-          echo "path=.mygo/native/$(go env GOOS)-$(go env GOARCH)/$lib" >> "$GITHUB_OUTPUT"
-      - name: Restore the SQLite plugin's native module
-        id: sqlitecore-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.sqlitecore.outputs.path }}
-          key: sqlitecore-${{ runner.os }}-${{ runner.arch }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('plugins/sqlite/internal/sqlitecore/**', 'internal/nativegen/**', 'internal/nativelib/**', 'cmd/mygo/native*.go', 'go.mod') }}
-      - name: Build the SQLite plugin's native module
-        id: sqlitecore-build
-        if: steps.sqlitecore-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 15
-        shell: bash
-        run: |
-          go run ./cmd/mygo native build -target host plugins/sqlite/internal/sqlitecore
-          if [ -z "$(git status --porcelain -- plugins/sqlite/internal/sqlitecore)" ]; then echo "committed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Save the SQLite plugin's native module
-        if: steps.sqlitecore-cache.outputs.cache-hit != 'true' && steps.sqlitecore-build.outputs.committed == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ steps.sqlitecore.outputs.path }}
-          key: ${{ steps.sqlitecore-cache.outputs.cache-primary-key }}
-      - name: Date the restored module after its sources
-        if: steps.sqlitecore-cache.outputs.cache-hit == 'true'
-        shell: bash
-        run: touch "${{ steps.sqlitecore.outputs.path }}"
-      # internal/nativegen builds Rust crates and Zig packages, with Zig
-      # emulated here, which takes it seven to eight minutes and, on a slow
-      # runner, past go test's ten: the same tests, more time.
+        run: touch .mygo/native/windows-arm64/Sqlitecore.dll
+      # cmd/mygo builds and packages apps, as in the job above, which takes
+      # it minutes: the same tests, more time. internal/nativegen leaves
+      # its Zig packages to that job, as the emulated Zig hangs at times.
       - run: go test -timeout 20m ./...
       - name: Test without the inspector, as production builds
         if: runner.os == 'Linux'
@@ -639,10 +633,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # The NDK is the runner image's, in ANDROID_NDK_HOME, which mygo build
+      # takes first.
       - uses: android-actions/setup-android@v4
         if: startsWith(matrix.platform, 'android')
         with:
-          packages: platform-tools platforms;android-36 ndk;27.1.12297006 cmake;3.22.1
+          packages: platform-tools platforms;android-36 cmake;3.22.1
       # Maven Central often refuses the Linux runners (429 Too Many
       # Requests), which fails the build: Gradle takes the modules it has
       # from here, without asking it.
@@ -716,7 +712,7 @@ jobs:
       - uses: android-actions/setup-android@v4
         if: runner.os == 'Linux'
         with:
-          packages: platform-tools platforms;android-36 ndk;27.1.12297006 cmake;3.22.1
+          packages: platform-tools platforms;android-36 cmake;3.22.1
       - name: Run on the iOS simulator
         if: runner.os == 'macOS'
         run: |
@@ -766,6 +762,17 @@ jobs:
       - name: Build for Android
         if: runner.os == 'Linux'
         run: go run ./cmd/mygo build -platform android/amd64 native/internal/roundtrip/app
+      # The action below downloads these once, and a download that breaks off
+      # fails the job: it finds them here.
+      - name: Download Android's emulator
+        if: runner.os == 'Linux'
+        run: |
+          for _ in 1 2 3; do
+            sdkmanager --install emulator 'system-images;android-34;google_apis;x86_64' > /dev/null && exit
+          done
+          exit 1
+      # When the app did not pass, what the system's log says of it: started,
+      # crashed, killed, or never started.
       - name: Run on Android's emulator
         if: runner.os == 'Linux'
         uses: reactivecircus/android-emulator-runner@v2
@@ -778,4 +785,5 @@ jobs:
             adb install -r native/internal/roundtrip/app/dist/android/roundtrip-0.1.0.apk
             adb logcat -c
             adb shell monkey -p dev.mygo.roundtrip -c android.intent.category.LAUNCHER 1
-            for i in $(seq 120); do adb logcat -d -s mygo:* > log.txt; if grep -qE 'roundtrip: (PASS|FAIL)' log.txt; then break; fi; sleep 2; done; grep 'roundtrip:' log.txt || true; grep -q 'roundtrip: PASS' log.txt
+            for i in $(seq 120); do adb logcat -d -s mygo:* > log.txt; if grep -qE 'roundtrip: (PASS|FAIL)' log.txt; then break; fi; sleep 2; done; grep 'roundtrip:' log.txt || true
+            grep -q 'roundtrip: PASS' log.txt || { echo "process: $(adb shell pidof dev.mygo.roundtrip)"; adb logcat -d -b all | grep -E 'mygo| F | E AndroidRuntime| E Go '; exit 1; }
