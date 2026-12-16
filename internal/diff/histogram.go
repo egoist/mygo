@@ -59,7 +59,7 @@ func (d *differ) lcs(a0, a1, b0, b1 int) (la0, la1, lb0, lb1 int, ok bool) {
 	n := a1 - a0
 	if cap(d.next) < n {
 		scratch := make([]int32, 2*n)
-		d.next, d.cnt = scratch[:n], scratch[n:]
+		d.next, d.cnt = scratch[:n:n], scratch[n:]
 	}
 	next, cnt := d.next[:n], d.cnt[:n]
 	if d.numIDs > 0 {

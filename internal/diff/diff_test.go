@@ -269,3 +269,52 @@ func TestLinesTrimMatchesFull(t *testing.T) {
 		apply(t, a, b, got)
 	}
 }
+
+func TestInternSliceCapIsolation(t *testing.T) {
+	ia, ib := Intern([]string{"a", "b"}, []string{"c", "d"})
+	wantB := slices.Clone(ib)
+	_ = append(ia, 99)
+	if !slices.Equal(ib, wantB) {
+		t.Fatalf("appending to ia corrupted ib: got %v, want %v", ib, wantB)
+	}
+}
+
+func TestLCSGrowScratch(t *testing.T) {
+	a := []int32{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+	b := []int32{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+	d := differ{a: a, b: b, numIDs: 10}
+	// Grow into (n, 2*n], where an uncapped d.next would skip reallocation and panic on d.cnt[:n].
+	d.lcs(0, 5, 0, 5)
+	la0, la1, lb0, lb1, ok := d.lcs(0, 8, 0, 8)
+	if !ok || la0 != 0 || la1 != 8 || lb0 != 0 || lb1 != 8 {
+		t.Fatalf("lcs after growth = (%d,%d,%d,%d,%v), want (0,8,0,8,true)", la0, la1, lb0, lb1, ok)
+	}
+}
+
+func TestLinesMyersSubregion(t *testing.T) {
+	// Common prefix/suffix around a region where every common line repeats > maxChain times,
+	// forcing Myers fallback on a sub-region.
+	prefix := []string{"p0", "p1", "p2", "p3"}
+	suffix := []string{"s0", "s1", "s2", "s3"}
+	a := append(slices.Clone(prefix), slices.Repeat([]string{"x", "y"}, 70)...)
+	a = append(a, suffix...)
+	b := append(slices.Clone(prefix), slices.Repeat([]string{"y", "x"}, 70)...)
+	b = append(b, suffix...)
+	got := Lines(a, b)
+	want := LinesBy(a, b, nil)
+	if !slices.Equal(got, want) {
+		t.Fatalf("Lines Myers subregion %v != LinesBy(nil) %v", got, want)
+	}
+	apply(t, a, b, got)
+}
+
+func TestWordsEqualFastPath(t *testing.T) {
+	for _, s := range []string{"", "return foo(bar, baz)"} {
+		if ra, rb, same := Words(s, s); ra != nil || rb != nil || same != 1 {
+			t.Fatalf("Words(%q, %q) = (%v, %v, %v), want (nil, nil, 1)", s, s, ra, rb, same)
+		}
+		if ra, rb, same := Chars(s, s); ra != nil || rb != nil || same != 1 {
+			t.Fatalf("Chars(%q, %q) = (%v, %v, %v), want (nil, nil, 1)", s, s, ra, rb, same)
+		}
+	}
+}

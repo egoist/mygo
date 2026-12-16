@@ -30,7 +30,7 @@ func tokens(a, b string, split func(string, []Range) []Range) (ra, rb []Range, s
 	ta, tb := split(a, nil), split(b, nil)
 	ids := make(map[string]int32, max(len(ta), len(tb)))
 	buf := make([]int32, len(ta)+len(tb))
-	ia, ib := buf[:len(ta)], buf[len(ta):]
+	ia, ib := buf[:len(ta):len(ta)], buf[len(ta):]
 	for i, r := range ta {
 		v := a[r.Start:r.End]
 		id, ok := ids[v]

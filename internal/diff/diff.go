@@ -68,7 +68,7 @@ func Lines(a, b []string) []Hunk {
 	}
 	aMid, bMid := a[p:len(a)-s], b[p:len(b)-s]
 	marks := make([]bool, len(a)+len(b))
-	da, db := marks[:len(a)], marks[len(a):]
+	da, db := marks[:len(a):len(a)], marks[len(a):]
 	if len(aMid) == 0 || len(bMid) == 0 {
 		for i := p; i < len(a)-s; i++ {
 			da[i] = true
@@ -121,7 +121,7 @@ func internCount(a, b []string, key func(string) string) ([]int32, []int32, int)
 	hint := min(max(len(a), len(b)), 256)
 	ids := make(map[string]int32, hint)
 	buf := make([]int32, len(a)+len(b))
-	ia, ib := buf[:len(a)], buf[len(a):]
+	ia, ib := buf[:len(a):len(a)], buf[len(a):]
 	if key == nil {
 		for i, v := range a {
 			id, ok := ids[v]
@@ -190,7 +190,7 @@ func (d *differ) mark(a0, a1, b0, b1 int) {
 	}
 	if d.da == nil {
 		marks := make([]bool, len(d.a)+len(d.b))
-		d.da, d.db = marks[:len(d.a)], marks[len(d.a):]
+		d.da, d.db = marks[:len(d.a):len(d.a)], marks[len(d.a):]
 	}
 	for i := a0; i < a1; i++ {
 		d.da[i] = true
