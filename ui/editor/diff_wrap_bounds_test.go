@@ -11,6 +11,10 @@ import (
 func TestDiffWrapHints(t *testing.T) {
 	var v view
 	v.setStyle(Font{}, 0, 1, 4)
+	v.widths.mono = 8.25
+	for i := 32; i < 127; i++ {
+		v.widths.ascii[i] = v.widths.mono
+	}
 	v.text = rope.New(strings.Repeat("a\tb\n", 200))
 	var c diffWrapBounds
 	for _, mode := range []WrapIndent{WrapIndentNone, WrapIndentDeeper, WrapIndentSame} {
@@ -37,7 +41,7 @@ func TestDiffWrapHints(t *testing.T) {
 		}
 	}
 	v.setWrap(true, 500)
-	a := c.scratch(&v)
+	a := c.scratch(&v, 200, 1)
 	if len(a.hints) == 0 {
 		t.Fatal("no hints")
 	}
@@ -45,20 +49,26 @@ func TestDiffWrapHints(t *testing.T) {
 	if a.hints[0].size != 6 {
 		t.Fatal("tab expansion")
 	}
+	if c.scratch(&v, 200, 2).hints[0].size != 0 {
+		t.Fatal("stale hunk order")
+	}
+	a = c.scratch(&v, 200, 1)
+	a.hints[0].size = 6
 	v.tabSize = 8
-	if c.scratch(&v).hints[0].size != 0 {
+	if c.scratch(&v, 200, 1).hints[0].size != 0 {
 		t.Fatal("stale tab")
 	}
 	a.hints[0].size = 8
 	v.text = rope.New(strings.Repeat("other\n", 200))
-	if c.scratch(&v).hints[0].size != 0 {
+	if c.scratch(&v, 200, 1).hints[0].size != 0 {
 		t.Fatal("stale text")
 	}
 	v.inlays = []inlay{{}}
-	if c.scratch(&v).hints != nil {
+	if c.scratch(&v, 200, 1).hints != nil {
 		t.Fatal("inlay")
 	}
 }
+
 func TestDiffPaletteUpdates(t *testing.T) {
 	var s diffSide
 	ed := editor{theme: &Theme{}}
@@ -78,14 +88,14 @@ func TestDiffWrapCacheLifetime(t *testing.T) {
 		tt.Frame()
 	}
 	cache := &d.wrapBounds[1]
-	if len(cache.lines) != 2001 {
+	if len(cache.lines) != 2000 {
 		t.Fatalf("cached %d lines", len(cache.lines))
 	}
 	d.New.Set(strings.Repeat("next\n", 200))
 	for range 3 {
 		tt.Frame()
 	}
-	if len(cache.lines) != 201 || cap(cache.lines) > 402 {
+	if len(cache.lines) != 200 || cap(cache.lines) > 400 {
 		t.Fatalf("old cache retained: %d/%d", len(cache.lines), cap(cache.lines))
 	}
 	d.Wrap = false
@@ -93,5 +103,36 @@ func TestDiffWrapCacheLifetime(t *testing.T) {
 	d.prepare()
 	if cache.lines != nil || !cache.text.Same(rope.Text{}) {
 		t.Fatal("cache retained when wrap disabled")
+	}
+}
+
+// A visible line takes its slot even when the view already measured it.
+// Otherwise resizing would apply the next changed line's breaks to it.
+func TestDiffSparseWrapSlots(t *testing.T) {
+	var v view
+	v.setStyle(Font{}, 0, 1, 4)
+	v.widths.mono = 8
+	for i := 32; i < 127; i++ {
+		v.widths.ascii[i] = 8
+	}
+	v.text = rope.New(strings.Repeat("x\n", 20000) + "abcdefghijklmno\n")
+	v.setWrap(true, 80)
+	var c diffWrapBounds
+	a := c.scratch(&v, 128, 1)
+	if len(a.hints) != 128 {
+		t.Fatalf("got %d slots for 128 changes", len(a.hints))
+	}
+	v.heights.wraps.set(400, 1)
+	v.wrapLineNow(400, &a)
+	v.wrapLineNow(20000, &a)
+	if a.hints[0].size != 0 || a.hints[1].size != 16 {
+		t.Fatal("sparse hints shifted")
+	}
+	v.setWrap(true, 40)
+	a = c.scratch(&v, 128, 1)
+	v.wrapLineNow(400, &a)
+	v.wrapLineNow(20000, &a)
+	if v.heights.wraps.rows(400) != 1 || v.heights.wraps.rows(20000) != 3 {
+		t.Fatal("wrong row counts after resize")
 	}
 }

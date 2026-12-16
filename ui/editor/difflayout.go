@@ -65,7 +65,15 @@ func (d *DiffState) prepare() {
 	if !d.Wrap {
 		d.wrapBounds = [2]diffWrapBounds{}
 	} else {
-		a, b := d.wrapBounds[0].scratch(viewA), d.wrapBounds[1].scratch(viewB)
+		// Store only changed lines, in hunk order. A new model version
+		// can move the hunks even when this side of the diff is unchanged.
+		var na, nb int
+		for _, h := range d.model.hunks {
+			na += h.A1 - h.A0
+			nb += h.B1 - h.B0
+		}
+		a := d.wrapBounds[0].scratch(viewA, na, d.model.version)
+		b := d.wrapBounds[1].scratch(viewB, nb, d.model.version)
 		for _, h := range d.model.hunks {
 			for i := h.A0; i < h.A1; i++ {
 				viewA.wrapLineNow(i, &a)
@@ -376,9 +384,10 @@ func (d *DiffState) setSide(i int, hide []lineSpan, blks []block) {
 }
 
 type diffWrapBounds struct {
-	text  rope.Text
-	tab   int
-	lines []wrapHint
+	version uint64
+	text    rope.Text
+	tab     int
+	lines   []wrapHint
 }
 
 // A bit at i means a row may break before byte i. Zero size means
@@ -388,8 +397,7 @@ type wrapHint struct {
 	size, leading uint8
 }
 
-func (c *diffWrapBounds) scratch(v *view) wrapScratch {
-	n := v.text.LineCount()
+func (c *diffWrapBounds) scratch(v *view, n int, version uint64) wrapScratch {
 	cell := v.widths.mono
 	if n < 128 || n > 16384 || cell <= 0 || v.tabSize < 1 || len(v.inlays)+len(v.repls) != 0 || len(v.faceTable) > 256 {
 		*c = diffWrapBounds{}
@@ -404,7 +412,8 @@ func (c *diffWrapBounds) scratch(v *view) wrapScratch {
 			}
 		}
 	}
-	if c.tab != v.tabSize || !c.text.Same(v.text) {
+	if c.version != version || len(c.lines) != n || c.tab != v.tabSize || !c.text.Same(v.text) {
+		c.version = version
 		c.tab, c.text = v.tabSize, v.text
 		if cap(c.lines) < n || cap(c.lines) > 2*n {
 			c.lines = make([]wrapHint, n)
@@ -479,6 +488,7 @@ func (h *wrapHint) rows(v *view, first int) int {
 }
 
 type wrapScratch struct {
+	next  int
 	first int
 	hints []wrapHint
 	toks  []Token
@@ -493,6 +503,9 @@ type wrapScratch struct {
 // them out of view, and shaping them took most of the time. A line laid
 // out already keeps its rows.
 func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
+	// Advance even when a visible line has already been laid out.
+	slot := scratch.next
+	scratch.next++
 	w := &v.heights.wraps
 	if !w.on || i < 0 || i >= len(w.extra) || w.extra[i] != wrapUnknown {
 		return
@@ -501,8 +514,8 @@ func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
 		w.set(i, len(l.rows))
 		return
 	}
-	if i < len(scratch.hints) && scratch.hints[i].size > 0 && v.wrapWidth > 0 {
-		w.set(i, scratch.hints[i].rows(v, scratch.first))
+	if slot < len(scratch.hints) && scratch.hints[slot].size > 0 && v.wrapWidth > 0 {
+		w.set(i, scratch.hints[slot].rows(v, scratch.first))
 		return
 	}
 	l := &lineLayout{n: i, start: v.text.LineStart(i)}
@@ -511,8 +524,8 @@ func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
 	scratch.toks = l.toks[:0]
 	l.segs = scratch.segs
 	v.display(l)
-	if l.exact && i < len(scratch.hints) {
-		scratch.hints[i].init(l.disp)
+	if l.exact && slot < len(scratch.hints) {
+		scratch.hints[slot].init(l.disp)
 	}
 	if l.segs != nil {
 		scratch.segs = l.segs[:0]
