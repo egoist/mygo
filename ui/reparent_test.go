@@ -528,20 +528,27 @@ func TestReparentHovered(t *testing.T) {
 // takes it: the focus goes, as when its new parent turns so around it.
 func TestReparentFocusedIntoOff(t *testing.T) {
 	for name, off := range map[string]func(el Element){
-		"disabled": func(el Element) { el.Disabled(true) },
-		"hidden":   func(el Element) { el.Hidden(true) },
-		"inert":    func(el Element) { el.IgnoreInput(true) },
+		"disabled":  func(el Element) { el.Disabled(true) },
+		"hidden":    func(el Element) { el.Hidden(true) },
+		"inert":     func(el Element) { el.IgnoreInput(true) },
+		"invisible": func(el Element) { el.Style(style.Invisible(true)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := NewSignal("a")
 			var left, right Element
 			var input Element
 			within := false
+			rightSaw := false
 			tt := NewTester(func() {
 				left = Column().Children(func() { input = TextInput(text).Element })
 				right = Column()
 				off(right)
 				Effect(func() { within = left.FocusWithin() || right.FocusWithin() })
+				Effect(func() {
+					if right.FocusWithin() {
+						rightSaw = true
+					}
+				})
 			}, 200, 200)
 			input.Focus()
 			tt.Frame()
@@ -553,10 +560,37 @@ func TestReparentFocusedIntoOff(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Type("b")
-			if input.Focused() || within || text.Peek() != "a" {
-				t.Errorf("focused %v, within %v, text %q", input.Focused(), within, text.Peek())
+			if input.Focused() || within || rightSaw || text.Peek() != "a" {
+				t.Errorf("focused %v, within %v, rightSaw %v, text %q", input.Focused(), within, rightSaw, text.Peek())
 			}
 		})
+	}
+}
+
+// TestReparentUnderPointer moves an unhovered element into a fixed-size
+// parent under the pointer at the same local coordinates: the next frame
+// rehovers before painting so the Hover style applies on that first frame.
+func TestReparentUnderPointer(t *testing.T) {
+	var right, card Element
+	tt := NewTester(func() {
+		Column().Children(func() {
+			right = Column().Style(style.Width(200), style.Height(100))
+			Column().Style(style.Width(200), style.Height(100)).Children(func() {
+				card = Button("Card").Style(style.Width(200), style.Height(30))
+			})
+		})
+	}, 200, 200)
+	tt.MoveTo(Point{50, 15})
+	tt.Frame()
+	if !card.ReparentTo(right) {
+		t.Fatal("move failed")
+	}
+	if tt.e.moved == tt.e.hoverMoved {
+		t.Error("reparent did not mark geometry moved for pre-paint rehover")
+	}
+	tt.Frame()
+	if tt.e.n(card.id).state&stateHover == 0 {
+		t.Error("card moved under the pointer did not hover")
 	}
 }
 
