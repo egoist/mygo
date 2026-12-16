@@ -54,7 +54,11 @@ func registerDataDragClasses() {
 	classDef("MyGoDragSource", "NSObject", []string{"NSDraggingSource"}, []objc.MethodDef{
 		method("draggingSession:sourceOperationMaskForDraggingContext:", func(self id, _ objc.SEL, session id, context int) uint {
 			if src := macDragSources[self]; src != nil {
-				return macOperations(src.r.Operations)
+				ops := src.r.Operations
+				if context == 1 && src.r.LocalOperations != 0 { // NSDraggingContextWithinApplication
+					ops = src.r.LocalOperations
+				}
+				return macOperations(ops)
 			}
 			return 0
 		}),
@@ -343,7 +347,7 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 	if d.HasFiles && !inProcess {
 		d.Offer.Files = s.hoverFiles(pb, items)
 	}
-	if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Drag: d}) {
+	if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Mods: mods, Drag: d}) {
 		return false
 	}
 	s.dragOperation = d.Operation
@@ -362,7 +366,7 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 		}
 	}
 	d.Data = transfer.New(dataItems...)
-	return s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: x, Y: y, Drag: d})
+	return s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: x, Y: y, Mods: mods, Drag: d})
 }
 
 func (s *surface) nativeDataOperation(info id) uint {

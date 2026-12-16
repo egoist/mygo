@@ -12,6 +12,7 @@ const DragSessionFormat transfer.Format = "application/x-mygo-drag-session"
 type DragRequest struct {
 	Data                      transfer.Data
 	Operations                transfer.Operation
+	LocalOperations           transfer.Operation
 	Session                   string
 	X, Y                      float64
 	Preview                   []byte // premultiplied BGRA, one pixel per DIP
@@ -32,4 +33,5 @@ type DataDragEvent struct {
 	Formats   []transfer.Format
 	HasFiles  bool
 	Resolved  bool // the core substituted its process-local data
+	Refused   bool // a typed target explicitly refused Local; skip file-drop fallback
 }
