@@ -263,7 +263,12 @@ func (d *dragger) move(p Point) bool {
 	}
 	// The press drags: the element pressed has no click.
 	e.cancelPress(p)
-	r, from := e.absRect(id), e.unpose(id, d.from)
+	// paint applies id's own pose to the copy, not its ancestors': undo only
+	// those so the point pressed stays under the pointer.
+	r, from := e.absRect(id), d.from
+	if !e.n(id).lifted {
+		from = e.unpose(e.n(id).parent, d.from)
+	}
 	a := &valueDrag{src: id, gen: d.gen, value: value, shower: shower, off: Point{from.X - r.X, from.Y - r.Y}, scope: e.scopedTheme(id)}
 	d.active = a
 	if s.dragging != nil {

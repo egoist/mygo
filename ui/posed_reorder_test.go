@@ -184,3 +184,48 @@ func TestEdgeScrollUnderPoses(t *testing.T) {
 		}
 	}
 }
+
+// A draggable element with a pose of its own keeps its copy under the
+// pointer where it was pressed, even inside a moved ancestor.
+func TestDragCopySelfPosed(t *testing.T) {
+	for parentName, parentPose := range map[string]style.Attr{
+		"in place": style.Of(),
+		"moved":    style.Of(style.X(80), style.Y(20)),
+	} {
+		for name, pose := range reorderPoses {
+			t.Run(parentName+"/"+name, func(t *testing.T) {
+				var item Element
+				tt := NewTester(func() {
+					Column().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(400), style.Height(300), parentPose).Children(func() {
+						item = Box().Style(style.Width(100), style.Height(40), style.Background(style.RGB(200, 30, 30)), pose).Drag("value")
+					})
+				}, 1000, 800)
+				tt.Frame()
+				shown := tt.e.shownBox(item.id)
+				from := Point{shown.X + shown.W/4, shown.Y + shown.H/4}
+				to := Point{from.X + 40, from.Y + 25}
+				tt.Press(from, 0)
+				tt.MoveTo(Point{(from.X + to.X) / 2, (from.Y + to.Y) / 2})
+				tt.MoveTo(to)
+				tt.Frame()
+				want := Rect{shown.X + 40, shown.Y + 25, shown.W, shown.H}
+				near := func(a, b float32) bool { return abs32(a-b) <= 1 }
+				found := false
+				for _, op := range tt.scene().Ops {
+					b := op.Rect
+					if op.Transform.Set {
+						b = op.Transform.Bounds(b)
+					}
+					if near(b.X, want.X) && near(b.Y, want.Y) && near(b.W, want.W) && near(b.H, want.H) {
+						found = true
+						break
+					}
+				}
+				tt.Release(to)
+				if !found {
+					t.Errorf("no copy at %v", want)
+				}
+			})
+		}
+	}
+}
