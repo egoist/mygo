@@ -298,15 +298,18 @@ func (d *dynamic) run(fn func()) {
 	}
 	done = true
 	untracked(func() {
-		if d.shown != nil {
-			d.shown.Dispose()
-		}
+		old := d.shown
 		d.shown = o
 		if g == id {
+			if old != nil {
+				old.Dispose()
+			}
 			return
 		}
 		// What showed goes, after its Exit if it has one, and what
-		// fn made takes its place.
+		// fn made takes its place. It leaves before its owner's cleanups
+		// run: the focus, the press and the hover move out of it while
+		// what it is made of still works, as an editor's blur needs.
 		for k := e.n(id).first; k != 0; {
 			next := e.n(k).next
 			if k != g && e.n(k).flags&flagExiting == 0 {
@@ -316,6 +319,9 @@ func (d *dynamic) run(fn func()) {
 				e.depart(k)
 			}
 			k = next
+		}
+		if old != nil {
+			old.Dispose()
 		}
 		for k := e.n(g).first; k != 0; {
 			next := e.n(k).next
