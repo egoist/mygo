@@ -167,3 +167,29 @@ func TestDiffIgnoreWhitespaceWithPatches(t *testing.T) {
 		t.Fatalf("full file exact hunks = %v, want one", got)
 	}
 }
+
+func TestDiffIgnoreWhitespaceWrapAlignment(t *testing.T) {
+	old := strings.Repeat("a", 30) + "\nafter\n"
+	nw := strings.Repeat(" ", 16) + strings.Repeat("a", 30) + "\nafter\n"
+	d := &DiffState{
+		Old:              NewBuffer(old),
+		New:              NewBuffer(nw),
+		Layout:           DiffSplit,
+		Wrap:             true,
+		IgnoreWhitespace: true,
+	}
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 650, 400)
+	tt.Frame()
+	tt.Frame()
+	if len(d.Hunks()) != 0 {
+		t.Fatalf("hunks = %v, want none", d.Hunks())
+	}
+	rOld := d.eds[0].view.heights.wraps.rows(0)
+	rNew := d.eds[1].view.heights.wraps.rows(0)
+	if rOld == rNew {
+		t.Fatalf("test setup: wanted different wrapped row counts on line 0, got %d and %d", rOld, rNew)
+	}
+	if topOld, topNew := d.LineTop(DiffOld, 1), d.LineTop(DiffNew, 1); topOld != topNew {
+		t.Fatalf("line 1 misaligned across split sides: old=%v new=%v (line 0 wrapped %d vs %d rows)", topOld, topNew, rOld, rNew)
+	}
+}
