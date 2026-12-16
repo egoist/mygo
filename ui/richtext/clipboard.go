@@ -392,7 +392,7 @@ func appendJSONFloat32(buf []byte, v float32) ([]byte, error) {
 	if math.IsInf(f, 0) || math.IsNaN(f) {
 		return nil, errUnsupportedFloat
 	}
-	abs := math.Abs(f)
+	abs := float32(math.Abs(f))
 	fmtByte := byte('f')
 	if abs != 0 && (abs < 1e-6 || abs >= 1e21) {
 		fmtByte = 'e'

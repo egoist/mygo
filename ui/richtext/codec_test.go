@@ -3,6 +3,7 @@ package richtext
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -508,6 +509,15 @@ func TestCutSelectionSnapshot(t *testing.T) {
 
 func TestMarshalClipJSONMatchesStdlib(t *testing.T) {
 	// Guard against new fields being added to clip structs without updating marshalClipJSON.
+	if got := reflect.TypeFor[clipText]().NumField(); got != 2 {
+		t.Fatalf("clipText has %d fields, update marshalClipJSON", got)
+	}
+	if got := reflect.TypeFor[clipParagraph]().NumField(); got != 2 {
+		t.Fatalf("clipParagraph has %d fields, update marshalClipJSON", got)
+	}
+	if got := reflect.TypeFor[clipRun]().NumField(); got != 3 {
+		t.Fatalf("clipRun has %d fields, update appendClipRunJSON", got)
+	}
 	if got := reflect.TypeFor[ParagraphStyle]().NumField(); got != 12 {
 		t.Fatalf("ParagraphStyle has %d fields, update appendParagraphStyleJSON", got)
 	}
@@ -542,6 +552,10 @@ func TestMarshalClipJSONMatchesStdlib(t *testing.T) {
 					Attributes: Attributes{
 						Attachment: &Attachment{Name: "pic\"1", URL: "https://x.test/a&b", Width: 12.25, Height: 1e21},
 					},
+				},
+				{
+					Text:       "cutoff",
+					Attributes: Attributes{Size: 1e-6},
 				},
 			},
 		},
@@ -601,5 +615,12 @@ func TestMarshalClipJSONMatchesStdlib(t *testing.T) {
 				t.Fatalf("mismatch:\ngot:  %s\nwant: %s", got, want)
 			}
 		})
+	}
+
+	for _, bad := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		badParas := []Paragraph{{Runs: []Run{{Text: "x", Attributes: Attributes{Size: bad}}}}}
+		if _, err := marshalClipJSON("", slices.All(badParas), len(badParas), false); err == nil {
+			t.Fatalf("marshalClipJSON(Size=%v) succeeded, want error", bad)
+		}
 	}
 }
