@@ -257,6 +257,15 @@ func TestWheelPointer(t *testing.T) {
 	if v.Peek() != 3 {
 		t.Errorf("a secondary click: item %d", v.Peek())
 	}
+	// Letting go off the wheel cancels the click.
+	tt.PressButton(ui.Point{X: 100, Y: 54}, 0, 1)
+	tt.MoveTo(ui.Point{X: 250, Y: 54})
+	tt.Advance(16 * time.Millisecond)
+	tt.ReleaseButton(ui.Point{X: 250, Y: 54}, 0)
+	advance(tt, 2*time.Second)
+	if v.Peek() != 3 {
+		t.Errorf("released off the wheel: item %d", v.Peek())
+	}
 }
 
 // Swiped, a row shows its actions, whose tap runs and closes it; a finger

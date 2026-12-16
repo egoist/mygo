@@ -69,8 +69,8 @@ func Wheel(value *ui.Signal[int], items []string) ui.Element {
 				// Each item spins the wheel itself: a mouse's press goes to
 				// the innermost element that takes it alone.
 				row := ui.Row().Style(style.Direction(style.Horizontal), style.Height(wheelRow), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
-				d.on(row).OnPointer(func(ev ui.PointerEvent) {
-					if ev.Kind == ui.PointerRelease && ev.Button == 0 && !d.moved {
+				d.on(row).OnClick(func() {
+					if !d.moved {
 						set(i)
 					}
 				}).Children(func() {
