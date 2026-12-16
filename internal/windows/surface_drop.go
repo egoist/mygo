@@ -252,7 +252,7 @@ func (t *dropTarget) over(keys, pt, effect uintptr) {
 	}
 	if x, y := t.s.screenDIP(pt); t.s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Mods: oleMods(keys), Drag: d}) {
 		*(*uint32)(native(effect)) = oleEffect(allowed, d.Operation, d.Resolved)
-	} else if d.HasFiles && allowed&dropEffectLink != 0 && allowed&(dropEffectCopy|dropEffectMove) == 0 && t.s.fileDragOver(x, y) {
+	} else if !d.Refused && d.HasFiles && allowed&dropEffectLink != 0 && allowed&(dropEffectCopy|dropEffectMove) == 0 && t.s.fileDragOver(x, y) {
 		// Preserve the pre-existing file-only link fallback. Serialized
 		// destinations and new sources continue to negotiate copy/move.
 		t.legacyLink = true

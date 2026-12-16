@@ -341,4 +341,30 @@ func TestDataDragLocalOperationsAndRefusal(t *testing.T) {
 	if extResult.Operation != transfer.None || extResult.Err == nil {
 		t.Fatalf("external move completed despite Copy-only Operations: %+v", extResult)
 	}
+
+	// When the OS already reports LocalOperations (macOS WithinApplication),
+	// modifier-narrowed Offer.Operations must be preserved, not overwritten.
+	if err := w.StartDataDrag(fileData, DragOptions{
+		Operations:      transfer.Copy,
+		LocalOperations: transfer.Move | transfer.Copy,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	onMain(func() {
+		r := src.DataDrag()
+		d := &platform.DataDragEvent{
+			Session:               r.Session,
+			HasFiles:              true,
+			NativeLocalOperations: true,
+			Offer:                 transfer.Offer{Formats: r.Data.Formats(), Operations: transfer.Move, Suggested: transfer.Move},
+		}
+		// Bottom pane only accepts Copy (via OnFileDrop), so Move-only OS mask must be refused.
+		if dst.Send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: 20, Y: 150, Drag: d}) {
+			t.Errorf("Move-only native mask accepted Copy-only file drop: op=%v", d.Operation)
+		}
+		if d.Offer.Operations != transfer.Move {
+			t.Errorf("Offer.Operations = %v; want Move preserved", d.Offer.Operations)
+		}
+		src.FinishDataDrag(transfer.Result{Canceled: true})
+	})
 }

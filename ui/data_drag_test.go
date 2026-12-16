@@ -492,3 +492,41 @@ func TestInWindowDragOnDropOperationAndModifiers(t *testing.T) {
 		t.Fatalf("dropped=%v; want [same-dir]", dropped)
 	}
 }
+
+// Dropping onto an unfocused window exposes held modifiers inside the drop
+// handler and resets Context.Modifiers() afterwards so they do not stick.
+func TestUnfocusedNativeDropResetsModifiers(t *testing.T) {
+	type fileDrag string
+	var c *Context
+	var dropMods Modifiers
+	tt := NewTester(func() {
+		c = Current()
+		Box().Style(style.Width(200), style.Height(200)).
+			OnDrop(func(_ fileDrag, _ Point) { dropMods = c.Modifiers() })
+	}, 200, 200)
+
+	tt.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+	d := &platform.DataDragEvent{
+		Offer: transfer.Offer{Formats: []transfer.Format{transfer.Text}, Operations: transfer.Copy},
+		Local: fileDrag("a"),
+	}
+	if !tt.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: 20, Y: 20, Mods: platform.ModAlt, Drag: d}) {
+		t.Fatal("over not accepted")
+	}
+	if c.Modifiers() != Alt {
+		t.Fatalf("during over: Modifiers() = %v; want Alt", c.Modifiers())
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: &platform.DataDragEvent{}})
+	if c.Modifiers() != 0 {
+		t.Fatalf("after leave while unfocused: Modifiers() = %v; want 0", c.Modifiers())
+	}
+	if !tt.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: 20, Y: 20, Mods: platform.ModAlt, Drag: d}) {
+		t.Fatal("drop not accepted")
+	}
+	if dropMods != Alt {
+		t.Fatalf("inside drop handler: Modifiers() = %v; want Alt", dropMods)
+	}
+	if c.Modifiers() != 0 {
+		t.Fatalf("after drop while unfocused: Modifiers() = %v; want 0", c.Modifiers())
+	}
+}

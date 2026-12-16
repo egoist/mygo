@@ -187,7 +187,7 @@ func resolveDataDrag(d *platform.DataDragEvent) {
 		d.Local, d.Data = s.local, s.data
 		d.Resolved = true
 		d.Offer.Formats = s.data.Formats()
-		if s.localOperations != s.operations {
+		if s.localOperations != s.operations && !d.NativeLocalOperations {
 			d.Offer.Operations = s.localOperations
 		}
 	}

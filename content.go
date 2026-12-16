@@ -269,7 +269,7 @@ func (h *windowHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
 	}
 	if d := ev.Drag; d != nil {
 		if d.Refused {
-			if ev.Kind == platform.DataDragOver {
+			if ev.Kind == platform.DataDragOver || ev.Kind == platform.DataDrop {
 				c.Event(platform.SurfaceEvent{Kind: platform.FileDragLeave})
 			}
 			d.Operation = transfer.None

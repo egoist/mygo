@@ -524,7 +524,7 @@ func (d *drops) dataDrag(ev platform.SurfaceEvent) bool {
 	in.Offer.Formats = slices.Clone(dd.Offer.Formats)
 	in.Offer.Files = slices.Clone(dd.Offer.Files)
 	d.setDataOver(id, &in)
-	if dd.Local != nil && r != nil && r.takesValue(dd.Local) {
+	if len(dd.Formats) == 0 && dd.Local != nil && r != nil && r.takesValue(dd.Local) {
 		d.moved(r, dd.Local, p, entered)
 	}
 	return id != 0
@@ -542,7 +542,7 @@ func (d *drops) setDataOver(id nodeID, in *platform.DataDragEvent) {
 		if r == nil || dd == nil {
 			return
 		}
-		if dd.Local != nil && r.takesValue(dd.Local) {
+		if len(dd.Formats) == 0 && dd.Local != nil && r.takesValue(dd.Local) {
 			for _, t := range r.values {
 				if t.over != nil && t.takes(dd.Local) {
 					d.e.handle(func() { t.over(dd.Local, over) })
@@ -575,12 +575,17 @@ func (d *drops) dataDrop(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	d.e.setMods(Modifiers(ev.Mods))
+	defer func() {
+		if d.e.unfocused {
+			d.e.setMods(0)
+		}
+	}()
 	p := evPoint(ev)
 	_, r := d.dataTarget(p, dd)
 	if r == nil {
 		return false
 	}
-	if dd.Local != nil && r.takesValue(dd.Local) {
+	if len(dd.Formats) == 0 && dd.Local != nil && r.takesValue(dd.Local) {
 		v := dd.Local
 		for _, t := range r.values {
 			if t.drop != nil && t.takes(v) {

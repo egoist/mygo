@@ -25,13 +25,14 @@ type DragRequest struct {
 // Content sets Operation and Formats to accept. Backends read those
 // formats on drop, never while hovering, and copy the bytes into Data.
 type DataDragEvent struct {
-	Offer     transfer.Offer
-	Session   string
-	Local     any
-	Data      transfer.Data
-	Operation transfer.Operation
-	Formats   []transfer.Format
-	HasFiles  bool
-	Resolved  bool // the core substituted its process-local data
-	Refused   bool // a typed target explicitly refused Local; skip file-drop fallback
+	Offer                 transfer.Offer
+	Session               string
+	Local                 any
+	Data                  transfer.Data
+	Operation             transfer.Operation
+	Formats               []transfer.Format
+	HasFiles              bool
+	Resolved              bool // the core substituted its process-local data
+	Refused               bool // a typed target explicitly refused Local; skip file-drop fallback
+	NativeLocalOperations bool // Offer.Operations already reflects LocalOperations (macOS)
 }

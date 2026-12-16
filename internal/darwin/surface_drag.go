@@ -303,7 +303,10 @@ func (s *surface) CancelDataDrag() {
 func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool {
 	s.dragOperation = transfer.None
 	pb := send(info, "draggingPasteboard")
-	d := &platform.DataDragEvent{Offer: transfer.Offer{Operations: goOperations(uint(send(info, "draggingSourceOperationMask")))}}
+	d := &platform.DataDragEvent{
+		Offer:                 transfer.Offer{Operations: goOperations(uint(send(info, "draggingSourceOperationMask")))},
+		NativeLocalOperations: true,
+	}
 	d.Session = goString(send(pb, "stringForType:", uintptr(nsString(macType(platform.DragSessionFormat)))))
 	inProcess := d.Session != "" || len(macDragSources) > 0 || len(macDragProviders) > 0 ||
 		(sendBool(info, "respondsToSelector:", uintptr(sel("draggingSource"))) && send(info, "draggingSource") != 0)
