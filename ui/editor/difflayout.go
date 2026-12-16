@@ -387,6 +387,8 @@ type diffWrapBounds struct {
 	version uint64
 	text    rope.Text
 	tab     int
+	faces   [tokenKinds]uint8
+	hlGen   int
 	lines   []wrapHint
 }
 
@@ -415,9 +417,10 @@ func (c *diffWrapBounds) scratch(v *view, n int, version uint64) wrapScratch {
 			}
 		}
 	}
-	if c.version != version || len(c.lines) != n || c.tab != v.tabSize || !c.text.Same(v.text) {
+	if c.version != version || len(c.lines) != n || c.tab != v.tabSize || c.faces != v.faces || c.hlGen != v.hlGen || !c.text.Same(v.text) {
 		c.version = version
 		c.tab, c.text = v.tabSize, v.text
+		c.faces, c.hlGen = v.faces, v.hlGen
 		if cap(c.lines) < n || cap(c.lines) > 2*n {
 			c.lines = make([]wrapHint, n)
 		} else {

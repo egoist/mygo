@@ -163,4 +163,20 @@ func TestDiffWrapHintExactFit(t *testing.T) {
 	if got, want := h.rows(&v, v.diffColumns(0)), len(v.wrapBreaks(s, faces, false))+1; got != want {
 		t.Fatalf("with faces: %d rows, wrapBreaks %d", got, want)
 	}
+	// Changing theme faces or highlighter invalidates cached plain flags.
+	v.faces[TokenKeyword] = 1
+	v.faceTable = []tokenFace{{}, {bold: true}}
+	v.faceWidths = make([]charWidths, 2)
+	v.faceWidths[1] = v.widths
+	v.faceWidths[1].style = v.faceStyle(1)
+	v.faceWidths[1].other = map[rune]float32{}
+	if c.scratch(&v, 200, 1).hints[0].size != 0 {
+		t.Fatal("stale faces")
+	}
+	a := c.scratch(&v, 200, 1)
+	a.hints[0].init(s, true)
+	v.hlGen++
+	if c.scratch(&v, 200, 1).hints[0].size != 0 {
+		t.Fatal("stale highlighter")
+	}
 }
