@@ -374,3 +374,69 @@ func TestSignals(t *testing.T) {
 		t.Errorf("read back %s as tab %v, rows %v, in %+v, none %v, count %v", data, dst.tab.Peek(), dst.rows.Peek(), dst.in.Peek(), dst.none, dst.count)
 	}
 }
+
+func TestRecursiveUnkeepableCollectionStaysWhole(t *testing.T) {
+	type node struct {
+		next *node
+		fn   func() int
+	}
+	type state struct {
+		head *node
+		rows []node
+		ptrs []*node
+	}
+	fn := func() int { return 7 }
+	src := &state{
+		rows: []node{{fn: fn}},
+		ptrs: []*node{{fn: fn}},
+	}
+	data, err := Encode(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := &state{
+		head: &node{fn: fn},
+		rows: []node{{fn: fn}},
+		ptrs: []*node{{fn: fn}},
+	}
+	if err := Decode(data, dst); err != nil {
+		t.Fatal(err)
+	}
+	if len(dst.ptrs) != 1 || dst.ptrs[0] == nil || dst.ptrs[0].fn == nil || dst.ptrs[0].fn() != 7 {
+		t.Fatalf("ptrs corrupted by recursive unkeepable memo: %+v", dst.ptrs)
+	}
+
+	// Mutual recursion: a -> *b -> *a with an unkeepable func in a.
+	type bNode struct {
+		a *struct {
+			b  *bNode
+			fn func() int
+		}
+	}
+	type aNode struct {
+		b  *bNode
+		fn func() int
+	}
+	_ = aNode{}
+	type mutualState struct {
+		first  *bNode
+		others []bNode
+	}
+	mSrc := &mutualState{
+		others: []bNode{{}},
+	}
+	mData, err := Encode(mSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := &bNode{}
+	mDst := &mutualState{
+		others: []bNode{*sentinel, *sentinel},
+	}
+	if err := Decode(mData, mDst); err != nil {
+		t.Fatal(err)
+	}
+	if len(mDst.others) != 2 {
+		t.Fatalf("mutually recursive unkeepable slice overwritten: len=%d, want 2", len(mDst.others))
+	}
+}
