@@ -118,6 +118,7 @@ func (w *window) createWebView() {
 	connect(w.web, "web-process-terminated", cbCrashed, data)
 	connect(w.web, "permission-request", cbPermission, data)
 	connect(w.web, "context-menu", cbContextMenu, data)
+	connect(w.web, "run-file-chooser", cbFileChooser, data)
 	events := gtkEventControllerLegacyNew()
 	gtkEventControllerSetPropagationPhase(events, 1) // GTK_PHASE_CAPTURE
 	connect(events, "event", cbWebEvent, data)

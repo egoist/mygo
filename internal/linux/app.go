@@ -267,6 +267,7 @@ func initCallbacks() {
 		initDownloadCallbacks()
 		initAuthCallbacks()
 		initContextMenuCallbacks()
+		initFileChooserCallbacks()
 		initMenuCallbacks()
 		initSystemCallbacks()
 		initClipboardCallbacks()

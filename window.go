@@ -559,6 +559,7 @@ type Window struct {
 	contextTarget    *contextTarget
 	shownContextMenu *Menu
 	onContextMenu    listeners[func(*ContextMenuEvent)]
+	onFileChooser    listeners[func(*FileChooser)]
 	// capture is what the backend last told of the page's capture of
 	// each CaptureKind (CaptureStateChanged), so that listeners hear only
 	// changes. Main thread only.

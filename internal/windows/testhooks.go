@@ -1173,6 +1173,20 @@ func TestGDIObjects() int {
 	return int(n)
 }
 
+// TestClickPage left-clicks (x, y), in CSS pixels, in the page of a
+// window's web view, with the mouse events of the DevTools protocol, as a
+// mouse does. It reports false for a window without a web view.
+func TestClickPage(hwnd uintptr, x, y float64) bool {
+	w := theBackend.windows[hwnd]
+	if w == nil || w.webview == 0 {
+		return false
+	}
+	for _, typ := range []string{"mousePressed", "mouseReleased"} {
+		w.devtools("Input.dispatchMouseEvent", fmt.Sprintf(`{"type":%q,"x":%g,"y":%g,"button":"left","buttons":1,"clickCount":1}`, typ, x, y), nil)
+	}
+	return true
+}
+
 // TestRightClickPage right-clicks (x, y), in CSS pixels, in the page of a
 // window's web view, with the mouse events of the DevTools protocol, as a
 // mouse does. The page's context menu opens later. It reports false for a
