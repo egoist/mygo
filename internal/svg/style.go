@@ -63,19 +63,25 @@ type style struct {
 	markerStart, markerMid, markerEnd string
 
 	// Not inherited.
-	opacity     float64
-	display     bool
-	clipPath    string
-	mask        string
-	maskAlpha   bool
-	stopColor   paintSpec
-	stopOpacity float64
-	align       uint8 // alignment-baseline, which overrides baseline
-	overflow    bool  // overflow is visible
-	transform   matrix
-	originX     float64
-	originY     float64
+	opacity         float64
+	display         bool
+	clipPath        string
+	mask            string
+	maskAlpha       bool
+	stopColor       paintSpec
+	stopOpacity     float64
+	align           uint8 // alignment-baseline, which overrides baseline
+	overflow        bool  // overflow is visible
+	transform       string
+	transformOrigin string
+	transformBox    uint8 // transform-box
 }
+
+// Values of transform-box.
+const (
+	transformBoxView uint8 = iota // view-box (initial for SVG)
+	transformBoxFill              // fill-box, content-box, border-box, stroke-box
+)
 
 // Values of text-anchor.
 const (
@@ -102,17 +108,7 @@ func initialStyle() style {
 		visible: true, opacity: 1, display: true,
 		stopColor: paintSpec{kind: specColor, color: black}, stopOpacity: 1,
 		fontSize: 16, fontWeight: 400,
-		transform: identity,
 	}
-}
-
-// transformMatrix returns the element's transform matrix, applied around
-// its transform-origin when set.
-func (s *style) transformMatrix() matrix {
-	if s.transform == identity || (s.originX == 0 && s.originY == 0) {
-		return s.transform
-	}
-	return translate(s.originX, s.originY).mul(s.transform).mul(translate(-s.originX, -s.originY))
 }
 
 // initial is the initial value of every property.
@@ -130,13 +126,13 @@ var properties = map[string]bool{
 	"font": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true,
 	"letter-spacing": true, "text-anchor": true, "dominant-baseline": true, "alignment-baseline": true,
 	"white-space": true, "marker": true, "marker-start": true, "marker-mid": true, "marker-end": true,
-	"overflow": true, "transform": true, "transform-origin": true,
+	"overflow": true, "transform": true, "transform-origin": true, "transform-box": true,
 }
 
 // inherited reports whether a property is inherited.
 func inherited(name string) bool {
 	switch name {
-	case "opacity", "display", "clip-path", "mask", "mask-type", "stop-color", "stop-opacity", "alignment-baseline", "overflow", "transform", "transform-origin":
+	case "opacity", "display", "clip-path", "mask", "mask-type", "stop-color", "stop-opacity", "alignment-baseline", "overflow", "transform", "transform-origin", "transform-box":
 		return false
 	}
 	return true
@@ -149,7 +145,7 @@ func computeStyle(e *elem, parent *style, vw, vh float64) style {
 	s.opacity, s.display, s.clipPath, s.mask, s.maskAlpha = 1, true, "", "", false
 	s.stopColor, s.stopOpacity = paintSpec{kind: specColor, color: black}, 1
 	s.align, s.overflow = baselineAuto, false
-	s.transform, s.originX, s.originY = identity, 0, 0
+	s.transform, s.transformOrigin, s.transformBox = "", "", transformBoxView
 	diag := math.Sqrt((vw*vw + vh*vh) / 2)
 	spacing := ""
 	for _, d := range e.props {
@@ -305,12 +301,19 @@ func computeStyle(e *elem, parent *style, vw, vh float64) style {
 		case "overflow":
 			s.overflow = v == "visible" || v == "auto"
 		case "transform":
-			if m, ok := parseTransformBox(v, vw, vh); ok {
-				s.transform = m
+			if _, ok := parseTransformBox(v, vw, vh, s.fontSize); ok {
+				s.transform = v
 			}
 		case "transform-origin":
-			if ox, oy, ok := parseTransformOrigin(v, vw, vh); ok {
-				s.originX, s.originY = ox, oy
+			if _, _, ok := parseTransformOrigin(v, box{0, 0, vw, vh}, s.fontSize); ok {
+				s.transformOrigin = v
+			}
+		case "transform-box":
+			switch strings.ToLower(v) {
+			case "view-box":
+				s.transformBox = transformBoxView
+			case "fill-box", "content-box", "border-box", "stroke-box":
+				s.transformBox = transformBoxFill
 			}
 		}
 	}
@@ -353,10 +356,14 @@ func (s *style) font(v string, parent *style) {
 			s.italic, s.fontWeight = false, 400
 			for _, k := range f[:i] {
 				lk := strings.ToLower(k)
-				if lk == "italic" || lk == "oblique" {
+				switch {
+				case lk == "normal":
+				case lk == "italic" || lk == "oblique":
 					s.italic = true
-				} else if w, ok := parseWeight(lk, parent.fontWeight); ok {
-					s.fontWeight = w
+				default:
+					if w, ok := parseWeight(lk, parent.fontWeight); ok {
+						s.fontWeight = w
+					}
 				}
 			}
 			return
@@ -381,7 +388,7 @@ func parseShorthandFontSize(v string, parent float64) (float64, bool) {
 // parseFontSize parses a font size: a length, a percentage or em of the
 // parent's, or a keyword.
 func parseFontSize(v string, parent float64) (float64, bool) {
-	switch v {
+	switch strings.ToLower(v) {
 	case "larger":
 		return parent * 1.2, true
 	case "smaller":
@@ -548,7 +555,9 @@ func (s *style) inherit(name string, p *style) {
 	case "transform":
 		s.transform = p.transform
 	case "transform-origin":
-		s.originX, s.originY = p.originX, p.originY
+		s.transformOrigin = p.transformOrigin
+	case "transform-box":
+		s.transformBox = p.transformBox
 	}
 }
 
@@ -792,15 +801,19 @@ func parseOpacity(v string, old float64) float64 {
 // parseLength parses a length: a number with an optional unit, in pixels,
 // or a percentage of base.
 func parseLength(v string, base float64) (float64, bool) {
+	return parseLengthEm(v, base, 16)
+}
+
+func parseLengthEm(v string, base, em float64) (float64, bool) {
 	p := scanner{s: strings.TrimSpace(v)}
 	n, ok := p.number()
 	if !ok {
 		return 0, false
 	}
-	return scaleLengthUnit(n, strings.ToLower(p.s[p.i:]), base)
+	return scaleLengthUnit(n, strings.ToLower(p.s[p.i:]), base, em)
 }
 
-func scaleLengthUnit(n float64, unit string, base float64) (float64, bool) {
+func scaleLengthUnit(n float64, unit string, base, em float64) (float64, bool) {
 	switch unit {
 	case "", "px":
 		return n, true
@@ -818,10 +831,12 @@ func scaleLengthUnit(n float64, unit string, base float64) (float64, bool) {
 		return n * 96 / 25.4, true
 	case "q":
 		return n * 96 / 101.6, true
-	case "em", "rem":
+	case "em":
+		return n * em, true
+	case "rem":
 		return n * 16, true
 	case "ex":
-		return n * 8, true
+		return n * em * 0.5, true
 	}
 	return 0, false
 }

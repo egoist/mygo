@@ -95,7 +95,7 @@ func Parse(data []byte) (*Doc, error) {
 			d.dark = &node{m: identity} // nothing to draw
 		}
 	}
-	reportElems(root, rep)
+	reportElems(root, rep, true)
 	slices.Sort(rep.items)
 	d.unsupported, d.ext = rep.items, ext
 	return d, nil
@@ -126,7 +126,7 @@ func ParseBasic(data []byte) (*Doc, error) {
 		}
 	})
 	d := newCompiler(root, rep, nil).doc()
-	reportElems(root, rep)
+	reportElems(root, rep, false)
 	slices.Sort(rep.items)
 	d.unsupported = rep.items
 	return d, nil

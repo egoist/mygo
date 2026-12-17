@@ -90,13 +90,13 @@ func boxMatrix(b box) matrix { return matrix{b.w, 0, 0, b.h, b.x, b.y} }
 // parseTransform parses a transform list, such as "translate(10 20)
 // rotate(45)". A list in error transforms nothing, as in browsers.
 func parseTransform(s string) matrix {
-	m, _ := parseTransformBox(s, 0, 0)
+	m, _ := parseTransformBox(s, 0, 0, 16)
 	return m
 }
 
 // parseTransformBox parses an SVG or CSS 2D transform list, resolving length
-// and angle units against the viewport vw×vh.
-func parseTransformBox(s string, vw, vh float64) (matrix, bool) {
+// and angle units against the reference box vw×vh and font size em.
+func parseTransformBox(s string, vw, vh, em float64) (matrix, bool) {
 	if strings.EqualFold(strings.TrimSpace(s), "none") {
 		return identity, true
 	}
@@ -131,7 +131,7 @@ func parseTransformBox(s string, vw, vh float64) (matrix, bool) {
 			n++
 		}
 		lenArg := func(x arg, base float64) (float64, bool) {
-			return scaleLengthUnit(x.v, x.unit, base)
+			return scaleLengthUnit(x.v, x.unit, base, em)
 		}
 		angArg := func(x arg) (float64, bool) {
 			switch x.unit {
@@ -190,6 +190,14 @@ func parseTransformBox(s string, vw, vh float64) (matrix, bool) {
 				return identity, false
 			}
 			t = translate(0, ty)
+		case name == "translate3d" && n == 3:
+			tx, okX := lenArg(a[0], vw)
+			ty, okY := lenArg(a[1], vh)
+			_, okZ := lenArg(a[2], 0)
+			if !okX || !okY || !okZ || a[2].unit == "%" {
+				return identity, false
+			}
+			t = translate(tx, ty)
 		case name == "scale" && (n == 1 || n == 2):
 			sx, ok := scaleArg(a[0])
 			if !ok {
@@ -214,7 +222,7 @@ func parseTransformBox(s string, vw, vh float64) (matrix, bool) {
 				return identity, false
 			}
 			t = scaling(1, sy)
-		case name == "rotate" && n == 1:
+		case (name == "rotate" || name == "rotatez") && n == 1:
 			deg, ok := angArg(a[0])
 			if !ok {
 				return identity, false
@@ -259,14 +267,15 @@ func parseTransformBox(s string, vw, vh float64) (matrix, bool) {
 	}
 }
 
-// parseTransformOrigin parses a CSS transform-origin value against vw×vh.
-func parseTransformOrigin(s string, vw, vh float64) (float64, float64, bool) {
+// parseTransformOrigin parses a CSS transform-origin value against ref, with
+// em as the element's font size.
+func parseTransformOrigin(s string, ref box, em float64) (float64, float64, bool) {
 	f := strings.Fields(strings.ToLower(s))
 	if len(f) == 0 || len(f) > 3 {
 		return 0, 0, false
 	}
 	if len(f) == 3 {
-		if _, ok := parseLength(f[2], 0); !ok {
+		if _, ok := parseLengthEm(f[2], 0, em); !ok || strings.HasSuffix(f[2], "%") {
 			return 0, 0, false
 		}
 		f = f[:2]
@@ -274,35 +283,38 @@ func parseTransformOrigin(s string, vw, vh float64) (float64, float64, bool) {
 	parseX := func(v string) (float64, bool) {
 		switch v {
 		case "left":
-			return 0, true
+			return ref.x, true
 		case "center":
-			return vw / 2, true
+			return ref.x + ref.w/2, true
 		case "right":
-			return vw, true
+			return ref.x + ref.w, true
 		}
-		return parseLength(v, vw)
+		l, ok := parseLengthEm(v, ref.w, em)
+		return ref.x + l, ok
 	}
 	parseY := func(v string) (float64, bool) {
 		switch v {
 		case "top":
-			return 0, true
+			return ref.y, true
 		case "center":
-			return vh / 2, true
+			return ref.y + ref.h/2, true
 		case "bottom":
-			return vh, true
+			return ref.y + ref.h, true
 		}
-		return parseLength(v, vh)
+		l, ok := parseLengthEm(v, ref.h, em)
+		return ref.y + l, ok
 	}
 	if len(f) == 1 {
 		if f[0] == "top" || f[0] == "bottom" {
 			y, ok := parseY(f[0])
-			return vw / 2, y, ok
+			return ref.x + ref.w/2, y, ok
 		}
 		x, ok := parseX(f[0])
-		return x, vh / 2, ok
+		return x, ref.y + ref.h/2, ok
 	}
 	a, b := f[0], f[1]
-	if a == "top" || a == "bottom" || b == "left" || b == "right" {
+	if (a == "top" || a == "bottom") && (b == "left" || b == "right" || b == "center") ||
+		a == "center" && (b == "left" || b == "right") {
 		a, b = b, a
 	}
 	x, okX := parseX(a)

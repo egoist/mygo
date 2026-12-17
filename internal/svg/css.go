@@ -628,6 +628,9 @@ func parseDecls(s string, rep *report) []decl {
 			continue
 		}
 		name = strings.ToLower(name)
+		if rest, ok := strings.CutPrefix(name, "-webkit-"); ok && isAnimationProp(rest) {
+			name = rest
+		}
 		switch {
 		case (properties[name] || isAnimationProp(name)) && value != "":
 			out = append(out, decl{name, value})
@@ -679,7 +682,7 @@ func reportProp(name, value string, rep *report) {
 
 func isAnimationProp(name string) bool {
 	switch name {
-	case "animation", "animation-name", "animation-fill-mode", "animation-iteration-count", "animation-direction":
+	case "animation", "animation-name", "animation-fill-mode", "animation-iteration-count", "animation-direction", "animation-play-state":
 		return true
 	}
 	return false
@@ -711,11 +714,21 @@ func (sh *sheet) parseKeyframes(name, s string, media uint8, rep *report) {
 		body := strings.TrimSuffix(s[open+1:end], "}")
 		var isFrom, isTo bool
 		for stop := range strings.SplitSeq(stripComments(s[:open]), ",") {
-			switch strings.ToLower(strings.TrimSpace(stop)) {
-			case "from", "0%", "0":
+			switch p := strings.ToLower(strings.TrimSpace(stop)); p {
+			case "from":
 				isFrom = true
-			case "to", "100%":
+			case "to":
 				isTo = true
+			default:
+				if before, ok := strings.CutSuffix(p, "%"); ok {
+					if n, ok := parseNumber(before); ok {
+						if n == 0 {
+							isFrom = true
+						} else if n == 100 {
+							isTo = true
+						}
+					}
+				}
 			}
 		}
 		if isFrom || isTo {
@@ -738,10 +751,12 @@ type animSpec struct {
 	dir      string
 	count    float64
 	infinite bool
+	paused   bool
 }
 
 // finalKeyframeDecls resolves an element's animation declarations and returns
-// the resting-state declarations of any finite forwards/both animations.
+// the resting-state declarations of any finite forwards/both animations (or
+// start-state declarations when paused with backwards/both).
 // Animations that cannot settle to a static end frame (such as infinite loops
 // or animations without forwards/both) are reported as "@keyframes".
 func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[string]*keyframe, rep *report) []decl {
@@ -756,7 +771,7 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 		return nil
 	}
 	var anims []animSpec
-	var fillOv, dirOv, countOv []string
+	var fillOv, dirOv, countOv, stateOv []string
 	applyFill := func(vals []string) {
 		for i := range anims {
 			anims[i].fill = strings.ToLower(strings.TrimSpace(vals[i%len(vals)]))
@@ -777,6 +792,14 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 			}
 		}
 	}
+	applyState := func(vals []string) {
+		for i := range anims {
+			v := strings.ToLower(strings.TrimSpace(vals[i%len(vals)]))
+			if v == "paused" || v == "running" {
+				anims[i].paused = v == "paused"
+			}
+		}
+	}
 	for _, d := range decls {
 		if !isAnimationProp(d.name) {
 			continue
@@ -789,10 +812,39 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 			}
 			v = strings.TrimSpace(sub)
 		}
+		if lv := strings.ToLower(v); lv == "initial" || lv == "unset" {
+			switch d.name {
+			case "animation":
+				anims, fillOv, dirOv, countOv, stateOv = anims[:0], nil, nil, nil, nil
+			case "animation-name":
+				anims = anims[:0]
+			case "animation-fill-mode":
+				fillOv = nil
+				for i := range anims {
+					anims[i].fill = "none"
+				}
+			case "animation-direction":
+				dirOv = nil
+				for i := range anims {
+					anims[i].dir = "normal"
+				}
+			case "animation-iteration-count":
+				countOv = nil
+				for i := range anims {
+					anims[i].infinite, anims[i].count = false, 1
+				}
+			case "animation-play-state":
+				stateOv = nil
+				for i := range anims {
+					anims[i].paused = false
+				}
+			}
+			continue
+		}
 		switch d.name {
 		case "animation":
 			anims = anims[:0]
-			fillOv, dirOv, countOv = nil, nil, nil
+			fillOv, dirOv, countOv, stateOv = nil, nil, nil, nil
 			for _, item := range splitTopLevelComma(v) {
 				anims = append(anims, parseAnimShorthand(item))
 			}
@@ -817,6 +869,9 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 			if len(countOv) > 0 {
 				applyCount(countOv)
 			}
+			if len(stateOv) > 0 {
+				applyState(stateOv)
+			}
 		case "animation-fill-mode":
 			fillOv = splitTopLevelComma(v)
 			if len(fillOv) > 0 {
@@ -832,6 +887,11 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 			if len(countOv) > 0 {
 				applyCount(countOv)
 			}
+		case "animation-play-state":
+			stateOv = splitTopLevelComma(v)
+			if len(stateOv) > 0 {
+				applyState(stateOv)
+			}
 		}
 	}
 	var out []decl
@@ -840,7 +900,23 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 			continue
 		}
 		kf := kfByName[a.name]
-		if kf == nil || a.infinite || (a.fill != "forwards" && a.fill != "both") {
+		if kf == nil {
+			rep.add("@keyframes")
+			continue
+		}
+		if a.paused {
+			if a.fill == "backwards" || a.fill == "both" {
+				if a.dir == "reverse" || a.dir == "alternate-reverse" {
+					out = append(out, kf.to...)
+				} else {
+					out = append(out, kf.from...)
+				}
+			} else {
+				rep.add("@keyframes")
+			}
+			continue
+		}
+		if a.infinite || (a.fill != "forwards" && a.fill != "both") {
 			rep.add("@keyframes")
 			continue
 		}
@@ -872,15 +948,20 @@ func finalKeyframeDecls(decls []decl, vars map[string]string, kfByName map[strin
 
 func parseAnimShorthand(s string) animSpec {
 	a := animSpec{fill: "none", dir: "normal", count: 1}
-	seenFill, seenDir, seenCount := false, false, false
+	seenFill, seenDir, seenCount, seenState := false, false, false, false
 	for _, tok := range splitTopLevelSpace(s) {
 		lt := strings.ToLower(tok)
 		if isCSSTime(lt) {
 			continue
 		}
 		switch lt {
-		case "ease", "linear", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end", "running", "paused":
+		case "ease", "linear", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end":
 			continue
+		case "running", "paused":
+			if !seenState {
+				a.paused, seenState = lt == "paused", true
+				continue
+			}
 		case "forwards", "backwards", "both":
 			if !seenFill {
 				a.fill, seenFill = lt, true
@@ -938,8 +1019,18 @@ func isCSSTime(s string) bool {
 func splitTopLevelComma(s string) []string {
 	var out []string
 	depth, start := 0, 0
+	var quote byte
 	for i := range len(s) {
-		switch s[i] {
+		c := s[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			quote = c
 		case '(':
 			depth++
 		case ')':
@@ -957,8 +1048,21 @@ func splitTopLevelComma(s string) []string {
 func splitTopLevelSpace(s string) []string {
 	var out []string
 	depth, start := 0, -1
+	var quote byte
 	for i := range len(s) {
-		switch s[i] {
+		c := s[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			if start < 0 {
+				start = i
+			}
+			quote = c
 		case '(':
 			if start < 0 {
 				start = i

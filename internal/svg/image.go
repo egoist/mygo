@@ -15,15 +15,15 @@ const (
 // images are left out and reported in Unsupported.
 func (c *compiler) image(e *elem, st *style) []*node {
 	href := strings.TrimSpace(e.attrs["href"])
-	if href == "" {
+	if !isSVGDataURI(href) {
+		return nil
+	}
+	if !st.visible {
 		return nil
 	}
 	data, ok := decodeSVGDataURI(href)
 	if !ok || c.imgDepth >= maxImageDepth {
 		c.rep.add("<image>")
-		return nil
-	}
-	if !st.visible {
 		return nil
 	}
 	subRoot, err := parseXML(data)
@@ -40,11 +40,13 @@ func (c *compiler) image(e *elem, st *style) []*node {
 	sub.budget = c.budget
 	sub.dark = c.dark
 	sub.imgDepth = c.imgDepth + 1
+	// An embedded <image> SVG is a standalone document whose initial
+	// color is black, isolated from the host document's currentColor.
+	sub.base.color, sub.base.colorSet = black, true
 	subDoc := sub.doc()
 	c.budget = sub.budget
-	c.current = c.current || subDoc.current
 	c.scheme = c.scheme || sub.scheme
-	reportElems(subRoot, c.rep)
+	reportElems(subRoot, c.rep, true)
 	if subDoc.root == nil {
 		return nil
 	}
@@ -64,12 +66,10 @@ func (c *compiler) image(e *elem, st *style) []*node {
 	if w <= 0 || h <= 0 {
 		return nil
 	}
-	par := subDoc.par
-	if rawPAR, has := e.attrs["preserveAspectRatio"]; has && strings.TrimSpace(rawPAR) != "" {
-		trimmed := strings.TrimSpace(rawPAR)
-		if !strings.HasPrefix(trimmed, "defer") || strings.TrimSpace(subRoot.attrs["preserveAspectRatio"]) == "" {
-			par = parseAspect(trimmed)
-		}
+	parAttr := e.attrs["preserveAspectRatio"]
+	par := parseAspect(parAttr)
+	if f := strings.Fields(parAttr); len(f) > 0 && f[0] == "defer" && strings.TrimSpace(subRoot.attrs["preserveAspectRatio"]) != "" {
+		par = subDoc.par
 	}
 	inner := &node{
 		m:    viewBoxTransform(subDoc.view, par, w, h),

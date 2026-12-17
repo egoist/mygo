@@ -537,9 +537,9 @@ func TestParseBasic(t *testing.T) {
 			t.Errorf("ParseBasic draws differently from Parse:\n%s", src)
 		}
 	}
-	empty := basic(`<svg viewBox="0 0 24 24"><style>rect{fill:red}</style><rect width="24" height="24" fill="none"/><text y="20" font-size="20">a</text><marker id="m" viewBox="0 0 2 2"><rect width="2" height="2"/></marker><path d="M2 2H22" fill="none" marker-end="url(#m)"/></svg>`)
+	empty := basic(`<svg viewBox="0 0 24 24"><style>rect{fill:red}</style><rect width="24" height="24" fill="none"/><text y="20" font-size="20">a</text><image width="24" height="24" href="data:image/svg+xml;utf8,&lt;svg viewBox='0 0 1 1'&gt;&lt;rect width='1' height='1' fill='red'/&gt;&lt;/svg&gt;"/><marker id="m" viewBox="0 0 2 2"><rect width="2" height="2"/></marker><path d="M2 2H22" fill="none" marker-end="url(#m)"/></svg>`)
 	if alphaSum(empty) != 0 {
-		t.Errorf("ParseBasic drew text, a marker or a style sheet's rule: %v pixels", alphaSum(empty))
+		t.Errorf("ParseBasic drew text, a marker, an inline image or a style sheet's rule: %v pixels", alphaSum(empty))
 	}
 }
 
@@ -552,6 +552,7 @@ func FuzzParse(f *testing.F) {
 		`<svg><style>:root{--a:var(--b,red);--b:var(--a)} g > .c{fill:var(--a,#0f0)} @media not (prefers-color-scheme:dark){*{stroke:blue}}</style><g><rect class="c" width="9" height="9"/></g></svg>`,
 		`<svg><marker id="m" orient="auto-start-reverse" viewBox="0 0 4 4" refX="2"><path d="M0 0L4 2L0 4z" fill="context-stroke" marker-end="url(#m)"/></marker><path d="M1 1a4 4 0 1 1 8 8Z" stroke="red" marker-start="url(#m)" marker-mid="url(#m)"/></svg>`,
 		`<svg><text x="1 2" dx="3" y="9" text-anchor="middle" transform="rotate(30)" font="bold 8px serif" stroke="red">a <tspan dy="-2" xml:space="preserve"> b  </tspan>c</text></svg>`,
+		`<svg viewBox="0 0 20 20"><style>@keyframes f{from{opacity:0;transform:scale(0)}to{opacity:1;transform:rotate(-90deg)}}.a{font:600 10px sans-serif;transform-box:fill-box;transform-origin:center;animation:f .3s cubic-bezier(.4,0,.2,1) forwards}</style><rect class="a" width="10" height="10"/><image width="10" height="10" href="data:image/svg+xml;utf8,&lt;svg viewBox='0 0 1 1'&gt;&lt;rect width='1' height='1'/&gt;&lt;/svg&gt;"/></svg>`,
 	} {
 		f.Add([]byte(s))
 	}
@@ -990,6 +991,7 @@ func TestFontShorthand(t *testing.T) {
 		{`font: 800 24px/1.2 sans-serif`, 24, 800, false, `sans-serif`},
 		{`font: italic bold 14px / 20px Georgia, serif`, 14, 700, true, `Georgia, serif`},
 		{`font: italic 600 16px/ 24px monospace`, 16, 600, true, `monospace`},
+		{`font: 600 normal 18px sans-serif`, 18, 600, false, `sans-serif`},
 		{`font: 400 large sans-serif`, 18, 400, false, `sans-serif`},
 		{`font: 0 sans-serif`, 0, 400, false, `sans-serif`},
 		{`font: 600 sans-serif`, 16, 400, false, `serif`}, // missing font-size: ignored
@@ -1083,6 +1085,23 @@ func TestInlineSVGImage(t *testing.T) {
 		t.Errorf("embedded SVG bled past viewport clip: %v", c)
 	}
 
+	// Embedded SVG is isolated from the host document's currentColor (initial color is black).
+	isoSVG := `<svg viewBox="0 0 20 20"><g fill="#f00" color="#f00">
+		<image x="5" y="5" width="10" height="10" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Crect%20width%3D%2210%22%20height%3D%2210%22%20fill%3D%22currentColor%22%2F%3E%3C%2Fsvg%3E"/>
+	</g></svg>`
+	isoDoc, err := Parse([]byte(isoSVG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isoDoc.UsesCurrentColor() {
+		t.Error("embedded SVG currentColor leaked UsesCurrentColor to host Doc")
+	}
+	isoImg := image.NewRGBA(image.Rect(0, 0, 20, 20))
+	isoDoc.Draw(isoImg, Options{Current: red})
+	if c := at(isoImg, 10, 10); c != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("isolated <image> currentColor = %v, want black", c)
+	}
+
 	// ParseBasic ignores embedded <image> and reports it.
 	basic, err := ParseBasic([]byte(themedSrc))
 	if err != nil {
@@ -1171,6 +1190,28 @@ func TestCSSTransformAndOrigin(t *testing.T) {
 	if at(img, 2, 2) != (color.RGBA{255, 0, 0, 255}) || at(img, 12, 2).A != 0 {
 		t.Errorf("transform: none did not override XML transform: (2,2)=%v (12,2)=%v", at(img, 2, 2), at(img, 12, 2))
 	}
+
+	// Invalid CSS transform does not clobber an earlier valid transform.
+	img = draw(t, `<svg viewBox="0 0 20 20"><rect width="5" height="5" fill="#f00" transform="translate(10 0)" style="transform: bogus(10px)"/></svg>`, 20, 20)
+	if at(img, 12, 2) != (color.RGBA{255, 0, 0, 255}) || at(img, 2, 2).A != 0 {
+		t.Errorf("invalid CSS transform clobbered XML transform: (2,2)=%v (12,2)=%v", at(img, 2, 2), at(img, 12, 2))
+	}
+
+	// transform-box: fill-box with transform-origin: center rotates around the
+	// element's own bounding box center; rotateZ and translate3d also work.
+	boxRot := draw(t, `<svg viewBox="0 0 20 20">
+		<rect x="4" y="8" width="12" height="4" fill="#00f" style="transform-box: fill-box; transform-origin: center; transform: rotateZ(0.25turn)"/>
+	</svg>`, 20, 20)
+	boxWant := draw(t, `<svg viewBox="0 0 20 20"><rect x="8" y="4" width="4" height="12" fill="#00f"/></svg>`, 20, 20)
+	if !slices.Equal(boxRot.Pix, boxWant.Pix) {
+		t.Error("transform-box: fill-box + transform-origin: center did not rotate around the element center")
+	}
+
+	// em units in CSS transform resolve against the element's final font-size.
+	emImg := draw(t, `<svg viewBox="0 0 40 20"><rect width="5" height="5" fill="#0f0" style="transform: translate3d(1em, 0, 0); font-size: 20px"/></svg>`, 40, 20)
+	if at(emImg, 22, 2) != (color.RGBA{0, 255, 0, 255}) || at(emImg, 2, 2).A != 0 {
+		t.Errorf("em unit in translate3d: (22,2)=%v (2,2)=%v", at(emImg, 22, 2), at(emImg, 2, 2))
+	}
 }
 
 // TestKeyframesForwards applies the resting state of finite forwards/both
@@ -1223,6 +1264,19 @@ func TestKeyframesForwards(t *testing.T) {
 	}
 	if c := at(img, 45, 15); c != (color.RGBA{0, 255, 0, 255}) {
 		t.Errorf("keyframe transform item at (45,15) = %v, want green", c)
+	}
+
+	// -webkit-animation, paused+backwards, and quoted animation names.
+	pausedImg := draw(t, `<svg viewBox="0 0 20 10"><style>
+		@-webkit-keyframes "fade in" { 0.0% { fill: #0f0; } 100.0% { fill: #00f; } }
+		.p { fill: #f00; -webkit-animation: "fade in" 1s backwards paused; }
+		.w { fill: #f00; -webkit-animation: "fade in" 1s forwards; }
+	</style><rect class="p" width="10" height="10"/><rect class="w" x="10" width="10" height="10"/></svg>`, 20, 10)
+	if c := at(pausedImg, 5, 5); c != (color.RGBA{0, 255, 0, 255}) {
+		t.Errorf("paused backwards item = %v, want green (0%% frame)", c)
+	}
+	if c := at(pausedImg, 15, 5); c != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("-webkit-animation quoted name = %v, want blue (100%% frame)", c)
 	}
 
 	// Infinite loops, fractional iterations, and non-forwards animations are
