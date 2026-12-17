@@ -1340,10 +1340,16 @@ func TestTrafficLightPosition(t *testing.T) {
 // TitleBarHeight makes the title bar of macOS as tall, with the traffic
 // lights centered in it, where AppKit puts them across.
 func TestTitleBarHeightCentersTrafficLights(t *testing.T) {
+	var btnH float64
 	for _, c := range []struct {
 		style  mygo.TitleBarStyle
 		height int
-	}{{mygo.TitleBarHidden, 40}, {mygo.TitleBarHiddenInset, 60}} {
+	}{
+		{mygo.TitleBarHidden, 40},
+		{mygo.TitleBarHidden, 41},
+		{mygo.TitleBarHidden, 10},
+		{mygo.TitleBarHiddenInset, 60},
+	} {
 		plain := newWindow(t, mygo.WindowOptions{Width: 400, Height: 240, TitleBarStyle: c.style})
 		x0, _, ok := trafficLights(plain)
 		if !ok {
@@ -1357,9 +1363,18 @@ func TestTitleBarHeightCentersTrafficLights(t *testing.T) {
 			return ["height", "controls-bottom"].map((k) => parseFloat(s.getPropertyValue("--mygo-titlebar-" + k)) || 0);
 		})()`)
 		x, y, _ := trafficLights(w)
-		if len(v) != 2 || v[0] != float64(c.height) || x != x0 || y != v[0]-v[1] {
-			t.Errorf("%v: title bar height and controls bottom %v, close button at (%v, %v): want a %d point title bar with the lights centered in it at x %v",
-				c.style, v, x, y, c.height, x0)
+		if len(v) != 2 {
+			t.Fatalf("%v (%d): title bar vars %v", c.style, c.height, v)
+		}
+		if btnH == 0 {
+			btnH = v[1] - y
+		}
+		wantH := max(float64(c.height), btnH)
+		wantY := float64(max(0, (c.height-int(btnH))/2))
+		wantBottom := wantY + btnH
+		if btnH <= 0 || v[0] != wantH || v[1] != wantBottom || x != x0 || y != wantY {
+			t.Errorf("%v (%d): title bar [height, bottom]=%v, close button at (%v, %v): want [%v %v] and (%v, %v)",
+				c.style, c.height, v, x, y, wantH, wantBottom, x0, wantY)
 		}
 	}
 }

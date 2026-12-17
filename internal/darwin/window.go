@@ -340,10 +340,12 @@ func (w *window) create() {
 		r.X, r.Y = o.X, o.Y
 		msgSetRectBool(w.win, sel("setFrame:display:"), rectToMac(r), false)
 	}
-	if h := o.TitleBarHeight; h > 0 && w.trafficLights == nil && w.hiddenTitleBar() {
-		// Centered in the title bar, where AppKit puts them across.
-		f := msgRect(send(w.win, "standardWindowButton:", 0), sel("frame"))
-		w.trafficLights = &platform.Point{X: int(math.Round(f.Origin.X)), Y: max(0, (h-int(math.Round(f.Size.Height)))/2)}
+	if h := o.TitleBarHeight; h > 0 && w.trafficLights == nil && w.hiddenTitleBar() && !o.HideWindowButtons {
+		if closeBtn := send(w.win, "standardWindowButton:", 0); closeBtn != 0 {
+			// Centered in the title bar, where AppKit puts them across.
+			f := msgRect(closeBtn, sel("frame"))
+			w.trafficLights = &platform.Point{X: int(math.Round(f.Origin.X)), Y: max(0, (h-int(math.Round(f.Size.Height)))/2)}
+		}
 	}
 	if w.trafficLights != nil {
 		w.layoutTrafficLights()
@@ -2013,7 +2015,7 @@ func (w *window) TitleBar() platform.TitleBar {
 		right := float64(p.X) + z.Origin.X - c.Origin.X + z.Size.Width
 		height := int(math.Round(c.Size.Height + 2*float64(p.Y)))
 		if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
-			height = h
+			height = max(h, int(math.Ceil(c.Size.Height)))
 		}
 		return platform.TitleBar{
 			Height:       height,
@@ -2088,14 +2090,15 @@ func (w *window) layoutTrafficLights() {
 	if closeBtn == 0 {
 		return
 	}
-	container := send(send(closeBtn, "superview"), "superview")
+	superview := send(closeBtn, "superview")
+	container := send(superview, "superview")
 	if container == 0 {
 		return
 	}
 	btnFrame := msgRect(closeBtn, sel("frame"))
 	height := btnFrame.Size.Height + 2*float64(p.Y)
 	if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
-		height = float64(h)
+		height = max(float64(h), btnFrame.Size.Height)
 	}
 	winFrame := msgRect(w.win, sel("frame"))
 	cf := msgRect(container, sel("frame"))
@@ -2105,9 +2108,13 @@ func (w *window) layoutTrafficLights() {
 
 	mini := send(w.win, "standardWindowButton:", 1)
 	gap := msgRect(mini, sel("frame")).Origin.X - btnFrame.Origin.X
+	btnY := float64(p.Y)
+	if !sendBool(superview, "isFlipped") {
+		btnY = height - btnFrame.Size.Height - float64(p.Y)
+	}
 	for i := range uintptr(3) {
 		btn := send(w.win, "standardWindowButton:", i)
-		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)})
+		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, btnY})
 	}
 }
 
