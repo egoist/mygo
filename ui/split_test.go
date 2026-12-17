@@ -210,4 +210,24 @@ func TestSplitTouchInDraggable(t *testing.T) {
 			}
 		})
 	}
+	t.Run("cross axis hands off to draggable", func(t *testing.T) {
+		size := NewSignal[float32](100)
+		off := NewSignal(Point{})
+		tt := NewTester(func() {
+			Box().Style(style.Width(300), style.Height(300)).Draggable(off, DraggableOptions{Axis: style.Vertical}).Children(func() {
+				pane := func() { Box().Style(style.Width(style.Fill), style.Height(style.Fill)) }
+				Split(size, pane, pane).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		}, 300, 300)
+		tt.Frame()
+		tt.FingerDown(Point{100.5, 100})
+		for d := float32(3); d <= 60; d += 3 {
+			tt.FingerMove(Point{100.5, 100 + d})
+		}
+		tt.FingerUp(Point{100.5, 160})
+		tt.Frame()
+		if size.Peek() != 100 || off.Peek().Y <= 0 {
+			t.Errorf("divider %v, draggable %v, want divider 100 and draggable moved down", size.Peek(), off.Peek())
+		}
+	})
 }

@@ -808,10 +808,11 @@ func TestTableResizeTouchInDraggable(t *testing.T) {
 	}, 500, 300)
 	kind := head(t, tt, "Kind")
 	from := Point{kind.X + kind.W - 2, kind.Y + kind.H/2}
-	to := Point{from.X + 30, from.Y}
 	tt.FingerDown(from)
-	tt.FingerMove(to)
-	tt.FingerUp(to)
+	for d := float32(3); d <= 30; d += 3 {
+		tt.FingerMove(Point{from.X + d, from.Y})
+	}
+	tt.FingerUp(Point{from.X + 30, from.Y})
 	if w := layout.Peek().Widths["Kind"]; w != 130 || off.Peek() != (Point{}) {
 		t.Errorf("Kind %v, row %v, want 130 and the row still", w, off.Peek())
 	}
