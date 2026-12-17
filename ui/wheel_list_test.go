@@ -152,4 +152,15 @@ func TestListWheelReversedAtEnd(t *testing.T) {
 	if got := listOffset(tt, l); got != end {
 		t.Errorf("rests at %v, want %v", got, end)
 	}
+	// A diagonal notch reversing a vertical-only list does not claim to
+	// have scrolled sideways.
+	wheelNotch(tt, p, -99)
+	took, sideways := tt.e.scroll(p, 40, 99, false)
+	if !took || sideways {
+		t.Errorf("diagonal reversal on vertical list: took=%v sideways=%v, want true false", took, sideways)
+	}
+	tt.Advance(time.Second)
+	if got := listOffset(tt, l); got != end {
+		t.Errorf("after diagonal reversal rests at %v, want %v", got, end)
+	}
 }
