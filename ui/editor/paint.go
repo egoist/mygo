@@ -1201,13 +1201,17 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 			barX -= lh * 0.8
 		}
 		if ed.gitDiff != nil {
-			switch ed.gitDiff.status(line) {
+			switch s := ed.gitDiff.status(line); s {
 			case 1:
 				p.Fill(ui.Rect{X: barX, Y: y, W: 3, H: rowsH}, ct.Added, 0)
 			case 2:
 				p.Fill(ui.Rect{X: barX, Y: y, W: 3, H: rowsH}, ct.Modified, 0)
-			case 3:
-				fillTriangle(p, ui.Point{X: barX - 1, Y: y - 3}, ui.Point{X: barX + 5, Y: y}, ui.Point{X: barX - 1, Y: y + 3}, ct.Deleted)
+			case 3, 4:
+				wy := y
+				if s == 4 {
+					wy += rowsH
+				}
+				fillTriangle(p, ui.Point{X: barX - 1, Y: wy - 3}, ui.Point{X: barX + 5, Y: wy}, ui.Point{X: barX - 1, Y: wy + 3}, ct.Deleted)
 			}
 		}
 		if st.bar.A > 0 {
