@@ -20,6 +20,16 @@ type barFlash struct {
 	until time.Time
 }
 
+// barFlashBlocked reports whether id's scroll bars cannot flash: hidden on
+// all axes or kept visible permanently.
+func barFlashBlocked(xe *nodeExt) bool {
+	if xe == nil {
+		return true
+	}
+	b := xe.bars
+	return b != nil && (b.hide&barHideAll != 0 || b.hide&(barHideX|barHideY) == barHideX|barHideY || b.keep)
+}
+
 // flashBars shows the overlay scroll bars of id briefly after scrolling,
 // when the desktop uses overlay scroll bars and the container's bars are
 // neither hidden nor kept. Continuous scrolls update the deadline in place
@@ -28,11 +38,7 @@ func (e *engine) flashBars(id nodeID) {
 	if e.barDrag.id == id || e.prefs.AlwaysShowScrollbars || e.touch != nil && e.lastTouch {
 		return
 	}
-	xe := e.ext[id]
-	if xe == nil {
-		return
-	}
-	if b := xe.bars; b != nil && (b.hide&barHideAll != 0 || b.keep) {
+	if barFlashBlocked(e.ext[id]) {
 		return
 	}
 	n := e.n(id)
@@ -62,22 +68,23 @@ func (e *engine) flashBars(id nodeID) {
 }
 
 // armBarFlash schedules the single hold timer for the earliest pending
-// overlay scroll bar flash.
+// overlay scroll bar flash that is still holding.
 func (e *engine) armBarFlash() {
 	if e.barFlashStop != nil {
 		e.barFlashStop()
 		e.barFlashStop = nil
 	}
+	now := e.clock()
 	var earliest time.Time
 	for _, f := range e.barFlashes {
-		if earliest.IsZero() || f.until.Before(earliest) {
+		if now.Before(f.until) && (earliest.IsZero() || f.until.Before(earliest)) {
 			earliest = f.until
 		}
 	}
 	if earliest.IsZero() {
 		return
 	}
-	e.barFlashStop = e.schedule(max(earliest.Sub(e.clock()), 0), e.wakeBarFlashes)
+	e.barFlashStop = e.schedule(earliest.Sub(now), e.wakeBarFlashes)
 }
 
 // wakeBarFlashes runs when the earliest overlay scroll bar hold ends:
@@ -86,15 +93,20 @@ func (e *engine) armBarFlash() {
 // to fade out (or hide at once under ReduceMotion).
 func (e *engine) wakeBarFlashes() {
 	e.barFlashStop = nil
+	if e.prefs.AlwaysShowScrollbars || e.touch != nil && e.lastTouch {
+		e.barFlashes = e.barFlashes[:0]
+		e.barFading = false
+		return
+	}
 	now := e.clock()
 	kept := e.barFlashes[:0]
 	var earliest time.Time
 	for _, f := range e.barFlashes {
-		if !e.alive(f.id, f.gen) || e.prefs.AlwaysShowScrollbars {
+		if !e.alive(f.id, f.gen) {
 			continue
 		}
 		xe := e.ext[f.id]
-		if xe == nil || xe.bars != nil && (xe.bars.hide&barHideAll != 0 || xe.bars.keep) {
+		if barFlashBlocked(xe) {
 			continue
 		}
 		if now.Before(f.until) {
@@ -141,14 +153,18 @@ func (e *engine) tickBarFlashes(now time.Time) {
 	if len(e.barFlashes) == 0 {
 		return
 	}
+	if e.prefs.AlwaysShowScrollbars || e.touch != nil && e.lastTouch {
+		e.clearBarFlash(0)
+		return
+	}
 	kept := e.barFlashes[:0]
 	hasHolding := false
 	for _, f := range e.barFlashes {
-		if !e.alive(f.id, f.gen) || e.prefs.AlwaysShowScrollbars {
+		if !e.alive(f.id, f.gen) {
 			continue
 		}
 		xe := e.ext[f.id]
-		if xe == nil || xe.bars != nil && (xe.bars.hide&barHideAll != 0 || xe.bars.keep) {
+		if barFlashBlocked(xe) {
 			continue
 		}
 		if now.Before(f.until) {

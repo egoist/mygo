@@ -450,6 +450,9 @@ func (el Element) ScrollbarAxes(horizontal, vertical bool) Element {
 		if !vertical {
 			b.hide |= barHideY
 		}
+		if !horizontal && !vertical {
+			e.clearBarFlash(id)
+		}
 		if d := e.barDrag; d.id == id && (d.horizontal && !horizontal || !d.horizontal && !vertical) {
 			e.endBarDrag(id)
 		}

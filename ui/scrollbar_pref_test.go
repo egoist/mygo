@@ -283,4 +283,75 @@ func TestScrollbarsOverlayFlashAndFade(t *testing.T) {
 			t.Errorf("unmounting scrolled container left %d timers", tt.Timers())
 		}
 	})
+
+	t.Run("staggered second flash ignores fading deadline", func(t *testing.T) {
+		var a, b Element
+		tt := NewTester(func() {
+			Row().Style(style.Width(240), style.Height(140)).Children(func() {
+				a = Box().Style(style.Width(100), style.Height(100), style.Overflow(style.Scroll)).
+					ScrollbarStyle(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, MinLength: 30, Thumb: thumb}).
+					Children(func() { Box().Style(style.Width(100), style.Height(400), style.NoShrink(true)) })
+				b = Box().Style(style.Width(100), style.Height(100), style.Overflow(style.Scroll)).
+					ScrollbarStyle(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, MinLength: 30, Thumb: thumb}).
+					Children(func() { Box().Style(style.Width(100), style.Height(400), style.NoShrink(true)) })
+			})
+		}, 240, 140)
+		tt.MoveTo(Point{230, 130})
+		a.ScrollTo(0, 50)
+		tt.Frame()
+		tt.Advance(800 * time.Millisecond)
+		if !tt.e.barFading {
+			t.Fatal("first container did not enter fade")
+		}
+		b.ScrollTo(0, 50)
+		now := tt.e.clock()
+		for _, tm := range tt.e.timers {
+			if !tm.at.After(now) {
+				t.Errorf("armBarFlash scheduled past/zero timer at %v (now=%v)", tm.at, now)
+			}
+		}
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if got := tt.e.barFlashAlpha(a.node()); got != 0 {
+			t.Errorf("first container alpha after fade = %v, want 0", got)
+		}
+		if got := tt.e.barFlashAlpha(b.node()); got != 1 {
+			t.Errorf("second container alpha mid-hold = %v, want 1", got)
+		}
+		tt.Advance(barFlashHold + barFlashFade)
+		if tt.FrameRequested() || tt.Timers() != 0 {
+			t.Errorf("after both fades: FrameRequested=%v, timers=%d", tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	t.Run("touch switch and hidden axes drop flash", func(t *testing.T) {
+		tt, sc := scrollerTester(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, MinLength: 40, Thumb: thumb}, nil)
+		tt.e.touch = &fingers{e: tt.e}
+		tt.MoveTo(Point{130, 130})
+		sc.ScrollTo(0, 50)
+		tt.Frame()
+		if tt.Timers() == 0 {
+			t.Fatal("mouse scroll did not arm hold timer")
+		}
+		tt.e.lastTouch = true
+		tt.Advance(barFlashHold + 50*time.Millisecond)
+		if tt.e.barFading || tt.FrameRequested() || tt.Timers() != 0 {
+			t.Errorf("touch switch left flash active: barFading=%v FrameRequested=%v timers=%d", tt.e.barFading, tt.FrameRequested(), tt.Timers())
+		}
+
+		tt, sc = scrollerTester(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, MinLength: 40, Thumb: thumb}, nil)
+		tt.MoveTo(Point{130, 130})
+		sc.ScrollTo(0, 50)
+		tt.Frame()
+		sc.ScrollbarAxes(false, false)
+		tt.Frame()
+		if tt.Timers() != 0 {
+			t.Errorf("ScrollbarAxes(false, false) left %d timers", tt.Timers())
+		}
+		sc.ScrollTo(0, 100)
+		tt.Frame()
+		if tt.Timers() != 0 {
+			t.Errorf("scrolling with both axes hidden armed %d timers", tt.Timers())
+		}
+	})
 }
