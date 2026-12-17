@@ -1685,8 +1685,31 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 		}
 		x := e.x(id)
 		n := e.n(id)
-		can := sy && (dy > 0 && x.scrollY < x.contentH-n.h || dy < 0 && x.scrollY > 0) ||
-			sx && (dx > 0 && x.scrollX < x.contentW-n.w || dx < 0 && x.scrollX > 0)
+		// A wheel notch that is gliding the other way has not moved the offset yet, so
+		// the boundary check below would drop it. Account for an opposing pending
+		// glide, so it cancels or retargets that glide instead of being passed on.
+		pendingUp, pendingDown, pendingLeft, pendingRight := false, false, false, false
+		for i := range e.wheels {
+			g := &e.wheels[i]
+			if g.id != id || g.gen != e.n(id).gen {
+				continue
+			}
+			ax, ay := e.wheelAt(id)
+			if g.toY < ay {
+				pendingUp = true
+			}
+			if g.toY > ay {
+				pendingDown = true
+			}
+			if g.toX < ax {
+				pendingLeft = true
+			}
+			if g.toX > ax {
+				pendingRight = true
+			}
+		}
+		can := sy && (dy > 0 && (x.scrollY < x.contentH-n.h || pendingUp) || dy < 0 && (x.scrollY > 0 || pendingDown)) ||
+			sx && (dx > 0 && (x.scrollX < x.contentW-n.w || pendingLeft) || dx < 0 && (x.scrollX > 0 || pendingRight))
 		if can {
 			e.tipsScrolled(id)
 			if !sx {
@@ -1814,7 +1837,6 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 	}
 	x.scrollX, x.scrollY = sx, sy
 	e.moved++
-	e.flashBars(id)
 	// What it holds moves: it paints anew, and its children where they
 	// now are, as Painter.node sees that they moved. Nothing inside it is
 	// marked, which would cost as much as it holds.
