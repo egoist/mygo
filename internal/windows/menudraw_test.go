@@ -442,8 +442,11 @@ func TestCJKFace(t *testing.T) {
 		{"Open the window", []string{"zh-Hans-CN"}, ""},
 		{"新对话", []string{"en-US", "zh-Hans-CN"}, "Microsoft YaHei UI"},
 		{"新对话", []string{"en-US"}, "Microsoft YaHei UI"},
+		{"新对话", []string{"kok-IN"}, "Microsoft YaHei UI"},
 		{"新對話", []string{"zh-Hant-TW"}, "Microsoft JhengHei UI"},
+		{"新對話", []string{"en-US", "zh-HK"}, "Microsoft JhengHei UI"},
 		{"新規", []string{"ja-JP"}, "Yu Gothic UI"},
+		{"新規ファイル", []string{"en-US"}, "Yu Gothic UI"},
 		{"ファイル", []string{"en-US"}, "Yu Gothic UI"},
 		{"새 대화", []string{"en-US"}, "Malgun Gothic"},
 		{"打开 Claude Code", []string{"en-US", "zh-CN"}, "Microsoft YaHei UI"},
@@ -477,5 +480,12 @@ func TestMenuCJKLabelFont(t *testing.T) {
 	}
 	if again := f.labelFont("退出"); face == cjkFace("退出", f.langs) && again != font {
 		t.Error("the face was made again")
+	}
+	// The app's own languages take precedence over the user's for Han labels.
+	ja := &Backend{themeSource: "light", languages: []string{"ja-JP"}}
+	defer ja.dropMenuFonts()
+	fj := ja.menuFace(dpiOf(0))
+	if got := fj.labelFont("新規"); got != fj.text && !fontFace(got, "Yu Gothic UI") {
+		t.Error("a Japanese app's Han label did not use Yu Gothic UI")
 	}
 }

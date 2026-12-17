@@ -4,6 +4,7 @@ package windows
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -277,8 +278,8 @@ type menuFonts struct {
 	fluent              bool // the glyphs are Segoe Fluent Icons'
 	// cjk are the faces of labels in Chinese, Japanese or Korean, by name,
 	// made as labelFont first needs them, where the labels are in Segoe UI
-	// Variable; nil elsewhere. cjkFont is their LOGFONT, langs the user's
-	// display languages, which choose the face of Han (cjkFace).
+	// Variable; nil elsewhere. cjkFont is their LOGFONT, langs the app's and
+	// user's display languages, which choose the face of Han (cjkFace).
 	cjk     map[string]uintptr
 	cjkFont logFont
 	langs   []string
@@ -335,17 +336,23 @@ func cjkFace(label string, langs []string) string {
 	for _, l := range langs {
 		l = strings.ToLower(l)
 		switch {
-		case strings.HasPrefix(l, "ja"):
+		case langHas(l, "ja"):
 			return "Yu Gothic UI"
-		case strings.HasPrefix(l, "ko"):
+		case langHas(l, "ko"):
 			return "Malgun Gothic"
-		case strings.HasPrefix(l, "zh-hant"), strings.HasPrefix(l, "zh-tw"), strings.HasPrefix(l, "zh-hk"), strings.HasPrefix(l, "zh-mo"):
+		case langHas(l, "zh-hant"), langHas(l, "zh-tw"), langHas(l, "zh-hk"), langHas(l, "zh-mo"):
 			return "Microsoft JhengHei UI"
-		case strings.HasPrefix(l, "zh"):
+		case langHas(l, "zh"):
 			return "Microsoft YaHei UI"
 		}
 	}
 	return "Microsoft YaHei UI"
+}
+
+// langHas reports whether a lowercased BCP 47 tag is prefix or starts with
+// prefix followed by a subtag separator, so "kok-in" does not match "ko".
+func langHas(tag, prefix string) bool {
+	return tag == prefix || strings.HasPrefix(tag, prefix+"-")
 }
 
 // logFont is LOGFONTW.
@@ -428,7 +435,7 @@ func (b *Backend) menuFace(dpi int) menuFonts {
 	if segoe && fontFace(f.text, "Segoe UI Variable Text") {
 		f.cjk, f.cjkFont = map[string]uintptr{}, lf
 		f.cjkFont.Height = int32(math.Round(float64(lf.Height) * menuLabelSize / 12))
-		f.langs = appController{}.PreferredLanguages()
+		f.langs = append(slices.Clone(b.languages), appController{}.PreferredLanguages()...)
 	}
 	size := -toPx(menuGlyphSize, dpi)
 	f.glyphs, f.fluent = createFont(size, "Segoe Fluent Icons"), true
