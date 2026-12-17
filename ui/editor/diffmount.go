@@ -430,7 +430,8 @@ func (d *DiffState) mountGrip() ui.Element {
 			return style.Of(style.Position(style.Absolute), style.Left((dividerGrip-1)/2), style.Top(0), style.Bottom(0), style.Width(1), style.Background(bg))
 		}))
 	})
-	return grip.OnPointer(func(ev ui.PointerEvent) {
+	// A finger drags it across, not what drags that way around it.
+	return grip.DragAxis(style.Horizontal).OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			grab = ev.Window.X
