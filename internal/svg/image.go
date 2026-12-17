@@ -5,177 +5,127 @@ import (
 	"strings"
 )
 
-const (
-	maxImageDepth       = 4
-	maxEmbeddedSVGBytes = 2 << 20
-)
+// embeddedSVGs compiles each distinct SVG data URL once. Each image is
+// a separate document. Its own image references remain unsupported.
+func embeddedSVGs(root *elem, ext *extras) map[*elem]*Doc {
+	const maxImageURLBytes = 4 << 20
+	bytesLeft, nodesLeft := maxImageURLBytes, maxCompiledNodes
+	var images map[*elem]*Doc
+	var cache map[string]*Doc
+	walk(root, func(e *elem) {
+		if e.name != "image" {
+			return
+		}
+		href := strings.TrimSpace(e.attrs["href"])
+		d, known := cache[href]
+		if !known {
+			if len(href) > bytesLeft || nodesLeft <= 0 {
+				return
+			}
+			meta, payload, ok := strings.Cut(href, ",")
+			media, params, _ := strings.Cut(meta, ";")
+			if !ok || !strings.EqualFold(strings.TrimSpace(media), "data:image/svg+xml") {
+				return
+			}
+			bytesLeft -= len(href)
+			d = decodeSVGImage(params, payload, ext, nodesLeft)
+			if cache == nil {
+				cache = make(map[string]*Doc)
+			}
+			cache[href] = d
+			if d != nil {
+				nodesLeft -= d.cost
+			}
+		}
+		if d != nil {
+			if images == nil {
+				images = make(map[*elem]*Doc)
+			}
+			images[e] = d
+		}
+	})
+	return images
+}
 
-// image compiles an <image> element whose href is a self-contained
-// data:image/svg+xml URI into a clipped viewport. External and raster
-// images are left out and reported in Unsupported.
-func (c *compiler) image(e *elem, st *style) []*node {
-	href := strings.TrimSpace(e.attrs["href"])
-	if !isSVGDataURI(href) {
-		return nil
+func decodeSVGImage(params, payload string, ext *extras, budget int) *Doc {
+	data := percentDecode(payload)
+	encoding := strings.TrimSpace(params[strings.LastIndexByte(params, ';')+1:])
+	if strings.EqualFold(encoding, "base64") {
+		var err error
+		data, err = decodeBase64(data)
+		if err != nil {
+			return nil
+		}
 	}
-	if !st.visible {
-		return nil
-	}
-	data, ok := decodeSVGDataURI(href)
-	if !ok || c.imgDepth >= maxImageDepth {
-		c.rep.add("<image>")
-		return nil
-	}
-	subRoot, err := parseXML(data)
+	root, err := parseXML(data)
 	if err != nil {
-		c.rep.add("<image>")
 		return nil
 	}
-	subSheet := parseSheets(subRoot, c.rep)
-	if subSheet.scheme {
-		c.scheme = true
-	}
-	cascade(subRoot, subSheet, c.dark, c.rep)
-	sub := newCompiler(subRoot, c.rep, c.ext)
-	sub.budget = c.budget
-	sub.dark = c.dark
-	sub.imgDepth = c.imgDepth + 1
-	// An embedded <image> SVG is a standalone document whose initial
-	// color is black, isolated from the host document's currentColor.
-	sub.base.color, sub.base.colorSet = black, true
-	subDoc := sub.doc()
-	c.budget = sub.budget
-	c.scheme = c.scheme || sub.scheme
-	reportElems(subRoot, c.rep, true)
-	if subDoc.root == nil {
+	// SVGs need an intrinsic ratio for this image fitting path.
+	_, hasViewBox := parseViewBox(root.attrs["viewBox"])
+	w, hasWidth := absLength(root.attrs["width"])
+	h, hasHeight := absLength(root.attrs["height"])
+	if (hasWidth && w <= 0) || (hasHeight && h <= 0) || (!hasViewBox && !(hasWidth && hasHeight)) {
 		return nil
 	}
+	return compileStyled(root, ext, nil, budget, true)
+}
 
-	x, y := c.length(e, "x", c.vw, 0), c.length(e, "y", c.vh, 0)
-	w, wok := parseImageDim(e, "width", c.vw)
-	h, hok := parseImageDim(e, "height", c.vh)
+// embedImage maps the referenced document's viewBox to its intrinsic
+// rectangle, then fits that rectangle within the image element.
+func (c *compiler) embedImage(n *node, e *elem, st *style) bool {
+	d := c.images[e]
+	if d == nil || d.cost > c.budget {
+		if d != nil {
+			c.rep.add("<image>")
+		}
+		return false
+	}
+	root := d.root
+	if c.dark && d.dark != nil {
+		root = d.dark
+	}
+	w, wok := parseLength(e.attrs["width"], c.vw)
+	h, hok := parseLength(e.attrs["height"], c.vh)
 	switch {
 	case wok && hok:
-	case wok && subDoc.w > 0 && subDoc.h > 0:
-		h = w * subDoc.h / subDoc.w
-	case hok && subDoc.w > 0 && subDoc.h > 0:
-		w = h * subDoc.w / subDoc.h
-	case !wok && !hok:
-		w, h = subDoc.w, subDoc.h
+	case wok:
+		h = w * d.h / d.w
+	case hok:
+		w = h * d.w / d.h
+	default:
+		w, h = d.w, d.h
 	}
-	if w <= 0 || h <= 0 {
-		return nil
+	if root == nil || w <= 0 || h <= 0 {
+		return false
 	}
-	parAttr := e.attrs["preserveAspectRatio"]
-	par := parseAspect(parAttr)
-	if f := strings.Fields(parAttr); len(f) > 0 && f[0] == "defer" && strings.TrimSpace(subRoot.attrs["preserveAspectRatio"]) != "" {
-		par = subDoc.par
+	c.budget -= d.cost
+	x, y := c.length(e, "x", c.vw, 0), c.length(e, "y", c.vh, 0)
+	intrinsic := box{w: d.w, h: d.h}
+	source := &node{m: viewBoxTransform(d.view, aspect{none: true}, d.w, d.h), opacity: 1, kids: []*node{root}}
+	image := &node{
+		m:       viewBoxTransform(intrinsic, parseAspect(e.attrs["preserveAspectRatio"]), w, h),
+		opacity: 1, clip: viewportClip(d.w, d.h), kids: []*node{source}, flat: true,
 	}
-	inner := &node{
-		m:    viewBoxTransform(subDoc.view, par, w, h),
-		kids: []*node{subDoc.root},
+	viewport := &node{
+		m: translate(x, y), opacity: 1, kids: []*node{image}, flat: true, single: true,
+		bbox: box{w: w, h: h}, hasBox: true,
 	}
-	c.finish(inner, &c.base)
-	var r path
-	r.rect(0, 0, w, h, 0, 0)
-	clipped := &node{m: translate(x, y), kids: []*node{inner}}
-	cs := c.base
-	c.finish(clipped, &cs)
-	clipped.clip = &clipDef{m: identity, kids: []*node{{m: identity, shape: &shape{path: r}}}}
-	clipped.flat = true
-	return []*node{clipped}
+	if !st.overflow {
+		viewport.clip = viewportClip(w, h)
+	}
+	n.kids = []*node{viewport}
+	return true
 }
 
-func parseImageDim(e *elem, name string, base float64) (float64, bool) {
-	v, ok := e.attrs[name]
-	if !ok {
-		return 0, false
-	}
-	v = strings.TrimSpace(v)
-	if v == "" || strings.EqualFold(v, "auto") {
-		return 0, false
-	}
-	return parseLength(v, base)
-}
-
-// decodeSVGDataURI decodes a data:image/svg+xml URI (base64 or percent-encoded).
-func decodeSVGDataURI(uri string) ([]byte, bool) {
-	if len(uri) < len("data:") || !strings.EqualFold(uri[:5], "data:") {
-		return nil, false
-	}
-	meta, payload, ok := strings.Cut(uri[5:], ",")
-	if !ok {
-		return nil, false
-	}
-	isSVG := false
-	isBase64 := false
-	i := 0
-	for part := range strings.SplitSeq(meta, ";") {
-		p := strings.ToLower(strings.TrimSpace(part))
-		if i == 0 {
-			if p != "image/svg+xml" {
-				return nil, false
-			}
-			isSVG = true
-		} else if p == "base64" {
-			isBase64 = true
-		}
-		i++
-	}
-	if !isSVG {
-		return nil, false
-	}
-	if isBase64 {
-		if len(payload) > maxEmbeddedSVGBytes*2 {
-			return nil, false
-		}
-		if strings.IndexByte(payload, '%') >= 0 {
-			dec, ok := percentDecode(payload, maxEmbeddedSVGBytes*2)
-			if !ok {
-				return nil, false
-			}
-			payload = string(dec)
-		}
-		var clean strings.Builder
-		clean.Grow(len(payload))
-		for i := range len(payload) {
-			if !isSpace(payload[i]) {
-				clean.WriteByte(payload[i])
-			}
-		}
-		s := clean.String()
-		if len(s) == 0 {
-			return nil, false
-		}
-		enc := base64.StdEncoding
-		if !strings.ContainsRune(s, '=') {
-			enc = base64.RawStdEncoding
-		}
-		out, err := enc.DecodeString(s)
-		if err != nil || len(out) == 0 || len(out) > maxEmbeddedSVGBytes {
-			return nil, false
-		}
-		return out, true
-	}
-	if len(payload) > maxEmbeddedSVGBytes*3 {
-		return nil, false
-	}
-	out, ok := percentDecode(payload, maxEmbeddedSVGBytes)
-	if !ok || len(out) == 0 {
-		return nil, false
-	}
-	return out, true
-}
-
-func percentDecode(s string, limit int) ([]byte, bool) {
-	out := make([]byte, 0, min(len(s), limit))
+// percentDecode decodes %XX hex sequences as data URLs do, keeping a
+// bare % (such as in width="100%") intact.
+func percentDecode(s string) []byte {
+	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
-		if len(out) >= limit {
-			return nil, false
-		}
 		if s[i] == '%' && i+2 < len(s) {
-			hi, ok1 := hexVal(s[i+1])
-			lo, ok2 := hexVal(s[i+2])
+			hi, ok1 := unhex(s[i+1])
+			lo, ok2 := unhex(s[i+2])
 			if ok1 && ok2 {
 				out = append(out, hi<<4|lo)
 				i += 2
@@ -184,10 +134,10 @@ func percentDecode(s string, limit int) ([]byte, bool) {
 		}
 		out = append(out, s[i])
 	}
-	return out, true
+	return out
 }
 
-func hexVal(c byte) (byte, bool) {
+func unhex(c byte) (byte, bool) {
 	switch {
 	case c >= '0' && c <= '9':
 		return c - '0', true
@@ -195,6 +145,33 @@ func hexVal(c byte) (byte, bool) {
 		return c - 'a' + 10, true
 	case c >= 'A' && c <= 'F':
 		return c - 'A' + 10, true
+	default:
+		return 0, false
 	}
-	return 0, false
+}
+
+// decodeBase64 decodes a data URL's base64 payload, ignoring ASCII
+// whitespace and accepting optional '=' padding.
+func decodeBase64(in []byte) ([]byte, error) {
+	b := make([]byte, 0, len(in))
+	for _, c := range in {
+		switch c {
+		case ' ', '\t', '\n', '\r', '\f':
+			continue
+		}
+		b = append(b, c)
+	}
+	if len(b)%4 == 0 {
+		for range 2 {
+			if len(b) > 0 && b[len(b)-1] == '=' {
+				b = b[:len(b)-1]
+			}
+		}
+	}
+	out := make([]byte, base64.RawStdEncoding.DecodedLen(len(b)))
+	n, err := base64.RawStdEncoding.Decode(out, b)
+	if err != nil {
+		return nil, err
+	}
+	return out[:n], nil
 }

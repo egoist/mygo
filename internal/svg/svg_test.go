@@ -939,6 +939,38 @@ func (f spacingFonts) Measure(s string, ft Font) (float64, float64, float64) {
 	return f.boxFonts.Measure(s, ft)
 }
 
+// fontFonts notes the font of the runs it measures.
+type fontFonts struct {
+	boxFonts
+	got *Font
+}
+
+func (f fontFonts) Measure(s string, ft Font) (float64, float64, float64) {
+	*f.got = ft
+	return f.boxFonts.Measure(s, ft)
+}
+
+// A unitless number before the size in the font shorthand is a weight, as
+// in CSS, not a size in pixels.
+func TestFontShorthandWeight(t *testing.T) {
+	for _, c := range []struct {
+		font string
+		want Font
+	}{
+		{"600 18px 'Segoe UI', Ubuntu, Sans-Serif", Font{Family: "'Segoe UI', Ubuntu, Sans-Serif", Size: 18, Weight: 600}},
+		{"italic 800 24px/1.5 sans-serif", Font{Family: "sans-serif", Size: 24, Weight: 800, Italic: true}},
+		{"bold 12px serif", Font{Family: "serif", Size: 12, Weight: 700}},
+		{"300 2em serif", Font{Family: "serif", Size: 20, Weight: 300}},
+		{"500 large serif", Font{Family: "serif", Size: 18, Weight: 500}},
+	} {
+		var got Font
+		drawWith(t, `<svg viewBox="0 0 100 100"><g font-size="10"><text x="0" y="50" style="font:`+c.font+`">a</text></g></svg>`, 100, 100, Options{Fonts: fontFonts{got: &got}})
+		if got != c.want {
+			t.Errorf("font: %s = %+v, want %+v", c.font, got, c.want)
+		}
+	}
+}
+
 // Letter spacing in ems is of the element's own font size, wherever that is
 // declared: attributes come in no order.
 func TestLetterSpacingEm(t *testing.T) {
@@ -1125,9 +1157,9 @@ func TestInlineSVGImage(t *testing.T) {
 		}
 	}
 
-	// Nesting past maxImageDepth stops cleanly and reports <image>.
+	// Nested <image> inside an embedded SVG stops cleanly and reports <image>.
 	nested := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0f0"/></svg>`
-	for range maxImageDepth + 2 {
+	for range 2 {
 		nested = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image width="10" height="10" href="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString([]byte(nested)) + `"/></svg>`
 	}
 	deep, err := Parse([]byte(nested))
@@ -1135,7 +1167,7 @@ func TestInlineSVGImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Contains(deep.Unsupported(), "<image>") {
-		t.Errorf("deeply nested <image>: Unsupported() = %q, want <image>", deep.Unsupported())
+		t.Errorf("nested <image>: Unsupported() = %q, want <image>", deep.Unsupported())
 	}
 }
 
