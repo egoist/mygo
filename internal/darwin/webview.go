@@ -548,6 +548,49 @@ func webViewMethods() []objc.MethodDef {
 	}
 }
 
+// mouseThrough is the web view whose page a mouse event is being given
+// to past the input method. WebKit hands each press and release to the
+// input method first (handleEventByInputMethod:) and gives it to the page
+// once the input method answers: with one that answers later, such as
+// Pinyin, a tap's release can reach the page before its press, and no
+// click fires (#3951).
+var mouseThrough id
+
+// mouseMethods are the overrides of MyGoWebView for the left button: they
+// give the page its presses, drags and releases at once, without an input
+// context, unless text is being composed, which a click elsewhere then
+// commits.
+func mouseMethods() []objc.MethodDef {
+	through := func(self id, cmd objc.SEL, ev id) {
+		if !sendBool(self, "hasMarkedText") {
+			prev := mouseThrough
+			mouseThrough = self
+			defer func() { mouseThrough = prev }()
+		}
+		sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
+	}
+	return []objc.MethodDef{
+		method("mouseDown:", func(self id, cmd objc.SEL, ev id) {
+			if w := theBackend.byWebView[self]; w != nil {
+				if w.host != nil {
+					w.pressed(ev, 0)
+				}
+				// A web view's page drags the window it is in (StartDrag).
+				w.top().pressedLeft(ev)
+			}
+			through(self, cmd, ev)
+		}),
+		method("mouseDragged:", through),
+		method("mouseUp:", through),
+		method("inputContext", func(self id, cmd objc.SEL) id {
+			if self == mouseThrough {
+				return 0
+			}
+			return sendSuper(self, "MyGoWebView", cmd)
+		}),
+	}
+}
+
 // unhandledKey gives the content a key that the page of the web view in
 // the clip view clip left unhandled, and reports whether it did. WebKit
 // sends such a key on up the responder chain, to the clip view: the

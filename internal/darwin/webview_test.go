@@ -27,10 +27,7 @@ func TestEmbeddedWebViewScrollReachesSurface(t *testing.T) {
 		view := msgInitRect(send(class("NSView"), "alloc"), sel("initWithFrame:"), NSRect{Size: NSSize{Width: 400, Height: 300}})
 		s := &surface{w: &window{h: h}, view: view}
 		w := &window{host: &window{h: h, surface: s}, opts: &platform.WindowOptions{ScrollToContainer: true}}
-		web := id(objc.GetClass("MyGoWebView"))
-		if web == 0 {
-			classDef("MyGoWebView", "NSView", nil, webViewMethods())
-		}
+		standInWebViewClass()
 		webView := msgInitRect(send(class("MyGoWebView"), "alloc"), sel("initWithFrame:"), NSRect{Size: NSSize{Width: 400, Height: 300}})
 		w.web = webView
 		if theBackend == nil {
@@ -80,5 +77,76 @@ func TestEmbeddedWebViewScrollReachesSurface(t *testing.T) {
 		send(webView, "removeFromSuperview")
 		send(webView, "release")
 		send(view, "release")
+	})
+}
+
+// probe is what the stand-in for WebKit's web view saw: the input context
+// it had as each mouse event reached it, and whether text is composed.
+var probe struct {
+	context  id
+	contexts []id
+	marked   bool
+}
+
+// standInWebViewClass registers MyGoWebView, unless WebKit's is, over a
+// stand-in for WKWebView: an NSView that has an input context and records
+// it as the mouse reaches it, as WebKit asks for it there.
+func standInWebViewClass() {
+	if objc.GetClass("MyGoWebView") != 0 {
+		return
+	}
+	probe.context = send(class("NSObject"), "new")
+	seen := func(self id, _ objc.SEL, _ id) {
+		probe.contexts = append(probe.contexts, send(self, "inputContext"))
+	}
+	classDef("MyGoWebViewStandIn", "NSView", nil, []objc.MethodDef{
+		method("mouseDown:", seen),
+		method("mouseDragged:", seen),
+		method("mouseUp:", seen),
+		method("inputContext", func(id, objc.SEL) id { return probe.context }),
+		method("hasMarkedText", func(id, objc.SEL) bool { return probe.marked }),
+	})
+	classDef("MyGoWebView", "MyGoWebViewStandIn", nil, append(webViewMethods(), mouseMethods()...))
+}
+
+// A tap's press and release reach the page without an input context, so
+// WebKit gives them to the page at once, in order, rather than after an
+// input method such as Pinyin answers (#3951); while text is composed the
+// input method keeps them, so a click commits it.
+func TestWebViewMouseSkipsInputMethod(t *testing.T) {
+	load()
+	withPool(func() {
+		standInWebViewClass()
+		if theBackend == nil {
+			theBackend = &Backend{byWebView: make(map[id]*window)}
+		}
+		webView := msgInitRect(send(class("MyGoWebView"), "alloc"), sel("initWithFrame:"), NSRect{Size: NSSize{Width: 400, Height: 300}})
+		defer send(webView, "release")
+		mouse := func(typ uint) id {
+			return msgMouseEvent(class("NSEvent"), sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
+				typ, NSPoint{X: 10, Y: 10}, 0, 0, 0, 0, 0, 1, 1)
+		}
+		const down, up, dragged = 1, 2, 6 // NSEventTypeLeftMouseDown, Up, Dragged
+		for _, marked := range []bool{false, true} {
+			probe.marked, probe.contexts = marked, nil
+			send(webView, "mouseDown:", uintptr(mouse(down)))
+			send(webView, "mouseDragged:", uintptr(mouse(dragged)))
+			send(webView, "mouseUp:", uintptr(mouse(up)))
+			if len(probe.contexts) != 3 {
+				t.Fatalf("marked %v: the page got %d mouse events, want 3", marked, len(probe.contexts))
+			}
+			want := id(0)
+			if marked {
+				want = probe.context
+			}
+			for i, got := range probe.contexts {
+				if got != want {
+					t.Errorf("marked %v: event %d had input context %#x, want %#x", marked, i, got, want)
+				}
+			}
+		}
+		if got := send(webView, "inputContext"); got != probe.context {
+			t.Fatalf("input context after the mouse = %#x, want the view's %#x", got, probe.context)
+		}
 	})
 }

@@ -3331,17 +3331,7 @@ func (w *window) loadFailed(err id, fallback string) {
 // registerWebViewClass registers the web view's class, a subclass of
 // WKWebView, as WebKit is opened (openWebKit).
 func registerWebViewClass() {
-	classDef("MyGoWebView", "WKWebView", nil, append(append(webViewMethods(), contextMenuMethods()...), []objc.MethodDef{
-		method("mouseDown:", func(self id, cmd objc.SEL, ev id) {
-			if w := theBackend.byWebView[self]; w != nil {
-				if w.host != nil {
-					w.pressed(ev, 0)
-				}
-				// A web view's page drags the window it is in (StartDrag).
-				w.top().pressedLeft(ev)
-			}
-			sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
-		}),
+	classDef("MyGoWebView", "WKWebView", nil, append(append(append(webViewMethods(), contextMenuMethods()...), mouseMethods()...), []objc.MethodDef{
 		// Files dropped on the page: the page gets File objects, the app
 		// their paths.
 		method("performDragOperation:", func(self id, cmd objc.SEL, info id) bool {
