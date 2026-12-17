@@ -302,7 +302,7 @@ func (c *compiler) elem(e *elem, parent *style) *node {
 		}
 		n.kids = c.viewport(e, &st, x, y, w, h)
 	case "image":
-		if !st.visible || !c.embedImage(n, e, &st) {
+		if c.ext == nil || !st.visible || !c.ext.image(c, n, e, &st) {
 			return nil
 		}
 	case "use":
@@ -388,43 +388,6 @@ func viewportClip(w, h float64) *clipDef {
 	var r path
 	r.rect(0, 0, w, h, 0, 0)
 	return &clipDef{m: identity, kids: []*node{{m: identity, shape: &shape{path: r}}}}
-}
-
-// embedImage maps the referenced document's viewBox to its intrinsic
-// rectangle, then fits that rectangle within the image element.
-func (c *compiler) embedImage(n *node, e *elem, st *style) bool {
-	d := c.images[e]
-	if d == nil || d.cost > c.budget {
-		if d != nil {
-			c.rep.add("<image>")
-		}
-		return false
-	}
-	root := d.root
-	if c.dark && d.dark != nil {
-		root = d.dark
-	}
-	w, h := c.length(e, "width", c.vw, d.w), c.length(e, "height", c.vh, d.h)
-	if root == nil || w <= 0 || h <= 0 {
-		return false
-	}
-	c.budget -= d.cost
-	x, y := c.length(e, "x", c.vw, 0), c.length(e, "y", c.vh, 0)
-	intrinsic := box{w: d.w, h: d.h}
-	source := &node{m: viewBoxTransform(d.view, aspect{none: true}, d.w, d.h), opacity: 1, kids: []*node{root}}
-	image := &node{
-		m:       viewBoxTransform(intrinsic, parseAspect(e.attrs["preserveAspectRatio"]), w, h),
-		opacity: 1, clip: viewportClip(d.w, d.h), kids: []*node{source}, flat: true,
-	}
-	viewport := &node{
-		m: translate(x, y), opacity: 1, kids: []*node{image}, flat: true, single: true,
-		bbox: box{w: w, h: h}, hasBox: true,
-	}
-	if !st.overflow {
-		viewport.clip = viewportClip(w, h)
-	}
-	n.kids = []*node{viewport}
-	return true
 }
 
 // use compiles the element a use element e draws into n.

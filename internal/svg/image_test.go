@@ -104,3 +104,63 @@ func TestEmbeddedSVGImageUnsupported(t *testing.T) {
 		t.Errorf("ParseBasic reports %v and paints %g pixels", missing, alphaSum(img))
 	}
 }
+
+func TestEmbeddedSVGImageDataURLVariants(t *testing.T) {
+	// Bare '%' (as in width="100%") survives percent-decoding in utf8 data URLs.
+	const pctLogo = `&lt;svg viewBox="0 0 4 4"&gt;&lt;rect width="100%" height="100%" fill="blue"/&gt;&lt;/svg&gt;`
+	// Whitespace in params/payload and missing '=' padding in base64 data URLs.
+	const b64Logo = `<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="blue"/></svg>`
+	rawB64 := base64.RawStdEncoding.EncodeToString([]byte(b64Logo))
+	spacedB64 := rawB64[:8] + " \n\t" + rawB64[8:]
+
+	for name, href := range map[string]string{
+		"unescaped percent": "data:image/svg+xml;utf8," + pctLogo,
+		"forgiving base64":  "data:image/svg+xml ; charset=utf-8 ; base64, " + spacedB64,
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := `<svg viewBox="0 0 8 8"><image width="8" height="8" href='` + href + `'/></svg>`
+			d, err := Parse([]byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if missing := d.Unsupported(); len(missing) != 0 {
+				t.Fatalf("unsupported = %v", missing)
+			}
+			img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+			d.Draw(img, Options{})
+			if got := at(img, 4, 4); got != (color.RGBA{B: 255, A: 255}) || alphaSum(img) != 64 {
+				t.Errorf("center = %v, coverage = %g, want blue and 64", got, alphaSum(img))
+			}
+		})
+	}
+}
+
+func TestEmbeddedSVGImageAutoSizeAndNesting(t *testing.T) {
+	const wide = `<svg viewBox="0 0 4 2"><rect width="4" height="2" fill="blue"/></svg>`
+	href := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wide))
+
+	// Omitting height scales it from the embedded SVG's aspect ratio.
+	img := draw(t, `<svg viewBox="0 0 12 12"><image x="2" y="1" width="8" href="`+href+`"/></svg>`, 12, 12)
+	if got := alphaSum(img); got != 32 || at(img, 2, 1).B != 255 || at(img, 2, 5).A != 0 {
+		t.Errorf("width-only image: coverage = %g, (2,1)=%v, (2,5)=%v", got, at(img, 2, 1), at(img, 2, 5))
+	}
+
+	// Group opacity applies to the embedded document as one layer.
+	const overlap = `<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="#00f"/><rect width="4" height="4" fill="#00f"/></svg>`
+	opHref := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(overlap))
+	opImg := draw(t, `<svg viewBox="0 0 4 4"><image width="4" height="4" opacity="0.5" overflow="visible" href="`+opHref+`"/></svg>`, 4, 4)
+	if a := at(opImg, 2, 2).A; a < 126 || a > 129 {
+		t.Errorf("group opacity alpha = %d, want ~128", a)
+	}
+
+	// Nested image references and unsupported elements inside embedded SVGs are reported.
+	nested := `<svg viewBox="0 0 4 4"><image width="4" height="4" href="` + href + `"/><rect width="4" height="4" filter="url(#f)"/></svg>`
+	nestedHref := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(nested))
+	d, err := Parse([]byte(`<svg viewBox="0 0 4 4"><image width="4" height="4" href="` + nestedHref + `"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Unsupported(); !slices.Equal(got, []string{"<image>", "filter"}) {
+		t.Errorf("nested unsupported = %v, want [<image> filter]", got)
+	}
+}

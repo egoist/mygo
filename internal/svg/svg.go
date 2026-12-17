@@ -49,6 +49,7 @@ type extras struct {
 	text     func(c *compiler, e *elem, st *style) *textNode
 	drawText func(r *renderer, t *textNode, m matrix, dst *layer, alpha float64)
 	markers  func(c *compiler, e *elem, pa *path, st *style, sh *shape) []*node
+	image    func(c *compiler, n *node, e *elem, st *style) bool
 }
 
 // Options are how Draw draws a document.
@@ -73,7 +74,7 @@ func Parse(data []byte) (*Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	ext := &extras{text: (*compiler).text, drawText: (*renderer).text, markers: (*compiler).markers}
+	ext := &extras{text: (*compiler).text, drawText: (*renderer).text, markers: (*compiler).markers, image: (*compiler).embedImage}
 	return compileStyled(root, ext, embeddedSVGs(root, ext), maxCompiledNodes, false), nil
 }
 
