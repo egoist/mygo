@@ -159,7 +159,7 @@ func walk(e *elem, fn func(*elem)) {
 // those that draw where they are. Patterns and filters draw where
 // something refers to them: the compiler reports them there.
 var unsupportedElems = map[string]bool{
-	"image": true, "foreignObject": true, "textPath": true, "video": true, "canvas": true, "iframe": true,
+	"foreignObject": true, "textPath": true, "video": true, "canvas": true, "iframe": true,
 	"animate": true, "animateMotion": true, "animateTransform": true, "animateColor": true, "set": true,
 }
 

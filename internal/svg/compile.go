@@ -113,6 +113,10 @@ type compiler struct {
 	base   style
 	// current is set once a paint is currentColor.
 	current bool
+	// dark selects the dark color scheme when compiling embedded SVG images,
+	// and scheme records whether any embedded SVG asked for prefers-color-scheme.
+	dark, scheme bool
+	imgDepth     int
 	// ctx is the shape whose markers are being compiled, which
 	// context-fill and context-stroke paint with.
 	ctx *shape
@@ -253,7 +257,7 @@ func (c *compiler) finish(n *node, st *style) {
 // elem compiles a graphics element, or returns nil for others.
 func (c *compiler) elem(e *elem, parent *style) *node {
 	switch e.name {
-	case "g", "a", "switch", "svg", "use", "text", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
+	case "g", "a", "switch", "svg", "use", "image", "text", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
 	default:
 		return nil
 	}
@@ -293,6 +297,12 @@ func (c *compiler) elem(e *elem, parent *style) *node {
 		if !c.use(n, e, &st) {
 			return nil
 		}
+	case "image":
+		if c.ext == nil {
+			c.rep.add("<image>")
+			return nil
+		}
+		n.kids = c.ext.image(c, e, &st)
 	case "text":
 		if c.ext == nil {
 			return nil
@@ -323,9 +333,7 @@ func (c *compiler) elem(e *elem, parent *style) *node {
 			body := &node{m: identity, shape: n.shape}
 			c.finish(body, &c.base)
 			n.shape, n.kids = nil, append([]*node{body}, ms...)
-			if t, ok := e.attrs["transform"]; ok {
-				n.m = parseTransform(t)
-			}
+			n.m = st.transformMatrix()
 			c.finish(n, &st)
 			// What is in its objectBoundingBox units spans the shape
 			// alone.
@@ -336,8 +344,8 @@ func (c *compiler) elem(e *elem, parent *style) *node {
 	if n.shape == nil && n.text == nil && len(n.kids) == 0 {
 		return nil
 	}
-	if t, ok := e.attrs["transform"]; ok {
-		n.m = parseTransform(t).mul(n.m)
+	if m := st.transformMatrix(); m != identity {
+		n.m = m.mul(n.m)
 	}
 	c.finish(n, &st)
 	return n
@@ -641,8 +649,8 @@ func (c *compiler) clipRef(id string) *clipDef {
 		return cd // nil while it is being compiled: it clips itself
 	}
 	c.clips[el] = nil
-	cd := &clipDef{m: parseTransform(el.attrs["transform"]), bbox: strings.TrimSpace(el.attrs["clipPathUnits"]) == "objectBoundingBox"}
 	st := c.domStyle(el)
+	cd := &clipDef{m: st.transformMatrix(), bbox: strings.TrimSpace(el.attrs["clipPathUnits"]) == "objectBoundingBox"}
 	for _, k := range el.kids {
 		if n := c.clipKid(k, st, 0); n != nil {
 			cd.kids = append(cd.kids, n)
@@ -664,7 +672,7 @@ func (c *compiler) clipKid(k *elem, parent *style, depth int) *node {
 	if !st.display || !st.visible {
 		return nil
 	}
-	n := &node{m: parseTransform(k.attrs["transform"])}
+	n := &node{m: st.transformMatrix()}
 	switch {
 	case k.name == "use":
 		ref := c.ids[hrefID(k)]
