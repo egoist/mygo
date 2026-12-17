@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"unicode"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -274,6 +275,77 @@ func (b *Backend) menuBrush(color uint32) uintptr {
 type menuFonts struct {
 	text, accel, glyphs uintptr
 	fluent              bool // the glyphs are Segoe Fluent Icons'
+	// cjk are the faces of labels in Chinese, Japanese or Korean, by name,
+	// made as labelFont first needs them, where the labels are in Segoe UI
+	// Variable; nil elsewhere. cjkFont is their LOGFONT, langs the user's
+	// display languages, which choose the face of Han (cjkFace).
+	cjk     map[string]uintptr
+	cjkFont logFont
+	langs   []string
+}
+
+// labelFont returns the font of a label: the text's, but for a label in
+// Chinese, Japanese or Korean where the text is Segoe UI Variable, which
+// has none of their glyphs. GDI drew those in the fonts Windows links, and
+// at 125% and 150% drew a label's first character larger than the rest;
+// the label is drawn in the face Windows links for its script instead, at
+// the text's size.
+func (f menuFonts) labelFont(label string) uintptr {
+	if f.cjk == nil {
+		return f.text
+	}
+	face := cjkFace(label, f.langs)
+	if face == "" {
+		return f.text
+	}
+	if font, ok := f.cjk[face]; ok {
+		return font
+	}
+	lf := f.cjkFont
+	lf.FaceName = [32]uint16{}
+	copy(lf.FaceName[:], utf16z(face))
+	font, _, _ := procCreateFontIndirectW.Call(uintptr(unsafe.Pointer(&lf)))
+	if !fontFace(font, face) {
+		procDeleteObject.Call(font)
+		font = f.text
+	}
+	f.cjk[face] = font
+	return font
+}
+
+// cjkFace is the face of a label with Chinese, Japanese or Korean
+// characters, "" for one without: Japanese for kana, Korean for Hangul,
+// and for Han alone the face of the first of those languages among the
+// user's display languages, Simplified Chinese's when none is.
+func cjkFace(label string, langs []string) string {
+	han := false
+	for _, r := range label {
+		switch {
+		case unicode.In(r, unicode.Hiragana, unicode.Katakana):
+			return "Yu Gothic UI"
+		case unicode.Is(unicode.Hangul, r):
+			return "Malgun Gothic"
+		case unicode.Is(unicode.Han, r):
+			han = true
+		}
+	}
+	if !han {
+		return ""
+	}
+	for _, l := range langs {
+		l = strings.ToLower(l)
+		switch {
+		case strings.HasPrefix(l, "ja"):
+			return "Yu Gothic UI"
+		case strings.HasPrefix(l, "ko"):
+			return "Malgun Gothic"
+		case strings.HasPrefix(l, "zh-hant"), strings.HasPrefix(l, "zh-tw"), strings.HasPrefix(l, "zh-hk"), strings.HasPrefix(l, "zh-mo"):
+			return "Microsoft JhengHei UI"
+		case strings.HasPrefix(l, "zh"):
+			return "Microsoft YaHei UI"
+		}
+	}
+	return "Microsoft YaHei UI"
 }
 
 // logFont is LOGFONTW.
@@ -302,7 +374,8 @@ type nonClientMetrics struct {
 // pixels for the labels and 12 for the shortcuts, scaled by the size of
 // text of Accessibility as the menu font is, where the menu font of the
 // system is Segoe UI: Segoe UI Variable is what WinUI's text is on Windows
-// 11, its CJK glyphs and the rest through the fonts Windows links.
+// 11, the rest through the fonts Windows links, but for labels in Chinese,
+// Japanese or Korean, which labelFont draws in the face linked for them.
 //
 // Where the menu font is another family, as Microsoft YaHei UI is on
 // Chinese Windows, the labels keep it, at those sizes: its Latin letters
@@ -352,6 +425,11 @@ func (b *Backend) menuFace(dpi int) menuFonts {
 	}
 	f := menuFonts{text: font(menuLabelSize, "Segoe UI Variable Text", segoe),
 		accel: font(menuAccelSize, "Segoe UI Variable Small", true)}
+	if segoe && fontFace(f.text, "Segoe UI Variable Text") {
+		f.cjk, f.cjkFont = map[string]uintptr{}, lf
+		f.cjkFont.Height = int32(math.Round(float64(lf.Height) * menuLabelSize / 12))
+		f.langs = appController{}.PreferredLanguages()
+	}
 	size := -toPx(menuGlyphSize, dpi)
 	f.glyphs, f.fluent = createFont(size, "Segoe Fluent Icons"), true
 	if !fontFace(f.glyphs, "Segoe Fluent Icons") {
@@ -371,6 +449,11 @@ func (b *Backend) menuFace(dpi int) menuFonts {
 func (b *Backend) dropMenuFonts() {
 	for _, f := range b.menuFonts {
 		procDeleteObject.Call(f.text)
+		for _, font := range f.cjk {
+			if font != f.text {
+				procDeleteObject.Call(font)
+			}
+		}
 		procDeleteObject.Call(f.accel)
 		procDeleteObject.Call(f.glyphs)
 	}
@@ -500,7 +583,7 @@ func (b *Backend) itemWidth(l *menuLook, dpi int) int32 {
 	f := b.menuFace(dpi)
 	dc, _, _ := procGetDC.Call(0)
 	defer procReleaseDC.Call(0, dc)
-	w := toPx(menuInset+menuPadding, dpi)*2 + textWidth(dc, f.text, l.label)
+	w := toPx(menuInset+menuPadding, dpi)*2 + textWidth(dc, f.labelFont(l.label), l.label)
 	if l.column {
 		w += toPx(menuMarkColumn, dpi)
 	}
@@ -632,7 +715,7 @@ func (b *Backend) drawItem(hwnd uintptr, l *menuLook, d *drawItemStruct) {
 			}
 			glyph(g, rect{right - toPx(menuChevron, dpi), r.Top, right, r.Bottom}, fore)
 		}
-		old, _, _ := procSelectObject.Call(dc, f.text)
+		old, _, _ := procSelectObject.Call(dc, f.labelFont(l.label))
 		defer procSelectObject.Call(dc, old)
 		// The text goes as far as its advance, which the item is measured
 		// by, but some glyphs' ink reaches past it: Microsoft YaHei UI's,
