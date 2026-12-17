@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"math"
 	"runtime"
 	"slices"
@@ -942,10 +943,12 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 // inside it scrolls that way: but for content at its start that the
 // finger moves toward (toward > 0), which hands the finger on, as a
 // sheet's list scrolled to its top lets a finger going down drag the
-// sheet.
+// sheet. What the finger pressed stands for what is under x, y: the moves
+// within the slop went to it, and may have moved it, as a divider, from
+// under where the finger went down.
 func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 	e := f.e
-	for id := e.pressHit(Point{x, y}); id != 0; id = e.n(id).parent {
+	for id := cmp.Or(e.pressed, e.pressHit(Point{x, y})); id != 0; id = e.n(id).parent {
 		if e.disabledIn(id, 0) {
 			return 0
 		}
