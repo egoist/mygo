@@ -761,10 +761,7 @@ func (cs *compileState) assign(block *block, fname string, pos token.Pos, lhs, r
 				})
 			} else {
 				// For variable swapping, use temporary variables.
-				t := rts[0]
-				if t.Main == shaderir.None {
-					t = toDefaultType(r[0].Const)
-				}
+				t := lts[0]
 				block.vars = append(block.vars, variable{
 					typ: t,
 				})

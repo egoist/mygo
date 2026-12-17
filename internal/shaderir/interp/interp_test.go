@@ -382,6 +382,14 @@ func probe(x int) int {
 	i, a[i] = 2, x
 	return i*100 + a[0]*10 + a[2]
 }`, 230},
+		{"uint index with untyped shift", `
+func probe(x int) int {
+	var a [8]int
+	u := uint(1)
+	i := uint(0)
+	i, a[(1<<u)+i] = 3, x
+	return int(i)*100 + a[2]*10 + a[5]
+}`, 330},
 		{"index assigned by a call's results", `
 func f(x int) (int, int) {
 	return 2, x
