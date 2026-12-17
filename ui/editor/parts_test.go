@@ -230,7 +230,7 @@ func TestCodeEditorDefinitionLink(t *testing.T) {
 }
 
 // The find bar over the text shows the arrow, its buttons too, not the
-// text's I-beam.
+// text's I-beam, while its query input keeps the I-beam.
 func TestCodeEditorFindBarCursor(t *testing.T) {
 	st := &State{Buffer: NewBuffer("first line\nsecond line\n")}
 	tt := newTester(func() { View(st).Style(fillStyle) }, 600, 300)
@@ -245,10 +245,14 @@ func TestCodeEditorFindBarCursor(t *testing.T) {
 			t.Errorf("cursor %v over %q, want the arrow", tt.Cursor(), label)
 		}
 	}
+	qr := st.ed.parts.queryIn.Element.Bounds()
+	if tt.Move(qr.X+qr.W/2, qr.Y+qr.H/2); tt.Cursor() != style.CursorText {
+		t.Errorf("cursor %v over the find input, want the I-beam", tt.Cursor())
+	}
 }
 
 // A fold's placeholder, which unfolds when clicked, shows the pointing
-// hand.
+// hand, and only on its own row.
 func TestCodeEditorFoldPlaceholderCursor(t *testing.T) {
 	ct := newEditorTest(t, "", "func a() {\n\tone()\n}\ntail")
 	ct.st.Fold(0)
@@ -263,6 +267,19 @@ func TestCodeEditorFoldPlaceholderCursor(t *testing.T) {
 	}
 	if ct.tt.ClickAt(x, y); len(ct.st.Folded()) != 0 {
 		t.Fatalf("clicking where the hand showed left folds %v", ct.st.Folded())
+	}
+
+	// Below an end-of-file fold, empty space is not the placeholder.
+	eof := newEditorTest(t, "", "a:\n\tb\n\tc")
+	eof.st.Fold(0)
+	eof.tt.Frame()
+	er, _ := eof.st.Rect(len("a:"))
+	ex, belowY := er.X+12, er.Y+er.H*3
+	if eof.tt.Move(ex, belowY); eof.tt.Cursor() != style.CursorText {
+		t.Errorf("cursor %v below an end-of-file fold placeholder, want the I-beam", eof.tt.Cursor())
+	}
+	if eof.tt.ClickAt(ex, belowY); len(eof.st.Folded()) != 1 {
+		t.Fatalf("clicking below an end-of-file fold placeholder left folds %v, want [0]", eof.st.Folded())
 	}
 }
 
