@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"fmt"
 	"image"
+	"log"
 	"math"
 	"runtime"
+	"sync"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
@@ -147,6 +150,19 @@ func (e *engine) paint() {
 			cur.KeepSame(prev)
 		}
 		e.opaqueUnder, e.holes = e.painter.under[:0], e.painter.holes[:0] // kept for the next paint's
+		// A scene painted from the last one whose ops point past its
+		// lists, as glyph ops past its glyphs, would have the renderers
+		// read past them (index out of range in scene.Differ.opBounds, on
+		// Windows): it is painted again whole.
+		if reuse && try < 2 {
+			if bad := sceneMisfit(cur); bad != "" {
+				misfitOnce.Do(func() {
+					log.Printf("ui: a scene painted from the last one points past its lists (%s): painted whole", bad)
+				})
+				reuse = false
+				continue
+			}
+		}
 		if try == 2 || !e.text.Full() {
 			break
 		}
@@ -1633,4 +1649,30 @@ func (c *Context) ShapeRichText(spans []Span, attrs style.Attr, width float32) *
 		size = e.theme.FontSize
 	}
 	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width})
+}
+
+// misfitOnce logs the first scene sceneMisfit found, of a window's paints.
+var misfitOnce sync.Once
+
+// sceneMisfit tells what of s points past its lists: a glyph op's glyphs,
+// a gradient's stops, a wide color; "" when nothing does.
+func sceneMisfit(s *scene.Scene) string {
+	for i := range s.Ops {
+		op := &s.Ops[i]
+		if op.Kind == scene.OpGlyphs && (op.Start < 0 || op.Start > op.End || int(op.End) > len(s.Glyphs)) {
+			return fmt.Sprintf("op %d of %d: glyphs %d-%d of %d", i, len(s.Ops), op.Start, op.End, len(s.Glyphs))
+		}
+		if op.Stops != [2]int32{} && (op.Stops[0] < 0 || op.Stops[0] > op.Stops[1] || int(op.Stops[1]) > len(s.Stops)) {
+			return fmt.Sprintf("op %d of %d: stops %d-%d of %d", i, len(s.Ops), op.Stops[0], op.Stops[1], len(s.Stops))
+		}
+		if op.Wide != 0 && int(op.Wide) > len(s.Wide) {
+			return fmt.Sprintf("op %d of %d: wide colors %d of %d", i, len(s.Ops), op.Wide, len(s.Wide))
+		}
+	}
+	for i := range s.Glyphs {
+		if w := s.Glyphs[i].Wide; w != 0 && int(w) > len(s.Wide) {
+			return fmt.Sprintf("glyph %d of %d: wide colors %d of %d", i, len(s.Glyphs), w, len(s.Wide))
+		}
+	}
+	return ""
 }
