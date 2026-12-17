@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -282,7 +281,7 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 
 // ShapeText lays out s in style st, wrapped at width (0 for none), for
 // Painter.Text, as Context.ShapeText does.
-func (p *Painter) ShapeText(s string, st style.Attr, width float32) *text.Layout {
+func (p *Painter) ShapeText(s string, st style.Attr, width float32) *TextLayout {
 	return p.e.ctx.ShapeText(s, st, width)
 }
 
@@ -395,10 +394,20 @@ func (el Element) Effect(fx ElementEffect) Element {
 // them (Overflow), in pixels of the scale it shows at: posed larger or
 // smaller, it renders at that size, as text does, while its pose rests,
 // and in steps of about 9% while an animation scales it. As in an
-// effect's layer, its text is smoothed in
-// grayscale where no opaque background is under it, web views inside it
-// do not show, and a subtree larger than 8192 pixels across paints as it
-// is. Hit testing, focus and accessibility do not change: only what shows.
+// effect's layer, web views inside it do not show, and a subtree larger
+// than 8192 pixels across paints as it is. Hit testing, focus and
+// accessibility do not change: only what shows.
+//
+// Its text keeps its subpixels (ClearType on Windows) only where an
+// opaque background painted in the bitmap lies under it, the element's
+// own (s.Background) or a child's, as Chromium's layers keep LCD text
+// only over what they paint opaque themselves: a pixel of the bitmap holds
+// one coverage, not the three of subpixels, and what lies under the
+// element in the window is not in it. Elsewhere its text is smoothed in
+// grayscale. An element cached over an opaque background keeps its
+// text's subpixels with that background as its own:
+//
+//	ui.Box().Style(s.Background(s.RGB(255, 255, 255))).Children(chartBase).Cache()
 func (el Element) Cache() Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e

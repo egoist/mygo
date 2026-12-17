@@ -67,6 +67,9 @@ type window struct {
 	glass  bool
 	// keepActive is SetActiveAppearance's.
 	keepActive bool
+	// minSize and maxSize are SetMinimumSize's and SetMaximumSize's, 0
+	// meaning no limit.
+	minSize, maxSize platform.Size
 	// tint is the material's tint, which only NSGlassEffectView takes.
 	tint *platform.Color
 	// provisionalURL is the URL of the navigation started last, which a
@@ -270,7 +273,7 @@ func (w *window) create() {
 		send(w.win, "setTitleVisibility:", 1) // NSWindowTitleHidden
 	}
 	if o.Frameless || hiddenTitleBar && o.HideWindowButtons {
-		for i := uintptr(0); i < 3; i++ {
+		for i := range uintptr(3) {
 			send(send(w.win, "standardWindowButton:", i), "setHidden:", 1)
 		}
 	}
@@ -336,6 +339,13 @@ func (w *window) create() {
 		r := rectFromMac(frame)
 		r.X, r.Y = o.X, o.Y
 		msgSetRectBool(w.win, sel("setFrame:display:"), rectToMac(r), false)
+	}
+	if h := o.TitleBarHeight; h > 0 && w.trafficLights == nil && w.hiddenTitleBar() && !o.HideWindowButtons {
+		if closeBtn := send(w.win, "standardWindowButton:", 0); closeBtn != 0 {
+			// Centered in the title bar, where AppKit puts them across.
+			f := msgRect(closeBtn, sel("frame"))
+			w.trafficLights = &platform.Point{X: int(math.Round(f.Origin.X)), Y: max(0, (h-int(math.Round(f.Size.Height)))/2)}
+		}
 	}
 	if w.trafficLights != nil {
 		w.layoutTrafficLights()
@@ -798,10 +808,9 @@ func (k *downloadKeeper) progressed(w *window, download id) {
 	if d, ok := w.downloads[download]; ok && k.watched[download] {
 		progress := send(download, "progress")
 		received := int64(send(progress, "completedUnitCount"))
-		total := int64(send(progress, "totalUnitCount"))
-		if total < 0 {
-			total = 0 // NSProgress counts -1 as unknown
-		}
+		total := max(int64(send(progress, "totalUnitCount")),
+			// NSProgress counts -1 as unknown
+			0)
 		downloadProgress(w.h, d[0], d[1], received, total)
 	}
 }
@@ -1037,11 +1046,23 @@ func (w *window) ContentBounds() platform.Rect {
 	return rectFromMac(msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame))
 }
 
+// SetMinimumSize limits the window's size, or its content's with
+// UseContentSize, as the limits of Electron's windows that use their
+// content size are. A window already smaller grows (keepLimits).
 func (w *window) SetMinimumSize(s platform.Size) {
-	msgSetSize(w.win, sel("setMinSize:"), NSSize{float64(s.Width), float64(s.Height)})
+	w.minSize = s
+	selector := "setMinSize:"
+	if w.opts.UseContentSize {
+		selector = "setContentMinSize:"
+	}
+	msgSetSize(w.win, sel(selector), NSSize{float64(s.Width), float64(s.Height)})
+	w.keepLimits()
 }
 
+// SetMaximumSize limits the window's size as SetMinimumSize does. A window
+// already larger shrinks.
 func (w *window) SetMaximumSize(s platform.Size) {
+	w.maxSize = s
 	max := NSSize{math.MaxFloat32, math.MaxFloat32}
 	if s.Width > 0 {
 		max.Width = float64(s.Width)
@@ -1049,7 +1070,47 @@ func (w *window) SetMaximumSize(s platform.Size) {
 	if s.Height > 0 {
 		max.Height = float64(s.Height)
 	}
-	msgSetSize(w.win, sel("setMaxSize:"), max)
+	selector := "setMaxSize:"
+	if w.opts.UseContentSize {
+		selector = "setContentMaxSize:"
+	}
+	msgSetSize(w.win, sel(selector), max)
+	w.keepLimits()
+}
+
+// keepLimits resizes the window into its limits, keeping its top-left
+// corner, as GTK does and winit on macOS: AppKit holds a window within
+// them only while the user resizes it. A window minimized, zoomed or in
+// full screen keeps its size, and a flyout's is its content's.
+func (w *window) keepLimits() {
+	if w.closed || w.host != nil || w.opts.Flyout != nil || w.popoverBackground != 0 || w.hasStyle(styleFullScreen) ||
+		sendBool(w.win, "isMiniaturized") || sendBool(w.win, "isZoomed") {
+		return
+	}
+	frame := msgRect(w.win, sel("frame"))
+	size := frame.Size
+	if w.opts.UseContentSize {
+		size = msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame).Size
+	}
+	within := func(v float64, min, max int) float64 {
+		if max > 0 && v > float64(max) {
+			v = float64(max)
+		}
+		if min > 0 && v < float64(min) {
+			v = float64(min)
+		}
+		return v
+	}
+	dw := within(size.Width, w.minSize.Width, w.maxSize.Width) - size.Width
+	dh := within(size.Height, w.minSize.Height, w.maxSize.Height) - size.Height
+	if dw == 0 && dh == 0 {
+		return
+	}
+	// AppKit's origin is the bottom-left corner: the top stays where it is.
+	frame.Origin.Y -= dh
+	frame.Size.Width += dw
+	frame.Size.Height += dh
+	msgSetRectBool(w.win, sel("setFrame:display:"), frame, true)
 }
 
 func (w *window) SetAspectRatio(ratio float64) {
@@ -1936,9 +1997,9 @@ func (w *window) hiddenTitleBar() bool {
 // TitleBar returns the room the traffic lights take, from the left edge to
 // the right edge of the zoom button (from the left edge of the close
 // button: ControlsLeft) and from the top edge to their bottom
-// edge, in the title bar, which is as tall as the window's own or, with
-// TrafficLightPosition, leaves as much room below them as above. They hide
-// in full screen, and with HideWindowButtons.
+// edge, in the title bar, which leaves as much room below them as above
+// with TrafficLightPosition, else is TitleBarHeight tall or as tall as the
+// window's own. They hide in full screen, and with HideWindowButtons.
 func (w *window) TitleBar() platform.TitleBar {
 	if !w.hiddenTitleBar() || w.closed || w.hasStyle(styleFullScreen) || w.opts.HideWindowButtons {
 		return platform.TitleBar{}
@@ -1952,8 +2013,12 @@ func (w *window) TitleBar() platform.TitleBar {
 	if p := w.trafficLights; p != nil {
 		// Where layoutTrafficLights puts them, which may not have run yet.
 		right := float64(p.X) + z.Origin.X - c.Origin.X + z.Size.Width
+		height := int(math.Round(c.Size.Height + 2*float64(p.Y)))
+		if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
+			height = max(h, int(math.Ceil(c.Size.Height)))
+		}
 		return platform.TitleBar{
-			Height:       int(math.Round(c.Size.Height + 2*float64(p.Y))),
+			Height:       height,
 			Left:         int(math.Ceil(right)),
 			Bottom:       int(math.Ceil(float64(p.Y) + c.Size.Height)),
 			ControlsLeft: int(math.Floor(float64(p.X))),
@@ -2012,9 +2077,10 @@ func (w *window) Close() {
 
 // layoutTrafficLights puts the top-left corner of the close button at the
 // requested position, and the other buttons after it, in a title bar that
-// leaves as much room below them as above. AppKit lays the title bar out
-// again when the window resizes, its title changes or the appearance
-// changes, so this runs after each of them.
+// leaves as much room below them as above, or that is TitleBarHeight tall
+// when they are centered in it. AppKit lays the title bar out again when
+// the window resizes, its title changes or the appearance changes, so this
+// runs after each of them.
 func (w *window) layoutTrafficLights() {
 	p := w.trafficLights
 	if p == nil || w.closed || w.hasStyle(styleFullScreen) {
@@ -2024,12 +2090,16 @@ func (w *window) layoutTrafficLights() {
 	if closeBtn == 0 {
 		return
 	}
-	container := send(send(closeBtn, "superview"), "superview")
+	superview := send(closeBtn, "superview")
+	container := send(superview, "superview")
 	if container == 0 {
 		return
 	}
 	btnFrame := msgRect(closeBtn, sel("frame"))
 	height := btnFrame.Size.Height + 2*float64(p.Y)
+	if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
+		height = max(float64(h), btnFrame.Size.Height)
+	}
 	winFrame := msgRect(w.win, sel("frame"))
 	cf := msgRect(container, sel("frame"))
 	cf.Size.Height = height
@@ -2038,9 +2108,13 @@ func (w *window) layoutTrafficLights() {
 
 	mini := send(w.win, "standardWindowButton:", 1)
 	gap := msgRect(mini, sel("frame")).Origin.X - btnFrame.Origin.X
-	for i := uintptr(0); i < 3; i++ {
+	btnY := float64(p.Y)
+	if !sendBool(superview, "isFlipped") {
+		btnY = height - btnFrame.Size.Height - float64(p.Y)
+	}
+	for i := range uintptr(3) {
 		btn := send(w.win, "standardWindowButton:", i)
-		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)})
+		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, btnY})
 	}
 }
 
