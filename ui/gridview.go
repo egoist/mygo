@@ -129,6 +129,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		for id := e.n(r.node).first; id != 0; {
 			next := e.n(id).next
 			if cr := g.cellOf(id); cr != nil {
+				e.n(id).painted = false
 				e.detach(id)
 				cr.parked = true
 				g.parked = append(g.parked, cr)
@@ -244,6 +245,9 @@ func (g *GridElement[T, K]) placeCell(c *Context, row nodeID, j int, same func(a
 	}
 	// Kept: into its place in row, at its index.
 	cr.parked, cr.placed = false, g.gen
+	if e.n(cr.node).parent != row {
+		e.n(cr.node).painted = false
+	}
 	e.unlink(cr.node)
 	e.insert(row, cr.node, 0)
 	cr.item = item

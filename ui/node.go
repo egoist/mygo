@@ -90,15 +90,9 @@ type node struct {
 	// grp holds the states of the group around the node that it shows
 	// the group styles of (groupHover and the others), and whether it is
 	// a group or a group's dependent (groupIs, groupDep: groups.go).
-	grp     uint8
-	painted bool
-	// whole says that nothing of what it painted was left out for being
-	// out of view, so that it can be replayed translated.
-	whole bool
-	// fleeting says that it painted, itself or inside it, masks the atlas
-	// kept for that frame alone, as an icon the first time it shows,
-	// which the next frame draws over: it paints anew, not copied.
-	fleeting bool
+	grp        uint8
+	paintFlags uint8
+	painted    bool
 	// lcd tells that it painted on an opaque background, where its
 	// glyphs take subpixels (Painter.opaque): what it painted is copied
 	// only on one again.
@@ -154,6 +148,22 @@ const (
 	// flagCollapsing says a Collapse track moves the node (Style.
 	// Collapse): leaving, it still takes the room it collapses from.
 	flagCollapsing
+)
+
+// Flags of a node's last paint (node.paintFlags).
+const (
+	// paintWhole says that nothing of what it painted was left out for
+	// being out of view, so that it can be replayed translated.
+	paintWhole uint8 = 1 << iota
+	// paintFleeting says that it painted, itself or inside it, masks the
+	// atlas kept for that frame alone, as an icon the first time it shows,
+	// which the next frame draws over: it paints anew, not copied.
+	paintFleeting
+	// paintKids says that it painted its children directly into the scene
+	// it painted into, rather than skipping them (invisible, faded out,
+	// clipped empty) or painting them into a layer: only then are their
+	// recorded ranges in prev under this node's base.
+	paintKids
 )
 
 // nodeExt is what some nodes have: handlers, names and the state of
