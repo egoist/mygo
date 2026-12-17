@@ -549,6 +549,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		if e.pointerIn && e.pressed == 0 {
 			e.track(e.pointer)
 		}
+		if d, ok := e.gesture.(*dragger); ok {
+			d.reover()
+		}
 	case platform.TextInput:
 		e.textEvent(ev)
 	case platform.TextComposition:
@@ -1811,6 +1814,7 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 	}
 	x.scrollX, x.scrollY = sx, sy
 	e.moved++
+	e.flashBars(id)
 	// What it holds moves: it paints anew, and its children where they
 	// now are, as Painter.node sees that they moved. Nothing inside it is
 	// marked, which would cost as much as it holds.

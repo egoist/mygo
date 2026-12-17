@@ -239,7 +239,8 @@ func (e *engine) followed(t *Theme) *Theme {
 func platformPreferences(p platform.Preferences) Preferences {
 	pr := Preferences{
 		ReduceMotion: p.ReduceMotion, ReduceTransparency: p.ReduceTransparency, HighContrast: p.HighContrast,
-		TextScale: float32(p.TextScale), Pointer: PointerAccuracy(p.Pointer), AnyPointer: PointerAccuracy(p.AnyPointer),
+		AlwaysShowScrollbars: p.AlwaysShowScrollbars,
+		TextScale:            float32(p.TextScale), Pointer: PointerAccuracy(p.Pointer), AnyPointer: PointerAccuracy(p.AnyPointer),
 		NoHover: p.NoHover, NoAnyHover: p.NoAnyHover,
 	}
 	if p.Accent.A > 0 {
@@ -373,6 +374,10 @@ func (h *windowHost) armIdle(d time.Duration) {
 	}
 }
 
+// tidyLater has the engine tidy what it let go of out of sight (tidy)
+// once the window is idle.
+func (h *windowHost) tidyLater() { h.armIdle(frameIdle) }
+
 // idle runs on the main thread after frames stop: it frees the frame drawn
 // in memory, what text shaped lately keeps and what the GPU renderer's
 // frames took, and has the surface give back memory, once the window is idle for
@@ -386,6 +391,7 @@ func (h *windowHost) idle() {
 		h.armIdle(frameIdle - since)
 		return
 	}
+	h.e.tidy()
 	h.soft.Release()
 	if h.e.text != nil {
 		h.e.text.ReleaseShaping()
@@ -579,6 +585,11 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 			h.inputDue = false
 		}
 		h.tellOccluded()
+		if ev.Kind == platform.SurfaceHidden {
+			// What was removed while it showed, which no frame freed
+			// yet, is freed once idle.
+			h.e.askTidy()
+		}
 		if ev.Kind == platform.SurfaceShown && h.held && !h.occluded() {
 			// What changed out of sight draws now.
 			h.held = false

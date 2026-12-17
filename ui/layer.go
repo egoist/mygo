@@ -229,24 +229,37 @@ func (e *engine) popLayer(l *layer) {
 	}
 	had := e.focused != 0 && e.within(e.focused, l.root)
 	visible := e.focusVisible
+	owner, root := l.owner, l.root
+	// Its elements leave before the layer's cleanups run, so blur and
+	// hover handlers run while what they are made of still works.
+	var leaving bool
+	func() {
+		defer owner.Dispose()
+		if slices.Index(e.layers, l) >= 0 && e.motion != nil {
+			leaving = e.motion.leaveLayer(e, l)
+		}
+	}()
 	i := slices.Index(e.layers, l)
-	l.owner.Dispose()
-	if i >= 0 && e.motion != nil && e.motion.leaveLayer(e, l) {
+	if leaving {
 		// Its elements go to their Exit in a layer of their own, in its
 		// place, which takes no input; l can open again meanwhile.
 		// It keeps the side it was on, which its pose grows from, and
 		// the theme it showed in.
 		if e.themed {
-			if t := e.scopedTheme(l.root); t != nil {
-				e.x(l.root).theme = t
+			if t := e.scopedTheme(root); t != nil {
+				e.x(root).theme = t
 			}
 		}
-		e.layers[i] = &layer{root: l.root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
+		if !l.open && i >= 0 {
+			e.layers[i] = &layer{root: root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
+		} else {
+			e.retire(root)
+		}
 	} else {
-		if i >= 0 {
+		if !l.open && i >= 0 {
 			e.layers = slices.Delete(e.layers, i, i+1)
 		}
-		e.retire(l.root)
+		e.retire(root)
 	}
 	e.restack = true
 	e.wake()
@@ -257,7 +270,9 @@ func (e *engine) popLayer(l *layer) {
 			e.setFocus(0, false)
 		}
 	}
-	l.root, l.panel = 0, 0
+	if !l.open {
+		l.root, l.panel = 0, 0
+	}
 }
 
 // showLayer opens l while show is true, for as long as the component
@@ -659,7 +674,7 @@ func (e *engine) pressOutside(p Point) bool {
 		}
 		if e.inPanel(l, p) || e.hitIn(l.root, p, 0, 0) != 0 ||
 			l.anchor != 0 && e.alive(l.anchor, l.anchorGen) && (e.shownBox(l.anchor).Contains(p) || e.within(slop, l.anchor)) ||
-			e.within(slop, l.root) {
+			e.within(slop, l.root) || e.onBarIn(l, p) {
 			break
 		}
 		if l.flags&layerOutside != 0 && l.dismiss != nil {
@@ -678,6 +693,15 @@ func (e *engine) pressOutside(p Point) bool {
 		e.layout()
 	}
 	return false
+}
+
+// onBarIn reports whether p is on a scroll bar in l. A bar takes its
+// presses though nothing there takes a click, as the bare parts of a
+// modal layer's panel do not.
+func (e *engine) onBarIn(l *layer, p Point) bool {
+	_, under := e.hitUnder(p)
+	id, _, _ := e.barAt(under, p)
+	return id != 0 && e.within(id, l.root)
 }
 
 func (e *engine) needsLayout() bool {
@@ -825,6 +849,9 @@ func (e *engine) stopTimers() {
 		t.halt()
 	}
 	e.timers = nil
+	e.barFlashes = nil
+	e.barFlashStop = nil
+	e.barFading = false
 }
 
 // runTimers runs the timers due at now.

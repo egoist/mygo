@@ -4022,7 +4022,10 @@ closed window is retained.
   node (`remove`/`retire`) marks `flagRemoved`, disposes any `x.owner`, runs
   `x.gone`, clears hover/focus/press, and appends it to `retired`;
   `engine.recycle` frees retired slots after the frame presents, bumping `gen`
-  so stale `Element` handles cannot alias recycled nodes.
+  so stale `Element` handles cannot alias recycled nodes. A window out of sight
+  draws no frame, so the first node retired outside a frame asks whether the
+  window shows; if not, the host frees the retired nodes and sweeps the styles
+  once idle (`engine.tidy`, from `windowHost.idle`).
 - **Moves** (`ui/reparent.go`). `Element.ReparentTo` and `ReparentBefore` unlink
   a node and insert it under another parent, or before a sibling there, keeping
   its node, state and bindings; a failed move changes nothing. They check
@@ -4044,7 +4047,10 @@ closed window is retained.
   `childMoved` hears of moves of anything below it (a toolbar takes its look off
   what leaves and puts it on what comes, and drops what leaves its overflow
   menu). A focused control keeps focus while the ancestors that gained or
-  lost it update their FocusWithin styles and readers. The next frame lays it out
+  lost it update their FocusWithin styles and readers, unless it is now
+  in a disabled, hidden, invisible or inert element, which takes the focus off
+  it; a disabled one ends a press on it too. If the pointer was on it, the next
+  frame hovers the ancestors it has now (`hoverLost`). That frame lays it out
   and paints it where it now is.
 - **Style attributes** (`style`, `internal/styleattr`, `ui/styleattrs.go`).
   An app styles an element with attributes of package `style` (imported
@@ -5697,7 +5703,8 @@ closed window is retained.
   on a large window, where Metal takes 2 to 3. Every GPU renderer draws
   only what changed (above).
 
-  Two seconds after the last frame (`frameIdle`), the host frees the frame
+  Two seconds after the last frame (`frameIdle`), the host frees what a window
+  out of sight removed since (`engine.tidy`), and the frame
   drawn in memory, as large as the window, which the next frame draws whole,
   and tells the surface it is idle (`platform.IdleSurface`): Linux's frees
   the spare buffers of its frames and calls glibc's `malloc_trim`. Linux
@@ -6523,9 +6530,10 @@ a longer timeout only makes that rarer. So:
   comes later: the backup's state rather than its file, an identity the
   watch saw rather than a stat after it, the input queue drained rather
   than bytes counted.
-- Native UI tests move the `ui.Tester`'s clock with `Advance`; it stands
-  still otherwise, so animations, delays and double clicks don't depend
-  on the machine.
+- Native UI tests move the `ui.Tester`'s clock with `Advance`; besides,
+  only its frames move it, 16 ms each (`Frame`, which every input step
+  ends with), never the wall clock, so animations, delays and double
+  clicks don't depend on the machine.
 - Performance is measured by counts (steps, allocations) in tests, by
   time only in benchmarks, which `bench.yml` tracks.
 - Checks that nothing happens (`select` on `time.After` with nothing to
@@ -6882,7 +6890,7 @@ which npm allows only for packages that exist: the first release uses an
 | secrets | Security.framework generic passwords in the login keychain (`SecItem*`), service and account as keytar | libsecret's `org.freedesktop.Secret.Generic` schema (attributes `service`, `account`), loaded on first use, libsecret 0.19 or later; no libsecret, no session bus (`g_bus_get_sync`) or no Secret Service on it (`G_DBUS_ERROR_SERVICE_UNKNOWN`, `NAME_HAS_NO_OWNER`, `NO_SERVER`) is `ErrUnsupported` | Credential Manager generic credentials (`CredWriteW`), target `service/account` |
 | vibrancy | all materials, behind pages and native UI; Liquid Glass (`NSGlassEffectView`) from macOS 26, the popover and HUD materials before, with a `tintColor` and the native UI's `Glass{Native}` placed over web views; frameless windows cut to `CornerRadius`; `SetActiveAppearance` through AppKit's private `_setForceMainAppearance:` | ignored | Windows 11 22H2 Mica, Acrylic, Tabbed, behind pages and native UI, in windows created with a material, which have no menu bar; Liquid Glass as Acrylic; frameless windows given a `CornerRadius` rounded by DWM |
 | active windows | the core's state, from key windows; materials follow AppKit's (`NSVisualEffectStateFollowsWindowActiveState`), but panels', flyouts' and kept ones' (`NSVisualEffectStateActive`) | the core's state, from GDK's focus; GTK's own title bar goes `:backdrop` as a focusable flyout takes the keyboard | the core's state, from `WM_ACTIVATE`; DWM's Mica and Acrylic follow the frame, kept active while the window's focusable flyout is (`WM_NCACTIVATE`) |
-| accent color and accessibility preferences | `NSColor.controlAccentColor` (10.14+), `accessibilityDisplayShouldReduceMotion` (10.12+), `accessibilityDisplayShouldReduceTransparency` and `accessibilityDisplayShouldIncreaseContrast` (10.10+), with `NSSystemColorsDidChangeNotification` and `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`; no text scale | GTK's `gtk-enable-animations` and theme name, and the settings portal's `reduced-motion`, accent, contrast and GNOME's `enable-animations` and `text-scaling-factor` (`ReadAll`, `SettingChanged`); no reduced transparency; the pointing devices from the default seat's, as they come and go | DWM's `AccentColor`, `SPI_GETCLIENTAREAANIMATION`, Personalize's `EnableTransparency`, `SPI_GETHIGHCONTRAST` and Accessibility's `TextScaleFactor`, with `WM_SETTINGCHANGE`; the pointing devices from `SM_MOUSEPRESENT`, `SM_DIGITIZER` and tablet mode, not followed as they are plugged in |
+| accent color and accessibility preferences | `NSColor.controlAccentColor` (10.14+), `accessibilityDisplayShouldReduceMotion` (10.12+), `accessibilityDisplayShouldReduceTransparency`, `accessibilityDisplayShouldIncreaseContrast` (10.10+), and `NSScroller.preferredScrollerStyle` (`NSScrollerStyleLegacy`), with `NSSystemColorsDidChangeNotification`, `NSPreferredScrollerStyleDidChangeNotification` and `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`; no text scale | GTK's `gtk-enable-animations`, `gtk-overlay-scrolling` and theme name, and the settings portal's `reduced-motion`, accent, contrast and GNOME's `enable-animations`, `overlay-scrolling` and `text-scaling-factor` (`ReadAll`, `SettingChanged`); no reduced transparency; the pointing devices from the default seat's, as they come and go | DWM's `AccentColor`, `SPI_GETCLIENTAREAANIMATION`, Personalize's `EnableTransparency`, `SPI_GETHIGHCONTRAST`, Accessibility's `TextScaleFactor` and `Control Panel\Accessibility`'s `DynamicScrollbars`, with `WM_SETTINGCHANGE`; the pointing devices from `SM_MOUSEPRESENT`, `SM_DIGITIZER` and tablet mode, not followed as they are plugged in |
 | preferred languages | the global `AppleLanguages` (`CFPreferencesCopyValue`), not the app's | `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; read when asked, no changes reported | `GetUserPreferredUILanguages`, `WM_SETTINGCHANGE` "intl" |
 | regional formats | `autoupdatingCurrentLocale`, its calendar's first weekday, the hour of the skeleton "j"; `NSCurrentLocaleDidChangeNotification` and System Settings' distributed notifications | glibc's `nl_langinfo_l` of `LC_TIME` (`_NL_TIME_FIRST_WEEKDAY`, `T_FMT`), else by region | `GetLocaleInfoEx` of the user's default: `LOCALE_IFIRSTDAYOFWEEK`, `LOCALE_STIMEFORMAT` |
 | the app's language kept | `AppleLanguages` of the app's defaults | the file `locale` in PathUserData | the file `locale` in PathUserData, and the process's preferred UI languages |

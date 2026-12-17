@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
@@ -35,7 +36,11 @@ type engine struct {
 	paints  uint64
 	free    []nodeID
 	retired []nodeID
-	styles  styleTable
+	// tidyAsked tells that the host was asked to tidy (engine.tidy);
+	// tidyChecked, that a node was retired outside a frame since the
+	// last recycle, which asked whether the window shows.
+	tidyAsked, tidyChecked bool
+	styles                 styleTable
 	// replacing is the group of a Dynamic making its elements anew, in
 	// building, a group aside: the elements it holds besides building
 	// leave once the run went through, which an element made meanwhile
@@ -151,6 +156,12 @@ type engine struct {
 	barDrag     barDrag
 	barOver     nodeID
 	barOverAxis uint8
+	// barFlashes are overlay scroll bars held visible briefly after
+	// scrolling; barFlashStop cancels their shared hold timer, and
+	// barFading tells whether any is actively fading out.
+	barFlashes   []barFlash
+	barFlashStop func()
+	barFading    bool
 	// under is the innermost node under the pointer within the scroll
 	// containers it is over, which show their bars, hitScroller where
 	// hitIn finds it.
@@ -863,7 +874,13 @@ func (e *engine) mount(view func()) {
 					shown.Dispose()
 				}
 			})
-			lang := reactive.NewMemo(c.Locale)
+			type langState struct {
+				locale  string
+				catalog uint64
+			}
+			lang := reactive.NewMemo(func() langState {
+				return langState{c.Locale(), i18nlink.CatalogVersion.Load()}
+			})
 			reactive.NewEffect(func() {
 				lang.Get()
 				if shown != nil && !e.langInBody {
@@ -932,7 +949,7 @@ func (e *engine) wake() {
 // moves reports whether something moves from frame to frame: tracks,
 // fingers, a wheel's glide or a frame loop.
 func (e *engine) moves() bool {
-	return len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || e.loops != nil && e.loops.running()
+	return len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || e.loops != nil && e.loops.running()
 }
 
 // aheadHost is a host that may have frames asked for as the last starts
@@ -971,7 +988,7 @@ const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.access && e.accessDirty {
@@ -1048,6 +1065,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	if len(e.wheels) > 0 {
 		e.glideWheels(now)
+	}
+	if len(e.barFlashes) > 0 {
+		e.tickBarFlashes(now)
 	}
 	if e.moves() {
 		e.frameAhead()
@@ -1149,6 +1169,9 @@ func (e *engine) frame(now time.Time) {
 		// several of them runs once, seeing them all as shown.
 		e.handle(e.afterPresent)
 	}
+	// The frame frees what was retired, a tidy asked out of sight too:
+	// the window idles as a window that showed all along.
+	e.tidyAsked = false
 	e.recycle()
 	e.trimKidsBuf()
 	if !hovered || e.moved != e.hoverMoved || e.hoverLost || reactive.ReadStats().Effects != effects {
