@@ -308,7 +308,7 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 				return err
 			}
 			flags := []string{"-trimpath", "-ldflags", ldflags}
-			flags = append(flags, productionTags(opts.debug, updateTags(c)...)...)
+			flags = append(flags, productionTags(opts.debug, append(linuxTags(c), updateTags(c)...)...)...)
 			if overlay != "" {
 				flags = append(flags, "-overlay", overlay)
 			}
@@ -565,6 +565,18 @@ func keepInspector() bool { return os.Getenv("MYGO_INSPECTOR") == "1" }
 // programs that are not packaged apps (package ffi's fetch.go), and HTTP
 // with it: packaged apps carry theirs.
 const noDownloadTag = "mygo_nodownload"
+
+// gtk3Tag selects the GTK 3 Linux backend (linux.gtk3), for desktop
+// systems older than GTK 4.14.
+const gtk3Tag = "mygo_gtk3"
+
+// linuxTags returns the build tags linux.gtk3 asks for.
+func linuxTags(c *Config) []string {
+	if c != nil && c.Linux.GTK3 {
+		return []string{gtk3Tag}
+	}
+	return nil
+}
 
 // productionTags returns the -tags of a build: those GOFLAGS sets, which a
 // -tags flag would override, extra, and in a production build the

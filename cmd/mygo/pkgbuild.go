@@ -60,8 +60,13 @@ var archPackages = map[string]string{
 func (l *Linux) archDepends() (depends, unknown []string) {
 	if !l.Depends.legacy {
 		depends = []string{archGTK}
+		webkit := "webkitgtk-6.0"
+		if l.GTK3 {
+			depends = []string{"gtk3"}
+			webkit = "webkit2gtk-4.1"
+		}
 		if l.webView() {
-			depends = append(depends, "webkitgtk-6.0")
+			depends = append(depends, webkit)
 		}
 		return append(depends, l.Depends.Arch...), nil
 	}
@@ -293,7 +298,7 @@ func writePKGBUILD(c *Config, stage, name, goarch string, app []string, archive 
 		fmt.Fprintf(&b, "\tinstall -Dm644 %s \"$pkgdir\"/%s\n", shWord(name+".xml"), shWord("usr/share/mime/packages/"+name+".xml"))
 	}
 	// The entry runs the app by its path, as the Debian package's does.
-	desktop := linuxDesktopEntry(c, "/opt/"+name+"/"+name, name)
+	desktop := linuxDesktopEntry(c, "/opt/"+name+"/"+name, linuxDesktopIcon(c, name))
 	fmt.Fprintf(&b, "\tprintf '%%s' %s |\n\t\tinstall -Dm644 /dev/stdin \"$pkgdir\"/%s\n", shQuote(desktop), shWord("usr/share/applications/"+name+".desktop"))
 	for i, icon := range icons {
 		fmt.Fprintf(&b, "\tinstall -Dm644 %s \"$pkgdir\"/%s\n", shWord(sources[i+1]), shWord(icon.dir()+"/"+name+".png"))

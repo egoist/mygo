@@ -120,12 +120,22 @@ func probeDoctor(emit func(doctorCheck)) {
 		major, _ := strconv.Atoi(strings.Split(v, ".")[0])
 		check("macOS", err == nil && major >= 12, v+" (WKWebView; macOS 12 or later is required)")
 	case "linux":
+		ck, cfgErr := loadConfig(".")
 		libs := func(pattern string) string {
 			out, _ := exec.Command("sh", "-c", "ldconfig -p 2>/dev/null | grep -o '"+pattern+"' | sort -u").Output()
 			return strings.TrimSpace(string(out))
 		}
-		gtk := libs(`libgtk-4\.so\.1`)
-		check("gtk", gtk != "", or(gtk, "GTK 4 not found: install libgtk-4-1 (Debian/Ubuntu) or gtk4 (Fedora, Arch Linux); MyGo needs GTK 4.14 or later"))
+		gtk4 := libs(`libgtk-4\.so\.1`)
+		gtk3 := libs(`libgtk-3\.so\.0`)
+		if cfgErr == nil && ck.Linux.GTK3 {
+			check("gtk", gtk3 != "", or(gtk3, "GTK 3 not found: install libgtk-3-0 (Debian/Ubuntu) or gtk3 (Fedora, Arch Linux); linux.gtk3 builds need GTK 3"))
+		} else {
+			gtk := gtk4
+			if gtk == "" {
+				gtk = gtk3
+			}
+			check("gtk", gtk != "", or(gtk, "GTK 4 not found: install libgtk-4-1 (Debian/Ubuntu) or gtk4 (Fedora, Arch Linux); MyGo needs GTK 4.14 or later (or GTK 3 with linux.gtk3)"))
+		}
 		// Native UI draws with Vulkan where a driver has it, else on the
 		// CPU.
 		if vk := libs(`libvulkan\.so\.1`); vk != "" {
@@ -135,12 +145,17 @@ func probeDoctor(emit func(doctorCheck)) {
 		}
 		// Only web pages need WebKitGTK: not the project in the current
 		// directory when it says it shows none.
-		if c, err := loadConfig("."); err == nil && !c.Linux.webView() {
+		if cfgErr == nil && !ck.Linux.webView() {
 			skip("webkit", "not needed (linux.webview is false)")
 			break
 		}
 		webkit := libs(`libwebkitgtk-6\.0\.so\.4`)
-		check("webkit", webkit != "", or(webkit, "WebKitGTK 6.0 not found: install libwebkitgtk-6.0-4 (Debian/Ubuntu), webkitgtk6.0 (Fedora) or webkitgtk-6.0 (Arch Linux)"))
+		if cfgErr == nil && ck.Linux.GTK3 {
+			webkit = libs(`libwebkit2gtk-4\.1\.so\.0`)
+			check("webkit", webkit != "", or(webkit, "WebKitGTK 4.1 not found: install libwebkit2gtk-4.1-0 (Debian/Ubuntu), webkit2gtk4.1 (Fedora) or webkit2gtk-4.1 (Arch Linux)"))
+		} else {
+			check("webkit", webkit != "", or(webkit, "WebKitGTK 6.0 not found: install libwebkitgtk-6.0-4 (Debian/Ubuntu), webkitgtk6.0 (Fedora) or webkitgtk-6.0 (Arch Linux)"))
+		}
 	case "windows":
 		// The runtime a window showing a web page gets, not the install
 		// EdgeUpdate registers, which outlives its files.

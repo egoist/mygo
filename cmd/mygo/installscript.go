@@ -75,10 +75,14 @@ func installScript(c *Config) string {
 		"TagPrefix":  "",
 		"PublicKey":  "",
 		"WebKit":     "",
+		"GTK3":       "",
 		"Updates":    "",
 	}
 	if c.Linux.webView() {
 		data["WebKit"] = "yes"
+	}
+	if c.Linux.GTK3 {
+		data["GTK3"] = "yes"
 	}
 	switch u := c.Updates; {
 	case u != nil && u.tagged():
@@ -684,6 +688,7 @@ EOF
 }
 {{- end}}
 
+{{- if not .GTK3}}
 # check_gtk fails when the system's library cache has a GTK 4 older than
 # 4.14, the first MyGo runs on, or GTK 3 and no GTK 4: the app would not
 # open, and says so only to a terminal. The version is in the name of the
@@ -749,6 +754,57 @@ webkit_install_command() {
 	done
 	echo "the package manager of your system (the library is libwebkitgtk-6.0.so.4)"
 }
+{{- else}}
+# check_gtk fails when the system's library cache has no GTK 3 and has a
+# GTK 4 (linux.gtk3 builds load GTK 3, not GTK 4): the app would not open,
+# and says so only to a terminal. It passes when it cannot tell, as without
+# ldconfig (NixOS) or a cache (musl), and with no GTK at all: a server,
+# where the app runs without a window.
+check_gtk() {
+	for ldconfig in "$(command -v ldconfig || true)" /sbin/ldconfig /usr/sbin/ldconfig; do
+		[ -n "$ldconfig" ] && [ -x "$ldconfig" ] || continue
+		"$ldconfig" -p >"$work/libs" 2>/dev/null || return 0
+		grep -qF libc.so.6 "$work/libs" || return 0
+		grep -qF libgtk-3.so.0 "$work/libs" && return 0
+		grep -qF libgtk-4.so.1 "$work/libs" || return 0
+		fail "$app_name needs GTK 3, and this system has no GTK 3: install it (libgtk-3-0 on Debian and Ubuntu, gtk3 on Fedora and Arch Linux), then run this again"
+	done
+	return 0
+}
+
+# has_webkit fails when the system's library cache has no WebKitGTK 4.1
+# (or 4.0), which the app loads to show web pages with GTK 3. It succeeds
+# when it cannot tell, as without ldconfig (NixOS) or a cache (musl).
+has_webkit() {
+	for ldconfig in "$(command -v ldconfig || true)" /sbin/ldconfig /usr/sbin/ldconfig; do
+		[ -n "$ldconfig" ] && [ -x "$ldconfig" ] || continue
+		"$ldconfig" -p >"$work/libs" 2>/dev/null || return 0
+		grep -qF libc.so.6 "$work/libs" || return 0
+		grep -qF -e libwebkit2gtk-4.1.so.0 -e libwebkit2gtk-4.0.so.37 "$work/libs"
+		return
+	done
+	return 0
+}
+
+webkit_install_command() {
+	distro=
+	for file in /etc/os-release /usr/lib/os-release; do
+		if [ -f "$file" ]; then
+			distro="$(. "$file" && echo "${ID:-} ${ID_LIKE:-}")" || true
+			break
+		fi
+	done
+	for id in $distro; do
+		case "$id" in
+		debian | ubuntu) echo "sudo apt install libwebkit2gtk-4.1-0" && return ;;
+		fedora) echo "sudo dnf install webkit2gtk4.1" && return ;;
+		arch) echo "sudo pacman -S webkit2gtk-4.1" && return ;;
+		opensuse* | suse) echo "sudo zypper install libwebkit2gtk-4_1-0" && return ;;
+		esac
+	done
+	echo "the package manager of your system (the library is libwebkit2gtk-4.1.so.0)"
+}
+{{- end}}
 
 uninstall() {
 	[ -d "$app_dir" ] || fail "$app_name is not installed in $app_dir"

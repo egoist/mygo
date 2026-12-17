@@ -112,6 +112,121 @@ func TestDebCommand(t *testing.T) {
 	}
 }
 
+// The desktop entries of the Linux packages name the icon by the path
+// where the package installs it: shells such as UKUI on Kylin V10 SP1 show
+// a generic icon for a name their icon cache does not list.
+func TestLinuxDesktopIconPath(t *testing.T) {
+	root := t.TempDir()
+	f, err := os.Create(filepath.Join(root, "icon.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(f, image.NewNRGBA(image.Rect(0, 0, 64, 64)))
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{root: root, Name: "My App", Version: "1.0.0", Icon: "icon.png"}
+	c.Linux.WebView = new(false)
+	stage := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stage, "my-app"), []byte("app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := "\nIcon=/usr/share/icons/hicolor/256x256/apps/my-app.png\n"
+	deb, err := writeDeb(c, stage, "my-app", "amd64", []string{"my-app"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry := debData(t, deb)["usr/share/applications/my-app.desktop"]; !strings.Contains(entry, want) {
+		t.Errorf("deb desktop entry:\n%s", entry)
+	}
+	archive := filepath.Join(stage, "my-app-1.0.0-linux-amd64.tar.gz")
+	if err := os.WriteFile(archive, []byte("archive"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	written, err := writePKGBUILD(c, stage, "my-app", "amd64", []string{"my-app"}, archive, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range written {
+		if filepath.Base(p) == pkgbuildName {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), want) {
+				t.Errorf("PKGBUILD does not install a desktop entry with %q:\n%s", want, data)
+			}
+			return
+		}
+	}
+	t.Fatal("PKGBUILD not written")
+}
+
+// A build on Windows leaves no executable bit on the app, and the packages
+// still make the app executable: the Debian package, the RPM and the
+// archive. The Debian package refreshes the desktop caches and puts a
+// launcher on the desktops of its users.
+func TestLinuxPackagePermissions(t *testing.T) {
+	c := &Config{root: t.TempDir(), Name: "My App", Version: "1.0.0"}
+	c.Linux.GTK3 = true
+	c.Linux.WebView = new(false)
+	stage := t.TempDir()
+	app := filepath.Join(stage, "my-app")
+	if err := os.WriteFile(app, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(app, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := linuxPackageMode("my-app", "my-app", 0o644); got != 0o755 {
+		t.Errorf("mode of the app executable = %o, want 755", got)
+	}
+	if got := linuxPackageMode("config.yaml", "my-app", 0o644); got != 0o644 {
+		t.Errorf("mode of a resource = %o, want 644", got)
+	}
+	deb, err := writeDeb(c, stage, "my-app", "amd64", []string{"my-app"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var appMode int64
+	debEntries(t, deb, "data.tar.gz", func(hdr *tar.Header, content []byte) {
+		if strings.TrimPrefix(hdr.Name, "./") == "opt/my-app/my-app" {
+			appMode = hdr.Mode
+		}
+	})
+	if appMode != 0o755 {
+		t.Errorf("deb app mode = %o, want 755", appMode)
+	}
+	control := debMember(t, deb, "control.tar.gz")
+	for _, script := range []string{"postinst", "postrm"} {
+		if control[script] == "" {
+			t.Errorf("control archive has no %s", script)
+		}
+	}
+	if got := control["postinst"]; !strings.Contains(got, "gtk-update-icon-cache") || !strings.Contains(got, "update-desktop-database") || !strings.Contains(got, "my-app.desktop") || !strings.Contains(got, "$home/桌面") {
+		t.Errorf("postinst:\n%s", got)
+	}
+	if got := control["postrm"]; !strings.Contains(got, "remove_shortcut") || !strings.Contains(got, "/opt/my-app/my-app") {
+		t.Errorf("postrm:\n%s", got)
+	}
+	var buf bytes.Buffer
+	if err := update.WriteArchive(&buf, stage, []string{"my-app"}, "my-app"); err != nil {
+		t.Fatal(err)
+	}
+	gz, err := gzip.NewReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdr, err := tar.NewReader(gz).Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hdr.Name != "my-app" || hdr.Mode != 0o755 {
+		t.Errorf("archive first entry = %s %o, want my-app 755", hdr.Name, hdr.Mode)
+	}
+}
+
 // An app that shows no web page depends on GTK alone, and install.sh does
 // not ask for WebKitGTK (#551).
 func TestLinuxWebView(t *testing.T) {
@@ -143,6 +258,34 @@ func TestLinuxWebView(t *testing.T) {
 		if got := strings.Contains(installScript(c), "if ! has_webkit; then"); got != asks {
 			t.Errorf("webview %v: install.sh checks for WebKitGTK: %v", c.Linux.webView(), got)
 		}
+	}
+}
+
+// linux.gtk3 builds against GTK 3: its packages depend on GTK 3, its
+// build tags select the GTK 3 backend, and install.sh checks for GTK 3.
+func TestLinuxGTK3(t *testing.T) {
+	c := &Config{root: t.TempDir(), Name: "My App", Version: "1.0.0"}
+	c.Linux.GTK3 = true
+	c.Linux.WebView = new(false)
+	if got, want := c.Linux.debDepends(), []string{"libgtk-3-0 | libgtk-3-0t64"}; !slices.Equal(got, want) {
+		t.Errorf("gtk3 deb depends = %v, want %v", got, want)
+	}
+	rpm, unknown := c.Linux.rpmDepends("amd64")
+	if want := []string{"libgtk-3.so.0()(64bit)"}; !slices.Equal(rpm, want) || len(unknown) != 0 {
+		t.Errorf("gtk3 rpm depends = %v, unknown %v, want %v", rpm, unknown, want)
+	}
+	if arch, unknown := c.Linux.archDepends(); !slices.Equal(arch, []string{"gtk3"}) || len(unknown) != 0 {
+		t.Errorf("gtk3 arch depends = %v, unknown %v", arch, unknown)
+	}
+	if got := linuxTags(c); !slices.Equal(got, []string{"mygo_gtk3"}) {
+		t.Errorf("gtk3 build tags = %v", got)
+	}
+	if got := linuxTags(&Config{}); got != nil {
+		t.Errorf("default build tags = %v", got)
+	}
+	script := installScript(c)
+	if !strings.Contains(script, "grep -qF libgtk-3.so.0") || !strings.Contains(script, "needs GTK 3") || strings.Contains(script, "needs GTK 4.14") {
+		t.Errorf("gtk3 install.sh does not check for GTK 3:\n%s", script)
 	}
 }
 

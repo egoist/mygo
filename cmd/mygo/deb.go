@@ -39,6 +39,10 @@ type Linux struct {
 	// alone, and install.sh does not ask for WebKitGTK, which the app then
 	// never loads (default true).
 	WebView *bool `json:"webview"`
+	// GTK3 builds the Linux app against GTK 3 (the tag mygo_gtk3), which
+	// older desktop systems such as Kylin V10 SP1 have, instead of GTK 4.
+	// Its packages depend on GTK 3, and install.sh checks for GTK 3.
+	GTK3 bool `json:"gtk3"`
 	// Command is the name of a command that runs the app, or a list of
 	// names, as ["my-app", "ma"], which adds a short one: a link in
 	// /usr/bin from the Debian and RPM packages and the PKGBUILD, and in
@@ -132,12 +136,23 @@ const (
 	rpmGTK  = "(gtk4 >= 4.14 or libgtk-4-1 >= 4.14)"
 )
 
+// debGTK3 is the Debian package of GTK 3, which linux.gtk3 builds load
+// instead of GTK 4 (libgtk-3-0t64 provides the same library on newer
+// releases).
+const debGTK3 = "libgtk-3-0 | libgtk-3-0t64"
+
 // debDepends returns the Debian packages the app depends on: GTK 4.14 or
-// later, WebKitGTK 6.0 when it shows web pages, and linux.depends.
+// later (GTK 3 with linux.gtk3), WebKitGTK when it shows web pages, and
+// linux.depends.
 func (l *Linux) debDepends() []string {
 	depends := []string{debGTK}
+	webkit := "libwebkitgtk-6.0-4"
+	if l.GTK3 {
+		depends = []string{debGTK3}
+		webkit = "libwebkit2gtk-4.1-0"
+	}
 	if l.webView() {
-		depends = append(depends, "libwebkitgtk-6.0-4")
+		depends = append(depends, webkit)
 	}
 	return append(depends, l.Depends.Deb...)
 }
@@ -205,10 +220,7 @@ func writeDeb(c *Config, stage, name, goarch string, app []string, manifests []l
 				if err != nil {
 					return err
 				}
-				mode := int64(0o644)
-				if info.Mode()&0o111 != 0 {
-					mode = 0o755
-				}
+				mode := linuxPackageMode(rel, name, info.Mode())
 				data.file(target, b, mode)
 				size += int64(len(b))
 				fmt.Fprintf(md5sums, "%x  %s\n", md5.Sum(b), target)
@@ -233,8 +245,9 @@ func writeDeb(c *Config, stage, name, goarch string, app []string, manifests []l
 		data.file("usr/share/mime/packages/"+name+".xml", []byte(xml), 0o644)
 		fmt.Fprintf(md5sums, "%x  usr/share/mime/packages/%s.xml\n", md5.Sum([]byte(xml)), name)
 	}
-	// The entry runs the app by its path, with or without a command.
-	desktop := []byte(linuxDesktopEntry(c, "/"+opt+"/"+name, name))
+	// The entry runs the app by its path, with or without a command, and
+	// names its icon by its path.
+	desktop := []byte(linuxDesktopEntry(c, "/"+opt+"/"+name, linuxDesktopIcon(c, name)))
 	data.file("usr/share/applications/"+name+".desktop", desktop, 0o644)
 	fmt.Fprintf(md5sums, "%x  usr/share/applications/%s.desktop\n", md5.Sum(desktop), name)
 	icons, err := linuxIcons(c)
@@ -265,6 +278,8 @@ func writeDeb(c *Config, stage, name, goarch string, app []string, manifests []l
 	ctl := newTarGz()
 	ctl.file("control", []byte(control.String()), 0o644)
 	ctl.file("md5sums", md5sums.Bytes(), 0o644)
+	ctl.file("postinst", []byte(debPostinst(name)), 0o755)
+	ctl.file("postrm", []byte(debPostrm(name)), 0o755)
 
 	controlTar, err := ctl.bytes()
 	if err != nil {
@@ -288,6 +303,111 @@ func writeDeb(c *Config, stage, name, goarch string, app []string, manifests []l
 	}
 	out := filepath.Join(stage, fmt.Sprintf("%s_%s_%s.deb", name, debVersion(c.Version), arch))
 	return out, os.WriteFile(out, deb.Bytes(), 0o644)
+}
+
+// linuxPackageMode returns the permissions of a file of the app in its
+// Linux packages: 0755 for the app's executable and for files executable on
+// the build host, 0644 for the rest. A build on Windows leaves no
+// executable bit on its files, so the executable is named rather than
+// read from its mode.
+func linuxPackageMode(rel, name string, mode fs.FileMode) int64 {
+	if filepath.ToSlash(rel) == name || mode&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
+}
+
+// debPostinst refreshes the desktop entry, icon and MIME caches after an
+// install, and puts a launcher on the desktop of each user that has a
+// desktop directory: desktops such as UKUI on Kylin V10 SP1 list an
+// installed app in their menu, not on the desktop.
+func debPostinst(name string) string {
+	return `#!/bin/sh
+set -e
+
+# Menus and file managers read the desktop entries, the hicolor icon cache
+# and the MIME database, which a package does not always refresh itself.
+if command -v update-desktop-database >/dev/null 2>&1; then
+	update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+	gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-mime-database >/dev/null 2>&1 && [ -d /usr/share/mime ]; then
+	update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+
+entry=/usr/share/applications/` + name + `.desktop
+[ -f "$entry" ] || exit 0
+for home in /home/* /root; do
+	[ -d "$home" ] || continue
+	user=$(stat -c %U "$home" 2>/dev/null) || continue
+	desktop=
+	if [ -f "$home/.config/user-dirs.dirs" ]; then
+		desktop=$(sed -n 's/^XDG_DESKTOP_DIR="\$HOME\/\(.*\)"$/\1/p' "$home/.config/user-dirs.dirs" | head -n 1)
+		if [ "$desktop" = "." ]; then desktop=; fi
+	fi
+	if [ -n "$desktop" ] && [ -d "$home/$desktop" ]; then
+		desktop="$home/$desktop"
+	elif [ -d "$home/Desktop" ]; then
+		desktop="$home/Desktop"
+	elif [ -d "$home/桌面" ]; then
+		desktop="$home/桌面"
+	else
+		continue
+	fi
+	shortcut="$desktop/` + name + `.desktop"
+	install -m 0755 "$entry" "$shortcut" 2>/dev/null || continue
+	chown "$user": "$shortcut" 2>/dev/null || true
+	# GNOME and desktops that follow it launch a .desktop file marked
+	# trusted without asking; UKUI launches executable ones.
+	if command -v gio >/dev/null 2>&1; then
+		su -s /bin/sh "$user" -c 'gio set "$1" metadata::trusted true' sh "$shortcut" >/dev/null 2>&1 || true
+	fi
+done
+`
+}
+
+// debPostrm removes the launchers that debPostinst put on desktops when the
+// package is removed, and refreshes the caches of the files it leaves.
+func debPostrm(name string) string {
+	return `#!/bin/sh
+set -e
+
+remove_shortcut() {
+	shortcut="$1/` + name + `.desktop"
+	[ -f "$shortcut" ] || return 0
+	if grep -qF "/opt/` + name + `/` + name + `" "$shortcut" 2>/dev/null; then
+		rm -f "$shortcut"
+	fi
+}
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+	for home in /home/* /root; do
+		[ -d "$home" ] || continue
+		desktop=
+		if [ -f "$home/.config/user-dirs.dirs" ]; then
+			desktop=$(sed -n 's/^XDG_DESKTOP_DIR="\$HOME\/\(.*\)"$/\1/p' "$home/.config/user-dirs.dirs" | head -n 1)
+			if [ "$desktop" = "." ]; then desktop=; fi
+		fi
+		if [ -n "$desktop" ]; then
+			remove_shortcut "$home/$desktop"
+		fi
+		remove_shortcut "$home/Desktop"
+		remove_shortcut "$home/桌面"
+	done
+fi
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+	update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+	gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-mime-database >/dev/null 2>&1 && [ -d /usr/share/mime ]; then
+	update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+`
 }
 
 // optEntries returns the entries of app, the executable name and the files
@@ -314,6 +434,19 @@ type linuxIcon struct {
 // dir is where the icon goes, relative to the root.
 func (i linuxIcon) dir() string {
 	return fmt.Sprintf("usr/share/icons/hicolor/%dx%d/apps", i.size, i.size)
+}
+
+// linuxDesktopIcon is the Icon= value of the desktop entries of the
+// Debian package, the RPM and the PKGBUILD: the path of the 256 pixel
+// icon the package installs, or "" without an icon. A path rather than the
+// icon's name, because desktop shells whose icon cache does not list the
+// name, as UKUI on Kylin V10 SP1 shows a generic icon when the hicolor
+// cache is stale, load a path directly.
+func linuxDesktopIcon(c *Config, name string) string {
+	if c.Icon == "" {
+		return ""
+	}
+	return "/" + linuxIcon{size: 256}.dir() + "/" + name + ".png"
 }
 
 // linuxIcons returns the icon of the app at 256 and 512 pixels, the sizes

@@ -86,8 +86,13 @@ func (l *Linux) rpmDepends(goarch string) (depends, unknown []string) {
 
 	if !l.Depends.legacy {
 		depends = []string{"libgtk-4.so.1" + suffix, rpmGTK}
+		webkit := "libwebkitgtk-6.0.so.4" + suffix
+		if l.GTK3 {
+			depends = []string{"libgtk-3.so.0" + suffix}
+			webkit = "libwebkit2gtk-4.1.so.0" + suffix
+		}
 		if l.webView() {
-			depends = append(depends, "libwebkitgtk-6.0.so.4"+suffix)
+			depends = append(depends, webkit)
 		}
 		return append(depends, l.Depends.RPM...), nil
 	}
@@ -154,10 +159,7 @@ func writeRpm(c *Config, stage, name, goarch string, app []string, manifests []l
 				}
 				files.link(target, link)
 			default:
-				mode := uint(0o644)
-				if info.Mode()&0o111 != 0 {
-					mode = 0o755
-				}
+				mode := uint(linuxPackageMode(rel, name, info.Mode()))
 				files.fileFromPath(target, p, mode)
 			}
 			return nil
@@ -175,7 +177,7 @@ func writeRpm(c *Config, stage, name, goarch string, app []string, manifests []l
 		files.file("usr/share/mime/packages/"+name+".xml", []byte(xml), 0o644)
 	}
 
-	desktop := []byte(linuxDesktopEntry(c, "/"+opt+"/"+name, name))
+	desktop := []byte(linuxDesktopEntry(c, "/"+opt+"/"+name, linuxDesktopIcon(c, name)))
 	files.file("usr/share/applications/"+name+".desktop", desktop, 0o644)
 	icons, err := linuxIcons(c)
 	if err != nil {

@@ -538,6 +538,12 @@ export interface LinuxConfig {
    */
   webview?: boolean;
   /**
+   * `true` builds the Linux app against GTK 3 (the build tag `mygo_gtk3`),
+   * which older desktop systems such as Kylin V10 SP1 have, instead of
+   * GTK 4: its packages depend on GTK 3, and install.sh checks for GTK 3.
+   */
+  gtk3?: boolean;
+  /**
    * A command that runs the app, such as `my-app`, or a list of names, such
    * as `["my-app", "ma"]`, which adds a short one: a link in `/usr/bin` from
    * the Debian and RPM packages and the PKGBUILD, and in `~/.local/bin` from install.sh, for each,

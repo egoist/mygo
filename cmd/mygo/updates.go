@@ -312,7 +312,7 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 	name := c.slug() + "-" + c.Version + "-" + target + ".tar.gz"
 	archive := filepath.Join(stage, name)
 	size, sig, sig2, sigs, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
-		return update.WriteArchive(w, stage, entries)
+		return update.WriteArchive(w, stage, entries, c.slug())
 	})
 	if err != nil {
 		return nil, err

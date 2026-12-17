@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64 || loong64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android && !mygo_gtk3
 
 package mygo
 
