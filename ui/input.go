@@ -1551,7 +1551,17 @@ func (e *engine) reveal(id nodeID) {
 			var st platform.TextInputState
 			e.handle(func() { st = ed.inputState() })
 			if c := st.Caret; st.Active && c.H > 0 {
+				// An input scrolls itself to its caret as it paints: a caret
+				// it has yet to scroll to shows at the edge of its text's box.
+				in := r
+				if lay := e.absRect(id); lay.W > 0 && lay.H > 0 {
+					kx, ky := in.W/lay.W, in.H/lay.H
+					l, t, rr, b := e.style(id).edges()
+					in = Rect{in.X + l*kx, in.Y + t*ky, max(in.W-(l+rr)*kx, 0), max(in.H-(t+b)*ky, 0)}
+				}
 				r, pad = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}, 0
+				r.X = max(in.X, min(r.X, in.X+in.W-r.W))
+				r.Y = max(in.Y, min(r.Y, in.Y+in.H-r.H))
 			}
 		}
 	}
