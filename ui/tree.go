@@ -125,7 +125,7 @@ func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], 
 			x.states |= platform.AccessExpandable
 		}
 		if l.label != nil {
-			x.label = l.label(r.item)
+			l.nameRow(r)
 		}
 		e.mark(r.node, dirtyAccess)
 	}
