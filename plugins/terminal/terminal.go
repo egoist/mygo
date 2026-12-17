@@ -288,7 +288,11 @@ type Options struct {
 	// it: "" once there is none. An app shows a preview of the link with
 	// it, over the view.
 	OnHoverLink func(link string, path bool, at ui.Rect)
-
+	// OnSelectionChange sees changes to the selection's presence, drag
+	// and anchor on the UI thread, after the view refreshes. It sends the
+	// zero value when the selection or view goes away. It does not read
+	// the selection's text; call Terminal.Selection to read it on demand.
+	OnSelectionChange func(SelectionState)
 	// OpenLink takes what a Command+click (Control+click elsewhere)
 	// opens: a hyperlink (OSC 8), a URL printed as text, or, only with
 	// OpenLink set, a file path printed as text (absolute, ~/, ./ or ../,
@@ -645,6 +649,11 @@ type Terminal struct {
 
 	// hovered is the link shown by the view, guarded by mu.
 	hovered hoveredLink
+
+	// Selection provenance and mounted geometry are guarded by mu. The
+	// raw grid references stay in Ghostty and never cross a frame.
+	selectionPointer, selectionDrag bool
+	selectionGrid                   selectionGrid
 
 	// curTheme is the view's theme, for the program's questions; t.mu
 	// guards it. v is the view's state, on the main thread.
@@ -1301,7 +1310,7 @@ func (t *Terminal) ClearScreen() bool {
 		t.mu.Unlock()
 		return false
 	}
-	t.term.SetSelection(nil)
+	t.clearSelectionLocked()
 	t.term.ScrollToBottom()
 	x, y := t.term.Cursor()
 	seq := "\x1b[3J"
