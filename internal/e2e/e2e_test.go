@@ -1299,10 +1299,10 @@ func TestFullScreenToolbar(t *testing.T) {
 
 // AppKit lays the title bar out again when the title or the appearance,
 // the application's or the window's own, changes, which must not move the
-// traffic lights back.
+// traffic lights back. The position wins over TitleBarHeight.
 func TestTrafficLightPosition(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 240, TitleBarStyle: mygo.TitleBarHidden,
-		TrafficLightPosition: &mygo.Point{X: 18, Y: 19}})
+		TrafficLightPosition: &mygo.Point{X: 18, Y: 19}, TitleBarHeight: 40})
 	if _, _, ok := trafficLights(w); !ok {
 		t.Skip("only macOS windows have traffic lights")
 	}
@@ -1335,6 +1335,33 @@ func TestTrafficLightPosition(t *testing.T) {
 	placed("after the appearance changed")
 	setWindowAppearance(w, !mygo.Theme.IsDark())
 	placed("after the window took an appearance of its own")
+}
+
+// TitleBarHeight makes the title bar of macOS as tall, with the traffic
+// lights centered in it, where AppKit puts them across.
+func TestTitleBarHeightCentersTrafficLights(t *testing.T) {
+	for _, c := range []struct {
+		style  mygo.TitleBarStyle
+		height int
+	}{{mygo.TitleBarHidden, 40}, {mygo.TitleBarHiddenInset, 60}} {
+		plain := newWindow(t, mygo.WindowOptions{Width: 400, Height: 240, TitleBarStyle: c.style})
+		x0, _, ok := trafficLights(plain)
+		if !ok {
+			t.Skip("only macOS windows have traffic lights")
+		}
+		w := newWindow(t, mygo.WindowOptions{Width: 400, Height: 240, TitleBarStyle: c.style, TitleBarHeight: c.height})
+		w.Page().LoadHTML("<title>Tall title bar</title>", "")
+		eventually(t, "the page's title", func() bool { return w.Title() == "Tall title bar" })
+		v, _ := mygo.EvalAs[[]float64](w.Page(), `(() => {
+			const s = getComputedStyle(document.documentElement);
+			return ["height", "controls-bottom"].map((k) => parseFloat(s.getPropertyValue("--mygo-titlebar-" + k)) || 0);
+		})()`)
+		x, y, _ := trafficLights(w)
+		if len(v) != 2 || v[0] != float64(c.height) || x != x0 || y != v[0]-v[1] {
+			t.Errorf("%v: title bar height and controls bottom %v, close button at (%v, %v): want a %d point title bar with the lights centered in it at x %v",
+				c.style, v, x, y, c.height, x0)
+		}
+	}
 }
 
 // GTK gives frameless windows no resize borders, so the outer pixels of
