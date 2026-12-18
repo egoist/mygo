@@ -136,6 +136,16 @@ file — implement `ui.Placer` (`ContentSize() (w, h float32)` and
   whenever the visible slice changes. `el.Reveal(rect)` scrolls enclosing
   scroll containers to bring a sub-rectangle into view.
 
+`Place` places the element's children, or elements inside plain boxes
+it placed, as `ui/editor` places its lines in a box over the whole
+editor. It never places a scroll container's child from outside the
+container: a scroll view knows how far it scrolls by laying out what it
+holds itself, and does not scroll over what was placed past it. A Placer
+that holds a scroll view places the scroll view, and the scroll view's
+child, if it places what it holds, has a `Placer` of its own, as large
+as what it holds (`ContentSize`). The inspector's builds log such a
+`Place`, once for each place in the code.
+
 ## Custom text editors
 
 For custom text widgets that manage their own buffer, caret, selection and
