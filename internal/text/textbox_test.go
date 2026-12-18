@@ -113,6 +113,15 @@ func TestIdeographicBoxFont(t *testing.T) {
 			t.Errorf("%q: ideographic box %v to %v, want %v to %v", tc.text, top, bottom, tc.top, tc.bottom)
 		}
 	}
+	// Right to left, the glyphs from the left: the text's first Han
+	// character is the last glyph, in a font of its own.
+	zh := &Font{Size: 20, Ascent: 23, Descent: 6, ideoTop: 17, ideoBottom: -3, ideoKnown: true}
+	rtl := &Line{RTL: true, Glyphs: []Glyph{
+		{Font: cjk, Cluster: 2, Runes: 1, RTL: true}, {Font: latin, Cluster: 1, Runes: 1, RTL: true}, {Font: zh, Cluster: 0, Runes: 1, RTL: true},
+	}}
+	if top, bottom := s.ideographicBox(rtl, []rune("中b日"), st); top != 17 || bottom != -3 {
+		t.Errorf("right to left: ideographic box %v to %v, want the first Han character's, 17 to -3", top, bottom)
+	}
 }
 
 // baseTable writes a BASE table of the baselines tags, with the

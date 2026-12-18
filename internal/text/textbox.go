@@ -82,13 +82,14 @@ func (s *System) edgeUnder(line *Line, runes []rune, p Params, m lineMetrics) fl
 // ideographicBox returns the top and the bottom of the ideographic em
 // box of line above its baseline, in DIPs: that of the font setting its
 // first Han character, kana or hangul, as a fallback font sets them under
-// a Latin one, or else of the style's font.
+// a Latin one, or else of the style's font. First in the text: the glyphs
+// are in visual order, which a right-to-left run reverses.
 func (s *System) ideographicBox(line *Line, runes []rune, style Style) (top, bottom float32) {
 	f := s.font(style)
+	first := len(runes)
 	for _, g := range line.Glyphs {
-		if g.Font != nil && g.Runes > 0 && g.Cluster >= 0 && g.Cluster < len(runes) && setsIdeographic(runes[g.Cluster]) {
-			f = g.Font
-			break
+		if g.Font != nil && g.Runes > 0 && g.Cluster >= 0 && g.Cluster < first && setsIdeographic(runes[g.Cluster]) {
+			f, first = g.Font, g.Cluster
 		}
 	}
 	if f == nil {
