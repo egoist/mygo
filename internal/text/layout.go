@@ -620,6 +620,10 @@ type System struct {
 	outGlyphs map[glyphKey]struct{}
 	outRuns   map[runKey]struct{}
 	outMasks  map[uint64]struct{}
+	// Unlike outGlyphs, these pixels survive MakeRoom, but only until
+	// the end of this frame.
+	retryGlyphs map[glyphKey]bitmap
+	retryBytes  int
 	// glyphsOut tells that the coverage atlas left out glyphs, rather than
 	// masks only (GlyphsLeftOut).
 	glyphsOut bool
@@ -805,6 +809,7 @@ func (s *System) Reuse() {
 	s.frame += liveLayoutFrames
 	s.MaskAtlas, s.ColorAtlas = newAtlases()
 	clear(s.glyphs)
+	s.clearRetryGlyphs()
 	s.clearFastGlyphs()
 	clear(s.runs)
 	clear(s.masks)
@@ -1019,6 +1024,7 @@ func (s *System) SetFontRendering(antialias, hinting, subpixels string) {
 		s.clearLayouts()
 		clear(s.marks)
 		clear(s.glyphs)
+		s.clearRetryGlyphs()
 		clear(s.places)
 		s.clearFastGlyphs()
 		clear(s.runs)
@@ -1224,6 +1230,7 @@ func (s *System) forgetAll(f fontForgetter) {
 	clear(s.marks)
 	clear(s.fonts)
 	clear(s.glyphs)
+	s.clearRetryGlyphs()
 	clear(s.places)
 	s.clearFastGlyphs()
 	clear(s.runs)
@@ -1245,6 +1252,7 @@ func (s *System) Forget() {
 func (s *System) EndFrame() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.clearRetryGlyphs()
 	for k, f := range s.recent {
 		// Windows take turns: a mask drawn again within a few frames is
 		// probably drawn by every frame of its window.
@@ -1707,6 +1715,33 @@ func (s *System) Metrics(style Style) (ascent, descent, lineHeight float32) {
 	s.takeAppFonts()
 	m := metricsOf(s.font(style), style)
 	return m.ascent, m.descent, m.lineHeight
+}
+
+// Heights returns how high a flat capital letter (H) and a lowercase x
+// of a style's font reach above the baseline, in DIPs: the font's own
+// when its engine knows them, else estimates.
+func (s *System) Heights(style Style) (capHeight, xHeight float32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takeAppFonts()
+	return fontHeights(s.font(style), style)
+}
+
+// fontHeights returns a font's cap height and x-height, or where its
+// engine doesn't know them, those of a typical Latin font: capitals
+// 0.7 of an em high, an x half an em.
+func fontHeights(f *Font, style Style) (capHeight, xHeight float32) {
+	if f != nil {
+		capHeight, xHeight = f.CapHeight, f.XHeight
+	}
+	size := style.FontSize()
+	if capHeight <= 0 {
+		capHeight = size * 0.7
+	}
+	if xHeight <= 0 {
+		xHeight = size * 0.5
+	}
+	return capHeight, xHeight
 }
 
 // font returns the font of a style.
