@@ -4227,15 +4227,16 @@ closed window is retained.
   layers whose nodes have `Exit` transitions stay briefly as inert `ghost`
   layers (`layerNoInput`) until their exit finishes.
 - **Video of the system's media framework** (`ui/video`,
-  `ui/video.go`, `internal/media`, `scene.Surface`). A
-  `media.Engine` plays one video: AVFoundation's `AVPlayer` with an
+  `ui/video.go`, `ui.VideoEngine`, `scene.Surface`). A `VideoEngine`, which
+  package `ui` defines in `ui/video_engine.go` and `ui/video` implements,
+  plays one video: AVFoundation's `AVPlayer` with an
   `AVPlayerItemVideoOutput` on macOS, Media Foundation's `IMFMediaEngine`
   in frame-server mode on Windows, GStreamer's `playbin` with an `appsink`
   on Linux, a video element in browsers, each reached without cgo
   (purego, COM vtables through `syscall`, `syscall/js`) and loaded with
   the first video opened. The engine decodes, plays the sound and keeps
   the clock; `VideoPlayer` (`videoEngine`) asks it, as each frame builds,
-  for the picture due at the frame's time (`Engine.Frame`) and shows it
+  for the picture due at the frame's time (`Frame`) and shows it
   in its bitmap as a `scene.Surface` (`Bitmap.showPicture`), which
   renderers sample where the decoder left it: Metal wraps a
   `CVPixelBuffer`'s IOSurface planes with a `CVMetalTextureCache` and
@@ -4256,7 +4257,7 @@ closed window is retained.
   of planes. The
   window asks for the next picture with `After` at the engine's interval,
   or an engine that knows when one comes (GStreamer's appsink, the
-  element's `requestVideoFrameCallback`) wakes it (`Engine.SetWake`),
+  element's `requestVideoFrameCallback`) wakes it (`SetWake`),
   as it does for a change of state and for the first picture, though
   `Frame` is what makes AVFoundation's ready: its goroutine wakes the
   window once the output has a picture, for nothing else may build a
@@ -4273,8 +4274,9 @@ closed window is retained.
   `platform.PictureInPictureSurface`. The player calls it only after the
   app calls `TogglePictureInPicture` or
   `SetPictureInPictureAutomatically`. An engine that plays with a player
-  object of the system's media framework implements `media.NativePlayer`,
-  which returns the `AVPlayer`, the `IMFMediaEngine` or the `playbin`, as
+  object of the system's media framework implements `NativePlayer() uintptr`
+  (`videoNativePlayer`), which returns the `AVPlayer`, the `IMFMediaEngine`
+  or the `playbin`, as
   `VideoPlayer.NativePlayer` gives it to apps. Where the window has such a
   surface (iOS), the player hands it that pointer with the frame of the
   element showing the video. After each frame, the
@@ -4292,7 +4294,7 @@ closed window is retained.
   AVFoundation engine treats rate changes it did not make as the system's
   plays and pauses, as picture in picture's buttons, a call or lost
   headphones make, and the player reads them each time it moves the video
-  on (`media.Follower`). The engine sets the player's `defaultRate`
+  on (`videoFollower`). The engine sets the player's `defaultRate`
   to the app's rate, so the system's play button keeps it. A muted video
   keeps playing while the app is out of sight. As the app goes to the
   background, the host takes the player off each layer not in picture in

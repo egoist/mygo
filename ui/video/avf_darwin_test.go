@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/media"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestFailedStays checks that a video AVFoundation gives no picture for
@@ -38,9 +38,9 @@ func TestFailedStays(t *testing.T) {
 			wait.Until(t, "a picture or an error", func() bool {
 				_, _, ok := e.Frame(time.Now())
 				st, _ := e.State()
-				return ok || st == media.Failed
+				return ok || st == ui.VideoFailed
 			})
-			if st, _ := e.State(); st != media.Failed {
+			if st, _ := e.State(); st != ui.VideoFailed {
 				t.Skip("the system plays it")
 			}
 			check := func(after string) {
@@ -49,7 +49,7 @@ func TestFailedStays(t *testing.T) {
 				e.mu.Lock()
 				e.poll()
 				e.mu.Unlock()
-				if st, err := e.State(); st != media.Failed || err == nil {
+				if st, err := e.State(); st != ui.VideoFailed || err == nil {
 					t.Errorf("after %s: state %v, err %v; want failed", after, st, err)
 				}
 				if r := msgFloat32(e.player, sel("rate")); r != 0 {

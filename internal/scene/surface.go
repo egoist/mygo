@@ -31,7 +31,7 @@ type Surface struct {
 	// keyed mutex, which Direct3D opens on its device once (NativeID) and
 	// acquires with key 0 around the frames reading it, as the producer
 	// does around writing it; in browsers the number of the video element
-	// playing it (media.AddElement), which WebGL uploads from. 0 for
+	// playing it (AddElement), which WebGL uploads from. 0 for
 	// none. The producer keeps it valid
 	// while the image shows the surface; renderers keep what they made of
 	// it until the GPU read it.

@@ -15,7 +15,6 @@ import (
 
 	"github.com/ebitengine/purego"
 
-	"github.com/egoist/mygo/internal/media"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -118,7 +117,7 @@ func TestStaleDownloadBuffering(t *testing.T) {
 		buffering := e.buffering
 		e.mu.Unlock()
 		busy, ok := downloadBufferingOf(dl)
-		return st == media.Ready && !buffering && ok && !busy
+		return st == ui.VideoReady && !buffering && ok && !busy
 	})
 	var newBuffering func(src uintptr, percent int32) uintptr
 	var setStats func(msg uintptr, mode, avgIn, avgOut int32, left int64)
@@ -136,7 +135,7 @@ func TestStaleDownloadBuffering(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return st == media.Ended
+		return st == ui.VideoEnded
 	})
 }
 
