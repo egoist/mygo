@@ -354,6 +354,8 @@ func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
 type TreeElement[T any, K comparable] struct {
 	*ListElement[treeEntry[T], K]
 	tree *treeModel[T, K]
+	// rows is RowStyle's style, which Prefix keeps.
+	rows style.Attr
 }
 
 // Tree returns a tree of items: roots, and the children children gives
@@ -470,7 +472,8 @@ func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
 	// The rows of a tree with a Prefix of its own, without a gap after
 	// it: With leaves a Gap of 0 unset.
-	t.setRowStyle(style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0)))
+	t.ListElement.rowStyle = style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0))
+	t.setRowStyle(style.Of(t.ListElement.rowStyle, t.rows))
 	return t
 }
 
@@ -517,6 +520,35 @@ func (t *TreeElement[T, K]) RowLabel(fn func(T) string) *TreeElement[T, K] {
 // RowHeight gives every row the height h, which spares measuring them.
 func (t *TreeElement[T, K]) RowHeight(h float32) *TreeElement[T, K] {
 	t.ListElement.RowHeight(h)
+	return t
+}
+
+// MoveAnimation makes the rows glide to their places as items open and
+// close, as a List's MoveAnimation does.
+func (t *TreeElement[T, K]) MoveAnimation(a Animation) *TreeElement[T, K] {
+	t.ListElement.MoveAnimation(a)
+	return t
+}
+
+// RowStyle styles the rows, over the tree's own row style and Prefix's,
+// as a List's RowStyle does.
+func (t *TreeElement[T, K]) RowStyle(s style.Attr) *TreeElement[T, K] {
+	t.rows = s
+	t.ListElement.RowStyle(s)
+	return t
+}
+
+// EstimatedRowHeight is how high the tree takes rows it has not measured
+// to be, as a List's EstimatedRowHeight does.
+func (t *TreeElement[T, K]) EstimatedRowHeight(h float32) *TreeElement[T, K] {
+	t.ListElement.EstimatedRowHeight(h)
+	return t
+}
+
+// Overscan makes n rows beyond each edge of the view, as a List's
+// Overscan does.
+func (t *TreeElement[T, K]) Overscan(n int) *TreeElement[T, K] {
+	t.ListElement.Overscan(n)
 	return t
 }
 
