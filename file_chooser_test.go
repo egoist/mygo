@@ -333,3 +333,58 @@ func TestWebViewFileChooser(t *testing.T) {
 		t.Error("embedded WebView FileChooserIntercept not disabled after off")
 	}
 }
+
+func TestFileChooserInterceptWaitsForAck(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
+
+	ack := make(chan func(), 1)
+	fw.OnFileChooserIntercept = func(enabled bool, done func()) {
+		if enabled && done != nil {
+			ack <- done
+			return
+		}
+		if done != nil {
+			done()
+		}
+	}
+
+	registered := make(chan func(), 1)
+	go func() {
+		registered <- w.Page().OnFileChooser(func(fc *FileChooser) { fc.Cancel() })
+	}()
+
+	done := <-ack
+	select {
+	case <-registered:
+		t.Fatal("OnFileChooser returned before interception was acknowledged")
+	default:
+	}
+
+	onMain(done)
+	off := <-registered
+	off()
+
+	// Re-entrant registration inside a FileChooser callback must not deadlock
+	// waiting on a nested main-loop step.
+	var innerOff func()
+	fw.OnFileChooserIntercept = nil
+	outerOff := w.Page().OnFileChooser(func(fc *FileChooser) {
+		innerOff = w.Page().OnFileChooser(func(*FileChooser) {})
+		fc.Cancel()
+	})
+	fw.OnFileChooserIntercept = func(enabled bool, done func()) {
+		if done != nil {
+			t.Errorf("re-entrant OnFileChooser passed non-nil done callback")
+			done()
+		}
+	}
+	r := askFileChooser(fw, platform.FileChooserRequest{})
+	fw.OnFileChooserIntercept = nil
+	if r.Decision != platform.FileChooserCancel {
+		t.Errorf("re-entrant decision = %v, want Cancel", r.Decision)
+	}
+	if innerOff != nil {
+		innerOff()
+	}
+	outerOff()
+}

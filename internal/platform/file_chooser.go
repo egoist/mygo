@@ -32,8 +32,11 @@ type FileChooserResponse struct {
 }
 
 // FileChooserPage is a Page whose backend toggles file chooser interception
-// on demand (Windows WebView2 through the DevTools protocol). Apart from
-// Page, so that only apps calling Page.OnFileChooser link it.
+// on demand (Windows WebView2 through the DevTools protocol). When done is
+// non-nil, the backend calls it on the main thread once the requested state
+// has taken effect (or immediately if the web view is not ready yet or
+// closed). Apart from Page, so that only apps calling Page.OnFileChooser
+// link it.
 type FileChooserPage interface {
-	SetFileChooserIntercept(enabled bool)
+	SetFileChooserIntercept(enabled bool, done func())
 }

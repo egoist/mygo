@@ -219,10 +219,10 @@ func (p *Page) OnFileChooser(fn func(fc *FileChooser)) (off func()) {
 		linkFileChoosers()
 	})
 	remove := p.w.onFileChooser.add(fn, false)
-	syncFileChooserIntercept(p.w)
+	syncFileChooserIntercept(p.w, true)
 	return func() {
 		remove()
-		syncFileChooserIntercept(p.w)
+		syncFileChooserIntercept(p.w, false)
 	}
 }
 
@@ -250,12 +250,15 @@ func handleFileChooser(w *Window, req platform.FileChooserRequest) platform.File
 		multiple:    req.Multiple,
 		directories: req.Directories,
 	}
+	prev := w.inFileChooser
+	w.inFileChooser = true
 	for _, fn := range w.onFileChooser.snapshot() {
 		fn(fc)
 		if fc.isSettled() {
 			break
 		}
 	}
+	w.inFileChooser = prev
 	fc.mu.Lock()
 	if !fc.settled {
 		fc.settled = true
@@ -270,17 +273,51 @@ func handleFileChooser(w *Window, req platform.FileChooserRequest) platform.File
 	return resp
 }
 
-func syncFileChooserIntercept(w *Window) {
-	onMain(func() {
-		if w.native == nil {
+func fileChooserPage(w *Window) platform.FileChooserPage {
+	if w.native == nil {
+		return nil
+	}
+	var pg platform.Page = w.native
+	if v, ok := w.native.(*webViewNative); ok {
+		pg = v.web
+	}
+	fc, _ := pg.(platform.FileChooserPage)
+	return fc
+}
+
+func syncFileChooserIntercept(w *Window, wait bool) {
+	if !wait {
+		onMain(func() {
+			if fc := fileChooserPage(w); fc != nil {
+				fc.SetFileChooserIntercept(w.onFileChooser.len() > 0, nil)
+			}
+		})
+		return
+	}
+	if isMainThread() {
+		fc := fileChooserPage(w)
+		if fc == nil {
 			return
 		}
-		var pg platform.Page = w.native
-		if v, ok := w.native.(*webViewNative); ok {
-			pg = v.web
+		if w.inFileChooser {
+			fc.SetFileChooserIntercept(w.onFileChooser.len() > 0, nil)
+			return
 		}
-		if fc, ok := pg.(platform.FileChooserPage); ok {
-			fc.SetFileChooserIntercept(w.onFileChooser.len() > 0)
+		ch := make(chan struct{}, 1)
+		fc.SetFileChooserIntercept(w.onFileChooser.len() > 0, func() { deliver(ch, struct{}{}) })
+		await(ch)
+		return
+	}
+	ch := make(chan struct{}, 1)
+	if !postMain(func() {
+		fc := fileChooserPage(w)
+		if fc == nil {
+			deliver(ch, struct{}{})
+			return
 		}
-	})
+		fc.SetFileChooserIntercept(w.onFileChooser.len() > 0, func() { deliver(ch, struct{}{}) })
+	}) {
+		return
+	}
+	<-ch
 }

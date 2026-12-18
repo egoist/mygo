@@ -204,13 +204,17 @@ type window struct {
 
 	// fileChooserIntercept is whether Page.OnFileChooser wants CDP file
 	// chooser interception on this page; fileChooserActive is what was
-	// last sent to WebView2, fileChooserSubscribed whether
-	// Page.fileChooserOpened has a receiver, and fileChooserGen counts
+	// last acknowledged by WebView2, fileChooserSubscribed whether
+	// Page.fileChooserOpened has a receiver, fileChooserInFlight whether
+	// a CDP toggle is currently in flight, fileChooserWaiters callbacks
+	// waiting for the toggle to settle, and fileChooserGen counts
 	// navigations and choosers so a deferred dialog does not write into a
 	// stale document or superseded request.
 	fileChooserIntercept  bool
 	fileChooserActive     bool
 	fileChooserSubscribed bool
+	fileChooserInFlight   bool
+	fileChooserWaiters    []func()
 	fileChooserGen        uint64
 }
 

@@ -1181,9 +1181,12 @@ func TestClickPage(hwnd uintptr, x, y float64) bool {
 	if w == nil || w.webview == 0 {
 		return false
 	}
-	for _, typ := range []string{"mousePressed", "mouseReleased"} {
-		w.devtools("Input.dispatchMouseEvent", fmt.Sprintf(`{"type":%q,"x":%g,"y":%g,"button":"left","buttons":1,"clickCount":1}`, typ, x, y), nil)
-	}
+	w.devtools("Input.dispatchMouseEvent", fmt.Sprintf(`{"type":"mousePressed","x":%g,"y":%g,"button":"left","buttons":1,"clickCount":1}`, x, y), func(string, error) {
+		if w.closed || w.webview == 0 {
+			return
+		}
+		w.devtools("Input.dispatchMouseEvent", fmt.Sprintf(`{"type":"mouseReleased","x":%g,"y":%g,"button":"left","buttons":0,"clickCount":1}`, x, y), nil)
+	})
 	return true
 }
 

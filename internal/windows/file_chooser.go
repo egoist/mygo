@@ -17,6 +17,10 @@ import (
 // Page.setInterceptFileChooserDialog on the main session (main document and
 // same-process iframes) and subscribe to Page.fileChooserOpened.
 //
+// Toggles are serialized so at most one CDP command is in flight at a time,
+// and callers registering a listener on a ready web view wait until WebView2
+// acknowledges interception so subsequent clicks cannot race ahead of it.
+//
 // Answering with files calls DOM.setFileInputFiles, which binds the paths
 // directly on disk without reading bytes into Go or JS memory. Answering
 // with Default opens MyGo's own ShowOpenDialog off WebView2's COM callback
@@ -28,7 +32,7 @@ import (
 
 // setFileChooserInterceptHook is (*window).setFileChooserIntercept once
 // LinkFileChoosers linked it.
-var setFileChooserInterceptHook func(*window, bool)
+var setFileChooserInterceptHook func(*window, bool, func())
 
 // LinkFileChoosers links the code of pages' file choosers, when the app
 // first listens to them (Page.OnFileChooser).
@@ -41,26 +45,70 @@ func LinkFileChoosers() {
 
 // SetFileChooserIntercept toggles CDP file chooser interception for w's
 // page (platform.FileChooserPage).
-func (w *window) SetFileChooserIntercept(enabled bool) {
+func (w *window) SetFileChooserIntercept(enabled bool, done func()) {
 	if setFileChooserInterceptHook != nil {
-		setFileChooserInterceptHook(w, enabled)
+		setFileChooserInterceptHook(w, enabled, done)
+		return
+	}
+	if done != nil {
+		done()
 	}
 }
 
-func (w *window) setFileChooserIntercept(enabled bool) {
+func (w *window) setFileChooserIntercept(enabled bool, done func()) {
 	w.fileChooserIntercept = enabled
-	w.withWebView(w.syncFileChooserIntercept)
+	if w.closed || !w.ready || w.webview == 0 {
+		if !w.closed && !w.ready && w.surface == nil && w.webViewErr == nil {
+			w.withWebView(w.syncFileChooserIntercept)
+		}
+		if done != nil {
+			done()
+		}
+		return
+	}
+	if done != nil {
+		w.fileChooserWaiters = append(w.fileChooserWaiters, done)
+	}
+	w.syncFileChooserIntercept()
 }
 
 func (w *window) syncFileChooserIntercept() {
-	if w.closed || w.webview == 0 || w.fileChooserIntercept == w.fileChooserActive {
+	if w.closed || w.webview == 0 {
+		w.flushFileChooserWaiters()
 		return
 	}
-	if w.fileChooserIntercept {
+	if w.fileChooserInFlight {
+		return
+	}
+	if w.fileChooserIntercept == w.fileChooserActive {
+		w.flushFileChooserWaiters()
+		return
+	}
+	want := w.fileChooserIntercept
+	w.fileChooserInFlight = true
+	finish := func(_ string, err error) {
+		w.fileChooserInFlight = false
+		if err != nil {
+			if !w.closed && w.webview != 0 {
+				log.Printf("mygo: file chooser: %v", err)
+			}
+			w.flushFileChooserWaiters()
+			return
+		}
+		w.fileChooserActive = want
+		if w.closed || w.webview == 0 || w.fileChooserIntercept == w.fileChooserActive {
+			w.flushFileChooserWaiters()
+			return
+		}
+		w.syncFileChooserIntercept()
+	}
+	if want {
 		if !w.fileChooserSubscribed {
 			var receiver uintptr
 			if hr := comCall(w.webview, wvGetDevToolsProtocolEventReceiver, uintptr(unsafe.Pointer(u16("Page.fileChooserOpened"))), uintptr(unsafe.Pointer(&receiver))); failed(hr) || receiver == 0 {
+				w.fileChooserInFlight = false
 				log.Print(hresultError("subscribing to Page.fileChooserOpened", hr))
+				w.flushFileChooserWaiters()
 				return
 			}
 			var tok int64
@@ -69,20 +117,41 @@ func (w *window) syncFileChooserIntercept() {
 			})
 			release(receiver)
 			w.fileChooserSubscribed = true
+			// Enable Page domain once, then enable file chooser interception.
+			w.devtools("Page.enable", "{}", func(_ string, err error) {
+				if err != nil {
+					finish("", err)
+					return
+				}
+				if w.closed || w.webview == 0 {
+					finish("", errDestroyed)
+					return
+				}
+				if !w.fileChooserIntercept {
+					w.fileChooserInFlight = false
+					w.flushFileChooserWaiters()
+					return
+				}
+				w.devtools("Page.setInterceptFileChooserDialog", `{"enabled":true}`, finish)
+			})
+			return
 		}
-		logFailure := func(_ string, err error) {
-			if err != nil {
-				log.Printf("mygo: file chooser: %v", err)
-			}
-		}
-		w.devtools("Page.enable", "{}", logFailure)
-		w.devtools("Page.setInterceptFileChooserDialog", `{"enabled":true}`, logFailure)
-		w.fileChooserActive = true
+		w.devtools("Page.setInterceptFileChooserDialog", `{"enabled":true}`, finish)
 		return
 	}
 	// Never call Page.disable: webview_keys.go also relies on Page.enable.
-	w.devtools("Page.setInterceptFileChooserDialog", `{"enabled":false}`, nil)
-	w.fileChooserActive = false
+	w.devtools("Page.setInterceptFileChooserDialog", `{"enabled":false}`, finish)
+}
+
+func (w *window) flushFileChooserWaiters() {
+	if len(w.fileChooserWaiters) == 0 {
+		return
+	}
+	waiters := w.fileChooserWaiters
+	w.fileChooserWaiters = nil
+	for _, fn := range waiters {
+		fn()
+	}
 }
 
 func (w *window) fileChooserOpened(_, args uintptr) {
