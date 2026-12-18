@@ -129,6 +129,12 @@ file — implement `ui.Placer` (`ContentSize() (w, h float32)` and
 - Inside `Place`, size children with `child.MeasureWithin(maxW, maxH)`,
   place them with `child.Place(x, y, w, h)`, and discard children that
   left the viewport with `child.Remove()`.
+- A signal `Place` sets lays out what reads it in the same frame: what it
+  changes outside the element lays out after `Place` returns, and what it
+  changes inside, which `Place` already placed, has the element place its
+  children again in the same frame. Setting the room's size in a signal
+  that the children's styles read is fine, though handing the size to the
+  children with `child.Place` is cheaper: it needs no second round.
 - Call `el.Relayout()` when the placer needs to place its children again
   without relaying out ancestors.
 - Call `el.Shown()` inside `Place` if the element is sized to its content
