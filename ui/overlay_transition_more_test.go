@@ -239,3 +239,58 @@ func TestTooltipEntersAndExits(t *testing.T) {
 		t.Errorf("once out, G=%d", v)
 	}
 }
+
+func TestExitingLayerRootKeepsChildrenUntilFinished(t *testing.T) {
+	open := NewSignal(true)
+	tt := NewTester(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Align(style.Start)).Children(func() {
+			a := Box().Label("anchor").Style(style.Width(40), style.Height(20))
+			PopoverBase(a, open, func(p Element) {
+				p.Style(style.Width(80), style.Height(40), style.Background(style.RGB(255, 255, 255)),
+					Animate(slowLinear), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+				Text("Keep me").Style(style.TextColor(style.RGB(0, 0, 0)))
+			})
+		})
+	}, 200, 200)
+	tt.Advance(2 * time.Second)
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if len(tt.e.layers) != 1 || !tt.e.layers[0].ghost {
+		t.Fatalf("expected one ghost layer exiting, got %d", len(tt.e.layers))
+	}
+	if tt.e.n(tt.e.layers[0].root).first == 0 {
+		t.Fatal("children were removed immediately while root panel was still exiting")
+	}
+	tt.Advance(time.Second)
+	if len(tt.e.layers) != 0 {
+		t.Fatalf("ghost layer leaked after exit: %d", len(tt.e.layers))
+	}
+}
+
+func TestExitingDialogAndPanelBothAnimateOut(t *testing.T) {
+	open := NewSignal(true)
+	tt := NewTester(func() {
+		DialogBase(open, func(back, panel Element) {
+			back.Style(style.Background(style.RGBA(0, 0, 0, 0.3)), Animate(slowLinear), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)))
+			panel.Style(style.Width(100), style.Height(60), style.Background(style.RGB(255, 255, 255)),
+				Animate(&Transition{Animation: Animation{Duration: 400 * time.Millisecond, Ease: Linear}}),
+				style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0), style.Scale(0.95)))
+			Text("Dialog text")
+		})
+	}, 200, 200)
+	tt.Advance(2 * time.Second)
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if len(tt.e.layers) != 1 || !tt.e.layers[0].ghost {
+		t.Fatalf("expected ghost dialog layer while exiting, got %d", len(tt.e.layers))
+	}
+	if panel := tt.e.n(tt.e.layers[0].root).first; panel == 0 || tt.e.n(panel).first == 0 {
+		t.Fatal("dialog panel or its text vanished immediately on close")
+	}
+	tt.Advance(1500 * time.Millisecond)
+	if len(tt.e.layers) != 0 {
+		t.Fatalf("dialog ghost layer leaked: %d", len(tt.e.layers))
+	}
+}
