@@ -840,15 +840,29 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// Without input methods, the input context loses the focus, as a
 	// Wayland compositor's input method grabs the keys while it has it,
 	// and keys type the layout's characters (typed), as winit's do.
-	if was, raw := s.rawInput(), active && t.NoInputMethod; raw != was {
+	raw := active && t.NoInputMethod
+	if was := s.rawInput(); raw != was {
 		if raw {
 			gtkIMContextFocusOut(s.im)
 		} else if gtkWidgetHasFocus(s.area) {
 			gtkIMContextFocusIn(s.im)
 		}
 	}
+	// So it loses it with no text input either: with it, a Wayland
+	// compositor takes the keyboard as text input, and delivers a held
+	// key's auto-repeat as a release and a press each, where it comes as
+	// presses with no release between otherwise (keysDown tells a repeat
+	// by that).
+	wasActive := s.textInput
 	s.input = t
 	s.textInput, s.caret = active, caret
+	if !raw && wasActive != active && gtkWidgetHasFocus(s.area) {
+		if active {
+			gtkIMContextFocusIn(s.im)
+		} else {
+			gtkIMContextFocusOut(s.im)
+		}
+	}
 	if active {
 		r := gdkRectangle{X: int32(caret.X), Y: int32(caret.Y), Width: max(int32(caret.W), 1), Height: int32(caret.H + 0.5)}
 		gtkIMContextSetCursorLoc(s.im, &r)
@@ -1646,7 +1660,9 @@ func initSurfaceCallbacks() {
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
 			s.handleInput(func() {
-				if !s.rawInput() {
+				// The input context takes the focus with a text input
+				// only (SetTextInput).
+				if s.textInput && !s.rawInput() {
 					gtkIMContextFocusIn(s.im)
 				}
 				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
