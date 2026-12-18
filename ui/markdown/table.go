@@ -16,7 +16,9 @@ type tableState struct {
 	aligns []parser.Align
 	cells  map[*blockRow]cellWidth
 	// buf is where a sync measures the widths.
-	buf []float32
+	buf   []float32
+	base  spanStyle
+	lines bool
 }
 
 // cellWidth is the width of a cell's text as it was at a revision.
@@ -51,7 +53,39 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	}
 	ts.buf = widths
 	rows := st.kidsOf(r)
-	for k := j + 1; k < b.Next; k = d.Block(k).Next {
+	keep := 0
+	// For small tables, the regular sync costs less than managing a
+	// retained prefix. A custom resolver may change an earlier cell.
+	if len(rows.cur)*cols >= 256 && st.tableAppend && b.Open &&
+		st.synced == nil && st.o.Block == nil && st.o.LinkIcon == nil &&
+		st.o.InlineMath == nil && ts.base == base && ts.lines == st.o.PreserveLineBreaks {
+		keep = min(d.RetainedTableRows(j), len(rows.cur))
+		// Rows near the end may have changed opacity even though their
+		// source did not. Their last cell marks their end in the source.
+		if keep > 0 && d.Block(j+keep*(cols+1)).End > st.tableStable {
+			lo, hi := 0, keep
+			for lo < hi {
+				mid := (lo + hi + 1) / 2
+				if d.Block(j+mid*(cols+1)).End <= st.tableStable {
+					lo = mid
+				} else {
+					hi = mid - 1
+				}
+			}
+			keep = lo
+		}
+	}
+	ts.base, ts.lines = base, st.o.PreserveLineBreaks
+	// Keep selection, copy and anchors able to find the retained rows.
+	// These rows need no parsing, style updates or width lookups.
+	for _, row := range rows.cur[:keep] {
+		row.pass = st.pass
+		for _, cell := range row.kids.Peek() {
+			cell.pass = st.pass
+		}
+	}
+	rows.n = keep
+	for k := j + 1 + keep*(cols+1); k < b.Next; k = d.Block(k).Next {
 		row := st.rowOf(r, k)
 		if row.number == nil {
 			row.number = ui.NewSignal(0)
@@ -82,14 +116,33 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
 			cells.add(cr)
 		}
+		if keep != 0 {
+			for _, cell := range cells.cur {
+				if cell.pass != st.pass {
+					delete(ts.cells, cell)
+				}
+			}
+		}
 		st.setKids(row, &cells)
 		rows.add(row)
 	}
-	st.setKids(r, &rows)
-	for cr := range ts.cells {
-		if cr.pass != st.pass {
-			delete(ts.cells, cr)
+	if keep == 0 {
+		st.setKids(r, &rows)
+		for cr := range ts.cells {
+			if cr.pass != st.pass {
+				delete(ts.cells, cr)
+			}
 		}
+	} else {
+		for _, row := range rows.cur[keep:] {
+			if row.pass != st.pass {
+				delete(r.kidMap, row.key)
+				for _, cell := range row.kids.Peek() {
+					delete(ts.cells, cell)
+				}
+			}
+		}
+		publishKids(r, &rows)
 	}
 	if !slices.Equal(widths, ts.widths.Peek()) {
 		ts.widths.Set(slices.Clone(widths))
