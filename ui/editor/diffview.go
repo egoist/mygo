@@ -51,6 +51,9 @@ type DiffState struct {
 	// Use it as a review option: whitespace can change what code means.
 	// A partial patch shown with SetPatch uses the patch's own changes.
 	IgnoreWhitespace bool
+	// EditableOriginal also lets the old text be edited when Layout is
+	// DiffSplit, so side-by-side comparison views can edit both texts live.
+	EditableOriginal bool
 	// Inline highlights what changed within changed lines.
 	Inline DiffInline
 	// Indicators mark changed lines: with bars, + and -, or nothing.
@@ -370,7 +373,7 @@ func (d *DiffState) ensure() {
 		d.partial = nil
 		d.prepared = diffPrepared{}
 	}
-	d.model.set(d.Old, d.New, !d.Editable, d.IgnoreWhitespace && d.partial == nil)
+	d.model.set(d.Old, d.New, !d.Editable && !d.EditableOriginal, d.IgnoreWhitespace && d.partial == nil)
 	d.model.update()
 	// The lines revealed move with edits of the old text, as Keep makes,
 	// and go with it.
@@ -830,7 +833,7 @@ func (d *DiffState) sideOptions(old bool) options {
 	// Both gutters as wide, so that both sides wrap alike.
 	digits := max(3, len(strconv.Itoa(max(d.Old.LineCount(), d.New.LineCount()))))
 	o := options{
-		readOnly: old || !d.Editable, font: d.Font, lineHeight: d.LineHeight, tabSize: d.TabSize,
+		readOnly: (old && (!d.EditableOriginal || d.Layout != DiffSplit)) || (!old && !d.Editable), font: d.Font, lineHeight: d.LineHeight, tabSize: d.TabSize,
 		wrap: d.Wrap, lineNumbers: LineNumbersOn, whitespace: WhitespaceNone, autoClose: true, bracketColors: d.BracketColors,
 		theme: d.Theme, bindings: d.Bindings, multiCursorModifier: d.MultiCursorModifier, fitContent: d.FitContent, minDigits: digits,
 		scrollPastEnd:  d.ScrollPastEnd && !d.FitContent,
