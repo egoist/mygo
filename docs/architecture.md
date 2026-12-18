@@ -1255,11 +1255,17 @@ exclude `ios` and `android`, which their constraints otherwise include.
   app's at `https://<scheme>.localhost` (`schemehost.WebURLOf`, mapped back
   for the core), answered from `shouldInterceptRequest` with a stream Go
   writes. Android gives that no request's body, so a document-start script
-  (`Schemes.bodyScript`) puts the bodies of `fetch` and XHR to those hosts
-  aside through the host (`putBody`) and tags their requests with
-  `X-MyGo-Body`, which the host looks them up by; a form's post still
-  comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
-  and document-start scripts come from androidx.webkit. Android starts a
+  (`Schemes.bodyScript`), only in the app's own pages, puts the bodies of
+  `fetch` and XHR to those hosts aside through the host and tags their
+  requests with `X-MyGo-Body`, which the host looks them up by, waiting for
+  a body that comes after its request; a form's post still comes without
+  one. Other sites keep the browser's own `fetch` and XHR: Google's
+  sign-in refuses a page where they were replaced (#4091). The bridge
+  posts to `mygoAndroid`, in every page, a web message listener of
+  androidx.webkit that tells the frame and origin of each message (see
+  "Trust"), or, on WebViews without one, a JavaScript interface; Eval's
+  results and the bodies go through it too, after a NUL (`Posted`).
+  Document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
   trust it, before its scripts run. Embedded web views with
   `ScrollToContainer` disable their own vertical scroll and forward
@@ -1843,9 +1849,14 @@ The message handler is reachable from every frame, while trust is decided
 by the main frame's URL, so an iframe of another origin must not be able to
 talk to Go: each window has a random secret (`crypto/rand`), passed only to
 the bridge's closure in its configuration, which prefixes every message;
-`handleMessage` drops messages without it. macOS additionally only accepts
-messages from the main frame (`WKScriptMessage.frameInfo.isMainFrame`);
-WebKitGTK exposes no frame information, so Linux relies on the secret.
+`handleMessage` drops messages without it. macOS and iOS additionally only
+accept messages from the main frame (`WKScriptMessage.frameInfo.isMainFrame`),
+and Android too (its web message listener's `isMainFrame`), which takes
+Eval's results only from the main frame and the bodies of requests only
+from the app's origins; WebView2's `WebMessageReceived` only hears the
+top-level document. WebKitGTK exposes no frame information, so Linux
+relies on the secret, as Android does on WebViews without a web message
+listener, where any frame can also answer an Eval.
 
 ### Plugins
 
