@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"reflect"
 	"slices"
 	"unsafe"
 
@@ -31,7 +30,9 @@ type ForStoreValue[T any] interface {
 // store is the store's own element: its Update writes the item in the
 // store, and the store's Updates diff the items against the rows, waking
 // only those that changed. Over a list that is not a store, the row's
-// store is read-only, and changes as the list does.
+// store is read-only, and changes as the list does. Either way, a row
+// of an item whose type has an Equal method, func (T) Equal(T) bool,
+// wakes only when Equal says the item changed.
 //
 // ForStore is apart from For so that apps showing lists of values link none
 // of it. Rows of keys not equal to themselves, as a NaN, are kept by
@@ -46,7 +47,7 @@ func ForStore[T any, K comparable, V ForStoreValue[T]](items V, key func(T) K, r
 	f.rows = map[K]*forStoreRow[T, K]{}
 	f.seen = map[K]bool{}
 	f.same = sameItem[T]()
-	f.kind = reactive.KindOf(reflect.TypeFor[T]())
+	f.kind = reactive.KindOf[T]()
 	reactive.OnCleanup(f.dispose)
 	var get func() []T
 	switch x := any(items).(type) {
