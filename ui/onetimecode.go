@@ -125,6 +125,13 @@ func OneTimeCodeInput(value *Signal[string]) *OneTimeCodeElement {
 	return &OneTimeCodeElement{Element: el, code: o}
 }
 
+// NoAutofill clears the default AutofillOneTimeCode trait so the field opts
+// out of system SMS/email code autofill suggestions.
+func (t *OneTimeCodeElement) NoAutofill() *OneTimeCodeElement {
+	t.code.ed.traits.Autofill = AutofillNone
+	return t
+}
+
 // Length sets how many boxes the code has, and so how many characters it
 // takes: 6 by default.
 func (t *OneTimeCodeElement) Length(n int) *OneTimeCodeElement {
