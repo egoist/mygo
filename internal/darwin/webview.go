@@ -27,6 +27,14 @@ import (
 // the web view's alone, never the NSWindow's, so it hears only of its
 // page.
 //
+// A web view the content does not show is out of the window: its clip
+// view leaves the host's content view, and comes back under the surface
+// as the content places it again. WebKit frees a page's graphics and
+// caches only once its view leaves the window (pageWillLeaveWindow); a
+// hidden view still in it keeps them (#3381). Safari keeps its background
+// tabs out of the window so, and NSTabView the views of its tabs not
+// chosen.
+//
 // Between the clip view and the web view, a pane at the web view's frame
 // cuts it to the corners of the content's hole. A transform of the
 // content scaling the page scales the pane's bounds: the web view keeps
@@ -52,7 +60,6 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
-		send(v.clip, "setHidden:", 1)
 		v.pane = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.pane, "setWantsLayer:", 1)
 		send(send(v.pane, "layer"), "setMasksToBounds:", 1)
@@ -61,7 +68,6 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		}
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
-		send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
 	})
 	b.byDelegate[v.delegate] = v
 	b.byWebView[v.web] = v
@@ -87,13 +93,11 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
-		send(v.clip, "setHidden:", 1)
 		v.pane = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.pane, "setWantsLayer:", 1)
 		send(send(v.pane, "layer"), "setMasksToBounds:", 1)
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
-		send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
 	})
 	host.webViews = append(host.webViews, v)
 	return v, nil
@@ -109,7 +113,8 @@ func (w *window) clipBackground(c platform.Color) {
 }
 
 // PlaceWebViews shows the window's web views where the content shows
-// them, in its paint order under the surface, and hides the others.
+// them, in its paint order under the surface, and takes the others out of
+// the window.
 func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 	host := s.w
 	if host.closed {
@@ -144,19 +149,23 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			// low half reads as none at all: the view's alpha takes a
 			// CGFloat, and fades what is inside it, the page with it.
 			msgSetFloat(v.clip, sel("setAlphaValue:"), p.Opacity)
-			if sendBool(v.clip, "isHidden") {
-				send(v.clip, "setHidden:", 0)
+			if send(v.clip, "superview") == 0 {
+				// Back in the window, which tells WebKit, and waits for
+				// the page's layers (viewDidMoveToWindow): stackWebViews
+				// puts it in its place among the others.
+				send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
 			}
 			shown = append(shown, v)
 		}
 		for _, v := range host.webViews {
-			if !slices.Contains(shown, v) && !sendBool(v.clip, "isHidden") {
+			if !slices.Contains(shown, v) && send(v.clip, "superview") != 0 {
 				if v.hasKeyboard() {
 					// A hidden view keeps no keyboard: it goes back to the
 					// content.
 					send(host.win, "makeFirstResponder:", uintptr(s.view))
 				}
-				send(v.clip, "setHidden:", 1)
+				// The clip view is the web view's, which keeps it.
+				send(v.clip, "removeFromSuperview")
 			}
 		}
 		s.stackWebViews(shown)
