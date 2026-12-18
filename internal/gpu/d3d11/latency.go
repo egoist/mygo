@@ -64,7 +64,7 @@ type frameQuery struct {
 // is presented with sync interval 0 (Render, light and pending), so the time
 // between its timestamps is its wait for the buffer, not what drawing it cost.
 // Counted, it held the estimate above what fits during a drag, and frames that
-// would build once the screen has room never got to (fits, Ready, #111).
+// would build once the screen has room never got to (fits, Ready).
 func (c *frameCost) ignoreGPU() {
 	for i := 1; i <= len(c.queries); i++ {
 		q := &c.queries[(c.next-i+len(c.queries))%len(c.queries)]

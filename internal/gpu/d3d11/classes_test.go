@@ -298,7 +298,7 @@ func TestFrameThatWaitedDoesNotKeepNextOnesWaiting(t *testing.T) {
 // (pending) presents with sync interval 0: the screen had no room as it drew
 // and the latency object let it in, so a Present that waits for a vertical
 // blank shows it a refresh late, and frames drawn as fast as the main thread
-// can go two refreshes apart for good (#111).
+// can go two refreshes apart for good.
 func TestPendingFramePresentsAtOnce(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -336,7 +336,7 @@ func TestPendingFramePresentsAtOnce(t *testing.T) {
 // TestFrameCostIgnoresSync0GPUWait checks that a frame presented with sync
 // interval 0 counts the main thread's part only (ignoreGPU): the GPU
 // timestamps of such a frame include its wait for the buffer, and counted
-// they would hold the estimate above what fits for good (#111).
+// they would hold the estimate above what fits for good.
 func TestFrameCostIgnoresSync0GPUWait(t *testing.T) {
 	main := 3 * time.Millisecond
 	gpu := 13 * time.Millisecond

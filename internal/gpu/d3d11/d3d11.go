@@ -1106,7 +1106,7 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// It shows at the next composition, and the next frame builds
 			// after that (latency.go).
 			// Presented with sync interval 0, the GPU may wait for the buffer
-			// before it draws; that wait is pacing, not frame cost (#111).
+			// before it draws; that wait is pacing, not frame cost.
 			r.cost.ignoreGPU()
 			if err := r.present(0); err != nil {
 				return err
@@ -1122,7 +1122,7 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// Drawn while the screen had no room, the GPU may wait for the
 			// buffer before it draws; that wait is pacing, not frame cost
 			// (latency.go, ignoreGPU), and counted it would keep frames
-			// that fit from ever building once the screen has room (#111).
+			// that fit from ever building once the screen has room.
 			// presentPending presents it with sync interval 0 as well.
 			r.cost.ignoreGPU()
 			r.pending = true
@@ -1875,7 +1875,7 @@ func (r *Renderer) SetPost(post func(func())) {
 // refresh the screen shows nothing new in, and the object signals again
 // only a refresh after that: frames drawn as fast as the main thread can
 // went two refreshes apart and never got back to building once the screen
-// has room (#111).
+// has room.
 func (r *Renderer) presentPending() {
 	if !r.pending {
 		return
