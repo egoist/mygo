@@ -132,6 +132,7 @@ var ct struct {
 	fontGetUnderlinePos   func(font uintptr) float64
 	fontGetUnderlineThick func(font uintptr) float64
 	fontGetXHeight        func(font uintptr) float64
+	fontGetCapHeight      func(font uintptr) float64
 	fontGetUnitsPerEm     func(font uintptr) uint32
 	fontCopyTable         func(font uintptr, tag uint32, options uint32) uintptr
 	fontCreatePath        func(font uintptr, glyph uint16, matrix uintptr) uintptr
@@ -238,6 +239,7 @@ func loadCoreText() error {
 	bind(text, &ct.fontGetUnderlinePos, "CTFontGetUnderlinePosition")
 	bind(text, &ct.fontGetUnderlineThick, "CTFontGetUnderlineThickness")
 	bind(text, &ct.fontGetXHeight, "CTFontGetXHeight")
+	bind(text, &ct.fontGetCapHeight, "CTFontGetCapHeight")
 	bind(text, &ct.fontGetUnitsPerEm, "CTFontGetUnitsPerEm")
 	bind(text, &ct.fontCopyTable, "CTFontCopyTable")
 	bind(text, &ct.fontCreatePath, "CTFontCreatePathForGlyph")
@@ -1048,8 +1050,12 @@ func (e *coreText) fontOf(font uintptr) *Font {
 		Ascent:  float32(ct.fontGetAscent(font)),
 		Descent: float32(ct.fontGetDescent(font)),
 		LineGap: float32(ct.fontGetLeading(font)),
-		native:  font,
-		shaded:  e.smooth && !color,
+		// Core Text gives a font's heights, from its OS/2 table or else
+		// its glyphs.
+		CapHeight: float32(ct.fontGetCapHeight(font)),
+		XHeight:   float32(ct.fontGetXHeight(font)),
+		native:    font,
+		shaded:    e.smooth && !color,
 		// Smoothing thickens glyphs, whatever the user's setting.
 		thickens: !color,
 		color:    color,
@@ -1449,37 +1455,42 @@ func (e *coreText) newTypesetter(font uintptr, u16 []uint16, text []rune, style 
 	}
 	key := attrsKey{font, rtl, lang}
 	attrs, cached := e.attrs[key]
-	keys, values := append(e.keys[:0], ct.fontAttributeName, ct.paragraphStyleName), append(e.values[:0], font, paragraph)
-	base := 2
-	if lang != "" {
-		// The language picks the glyphs of a font that has several, as
-		// Han characters in Chinese and Japanese, and the fonts Core Text
-		// falls back to.
-		tag := cfString(lang)
-		defer ct.release(tag)
-		keys, values = append(keys, ct.languageName), append(values, tag)
-		base++
-	}
-	if style.LetterSpacing != 0 && ct.trackingName != 0 {
-		// Tracking, in points as DIPs, keeps the font's kerning.
-		tracking := cfFloat(float64(style.LetterSpacing))
-		defer ct.release(tracking)
-		keys, values = append(keys, ct.trackingName), append(values, tracking)
-	}
-	if noKerning(style.Features) && ct.kernName != 0 {
-		zero := cfFloat(0)
-		defer ct.release(zero)
-		keys, values = append(keys, ct.kernName), append(values, zero)
-	}
-	e.keys, e.values = keys, values
-	switch {
-	case len(keys) > base || tabbed:
+	tracking := style.LetterSpacing != 0 && ct.trackingName != 0
+	kern := noKerning(style.Features) && ct.kernName != 0
+	// Tracking, kerning and a tab stop make a dictionary for this call only.
+	// Otherwise the dictionary retains its language and paragraph style, and
+	// a cache hit needs neither new attribute values nor temporary native
+	// objects.
+	if temporary := tracking || kern || tabbed; !cached || temporary {
+		keys := append(e.keys[:0], ct.fontAttributeName, ct.paragraphStyleName)
+		values := append(e.values[:0], font, paragraph)
+		if lang != "" {
+			// The language picks the glyphs of a font that has several, as
+			// Han characters in Chinese and Japanese, and the fonts Core Text
+			// falls back to.
+			tag := cfString(lang)
+			defer ct.release(tag)
+			keys, values = append(keys, ct.languageName), append(values, tag)
+		}
+		if tracking {
+			// Tracking, in points as DIPs, keeps the font's kerning.
+			value := cfFloat(float64(style.LetterSpacing))
+			defer ct.release(value)
+			keys, values = append(keys, ct.trackingName), append(values, value)
+		}
+		if kern {
+			zero := cfFloat(0)
+			defer ct.release(zero)
+			keys, values = append(keys, ct.kernName), append(values, zero)
+		}
+		e.keys, e.values = keys, values
 		attrs = cfDictionary(keys, values)
-		defer ct.release(attrs)
-	case !cached:
-		// The font of a style lives in primary, with its attributes.
-		attrs = cfDictionary(keys, values)
-		e.attrs[key] = attrs
+		if temporary {
+			defer ct.release(attrs)
+		} else {
+			// The font of a style lives in primary, with its attributes.
+			e.attrs[key] = attrs
+		}
 	}
 	attributed := ct.attributedString(0, str, attrs)
 	defer ct.release(attributed)
@@ -2200,4 +2211,19 @@ func (e *coreText) close() {
 	clear(e.gaveFaces)
 	clear(e.ownFaces)
 	clear(e.registered)
+}
+
+// fontTable returns a copy of f's table tagged tag, nil if it has none
+// (tableReader).
+func (e *coreText) fontTable(f *Font, tag uint32) []byte {
+	t := ct.fontCopyTable(f.native, tag, 0)
+	if t == 0 {
+		return nil
+	}
+	defer ct.release(t)
+	n := ct.dataGetLength(t)
+	if n <= 0 {
+		return nil
+	}
+	return append([]byte(nil), unsafe.Slice(ct.dataGetBytePtr(t), n)...)
 }

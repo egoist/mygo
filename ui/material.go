@@ -19,6 +19,12 @@ type Preferences struct {
 	// HighContrast asks for more contrast: the default themes then draw
 	// borders and secondary text stronger, and the focus ring opaque.
 	HighContrast bool
+	// AlwaysShowScrollbars reports that the desktop prefers scroll bars to
+	// stay visible rather than hide until scrolling: macOS's "Show scroll
+	// bars: Always" (or an external mouse under "Automatically based on
+	// mouse or trackpad"), Windows's "Always show scrollbars", and Linux's
+	// gtk-overlay-scrolling or GNOME's overlay-scrolling turned off.
+	AlwaysShowScrollbars bool
 	// Accent is the accent color the user chose, which the default themes
 	// take (Theme.WithAccent); unset where the desktop has none.
 	Accent style.Color
@@ -83,9 +89,57 @@ func (e *engine) preferences() Preferences {
 	return pr
 }
 
+// MotionSetting is how much a window moves, as an app's own setting of
+// it asks (Context.SetMotion).
+type MotionSetting uint8
+
+const (
+	// MotionSystem moves as the desktop asks: less where it asks for less
+	// motion (Preferences.ReduceMotion).
+	MotionSystem MotionSetting = iota
+	// MotionReduced moves less, as where the desktop asks for less motion.
+	MotionReduced
+	// MotionFull moves fully, even where the desktop asks for less motion.
+	MotionFull
+)
+
+// SetMotion sets how much the window moves, as an app's own setting of
+// it asks: as the desktop asks (MotionSystem, as by default), less
+// (MotionReduced) or fully (MotionFull). Preferences().ReduceMotion then
+// tells what the window does, and every animation that follows it, as
+// transitions, scrolls, lists' moves, routers and Markdown's reveal, does
+// as it says. It lasts until set again; the desktop's own setting still
+// shows while it is MotionSystem.
+//
+//	ui.Current().SetMotion(app.settings.Motion) // a "Reduce motion: System, On, Off" choice
+func (c *Context) SetMotion(m MotionSetting) {
+	e := c.e
+	if e.motionSetting == m {
+		return
+	}
+	e.motionSetting = m
+	pr := e.preferences()
+	pr.ReduceMotion = e.desktopReduce
+	e.setPreferences(pr)
+}
+
+// reduce returns whether the window moves less, the desktop asking for it
+// or not.
+func (m MotionSetting) reduce(desktop bool) bool {
+	switch m {
+	case MotionReduced:
+		return true
+	case MotionFull:
+		return false
+	}
+	return desktop
+}
+
 // setPreferences follows the desktop's settings: what they change of the
 // window's looks paints again.
 func (e *engine) setPreferences(pr Preferences) {
+	e.desktopReduce = pr.ReduceMotion
+	pr.ReduceMotion = e.motionSetting.reduce(pr.ReduceMotion)
 	if pr == e.preferences() {
 		return
 	}
@@ -99,6 +153,9 @@ func (e *engine) setPreferences(pr Preferences) {
 	}
 	if pr != e.prefs {
 		e.prefs = pr
+		if pr.AlwaysShowScrollbars && len(e.barFlashes) > 0 {
+			e.clearBarFlash(0)
+		}
 		e.markAll(dirtyPaint)
 		e.systemTheme()
 	}
@@ -112,8 +169,18 @@ func (e *engine) setPreferences(pr Preferences) {
 // change of the system's does: the default themes follow them, and the
 // next frame paints with them.
 func (t *Tester) SetPreferences(pr Preferences) {
-	t.e.setPreferences(pr)
-	t.SetDark(t.e.theme.Dark)
+	e := t.e
+	e.setPreferences(pr)
+	switch {
+	case e.systemDarkSet:
+		t.SetDark(e.systemDark)
+	case e.themeSet:
+		// The view shows its own theme, and nothing recorded the
+		// system's appearance, which the view's theme does not say.
+		t.Frame()
+	default:
+		t.SetDark(e.theme.Dark)
+	}
 }
 
 // Material is what Element.Material fills an element with in place of a

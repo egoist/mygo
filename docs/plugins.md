@@ -28,6 +28,9 @@ JavaScript package whose functions call them. The app uses the Go half with
   one standard layout. It is all Go.
 - [Loading](plugins/loading.md): loading.dev's 29 loading indicators for
   native UI, as they look and move in browsers. It is all Go.
+- [Lottie](plugins/lottie.md): Lottie animations for native UI, a subset
+  of Lottie JSON that MyGo draws and plays: shapes, solids, parents and
+  precompositions. It is all Go.
 - [SF Symbols](plugins/sfsymbols.md): Apple's SF Symbols for native UI on
   macOS, drawn by the system. It is all Go.
 - [Automation](plugins/automation.md): a socket through which another
@@ -42,6 +45,21 @@ JavaScript package whose functions call them. The app uses the Go half with
 - [Render](plugins/render.md): videos of native UI, as Remotion makes
   them of pages: a view follows the number of each frame, drawn on the
   GPU and encoded with the system's encoders, with sound. It is all Go.
+- [Audio Capture](plugins/audiocapture.md): zero-cgo microphone and system
+  audio loopback recording with real-time PCM streaming, anti-aliased
+  resampling, live VU metering, waveform peaks, VAD, and streaming WAV export,
+  for Go, native UI, and web pages (`@mygo-plugins/audiocapture`).
+- Preferences (`plugins/preferences`): small values an app keeps between
+  its runs, as UserDefaults and SharedPreferences do, in a JSON file in
+  the app's data directory. A `Set` or `Delete` that can't write the file
+  returns its error and changes nothing. It is all Go.
+- Camera (`plugins/camera`): on phones a camera's live preview in native
+  UI, its photos and the QR codes it sees ([Phones](mobile/plugins.md)).
+  `camera.ReadCodes` reads the QR codes in an image's bytes, a screenshot
+  or a pasted or picked image, on macOS as on iOS (Vision) and Android
+  (ZXing); on Windows, Linux and in browsers it reports
+  `errors.ErrUnsupported` for now. It waits for the system's reader: call
+  it off the main goroutine.
 
 ## Using plugins
 

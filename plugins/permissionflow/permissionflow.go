@@ -51,8 +51,13 @@ const (
 	// other apps are in front. macOS only.
 	InputMonitoring Permission = "input-monitoring"
 	// FullDiskAccess lets the app read the files that macOS protects, such
-	// as Mail's and Safari's. macOS only. macOS has no API for it: Check
-	// tries to read a protected file.
+	// as Mail's and Safari's: macOS and Android. macOS has no API for it:
+	// Check tries to read a protected file. On Android it is All files
+	// access, to read and write any file of the shared storage
+	// (/sdcard) by its path: from Android 11 a switch in Settings, with no
+	// prompt (Guide opens it), which needs MANAGE_EXTERNAL_STORAGE among
+	// android.permissions; before, the prompt of READ_EXTERNAL_STORAGE and
+	// WRITE_EXTERNAL_STORAGE, which it needs too.
 	FullDiskAccess Permission = "full-disk-access"
 	// AppManagement lets the app update and delete other apps. macOS only,
 	// and Check can't tell.
@@ -202,11 +207,14 @@ const (
 	// macOS doesn't tell for Accessibility, Screen Recording and Input
 	// Monitoring, which are Denied until granted.
 	NotDetermined
-	// Denied is when the user, or the administrator, said no: only the
-	// system's settings change it (see OpenSettings and Guide).
+	// Denied is when the user said no: only the system's settings change
+	// it (see OpenSettings and Guide).
 	Denied
 	// Granted is when the app has the permission.
 	Granted
+	// Restricted is when system policy or parental controls deny the
+	// permission and the user cannot change it in system settings.
+	Restricted
 )
 
 func (s Status) String() string {
@@ -217,13 +225,17 @@ func (s Status) String() string {
 		return "denied"
 	case Granted:
 		return "granted"
+	case Restricted:
+		return "restricted"
 	}
 	return "unknown"
 }
 
 // ErrUsageDescription is returned by Request on macOS when the app's
 // Info.plist lacks the description of why it asks, without which macOS
-// would end the app.
+// would end the app. On phones Request returns it when the app doesn't
+// declare the permission (its Info.plist on iOS, android.permissions on
+// Android), and OpenSettings for All files access on Android.
 var ErrUsageDescription = errors.New("permissionflow: the Info.plist lacks the usage description")
 
 // Check reports whether the app has p, without asking the user. It
@@ -282,7 +294,8 @@ const pollInterval = 250 * time.Millisecond
 
 // Wait waits until the app has p, and returns Granted, or until ctx is
 // done. It returns at once, with the status, when Check can't tell
-// (Unknown) or returns an error.
+// (Unknown), when system policy restricts p (Restricted), or when Check
+// returns an error.
 func Wait(ctx context.Context, p Permission) (Status, error) {
 	return wait(ctx, func() (Status, error) { return Check(p) }, pollInterval)
 }
@@ -292,7 +305,7 @@ func wait(ctx context.Context, check func() (Status, error), every time.Duration
 	defer t.Stop()
 	for {
 		st, err := check()
-		if err != nil || st == Granted || st == Unknown {
+		if err != nil || st == Granted || st == Unknown || st == Restricted {
 			return st, err
 		}
 		select {
@@ -328,11 +341,11 @@ type GuideOptions struct {
 // it never takes the focus. One panel shows at a time: another Guide
 // closes the one before, whose Guide returns.
 //
-// Guide returns when the app has p (when Check can tell), when the user
-// closes the panel or System Settings, or when ctx is done, with ctx's
-// error. It returns the status of p then, which is Unknown when Check
-// can't tell. On Windows it returns when the app has p or when ctx is
-// done.
+// Guide returns when the app has p (when Check can tell), when p is
+// Restricted, when the user closes the panel or System Settings, or when
+// ctx is done, with ctx's error. It returns the status of p then, which
+// is Unknown when Check can't tell. On Windows it returns when the app
+// has p or when ctx is done.
 func Guide(ctx context.Context, p Permission, opts GuideOptions) (Status, error) {
 	if !p.valid() {
 		return Unknown, fmt.Errorf("permissionflow: unknown permission %q", p)

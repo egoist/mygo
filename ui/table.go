@@ -184,6 +184,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	tb.t = t
 	tb.Element = Column().baseStyle(tableStyle.get()).Role(RoleTable)
 	t.owner = tb.id
+	e.n(tb.id).grp |= groupManaged
 	n := len(columns)
 	e.x(tb.id).access = func(a *platform.AccessNode) { a.ColCount = n }
 	tb.Children(func() {
@@ -247,6 +248,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 							el.Role(RoleRowHeader) // naming its row
 						}
 						id = el.id
+						e.n(id).grp |= groupBoundary
 						if tb.cellMenu != nil {
 							item := r.item
 							el.ContextMenu(func(m *Menu) { tb.cellMenu(m, item, j) })
@@ -273,6 +275,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 			}
 			Element{c: c, id: r.node, gen: e.n(r.node).gen}.Placer(s)
 		}
+		rows.ch.rangeTracked = itemsHaveRevision[T](items)
 		bindItems(rows.Valid, items, rows.setItems)
 	})
 	return tb

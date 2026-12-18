@@ -15,6 +15,7 @@
 package markdown
 
 import (
+	"hash/maphash"
 	"reflect"
 	"slices"
 	"strings"
@@ -39,6 +40,12 @@ type Options struct {
 	Theme *Theme
 	// Extensions is the syntax read beyond CommonMark: Default when zero.
 	Extensions parser.Extensions
+	// PreserveLineBreaks shows a soft break within a paragraph as a line
+	// break rather than a space, as CommonMark reads it: the lines a
+	// chat's message was written in keep their own lines. The paragraphs
+	// of lists and quotes show them alike, and the text copied keeps
+	// them, the Markdown copied as hard breaks. The source is untouched.
+	PreserveLineBreaks bool
 
 	// OnLink, when set, handles a click on a link, given its destination.
 	// Without it, links to http, https and mailto addresses open in the
@@ -51,6 +58,11 @@ type Options struct {
 	// A link it leaves empty keeps the view's menu, as do links to
 	// #a-heading and a link whose destination is still coming.
 	LinkMenu func(m *ui.Menu, url string)
+	// Menu adds items after the view's Copy as Markdown. It receives the
+	// selected Markdown, or an empty string when nothing is selected.
+	// With ShareSelection the surrounding container owns the menu and
+	// Menu is not called.
+	Menu func(m *ui.Menu, selection string)
 	// Preview, when set, returns what shows while the pointer rests on a
 	// link to dest, a mention's or a reference's included: a function
 	// filling the tip, as ui.TooltipBase's does, or nil for the theme's
@@ -153,7 +165,9 @@ type Options struct {
 	// the view, as one across a chat's messages, rather than giving the
 	// view one of its own. Within another view, as a block its CodeBlock,
 	// Code, Math or HTML makes, it shares that view's, whose Copy as
-	// Markdown copies its text as the Markdown of its own source.
+	// Markdown copies its text as the Markdown of its own source. A
+	// container that is no view copies it as the view would with
+	// CopyData, and as Markdown with CopyMarkdown.
 	ShareSelection bool
 
 	images sync.Map // url → *imageEntry
@@ -299,6 +313,11 @@ type viewState struct {
 	cur    *blockRow
 	// anchor is an anchor to scroll to once the document has it.
 	anchor string
+	// headings and syncHeadings follow the top-level headings once an app
+	// asks for them, kept as functions so views that don't use Headings
+	// link none of it.
+	headings     func() []Heading
+	syncHeadings func()
 	// fmOpen says the block of front matter is open (EnableFrontmatter).
 	fmOpen *ui.Signal[bool]
 	// fmShown says Block made the front matter, which without
@@ -345,7 +364,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	if o == nil {
 		o = &defaultOptions
 	}
-	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0)}
+	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0).OwnedWrite()}
 	// The theme as the view is made: its colors are the palette's, which
 	// follow the window's theme.
 	st.th = resolve(o.Theme, DefaultTheme(ui.Untrack(c.Theme)))
@@ -373,6 +392,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 					outer.nested = slices.Delete(outer.nested, i, i+1)
 				}
 			})
+		} else {
+			// A container's selection: CopyData copies it as the view does.
+			shareSelection(st)
 		}
 	} else {
 		// One selection across the view's blocks, copied as text, HTML
@@ -391,6 +413,13 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		root.ContextMenu(func(m *ui.Menu) {
 			m.EditItems()
 			m.Item(l10n.In(c.Locale()).CopyAsMarkdown()).OnClick(copyMarkdown)
+			if o.Menu != nil {
+				var selection string
+				if parts := root.SelectedTexts(); len(parts) > 0 {
+					selection = st.copyMarkdown(parts)
+				}
+				o.Menu(m, selection)
+			}
 		})
 		root.Selectable().CopyData(st.copyData)
 	}
@@ -438,29 +467,41 @@ func (st *viewState) update(text string, streaming bool) {
 		// it arrives and at the frame after.
 		st.reveal.last = now
 	}
-	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
+	// Whether text extends what showed, compared once here: step and
+	// the document need the same verdict, and over a stream each
+	// comparison scans the shown prefix.
+	edited := st.reveal.shown > len(text) || !strings.HasPrefix(text, st.reveal.src[:st.reveal.shown])
+	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal, edited)
+	wasStreaming := st.doc.Streaming()
 	st.doc.SetStreaming(streaming || revealing)
-	if old, now := st.doc.Source(), text[:shown]; !strings.HasPrefix(now, old) {
+	old := st.doc.Source()
+	extended := !edited || strings.HasPrefix(text, old)
+	if !extended {
 		// An edit, not more of the text. One as a task checked keeps the
 		// rows of the blocks where they were, and the elements and the
 		// focus in them: they show what the blocks are now. A text with
 		// nothing in common at its start is another document, whose
 		// blocks' rows are new.
-		if now == "" || now[0] != old[0] {
+		if shown == 0 || text[0] != old[0] {
 			st.gen++
 		}
 		if st.o.Anchor != nil {
 			// The anchor, in the new document.
 			st.anchor = ui.Untrack(st.o.Anchor)
 		}
+		st.doc.Set(text[:shown])
+	} else {
+		st.doc.Append(text[len(old):shown])
 	}
-	st.doc.Set(text[:shown])
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
 	st.texts = st.texts[:0]
 	st.syncKids(st.root, 0, false, spanStyle{})
 	st.syncFootnotes()
+	if st.syncHeadings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
+		st.syncHeadings()
+	}
 	if st.synced != nil {
 		st.synced.Set(st.pass)
 	}
@@ -526,7 +567,10 @@ type blockRow struct {
 	number *ui.Signal[int]
 	task   *ui.Signal[parser.Task]
 	label  *ui.Signal[string]
-	line   int
+	// taskRev and taskEnd key the label cache above: the revision
+	// and end of the item's first paragraph when it was taken.
+	taskRev uint32
+	taskEnd int
 	// A list's markers' width.
 	width *ui.Signal[float32]
 	// The text of HTML and math blocks.
@@ -540,8 +584,19 @@ type blockRow struct {
 	// ver changes as the block does, for Options.Block to be asked
 	// again, and seen is what the block was as ver last changed.
 	ver  *ui.Signal[int]
-	seen [3]int
+	seen blockSeen
 }
+
+// blockSeen is what tells that a block changed: the hash of its source
+// too, as text may change for as much other text, and only a paragraph, a
+// heading and a cell have a revision.
+type blockSeen struct {
+	end, next int
+	rev       uint32
+	src       uint64
+}
+
+var seenSeed = maphash.MakeSeed()
 
 func newRow(k blockKey) *blockRow {
 	return &blockRow{key: k, top: ui.NewSignal(float32(0)), alpha: ui.NewSignal(float32(1)),
@@ -690,7 +745,8 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 	b := d.Block(j)
 	if st.o.Block != nil {
 		// Asked again as the block changes.
-		now := [3]int{b.End, int(b.Revision()), b.Next}
+		d.Inlines(j) // their revision
+		now := blockSeen{b.End, b.Next, b.Revision(), maphash.String(seenSeed, d.Source()[b.Start:b.End])}
 		if r.ver == nil {
 			r.ver, r.seen = ui.NewSignal(0), now
 		} else if now != r.seen {
@@ -751,7 +807,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 		st.texts = append(st.texts, textRow{r, j})
 	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
+	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && r.para.lines == st.o.PreserveLineBreaks && st.sameResolved(j, &r.para) {
 		return false
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
@@ -772,6 +828,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
+	sb.lines = st.o.PreserveLineBreaks
 	sb.build(&r.para, base)
 	st.syncPieces(r)
 	if r.plain != nil {
@@ -1257,9 +1314,18 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 		ib := d.Block(k)
 		item.number.Set(n)
 		item.task.Set(ib.Task)
-		item.line = lineAt(d.Source(), ib.Start)
 		if ib.Task != parser.NoTask {
-			item.label.Set(st.taskName(k))
+			// The label is its first paragraph's plain text, kept
+			// until that paragraph changes, as syncPara keeps spans.
+			rev, end := uint32(0), 0
+			if k+1 < ib.Next && d.Block(k+1).Kind == parser.Paragraph {
+				d.Inlines(k + 1)
+				rev, end = d.Block(k+1).Revision(), d.Block(k+1).End
+			}
+			if rev != item.taskRev || end != item.taskEnd {
+				item.taskRev, item.taskEnd = rev, end
+				item.label.Set(st.taskName(k))
+			}
 		}
 		st.syncKids(item, k, b.Tight, base)
 		items.add(item)
@@ -1364,7 +1430,7 @@ func (st *viewState) checkBox(item *blockRow) {
 		if onTask := st.o.OnTask; onTask != nil {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
-			cb.Focusable().OnClick(func() { onTask(item.line, item.task.Peek() != parser.Checked) })
+			cb.Focusable().OnClick(func() { onTask(lineAt(st.doc.Source(), item.key.start), item.task.Peek() != parser.Checked) })
 		} else {
 			cb.ReadOnly(true)
 		}
@@ -1471,31 +1537,6 @@ func (st *viewState) anchorNamed(name string) int {
 		}
 	}
 	return st.headingNamed(name)
-}
-
-// headingNamed returns the heading whose anchor, as GitHub makes it, is
-// name, or -1: headings of the same slug after the first take -1, -2 and
-// on, in document order, skipping one another heading already has.
-func (st *viewState) headingNamed(name string) int {
-	d := st.doc
-	name = strings.ToLower(name)
-	seen := map[string]int{}
-	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind != parser.Heading {
-			continue
-		}
-		slug := Slug(parser.PlainText(d.Inlines(i)))
-		anchor := slug
-		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
-			seen[slug]++
-			anchor = slug + "-" + itoa(seen[slug])
-		}
-		seen[anchor] = 0
-		if anchor == name {
-			return i
-		}
-	}
-	return -1
 }
 
 // scrollToBlock scrolls the containers around the view to show block i:

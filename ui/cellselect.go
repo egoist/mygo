@@ -120,6 +120,8 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 			}
 		}
 	}
+	// The keys edit the EditableText of the cursor's cell.
+	l.pickEditor = tb.cellEditor
 	keys := e.x(l.id).onKey
 	l.OnKey(func(k KeyEvent) bool { return tb.cellKeys(k, keys) })
 	// The Cursor names a column shown that is not a RowHeader column, and
@@ -166,6 +168,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	// menu to act on it; on one in the block, it keeps the block.
 	x := e.x(r.node)
 	press := x.onPointer
+	x.fingerPans = false
 	x.onPointer = func(ev PointerEvent) {
 		if press != nil {
 			press(ev)
@@ -208,7 +211,7 @@ func (tb *TableElement[T, K]) styleRow(r *vrow[T, K], s *tableStrip) {
 	case r.i%2 == 1:
 		bg = tb.look.Stripe
 	}
-	look := tb.Rows.styles[0]
+	look := tb.Rows.v.chosen[0]
 	if bg.IsSet() {
 		look = e.styles.with(look, style.Background(bg))
 	}

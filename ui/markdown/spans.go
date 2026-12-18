@@ -1,7 +1,9 @@
 package markdown
 
 import (
+	"html"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
@@ -36,6 +38,10 @@ type para struct {
 	// Options.LinkColor, which linkColor says was set, gave them.
 	colored   []coloredLink
 	linkColor bool
+	// lines tells whether the paragraph keeps the lines of its source,
+	// as Options.PreserveLineBreaks says: it builds anew when the option
+	// changes.
+	lines bool
 }
 
 // piece is spans of a paragraph up to end, or the object of one: words
@@ -104,6 +110,9 @@ type spanBuilder struct {
 	// and CodeLink), and resolvers says which of those are set.
 	resolve   func(in parser.Inline) (string, bool)
 	resolvers uint8
+	// lines keeps the lines of a paragraph's source, as
+	// Options.PreserveLineBreaks says.
+	lines bool
 	// base is the size of the paragraph's text, which sub text shrinks.
 	base float32
 	// math makes math within text objects (Options.InlineMath), and
@@ -119,6 +128,9 @@ type spanBuilder struct {
 	cur     *parser.Inline
 	curDest string
 	curLink int
+	// codeEnd is the size of the last span when it is code, whose margin
+	// at its end the text after it sets (Theme.InlineCodeMargin), else 0.
+	codeEnd float32
 }
 
 // coloredLink is the color Options.LinkColor gave a link to dest.
@@ -141,12 +153,13 @@ func (sb *spanBuilder) colorLink(dest string) Color {
 
 // build makes the paragraph of block i, of base style s.
 func (sb *spanBuilder) build(p *para, base spanStyle) {
-	*p = para{resolvers: sb.resolvers, linkColor: sb.linkColor != nil}
+	*p = para{resolvers: sb.resolvers, linkColor: sb.linkColor != nil, lines: sb.lines}
 	sb.p = p
 	sb.in = sb.d.Inlines(sb.block)
 	sb.html = sb.html[:0]
 	sb.style = base
 	sb.cur, sb.curLink = nil, 0
+	sb.codeEnd = 0
 	sb.inlines(0, len(sb.in), base)
 }
 
@@ -294,6 +307,12 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 		opt(size != 0, style.FontSize(size)), opt(font != "", style.Font(font)),
 		opt(bg.IsSet(), style.Background(bg)), opt(bg.IsSet() && radius > 0, style.Radius(radius)),
 		opt(color.IsSet(), style.TextColor(color)))
+	if s.code {
+		st = sb.codeMargin(st, size)
+	} else {
+		r, _ := utf8.DecodeRuneInString(text)
+		sb.endCode(r)
+	}
 	p := sb.p
 	link := 0
 	if sb.note != "" {
@@ -314,6 +333,60 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	} else {
 		p.pieces = append(p.pieces, piece{end: len(p.spans), link: link})
 	}
+}
+
+// codeHug is how far, in times its size, the rounded background of code
+// within text reaches past its glyphs: as far as ui paints the
+// background of a run with a Radius and no Padding.
+const codeHug = 0.22
+
+// codeMargin returns st, the style of a span of code of the size, with
+// the margin that keeps the text before it from its background, when it
+// starts the code, and notes its size for the margin at its end, which
+// the text after it, if any, gives it (endCode): the code's spans, as
+// those fading in one by one, are one box.
+func (sb *spanBuilder) codeMargin(st style.Attr, size float32) style.Attr {
+	if sb.th.InlineCodeMargin <= 0 {
+		return st
+	}
+	if sb.codeEnd == 0 {
+		if k := len(sb.p.spans) - 1; k >= 0 {
+			r, _ := utf8.DecodeLastRuneInString(sb.p.spans[k].Text)
+			if m := sb.codeRoom(r, size); m > 0 {
+				st = style.Of(st, style.MarginStart(m))
+			}
+		}
+	}
+	sb.codeEnd = size
+	return st
+}
+
+// endCode gives the last span, of code, its margin at its end, as text
+// starting with r comes after it (codeMargin).
+func (sb *spanBuilder) endCode(r rune) {
+	if sb.codeEnd == 0 {
+		return
+	}
+	if m, k := sb.codeRoom(r, sb.codeEnd), len(sb.p.spans)-1; m > 0 && k >= 0 {
+		sp := &sb.p.spans[k]
+		sp.Style = style.Of(sp.Style, style.MarginEnd(m))
+	}
+	sb.codeEnd = 0
+}
+
+// codeRoom returns the margin of code of the size beside r: room for its
+// background and Theme.InlineCodeMargin past it, as CSS's text-autospace
+// spaces ideographs from Latin letters. A space beside it is room
+// enough, and punctuation, as a parenthesis or a comma, has its own: it
+// keeps only the background from covering it.
+func (sb *spanBuilder) codeRoom(r rune, size float32) float32 {
+	switch {
+	case unicode.IsSpace(r):
+		return 0
+	case unicode.IsPunct(r):
+		return size * codeHug
+	}
+	return size*codeHug + sb.th.em(sb.th.InlineCodeMargin)
 }
 
 // linkOf returns 1 + the index of the paraLink of the link being built,
@@ -373,7 +446,12 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			exact := n.End-n.Start == len(n.Text) && sb.d.Source()[n.Start:n.End] == n.Text
 			sb.addText(n, exact, sb.htmlStyle(s))
 		case parser.SoftBreak:
-			sb.add(" ", n.Start, n.End, false, s)
+			if sb.lines {
+				// The line of the source keeps its own line.
+				sb.add("\n", n.Start, n.End, false, s)
+			} else {
+				sb.add(" ", n.Start, n.End, false, s)
+			}
 		case parser.LineBreak:
 			sb.add("\n", n.Start, n.End, false, s)
 		case parser.Mention, parser.Reference:
@@ -467,7 +545,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			}
 			sb.add("["+alt+"]", n.Start, n.End, false, cs)
 		case parser.HTML:
-			if !sb.inlineHTML(n) {
+			if !sb.inlineHTML(n, s) {
 				sb.add(n.Text, n.Start, n.End, true, s)
 			}
 		case parser.Math:
@@ -532,6 +610,7 @@ func (sb *spanBuilder) addObject(o InlineObject, src, end int, s spanStyle, size
 	}
 	// The object's character, which the element it is takes in the
 	// text.
+	sb.endCode('\uFFFC')
 	p.spans = append(p.spans, ui.Span{Text: "\uFFFC", Style: style.FontSize(size)})
 	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end})
 	p.runes++
@@ -609,8 +688,9 @@ func itoa(n int) string {
 
 // inlineHTML applies the inline HTML tags of formatting language models
 // write, <b>, <i>, <code>, <br> and the like, and reports whether n's tag
-// was one: others show as text.
-func (sb *spanBuilder) inlineHTML(n *parser.Inline) bool {
+// was one: others show as text. An <img> shows its description, as a
+// Markdown image within text does, in style s.
+func (sb *spanBuilder) inlineHTML(n *parser.Inline, s spanStyle) bool {
 	tag := n.Text
 	t := strings.ToLower(strings.Trim(tag, "<>/ \t\n"))
 	if i := strings.IndexAny(t, " \t\n"); i >= 0 {
@@ -620,6 +700,19 @@ func (sb *spanBuilder) inlineHTML(n *parser.Inline) bool {
 	switch t {
 	case "br":
 		sb.addSpan("\n", n.Start, n.End, false, sb.style, 1)
+		return true
+	case "img":
+		if !closing {
+			cs := s
+			cs.color = sb.th.Muted
+			alt := htmlAttr(tag, "alt")
+			if alt == "" {
+				alt = "image"
+			}
+			sb.add("["+alt+"]", n.Start, n.End, false, cs)
+		}
+		return true
+	case "picture", "source":
 		return true
 	case "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "kbd", "samp", "mark", "sub", "sup", "small":
 	default:
@@ -636,6 +729,51 @@ func (sb *spanBuilder) inlineHTML(n *parser.Inline) bool {
 		sb.html = append(sb.html, t)
 	}
 	return true
+}
+
+// htmlAttr returns the value of attribute name of HTML tag, entities
+// resolved, or "" when it has none.
+func htmlAttr(tag, name string) string {
+	i := strings.IndexAny(tag, " \t\n")
+	for i >= 0 && i < len(tag) {
+		i += len(tag[i:]) - len(strings.TrimLeft(tag[i:], " \t\n/"))
+		a := i
+		for i < len(tag) && !strings.ContainsRune(" \t\n=/>", rune(tag[i])) {
+			i++
+		}
+		key := tag[a:i]
+		if key == "" {
+			return ""
+		}
+		for i < len(tag) && strings.ContainsRune(" \t\n", rune(tag[i])) {
+			i++
+		}
+		val := ""
+		if i < len(tag) && tag[i] == '=' {
+			i++
+			for i < len(tag) && strings.ContainsRune(" \t\n", rune(tag[i])) {
+				i++
+			}
+			if i < len(tag) && (tag[i] == '"' || tag[i] == '\'') {
+				q := tag[i]
+				e := strings.IndexByte(tag[i+1:], q)
+				if e < 0 {
+					return ""
+				}
+				val, i = tag[i+1:i+1+e], i+2+e
+			} else {
+				a := i
+				for i < len(tag) && !strings.ContainsRune(" \t\n>", rune(tag[i])) {
+					i++
+				}
+				val = tag[a:i]
+			}
+		}
+		if strings.EqualFold(key, name) {
+			return html.UnescapeString(val)
+		}
+	}
+	return ""
 }
 
 // htmlStyle returns s with the inline HTML tags open applied.
