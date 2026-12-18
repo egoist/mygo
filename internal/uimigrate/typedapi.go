@@ -29,6 +29,7 @@ var typedMethods = map[string]map[string]bool{
 	"Lines":            set("TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase"),
 	"Masked":           set("OneTimeCodeInput"),
 	"MaxLength":        set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
+	"NoAutofill":       set("OneTimeCodeInput"),
 	"ObjectPosition":   set("Image", "Video"),
 	"OnChange":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"OnComplete":       set("OneTimeCodeInput"),
