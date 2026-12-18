@@ -147,8 +147,11 @@ func peerUser(conn net.Conn) (int, error) {
 		}
 		return -1, ioctlErr
 	}
-	if outLen != uint32(unsafe.Sizeof(pid)) || pid == 0 {
-		return -1, errors.New("SIO_AF_UNIX_GETPEERPID returned invalid peer PID")
+	// afunix.sys writes the peer PID into pid but leaves cbBytesReturned at 0
+	// (https://github.com/microsoft/WSL/issues/4676). Accept 0 or sizeof(pid)
+	// as long as pid is non-zero.
+	if (outLen != 0 && outLen != uint32(unsafe.Sizeof(pid))) || pid == 0 {
+		return -1, fmt.Errorf("SIO_AF_UNIX_GETPEERPID returned invalid peer PID (pid=%d, outLen=%d)", pid, outLen)
 	}
 
 	proc, err := win.OpenProcess(win.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
