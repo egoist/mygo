@@ -212,6 +212,9 @@ const (
 	Denied
 	// Granted is when the app has the permission.
 	Granted
+	// Restricted is when system policy or parental controls deny the
+	// permission and the user cannot change it in system settings.
+	Restricted
 )
 
 func (s Status) String() string {
@@ -222,6 +225,8 @@ func (s Status) String() string {
 		return "denied"
 	case Granted:
 		return "granted"
+	case Restricted:
+		return "restricted"
 	}
 	return "unknown"
 }
@@ -299,7 +304,7 @@ func wait(ctx context.Context, check func() (Status, error), every time.Duration
 	defer t.Stop()
 	for {
 		st, err := check()
-		if err != nil || st == Granted || st == Unknown {
+		if err != nil || st == Granted || st == Unknown || st == Restricted {
 			return st, err
 		}
 		select {

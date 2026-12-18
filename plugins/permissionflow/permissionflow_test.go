@@ -115,6 +115,11 @@ func TestWait(t *testing.T) {
 		t.Errorf("wait of what can't be told = %v, %v", st, err)
 	}
 
+	st, err = wait(ctx, func() (Status, error) { return Restricted, nil }, time.Nanosecond)
+	if st != Restricted || err != nil {
+		t.Errorf("wait of restricted permission = %v, %v", st, err)
+	}
+
 	boom := errors.New("boom")
 	if _, err := wait(ctx, func() (Status, error) { return Unknown, boom }, time.Nanosecond); err != boom {
 		t.Errorf("wait's error = %v", err)
