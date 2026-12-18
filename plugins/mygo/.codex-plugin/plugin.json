@@ -1,0 +1,45 @@
+{
+  "name": "mygo",
+  "version": "0.11.1",
+  "description": "Create and maintain MyGo apps: CLI workflow, native UI lifetimes, native modules, and app automation.",
+  "author": {
+    "name": "MyGo contributors",
+    "url": "https://github.com/egoist/mygo"
+  },
+  "homepage": "https://mygo.run",
+  "repository": "https://github.com/egoist/mygo",
+  "license": "MIT",
+  "keywords": [
+    "mygo",
+    "go",
+    "desktop",
+    "native-ui",
+    "webview",
+    "typescript",
+    "ios",
+    "android",
+    "automation"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "MyGo",
+    "shortDescription": "Build desktop, phone and browser apps in Go",
+    "longDescription": "MyGo is a desktop application framework in Go. Windows show web pages in the system webview (WKWebView, WebKitGTK, WebView2) with typed Go ↔ TypeScript IPC, or native UI that MyGo draws itself (package ui), including phones and browsers (WebAssembly). This plugin ships skills for the mygo CLI (init, doctor, dev, generate, build, native, publish), safe native UI maintenance, experimental native modules in Swift, Kotlin, Rust or Zig, and driving a running app with mygo-automation.",
+    "developerName": "MyGo",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/logo.svg",
+    "brandColor": "#00add8",
+    "websiteURL": "https://mygo.run",
+    "supportURL": "https://github.com/egoist/mygo/issues",
+    "defaultPrompt": [
+      "Create a native UI MyGo app and run it with live reload",
+      "Add a Go service bound for the TypeScript frontend and regenerate the client",
+      "Scaffold a native module and run mygo native check until it is clean"
+    ]
+  }
+}
