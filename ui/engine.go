@@ -716,6 +716,7 @@ type toucher interface {
 	// no touch, not to link it.
 	stretch(id nodeID, box Rect) (scene.Affine, bool)
 	paintStretched(p *Painter, id nodeID, st *cstyle, box, inner Rect, ox, oy, sx, sy float32, m scene.Affine, clips bool) bool
+	invalidateStretch(id nodeID)
 	// paintTop paints over all the window shows: a text's handles.
 	// typed hears keys typed and commands, which hide them.
 	paintTop(p *Painter)
@@ -744,7 +745,7 @@ type toucher interface {
 // not link it.
 type backSwiper interface {
 	edgeRTL() (rtl, ok bool)
-	stackMoves() bool
+	skipEdgeSwipe() bool
 	start()
 	to(x float32)
 	giveUp()
@@ -1355,8 +1356,9 @@ type devTools interface {
 	// made notes where the app makes element id, for the Styles tab.
 	made(id nodeID)
 	// keepStyles keeps the ids of the styles it holds through a sweep
-	// (engine.sweepStyles).
-	keepStyles(keep func(uint32))
+	// (engine.sweepStyles), and keepsStyles reports whether it holds any.
+	keepStyles(t *styleTable)
+	keepsStyles() bool
 }
 
 // setTheme changes the theme the window shows: t, or in a window not
