@@ -128,8 +128,9 @@ type numberFit struct {
 // decimalsOf is how many decimal places v takes in its shortest decimal
 // form.
 func decimalsOf(v float64) int {
-	if s := strconv.FormatFloat(v, 'f', -1, 64); strings.Contains(s, ".") {
-		return len(s) - strings.IndexByte(s, '.') - 1
+	s := strconv.FormatFloat(v, 'f', -1, 64)
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		return len(s) - i - 1
 	}
 	return 0
 }
@@ -152,7 +153,7 @@ func newNumberFit(lo, hi, step float64) numberFit {
 // format writes v as the input shows it: to the step's decimals, or with
 // keep, in full and with at least the step's decimals.
 func (f numberFit) format(v float64) string {
-	if !f.keep {
+	if !f.keep || math.IsNaN(v) || math.IsInf(v, 0) {
 		return strconv.FormatFloat(v, 'f', f.decimals, 64)
 	}
 	if v == 0 {
@@ -194,10 +195,9 @@ func (f numberFit) fit(v float64) float64 {
 func (f numberFit) step(v, delta float64) float64 {
 	if f.keep {
 		next := v + delta
-		d := max(decimalsOf(v), decimalsOf(delta))
-		if d > 0 {
-			if p := math.Pow(10, float64(d)); !math.IsInf(p, 0) && math.Abs(next)*p < 1e15 {
-				next = math.Round(next*p) / p
+		if d := max(decimalsOf(v), decimalsOf(delta)); d > 0 && !math.IsNaN(next) && !math.IsInf(next, 0) {
+			if r, err := strconv.ParseFloat(strconv.FormatFloat(next, 'f', d, 64), 64); err == nil {
+				next = r
 			}
 		}
 		return f.fit(next)

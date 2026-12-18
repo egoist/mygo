@@ -232,6 +232,42 @@ func TestNumberInputKeepPrecision(t *testing.T) {
 	if tiny.Peek() != 2e-13 || inputIn(t, small, "Count").text != "0.0000000000002" {
 		t.Errorf("Up from 1e-13 by 1e-13: %v, showing %q", tiny.Peek(), inputIn(t, small, "Count").text)
 	}
+	// Stepping past 10^22 decimals or with high-precision floats still rounds off float noise.
+	f := newNumberFit(0, 1e6, 0.1)
+	f.keep = true
+	if got := f.step(1e-25, 3e-25); got != 4e-25 {
+		t.Errorf("step(1e-25, 3e-25) = %v, want 4e-25", got)
+	}
+	if got := f.step(1000.000000000001, 0.1); got != 1000.100000000001 {
+		t.Errorf("step(1000.000000000001, 0.1) = %v, want 1000.100000000001", got)
+	}
+	// Non-finite values format without trailing decimal padding.
+	if got := f.format(math.NaN()); got != "NaN" {
+		t.Errorf("format(NaN) = %q", got)
+	}
+	if got := f.format(math.Inf(1)); got != "+Inf" {
+		t.Errorf("format(+Inf) = %q", got)
+	}
+	if got := f.format(math.Copysign(0, -1)); got != "0.0" {
+		t.Errorf("format(-0) = %q", got)
+	}
+	// Two-decimal step pads shorter values on blur while keeping finer ones.
+	two := NewSignal(2.5)
+	twoTT := numberTester(two, 0, 10, 0.05, NumberInputOptions{KeepPrecision: true})
+	twoEd := inputIn(t, twoTT, "Count")
+	if twoEd.text != "2.50" {
+		t.Errorf("initial 2.5 with step 0.05 shows as %q", twoEd.text)
+	}
+	retype(t, twoTT, "Count", "2.512")
+	twoTT.Click("Note")
+	if two.Peek() != 2.512 || twoEd.text != "2.512" {
+		t.Errorf("typed 2.512 and blur: %v, showing %q", two.Peek(), twoEd.text)
+	}
+	retype(t, twoTT, "Count", "2.5")
+	twoTT.Click("Note")
+	if two.Peek() != 2.5 || twoEd.text != "2.50" {
+		t.Errorf("typed 2.5 and blur: %v, showing %q", two.Peek(), twoEd.text)
+	}
 }
 
 // KeepPrecision bounds keep their own decimals: 2.5 with a step of 1 is
