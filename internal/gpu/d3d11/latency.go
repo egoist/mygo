@@ -31,7 +31,10 @@ import (
 
 // frameCost estimates what a frame costs from when it may start to when the GPU
 // has drawn it, by the time the main thread took to draw it and the GPU's
-// timestamps of it, which come in a frame or so later.
+// timestamps of it, which come in a frame or so later. A frame presented with
+// sync interval 0 leaves the GPU's timestamps out (ignoreGPU): in a paced swap
+// chain they include its wait for the buffer the window manager still shows,
+// which is pacing, not cost.
 type frameCost struct {
 	// queries holds the timestamps of the last frames: next is where the next
 	// frame's go, and each is busy until it was read.
@@ -48,9 +51,28 @@ type frameCost struct {
 type frameQuery struct {
 	disjoint, t0, t1 uintptr
 	busy             bool
+	// dropGPU tells that the frame is presented with sync interval 0 (light,
+	// pending): the GPU's timestamps then include its wait for the buffer the
+	// window manager still shows, which is pacing, not frame cost.
+	dropGPU bool
 	// main is the main thread's part of the frame, or -1 when no Ready started
 	// it, as a resize's frame drawn at once: its cost is not known.
 	main time.Duration
+}
+
+// ignoreGPU has the last frame's GPU timestamps left out of the estimate: it
+// is presented with sync interval 0 (Render, light and pending), so the time
+// between its timestamps is its wait for the buffer, not what drawing it cost.
+// Counted, it held the estimate above what fits during a drag, and frames that
+// would build once the screen has room never got to (fits, Ready, #111).
+func (c *frameCost) ignoreGPU() {
+	for i := 1; i <= len(c.queries); i++ {
+		q := &c.queries[(c.next-i+len(c.queries))%len(c.queries)]
+		if q.busy {
+			q.dropGPU = true
+			return
+		}
+	}
 }
 
 // A frame that takes more of a refresh than fitShare may miss it when building
@@ -167,10 +189,31 @@ func (c *frameCost) read(ctx uintptr) {
 			return
 		}
 		q.busy = false
-		if q.main >= 0 && clock.Disjoint == 0 && clock.Frequency != 0 && t1 >= t0 {
-			c.add(q.main + time.Duration(float64(t1-t0)/float64(clock.Frequency)*float64(time.Second)))
+		gpuOK := clock.Disjoint == 0 && clock.Frequency != 0 && t1 >= t0
+		var gpu time.Duration
+		if gpuOK {
+			gpu = time.Duration(float64(t1-t0) / float64(clock.Frequency) * float64(time.Second))
 		}
+		if cost, counted := q.cost(gpu, gpuOK); counted {
+			c.add(cost)
+		}
+		q.dropGPU = false
 	}
+}
+
+// cost returns what the frame of q costs and whether it counts at all: the
+// main thread's part only for a frame presented with sync interval 0
+// (dropGPU), both parts otherwise, when the GPU's timestamps came (gpuOK).
+func (q *frameQuery) cost(gpu time.Duration, gpuOK bool) (time.Duration, bool) {
+	switch {
+	case q.main < 0:
+		return 0, false
+	case q.dropGPU:
+		return q.main, true
+	case !gpuOK:
+		return 0, false
+	}
+	return q.main + gpu, true
 }
 
 // add takes in what a frame cost.

@@ -234,6 +234,9 @@ func TestFittingFrameWaitsForComposition(t *testing.T) {
 	if r.pending {
 		t.Fatal("a frame that fits waits to present")
 	}
+	if q := &r.cost.queries[(r.cost.next+len(r.cost.queries)-1)%len(r.cost.queries)]; !q.busy || !q.dropGPU {
+		t.Fatal("a frame presented with sync interval 0 counts its wait for the buffer")
+	}
 	if b := wait.For(t, "the wait for the composition", bounds); b != [2]time.Duration{8 * time.Millisecond, 32 * time.Millisecond} {
 		t.Fatalf("waits within %v", b)
 	}
@@ -288,6 +291,86 @@ func TestFrameThatWaitedDoesNotKeepNextOnesWaiting(t *testing.T) {
 	close(composed)
 	for len(woke) == 0 {
 		wait.For(t, "the composition's end, then room", posted)()
+	}
+}
+
+// TestPendingFramePresentsAtOnce checks that a frame that waited to present
+// (pending) presents with sync interval 0: the screen had no room as it drew
+// and the latency object let it in, so a Present that waits for a vertical
+// blank shows it a refresh late, and frames drawn as fast as the main thread
+// can go two refreshes apart for good (#111).
+func TestPendingFramePresentsAtOnce(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
+	awaitRefresh = func(_, _ time.Duration) {}
+	defer func(ms uintptr) { latencyTimeout = ms }(latencyTimeout)
+	latencyTimeout = 50 // a window that never shows signals no room
+
+	s := gputest.NewChanging(1).Scene()
+	r, err := New(hiddenWindow(t, s.Width, s.Height))
+	if err != nil {
+		t.Skip("no Direct3D 11:", err)
+	}
+	defer r.Release()
+	posted := make(chan func(), 4)
+	r.SetPost(func(f func()) { posted <- f })
+	if err := r.draw(s); err != nil {
+		t.Fatal(err)
+	}
+	var syncs []uintptr
+	defer func(f func(_, _, _ uintptr, _ *presentParameters) uintptr) { presentCall = f }(presentCall)
+	present := presentCall
+	presentCall = func(sc, sync, flags uintptr, params *presentParameters) uintptr {
+		syncs = append(syncs, sync)
+		return present(sc, sync, flags, params)
+	}
+	r.wake = func() {}
+	r.pending = true
+	r.presentPending()
+	if len(syncs) != 1 || syncs[0] != 0 {
+		t.Fatalf("a pending frame presented with sync intervals %v, want [0]", syncs)
+	}
+}
+
+// TestFrameCostIgnoresSync0GPUWait checks that a frame presented with sync
+// interval 0 counts the main thread's part only (ignoreGPU): the GPU
+// timestamps of such a frame include its wait for the buffer, and counted
+// they would hold the estimate above what fits for good (#111).
+func TestFrameCostIgnoresSync0GPUWait(t *testing.T) {
+	main := 3 * time.Millisecond
+	gpu := 13 * time.Millisecond
+	if c, ok := (&frameQuery{main: main}).cost(gpu, true); !ok || c != main+gpu {
+		t.Fatalf("a frame that drew whole costs %v (%v), want %v", c, ok, main+gpu)
+	}
+	if _, ok := (&frameQuery{main: main}).cost(gpu, false); ok {
+		t.Fatal("a frame whose timestamps did not come counts")
+	}
+	if _, ok := (&frameQuery{main: -1}).cost(gpu, true); ok {
+		t.Fatal("a frame no Ready started counts")
+	}
+	sync0 := &frameQuery{main: main, dropGPU: true}
+	if c, ok := sync0.cost(gpu, true); !ok || c != main {
+		t.Fatalf("a sync 0 frame costs %v (%v), want the main thread's part %v", c, ok, main)
+	}
+	if c, ok := sync0.cost(0, false); !ok || c != main {
+		t.Fatalf("a sync 0 frame without GPU timestamps costs %v (%v), want %v", c, ok, main)
+	}
+
+	// ignoreGPU marks the frame that ended last, the one just drawn, and
+	// only it, also when the queries wrapped around.
+	var cost frameCost
+	cost.queries[0].busy, cost.queries[1].busy = true, true
+	cost.next = 2
+	cost.ignoreGPU()
+	if !cost.queries[1].dropGPU || cost.queries[0].dropGPU {
+		t.Fatal("ignoreGPU did not mark the last frame ended, and only it")
+	}
+	cost.next = 0
+	cost.queries[3].busy = true
+	cost.ignoreGPU()
+	if !cost.queries[3].dropGPU {
+		t.Fatal("ignoreGPU missed the frame ended before the queries wrapped")
 	}
 }
 
