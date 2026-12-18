@@ -140,6 +140,45 @@ func TestStaleDownloadBuffering(t *testing.T) {
 	})
 }
 
+// TestEndBeforeSeekPassedOver checks that an end the pipeline said before
+// a seek, which its bus still held as the seek started, does not end the
+// video as it plays on from where it was sought.
+func TestEndBeforeSeekPassedOver(t *testing.T) {
+	eng, err := newEngine(source{data: rgbWebM})
+	if err != nil {
+		t.Skip(err)
+	}
+	defer eng.Close()
+	e := eng.(*gstEngine)
+	wait.Until(t, "the first picture", func() bool {
+		st, err := e.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st == media.Ready
+	})
+	var newEOS func(src uintptr) uintptr
+	var post func(el, msg uintptr) bool
+	lib := gstLib(t)
+	purego.RegisterLibFunc(&newEOS, lib, "gst_message_new_eos")
+	purego.RegisterLibFunc(&post, lib, "gst_element_post_message")
+	// Under mu, which the bus's reader takes for each message: it reads
+	// the end after the seek started.
+	e.mu.Lock()
+	post(e.pipe, newEOS(e.pipe))
+	e.seekLocked(0)
+	e.applyState()
+	e.mu.Unlock()
+	wait.Until(t, "the seek done", func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return !e.seeking && !e.seekSet
+	})
+	if st, _ := e.State(); st == media.Ended {
+		t.Fatal("an end said before the seek ended it")
+	}
+}
+
 // downloadBufferingOf asks a download buffer whether it buffers.
 func downloadBufferingOf(el uintptr) (busy, ok bool) {
 	q := gstQueryNewBuffering(gstFormatPercent)
