@@ -119,6 +119,9 @@ func TestWait(t *testing.T) {
 	if st != Restricted || err != nil {
 		t.Errorf("wait of restricted permission = %v, %v", st, err)
 	}
+	if got := Restricted.String(); got != "restricted" {
+		t.Errorf("Restricted.String() = %q, want %q", got, "restricted")
+	}
 
 	boom := errors.New("boom")
 	if _, err := wait(ctx, func() (Status, error) { return Unknown, boom }, time.Nanosecond); err != boom {

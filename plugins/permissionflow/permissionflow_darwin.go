@@ -344,11 +344,16 @@ func nsErrorText(nsErr objc.ID) error {
 	if nsErr == 0 {
 		return nil
 	}
-	p, _, _ := purego.SyscallN(poolPush)
-	defer purego.SyscallN(poolPop, p)
-	domain := goString(nsErr.Send(sel("domain")))
-	code := objc.Send[int](nsErr, sel("code"))
-	desc := goString(nsErr.Send(sel("localizedDescription")))
+	var (
+		domain string
+		code   int
+		desc   string
+	)
+	withPool(func() {
+		domain = goString(nsErr.Send(sel("domain")))
+		code = objc.Send[int](nsErr, sel("code"))
+		desc = goString(nsErr.Send(sel("localizedDescription")))
+	})
 	switch {
 	case domain != "" && desc != "":
 		return fmt.Errorf("permissionflow: %s (%s code %d)", desc, domain, code)
@@ -410,7 +415,10 @@ func request(ctx context.Context, p Permission) (Status, error) {
 		withPool(func() {
 			class("AVCaptureDevice").Send(sel("requestAccessForMediaType:completionHandler:"), mediaType(p), blk)
 		})
-		return waitRequestBlock(ctx, p, st, done, blk)
+		// The framework copies the block; drop our reference now so cancellation
+		// does not need to keep a goroutine waiting to release it.
+		blk.Release()
+		return waitRequest(ctx, st, done, func() (Status, error) { return check(p) })
 	case Calendars, Reminders:
 		modern := objc.Send[bool](class("EKEventStore"), sel("instancesRespondToSelector:"), sel("requestFullAccessToEventsWithCompletion:"))
 		keys := []string{"NSCalendarsUsageDescription"}
@@ -452,7 +460,8 @@ func request(ctx context.Context, p Permission) (Status, error) {
 				store.Send(sel("requestAccessToEntityType:completion:"), entityType(p), blk)
 			}
 		})
-		return waitRequestBlock(ctx, p, st, done, blk)
+		blk.Release()
+		return waitRequest(ctx, st, done, func() (Status, error) { return check(p) })
 	case Bluetooth:
 		if err := usageDescription("NSBluetoothAlwaysUsageDescription"); err != nil {
 			return st, err
@@ -475,11 +484,10 @@ func request(ctx context.Context, p Permission) (Status, error) {
 	}
 }
 
-func waitRequestBlock(ctx context.Context, p Permission, fallback Status, done <-chan error, blk objc.Block) (Status, error) {
+func waitRequest(ctx context.Context, fallback Status, done <-chan error, check func() (Status, error)) (Status, error) {
 	select {
 	case reqErr := <-done:
-		blk.Release()
-		st, err := check(p)
+		st, err := check()
 		if err != nil {
 			return st, err
 		}
@@ -488,11 +496,6 @@ func waitRequestBlock(ctx context.Context, p Permission, fallback Status, done <
 		}
 		return st, nil
 	case <-ctx.Done():
-		// Keep the block alive until macOS invokes the completion handler.
-		go func() {
-			<-done
-			blk.Release()
-		}()
 		return fallback, ctx.Err()
 	}
 }
