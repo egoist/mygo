@@ -219,6 +219,20 @@ func TestReviewFarBehindEditor(t *testing.T) {
 	}
 }
 
+func TestSingleLineSelection(t *testing.T) {
+	for _, cmd := range []Command{SortLines, SortLinesCaseInsensitive, ReverseLines, UniqueLines} {
+		t.Run(cmd.String(), func(t *testing.T) {
+			for _, text := range []string{"c\n[b\n]a\nc", "c\nb[b]b\na\nc", "c\n|b|\na\nc"} {
+				ct := newEditorTest(t, "", text)
+				if ct.st.Run(cmd) {
+					t.Errorf("%s changed %q", cmd, text)
+				}
+				ct.want(text)
+			}
+		})
+	}
+}
+
 // Line commands with whole-line selections, as Cmd+L makes, and with
 // adjacent carets.
 func TestReviewLineCommands(t *testing.T) {
