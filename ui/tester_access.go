@@ -25,6 +25,11 @@ type AccessInfo struct {
 	// it collapses, and to none of a face turned away (BackfaceHidden);
 	// its W and H 0 where none of it shows (Offscreen).
 	Bounds Rect
+	// UnclippedBounds is the element's box before those cuts: where the
+	// layout and the poses around it put it in the window, in DIPs, also
+	// where a scroll container or a clip hides it, or the window's edges
+	// cut it. Bounds is what shows of it.
+	UnclippedBounds Rect
 	// Checked is set on a check box, switch, radio button or menu item
 	// that is on, and on a toggle button pressed; Mixed in its place on
 	// one partly on.
@@ -123,8 +128,7 @@ func (t *Tester) AccessAll() []AccessInfo {
 	tree, shown := t.accessShown()
 	all := make([]AccessInfo, len(tree.Nodes))
 	for i := range tree.Nodes {
-		all[i] = accessInfo(tree, &tree.Nodes[i])
-		all[i].Bounds = shown[i]
+		all[i] = t.accessInfoAt(tree, shown, i)
 	}
 	return all
 }
@@ -134,10 +138,8 @@ func (t *Tester) AccessAll() []AccessInfo {
 func (t *Tester) accessFind(match func(n *platform.AccessNode) bool) (AccessInfo, bool) {
 	tree, shown := t.accessShown()
 	for i := range tree.Nodes {
-		if n := &tree.Nodes[i]; match(n) {
-			a := accessInfo(tree, n)
-			a.Bounds = shown[i]
-			return a, true
+		if match(&tree.Nodes[i]) {
+			return t.accessInfoAt(tree, shown, i), true
 		}
 	}
 	return AccessInfo{}, false
@@ -151,6 +153,15 @@ func (t *Tester) accessShown() (*platform.AccessTree, []Rect) {
 	defer func() { t.e.accessShown = nil }()
 	tree := t.e.accessTree()
 	return tree, shown
+}
+
+// accessInfoAt describes node i of tree, with shown, what shows of each
+// node (accessShown), as its Bounds.
+func (t *Tester) accessInfoAt(tree *platform.AccessTree, shown []Rect, i int) AccessInfo {
+	a := accessInfo(tree, &tree.Nodes[i])
+	a.UnclippedBounds = t.e.windowRect(a.Bounds)
+	a.Bounds = shown[i]
+	return a
 }
 
 // accessInfo describes n, a node of tree.
