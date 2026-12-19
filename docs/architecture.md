@@ -79,7 +79,7 @@ framework safely. Read it before changing anything under `internal/`.
 ├── single_instance.go  RequestSingleInstanceLock: a lock file, command lines over a Unix socket
 ├── dev.go signal_*.go  IsDev, the `mygo dev` ready signal, quitting on SIGINT/SIGTERM
 ├── backend_*.go        picks the backend per GOOS
-├── apptest/            an app's own tests on internal/fake: Run for TestMain, dialogs answered, effects recorded
+├── apptest/            an app's own tests on internal/fake: Run for TestMain, Install for headless App.Run, dialogs answered, effects recorded
 ├── internal/
 │   ├── platform/       the contract every backend implements
 │   ├── darwin/         macOS: AppKit + WKWebView through the Objective-C runtime
@@ -6491,7 +6491,7 @@ Native library and shader generation commands are listed in [AGENTS.md](../AGENT
 | suite | command | covers |
 |---|---|---|
 | core | `go test .` | lifecycle, quit, documents, IPC, channels, events, Eval, protocol, frontend URLs and serving, menus, trust, single instance, dev ready signal (fake backend); `go test -run '^$' -bench .` measures the Go side of IPC and custom schemes |
-| app tests | `go test ./apptest` | `apptest`, which runs an app's own tests on the fake backend, through a tiny mail app: dialogs answered in order and canceled without an answer, with their windows; notifications in order, clicked; the badge; URLs opened; windows created; `Reset` |
+| app tests | `go test ./apptest` | `apptest`, which runs an app's own tests on the fake backend, through a tiny mail app: dialogs answered in order and canceled without an answer, with their windows; notifications in order, clicked; the badge; URLs opened; windows created; `Reset`; `Install` running `App.Run` headlessly with 60 Hz frames driven over `plugins/automation` |
 | generator | `go test ./internal/tsgen` | TS output, json/v2 rules, source lookup; type-checks the output with `tsc` when `bun install` was run |
 | CLI | `go test ./cmd/mygo` | config, Info.plist, icons, universal binaries, template, dev launch/ready/stop (the test binary plays the app), watcher and `go list` inputs, the console's output (replayed as a terminal shows it), resources (platform directories, universal pairs, exclusions, staging, conflicts, dev placement; builds for every OS), frontend embedding (compiles an app with the overlay), `.DS_Store` against a dmgbuild golden file, a real DMG (`hdiutil`); builds and tools are skipped with `-short` |
 | runtime | `bun run test` | the injected runtime, `mygo-runtime` and the plugins' packages (against a fake Go side on the real runtime, `plugins/fake-go.ts`) |
@@ -6519,10 +6519,14 @@ like a real program.
 An app's own tests do the same through package `apptest`, which wraps
 `internal/fake` rather than exporting it, so that the fake stays free to
 change: its API speaks `mygo`'s types (`OpenDialogOptions`,
-`MessageResult`, `NotificationOptions`, `*Window`). `apptest.Run` makes
-the fake the backend through `internal/appbackend`, which holds the
-`sync.Once` and the variable that `backend()` reads: `mygo` calls nothing
-of `apptest`, so apps link what they linked before. It answers dialogs
+`MessageResult`, `NotificationOptions`, `*Window`). `apptest.Install` and
+`apptest.Run` make the fake the backend through `internal/appbackend`, which
+holds the `sync.Once` and the variable that `backend()` reads: `mygo` calls
+nothing of `apptest`, so apps link what they linked before. Both enable
+demand-driven 60 Hz frame ticking (`fake.Backend.FrameRate`) so windows of
+native UI draw requested frames and settle cleanly without a display server;
+`Install` leaves the app's own `App.Run` and quit behavior intact so built
+binaries can run headlessly under `plugins/automation`. It answers dialogs
 through the fake's `OnOpenDialog`, `OnSaveDialog` and `OnMessageBox`, and
 finds a dialog's `*Window` by the order in which the fake made native
 windows and `App.OnWindowCreated` reported them, as one function

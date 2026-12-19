@@ -25,10 +25,14 @@ func init() {
 		a := newApp()
 		surface.Automate = a.attached
 		mygo.App.WhenReady(func() {
-			close(a.ready)
-			if path := os.Getenv("MYGO_AUTOMATION"); path != "" {
-				a.listen(path)
-			}
+			// Listen on the next turn so the app's own WhenReady callbacks
+			// finish creating initial windows before clients can connect.
+			mygo.App.WhenReady(func() {
+				close(a.ready)
+				if path := os.Getenv("MYGO_AUTOMATION"); path != "" {
+					a.listen(path)
+				}
+			})
 		})
 		return
 	}
@@ -42,9 +46,13 @@ func init() {
 	// a.targets until the listener starts below.
 	surface.Automate = a.attached
 	mygo.App.WhenReady(func() {
-		if a.listen(path) {
-			close(a.ready)
-		}
+		// Listen on the next turn so the app's own WhenReady callbacks
+		// finish creating initial windows before clients can connect.
+		mygo.App.WhenReady(func() {
+			if a.listen(path) {
+				close(a.ready)
+			}
+		})
 	})
 }
 

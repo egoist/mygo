@@ -50,6 +50,11 @@ A socket left at the path by an app that ended without closing it is
 replaced; one that another app listens on is not, nor a file that is no
 socket. The app removes its socket when it quits.
 
+To run the built binary in CI without a display server, call
+`apptest.Install` before `App.Run` in the same build-tagged file (see
+[Testing](../native.md#testing)): `App.Run` then runs on the fake desktop,
+pumping events and drawing requested frames at 60 Hz until the app quits.
+
 
 ## On phones
 

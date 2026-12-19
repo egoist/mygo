@@ -30,9 +30,14 @@ var ErrNoReply = errors.New("fake: no reply")
 type Backend struct {
 	h      platform.AppHandler
 	mainID atomic.Uint64 // set by Init, read from any goroutine
-	signal chan struct{}
-	wake   chan struct{}
-	quit   chan struct{}
+	signal   chan struct{}
+	wake     chan struct{}
+	quit     chan struct{}
+	frameReq chan struct{}
+	// FrameRate, when positive, makes Run draw frames for open surfaces
+	// that called RequestFrame, paced to at most FrameRate frames per
+	// second and idle when no surface asked for one.
+	FrameRate float64
 	// IgnoresQuit makes Quit leave the event loop running, as AppKit's
 	// has been seen to; Quits counts the calls.
 	IgnoresQuit bool
@@ -209,10 +214,11 @@ type storedSecret struct {
 // New creates a fake backend.
 func New() *Backend {
 	return &Backend{
-		signal:  make(chan struct{}, 1),
-		wake:    make(chan struct{}, 1),
-		quit:    make(chan struct{}),
-		hotkeys: map[int]string{},
+		signal:   make(chan struct{}, 1),
+		wake:     make(chan struct{}, 1),
+		quit:     make(chan struct{}),
+		frameReq: make(chan struct{}, 1),
+		hotkeys:  map[int]string{},
 	}
 }
 
@@ -234,16 +240,110 @@ func (b *Backend) Init(h platform.AppHandler, _ platform.AppOptions) error {
 }
 
 func (b *Backend) Run() error {
+	var interval time.Duration
+	if b.FrameRate > 0 {
+		interval = time.Duration(float64(time.Second) / b.FrameRate)
+	}
+	var (
+		timer     *time.Timer
+		timerC    <-chan time.Time
+		lastFrame time.Time
+	)
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	scheduleFrame := func() {
+		if interval <= 0 || timer != nil {
+			return
+		}
+		var wait time.Duration
+		if !lastFrame.IsZero() {
+			if rem := interval - time.Since(lastFrame); rem > 0 {
+				wait = rem
+			}
+		}
+		timer = time.NewTimer(wait)
+		timerC = timer.C
+	}
+	drawFrames := func() {
+		timer = nil
+		timerC = nil
+		// Drain frameReq before ticking; any request made during a frame
+		// is caught by tickFrames returning true and arms the next tick.
+		select {
+		case <-b.frameReq:
+		default:
+		}
+		lastFrame = time.Now()
+		if b.tickFrames() {
+			scheduleFrame()
+		}
+	}
+
 	b.h.Ready()
 	for {
+		// Check quit first so continuous frames or signals cannot starve it.
+		if b.isQuit() {
+			return nil
+		}
 		select {
 		case <-b.quit:
 			return nil
 		case <-b.signal:
 			b.h.Dispatch()
 		case <-b.wake:
+		case <-b.frameReq:
+			if interval > 0 {
+				scheduleFrame()
+			}
+		case <-timerC:
+			drawFrames()
 		}
 	}
+}
+
+func (b *Backend) isQuit() bool {
+	select {
+	case <-b.quit:
+		return true
+	default:
+		return false
+	}
+}
+
+func (b *Backend) requestFrame() {
+	if b.frameReq == nil {
+		return
+	}
+	select {
+	case b.frameReq <- struct{}{}:
+	default:
+	}
+}
+
+// tickFrames draws one frame for each open window whose surface asked for
+// one, and reports whether any open surface still has a frame requested.
+func (b *Backend) tickFrames() bool {
+	for _, w := range b.Windows() {
+		if b.isQuit() {
+			return false
+		}
+		if w.IsClosed() || w.surface == nil {
+			continue
+		}
+		w.surface.Frame()
+	}
+	if b.isQuit() {
+		return false
+	}
+	for _, w := range b.Windows() {
+		if !w.IsClosed() && w.surface != nil && w.surface.FrameRequested() {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *Backend) Quit() {
@@ -2050,6 +2150,17 @@ func (s *Surface) RequestFrame() {
 	s.mu.Lock()
 	s.requests++
 	s.mu.Unlock()
+	if s.w != nil && s.w.b != nil {
+		s.w.b.requestFrame()
+	}
+}
+
+// FrameRequested reports whether the content asked for a frame that has not
+// been drawn yet.
+func (s *Surface) FrameRequested() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests > 0
 }
 
 func (s *Surface) PresentPixels(pix []byte, stride, width, height int) {

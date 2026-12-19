@@ -806,7 +806,8 @@ func (h *windowHost) ready() {
 // preparesGPU reports whether what the GPU renderer needs is made off the
 // main thread (prepareGPU).
 func (h *windowHost) preparesGPU() bool {
-	return prepareGPU != nil && h.conn.Post != nil && os.Getenv("MYGO_GPU") != "0"
+	return prepareGPU != nil && h.conn.Post != nil && os.Getenv("MYGO_GPU") != "0" &&
+		h.conn.Surface.Native() != (platform.SurfaceNative{})
 }
 
 // waitGPU reports whether the frame draws in memory while what the GPU
