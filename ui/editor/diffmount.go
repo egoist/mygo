@@ -46,6 +46,7 @@ func DiffView(d *DiffState) ui.Element {
 		d.eds[i].beforeParts = nil
 	}
 	d.findMirrored = false
+	d.pointerIn = false
 	opts := func(i int) func() options {
 		return func() options {
 			o := d.sideOptions(i == 0)
@@ -137,6 +138,17 @@ func DiffView(d *DiffState) ui.Element {
 		}
 		return d.eds[1].onScroll(dx, dy)
 	})
+	// Hover anywhere over the viewer (either side, the divider, a separator
+	// or a bar) keeps its shared scroll bars visible.
+	root.OnHover(func(in bool) {
+		if d.mounts != mount || d.pointerIn == in {
+			return
+		}
+		d.pointerIn = in
+		for i := range d.eds {
+			d.eds[i].update()
+		}
+	})
 	ui.OnCleanup(func() {
 		if d.mounts != mount {
 			return
@@ -145,6 +157,7 @@ func DiffView(d *DiffState) ui.Element {
 			d.unwatch()
 			d.unwatch = nil
 		}
+		d.pointerIn = false
 		d.c, d.root = nil, ui.Element{}
 		// The parts' owners go with the one they were made under.
 		d.elems, d.owner = nil, nil

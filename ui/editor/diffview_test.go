@@ -1335,6 +1335,123 @@ func TestDiffScrollbarsKeptAndHidden(t *testing.T) {
 	}
 }
 
+// The diff's shared vertical scroll bar shows while the pointer is anywhere
+// over the diff viewer: on the old side, the divider, a collapsed-region
+// separator, or the find bar, and hides once the pointer leaves.
+func TestDiffScrollbarsOnHover(t *testing.T) {
+	column := func(tt *ui.Tester, w, h int) []uint32 {
+		img := tt.Image()
+		s := img.Bounds().Dx() / w
+		var px []uint32
+		for y := range h * s {
+			for x := (w - scrollbarWidth) * s; x < w*s; x++ {
+				c := img.RGBAAt(x, y)
+				px = append(px, uint32(c.R)<<24|uint32(c.G)<<16|uint32(c.B)<<8|uint32(c.A))
+			}
+		}
+		return px
+	}
+
+	var a []string
+	for i := range 200 {
+		a = append(a, "line "+strconv.Itoa(i))
+	}
+	b := append([]string(nil), a...)
+	b[100] = "changed"
+	away := ui.Point{X: -10, Y: -10}
+
+	// Split layout: hovering or scrolling the old (left) side or the divider
+	// keeps the right side's shared vertical scroll bar visible.
+	t.Run("split", func(t *testing.T) {
+		d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b, "\n")), Layout: DiffSplit, ExpandUnchanged: true}
+		tt := ui.NewTester(func() { DiffView(d).Style(fillStyle) }, 800, 400)
+		defer tt.Close()
+
+		tt.MoveTo(away)
+		none := column(tt, 800, 400)
+
+		left := ui.Point{X: 150, Y: 200}
+		tt.MoveTo(left)
+		atLeft := column(tt, 800, 400)
+		if slices.Equal(atLeft, none) {
+			t.Error("vertical thumb did not show with pointer over the old side")
+		}
+
+		tt.Scroll(left, 0, 600)
+		if d.ScrollY() <= 0 {
+			t.Fatal("scrolling on the old side did not move ScrollY")
+		}
+		if slices.Equal(column(tt, 800, 400), atLeft) {
+			t.Error("vertical thumb did not move when scrolling from the old side")
+		}
+
+		tt.MoveTo(ui.Point{X: 400, Y: 200})
+		if slices.Equal(column(tt, 800, 400), none) {
+			t.Error("vertical thumb did not show with pointer over the divider")
+		}
+
+		tt.MoveTo(away)
+		if !slices.Equal(column(tt, 800, 400), none) {
+			t.Error("vertical thumb stayed visible after the pointer left")
+		}
+	})
+
+	// Both layouts: hovering a collapsed-region separator or the find bar
+	// keeps the vertical scroll bar visible.
+	b2 := append([]string(nil), a...)
+	for i := 40; i < len(b2); i += 10 {
+		b2[i] = "changed " + strconv.Itoa(i)
+	}
+	for _, tc := range []struct {
+		name   string
+		layout DiffLayout
+	}{
+		{"split-parts", DiffSplit},
+		{"unified-parts", DiffUnified},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sepEl ui.Element
+			d := &DiffState{Old: NewBuffer(strings.Join(a, "\n")), New: NewBuffer(strings.Join(b2, "\n")), Layout: tc.layout}
+			d.RenderSeparator = func(sep ui.Element, s *DiffSeparator) {
+				if !sepEl.Valid() {
+					sepEl = sep
+				}
+				DefaultSeparator(sep, s)
+			}
+			tt := ui.NewTester(func() { DiffView(d).Style(fillStyle) }, 800, 300)
+			defer tt.Close()
+
+			tt.MoveTo(away)
+			none := column(tt, 800, 300)
+
+			if !sepEl.Valid() {
+				t.Fatal("setup produced no separator")
+			}
+			tt.MoveTo(sepEl.Bounds().Center())
+			if slices.Equal(column(tt, 800, 300), none) {
+				t.Error("vertical thumb did not show with pointer over a separator")
+			}
+
+			d.Find("changed")
+			tt.MoveTo(away)
+			noneWithFind := column(tt, 800, 300)
+			closeBtn, ok := tt.Find("Close")
+			if !ok {
+				t.Fatal("find bar Close button not found")
+			}
+			tt.MoveTo(closeBtn.Center())
+			if slices.Equal(column(tt, 800, 300), noneWithFind) {
+				t.Error("vertical thumb did not show with pointer over the find bar")
+			}
+
+			tt.MoveTo(away)
+			if !slices.Equal(column(tt, 800, 300), noneWithFind) {
+				t.Error("vertical thumb stayed visible after the pointer left")
+			}
+		})
+	}
+}
+
 // Unchanged lines collapsed into a separator are at the separator's top,
 // before the first change, between changes and after the last, on both
 // sides of both layouts; past the last line is the height of the diff.

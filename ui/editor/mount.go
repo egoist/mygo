@@ -960,6 +960,7 @@ func (ed *editor) overlayKey() uint64 {
 	h.f32(ed.contentWidth())
 	ed.hashSticky(h)
 	h.bool(ed.pointerIn)
+	h.bool(ed.barsHovered())
 	h.int(int(ed.region))
 	h.bool(ed.scrollbar.active)
 	h.bool(ed.scrollbar.horizontal)
