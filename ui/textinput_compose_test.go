@@ -244,6 +244,8 @@ func TestClientCompositionCommittedOnBlur(t *testing.T) {
 // what it shows answers from the box the marked text gives it, the caret
 // inside: not from the narrower box it had, which the caret is out of,
 // and where the input method put its candidates at the screen's corner.
+// The caret the edit tells the platform at once is the one the frame
+// tells too.
 func TestComposingBoundsBeforeTheFrame(t *testing.T) {
 	v := NewSignal("")
 	composing := NewSignal("")
@@ -266,10 +268,14 @@ func TestComposingBoundsBeforeTheFrame(t *testing.T) {
 		caret := platform.TextRange{Start: len(s), End: len(s)}
 		c.SetMarkedText(nil, s, caret)
 		b, _, ok := c.BoundsForRange(caret)
+		told := tt.TextInputState().Caret
 		tt.Frame()
 		want, _, wantOK := c.BoundsForRange(caret)
 		if !wantOK || !ok || b != want {
 			t.Fatalf("composing %q: the caret's bounds before the frame %+v (%v), want %+v (%v) as after it", s, b, ok, want, wantOK)
+		}
+		if after := tt.TextInputState().Caret; told != after {
+			t.Fatalf("composing %q: the caret told before the frame %+v, want %+v as after it", s, told, after)
 		}
 	}
 }

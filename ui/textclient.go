@@ -228,10 +228,12 @@ func (a *clientEditor) inputState() platform.TextInputState {
 	return st
 }
 
-// changed shows what the client changed: the text input's state follows.
+// changed shows what the client changed: the text input's state follows,
+// from the layout of what changed (settle).
 func (a *clientEditor) changed() {
 	a.e.mark(a.id, dirtyAccess)
 	a.e.wake()
+	a.settle()
 	a.e.updateTextInput()
 }
 
@@ -366,12 +368,13 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 }
 
 // settle lays out what changed since the last frame before the platform
-// asks where the text is. An input method asks where it composes as soon
-// as it marked text, before the frame that lays the marked text out: an
-// element whose size follows its text, as a field that widens as it is
-// typed in, would answer from the box it had before, the caret outside
-// it, and the input method would put its candidates at the screen's
-// corner.
+// is told or asks where the text is. An input method asks where it
+// composes as soon as it marked text, before the frame that lays the
+// marked text out: an element whose size follows its text, as a field
+// that widens as it is typed in, would answer from the box it had before,
+// the caret outside it, and the input method would put its candidates at
+// the screen's corner. The state the edit's changed tells the platform
+// (its Caret, which phones' hosts read) comes from that layout too.
 func (a *clientEditor) settle() {
 	e := a.e
 	if e.inFrame || e.closed || e.closing || e.laidW <= 0 || e.laidH <= 0 || !e.needsLayout() {
