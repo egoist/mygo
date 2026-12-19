@@ -81,7 +81,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	// These rows need no parsing, style updates or width lookups.
 	for _, row := range rows.cur[:keep] {
 		row.pass = st.pass
-		for _, cell := range row.kids.Peek() {
+		for _, cell := range row.kidRows() {
 			cell.pass = st.pass
 		}
 	}
@@ -138,7 +138,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 		for _, row := range rows.cur[keep:] {
 			if row.pass != st.pass {
 				delete(r.kidMap, row.key)
-				for _, cell := range row.kids.Peek() {
+				for _, cell := range row.kidRows() {
 					delete(ts.cells, cell)
 				}
 			}
@@ -192,7 +192,7 @@ func (st *viewState) table(r *blockRow) {
 	ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
 		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
 		grid.Children(func() {
-			ui.For(r.kids, rowKey, func(row *blockRow) {
+			ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 				header := row.key.header
 				el := ui.Row().Role(ui.RoleRow).Style(style.Dynamic(func() style.Attr {
 					s := style.Align(style.Stretch)
@@ -210,7 +210,7 @@ func (st *viewState) table(r *blockRow) {
 					}
 				})
 				el.Children(func() {
-					ui.For(row.kids, rowKey, func(cell *blockRow) {
+					ui.For(kidsSignal(row), rowKey, func(cell *blockRow) {
 						role := ui.RoleCell
 						if header {
 							role = ui.RoleColumnHeader
