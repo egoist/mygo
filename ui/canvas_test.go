@@ -225,3 +225,59 @@ func TestCanvasKeepsMasks(t *testing.T) {
 		}
 	}
 }
+
+// TestCanvasDrawnOnceAsAtlasesMakeRoom checks that a canvas drawn once
+// shows its shapes and text when the frame that draws it fills the glyph
+// atlases every window shares: the engine makes room and paints the frame
+// again (engine.paint), which draws the canvas again though its Draw
+// function draws it only the first time.
+func TestCanvasDrawnOnceAsAtlasesMakeRoom(t *testing.T) {
+	draw := func(cp *Painter) {
+		canvasArc(cp, 20, 180, 70, 100, 20, 12, style.RGB(200, 0, 0))
+		cp.Text(cp.ShapeText("Hello", style.FontSize(24), 0), 10, 90, style.RGB(0, 0, 0))
+	}
+	ref := NewTester(func() {
+		Box().Style(style.Width(s(200)), style.Height(s(100)), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
+			draw(p)
+		})
+	}, 200, 100)
+	want := bytes.Clone(ref.Image().Pix)
+
+	cv := NewCanvas(200, 100)
+	drawn, fill := false, false
+	size := float32(40)
+	var drawer, filler Element
+	tt := NewTester(func() {
+		drawer = Box().Style(style.Width(s(200)), style.Height(s(100)), style.Background(style.RGB(255, 255, 255))).Draw(func(p *Painter, r Rect) {
+			if fill && !drawn {
+				drawn = true
+				cv.Draw(p, draw)
+			}
+			p.Image(cv.Bitmap(), r, FillBox)
+		})
+		// Text of new sizes, which fills the atlases in the frame that
+		// draws the canvas.
+		filler = Box().Style(style.Width(s(200)), style.Height(s(100))).Draw(func(p *Painter, r Rect) {
+			if !fill {
+				return
+			}
+			for range 3 {
+				size += 23
+				for c := '!'; c <= '~'; c++ {
+					p.Text(p.ShapeText(string(c), style.FontSize(size), 0), r.X, r.Y, style.RGB(0, 0, 0))
+				}
+			}
+		})
+	}, 200, 200)
+	gen := tt.e.text.MaskAtlas.Generation()
+	fill = true
+	drawer.Repaint()
+	filler.Repaint()
+	tt.Frame()
+	if tt.e.text.MaskAtlas.Generation() == gen {
+		t.Skip("the atlases never made room")
+	}
+	if got := tt.Image().Pix[:4*200*100]; !bytes.Equal(got, want) {
+		t.Error("drawn as the atlases made room, the canvas shows something else")
+	}
+}

@@ -74,6 +74,7 @@ func (e *engine) paint() {
 		if e.paths != nil {
 			e.paths.spill.beginPaint()
 		}
+		e.canvasRedo, e.canvasDraws = e.canvasDraws, e.canvasRedo[:0]
 		cur.Reset(pw, ph, scene.Color{})
 		// What it copies of the last scene, it notes for the renderers'
 		// Differs (scene.Scene.Kept), which then compare only what it
@@ -135,6 +136,10 @@ func (e *engine) paint() {
 			// A text's handles, over all of it.
 			e.touch.paintTop(&e.painter)
 		}
+		if len(e.canvasRedo) > 0 {
+			// Painted again, the frame draws again the canvases it drew.
+			e.redrawCanvases()
+		}
 		if e.paths != nil && len(e.paths.spill.layers) > 0 {
 			// The layers of paths drawn on the CPU hold what they drew.
 			e.finishSpills()
@@ -157,6 +162,10 @@ func (e *engine) paint() {
 		e.text.MakeRoom()
 		reuse = false
 	}
+	// What they drew keeps no canvas or closure alive.
+	clear(e.canvasDraws)
+	clear(e.canvasRedo)
+	e.canvasDraws, e.canvasRedo = e.canvasDraws[:0], e.canvasRedo[:0]
 	e.text.EndFrame()
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}

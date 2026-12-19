@@ -609,8 +609,13 @@ type engine struct {
 	// paints, which go on once it painted: painting clears what it marked.
 	painting   bool
 	paintMarks []paintMark
-	now        time.Time
-	closed     bool
+	// canvasDraws are the canvases drawn as the paint's try painted, each
+	// with how to draw it again, and canvasRedo those of the try before:
+	// a try that paints again, as the atlases filled, draws again those
+	// its Draw functions do not, as one that draws its canvas once.
+	canvasDraws, canvasRedo []canvasDraw
+	now                     time.Time
+	closed                  bool
 	// closing says the window closed during a frame, as a close button's
 	// Draw or a layout callback closing it, or during an event, as a
 	// click's handler closing it where the window closes at once (GTK):
