@@ -206,7 +206,9 @@ func (st *slider) view() {
 			}
 		}).Children(func() {
 			ui.Box().Style(track).Focusable().Role(ui.RoleSlider).Label("Effort").
-				Access(func(n *platform.AccessNode) { n.Value = levels[st.level] }).
+				Access(func(n *platform.AccessNode) {
+					n.Value, n.Min, n.Max, n.Now, n.Step = levels[st.level], 0, galaxy, float64(st.level), 1
+				}).
 				OnKey(st.key).OnPointer(st.pointer)
 		})
 	})
