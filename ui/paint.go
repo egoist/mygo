@@ -13,8 +13,8 @@ import (
 // continuousCorners curves rounded corners as Apple does, on macOS.
 const continuousCorners = runtime.GOOS == "darwin"
 
-// atlasesMoved reports whether the glyph atlases every window shares made
-// room (System.MakeRoom) since the last frame painted: its glyphs refer
+// atlasesMoved reports whether the glyph atlases every window shares grew
+// or were repacked since the last frame painted: its glyphs refer
 // to where they were then, which may hold others now.
 func (e *engine) atlasesMoved() bool {
 	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
