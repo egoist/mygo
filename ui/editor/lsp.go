@@ -102,6 +102,9 @@ type Inlay struct {
 	// Ellipsis shortens trailing text to the room left on its last display
 	// row rather than wrapping it onto another row. Empty disables elision.
 	Ellipsis string
+	// Color paints the text instead of the muted default, as a diagnostic
+	// message shows in its severity's color. The zero color keeps the default.
+	Color style.Color
 }
 
 // completions is the list of completions the editor shows.
@@ -517,7 +520,7 @@ func (ed *editor) setInlays(hints []Inlay) {
 		if h.Trailing {
 			kind = inlayTrailing
 		}
-		ed.view.inlays = append(ed.view.inlays, inlay{at: h.Offset, text: h.Text, kind: kind, suffix: h.Suffix, ellipsis: h.Ellipsis})
+		ed.view.inlays = append(ed.view.inlays, inlay{at: h.Offset, text: h.Text, kind: kind, suffix: h.Suffix, ellipsis: h.Ellipsis, color: h.Color})
 	}
 	sortInlays(ed.view.inlays)
 	ed.view.inlaysChanged(old)
