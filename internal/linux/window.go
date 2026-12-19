@@ -1498,7 +1498,7 @@ func (w *window) checkDragStart(x, y float64, state uint32) bool {
 	if w.layer {
 		// The compositor moves toplevels only: a layer surface follows the
 		// pointer itself.
-		w.layerMove = &layerMove{edge: -1, start: w.layerBounds()}
+		w.startLayerMove(-1)
 		return w.moveLayer(x, y, state)
 	}
 	w.beginMove()
@@ -1841,7 +1841,7 @@ func (w *window) edgeEvent(event ptr, typ int32) bool {
 		case w.press.button != 1:
 		case w.layer:
 			// As a move: the compositor resizes toplevels only.
-			w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}
+			w.startLayerMove(edge)
 		default:
 			if s := w.gdkSurface(); s != 0 {
 				gdkToplevelBeginResize(s, edge, w.press.device, int32(w.press.button), sx, sy, w.press.time)

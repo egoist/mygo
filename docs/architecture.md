@@ -2892,7 +2892,10 @@ as in Tauri:
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
-  Wayland reports for no other window. GTK draws no shadow around it
+  Wayland reports for no other window. A resize stops the edges it moves
+  at the work area of the surface's output (`layerResize`), as window
+  managers stop a toplevel's, which under Wayland, whose compositors keep
+  the work area to themselves, is the whole output. GTK draws no shadow around it
   (`useCSD`), whose edges would resize nothing. `SetContentBounds` sizes
   it as `SetBounds` does, and `SetAlwaysOnTop(false)` leaves it above:
   gtk-layer-shell turns no layer surface back into a window.
