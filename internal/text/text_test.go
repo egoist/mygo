@@ -596,6 +596,101 @@ func TestMakeRoomKeepsRecentGlyphsWithinBudget(t *testing.T) {
 	}
 }
 
+func TestTrimAtlasesKeepsRecentGlyphs(t *testing.T) {
+	s := newSystem()
+	e := &squareEngine{color: true}
+	s.eng = e
+	f := e.font(Style{})
+	// More than half a 1024×1024 atlas, the limit for shrinking it.
+	paintPage(s, f, 0, 1300)
+	a := s.ColorAtlas
+	gen := a.Generation()
+	s.TrimAtlases()
+	if a.W != 2048 || a.Generation() != gen {
+		t.Fatalf("trimmed an atlas still in use to %d×%d", a.W, a.H)
+	}
+	// Mark the last pixel of the glyph that will move to the first shelf.
+	lastPixel := func() []byte {
+		g := s.Glyph(f, 1299, 1, 0, 0, false, true)
+		i := ((int(g.Y+g.H)-1)*a.W + int(g.X+g.W) - 1) * a.BPP
+		return a.Pix[i : i+4]
+	}
+	want := []byte{1, 2, 3, 4}
+	copy(lastPixel(), want)
+	for range keptGlyphFrames {
+		paintPage(s, f, 1299, 1)
+	}
+	s.TrimAtlases()
+	if a.W != 1024 || a.H != 1024 || cap(a.Pix) != keptAtlasBytes || len(s.glyphs) != 1 {
+		t.Fatalf("idle: %d×%d, %d bytes, %d glyphs", a.W, a.H, cap(a.Pix), len(s.glyphs))
+	}
+	gen = a.Generation()
+	s.TrimAtlases()
+	if a.Generation() != gen {
+		t.Error("the atlas at the budget was repacked again")
+	}
+	drawn := e.drawn
+	paintPage(s, f, 1299, 1)
+	if got := lastPixel(); !slices.Equal(got, want) {
+		t.Errorf("moved color glyph ends in %v, want %v", got, want)
+	}
+	if e.drawn != drawn {
+		t.Error("rasterized the recent glyph again")
+	}
+	paintPage(s, f, 1298, 1)
+	if e.drawn != drawn+1 {
+		t.Error("an evicted glyph was still cached")
+	}
+}
+
+// A thin run takes little area but must still fit with its padding.
+func TestTrimAtlasWideRun(t *testing.T) {
+	s := newSystem()
+	a := scene.NewAtlas(4, 4096, 4096)
+	s.ColorAtlas = a
+	x, y, _ := a.Alloc(1024, 1)
+	a.Put(x, y, 1024, 1, make([]byte, 4096), 4096)
+	s.runs[runKey{}] = &atlasEntry{
+		OK: true, Subpixel: true, X: uint16(x), Y: uint16(y), W: 1024, H: 1,
+	}
+	s.EndFrame()
+	s.TrimAtlases()
+	if a.W != 2048 || a.H != 2048 || len(s.runs) != 1 {
+		t.Fatalf("trimmed to %d×%d with %d runs", a.W, a.H, len(s.runs))
+	}
+	gen := a.Generation()
+	s.TrimAtlases()
+	if a.Generation() != gen || len(s.runs) != 1 {
+		t.Error("failed shrink changed the atlas or its cache")
+	}
+}
+
+func TestTrimAtlasesKeepsLastingMasks(t *testing.T) {
+	s := newSystem()
+	s.MaskAtlas = scene.NewAtlas(1, 4096, 4096)
+	var calls int
+	for range 2 {
+		s.BeginFrame()
+		s.Mask(1, square(50, 1, &calls))
+		s.Mask(2, square(10, 2, &calls))
+		s.EndFrame()
+	}
+	s.BeginFrame()
+	s.Mask(2, square(10, 2, &calls))
+	s.Mask(3, square(10, 3, &calls))
+	s.EndFrame()
+	s.TrimAtlases()
+	if len(s.transient) != 0 || len(s.masks) != 1 {
+		t.Fatalf("idle: %d transient masks, %d lasting", len(s.transient), len(s.masks))
+	}
+	s.BeginFrame()
+	calls = 0
+	if g := s.Mask(2, square(10, 2, &calls)); calls != 0 || !g.OK || s.maskPixel(g) != 2 {
+		t.Errorf("last frame's lasting mask: %+v, %d draws", g, calls)
+	}
+	s.EndFrame()
+}
+
 // What a frame draws many times counts once in the room it needs: an atlas
 // that grew by every use of a glyph took 2048×2048 pixels, 16 MB of memory and
 // as much of the GPU's, for 24 paragraphs that fill 3% of it.

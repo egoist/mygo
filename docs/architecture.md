@@ -5235,6 +5235,10 @@ closed window is retained.
   and height of missing bitmaps as well as their area, so long thin
   paths fit on the repaint too. The first glyph can grow an empty atlas
   immediately, without invalidating anything already painted.
+  At idle, `System.TrimAtlases` halves each shared atlas larger than 4 MiB
+  while the last 360 frames' glyphs and runs and the last frame's lasting
+  masks fit in half the smaller area. A shrink changes the generation,
+  so even a frame waiting to be shown paints again with the new positions.
 - **Renderers.** `internal/gpu` turns a scene into instanced quads, in
   batches that share a scissor rectangle and an image, for a
   shader that computes the signed distance to rounded rectangles, Evan

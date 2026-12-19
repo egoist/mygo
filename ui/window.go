@@ -397,11 +397,20 @@ func (h *windowHost) idle() {
 		h.armIdle(frameIdle - since)
 		return
 	}
+	// A nested event loop can run idle during another window's frame.
+	// Don't move glyphs while that frame still uses their coordinates.
+	for _, c := range current {
+		if c.e != nil && c.e.inFrame && c.e.text == h.e.text {
+			h.armIdle(frameIdle)
+			return
+		}
+	}
 	h.e.tidy()
 	h.e.restStyles()
 	h.soft.Release()
 	if h.e.text != nil {
 		h.e.text.ReleaseShaping()
+		h.e.text.TrimAtlases()
 	}
 	if r, ok := h.gpu.(idleTrimmer); ok {
 		r.TrimIdle()
@@ -649,6 +658,11 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		defer func() { h.framing = false }()
 		h.size()
 		again, n := h.deferred, h.presents
+		if (h.unshown || again) && e.atlasesMoved() {
+			// Another window may have repacked the shared atlases while
+			// this frame waited to show. Its glyphs have moved.
+			e.markAll(dirtyPaint)
+		}
 		e.frame(at)
 		if (h.unshown || again && h.presents == n) && h.last != nil {
 			h.present(h.last)
