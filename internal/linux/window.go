@@ -244,6 +244,14 @@ const windowCSS = `window.mygo-transparent, window.mygo-transparent > contents {
 popover.mygo-flyout, popover.mygo-flyout > contents { background: none; padding: 0; margin: 0; border: none; box-shadow: none; border-radius: 0; }
 popover.mygo-flyout > arrow { background: none; border: none; }`
 
+// windowShapeCSS squares the corners of transparent windows, whose content
+// draws its own shape. It is a sheet of its own, at the user's priority:
+// themes and the user's gtk.css (KDE's kde_window_geometry.css is one) set
+// the border-radius of every window, rounding the top corners of a window
+// that draws its own square ones, and rules at the application's priority
+// lose to them.
+const windowShapeCSS = `window.mygo-transparent, window.mygo-transparent > contents { border-radius: 0; }`
+
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
 	if !o.Surface {
 		if err := webKit(); err != nil {
@@ -251,6 +259,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		}
 	}
 	styleOnce(windowCSS)
+	styleOnceAt(windowShapeCSS, priorityUser)
 	b.nextID++
 	w := &window{b: b, id: b.nextID, h: h, opts: o, autoHideMenu: o.AutoHideMenu}
 	w.x, w.y = int32(o.X), int32(o.Y)
