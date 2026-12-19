@@ -90,8 +90,10 @@ type ListElement[T any, K comparable] struct {
 	focus *Signal[bool]
 	// keep shows the chosen rows in the accent without the focus too
 	// (KeepAccent).
-	keep     bool
-	rowStyle style.Attr
+	keep bool
+	// rowStyle is the list's own row style (a tree's Prefix changes it),
+	// and rows RowStyle's over it, which the rows keep as either changes.
+	rowStyle, rows style.Attr
 	// selBg and selText color the rows chosen in place of the accent
 	// (SelectionColor, SelectionTextColor).
 	selBg, selText style.Color
@@ -296,7 +298,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		}
 		c.e.mark(r.node, dirtyAccess)
 	}
-	l.setRowStyle(rowStyle)
+	l.setRowStyle()
 	// Handle right-clicks on rows once at the list instead of allocating a
 	// menuPress closure for every mounted row.
 	c.e.x(el.id).menuPress = func(target nodeID) {
@@ -394,8 +396,10 @@ func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
 	return 0, Point{}
 }
 
-// setRowStyle sets the styles of the rows, chosen or not.
-func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
+// setRowStyle sets the styles of the rows, chosen or not: RowStyle's
+// over the list's own.
+func (l *ListElement[T, K]) setRowStyle() {
+	s := style.Of(l.rowStyle, l.rows)
 	t := &l.c.e.styles
 	dim, focus := selectionStyles(l.selBg, l.selText)
 	l.v.chosen = chosenStyles{t.styleID(s), t.styleID(s, dim), t.styleID(s, focus)}
@@ -639,7 +643,8 @@ func (l *ListElement[T, K]) MadeWhileShown(fn func(item T) bool) *ListElement[T,
 // show the theme's accent over it while the list has the focus, and a
 // gray otherwise. Set it before the list shows.
 func (l *ListElement[T, K]) RowStyle(s style.Attr) *ListElement[T, K] {
-	l.setRowStyle(style.Of(l.rowStyle, s))
+	l.rows = s
+	l.setRowStyle()
 	return l
 }
 

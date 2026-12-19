@@ -584,7 +584,8 @@ func (tb *TableElement[T, K]) VirtualColumns() *TableElement[T, K] {
 // pointer over them show, as a source list's: a table not filling the
 // window's width, as in a sidebar or a card.
 func (tb *TableElement[T, K]) RoundRows() *TableElement[T, K] {
-	tb.Rows.setRowStyle(style.Of(tableRowStyle.get(), themedRadius(6)))
+	tb.Rows.rowStyle = style.Of(tableRowStyle.get(), themedRadius(6))
+	tb.Rows.setRowStyle()
 	return tb
 }
 

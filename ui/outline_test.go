@@ -604,3 +604,26 @@ func TestTreeRowStyleWithPrefix(t *testing.T) {
 		}
 	}
 }
+
+// SelectionColor and SelectionTextColor keep the rows' RowStyle, in a
+// list and in a tree with a Prefix, whichever is set first.
+func TestRowStyleKeptBySelectionColor(t *testing.T) {
+	red, gray := style.RGB(200, 0, 0), style.RGB(90, 90, 90)
+	var list *ListElement[int, int]
+	tt := NewTester(func() {
+		list = List(ints(3), self, func(i int, r ListRow) { Textf("Row %d", i) }).
+			RowStyle(style.Background(red)).SelectionColor(gray).SelectionTextColor(gray)
+	}, 300, 200)
+	if bg := tt.e.style(nodeOfRow(list, 1)).Background; bg != red {
+		t.Errorf("a list's row is on %v after SelectionColor", bg)
+	}
+	var tree *TreeElement[string, string]
+	tt = NewTester(func() {
+		tree = Tree([]string{"src", "README.md"}, pathKey, outlineKids, func(p string, r TreeRow) { Text(baseName(p)) }).
+			RowStyle(style.Background(red)).Prefix(func(r TreeRow) { r.Arrow() })
+		tree.SelectionColor(gray)
+	}, 400, 400)
+	if bg := tt.e.style(nodeOfRow(tree.ListElement, 1)).Background; bg != red {
+		t.Errorf("a tree's row is on %v after SelectionColor", bg)
+	}
+}

@@ -354,8 +354,6 @@ func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
 type TreeElement[T any, K comparable] struct {
 	*ListElement[treeEntry[T], K]
 	tree *treeModel[T, K]
-	// rows is RowStyle's style, which Prefix keeps.
-	rows style.Attr
 }
 
 // Tree returns a tree of items: roots, and the children children gives
@@ -472,8 +470,8 @@ func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
 	// The rows of a tree with a Prefix of its own, without a gap after
 	// it: With leaves a Gap of 0 unset.
-	t.ListElement.rowStyle = style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0))
-	t.setRowStyle(style.Of(t.ListElement.rowStyle, t.rows))
+	t.rowStyle = style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0))
+	t.setRowStyle()
 	return t
 }
 
@@ -533,7 +531,6 @@ func (t *TreeElement[T, K]) MoveAnimation(a Animation) *TreeElement[T, K] {
 // RowStyle styles the rows, over the tree's own row style and Prefix's,
 // as a List's RowStyle does.
 func (t *TreeElement[T, K]) RowStyle(s style.Attr) *TreeElement[T, K] {
-	t.rows = s
 	t.ListElement.RowStyle(s)
 	return t
 }
