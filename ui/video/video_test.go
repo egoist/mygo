@@ -153,6 +153,9 @@ var (
 // The same 64×48 pixels, twice as wide as tall, fit a 64×48 box
 // with 12 rows to spare above and below. Sample the whole buffer.
 func TestAnamorphicVideo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Media Foundation gives the picture's size in its own pixels, wider or not")
+	}
 	data := bytes.Clone(rgbMP4)
 	i := bytes.Index(data, []byte("pasp"))
 	if i < 0 {
