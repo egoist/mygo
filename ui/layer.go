@@ -50,8 +50,8 @@ type layer struct {
 	side   Side
 	placed *Signal[Placement]
 	gone   bool
-	// mirrored is the Enter's mirroring (Transition.Flip) done: across
-	// and down, as flipped says.
+	// mirrored is the Enter's mirroring (Transition.Flip) done since
+	// the layer last opened (pushLayer): across and down, as flipped says.
 	mirrored [2]bool
 	// waits says its anchor went before it was ever laid out: it asks
 	// for no frame, and lays out as the view does once its anchor shows.
