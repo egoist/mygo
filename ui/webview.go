@@ -170,8 +170,9 @@ type webElem struct {
 	v   NativeWebView
 	// native is the web view's native side, as the last placement found
 	// it; opacity how opaque the hole painted it.
-	native  platform.WebView
-	opacity float32
+	native             platform.WebView
+	opacity            float32
+	contentW, contentH int32
 	// faded says an element around it, or it, faded out whole in the
 	// frame that painted it last, which painted no hole.
 	faded bool
@@ -335,6 +336,12 @@ func (e *engine) holeRadii(id nodeID, r Rect, scale float32) [4]float32 {
 	return radii
 }
 
+// contentSizer is implemented by embedded platform views whose backing
+// surface (such as an IDXGISwapChain1) can resize asynchronously after layout.
+type contentSizer interface {
+	ContentSize() (int32, int32)
+}
+
 // place tells the window where the frame shows its web views, in the
 // order they paint, unless it is where the last frame showed them. Only
 // frames that moved boxes make the placements again.
@@ -344,12 +351,19 @@ func (w *webViews) place() {
 		w.views = slices.DeleteFunc(w.views, func(p *platformView) bool { return p.gone })
 	}
 	if !w.dirty && w.moved == e.moved {
-		// Nothing moved; a web view destroyed or given to another window
-		// since leaves all the same.
+		// Nothing moved; a web view destroyed, given to another window,
+		// or whose swap chain resized since makes placement run again.
 		for _, we := range w.shown {
-			if w.native(we) != we.native {
+			n := w.native(we)
+			if n != we.native {
 				w.dirty = true
 				break
+			}
+			if cs, ok := n.(contentSizer); ok {
+				if cw, ch := cs.ContentSize(); cw != we.contentW || ch != we.contentH {
+					w.dirty = true
+					break
+				}
 			}
 		}
 		if !w.dirty {
@@ -373,6 +387,7 @@ func (w *webViews) place() {
 	})
 	var list []platform.WebViewPlacement
 	var shown []*webElem
+	contentChanged := false
 	for _, we := range elems {
 		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted && !we.faded {
 			continue
@@ -381,6 +396,12 @@ func (w *webViews) place() {
 		we.native = n
 		if n == nil {
 			continue
+		}
+		if cs, ok := n.(contentSizer); ok {
+			if cw, ch := cs.ContentSize(); cw != we.contentW || ch != we.contentH {
+				we.contentW, we.contentH = cw, ch
+				contentChanged = true
+			}
 		}
 		b := e.contentBox(we.id)
 		clip := e.clipOf(we.id).Intersect(b)
@@ -418,7 +439,7 @@ func (w *webViews) place() {
 	}
 	w.shown = shown
 	e.windowWebViews(list)
-	if slices.EqualFunc(list, w.placed, samePlacement) {
+	if !contentChanged && slices.EqualFunc(list, w.placed, samePlacement) {
 		return
 	}
 	w.placed = list
