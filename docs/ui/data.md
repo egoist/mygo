@@ -65,6 +65,9 @@ A `*ui.Async[T]` is read like a memo:
   a first value.
 - `Peek() T` reads the value as it stands without subscribing: the zero
   value before the first, the last one while a fetch failed.
+- `Err() error` reads, tracked, the error the last fetch failed with, nil
+  when none. It never fails what reads it, so a banner outside the
+  `Errored` can show it.
 
 Read outside any binding, as in an event handler, `Get` gives what `Peek`
 does.
@@ -144,6 +147,21 @@ responsible for discarding superseded results.
 true until `Resolve` or `Reject`. Before the first value or after an error,
 readers wait instead. `ui.Refresh(name)` and `Errored`'s reset both call
 the function set with `OnRetry`.
+
+`source.Stale(err)` reports a failure while readers keep the value they
+have, as a list that stays on screen while a refresh fails: no `Errored`
+shows, and `Err` returns `err` until a value lands. Before a first value
+there is nothing to keep, and `Stale` is `Reject`.
+
+```go
+ui.OnCleanup(cache.Subscribe(id, source.Resolve, source.Stale))
+ui.Text(func() string {
+	if err := name.Err(); err != nil {
+		return "Couldn't refresh: " + err.Error()
+	}
+	return ""
+})
+```
 
 ## Loading
 
