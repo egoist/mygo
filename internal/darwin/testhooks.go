@@ -783,6 +783,33 @@ func TestBackgroundThrottlingOff(handle uintptr, webView bool) (off bool, settin
 	return off, settings
 }
 
+// TestHighRefreshRate reports whether the page of a window, or of its
+// web view at index webView (or the window's own page when webView < 0),
+// has WebKit's PreferPageRenderingUpdatesNear60FPSEnabled feature turned
+// off, and whether WebKit exposes that feature.
+func TestHighRefreshRate(handle uintptr, webView int) (enabled, supported bool) {
+	w := theBackend.byNSWindow[id(handle)]
+	if w != nil && webView >= 0 {
+		if webView >= len(w.webViews) {
+			return false, false
+		}
+		w = w.webViews[webView]
+	}
+	if w == nil || w.web == 0 {
+		return false, false
+	}
+	withPool(func() {
+		prefs := send(send(w.web, "configuration"), "preferences")
+		f, getSel, _ := findWebKitFeature(prefs, spiPreferPageRenderingUpdatesNear60FPSEnabled)
+		if f == 0 {
+			return
+		}
+		supported = true
+		enabled = !sendBool(prefs, getSel, uintptr(f))
+	})
+	return enabled, supported
+}
+
 // TestMockCaptureDevices gives a window's page WebKit's mock camera and
 // microphone, which getUserMedia() captures without devices or the
 // system's permission (private -[WKPreferences

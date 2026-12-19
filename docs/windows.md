@@ -888,6 +888,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | rules that block what the page loads and hide parts of it, see [blocking content](#blocking-content) |
 | `BackgroundThrottling` | `ThrottlingOn` (the web view's own) or `ThrottlingOff`, which keeps the page running while its window is hidden, minimized or covered, see [background pages](#background-pages) |
 | `Autoplay` | `AutoplayUserGesture` (the web view's own policy) or `AutoplayAllow`, which lets the page play audible media before the user clicked or typed in it, in a hidden window too, see [autoplay](#autoplay) |
+| `HighRefreshRate` | lets WebKit render above 60 FPS on ProMotion and high-refresh external displays instead of preferring updates near 60 FPS (macOS via private WebKit preferences, omitted in `mygo_appstore` builds; Linux via WebKitGTK 2.42+ features; WebView2 already follows the display's refresh rate) |
 | `Session` | the store of the page's cookies, storage and caches, apart from other sessions', see [sessions](app.md#sessions); nil is the default session |
 
 `UserAgentSuffix` is for the sites that want to see the app, and for the ones

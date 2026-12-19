@@ -438,6 +438,9 @@ func throttlingOff(w *mygo.Window, webView bool) (off bool, settings int) {
 	return off, settings
 }
 
+// WebView2 already follows the display's refresh rate without a feature flag.
+func highRefreshRate(*mygo.Window, int) (bool, bool) { return false, false }
+
 // WebView2 tells no capture.
 func mockCapture(*mygo.Window) bool { return false }
 

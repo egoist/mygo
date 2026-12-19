@@ -548,6 +548,10 @@ type WindowOptions struct {
 	// Autoplay lets the page play audible media without a user gesture
 	// (mygo.PageOptions.Autoplay).
 	Autoplay bool
+	// HighRefreshRate lets WebKit follow the display's refresh rate above
+	// 60 Hz instead of preferring updates near 60 FPS
+	// (mygo.PageOptions.HighRefreshRate).
+	HighRefreshRate bool
 	// PictureInPicture lets the page's videos go into picture in picture
 	// (macOS, WebKit's private _allowsPictureInPictureMediaPlayback);
 	// WebView2 lets them already, and WebKitGTK has none.

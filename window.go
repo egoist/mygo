@@ -851,6 +851,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		TabFocusesLinks:        !po.SafariTabFocus,
 		NoBackgroundThrottling: po.BackgroundThrottling == ThrottlingOff,
 		Autoplay:               po.Autoplay == AutoplayAllow,
+		HighRefreshRate:        po.HighRefreshRate,
 		SwipeNavigation:        po.SwipeNavigation,
 		PinchZoom:              po.PinchZoom,
 		ZoomControl:            po.ZoomControl,

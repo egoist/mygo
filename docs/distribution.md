@@ -549,7 +549,8 @@ submission are separate steps. Check any native code your app adds too.
 - Titled windows keep the system corners and report an estimated radius.
   Frameless windows still honor `CornerRadius`. AppKit controls the active
   appearance. Cursors without a public equivalent fall back to the arrow.
-- WebKit manages its page cache and background throttling, and pages loaded
+- WebKit manages its page cache, background throttling and 60 FPS refresh-rate
+  preference (`PageOptions.HighRefreshRate` does nothing), and pages loaded
   from `file://` URLs can't read other local files. Use Safari to inspect an
   inspectable page. MyGo can't open the inspector itself.
 - WebKit process IDs, audio playback state, mute controls, display capture

@@ -557,6 +557,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | 阻止页面加载的内容并隐藏页面一部分的规则，见[阻止内容](#阻止内容) |
 | `BackgroundThrottling` | `ThrottlingOn`（web view 自己的）或 `ThrottlingOff`，后者让页面在其窗口隐藏、最小化或被覆盖时继续运行，见[后台页面](#后台页面) |
 | `Autoplay` | `AutoplayUserGesture`（web view 自己的策略）或 `AutoplayAllow`，后者让页面在用户点击或输入之前播放可听媒体，在隐藏的窗口中也一样，见[自动播放](#自动播放) |
+| `HighRefreshRate` | 允许 WebKit 在 ProMotion 和高刷新率外接显示器上以高于 60 FPS 的帧率渲染，而不是将更新限制在 60 FPS 附近（macOS 通过 WebKit 私有偏好实现，`mygo_appstore` 构建中不包含；Linux 通过 WebKitGTK 2.42+ 特性开关实现；WebView2 默认已跟随显示器刷新率） |
 | `Session` | 页面的 cookie、存储和缓存的存储区，与其他会话的分开，见[会话](app.md#会话)；nil 是默认会话 |
 
 `UserAgentSuffix` 可让网站识别应用，也可用于那些因 web view 默认用户代理未标明浏览器而返回旧版页面的网站：添加 `"Version/17.0 Safari/605.1.15"` 可让网站将其识别为 Safari。

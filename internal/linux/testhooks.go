@@ -1149,11 +1149,42 @@ func TestBackgroundThrottlingOff(handle uintptr, webView bool) (off bool, featur
 	}
 	settings := webkitWebViewGetSettings(web)
 	off = true
-	eachBackgroundFeature(func(f ptr) {
+	eachWebKitFeature(backgroundFeatures[:], func(f ptr) {
 		features++
 		off = off && !enabled(settings, f)
 	})
 	return off, features
+}
+
+// TestHighRefreshRate reports whether the page of a window, or of its web
+// view at index webView (or the window's own page when webView < 0), has
+// WebKitGTK's PreferPageRenderingUpdatesNear60FPS feature turned off, and
+// whether WebKitGTK exposes that feature.
+func TestHighRefreshRate(handle uintptr, webView int) (enabled, supported bool) {
+	w := windowByHandle(handle)
+	if w == nil {
+		return false, false
+	}
+	web := w.web
+	if webView >= 0 {
+		if webView >= len(w.webViews) {
+			return false, false
+		}
+		web = w.webViews[webView].web
+	}
+	if web == 0 {
+		return false, false
+	}
+	var isEnabled func(settings, f ptr) bool
+	if !bind(libWebKit, &isEnabled, "webkit_settings_get_feature_enabled") {
+		return false, false
+	}
+	settings := webkitWebViewGetSettings(web)
+	eachWebKitFeature([]string{highRefreshRateFeature}, func(f ptr) {
+		supported = true
+		enabled = !isEnabled(settings, f)
+	})
+	return enabled, supported
 }
 
 // TestMockCaptureDevices turns on a window's MediaStream and WebKit's

@@ -592,10 +592,15 @@ func (w *window) createWebView(content NSRect) {
 	if respondsTo(prefs, "setTabFocusesLinks:") {
 		send(prefs, "setTabFocusesLinks:", boolArg(o.TabFocusesLinks))
 	}
-	if o.NoBackgroundThrottling || o.Native != 0 {
-		setBackgroundThrottling(cfg, prefs, !o.NoBackgroundThrottling, o.Native != 0)
-		// It may have given a window.open window a copy of its opener's.
-		prefs = send(cfg, "preferences")
+	shared := o.Native != 0
+	if o.NoBackgroundThrottling || shared {
+		prefs, shared = setBackgroundThrottling(cfg, prefs, !o.NoBackgroundThrottling, shared)
+	}
+	if o.HighRefreshRate || (shared && highRefreshRateUsed) {
+		if o.HighRefreshRate {
+			highRefreshRateUsed = true
+		}
+		prefs, shared = setHighRefreshRate(cfg, prefs, o.HighRefreshRate, shared)
 	}
 	// Picture in picture, which WKWebView keeps to Safari: the button of
 	// videos' controls, their context menu's item and
@@ -704,7 +709,7 @@ var throttlingPrefs = [...]struct {
 // a hidden page running. The preferences of a configuration window.open()
 // hands over (shared) are the opener's: a window that wants them
 // otherwise gets a copy, which leaves the opener's as they are.
-func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) {
+func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) (id, bool) {
 	var defaults id
 	if throttle {
 		defaults = alloc("WKPreferences")
@@ -736,6 +741,88 @@ func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) {
 		}
 		send(prefs, p.set, v)
 	}
+	return prefs, shared
+}
+
+// highRefreshRateUsed records whether any page in this process asked for
+// PageOptions.HighRefreshRate, so apps that never set it never call WebKit's
+// private _features API even when opening popups with window.open().
+// Main thread only.
+var highRefreshRateUsed bool
+
+// findWebKitFeature looks up a WKPreferences feature by its WebKit key
+// through WebKit's private +[WKPreferences _features] (or
+// _experimentalFeatures on older macOS). Returns the feature object and the
+// matching getter and setter selectors on WKPreferences, or 0 if WebKit
+// doesn't expose it or the build excludes private selectors (mygo_appstore).
+// Caller must run inside an autorelease pool.
+func findWebKitFeature(prefs id, key string) (feature id, getSel, setSel string) {
+	if key == "" {
+		return 0, "", ""
+	}
+	cls := class("WKPreferences")
+	if cls == 0 {
+		return 0, "", ""
+	}
+	candidates := [...]struct {
+		list, get, set string
+	}{
+		{spiFeatures, spiIsEnabledForFeature, spiSetEnabledForFeature},
+		{spiExperimentalFeatures, spiIsEnabledForExperimentalFeature, spiSetEnabledForExperimentalFeature},
+	}
+	for _, c := range candidates {
+		if !respondsTo(cls, c.list) || !respondsTo(prefs, c.get) || !respondsTo(prefs, c.set) {
+			continue
+		}
+		arr := send(cls, c.list)
+		if arr == 0 {
+			continue
+		}
+		n := sendInt(arr, "count")
+		for i := range n {
+			f := send(arr, "objectAtIndex:", uintptr(i))
+			if f == 0 || !respondsTo(f, "key") {
+				continue
+			}
+			if goString(send(f, "key")) == key {
+				return f, c.get, c.set
+			}
+		}
+	}
+	return 0, "", ""
+}
+
+// setHighRefreshRate sets WebKit's PreferPageRenderingUpdatesNear60FPSEnabled
+// feature in prefs, the preferences of cfg (PageOptions.HighRefreshRate):
+// off when high is true so WebKit can follow the display's refresh rate, or
+// back to WebKit's default when a window.open() child doesn't ask for it
+// (leaving the opener's preferences untouched on a copy).
+func setHighRefreshRate(cfg, prefs id, high, shared bool) (id, bool) {
+	f, getSel, setSel := findWebKitFeature(prefs, spiPreferPageRenderingUpdatesNear60FPSEnabled)
+	if f == 0 {
+		return prefs, shared
+	}
+	prefer60 := false
+	if !high {
+		if respondsTo(f, "defaultValue") {
+			prefer60 = sendBool(f, "defaultValue")
+		} else {
+			defaults := alloc("WKPreferences")
+			prefer60 = sendBool(defaults, getSel, uintptr(f))
+			release(defaults)
+		}
+	}
+	if sendBool(prefs, getSel, uintptr(f)) == prefer60 {
+		return prefs, shared
+	}
+	if shared && respondsTo(prefs, "copyWithZone:") {
+		shared = false
+		prefs = send(prefs, "copy")
+		send(cfg, "setPreferences:", uintptr(prefs))
+		release(prefs) // the configuration keeps it
+	}
+	send(prefs, setSel, boolArg(prefer60), uintptr(f))
+	return prefs, shared
 }
 
 // setAutoplay lets the page of cfg play audible media without a user
