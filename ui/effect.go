@@ -660,6 +660,10 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		if slideOnly && hasLayerBlocker(ls) {
 			st.apart = true
 			p.flatten(id, st)
+			// What is inside painted into the layer just now, whose scene
+			// its ranges are of, though the layer never drew before: it
+			// paints anew in the window's.
+			e.forgetPaint(id)
 			return false
 		}
 		st.stale = false
