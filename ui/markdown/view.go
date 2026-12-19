@@ -47,11 +47,12 @@ type Options struct {
 	// them, the Markdown copied as hard breaks. The source is untouched.
 	PreserveLineBreaks bool
 
-	// OnLink, when set, handles a click on a link, given its destination.
-	// Without it, links to http, https and mailto addresses open in the
-	// browser, a link to #a-heading scrolls to that heading (or to the
-	// block AnchorBlock finds), and others do nothing.
-	OnLink func(url string)
+	// OnLink receives the destination of a clicked link. Return true to
+	// handle the click or suppress it. If OnLink is nil or returns false,
+	// the view scrolls to #a-heading (or the block AnchorBlock finds),
+	// opens http, https and mailto addresses in the browser, and ignores
+	// other links. Footnote references always scroll without calling OnLink.
+	OnLink func(url string) bool
 	// LinkMenu, when set, makes the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
 	// to a file: m.EditItems adds the text's Copy and Select All to it.
@@ -974,15 +975,14 @@ func (st *viewState) scrollToNote(label string) {
 	}
 }
 
-// follow does what a click on link l does: Options.OnLink's, else it
-// scrolls to a footnote or an anchor, or opens its destination in the
-// browser if it is safe to, else nothing.
+// follow handles footnotes directly and gives OnLink first choice on
+// all other links.
 func (st *viewState) follow(l *paraLink) {
 	switch dest := l.dest; {
 	case l.note != "":
 		st.scrollToNote(l.note)
-	case st.o.OnLink != nil:
-		st.o.OnLink(dest)
+	case st.o.OnLink != nil && st.o.OnLink(dest):
+		return
 	case strings.HasPrefix(dest, "#"):
 		// To a heading, or the block AnchorBlock finds.
 		st.scrollToAnchor(dest)
