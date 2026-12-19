@@ -279,8 +279,8 @@ func findEmail(data string) (a, b int, mailto, ok bool) {
 			return
 		}
 		maxRewind := at
-		auto, xmpp := true, false
 	foundAt:
+		auto, xmpp := true, false
 		base := offset + maxRewind // the @
 		rewind := 0
 		for ; rewind < maxRewind; rewind++ {
@@ -288,14 +288,16 @@ func findEmail(data string) (a, b int, mailto, ok bool) {
 			if isASCIILetter(ch) || isASCIIDigit(ch) || strings.IndexByte(".+-_", ch) >= 0 {
 				continue
 			}
-			if ch == ':' {
-				if validProtocol("mailto:", data, base, rewind) {
+			if ch == ':' && rewind > 0 {
+				if validProtocol("mailto:", data, offset, base, rewind) {
 					auto = false
-					continue
+					rewind += len("mailto:")
+					break
 				}
-				if validProtocol("xmpp:", data, base, rewind) {
+				if validProtocol("xmpp:", data, offset, base, rewind) {
 					auto, xmpp = false, true
-					continue
+					rewind += len("xmpp:")
+					break
 				}
 			}
 			break
@@ -337,11 +339,11 @@ func findEmail(data string) (a, b int, mailto, ok bool) {
 }
 
 // validProtocol reports whether protocol ends rewind bytes before the @
-// at base, after something other than a letter or a digit.
-func validProtocol(protocol, data string, base, rewind int) bool {
+// at base (without crossing below minStart), after something other than a letter or a digit.
+func validProtocol(protocol, data string, minStart, base, rewind int) bool {
 	end := base - rewind
 	start := end - len(protocol)
-	if start < 0 || data[start:end] != protocol {
+	if start < minStart || data[start:end] != protocol {
 		return false
 	}
 	if start == 0 {
