@@ -221,7 +221,10 @@ func (e *canvasEngine) glyph(f *Font, id uint32, scale, dx float32, shade Shade,
 	s := float64(scale)
 	l, r := s*m.Get("actualBoundingBoxLeft").Float(), s*m.Get("actualBoundingBoxRight").Float()
 	a, d := s*m.Get("actualBoundingBoxAscent").Float(), s*m.Get("actualBoundingBoxDescent").Float()
-	const pad = 1
+	// Browsers round actualBoundingBoxAscent to whole CSS pixels, and the
+	// rasterized ink can reach a pixel past it: pad by the scale, so the
+	// first rows of tall glyphs are not cut off.
+	pad := int(math.Ceil(float64(scale))) + 1
 	left := int(math.Floor(-l+float64(dx))) - pad
 	right := int(math.Ceil(r+float64(dx))) + pad
 	top := int(math.Floor(-a)) - pad
