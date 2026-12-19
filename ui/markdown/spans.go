@@ -340,6 +340,14 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 // background of a run with a Radius and no Padding.
 const codeHug = 0.22
 
+// Wide punctuation whose ink faces the code when it comes before the
+// code (opening) or after it (closing). The other half of its cell
+// already leaves room (#4086).
+const (
+	codeOpening = "（［｛「『【〔〈《〖〘〚｟〝"
+	codeClosing = "、。，．：；！？）］｝」』】〕〉》〗〙〛｠〞〟"
+)
+
 // codeMargin returns st, the style of a span of code of the size, with
 // the margin that keeps the text before it from its background, when it
 // starts the code, and notes its size for the margin at its end, which
@@ -352,7 +360,7 @@ func (sb *spanBuilder) codeMargin(st style.Attr, size float32) style.Attr {
 	if sb.codeEnd == 0 {
 		if k := len(sb.p.spans) - 1; k >= 0 {
 			r, _ := utf8.DecodeLastRuneInString(sb.p.spans[k].Text)
-			if m := sb.codeRoom(r, size); m > 0 {
+			if m := sb.codeRoom(r, size, codeOpening); m > 0 {
 				st = style.Of(st, style.MarginStart(m))
 			}
 		}
@@ -367,7 +375,7 @@ func (sb *spanBuilder) endCode(r rune) {
 	if sb.codeEnd == 0 {
 		return
 	}
-	if m, k := sb.codeRoom(r, sb.codeEnd), len(sb.p.spans)-1; m > 0 && k >= 0 {
+	if m, k := sb.codeRoom(r, sb.codeEnd, codeClosing), len(sb.p.spans)-1; m > 0 && k >= 0 {
 		sp := &sb.p.spans[k]
 		sp.Style = style.Of(sp.Style, style.MarginEnd(m))
 	}
@@ -376,14 +384,13 @@ func (sb *spanBuilder) endCode(r rune) {
 
 // codeRoom returns the margin of code of the size beside r: room for its
 // background and Theme.InlineCodeMargin past it, as CSS's text-autospace
-// spaces ideographs from Latin letters. A space beside it is room
-// enough, and punctuation, as a parenthesis or a comma, has its own: it
-// keeps only the background from covering it.
-func (sb *spanBuilder) codeRoom(r rune, size float32) float32 {
+// spaces ideographs from Latin letters. A space is room enough. Only
+// the punctuation facing the code on this side gets the extra gap.
+func (sb *spanBuilder) codeRoom(r rune, size float32, facing string) float32 {
 	switch {
 	case unicode.IsSpace(r):
 		return 0
-	case unicode.IsPunct(r):
+	case unicode.IsPunct(r) && !strings.ContainsRune(facing, r):
 		return size * codeHug
 	}
 	return size*codeHug + sb.th.em(sb.th.InlineCodeMargin)

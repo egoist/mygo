@@ -133,7 +133,7 @@ func TestTableCellMeasuresObjects(t *testing.T) {
 // Code within text keeps room between its ground and the text beside it
 // (#3429), as CSS's text-autospace spaces ideographs from Latin letters:
 // its ground's reach and Theme.InlineCodeMargin past it beside letters
-// and ideographs, the ground's reach alone beside punctuation, none
+// and ideographs, the ground's reach alone beside Latin punctuation, none
 // beside a space, and only at the ends of code split into spans.
 func TestCodeSpanMargin(t *testing.T) {
 	margins := func(src string, th *Theme) map[string][2]float32 {
@@ -162,6 +162,13 @@ func TestCodeSpanMargin(t *testing.T) {
 	check("工作区只多了`package.json`和`package-lock.json`两个版本文件", "package-lock.json", [2]float32{hug + gap, hug + gap})
 	check("The files `session.go` and more", "session.go", [2]float32{})
 	check("Call (`f`), then", "f", [2]float32{hug, hug})
+	// Wide punctuation needs the gap on the side its ink faces (#4086).
+	const buttons = "白底`Download for Windows`、深灰底`Read documentation`。"
+	check(buttons, "Download for Windows", [2]float32{hug + gap, hug + gap})
+	check(buttons, "Read documentation", [2]float32{hug + gap, hug + gap})
+	check("「`a`」", "a", [2]float32{hug + gap, hug + gap})
+	check("、`a`（", "a", [2]float32{hug, hug})
+	check("）`a`，", "a", [2]float32{hug, hug + gap})
 	check("请看`a`", "a", [2]float32{hug + gap, 0})
 	check("`a`就好", "a", [2]float32{0, hug + gap})
 	// Code split into spans, by HTML within it: one ground, with margins
@@ -177,4 +184,27 @@ func TestCodeSpanMargin(t *testing.T) {
 	if got := margins("请看`a`吧", &Theme{FontSize: 16, InlineCodeMargin: -1})["a"]; got != [2]float32{} {
 		t.Errorf("with InlineCodeMargin -1, margins %v", got)
 	}
+}
+
+// Punctuation arriving after the code in a stream gives it the gap the
+// theme asks for, where the line used to end (#4086).
+func TestStreamCodePunctuation(t *testing.T) {
+	const src = "（`a`"
+	text := ui.NewSignal(src)
+	o := &Options{Theme: &Theme{FontSize: 16, InlineCodeMargin: 0.25}, Reveal: &Reveal{Unit: AtOnce}}
+	var v *ViewElement
+	tt := ui.NewTester(func() { v = Stream(text, false, o) }, 300, 100)
+	tt.Frame()
+	want := float32(16*0.875*codeHug + 16*0.25)
+	check := func(right float32) {
+		t.Helper()
+		m := style.Resolve(rvRow(t, v.st, 1).para.spans[1].Style).Margin()
+		if math.Abs(float64(m.Left-want)) > 1e-3 || math.Abs(float64(m.Right-right)) > 1e-3 {
+			t.Errorf("code margins (%v, %v), want (%v, %v)", m.Left, m.Right, want, right)
+		}
+	}
+	check(0)
+	text.Set(src + "）")
+	tt.Frame()
+	check(want)
 }

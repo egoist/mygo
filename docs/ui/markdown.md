@@ -528,15 +528,22 @@ A `Theme` configures fonts and line heights (`Font`, `FontSize`, `LineHeight`,
 `CodeFont`, `CodeLineHeight`), colors (`Text`, `Muted`, `Link`, `Strong`,
 `Code`, `CodeBackground`, `Rule`, `Mark`, `Checkbox`), weights
 (`StrongWeight`, `LinkWeight`), code sizes (`CodeSize`, `InlineCodeSize`),
-the room between a code span's background and the text beside it
-(`InlineCodeMargin`, 0.125em by default, none beside a space or at a
-line's ends, negative for none at all), spacing (`BlockSpacing`, `ItemSpacing`, `ListIndent`), headings (`Headings`),
+the gap around inline code (`InlineCodeMargin`), spacing (`BlockSpacing`,
+`ItemSpacing`, `ListIndent`), headings (`Headings`),
 block quotes and GitHub alerts (`QuoteBar`, `QuoteText`, `QuoteBarWidth`,
 `Alerts`), code blocks (`CodeBlockBackground`, `CodeBlockBorder`,
 `CodeBlockRadius`, `CodeBlockPadding`, `CodeColors` /
 `markdown.DefaultCodeColors()`), and tables (`TableBorder`, `TableHeader`,
 `TableStripe`, `TableCellPadding`, `TableMaxColumn`). Lengths in ems scale
 with `FontSize`.
+
+`InlineCodeMargin` leaves 0.125em by default between a code span's
+background and the text beside it on the same line. A space or a line
+break takes the place of the gap. Punctuation gets only enough room to
+clear the background, except on the side of wide punctuation where its
+ink faces the code. For example, in `` 「`a`」、`b`。 `` the gap appears
+inside the brackets and before `。`, but after `、` its own blank space
+is enough. A negative value reserves no room even for the background.
 
 ## Accessibility
 

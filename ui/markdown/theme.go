@@ -44,10 +44,10 @@ type Theme struct {
 	CodeSize             float32
 	InlineCodeSize       float32
 	// InlineCodeMargin is the room between the background of a code span
-	// and the text beside it on its line, in ems: 0.125, as CSS's
-	// text-autospace puts between ideographs and Latin letters, and
-	// negative for none, where the background reaches over what is
-	// beside it. A line starting or ending with code has none there.
+	// and the text beside it on its line, in ems (default 0.125).
+	// There is no gap beside a space or at a line's ends. Of punctuation,
+	// only wide marks facing the code get the gap, as in 「code」.
+	// A negative value reserves no room even for the background.
 	InlineCodeMargin float32
 
 	// BlockSpacing is the space between blocks, in ems: 0.75. ItemSpacing
