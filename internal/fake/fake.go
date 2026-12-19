@@ -702,6 +702,13 @@ type Window struct {
 	InputRegion []platform.Rect
 	// ThumbBar is what SetThumbBar set last.
 	ThumbBar []platform.ThumbButton
+	// fileChooserIntercept is what SetFileChooserIntercept set last, and
+	// fileChooserIntercepts records each value passed to it.
+	// OnFileChooserIntercept, when set, handles SetFileChooserIntercept on
+	// the main thread so tests can model asynchronous CDP acknowledgements.
+	fileChooserIntercept   bool
+	fileChooserIntercepts  []bool
+	OnFileChooserIntercept func(enabled bool, done func())
 	// DownloadControls records the ControlDownload calls, as
 	// "pause <url> <path>", "resume …", "cancel …" and "watch …".
 	DownloadControls []string
@@ -950,6 +957,36 @@ func (w *Window) SetThumbBar(buttons []platform.ThumbButton) error {
 	w.ThumbBar = append([]platform.ThumbButton(nil), buttons...)
 	w.mu.Unlock()
 	return nil
+}
+
+func (w *Window) SetFileChooserIntercept(enabled bool, done func()) {
+	w.mu.Lock()
+	w.fileChooserIntercept = enabled
+	w.fileChooserIntercepts = append(w.fileChooserIntercepts, enabled)
+	hook := w.OnFileChooserIntercept
+	w.mu.Unlock()
+	if hook != nil {
+		hook(enabled, done)
+		return
+	}
+	if done != nil {
+		done()
+	}
+}
+
+// FileChooserIntercept reports what SetFileChooserIntercept set last.
+func (w *Window) FileChooserIntercept() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.fileChooserIntercept
+}
+
+// FileChooserIntercepts returns the sequence of values passed to
+// SetFileChooserIntercept.
+func (w *Window) FileChooserIntercepts() []bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.fileChooserIntercepts)
 }
 
 // ActiveAppearance reports what SetActiveAppearance set last.

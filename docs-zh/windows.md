@@ -953,6 +953,33 @@ win.Page().SetClientCertificateHandler(func(req mygo.ClientCertificateRequest) m
 
 能提供哪些证书取决于平台：Windows 上是 WebView2 的相互信任证书，macOS 上是钥匙串的身份。WebKitGTK 不列出任何证书，所以在 Linux 上 `Certificates` 为空，处理器只能拒绝；没有处理器时，每个平台显示自己的选择（WebView2 的对话框、WebKitGTK 的选择器；macOS 从不询问）。Linux 上的拒绝会以取消结束加载，`OnDidFinishLoad` 会报告它，`OnDidFailLoad` 不会。
 
+### 文件选择器
+
+页面的 `<input type="file">` 打开文件选择器时，`Page.OnFileChooser` 可以让应用直接用用户在宿主中已选好的本地文件路径作答、在不弹出对话框的情况下取消，或回退到系统选择器：
+
+```go
+var pending string
+win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
+	if pending == "" {
+		return // show the system dialog
+	}
+	path := pending
+	pending = ""
+	if err := fc.SetFiles(path); err != nil {
+		fc.Cancel()
+	}
+})
+```
+
+监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `mygo.Protocol`，后者会将自定义协议的请求体完整读入内存。
+
+平台差异：
+
+- **macOS：** WKWebView 的打开面板代理。`Cancel` 向完成处理器传入 `nil`（触发输入控件的 `cancel` 事件）；`Default` 显示标准的 `NSOpenPanel` 表单。
+- **Linux：** WebKitGTK 的 `run-file-chooser` 信号。`Default` 返回 `false`，由 WebKitGTK 显示 GTK 文件选择器。`AllowsDirectories` 始终为 `false`。
+- **Windows：** 对主文档和同进程 iframe 使用 WebView2 的 DevTools 协议（`Page.setInterceptFileChooserDialog`）；跨进程跨源 iframe 不会被拦截。`Default` 会打开 MyGo 自己的原生打开对话框，并通过 `DOM.setFileInputFiles` 写回用户选择的路径。`Cancel` 保持输入控件不变，不触发 DOM `cancel` 事件。
+- **移动端和浏览器：** `OnFileChooser` 为空操作，文件输入控件保持平台默认选择器。
+
 ### 阻止内容
 
 内容规则阻止页面加载的内容并隐藏其部分，如同广告和跟踪器拦截器。它们用 WebKit 的[内容拦截格式](https://developer.apple.com/documentation/safariservices/creating-a-content-blocker)编写：一个规则 JSON 数组，每条规则由一个触发器和动作组成，触发器用正则表达式匹配要加载的 URL。`mygo.CompileContentRules` 编译它们，页面通过 `PageOptions.ContentRules` 或 `Page.SetContentRules` 应用它们：

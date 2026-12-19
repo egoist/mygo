@@ -201,6 +201,21 @@ type window struct {
 	// flyout for another app's window, which draws the window inactive
 	// though the flyout still shows (keepsActive).
 	flyoutLeft bool
+
+	// fileChooserIntercept is whether Page.OnFileChooser wants CDP file
+	// chooser interception on this page; fileChooserActive is what was
+	// last acknowledged by WebView2, fileChooserSubscribed whether
+	// Page.fileChooserOpened has a receiver, fileChooserInFlight whether
+	// a CDP toggle is currently in flight, fileChooserWaiters callbacks
+	// waiting for the toggle to settle, and fileChooserGen counts
+	// navigations and choosers so a deferred dialog does not write into a
+	// stale document or superseded request.
+	fileChooserIntercept  bool
+	fileChooserActive     bool
+	fileChooserSubscribed bool
+	fileChooserInFlight   bool
+	fileChooserWaiters    []func()
+	fileChooserGen        uint64
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
