@@ -448,17 +448,18 @@ func (f *finder) moved(cs []change) {
 		return
 	}
 	out := f.matches[:0]
+	// Both lists are in document order. A match clear of the next
+	// change shifts by the cumulative byte delta of the preceding one.
+	i, delta := 0, 0
 	for _, m := range f.matches {
-		touched := false
-		for _, c := range cs {
-			if m.start <= c.oldEnd && m.end >= c.oldStart {
-				touched = true
-				break
-			}
+		for i < len(cs) && cs[i].oldEnd < m.start {
+			delta = cs[i].newEnd - cs[i].oldEnd
+			i++
 		}
-		if !touched {
-			out = append(out, diffRange{mapOffset(m.start, cs, biasRight), mapOffset(m.end, cs, biasLeft)})
+		if i < len(cs) && cs[i].oldStart <= m.end {
+			continue // search again even when the change just touches an end
 		}
+		out = append(out, diffRange{m.start + delta, m.end + delta})
 	}
 	f.matches = out
 	for i := range f.dirty {
