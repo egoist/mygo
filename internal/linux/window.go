@@ -119,6 +119,11 @@ type window struct {
 	overlay    bool
 	layerWaits bool
 
+	// grantPending holds the web view's navigations until WebKit's network
+	// process knows of its page, after the page took a web process
+	// (pagegrant.go).
+	grantPending bool
+
 	closed       bool
 	programmatic bool
 	keepAbove    bool
