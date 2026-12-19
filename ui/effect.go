@@ -659,7 +659,11 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		}
 		if slideOnly && hasLayerBlocker(ls) {
 			st.apart = true
-			p.flatten(id, st)
+			st.drawn = false
+			st.img, st.bmp = nil, nil
+			// content() painted id's children into ls, whose scene their
+			// ranges are now of: they must paint anew flat in p.s.
+			e.forgetPaint(id)
 			return false
 		}
 		st.stale = false
