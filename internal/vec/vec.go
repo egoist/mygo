@@ -104,10 +104,17 @@ func (z *Rasterizer) CubeTo(bx, by, cx, cy, dx, dy float32) {
 	}
 }
 
+func isFinite32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}
+
 // LineTo draws a line from the pen.
 func (z *Rasterizer) LineTo(bx, by float32) {
 	ax, ay := z.penX, z.penY
 	z.penX, z.penY = bx, by
+	if z.w <= 0 || z.h <= 0 || !isFinite32(ax) || !isFinite32(ay) || !isFinite32(bx) || !isFinite32(by) {
+		return
+	}
 	dir := float32(1)
 	if ay > by {
 		dir = -1
@@ -117,11 +124,17 @@ func (z *Rasterizer) LineTo(bx, by float32) {
 		return
 	}
 	dxdy := (bx - ax) / (by - ay)
+	if !isFinite32(dxdy) {
+		return
+	}
 	x := ax
 	var y0 int
 	if ay < 0 {
 		// Skip the rows above the mask.
 		x += dxdy * (0 - ay)
+		if !isFinite32(x) {
+			return
+		}
 		ay = 0
 		y0 = 0
 	} else {
