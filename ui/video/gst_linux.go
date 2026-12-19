@@ -490,6 +490,7 @@ func (e *gstEngine) take(sample uintptr) {
 	vi := unsafe.Slice((*byte)(cptr(info)), 152)
 	w, h := int(int32(le32(vi[16:]))), int(int32(le32(vi[20:])))
 	rng, matrix := le32(vi[40:]), le32(vi[44:])
+	parN, parD := int32(le32(vi[56:])), int32(le32(vi[60:]))
 	fpsN, fpsD := int32(le32(vi[64:])), int32(le32(vi[68:]))
 	offset := [2]uintptr{uintptr(le64(vi[72:])), uintptr(le64(vi[80:]))}
 	stride := [2]int{int(int32(le32(vi[104:]))), int(int32(le32(vi[108:])))}
@@ -525,6 +526,12 @@ func (e *gstEngine) take(sample uintptr) {
 	s.Matrix = gstMatrix(matrix, h)
 	if rng == 1 { // GST_VIDEO_COLOR_RANGE_0_255
 		s.Matrix += scene.FullRange
+	}
+	// Pixels wider or taller than square fit as AVFoundation's display
+	// size does: the width scaled by the pixel aspect ratio.
+	s.DisplaySize = [2]float32{}
+	if parN > 0 && parD > 0 && parN != parD {
+		s.DisplaySize = [2]float32{float32(w) * float32(parN) / float32(parD), float32(h)}
 	}
 	planes := [2]struct{ rowBytes, rows int }{{w, h}, {2 * cw, ch}}
 	for p, pl := range planes {
