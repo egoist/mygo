@@ -20,6 +20,7 @@ ui.List(files, func(f File) int { return f.ID }, func(f File, r ui.ListRow) {
 
 - `r.Index()`：条目当前的索引（读取它的绑定会在上方条目增减时跟随它）；
 - `r.Selected()`：该行是否被选中（读取它的绑定只跟随这一行）；
+- `r.Focused()`：列表拥有键盘焦点时，按键是否落在该行上，供自己绘制焦点环的行使用：即方向键从中移动的那一行，使用 `Select` 时是选中的行，使用 `SelectMany` 时可以是任意一行；不选择行的列表没有这样的行（读取它的绑定会跟随它）；
 - `r.Element()`：该行的元素，用于附加 `ContextMenu` 等处理器或 `Label`。
 
 ## 尺寸和布局
