@@ -314,7 +314,7 @@ type view struct {
 	// matches, the hovered link, the images, and the overlay's state.
 	shownCursor  cursorLook
 	shownMatches []matchSpan
-	shownHover   linkSpan
+	shownHover   linkSpans
 	reportedLink hoveredLink
 	shownImages  []shownImage
 	shownVirtual int
@@ -356,10 +356,13 @@ type view struct {
 	// inView that the pointer is over the terminal, which shows the bar.
 	barHeld, overBar, barHover, inView bool
 	barGrab                            float32
-	// hover is the span to underline. linkPress keeps the press that
-	// opened a link until its release.
-	hover     linkSpan
-	linkPress bool
+	// hover is the hovered link as a single span, and hoverSpans the cells
+	// it covers row by row, which may skip the indent of a continuation
+	// row of a link an app supplies. linkPress keeps the press that opened
+	// a link until its release.
+	hover      linkSpan
+	hoverSpans linkSpans
+	linkPress  bool
 	// pointerAt is the pointer over the grid (pointerShape); tracking whether
 	// the program took the mouse as of the last refresh, and modeShape the
 	// shape that taking or leaving it showed, while the program's shape
@@ -430,9 +433,9 @@ func (v *view) resetPointer() {
 	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
 	v.reporting = false
 	v.inView, v.overBar, v.barHover = false, false, false
-	v.shownHover = linkSpan{}
+	v.shownHover = nil
 	v.t.mu.Lock()
-	v.setHover("", false, linkSpan{})
+	v.setHover("", false, nil)
 	v.t.mu.Unlock()
 }
 
@@ -664,7 +667,7 @@ func (v *view) update(now time.Time, all bool) {
 	if v.inView {
 		v.setHover(v.linkUnder(v.c.Modifiers(), v.pointer[0], v.pointer[1]))
 	} else {
-		v.setHover("", false, linkSpan{})
+		v.setHover("", false, nil)
 	}
 	hovered := t.hovered
 	// Input methods compose where the cursor is now.
@@ -793,15 +796,13 @@ func (v *view) update(now time.Time, all bool) {
 	}
 	v.shownMatches = oldMatches[:0]
 	v.reportHover(hovered)
-	if v.hover != v.shownHover {
-		for _, h := range [2]linkSpan{v.shownHover, v.hover} {
-			if h.on() {
-				for y := h.row; y <= h.last; y++ {
-					repaint(y)
-				}
+	if !slices.Equal(v.hoverSpans, v.shownHover) {
+		for _, h := range [2]linkSpans{v.shownHover, v.hoverSpans} {
+			for _, s := range h {
+				repaint(s.Row)
 			}
 		}
-		v.shownHover = v.hover
+		v.shownHover = v.hoverSpans
 	}
 	if nv := len(v.virtual); !slices.Equal(v.shownImages, v.images) || nv > 0 || v.shownVirtual > 0 {
 		if !slices.Equal(v.shownImages, v.images) || nv != v.shownVirtual || nv > 0 && v.moved != nil {
@@ -1898,29 +1899,45 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	return false
 }
 
-// linkSpan is the cells of a link in the viewport: from column x0 of row
-// up to column x1 of row last, over the rows between in full, as a link
-// soft-wraps from one row onto the next; the zero span is no link.
+// linkSpan is the extent of a link the built-in detection finds, as a single
+// span: from column x0 of row up to column x1 of row last, over the rows
+// between in full; the zero span is no link. The cells of any link, which
+// may skip the indent of a continuation row an app supplies, are the ranges
+// in linkSpans.
 type linkSpan struct{ row, x0, x1, last int }
 
 func (s linkSpan) on() bool { return s.last > s.row || s.x1 > s.x0 }
 
-// cells returns the columns of the span on row r, a up to b.
-func (s linkSpan) cells(r, cols int) (a, b int) {
-	a, b = 0, cols
-	if r == s.row {
-		a = s.x0
+// spanOfSpans returns the single-span extent of spans, sorted by row.
+func spanOfSpans(spans linkSpans) linkSpan {
+	if len(spans) == 0 {
+		return linkSpan{}
 	}
-	if r == s.last {
-		b = s.x1
-	}
-	return a, b
+	first, last := spans[0], spans[len(spans)-1]
+	return linkSpan{row: first.Row, x0: first.Col0, x1: last.Col1, last: last.Row}
 }
 
-// spanOf is the span of the cells a up to b, counted across the viewport
-// row after row.
-func (v *view) spanOf(a, b int) linkSpan {
-	return linkSpan{row: a / v.cols, x0: a % v.cols, x1: (b-1)%v.cols + 1, last: (b - 1) / v.cols}
+// spanOf is the cells of a link a up to b, counted across the viewport row
+// after row, as one range for each row it covers.
+func (v *view) spanOf(a, b int) linkSpans {
+	if b <= a || v.cols <= 0 {
+		return nil
+	}
+	first, last := a/v.cols, (b-1)/v.cols
+	spans := make(linkSpans, 0, last-first+1)
+	for r := first; r <= last; r++ {
+		x0, x1 := 0, v.cols
+		if r == first {
+			x0 = a % v.cols
+		}
+		if r == last {
+			x1 = (b-1)%v.cols + 1
+		}
+		if x1 > x0 {
+			spans = append(spans, LinkSpan{Row: r, Col0: x0, Col1: x1})
+		}
+	}
+	return spans
 }
 
 // wraps reports whether row r of the viewport soft-wraps into the next;
@@ -1935,11 +1952,13 @@ func (v *view) wraps(r int) bool {
 
 // HoveredLink returns the link Command (Control elsewhere) is held over
 // in the view, which a click opens and which shows underlined, as
-// Options.OpenLink takes it; whether it is a file path; and the rectangle
-// of its cells in DIPs, relative to the view: around the rows it wraps
-// over, for one that does. It returns "" over no link,
-// or while no view shows the terminal. An app shows a preview of a link
-// with it, over the view: read it in the view function, after View.
+// Options.OpenLink takes it or Options.LinkAt supplies it; whether it is a
+// file path; and the rectangle of its cells in DIPs, relative to the view:
+// around the rows it wraps over, or the bounding box of all the ranges of a
+// link an app supplies (its first row to its last, and its leftmost column
+// to its rightmost). It returns "" over no link, or while no view shows the
+// terminal. An app shows a preview of a link with it, over the view: read
+// it in the view function, after View.
 func (t *Terminal) HoveredLink() (link string, path bool, at ui.Rect) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -1954,10 +1973,11 @@ type hoveredLink struct {
 
 // setHover keeps the underline's cells and a snapshot for callers of
 // HoveredLink, which can run off the main thread. t.mu is held.
-func (v *view) setHover(link string, path bool, span linkSpan) bool {
-	h := hoveredLink{link, path, v.linkRect(span)}
-	changed := v.hover != span || v.t.hovered != h
-	v.hover, v.t.hovered = span, h
+func (v *view) setHover(link string, path bool, spans linkSpans) bool {
+	h := hoveredLink{link, path, v.linkRect(spans)}
+	changed := !slices.Equal(v.hoverSpans, spans) || v.t.hovered != h
+	v.hover, v.hoverSpans = spanOfSpans(spans), spans
+	v.t.hovered = h
 	return changed
 }
 
@@ -1969,29 +1989,31 @@ func (v *view) reportHover(h hoveredLink) {
 	}
 }
 
-func (v *view) linkRect(h linkSpan) ui.Rect {
+func (v *view) linkRect(h linkSpans) ui.Rect {
 	if !h.on() {
 		return ui.Rect{}
 	}
-	cw, ch := float32(v.cellW)/v.scale, float32(v.cellH)/v.scale
-	x0, x1 := h.x0, h.x1
-	if h.last > h.row {
-		x0, x1 = 0, v.cols // around the rows it wraps over
+	minRow, maxRow := h[0].Row, h[0].Row
+	minCol, maxCol := h[0].Col0, h[0].Col1
+	for _, s := range h[1:] {
+		minRow, maxRow = min(minRow, s.Row), max(maxRow, s.Row)
+		minCol, maxCol = min(minCol, s.Col0), max(maxCol, s.Col1)
 	}
+	cw, ch := float32(v.cellW)/v.scale, float32(v.cellH)/v.scale
 	return ui.Rect{
-		X: float32(v.ox)/v.scale + float32(x0)*cw,
-		Y: float32(v.oy)/v.scale + float32(h.row)*ch,
-		W: float32(x1-x0) * cw,
-		H: float32(h.last-h.row+1) * ch,
+		X: float32(v.ox)/v.scale + float32(minCol)*cw,
+		Y: float32(v.oy)/v.scale + float32(minRow)*ch,
+		W: float32(maxCol-minCol) * cw,
+		H: float32(maxRow-minRow+1) * ch,
 	}
 }
 
 // linkUnder is the link a click with mods at (x, y) opens, whether it is
 // a file path, and its cells: none without Command, or while the primary
 // button selects or the program has a press; t.mu is held.
-func (v *view) linkUnder(mods ui.Modifiers, x, y float32) (link string, path bool, at linkSpan) {
+func (v *view) linkUnder(mods ui.Modifiers, x, y float32) (link string, path bool, at linkSpans) {
 	if mods&ui.Cmd == 0 || v.selecting || v.reporting || v.cellW == 0 || v.overScrollbar(x, y) {
-		return "", false, linkSpan{}
+		return "", false, nil
 	}
 	return v.linkAt(v.cellAt(x, y))
 }
@@ -2067,14 +2089,20 @@ func (v *view) dragScrollbar(y float32) {
 	}
 }
 
-// linkAt is the link at the cell: a hyperlink (OSC 8), a URL printed as
+// linkAt is the link at the cell: the link Options.LinkAt supplies when it
+// is set and answers with one, else a hyperlink (OSC 8), a URL printed as
 // text, or with Options.OpenLink a file path, or ""; one that soft-wraps
 // onto the next rows, as a long URL does, is the link as a whole. t.mu is
-// held.
-func (v *view) linkAt(col, row int) (link string, path bool, at linkSpan) {
+// held, and Options.LinkAt runs under it.
+func (v *view) linkAt(col, row int) (link string, path bool, at linkSpans) {
 	t := v.t
 	if v.cols == 0 {
-		return "", false, linkSpan{}
+		return "", false, nil
+	}
+	if t.opts.LinkAt != nil {
+		if link, path, at, ok := v.providerLink(col, row); ok {
+			return link, path, at
+		}
 	}
 	if url := v.hyperlinkAt(col, row); url != "" {
 		// The hyperlink's cells are those around the cell with its URL,
@@ -2117,7 +2145,26 @@ func (v *view) linkAt(col, row int) (link string, path bool, at linkSpan) {
 			return p, true, v.spanOf(a, b)
 		}
 	}
-	return "", false, linkSpan{}
+	return "", false, nil
+}
+
+// providerLink asks Options.LinkAt for the link under a cell and validates
+// its cells, returning ok false to fall back to the built-in detection. It
+// runs on the main thread with t.mu held, as linkAt does, and clears the
+// LinkScreen as it returns.
+func (v *view) providerLink(col, row int) (link string, path bool, at linkSpans, ok bool) {
+	ls := &linkScreen{v: v, cols: v.cols, rows: v.rows, valid: true}
+	got, found := v.t.opts.LinkAt(LinkScreen{s: ls}, col, row)
+	ls.valid = false
+	ls.v = nil
+	if !found || got.Text == "" {
+		return "", false, nil, false
+	}
+	spans := normalizeSpans(got.Spans, v.cols, v.rows)
+	if len(spans) == 0 {
+		return "", false, nil, false
+	}
+	return got.Text, got.Path, spans, true
 }
 
 // hyperlinkAt is the URL of the hyperlink (OSC 8) at the cell, or ""; t.mu
