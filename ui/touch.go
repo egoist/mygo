@@ -1062,6 +1062,8 @@ func (f *fingers) pressOn(id nodeID) {
 // cancelPress ends the press of a finger that pans, without a click.
 func (f *fingers) cancelPress() {
 	e := f.e
+	// Nor does the focus move, even where it pressed nothing.
+	e.liftFocus.on = false
 	if e.pressed == 0 {
 		return
 	}

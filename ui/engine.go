@@ -88,6 +88,14 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
+	// liftFocus is where a finger's press moves the focus from a text
+	// input once it lifts in a tap (pointerUp), as a mobile browser moves
+	// it after touchend: the keyboard does not hide, moving what it held
+	// up from under the finger, before the tap clicks what it pressed.
+	liftFocus struct {
+		on       bool
+		id, from nodeID
+	}
 	// lastTouch says the last pointer event was a finger's: a finger
 	// hovers nothing, and only a mouse or a trackpad, as on a tablet,
 	// shows scroll bars by being over them.
