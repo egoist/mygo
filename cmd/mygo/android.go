@@ -200,7 +200,7 @@ func (t *androidToolchain) buildGo(ctx context.Context, c, dc *Config, tk *task,
 	if overlay != "" {
 		buildFlags = append(buildFlags, "-overlay", overlay)
 	}
-	ldflags := "-s -w" + packageFlags(dc)
+	ldflags := "-s -w" + packageFlags(dc, "android")
 	if !opts.debug {
 		ldflags += " -X github.com/egoist/mygo.production=1"
 	}
