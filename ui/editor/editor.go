@@ -344,6 +344,11 @@ type editor struct {
 	pointer   ui.Point
 	pointerIn bool
 	hoverLine int
+	// gutterTip is the tooltip of the gutter mark under the pointer, at
+	// gutterTipX above or below gutterTipRow, resting there since gutterTipSince.
+	gutterTip                string
+	gutterTipX, gutterTipRow float32
+	gutterTipSince           time.Time
 	// blinkAgain starts the caret's blink at the next frame, shown first,
 	// after the carets moved: the app may move them between frames, long
 	// after the last frame's time.
@@ -1155,6 +1160,9 @@ func (ed *editor) gutterWidth() float32 {
 	}
 	if len(ed.o.gutterMarks) > 0 && !ed.numbersOn() {
 		w += v.lineHeight * 0.7
+	}
+	if ed.iconMarks() {
+		w += v.lineHeight * 0.9
 	}
 	if w > 0 {
 		w += 4

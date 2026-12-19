@@ -454,6 +454,9 @@ func (ed *editor) pointerMove(ev InputEvent) bool {
 		ed.link = l
 		changed = true
 	}
+	if ed.hoverGutterMark(ev.X, ev.Y) {
+		changed = true
+	}
 	h := &ed.hover
 	off := ed.textAt(ev.X, ev.Y)
 	// Trailing inlays are the exception: their caret deliberately stays
