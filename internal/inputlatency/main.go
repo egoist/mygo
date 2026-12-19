@@ -2,7 +2,7 @@
 // native UI on macOS: from when an event arrives to when the frame showing
 // it reaches the display. It needs a desktop session.
 //
-//	go run ./internal/inputlatency [-mode type,scroll,drag,anim] [-runs 8] [-events 300] [-glass]
+//	go run ./internal/inputlatency [-mode type,scroll,drag,anim,ink] [-runs 8] [-events 300] [-strokes 3000] [-glass]
 //
 // Each run is a process of its own with a window of native UI, shown
 // without activating the app, so it takes neither the keyboard nor the
@@ -51,18 +51,19 @@ import (
 )
 
 func main() {
-	modes := flag.String("mode", "type,scroll,drag,anim", "what the runs do: type, scroll, drag, anim, heavy, separated by commas")
+	modes := flag.String("mode", "type,scroll,drag,anim", "what the runs do: type, scroll, drag, anim, heavy, ink, separated by commas")
 	runs := flag.Int("runs", 6, "how many runs of each mode")
 	events := flag.Int("events", 300, "events measured in a run, after warmup (refreshes for anim and heavy)")
 	warmup := flag.Int("warmup", 30, "events not measured at the start of a run (refreshes for anim and heavy)")
 	x := flag.Int("x", 0, "where the window opens, as WindowOptions.X")
 	y := flag.Int("y", 0, "where the window opens, as WindowOptions.Y")
 	boxes := flag.Int("boxes", 30, "how many boxes heavy draws")
+	strokes := flag.Int("strokes", 3000, "how many dry strokes ink draws beneath the wet stroke")
 	onGlass := flag.Bool("glass", false, "put the content on a pane of the system's glass (macOS 26 and later)")
 	child := flag.String("run", "", "run one measurement of this mode in this process, printing its figures")
 	flag.Parse()
 	if *child != "" {
-		if err := measure(*child, *events, *warmup, *x, *y, *boxes, *onGlass); err != nil {
+		if err := measure(*child, *events, *warmup, *x, *y, *boxes, *strokes, *onGlass); err != nil {
 			fmt.Fprintln(os.Stderr, "inputlatency:", err)
 			os.Exit(1)
 		}
@@ -77,7 +78,7 @@ func main() {
 		var all []figures
 		for i := range *runs {
 			out, err := exec.Command(self, "-run", mode, "-events", strconv.Itoa(*events), "-warmup", strconv.Itoa(*warmup),
-				"-x", strconv.Itoa(*x), "-y", strconv.Itoa(*y), "-boxes", strconv.Itoa(*boxes), "-glass="+strconv.FormatBool(*onGlass)).Output()
+				"-x", strconv.Itoa(*x), "-y", strconv.Itoa(*y), "-boxes", strconv.Itoa(*boxes), "-strokes", strconv.Itoa(*strokes), "-glass="+strconv.FormatBool(*onGlass)).Output()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "inputlatency: %s run %d: %v\n", mode, i+1, err)
 				os.Exit(1)
