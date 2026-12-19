@@ -234,19 +234,23 @@ func (ed *editor) fillGutter(p *ui.Painter, r ui.Rect, color style.Color) {
 // paintOverlay paints the carets and the scroll bars with their marks.
 func (ed *editor) paintOverlay(p *ui.Painter, r ui.Rect) {
 	ed.followTheme(p)
+	if !ed.o.smoothCaret || !ed.focused || !ed.caretsOn || ed.o.cursorShape == CursorNone {
+		ed.caretGlide = nil
+	}
 	if ed.caretsOn && ed.focused || ed.o.cursorShape == CursorBlock && !ed.focused {
 		text := ui.Rect{X: r.X + ed.gutterW, Y: r.Y, W: r.W - ed.gutterW, H: r.H}
-		p.Clip(text, 0, func() { ed.paintCarets(p, r) })
+		p.Clip(text, 0, func() { ed.paintCarets(p, r, text) })
 	}
 	ed.paintSticky(p, r)
 	ed.paintScrollbars(p, r, &ed.frame)
 }
 
 // paintCarets paints the carets in view, r the editor's box.
-func (ed *editor) paintCarets(p *ui.Painter, r ui.Rect) {
+func (ed *editor) paintCarets(p *ui.Painter, r, clip ui.Rect) {
 	if ed.o.cursorShape == CursorNone {
 		return
 	}
+	glide := ed.beginCaretGlide(p, clip)
 	v := &ed.view
 	for _, s := range ed.sels {
 		line := v.text.LineOf(s.head)
@@ -274,7 +278,13 @@ func (ed *editor) paintCarets(p *ui.Painter, r ui.Rect) {
 		if ed.o.cursorShape == CursorBlock || ed.o.cursorShape == CursorUnderline {
 			cr.X, cr.W = x, ed.caretWidth(l, row, s.head, x-ox)
 		}
+		if glide != nil {
+			cr = glide.position(s, cr)
+		}
 		ed.paintCaret(p, cr)
+	}
+	if glide != nil {
+		glide.end(p)
 	}
 }
 

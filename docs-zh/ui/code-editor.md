@@ -158,6 +158,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
 - `NoScrollbarCarets` 隐藏垂直滚动条上的光标位置标记，保留滚动条滑块及更改、搜索和诊断标记。
 - `Font`（`editor.Font`）和 `LineHeight`（默认是 13 DIP 的等宽字体，1.5 倍行高）。
 - `CursorShape`（`CursorBar`、`CursorBlock`、`CursorUnderline`、`CursorNone`）。
+- `SmoothCaret` 让获得焦点的光标在按键移动到附近位置时平滑过渡。编辑、拖动选区、滚动跳转或系统开启减少动态效果时，光标立即定位。
 - `DiffBase`（`*editor.Buffer`）在行号栏中显示新增、修改和删除的标记（Cmd+F8 跳到下一处更改，Cmd+Alt+Z 还原更改）。
 - `ChangeColumn` 在 `DiffBase` 尚未设置时也保留标记所在的那一列，这样文件打开后才读到基准时，文字不会移动。
 - `ContextMenu func(m *ui.Menu)` 向上下文菜单追加自定义项。

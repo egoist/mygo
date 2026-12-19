@@ -50,6 +50,7 @@ type options struct {
 	activeLine          bool
 	bracketColors       bool // the brackets colored by their depth
 	cursorShape         CursorShape
+	smoothCaret         bool
 	fitContent          bool
 	placeholder         string
 	label               string
@@ -199,6 +200,8 @@ type editor struct {
 
 	sels   []sel
 	nextID int
+	// caretGlide is the paint state for SmoothCaret, made on first use.
+	caretGlide *caretGlide
 	// gesture is the press dragging a selection.
 	gesture gesture
 	// addAbove is the stack of selections Add Selection Above and Below
@@ -680,6 +683,7 @@ func mapSel(s sel, cs []change) sel {
 // it of the old text.
 func (ed *editor) resetForBuffer() {
 	ed.snippet = nil
+	ed.caretGlide = nil
 	ed.sels = []sel{{goal: -1, id: ed.nextID}}
 	ed.nextID++
 	ed.selUndo, ed.selRedo = nil, nil

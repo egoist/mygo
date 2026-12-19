@@ -145,6 +145,7 @@ func (ed *editor) detach() {
 		ed.unwatch = nil
 	}
 	ed.stopBlink()
+	ed.caretGlide = nil
 	ed.root, ed.content, ed.overlay, ed.c = ui.Element{}, ui.Element{}, ui.Element{}, nil
 	ed.rows = nil
 }
@@ -930,6 +931,11 @@ func (ed *editor) overlayKey() uint64 {
 	h.bool(ed.caretsOn)
 	h.bool(ed.focused)
 	h.int(int(ed.o.cursorShape))
+	if ed.o.smoothCaret {
+		h.bool(true)
+		h.bool(ed.gesture.active)
+		h.bool(ed.markedActive)
+	}
 	h.f32(ed.r.W)
 	h.f32(ed.r.H)
 	h.f64(ed.scrollY)
@@ -938,6 +944,11 @@ func (ed *editor) overlayKey() uint64 {
 	if ed.caretsOn || ed.o.cursorShape == CursorBlock {
 		for _, s := range ed.sels {
 			cr, ok := ed.caretRect(s.head)
+			if ed.o.smoothCaret {
+				h.int(s.id)
+				h.int(s.head)
+				h.bool(s.empty())
+			}
 			h.bool(ok)
 			h.f32(cr.X)
 			h.f32(cr.Y)
@@ -1067,6 +1078,7 @@ func (ed *editor) onFocus(on bool) {
 	} else {
 		ed.stopBlink()
 		ed.caretsOn = false
+		ed.caretGlide = nil
 		// A press on a completion takes the focus as it chooses it: the
 		// list closes after, if the editor has not the keyboard again.
 		if ed.c != nil {

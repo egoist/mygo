@@ -265,6 +265,9 @@ st.OnInput = func(ev editor.InputEvent) bool {
   keeping its thumb and the marks of changes, matches, and diagnostics.
 - `Font` (`editor.Font`) and `LineHeight` (13 DIP monospace, 1.5× by default).
 - `CursorShape` (`CursorBar`, `CursorBlock`, `CursorUnderline`, `CursorNone`).
+- `SmoothCaret` glides focused carets to nearby positions reached with the
+  keys. Edits, selection drags, scrolling jumps, and reduced motion place
+  the caret immediately.
 - `DiffBase` (`*editor.Buffer`) shows added/changed/deleted markers in the
   gutter (Cmd+F8 next change, Cmd+Alt+Z revert change).
 - `ChangeColumn` keeps room for those markers while `DiffBase` is not set, so

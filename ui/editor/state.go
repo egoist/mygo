@@ -106,6 +106,10 @@ type State struct {
 	// over the character after them, as Vim's normal mode has,
 	// underlines, as its pending operators do, or none to hide them.
 	CursorShape CursorShape
+	// SmoothCaret glides focused carets over short movements within the
+	// view. Editing and selection drags move them immediately, as does
+	// the desktop's reduced motion preference.
+	SmoothCaret bool
 	// FitContent makes the editor as high as its lines, to show in a
 	// scroll view or a list, rather than scrolling them itself. The
 	// containers around it scroll it: its find bar and go to line bring
@@ -351,6 +355,7 @@ func (st *State) options() options {
 		autoClose: !st.NoAutoClose, noCommentAtEnd: st.NoExtendCommentsAtEnd,
 		folding: !st.NoFolding, keepFoldMarkers: st.KeepFoldMarkers,
 		bracketColors: st.BracketColors, activeLine: !st.NoActiveLine, cursorShape: st.CursorShape, fitContent: st.FitContent,
+		smoothCaret: st.SmoothCaret,
 		placeholder: st.Placeholder, label: st.Label, theme: st.Theme, bindings: st.Bindings, multiCursorModifier: st.MultiCursorModifier, gutterMarks: st.GutterMarks,
 		backgrounds: st.LineBackgrounds, textBgs: st.TextBackgrounds, semantic: st.SemanticTokens, diffBase: st.DiffBase, changeColumn: st.ChangeColumn, onCompletion: st.OnCompletion, onHover: st.OnHover, onDefinition: st.OnDefinition,
 		hoverDelay: st.HoverDelay, noPointerHover: st.NoPointerHover,
