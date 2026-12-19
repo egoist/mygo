@@ -635,8 +635,16 @@ func (e *engine) retire(id nodeID) {
 		// Retired already: once in the list of those to free.
 		return
 	}
-	if d, ok := e.gesture.(*dragger); ok && d.keep(id) {
-		return
+	if d, ok := e.gesture.(*dragger); ok {
+		if d.keep(id) {
+			return
+		}
+		// Its record goes with it, and what its closure holds, as the
+		// list of DragRows: no drag looks it up again.
+		delete(d.sources, id)
+	}
+	if dr := e.madeDrops(); dr != nil {
+		delete(dr.targets, id)
 	}
 	for c := e.n(id).first; c != 0; {
 		// The next sibling first: the cleanups retire runs may take c
