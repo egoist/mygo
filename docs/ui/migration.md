@@ -1036,11 +1036,15 @@ app.md.Code = map[string]func(b *markdown.CodeBlockView){
 }
 ```
 
+`Options.OnLink` changed from `func(url string)` to `func(url string) bool`.
+Return `true` on every path to keep the old behavior, including when
+ignoring a link. Return `false` to let the view handle it as it does
+without `OnLink`. The view opens http, https and mailto links in the
+browser, scrolls to `#anchor` links and ignores other links. Handle paths
+in `OnLink` since they no longer go through the surrounding `ui.Router`.
+
 `Resolve`, `LinkColor` and `CodeLink` are asked when a paragraph shows
-or changes, not on every frame. Without `OnLink`, http, https and mailto
-links open in the browser, `#anchor` links scroll, and others do
-nothing: a link to a path no longer goes through the surrounding
-`ui.Router`, so handle it in `OnLink`. `Theme.CodeColors` is a
+or changes, not on every frame. `Theme.CodeColors` is a
 `*markdown.CodeColors` (`markdown.DefaultCodeColors()`, GitHub's
 colors), no longer an `*editor.Theme`. Weights are `style.Weight`.
 Images decode as PNG, JPEG, GIF and SVG.
