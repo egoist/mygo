@@ -174,7 +174,7 @@ func (c *Context) pushLayer(l *layer, fn func(root Element)) {
 	if l.open || e.closed {
 		return
 	}
-	l.open, l.gone = true, false
+	l.open, l.gone, l.mirrored = true, false, [2]bool{}
 	l.root = e.alloc(kindBox)
 	l.ret, l.retGen = e.focused, e.n(e.focused).gen
 	if l.anchor != 0 {
