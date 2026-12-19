@@ -1627,7 +1627,12 @@ func initSurfaceCallbacks() {
 		return s.event(event)
 	})
 	cbSurfaceEnter = purego.NewCallback(func(controller ptr, x, y float64, data ptr) {
-		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
+		s := b().surfaceOf(data)
+		if s == nil {
+			return
+		}
+		s.w.pointerCrossed(controller, true, x, y)
+		if !crossingIgnored(controller) {
 			var mods platform.Modifiers
 			if ev := gtkEventControllerGetCurrentEvent(controller); ev != 0 {
 				mods = gdkMods(gdkEventGetModifierState(ev))
@@ -1636,7 +1641,12 @@ func initSurfaceCallbacks() {
 		}
 	})
 	cbSurfaceLeave = purego.NewCallback(func(controller, data ptr) {
-		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
+		s := b().surfaceOf(data)
+		if s == nil {
+			return
+		}
+		s.w.pointerCrossed(controller, false, 0, 0)
+		if !crossingIgnored(controller) {
 			s.sendInput(platform.SurfaceEvent{Kind: platform.PointerLeave})
 		}
 	})

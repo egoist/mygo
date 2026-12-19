@@ -1614,6 +1614,34 @@ func (w *window) showResizeCursor(edge int32) {
 	}
 }
 
+// pointerCrossed shows the cursor of the resize edge of a frameless window
+// the pointer enters its content on, at x, y in the widget of the motion
+// controller that saw it enter, or the content's own cursor again as it
+// leaves (entered false), on an edge or not. The cursor follows the
+// pointer's motion over the edges (edgeEvent), but a compositor need send
+// no motion with the pointer's enter or leave: KWin sends none until the
+// pointer moves again, which left the arrow on an edge the pointer came
+// onto, and the resize cursor of the edge it left by on the page as it
+// came back. Grabs' crossings count too: the edge under the pointer once
+// one ends is where it is.
+func (w *window) pointerCrossed(controller ptr, entered bool, x, y float64) {
+	if w.host != nil || !w.undecorated() {
+		return
+	}
+	edge := int32(-1)
+	if entered {
+		page := w.contentWidget()
+		if widget := gtkEventControllerGetWidget(controller); widget != 0 && widget != page {
+			var out graphenePoint
+			if gtkWidgetComputePoint(widget, page, &graphenePoint{float32(x), float32(y)}, &out) {
+				x, y = float64(out.X), float64(out.Y)
+			}
+		}
+		edge = w.resizeEdge(x, y)
+	}
+	w.showResizeCursor(edge)
+}
+
 // releaseCursor forgets the page's cursor kept to restore.
 func (w *window) releaseCursor() {
 	if w.cursor.saved != 0 {
