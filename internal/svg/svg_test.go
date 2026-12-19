@@ -1336,3 +1336,25 @@ func TestKeyframesForwards(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDeclsImportantUnicode(t *testing.T) {
+	// Must not panic when strings.ToLower expands UTF-8 byte length past len(value)
+	// (U+023A 'Ⱥ' is 2 UTF-8 bytes, lowercasing to U+2C65 'ⱥ' which is 3 bytes).
+	src := `<svg viewBox="0 0 1 1"><rect style="--x: ` + strings.Repeat("Ⱥ", 12) + `!important; fill: #00f !IMPORTANT" width="1" height="1"/></svg>`
+	img := draw(t, src, 1, 1)
+	if got, want := at(img, 0, 0), (color.RGBA{0, 0, 255, 255}); got != want {
+		t.Errorf("fill = %v, want %v", got, want)
+	}
+	// Must slice at the true byte offset for both expanding (Ⱥ) and shrinking (İ, ẞ) runes.
+	for _, tc := range []struct{ decl, want string }{
+		{"font-family: 'Ⱥa' !important", "'Ⱥa'"},
+		{"font-family: 'İstanbul'!important", "'İstanbul'"},
+		{"font-family: 'ẞa'!important", "'ẞa'"},
+	} {
+		var got Font
+		drawWith(t, `<svg viewBox="0 0 10 10"><text style="`+tc.decl+`">a</text></svg>`, 10, 10, Options{Fonts: fontFonts{got: &got}})
+		if got.Family != tc.want {
+			t.Errorf("%s: family = %q, want %q", tc.decl, got.Family, tc.want)
+		}
+	}
+}

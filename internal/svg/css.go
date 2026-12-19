@@ -620,7 +620,7 @@ func parseDecls(s string, rep *report) []decl {
 		}
 		name = strings.TrimSpace(name)
 		value = strings.TrimSpace(value)
-		if i := strings.Index(strings.ToLower(value), "!important"); i >= 0 {
+		if i := indexImportant(value); i >= 0 {
 			value = strings.TrimSpace(value[:i])
 		}
 		if strings.HasPrefix(name, "--") {
@@ -639,6 +639,32 @@ func parseDecls(s string, rep *report) []decl {
 		}
 	}
 	return out
+}
+
+// indexImportant returns the byte offset of ASCII case-insensitive "!important"
+// in s without altering UTF-8 byte offsets.
+func indexImportant(s string) int {
+	const target = "!important"
+	for i := 0; i+len(target) <= len(s); i++ {
+		if s[i] != '!' {
+			continue
+		}
+		match := true
+		for j := 1; j < len(target); j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != target[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return i
+		}
+	}
+	return -1
 }
 
 // splitDecls splits declarations at the semicolons outside parentheses,
