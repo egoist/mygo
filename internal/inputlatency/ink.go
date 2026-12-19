@@ -55,7 +55,6 @@ type inkBench struct {
 	wetW, wetH   int
 	strokeIndex  int
 	drawing      bool
-	seeded       int
 }
 
 var (
@@ -73,7 +72,6 @@ func seedInkBench(count int, w, h float32) *inkBench {
 	ib := &inkBench{
 		tiles:   make(map[inkTileKey]*inkTile),
 		density: 1,
-		seeded:  count,
 	}
 	palette := [4]style.Color{
 		style.RGB(24, 34, 52),

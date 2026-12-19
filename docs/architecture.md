@@ -6738,7 +6738,8 @@ to show on screen in native UI: from when an event arrives to when the
 frame showing it reaches the display, as its drawable's presented handler
 tells (`presentedTime`). Each run is a process with a window shown without
 activating the app, which types into a text area, scrolls a list with the
-trackpad or drags a box, with events at any time within a refresh, or
+trackpad, drags a box or draws pen strokes over 3,000 dry ones in tiled
+canvases (`ink`, `-strokes`), with events at any time within a refresh, or
 animates with no input (`anim`, and `heavy`, which keeps the GPU busy
 most of each refresh), and prints what the latency is made of: waiting
 for the main thread, handling the event, then to the frame's present

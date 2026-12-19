@@ -10,7 +10,11 @@
 // after a pause), scrolling a list of a million rows with the trackpad
 // (an event every 4 to 12 ms), dragging a box (the same), or animating a
 // box with no input (anim), or boxes casting wide shadows (30, -boxes),
-// which keep the GPU busy (heavy). Events come
+// which keep the GPU busy (heavy), or drawing strokes with the pen over
+// 3,000 dry ones (ink, -strokes): the stroke being drawn repaints alone
+// on each event, and the dry strokes show from canvases of 512² that a
+// finished stroke draws anew only where it touches them, as #3770 lays
+// out for ink apps. Events come
 // from another goroutine through the main run loop, as the window
 // server's do, at any time within the display's refresh, and go through
 // the window as AppKit's (sendEvent:, scrollWheel:); an event is taken to
