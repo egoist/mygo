@@ -90,6 +90,9 @@ func popoverBase(c *Context, anchor Element, open *Signal[bool], fn func(panel E
 	l := &layer{flags: layerOutside | layerEscape, anchor: anchor.node(), dismiss: dismiss}
 	if len(place) > 0 {
 		l.place = place[0]
+		if place[0].SwallowOutside {
+			l.flags |= layerSwallow
+		}
 	}
 	expands(anchor, open.Get)
 	c.showLayer(func() bool { return open.Get() || held() }, l, func(panel Element) {

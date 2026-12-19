@@ -133,11 +133,14 @@ const (
 // list of a field's suggestions, a menu under a toolbar's full-width
 // button.
 type Placement struct {
-	Side       Side
-	Align      style.Alignment
-	Offset     float32
-	EdgeMargin float32
-	MatchWidth bool
+	Side           Side
+	Align          style.Alignment
+	Offset         float32
+	EdgeMargin     float32
+	MatchWidth     bool
+	// SwallowOutside consumes the outside press that dismisses a popover so it
+	// does not click through to controls or dismiss an underlying modal dialog.
+	SwallowOutside bool
 }
 
 // margin returns how far from the window's edges the placement keeps a

@@ -239,3 +239,46 @@ func TestTooltipEntersAndExits(t *testing.T) {
 		t.Errorf("once out, G=%d", v)
 	}
 }
+
+func TestPopoverSwallowOutsideKeepsModalOpen(t *testing.T) {
+	modalOpen, popOpen := NewSignal(true), NewSignal(false)
+	otherClicks := 0
+	tt := NewTester(func() {
+		DialogBase(modalOpen, func(back, panel Element) {
+			panel.Style(style.Width(260), style.Height(140), style.Padding(12), style.Gap(8), style.Background(style.RGB(255, 255, 255)))
+			Row().Style(style.Gap(40)).Children(func() {
+				trigger := Button("Rotate").OnClick(func() { popOpen.Set(true) })
+				Button("Other").OnClick(func() { otherClicks++ })
+				PopoverBase(trigger, popOpen, func(p Element) {
+					p.Style(style.Width(80), style.Height(40), style.Background(style.RGB(240, 240, 240)))
+					Text("Confirm?")
+				}, Placement{Side: SideBottom, Offset: 4, SwallowOutside: true})
+			})
+		})
+	}, 400, 300)
+	if err := tt.Click("Rotate"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !popOpen.Peek() {
+		t.Fatal("popover did not open")
+	}
+	// Clicking another button in the modal closes only the popover and does not activate it.
+	if err := tt.Click("Other"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if popOpen.Peek() || !modalOpen.Peek() || otherClicks != 0 {
+		t.Fatalf("after clicking Other: pop=%v modal=%v otherClicks=%d", popOpen.Peek(), modalOpen.Peek(), otherClicks)
+	}
+	// Re-open and click the modal backdrop outside the dialog panel: only the popover closes.
+	if err := tt.Click("Rotate"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.ClickAt(Point{5, 5})
+	tt.Frame()
+	if popOpen.Peek() || !modalOpen.Peek() {
+		t.Fatalf("after clicking backdrop: pop=%v modal=%v", popOpen.Peek(), modalOpen.Peek())
+	}
+}
