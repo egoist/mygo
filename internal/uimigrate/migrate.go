@@ -1663,7 +1663,7 @@ func (m *migration) rewriteCall(call *ast.CallExpr) (out ast.Expr) {
 		if name == "Text" {
 			textf(call)
 		}
-		m.pointerArgs(call)
+		m.pointerArgs(call, name)
 		if (name == "ShapeText" || name == "ShapeRichText" || name == "ShapeRichTextWith") && len(call.Args) >= 2 {
 			// The font a text is laid out in is a ui.Style in 1.0.
 			if st, ok := m.fontStyle(call.Args[1]); ok {
@@ -1753,14 +1753,9 @@ var pointerHints = map[string]string{
 	"Breadcrumbs":  "ui.Breadcrumbs takes a function in 1.0, not a pointer: ui.Breadcrumbs(items, func(i int) { … }) runs it with the crumb chosen",
 }
 
-// pointerArgs leaves a TODO at a call of ui given a pointer: 1.0's
-// widgets bind signals.
-func (m *migration) pointerArgs(call *ast.CallExpr) {
-	fun := call.Fun
-	if ix, ok := fun.(*ast.IndexExpr); ok {
-		fun = ix.X
-	}
-	name := fun.(*ast.SelectorExpr).Sel.Name
+// pointerArgs leaves a TODO at a call of ui's function name given a
+// pointer: 1.0's widgets bind signals.
+func (m *migration) pointerArgs(call *ast.CallExpr, name string) {
 	if pointerFuncs[name] {
 		return
 	}
