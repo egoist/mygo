@@ -215,8 +215,11 @@ func (o *codeInput) resized() {
 }
 
 // named tells what the code is while it is empty, which names it while
-// the app does not.
+// the app does not, and shows it while the app gave no placeholder.
 func (o *codeInput) named() {
+	if o.e.x(o.id).placeholderBy != 0 {
+		return
+	}
 	texts := l10n.In(o.locale)
 	s := texts.CodeDigits(o.n)
 	if o.alnum {

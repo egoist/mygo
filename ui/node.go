@@ -174,6 +174,10 @@ type nodeExt struct {
 	// labelBy counts the node's Label calls: a binding of one sets the
 	// label only while no later call has named the node.
 	labelBy uint32
+	// placeholderBy counts the node's Placeholder calls, as labelBy
+	// counts its Label calls: a binding of one shows its placeholder only
+	// while no later call has set another (#4146).
+	placeholderBy uint32
 	// named says the app gave label (Label, or a Field around the
 	// element), which a text input's placeholder then leaves.
 	named bool

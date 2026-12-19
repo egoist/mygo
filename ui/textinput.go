@@ -164,7 +164,9 @@ type TextInputElement struct {
 }
 
 // Placeholder shows v while the input is empty. Given a function, signal
-// or memo, it follows it, as a placeholder in the app's language:
+// or memo, it follows it, as a placeholder in the app's language. The
+// last call says what shows: an earlier one, as a SearchField's own
+// Search, no longer does as its value changes.
 //
 //	ui.TextInput(name).Placeholder(func() string { return msgs().YourName() })
 func (t *TextInputElement) Placeholder[V StringValue](v V) *TextInputElement {
@@ -349,9 +351,25 @@ func (t *TextInputElement) AutoComplete(kind AutoComplete) *TextInputElement {
 
 // bindPlaceholder shows v in el's empty input, following it.
 func (ed *textEdit) bindPlaceholder[V StringValue](el Element, v V) {
+	bindLastPlaceholder(el, v, ed.setPlaceholder)
+}
+
+// bindLastPlaceholder binds v to set, el's placeholder, until a later
+// call binds another: the last Placeholder call says what shows, as the
+// last Label call names an element, so that an earlier one's binding, as
+// a search field's own Search, writes nothing as the language changes.
+func bindLastPlaceholder[V StringValue](el Element, v V, set func(string)) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	e := el.c.e
+	x := e.x(id)
+	x.placeholderBy++
+	by := x.placeholderBy
 	bindString(v, func(s string) {
-		if el.node() != 0 {
-			ed.setPlaceholder(s)
+		if el.node() != 0 && e.x(id).placeholderBy == by {
+			set(s)
 		}
 	})
 }
