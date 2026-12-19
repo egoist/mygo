@@ -141,7 +141,7 @@ el.Access(func(n *platform.AccessNode) {
 
 ## 测试
 
-`ui.Tester` 读取辅助技术读取的内容。`Tester.AccessByRole(role, name)` 按角色和无障碍名称找到第一个元素，与 Testing Library 的 `getByRole` 相同，名称为 "" 时匹配任意名称；`Tester.AccessNamed(name)` 找到第一个具有该名称的元素，不论其角色；`Tester.AccessAll()` 按屏幕阅读器读取的顺序返回所有元素。每一项都是一个 `ui.AccessInfo`：它的角色、名称、值、描述、边界、状态（`Checked`、`Expanded`、`Selected`、`Busy`、`Disabled`、`Invalid`、`Focused` 等）和属性（`Level`、`Current`、`HasPopup`、`KeyShortcuts`、`Min`、`Max`、`Now`，以及它的 `Controls`、`DescribedBy` 和 `ErrorMessage` 所指元素的名称）：
+`ui.Tester` 读取辅助技术读取的内容。`Tester.AccessByRole(role, name)` 按角色和无障碍名称找到第一个元素，与 Testing Library 的 `getByRole` 相同，名称为 "" 时匹配任意名称；`Tester.AccessNamed(name)` 找到第一个具有该名称的元素，不论其角色；`Tester.AccessAll()` 按屏幕阅读器读取的顺序返回所有元素。每一项都是一个 `ui.AccessInfo`：它的角色、名称、值、描述、边界（`Bounds` 是它显示出来的部分，`UnclippedBounds` 是它完整的框，在滚动容器可见区域之外也有）、状态（`Checked`、`Expanded`、`Selected`、`Busy`、`Disabled`、`Invalid`、`Focused` 等）和属性（`Level`、`Current`、`HasPopup`、`KeyShortcuts`、`Min`、`Max`、`Now`，以及它的 `Controls`、`DescribedBy` 和 `ErrorMessage` 所指元素的名称）：
 
 ```go
 tt := ui.NewTester(view, 400, 300)

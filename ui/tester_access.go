@@ -25,6 +25,10 @@ type AccessInfo struct {
 	// it collapses, and to none of a face turned away (BackfaceHidden);
 	// its W and H 0 where none of it shows (Offscreen).
 	Bounds Rect
+	// UnclippedBounds is the element's whole box in the window, in DIPs,
+	// before the scroll containers and clips around it and the edges of
+	// the window cut it: where layout put what a fold hides or cuts.
+	UnclippedBounds Rect
 	// Checked is set on a check box, switch, radio button or menu item
 	// that is on, and on a toggle button pressed; Mixed in its place on
 	// one partly on.
@@ -124,6 +128,7 @@ func (t *Tester) AccessAll() []AccessInfo {
 	all := make([]AccessInfo, len(tree.Nodes))
 	for i := range tree.Nodes {
 		all[i] = accessInfo(tree, &tree.Nodes[i])
+		all[i].UnclippedBounds = t.e.windowRect(all[i].Bounds)
 		all[i].Bounds = shown[i]
 	}
 	return all
@@ -136,6 +141,7 @@ func (t *Tester) accessFind(match func(n *platform.AccessNode) bool) (AccessInfo
 	for i := range tree.Nodes {
 		if n := &tree.Nodes[i]; match(n) {
 			a := accessInfo(tree, n)
+			a.UnclippedBounds = t.e.windowRect(a.Bounds)
 			a.Bounds = shown[i]
 			return a, true
 		}

@@ -192,11 +192,23 @@ func TestTesterAccessBoundsClipped(t *testing.T) {
 	if n := accessNode(t, tt.Access(), RoleButton, "Below"); n.States&platform.AccessOffscreen == 0 {
 		t.Error("assistive technology reads Below as in view")
 	}
+	if clipped.UnclippedBounds != (Rect{X: 0, Y: 0, W: 120, H: 40}) {
+		t.Errorf("Clipped UnclippedBounds = %v, want {0 0 120 40}", clipped.UnclippedBounds)
+	}
+	if below.UnclippedBounds != (Rect{X: 0, Y: 225, W: 100, H: 30}) {
+		t.Errorf("Below UnclippedBounds = %v, want {0 225 100 30}", below.UnclippedBounds)
+	}
+	if all := tt.AccessAll(); !slices.ContainsFunc(all, func(a AccessInfo) bool { return a.Name == "Below" && a.UnclippedBounds == below.UnclippedBounds }) {
+		t.Errorf("AccessAll gives Below another UnclippedBounds than AccessByRole's %v", below.UnclippedBounds)
+	}
 
 	tt.SetZoom(2)
 	zoomed := accessOf(t, tt, RoleButton, "Clipped")
 	if zoomed.Bounds != (Rect{X: 0, Y: 0, W: 120, H: 50}) {
 		t.Errorf("zoomed Bounds = %v", zoomed.Bounds)
+	}
+	if zoomed.UnclippedBounds != (Rect{X: 0, Y: 0, W: 240, H: 80}) {
+		t.Errorf("zoomed UnclippedBounds = %v, want {0 0 240 80}", zoomed.UnclippedBounds)
 	}
 }
 
