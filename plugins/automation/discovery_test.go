@@ -194,6 +194,36 @@ func TestDiscovery(t *testing.T) {
 	}
 }
 
+func TestDiscoveryLongPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix socket fallback")
+	}
+	root := filepath.Join(t.TempDir(), strings.Repeat("x", 110))
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_RUNTIME_DIR", root)
+	pid, quit := startInstance(t, "")
+	run := discoveryCLI(t)
+	var apps []automationdiscovery.Instance
+	out := run(0, "list", "--json")
+	if json.Unmarshal([]byte(out), &apps) != nil || len(apps) != 1 || apps[0].PID != pid {
+		t.Fatalf("list: %s", out)
+	}
+	dir, err := automationdiscovery.Dir(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, err := automationdiscovery.Socket(filepath.Join(dir, apps[0].Base()), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(0, "open", "--pid", strconv.Itoa(pid))
+	run(0, "windows")
+	quit(false)
+	if _, err := os.Lstat(socket); !os.IsNotExist(err) {
+		t.Fatalf("socket after quit: %v", err)
+	}
+}
+
 // Even a listener answering for the right PID must match the launch time.
 // A stale record can go, but its probe must not unlink the live socket.
 func TestDiscoveryReusedPID(t *testing.T) {

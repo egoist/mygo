@@ -34,7 +34,11 @@ func (a *app) discover() (net.Listener, error) {
 		return nil, err
 	}
 	base := filepath.Join(dir, a.identity.Base())
-	l, err := listenPrivate(base + ".sock")
+	socket, err := automationdiscovery.Socket(base, true)
+	if err != nil {
+		return nil, err
+	}
+	l, err := listenPrivate(socket)
 	if err != nil {
 		return nil, err
 	}

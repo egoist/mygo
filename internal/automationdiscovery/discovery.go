@@ -17,7 +17,7 @@ type Identity struct {
 	Started time.Time `json:"started"`
 }
 
-// Instance is the record beside a listening socket.
+// Instance is the record of a listening app.
 type Instance struct {
 	Identity
 	Name       string `json:"name"`
@@ -49,7 +49,25 @@ func Dir(create bool) (string, error) {
 	if !filepath.IsAbs(root) {
 		return "", fmt.Errorf("automation directory must be absolute: %q", root)
 	}
-	dir := filepath.Join(root, "mygo-automation")
+	return privateDir(filepath.Join(root, "mygo-automation"), create)
+}
+
+// Socket derives the address from the record's base path. Unix socket
+// addresses need room for a trailing NUL even when a rename to the full
+// path succeeds. Keep the record in place so readers can still find it.
+func Socket(base string, create bool) (string, error) {
+	path := base + ".sock"
+	if runtime.GOOS == "darwin" && len(path) >= 104 || runtime.GOOS == "linux" && len(path) >= 108 {
+		dir, err := privateDir(fmt.Sprintf("/tmp/mygo-automation-%d", os.Geteuid()), create)
+		if err != nil {
+			return "", err
+		}
+		path = filepath.Join(dir, filepath.Base(path))
+	}
+	return path, nil
+}
+
+func privateDir(dir string, create bool) (string, error) {
 	if create {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return "", err

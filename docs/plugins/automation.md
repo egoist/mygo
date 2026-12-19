@@ -473,10 +473,12 @@ listener, and reaches only apps that listen. Importing the plugin enables
 automation in desktop builds with the inspector. Keep the import behind
 a build tag. Builds without the inspector leave it out whatever they import.
 
-Discovery records and sockets live in `mygo-automation` under
+Discovery records live in `mygo-automation` under
 `$XDG_RUNTIME_DIR` on Linux (the user cache if unset), `~/Library/Caches`
-on macOS and `%LOCALAPPDATA%` on Windows. On Unix the directory must
-belong to the user with mode `0700`, and the records have mode `0600`.
+on macOS and `%LOCALAPPDATA%` on Windows. Sockets live beside the records
+unless the path is too long on macOS or Linux, in which case only the
+socket moves to `/tmp/mygo-automation-<uid>`. On Unix both directories
+must belong to the user with mode `0700`, and the records have mode `0600`.
 On Windows, discovery rejects a directory that grants access beyond the
 current user, LocalSystem and Administrators. Only the app creates the
 directory. It removes its record on quit. Both `list` and `open --pid` check

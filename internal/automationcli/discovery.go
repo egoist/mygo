@@ -19,7 +19,8 @@ import (
 
 type record struct {
 	automationdiscovery.Instance
-	base string
+	base   string
+	socket string
 }
 
 // records finds the records of one PID, or all of them for list.
@@ -62,8 +63,11 @@ func (r *record) probe() (*client, error) {
 	if json.Unmarshal(data, &r.Instance) != nil || r.PID <= 0 || r.Started.IsZero() || filepath.Base(r.base) != r.Base() {
 		return nil, fmt.Errorf("invalid automation record %s.json", r.base)
 	}
-	socket := r.base + ".sock"
-	fi, err := os.Lstat(socket)
+	socket, err := automationdiscovery.Socket(r.base, false)
+	var fi os.FileInfo
+	if err == nil {
+		fi, err = os.Lstat(socket)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		os.Remove(r.base + ".json")
 		return nil, nil
@@ -95,6 +99,7 @@ func (r *record) probe() (*client, error) {
 		os.Remove(r.base + ".json")
 		return nil, fmt.Errorf("listener PID or start time differs from the record")
 	}
+	r.socket = socket
 	return cl, nil
 }
 
@@ -111,7 +116,7 @@ func connectPID(pid int) (string, *client, error) {
 			failure = err
 		} else if cl != nil {
 			cl.conn.SetDeadline(time.Now().Add(time.Minute))
-			return r.base + ".sock", cl, nil
+			return r.socket, cl, nil
 		}
 	}
 	if failure != nil {

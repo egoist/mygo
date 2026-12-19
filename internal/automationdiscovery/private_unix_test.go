@@ -4,8 +4,22 @@ package automationdiscovery
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 )
+
+func TestSocketPathLimit(t *testing.T) {
+	const limit = len(syscall.RawSockaddrUnix{}.Path) - 1
+	base := "/" + strings.Repeat("a", limit-len("/界/1-abc.sock")) + "界/1-abc"
+	if path, err := Socket(base, false); err != nil || path != base+".sock" {
+		t.Fatalf("at limit: %q, %v", path, err)
+	}
+	if path, err := Socket(base+"d", true); err != nil || len(path) > limit || filepath.Base(path) != "1-abcd.sock" {
+		t.Fatalf("over limit: %q, %v", path, err)
+	}
+}
 
 func TestPrivateDir(t *testing.T) {
 	root := t.TempDir()

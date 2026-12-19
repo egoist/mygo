@@ -4397,10 +4397,11 @@ closed window is retained.
 - **Automation.** `plugins/automation` drives the app from another
   process over a Unix domain socket, gated with the inspector. On desktops
   the plugin sets `surface.Automate` in `init` and listens at `App.WhenReady`.
-  With no explicit `MYGO_AUTOMATION` it publishes a JSON record beside a
-  socket named for the PID and launch time in a private directory
-  (`internal/automationdiscovery`). `mygo-automation list` and `open --pid`
-  check both against the listener's `instance` reply, which needs no UI
+  With no explicit `MYGO_AUTOMATION` it publishes a JSON record and names
+  both record and socket for the PID and launch time. They share a private
+  directory unless the socket needs a shorter path (`internal/automationdiscovery`).
+  `mygo-automation list` and `open --pid` check the PID and launch time
+  against the listener's `instance` reply, which needs no UI
   thread. An explicit socket stays out of discovery. Core gives the plugin
   one hook, `surface.Automate`. The UI's `AttachContent`
   (`windowHost.automate`, empty under
