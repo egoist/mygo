@@ -190,9 +190,10 @@ func (t *TextInputElement) OnSubmit(fn func()) *TextInputElement {
 // focus. One left goes on as it would without fn.
 //
 // fn sees the keys that type no text: those with Cmd or Ctrl, and Enter,
-// Tab, Escape, Backspace, Delete, the arrows and the other keys that move
-// the caret. While an input method composes, its keys are its own. A
-// chat's composer sends with Enter, and breaks the line with Shift+Enter:
+// Tab, Escape, Backspace, Delete, Insert, the arrows and the other keys
+// that move the caret. While an input method composes, its keys are its
+// own. A chat's composer sends with Enter, and breaks the line with
+// Shift+Enter:
 //
 //	ui.TextArea(draft).OnTextKey(func(k ui.TextKey) bool {
 //		if k.Key != ui.KeyEnter || k.Mods != 0 {
