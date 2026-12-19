@@ -365,10 +365,27 @@ func (a *clientEditor) IndexForPoint(x, y float64) (int, bool) {
 	return a.index(x, y)
 }
 
+// settle lays out what changed since the last frame before the platform
+// asks where the text is. An input method asks where it composes as soon
+// as it marked text, before the frame that lays the marked text out: an
+// element whose size follows its text, as a field that widens as it is
+// typed in, would answer from the box it had before, the caret outside
+// it, and the input method would put its candidates at the screen's
+// corner.
+func (a *clientEditor) settle() {
+	e := a.e
+	if e.inFrame || e.closed || e.closing || e.laidW <= 0 || e.laidH <= 0 || !e.needsLayout() {
+		return
+	}
+	defer e.ctx.enter()()
+	e.layout()
+}
+
 // bounds is BoundsForRange in the content's DIPs, where the poses of the
 // element and its ancestors show the range.
 func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.TextRange, bool) {
 	if c := a.client(); c != nil {
+		a.settle()
 		var b Rect
 		var got TextInputRange
 		var ok bool
@@ -383,6 +400,7 @@ func (a *clientEditor) bounds(r platform.TextRange) (platform.RectF, platform.Te
 // element and its ancestors: none where a pose collapses it.
 func (a *clientEditor) index(x, y float64) (int, bool) {
 	if c := a.client(); c != nil {
+		a.settle()
 		p, shows := a.e.unposed(a.id, Point{float32(x), float32(y)})
 		if !shows {
 			return 0, false
