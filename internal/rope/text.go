@@ -138,7 +138,7 @@ func (t Text) RuneAt(off int) (rune, int) {
 
 // RuneBefore returns the rune ending at off and its size.
 func (t Text) RuneBefore(off int) (rune, int) {
-	if off <= 0 {
+	if off <= 0 || off > t.Len() {
 		return 0, 0
 	}
 	if b := t.ByteAt(off - 1); b < utf8.RuneSelf {

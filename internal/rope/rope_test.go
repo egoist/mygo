@@ -200,3 +200,32 @@ func TestByteAfterRunes(t *testing.T) {
 		t.Fatalf("ByteAfterRunes of the empty text = %d", got)
 	}
 }
+
+func TestBoundsSafety(t *testing.T) {
+	text := New("abc")
+	if r, n := text.RuneBefore(len("abc") + 1); r != 0 || n != 0 {
+		t.Errorf("RuneBefore(past end) = (%q, %d), want (0, 0)", r, n)
+	}
+	if r, n := text.RuneBefore(100); r != 0 || n != 0 {
+		t.Errorf("RuneBefore(100) = (%q, %d), want (0, 0)", r, n)
+	}
+	if got := RuneOfUnit(text.Root(), -5); got != 0 {
+		t.Errorf("RuneOfUnit(ASCII, -5) = %d, want 0", got)
+	}
+	if got := RuneOfUnit(Build("😀a"), -5); got != 0 {
+		t.Errorf("RuneOfUnit(non-ASCII, -5) = %d, want 0", got)
+	}
+	var out strings.Builder
+	Read(text.Root(), -10, 100, &out)
+	if out.String() != "abc" {
+		t.Errorf("Read(-10, 100) = %q, want %q", out.String(), "abc")
+	}
+	out.Reset()
+	Read(text.Root(), -5, -1, &out)
+	if out.String() != "" {
+		t.Errorf("Read(-5, -1) = %q, want empty", out.String())
+	}
+	if got := text.Replace(3, 1, "X").String(); got != "aX" {
+		t.Errorf("Replace(3, 1, X) = %q, want %q", got, "aX")
+	}
+}
