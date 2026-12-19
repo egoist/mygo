@@ -392,6 +392,11 @@ term, err := terminal.New(terminal.Options{
   Calls can nest or overlap. Read `ProgramStatuses()` for the current
   records. Without the callback the terminal keeps no records and leaves
   queries unanswered.
+- `DisableLinkClick` turns off Command+click (Control+click elsewhere)
+  for hyperlinks, URLs and file paths. Hovering no longer previews a link.
+  A program tracking the mouse receives the click as it would over plain
+  text. Call `term.SetLinkClickEnabled(false)` to disable link clicks in a
+  running terminal and `term.SetLinkClickEnabled(true)` to restore them.
 - `OpenLink` takes the links Command+click opens, on the main thread,
   and with it file paths printed as text too (`/abs/path`, `~/notes.md`,
   `./a.go`, `src/app.go:12:3`, `main.go:250`, `app.ts(12,3)`,
