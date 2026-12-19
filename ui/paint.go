@@ -494,7 +494,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	} else if e.clips != nil {
 		delete(e.clips, id)
 	}
-	n.dirty &^= dirtyPaint | dirtyRedraw | dirtyPaint<<16
+	e.unmarkPaint(id)
 }
 
 // flowVisible finds the visible range of spans in fi at (ox, oy), clears
