@@ -1108,6 +1108,11 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// It shows at the next composition, and the next frame builds
 			// after that (latency.go). A frame following a rest presents
 			// with sync interval 1 instead (afterRest).
+			// Presented with sync interval 0, the GPU may wait for the buffer
+			// before it draws; that wait is pacing, not frame cost, so only
+			// the time after the frame's first draw counts (latency.go,
+			// countAfterFirst).
+			r.cost.countAfterFirst()
 			if err := r.present(0); err != nil {
 				return err
 			}
@@ -1119,6 +1124,12 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// has, while the main thread does something else, and the GPU
 			// draws it.
 			ctxCall(r.ctx, ctxFlush)
+			// Drawn while the screen had no room, the GPU may wait for the
+			// buffer before it draws; that wait is pacing, not frame cost
+			// (latency.go, countAfterFirst), and counted it would keep frames
+			// that fit from ever building once the screen has room.
+			// presentPending presents it with sync interval 0 as well.
+			r.cost.countAfterFirst()
 			r.pending = true
 			r.lat.waitThen(r.presentLater)
 			return nil
@@ -1464,6 +1475,7 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 				ctxCall(ctx, ctxRSSetScissorRects, 1, uintptr(unsafe.Pointer(&sc)))
 			}
 			ctxCall(ctx, ctxDrawInstanced, 4, uintptr(bt.Count), 0, uintptr(bt.Start))
+			r.cost.firstDraw(ctx)
 		}
 	}
 	if shaders {
@@ -1768,6 +1780,7 @@ func (r *Renderer) pass(ps, src uintptr, dst *texture, w, h int, p gpu.Pass) {
 	ctxCall(ctx, ctxPSSetShader, ps, 0, 0)
 	ctxCall(ctx, ctxPSSetShaderResources, 4, 1, uintptr(unsafe.Pointer(&src)))
 	ctxCall(ctx, ctxDrawInstanced, 4, 1, 0, 0)
+	r.cost.firstDraw(ctx)
 	var none uintptr
 	ctxCall(ctx, ctxPSSetShaderResources, 4, 1, uintptr(unsafe.Pointer(&none)))
 }
@@ -1862,12 +1875,20 @@ func (r *Renderer) SetPost(post func(func())) {
 // presentPending presents the frame drawn while the screen had no room
 // for it, waiting for room when called before the thread waiting for
 // it is done.
+//
+// It presents with sync interval 0: the frame waited for room on the
+// latency object already, so it shows at the next composition. With
+// interval 1 Present waits for a vertical blank after that room came, a
+// refresh the screen shows nothing new in, and the object signals again
+// only a refresh after that: frames drawn as fast as the main thread can
+// went two refreshes apart and never got back to building once the screen
+// has room.
 func (r *Renderer) presentPending() {
 	if !r.pending {
 		return
 	}
 	r.pending = false
-	if err := r.present(1); err != nil && r.failed == nil {
+	if err := r.present(0); err != nil && r.failed == nil {
 		r.failed = err // the next frame finds it
 	}
 	if r.cost.fits() {
