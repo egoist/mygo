@@ -184,6 +184,33 @@ func TestFrameCostFits(t *testing.T) {
 	}
 }
 
+// TestFrameCostHeavyHysteresis checks that once frames took fitShare of a
+// refresh, they count as fitting again only after their estimate falls clearly
+// below it, so an estimate near the share does not switch between building
+// ahead and fitting every frame.
+func TestFrameCostHeavyHysteresis(t *testing.T) {
+	c := frameCost{period: 16 * time.Millisecond}
+	c.add(13 * time.Millisecond)
+	if c.fits() {
+		t.Fatal("a frame of 13 ms of 16 fits")
+	}
+	c.add(11 * time.Millisecond)
+	if c.fits() {
+		t.Fatal("an estimate of 11 ms of 16 fits right after a heavy one")
+	}
+	frames := 0
+	for ; !c.fits(); frames++ {
+		if frames > 60 {
+			t.Fatal("frames never fit again after the heavy one")
+		}
+		c.add(2 * time.Millisecond)
+	}
+	c.add(11 * time.Millisecond)
+	if !c.fits() {
+		t.Fatal("a frame of 11 ms of 16 does not fit once the estimate fell")
+	}
+}
+
 // TestFrameCostWithoutReady checks that a frame no Ready started, as a resize's
 // drawn at once, counts no main-thread time: counted from the last frame Ready
 // started, a drag of seconds would have frames build ahead long after it.
@@ -234,8 +261,8 @@ func TestFittingFrameWaitsForComposition(t *testing.T) {
 	if r.pending {
 		t.Fatal("a frame that fits waits to present")
 	}
-	if q := &r.cost.queries[(r.cost.next+len(r.cost.queries)-1)%len(r.cost.queries)]; !q.busy || !q.dropGPU {
-		t.Fatal("a frame presented with sync interval 0 counts its wait for the buffer")
+	if q := &r.cost.queries[(r.cost.next+len(r.cost.queries)-1)%len(r.cost.queries)]; !q.busy || !q.afterFirst || !q.firstSet {
+		t.Fatal("a frame presented with sync interval 0 does not count the GPU time after its first draw")
 	}
 	if b := wait.For(t, "the wait for the composition", bounds); b != [2]time.Duration{8 * time.Millisecond, 32 * time.Millisecond} {
 		t.Fatalf("waits within %v", b)
@@ -333,13 +360,14 @@ func TestPendingFramePresentsAtOnce(t *testing.T) {
 	}
 }
 
-// TestFrameCostIgnoresSync0GPUWait checks that a frame presented with sync
-// interval 0 counts the main thread's part only (ignoreGPU): the GPU
-// timestamps of such a frame include its wait for the buffer, and counted
-// they would hold the estimate above what fits for good.
-func TestFrameCostIgnoresSync0GPUWait(t *testing.T) {
+// TestFrameCostCountsGPUAfterFirstDraw checks that a frame presented with sync
+// interval 0 counts the GPU time after its first draw (afterFirst), not the
+// wait for the buffer before it, and still counts the main thread's part when
+// its GPU timestamps did not come.
+func TestFrameCostCountsGPUAfterFirstDraw(t *testing.T) {
 	main := 3 * time.Millisecond
 	gpu := 13 * time.Millisecond
+	after := 4 * time.Millisecond
 	if c, ok := (&frameQuery{main: main}).cost(gpu, true); !ok || c != main+gpu {
 		t.Fatalf("a frame that drew whole costs %v (%v), want %v", c, ok, main+gpu)
 	}
@@ -349,28 +377,52 @@ func TestFrameCostIgnoresSync0GPUWait(t *testing.T) {
 	if _, ok := (&frameQuery{main: -1}).cost(gpu, true); ok {
 		t.Fatal("a frame no Ready started counts")
 	}
-	sync0 := &frameQuery{main: main, dropGPU: true}
-	if c, ok := sync0.cost(gpu, true); !ok || c != main {
-		t.Fatalf("a sync 0 frame costs %v (%v), want the main thread's part %v", c, ok, main)
+	sync0 := &frameQuery{main: main, afterFirst: true}
+	if c, ok := sync0.cost(after, true); !ok || c != main+after {
+		t.Fatalf("a sync 0 frame costs %v (%v), want %v", c, ok, main+after)
+	}
+	if c, ok := sync0.cost(0, true); !ok || c != main {
+		t.Fatalf("a sync 0 frame without a first-draw timestamp costs %v (%v), want %v", c, ok, main)
 	}
 	if c, ok := sync0.cost(0, false); !ok || c != main {
 		t.Fatalf("a sync 0 frame without GPU timestamps costs %v (%v), want %v", c, ok, main)
 	}
 
-	// ignoreGPU marks the frame that ended last, the one just drawn, and
-	// only it, also when the queries wrapped around.
+	// countAfterFirst marks the frame that ended last, the one just drawn,
+	// and only it, also when the queries wrapped around.
 	var cost frameCost
 	cost.queries[0].busy, cost.queries[1].busy = true, true
 	cost.next = 2
-	cost.ignoreGPU()
-	if !cost.queries[1].dropGPU || cost.queries[0].dropGPU {
-		t.Fatal("ignoreGPU did not mark the last frame ended, and only it")
+	cost.countAfterFirst()
+	if !cost.queries[1].afterFirst || cost.queries[0].afterFirst {
+		t.Fatal("countAfterFirst did not mark the last frame ended, and only it")
 	}
 	cost.next = 0
 	cost.queries[3].busy = true
-	cost.ignoreGPU()
-	if !cost.queries[3].dropGPU {
-		t.Fatal("ignoreGPU missed the frame ended before the queries wrapped")
+	cost.countAfterFirst()
+	if !cost.queries[3].afterFirst {
+		t.Fatal("countAfterFirst missed the frame ended before the queries wrapped")
+	}
+}
+
+// TestFrameCostGPUAfterFirstCappedAtRefresh checks that the GPU time counted
+// after the first draw is capped at the display's refresh period: a frame that
+// takes longer than a refresh is heavy, and a timestamp that spans more must
+// not make the estimate grow without bound.
+func TestFrameCostGPUAfterFirstCappedAtRefresh(t *testing.T) {
+	c := frameCost{period: 16 * time.Millisecond}
+	if g := c.gpuAfterFirst(4*time.Millisecond, true); g != 4*time.Millisecond {
+		t.Fatalf("GPU after first draw %v, want 4ms", g)
+	}
+	if g := c.gpuAfterFirst(20*time.Millisecond, true); g != 16*time.Millisecond {
+		t.Fatalf("GPU after first draw %v, want the 16ms refresh", g)
+	}
+	if g := c.gpuAfterFirst(4*time.Millisecond, false); g != 0 {
+		t.Fatalf("GPU after first draw without timestamps %v, want 0", g)
+	}
+	var unknown frameCost
+	if g := unknown.gpuAfterFirst(20*time.Millisecond, true); g != minRefresh {
+		t.Fatalf("GPU after first draw %v, want the default %v", g, minRefresh)
 	}
 }
 

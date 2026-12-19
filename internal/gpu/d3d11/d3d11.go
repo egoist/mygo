@@ -1109,8 +1109,10 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// after that (latency.go). A frame following a rest presents
 			// with sync interval 1 instead (afterRest).
 			// Presented with sync interval 0, the GPU may wait for the buffer
-			// before it draws; that wait is pacing, not frame cost.
-			r.cost.ignoreGPU()
+			// before it draws; that wait is pacing, not frame cost, so only
+			// the time after the frame's first draw counts (latency.go,
+			// countAfterFirst).
+			r.cost.countAfterFirst()
 			if err := r.present(0); err != nil {
 				return err
 			}
@@ -1124,10 +1126,10 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			ctxCall(r.ctx, ctxFlush)
 			// Drawn while the screen had no room, the GPU may wait for the
 			// buffer before it draws; that wait is pacing, not frame cost
-			// (latency.go, ignoreGPU), and counted it would keep frames
+			// (latency.go, countAfterFirst), and counted it would keep frames
 			// that fit from ever building once the screen has room.
 			// presentPending presents it with sync interval 0 as well.
-			r.cost.ignoreGPU()
+			r.cost.countAfterFirst()
 			r.pending = true
 			r.lat.waitThen(r.presentLater)
 			return nil
@@ -1473,6 +1475,7 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 				ctxCall(ctx, ctxRSSetScissorRects, 1, uintptr(unsafe.Pointer(&sc)))
 			}
 			ctxCall(ctx, ctxDrawInstanced, 4, uintptr(bt.Count), 0, uintptr(bt.Start))
+			r.cost.firstDraw(ctx)
 		}
 	}
 	if shaders {
@@ -1777,6 +1780,7 @@ func (r *Renderer) pass(ps, src uintptr, dst *texture, w, h int, p gpu.Pass) {
 	ctxCall(ctx, ctxPSSetShader, ps, 0, 0)
 	ctxCall(ctx, ctxPSSetShaderResources, 4, 1, uintptr(unsafe.Pointer(&src)))
 	ctxCall(ctx, ctxDrawInstanced, 4, 1, 0, 0)
+	r.cost.firstDraw(ctx)
 	var none uintptr
 	ctxCall(ctx, ctxPSSetShaderResources, 4, 1, uintptr(unsafe.Pointer(&none)))
 }

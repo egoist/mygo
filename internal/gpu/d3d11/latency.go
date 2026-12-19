@@ -32,60 +32,82 @@ import (
 // frameCost estimates what a frame costs from when it may start to when the GPU
 // has drawn it, by the time the main thread took to draw it and the GPU's
 // timestamps of it, which come in a frame or so later. A frame presented with
-// sync interval 0 leaves the GPU's timestamps out (ignoreGPU): in a paced swap
-// chain they include its wait for the buffer the window manager still shows,
-// which is pacing, not cost.
+// sync interval 0 counts only the GPU time after its first draw (afterFirst):
+// its timestamps from before that draw include its wait for the buffer the
+// window manager still shows, which is pacing, not cost. Kept after the first
+// draw and capped at a refresh, the GPU part still tells a heavy frame does not
+// fit, while the wait alone no longer holds a light one from building once the
+// screen has room.
 type frameCost struct {
 	// queries holds the timestamps of the last frames: next is where the next
 	// frame's go, and each is busy until it was read.
 	queries [4]frameQuery
 	next    int
+	// current is the query of the frame being drawn, nil outside a timed frame.
+	current *frameQuery
 	// start is when the frame being built could start, and estimate the costs
 	// of the last frames, the highest held and fading.
 	start    time.Time
 	estimate time.Duration
+	// heavy tells that the estimate reached fitShare of a refresh: frames count
+	// as fitting again only once it falls below fitRelease of that share, so an
+	// estimate near the share does not switch between building ahead and fitting
+	// every frame.
+	heavy bool
 	// period is the display's refresh period.
 	period time.Duration
 }
 
 type frameQuery struct {
-	disjoint, t0, t1 uintptr
-	busy             bool
-	// dropGPU tells that the frame is presented with sync interval 0 (light,
-	// pending): the GPU's timestamps then include its wait for the buffer the
-	// window manager still shows, which is pacing, not frame cost.
-	dropGPU bool
+	disjoint, t0, t1, first uintptr
+	// firstSet tells that the timestamp after the frame's first draw was noted.
+	firstSet bool
+	busy     bool
+	// afterFirst tells that the frame is presented with sync interval 0
+	// (light, pending): the GPU time before its first draw may be its wait for
+	// the buffer the window manager still shows, which is pacing, not frame
+	// cost, so only the time after that draw counts.
+	afterFirst bool
 	// main is the main thread's part of the frame, or -1 when no Ready started
 	// it, as a resize's frame drawn at once: its cost is not known.
 	main time.Duration
 }
 
-// ignoreGPU has the last frame's GPU timestamps left out of the estimate: it
-// is presented with sync interval 0 (Render, light and pending), so the time
-// between its timestamps is its wait for the buffer, not what drawing it cost.
-// Counted, it held the estimate above what fits during a drag, and frames that
-// would build once the screen has room never got to (fits, Ready).
-func (c *frameCost) ignoreGPU() {
+// countAfterFirst has the last frame drawn count only its GPU time after its
+// first draw: it is presented with sync interval 0 (Render, light and pending),
+// so its wait for the buffer comes before that draw. Counted whole, the wait
+// held the estimate above what fits during a drag, and frames that would build
+// once the screen has room never got to (fits, Ready); left out whole, a heavy
+// GPU frame fit and stayed on the light path, missing refreshes.
+func (c *frameCost) countAfterFirst() {
 	for i := 1; i <= len(c.queries); i++ {
 		q := &c.queries[(c.next-i+len(c.queries))%len(c.queries)]
 		if q.busy {
-			q.dropGPU = true
+			q.afterFirst = true
 			return
 		}
 	}
 }
 
 // A frame that takes more of a refresh than fitShare may miss it when building
-// late; its estimate fades by costFade a frame.
+// late; its estimate fades by costFade a frame. Once it took that share, it
+// counts as fitting again only once the estimate falls below fitRelease of the
+// share: an estimate near the share would otherwise switch from building ahead
+// to fitting and back as frames vary a little, missing compositions each time.
 const (
-	fitShare = 3.0 / 4
-	costFade = 0.95
+	fitShare   = 3.0 / 4
+	fitRelease = 0.85
+	costFade   = 0.95
 )
 
 // fits reports whether frames take little enough of a refresh to build once the
 // screen has room for them.
 func (c *frameCost) fits() bool {
-	return float64(c.estimate) < fitShare*float64(c.refreshPeriod())
+	limit := fitShare * float64(c.refreshPeriod())
+	if c.heavy {
+		limit *= fitRelease
+	}
+	return float64(c.estimate) < limit
 }
 
 // refreshPeriod returns the display's refresh period, a 60 Hz one when it is not
@@ -107,7 +129,7 @@ func (c *frameCost) makeQueries(device uintptr) bool {
 	}
 	for i := range c.queries {
 		q := &c.queries[i]
-		if !make1(queryTimestampDisjoint, &q.disjoint) || !make1(queryTimestamp, &q.t0) || !make1(queryTimestamp, &q.t1) {
+		if !make1(queryTimestampDisjoint, &q.disjoint) || !make1(queryTimestamp, &q.t0) || !make1(queryTimestamp, &q.t1) || !make1(queryTimestamp, &q.first) {
 			c.release()
 			return false
 		}
@@ -118,11 +140,15 @@ func (c *frameCost) makeQueries(device uintptr) bool {
 func (c *frameCost) release() {
 	for i := range c.queries {
 		q := &c.queries[i]
+		free(&q.first)
 		free(&q.t1)
 		free(&q.t0)
 		free(&q.disjoint)
+		q.firstSet = false
+		q.afterFirst = false
 		q.busy = false
 	}
+	c.current = nil
 }
 
 // begin notes that the GPU starts drawing a frame, unless all queries wait to be
@@ -134,9 +160,25 @@ func (c *frameCost) begin(ctx uintptr) *frameQuery {
 	if q.disjoint == 0 || q.busy {
 		return nil
 	}
+	q.firstSet = false
+	q.afterFirst = false
 	ctxCall(ctx, ctxBegin, q.disjoint)
 	ctxCall(ctx, ctxEnd, q.t0)
+	c.current = q
 	return q
+}
+
+// firstDraw notes the GPU's timestamp right after the frame's first draw. A
+// frame presented with sync interval 0 may have waited for the buffer before
+// that draw; the time from this timestamp to the end leaves the wait out, and
+// the first draw's own time with it.
+func (c *frameCost) firstDraw(ctx uintptr) {
+	q := c.current
+	if q == nil || q.first == 0 || q.firstSet {
+		return
+	}
+	ctxCall(ctx, ctxEnd, q.first)
+	q.firstSet = true
 }
 
 // end notes that the GPU finishes drawing the frame of q and, for its main
@@ -146,6 +188,7 @@ func (c *frameCost) end(ctx uintptr, q *frameQuery) {
 	ctxCall(ctx, ctxEnd, q.disjoint)
 	q.busy = true
 	q.main = c.took()
+	c.current = nil
 	c.next = (c.next + 1) % len(c.queries)
 }
 
@@ -182,34 +225,59 @@ func (c *frameCost) read(ctx uintptr) {
 			Disjoint  int32
 			_         int32
 		}
-		var t0, t1 uint64
+		var t0, t1, tf uint64
 		if ctxCall(ctx, ctxGetData, q.disjoint, uintptr(unsafe.Pointer(&clock)), unsafe.Sizeof(clock), doNotFlush) != 0 ||
 			ctxCall(ctx, ctxGetData, q.t0, uintptr(unsafe.Pointer(&t0)), 8, doNotFlush) != 0 ||
 			ctxCall(ctx, ctxGetData, q.t1, uintptr(unsafe.Pointer(&t1)), 8, doNotFlush) != 0 {
 			return
 		}
+		firstOK := q.firstSet && ctxCall(ctx, ctxGetData, q.first, uintptr(unsafe.Pointer(&tf)), 8, doNotFlush) == 0
 		q.busy = false
+		q.firstSet = false
 		gpuOK := clock.Disjoint == 0 && clock.Frequency != 0 && t1 >= t0
 		var gpu time.Duration
-		if gpuOK {
+		switch {
+		case q.afterFirst:
+			ok := gpuOK && firstOK && t1 >= tf
+			if ok {
+				gpu = time.Duration(float64(t1-tf) / float64(clock.Frequency) * float64(time.Second))
+			}
+			gpu = c.gpuAfterFirst(gpu, ok)
+		case gpuOK:
 			gpu = time.Duration(float64(t1-t0) / float64(clock.Frequency) * float64(time.Second))
 		}
 		if cost, counted := q.cost(gpu, gpuOK); counted {
 			c.add(cost)
 		}
-		q.dropGPU = false
+		q.afterFirst = false
 	}
 }
 
+// gpuAfterFirst returns the GPU time to count for a frame presented with sync
+// interval 0: the time after its first draw when its timestamps came, capped at
+// the display's refresh period (a frame that takes longer than a refresh is
+// heavy either way), and 0 otherwise.
+func (c *frameCost) gpuAfterFirst(gpu time.Duration, ok bool) time.Duration {
+	if !ok {
+		return 0
+	}
+	if p := c.refreshPeriod(); gpu > p {
+		return p
+	}
+	return gpu
+}
+
 // cost returns what the frame of q costs and whether it counts at all: the
-// main thread's part only for a frame presented with sync interval 0
-// (dropGPU), both parts otherwise, when the GPU's timestamps came (gpuOK).
+// main thread's part and gpu otherwise. gpu is the GPU time counted (after the
+// first draw for afterFirst frames, 0 when no timestamp came). An afterFirst
+// frame still counts the main thread's part when its GPU timestamps did not
+// come; another frame counts nothing then (gpuOK false).
 func (q *frameQuery) cost(gpu time.Duration, gpuOK bool) (time.Duration, bool) {
 	switch {
 	case q.main < 0:
 		return 0, false
-	case q.dropGPU:
-		return q.main, true
+	case q.afterFirst:
+		return q.main + gpu, true
 	case !gpuOK:
 		return 0, false
 	}
@@ -219,6 +287,13 @@ func (q *frameQuery) cost(gpu time.Duration, gpuOK bool) (time.Duration, bool) {
 // add takes in what a frame cost.
 func (c *frameCost) add(cost time.Duration) {
 	c.estimate = max(cost, time.Duration(float64(c.estimate)*costFade))
+	limit := fitShare * float64(c.refreshPeriod())
+	switch {
+	case float64(c.estimate) >= limit:
+		c.heavy = true
+	case float64(c.estimate) < limit*fitRelease:
+		c.heavy = false
+	}
 }
 
 // readPeriod reads the display's refresh period from the window manager; it
