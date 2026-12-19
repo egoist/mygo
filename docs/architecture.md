@@ -1151,7 +1151,11 @@ gained one field, `SurfaceNative.Canvas`.
   sight at the caret (`SetTextInput`), has the keyboard: `keydown` and
   `keyup` are keys, by what they type (`key`) and else by where they are
   (`code`); `beforeinput` brings typed text, which it cancels so that the
-  textarea stays empty; composition events are the input method's. The
+  textarea stays empty; composition events are the input method's. A
+  composition the content ended as the focus left its input (a text
+  input commits it) the browser ends too, which it does only as the
+  textarea loses the focus: it loses it a moment, and what the browser
+  sends meanwhile is not the content's (`endComposition`). The
   browser keeps its defaults for keys that type, its own keys (F5, F11,
   F12) and those copying and pasting: the content copies on the key and
   the `copy` event that follows carries its text (the backend's
