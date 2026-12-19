@@ -108,14 +108,175 @@ func isASCIILetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
 
 // parseTail parses the source again from the restart point.
 func (d *Document) parseTail() {
+	d.retainedTable = 0
 	at, off := d.restartAt, d.restart
 	if at > 1 && d.frontmatterArrived() {
 		at, off = 1, 0
 		d.restart, d.restartAt = off, at
+	} else if d.resumeTable(at) {
+		return
 	}
 	removed := d.truncate(at, off, true)
 	d.parseShown(nil)
 	d.refsChanged(removed, at, off)
+	d.unheal()
+}
+
+// finishTable keeps a fully visible top-level table when streaming stops.
+// Its block structure does not depend on streaming; only the last cell
+// might have been healed. A held UTF-8 prefix can extend the final
+// cell without changing the row's structure.
+func (d *Document) finishTable() bool {
+	i := d.restartAt
+	if i <= 0 || d.blocks[0].parse.lastChild != int32(i) {
+		return false
+	}
+	b := &d.blocks[i]
+	if b.Kind != Table || !b.Open || int(b.parse.lastChild)-i < tableResumeMinBlocks {
+		return false
+	}
+	if d.cut != len(d.src) && !d.finishTableCell(i, int(b.parse.lastChild)) {
+		return false
+	}
+	d.retainedTable = 0
+	d.unheal()
+	return true
+}
+
+// finishTableCell exposes a partial UTF-8 rune at EOF. Those bytes
+// cannot add a pipe or line ending. Only the last field can change; if
+// it is beyond the table's columns, there is no cell to update.
+func (d *Document) finishTableCell(table, row int) bool {
+	end := len(d.src)
+	if end-d.cut > utf8.UTFMax-1 || utf8.FullRuneInString(d.src[d.cut:]) {
+		return false
+	}
+	start := d.blocks[row].Start
+	line := d.src[start:]
+	if strings.ContainsAny(line, "\r\n") {
+		return false
+	}
+	cells := splitRowAppend(line, d.rowCells)
+	d.rowCells = cells
+	if n := len(cells); n <= len(d.blocks[table].Align) {
+		i := row + n
+		from := start + cells[n-1][0]
+		b := &d.blocks[i]
+		b.Start, b.End = from, end
+		if b.segA == b.segB {
+			d.appendSeg(i, seg{start: int32(from), end: int32(end), cell: true})
+		} else {
+			d.segs[b.segA].end = int32(end)
+		}
+		b.inlOK, b.inl, b.labels, b.text, b.textS = false, nil, nil, "", -1
+		// Any missing columns after this field have zero-length ranges.
+		mark := int32(len(d.segs))
+		for j := i + 1; j < len(d.blocks); j++ {
+			c := &d.blocks[j]
+			c.Start, c.End = end, end
+			c.segA, c.segB, c.segMark = mark, mark, mark
+		}
+		d.blocks[row].End, d.blocks[table].End, d.blocks[0].End = end, end, end
+	}
+	d.cut = end
+	return true
+}
+
+const tableResumeMinBlocks = 64
+
+// resumeTable keeps the complete rows of an open top-level table, and
+// replays its last row (which may have been shown before it ended).
+// Other lines may close the table or open a different block: parse those
+// from the normal restart point.
+func (d *Document) resumeTable(table int) bool {
+	if table >= len(d.blocks) || d.blocks[0].parse.lastChild != int32(table) {
+		return false
+	}
+	b := &d.blocks[table]
+	if b.Kind != Table || !b.Open {
+		return false
+	}
+	row := int(b.parse.lastChild)
+	// Leave small tables on the regular path.
+	if row-table < tableResumeMinBlocks {
+		return false
+	}
+	prev := d.blocks[row].parse.prev
+	if prev <= int32(table) || d.blocks[prev].Header {
+		return false
+	}
+	off := int(d.blocks[row].parse.firstLine)
+	cut := d.displayCut()
+	if off >= cut {
+		return false
+	}
+	src := d.src[:cut]
+	// A complete last row can stay too. Keep a final CR provisional:
+	// an LF arriving next would make it part of CRLF.
+	end, next := lineEndAt(src, off)
+	if end < next && next == d.cut && src[next-1] == '\n' {
+		prev, row, off = int32(row), len(d.blocks), next
+	}
+	if off >= cut {
+		// An incomplete next line can leave the visible table unchanged.
+		return d.streaming && off == d.cut && cut < len(d.src)
+	}
+	for pos := off; pos < cut; {
+		end, next := lineEndAt(src, pos)
+		line := src[pos:end]
+		if _, ok := tableBodyLineSafe(line, true); !ok {
+			if d.streaming {
+				return false
+			}
+			d.parseAfterTableRow(table, prev, row, off)
+			return true
+		}
+		pos = next
+	}
+
+	// The old last cell can stop being healed even when its source did
+	// not change. Its row must be synchronized again.
+	d.retainedTable, d.retainedTableEnd = table, row
+	if d.healedAt > table && d.healedAt < row {
+		d.retainedTableEnd = d.blocks[d.healedAt].Parent
+	}
+	removed := d.truncate(row, off, true)
+	d.blocks[0].parse.lastChild = int32(table)
+	b = &d.blocks[table]
+	b.parse.lastChild, b.parse.open = prev, true
+	b.End = d.blocks[prev].End
+	d.inp.reset()
+	p := blockParser{d: d, src: src, ext: d.ext, current: table, lineNum: int(d.blocks[prev].parse.startLine)}
+	for pos := off; pos < cut; {
+		end, next := lineEndAt(src, pos)
+		p.processLine(pos, end)
+		pos = next
+	}
+	p.finalize(table)
+	d.blocks[0].Next = len(d.blocks)
+	d.tail, d.cut = len(d.blocks)-1, cut
+	d.refsChanged(removed, row, off)
+	d.unheal()
+	return true
+}
+
+// parseAfterTableRow continues through the normal block parser when
+// finished input may close the table. Rows before off cannot change.
+func (d *Document) parseAfterTableRow(table int, prev int32, row, off int) {
+	removed := d.truncate(row, off, true)
+	d.blocks[0].parse.lastChild = int32(table)
+	b := &d.blocks[table]
+	b.parse.lastChild, b.parse.open = prev, true
+	b.End, b.Open = d.blocks[prev].End, false
+	d.inp.reset()
+	d.tail = -1
+	p := blockParser{
+		d: d, src: d.src, ext: d.ext, current: table,
+		lineNum: int(d.blocks[prev].parse.startLine),
+	}
+	p.parseLines(off)
+	d.cut = len(d.src)
+	d.refsChanged(removed, row, off)
 	d.unheal()
 }
 
@@ -156,6 +317,7 @@ func (d *Document) parseShown(resync func(line int) bool) bool {
 // block starts, with no block open, where one started after the change,
 // from which the blocks parsed before are kept.
 func (d *Document) edit(from, to int, text string) {
+	d.retainedTable = 0
 	if d.editTableRow(from, to, text) {
 		return
 	}
@@ -297,7 +459,7 @@ func (d *Document) edit(from, to int, text string) {
 // tableBodyLineSafe reports whether line is guaranteed to continue a GFM
 // table as a body row without opening another block kind, returning the
 // byte offset of its first non-space character.
-func tableBodyLineSafe(line string) (int, bool) {
+func tableBodyLineSafe(line string, allowLinkStart bool) (int, bool) {
 	i := 0
 	for i < len(line) && line[i] == ' ' {
 		i++
@@ -309,7 +471,12 @@ func tableBodyLineSafe(line string) (int, bool) {
 		return 0, false
 	}
 	switch line[i] {
-	case '>', '#', '`', '~', '<', '-', '_', '*', '+', '$', '\\', '[':
+	case '[':
+		// A link can start a row; a footnote definition can end it.
+		if !allowLinkStart || i+1 < len(line) && line[i+1] == '^' {
+			return 0, false
+		}
+	case '>', '#', '`', '~', '<', '-', '_', '*', '+', '$', '\\':
 		return 0, false
 	}
 	if isASCIIDigit(line[i]) {
@@ -372,7 +539,7 @@ func (d *Document) editTableRow(from, to int, text string) bool {
 		return false
 	}
 	newLine := old[rowLineStart:from] + text + old[to:rowLineEnd]
-	firstNS, ok := tableBodyLineSafe(newLine)
+	firstNS, ok := tableBodyLineSafe(newLine, false)
 	if !ok {
 		return false
 	}
@@ -680,6 +847,11 @@ func (d *Document) parse(off, end int, resync func(line int) bool) bool {
 			}
 		}
 	}
+	return p.parseLines(off)
+}
+
+func (p *blockParser) parseLines(off int) bool {
+	d, src := p.d, p.src
 	pos := off
 	// The next \n and \r, found once each, so that lines ending in one
 	// of them alone take linear time.

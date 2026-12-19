@@ -285,6 +285,9 @@ func (b *Block) Healed() bool { return b.healed }
 // Document is Markdown parsed, which takes text appended to it, or edits,
 // and parses only what they change.
 type Document struct {
+	// A retained table prefix from the last tail parse (block indices).
+	retainedTable, retainedTableEnd int
+
 	src string
 	// buf holds the source as text is appended: its bytes before the
 	// source's length never change, so that the source is a string over
@@ -416,6 +419,16 @@ func (d *Document) Footnote(label string) (int, bool) {
 	return i, ok
 }
 
+// RetainedTableRows returns the prefix of rows of table i preserved by
+// the most recent tail parse. A retained row's block indices, source
+// and inlines are unchanged. It returns zero for other tables or parses.
+func (d *Document) RetainedTableRows(i int) int {
+	if i <= 0 || i != d.retainedTable {
+		return 0
+	}
+	return (d.retainedTableEnd - (i + 1)) / (1 + len(d.blocks[i].Align))
+}
+
 // Extensions returns what the document reads beyond CommonMark.
 func (d *Document) Extensions() Extensions { return d.ext }
 
@@ -459,6 +472,9 @@ func (d *Document) SetStreaming(on bool) {
 		return
 	}
 	d.streaming = on
+	if !on && d.finishTable() {
+		return
+	}
 	d.parseTail()
 }
 

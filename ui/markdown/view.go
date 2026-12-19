@@ -302,6 +302,10 @@ type viewState struct {
 	stopTick func()
 	// pass counts the syncs, which mark the rows they keep.
 	pass int
+	// tableAppend is true only while syncing a single appended suffix.
+	tableAppend bool
+	// Bytes before tableStable are fully opaque in both passes.
+	tableStable int
 	// elems notes, for copying, the block each text of the view shows,
 	// by its element's ID.
 	elems map[uint64]elemNote
@@ -462,6 +466,10 @@ type viewInput struct {
 // reveal shows by now.
 func (st *viewState) update(text string, streaming bool) {
 	now := st.c.Now()
+	st.tableStable = len(st.doc.Source())
+	if st.fade != nil && len(st.reveal.marks) != 0 {
+		st.tableStable = st.reveal.marks[0].at
+	}
 	if st.reveal.last.IsZero() {
 		// Text comes in from the next tick on, a unit per frame, not as
 		// it arrives and at the frame after.
@@ -493,7 +501,11 @@ func (st *viewState) update(text string, streaming bool) {
 	} else {
 		st.doc.Append(text[len(old):shown])
 	}
+	st.tableAppend = extended && shown > len(old) && wasStreaming == st.doc.Streaming()
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
+	if st.fade != nil {
+		st.tableStable = min(st.tableStable, st.reveal.marks[0].at)
+	}
 	st.numberNotes()
 	st.pass++
 	st.texts = st.texts[:0]
@@ -729,6 +741,10 @@ func (st *viewState) setKids(r *blockRow, kids *kidList) {
 			delete(r.kidMap, k)
 		}
 	}
+	publishKids(r, kids)
+}
+
+func publishKids(r *blockRow, kids *kidList) {
 	switch {
 	case kids.changed:
 		r.kids.Set(kids.out)
