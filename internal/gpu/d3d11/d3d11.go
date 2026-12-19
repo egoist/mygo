@@ -1066,6 +1066,7 @@ func (r *Renderer) Render(s *scene.Scene) error {
 	}
 	r.afterAside, r.asideDone = r.asideDone, ""
 	resized := r.swapChain != 0 && (s.Width != r.w || s.Height != r.h)
+	started := r.cost.start // drawFrame consumes it.
 	drawn, err := r.drawFrame(s)
 	r.recovering = r.uncapped && !r.resizing && r.gaveUp
 	if err == errAside {
@@ -1095,6 +1096,7 @@ func (r *Renderer) Render(s *scene.Scene) error {
 	// none of them waiting in Present long (uncapped.go).
 	sync := uintptr(1)
 	if resized || r.presentsUncapped() {
+		r.cost.deadline = time.Time{}
 		sync = 0
 	} else if r.uncapped {
 		if err := r.present(0); err != nil {
@@ -1105,15 +1107,14 @@ func (r *Renderer) Render(s *scene.Scene) error {
 	} else if r.presentLater != nil {
 		r.cost.read(r.ctx)
 		if r.cost.fits() && r.lat.ready() && !r.afterRest() {
-			// It shows at the next composition, and the next frame builds
-			// after that (latency.go). A frame following a rest presents
-			// with sync interval 1 instead (afterRest).
+			// A frame following a rest still presents with sync interval 1.
 			if err := r.present(0); err != nil {
 				return err
 			}
-			r.waitComposed()
+			r.paceNext(started)
 			return nil
 		}
+		r.cost.deadline = time.Time{}
 		if !r.lat.ready() {
 			// The screen has no room for the frame yet: it presents once it
 			// has, while the main thread does something else, and the GPU
@@ -1891,10 +1892,12 @@ func (r *Renderer) woke() {
 // awaitRefresh returns once the display's next refresh shows; tests
 // replace it. DwmFlush may return at once when DWM has nothing to
 // compose, or wait until it next has, so the wait lasts at least
-// least and at most most.
+// least and at most most. A zero upper bound asks for the timer alone.
 var awaitRefresh = func(least, most time.Duration) {
 	start := time.Now()
-	awaitComposed(most)
+	if most != 0 {
+		awaitComposed(most)
+	}
 	if d := least - time.Since(start); d > 0 {
 		sleepFor(d)
 	}
@@ -1929,7 +1932,22 @@ const (
 // otherwise frames that change nothing, as an animation's moving less than
 // a pixel, follow each other as fast as the main thread draws them.
 func (r *Renderer) waitRefresh() {
+	r.cost.deadline = time.Time{}
 	r.awaitDisplay(minRefresh, maxRefresh)
+}
+
+// paceNext gives a frame taking at least 45% of a refresh the rest of the
+// period to wait, instead of waiting for DWM and missing the next composition.
+// Ready and refreshed still require room on the swap chain. Lighter frames
+// wait for composition to sample input as late as possible.
+func (r *Renderer) paceNext(start time.Time) {
+	if start.IsZero() || r.lat.handle == 0 || r.cost.period == 0 || r.cost.estimate < r.cost.pacingThreshold() {
+		r.waitComposed()
+		return
+	}
+	if left := time.Until(r.cost.nextStart(start)); left > 0 {
+		r.awaitDisplay(left, 0)
+	}
 }
 
 // SkipFrame tells that a frame the display paces changed nothing, and was
@@ -1965,6 +1983,7 @@ func (r *Renderer) afterRest() bool {
 // DWM has nothing to compose and returns at once, whatever the display's rate,
 // and at most two, so that a composition missed never stops an animation.
 func (r *Renderer) waitComposed() {
+	r.cost.deadline = time.Time{}
 	period := r.cost.refreshPeriod()
 	r.awaitDisplay(period/2, 2*period)
 }

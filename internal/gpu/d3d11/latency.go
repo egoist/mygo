@@ -25,7 +25,8 @@ import (
 // queued. So frames that the last ones show will make the refresh without
 // (frameCost.fits) build once the window manager composed the last (DwmFlush) and
 // the screen has room, and present at once, with sync interval 0, to show at its
-// next composition: none queues, and input shows about a refresh sooner. Heavier
+// next composition. Near the limit, waiting for composition can itself cost a
+// refresh, so these frames wait for their next start and for room instead. Heavier
 // frames build ahead, as the one the GPU draws meanwhile leaves the main thread
 // free to build the next: they keep the display's pace, a refresh later.
 
@@ -43,6 +44,11 @@ type frameCost struct {
 	estimate time.Duration
 	// period is the display's refresh period.
 	period time.Duration
+	// deadline is the target start of the next frame paced by the clock.
+	deadline time.Time
+	// stalled records whether the last measured frame took more than two
+	// refreshes on the main thread.
+	stalled bool
 }
 
 type frameQuery struct {
@@ -64,6 +70,22 @@ const (
 // screen has room for them.
 func (c *frameCost) fits() bool {
 	return float64(c.estimate) < fitShare*float64(c.refreshPeriod())
+}
+
+func (c *frameCost) pacingThreshold() time.Duration {
+	return c.period * 9 / 20
+}
+
+// nextStart keeps consecutive frames a refresh apart without adding the time
+// it took to wake the main thread every frame. After a break, start afresh
+// rather than trying to catch up with the missed refreshes.
+func (c *frameCost) nextStart(start time.Time) time.Time {
+	p := c.refreshPeriod()
+	if d := start.Sub(c.deadline); c.deadline.IsZero() || d < 0 || d > p/2 {
+		c.deadline = start
+	}
+	c.deadline = c.deadline.Add(p)
+	return c.deadline
 }
 
 // refreshPeriod returns the display's refresh period, a 60 Hz one when it is not
@@ -101,6 +123,8 @@ func (c *frameCost) release() {
 		free(&q.disjoint)
 		q.busy = false
 	}
+	c.deadline = time.Time{}
+	c.stalled = false
 }
 
 // begin notes that the GPU starts drawing a frame, unless all queries wait to be
@@ -168,22 +192,48 @@ func (c *frameCost) read(ctx uintptr) {
 		}
 		q.busy = false
 		if q.main >= 0 && clock.Disjoint == 0 && clock.Frequency != 0 && t1 >= t0 {
-			c.add(q.main + time.Duration(float64(t1-t0)/float64(clock.Frequency)*float64(time.Second)))
+			c.sample(q.main, time.Duration(float64(t1-t0)/float64(clock.Frequency)*float64(time.Second)))
 		}
 	}
 }
 
-// add takes in what a frame cost.
+// sample keeps a single main-thread stall from making fitting frames build
+// ahead for refreshes after it ends. Count the GPU work even then, and the
+// full (bounded) cost of consecutive stalls or frames that already do not fit.
+func (c *frameCost) sample(main, gpuTime time.Duration) {
+	stall := c.period > 0 && main > 2*c.period
+	if stall && !c.stalled && c.estimate > 0 && c.fits() {
+		main = 0
+	}
+	c.stalled = stall
+	c.add(main + gpuTime)
+}
+
+// add takes in what a frame cost, bounded by one refresh so an outlier or a
+// heavy burst that ended does not hold frames in Sync 1 for dozens of refreshes.
 func (c *frameCost) add(cost time.Duration) {
+	if p := c.refreshPeriod(); cost > p {
+		cost = p
+	}
 	c.estimate = max(cost, time.Duration(float64(c.estimate)*costFade))
+}
+
+// setPeriod records a measured refresh period, clearing pacing history if it changed.
+func (c *frameCost) setPeriod(p time.Duration) {
+	if p == 0 {
+		return
+	}
+	if p != c.period {
+		c.deadline = time.Time{}
+		c.stalled = false
+	}
+	c.period = p
 }
 
 // readPeriod reads the display's refresh period from the window manager; it
 // stays what it was when that fails.
 func (c *frameCost) readPeriod() {
-	if p := dwmPeriod(); p != 0 {
-		c.period = p
-	}
+	c.setPeriod(dwmPeriod())
 }
 
 // dwmPeriod returns the display's refresh period as the window manager

@@ -215,3 +215,135 @@ func TestSkippedFrameWaitsForRefresh(t *testing.T) {
 		t.Fatal("woken twice")
 	}
 }
+
+func TestFrameCostAfterStall(t *testing.T) {
+	for _, hz := range []int{60, 144} {
+		p := time.Second / time.Duration(hz)
+		// Single main-thread stall during light work (< 45%).
+		c := frameCost{period: p}
+		c.sample(p/4, p/10)
+		c.sample(45*time.Millisecond, p/10)
+		if !c.fits() || c.estimate >= c.pacingThreshold() {
+			t.Fatalf("%d Hz: one stall changed how light frames are paced: est=%v", hz, c.estimate)
+		}
+		// Single main-thread stall during clock-paced medium work (45%..75%).
+		c = frameCost{period: p}
+		c.sample(p/2, p/10)
+		c.sample(45*time.Millisecond, p/10)
+		if !c.fits() {
+			t.Fatalf("%d Hz: one stall pushed fitting medium frames into Sync 1: est=%v", hz, c.estimate)
+		}
+		// GPU stall is still counted, but capped at one refresh so recovery is bounded.
+		c.sample(p/4, p/10)
+		c.sample(366*time.Millisecond, 5*p)
+		if c.estimate != p {
+			t.Fatalf("%d Hz: GPU cost after a stall = %v, want %v", hz, c.estimate, p)
+		}
+		// Consecutive main-thread stalls enter Sync 1 and recover within 6 light frames.
+		c = frameCost{period: p, estimate: p / 4}
+		c.sample(2*p+1, p/10)
+		c.sample(3*p, p/10)
+		if c.fits() || c.estimate != p {
+			t.Fatalf("%d Hz: consecutive stalls est=%v, want %v (!fits)", hz, c.estimate, p)
+		}
+		frames := 0
+		for ; !c.fits(); frames++ {
+			c.sample(p/4, p/10)
+		}
+		if frames != 6 {
+			t.Fatalf("%d Hz: recovered in %d frames after capped stall, want 6", hz, frames)
+		}
+	}
+}
+
+func TestFrameCostCountsFullSample(t *testing.T) {
+	const p = 10 * time.Millisecond
+	for _, c := range []frameCost{
+		{estimate: p / 4}, // Unknown display period.
+		{period: p},       // No prior measurement.
+		{period: p, estimate: p},
+	} {
+		c.sample(3*p, p/10)
+		if c.estimate != c.refreshPeriod() {
+			t.Fatalf("expected capped full sample %v, got %v", c.refreshPeriod(), c.estimate)
+		}
+	}
+	c := frameCost{period: p, estimate: p / 4}
+	c.sample(2*p, p/10)
+	if c.estimate != p {
+		t.Fatalf("expected capped sample at two-refresh boundary %v, got %v", p, c.estimate)
+	}
+}
+
+// TestNextFrameStart uses synthetic times, including delayed wakes and a rest.
+func TestNextFrameStart(t *testing.T) {
+	base := time.Unix(1, 0)
+	for _, hz := range []int{60, 90, 120, 144, 240} {
+		p := time.Second / time.Duration(hz)
+		c := frameCost{period: p}
+		first := base.Add(p)
+		if got := c.nextStart(base); got != first {
+			t.Fatalf("%d Hz: first target %v", hz, got)
+		}
+		if got := c.nextStart(first.Add(p / 2)); got != first.Add(p) {
+			t.Fatalf("%d Hz: wake delay accumulated", hz)
+		}
+		for _, start := range []time.Time{base.Add(time.Second), base, first.Add(p/2 + 1)} {
+			if got := c.nextStart(start); got != start.Add(p) {
+				t.Fatalf("%d Hz: failed to restart at %v", hz, start)
+			}
+		}
+	}
+}
+
+func TestFramePacingRange(t *testing.T) {
+	const p = 10 * time.Millisecond
+	start := time.Unix(1, 0)
+	var r Renderer
+	r.cost.period = p
+	r.cost.estimate = p * 9 / 20
+	r.paceNext(start)
+	if !r.cost.deadline.IsZero() {
+		t.Fatal("timed a frame without a waitable swap chain")
+	}
+	r.lat.handle = 1 // No calls to DXGI: this renderer has no post function.
+	r.cost.period = 0
+	r.cost.estimate = minRefresh / 2
+	r.paceNext(start)
+	if !r.cost.deadline.IsZero() {
+		t.Fatal("timed a frame without a measured refresh period")
+	}
+	r.cost.period, r.cost.estimate = p, p*9/20
+	r.paceNext(start)
+	if r.cost.deadline != start.Add(p) {
+		t.Fatal("frame at lower bound did not use the clock")
+	}
+	r.paceNext(time.Time{})
+	if !r.cost.deadline.IsZero() {
+		t.Fatal("timed a frame without Ready")
+	}
+	r.paceNext(start)
+	r.cost.estimate--
+	r.paceNext(start)
+	if !r.cost.deadline.IsZero() {
+		t.Fatal("light frame kept the target")
+	}
+	r.cost.estimate = p * 3 / 4
+	if r.cost.fits() {
+		t.Fatal("heavy frame entered light path")
+	}
+	defer func(old func() time.Duration) { dwmPeriod = old }(dwmPeriod)
+	dwmPeriod = func() time.Duration { return p / 2 }
+	r.cost.nextStart(start)
+	r.cost.stalled = true
+	r.cost.readPeriod()
+	if !r.cost.deadline.IsZero() || r.cost.stalled {
+		t.Fatal("refresh rate changed without resetting pacing history")
+	}
+	r.cost.nextStart(start)
+	r.cost.stalled = true
+	r.cost.release()
+	if !r.cost.deadline.IsZero() || r.cost.stalled {
+		t.Fatal("release did not clear pacing history")
+	}
+}

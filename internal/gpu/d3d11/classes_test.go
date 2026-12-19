@@ -399,7 +399,11 @@ func TestFrameAfterRestKeepsDisplayPace(t *testing.T) {
 		t.Fatalf("frames on the display's pace presented with sync intervals %v, want [0 0]", syncs)
 	}
 	// The window sat idle: the last frame presented many refreshes ago.
+	r.cost.deadline = time.Unix(1, 0)
 	frame(time.Second)
+	if !r.cost.deadline.IsZero() {
+		t.Fatal("the frame after a rest kept the previous pacing deadline")
+	}
 	if len(syncs) != 3 || syncs[2] != 1 {
 		t.Fatalf("the frame after a rest presented with sync intervals %v, want 1 for it", syncs)
 	}

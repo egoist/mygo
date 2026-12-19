@@ -5397,7 +5397,19 @@ closed window is retained.
     window manager to give the buffer back; a frame no `Ready` started, as a
     resize's, counts none, its main thread's time not known), build once it composed the last
     (`DwmFlush`) and there is room, and present with sync interval 0, to show at
-    its next composition. Heavier frames build ahead and present with sync
+    its next composition. When the estimated cost reaches 45% of a known
+    refresh period but stays below 75%, waiting for composition can cost
+    another refresh. With a waitable swap chain these frames instead pace
+    their starts a refresh apart on the renderer's wait thread. They still
+    need room before building, and present with sync interval 0. A wake
+    more than half a refresh late restarts the schedule. After more than two
+    refreshes without a present, the next regular frame still uses sync
+    interval 1. Frame cost samples are bounded by one refresh, and when the
+    previous estimate fit, a single main thread stall longer than two
+    refreshes contributes only its GPU time so an isolated hitch does not
+    hold frames in sync interval 1 for dozens of refreshes; consecutive
+    stalls count in full and recover within six light frames.
+    Heavier frames build ahead and present with sync
     interval 1, which keeps them at the display's pace a refresh later. A frame of a new size is
     presented at once (sync interval 0), not after the frame queued
     before it, and waits until DWM shows it (`DwmFlush`), so a live
