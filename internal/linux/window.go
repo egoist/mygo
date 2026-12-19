@@ -1651,8 +1651,10 @@ func (w *window) undecorated() bool { return w.opts.Frameless || w.hiddenTitleBa
 //   - Overlays on a layer surface (initOverlay), which the compositor puts
 //     without them too, and resizes through no edges of GTK's: the page's
 //     edges resize them (moveLayer).
-//   - A hidden title bar where a tiling compositor decorates windows
-//     itself (Hyprland, Sway): it keeps what the compositor draws.
+//   - A hidden title bar where the compositor prefers server-side
+//     decorations (Hyprland, Sway, xfwl4, labwc): it keeps what the
+//     compositor draws, decided before GTK's first window hears whether
+//     the compositor tiles or stacks windows (compositorTiles).
 //   - X11, where Mutter puts its shadow around opaque undecorated windows
 //     as it composites, and where a window that decorates itself has its
 //     shadow inside its X window, which Bounds, SetBounds and the frame
@@ -1918,6 +1920,7 @@ func initWindowCallbacks() {
 			connectAfter(s, "layout", cbSurfaceLayout, data)
 			connect(s, "notify::state", cbToplevelState, data)
 			connectAfter(s, "compute-size", cbComputeSize, data)
+			w.watchCapabilities(s)
 		}
 		if s := w.gdkSurface(); s != 0 && (w.surface != nil || w.web != 0) {
 			connect(s, "notify::scale", cbSurfaceScale, data)

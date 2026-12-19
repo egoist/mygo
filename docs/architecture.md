@@ -491,8 +491,9 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   them, drops them while the window is maximized or in full screen, and
   tells a compositor that speaks `org_kde_kwin_server_decoration` that the
   window decorates itself. A window with `DisableShadow`, a transparent
-  one, panels and flyouts, a hidden title bar on a tiling compositor that
-  decorates windows itself, and every window on X11 stay undecorated
+  one, panels and flyouts, a hidden title bar on a compositor that
+  prefers server-side decorations (but KWin), and every window on X11
+  stay undecorated
   (`gtk_window_set_decorated`). GTK styles the decorations once, so the
   shadow comes with the window: `SetHasShadow` changes nothing on Linux.
 - GTK gives windows without decorations no resize borders, so the outer
@@ -516,7 +517,15 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   Wayland compositor that decorates windows itself gets no bars: one that
   decorates a probe window GTK realizes at startup (`serverDecorates`),
   but KWin, which draws title bars, and which GNOME and KDE keep the
-  layout in step with.
+  layout in step with, and that has offered no window a window menu or
+  minimizing (`xdg_toplevel`'s `wm_capabilities`, which
+  `gdk_toplevel_get_capabilities` tells from GTK 4.20): Sway offers full
+  screen alone, Hyprland full screen and maximizing. Stacking compositors
+  that prefer server-side decorations too, as xfwl4 and labwc, offer
+  both, and decorate only the windows that ask, which GTK 4 does not for
+  a window without decorations: once a window hears its capabilities,
+  before its first configure, the bars come back (`compositorTiles`),
+  and `Theme.WindowButtons` follows.
 - Flyouts (`flyout.go`) are `GtkPopover`s of their parent's content: an
   `xdg_popup` on Wayland, which the compositor places with its positioner
   and which follows the parent by itself, and an override-redirect window
@@ -6980,7 +6989,7 @@ which npm allows only for packages that exist: the first release uses an
 | pointer device, pressure, time and pen angles of native UI (`InputEvent.Pointer`, `Pressure`, `Time`, `TiltX`, `TiltY`, `Twist`) | a mouse event's `subtype`: a tablet's pen (`NSEventSubtypeTabletPoint`, with `pressure`, `tilt`, whose y is turned over, and `rotation`, or `TabletProximity`) or a touch; `tabletPoint:` events, a pen pressing or leaning otherwise between moves, are moves where the pointer is; `NSEvent.timestamp` | the event's source device (`gdk_event_get_source_device`): a pen or eraser, or a touchscreen, its pressure, tilt and rotation axes (`gdk_event_get_axis`); the area's own touches are fingers; `gdk_event_get_time` | a pen's `WM_POINTER` messages, left to `DefWindowProc` to make mouse messages of, give its samples (`GetPointerPenInfo`), with those Windows merged into one (`GetPointerPenInfoHistory`). Its moves go to the content once `DefWindowProc` had the message, but those after a press or a release wait (`surface.pen`) for its mouse message, which comes late, a press after several moves: `GetMessageExtraInfo` (`MI_WP_SIGNATURE`) tells a pen's or a finger's. A finger's the surface takes, with its pressure (`GetPointerTouchInfo`), but for one landing on an embedded web view or a drag region, whose mouse messages tell a finger's. The time is `PerformanceCount`, or a mouse's `GetMessageTime` |
 | cursors of native UI without a system cursor | `CursorWait`, `CursorHelp`, `CursorZoomIn`, `CursorZoomOut`, `CursorAllScroll` and `CursorCell` from AppKit's private class methods (`_waitCursor`, `_helpCursor`, …, looked up with `respondsToSelector:`), `CursorProgress` its `busyButClickableCursor`, else the nearest public cursor or the arrow | the CSS names from the cursor theme, then GDK's X cursors, then the nearest (`cursorFallbacks`) | `CursorZoomIn`, `CursorZoomOut` and `CursorCell` drawn (`CreateCursor`, `cursorMasks`), the others `IDC_APPSTARTING`, `IDC_WAIT`, `IDC_HELP`, `IDC_SIZEALL`, `IDC_NO` |
 | traffic lights, Dock | yes | ignored | ignored |
-| hidden title bar | AppKit's traffic lights over a full-size content view | GTK's title buttons in header bars over the page, per `gtk-decoration-layout`; none where the Wayland compositor decorates windows | caption buttons drawn in a layered child window, through DirectComposition over a material, light or dark per window (`SetWindowButtonsTheme`); snap layouts; a top edge that resizes |
+| hidden title bar | AppKit's traffic lights over a full-size content view | GTK's title buttons in header bars over the page, per `gtk-decoration-layout`; none where a tiling Wayland compositor decorates windows | caption buttons drawn in a layered child window, through DirectComposition over a material, light or dark per window (`SetWindowButtonsTheme`); snap layouts; a top edge that resizes |
 | progress bar | Dock tile content view (NSBoxes: NSProgressIndicator does not draw there), app-wide | Unity launcher API over D-Bus (`com.canonical.Unity.LauncherEntry`), app-wide | `ITaskbarList3`, per window |
 | file icons | `NSWorkspace iconForFile:` drawn into an sRGB `NSBitmapImageRep` at the size | GIO's `standard::icon`, or a desktop entry's `GAppInfo` icon, through `gtk_icon_theme_lookup_by_gicon` | `IShellItemImageFactory::GetImage` (`SIIGBF_ICONONLY`), a DIB with straight alpha |
 | icons of file types (`TypeIcon`) | `UTType typeWithFilenameExtension:` → `NSWorkspace iconForContentType:` (`iconForFileType:` before macOS 11), drawn as file icons | `g_content_type_guess` of a name with the extension → `g_content_type_get_icon`, through the icon theme | the image factory of a simple ID list (`SHSimpleIDListFromPath`), which needs no file, as file icons |
