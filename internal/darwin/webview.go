@@ -62,6 +62,14 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
 		send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
+		// A page as tall as its content, which the native UI scrolls:
+		// WebKit would paint all of it, which takes hundreds of MB for a
+		// long one (#3344). It paints what shows instead, as it has a web
+		// view that grows to fit its content do (_setMinimumLayoutWidth:).
+		if o.ScrollToContainer && respondsTo(v.web, "_setClipsToVisibleRect:") {
+			send(v.web, "_setClipsToVisibleRect:", 1)
+			v.clipsToVisible = true
+		}
 	})
 	b.byDelegate[v.delegate] = v
 	b.byWebView[v.web] = v
@@ -137,6 +145,9 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			msgSetRect(v.pane, sel("setFrame:"), NSRect{Origin: NSPoint{f.X - c.X, f.Y - c.Y}, Size: NSSize{f.W, f.H}})
 			msgSetSize(v.pane, sel("setBoundsSize:"), NSSize{pw, ph})
 			msgSetRect(v.web, sel("setFrame:"), NSRect{Size: NSSize{pw, ph}})
+			if v.clipsToVisible {
+				v.prepare(c, f, pw, ph)
+			}
 			v.roundPane(p.Radii, pw, ph)
 			// The placement's opacity fades the page itself, over what is
 			// behind the window too, as a flyout over a parent left live.
@@ -164,6 +175,35 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			s.stackGlass(s.glassShown, true)
 		}
 	})
+}
+
+// prepare tells WebKit the part of the page it paints, of the web view w
+// whose page of pw by ph shows at f, cut to c (preparedRect). The clip
+// view moving the page tells WebKit nothing: the web view's frame in it
+// stays.
+func (w *window) prepare(c, f platform.RectF, pw, ph float64) {
+	if r, ok := preparedRect(c, f, pw, ph); ok {
+		msgSetRect(w.web, sel("prepareContentInRect:"), r)
+	}
+}
+
+// preparedRect returns the part of a page of pw by ph, showing at f cut
+// to c, that WebKit paints, in the page's units, top down: what shows,
+// and as much again above and below, which scrolling brings in before
+// WebKit could paint it, as NSScrollView prepares an overdraw
+// (prepareContentInRect:); and false when none of it shows.
+func preparedRect(c, f platform.RectF, pw, ph float64) (NSRect, bool) {
+	if f.W <= 0 || f.H <= 0 {
+		return NSRect{}, false
+	}
+	x0, x1 := max(0, c.X-f.X), min(f.W, c.X+c.W-f.X)
+	y0, y1 := max(0, c.Y-f.Y), min(f.H, c.Y+c.H-f.Y)
+	if x1 <= x0 || y1 <= y0 {
+		return NSRect{}, false
+	}
+	y0, y1 = max(0, y0-c.H), min(f.H, y1+c.H)
+	sx, sy := pw/f.W, ph/f.H
+	return NSRect{Origin: NSPoint{x0 * sx, y0 * sy}, Size: NSSize{(x1 - x0) * sx, (y1 - y0) * sy}}, true
 }
 
 var (
