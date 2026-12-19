@@ -165,6 +165,9 @@ func TestDelta(t *testing.T) {
 	if _, err := apply(damaged, "1.0.0", "1.1.0", oldDir); err == nil {
 		t.Error("a damaged delta applied")
 	}
+	if err := ApplyDelta(bytes.NewReader(delta.Bytes()), -1, "1.0.0", "1.1.0", oldDir, filepath.Join(t.TempDir(), "neg")); err != errDamagedDelta {
+		t.Errorf("ApplyDelta with negative size = %v, want errDamagedDelta", err)
+	}
 }
 
 // The archives of notarized apps hold the ticket stapled to their bundle,

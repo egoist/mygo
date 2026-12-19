@@ -2,6 +2,7 @@ package update
 
 import (
 	"bytes"
+	"io"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -105,6 +106,53 @@ func TestDiffShiftedMatch(t *testing.T) {
 	}
 	if !bytes.Equal(out.Bytes(), new) {
 		t.Fatal("patching made bytes that differ from the new file")
+	}
+}
+
+// eofReaderAt returns io.EOF alongside a full read when the read reaches
+// the exact end of data, which is valid per io.ReaderAt.
+type eofReaderAt []byte
+
+func (b eofReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 || off >= int64(len(b)) {
+		return 0, io.EOF
+	}
+	n := copy(p, b[off:])
+	if off+int64(n) == int64(len(b)) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func TestPatchNegativeSizesAndReaderAtEOF(t *testing.T) {
+	old := []byte("hello world")
+	newData := []byte("hello mygo!")
+	patch := Diff(old, newData)
+
+	var out bytes.Buffer
+	if err := Patch(&out, int64(len(newData)), eofReaderAt(old), int64(len(old)), bytes.NewReader(patch), int64(len(patch))); err != nil {
+		t.Fatalf("Patch with EOF-on-exact-end ReaderAt: %v", err)
+	}
+	if !bytes.Equal(out.Bytes(), newData) {
+		t.Fatalf("Patch output = %q, want %q", out.Bytes(), newData)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		size      int64
+		oldSize   int64
+		patchSize int64
+	}{
+		{"negative size", -1, int64(len(old)), int64(len(patch))},
+		{"negative oldSize", int64(len(newData)), -1, int64(len(patch))},
+		{"negative patchSize", int64(len(newData)), int64(len(old)), -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := Patch(&buf, tc.size, bytes.NewReader(old), tc.oldSize, bytes.NewReader(patch), tc.patchSize); err != errDamagedPatch {
+				t.Errorf("Patch(%s) = %v, want errDamagedPatch", tc.name, err)
+			}
+		})
 	}
 }
 

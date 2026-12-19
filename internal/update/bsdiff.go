@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 )
 
 // Binary patches follow Colin Percival's bsdiff: the new file is made of
@@ -173,11 +174,14 @@ var errDamagedPatch = errors.New("damaged patch")
 // fails cleanly: it cannot make more than size bytes, bytes read out of
 // old count as zeros, as in bspatch, and the caller checks the file made.
 func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.ReaderAt, patchSize int64) error {
+	if size < 0 || oldSize < 0 || patchSize < 0 {
+		return errDamagedPatch
+	}
 	var head [3 * binary.MaxVarintLen64]byte
 	n, _ := patch.ReadAt(head[:min(patchSize, int64(len(head)))], 0)
 	var blocks, ctrlLen, diffLen uint64
 	start, ok := uvarints(head[:n], &blocks, &ctrlLen, &diffLen)
-	if !ok || size < 0 || blocks > uint64(size)+1 ||
+	if !ok || blocks > uint64(size)+1 ||
 		ctrlLen > uint64(patchSize-start) || diffLen > uint64(patchSize-start)-ctrlLen {
 		return errDamagedPatch
 	}
@@ -205,7 +209,8 @@ func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.Rea
 			clear(oldBuf[:n])
 			// Only the part of the block inside old is read.
 			if from, to := max(oldPos, 0), min(oldPos+int64(n), oldSize); from < to {
-				if _, err := old.ReadAt(oldBuf[from-oldPos:to-oldPos], from); err != nil {
+				dst := oldBuf[from-oldPos : to-oldPos]
+				if r, err := old.ReadAt(dst, from); err != nil && !(err == io.EOF && r == len(dst)) {
 					return err
 				}
 			}
@@ -223,6 +228,9 @@ func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.Rea
 				return errDamagedPatch
 			}
 			return err
+		}
+		if (seek > 0 && oldPos > math.MaxInt64-seek) || (seek < 0 && oldPos < math.MinInt64-seek) {
+			return errDamagedPatch
 		}
 		oldPos += seek
 		if oldPos < -(1<<40) || oldPos > 1<<40 {

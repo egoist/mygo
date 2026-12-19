@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 )
 
@@ -212,6 +211,9 @@ var errDamagedDelta = errors.New("damaged delta update")
 // update version from to version to, and every file it makes must have
 // the size and SHA-256 its index gives.
 func ApplyDelta(r io.ReaderAt, size int64, from, to, oldDir, newDir string) error {
+	if size < 0 {
+		return errDamagedDelta
+	}
 	var head [len(deltaMagic) + binary.MaxVarintLen64]byte
 	n, _ := r.ReadAt(head[:min(size, int64(len(head)))], 0)
 	if !bytes.HasPrefix(head[:n], []byte(deltaMagic)) {
@@ -245,7 +247,7 @@ func ApplyDelta(r io.ReaderAt, size int64, from, to, oldDir, newDir string) erro
 			return errDamagedDelta
 		}
 		if e.Link != "" {
-			if target := path.Join(path.Dir(e.Path), e.Link); path.IsAbs(e.Link) || !fs.ValidPath(target) {
+			if !safeLinkTarget(e.Path, e.Link) {
 				return fmt.Errorf("delta update link %q points outside the app", e.Path)
 			}
 		}
