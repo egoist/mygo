@@ -238,6 +238,7 @@ func (ed *editor) paintOverlay(p *ui.Painter, r ui.Rect) {
 	}
 	ed.paintSticky(p, r)
 	ed.paintScrollbars(p, r, &ed.frame)
+	ed.paintGutterTip(p, r)
 }
 
 // paintCarets paints the carets in view, r the editor's box.
@@ -1225,11 +1226,26 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 				v.paintRow(p, &lineLayout{disp: s}, &row, numRight-lay.Width, ny, -1e9, 2e9, &cc, func(int, style.Color) style.Color { return col })
 			}
 		}
-		for _, m := range ed.o.gutterMarks {
-			if m.Line == line {
-				d := lh * 0.45
-				p.Fill(ui.Rect{X: r.X + 3, Y: ny + (lh-d)/2, W: d, H: d}, m.Color, d/2)
+		markX := r.X + 3
+		hinted := ed.markHintLine(line)
+		// Bookmarks first, so another icon on the line draws over a bookmark's
+		// room; with both, the bookmark is a small dot beside the icon.
+		for pass := range 2 {
+			for _, m := range ed.o.gutterMarks {
+				if m.Line != line || (m.Icon == GutterBookmark) != (pass == 0) {
+					continue
+				}
+				if m.Icon == GutterBookmark && ed.lineHasIconAndBookmark(line) {
+					from, size := ed.bookmarkDotZone()
+					p.Fill(ui.Rect{X: markX + from, Y: ny + (lh-size)/2, W: size, H: size}, m.Color, size/2)
+				} else {
+					paintGutterMark(p, m, markX, ny, lh, ed.lightTheme())
+				}
+				hinted = false
 			}
+		}
+		if hinted {
+			paintGutterMark(p, GutterMark{Line: line, Color: ed.o.markHint, Icon: GutterBookmark}, markX, ny, lh, ed.lightTheme())
 		}
 		// Change bars.
 		barX := r.X + ed.gutterW - 4 - 3

@@ -665,10 +665,13 @@ func (ed *editor) optionsKey() uint64 {
 	h.bool(o.activeLine)
 	h.int(int(o.cursorShape))
 	h.str(o.placeholder)
+	h.bool(o.bookmarkColumn)
+	h.color(o.markHint)
 	h.int(len(o.gutterMarks))
 	for _, m := range o.gutterMarks {
 		h.int(m.Line)
 		h.color(m.Color)
+		h.int(int(m.Icon))
 	}
 	h.int(len(o.backgrounds))
 	for _, b := range o.backgrounds {
@@ -807,8 +810,10 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	for _, m := range ed.o.gutterMarks {
 		if m.Line == line {
 			h.color(m.Color)
+			h.int(int(m.Icon))
 		}
 	}
+	h.bool(ed.markHintLine(line))
 	folded, visible := ed.foldMarker(line)
 	h.bool(visible)
 	if visible {
@@ -955,6 +960,11 @@ func (ed *editor) overlayKey() uint64 {
 	h.int(len(ed.find.matches))
 	h.int(len(ed.diags))
 	h.int(len(ed.sels))
+	if ed.gutterTipDue() {
+		h.str(ed.gutterTip)
+		h.f32(ed.gutterTipX)
+		h.f32(ed.gutterTipRow)
+	}
 	if ed.view.buf != nil {
 		h.int(int(ed.view.version))
 	}
@@ -1042,6 +1052,7 @@ func (ed *editor) onHover(in bool) {
 	}
 	// The pointer left: the scroll bars' thumbs go, and what rested.
 	ed.pointerIn = false
+	ed.gutterTip = ""
 	ed.hoverLine = -1
 	ed.link = [2]int{}
 	h := &ed.hover
