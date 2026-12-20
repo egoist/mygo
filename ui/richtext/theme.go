@@ -47,6 +47,11 @@ type Theme struct {
 	TableBorder, TableHeaderBackground style.Color
 	TableCellPadding                   [2]float32
 	TableSpacing                       float32
+	// TableFill has a table span the editor's width, as a web page's
+	// table 100% wide: the room its columns leave is shared among them in
+	// proportion to their widths. Without it a table is as wide as its
+	// cells.
+	TableFill bool
 
 	// Headings are the styles of headings of levels 1 to 6.
 	Headings [6]HeadingStyle

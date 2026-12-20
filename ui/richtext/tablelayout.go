@@ -187,6 +187,11 @@ func (ed *editor) workColumns(t Text, p, a, z int, width float32) *tableSpan {
 	out := make([]float32, n)
 	if sum <= avail {
 		copy(out, want)
+		if lk.TableFill {
+			for k := range out {
+				out[k] += (avail - sum) * want[k] / sum
+			}
+		}
 	} else {
 		fixed := make([]bool, n)
 		left, free := avail, n
