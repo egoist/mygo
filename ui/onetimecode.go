@@ -125,13 +125,6 @@ func OneTimeCodeInput(value *Signal[string]) *OneTimeCodeElement {
 	return &OneTimeCodeElement{Element: el, code: o}
 }
 
-// NoAutofill clears the default AutofillOneTimeCode trait so the field opts
-// out of system SMS/email code autofill suggestions.
-func (t *OneTimeCodeElement) NoAutofill() *OneTimeCodeElement {
-	t.code.ed.traits.Autofill = AutofillNone
-	return t
-}
-
 // Length sets how many boxes the code has, and so how many characters it
 // takes: 6 by default.
 func (t *OneTimeCodeElement) Length(n int) *OneTimeCodeElement {
@@ -197,6 +190,14 @@ func (t *OneTimeCodeElement) Accept(fn func(r rune) (rune, bool)) *OneTimeCodeEl
 // signal or memo giving one.
 func (t *OneTimeCodeElement) Masked[V BoolValue](v V) *OneTimeCodeElement {
 	t.code.ed.setPassword(v)
+	return t
+}
+
+// Autofill sets what the system offers to fill the field with:
+// AutofillOneTimeCode, a code from a message, by default. AutofillNone
+// offers nothing, as for a PIN the user chose, which no message holds.
+func (t *OneTimeCodeElement) Autofill(k AutofillKind) *OneTimeCodeElement {
+	t.code.ed.traits.Autofill = k
 	return t
 }
 
