@@ -733,6 +733,7 @@ func (e *gstEngine) take(sample uintptr) {
 	vi := unsafe.Slice((*byte)(cptr(info)), 152)
 	w, h := int(int32(le32(vi[16:]))), int(int32(le32(vi[20:])))
 	rng, matrix := le32(vi[40:]), le32(vi[44:])
+	parN, parD := int32(le32(vi[56:])), int32(le32(vi[60:]))
 	fpsN, fpsD := int32(le32(vi[64:])), int32(le32(vi[68:]))
 	offset := [2]uintptr{uintptr(le64(vi[72:])), uintptr(le64(vi[80:]))}
 	stride := [2]int{int(int32(le32(vi[104:]))), int(int32(le32(vi[108:])))}
@@ -758,7 +759,7 @@ func (e *gstEngine) take(sample uintptr) {
 	i, f := e.slot()
 	f.w, f.h = w, h
 	s := &f.surface
-	*s = scene.Surface{Format: scene.SurfaceNV12, Matrix: videoMatrix(matrix, rng, h)}
+	*s = scene.Surface{Format: scene.SurfaceNV12, Matrix: videoMatrix(matrix, rng, h), DisplaySize: displaySize(w, h, int64(parN), int64(parD))}
 	planes := [2]struct{ rowBytes, rows int }{{w, h}, {2 * cw, ch}}
 	for p, pl := range planes {
 		n := pl.rowBytes * pl.rows
@@ -790,6 +791,7 @@ func (e *gstEngine) takeDMABUF(sample, buf, caps uintptr) {
 	mod := le64(vi[gstVideoInfoDmaDrmModifier:])
 	w, h := int(int32(le32(vi[16:]))), int(int32(le32(vi[20:])))
 	rng, matrix := le32(vi[40:]), le32(vi[44:])
+	parN, parD := int32(le32(vi[56:])), int32(le32(vi[60:]))
 	fpsN, fpsD := int32(le32(vi[64:])), int32(le32(vi[68:]))
 	m := unsafe.Slice((*byte)(cptr(meta)), 96)
 	if w <= 0 || h <= 0 {
@@ -823,7 +825,7 @@ func (e *gstEngine) takeDMABUF(sample, buf, caps uintptr) {
 	f.sample = gstMiniObjectRef(sample)
 	// A DMA-BUF's inode tells it from every other one alive, in 32 bits.
 	f.dmabuf = scene.DMABUF{Modifier: mod, Planes: planes, ID: inodes[0]<<32 | inodes[1]&0xffffffff, Holder: gstHolder(f.sample)}
-	f.surface = scene.Surface{Format: scene.SurfaceNV12, Matrix: videoMatrix(matrix, rng, h), DMABUF: &f.dmabuf}
+	f.surface = scene.Surface{Format: scene.SurfaceNV12, Matrix: videoMatrix(matrix, rng, h), DisplaySize: displaySize(w, h, int64(parN), int64(parD)), DMABUF: &f.dmabuf}
 	e.took(i, fpsN, fpsD)
 }
 

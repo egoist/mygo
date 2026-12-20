@@ -153,9 +153,6 @@ var (
 // The same 64×48 pixels, twice as wide as tall, fit a 64×48 box
 // with 12 rows to spare above and below. Sample the whole buffer.
 func TestAnamorphicVideo(t *testing.T) {
-	if runtime.GOOS == "linux" {
-		t.Skip("GStreamer's frames have no pixel aspect ratio yet (#4108)")
-	}
 	data := bytes.Clone(rgbMP4)
 	i := bytes.Index(data, []byte("pasp"))
 	if i < 0 {

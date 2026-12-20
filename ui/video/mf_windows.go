@@ -499,7 +499,7 @@ func (e *mfEngine) Frame(time.Time) (media.Picture, bool, bool) {
 				ax, ay = 0, 0
 			}
 			i := (e.shown + 1) % ringSize
-			if e.transfer(i, int(w), int(h), displaySize(int(w), int(h), ax, ay)) {
+			if e.transfer(i, int(w), int(h), displaySize(int(w), int(h), int64(ax), int64(ay))) {
 				e.shown, changed = i, true
 				e.w, e.h = int(w), int(h)
 				e.mu.Lock()
@@ -614,16 +614,6 @@ func (e *mfEngine) newShared(f *sharedFrame, w, h int, display [2]float32) bool 
 	// opens it as it first draws it.
 	runtime.AddCleanup(f.surface, func(h uintptr) { syscall.CloseHandle(syscall.Handle(h)) }, handle)
 	return true
-}
-
-// displaySize is the size a picture of w×h pixels shows at, with pixels
-// ax/ay as wide as tall: the width scaled by the pixel aspect ratio, or
-// none for square pixels.
-func displaySize(w, h int, ax, ay uint32) [2]float32 {
-	if ax == 0 || ay == 0 || ax == ay {
-		return [2]float32{}
-	}
-	return [2]float32{float32(w) * float32(ax) / float32(ay), float32(h)}
 }
 
 func (e *mfEngine) freeFrame(f *sharedFrame) {
