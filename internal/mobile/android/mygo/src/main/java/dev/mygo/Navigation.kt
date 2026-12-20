@@ -217,6 +217,7 @@ object Navigation {
         stack.addView(p.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         stacks[w.id] = stack
         front(stack)
+        placed(w)
     }
 
     /** hide takes a window off the screen: its sheet, its stack, or the pages above it in its stack. */
@@ -240,6 +241,7 @@ object Navigation {
 
     fun forget(w: HostWindow) {
         routed.remove(w.id)
+        early.remove(w.id)
         barItems.remove(w.id)
         val s = stacks.remove(w.id) ?: return
         s.pages.removeAll { it.window === w }
@@ -260,6 +262,7 @@ object Navigation {
         s.tabs?.let { updateTabsVisibility(it) }
         insetsChanged()
         tint(w)
+        placed(w)
         if (animated && s.width > 0) {
             p.view.translationX = s.width.toFloat()
             p.view.animate().translationX(0f).setDuration(250).withEndAction { below?.view?.visibility = View.INVISIBLE }.start()
@@ -336,6 +339,14 @@ object Navigation {
     private class Routed(var depth: Int, val title: String, val added: Boolean, var hideTabs: BooleanArray)
     private val routed = HashMap<Long, Routed>()
 
+    /** The stacks routers told before their window had a page (a router made with its window's content), set as it gets one. */
+    private val early = HashMap<Long, Pair<List<String>, BooleanArray>>()
+
+    /** placed sets the stack w's router told before w had a page. */
+    private fun placed(w: HostWindow) {
+        early.remove(w.id)?.let { (titles, hideTabs) -> setStack(w, titles, hideTabs) }
+    }
+
     /**
      * setStack shows the pages of w's router as a stack: the toolbar shows the
      * title of the page shown, with a back arrow past the first, which takes
@@ -343,9 +354,13 @@ object Navigation {
      * the bar of tabs hides while it shows.
      */
     fun setStack(w: HostWindow, titles: List<String>, hideTabs: BooleanArray) {
-        val s = stacks[w.id] ?: return
-        val i = s.pages.indexOfFirst { it.window === w }
-        if (i < 0) return
+        val s = stacks[w.id]
+        val i = s?.pages?.indexOfFirst { it.window === w } ?: -1
+        if (s == null || i < 0) {
+            if (titles.isEmpty()) early.remove(w.id) else early[w.id] = titles to hideTabs
+            return
+        }
+        early.remove(w.id)
         val p = s.pages[i]
         val r = routed[w.id]
         if (titles.isEmpty()) {
@@ -439,6 +454,7 @@ object Navigation {
         val i = t.stacks.size
         t.stacks.add(stack)
         t.content.addView(stack, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        placed(w)
         val item = t.bar.menu.add(0, i, i, title)
         if (icon.isNotEmpty()) {
             BitmapFactory.decodeByteArray(icon, 0, icon.size)?.let { item.icon = BitmapDrawable(w.context.resources, it) }
