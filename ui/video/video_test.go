@@ -159,6 +159,16 @@ func TestAnamorphicVideo(t *testing.T) {
 		t.Fatal("rgb.mp4 has no pixel aspect ratio")
 	}
 	data[i+7] = 2 // horizontal spacing, 1 → 2
+	// The H.264 stream says so too, as an anamorphic file's does: Media
+	// Foundation's decoder goes by the stream, not the pasp box. Its SPS,
+	// in the avcC box, has square pixels in its VUI's aspect_ratio_idc
+	// (1, bits 69–76, in bytes 8 and 9 before any emulation prevention
+	// byte): 16 is 2:1.
+	j := bytes.Index(data, []byte("avcC"))
+	if j < 0 || data[j+12] != 0x67 || data[j+12+9] != 0x0b {
+		t.Fatal("rgb.mp4's SPS is not the one this test changes")
+	}
+	data[j+12+9] = 0x83 // aspect_ratio_idc 1 → 16
 	p, tt, shows := played(t, func() (*ui.VideoPlayer, error) { return OpenData(data) })
 	fromStart(t, p, tt, shows)
 	img := tt.Image()
