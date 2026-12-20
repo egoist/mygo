@@ -392,3 +392,36 @@ func TestFrameCostAfterFirstStall(t *testing.T) {
 		t.Fatal("setPeriod to slower refresh kept stale heavy state")
 	}
 }
+
+// TestWaitRefreshUsesDisplayPeriod checks that waitRefresh (and SkipFrame)
+// paces at the display's measured refresh period rather than a fixed 60 Hz
+// interval, so high-refresh displays do not drop to 60 Hz or trigger afterRest
+// after a single unchanged frame.
+func TestWaitRefreshUsesDisplayPeriod(t *testing.T) {
+	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
+	bounds := make(chan [2]time.Duration, 1)
+	awaitRefresh = func(least, most time.Duration) {
+		bounds <- [2]time.Duration{least, most}
+	}
+
+	posted := make(chan func(), 2)
+	var r Renderer
+	r.post = func(f func()) { posted <- f }
+	r.refreshedLater = func() { r.post(r.refreshed) }
+	r.awaitLater = r.refresher.await
+	defer r.refresher.stop()
+
+	for _, p := range []time.Duration{0, time.Second / 75, time.Second / 144} {
+		r.cost.period = p
+		want := p
+		if want == 0 {
+			want = minRefresh
+		}
+		r.SkipFrame()
+		got := wait.For(t, "the wait bounds", bounds)
+		wait.For(t, "the refresh callback", posted)()
+		if got != [2]time.Duration{want / 2, 4 * want} {
+			t.Fatalf("period %v: awaitRefresh bounds %v, want %v", p, got, [2]time.Duration{want / 2, 4 * want})
+		}
+	}
+}
