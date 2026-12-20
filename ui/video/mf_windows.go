@@ -109,6 +109,7 @@ const (
 	engineSetVolume           = 37
 	engineHasVideo            = 38
 	engineGetNativeVideoSize  = 40
+	engineGetVideoAspectRatio = 41
 	engineShutdown            = 42
 	engineTransferVideoFrame  = 43
 	engineOnVideoStreamTick   = 44
@@ -257,11 +258,11 @@ type mfEngine struct {
 	pictured, reseek bool
 	resought         int
 
-	mu        sync.Mutex
-	wake      func()
-	state     media.State
-	err       error
-	loop      bool
+	mu         sync.Mutex
+	wake       func()
+	state      media.State
+	err        error
+	loop       bool
 	seekTo     time.Duration
 	seekSince  time.Time // a seek not landed yet, until eventSeeked
 	seekActive bool      // seekTo is still the target if IsSeeking stays true after an earlier seek's eventSeeked
@@ -490,8 +491,15 @@ func (e *mfEngine) Frame(time.Time) (media.Picture, bool, bool) {
 		var w, h uint32
 		call(e.engine, engineGetNativeVideoSize, uintptr(unsafe.Pointer(&w)), uintptr(unsafe.Pointer(&h)))
 		if w > 0 && h > 0 {
+			// The native size is in the stream's own pixels: pixels wider
+			// or taller than square (an MPEG-4 file's pasp box) fit by
+			// their aspect ratio, as AVFoundation's display size does.
+			var ax, ay uint32
+			if failed(call(e.engine, engineGetVideoAspectRatio, uintptr(unsafe.Pointer(&ax)), uintptr(unsafe.Pointer(&ay)))) {
+				ax, ay = 0, 0
+			}
 			i := (e.shown + 1) % ringSize
-			if e.transfer(i, int(w), int(h)) {
+			if e.transfer(i, int(w), int(h), displaySize(int(w), int(h), ax, ay)) {
 				e.shown, changed = i, true
 				e.w, e.h = int(w), int(h)
 				e.mu.Lock()
@@ -546,12 +554,14 @@ func (e *mfEngine) pollFirst() {
 }
 
 // transfer converts the picture due into texture i of the ring, which it
-// makes, or makes again at another size, under its keyed mutex.
-func (e *mfEngine) transfer(i, w, h int) bool {
+// makes, or makes again at another size, under its keyed mutex. A
+// surface shown already never changes: another display size makes the
+// texture again too.
+func (e *mfEngine) transfer(i, w, h int, display [2]float32) bool {
 	f := &e.ring[i]
-	if f.tex == 0 || f.w != w || f.h != h {
+	if f.tex == 0 || f.w != w || f.h != h || f.surface.DisplaySize != display {
 		e.freeFrame(f)
-		if !e.newShared(f, w, h) {
+		if !e.newShared(f, w, h, display) {
 			return false
 		}
 	}
@@ -567,8 +577,9 @@ func (e *mfEngine) transfer(i, w, h int) bool {
 }
 
 // newShared makes f a w×h texture in BGRA that the engine converts into
-// and the window's device opens, by an NT handle, with a keyed mutex.
-func (e *mfEngine) newShared(f *sharedFrame, w, h int) bool {
+// and the window's device opens, by an NT handle, with a keyed mutex,
+// its surface fit at the display size.
+func (e *mfEngine) newShared(f *sharedFrame, w, h int, display [2]float32) bool {
 	const (
 		formatB8G8R8A8Unorm  = 87
 		usageDefault         = 0
@@ -598,11 +609,21 @@ func (e *mfEngine) newShared(f *sharedFrame, w, h int) bool {
 		return false
 	}
 	f.w, f.h = w, h
-	f.surface = &scene.Surface{Format: scene.SurfaceBGRA, Native: handle, NativeID: scene.NextNativeID()}
+	f.surface = &scene.Surface{Format: scene.SurfaceBGRA, Native: handle, NativeID: scene.NextNativeID(), DisplaySize: display}
 	// The handle stays open while anything shows the surface: a renderer
 	// opens it as it first draws it.
 	runtime.AddCleanup(f.surface, func(h uintptr) { syscall.CloseHandle(syscall.Handle(h)) }, handle)
 	return true
+}
+
+// displaySize is the size a picture of w×h pixels shows at, with pixels
+// ax/ay as wide as tall: the width scaled by the pixel aspect ratio, or
+// none for square pixels.
+func displaySize(w, h int, ax, ay uint32) [2]float32 {
+	if ax == 0 || ay == 0 || ax == ay {
+		return [2]float32{}
+	}
+	return [2]float32{float32(w) * float32(ax) / float32(ay), float32(h)}
 }
 
 func (e *mfEngine) freeFrame(f *sharedFrame) {
