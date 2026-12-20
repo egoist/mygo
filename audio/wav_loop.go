@@ -2,6 +2,7 @@ package audio
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 )
 
@@ -13,9 +14,14 @@ import (
 func ReadWAVLoop(r io.ReaderAt) (start, end int64, err error) {
 	var header [12]byte
 	if _, err := r.ReadAt(header[:], 0); err != nil {
-		return 0, 0, err
+		return 0, 0, errWAV
 	}
-	if string(header[:4]) != "RIFF" || string(header[8:]) != "WAVE" {
+	switch {
+	case string(header[8:]) != "WAVE":
+		return 0, 0, errWAV
+	case string(header[:4]) == "RF64" || string(header[:4]) == "BW64":
+		return 0, 0, nil // sizes in a ds64 chunk: no loop read from these
+	case string(header[:4]) != "RIFF":
 		return 0, 0, errWAV
 	}
 	size := binary.LittleEndian.Uint32(header[4:])
@@ -34,29 +40,33 @@ func ReadWAVLoop(r io.ReaderAt) (start, end int64, err error) {
 	if d.length <= 0 {
 		return 0, 0, nil
 	}
-	if d.start+d.length*int64(d.frameBytes()) > limit {
-		return 0, 0, errWAV
-	}
 
-	for off := int64(len(header)); off < limit; {
-		var chunk [8]byte
+	// The metadata is optional: a file cut short, or whose last chunk
+	// misses its padding, plays, so it has no loop rather than an error.
+	var chunk [8]byte
+	for off := int64(len(header)); off+int64(len(chunk)) <= limit; {
 		if _, err := file.ReadAt(chunk[:], off); err != nil {
-			return 0, 0, err
+			return 0, 0, endOfMetadata(err)
 		}
 		n := int64(binary.LittleEndian.Uint32(chunk[4:]))
 		data := off + int64(len(chunk))
-		off = data + n + (n & 1) // RIFF chunks are padded to even byte counts
-		if off > limit {
-			return 0, 0, errWAV
-		}
 		if string(chunk[:4]) == "smpl" {
 			start, end, err := readSamplerLoop(io.NewSectionReader(file, data, n), d.length)
 			if end != 0 || err != nil {
-				return start, end, err
+				return start, end, endOfMetadata(err)
 			}
 		}
+		off = data + n + (n & 1) // RIFF chunks are padded to even byte counts
 	}
 	return 0, 0, nil
+}
+
+// endOfMetadata is nil for a file that ends before its RIFF size says.
+func endOfMetadata(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
+	}
+	return err
 }
 
 func readSamplerLoop(chunk *io.SectionReader, frames int64) (start, end int64, err error) {

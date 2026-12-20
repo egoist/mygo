@@ -101,6 +101,24 @@ func TestReadWAVLoopMissingOrInvalid(t *testing.T) {
 	if _, _, err := ReadWAVLoop(bytes.NewReader(withWAVSampler(wav, shortTable, false))); err == nil {
 		t.Fatal("a short sampler table has no error")
 	}
+	// A file that plays has no loop rather than an error: its sampler
+	// chunk cut off, or its last chunk missing its padding byte.
+	cut := withWAVSampler(wav, samplerLoops([6]uint32{1, 0, 0, 4, 0, 0}), false)
+	unpadded := append(append([]byte{}, wav...), "LIST\x03\x00\x00\x00abc"...)
+	binary.LittleEndian.PutUint32(unpadded[4:], uint32(len(unpadded)-8))
+	for _, file := range [][]byte{cut[:len(cut)-10], cut[:len(cut)-30], unpadded} {
+		if _, err := DecodeSound(file); err != nil {
+			t.Fatal(err)
+		}
+		if start, end, err := ReadWAVLoop(bytes.NewReader(file)); err != nil || start != 0 || end != 0 {
+			t.Fatalf("a truncated or unpadded file: got [%d, %d), %v", start, end, err)
+		}
+	}
+	for _, file := range [][]byte{nil, []byte("RIFF"), []byte("not a WAV file at all")} {
+		if _, _, err := ReadWAVLoop(bytes.NewReader(file)); err != errWAV {
+			t.Fatalf("%q: err = %v, want errWAV", file, err)
+		}
+	}
 	oneFrame := withWAVSampler(wav, samplerLoops([6]uint32{1, 0, 7, 7, 0, 0}), false)
 	if start, end, err := ReadWAVLoop(bytes.NewReader(oneFrame)); err != nil || start != 7 || end != 8 {
 		t.Fatalf("single frame at EOF = [%d, %d), %v, want [7, 8)", start, end, err)
