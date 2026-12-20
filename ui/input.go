@@ -485,16 +485,10 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.pointerTime, e.tiltX, e.tiltY, e.twist = ev.Time, ev.TiltX, ev.TiltY, ev.Twist
 		e.lastTouch = ev.Touch
 	}
-	if ev.Touch && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave {
-		// Enable the touch gesture engine on demand so desktop platforms
-		// sending Touch: true pointer events (such as Windows WM_POINTER)
-		// share the same gesture, slider, and scroll arbitration as mobile/web.
-		e.enableTouch()
-		if e.touch.pointer(&ev) {
-			// What a finger does beyond a press (touch.go): it pans, flings
-			// and long-presses.
-			return false
-		}
+	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
+		// What a finger does beyond a press (touch.go): it pans, flings
+		// and long-presses.
+		return false
 	}
 	switch ev.Kind {
 	case platform.PointerMove:

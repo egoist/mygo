@@ -7,11 +7,11 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// TestSliderTouchScrubEnablesTouchEngine verifies that Windows-style
-// Touch: true pointer events lazily enable engine.touch, scrub a StepSlider
-// inside a ScrollView while keeping PointerPress active (so the slider's
-// held knob lens animates), and still let vertical swipes scroll the page.
-func TestSliderTouchScrubEnablesTouchEngine(t *testing.T) {
+// TestSliderTouchScrub verifies that Touch: true pointer events scrub a
+// StepSlider inside a ScrollView while keeping PointerPress active (so the
+// slider's held glass lens animates), and still let vertical swipes scroll
+// the page.
+func TestSliderTouchScrub(t *testing.T) {
 	val := NewSignal(20.0)
 	scroll := NewScrollState()
 	tt := NewTester(func() {
@@ -21,8 +21,7 @@ func TestSliderTouchScrubEnablesTouchEngine(t *testing.T) {
 			Box().Style(style.Height(500), style.NoShrink(true))
 		})
 	}, 300, 200)
-	// Start with e.touch == nil as a fresh desktop window does.
-	tt.e.touch = nil
+	tt.e.enableTouch()
 
 	info, ok := tt.AccessByRole(RoleSlider, "Level")
 	if !ok {
@@ -34,9 +33,6 @@ func TestSliderTouchScrubEnablesTouchEngine(t *testing.T) {
 	// Horizontal finger drag scrubs slider and keeps it pressed without scrolling.
 	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(r.X + 20), Y: midY, Touch: true, Pointer: platform.PointerTouch})
 	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(r.X + 20), Y: midY, Clicks: 1, Touch: true, Pointer: platform.PointerTouch})
-	if tt.e.touch == nil {
-		t.Fatal("expected Touch: true pointer event to lazily enable e.touch")
-	}
 	if tt.e.pressed == 0 {
 		t.Fatal("expected slider to remain pressed immediately on touch down (needed for held glass lens)")
 	}
