@@ -152,7 +152,7 @@ func (ed *editor) paintBlock(p *ui.Painter, pv *paraView, r ui.Rect) {
 		}
 		w := lk.QuoteBarWidth
 		for level := range depth {
-			bar := ui.Rect{X: r.X + indent + float32(level)*lk.indent*0.75, Y: top, W: w, H: h}
+			bar := ui.Rect{X: r.X + indent + float32(level)*lk.quoteIndent(), Y: top, W: w, H: h}
 			// Rounded only at the ends of its quotation.
 			radii := [4]float32{w / 2, w / 2, w / 2, w / 2}
 			if ctx.quoteAbove > level {

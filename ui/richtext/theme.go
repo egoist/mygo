@@ -72,6 +72,9 @@ type Theme struct {
 	// (3), and QuoteText their text, the Muted color by default.
 	QuoteBar, QuoteText style.Color
 	QuoteBarWidth       float32
+	// QuoteIndent is how far a level of quotation goes, in ems, its bar
+	// at its start: three quarters of Indent when zero.
+	QuoteIndent float32
 
 	// Padding is the room around the text of an Editor, in DIPs across
 	// and down: 12 and 10. An EditorBase has none, its room the app's.
