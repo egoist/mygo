@@ -16,7 +16,8 @@ import (
 type Span struct {
 	Text string
 	// Style is the run's look over the text's: its text properties (Font,
-	// FontSize, FontWeight, Italic, TextColor, LetterSpacing, Underline,
+	// FontSize, FontWeight, Italic, TextColor, LetterSpacing, FontFeatures,
+	// which replace the text's features for the run, Underline,
 	// Strikethrough, WavyUnderline, DottedUnderline, DecorationColor,
 	// DecorationThickness, UnderlineOffset, TextStroke, TextShadow,
 	// BaselineShift), and Background, which highlights it. Padding pads
@@ -306,7 +307,7 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		} else {
 			rs = append(rs, run)
 		}
-		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.Upright || run.SpacingSet ||
+		fonts = fonts || st.Font != "" || st.FontSize != 0 || st.FontWeight != 0 || st.Italic || run.Upright || run.SpacingSet || run.Features != "" ||
 			sp.ObjectWidth != 0 || st.BaselineShift != 0 || run.PaddingX > 0 || run.PaddingStart > 0 || run.MarginLeft > 0 || run.MarginRight > 0
 	}
 	enc := ""
@@ -388,6 +389,7 @@ func (tn *textNode) spanParams() string { return tn.enc }
 func (sp *Span) run(st *cstyle, end int) text.Span {
 	r := text.Span{End: end, Family: st.Font, Size: st.FontSize, Weight: int(st.FontWeight),
 		Italic: st.Italic, Upright: !st.Italic && st.has(sa.UItalic), LetterSpacing: st.LetterSpacing, SpacingSet: st.has(sa.ULetterSpacing),
+		Features:    st.FontFeatures,
 		ObjectWidth: sp.ObjectWidth, ObjectHeight: sp.ObjectHeight, ObjectDescent: sp.ObjectDescent,
 		BaselineShift: st.BaselineShift}
 	r.PaddingX, r.PaddingStart = st.inlinePadding()
