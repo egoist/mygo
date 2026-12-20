@@ -54,9 +54,16 @@ func restoreStateBounds(saved platform.Rect, size platform.Size, displays []scre
 	r := platform.Rect{X: saved.X, Y: saved.Y, Width: int(toPx(size.Width, dpi)), Height: int(toPx(size.Height, dpi))}
 	for _, d := range displays {
 		w, h := stateOverlap(r, d.work)
-		if w >= int(toPx(min(100, size.Width), d.dpi)) && h >= int(toPx(min(50, size.Height), d.dpi)) {
-			return r, true
+		if w < int(toPx(min(100, size.Width), d.dpi)) || h < int(toPx(min(50, size.Height), d.dpi)) {
+			continue
 		}
+		// The state's pixels are where the window was: the display may
+		// have shrunk, or its taskbar grown, since it was saved, so its
+		// top edge may be above the work area now, where the title bar is
+		// out of reach. Fit the window to the work area, as the core fits
+		// DIPs, so that none of its edges is out of reach there.
+		return platform.FitWindow(r, d.work, int(toPx(min(100, size.Width), d.dpi)),
+			int(toPx(min(50, size.Height), d.dpi))), true
 	}
 	return platform.Rect{}, false
 }

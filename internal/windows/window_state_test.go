@@ -179,6 +179,35 @@ func TestRestoreStateBounds(t *testing.T) {
 			saved: platform.Rect{X: 3200, Y: 1498, Width: 1125, Height: 750},
 			size:  size, displays: right(120),
 		},
+		{
+			// A display may have shrunk, or its taskbar grown, since the
+			// state was saved, leaving the title bar above the work area,
+			// out of reach.
+			name:  "title bar above the work area",
+			saved: platform.Rect{X: 3200, Y: -100, Width: 1125, Height: 750},
+			size:  size, displays: right(120),
+			want: platform.Rect{X: 3200, Y: 0, Width: 1125, Height: 750}, ok: true,
+		},
+		{
+			name:  "title bar under a taskbar at the top",
+			saved: platform.Rect{X: 3200, Y: 0, Width: 1125, Height: 750},
+			size:  size,
+			displays: []screenDisplay{primary, {
+				bounds: platform.Rect{X: 3072, Width: 2560, Height: 1600},
+				work:   platform.Rect{X: 3072, Y: 40, Width: 2560, Height: 1560}, dpi: 120,
+			}},
+			want: platform.Rect{X: 3200, Y: 40, Width: 1125, Height: 750}, ok: true,
+		},
+		{
+			name:  "title bar above a display above the primary",
+			saved: platform.Rect{X: 100, Y: -1700, Width: 1125, Height: 750},
+			size:  size,
+			displays: []screenDisplay{primary, {
+				bounds: platform.Rect{Y: -1600, Width: 2560, Height: 1600},
+				work:   platform.Rect{Y: -1600, Width: 2560, Height: 1560}, dpi: 120,
+			}},
+			want: platform.Rect{X: 100, Y: -1600, Width: 1125, Height: 750}, ok: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
