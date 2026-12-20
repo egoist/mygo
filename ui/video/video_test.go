@@ -160,7 +160,8 @@ func TestAnamorphicVideo(t *testing.T) {
 	}
 	data[i+7] = 2 // horizontal spacing, 1 → 2
 	// The H.264 stream says so too, as an anamorphic file's does: Media
-	// Foundation's decoder goes by the stream, not the pasp box. Its SPS,
+	// Foundation goes by the stream alone (its native size is then 128×48),
+	// and a pasp box that disagrees with it changes nothing. Its SPS,
 	// in the avcC box, has square pixels in its VUI's aspect_ratio_idc
 	// (1, bits 69–76, in bytes 8 and 9 before any emulation prevention
 	// byte): 16 is 2:1.

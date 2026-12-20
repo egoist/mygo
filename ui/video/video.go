@@ -97,14 +97,3 @@ func fileURL(abs string) string {
 	}
 	return string(b)
 }
-
-// displaySize is the size a picture of w×h pixels shows at, with pixels
-// parN/parD as wide as tall (GStreamer's pixel aspect ratio, Media
-// Foundation's video aspect ratio): as AVFoundation's display size, the
-// width scaled by the ratio, or none for square pixels.
-func displaySize(w, h int, parN, parD int64) [2]float32 {
-	if parN <= 0 || parD <= 0 || parN == parD {
-		return [2]float32{}
-	}
-	return [2]float32{float32(w) * float32(parN) / float32(parD), float32(h)}
-}
