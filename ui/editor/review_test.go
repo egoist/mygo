@@ -146,6 +146,49 @@ func TestReviewFindScopeMoves(t *testing.T) {
 	}
 }
 
+// The scope filter keeps matches inside one selection, without changing
+// which non-overlapping matches the search finds.
+func TestReviewFindScopeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, query string
+		want              []diffRange
+	}{
+		{"adjacent", "[a][b]--[ab]", "ab", []diffRange{{4, 6}}},
+		{"overlapping candidate", "a[aa]--[zz]", "aa", nil},
+		{"sparse", strings.Repeat("[abc] ", 32) + "[needle] needle", "needle", []diffRange{{128, 134}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ct := newEditorTest(t, "", tc.text)
+			ct.run(FindInSelection)
+			ct.st.SetFindQuery(FindQuery{Text: tc.query, CaseSensitive: true})
+			ct.st.FindMatches()
+			if got := ct.st.ed.find.matches; !slices.Equal(got, tc.want) {
+				t.Fatalf("matches = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A scope that collapsed during an edit is still a restriction, not a
+// request to search the entire buffer.
+func TestReviewFindScopeCollapsed(t *testing.T) {
+	ct := newEditorTest(t, "", "[a]-[a]")
+	ct.run(FindInSelection)
+	ct.st.SetFindQuery(FindQuery{Text: "a", CaseSensitive: true})
+	if n, _ := ct.st.FindMatches(); n != 2 {
+		t.Fatalf("initial matches = %d, want 2", n)
+	}
+	ct.st.Buffer.Edit(Edit{Start: 0, End: 3, Text: "a"})
+	ct.st.SetFindQuery(FindQuery{Text: "a", CaseSensitive: true})
+	if n, _ := ct.st.FindMatches(); n != 0 {
+		t.Fatalf("matches after collapsing selections = %d, want 0", n)
+	}
+	scope := ct.st.ed.find.scope
+	if len(scope) != 2 || !scope[0].empty() || !scope[1].empty() {
+		t.Fatalf("scope = %v, want two collapsed selections", scope)
+	}
+}
+
 // An editor scrolled down stays on the lines it shows as another editor
 // of the buffer adds lines above them.
 func TestReviewScrollAnchorMoves(t *testing.T) {
