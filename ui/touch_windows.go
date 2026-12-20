@@ -2,7 +2,8 @@
 
 package ui
 
-// Windows forwards WM_POINTER finger events with Touch: true; enable the
-// shared touch gesture engine while keeping macOS and Linux desktop builds
-// from linking touch.go until those backends opt in too.
-func init() { newTouch = newFingers }
+// Windows has touch screens, whose fingers its backend sends as Touch:
+// true pointer events (internal/windows, fingerMessage). A window follows
+// them once the first lands: until then it is a desktop's, as most
+// Windows PCs have none.
+func init() { touchOnDemand = (*engine).enableTouch }

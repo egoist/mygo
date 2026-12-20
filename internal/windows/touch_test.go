@@ -110,7 +110,7 @@ func TestFingerMessages(t *testing.T) {
 			},
 		},
 		{
-			name:  "pinch cancels press and zooms",
+			name: "pinch cancels press and zooms",
 			msgs: []msg{
 				down(7, primary, 100, 200, 0), down(8, inContact, 200, 200, 10),
 				move(8, 300, 200), up(8, 0, 300, 200, 100), up(7, 0, 100, 200, 110),

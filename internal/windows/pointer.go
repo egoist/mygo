@@ -504,6 +504,9 @@ func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t 
 			return true
 		}
 		tr.primary, tr.touching = id, true
+		// A press focuses the surface, as a click does, and counts its
+		// presses as a mouse's, in the window's pixels, though taps land
+		// further apart.
 		scale := float64(s.dpi()) / 96
 		ms, _, _ := procGetDoubleClickTime.Call()
 		w, h := systemMetric(smCxDoubleClk, s.hwnd), systemMetric(smCyDoubleClk, s.hwnd)
@@ -522,7 +525,8 @@ func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t 
 		if hiword(wp)&pointerMessageFlagInContact == 0 {
 			return true
 		}
-		tr.fingers[tr.find(id)].x, tr.fingers[tr.find(id)].y = x, y
+		f := &tr.fingers[tr.find(id)]
+		f.x, f.y = x, y
 		s.sendFinger(m, wp, x, y, pressure)
 		if len(tr.fingers) == 2 {
 			d := tr.spread()
@@ -603,27 +607,6 @@ func (s *surface) touchCaptureLost(wp uintptr) bool {
 		s.cancelTouchPointer()
 	}
 	return true
-}
-
-// sendTouch sends the events of a finger pressing with pressure at time t:
-// a press focuses the surface, as a click does, and counts its presses as
-// a mouse's, though taps land further apart.
-func (s *surface) sendTouch(evs []platform.SurfaceEvent, pressure float64, t uint32, sampleTime float64) {
-	for _, ev := range evs {
-		ev.Mods = mods()
-		ev.Touch = true
-		ev.Pointer, ev.Pressure, ev.Time = platform.PointerTouch, pressure, sampleTime
-		if ev.Kind == platform.PointerDown {
-			s.takeKeyboard()
-			// The count is in the window's pixels, as the mouse's.
-			scale := float64(s.dpi()) / 96
-			ms, _, _ := procGetDoubleClickTime.Call()
-			w, h := systemMetric(smCxDoubleClk, s.hwnd), systemMetric(smCyDoubleClk, s.hwnd)
-			dc := platform.DoubleClick{Time: time.Duration(ms) * time.Millisecond, DX: max(float64(w)/2, platform.TouchSlop*scale), DY: max(float64(h)/2, platform.TouchSlop*scale)}
-			ev.Clicks = s.clicks.Press(ev.Button, ev.X*scale, ev.Y*scale, t, dc)
-		}
-		s.send(ev)
-	}
 }
 
 // touchContact returns the size of a finger's contact with the screen,

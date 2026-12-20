@@ -3,15 +3,14 @@ package ui
 import (
 	"testing"
 
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
-// TestSliderTouchScrub verifies that Touch: true pointer events scrub a
-// StepSlider inside a ScrollView while keeping PointerPress active (so the
-// slider's held glass lens animates), and still let vertical swipes scroll
-// the page.
-func TestSliderTouchScrub(t *testing.T) {
+// TestStepSliderFingerScrub drags a StepSlider in a ScrollView with a
+// finger: the slider is pressed from the moment the finger lands, which
+// shows its held knob, a horizontal drag scrubs it without scrolling the
+// page, and a vertical swipe that starts on it scrolls the page.
+func TestStepSliderFingerScrub(t *testing.T) {
 	val := NewSignal(20.0)
 	scroll := NewScrollState()
 	tt := NewTester(func() {
@@ -21,48 +20,36 @@ func TestSliderTouchScrub(t *testing.T) {
 			Box().Style(style.Height(500), style.NoShrink(true))
 		})
 	}, 300, 200)
-	tt.e.enableTouch()
 
 	info, ok := tt.AccessByRole(RoleSlider, "Level")
 	if !ok {
 		t.Fatal("slider not found")
 	}
 	r := info.Bounds
-	midY := float64(r.Y + r.H*0.5)
+	midY := r.Y + r.H/2
 
-	// Horizontal finger drag scrubs slider and keeps it pressed without scrolling.
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(r.X + 20), Y: midY, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(r.X + 20), Y: midY, Clicks: 1, Touch: true, Pointer: platform.PointerTouch})
+	tt.FingerDown(Point{r.X + 20, midY})
 	if tt.e.pressed == 0 {
-		t.Fatal("expected slider to remain pressed immediately on touch down (needed for held glass lens)")
+		t.Fatal("the slider is not pressed as the finger lands: its knob would not show held")
 	}
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(r.X + r.W - 10), Y: midY, Touch: true, Pointer: platform.PointerTouch})
+	tt.FingerMove(Point{r.X + r.W - 10, midY})
 	if tt.e.pressed == 0 {
-		t.Fatal("expected slider to stay pressed while scrubbing horizontally")
+		t.Fatal("the slider let go while the finger scrubbed it")
 	}
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(r.X + r.W - 10), Y: midY, Clicks: 1, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
-	tt.Frame()
-
+	tt.FingerUp(Point{r.X + r.W - 10, midY})
 	if val.Peek() < 90 {
-		t.Fatalf("expected horizontal touch drag to scrub slider near 100, got %v", val.Peek())
+		t.Errorf("scrubbed to %v, want near 100", val.Peek())
 	}
 	if scroll.Y() != 0 {
-		t.Fatalf("expected horizontal touch drag on slider not to scroll page, got Y=%v", scroll.Y())
+		t.Errorf("a horizontal scrub scrolled the page to %v", scroll.Y())
 	}
 
-	// Vertical finger swipe starting on the slider scrolls the ScrollView cleanly
-	// once the finger moves past the touch slop and continues vertically.
-	sx := float64(r.X + r.W*0.5)
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: sx, Y: midY, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerDown, X: sx, Y: midY, Clicks: 1, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: sx, Y: midY - 16, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: sx, Y: midY - 76, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerUp, X: sx, Y: midY - 76, Clicks: 1, Touch: true, Pointer: platform.PointerTouch})
-	tt.e.event(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
-	tt.Frame()
-
+	x := r.X + r.W/2
+	tt.FingerDown(Point{x, midY})
+	tt.FingerMove(Point{x, midY - 16})
+	tt.FingerMove(Point{x, midY - 76})
+	tt.FingerUp(Point{x, midY - 76})
 	if scroll.Y() <= 0 {
-		t.Fatalf("expected vertical swipe over slider to scroll page, got Y=%v", scroll.Y())
+		t.Errorf("a vertical swipe over the slider scrolled the page to %v", scroll.Y())
 	}
 }
