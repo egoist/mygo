@@ -664,3 +664,28 @@ func TestMainBeforeInit(t *testing.T) {
 		t.Error("a goroutine other than main passes for the main thread before Init")
 	}
 }
+
+// A window showing takes away the spinner of mygo build's page
+// (#mygo-loading), which it would cover still turning, and which screen
+// readers would read as loading for as long as the app runs.
+func TestShowDropsLoading(t *testing.T) {
+	g := js.Global()
+	doc := g.Get("document")
+	defer g.Set("document", doc)
+	removed := 0
+	remove := js.FuncOf(func(js.Value, []js.Value) any { removed++; return nil })
+	defer remove.Release()
+	byID := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if args[0].String() == "mygo-loading" && removed == 0 {
+			return map[string]any{"remove": remove}
+		}
+		return nil
+	})
+	defer byID.Release()
+	g.Set("document", map[string]any{"getElementById": byID})
+	dropLoading()
+	dropLoading()
+	if removed != 1 {
+		t.Errorf("the spinner was removed %d times, want once", removed)
+	}
+}

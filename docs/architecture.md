@@ -6139,7 +6139,8 @@ make it work, and phones a fourth:
 
 - Browsers (`web.go`): `build -platform web` (or `js/wasm`) compiles the
   app with `GOOS=js GOARCH=wasm` and the production flags into `<out>/web`,
-  with a page of its own (`webPage`: a spinner while the WebAssembly loads)
+  with a page of its own (`webPage`: a spinner, `#mygo-loading`, while the
+  WebAssembly loads, which the first window to show removes)
   and the `wasm_exec.js` of the Go that compiled it, which must match.
   `dev -web` serves the page, the loader and the last build that compiled
   from memory (`webDev`), rebuilds on the watcher's changes as the desktop
