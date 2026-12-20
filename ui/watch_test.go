@@ -96,3 +96,27 @@ func TestWritableMemoInUI(t *testing.T) {
 		t.Fatalf("after source changed: %q, want [next]", tt.Texts())
 	}
 }
+
+// Batch runs what its writes woke once, as it returns, with every write
+// seen: outside a handler, each write would run it.
+func TestBatch(t *testing.T) {
+	a, b := NewSignal(1), NewSignal(10)
+	var seen []int
+	tt := NewTester(func() {
+		Watch(func() int { return a.Get() + b.Get() }, func(v, _ int) { seen = append(seen, v) })
+	}, 100, 100)
+	a.Set(2) // not batched: runs the watch
+	b.Set(20)
+	Batch(func() {
+		a.Set(3)
+		b.Set(30)
+		Batch(func() { a.Set(4) }) // nested: the outer batch runs it
+		if len(seen) != 3 {
+			t.Errorf("the watch ran inside the batch: %v", seen)
+		}
+	})
+	tt.Frame()
+	if want := []int{11, 12, 22, 34}; !slices.Equal(seen, want) {
+		t.Errorf("seen %v, want %v", seen, want)
+	}
+}

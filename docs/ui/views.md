@@ -443,6 +443,9 @@ ui.Shortcut(ui.Cmd, ui.KeyBackspace, func() { remove(selected.Peek()) })
 A handler runs between frames, on the main thread. Its changes are
 batched, and what they woke runs once before the next frame. A handler
 does not follow what it reads, so it reads with `Get` or `Peek` alike.
+Code that writes several signals where nothing batches, as a callback
+of package mygo (a menu item's, a bound method's) or a loop of a
+library's own on the main thread, batches them with `ui.Batch(fn)`.
 
 Widgets that edit a value take its signal and write the user's edits to
 it: `ui.TextInput(draft)`, `ui.Checkbox(done, "Done")`,

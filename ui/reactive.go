@@ -203,6 +203,16 @@ func watch[T any](compute func() T, apply func(v, prev T), equal func(a, b T) bo
 // Untrack runs fn without following what it reads.
 func Untrack[T any](fn func() T) T { return reactive.Untrack(fn) }
 
+// Batch runs fn with its writes batched: what they woke runs once, as fn
+// returns, seeing every write and none of the states between them, as in
+// a handler. Handlers, and what a Context's Post and After run, batch
+// already; Batch is for code that changes several signals where nothing
+// batches: a callback of package mygo (a menu item's, a binding's, an
+// event's) or of another library run on the main thread, or a loop of
+// its own that drives the graph. Batches nest: the outermost one runs
+// what was woken.
+func Batch(fn func()) { reactive.Batch(fn) }
+
 // OnCleanup runs fn when the component, branch or row being made goes.
 func OnCleanup(fn func()) { reactive.OnCleanup(fn) }
 
