@@ -16,20 +16,26 @@ var errDirLoop = errors.New("the directory listing does not end")
 
 // readDirBounded is os.ReadDir (sorted by name) for the app's own
 // folders, read in batches and given up on once a name comes back or the
-// listing passes maxDirEntries. On some Windows volumes (a file system driver that does
-// not end a listing, seen on a D: drive in 2026-12) os.ReadDir never
-// returns: it gathered the same entries again and again, hundreds of
-// megabytes a second, until memory ran out.
+// listing passes maxDirEntries. On some Windows volumes, whose file system
+// driver does not end a listing, os.ReadDir and filepath.Glob never
+// return: they gather the same entries again and again, hundreds of
+// megabytes a second, until memory runs out.
 func readDirBounded(dir string) ([]os.DirEntry, error) {
 	f, err := os.Open(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	return readEntriesBounded(dir, f.ReadDir)
+}
+
+// readEntriesBounded is readDirBounded over readDir, os.File.ReadDir's
+// signature, so that tests can give it a listing that never ends.
+func readEntriesBounded(dir string, readDir func(n int) ([]os.DirEntry, error)) ([]os.DirEntry, error) {
 	var out []os.DirEntry
 	seen := map[string]bool{}
 	for {
-		batch, err := f.ReadDir(256)
+		batch, err := readDir(256)
 		for _, e := range batch {
 			if seen[e.Name()] {
 				return nil, fmt.Errorf("%s: %w (%s again)", dir, errDirLoop, e.Name())
