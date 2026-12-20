@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -337,9 +338,11 @@ func TestWebViewFileChooser(t *testing.T) {
 func TestFileChooserInterceptWaitsForAck(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 
+	// Hold the acknowledgement of enabling interception until the test
+	// checks that OnFileChooser is still waiting for it.
 	ack := make(chan func(), 1)
 	fw.OnFileChooserIntercept = func(enabled bool, done func()) {
-		if enabled && done != nil {
+		if enabled {
 			ack <- done
 			return
 		}
@@ -353,7 +356,10 @@ func TestFileChooserInterceptWaitsForAck(t *testing.T) {
 		registered <- w.Page().OnFileChooser(func(fc *FileChooser) { fc.Cancel() })
 	}()
 
-	done := <-ack
+	done := wait.For(t, "interception enabled", ack)
+	if done == nil {
+		t.Fatal("OnFileChooser enabled interception without waiting for its acknowledgement")
+	}
 	select {
 	case <-registered:
 		t.Fatal("OnFileChooser returned before interception was acknowledged")
@@ -361,7 +367,7 @@ func TestFileChooserInterceptWaitsForAck(t *testing.T) {
 	}
 
 	onMain(done)
-	off := <-registered
+	off := wait.For(t, "OnFileChooser to return", registered)
 	off()
 
 	// Re-entrant registration inside a FileChooser callback must not deadlock
