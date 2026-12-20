@@ -376,6 +376,9 @@ func (e *engine) contentHeightFast(id nodeID, m *layMeta, cw float32) (h float32
 		return 0, false, false
 	}
 	sx := m.flags&lmScrollX != 0
+	// A scrolling column can grow as wide as its content, but explicit
+	// percentages still refer to its content box.
+	widthBase := cw
 	if sx {
 		cw = inf
 	}
@@ -420,8 +423,8 @@ func (e *engine) contentHeightFast(id nodeID, m *layMeta, cw float32) (h float32
 				var cross float32
 				if cm.flags&lmFixedW != 0 && cm.flags&lmHasMinMaxW == 0 {
 					cross = cm.w
-				} else if v, rok := cs.Width.Resolve(cw); rok {
-					cross = e.clampWFor(c, cs, v, cw)
+				} else if v, rok := cs.Width.Resolve(widthBase); rok {
+					cross = e.clampWFor(c, cs, v, widthBase)
 				} else if al == style.Stretch && !autoX && cw < inf && cm.flags&lmIntrinsicW == 0 && !e.isIcon(c) {
 					cross = e.clampWFor(c, cs, cw-ml-mr, cw)
 				} else {

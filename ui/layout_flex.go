@@ -932,6 +932,9 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		pl, pt, pr, pb := s.edges()
 		visW, visH = max(n.w-pl-pr, 0), max(n.h-pt-pb, 0)
 	}
+	// A scrolling column can grow as wide as its content, but explicit
+	// percentages still refer to its content box.
+	widthBase := cw
 	if sx {
 		cw = inf
 	}
@@ -1029,13 +1032,13 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			// where it stretches to it, or as its content. In a column
 			// that wraps it fits its content, and stretches only to its
 			// line.
-			v, ok := cs.Width.Resolve(cw)
+			v, ok := cs.Width.Resolve(widthBase)
 			if stretch && !ok && !cs.Width.IsIntrinsic() {
 				k.flags |= kidStretch
 			}
 			switch {
 			case ok:
-				k.cross = e.clampWFor(c, cs, v, cw)
+				k.cross = e.clampWFor(c, cs, v, widthBase)
 			case k.has(kidStretch) && cw < inf && !sWrap:
 				k.cross = e.clampWFor(c, cs, cw-marginCr, cw)
 			default:
