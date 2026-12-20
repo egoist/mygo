@@ -45,6 +45,13 @@ The size attributes (`s.Width`, `s.Height`, `s.MinWidth`, `s.MaxWidth`,
 - `s.Fill` takes 100% of the parent's content box.
 - `s.Auto` sizes to the element's content (the default).
 
+Along the axis a parent scrolls, its content box has no size, so
+`s.Width(s.Fill)` in a column that scrolls sideways is the element's
+content's width. A minimum in percent is of what the parent shows, its
+scrollport, instead: `s.MinWidth(s.Fill)` makes the element at least as
+wide as the scrollport and wider as its content needs, as CSS's
+`min-width: 100%` (see [Scroll view](scroll.md)).
+
 ```go
 var card = s.Of(
 	s.Width(s.Fill),

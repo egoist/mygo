@@ -28,6 +28,34 @@ ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() 
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
+Along the axis it scrolls, a scroll container has no size of its own
+to give its children, so `s.Width(s.Fill)` there is the child's
+content's width. To make a child at least as large as what the container
+shows and larger as its content needs, give it a minimum in percent,
+which is of the scrollport: a table that spans the view and scrolls
+sideways only when its columns are wider, a page of a pager, or a page
+whose footer sits at the bottom until its content pushes it down.
+
+```go
+ui.Column().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.Column().Style(s.MinWidth(s.Fill)).Children(table)
+})
+
+ui.Row().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.For(pages, func(p Page) int { return p.ID }, func(p Page) {
+		ui.Column().Style(s.MinWidth(s.Fill)).Children(func() { pageView(p) })
+	})
+})
+
+ui.ScrollView().Style(s.Grow(1)).Children(func() {
+	ui.Column().Style(s.MinHeight(s.Fill)).Children(func() {
+		content()
+		ui.Box().Style(s.Grow(1))
+		footer()
+	})
+})
+```
+
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
 Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
