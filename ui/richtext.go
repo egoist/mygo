@@ -35,6 +35,11 @@ type Span struct {
 	// object.
 	ObjectWidth, ObjectHeight, ObjectDescent float32
 
+	// Box groups adjacent spans with the same nonzero number. Padding
+	// and rounded corners go only at the two ends of the group, even
+	// when it wraps. Zero keeps each piece on each line separate.
+	Box uint32
+
 	// Spans are not compared (==), so that apps link no equality of them.
 	_ [0]func()
 }
@@ -299,8 +304,8 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 		b.WriteString(sp.Text)
 		end := tn.ends[i]
 		st := &looks[i]
-		run := sp.run(st, end)
-		if k := len(rs) - 1; k >= 0 && sameFont(rs[k], run) {
+		run := boxRun(s, i, sp.run(st, end))
+		if k := len(rs) - 1; k >= 0 && (!run.Slice || run.OpenStart) && sameFont(rs[k], run) {
 			// One run of a font, however many colors: spans that differ in
 			// color alone, as text fading in, shape as one.
 			rs[k].End = end
@@ -416,6 +421,16 @@ func (st *cstyle) inlinePadding() (x, start float32) {
 	}
 	l, r := max(st.Padding.Left, 0), max(st.Padding.Right, 0)
 	return min(l, r), max(l, r) - min(l, r)
+}
+
+// boxRun carries padding across changes of font or color in one inline box.
+func boxRun(spans []Span, i int, r text.Span) text.Span {
+	if box := spans[i].Box; box != 0 {
+		r.Slice = true
+		r.OpenStart = i > 0 && spans[i-1].Box == box
+		r.OpenEnd = i+1 < len(spans) && spans[i+1].Box == box
+	}
+	return r
 }
 
 // sameFont reports whether two runs are in the same font.

@@ -332,7 +332,29 @@ func (tn *textNode) paintBackgrounds(p *Painter, l *text.Layout, x, y float32) {
 				pl += start
 			}
 			base := line.Baseline - st.BaselineShift
-			p.Fill(Rect{x + x0 - pl, y + base - size*0.98 - pt, x1 - x0 + pl + pr, size*1.32 + pt + pb}, st.Background, st.Radius)
+			left, right := st.Radius, st.Radius
+			if box := boxRun(tn.spans, k, text.Span{}); box.Slice {
+				start, end := 0, tn.ends[k]
+				if k > 0 {
+					start = tn.ends[k-1]
+				}
+				openLeft, openRight := box.OpenStart || start < line.Start, box.OpenEnd || end > line.End
+				if line.RTL {
+					openLeft, openRight = openRight, openLeft
+				}
+				if openLeft {
+					pl, left = 0, 0
+				}
+				if openRight {
+					pr, right = 0, 0
+				}
+			}
+			rect := Rect{x + x0 - pl, y + base - size*0.98 - pt, x1 - x0 + pl + pr, size*1.32 + pt + pb}
+			if left == right {
+				p.Fill(rect, st.Background, left)
+			} else {
+				p.FillRadii(rect, [4]float32{left, right, right, left}, st.Background)
+			}
 		})
 	}
 }
