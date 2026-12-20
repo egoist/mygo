@@ -4267,8 +4267,18 @@ closed window is retained.
   once the GPU finishes. Direct3D opens the engine's shared texture (an NT handle,
   BGRA, which the engine converts into on its own device) once by its
   `NativeID` and reads it under its keyed mutex (key 0) within the frame;
-  GL uploads NV12 planes, 1.5 bytes a pixel, or in browsers the element,
-  GPU to GPU. NV12 is converted in the shaders' YUV image class (the
+  Vulkan, on Linux, imports the DMA-BUFs a decoder on the GPU leaves its
+  frames in (`scene.DMABUF`, GStreamer's `memory:DMABuf` in `DMA_DRM`),
+  each plane of NV12 an image of the buffer's DRM format modifier, as
+  mpv's libplacebo does: the engine offers the decoder the modifiers the
+  device imports (`vulkan.NV12Modifiers`, which also links the importer
+  in, so apps without video carry none of it), keeps each sample while
+  frames in flight read it (`scene.DMABUFHolder`), and reads such a frame
+  back through an `Offscreen` for the CPU renderer and captures; frames
+  acquire the planes from the foreign queue family and wait for the
+  decoder's write fences (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`). Without a
+  decoder on the GPU, GL and Vulkan upload NV12 planes, 1.5 bytes a
+  pixel, or in browsers GL the element, GPU to GPU. NV12 is converted in the shaders' YUV image class (the
   matrix in the instance's params, the chroma in texture slot 10 or 11),
   which the CPU renderer samples the same way (`raster.sampleNV12`).
   `Bitmap.UpdateYUV` shows an app's own frames so (`YUVImage.surface`):
