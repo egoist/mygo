@@ -153,15 +153,23 @@ var (
 // The same 64×48 pixels, twice as wide as tall, fit a 64×48 box
 // with 12 rows to spare above and below. Sample the whole buffer.
 func TestAnamorphicVideo(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Media Foundation gives the picture's size in its own pixels, wider or not")
-	}
 	data := bytes.Clone(rgbMP4)
 	i := bytes.Index(data, []byte("pasp"))
 	if i < 0 {
 		t.Fatal("rgb.mp4 has no pixel aspect ratio")
 	}
 	data[i+7] = 2 // horizontal spacing, 1 → 2
+	// The H.264 stream says so too, as an anamorphic file's does: Media
+	// Foundation goes by the stream alone (its native size is then 128×48),
+	// and a pasp box that disagrees with it changes nothing. Its SPS,
+	// in the avcC box, has square pixels in its VUI's aspect_ratio_idc
+	// (1, bits 69–76, in bytes 8 and 9 before any emulation prevention
+	// byte): 16 is 2:1.
+	j := bytes.Index(data, []byte("avcC"))
+	if j < 0 || data[j+12] != 0x67 || data[j+12+9] != 0x0b {
+		t.Fatal("rgb.mp4's SPS is not the one this test changes")
+	}
+	data[j+12+9] = 0x83 // aspect_ratio_idc 1 → 16
 	p, tt, shows := played(t, func() (*ui.VideoPlayer, error) { return OpenData(data) })
 	fromStart(t, p, tt, shows)
 	img := tt.Image()
