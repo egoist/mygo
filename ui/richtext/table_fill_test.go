@@ -37,3 +37,44 @@ func TestATableFillsTheWidthWithTableFill(t *testing.T) {
 		t.Errorf("TableFill changed a wrapping table from %v to %v", a, b)
 	}
 }
+
+// A table in a list's item or a quotation fits in the room its rows are
+// laid out in, past the indentation and the bar, and TableFill spans that
+// room, not the editor's.
+func TestAnIndentedTableFitsItsRoom(t *testing.T) {
+	for _, md := range []string{
+		"- item\n\n  | a | b |\n  | --- | --- |\n  | this cell is long enough to wrap in a narrow editor, it goes on | 2 |",
+		"> | a | b |\n> | --- | --- |\n> | this cell is long enough to wrap in a narrow editor, it goes on | 2 |",
+	} {
+		for _, fill := range []bool{false, true} {
+			for _, width := range []float32{600, 240} {
+				doc := NewDocument(ParseMarkdown(md))
+				tt, _ := editorTester(t, doc, width, 400, EditorOptions{Theme: &Theme{TableFill: fill}})
+				tt.Frame()
+				v := doc.shown
+				p := v.text.ParagraphCount() - 1
+				st := seqAt(v.text.seq(), p).style
+				if st.Row == NoRow {
+					t.Fatalf("%q: paragraph %d is not a row: %+v", md, p, st)
+				}
+				left, right := v.look.insets(st)
+				if left == 0 {
+					t.Fatalf("%q: the table is not indented: %+v", md, st)
+				}
+				room := v.width - left - right - 1
+				ts := v.tableWidths(v.text, p, v.width)
+				var sum float32
+				for _, w := range ts.widths {
+					sum += w
+				}
+				if sum > room+0.5 {
+					t.Errorf("%q, fill %v, %v wide: columns span %v, past the room of %v", md, fill, width, sum, room)
+				}
+				if (fill || width < 300) && sum < room-0.5 {
+					t.Errorf("%q, fill %v, %v wide: columns span %v, want the room of %v", md, fill, width, sum, room)
+				}
+				tt.Close()
+			}
+		}
+	}
+}
