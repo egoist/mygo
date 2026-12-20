@@ -347,3 +347,48 @@ func TestFramePacingRange(t *testing.T) {
 		t.Fatal("release did not clear pacing history")
 	}
 }
+
+// TestFrameCostAfterFirstStall checks that sync-0 GPU timing (gpuAfterFirst),
+// single-stall filtering (sample), hysteresis (heavy), and refresh-rate
+// changes (setPeriod) work together without holding fitting frames in sync 1.
+func TestFrameCostAfterFirstStall(t *testing.T) {
+	const p = 10 * time.Millisecond
+	c := frameCost{period: p}
+	c.add(3 * time.Millisecond)
+
+	// Single main-thread stall on an afterFirst frame: main is ignored, only
+	// gpuAfterFirst counts, so fitting frames stay in the light path.
+	gpu := c.gpuAfterFirst(2*time.Millisecond, true)
+	c.sample(3*p, gpu)
+	if !c.fits() {
+		t.Fatal("single stall on afterFirst frame pushed fitting frames out of light path")
+	}
+
+	// Consecutive stall counts in full (capped at p) and marks heavy, and
+	// still recovers within six light frames as #4127 requires.
+	c.sample(3*p, gpu)
+	if c.fits() || !c.heavy {
+		t.Fatal("consecutive stall did not mark frameCost heavy")
+	}
+	frames := 0
+	for ; !c.fits(); frames++ {
+		if frames > 6 {
+			t.Fatal("did not recover within 6 light frames after bounded stall")
+		}
+		c.sample(2*time.Millisecond, time.Millisecond)
+	}
+	if frames != 6 {
+		t.Fatalf("recovered in %d light frames after bounded stall, want 6", frames)
+	}
+
+	// Moving to a slower refresh rate clears stale heavy state when the
+	// existing estimate fits comfortably under the new period.
+	c.add(8 * time.Millisecond)
+	if !c.heavy {
+		t.Fatal("8 ms of 10 ms did not mark heavy")
+	}
+	c.setPeriod(20 * time.Millisecond)
+	if c.heavy || !c.fits() {
+		t.Fatal("setPeriod to slower refresh kept stale heavy state")
+	}
+}

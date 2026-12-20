@@ -5416,7 +5416,11 @@ closed window is retained.
     window manager to give the buffer back; a frame no `Ready` started, as a
     resize's, counts none, its main thread's time not known), build once it composed the last
     (`DwmFlush`) and there is room, and present with sync interval 0, to show at
-    its next composition. When the estimated cost reaches 45% of a known
+    its next composition. A frame presented with sync interval 0, including a
+    pending frame presented by its waiting thread, counts only the GPU time
+    after its first use of the back buffer (its first draw, or the copy reading
+    it for a backdrop), capped at one refresh: the wait for the buffer before
+    that is pacing, not cost. When the estimated cost reaches 45% of a known
     refresh period but stays below 75%, waiting for composition can cost
     another refresh. With a waitable swap chain these frames instead pace
     their starts a refresh apart on the renderer's wait thread. They still
@@ -5427,7 +5431,10 @@ closed window is retained.
     previous estimate fit, a single main thread stall longer than two
     refreshes contributes only its GPU time so an isolated hitch does not
     hold frames in sync interval 1 for dozens of refreshes; consecutive
-    stalls count in full and recover within six light frames.
+    stalls count in full and recover within six light frames. Once the
+    estimate reaches 75% of a refresh, frames otherwise count as fitting
+    again only below 85% of that share so a marginal frame does not switch
+    paths; a counted stall releases at 75% to keep the six-frame recovery.
     Heavier frames build ahead and present with sync
     interval 1, which keeps them at the display's pace a refresh later. A frame of a new size is
     presented at once (sync interval 0), not after the frame queued
