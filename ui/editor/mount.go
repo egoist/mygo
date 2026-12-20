@@ -146,6 +146,8 @@ func (ed *editor) detach() {
 	}
 	ed.stopBlink()
 	ed.caretGlide = nil
+	ed.gesture = gesture{}
+	ed.scrollbar = scrollbarDrag{}
 	ed.root, ed.content, ed.overlay, ed.c = ui.Element{}, ui.Element{}, ui.Element{}, nil
 	ed.rows = nil
 }
@@ -1024,7 +1026,7 @@ func (ed *editor) PointerCursor(x, y float32) style.CursorShape {
 		return 0
 	}
 	ed.followOptions()
-	if ed.input(InputEvent{Kind: InputPointerMove, X: x, Y: y, Mods: ed.c.Modifiers(), Time: ed.now()}) {
+	if ed.input(InputEvent{Kind: InputPointerMove, X: x, Y: y, Button: -1, Mods: ed.c.Modifiers(), Time: ed.now()}) {
 		ed.afterInput()
 	}
 	ed.armHover()
