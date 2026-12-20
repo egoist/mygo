@@ -526,6 +526,11 @@ type engine struct {
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture
+	// looked is the source of the value dragged whose copy paints now
+	// with its DragLook, which look is, merged over its style
+	// (paintStyle); 0 for none.
+	looked nodeID
+	look   *cstyle
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none
