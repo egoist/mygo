@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/internal/automationdiscovery"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -76,6 +77,7 @@ func errorf(code, format string, args ...any) *Error {
 // the focused one, else the first. Methods are called from the goroutines
 // of connections, and hop to the main thread for what they touch.
 type driver interface {
+	instance() automationdiscovery.Identity
 	windows() ([]windowInfo, error)
 	tree(window int) (int, *platform.AccessTree, map[uint64]any, error)
 	act(window int, ev platform.SurfaceEvent) error
@@ -147,6 +149,15 @@ func call(d driver, req request) (any, error) {
 	switch req.Method {
 	case "":
 		return nil, errorf(codeInvalid, "the request has no method")
+	case "instance":
+		if err := params(req, &struct{}{}); err != nil {
+			return nil, err
+		}
+		id := d.instance()
+		if id.PID == 0 {
+			return nil, errorf(codeUnsupported, "this app uses an explicit socket")
+		}
+		return id, nil
 	case "windows":
 		if err := params(req, &struct{}{}); err != nil {
 			return nil, err

@@ -16,8 +16,8 @@ import (
 // continuousCorners curves rounded corners as Apple does, on macOS.
 const continuousCorners = runtime.GOOS == "darwin"
 
-// atlasesMoved reports whether the glyph atlases every window shares made
-// room (System.MakeRoom) since the last frame painted: its glyphs refer
+// atlasesMoved reports whether the glyph atlases every window shares grew
+// or were repacked since the last frame painted: its glyphs refer
 // to where they were then, which may hold others now.
 func (e *engine) atlasesMoved() bool {
 	return e.textGen != [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
@@ -77,6 +77,7 @@ func (e *engine) paint() {
 		if e.paths != nil {
 			e.paths.spill.beginPaint()
 		}
+		e.canvasRedo, e.canvasDraws = e.canvasDraws, e.canvasRedo[:0]
 		cur.Reset(pw, ph, scene.Color{})
 		// What it copies of the last scene, it notes for the renderers'
 		// Differs (scene.Scene.Kept), which then compare only what it
@@ -138,6 +139,10 @@ func (e *engine) paint() {
 			// A text's handles, over all of it.
 			e.touch.paintTop(&e.painter)
 		}
+		if len(e.canvasRedo) > 0 {
+			// Painted again, the frame draws again the canvases it drew.
+			e.redrawCanvases()
+		}
 		if e.paths != nil && len(e.paths.spill.layers) > 0 {
 			// The layers of paths drawn on the CPU hold what they drew.
 			e.finishSpills()
@@ -173,6 +178,10 @@ func (e *engine) paint() {
 		e.text.MakeRoom()
 		reuse = false
 	}
+	// What they drew keeps no canvas or closure alive.
+	clear(e.canvasDraws)
+	clear(e.canvasRedo)
+	e.canvasDraws, e.canvasRedo = e.canvasDraws[:0], e.canvasRedo[:0]
 	e.text.EndFrame()
 	e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
@@ -183,6 +192,7 @@ func (e *engine) paint() {
 	// frame paints, which an idle window may not do for long. A layer of
 	// an element that left, as large as the window, goes with it.
 	prev.Reset(0, 0, scene.Color{})
+	e.painter = Painter{}
 }
 
 // Painter paints an element: what the engine paints of its style and
@@ -1667,11 +1677,14 @@ func shapeStyle(st cstyle, fam string, size float32) text.Style {
 // ShapeText lays it out at width: cut as a text of that style is, to its
 // MaxLines (one for SingleLine) with its Ellipsis, kept on its lines by
 // NoWrap.
-func shapeParams(s string, st cstyle, fam string, size, width float32) text.Params {
+func shapeParams(sys *text.System, s string, st cstyle, fam string, size, width float32) text.Params {
 	p := text.Params{Text: s, Style: shapeStyle(st, fam, size), Width: width,
 		NoWrap: st.NoWrap, MaxLines: st.MaxLines, Ellipsis: st.Ellipsis}
 	if st.SingleLine {
 		p.MaxLines = 1
+	}
+	if textBoxTrim(&p, st.TextBoxTrim, st.TextBoxEdge) {
+		useTextBoxTrim(sys)
 	}
 	return p
 }
@@ -1697,7 +1710,7 @@ func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *TextLayo
 	if size == 0 {
 		size = e.theme.FontSize
 	}
-	return e.text.Layout(shapeParams(s, st, fam, size, width))
+	return e.text.Layout(shapeParams(e.text, s, st, fam, size, width))
 }
 
 // ShapeRichText lays spans out as a RichText of the window shows them,
@@ -1714,7 +1727,7 @@ func (c *Context) ShapeRichText(spans []Span, attrs style.Attr, width float32) *
 	if size == 0 {
 		size = e.theme.FontSize
 	}
-	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width})
+	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width, trim: st.TextBoxTrim, edges: st.TextBoxEdge})
 }
 
 // misfitOnce logs the first scene sceneMisfit found, of a window's paints.

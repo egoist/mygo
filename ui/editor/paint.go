@@ -57,6 +57,7 @@ func (ed *editor) layout(w, h, scale float32) {
 	} else {
 		v.setWrap(wrap, ed.textWidth())
 	}
+	v.setAlign(ed.o.textAlign, ed.textWidth())
 	if wrap {
 		// Wrapped lines fit: nothing is sideways.
 		ed.scrollX, ed.unclampedX = 0, 0
@@ -153,8 +154,9 @@ func (ed *editor) paintRow(p *ui.Painter, box ui.Rect, line int) {
 		if line == 0 && ed.view.text.Len() == 0 && ed.o.placeholder != "" {
 			y := box.Y + float32(g.rows-g.top)
 			l := v.shaped.get(ed.o.placeholder, v.style)
-			row := rowLayout{pieces: []rowPiece{{to: len(ed.o.placeholder), l: l, ascii: isASCII(ed.o.placeholder), width: l.Width}}, to: len(ed.o.placeholder)}
+			row := rowLayout{pieces: []rowPiece{{to: len(ed.o.placeholder), l: l, ascii: isASCII(ed.o.placeholder), width: l.Width}}, to: len(ed.o.placeholder), width: l.Width}
 			cl := &lineLayout{disp: ed.o.placeholder}
+			row.indent, _ = v.alignedIndent(cl, &row)
 			var cc runColors
 			muted := ed.theme.LineNumber
 			ed.paintText(p, cl, &row, box.X+ed.textX-ed.scrollX, y, &cc, func(int, style.Color) style.Color { return muted })
@@ -232,19 +234,23 @@ func (ed *editor) fillGutter(p *ui.Painter, r ui.Rect, color style.Color) {
 // paintOverlay paints the carets and the scroll bars with their marks.
 func (ed *editor) paintOverlay(p *ui.Painter, r ui.Rect) {
 	ed.followTheme(p)
+	if !ed.o.smoothCaret || !ed.focused || !ed.caretsOn || ed.o.cursorShape == CursorNone {
+		ed.caretGlide = nil
+	}
 	if ed.caretsOn && ed.focused || ed.o.cursorShape == CursorBlock && !ed.focused {
 		text := ui.Rect{X: r.X + ed.gutterW, Y: r.Y, W: r.W - ed.gutterW, H: r.H}
-		p.Clip(text, 0, func() { ed.paintCarets(p, r) })
+		p.Clip(text, 0, func() { ed.paintCarets(p, r, text) })
 	}
 	ed.paintSticky(p, r)
 	ed.paintScrollbars(p, r, &ed.frame)
 }
 
 // paintCarets paints the carets in view, r the editor's box.
-func (ed *editor) paintCarets(p *ui.Painter, r ui.Rect) {
+func (ed *editor) paintCarets(p *ui.Painter, r, clip ui.Rect) {
 	if ed.o.cursorShape == CursorNone {
 		return
 	}
+	glide := ed.beginCaretGlide(p, clip)
 	v := &ed.view
 	for _, s := range ed.sels {
 		line := v.text.LineOf(s.head)
@@ -272,7 +278,13 @@ func (ed *editor) paintCarets(p *ui.Painter, r ui.Rect) {
 		if ed.o.cursorShape == CursorBlock || ed.o.cursorShape == CursorUnderline {
 			cr.X, cr.W = x, ed.caretWidth(l, row, s.head, x-ox)
 		}
+		if glide != nil {
+			cr = glide.position(s, cr)
+		}
 		ed.paintCaret(p, cr)
+	}
+	if glide != nil {
+		glide.end(p)
 	}
 }
 
@@ -624,7 +636,7 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 				}
 			}
 		}
-		if ri == 0 && ed.o.indentGuides {
+		if ri == 0 && ed.o.indentGuides && v.align == style.Start {
 			ed.paintGuides(p, f, line, ox, y, len(l.rows))
 		}
 		if ri == 0 && ed.o.signs && st.sign != "" {

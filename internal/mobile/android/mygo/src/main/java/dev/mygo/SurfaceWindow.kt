@@ -818,6 +818,25 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             return true
         }
 
+        // Gboard puts a suggestion the user taps in place with replaceText
+        // (API 34). BaseInputConnection's own replaceText edits its stand-in
+        // Editable, which nothing here reads: the word stayed as typed. As the
+        // documentation says, it is finishComposingText, setSelection and
+        // commitText in one.
+        override fun replaceText(
+            start: Int,
+            end: Int,
+            text: CharSequence,
+            newCursorPosition: Int,
+            textAttribute: android.view.inputmethod.TextAttribute?,
+        ): Boolean {
+            val a = minOf(start, end).coerceIn(0, input.length.toInt())
+            val b = maxOf(start, end).coerceIn(0, input.length.toInt())
+            finishComposingText()
+            setSelection(a, b)
+            return commitText(text, newCursorPosition)
+        }
+
         override fun commitCompletion(c: android.view.inputmethod.CompletionInfo): Boolean {
             c.text?.let { edit(Event.textReplace(wid, false, 0, 0, it.toString())) }
             return true
