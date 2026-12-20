@@ -179,6 +179,10 @@ func (ed *editor) paintMarker(p *ui.Painter, pv *paraView, x, y float32) {
 	if st.List == Tasks {
 		box := size * 0.95
 		bx := x - lk.indent + (lk.indent-box)/2 - lk.indent*0.1
+		if in := lk.taskInset(); in > 0 {
+			box = lk.size * 0.95
+			bx = x - in + (lk.size-box)/2
+		}
 		by := y + ly + (lh-box)/2
 		r := ui.Rect{X: bx, Y: by, W: box, H: box}
 		if st.Checked {

@@ -69,6 +69,10 @@ type Theme struct {
 	// Indent is how far a level of a list or of indentation goes, in ems,
 	// a list's markers in that room: 1.7.
 	Indent float32
+	// TaskInset moves task text this many ems past the list indent.
+	// The check box takes the first em, so positive values below one
+	// count as one. Zero keeps the check box in the list indent.
+	TaskInset float32
 	// Marker colors the bullets and numbers of lists, the Text color by
 	// default. Checkbox fills the boxes of tasks done, and Checkmark draws
 	// their checks: white.

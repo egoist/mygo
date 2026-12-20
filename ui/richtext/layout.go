@@ -292,6 +292,9 @@ func (lk *look) insets(st ParagraphStyle) (left, right float32) {
 	if st.List != NoList {
 		left += lk.indent
 	}
+	if st.List == Tasks {
+		left += lk.taskInset()
+	}
 	if st.Quote {
 		left += lk.quoteIndent() * float32(st.quoteDepth())
 	}
@@ -300,6 +303,15 @@ func (lk *look) insets(st ParagraphStyle) (left, right float32) {
 		right += lk.size * lk.CodeBlockPadding[0]
 	}
 	return left, right
+}
+
+// taskInset reserves at least one em for the check box when the task
+// leaves the list indent empty.
+func (lk *look) taskInset() float32 {
+	if lk.TaskInset <= 0 {
+		return 0
+	}
+	return lk.size * max(1, lk.TaskInset)
 }
 
 // context returns what paragraph p's neighbors in t make of it.
