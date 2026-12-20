@@ -1758,7 +1758,9 @@ func (r *Renderer) readBackdrop(bk scene.Backdrop) {
 	call(r.drawing, viewGetResource, uintptr(unsafe.Pointer(&back)))
 	from := box{Left: uint32(bk.Area.Min.X), Top: uint32(bk.Area.Min.Y), Right: uint32(bk.Area.Max.X), Bottom: uint32(bk.Area.Max.Y), Back: 1}
 	ctxCall(ctx, ctxCopySubresourceRegion, r.grab.tex, 0, 0, 0, 0, back, 0, uintptr(unsafe.Pointer(&from)))
-	r.cost.firstDraw(ctx)
+	if r.drawing == r.rtv {
+		r.cost.firstDraw(ctx)
+	}
 	free(&back)
 	ctxCall(ctx, ctxOMSetBlendState, 0, 0, 0xffffffff)
 	ctxCall(ctx, ctxIASetInputLayout, 0)
