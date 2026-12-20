@@ -498,6 +498,7 @@ func (e *mfEngine) Frame(time.Time) (media.Picture, bool, bool) {
 			if failed(call(e.engine, engineGetVideoAspectRatio, uintptr(unsafe.Pointer(&ax)), uintptr(unsafe.Pointer(&ay)))) {
 				ax, ay = 0, 0
 			}
+			println("mf-probe native", w, h, "aspect", ax, ay)
 			i := (e.shown + 1) % ringSize
 			if e.transfer(i, int(w), int(h), displaySize(int(w), int(h), int64(ax), int64(ay))) {
 				e.shown, changed = i, true
