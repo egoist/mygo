@@ -77,6 +77,11 @@ type Inline struct {
 
 // Inlines returns the inlines of block i, a paragraph, a heading or a
 // table cell, parsing them the first time.
+//
+// The inlines of a block parsed healed (Block.Healed), the end of a
+// streaming document, share one buffer that the next healed parse
+// reuses: they are valid until the document next changes, so copy them
+// to keep them longer.
 func (d *Document) Inlines(i int) []Inline {
 	if b := &d.blocks[i]; b.inlOK {
 		return b.inl
@@ -84,6 +89,8 @@ func (d *Document) Inlines(i int) []Inline {
 	return d.inlinesSlow(i)
 }
 
+// inlinesSlow is Inlines for a block not parsed yet, kept apart so
+// Inlines inlines.
 func (d *Document) inlinesSlow(i int) []Inline {
 	b := &d.blocks[i]
 	b.inlOK = true
