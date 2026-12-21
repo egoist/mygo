@@ -33,6 +33,8 @@ func View(view func()) *Content { return &Content{view: view} }
 
 // RegisterFont adds a TrueType or OpenType font, or collection, that text
 // can use as s.Font family. An empty family keeps the font's own name.
+// Text reads data in place for as long as the app runs: don't change it
+// afterwards.
 func RegisterFont(data []byte, family string) error {
 	return text.RegisterAppFont(data, family)
 }
