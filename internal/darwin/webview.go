@@ -150,9 +150,6 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			msgSetRect(v.pane, sel("setFrame:"), NSRect{Origin: NSPoint{f.X - c.X, f.Y - c.Y}, Size: NSSize{f.W, f.H}})
 			msgSetSize(v.pane, sel("setBoundsSize:"), NSSize{pw, ph})
 			msgSetRect(v.web, sel("setFrame:"), NSRect{Size: NSSize{pw, ph}})
-			if v.clipsToVisible {
-				v.prepare(c, f, pw, ph)
-			}
 			v.roundPane(p.Radii, pw, ph)
 			// The placement's opacity fades the page itself, over what is
 			// behind the window too, as a flyout over a parent left live.
@@ -165,6 +162,10 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 				// the page's layers (viewDidMoveToWindow): stackWebViews
 				// puts it in its place among the others.
 				send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
+			}
+			if v.clipsToVisible {
+				// In the window, where WebKit takes what it prepares.
+				v.prepare(c, f, pw, ph)
 			}
 			shown = append(shown, v)
 		}
