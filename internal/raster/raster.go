@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/scene"
 )
@@ -90,6 +91,8 @@ type renderer struct {
 	ink []bool
 	// Only scaled images allocate this per-band scratch.
 	imageScale *imageScaleScratch
+	// Only multi-row horizontal gradients allocate this per-band scratch.
+	grad *gradScratch
 }
 
 // Render draws s into dst, which must be s.Width×s.Height.
@@ -320,12 +323,18 @@ func (r *renderer) render(dst *Image, s *scene.Scene, area image.Rectangle, boun
 	}
 	if from == 0 && !r.over {
 		clearColor := s.Clear
-		if to > 0 && px == nil && bounds[0].Overlaps(r.area) &&
-			fullOpaqueFill(&s.Ops[0], dst.W, dst.H) {
-			clearColor = s.Ops[0].Color
-			from = 1
+		skipClear := false
+		if to > 0 && px == nil && bounds[0].Overlaps(r.area) {
+			if fullOpaqueFill(&s.Ops[0], dst.W, dst.H) {
+				clearColor = s.Ops[0].Color
+				from = 1
+			} else if fullOpaqueGradient(&s.Ops[0], s.Stops, dst.W, dst.H) {
+				skipClear = true
+			}
 		}
-		r.clear(clearColor)
+		if !skipClear {
+			r.clear(clearColor)
+		}
 	}
 	r.updateBounds()
 	for i := range s.Ops[:to] {
@@ -702,6 +711,15 @@ func to8(v float32) byte {
 	return byte(v*255 + 0.5)
 }
 
+// u8f holds float32(i)/255 for every byte value, avoiding per-channel float
+// divisions during alpha compositing while staying bit-identical.
+var u8f = func() (t [256]float32) {
+	for i := range t {
+		t[i] = float32(i) / 255
+	}
+	return t
+}()
+
 // blend composites a premultiplied color with coverage cov over the pixel.
 func blend(p []byte, c [4]float32, cov float32) {
 	a := c[3] * cov
@@ -709,10 +727,10 @@ func blend(p []byte, c [4]float32, cov float32) {
 		return
 	}
 	inv := 1 - a
-	p[0] = to8(c[2]*cov + float32(p[0])/255*inv)
-	p[1] = to8(c[1]*cov + float32(p[1])/255*inv)
-	p[2] = to8(c[0]*cov + float32(p[2])/255*inv)
-	p[3] = to8(a + float32(p[3])/255*inv)
+	p[0] = to8(c[2]*cov + u8f[p[0]]*inv)
+	p[1] = to8(c[1]*cov + u8f[p[1]]*inv)
+	p[2] = to8(c[0]*cov + u8f[p[2]]*inv)
+	p[3] = to8(a + u8f[p[3]]*inv)
 }
 
 // blendFilled composites a fill of color f covering fc of a pixel and a
@@ -812,7 +830,27 @@ type paintStop struct {
 }
 
 func newPainter(op *scene.Op, opacity float32, stops []scene.Stop) painter {
-	p := painter{paint: op.Paint, c1: op.Color.Premul(opacity), c2: op.Color2.Premul(opacity), g: op.Gradient, origin: [2]float32{op.Rect.X, op.Rect.Y}}
+	var buf []paintStop
+	if op.Paint.HasStops() {
+		if src := opStops(op, stops); len(src) > 0 {
+			buf = make([]paintStop, 0, len(src))
+		}
+	}
+	return newPainterInto(op, opacity, stops, buf)
+}
+
+func newPainterInto(op *scene.Op, opacity float32, stops []scene.Stop, buf []paintStop) painter {
+	if op.Paint == scene.PaintSolid {
+		return painter{paint: scene.PaintSolid, c1: op.Color.Premul(opacity)}
+	}
+	p := painter{
+		paint:  op.Paint,
+		c1:     op.Color.Premul(opacity),
+		c2:     op.Color2.Premul(opacity),
+		g:      op.Gradient,
+		origin: [2]float32{op.Rect.X, op.Rect.Y},
+	}
+	oklabMode := isOklabPaint(op.Paint)
 	if p.paint == scene.PaintOklab {
 		p.lab1, p.lab2 = oklab(op.Color), oklab(op.Color2)
 		for i := range 3 {
@@ -821,10 +859,16 @@ func newPainter(op *scene.Op, opacity float32, stops []scene.Stop) painter {
 		}
 	}
 	if p.paint.HasStops() {
-		for _, st := range opStops(op, stops) {
+		src := opStops(op, stops)
+		p.stops = buf[:0]
+		for _, st := range src {
 			c := st.Color.Premul(opacity)
-			lab := oklab(st.Color)
-			p.stops = append(p.stops, paintStop{c: c, lab: [3]float32{lab[0] * c[3], lab[1] * c[3], lab[2] * c[3]}, at: st.At})
+			var lab [3]float32
+			if oklabMode {
+				l := oklab(st.Color)
+				lab = [3]float32{l[0] * c[3], l[1] * c[3], l[2] * c[3]}
+			}
+			p.stops = append(p.stops, paintStop{c: c, lab: lab, at: st.At})
 		}
 	}
 	return p
@@ -932,7 +976,7 @@ func (p *painter) stopsAt(t float32) [4]float32 {
 	if n == 0 {
 		return [4]float32{}
 	}
-	if t <= s[0].at {
+	if n == 1 || t <= s[0].at {
 		return s[0].c
 	}
 	if t >= s[n-1].at {
@@ -980,7 +1024,40 @@ const srgbSteps = 1 << 16
 var (
 	srgbOnce  sync.Once
 	srgbTable *[srgbSteps + 1]float32 // table[i] is toSRGB(i / srgbSteps)
+	srgbPtr   atomic.Pointer[[srgbSteps + 1]float32]
 )
+
+func ensureSRGBTable() *[srgbSteps + 1]float32 {
+	if t := srgbPtr.Load(); t != nil {
+		return t
+	}
+	return initSRGBTable()
+}
+
+func initSRGBTable() *[srgbSteps + 1]float32 {
+	srgbOnce.Do(func() {
+		t := &[srgbSteps + 1]float32{}
+		for i := range t {
+			t[i] = toSRGB(float32(i) / srgbSteps)
+		}
+		srgbTable = t
+		srgbPtr.Store(t)
+	})
+	return srgbPtr.Load()
+}
+
+func srgbWith(tbl *[srgbSteps + 1]float32, c float32) float32 {
+	if !(c > 0.0031308) {
+		return c * 12.92
+	}
+	if c >= 1 {
+		return tbl[srgbSteps] // white, which light above it clamps to
+	}
+	x := c * srgbSteps // above 0.0031308, and below 1
+	i := int(x)
+	a, b := tbl[i], tbl[i+1]
+	return a + (b-a)*(x-float32(i))
+}
 
 // srgb converts linear light to sRGB as toSRGB does, between two entries
 // of a table that is built the first time one is needed: a gradient mixed
@@ -988,23 +1065,10 @@ var (
 // than the rest of the pixel. Its worst error from toSRGB is 0.000127 of
 // 255.
 func srgb(c float32) float32 {
-	if c <= 0.0031308 {
+	if !(c > 0.0031308) {
 		return c * 12.92
 	}
-	srgbOnce.Do(func() {
-		t := &[srgbSteps + 1]float32{}
-		for i := range t {
-			t[i] = toSRGB(float32(i) / srgbSteps)
-		}
-		srgbTable = t
-	})
-	if c >= 1 {
-		return srgbTable[srgbSteps] // white, which light above it clamps to
-	}
-	x := c * srgbSteps // above 0.0031308, and below 1
-	i := int(x)
-	a, b := srgbTable[i], srgbTable[i+1]
-	return a + (b-a)*(x-float32(i))
+	return srgbWith(ensureSRGBTable(), c)
 }
 
 // oklab converts an sRGB color to Oklab, as the shaders do.
@@ -1012,15 +1076,21 @@ func oklab(c scene.Color) [3]float32 { return scene.Oklab(c) }
 
 // fromOklab converts an Oklab color to sRGB components, unclamped.
 func fromOklab(lab [3]float32) [3]float32 {
-	l := lab[0] + 0.3963377774*lab[1] + 0.2158037573*lab[2]
-	m := lab[0] - 0.1055613458*lab[1] - 0.0638541728*lab[2]
-	s := lab[0] - 0.0894841775*lab[1] - 1.2914855480*lab[2]
+	r, g, b := fromOklabRGB(ensureSRGBTable(), lab[0], lab[1], lab[2])
+	return [3]float32{r, g, b}
+}
+
+// fromOklabRGB converts an Oklab color to sRGB components using a
+// pre-initialized sRGB lookup table, unclamped. Scalar parameters and results
+// stay in floating-point registers under the Go register ABI.
+func fromOklabRGB(tbl *[srgbSteps + 1]float32, L, A, B float32) (r, g, b float32) {
+	l := L + 0.3963377774*A + 0.2158037573*B
+	m := L - 0.1055613458*A - 0.0638541728*B
+	s := L - 0.0894841775*A - 1.2914855480*B
 	l, m, s = l*l*l, m*m*m, s*s*s
-	return [3]float32{
-		srgb(4.0767416621*l - 3.3077115913*m + 0.2309699292*s),
-		srgb(-1.2684380046*l + 2.6097574011*m - 0.3413193965*s),
-		srgb(-0.0041960863*l - 0.7034186147*m + 1.7076147010*s),
-	}
+	return srgbWith(tbl, 4.0767416621*l-3.3077115913*m+0.2309699292*s),
+		srgbWith(tbl, -1.2684380046*l+2.6097574011*m-0.3413193965*s),
+		srgbWith(tbl, -0.0041960863*l-0.7034186147*m+1.7076147010*s)
 }
 
 // dash returns how much of a dashed border of widths w (top, right,
@@ -1063,13 +1133,18 @@ func (r *renderer) fill(op *scene.Op) {
 	if op.Rect.Empty() {
 		return
 	}
+	if op.Paint != scene.PaintSolid || op.BorderPaint {
+		r.fillPainted(op)
+		return
+	}
 	opacity := op.Opacity
 	if opacity == 0 {
 		opacity = 1
 	}
 	radii := scene.Corners(op.Rect, op.Radii, op.Continuous)
 	outer := newShape(op.Rect, radii)
-	pt, bp := borderPainter(op, opacity, r.s.Stops)
+	fc := op.Color.Premul(opacity)
+	hasFill := fc[3] > 0
 	border := op.BorderColor.Premul(opacity)
 	bw := op.Border
 	if op.BorderColor.A == 0 {
@@ -1080,7 +1155,6 @@ func (r *renderer) fill(op *scene.Op) {
 	if hasBorder {
 		inner = newShape(scene.InnerRadii(op.Rect, radii, bw))
 	}
-	hasFill, solid := pt.visible(), pt.solid()
 	x0, y0, x1, y1 := r.pixelBounds(op.Rect)
 	for y := y0; y < y1; y++ {
 		row := r.dst.Pix[y*r.dst.Stride:]
@@ -1097,16 +1171,12 @@ func (r *renderer) fill(op *scene.Op) {
 		// The middle run, inside the clips, the shape and its border, is
 		// plain fill.
 		sl, sh := max(il, cl, x0), min(ih, ch, x1)
-		if sl < sh && hasFill && solid {
-			blendSpan(row, sl, sh, pt.c1, 1)
+		if sl < sh && hasFill {
+			blendSpan(row, sl, sh, fc, 1)
 		}
 		for x := x0; x < x1; x++ {
 			if x >= sl && x < sh {
-				if !hasFill || solid {
-					x = sh - 1 // past the run, which is done
-					continue
-				}
-				blend(row[4*x:4*x+4], pt.at(float32(x)+0.5, py), 1)
+				x = sh - 1 // past the run, which is done
 				continue
 			}
 			px := float32(x) + 0.5
@@ -1125,12 +1195,10 @@ func (r *renderer) fill(op *scene.Op) {
 				}
 			}
 			p := row[4*x : 4*x+4]
-			var fc [4]float32
-			if hasFill {
-				fc = pt.at(px, py)
-			}
 			if !hasBorder {
-				blend(p, fc, oc*clipCov)
+				if hasFill {
+					blend(p, fc, oc*clipCov)
+				}
 				continue
 			}
 			ic := float32(0)
@@ -1141,11 +1209,7 @@ func (r *renderer) fill(op *scene.Op) {
 			if bc > 0 && op.Dashed {
 				bc *= dash(op.Rect, bw, px, py)
 			}
-			var bcol [4]float32
-			if bc > 0 {
-				bcol = borderAt(bp, border, op.BorderColor, px, py)
-			}
-			blendFilled(p, fc, oc, bcol, max(bc, 0), clipCov)
+			blendFilled(p, fc, oc, border, max(bc, 0), clipCov)
 		}
 	}
 }
