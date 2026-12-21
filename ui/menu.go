@@ -853,7 +853,7 @@ func menuSeparatorStyle() style.Attr {
 }
 
 func menuHiStyle() style.Attr {
-	return style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+	return style.Of(style.Background(style.Palette.MenuHighlight), style.TextColor(style.Palette.MenuHighlightText))
 }
 
 // mutedStyle is the look of secondary text, as a menu item's subtitle,
@@ -1209,7 +1209,7 @@ func (dm *drawnMenu) rowIn(i int, it *MenuItem) nodeID {
 		if sel.Is(i) {
 			// Red where it is legible on the highlight, else the
 			// highlight's text color, as red on the default blue is not.
-			if t := c.Theme(); it.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
+			if t := c.Theme(); it.danger && legibleOn(t.Resolve(t.Danger), t.Resolve(style.Palette.MenuHighlight), t.Resolve(style.Palette.MenuHighlightText)) {
 				return style.Of(menuHiStyle(), style.TextColor(style.Palette.Danger))
 			}
 			return menuHiStyle()
@@ -1221,8 +1221,8 @@ func (dm *drawnMenu) rowIn(i int, it *MenuItem) nodeID {
 		// keys and the submenu's arrow muted, as they are on the other
 		// rows; on a saturated one TextMuted all but disappears, and
 		// they take the highlight's text.
-		if t := c.Theme(); sel.Is(i) && !it.disabled && !mutedLegibleOn(t.TextMuted, t.Accent, t.AccentText) {
-			return style.TextColor(style.Palette.AccentText)
+		if t := c.Theme(); sel.Is(i) && !it.disabled && !mutedLegibleOn(t.Resolve(t.TextMuted), t.Resolve(style.Palette.MenuHighlight), t.Resolve(style.Palette.MenuHighlightText)) {
+			return style.TextColor(style.Palette.MenuHighlightText)
 		}
 		return mutedStyle()
 	}
