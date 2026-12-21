@@ -124,7 +124,7 @@ func TestOpaqueMaskCoverage(t *testing.T) {
 // tall rounded boxes on the CPU.
 func BenchmarkRenderFullFrame(b *testing.B) {
 	s := &scene.Scene{Width: 1600, Height: 1000, Clear: scene.Color{R: 250, G: 250, B: 250, A: 255}}
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(40 + i*60), Y: 40, W: 50, H: 900}, Radii: [4]float32{8, 8, 8, 8}, Color: scene.Color{R: 37, G: 99, B: 235, A: 255}, Border: scene.Uniform(1), BorderColor: scene.Color{R: 0, G: 0, B: 0, A: 40}})
 	}
 	dst := NewImage(s.Width, s.Height)
@@ -248,6 +248,32 @@ func TestThinLineCoverage(t *testing.T) {
 	}
 }
 
+func TestScaledClipDrawsAsPlaced(t *testing.T) {
+	// A rounded clip scaled with its element covers what the same clip
+	// placed and sized there covers, to the pixel, as the GPU's
+	// renderers cut it (#3340).
+	draw := func(clip scene.Op) *Image {
+		s := &scene.Scene{Width: 120, Height: 100, Clear: scene.Color{R: 255, G: 255, B: 255, A: 255}, Ops: []scene.Op{
+			clip,
+			{Kind: scene.OpFill, Rect: scene.Rect{W: 120, H: 100}, Color: scene.Color{R: 37, G: 99, B: 235, A: 255}},
+			{Kind: scene.OpPopClip},
+		}}
+		dst := NewImage(s.Width, s.Height)
+		Render(dst, s)
+		return dst
+	}
+	m := scene.Translation(10, 10).Mul(scene.Scaling(0.75, 0.75)).Mul(scene.Translation(-10, -10))
+	for _, continuous := range []bool{false, true} {
+		scaled := draw(scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{X: 10, Y: 10, W: 80, H: 60}, Radii: [4]float32{16, 16, 16, 16},
+			Transform: m, Continuous: continuous})
+		placed := draw(scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{X: 10, Y: 10, W: 60, H: 45}, Radii: [4]float32{12, 12, 12, 12},
+			Continuous: continuous})
+		if !bytes.Equal(scaled.Pix, placed.Pix) {
+			t.Errorf("continuous %v: a scaled clip draws otherwise than the same clip placed there", continuous)
+		}
+	}
+}
+
 func TestMovedClipDrawsAsPlaced(t *testing.T) {
 	// A rounded clip moved by a translation covers what the same clip
 	// placed there covers, to the pixel.
@@ -341,8 +367,8 @@ func TestGlyphsTextCoverageParity(t *testing.T) {
 func BenchmarkGlyphsTextCoverage(b *testing.B) {
 	const w, h = 1280, 720
 	atlas := &scene.Atlas{W: w, H: h, Pix: make([]byte, w*h)}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			if (x+y)%17 == 0 {
 				atlas.Pix[y*w+x] = byte((x*7 + y*13) % 256)
 			}

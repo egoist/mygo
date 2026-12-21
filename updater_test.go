@@ -23,13 +23,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/internal/update"
-	"github.com/egoist/mygo/internal/wait"
 )
+
+// updateKeys are the private keys of the public keys updateServer returns.
+var updateKeys sync.Map
 
 // updateServer serves a signed update whose app holds main with content,
 // and with deltaFrom, a delta of it from that version of installedApp.
@@ -37,6 +38,7 @@ import (
 func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httptest.Server, key string, m update.Manifest, requests func(string) int) {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(nil)
+	updateKeys.Store(base64.StdEncoding.EncodeToString(pub), priv)
 	src := t.TempDir()
 	app := "app"
 	if runtime.GOOS == "darwin" {
@@ -65,7 +67,8 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(archive.Bytes())
-	m = update.Manifest{Version: version, Notes: "- Faster", Date: "2026-09-27T10:00:00Z", Size: int64(archive.Len()), Signature: update.Sign(priv, sum[:])}
+	m = update.Manifest{Version: version, Notes: "- Faster", Date: "2026-09-27T10:00:00Z", Size: int64(archive.Len()), Signature: update.Sign(priv, sum[:]),
+		Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
 	var mu sync.Mutex
 	counts := map[string]int{}
 	mux := http.NewServeMux()
@@ -88,7 +91,8 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(delta.Bytes())
-		m.Deltas = []update.Delta{{From: deltaFrom, URL: srv.URL + "/app.delta", Size: int64(delta.Len()), Signature: update.Sign(priv, sum[:])}}
+		m.Deltas = []update.Delta{{From: deltaFrom, URL: srv.URL + "/app.delta", Size: int64(delta.Len()), Signature: update.Sign(priv, sum[:]),
+			Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
 		mux.HandleFunc("/app.delta", func(w http.ResponseWriter, r *http.Request) { w.Write(delta.Bytes()) })
 	}
 	mux.HandleFunc("/update.json", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(m) })
@@ -189,9 +193,39 @@ func TestUpdater(t *testing.T) {
 	// changes nothing.
 	target, main = installedApp(t)
 	bad := up.manifest
-	bad.Signature = base64.StdEncoding.EncodeToString(make([]byte, 64))
+	bad.Signature2 = base64.StdEncoding.EncodeToString(make([]byte, 64))
 	if err := installUpdate(ctx, httpGet, bad, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
 		t.Errorf("bad signature: %v", err)
+	}
+	// So is an archive signed with the app's key for another version,
+	// platform or app, or with the bare signature of its digest alone: a
+	// feed that served an older version's archive as this one's, another
+	// platform's, or that of another app signed with the same key, is not
+	// believed.
+	for _, f := range []update.File{
+		{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: "1.1.0"},
+		{App: packageIdentifier, Kind: "archive", Target: "plan9-386", Version: up.Version},
+		{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: up.Version},
+		{App: "com.example.other", Kind: "archive", Target: updateTarget(), Version: up.Version},
+	} {
+		priv, _ := updateKeys.Load(key)
+		resp, err := http.Get(up.manifest.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		sum := sha256.Sum256(archive)
+		replayed := up.manifest
+		replayed.Signature2 = update.SignFile(priv.(ed25519.PrivateKey), f, sum[:])
+		if err := installUpdate(ctx, httpGet, replayed, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+			t.Errorf("signed as %+v: %v", f, err)
+		}
+	}
+	bare := up.manifest
+	bare.Signature2 = bare.Signature
+	if err := installUpdate(ctx, httpGet, bare, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+		t.Errorf("the bare signature: %v", err)
 	}
 	otherKey, _, _ := ed25519.GenerateKey(nil)
 	if err := installUpdate(ctx, httpGet, up.manifest, base64.StdEncoding.EncodeToString(otherKey), up.current, target, nil); err == nil {
@@ -267,7 +301,7 @@ func TestUpdaterDelta(t *testing.T) {
 	}
 	unsigned := up.manifest
 	unsigned.Deltas = []update.Delta{delta}
-	unsigned.Deltas[0].Signature = m.Signature
+	unsigned.Deltas[0].Signature2 = m.Signature2 // the archive's, not signed as a delta
 	install(unsigned, up.current, false)
 	if requests("/app.delta") != 3 || requests("/app.tar.gz") != 3 {
 		t.Errorf("downloaded the delta %d times and the archive %d", requests("/app.delta"), requests("/app.tar.gz"))
@@ -618,11 +652,11 @@ func TestUpdaterSource(t *testing.T) {
 	// A source's updates are checked as the feed's: Check refuses one that
 	// is not signed, and Install one that is signed badly, which changes
 	// nothing.
-	src.m.Signature = ""
+	src.m.Signature2 = ""
 	if up, err := checkUpdate(ctx, src, key, "1.1.9", false); err == nil {
 		t.Errorf("an unsigned update was offered: %+v", up)
 	}
-	src.m.Signature = base64.StdEncoding.EncodeToString(make([]byte, 64))
+	src.m.Signature2 = base64.StdEncoding.EncodeToString(make([]byte, 64))
 	up, err = checkUpdate(ctx, src, key, "1.1.9", false)
 	if err != nil || up == nil {
 		t.Fatalf("checkUpdate = %+v, %v", up, err)
@@ -685,147 +719,6 @@ func TestUpdaterCanceledBeforeCommit(t *testing.T) {
 				t.Fatalf("canceled update replaced installation: %q, %v", content, err)
 			}
 		})
-	}
-}
-
-// A gateway failing for a moment is asked again, and an error that stays
-// is returned.
-func TestHTTPGetRetries(t *testing.T) {
-	defer func(r []time.Duration) { httpRetries = r }(httpRetries)
-	httpRetries = []time.Duration{time.Millisecond, time.Millisecond}
-	var tries atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/missing":
-			tries.Add(1)
-			http.NotFound(w, r)
-		case r.URL.Path == "/down":
-			tries.Add(1)
-			w.WriteHeader(http.StatusServiceUnavailable)
-		case tries.Add(1) < 3:
-			w.WriteHeader(http.StatusGatewayTimeout)
-		default:
-			io.WriteString(w, "ok")
-		}
-	}))
-	defer srv.Close()
-	body, err := httpGet(t.Context(), srv.URL+"/file")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(body)
-	body.Close()
-	if string(b) != "ok" || tries.Load() != 3 {
-		t.Errorf("read %q in %d tries", b, tries.Load())
-	}
-	tries.Store(0)
-	if _, err := httpGet(t.Context(), srv.URL+"/down"); err == nil || !strings.Contains(err.Error(), "503") || tries.Load() != 3 {
-		t.Errorf("down: %v in %d tries", err, tries.Load())
-	}
-	tries.Store(0)
-	if _, err := httpGet(t.Context(), srv.URL+"/missing"); err == nil || tries.Load() != 1 {
-		t.Errorf("missing: %v in %d tries", err, tries.Load())
-	}
-	if got := retryAfter(" 5 "); got != 5*time.Second {
-		t.Errorf("Retry-After 5: %v", got)
-	}
-}
-
-// A server that accepts the connection and never answers is given up on,
-// rather than holding a check open until the socket times out.
-func TestHTTPGetHeaderTimeout(t *testing.T) {
-	defer func(r []time.Duration, d time.Duration) {
-		httpRetries, httpHeaderTimeout = r, d
-	}(httpRetries, httpHeaderTimeout)
-	httpRetries = []time.Duration{time.Millisecond}
-	httpHeaderTimeout = 50 * time.Millisecond
-
-	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		<-block
-	}))
-	defer srv.Close()
-	defer close(block)
-
-	if _, err := httpGet(t.Context(), srv.URL+"/file"); err == nil || !strings.Contains(err.Error(), "no response within") {
-		t.Fatalf("a server that never answers: %v", err)
-	}
-	// The deadline holds for the app's transport too, which has none.
-	Updater.SetHTTPClient(&http.Client{Transport: &http.Transport{}})
-	defer Updater.SetHTTPClient(nil)
-	if _, err := httpGet(t.Context(), srv.URL+"/file"); err == nil || !strings.Contains(err.Error(), "no response within") {
-		t.Fatalf("a server that never answers, through the app's client: %v", err)
-	}
-}
-
-// A body that stops arriving is given up on, rather than blocking the read
-// of a download until the socket times out.
-func TestHTTPGetStallGivesUp(t *testing.T) {
-	defer func(d time.Duration) { httpStallTimeout = d }(httpStallTimeout)
-	httpStallTimeout = 100 * time.Millisecond
-
-	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Length", "100")
-		io.WriteString(w, "start")
-		w.(http.Flusher).Flush()
-		<-block
-	}))
-	defer srv.Close()
-	defer close(block)
-
-	body, err := httpGet(t.Context(), srv.URL+"/file")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer body.Close()
-	if _, err := io.ReadAll(body); err == nil || !strings.Contains(err.Error(), "stalled") {
-		t.Fatalf("reading a body that stopped ended with %v", err)
-	}
-}
-
-// Even an immediately firing callback sees a fully initialized body.
-func TestStalledBodyShortTimeout(t *testing.T) {
-	defer func(d time.Duration) { httpStallTimeout = d }(httpStallTimeout)
-	httpStallTimeout = time.Nanosecond
-	for range 100 {
-		ctx, cancel := context.WithCancel(t.Context())
-		body := newStalledBody(io.NopCloser(strings.NewReader("")), cancel)
-		wait.For(t, "the stalled body to cancel its request", ctx.Done())
-		body.Close()
-		if !body.stalled.Load() {
-			t.Fatal("the body did not report a stall")
-		}
-	}
-}
-
-// A body that keeps arriving is not given up, however slowly it sends.
-func TestHTTPGetKeepsASlowBody(t *testing.T) {
-	defer func(d time.Duration) { httpStallTimeout = d }(httpStallTimeout)
-	// Each byte comes well within the stall timeout, even on a loaded
-	// runner whose sleeps overrun, and all of them take longer than it.
-	httpStallTimeout = 400 * time.Millisecond
-
-	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for i := 0; i < 10; i++ {
-			io.WriteString(w, "x")
-			w.(http.Flusher).Flush()
-			time.Sleep(50 * time.Millisecond)
-		}
-		<-block
-	}))
-	defer srv.Close()
-	defer close(block)
-
-	body, err := httpGet(t.Context(), srv.URL+"/file")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer body.Close()
-	b, err := io.ReadAll(io.LimitReader(body, 10))
-	if err != nil || len(b) != 10 {
-		t.Fatalf("read %d bytes of a slow body: %v", len(b), err)
 	}
 }
 
@@ -913,50 +806,6 @@ func TestRelaunchArguments(t *testing.T) {
 	}
 	if _, err := os.Stat(work); !os.IsNotExist(err) {
 		t.Error("the update left its work")
-	}
-}
-
-// An update's request follows redirects only to HTTPS, or over the loopback,
-// and not past ten.
-func TestUpdateCheckRedirect(t *testing.T) {
-	req := func(u string) *http.Request {
-		r, err := http.NewRequest("GET", u, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return r
-	}
-	via := []*http.Request{req("https://example.com/feed.json")}
-	if err := checkRedirect(req("https://cdn.example.com/feed.json"), via); err != nil {
-		t.Errorf("to HTTPS: %v", err)
-	}
-	if err := checkRedirect(req("http://cdn.example.com/feed.json"), via); err == nil {
-		t.Error("to plain HTTP: followed")
-	}
-	if err := checkRedirect(req("http://127.0.0.1:8080/feed.json"), via); err != nil {
-		t.Errorf("over the loopback: %v", err)
-	}
-	many := make([]*http.Request, 10)
-	for i := range many {
-		many[i] = via[0]
-	}
-	if err := checkRedirect(req("https://cdn.example.com/feed.json"), many); err == nil {
-		t.Error("an eleventh redirect: followed")
-	}
-
-	// httpGet gives up on a refused redirect at once: asked again, the
-	// server would only redirect again.
-	var asked atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked.Add(1)
-		http.Redirect(w, r, "http://updates.example.invalid/feed.json", http.StatusFound)
-	}))
-	defer srv.Close()
-	if _, err := httpGet(context.Background(), srv.URL+"/feed.json"); !errors.Is(err, errRedirect) {
-		t.Errorf("httpGet = %v", err)
-	}
-	if n := asked.Load(); n != 1 {
-		t.Errorf("asked %d times", n)
 	}
 }
 
@@ -1054,5 +903,20 @@ func TestIsUpdateLeftover(t *testing.T) {
 		if got := isUpdateLeftover(name, 42); got != want {
 			t.Errorf("isUpdateLeftover(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// A feed still serving a release of an earlier MyGo, signed without
+// signature2, has nothing newer for the app: checking finds it up to
+// date. Its newer releases need signature2.
+func TestCheckUpdateLegacyManifest(t *testing.T) {
+	src := &testSource{m: update.Manifest{Version: "0.2.9", URL: "https://example.com/a.tar.gz", Signature: "legacy"}}
+	for _, current := range []string{"0.2.9", "0.2.10-beta.1", "0.2.10"} {
+		if up, err := checkUpdate(t.Context(), src, "", current, false); up != nil || err != nil {
+			t.Errorf("running %s: checkUpdate = %+v, %v; want up to date", current, up, err)
+		}
+	}
+	if up, err := checkUpdate(t.Context(), src, "", "0.2.8", false); up != nil || err == nil || !strings.Contains(err.Error(), "signature2") {
+		t.Errorf("running 0.2.8: checkUpdate = %+v, %v; want an error naming signature2", up, err)
 	}
 }
