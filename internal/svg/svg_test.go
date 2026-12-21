@@ -1338,38 +1338,47 @@ func TestKeyframesForwards(t *testing.T) {
 	}
 }
 
-func TestParseXMLFastMatchesSlow(t *testing.T) {
-	var equalElem func(t *testing.T, a, b *elem, path string)
-	equalElem = func(t *testing.T, a, b *elem, path string) {
-		t.Helper()
-		if (a == nil) != (b == nil) {
-			t.Fatalf("%s: nil mismatch: fast=%v slow=%v", path, a == nil, b == nil)
-		}
-		if a == nil {
-			return
-		}
-		if a.name != b.name || a.text != b.text {
-			t.Fatalf("%s: fast=(%q,%q) slow=(%q,%q)", path, a.name, a.text, b.name, b.text)
-		}
-		// Compare attributes ignoring xmlns (which fast skips and nothing reads).
-		filter := func(in []attr) []attr {
-			var out []attr
-			for _, x := range in {
-				if x.name != "xmlns" {
-					out = append(out, x)
-				}
+// diffDOM describes how the documents parseXMLFast and parseXMLSlow
+// parsed differ, or returns "" when they are the same but for xmlns
+// attributes, which parseXMLFast leaves out and nothing reads.
+func diffDOM(a, b *elem, path string) string {
+	if (a == nil) != (b == nil) {
+		return fmt.Sprintf("%s: nil mismatch: fast=%v slow=%v", path, a == nil, b == nil)
+	}
+	if a == nil {
+		return ""
+	}
+	if a.name != b.name || a.text != b.text {
+		return fmt.Sprintf("%s: fast=(%q,%q) slow=(%q,%q)", path, a.name, a.text, b.name, b.text)
+	}
+	filter := func(in []attr) []attr {
+		var out []attr
+		for _, x := range in {
+			if x.name != "xmlns" {
+				out = append(out, x)
 			}
-			return out
 		}
-		fa, fb := filter(a.attrs), filter(b.attrs)
-		if !slices.Equal(fa, fb) {
-			t.Fatalf("%s: attrs fast=%v slow=%v", path, fa, fb)
+		return out
+	}
+	if fa, fb := filter(a.attrs), filter(b.attrs); !slices.Equal(fa, fb) {
+		return fmt.Sprintf("%s: attrs fast=%v slow=%v", path, fa, fb)
+	}
+	if len(a.kids) != len(b.kids) {
+		return fmt.Sprintf("%s: kids len fast=%d slow=%d", path, len(a.kids), len(b.kids))
+	}
+	for i := range a.kids {
+		if d := diffDOM(a.kids[i], b.kids[i], fmt.Sprintf("%s/%s[%d]", path, a.name, i)); d != "" {
+			return d
 		}
-		if len(a.kids) != len(b.kids) {
-			t.Fatalf("%s: kids len fast=%d slow=%d", path, len(a.kids), len(b.kids))
-		}
-		for i := range a.kids {
-			equalElem(t, a.kids[i], b.kids[i], fmt.Sprintf("%s/%s[%d]", path, a.name, i))
+	}
+	return ""
+}
+
+func TestParseXMLFastMatchesSlow(t *testing.T) {
+	equalElem := func(t *testing.T, a, b *elem, path string) {
+		t.Helper()
+		if d := diffDOM(a, b, path); d != "" {
+			t.Fatal(d)
 		}
 	}
 
@@ -1418,6 +1427,22 @@ func TestParseXMLFastMatchesSlow(t *testing.T) {
 		{"ns-elem", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:rect width="5" height="5"/></svg:svg>`},
 		{"unclosed", `<svg viewBox="0 0 10 10"><g></svg>`},
 		{"bad-tag", `<123/>`},
+		{"lt-in-attr", `<svg viewBox="0 0 10 10"><rect id="a<b"/></svg>`},
+		{"dashes-in-comment", `<svg viewBox="0 0 10 10"><!-- a -- b --></svg>`},
+		{"comment-ends-with-dash", `<svg viewBox="0 0 10 10"><!-- a ---></svg>`},
+		{"control-char", "<svg viewBox=\"0 0 10 10\"><rect id=\"a\x01\"/></svg>"},
+		{"nul", "<svg viewBox=\"0 0 10 10\"><text>a\x00b</text></svg>"},
+		{"invalid-utf8", "<svg viewBox=\"0 0 10 10\"><rect id=\"caf\xe9\"/></svg>"},
+		{"noncharacter", "<svg viewBox=\"0 0 10 10\"><text>\uFFFF</text></svg>"},
+		{"bad-attr-name", `<svg viewBox="0 0 10 10"><rect w$="1"/></svg>`},
+		{"bad-elem-name", `<svg viewBox="0 0 10 10"><re$ct/></svg>`},
+		{"cdata-end-in-text", `<svg viewBox="0 0 10 10"><text>a ]]> b</text></svg>`},
+		{"xml-1.1", `<?xml version="1.1"?><svg viewBox="0 0 10 10"/>`},
+		{"empty-pi", `<??><svg viewBox="0 0 10 10"/>`},
+		{"attr-ends-with-colon", `<svg a:=""/>`},
+		{"attr-two-colons", `<svg a:b:c=""/>`},
+		{"prefix-bound-to-empty", `<svg xmlns:p="" p:fill="red"/>`},
+		{"prefix-bound-to-xml", `<svg xmlns:p="http://www.w3.org/XML/1998/namespace"><text p:space="preserve"/></svg>`},
 	}
 	for _, tc := range fallbackCases {
 		t.Run("fallback/"+tc.name, func(t *testing.T) {
@@ -1479,4 +1504,39 @@ func TestScannerNumberMatchesParseFloat(t *testing.T) {
 			t.Errorf("%q: got %g (%016x), want %g (%016x)", tc.in, got, math.Float64bits(got), want, math.Float64bits(want))
 		}
 	}
+}
+
+// FuzzParseXMLFast checks that what parseXMLFast parses, encoding/xml
+// parses the same, so that it is only faster: on anything else it must
+// leave the document to parseXMLSlow.
+func FuzzParseXMLFast(f *testing.F) {
+	for _, src := range []string{
+		checkIcon, gearIcon, diagram,
+		"\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- c --><svg viewBox='0 0 10 10'><rect width=\"5\"/></svg>",
+		`<svg xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#a" href="#b"/><use href="#c" xlink:href="#d"/></svg>`,
+		`<svg><text xml:space="preserve">  a<tspan dx="1"> b </tspan>c<!-- x -->d</text></svg>`,
+		"<svg  viewBox = \"0 0 10 10\"\n\t><rect\n width =\t'5'height=\"5\" /></svg\t>",
+		`<svg><style>g > rect { fill: red }</style><g><rect class="a b" id="c"/></g></svg>`,
+		`<svg><g><rect></g></svg>`,
+		`<svg><rect id="a&amp;b"/><![CDATA[x]]></svg>`,
+		`<?xml-stylesheet href="a.css"?><svg/>`,
+	} {
+		f.Add([]byte(src))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		fast, ok := parseXMLFast(data)
+		if !ok {
+			return
+		}
+		slow, err := parseXMLSlow(data)
+		if err != nil {
+			if fast != nil && fast.name == "svg" {
+				t.Fatalf("parseXMLFast parsed %q, which encoding/xml refuses: %v", data, err)
+			}
+			return
+		}
+		if d := diffDOM(fast, slow, "root"); d != "" {
+			t.Fatalf("%q: %s", data, d)
+		}
+	})
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // Limits on what a document may hold.
@@ -77,13 +78,17 @@ func parseXML(data []byte) (*elem, error) {
 // parseXMLFast parses well-formed UTF-8 SVG documents without encoding/xml's
 // per-token allocations. It returns ok=false on anything it does not handle
 // (entities, CDATA, DOCTYPE, non-UTF-8 declarations, malformed syntax),
-// letting parseXMLSlow handle it with encoding/xml.
+// letting parseXMLSlow handle it with encoding/xml, which also reports the
+// errors: what encoding/xml refuses, this refuses too.
 func parseXMLFast(data []byte) (*elem, bool) {
 	// Skip UTF-8 BOM if present.
 	if len(data) >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
 		data = data[3:]
 	}
 	s := string(data)
+	if !xmlChars(s) {
+		return nil, false
+	}
 	n := len(s)
 	var root *elem
 	var stack []*elem
@@ -98,11 +103,14 @@ func parseXMLFast(data []byte) (*elem, bool) {
 			}
 			break
 		}
-		if lt > 0 && skip == 0 && len(stack) > 0 {
+		if lt > 0 {
 			txt := s[i : i+lt]
-			if strings.IndexByte(txt, '&') >= 0 || strings.IndexByte(txt, '\r') >= 0 {
+			if strings.IndexByte(txt, '&') >= 0 || strings.IndexByte(txt, '\r') >= 0 || strings.Contains(txt, "]]>") {
 				return nil, false
 			}
+		}
+		if lt > 0 && skip == 0 && len(stack) > 0 {
+			txt := s[i : i+lt]
 			top := stack[len(stack)-1]
 			if top.name == "style" {
 				top.text += txt
@@ -125,6 +133,11 @@ func parseXMLFast(data []byte) (*elem, bool) {
 				return nil, false
 			}
 			pi := s[i+1 : i+1+end]
+			target, _, _ := strings.Cut(pi, " ")
+			if !isXMLName(target) || target == "xml" && strings.Contains(pi, "version") &&
+				!strings.Contains(pi, `version="1.0"`) && !strings.Contains(pi, `version='1.0'`) {
+				return nil, false
+			}
 			if strings.Contains(strings.ToLower(pi), "encoding") &&
 				!strings.Contains(pi, `encoding="UTF-8"`) && !strings.Contains(pi, `encoding="utf-8"`) &&
 				!strings.Contains(pi, `encoding='UTF-8'`) && !strings.Contains(pi, `encoding='utf-8'`) {
@@ -136,7 +149,9 @@ func parseXMLFast(data []byte) (*elem, bool) {
 		case '!':
 			if strings.HasPrefix(s[i+1:], "--") {
 				end := strings.Index(s[i+3:], "-->")
-				if end < 0 {
+				// encoding/xml refuses -- in a comment, and so a comment
+				// that ends with --->.
+				if end < 0 || strings.Contains(s[i+3:i+3+end], "--") || strings.HasSuffix(s[i+3:i+3+end], "-") {
 					return nil, false
 				}
 				i += 3 + end + 3
@@ -155,7 +170,7 @@ func parseXMLFast(data []byte) (*elem, bool) {
 			for i < n && isXMLSpace(s[i]) {
 				i++
 			}
-			if i >= n || s[i] != '>' || endName == "" || strings.IndexByte(endName, ':') >= 0 {
+			if i >= n || s[i] != '>' || !isXMLName(endName) || strings.IndexByte(endName, ':') >= 0 {
 				return nil, false
 			}
 			i++
@@ -181,7 +196,7 @@ func parseXMLFast(data []byte) (*elem, bool) {
 			i++
 		}
 		rawName := s[nameStart:i]
-		if rawName == "" || !isXMLNameStart(rawName[0]) || strings.IndexByte(rawName, ':') >= 0 {
+		if !isXMLName(rawName) || strings.IndexByte(rawName, ':') >= 0 {
 			return nil, false
 		}
 		localName := rawName
@@ -211,7 +226,9 @@ func parseXMLFast(data []byte) (*elem, bool) {
 				i++
 			}
 			rawKey := s[kStart:i]
-			if rawKey == "" || !isXMLNameStart(rawKey[0]) {
+			// encoding/xml refuses a name with two colons, and keeps one that
+			// ends with a colon whole.
+			if !isXMLName(rawKey) || strings.Count(rawKey, ":") > 1 || strings.HasSuffix(rawKey, ":") {
 				return nil, false
 			}
 			for i < n && isXMLSpace(s[i]) {
@@ -236,7 +253,7 @@ func parseXMLFast(data []byte) (*elem, bool) {
 			}
 			val := s[vStart : vStart+qEnd]
 			i += qEnd + 1
-			if strings.IndexByte(val, '&') >= 0 || strings.IndexByte(val, '\r') >= 0 {
+			if strings.IndexByte(val, '&') >= 0 || strings.IndexByte(val, '\r') >= 0 || strings.IndexByte(val, '<') >= 0 {
 				return nil, false
 			}
 			if skip > 0 || len(stack) >= maxDepth {
@@ -244,6 +261,12 @@ func parseXMLFast(data []byte) (*elem, bool) {
 			}
 			// Match encoding/xml's namespace filtering in parseXMLSlow.
 			if rawKey == "xmlns" || strings.HasPrefix(rawKey, "xmlns:") {
+				// encoding/xml takes the attributes of a prefix bound to
+				// "" for ones without a namespace, and of one bound to
+				// "xml" or XML's namespace for XML's.
+				if rawKey != "xmlns" && (val == "" || val == "xml" || val == "http://www.w3.org/XML/1998/namespace") {
+					return nil, false
+				}
 				continue
 			}
 			key := rawKey
@@ -317,8 +340,38 @@ func isXMLSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
 }
 
-func isXMLNameStart(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c >= 0x80
+// isXMLName reports whether s is a name of ASCII letters, digits, '_',
+// '-', '.' and ':', which starts with a letter or '_'. Names with other
+// characters are left to encoding/xml.
+func isXMLName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' ||
+			i > 0 && (c >= '0' && c <= '9' || c == '-' || c == '.' || c == ':') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// xmlChars reports whether s is valid UTF-8 of the characters XML allows,
+// which encoding/xml requires.
+func xmlChars(s string) bool {
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
+			return false
+		}
+		if c >= 0x80 {
+			ascii = false
+		}
+	}
+	return ascii || utf8.ValidString(s) && !strings.Contains(s, "\uFFFE") && !strings.Contains(s, "\uFFFF")
 }
 
 // parseXMLSlow parses the document's elements using encoding/xml.
