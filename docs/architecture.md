@@ -4920,9 +4920,11 @@ closed window is retained.
     symmetric and two in downsampled rendering, whole pixels in GDI and
     aliased rendering, the nearest to the pen; GTK 4's four positions a
     pixel, the nearest to the pen, as GSK draws hinted glyphs, or whole
-    pixels where metrics are hinted, as Pango then rounds glyph positions. `System.Baseline` snaps baselines likewise: down to the
+    pixels where metrics are hinted, as Pango then rounds glyph
+    positions. `System.Baseline` snaps baselines likewise: down to the
     next pixel on macOS (Core Graphics floors in its y-up space),
-    to the nearest on Windows, up on Linux. A glyph off its line's
+    to the nearest on Windows and on Linux, as GSK rounds where it draws
+    glyphs, but up where metrics are hinted, as GTK 3. A glyph off its line's
     baseline (`Glyph.Y`), as a mark that shaping puts above or below its
     base (OpenType's mark positioning) or a span's glyphs that
     `BaselineShift` moves, sits on a baseline of its own, snapped alike.
@@ -4974,8 +4976,10 @@ closed window is retained.
     point; Direct2D's, an underline at the font's offset rounded to whole
     pixels from the snapped baseline, a strikethrough from the baseline as
     laid out, with edges where its eight samples across and down a pixel
-    put them; GTK's, at Pango's metrics (in whole pixels where they are hinted), the underline
-    along a run's ink and advances, the strikethrough along its ink.
+    put them; GTK's, at Pango's metrics rounded to whole pixels, as GSK
+    fills the rectangles PangoRenderer gives it, the underline along a
+    run's ink and advances, the strikethrough along its ink; dotted
+    underlines' dots on whole pixels.
     `LineStyle` overrides the font: a thickness (`DecorationThickness`)
     around the line's middle, and an underline's offset
     (`UnderlineOffset`, CSS's `text-underline-offset`), its top that many

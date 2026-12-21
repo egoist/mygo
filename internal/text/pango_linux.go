@@ -1512,7 +1512,10 @@ func (e *pangoEngine) decorate(r decoRange) []Stroke {
 			}
 			x0, x1 = ink0, ink1
 		}
-		st := Stroke{X0: (r.x + x0) * s, X1: (r.x + x1) * s, Top: base - top*s, Bottom: base - top*s + thick*s}
+		// On whole device pixels, as GSK fills the rectangles PangoRenderer
+		// gives it: unhinted metrics put them between pixels.
+		y0 := float32(math.Round(float64(base - top*s)))
+		st := Stroke{X0: (r.x + x0) * s, X1: (r.x + x1) * s, Top: y0, Bottom: y0 + max(float32(math.Round(float64(thick*s))), 1)}
 		// Runs whose lines meet make one, as PangoRenderer draws them.
 		if n := len(out); n > 0 && out[n-1].Top == st.Top && out[n-1].Bottom == st.Bottom {
 			out[n-1].X1 = max(out[n-1].X1, st.X1)
@@ -1540,8 +1543,15 @@ func (e *pangoEngine) ink(f *Font, id uint32) (a, b float32, ok bool) {
 	return float32(ink.x) / pangoScale, float32(ink.x+ink.width) / pangoScale, true
 }
 
-// baseline is the whole pixel at or above y, as a GTK label's.
-func (e *pangoEngine) baseline(y float32) float32 { return float32(math.Floor(float64(y) + 1e-3)) }
+// baseline is the whole pixel a GTK label's baseline is on: the nearest,
+// as GSK rounds where it draws glyphs, or, where metrics are hinted
+// (hintMetrics), the one at or above y, as GTK 3.
+func (e *pangoEngine) baseline(y float32) float32 {
+	if !e.hintMetrics {
+		return nearest(y)
+	}
+	return float32(math.Floor(float64(y) + 1e-3))
+}
 
 func (e *pangoEngine) glyph(f *Font, id uint32, scale, dx float32, _ Shade, subpixel bool) bitmap {
 	return e.hinted(f, id, scale, dx, subpixel, true)
