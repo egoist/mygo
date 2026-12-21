@@ -90,8 +90,10 @@ type ListElement[T any, K comparable] struct {
 	focus *Signal[bool]
 	// keep shows the chosen rows in the accent without the focus too
 	// (KeepAccent).
-	keep     bool
-	rowStyle style.Attr
+	keep bool
+	// rowStyle is the list's own row style (a tree's Prefix changes it),
+	// and rows RowStyle's over it, which the rows keep as either changes.
+	rowStyle, rows style.Attr
 	// selBg and selText color the rows chosen in place of the accent
 	// (SelectionColor, SelectionTextColor).
 	selBg, selText style.Color
@@ -296,7 +298,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		}
 		c.e.mark(r.node, dirtyAccess)
 	}
-	l.setRowStyle(rowStyle)
+	l.setRowStyle()
 	// Handle right-clicks on rows once at the list instead of allocating a
 	// menuPress closure for every mounted row.
 	c.e.x(el.id).menuPress = func(target nodeID) {
@@ -325,6 +327,9 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	// from one.
 	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
 	el.OnKey(func(k KeyEvent) bool {
+		if c.e.focused != el.id && c.e.editor() != nil {
+			return false
+		}
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {
 			return true
 		}
@@ -394,8 +399,10 @@ func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
 	return 0, Point{}
 }
 
-// setRowStyle sets the styles of the rows, chosen or not.
-func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
+// setRowStyle sets the styles of the rows, chosen or not: RowStyle's
+// over the list's own.
+func (l *ListElement[T, K]) setRowStyle() {
+	s := style.Of(l.rowStyle, l.rows)
 	t := &l.c.e.styles
 	dim, focus := selectionStyles(l.selBg, l.selText)
 	l.v.chosen = chosenStyles{t.styleID(s), t.styleID(s, dim), t.styleID(s, focus)}
@@ -453,12 +460,22 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 				if l.held {
 					l.held = false
 					if ok {
-						l.ch.click(i, 0)
+						reactive.Batch(func() {
+							l.ch.click(i, 0)
+							if l.across != nil && l.across.commit != nil {
+								l.across.commit()
+							}
+						})
+					} else if l.across != nil && l.across.clear != nil {
+						l.across.clear()
 					}
 				}
 				return
 			case PointerCancel:
 				l.held, l.tapped = false, false
+				if l.across != nil && l.across.clear != nil {
+					l.across.clear()
+				}
 				return
 			case PointerPress:
 			default:
@@ -474,11 +491,20 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 				l.tapped = true
 				return
 			}
-			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil && l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key) {
-				// Dragging the rows chosen keeps them; a click on one of them
-				// chooses it alone as the pointer goes up.
-				l.held = true
-				return
+			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil {
+				hold := l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key)
+				if l.across != nil && l.across.chosen != nil && l.reorder == nil && l.out == nil {
+					// A drag over the cells chooses them: the press
+					// waits only inside the block. Rows that drag out
+					// or reorder keep all those chosen for the drag.
+					hold = l.across.chosen(l.ch.set.PeekHas(r.key), ev.Window)
+				}
+				if hold {
+					// Dragging the rows chosen keeps them; a click on one of them
+					// chooses it alone as the pointer goes up.
+					l.held = true
+					return
+				}
 			}
 			l.choosePress(r, i, ev)
 		}
@@ -639,7 +665,8 @@ func (l *ListElement[T, K]) MadeWhileShown(fn func(item T) bool) *ListElement[T,
 // show the theme's accent over it while the list has the focus, and a
 // gray otherwise. Set it before the list shows.
 func (l *ListElement[T, K]) RowStyle(s style.Attr) *ListElement[T, K] {
-	l.setRowStyle(style.Of(l.rowStyle, s))
+	l.rows = s
+	l.setRowStyle()
 	return l
 }
 

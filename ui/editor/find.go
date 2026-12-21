@@ -383,17 +383,35 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 	}
 	seg := text[from-base : to-base]
 	extra := ed.wordChars()
+	// The saved selections have ordered starts and ends, even after edits.
+	// Matches arrive in increasing offset order, so a selection ending
+	// before a match ends cannot contain this or any later match.
+	scope := f.scope
+	if f.inSelection && len(scope) > 1 && from > 0 {
+		scope = scope[sort.Search(len(scope), func(i int) bool { return scope[i].end() >= from }):]
+	}
 	keep := func(a, b int) bool {
 		if f.wholeWord && !isWholeWord(seg, a, b, extra) {
 			return false
 		}
 		if f.inSelection && len(f.scope) > 0 {
-			for _, s := range f.scope {
-				if from+a >= s.start() && from+b <= s.end() {
-					return true
-				}
+			if len(f.scope) == 1 {
+				s := f.scope[0]
+				return from+a >= s.start() && from+b <= s.end()
 			}
-			return false
+			end := from + b
+			for len(scope) > 0 && scope[0].end() < end {
+				// Dense matches walk adjacent selections; sparse
+				// matches skip long runs of expired selections.
+				const skip = 16
+				if len(scope) > skip && scope[skip-1].end() < end {
+					scope = scope[skip:]
+					scope = scope[sort.Search(len(scope), func(i int) bool { return scope[i].end() >= end }):]
+					break
+				}
+				scope = scope[1:]
+			}
+			return len(scope) > 0 && scope[0].start() <= from+a
 		}
 		return true
 	}

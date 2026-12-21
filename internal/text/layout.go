@@ -526,6 +526,14 @@ type lineCaret struct {
 	// up and down hold whether the line's glyph clusters never fall
 	// and never rise in visual order, for AppendSelection's seek.
 	up, down bool
+	// flat is true when every glyph cluster on the line is non-empty,
+	// runs in one direction in contiguous rune order covering
+	// [glyphStart, glyphEnd) inside [line.Start, line.End], and
+	// consecutive clusters touch without overlap or gap so any selection
+	// within [glyphStart, glyphEnd) is a single rect from carets.
+	flat       bool
+	glyphStart int
+	glyphEnd   int
 }
 
 // Glyph is a positioned glyph.
@@ -558,7 +566,7 @@ type System struct {
 	// not know it (SetUIFamily), and rendering the desktop's settings for
 	// rasterizing text, if the app gave them (SetFontRendering).
 	uiFamily  string
-	rendering *[3]string
+	rendering *fontRendering
 	// families are the system's font families as FontFamilies last listed
 	// them, while listed; RegisterFont forgets them, counting familiesGen.
 	families    []FontFamily
@@ -921,8 +929,7 @@ func (s *System) start(e engine) {
 		u.setUIFamily(s.uiFamily)
 	}
 	if f, ok := e.(fontRenderer); ok && s.rendering != nil {
-		r := s.rendering
-		f.setFontRendering(r[0], r[1], r[2])
+		f.setFontRendering(*s.rendering)
 	}
 	s.hearFontLoads()
 }
@@ -1013,25 +1020,33 @@ type uiFamilySetter interface{ setUIFamily(family string) }
 // fontRenderer is an engine that takes the desktop's settings for
 // rasterizing text from the app (platform.FontRendering).
 type fontRenderer interface {
-	setFontRendering(antialias, hinting, subpixels string)
+	setFontRendering(r fontRendering)
+}
+
+// fontRendering is what SetFontRendering sets.
+type fontRendering struct {
+	antialias, hinting, subpixels string
+	hintMetrics                   bool
 }
 
 // SetFontRendering sets how text is rasterized where the system's text
 // stack does not know the desktop's settings, as Pango on Linux:
 // antialiasing ("none", "gray" or "subpixel"), hinting ("none", "slight",
 // "medium" or "full") and the order of the screen's subpixels ("rgb",
-// "bgr", "vrgb" or "vbgr"), "" for the default. Other engines ignore it.
-func (s *System) SetFontRendering(antialias, hinting, subpixels string) {
+// "bgr", "vrgb" or "vbgr"), "" for the default, and whether font metrics
+// and glyph positions are fitted to whole pixels (hintMetrics). Other
+// engines ignore it.
+func (s *System) SetFontRendering(antialias, hinting, subpixels string, hintMetrics bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r := [3]string{antialias, hinting, subpixels}
+	r := fontRendering{antialias, hinting, subpixels, hintMetrics}
 	if s.rendering != nil && *s.rendering == r {
 		return
 	}
 	s.rendering = &r
 	// An engine started already takes them now, and forgets what it drew.
 	if f, ok := s.eng.(fontRenderer); ok {
-		f.setFontRendering(antialias, hinting, subpixels)
+		f.setFontRendering(r)
 		s.gen++
 		clear(s.fonts)
 		s.clearLayouts()
@@ -1152,7 +1167,8 @@ func (s *System) UseTruncateStart() {
 
 // RegisterFont adds a TrueType or OpenType font (or collection) to the
 // fonts text can use, under family, or the font's own family name when
-// family is empty.
+// family is empty. The data is kept, as DirectWrite and Core Text read it
+// in place, and must not change afterwards.
 func (s *System) RegisterFont(data []byte, family string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

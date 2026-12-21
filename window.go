@@ -559,6 +559,8 @@ type Window struct {
 	contextTarget    *contextTarget
 	shownContextMenu *Menu
 	onContextMenu    listeners[func(*ContextMenuEvent)]
+	onFileChooser    listeners[func(*FileChooser)]
+	inFileChooser    bool // main thread only: inside handleFileChooser
 	// capture is what the backend last told of the page's capture of
 	// each CaptureKind (CaptureStateChanged), so that listeners hear only
 	// changes. Main thread only.
@@ -851,6 +853,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		TabFocusesLinks:        !po.SafariTabFocus,
 		NoBackgroundThrottling: po.BackgroundThrottling == ThrottlingOff,
 		Autoplay:               po.Autoplay == AutoplayAllow,
+		HighRefreshRate:        po.HighRefreshRate,
 		SwipeNavigation:        po.SwipeNavigation,
 		PinchZoom:              po.PinchZoom,
 		ZoomControl:            po.ZoomControl,

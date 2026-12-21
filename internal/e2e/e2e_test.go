@@ -34,7 +34,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/jsexpr"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -4083,7 +4082,7 @@ func TestContentWindowValueText(t *testing.T) {
 	volume, steps := ui.NewSignal(30.0), ui.NewSignal(3.0)
 	view := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
-			ui.Slider(volume, 0, 100).Label("Volume").Access(func(n *platform.AccessNode) { n.Value = "30 percent" })
+			ui.Slider(volume, 0, 100).Label("Volume").Value("30 percent")
 			ui.Slider(steps, 0, 10).Label("Steps")
 		})
 	}
