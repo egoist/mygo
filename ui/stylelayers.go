@@ -159,30 +159,106 @@ func (e *engine) putLayer(id nodeID, k int, v uint32) {
 func (e *engine) mergeLayers(id nodeID) uint32 {
 	n := e.n(id)
 	t := &e.styles
-	ls := e.ext[id].layers
-	// The layers merged in order, into one style made once: merging them
-	// two at a time made a style of each step, and the bindings of an
-	// element's properties, changing each frame, as many each. Merged in
-	// the slot a style of its own takes (fresh), not copied there.
-	slot := t.reserve()
-	m := &t.list[slot]
-	any := false
+	x := e.ext[id]
+	ls := x.layers
+	var first, second uint32
+	count := 0
+	allShared := true
 	for _, l := range ls {
-		if uint32(l) != 0 {
-			t.merge(m, t.get(uint32(l)))
-			any = true
+		v := uint32(l)
+		if v == 0 {
+			continue
 		}
+		if count == 0 {
+			first = v
+		} else if count == 1 {
+			second = v
+		}
+		if t.hashed[v&styleSlotMask] == hashOwn {
+			allShared = false
+		}
+		count++
 	}
 	switch {
-	case !any:
-		t.unreserve(slot)
+	case count == 0:
 		n.app = 0
-	case n.app != 0 && t.valid(n.app) && t.get(n.app).equal(m):
-		t.unreserve(slot)
-	default:
-		t.canonStates(m)
-		n.app = t.commit(slot, 0)
+		return e.composeStyle(id)
+	case count == 1 && allShared:
+		n.app = first
+		return e.composeStyle(id)
+	case count == 2 && allShared:
+		n.app = t.merged(first, second)
+		return e.composeStyle(id)
 	}
+	// Ping-pong between two hashOwn slots (as single-layer Dynamic does) so
+	// per-frame updates of bound properties don't churn the table or trigger
+	// sweeps while keeping the previous style intact for restyle's styleDiff.
+	usePing := !(inspectorBuilt && e.insp != nil)
+	pi := 0
+	var slot uint32
+	reused := false
+	if usePing {
+		if x.appPing[0] != n.app && x.appPing[1] != n.app {
+			// The element holds neither: they are another's, or will
+			// be, as after a compaction (compactStyles).
+			x.appPing = [2]uint32{}
+		}
+		if x.appPing[0] == n.app {
+			pi = 1
+		}
+		if oldID := x.appPing[pi]; oldID != 0 && oldID != n.app && oldID != n.style && oldID != n.rstyle &&
+			t.valid(oldID) && t.hashed[oldID&styleSlotMask] == hashOwn {
+			s := oldID & styleSlotMask
+			if (t.gens[s]+1)&styleGenMask != 0 {
+				slot = s
+				reused = true
+			}
+		}
+	}
+	if !reused {
+		slot = t.reserve()
+	}
+	m := &t.list[slot]
+	*m = *t.get(first)
+	seenFirst := false
+	for _, l := range ls {
+		v := uint32(l)
+		if v == 0 {
+			continue
+		}
+		if !seenFirst {
+			seenFirst = true
+			continue
+		}
+		t.merge(m, t.get(v))
+	}
+	if sa.HasStates(m.p()) {
+		t.canonStates(m)
+	}
+	if n.app != 0 && t.valid(n.app) && t.get(n.app).equal(m) {
+		if !reused {
+			t.unreserve(slot)
+		}
+		return e.composeStyle(id)
+	}
+	if reused {
+		if !t.logical && m.anyLogical() {
+			t.logical = true
+		}
+		t.updateMeta(slot)
+		nextGen := (t.gens[slot] + 1) & styleGenMask
+		t.gens[slot] = nextGen
+		idOut := slot | uint32(nextGen)<<styleSlotBits
+		x.appPing[pi] = idOut
+		n.app = idOut
+		return e.composeStyle(id)
+	}
+	idOut := t.commit(slot, 0)
+	if usePing {
+		t.hashed[slot] = hashOwn
+		x.appPing[pi] = idOut
+	}
+	n.app = idOut
 	return e.composeStyle(id)
 }
 
@@ -194,10 +270,10 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 		if n.app == 0 {
 			return n.base
 		}
-		return e.compose(n.base, n.app, 1)
+		return e.compose(n.base, n.app, 1, 0)
 	}
-	f := e.spacingOf(id)
-	if n.app == 0 && f == 1 {
+	f, d := e.metricsOf(id)
+	if n.app == 0 && f == 1 && (d == 0 || n.base == 0 || !e.styles.get(n.base).themeRadius) {
 		return n.base
 	}
 	if n.base == 0 && f == 1 {
@@ -206,49 +282,67 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 		// another style to make, as a Dynamic's changes each frame.
 		return n.app
 	}
-	if wf := e.theme.Space(1) / 4; f != wf {
-		// In a Themed of a Spacing other than the window's: the pairs
-		// remember the compositions at the window's.
-		return e.compose(n.base, n.app, f)
+	if wf, wd := e.theme.Space(1)/4, e.theme.Radius-defaultRadius; f != wf || d != wd {
+		// In a Themed of a Spacing or Radius other than the window's:
+		// the pairs remember the compositions at the window's.
+		return e.compose(n.base, n.app, f, d)
 	}
 	t := &e.styles
-	if f != t.composedAt {
+	if f != t.composedAt || d != t.composedRadius {
 		for i := range t.pairs {
 			if t.pairs[i].op == pairCompose {
 				t.pairs[i] = stylePair{}
 			}
 		}
-		t.composedAt = f
+		t.composedAt, t.composedRadius = f, d
 	}
 	p := t.pair(n.base, n.app, pairCompose)
 	if p.id == 0 {
-		p.id = e.compose(n.base, n.app, f) + 1
+		p.id = e.compose(n.base, n.app, f, d) + 1
 	}
 	return p.id - 1
 }
+
+// defaultRadius is the Radius of LightTheme and DarkTheme, which the
+// widgets' corners are made for.
+const defaultRadius = 6
 
 // spacingOf returns what the widgets' metrics at id scale by: the
 // Spacing of the theme it shows in, a Themed's or the window's, over the
 // default 4.
 func (e *engine) spacingOf(id nodeID) float32 {
+	f, _ := e.metricsOf(id)
+	return f
+}
+
+// metricsOf returns what the widgets' metrics at id scale by (spacingOf)
+// and what their corners move by: the Radius of the theme it shows in
+// less the default 6.
+func (e *engine) metricsOf(id nodeID) (f, d float32) {
 	t := e.theme
 	if e.themed {
 		if s := e.scopedTheme(id); s != nil {
 			t = s
 		}
 	}
-	return t.Space(1) / 4
+	return t.Space(1) / 4, t.Radius - defaultRadius
 }
 
 // compose returns the style of app merged over base, base's metrics
-// scaled by f.
-func (e *engine) compose(base, app uint32, f float32) uint32 {
+// scaled by f and, where they follow the theme's Radius (themeRadius),
+// its corners moved by d.
+func (e *engine) compose(base, app uint32, f, d float32) uint32 {
 	m := *e.styles.get(base)
 	if f != 1 && !m.natural {
 		// A widget's metrics are made for the default Spacing of 4, and
 		// follow the theme's, as an app's elements sized with Space do;
 		// the root's padding is the window's insets.
 		m.spaced(f)
+	}
+	if d != 0 && m.themeRadius {
+		// A control's corners are made for the default Radius of 6, and
+		// follow the theme's, as they took it before 1.0.
+		m.rounded(d)
 	}
 	if app == 0 {
 		return e.styles.internp(&m)
@@ -304,8 +398,28 @@ func (s *cstyle) spaced(f float32) {
 	}
 }
 
+// rounded moves the corners the style rounds by d, to no less than 0:
+// its Radius and Corners where it sets them.
+func (s *cstyle) rounded(d float32) {
+	if s.has(sa.URadius) {
+		s.Radius = max(s.Radius+d, 0)
+	}
+	if s.has(sa.UCorners) && s.Corners.IsSet() {
+		c := s.Corners
+		s.Corners = style.Round(max(c.TopLeft+d, 0), max(c.TopRight+d, 0), max(c.BottomRight+d, 0), max(c.BottomLeft+d, 0))
+	}
+}
+
+// setBase gives id the base style st, under the app's and following
+// the theme's metrics (composeStyle), as a row's style changes with its
+// choice.
+func (e *engine) setBase(id nodeID, st uint32) {
+	e.n(id).base = st
+	e.setStyle(id, e.composeStyle(id))
+}
+
 // restyleAll composes every element's style again, as the theme's
-// Spacing changes the widgets' metrics.
+// Spacing or Radius changes the widgets' metrics.
 func (e *engine) restyleAll() {
 	for i := 1; i < len(e.nodes); i++ {
 		if e.nodes[i].flags&flagRemoved == 0 && e.nodes[i].base != 0 {
@@ -313,3 +427,8 @@ func (e *engine) restyleAll() {
 		}
 	}
 }
+
+// themedRadius rounds a control's corners by r at the default Radius of
+// 6, moving with the theme's as they did before 1.0 (cstyle.themeRadius):
+// in its base style, not over the app's.
+func themedRadius(r float32) style.Attr { return style.Of(style.Radius(r), sa.ThemeRadius()) }

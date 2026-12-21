@@ -134,7 +134,14 @@ func (el Element) PassThrough[V BoolValue](v V) Element {
 				return
 			}
 			e.inputOf(id).pass = on
-			e.rehover()
+			if e.n(id).laid {
+				e.rehover()
+			} else {
+				// One just made is under the pointer once it laid out,
+				// as the frame rehovers: not in the body making it, where
+				// a tooltip showing at once would write in an owned scope.
+				e.moved++
+			}
 		})
 	}
 	return el
@@ -217,7 +224,7 @@ func (e *engine) watchPresses(id nodeID) {
 		if ev.Kind != platform.PointerDown || len(e.more().pressers) == 0 {
 			return
 		}
-		at := e.deepHit(Point{float32(ev.X), float32(ev.Y)})
+		at := e.pressHit(Point{float32(ev.X), float32(ev.Y)})
 		var run []func()
 		for _, id := range e.more().pressers {
 			x := e.inputExtOf(id)
@@ -366,7 +373,7 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		in.Kind, in.Canceled = InputPointerUp, true
 		in.Button, in.Clicks, in.Mods = e.pressButton, 1, e.mods
 		p = e.pointer
-		at = e.deepHit(p)
+		at = e.pressHit(p)
 	case platform.PointerDown, platform.PointerUp:
 		in.Kind = InputPointerDown
 		if ev.Kind == platform.PointerUp {
@@ -376,7 +383,7 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		// A press and a release are seen over where the pointer is, as
 		// the elements under it are, not those around the element
 		// pressed.
-		at = e.deepHit(p)
+		at = e.pressHit(p)
 	default:
 		return
 	}
@@ -613,6 +620,12 @@ type overlayShortcut struct {
 //	ui.Overlay(func() {
 //		ui.Column().Style(panel).OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).Children(content)
 //	})
+//
+// An inert element, which ignores input and is hidden from assistive
+// technology (IgnoreInput and AccessHidden), or one inside it, gets none,
+// nor does an inert popover close on Escape: an overlay an app still
+// draws as it closes leaves the key to the one under it. A tooltip, which
+// ignores input alone, still takes it.
 func (el Element) OverlayShortcut(mods Modifiers, key Key, fn func()) Element {
 	id := el.node()
 	if id == 0 {
@@ -637,10 +650,29 @@ func (el Element) OverlayShortcut(mods Modifiers, key Key, fn func()) Element {
 // layer first, and reports whether one did. A modal layer holds those
 // below it, and Escape goes to a layer it closes above them first.
 func (e *engine) overlayKey(list []*overlayShortcut, k KeyEvent) bool {
+	best := e.overlayFor(list, k)
+	if best == nil {
+		return false
+	}
+	e.repeat = k.Repeat
+	e.handle(best.fn)
+	e.repeat = false
+	return true
+}
+
+// overlayTakes reports whether an overlay's shortcut takes key, without
+// modifiers, now.
+func (e *engine) overlayTakes(key Key) bool {
+	st, _ := e.inputs.(*inputState)
+	return st != nil && st.overlayList != nil && e.overlayFor(*st.overlayList, KeyEvent{Key: key}) != nil
+}
+
+// overlayFor returns the overlay shortcut that takes k, or nil.
+func (e *engine) overlayFor(list []*overlayShortcut, k KeyEvent) *overlayShortcut {
 	floor := e.topModal()
 	if k.Key == KeyEscape {
 		for i := len(e.layers) - 1; i > floor; i-- {
-			if e.layers[i].flags&layerEscape != 0 && e.layers[i].dismiss != nil {
+			if e.layers[i].flags&layerEscape != 0 && e.layers[i].dismiss != nil && !e.inertTree(e.layers[i].root) {
 				floor = i
 				break
 			}
@@ -650,20 +682,16 @@ func (e *engine) overlayKey(list []*overlayShortcut, k KeyEvent) bool {
 	for i := len(list) - 1; i >= 0; i-- {
 		s := list[i]
 		id := s.el.node()
-		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) {
+		// An inert element, as an overlay still drawn as it closes, leaves
+		// the key to the overlay under it.
+		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) || e.inertTree(id) {
 			continue
 		}
 		if at := e.layerIndex(id); at > bestAt && at >= floor {
 			best, bestAt = s, at
 		}
 	}
-	if best == nil {
-		return false
-	}
-	e.repeat = k.Repeat
-	e.handle(best.fn)
-	e.repeat = false
-	return true
+	return best
 }
 
 // Modal makes the element, made in an Overlay, a dialog's backdrop, as

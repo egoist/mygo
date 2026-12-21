@@ -66,7 +66,9 @@ The terminal does what terminal apps do:
   or the Kitty keyboard protocol, and input methods, which compose at the
   cursor. In legacy sequences Ctrl+I, Ctrl+M and Ctrl+[ send Tab, Enter
   and Esc, as in xterm, where Ghostty sends fixterms' CSI u, which
-  shells don't read;
+  shells don't read. On Windows, once ConPTY asks for win32-input-mode
+  (mode 9001), keys go as the console's input records, as Windows
+  Terminal sends them, so that Shift+Enter keeps its Shift;
 - mouse reports, focus reports, bracketed paste, synchronized output,
   hyperlinks (OSC 8), the title (OSC 0 and 2), the working directory
   (OSC 7), copying to and reading the clipboard (OSC 52, OSC 5522) as the
@@ -165,6 +167,9 @@ term, err := terminal.New(terminal.Options{
   `.zshenv` restores the original `ZDOTDIR` before sourcing the user's startup
   files and installs OSC 133 prompt markers after the user's prompt theme.
   Powerlevel10k is asked to emit its own markers for asynchronous redraws.
+  zsh also reports its working directory (OSC 7) for `Dir()` and
+  `OnDirChange`, at each prompt and on `cd`, but not from subshells, command
+  substitutions or redirected output.
   When columns change, the marked prompt is cleared at its old width before
   reflow, and zsh redraws it after `SIGWINCH`; right and multiline prompts
   therefore do not accumulate in the scrollback. Command output and alternate
@@ -187,6 +192,9 @@ term, err := terminal.New(terminal.Options{
   the window's appearance as it changes. Programs may change the colors
   (OSC 4, 10, 11, 12).
 - `Cursor` and `NoBlink` set the cursor, which programs may change.
+- `CursorPainter` paints the cursor in place of the view's own, as an
+  animated cursor that glides from cell to cell, leaves a trail or glows
+  does ([Painting the cursor](#painting-the-cursor)).
 - `Scrollback` is about how many bytes of output to keep above the
   screen: 10 MB by default, none when negative.
 - `ScrollMultiplier` scales scrolling, as Ghostty's
@@ -227,8 +235,9 @@ term, err := terminal.New(terminal.Options{
   without the ´ it types otherwise.
 - `CopyOnSelect: terminal.CopyOnSelectClipboard` copies the selection to
   the clipboard as the pointer ends it, and as Select All makes it, as
-  Ghostty's `copy-on-select = clipboard`. Ghostty's `primary`, Linux's
-  selection clipboard, is not there, as native UI has none.
+  Ghostty's `copy-on-select = clipboard`. On Linux the selection is
+  always offered as the PRIMARY selection too, which a middle click
+  pastes, as Ghostty's default `copy-on-select = true` does.
   `SetCopyOnSelect` changes it in a running terminal.
 - `Keybinds` bind keys to actions, over the defaults (see [Keys](#keys)).
 - `RightClick` is what a secondary click does, as Ghostty's
@@ -237,6 +246,28 @@ term, err := terminal.New(terminal.Options{
   selection, or paste when there is none, as Windows Terminal) or
   `RightClickIgnore`. Copying lets go of the selection. A program that
   takes the mouse still gets the click, unless Shift is held.
+  `SetRightClick` changes the action in a running terminal.
+  `EditMenu` adds the context menu's Copy, Paste and Select All to a
+  menu of the app's outside the terminal, as a tab's menu:
+  `tab.Menu(term.EditMenu)`. Paste is disabled once the program ended.
+- `ContextMenu` lets the app add items after Clear. It runs on the main
+  thread when the terminal builds its own menu. Other right-click actions
+  and clicks sent to a program skip it. A menu drawn in the window calls
+  it again when signals it reads with `Get` change. Add a separator if
+  needed and put the action in `OnClick`.
+
+  ```go
+  ContextMenu: func(m *ui.Menu) {
+      m.Separator()
+      m.Item("Split Right").OnClick(splitRight)
+  },
+  ```
+- `MiddleClickPaste` pastes the clipboard on a middle-button press and
+  clears the selection. It follows the same path as the paste keys, with
+  `OnPaste` first and bracketed paste when the program requests it.
+  Native UI uses the system clipboard for this option. A program that
+  takes the mouse gets the click unless Shift is held. The terminal keeps
+  the release of a press that pasted, even if Shift is released first.
 - `NoClipboardWrite` keeps programs from writing to the clipboard (OSC 52
   and OSC 5522), as Ghostty's `clipboard-write = deny`; reads are governed
   by `ClipboardRead`, and what a paste offers a program is still answered.
@@ -310,6 +341,57 @@ term, err := terminal.New(terminal.Options{
 - `NoExitMessage` leaves that line out, for an app that tells of the end
   in its own way, or closes the view: `OnExit`, `Done` and `ExitCode` are
   the same either way.
+- `OnResize(cols, rows)` reports each change to the grid's columns or rows.
+  Read `Size()` for the initial size (80×24). The first view reports a
+  change only if it fits a different grid. Changes to cell pixels alone
+  are silent. With `ResizeByConn` the view's request is silent too, until
+  the app applies a new size with `Resize` or `ResizePixels`.
+  The callback runs synchronously on the main thread for a view or in
+  the caller of either method. Keep it brief. It can call the terminal's
+  methods, including `Close`. Calls can nest, overlap or arrive out of
+  order, so `Size()` may already differ from the arguments. `Close` does
+  not wait for callbacks from earlier changes.
+- `OnDirChange` receives the decoded path as `Dir()` returns it when OSC 7
+  first reports a working directory and when the path changes. A reset
+  (RIS) or an empty OSC 7 clears `Dir()` without a call, and the same
+  directory reported again after it is no change. It runs after parsing,
+  on the terminal's reader goroutine or within `Feed`, and holds up the
+  output that follows while it runs. When one chunk contains several
+  reports, it observes the final directory.
+- `ShellStatus()` reports the shell's most recent activity and command
+  result from OSC 133. Set `OnShellStatus` to observe the markers of any
+  shell that writes them, as fish does by itself; `ShellIntegration`
+  makes a local zsh write them, and alone observes only that zsh or a
+  `Conn`. `ShellUnknown` is the initial phase,
+  `ShellIdle` indicates a prompt or a completed command, and
+  `ShellRunning` indicates a command start. `HasExitCode` tells whether
+  the result includes a code, including zero for success. A terminal
+  tab can use the status to show activity and failures. `OnShellStatus`
+  reports the final status of each chunk if it changed. It runs after
+  parsing on the reader goroutine or within `Feed`. Use `Done` or
+  `OnExit` to tell when the whole session ends. A terminal that a
+  [mirror](#a-servers-terminal-shown-elsewhere) draws gets the markers of the
+  drawing, not the shell's: send it the status of the server's terminal.
+- Set `OnProgramStatus` to follow jobs a program reports through the
+  [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+  (OSC 7501). The terminal then answers detection queries, with either
+  `Command` or `Conn`. A tab can show that a job needs approval when its
+  `State` is `ProgramBlocked` and its `Kind` is `"permission"`, even while
+  the shell still reports `ShellRunning`. `HasProgress` tells whether
+  `Progress` is a percentage, including zero.
+  `ProgramStatuses()` and the callback each give a copy of all records
+  sorted by `ID`. The root has an empty ID. Each report replaces one
+  record. Children inherit `App` from the nearest ancestor that sets it.
+  Treat the decoded `Title` and `Message` as untrusted plain text.
+  Clearing a record clears its descendants too. A new prompt (OSC 133 A)
+  or session end removes working and blocked jobs, keeping idle, done and
+  error records. A full reset clears all records. The callback runs
+  unlocked after a chunk of output or at session end if the final set
+  changed, including when it becomes empty. If another callback calls
+  `Feed` and reports a newer snapshot first, the older one is skipped.
+  Calls can nest or overlap. Read `ProgramStatuses()` for the current
+  records. Without the callback the terminal keeps no records and leaves
+  queries unanswered.
 - `OpenLink` takes the links Command+click opens, on the main thread,
   and with it file paths printed as text too (`/abs/path`, `~/notes.md`,
   `./a.go`, `src/app.go:12:3`, `main.go:250`, `app.ts(12,3)`,
@@ -574,14 +656,61 @@ The terminal's methods are safe from any goroutine:
   in the view, as `OpenLink` takes it, whether it is a file path, and the
   rectangle of its cells relative to the view; `Options.OnHoverLink`
   tells it as it changes, to show a preview of the link over the view.
+- `Viewport` tells what the terminal shows of its rows, which count from
+  the top of the scrollback, and `ScrollToRow` and `ScrollToBottom` move
+  it. `RowText` reads a row it shows and `CursorRow` finds the cursor's.
+  `RowMetrics` gives a row's height and the first row's distance from the
+  view's top, once a view drew it: with them, an app can draw over rows it
+  knows, or move between them, such as a shell's prompts.
 - `SetFont` and `SetTheme` change the font and the colors; `SetFont` also
-  sets the size a zoom resets to, and drops the zoom.
+  sets the size a zoom resets to, and drops the zoom. `SetCursorPainter`
+  changes `CursorPainter`, nil giving the cursor back to the view.
 - `Resize` sets the size of a terminal no view shows, and `Snapshot`
   returns what a terminal shows as escape sequences: its scrollback and
   screen with their styles, the cursor and the modes programs set. Fed to
   a new terminal of the same size, it shows the same, as when a server
   keeps a session's screen for the windows that attach to it.
 - `Close` hangs up the program, which gets SIGHUP, and frees the terminal.
+
+## Painting the cursor
+
+A `CursorPainter` paints the cursor in place of the view's own. The view
+calls it twice a frame, once a layer: `CursorUnder`, over the background
+and under the rows' text, and `CursorOver`, over the text and under an
+input method's composition and the scroll bar. Each layer covers the
+whole view, so a painter may paint between two places of the cursor,
+across rows. `CursorPaint` says where the cursor is (`Cell`, and `Rect`,
+what the view's own would fill of it), whether it shows (`Shown` is
+false while it is hidden, blinked off, out of view or composing), its
+`Style`, whether the view is `Focused` and the cursor `Blinking`, its
+`Color` and that of the text under a block (`TextColor`), the `Grid` and the
+`CellSize`. `DrawText` paints the text of the cells under a rectangle in
+a color, for the letter under a block the painter moves. A painter that
+animates asks for frames with `p.RepaintNext` until it rests, and reads
+the time with `p.Now`:
+
+```go
+var from, to ui.Rect
+var moved time.Time
+glide := func(p *ui.Painter, c terminal.CursorPaint) {
+	if c.Cell != to {
+		from, to, moved = current(p.Now()), c.Cell, p.Now()
+	}
+	r := current(p.Now()) // between from and to, eased over 90 ms
+	if r != to {
+		p.RepaintNext()
+	}
+	if !c.Shown {
+		return
+	}
+	if c.Layer == terminal.CursorUnder {
+		p.Fill(r, c.Color, 2)
+	} else if c.Style == terminal.CursorBlock && c.Focused {
+		c.DrawText(p, r, c.TextColor)
+	}
+}
+term, _ := terminal.New(terminal.Options{CursorPainter: glide})
+```
 
 ## Without a program
 

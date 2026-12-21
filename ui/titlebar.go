@@ -9,8 +9,17 @@ import (
 // hidden title bar, in DIPs: Height from the top edge, Left and Right from
 // the side edges, and Bottom below the top edge: on macOS the bottom edge
 // of the traffic lights, and Height on Linux and Windows, where the
-// controls fill the band.
-type TitleBar struct{ Height, Left, Right, Bottom float32 }
+// controls fill the band. ControlsLeft is how far from the left edge the
+// controls on the left start, as the traffic lights' close button on
+// macOS, and ControlsRight how far from the right edge those on the right
+// end, 0 where they reach it, as on Windows: the room before them, part of
+// Left and Right. On macOS, where Left ends at the zoom button, a sidebar
+// under the traffic lights Left + ControlsLeft wide leaves as much room
+// after them as before.
+type TitleBar struct {
+	Height, Left, Right, Bottom float32
+	ControlsLeft, ControlsRight float32
+}
 
 // TitleBar returns the room the window controls take in a window with a
 // hidden title bar (mygo.WindowOptions.TitleBarStyle), whose view draws
@@ -55,7 +64,8 @@ func (h *windowHost) titleBar() TitleBar {
 		return TitleBar{}
 	}
 	t := h.conn.TitleBar()
-	return TitleBar{Height: float32(t.Height), Left: float32(t.Left), Right: float32(t.Right), Bottom: float32(t.Bottom)}
+	return TitleBar{Height: float32(t.Height), Left: float32(t.Left), Right: float32(t.Right), Bottom: float32(t.Bottom),
+		ControlsLeft: float32(t.ControlsLeft), ControlsRight: float32(t.ControlsRight)}
 }
 
 func (h *windowHost) watchTitleBar(fn func()) { h.conn.TitleBarChanged = fn }
@@ -84,7 +94,8 @@ func (h *windowHost) titleBarDoubleClicked() {
 // it holds that takes no press of its own, moves the window, and a double
 // click does what one on the system's title bar does, as maximizing the
 // window (OnWindowDoubleClick changes that). A finger landing on it moves
-// the window too, unless what it is in scrolls.
+// the window too, unless what it is in scrolls. The keyboard focus stays
+// where it is, as with a press on the system's title bar.
 func (el Element) DragWindow() Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -154,7 +165,7 @@ func (e *engine) windowControls() *windowControls {
 // finger scrolls instead.
 func (e *engine) dragRegionAt(p Point) bool {
 	drag := false
-	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
+	for id := e.pressHit(p); id != 0; id = e.n(id).parent {
 		n := e.n(id)
 		if x := e.ext[id]; x != nil {
 			sx, sy := e.style(id).scrolls()

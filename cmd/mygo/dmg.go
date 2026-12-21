@@ -100,7 +100,7 @@ func buildDMG(c *Config, app, dir, goarch string, opts buildOptions) (_ string, 
 		return "", err
 	}
 	defer os.Remove(mnt)
-	disk, err := hdiutilAttach("-readwrite", "-noverify", "-noautoopen", "-nobrowse", "-mountpoint", mnt, rw)
+	disk, err := hdiutilAttachRetrying("-readwrite", "-noverify", "-noautoopen", "-nobrowse", "-mountpoint", mnt, rw)
 	if err != nil {
 		return "", err
 	}
@@ -207,6 +207,11 @@ func hdiutilAttach(args ...string) (string, error) {
 	cmd.Stderr = &errOut
 	out, err := cmd.Output()
 	if err != nil {
+		// A disk it attached with no volume mounted is detached, so that
+		// none is left behind and a retry starts as the first did.
+		if disk, derr := attachedDisk(string(out)); derr == nil {
+			_ = exec.Command("hdiutil", "detach", "-force", disk).Run()
+		}
 		return "", fmt.Errorf("hdiutil attach %s: %v\n%s", strings.Join(args, " "), err, strings.TrimSpace(errOut.String()))
 	}
 	disk, err := attachedDisk(string(out))
@@ -216,9 +221,40 @@ func hdiutilAttach(args ...string) (string, error) {
 	return disk, nil
 }
 
+// hdiutilAttachRetrying attaches a disk image as hdiutilAttach does, again
+// while it fails as hdiutilRetrying retries, or with "no mountable file
+// systems", which hdiutil now and then says of the image it has just
+// created on GitHub's macOS runners, and attaches on a second try.
+func hdiutilAttachRetrying(args ...string) (string, error) {
+	return attachRetryingWith(hdiutilAttach, time.Sleep, args...)
+}
+
+func attachRetryingWith(attach func(...string) (string, error), sleep func(time.Duration), args ...string) (string, error) {
+	var first, err error
+	for i := range 5 {
+		var disk string
+		if disk, err = attach(args...); err == nil {
+			return disk, nil
+		}
+		if first == nil {
+			first = err
+		}
+		if !hdiutilBusy(err) && !strings.Contains(err.Error(), "no mountable file systems") {
+			break
+		}
+		if i < 4 {
+			sleep(time.Duration(2<<i) * time.Second)
+		}
+	}
+	if err != first {
+		return "", fmt.Errorf("%w\nfirst attempt: %v", err, first)
+	}
+	return "", err
+}
+
 // attachedDisk returns the first device that "hdiutil attach" prints.
 func attachedDisk(out string) (string, error) {
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if f := strings.Fields(line); len(f) > 0 && strings.HasPrefix(f[0], "/dev/disk") {
 			return f[0], nil
 		}

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
@@ -142,9 +143,6 @@ type motionEngine interface {
 	// fadeWith returns a style fading in and out as one with s comes and
 	// goes, if it does.
 	fadeWith(s *cstyle) (style.Attr, bool)
-	// blur paints id at (x, y) blurred, as its s.Blur says, and
-	// reports whether it did.
-	blur(p *Painter, id nodeID, x, y float32) bool
 	// revive brings back id, leaving: a row whose key came back.
 	revive(e *engine, id nodeID)
 	// placed mirrors the Enter of the panel of l, laid out for the first
@@ -171,9 +169,8 @@ func (motionCode) sized(e *engine, id nodeID, w, h float32) (float32, float32) {
 func (motionCode) leave(e *engine, id nodeID) bool     { return e.leave(id) }
 func (motionCode) leaveLayer(e *engine, l *layer) bool { return e.leaveLayer(l) }
 
-func (motionCode) blur(p *Painter, id nodeID, x, y float32) bool { return p.paintBlur(id, x, y) }
-func (motionCode) revive(e *engine, id nodeID)                   { e.revive(id) }
-func (motionCode) placed(e *engine, l *layer)                    { e.flipEnter(l) }
+func (motionCode) revive(e *engine, id nodeID) { e.revive(id) }
+func (motionCode) placed(e *engine, l *layer)  { e.flipEnter(l) }
 
 func (motionCode) matrix(e *engine, id nodeID, r Rect) (scene.Affine, bool) {
 	return e.movingMatrix(id, r)
@@ -324,6 +321,9 @@ type movingRef struct {
 // tracks show of it while they move, or with its paint-time values
 // (live.go).
 func (e *engine) paintStyle(id nodeID) *cstyle {
+	if id == e.looked && id != 0 {
+		return e.look
+	}
 	if n := e.n(id); n.flags&flagMoving != 0 || n.live {
 		return &e.ext[id].motion.style
 	}
@@ -748,6 +748,7 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			oklab = t.oklab
 		}
 		to := e.values(prop, b, &tbuf, oklab)
+		fresh := t == nil
 		if t == nil {
 			if a == nil {
 				continue
@@ -779,6 +780,9 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			t.jump(to, now)
 		} else {
 			t.to(to, anim, now)
+			if fresh && !e.inFrame {
+				t.latchStart(e.frameInterval())
+			}
 		}
 		started = true
 	}
@@ -848,6 +852,9 @@ func (e *engine) animateShadows(id nodeID, mp **motionState, a, b *cstyle, anim 
 	t.jump([]float64{0}, now)
 	m.tracks[propShadows] = t
 	t.to([]float64{1}, anim, now)
+	if !e.inFrame {
+		t.latchStart(e.frameInterval())
+	}
 	return true
 }
 
@@ -1209,10 +1216,16 @@ func (e *engine) leave(id nodeID) bool {
 		}
 		n = e.n(id)
 		n.flags |= flagExiting
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 		return true
 	}
 	if e.startExit(id) {
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		if t, _ := e.matches.(*matchTable); t != nil {
 			// What flies inside it from here goes with what came from it.
 			e.claimLeaving(t, id)
@@ -1220,10 +1233,21 @@ func (e *engine) leave(id nodeID) bool {
 		return true
 	}
 	if e.matches != nil && e.holdForMatch(id) {
+		if reactive.DisposedMemoDiagnostics {
+			e.noteOwnerExiting(id)
+		}
 		return true
 	}
 	e.remove(id)
 	return false
+}
+
+func (e *engine) noteOwnerExiting(id nodeID) {
+	if reactive.DisposedDepended != nil || reactive.DisposedRead != nil {
+		if x := e.ext[id]; x != nil && x.owner != nil {
+			reactive.SetOwnerExiting(x.owner, true)
+		}
+	}
 }
 
 // leaveChildren has the children of id leave, and reports whether one

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
@@ -91,4 +93,134 @@ func (e *engine) extendUnderBottom() {
 		}
 	}
 	walk(e.root, 0)
+}
+
+// titleScrollSurface is the surface whose bars follow the page's scroll,
+// or nil.
+func (e *engine) titleScrollSurface() platform.TitleScrollSurface {
+	s, ok := e.host.(platform.TitleScrollSurface)
+	if h, isWindow := e.host.(*windowHost); !ok && isWindow {
+		s, ok = h.conn.Surface.(platform.TitleScrollSurface)
+	}
+	if !ok || !s.TitleScrolls() {
+		return nil
+	}
+	return s
+}
+
+// extendUnderTop has vertical scroll containers that start at the window's top
+// inset extend upward under it, shifting their children down by that inset so
+// content begins clear of the bar and slides behind it while scrolling.
+func (e *engine) extendUnderTop() {
+	if e.titleScrollSurface() == nil {
+		return
+	}
+	t := float32(e.insets.Top)
+	if t <= 0 {
+		return
+	}
+	near := func(a, b float32) bool { return a-b < 0.5 && b-a < 0.5 }
+	var walk func(id nodeID, y float32)
+	walk = func(id nodeID, y float32) {
+		for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+			n := e.n(c)
+			cy := y + n.y
+			if _, sy := e.style(c).scrolls(); !sy {
+				walk(c, cy)
+				continue
+			}
+			x := e.x(c)
+			if x.virt != nil {
+				continue
+			}
+			if x.underTop == t && near(cy, 0) || !near(cy, t) {
+				continue
+			}
+			n.y -= t
+			n.h += t
+			x.contentH += t
+			x.underTop = t
+			for k := e.firstKid(c); k != 0; k = e.nextKid(k, c) {
+				e.n(k).y += t
+			}
+			e.mark(c, dirtyPaint)
+			for p := n.parent; p != 0; p = e.n(p).parent {
+				e.n(p).flags |= flagOverflows
+			}
+		}
+	}
+	walk(e.root, 0)
+}
+
+// Reserved is what the system keeps of the window for itself
+// (Context.Reserved), in DIPs from the window's top left corner, whatever
+// its safe area.
+type Reserved struct {
+	// Divisions are where the screen divides in two, as the iPhone Duo's
+	// fold while it is half-open: what the app draws should not cross
+	// them, a dialog keeping to one side, a bar standing on one.
+	Divisions []Rect
+	// Occlusions are what the screen hides, as a camera in it. The safe
+	// area leaves the whole edge of one out: what draws past it, along
+	// that edge, keeps clear of the occlusion alone.
+	Occlusions []Rect
+	// VerticalBar is the edge the system stands its bars on in a column,
+	// SideLeft or SideRight, or zero with them at the top and bottom: a
+	// bar of tabs the app draws stands there too.
+	VerticalBar Side
+}
+
+// Reserved returns what the system keeps of the window, which its safe
+// area doesn't tell: on iOS 27.1 and later, the iPhone Duo's fold while it is
+// half-open and its inner screen's camera (UIKit's reserved regions), and
+// the edge its bars stand on in a column (verticalBarEdge). Other systems
+// and devices report none. It is read as a signal is, and changes as they
+// do:
+//
+//	r := c.Reserved()
+//	tabs.Style(s.Dynamic(func() s.Attr {
+//		if r.Get().VerticalBar == ui.SideRight {
+//			return s.Of(s.Right(0), s.Top(0), s.Bottom(0), s.Direction(s.Vertical))
+//		}
+//		return s.Of(s.Left(0), s.Right(0), s.Bottom(0))
+//	}))
+func (c *Context) Reserved() Reader[Reserved] {
+	e := c.e
+	if e.reservedSig == nil {
+		e.reservedSig = reactive.NewSignalFunc(e.reservedOf(e.reserved), reservedEqual)
+	}
+	return e.reservedSig
+}
+
+func reservedEqual(a, b Reserved) bool {
+	return a.VerticalBar == b.VerticalBar && slices.Equal(a.Divisions, b.Divisions) && slices.Equal(a.Occlusions, b.Occlusions)
+}
+
+// reservedOf maps what the system keeps to the content's DIPs.
+func (e *engine) reservedOf(in platform.Reserved) Reserved {
+	z := float64(e.zoomFactor())
+	rects := func(v []platform.RectF) []Rect {
+		var r []Rect
+		for _, f := range v {
+			r = append(r, Rect{float32(f.X / z), float32(f.Y / z), float32(f.W / z), float32(f.H / z)})
+		}
+		return r
+	}
+	r := Reserved{Divisions: rects(in.Divisions), Occlusions: rects(in.Occlusions)}
+	switch in.VerticalBar {
+	case "left":
+		r.VerticalBar = SideLeft
+	case "right":
+		r.VerticalBar = SideRight
+	}
+	return r
+}
+
+// setReserved takes what the system keeps of the window, in its DIPs.
+func (e *engine) setReserved(in platform.Reserved) {
+	e.reserved = in
+	if e.reservedSig != nil {
+		r := e.reservedOf(in)
+		e.handle(func() { e.reservedSig.Set(r) })
+	}
 }

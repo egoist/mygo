@@ -142,11 +142,16 @@ func (l *Linux) debDepends() []string {
 	return append(depends, l.Depends.Deb...)
 }
 
+// debRecommends are the Debian packages every app recommends: the system
+// keyring for its secrets. Tray icons need no library: the backend serves
+// them on the session bus (internal/linux/tray.go).
+var debRecommends = []string{"libsecret-1-0"}
+
 // commandRe matches the names linux.command may take.
 var commandRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
 // debArch maps GOARCH to Debian architectures.
-var debArch = map[string]string{"amd64": "amd64", "arm64": "arm64", "386": "i386", "arm": "armhf", "riscv64": "riscv64"}
+var debArch = map[string]string{"amd64": "amd64", "arm64": "arm64", "386": "i386", "arm": "armhf", "loong64": "loong64", "riscv64": "riscv64"}
 
 // debVersion turns a semantic version into a Debian one: a pre-release
 // sorts before its release with "~".
@@ -161,8 +166,9 @@ func debVersion(v string) string {
 // writeDeb packages the Linux app in stage, the executable name and the
 // files next to it, as a Debian package: the app in /opt/<name>, a link in
 // /usr/bin for each name of linux.command, its desktop entry and icons. It
-// returns the package's path.
-func writeDeb(c *Config, stage, name, goarch string, app []string) (string, error) {
+// depends on the Linux packages the app's packages name in their manifests,
+// and recommends the ones they recommend. It returns the package's path.
+func writeDeb(c *Config, stage, name, goarch string, app []string, manifests []linuxManifest) (string, error) {
 	arch, ok := debArch[goarch]
 	if !ok {
 		return "", fmt.Errorf("no Debian architecture for %s", goarch)
@@ -199,10 +205,7 @@ func writeDeb(c *Config, stage, name, goarch string, app []string) (string, erro
 				if err != nil {
 					return err
 				}
-				mode := int64(0o644)
-				if info.Mode()&0o111 != 0 {
-					mode = 0o755
-				}
+				mode := linuxPackageMode(rel, name, info.Mode())
 				data.file(target, b, mode)
 				size += int64(len(b))
 				fmt.Fprintf(md5sums, "%x  %s\n", md5.Sum(b), target)
@@ -244,15 +247,20 @@ func writeDeb(c *Config, stage, name, goarch string, app []string) (string, erro
 		fmt.Fprintf(md5sums, "%x  %s/%s.png\n", md5.Sum(icon.png), dir, name)
 	}
 
-	depends := c.Linux.debDepends()
+	packages := mergeLinuxPackages(formatDeb, c.Linux.debDepends(), manifests, debRecommends)
 	description := c.Linux.Comment
 	if description == "" {
 		description = c.Name
 	}
-	control := fmt.Sprintf("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nDepends: %s\nSection: utils\nPriority: optional\nDescription: %s\n %s is a desktop application.\n",
-		name, debVersion(c.Version), arch, c.Linux.Maintainer, (size+1023)/1024, strings.Join(depends, ", "), description, c.Name)
+	var control strings.Builder
+	fmt.Fprintf(&control, "Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nInstalled-Size: %d\nDepends: %s\n",
+		name, debVersion(c.Version), arch, c.Linux.Maintainer, (size+1023)/1024, strings.Join(packages.depends, ", "))
+	if len(packages.recommends) > 0 {
+		fmt.Fprintf(&control, "Recommends: %s\n", strings.Join(packages.recommends, ", "))
+	}
+	fmt.Fprintf(&control, "Section: utils\nPriority: optional\nDescription: %s\n %s is a desktop application.\n", description, c.Name)
 	ctl := newTarGz()
-	ctl.file("control", []byte(control), 0o644)
+	ctl.file("control", []byte(control.String()), 0o644)
 	ctl.file("md5sums", md5sums.Bytes(), 0o644)
 
 	controlTar, err := ctl.bytes()
@@ -277,6 +285,18 @@ func writeDeb(c *Config, stage, name, goarch string, app []string) (string, erro
 	}
 	out := filepath.Join(stage, fmt.Sprintf("%s_%s_%s.deb", name, debVersion(c.Version), arch))
 	return out, os.WriteFile(out, deb.Bytes(), 0o644)
+}
+
+// linuxPackageMode returns the permissions of a file of the app in its
+// Linux packages: 0755 for the app's executable and for files executable on
+// the build host, 0644 for the rest. A build on Windows leaves no
+// executable bit on its files, so the executable is named rather than
+// read from its mode.
+func linuxPackageMode(rel, name string, mode fs.FileMode) int64 {
+	if filepath.ToSlash(rel) == name || mode&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
 
 // optEntries returns the entries of app, the executable name and the files
