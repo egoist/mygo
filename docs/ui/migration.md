@@ -918,8 +918,8 @@ migrate-ui` moves them. These are not:
 | Pre-1.0 | 1.0 |
 |---|---|
 | `p.Text(x, y, str, size, color)` | `l := p.ShapeText(str, s.FontSize(size), width)`, then `p.Text(l, x, y, color)` |
-| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `ui.ShapeRichTextWith(spans, font, shape)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)`, `ui.ShapeRichText(spans, st, w)` and `ui.ShapeRichTextWith(spans, st, shape)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; the layout's type is not exported, so keep it in a variable, not a field |
-| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; its layout exposes `Width`, `Height` and `Lines` as fields (not methods), `Caret(i)` and `CaretAt(p)` return `(x, y, h float32)` instead of `ui.Rect`, `IndexAt(x, y)` and `PositionAt(x, y)` take `(float32, float32)` instead of `ui.Point`, and `MoveCaret`, `SelectionRanges`, `PreviousBoundary`, `NextBoundary` and `Selection(start, end)` (for `SelectionRects`) count runes, not UTF-16 units (a `TextBuffer`'s `UTF16Offset` and `RuneOffset` convert) |
+| `ui.ShapeText(s, font, w)`, `ui.ShapeRichText(spans, font, w)`, `ui.ShapeRichTextWith(spans, font, shape)`, `Font.LineHeight` | `ui.ShapeText(str, st, w)`, `ui.ShapeRichText(spans, st, w)` and `ui.ShapeRichTextWith(spans, st, shape)`, taking an attribute, or a bundle of them (`s.Of(s.Font(…), s.FontSize(…), s.LineHeight(…))`), which `mygo migrate-ui` makes of a `ui.Font{…}`; they return a `*ui.TextLayout` |
+| `p.TextLayout(…)`, `ui.TextLayout` | `ShapeText`, and `p.Text` or `p.TextColored`; a `*ui.TextLayout` exposes `Width`, `Height` and `Lines` as fields (not methods), `Caret(i)` and `CaretAt(p)` return `(x, y, h float32)` instead of `ui.Rect`, `IndexAt(x, y)` and `PositionAt(x, y)` take `(float32, float32)` instead of `ui.Point`, and `MoveCaret`, `SelectionRanges`, `PreviousBoundary`, `NextBoundary` and `Selection(start, end)` (for `SelectionRects`) count runes, not UTF-16 units (a `TextBuffer`'s `UTF16Offset` and `RuneOffset` convert) |
 | `TextShape.Direction` | `TextShape.RTL` |
 | `p.Stroke(r, c, radius, width)` | `p.Border(r, c, width, radius)`: **the last two swap** |
 | `p.FocusRing(r, [4]float32{…})` | `p.FocusRing(r, radius)`, one radius |
@@ -981,11 +981,15 @@ the window's:
 
 ### Packages beyond `ui`
 
-`mygo migrate-ui` drops the `c` argument of every package's calls and
-moves `ui.Color` and the alignments to package `style`, but it knows
-little of the other packages' changes: style methods chained on their
-elements (`editor.View(st).Fill()`), pointers given to their widgets
-and polls such as `.Changed()` are left for you.
+`mygo migrate-ui` drops the `c` argument of calls across packages and
+moves `ui.Color` and the alignments to package `style`. When the directory
+you migrate includes both the caller and the component in the same Go
+module, it also recognizes exported functions returning `ui.Element`.
+For example, `widgets.Muted(c, msg).FontSize(12)` becomes
+`widgets.Muted(msg).Style(s.FontSize(12))`.
+
+Check style chains on elements from other modules (`editor.View(st).Fill()`),
+pointers given to their widgets and polls such as `.Changed()` by hand.
 
 #### Markdown (`ui/markdown`)
 
@@ -1032,11 +1036,15 @@ app.md.Code = map[string]func(b *markdown.CodeBlockView){
 }
 ```
 
+`Options.OnLink` changed from `func(url string)` to `func(url string) bool`.
+Return `true` on every path to keep the old behavior, including when
+ignoring a link. Return `false` to let the view handle it as it does
+without `OnLink`. The view opens http, https and mailto links in the
+browser, scrolls to `#anchor` links and ignores other links. Handle paths
+in `OnLink` since they no longer go through the surrounding `ui.Router`.
+
 `Resolve`, `LinkColor` and `CodeLink` are asked when a paragraph shows
-or changes, not on every frame. Without `OnLink`, http, https and mailto
-links open in the browser, `#anchor` links scroll, and others do
-nothing: a link to a path no longer goes through the surrounding
-`ui.Router`, so handle it in `OnLink`. `Theme.CodeColors` is a
+or changes, not on every frame. `Theme.CodeColors` is a
 `*markdown.CodeColors` (`markdown.DefaultCodeColors()`, GitHub's
 colors), no longer an `*editor.Theme`. Weights are `style.Weight`.
 Images decode as PNG, JPEG, GIF and SVG.
