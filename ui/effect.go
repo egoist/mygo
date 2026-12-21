@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
 
@@ -282,8 +281,14 @@ func (p *Painter) ShaderFill(fx *scene.Effect, box Rect, in ShaderInput, fn func
 
 // ShapeText lays out s in style st, wrapped at width (0 for none), for
 // Painter.Text, as Context.ShapeText does.
-func (p *Painter) ShapeText(s string, st style.Attr, width float32) *text.Layout {
+func (p *Painter) ShapeText(s string, st style.Attr, width float32) *TextLayout {
 	return p.e.ctx.ShapeText(s, st, width)
+}
+
+// ShapeRichText lays spans out as Context.ShapeRichText does, in the
+// painter's text system: the window's, or that of RenderDraw.
+func (p *Painter) ShapeRichText(spans []Span, st style.Attr, width float32) *TextLayout {
+	return p.e.ctx.ShapeRichText(spans, st, width)
 }
 
 // ElementEffect draws an element in place of the element as it is, from
@@ -330,6 +335,7 @@ type effectState struct {
 	ring   bool
 	theme  *Theme
 	drawn  bool
+	stale  bool // content changed in a frame that did not draw the layer
 	// atlases are the generations of the glyph atlases its glyphs are
 	// in: atlases that made room since moved them, or left them out.
 	atlases [2]uint64
@@ -395,10 +401,20 @@ func (el Element) Effect(fx ElementEffect) Element {
 // them (Overflow), in pixels of the scale it shows at: posed larger or
 // smaller, it renders at that size, as text does, while its pose rests,
 // and in steps of about 9% while an animation scales it. As in an
-// effect's layer, its text is smoothed in
-// grayscale where no opaque background is under it, web views inside it
-// do not show, and a subtree larger than 8192 pixels across paints as it
-// is. Hit testing, focus and accessibility do not change: only what shows.
+// effect's layer, web views inside it do not show, and a subtree larger
+// than 8192 pixels across paints as it is. Hit testing, focus and
+// accessibility do not change: only what shows.
+//
+// Its text keeps its subpixels (ClearType on Windows) only where an
+// opaque background painted in the bitmap lies under it, the element's
+// own (s.Background) or a child's, as Chromium's layers keep LCD text
+// only over what they paint opaque themselves: a pixel of the bitmap holds
+// one coverage, not the three of subpixels, and what lies under the
+// element in the window is not in it. Elsewhere its text is smoothed in
+// grayscale. An element cached over an opaque background keeps its
+// text's subpixels with that background as its own:
+//
+//	ui.Box().Style(s.Background(s.RGB(255, 255, 255))).Children(chartBase).Cache()
 func (el Element) Cache() Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -535,6 +551,7 @@ func (p *Painter) copyLayer(st *effectState) *effectState {
 		c = &effectState{}
 		p.copies[st] = c
 	}
+	c.stale = c.stale || st.stale
 	c.fx, c.cache, c.slide, c.freeze, c.blur, c.group = st.fx, st.cache, st.slide, st.freeze, st.blur, st.group
 	return c
 }
@@ -605,7 +622,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	redraw := !st.drawn || st.atlases != atlases || st.bmp.w != w || st.bmp.h != h || st.x0 != fx || st.y0 != fy || st.scale != s ||
 		!st.look.equal(&look) || st.ring != ring || st.theme != e.theme
 	if !redraw && !st.freeze {
-		redraw = n.dirty&(dirtyPaint|dirtyPaint<<16) != 0
+		redraw = st.stale || n.dirty&(dirtyPaint|dirtyPaint<<16) != 0
 	}
 	if redraw {
 		switch img := st.img; {
@@ -649,8 +666,13 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 		if slideOnly && hasLayerBlocker(ls) {
 			st.apart = true
 			p.flatten(id, st)
+			// What is inside painted into the layer just now, whose scene
+			// its ranges are of, though the layer never drew before: it
+			// paints anew in the window's.
+			e.forgetPaint(id)
 			return false
 		}
+		st.stale = false
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)
 		st.x0, st.y0, st.scale, st.look, st.ring, st.theme, st.drawn = fx, fy, s, look, ring, e.theme, true
