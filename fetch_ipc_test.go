@@ -3,6 +3,7 @@
 package mygo
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/bridge"
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/protocol"
 )
 
 // TestIPCConfig checks that the bridge posts with fetch where fetchIPC
@@ -35,10 +38,10 @@ func TestIPCConfig(t *testing.T) {
 	if ipc := ipcOf(false); ipc != nil {
 		t.Errorf("ipc = %+v without fetchIPC", ipc)
 	}
-	if err := Protocol.Handle("ipctest", http.NotFoundHandler()); err != nil {
+	if err := protocol.Handle("ipctest", http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("ipctest")
+	defer protocol.Unhandle("ipctest")
 	ipc := ipcOf(true)
 	if ipc == nil || ipc.Path != bridge.IPCPath || ipc.Origin != "mygo://localhost" ||
 		!strings.Contains(","+strings.Join(ipc.Schemes, ",")+",", ",ipctest,") || !strings.Contains(","+strings.Join(ipc.Schemes, ",")+",", ",mygo,") {
@@ -53,14 +56,14 @@ func TestIPCRequest(t *testing.T) {
 	svc := &testService{}
 	bindForTest(t, "Svc", svc)
 	var got []string
-	if err := Protocol.HandleFunc("ipctest", func(w http.ResponseWriter, r *http.Request) {
+	if err := protocol.HandleFunc("ipctest", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
 		w.WriteHeader(http.StatusTeapot)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("ipctest")
+	defer protocol.Unhandle("ipctest")
 	_, fw := readyWindow(t, WindowOptions{})
 	s := secret(fw)
 
@@ -97,5 +100,32 @@ func TestIPCRequest(t *testing.T) {
 	want := []string{"POST " + bridge.IPCPath + ` {"t":"call","id":5,"k":"tok","m":"Svc.Sum","a":[]}`, "GET " + bridge.IPCPath + " "}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("the handler got %q, want %q", got, want)
+	}
+
+	// The same batch held in memory, as every backend supplies it, goes
+	// the same way, and a body without the secret held in memory reaches
+	// the handler unread.
+	var batch2 []string
+	for i := 21; i <= 23; i++ {
+		batch2 = append(batch2, s+fmt.Sprintf(`{"t":"call","id":%d,"k":"tok","m":"Svc.Sum","a":[%d,1]}`, i, i))
+	}
+	rec = &recorder{finished: make(chan struct{})}
+	onMain(func() {
+		fw.H.SchemeRequest(&platform.SchemeRequest{Context: context.Background(), Method: http.MethodPost, URL: "ipctest://localhost" + bridge.IPCPath, Header: http.Header{}, Body: platform.BytesBody([]byte(strings.Join(batch2, "\n"))), Responder: rec})
+	})
+	<-rec.finished
+	for i := 21; i <= 23; i++ {
+		m := received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(i) })
+		if m["v"] != float64(i+1) {
+			t.Errorf("in-memory reply %d = %v", i, m)
+		}
+	}
+	rec = &recorder{finished: make(chan struct{})}
+	onMain(func() {
+		fw.H.SchemeRequest(&platform.SchemeRequest{Context: context.Background(), Method: http.MethodPost, URL: "ipctest://localhost" + bridge.IPCPath, Header: http.Header{}, Body: platform.BytesBody([]byte(`{"t":"call","id":24,"k":"tok","m":"Svc.Sum","a":[]}`)), Responder: rec})
+	})
+	<-rec.finished
+	if rec.status != http.StatusTeapot || !strings.Contains(got[len(got)-1], `"id":24`) {
+		t.Errorf("in-memory body without the secret: status %d, handler got %q", rec.status, got[len(got)-1])
 	}
 }
