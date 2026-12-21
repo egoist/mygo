@@ -66,8 +66,8 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		// WebKit would paint all of it, which takes hundreds of MB for a
 		// long one (#3344). It paints what shows instead, as it has a web
 		// view that grows to fit its content do (_setMinimumLayoutWidth:).
-		if o.ScrollToContainer && respondsTo(v.web, "_setClipsToVisibleRect:") {
-			send(v.web, "_setClipsToVisibleRect:", 1)
+		if o.ScrollToContainer && respondsTo(v.web, spiSetClipsToVisibleRect) {
+			send(v.web, spiSetClipsToVisibleRect, 1)
 			v.clipsToVisible = true
 		}
 	})
