@@ -118,6 +118,8 @@ func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c style.Color, sx, s
 		}
 	}
 	s := gs.scale
+	// Its baseline settles with that of the glyphs (glyphSpace.settle).
+	gs.settle(sys, y*s+gs.dy)
 	// The glyphs blurred are those of the text's color, as for elements.
 	shade := text.ShadeOf(c.R, c.G, c.B)
 	gc := sceneColor(shadow.Alpha(p.opacity))
