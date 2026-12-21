@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,9 +21,12 @@ import (
 )
 
 // TestMain lets the test binary play a development build of an app for
-// the launch tests, and mygo for makensis, which runs it to sign
-// uninstallers.
+// the launch tests, and mygo for the doctor and uninstaller signing tests.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "doctor" {
+		main()
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "sign-uninstaller" {
 		if err := runSignUninstaller(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "mygo:", err)
@@ -34,6 +36,9 @@ func TestMain(m *testing.M) {
 	}
 	switch os.Getenv("MYGO_FAKE_APP") {
 	case "":
+		// The builds of native libraries stay out of the user's cache;
+		// the tests of the cache name their own.
+		os.Setenv("MYGO_NATIVE_CACHE", "off")
 		os.Exit(m.Run())
 	case "run":
 		// Like an app mygo dev launched: run until SIGTERM.
@@ -42,6 +47,11 @@ func TestMain(m *testing.M) {
 		}
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, syscall.SIGTERM)
+		if ready := os.Getenv("MYGO_FAKE_READY"); ready != "" {
+			if err := os.WriteFile(ready, nil, 0o600); err != nil {
+				os.Exit(2)
+			}
+		}
 		<-sig
 		os.Exit(0)
 	case "exit":
@@ -115,14 +125,18 @@ func TestDevLaunch(t *testing.T) {
 	s := &devSession{root: t.TempDir()}
 
 	t.Setenv("MYGO_FAKE_APP", "run")
+	ready := filepath.Join(s.root, "ready")
+	t.Setenv("MYGO_FAKE_READY", ready)
 	p, err := s.launch(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(p.stop)
+	wait.Until(t, "the build installed its signal handler", func() bool { return fileExists(ready) })
 	select {
 	case <-p.done:
 		t.Fatalf("the build exited: %v", p.err)
-	case <-time.After(200 * time.Millisecond):
+	default:
 	}
 	p.stop()
 	if p.err != nil {
@@ -256,8 +270,7 @@ func TestWatcher(t *testing.T) {
 	put("main.go", "package main")
 	w := &watcher{}
 	w.set(&buildInputs{sourceDirs: []string{dir}})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	changes := w.watch(ctx, 20*time.Millisecond)
 	var reported []string // the paths of the last change
 	expect := func(changed bool, what string) {
@@ -308,6 +321,18 @@ func TestWatcher(t *testing.T) {
 	expect(false, "resources of a build removed")
 	put("index.html", "x")
 	expect(true, "new embedded file")
+	// Their subdirectories are not, unless embedded: an app's main
+	// package embeds files beside its frontend's sources and
+	// node_modules, which the dev server serves.
+	put("web/src/app.ts", "x")
+	expect(false, "file beside embedded files, in a subdirectory")
+	// Embedded directories are watched whole, new subdirectories too.
+	w.set(&buildInputs{sourceDirs: []string{dir}, embedTrees: []string{filepath.Join(dir, "web")}})
+	expect(false, "embedded directory")
+	put("web/src/app.ts", "y")
+	expect(true, "edited file in an embedded directory")
+	put("web/assets/new/logo.svg", "x")
+	expect(true, "file in a new subdirectory of an embedded directory")
 	w.set(&buildInputs{sourceDirs: []string{dir}})
 	expect(false, "new inputs")
 
@@ -410,6 +435,16 @@ func TestListBuildInputs(t *testing.T) {
 	// The CLI embeds its project template.
 	if !slices.Contains(in.fileDirs, filepath.Join(root, "cmd", "mygo", "template", "web")) {
 		t.Errorf("fileDirs lacks the embedded template: %q", in.fileDirs)
+	}
+	// It embeds the template's directory whole, with all:, and its
+	// skills, but not the directory of its other embedded files.
+	for _, d := range []string{filepath.Join(root, "cmd", "mygo", "template"), filepath.Join(root, "cmd", "mygo", "skills")} {
+		if !slices.Contains(in.embedTrees, d) {
+			t.Errorf("embedTrees lacks %s: %q", d, in.embedTrees)
+		}
+	}
+	if slices.Contains(in.embedTrees, filepath.Join(root, "cmd", "mygo")) {
+		t.Errorf("embedTrees has cmd/mygo, which embeds only files: %q", in.embedTrees)
 	}
 }
 
