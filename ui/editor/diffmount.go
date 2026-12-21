@@ -41,6 +41,11 @@ func DiffView(d *DiffState) ui.Element {
 	d.sides[1] = diffSide{d: d, unified: d.Layout == DiffUnified, hide: d.sides[1].hide, blks: d.sides[1].blks, hideV: d.sides[1].hideV}
 	root := ui.Box().Style(style.Overflow(style.Clip))
 	d.root = root
+	for i := range d.eds {
+		d.eds[i].find.peer, d.eds[i].find.peerEd, d.eds[i].find.master = nil, nil, nil
+		d.eds[i].beforeParts = nil
+	}
+	d.findMirrored = false
 	opts := func(i int) func() options {
 		return func() options {
 			o := d.sideOptions(i == 0)
@@ -102,6 +107,7 @@ func DiffView(d *DiffState) ui.Element {
 				d.tellView()
 			}
 		}
+		ed.beforeParts = d.syncFind
 		ed.focusHook = func(on bool) {
 			if on {
 				d.oldActive = old
@@ -206,6 +212,7 @@ func (p *diffPlacer) Place(w, h float32) {
 	// The line in the middle of the gap, over the bridge of connectors.
 	d.bridge.Place(ws[0], 0, gap, h)
 	d.divider.Place(ws[0]+(gap-1)/2, 0, 1, h)
+	d.tellRange(ws[0])
 	d.sideEls[1].Place(ws[0]+gap, 0, ws[1], h)
 	d.over.Place(0, 0, w, h)
 	d.bars[0].Place(0, 0, ws[0], h)
@@ -229,9 +236,13 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 		d.oldView.sync(nil)
 		d.oldView.sys = ed.view.sys
 		d.oldView.setStyle(ed.view.font, ed.o.lineHeight, scale, ed.tabSize())
+		d.oldView.setWrapIndent(ed.view.wrapIndentMode)
 		d.oldView.setWrap(ed.view.wrap, ed.view.wrapWidth)
 		d.prepare()
 		ed.layout(w, h, scale)
+		if k := d.takeKept(); k != nil && ed.reveal == revealNone {
+			ed.setScroll(d.LineTop(DiffOld, k.line) - k.at)
+		}
 		return
 	}
 	size := func(e *editor) (float32, float32) {
@@ -247,7 +258,7 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 			e.layout(ew, eh, scale)
 		}
 	}
-	if d.Wrap && d.eds[0].view.wrapWidth != d.eds[1].view.wrapWidth {
+	if d.Wrap && (d.eds[0].view.wrapWidth != d.eds[1].view.wrapWidth || d.model.ignoreWhitespace) {
 		for i := range d.eds {
 			d.eds[i].view.measureWraps(d.eds[i].anchorLine, 0)
 		}
@@ -261,7 +272,11 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 		}
 	}
 	if !d.FitContent {
-		d.scroll.set(d.scroll.y)
+		y := d.scroll.y
+		if k := d.takeKept(); k != nil {
+			y = d.LineTop(DiffOld, k.line) - k.at
+		}
+		d.scroll.set(y)
 		if ed.reveal != revealNone {
 			ed.doReveal()
 			d.scroll.set(ed.scrollY)
@@ -276,6 +291,13 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 			}
 		}
 	}
+}
+
+// takeKept returns the line to keep in place, once.
+func (d *DiffState) takeKept() *keptLine {
+	k := d.keep
+	d.keep = nil
+	return k
 }
 
 // shareWidth shares the split view's width between its sides, as the
@@ -296,10 +318,30 @@ func (d *DiffState) shareWidth() {
 	}
 }
 
+// tellRange tells assistive technology where the line between the sides
+// is, at shown, and how far it moves: from the least width of the old
+// side to the room less that of the new one, or nowhere where the view is
+// too narrow for both.
+func (d *DiffState) tellRange(shown float32) {
+	room := max(d.split.width-d.split.gapW(), 0)
+	minSide := d.sideMin()
+	lo, hi := minSide, max(room-minSide, minSide)
+	if room < 2*minSide {
+		lo, hi = shown, shown
+	}
+	if r := [3]float32{lo, hi, shown}; r != d.told {
+		d.told = r
+		d.divider.Range(float64(lo), float64(hi), float64(shown)).Step(10)
+	}
+}
+
 // sideMin returns the least width of a side of a split view: its gutter
-// and diffMinColumns columns.
+// and diffMinColumns columns, and SideMin.
 func (d *DiffState) sideMin() float32 {
 	m := float32(40)
+	if d.SideMin > m { // false for NaN, which max would keep
+		m = d.SideMin
+	}
 	for i := range d.eds {
 		ed := &d.eds[i]
 		m = max(m, ed.textX+diffMinColumns*ed.view.charWidth+ed.trackWidth()+4)
@@ -333,14 +375,17 @@ func (d *DiffState) mountDivider() ui.Element {
 	}
 	held := ui.NewSignal(false)
 	bridged := ui.NewSignal(d.unaligned())
-	div := ui.Box().Role(ui.RoleSplitter).Label(tx.Divider()).Focusable().
+	var div ui.Element
+	// The line is the divider's own mark of the focus too: a ring round a
+	// one DIP line reads as two lines, so it takes none.
+	div = ui.Box().Role(ui.RoleSplitter).Label(tx.Divider()).Focusable().FocusRing(false).
 		Style(style.Dynamic(func() style.Attr {
 			bg := style.Palette.Border
 			if bridged.Get() {
 				// The bridge of connectors is there instead.
 				bg = style.Transparent
 			}
-			if held.Get() {
+			if held.Get() || div.FocusVisible() {
 				bg = style.Palette.Accent
 			}
 			return style.Background(bg)
@@ -368,17 +413,18 @@ func (d *DiffState) mountGrip() ui.Element {
 	var grab float32
 	held, move, bridged := d.held, d.move, d.bridgeOn
 	div := d.divider
-	grip := ui.Box().Style(style.Cursor(style.CursorResizeEW))
+	hovered := ui.NewSignal(false)
+	grip := ui.Box().Style(style.Cursor(style.CursorResizeEW)).OnHover(hovered.Set)
 	grip.Children(func() {
 		// The line, over the separators spanning the sides, as the
 		// divider is under them; with connectors, where the bridge is,
-		// only while it is held.
+		// only while the pointer is over it or it is held.
 		ui.Box().Style(style.Dynamic(func() style.Attr {
 			bg := style.Palette.Border
-			if bridged.Get() {
+			if bridged.Get() && !hovered.Get() {
 				bg = style.Transparent
 			}
-			if held.Get() {
+			if held.Get() || div.FocusVisible() {
 				bg = style.Palette.Accent
 			}
 			return style.Of(style.Position(style.Absolute), style.Left((dividerGrip-1)/2), style.Top(0), style.Bottom(0), style.Width(1), style.Background(bg))
@@ -512,7 +558,6 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 	if render == nil {
 		render = DefaultSeparator
 	}
-	tx := l10n.In(d.c.Locale())
 	ct := ed.theme
 	h := &ed.view.heights
 	if len(h.blocks) == 0 || h.n == 0 {
@@ -544,27 +589,29 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 		if side >= 0 {
 			key = fmt.Sprint(key, " side ", side)
 		}
-		label, desc := s.Header, ""
-		if s.Lines > 0 {
-			label = tx.UnmodifiedLines(s.Lines)
-			// Which lines it collapses, as their numbers show once
-			// expanded.
-			g := d.gapList[b.hunk]
-			oldFrom, newFrom := g.hideA+1, g.hideB+1
-			if desc = tx.UnmodifiedLineNumbers(newFrom, newFrom+g.hidden-1); oldFrom != newFrom {
-				desc = tx.UnmodifiedLineNumbersOldNew(oldFrom, oldFrom+g.hidden-1, newFrom, newFrom+g.hidden-1)
-			}
-		}
 		n := d.elem(key, func(e ui.Element) {
 			e.Style(style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
 			switch {
 			case s.Blank:
 				// Read once, as the old side's half.
 				e.Role(ui.RoleNone)
-			case desc != "":
-				e.Role(ui.RoleGroup).Label(label).Access(func(n *platform.AccessNode) { n.Description = desc })
+			case s.Lines > 0:
+				// The element retains its accessible text between placements.
+				tx := l10n.In(d.c.Locale())
+				g := d.gapList[b.hunk]
+				oldFrom, newFrom := g.hideA+1, g.hideB+1
+				var desc string
+				if oldFrom == newFrom {
+					desc = tx.UnmodifiedLineNumbers(newFrom, newFrom+g.hidden-1)
+				} else {
+					desc = tx.UnmodifiedLineNumbersOldNew(oldFrom, oldFrom+g.hidden-1, newFrom, newFrom+g.hidden-1)
+				}
+				e.Role(ui.RoleGroup).Label(tx.UnmodifiedLines(s.Lines))
+				if desc != "" {
+					e.Access(func(n *platform.AccessNode) { n.Description = desc })
+				}
 			default:
-				e.Role(ui.RoleGroup).Label(label)
+				e.Role(ui.RoleGroup).Label(s.Header)
 			}
 			render(e, s)
 		})
