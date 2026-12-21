@@ -28,6 +28,34 @@ ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() 
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
+Along the axis it scrolls, a scroll container has no size of its own
+to give its children, so `s.Width(s.Fill)` there is the child's
+content's width. To make a child at least as large as what the container
+shows and larger as its content needs, give it a minimum in percent,
+which is of the scrollport: a table that spans the view and scrolls
+sideways only when its columns are wider, a page of a pager, or a page
+whose footer sits at the bottom until its content pushes it down.
+
+```go
+ui.Column().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.Column().Style(s.MinWidth(s.Fill)).Children(table)
+})
+
+ui.Row().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.For(pages, func(p Page) int { return p.ID }, func(p Page) {
+		ui.Column().Style(s.MinWidth(s.Fill)).Children(func() { pageView(p) })
+	})
+})
+
+ui.ScrollView().Style(s.Grow(1)).Children(func() {
+	ui.Column().Style(s.MinHeight(s.Fill)).Children(func() {
+		content()
+		ui.Box().Style(s.Grow(1))
+		footer()
+	})
+})
+```
+
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
 Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
@@ -246,6 +274,15 @@ ui.ScrollView().PullToRefresh(refreshing, func() {
 Pulling past the top sets `refreshing` to true, shows a spinning
 indicator and runs the callback; setting `refreshing` back to false
 dismisses the indicator.
+
+The indicator looks like the system's own. On iOS the content moves down
+and a spinner with spokes, like `UIRefreshControl`'s, shows above it. On
+Android the content stays where it is. A disc comes down over it with
+Material's circular indicator, as in `SwipeRefreshLayout` and Compose's
+`PullToRefreshBox`. The disc follows half of the finger's travel. Its arc
+grows while it's pulled, and it refreshes once pulled 64 DIPs. The disc
+then rests there and spins until `refreshing` is false, and then shrinks
+away. Both draw in the theme's `Surface` and `TextMuted` colors.
 
 ## Custom scroll handling
 

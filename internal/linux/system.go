@@ -102,6 +102,24 @@ func pixbufFromPNG(png []byte) (ptr, error) {
 	return gObjectRef(pix), nil
 }
 
+// iconPixbuf returns a new pixbuf scaled down to at most box pixels on
+// either side, keeping its aspect, or 0 if the image cannot be read.
+func iconPixbuf(png []byte, box int) (pix ptr, w, h int32) {
+	pix, err := pixbufFromPNG(png)
+	if err != nil {
+		return 0, 0, 0
+	}
+	w, h = gdkPixbufGetWidth(pix), gdkPixbufGetHeight(pix)
+	if max(w, h) <= int32(box) {
+		return pix, w, h
+	}
+	fw, fh := platform.FitIcon(int(w), int(h), box)
+	const interpHyper = 3 // GDK_INTERP_HYPER, the finest when shrinking
+	scaled := gdkPixbufScaleSimple(pix, int32(fw), int32(fh), interpHyper)
+	gObjectUnref(pix)
+	return scaled, int32(fw), int32(fh)
+}
+
 func pngFromPixbuf(pix ptr) []byte {
 	var buf ptr
 	var size uintptr
@@ -736,6 +754,18 @@ func setColorScheme(settings ptr, scheme int32) bool {
 
 var webkitGetMinorVersion func() uint32
 
+// webKitMinorVersion gives the minor version of the WebKitGTK loaded, and
+// whether it is known.
+func webKitMinorVersion() (uint32, bool) {
+	if !webKitLoaded.Load() {
+		return 0, false
+	}
+	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
+		return 0, false
+	}
+	return webkitGetMinorVersion(), true
+}
+
 // webKitReadsPreferDark reports whether the WebKitGTK loaded takes pages'
 // prefers-color-scheme from gtk-application-prefer-dark-theme alone, not
 // from GTK 4.20's color scheme, as before 2.54.
@@ -743,10 +773,8 @@ func webKitReadsPreferDark() bool {
 	if !webKitLoaded.Load() {
 		return false
 	}
-	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
-		return true
-	}
-	return webkitGetMinorVersion() < 54
+	minor, ok := webKitMinorVersion()
+	return !ok || minor < 54
 }
 
 // colorSchemeToWebKit gives a WebKitGTK loaded after the app set its

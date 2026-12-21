@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
@@ -50,7 +51,8 @@ type ScrollIntoViewOptions struct {
 // (ScrollSnap) lines up the place of the element, or of the element
 // around it that marks one, in place of o.Align. An element not laid out
 // yet, as one just made, scrolls into view once the next frame lays it
-// out.
+// out, as does one asked in an effect or a Watch: where it goes may
+// change with the other effects of the same write.
 func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	id := el.node()
 	if id == 0 {
@@ -63,7 +65,9 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 	if e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) == 0 && len(e.tightDirty) == 0 {
 		e.realizeAncestors(id)
 	}
-	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 || len(e.tightDirty) > 0 {
+	// In a flush, the effects still to run, as a Show above the element
+	// that the same write grows, have not changed the tree yet.
+	if e.n(id).dirty&dirtyLayout != 0 || e.n(e.root).dirty&(dirtyLayout|dirtyLayout<<16) != 0 || len(e.tightDirty) > 0 || reactive.Flushing() {
 		// Where it goes is not known yet: once the frame laid it out.
 		e.beforeLayout = append(e.beforeLayout, func() {
 			if el.node() != 0 {
@@ -289,8 +293,18 @@ func (e *engine) scrollStep(id nodeID, xe *nodeExt, dx, dy float32) {
 	e.scrollBy(id, dx, dy)
 }
 
-// stopScroll stops a scroll of id on its way, as the wheel takes over.
+// cancelQueuedScroll lets input take over without interrupting a snap
+// glide that the next notch builds on.
+func (e *engine) cancelQueuedScroll(id nodeID) {
+	if !e.inFrame && e.tracks != nil && id != 0 {
+		e.tracks.cancelAnimation(id)
+	}
+}
+
+// stopScroll lets input take over from both an active scroll and an
+// animated ScrollTo waiting for the next layout.
 func (e *engine) stopScroll(id nodeID) {
+	e.cancelQueuedScroll(id)
 	if e.n(id).flags&flagMoving == 0 {
 		return
 	}

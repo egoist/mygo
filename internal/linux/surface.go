@@ -837,11 +837,16 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 		s.clientComposition.Reset()
 		gtkIMContextReset(s.im)
 	}
-	// Without input methods, the input context loses the focus, as a
-	// Wayland compositor's input method grabs the keys while it has it,
-	// and keys type the layout's characters (typed), as winit's do.
-	if was, raw := s.rawInput(), active && t.NoInputMethod; raw != was {
-		if raw {
+	// The input context has the focus while the area has it and a text
+	// input takes text with input methods. Without input methods, it
+	// loses it, as a Wayland compositor's input method grabs the keys
+	// while it has it, and keys type the layout's characters (typed), as
+	// winit's do. With no text input it loses it too: a Wayland compositor
+	// then takes the keyboard as text input, and delivers a held key's
+	// auto-repeat as a release and a press each, where it comes as presses
+	// with no release between otherwise (keysDown tells a repeat by that).
+	if was, want := s.imFocused(), active && !t.NoInputMethod; want != was {
+		if !want {
 			gtkIMContextFocusOut(s.im)
 		} else if gtkWidgetHasFocus(s.area) {
 			gtkIMContextFocusIn(s.im)
@@ -858,6 +863,10 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 // rawInput reports whether the focused element takes text with input
 // methods off (NoInputMethod).
 func (s *surface) rawInput() bool { return s.textInput && s.input.NoInputMethod }
+
+// imFocused reports whether the input context takes the focus with the
+// area: while the focused element takes text with input methods.
+func (s *surface) imFocused() bool { return s.textInput && !s.input.NoInputMethod }
 
 // typed sends the text a key press types with input methods off: the
 // character of its keyval, unless a modifier makes it a shortcut, as
@@ -1618,7 +1627,12 @@ func initSurfaceCallbacks() {
 		return s.event(event)
 	})
 	cbSurfaceEnter = purego.NewCallback(func(controller ptr, x, y float64, data ptr) {
-		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
+		s := b().surfaceOf(data)
+		if s == nil {
+			return
+		}
+		s.w.pointerCrossed(controller, true, x, y)
+		if !crossingIgnored(controller) {
 			var mods platform.Modifiers
 			if ev := gtkEventControllerGetCurrentEvent(controller); ev != 0 {
 				mods = gdkMods(gdkEventGetModifierState(ev))
@@ -1627,7 +1641,12 @@ func initSurfaceCallbacks() {
 		}
 	})
 	cbSurfaceLeave = purego.NewCallback(func(controller, data ptr) {
-		if s := b().surfaceOf(data); s != nil && !crossingIgnored(controller) {
+		s := b().surfaceOf(data)
+		if s == nil {
+			return
+		}
+		s.w.pointerCrossed(controller, false, 0, 0)
+		if !crossingIgnored(controller) {
 			s.sendInput(platform.SurfaceEvent{Kind: platform.PointerLeave})
 		}
 	})
@@ -1646,7 +1665,9 @@ func initSurfaceCallbacks() {
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
 			s.handleInput(func() {
-				if !s.rawInput() {
+				// The input context takes the focus with a text input
+				// only (SetTextInput).
+				if s.imFocused() {
 					gtkIMContextFocusIn(s.im)
 				}
 				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})

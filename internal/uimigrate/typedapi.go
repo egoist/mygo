@@ -11,7 +11,7 @@ var typedMethods = map[string]map[string]bool{
 	"AutoComplete":     set("Autocomplete", "Combobox", "SearchField", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"AutoFocus":        set("TokenField"),
 	"Autocorrect":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
-	"Autofill":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
+	"Autofill":         set("Autocomplete", "Combobox", "OneTimeCodeInput", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Capitalize":       set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Choice":           set("Segmented", "Tabs", "ToggleGroup"),
 	"Collapsed":        set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),

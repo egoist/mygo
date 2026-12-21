@@ -69,6 +69,7 @@ func (w *window) createWebView() {
 		w.b.applyWebLanguages()
 	}
 	w.web = w.newWebView()
+	w.grantPending = webKitAllowListsPages()
 	webkitUserContentManagerRegisterHandler(w.ucm, cs("mygo"), nil)
 	connect(w.ucm, "script-message-received::mygo", cbScriptMessage, data)
 	w.addUserScripts()
@@ -121,6 +122,7 @@ func (w *window) createWebView() {
 	connect(w.web, "web-process-terminated", cbCrashed, data)
 	connect(w.web, "permission-request", cbPermission, data)
 	connect(w.web, "context-menu", cbContextMenu, data)
+	connect(w.web, "run-file-chooser", cbFileChooser, data)
 	events := gtkEventControllerLegacyNew()
 	gtkEventControllerSetPropagationPhase(events, 1) // GTK_PHASE_CAPTURE
 	connect(events, "event", cbWebEvent, data)
@@ -720,13 +722,18 @@ func initWebCallbacks() {
 			w.programmatic = false
 			nav.Unasked = true
 		}
-		if w.h.WillNavigate(nav) {
+		if !w.h.WillNavigate(nav) {
+			webkitPolicyDecisionIgnore(decision)
+			return true
+		}
+		use := func() {
 			if nav.IsMainFrame && w.opts.Autoplay && w.useWithAutoplay(decision) {
-				return true
+				return
 			}
 			webkitPolicyDecisionUse(decision)
-		} else {
-			webkitPolicyDecisionIgnore(decision)
+		}
+		if !w.useAfterGrant(decision, use) {
+			use()
 		}
 		return true
 	})
@@ -752,6 +759,8 @@ func initWebCallbacks() {
 	})
 	cbCrashed = purego.NewCallback(func(web ptr, reason int32, data ptr) {
 		if w := b().window(data); w != nil {
+			// The next load takes another web process (pagegrant.go).
+			w.grantPending = webKitAllowListsPages()
 			w.h.RenderProcessGone(map[int32]string{0: "crashed", 1: "exceeded memory limit", 2: "terminated by API"}[reason])
 		}
 	})

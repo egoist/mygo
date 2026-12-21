@@ -35,6 +35,7 @@ type options struct {
 	wrap                bool
 	wrapIndent          WrapIndent
 	wrapColumn          int
+	textAlign           style.Alignment
 	lineNumbers         LineNumbers
 	whitespace          Whitespace
 	wrapGuides          []int
@@ -49,6 +50,7 @@ type options struct {
 	activeLine          bool
 	bracketColors       bool // the brackets colored by their depth
 	cursorShape         CursorShape
+	smoothCaret         bool
 	fitContent          bool
 	placeholder         string
 	label               string
@@ -198,6 +200,8 @@ type editor struct {
 
 	sels   []sel
 	nextID int
+	// caretGlide is the paint state for SmoothCaret, made on first use.
+	caretGlide *caretGlide
 	// gesture is the press dragging a selection.
 	gesture gesture
 	// addAbove is the stack of selections Add Selection Above and Below
@@ -679,6 +683,7 @@ func mapSel(s sel, cs []change) sel {
 // it of the old text.
 func (ed *editor) resetForBuffer() {
 	ed.snippet = nil
+	ed.caretGlide = nil
 	ed.sels = []sel{{goal: -1, id: ed.nextID}}
 	ed.nextID++
 	ed.selUndo, ed.selRedo = nil, nil
@@ -797,6 +802,25 @@ func (ed *editor) caretRect(off int) (ui.Rect, bool) {
 	x := v.xOf(l, r, d)
 	y := ed.rowTop(line) + float64(ri)*float64(l.rowHeight)
 	return ui.Rect{X: x, Y: float32(y), W: 2, H: v.rowHeight(line)}, true
+}
+
+// keepOffscreenCaret keeps the layout work caretRect would do. For an
+// already shaped, single-piece line, retain its caches without walking
+// the caret's geometry. Other lines take the original measurement path.
+func (ed *editor) keepOffscreenCaret(off int) {
+	v := &ed.view
+	line := v.text.LineOf(off)
+	if len(v.lineStyles) == 0 && !v.heights.isHidden(line) {
+		if l := v.lines.m[line]; l != nil && l.exact && len(l.rows) == 1 && len(l.rows[0].pieces) == 1 {
+			p := &l.rows[0].pieces[0]
+			if p.l != nil {
+				l.used = v.lines.frame
+				v.shaped.keep(p.l)
+				return
+			}
+		}
+	}
+	ed.caretRect(off)
 }
 
 // offsetAt returns the offset nearest to x, y in the content.
@@ -1098,9 +1122,10 @@ func (ed *editor) doReveal() {
 			}
 		}
 		em := v.charWidth * 2
+		placed := (v.align == style.Center || v.align == style.End) && end <= v.alignWidth
 		if start-em < ed.scrollX {
 			ed.scrollX = max(0, start-em)
-		} else if end+em > ed.scrollX+w {
+		} else if end+em > ed.scrollX+w && !placed {
 			ed.scrollX = end + em - w
 		}
 	}

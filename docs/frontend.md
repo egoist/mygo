@@ -379,7 +379,9 @@ the window:
   desktop's header bars). The layout decides which buttons show, possibly
   none, as tiling window managers are often set up. A tiling Wayland
   compositor that decorates windows itself, as Hyprland and Sway do, has
-  none, and shows none of its own. On KDE Plasma, KWin draws no title bar
+  none, and shows none of its own. Stacking ones, which offer windows
+  minimizing, have GTK's buttons, as Xfce's xfwl4 and labwc (GTK 4.20 and
+  later tells them apart). On KDE Plasma, KWin draws no title bar
   over the page: the buttons are GTK's, where KDE's layout puts them. The
   outer pixels of the page resize the window, as a frameless one's. The
   window's menu bar hides, as with `AutoHideMenuBar`: Alt and F10 show it

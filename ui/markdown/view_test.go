@@ -57,10 +57,16 @@ func TestViewLinks(t *testing.T) {
 		t.Errorf("opened %q", got)
 	}
 	var clicked []string
-	o := &Options{OnLink: func(url string) { clicked = append(clicked, url) }}
-	tt = ui.NewTester(func() { View(src, o) }, 600, 300)
+	o := &Options{OnLink: func(url string) bool {
+		clicked = append(clicked, url)
+		return url == "https://example.com"
+	}}
+	tt = ui.NewTester(func() { View(src+"\n[custom](https://example.com)", o) }, 600, 300)
+	clickText(t, tt, "a link b", "link")
 	clickText(t, tt, "c bad d", "bad")
-	if !slices.Equal(clicked, []string{"javascript:x"}) || len(tt.OpenedURLs()) > 0 {
+	clickText(t, tt, "custom", "custom")
+	if !slices.Equal(clicked, []string{"https://go.dev", "javascript:x", "https://example.com"}) ||
+		!slices.Equal(tt.OpenedURLs(), []string{"https://go.dev"}) {
 		t.Errorf("OnLink got %q, opened %q", clicked, tt.OpenedURLs())
 	}
 }
@@ -765,7 +771,10 @@ func TestViewCodeLink(t *testing.T) {
 			}
 			return "", false
 		},
-		OnLink: func(url string) { opened = append(opened, url) },
+		OnLink: func(url string) bool {
+			opened = append(opened, url)
+			return true
+		},
 	}
 	tt := ui.NewTester(func() { View("See `main.go` and `x`.", o) }, 500, 100)
 	clickText(t, tt, "See main.go and x.", "main.go")

@@ -43,9 +43,12 @@ func click(w *mygo.Window, x, y float64) (ok bool) {
 	return ok
 }
 
-// Clicks reach windows showing native UI only: a web view's page is
-// not clicked.
-func clickPage(*mygo.Window, float64, float64) bool { return false }
+// clickPage left-clicks (x, y) in a window's page, with the DevTools
+// protocol's mouse events.
+func clickPage(w *mygo.Window, x, y float64) (ok bool) {
+	mygo.RunOnMain(func() { ok = win.TestClickPage(w.NativeHandle(), x, y) })
+	return ok
+}
 
 // appClick clicks with the system's input, which activates windows, and
 // returns once the app handled the click.

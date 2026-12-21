@@ -910,6 +910,71 @@ func (v *virtual[T, K]) holdsFocus(r *vrow[T, K]) bool {
 	return false
 }
 
+// selectedRows returns the first and last rows of the selection of the
+// texts around the container (Selectable) in its rows, which are kept
+// while they scroll away: the selection holds only while all its texts
+// are made (selScope.check). An end outside the rows takes in the rows
+// made toward it, which it selects.
+func (v *virtual[T, K]) selectedRows() (int, int, bool) {
+	e := v.e
+	for id := v.id; id != 0; id = e.n(id).parent {
+		sc := e.ext[id].scoped()
+		if sc == nil {
+			continue
+		}
+		if sc.off || sc.anchor.id == 0 || v.n == 0 {
+			break
+		}
+		a, b := v.rowOf(sc.anchor.id), v.rowOf(sc.caret.id)
+		switch {
+		case a < 0 && b < 0:
+			return 0, 0, false
+		case a < 0:
+			a = v.toward(sc, sc.anchor.id, sc.caret.id)
+		case b < 0:
+			b = v.toward(sc, sc.caret.id, sc.anchor.id)
+		}
+		return min(a, b), max(a, b), true
+	}
+	return 0, 0, false
+}
+
+// toward returns the first row made, or the last, as the text out,
+// outside the rows, comes before the text in, in one, in the selection
+// sc, or after.
+func (v *virtual[T, K]) toward(sc *selScope, out, in nodeID) int {
+	before := sc.index(out) < sc.index(in)
+	end := -1
+	for _, r := range v.rows {
+		if r.i < 0 || r.i >= v.n {
+			continue
+		}
+		if end < 0 || before && r.i < end || !before && r.i > end {
+			end = r.i
+		}
+	}
+	return end
+}
+
+// rowOf returns the index of the row node id is in, -1 for none.
+func (v *virtual[T, K]) rowOf(id nodeID) int {
+	e := v.e
+	if e.n(id).flags&flagRemoved != 0 {
+		return -1
+	}
+	for ; id != 0 && e.n(id).parent != v.id; id = e.n(id).parent {
+	}
+	if id == 0 {
+		return -1
+	}
+	for _, r := range v.rows {
+		if r.node == id && r.i >= 0 && r.i < v.n {
+			return r.i
+		}
+	}
+	return -1
+}
+
 // sync follows a change of the items: the anchor stays on its item.
 func (v *virtual[T, K]) sync() {
 	v.stale = false
@@ -1219,19 +1284,28 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.header != nil && v.n > 0 {
 		v.stick(x0, t)
 	}
+	// The rows kept made out of view, where they would be: Keep's, and a
+	// selection's.
+	keepRow := func(i int) {
+		if i < 0 || i >= v.n {
+			return
+		}
+		if r := v.rows[v.keyOf(v.at(i))]; r != nil && r.pass == v.pass {
+			return
+		}
+		if row := v.row(i); row != nil {
+			rh := v.size(row)
+			v.put(row, x0, t, lead+v.top(i)-v.top(v.anchor)-v.off, rh)
+		}
+	}
 	if v.keep != nil {
-		// The rows kept made out of view (Keep), where they would be.
 		for _, i := range v.keep() {
-			if i < 0 || i >= v.n {
-				continue
-			}
-			if r := v.rows[v.keyOf(v.at(i))]; r != nil && r.pass == v.pass {
-				continue
-			}
-			if row := v.row(i); row != nil {
-				rh := v.size(row)
-				v.put(row, x0, t, lead+v.top(i)-v.top(v.anchor)-v.off, rh)
-			}
+			keepRow(i)
+		}
+	}
+	if lo, hi, ok := v.selectedRows(); ok {
+		for i := lo; i <= hi; i++ {
+			keepRow(i)
 		}
 	}
 	// The rows not placed go, but for one holding the focus, kept where it

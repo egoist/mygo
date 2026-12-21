@@ -285,7 +285,9 @@ Other properties:
   `SetMaximumSize` gives grows or shrinks to them, its top-left corner
   staying put, unless it is minimized, maximized or in full screen.
 - `SetIcon(png)` gives the window its own icon in its title bar and taskbar
-  button (Linux, Windows).
+  button (Linux, Windows). On Wayland this takes GTK 4.20 or later and
+  a compositor that supports `xdg-toplevel-icon-v1`. Other Wayland
+  desktops use the icon from the desktop entry.
 - `SetSkipTaskbar` hides the window from the taskbar (Linux, Windows).
 - `SetAutoHideMenuBar` hides the menu bar until Alt or F10, or shows it
   for good again (Linux, Windows).
@@ -1459,6 +1461,54 @@ refuse; without a handler each platform shows its own choice (WebView2's
 dialog, WebKitGTK's chooser; macOS never asks). A refusal on Linux ends
 the load as a cancellation, which `OnDidFinishLoad` reports and
 `OnDidFailLoad` does not.
+
+### File choosers
+
+When a page's `<input type="file">` opens a file picker,
+`Page.OnFileChooser` lets the app answer with local file paths the user
+already chose in the host, cancel without showing a dialog, or fall back
+to the system picker:
+
+```go
+var pending string
+win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
+	if pending == "" {
+		return // show the system dialog
+	}
+	path := pending
+	pending = ""
+	if err := fc.SetFiles(path); err != nil {
+		fc.Cancel()
+	}
+})
+```
+
+Listeners run synchronously on the main thread in registration order and
+stop as soon as one calls `SetFiles`, `Cancel`, or `Default`. If every
+listener returns without answering, the system file dialog opens. Once
+answered or once the listeners return, the `FileChooser` expires so it
+cannot be reused later. `SetFiles` checks that every path is absolute,
+exists on disk, and satisfies `IsMultiple` and `AllowsDirectories`
+without reading file contents; the web view streams the file directly
+from disk. For large uploads, target a real HTTP endpoint rather than
+`mygo.Protocol`, which buffers custom-scheme request bodies in memory.
+
+Platform differences:
+
+- **macOS:** WKWebView's open panel delegate. `Cancel` passes `nil` to
+  the completion handler (firing the input's `cancel` event); `Default`
+  shows the standard `NSOpenPanel` sheet.
+- **Linux:** WebKitGTK's `run-file-chooser` signal. `Default` returns
+  `false` so WebKitGTK shows its GTK file chooser. `AllowsDirectories`
+  is always `false`.
+- **Windows:** WebView2's DevTools protocol
+  (`Page.setInterceptFileChooserDialog`) for the main document and
+  same-process iframes; out-of-process cross-origin iframes are not
+  intercepted. `Default` opens MyGo's native open dialog and writes the
+  chosen paths back via `DOM.setFileInputFiles`. `Cancel` leaves the
+  input unchanged without firing a DOM `cancel` event.
+- **Mobile and browsers:** `OnFileChooser` is a no-op and file inputs
+  keep the platform's default picker.
 
 ### Blocking content
 

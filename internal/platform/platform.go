@@ -1144,6 +1144,11 @@ type WindowHandler interface {
 	// backend describes its menu only while it does.
 	ContextMenu(m *ContextMenu) ContextMenuResponse
 	HandlesContextMenu() bool
+	// FileChooser asks how to answer a page's <input type="file"> request,
+	// and HandlesFileChooser whether to ask at all: a backend intercepts
+	// file choosers only while it does.
+	FileChooser(req FileChooserRequest) FileChooserResponse
+	HandlesFileChooser() bool
 
 	// SurfaceEvent delivers input on the window's Surface, and changes of
 	// it. For FileDragOver and FileDrop it reports whether the content

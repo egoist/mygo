@@ -638,7 +638,7 @@ func setArgs(args []string) string {
 // With keep, the replaced and removed entries move there instead of being
 // deleted, the list of the version they were among them (keepPrevious).
 func swapFiles(dir, target, keep string) error {
-	entries, err := os.ReadDir(dir)
+	entries, err := readDirBounded(dir)
 	if err != nil {
 		return err
 	}
@@ -841,10 +841,13 @@ func cleanUpdateLeftovers() {
 	if runtime.GOOS == "darwin" || startExe == "" {
 		return
 	}
-	olds, _ := filepath.Glob(filepath.Join(filepath.Dir(startExe), ".*.old-*"))
-	for _, p := range olds {
-		if isUpdateLeftover(filepath.Base(p), os.Getpid()) {
-			_ = os.RemoveAll(p)
+	// Not filepath.Glob, which reads the whole folder however long its
+	// listing goes on (readDirBounded).
+	dir := filepath.Dir(startExe)
+	entries, _ := readDirBounded(dir)
+	for _, e := range entries {
+		if isUpdateLeftover(e.Name(), os.Getpid()) {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}
 }

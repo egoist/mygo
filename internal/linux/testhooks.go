@@ -1646,3 +1646,35 @@ func TestHoveredTitleButtonColor(handle uintptr, name string) ([4]uint8, bool) {
 	}
 	return [4]uint8{}, false
 }
+
+// TitleBarCompositor is what a hidden title bar's buttons depend on under
+// a Wayland compositor (titlebar.go).
+type TitleBarCompositor struct {
+	// PrefersServer reports a compositor besides KWin that prefers
+	// server-side decorations, and Tiles that it has shown no window of
+	// the app a window menu or minimizing, so that hidden title bars have
+	// no buttons.
+	PrefersServer, Tiles bool
+	// Capabilities are the window's GdkToplevelCapabilities, and Known
+	// reports that GTK has them (GTK 4.20) and the window is mapped.
+	Capabilities uint32
+	Known        bool
+	// Start and End are the window buttons of the desktop's layout.
+	Start, End string
+}
+
+// TestTitleBarCompositor tells what the window's compositor decides of its
+// hidden title bar's buttons.
+func TestTitleBarCompositor(handle uintptr) TitleBarCompositor {
+	w := windowByHandle(handle)
+	b := w.b
+	c := TitleBarCompositor{PrefersServer: b.prefersServerDecorations(), Tiles: b.compositorTiles()}
+	c.Start, c.End = buttonLayout()
+	if gdkToplevelGetCapabilities == nil {
+		bind(libGDK, &gdkToplevelGetCapabilities, "gdk_toplevel_get_capabilities")
+	}
+	if s := w.gdkSurface(); s != 0 && gdkToplevelGetCapabilities != nil && gtkWidgetGetMapped(w.win) {
+		c.Capabilities, c.Known = gdkToplevelGetCapabilities(s), true
+	}
+	return c
+}

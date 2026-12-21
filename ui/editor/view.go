@@ -50,8 +50,12 @@ type view struct {
 	wrapWidth  float32
 	// wrapIndentMode is where the rows after a wrapped line's first start.
 	wrapIndentMode WrapIndent
-	scale          float32
-	theme          *Theme
+	// align places the rows of lines in alignWidth: at its start, in its
+	// middle or at its end (State.TextAlign).
+	align      style.Alignment
+	alignWidth float32
+	scale      float32
+	theme      *Theme
 	// sys is the text system of the window the editor draws in, which
 	// build sets of the context each frame: a Tester's window shapes
 	// apart from the others' shared system (#1722). A view styled before
@@ -202,6 +206,20 @@ type rowLayout struct {
 	indent   float32
 	pieces   []rowPiece
 	width    float32
+	// gap is the room a justified row adds after each space between
+	// gapFrom and gapTo, the displayed bytes from its first word to the
+	// end of its last.
+	gap            float32
+	gapFrom, gapTo int
+}
+
+// gapsBefore returns the room the justified row r adds before displayed
+// byte d: gap for each space between its words before d.
+func (r *rowLayout) gapsBefore(s string, d int) float32 {
+	if r.gap == 0 || d <= r.gapFrom {
+		return 0
+	}
+	return r.gap * float32(strings.Count(s[r.gapFrom:min(d, r.gapTo)], " "))
 }
 
 type rowPiece struct {
@@ -210,6 +228,9 @@ type rowPiece struct {
 	l        *text.Layout
 	ascii    bool
 	width    float32
+	// spaced is l with its glyphs moved by the gaps of a justified row,
+	// as it paints.
+	spaced *text.Layout
 }
 
 const pieceBytes = 2048
@@ -612,6 +633,124 @@ func (v *view) rewrap() {
 	v.measured.reset()
 }
 
+// setAlign places the rows of lines at the start, in the middle or at the
+// end of width, or justifies them (SpaceBetween); another alignment is
+// Start.
+func (v *view) setAlign(a style.Alignment, width float32) {
+	if a != style.Center && a != style.End && a != style.SpaceBetween {
+		a, width = style.Start, 0
+	}
+	width = float32(math.Floor(float64(width)))
+	if a == v.align && width == v.alignWidth {
+		return
+	}
+	v.align, v.alignWidth = a, width
+	v.lines.m = nil
+	v.measured.reset()
+}
+
+// alignedIndent returns where row starts once placed in the room of the
+// view: its indent, and in the middle or at the end the room its text
+// leaves, the spaces it ends with not counted, as a word processor does.
+// It returns the width of row that the line's width counts too: when the
+// row is placed, those spaces hang past the room by up to two characters,
+// and more of them widen the line so that a caret after them shows.
+func (v *view) alignedIndent(l *lineLayout, row *rowLayout) (float32, float32) {
+	if v.align != style.Center && v.align != style.End {
+		return row.indent, row.width
+	}
+	end := row.to
+	for end > row.from && l.disp[end-1] == ' ' {
+		end--
+	}
+	w := row.width
+	if end < row.to {
+		w -= v.runsWidth(l.disp, l.faces, end, row.to)
+	}
+	shown := max(w, row.width-2*v.charWidth)
+	room := v.alignWidth - row.indent - w
+	if room <= 0 {
+		return row.indent, shown
+	}
+	if v.align == style.Center {
+		room = float32(math.Round(float64(room / 2)))
+	}
+	return row.indent + room, shown
+}
+
+// justify widens the spaces between the words of row so that its last
+// word ends at the end of the room. The spaces it starts and ends with
+// keep their width; a row with one word, or with right-to-left text,
+// whose carets do not follow its bytes, stays as it is.
+func (v *view) justify(l *lineLayout, row *rowLayout) {
+	from, to := row.from, row.to
+	for from < to && l.disp[from] == ' ' {
+		from++
+	}
+	for to > from && l.disp[to-1] == ' ' {
+		to--
+	}
+	if hasRTL(l.disp[from:to]) {
+		return
+	}
+	n := strings.Count(l.disp[from:to], " ")
+	if n == 0 {
+		return
+	}
+	w := row.width
+	if to < row.to {
+		w -= v.runsWidth(l.disp, l.faces, to, row.to)
+	}
+	room := v.alignWidth - row.indent - w
+	if room <= 0 {
+		return
+	}
+	row.gap, row.gapFrom, row.gapTo = room/float32(n), from, to
+	row.width += room
+}
+
+// hasRTL reports whether s has a letter of a right-to-left script, as
+// the text system tells a paragraph's direction.
+func hasRTL(s string) bool {
+	for _, r := range s {
+		if r >= 0x590 && unicode.In(r, unicode.Hebrew, unicode.Arabic, unicode.Syriac, unicode.Thaana, unicode.Nko, unicode.Samaritan, unicode.Mandaic, unicode.Adlam) {
+			return true
+		}
+	}
+	return false
+}
+
+// spaced returns the layout of piece p of row r as it paints: with its
+// glyphs moved by the gaps of the row when it is justified.
+func (v *view) spaced(l *lineLayout, r *rowLayout, p *rowPiece) *text.Layout {
+	lay := v.piece(l, p)
+	if r.gap == 0 {
+		return lay
+	}
+	if p.spaced != nil {
+		return p.spaced
+	}
+	var bytesOf []int
+	if !p.ascii {
+		bytesOf = runeBytes(l.disp[p.from:p.to])
+	}
+	out := *lay
+	out.Lines = slices.Clone(lay.Lines)
+	for i := range out.Lines {
+		gs := slices.Clone(out.Lines[i].Glyphs)
+		for k := range gs {
+			d := p.from + gs[k].Cluster
+			if bytesOf != nil && gs[k].Cluster < len(bytesOf) {
+				d = p.from + bytesOf[gs[k].Cluster]
+			}
+			gs[k].X += r.gapsBefore(l.disp, d) - r.gapsBefore(l.disp, p.from)
+		}
+		out.Lines[i].Glyphs = gs
+	}
+	p.spaced = &out
+	return p.spaced
+}
+
 // setBuffer shows another buffer.
 func (v *view) setBuffer(b *Buffer) {
 	if v.buf == b {
@@ -720,6 +859,11 @@ func (v *view) moveLines(cs []change) {
 	if len(v.lines.m) == 0 || len(cs) == 0 {
 		return
 	}
+	// Scan small batches directly; larger ones can use ordered lookup.
+	if len(cs) > 64 {
+		v.moveLinesMany(cs)
+		return
+	}
 	allTokens := v.customHighlighter()
 	// One edit that keeps its line numbers can reuse the cache in place.
 	// A batch can shift lines between edits even if the total is unchanged.
@@ -742,6 +886,13 @@ func (v *view) moveLines(cs []change) {
 			return
 		}
 	}
+	v.moveLinesScan(cs)
+}
+
+// moveLinesScan is moveLines for a small batch: each layout looks through
+// the changes in turn.
+func (v *view) moveLinesScan(cs []change) {
+	allTokens := v.customHighlighter()
 	moved := make(map[int]*lineLayout, len(v.lines.m))
 	first := cs[0].newLine
 	for n, l := range v.lines.m {
@@ -773,6 +924,73 @@ func (v *view) moveLines(cs []change) {
 		moved[to] = l
 	}
 	v.lines.m = moved
+}
+
+// moveLinesMany is moveLines for a large, ordered batch of changes.
+func (v *view) moveLinesMany(cs []change) {
+	allTokens := v.customHighlighter()
+	first := cs[0].newLine
+	// Dense batches of edits within individual lines can retain the cache
+	// in place. Bound the check by the number of cached layouts so a
+	// large off-screen batch still uses the inexpensive ordered lookup.
+	if len(cs) <= len(v.lines.m) && editsKeepLines(cs) {
+		for _, c := range cs {
+			delete(v.lines.m, c.oldLine)
+		}
+		for n, l := range v.lines.m {
+			l.n = n
+			if n >= first || allTokens {
+				l.exact = false
+			}
+		}
+		return
+	}
+	moved := make(map[int]*lineLayout, len(v.lines.m))
+	for n, l := range v.lines.m {
+		to := n
+		switch {
+		case n < cs[0].oldLine:
+			// Before the batch, the line number is unchanged.
+		case n > cs[len(cs)-1].oldEndLine:
+			c := cs[len(cs)-1]
+			to += c.newEndLine - c.oldEndLine
+		default:
+			// The old end lines are ordered, including ties. Find
+			// the first change that can touch n; the preceding
+			// change carries the cumulative shift.
+			i := 0
+			if n > cs[0].oldEndLine {
+				i = sort.Search(len(cs), func(i int) bool { return cs[i].oldEndLine >= n })
+			}
+			c := cs[i]
+			if n >= c.oldLine {
+				if n != c.oldEndLine || !c.keepsEndLine {
+					continue
+				}
+				to = c.newEndLine
+			} else {
+				c = cs[i-1]
+				to += c.newEndLine - c.oldEndLine
+			}
+		}
+		l.n = to
+		if to >= first || allTokens {
+			l.exact = false
+		}
+		moved[to] = l
+	}
+	v.lines.m = moved
+}
+
+// editsKeepLines reports whether every edit touches just one line and
+// preserves its number. Equal total line counts alone do not suffice.
+func editsKeepLines(cs []change) bool {
+	for _, c := range cs {
+		if c.oldLine != c.oldEndLine || c.oldLine != c.newLine || c.newLine != c.newEndLine || c.keepsEndLine {
+			return false
+		}
+	}
+	return true
 }
 
 // settleLines puts the lines laid out that edits moved where they now
@@ -1491,9 +1709,17 @@ func (v *view) layoutRows(l *lineLayout) {
 		}
 		// The rows of a wrapped line are shaped as they show, not all
 		// of a long line's at once, but those wrapBreaks shaped to fit.
-		v.shapeRow(l, &row, len(breaks) > 0, fit)
+		// A row is placed by its width, which only shaping gives
+		// exactly: the rows of an aligned line that fits are shaped at
+		// once, those of a longer one are placed by their summed widths.
+		v.shapeRow(l, &row, len(breaks) > 0 && (v.align == style.Start || !fit), fit)
+		if v.align == style.SpaceBetween && i < len(breaks) {
+			v.justify(l, &row)
+		}
+		var shown float32
+		row.indent, shown = v.alignedIndent(l, &row)
 		l.rows = append(l.rows, row)
-		l.width = max(l.width, row.indent+row.width)
+		l.width = max(l.width, row.indent+shown)
 		from = to
 	}
 	if v.wrap {
@@ -1877,7 +2103,7 @@ func (v *view) xOf(l *lineLayout, r *rowLayout, d int) float32 {
 				idx = utf8.RuneCountInString(l.disp[p.from:d])
 			}
 			x, _, _ := lay.Caret(idx)
-			return r.indent + p.x + x
+			return r.indent + p.x + x + r.gapsBefore(l.disp, d)
 		}
 	}
 	return r.indent
@@ -1886,19 +2112,23 @@ func (v *view) xOf(l *lineLayout, r *rowLayout, d int) float32 {
 // dispAt returns the displayed byte in row r nearest to x, from the row's
 // start.
 func (v *view) dispAt(l *lineLayout, r *rowLayout, x float32) int {
-	x -= r.indent
 	d := r.from
-	for i := range r.pieces {
-		p := &r.pieces[i]
-		if x < p.x+p.width || i == len(r.pieces)-1 {
-			lay := v.piece(l, p)
-			idx := lay.IndexAt(x-p.x, 0)
-			if p.ascii {
-				d = min(p.from+idx, p.to)
-			} else {
-				d = p.from + byteOfRune(l.disp[p.from:p.to], idx)
+	if r.gap > 0 {
+		d = v.spacedDispAt(l, r, x)
+	} else {
+		x -= r.indent
+		for i := range r.pieces {
+			p := &r.pieces[i]
+			if x < p.x+p.width || i == len(r.pieces)-1 {
+				lay := v.piece(l, p)
+				idx := lay.IndexAt(x-p.x, 0)
+				if p.ascii {
+					d = min(p.from+idx, p.to)
+				} else {
+					d = p.from + byteOfRune(l.disp[p.from:p.to], idx)
+				}
+				break
 			}
-			break
 		}
 	}
 	// The end of a row a line wraps after is the start of the next, where
@@ -1915,6 +2145,27 @@ func (v *view) dispAt(l *lineLayout, r *rowLayout, x float32) int {
 		}
 	}
 	return d
+}
+
+// spacedDispAt returns the displayed byte of the justified row r nearest
+// to x, from the row's start: the caret positions of a row only grow
+// along it, so it looks them up by halves.
+func (v *view) spacedDispAt(l *lineLayout, r *rowLayout, x float32) int {
+	at := []int{}
+	for i, c := range l.disp[r.from:r.to] {
+		if !extends(c) {
+			at = append(at, r.from+i)
+		}
+	}
+	at = append(at, r.to)
+	k := sort.Search(len(at), func(k int) bool { return v.xOf(l, r, at[k]) >= x })
+	if k == len(at) {
+		return r.to
+	}
+	if k > 0 && x-v.xOf(l, r, at[k-1]) < v.xOf(l, r, at[k])-x {
+		k--
+	}
+	return at[k]
 }
 
 // byteOfRune returns the byte of s rune i starts at.
@@ -2044,11 +2295,11 @@ func (v *view) paintRow(p *ui.Painter, l *lineLayout, r *rowLayout, x, y, minX, 
 	def := v.theme.Text
 	for pi := range r.pieces {
 		pc := &r.pieces[pi]
-		px := x + r.indent + pc.x
-		if px+pc.width < minX-64 || px > maxX+64 {
+		px := x + r.indent + pc.x + r.gapsBefore(l.disp, pc.from)
+		if px+pc.width+r.gapsBefore(l.disp, pc.to) < minX-64 || px > maxX+64 {
 			continue
 		}
-		lay := v.piece(l, pc)
+		lay := v.spaced(l, r, pc)
 		var bytesOf []int
 		if !pc.ascii {
 			bytesOf = runeBytes(l.disp[pc.from:pc.to])
@@ -2088,6 +2339,10 @@ func (v *view) rangeRects(l *lineLayout, r *rowLayout, a, b int, out []ui.Rect) 
 	}
 	if a == b {
 		return out
+	}
+	if r.gap > 0 {
+		x := v.xOf(l, r, a)
+		return append(out, ui.Rect{X: x, Y: 0, W: v.xOf(l, r, b) - x, H: l.rowHeight})
 	}
 	for pi := range r.pieces {
 		pc := &r.pieces[pi]
