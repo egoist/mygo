@@ -44,7 +44,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `Width`, `Height` | the size of the window, or of what it shows with `UseContentSize` |
 | `X`, `Y` | the top-left corner; the window is centered when both are 0 |
 | `Position` | the top-left corner, taken as given even at 0, 0: the window is never centered, and `X`, `Y` are ignored |
-| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` | limits of resizing; 0 means none |
+| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` | limits of resizing, of what the window shows with `UseContentSize`; 0 means none |
 | `FitContent` | sizes the page area to its page's content, and follows it, within the limits above, as a [flyout's](#size-a-flyout-to-its-content) |
 | `StateKey` | remembers the window's bounds and state under this key, see [below](#remember-where-windows-were) |
 | `Hidden` | creates the window without showing it |
@@ -53,7 +53,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `Frameless` | no title bar and borders: the page draws them, see [custom title bars](frontend.md#custom-title-bars), or the [native UI](ui/windows.md) |
 | `TitleBarStyle` | hides the title bar but keeps the window buttons over the page, see [custom title bars](frontend.md#custom-title-bars), or over [native UI](ui/windows.md) |
 | `TrafficLightPosition` | moves the window buttons of a hidden title bar (macOS) |
-| `TitleBarHeight` | the height of the title bar the page draws under the window buttons (Linux, Windows) |
+| `TitleBarHeight` | the height of the title bar the page draws under the window buttons, centered in it on macOS and Linux |
 | `HideWindowButtons` | hides the window buttons of a hidden title bar, which keeps its resizing top edge, shadow and corners: the page draws its own and calls `Minimize`, `Maximize`, `Unmaximize` and `Close` |
 | `Transparent`, `Vibrancy` | a transparent window, and the material behind a transparent page or [native UI](ui/windows.md) (macOS, Windows 11 22H2): `VibrancyGlass` and `VibrancyGlassClear` are macOS 26's Liquid Glass. On Windows, a transparent window of native UI shows what is behind it where it draws nothing, and a window with a material has no menu bar: Alt and F10 open its menus in a popup |
 | `VibrancyTint` | tints Liquid Glass, in CSS syntax such as `"rgba(0, 122, 255, 0.3)"` or `"light-dark(...)"`; other materials and platforms ignore it (macOS 26). `SetVibrancyTint` changes it later |
@@ -61,6 +61,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `BackgroundColor` | fills the window until the page paints, in CSS syntax such as `"#1e1e1e"`, or `"light-dark(#f5f5f7, #1e1e1e)"` to follow the appearance |
 | `Opacity` | between 0 and 1 |
 | `IgnoreMouseEvents` | creates the window letting the mouse through to what is behind it, as `SetIgnoreMouseEvents(true)` does later (see [click-through windows](#click-through-windows)) |
+| `ContentProtection` | creates the window excluded from screenshots and screen recordings, as `SetContentProtection(true)` does later, so it never flashes into a capture before it shows (macOS, Windows) |
 | `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFocus`, `DisableFullScreen`, `DisableShadow` | take abilities away. `DisableFocus` keeps the window from taking focus or activating the app when shown or clicked — useful for HUDs and edge sensors; because it never takes keyboard focus, it cannot receive text input (desktop only; flyouts use `FlyoutOptions.Focusable`). On Linux under Wayland, `DisableShadow` keeps a frameless window or a hidden title bar without the shadow and border GTK draws around them. On Windows, a frameless window with `DisableShadow` and `DisableResize`, and no `CornerRadius`, shows nothing of the system's: it takes any size, below the 136 by 39 pixels Windows keeps windows with a caption at, and a panel keeps square corners |
 | `AlwaysOnTop` | keeps the window above others; under Wayland only a frameless one out of the taskbar, see [click-through windows](#click-through-windows) |
 | `SkipTaskbar` | leaves the window out of the taskbar (Linux, Windows) |
@@ -104,7 +105,9 @@ such as `IsVisible` or `Maximize`, which finds it shown. `OnShow` added
 right after `NewWindow` hears that show, and `Hide` keeps it from
 happening. Called from another goroutine, `NewWindow` shows the window and
 returns while the main thread goes on drawing it: guard the variable
-there, or set it with `Window.Update`.
+there, or set it with `Window.Update`. A view that has no such variable at
+hand finds its window with `mygo.CurrentWindow()`
+([Finding windows](#finding-windows)).
 
 ## Remember where windows were
 
@@ -278,9 +281,13 @@ Other properties:
   `SetVibrancy` change what the options set. On Windows, `SetVibrancy`
   changes the material of a window created with one, and shows none in
   other windows. On Linux, a window keeps the shadow it was created with
-  (`DisableShadow`).
+  (`DisableShadow`). A window outside the limits `SetMinimumSize` or
+  `SetMaximumSize` gives grows or shrinks to them, its top-left corner
+  staying put, unless it is minimized, maximized or in full screen.
 - `SetIcon(png)` gives the window its own icon in its title bar and taskbar
-  button (Linux, Windows).
+  button (Linux, Windows). On Wayland this takes GTK 4.20 or later and
+  a compositor that supports `xdg-toplevel-icon-v1`. Other Wayland
+  desktops use the icon from the desktop entry.
 - `SetSkipTaskbar` hides the window from the taskbar (Linux, Windows).
 - `SetAutoHideMenuBar` hides the menu bar until Alt or F10, or shows it
   for good again (Linux, Windows).
@@ -696,8 +703,6 @@ hides. Clicks in the panel leave it active too.
 ```go
 mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory) // no Dock icon (macOS)
 mygo.App.OnWindowAllClosed(func() {})                     // keep running with no window
-var quitting bool // a quit closes the panel
-mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 
 mygo.App.WhenReady(func() {
 	panel := mygo.NewWindow(mygo.WindowOptions{
@@ -714,7 +719,7 @@ mygo.App.WhenReady(func() {
 	// on Escape, Cmd-W or Alt-F4, and as the user goes elsewhere. A quit
 	// closes it: a window kept open cancels the quit.
 	panel.OnClose(func(e *mygo.CloseEvent) {
-		if !quitting {
+		if !e.Quitting {
 			e.PreventDefault()
 			panel.Hide()
 		}
@@ -836,7 +841,7 @@ slow work. Each `On…` method returns a function that removes the listener.
 
 | Event | When |
 |---|---|
-| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open |
+| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open, and `e.Quitting` says that the app is quitting, which closes it |
 | `OnClosed` | the window closed |
 | `OnFocus`, `OnBlur` | it gained or lost the keyboard focus |
 | `OnShow`, `OnHide` | it was shown or hidden |
@@ -915,6 +920,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | rules that block what the page loads and hide parts of it, see [blocking content](#blocking-content) |
 | `BackgroundThrottling` | `ThrottlingOn` (the web view's own) or `ThrottlingOff`, which keeps the page running while its window is hidden, minimized or covered, see [background pages](#background-pages) |
 | `Autoplay` | `AutoplayUserGesture` (the web view's own policy) or `AutoplayAllow`, which lets the page play audible media before the user clicked or typed in it, in a hidden window too, see [autoplay](#autoplay) |
+| `HighRefreshRate` | lets WebKit render above 60 FPS on ProMotion and high-refresh external displays instead of preferring updates near 60 FPS (macOS via private WebKit preferences, omitted in `mygo_appstore` builds; Linux via WebKitGTK 2.42+ features; WebView2 already follows the display's refresh rate) |
 | `Session` | the store of the page's cookies, storage and caches, apart from other sessions', see [sessions](app.md#sessions); nil is the default session |
 
 `UserAgentSuffix` is for the sites that want to see the app, and for the ones
@@ -1116,9 +1122,10 @@ mygo.NewWindow(mygo.WindowOptions{
 Its timers keep their rate and its process the priority of a visible page's,
 in windows and in [web views](ui/web-view.md) alike. A covered window's page keeps
 its animation frames too on macOS and Windows, but the page of a hidden or
-minimized window still goes hidden (`document.visibilityState`) on macOS and
-Linux, and so does a web view of a hidden window on Windows, which draws
-nothing then: run what must go on with timers.
+minimized window still goes hidden (`document.visibilityState`) and draws
+nothing, on every platform: run what must go on with timers. On Windows a
+window created `Hidden` draws its page until it first shows, so that it
+shows the page at once.
 
 | | |
 |---|---|
@@ -1174,6 +1181,47 @@ that plays is often the first to show a page, and its option is enough. One
 whose first window shows a page gives that window the option too, or creates
 the page that plays first. Two processes of the app must agree, as with
 `ThrottlingOff`.
+
+### Idle pages
+
+An app may keep a page open while it is idle, because opening it again is
+slow: the player of a hidden window, between the tracks it plays, keeps a
+whole web engine in memory. On Windows the app can make it cost less
+without closing it. `SetMemoryTarget(mygo.MemoryLow)` asks the engine to
+give back what memory of the page it can; `Suspend` stops a page that
+doesn't show, as a browser puts a tab to sleep, and `Resume` brings it back
+in less time than loading it would take:
+
+```go
+page := player.Page()
+// Its track ended.
+page.SetMemoryTarget(mygo.MemoryLow)
+// Minutes later, still idle.
+player.Hide()
+page.Suspend(func(err error) {
+	if err != nil {
+		log.Println("player stays awake:", err) // it shows, plays, or can't
+	}
+})
+// Before it plays again.
+page.Resume()
+page.SetMemoryTarget(mygo.MemoryNormal)
+```
+
+The memory target is a hint, which lasts as the page navigates: the page
+goes on running. `Suspend` stops the page's scripts, timers and animations;
+its `done` runs on the main thread with `nil` once the page is suspended
+(`IsSuspended`), or with why it isn't: the page shows (a visible window not
+minimized, or a [web view](ui/web-view.md) its window's native UI shows), the engine keeps it awake (as a browser keeps a tab playing sound
+awake), or the platform can't (`errors.ErrUnsupported`). A suspended page
+wakes when its window shows, when it navigates, and with `Resume`, which an
+app calls before it needs the page again, to run its script (`Eval`) among
+others. A web view's page has them too.
+
+| | Memory target | Suspend |
+|---|---|---|
+| Windows | `MemoryUsageTargetLevel` of WebView2 (`ICoreWebView2_19`); nothing on older runtimes | `TrySuspend` of WebView2 (`ICoreWebView2_3`), which suspends only an invisible web view: the page of a hidden or minimized window is one ([Background pages](#background-pages)), and MyGo makes that of a window created `Hidden` invisible first, until the window shows or `Resume`; `errors.ErrUnsupported` on older runtimes |
+| macOS, Linux | nothing: WebKit has no such hint for a page | `errors.ErrUnsupported`: WebKit has no API to suspend a page, though it slows the page of a hidden window down on its own ([Background pages](#background-pages)) |
 
 ### Camera and microphone
 
@@ -1446,6 +1494,54 @@ dialog, WebKitGTK's chooser; macOS never asks). A refusal on Linux ends
 the load as a cancellation, which `OnDidFinishLoad` reports and
 `OnDidFailLoad` does not.
 
+### File choosers
+
+When a page's `<input type="file">` opens a file picker,
+`Page.OnFileChooser` lets the app answer with local file paths the user
+already chose in the host, cancel without showing a dialog, or fall back
+to the system picker:
+
+```go
+var pending string
+win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
+	if pending == "" {
+		return // show the system dialog
+	}
+	path := pending
+	pending = ""
+	if err := fc.SetFiles(path); err != nil {
+		fc.Cancel()
+	}
+})
+```
+
+Listeners run synchronously on the main thread in registration order and
+stop as soon as one calls `SetFiles`, `Cancel`, or `Default`. If every
+listener returns without answering, the system file dialog opens. Once
+answered or once the listeners return, the `FileChooser` expires so it
+cannot be reused later. `SetFiles` checks that every path is absolute,
+exists on disk, and satisfies `IsMultiple` and `AllowsDirectories`
+without reading file contents; the web view streams the file directly
+from disk. For large uploads, target a real HTTP endpoint rather than
+`mygo.Protocol`, which buffers custom-scheme request bodies in memory.
+
+Platform differences:
+
+- **macOS:** WKWebView's open panel delegate. `Cancel` passes `nil` to
+  the completion handler (firing the input's `cancel` event); `Default`
+  shows the standard `NSOpenPanel` sheet.
+- **Linux:** WebKitGTK's `run-file-chooser` signal. `Default` returns
+  `false` so WebKitGTK shows its GTK file chooser. `AllowsDirectories`
+  is always `false`.
+- **Windows:** WebView2's DevTools protocol
+  (`Page.setInterceptFileChooserDialog`) for the main document and
+  same-process iframes; out-of-process cross-origin iframes are not
+  intercepted. `Default` opens MyGo's native open dialog and writes the
+  chosen paths back via `DOM.setFileInputFiles`. `Cancel` leaves the
+  input unchanged without firing a DOM `cancel` event.
+- **Mobile and browsers:** `OnFileChooser` is a no-op and file inputs
+  keep the platform's default picker.
+
 ### Blocking content
 
 Content rules block what pages load and hide parts of them, as ad and
@@ -1556,6 +1652,12 @@ than keep the ID.
 - `mygo.Windows()` lists the open windows, `mygo.FocusedWindow()` returns
   the focused one and `mygo.WindowByID(id)` the one with an `ID()`, which
   pages know as `runtime().windowId`.
+- `mygo.CurrentWindow()` returns the window whose native UI runs: the one
+  whose view is being made, or whose event handler, effect or timer runs
+  (a flyout's own window in a flyout), focused or not. A component deep in
+  a view finds its window with it, to parent a dialog to it or close it:
+  `ui.Button("Close").OnClick(func() { mygo.CurrentWindow().Close() })`.
+  Outside native UI, and on other goroutines, it returns nil.
 - `mygo.CallerWindow(ctx)` returns the window whose page called a bound
   method, and `mygo.CallerPage(ctx)` the page: the window's, or that of a
   web view in a window of native UI ([Web view](ui/web-view.md)). Given
@@ -1591,6 +1693,12 @@ if err := mygo.Theme.SetGTKCSS(flatFrame); err != nil {
 - GTK takes the sheet at the user's priority
   (`GTK_STYLE_PROVIDER_PRIORITY_USER`): its rules win over the theme's,
   MyGo's own and those of the user's `~/.config/gtk-4.0/gtk.css`.
+- While the app sets light or dark (`Theme.SetSource`) and the colors of
+  the user's `gtk.css` are the other appearance's, as KDE's `colors.css`
+  names Breeze's for the desktop's scheme, the colors the theme names for
+  the app's appearance come above them. Where the appearances match, the
+  desktop's colors stay. The user's other rules stay too, and the app's
+  sheet still wins.
 - Another call replaces the sheet, as a switch of the app's theme does, and
   `""` removes it. A sheet that does not parse returns GTK's error, with
   where it is, and the sheet set before stays.
@@ -1611,3 +1719,9 @@ background, under a compositing window manager or on Wayland.
 `win.NativeHandle()` returns the native window, an `NSWindow*` on macOS, a
 `GtkWindow*` on Linux and an `HWND` on Windows, for APIs MyGo does not
 cover. Call native APIs on the main thread with `mygo.RunOnMain`.
+
+`win.Page().NativeHandle()` returns the web view showing the page, a
+`WKWebView*` on macOS, a `WebKitWebView*` on Linux and an `ICoreWebView2*`
+on Windows (0 on phones and in browsers), for what MyGo does not wrap, as
+WebView2's `CallDevToolsProtocolMethod`. MyGo owns it: don't release it or
+keep it past the window's close.

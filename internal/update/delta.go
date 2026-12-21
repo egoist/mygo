@@ -1,8 +1,11 @@
 package update
 
 import (
+	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/flate"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -14,6 +17,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
 )
 
 // Delta updates, as Sparkle's: a delta turns the app of an earlier version
@@ -32,6 +38,13 @@ import (
 // then downloads the archive.
 
 const deltaMagic = "mygo delta 1\n"
+
+// NewGzipReader creates a gzip reader when unpacking archives to make deltas.
+// Defaults to the standard library; cmd/mygo registers a faster decoder
+// so built apps do not link it.
+var NewGzipReader = func(r io.Reader) (io.ReadCloser, error) {
+	return gzip.NewReader(r)
+}
 
 type deltaIndex struct {
 	// From and Version are the versions of the app the delta updates and
@@ -61,8 +74,8 @@ type deltaEntry struct {
 func (e *deltaEntry) isFile() bool { return !e.Dir && e.Link == "" }
 
 // maxDiff is the size of the largest files that deltas patch: making the
-// patch takes about ten times as much memory. Larger files that changed
-// are included whole.
+// patch takes about fifteen times as much memory. Larger files that
+// changed are included whole.
 const maxDiff = 256 << 20
 
 // stapledTicket is where stapling writes the notarization ticket of an app
@@ -71,128 +84,500 @@ const maxDiff = 256 << 20
 // so deltas include it whole, never as a copy or patch of the old app's.
 const stapledTicket = "Contents/CodeResources"
 
-// WriteDelta writes the delta that turns the app in oldDir, of version from,
-// into the app in newDir, of version to: the entries of newDir, or all of
-// it when entries is nil.
-func WriteDelta(w io.Writer, from, to, oldDir, newDir string, entries []string) error {
-	// The files of the old app, and the first of each content.
-	type oldFile struct {
-		sum  string // SHA-256
-		size int64
+type targetFile struct {
+	entry         deltaEntry
+	data          []byte
+	mu            sync.Mutex
+	fullBlob      []byte
+	hasFullBlob   bool
+	minKnownLimit int
+}
+
+// deflatedSmaller returns the DEFLATE-compressed file and true if its size is
+// strictly smaller than limit (or always when limit <= 0), caching results
+// across deltas sharing the same DeltaTarget.
+func (f *targetFile) deflatedSmaller(limit int) ([]byte, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.hasFullBlob {
+		if limit <= 0 || len(f.fullBlob) < limit {
+			return f.fullBlob, true
+		}
+		return nil, false
 	}
-	old := map[string]oldFile{}
-	bySum := map[string]string{}
-	err := filepath.WalkDir(oldDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		// The FileList too is included whole: the updater rewrites the
-		// installed app's, which may then differ from the archive's.
-		if rel := relPath(oldDir, p); rel == stapledTicket || rel == FileList {
-			return nil
-		}
-		f, err := os.Open(p)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		h := sha256.New()
-		size, err := io.Copy(h, f)
-		if err != nil {
-			return err
-		}
-		rel, sum := relPath(oldDir, p), hex.EncodeToString(h.Sum(nil))
-		old[rel] = oldFile{sum, size}
-		if _, ok := bySum[sum]; !ok {
-			bySum[sum] = rel
-		}
-		return nil
-	})
-	if err != nil {
-		return err
+	if limit > 0 && f.minKnownLimit >= limit {
+		return nil, false
 	}
+	// When probing a large file, check slightly past limit (up to 2x) so
+	// concurrent deltas with slightly larger patches reuse the lower bound
+	// without re-compressing the file prefix.
+	probeLimit := limit
+	if limit > 0 && len(f.data) > 64<<10 && limit*2 < len(f.data)/2 {
+		probeLimit = limit * 2
+	}
+	blob, ok := deflateLimit(f.data, probeLimit)
+	if ok {
+		f.fullBlob = blob
+		f.hasFullBlob = true
+		if limit <= 0 || len(blob) < limit {
+			return blob, true
+		}
+		return nil, false
+	}
+	if probeLimit > f.minKnownLimit {
+		f.minKnownLimit = probeLimit
+	}
+	return nil, false
+}
+
+// DeltaTarget holds the pre-loaded tree of the new app version so that
+// multiple deltas from different earlier versions can be built concurrently
+// without repeatedly reading, hashing, or compressing the new files.
+type DeltaTarget struct {
+	version    string
+	entries    []*targetFile
+	byPath     map[string]*targetFile
+	sizeExists map[int64]bool
+}
+
+// LoadDeltaTarget reads the app tree of version to in newDir (the named
+// entries, or all of newDir when entries is nil) into a reusable DeltaTarget.
+func LoadDeltaTarget(to, newDir string, entries []string, executables ...string) (*DeltaTarget, error) {
 	if entries == nil {
 		all, err := os.ReadDir(newDir)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, e := range all {
 			entries = append(entries, e.Name())
 		}
 	}
 
-	index := deltaIndex{From: from, Version: to}
-	var data [][]byte
+	t := &DeltaTarget{
+		version:    to,
+		byPath:     map[string]*targetFile{},
+		sizeExists: map[int64]bool{},
+	}
+	type fileTask struct {
+		tf   *targetFile
+		path string
+		perm fs.FileMode
+	}
+	var fileTasks []fileTask
+
 	for _, top := range entries {
 		err := filepath.WalkDir(filepath.Join(newDir, top), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			e := deltaEntry{Path: relPath(newDir, p)}
+			tf := &targetFile{entry: deltaEntry{Path: relPath(newDir, p)}}
 			switch {
 			case d.IsDir():
-				e.Dir = true
+				tf.entry.Dir = true
 			case d.Type()&fs.ModeSymlink != 0:
-				if e.Link, err = os.Readlink(p); err != nil {
+				link, err := os.Readlink(p)
+				if err != nil {
 					return err
 				}
-				e.Link = filepath.ToSlash(e.Link)
+				tf.entry.Link = filepath.ToSlash(link)
 			case d.Type().IsRegular():
 				info, err := d.Info()
 				if err != nil {
 					return err
 				}
-				b, err := os.ReadFile(p)
-				if err != nil {
-					return err
-				}
-				sum := sha256.Sum256(b)
-				e.Mode, e.Size, e.SHA256 = uint32(info.Mode().Perm()), int64(len(b)), hex.EncodeToString(sum[:])
-				o := old[e.Path]
-				if o.sum == e.SHA256 {
-					e.From = e.Path
-				} else if src, ok := bySum[e.SHA256]; ok {
-					e.From = src // moved, or copied
-				} else {
-					blob := deflate(b)
-					if o.size > 0 && o.size <= maxDiff && len(b) <= maxDiff {
-						prev, err := os.ReadFile(filepath.Join(oldDir, filepath.FromSlash(e.Path)))
-						if err != nil {
-							return err
-						}
-						if patch := Diff(prev, b); len(patch) < len(blob) {
-							e.From, blob = e.Path, patch
-						}
-					}
-					e.Data = int64(len(blob))
-					data = append(data, blob)
-				}
+				fileTasks = append(fileTasks, fileTask{tf: tf, path: p, perm: info.Mode().Perm()})
 			default:
 				return fmt.Errorf("%s is not a file, directory or link", p)
 			}
-			index.Entries = append(index.Entries, e)
+			t.entries = append(t.entries, tf)
 			return nil
 		})
 		if err != nil {
+			return nil, err
+		}
+	}
+
+	readOne := func(task fileTask) error {
+		b, err := os.ReadFile(task.path)
+		if err != nil {
 			return err
 		}
+		sum := sha256.Sum256(b)
+		mode := archiveFileMode(task.tf.entry.Path, task.perm, executables)
+		task.tf.entry.Mode = uint32(mode)
+		task.tf.entry.Size = int64(len(b))
+		task.tf.entry.SHA256 = hex.EncodeToString(sum[:])
+		task.tf.data = b
+		return nil
+	}
+
+	if len(fileTasks) <= 1 {
+		for _, task := range fileTasks {
+			if err := readOne(task); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		workers := min(len(fileTasks), runtime.GOMAXPROCS(0))
+		ch := make(chan fileTask, len(fileTasks))
+		for _, task := range fileTasks {
+			ch <- task
+		}
+		close(ch)
+		var (
+			wg       sync.WaitGroup
+			errMu    sync.Mutex
+			firstErr error
+		)
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for task := range ch {
+					if err := readOne(task); err != nil {
+						errMu.Lock()
+						if firstErr == nil {
+							firstErr = err
+						}
+						errMu.Unlock()
+						return
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		if firstErr != nil {
+			return nil, firstErr
+		}
+	}
+
+	for _, task := range fileTasks {
+		t.byPath[task.tf.entry.Path] = task.tf
+		t.sizeExists[task.tf.entry.Size] = true
+	}
+	return t, nil
+}
+
+type oldFileEntry struct {
+	sum  string // SHA-256 hex, empty if no new file shares this size
+	size int64
+	data []byte // populated only when needed for Diff
+	path string // on-disk path when loaded from a directory without preloading
+}
+
+// OldTree holds the indexed regular files of an earlier app version.
+type OldTree struct {
+	files map[string]oldFileEntry
+	bySum map[string]string
+}
+
+func loadOldTreeFromDir(oldDir string, target *DeltaTarget) (*OldTree, error) {
+	old := &OldTree{
+		files: map[string]oldFileEntry{},
+		bySum: map[string]string{},
+	}
+	err := filepath.WalkDir(oldDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		// The FileList too is included whole: the updater rewrites the
+		// installed app's, which may then differ from the archive's.
+		rel := relPath(oldDir, p)
+		if rel == stapledTicket || rel == FileList {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		size := info.Size()
+		var sumHex string
+		if target == nil || target.sizeExists[size] {
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			h := sha256.New()
+			size, err = io.Copy(h, f)
+			f.Close()
+			if err != nil {
+				return err
+			}
+			sumHex = hex.EncodeToString(h.Sum(nil))
+			if prev, ok := old.bySum[sumHex]; !ok || rel < prev {
+				old.bySum[sumHex] = rel
+			}
+		}
+		old.files[rel] = oldFileEntry{sum: sumHex, size: size, path: p}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return old, nil
+}
+
+// LoadOldTreeFromArchive reads an earlier version's .tar.gz update archive
+// directly into an OldTree in memory without extracting it to disk. When
+// bundle is true (macOS), the archive must hold a single top-level .app
+// directory whose prefix is stripped from entry paths.
+func LoadOldTreeFromArchive(r io.Reader, bundle bool, target *DeltaTarget) (*OldTree, error) {
+	gz, err := NewGzipReader(r)
+	if err != nil {
+		return nil, err
+	}
+	defer gz.Close()
+
+	tr := tar.NewReader(gz)
+	old := &OldTree{
+		files: map[string]oldFileEntry{},
+		bySum: map[string]string{},
+	}
+	var (
+		written     int64
+		bundleName  string
+		bundleIsDir bool
+		topNames    = map[string]struct{}{}
+	)
+
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		name := path.Clean(hdr.Name)
+		if !fs.ValidPath(name) || name == "." {
+			return nil, fmt.Errorf("invalid path in update archive: %q", hdr.Name)
+		}
+		top, rest, hasRest := strings.Cut(name, "/")
+		topNames[top] = struct{}{}
+		if bundle {
+			if len(topNames) > 1 || !strings.HasSuffix(top, ".app") {
+				return nil, errors.New("its archive holds no app bundle")
+			}
+			bundleName = top
+			if hasRest || hdr.Typeflag == tar.TypeDir {
+				bundleIsDir = true
+			}
+		}
+
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			continue
+		case tar.TypeSymlink:
+			resolved := path.Join(path.Dir(name), hdr.Linkname)
+			if path.IsAbs(hdr.Linkname) || !fs.ValidPath(resolved) {
+				return nil, fmt.Errorf("update archive link %q points outside the app", hdr.Name)
+			}
+			continue
+		case tar.TypeReg:
+		default:
+			return nil, fmt.Errorf("unsupported entry in update archive: %q", hdr.Name)
+		}
+
+		if hdr.Size < 0 || hdr.Size > MaxUnpackedSize-written {
+			return nil, fmt.Errorf("update archive unpacks to more than %d bytes", MaxUnpackedSize)
+		}
+		written += hdr.Size
+
+		rel := name
+		if bundle {
+			if !hasRest {
+				return nil, errors.New("its archive holds no app bundle")
+			}
+			rel = rest
+		}
+		if rel == stapledTicket || rel == FileList {
+			continue
+		}
+
+		needHash := target == nil || target.sizeExists[hdr.Size]
+		tf := target.byPath[rel]
+		needData := tf != nil && hdr.Size > 0 && hdr.Size <= maxDiff && tf.entry.Size <= maxDiff
+
+		if needData {
+			buf := make([]byte, hdr.Size)
+			if _, err := io.ReadFull(tr, buf); err != nil {
+				return nil, err
+			}
+			var sumHex string
+			if needHash {
+				sum := sha256.Sum256(buf)
+				sumHex = hex.EncodeToString(sum[:])
+				if prev, ok := old.bySum[sumHex]; !ok || rel < prev {
+					old.bySum[sumHex] = rel
+				}
+				if tf.entry.SHA256 == sumHex {
+					// Identical file: no diff needed, release the buffer immediately.
+					buf = nil
+				}
+			}
+			old.files[rel] = oldFileEntry{sum: sumHex, size: hdr.Size, data: buf}
+		} else if needHash {
+			h := sha256.New()
+			if _, err := io.Copy(h, tr); err != nil {
+				return nil, err
+			}
+			sumHex := hex.EncodeToString(h.Sum(nil))
+			if prev, ok := old.bySum[sumHex]; !ok || rel < prev {
+				old.bySum[sumHex] = rel
+			}
+			old.files[rel] = oldFileEntry{sum: sumHex, size: hdr.Size}
+		} else if tf != nil {
+			old.files[rel] = oldFileEntry{size: hdr.Size}
+		}
+	}
+
+	if bundle && (len(topNames) != 1 || !bundleIsDir || !strings.HasSuffix(bundleName, ".app")) {
+		return nil, errors.New("its archive holds no app bundle")
+	}
+	return old, nil
+}
+
+// WriteDelta writes to w the delta turning old (of version from) into t.
+func (t *DeltaTarget) WriteDelta(w io.Writer, from string, old *OldTree) error {
+	index := deltaIndex{
+		From:    from,
+		Version: t.version,
+		Entries: make([]deltaEntry, len(t.entries)),
+	}
+	type blobJob struct {
+		entryIdx int
+		tf       *targetFile
+		o        oldFileEntry
+	}
+	var jobs []blobJob
+
+	for i, tf := range t.entries {
+		e := tf.entry
+		if e.isFile() {
+			o := old.files[e.Path]
+			if o.sum != "" && o.sum == e.SHA256 {
+				e.From = e.Path
+			} else if src, ok := old.bySum[e.SHA256]; ok {
+				e.From = src // moved, or copied
+			} else {
+				jobs = append(jobs, blobJob{entryIdx: i, tf: tf, o: o})
+			}
+		}
+		index.Entries[i] = e
+	}
+
+	blobs := make([][]byte, len(jobs))
+	fromPaths := make([]string, len(jobs))
+
+	runJob := func(j int) error {
+		job := jobs[j]
+		tf := job.tf
+		o := job.o
+		if o.size > 0 && o.size <= maxDiff && len(tf.data) <= maxDiff {
+			prev := o.data
+			if prev == nil && o.path != "" {
+				var err error
+				prev, err = os.ReadFile(o.path)
+				if err != nil {
+					return err
+				}
+			}
+			if prev != nil {
+				patch := Diff(prev, tf.data)
+				if blob, smaller := tf.deflatedSmaller(len(patch)); smaller {
+					blobs[j] = blob
+				} else {
+					fromPaths[j] = tf.entry.Path
+					blobs[j] = patch
+				}
+				return nil
+			}
+		}
+		blob, _ := tf.deflatedSmaller(0)
+		blobs[j] = blob
+		return nil
+	}
+
+	if len(jobs) <= 1 {
+		for j := range jobs {
+			if err := runJob(j); err != nil {
+				return err
+			}
+		}
+	} else {
+		workers := min(len(jobs), runtime.GOMAXPROCS(0))
+		ch := make(chan int, len(jobs))
+		for j := range jobs {
+			ch <- j
+		}
+		close(ch)
+		var (
+			wg       sync.WaitGroup
+			errMu    sync.Mutex
+			firstErr error
+		)
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for j := range ch {
+					if err := runJob(j); err != nil {
+						errMu.Lock()
+						if firstErr == nil {
+							firstErr = err
+						}
+						errMu.Unlock()
+						return
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		if firstErr != nil {
+			return firstErr
+		}
+	}
+
+	for j, job := range jobs {
+		index.Entries[job.entryIdx].From = fromPaths[j]
+		index.Entries[job.entryIdx].Data = int64(len(blobs[j]))
 	}
 
 	js, err := json.Marshal(index)
 	if err != nil {
 		return err
 	}
-	js = deflate(js)
+	js = deflateChunk(js, flate.BestCompression, true)
+	bw := bufio.NewWriterSize(w, 64<<10)
 	head := binary.AppendUvarint([]byte(deltaMagic), uint64(len(js)))
-	if _, err := w.Write(append(head, js...)); err != nil {
+	if _, err := bw.Write(head); err != nil {
 		return err
 	}
-	for _, b := range data {
-		if _, err := w.Write(b); err != nil {
+	if _, err := bw.Write(js); err != nil {
+		return err
+	}
+	for _, b := range blobs {
+		if _, err := bw.Write(b); err != nil {
 			return err
 		}
 	}
-	return nil
+	return bw.Flush()
+}
+
+// WriteDelta writes the delta that turns the app in oldDir, of version from,
+// into the app in newDir, of version to: the entries of newDir, or all of
+// it when entries is nil. The names in executables are regular files that
+// get mode 0755 whatever their mode on disk, as in WriteArchive.
+func WriteDelta(w io.Writer, from, to, oldDir, newDir string, entries []string, executables ...string) error {
+	target, err := LoadDeltaTarget(to, newDir, entries, executables...)
+	if err != nil {
+		return err
+	}
+	old, err := loadOldTreeFromDir(oldDir, target)
+	if err != nil {
+		return err
+	}
+	return target.WriteDelta(w, from, old)
 }
 
 func relPath(dir, p string) string {
