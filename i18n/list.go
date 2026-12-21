@@ -116,8 +116,10 @@ func (f *ListFormatter) Format(items []string) string {
 		p := f.ending(f.patterns[0], items[1])
 		return p.before + items[0] + p.between + items[1] + p.after
 	case 3:
-		l := f.layout(items)
-		return l.before + items[0] + l.first + items[1] + l.last + items[2] + l.after
+		// Concatenate the pattern pieces directly for a short plain-text list.
+		start, end := f.patterns[1], f.ending(f.patterns[3], items[2])
+		return end.before + start.before + items[0] + start.between + items[1] +
+			start.after + end.between + items[2] + end.after
 	}
 	l := f.layout(items)
 	n := len(l.before) + len(l.after) + len(l.first) + len(l.second) + len(l.last) +
