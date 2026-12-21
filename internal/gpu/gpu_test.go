@@ -543,9 +543,19 @@ func TestShaderClipsDrawAsTheClipsTheyReplace(t *testing.T) {
 	// the CPU renderer: the sidebar, the toolbar and the pane in
 	// gputest.ContinuousCornerClipScene keep the curves of the corners
 	// they reach into, continuous corners cut by a pane keeping their
-	// shape (#1511), as gputest.CornerClipScene's circular ones do.
-	for name, s := range map[string]*scene.Scene{"continuous": gputest.ContinuousCornerClipScene(), "circular": gputest.CornerClipScene()} {
+	// shape (#1511), as gputest.CornerClipScene's circular ones do. The
+	// clips of gputest.NestedClipsScene, which leave the scissor rectangle
+	// nothing to cut, draw within the frame's (sharedScissor, #3404): of
+	// those scenes, the ops drawn so are compared (the badge reaching out
+	// of its cell, cut to whole pixels by the cell's, is not).
+	scenes := map[string]*scene.Scene{"continuous": gputest.ContinuousCornerClipScene(), "circular": gputest.CornerClipScene()}
+	shared := map[string]bool{}
+	for _, c := range gputest.NestedClipsCases() {
+		scenes[c.Name], shared[c.Name] = c.Scene, true
+	}
+	for name, s := range scenes {
 		t.Run(name, func(t *testing.T) {
+			frame := Scissor{Right: int32(s.Width), Bottom: int32(s.Height)}
 			b := Builder{NoCull: true}
 			b.contClips = true // as SplitCorners has it, without its nine-patches
 			defer b.Release()
@@ -571,6 +581,9 @@ func TestShaderClipsDrawAsTheClipsTheyReplace(t *testing.T) {
 						sc = bt.Scissor
 					}
 				}
+				if shared[name] && sc != frame {
+					continue
+				}
 				in := ins[0]
 				for _, o := range ins[1:] {
 					if o.Clip != in.Clip || o.ClipRadii != in.ClipRadii || o.Transform1[3] != 0 {
@@ -582,9 +595,9 @@ func TestShaderClipsDrawAsTheClipsTheyReplace(t *testing.T) {
 					radii[k] = abs32(radii[k])
 				}
 				pop := scene.Op{Kind: scene.OpPopClip}
-				nested := &scene.Scene{Width: s.Width, Height: s.Height}
+				nested := &scene.Scene{Width: s.Width, Height: s.Height, MaskAtlas: s.MaskAtlas, Text: s.Text, Glyphs: s.Glyphs}
 				nested.Ops = append(append(append(nested.Ops, clips...), op), slices.Repeat([]scene.Op{pop}, len(clips))...)
-				shader := &scene.Scene{Width: s.Width, Height: s.Height, Ops: []scene.Op{
+				shader := &scene.Scene{Width: s.Width, Height: s.Height, MaskAtlas: s.MaskAtlas, Text: s.Text, Glyphs: s.Glyphs, Ops: []scene.Op{
 					{Kind: scene.OpPushClip, Rect: scene.Rect{X: in.Clip[0], Y: in.Clip[1], W: in.Clip[2], H: in.Clip[3]}, Radii: radii, Continuous: cont},
 					{Kind: scene.OpPushClip, Rect: scene.Rect{X: float32(sc.Left), Y: float32(sc.Top), W: float32(sc.Right - sc.Left), H: float32(sc.Bottom - sc.Top)}},
 					op, pop, pop,
@@ -805,6 +818,8 @@ func TestBandsCoverWhatDraws(t *testing.T) {
 			cases = append(cases, gputest.RingCase{Name: fmt.Sprint("shadow case ", i), Scene: gputest.ShadowPanelScene(c)})
 		}
 	}
+	// Short shapes, drawn without bands across their corners.
+	cases = append(cases, gputest.RingCase{Name: "panes", Scene: gputest.PanesScene()})
 	for _, c := range cases {
 		var split, whole Builder
 		whole.NoRingSplit, whole.NoShadowSplit = true, true
@@ -990,6 +1005,29 @@ func TestBatchClasses(t *testing.T) {
 	}
 }
 
+// TestTransformedImageSeparateBatch checks that a large transformed OpImage
+// stays in its own batch rather than merging with an adjacent transformed
+// OpFill in the same clip, so renderers can run a specialized image shader.
+func TestTransformedImageSeparateBatch(t *testing.T) {
+	img := scene.NewImageRGBA(4, 4, make([]byte, 64))
+	s := &scene.Scene{
+		Width:  400,
+		Height: 400,
+		Ops: []scene.Op{
+			{Kind: scene.OpFill, Rect: scene.Rect{X: 0, Y: 0, W: 200, H: 200}, Color: scene.Color{R: 255, A: 255}, Transform: scene.Scaling(1.05, 1.05)},
+			{Kind: scene.OpImage, Rect: scene.Rect{X: 0, Y: 0, W: 300, H: 300}, Image: img, Src: scene.Rect{W: 4, H: 4}, Transform: scene.Scaling(1, 1.08)},
+		},
+	}
+	b := Builder{Classes: true}
+	b.Build(s, func(*scene.Image) uintptr { return 7 })
+	if len(b.Batches) != 2 {
+		t.Fatalf("got %d batches, want 2: %+v", len(b.Batches), b.Batches)
+	}
+	if b.Batches[0].Image != 0 || b.Batches[1].Image != 7 {
+		t.Errorf("batches images = (%d, %d), want (0, 7)", b.Batches[0].Image, b.Batches[1].Image)
+	}
+}
+
 // TestJoinBatches checks that runs of small batches of other classes join
 // into one batch holding their classes, that batches covering many pixels
 // keep theirs, and that batches drawing with other state stay apart.
@@ -1007,9 +1045,10 @@ func TestJoinBatches(t *testing.T) {
 	s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: 0, Y: 50, W: 300, H: 200}, Color: scene.Color{G: 200, A: 200}},
 		scene.Op{Kind: scene.OpFill, Rect: box(10, 60), Color: red, Border: scene.Uniform(1), BorderColor: red},
 		scene.Op{Kind: scene.OpShadow, Rect: box(40, 60), Color: scene.Color{A: 60}, Blur: 4},
-		// A clip: another scissor rectangle.
-		scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{X: 100, Y: 100, W: 50, H: 50}},
-		scene.Op{Kind: scene.OpFill, Rect: box(110, 110), Color: red},
+		// A clip reaching out of the frame and cutting the fill: another
+		// scissor rectangle.
+		scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{X: 380, Y: 100, W: 50, H: 50}},
+		scene.Op{Kind: scene.OpFill, Rect: box(370, 110), Color: red},
 		scene.Op{Kind: scene.OpPopClip},
 		// A transformed fill joins as the general class: every path.
 		scene.Op{Kind: scene.OpFill, Rect: box(200, 60), Color: red},
@@ -1492,5 +1531,79 @@ func TestMovedClipStaysInTheShader(t *testing.T) {
 	}
 	if in := b.Instances[0]; in.Transform1[3] != 0 || in.Clip != [4]float32{20, 57.5, 200, 100} {
 		t.Fatalf("clip %v, mask mode %v", in.Clip, in.Transform1[3])
+	}
+}
+
+// TestNestedClipsShareBatches checks that the clips of a card's cells, each
+// with a caption and a value in clips of their own, draw with the frame's
+// scissor rectangle, in a few batches rather than a batch or more each
+// (#3404): as they are, and scaled within the card's rounded clip, which
+// masks it. What reaches out of the clips around it (the badge), and the
+// content of the list, far larger than its clip, keep their clip's.
+func TestNestedClipsShareBatches(t *testing.T) {
+	for _, c := range gputest.NestedClipsCases() {
+		t.Run(c.Name, func(t *testing.T) {
+			// As OpenGL's renderer builds, with a shader for every class
+			// (Metal's and Direct3D's keep large fills of a class apart
+			// from glyphs, joinLast).
+			count := func(keep bool) (int, int) {
+				b := Builder{NoShareClips: keep}
+				defer b.Release()
+				b.Build(c.Scene, func(*scene.Image) uintptr { return 1 })
+				frame := 0
+				for _, bt := range b.Batches {
+					if bt.Scissor == (Scissor{Right: int32(c.Scene.Width), Bottom: int32(c.Scene.Height)}) {
+						frame++
+					}
+				}
+				return len(b.Batches), frame
+			}
+			kept, _ := count(true)
+			shared, frame := count(false)
+			t.Logf("%d batches, %d with their clips' scissor rectangles", shared, kept)
+			if shared*2 > kept || frame == 0 {
+				t.Errorf("%d batches (%d of the frame's), %d with their clips' scissor rectangles", shared, frame, kept)
+			}
+		})
+	}
+	// The badge and the list's content fill keep their clips'.
+	s := gputest.NestedClipsScene(1, false)
+	b := Builder{}
+	defer b.Release()
+	b.Build(s, func(*scene.Image) uintptr { return 1 })
+	frame := Scissor{Right: int32(s.Width), Bottom: int32(s.Height)}
+	for i, op := range s.Ops {
+		if op.Kind != scene.OpFill || (op.Rect.H != 4000 && op.Rect.H != 24) || b.OpStart[i] == b.OpStart[i+1] {
+			continue
+		}
+		for _, bt := range b.Batches {
+			if bt.Start <= int(b.OpStart[i]) && int(b.OpStart[i]) < bt.Start+bt.Count && bt.Scissor == frame {
+				t.Errorf("op %d (%v) drew within the frame's scissor rectangle", i, op.Rect)
+			}
+		}
+	}
+}
+
+// TestShapeGlyphsTakeNoTextCorrection: the instances of a shape's mask
+// (scene.Glyph.Shape) carry none of the gamma and contrast that correct
+// text, which the instances of a glyph beside it carry (#3692).
+func TestShapeGlyphsTakeNoTextCorrection(t *testing.T) {
+	text := scene.TextParams{GammaRatios: scene.GammaRatios(1.8), Contrast: 1, SubpixelContrast: 0.5}
+	g := scene.Glyph{X: 2, Y: 2, W: 8, H: 8, UW: 8, VH: 8, Color: scene.Color{R: 30, G: 100, B: 220, A: 255}, Thin: true}
+	shape := g
+	shape.X, shape.Shape = 20, true
+	s := &scene.Scene{Width: 40, Height: 20, MaskAtlas: scene.NewAtlas(1, 16, 16), Text: text,
+		Glyphs: []scene.Glyph{g, shape}, Ops: []scene.Op{{Kind: scene.OpGlyphs, Start: 0, End: 2}}}
+	var b Builder
+	defer b.Release()
+	b.Build(s, func(*scene.Image) uintptr { return 1 })
+	if len(b.Instances) != 2 {
+		t.Fatalf("%d instances, want 2", len(b.Instances))
+	}
+	if in := b.Instances[0]; in.Radii != text.GammaRatios || in.Inner[0] != text.Contrast || in.Inner[1] != scene.ThinBoost {
+		t.Errorf("the glyph's correction is %v %v", in.Radii, in.Inner)
+	}
+	if in := b.Instances[1]; in.Radii != [4]float32{} || in.Inner != [4]float32{} {
+		t.Errorf("the shape's correction is %v %v, want none", in.Radii, in.Inner)
 	}
 }
