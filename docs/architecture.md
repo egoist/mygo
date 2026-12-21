@@ -3556,24 +3556,31 @@ closed window is retained.
   handler makes the first finger the mouse), and on Windows the surface
   takes a finger's `WM_POINTER` messages (`GetPointerType` `PT_TOUCH`,
   `fingerMessage` in `pointer.go`), of which `DefWindowProc` would make
-  the mouse. Both give them to `platform.TouchGesture`
+  the mouse. Linux gives them to `platform.TouchGesture`
   (`internal/platform/touch.go`), which turns them into what the mouse
   and a touchpad do: a tap clicks where it landed, held still half a
-  second it right-clicks, as Windows's press and hold; a finger moving
-  past 8 DIPs scrolls (`Precise`) the content under it along with it,
-  and two fingers zoom (`PointerZoom`) between them and scroll as their
-  midpoint moves. On Linux button and motion events from a touchscreen
-  are dropped once the area has had touches; on Windows the taken
-  messages make none. Windows leaves to `DefWindowProc` a finger landing
-  on an embedded web view, which gets the mouse it makes, and one
-  landing on a drag region of a title bar the content draws, whose press
-  moves the window (`StartDrag`), which a tap, pressing only as the
-  finger lifts, could not: the surface asks the content as the finger
-  lands (`platform.DragRegionAt`), which answers as `pointerDown` would
-  find a press there (`engine.dragRegionAt`), but no for a drag region
-  in or of a scroll container that can scroll, which the finger scrolls.
-  A Windows finger's `WM_POINTERCAPTURECHANGED` ends it as a cancel
-  does.
+  second it right-clicks; a finger moving past 8 DIPs scrolls
+  (`Precise`) the content under it along with it, and two fingers zoom
+  (`PointerZoom`) between them and scroll as their midpoint moves.
+  Windows sends them as phones and browsers do: the first finger is the
+  pointer, its `PointerDown`, `PointerMove` and `PointerUp` marked
+  `Touch: true`, and two zoom (`PointerZoom`), ending the first's press
+  as canceled. ui follows them with its touch engine (`ui/touch.go`),
+  which pans, flings and long-presses, and leaves a slider to scrub; a
+  window makes it as the first finger lands (`touchOnDemand`, set in
+  `ui/touch_windows.go`), so that macOS and Linux apps link none of it
+  and Windows windows keep the desktop's ways until a finger comes. On
+  Linux button and motion events from a touchscreen are dropped once the
+  area has had touches; on Windows the taken messages make none. Windows
+  leaves to `DefWindowProc` a finger landing on an embedded web view,
+  which gets the mouse it makes, and one landing on a drag region of a
+  title bar the content draws, whose press moves the window
+  (`StartDrag`): the surface asks the content as the finger lands
+  (`platform.DragRegionAt`), which answers as `pointerDown` would find a
+  press there (`engine.dragRegionAt`), but no for a drag region in or of
+  a scroll container that can scroll, which the finger scrolls. A
+  Windows finger's `WM_POINTERCAPTURECHANGED` ends its press as
+  canceled (`PointerUp` with `Canceled`, then `PointerLeave`).
 - **Assistive technology.** Once it asks for a surface's content, the
   backend sends `AccessibilityOn`, and after each frame the engine
   describes the window (`ui/access.go`) as a `platform.AccessTree`: nodes
@@ -7152,6 +7159,7 @@ fails the publish job with a 404, and the packages after it still go out.
 | replacing a document's file | `-[NSFileManager replaceItemAtURL:withItemAtURL:…]` (permissions, dates, extended attributes, ACLs, identity) | rename after `chmod` and `lchown` to the target's | `ReplaceFileW`, retried on sharing violations; when it stops halfway, having removed the target, the replacement is renamed into place |
 | recent documents | `noteNewRecentDocumentURL:` / `clearRecentDocuments:` of the shared `NSDocumentController` (the Dock menu) | `gtk_recent_manager_add_item`, removing the items of `g_get_application_name()` | `SHAddToRecentDocs` (`SHARD_PATHW`), `IApplicationDestinations::RemoveAllDestinations`; the process keeps the AppUserModelID the shell derives from its path, which the installer's shortcuts have too |
 | jump list | ignored | ignored | `ICustomDestinationList`, committed whole from what `App.JumpList` keeps: the Recent category, `AddUserTasks` with an `IShellLinkW` per task (`PKEY_Title`, description, working directory, arguments quoted with `syscall.EscapeArg`), `CommitList` |
+| share sheet (`Window.Share`, through `platform.Sharer`, which only it asserts) | `NSSharingServicePicker` of NSStrings and NSURLs, shown from the anchor in the content view | none: `ErrUnsupported` | `IDataTransferManagerInterop` of the window: `ShowShareUIForWindow`, with an agile `DataRequested` delegate that fills the `DataPackage` (title, `SetText`, `SetWebLink`, `SetStorageItemsReadOnly` of an `IIterable<IStorageItem>` MyGo implements, of StorageFiles and StorageFolders made on an MTA thread first) |
 | Dock menu | `applicationDockMenu:` | ignored | ignored |
 | PrintToPDF | `printOperationWithPrintInfo:` save job (`NSJobSavingURL`), fit to width; the core rewrites the radicals the text names to the ideographs the fonts draw (`pdf_text.go`) | `WebKitPrintOperation` to GTK's "Print to File" | DevTools `Page.printToPDF` |
 | power events | NSWorkspace sleep/wake, `com.apple.screenIsLocked` distributed notifications | logind `PrepareForSleep` (system bus), screen saver `ActiveChanged` (GNOME, freedesktop) | `WM_POWERBROADCAST`, `WM_WTSSESSION_CHANGE` |

@@ -152,19 +152,7 @@ type autoClient struct {
 
 func (c *autoClient) call(method string, params any) map[string]any {
 	c.t.Helper()
-	c.id++
-	req := map[string]any{"id": c.id, "method": method}
-	if params != nil {
-		req["params"] = params
-	}
-	b, err := json.Marshal(req)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	b = append(b, '\n')
-	if _, err := c.conn.Write(b); err != nil {
-		c.t.Fatalf("%s write: %v", method, err)
-	}
+	c.send(method, params)
 	line, err := c.r.ReadBytes('\n')
 	if err != nil {
 		c.t.Fatalf("%s read: %v", method, err)
@@ -178,6 +166,24 @@ func (c *autoClient) call(method string, params any) map[string]any {
 	}
 	res, _ := resp["result"].(map[string]any)
 	return res
+}
+
+// send writes a request without reading its answer.
+func (c *autoClient) send(method string, params any) {
+	c.t.Helper()
+	c.id++
+	req := map[string]any{"id": c.id, "method": method}
+	if params != nil {
+		req["params"] = params
+	}
+	b, err := json.Marshal(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	b = append(b, '\n')
+	if _, err := c.conn.Write(b); err != nil {
+		c.t.Fatalf("%s write: %v", method, err)
+	}
 }
 
 func hasNodeLabel(tree map[string]any, want string) bool {
@@ -287,8 +293,9 @@ func TestInstallHeadlessAutomation(t *testing.T) {
 		t.Fatalf("capture size = %dx%d, want 320x240", b.Dx(), b.Dy())
 	}
 
-	// Trigger App.Quit via UI and verify App.Run returns cleanly.
-	cli.call("act", map[string]any{"key": "quit", "action": "press"})
+	// Trigger App.Quit via UI and verify App.Run returns cleanly. The app
+	// may quit before it answers, so the answer is not waited for.
+	cli.send("act", map[string]any{"key": "quit", "action": "press"})
 	conn.Close()
 
 	err = <-exited
