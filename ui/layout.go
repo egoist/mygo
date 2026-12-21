@@ -29,6 +29,9 @@ func (e *engine) layout() {
 	e.pass++
 	moved := e.moved
 	defer func() {
+		if e.insets.Top > 0 && (e.moved != moved || e.resized) {
+			e.extendUnderTop()
+		}
 		if e.insets.Bottom > 0 && (e.moved != moved || e.resized) {
 			e.extendUnderBottom()
 		}
@@ -844,11 +847,14 @@ func (e *engine) relaid(id nodeID) {
 }
 
 // baselineOf returns how far below the top of id, as laid out, its first
-// baseline is, as CSS's: that of its first line of text, or of its first
-// child in the flow (in a row, of the first aligned by its baseline),
-// which a child without one takes from its bottom; false for an element
-// with neither text nor children.
+// baseline is, as CSS's: the one it declares (Element.Baseline), that of
+// its first line of text, or of its first child in the flow (in a row, of
+// the first aligned by its baseline), which a child without one takes
+// from its bottom; false for an element with none of those.
 func (e *engine) baselineOf(id nodeID) (float32, bool) {
+	if x := e.ext[id]; x != nil && x.hasBaseline {
+		return x.ownBaseline, true
+	}
 	n := e.n(id)
 	s := e.style(id)
 	if n.kind == kindText {
@@ -962,15 +968,8 @@ func (e *engine) collapseBox(id nodeID, row bool, main float32) {
 // hit testing share it.
 func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 	st := e.paintStyle(id)
-	if p := &st.Pose; st.BackfaceHidden && (p.RotateX != 0 || p.RotateY != 0 || st.Transforms != nil) {
-		// Its front faces away from the viewer: its normal, turned by
-		// RotateX and RotateY, points away; or its Transforms turn it
-		// away, which the Pose may turn back.
-		_, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
-		_, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
-		if (cx*cy < -1e-9) != transformsFaceAway(st) {
-			return Rect{box.X, box.Y, 0, 0}, true
-		}
+	if backTurned(st) {
+		return Rect{box.X, box.Y, 0, 0}, true
 	}
 	if e.n(id).flags&flagMoving != 0 {
 		m := e.ext[id].motion
@@ -983,6 +982,20 @@ func (e *engine) visiblePart(id nodeID, box Rect) (Rect, bool) {
 		return Rect{box.X, box.Y, 0, 0}, true
 	}
 	return box, false
+}
+
+// backTurned reports whether st hides its back (s.BackfaceHidden) and
+// its pose turns it to the viewer: its normal, turned by RotateX and
+// RotateY, points away; or its Transforms turn it away, which the Pose
+// may turn back.
+func backTurned(st *cstyle) bool {
+	p := &st.Pose
+	if !st.BackfaceHidden || p.RotateX == 0 && p.RotateY == 0 && st.Transforms == nil {
+		return false
+	}
+	_, cx := math.Sincos(float64(p.RotateX) * math.Pi / 180)
+	_, cy := math.Sincos(float64(p.RotateY) * math.Pi / 180)
+	return (cx*cy < -1e-9) != transformsFaceAway(st)
 }
 
 // place moves id to (x, y) in its flow parent, marking it to paint where
@@ -1024,6 +1037,15 @@ func (e *engine) clampScroll(id nodeID) {
 	n := e.n(id)
 	sx := max(min(x.scrollX, x.contentW-n.w), 0)
 	sy := max(min(x.scrollY, x.contentH-n.h), 0)
+	if x.followEnd {
+		// It showed its end as last laid out: it shows it still, in this
+		// frame, however much what it holds grew or it shrank.
+		end := max(x.contentH-n.h, 0)
+		if x.scrollY >= x.endY-0.5 {
+			sy = end
+		}
+		x.endY = end
+	}
 	if sx != x.scrollX || sy != x.scrollY {
 		x.scrollX, x.scrollY = sx, sy
 		e.moved++

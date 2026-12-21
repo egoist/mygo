@@ -99,8 +99,8 @@ func TestToolbarOverflow(t *testing.T) {
 		t.Errorf("the overflow button ends at %v, past the toolbar's %v", end, bar.X+bar.W)
 	}
 	// Assistive technology reads none of the controls hidden.
-	accessNode(t, tt.Access(), platform.RoleToolbar, "Tools")
-	for _, n := range tt.Access().Nodes {
+	accessNode(t, tt.accessTree(), platform.RoleToolbar, "Tools")
+	for _, n := range tt.accessTree().Nodes {
 		if n.Label == "Send" {
 			t.Errorf("assistive technology reads Send, hidden")
 		}
@@ -159,11 +159,13 @@ func TestToolbarOverflow(t *testing.T) {
 func TestSplitButtonInToolbar(t *testing.T) {
 	saved := 0
 	var group nodeID
+	var arrow Element
 	tt := NewTester(func() {
 		Toolbar(func() {
 			Button("A long button")
 			s := SplitButton("Save")
 			group = s.Group.id
+			arrow = s.Arrow
 			s.Button.OnClick(func() { saved++ })
 			s.Arrow.Menu(func(m *Menu) { m.Item("Save As…") })
 		}).Style(style.Width(170)).Label("Tools")
@@ -173,6 +175,14 @@ func TestSplitButtonInToolbar(t *testing.T) {
 	}
 	if hover := tt.e.style(group).Hover; hover == nil || hover.Background != style.Palette.SurfaceHover {
 		t.Errorf("hovered, the split button shows %+v", hover)
+	}
+	// The arrow keeps its segment's face and hover with its menu, not the
+	// line's.
+	if bg := tt.e.style(arrow.id).Background; bg.IsSet() {
+		t.Errorf("the arrow's face is %v", bg)
+	}
+	if hover := tt.e.style(arrow.id).Hover; hover == nil || hover.Background != style.Palette.SurfacePressed.Alpha(0.5) {
+		t.Errorf("hovered, the arrow shows %+v", hover)
 	}
 	if tt.HasText("Save") {
 		t.Fatal("the split button fits")

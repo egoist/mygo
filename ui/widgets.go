@@ -18,7 +18,7 @@ var (
 	buttonStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(
 			style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.NoShrink(true),
-			style.Padding(buttonPadY, buttonPadX), style.Radius(6),
+			style.Padding(buttonPadY, buttonPadX), themedRadius(6),
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 			style.Pressed(style.Background(style.Palette.SurfacePressed)),
@@ -77,6 +77,9 @@ func Checkbox(checked *Signal[bool], label string) Element {
 		Label(label)
 	// What a CheckboxGroup around it checks.
 	c.e.x(el.id).widget = checked
+	if checkboxMade != nil {
+		checkboxMade(c.e, el.id)
+	}
 	checkboxLook(c, el, func() CheckState {
 		if checked.Get() {
 			return CheckOn

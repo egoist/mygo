@@ -45,6 +45,8 @@ type NativeWebView = surface.WebView
 //	v, _ := win.NewWebView(mygo.WebViewOptions{})
 //	ui.OnCleanup(func() { v.Destroy() })
 //	ui.WebView(v)
+//
+// A Tester, having no window, shows a TestWebView in its place.
 func WebView(v NativeWebView) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(style.AlignSelf(style.Stretch))
@@ -106,7 +108,11 @@ func NativeView(v PlatformView) Element {
 // of a native module's interface that embeds native.View.
 type PlatformView interface {
 	// NativeView returns the view, an NSView* on macOS, or 0 once it is
-	// closed.
+	// closed. On Windows it is content DirectComposition shows (what
+	// IDCompositionVisual::SetContent takes: an IDXGISwapChain1 made with
+	// CreateSwapChainForComposition, which is scaled to the element, or an
+	// IDCompositionSurface), which the window holds a reference to while
+	// it shows it; the app draws it.
 	NativeView() uintptr
 }
 

@@ -57,7 +57,6 @@ var (
 	notifyVtbl [4]uintptr
 	engines    sync.Map // uint64 → *mfEngine
 	lastEngine atomic.Uint64
-	lastShared atomic.Uint64
 )
 
 type guid struct {
@@ -263,8 +262,9 @@ type mfEngine struct {
 	state     media.State
 	err       error
 	loop      bool
-	seekTo    time.Duration
-	seekSince time.Time // a seek not landed yet, until eventSeeked
+	seekTo     time.Duration
+	seekSince  time.Time // a seek not landed yet, until eventSeeked
+	seekActive bool      // seekTo is still the target if IsSeeking stays true after an earlier seek's eventSeeked
 	// landed tells a seek landed (eventSeeked) with no picture since
 	// it, for Frame to step to the picture there if the engine has none.
 	landed bool
@@ -413,6 +413,7 @@ func (e *mfEngine) event(event uint32, param1 uintptr, param2 uint32) {
 		e.state = media.Failed
 		e.err = fmt.Errorf("video: Media Foundation could not play the video (error %d, %#x)", param1, param2)
 	case eventEnded:
+		e.seekActive = false
 		if !e.loop {
 			e.state = media.Ended
 		}
@@ -597,7 +598,7 @@ func (e *mfEngine) newShared(f *sharedFrame, w, h int) bool {
 		return false
 	}
 	f.w, f.h = w, h
-	f.surface = &scene.Surface{Format: scene.SurfaceBGRA, Native: handle, NativeID: lastShared.Add(1)}
+	f.surface = &scene.Surface{Format: scene.SurfaceBGRA, Native: handle, NativeID: scene.NextNativeID()}
 	// The handle stays open while anything shows the surface: a renderer
 	// opens it as it first draws it.
 	runtime.AddCleanup(f.surface, func(h uintptr) { syscall.CloseHandle(syscall.Handle(h)) }, handle)
@@ -678,15 +679,30 @@ func (e *mfEngine) Duration() time.Duration {
 
 func (e *mfEngine) Position() time.Duration {
 	e.mu.Lock()
-	if !e.seekSince.IsZero() {
-		d := e.seekTo
-		e.mu.Unlock()
-		return d
-	}
+	seeking, active, to := !e.seekSince.IsZero(), e.seekActive, e.seekTo
 	e.mu.Unlock()
+	if seeking {
+		return to
+	}
+	if call(e.engine, engineIsSeeking) != 0 {
+		// Two seeks issued back to back fire eventSeeked for the first
+		// while the second is still in flight; GetCurrentTime reports 0
+		// while IsSeeking is true, even after the target frame arrived.
+		if active {
+			return to
+		}
+		return 0
+	}
 	d := callGetDouble(e.engine, engineGetCurrentTime)
 	if math.IsNaN(d) || d < 0 {
 		return 0
+	}
+	if active && call(e.engine, engineIsPaused) == 0 && math.Abs(d-to.Seconds()) < 0.25 {
+		e.mu.Lock()
+		if e.seekSince.IsZero() {
+			e.seekActive = false
+		}
+		e.mu.Unlock()
 	}
 	return time.Duration(d * float64(time.Second))
 }
@@ -712,7 +728,7 @@ func (e *mfEngine) seek(d time.Duration) {
 	if e.state == media.Ended {
 		e.state = media.Ready
 	}
-	e.seekTo, e.seekSince, e.landed = d, time.Now(), false
+	e.seekTo, e.seekSince, e.seekActive, e.landed = d, time.Now(), true, false
 	e.mu.Unlock()
 	e.pictured = false
 	callSetDouble(e.engine, engineSetCurrentTime, d.Seconds())
@@ -759,6 +775,17 @@ func (e *mfEngine) Close() error {
 	return nil
 }
 
+// NativePlayer returns the engine's IMFMediaEngine, or 0 once it is
+// closed.
+func (e *mfEngine) NativePlayer() uintptr {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return 0
+	}
+	return e.engine
+}
+
 func (e *mfEngine) release() {
 	free(&e.ex)
 	free(&e.engine)
@@ -776,3 +803,5 @@ func (e *mfEngine) release() {
 	free(&e.ctx)
 	free(&e.dev)
 }
+
+var _ media.NativePlayer = (*mfEngine)(nil)
