@@ -7,8 +7,19 @@ import (
 
 // run runs a command, and reports whether it did something.
 func (ed *editor) run(cmd Command) bool {
+	if !ed.o.folding && ed.o.diffSide == 0 {
+		// NoFolding: nothing new folds, what is folded can still unfold.
+		switch cmd {
+		case Fold, FoldAll, FoldRecursive, FoldSelection,
+			FoldLevel1, FoldLevel2, FoldLevel3, FoldLevel4, FoldLevel5, FoldLevel6, FoldLevel7, FoldLevel8, FoldLevel9:
+			return false
+		}
+	}
 	r := &ed.view.text
 	extra := ed.wordChars()
+	if step, ok := commandSteps[cmd]; ok {
+		defer ed.naming(step)()
+	}
 	switch cmd {
 	case MoveLeft, SelectLeft:
 		return ed.move(cmd == SelectLeft, func(s sel) int {
@@ -312,10 +323,7 @@ func (ed *editor) run(cmd Command) bool {
 	case Unfold:
 		return ed.unfoldAt(ed.primary().head, false)
 	case ToggleFold:
-		if !ed.unfoldAt(ed.primary().head, false) {
-			return ed.foldAt(ed.primary().head)
-		}
-		return true
+		return ed.unfoldAt(ed.primary().head, false) || ed.run(Fold)
 	case FoldAll:
 		return ed.foldLevel(0)
 	case UnfoldAll:
@@ -348,6 +356,11 @@ func (ed *editor) run(cmd Command) bool {
 			ed.find.query = t
 			ed.find.stale = true
 			ed.needsBuild = true
+			if m := ed.find.master; m != nil {
+				// The old side of a split diff: the one search's query.
+				m.query, m.stale = t, true
+				ed.find.peerEd.update()
+			}
 		}
 		return true
 	case FindInSelection:
