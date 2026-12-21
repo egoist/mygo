@@ -34,6 +34,8 @@ const (
 
 // WebKit's.
 const (
+	spiSetClipsToVisibleRect = "_setClipsToVisibleRect:"
+
 	spiDeveloperExtrasEnabled                 = "developerExtrasEnabled"
 	spiAllowFileAccessFromFileURLs            = "allowFileAccessFromFileURLs"
 	spiSetAllowsPictureInPictureMediaPlayback = "_setAllowsPictureInPictureMediaPlayback:"
