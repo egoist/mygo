@@ -187,9 +187,11 @@ type editor struct {
 	rowsGen *ui.Signal[int]
 
 	// The caret's blink: blinkOn says it shows, blinkCancel stops the
-	// timer of the next turn; active says the window is drawn active.
+	// timer of the next turn, blinkSince is when it started blinking, for
+	// blinkFor; active says the window is drawn active.
 	blinkOn     bool
 	blinkCancel func()
+	blinkSince  time.Time
 	active      ui.Reader[bool]
 
 	// While a drag selecting holds the pointer past the editor's top or
@@ -550,14 +552,15 @@ func (ed *editor) sync() {
 		old := ed.text
 		c, _, ok := d.since(ed.version)
 		ed.text, ed.version = d.text, d.version
-		same := ok && old.ParagraphCount() == ed.text.ParagraphCount() && len(ed.ids) == ed.text.ParagraphCount()
+		oldRows := ed.items.Peek()
+		same := ok && old.ParagraphCount() == ed.text.ParagraphCount() && len(oldRows) == ed.text.ParagraphCount()
 		if same {
 			// The paragraphs the change touched keep their ids, and their
 			// rows: only those laid out anew.
 			pa, pz := ed.text.paraAt(c.start), ed.text.paraAt(c.newEnd)
 			seqEach(ed.text.seq(), pa, func(i int, p *richPara) bool {
-				x := ed.ids[i]
-				if x != p.id || (blockAttachment(p) != nil) != ed.isBlock(x) {
+				oldRow := oldRows[i]
+				if oldRow.id != p.id || (blockAttachment(p) != nil) != ed.isBlock(oldRow) {
 					same = false
 				}
 				return same && i < pz
@@ -615,23 +618,19 @@ func (ed *editor) caretHeld(i int) bool {
 	if pv == nil || !pv.el.Valid() || pv.t == nil || pv.block {
 		return false
 	}
-	b, eb := pv.el.Bounds(), ed.el.Bounds()
+	b, eb := pv.el.LayoutBounds(), ed.el.LayoutBounds()
 	_, y, h := ed.caretIn(i, pv)
 	top := b.Y + pv.above + y
 	return top >= eb.Y && top+h <= eb.Y+eb.H
 }
 
-// isBlock reports whether the row of paragraph id shows an element.
-func (ed *editor) isBlock(id uint64) bool {
-	if pv := ed.rows[id]; pv != nil {
+// isBlock reports whether the old row shows an element. A mounted row
+// reports what it actually built; an unmounted row has only its saved key.
+func (ed *editor) isBlock(k rowKey) bool {
+	if pv := ed.rows[k.id]; pv != nil {
 		return pv.block
 	}
-	for _, k := range ed.items.Peek() {
-		if k.id == id {
-			return k.block
-		}
-	}
-	return false
+	return k.block
 }
 
 // refresh lays out anew the rows whose paragraphs changed, paints those
@@ -750,10 +749,10 @@ func (ed *editor) caretRect() ui.Rect {
 	id := seqAt(ed.text.seq(), i).id
 	pv := ed.rows[id]
 	if pv == nil || !pv.el.Valid() || pv.t == nil {
-		b := ed.el.Bounds()
+		b := ed.el.LayoutBounds()
 		return ui.Rect{X: b.X, Y: b.Y, W: 1, H: ed.look.size}
 	}
-	b := pv.el.Bounds()
+	b := pv.el.LayoutBounds()
 	if pv.block {
 		return ui.Rect{X: b.X, Y: b.Y, W: 1, H: b.H}
 	}
@@ -782,7 +781,7 @@ func (ed *editor) hitShown(p ui.Point) (int, int, text.Affinity, bool) {
 		if !pv.el.Valid() {
 			continue
 		}
-		b := pv.el.Bounds()
+		b := pv.el.LayoutBounds()
 		switch {
 		case p.Y >= b.Y && p.Y < b.Y+b.H:
 			best, bestB = pv, b
@@ -879,14 +878,14 @@ func (d *Document) VisibleParagraphs() []ParagraphBox {
 		return nil
 	}
 	ed.sync()
-	eb := ed.el.Bounds()
+	eb := ed.el.LayoutBounds()
 	var out []ParagraphBox
 	for _, pv := range ed.rows {
 		i, ok := ed.index(pv.id)
 		if !ok || !pv.el.Valid() || pv.t == nil && !pv.block {
 			continue
 		}
-		b := pv.el.Bounds()
+		b := pv.el.LayoutBounds()
 		if b.Y+b.H <= eb.Y || b.Y >= eb.Y+eb.H {
 			continue // beyond the edges of the view
 		}
@@ -913,7 +912,7 @@ func (d *Document) CaretRect() (r ui.Rect, ok bool) {
 		return ui.Rect{}, false
 	}
 	c := ed.caretRect()
-	eb := ed.el.Bounds()
+	eb := ed.el.LayoutBounds()
 	c.X, c.Y = c.X-eb.X, c.Y-eb.Y
 	return c, c.Y+c.H > 0 && c.Y < eb.H
 }
@@ -929,7 +928,7 @@ func (d *Document) ScrollToParagraph(i int, align style.Alignment) {
 	}
 	ed.sync()
 	i = max(0, min(i, ed.text.ParagraphCount()-1))
-	H := ed.el.Bounds().H - ed.padY
+	H := ed.el.LayoutBounds().H - ed.padY
 	if ed.width <= 0 || H <= 0 {
 		ed.list.ScrollTo(i, align)
 		return

@@ -99,7 +99,7 @@ What every app has, whether its windows show native UI or web pages.
   forms, MyGo's own strings, and pseudo locales to test layouts.
 - [Desktop APIs](native.md): dialogs, notifications, the clipboard, the
   shell, displays, dark mode, power, the network status, secrets, watching
-  files and global shortcuts.
+  files and global shortcuts, and testing the app's calls of them.
 - [Native modules](native-modules.md) (experimental): Go interfaces implemented in
   Swift, Kotlin, Rust or Zig, without cgo, for the frameworks and views of
   macOS, iOS and Android, Rust crates and Zig and C libraries, which the
@@ -185,9 +185,11 @@ components, from buttons to tables.
   command line client for agents.
 - [PermissionFlow](plugins/permissionflow.md): the system's permissions,
   such as Accessibility and Screen Recording, checked and asked for, and a
-  guide to System Settings with the app to drag into its list.
+  guide to adding the app in System Settings.
 - [Render](plugins/render.md): videos of native UI, its frames drawn on
   the GPU and encoded with the system's encoders, with sound.
+- [Audio Capture](plugins/audiocapture.md): zero-cgo microphone and system
+  audio loopback capture, real-time PCM streaming, metering, VAD, and WAV export.
 
 ## Reference
 

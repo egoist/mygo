@@ -27,6 +27,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/egoist/mygo/internal/appbackend"
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/tsgen"
@@ -38,6 +39,11 @@ import (
 var fb *fake.Backend
 
 func TestMain(m *testing.M) {
+	if len(os.Args) >= 3 && os.Args[1] == "--mygo-launch-helper" {
+		// Report the child's environment before the tests change it.
+		launchHelper(os.Args[2])
+		return
+	}
 	// The single instance tests keep their sockets and locks out of the
 	// user's runtime folder, in one that helper processes inherit.
 	var runtimeDir string
@@ -55,7 +61,7 @@ func TestMain(m *testing.M) {
 		// Helper process for TestSingleInstance. Only an instance that
 		// hands over passes the foreground on (Windows).
 		helper := fake.New()
-		backendOnce.Do(func() { theBackend = helper })
+		appbackend.Once.Do(func() { appbackend.Backend = helper })
 		packageIdentifier = os.Getenv("MYGO_TEST_IDENTIFIER")
 		App.SetName(cmp.Or(os.Getenv("MYGO_TEST_INSTANCE_NAME"), "MyGoTest"))
 		singleInstanceTestHelper(helper)
@@ -74,7 +80,7 @@ func TestMain(m *testing.M) {
 		panic("mygo test crash")
 	}
 	fb = fake.New()
-	backendOnce.Do(func() { theBackend = fb })
+	appbackend.Once.Do(func() { appbackend.Backend = fb })
 	// The fake backend's download controls, which record what they do.
 	linkNativeDownloadControls = func(platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {
 		return func(p platform.Page, url, path string, action platform.DownloadAction) error {
@@ -94,6 +100,9 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv("MYGO_TEST_EVAL_AFTER_QUIT") == "1" {
 		evalAfterQuit()
+	}
+	if mode := os.Getenv("MYGO_TEST_SYSTEM_TERM"); mode != "" {
+		systemTerm(mode)
 	}
 	// A quit that a test lets through must not end the tests.
 	stopGrace = 0
@@ -223,6 +232,27 @@ func TestWindowIgnoreMouseEvents(t *testing.T) {
 	if through.IgnoresMouseEvents() {
 		t.Error("a destroyed window says it ignores the mouse")
 	}
+}
+
+func TestWindowContentProtection(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
+	if fw.ContentProtected() {
+		t.Error("content protection is on by default")
+	}
+	w.SetContentProtection(true)
+	if !fw.ContentProtected() {
+		t.Error("content protection is false after SetContentProtection(true)")
+	}
+	w.SetContentProtection(false)
+	if fw.ContentProtected() {
+		t.Error("content protection is true after SetContentProtection(false)")
+	}
+
+	protected, pfw := testWindow(t, WindowOptions{ContentProtection: true})
+	if !pfw.ContentProtected() {
+		t.Error("the backend's window made with ContentProtection is not protected")
+	}
+	protected.Destroy()
 }
 
 func TestWindowDefaults(t *testing.T) {
@@ -785,6 +815,46 @@ func TestUntrustedOriginsCannotCall(t *testing.T) {
 		if m["ok"] != c.ok {
 			t.Errorf("call from %s: ok = %v (%v)", c.url, m["ok"], m["e"])
 		}
+	}
+}
+
+// A call from a page at an origin the app did not trust is refused on
+// the spot, from its id and token alone: its arguments are never decoded,
+// which would otherwise expand many times over in the decoder before the
+// refusal, and no goroutine is started for it. A trusted page's call of
+// the same size is still decoded and answered.
+func TestCallFromUntrustedOriginAboveLimit(t *testing.T) {
+	bindForTest(t, "Trust", &testService{})
+	_, fw := readyWindow(t, WindowOptions{Page: PageOptions{TrustedOrigins: []string{"https://partner.example"}}})
+	onMain(func() { fw.H.NavigationCommitted("https://evil.example/") })
+	refused := func(id string) bool {
+		for _, s := range fw.Scripts() {
+			if strings.Contains(s, `"id":`+id+`,`) && strings.Contains(s, "not allowed to call Go methods") {
+				return true
+			}
+		}
+		return false
+	}
+	page(fw, `{"t":"call","id":30,"k":"tok","m":"Trust.Hello","a":["x"]}`)
+	onMain(func() {}) // behind the reply's flush in the loop queue
+	onMain(func() {})
+	if !refused("30") {
+		t.Error("a small call from an untrusted origin was not refused on the spot")
+	}
+	// Arguments that are not even JSON: decoding them would fail, so a
+	// refusal shows they were never read.
+	big := strings.Repeat("0,", 100000)
+	page(fw, fmt.Sprintf(`{"t":"call","id":40,"k":"tok","m":"Trust.Hello","a":[%s!]}`, big))
+	onMain(func() {})
+	onMain(func() {})
+	if !refused("40") {
+		t.Error("an oversized call from an untrusted origin was not refused from its id alone")
+	}
+	onMain(func() { fw.H.NavigationCommitted("https://partner.example/page") })
+	page(fw, fmt.Sprintf(`{"t":"call","id":50,"k":"tok","m":"Trust.Hello","a":[%s0]}`, big))
+	m := received(t, fw, func(m map[string]any) bool { return m["t"] == "reply" && m["id"] == float64(50) })
+	if strings.Contains(fmt.Sprint(m["e"]), "not allowed") {
+		t.Errorf("a trusted page's oversized call was refused: %v", m["e"])
 	}
 }
 
@@ -1627,9 +1697,7 @@ func TestProtocolCORS(t *testing.T) {
 		if origin != "" {
 			h.Set("Origin", origin)
 		}
-		for k, v := range extra {
-			h[k] = v
-		}
+		maps.Copy(h, extra)
 		req := &platform.SchemeRequest{Context: context.Background(), Method: method, URL: "assets://localhost" + path, Header: h, Responder: rec}
 		onMain(func() { fw.H.SchemeRequest(req) })
 		select {
@@ -2324,7 +2392,7 @@ func TestThemePreferencesAreReadOnce(t *testing.T) {
 		t.Fatalf("Preferences = %+v", p)
 	}
 	before := fb.PreferenceReads()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if p := Theme.Preferences(); p.Accent.R != 1 {
 			t.Fatalf("Preferences = %+v", p)
 		}
@@ -2442,12 +2510,15 @@ var needsAppCalls = []struct {
 	{"Shell.OpenExternal", func() { Shell.OpenExternal("https://example.com") }},
 	{"Shell.OpenPath", func() { Shell.OpenPath("/") }},
 	{"Shell.ShowItemInFolder", func() { Shell.ShowItemInFolder("/") }},
+	{"Shell.RevealItem", func() { Shell.RevealItem("/") }},
 	{"Shell.TrashItem", func() { Shell.TrashItem("/nonexistent") }},
 	{"Shell.Beep", func() { Shell.Beep() }},
 	{"Shell.FileIcon", func() { Shell.FileIcon("/", 16) }},
 	{"Shell.TypeIcon", func() { Shell.TypeIcon("pdf", 16) }},
 	{"Shell.InstalledApps", func() { Shell.InstalledApps() }},
 	{"Shell.LaunchApp", func() { Shell.LaunchApp(InstalledApp{Path: "/"}) }},
+	{"Shell.LaunchAppWithOptions", func() { Shell.LaunchAppWithOptions(InstalledApp{Path: "/"}, LaunchOptions{}) }},
+	{"Shell.LaunchExecutable", func() { Shell.LaunchExecutable("/", LaunchOptions{}) }},
 	{"Clipboard.ReadText", func() { Clipboard.ReadText() }},
 	{"Clipboard.WriteText", func() { Clipboard.WriteText("x") }},
 	{"Clipboard.ReadHTML", func() { Clipboard.ReadHTML() }},
@@ -2508,9 +2579,9 @@ func TestEndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	for mode, want := range map[string]string{
-		"fresh": "before true\nclose\nwill true\nquit\nended\n",
+		"fresh": "before true\nclose true\nwill true\nquit\nended\n",
 		// The quit ran the sequence; its loop had not stopped yet.
-		"quit": "before false\nclose\nwill false\nquit\nended\n",
+		"quit": "before false\nclose true\nwill false\nquit\nended\n",
 	} {
 		cmd := exec.Command(exe, "-test.run=^$")
 		cmd.Env = append(os.Environ(), "MYGO_TEST_END_SESSION="+mode)
@@ -2544,7 +2615,7 @@ func endSession(mode string) {
 	App.WhenReady(func() {
 		w := NewWindow(WindowOptions{})
 		w.OnClose(func(e *CloseEvent) {
-			fmt.Println("close")
+			fmt.Println("close", e.Quitting)
 			if mode == "fresh" {
 				e.PreventDefault()
 			}
@@ -2593,6 +2664,17 @@ func beforeRun() {
 			App.Locale(), App.PreferredLanguages(), App.Region())
 	}()
 	fmt.Print(<-asked)
+	// A call that needs the app, from a goroutine main starts before Run:
+	// it waits for the app instead of panicking as main would.
+	offMain := make(chan string, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				offMain <- fmt.Sprint("panicked: ", r)
+			}
+		}()
+		offMain <- fmt.Sprint(Native("test").Call(context.Background(), "ping", nil, nil))
+	}()
 	// An event for a frontend, as an app of one declares, so that generate
 	// mode has a client to write.
 	NewEvent[int]("test:before-run")
@@ -2618,7 +2700,10 @@ func beforeRun() {
 		fmt.Println("dark:", Theme.IsDark())
 		fmt.Println("gtk css:", fb.StyleSheet == "headerbar {}")
 		fmt.Println("dock menu:", fb.DockMenu != nil && fb.DockMenu.Items[0].Label == "New Window")
-		App.Quit()
+		go func() {
+			fmt.Println("native call off the main thread:", <-offMain)
+			App.Quit()
+		}()
 	})
 	if err := App.Run(); err != nil {
 		fmt.Println(err)
@@ -2645,7 +2730,8 @@ func TestBeforeRun(t *testing.T) {
 		"locale off the main thread: en\n",
 		"preferred off the main thread: [en-US]\n",
 		"region off the main thread: {Locale:en-US FirstWeekday:Sunday HourCycle:12}\n",
-		"dark: true\n", "gtk css: true\n", "dock menu: true\n"}
+		"dark: true\n", "gtk css: true\n", "dock menu: true\n",
+		"native call off the main thread: " + errors.ErrUnsupported.Error() + "\n"}
 	for _, c := range needsAppCalls {
 		wants = append(wants, c.name+": mygo: "+c.name+" called before ")
 	}
@@ -2759,15 +2845,13 @@ func TestGlobalShortcutRegisterRace(t *testing.T) {
 	var bound, calls atomic.Int32
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			<-start
 			if err := GlobalShortcut.Register(acc, func() { calls.Add(1) }); err == nil {
 				bound.Add(1)
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -2922,6 +3006,20 @@ func TestSingleInstance(t *testing.T) {
 		}
 	case <-time.After(wait.Guard):
 		t.Fatal("OnOpenURL not called for the forwarded URL")
+	}
+}
+
+// TestBadgeCount: the count reaches the backend as the Dock's badge, which
+// the fake keeps so that an app's tests can read it, and zero clears it.
+func TestBadgeCount(t *testing.T) {
+	t.Cleanup(func() { App.Dock.SetBadge("") })
+	App.SetBadgeCount(3)
+	if got := App.Dock.Badge(); got != "3" {
+		t.Errorf("badge %q after SetBadgeCount(3)", got)
+	}
+	App.SetBadgeCount(0)
+	if got := App.Dock.Badge(); got != "" {
+		t.Errorf("badge %q after SetBadgeCount(0)", got)
 	}
 }
 
