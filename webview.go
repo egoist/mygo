@@ -50,7 +50,9 @@ type WebViewOptions struct {
 	// and the touchpad over the web view scroll the native UI as over its
 	// own elements, and on iOS and Android so does a finger's vertical
 	// drag; a pinch, a tap, a long press and a horizontal drag still go to
-	// the page.
+	// the page. On Windows, a page taller than 8192 physical pixels lays
+	// out that tall, scrolled to the part that shows: measure its height
+	// with scrollY added.
 	ScrollToContainer bool
 }
 
@@ -347,6 +349,12 @@ func (n *webViewNative) SetCaptureState(kind platform.CaptureKind, state platfor
 func (n *webViewNative) TogglePictureInPicture() {
 	n.web.TogglePictureInPicture()
 }
+func (n *webViewNative) SetMemoryTarget(target platform.MemoryTarget) {
+	n.web.SetMemoryTarget(target)
+}
+func (n *webViewNative) Suspend(cb func(error)) { n.web.Suspend(cb) }
+func (n *webViewNative) Resume()                { n.web.Resume() }
+func (n *webViewNative) IsSuspended() bool      { return n.web.IsSuspended() }
 func (n *webViewNative) PictureInPictureActive(cb func(bool)) {
 	n.web.PictureInPictureActive(cb)
 }
