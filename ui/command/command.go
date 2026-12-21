@@ -8,9 +8,6 @@ package command
 import (
 	"cmp"
 	"slices"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
@@ -252,10 +249,17 @@ func sign(n int) int {
 
 // results searches a palette's items.
 type results struct {
-	query    string
-	items    []Item
-	matches  []match
-	selected int
+	query         string
+	items         []Item
+	meta          []itemMeta
+	matches       []match
+	terms         []searchTerm
+	prevTerms     []searchTerm
+	termRunes     []rune
+	prevTermRunes []rune
+	termLower     []byte
+	prevTermLower []byte
+	selected      int
 	// focus says the choice moved, to scroll to it.
 	focus bool
 }
@@ -294,31 +298,100 @@ func (s *results) refresh(items []Item, query string, force bool) {
 			clear(old[len(items):])
 		}
 	}
+	if changed || len(s.meta) != len(s.items) {
+		if cap(s.meta) < len(s.items) {
+			s.meta = make([]itemMeta, len(s.items))
+		} else {
+			s.meta = s.meta[:len(s.items)]
+		}
+		for i, it := range s.items {
+			s.meta[i] = buildItemMeta(it)
+		}
+	}
 	s.query = query
-	s.matches = s.matches[:0]
-	terms := strings.Fields(query)
-	queries := make([][]rune, len(terms))
-	for i, term := range terms {
-		queries[i] = []rune(term)
-	}
-	for i, it := range s.items {
-		score, ok := itemScore(it, queries)
-		if ok {
-			s.matches = append(s.matches, match{i, score})
+	s.prevTerms, s.terms = s.terms, s.prevTerms
+	s.prevTermRunes, s.termRunes = s.termRunes, s.prevTermRunes
+	s.prevTermLower, s.termLower = s.termLower, s.prevTermLower
+	s.parseTerms(query)
+	if len(s.terms) == 0 {
+		if cap(s.matches) < len(s.items) {
+			s.matches = make([]match, len(s.items))
+		} else {
+			s.matches = s.matches[:len(s.items)]
+		}
+		for i := range s.items {
+			s.matches[i] = match{i, 0}
+		}
+	} else if !force && !changed && termsEqual(s.prevTerms, s.terms) {
+		// Whitespace-only query edit (e.g. trailing space): matches and scores
+		// are unchanged.
+	} else if !force && !changed && termsNarrow(s.prevTerms, s.terms) {
+		items, meta, terms := s.items, s.meta, s.terms
+		w := 0
+		sorted := true
+		var prev match
+		for _, m := range s.matches {
+			score, ok := itemScoreMeta(&items[m.index], &meta[m.index], terms)
+			if ok {
+				cur := match{m.index, score}
+				if w > 0 && (cur.score > prev.score || (cur.score == prev.score && cur.index < prev.index)) {
+					sorted = false
+				}
+				prev = cur
+				s.matches[w] = cur
+				w++
+			}
+		}
+		s.matches = s.matches[:w]
+		if !sorted {
+			slices.SortFunc(s.matches, func(a, b match) int {
+				if c := cmp.Compare(b.score, a.score); c != 0 {
+					return c
+				}
+				return cmp.Compare(a.index, b.index)
+			})
+		}
+	} else {
+		s.matches = s.matches[:0]
+		sorted := true
+		prevScore := 0
+		items, meta, terms := s.items, s.meta, s.terms
+		matches := s.matches
+		for i := range items {
+			score, ok := itemScoreMeta(&items[i], &meta[i], terms)
+			if ok {
+				if len(matches) > 0 && score > prevScore {
+					sorted = false
+				}
+				prevScore = score
+				matches = append(matches, match{i, score})
+			}
+		}
+		s.matches = matches
+		if !sorted {
+			slices.SortStableFunc(s.matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
 		}
 	}
-	slices.SortStableFunc(s.matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
 	s.selected = -1
-	for i, m := range s.matches {
-		it := s.items[m.index]
-		if it.Disabled {
-			continue
+	if selected == "" {
+		for i, m := range s.matches {
+			if !s.items[m.index].Disabled {
+				s.selected = i
+				break
+			}
 		}
-		if s.selected < 0 || it.ID == selected {
-			s.selected = i
-		}
-		if it.ID == selected {
-			break
+	} else {
+		for i, m := range s.matches {
+			it := &s.items[m.index]
+			if it.Disabled {
+				continue
+			}
+			if s.selected < 0 || it.ID == selected {
+				s.selected = i
+			}
+			if it.ID == selected {
+				break
+			}
 		}
 	}
 	// Scroll only when the choice itself moves, not when items arrive while
@@ -337,120 +410,4 @@ func (s *results) step(delta int) {
 			return
 		}
 	}
-}
-
-func itemScore(it Item, terms [][]rune) (int, bool) {
-	score := 0
-	for _, q := range terms {
-		a, okA := fuzzy(it.Title, q)
-		b, okB := fuzzy(it.Keywords, q)
-		if !okA && !okB {
-			return 0, false
-		}
-		if okA {
-			a += 500
-		}
-		if !okA {
-			a = b
-		} else if okB {
-			a = max(a, b)
-		}
-		score += a
-	}
-	return score, true
-}
-
-// fuzzy favors contiguous matches and starts of words (including camel
-// case). SimpleFold handles Unicode case equivalents without allocating
-// a normalized copy of each command for every search term. The match is
-// tried from every word start, not only the first letter it finds, so
-// "side" reads the whole word "Sidebar" rather than the S of "Show".
-func fuzzy(text string, query []rune) (int, bool) {
-	if len(query) == 0 {
-		return 0, true
-	}
-	best, found := 0, false
-	var prev rune
-	pos := 0
-	for _, r := range text {
-		if foldEqual(r, query[0]) && wordStart(prev, r, pos) {
-			if score, ok := fuzzyFrom(text, query, pos); ok && (!found || score > best) {
-				best, found = score, true
-			}
-		}
-		prev, pos = r, pos+1
-	}
-	if found {
-		return best, true
-	}
-	// No word starts with the query's first letter: a match inside a word
-	// still counts, as it did before.
-	return fuzzyFrom(text, query, 0)
-}
-
-// wordStart reports whether a match at pos starts a word: the start of the
-// text, the run after something that is not a letter or digit, or a camel
-// case hump.
-func wordStart(prev, r rune, pos int) bool {
-	return pos == 0 || !unicode.IsLetter(prev) && !unicode.IsDigit(prev) || unicode.IsLower(prev) && unicode.IsUpper(r)
-}
-
-// fuzzyFrom scores the best subsequence match starting at start.
-func fuzzyFrom(text string, query []rune, start int) (int, bool) {
-	n := utf8.RuneCountInString(text)
-	score, at, last, first := -n/4, 0, -2, -1
-	var prev rune
-	pos := 0
-	for _, r := range text {
-		if pos < start {
-			prev, pos = r, pos+1
-			continue
-		}
-		if foldEqual(r, query[at]) {
-			if first < 0 {
-				first = pos
-			}
-			score += 10 - pos
-			if wordStart(prev, r, pos) {
-				score += 24
-			}
-			if pos == last+1 {
-				score += 14
-			}
-			last = pos
-			at++
-			if at == len(query) {
-				if first == 0 && last == len(query)-1 {
-					score += 2000
-					if n == len(query) {
-						score += 2000
-					}
-				}
-				return score, true
-			}
-		}
-		prev = r
-		pos++
-	}
-	return 0, false
-}
-func foldEqual(a, b rune) bool {
-	if a == b {
-		return true
-	}
-	if a < utf8.RuneSelf && b < utf8.RuneSelf {
-		if a >= 'A' && a <= 'Z' {
-			a += 'a' - 'A'
-		}
-		if b >= 'A' && b <= 'Z' {
-			b += 'a' - 'A'
-		}
-		return a == b
-	}
-	for r := unicode.SimpleFold(a); r != a; r = unicode.SimpleFold(r) {
-		if r == b {
-			return true
-		}
-	}
-	return false
 }
