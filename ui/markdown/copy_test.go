@@ -615,3 +615,23 @@ func TestSharedViewCopyMarkdownParts(t *testing.T) {
 		}
 	}
 }
+
+// An alert selected from its title copies as Markdown with its marker,
+// > [!TIP], rather than the title's text before a plain quote; its title
+// alone copies as the marker's line.
+func TestCopyMarkdownAlert(t *testing.T) {
+	src := "> [!TIP]\n> alert paragraph one\n>\n> alert paragraph two\n"
+	tt := ui.NewTester(func() { View(src, nil) }, 600, 400)
+	title, _ := tt.Find("Tip")
+	end, _ := tt.Find("alert paragraph two")
+	tt.Drag(ui.Point{X: title.X + 1, Y: title.Y + title.H/2}, ui.Point{X: end.X + end.W - 1, Y: end.Y + end.H/2})
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got, want := tt.Clipboard(), strings.TrimSuffix(src, "\n"); got != want {
+		t.Errorf("copied as Markdown %q, want %q", got, want)
+	}
+	tt.Drag(ui.Point{X: title.X + 1, Y: title.Y + title.H/2}, ui.Point{X: title.X + title.W - 1, Y: title.Y + title.H/2})
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got := tt.Clipboard(); got != "> [!TIP]" {
+		t.Errorf("its title copied as Markdown %q, want %q", got, "> [!TIP]")
+	}
+}
