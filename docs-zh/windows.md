@@ -972,7 +972,7 @@ win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
 })
 ```
 
-监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `mygo.Protocol`，后者会将自定义协议的请求体完整读入内存。
+监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `protocol` 包，后者会将自定义协议的请求体完整读入内存。
 
 平台差异：
 

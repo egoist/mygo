@@ -857,7 +857,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		SwipeNavigation:        po.SwipeNavigation,
 		PinchZoom:              po.PinchZoom,
 		ZoomControl:            po.ZoomControl,
-		Schemes:                Protocol.schemes(),
+		Schemes:                appSchemes(),
 		Panel:                  o.Panel,
 		PictureInPicture:       po.PictureInPicture,
 		ConsumeActivationClick: o.ConsumeActivationClick,
@@ -1773,7 +1773,7 @@ func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) 
 // "/settings?tab=1", is a page of the app's frontend: the dev server at
 // devUrl during `mygo dev`, the frontend built into the app otherwise (see
 // SetFrontend). Besides http(s) URLs, schemes registered with
-// Protocol.Handle can be used.
+// protocol.Handle (package protocol) can be used.
 func (p *Page) LoadURL(rawURL string) error {
 	if p.w.content {
 		return errNoPage
@@ -1842,7 +1842,7 @@ func (w *Window) isTrusted(rawURL string) bool {
 	switch {
 	case scheme == "about" || scheme == "file" || scheme == frontendScheme:
 		return true
-	case Protocol.IsHandled(scheme):
+	case isHandled(scheme):
 		return true
 	}
 	origin := scheme + "://" + strings.ToLower(u.Host)

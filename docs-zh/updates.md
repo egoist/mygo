@@ -161,12 +161,12 @@ func checkForUpdates(ctx context.Context) {
 
 ## 你自己的 HTTP 客户端
 
-位于公司代理之后、使用自己的 CA 根证书，或者用 `RoundTripper` 实施自己策略的应用，可以用 `mygo.Updater.SetHTTPClient` 把自己的客户端交给更新器。之后 mygo.config.ts 中的更新源及其列出的文件都通过它获取，更新窗口以及 `Check` 和 `Install` 都是如此：
+位于公司代理之后、使用自己的 CA 根证书，或者用 `RoundTripper` 实施自己策略的应用，可以用更新器插件（`plugins/updater`）的 `updater.SetHTTPClient` 把自己的客户端交给更新器（不用它的窗口的应用也可以调用）。之后 mygo.config.ts 中的更新源及其列出的文件都通过它获取，更新窗口以及 `Check` 和 `Install` 都是如此：
 
 ```go
 transport := netproxy.Transport().Clone() // keeps the system's proxy
 transport.TLSClientConfig = &tls.Config{RootCAs: companyRoots}
-mygo.Updater.SetHTTPClient(&http.Client{Transport: transport})
+updater.SetHTTPClient(&http.Client{Transport: transport})
 ```
 
 - 它对调用之后开始的请求生效，可从任意 goroutine 调用，`Check` 已返回的 `Update` 的下载也包括在内。传入 `nil` 恢复默认客户端。
@@ -174,7 +174,7 @@ mygo.Updater.SetHTTPClient(&http.Client{Transport: transport})
 - 更新器在客户端之上保留自己的规则：只用 HTTPS（环回接口除外），只跟随指向 HTTPS 的重定向，在客户端自己的 `CheckRedirect` 之前和之后都会检查，并使用自己的超时。`Client.Timeout` 会被忽略，因为它会中断大归档的下载。
 - 它会复制一份客户端，之后修改客户端不会有任何影响。它的 `Transport` 和 `Jar` 必须可以并发使用。
 - 更新源（见[下文](#你自己的更新服务)）自己发起请求：这个客户端不适用于它。
-- 浏览器构建（`GOOS=js`）中没有更新器，也就没有这个方法。
+- 浏览器构建（`GOOS=js`）中没有更新器，这个方法不起作用。
 
 ## 你自己的更新服务
 

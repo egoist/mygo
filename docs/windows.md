@@ -1491,7 +1491,7 @@ cannot be reused later. `SetFiles` checks that every path is absolute,
 exists on disk, and satisfies `IsMultiple` and `AllowsDirectories`
 without reading file contents; the web view streams the file directly
 from disk. For large uploads, target a real HTTP endpoint rather than
-`mygo.Protocol`, which buffers custom-scheme request bodies in memory.
+package `protocol`, which buffers custom-scheme request bodies in memory.
 
 Platform differences:
 

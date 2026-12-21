@@ -65,7 +65,8 @@ framework safely. Read it before changing anything under `internal/`.
 ├── plugin.go           Plugin and Use: services bound as "plugin:<name>"
 ├── channel.go          Channel[T]: values streamed to a call's page
 ├── typescript.go       GenerateTypeScript / WriteTypeScript (uses internal/tsgen)
-├── protocol.go         custom schemes served by http.Handler, FileServer
+├── protocol.go         custom schemes: requests, CORS, downloads (handlers in protocol/)
+├── frontend_files.go   the frontend's file server, without net/http
 ├── frontend.go         the app's frontend: relative URLs, devUrl, mygo://localhost
 ├── menu.go             Menu/MenuItem model, roles, native item updates
 ├── cookies.go          Cookies: the pages' cookies, checked, keyed by name, domain and path, filtered by CookieFilter
@@ -160,6 +161,7 @@ framework safely. Read it before changing anything under `internal/`.
 │                       mygo-plugin.json: finding, loading and binding them
 ├── transfer/           immutable data items, representations, lazy providers and drag effects
 ├── netproxy/           the proxy of the system's settings, for Go's HTTP clients
+├── protocol/           custom schemes served by net/http handlers, FileServer
 ├── native/             the runtime of native modules: Go interfaces implemented in Swift, Kotlin, Rust or Zig
 ├── audio/              sound: players, the mixer, the output of each platform, WAV;
 │                       audio/vorbis and audio/mp3 decode Ogg Vorbis and MP3,
@@ -1064,9 +1066,8 @@ gained one field, `SurfaceNative.Canvas`.
   `single_instance.go`, `window_state.go` and `random.go` have twins
   (`_js.go`) that keep their API and do nothing, or report that there is
   no page, without the packages they need: net/http, net, crypto,
-  encoding/json, internal/tsgen with go/parser, internal/update. Only
-  `Protocol.Handle`, `HandleFunc` and `FileServer`, which take net/http's
-  types, are missing there. `Bind` binds nothing, so nothing calls
+  encoding/json, internal/tsgen with go/parser, internal/update. Package
+  `protocol`'s handlers serve nothing there. `Bind` binds nothing, so nothing calls
   `reflect.Value.Method`, which would make the linker keep every exported
   method of every type in an interface. `internal/platform` takes an
   `http.Header` as its type, `map[string][]string`, so that ui does not
@@ -1836,7 +1837,7 @@ that as `platform.ErrNavigated`, the error Eval returns either way.
 
 Every page gets the runtime, but only trusted pages may call Go: the
 frontend (`mygo:` and the `mygo dev` server), custom-scheme pages
-(`Protocol.Handle`), `file:` and `about:` pages, loopback `http(s)` dev
+(`protocol.Handle`), `file:` and `about:` pages, loopback `http(s)` dev
 servers in development, and origins listed in `PageOptions.TrustedOrigins`
 (`"*"` trusts everything). The decision is
 recomputed on every committed navigation. Untrusted calls are rejected
@@ -2369,11 +2370,17 @@ not trigger another build.
 
 ## Custom protocols
 
-`Protocol.Handle(scheme, http.Handler)` lets pages load `<scheme>://localhost/…`
-like a web origin (fetch, ES modules, relative URLs). `Protocol.serve` runs the
-handler on a goroutine with a `schemeWriter`: headers and body are buffered
-and handed to the main thread in 256 KiB chunks (and on `Flush`), the content
-type is sniffed when missing, panics become 500 responses. Backends that
+`protocol.Handle(scheme, http.Handler)` (package `protocol`) lets pages load
+`<scheme>://localhost/…` like a web origin (fetch, ES modules, relative URLs).
+Package `mygo` imports no net/http, so that apps that handle no scheme link
+none of it (about 1 MB with the crypto it brings): package `protocol` keeps
+the handlers and sets the hooks of `internal/schemeserve` when imported,
+which hand it a request and a writer of types without net/http, and it
+adapts them to `*http.Request` and `http.ResponseWriter`.
+`serveSchemeRequest` runs the handler on a goroutine with a `schemeWriter`:
+headers and body are buffered and handed to the main thread in 256 KiB
+chunks (and on `Flush`), the content type is sniffed when missing
+(`http.DetectContentType` through the hook), panics become 500 responses. Backends that
 implement `platform.SchemeBodyWriter` take the body on the handler's
 goroutine instead, where they may block it, and the chunk buffer is reused.
 Backends turn responses into native ones:
@@ -2407,8 +2414,8 @@ Backends turn responses into native ones:
   what follows (#1502).
 
 Schemes are registered per webview at creation time, so call
-`Protocol.Handle` before creating windows. `FileServer(fsys)` serves an
-`fs.FS` with an index.html fallback for client-side routing.
+`protocol.Handle` before creating windows. `protocol.FileServer(fsys)` serves
+an `fs.FS` with an index.html fallback for client-side routing.
 
 ## The frontend (`frontend.go`)
 
@@ -2419,8 +2426,11 @@ as in Tauri:
 - during `mygo dev`, the dev server: `MYGO_DEV_URL`, from `devUrl` of the
   configuration (only honored when `IsDev`);
 - otherwise `mygo://localhost/`. The `mygo` scheme is registered with every
-  webview and, unless the app handles it with `Protocol.Handle`, serves the
-  files given to `SetFrontend`. `mygo build` calls `SetFrontend` from a
+  webview and, unless the app handles it with `protocol.Handle`, serves the
+  files given to `SetFrontend`, with a file server of its own without
+  net/http (`frontend_files.go`): content types by extension or sniffed,
+  index.html for directories and unknown paths without an extension, and a
+  single byte range. `mygo build` calls `SetFrontend` from a
   generated file that embeds `frontendDist` (see CLI), so app code has no
   `//go:embed` and development builds need no built frontend. During
   `mygo dev` without a dev server it serves `MYGO_FRONTEND_DIST` from disk,
@@ -2684,7 +2694,12 @@ as in Tauri:
   archive and deltas in place of `httpGet`. The configured feed is itself
   a source (`feedSource`), so parsing, sizes, signatures, staging and the
   swap are the same either way; `Enabled` still needs a build with
-  `updates`, for the public key.
+  `updates`, for the public key. `httpGet` is `internal/updatehttp`'s
+  `Get`, which `updater_start.go` sets in builds with updates (the tag
+  `mygo_updates`) alone, so that other apps link no net/http: it requires
+  HTTPS, follows the system's proxy (`netproxy`) or the client of
+  `updater.SetHTTPClient` (`plugins/updater`), retries a transient failure
+  and gives up on headers or a body that stop arriving.
 - File associations (`fileAssociations` in the configuration) are declared by the
   packages (see the table below) and their extensions linked into the
   binary; like deep links, files of those extensions among the launch
@@ -6912,7 +6927,10 @@ rules, which took counter-native back to 8.9 MB after it had grown from
   the feature's package.
 - *Heavy packages and data stay where they are needed*: in a subpackage
   or a plugin (`ui/editor`, `ui/markdown`, `plugins/watch`) rather than in
-  `mygo` or `ui`, and out of `init`. Importing net/http alone adds 2.3 MB.
+  `mygo` or `ui`, and out of `init`. Importing net/http alone adds 2.3 MB:
+  no package that every app imports may import it, even for a type
+  (package `protocol` and `internal/updatehttp` hold MyGo's HTTP, and
+  `internal/publicsuffix` is x/net's without its `cookiejar` list).
   Data read on first use is linked whole, so split a table that a shared
   path reads in part, as CLDR's numbers and dates are; embed what the
   running app reads, not what tools read (`internal/l10n` embeds its

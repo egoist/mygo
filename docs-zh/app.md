@@ -338,7 +338,7 @@ err = work.ClearData(mygo.SiteDataAll)                             // signing ou
 err = work.ClearData(mygo.SiteDataCookies | mygo.SiteDataCaches)  // some kinds
 ```
 
-`NewSession` 为同一名称返回同一个会话，其数据像默认会话一样留在磁盘上。`NewEphemeralSession` 每次都返回新会话，不向磁盘写入任何内容：最后一个使用它的页面关闭时，它的数据消失，下一个页面从空开始。第一页打开之前设置的 Cookie 会进入该页面。`mygo.Cookies` 和 `App.ClearBrowsingData` 属于默认会话，`mygo.DefaultSession()` 也返回它。页面用 `window.open` 或 `target="_blank"` 链接打开的窗口位于打开者的会话中，无论打开处理器返回的选项中的 `Session` 是什么。自定义协议（`mygo.Protocol`）为每个会话的页面提供服务，[原生 UI](ui/web-view.md) 中的 web 视图也在其 `PageOptions` 中接受一个会话。
+`NewSession` 为同一名称返回同一个会话，其数据像默认会话一样留在磁盘上。`NewEphemeralSession` 每次都返回新会话，不向磁盘写入任何内容：最后一个使用它的页面关闭时，它的数据消失，下一个页面从空开始。第一页打开之前设置的 Cookie 会进入该页面。`mygo.Cookies` 和 `App.ClearBrowsingData` 属于默认会话，`mygo.DefaultSession()` 也返回它。页面用 `window.open` 或 `target="_blank"` 链接打开的窗口位于打开者的会话中，无论打开处理器返回的选项中的 `Session` 是什么。自定义协议（`protocol` 包）为每个会话的页面提供服务，[原生 UI](ui/web-view.md) 中的 web 视图也在其 `PageOptions` 中接受一个会话。
 
 `ClearData` 接受 `SiteDataCookies`、`SiteDataLocalStorage`（连同会话存储）、`SiteDataIndexedDB`（连同 WebSQL）、`SiteDataCaches`（HTTP 缓存和 Cache Storage）、`SiteDataServiceWorkers`，或 `SiteDataAll`：引擎为站点保留的所有数据，包括这些类型和它拥有的其他类型。
 
