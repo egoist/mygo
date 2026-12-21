@@ -86,8 +86,28 @@ func (ed *editor) textWidth() float32 {
 	return float32(math.Floor(float64(max(w, v.charWidth*8))))
 }
 
+func spansSorted(spans []lineSpan) bool {
+	for i := 1; i < len(spans); i++ {
+		if spans[i].from < spans[i-1].from {
+			return false
+		}
+	}
+	return true
+}
+
+func spansMerged(spans []lineSpan) bool {
+	for i := 1; i < len(spans); i++ {
+		if spans[i].from <= spans[i-1].to+1 {
+			return false
+		}
+	}
+	return true
+}
+
 func mergeSpans(spans []lineSpan) []lineSpan {
-	slices.SortFunc(spans, func(a, b lineSpan) int { return a.from - b.from })
+	if !spansSorted(spans) {
+		slices.SortFunc(spans, func(a, b lineSpan) int { return a.from - b.from })
+	}
 	out := spans[:0]
 	for _, s := range spans {
 		if n := len(out); n > 0 && s.from <= out[n-1].to+1 {
