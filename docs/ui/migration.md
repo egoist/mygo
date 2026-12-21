@@ -579,8 +579,8 @@ ui.List(files, func(f File) string { return f.Path }, func(f File, r ui.ListRow)
 }).SelectMany(chosen)
 ```
 
-`ListRow` has `Index()`, `Selected()` and `Element()`; read `Index()`
-and `Selected()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
+`ListRow` has `Index()`, `Selected()`, `Focused()` and `Element()`; read
+`Index()`, `Selected()` and `Focused()` in a binding. Its `Hovered`, `Pressed`, `Emphasized`,
 `ListFocused` and `PointerPosition` are gone: style rows with the list's
 `.RowStyle(s.Hover(…))`. Chosen rows get the accent,
 or gray while the list lacks the focus (`.SelectionColor` changes it;
@@ -967,7 +967,7 @@ the window's:
 | Pre-1.0 | 1.0 |
 |---|---|
 | `ui.NewTester(view, 400, 300)`, sizes in `int` | `ui.NewTester(view, 400, 300)`, sizes in `float32`, `view` a `func()` |
-| `tt.Access("Save")` | `tt.AccessNamed("Save")`; `Access()` is the whole tree |
+| `tt.Access("Save")` | `tt.AccessNamed("Save")`; `AccessAll()` is the whole tree |
 | `tt.ClickAt(x, y)`, `RightClickAt`, `Release`, `FingerDown`, `FingerMove`, `FingerUp`, `WebViewAt`, `DragFiles`, `DropFiles` | the same with `ui.Point{X: x, Y: y}` |
 | `tt.Press(x, y)`, `PressButton(b, x, y)`, `ReleaseButton(b, x, y)` | `tt.Press(p, mods)`, `PressButton(p, button, clicks)`, `ReleaseButton(p, button)` |
 | `tt.Move(x, y)` | `tt.MoveTo(p)`, or `tt.Hover("text")` |

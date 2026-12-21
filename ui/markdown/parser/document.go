@@ -322,10 +322,16 @@ type Document struct {
 	oldInlSegs []seg
 	// rowCells is a scratch buffer reused by splitRowAppend.
 	rowCells [][2]int
+	// lastAlign caches the Align slice of a truncated Table so repeated
+	// streaming reparses of the same table reuse it without reallocating.
+	lastAlign []Align
 	// inlSlab carves small, finalized Inline slices in chunks so
 	// documents with thousands of cells or short blocks avoid one heap
 	// allocation per block.
 	inlSlab []Inline
+	// healedInl holds the ephemeral inlines of the single streaming tail
+	// block so repeated streaming updates reuse its backing array.
+	healedInl []Inline
 	// healedAt is the block whose inlines were parsed healed, or -1.
 	healedAt int
 	// revs counts the inlines parsed, to give each a Revision of its own.
@@ -478,6 +484,9 @@ func (d *Document) SetStreaming(on bool) {
 		return
 	}
 	d.streaming = on
+	if !on {
+		d.healedInl = nil
+	}
 	if !on && d.finishTable() {
 		return
 	}

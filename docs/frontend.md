@@ -77,9 +77,9 @@ func main() {
 
 ## Custom protocols
 
-`mygo.Protocol.Handle` serves a URL scheme from an `http.Handler`, for
-content your app produces or reads at run time: pages, images, files of
-the user. Handlers run on their own goroutines and stream their responses:
+`protocol.Handle` (package `github.com/egoist/mygo/protocol`) serves a URL
+scheme from an `http.Handler`, for content your app produces or reads at
+run time: pages, images, files of the user. Handlers run on their own goroutines and stream their responses:
 writes wait while the webview is behind, so a large file is never held in
 memory whole. Pages load such URLs like web URLs, with `fetch`, `<img>`,
 ES modules and relative URLs:
@@ -87,10 +87,10 @@ ES modules and relative URLs:
 ```go
 // Thumbnails generated into the cache directory.
 cache, _ := mygo.App.Path(mygo.PathCache)
-mygo.Protocol.Handle("thumbs", mygo.FileServer(os.DirFS(cache)))
+protocol.Handle("thumbs", protocol.FileServer(os.DirFS(cache)))
 
 // Anything an http.Handler does.
-mygo.Protocol.HandleFunc("api", func(w http.ResponseWriter, r *http.Request) {
+protocol.HandleFunc("api", func(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"path": r.URL.Path})
 })
@@ -101,10 +101,13 @@ mygo.Protocol.HandleFunc("api", func(w http.ResponseWriter, r *http.Request) {
 ```
 
 Register schemes before creating the windows that use them.
-`mygo.FileServer` serves an `fs.FS` with content types and range requests,
+`protocol.FileServer` serves an `fs.FS` with content types and range requests,
 falling back to `index.html` like the frontend. Handling the `mygo` scheme
 replaces the frontend with your handler. Pages of custom schemes are the
-app's own: they may call Go methods, see [trust](#trust).
+app's own: they may call Go methods, see [trust](#trust). Package
+`protocol` is apart from package `mygo` so that apps that handle no
+scheme link no `net/http`, which is about 1 MB: the frontend, which the
+`mygo` scheme serves, needs none of it.
 
 On Windows, WebView2 takes a response once its handler returned, or
 once it wrote 1 MB: the rest then streams, the handler's writes waiting
@@ -117,7 +120,7 @@ send such updates with [events](bindings.md#events) instead. For the same
 reason a `<video>` or `<audio>` that asks for the rest of a file
 (`Range: bytes=X-`) gets at most 4 MB: its handler sees the range
 narrowed to `bytes=X-(X+4 MB-1)`, answers with that part (206), as
-`mygo.FileServer` and `http.ServeFile` do, and the element asks for what
+`protocol.FileServer` and `http.ServeFile` do, and the element asks for what
 follows as it plays. A request's context is canceled once WebView2 lets
 go of its response, so that the handler stops writing.
 
@@ -132,7 +135,7 @@ ln, err := net.Listen("tcp", "127.0.0.1:0") // a free port
 if err != nil {
 	log.Fatal(err)
 }
-go http.Serve(ln, mygo.FileServer(os.DirFS(videos)))
+go http.Serve(ln, protocol.FileServer(os.DirFS(videos)))
 mediaURL := "http://" + ln.Addr().String() + "/" // <video src="{mediaURL}clip.mp4">
 ```
 
@@ -208,7 +211,7 @@ That's how a plugin's UI talks to the app, and `EmitPage` how the app
 answers:
 
 ```go
-mygo.Protocol.HandleFunc("plugin", func(w http.ResponseWriter, r *http.Request) {
+protocol.HandleFunc("plugin", func(w http.ResponseWriter, r *http.Request) {
 	p := mygo.CallerPage(r.Context())
 	plugin := pluginOf[p] // the plugin whose web view made the request
 	if plugin == nil || r.URL.Host != plugin.ID {
