@@ -125,6 +125,7 @@ var prepareGPU func(s platform.Surface, ready func()) bool
 func (v *Content) AttachContent(conn *surface.Conn) {
 	surface.Current = currentConn
 	h := &windowHost{conn: conn}
+	windowOpened(h)
 	e := newEngine(h)
 	e.accessPace, e.accessLater = accessPace, h.later
 	h.e = e
@@ -454,7 +455,7 @@ func (h *windowHost) uiFont() {
 	}
 	if h.conn.FontRendering != nil {
 		r := h.conn.FontRendering()
-		sys.SetFontRendering(r.Antialias, r.Hinting, r.Subpixels)
+		sys.SetFontRendering(r.Antialias, r.Hinting, r.Subpixels, r.HintMetrics)
 	}
 }
 
@@ -824,7 +825,8 @@ func (h *windowHost) ready() {
 // preparesGPU reports whether what the GPU renderer needs is made off the
 // main thread (prepareGPU).
 func (h *windowHost) preparesGPU() bool {
-	return prepareGPU != nil && h.conn.Post != nil && os.Getenv("MYGO_GPU") != "0"
+	return prepareGPU != nil && h.conn.Post != nil && os.Getenv("MYGO_GPU") != "0" &&
+		h.conn.Surface.Native() != (platform.SurfaceNative{})
 }
 
 // waitGPU reports whether the frame draws in memory while what the GPU
@@ -1061,6 +1063,7 @@ func (h *windowHost) capture() (int, int, []byte) {
 // detach lets go of everything once the window closed.
 func (h *windowHost) detach() {
 	h.detached = true
+	defer windowClosed(h)
 	h.e.close()
 	for t := range h.timers {
 		t.rt.Stop()

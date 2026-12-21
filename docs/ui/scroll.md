@@ -149,7 +149,8 @@ ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 ```
 
 On a [List](list.md) or a [GridView](grid-view.md), `y` is as far down as
-the heights of its rows known put it, and it glides there too. On a
+the heights of its rows known put it, and it glides there too: `0` shows
+the first row at the top, and the end the last row at the bottom. On a
 [TextArea](text-input.md#scrolling-the-text), it scrolls the text without
 moving the caret.
 
@@ -171,6 +172,21 @@ ui.ScrollView().TrackScroll(feed).Children(posts)
 ui.Show(func() bool { return feed.Y() > 400 }, func() {
 	ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 })
+```
+
+`X()` and `Y()` read where the last frame showed the container. A
+`ScrollTo` on its way, waiting for its container to lay out (as on a page
+not shown) or gliding there, reads back with `Target()`, which returns
+where it goes, as asked, and `ok` until the container is there. An app
+that keeps where each view was, as a Back and Forward history does, saves
+the target of one on its way:
+
+```go
+x, y, ok := feed.Target()
+if !ok {
+	x, y = feed.X(), feed.Y()
+}
+history.save(page, x, y)
 ```
 
 A state outlives its container: bound to another, as a page shown again,

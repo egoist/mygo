@@ -50,6 +50,14 @@ const (
 	spiPageVisibilityBasedProcessSuppressionEnabled    = "_pageVisibilityBasedProcessSuppressionEnabled"
 	spiSetPageVisibilityBasedProcessSuppressionEnabled = "_setPageVisibilityBasedProcessSuppressionEnabled:"
 
+	spiFeatures                                    = "_features"
+	spiIsEnabledForFeature                         = "_isEnabledForFeature:"
+	spiSetEnabledForFeature                        = "_setEnabled:forFeature:"
+	spiExperimentalFeatures                        = "_experimentalFeatures"
+	spiIsEnabledForExperimentalFeature             = "_isEnabledForExperimentalFeature:"
+	spiSetEnabledForExperimentalFeature            = "_setEnabled:forExperimentalFeature:"
+	spiPreferPageRenderingUpdatesNear60FPSEnabled  = "PreferPageRenderingUpdatesNear60FPSEnabled"
+
 	spiIsPlayingAudio         = "_isPlayingAudio"
 	spiMediaMutedState        = "_mediaMutedState"
 	spiSetPageMuted           = "_setPageMuted:"

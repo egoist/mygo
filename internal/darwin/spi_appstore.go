@@ -67,6 +67,14 @@ const (
 	spiPageVisibilityBasedProcessSuppressionEnabled    = ""
 	spiSetPageVisibilityBasedProcessSuppressionEnabled = ""
 
+	spiFeatures                                    = ""
+	spiIsEnabledForFeature                         = ""
+	spiSetEnabledForFeature                        = ""
+	spiExperimentalFeatures                        = ""
+	spiIsEnabledForExperimentalFeature             = ""
+	spiSetEnabledForExperimentalFeature            = ""
+	spiPreferPageRenderingUpdatesNear60FPSEnabled  = ""
+
 	spiIsPlayingAudio         = ""
 	spiMediaMutedState        = ""
 	spiSetPageMuted           = ""

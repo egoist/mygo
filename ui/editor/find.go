@@ -576,6 +576,7 @@ func (f *finder) replaceOne(ed *editor) {
 		f.step(ed, 1)
 		return
 	}
+	defer ed.naming("replace")()
 	f.search(ed)
 	p := ed.primary()
 	replace := f.replacer(ed)
@@ -597,6 +598,7 @@ func (f *finder) replaceOne(ed *editor) {
 
 // replaceAll replaces every match, as one step of undo.
 func (f *finder) replaceAll(ed *editor) {
+	defer ed.naming("replaceAll")()
 	f.search(ed)
 	if len(f.matches) == 0 {
 		return

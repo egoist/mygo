@@ -61,6 +61,11 @@ func initSystemCallbacks() {
 	// colors of the app's appearance back, or no longer (themecolors.go).
 	connect(settings, "notify::gtk-theme-name", cbThemeChanged, themeNameChanged)
 	connect(settings, "notify::gtk-font-name", cbThemeChanged, 0) // Theme.UIFont
+	// Theme.FontRendering, from GTK 4.16, which has these settings.
+	if gtkMinor >= 16 {
+		connect(settings, "notify::gtk-font-rendering", cbThemeChanged, 0)
+		connect(settings, "notify::gtk-hint-font-metrics", cbThemeChanged, 0)
+	}
 	// The button layout GTK 3 had where GTK 4 has close alone, before
 	// any window or listener of the layout.
 	followButtonLayout(settings)
@@ -379,14 +384,32 @@ func (screen) CursorPoint() platform.Point {
 
 type theme struct{ b *Backend }
 
-// FontRendering returns GTK's gtk-xft settings, which the desktop's
-// settings daemon gives (XSETTINGS) or GDK's defaults, as GTK makes them
-// the screen's font options: no hinting where hinting is off, and subpixel
-// antialiasing where the screen's subpixels have an order.
+// gtkFontRenderingAutomatic is GTK_FONT_RENDERING_AUTOMATIC.
+const gtkFontRenderingAutomatic = 0
+
+// FontRendering returns the font options GTK gives its labels
+// (gtk_widget's update_pango_context). From GTK 4.16, where
+// gtk-font-rendering is automatic (its default), they are grayscale
+// antialiasing, slight hinting and unhinted metrics, whatever the desktop
+// says; where it is manual, and in GTK 4.14, they are the gtk-xft settings,
+// which the desktop's settings daemon gives (XSETTINGS) or GDK's defaults
+// (no hinting where hinting is off, and subpixel antialiasing where the
+// screen's subpixels have an order), with metrics hinted as
+// gtk-hint-font-metrics says, which GTK 4.14 does at scale 1 anyway.
 func (theme) FontRendering() platform.FontRendering {
 	settings := gtkSettingsGetDefault()
 	if settings == 0 {
 		return platform.FontRendering{}
+	}
+	hintMetrics := true
+	if gtkMinor >= 16 {
+		var mode, hint int32
+		gObjectGetPtr(settings, cs("gtk-font-rendering"), unsafe.Pointer(&mode), 0)
+		if mode == gtkFontRenderingAutomatic {
+			return platform.FontRendering{Antialias: "gray", Hinting: "slight"}
+		}
+		gObjectGetPtr(settings, cs("gtk-hint-font-metrics"), unsafe.Pointer(&hint), 0)
+		hintMetrics = hint != 0
 	}
 	var antialias, hinting int32
 	var style, rgba ptr
@@ -394,7 +417,7 @@ func (theme) FontRendering() platform.FontRendering {
 	gObjectGetPtr(settings, cs("gtk-xft-hinting"), unsafe.Pointer(&hinting), 0)
 	gObjectGetPtr(settings, cs("gtk-xft-hintstyle"), unsafe.Pointer(&style), 0)
 	gObjectGetPtr(settings, cs("gtk-xft-rgba"), unsafe.Pointer(&rgba), 0)
-	var r platform.FontRendering
+	r := platform.FontRendering{HintMetrics: hintMetrics}
 	switch hintStyle := takeStr(style); {
 	case hinting == 0:
 		r.Hinting = "none"

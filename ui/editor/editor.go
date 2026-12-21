@@ -196,6 +196,9 @@ type editor struct {
 	// texts are MyGo's strings in the window's language, as of the last
 	// frame.
 	texts l10n.Messages
+	// step is what the command running calls the step of undo its edits
+	// make, as l10n's undoStep selects it (naming); "" for typing.
+	step string
 
 	sels   []sel
 	nextID int
@@ -769,12 +772,23 @@ func (ed *editor) hiddenSpans() []lineSpan {
 // hiddenLines returns every line that shows no rows: those folds hide,
 // those a diff collapses and those replacements hide, merged.
 func (ed *editor) hiddenLines() []lineSpan {
-	hidden := append(ed.hiddenScratch[:0], ed.hiddenSpans()...)
+	folds := ed.hiddenSpans()
+	repls := ed.view.replacedLines()
+	if ds, ok := ed.o.decor.(*diffSide); ok {
+		if len(folds) == 0 && len(repls) == 0 {
+			if dh := ds.hidden(); spansMerged(dh) {
+				return dh
+			}
+		}
+	} else if len(repls) == 0 {
+		return folds
+	}
+	hidden := append(ed.hiddenScratch[:0], folds...)
 	if ds, ok := ed.o.decor.(*diffSide); ok {
 		hidden = mergeSpans(append(hidden, ds.hidden()...))
 	}
-	if r := ed.view.replacedLines(); len(r) > 0 {
-		hidden = mergeSpans(append(hidden, r...))
+	if len(repls) > 0 {
+		hidden = mergeSpans(append(hidden, repls...))
 	}
 	ed.hiddenScratch = hidden
 	return hidden

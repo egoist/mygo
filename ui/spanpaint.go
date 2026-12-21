@@ -497,11 +497,13 @@ func (p *Painter) wave(x0, x1, y, thick float32, c style.Color) {
 
 // dots fills square dots as thick as the underline, which ends at bottom,
 // in device pixels, every three DIPs or two dots' widths apart when they
-// are thicker.
+// are thicker, each on whole pixels, as text placed between pixels would
+// blur them.
 func (p *Painter) dots(x0, x1, bottom, thick float32, c style.Color) {
 	size := max(float32(math.Round(float64(thick))), 1)
 	wide := p.wide(c, style.Color{}, style.Color{})
+	y := float32(math.Round(float64(bottom - size)))
 	for x := x0; x < x1; x += max(3*p.scale, 2*size) {
-		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: x, Y: bottom - size, W: size, H: size}, Color: sceneColor(c), Wide: wide})
+		p.add(scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(math.Round(float64(x))), Y: y, W: size, H: size}, Color: sceneColor(c), Wide: wide})
 	}
 }
