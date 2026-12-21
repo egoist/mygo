@@ -262,6 +262,22 @@ func TestReviewFarBehindEditor(t *testing.T) {
 	}
 }
 
+func TestSingleLineSelection(t *testing.T) {
+	for _, cmd := range []Command{SortLines, SortLinesCaseInsensitive, ReverseLines, UniqueLines} {
+		t.Run(cmd.String(), func(t *testing.T) {
+			for _, text := range []string{"c\n[b\n]a\nc", "c\nb[b]b\na\nc", "c\n|b|\na\nc"} {
+				t.Run(text, func(t *testing.T) {
+					ct := newEditorTest(t, "", text)
+					if ct.st.Run(cmd) {
+						t.Errorf("%s changed %q", cmd, text)
+					}
+					ct.want(text)
+				})
+			}
+		})
+	}
+}
+
 // Line commands with whole-line selections, as Cmd+L makes, and with
 // adjacent carets.
 func TestReviewLineCommands(t *testing.T) {
@@ -1091,5 +1107,43 @@ func TestMultiLineSelectionCoversLineEndHint(t *testing.T) {
 				t.Errorf("covers %v from the line's start, want %v: %+v", covered, want, rects)
 			}
 		})
+	}
+}
+
+// Ranges that meet a row's boundary still contribute its selection and
+// newline, while the caret belongs to the row containing its head.
+func TestReviewSelectionWindow(t *testing.T) {
+	sels := mergeSels([]sel{
+		{anchor: 25, head: 20, id: 1},
+		{anchor: 10, head: 15, id: 2},
+		{anchor: 5, head: 10, id: 3},
+		{anchor: 30, head: 30, id: 4},
+	})
+	for _, window := range []struct {
+		a, z          int
+		ranges, heads []int
+	}{
+		{0, 4, nil, nil},
+		{5, 10, []int{3, 2}, []int{3}},
+		{10, 15, []int{3, 2}, []int{3, 2}},
+		{15, 20, []int{2, 1}, []int{2, 1}},
+		{21, 25, []int{1}, nil},
+		{26, 29, nil, nil},
+		{30, 30, []int{4}, []int{4}},
+		{31, 40, nil, nil},
+	} {
+		ids := func(sels []sel) []int {
+			var out []int
+			for _, s := range sels {
+				out = append(out, s.id)
+			}
+			return out
+		}
+		if got := ids(selectionsIn(sels, window.a, window.z)); !slices.Equal(got, window.ranges) {
+			t.Errorf("ranges in [%d, %d] = %v, want %v", window.a, window.z, got, window.ranges)
+		}
+		if got := ids(selectionHeadsIn(sels, window.a, window.z)); !slices.Equal(got, window.heads) {
+			t.Errorf("heads in [%d, %d] = %v, want %v", window.a, window.z, got, window.heads)
+		}
 	}
 }

@@ -235,7 +235,10 @@ glyph's `X` and paint with `p.Glyphs(glyphs, x, baselineY, color)`.
 `p.GlyphShadow(glyphs, x, baselineY, color, dx, dy, blur, shadow)`,
 painted before them, casts their shadow as `ui.TextShadow` casts text's;
 call it once per shadow, the last first, for several, as CSS's
-`text-shadow`.
+`text-shadow`. `p.GlyphStroke(glyphs, x, baselineY, color, width, stroke)`
+strokes their outlines as `ui.TextStroke` strokes text's: painted before
+them, half the stroke shows around them; after, it covers their edges
+too, as CSS's `-webkit-text-stroke`.
 `font.Metrics()` returns `Ascent`, `Descent` and `LineGap`, and
 `CapHeight` and `XHeight`, how high a capital H and an x reach above the
 baseline (estimated where the font doesn't say); `p.Scale()` returns

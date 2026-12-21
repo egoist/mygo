@@ -52,6 +52,9 @@ type Theme struct {
 	// full-width punctuation's cell (as after "、" or before "（"), which
 	// is room of their own; only its background's reach keeps it off them.
 	InlineCodeMargin float32
+	// InlineCodePadding is the room inside the background at each end
+	// of inline code, in ems. Zero keeps the background hugging the glyphs.
+	InlineCodePadding float32
 
 	// BlockSpacing is the space between blocks, in ems: 0.75. ItemSpacing
 	// is that between the items of a tight list: 0.25.
