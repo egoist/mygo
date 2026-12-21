@@ -129,9 +129,13 @@ func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], 
 		}
 		e.mark(r.node, dirtyAccess)
 	}
+	// The list reads the current snapshot while the next one is built.
+	// Alternate buffers so only the snapshot it no longer uses is reused.
+	var spare []treeEntry[T]
 	WatchFunc(func() []treeEntry[T] {
 		open := t.expanded.Get()
-		var out []treeEntry[T]
+		out := spare
+		spare = nil
 		var walk func(items []T, depth int32)
 		walk = func(items []T, depth int32) {
 			for p, it := range items {
@@ -143,8 +147,18 @@ func newTreeModel[T any, K comparable](c *Context, l *ListElement[treeEntry[T], 
 			}
 		}
 		walk(roots(), 0)
+		if cap(out) > 2*len(out) {
+			// A collapse can leave far fewer rows than the reused buffer held.
+			out = append([]treeEntry[T](nil), out...)
+		}
 		return out
-	}, func(out, _ []treeEntry[T]) { l.setItems(out) }, nil)
+	}, func(out, previous []treeEntry[T]) {
+		l.setItems(out)
+		if cap(previous) <= 2*len(out) {
+			clear(previous) // spare holds no references to the old items
+			spare = previous[:0]
+		}
+	}, nil)
 	keys := e.x(l.id).onKey
 	l.OnKey(func(k KeyEvent) bool { return t.keyDown(k) || keys(k) })
 	return t
@@ -301,10 +315,13 @@ func (t *treeModel[T, K]) indexOf(k K, i int) int {
 // keyDown opens and closes with Right and Left, all inside with
 // treeAllMod.
 func (t *treeModel[T, K]) keyDown(k KeyEvent) bool {
+	l := t.l
+	if t.c.e.focused != l.id && t.c.e.editor() != nil {
+		return false
+	}
 	if k.Mods != 0 && k.Mods != treeAllMod() || k.Key != KeyLeft && k.Key != KeyRight {
 		return false
 	}
-	l := t.l
 	i, ok := l.ch.cursor()
 	if !ok || l.ch.sel == nil {
 		return false
@@ -456,7 +473,8 @@ func (t *TreeElement[T, K]) Prefix(fn func(r TreeRow)) *TreeElement[T, K] {
 	t.tree.prefix = fn
 	// The rows of a tree with a Prefix of its own, without a gap after
 	// it: With leaves a Gap of 0 unset.
-	t.setRowStyle(style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0)))
+	t.rowStyle = style.Of(treeRowBase.get(), style.Gap(0), style.Padding(0, 6, 0, 0))
+	t.setRowStyle()
 	return t
 }
 
@@ -517,6 +535,34 @@ func (t *TreeElement[T, K]) RowLabel(fn func(T) string) *TreeElement[T, K] {
 // RowHeight gives every row the height h, which spares measuring them.
 func (t *TreeElement[T, K]) RowHeight(h float32) *TreeElement[T, K] {
 	t.ListElement.RowHeight(h)
+	return t
+}
+
+// MoveAnimation makes the rows glide to their places as items open and
+// close, as a List's MoveAnimation does.
+func (t *TreeElement[T, K]) MoveAnimation(a Animation) *TreeElement[T, K] {
+	t.ListElement.MoveAnimation(a)
+	return t
+}
+
+// RowStyle styles the rows, over the tree's own row style and Prefix's,
+// as a List's RowStyle does.
+func (t *TreeElement[T, K]) RowStyle(s style.Attr) *TreeElement[T, K] {
+	t.ListElement.RowStyle(s)
+	return t
+}
+
+// EstimatedRowHeight is how high the tree takes rows it has not measured
+// to be, as a List's EstimatedRowHeight does.
+func (t *TreeElement[T, K]) EstimatedRowHeight(h float32) *TreeElement[T, K] {
+	t.ListElement.EstimatedRowHeight(h)
+	return t
+}
+
+// Overscan makes n rows beyond each edge of the view, as a List's
+// Overscan does.
+func (t *TreeElement[T, K]) Overscan(n int) *TreeElement[T, K] {
+	t.ListElement.Overscan(n)
 	return t
 }
 
