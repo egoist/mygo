@@ -628,7 +628,7 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 | 1.0 之前 | 1.0 |
 |---|---|
 | `ui.NewTester(view, 400, 300)`，尺寸为 `int` | `ui.NewTester(view, 400, 300)`，尺寸为 `float32`，`view` 是 `func()` |
-| `tt.Access("Save")` | `tt.AccessNamed("Save")`；`Access()` 是整棵树 |
+| `tt.Access("Save")` | `tt.AccessNamed("Save")`；`AccessAll()` 是整棵树 |
 | `tt.ClickAt(x, y)`、`RightClickAt`、`Release`、`FingerDown`、`FingerMove`、`FingerUp`、`WebViewAt`、`DragFiles`、`DropFiles` | 不变，改用 `ui.Point{X: x, Y: y}` |
 | `tt.Press(x, y)`、`PressButton(b, x, y)`、`ReleaseButton(b, x, y)` | `tt.Press(p, mods)`、`PressButton(p, button, clicks)`、`ReleaseButton(p, button)` |
 | `tt.Move(x, y)` | `tt.MoveTo(p)`，或 `tt.Hover("text")` |

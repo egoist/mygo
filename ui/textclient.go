@@ -240,14 +240,21 @@ func (a *clientEditor) changed() {
 // describe tells assistive technology the client's text, selection (in
 // runes, converted from the client's UTF-16 code units) and read-only
 // state while assistive technology is reading the window. An element
-// with an Element.Access callback opts out completely and describes its
-// own text (for example, ui/editor slices very large buffers to visible
-// lines).
+// that describes its own text (Element.AccessText), as ui/editor slices
+// a very large text to the lines in view, keeps only the read-only
+// state.
 func (a *clientEditor) describe(an *platform.AccessNode) {
 	if a.c == nil || a.e.n(a.id).gen != a.gen {
 		return
 	}
 	if x := a.e.ext[a.id]; x != nil && x.access != nil {
+		readOnly := false
+		if o, ok := a.c.(TextInputOptions); ok {
+			a.e.handle(func() { readOnly = o.ReadOnly() })
+		}
+		if readOnly {
+			an.States |= platform.AccessReadOnly
+		}
 		return
 	}
 	const maxInt = int(^uint(0) >> 1)

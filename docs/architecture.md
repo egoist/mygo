@@ -3602,11 +3602,21 @@ closed window is retained.
   AT-SPI, from a connection of their own to the accessibility bus, as
   Orca does.
   An element may add nodes of its own inside its node
-  (`AccessChildren`, internal to the module as `Access` is), after its
-  node and before the elements inside it, as the lines of a diff, built
-  only with the tree: their IDs are no element's, so actions on them do
-  nothing, and `Tester` reads their roles from the node's
-  (`roleOfNode`). A text field says where its lines in view are
+  (`Element.AccessChildren`, public: `ui.AccessChild` is a key, a role,
+  a label, a value, a description and a box relative to the element),
+  after its node and before the elements inside it, as the lines of a
+  diff, built only with the tree: their IDs mix the element's with the
+  child's key (`childAccessID`, the high bit set, as no element's), so
+  actions on them do nothing. A widget keeping its own text tells it
+  with `Element.AccessText` (`ui.AccessText`: value, selection in
+  runes, placeholder, runs, line boxes relative to the element), which
+  `ui/editor` and `ui/richtext` use too; both convert at the boundary to
+  `platform.AccessNode`, which stays internal (it is the backends' wire
+  format: parent indices, IDs, actions, web views). Inside `ui`, widgets
+  describe their node with the unexported `Element.access`; the module's
+  own tests reach the node through `internal/uihook` (`Access`,
+  `AccessTree`), and apps' tests read `Tester.AccessAll`. A text field
+  says where its lines in view are
   (`AccessNode.LineBoxes`, by their index in `Value`), from which
   `platform.RangeBounds` finds where a range of UTF-16 units shows;
   lines end after their line feeds, as `platform.LineOfUnit` and
@@ -4482,7 +4492,7 @@ closed window is retained.
   - *Subpackages* (`ui/editor`, `ui/richtext`, `ui/markdown`, `ui/syntax`,
     `ui/chart`, `ui/command`, `ui/mobile`, `ui/video`, `ui/shader`): built on
     `ui`'s public API and minimal opt-in hooks (`Element.Measure`, `Placer`,
-    `TextClient`/`TextInputClient`, `Element.Access`/`AccessChildren`,
+    `TextClient`/`TextInputClient`, `Element.AccessText`/`AccessChildren`,
     `Element.Effect`). `ui/editor` (and `internal/diff`) uses `Placer` to
     materialize only visible line rows over `internal/rope` with incremental
     `ui/syntax` highlighting and translated scroll replay; `ui/richtext` lays
@@ -5862,7 +5872,7 @@ closed window is retained.
   an in-memory `testHost` with a virtual clock that moves only via `Advance`
   (or `Frame`, which steps 16 ms after running posted work and due timers),
   never wall-clock time. It drives pointer, keyboard, text, IME composition,
-  scroll, menu, command, drag/drop, and touch events, reads `Access()`, and
+  scroll, menu, command, drag/drop, and touch events, reads `AccessAll()`, and
   renders frames on the CPU via `Image()`. Because tests check work by counts
   rather than durations, `Tester.Stats()` returns `ui.Stats` (`Frames`,
   `Made`, `Measured`, `Arranged`, `Shaped`, `Painted`, `Reused`, `Moved`,

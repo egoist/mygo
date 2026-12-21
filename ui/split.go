@@ -261,7 +261,7 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 		})
 		s.b = c.add(kindBox).baseStyle(style.Overflow(style.Clip)).Children(second).id
 		div.OnKey(s.key)
-		div.Access(s.access)
+		div.access(s.access)
 		div.Draw(func(p *Painter, r Rect) {
 			if room := s.total(); room != s.room {
 				// The range assistive technology reads is the room's.

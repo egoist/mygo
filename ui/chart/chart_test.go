@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -548,7 +549,7 @@ func TestSelect(t *testing.T) {
 	if selected.Peek() != 1 {
 		t.Fatalf("pointer at the middle chose %d", selected.Peek())
 	}
-	if !tt.HasText("two") && !slices.ContainsFunc(tt.Access().Nodes, func(n platform.AccessNode) bool { return n.Label == "two" }) {
+	if !tt.HasText("two") && !slices.ContainsFunc(uihook.AccessTree(tt).Nodes, func(n platform.AccessNode) bool { return n.Label == "two" }) {
 		t.Error("the area is not named by the point chosen")
 	}
 	tt.MoveTo(ui.Point{X: 190, Y: 50})

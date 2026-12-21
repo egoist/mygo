@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -259,7 +258,7 @@ type editor struct {
 	hbarY float32
 	shown [2]int // the first and last lines the last frame showed
 	// accessLinesFn is accessLines, made once rather than every frame.
-	accessLinesFn func(parent *platform.AccessNode, add func(platform.AccessNode))
+	accessLinesFn func(add func(ui.AccessChild))
 	// shownY is the part of the content the window showed as it was last
 	// placed, and pad the height of the view it showed in, for an editor
 	// as high as its content.

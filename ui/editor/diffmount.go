@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/l10n"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -608,7 +607,7 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 				}
 				e.Role(ui.RoleGroup).Label(tx.UnmodifiedLines(s.Lines))
 				if desc != "" {
-					e.Access(func(n *platform.AccessNode) { n.Description = desc })
+					e.Description(desc)
 				}
 			default:
 				e.Role(ui.RoleGroup).Label(s.Header)
