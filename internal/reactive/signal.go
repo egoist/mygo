@@ -125,6 +125,8 @@ func (m *Memo[T]) compute() bool {
 // or that ran through after one did: off the path of a memo that never
 // waits.
 func (m *Memo[T]) computed(v T, st status, first bool) bool {
+	again := m.n.status&threw != 0
+	m.n.status &^= threw
 	if st != 0 {
 		// It read a value not ready, or failed: that is its value now,
 		// which its readers take, and a failure of its own is over.
@@ -133,9 +135,9 @@ func (m *Memo[T]) computed(v T, st status, first bool) bool {
 		if m.n.status&failed != 0 {
 			settled(&m.n)
 		}
-		return setStatus(&m.n, st, err)
+		return setStatus(&m.n, st, err) || again
 	}
-	had := m.n.status&(notReady|errored) != 0
+	had := again || m.n.status&(notReady|errored) != 0
 	if had {
 		setStatus(&m.n, 0, nil)
 	}
@@ -184,6 +186,7 @@ func stopped(n *node, s saved, r any) status {
 	case *AsyncError:
 		st, rt.caught = errored, p
 	default:
+		n.status |= threw
 		panic(r)
 	}
 	if n.flags&queued == 0 {
@@ -218,8 +221,9 @@ func setStatus(n *node, st status, err *AsyncError) bool {
 // is not ready or failed, as one that read an Async before its value, it
 // stops what reads it, which waits or fails with it.
 func (m *Memo[T]) Get() T {
-	// Up to date first, so that the link records the version read.
-	if m.n.flags&dirty != 0 || m.n.checked != rt.epoch {
+	// Up to date first, so that the link records the version read. A
+	// disposed memo takes the slow path too, to be reported.
+	if m.n.flags&memoReadFlags != 0 || m.n.checked != rt.epoch {
 		refreshRead(&m.n)
 	}
 	track(&m.n)
@@ -233,6 +237,13 @@ func (m *Memo[T]) Get() T {
 // computation panics: what read it then runs again as n changes, once it
 // computes without panicking.
 func refreshRead(n *node) {
+	if DisposedMemoDiagnostics && n.flags&disposed != 0 {
+		// Gone: it keeps its last value (DisposedRead).
+		if DisposedRead != nil {
+			readDisposed(n, false)
+		}
+		return
+	}
 	ok := false
 	defer func() {
 		if !ok {
@@ -257,6 +268,9 @@ func refreshQuiet(n *node) (ok bool) {
 
 // Peek returns the value, computing it if needed, without subscribing.
 func (m *Memo[T]) Peek() T {
+	if DisposedMemoDiagnostics && m.n.flags&disposed != 0 && DisposedRead != nil {
+		readDisposed(&m.n, true)
+	}
 	refresh(&m.n)
 	return m.value
 }
@@ -272,7 +286,7 @@ func (m *Memo[T]) Set(v T) {
 	// Made at least once, so that it follows its sources; a computation
 	// that panics follows what it read up to there, and v stands.
 	refreshQuiet(&m.n)
-	had := m.n.status&(notReady|errored) != 0
+	had := m.n.status&(notReady|errored|threw) != 0
 	if !had && m.equal != nil && m.equal(m.value, v) {
 		return
 	}
@@ -281,6 +295,7 @@ func (m *Memo[T]) Set(v T) {
 		return
 	}
 	if had {
+		m.n.status &^= threw
 		setStatus(&m.n, 0, nil)
 	}
 	m.n.flags &^= dirty
@@ -289,6 +304,9 @@ func (m *Memo[T]) Set(v T) {
 	m.n.checked = rt.epoch
 	for l := m.n.subs; l != nil; l = l.nextSub {
 		mark(l.obs)
+	}
+	if m.n.status&failed != 0 {
+		settled(&m.n)
 	}
 	if rt.batch == 0 && rt.computing == 0 && !rt.flushing {
 		flush()
