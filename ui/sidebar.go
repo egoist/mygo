@@ -98,6 +98,19 @@ func (it *sidebarItem) describe(n *platform.AccessNode) {
 // always.
 type sidebarSection struct{ open *Signal[bool] }
 
+// sidebarSectionRow is the row holding a section's header beside its
+// action (SidebarSectionOptions.Action).
+type sidebarSectionRow struct{}
+
+// isSectionHead says a widget is a section's header, or the row holding it.
+func isSectionHead(w any) bool {
+	switch w.(type) {
+	case *sidebarSection, sidebarSectionRow:
+		return true
+	}
+	return false
+}
+
 func (s *sidebarSection) describe(n *platform.AccessNode) {
 	n.Level = 1
 	if s.open != nil {
@@ -232,11 +245,35 @@ var sectionArrow = &lazyStyle{make: func() style.Attr {
 		style.GroupHover(style.Opacity(1)))
 }}
 
-// SidebarSection returns a section of a Sidebar under title, holding the
-// items fn makes while open is true, as Finder's: a click on the title
-// shows and hides them, as does its arrow, which shows as the pointer
-// rests on the title. A nil open keeps the section open.
-func SidebarSection(title string, open *Signal[bool], fn func()) Element {
+// SidebarSection returns a section of a Sidebar under title (a string, or
+// a function, signal or memo giving one), holding the items fn makes while
+// open is true, as Finder's: a click on the title shows and hides them, as
+// does its arrow, which shows as the pointer rests on the title. A nil open
+// keeps the section open.
+func SidebarSection[V StringValue](title V, open *Signal[bool], fn func()) Element {
+	return SidebarSectionWith(title, open, SidebarSectionOptions{}, fn)
+}
+
+// SidebarSectionOptions are what a SidebarSectionWith adds to a
+// SidebarSection.
+type SidebarSectionOptions struct {
+	// Action, when set, is a small button at the end of the title, as
+	// the + by which Mail adds a mailbox to a section.
+	Action *SidebarAction
+}
+
+// SidebarAction is a button on a SidebarSection's title: Icon drawn,
+// named Label for assistive technology and its tooltip. A click on it
+// runs OnClick, and leaves the section as it was.
+type SidebarAction struct {
+	Icon    *SVG
+	Label   string
+	OnClick func()
+}
+
+// SidebarSectionWith is SidebarSection with options, as a button on
+// its title.
+func SidebarSectionWith[V StringValue](title V, open *Signal[bool], o SidebarSectionOptions, fn func()) Element {
 	c := cur()
 	e := c.e
 	st := sidebarLooksOf().sectionStyle
@@ -245,7 +282,31 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 	}
 	sec := c.add(kindBox).baseStyle(st)
 	sec.Children(func() {
-		head := c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
+		var head Element
+		if a := o.Action; a != nil {
+			// Beside the title, not in it: a tree item reads as one, so a
+			// button in it would be lost to assistive technology, and its
+			// click would fold the section.
+			row := Row().Style(style.Align(style.Center), style.NoShrink(true))
+			// The items under it count it as their section's header.
+			e.x(row.node()).widget = sidebarSectionRow{}
+			row.Children(func() {
+				head = c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Style(style.Grow(1)).Role(RoleTreeItem).Label(title)
+				Box().Style(style.Width(18), style.Height(18), style.Margin(0, 4, 0, 0), style.Radius(4), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+					style.Hover(style.Background(style.Palette.SurfaceHover)), style.Pressed(style.Background(style.Palette.SurfacePressed))).
+					Role(RoleButton).Label(a.Label).Tooltip(a.Label).OnClick(func() {
+					if a.OnClick != nil {
+						a.OnClick()
+					}
+				}).Children(func() {
+					if a.Icon != nil {
+						Icon(a.Icon).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
+					}
+				})
+			})
+		} else {
+			head = c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
+		}
 		e.x(head.id).widget = &sidebarSection{open: open}
 		head.Children(func() {
 			Text(title).Style(style.FontSize(max(c.Theme().FontSize-1, 1)), style.FontWeight(style.Semibold),
@@ -276,15 +337,20 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 	return sec
 }
 
-// SidebarItem returns an item of a Sidebar choosing id, showing label
-// after icon, nil for none. Add to it with Children, as a Badge.
-func SidebarItem(id string, icon *SVG, label string) Element {
+// SidebarItem returns an item of a Sidebar choosing id, showing label (a
+// string, or a function, signal or memo giving one) after icon, nil for
+// none. Add to it with Children, as a Badge.
+func SidebarItem[V StringValue](id string, icon *SVG, label V) Element {
 	c := cur()
 	e := c.e
 	// Named by what it shows, as a Badge after its label.
 	el := c.add(kindBox).baseStyle(sidebarLooksOf().itemStyle).Role(RoleTreeItem)
-	it := &sidebarItem{id: id, label: label, level: 1}
-	bindString(label, func(s string) { it.label = s })
+	it := &sidebarItem{id: id, level: 1}
+	bindString(label, func(s string) {
+		if el.node() != 0 {
+			it.label = s
+		}
+	})
 	e.x(el.id).widget = it
 	sb, _ := widgetOf[*sidebarState](e, c.parent)
 	for p := c.parent; p != 0; p = e.n(p).parent {
@@ -296,7 +362,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		// The sections around it, by their headers.
 		for k := e.n(p).first; k != 0; k = e.n(k).next {
 			if x := e.ext[k]; x != nil {
-				if _, ok := x.widget.(*sidebarSection); ok {
+				if isSectionHead(x.widget) {
 					it.level++
 					break
 				}

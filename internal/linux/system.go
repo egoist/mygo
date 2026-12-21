@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64)
+//go:build linux && !android && (amd64 || arm64 || loong64)
 
 package linux
 
@@ -27,7 +27,12 @@ var (
 )
 
 func initSystemCallbacks() {
-	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) { theBackend.h.ThemeChanged() })
+	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) {
+		if data == themeNameChanged {
+			keepThemeColors()
+		}
+		theBackend.h.ThemeChanged()
+	})
 	// items-changed of the display's list of monitors.
 	cbMonitorsChanged = purego.NewCallback(func(list ptr, position, removed, added uint32, data ptr) {
 		theBackend.h.DisplaysChanged()
@@ -52,7 +57,9 @@ func initSystemCallbacks() {
 	})
 
 	settings := gtkSettingsGetDefault()
-	connect(settings, "notify::gtk-theme-name", cbThemeChanged, 0)
+	// Another theme, or the desktop's colors in it, may want the theme's
+	// colors of the app's appearance back, or no longer (themecolors.go).
+	connect(settings, "notify::gtk-theme-name", cbThemeChanged, themeNameChanged)
 	connect(settings, "notify::gtk-font-name", cbThemeChanged, 0) // Theme.UIFont
 	// The button layout GTK 3 had where GTK 4 has close alone, before
 	// any window or listener of the layout.
@@ -60,6 +67,7 @@ func initSystemCallbacks() {
 	connect(settings, "notify::gtk-decoration-layout", cbDecorationLayout, 0)
 	connect(settings, "notify::gtk-application-prefer-dark-theme", cbThemeChanged, 0)
 	connect(settings, "notify::gtk-enable-animations", cbThemeChanged, 0) // Theme.Preferences
+	connect(settings, "notify::gtk-overlay-scrolling", cbThemeChanged, 0) // Theme.Preferences
 	watchPortalSettings()
 	if d := gdkDisplayGetDefault(); d != 0 {
 		connect(gdkDisplayGetMonitors(d), "items-changed", cbMonitorsChanged, 0)
@@ -94,6 +102,24 @@ func pixbufFromPNG(png []byte) (ptr, error) {
 	return gObjectRef(pix), nil
 }
 
+// iconPixbuf returns a new pixbuf scaled down to at most box pixels on
+// either side, keeping its aspect, or 0 if the image cannot be read.
+func iconPixbuf(png []byte, box int) (pix ptr, w, h int32) {
+	pix, err := pixbufFromPNG(png)
+	if err != nil {
+		return 0, 0, 0
+	}
+	w, h = gdkPixbufGetWidth(pix), gdkPixbufGetHeight(pix)
+	if max(w, h) <= int32(box) {
+		return pix, w, h
+	}
+	fw, fh := platform.FitIcon(int(w), int(h), box)
+	const interpHyper = 3 // GDK_INTERP_HYPER, the finest when shrinking
+	scaled := gdkPixbufScaleSimple(pix, int32(fw), int32(fh), interpHyper)
+	gObjectUnref(pix)
+	return scaled, int32(fw), int32(fh)
+}
+
 func pngFromPixbuf(pix ptr) []byte {
 	var buf ptr
 	var size uintptr
@@ -111,14 +137,17 @@ type shell struct{}
 
 // launch opens uri in its default application, with the display's launch
 // context, which gives it startup notification or the activation token that
-// lets it take the focus: GNOME shows an app that has none behind, and
-// tells in a notification that it is ready.
+// lets it take the focus (GNOME shows an app that has none behind, and
+// tells in a notification that it is ready), and moves it into a scope of
+// its own (scope.go).
 func launch(uri string) error {
-	loadLaunch()
-	ctx := gdkDisplayGetAppLaunchContext(gdkDisplayGetDefault())
+	ctx := launchContext()
 	defer gObjectUnref(ctx)
 	var gerr ptr
 	if !gAppInfoLaunchDefaultForURI(cs(uri), ctx, &gerr) {
+		if gerr == 0 {
+			return fmt.Errorf("mygo: cannot open %q", uri)
+		}
 		return gErr(gerr)
 	}
 	return nil
@@ -133,20 +162,95 @@ func fileURI(path string) string {
 func (shell) OpenExternal(url string) error { return launch(url) }
 func (shell) OpenPath(path string) error    { return launch(fileURI(path)) }
 
-func (s shell) ShowItemInFolder(path string) {
-	uri := fileURI(path)
-	str := gVariantTypeNew(cs("s"))
-	uris := gVariantNewArray(str, unsafe.Pointer(&[]ptr{gVariantNewString(cs(uri))}[0]), 1)
-	gVariantTypeFree(str) // the array has its own
+// FileManager selects items through org.freedesktop.FileManager1.
+type FileManager struct{}
+
+// Bound on the first RevealItem, on the main thread. Trays also use
+// gDBusConnectionCall.
+var (
+	gDBusConnectionCallFinish func(conn, res ptr, err *ptr) ptr
+	gDBusErrorGetRemoteError  func(err ptr) ptr
+)
+
+func (s FileManager) ShowItemInFolder(path string) {
+	s.RevealItem(path, nil)
+}
+
+func (FileManager) RevealItem(path string, done func(error)) {
+	s := shell{}
+	const manager = "org.freedesktop.FileManager1"
+	const object = "/org/freedesktop/FileManager1"
+	conn, err := bus()
+	if err != nil {
+		err = openParent(path, err, s.OpenPath)
+		if done != nil {
+			done(err)
+		}
+		return
+	}
 	ctx, id := folderStartup()
-	defer gObjectUnref(ctx)
+	uris := arrayOf("s", []ptr{gVariantNewString(cs(fileURI(path)))})
 	params := tuple(uris, gVariantNewString(cs(id)))
-	if _, err := dbusCall("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems", params, ""); err != nil {
+	failed := func() {
 		if id != "" {
 			gAppLaunchContextLaunchFailed(ctx, cs(id))
 		}
-		_ = s.OpenPath(filepath.Dir(path))
 	}
+	// ShowItemInFolder waits for the reply and opens the folder on any
+	// failure, including when the file manager refused the request.
+	if done == nil {
+		defer gObjectUnref(ctx)
+		if reply, err := dbusCallOn(conn, manager, object, manager, "ShowItems", params, ""); err != nil {
+			failed()
+			_ = s.OpenPath(filepath.Dir(path))
+		} else {
+			gVariantUnref(reply)
+		}
+		return
+	}
+	if gDBusConnectionCallFinish == nil {
+		mustBind(libGIO, &gDBusConnectionCall, "g_dbus_connection_call")
+		mustBind(libGIO, &gDBusConnectionCallFinish, "g_dbus_connection_call_finish")
+		mustBind(libGIO, &gDBusErrorGetRemoteError, "g_dbus_error_get_remote_error")
+	}
+	request := pending.add(func(conn, res ptr) {
+		defer gObjectUnref(ctx)
+		var gerr ptr
+		if reply := gDBusConnectionCallFinish(conn, res, &gerr); reply != 0 {
+			gVariantUnref(reply)
+			done(nil)
+			return
+		}
+		failed()
+		if gerr == 0 {
+			done(fmt.Errorf("mygo: cannot reveal %q", path))
+			return
+		}
+		name := takeStr(gDBusErrorGetRemoteError(gerr))
+		done(showItemsError(path, name, gErr(gerr), s.OpenPath))
+	})
+	// The default timeout (-1): a file manager started by D-Bus activation
+	// can take seconds to answer, and the main thread does not wait on it.
+	gDBusConnectionCall(conn, cs(manager), cs(object), cs(manager), cs("ShowItems"), params, 0, 0, -1, 0, cbAsyncReady, request)
+}
+
+// A desktop without FileManager1 can still open a folder. Do not hide
+// other errors, such as access denied, behind a successful launch.
+func showItemsError(path, name string, err error, open func(string) error) error {
+	switch name {
+	case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner",
+		"org.freedesktop.DBus.Error.UnknownObject", "org.freedesktop.DBus.Error.UnknownInterface",
+		"org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.NotSupported":
+		return openParent(path, err, open)
+	}
+	return err
+}
+
+func openParent(path string, cause error, open func(string) error) error {
+	if err := open(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("mygo: ShowItems: %w, opening parent folder: %w", cause, err)
+	}
+	return nil
 }
 
 // folderStartup returns a launch context of the display and the startup ID
@@ -344,25 +448,17 @@ func (theme) UIFont() string {
 // portalColorScheme reads the desktop wide preference (1 = dark, 2 =
 // light, 0 = no preference) from the settings portal.
 func portalColorScheme() (uint32, bool) {
-	params := tuple(gVariantNewString(cs("org.freedesktop.appearance")), gVariantNewString(cs("color-scheme")))
-	res, err := portalCall(portalPath, "org.freedesktop.portal.Settings", "Read", params, "(v)")
-	if err != nil {
+	all, ok := portalSettings(appearanceSettings)
+	if !ok {
 		return 0, false
 	}
-	defer gVariantUnref(res)
-	v := gVariantGetChildValue(res, 0) // v
-	inner := gVariantGetVariant(v)     // v (the portal wraps twice)
-	gVariantUnref(v)
-	for strings.HasPrefix(goStr(gVariantGetTypeString(inner)), "v") {
-		next := gVariantGetVariant(inner)
-		gVariantUnref(inner)
-		inner = next
-	}
-	defer gVariantUnref(inner)
-	if goStr(gVariantGetTypeString(inner)) != "u" {
+	defer gVariantUnref(all)
+	v := portalSetting(all, appearanceSettings, "color-scheme", "u")
+	if v == 0 {
 		return 0, false
 	}
-	return gVariantGetUint32(inner), true
+	defer gVariantUnref(v)
+	return gVariantGetUint32(v), true
 }
 
 // doubleClick reads the double click as GTK's settings have it from the
@@ -386,6 +482,9 @@ func (t theme) Preferences() platform.Preferences {
 	animations := int32(1)
 	gObjectGetPtr(settings, cs("gtk-enable-animations"), unsafe.Pointer(&animations), 0)
 	p.ReduceMotion = animations == 0
+	overlay := int32(1)
+	gObjectGetPtr(settings, cs("gtk-overlay-scrolling"), unsafe.Pointer(&overlay), 0)
+	p.AlwaysShowScrollbars = overlay == 0
 	var name ptr
 	gObjectGetPtr(settings, cs("gtk-theme-name"), unsafe.Pointer(&name), 0)
 	p.HighContrast = strings.Contains(strings.ToLower(takeStr(name)), "highcontrast")
@@ -396,6 +495,7 @@ func (t theme) Preferences() platform.Preferences {
 	defer gVariantUnref(all)
 	// KDE's Instant animation speed reaches the portal, not GTK.
 	p.ReduceMotion = p.ReduceMotion || portalReducesMotion(all)
+	p.AlwaysShowScrollbars = p.AlwaysShowScrollbars || portalAlwaysShowsScrollbars(all)
 	// The accent: red, green and blue between 0 and 1, others for none.
 	if v := portalSetting(all, appearanceSettings, "accent-color", "(ddd)"); v != 0 {
 		var rgb [3]float64
@@ -436,6 +536,16 @@ func portalReducesMotion(all ptr) bool {
 		}
 	}
 	if v := portalSetting(all, gnomeInterfaceSettings, "enable-animations", "b"); v != 0 {
+		defer gVariantUnref(v)
+		return !gVariantGetBoolean(v)
+	}
+	return false
+}
+
+// portalAlwaysShowsScrollbars tells whether GNOME's interface settings in
+// the portal turn overlay scrolling off.
+func portalAlwaysShowsScrollbars(all ptr) bool {
+	if v := portalSetting(all, gnomeInterfaceSettings, "overlay-scrolling", "b"); v != 0 {
 		defer gVariantUnref(v)
 		return !gVariantGetBoolean(v)
 	}
@@ -499,21 +609,40 @@ func (t theme) IsDark() bool {
 		return true
 	}
 	settings := gtkSettingsGetDefault()
-	switch interfaceColorScheme(settings) {
-	case colorSchemeDark:
-		return true
-	case colorSchemeLight:
-		return false
-	}
 	var prefer int32
 	gObjectGetPtr(settings, cs("gtk-application-prefer-dark-theme"), unsafe.Pointer(&prefer), 0)
-	if prefer != 0 {
-		return true
-	}
-	if scheme, ok := portalColorScheme(); ok && scheme != 0 {
-		return scheme == 1
+	portal, ok := portalColorScheme()
+	if dark, done := systemDark(portal, ok, interfaceColorScheme(settings), prefer); done {
+		return dark
 	}
 	return strings.Contains(strings.ToLower(gtkThemeName(settings)), "dark")
+}
+
+// systemDark reports whether the desktop prefers dark where the
+// settings portal or GTK's settings say: the portal's explicit
+// preference (1 = dark, 2 = light) over GTK's, as KDE's launch order
+// leaves gtk-application-prefer-dark-theme preferring dark where the
+// portal reports prefer light (#3323); GTK's own where the portal says
+// none; done false where the theme's name decides instead.
+func systemDark(portal uint32, portalOK bool, gtkScheme, preferDark int32) (dark, done bool) {
+	if portalOK {
+		switch portal {
+		case 1:
+			return true, true
+		case 2:
+			return false, true
+		}
+	}
+	switch gtkScheme {
+	case colorSchemeDark:
+		return true, true
+	case colorSchemeLight:
+		return false, true
+	}
+	if preferDark != 0 {
+		return true, true
+	}
+	return false, false
 }
 
 var (
@@ -530,6 +659,11 @@ var (
 func (t theme) SetSource(source string) {
 	themeSource = source
 	settings := gtkSettingsGetDefault()
+	settingSource = true
+	defer func() {
+		settingSource = false
+		keepThemeColors()
+	}()
 	// A theme named for its dark variant, as Ubuntu's Yaru-dark in dark
 	// mode, keeps GTK and WebKitGTK's prefers-color-scheme dark whatever
 	// gtk-application-prefer-dark-theme says: the light appearance takes
@@ -557,13 +691,13 @@ func followsSystem() bool { return themeSource == "" || themeSource == "system" 
 // followSystemScheme brings the desktop's color scheme to GTK: GTK reads
 // its own settings, not always the settings portal's, where GNOME and KDE
 // keep their dark style, and WebKitGTK takes pages' prefers-color-scheme
-// from GTK's (#1120). Where the portal prefers dark,
-// so does GTK; elsewhere GTK keeps the desktop's own settings, which may
-// prefer dark or name a dark theme, as without the portal. It reports
-// whether it changed GTK's setting, which then tells ThemeChanged.
+// from GTK's (#1120). Where the portal prefers dark or light, so does
+// GTK; elsewhere GTK keeps the desktop's own settings, which may prefer
+// dark or name a dark theme, as without the portal. It reports whether
+// it changed GTK's setting, which then tells ThemeChanged.
 func followSystemScheme(settings ptr) bool {
-	if scheme, ok := portalColorScheme(); ok && scheme == 1 {
-		return setPreferDark(settings, true)
+	if scheme, ok := portalColorScheme(); ok && (scheme == 1 || scheme == 2) {
+		return setPreferDark(settings, scheme == 1)
 	}
 	if !preferDarkSet {
 		return false
@@ -620,6 +754,18 @@ func setColorScheme(settings ptr, scheme int32) bool {
 
 var webkitGetMinorVersion func() uint32
 
+// webKitMinorVersion gives the minor version of the WebKitGTK loaded, and
+// whether it is known.
+func webKitMinorVersion() (uint32, bool) {
+	if !webKitLoaded.Load() {
+		return 0, false
+	}
+	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
+		return 0, false
+	}
+	return webkitGetMinorVersion(), true
+}
+
 // webKitReadsPreferDark reports whether the WebKitGTK loaded takes pages'
 // prefers-color-scheme from gtk-application-prefer-dark-theme alone, not
 // from GTK 4.20's color scheme, as before 2.54.
@@ -627,10 +773,8 @@ func webKitReadsPreferDark() bool {
 	if !webKitLoaded.Load() {
 		return false
 	}
-	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
-		return true
-	}
-	return webkitGetMinorVersion() < 54
+	minor, ok := webKitMinorVersion()
+	return !ok || minor < 54
 }
 
 // colorSchemeToWebKit gives a WebKitGTK loaded after the app set its

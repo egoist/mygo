@@ -90,15 +90,9 @@ type node struct {
 	// grp holds the states of the group around the node that it shows
 	// the group styles of (groupHover and the others), and whether it is
 	// a group or a group's dependent (groupIs, groupDep: groups.go).
-	grp     uint8
-	painted bool
-	// whole says that nothing of what it painted was left out for being
-	// out of view, so that it can be replayed translated.
-	whole bool
-	// fleeting says that it painted, itself or inside it, masks the atlas
-	// kept for that frame alone, as an icon the first time it shows,
-	// which the next frame draws over: it paints anew, not copied.
-	fleeting bool
+	grp        uint8
+	paintFlags uint8
+	painted    bool
 	// lcd tells that it painted on an opaque background, where its
 	// glyphs take subpixels (Painter.opaque): what it painted is copied
 	// only on one again.
@@ -109,8 +103,15 @@ type node struct {
 	live bool
 }
 
-// dirtyKidMany marks a node with more than one child needing layout.
-const dirtyKidMany = ^nodeID(0)
+// What dirtyKid holds in place of a child's id, above every id.
+const (
+	// dirtyKidSome marks a node with several children to lay out, each for
+	// what is in it (mark): nothing says their places changed.
+	dirtyKidSome = ^nodeID(0) - 1
+	// dirtyKidMany marks a node whose children all lay out again, as one's
+	// place among them may have changed (reslot).
+	dirtyKidMany = ^nodeID(0)
+)
 
 // Flags of a node.
 const (
@@ -149,13 +150,31 @@ const (
 	flagCollapsing
 )
 
+// Flags of a node's last paint (node.paintFlags).
+const (
+	// paintWhole says that nothing of what it painted was left out for
+	// being out of view, so that it can be replayed translated.
+	paintWhole uint8 = 1 << iota
+	// paintFleeting says that it painted, itself or inside it, masks the
+	// atlas kept for that frame alone, as an icon the first time it shows,
+	// which the next frame draws over: it paints anew, not copied.
+	paintFleeting
+	// paintKids says that it painted its children directly into the scene
+	// it painted into, rather than skipping them (invisible, faded out,
+	// clipped empty) or painting them into a layer: only then are their
+	// recorded ranges in prev under this node's base.
+	paintKids
+)
+
 // nodeExt is what some nodes have: handlers, names and the state of
 // widgets.
 type nodeExt struct {
 	// layers are the layers of the app's style, a node's Style calls,
-	// where it has more than one (appLayers); layersQueued says a binding
+	// where it has more than one (appLayers); appPing holds two hashOwn
+	// slots that mergeLayers ping-pongs between; layersQueued says a binding
 	// set one, which merge as the flush ends (queueLayer).
 	layers       []uint64
+	appPing      [2]uint32
 	layersQueued bool
 
 	// run is what a run of a RichText holds besides its text (kindRun).
@@ -165,6 +184,10 @@ type nodeExt struct {
 	// labelBy counts the node's Label calls: a binding of one sets the
 	// label only while no later call has named the node.
 	labelBy uint32
+	// placeholderBy counts the node's Placeholder calls, as labelBy
+	// counts its Label calls: a binding of one shows its placeholder only
+	// while no later call has set another (#4146).
+	placeholderBy uint32
 	// named says the app gave label (Label, or a Field around the
 	// element), which a text input's placeholder then leaves.
 	named bool
@@ -182,6 +205,12 @@ type nodeExt struct {
 	onHover   func(bool)
 	onPointer func(PointerEvent)
 	onPress   func(bool)
+	// fingerPans says onPointer only selects text, as a Selectable text's
+	// or container's does, chooses a list/table/grid row on press, or opens
+	// a menu button's menu as a mouse presses it: a finger pans over it
+	// rather than following it (touch.go), as before 1.0. Any other handler
+	// given it (OnPointer, Draggable) clears it.
+	fingerPans bool
 	// onMove hears the pointer move over it, not pressed.
 	onMove   func(x, y float32)
 	onFocus  func(bool)
@@ -200,12 +229,20 @@ type nodeExt struct {
 	// scrollRTL says it scrolls sideways from the right, as laid out
 	// right to left last.
 	scrollRTL bool
+	// followEnd says it keeps its end in view as what it holds grows or
+	// it shrinks, while it shows its end (Element.FollowEnd); endY is as
+	// far as it scrolled down as last laid out, its end then.
+	followEnd bool
+	endY      float32
 	// appScroll says onScroll is the app's (OnScroll), in place of a
 	// list's own wheel, which the notches of a wheel then do not glide.
 	appScroll bool
 	// under is how far it goes on under the window's inset at the
 	// bottom, past where layout ended it (extendUnderBottom).
 	under float32
+	// underTop is how far it goes on under the window's inset at the
+	// top, past where layout started it (extendUnderTop).
+	underTop float32
 	// over says its toolbar hid the node, as it did not fit, or the
 	// lines of the text it is in cut it (inline.go), with flagHidden:
 	// they show it again, unless the app hid it since.
@@ -241,8 +278,6 @@ type nodeExt struct {
 	// scope is the selection of a Selectable container whose widget is
 	// another's, as a list's (a plain container's is its widget).
 	scope *selScope
-	// key is the key of a row of a For.
-	key any
 	// dir is the direction given to it (Element.Direction): 0 for that
 	// of its parent, 1 left to right, 2 right to left.
 	dir uint8
@@ -311,11 +346,12 @@ type nodeExt struct {
 	// hover or press (Painter.Hovered), which then repaint it.
 	material    Material
 	paintStates bool
-	// rove is the group whose members are one stop of Tab, for a member
-	// of it, and stop the member Tab stops at, for the group: Tab passes
-	// the others, which take the focus from a press or the arrows, as
-	// ARIA's roving tab index (skipsTab).
-	rove, stop nodeID
+	// rove marks a group whose members, the elements inside it that take
+	// the focus as they come and go, are one stop of Tab, and stop is the
+	// member Tab stops at: Tab passes the others, which take the focus
+	// from a press or the arrows, as ARIA's roving tab index (skipsTab).
+	rove roveKind
+	stop nodeID
 	// ignore lets the pointer and the keyboard through the node and what
 	// is inside it (IgnoreInput); accessHidden leaves them out of what
 	// assistive technology reads (AccessHidden), accessDisabled tells it
@@ -364,6 +400,10 @@ type nodeExt struct {
 	// baseline says the node's baseline is its parent's, whatever its
 	// parent aligns by: a check box's label, beside its box.
 	baseline bool
+	// setPlaceholder shows a placeholder in a field of MyGo's own whose
+	// element is not the text input itself (Element.Placeholder): a
+	// TokenField, a MultiSelect, a ShortcutRecorder.
+	setPlaceholder func(string)
 }
 
 // propsTeller is what an element tells assistive technology of what the
@@ -462,6 +502,28 @@ func (e *engine) x(id nodeID) *nodeExt {
 	return x
 }
 
+// nodeKey returns the key given to id, or nil for none.
+func (e *engine) nodeKey(id nodeID) any {
+	if len(e.keys) == 0 {
+		return nil
+	}
+	return e.keys[id]
+}
+
+// setNodeKey sets id's key, clearing it when k is nil.
+func (e *engine) setNodeKey(id nodeID, k any) {
+	if k == nil {
+		if len(e.keys) > 0 {
+			delete(e.keys, id)
+		}
+		return
+	}
+	if e.keys == nil {
+		e.keys = make(map[nodeID]any)
+	}
+	e.keys[id] = k
+}
+
 // insert links id into parent before before (0 for at the end).
 func (e *engine) insert(parent, id, before nodeID) {
 	e.link(parent, id, before)
@@ -474,7 +536,9 @@ func (e *engine) insert(parent, id, before nodeID) {
 	}
 	// Up: the parent lays out again, and paints, and every ancestor paints.
 	e.mark(parent, dirtyLayout|dirtyPaint|dirtyAccess)
-	e.mark(id, e.n(id).dirty)
+	if extra := e.n(id).dirty &^ (dirtyLayout | dirtyPaint | dirtyText); extra != 0 {
+		e.mark(id, extra)
+	}
 }
 
 // link links id into parent before before, marking nothing: a virtual
@@ -585,8 +649,16 @@ func (e *engine) retire(id nodeID) {
 		// Retired already: once in the list of those to free.
 		return
 	}
-	if d, ok := e.gesture.(*dragger); ok && d.keep(id) {
-		return
+	if d, ok := e.gesture.(*dragger); ok {
+		if d.keep(id) {
+			return
+		}
+		// Its record goes with it, and what its closure holds, as the
+		// list of DragRows: no drag looks it up again.
+		delete(d.sources, id)
+	}
+	if dr := e.madeDrops(); dr != nil {
+		delete(dr.targets, id)
 	}
 	for c := e.n(id).first; c != 0; {
 		// The next sibling first: the cleanups retire runs may take c
@@ -597,6 +669,9 @@ func (e *engine) retire(id nodeID) {
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
+	if len(e.barFlashes) > 0 {
+		e.clearBarFlash(id)
+	}
 	if e.groups != nil {
 		e.groups.retired(e, id)
 	}
@@ -648,16 +723,63 @@ func (e *engine) retire(id nodeID) {
 		e.barDrag = barDrag{}
 	}
 	e.retired = append(e.retired, id)
+	if !e.inFrame && !e.tidyChecked {
+		// The first node retired outside a frame since the last
+		// recycle asks once whether the window shows: none comes to
+		// free it while nothing of the window shows (windowHost.holds).
+		e.tidyChecked = true
+		e.askTidy()
+	}
+}
+
+// tidyHost is a host that has the engine tidy (engine.tidy) soon, on
+// the main thread, outside any frame and handler.
+type tidyHost interface{ tidyLater() }
+
+// askTidy has the host tidy what was retired, if nothing of the window
+// shows: a window that shows frees it at its next frame (recycle).
+func (e *engine) askTidy() {
+	if e.tidyAsked || len(e.retired) == 0 || !e.outOfSight() {
+		return
+	}
+	if t, ok := e.host.(tidyHost); ok {
+		e.tidyAsked = true
+		t.tidyLater()
+	}
+}
+
+// tidy frees what a window out of sight let go of since its last frame,
+// as a frame would: the nodes retired, and the styles that only they held,
+// which restStyles, run next as the window is idle, sweeps at once rather
+// than when due. A window
+// whose content is made anew out of sight, as an app's state changes
+// behind a locked screen, otherwise keeps every element it made until it
+// shows again. While a handler or a Dynamic's remaking runs (a nested run
+// loop: a modal, a menu), it waits for the next idle.
+func (e *engine) tidy() {
+	if !e.tidyAsked || e.closed {
+		return
+	}
+	if e.inFrame || e.handling > 0 || e.replacing != 0 {
+		if t, ok := e.host.(tidyHost); ok {
+			t.tidyLater()
+		}
+		return
+	}
+	e.tidyAsked = false
+	e.recycle()
 }
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
+	e.tidyChecked = false
 	if len(e.retired) == 0 {
 		return
 	}
 	hasWidest := len(e.widest) > 0
 	hasClips := len(e.clips) > 0
 	hasAltH := len(e.altHeight) > 0
+	hasKeys := len(e.keys) > 0
 	if need := len(e.free) + len(e.retired); need > cap(e.free) {
 		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
 		copy(f, e.free)
@@ -682,6 +804,12 @@ func (e *engine) recycle() {
 		}
 		if hasAltH {
 			delete(e.altHeight, id)
+		}
+		if hasKeys {
+			delete(e.keys, id)
+		}
+		if x := e.ext[id]; x != nil {
+			letGoOfLayers(x)
 		}
 		e.ext[id] = nil
 		e.free = append(e.free, id)
@@ -785,8 +913,8 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			if pn.dirty&(dirtyLayout<<16) == 0 {
 				pn.dirtyKid = child
 				e.tightDirty = append(e.tightDirty, p)
-			} else if pn.dirtyKid != child {
-				pn.dirtyKid = dirtyKidMany
+			} else if pn.dirtyKid != child && pn.dirtyKid != dirtyKidMany {
+				pn.dirtyKid = dirtyKidSome
 			}
 			pn.dirty |= up
 			// Clear cached intrinsic/height measurements on this boundary and
@@ -822,14 +950,14 @@ func (e *engine) mark(id nodeID, bits uint32) {
 			}
 			if pn.dirty&(dirtyLayout<<16) == 0 {
 				pn.dirtyKid = child
-			} else if pn.dirtyKid != child {
-				pn.dirtyKid = dirtyKidMany
+			} else if pn.dirtyKid != child && pn.dirtyKid != dirtyKidMany {
+				pn.dirtyKid = dirtyKidSome
 			}
 		}
 		// A group (Show, For, Dynamic), an unlaid node, or a deferred node
 		// still carries its own dirty bits even while its parent is clean,
 		// so its bits tell nothing of what is marked above.
-		if pn.dirty&up == up && (lay == 0 || pn.dirtyKid == child || pn.dirtyKid == dirtyKidMany) && pn.kind != kindGroup && pn.laid && !pn.deferred {
+		if pn.dirty&up == up && (lay == 0 || pn.dirtyKid == child || pn.dirtyKid >= dirtyKidSome) && pn.kind != kindGroup && pn.laid && !pn.deferred {
 			if lay != 0 {
 				for q := pn.parent; q != 0; q = e.nodes[q].parent {
 					qn := &e.nodes[q]
@@ -1042,6 +1170,7 @@ func (e *engine) restyle(id nodeID) {
 		// Own layout-affecting style (including inherited text metrics) changed:
 		// its box in its parent may change.
 		n.tight = false
+		defer e.reslot(id)
 	}
 	if d&(dirtyInherit|dirtyText) != 0 {
 		e.bumpTextStyle()
@@ -1066,6 +1195,17 @@ func (e *engine) restyle(id nodeID) {
 		d = d&^dirtyPaint | dirtyRedraw
 	}
 	e.mark(id, d)
+}
+
+// reslot has the parent of id, whose style changed what places it
+// among its siblings (its margins, its alignment, its offsets), lay out
+// all its children as id is laid out next, not id alone in its place
+// (tryFastArrange): id's own layout bit tells this from a change of
+// what is in it, as a text's words.
+func (e *engine) reslot(id nodeID) {
+	if p := e.n(id).parent; p != 0 && layoutDirty(e.n(p)) {
+		e.n(p).dirtyKid = dirtyKidMany
+	}
 }
 
 // reposes reports whether a change of style from a to b changes the
