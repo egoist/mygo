@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,9 @@ func TestViewMoveLinesKeepsEndLine(t *testing.T) {
 			tc.move(&v, []change{{oldLine: 1, oldEndLine: 2, newLine: 1, newEndLine: 2, keepsEndLine: true}})
 			if len(v.lines.m) != 1 || v.lines.m[2] != end || end.n != 2 || end.exact {
 				t.Fatal("preserved end line was not retained and marked for token refresh")
+			}
+			if changed.n != 1 || !changed.exact {
+				t.Fatal("dropped line was moved")
 			}
 		})
 	}
@@ -213,5 +217,62 @@ func BenchmarkViewMoveLines(b *testing.B) {
 				v.lines.m[mid] = edited
 			}
 		})
+	}
+}
+
+// The ordered lookup of a large batch moves and drops the same layouts as
+// looking through the changes for each.
+func TestViewMoveLinesManyMatchesScan(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for iter := range 300 {
+		var src strings.Builder
+		for range 1 + r.IntN(60) {
+			src.WriteString(strings.Repeat("a", r.IntN(6)))
+			src.WriteByte('\n')
+		}
+		buf := NewBuffer(src.String())
+		v := view{buf: buf}
+		v.sync(nil)
+		size, lines := v.text.Len(), v.text.LineCount()
+		var edits []Edit
+		for at := 0; at <= size; {
+			at += r.IntN(8)
+			if at > size {
+				break
+			}
+			end := min(size, at+[]int{0, 0, 1, 3, 9}[r.IntN(5)])
+			text := []string{"", "x", "\n", "x\ny", "\n\n"}[r.IntN(5)]
+			edits = append(edits, Edit{Start: at, End: end, Text: text})
+			at = end
+		}
+		if len(edits) == 0 {
+			continue
+		}
+		buf.Edit(edits...)
+		var cs []change
+		v.sync(func(c []change) { cs = c })
+		if len(cs) == 0 {
+			continue
+		}
+		scan, many := &view{}, &view{}
+		scan.lines.m = make(map[int]*lineLayout)
+		many.lines.m = make(map[int]*lineLayout)
+		for n := range lines {
+			if r.IntN(4) > 0 {
+				scan.lines.m[n] = &lineLayout{n: n, exact: true}
+				many.lines.m[n] = &lineLayout{n: n, exact: true}
+			}
+		}
+		scan.moveLinesScan(cs)
+		many.moveLinesMany(cs)
+		if len(scan.lines.m) != len(many.lines.m) {
+			t.Fatalf("iteration %d: kept %d layouts, scan kept %d", iter, len(many.lines.m), len(scan.lines.m))
+		}
+		for n, l := range scan.lines.m {
+			m := many.lines.m[n]
+			if m == nil || m.n != l.n || m.exact != l.exact {
+				t.Fatalf("iteration %d: line %d: got %+v, scan %+v", iter, n, m, l)
+			}
+		}
 	}
 }

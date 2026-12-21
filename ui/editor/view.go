@@ -886,6 +886,13 @@ func (v *view) moveLines(cs []change) {
 			return
 		}
 	}
+	v.moveLinesScan(cs)
+}
+
+// moveLinesScan is moveLines for a small batch: each layout looks through
+// the changes in turn.
+func (v *view) moveLinesScan(cs []change) {
+	allTokens := v.customHighlighter()
 	moved := make(map[int]*lineLayout, len(v.lines.m))
 	first := cs[0].newLine
 	for n, l := range v.lines.m {
