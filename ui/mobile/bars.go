@@ -162,9 +162,13 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	ui.OnCleanup(func() { stop() })
 	ui.Watch(open.Get, func(o, _ bool) {
 		if o {
-			shown.Set(true)
 			stop()
-			stop = c.After(0, func() { in.Set(open.Peek()) })
+			// Shown, it slides back from where it is; otherwise in from
+			// off the window once laid out there (AfterFrame below).
+			if shown.Peek() {
+				in.Set(true)
+			}
+			shown.Set(true)
 		} else if shown.Peek() {
 			in.Set(false)
 			d.stop()
@@ -177,6 +181,13 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 		}
 	})
 	ui.Show(shown, func() {
+		// Laid out off the window, it slides in from there: set before
+		// then, it would show open at once.
+		ui.AfterFrame(func() {
+			if open.Peek() && !in.Peek() {
+				in.Set(true)
+			}
+		})
 		// Made anew as the direction turns, as a PageView's pages.
 		ui.Dynamic(func() {
 			// The side it slides in from, physical: the start is the right

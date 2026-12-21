@@ -79,14 +79,13 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	ui.OnCleanup(func() { stop() })
 	ui.Watch(open.Get, func(o, _ bool) {
 		if o {
-			shown.Set(true)
-			// From below the window, up to the first detent.
 			stop()
-			stop = c.After(time.Millisecond, func() {
-				if open.Peek() {
-					detent.Set(0)
-				}
-			})
+			// Shown, it goes back up from where it is; otherwise it comes
+			// up once laid out below the window (AfterFrame below).
+			if shown.Peek() {
+				detent.Set(0)
+			}
+			shown.Set(true)
 		} else if shown.Peek() {
 			detent.Set(closed)
 			d.stop()
@@ -114,6 +113,13 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	}
 	safe := c.SafeArea()
 	ui.Show(shown, func() {
+		// Laid out below the window, it comes up from there: set before
+		// then, it would show at its detent at once.
+		ui.AfterFrame(func() {
+			if open.Peek() && detent.Peek() == closed {
+				detent.Set(0)
+			}
+		})
 		ui.Overlay(func() {
 			var panel ui.Element
 			back := ui.Box().Style(style.Dynamic(func() style.Attr {
