@@ -230,7 +230,7 @@ func (c *conn) readFrame() (fin bool, op byte, payload []byte, err error) {
 	if op >= opClose && (!fin || n > 125) {
 		return false, 0, nil, protocolError("invalid control frame")
 	}
-	if c.max < 0 || n > uint64(c.max) {
+	if n > uint64(c.max) {
 		return false, 0, nil, &failure{closeTooBig, fmt.Sprintf("message over %d bytes", c.max)}
 	}
 	var mask [4]byte
@@ -239,35 +239,17 @@ func (c *conn) readFrame() (fin bool, op byte, payload []byte, err error) {
 			return false, 0, nil, err
 		}
 	}
-	// Read large frames incrementally so a truncated header claiming up to
-	// c.max bytes does not preallocate the full limit upfront.
-	const maxPrealloc = 64 << 10
-	if n <= maxPrealloc {
+	// A frame's length is the sender's claim: past 64 KiB the payload
+	// grows as its bytes arrive, so a header claiming the limit doesn't
+	// take that much memory before a byte of it is sent.
+	if n <= 64<<10 {
 		payload = make([]byte, n)
-		if _, err := io.ReadFull(c.br, payload); err != nil {
-			return false, 0, nil, err
-		}
-	} else {
-		payload = make([]byte, 0, maxPrealloc)
-		var chunk [32 << 10]byte
-		rem := n
-		for rem > 0 {
-			toRead := min(rem, uint64(len(chunk)))
-			k, err := c.br.Read(chunk[:toRead])
-			if k > 0 {
-				payload = append(payload, chunk[:k]...)
-				rem -= uint64(k)
-			}
-			if err != nil {
-				if err == io.EOF && rem == 0 {
-					break
-				}
-				if err == io.EOF {
-					return false, 0, nil, io.ErrUnexpectedEOF
-				}
-				return false, 0, nil, err
-			}
-		}
+		_, err = io.ReadFull(c.br, payload)
+	} else if payload, err = io.ReadAll(io.LimitReader(c.br, int64(n))); err == nil && uint64(len(payload)) < n {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		return false, 0, nil, err
 	}
 	if c.server {
 		for i := range payload {
