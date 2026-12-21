@@ -1118,7 +1118,9 @@ must allow, such as App Groups, needs one that does
 ## Build, run and test
 
 Building a module needs its language's tools: for `swift/`, Xcode or its
-Command Line Tools, with Swift 6 (Xcode for iOS); for `kotlin/`, what
+Command Line Tools, with Swift 6 (Xcode for iOS, and for both of a Mac's
+architectures at once, as `mygo native build` and `mygo build -platform
+darwin/universal` build them); for `kotlin/`, what
 Android apps need already, the Android SDK and Gradle's JDK
 ([phones](mobile/README.md#what-you-need)), and CMake from the SDK Manager for
 modules with C; for `rust/`, cargo
