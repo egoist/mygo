@@ -121,11 +121,12 @@ func TestTransparentRunCastsNoShadow(t *testing.T) {
 	}
 }
 
-// TestGlyphShadowSettles moves the shadow of glyphs a Painter draws with
-// them, frame by frame, as a pose scales them: their baselines settle
-// together (glyphSpace.settle), as an element's text's and shadows' do.
-func TestGlyphShadowSettles(t *testing.T) {
-	black, red := style.RGB(0, 0, 0), style.RGB(255, 0, 0)
+// TestGlyphShadowAndStrokeSettle moves the shadow and the stroke of
+// glyphs a Painter draws with them, frame by frame, as a pose scales
+// them: their baselines settle together (glyphSpace.settle), as an
+// element's text's, shadows' and strokes' do.
+func TestGlyphShadowAndStrokeSettle(t *testing.T) {
+	black, red, blue := style.RGB(0, 0, 0), style.RGB(255, 0, 0), style.RGB(0, 0, 255)
 	font := Font{Size: 18}
 	glyphs := Shape("Word by word", font)
 	grown := NewSignal(false)
@@ -140,6 +141,7 @@ func TestGlyphShadowSettles(t *testing.T) {
 			Box().Style(style.Width(200), style.Height(40)).Draw(func(p *Painter, r Rect) {
 				x, y := r.X+3.3, r.Y+5.4+font.Metrics().Ascent
 				p.GlyphShadow(glyphs, x, y, black, 0, 0, 0, red)
+				p.GlyphStroke(glyphs, x, y, black, 2, blue)
 				p.Glyphs(glyphs, x, y, black)
 			})
 		})
@@ -150,17 +152,19 @@ func TestGlyphShadowSettles(t *testing.T) {
 			t.Fatal("the animation does not end")
 		}
 		more = step(tt)
-		var shadow, fill []scene.Affine
+		var shadow, stroke, fill []scene.Affine
 		for _, op := range glyphOps(tt.scene()) {
 			switch tt.scene().Glyphs[op.Start].Color {
 			case sceneColor(red):
 				shadow = append(shadow, op.Transform)
+			case sceneColor(blue):
+				stroke = append(stroke, op.Transform)
 			case sceneColor(black):
 				fill = append(fill, op.Transform)
 			}
 		}
-		if len(shadow) != 1 || len(fill) != 1 || shadow[0] != fill[0] {
-			t.Errorf("frame %d: the shadow drawn under %+v, its glyphs under %+v", frame, shadow, fill)
+		if len(shadow) != 1 || len(stroke) != 1 || len(fill) != 1 || shadow[0] != fill[0] || stroke[0] != fill[0] {
+			t.Errorf("frame %d: the shadow drawn under %+v, the stroke under %+v, their glyphs under %+v", frame, shadow, stroke, fill)
 		}
 	}
 }

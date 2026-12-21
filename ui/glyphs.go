@@ -108,6 +108,27 @@ func (p *Painter) GlyphShadow(glyphs []Glyph, x, y float32, c style.Color, sx, s
 	p.glyphMasks(glyphs, x, y, c, sx, sy, blur*1.5, (*text.System).ShadowGlyph, blur/2, shadow)
 }
 
+// GlyphStroke strokes the outlines of glyphs that Shape made, drawn in c
+// from x on the baseline at y as Glyphs places them, and nothing of the
+// glyphs: a stroke width DIPs wide in stroke, centered on the outlines
+// and round at their corners, as TextStroke strokes those of text in c.
+// Painted before Glyphs, half of it shows around them, as an element's
+// text's stroke does (CSS's paint-order: stroke fill); painted after, it
+// covers their edges too, as CSS's -webkit-text-stroke. A width of zero
+// or less, or NaN, strokes nothing.
+//
+//	glyphs := ui.Shape(label, font)
+//	p.GlyphStroke(glyphs, x, y, s.Palette.Text, 2, s.Palette.Background)
+//	p.Glyphs(glyphs, x, y, s.Palette.Text)
+func (p *Painter) GlyphStroke(glyphs []Glyph, x, y float32, c style.Color, width float32, stroke style.Color) {
+	if !(width > 0) { // NaN too
+		return
+	}
+	// The stroke reaches half its width past the outlines: a whole width
+	// leaves room for the pixels at its edge.
+	p.glyphMasks(glyphs, x, y, c, 0, 0, width, (*text.System).StrokeGlyph, width, stroke)
+}
+
 // glyphMasks paints a mask of each of glyphs that Shape made, drawn in c
 // from x on the baseline at y as Glyphs places them, and nothing of the
 // glyphs: the image img makes of it, as of text in c, with size DIPs
