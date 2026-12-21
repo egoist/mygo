@@ -287,7 +287,7 @@ func (p *Painter) ShapeText(s string, st style.Attr, width float32) *TextLayout 
 
 // ShapeRichText lays spans out as Context.ShapeRichText does, in the
 // painter's text system: the window's, or that of RenderDraw.
-func (p *Painter) ShapeRichText(spans []Span, st style.Attr, width float32) *text.Layout {
+func (p *Painter) ShapeRichText(spans []Span, st style.Attr, width float32) *TextLayout {
 	return p.e.ctx.ShapeRichText(spans, st, width)
 }
 
