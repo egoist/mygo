@@ -67,11 +67,16 @@ func (pl *placer) layout(full bool) {
 		pl.p.Place(w, h)
 	})
 	// An element as high as its content lays out again when placing it
-	// changed its height.
+	// changed its height. It marks itself as the one placing, so that a
+	// virtual container around it that is placing its rows (a List) places
+	// them again (dirtyWindow) for the new height.
 	if n = e.n(pl.id); n.hpass != 0 {
 		if _, fixed := e.style(pl.id).Height.Resolve(inf); !fixed {
 			if _, ch := pl.p.ContentSize(); ch != pl.h {
+				saved := e.windowing
+				e.windowing = pl.id
 				e.mark(pl.id, dirtyLayout)
+				e.windowing = saved
 			}
 		}
 	}
