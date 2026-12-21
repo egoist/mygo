@@ -804,6 +804,25 @@ func (ed *editor) caretRect(off int) (ui.Rect, bool) {
 	return ui.Rect{X: x, Y: float32(y), W: 2, H: v.rowHeight(line)}, true
 }
 
+// keepOffscreenCaret keeps the layout work caretRect would do. For an
+// already shaped, single-piece line, retain its caches without walking
+// the caret's geometry. Other lines take the original measurement path.
+func (ed *editor) keepOffscreenCaret(off int) {
+	v := &ed.view
+	line := v.text.LineOf(off)
+	if len(v.lineStyles) == 0 && !v.heights.isHidden(line) {
+		if l := v.lines.m[line]; l != nil && l.exact && len(l.rows) == 1 && len(l.rows[0].pieces) == 1 {
+			p := &l.rows[0].pieces[0]
+			if p.l != nil {
+				l.used = v.lines.frame
+				v.shaped.keep(p.l)
+				return
+			}
+		}
+	}
+	ed.caretRect(off)
+}
+
 // offsetAt returns the offset nearest to x, y in the content.
 func (ed *editor) offsetAt(x float32, y float64) int {
 	v := &ed.view
