@@ -136,8 +136,12 @@ s.Width(0) is no width at all.`},
 	{"Height", "Height", "len", `sizes the element's height, as Width its width.`},
 	{"MinWidth", "MinWidth", "len", `bounds the element's width from below. In a row, an element shrinks
 no further than the Width it sets or its widest word, or its MinWidth
-when set (CSS's min-width: auto).`},
-	{"MinHeight", "MinHeight", "len", `bounds the element's height from below.`},
+when set (CSS's min-width: auto). In a parent that scrolls sideways,
+a percentage is of what the parent shows: s.MinWidth(s.Fill) makes
+the element at least as wide as the scrollport, and wider as its
+content needs, as CSS's min-width: 100%.`},
+	{"MinHeight", "MinHeight", "len", `bounds the element's height from below. In a parent that scrolls
+down, a percentage is of what the parent shows, as MinWidth's.`},
 	{"MaxWidth", "MaxWidth", "len", `bounds the element's width from above.`},
 	{"MaxHeight", "MaxHeight", "len", `bounds the element's height from above.`},
 	{"Gap", "Gap", "num", `is the room between the children: along the direction, between the
