@@ -745,7 +745,10 @@ defer sub.Close()
 ```
 
 Closing it runs the closer once and releases the callback; the
-implementation calling it afterwards does nothing.
+implementation calling it afterwards does nothing. The subscription of a
+`//mygo:mainthread` method closes on the main thread too, whichever
+goroutine calls `Close`, so its closer may use what the main thread owns:
+in Swift, through `MainActor.assumeIsolated`.
 
 ## Interfaces Go implements
 

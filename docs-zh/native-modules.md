@@ -536,7 +536,7 @@ sub := a.OnLanguagesChange(func(langs []string) { ... })
 defer sub.Close()
 ```
 
-关闭时会运行一次这个关闭函数并释放回调；此后实现再调用它也不会有任何效果。
+关闭时会运行一次这个关闭函数并释放回调；此后实现再调用它也不会有任何效果。`//mygo:mainthread` 方法返回的订阅同样在主线程上关闭，无论哪个 goroutine 调用 `Close`，因此关闭函数可以使用主线程拥有的东西：在 Swift 中通过 `MainActor.assumeIsolated`。
 
 ## Go 实现的接口
 
