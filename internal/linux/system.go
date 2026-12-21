@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64)
+//go:build linux && !android && (amd64 || arm64 || loong64)
 
 package linux
 
@@ -67,6 +67,7 @@ func initSystemCallbacks() {
 	connect(settings, "notify::gtk-decoration-layout", cbDecorationLayout, 0)
 	connect(settings, "notify::gtk-application-prefer-dark-theme", cbThemeChanged, 0)
 	connect(settings, "notify::gtk-enable-animations", cbThemeChanged, 0) // Theme.Preferences
+	connect(settings, "notify::gtk-overlay-scrolling", cbThemeChanged, 0) // Theme.Preferences
 	watchPortalSettings()
 	if d := gdkDisplayGetDefault(); d != 0 {
 		connect(gdkDisplayGetMonitors(d), "items-changed", cbMonitorsChanged, 0)
@@ -99,6 +100,24 @@ func pixbufFromPNG(png []byte) (ptr, error) {
 		return 0, errors.New("mygo: invalid image")
 	}
 	return gObjectRef(pix), nil
+}
+
+// iconPixbuf returns a new pixbuf scaled down to at most box pixels on
+// either side, keeping its aspect, or 0 if the image cannot be read.
+func iconPixbuf(png []byte, box int) (pix ptr, w, h int32) {
+	pix, err := pixbufFromPNG(png)
+	if err != nil {
+		return 0, 0, 0
+	}
+	w, h = gdkPixbufGetWidth(pix), gdkPixbufGetHeight(pix)
+	if max(w, h) <= int32(box) {
+		return pix, w, h
+	}
+	fw, fh := platform.FitIcon(int(w), int(h), box)
+	const interpHyper = 3 // GDK_INTERP_HYPER, the finest when shrinking
+	scaled := gdkPixbufScaleSimple(pix, int32(fw), int32(fh), interpHyper)
+	gObjectUnref(pix)
+	return scaled, int32(fw), int32(fh)
 }
 
 func pngFromPixbuf(pix ptr) []byte {
@@ -463,6 +482,9 @@ func (t theme) Preferences() platform.Preferences {
 	animations := int32(1)
 	gObjectGetPtr(settings, cs("gtk-enable-animations"), unsafe.Pointer(&animations), 0)
 	p.ReduceMotion = animations == 0
+	overlay := int32(1)
+	gObjectGetPtr(settings, cs("gtk-overlay-scrolling"), unsafe.Pointer(&overlay), 0)
+	p.AlwaysShowScrollbars = overlay == 0
 	var name ptr
 	gObjectGetPtr(settings, cs("gtk-theme-name"), unsafe.Pointer(&name), 0)
 	p.HighContrast = strings.Contains(strings.ToLower(takeStr(name)), "highcontrast")
@@ -473,6 +495,7 @@ func (t theme) Preferences() platform.Preferences {
 	defer gVariantUnref(all)
 	// KDE's Instant animation speed reaches the portal, not GTK.
 	p.ReduceMotion = p.ReduceMotion || portalReducesMotion(all)
+	p.AlwaysShowScrollbars = p.AlwaysShowScrollbars || portalAlwaysShowsScrollbars(all)
 	// The accent: red, green and blue between 0 and 1, others for none.
 	if v := portalSetting(all, appearanceSettings, "accent-color", "(ddd)"); v != 0 {
 		var rgb [3]float64
@@ -513,6 +536,16 @@ func portalReducesMotion(all ptr) bool {
 		}
 	}
 	if v := portalSetting(all, gnomeInterfaceSettings, "enable-animations", "b"); v != 0 {
+		defer gVariantUnref(v)
+		return !gVariantGetBoolean(v)
+	}
+	return false
+}
+
+// portalAlwaysShowsScrollbars tells whether GNOME's interface settings in
+// the portal turn overlay scrolling off.
+func portalAlwaysShowsScrollbars(all ptr) bool {
+	if v := portalSetting(all, gnomeInterfaceSettings, "overlay-scrolling", "b"); v != 0 {
 		defer gVariantUnref(v)
 		return !gVariantGetBoolean(v)
 	}

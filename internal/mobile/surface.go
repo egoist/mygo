@@ -127,6 +127,10 @@ func (s *surface) Insets() platform.Insets {
 	return in
 }
 
+// Reserved is what iOS keeps of the window: the iPhone Duo's fold and
+// camera, and the edge of its bars in a column. Android reports none.
+func (s *surface) Reserved() platform.Reserved { return s.w.reserved }
+
 func (s *surface) RequestFrame() {
 	if s.pending || s.gone {
 		return
@@ -333,6 +337,9 @@ func (s *surface) SetStack(screens []platform.StackScreen) {
 		c.Titles[i], c.Keys[i] = sc.Title, strconv.FormatUint(sc.Key, 10)
 		c.HideTabs[i] = sc.HideTabs
 		c.PreventPop[i] = sc.PreventPop
+	}
+	if !s.w.placed {
+		s.w.stack = &c // told again once the window has a place
 	}
 	s.w.b.call(&c, &wire.SetStackReply{})
 }

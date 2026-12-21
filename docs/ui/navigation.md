@@ -58,6 +58,12 @@ returns the page's column element if you want to style it.
 - `ReplaceForward(target)` replaces it too, but goes forward as `Push`
   does under `ui.PageSlide` and `ui.PageSlideFade`. Use it for the first
   page after a splash or a sign-in. Under other transitions it is `Replace`.
+- `Reset(target)` goes to a page as `ReplaceForward` does and clears the
+  router's back and forward history. For example, call `Reset("/home")`
+  after switching workspaces. Relative paths resolve as for `Push`.
+  A change of location asks `BeforeNavigate` with `NavigateReplace`.
+  Resetting to the current location keeps the page and clears the history
+  without asking.
 - `Back()`, `Forward()` and `Go(n)` move through the history.
 - A [`ui.Link`](link.md) whose target is a path navigates within its
   enclosing router: `ui.Link("Open note", "/notes/42")`.
@@ -102,6 +108,42 @@ Users move back and forward with:
 In a [right-to-left](right-to-left.md) interface, `Alt+Right` goes back
 and `Alt+Left` forward.
 
+## Asking before navigation
+
+`BeforeNavigate` is asked before the router goes to another page, whatever
+asks for it: `Push` and the router's other methods, links, the back and
+forward buttons and keys, a swipe back, and a browser's own buttons and
+address bar. It is the place for what holds for many pages, as those that
+need an account:
+
+```go
+app.router.BeforeNavigate = func(ev ui.NavigationEvent) bool {
+	if strings.HasPrefix(ev.To, "/admin") && !app.signedIn.Peek() {
+		app.next = ev.To
+		app.router.Push("/login")
+		return false
+	}
+	return true
+}
+```
+
+`ev.From` and `ev.To` are locations, as `/notes/42?tab=info`, and `ev.Kind`
+is `ui.NavigatePush`, `NavigateReplace`, `NavigateBack` or
+`NavigateForward`. Returning `false` stays on the page shown: a swipe slides
+its page back, and a browser returns to the page's address. Going to another
+page inside it takes the place of what it was asked about, whatever it
+returns, and is not asked about again.
+
+It answers at once. To ask the user first, return `false`, open a dialog, and
+navigate from there once they agree, with `BeforeNavigate` letting it
+through. To keep edits from a press of Back alone, use
+[`PreventPop`](#phones), which tells iOS ahead that the page stays: in the
+system's stack, a page that `BeforeNavigate` keeps goes off the screen and
+comes back.
+
+The page given to `NewRouter` is not asked about, but the one in the address
+a browser opens the app with is.
+
 ## Page transitions
 
 `Router.Transition` chooses how pages replace each other:
@@ -113,9 +155,8 @@ and `Alt+Left` forward.
   slides mirror.
 - `ui.PageSlide` slides a page in from the right going forward in the
   history and out to the right going back, whatever the paths, as from
-  `/explore` to `/item/42`, as a phone's navigation stack does; a page
-  replacing another (`Replace`) fades in, and one `ReplaceForward`
-  brings slides in as `Push`'s.
+  `/explore` to `/item/42`, as a phone's navigation stack does. A page
+  fades in with `Replace` and slides in with `ReplaceForward` or `Reset`.
 - `ui.PageSlideFade` goes as `ui.PageSlide`, but as Android's own
   activities do: the page in front comes in from 96 DIPs away as it fades
   in, the page below moving 96 DIPs the other way, and goes back out the
@@ -138,8 +179,8 @@ in the new page.
 
 In `Router.View`, call `r.Transition(ui.PageSlide)` or `r.Animation(ui.Snappy)`
 to override either setting for one page. The page inherits each setting
-you omit. `Push`, `Forward`, `Replace` and `ReplaceForward` use the
-incoming page’s settings. `Back` uses the outgoing page’s settings.
+you omit. `Push`, `Forward`, `Replace`, `ReplaceForward` and `Reset` use
+the incoming page’s settings. `Back` uses the outgoing page’s settings.
 Even across several entries, `Go(n)` uses the destination for positive
 `n` and the page you leave for negative `n`.
 
@@ -150,9 +191,14 @@ it instant. Pushing another page uses that next page’s settings.
 ## Browser history
 
 In a browser, the first router a window mounts follows the tab's history.
-Back, forward and reload open the page in the URL. By default the router
+Back, forward and reload open the page in the URL. The router keeps up to
+50 pages of history there, as browsers do, and 100 elsewhere. By default the router
 uses the fragment (`ui.HistoryHash`, as in `#/notes/42`). Set `HistoryMode`
 to `ui.HistoryMemory` before `View` to leave the tab to another router.
+
+When the router follows the tab, `Reset` replaces the current entry in the
+tab. The browser's own Back and Forward buttons can still visit the other
+entries. Use `BeforeNavigate` to check access to those pages.
 
 To use the path and query, set `HistoryMode` to `ui.HistoryPath` before
 `View`. For example, with the app under `/app/`, a link to
@@ -244,6 +290,11 @@ gesture that never moved, goes back as the transition does. The router whose pag
 in: a router inside a page before the router around it, and nothing
 while something open, as a sheet or a menu, takes the system's back.
 
+To use the leading edge for a drawer, set `r.DisableEdgeSwipe = true`.
+This turns off MyGo's swipe back for that router. The back key,
+`r.BeginBack()`, Android's predictive back and UIKit's own swipe in a
+system stack still work.
+
 Your own gestures take the page back the same way, as a drag from the
 window's edge on a touchscreen laptop or with the mouse, or a swipe on
 Android with three-button navigation: `r.BeginBack()` shows the page
@@ -328,5 +379,5 @@ shortcuts, `ui.BackButton`, a swipe back, Android's back and the back button
 of the system's stack call `OnPopAttempt` instead of going back, and nothing
 the user goes back with goes past the page from one pushed over it. On iOS,
 UIKit's swipe in the system's stack is off meanwhile. `router.Back()` and
-the router's other methods still leave the page, and a browser's own Back
-button cannot be prevented.
+the router's other methods still leave the page, as does a browser's own Back
+button, which [`BeforeNavigate`](#asking-before-navigation) is asked about.

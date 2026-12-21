@@ -89,7 +89,14 @@ class ScreenController: UIViewController, UIScrollViewDelegate {
     }
 
     func scrollViewDidChangeAdjustedContentInset(_ s: UIScrollView) {
-        if window.superview === view { window.reportSize() }
+        guard window.superview === view else { return }
+        // When a turn shrinks a large title, UIKit can adjust the scroll
+        // view after layout and leave the window with the old safe area.
+        // Lay out the siblings again so reportSize sees the new bar.
+        if window.safeAreaInsets.top > s.adjustedContentInset.top {
+            view.setNeedsLayout()
+        }
+        window.reportSize()
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -381,7 +388,14 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
     /// hideTabs tells, per screen, that the bar of tabs hides while it shows.
     func setStack(_ w: HostWindow, titles: [String], keys: [String], hideTabs: [Bool], preventPop: [Bool]) {
         let wc = controller(w)
-        guard let nav = wc.navigationController, let at = nav.viewControllers.firstIndex(of: wc) else { return }
+        // The first frame can set the root title before show gives the
+        // window a navigation controller. viewWillAppear needs both.
+        guard let nav = wc.navigationController else {
+            wc.routed = !titles.isEmpty
+            wc.navigationItem.title = titles.first ?? wc.title
+            return
+        }
+        guard let at = nav.viewControllers.firstIndex(of: wc) else { return }
         defer { updatePopGestures(nav) }
         let old = routes[w.id] ?? []
         let base = Array(nav.viewControllers[...at])
@@ -460,10 +474,11 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
         vc.setTitleScroll(y)
     }
 
-    /// cover leaves in vc a snapshot of what the window shows, over it.
+    /// cover leaves in vc a snapshot of what the window shows, over it. A
+    /// window that has yet to show vc's page leaves the one there is.
     private func cover(_ vc: ScreenController, _ w: HostWindow) {
-        uncover(vc)
-        guard w.superview === vc.view, !w.isHidden, let s = w.snapshotView(afterScreenUpdates: false) else { return }
+        guard w.superview === vc.view, !w.isHidden, vc.snapshot == nil,
+              let s = w.snapshotView(afterScreenUpdates: false) else { return }
         s.frame = w.frame
         s.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         vc.add(s)

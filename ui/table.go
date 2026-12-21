@@ -143,6 +143,11 @@ type TableElement[T any, K comparable] struct {
 	// outline leaves Left and Right to an OutlineTable's rows, which they
 	// expand and collapse.
 	outline bool
+	// held is the column press waiting for release or drag alongside
+	// Rows.held (CellSelect).
+	held    bool
+	heldID  string
+	heldAll bool
 }
 
 // Table returns a table of items under a header of columns, a row for
@@ -179,6 +184,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	tb.t = t
 	tb.Element = Column().baseStyle(tableStyle.get()).Role(RoleTable)
 	t.owner = tb.id
+	e.n(tb.id).grp |= groupManaged
 	n := len(columns)
 	e.x(tb.id).access = func(a *platform.AccessNode) { a.ColCount = n }
 	tb.Children(func() {
@@ -242,6 +248,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 							el.Role(RoleRowHeader) // naming its row
 						}
 						id = el.id
+						e.n(id).grp |= groupBoundary
 						if tb.cellMenu != nil {
 							item := r.item
 							el.ContextMenu(func(m *Menu) { tb.cellMenu(m, item, j) })
@@ -582,7 +589,8 @@ func (tb *TableElement[T, K]) VirtualColumns() *TableElement[T, K] {
 // pointer over them show, as a source list's: a table not filling the
 // window's width, as in a sidebar or a card.
 func (tb *TableElement[T, K]) RoundRows() *TableElement[T, K] {
-	tb.Rows.setRowStyle(style.Of(tableRowStyle.get(), themedRadius(6)))
+	tb.Rows.rowStyle = style.Of(tableRowStyle.get(), themedRadius(6))
+	tb.Rows.setRowStyle()
 	return tb
 }
 

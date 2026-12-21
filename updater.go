@@ -283,7 +283,7 @@ func checkUpdate(ctx context.Context, src UpdateSource, key, current string, pre
 	if m.Version == "" || m.URL == "" {
 		return nil, errors.New("mygo: checking for updates: incomplete manifest")
 	}
-	if update.Compare(m.Version, current) <= 0 {
+	if CompareUpdateVersions(m.Version, current) <= 0 {
 		// Nothing newer, as the feed still has the release of an earlier
 		// MyGo, signed without signature2, which offers nothing to check.
 		return nil, nil
@@ -638,7 +638,7 @@ func setArgs(args []string) string {
 // With keep, the replaced and removed entries move there instead of being
 // deleted, the list of the version they were among them (keepPrevious).
 func swapFiles(dir, target, keep string) error {
-	entries, err := os.ReadDir(dir)
+	entries, err := readDirBounded(dir)
 	if err != nil {
 		return err
 	}
@@ -841,10 +841,13 @@ func cleanUpdateLeftovers() {
 	if runtime.GOOS == "darwin" || startExe == "" {
 		return
 	}
-	olds, _ := filepath.Glob(filepath.Join(filepath.Dir(startExe), ".*.old-*"))
-	for _, p := range olds {
-		if isUpdateLeftover(filepath.Base(p), os.Getpid()) {
-			_ = os.RemoveAll(p)
+	// Not filepath.Glob, which reads the whole folder however long its
+	// listing goes on (readDirBounded).
+	dir := filepath.Dir(startExe)
+	entries, _ := readDirBounded(dir)
+	for _, e := range entries {
+		if isUpdateLeftover(e.Name(), os.Getpid()) {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}
 }

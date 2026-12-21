@@ -136,10 +136,11 @@ type WindowOptions struct {
 	// goes this far from the top-left corner of the window.
 	TrafficLightPosition *Point
 	// TitleBarHeight is the height of the title bar that the page of a
-	// window with a hidden title bar draws (Linux, Windows): the window
-	// controls fill it on Windows and are centered in it on Linux. Zero is
-	// 32 on Windows, as Windows 11's own title bars, and the height of the
-	// desktop's header bars on Linux.
+	// window with a hidden title bar draws: the window controls fill it on
+	// Windows and are centered in it on Linux and macOS, where
+	// TrafficLightPosition, if set, wins over it. Zero is 32 on Windows, as
+	// Windows 11's own title bars, the height of the desktop's header bars
+	// on Linux, and AppKit's own on macOS.
 	TitleBarHeight int
 	// HideWindowButtons hides the window controls of a window with a hidden
 	// title bar (TitleBarStyle), which keeps the rest of it: the shadow,
@@ -224,6 +225,11 @@ type WindowOptions struct {
 	// that marks a part of the screen never takes a click, not even
 	// between its creation and that call.
 	IgnoreMouseEvents bool
+	// ContentProtection creates the window excluded from screenshots and
+	// screen recordings, as SetContentProtection(true) does: a recording
+	// HUD or selection overlay never flashes into a capture between its
+	// creation and that call (macOS, Windows).
+	ContentProtection bool
 	// Parent makes this window a child window that stays on top of it
 	// and closes with it. It can go to any display, and stays where it is
 	// as its parent moves. On macOS it is ordered above its parent
@@ -553,6 +559,8 @@ type Window struct {
 	contextTarget    *contextTarget
 	shownContextMenu *Menu
 	onContextMenu    listeners[func(*ContextMenuEvent)]
+	onFileChooser    listeners[func(*FileChooser)]
+	inFileChooser    bool // main thread only: inside handleFileChooser
 	// capture is what the backend last told of the page's capture of
 	// each CaptureKind (CaptureStateChanged), so that listeners hear only
 	// changes. Main thread only.
@@ -756,6 +764,10 @@ func newWindow(opts WindowOptions, bg, tint *background, native uintptr, flyout 
 		// Before the window shows, and on the turn that made it: no click
 		// reaches it in between.
 		nw.SetIgnoreMouseEvents(true)
+	}
+	if opts.ContentProtection {
+		// Before the window shows, so it never appears in a capture frame.
+		nw.SetContentProtection(true)
 	}
 	if w.stateKey != "" || w.devSlot > 0 {
 		w.initState(popts)
@@ -1024,7 +1036,7 @@ func (w *Window) close() bool {
 	if w.native == nil {
 		return true
 	}
-	e := &CloseEvent{Window: w}
+	e := &CloseEvent{Window: w, Quitting: App.quitting}
 	fire1(&w.onClose, e)
 	if e.prevented {
 		return false
@@ -2443,7 +2455,7 @@ func (w *Window) readyToShow() {
 type windowHandler struct{ w *Window }
 
 func (h *windowHandler) ShouldClose() bool {
-	e := &CloseEvent{Window: h.w}
+	e := &CloseEvent{Window: h.w, Quitting: App.quitting}
 	fire1(&h.w.onClose, e)
 	if !e.prevented {
 		h.w.closeState()

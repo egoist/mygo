@@ -156,7 +156,7 @@ func TestTaskNameFollowsItsText(t *testing.T) {
 // take neither the focus nor clicks.
 func TestTasksWithoutOnTaskAreReadOnly(t *testing.T) {
 	src := "- [ ] milk\n- [x] eggs\n"
-	for _, o := range []*Options{nil, {OnLink: func(string) {}}} {
+	for _, o := range []*Options{nil, {OnLink: func(string) bool { return true }}} {
 		tt := ui.NewTester(func() { View(src, o) }, 400, 200)
 		checked := func(b []platform.AccessNode, k int) bool { return b[k].States&platform.AccessChecked != 0 }
 		boxes := checkBoxes(tt)

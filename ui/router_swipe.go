@@ -13,8 +13,9 @@ import (
 // (platform.SurfaceBackGesture). The page shown follows the finger off the
 // page before it, which shows beneath; let go past half the way, or
 // thrown, it goes back, sliding on from where it was, and otherwise it
-// slides back over the page before. Only fingers (touch.go) start one,
-// which desktops do not link.
+// slides back over the page before. Router.View attaches this to fingers
+// through backSwiper, so apps without a Router do not link it, and
+// desktops link no fingers.
 
 // predictiveReach is how far Android's predictive back takes the page, of
 // the gesture's progress: part of the way, as the system's own preview of
@@ -47,22 +48,62 @@ type innerPeek struct {
 	shown uint64
 }
 
+// routerSwipe handles touch back swipes and Android predictive back for a
+// window's Routers (backSwiper).
+type routerSwipe struct {
+	e     *engine
+	swipe *routeView
+}
+
+// routerSwipes is attachRouterSwipe once the app shows a Router, for the
+// windows that follow fingers only after their views are made, as a
+// Tester's (enableTouch).
+var routerSwipes func(e *engine)
+
+// attachRouterSwipe connects a window's touch handler to Router back
+// gestures once, when its first Router.View mounts on a touch platform.
+func attachRouterSwipe(e *engine) {
+	rs := &routerSwipe{e: e}
+	if e.touch.setBackSwiper(rs) {
+		e.on(platform.SurfaceBackGesture, rs.backGesture)
+	}
+}
+
 // backRouter returns the Router the Back key goes back in now, nil when
 // it goes elsewhere or nowhere: what is open, as a menu or a sheet, takes
 // the system's back first.
-func (f *fingers) backRouter() *Router {
-	e := f.e
-	if e.takesKey(KeyEscape) || f.layerTakesBack() {
+func (s *routerSwipe) backRouter() *Router {
+	e := s.e
+	if e.takesKey(KeyEscape) || e.layerTakesBack() {
 		return nil
 	}
 	for i := len(e.shortcuts) - 1; i >= 0; i-- {
-		s := e.shortcuts[i]
-		if s.key == KeyBack && s.mods == 0 && !e.shortcutHeld(s.at) && s.takes() {
-			r, _ := s.router.(*Router)
+		sc := e.shortcuts[i]
+		if sc.key == KeyBack && sc.mods == 0 && !e.shortcutHeld(sc.at) && sc.takes() {
+			r, _ := sc.router.(*Router)
 			return r
 		}
 	}
 	return nil
+}
+
+func (s *routerSwipe) edgeRTL() (rtl, ok bool) {
+	r := s.backRouter()
+	if r == nil {
+		return false, false
+	}
+	if v, _ := backRouteView(r); v != nil {
+		return s.e.rtlAt(v.stage.id), true
+	}
+	if len(r.views) > 0 {
+		return s.e.rtlAt(r.views[len(r.views)-1].stage.id), true
+	}
+	return false, false
+}
+
+func (s *routerSwipe) skipEdgeSwipe() bool {
+	r := s.backRouter()
+	return r != nil && (r.stackMoves || r.DisableEdgeSwipe)
 }
 
 // backRouteView returns the shallowest view whose page going back in r
@@ -105,49 +146,55 @@ func backView(r *Router) (*routeView, *routeEntry) {
 	return nil, nil
 }
 
-// Router.View links preview construction only in apps that show a router.
-var startPagePeek func(*routeView, *routeEntry)
-
-// startSwipe starts a gesture going back in the Router the Back key goes
-// back in, if its page slides.
-func (f *fingers) startSwipe() {
-	f.giveUpSwipe()
-	if v, prev := backView(f.backRouter()); v != nil {
-		startPagePeek(v, prev)
-		f.swipe = v
+// start starts a gesture going back in the Router the Back key goes back
+// in, if its page slides.
+func (s *routerSwipe) start() {
+	s.giveUp()
+	if v, prev := backView(s.backRouter()); v != nil {
+		v.peekStart(prev)
+		s.swipe = v
 	}
 }
 
-// swipeTo takes the page of the gesture going on x of the way back, from
-// 0 to 1.
-func (f *fingers) swipeTo(x float32) {
-	if v := f.swipe; v != nil && v.peek != nil && v.peek.settle == nil {
+// to takes the page of the gesture going on x of the way back, from 0 to 1.
+func (s *routerSwipe) to(x float32) {
+	if v := s.swipe; v != nil && v.peek != nil && v.peek.settle == nil {
 		v.peekAt(max(0, min(x, 1)))
 	}
 }
 
-// giveUpSwipe sends the page of the gesture going on back over the page
-// before.
-func (f *fingers) giveUpSwipe() {
-	if v := f.swipe; v != nil {
-		f.swipe = nil
-		if v.peek != nil {
-			v.peekGiveUp()
-		}
+// giveUp sends the page of the gesture going on back over the page before.
+func (s *routerSwipe) giveUp() {
+	if v := s.swipe; v != nil {
+		s.swipe = nil
+		v.peekGiveUp()
 	}
 }
+
+func (s *routerSwipe) moving() bool {
+	if s.swipe == nil {
+		return false
+	}
+	if s.swipe.peek != nil && s.swipe.peek.settle == nil {
+		return true
+	}
+	s.swipe = nil
+	return false
+}
+
+func (s *routerSwipe) clear() { s.swipe = nil }
 
 // backGesture follows Android's predictive back. Letting go goes back
 // with the back key, which commits it (routeView.showPage); or it comes as
 // cancelled.
-func (f *fingers) backGesture(ev platform.SurfaceEvent) bool {
+func (s *routerSwipe) backGesture(ev platform.SurfaceEvent) bool {
 	switch ev.Text {
 	case "started":
-		f.startSwipe()
+		s.start()
 	case "progress":
-		f.swipeTo(float32(ev.Scale) * predictiveReach)
+		s.to(float32(ev.Scale) * predictiveReach)
 	case "cancelled":
-		f.giveUpSwipe()
+		s.giveUp()
 	}
 	return true
 }
@@ -159,7 +206,7 @@ func (v *routeView) peekStart(prev *routeEntry) {
 	if v.unpeek != nil {
 		v.unpeek(true)
 	}
-	v.done()
+	v.clearTransition()
 	e := v.c.e
 	id := v.r.pageAt(prev, v.level)
 	loc := ""
@@ -205,6 +252,7 @@ func (v *routeView) peekStart(prev *routeEntry) {
 		p.inner = append(p.inner, innerPeek{pg, loc, inner.shown})
 		inner.shown = target
 	}
+	prev.restoring = false
 	e.setSlideLayer(under.frame.id, true, false)
 	e.setSlideLayer(shown.frame.id, true, false)
 	upper, lower, _ := v.slide()
@@ -219,8 +267,9 @@ func (v *routeView) peekStart(prev *routeEntry) {
 	v.still(under)
 	under.frame.baseResolved(&lower)
 	p.side = side
-	v.peek, v.peekX, v.unpeek = p, 0, p.end
+	v.peek, v.peekX, v.unpeek, v.giveUp = p, 0, p.end, v.peekGiveUp
 	v.peekAt(0)
+	v.r.syncTransitioning()
 }
 
 // peekAt takes the page shown x of the way back, from 0 to 1, the page
@@ -265,8 +314,11 @@ func (v *routeView) still(pg *routePage) {
 }
 
 // peekGiveUp slides the page shown back over the page before, which then
-// hides.
+// hides. It does nothing once the gesture ended or was given up.
 func (v *routeView) peekGiveUp() {
+	if v.peek == nil || v.peek.settle != nil {
+		return
+	}
 	e := v.c.e
 	upper, lower, at := v.slide()
 	x := v.peekX
@@ -287,9 +339,6 @@ func (v *routeView) peekGiveUp() {
 		move(shown, at(upper, 100*x), upper)
 	}
 	move(p.under, at(lower, -30*(1-x)), at(lower, -30))
-	if p.settle != nil {
-		p.settle()
-	}
 	p.settle = e.settleAfter(anim.length()+anim.Delay, func() {
 		p.settle = nil
 		if v.peek == p {
@@ -310,7 +359,7 @@ func (p *pagePeek) end(reset bool) {
 		p.settle = nil
 	}
 	if v.peek == p {
-		v.peek, v.peekX, v.unpeek = nil, 0, nil
+		v.peek, v.peekX, v.unpeek, v.giveUp = nil, 0, nil, nil
 	}
 	for _, child := range slices.Backward(p.inner) {
 		pg := child.page
@@ -358,23 +407,8 @@ func (p *pagePeek) end(reset bool) {
 		p.under.loc.Set(p.loc)
 	}
 	v.keep()
+	v.r.syncTransitioning()
 	e.wake()
-}
-
-// layerTakesBack reports whether an open layer takes the system's back:
-// one Escape closes, above any modal one.
-func (f *fingers) layerTakesBack() bool {
-	e := f.e
-	for i := len(e.layers) - 1; i >= 0; i-- {
-		l := e.layers[i]
-		if l.flags&layerEscape != 0 && l.dismiss != nil {
-			return true
-		}
-		if l.flags&layerModal != 0 {
-			break
-		}
-	}
-	return false
 }
 
 // BackGesture is going back in a Router as the app's own gesture goes,
@@ -430,9 +464,9 @@ func (r *Router) BeginBack() *BackGesture {
 	if v == nil {
 		return g
 	}
-	if f, ok := v.c.e.touch.(*fingers); ok && f.swipe != nil {
+	if v.c.e.touch != nil {
 		// A finger's swipe going on gives way.
-		f.swipe = nil
+		v.c.e.touch.clearBackSwipe()
 	}
 	v.peekStart(prev)
 	g.v, g.peek = v, v.peek

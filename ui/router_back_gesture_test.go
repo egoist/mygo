@@ -295,7 +295,8 @@ func TestRouterBeginBack(t *testing.T) {
 
 // Navigations and gestures at random, through nested layouts, cutting each
 // other short: the page of the entry shown shows alone, a gesture shows the
-// one before, and no more pages stay than the limit, nor any that opted out.
+// one before, and no more pages stay than the limit, nor any that opted out,
+// whatever BeforeNavigate refuses or sends elsewhere.
 func TestRouterRandomNavigation(t *testing.T) {
 	paths := []string{"/", "/a", "/a?q=1", "/drop", "/drop/1", "/s/x", "/s/x?q=2", "/s/y", "/s/drop", "/s/t/1", "/s/t/1?q=3", "/s/t/2", "/s/t/drop"}
 	for seed := range int64(300) {
@@ -318,33 +319,48 @@ func TestRouterRandomNavigation(t *testing.T) {
 			Text(func() string { return "at " + rt.page.loc.Get() })
 		}
 		tt := NewTester(func() { r.View(page) }, 400, 300)
-		shows := func() (at []string) {
-			for _, s := range tt.Texts() {
-				if loc, ok := strings.CutPrefix(s, "at "); ok {
-					at = append(at, loc)
+		if seed%2 == 1 {
+			r.BeforeNavigate = func(NavigationEvent) bool {
+				switch rnd.Intn(8) {
+				case 0:
+					r.Push(paths[rnd.Intn(len(paths))])
+				case 1:
+					r.Replace(paths[rnd.Intn(len(paths))])
+				case 2:
+					r.Go(rnd.Intn(7) - 4)
+				case 3:
+					r.Reset(paths[rnd.Intn(len(paths))])
 				}
+				return rnd.Intn(2) == 0
 			}
-			return at
 		}
 		for step := range 60 {
-			switch k := rnd.Intn(10); {
+			switch k := rnd.Intn(11); {
 			case k < 4:
 				r.Push(paths[rnd.Intn(len(paths))])
 			case k < 6:
 				r.Go(rnd.Intn(9) - 5)
 			case k < 7:
 				r.Replace(paths[rnd.Intn(len(paths))])
+			case k < 8:
+				if rnd.Intn(2) == 0 {
+					r.Reset(r.Location())
+				} else {
+					r.Reset(paths[rnd.Intn(len(paths))])
+				}
 			default:
 				g := r.BeginBack()
 				g.Update(rnd.Float32())
-				if tt.Frame(); g != nil && g.moving() && !slices.Contains(shows(), r.entries[r.at-1].loc) {
-					t.Fatalf("seed %d, step %d: going back to %s shows %q", seed, step, r.entries[r.at-1].loc, shows())
+				if tt.Frame(); g != nil && g.moving() && !slices.Contains(pagesAt(tt), r.entries[r.at-1].loc) {
+					t.Fatalf("seed %d, step %d: going back to %s shows %q", seed, step, r.entries[r.at-1].loc, pagesAt(tt))
 				}
-				switch rnd.Intn(4) {
+				switch rnd.Intn(5) {
 				case 0:
-					g.Finish()
+					tt.e.handle(g.Finish)
 				case 1:
 					r.Go(rnd.Intn(7) - 4)
+				case 2:
+					r.Reset(r.Location())
 				}
 				g.Cancel()
 			}
@@ -353,7 +369,7 @@ func TestRouterRandomNavigation(t *testing.T) {
 				continue
 			}
 			tt.Advance(time.Second)
-			if at := shows(); len(at) != 1 || at[0] != r.Location() {
+			if at := pagesAt(tt); len(at) != 1 || at[0] != r.Location() {
 				t.Fatalf("seed %d, step %d: at %s, showing %q", seed, step, r.Location(), at)
 			}
 			limit, pages := max(r.MaxKeepAlive, 0), 0
@@ -364,6 +380,9 @@ func TestRouterRandomNavigation(t *testing.T) {
 				pages += len(v.pages)
 				if len(v.pages) > limit+1 {
 					t.Fatalf("seed %d, step %d: %d pages besides the one shown, limit %d", seed, step, len(v.pages)-1, limit)
+				}
+				if len(r.entries) == 1 && len(v.pages) != 1 {
+					t.Fatalf("seed %d, step %d: %d pages mounted with 1 history entry", seed, step, len(v.pages))
 				}
 				for _, pg := range v.pages {
 					if pg.active.Peek() != (pg.current() && (v.parent == nil || v.parent.page.current())) {

@@ -253,8 +253,14 @@ richtext.Editor(doc, richtext.EditorOptions{
 ```
 
 Lengths are in ems relative to `FontSize`, except `Padding` and
-`QuoteBarWidth` (in DIPs). `FirstLineIndent` indents the first line of body
-paragraphs, and `ParagraphSpacing` adds space between them.
+`QuoteBarWidth` (in DIPs). `Indent` is how far a level of a list or of
+indentation goes, and `QuoteIndent` how far a level of quotation goes, its bar
+at its start (three quarters of `Indent` when zero). `TaskInset` moves a
+task's text that many ems past its list's indent, its check box in the first em
+of that room, lined up with a bullet's text (zero keeps the box in the indent).
+`FirstLineIndent` indents
+the first line of body paragraphs, and `ParagraphSpacing` adds space between
+them.
 
 ## Geometry and scrolling
 

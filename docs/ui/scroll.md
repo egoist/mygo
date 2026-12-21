@@ -28,12 +28,47 @@ ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(12), s.Padding(16)).Children(func() 
 ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(canvasContent)
 ```
 
+Along the axis it scrolls, a scroll container has no size of its own
+to give its children, so `s.Width(s.Fill)` there is the child's
+content's width. To make a child at least as large as what the container
+shows and larger as its content needs, give it a minimum in percent,
+which is of the scrollport: a table that spans the view and scrolls
+sideways only when its columns are wider, a page of a pager, or a page
+whose footer sits at the bottom until its content pushes it down.
+
+```go
+ui.Column().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.Column().Style(s.MinWidth(s.Fill)).Children(table)
+})
+
+ui.Row().Style(s.Overflow(s.ScrollX)).Children(func() {
+	ui.For(pages, func(p Page) int { return p.ID }, func(p Page) {
+		ui.Column().Style(s.MinWidth(s.Fill)).Children(func() { pageView(p) })
+	})
+})
+
+ui.ScrollView().Style(s.Grow(1)).Children(func() {
+	ui.Column().Style(s.MinHeight(s.Fill)).Children(func() {
+		content()
+		ui.Box().Style(s.Grow(1))
+		footer()
+	})
+})
+```
+
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
 Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
 on iOS / yield on Android). Unchanged children that move by whole device
 pixels during scrolling replay their painted ops translated rather than
 repainting.
+
+With `AlwaysBounce()`, a finger can pull a scroll container (vertical,
+horizontal, or both) or a virtual [list](list.md) past its ends along
+the axes it scrolls even when the content fits. The content bounces on
+iOS and stretches on Android. On systems without overscroll, the option
+has no effect and a short inner view still leaves the drag to its
+parent.
 
 The keyboard scrolls them as browsers scroll pages: the arrow keys by a
 line (40 DIPs), Page Up, Page Down, Space and Shift+Space by a page less
@@ -240,6 +275,15 @@ Pulling past the top sets `refreshing` to true, shows a spinning
 indicator and runs the callback; setting `refreshing` back to false
 dismisses the indicator.
 
+The indicator looks like the system's own. On iOS the content moves down
+and a spinner with spokes, like `UIRefreshControl`'s, shows above it. On
+Android the content stays where it is. A disc comes down over it with
+Material's circular indicator, as in `SwipeRefreshLayout` and Compose's
+`PullToRefreshBox`. The disc follows half of the finger's travel. Its arc
+grows while it's pulled, and it refreshes once pulled 64 DIPs. The disc
+then rests there and spins until `refreshing` is false, and then shrinks
+away. Both draw in the theme's `Surface` and `TextMuted` colors.
+
 ## Custom scroll handling
 
 An element that scrolls its own content — such as a terminal, code editor
@@ -307,8 +351,11 @@ re-places only the visible slice whenever an ancestor scroll view moves.
 ## Scroll bars
 
 A scroll container whose content overflows shows its bars while the
-pointer is over it or drags a thumb: a 6 DIP rounded thumb in a 12 DIP
-bar, 2 DIPs clear of its ends, in `Theme.Scrollbar`
+pointer is over it, while it drags a thumb, or briefly while it scrolls
+(fading out once idle, or hiding at once under `ReduceMotion`), and keeps
+them showing at rest whenever the desktop prefers always-visible scroll
+bars (`Preferences.AlwaysShowScrollbars`): a 6 DIP rounded thumb in a
+12 DIP bar, 2 DIPs clear of its ends, in `Theme.Scrollbar`
 (`s.Palette.Scrollbar`), which widens toward the view while dragged.
 Dragging the thumb scrolls the content, and a press on the track pages
 toward the press; over a bar the cursor is the arrow, and the bars take
@@ -317,7 +364,9 @@ scrolling and fade out when idle.
 
 `ui.ScrollbarStyle` styles them: the widths of the bar (`TrackWidth`) and
 its thumb (`ThumbWidth`), `Radius` or `Square` corners, `Flush` ends, the
-shortest thumb (`MinLength`), and the colors of the `Track` and of the
+shortest thumb (`MinLength`), a cap on the thumb's share of the track
+(`MaxLengthRatio`, in `(0, 1]`, with `0` uncapped and `1` overriding a
+theme's cap to uncapped), and the colors of the `Track` and of the
 `Thumb` at rest, `Hover`ed and `Active` while dragged. A zero field
 follows the theme. Set it in a theme for every bar of the app
 (`Theme.ScrollbarStyle`, with `Theme.ScrollbarWidth` the thumb's width),
@@ -345,7 +394,10 @@ A container's own bars:
 - `Element.KeepScrollbars(true)` shows them while the content overflows,
   pointer or not.
 
-Right to left, the vertical bar runs along the left edge.
+Right to left, the vertical bar runs along the left edge. A container
+clipped shorter than its own box, as a wide table or code block taller
+than the viewport, keeps its horizontal bar at the bottom of what shows
+of it, while dragging it still maps the whole track.
 
 A view that scrolls itself, as a code editor or a terminal does, draws
 the same bars with `ui.Scrollbar` and `Painter.Scrollbar`: the bar's box,

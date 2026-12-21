@@ -53,7 +53,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `Frameless` | no title bar and borders: the page draws them, see [custom title bars](frontend.md#custom-title-bars), or the [native UI](ui/windows.md) |
 | `TitleBarStyle` | hides the title bar but keeps the window buttons over the page, see [custom title bars](frontend.md#custom-title-bars), or over [native UI](ui/windows.md) |
 | `TrafficLightPosition` | moves the window buttons of a hidden title bar (macOS) |
-| `TitleBarHeight` | the height of the title bar the page draws under the window buttons (Linux, Windows) |
+| `TitleBarHeight` | the height of the title bar the page draws under the window buttons, centered in it on macOS and Linux |
 | `HideWindowButtons` | hides the window buttons of a hidden title bar, which keeps its resizing top edge, shadow and corners: the page draws its own and calls `Minimize`, `Maximize`, `Unmaximize` and `Close` |
 | `Transparent`, `Vibrancy` | a transparent window, and the material behind a transparent page or [native UI](ui/windows.md) (macOS, Windows 11 22H2): `VibrancyGlass` and `VibrancyGlassClear` are macOS 26's Liquid Glass. On Windows, a transparent window of native UI shows what is behind it where it draws nothing, and a window with a material has no menu bar: Alt and F10 open its menus in a popup |
 | `VibrancyTint` | tints Liquid Glass, in CSS syntax such as `"rgba(0, 122, 255, 0.3)"` or `"light-dark(...)"`; other materials and platforms ignore it (macOS 26). `SetVibrancyTint` changes it later |
@@ -61,6 +61,7 @@ on the screen. Sizes and positions are in device-independent pixels.
 | `BackgroundColor` | fills the window until the page paints, in CSS syntax such as `"#1e1e1e"`, or `"light-dark(#f5f5f7, #1e1e1e)"` to follow the appearance |
 | `Opacity` | between 0 and 1 |
 | `IgnoreMouseEvents` | creates the window letting the mouse through to what is behind it, as `SetIgnoreMouseEvents(true)` does later (see [click-through windows](#click-through-windows)) |
+| `ContentProtection` | creates the window excluded from screenshots and screen recordings, as `SetContentProtection(true)` does later, so it never flashes into a capture before it shows (macOS, Windows) |
 | `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFocus`, `DisableFullScreen`, `DisableShadow` | take abilities away. `DisableFocus` keeps the window from taking focus or activating the app when shown or clicked — useful for HUDs and edge sensors; because it never takes keyboard focus, it cannot receive text input (desktop only; flyouts use `FlyoutOptions.Focusable`). On Linux under Wayland, `DisableShadow` keeps a frameless window or a hidden title bar without the shadow and border GTK draws around them. On Windows, a frameless window with `DisableShadow` and `DisableResize`, and no `CornerRadius`, shows nothing of the system's: it takes any size, below the 136 by 39 pixels Windows keeps windows with a caption at, and a panel keeps square corners |
 | `AlwaysOnTop` | keeps the window above others; under Wayland only a frameless one out of the taskbar, see [click-through windows](#click-through-windows) |
 | `SkipTaskbar` | leaves the window out of the taskbar (Linux, Windows) |
@@ -284,7 +285,9 @@ Other properties:
   `SetMaximumSize` gives grows or shrinks to them, its top-left corner
   staying put, unless it is minimized, maximized or in full screen.
 - `SetIcon(png)` gives the window its own icon in its title bar and taskbar
-  button (Linux, Windows).
+  button (Linux, Windows). On Wayland this takes GTK 4.20 or later and
+  a compositor that supports `xdg-toplevel-icon-v1`. Other Wayland
+  desktops use the icon from the desktop entry.
 - `SetSkipTaskbar` hides the window from the taskbar (Linux, Windows).
 - `SetAutoHideMenuBar` hides the menu bar until Alt or F10, or shows it
   for good again (Linux, Windows).
@@ -668,8 +671,6 @@ hides. Clicks in the panel leave it active too.
 ```go
 mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory) // no Dock icon (macOS)
 mygo.App.OnWindowAllClosed(func() {})                     // keep running with no window
-var quitting bool // a quit closes the panel
-mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 
 mygo.App.WhenReady(func() {
 	panel := mygo.NewWindow(mygo.WindowOptions{
@@ -686,7 +687,7 @@ mygo.App.WhenReady(func() {
 	// on Escape, Cmd-W or Alt-F4, and as the user goes elsewhere. A quit
 	// closes it: a window kept open cancels the quit.
 	panel.OnClose(func(e *mygo.CloseEvent) {
-		if !quitting {
+		if !e.Quitting {
 			e.PreventDefault()
 			panel.Hide()
 		}
@@ -808,7 +809,7 @@ slow work. Each `On…` method returns a function that removes the listener.
 
 | Event | When |
 |---|---|
-| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open |
+| `OnClose(func(e *mygo.CloseEvent))` | the window is about to close, by the user or `Close`; `e.PreventDefault()` keeps it open, and `e.Quitting` says that the app is quitting, which closes it |
 | `OnClosed` | the window closed |
 | `OnFocus`, `OnBlur` | it gained or lost the keyboard focus |
 | `OnShow`, `OnHide` | it was shown or hidden |
@@ -1459,6 +1460,54 @@ refuse; without a handler each platform shows its own choice (WebView2's
 dialog, WebKitGTK's chooser; macOS never asks). A refusal on Linux ends
 the load as a cancellation, which `OnDidFinishLoad` reports and
 `OnDidFailLoad` does not.
+
+### File choosers
+
+When a page's `<input type="file">` opens a file picker,
+`Page.OnFileChooser` lets the app answer with local file paths the user
+already chose in the host, cancel without showing a dialog, or fall back
+to the system picker:
+
+```go
+var pending string
+win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
+	if pending == "" {
+		return // show the system dialog
+	}
+	path := pending
+	pending = ""
+	if err := fc.SetFiles(path); err != nil {
+		fc.Cancel()
+	}
+})
+```
+
+Listeners run synchronously on the main thread in registration order and
+stop as soon as one calls `SetFiles`, `Cancel`, or `Default`. If every
+listener returns without answering, the system file dialog opens. Once
+answered or once the listeners return, the `FileChooser` expires so it
+cannot be reused later. `SetFiles` checks that every path is absolute,
+exists on disk, and satisfies `IsMultiple` and `AllowsDirectories`
+without reading file contents; the web view streams the file directly
+from disk. For large uploads, target a real HTTP endpoint rather than
+`mygo.Protocol`, which buffers custom-scheme request bodies in memory.
+
+Platform differences:
+
+- **macOS:** WKWebView's open panel delegate. `Cancel` passes `nil` to
+  the completion handler (firing the input's `cancel` event); `Default`
+  shows the standard `NSOpenPanel` sheet.
+- **Linux:** WebKitGTK's `run-file-chooser` signal. `Default` returns
+  `false` so WebKitGTK shows its GTK file chooser. `AllowsDirectories`
+  is always `false`.
+- **Windows:** WebView2's DevTools protocol
+  (`Page.setInterceptFileChooserDialog`) for the main document and
+  same-process iframes; out-of-process cross-origin iframes are not
+  intercepted. `Default` opens MyGo's native open dialog and writes the
+  chosen paths back via `DOM.setFileInputFiles`. `Cancel` leaves the
+  input unchanged without firing a DOM `cancel` event.
+- **Mobile and browsers:** `OnFileChooser` is a no-op and file inputs
+  keep the platform's default picker.
 
 ### Blocking content
 

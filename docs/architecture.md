@@ -349,7 +349,11 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   local event monitor: `StartDrag` asks the window server
   (`performWindowDragWithEvent:`) while the pointer has not moved, and
   moves the window itself when it has, or when the window server did not
-  begin, which `windowWillMove:` tells, not the window's frame: it lags),
+  begin, which `windowWillMove:` tells, not the window's frame: it lags;
+  `mouse_order.go` proxies `inputContext` during mouse events so
+  `NSTextInputContext` completion handlers from asynchronous CJK input
+  methods reach WebKit in FIFO order, matching WebKit `325795@main`,
+  #3951),
   `MyGoWindowDelegate` (window, navigation,
   UI and script-message delegate in one object per window), the app delegate,
   scheme handler, menu and tray targets. Only protocols that exist at run
@@ -487,8 +491,9 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   them, drops them while the window is maximized or in full screen, and
   tells a compositor that speaks `org_kde_kwin_server_decoration` that the
   window decorates itself. A window with `DisableShadow`, a transparent
-  one, panels and flyouts, a hidden title bar on a tiling compositor that
-  decorates windows itself, and every window on X11 stay undecorated
+  one, panels and flyouts, a hidden title bar on a compositor that
+  prefers server-side decorations (but KWin), and every window on X11
+  stay undecorated
   (`gtk_window_set_decorated`). GTK styles the decorations once, so the
   shadow comes with the window: `SetHasShadow` changes nothing on Linux.
 - GTK gives windows without decorations no resize borders, so the outer
@@ -512,7 +517,15 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   Wayland compositor that decorates windows itself gets no bars: one that
   decorates a probe window GTK realizes at startup (`serverDecorates`),
   but KWin, which draws title bars, and which GNOME and KDE keep the
-  layout in step with.
+  layout in step with, and that has offered no window a window menu or
+  minimizing (`xdg_toplevel`'s `wm_capabilities`, which
+  `gdk_toplevel_get_capabilities` tells from GTK 4.20): Sway offers full
+  screen alone, Hyprland full screen and maximizing. Stacking compositors
+  that prefer server-side decorations too, as xfwl4 and labwc, offer
+  both, and decorate only the windows that ask, which GTK 4 does not for
+  a window without decorations: once a window hears its capabilities,
+  before its first configure, the bars come back (`compositorTiles`),
+  and `Theme.WindowButtons` follows.
 - Flyouts (`flyout.go`) are `GtkPopover`s of their parent's content: an
   `xdg_popup` on Wayland, which the compositor places with its positioner
   and which follows the parent by itself, and an override-redirect window
@@ -1147,7 +1160,11 @@ gained one field, `SurfaceNative.Canvas`.
   sight at the caret (`SetTextInput`), has the keyboard: `keydown` and
   `keyup` are keys, by what they type (`key`) and else by where they are
   (`code`); `beforeinput` brings typed text, which it cancels so that the
-  textarea stays empty; composition events are the input method's. The
+  textarea stays empty; composition events are the input method's. A
+  composition the content ended as the focus left its input (a text
+  input commits it) the browser ends too, which it does only as the
+  textarea loses the focus: it loses it a moment, and what the browser
+  sends meanwhile is not the content's (`endComposition`). The
   browser keeps its defaults for keys that type, its own keys (F5, F11,
   F12) and those copying and pasting: the content copies on the key and
   the `copy` event that follows carries its text (the backend's
@@ -1173,12 +1190,19 @@ gained one field, `SurfaceNative.Canvas`.
   `MutationObserver`) chooses the appearance over the media's. `ShowMessageBox` uses `alert` and `confirm`.
 - **History** (`ui/router_js.go`): the first `ui.Router` a window (not a
   `Tester`) shows that allows it (`HistoryMode` other than `HistoryMemory`)
-  claims the tab's history through `browserHistory` (nil elsewhere). Its
+  claims the tab's history through `getBrowserHistory` (nil elsewhere). Its
   location goes in the fragment by default, or in the path under `BasePath`
   and the query with `HistoryPath`, and its entry number (`Router.base + at`, `base`
   counting the entries dropped past `maxHistory`) in `history.state`:
-  `Push` is `pushState`, `Replace` `replaceState`, `Go` `history.go`,
-  whose `popstate` finds the router there already. A `popstate` of the
+  `Push` is `pushState`, `Replace` `replaceState`, `Go` `history.go`.
+  The router moves at once and `sync` has the tab follow: it writes the
+  entries the tab lacks (`routeEntry.inTab`) and goes to the one shown,
+  waiting for the `popstate` of each `history.go`, as browsers go through
+  their history later. In browsers `maxHistory` is 50, as many as they keep, and
+  the router drops the entries they forgot (`forget`), counted with the
+  Navigation API where there is one: Chrome keeps a page from before the app
+  and forgets the app's own that the user did nothing at. So what `Router.BeforeNavigate` refuses or
+  redirects after the browser moved needs nothing of its own. A `popstate` of the
   browser's own buttons goes to the entry of its number; one just before
   the router's first or after its last, as after a reload (which takes
   the number of the browser's entry for the router's), becomes the
@@ -1224,7 +1248,13 @@ exclude `ios` and `android`, which their constraints otherwise include.
   `HostCalls` protocol the hosts implement and the encoders of events. A
   call without a reply is not waited for, so most cost Go a queue append;
   answers that come later (a dialog's, `CallAsync`'s) are events carrying
-  the request's number.
+  the request's number. `SecretResult`, the answer to a read of a secret
+  that asked the user (`SecretGet` answered `Pending`), is handed to the
+  goroutine waiting for it where it arrives (`deliver`), not on the main
+  thread: `Secrets` work before `Run` and off it, and the main thread may be
+  the one waiting. iOS reads such a secret off the UI thread, as
+  `SecItemCopyMatching` blocks while the user answers; Android with
+  `BiometricPrompt` and the key's cipher.
 - **Windows** fill the screen, the one shown last in front. Their size is
   the root view's, and the insets of what covers it (the system's bars,
   the cutout, the keyboard) come with it (`Resized`): native UI lays out
@@ -1238,11 +1268,17 @@ exclude `ios` and `android`, which their constraints otherwise include.
   app's at `https://<scheme>.localhost` (`schemehost.WebURLOf`, mapped back
   for the core), answered from `shouldInterceptRequest` with a stream Go
   writes. Android gives that no request's body, so a document-start script
-  (`Schemes.bodyScript`) puts the bodies of `fetch` and XHR to those hosts
-  aside through the host (`putBody`) and tags their requests with
-  `X-MyGo-Body`, which the host looks them up by; a form's post still
-  comes without one. The bridge posts through the host's JavaScript interface (`mygoAndroid`),
-  and document-start scripts come from androidx.webkit. Android starts a
+  (`Schemes.bodyScript`), only in the app's own pages, puts the bodies of
+  `fetch` and XHR to those hosts aside through the host and tags their
+  requests with `X-MyGo-Body`, which the host looks them up by, waiting for
+  a body that comes after its request; a form's post still comes without
+  one. Other sites keep the browser's own `fetch` and XHR: Google's
+  sign-in refuses a page where they were replaced (#4091). The bridge
+  posts to `mygoAndroid`, in every page, a web message listener of
+  androidx.webkit that tells the frame and origin of each message (see
+  "Trust"), or, on WebViews without one, a JavaScript interface; Eval's
+  results and the bodies go through it too, after a NUL (`Posted`).
+  Document-start scripts come from androidx.webkit. Android starts a
   page as it commits it (`onPageStarted`), when the core takes its URL to
   trust it, before its scripts run. Embedded web views with
   `ScrollToContainer` disable their own vertical scroll and forward
@@ -1826,9 +1862,14 @@ The message handler is reachable from every frame, while trust is decided
 by the main frame's URL, so an iframe of another origin must not be able to
 talk to Go: each window has a random secret (`crypto/rand`), passed only to
 the bridge's closure in its configuration, which prefixes every message;
-`handleMessage` drops messages without it. macOS additionally only accepts
-messages from the main frame (`WKScriptMessage.frameInfo.isMainFrame`);
-WebKitGTK exposes no frame information, so Linux relies on the secret.
+`handleMessage` drops messages without it. macOS and iOS additionally only
+accept messages from the main frame (`WKScriptMessage.frameInfo.isMainFrame`),
+and Android too (its web message listener's `isMainFrame`), which takes
+Eval's results only from the main frame and the bodies of requests only
+from the app's origins; WebView2's `WebMessageReceived` only hears the
+top-level document. WebKitGTK exposes no frame information, so Linux
+relies on the secret, as Android does on WebViews without a web message
+listener, where any frame can also answer an Eval.
 
 ### Plugins
 
@@ -2860,7 +2901,10 @@ as in Tauri:
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
-  Wayland reports for no other window. GTK draws no shadow around it
+  Wayland reports for no other window. A resize stops the edges it moves
+  at the work area of the surface's output (`layerResize`), as window
+  managers stop a toplevel's, which under Wayland, whose compositors keep
+  the work area to themselves, is the whole output. GTK draws no shadow around it
   (`useCSD`), whose edges would resize nothing. `SetContentBounds` sizes
   it as `SetBounds` does, and `SetAlwaysOnTop(false)` leaves it above:
   gtk-layer-shell turns no layer surface back into a window.
@@ -3039,26 +3083,21 @@ one read buffer plus the resulting peaks. The decoded frame count gives
 the exact end of the waveform even with an unknown length or partial
 last group.
 
-Up to one source frame an output frame, a voice interpolates with a
-Catmull-Rom spline. Faster (a sound above the output's rate, or one sped
-up), a spline would fold what is above the output's Nyquist frequency back
-below it, so the voice interpolates
-with a Kaiser-windowed sinc (`audio/resample.go`), a low-pass at the
-output's rate: 32 output frames either side, -6 dB at 0.458 of it, flat
-to 0.417 and 80 dB down from half of it, as many times wider in source frames,
-and its cutoff as many times lower, as the source is faster. Its weights
-are a bank the voice computes when its step changes, for 128 phases an
-output frame (fewer source frames apart, the faster), from a table of the
-kernel made once; it interpolates between the two phases either side, so a
-frame costs two multiply-adds a source frame and channel, about 1% of a
-core at 96 kHz. Past 8 source frames an output frame, the kernel stops at
-256 frames either side: its window narrows to those, and its cutoff comes
-down so that its stopband still starts at half the output's rate, as far
-as it can (to 48× it does). The voice keeps the frames around where it is
-in a ring of
-512, stored twice over so that its kernel's are in a row, and reads its
-source as far ahead as the interpolation reaches; `Position` stays where
-the output is, not where the voice read to, and a seek clears the ring.
+At 1× a voice on a source frame plays it directly if the rates match.
+For different rates, voices share a table of Kaiser-windowed sinc kernels
+(`audio/resample.go`), one per phase of the reduced rate ratio, up to 640
+phases. The mixer advances by the whole part of the step and adds its
+remainder to the phase, carrying one frame when the phase wraps.
+
+At other speeds, or when the table cannot represent the current position
+or rate ratio, the voice interpolates weights from a shared sinc kernel.
+For phases that repeat every one, two or four frames, it caches up to 256
+pairs of weights and the normalization factors for one buffer, checking
+the exact phase before each reuse. Wider kernels are evaluated per frame.
+If a kernel would exceed 512 source frames on each side, the voice caps
+its reach and adjusts the cutoff. It keeps 1,024 source frames in a ring,
+stored twice over so the kernel reads a contiguous slice, and reads ahead
+as far as the kernel reaches. A seek clears the ring.
 
 A player that preserves pitch (`SetPreservesPitch`) gets a stretcher
 (`audio/stretch.go`) between its source and its resampler, which then
@@ -3896,7 +3935,8 @@ closed window is retained.
     showed) and its nearest `Boundary.Wait` is told; an error marks it
     `failed` and goes to the nearest `Boundary.Fail`, as a panic does.
     When it next runs through, `settled` tells `Ready` or `Recover`, which
-    is how `ui.Loading` reveals and `ui.Errored` heals by itself;
+    is how `ui.Loading` reveals and `ui.Errored` heals by itself; a failed
+    memo settles too once no effect reads it (`settleUnread`);
     `Node.Retry` (an Errored's reset) asks failed asyncs again
     (`OnRetry`) and reruns. The read path pays one byte test when nothing
     is pending. `IsPending(fn)` runs fn under a probe node and follows the
@@ -4014,7 +4054,48 @@ closed window is retained.
   node (`remove`/`retire`) marks `flagRemoved`, disposes any `x.owner`, runs
   `x.gone`, clears hover/focus/press, and appends it to `retired`;
   `engine.recycle` frees retired slots after the frame presents, bumping `gen`
-  so stale `Element` handles cannot alias recycled nodes.
+  so stale `Element` handles cannot alias recycled nodes. A window out of sight
+  draws no frame, so the first node retired outside a frame asks whether the
+  window shows; if not, the host frees the retired nodes once idle
+  (`engine.tidy`, from `windowHost.idle`). At idle, any window then rests its
+  style table (`engine.restStyles`): it sweeps, and where over half of the
+  table is free, packs the styles held low (`compactStyles`), moving the ids
+  their holders keep (`engine.eachStyleID`: elements, their layers, and the
+  widgets and views that keep ids for later, `styleHolder`, as a list's row
+  styles and a toolbar's), and cuts the free end off; never inside a frame,
+  an event's handling or a remaking, nor with layers left to merge (a later
+  idle rests instead), and not while the inspector keeps ids of its edits. The walk
+  passes each id to `styleTable.keep`, a method, so that a frame's sweep
+  allocates nothing. Ids of a slot moved kept elsewhere name no style
+  after: the table takes a new serial, which a bundle's id and a binding's
+  last (`restyled`) carry, and the ping-pong slots start anew where their
+  element holds neither, whatever the slot's generation comes round to.
+- **Moves** (`ui/reparent.go`). `Element.ReparentTo` and `ReparentBefore` unlink
+  a node and insert it under another parent, or before a sibling there, keeping
+  its node, state and bindings; a failed move changes nothing. They check
+  everything first: one window, one top (the view or a layer) and not its root,
+  no text run nor group moved (nor a text as parent), no cycle, parents alive,
+  and no ancestor playing an Exit. Both parents must share the nearest
+  lifetime boundary (`groupBoundary` in `node.grp`), managed container, or
+  view or layer root. These checks follow the tree. Bindings created in
+  another scope through `Children` still end with that scope.
+  Mark subtrees whose contents can be replaced independently, such as a
+  reactive Show branch, each For row and both runs of a Dynamic while the
+  next is built. Static Show groups need no boundary. These bits leave owner
+  disposal alone and require no nodeExt per row. Managed children
+  (`groupManaged`, as in a Table, Form, virtual list or Placer) stay put
+  even through transparent groups. The container itself can move as a unit.
+  A container may also answer for its
+  own children: `childReleaser` refuses a move out, `childAdopter` refuses one
+  in or picks the place (a Toolbar keeps its overflow button last), and
+  `childMoved` hears of moves of anything below it (a toolbar takes its look off
+  what leaves and puts it on what comes, and drops what leaves its overflow
+  menu). A focused control keeps focus while the ancestors that gained or
+  lost it update their FocusWithin styles and readers, unless it is now
+  in a disabled, hidden, invisible or inert element, which takes the focus off
+  it; a disabled one ends a press on it too. If the pointer was on it, the next
+  frame hovers the ancestors it has now (`hoverLost`). That frame lays it out
+  and paints it where it now is.
 - **Style attributes** (`style`, `internal/styleattr`, `ui/styleattrs.go`).
   An app styles an element with attributes of package `style` (imported
   as `s`): `s.Width(240)`, `s.Hover(…)`, `s.When(cond, …)`, bundles made
@@ -4090,7 +4171,9 @@ closed window is retained.
   (`styleTable.merged`), the compositions of base and app styles
   (`engine.composeStyle`, cleared when the theme's spacing changes) and
   `styleDiff`'s results, so that a thousand rows given one style, or the
-  same binding's value, repeat none of the work. Sweeps clear both. When a
+  same binding's value, repeat none of the work. Sweeps clear both; a
+  sweep never cuts or remakes the table's arrays, which only a window at
+  rest does (`restStyles`, under the node store). When a
   style or state changes, `restyle`
   diffs the old and new resolved styles (`styleDiff`) and marks only the
   required dirty bits: color/background/radius/shadow/opacity/pose changes
@@ -4184,8 +4267,18 @@ closed window is retained.
   once the GPU finishes. Direct3D opens the engine's shared texture (an NT handle,
   BGRA, which the engine converts into on its own device) once by its
   `NativeID` and reads it under its keyed mutex (key 0) within the frame;
-  GL uploads NV12 planes, 1.5 bytes a pixel, or in browsers the element,
-  GPU to GPU. NV12 is converted in the shaders' YUV image class (the
+  Vulkan, on Linux, imports the DMA-BUFs a decoder on the GPU leaves its
+  frames in (`scene.DMABUF`, GStreamer's `memory:DMABuf` in `DMA_DRM`),
+  each plane of NV12 an image of the buffer's DRM format modifier, as
+  mpv's libplacebo does: the engine offers the decoder the modifiers the
+  device imports (`vulkan.NV12Modifiers`, which also links the importer
+  in, so apps without video carry none of it), keeps each sample while
+  frames in flight read it (`scene.DMABUFHolder`), and reads such a frame
+  back through an `Offscreen` for the CPU renderer and captures; frames
+  acquire the planes from the foreign queue family and wait for the
+  decoder's write fences (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`). Without a
+  decoder on the GPU, GL and Vulkan upload NV12 planes, 1.5 bytes a
+  pixel, or in browsers GL the element, GPU to GPU. NV12 is converted in the shaders' YUV image class (the
   matrix in the instance's params, the chroma in texture slot 10 or 11),
   which the CPU renderer samples the same way (`raster.sampleNV12`).
   `Bitmap.UpdateYUV` shows an app's own frames so (`YUVImage.surface`):
@@ -4213,8 +4306,10 @@ closed window is retained.
   app calls `TogglePictureInPicture` or
   `SetPictureInPictureAutomatically`. An engine that plays with a player
   object of the system's media framework implements `media.NativePlayer`,
-  which returns the AVFoundation engine's `AVPlayer`, and the player hands that pointer to the surface
-  with the frame of the element showing the video. After each frame, the
+  which returns the `AVPlayer`, the `IMFMediaEngine` or the `playbin`, as
+  `VideoPlayer.NativePlayer` gives it to apps. Where the window has such a
+  surface (iOS), the player hands it that pointer with the frame of the
+  element showing the video. After each frame, the
   window sends that frame again if it moved. On iOS, the Swift host
   (`PictureInPicture.swift`) attaches an `AVPlayerLayer` to the
   `AVPlayer`, puts it in a view at that frame under the surface's layer,
@@ -4310,10 +4405,16 @@ closed window is retained.
   calls), added to the tags of `GOFLAGS`, unless `-debug` or
   `MYGO_INSPECTOR=1`.
 - **Automation.** `plugins/automation` drives the app from another
-  process over a Unix domain socket (`MYGO_AUTOMATION`), gated with the
-  inspector. Core gives it one hook: the plugin's `init` sets
-  `surface.Automate` only when the variable is set, and `ui`'s
-  `AttachContent` (`windowHost.automate`, empty under
+  process over a Unix domain socket, gated with the inspector. On desktops
+  the plugin sets `surface.Automate` in `init` and listens at `App.WhenReady`.
+  With no explicit `MYGO_AUTOMATION` it publishes a JSON record and names
+  both record and socket for the PID and launch time. They share a private
+  directory unless the socket needs a shorter path (`internal/automationdiscovery`).
+  `mygo-automation list` and `open --pid` check the PID and launch time
+  against the listener's `instance` reply, which needs no UI
+  thread. An explicit socket stays out of discovery. Core gives the plugin
+  one hook, `surface.Automate`. The UI's `AttachContent`
+  (`windowHost.automate`, empty under
   `mygo_noinspector`) hands it each window's `surface.Conn` and a
   `surface.Automated`, which reads the last frame's access tree with
   the elements' keys (`Element.Key` / `nodeExt.key`, and row keys of `For` and virtual lists), tells
@@ -4530,6 +4631,32 @@ closed window is retained.
     for the surface, which scrolls the content as over its own elements;
     a touchpad's pinch, the wheel by less than a notch with Ctrl held,
     still goes to the page, as pinches do on the other platforms.
+    WebView2 draws no more of a view than about 16k pixels (the GPU's
+    largest texture), and leaves the rest blank: a page with
+    `ScrollToContainer` taller than `tallestPage` (8192 pixels) lays out
+    that tall, its band, and is scrolled to the part of the view that
+    shows, from the first, as the page could scroll itself. `bandScript`
+    does it in the world of `keys.js` of each document of the web view:
+    Go asks it for a band through the DevTools protocol, in that world,
+    which it learns from what the script first tells, and the script
+    tells where the page is through a binding of that world alone, once
+    the page drew there, whenever the page moved, as it grew or shrank.
+    The view shows the page from where it told, never from where it was
+    asked to be, and no call waits on the page. As the part shown nears an
+    edge of the band, the page is asked once for the band with the part
+    in its middle (`nextBand`): a page too short for it stops as near as
+    it can, and goes on to it as it grows, which the script looks for in
+    the frame after a change of the DOM, a load, fonts, a transition or
+    an animation ending, or a resize, content overflowing a body of
+    `height: 100%` included. The band is in the page's pixels, which a
+    transform of the content scales. Its vertical overflow is hidden, as
+    a page as tall as its view has nothing to scroll: no scroll bar, and
+    `keys.js` leaves the keys that scroll to the content. It goes back to
+    its band when it scrolls itself, as to show the match of a find. The
+    script hears of the page loading and scrolling as these events go down
+    to the document, which the page cannot stop. Once the view is no
+    taller than `tallestPage`, the page is put back at its top and left to
+    its own overflow and scrolling, as one that never had a band.
     WebView2 tells of no key a page leaves unhandled: `keys.js`, built
     from `packages/bridge/src/keys-world.ts`, runs in an isolated world of
     each document of the web view, frames in its process included
@@ -5067,6 +5194,24 @@ closed window is retained.
   shaping on plain runs and reshaping split ligatures, mixed BiDi,
   joining scripts and tabbed lines so every engine breaks alike. The layout cache keys them with
   the other params, so a build lays it out once.
+  `Params.TrimStart` and `TrimEnd` (`s.TextBoxTrim`, the element's own,
+  with the edges of `s.TextBoxEdge`, inherited) trim a laid-out text's
+  box as CSS's `text-box-trim` (`System.trimBox`): the first line's top
+  to its over edge, the last line's bottom to its under edge, moving
+  every line, baseline and glyph up by what the first loses and taking
+  both from the layout's `Height`, so that carets, selections, paint and
+  `s.Baseline` follow from the lines as they are. The cap height and
+  x-height are the style's font's (`System.Heights`); the ideographic em
+  box is that of the font setting the line's first Han character, kana
+  or hangul, whichever font it fell back to, from its `BASE` table, else
+  its OS/2 typographic ascender and descender where they span an em,
+  else an em placed as its ascent and descent are (`ideographicOf`),
+  read from the engines that read tables (`tableReader`: Core Text,
+  DirectWrite, HarfBuzz under Pango). `MeasureHeight` doesn't measure a
+  trimmed text. The attribute tells package `ui` as it is decoded
+  (`sa.Uses.TextBoxTrim`), which turns trimming on in the window's
+  system (`System.UseTextBoxTrim`): an app that trims nothing links none
+  of it.
   A `RichText` is made of the elements made inside it
   (`ui/richtext_compose.go`): a `Text`, `Textf`, `Link` or `Spans` made
   there is a run (`kindRun`), a hidden node keeping its text, its style
@@ -5113,6 +5258,10 @@ closed window is retained.
   and height of missing bitmaps as well as their area, so long thin
   paths fit on the repaint too. The first glyph can grow an empty atlas
   immediately, without invalidating anything already painted.
+  At idle, `System.TrimAtlases` halves each shared atlas larger than 4 MiB
+  while the last 360 frames' glyphs and runs and the last frame's lasting
+  masks fit in half the smaller area. A shrink changes the generation,
+  so even a frame waiting to be shown paints again with the new positions.
 - **Renderers.** `internal/gpu` turns a scene into instanced quads, in
   batches that share a scissor rectangle and an image, for a
   shader that computes the signed distance to rounded rectangles, Evan
@@ -5277,7 +5426,26 @@ closed window is retained.
     window manager to give the buffer back; a frame no `Ready` started, as a
     resize's, counts none, its main thread's time not known), build once it composed the last
     (`DwmFlush`) and there is room, and present with sync interval 0, to show at
-    its next composition. Heavier frames build ahead and present with sync
+    its next composition. A frame presented with sync interval 0, including a
+    pending frame presented by its waiting thread, counts only the GPU time
+    after its first use of the back buffer (its first draw, or the copy reading
+    it for a backdrop), capped at one refresh: the wait for the buffer before
+    that is pacing, not cost. When the estimated cost reaches 45% of a known
+    refresh period but stays below 75%, waiting for composition can cost
+    another refresh. With a waitable swap chain these frames instead pace
+    their starts a refresh apart on the renderer's wait thread. They still
+    need room before building, and present with sync interval 0. A wake
+    more than half a refresh late restarts the schedule. After more than two
+    refreshes without a present, the next regular frame still uses sync
+    interval 1. Frame cost samples are bounded by one refresh, and when the
+    previous estimate fit, a single main thread stall longer than two
+    refreshes contributes only its GPU time so an isolated hitch does not
+    hold frames in sync interval 1 for dozens of refreshes; consecutive
+    stalls count in full and recover within six light frames. Once the
+    estimate reaches 75% of a refresh, frames otherwise count as fitting
+    again only below 85% of that share so a marginal frame does not switch
+    paths; a counted stall releases at 75% to keep the six-frame recovery.
+    Heavier frames build ahead and present with sync
     interval 1, which keeps them at the display's pace a refresh later. A frame of a new size is
     presented at once (sync interval 0), not after the frame queued
     before it, and waits until DWM shows it (`DwmFlush`), so a live
@@ -5302,18 +5470,24 @@ closed window is retained.
     Windows sends it `WM_PAINT` all the same, and uncloaks it after the
     one whose frame reached the surface (`platform.FirstFrameSurface`),
     or a second after it was shown without one (a timer, which only an
-    idle main thread lets fire); a refresh of DWM between the present and
-    its frame showing shows the background under the surface
-    (`fillUnder`). A window whose frames show through DirectComposition
-    (no redirection bitmap, as a flyout's, or web views over the frames)
-    has no pixels of its own there, and DWM would show it black for a
-    refresh or more: it stays cloaked until DWM composed the frame
+    idle main thread lets fire). A frame, presented or painted with GDI,
+    reaches DWM a refresh or more after the window, which would show
+    without it, so the window stays cloaked until DWM composed the frame
     (`DwmFlush` on a goroutine, within four refreshes at 60 Hz), then
-    uncloaks on the main thread (#1591). A window made hidden gets no `WM_PAINT`: its first frame is
-    drawn while it is hidden (`drawHidden`), which makes it ready to
-    show, and it uncloaks after its first `WM_PAINT` once shown; a
-    present that DXGI reports occluded leaves the next frame to draw
-    whole. Resizing the buffers takes DWM longer
+    uncloaks on the main thread (#1591, #3746). A window made hidden gets
+    no `WM_PAINT`: its first frame is drawn while it is hidden
+    (`drawHidden`), which makes it ready to show. It uncloaks right before
+    it shows, as DWM plays its open animation only for a window that is
+    not cloaked then (#3634); the animation fades it in, with its frame.
+    Only where the user turned window animations off does it show cloaked,
+    and uncloak as above. A frame drawn in memory while the window was
+    hidden, as the first is while the Direct3D device is made, is held and
+    painted as the window shows (`paintHidden`). GDI refuses, without an
+    error, pixels in memory that spans two reservations, as Go's heap has
+    every 4 MB on Windows: the rasterizer's are outside the heap
+    (`allocPixels`), and a frame GDI refuses is drawn from a DIB section
+    (`setDIBits`). A present that DXGI reports occluded leaves the next
+    frame to draw whole. Resizing the buffers takes DWM longer
     than a frame for a window about as large as a 4K screen, so while
     the window changes size the swap chain has three buffers a quarter
     larger than the window, until a frame a second after the last change,
@@ -5658,7 +5832,8 @@ closed window is retained.
   on a large window, where Metal takes 2 to 3. Every GPU renderer draws
   only what changed (above).
 
-  Two seconds after the last frame (`frameIdle`), the host frees the frame
+  Two seconds after the last frame (`frameIdle`), the host frees what a window
+  out of sight removed since (`engine.tidy`), and the frame
   drawn in memory, as large as the window, which the next frame draws whole,
   and tells the surface it is idle (`platform.IdleSurface`): Linux's frees
   the spare buffers of its frames and calls glibc's `malloc_trim`. Linux
@@ -5981,7 +6156,8 @@ make it work, and phones a fourth:
 
 - Browsers (`web.go`): `build -platform web` (or `js/wasm`) compiles the
   app with `GOOS=js GOARCH=wasm` and the production flags into `<out>/web`,
-  with a page of its own (`webPage`: a spinner while the WebAssembly loads)
+  with a page of its own (`webPage`: a spinner, `#mygo-loading`, while the
+  WebAssembly loads, which the first window to show removes)
   and the `wasm_exec.js` of the Go that compiled it, which must match.
   `dev -web` serves the page, the loader and the last build that compiled
   from memory (`webDev`), rebuilds on the watcher's changes as the desktop
@@ -6412,6 +6588,8 @@ ui: `GOOS=js GOARCH=wasm go test -c` builds a test binary, which a page
 loads with `wasm_exec.js`, its arguments in `go.argv`, and logs to the
 console. Under Node (`$(go env GOROOT)/lib/wasm/go_js_wasm_exec`), with no
 page, the WebGL tests skip and text falls back to the stub engine.
+CI runs them under Node with `--single-threaded`, without which Node can
+hang as it exits ([nodejs/node#67596](https://github.com/nodejs/node/issues/67596)).
 
 The XDG variables let the URL scheme test check that GLib opens the scheme
 with the handler it registered; without them it writes to temporary
@@ -6482,9 +6660,10 @@ a longer timeout only makes that rarer. So:
   comes later: the backup's state rather than its file, an identity the
   watch saw rather than a stat after it, the input queue drained rather
   than bytes counted.
-- Native UI tests move the `ui.Tester`'s clock with `Advance`; it stands
-  still otherwise, so animations, delays and double clicks don't depend
-  on the machine.
+- Native UI tests move the `ui.Tester`'s clock with `Advance`; besides,
+  only its frames move it, 16 ms each (`Frame`, which every input step
+  ends with), never the wall clock, so animations, delays and double
+  clicks don't depend on the machine.
 - Performance is measured by counts (steps, allocations) in tests, by
   time only in benchmarks, which `bench.yml` tracks.
 - Checks that nothing happens (`select` on `time.After` with nothing to
@@ -6606,7 +6785,8 @@ to show on screen in native UI: from when an event arrives to when the
 frame showing it reaches the display, as its drawable's presented handler
 tells (`presentedTime`). Each run is a process with a window shown without
 activating the app, which types into a text area, scrolls a list with the
-trackpad or drags a box, with events at any time within a refresh, or
+trackpad, drags a box or draws pen strokes over 3,000 dry ones in tiled
+canvases (`ink`, `-strokes`), with events at any time within a refresh, or
 animates with no input (`anim`, and `heavy`, which keeps the GPU busy
 most of each refresh), and prints what the latency is made of: waiting
 for the main thread, handling the event, then to the frame's present
@@ -6838,10 +7018,10 @@ which npm allows only for packages that exist: the first release uses an
 | notification removal | `removeDeliveredNotificationsWithIdentifiers:`; `ClearNotifications` removes all, earlier runs' too | `CloseNotification` on the bus, for those of this run | hides the balloon, which goes away by itself anyway |
 | a web view scaled and rounded with native UI (`WebViewPlacement`) | the pane's bounds scale it, its layer's corners cut it | WebKitGTK zooms the page to its view's size, which `resize`s it at the same width; `draw` clipped to the corners on whole pixels | the visual's transform scales it, a rectangle clip cuts it |
 | WebViewAvailable (any goroutine, before `Run` too) | `WKWebView` is there, which macOS always has | WebKitGTK 6.0, JavaScriptCore 6.0 and libsoup 3 load, as `webKit` loads them for a window showing a page | `internal/webview2` finds a runtime, or a `WebView2Loader.dll` next to the executable exports what `createEnvironment` calls; once an environment was made, whether that worked. A runtime whose files are there but whose browser is not passes, and fails later, making the web view |
-| secrets | Security.framework generic passwords in the login keychain (`SecItem*`), service and account as keytar | libsecret's `org.freedesktop.Secret.Generic` schema (attributes `service`, `account`), loaded on first use, libsecret 0.19 or later; no libsecret, no session bus (`g_bus_get_sync`) or no Secret Service on it (`G_DBUS_ERROR_SERVICE_UNKNOWN`, `NAME_HAS_NO_OWNER`, `NO_SERVER`) is `ErrUnsupported` | Credential Manager generic credentials (`CredWriteW`), target `service/account` |
+| secrets | Security.framework generic passwords in the login keychain (`SecItem*`), service and account as keytar; those of this device only or of a presence in the data protection keychain (`kSecUseDataProtectionKeychain`), with an access control (`SecAccessControlCreateWithFlags`) and the prompt's reason as an `LAContext`'s, which `errSecMissingEntitlement` makes `ErrUnsupported`; reads look there first, and in the login keychain only when it has none | libsecret's `org.freedesktop.Secret.Generic` schema (attributes `service`, `account`), loaded on first use, libsecret 0.19 or later; no libsecret, no session bus (`g_bus_get_sync`) or no Secret Service on it (`G_DBUS_ERROR_SERVICE_UNKNOWN`, `NAME_HAS_NO_OWNER`, `NO_SERVER`) is `ErrUnsupported`; a presence is `ErrUnsupported` | Credential Manager generic credentials (`CredWriteW`), target `service/account`, `CRED_PERSIST_LOCAL_MACHINE` for this device only; a presence is `ErrUnsupported` |
 | vibrancy | all materials, behind pages and native UI; Liquid Glass (`NSGlassEffectView`) from macOS 26, the popover and HUD materials before, with a `tintColor` and the native UI's `Glass{Native}` placed over web views; frameless windows cut to `CornerRadius`; `SetActiveAppearance` through AppKit's private `_setForceMainAppearance:` | ignored | Windows 11 22H2 Mica, Acrylic, Tabbed, behind pages and native UI, in windows created with a material, which have no menu bar; Liquid Glass as Acrylic; frameless windows given a `CornerRadius` rounded by DWM |
 | active windows | the core's state, from key windows; materials follow AppKit's (`NSVisualEffectStateFollowsWindowActiveState`), but panels', flyouts' and kept ones' (`NSVisualEffectStateActive`) | the core's state, from GDK's focus; GTK's own title bar goes `:backdrop` as a focusable flyout takes the keyboard | the core's state, from `WM_ACTIVATE`; DWM's Mica and Acrylic follow the frame, kept active while the window's focusable flyout is (`WM_NCACTIVATE`) |
-| accent color and accessibility preferences | `NSColor.controlAccentColor` (10.14+), `accessibilityDisplayShouldReduceMotion` (10.12+), `accessibilityDisplayShouldReduceTransparency` and `accessibilityDisplayShouldIncreaseContrast` (10.10+), with `NSSystemColorsDidChangeNotification` and `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`; no text scale | GTK's `gtk-enable-animations` and theme name, and the settings portal's `reduced-motion`, accent, contrast and GNOME's `enable-animations` and `text-scaling-factor` (`ReadAll`, `SettingChanged`); no reduced transparency; the pointing devices from the default seat's, as they come and go | DWM's `AccentColor`, `SPI_GETCLIENTAREAANIMATION`, Personalize's `EnableTransparency`, `SPI_GETHIGHCONTRAST` and Accessibility's `TextScaleFactor`, with `WM_SETTINGCHANGE`; the pointing devices from `SM_MOUSEPRESENT`, `SM_DIGITIZER` and tablet mode, not followed as they are plugged in |
+| accent color and accessibility preferences | `NSColor.controlAccentColor` (10.14+), `accessibilityDisplayShouldReduceMotion` (10.12+), `accessibilityDisplayShouldReduceTransparency`, `accessibilityDisplayShouldIncreaseContrast` (10.10+), and `NSScroller.preferredScrollerStyle` (`NSScrollerStyleLegacy`), with `NSSystemColorsDidChangeNotification`, `NSPreferredScrollerStyleDidChangeNotification` and `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`; no text scale | GTK's `gtk-enable-animations`, `gtk-overlay-scrolling` and theme name, and the settings portal's `reduced-motion`, accent, contrast and GNOME's `enable-animations`, `overlay-scrolling` and `text-scaling-factor` (`ReadAll`, `SettingChanged`); no reduced transparency; the pointing devices from the default seat's, as they come and go | DWM's `AccentColor`, `SPI_GETCLIENTAREAANIMATION`, Personalize's `EnableTransparency`, `SPI_GETHIGHCONTRAST`, Accessibility's `TextScaleFactor` and `Control Panel\Accessibility`'s `DynamicScrollbars`, with `WM_SETTINGCHANGE`; the pointing devices from `SM_MOUSEPRESENT`, `SM_DIGITIZER` and tablet mode, not followed as they are plugged in |
 | preferred languages | the global `AppleLanguages` (`CFPreferencesCopyValue`), not the app's | `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; read when asked, no changes reported | `GetUserPreferredUILanguages`, `WM_SETTINGCHANGE` "intl" |
 | regional formats | `autoupdatingCurrentLocale`, its calendar's first weekday, the hour of the skeleton "j"; `NSCurrentLocaleDidChangeNotification` and System Settings' distributed notifications | glibc's `nl_langinfo_l` of `LC_TIME` (`_NL_TIME_FIRST_WEEKDAY`, `T_FMT`), else by region | `GetLocaleInfoEx` of the user's default: `LOCALE_IFIRSTDAYOFWEEK`, `LOCALE_STIMEFORMAT` |
 | the app's language kept | `AppleLanguages` of the app's defaults | the file `locale` in PathUserData | the file `locale` in PathUserData, and the process's preferred UI languages |
@@ -6852,7 +7032,7 @@ which npm allows only for packages that exist: the first release uses an
 | pointer device, pressure, time and pen angles of native UI (`InputEvent.Pointer`, `Pressure`, `Time`, `TiltX`, `TiltY`, `Twist`) | a mouse event's `subtype`: a tablet's pen (`NSEventSubtypeTabletPoint`, with `pressure`, `tilt`, whose y is turned over, and `rotation`, or `TabletProximity`) or a touch; `tabletPoint:` events, a pen pressing or leaning otherwise between moves, are moves where the pointer is; `NSEvent.timestamp` | the event's source device (`gdk_event_get_source_device`): a pen or eraser, or a touchscreen, its pressure, tilt and rotation axes (`gdk_event_get_axis`); the area's own touches are fingers; `gdk_event_get_time` | a pen's `WM_POINTER` messages, left to `DefWindowProc` to make mouse messages of, give its samples (`GetPointerPenInfo`), with those Windows merged into one (`GetPointerPenInfoHistory`). Its moves go to the content once `DefWindowProc` had the message, but those after a press or a release wait (`surface.pen`) for its mouse message, which comes late, a press after several moves: `GetMessageExtraInfo` (`MI_WP_SIGNATURE`) tells a pen's or a finger's. A finger's the surface takes, with its pressure (`GetPointerTouchInfo`), but for one landing on an embedded web view or a drag region, whose mouse messages tell a finger's. The time is `PerformanceCount`, or a mouse's `GetMessageTime` |
 | cursors of native UI without a system cursor | `CursorWait`, `CursorHelp`, `CursorZoomIn`, `CursorZoomOut`, `CursorAllScroll` and `CursorCell` from AppKit's private class methods (`_waitCursor`, `_helpCursor`, …, looked up with `respondsToSelector:`), `CursorProgress` its `busyButClickableCursor`, else the nearest public cursor or the arrow | the CSS names from the cursor theme, then GDK's X cursors, then the nearest (`cursorFallbacks`) | `CursorZoomIn`, `CursorZoomOut` and `CursorCell` drawn (`CreateCursor`, `cursorMasks`), the others `IDC_APPSTARTING`, `IDC_WAIT`, `IDC_HELP`, `IDC_SIZEALL`, `IDC_NO` |
 | traffic lights, Dock | yes | ignored | ignored |
-| hidden title bar | AppKit's traffic lights over a full-size content view | GTK's title buttons in header bars over the page, per `gtk-decoration-layout`; none where the Wayland compositor decorates windows | caption buttons drawn in a layered child window, through DirectComposition over a material, light or dark per window (`SetWindowButtonsTheme`); snap layouts; a top edge that resizes |
+| hidden title bar | AppKit's traffic lights over a full-size content view | GTK's title buttons in header bars over the page, per `gtk-decoration-layout`; none where a tiling Wayland compositor decorates windows | caption buttons drawn in a layered child window, through DirectComposition over a material, light or dark per window (`SetWindowButtonsTheme`); snap layouts; a top edge that resizes |
 | progress bar | Dock tile content view (NSBoxes: NSProgressIndicator does not draw there), app-wide | Unity launcher API over D-Bus (`com.canonical.Unity.LauncherEntry`), app-wide | `ITaskbarList3`, per window |
 | file icons | `NSWorkspace iconForFile:` drawn into an sRGB `NSBitmapImageRep` at the size | GIO's `standard::icon`, or a desktop entry's `GAppInfo` icon, through `gtk_icon_theme_lookup_by_gicon` | `IShellItemImageFactory::GetImage` (`SIIGBF_ICONONLY`), a DIB with straight alpha |
 | icons of file types (`TypeIcon`) | `UTType typeWithFilenameExtension:` → `NSWorkspace iconForContentType:` (`iconForFileType:` before macOS 11), drawn as file icons | `g_content_type_guess` of a name with the extension → `g_content_type_get_icon`, through the icon theme | the image factory of a simple ID list (`SHSimpleIDListFromPath`), which needs no file, as file icons |
@@ -6862,7 +7042,7 @@ which npm allows only for packages that exist: the first release uses an
 | skip taskbar | ignored | skip-taskbar hint | `ITaskbarList::DeleteTab` (the window style is untouched) |
 | FlashFrame | informational Dock bounce | urgency hint | `FlashWindowEx` until focused |
 | visible on all workspaces | `NSWindowCollectionBehaviorCanJoinAllSpaces` | `gtk_window_stick` | ignored |
-| window icon | ignored | `gtk_window_set_icon` | `WM_SETICON` at the window's DPI |
+| window icon | ignored | `_NET_WM_ICON` on X11, `gdk_toplevel_set_icon_list` on Wayland | `WM_SETICON` at the window's DPI |
 | URL schemes | Info.plist (`urlSchemes`); `RegisterURLScheme` makes the app the default handler | desktop entry + `mimeapps.list` | `HKCU\Software\Classes` |
 | downloads | `shouldPerformDownload`, non-displayable or attachment responses → `WKDownload` delegate | `download-started` / `decide-destination` on the web context; response policy for attachments | `DownloadStarting` (`ICoreWebView2_4`), replacing WebView2's download UI |
 | download controls (`ControlDownload`, linked by the first call: `LinkDownloadControls`) | progress by KVO of the `WKDownload`'s `progress`, held (retained) from then on; `cancel:`, whose end the backend reports; no pause (`ErrUnsupported`) | progress from `notify::estimated-progress`, received bytes of the response's content length; `webkit_download_cancel`; no pause | the `ICoreWebView2DownloadOperation` kept from then on: `BytesReceivedChanged`, `Pause` (interrupted as user-paused), `Resume`, `Cancel` |
@@ -6885,6 +7065,7 @@ which npm allows only for packages that exist: the first release uses an
 | certificate errors (`SetCertificateErrorHandler`) | the server trust challenge of every connection, checked with `SecTrustEvaluateAsyncWithError` while a handler is set, allowed with `credentialForTrust:` for that connection | `load-failed-with-tls-errors`, the main frame only; allowed with `webkit_web_context_allow_tls_certificate_for_host` (app-wide) and loaded again | `ICoreWebView2_14`'s `ServerCertificateErrorDetected`, every request, after `NavigationCompleted` failed; allowed with `ALWAYS_ALLOW` (app-wide) |
 | client certificates (`SetClientCertificateHandler`) | the client certificate challenge, identities of the keychain (`SecItemCopyMatching`, `kSecClassIdentity`), which the keychain asks the user for, answered with `credentialWithIdentity:certificates:persistence:`; none: WebKit never asks; empty answer: reject | scheme `CLIENT_CERTIFICATE_REQUESTED` on `WebKitWebView::authenticate`; WebKitGTK lists no certificates, so none are offered and a handler can only cancel (`webkit_authentication_request_cancel`), which ends the load as a cancellation `OnDidFailLoad` does not report; none: WebKitGTK's certificate chooser | `ICoreWebView2_5`'s `ClientCertificateRequested`, the mutually trusted certificates; none: WebView2's dialog; empty answer: the challenge is canceled, as a user's dismissal of the dialog is; a runtime without `_5` never asks |
 | a page's context menu (`OnContextMenu`) | `-[NSView willOpenMenu:withEvent:]` of `MyGoWebView`, on a menu with an item of `forwardContextMenuAction:` or a `WKMenuItemIdentifier*`: items named by their identifier, else WebKit's tag or AppKit's action, emptied and filled again in place; the target from the bridge alone, matched by the event's point; the app's items are `buildItem`'s, sent to `mygoContextItemClicked:` and the menu's window | `WebKitWebView::context-menu`: items named by their stock action, labels from their `GtkAction`, state from their `GAction`; the hit test tells all but the selection; renamed stock items are new ones of the same action; the app's items wrap a `GSimpleAction` (`webkit_context_menu_item_new_from_gaction`) | `ICoreWebView2_11`'s `ContextMenuRequested`, with the whole target (`Complete`); a changed menu is `Handled`, built by `buildMenu` and tracked after a deferral, and a WebView2 item chosen is its `SelectedCommandId`; a runtime without `_11` never asks |
+| file choosers (`OnFileChooser`) | `WKUIDelegate`'s `webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:`: `SetFiles` passes `NSURL`s synchronously to the completion handler, `Cancel` passes `nil` (fires DOM `cancel`), `Default` runs `NSOpenPanel` (`jsFileInput`); linked on first use (`LinkFileChoosers`) | `WebKitWebView::run-file-chooser` (`webkit_file_chooser_request_*` bound on first use): `SetFiles` calls `select_files`, `Cancel` calls `cancel`, `Default` returns `false` for WebKitGTK's GTK chooser; `AllowsDirectories` is always `false` | DevTools `Page.setInterceptFileChooserDialog` toggled via `FileChooserPage` on the main session (main document and same-process iframes; OOPIFs are not intercepted); `DOM.describeNode` reads `webkitdirectory` and `accept`; `SetFiles` calls `DOM.setFileInputFiles`; `Default` posts MyGo's `ShowOpenDialog` off WebView2's COM stack and writes back if still on the same document; `Cancel` leaves the input untouched without firing DOM `cancel`; disabling never calls `Page.disable` |
 | permissions | `WKUIDelegate` media capture (camera, microphone) | `permission-request` (camera, microphone, geolocation, notifications) | `PermissionRequested` (the same four; WebView2 asks about others) |
 | user agent | `customUserAgent`; `UserAgentSuffix` is the configuration's `applicationNameForUserAgent`, which a `window.open()` window does not inherit | `WebKitSettings:user-agent`; `UserAgentSuffix` appends application details, split at the first "/" | `ICoreWebView2Settings2`'s user agent, and a suffix appended to the settings' own user agent; a runtime without `Settings2` ignores both |
 | swipes and pinches (`SwipeNavigation`, `PinchZoom`) | `allowsBackForwardNavigationGestures` and `allowsMagnification` of the `WKWebView`, both off unless asked for | `WebKitSettings:enable-back-forward-navigation-gestures`; WebKitGTK has no setting for pinches, so the web view's `GtkGestureZoom`, which it keeps in its data as `wk-view-zoom-gesture` (2.38+), is given `GTK_PHASE_NONE` unless `PinchZoom`: it then sees neither a touchpad's pinch nor a touchscreen's | `ICoreWebView2Settings6`'s `IsSwipeNavigationEnabled` and `ICoreWebView2Settings5`'s `IsPinchZoomEnabled`, both on in WebView2 and put to the options' values in `setUp`, before the first navigation |

@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android
 
 package mygo
 
@@ -24,6 +24,8 @@ func linkNotificationImages() { linux.LinkNotificationImages() }
 func linkMenuIcons() { linux.LinkMenuIcons() }
 
 func linkContextMenus() { linux.LinkContextMenus() }
+
+func linkFileChoosers() { linux.LinkFileChoosers() }
 
 func linkDMABUFProbe() { linux.LinkDMABUFProbe() }
 
