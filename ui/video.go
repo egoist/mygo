@@ -741,6 +741,26 @@ func (p *VideoPlayer) Position() time.Duration {
 	return p.position()
 }
 
+// NativePlayer returns the object of the system's media framework that
+// plays the video, for what MyGo does not wrap, as AVKit's AirPlay picker
+// (AVRoutePickerView), which routes an AVPlayer:
+//
+//   - macOS and iOS: the AVPlayer
+//   - Windows: the IMFMediaEngine
+//   - Linux: GStreamer's playbin, a GstElement
+//
+// It returns 0 in browsers, for a decoder's video, and once the player is
+// closed. The object is borrowed: Close releases it, so retain it (AddRef,
+// gst_object_ref) to keep it longer. Route and observe the video with it,
+// but play, pause and seek with the VideoPlayer, which keeps its own state.
+// Call it on the main thread.
+func (p *VideoPlayer) NativePlayer() uintptr {
+	if np, ok := p.eng.(media.NativePlayer); ok && !p.closed {
+		return np.NativePlayer()
+	}
+	return 0
+}
+
 func (p *VideoPlayer) position() time.Duration {
 	if p.eng != nil {
 		if p.closed {
@@ -1190,16 +1210,16 @@ func (b *Bitmap) Update(img image.Image) {
 // keeps for the next frame.
 func (b *Bitmap) showPicture(pic media.Picture) {
 	b.keepPixels()
+	before := b.displaySize()
 	img := b.img
 	if img.W != pic.W || img.H != pic.H || img.Surface == nil {
-		resized := b.w != pic.W || b.h != pic.H
 		img = scene.NewImageRGBA(pic.W, pic.H, nil)
 		b.img, b.w, b.h, b.levels = img, pic.W, pic.H, nil
-		if resized {
-			b.resized()
-		}
 	}
 	img.Surface = pic.Surface
+	if b.displaySize() != before {
+		b.resized()
+	}
 	if img.Pix != nil {
 		b.videoPix = img.Pix
 	}

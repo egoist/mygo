@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
 )
@@ -139,6 +141,9 @@ func (tn *textNode) paintParts(p *Painter, l *text.Layout, x, y float32, ts *tex
 		tn.part = r.id
 		xf, clip := p.xf, p.clip
 		if r.posed {
+			if _, _, ok := r.m.Translation(); ok {
+				scene.FoldTranslations() // renderers draw it as what doesn't move
+			}
 			p.xf = p.xf.Mul(r.m.Pixels(p.scale))
 			p.clip = posedClip(p.clip, r.m)
 		}
@@ -221,12 +226,7 @@ func (ic inlineCode) posed(id nodeID) bool {
 	if !ok || !tn.composed {
 		return false
 	}
-	for _, r := range tn.runs {
-		if tn.runPosed(r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(tn.runs, tn.runPosed)
 }
 
 func (ic inlineCode) posedAt(id nodeID, p Point, r Rect) bool {
