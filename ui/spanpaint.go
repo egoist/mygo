@@ -138,10 +138,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, look *glyphLook) {
 				continue
 			}
 			c := p.e.theme.Resolve(sh.color).Alpha(p.opacity)
-			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
-				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: sceneColor(c),
-			})
+			p.s.Glyphs = append(p.s.Glyphs, maskGlyph(gi, pen, sys.Baseline((y+g.Y+sh.y)*s+gs.dy), sceneColor(c)))
 		}
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
@@ -185,10 +182,7 @@ func (p *Painter) textStrokes(l *text.Layout, x, y float32, look *glyphLook) {
 				gb = sys.Baseline((y+g.Y)*s + gs.dy)
 			}
 			c := p.e.theme.Resolve(st.color).Alpha(p.opacity)
-			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
-				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H, Color: sceneColor(c),
-			})
+			p.s.Glyphs = append(p.s.Glyphs, maskGlyph(gi, pen, gb, sceneColor(c)))
 		}
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
