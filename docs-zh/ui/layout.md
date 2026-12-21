@@ -26,7 +26,7 @@ ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
 
 - 正数表示 DIP：`s.Width(240)`。
 - `s.Width(0)` 设置为 0 DIP，与 `s.Px(0)` 相同。
-- `s.Percent(p)` 取父元素内容盒子（有界时）的百分比。在滚动容器中，`MinWidth`、`MaxWidth`、`MinHeight` 或 `MaxHeight` 的百分比取显示出来的部分，与 CSS 相同：`s.MinHeight(s.Percent(100))` 让子元素至少与视图等高（见[滚动视图](scroll.md)）。沿滚动方向，它自身的 `Width` 和 `Height` 仍取内容的大小。
+- `s.Percent(p)` 取父元素内容盒子（有界时）的百分比。
 - `s.Fill` 取父元素内容盒子的 100%。
 - `s.Auto` 按元素的内容确定尺寸（默认值）。
 
@@ -92,7 +92,7 @@ ui.Row().Style(tags).Children(func() {
 - **`Justify`** 沿容器的方向放置子元素：`s.Start`（默认值）、`s.Center`、`s.End`、`s.SpaceBetween`、`s.SpaceAround` 和 `s.SpaceEvenly`。
 - **`Align`** 在容器方向的交叉方向上放置子元素：`s.Stretch`（列的默认值）、`s.Start`、`s.Center`（行的默认值）和 `s.End`。
 - **`AlignSelf`** 为单个子元素覆盖父元素的 `Align`。
-- **`s.Baseline`** 用作行或网格的 `Align` 或子元素的 `AlignSelf` 时，让子元素的第一行文本对齐，如同 CSS 的 `baseline`：大号数字旁的标签，或文本框旁的文本。没有文本的子元素用它第一个子元素的基线，或者它的底部。
+- **`s.Baseline`** 用作行或网格的 `Align` 或子元素的 `AlignSelf` 时，让子元素的第一行文本对齐，如同 CSS 的 `baseline`：大号数字旁的标签，或文本框旁的文本。没有文本的子元素用它第一个子元素的基线，或者它的底部，除非它声明了基线：`el.Baseline(y)` 把基线放在元素顶部下方 `y` DIP 处，例如文本旁的图标说明文本基线从它的哪里穿过（`sfsymbols.Symbol` 就是这样做的）。
 
 ```go
 ui.Column().Style(

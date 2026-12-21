@@ -54,6 +54,7 @@ mygo.NewWindow(mygo.WindowOptions{Title: "Inspector", Content: ui.View(app.view)
 | `BackgroundColor` | 在页面绘制之前填充窗口，使用 CSS 语法，如 `"#1e1e1e"`，或 `"light-dark(#f5f5f7, #1e1e1e)"` 以跟随外观 |
 | `Opacity` | 0 到 1 之间 |
 | `IgnoreMouseEvents` | 创建窗口时就让鼠标穿透到它背后的内容，如同之后调用 `SetIgnoreMouseEvents(true)`（见[点击穿透窗口](#点击穿透窗口)） |
+| `ContentProtection` | 创建窗口时就将其排除在截图和屏幕录制之外，如同之后调用 `SetContentProtection(true)`，避免在显示前闪入画面（macOS、Windows） |
 | `DisableResize`, `DisableMove`, `DisableMinimize`, `DisableMaximize`, `DisableClose`, `DisableFocus`, `DisableFullScreen`, `DisableShadow` | 去掉相应能力。`DisableFocus` 让窗口在显示或被点击时不获得焦点，也不激活应用，适合 HUD 和屏幕边缘感应区；它从不获得键盘焦点，所以无法接收文本输入（仅限桌面；浮出窗口用 `FlyoutOptions.Focusable`）。在 Wayland 下的 Linux 上，`DisableShadow` 让无边框窗口或隐藏式标题栏去掉 GTK 在它们周围绘制的阴影和边框。在 Windows 上，同时设置 `DisableShadow` 和 `DisableResize`、且没有 `CornerRadius` 的无边框窗口不显示任何系统的东西：它可以是任意大小，小于 Windows 给带标题栏的窗口保留的 136×39 像素，面板也保持直角 |
 | `AlwaysOnTop` | 让窗口保持在其他窗口之上；在 Wayland 下仅限不在任务栏中的无边框窗口，见[点击穿透窗口](#点击穿透窗口) |
 | `SkipTaskbar` | 让窗口不出现在任务栏中（Linux、Windows） |
@@ -183,7 +184,7 @@ inner := max(win.CornerRadius()-8, 0) // a card 8 DIPs in from the edges
 其他属性：
 
 - `SetTitle`、`SetResizable`、`SetMovable`、`SetMinimizable`、`SetMaximizable`、`SetClosable`、`SetMinimumSize`、`SetMaximumSize`、`SetAspectRatio`、`SetAlwaysOnTop`、`SetOpacity`、`SetHasShadow`、`SetBackgroundColor` 和 `SetVibrancy` 更改选项所设置的内容。在 Windows 上，`SetVibrancy` 更改用材质创建的窗口的材质，在其他窗口中则不显示任何材质。在 Linux 上，窗口保留创建时的阴影（`DisableShadow`）。
-- `SetIcon(png)` 给窗口自己的图标，显示在标题栏和任务栏按钮中（Linux、Windows）。
+- `SetIcon(png)` 为窗口设置标题栏和任务栏按钮的图标（Linux、Windows）。在 Wayland 下需要 GTK 4.20 或更高版本，并且合成器要支持 `xdg-toplevel-icon-v1`。其他 Wayland 环境使用桌面条目中的图标。
 - `SetSkipTaskbar` 让窗口不出现在任务栏中（Linux、Windows）。
 - `SetAutoHideMenuBar` 隐藏菜单栏，直到按 Alt 或 F10，或永久重新显示它（Linux、Windows）。
 - `SetVisibleOnAllWorkspaces` 在每个 Space 或虚拟桌面上显示它（macOS、Linux）；在 macOS 上还会像浮层一样显示在全屏的其他应用之上，即使设置了 `DisableFullScreen`，只要应用是辅助应用（`ActivationPolicyAccessory`、`App.Dock.Hide`）：macOS 在那里不显示常规应用的窗口，只显示[面板](#面板)。
@@ -556,6 +557,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | 阻止页面加载的内容并隐藏页面一部分的规则，见[阻止内容](#阻止内容) |
 | `BackgroundThrottling` | `ThrottlingOn`（web view 自己的）或 `ThrottlingOff`，后者让页面在其窗口隐藏、最小化或被覆盖时继续运行，见[后台页面](#后台页面) |
 | `Autoplay` | `AutoplayUserGesture`（web view 自己的策略）或 `AutoplayAllow`，后者让页面在用户点击或输入之前播放可听媒体，在隐藏的窗口中也一样，见[自动播放](#自动播放) |
+| `HighRefreshRate` | 允许 WebKit 在 ProMotion 和高刷新率外接显示器上以高于 60 FPS 的帧率渲染，而不是将更新限制在 60 FPS 附近（macOS 通过 WebKit 私有偏好实现，`mygo_appstore` 构建中不包含；Linux 通过 WebKitGTK 2.42+ 特性开关实现；WebView2 默认已跟随显示器刷新率） |
 | `Session` | 页面的 cookie、存储和缓存的存储区，与其他会话的分开，见[会话](app.md#会话)；nil 是默认会话 |
 
 `UserAgentSuffix` 可让网站识别应用，也可用于那些因 web view 默认用户代理未标明浏览器而返回旧版页面的网站：添加 `"Version/17.0 Safari/605.1.15"` 可让网站将其识别为 Safari。
@@ -701,7 +703,7 @@ mygo.NewWindow(mygo.WindowOptions{
 })
 ```
 
-无论在窗口中还是在 [web view](ui/web-view.md) 中，其定时器都保持原有频率，其进程也保持可见页面的优先级。被覆盖的窗口的页面在 macOS 和 Windows 上也保留动画帧，但隐藏或最小化窗口的页面在 macOS 和 Linux 上仍会变为隐藏（`document.visibilityState`），Windows 上隐藏窗口的 web view 也是如此，那时它不绘制任何东西：必须继续的工作就用定时器来运行。
+无论在窗口中还是在 [web view](ui/web-view.md) 中，其定时器都保持原有频率，其进程也保持可见页面的优先级。被覆盖的窗口的页面在 macOS 和 Windows 上也保留动画帧，但隐藏或最小化窗口的页面在所有平台上仍会变为隐藏（`document.visibilityState`），不绘制任何东西：必须继续的工作就用定时器来运行。在 Windows 上，以 `Hidden` 创建的窗口在首次显示之前仍会绘制其页面，以便显示时立即呈现页面。
 
 | | |
 |---|---|
@@ -753,11 +755,11 @@ page.Resume()
 page.SetMemoryTarget(mygo.MemoryNormal)
 ```
 
-内存目标只是一个提示，在页面导航后仍然保留：页面继续运行。`Suspend` 停止页面的脚本、计时器和动画；它的 `done` 在主线程上运行，页面被暂停后（`IsSuspended`）得到 `nil`，否则得到原因：页面正在显示（窗口可见，包括最小化，或者窗口的原生 UI 正显示该 [web view](ui/web-view.md)）、引擎让它保持唤醒（如同浏览器不让正在播放声音的标签页休眠），或平台不支持（`errors.ErrUnsupported`）。被暂停的页面在其窗口显示时、导航时以及调用 `Resume` 时唤醒；应用在再次需要页面之前（包括运行其脚本，`Eval`）调用 `Resume`。web view 的页面也有这些方法。
+内存目标只是一个提示，在页面导航后仍然保留：页面继续运行。`Suspend` 停止页面的脚本、计时器和动画；它的 `done` 在主线程上运行，页面被暂停后（`IsSuspended`）得到 `nil`，否则得到原因：页面正在显示（窗口可见且未最小化，或者窗口的原生 UI 正显示该 [web view](ui/web-view.md)）、引擎让它保持唤醒（如同浏览器不让正在播放声音的标签页休眠），或平台不支持（`errors.ErrUnsupported`）。被暂停的页面在其窗口显示时、导航时以及调用 `Resume` 时唤醒；应用在再次需要页面之前（包括运行其脚本，`Eval`）调用 `Resume`。web view 的页面也有这些方法。
 
 | | 内存目标 | 暂停 |
 |---|---|---|
-| Windows | WebView2 的 `MemoryUsageTargetLevel`（`ICoreWebView2_19`）；在更旧的运行时上什么也不做 | WebView2 的 `TrySuspend`（`ICoreWebView2_3`），它只暂停不可见的 web view：MyGo 先让隐藏窗口的 web view 不可见，直到窗口显示或调用 `Resume`；在更旧的运行时上为 `errors.ErrUnsupported` |
+| Windows | WebView2 的 `MemoryUsageTargetLevel`（`ICoreWebView2_19`）；在更旧的运行时上什么也不做 | WebView2 的 `TrySuspend`（`ICoreWebView2_3`），它只暂停不可见的 web view：隐藏或最小化窗口的页面就是不可见的（[后台页面](#后台页面)），以 `Hidden` 创建的窗口的页面则由 MyGo 先让其不可见，直到窗口显示或调用 `Resume`；在更旧的运行时上为 `errors.ErrUnsupported` |
 | macOS、Linux | 什么也不做：WebKit 没有针对页面的此类提示 | `errors.ErrUnsupported`：WebKit 没有暂停页面的 API，不过它会自行让隐藏窗口的页面变慢（[后台页面](#后台页面)） |
 
 ### 摄像头和麦克风
@@ -952,6 +954,33 @@ win.Page().SetClientCertificateHandler(func(req mygo.ClientCertificateRequest) m
 
 能提供哪些证书取决于平台：Windows 上是 WebView2 的相互信任证书，macOS 上是钥匙串的身份。WebKitGTK 不列出任何证书，所以在 Linux 上 `Certificates` 为空，处理器只能拒绝；没有处理器时，每个平台显示自己的选择（WebView2 的对话框、WebKitGTK 的选择器；macOS 从不询问）。Linux 上的拒绝会以取消结束加载，`OnDidFinishLoad` 会报告它，`OnDidFailLoad` 不会。
 
+### 文件选择器
+
+页面的 `<input type="file">` 打开文件选择器时，`Page.OnFileChooser` 可以让应用直接用用户在宿主中已选好的本地文件路径作答、在不弹出对话框的情况下取消，或回退到系统选择器：
+
+```go
+var pending string
+win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
+	if pending == "" {
+		return // show the system dialog
+	}
+	path := pending
+	pending = ""
+	if err := fc.SetFiles(path); err != nil {
+		fc.Cancel()
+	}
+})
+```
+
+监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `protocol` 包，后者会将自定义协议的请求体完整读入内存。
+
+平台差异：
+
+- **macOS：** WKWebView 的打开面板代理。`Cancel` 向完成处理器传入 `nil`（触发输入控件的 `cancel` 事件）；`Default` 显示标准的 `NSOpenPanel` 表单。
+- **Linux：** WebKitGTK 的 `run-file-chooser` 信号。`Default` 返回 `false`，由 WebKitGTK 显示 GTK 文件选择器。`AllowsDirectories` 始终为 `false`。
+- **Windows：** 对主文档和同进程 iframe 使用 WebView2 的 DevTools 协议（`Page.setInterceptFileChooserDialog`）；跨进程跨源 iframe 不会被拦截。`Default` 会打开 MyGo 自己的原生打开对话框，并通过 `DOM.setFileInputFiles` 写回用户选择的路径。`Cancel` 保持输入控件不变，不触发 DOM `cancel` 事件。
+- **移动端和浏览器：** `OnFileChooser` 为空操作，文件输入控件保持平台默认选择器。
+
 ### 阻止内容
 
 内容规则阻止页面加载的内容并隐藏其部分，如同广告和跟踪器拦截器。它们用 WebKit 的[内容拦截格式](https://developer.apple.com/documentation/safariservices/creating-a-content-blocker)编写：一个规则 JSON 数组，每条规则由一个触发器和动作组成，触发器用正则表达式匹配要加载的 URL。`mygo.CompileContentRules` 编译它们，页面通过 `PageOptions.ContentRules` 或 `Page.SetContentRules` 应用它们：
@@ -1039,6 +1068,7 @@ if err := mygo.Theme.SetGTKCSS(flatFrame); err != nil {
 ```
 
 - GTK 以用户的优先级（`GTK_STYLE_PROVIDER_PRIORITY_USER`）采用该样式表：其规则胜过主题的、MyGo 自己的以及用户的 `~/.config/gtk-4.0/gtk.css` 的规则。
+- 应用设定浅色或深色（`Theme.SetSource`），而用户的 `gtk.css` 的颜色属于另一种外观时（KDE 的 `colors.css` 就按桌面的配色为 Breeze 重新定义颜色），主题为应用的外观定义的颜色排在其上。外观一致时，桌面的颜色不变。用户的其他规则也不变，应用的样式表仍然优先。
 - 另一次调用会替换该样式表，如同切换应用主题，`""` 会移除它。无法解析的样式表会返回 GTK 的错误，并指出位置，先前设置的样式表会保留。
 - 可以从任何 goroutine 调用，也可以在 `App.Run` 之前调用：其他 goroutine 会等待 Run 加载样式表后再返回；主 goroutine 中设置的样式表则留待 Run 加载，由 Run 记录错误，因为届时原调用已经返回，无法再返回错误。
 - 页面和原生 UI 从不会看到它：MyGo 绘制它们，而页面有自己的 CSS。在 macOS、Windows 和浏览器中，它什么也不做并返回 nil。

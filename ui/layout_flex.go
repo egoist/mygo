@@ -54,6 +54,71 @@ func (e *engine) resolveWidthBound(id nodeID, l style.Length, cb float32) (float
 	return 0, false
 }
 
+// boundBase returns what the minimum or maximum l resolves against: cb,
+// or vis, the size of the scrollport, where l is a percentage on an axis
+// that scrolls. There a size in percent has no length, since what scrolls
+// has no size, but a bound in percent is of what shows, as CSS's
+// percentages of a scroll container's content box: an element of
+// MinWidth(Fill) in a column that scrolls sideways is at least as wide as
+// the column shows, and wider as its content needs, and one of
+// MaxHeight(Fill) in a column that scrolls down is at most as high as
+// the column shows.
+func boundBase(l style.Length, cb, vis float32, scrolls bool) float32 {
+	if scrolls {
+		if _, ok := l.Percent(); ok {
+			return vis
+		}
+	}
+	return cb
+}
+
+// scrollClamp bounds v by the minimum mn and the maximum mx where they are
+// percentages on an axis that scrolls: of vis, the size of the
+// scrollport. The minimum wins over the maximum, as clampSize's.
+func scrollClamp(v float32, mn, mx style.Length, vis float32) float32 {
+	if _, ok := mx.Percent(); ok {
+		if m, ok := mx.Resolve(vis); ok {
+			v = min(v, m)
+		}
+	}
+	if _, ok := mn.Percent(); ok {
+		if m, ok := mn.Resolve(vis); ok {
+			v = max(v, m)
+		}
+	}
+	return v
+}
+
+// hasScrollBound reports whether an in-flow child of id has a minimum or
+// a maximum in percent across its width (w) or its height, which
+// scrollClamp resolves.
+func (e *engine) hasScrollBound(id nodeID, w bool) bool {
+	flag := lmHasMinMaxH
+	if w {
+		flag = lmHasMinMaxW
+	}
+	for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+		cn := &e.nodes[c]
+		if e.styles.meta[cn.rstyle&styleSlotMask].flags&(flag|lmOutOfFlow) != flag {
+			continue
+		}
+		cs := &e.styles.list[cn.rstyle&styleSlotMask]
+		mn, mx := cs.MinHeight, cs.MaxHeight
+		if w {
+			mn, mx = cs.MinWidth, cs.MaxWidth
+		}
+		if hasPercent(mn) || hasPercent(mx) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPercent(l style.Length) bool {
+	_, ok := l.Percent()
+	return ok
+}
+
 // clampWFor bounds w by s.MinWidth and s.MaxWidth, resolving intrinsic keywords.
 func (e *engine) clampWFor(id nodeID, s *cstyle, w, cb float32) float32 {
 	if !s.MinWidth.IsIntrinsic() && !s.MaxWidth.IsIntrinsic() {
@@ -728,10 +793,13 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if needSameHeight && row {
 		return false
 	}
+	if n.dirtyKid == dirtyKidSome {
+		return e.tryTextBatch(id, w, h, needSameHeight, depth)
+	}
 	c := n.dirtyKid
 	for c != 0 && e.n(c).kind == kindGroup {
 		gn := e.n(c)
-		if gn.dirty&dirtyLayout != 0 || gn.flags&(flagHidden|flagExiting) != 0 || gn.dirtyKid == 0 || gn.dirtyKid == dirtyKidMany {
+		if gn.dirty&dirtyLayout != 0 || gn.flags&(flagHidden|flagExiting) != 0 || gn.dirtyKid == 0 || gn.dirtyKid >= dirtyKidSome {
 			return false
 		}
 		c = gn.dirtyKid
@@ -740,7 +808,12 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 		return false
 	}
 	cn := e.n(c)
-	if !cn.laid || cn.dirty&dirtyLayout != 0 || cn.dirty&(dirtyLayout<<16) == 0 || cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
+	// c's own layout bit says what is in it changed, as a text's words or
+	// a box's children: what places c among its siblings did not, as a
+	// change of its style has its parent lay out all its children (reslot).
+	// In a row, such a child takes the width its content needs unless
+	// its width is fixed, which it seldom is: the row lays out whole.
+	if !cn.laid || !layoutDirty(cn) || row && cn.dirty&dirtyLayout != 0 || cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
 		return false
 	}
 	cs := e.style(c)
@@ -826,12 +899,15 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 				arrangedChild = true
 			} else {
 				cn = e.n(c)
-				sameH := !mainFixed && cn.hpass != 0 && cn.hpass != e.pass && cn.hw == cn.w
-				if sameH {
+				var sameH bool
+				if !mainFixed && cn.hpass != 0 && cn.hpass != e.pass && cn.hw == cn.w {
 					oldH := cn.hh
-					if newH := e.naturalHeight(c, cs, cn.w, ch); newH != oldH {
-						sameH = false
-					}
+					sameH = e.naturalHeight(c, cs, cn.w, ch) == oldH
+				} else if cm := e.meta(c); ch >= inf && cm.flags&(lmFixedH|lmPctH|lmHasMinMaxH|lmHasBasis|lmHasAspect|lmHasGrow|lmYieldGrow) == 0 {
+					// Down a column that scrolls, nothing grows or shrinks:
+					// c is as high as its content, as it was when laid out
+					// (streamColumn), whose height marking it forgot.
+					sameH = max(e.naturalHeight(c, cs, cn.w, ch), cm.padT+cm.padB) == cn.h
 				}
 				e.arranging = outer
 				if !sameH {
@@ -858,17 +934,32 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 			n.hpass = 0
 		}
 	}
-	if !arrangedChild {
-		cn = e.n(c)
+	if cn = e.n(c); !arrangedChild && !cn.deferred {
+		// A box out of the view of the scroll view around it stays
+		// deferred, and one out of the view of id, which scrolls, is
+		// deferred as id's layout would (arrangeClipped): what is in it
+		// lays out as it shows (realize).
 		outer := e.arranging
-		wasClip := e.layClipped
+		wasClip, wasClipped := e.layClip, e.layClipped
 		prevWI, prevHI := e.layWIndep, e.layHIndep
 		e.arranging = id
-		e.layClipped = false
 		e.layWIndep, e.layHIndep = cn.tight, cn.tight
-		e.arrange(c, cn.w, cn.h)
+		if sx, sy := s.scrolls(); (sx || sy) && n.flags&(flagPosed|flagMoving) == 0 {
+			// Its own view, as laid out (arrange), not cut by those
+			// around it: what shows of c arranges, and maybe more.
+			vc := s.clipTo(Rect{0, 0, w, h})
+			if x := e.ext[id]; x != nil {
+				vc.X += x.scrollX
+				vc.Y += x.scrollY
+			}
+			e.layClip, e.layClipped = vc, true
+			e.arrangeClipped(c, cn.x, cn.y, cn.w, cn.h)
+		} else {
+			e.layClipped = false
+			e.arrange(c, cn.w, cn.h)
+		}
 		e.layWIndep, e.layHIndep = prevWI, prevHI
-		e.layClipped = wasClip
+		e.layClip, e.layClipped = wasClip, wasClipped
 		e.arranging = outer
 	}
 	if e.n(c).flags&flagOverflows != 0 {
@@ -906,23 +997,11 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		pl, pt, pr, pb := s.edges()
 		visW, visH = max(n.w-pl-pr, 0), max(n.h-pt-pb, 0)
 	}
-	// The children's percentages resolve against the content box, where
-	// it scrolls too, as CSS's against their containing block (CSS 2
-	// §10.2, §10.5): pw×ph. cw×ch is the room they lay out in, unbounded
-	// where it scrolls. Their own Width and Height (wb×hb) are none along
-	// a direction it scrolls, as before 1.0: a child with Height(Fill) in
-	// a scroll view is as high as its content, which the view scrolls
-	// over, where CSS's would be the view's height, its content overflowing
-	// it (the view's range counts its children's boxes, not what overflows
-	// them). Their MinWidth, MaxWidth, MinHeight and MaxHeight resolve: a
-	// child at least as large as the view is MinWidth and MinHeight of 100%.
-	pw, ph := visW, visH
-	wb, hb := pw, ph
 	if sx {
-		cw, wb = inf, inf
+		cw = inf
 	}
 	if sy {
-		ch, hb = inf, inf
+		ch = inf
 	}
 	mainSize, crossSize := ch, cw
 	if row {
@@ -949,7 +1028,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 	} else {
 		c = e.firstKid(id)
 	}
-	for ; c != 0; {
+	for c != 0 {
 		nextC := nodeID(0)
 		if commit {
 			nextC = e.nextKidCommit(c, id)
@@ -993,39 +1072,42 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		var own float32
 		var owns bool
 		if row {
-			own, owns = cs.Width.Resolve(wb)
+			own, owns = cs.Width.Resolve(cw)
 			// Across the row it is as high as it says, or as the row
 			// where it stretches to its one line; the others are as high
 			// as their width, known once the line's flexible lengths are,
 			// makes them.
-			v, ok := cs.Height.Resolve(hb)
+			v, ok := cs.Height.Resolve(ch)
 			if stretch && !ok && !cs.Height.IsIntrinsic() && cs.AspectRatio == 0 {
 				k.flags |= kidStretch
 			}
 			if ok {
-				k.cross = clampH(cs, v, ph)
+				k.cross = clampH(cs, v, ch)
 				k.flags |= kidCrossKnown
 			} else if k.has(kidStretch) && ch < inf && !sWrap {
-				k.cross = clampH(cs, ch-marginCr, ph)
+				k.cross = clampH(cs, ch-marginCr, ch)
 				k.flags |= kidCrossKnown
 			}
 		} else {
-			own, owns = cs.Height.Resolve(hb)
+			own, owns = cs.Height.Resolve(ch)
 			// Across the column it is as wide as it says, as the column
 			// where it stretches to it, or as its content. In a column
 			// that wraps it fits its content, and stretches only to its
 			// line.
-			v, ok := cs.Width.Resolve(wb)
+			v, ok := cs.Width.Resolve(cw)
 			if stretch && !ok && !cs.Width.IsIntrinsic() {
 				k.flags |= kidStretch
 			}
 			switch {
 			case ok:
-				k.cross = e.clampWFor(c, cs, v, pw)
+				k.cross = e.clampWFor(c, cs, v, cw)
 			case k.has(kidStretch) && cw < inf && !sWrap:
-				k.cross = e.clampWFor(c, cs, cw-marginCr, pw)
+				k.cross = e.clampWFor(c, cs, cw-marginCr, cw)
 			default:
-				k.cross = e.clampWFor(c, cs, e.fitWidthIn(c, cw-marginCr, wb, hb), pw)
+				k.cross = e.fitWidthIn(c, cw-marginCr, cw, ch)
+			}
+			if sx {
+				k.cross = scrollClamp(k.cross, cs.MinWidth, cs.MaxWidth, visW)
 			}
 			k.flags |= kidCrossKnown
 		}
@@ -1037,21 +1119,21 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			hasBasis = true
 		} else if bLen.IsIntrinsic() {
 			if row {
-				k.base, _ = e.resolveWidthBound(c, bLen, pw)
+				k.base, _ = e.resolveWidthBound(c, bLen, cw)
 			} else {
-				k.base = e.naturalHeight(c, cs, k.cross, hb)
+				k.base = e.naturalHeight(c, cs, k.cross, ch)
 			}
 			hasBasis = true
 		} else if owns {
 			k.base = own
 		} else if row {
 			if cs.Width.IsIntrinsic() {
-				k.base, _ = e.resolveWidthBound(c, cs.Width, pw)
+				k.base, _ = e.resolveWidthBound(c, cs.Width, cw)
 			} else {
 				k.base, _ = e.contentWidths(c)
 			}
 		} else {
-			k.base = e.naturalHeight(c, cs, k.cross, hb)
+			k.base = e.naturalHeight(c, cs, k.cross, ch)
 		}
 		// The automatic minimum is the content's, unless it scrolls or
 		// clips that way. Measuring the content cannot see the main size
@@ -1060,10 +1142,10 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		// the element asked for itself still wins over the maximum.
 		k.minMain, k.maxMain = 0, inf
 		if row {
-			if v, ok := e.resolveWidthBound(c, cs.MaxWidth, pw); ok {
+			if v, ok := e.resolveWidthBound(c, cs.MaxWidth, boundBase(cs.MaxWidth, cw, visW, sx)); ok {
 				k.maxMain = v
 			}
-			if v, ok := e.resolveWidthBound(c, cs.MinWidth, pw); ok {
+			if v, ok := e.resolveWidthBound(c, cs.MinWidth, boundBase(cs.MinWidth, cw, visW, sx)); ok {
 				k.minMain = v
 			} else if !e.clipsContent(c, cs, true) {
 				k.minMain = min(e.intrinsic(c, false), k.maxMain)
@@ -1072,10 +1154,10 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 				}
 			}
 		} else {
-			if v, ok := e.resolveHeightBound(c, cs, cs.MaxHeight, k.cross, ph); ok {
+			if v, ok := e.resolveHeightBound(c, cs, cs.MaxHeight, k.cross, boundBase(cs.MaxHeight, ch, visH, sy)); ok {
 				k.maxMain = v
 			}
-			if v, ok := e.resolveHeightBound(c, cs, cs.MinHeight, k.cross, ph); ok {
+			if v, ok := e.resolveHeightBound(c, cs, cs.MinHeight, k.cross, boundBase(cs.MinHeight, ch, visH, sy)); ok {
 				k.minMain = v
 			} else if !e.clipsContent(c, cs, false) && grow == 0 {
 				var mh float32
@@ -1224,9 +1306,13 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 				if k.has(kidFixed) {
 					size = k.full
 				}
-				cross := e.clampHFor(k.id, e.style(k.id), e.naturalHeight(k.id, e.style(k.id), size, hb), size, ph)
+				cross := e.heightAt(k.id, size, ch)
 				k = &e.kidsBuf[i] // measuring may have moved the stack
 				k.cross = cross
+			}
+			if row && sy {
+				ks := e.style(k.id)
+				k.cross = scrollClamp(k.cross, ks.MinHeight, ks.MaxHeight, visH)
 			}
 			lineCross = max(lineCross, k.cross+k.xs+k.xe)
 		}
@@ -1313,9 +1399,9 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			}
 			cs := e.style(k.id)
 			if row {
-				k.cross = clampH(cs, ln.cross-k.xs-k.xe, ph)
+				k.cross = clampH(cs, ln.cross-k.xs-k.xe, ch)
 			} else {
-				k.cross = clampW(cs, ln.cross-k.xs-k.xe, pw)
+				k.cross = clampW(cs, ln.cross-k.xs-k.xe, cw)
 			}
 		}
 	}
@@ -1713,10 +1799,17 @@ func (e *engine) isTightBoundary(id nodeID) bool {
 // running flex on their ancestors.
 func (e *engine) layoutTight() {
 	n := len(e.tightDirty)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		id := e.tightDirty[i]
 		bn := e.n(id)
 		if bn.flags&(flagRemoved|flagHidden|flagExiting) != 0 || !bn.laid || bn.deferred || bn.dirty&(dirtyLayout|dirtyLayout<<16) == 0 {
+			continue
+		}
+		if e.underHidden(id) {
+			// Inside a hidden element, as a page a router keeps: it keeps
+			// its marks and lays out as that shows again, which finds it by
+			// the marks of what holds it.
+			e.markToHidden(id)
 			continue
 		}
 		e.layWIndep, e.layHIndep = true, true
@@ -1728,6 +1821,34 @@ func (e *engine) layoutTight() {
 		}
 	}
 	e.tightDirty = append(e.tightDirty[:0], e.tightDirty[n:]...)
+}
+
+// underHidden reports whether an ancestor of id is hidden, but by its
+// toolbar, which measures what it hides.
+func (e *engine) underHidden(id nodeID) bool {
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if e.n(p).flags&flagHidden != 0 && !e.overHidden(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// markToHidden marks what holds id, up to the hidden element, as holding a
+// node to lay out: mark stopped at id, a boundary (tightDirty).
+func (e *engine) markToHidden(id nodeID) {
+	for child, p := id, e.n(id).parent; p != 0; child, p = p, e.n(p).parent {
+		n := e.n(p)
+		if n.dirty&(dirtyLayout<<16) == 0 {
+			n.dirtyKid = child
+		} else if n.dirtyKid != child {
+			n.dirtyKid = dirtyKidMany
+		}
+		n.dirty |= dirtyLayout << 16
+		if n.flags&flagHidden != 0 && !e.overHidden(p) {
+			return
+		}
+	}
 }
 
 // tryArrangeSingleText arranges a plain box holding a single non-wrapping text
@@ -1831,15 +1952,11 @@ func (e *engine) layoutStack(id nodeID, s *cstyle, cw, ch float32, commit, sx, s
 		pl, pt, pr, pb := s.edges()
 		visW, visH = max(n.w-pl-pr, 0), max(n.h-pt-pb, 0)
 	}
-	// Percentages resolve against the content box, where it scrolls too
-	// (flex).
-	pw, ph := visW, visH
-	wb, hb := pw, ph
 	if sx {
-		cw, wb = inf, inf
+		cw = inf
 	}
 	if sy {
-		ch, hb = inf, inf
+		ch = inf
 	}
 	defX := s.Justify
 	if defX == 0 {
@@ -1907,26 +2024,32 @@ func (e *engine) layoutStack(id nodeID, s *cstyle, cw, ch float32, commit, sx, s
 		isIcon := e.isIcon(c)
 		var w, h float32
 		hasW := false
-		if v, ok := cs.Width.Resolve(wb); ok {
-			w, hasW = e.clampWFor(c, cs, v, pw), true
+		if v, ok := cs.Width.Resolve(cw); ok {
+			w, hasW = e.clampWFor(c, cs, v, cw), true
 		} else if !cs.Width.IsIntrinsic() && jx == style.Stretch && cw < inf && !autoX && !isIcon {
-			w, hasW = e.clampWFor(c, cs, cw-ml-mr, pw), true
+			w, hasW = e.clampWFor(c, cs, cw-ml-mr, cw), true
 		}
 		hasH := false
-		if v, ok := cs.Height.Resolve(hb); ok {
-			h, hasH = e.clampHFor(c, cs, v, w, ph), true
+		if v, ok := cs.Height.Resolve(ch); ok {
+			h, hasH = e.clampHFor(c, cs, v, w, ch), true
 		} else if !cs.Height.IsIntrinsic() && ay == style.Stretch && ch < inf && !autoY && !isIcon && cs.AspectRatio == 0 {
-			h, hasH = e.clampHFor(c, cs, ch-mt-mb, w, ph), true
+			h, hasH = e.clampHFor(c, cs, ch-mt-mb, w, ch), true
 		}
 		if !hasW {
 			if hasH && cs.AspectRatio > 0 && !cs.Width.IsIntrinsic() {
-				w = e.clampWFor(c, cs, h*cs.AspectRatio, pw)
+				w = e.clampWFor(c, cs, h*cs.AspectRatio, cw)
 			} else {
-				w = e.clampWFor(c, cs, e.fitWidthIn(c, cw-ml-mr, wb, hb), pw)
+				w = e.fitWidthIn(c, cw-ml-mr, cw, ch)
 			}
 		}
+		if sx {
+			w = scrollClamp(w, cs.MinWidth, cs.MaxWidth, visW)
+		}
 		if !hasH {
-			h = e.clampHFor(c, cs, e.naturalHeight(c, cs, w, hb), w, ph)
+			h = e.heightAt(c, w, ch)
+		}
+		if sy {
+			h = scrollClamp(h, cs.MinHeight, cs.MaxHeight, visH)
 		}
 		usedW = max(usedW, w+ml+mr)
 		usedH = max(usedH, h+mt+mb)
@@ -2022,4 +2145,43 @@ func stackOffset(a style.Alignment, free float32, rtl bool) float32 {
 		return 0
 	}
 	return 0
+}
+
+// tryTextBatch reuses the single-child checks for a small batch of direct
+// text leaves whose words changed, and not their places (dirtyKidSome).
+// Any change of height or new invalidation needs normal flex.
+func (e *engine) tryTextBatch(id nodeID, w, h float32, same bool, depth int) bool {
+	s := e.style(id)
+	sx, sy := s.scrolls()
+	if sx || !sy || s.Direction == style.Horizontal {
+		return false
+	}
+	var kids [16]nodeID
+	count := 0
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		n := e.n(c)
+		if !layoutDirty(n) {
+			continue
+		}
+		if count == len(kids) || n.kind != kindText || n.first != 0 || n.flags != 0 || n.deferred || !n.laid || e.ext[c] != nil {
+			return false
+		}
+		kids[count] = c
+		count++
+	}
+	if count < 2 {
+		return false
+	}
+	for _, c := range kids[:count] {
+		n := e.n(id)
+		n.dirty |= dirtyLayout << 16
+		n.dirtyKid = c
+		if !e.tryFastArrange(id, w, h, same, depth) || layoutDirty(e.n(id)) {
+			n = e.n(id)
+			n.dirty |= dirtyLayout << 16
+			n.dirtyKid = dirtyKidMany
+			return false
+		}
+	}
+	return true
 }
