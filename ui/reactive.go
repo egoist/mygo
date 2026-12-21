@@ -66,8 +66,8 @@ type Selector[K comparable] = reactive.Selector[K]
 // when it is a pointer to such a type; a part of any other type, as the
 // model itself, may have changed on every Update that reaches it, and its
 // Selects cut off by their values. A type with an Equal method, func (T)
-// Equal(T) bool, is compared with it instead, against a shallow copy of
-// the value last told. Reads are tracked as a signal's: Get
+// Equal(T) bool, other than a pointer, is compared with it instead,
+// against a shallow copy of the value last told. Reads are tracked as a signal's: Get
 // and Selects in a component's body read once, and are reported in
 // development. A part that a view reads, changed outside Update through
 // a pointer or a slice a read handed out, is reported as the next Update

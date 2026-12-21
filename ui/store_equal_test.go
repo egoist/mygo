@@ -129,3 +129,39 @@ func TestStoreRootEqualMethod(t *testing.T) {
 		t.Errorf("a func changed: %d runs, want 2", runs)
 	}
 }
+
+type eqDoc struct {
+	Title string
+	Tags  []string
+}
+
+func (d *eqDoc) Equal(o *eqDoc) bool { return d.Title == o.Title }
+
+type eqPoint struct{ X, Y int }
+
+func (p *eqPoint) Equal(o *eqPoint) bool { return *p == *o }
+
+// A store of a pointer is not compared with its Equal: the shallow copy
+// last told is the same pointer, so Equal would compare what it points to
+// with itself. A write through it wakes readers as it did without Equal,
+// by == of what it points to for a pointer to a flat value.
+func TestStorePointerEqualMethodUnused(t *testing.T) {
+	doc := NewStore(&eqDoc{Title: "a"})
+	pt := NewStore(&eqPoint{1, 2})
+	docs, pts := 0, 0
+	tt := NewTester(func() {
+		Text(func() string { docs++; return doc.Get().Title })
+		Text(func() string { pts++; return fmt.Sprint(pt.Get().X) })
+	}, 200, 100)
+	doc.Update(func(d **eqDoc) { (*d).Title = "b" })
+	pt.Update(func(p **eqPoint) { (*p).X = 5 })
+	tt.Frame()
+	if docs != 2 || pts != 2 {
+		t.Errorf("written through the pointer: %d and %d runs, want 2 and 2", docs, pts)
+	}
+	pt.Update(func(p **eqPoint) {})
+	tt.Frame()
+	if pts != 2 {
+		t.Errorf("a point not changed: %d runs, want 2", pts)
+	}
+}

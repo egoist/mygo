@@ -21,8 +21,9 @@ import (
 // changed depends on its type (see StoreKind): by == for values that hold
 // nothing shared (flat), by == of the value pointed to for a pointer to
 // one, and otherwise on every Update that reaches it, its Selects
-// cutting off. A type with an Equal method, func (T) Equal(T) bool, is
-// compared with it, against a shallow copy of the value last told.
+// cutting off. A type with an Equal method, func (T) Equal(T) bool, other
+// than a pointer, is compared with it, against a shallow copy of the value
+// last told.
 type Store[T any] struct {
 	n node
 	// value is a root's value, or the item of a row of ui.ForStore over a
@@ -532,15 +533,16 @@ func (k *StoreKind) wide() bool { return !k.flat && k.elem == nil }
 type equaler[T any] interface{ Equal(T) bool }
 
 // equalMethod returns T's Equal method at two addresses, or nil for a
-// type without one. It is called on a pointer when it can be, which
-// boxes nothing.
+// type without one, and for a pointer: a shallow copy of a pointer is the
+// same pointer, so its Equal would compare what it points to with itself
+// and never see a write through it. It is called on a pointer to the
+// value (the method set of *T has T's methods too), which boxes nothing.
 func equalMethod[T any]() func(a, b unsafe.Pointer) bool {
+	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
+		return nil
+	}
 	if _, ok := any((*T)(nil)).(equaler[T]); ok {
 		return func(a, b unsafe.Pointer) bool { return any((*T)(a)).(equaler[T]).Equal(*(*T)(b)) }
-	}
-	var zero T
-	if _, ok := any(zero).(equaler[T]); ok {
-		return func(a, b unsafe.Pointer) bool { return any(*(*T)(a)).(equaler[T]).Equal(*(*T)(b)) }
 	}
 	return nil
 }
