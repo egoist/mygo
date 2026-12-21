@@ -270,7 +270,8 @@ func New() (*Renderer, error) {
 		return nil, err
 	}
 	r := &Renderer{images: map[uint64]*texture{}, context: currentContext()}
-	r.b.Classes, r.b.Opaque = true, true
+	// The shaders of glyphs (classes.glsl) draw solid colors only.
+	r.b.Classes, r.b.Opaque, r.b.SolidGlyphClasses = true, true, true
 	// Quads reach a pixel out of their shapes, glyphs half a pixel more, as
 	// they draw at whole pixels.
 	r.diff.Reach = 2
@@ -1135,6 +1136,7 @@ func (r *Renderer) drawCanvas(c *scene.Image) error {
 		}
 	}
 	t.b.Classes, t.b.NoClasses, t.b.Opaque, t.b.NoJoin = r.b.Classes, r.b.NoClasses, r.b.Opaque, r.b.NoJoin
+	t.b.SolidGlyphClasses = r.b.SolidGlyphClasses
 	t.b.ShareMasks(&r.b)
 	err := r.drawScene(cs, &t.b)
 	t.b.ReturnMasks(&r.b)
@@ -1643,7 +1645,7 @@ func softwareRenderer(name string) bool {
 // otherwise leaves them to the context, which deletes them with itself.
 func (r *Renderer) Release() {
 	r.b.Release()
-	r.b.Classes, r.b.Opaque = true, true
+	r.b.Classes, r.b.Opaque, r.b.SolidGlyphClasses = true, true, true
 	if errLoad != nil || currentContext() != r.context {
 		r.forget()
 		return
