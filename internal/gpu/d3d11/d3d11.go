@@ -1108,6 +1108,11 @@ func (r *Renderer) Render(s *scene.Scene) error {
 		r.cost.read(r.ctx)
 		if r.cost.fits() && r.lat.ready() && !r.afterRest() {
 			// A frame following a rest still presents with sync interval 1.
+			// Presented with sync interval 0, the GPU may wait for the buffer
+			// before it draws; that wait is pacing, not frame cost, so only
+			// the time after the frame's first draw counts (latency.go,
+			// countAfterFirst).
+			r.cost.countAfterFirst()
 			if err := r.present(0); err != nil {
 				return err
 			}
@@ -1120,6 +1125,12 @@ func (r *Renderer) Render(s *scene.Scene) error {
 			// has, while the main thread does something else, and the GPU
 			// draws it.
 			ctxCall(r.ctx, ctxFlush)
+			// Drawn while the screen had no room, the GPU may wait for the
+			// buffer before it draws; that wait is pacing, not frame cost
+			// (latency.go, countAfterFirst), and counted it would keep frames
+			// that fit from ever building once the screen has room.
+			// presentPending presents it with sync interval 0 as well.
+			r.cost.countAfterFirst()
 			r.pending = true
 			r.lat.waitThen(r.presentLater)
 			return nil
@@ -1465,6 +1476,9 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 				ctxCall(ctx, ctxRSSetScissorRects, 1, uintptr(unsafe.Pointer(&sc)))
 			}
 			ctxCall(ctx, ctxDrawInstanced, 4, uintptr(bt.Count), 0, uintptr(bt.Start))
+			if rtv == r.rtv {
+				r.cost.firstDraw(ctx)
+			}
 		}
 	}
 	if shaders {
@@ -1744,6 +1758,9 @@ func (r *Renderer) readBackdrop(bk scene.Backdrop) {
 	call(r.drawing, viewGetResource, uintptr(unsafe.Pointer(&back)))
 	from := box{Left: uint32(bk.Area.Min.X), Top: uint32(bk.Area.Min.Y), Right: uint32(bk.Area.Max.X), Bottom: uint32(bk.Area.Max.Y), Back: 1}
 	ctxCall(ctx, ctxCopySubresourceRegion, r.grab.tex, 0, 0, 0, 0, back, 0, uintptr(unsafe.Pointer(&from)))
+	if r.drawing == r.rtv {
+		r.cost.firstDraw(ctx)
+	}
 	free(&back)
 	ctxCall(ctx, ctxOMSetBlendState, 0, 0, 0xffffffff)
 	ctxCall(ctx, ctxIASetInputLayout, 0)
@@ -1863,12 +1880,20 @@ func (r *Renderer) SetPost(post func(func())) {
 // presentPending presents the frame drawn while the screen had no room
 // for it, waiting for room when called before the thread waiting for
 // it is done.
+//
+// It presents with sync interval 0: the frame waited for room on the
+// latency object already, so it shows at the next composition. With
+// interval 1 Present waits for a vertical blank after that room came, a
+// refresh the screen shows nothing new in, and the object signals again
+// only a refresh after that: frames drawn as fast as the main thread can
+// went two refreshes apart and never got back to building once the screen
+// has room.
 func (r *Renderer) presentPending() {
 	if !r.pending {
 		return
 	}
 	r.pending = false
-	if err := r.present(1); err != nil && r.failed == nil {
+	if err := r.present(0); err != nil && r.failed == nil {
 		r.failed = err // the next frame finds it
 	}
 	if r.cost.fits() {
@@ -1918,13 +1943,9 @@ func (r *Renderer) waitShown() {
 	awaitRefresh(0, 2*r.cost.refreshPeriod())
 }
 
-// minRefresh and maxRefresh bound awaitRefresh's wait: a 60 Hz refresh's
-// period, as frames that show nothing new need come no faster, and a few
-// of them, so that an animation goes on when DWM composes nothing.
-const (
-	minRefresh = time.Second / 60
-	maxRefresh = 4 * minRefresh
-)
+// minRefresh is the default 60 Hz refresh period when the display's rate
+// is not known (latency.go).
+const minRefresh = time.Second / 60
 
 // waitRefresh has the frame following one that changed nothing, which
 // presents nothing to wait for, wait for the display's next refresh as a
@@ -1933,7 +1954,8 @@ const (
 // a pixel, follow each other as fast as the main thread draws them.
 func (r *Renderer) waitRefresh() {
 	r.cost.deadline = time.Time{}
-	r.awaitDisplay(minRefresh, maxRefresh)
+	p := r.cost.refreshPeriod()
+	r.awaitDisplay(p/2, 4*p)
 }
 
 // paceNext gives a frame taking at least 45% of a refresh the rest of the

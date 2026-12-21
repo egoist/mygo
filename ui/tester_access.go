@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // AccessInfo is what assistive technology reads of an element of the
 // window (Tester.AccessNamed, AccessByRole, AccessAll): its role, name,
@@ -93,6 +96,14 @@ type AccessInfo struct {
 	// bar, meter or stepper; Step is how far the keys move it, 0 for
 	// none.
 	Min, Max, Now, Step float64
+	// SelStart and SelEnd are the selection of a text field, in runes of
+	// Value, the caret where they are equal (AccessText).
+	SelStart, SelEnd int
+	// TextRuns are the formats of the runs of a text field's Value, and
+	// Lines where its lines show, their Bounds in the window, in DIPs, as
+	// Bounds (AccessText). Empty for none.
+	TextRuns []AccessTextRun
+	Lines    []AccessTextLine
 }
 
 // AccessNamed returns what assistive technology reads of the first
@@ -161,6 +172,11 @@ func (t *Tester) accessInfoAt(tree *platform.AccessTree, shown []Rect, i int) Ac
 	a := accessInfo(tree, &tree.Nodes[i])
 	a.UnclippedBounds = t.e.windowRect(a.Bounds)
 	a.Bounds = shown[i]
+	for _, l := range tree.Nodes[i].LineBoxes {
+		b := l.Bounds
+		a.Lines = append(a.Lines, AccessTextLine{Line: l.Line, Count: l.Count,
+			Bounds: t.e.windowRect(Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)})})
+	}
 	return a
 }
 
@@ -220,5 +236,26 @@ func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
 		RowCount: n.RowCount, ColumnCount: n.ColCount, RowIndex: n.RowIndex, ColumnIndex: n.ColIndex,
 		RowSpan: n.RowSpan, ColumnSpan: n.ColSpan,
 		Min: n.Min, Max: n.Max, Now: n.Now, Step: n.Step,
+		SelStart: n.SelStart, SelEnd: n.SelEnd, TextRuns: accessRuns(n.TextRuns),
 	}
+}
+
+// accessRuns returns runs as an AccessText tells them.
+func accessRuns(runs []platform.AccessTextRun) []AccessTextRun {
+	if len(runs) == 0 {
+		return nil
+	}
+	color := func(c [4]uint8) style.Color {
+		if c == ([4]uint8{}) {
+			return style.Color{}
+		}
+		return style.RGBA(c[0], c[1], c[2], float32(c[3])/255)
+	}
+	out := make([]AccessTextRun, len(runs))
+	for i, r := range runs {
+		out[i] = AccessTextRun{Start: r.Start, End: r.End, Family: r.Family, Size: r.Size, Weight: style.Weight(r.Weight),
+			Italic: r.Italic, Underline: r.Underline, Strikethrough: r.Strikethrough,
+			Color: color(r.Color), Background: color(r.Background), Link: r.Link, Heading: r.Heading}
+	}
+	return out
 }
