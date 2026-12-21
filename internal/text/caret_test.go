@@ -539,3 +539,72 @@ func TestSelectionVisualFlatEdgeCases(t *testing.T) {
 		})
 	}
 }
+
+// TestSelectionFlatMatchesGlyphScan compares the flat-line fast path with
+// the glyph scan on the same shaped layouts, including what the full-scan
+// oracle does not model: span padding, letter spacing, ellipses and
+// aligned lines. Mixed-direction lines take the scan in both.
+func TestSelectionFlatMatchesGlyphScan(t *testing.T) {
+	sys := newSystem()
+	texts := []string{
+		"Select AV To fi — office affine Wave, then 窗口按钮布局 and 1.5 x 2.75 kerning.",
+		"שלום עולם בדיקה של בחירה בטקסט עברי ארוך",
+		"Select AV To fi — שלום עולם and مرحبا بالعالم, then office.",
+	}
+	for _, tc := range []struct {
+		name     string
+		params   Params
+		padded   bool
+		wantFlat bool // whether some line takes the fast path
+	}{
+		{"wrapped", Params{Width: 120, Style: Style{Size: 13}}, false, true},
+		// Letter spacing leaves gaps between clusters, and an ellipsis has
+		// no runes: those lines take the scan.
+		{"letter_spacing", Params{Width: 150, Style: Style{Size: 13.5, LetterSpacing: 0.75}}, false, false},
+		{"tight", Params{Width: 150, Style: Style{Size: 13.5, LetterSpacing: -0.3}}, false, false},
+		{"ellipsis", Params{Width: 140, MaxLines: 2, Style: Style{Size: 13}}, false, true},
+		{"ellipsis_middle", Params{Width: 140, MaxLines: 1, TruncateMiddle: true, Style: Style{Size: 13}}, false, false},
+		{"centered", Params{Width: 90, Align: Center, Style: Style{Size: 17.3}}, false, true},
+		{"padded", Params{Width: 130, Style: Style{Size: 14}}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			flat := 0
+			for _, text := range texts {
+				p := tc.params
+				p.Text = text
+				if tc.padded {
+					p.Spans = EncodeSpans([]Span{{End: 4}, {End: 9, PaddingX: 6, Slice: true}, {End: 13, PaddingX: 3}, {End: len([]rune(text))}})
+				}
+				// Shape, not Layout: each layout is its own, with its own
+				// caret caches.
+				shape := func() *Layout {
+					l := sys.Shape(p)
+					l.EnablePaddedCarets()
+					return l
+				}
+				fast, scan := shape(), shape()
+				for i := range scan.Lines {
+					scan.lineCarets(&scan.Lines[i])
+					if scan.Lines[i].caret.flat {
+						flat++
+					}
+					scan.Lines[i].caret.flat = false
+				}
+				n := len(fast.Runes)
+				for start := -1; start <= n+1; start++ {
+					for end := start; end <= n+1; end++ {
+						for _, on := range []bool{false, true} {
+							got, want := fast.SelectionVisual(start, end, on), scan.SelectionVisual(start, end, on)
+							if !slices.Equal(got, want) {
+								t.Fatalf("%q range %d..%d on=%v: fast path %v, glyph scan %v", text, start, end, on, got, want)
+							}
+						}
+					}
+				}
+			}
+			if tc.wantFlat && flat == 0 {
+				t.Fatal("no line took the fast path")
+			}
+		})
+	}
+}
