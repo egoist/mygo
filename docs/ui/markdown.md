@@ -534,7 +534,8 @@ A `Theme` configures fonts and line heights (`Font`, `FontSize`, `LineHeight`,
 the room between a code span's background and the text beside it
 (`InlineCodeMargin`, 0.125em by default, none beside a space or at a
 line's ends nor beside Latin punctuation or the blank half of full-width
-punctuation's cell, negative for none at all), spacing (`BlockSpacing`, `ItemSpacing`, `ListIndent`), headings (`Headings`),
+punctuation's cell, negative for none at all), the room inside it at
+each end of the code (`InlineCodePadding`, none by default), spacing (`BlockSpacing`, `ItemSpacing`, `ListIndent`), headings (`Headings`),
 block quotes and GitHub alerts (`QuoteBar`, `QuoteText`, `QuoteBarWidth`,
 `Alerts`), code blocks (`CodeBlockBackground`, `CodeBlockBorder`,
 `CodeBlockRadius`, `CodeBlockPadding`, `CodeColors` /

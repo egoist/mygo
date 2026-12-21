@@ -73,6 +73,21 @@ Offsets count bytes of UTF-8, and a `Pos` is a 0-based line and byte column:
 read the text. `Set` replaces the text as an undoable edit, and `Reset`
 replaces it without history.
 
+Each step of undo has a name for an Edit menu's "Undo Typing", as
+NSUndoManager's action names: `UndoName` and `RedoName` return it, and ""
+for a step without one. The editor names the steps it makes in the
+window's language (Typing, Paste, Cut, Move Lines, Indent, Replace,
+Completion, …). An app names its own with `NameStep`, in `Transact` or
+after an `Edit`:
+
+```go
+buf.Transact(func() {
+	buf.NameStep("Rename Symbol")
+	buf.Edit(edits...)
+})
+undo.SetLabel("Undo " + buf.UndoName())
+```
+
 `EditRemote` applies edits made elsewhere (such as from another device or a
 merge) outside the undo history. Undo and redo keep working on the buffer's
 own steps on top of those edits:

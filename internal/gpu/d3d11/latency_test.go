@@ -347,3 +347,81 @@ func TestFramePacingRange(t *testing.T) {
 		t.Fatal("release did not clear pacing history")
 	}
 }
+
+// TestFrameCostAfterFirstStall checks that sync-0 GPU timing (gpuAfterFirst),
+// single-stall filtering (sample), hysteresis (heavy), and refresh-rate
+// changes (setPeriod) work together without holding fitting frames in sync 1.
+func TestFrameCostAfterFirstStall(t *testing.T) {
+	const p = 10 * time.Millisecond
+	c := frameCost{period: p}
+	c.add(3 * time.Millisecond)
+
+	// Single main-thread stall on an afterFirst frame: main is ignored, only
+	// gpuAfterFirst counts, so fitting frames stay in the light path.
+	gpu := c.gpuAfterFirst(2*time.Millisecond, true)
+	c.sample(3*p, gpu)
+	if !c.fits() {
+		t.Fatal("single stall on afterFirst frame pushed fitting frames out of light path")
+	}
+
+	// Consecutive stall counts in full (capped at p) and marks heavy, and
+	// still recovers within six light frames as #4127 requires.
+	c.sample(3*p, gpu)
+	if c.fits() || !c.heavy {
+		t.Fatal("consecutive stall did not mark frameCost heavy")
+	}
+	frames := 0
+	for ; !c.fits(); frames++ {
+		if frames > 6 {
+			t.Fatal("did not recover within 6 light frames after bounded stall")
+		}
+		c.sample(2*time.Millisecond, time.Millisecond)
+	}
+	if frames != 6 {
+		t.Fatalf("recovered in %d light frames after bounded stall, want 6", frames)
+	}
+
+	// Moving to a slower refresh rate clears stale heavy state when the
+	// existing estimate fits comfortably under the new period.
+	c.add(8 * time.Millisecond)
+	if !c.heavy {
+		t.Fatal("8 ms of 10 ms did not mark heavy")
+	}
+	c.setPeriod(20 * time.Millisecond)
+	if c.heavy || !c.fits() {
+		t.Fatal("setPeriod to slower refresh kept stale heavy state")
+	}
+}
+
+// TestWaitRefreshUsesDisplayPeriod checks that waitRefresh (and SkipFrame)
+// paces at the display's measured refresh period rather than a fixed 60 Hz
+// interval, so high-refresh displays do not drop to 60 Hz or trigger afterRest
+// after a single unchanged frame.
+func TestWaitRefreshUsesDisplayPeriod(t *testing.T) {
+	defer func(f func(_, _ time.Duration)) { awaitRefresh = f }(awaitRefresh)
+	bounds := make(chan [2]time.Duration, 1)
+	awaitRefresh = func(least, most time.Duration) {
+		bounds <- [2]time.Duration{least, most}
+	}
+
+	posted := make(chan func(), 2)
+	var r Renderer
+	r.post = func(f func()) { posted <- f }
+	r.refreshedLater = func() { r.post(r.refreshed) }
+	r.awaitLater = r.refresher.await
+	defer r.refresher.stop()
+
+	for _, p := range []time.Duration{0, time.Second / 75, time.Second / 144} {
+		r.cost.period = p
+		want := p
+		if want == 0 {
+			want = minRefresh
+		}
+		r.SkipFrame()
+		got := wait.For(t, "the wait bounds", bounds)
+		wait.For(t, "the refresh callback", posted)()
+		if got != [2]time.Duration{want / 2, 4 * want} {
+			t.Fatalf("period %v: awaitRefresh bounds %v, want %v", p, got, [2]time.Duration{want / 2, 4 * want})
+		}
+	}
+}
