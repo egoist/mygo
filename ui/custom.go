@@ -21,7 +21,9 @@ type Placer interface {
 	ContentSize() (w, h float32)
 	// Place places the element's children in its content box, w×h, with
 	// Element.Place, after its size changed or Relayout asked for it. It
-	// may make children and remove them as it goes.
+	// may make children and remove them as it goes. What a signal it sets
+	// changes lays out in the same frame, inside the element too, which
+	// then places its children again.
 	Place(w, h float32)
 }
 
@@ -49,9 +51,6 @@ func (pl *placer) layout(full bool) {
 	n := e.n(pl.id)
 	st := e.style(pl.id)
 	l, t, r, b := st.edges()
-	saved := e.windowing
-	e.windowing = pl.id
-	defer func() { e.windowing = saved }()
 	// Cleared first: what Place asks for again (Relayout) is placed in
 	// another round of the frame's layout.
 	n.dirty &^= dirtyWindow
@@ -59,17 +58,32 @@ func (pl *placer) layout(full bool) {
 	if pl.follows {
 		pl.shown = e.shownPart(pl.id)
 	}
-	e.handle(func() { pl.p.Place(w, h) })
+	// It is placing while Place runs, and no longer as the bindings that
+	// what Place set woke run after it: what they change inside the
+	// element, having been placed, has it place again, in another round
+	// of the frame's layout (mark).
+	e.handle(func() {
+		saved := e.windowing
+		e.windowing = pl.id
+		defer func() { e.windowing = saved }()
+		pl.p.Place(w, h)
+	})
 	// An element as wide or as high as its content, measured since it
 	// last laid out, lays out again when placing it (or what Relayout
 	// followed) changed the content's size: Relayout measures it again.
+	// It marks itself as the one placing, so that a virtual container
+	// around it that is placing its rows (a List) places them again
+	// (dirtyWindow) for the new size.
 	if n = e.n(pl.id); n.hpass != 0 || n.ipass != 0 {
-		st := e.style(pl.id)
-		_, wFixed := st.Width.Resolve(inf)
-		_, hFixed := st.Height.Resolve(inf)
+		ps := e.style(pl.id)
+		_, wFixed := ps.Width.Resolve(inf)
+		_, hFixed := ps.Height.Resolve(inf)
 		if wide, high := n.ipass != 0 && !wFixed, n.hpass != 0 && !hFixed; wide || high {
 			if cw, ch := pl.p.ContentSize(); wide && cw != pl.w || high && ch != pl.h {
+				saved := e.windowing
+				e.windowing = pl.id
 				e.mark(pl.id, dirtyLayout)
+				e.windowing = saved
 			}
 		}
 	}
@@ -128,6 +142,7 @@ func (el Element) Placer(p Placer) Element {
 		e := el.c.e
 		e.n(id).flags |= flagVirtual
 		e.x(id).virt = &placer{e: e, id: id, p: p}
+		e.n(id).grp |= groupManaged
 		e.mark(id, dirtyLayout|dirtyPaint)
 	}
 	return el
@@ -213,37 +228,15 @@ func (el Element) Remove() {
 	}
 }
 
-// Access has fn tell assistive technology more of the element as it
-// reads the window, after what its role, label and state tell: a code
-// editor's text, its selection and where its lines show (Value,
-// SelStart, LineBoxes). fn runs as the tree is read; mark the element
-// with Relayout or Repaint as what it tells changes.
-func (el Element) Access(fn func(n *platform.AccessNode)) Element {
+// access has fn tell assistive technology more of the element as it
+// reads the window, after what its role, label, state and the app's
+// methods tell: the widgets of package ui and the hooks of the public
+// API (AccessText), on the node the backends get. fn runs as the tree is
+// read; mark the element with Repaint as what it tells changes. The last
+// call says what is told.
+func (el Element) access(fn func(n *platform.AccessNode)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).access = fn
-	}
-	return el
-}
-
-// AccessChildren has fn add nodes inside the element for assistive
-// technology beyond its children, as a diff's side the lines in view,
-// each read as what it is: add appends a node under parent, its Parent
-// set. IDs must not be the engine's: mix the parent's ID with the
-// node's own, the same from frame to frame.
-func (el Element) AccessChildren(fn func(parent *platform.AccessNode, add func(platform.AccessNode))) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).accessIn = func(t *platform.AccessTree, parent int) {
-			if parent < 0 {
-				return
-			}
-			p := t.Nodes[parent]
-			el.c.e.handle(func() {
-				fn(&p, func(n platform.AccessNode) {
-					n.Parent = parent
-					t.Nodes = append(t.Nodes, n)
-				})
-			})
-		}
 	}
 	return el
 }
