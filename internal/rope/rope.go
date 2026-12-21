@@ -260,6 +260,9 @@ func Split(n *Node, at int) (*Node, *Node) {
 func ReplaceBytes(n *Node, a, b int, s string) *Node {
 	total := Sum(n).Bytes
 	a, b = max(0, min(a, total)), max(0, min(b, total))
+	if a > b {
+		a, b = b, a
+	}
 	left, rest := Split(n, a)
 	_, right := Split(rest, b-a)
 	return Join(Join(left, Build(s)), right)
@@ -326,6 +329,9 @@ func ByteAfterRunes(n *Node, from, count int) int {
 
 // RuneOfUnit returns the rune holding UTF-16 unit index, or after it.
 func RuneOfUnit(n *Node, index int) int {
+	if index <= 0 {
+		return 0
+	}
 	offset := 0
 	for n != nil && n.left != nil {
 		if index < n.left.sum.Units {
@@ -427,7 +433,11 @@ func LineStart(n *Node, line int) int {
 
 // Read writes the bytes start to end to out.
 func Read(n *Node, start, end int, out *strings.Builder) {
-	if n == nil || start >= end {
+	if n == nil {
+		return
+	}
+	start, end = max(0, start), min(end, n.sum.Bytes)
+	if start >= end {
 		return
 	}
 	if n.left == nil {

@@ -19,7 +19,9 @@ type Placer interface {
 	ContentSize() (w, h float32)
 	// Place places the element's children in its content box, w×h, with
 	// Element.Place, after its size changed or Relayout asked for it. It
-	// may make children and remove them as it goes.
+	// may make children and remove them as it goes. What a signal it sets
+	// changes lays out in the same frame, inside the element too, which
+	// then places its children again.
 	Place(w, h float32)
 }
 
@@ -47,9 +49,6 @@ func (pl *placer) layout(full bool) {
 	n := e.n(pl.id)
 	st := e.style(pl.id)
 	l, t, r, b := st.edges()
-	saved := e.windowing
-	e.windowing = pl.id
-	defer func() { e.windowing = saved }()
 	// Cleared first: what Place asks for again (Relayout) is placed in
 	// another round of the frame's layout.
 	n.dirty &^= dirtyWindow
@@ -57,13 +56,27 @@ func (pl *placer) layout(full bool) {
 	if pl.follows {
 		pl.shown = e.shownPart(pl.id)
 	}
-	e.handle(func() { pl.p.Place(w, h) })
+	// It is placing while Place runs, and no longer as the bindings that
+	// what Place set woke run after it: what they change inside the
+	// element, having been placed, has it place again, in another round
+	// of the frame's layout (mark).
+	e.handle(func() {
+		saved := e.windowing
+		e.windowing = pl.id
+		defer func() { e.windowing = saved }()
+		pl.p.Place(w, h)
+	})
 	// An element as high as its content lays out again when placing it
-	// changed its height.
+	// changed its height. It marks itself as the one placing, so that a
+	// virtual container around it that is placing its rows (a List) places
+	// them again (dirtyWindow) for the new height.
 	if n = e.n(pl.id); n.hpass != 0 {
 		if _, fixed := e.style(pl.id).Height.Resolve(inf); !fixed {
 			if _, ch := pl.p.ContentSize(); ch != pl.h {
+				saved := e.windowing
+				e.windowing = pl.id
 				e.mark(pl.id, dirtyLayout)
+				e.windowing = saved
 			}
 		}
 	}
