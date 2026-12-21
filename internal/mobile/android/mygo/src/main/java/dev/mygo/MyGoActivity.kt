@@ -43,7 +43,8 @@ class MyGoActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, back)
         HostImpl.backCallback = back
-        HostImpl.updateBack()
+        // The windows an Activity takes over are shown once its decor is attached.
+        window.decorView.post { HostImpl.updateBack() }
         HostImpl.startGo(this, intent)
         openIntent(intent, openURL = savedInstanceState == null)
     }
@@ -83,8 +84,7 @@ class MyGoActivity : ComponentActivity() {
             intent.removeExtra("mygo.notification")
             Go.send(Event.notificationClicked(it))
         }
-        val data = intent.data ?: return
-        if (openURL && intent.action == Intent.ACTION_VIEW) Go.send(Event.openURLs(listOf(data.toString())))
+        if (openURL) HostImpl.openIntent(intent)
     }
 
     override fun onResume() {

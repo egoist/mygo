@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android
 
 package text
 
@@ -107,7 +107,9 @@ type (
 		attr                    uint32
 	}
 	cairoMatrix struct{ xx, yx, xy, yy, x0, y0 float64 }
-	cairoGlyph  struct {
+	// fcMatrix is fontconfig's FcMatrix.
+	fcMatrix   struct{ xx, xy, yx, yy float64 }
+	cairoGlyph struct {
 		index uint64
 		x, y  float64
 	}
@@ -143,6 +145,12 @@ var pangoLib struct {
 	fontGetHBFont             uintptr
 	hbNominalGlyph            uintptr
 	hbGlyphHAdvance           uintptr
+	hbMetrics                 uintptr
+	hbMetricsExact            bool
+	hbFontGetFace             uintptr
+	hbFaceReferenceTable      uintptr
+	hbBlobGetData             func(blob uintptr, length *uint32) *byte
+	hbBlobDestroy             uintptr
 	metricsGetAscent          func(metrics uintptr) int32
 	metricsGetUnderlinePos    func(metrics uintptr) int32
 	metricsGetUnderlineThick  func(metrics uintptr) int32
@@ -227,6 +235,7 @@ var pangoLib struct {
 	fcPatternDel              func(pattern uintptr, object string) int32
 	fcFontSetAdd              func(set *fcFontSet, pattern uintptr) int32
 	fcPatternGetLangSet       func(pattern uintptr, object string, n int32, out *uintptr) int32
+	fcPatternGetMatrix        func(pattern uintptr, object string, n int32, out **fcMatrix) int32
 	fcLangSetHasLang          func(langs uintptr, lang string) int32
 	fcConfigSubstitute        func(config, pattern uintptr, kind int32) int32
 	fcDefaultSubstitute       func(pattern uintptr)
@@ -378,6 +387,18 @@ func loadPango() error {
 	if hb, err := open("libharfbuzz.so.0"); err == nil {
 		sym(hb, &l.hbNominalGlyph, "hb_font_get_nominal_glyph")
 		sym(hb, &l.hbGlyphHAdvance, "hb_font_get_glyph_h_advance")
+		sym(hb, &l.hbFontGetFace, "hb_font_get_face")
+		sym(hb, &l.hbFaceReferenceTable, "hb_face_reference_table")
+		bind(hb, &l.hbBlobGetData, "hb_blob_get_data")
+		sym(hb, &l.hbBlobDestroy, "hb_blob_destroy")
+		// A font's cap height and x-height: HarfBuzz 4.0 estimates what
+		// the font lacks; 2.6 only says it lacks them (hbMetricsExact).
+		if p, err := purego.Dlsym(hb, "hb_ot_metrics_get_position_with_fallback"); err == nil && p != 0 {
+			l.hbMetrics = p
+		} else {
+			sym(hb, &l.hbMetrics, "hb_ot_metrics_get_position")
+			l.hbMetricsExact = true
+		}
 	}
 	if ft, err := open("libpangoft2-1.0.so.0"); err == nil {
 		bind(ft, &l.fontMapConfigChanged, "pango_fc_font_map_config_changed")
@@ -396,6 +417,7 @@ func loadPango() error {
 		bind(fc, &l.fcPatternDel, "FcPatternDel")
 		bind(fc, &l.fcFontSetAdd, "FcFontSetAdd")
 		bind(fc, &l.fcPatternGetLangSet, "FcPatternGetLangSet")
+		bind(fc, &l.fcPatternGetMatrix, "FcPatternGetMatrix")
 		bind(fc, &l.fcLangSetHasLang, "FcLangSetHasLang")
 		bind(fc, &l.fcConfigSubstitute, "FcConfigSubstitute")
 		bind(fc, &l.fcDefaultSubstitute, "FcDefaultSubstitute")
@@ -756,6 +778,19 @@ func (e *pangoEngine) fontOf(font uintptr) *Font {
 	if d := l.fontDescribeAbsolute(font); d != 0 {
 		f.Size = float32(l.descGetSize(d)) / pangoScale
 		l.descFree(d)
+		// A bitmap font's pixel size is its strike's, which fontconfig
+		// scales to the size asked for with the pattern's matrix (its
+		// 10-scale-bitmap-fonts.conf): Noto Color Emoji's 109 pixels at
+		// 16/109 for 16. The glyphs are drawn at the product, and so are
+		// the Font's of the other engines (#3729).
+		if l.fcPatternGetMatrix != nil {
+			var pattern uintptr
+			l.gObjectGetPointer(font, "pattern", &pattern, 0)
+			var m *fcMatrix
+			if pattern != 0 && l.fcPatternGetMatrix(pattern, "matrix", 0, &m) == fcResultMatch && m != nil && m.yy > 0 {
+				f.Size *= float32(m.yy)
+			}
+		}
 	}
 	if m := l.fontGetMetrics(font, 0); m != 0 {
 		f.Ascent = float32(l.metricsGetAscent(m)) / pangoScale
@@ -770,8 +805,66 @@ func (e *pangoEngine) fontOf(font uintptr) *Font {
 		}
 		l.metricsUnref(m)
 	}
+	f.CapHeight, f.XHeight = e.heights(font)
 	e.fonts[font] = f
 	return f
+}
+
+// heights returns how high a font's flat capitals and its x reach above
+// the baseline, in DIPs, from HarfBuzz: the font's OS/2 table, or else
+// its glyphs. 0 for what HarfBuzz doesn't tell.
+func (e *pangoEngine) heights(font uintptr) (capHeight, xHeight float32) {
+	l := &pangoLib
+	if l.fontGetHBFont == 0 || l.hbMetrics == 0 {
+		return 0, 0
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, font)
+	if hb == 0 {
+		return 0, 0
+	}
+	// Pango scales its HarfBuzz fonts to Pango units.
+	get := func(tag uint32) float32 {
+		var pos int32
+		ok, _, _ := purego.SyscallN(l.hbMetrics, hb, uintptr(tag), uintptr(unsafe.Pointer(&pos)))
+		if l.hbMetricsExact && int32(ok) == 0 {
+			return 0
+		}
+		return max(float32(pos)/pangoScale, 0)
+	}
+	return get(hbTag("cpht")), get(hbTag("xhgt"))
+}
+
+// fontTable returns a copy of f's table tagged tag, nil if it has none
+// (tableReader), from HarfBuzz's face of it.
+func (e *pangoEngine) fontTable(f *Font, tag uint32) []byte {
+	l := &pangoLib
+	if l.fontGetHBFont == 0 || l.hbFontGetFace == 0 || l.hbFaceReferenceTable == 0 || l.hbBlobGetData == nil || l.hbBlobDestroy == 0 {
+		return nil
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, f.native)
+	if hb == 0 {
+		return nil
+	}
+	face, _, _ := purego.SyscallN(l.hbFontGetFace, hb)
+	if face == 0 {
+		return nil
+	}
+	blob, _, _ := purego.SyscallN(l.hbFaceReferenceTable, face, uintptr(tag))
+	if blob == 0 {
+		return nil
+	}
+	defer purego.SyscallN(l.hbBlobDestroy, blob)
+	var n uint32
+	data := l.hbBlobGetData(blob, &n)
+	if data == nil || n == 0 {
+		return nil
+	}
+	return append([]byte(nil), unsafe.Slice(data, n)...)
+}
+
+// hbTag is HarfBuzz's HB_TAG of four letters.
+func hbTag(s string) uint32 {
+	return uint32(s[0])<<24 | uint32(s[1])<<16 | uint32(s[2])<<8 | uint32(s[3])
 }
 
 func (e *pangoEngine) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {
