@@ -270,7 +270,10 @@ func (ip *inlineParser) splitEmails(c int32) {
 
 // findEmail finds the first email address in data, as cmark-gfm does:
 // its bytes, and whether its link needs mailto: (not when written with
-// mailto: or xmpp:).
+// mailto: or xmpp:). Unlike cmark-gfm, whose links GitHub then drops or
+// sends nowhere, the address starts at its mailto: or xmpp: (not with
+// the text before it), needs something before its @, and a second @
+// starts a new one that needs mailto: again.
 func findEmail(data string) (a, b int, mailto, ok bool) {
 	offset := 0
 	for offset < len(data) {
@@ -339,7 +342,8 @@ func findEmail(data string) (a, b int, mailto, ok bool) {
 }
 
 // validProtocol reports whether protocol ends rewind bytes before the @
-// at base (without crossing below minStart), after something other than a letter or a digit.
+// at base, starts at minStart or after, and follows something other than
+// a letter or a digit.
 func validProtocol(protocol, data string, minStart, base, rewind int) bool {
 	end := base - rewind
 	start := end - len(protocol)
