@@ -190,7 +190,7 @@ func TestTesterAccessBoundsClipped(t *testing.T) {
 	if findBelow, _ := tt.Find("Below"); !below.Offscreen || below.Bounds.W != 0 || below.Bounds.H != 0 || below.Bounds.X != findBelow.X || below.Bounds.Y != findBelow.Y {
 		t.Errorf("Below Bounds = %v, Offscreen = %v, Find = %v", below.Bounds, below.Offscreen, findBelow)
 	}
-	if n := accessNode(t, tt.Access(), RoleButton, "Below"); n.States&platform.AccessOffscreen == 0 {
+	if n := accessNode(t, tt.accessTree(), RoleButton, "Below"); n.States&platform.AccessOffscreen == 0 {
 		t.Error("assistive technology reads Below as in view")
 	}
 
@@ -261,12 +261,9 @@ func TestTesterAccessUnclippedBounds(t *testing.T) {
 // adds (AccessChildren) and the links of a RichText are clipped to what
 // holds them and to scroll containers, also under zoom.
 func TestTesterAccessBoundsClippedChildren(t *testing.T) {
-	virtual := func(label string, dy, w, h float64) func(*platform.AccessNode, func(platform.AccessNode)) {
-		return func(parent *platform.AccessNode, add func(platform.AccessNode)) {
-			add(platform.AccessNode{
-				ID: parent.ID ^ 1, Role: platform.RoleText, Label: label,
-				Bounds: platform.RectF{X: parent.Bounds.X, Y: parent.Bounds.Y + dy, W: w, H: h},
-			})
+	virtual := func(label string, dy, w, h float32) func(func(AccessChild)) {
+		return func(add func(AccessChild)) {
+			add(AccessChild{Key: 1, Role: RoleText, Label: label, Bounds: Rect{Y: dy, W: w, H: h}})
 		}
 	}
 	t.Run("AccessChildrenClipAndBorder", func(t *testing.T) {
@@ -294,12 +291,9 @@ func TestTesterAccessBoundsClippedChildren(t *testing.T) {
 				ScrollView().Style(style.Width(200), style.Height(80), style.NoShrink(true)).Children(func() {
 					Box().Style(style.Width(200), style.Height(240), style.NoShrink(true)).
 						Role(RoleGroup).Label("ScrolledHost").
-						AccessChildren(func(parent *platform.AccessNode, add func(platform.AccessNode)) {
-							virtual("VirtualPart", 60, 100, 40)(parent, add)
-							add(platform.AccessNode{
-								ID: parent.ID ^ 2, Role: platform.RoleText, Label: "VirtualOffscreen",
-								Bounds: platform.RectF{X: parent.Bounds.X, Y: parent.Bounds.Y + 180, W: 100, H: 30},
-							})
+						AccessChildren(func(add func(AccessChild)) {
+							virtual("VirtualPart", 60, 100, 40)(add)
+							add(AccessChild{Key: 2, Role: RoleText, Label: "VirtualOffscreen", Bounds: Rect{Y: 180, W: 100, H: 30}})
 						})
 				})
 			})
@@ -449,7 +443,7 @@ func TestTesterAccessBoundsWhatShows(t *testing.T) {
 		if hidden := accessOf(t, tt, RoleButton, "Hidden"); !hidden.Offscreen || hidden.Bounds.W != 0 || hidden.Bounds.H != 0 {
 			t.Errorf("Hidden Bounds = %v, Offscreen = %v", hidden.Bounds, hidden.Offscreen)
 		}
-		if n := accessNode(t, tt.Access(), RoleButton, "Hidden"); n.States&platform.AccessOffscreen == 0 {
+		if n := accessNode(t, tt.accessTree(), RoleButton, "Hidden"); n.States&platform.AccessOffscreen == 0 {
 			t.Error("assistive technology reads Hidden as in view")
 		}
 	})

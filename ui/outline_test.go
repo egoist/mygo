@@ -273,7 +273,7 @@ func TestTreeExpandsForAssistiveTechnology(t *testing.T) {
 	tree := accessOn(tt)
 	act := func(a platform.AccessActionKind) {
 		t.Helper()
-		n := accessNode(t, tt.Access(), RoleTreeItem, "src")
+		n := accessNode(t, tt.accessTree(), RoleTreeItem, "src")
 		tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: a})
 		tt.Frame()
 	}

@@ -62,6 +62,7 @@ type ListRow struct{ r rowHandle }
 type rowHandle interface {
 	index() int
 	selected() bool
+	focused() bool
 	element() Element
 }
 
@@ -72,6 +73,13 @@ func (r ListRow) Index() int { return r.r.index() }
 // Selected reports whether the row is chosen, and a binding reading it
 // follows that alone.
 func (r ListRow) Selected() bool { return r.r.selected() }
+
+// Focused reports whether the keys are on the row while the list has the
+// keyboard focus, as a row draws its own focus ring: the row the arrows
+// move from, which is the chosen one in a list choosing one (Select), and
+// may be any in a list choosing several (SelectMany). A list choosing no
+// rows has none. A binding reading it follows it.
+func (r ListRow) Focused() bool { return r.r.focused() }
 
 // Element returns the row's element, to give it handlers or a label.
 // Style the rows with the list's RowStyle: the style of a chosen row is
@@ -87,7 +95,12 @@ type ListElement[T any, K comparable] struct {
 	items []T
 	// label names an item, for assistive technology and typing.
 	label func(T) string
-	focus *Signal[bool]
+	// toggles makes a click on a row toggle it in or out of the choice,
+	// as a Cmd-click, and toggleAt one where it reports true
+	// (Toggles, ToggleAt).
+	toggles  bool
+	toggleAt func(item T, at Point) bool
+	focus    *Signal[bool]
 	// keep shows the chosen rows in the accent without the focus too
 	// (KeepAccent).
 	keep bool
@@ -271,6 +284,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	l.ch = &choice[K]{
 		e:     c.e,
 		owner: el.id,
+		scope: v.owner,
 		count: func() int { return len(l.items) },
 		key:   func(i int) K { return key(l.items[i]) },
 		gen:   func() uint32 { return v.gen },
@@ -280,7 +294,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		},
 	}
 	l.ch.step = stepList(l.ch.count, v.page)
-	v.selected = l.ch.chosen
+	v.selected, v.focused = l.ch.chosen, l.ch.focused
 	v.cursor = l.ch.cursor
 	v.choose = func(i int) bool {
 		if v.header != nil && v.header(i) || l.ch.sel == nil && l.ch.set == nil {
@@ -325,7 +339,10 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	}
 	// The accent stays while the focus is in a row, or in a menu opened
 	// from one.
-	c.e.followFocusOwned(el.id, func(on bool) { l.focus.Set(on || l.keep) })
+	c.e.followFocusOwned(el.id, func(on bool) {
+		l.ch.focusIn(on)
+		l.focus.Set(on || l.keep)
+	})
 	el.OnKey(func(k KeyEvent) bool {
 		if c.e.focused != el.id && c.e.editor() != nil {
 			return false
@@ -491,7 +508,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 				l.tapped = true
 				return
 			}
-			if (l.reorder != nil || l.out != nil || l.drag != nil) && ev.Mods == 0 && ev.Clicks < 2 && l.ch.set != nil {
+			if (l.reorder != nil || l.out != nil || l.drag != nil) && l.clickMods(r.item, ev) == 0 && ev.Clicks < 2 && l.ch.set != nil {
 				hold := l.ch.set.PeekLen() > 1 && l.ch.set.PeekHas(r.key)
 				if l.across != nil && l.across.chosen != nil && l.reorder == nil && l.out == nil {
 					// A drag over the cells chooses them: the press
@@ -526,7 +543,7 @@ func (l *ListElement[T, K]) choosePress(r *vrow[T, K], i int, ev PointerEvent) {
 	if l.editors != nil {
 		l.pressEdit(r, ev, reactive.Untrack(func() bool { return l.ch.chosen(r.key) }))
 	}
-	l.ch.click(i, ev.Mods)
+	l.ch.click(i, l.clickMods(r.item, ev))
 	if ev.Clicks == 2 && l.ch.activate != nil {
 		l.ch.activate(i)
 	}
@@ -685,7 +702,7 @@ func (l *ListElement[T, K]) RowLabel(fn func(T) string) *ListElement[T, K] {
 // may set too: a key no row has chooses none. With SelectMany, it is the
 // row the keys move from and Shift chooses from.
 func (l *ListElement[T, K]) Select(sel *Signal[K]) *ListElement[T, K] {
-	l.ch.sel, l.ch.appSel = sel, true
+	l.ch.sel, l.ch.appSel, l.ch.keyRow = sel, true, nil
 	if l.ch.set == nil {
 		l.ch.selector = NewSelector[K](sel)
 	}
@@ -726,6 +743,38 @@ func (l *ListElement[T, K]) SelectMany(set *Set[K]) *ListElement[T, K] {
 func (l *ListElement[T, K]) MenuKeepsSelection() *ListElement[T, K] {
 	l.ch.keepOnMenu = true
 	return l
+}
+
+// Toggles makes a click on a row of a list choosing several rows
+// (SelectMany) take it into the choice or out of it, as a Cmd-click
+// (Ctrl-click on Linux and Windows) does, with no key held, as a list
+// whose rows have check boxes does. Shift-clicks still extend the choice.
+func (l *ListElement[T, K]) Toggles() *ListElement[T, K] {
+	l.toggles = true
+	return l
+}
+
+// ToggleAt makes a click on a row toggle it as Toggles does only where fn
+// reports true, given the row's item and where the click is in the row's
+// box: on a check box drawn at the row's start, while a click past it
+// chooses the row alone.
+//
+//	ui.List(files, key, row).SelectMany(chosen).ToggleAt(func(f File, at ui.Point) bool {
+//		return at.X < 32
+//	})
+func (l *ListElement[T, K]) ToggleAt(fn func(item T, at Point) bool) *ListElement[T, K] {
+	l.toggleAt = fn
+	return l
+}
+
+// clickMods returns the modifiers a click on the row of item at (x, y)
+// in its box chooses with: Cmd's too where the row toggles.
+func (l *ListElement[T, K]) clickMods(item T, ev PointerEvent) Modifiers {
+	mods := ev.Mods
+	if l.ch.set != nil && mods&Shift == 0 && (l.toggles || l.toggleAt != nil && l.toggleAt(item, Point{ev.X, ev.Y})) {
+		mods |= Cmd
+	}
+	return mods
 }
 
 // ExtendTo chooses the rows from the one Shift extends from to row i, as
@@ -900,8 +949,9 @@ func (l *ListElement[T, K]) AtEnd() bool {
 	return v.atEndSig.Get()
 }
 
-// ScrollToEnd scrolls the list to its end, which a list with FollowEnd
-// follows again.
+// ScrollToEnd scrolls the list to its end, as the rows are next placed:
+// rows added after the call, as in the handler that adds a message, are
+// included. A list with FollowEnd follows it again.
 func (l *ListElement[T, K]) ScrollToEnd() {
 	if !l.Valid() || l.v.n == 0 {
 		return
@@ -909,6 +959,8 @@ func (l *ListElement[T, K]) ScrollToEnd() {
 	v := l.v
 	v.following, v.lagFrom = true, 0
 	v.show(v.n-1, style.End)
+	// The end as the rows are next placed, rows added since included.
+	v.wantEnd = true
 }
 
 // Header says which items head sections: the header of the section at the
