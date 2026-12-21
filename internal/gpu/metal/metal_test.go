@@ -818,6 +818,48 @@ func TestClassesDrawTheSamePixels(t *testing.T) {
 	}
 }
 
+// TestGradientGlyphsDrawInTheirClasses draws paths and subpixel glyphs
+// painted with gradients with the fragment functions of their classes
+// (gpu.ClassGlyph, gpu.ClassSubpixel), which paint them, and with the general
+// one, in BGRA8 and float16 targets, and requires the same bytes.
+func TestGradientGlyphsDrawInTheirClasses(t *testing.T) {
+	r, err := newRenderer()
+	if err != nil {
+		unavailable(t, err)
+	}
+	defer r.Release()
+	needSpecialized(t, r)
+	s := gputest.GradientPathsScene(640, 256, 40)
+	for _, wide := range []bool{false, true} {
+		if wide && !r.SetWide(true) {
+			t.Log("no wide target:", r.wideErr)
+			continue
+		}
+		r.b.NoClasses = true
+		general := renderRaw(t, r, s, wide)
+		r.b.NoClasses, r.b.NoJoin = false, true
+		special := renderRaw(t, r, s, wide)
+		var classes [gpu.NumClasses]int
+		for _, bt := range r.b.Batches {
+			classes[bt.Class]++
+		}
+		if classes[gpu.ClassGeneral] != 0 || classes[gpu.ClassGlyph] == 0 || classes[gpu.ClassSubpixel] == 0 {
+			t.Errorf("wide=%v: batches by class %v, want only glyphs and subpixel glyphs", wide, classes)
+		}
+		if d := differing(special, general); d != 0 {
+			t.Errorf("wide=%v: %d bytes differ between specialized and general shaders", wide, d)
+		}
+	}
+	r.b.NoClasses, r.b.NoJoin = false, false
+	// It proves nothing if the frames drew with the general pipeline in
+	// place of one that did not build.
+	for _, cl := range []gpu.Class{gpu.ClassGlyph, gpu.ClassSubpixel} {
+		if !r.usedSpecialized(pipeKey{pixelFormatBGRA8Unorm, 1 << cl, false, blendOver}) {
+			t.Errorf("class %d drew with no specialized pipeline", cl)
+		}
+	}
+}
+
 // TestSplitsDrawTheSamePixels draws every identity case with the shadow and
 // ring splits and without them, in BGRA8 and float16, and requires the same
 // bytes. The cases include rounded, continuous and rotated clips with masks,
