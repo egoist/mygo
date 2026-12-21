@@ -125,8 +125,13 @@ func blurBitmap(b bitmap, sigma float32) bitmap {
 			_ = s[kLen-1]
 			var v float32
 			k := 0
+			// One addition at a time, in the kernel's order, so that the
+			// sum rounds as the plain loop does.
 			for ; k+3 < kLen; k += 4 {
-				v += s[k]*kernel[k] + s[k+1]*kernel[k+1] + s[k+2]*kernel[k+2] + s[k+3]*kernel[k+3]
+				v += s[k] * kernel[k]
+				v += s[k+1] * kernel[k+1]
+				v += s[k+2] * kernel[k+2]
+				v += s[k+3] * kernel[k+3]
 			}
 			for ; k < kLen; k++ {
 				v += s[k] * kernel[k]
