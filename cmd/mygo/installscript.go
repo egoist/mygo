@@ -255,6 +255,7 @@ linux() {
 	case "$(uname -m)" in
 	x86_64 | amd64) target=linux-amd64 ;;
 	aarch64 | arm64) target=linux-arm64 ;;
+	loongarch64 | loong64) target=linux-loong64 ;;
 	*) fail "$app_name is not made for $(uname -m)" ;;
 	esac
 
@@ -500,6 +501,9 @@ macos_uninstall() {
 	fi
 	quit_app
 	rm -rf "$app" || fail "could not remove $app"
+	# The version an update replaced waits beside the bundle until the new
+	# one has started well.
+	rm -rf "$dir/.$bundle.previous" "$dir/.$bundle.previous".* 2>/dev/null || true
 	echo "Uninstalled $app_name. Its settings and data are still in place."
 }
 
