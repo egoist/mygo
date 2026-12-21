@@ -113,7 +113,7 @@ el := ui.Box().Measure(func(maxW, maxH float32) (w, h float32) {
 
 ## 辅助功能和输入
 
-为自定义控件设置 [`Role`](accessibility.md#角色)、`Label` 以及 `Checked`/`Disabled` 状态，或者附加 `Element.Access` 和 `Element.AccessChildren` 提供更丰富的描述。用 `Focusable`、`OnClick`、`OnPointer`、`OnPointerMove`、`OnKey`、`OnKeyUp`、`OnScroll`、`OnHover` 和 `OnFocus` 处理输入（见[输入](input.md)）。
+为自定义控件设置 [`Role`](accessibility.md#角色)、`Label` 以及 `Checked`/`Disabled` 状态和[其他状态与范围](accessibility.md)；自己管理文本或绘制了没有元素的部分的控件，再用 `Element.AccessText` 和 `Element.AccessChildren`（[自定义描述](accessibility.md#自定义描述)）。用 `Focusable`、`OnClick`、`OnPointer`、`OnPointerMove`、`OnKey`、`OnKeyUp`、`OnScroll`、`OnHover` 和 `OnFocus` 处理输入（见[输入](input.md)）。
 
 ## 焦点环和禁用外观
 
@@ -160,7 +160,7 @@ ui.ButtonBase().Label("Close").OnClick(close).
 | `TreeBase(roots, key, children, row)` | 树，其 `row` 构建整行 |
 | `MenuBase(open)`、`ContextMenuBase(target, open)` | `Trigger`，以及带 `Item()`、`CheckItem(checked)`、`RadioItem(selected, value)`、`Separator()` 的 `Popup(fn)` |
 | `SelectBase(selected)` | `Trigger`，以及带 `Item(value)` 的 `Popup(fn)` |
-| `ComboboxBase(text)` | `Input`，以及带 `Item(value)` 和 `Empty(fn)` 的 `Popup(fn)`（见[组合框](combobox.md#无外观)） |
+| `ComboboxBase(text)` | `Input`，以及带 `Item(value)` 和 `Empty(fn)` 的 `Popup(fn)` 或 `Inline(fn)`（见[组合框](combobox.md#无外观)） |
 | `PopoverBase(anchor, open, fn)`、`DialogBase(open, fn)`、`TooltipBase(anchor, text, fn)`、`PreviewCardBase(trigger, fn)`、`ToastViewportBase(viewport, toast)` | 见[浮层](overlays.md#无外观的浮层) |
 
 `Element.MenuBase(open)` 可以把应用构建的元素（如拆分按钮的箭头）变成菜单按钮，得到同样的组成部分，并保留它自己的外观。
