@@ -73,7 +73,7 @@ func linearInfoOf(p *painter) linearInfo {
 		return linearInfo{}
 	}
 	dx, dy := g[2]-g[0], g[3]-g[1]
-	len2 := dx*dx + dy*dy
+	len2 := float32(dx*dx) + dy*dy
 	if !finite32(dx) || !finite32(dy) || !finite32(len2) {
 		return linearInfo{}
 	}
@@ -393,16 +393,16 @@ func (p *painter) fillLinearOpaqueSpan(lin linearInfo, dst []byte, x0, x1 int, p
 		return
 	}
 	dst = dst[:4*nPx]
-	gx0, dx, base, denom := p.g[0], lin.dx, (py-p.g[1])*lin.dy, lin.denom
+	gx0, dx, base, denom := p.g[0], lin.dx, float32((py-p.g[1])*lin.dy), lin.denom
 	switch p.paint {
 	case scene.PaintLinear:
 		c1, c2 := p.c1, p.c2
 		for i, off := 0, 0; i < nPx; i, off = i+1, off+4 {
 			t := clamp01(((float32(x0+i)+0.5-gx0)*dx + base) / denom)
 			u := 1 - t
-			dst[off] = byte((c1[2]*u+c2[2]*t)*255 + 0.5)
-			dst[off+1] = byte((c1[1]*u+c2[1]*t)*255 + 0.5)
-			dst[off+2] = byte((c1[0]*u+c2[0]*t)*255 + 0.5)
+			dst[off] = byte((c1[2]*u+float32(c2[2]*t))*255 + 0.5)
+			dst[off+1] = byte((c1[1]*u+float32(c2[1]*t))*255 + 0.5)
+			dst[off+2] = byte((c1[0]*u+float32(c2[0]*t))*255 + 0.5)
 			dst[off+3] = 255
 		}
 	case scene.PaintOklab:
@@ -410,7 +410,7 @@ func (p *painter) fillLinearOpaqueSpan(lin linearInfo, dst []byte, x0, x1 int, p
 		for i, off := 0, 0; i < nPx; i, off = i+1, off+4 {
 			t := clamp01(((float32(x0+i)+0.5-gx0)*dx + base) / denom)
 			u := 1 - t
-			r, g, b := fromOklabRGB(tbl, lab1[0]*u+lab2[0]*t, lab1[1]*u+lab2[1]*t, lab1[2]*u+lab2[2]*t)
+			r, g, b := fromOklabRGB(tbl, lab1[0]*u+float32(lab2[0]*t), lab1[1]*u+float32(lab2[1]*t), lab1[2]*u+float32(lab2[2]*t))
 			dst[off], dst[off+1], dst[off+2], dst[off+3] = to8(b), to8(g), to8(r), 255
 		}
 	case scene.PaintLinearStops:
@@ -449,9 +449,9 @@ func (p *painter) fillLinearOpaqueSpan(lin linearInfo, dst []byte, x0, x1 int, p
 			}
 			k := clamp01((t - a.at) / span)
 			u := 1 - k
-			dst[off] = byte((a.c[2]*u+b.c[2]*k)*255 + 0.5)
-			dst[off+1] = byte((a.c[1]*u+b.c[1]*k)*255 + 0.5)
-			dst[off+2] = byte((a.c[0]*u+b.c[0]*k)*255 + 0.5)
+			dst[off] = byte((a.c[2]*u+float32(b.c[2]*k))*255 + 0.5)
+			dst[off+1] = byte((a.c[1]*u+float32(b.c[1]*k))*255 + 0.5)
+			dst[off+2] = byte((a.c[0]*u+float32(b.c[0]*k))*255 + 0.5)
 			dst[off+3] = 255
 		}
 	case scene.PaintLinearStopsOklab:
@@ -491,7 +491,7 @@ func (p *painter) fillLinearOpaqueSpan(lin linearInfo, dst []byte, x0, x1 int, p
 			}
 			k := clamp01((t - a.at) / span)
 			u := 1 - k
-			r, g, bl := fromOklabRGB(tbl, a.lab[0]*u+b.lab[0]*k, a.lab[1]*u+b.lab[1]*k, a.lab[2]*u+b.lab[2]*k)
+			r, g, bl := fromOklabRGB(tbl, a.lab[0]*u+float32(b.lab[0]*k), a.lab[1]*u+float32(b.lab[1]*k), a.lab[2]*u+float32(b.lab[2]*k))
 			dst[off], dst[off+1], dst[off+2], dst[off+3] = to8(bl), to8(g), to8(r), 255
 		}
 	}

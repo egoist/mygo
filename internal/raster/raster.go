@@ -721,15 +721,17 @@ var u8f = func() (t [256]float32) {
 }()
 
 // blend composites a premultiplied color with coverage cov over the pixel.
+// The explicit float32 conversions keep FMA contraction order identical to
+// blendFloatSpan and blendColorSpan across architectures (notably ARM64).
 func blend(p []byte, c [4]float32, cov float32) {
-	a := c[3] * cov
+	a := float32(c[3] * cov)
 	if a <= 0 {
 		return
 	}
 	inv := 1 - a
-	p[0] = to8(c[2]*cov + u8f[p[0]]*inv)
-	p[1] = to8(c[1]*cov + u8f[p[1]]*inv)
-	p[2] = to8(c[0]*cov + u8f[p[2]]*inv)
+	p[0] = to8(float32(c[2]*cov) + u8f[p[0]]*inv)
+	p[1] = to8(float32(c[1]*cov) + u8f[p[1]]*inv)
+	p[2] = to8(float32(c[0]*cov) + u8f[p[2]]*inv)
 	p[3] = to8(a + u8f[p[3]]*inv)
 }
 
@@ -929,7 +931,7 @@ func (p *painter) at(px, py float32) [4]float32 {
 	case scene.PaintLinearStops, scene.PaintLinearStopsOklab:
 		g := p.g
 		dx, dy := g[2]-g[0], g[3]-g[1]
-		t := ((px-g[0])*dx + (py-g[1])*dy) / max(dx*dx+dy*dy, 0.0001)
+		t := ((px-g[0])*dx + float32((py-g[1])*dy)) / max(float32(dx*dx)+dy*dy, 0.0001)
 		return p.stopsAt(t)
 	case scene.PaintConic, scene.PaintConicOklab:
 		t := conicT(px-p.g[0], py-p.g[1], p.g[2])
@@ -941,19 +943,19 @@ func (p *painter) at(px, py float32) [4]float32 {
 	g := p.g
 	dx, dy := g[2]-g[0], g[3]-g[1]
 	t := float32(0)
-	if l := dx*dx + dy*dy; l > 0 {
-		t = clamp01(((px-g[0])*dx + (py-g[1])*dy) / max(l, 0.0001))
+	if l := float32(dx*dx) + dy*dy; l > 0 {
+		t = clamp01(((px-g[0])*dx + float32((py-g[1])*dy)) / max(l, 0.0001))
 	}
 	a := p.c1[3]*(1-t) + p.c2[3]*t
 	if p.paint == scene.PaintLinear {
-		return [4]float32{p.c1[0]*(1-t) + p.c2[0]*t, p.c1[1]*(1-t) + p.c2[1]*t, p.c1[2]*(1-t) + p.c2[2]*t, a}
+		return [4]float32{p.c1[0]*(1-t) + float32(p.c2[0]*t), p.c1[1]*(1-t) + float32(p.c2[1]*t), p.c1[2]*(1-t) + float32(p.c2[2]*t), a}
 	}
 	if a <= 0 {
 		return [4]float32{}
 	}
 	var lab [3]float32
 	for i := range lab {
-		lab[i] = (p.lab1[i]*(1-t) + p.lab2[i]*t) / a
+		lab[i] = (p.lab1[i]*(1-t) + float32(p.lab2[i]*t)) / a
 	}
 	rgb := fromOklab(lab)
 	return [4]float32{clamp01(rgb[0]) * a, clamp01(rgb[1]) * a, clamp01(rgb[2]) * a, a}
@@ -990,14 +992,14 @@ func (p *painter) stopsAt(t float32) [4]float32 {
 	k := clamp01((t - a.at) / max(b.at-a.at, 1e-6))
 	alpha := a.c[3]*(1-k) + b.c[3]*k
 	if p.paint == scene.PaintLinearStops || p.paint == scene.PaintConic || p.paint == scene.PaintRadial {
-		return [4]float32{a.c[0]*(1-k) + b.c[0]*k, a.c[1]*(1-k) + b.c[1]*k, a.c[2]*(1-k) + b.c[2]*k, alpha}
+		return [4]float32{a.c[0]*(1-k) + float32(b.c[0]*k), a.c[1]*(1-k) + float32(b.c[1]*k), a.c[2]*(1-k) + float32(b.c[2]*k), alpha}
 	}
 	if alpha <= 0 {
 		return [4]float32{}
 	}
 	var lab [3]float32
 	for i := range lab {
-		lab[i] = (a.lab[i]*(1-k) + b.lab[i]*k) / alpha
+		lab[i] = (a.lab[i]*(1-k) + float32(b.lab[i]*k)) / alpha
 	}
 	rgb := fromOklab(lab)
 	return [4]float32{clamp01(rgb[0]) * alpha, clamp01(rgb[1]) * alpha, clamp01(rgb[2]) * alpha, alpha}
