@@ -193,7 +193,7 @@ not import it link none of it.
 | -------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | macOS    | AVFoundation (`AVPlayer`), decoding with VideoToolbox          | `CVPixelBuffer`s in NV12 backed by IOSurfaces, which Metal wraps as textures: no copy                                  |
 | Windows  | Media Foundation (`IMFMediaEngine`), decoding with DXVA        | textures in BGRA the engine converts into on its own Direct3D device and shares with the window's: a copy on the GPU   |
-| Linux    | GStreamer 1.x (`playbin`), decoding with VA-API where installed | NV12 planes, 1.5 bytes a pixel, which OpenGL uploads as they are and the shader converts                               |
+| Linux    | GStreamer 1.x (`playbin`), decoding with VA-API where installed | DMA-BUFs in NV12 from a decoder on the GPU (GStreamer 1.24 and later), which Vulkan imports: no copy; otherwise NV12 planes, 1.5 bytes a pixel, which the renderer uploads as they are and the shader converts |
 | Browsers | the video element                                             | the element, which WebGL uploads GPU to GPU                                                                            |
 
 `video.Open` opens a file, `video.OpenURL` a `file:`, `http:` or `https:`
@@ -236,6 +236,70 @@ files with an `sdtp` box can blank until the next keyframe after `Seek`;
 use fragmented MP4 (`-movflags +frag_keyframe+empty_moov+default_base_moof`)
 when seeking matters. In browsers, videos with sound may start muted
 until the user interacts with the page.
+
+## Picture in picture
+
+On iOS, a system video can move into picture in picture, the small window
+that iOS shows over other apps.
+
+```go
+p.SetPictureInPictureAutomatically(true). // as the app goes to the background
+	OnPictureInPictureRestore(func() {
+		app.showPlayer() // show the player again before the video comes back
+	})
+
+ui.Button("Picture in picture").OnClick(p.TogglePictureInPicture)
+ui.Text(func() string {
+	if p.IsPictureInPictureActive().Get() {
+		return "Playing in picture in picture"
+	}
+	return ""
+})
+```
+
+`TogglePictureInPicture` moves a video that a `Video` shows into picture
+in picture, or back into the app. `SetPictureInPictureAutomatically` has
+iOS start picture in picture when the app goes to the background while the
+video plays. iOS picks that moment, and the app's own background handler
+runs too late to start it. `IsPictureInPictureActive` reports the state in
+a binding, whether the app, iOS or the user changed it.
+
+When iOS plays or pauses the video itself, `Playing` and `IsPlaying`
+follow it. That happens with the buttons of the picture in picture window,
+a phone call, or headphones that disconnect. The system's play button
+plays at the player's `Rate`. `OnPictureInPictureRestore` runs when the user taps
+the button that returns the video to the app. iOS moves the video back
+once the next frame shows it. A muted video keeps playing in picture in
+picture while the app is in the background.
+
+Picture in picture starts from where the `Video` shows the video, and
+returns there.
+
+The app needs the `audio` background mode, set with `ios.backgroundModes`
+in `mygo.json`. MyGo sets the audio session category to `playback` when it
+prepares picture in picture.
+
+On other systems these methods do nothing. Pages have their own picture in
+picture, `Page.TogglePictureInPicture`. Android puts a whole activity into
+picture in picture, not a single player.
+
+## The system's player
+
+`NativePlayer` returns the object of the system's media framework that
+plays the video, for what MyGo does not wrap. An app can give it to
+AVKit's AirPlay picker (`AVRoutePickerView.player`), for example, to send
+the video to a TV.
+
+| System        | `NativePlayer` returns               | To keep it, call |
+| ------------- | ------------------------------------ | ---------------- |
+| macOS and iOS | the `AVPlayer`                       | `retain`         |
+| Windows       | the `IMFMediaEngine`                 | `AddRef`         |
+| Linux         | GStreamer's `playbin` (`GstElement`) | `gst_object_ref` |
+
+It returns 0 in browsers, for a decoder's video, and once the player is
+closed. The object is borrowed: `Close` releases it. Route and observe the
+video with it, but play, pause and seek with the `VideoPlayer`, which
+keeps its own state. Call it on the main thread.
 
 ## Reading frames
 
@@ -286,6 +350,21 @@ an M-series Mac, where `Frame` every 3 s takes 6 s. On macOS and iOS the
 samples are read as stored and VideoToolbox decodes the keyframes; on
 Windows and Linux, `Keyframes` gives `Frame`'s pictures every
 `KeyframeSpacing` (2 s) instead.
+
+`ReaderOptions{Software: true}` decodes on the CPU rather than the GPU,
+for pictures that must come out right more than fast, such as thumbnails
+kept for later, or to read a file again after hardware decoding failed:
+some GPUs under heavy load give corrupt pictures without an error. It
+takes effect on Windows (no Direct3D device, no hardware transforms) and
+Linux (software decoders only, GStreamer 1.18 and later); AVFoundation
+chooses its decoder itself, so on macOS and iOS it changes nothing.
+
+On Windows each reader decodes in hardware on its own Direct3D 11 device.
+If the GPU is reset or removed while a picture decodes (as Windows does
+to a GPU that stops responding), `Frame` and `Keyframes` return an error
+wrapping `ErrDeviceLost` rather than a picture that may be noise; the next
+`Frame` decodes on a new device. Reading again with `Software` set avoids
+the GPU altogether.
 
 Readers decode with the system's framework, as players do, and read the
 formats its players play: AVFoundation's `AVAssetReader` on macOS and
