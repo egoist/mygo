@@ -1072,7 +1072,7 @@ func newPieceRow(kind uint8, fixed bool) *pieceRow {
 
 // sameSpan reports whether two spans look alike.
 func sameSpan(a, b ui.Span) bool {
-	return a.Text == b.Text && a.Style == b.Style &&
+	return a.Text == b.Text && a.Style == b.Style && a.Box == b.Box &&
 		a.ObjectWidth == b.ObjectWidth && a.ObjectHeight == b.ObjectHeight && a.ObjectDescent == b.ObjectDescent
 }
 

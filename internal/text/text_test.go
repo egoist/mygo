@@ -1445,7 +1445,10 @@ func TestTruncateMiddleSpans(t *testing.T) {
 	text := "src/components/settings/theme/picker.go"
 	name := strings.Index(text, "picker")
 	spans := EncodeSpans([]Span{{End: name}, {End: len(text), Size: 20}})
-	l := s.Layout(Params{Text: text, Style: Style{Size: 12}, Spans: spans, Width: 180, MaxLines: 1, TruncateMiddle: true})
+	// The line keeps as much of its start as of its end, so room for the
+	// name twice and the ellipsis, in any font, keeps the name whole.
+	width := 2*s.Layout(Params{Text: text[name:], Style: Style{Size: 20}}).Width + 30
+	l := s.Layout(Params{Text: text, Style: Style{Size: 12}, Spans: spans, Width: width, MaxLines: 1, TruncateMiddle: true})
 	cut, resume := checkMiddleCut(t, l)
 	if resume > name {
 		t.Fatalf("resumes at %d, after the name at %d", resume, name)
@@ -2852,7 +2855,9 @@ func TestNewSystemsUnreachable(t *testing.T) {
 // TestPlacement checks that glyphs go to the positions within a pixel the
 // system's text stack draws them at, and baselines to its whole pixels:
 // Core Graphics' two positions a pixel at 26 pixels an em, left of the pen,
-// and baselines down to the next pixel; GTK's whole pixels.
+// and baselines down to the next pixel; GSK's four positions a pixel, the
+// nearest to the pen, and baselines on the nearest pixel, or whole pixels
+// and baselines up to the pixel where metrics are hinted, as GTK 3.
 func TestPlacement(t *testing.T) {
 	s := newSystem()
 	l := s.Layout(Params{Text: "l", Style: Style{Size: 13}})
@@ -2868,12 +2873,24 @@ func TestPlacement(t *testing.T) {
 			t.Errorf("baseline 20.01 drawn at %v", b)
 		}
 	case "linux":
-		// Pango rounds glyph positions to the nearest whole pixel, as GTK.
+		if !same(at(10), at(10.12)) || same(at(10), at(10.13)) || !same(at(10.13), at(10.37)) || same(at(10.37), at(10.38)) {
+			t.Error("not four positions a pixel")
+		}
+		if b := s.Baseline(20.49); b != 20 {
+			t.Errorf("baseline 20.49 drawn at %v", b)
+		}
+		if b := s.Baseline(20.5); b != 21 {
+			t.Errorf("baseline 20.5 drawn at %v", b)
+		}
+		// Where metrics are hinted, Pango rounds glyph positions to the
+		// nearest whole pixel, as GTK 3.
+		s.SetFontRendering("gray", "slight", "", true)
+		g = s.Layout(Params{Text: "l", Style: Style{Size: 13}}).Lines[0].Glyphs[0]
 		if !same(at(10), at(10.49)) || same(at(10), at(10.5)) {
-			t.Error("not two positions a pixel")
+			t.Error("not whole pixels where metrics are hinted")
 		}
 		if b := s.Baseline(20.9); b != 20 {
-			t.Errorf("baseline 20.9 drawn at %v", b)
+			t.Errorf("baseline 20.9 drawn at %v where metrics are hinted", b)
 		}
 	case "windows":
 		if b := s.Baseline(20.6); b != 21 {

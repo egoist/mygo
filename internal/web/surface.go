@@ -754,6 +754,11 @@ func (s *surface) key(e js.Value, down bool) {
 			return
 		}
 	}
+	if down && mods == platform.ModShift && k == platform.KeyInsert && !s.capture {
+		// Shift+Insert pastes, as Ctrl+V: the paste event brings the
+		// clipboard's text, which the content could not read itself.
+		return
+	}
 	kind := platform.KeyReleased
 	if down {
 		kind = platform.KeyPressed
