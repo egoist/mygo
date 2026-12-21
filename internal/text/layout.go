@@ -1152,7 +1152,8 @@ func (s *System) UseTruncateStart() {
 
 // RegisterFont adds a TrueType or OpenType font (or collection) to the
 // fonts text can use, under family, or the font's own family name when
-// family is empty.
+// family is empty. The data is kept, as DirectWrite and Core Text read it
+// in place, and must not change afterwards.
 func (s *System) RegisterFont(data []byte, family string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

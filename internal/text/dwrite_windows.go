@@ -2251,20 +2251,18 @@ func (e *dwrite) register(data []byte, family string) error {
 	return nil
 }
 
-// fontData keeps the data of the fonts engines register for the process,
-// as the app's fonts last, for their in-memory loaders to read in place:
-// without an owner, a loader copies the data, and each engine has a
-// loader of its own, as each Tester's has, so a font took its size again
-// in every Tester (#1902). The data stays where it is, pinned, and owner
-// is the IUnknown each loader holds while it reads it: a COM object of Go
-// whose methods are created once (callbacks are never freed), which counts
-// its references but never lets go of the data.
+// fontData is the owner of the data of the fonts engines register, for
+// their in-memory loaders to read in place: without an owner, a loader
+// copies the data, and each engine has a loader of its own, as each
+// Tester's has, so a font took its size again in every Tester (#1902).
+// The data stays where it is, pinned for the process (pinFontData), and
+// owner is the IUnknown each loader holds while it reads it: a COM object
+// of Go whose methods are created once (callbacks are never freed), which
+// counts its references but never lets go of the data.
 var fontData struct {
-	mu     sync.Mutex
-	pinner runtime.Pinner
-	pinned map[*byte]bool
-	vtbl   [3]uintptr
-	owner  fontOwner
+	mu    sync.Mutex
+	vtbl  [3]uintptr
+	owner fontOwner
 }
 
 type fontOwner struct {
@@ -2275,20 +2273,16 @@ type fontOwner struct {
 // keepFontData pins data for the process and returns the owner of it to
 // give DirectWrite.
 func keepFontData(data []byte) uintptr {
+	pinFontData(data)
 	fontData.mu.Lock()
 	defer fontData.mu.Unlock()
-	if fontData.pinned == nil {
-		fontData.pinned = map[*byte]bool{}
+	if fontData.owner.vtbl == nil {
 		fontData.vtbl = [3]uintptr{
 			syscall.NewCallback(fontOwnerQueryInterface),
 			syscall.NewCallback(fontOwnerAddRef),
 			syscall.NewCallback(fontOwnerRelease),
 		}
 		fontData.owner.vtbl = &fontData.vtbl
-	}
-	if p := &data[0]; !fontData.pinned[p] {
-		fontData.pinner.Pin(p)
-		fontData.pinned[p] = true
 	}
 	return uintptr(unsafe.Pointer(&fontData.owner))
 }
