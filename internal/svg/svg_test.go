@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -1333,6 +1334,149 @@ func TestKeyframesForwards(t *testing.T) {
 		d.Draw(im, Options{})
 		if at(im, 5, 5).A != 0 {
 			t.Errorf("%s: unexpectedly applied keyframe end state: %v", name, at(im, 5, 5))
+		}
+	}
+}
+
+func TestParseXMLFastMatchesSlow(t *testing.T) {
+	var equalElem func(t *testing.T, a, b *elem, path string)
+	equalElem = func(t *testing.T, a, b *elem, path string) {
+		t.Helper()
+		if (a == nil) != (b == nil) {
+			t.Fatalf("%s: nil mismatch: fast=%v slow=%v", path, a == nil, b == nil)
+		}
+		if a == nil {
+			return
+		}
+		if a.name != b.name || a.text != b.text {
+			t.Fatalf("%s: fast=(%q,%q) slow=(%q,%q)", path, a.name, a.text, b.name, b.text)
+		}
+		// Compare attributes ignoring xmlns (which fast skips and nothing reads).
+		filter := func(in []attr) []attr {
+			var out []attr
+			for _, x := range in {
+				if x.name != "xmlns" {
+					out = append(out, x)
+				}
+			}
+			return out
+		}
+		fa, fb := filter(a.attrs), filter(b.attrs)
+		if !slices.Equal(fa, fb) {
+			t.Fatalf("%s: attrs fast=%v slow=%v", path, fa, fb)
+		}
+		if len(a.kids) != len(b.kids) {
+			t.Fatalf("%s: kids len fast=%d slow=%d", path, len(a.kids), len(b.kids))
+		}
+		for i := range a.kids {
+			equalElem(t, a.kids[i], b.kids[i], fmt.Sprintf("%s/%s[%d]", path, a.name, i))
+		}
+	}
+
+	fastCases := []struct {
+		name string
+		src  string
+	}{
+		{"checkIcon", checkIcon},
+		{"gearIcon", gearIcon},
+		{"diagram", diagram},
+		{"bom-and-utf8-pi", "\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- comment --><svg viewBox='0 0 10 10'><rect width=\"5\" height=\"5\"/></svg>"},
+		{"self-closing-root", `<svg viewBox="0 0 10 10"/>`},
+		{"href-precedence", `<svg xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">
+			<use xlink:href="#a" href="#b"/>
+			<use href="#c" xlink:href="#d"/>
+			<use xlink:href="#e" xlink:href="#f"/>
+			<use href="#g" href="#h"/>
+		</svg>`},
+		{"xml-space-and-text", `<svg viewBox="0 0 10 10"><text xml:space="preserve">  a<tspan dx="1"> b </tspan>c  </text></svg>`},
+		{"multiline-attr", "<svg viewBox=\"0 0 10 10\"><path d=\"M0 0\n\tL10 10\"/></svg>"},
+		{"style-with-comment", `<svg viewBox="0 0 10 10"><style>/* c */ rect { fill: #f00 }</style><rect width="10" height="10"/></svg>`},
+	}
+	for _, tc := range fastCases {
+		t.Run("fast/"+tc.name, func(t *testing.T) {
+			fastRoot, ok := parseXMLFast([]byte(tc.src))
+			if !ok {
+				t.Fatalf("parseXMLFast returned ok=false, want true")
+			}
+			slowRoot, err := parseXMLSlow([]byte(tc.src))
+			if err != nil {
+				t.Fatalf("parseXMLSlow: %v", err)
+			}
+			equalElem(t, fastRoot, slowRoot, tc.name)
+		})
+	}
+
+	fallbackCases := []struct {
+		name string
+		src  string
+	}{
+		{"entity-text", `<svg viewBox="0 0 10 10"><text>a &amp; b</text></svg>`},
+		{"entity-attr", `<svg viewBox="0 0 10 10"><rect id="a&amp;b" width="5" height="5"/></svg>`},
+		{"cdata", `<svg viewBox="0 0 10 10"><style><![CDATA[rect { fill: red }]]></style><rect width="5" height="5"/></svg>`},
+		{"doctype", `<!DOCTYPE svg><svg viewBox="0 0 10 10"/>`},
+		{"latin1-pi", `<?xml version="1.0" encoding="ISO-8859-1"?><svg viewBox="0 0 10 10"/>`},
+		{"ns-elem", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:rect width="5" height="5"/></svg:svg>`},
+		{"unclosed", `<svg viewBox="0 0 10 10"><g></svg>`},
+		{"bad-tag", `<123/>`},
+	}
+	for _, tc := range fallbackCases {
+		t.Run("fallback/"+tc.name, func(t *testing.T) {
+			if _, ok := parseXMLFast([]byte(tc.src)); ok {
+				t.Fatalf("parseXMLFast returned ok=true, want fallback (false)")
+			}
+		})
+	}
+}
+
+func TestScannerNumberMatchesParseFloat(t *testing.T) {
+	cases := []struct {
+		in   string
+		num  string // prefix expected to be consumed
+		want bool
+	}{
+		{"0", "0", true},
+		{"-0", "-0", true},
+		{"+0", "+0", true},
+		{"42", "42", true},
+		{"-12.345", "-12.345", true},
+		{".5", ".5", true},
+		{"-.25", "-.25", true},
+		{"123456789012345", "123456789012345", true},
+		{"0.1234567891", "0.1234567891", true},
+		{"0.12345678901", "0.12345678901", true},
+		{"1234567890123456", "1234567890123456", true},
+		{"1e5", "1e5", true},
+		{"1e-5", "1e-5", true},
+		{"-1.5E+2", "-1.5E+2", true},
+		{"10em", "10", true},
+		{"10.5px", "10.5", true},
+		{"1e309", "", false},
+		{"abc", "", false},
+		{".", "", false},
+		{"-", "", false},
+	}
+	for _, tc := range cases {
+		p := scanner{s: tc.in}
+		got, ok := p.number()
+		if ok != tc.want {
+			t.Errorf("%q: ok=%v, want %v", tc.in, ok, tc.want)
+			continue
+		}
+		if !ok {
+			if p.i != 0 {
+				t.Errorf("%q: failed parse advanced i=%d", tc.in, p.i)
+			}
+			continue
+		}
+		if p.i != len(tc.num) {
+			t.Errorf("%q: consumed %q, want %q", tc.in, tc.in[:p.i], tc.num)
+		}
+		want, err := strconv.ParseFloat(tc.num, 64)
+		if err != nil {
+			t.Fatalf("%q: ParseFloat: %v", tc.num, err)
+		}
+		if math.Float64bits(got) != math.Float64bits(want) {
+			t.Errorf("%q: got %g (%016x), want %g (%016x)", tc.in, got, math.Float64bits(got), want, math.Float64bits(want))
 		}
 	}
 }
