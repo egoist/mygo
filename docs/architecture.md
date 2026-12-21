@@ -6958,10 +6958,15 @@ gh release create nsis-3.13 nsis-3.13.zip --latest=false --title "NSIS 3.13" \
 The tag starts no workflow, and the Go module proxy ignores it.
 
 npm authenticates the workflow as a trusted publisher of each package
-(`release.yml` of this repository, set in the package's settings on npm),
-which npm allows only for packages that exist: the first release uses an
-`NPM_TOKEN` secret of the repository instead. `bun scripts/publish.ts
---dry-run` shows what would be published.
+(`release.yml` of this repository), with no token. npm allows that only for
+packages that exist, so a new package (a new plugin's) needs a maintainer
+before its first release: publish its current version by hand from the
+last tag (`npm publish --access public` in its folder, after `bun run
+build`), then trust the workflow with `npm trust github <name> --file
+release.yml --repo egoist/mygo --allow-publish -y` (both ask for a 2FA
+code; give it as `npm_config_otp`). A package without a trusted publisher
+fails the publish job with a 404, and the packages after it still go out.
+`bun scripts/publish.ts --dry-run` shows what would be published.
 
 ## Adding a feature
 
