@@ -275,6 +275,15 @@ Pulling past the top sets `refreshing` to true, shows a spinning
 indicator and runs the callback; setting `refreshing` back to false
 dismisses the indicator.
 
+The indicator looks like the system's own. On iOS the content moves down
+and a spinner with spokes, like `UIRefreshControl`'s, shows above it. On
+Android the content stays where it is. A disc comes down over it with
+Material's circular indicator, as in `SwipeRefreshLayout` and Compose's
+`PullToRefreshBox`. The disc follows half of the finger's travel. Its arc
+grows while it's pulled, and it refreshes once pulled 64 DIPs. The disc
+then rests there and spins until `refreshing` is false, and then shrinks
+away. Both draw in the theme's `Surface` and `TextMuted` colors.
+
 ## Custom scroll handling
 
 An element that scrolls its own content — such as a terminal, code editor
