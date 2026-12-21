@@ -59,7 +59,8 @@ Off a Mac, macos.signCommand signs the app instead, e.g. with rcodesign,
 before the update files take it.
 
 With updates in mygo.json and the key of mygo keygen in
-MYGO_UPDATER_PRIVATE_KEY, each platform also gets a signed update archive,
+MYGO_UPDATER_PRIVATE_KEY (and those of updates.publicKeys in
+MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>), each platform also gets a signed update archive,
 delta updates from the last versions published (updates.deltas), and
 update-<platform>.json: publish them where updates point to.
 
@@ -307,7 +308,7 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 				return err
 			}
 			flags := []string{"-trimpath", "-ldflags", ldflags}
-			flags = append(flags, productionTags(opts.debug)...)
+			flags = append(flags, productionTags(opts.debug, updateTags(c)...)...)
 			if overlay != "" {
 				flags = append(flags, "-overlay", overlay)
 			}
@@ -566,21 +567,24 @@ func keepInspector() bool { return os.Getenv("MYGO_INSPECTOR") == "1" }
 const noDownloadTag = "mygo_nodownload"
 
 // productionTags returns the -tags of a build: those GOFLAGS sets, which a
-// -tags flag would override, the downloader's, and the inspector's in a
-// production build unless it keeps it.
-func productionTags(debug bool) []string {
-	if debug {
+// -tags flag would override, extra, and in a production build the
+// downloader's and the inspector's unless it keeps it.
+func productionTags(debug bool, extra ...string) []string {
+	if debug && len(extra) == 0 {
 		return nil
 	}
 	var tags []string
-	for _, f := range strings.Fields(os.Getenv("GOFLAGS")) {
+	for f := range strings.FieldsSeq(os.Getenv("GOFLAGS")) {
 		if v, ok := strings.CutPrefix(strings.TrimLeft(f, "-"), "tags="); ok && v != "" {
 			tags = append(tags, v)
 		}
 	}
-	tags = append(tags, noDownloadTag)
-	if !keepInspector() {
-		tags = append(tags, inspectorTag)
+	tags = append(tags, extra...)
+	if !debug {
+		tags = append(tags, noDownloadTag)
+		if !keepInspector() {
+			tags = append(tags, inspectorTag)
+		}
 	}
 	return []string{"-tags", strings.Join(tags, ",")}
 }

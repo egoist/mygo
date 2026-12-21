@@ -87,7 +87,7 @@ mygo.App.OnActivate(func(hasVisibleWindows bool) {
 - `App.Quit()` closes every window, which `OnClose` listeners can refuse,
   then quits; `OnBeforeQuit` and `OnWillQuit` listeners can cancel it too.
   Cmd+Q, the Quit menu item and Ctrl+C in the terminal (SIGINT and SIGTERM)
-  quit the same way; a second signal exits at once.
+  quit the same way on desktops; a second signal exits at once.
 - When one of them cancels the quit, `OnQuitCanceled` runs: an app that set
   its own quitting state in `OnBeforeQuit` clears it there, or it would go on
   running with that state set. The windows a canceled `OnWillQuit` had
@@ -101,6 +101,11 @@ mygo.App.OnActivate(func(hasVisibleWindows bool) {
   only finishes. Linux tells MyGo of no session end: shutdown, and a
   logout that stops the user's processes, send SIGTERM, which quits like
   `App.Quit()`.
+- On iOS and Android the system ends apps, and a SIGTERM is the system
+  ending the process: it runs what the system's own termination runs (the
+  quit listeners with `SessionEnding` set and the windows' `OnClose`, which
+  can't cancel it, then `OnQuit`), and the process ends by SIGTERM, after
+  at most two seconds should the main thread not get to them.
 - `App.Exit(code)` exits right away, without events.
 - `App.Relaunch()` quits, then starts the app again with the same
   arguments, for example after a setting that needs a restart.
@@ -228,8 +233,36 @@ and calling it with none clears that list. The running instance uses its
 current list for forwarded launches. Declare system file associations in
 `mygo.config.ts` for the file manager to offer the app.
 
+On phones, the Files app offers the app for these files. iOS hands
+`App.OnOpenFile` the document where it is, which the app may read and write;
+Android hands it a copy in the app's cache, and also lists the app in the
+Share sheet for the files' MIME types, one file or many.
+
 Apps whose windows each show a file get this and the rest of what
 document-based apps do from [documents](documents.md).
+
+## Shared text on Android
+
+Set `android.receiveSharedText` to `true` in [the configuration](configuration.md)
+to appear in the Share sheet for plain text and links. This works without
+`fileAssociations`. Register before `Run` to receive the share that starts the app.
+
+```go
+mygo.App.OnOpenShare(func(s mygo.IncomingShare) {
+	fmt.Println(s.Text, s.URL)
+})
+```
+
+MyGo reads `EXTRA_TEXT` (one value or a list) before the items in `ClipData`.
+Within a share, each distinct nonblank text triggers one callback, in order.
+`Text` keeps the original spacing.
+
+`URL` holds an HTTP or HTTPS link. With one text, MyGo pairs it with the
+first valid link in the intent data or `ClipData`. With several texts, it
+keeps links with their own items. A whole URL in `Text` also fills an
+empty `URL`. Any remaining distinct links arrive with empty `Text`.
+Shared links do not trigger `OnOpenURL`. Files still reach `OnOpenFile`
+separately.
 
 ## Recent documents
 
@@ -358,8 +391,9 @@ whatever the app is written in.
 ## The Dock and the taskbar
 
 - `App.SetBadgeCount(n)` shows a count on the app's icon: the Dock (macOS),
-  the taskbar buttons of its windows (Windows, past 99 as 99+), or the
-  launcher entry (Linux docks that support it); zero clears it.
+  the taskbar buttons of its windows (Windows, past 99 as 99+), the
+  launcher entry (Linux docks that support it), or the Home Screen icon
+  (iOS, once badges are allowed); zero clears it.
 - `App.Dock` controls the Dock icon on macOS: `SetBadge` shows any text,
   `Bounce` asks for attention, `SetIcon` replaces the icon, `SetMenu` adds
   items to its menu (see [the Dock menu](menus.md#the-dock-menu)), and
