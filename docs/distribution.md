@@ -757,6 +757,16 @@ export default defineConfig({
 });
 ```
 
+Signing usually shortens the first start too. Windows checks an executable
+it has not seen before any of the app's code runs, so the first start after
+an install or an update can take a second or more, and the next ones are
+fast. The check is of each new file, whatever made it: a tiny unsigned
+program waits about as long. On a Windows 11 virtual machine with Smart
+App Control evaluating apps, as it first does on new installations, an
+unsigned MyGo app's first window took about 1.6 seconds to show, and the
+next ones less than 0.1. Of other programs that machine had never run,
+signed ones took 0.2 to 0.3 seconds to start and unsigned ones 0.3 to 2.
+
 ## Linux
 
 `mygo build` writes the executable, named after the app's

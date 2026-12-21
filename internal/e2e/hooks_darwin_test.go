@@ -203,7 +203,7 @@ func fullScreenHidesToolbar(w *mygo.Window) (hides bool, supported bool) {
 }
 
 func trafficLights(w *mygo.Window) (x, y float64, supported bool) {
-	mygo.RunOnMain(func() { x, y = darwin.TestTrafficLights(w.NativeHandle()) })
+	mygo.RunOnMain(func() { x, y = darwin.TestWindowButtonPosition(w.NativeHandle(), 0) })
 	return x, y, true
 }
 

@@ -777,6 +777,18 @@ func setColorScheme(settings ptr, scheme int32) bool {
 
 var webkitGetMinorVersion func() uint32
 
+// webKitMinorVersion gives the minor version of the WebKitGTK loaded, and
+// whether it is known.
+func webKitMinorVersion() (uint32, bool) {
+	if !webKitLoaded.Load() {
+		return 0, false
+	}
+	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
+		return 0, false
+	}
+	return webkitGetMinorVersion(), true
+}
+
 // webKitReadsPreferDark reports whether the WebKitGTK loaded takes pages'
 // prefers-color-scheme from gtk-application-prefer-dark-theme alone, not
 // from GTK 4.20's color scheme, as before 2.54.
@@ -784,10 +796,8 @@ func webKitReadsPreferDark() bool {
 	if !webKitLoaded.Load() {
 		return false
 	}
-	if webkitGetMinorVersion == nil && !bind(libWebKit, &webkitGetMinorVersion, "webkit_get_minor_version") {
-		return true
-	}
-	return webkitGetMinorVersion() < 54
+	minor, ok := webKitMinorVersion()
+	return !ok || minor < 54
 }
 
 // colorSchemeToWebKit gives a WebKitGTK loaded after the app set its

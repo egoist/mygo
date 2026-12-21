@@ -51,6 +51,8 @@ const (
 
 // WebKit's.
 const (
+	spiSetClipsToVisibleRect = ""
+
 	spiDeveloperExtrasEnabled                 = ""
 	spiAllowFileAccessFromFileURLs            = ""
 	spiSetAllowsPictureInPictureMediaPlayback = ""
@@ -91,6 +93,7 @@ const (
 
 // AppKit's.
 const (
+	spiWantsKeyDownForEvent   = ""
 	spiCornerRadius           = ""
 	spiSetForceMainAppearance = ""
 	spiHasActiveAppearance    = ""
