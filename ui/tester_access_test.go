@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -197,6 +198,62 @@ func TestTesterAccessBoundsClipped(t *testing.T) {
 	zoomed := accessOf(t, tt, RoleButton, "Clipped")
 	if zoomed.Bounds != (Rect{X: 0, Y: 0, W: 120, H: 50}) {
 		t.Errorf("zoomed Bounds = %v", zoomed.Bounds)
+	}
+}
+
+// TestTesterAccessUnclippedBounds checks that AccessInfo.UnclippedBounds
+// is the box of an element before the clips around it, for rows a scroll
+// container cuts or hides and a box a clip cuts, also under zoom, while
+// Bounds stays what shows (#4138).
+func TestTesterAccessUnclippedBounds(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Box().Style(style.Width(60), style.Height(25), style.NoShrink(true), style.Overflow(style.Clip)).Children(func() {
+				Box().Role(RoleButton).Label("Clipped").OnClick(func() {}).Style(style.Width(120), style.Height(40), style.NoShrink(true))
+			})
+			ScrollView().Style(style.Width(200), style.Height(80), style.NoShrink(true)).Children(func() {
+				for i := 1; i <= 6; i++ {
+					Box().Role(RoleButton).Label(fmt.Sprintf("Row %d", i)).OnClick(func() {}).Style(style.Width(200), style.Height(30), style.NoShrink(true))
+				}
+			})
+		})
+	}, 300, 200)
+
+	clipped := accessOf(t, tt, RoleButton, "Clipped")
+	if clipped.UnclippedBounds != (Rect{X: 0, Y: 0, W: 120, H: 40}) || clipped.Bounds != (Rect{X: 0, Y: 0, W: 60, H: 25}) {
+		t.Errorf("Clipped Bounds = %v, UnclippedBounds = %v", clipped.Bounds, clipped.UnclippedBounds)
+	}
+	// The scroll starts at 25 and shows 80: row 3 is cut, rows 4 to 6
+	// hidden.
+	for i, want := range []struct{ shown, box Rect }{
+		{Rect{0, 25, 200, 30}, Rect{0, 25, 200, 30}},
+		{Rect{0, 55, 200, 30}, Rect{0, 55, 200, 30}},
+		{Rect{0, 85, 200, 20}, Rect{0, 85, 200, 30}},
+		{Rect{0, 115, 0, 0}, Rect{0, 115, 200, 30}},
+		{Rect{0, 175, 0, 0}, Rect{0, 175, 200, 30}},
+	} {
+		name := fmt.Sprintf("Row %d", []int{1, 2, 3, 4, 6}[i])
+		a := accessOf(t, tt, RoleButton, name)
+		if a.Bounds != want.shown || a.UnclippedBounds != want.box {
+			t.Errorf("%s: Bounds = %v, UnclippedBounds = %v, want %v and %v", name, a.Bounds, a.UnclippedBounds, want.shown, want.box)
+		}
+	}
+	var all AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Name == "Row 6" {
+			all = a
+		}
+	}
+	if all.UnclippedBounds != (Rect{0, 175, 200, 30}) || !all.Offscreen {
+		t.Errorf("AccessAll's Row 6 = %+v", all)
+	}
+
+	tt.SetZoom(2)
+	if z := accessOf(t, tt, RoleButton, "Clipped"); z.UnclippedBounds != (Rect{X: 0, Y: 0, W: 240, H: 80}) || z.Bounds != (Rect{X: 0, Y: 0, W: 120, H: 50}) {
+		t.Errorf("zoomed Clipped Bounds = %v, UnclippedBounds = %v", z.Bounds, z.UnclippedBounds)
+	}
+	if z := accessOf(t, tt, RoleButton, "Row 6"); z.UnclippedBounds != (Rect{0, 350, 400, 60}) {
+		t.Errorf("zoomed Row 6 UnclippedBounds = %v", z.UnclippedBounds)
 	}
 }
 
