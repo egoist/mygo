@@ -70,7 +70,7 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	m = update.Manifest{Version: version, Notes: "- Faster", Date: "2026-09-27T10:00:00Z", Size: int64(archive.Len()), Signature: update.Sign(priv, sum[:]),
-		Signature2: update.SignFile(priv, update.File{Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
+		Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
 	var mu sync.Mutex
 	counts := map[string]int{}
 	mux := http.NewServeMux()
@@ -94,7 +94,7 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 		}
 		sum := sha256.Sum256(delta.Bytes())
 		m.Deltas = []update.Delta{{From: deltaFrom, URL: srv.URL + "/app.delta", Size: int64(delta.Len()), Signature: update.Sign(priv, sum[:]),
-			Signature2: update.SignFile(priv, update.File{Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
+			Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
 		mux.HandleFunc("/app.delta", func(w http.ResponseWriter, r *http.Request) { w.Write(delta.Bytes()) })
 	}
 	mux.HandleFunc("/update.json", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(m) })
@@ -199,14 +199,16 @@ func TestUpdater(t *testing.T) {
 	if err := installUpdate(ctx, httpGet, bad, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
 		t.Errorf("bad signature: %v", err)
 	}
-	// So is an archive signed with the app's key for another version or
-	// platform, or with the bare signature of its digest alone: a feed that
-	// served an older version's archive as this one's, or another
-	// platform's, is not believed.
+	// So is an archive signed with the app's key for another version,
+	// platform or app, or with the bare signature of its digest alone: a
+	// feed that served an older version's archive as this one's, another
+	// platform's, or that of another app signed with the same key, is not
+	// believed.
 	for _, f := range []update.File{
-		{Kind: "archive", Target: updateTarget(), Version: "1.1.0"},
-		{Kind: "archive", Target: "plan9-386", Version: up.Version},
-		{Kind: "delta", Target: updateTarget(), Version: up.Version},
+		{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: "1.1.0"},
+		{App: packageIdentifier, Kind: "archive", Target: "plan9-386", Version: up.Version},
+		{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: up.Version},
+		{App: "com.example.other", Kind: "archive", Target: updateTarget(), Version: up.Version},
 	} {
 		priv, _ := updateKeys.Load(key)
 		resp, err := http.Get(up.manifest.URL)
@@ -842,7 +844,7 @@ func TestHTTPGetKeepsASlowBody(t *testing.T) {
 
 	block := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for i := 0; i < 10; i++ {
+		for range 10 {
 			io.WriteString(w, "x")
 			w.(http.Flusher).Flush()
 			time.Sleep(50 * time.Millisecond)
@@ -1088,5 +1090,20 @@ func TestIsUpdateLeftover(t *testing.T) {
 		if got := isUpdateLeftover(name, 42); got != want {
 			t.Errorf("isUpdateLeftover(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// A feed still serving a release of an earlier MyGo, signed without
+// signature2, has nothing newer for the app: checking finds it up to
+// date. Its newer releases need signature2.
+func TestCheckUpdateLegacyManifest(t *testing.T) {
+	src := &testSource{m: update.Manifest{Version: "0.2.9", URL: "https://example.com/a.tar.gz", Signature: "legacy"}}
+	for _, current := range []string{"0.2.9", "0.2.10-beta.1", "0.2.10"} {
+		if up, err := checkUpdate(t.Context(), src, "", current, false); up != nil || err != nil {
+			t.Errorf("running %s: checkUpdate = %+v, %v; want up to date", current, up, err)
+		}
+	}
+	if up, err := checkUpdate(t.Context(), src, "", "0.2.8", false); up != nil || err == nil || !strings.Contains(err.Error(), "signature2") {
+		t.Errorf("running 0.2.8: checkUpdate = %+v, %v; want an error naming signature2", up, err)
 	}
 }

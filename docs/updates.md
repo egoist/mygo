@@ -82,12 +82,14 @@ Next to the installers of each platform it writes:
   each delta.
 
 Each file is signed twice. `signature2` signs what the file is with its
-SHA-256 digest: an archive or a delta, the target, the version it
-installs and, for a delta, the version it updates. So a feed cannot serve
-an older version's archive, or another platform's, as this one, though
-each is signed with your key. Apps check `signature2`; `signature` signs
-the digest alone, which apps built with an earlier MyGo check, so that
-they update to this release too.
+SHA-256 digest: the app's `identifier`, an archive or a delta, the target,
+the version it installs and, for a delta, the version it updates. So a
+feed cannot serve an older version's archive, another platform's, or
+another of your apps', as this one, though each is signed with your key,
+and a release that changes the `identifier` stops the updates of the
+copies installed before it. Apps check `signature2`; `signature` signs the
+digest alone, which apps built with an earlier MyGo check, so that they
+update to this release too.
 
 Without a key, `mygo build` builds the apps and skips the update files,
 but for the Linux archives, which [`install.sh`](distribution.md#the-install-script)
@@ -223,6 +225,60 @@ the version published, code signature included. When anything fails, for
 example because the app was changed since it was installed, it downloads
 the archive instead.
 
+## Post-quantum signatures
+
+Ed25519, which signs updates, falls to a large enough quantum computer.
+Every installed copy of your app trusts the key it was built with, and a
+new key reaches them only through updates, so add a post-quantum key well
+before then. Create one with `mygo keygen -algorithm`:
+
+```sh
+mygo keygen -algorithm ml-dsa-65
+```
+
+It writes `mygo-update-ml-dsa-65.key` and `.pub` beside the Ed25519 pair.
+Add the public key to `publicKeys`, by algorithm; `publicKey` stays:
+
+```ts
+export default defineConfig({
+  updates: {
+    publicKey: "…",
+    publicKeys: { "ml-dsa-65": "…the contents of mygo-update-ml-dsa-65.pub…" },
+    github: "you/my-app",
+  },
+});
+```
+
+`mygo build` then signs each archive and delta with every key, giving the
+statement `signature2` signs a signature of each algorithm in
+`signatures`, and builds the app with the keys: it installs an update only
+when each of them, and Ed25519, signed it. Apps built before, and
+`install.sh`, still check Ed25519 alone. The secret key comes from
+`MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>`, as
+`MYGO_UPDATER_PRIVATE_KEY_ML_DSA_65`, or from the file
+`privateKeys["ml-dsa-65"]` names; a build that signs with Ed25519 but lacks
+one of them fails, as apps would refuse its update.
+
+The algorithms are ML-DSA (FIPS 204: `ml-dsa-44`, `ml-dsa-65`,
+`ml-dsa-87`), on lattices, and SLH-DSA (FIPS 205: `slh-dsa-sha2-128s`
+to `slh-dsa-shake-256f`), on hash functions alone, which is slower to
+sign and gives larger signatures, but rests on the weakest assumption.
+Keys of both are allowed, so that a break of one alone makes no update:
+
+| Algorithm | Public key | Signature |
+|---|---|---|
+| `ml-dsa-44`, `-65`, `-87` | 1312, 1952, 2592 bytes | 2420, 3309, 4627 bytes |
+| `slh-dsa-*-128s`, `-128f` | 32 bytes | 7856, 17088 bytes |
+| `slh-dsa-*-192s`, `-192f` | 48 bytes | 16224, 35664 bytes |
+| `slh-dsa-*-256s`, `-256f` | 64 bytes | 29792, 49856 bytes |
+
+The archive and each delta carry the signatures in the manifest, in
+base64, so the largest sets, with many delta updates, can near the 1 MiB
+a manifest may have, which `mygo build` refuses to exceed. Once your apps
+check a key, keep
+signing with it: the copies installed with it refuse updates without its
+signature. Apps that use no post-quantum key link none of their code.
+
 ## The update window
 
 The [updater plugin](plugins/updater.md) gives an app the update window
@@ -314,6 +370,9 @@ func checkForUpdates(ctx context.Context) {
 - `Enabled` reports whether the app can update itself: it was built with
   updates, and it can write where it is installed. Development builds
   cannot, and `Check` returns `mygo.ErrUpdatesDisabled` in them.
+- `mygo.CompareUpdateVersions(a, b)` orders version strings the same way
+  `Check` does (numeric fields, pre-releases before releases), returning
+  `-1`, `0`, or `1`, for apps that compare versions in their own update UI.
 - `Check` and `Install` go through the proxy of the system's settings,
   or of `HTTPS_PROXY` when it is set (see [proxies](native.md#proxies)).
   They follow a redirect only to HTTPS, and not past ten.
@@ -404,11 +463,12 @@ the archive or delta through its `Open`; `prereleases` is what
 `SetPrereleases` set, for a source with a beta channel. The URLs are the
 manifest's, so a service that writes its own manifests from those of
 `mygo build` may name the files by ids of its own, as long as the sizes
-and signatures stay: `signature2` too, of the archive and of each delta.
+and signatures stay: `signature2` too, of the archive and of each delta,
+and `signatures` with [post-quantum keys](#post-quantum-signatures).
 An app refuses a manifest without it, so a service that copies the
 fields it knows, and not that one, stops its apps' updates. The
-statement `signature2` signs holds the version and the target, and for a
-delta the version it updates, not the URL, so those must stay as `mygo
+statement `signature2` signs holds the app's identifier, the version and
+the target, and for a delta the version it updates, not the URL, so those must stay as `mygo
 build` wrote them, and the files may be renamed. `SetSource(nil)` goes back to the feed.
 
 ## Where apps can update
@@ -425,3 +485,103 @@ An app replaces itself, so it must be able to write where it is installed:
 
 Apps installed by a package manager, such as the Debian package in
 `/opt`, are updated by it instead: `Enabled` is false for them.
+
+## Apps installed with MyGo 0.x
+
+On Linux, apps need GTK 4.14 or later, where apps built with MyGo 0.x
+ran on GTK 3. An installed 0.x app installs the newest version of its
+feed without checking the system first: it checks the `signature` that
+the manifests keep for it, and it keeps no copy of itself. On a system
+without GTK 4.14, such as Ubuntu 22.04 or Debian 12, the update installs
+and the app no longer starts, until the user installs it again. macOS
+and Windows have no such limit.
+
+If your app shipped on Linux with MyGo 0.x, publish its builds where
+0.x apps don't look, and a last 0.x release that moves to them where the
+system can run them:
+
+1. Give the new releases a feed of their own: a new `tagPrefix`, such as
+   `app-v`, or a new `url`. `mygo build -upload` creates releases with a
+   `tagPrefix` that don't become the repository's latest, which 0.x apps
+   read. Point your install command at a release with the new prefix,
+   such as `…/releases/download/app-v1.0.0/install.sh`, which installs
+   the newest one and checks GTK first.
+2. Once the first of them is published, publish a last 0.x release on the
+   old feed, whose app reads the new feed with `mygo.Updater.SetSource`
+   where the system can run it: always on macOS and Windows, and on Linux
+   where `libgtk-4.so.1` is 4.14 or later. Elsewhere it stays on the old
+   feed, where it is the latest version. Copies of older 0.x versions
+   update to it first.
+
+The last 0.x release, with the new releases tagged `app-v` on GitHub:
+
+```go
+// newFeed reads the manifests of the releases tagged app-v.
+type newFeed struct{}
+
+func (newFeed) Manifest(ctx context.Context, prereleases bool) (io.ReadCloser, error) {
+	body, err := get(ctx, "https://api.github.com/repos/you/my-app/releases?per_page=30")
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	var releases []struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+	}
+	if err := json.NewDecoder(body).Decode(&releases); err != nil {
+		return nil, err
+	}
+	for _, r := range releases {
+		if strings.HasPrefix(r.Tag, "app-v") && !r.Draft && !r.Prerelease {
+			// A universal macOS build reads update-darwin-universal.json.
+			return get(ctx, "https://github.com/you/my-app/releases/download/"+r.Tag+"/update-"+runtime.GOOS+"-"+runtime.GOARCH+".json")
+		}
+	}
+	return nil, errors.New("no release tagged app-v")
+}
+
+func (newFeed) Open(ctx context.Context, url string) (io.ReadCloser, error) {
+	return get(ctx, url)
+}
+
+func get(ctx context.Context, url string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
+	}
+	return resp.Body, nil
+}
+
+// hasGTK414 reports whether the system has GTK 4.14 or later, whose
+// library is named after its version: libgtk-4.so.1.1400.2 is 4.14.2.
+func hasGTK414() bool {
+	for _, pattern := range []string{"/usr/lib/*/libgtk-4.so.1.*", "/usr/lib64/libgtk-4.so.1.*", "/usr/lib/libgtk-4.so.1.*"} {
+		files, _ := filepath.Glob(pattern)
+		for _, f := range files {
+			var minor, micro int
+			if _, err := fmt.Sscanf(strings.TrimPrefix(filepath.Base(f), "libgtk-4.so.1."), "%d.%d", &minor, &micro); err == nil && minor/100 >= 14 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Before the app checks for updates:
+if runtime.GOOS != "linux" || hasGTK414() {
+	mygo.Updater.SetSource(newFeed{})
+}
+```
+
+Users the last 0.x release stays with can install the new version with
+its install script once their system has GTK 4.14.

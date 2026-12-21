@@ -642,7 +642,9 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 
 ### `ui` 之外的包
 
-`mygo migrate-ui` 会去掉每个包的调用中的 `c` 参数，并把 `ui.Color` 和各种对齐方式移到 `style` 包，但它对其他包的变化所知不多：链在它们元素上的样式方法（`editor.View(st).Fill()`）、传给它们控件的指针，以及 `.Changed()` 这样的轮询，都留给你处理。
+`mygo migrate-ui` 会去掉跨包调用中的 `c` 参数，并把 `ui.Color` 和各种对齐方式移到 `style` 包。如果迁移目录同时包含组件和调用方，且两者属于同一个 Go 模块，迁移器还能识别返回 `ui.Element` 的导出函数。例如，`widgets.Muted(c, msg).FontSize(12)` 会变成 `widgets.Muted(msg).Style(s.FontSize(12))`。
+
+请手动检查其他模块的元素上的样式调用（如 `editor.View(st).Fill()`）、传给控件的指针和 `.Changed()` 等轮询调用。
 
 #### Markdown（`ui/markdown`）
 
@@ -679,7 +681,9 @@ app.md.Code = map[string]func(b *markdown.CodeBlockView){
 }
 ```
 
-`Resolve`、`LinkColor` 和 `CodeLink` 在段落显示或变化时被询问，而不是每帧都被询问。没有 `OnLink` 时，http、https 和 mailto 链接在浏览器中打开，`#anchor` 链接会滚动，其他链接什么也不做：指向路径的链接不再经过外围的 `ui.Router`，请在 `OnLink` 中处理它。`Theme.CodeColors` 是 `*markdown.CodeColors`（`markdown.DefaultCodeColors()`，GitHub 的颜色），不再是 `*editor.Theme`。字重是 `style.Weight`。图片按 PNG、JPEG、GIF 和 SVG 解码。
+`Options.OnLink` 的签名从 `func(url string)` 改为 `func(url string) bool`。要保留原有行为，请在所有分支中返回 `true`，包括忽略链接时。返回 `false` 则交给视图处理，效果与未设置 `OnLink` 相同。视图在浏览器中打开 http、https 和 mailto 链接，滚动到 `#anchor` 指向的位置，忽略其他链接。指向路径的链接不再经过外围的 `ui.Router`，请在 `OnLink` 中处理。
+
+`Resolve`、`LinkColor` 和 `CodeLink` 在段落显示或变化时被询问，而不是每帧都被询问。`Theme.CodeColors` 是 `*markdown.CodeColors`（`markdown.DefaultCodeColors()`，GitHub 的颜色），不再是 `*editor.Theme`。字重是 `style.Weight`。图片按 PNG、JPEG、GIF 和 SVG 解码。
 
 #### 代码编辑器（`ui/editor`）
 
