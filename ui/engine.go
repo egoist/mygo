@@ -88,6 +88,14 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
+	// liftFocus is where a finger's press moves the focus from a text
+	// input once it lifts in a tap (pointerUp), as a mobile browser moves
+	// it after touchend: the keyboard does not hide, moving what it held
+	// up from under the finger, before the tap clicks what it pressed.
+	liftFocus struct {
+		on       bool
+		id, from nodeID
+	}
 	// lastTouch says the last pointer event was a finger's: a finger
 	// hovers nothing, and only a mouse or a trackpad, as on a tablet,
 	// shows scroll bars by being over them.
@@ -312,6 +320,8 @@ type engine struct {
 	// focusVisible says the focus came from the keyboard.
 	focusVisible bool
 	pointer      Point
+	pressAt      Point
+	pressBy      PointerType
 	pointerIn    bool
 	mods         Modifiers
 	cursor       style.CursorShape
@@ -518,6 +528,11 @@ type engine struct {
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
 	fstats  *frameStats
 	gesture pointerGesture
+	// looked is the source of the value dragged whose copy paints now
+	// with its DragLook, which look is, merged over its style
+	// (paintStyle); 0 for none.
+	looked nodeID
+	look   *cstyle
 	// touch is what fingers do on a touch screen (touch.go): panning and
 	// flinging what scrolls, long presses, pulls to refresh. It is nil
 	// where no touch screen is (newTouch), on desktops, which link none

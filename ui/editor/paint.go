@@ -25,6 +25,7 @@ type frame struct {
 	bracketsOK  bool
 	caretsOn    bool
 	activeLines map[int]bool
+	primaryLine int
 	activeGuide struct{ level, from, to int }
 	colors      runColors
 	rects       []ui.Rect
@@ -252,7 +253,7 @@ func (ed *editor) paintCarets(p *ui.Painter, r, clip ui.Rect) {
 	}
 	glide := ed.beginCaretGlide(p, clip)
 	v := &ed.view
-	for _, s := range ed.sels {
+	for _, s := range selectionHeadsIn(ed.sels, v.text.LineStart(ed.shown[0]), v.text.LineEnd(ed.shown[1])) {
 		line := v.text.LineOf(s.head)
 		if line < ed.shown[0] || line > ed.shown[1] {
 			continue
@@ -309,6 +310,7 @@ func (ed *editor) prepare(f *frame) {
 		}
 	}
 	p := ed.primary()
+	f.primaryLine = t.LineOf(p.head)
 	if !p.empty() && p.end()-p.start() <= 200 && t.LineOf(p.start()) == t.LineOf(p.end()) {
 		if s := t.Slice(p.start(), p.end()); strings.TrimSpace(s) != "" {
 			f.occurrence = s
@@ -320,7 +322,7 @@ func (ed *editor) prepare(f *frame) {
 		}
 	}
 	f.activeLines = map[int]bool{}
-	for _, s := range ed.sels {
+	for _, s := range selectionHeadsIn(ed.sels, a, z) {
 		f.activeLines[t.LineOf(s.head)] = true
 	}
 	f.activeGuide.level = -1
@@ -513,9 +515,11 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 	}
 	active := f.activeLines[line] && ed.o.activeLine && ed.o.decor == nil
 	lineSelected := false
-	for _, s := range ed.sels {
+	sels := selectionsIn(ed.sels, l.start, l.start+len(l.text))
+	for _, s := range sels {
 		if !s.empty() && s.start() <= l.start+len(l.text) && s.end() >= l.start {
 			lineSelected = true
+			break
 		}
 	}
 	v.colorsOf(l, &f.colors)
@@ -586,7 +590,7 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 		if !ed.focused {
 			selColor = ct.InactiveSelection
 		}
-		for _, s := range ed.sels {
+		for _, s := range sels {
 			if s.empty() || s.end() < l.start || s.start() > l.start+len(l.text) {
 				continue
 			}
@@ -1180,7 +1184,7 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 	ct := ed.theme
 	lh := v.lineHeight
 	numbersOn := ed.numbersOn()
-	cur := v.text.LineOf(ed.primary().head)
+	cur := f.primaryLine
 	y := r.Y + float32(g.rows-ed.scrollY)
 	rowsH := float32(g.below - g.rows)
 	gutter := ui.Rect{X: r.X, Y: y, W: ed.gutterW, H: rowsH}
@@ -1321,6 +1325,8 @@ func (ed *editor) barIn(r ui.Rect, horizontal bool) scrollbar {
 	return b
 }
 
+const maxScrollbarCarets = 100
+
 // paintScrollbars draws the scroll bars, the vertical one with markers
 // of the matches, diagnostics, changes and carets.
 func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect, f *frame) {
@@ -1401,7 +1407,7 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect, f *frame) {
 			return
 		}
 		// Carets.
-		if !ed.o.noScrollbarCarets && len(ed.sels) <= 100 {
+		if !ed.o.noScrollbarCarets && len(ed.sels) <= maxScrollbarCarets {
 			for _, s := range ed.sels {
 				mark(h.top(v.text.LineOf(s.head)), 2, 0, width, ct.Text.Alpha(0.5))
 			}

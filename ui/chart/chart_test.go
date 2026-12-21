@@ -196,10 +196,17 @@ func TestTimeTicks(t *testing.T) {
 	}
 	// A span of more than the 292 years a time.Duration holds steps by years
 	// too, and by the years before 0 that are round in steps of them.
-	long := NewTime(time.Date(-500, 6, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)).Ticks(5)
+	long := NewTime(time.Date(-500, 6, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC))
+	from, to := long.From.UnixMilli(), long.To.UnixMilli()
 	var years []int
-	for _, tick := range long {
+	for _, tick := range long.Ticks(5) {
 		years = append(years, time.UnixMilli(int64(tick.Value)).UTC().Year())
+		if want := float32((tick.Value - float64(from)) / float64(to-from)); tick.At != want {
+			t.Errorf("tick %s at %v, want %v", tick.Label, tick.At, want)
+		}
+	}
+	if got, want := long.Invert(0.5).UnixMilli(), (from+to)/2; got != want {
+		t.Errorf("midpoint in milliseconds = %d, want %d", got, want)
 	}
 	if want := []int{0, 500, 1000, 1500, 2000}; !slices.Equal(years, want) {
 		t.Errorf("ticks of -500 to 2026: %v, want %v", years, want)

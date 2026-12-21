@@ -385,7 +385,7 @@ func typesText(k KeyEvent) bool {
 		return false
 	}
 	switch k.Key {
-	case KeyEnter, KeyTab, KeyEscape, KeyBackspace, KeyDelete, KeyLeft, KeyRight, KeyUp, KeyDown,
+	case KeyEnter, KeyTab, KeyEscape, KeyBackspace, KeyDelete, KeyInsert, KeyLeft, KeyRight, KeyUp, KeyDown,
 		KeyHome, KeyEnd, KeyPageUp, KeyPageDown:
 		return false
 	}
@@ -573,6 +573,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		} else {
 			ed.editSelection("", editDeleting)
 		}
+	case !mac && k.Key == KeyDelete && k.Mods == Shift && ed.Command("cut", false):
+		// Shift+Delete cuts, as in Windows' and GTK's fields (CUA), when
+		// there is a selection to cut; with none it deletes as Delete.
+		ed.Command("cut", true)
 	case k.Key == KeyDelete && (mods == 0 || mods == word):
 		if a == b {
 			if mods == 0 {
@@ -591,6 +595,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	case k.Key == KeyX && k.Mods == Cmd:
 		ed.Command("cut", true)
 	case k.Key == KeyV && k.Mods == Cmd:
+		ed.Command("paste", true)
+	case !mac && k.Key == KeyInsert && k.Mods == Ctrl:
+		ed.Command("copy", true)
+	case !mac && k.Key == KeyInsert && k.Mods == Shift:
 		ed.Command("paste", true)
 	case k.Key == KeyZ && mods == Cmd:
 		ed.takeBack(shift)

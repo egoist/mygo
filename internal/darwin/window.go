@@ -3339,6 +3339,14 @@ func registerWindowClasses() {
 			}),
 			method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, params, frame id, handler uintptr) {
 				w := b().windowFor(self)
+				if w == nil {
+					callBlock(handler, 0)
+					return
+				}
+				if w.h.HandlesFileChooser() && handleFileChooser != nil {
+					handleFileChooser(w, params, handler)
+					return
+				}
 				jsFileInput(w, params, handler)
 			}),
 		}...))

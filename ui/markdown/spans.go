@@ -131,6 +131,8 @@ type spanBuilder struct {
 	// codeEnd is the size of the last span when it is code, whose margin
 	// at its end the text after it sets (Theme.InlineCodeMargin), else 0.
 	codeEnd float32
+	// codeBox distinguishes adjacent code elements from pieces of one.
+	codeBox uint32
 }
 
 // coloredLink is the color Options.LinkColor gave a link to dest.
@@ -160,6 +162,7 @@ func (sb *spanBuilder) build(p *para, base spanStyle) {
 	sb.style = base
 	sb.cur, sb.curLink = nil, 0
 	sb.codeEnd = 0
+	sb.codeBox = 0
 	sb.inlines(0, len(sb.in), base)
 }
 
@@ -307,7 +310,12 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 		opt(size != 0, style.FontSize(size)), opt(font != "", style.Font(font)),
 		opt(bg.IsSet(), style.Background(bg)), opt(bg.IsSet() && radius > 0, style.Radius(radius)),
 		opt(color.IsSet(), style.TextColor(color)))
+	var box uint32
 	if s.code {
+		if pad := th.em(th.InlineCodePadding); pad > 0 {
+			box = sb.codeBox + 1
+			st = style.Of(st, style.PaddingX(pad))
+		}
 		st = sb.codeMargin(st, size)
 	} else {
 		r, _ := utf8.DecodeRuneInString(text)
@@ -325,7 +333,7 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	} else if s.inLink && !s.pendingLink {
 		link = sb.linkOf()
 	}
-	p.spans = append(p.spans, ui.Span{Text: text, Style: st})
+	p.spans = append(p.spans, ui.Span{Text: text, Style: st, Box: box})
 	p.marks = append(p.marks, runMark{rune: p.runes, src: src, end: end, exact: exact})
 	p.runes += utf8.RuneCountInString(text)
 	if k := len(p.pieces) - 1; k >= 0 && p.pieces[k].obj == 0 && p.pieces[k].link == link {
@@ -385,6 +393,10 @@ func (sb *spanBuilder) endCode(r rune) {
 // cell is blank: on the side its ink faces the code, it gets the margin
 // of an ideograph (#4086).
 func (sb *spanBuilder) codeRoom(r rune, size float32, after bool) float32 {
+	// Explicit padding already holds the background.
+	if sb.th.InlineCodePadding > 0 {
+		size = 0
+	}
 	switch {
 	case unicode.IsSpace(r):
 		return 0
@@ -505,6 +517,9 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			sb.inLink(n, dest, func() { sb.addText(n, exact, cs) })
 		case parser.Code:
 			cs := sb.htmlStyle(s)
+			if !cs.code {
+				sb.codeBox++
+			}
 			cs.code = true
 			// The code's text is its source's bytes but for the spaces
 			// stripped at its ends and line endings as spaces.
@@ -753,6 +768,9 @@ func (sb *spanBuilder) inlineHTML(n *parser.Inline, s spanStyle) bool {
 			}
 		}
 	} else if !strings.HasSuffix(tag, "/>") {
+		if (t == "code" || t == "kbd" || t == "samp") && !sb.htmlStyle(s).code {
+			sb.codeBox++
+		}
 		sb.html = append(sb.html, t)
 	}
 	return true

@@ -526,6 +526,14 @@ type lineCaret struct {
 	// up and down hold whether the line's glyph clusters never fall
 	// and never rise in visual order, for AppendSelection's seek.
 	up, down bool
+	// flat is true when every glyph cluster on the line is non-empty,
+	// runs in one direction in contiguous rune order covering
+	// [glyphStart, glyphEnd) inside [line.Start, line.End], and
+	// consecutive clusters touch without overlap or gap so any selection
+	// within [glyphStart, glyphEnd) is a single rect from carets.
+	flat       bool
+	glyphStart int
+	glyphEnd   int
 }
 
 // Glyph is a positioned glyph.
@@ -1159,7 +1167,8 @@ func (s *System) UseTruncateStart() {
 
 // RegisterFont adds a TrueType or OpenType font (or collection) to the
 // fonts text can use, under family, or the font's own family name when
-// family is empty.
+// family is empty. The data is kept, as DirectWrite and Core Text read it
+// in place, and must not change afterwards.
 func (s *System) RegisterFont(data []byte, family string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

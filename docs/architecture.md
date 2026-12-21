@@ -4267,8 +4267,18 @@ closed window is retained.
   once the GPU finishes. Direct3D opens the engine's shared texture (an NT handle,
   BGRA, which the engine converts into on its own device) once by its
   `NativeID` and reads it under its keyed mutex (key 0) within the frame;
-  GL uploads NV12 planes, 1.5 bytes a pixel, or in browsers the element,
-  GPU to GPU. NV12 is converted in the shaders' YUV image class (the
+  Vulkan, on Linux, imports the DMA-BUFs a decoder on the GPU leaves its
+  frames in (`scene.DMABUF`, GStreamer's `memory:DMABuf` in `DMA_DRM`),
+  each plane of NV12 an image of the buffer's DRM format modifier, as
+  mpv's libplacebo does: the engine offers the decoder the modifiers the
+  device imports (`vulkan.NV12Modifiers`, which also links the importer
+  in, so apps without video carry none of it), keeps each sample while
+  frames in flight read it (`scene.DMABUFHolder`), and reads such a frame
+  back through an `Offscreen` for the CPU renderer and captures; frames
+  acquire the planes from the foreign queue family and wait for the
+  decoder's write fences (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`). Without a
+  decoder on the GPU, GL and Vulkan upload NV12 planes, 1.5 bytes a
+  pixel, or in browsers GL the element, GPU to GPU. NV12 is converted in the shaders' YUV image class (the
   matrix in the instance's params, the chroma in texture slot 10 or 11),
   which the CPU renderer samples the same way (`raster.sampleNV12`).
   `Bitmap.UpdateYUV` shows an app's own frames so (`YUVImage.surface`):
@@ -4395,10 +4405,16 @@ closed window is retained.
   calls), added to the tags of `GOFLAGS`, unless `-debug` or
   `MYGO_INSPECTOR=1`.
 - **Automation.** `plugins/automation` drives the app from another
-  process over a Unix domain socket (`MYGO_AUTOMATION`), gated with the
-  inspector. Core gives it one hook: the plugin's `init` sets
-  `surface.Automate` only when the variable is set, and `ui`'s
-  `AttachContent` (`windowHost.automate`, empty under
+  process over a Unix domain socket, gated with the inspector. On desktops
+  the plugin sets `surface.Automate` in `init` and listens at `App.WhenReady`.
+  With no explicit `MYGO_AUTOMATION` it publishes a JSON record and names
+  both record and socket for the PID and launch time. They share a private
+  directory unless the socket needs a shorter path (`internal/automationdiscovery`).
+  `mygo-automation list` and `open --pid` check the PID and launch time
+  against the listener's `instance` reply, which needs no UI
+  thread. An explicit socket stays out of discovery. Core gives the plugin
+  one hook, `surface.Automate`. The UI's `AttachContent`
+  (`windowHost.automate`, empty under
   `mygo_noinspector`) hands it each window's `surface.Conn` and a
   `surface.Automated`, which reads the last frame's access tree with
   the elements' keys (`Element.Key` / `nodeExt.key`, and row keys of `For` and virtual lists), tells
@@ -5419,7 +5435,11 @@ closed window is retained.
     window manager to give the buffer back; a frame no `Ready` started, as a
     resize's, counts none, its main thread's time not known), build once it composed the last
     (`DwmFlush`) and there is room, and present with sync interval 0, to show at
-    its next composition. When the estimated cost reaches 45% of a known
+    its next composition. A frame presented with sync interval 0, including a
+    pending frame presented by its waiting thread, counts only the GPU time
+    after its first use of the back buffer (its first draw, or the copy reading
+    it for a backdrop), capped at one refresh: the wait for the buffer before
+    that is pacing, not cost. When the estimated cost reaches 45% of a known
     refresh period but stays below 75%, waiting for composition can cost
     another refresh. With a waitable swap chain these frames instead pace
     their starts a refresh apart on the renderer's wait thread. They still
@@ -5430,7 +5450,10 @@ closed window is retained.
     previous estimate fit, a single main thread stall longer than two
     refreshes contributes only its GPU time so an isolated hitch does not
     hold frames in sync interval 1 for dozens of refreshes; consecutive
-    stalls count in full and recover within six light frames.
+    stalls count in full and recover within six light frames. Once the
+    estimate reaches 75% of a refresh, frames otherwise count as fitting
+    again only below 85% of that share so a marginal frame does not switch
+    paths; a counted stall releases at 75% to keep the six-frame recovery.
     Heavier frames build ahead and present with sync
     interval 1, which keeps them at the display's pace a refresh later. A frame of a new size is
     presented at once (sync interval 0), not after the frame queued
@@ -6142,7 +6165,8 @@ make it work, and phones a fourth:
 
 - Browsers (`web.go`): `build -platform web` (or `js/wasm`) compiles the
   app with `GOOS=js GOARCH=wasm` and the production flags into `<out>/web`,
-  with a page of its own (`webPage`: a spinner while the WebAssembly loads)
+  with a page of its own (`webPage`: a spinner, `#mygo-loading`, while the
+  WebAssembly loads, which the first window to show removes)
   and the `wasm_exec.js` of the Go that compiled it, which must match.
   `dev -web` serves the page, the loader and the last build that compiled
   from memory (`webDev`), rebuilds on the watcher's changes as the desktop
@@ -7050,6 +7074,7 @@ which npm allows only for packages that exist: the first release uses an
 | certificate errors (`SetCertificateErrorHandler`) | the server trust challenge of every connection, checked with `SecTrustEvaluateAsyncWithError` while a handler is set, allowed with `credentialForTrust:` for that connection | `load-failed-with-tls-errors`, the main frame only; allowed with `webkit_web_context_allow_tls_certificate_for_host` (app-wide) and loaded again | `ICoreWebView2_14`'s `ServerCertificateErrorDetected`, every request, after `NavigationCompleted` failed; allowed with `ALWAYS_ALLOW` (app-wide) |
 | client certificates (`SetClientCertificateHandler`) | the client certificate challenge, identities of the keychain (`SecItemCopyMatching`, `kSecClassIdentity`), which the keychain asks the user for, answered with `credentialWithIdentity:certificates:persistence:`; none: WebKit never asks; empty answer: reject | scheme `CLIENT_CERTIFICATE_REQUESTED` on `WebKitWebView::authenticate`; WebKitGTK lists no certificates, so none are offered and a handler can only cancel (`webkit_authentication_request_cancel`), which ends the load as a cancellation `OnDidFailLoad` does not report; none: WebKitGTK's certificate chooser | `ICoreWebView2_5`'s `ClientCertificateRequested`, the mutually trusted certificates; none: WebView2's dialog; empty answer: the challenge is canceled, as a user's dismissal of the dialog is; a runtime without `_5` never asks |
 | a page's context menu (`OnContextMenu`) | `-[NSView willOpenMenu:withEvent:]` of `MyGoWebView`, on a menu with an item of `forwardContextMenuAction:` or a `WKMenuItemIdentifier*`: items named by their identifier, else WebKit's tag or AppKit's action, emptied and filled again in place; the target from the bridge alone, matched by the event's point; the app's items are `buildItem`'s, sent to `mygoContextItemClicked:` and the menu's window | `WebKitWebView::context-menu`: items named by their stock action, labels from their `GtkAction`, state from their `GAction`; the hit test tells all but the selection; renamed stock items are new ones of the same action; the app's items wrap a `GSimpleAction` (`webkit_context_menu_item_new_from_gaction`) | `ICoreWebView2_11`'s `ContextMenuRequested`, with the whole target (`Complete`); a changed menu is `Handled`, built by `buildMenu` and tracked after a deferral, and a WebView2 item chosen is its `SelectedCommandId`; a runtime without `_11` never asks |
+| file choosers (`OnFileChooser`) | `WKUIDelegate`'s `webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:`: `SetFiles` passes `NSURL`s synchronously to the completion handler, `Cancel` passes `nil` (fires DOM `cancel`), `Default` runs `NSOpenPanel` (`jsFileInput`); linked on first use (`LinkFileChoosers`) | `WebKitWebView::run-file-chooser` (`webkit_file_chooser_request_*` bound on first use): `SetFiles` calls `select_files`, `Cancel` calls `cancel`, `Default` returns `false` for WebKitGTK's GTK chooser; `AllowsDirectories` is always `false` | DevTools `Page.setInterceptFileChooserDialog` toggled via `FileChooserPage` on the main session (main document and same-process iframes; OOPIFs are not intercepted); `DOM.describeNode` reads `webkitdirectory` and `accept`; `SetFiles` calls `DOM.setFileInputFiles`; `Default` posts MyGo's `ShowOpenDialog` off WebView2's COM stack and writes back if still on the same document; `Cancel` leaves the input untouched without firing DOM `cancel`; disabling never calls `Page.disable` |
 | permissions | `WKUIDelegate` media capture (camera, microphone) | `permission-request` (camera, microphone, geolocation, notifications) | `PermissionRequested` (the same four; WebView2 asks about others) |
 | user agent | `customUserAgent`; `UserAgentSuffix` is the configuration's `applicationNameForUserAgent`, which a `window.open()` window does not inherit | `WebKitSettings:user-agent`; `UserAgentSuffix` appends application details, split at the first "/" | `ICoreWebView2Settings2`'s user agent, and a suffix appended to the settings' own user agent; a runtime without `Settings2` ignores both |
 | swipes and pinches (`SwipeNavigation`, `PinchZoom`) | `allowsBackForwardNavigationGestures` and `allowsMagnification` of the `WKWebView`, both off unless asked for | `WebKitSettings:enable-back-forward-navigation-gestures`; WebKitGTK has no setting for pinches, so the web view's `GtkGestureZoom`, which it keeps in its data as `wk-view-zoom-gesture` (2.38+), is given `GTK_PHASE_NONE` unless `PinchZoom`: it then sees neither a touchpad's pinch nor a touchscreen's | `ICoreWebView2Settings6`'s `IsSwipeNavigationEnabled` and `ICoreWebView2Settings5`'s `IsPinchZoomEnabled`, both on in WebView2 and put to the options' values in `setUp`, before the first navigation |
