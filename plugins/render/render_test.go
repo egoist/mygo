@@ -192,6 +192,26 @@ func TestTransparent(t *testing.T) {
 	}
 }
 
+// A composition's background is set without reading the theme outside
+// a binding: the read is the render's, not the app's.
+func TestBackgroundReadsNoSignal(t *testing.T) {
+	tt := ui.NewTester(func() {}, 1, 1)
+	defer tt.Close()
+	from := len(tt.Untracked())
+	comp := boxes(40, 30, 1)
+	comp.Background = style.RGB(10, 20, 30)
+	if _, err := Still(comp, 0, Options{Renderer: CPU}); err != nil {
+		t.Fatal(err)
+	}
+	comp.Transparent = true
+	if _, err := Still(comp, 0, Options{Renderer: CPU}); err != nil {
+		t.Fatal(err)
+	}
+	if u := tt.Untracked()[from:]; len(u) > 0 {
+		t.Errorf("signals read outside any binding at %v", u)
+	}
+}
+
 // TestGPU draws the same frames on the GPU as on the CPU.
 func TestGPU(t *testing.T) {
 	comp := Composition{
@@ -579,6 +599,44 @@ func TestSoundtrack(t *testing.T) {
 	}
 }
 
+func TestSoundtrackMemory(t *testing.T) {
+	// A long silent composition must not allocate a 48 kHz PCM track.
+	silent := Composition{Width: 16, Height: 16, FPS: 30, Frames: 30 * 30, View: func(Frame) {}}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	track, err := soundtrack(context.Background(), silent, 0, silent.Frames)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if track != nil {
+		t.Fatalf("silent composition returned %d samples, want nil", len(track))
+	}
+	// 30 s of stereo int16 PCM would be ~5.76 MB; skipping mixing allocates far less.
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 2<<20 {
+		t.Errorf("silent soundtrack allocated %d bytes, want < 2 MiB", alloc)
+	}
+
+	// Preallocated track when sound starts late should have exact capacity.
+	beep := tone(440, sampleRate)
+	late := beeping(16, 16, 60, beep)
+	track, err = soundtrack(context.Background(), late, 0, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := 2 * 2 * sampleRate; len(track) != want || cap(track) != want {
+		t.Errorf("late soundtrack len=%d cap=%d, want %d", len(track), cap(track), want)
+	}
+
+	// mixer.frame reuses its output slice without per-frame allocations.
+	m := newMixer(30, 1)
+	m.frame(0, nil)
+	if allocs := testing.AllocsPerRun(20, func() { m.frame(1, nil) }); allocs != 0 {
+		t.Errorf("mixer.frame allocated %.1f times per call, want 0", allocs)
+	}
+}
+
 func TestVolume(t *testing.T) {
 	beep := tone(440, sampleRate)
 	comp := Composition{Width: 16, Height: 16, Frames: 30, View: func(f Frame) {
@@ -845,6 +903,7 @@ func TestCodecs(t *testing.T) {
 		comp := beeping(160, 90, 20, tone(440, sampleRate))
 		comp.Transparent = c.codec == ProRes4444
 		path := filepath.Join(dir, c.name)
+		t.Logf("encoding %s", c.name) // which one, should it hang
 		err := Video(context.Background(), comp, path, Options{Codec: c.codec})
 		if errors.Is(err, errors.ErrUnsupported) {
 			t.Logf("%s: %v", c.name, err)

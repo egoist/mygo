@@ -133,6 +133,23 @@ ui.Effect(func() { lines.Get(); gutter.Repaint() })
 The area lays out the lines in view and those around them; the heights
 of the others are estimated until they show, as the scroll bar's are.
 
+## Scrolling the text
+
+`area.ScrollTo(x, y)` scrolls the text to `y` DIPs from its start, as
+`TrackLines().Get().ScrollY` reports it, to restore a reading position or
+to follow a preview beside a source pane. Given an animation, as
+`area.ScrollTo(0, y, ui.Smooth)`, it glides there. The next paint clamps
+the offset to the text, laying out only the lines that come into view.
+The caret, the selection and an input method's composition stay where
+they are; typing or moving the caret then brings the caret into view as
+usual. A `NoWrap` area scrolls sideways to `x` too. When the two panes
+wrap differently, map a source line to its offset with `TextLines.Top`:
+
+```go
+lines := area.TrackLines()
+area.ScrollTo(0, lines.Get().Top(line))
+```
+
 ## Long texts: TextBuffer
 
 A `*ui.TextBuffer` holds a text in a persistent tree of chunks: an edit
@@ -177,8 +194,10 @@ Text inputs follow platform editing conventions:
   and -E to the ends of the paragraph, -K deletes to its end, -B, -F,
   -P and -N move, -H and -D delete a character.
 - Clipboard and history: Cmd+A, C, X, V, Z and Shift+Cmd+Z (plus Ctrl+Y on
-  Windows and Linux) select all, copy, cut, paste, undo and redo. A
-  `TextInput` replaces line breaks in pasted text with spaces.
+  Windows and Linux) select all, copy, cut, paste, undo and redo. On
+  Windows and Linux, Ctrl+Insert, Shift+Insert and Shift+Delete copy,
+  paste and cut too; with nothing selected, Shift+Delete deletes as
+  Delete. A `TextInput` replaces line breaks in pasted text with spaces.
 - Input methods (IME): composition is displayed underlined at the caret.
   The system's input methods read the whole text, and where each part of
   it shows, as in the system's own text fields: reconversion, the
