@@ -35,6 +35,9 @@ func newPreEffect(fn func()) *Effect {
 }
 
 func (e *Effect) compute() bool {
+	if DisposedMemoDiagnostics && DisposedDepended != nil {
+		defer DeferDisposedReports()()
+	}
 	defer catch(&e.n)
 	rt.stats.Effects++
 	if e.n.inner != nil {
@@ -60,6 +63,11 @@ func (e *Effect) compute() bool {
 // has ended.
 func catch(n *node) {
 	if r := recover(); r != nil {
+		if n.kind == kindMemo && !watched(n) {
+			// Only memos that nothing reads read it: it panics again in
+			// what reads them.
+			return
+		}
 		switch p := r.(type) {
 		case notReadyPanic:
 			if n.flags&queued == 0 {
@@ -118,6 +126,9 @@ func Bind[T comparable](read func() T, write func(T)) *Binding[T] {
 }
 
 func (b *Binding[T]) compute() bool {
+	if DisposedMemoDiagnostics && DisposedDepended != nil {
+		defer DeferDisposedReports()()
+	}
 	defer catch(&b.n)
 	rt.stats.Effects++
 	if b.n.inner != nil {
