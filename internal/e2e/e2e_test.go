@@ -34,8 +34,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/jsexpr"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/protocol"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -191,7 +191,7 @@ func TestMain(m *testing.M) {
 	usePlugins(mux)
 	useBench(mux)
 	useSchemeStreams(mux)
-	if err := mygo.Protocol.Handle("app", mux); err != nil {
+	if err := protocol.Handle("app", mux); err != nil {
 		panic(err)
 	}
 	// Another scheme, so another origin than app:// (TestSchemeCORS).
@@ -214,7 +214,7 @@ func TestMain(m *testing.M) {
 		w.Header().Set("Content-Type", "text/javascript")
 		io.WriteString(w, `fetch("/data").then(r => r.text()).then(t => parent.postMessage("script, " + t, "*"), e => parent.postMessage("fetch failed: " + e, "*"))`)
 	})
-	if err := mygo.Protocol.Handle("assets", assets); err != nil {
+	if err := protocol.Handle("assets", assets); err != nil {
 		panic(err)
 	}
 	mygo.App.OnWindowAllClosed(func() {})
@@ -4083,7 +4083,7 @@ func TestContentWindowValueText(t *testing.T) {
 	volume, steps := ui.NewSignal(30.0), ui.NewSignal(3.0)
 	view := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(10)).Draw(countFrames(&frames)).Children(func() {
-			ui.Slider(volume, 0, 100).Label("Volume").Access(func(n *platform.AccessNode) { n.Value = "30 percent" })
+			ui.Slider(volume, 0, 100).Label("Volume").Value("30 percent")
 			ui.Slider(steps, 0, 10).Label("Steps")
 		})
 	}

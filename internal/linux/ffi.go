@@ -1099,6 +1099,7 @@ func loadWebKit() error {
 	mustBind(w, &webkitNetworkSessionNewEphemeral, "webkit_network_session_new_ephemeral")
 	mustBind(w, &webkitNetworkSessionGetWebsiteDataManager, "webkit_network_session_get_website_data_manager")
 	mustBind(w, &webkitNetworkSessionGetCookieManager, "webkit_network_session_get_cookie_manager")
+	mustBind(w, &webkitCookieManagerGetAcceptPolicy, "webkit_cookie_manager_get_accept_policy")
 	mustBind(w, &webkitNetworkSessionAllowTLSCertificateForHost, "webkit_network_session_allow_tls_certificate_for_host")
 	bind(w, &webkitWebContextSetPreferredLanguages, "webkit_web_context_set_preferred_languages")
 	mustBind(w, &webkitWebsiteDataManagerClear, "webkit_website_data_manager_clear")
