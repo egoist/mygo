@@ -549,6 +549,11 @@ type blockKey struct {
 	header     bool
 	alert      parser.Alert
 	images     bool
+	// marker is an ordered list's delimiter, which its items' numbers
+	// show.
+	marker byte
+	// align is how a table's cell aligns its text.
+	align parser.Align
 	// lang is a code block's language, which hooks of the options may
 	// make another way.
 	lang string
@@ -690,6 +695,15 @@ func (st *viewState) keyOf(i int) blockKey {
 	switch b.Kind {
 	case parser.Paragraph:
 		k.images = imagesOnly(st.doc.Inlines(i))
+	case parser.List:
+		if b.Ordered {
+			k.marker = b.Marker
+		}
+	case parser.TableCell:
+		// Its column is its place after its row.
+		if a, c := st.doc.Block(st.doc.Block(b.Parent).Parent).Align, i-b.Parent-1; c < len(a) {
+			k.align = a[c]
+		}
 	case parser.CodeBlock:
 		k.lang = b.Language()
 	}
