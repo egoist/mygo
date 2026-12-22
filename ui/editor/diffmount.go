@@ -18,10 +18,13 @@ import (
 // removed as they leave it.
 func DiffView(d *DiffState) ui.Element {
 	c := ui.Current()
+	if d.Old == nil {
+		d.Old = NewBuffer("")
+	}
 	if d.New == nil {
 		d.New = NewBuffer("")
 	}
-	d.watchNew(c)
+	d.watchTexts(c)
 	// A viewer made again while it shows, by a Dynamic, whose cleanup
 	// runs once the new one is made: it is this one's now.
 	d.mounts++
@@ -911,29 +914,38 @@ func (d *DiffState) followBuffers() {
 	if d.New == nil {
 		d.New = NewBuffer("")
 	}
+	if d.watched != [2]*Buffer{d.Old, d.New} {
+		d.watchTexts(d.c)
+	}
 	if ed := &d.eds[0]; ed.c != nil {
 		ed.setBuffer(d.Old)
 	}
-	if ed := &d.eds[1]; ed.c != nil && ed.view.buf != d.New {
-		d.watchNew(d.c)
+	if ed := &d.eds[1]; ed.c != nil {
 		ed.setBuffer(d.New)
 	}
 }
 
-// watchNew follows the edits of the new text: a large comparison runs
-// off the main thread for a window showing them, which draws again once
-// it is done.
-func (d *DiffState) watchNew(c *ui.Context) {
+// watchTexts follows the edits of both texts, as an edit of either changes
+// what both sides show, and a unified view has no editor of the old one. A
+// large comparison runs off the main thread for a window showing them,
+// which draws again once it is done.
+func (d *DiffState) watchTexts(c *ui.Context) {
 	if d.unwatch != nil {
 		d.unwatch()
 	}
-	d.unwatch = d.New.watch(func(bool) {
+	follow := func(bool) {
 		c.Post(func() {
 			if d.c != nil {
 				d.update()
 			}
 		})
-	})
+	}
+	d.watched = [2]*Buffer{d.Old, d.New}
+	unwatchOld, unwatchNew := d.Old.watch(follow), d.New.watch(follow)
+	d.unwatch = func() {
+		unwatchOld()
+		unwatchNew()
+	}
 }
 
 // update has the viewer show its state in the next frame: its sides

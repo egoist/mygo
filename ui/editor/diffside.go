@@ -129,11 +129,13 @@ func (s *diffSide) flaggedLook(ed *editor, st lineLook) lineLook {
 	return st
 }
 
-// hashDeleted hashes which of the deleted lines of b are flagged or
-// selected by their numbers: the row they are painted with paints again as
-// that changes.
+// hashDeleted hashes the texts and tokens the deleted lines of b show, and
+// which of them are flagged or selected by their numbers: the row they are
+// painted with paints again as that changes.
 func (s *diffSide) hashDeleted(h *hasher, b *block) {
 	d := s.d
+	h.int(int(d.model.version))
+	h.int(d.oldView.hlGen)
 	add := func(kind int, side DiffSide, first, last int) {
 		if first, last = max(first, b.from), min(last, b.to-1); side == DiffOld && first <= last {
 			h.int(kind)

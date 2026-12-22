@@ -248,7 +248,10 @@ type DiffState struct {
 	move          func(dx float32)
 	// told is the range and place of the divider assistive technology
 	// was last told (tellRange).
-	told    [3]float32
+	told [3]float32
+	// watched are the texts the viewer follows the edits of, until
+	// unwatch.
+	watched [2]*Buffer
 	unwatch func()
 	// mounts counts the viewer's mounts: a cleanup leaves the viewer to
 	// a mount made after its own.
