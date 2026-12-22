@@ -33,6 +33,9 @@ JavaScript package whose functions call them. The app uses the Go half with
   precompositions. It is all Go.
 - [SF Symbols](plugins/sfsymbols.md): Apple's SF Symbols for native UI on
   macOS, drawn by the system. It is all Go.
+- [Iconify](plugins/iconify.md): Iconify's 200,000 icons for native UI,
+  by name, bundled into the binary or downloaded as they show. It is all
+  Go.
 - [Automation](plugins/automation.md): a socket through which another
   process, an end-to-end test runner or an agent, drives the running app:
   its windows, the elements of their native UI, input, menus, scripts in

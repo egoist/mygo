@@ -179,6 +179,8 @@ components, from buttons to tables.
   of Lottie JSON that MyGo draws and plays.
 - [SF Symbols](plugins/sfsymbols.md): Apple's SF Symbols for native UI on
   macOS, drawn by the system.
+- [Iconify](plugins/iconify.md): Iconify's 200,000 icons for native UI,
+  by name.
 - [Automation](plugins/automation.md): drive a running app from another
   process, as end-to-end test runners and agents do: its windows,
   elements, input, menus and screenshots, and `mygo-automation`, its

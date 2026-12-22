@@ -95,6 +95,8 @@ go run ./examples/render                   # a video of native UI, drawn on the 
 go run ./plugins/automation/cmd/mygo-automation skills   # the automation CLI's guide, for agents driving an app
 go run ./cmd/mygo skills                  # the guides for agents the CLI serves to apps (cmd/mygo/skills)
 go run ./examples/sf-symbols               # the system's SF Symbols on macOS (plugins/sfsymbols)
+go run ./examples/iconify                  # Iconify's icons by name, bundled and downloaded (plugins/iconify)
+go generate ./examples/iconify             # bundle the icons an example names (plugins/iconify/cmd/iconify)
 go run ./cmd/mygo native build -target host examples/rust-native  # build a package's Rust/Zig library for go run and go test (cargo)
 go run ./cmd/mygo native build ./pkg       # its libraries for every platform, into mygo-plugin.json, ready to publish
 go generate ./plugins/terminal             # build libghostty-vt for every platform (with Zig), write Ghostty's themes
@@ -175,6 +177,12 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   (`LOTTIE_CORPUS`).
   The sfsymbols plugin is Go only too: on macOS it rasterizes the system's
   SF Symbols through purego, and elsewhere it has none (`Image` says so).
+  The iconify plugin is Go only too: Iconify's icons as `*ui.SVG`s for
+  `ui.Icon`, made from IconifyJSON as Iconify's `iconToSVG` makes them
+  (keep `TestSVG` matching it). Its `cmd/iconify` bundles the icons a
+  package names into it with `go generate`; others are downloaded from
+  Iconify's API as they show and kept on disk, and its tests serve the
+  API with `httptest`, never the network.
   The automation plugin is Go only too, gated with the inspector
   (`mygo_noinspector`): a socket (`MYGO_AUTOMATION`) through which
   other processes drive the app, reaching native UI only through
