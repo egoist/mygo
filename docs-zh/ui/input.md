@@ -197,7 +197,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
 
 - `Element.OnTouch(func(ui.Touch))` 接收落在元素或其子元素上的每根手指，带有 `ID`、`X`、`Y`、`StartX`、`StartY`、`Phase`（`TouchBegan`、`TouchMoved`、`TouchEnded`、`TouchCanceled`）、`Pressure` 以及接触面的 `Width`/`Height`（如有报告）。
 - `Element.OnLongPress(func())` 在手指静止按住元素时运行。
-- `Element.DragAxis(s.Horizontal | s.Vertical)` 让带 `OnPointer` 的元素沿一个轴认领触摸拖动，同时不妨碍外围滚动容器沿另一个轴滚动。
+- `Element.DragAxis(s.Horizontal | s.Vertical)` 让带 `OnPointer` 的元素沿一个轴认领触摸拖动，同时不妨碍外围滚动容器沿另一个轴滚动。鼠标从其内部可点击的元素上也能拖动它，该元素随后不会收到点击。
 - `Element.PullToRefresh(refreshing, fn)` 为滚动容器添加下拉刷新，拉过阈值时调用 `fn`，由 `refreshing`（`*ui.Signal[bool]`）跟踪完成。
 - `Element.KeyboardDismiss()` 在手指于元素内开始拖动时清除焦点并收起软键盘。
 

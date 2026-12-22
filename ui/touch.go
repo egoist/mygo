@@ -111,7 +111,9 @@ type touchExt struct {
 	onLongPress func()
 	// drags is the way its OnPointer follows a finger (DragAxis);
 	// onPinch hears two fingers pinch (OnPinch).
-	drags           panAxes
+	drags panAxes
+	// dragAxis says DragAxis gave drags, which a mouse then follows too.
+	dragAxis        bool
 	alwaysBounce    bool
 	keyboardDismiss bool
 	onPinch         func(Pinch)
@@ -133,10 +135,17 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 // pager's pages go across and a sheet down: on a touch screen a finger
 // moving that way on it, or on an element inside it that takes presses,
 // moves it rather than what scrolls around it, and one moving across it
-// scrolls that.
+// scrolls that. A mouse pressing an element inside it moves it too, once it
+// goes that way, unless that element follows the pointer itself, as a
+// slider or text to select: the element then hears no click.
 func (el Element) DragAxis(d style.Axis) Element {
 	if id := el.node(); id != 0 {
-		t := el.c.e.touchOf(id)
+		e := el.c.e
+		if e.dragAround == nil {
+			e.dragAround = e.mouseDragAround
+		}
+		t := e.touchOf(id)
+		t.dragAxis = true
 		t.drags = panY
 		if d == style.Horizontal {
 			t.drags = panX
@@ -1005,6 +1014,47 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 		}
 	}
 	return 0
+}
+
+// mouseDragAround has what drags (DragAxis) around the element a mouse
+// pressed take its press, as it does a finger's, once the pointer at p went
+// past the slop its way: a press goes to the innermost element that takes
+// it alone, as a list's row that clicks, which a row to swipe aside holds.
+func (e *engine) mouseDragAround(p Point) {
+	dx, dy := p.X-e.pressAt.X, p.Y-e.pressAt.Y
+	if e.pressBy == PointerTouch || math.Hypot(float64(dx), float64(dy)) < touchSlop {
+		return
+	}
+	e.pressSettled = true
+	if e.pressButton != 0 {
+		return
+	}
+	if xe := e.ext[e.pressed]; e.n(e.pressed).flags&flagTextInput != 0 ||
+		xe != nil && xe.onPointer != nil && (xe.fingerPans || xe.onClick == nil && xe.role != RoleButton) {
+		// It selects its text, or follows the pointer itself. A button's
+		// OnPointer only hears its press, as Material's ink.
+		return
+	}
+	axis, toward := panY, dy
+	if abs32(dx) > abs32(dy) {
+		axis, toward = panX, dx
+	}
+	at := e.pressAt
+	id := (&fingers{e: e}).dragAlong(at.X, at.Y, axis, toward)
+	if id == 0 || id == e.pressed || !e.ext[id].touch.dragAxis {
+		return
+	}
+	if g := e.gesture; g != nil {
+		for in := e.pressed; in != 0 && in != id; in = e.n(in).parent {
+			if g.lifts(in) {
+				return // a value to drag, which starts farther on
+			}
+		}
+	}
+	e.cancelPress(p)
+	e.pressed = id
+	e.setState(id, statePressed, true)
+	e.pointerTo(id, PointerPress, at, 0, 1)
 }
 
 // takesVerticalDrag reports whether a finger dragging vertically at x, y

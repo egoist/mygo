@@ -280,6 +280,11 @@ type engine struct {
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
+	// dragAround, set by the first DragAxis, has a mouse's press that
+	// moves go to what drags that way around the element pressed;
+	// pressSettled says the press moved past the slop, which decides it.
+	dragAround   func(Point)
+	pressSettled bool
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button), and pressMods the modifier keys
 	// held as it went down, which its click is made with.

@@ -404,7 +404,8 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
   element.
 - `Element.DragAxis(s.Horizontal | s.Vertical)` lets an `OnPointer`
   element claim touch drags along one axis without blocking an enclosing
-  scroll container along the other.
+  scroll container along the other. A mouse drags it too from an element
+  inside it that takes clicks, which then hears none.
 - `Element.PullToRefresh(refreshing, fn)` adds pull-to-refresh to a scroll
   container, calling `fn` when pulled past the threshold while
   `refreshing` (`*ui.Signal[bool]`) tracks completion.
