@@ -366,6 +366,12 @@ func (e *engine) setLanguage(tag string) {
 	e.text.SetLanguage(tag)
 	e.changed(e.localeSig)
 	e.tellLanguage(tag)
+	e.shapeAnew()
+}
+
+// shapeAnew has the next frame shape, lay out and draw every text anew,
+// as the fonts they draw in may be others.
+func (e *engine) shapeAnew() {
 	e.bumpTextStyle()
 	clear(e.tcache)
 	e.markAll(dirtyText | dirtyLayout | dirtyPaint)

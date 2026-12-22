@@ -132,6 +132,12 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	conn.Event = h.event
 	conn.ThemeChanged = func() {
 		h.uiFont()
+		// The text system is every window's: the first told of a new font
+		// changes it, and all lay out their text anew.
+		if gen := e.text.Generation(); gen != h.textGen {
+			h.textGen = gen
+			e.shapeAnew()
+		}
 		h.preferences()
 		e.systemTheme()
 	}
@@ -165,7 +171,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	h.preferences()
 	h.activeChanged()
 	e.text.SetLanguage(h.locale())
+	h.textGen = e.text.Generation()
 	h.direction()
+	h.watchFonts()
 	go text.Shared().Preload()
 	if h.preparesGPU() {
 		prepareGPU(conn.Surface, nil)
@@ -277,6 +285,9 @@ func currentConn() *surface.Conn {
 type windowHost struct {
 	conn *surface.Conn
 	e    *engine
+	// textGen is the text system's generation as the window last looked
+	// for a change of the interface font.
+	textGen uint64
 	// clock is a test's time, time.Now when nil.
 	clock func() time.Time
 	gpu   gpuRenderer
