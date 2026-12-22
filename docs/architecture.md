@@ -5064,7 +5064,10 @@ closed window is retained.
     put them; GTK's, at Pango's metrics rounded to whole pixels, as GSK
     fills the rectangles PangoRenderer gives it, the underline along a
     run's ink and advances, the strikethrough along its ink; dotted
-    underlines' dots on whole pixels.
+    underlines' dots on whole pixels. Plain text underlines in `ui`
+    (`ui/decorate.go`) also read Pango's font underline position and
+    thickness on Linux (`System.UnderlineMetrics`), so they sit on the
+    same pixels as GTK 4 labels.
     `LineStyle` overrides the font: a thickness (`DecorationThickness`)
     around the line's middle, and an underline's offset
     (`UnderlineOffset`, CSS's `text-underline-offset`), its top that many

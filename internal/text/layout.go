@@ -1842,6 +1842,31 @@ func (s *System) font(style Style) *Font {
 	return f
 }
 
+// UnderlineMetrics returns how far below the baseline the font of rune
+// from in l places its underline and how thick it draws it, in DIPs.
+// ok is false when the font does not carry underline metrics.
+func (s *System) UnderlineMetrics(l *Layout, from int) (below, thick float32, ok bool) {
+	if s == nil || l == nil {
+		return 0, 0, false
+	}
+	style := l.Params.Style
+	if l.Params.Spans != "" {
+		for _, sp := range DecodeSpans(l.Params.Spans) {
+			if from < sp.End {
+				style = sp.style(style)
+				break
+			}
+		}
+	}
+	s.mu.Lock()
+	f := s.font(style)
+	s.mu.Unlock()
+	if f == nil || f.underlineThick <= 0 {
+		return 0, 0, false
+	}
+	return -f.underlineTop, f.underlineThick, true
+}
+
 // lineMetrics are the vertical metrics of a style's lines.
 type lineMetrics struct {
 	ascent, descent, lineHeight float32
