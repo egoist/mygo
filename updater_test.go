@@ -611,7 +611,7 @@ esac
 	return logPath, func() [][]string {
 		b, _ := os.ReadFile(record)
 		var calls [][]string
-		for _, call := range strings.Split(string(b), "\x01") {
+		for call := range strings.SplitSeq(string(b), "\x01") {
 			if call != "" {
 				args := strings.Split(call, "\x00")
 				calls = append(calls, args[:len(args)-1])
@@ -762,7 +762,7 @@ func TestUpdateSwap(t *testing.T) {
 			t.Errorf("the log lacks %q:\n%s", step, log)
 		}
 	}
-	for _, line := range strings.Split(strings.TrimSpace(log), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(log), "\n") {
 		if _, err := time.Parse("2006-01-02 15:04:05", line[:min(len(line), 19)]); err != nil {
 			t.Errorf("a line of the log has no time: %q", line)
 		}
