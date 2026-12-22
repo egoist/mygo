@@ -79,10 +79,10 @@ func ParsePatch(text string) ([]FilePatch, error) {
 			if cur == nil || len(cur.Hunks) > 0 {
 				cur = start()
 			}
-			if a := patchName(line[4:], "a/"); a != "" || cur.OldName == "" {
+			if a, ok := patchName(line[4:], "a/"); ok || cur.OldName == "" {
 				cur.OldName = a
 			}
-			if b := patchName(strings.TrimSuffix(lines[i+1], "\r")[4:], "b/"); b != "" || cur.NewName == "" {
+			if b, ok := patchName(strings.TrimSuffix(lines[i+1], "\r")[4:], "b/"); ok || cur.NewName == "" {
 				cur.NewName = b
 			}
 			i++
@@ -171,18 +171,23 @@ func unquoteName(s string) string {
 }
 
 // patchName reads the name of a --- or +++ line, "" for /dev/null.
-func patchName(s, prefix string) string {
+// ok is true when the line gave a name or /dev/null.
+func patchName(s, prefix string) (string, bool) {
 	if i := strings.IndexByte(s, '\t'); i >= 0 {
 		s = s[:i]
 	}
 	s = strings.TrimSpace(s)
 	if s == "/dev/null" {
-		return ""
+		return "", true
+	}
+	if s == "" {
+		return "", false
 	}
 	if uq, err := strconv.Unquote(s); err == nil {
 		s = uq
 	}
-	return strings.TrimPrefix(s, prefix)
+	name := strings.TrimPrefix(s, prefix)
+	return name, name != ""
 }
 
 func parseHunkHeader(line string) (PatchHunk, error) {
