@@ -21,6 +21,8 @@ import android.os.IBinder
 import android.util.Base64
 import org.json.JSONObject
 
+private const val OPEN_APP = "dev.mygo.backgroundaudio.OPEN"
+
 private fun lifecycle(kind: String) {
     PluginHost.emit("backgroundaudio", "lifecycle", JSONObject().put("Kind", kind))
 }
@@ -67,6 +69,7 @@ class BackgroundAudioPlugin : MyGoPlugin {
 
     private fun openAppIntent(): PendingIntent {
         val open = Intent(context, MyGoActivity::class.java).apply {
+            action = OPEN_APP
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
