@@ -109,8 +109,10 @@ buffers again.
 ## Editing and review
 
 With `Editable: true`, the new side edits like a code editor while the diff
-updates on every keystroke. Cmd+F8 / Shift+Cmd+F8 (Alt+F5 / Shift+Alt+F5 off
-macOS) jump between changes, as does `GoToHunk`.
+updates on every keystroke. `EditableOriginal: true` makes the old side of a
+split view editable too, for a tool that compares two texts the user types in;
+a unified view keeps the old lines read-only. Cmd+F8 / Shift+Cmd+F8 (Alt+F5 /
+Shift+Alt+F5 off macOS) jump between changes, as does `GoToHunk`.
 
 - `HunkActions: true` shows Revert and Keep buttons on the hovered or active
   hunk (`Revert(i)` restores old lines in `New`; `Accept(i)` copies new lines

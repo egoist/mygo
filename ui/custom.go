@@ -12,10 +12,12 @@ import (
 // lines: Place puts each where it goes, made as they come into view and
 // removed as they leave it, while the elements around it lay out as they
 // do. It is a virtual container (virtual.go): Element.Relayout has it
-// place its children again, without laying anything else out.
+// place its children again, without laying anything else out unless its
+// ContentSize changed the size of an element sized by its content.
 type Placer interface {
 	// ContentSize returns the size of what the element holds, which an
-	// element sized by its content (Auto) takes, without placing it.
+	// element sized by its content (Auto) takes, without placing it. It
+	// is read again after each Place: call Relayout as it changes.
 	ContentSize() (w, h float32)
 	// Place places the element's children in its content box, w×h, with
 	// Element.Place, after its size changed or Relayout asked for it. It
@@ -30,8 +32,8 @@ type placer struct {
 	e  *engine
 	id nodeID
 	p  Placer
-	// h is the height of the content as last measured.
-	h float32
+	// w and h are the size of the content as last measured.
+	w, h float32
 	// follows says that Place read what shows of the element (Shown),
 	// which it last showed: the engine places again as that changes.
 	follows bool
@@ -40,7 +42,7 @@ type placer struct {
 
 func (pl *placer) contentSize() (float32, float32) {
 	w, h := pl.p.ContentSize()
-	pl.h = h
+	pl.w, pl.h = w, h
 	return w, h
 }
 
@@ -66,13 +68,18 @@ func (pl *placer) layout(full bool) {
 		defer func() { e.windowing = saved }()
 		pl.p.Place(w, h)
 	})
-	// An element as high as its content lays out again when placing it
-	// changed its height. It marks itself as the one placing, so that a
-	// virtual container around it that is placing its rows (a List) places
-	// them again (dirtyWindow) for the new height.
-	if n = e.n(pl.id); n.hpass != 0 {
-		if _, fixed := e.style(pl.id).Height.Resolve(inf); !fixed {
-			if _, ch := pl.p.ContentSize(); ch != pl.h {
+	// An element as wide or as high as its content, measured since it
+	// last laid out, lays out again when placing it (or what Relayout
+	// followed) changed the content's size: Relayout measures it again.
+	// It marks itself as the one placing, so that a virtual container
+	// around it that is placing its rows (a List) places them again
+	// (dirtyWindow) for the new size.
+	if n = e.n(pl.id); n.hpass != 0 || n.ipass != 0 {
+		ps := e.style(pl.id)
+		_, wFixed := ps.Width.Resolve(inf)
+		_, hFixed := ps.Height.Resolve(inf)
+		if wide, high := n.ipass != 0 && !wFixed, n.hpass != 0 && !hFixed; wide || high {
+			if cw, ch := pl.p.ContentSize(); wide && cw != pl.w || high && ch != pl.h {
 				saved := e.windowing
 				e.windowing = pl.id
 				e.mark(pl.id, dirtyLayout)
@@ -187,11 +194,24 @@ func (x *nodeExt) virtual() virtualLayout {
 }
 
 // Place puts the element at (x, y) in its parent's content box, w×h, and
-// lays out what is inside it: from a Placer's Place. An element that only
-// moves by whole device pixels replays what it painted, translated.
+// lays out what is inside it: from a Placer's Place. It places the
+// element's children, or elements deeper inside boxes it placed, as the
+// code editor places its lines in a box over all of it. Never a scroll
+// container's child, unless the container is the element placing: a
+// scroll view knows how far it scrolls by laying out what it holds
+// itself, and does not scroll over what was placed from outside; give
+// its child a Placer of its own. An element that only moves by whole
+// device pixels replays what it painted, translated.
 func (el Element) Place(x, y, w, h float32) {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if inspectorBuilt && e.windowing != 0 {
+			if p := e.flowParent(id); p != e.windowing && p != 0 {
+				if sx, sy := e.style(p).scrolls(); sx || sy {
+					inspectStrayPlace()
+				}
+			}
+		}
 		pst := e.style(e.n(id).parent)
 		l, t, _, _ := pst.edges()
 		e.place(id, l+x, t+y)
