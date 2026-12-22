@@ -235,7 +235,10 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	if sa.HasStates(m.p()) {
 		t.canonStates(m)
 	}
-	if n.app != 0 && t.valid(n.app) && t.get(n.app).equal(m) {
+	// n.app is still the first layer's own as the second is added
+	// (addLayer): kept, a binding changing that layer in place would change
+	// the merge too, which would then equal itself, never restyled.
+	if n.app != 0 && n.app != first && t.valid(n.app) && t.get(n.app).equal(m) {
 		if !reused {
 			t.unreserve(slot)
 		}
