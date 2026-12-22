@@ -72,6 +72,10 @@ const (
 	// blocking says a computation's loading boundary was told it waits
 	// for it (see hold).
 	blocking
+	// threw says a memo's last computation panicked, or that of a memo it
+	// read did as it was made sure up to date: what read it then failed
+	// with it, and hears of its next value though it is the one before.
+	threw
 )
 
 // unsettled are the statuses of a computation that waited or failed,
@@ -353,6 +357,9 @@ func (r *runtime) unsubscribe(l *link) {
 	if src.subs == nil && src.unwatched != nil {
 		src.unwatched()
 	}
+	if len(failedMemos) > 0 && src.kind == kindMemo {
+		settleUnread()
+	}
 }
 
 // saved is what a run of a node puts back as it ends.
@@ -433,10 +440,7 @@ func enqueue(n *node) {
 		return
 	}
 	n.flags |= queued
-	i := int(n.depth) + 1
-	if i < 0 {
-		i = 0
-	}
+	i := max(int(n.depth)+1, 0)
 	for len(rt.heads) <= i {
 		rt.heads = append(rt.heads, nil)
 		rt.tails = append(rt.tails, nil)
@@ -520,7 +524,11 @@ func refresh(m *node) {
 		changed := false
 		for l := m.deps; l != nil; l = l.nextDep {
 			if l.src.kind == kindMemo {
+				// threw stays if this panics, as m's readers then fail.
+				was := m.status & threw
+				m.status |= threw
 				refresh(l.src)
+				m.status = m.status&^threw | was
 			}
 			if l.version != l.src.version {
 				changed = true

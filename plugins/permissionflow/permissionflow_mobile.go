@@ -30,6 +30,8 @@ func call(ctx context.Context, method string, p Permission) (Status, error) {
 		return Granted, nil
 	case "denied":
 		return Denied, nil
+	case "restricted":
+		return Restricted, nil
 	case "notDetermined":
 		return NotDetermined, nil
 	}
@@ -46,8 +48,7 @@ func openSettings(p Permission) error {
 
 // nativeErr turns the native code's failures into the package's errors.
 func nativeErr(err error) error {
-	var n *mygo.NativeError
-	if errors.As(err, &n) {
+	if n, ok := errors.AsType[*mygo.NativeError](err); ok {
 		switch n.Code {
 		case "Unsupported":
 			return errors.ErrUnsupported

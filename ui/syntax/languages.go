@@ -3,6 +3,7 @@ package syntax
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -66,17 +67,13 @@ var templateHosts sync.Map
 func languageForBase(base string) *Language {
 	ext := strings.ToLower(path.Ext(base))
 	for _, l := range Languages() {
-		for _, f := range l.Filenames {
-			if f == base {
-				return l
-			}
+		if slices.Contains(l.Filenames, base) {
+			return l
 		}
 	}
 	for _, l := range Languages() {
-		for _, e := range l.Extensions {
-			if e == ext {
-				return l
-			}
+		if slices.Contains(l.Extensions, ext) {
+			return l
 		}
 	}
 	return nil
@@ -94,10 +91,8 @@ func LanguageForText(filename, text string) *Language {
 		return nil
 	}
 	for _, l := range Languages() {
-		for _, i := range l.Interpreters {
-			if i == name {
-				return l
-			}
+		if slices.Contains(l.Interpreters, name) {
+			return l
 		}
 	}
 	return nil
@@ -657,4 +652,20 @@ func makeLanguages() {
 	}
 	languageList = []*Language{goLang, javascript, typescript, json, python, rust, c, cpp, java, kotlin, scala, swift, dart, csharp,
 		shell, yaml, toml, sql, rLang, ruby, lua, php, css, html, erb, svelte, xml, markdown, diffLang, dockerfile, makefile, protobuf, graphql, zig, nix, jinja, hcl}
+	for _, l := range languageList {
+		switch t := l.Tokenizer.(type) {
+		case *lexer:
+			t.compile()
+		case *jsonLexer:
+			t.compile()
+		case *tomlLexer:
+			t.compile()
+		case *hclLexer:
+			t.compile()
+		case *templateLexer:
+			if lx, ok := t.code.(*lexer); ok {
+				lx.compile()
+			}
+		}
+	}
 }

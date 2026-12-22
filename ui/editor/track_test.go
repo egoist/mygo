@@ -282,3 +282,76 @@ func TestBindingsFollowProgrammaticStateChanges(t *testing.T) {
 		t.Fatalf("programmatic state changes reported owned writes: %v", w)
 	}
 }
+
+// Find selects its match, and a fold moves the caret out of the lines it
+// hides: bindings following the selection see both.
+func TestBindingsFollowFindAndFold(t *testing.T) {
+	st := &State{Buffer: NewBuffer("import (\n\t\"a\"\n\t\"b\"\n)\nfunc a() {\n\tx := 1\n}\none two\n")}
+	st.Buffer.SetLanguage(LanguageNamed("go"))
+	tt := ui.NewTester(func() {
+		ui.Column().Style(fillStyle).Children(func() {
+			View(st).Style(style.Width(style.Fill), style.Grow(1))
+			ui.Text(func() string {
+				s := st.Selection()
+				return fmt.Sprintf("sel %d-%d", s.Anchor, s.Head)
+			})
+		})
+	}, 500, 300)
+
+	st.Find("two")
+	tt.Frame()
+	if want := "sel 46-49"; !tt.HasText(want) {
+		t.Fatalf("after Find, status shows %q, want %q", tt.Texts(), want)
+	}
+
+	// The caret in the body goes to the end of the line folding it.
+	st.GoTo(Pos{Line: 5, Col: 2})
+	tt.Frame()
+	st.Fold(4)
+	tt.Frame()
+	if want := "sel 31-31"; !tt.HasText(want) {
+		t.Fatalf("after Fold, status shows %q, want %q", tt.Texts(), want)
+	}
+
+	st.GoTo(Pos{Line: 1, Col: 2})
+	tt.Frame()
+	st.FoldImports()
+	tt.Frame()
+	if want := "sel 8-8"; !tt.HasText(want) {
+		t.Fatalf("after FoldImports, status shows %q, want %q", tt.Texts(), want)
+	}
+
+	if w := tt.OwnedWrites(); len(w) > 0 {
+		t.Fatalf("find and fold reported owned writes: %v", w)
+	}
+}
+
+// A diff refreshed in a view body, as a viewer whose options follow the
+// view applies them, is not reported as writing a signal.
+func TestDiffRefreshInABody(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("one\n"), New: NewBuffer("two\n")}
+	show := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.DynamicOn(show.Get, func(on bool) {
+			if !on {
+				return
+			}
+			DiffView(d)
+			d.Refresh()
+			ui.Text(func() string {
+				added, deleted := d.Stats()
+				return fmt.Sprintf("+%d -%d", added, deleted)
+			})
+		})
+	}, 400, 200)
+	show.Set(false)
+	tt.Frame()
+	show.Set(true)
+	tt.Frame()
+	if !tt.HasText("+1 -1") {
+		t.Fatalf("the stats show %q", tt.Texts())
+	}
+	if w := tt.OwnedWrites(); len(w) > 0 {
+		t.Fatalf("the diff's own writes are reported: %v", w)
+	}
+}

@@ -32,6 +32,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/tsgen"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/protocol"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -39,6 +40,11 @@ import (
 var fb *fake.Backend
 
 func TestMain(m *testing.M) {
+	if len(os.Args) >= 3 && os.Args[1] == "--mygo-launch-helper" {
+		// Report the child's environment before the tests change it.
+		launchHelper(os.Args[2])
+		return
+	}
 	// The single instance tests keep their sockets and locks out of the
 	// user's runtime folder, in one that helper processes inherit.
 	var runtimeDir string
@@ -230,6 +236,27 @@ func TestWindowIgnoreMouseEvents(t *testing.T) {
 	if through.IgnoresMouseEvents() {
 		t.Error("a destroyed window says it ignores the mouse")
 	}
+}
+
+func TestWindowContentProtection(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
+	if fw.ContentProtected() {
+		t.Error("content protection is on by default")
+	}
+	w.SetContentProtection(true)
+	if !fw.ContentProtected() {
+		t.Error("content protection is false after SetContentProtection(true)")
+	}
+	w.SetContentProtection(false)
+	if fw.ContentProtected() {
+		t.Error("content protection is true after SetContentProtection(false)")
+	}
+
+	protected, pfw := testWindow(t, WindowOptions{ContentProtection: true})
+	if !pfw.ContentProtected() {
+		t.Error("the backend's window made with ContentProtection is not protected")
+	}
+	protected.Destroy()
 }
 
 func TestWindowDefaults(t *testing.T) {
@@ -769,10 +796,10 @@ func TestCallLoneSurrogate(t *testing.T) {
 
 func TestUntrustedOriginsCannotCall(t *testing.T) {
 	bindForTest(t, "Trust", &testService{})
-	if err := Protocol.Handle("trusted", http.NotFoundHandler()); err != nil {
+	if err := protocol.Handle("trusted", http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("trusted")
+	defer protocol.Unhandle("trusted")
 	_, fw := readyWindow(t, WindowOptions{Page: PageOptions{TrustedOrigins: []string{"https://partner.example"}}})
 	cases := []struct {
 		url string
@@ -1589,10 +1616,10 @@ func request(t *testing.T, fw *fake.Window, method, url string, body io.Reader) 
 }
 
 func TestProtocol(t *testing.T) {
-	if err := Protocol.Handle("http", http.NotFoundHandler()); err == nil {
+	if err := protocol.Handle("http", http.NotFoundHandler()); err == nil {
 		t.Error("registering http should fail")
 	}
-	if err := Protocol.Handle("Bad Scheme", http.NotFoundHandler()); err == nil {
+	if err := protocol.Handle("Bad Scheme", http.NotFoundHandler()); err == nil {
 		t.Error("invalid scheme should fail")
 	}
 	mux := http.NewServeMux()
@@ -1612,11 +1639,11 @@ func TestProtocol(t *testing.T) {
 		}
 	})
 	mux.HandleFunc("/panic", func(w http.ResponseWriter, r *http.Request) { panic("oops") })
-	if err := Protocol.Handle("test", mux); err != nil {
+	if err := protocol.Handle("test", mux); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("test")
-	if !Protocol.IsHandled("TEST") {
+	defer protocol.Unhandle("test")
+	if !protocol.IsHandled("TEST") {
 		t.Error("IsHandled should be case-insensitive")
 	}
 
@@ -1659,10 +1686,10 @@ func TestProtocolCORS(t *testing.T) {
 	mux.HandleFunc("/own", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "https://cdn.example.com")
 	})
-	if err := Protocol.Handle("assets", mux); err != nil {
+	if err := protocol.Handle("assets", mux); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("assets")
+	defer protocol.Unhandle("assets")
 	defer func(v bool) { schemeHosts = v }(schemeHosts)
 	schemeHosts = true // as on Windows
 	_, fw := testWindow(t, WindowOptions{Page: PageOptions{TrustedOrigins: []string{"https://app.example.com"}}})
@@ -1674,9 +1701,7 @@ func TestProtocolCORS(t *testing.T) {
 		if origin != "" {
 			h.Set("Origin", origin)
 		}
-		for k, v := range extra {
-			h[k] = v
-		}
+		maps.Copy(h, extra)
 		req := &platform.SchemeRequest{Context: context.Background(), Method: method, URL: "assets://localhost" + path, Header: h, Responder: rec}
 		onMain(func() { fw.H.SchemeRequest(req) })
 		select {
@@ -1766,7 +1791,7 @@ func TestProtocolBodyWriter(t *testing.T) {
 	const size = 640 << 10 // two and a half chunks
 	var written int
 	var writeErr error
-	if err := Protocol.HandleFunc("body", func(w http.ResponseWriter, r *http.Request) {
+	if err := protocol.HandleFunc("body", func(w http.ResponseWriter, r *http.Request) {
 		chunk := []byte(strings.Repeat("0123456789abcdef", 2048)) // 32 KiB
 		for written = 0; written < size; written += len(chunk) {
 			if _, writeErr = w.Write(chunk); writeErr != nil {
@@ -1776,7 +1801,7 @@ func TestProtocolBodyWriter(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("body")
+	defer protocol.Unhandle("body")
 	_, fw := testWindow(t, WindowOptions{})
 	serve := func(rec *bodyRecorder) {
 		t.Helper()
@@ -1864,13 +1889,13 @@ func TestFrontend(t *testing.T) {
 	}
 
 	// The app's own handler wins.
-	if err := Protocol.Handle("mygo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "own") })); err != nil {
+	if err := protocol.Handle("mygo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "own") })); err != nil {
 		t.Fatal(err)
 	}
 	if rec := request(t, fw, "GET", "mygo://localhost/app.js", nil); rec.body.String() != "own" {
 		t.Errorf("app handler: %q", rec.body.String())
 	}
-	Protocol.Unhandle("mygo")
+	protocol.Unhandle("mygo")
 
 	// During mygo dev, the dev server.
 	t.Setenv("MYGO_DEV_URL", "http://192.168.1.2:5173")
@@ -1898,10 +1923,10 @@ func TestFileServer(t *testing.T) {
 		"index.html":    {Data: []byte("<!doctype html>index")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	if err := Protocol.Handle("fs", FileServer(fsys)); err != nil {
+	if err := protocol.Handle("fs", protocol.FileServer(fsys)); err != nil {
 		t.Fatal(err)
 	}
-	defer Protocol.Unhandle("fs")
+	defer protocol.Unhandle("fs")
 	_, fw := testWindow(t, WindowOptions{})
 	for url, want := range map[string]string{
 		"fs://localhost/":              "<!doctype html>index",
@@ -2371,7 +2396,7 @@ func TestThemePreferencesAreReadOnce(t *testing.T) {
 		t.Fatalf("Preferences = %+v", p)
 	}
 	before := fb.PreferenceReads()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if p := Theme.Preferences(); p.Accent.R != 1 {
 			t.Fatalf("Preferences = %+v", p)
 		}
@@ -2489,12 +2514,15 @@ var needsAppCalls = []struct {
 	{"Shell.OpenExternal", func() { Shell.OpenExternal("https://example.com") }},
 	{"Shell.OpenPath", func() { Shell.OpenPath("/") }},
 	{"Shell.ShowItemInFolder", func() { Shell.ShowItemInFolder("/") }},
+	{"Shell.RevealItem", func() { Shell.RevealItem("/") }},
 	{"Shell.TrashItem", func() { Shell.TrashItem("/nonexistent") }},
 	{"Shell.Beep", func() { Shell.Beep() }},
 	{"Shell.FileIcon", func() { Shell.FileIcon("/", 16) }},
 	{"Shell.TypeIcon", func() { Shell.TypeIcon("pdf", 16) }},
 	{"Shell.InstalledApps", func() { Shell.InstalledApps() }},
 	{"Shell.LaunchApp", func() { Shell.LaunchApp(InstalledApp{Path: "/"}) }},
+	{"Shell.LaunchAppWithOptions", func() { Shell.LaunchAppWithOptions(InstalledApp{Path: "/"}, LaunchOptions{}) }},
+	{"Shell.LaunchExecutable", func() { Shell.LaunchExecutable("/", LaunchOptions{}) }},
 	{"Clipboard.ReadText", func() { Clipboard.ReadText() }},
 	{"Clipboard.WriteText", func() { Clipboard.WriteText("x") }},
 	{"Clipboard.ReadHTML", func() { Clipboard.ReadHTML() }},
@@ -2555,9 +2583,9 @@ func TestEndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	for mode, want := range map[string]string{
-		"fresh": "before true\nclose\nwill true\nquit\nended\n",
+		"fresh": "before true\nclose true\nwill true\nquit\nended\n",
 		// The quit ran the sequence; its loop had not stopped yet.
-		"quit": "before false\nclose\nwill false\nquit\nended\n",
+		"quit": "before false\nclose true\nwill false\nquit\nended\n",
 	} {
 		cmd := exec.Command(exe, "-test.run=^$")
 		cmd.Env = append(os.Environ(), "MYGO_TEST_END_SESSION="+mode)
@@ -2591,7 +2619,7 @@ func endSession(mode string) {
 	App.WhenReady(func() {
 		w := NewWindow(WindowOptions{})
 		w.OnClose(func(e *CloseEvent) {
-			fmt.Println("close")
+			fmt.Println("close", e.Quitting)
 			if mode == "fresh" {
 				e.PreventDefault()
 			}
@@ -2821,15 +2849,13 @@ func TestGlobalShortcutRegisterRace(t *testing.T) {
 	var bound, calls atomic.Int32
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			<-start
 			if err := GlobalShortcut.Register(acc, func() { calls.Add(1) }); err == nil {
 				bound.Add(1)
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

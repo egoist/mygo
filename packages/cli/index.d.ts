@@ -86,6 +86,8 @@ export interface Config {
   main?: string;
   /** Where `mygo build` writes the builds, one directory per platform (default: `dist`). */
   out?: string;
+  /** Where the browser app is served, e.g. `/` or `/app/` (default: relative URLs). */
+  webBasePath?: string;
   /**
    * Where `mygo generate` writes the TypeScript client (default:
    * `src/mygo.ts` when package.json at the project root depends on
@@ -275,16 +277,18 @@ export interface MacOSConfig {
   /** Notarizes the app and the disk image of production builds. */
   notarize?: NotarizeConfig;
   /**
-   * App extensions built apart, as a share extension built with Xcode, which
-   * the app carries in `Contents/PlugIns`, each signed with the app's identity
-   * before the app, keeping its entitlements. `mygo dev` leaves them out.
+   * App extensions and system extensions built apart, as a share extension
+   * or a Network Extension's content filter built with Xcode, which the app
+   * carries in `Contents/PlugIns` and `Contents/Library/SystemExtensions`,
+   * each signed with the app's identity before the app, keeping its
+   * entitlements. `mygo dev` leaves them out.
    */
   extensions?: MacOSExtension[];
 }
 
-/** A prebuilt app extension of the macOS app. */
+/** A prebuilt app extension or system extension of the macOS app. */
 export interface MacOSExtension {
-  /** The `.appex`, signed with its own entitlements, which hold the App Sandbox, and whose identifier starts with the app's and a dot, as `com.example.app.share`. */
+  /** The `.appex` or the `.systemextension`, signed with its own entitlements (an app extension's hold the App Sandbox, a system extension's are those its embedded provisioning profile grants), and whose identifier starts with the app's and a dot, as `com.example.app.share`. */
   path: string;
 }
 
@@ -298,6 +302,11 @@ export interface NotarizeConfig {
 
 /** Windows packaging. */
 export interface WindowsConfig {
+  /**
+   * An .ico for the executable and installer in place of the one rendered
+   * from icon. The development app uses its -dev sibling when it exists.
+   */
+  icon?: string;
   /**
    * The name Windows shows the app by: its shortcuts, its entry in
    * Settings > Apps, the installer's title and the executable's product
@@ -385,16 +394,17 @@ export interface IOSConfig {
   /** The app's `UIBackgroundModes`, as `audio`, `fetch` or `remote-notification`, with those its plugins ask for. */
   backgroundModes?: string[];
   /**
-   * App extensions built apart, as a Network Extension's packet tunnel built
-   * with Xcode, which the app carries in `PlugIns/`, each signed with its own
-   * provisioning profile before the app.
+   * App extensions built apart, as a WidgetKit widget, a Live Activity's
+   * widget or a Network Extension's packet tunnel built with Xcode, which
+   * the app carries in `PlugIns/`, each signed with its own provisioning
+   * profile before the app.
    */
   extensions?: IOSExtension[];
 }
 
 /** A prebuilt app extension of the iOS app. */
 export interface IOSExtension {
-  /** The `.appex`, whose identifier starts with the app's and a dot, as `com.example.app.tunnel`. */
+  /** The `.appex`, whose identifier starts with the app's and a dot, as `com.example.app.tunnel` or `com.example.app.widget`. */
   path: string;
   /** The profile to sign it with for `distribution`: its name, UUID or the path of a `.mobileprovision` (default: the installed profile that best fits its identifier and the distribution, with the app's certificate). */
   provisioningProfile?: string;
