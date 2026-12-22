@@ -265,7 +265,8 @@ type WindowOptions struct {
 	// the window closes and when the app quits. A window created with the
 	// same key, for example at the next launch, gets them back as long as
 	// it would show on a connected display: they override X, Y, Position,
-	// Width, Height, UseContentSize, Maximized and FullScreen.
+	// Width, Height, Maximized and FullScreen. With UseContentSize, the
+	// size limits are still the page area's.
 	// App.ClearWindowStates forgets them.
 	StateKey string
 
@@ -824,6 +825,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		Height:             or(o.Height, 600),
 		Center:             center,
 		UseContentSize:     o.UseContentSize,
+		ContentLimits:      o.UseContentSize,
 		MinSize:            platform.Size{Width: o.MinWidth, Height: o.MinHeight},
 		MaxSize:            platform.Size{Width: o.MaxWidth, Height: o.MaxHeight},
 		Resizable:          !o.DisableResize,

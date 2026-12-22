@@ -86,7 +86,7 @@ app.win = mygo.NewWindow(mygo.WindowOptions{Content: ui.View(func() {
 
 ## 记住窗口的位置
 
-带有 `StateKey` 时，窗口会在用户数据目录的 `window-state.json` 中记住自己的位置、尺寸以及最大化和全屏状态，该文件在窗口关闭和应用退出时写入。下一个用相同键创建的窗口（例如下次启动时）会取回这些状态，只要它会显示在某个已连接的显示器上、不大于该显示器的工作区，且标题栏位于工作区之内。它们会覆盖 `X`、`Y`、`Width`、`Height`、`UseContentSize`、`Maximized` 和 `FullScreen`，这些仍是首次启动的默认值。每种窗口用各自的键：`"main"`、`"preferences"`。
+带有 `StateKey` 时，窗口会在用户数据目录的 `window-state.json` 中记住自己的位置、尺寸以及最大化和全屏状态，该文件在窗口关闭和应用退出时写入。下一个用相同键创建的窗口（例如下次启动时）会取回这些状态，只要它会显示在某个已连接的显示器上、不大于该显示器的工作区，且标题栏位于工作区之内。它们会覆盖 `X`、`Y`、`Width`、`Height`、`Maximized` 和 `FullScreen`，这些仍是首次启动的默认值。尺寸限制在每次启动时都有效，使用 `UseContentSize` 时限制的是页面区域。每种窗口用各自的键：`"main"`、`"preferences"`。
 
 在 Windows 上，状态还会以屏幕像素保存窗口的边界（`PixelX`、`PixelY`、`PixelWidth`、`PixelHeight`）：各显示器的缩放不同时，窗口在 DIP 中的位置会随缩放变化，而早期版本的状态无法区分这些显示器。
 

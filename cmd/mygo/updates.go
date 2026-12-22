@@ -166,7 +166,8 @@ func (c *Config) updateFile(name string, latest bool) string {
 }
 
 // updateFlags are the -ldflags that point the build for target at its
-// manifest.
+// manifest, and tell a Linux build that its releases have an AppImage, which
+// it updates itself from when it runs as one.
 func updateFlags(c *Config, target string) string {
 	if c.Updates == nil {
 		return ""
@@ -176,6 +177,9 @@ func updateFlags(c *Config, target string) string {
 		" -X github.com/egoist/mygo.packageUpdateTarget=" + target
 	if len(c.Updates.PublicKeys) > 0 {
 		flags += " -X " + ldflagsQuote("github.com/egoist/mygo.packageUpdateKeys="+pq.FormatKeys(c.Updates.PublicKeys))
+	}
+	if goarch, ok := strings.CutPrefix(target, "linux-"); ok && appImageArch[goarch] != "" && c.Linux.builds("appimage") {
+		flags += " -X github.com/egoist/mygo.packageAppImage=1"
 	}
 	return flags
 }
@@ -293,9 +297,10 @@ func (c *Config) releaseNotes() (string, []update.ReleaseNote, error) {
 // writeArchive archives the entries of stage, the app of target: updates
 // install the archive, and Linux users extract it (install.sh). With
 // updates and their signing key, it signs the archive, makes delta updates
-// from earlier versions and writes the manifest. It returns the files
-// written, none but on Linux without the key.
-func writeArchive(c *Config, stage, target string, entries []string) ([]string, error) {
+// from earlier versions and writes the manifest, which names appImage too,
+// the app as an AppImage, when it is not "". It returns the files written,
+// none but on Linux without the key.
+func writeArchive(c *Config, stage, target string, entries []string, appImage string) ([]string, error) {
 	var key *signingKeys
 	if c.Updates != nil {
 		var err error
@@ -342,6 +347,20 @@ func writeArchive(c *Config, stage, target string, entries []string) ([]string, 
 		Signature:  sig,
 		Signature2: sig2,
 		Signatures: sigs,
+	}
+	if appImage != "" {
+		file := update.File{App: c.Identifier, Kind: "appimage", Target: target, Version: c.Version}
+		size, sig, sig2, sigs, err := signFile(appImage, key, file)
+		if err != nil {
+			return nil, err
+		}
+		m.AppImage = &update.Image{
+			URL:        c.updateFile(filepath.Base(appImage), false),
+			Size:       size,
+			Signature:  sig,
+			Signature2: sig2,
+			Signatures: sigs,
+		}
 	}
 	files := []string{archive}
 	if n := c.Updates.deltas(); n > 0 {
@@ -458,6 +477,27 @@ func writeSigned(path string, keys *signingKeys, file update.File, write func(io
 		return 0, "", "", nil, err
 	}
 	return info.Size(), update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), sigs, nil
+}
+
+// signFile returns the size and signatures of the file at path: that of
+// its digest, that of its statement and those of its statement with the
+// post-quantum keys.
+func signFile(path string, keys *signingKeys, file update.File) (size int64, sig, sig2 string, sigs []update.Signature, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, "", "", nil, err
+	}
+	defer f.Close()
+	sum := sha256.New()
+	n, err := io.Copy(sum, f)
+	if err != nil {
+		return 0, "", "", nil, err
+	}
+	digest := sum.Sum(nil)
+	if sigs, err = pq.SignFile(keys.pq, file, digest); err != nil {
+		return 0, "", "", nil, err
+	}
+	return n, update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), sigs, nil
 }
 
 // writeDeltas makes delta updates to the app of target in stage from the

@@ -846,6 +846,21 @@ func (e *pangoEngine) heights(font uintptr) (capHeight, xHeight float32) {
 	return get(hbTag("cpht")), get(hbTag("xhgt"))
 }
 
+// faceKey returns HarfBuzz's face of f, which Pango shares between the
+// fonts it makes of one face (faceKeyer), or 0.
+func (e *pangoEngine) faceKey(f *Font) uintptr {
+	l := &pangoLib
+	if f.native == 0 || l.fontGetHBFont == 0 || l.hbFontGetFace == 0 {
+		return 0
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, f.native)
+	if hb == 0 {
+		return 0
+	}
+	face, _, _ := purego.SyscallN(l.hbFontGetFace, hb)
+	return face
+}
+
 // fontTable returns a copy of f's table tagged tag, nil if it has none
 // (tableReader), from HarfBuzz's face of it.
 func (e *pangoEngine) fontTable(f *Font, tag uint32) []byte {
@@ -1492,7 +1507,10 @@ func (e *pangoEngine) positions(*Font, float32, bool) (int, bool) {
 // advances of the run, a strikethrough along its ink.
 func (e *pangoEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := r.baseline() * s
+	if e.hintMetrics {
+		base = e.baseline(base)
+	}
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		ink0, ink1 := float32(math.MaxFloat32), float32(-math.MaxFloat32)

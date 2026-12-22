@@ -521,3 +521,55 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 		t.Errorf("Cancel at 14 px measures %v×%v once metrics are unhinted again", w2, h2)
 	}
 }
+
+// UnderlineMetrics returns Pango's font underline position and thickness
+// for a layout or span, and Decorate rounds (baseline + below)*scale once
+// under unhinted metrics so strokes match GTK 4 labels without double
+// rounding.
+func TestUnderlineMetricsAndDecorate(t *testing.T) {
+	const family = "MyGo Test Underline"
+	s := newSystem()
+	if err := s.RegisterFont(goregular.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	for _, sz := range []float32{11, 14, 16, 20, 24, 28} {
+		l := s.Layout(Params{Text: "Hxg Cancel Settings", Style: Style{Size: sz, Family: family}})
+		below, thick, ok := s.UnderlineMetrics(l, 0)
+		if !ok || below <= 0 || thick <= 0 {
+			t.Fatalf("size %v: UnderlineMetrics = (%v, %v, %v)", sz, below, thick, ok)
+		}
+		for _, scale := range []float32{1, 2} {
+			st := s.Decorate(l, 0, 0, len(l.Lines[0].Glyphs), 0, 0, scale, Underline, LineStyle{})
+			if len(st) != 1 {
+				t.Fatalf("size %v scale %v: %d strokes", sz, scale, len(st))
+			}
+			wantTop := float32(math.Round(float64((l.Lines[0].Baseline + below) * scale)))
+			wantH := max(float32(math.Round(float64(thick*scale))), 1)
+			if st[0].Top != wantTop || st[0].Bottom-st[0].Top != wantH {
+				t.Errorf("size %v scale %v: stroke [%v..%v], want [%v..%v]",
+					sz, scale, st[0].Top, st[0].Bottom, wantTop, wantTop+wantH)
+			}
+		}
+	}
+	// A span with a larger font size resolves to that span's underline metrics.
+	spans := EncodeSpans([]Span{{End: 6}, {End: 9, Size: 28}})
+	ls := s.Layout(Params{Text: "small BIG", Style: Style{Size: 14, Family: family}, Spans: spans})
+	b0, t0, ok0 := s.UnderlineMetrics(ls, 0)
+	b1, t1, ok1 := s.UnderlineMetrics(ls, 6)
+	if !ok0 || !ok1 || b1 <= b0 || t1 <= t0 {
+		t.Errorf("span metrics: small=(%v,%v,%v), big=(%v,%v,%v)", b0, t0, ok0, b1, t1, ok1)
+	}
+	// With hinted metrics, Decorate keeps whole-pixel alignment from the
+	// floored baseline.
+	s.SetFontRendering("gray", "slight", "", true)
+	lh := s.Layout(Params{Text: "Hxg Cancel Settings", Style: Style{Size: 14, Family: family}})
+	bh, th, okh := s.UnderlineMetrics(lh, 0)
+	if !okh || bh <= 0 || th <= 0 {
+		t.Fatalf("hinted UnderlineMetrics = (%v, %v, %v)", bh, th, okh)
+	}
+	sth := s.Decorate(lh, 0, 0, len(lh.Lines[0].Glyphs), 0, 0, 2, Underline, LineStyle{})
+	wantTop := float32(math.Round(float64(s.Baseline(lh.Lines[0].Baseline*2) + bh*2)))
+	if len(sth) != 1 || sth[0].Top != wantTop {
+		t.Errorf("hinted stroke %+v, want top %v", sth, wantTop)
+	}
+}

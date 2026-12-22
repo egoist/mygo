@@ -458,9 +458,14 @@ type WindowOptions struct {
 	X, Y           int
 	Width, Height  int
 	Center         bool
-	UseContentSize bool
+	UseContentSize bool // Width and Height are the content's, not the frame's
 	MinSize        Size
 	MaxSize        Size
+	// ContentLimits makes MinSize and MaxSize, and the limits
+	// SetMinimumSize and SetMaximumSize give later, bound the content
+	// rather than the frame: what the app asked for with UseContentSize,
+	// which a window restored to its frame's size no longer has.
+	ContentLimits bool
 	// StateBounds is the window's restored normal rectangle in the
 	// screen's pixels, set by WindowStateBackend. It overrides X, Y,
 	// Width and Height.

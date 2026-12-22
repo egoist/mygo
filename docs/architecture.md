@@ -144,11 +144,13 @@ framework safely. Read it before changing anything under `internal/`.
 │                       automation, a socket other processes drive the
 │                       app through, for end-to-end tests, with its
 │                       command line client for agents
-│                       (automation/cmd/mygo-automation), and
+│                       (automation/cmd/mygo-automation),
 │                       permissionflow, the system's permissions and a
 │                       guide to System Settings, after PermissionFlow,
-│                       and render, videos of native UI drawn on the GPU
-│                       and encoded with the system's encoders
+│                       render, videos of native UI drawn on the GPU
+│                       and encoded with the system's encoders, and
+│                       screencapture, screenshots and recordings
+│                       of displays and windows
 ├── ui/                 native UI: views, layout, widgets, text editing, Tester;
 │                       ui/chart: charts without a look, on ui's public API;
 │                       ui/editor: the code editor and the diff viewer;
@@ -181,6 +183,7 @@ framework safely. Read it before changing anything under `internal/`.
 │                       with controls over it); permissionflow
 │                       (the permissions, asked for and guided to);
 │                       render (a promo video of native UI, and its preview);
+│                       screencapture (a display or a window, taken);
 │                       native-module (native modules in Swift, called from native UI);
 │                       rust-native (a Rust crate the CLI builds, called
 │                       through ffi)
@@ -2685,7 +2688,16 @@ as in Tauri:
   without a list stay, and so does the running executable. Deltas never
   make the list from the installed one, which the updater rewrote.
   `App.Relaunch` then starts the new version from the path the app
-  started from. Development builds are never updated. Delta updates work
+  started from. An app running as an AppImage (`APPIMAGE`, in a build
+  with `packageAppImage`) replaces the AppImage instead, whose mounted
+  image cannot be written: `installAppImage` downloads the manifest's
+  `appImage` next to it, checks its size and signatures (kind
+  `appimage`, with `Signature2` and post-quantum `Signatures`), keeps
+  the previous AppImage beside it in `previousDir` for rollback and
+  renames the new one onto the file, through a link the app was started
+  by; `Check` offers no release without a signed one, and `Relaunch`
+  and rollback's `startRestored` start the AppImage, not the
+  executable in the mount, which goes when the app exits. Development builds are never updated. Delta updates work
   as Sparkle's (`internal/update/delta.go`): `mygo build` fetches the
   published manifest of the target, downloads the archives of up to
   `updates.deltas` versions (that manifest's, and those it lists as
@@ -4332,15 +4344,16 @@ closed window is retained.
   layers whose nodes have `Exit` transitions stay briefly as inert `ghost`
   layers (`layerNoInput`) until their exit finishes.
 - **Video of the system's media framework** (`ui/video`,
-  `ui/video.go`, `internal/media`, `scene.Surface`). A
-  `media.Engine` plays one video: AVFoundation's `AVPlayer` with an
+  `ui/video.go`, `ui.VideoEngine`, `scene.Surface`). A `VideoEngine`, which
+  package `ui` defines in `ui/video_engine.go` and `ui/video` implements,
+  plays one video: AVFoundation's `AVPlayer` with an
   `AVPlayerItemVideoOutput` on macOS, Media Foundation's `IMFMediaEngine`
   in frame-server mode on Windows, GStreamer's `playbin` with an `appsink`
   on Linux, a video element in browsers, each reached without cgo
   (purego, COM vtables through `syscall`, `syscall/js`) and loaded with
   the first video opened. The engine decodes, plays the sound and keeps
   the clock; `VideoPlayer` (`videoEngine`) asks it, as each frame builds,
-  for the picture due at the frame's time (`Engine.Frame`) and shows it
+  for the picture due at the frame's time (`Frame`) and shows it
   in its bitmap as a `scene.Surface` (`Bitmap.showPicture`), which
   renderers sample where the decoder left it: Metal wraps a
   `CVPixelBuffer`'s IOSurface planes with a `CVMetalTextureCache` and
@@ -4371,7 +4384,7 @@ closed window is retained.
   of planes. The
   window asks for the next picture with `After` at the engine's interval,
   or an engine that knows when one comes (GStreamer's appsink, the
-  element's `requestVideoFrameCallback`) wakes it (`Engine.SetWake`),
+  element's `requestVideoFrameCallback`) wakes it (`SetWake`),
   as it does for a change of state and for the first picture, though
   `Frame` is what makes AVFoundation's ready: its goroutine wakes the
   window once the output has a picture, for nothing else may build a
@@ -4388,8 +4401,9 @@ closed window is retained.
   `platform.PictureInPictureSurface`. The player calls it only after the
   app calls `TogglePictureInPicture` or
   `SetPictureInPictureAutomatically`. An engine that plays with a player
-  object of the system's media framework implements `media.NativePlayer`,
-  which returns the `AVPlayer`, the `IMFMediaEngine` or the `playbin`, as
+  object of the system's media framework implements `NativePlayer() uintptr`
+  (`videoNativePlayer`), which returns the `AVPlayer`, the `IMFMediaEngine`
+  or the `playbin`, as
   `VideoPlayer.NativePlayer` gives it to apps. Where the window has such a
   surface (iOS), the player hands it that pointer with the frame of the
   element showing the video. After each frame, the
@@ -4407,7 +4421,7 @@ closed window is retained.
   AVFoundation engine treats rate changes it did not make as the system's
   plays and pauses, as picture in picture's buttons, a call or lost
   headphones make, and the player reads them each time it moves the video
-  on (`media.Follower`). The engine sets the player's `defaultRate`
+  on (`videoFollower`). The engine sets the player's `defaultRate`
   to the app's rate, so the system's play button keeps it. A muted video
   keeps playing while the app is out of sight. As the app goes to the
   background, the host takes the player off each layer not in picture in
@@ -5062,7 +5076,10 @@ closed window is retained.
     put them; GTK's, at Pango's metrics rounded to whole pixels, as GSK
     fills the rectangles PangoRenderer gives it, the underline along a
     run's ink and advances, the strikethrough along its ink; dotted
-    underlines' dots on whole pixels.
+    underlines' dots on whole pixels. Plain text underlines in `ui`
+    (`ui/decorate.go`) also read Pango's font underline position and
+    thickness on Linux (`System.UnderlineMetrics`), so they sit on the
+    same pixels as GTK 4 labels.
     `LineStyle` overrides the font: a thickness (`DecorationThickness`)
     around the line's middle, and an underline's offset
     (`UnderlineOffset`, CSS's `text-underline-offset`), its top that many
@@ -6607,8 +6624,18 @@ make it work, and phones a fourth:
   depends on what they depend on and recommends what they recommend,
   and every app recommends the system keyring. Every
   value is quoted for the shell, and `-upload` leaves it out (`uploads`
-  takes only known kinds). `linux.formats` chooses which of the three
-  packages a build writes (`writeLinuxPackages`), all by default; the
+  takes only known kinds). With `appimage` in `linux.formats`, amd64 and
+  arm64 also get an AppImage (`appimage.go`): the static runtime of
+  AppImage/type2-runtime, downloaded into the cache and pinned by its
+  SHA-256 (`appImageRuntime`), followed by a SquashFS image written in
+  pure Go (`internal/squashfs`, zstd, without fragments; tests read it
+  back with `internal/squashfs/squashfstest`) of the app's directory, an
+  `AppRun` script that runs the executable by its path, so that its
+  WM_CLASS is the executable's, `.DirIcon` and the hicolor icons.
+  It is written before the archive, whose manifest names it signed
+  (`appImage`), and Linux builds of such apps get
+  `packageAppImage=1`. `linux.formats` chooses which packages a build
+  writes (`writeLinuxPackages`), all but the AppImage by default; the
   archive is always written. Packages hold the same files as
   the update archive; apps installed by a package manager do not update
   themselves (`Updater.Enabled` checks that the app can write where it is
@@ -6678,7 +6705,7 @@ Native library and shader generation commands are listed in [AGENTS.md](../AGENT
 | generator | `go test ./internal/tsgen` | TS output, json/v2 rules, source lookup; type-checks the output with `tsc` when `bun install` was run |
 | CLI | `go test ./cmd/mygo` | config, Info.plist, icons, universal binaries, template, dev launch/ready/stop (the test binary plays the app), watcher and `go list` inputs, the console's output (replayed as a terminal shows it), resources (platform directories, universal pairs, exclusions, staging, conflicts, dev placement; builds for every OS), frontend embedding (compiles an app with the overlay), `.DS_Store` against a dmgbuild golden file, a real DMG (`hdiutil`); builds and tools are skipped with `-short` |
 | runtime | `bun run test` | the injected runtime, `mygo-runtime` and the plugins' packages (against a fake Go side on the real runtime, `plugins/fake-go.ts`) |
-| plugins | `go test ./plugins/...` | the fetch plugin against `httptest` servers, the WebSocket client against a test server (ordering, fragments, pings, closing handshakes); the terminal's binding of libghostty-vt (layouts, rendering, encoders, selections), its pseudo-terminals, and its view through `Tester` with real shells: typing, keys as programs ask, input methods, mouse reports, selecting and copying, pasting, scrollback, exits (the library is downloaded, or named by `MYGO_GHOSTTY_VT`; `-short` skips them); the automation plugin's protocol (requests, errors, elements as JSON, input events) against a fake app, and its socket (mode, stale and taken paths); `mygo-automation` (`go test ./internal/automationcli ./plugins/automation/cmd/...`): lines, refs and their staleness, diffs, sessions, and its commands against a fake socket; `skills` printing `SKILL.md` as it is |
+| plugins | `go test ./plugins/...` | the fetch plugin against `httptest` servers, the WebSocket client against a test server (ordering, fragments, pings, closing handshakes); the terminal's binding of libghostty-vt (layouts, rendering, encoders, selections), its pseudo-terminals, and its view through `Tester` with real shells: typing, keys as programs ask, input methods, mouse reports, selecting and copying, pasting, scrollback, exits (the library is downloaded, or named by `MYGO_GHOSTTY_VT`; `-short` skips them); the automation plugin's protocol (requests, errors, elements as JSON, input events) against a fake app, and its socket (mode, stale and taken paths); `mygo-automation` (`go test ./internal/automationcli ./plugins/automation/cmd/...`): lines, refs and their staleness, diffs, sessions, and its commands against a fake socket; `skills` printing `SKILL.md` as it is; the screen capture plugin's recordings (pixel orders, the frame rate on a clock the test moves, dropping the oldest frame, stopping), its SPA pods for PipeWire, and the bounds of windows on Windows, through the backend's DIPs on displays of different scales, and with `MYGO_SCREENCAPTURE=1` real captures |
 | native UI | `go test ./ui ./internal/text ./internal/scene ./internal/raster ./internal/svg ./internal/gpu/...` | the GPU renderers against the CPU renderer (Direct3D on Windows, Metal on macOS, OpenGL on Linux); views through `Tester`: input, focus, editing, lists, overlays, frames that fill the glyph atlas; text layout and caret geometry; atlas zones and repacking; the CPU renderer against its formulas; SVG parsing and drawing, with `FuzzParse`; `go test -run '^$' -bench . ./ui` times a frame |
 | GUI | `MYGO_E2E=1 go test ./internal/e2e` | the real backend: an app driven from another process through `plugins/automation`, and with `mygo-automation`'s commands, IPC, channels, protocol, Eval, geometry, capture, menus, window.open, native UI (frames, clicks, input methods replacing typed text, file drops, assistive technology reading and acting; on macOS typing, skipped while an input method is selected, and composing; on Linux, assistive technology reading over AT-SPI and setting a range's value, as GTK lets it act on nothing else); on Windows too (a GitHub Actions `windows-latest` runner has WebView2) |
 
