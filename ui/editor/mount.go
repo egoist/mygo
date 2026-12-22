@@ -66,6 +66,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	ed.texts = l10n.In(c.Locale())
 	// The theme as the editor is made, which followOptions follows.
 	ed.uiTheme = ui.Untrack(c.Theme)
+	ed.windowTheme = ed.uiTheme
 	ed.init(buf, opts(), ed.uiTheme)
 	ed.sync()
 	ed.rows = map[int]*rowNode{}
@@ -608,9 +609,14 @@ func (ed *editor) followOptions() {
 	if ed.c == nil {
 		return
 	}
+	// uiTheme is not the window's while it is drawn inactive, but the copy
+	// of it with its accent faded (followTheme).
 	t := ed.c.Theme()
-	if t != ed.uiTheme || ed.o.theme != ed.themeOpt || ed.theme == nil {
-		ed.uiTheme, ed.themeOpt = t, ed.o.theme
+	if t != ed.windowTheme || ed.o.theme != ed.themeOpt || ed.theme == nil {
+		if t != ed.windowTheme {
+			ed.windowTheme, ed.uiTheme = t, t
+		}
+		ed.themeOpt = ed.o.theme
 		ed.theme = ed.o.theme.resolve(ed.uiTheme)
 		ed.view.setTheme(ed.theme)
 		ed.lookGen++

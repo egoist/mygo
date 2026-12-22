@@ -310,6 +310,7 @@ type editor struct {
 	// focusHook hears the editor take the focus and lose it: a diff's.
 	focusHook      func(on bool)
 	uiTheme        *ui.Theme
+	windowTheme    *ui.Theme // the window's as followOptions saw it last
 	root, content  ui.Element
 	lines, elemBox ui.Element
 	overlay        ui.Element
