@@ -438,6 +438,39 @@ func TestSharedViewCopyMarkdown(t *testing.T) {
 	}
 }
 
+// A selection from or to the description an image shows in its place,
+// before it loads or when it can't, copies as Markdown with the image.
+func TestCopyMarkdownImageDescription(t *testing.T) {
+	src := "before **bold**\n\n![a photo](x.png)\n![](y.png)\n\nafter **strong**\n\n- ![listed](z.png)\n"
+	tt := ui.NewTester(func() { View(src, nil) }, 600, 400)
+	at := func(text string, end bool) ui.Point {
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("%q does not show", text)
+		}
+		if end {
+			return ui.Point{X: r.X + r.W - 1, Y: r.Y + r.H/2}
+		}
+		return ui.Point{X: r.X + 1, Y: r.Y + r.H/2}
+	}
+	for _, c := range []struct{ from, to, want string }{
+		{"a photo", "after strong", "![a photo](x.png)\n![](y.png)\n\nafter **strong**"},
+		{"before bold", "a photo", "before **bold**\n\n![a photo](x.png)"},
+		{"before bold", "after strong", "before **bold**\n\n![a photo](x.png)\n![](y.png)\n\nafter **strong**"},
+		{"a photo", "a photo", "![a photo](x.png)"},
+		{"Image", "Image", "![](y.png)"},
+		{"Image", "after strong", "![](y.png)\n\nafter **strong**"},
+		{"before bold", "listed", "before **bold**\n\n![a photo](x.png)\n![](y.png)\n\nafter **strong**\n\n- ![listed](z.png)"},
+		{"listed", "listed", "- ![listed](z.png)"},
+	} {
+		tt.Drag(at(c.from, false), at(c.to, true))
+		tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+		if got := tt.Clipboard(); got != c.want {
+			t.Errorf("from %q to %q copied as Markdown %q, want %q", c.from, c.to, got, c.want)
+		}
+	}
+}
+
 // A selection containing the inner view whole, and one from the outer
 // view's text into the middle of the inner's, whose link it completes.
 func TestSharedViewCopyMarkdownParts(t *testing.T) {

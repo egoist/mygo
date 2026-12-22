@@ -21,20 +21,24 @@ import (
 // elemNote is what a view notes of a text it made, for copying: the row
 // of the block it shows, and, for a code block's, the chunk of its lines
 // it shows; line is -1 for the text of a paragraph, a heading or a cell,
-// 0 for an HTML or math block's.
+// 0 for an HTML or math block's. image is the image that the text, its
+// description, shows in place of.
 type elemNote struct {
 	el    ui.Element
 	row   *blockRow
 	chunk *codeChunk
 	line  int
+	image *imageRef
 }
 
 // elemInfo is where a text of the view is among its blocks: the block it
 // shows, and the first of its lines that it shows, -1 for the text of a
-// paragraph, a heading or a cell.
+// paragraph, a heading or a cell. For an image's description, image is
+// the index of the image among the block's inlines, plus 1.
 type elemInfo struct {
 	row         *blockRow
 	block, line int
+	image       int
 }
 
 // note notes el, a text of block row r (of chunk of its code), for
@@ -44,8 +48,17 @@ func (st *viewState) note(el ui.Element, r *blockRow, chunk *codeChunk, line int
 	if st.elems == nil {
 		st.elems = map[uint64]elemNote{}
 	}
-	st.elems[id] = elemNote{el, r, chunk, line}
+	st.elems[id] = elemNote{el: el, row: r, chunk: chunk, line: line}
 	ui.OnCleanup(func() { delete(st.elems, id) })
+}
+
+// noteImage notes el, the description of image ref of paragraph r, for
+// copying, until it goes.
+func (st *viewState) noteImage(el ui.Element, r *blockRow, ref imageRef) {
+	st.note(el, r, nil, -1)
+	n := st.elems[el.ID()]
+	n.image = &ref
+	st.elems[el.ID()] = n
 }
 
 // elem returns where the text of element id is among the view's blocks,
@@ -66,6 +79,17 @@ func (st *viewState) elem(id uint64) (elemInfo, bool) {
 			return elemInfo{}, false
 		}
 		inf.line = k * chunkLines
+	}
+	if n.image != nil {
+		in := st.doc.Inlines(inf.block)
+		for k := 0; k < len(in) && inf.image == 0; k = in[k].Next {
+			if in[k].Kind == parser.Image && imageOf(in, k) == *n.image {
+				inf.image = k + 1
+			}
+		}
+		if inf.image == 0 {
+			return elemInfo{}, false
+		}
 	}
 	return inf, true
 }
@@ -257,6 +281,14 @@ func (st *viewState) within(i, anc int) bool {
 func (st *viewState) srcAt(inf elemInfo, r int, end bool) int {
 	d := st.doc
 	b := d.Block(inf.block)
+	if inf.image > 0 {
+		// An image goes whole, whatever is selected of its description.
+		img := &d.Inlines(inf.block)[inf.image-1]
+		if end && r > 0 {
+			return img.End
+		}
+		return img.Start
+	}
 	switch b.Kind {
 	case parser.CodeBlock, parser.HTMLBlock, parser.MathBlock, parser.Frontmatter:
 		// Lines from inf.line on, each followed by a newline.
@@ -420,6 +452,15 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 	if (lb.Kind == parser.CodeBlock || lb.Kind == parser.Frontmatter) && atEnd {
 		// Only the last chunk of lines ends the block.
 		atEnd = li.line+chunkLines >= d.LineCount(li.block)
+	}
+	// Of a paragraph of images, only the first starts it, and the last
+	// ends it.
+	if fi.image > 1 {
+		atStart = false
+	}
+	if li.image > 0 {
+		in := d.Inlines(li.block)
+		atEnd = atEnd && in[li.image-1].Next == len(in)
 	}
 	// From a block's start, or to its end, its syntax too: a heading's #,
 	// a list's marker, a quote's >, a table row's pipes, a code block's
