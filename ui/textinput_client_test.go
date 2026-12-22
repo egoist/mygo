@@ -209,3 +209,49 @@ func TestWidgetNativeQueryMalformedUTF8(t *testing.T) {
 		}
 	}
 }
+
+// InputMethod follows a signal, as a field with modes turns input
+// methods off while focused: what was composing is dropped, and the
+// window tells the platform; a text area takes it too.
+func TestTextInputInputMethodFollowsSignal(t *testing.T) {
+	for _, area := range []bool{false, true} {
+		v, on := NewSignal(""), NewSignal(true)
+		var composing func() bool
+		tt := NewTester(func() {
+			if area {
+				el := TextArea(v).InputMethod(on)
+				composing = el.Composing
+				el.Label("code").Style(style.Width(300)).AutoFocus()
+			} else {
+				el := TextInput(v).InputMethod(on)
+				composing = el.Composing
+				el.Label("code").Style(style.Width(300)).AutoFocus()
+			}
+		}, 300, 100)
+		tt.Frame()
+		if active, off := tt.TextInputActive(); !active || off {
+			t.Fatalf("area %v: takes text %v, keeps input methods out %v; want input methods in", area, active, off)
+		}
+		tt.Compose("ni", 2)
+		if !composing() {
+			t.Fatalf("area %v: not composing after Compose", area)
+		}
+		on.Set(false)
+		tt.Frame()
+		if composing() {
+			t.Fatalf("area %v, turned off while composing: still composing, want what was composed dropped", area)
+		}
+		if active, off := tt.TextInputActive(); !active || !off {
+			t.Fatalf("area %v, turned off: takes text %v, keeps input methods out %v; want them out", area, active, off)
+		}
+		tt.Type("ab")
+		if v.Peek() != "ab" {
+			t.Fatalf("area %v: typed %q, want %q", area, v.Peek(), "ab")
+		}
+		on.Set(true)
+		tt.Frame()
+		if _, off := tt.TextInputActive(); off {
+			t.Fatalf("area %v, turned on again: input methods still out", area)
+		}
+	}
+}

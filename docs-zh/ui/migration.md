@@ -467,7 +467,7 @@ ui.TextInput(query).Placeholder("Search").OnSubmit(search).Style(field)
 | `el.OnChange(fn)`、`el.SetChanged()` | 不变，只针对用户的编辑；对信号使用 `ui.Watch` 或 `ui.Effect`，也会跟随应用的写入 |
 | `el.Highlighted()` | `MenuItem.OnHighlight(fn)`、`ComboboxParts.Highlighted()` |
 | `el.HandleInput(fn)`、`HandleTextInput(client)`、`TextCaret(r)`、`TextAnchorCaret` | `OnPointer`、`OnKey`、`OnScroll`、`OnPinch`、`OnTouch`；`el.TextInputClient(client)`、`el.TextClient(tc)` |
-| `el.InputMethod(on)` | `TextInput(v).InputMethod(on)`；自绘编辑器：在其 `TextInputClient` 上实现 `ui.TextInputOptions` 的 `NoInputMethod()` |
+| `el.InputMethod(on)` | `TextInput(v).InputMethod(on)`、`TextArea(v).InputMethod(on)`；自绘编辑器：在其 `TextInputClient` 上实现 `ui.TextInputOptions` 的 `NoInputMethod()` |
 | `InputEvent` 的 `DX`、`DY`、`Momentum`、`Precise`、`Scale`、`Rotation`、`PhysicalKey`、`Start`、`End`、`Time`；`InputPointerMove`、`InputScroll`、`InputSelect`、`InputZoom` | `ui.ScrollEvent`（`OnScroll`）、`ui.Pinch`（`OnPinch`）、`KeyEvent.Physical` 与 `InputEvent.Physical`（用 `OnPointer`、`OnScroll`、`OnPinch` 取代已移除的 `InputKind` 常量） |
 
 ```go

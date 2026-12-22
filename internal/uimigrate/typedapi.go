@@ -22,7 +22,7 @@ var typedMethods = map[string]map[string]bool{
 	"Grayscale":        set("Image", "Video"),
 	"Groups":           set("OneTimeCodeInput"),
 	"Handle":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
-	"InputMethod":      set("Autocomplete", "Combobox", "SearchField", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
+	"InputMethod":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Keyboard":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Label":            set("MultiSelect", "ShortcutRecorder", "TokenField"),
 	"Length":           set("OneTimeCodeInput"),
