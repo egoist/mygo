@@ -4119,9 +4119,12 @@ closed window is retained.
   (`engine.tidy`, from `windowHost.idle`). At idle, any window then rests its
   style table (`engine.restStyles`): it sweeps, and where over half of the
   table is free, packs the styles held low (`compactStyles`), moving the ids
-  their holders keep (`engine.eachStyleID`: elements, their layers, and the
-  widgets and views that keep ids for later, `styleHolder`, as a list's row
-  styles and a toolbar's), and cuts the free end off; never inside a frame,
+  their holders keep (`engine.eachStyleID`), and cuts the free end off.
+  Besides elements and their layers, the walk visits widgets, views and
+  gestures implementing `styleHolder`. These keep styles such as a list's row
+  styles, a toolbar's and each drag source's `DragLook`. The dragger also keeps
+  the active copy's look, since the source can change its look during a drag.
+  The window never rests its style table inside a frame,
   an event's handling or a remaking, nor with layers left to merge (a later
   idle rests instead), and not while the inspector keeps ids of its edits. The walk
   passes each id to `styleTable.keep`, a method, so that a frame's sweep

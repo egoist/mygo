@@ -696,6 +696,7 @@ type engine struct {
 // with them: a feature sets it (Element.Drag), so that apps without it
 // link none of its methods.
 type pointerGesture interface {
+	styleHolder
 	// press tells of a press of button at p, before the element under it
 	// has it.
 	press(p Point, button int)
