@@ -937,6 +937,7 @@ func (ed *editor) overlayKey() uint64 {
 		h = newHasher()
 		ed.hash = h
 	}
+	sticky := ed.stickyKeys()
 	h.h.Reset()
 	h.int(ed.lookGen)
 	h.bool(ed.caretsOn)
@@ -981,7 +982,9 @@ func (ed *editor) overlayKey() uint64 {
 	}
 	h.f64(ed.scrollMax())
 	h.f32(ed.contentWidth())
-	ed.hashSticky(h)
+	for i := range ed.sticky {
+		h.int(int(sticky[i]))
+	}
 	h.bool(ed.pointerIn)
 	h.bool(ed.barsHovered())
 	h.int(int(ed.region))
