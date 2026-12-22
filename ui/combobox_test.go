@@ -255,7 +255,7 @@ func TestComboboxBase(t *testing.T) {
 		t.Fatalf("typing highlighted %q", v)
 	}
 	courier, _ := accessNodeOf(tt, "Courier")
-	if f := tt.Access().Focus; f != courier.ID {
+	if f := tt.accessTree().Focus; f != courier.ID {
 		t.Errorf("assistive technology's focus is on %d, not the option highlighted %d", f, courier.ID)
 	}
 	if courier.States&platform.AccessSelected == 0 {
@@ -358,8 +358,8 @@ func TestComboboxHighlightFollowsTyping(t *testing.T) {
 	tt.UseScreenReader()
 	tt.Click("Font")
 	times, _ := accessNodeOf(tt, "Times")
-	if !tt.HasText("Arial") || tt.Access().Focus != times.ID {
-		t.Fatalf("a click shows %q, assistive technology on %d, not the choice", tt.Texts(), tt.Access().Focus)
+	if !tt.HasText("Arial") || tt.accessTree().Focus != times.ID {
+		t.Fatalf("a click shows %q, assistive technology on %d, not the choice", tt.Texts(), tt.accessTree().Focus)
 	}
 	// The click selected the text: typing replaces it.
 	tt.Type("he")
@@ -367,7 +367,7 @@ func TestComboboxHighlightFollowsTyping(t *testing.T) {
 		t.Errorf("typing after the click left %q", v)
 	}
 	hel, _ := accessNodeOf(tt, "Helvetica")
-	if tt.Access().Focus != hel.ID {
+	if tt.accessTree().Focus != hel.ID {
 		t.Errorf("typing does not highlight the first match")
 	}
 	tt.Key(0, KeyEnter)
@@ -394,8 +394,8 @@ func TestAutocompleteActiveDescendant(t *testing.T) {
 		t.Errorf("the input reads as states %v, autocomplete %v", in.States, in.AutoComplete)
 	}
 	paris, _ := accessNodeOf(tt, "Paris")
-	if tt.Access().Focus != paris.ID {
-		t.Errorf("assistive technology is on %d, not Paris", tt.Access().Focus)
+	if tt.accessTree().Focus != paris.ID {
+		t.Errorf("assistive technology is on %d, not Paris", tt.accessTree().Focus)
 	}
 	tt.Key(0, KeyEnter)
 	if city.Peek() != "Paris" || tt.HasText("Prague") {
@@ -478,7 +478,7 @@ func TestComboboxOptionsChangeWhileOpen(t *testing.T) {
 	defer tt.Close()
 	tt.UseScreenReader()
 	expanded := func() bool {
-		for _, n := range tt.Access().Nodes {
+		for _, n := range tt.accessTree().Nodes {
 			if n.Role == platform.RoleComboBox && n.Label == "Font" {
 				return n.States&platform.AccessExpanded != 0
 			}
