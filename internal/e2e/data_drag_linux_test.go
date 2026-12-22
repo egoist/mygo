@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android
 
 package e2e
 
@@ -84,9 +84,7 @@ func TestNativeGTKDataDrag(t *testing.T) {
 	for n, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.want == transfer.Move {
-				before := frames.Load()
-				mygo.RunOnMain(func() { targetOperations.Set(transfer.Move) })
-				eventually(t, "move-only destination frame", func() bool { return frames.Load() > before })
+				afterChange(t, "move-only destination frame", &frames, func() { targetOperations.Set(transfer.Move) })
 			}
 			gtkPressSource(t, source)
 			result := make(chan transfer.Result, 2)
@@ -219,7 +217,7 @@ func TestNativeGTKFileDragHoverWithoutDropTarget(t *testing.T) {
 
 func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 	var shown, over atomic.Bool
-	var frames, deliveries atomic.Int32
+	var frames, deliveries, openedAt atomic.Int32
 	dropped := make(chan []string, 1)
 	source, press := gtkFileDragSource(t)
 	target := newWindow(t, mygo.WindowOptions{Title: "GTK file drawer", X: 340, Y: 40, Width: 240, Height: 200, Content: ui.View(func() {
@@ -233,6 +231,9 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 			})).
 			Draw(countFrames(&frames)).
 			OnFileDragHover(func(in bool) {
+				if in {
+					openedAt.Store(frames.Load())
+				}
 				open.Set(in)
 				shown.Store(in)
 				if !in {
@@ -272,6 +273,9 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 	// Wait for the target revealed by the first motion before aiming at
 	// the interior of the expanded drawer.
 	gtkMoveUntil(t, target, 6, 60, "the drawer to open", shown.Load)
+	// Events hit what the last frame laid out: aim inside the drawer once
+	// a frame drew it open, as a pointer moving from its edge would.
+	eventually(t, "the open drawer to draw", func() bool { return frames.Load() > openedAt.Load() })
 	gtkMoveUntil(t, target, 80, 60, "the drawer's accepting zone", over.Load)
 	mygo.RunOnMain(func() { linux.TestPressButton(false) })
 	if r := gtkDragResult(t, result); r.Operation != transfer.Copy || r.Canceled || r.Err != nil {
