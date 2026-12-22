@@ -194,6 +194,40 @@ func TestInlineCut(t *testing.T) {
 	}
 }
 
+// What a text's lines cut stops being drawn, and is drawn again once it
+// fits, inside a For or a Show too.
+func TestInlineCutPaints(t *testing.T) {
+	red := func() {
+		Box().Style(style.Width(70), style.Height(12), style.Background(style.RGB(255, 0, 0)))
+	}
+	for name, child := range map[string]func(){
+		"alone":     red,
+		"in a For":  func() { For([]int{1}, self, func(int) { red() }) },
+		"in a Show": func() { Show(NewSignal(true), red) },
+	} {
+		width := NewSignal(float32(200))
+		tt := NewTester(func() {
+			Column().Style(style.Align(style.Start)).Children(func() {
+				RichText(func() {
+					Text("a ")
+					child()
+				}).Style(style.Dynamic(func() style.Attr { return style.Of(style.MaxLines(1), style.Width(width.Get())) }))
+			})
+		}, 300, 100)
+		for _, w := range []float32{200, 60, 200} {
+			width.Set(w)
+			tt.Frame()
+			want := 0
+			if w == 200 {
+				want = 70 * 12
+			}
+			if n, _ := countPixels(tt.Image(), Rect{0, 0, 300, 100}, 1, isRed); n != want {
+				t.Errorf("%s, %v wide: %d red pixels, not %d", name, w, n, want)
+			}
+		}
+	}
+}
+
 // Selecting a text selects past the elements in it, and copies them as
 // their words: alone, and in a Selectable container.
 func TestInlineSelectable(t *testing.T) {

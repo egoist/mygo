@@ -268,19 +268,19 @@ func (ic inlineCode) place(id nodeID, l, t, iw float32) {
 			st.placed[i] = true
 			e.arrange(kd.id, kd.cw, kd.ch)
 			e.place(kd.id, l+g.X+kd.ml, t+g.Y-kd.asc+kd.mt)
-			ic.cut(id, kd.id, false)
+			ic.cut(kd.id, false)
 		}
 	}
 	for i, kd := range st.kids {
 		if kd.shown && !st.placed[i] {
-			ic.cut(id, kd.id, true)
+			ic.cut(kd.id, true)
 		}
 	}
 }
 
-// cut hides child c of text id as its lines cut it, or shows it again,
+// cut hides child c of a text as its lines cut it, or shows it again,
 // as a toolbar hides what does not fit (nodeExt.over).
-func (ic inlineCode) cut(id, c nodeID, on bool) {
+func (ic inlineCode) cut(c nodeID, on bool) {
 	e := ic.e
 	n := e.n(c)
 	if on == (n.flags&flagHidden != 0) {
@@ -297,7 +297,9 @@ func (ic inlineCode) cut(id, c nodeID, on bool) {
 		e.ext[c].over = false
 	}
 	e.moved++
-	e.mark(id, dirtyPaint|dirtyAccess)
+	// The child itself, as what is between it and the text (a For, a Show)
+	// keeps what it painted too.
+	e.mark(c, dirtyPaint|dirtyAccess)
 }
 
 // inlineName returns what assistive technology reads of child c.
