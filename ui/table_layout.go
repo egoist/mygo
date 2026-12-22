@@ -377,9 +377,10 @@ type tableStrip struct {
 	linked int
 	// s is the scroll sideways the strip was placed at, w and h its size,
 	// rowW the width its columns were placed in; wx and ww are where its
-	// wrap is and how wide.
-	s, w, h, rowW, wx, ww float32
-	placing               bool
+	// wrap is and how wide. view is how wide the view was that the columns
+	// were made for (VirtualColumns).
+	s, w, h, rowW, wx, ww, view float32
+	placing                     bool
 	// look is how a row choosing cells shows them (CellSelect).
 	look *cellLook
 }
@@ -426,7 +427,7 @@ func (s *tableStrip) parentOf(j int) nodeID {
 
 // follows reports whether a row places its cells again as the rows
 // scroll sideways: those pinned stay where they are in view, and with
-// VirtualColumns, those in view come.
+// VirtualColumns, those in view come, also as the view widens.
 func (s *tableStrip) follows() bool { return s.wrap != 0 || s.t.virtCols }
 
 // ContentSize returns the least width of the columns, and the height of
@@ -653,8 +654,9 @@ func (s *tableStrip) window(g *tableGeom, sx float32) {
 	e := t.e
 	n := len(t.ord)
 	lo, hi := 0, n
+	s.view = t.rowsW()
 	if g.allW {
-		vw := t.rowsW()
+		vw := s.view
 		x0, x1 := sx-vw/2, sx+vw+vw/2
 		lo = t.frozenN + sort.Search(n-t.frozenN, func(i int) bool {
 			k := t.frozenN + i
