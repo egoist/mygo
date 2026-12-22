@@ -601,7 +601,8 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			if !cs.italic {
 				cs.size = sb.th.em(sb.th.CodeSize)
 			}
-			sb.add(n.Text, mathStart(sb.d.Source(), n), n.End, false, cs)
+			a, z := mathText(sb.d.Source(), n)
+			sb.add(n.Text, a, z, z < n.End, cs)
 		case parser.FootnoteRef:
 			cs := s
 			cs.sub = true
@@ -698,12 +699,19 @@ func codeStart(src string, n *parser.Inline) int {
 	return i
 }
 
-func mathStart(src string, n *parser.Inline) int {
-	i := n.Start
-	for i < n.End && (src[i] == '$' || src[i] == '\\' || src[i] == '(' || src[i] == '[') && i-n.Start < 2 {
-		i++
+// mathText returns where the TeX of math within text is in the source,
+// between its delimiters, or up to the end of n when its text is not the
+// source's bytes, as over the lines of a quote.
+func mathText(src string, n *parser.Inline) (start, end int) {
+	start = n.Start + 2 // $$, \( or \[
+	if strings.HasPrefix(src[n.Start:], "$") && !strings.HasPrefix(src[n.Start:], "$$") {
+		start = n.Start + 1
 	}
-	return i
+	start = min(start, n.End)
+	if strings.HasPrefix(src[start:n.End], n.Text) {
+		return start, start + len(n.Text)
+	}
+	return start, n.End
 }
 
 func itoa(n int) string {

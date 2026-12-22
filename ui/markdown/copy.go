@@ -477,8 +477,8 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 }
 
 // inEmphasis reports whether the innermost span of block i whose syntax
-// copying completes, that offset at falls inside, is emphasis, strong or
-// strikethrough.
+// copying completes, that offset at falls inside, is emphasis, strong,
+// strikethrough or math, whose $ neither opens nor closes next to a space.
 func (st *viewState) inEmphasis(i, at int) bool {
 	in := st.doc.Inlines(i)
 	inner := -1
@@ -491,7 +491,7 @@ func (st *viewState) inEmphasis(i, at int) bool {
 		return false
 	}
 	switch in[inner].Kind {
-	case parser.Emphasis, parser.Strong, parser.Strikethrough:
+	case parser.Emphasis, parser.Strong, parser.Strikethrough, parser.Math:
 		return true
 	}
 	return false
@@ -547,6 +547,9 @@ func (st *viewState) openSyntax(in []parser.Inline, k int) string {
 		}
 	case parser.Code:
 		return src[n.Start:codeStart(src, n)]
+	case parser.Math:
+		start, _ := mathText(src, n)
+		return src[n.Start:start]
 	}
 	return ""
 }
@@ -567,6 +570,9 @@ func (st *viewState) closeSyntax(in []parser.Inline, k int) string {
 	case parser.Code:
 		ticks := codeStart(src, n) - n.Start
 		return src[n.End-ticks : n.End]
+	case parser.Math:
+		_, end := mathText(src, n)
+		return src[end:n.End]
 	}
 	return ""
 }
