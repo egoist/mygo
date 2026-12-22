@@ -121,8 +121,11 @@ func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 		}
 	case cvPixelFormatBGRA:
 		s.Format = scene.SurfaceBGRA
+	default:
+		cvBufferRelease(buf)
+		return ui.VideoPicture{}
 	}
-	if w <= 0 || h <= 0 || (s.Format != scene.SurfaceNV12 && s.Format != scene.SurfaceBGRA) {
+	if w <= 0 || h <= 0 {
 		cvBufferRelease(buf)
 		return ui.VideoPicture{}
 	}
