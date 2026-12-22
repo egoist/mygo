@@ -130,7 +130,36 @@ ui.Box().Style(s.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
-对于基于网格的文本，例如终端，`ui.Shape(str, font)` 用 `ui.Font`（`Family`、`Size`、`Weight`、`Italic`、`Features`、`Lang`、`Thicken`、`Antialiased`）塑形单行文本，并按视觉顺序返回 `[]ui.Glyph`（`Cluster`、`Runes`、`X`、`Advance`、`RTL`）。调整每个字形的 `X`，然后用 `p.Glyphs(glyphs, x, baselineY, color)` 绘制。在它之前调用 `p.GlyphShadow(glyphs, x, baselineY, color, dx, dy, blur, shadow)` 会像 `ui.TextShadow` 那样投射字形的阴影；有多个阴影时每个调用一次，最后一个最先调用，如同 CSS 的 `text-shadow`。`p.GlyphStroke(glyphs, x, baselineY, color, width, stroke)` 会像 `ui.TextStroke` 那样描出字形的轮廓：在它们之前调用时，描边的一半露在字形周围；在之后调用时，它还会盖住字形的边缘，如同 CSS 的 `-webkit-text-stroke`。`font.Metrics()` 返回 `Ascent`、`Descent`、`LineGap`，以及 `CapHeight` 和 `XHeight`，即大写 H 和小写 x 在基线以上的高度（字体未提供时为估计值）；`p.Scale()` 返回每 DIP 的设备像素数。`ui.Shape` 不缓存输出，因此跨帧绘制时要保留这个切片。
+对于基于网格的文本，例如终端，`ui.Shape(str, font)` 用 `ui.Font`（`Family`、`Size`、`Weight`、`Italic`、`Features`、`Lang`、`Thicken`、`Antialiased`）塑形单行文本，并按视觉顺序返回 `[]ui.Glyph`（`Cluster`、`Runes`、`X`、`Advance`、`RTL`）。调整每个字形的 `X`，然后用 `p.Glyphs(glyphs, x, baselineY, color)` 绘制。在它之前调用 `p.GlyphShadow(glyphs, x, baselineY, color, dx, dy, blur, shadow)` 会像 `ui.TextShadow` 那样投射字形的阴影；有多个阴影时每个调用一次，最后一个最先调用，如同 CSS 的 `text-shadow`。`p.GlyphStroke(glyphs, x, baselineY, color, width, stroke)` 会像 `ui.TextStroke` 那样描出字形的轮廓：在它们之前调用时，描边的一半露在字形周围；在之后调用时，它还会盖住字形的边缘，如同 CSS 的 `-webkit-text-stroke`。`g.Ink(top, bottom)` 返回字形的墨迹在两个高度之间向左和向右各伸到哪里，高度以基线以下的 DIP 计，左右与 `X` 一样从文本开头算起，用于绘制避开下伸部的下划线（见下文）。`font.Metrics()` 返回 `Ascent`、`Descent`、`LineGap`，以及 `CapHeight` 和 `XHeight`，即大写 H 和小写 x 在基线以上的高度（字体未提供时为估计值）；`p.Scale()` 返回每 DIP 的设备像素数。`ui.Shape` 不缓存输出，因此跨帧绘制时要保留这个切片。
+
+```go
+glyphs := ui.Shape("gypsy", font)
+last := glyphs[len(glyphs)-1]
+// An underline 2 to 3 DIPs below the baseline, 1 clear of the ink there.
+var line []ui.Rect
+at := float32(0)
+for _, g := range glyphs {
+	if left, right, ok := g.Ink(2, 3); ok {
+		if left-1 > at {
+			line = append(line, ui.Rect{X: at, Y: 2, W: left - 1 - at, H: 1})
+		}
+		at = max(at, right+1)
+	}
+}
+if end := last.X + last.Advance; end > at {
+	line = append(line, ui.Rect{X: at, Y: 2, W: end - at, H: 1})
+}
+
+box.Draw(func(p *ui.Painter, r ui.Rect) {
+	x, y := r.X, r.Y+font.Metrics().Ascent
+	for _, l := range line {
+		p.Fill(ui.Rect{X: x + l.X, Y: y + l.Y, W: l.W, H: l.H}, s.Palette.Text, 0)
+	}
+	p.Glyphs(glyphs, x, y, s.Palette.Text)
+})
+```
+
+`Ink` 每次调用都会光栅化字形：跨帧绘制时，要把它的返回值与字形一起保留。
 
 ## 图像和图标
 
