@@ -397,3 +397,69 @@ func TestListWheelInterruptsQueuedScroll(t *testing.T) {
 		t.Errorf("wheel stopped at %g, want 80", s.Y())
 	}
 }
+
+// An element that scrolls no more, as a row of tabs that wraps or shows
+// whole in a wide window, shows what it holds from its start, where clicks
+// find it.
+func TestStopsScrolling(t *testing.T) {
+	for _, dir := range []Direction{LeftToRight, RightToLeft} {
+		for _, c := range []struct {
+			name     string
+			from, to style.OverflowMode
+		}{
+			{"sideways to visible", style.ScrollX, style.Visible},
+			{"sideways to clip", style.ScrollX, style.Clip},
+			{"sideways to down", style.ScrollX, style.Scroll},
+			{"down to visible", style.Scroll, style.Visible},
+			{"down to clip", style.Scroll, style.Clip},
+			{"down to sideways", style.Scroll, style.ScrollX},
+			{"both to down", style.ScrollBoth, style.Scroll},
+			{"both to sideways", style.ScrollBoth, style.ScrollX},
+			{"both to visible", style.ScrollBoth, style.Visible},
+		} {
+			t.Run(dir.String()+" "+c.name, func(t *testing.T) {
+				mode := NewSignal(c.from)
+				s := NewScrollState()
+				clicked := -1
+				tt := NewTester(func() {
+					Column().TrackScroll(s).Style(style.Width(200), style.Height(100),
+						style.Dynamic(func() style.Attr { return style.Overflow(mode.Get()) })).Children(func() {
+						for i := range 10 {
+							Box().Style(style.Width(600), style.Height(40), style.NoShrink(true)).OnClick(func() { clicked = i })
+						}
+					})
+				}, 200, 100)
+				defer tt.Close()
+				tt.SetDirection(dir)
+				tt.Frame()
+				var to Point
+				if c.from != style.Scroll {
+					to.X = 120
+				}
+				if c.from != style.ScrollX {
+					to.Y = 80
+				}
+				s.ScrollTo(to.X, to.Y)
+				tt.Frame()
+				if s.X() != to.X || s.Y() != to.Y {
+					t.Fatalf("scrolled to %v, %v, want %v", s.X(), s.Y(), to)
+				}
+				mode.Set(c.to)
+				tt.Frame()
+				if c.to != style.ScrollX {
+					to.X = 0
+				}
+				if c.to != style.Scroll {
+					to.Y = 0
+				}
+				if s.X() != to.X || s.Y() != to.Y {
+					t.Errorf("at %v, %v, want %v", s.X(), s.Y(), to)
+				}
+				tt.ClickAt(Point{X: 100, Y: 10})
+				if want := int(to.Y) / 40; clicked != want {
+					t.Errorf("a click on row %d reached %d", want, clicked)
+				}
+			})
+		}
+	}
+}

@@ -226,6 +226,8 @@ type nodeExt struct {
 	// it scrolls.
 	scrollX, scrollY   float32
 	contentW, contentH float32
+	// scrollsX and scrollsY say which ways it scrolled as laid out last.
+	scrollsX, scrollsY bool
 	// scrollRTL says it scrolls sideways from the right, as laid out
 	// right to left last.
 	scrollRTL bool
