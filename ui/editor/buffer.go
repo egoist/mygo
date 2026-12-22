@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/internal/diff"
@@ -53,8 +54,11 @@ type Buffer struct {
 	redo     []transaction
 	// open counts the Transact calls running, which group edits into
 	// openTx.
-	open     int
-	openTx   *transaction
+	open   int
+	openTx *transaction
+	// openName is what NameStep named the step of the open Transact,
+	// which its first edit makes.
+	openName string
 	lastEdit time.Time
 	// ends are the line endings of text, and savedEnds of saved.
 	ends, savedEnds lineEnds
@@ -72,6 +76,9 @@ type Buffer struct {
 	// to read the text's indentation again: an edit does not change how a
 	// text is written, and a text set does.
 	sets uint64
+	// hlRev counts invalidate calls from the buffer's highlighter, so
+	// every view of the buffer asks for cached lines' tokens again.
+	hlRev atomic.Uint64
 }
 
 // Edit replaces the bytes Start to End of a Buffer's text with Text.
@@ -132,6 +139,9 @@ type transaction struct {
 	selBefore any
 	selAfter  any
 	kind      editKind
+	// name says what the step did, for an Edit menu's "Undo Typing"
+	// (NameStep, the editor's own names), "" for none.
+	name string
 	// before and beforeEnds are the text and line ending codes a
 	// composition's step found, which a cancelled one leaves as it
 	// found them (dropCompose), kept while it composes: the step lets
@@ -408,11 +418,65 @@ func (b *Buffer) Transact(fn func()) {
 		b.mu.Lock()
 		b.open--
 		if b.open == 0 {
-			b.openTx = nil
+			b.openTx, b.openName = nil, ""
 		}
 		b.mu.Unlock()
 	}()
 	fn()
+}
+
+// NameStep names the step of undo being made, as an Edit menu shows it:
+// "Undo " + UndoName(), as NSUndoManager's action names do. Called in
+// Transact's fn, it names the step that fn's edits make, before or after
+// them; outside, the last step made, as after an Edit. The editors name
+// the steps they make themselves, in the app's language (Typing, Paste,
+// Move Lines, …); an app names its own.
+//
+//	buf.Transact(func() {
+//		buf.NameStep("Rename Symbol")
+//		buf.Edit(edits...)
+//	})
+func (b *Buffer) NameStep(name string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch {
+	case b.open > 0:
+		b.openName = name
+		if b.openTx != nil {
+			b.openTx.name = name
+		}
+	case len(b.undo) > 0:
+		b.undo[len(b.undo)-1].name = name
+	}
+}
+
+// UndoName and RedoName return the name of the step Undo and Redo would
+// take (NameStep), "" when there is none or it has no name.
+func (b *Buffer) UndoName() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n := len(b.undo); n > 0 {
+		return b.undo[n-1].name
+	}
+	return ""
+}
+
+func (b *Buffer) RedoName() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n := len(b.redo); n > 0 {
+		return b.redo[n-1].name
+	}
+	return ""
+}
+
+// nameLast names the last step, made by an editor's edit as name, unless
+// it has a name already: an app's (NameStep), or the first edit's of a
+// step that went on; b.mu is held.
+func (b *Buffer) nameLast(name string) {
+	if n := len(b.undo); n > 0 && b.undo[n-1].name == "" {
+		b.undo[n-1].name = name
+	}
 }
 
 // CanUndo and CanRedo report whether Undo and Redo have a step to take.
@@ -596,6 +660,9 @@ func (b *Buffer) editEnds(edits []Edit, codes []string, kind editKind, owner, se
 			b.undo[n-1].settle()
 		}
 		tx := transaction{edits: [][]Edit{back}, ends: [][]string{backEnds}, owner: owner, selBefore: selBefore, kind: kind}
+		if b.open > 0 {
+			tx.name = b.openName
+		}
 		if kind == editCompose {
 			tx.before, tx.beforeEnds, tx.composing = before, beforeEnds.codes, true
 		}
@@ -1031,6 +1098,14 @@ func (b *Buffer) invalidate() {
 	}
 }
 
+// invalidateHighlighter is the invalidate callback passed to a Language's
+// HighlighterFunc: it bumps hlRev so views refresh even cached lines
+// previously reported final, then wakes every watcher.
+func (b *Buffer) invalidateHighlighter() {
+	b.hlRev.Add(1)
+	b.invalidate()
+}
+
 // span is a range of a text an edit outside the history replaced, bytes
 // start to end, and the length of what replaced it: all moving the
 // history past it needs. A text's spans are in order and do not overlap.
@@ -1051,6 +1126,7 @@ func rebase(steps []transaction, c []span, redo bool) ([]transaction, bool) {
 	c = slices.Clone(c) // c and next take turns holding the spans
 	var start, next []span
 	var moved []Edit
+	var cs []change
 	dropped := false
 	for i := len(steps) - 1; i >= 0; i-- {
 		tx := &steps[i]
@@ -1085,7 +1161,8 @@ func rebase(steps []transaction, c []span, redo bool) ([]transaction, bool) {
 		if redo {
 			at, made = made, at
 		}
-		*at, *made = moveSaved(*at, start), moveSaved(*made, c)
+		cs = moveSaved(*at, start, cs)
+		cs = moveSaved(*made, c, cs)
 	}
 	if !dropped {
 		return steps, true
@@ -1166,23 +1243,33 @@ func composeSpans(a, b []span) []span {
 }
 
 // moveSaved moves the selections an editor saved with a step through
-// spans of their text.
-func moveSaved(saved any, c []span) any {
+// spans of their text, in place: the step owns them, and who takes them
+// from it copies them with the buffer locked. cs is scratch space for
+// the spans' changes, returned to use again.
+func moveSaved(saved any, c []span, cs []change) []change {
 	s, ok := saved.([]sel)
-	if !ok || s == nil {
-		return saved
+	if !ok || len(s) == 0 || len(c) == 0 {
+		return cs
 	}
-	cs := make([]change, len(c))
-	d := 0
-	for i, x := range c {
-		cs[i] = change{oldStart: x.start, oldEnd: x.end, newStart: x.start + d, newEnd: x.start + d + x.n}
-		d += x.n - (x.end - x.start)
+	var one [1]change
+	var changes []change
+	if len(c) == 1 {
+		x := c[0]
+		one[0] = change{oldStart: x.start, oldEnd: x.end, newStart: x.start, newEnd: x.start + x.n}
+		changes = one[:]
+	} else {
+		cs = cs[:0]
+		d := 0
+		for _, x := range c {
+			cs = append(cs, change{oldStart: x.start, oldEnd: x.end, newStart: x.start + d, newEnd: x.start + d + x.n})
+			d += x.n - (x.end - x.start)
+		}
+		changes = cs
 	}
-	out := make([]sel, len(s))
 	for i := range s {
-		out[i] = mapSel(s[i], cs)
+		s[i] = mapSel(s[i], changes)
 	}
-	return out
+	return cs
 }
 
 // bias says which side of an insertion at an offset the offset moves

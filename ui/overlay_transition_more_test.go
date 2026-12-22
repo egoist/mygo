@@ -239,3 +239,49 @@ func TestTooltipEntersAndExits(t *testing.T) {
 		t.Errorf("once out, G=%d", v)
 	}
 }
+
+// A popover in a dialog lets the press that dismisses it through, to a
+// button or to the backdrop, which closes the dialog too; with
+// SwallowOutside it takes it, and only the popover closes.
+func TestPopoverSwallowOutsideKeepsModalOpen(t *testing.T) {
+	for _, swallow := range []bool{false, true} {
+		modalOpen, popOpen := NewSignal(true), NewSignal(false)
+		otherClicks := 0
+		tt := NewTester(func() {
+			DialogBase(modalOpen, func(back, panel Element) {
+				panel.Style(style.Width(260), style.Height(140), style.Padding(12), style.Gap(8), style.Background(style.RGB(255, 255, 255)))
+				Row().Style(style.Gap(40)).Children(func() {
+					trigger := Button("Rotate").OnClick(func() { popOpen.Set(true) })
+					Button("Other").OnClick(func() { otherClicks++ })
+					PopoverBase(trigger, popOpen, func(p Element) {
+						p.Style(style.Width(80), style.Height(40), style.Background(style.RGB(240, 240, 240)))
+						Text("Confirm?")
+					}, Placement{Side: SideBottom, Offset: 4, SwallowOutside: swallow})
+				})
+			})
+		}, 400, 300)
+		if err := tt.Click("Rotate"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !popOpen.Peek() {
+			t.Fatal("popover did not open")
+		}
+		if err := tt.Click("Other"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if want := map[bool]int{false: 1, true: 0}[swallow]; popOpen.Peek() || !modalOpen.Peek() || otherClicks != want {
+			t.Fatalf("swallow %v, after clicking Other: pop=%v modal=%v otherClicks=%d, want %d", swallow, popOpen.Peek(), modalOpen.Peek(), otherClicks, want)
+		}
+		if err := tt.Click("Rotate"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.ClickAt(Point{5, 5})
+		tt.Frame()
+		if popOpen.Peek() || modalOpen.Peek() != swallow {
+			t.Fatalf("swallow %v, after clicking the backdrop: pop=%v modal=%v", swallow, popOpen.Peek(), modalOpen.Peek())
+		}
+	}
+}
