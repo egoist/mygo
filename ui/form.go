@@ -140,6 +140,22 @@ func (r *accessRel) describe(an *platform.AccessNode) {
 	an.Description = strings.Join(parts, "\n")
 }
 
+// accessName returns the name assistive technology reads for id: what
+// labels it (LabelledBy, a Field's label), its Label, or the texts inside
+// it.
+func (e *engine) accessName(id nodeID) string {
+	if x := e.ext[id]; x != nil {
+		if r, _ := x.rel.(*accessRel); r != nil {
+			if l := r.label.node(); l != 0 {
+				if s := e.accessText(l); s != "" && (!r.labelOwn || e.ext[l].label != "") {
+					return s
+				}
+			}
+		}
+	}
+	return e.accessText(id)
+}
+
 // accessText returns what an element says when it names or describes
 // another: its Label, or the texts inside it, as a sentence with a link
 // in it, read as one.
@@ -617,6 +633,7 @@ func Form(fn func()) Element {
 	c := here()
 	el := c.add(kindBox).baseStyle(formLooks().formStyle)
 	c.e.x(el.id).widget = &formState{e: c.e}
+	c.e.n(el.id).grp |= groupManaged
 	return el.Children(fn)
 }
 
