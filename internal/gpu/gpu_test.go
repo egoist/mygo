@@ -621,13 +621,13 @@ func TestShaderClipsDrawAsTheClipsTheyReplace(t *testing.T) {
 	}
 }
 
-// shadowFragments is the area, in pixels, the scissor rectangles of the
-// batches of the shadows (kind 1) leave to the renderer to shade.
+// shadowFragments returns the area of the rasterized pieces of the shadows
+// (kind 1) that b leaves to the renderer to shade.
 func shadowFragments(b *Builder) (area int64, instances int) {
 	for _, bt := range b.Batches {
 		for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
 			if in.Params[0] == 1 {
-				area += bt.Scissor.area()
+				area += pieceScissor(bt.Scissor, in).area()
 				instances++
 			}
 		}
@@ -660,7 +660,7 @@ func TestShadowSplitShrinksTheShaded(t *testing.T) {
 		for _, bt := range split.Batches {
 			for _, in := range split.Instances[bt.Start : bt.Start+bt.Count] {
 				if in.Params[0] == 1 {
-					pieces = append(pieces, bt.Scissor)
+					pieces = append(pieces, pieceScissor(bt.Scissor, in))
 				}
 			}
 		}
@@ -727,13 +727,33 @@ func TestCullPlanIsBounded(t *testing.T) {
 	}
 }
 
-// ringFragments returns the area of the scissor rectangles of the
-// border-only fills with a solid color that b built, and how many there are.
+// pieceScissor returns the frame pixels that the vertex shader rasterizes for
+// in within hardware scissor sc, accounting for analytic clip clamping of
+// untransformed instances.
+func pieceScissor(sc Scissor, in Instance) Scissor {
+	if in.Transform0[3] < 0.5 && in.Transform1[3] < 0.5 && in.Clip[2] > 0 && in.Clip[3] > 0 {
+		pad := int32(0)
+		if continuous(in.ClipRadii) {
+			pad = 1
+		}
+		clip := Scissor{
+			Left:   int32(math.Floor(float64(in.Clip[0]))) - pad,
+			Top:    int32(math.Floor(float64(in.Clip[1]))) - pad,
+			Right:  int32(math.Ceil(float64(in.Clip[0]+in.Clip[2]))) + pad,
+			Bottom: int32(math.Ceil(float64(in.Clip[1]+in.Clip[3]))) + pad,
+		}
+		sc = sc.intersect(clip)
+	}
+	return sc
+}
+
+// ringFragments returns the area of the rasterized pieces of the border-only
+// fills with a solid color that b built, and how many there are.
 func ringFragments(b *Builder) (area int64, n int) {
 	for _, bt := range b.Batches {
 		for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
 			if in.Params[0] == 0 && in.Params[2] == 0 && in.Color[3] == 0 && scene.HasBorder(in.UV) {
-				area += bt.Scissor.area()
+				area += pieceScissor(bt.Scissor, in).area()
 				n++
 			}
 		}
@@ -773,8 +793,10 @@ func TestRingSplitShrinksTheShaded(t *testing.T) {
 	core := ringCore(scene.Rect{X: 20, Y: 20, W: 440, H: 320}, [4]float32{16, 16, 16, 16}, scene.Uniform(2), false)
 	for _, bt := range b.Batches {
 		for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
-			if in.Params[0] == 0 && in.Color[3] == 0 && scene.HasBorder(in.UV) && bt.Scissor.intersect(core).area() != 0 {
-				t.Errorf("piece %v reaches the core %v", bt.Scissor, core)
+			if in.Params[0] == 0 && in.Color[3] == 0 && scene.HasBorder(in.UV) {
+				if p := pieceScissor(bt.Scissor, in); p.intersect(core).area() != 0 {
+					t.Errorf("piece %v reaches the core %v", p, core)
+				}
 			}
 		}
 	}
@@ -862,7 +884,7 @@ func TestBandsCoverWhatDraws(t *testing.T) {
 		for _, bt := range split.Batches {
 			for _, in := range split.Instances[bt.Start : bt.Start+bt.Count] {
 				if sh := find(in); sh != nil && ringOrShadow(in) {
-					sh.pieces = append(sh.pieces, bt.Scissor)
+					sh.pieces = append(sh.pieces, pieceScissor(bt.Scissor, in))
 				}
 			}
 		}

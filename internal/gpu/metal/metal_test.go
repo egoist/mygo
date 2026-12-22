@@ -649,13 +649,28 @@ func TestRingSplitDrawsTheSamePixels(t *testing.T) {
 	r.b.NoRingSplit = false
 }
 
-// ringShaded returns the area, in pixels, of the scissor rectangles of the
-// border-only fills with a solid color that b built, once for each.
+// ringShaded returns the area, in pixels, that the vertex shader rasterizes for
+// the border-only fills with a solid color that b built, once for each.
 func ringShaded(b *gpu.Builder) (area int64) {
 	for _, bt := range b.Batches {
-		sc := bt.Scissor
 		for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
-			if in.Params[0] == 0 && in.Params[2] == 0 && in.Color[3] == 0 && scene.HasBorder(in.UV) && !sc.Empty() {
+			if in.Params[0] != 0 || in.Params[2] != 0 || in.Color[3] != 0 || !scene.HasBorder(in.UV) {
+				continue
+			}
+			sc := bt.Scissor
+			if in.Transform0[3] < 0.5 && in.Transform1[3] < 0.5 && in.Clip[2] > 0 && in.Clip[3] > 0 {
+				pad := int32(0)
+				if in.ClipRadii[0] < 0 || in.ClipRadii[1] < 0 || in.ClipRadii[2] < 0 || in.ClipRadii[3] < 0 {
+					pad = 1
+				}
+				sc = sc.Intersect(gpu.Scissor{
+					Left:   int32(math.Floor(float64(in.Clip[0]))) - pad,
+					Top:    int32(math.Floor(float64(in.Clip[1]))) - pad,
+					Right:  int32(math.Ceil(float64(in.Clip[0]+in.Clip[2]))) + pad,
+					Bottom: int32(math.Ceil(float64(in.Clip[1]+in.Clip[3]))) + pad,
+				})
+			}
+			if !sc.Empty() {
 				area += int64(sc.Right-sc.Left) * int64(sc.Bottom-sc.Top)
 			}
 		}
@@ -1058,11 +1073,13 @@ var upstreamShader string
 
 // TestMatchesTheUpstreamShader draws every identity case with the renderer as it
 // is, every optimization on, and with the shader of upstream f2eca9f7 (a copy in
-// testdata, compiled when the test runs) and a builder that does none of
-// them (no cull, no splits, no opaque cores, no classes, no clip skip), in BGRA8
-// and float16 targets, and requires the same bytes. It guards what the
-// knob-against-knob tests cannot: the restructured plain path, the early return
-// of frameOf and the guarded paths of the shader, against the old shader.
+// testdata, updated to evaluate untransformed fragments at v.pos.xy so clamping
+// quads to clips cannot drift by a ULP, compiled when the test runs) and a
+// builder that does none of them (no cull, no splits, no opaque cores, no
+// classes, no clip skip), in BGRA8 and float16 targets, and requires the same
+// bytes. It guards what the knob-against-knob tests cannot: the restructured
+// plain path, the early return of frameOf and the guarded paths of the shader,
+// against the old shader.
 func TestMatchesTheUpstreamShader(t *testing.T) {
 	r, err := newRenderer()
 	if err != nil {

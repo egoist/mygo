@@ -80,6 +80,12 @@ void main() {
 		vec2 e = vec2(abs(d) + abs(c), abs(b) + abs(a)) / abs(a * d - b * c);
 		r = vec4(r.xy - e, r.zw + 2.0 * e);
 	}
+	if (aTransform0.w < 0.5 && aTransform1.w < 0.5 && aClip.z > 0.0 && aClip.w > 0.0) {
+		float pad = any(lessThan(aClipRadii, vec4(0.0))) ? 1.0 : 0.0;
+		vec2 lo = max(r.xy, floor(aClip.xy) - pad);
+		vec2 hi = min(r.xy + r.zw, ceil(aClip.xy + aClip.zw) + pad);
+		r = vec4(lo, max(hi - lo, vec2(0.0)));
+	}
 	vec2 p = r.xy + corner * r.zw;
 	h = frameH(p);
 	gl_Position = vec4(h.xy / uSize * vec2(2.0, -2.0) + h.z * vec2(-1.0, 1.0), 0.0, h.z);
@@ -99,7 +105,13 @@ void main() {
 	vClipRadii = aClipRadii;
 	vParam = aParams.z;
 	vOpacity = aParams.w;
-	vFlags = uint(aTransform0.w > 0.5) | uint(aTransform1.w + 0.5) << 1 | uint(aTransform2.z > 0.5) << 3 |
+	float cmode = aTransform1.w;
+	if (kind < 5.5 && aTransform0.w < 0.5 && cmode < 0.5 && !any(notEqual(aClipRadii, vec4(0.0))) &&
+		all(lessThanEqual(aClip.xy, floor(r.xy))) &&
+		all(greaterThanEqual(aClip.xy + aClip.zw, ceil(r.xy + r.zw)))) {
+		cmode = 3.0;
+	}
+	vFlags = uint(aTransform0.w > 0.5) | uint(cmode + 0.5) << 1 | uint(aTransform2.z > 0.5) << 3 |
 			 uint(aParams.x + 0.5) << 4 | uint(aParams.y + 0.5) << 8;
 }
 
@@ -196,11 +208,11 @@ Frame frameOf() {
 	Frame f;
 	f.persp = any(notEqual(vTransform2, vec2(0.0)));
 	vec3 r0 = vTransform0, r1 = vTransform1, r2 = vec3(vTransform2, 1.0 - 2.0 * behind());
-	// In perspective, the pixel's center, as interpolating drifts: the
-	// frame's y goes down, the window's up. Otherwise the map of the local
-	// point, which takes no input of its own: drivers have few (#2687).
+	// In perspective or when untransformed, the pixel's center, as interpolating
+	// drifts: the frame's y goes down, the window's up. Otherwise the map of the
+	// local point, which takes no input of its own: drivers have few (#2687).
 	vec3 p = vec3(vPoint.xy, 1.0);
-	f.s = f.persp ? vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) : vec2(dot(r0, p), dot(r1, p)) / dot(r2, p);
+	f.s = (f.persp || transformedAA() < 0.5) ? vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) : vec2(dot(r0, p), dot(r1, p)) / dot(r2, p);
 	f.c0 = cross(r1, r2);
 	f.c1 = cross(r2, r0);
 	f.c2 = cross(r0, r1);
@@ -259,7 +271,7 @@ float clipCoverage() {
 	if (cm < 0.5)
 		return rectCoverage(world, vClip, vClipRadii);
 	if (cm > 1.5)
-		return localCoverage(vPoint.xy, vClip, vec4(0.0), transformedAA(), fr) *
+		return localCoverage(transformedAA() < 0.5 ? world : vPoint.xy, vClip, vec4(0.0), transformedAA(), fr) *
 			   texture(uClipMask, (world - vClipRadii.xy) / vClipRadii.zw).a;
 	return texture(uClipMask, (world - vClip.xy) / vClip.zw).a;
 }
@@ -583,7 +595,7 @@ float dash(vec2 p, vec4 rect, vec4 w) {
 
 void main() {
 	Frame fr = frameOf();
-	vec2 p = vPoint.xy;
+	vec2 p = transformedAA() < 0.5 ? vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) : vPoint.xy;
 	vec2 tex = vPoint.zw;
 	vec2 dtex = fwidth(tex);
 	float kind = kindOf();

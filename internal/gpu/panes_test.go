@@ -19,24 +19,39 @@ func TestPanesBatches(t *testing.T) {
 	for _, classes := range []bool{true, false} {
 		b := Builder{Classes: classes}
 		b.Build(s, func(*scene.Image) uintptr { return 1 })
-		shadows := 0
+		shadows, shadowBatches := 0, 0
 		for _, bt := range b.Batches {
+			hasShadow := false
 			for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
 				switch in.Params[0] {
 				case 1:
 					shadows++
+					hasShadow = true
+					if bt.Scissor != frame {
+						t.Errorf("classes %v: a shadow strip at %v drew within %v, want %v", classes, in.Clip, bt.Scissor, frame)
+					}
 				case 2:
 					if bt.Scissor != frame {
 						t.Errorf("classes %v: a glyph at %v drew within %v", classes, in.Rect, bt.Scissor)
 					}
 				}
 			}
+			if hasShadow {
+				shadowBatches++
+			}
 		}
 		if shadows != 4*4 {
 			t.Errorf("classes %v: 4 shadows drew %d strips, want 16", classes, shadows)
 		}
-		if len(b.Batches) > 60 {
-			t.Errorf("classes %v: %d instances in %d batches, want 60 at most", classes, len(b.Instances), len(b.Batches))
+		wantShadowBatches := 2
+		if !classes {
+			wantShadowBatches = 1
+		}
+		if shadowBatches != wantShadowBatches {
+			t.Errorf("classes %v: 4 shadows took %d batches, want %d", classes, shadowBatches, wantShadowBatches)
+		}
+		if len(b.Batches) > 25 {
+			t.Errorf("classes %v: %d instances in %d batches, want 25 at most", classes, len(b.Instances), len(b.Batches))
 		}
 		t.Logf("classes %v: %d instances in %d batches", classes, len(b.Instances), len(b.Batches))
 		b.Release()

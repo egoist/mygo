@@ -101,6 +101,12 @@ vertex VSOut vs(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
 		float2 e = float2(abs(d) + abs(c), abs(b) + abs(a)) / abs(a * d - b * c);
 		r = float4(r.xy - e, r.zw + 2.0f * e);
 	}
+	if (i.transform0.w < 0.5f && i.transform1.w < 0.5f && i.clip.z > 0.0f && i.clip.w > 0.0f) {
+		float pad = any(i.clipRadii < 0.0f) ? 1.0f : 0.0f;
+		float2 lo = max(r.xy, floor(i.clip.xy) - pad);
+		float2 hi = min(r.xy + r.zw, ceil(i.clip.xy + i.clip.zw) + pad);
+		r = float4(lo, max(hi - lo, float2(0.0f)));
+	}
 	float2 p = r.xy + corner * r.zw;
 	h = frameH(i, p);
 	VSOut o;
@@ -286,9 +292,9 @@ struct Frame {
 Frame frameOf(VSOut v, Inst i) {
 	Frame f;
 	if (!kTransformed || i.transform0.w < 0.5f) {
-		// Not transformed: the frame point is the interpolated one, and
+		// Not transformed: the frame point is the pixel's center, and
 		// nothing reads the map back.
-		f.s = v.world.xy / v.world.z;
+		f.s = v.pos.xy;
 		f.c0 = f.c1 = f.c2 = float3(0.0f);
 		f.persp = false;
 		return f;
@@ -353,7 +359,7 @@ float clipCoverage(VSOut v, Inst i, texture2d<float> mask, sampler samp) {
 	if (i.transform1.w < 0.5f)
 		return rectCoverage(world, i.clip, i.clipRadii);
 	if (i.transform1.w > 1.5f)
-		return localCoverage(v.p, i.clip, float4(0.0f), i.transform0.w, fr) *
+		return localCoverage((!kTransformed || i.transform0.w < 0.5f) ? v.pos.xy : v.p, i.clip, float4(0.0f), i.transform0.w, fr) *
 			   mask.sample(samp, (world - i.clipRadii.xy) / i.clipRadii.zw).a;
 	return mask.sample(samp, (world - i.clip.xy) / i.clip.zw).a;
 }
@@ -653,33 +659,34 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 				  texture2d<float> clipTex [[texture(4)]], texture2d<float> stopsTex [[texture(9)]],
 				  texture2d<float> chromaTex [[texture(10)]], sampler samp [[sampler(0)]]) {
 	Inst i = insts[v.inst];
+	float2 p = (!kTransformed || i.transform0.w < 0.5f) ? v.pos.xy : v.p;
 	float2 dtex = fwidth(v.tex);
 	float kind = i.params.x;
 	// A plain fill (solid, not transformed, no border) is the first case of the
 	// chain below, without what the other kinds need before it.
 	float4 res = float4(0.0f);
 	if (kPlain && (!kGeneral || (kind < 0.5f && i.transform0.w < 0.5f && i.params.z < 0.5f && !any(i.uv > 0.0f)))) {
-		res = premul(i.color) * rectCoverage(v.p, i.rect, i.radii);
+		res = premul(i.color) * rectCoverage(p, i.rect, i.radii);
 	} else if (kGeneral) {
 		Frame fr = frameOf(v, i);
 		bool wide = globals.z > 0.5f;
-		float glyphCov = kTransformed && i.transform0.w > 0.5f ? localCoverage(v.p, i.rect, float4(0.0f), 1.0f, fr) : 1.0f;
+		float glyphCov = kTransformed && i.transform0.w > 0.5f ? localCoverage(p, i.rect, float4(0.0f), 1.0f, fr) : 1.0f;
 		if (kFill && kind < 0.5f) {
-			float outer = localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
+			float outer = localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
 			// params.y: 1 dashes the border, 2 paints it with the gradient
 			// (the inside with plain color), 3 both.
 			bool borderPaint = i.params.y > 1.5f;
-			float4 pc = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
+			float4 pc = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
 			res = (borderPaint ? premul(i.color) : pc) * outer;
 			float4 bw = i.uv; // top, right, bottom, left
 			if (any(bw > 0.0f)) {
 				float4 ir = float4(i.rect.xy + bw.wx, i.rect.zw - bw.yz - bw.wx);
 				float innerCov =
-					(ir.z > 0.0f && ir.w > 0.0f) ? localCoverage(v.p, ir, i.inner, i.transform0.w, fr) : 0.0f;
+					(ir.z > 0.0f && ir.w > 0.0f) ? localCoverage(p, ir, i.inner, i.transform0.w, fr) : 0.0f;
 				float bc = saturate(outer - innerCov);
 				float dashed = i.params.y - (borderPaint ? 2.0f : 0.0f);
 				if (dashed > 0.5f) {
-					bc *= dash(v.p, i.rect, bw);
+					bc *= dash(p, i.rect, bw);
 				}
 				float4 b = (borderPaint ? pc * float4(i.border.rgb * i.border.a, i.border.a) : premul(i.border)) * bc;
 				res = b + res * (1.0f - b.a);
@@ -689,20 +696,20 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 			float sigma = i.params.z;
 			float hole = 0.0f;
 			if (i.uv.z > 0.0f && i.uv.w > 0.0f) {
-				hole = sigma > 0.0f ? boxShadow(v.p, i.uv, sigma, i.inner)
-								   : localCoverage(v.p, i.uv, i.inner, i.transform0.w, fr);
+				hole = sigma > 0.0f ? boxShadow(p, i.uv, sigma, i.inner)
+								   : localCoverage(p, i.uv, i.inner, i.transform0.w, fr);
 			}
-			res = premul(i.color) * (localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr) * (1.0f - hole));
+			res = premul(i.color) * (localCoverage(p, i.rect, i.radii, i.transform0.w, fr) * (1.0f - hole));
 		} else if (kShadow && kind < 1.5f) {
 			float sigma = i.params.z;
-			float s = sigma > 0.0f ? boxShadow(v.p, i.rect, sigma, i.radii)
-								   : localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
+			float s = sigma > 0.0f ? boxShadow(p, i.rect, sigma, i.radii)
+								   : localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
 			if (i.uv.z > 0.0f && i.uv.w > 0.0f) {
-				s *= 1.0f - localCoverage(v.p, i.uv, i.inner, i.transform0.w, fr); // outside the box casting it
+				s *= 1.0f - localCoverage(p, i.uv, i.inner, i.transform0.w, fr); // outside the box casting it
 			}
 			res = premul(i.color) * s;
 		} else if (kGlyph && kind < 2.5f) {
-			float4 c = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
+			float4 c = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
 			res = c *
 				  textCoverage(sampleLocal(maskTex, samp, v.tex, i.uv, i.transform0.w).r, unpremul(c), i.inner.x,
 							   i.inner.y, i.radii) *
@@ -732,9 +739,9 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 					res.rgb = float3(dot(res.rgb, float3(0.2126f, 0.7152f, 0.0722f)));
 				}
 			}
-			res = tint(res, i.color) * localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
+			res = tint(res, i.color) * localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
 		} else if (kSubpixel) {
-			float4 c = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
+			float4 c = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide, stopsTex);
 			float3 straight = unpremul(c);
 			if (kTransformed && i.transform0.w > 0.5f) {
 				float3 rgb = sampleLocal(colorTex, samp, v.tex, i.uv, 1.0f).rgb;

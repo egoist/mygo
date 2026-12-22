@@ -251,14 +251,78 @@ func (b *Builder) planBands(whole Scissor, outer *rounded, holes []rounded) bool
 // their draw calls only in shapes larger than windows.
 const minBandRows = 8
 
-// addBands appends in as the strips of the bands planBands planned, each
-// with a scissor rectangle of its own, cut as addAround does.
+// bandClip returns the single analytic clip in effect for cur when an
+// untransformed instance's band strips can share the frame's scissor
+// rectangle by narrowing in.Clip to each strip instead of switching hardware
+// scissor per strip.
+func (b *Builder) bandClip(cur *clip) (clip, bool) {
+	if b.split || b.NoShareClips || cur.moved || cur.masks {
+		return clip{}, false
+	}
+	if !cur.masked {
+		return *cur, true
+	}
+	return b.analyticClip()
+}
+
+// addBandFolded appends an untransformed band strip narrowed to sr within the
+// frame's scissor rectangle, letting adjacent strips share one draw call while
+// the vertex shader clamps each strip's quad to in.Clip.
+func (b *Builder) addBandFolded(in Instance, sr scene.Rect, frame Scissor) {
+	if b.stack[len(b.stack)-1].scissor.Empty() || in.Rect[2] <= 0 || in.Rect[3] <= 0 {
+		return
+	}
+	b.preparedMask = 0
+	in.Transform0 = [4]float32{1, 0, 0, 0}
+	in.Transform1 = [4]float32{0, 1, 0, 0}
+	in.Transform2 = [4]float32{}
+	in.Clip = rect(sr)
+	in.ClipRadii = [4]float32{}
+	class, continuous := b.classOf(&in)
+	b.Instances = append(b.Instances, in)
+	b.batchLast(0, frame, class, continuous)
+}
+
+// addBands appends in as the strips of the bands planBands planned. Where the
+// current clip reduces to a single analytic clip and a strip avoids its
+// rounded corners, the strip narrows in.Clip and draws within the frame's
+// scissor rectangle so the shape's strips—and adjacent bands of the same
+// class—fold into one draw call; strips touching a rounded clip corner or a
+// masked clip fall back to a hardware scissor rectangle of their own.
 func (b *Builder) addBands(in Instance, m scene.Affine) {
+	cur := &b.stack[len(b.stack)-1]
+	frame := b.stack[0].scissor
+	var ac clip
+	var canFold bool
+	if !m.Set {
+		ac, canFold = b.bandClip(cur)
+	}
 	defer b.scissorBatches(Scissor{}, false)
 	for _, bd := range b.bands {
 		for _, st := range bd.strips() {
 			if st.Empty() {
 				continue
+			}
+			if canFold {
+				stRect := scene.Rect{
+					X: float32(st.Left), Y: float32(st.Top),
+					W: float32(st.Right - st.Left), H: float32(st.Bottom - st.Top),
+				}
+				var sr scene.Rect
+				var fold bool
+				if ac.radii == [4]float32{} {
+					sr = stRect.Intersect(ac.rect)
+					if sr.Empty() {
+						continue
+					}
+					fold = true
+				} else if clipOpaqueWithin(&ac, stRect) {
+					sr, fold = stRect, true
+				}
+				if fold {
+					b.addBandFolded(in, sr, frame)
+					continue
+				}
 			}
 			b.scissorBatches(st, true)
 			b.addCut(in, 0, m)
