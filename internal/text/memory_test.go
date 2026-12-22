@@ -77,8 +77,8 @@ func TestLayoutCacheSkipsOversizedParagraph(t *testing.T) {
 	s.eng = &stubEngine{}
 	p := Params{Text: "a small label"}
 	l := s.Layout(p)
-	large := s.Layout(Params{Text: strings.Repeat("x", maxLayoutBytes/32)})
-	if len(large.Runes) != maxLayoutBytes/32 || len(large.Lines) == 0 {
+	large := s.Layout(Params{Text: strings.Repeat("x", maxLayoutBytes/16)})
+	if len(large.Runes) != maxLayoutBytes/16 || len(large.Lines) == 0 {
 		t.Fatal("oversized text did not lay out")
 	}
 	if len(s.layouts) != 1 || s.Layout(p) != l {
@@ -314,92 +314,100 @@ func TestOversizedParagraphEvictsUnusedLayouts(t *testing.T) {
 	}
 }
 
-type forgetTestEngine struct {
-	stubEngine
-	forgot, released, shaped int
-	color                    bool
-}
-
-func (e *forgetTestEngine) fontCount() int  { return 1 }
-func (e *forgetTestEngine) forgetFonts()    { e.forgot++ }
-func (e *forgetTestEngine) releaseFonts()   { e.released++ }
-func (e *forgetTestEngine) endFrame()       {}
-func (e *forgetTestEngine) releaseShaping() { e.shaped++ }
-func (e *forgetTestEngine) glyph(f *Font, id uint32, scale, dx float32, shade Shade, subpixel bool) bitmap {
-	if e.color {
-		return bitmap{w: 16, h: 16, pix: make([]byte, 16*16*4), color: true}
+// Release lets go of the layouts and fonts, and has the glyph atlases,
+// grown as text drew, start anew (#3375); a layout kept still draws.
+func TestReleaseEmptiesAtlases(t *testing.T) {
+	s := New()
+	p := Params{Text: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Style: Style{Size: 120}}
+	l := s.Layout(p)
+	for range 8 {
+		s.BeginFrame()
+		for _, g := range l.Lines[0].Glyphs {
+			s.Glyph(g.Font, g.ID, 1, 0, 0, false, true)
+		}
+		if !s.Full() {
+			break
+		}
+		s.MakeRoom()
+		s.EndFrame()
 	}
-	return bitmap{w: 16, h: 16, pix: make([]byte, 16*16)}
+	if s.MaskAtlas.W <= firstAtlasSize {
+		t.Fatalf("the atlas did not grow: %d×%d", s.MaskAtlas.W, s.MaskAtlas.H)
+	}
+	gen, made := s.Generation(), s.LayoutsMade()
+
+	s.Release()
+	if a := s.MaskAtlas; a.W != firstAtlasSize || a.H != firstAtlasSize || a.Version() != 0 {
+		t.Errorf("mask atlas after Release: %d×%d, version %d", a.W, a.H, a.Version())
+	}
+	if a := s.ColorAtlas; a.W != 1 || a.H != 1 {
+		t.Errorf("color atlas after Release: %d×%d", a.W, a.H)
+	}
+	if len(s.glyphs) != 0 || len(s.layouts) != 0 || len(s.fonts) != 0 || s.layoutBytes != 0 {
+		t.Errorf("kept %d glyphs, %d layouts (%d bytes), %d fonts", len(s.glyphs), len(s.layouts), s.layoutBytes, len(s.fonts))
+	}
+	if s.Generation() == gen {
+		t.Error("the generation did not change")
+	}
+	s.Layout(p)
+	if s.LayoutsMade() == made {
+		t.Error("the layout was not made anew")
+	}
+	g := l.Lines[0].Glyphs[0]
+	if img := s.Glyph(g.Font, g.ID, 1, 0, 0, false, true); !img.OK || img.W == 0 {
+		t.Errorf("a kept layout's glyph: %+v", img)
+	}
 }
 
-func TestForgetShrinksAtlasesAndReleasesCaches(t *testing.T) {
-	s := newSystem()
-	eng := &forgetTestEngine{}
-	s.eng = eng
-	s.Layout(Params{Text: "cached label"})
+// Forget, as the system runs short of memory, lets go of the layouts and
+// fonts, and empties the glyph atlases in place, shrunk back to a new
+// System's size, for the windows still drawing with them: they upload them
+// anew (a new generation), and a layout kept still draws.
+func TestForgetShrinksAtlasesInPlace(t *testing.T) {
+	s := New()
+	p := Params{Text: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Style: Style{Size: 120}}
+	l := s.Layout(p)
+	for range 8 {
+		s.BeginFrame()
+		for _, g := range l.Lines[0].Glyphs {
+			s.Glyph(g.Font, g.ID, 1, 0, 0, false, true)
+		}
+		if !s.Full() {
+			break
+		}
+		s.MakeRoom()
+		s.EndFrame()
+	}
+	if s.MaskAtlas.W <= firstAtlasSize {
+		t.Fatalf("the atlas did not grow: %d×%d", s.MaskAtlas.W, s.MaskAtlas.H)
+	}
+	mask, color := s.MaskAtlas, s.ColorAtlas
+	gen, atlasGen, made := s.Generation(), mask.Generation(), s.LayoutsMade()
+
+	s.Forget()
+	if s.MaskAtlas != mask || s.ColorAtlas != color {
+		t.Error("Forget made new atlases, which windows drawing with the old ones would not see")
+	}
+	if a := s.MaskAtlas; a.W != firstAtlasSize || a.H != firstAtlasSize || len(a.Pix) != firstAtlasSize*firstAtlasSize || a.Generation() == atlasGen {
+		t.Errorf("mask atlas after Forget: %d×%d, %d bytes, generation %d (was %d)", a.W, a.H, len(a.Pix), a.Generation(), atlasGen)
+	}
+	if a := s.ColorAtlas; a.W != 1 || a.H != 1 {
+		t.Errorf("color atlas after Forget: %d×%d", a.W, a.H)
+	}
+	if len(s.glyphs) != 0 || len(s.layouts) != 0 || len(s.fonts) != 0 || len(s.masks) != 0 {
+		t.Errorf("kept %d glyphs, %d layouts, %d fonts, %d masks", len(s.glyphs), len(s.layouts), len(s.fonts), len(s.masks))
+	}
+	if s.Generation() == gen {
+		t.Error("the generation did not change")
+	}
+	s.Layout(p)
+	if s.LayoutsMade() == made {
+		t.Error("the layout was not made anew")
+	}
 	s.BeginFrame()
-	if !s.Mask(1, func() (int, int, []byte) { return 200, 200, make([]byte, 200*200) }).OK {
-		t.Fatal("initial mask did not fit")
+	g := l.Lines[0].Glyphs[0]
+	if img := s.Glyph(g.Font, g.ID, 1, 0, 0, false, true); !img.OK || img.W == 0 {
+		t.Errorf("a kept layout's glyph: %+v", img)
 	}
 	s.EndFrame()
-	for s.MaskAtlas.W < 1024 {
-		s.MaskAtlas.Grow()
-	}
-	eng.color = true
-	f := s.font(Style{})
-	if !s.Glyph(f, 1, 1, 0, 0, false).OK {
-		t.Fatal("first color glyph did not fit")
-	}
-	for s.ColorAtlas.W < 512 {
-		s.ColorAtlas.Grow()
-	}
-	maskGen, colorGen := s.MaskAtlas.Generation(), s.ColorAtlas.Generation()
-	oldMask := weak.Make(&s.MaskAtlas.Pix[0])
-	oldColor := weak.Make(&s.ColorAtlas.Pix[0])
-	releasedBefore := eng.released
-
-	s.Forget()
-	runtime.GC()
-	if oldMask.Value() != nil || oldColor.Value() != nil {
-		t.Error("Forget retained grown atlas backing buffers")
-	}
-	if s.MaskAtlas.W != initMaskAtlasSize || s.MaskAtlas.H != initMaskAtlasSize {
-		t.Errorf("mask atlas %dx%d, want %dx%d", s.MaskAtlas.W, s.MaskAtlas.H, initMaskAtlasSize, initMaskAtlasSize)
-	}
-	if s.ColorAtlas.W != initColorAtlasSize || s.ColorAtlas.H != initColorAtlasSize {
-		t.Errorf("color atlas %dx%d, want %dx%d", s.ColorAtlas.W, s.ColorAtlas.H, initColorAtlasSize, initColorAtlasSize)
-	}
-	if s.MaskAtlas.Generation() == maskGen || s.ColorAtlas.Generation() == colorGen {
-		t.Error("Forget did not advance atlas generations")
-	}
-	if len(s.layouts) != 0 || len(s.glyphs) != 0 || len(s.masks) != 0 || len(s.transient) != 0 || len(s.recent) != 0 {
-		t.Errorf("caches not empty after Forget: layouts=%d glyphs=%d masks=%d transient=%d recent=%d",
-			len(s.layouts), len(s.glyphs), len(s.masks), len(s.transient), len(s.recent))
-	}
-	if eng.forgot != 1 || eng.released != releasedBefore+1 || eng.shaped != 1 {
-		t.Errorf("engine hooks: forgot=%d released=%d (before %d) shaped=%d", eng.forgot, eng.released, releasedBefore, eng.shaped)
-	}
-
-	// After Forget, a color glyph on the shrunk 1x1 atlas triggers MakeRoom
-	// and fits cleanly on the retry.
-	s.BeginFrame()
-	if g := s.Glyph(s.font(Style{}), 1, 1, 0, 0, false); g.OK || !s.Full() {
-		t.Fatalf("color glyph before MakeRoom: %+v full=%v", g, s.Full())
-	}
-	s.MakeRoom()
-	if g := s.Glyph(s.font(Style{}), 1, 1, 0, 0, false); !g.OK || s.Full() {
-		t.Fatalf("color glyph after MakeRoom: %+v full=%v", g, s.Full())
-	}
-	runtime.KeepAlive(s)
-}
-
-func TestForgetWorksWithoutFontForgetter(t *testing.T) {
-	s := newSystem()
-	s.eng = &stubEngine{}
-	s.Layout(Params{Text: "label"})
-	s.MaskAtlas.Grow()
-	s.Forget()
-	if len(s.layouts) != 0 || s.MaskAtlas.W != initMaskAtlasSize {
-		t.Fatalf("after Forget: layouts=%d mask=%dx%d", len(s.layouts), s.MaskAtlas.W, s.MaskAtlas.H)
-	}
 }

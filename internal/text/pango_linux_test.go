@@ -1,10 +1,11 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android
 
 package text
 
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/image/font/gofont/gomedium"
 	"golang.org/x/image/font/gofont/gomediumitalic"
 	"golang.org/x/image/font/gofont/gomonobolditalic"
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 // Punctuation and full-width forms in a language that writes Han get the
@@ -147,9 +149,7 @@ func TestWriteCacheFileConcurrent(t *testing.T) {
 		var wg sync.WaitGroup
 		errs := make([]error, 16)
 		for i := range errs {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				if err := writeCacheFile(dir, path, data); err != nil {
 					errs[i] = err
 					return
@@ -159,7 +159,7 @@ func TestWriteCacheFileConcurrent(t *testing.T) {
 					err = fmt.Errorf("read %d bytes, not the font's %d", len(got), len(data))
 				}
 				errs[i] = err
-			}()
+			})
 		}
 		wg.Wait()
 		for i, err := range errs {
@@ -303,11 +303,11 @@ func TestLCDFilterRule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.setFontRendering("subpixel", "slight", "rgb")
+		e.setFontRendering(fontRendering{antialias: "subpixel", hinting: "slight", subpixels: "rgb"})
 		var out []byte
 		for _, r := range e.shape([]rune("Illumination 测试"), Style{Family: "sans-serif", Size: 13}, nil, 0, false, false)[0].runs {
 			for _, g := range r.glyphs {
-				if b := e.draw(r.font, g.ID, 1, 0, true); b.pix != nil {
+				if b := e.draw(r.font, g.ID, 1, 0, true, true); b.pix != nil {
 					if !b.subpixel {
 						t.Fatal("glyph not drawn with subpixel antialiasing")
 					}
@@ -371,7 +371,7 @@ func TestGrayGlyphsWhereFontconfigAsksForSubpixels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.setFontRendering(r[0], r[1], r[2])
+		e.setFontRendering(fontRendering{antialias: r[0], hinting: r[1], subpixels: r[2]})
 		_, subpixel := e.textParams()
 		drawn := 0
 		for _, run := range e.shape([]rune("Candle 显示右侧边栏"), Style{Family: "sans-serif", Size: 13}, nil, 0, false, false)[0].runs {
@@ -410,7 +410,7 @@ func TestGrayscaleFontPreservesColorGlyphs(t *testing.T) {
 	if !found {
 		t.Skip("needs Noto Color Emoji")
 	}
-	e.setFontRendering("gray", "slight", "rgb")
+	e.setFontRendering(fontRendering{antialias: "gray", hinting: "slight", subpixels: "rgb"})
 	drawn := 0
 	for _, run := range e.shape([]rune("😀"), Style{Family: "Noto Color Emoji", Size: 20}, nil, 0, false, false)[0].runs {
 		for _, g := range run.glyphs {
@@ -426,5 +426,98 @@ func TestGrayscaleFontPreservesColorGlyphs(t *testing.T) {
 	}
 	if drawn == 0 {
 		t.Fatal("no emoji glyphs drawn")
+	}
+}
+
+// A bitmap emoji font's glyphs are as big as the text's: fontconfig
+// scales its one strike (109 pixels in Noto Color Emoji) with a matrix,
+// and the Font's size is the em the glyphs are drawn at, not the strike's
+// (#3729).
+func TestBitmapEmojiFontSize(t *testing.T) {
+	e, err := newPango()
+	if err != nil {
+		t.Skip(err)
+	}
+	found := false
+	for _, f := range e.fontMapFamilies() {
+		if f.Name == "Noto Color Emoji" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Skip("needs Noto Color Emoji")
+	}
+	for _, style := range []Style{
+		{Family: "Noto Color Emoji", Size: 16},
+		{Family: "monospace", Size: 14},  // the emoji a fallback
+		{Family: "sans-serif", Size: 31}, // a size no strike has
+	} {
+		emoji := false
+		for _, run := range e.shape([]rune("(✅ Done)"), style, nil, 0, false, false)[0].runs {
+			if run.font == nil {
+				continue
+			}
+			if got := run.font.Size; math.Abs(float64(got-style.Size)) > 0.01 {
+				t.Errorf("%s %g: run at %d has font size %g", style.Family, style.Size, run.start, got)
+			}
+			if len(run.glyphs) > 0 && run.glyphs[0].Cluster == 1 {
+				emoji = true
+				if f := run.font; f.Ascent > style.Size*1.5 {
+					t.Errorf("%s %g: emoji ascent %g", style.Family, style.Size, f.Ascent)
+				}
+			}
+		}
+		if !emoji {
+			t.Errorf("%s: no run starts at the emoji", style.Family)
+		}
+	}
+}
+
+// Text is laid out with unhinted metrics, its glyphs where they fall, as
+// GTK 4 lays out labels by default, so that it measures as on the other
+// platforms; where the desktop asks for hinted metrics, as GTK 3 did,
+// advances and line heights are whole pixels (#4137).
+func TestUnhintedMetricsByDefault(t *testing.T) {
+	const family = "MyGo Test Metrics"
+	whole := func(v float32) bool { return v == float32(math.Round(float64(v))) }
+	measure := func(s *System) (w, h float32, advances []float32) {
+		l := s.Layout(Params{Text: "Cancel", Style: Style{Size: 14, Family: family}})
+		for _, g := range l.Lines[0].Glyphs {
+			advances = append(advances, g.Advance)
+		}
+		return l.Width, l.Height, advances
+	}
+	s := newSystem()
+	if err := s.RegisterFont(goregular.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	w, h, advances := measure(s)
+	if whole(w) && whole(h) {
+		t.Errorf("Cancel at 14 px measures %v×%v by default: whole pixels", w, h)
+	}
+	fractional := 0
+	for _, a := range advances {
+		if !whole(a) {
+			fractional++
+		}
+	}
+	if fractional == 0 {
+		t.Errorf("advances %v by default: all whole pixels", advances)
+	}
+	s.SetFontRendering("gray", "slight", "", true)
+	w, h, advances = measure(s)
+	if !whole(w) || !whole(h) {
+		t.Errorf("Cancel at 14 px measures %v×%v with hinted metrics", w, h)
+	}
+	for _, a := range advances {
+		if !whole(a) {
+			t.Errorf("advances %v with hinted metrics", advances)
+			break
+		}
+	}
+	s.SetFontRendering("gray", "slight", "", false)
+	if w2, h2, _ := measure(s); whole(w2) && whole(h2) {
+		t.Errorf("Cancel at 14 px measures %v×%v once metrics are unhinted again", w2, h2)
 	}
 }
