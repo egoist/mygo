@@ -825,10 +825,10 @@ func (s *cstyle) relative(rtl bool, iw, ih float32) (dx, dy float32) {
 // parent's flow: Absolute, or attached.
 func (s *cstyle) outOfFlow() bool { return s.Position == style.Absolute || s.Attach != 0 }
 
-// relaid marks id, a row whose children measuring it laid out at sizes
-// other than those it gives them, to lay out again, and the nodes around
-// it up to the one arranging them, or the virtual container placing them,
-// which arranges them after measuring them: the row, though its size
+// relaid marks id, a row or a grid whose children measuring it laid out at
+// sizes other than those it gives them, to lay out again, and the nodes
+// around it up to the one arranging them, or the virtual container placing
+// them, which arranges them after measuring them: it, though its size
 // stays, gives its children theirs back. The nodes around the one
 // arranging, laid out already, are left alone.
 func (e *engine) relaid(id nodeID) {
