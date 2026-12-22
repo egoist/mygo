@@ -964,7 +964,7 @@ func (e *pangoEngine) shapeLines(text []rune, style Style, spans []Span, width f
 		over := -1
 		for i := 0; i < len(lines) && !wholeWords; i++ {
 			l := lines[i]
-			if w, _ := paddedWidth(l, text, nil); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
+			if w, _ := paddedWidth(l, text, nil, false); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
 				over = i
 				break
 			}

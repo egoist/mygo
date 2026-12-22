@@ -2149,7 +2149,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 			if shaped[maxLines-1].start == 0 {
 				limit -= indent
 			}
-			w, pad := linePaddedWidth(shaped[maxLines-1], text, spans, p.KeepSpaces)
+			w, pad := linePaddedWidth(shaped[maxLines-1], text, spans, rtl, p.KeepSpaces)
 			overflows = w+pad > 0 && w+pad > limit+1e-3
 		}
 		if overflows {
@@ -2599,7 +2599,7 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 	out := shapeCut(cut)
 	if width > 0 {
 		for {
-			w, pad := linePaddedWidth(out, text, spans, p.KeepSpaces)
+			w, pad := linePaddedWidth(out, text, spans, rtl, p.KeepSpaces)
 			if w+pad <= width+1e-3 {
 				break
 			}
@@ -2749,7 +2749,7 @@ func (s *System) ellipsizeInside(text []rune, spans []Span, start int, p Params,
 		if !ok {
 			return shapedLine{}, false
 		}
-		w, pad := linePaddedWidth(out, text, spans, p.KeepSpaces)
+		w, pad := linePaddedWidth(out, text, spans, rtl, p.KeepSpaces)
 		if w+pad <= width+1e-3 {
 			return out, true
 		}

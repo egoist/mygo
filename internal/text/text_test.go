@@ -3423,3 +3423,47 @@ func TestSpanMargin(t *testing.T) {
 	rtlPlain := s.Layout(Params{Text: "שלום עולם זה", Style: Style{Size: 14}})
 	moves("right to left", rtl, rtlPlain, map[int]float32{11: 0, 8: 0, 5: 0, 4: m, 0: m})
 }
+
+// A right-to-left paragraph breaks its lines, and cuts them, with its
+// spans' logical margins at the sides it draws them: a line that fits
+// stays whole, and none is wider than its width.
+func TestSpanMarginRightToLeftWraps(t *testing.T) {
+	const text = "שלום עולם זה"
+	const m = 20
+	for _, c := range []struct {
+		name string
+		span Span
+		// room is what the margin takes between the words: none at the
+		// start of the line.
+		room float32
+	}{
+		{"at its start", Span{End: 4, MarginLeft: m, MarginLogical: true}, 0},
+		{"at its end", Span{End: 4, MarginRight: m, MarginLogical: true}, m},
+	} {
+		for how, p := range map[string]Params{"wrapped": {}, "broken anywhere": {BreakAll: true}, "cut": {MaxLines: 1}} {
+			p.Text, p.Style = text, Style{Size: 14}
+			plain := newSystem().Layout(p).Width
+			p.Spans = EncodeSpans([]Span{c.span, {End: 12}})
+			lay := func(width float32) *Layout {
+				// Anew: a layout kept without a width would answer for it.
+				s := newSystem()
+				s.UseBreakAll()
+				p.Width = width
+				return s.Layout(p)
+			}
+			fits := plain + c.room
+			if l := lay(fits + 0.5); len(l.Lines) != 1 || l.Truncated {
+				t.Errorf("%s, %s: %v wide in %v, it has %d lines, cut %v", c.name, how, fits, p.Width, len(l.Lines), l.Truncated)
+			}
+			for _, less := range []float32{1, 5, m - 1} {
+				l := lay(fits - less)
+				if len(l.Lines) == 1 && !l.Truncated {
+					t.Errorf("%s, %s: %v wide, it is whole in %v", c.name, how, fits, p.Width)
+				}
+				if l.Width > p.Width+0.01 {
+					t.Errorf("%s, %s: lines %v wide in %v", c.name, how, l.Width, p.Width)
+				}
+			}
+		}
+	}
+}
