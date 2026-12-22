@@ -1158,12 +1158,12 @@ func (w *window) ContentBounds() platform.Rect {
 }
 
 // SetMinimumSize limits the window's size, or its content's with
-// UseContentSize, as the limits of Electron's windows that use their
+// ContentLimits, as the limits of Electron's windows that use their
 // content size are. A window already smaller grows (keepLimits).
 func (w *window) SetMinimumSize(s platform.Size) {
 	w.minSize = s
 	selector := "setMinSize:"
-	if w.opts.UseContentSize {
+	if w.opts.ContentLimits {
 		selector = "setContentMinSize:"
 	}
 	msgSetSize(w.win, sel(selector), NSSize{float64(s.Width), float64(s.Height)})
@@ -1182,7 +1182,7 @@ func (w *window) SetMaximumSize(s platform.Size) {
 		max.Height = float64(s.Height)
 	}
 	selector := "setMaxSize:"
-	if w.opts.UseContentSize {
+	if w.opts.ContentLimits {
 		selector = "setContentMaxSize:"
 	}
 	msgSetSize(w.win, sel(selector), max)
@@ -1200,7 +1200,7 @@ func (w *window) keepLimits() {
 	}
 	frame := msgRect(w.win, sel("frame"))
 	size := frame.Size
-	if w.opts.UseContentSize {
+	if w.opts.ContentLimits {
 		size = msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame).Size
 	}
 	within := func(v float64, min, max int) float64 {

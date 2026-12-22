@@ -610,7 +610,7 @@ func TestUnsignedUpdateWarning(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(stage, "My App.app", "Contents"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := writeArchive(c, stage, tc.target, []string{"My App.app"}); err != nil {
+		if _, err := writeArchive(c, stage, tc.target, []string{"My App.app"}, ""); err != nil {
 			t.Fatal(err)
 		}
 		out := output()
@@ -772,7 +772,7 @@ func TestWriteDeltas(t *testing.T) {
 		mu.Lock()
 		requests = nil
 		mu.Unlock()
-		written, err := writeArchive(c, stage, "linux-amd64", entries)
+		written, err := writeArchive(c, stage, "linux-amd64", entries, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1076,7 +1076,7 @@ func TestArchivePermissionsByTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		written, err := writeArchive(c, stage, "darwin-arm64", []string{"My App.app"})
+		written, err := writeArchive(c, stage, "darwin-arm64", []string{"My App.app"}, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1099,7 +1099,7 @@ func TestArchivePermissionsByTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		written, err := writeArchive(c, stage, "windows-amd64", []string{"My App.exe", "my-app"})
+		written, err := writeArchive(c, stage, "windows-amd64", []string{"My App.exe", "my-app"}, "")
 		if err != nil {
 			t.Fatal(err)
 		}

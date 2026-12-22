@@ -32,10 +32,11 @@ const (
 )
 
 type window struct {
-	b    *Backend
-	id   int
-	h    platform.WindowHandler
-	opts *platform.WindowOptions
+	schemeRequests schemeRequests
+	b              *Backend
+	id             int
+	h              platform.WindowHandler
+	opts           *platform.WindowOptions
 
 	// win is the GtkWindow, or the GtkPopover of a flyout (popover).
 	win     ptr
@@ -442,11 +443,11 @@ func (w *window) applyGeometry() {
 }
 
 // limits returns the window's minimum and maximum sizes, 0 where it has
-// none, which a window sized by its content (UseContentSize) has for its
-// content, below its bars, as GTK 3 had for every window.
+// none, which a window with ContentLimits has for its content, below its
+// bars, as GTK 3 had for every window.
 func (w *window) limits() (minW, minH, maxW, maxH int32) {
 	minW, minH, maxW, maxH = w.minW, w.minH, w.maxW, w.maxH
-	if w.opts.UseContentSize {
+	if w.opts.ContentLimits {
 		in := w.contentInsets()
 		grow := func(v, by int32) int32 {
 			if v > 0 {
@@ -460,10 +461,10 @@ func (w *window) limits() (minW, minH, maxW, maxH int32) {
 	return minW, minH, maxW, maxH
 }
 
-// insetsChanged keeps the limits of a window sized by its content as its
-// bars come and go.
+// insetsChanged keeps the limits of a window's content (ContentLimits) as
+// its bars come and go.
 func (w *window) insetsChanged() {
-	if w.opts.UseContentSize && (w.minW > 0 || w.minH > 0 || w.maxW > 0 || w.maxH > 0) {
+	if w.opts.ContentLimits && (w.minW > 0 || w.minH > 0 || w.maxW > 0 || w.maxH > 0) {
 		w.applyGeometry()
 	}
 }
@@ -477,6 +478,7 @@ func (w *window) cleanup() {
 	}
 	w.closeWebViews()
 	w.closed = true
+	w.schemeRequests.close()
 	delete(w.b.windows, w.id)
 	w.leaveFlyout()
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })

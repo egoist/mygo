@@ -29,13 +29,16 @@ import (
 // feed in the newest tagged release (update.TaggedFeed), the public key
 // updates must be signed with, the post-quantum public keys of
 // updates.publicKeys, which must have signed them too
-// (pq.FormatKeys), and the target the build is of, as
-// darwin-universal, which its updates are signed for.
+// (pq.FormatKeys), the target the build is of, as darwin-universal, which
+// its updates are signed for, and packageAppImage in Linux builds whose
+// releases have an AppImage (linux.formats), which an app running as one
+// updates itself from.
 var (
 	packageUpdateFeed   string
 	packageUpdateKey    string
 	packageUpdateKeys   string
 	packageUpdateTarget string
+	packageAppImage     string
 )
 
 // updateTarget is the target the app's updates are signed for: the one of
@@ -162,6 +165,18 @@ func (u *UpdaterModule) Check(ctx context.Context) (*Update, error) {
 	if up != nil && skipsUpdate(up.Version) {
 		return nil, nil // it was put back after its first start failed
 	}
+	if up != nil && appImage() != "" {
+		if up.manifest.AppImage == nil {
+			// Offered, it could not be installed.
+			return nil, fmt.Errorf("mygo: checking for updates: %s has no AppImage", up.Version)
+		}
+		if up.manifest.AppImage.Signature2 == "" {
+			return nil, fmt.Errorf("mygo: checking for updates: the AppImage of %s has no signature2: build it with this MyGo", up.Version)
+		}
+		if name := update.MissingSignature(packageUpdateKeys, up.manifest.AppImage.Signatures); name != "" {
+			return nil, fmt.Errorf("mygo: checking for updates: the AppImage of %s has no %s signature", up.Version, name)
+		}
+	}
 	return up, err
 }
 
@@ -257,6 +272,8 @@ func checkUpdate(ctx context.Context, src UpdateSource, key, current string, pre
 // The app must be able to write where it is installed: a bundle in
 // /Applications of an administrator, or an app directory the user owns on
 // Linux and Windows. Apps installed by a package manager are updated by it.
+// An app running as an AppImage replaces the AppImage file, at the same
+// path, with the new version's (linux.formats).
 func (up *Update) Install(ctx context.Context, progress func(downloaded, total int64)) error {
 	target, err := installTarget()
 	if err != nil {
@@ -265,6 +282,12 @@ func (up *Update) Install(ctx context.Context, progress func(downloaded, total i
 	get := httpGet
 	if up.source != nil {
 		get = up.source.Open
+	}
+	if appImage() != "" {
+		if err := installAppImage(ctx, get, up.manifest, up.key, up.current, target, progress); err != nil {
+			return fmt.Errorf("mygo: installing the update: %w", err)
+		}
+		return nil
 	}
 	if err := installUpdate(ctx, get, up.manifest, up.key, up.current, target, progress); err != nil {
 		return fmt.Errorf("mygo: installing the update: %w", err)
@@ -299,10 +322,110 @@ func installTarget() (string, error) {
 		}
 		return bundle, nil
 	}
-	if os.Getenv("APPIMAGE") != "" {
-		return "", errors.New("mygo: AppImages cannot update themselves")
+	if p := appImage(); p != "" {
+		// The directory of the executable is the image the runtime
+		// mounted, which cannot be written: the update replaces the
+		// AppImage, of releases that have one.
+		if packageAppImage == "" {
+			return "", errors.New("mygo: this app is not published as an AppImage, which could update itself")
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		return p, nil
 	}
 	return filepath.Dir(exe), nil
+}
+
+// elfMachine is the ELF machine of the architectures AppImages are made
+// for, by GOARCH, or 0 for others.
+func elfMachine(goarch string) uint16 {
+	switch goarch {
+	case "amd64":
+		return 62
+	case "arm64":
+		return 183
+	}
+	return 0
+}
+
+// checkAppImage checks that the file at path is an executable of this
+// machine's architecture: the manifest that names the AppImage is not
+// signed, and a file signed with the app's key that is not one, as the
+// archive, would leave nothing that runs in its place.
+func checkAppImage(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var h [20]byte
+	if _, err := io.ReadFull(f, h[:]); err != nil || string(h[:4]) != "\x7fELF" {
+		return errors.New("the AppImage is not an executable")
+	}
+	machine := uint16(h[18]) | uint16(h[19])<<8 // little-endian, as both are
+	if want := elfMachine(runtime.GOARCH); want == 0 || machine != want {
+		return fmt.Errorf("the AppImage is not for %s", runtime.GOARCH)
+	}
+	return nil
+}
+
+// installAppImage downloads the AppImage of m next to target, the
+// AppImage the app runs from, checks its size and signatures, keeps the
+// previous AppImage for rollback and renames the new one onto target,
+// which keeps its path for the shortcuts and menus that name it. The
+// running app goes on reading the file it started from, which the runtime
+// mounted, until it exits.
+func installAppImage(ctx context.Context, get update.Getter, m update.Manifest, key, current, target string, progress func(downloaded, total int64)) error {
+	img := m.AppImage
+	if img == nil {
+		return errors.New("the update has no AppImage")
+	}
+	if img.Size <= 0 || img.Size > update.MaxArchiveSize {
+		return fmt.Errorf("invalid size %d", img.Size)
+	}
+	pub, err := update.ParsePublicKey(key)
+	if err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp(filepath.Dir(target), workPattern(target))
+	if err != nil {
+		return fmt.Errorf("cannot write next to the app: %w", err)
+	}
+	defer os.RemoveAll(work)
+	path := filepath.Join(work, filepath.Base(target))
+	file := update.File{App: packageIdentifier, Kind: "appimage", Target: updateTarget(), Version: m.Version}
+	if err := download(ctx, get, img.URL, img.Size, file, img.Signature2, img.Signatures, pub, path, progress); err != nil {
+		return err
+	}
+	if err := checkAppImage(path); err != nil {
+		return err
+	}
+	mode := fs.FileMode(0o755)
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm() | 0o111
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	prev := previousDir(target)
+	if err := os.RemoveAll(prev); err != nil {
+		return err
+	}
+	kept := keepPreviousAppImage(prev, target)
+	if err := os.Rename(path, target); err != nil {
+		if kept {
+			_ = os.RemoveAll(prev)
+		}
+		return err
+	}
+	if kept {
+		markPrevious(prev, m.Version, current)
+	}
+	return nil
 }
 
 // installUpdate installs the version of m in place of target, the app of
@@ -720,8 +843,13 @@ func relaunchNow() {
 		return
 	}
 	// The executable the app started from, which an update may have
-	// replaced.
-	cmd := exec.Command(startExe, args...)
+	// replaced; of an AppImage, the AppImage, as the image it was mounted
+	// from goes once the app exits, and an update replaced the file.
+	exe := startExe
+	if p := appImage(); p != "" {
+		exe = p
+	}
+	cmd := exec.Command(exe, args...)
 	cmd.Dir = startDir
 	if runtime.GOOS != "windows" {
 		// GUI executables on Windows have no standard streams to pass on.
@@ -783,6 +911,25 @@ func cleanUpdateLeftovers() {
 		return
 	}
 	if runtime.GOOS == "darwin" || startExe == "" {
+		return
+	}
+	// What an update of the AppImage left next to it when the app was
+	// stopped in the middle of it.
+	if p := appImage(); p != "" {
+		if packageAppImage == "" {
+			return
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		// By prefix, not a pattern: the user names the AppImage.
+		dir, prefix := filepath.Dir(p), workPattern(p)
+		entries, _ := readDirBounded(dir)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), prefix) {
+				_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+			}
+		}
 		return
 	}
 	// Not filepath.Glob, which reads the whole folder however long its

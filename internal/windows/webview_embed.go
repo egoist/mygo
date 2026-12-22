@@ -497,6 +497,15 @@ func (w *window) syncEmbeddedShown() {
 	}
 }
 
+// ContentSize returns the size in pixels of the app's content it shows
+// when that is a swap chain, or 0, 0 (platform.ContentSizeWebView).
+func (w *window) ContentSize() (int32, int32) {
+	if !w.foreign {
+		return 0, 0
+	}
+	return w.contentSize()
+}
+
 // contentSize returns the pixel size of the content (an IDXGISwapChain1) shown
 // in webVis, or 0 when the content is not a swap chain or cannot be queried.
 func (w *window) contentSize() (int32, int32) {

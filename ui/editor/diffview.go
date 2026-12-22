@@ -262,6 +262,10 @@ type DiffState struct {
 	// button), which keeps the change or the line it shows for, as the
 	// pointer left the side for it.
 	pointerPart overPart
+	// pointerIn reports whether the pointer is anywhere over the viewer
+	// (either side, the divider, a separator, an annotation or a bar), so
+	// its shared scroll bars stay visible while the pointer moves across it.
+	pointerIn bool
 	// viewed is the view OnView was last told of: ScrollY,
 	// ViewportHeight and the height of the whole diff.
 	viewed [3]float64
@@ -723,7 +727,7 @@ func (d *DiffState) deletedTop(line int) float64 {
 func (d *DiffState) Run(cmd Command) bool {
 	defer d.update()
 	ed := d.editorOf(d.ActiveSide())
-	return ed.retry(func() bool { return ed.run(cmd) })
+	return ed.runRetried(cmd)
 }
 
 // BarOpen reports whether a find or go-to-line bar shows over the view,

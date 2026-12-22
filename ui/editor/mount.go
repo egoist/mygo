@@ -742,6 +742,14 @@ func (h *hasher) bool(b bool) {
 func (h *hasher) color(c style.Color) { h.int(int(c.R) | int(c.G)<<8 | int(c.B)<<16 | int(c.A)<<24) }
 func (h *hasher) sum() uint64         { return h.h.Sum64() }
 
+// hashInlayColors adds the colors of l's inlays to h: a color set
+// alone repaints the same displayed text.
+func (v *view) hashInlayColors(h *hasher, l *lineLayout) {
+	for _, in := range v.inlaysIn(l.start, l.start+len(l.text)) {
+		h.color(in.color)
+	}
+}
+
 // rowKey hashes what the row of line paints: its text and tokens, the
 // look of the editor, and what of the selections, matches, brackets,
 // diagnostics and gutter falls on it. A row whose key is unchanged keeps
@@ -782,6 +790,7 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 		h.int(t.End)
 		h.int(int(t.Kind))
 	}
+	v.hashInlayColors(h, l)
 	h.f32(l.rowHeight)
 	if v.bracketColors {
 		depth, known := ed.bracketDepth(line)
@@ -974,6 +983,7 @@ func (ed *editor) overlayKey() uint64 {
 	h.f32(ed.contentWidth())
 	ed.hashSticky(h)
 	h.bool(ed.pointerIn)
+	h.bool(ed.barsHovered())
 	h.int(int(ed.region))
 	h.bool(ed.scrollbar.active)
 	h.bool(ed.scrollbar.horizontal)
@@ -1198,7 +1208,7 @@ func (ed *editor) menu(m *ui.Menu) {
 	ro := ed.o.readOnly
 	run := func(cmd Command) func() {
 		return func() {
-			ed.retry(func() bool { return ed.run(cmd) })
+			ed.runRetried(cmd)
 			ed.afterInput()
 		}
 	}

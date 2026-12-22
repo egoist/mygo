@@ -456,7 +456,7 @@ func (st *State) Insert(text string) {
 // something.
 func (st *State) Run(cmd Command) bool {
 	st.ensure()
-	ok := st.ed.retry(func() bool { return st.ed.run(cmd) })
+	ok := st.ed.runRetried(cmd)
 	if ok {
 		st.ed.update()
 	}

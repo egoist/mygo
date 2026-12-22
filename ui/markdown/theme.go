@@ -36,6 +36,8 @@ type Theme struct {
 	// LinkWeight is the smallest weight of link text, so links stand out
 	// among prose without lifting strong text down to it: 0 for no floor.
 	LinkWeight style.Weight
+	// LinkUnderline underlines links even when the pointer is away.
+	LinkUnderline bool
 
 	// Code colors code spans, with CodeBackground behind them; CodeSize is
 	// the size of code blocks in ems: 0.875. InlineCodeSize is that of code

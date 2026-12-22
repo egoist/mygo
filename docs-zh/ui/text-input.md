@@ -28,6 +28,7 @@ ui.TextArea(notes).
 - `Placeholder(s)` 在文本框为空时显示淡色文字；没有设置 `Label` 时，它也为辅助技术命名文本框。
 - `OnSubmit(fn)` 在 `TextInput` 中按 Enter 时运行 `fn`，在 `TextArea` 中则是按 Cmd+Enter（Windows 和 Linux 上为 Ctrl+Enter）时。
 - `ReadOnly(v)` 为 true 时禁止编辑文本，隐藏光标，但仍允许聚焦、选择、滚动和复制。它接受 `bool`，或给出它的信号、memo 或函数。
+- `InputMethod(v)` 设置系统输入法是否在字段中组字，默认开启。关闭后，按键输入键盘布局的字符，不进行组字，适合在开着拼音时由安全密钥输入一次性密码的字段；组字时关闭会丢弃正在组的字。它接受 `bool`，或给出它的信号、memo 或函数。浏览器无法关闭输入法，iOS 和 Android 会忽略它。
 - `Disabled(v)` 让文本框变灰，并阻止单击和聚焦。
 - `Style` 覆盖文本框的外观（内边距、宽度、高度、边框、聚焦时的边框颜色、字体）。
 

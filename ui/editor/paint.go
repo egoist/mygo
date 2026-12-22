@@ -1345,6 +1345,18 @@ func (ed *editor) barIn(r ui.Rect, horizontal bool) scrollbar {
 	return b
 }
 
+// barsHovered reports whether the pointer is over the editor, or over
+// any part of the diff viewer it belongs to, which shares its scroll bars.
+func (ed *editor) barsHovered() bool {
+	if ed.pointerIn {
+		return true
+	}
+	if ds, ok := ed.o.decor.(*diffSide); ok && ds.d != nil {
+		return ds.d.pointerIn
+	}
+	return false
+}
+
 const maxScrollbarCarets = 100
 
 // paintScrollbars draws the scroll bars, the vertical one with markers
@@ -1357,7 +1369,7 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect, f *frame) {
 	// editor, or drags a thumb, as a scroll container's do, or always
 	// when kept (KeepScrollbars), looking the same; the marks of changes,
 	// matches and diagnostics always. NoScrollbarCarets draws no carets'.
-	shown := ed.pointerIn || ed.scrollbar.active || ed.o.keepScrollbars || p.Preferences().AlwaysShowScrollbars
+	shown := ed.barsHovered() || ed.scrollbar.active || ed.o.keepScrollbars || p.Preferences().AlwaysShowScrollbars
 	if vertical {
 		width := ed.barWidth()
 		x := r.X + r.W - width

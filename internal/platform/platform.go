@@ -458,9 +458,14 @@ type WindowOptions struct {
 	X, Y           int
 	Width, Height  int
 	Center         bool
-	UseContentSize bool
+	UseContentSize bool // Width and Height are the content's, not the frame's
 	MinSize        Size
 	MaxSize        Size
+	// ContentLimits makes MinSize and MaxSize, and the limits
+	// SetMinimumSize and SetMaximumSize give later, bound the content
+	// rather than the frame: what the app asked for with UseContentSize,
+	// which a window restored to its frame's size no longer has.
+	ContentLimits bool
 	// StateBounds is the window's restored normal rectangle in the
 	// screen's pixels, set by WindowStateBackend. It overrides X, Y,
 	// Width and Height.
@@ -966,6 +971,15 @@ type WebView interface {
 	Close()
 }
 
+// ContentSizeWebView is a WebView showing content of the app's whose
+// size in pixels may change without its placement changing, as a
+// swap chain the app resizes (Windows): the content places it again when
+// ContentSize changes. ContentSize returns 0, 0 for any other content.
+type ContentSizeWebView interface {
+	WebView
+	ContentSize() (width, height int32)
+}
+
 // WebViewPlacement is where the content of a surface shows a web view
 // (Surface.PlaceWebViews), in DIPs relative to the surface.
 type WebViewPlacement struct {
@@ -1197,6 +1211,8 @@ type NewWindowRequest struct {
 
 // SchemeRequest is a request for a custom protocol.
 type SchemeRequest struct {
+	BodyReservation SchemeBodyReservation
+	RejectStatus    int // Nonzero when the native request body could not be accepted.
 	// Context is cancelled when the webview no longer needs the response.
 	Context context.Context
 	Method  string

@@ -218,6 +218,7 @@ func TestScrollback(t *testing.T) {
 	}
 	bottom := offset()
 	tt.Wheel(100, 100, 0, -hostNotch()) // a notch of a mouse wheel up
+	tt.Advance(notchGlide)              // which glides there
 	if got := offset(); got != bottom-3 {
 		t.Errorf("after scrolling a notch up, offset = %d, want %d", got, bottom-3)
 	}
@@ -1072,7 +1073,7 @@ func TestExternalEditMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	term.Feed([]byte("some text"))
+	term.Feed([]byte("some \x1b[8mhidden\x1b[28mtext"))
 	tt := newTester(func() {
 		ui.Column().Style(fill).Children(func() {
 			ui.Button("Edit terminal").Menu(term.EditMenu)
@@ -1104,8 +1105,13 @@ func TestExternalEditMenu(t *testing.T) {
 		t.Error("Select All from another menu left the terminal unpainted")
 	}
 	choose("Copy")
-	if got := tt.Clipboard(); got != "some text" {
+	if got := tt.Clipboard(); got != "some hiddentext" {
 		t.Errorf("Copy copied %q", got)
+	}
+	term.SetCopyVisibleOnly(true)
+	choose("Copy")
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Copy with CopyVisibleOnly copied %q", got)
 	}
 	tt.SetClipboard("pasted")
 	choose("Paste")
@@ -1428,15 +1434,13 @@ func TestRightClickMouseTracking(t *testing.T) {
 	term.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
 	tt.Frame()
 	tt.SetClipboard("paste")
-	p := pt(cellCenter(term, 1, 0))
-	tt.PressButton(p, 1, 1)
-	tt.ReleaseButton(p, 1)
+	x, y := cellCenter(term, 1, 0)
+	tt.RightClickAt(x, y)
 	if got := conn.take(term); got != "\x1b[<2;2;1M\x1b[<2;2;1m" {
 		t.Errorf("a secondary click sent %q, want a press and a release", got)
 	}
 	tt.HoldModifiers(ui.Shift)
-	tt.PressButton(p, 1, 1)
-	tt.ReleaseButton(p, 1)
+	tt.RightClickAt(x, y)
 	if got := conn.take(term); got != "paste" {
 		t.Errorf("Shift and a secondary click sent %q, want paste", got)
 	}

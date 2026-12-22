@@ -46,6 +46,7 @@ type view struct {
 	descent    float32
 	charWidth  float32 // the advance of "0", for columns
 	textGen    uint64  // the text system's generation the widths are of
+	facesGen   uint64  // the text system's font generation they are of
 	tabSize    int
 	wrap       bool
 	wrapWidth  float32
@@ -148,6 +149,7 @@ type inlay struct {
 	kind     int  // 0 a hint, 1 a suggestion, inlayNoNewline a diff's mark, inlayTrailing text at a line's end
 	suffix   bool // as Inlay.Suffix
 	ellipsis string
+	color    style.Color // as Inlay.Color; the zero color is the muted default
 }
 
 // inlayNoNewline is the kind of inlay a diff marks the last line of a
@@ -592,13 +594,14 @@ func (v *view) setStyle(f Font, lineHeight, scale float32, tabSize int) {
 	v.shaped.sys = sys
 	// A new generation of the text system shapes text anew, as when the
 	// language the app shows changes, which the editor's text, naming
-	// none, is shaped in: what was measured and shaped is to be again.
-	gen := sys.Generation()
-	if v.style == style && v.lineHeight == lh && v.tabSize == tabSize && v.scale == scale && v.textGen == gen {
+	// none, is shaped in: what was measured and shaped is to be again. So
+	// does a font registered under the family it names.
+	gen, faces := sys.Generation(), sys.FontGeneration()
+	if v.style == style && v.lineHeight == lh && v.tabSize == tabSize && v.scale == scale && v.textGen == gen && v.facesGen == faces {
 		return
 	}
-	if v.textGen != gen {
-		v.textGen = gen
+	if v.textGen != gen || v.facesGen != faces {
+		v.textGen, v.facesGen = gen, faces
 		v.widths.other = nil
 		clear(v.faceWidths)
 		v.shaped.prev, v.shaped.cur = nil, nil
@@ -2534,10 +2537,18 @@ func (v *view) colorsOf(l *lineLayout, out *runColors) {
 			out.overlay(l.toDisp(start-l.start, false), l.toDisp(end-l.start, false), v.theme.TokenColor(token.Kind))
 		}
 	}
+	var inlays []inlay
 	for i, sg := range l.segs {
 		switch sg.kind {
 		case segInlay:
-			out.overlay(sg.disp, sg.disp+segLen(l, i), v.theme.LineNumber)
+			if inlays == nil {
+				inlays = v.inlaysIn(l.start, l.start+len(l.text))
+			}
+			color := v.theme.LineNumber
+			if sg.inlay < len(inlays) && inlays[sg.inlay].color.A != 0 {
+				color = inlays[sg.inlay].color
+			}
+			out.overlay(sg.disp, sg.disp+segLen(l, i), color)
 		case segReplace:
 			if n := segLen(l, i); n > 0 && l.reps[sg.rep].Content == nil {
 				c := l.reps[sg.rep].Color
