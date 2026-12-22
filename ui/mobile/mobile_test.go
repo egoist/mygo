@@ -211,6 +211,47 @@ func TestWheel(t *testing.T) {
 	}
 }
 
+// A screen reader reads a wheel's item and where it is among them, and
+// steps it with a slider's keys, which its swipes up and down send: the
+// one that raises a slider, Right, or Left right to left, to the next
+// item.
+func TestWheelScreenReader(t *testing.T) {
+	for _, d := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		v := ui.NewSignal(2)
+		tt := ui.NewTester(func() {
+			Wheel(v, []string{"a", "b", "c", "d"}).Label("Size")
+		}, 200, 180)
+		tt.SetDirection(d)
+		tt.Frame()
+		read := func(want string, now float64) {
+			t.Helper()
+			n, ok := tt.AccessNamed("Size")
+			if !ok || n.Value != want || n.Min != 0 || n.Max != 3 || n.Now != now {
+				t.Errorf("%v: the wheel reads %q, %v of %v to %v; want %q, %v of 0 to 3", d, n.Value, n.Now, n.Min, n.Max, want, now)
+			}
+		}
+		read("c", 2)
+		next, prev := ui.KeyRight, ui.KeyLeft
+		if d == ui.RightToLeft {
+			next, prev = prev, next
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, next)
+		tt.Frame()
+		if v.Peek() != 3 {
+			t.Errorf("%v: stepped up from c: item %d", d, v.Peek())
+		}
+		read("d", 3)
+		tt.Key(0, prev)
+		tt.Key(0, prev)
+		tt.Frame()
+		if v.Peek() != 1 {
+			t.Errorf("%v: stepped down twice from d: item %d", d, v.Peek())
+		}
+		read("b", 1)
+	}
+}
+
 // The pointer spins a wheel as a finger does, and a click on an item
 // chooses it.
 func TestWheelPointer(t *testing.T) {

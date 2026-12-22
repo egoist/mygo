@@ -181,6 +181,24 @@ func todosView(st *ui.Store[Model]) {
 - **`Select(fn)`** 返回 `fn` 从值派生出的内容的记忆值，只有它变化时才唤醒读取者（`==` 不能比较的值用 `SelectFunc`）。`Get` 读取整个值并跟随；`Peek` 读取一次。
 - **在切片的 store 上用 `ui.ForStore`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
 
+### 零值
+
+零值的 `ui.Store` 和零值的 `ui.Signal` 可以直接使用，持有零值，就像 `sync.Mutex` 一样。应用通过指针持有的模型可以把它们作为字段，测试中的结构体字面量（`&App{}`）就是一个可用的模型，既不需要构造函数，也不需要在首次使用时创建它们的访问器：
+
+```go
+type App struct {
+	todos ui.Store[[]Todo]
+	hover ui.Signal[bool]
+}
+
+a := &App{}
+ui.ForStore(&a.todos, todoID, todoRow)
+a.todos.Update(func(l *[]Todo) { *l = append(*l, t) })
+a.hover.Set(true)
+```
+
+零值 `Signal` 的每次 `Set` 都会唤醒它的读取者，与 `NewSignalFunc(v, nil)` 相同，值相等也一样：`Set` 相等的值时什么也不唤醒的，是 `NewSignal` 创建的信号，它用 `==` 比较（在每个信号的 `Set` 中比较会让每个应用都变大）。零值 `Store` 比较各部分的方式与 `NewStore` 创建的 store 相同。读取零值 store 不会向它写入任何东西；它的第一次 `Update` 或 `Field` 确定它的类型如何比较，与所有写入一样在 UI 的 goroutine 上进行。读取者和部分链接到 store 或信号的地址，所以两者在使用后都不能复制（`go vet` 会报告对 store 的复制，就像对 mutex 的复制）。通过指针持有包含它们的结构体。
+
 ### 筛选、限制数量和排序的行
 
 在 store 切片的函数（筛选它的 `func() []Todo`）上用 `ui.ForStore`，每一行得到的是条目的只读副本，副本随列表变化，所以处理器必须按键找到条目，再通过 store 写入。`ui.Pick` 让行保持可写：它接受一个切片的 store，以及一个按显示顺序返回要显示的条目索引的函数，每一行的 store 就是该条目在 store 中自己的 store：

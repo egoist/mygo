@@ -570,6 +570,10 @@ term, err := terminal.New(terminal.Options{Font: terminal.Font{
   setting, as Ghostty does. Without it, text is as AppKit draws it:
   smoothed more the lighter it is, while the user leaves smoothing on. It
   changes nothing on Linux and Windows, as in Ghostty.
+- `Antialiased` draws text without Core Text's font smoothing, thinner,
+  whatever the system's setting: light text on a dark background then
+  looks as in Ghostty without `font-thicken`. It changes nothing on Linux
+  and Windows.
 
 `SetFont` changes the font of a running terminal; the grid then takes the
 new size of its cells.

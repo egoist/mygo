@@ -567,6 +567,14 @@ func (v *virtual[T, K]) wheelAt() (float32, float32) {
 	return x, float32(off)
 }
 
+// wheelEnd returns how far down the rows scroll, as far as the content
+// is known, and half a DIP more, so that a glide there lands on the end
+// as the rows are placed.
+func (v *virtual[T, K]) wheelEnd() float32 {
+	_, total, view := v.bar()
+	return float32(total-view) + 0.5
+}
+
 // wheelBy scrolls the rows by dx, dy of the notches of a wheel on their
 // way, as scroll does, and reports whether they moved.
 func (v *virtual[T, K]) wheelBy(dx, dy float32) bool {

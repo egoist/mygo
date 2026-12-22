@@ -1879,6 +1879,12 @@ func TestFont(t *testing.T) {
 	} else if runtime.GOOS != "darwin" && thick != ink {
 		t.Errorf("thickening changed text off macOS: ink %d, else %d", thick, ink)
 	}
+	_, _, flat := render(Font{Antialiased: true})
+	if runtime.GOOS == "darwin" && flat > ink*97/100 {
+		t.Errorf("antialiased text has ink %d, else %d", flat, ink)
+	} else if runtime.GOOS != "darwin" && flat != ink {
+		t.Errorf("antialiasing changed text off macOS: ink %d, else %d", flat, ink)
+	}
 	if got := featureList([]string{"-calt", "+ss01", " cv05=2 ", "liga=0", ""}); got != "calt=0,ss01,cv05=2,liga=0" {
 		t.Errorf("features are %q", got)
 	}
