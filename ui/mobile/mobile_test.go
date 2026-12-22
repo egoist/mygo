@@ -804,6 +804,234 @@ func TestSwipeRowRounded(t *testing.T) {
 	}
 }
 
+// fullSwipeRow is a row 300 wide with Pin on its leading side, and Archive
+// and Delete on its trailing one, and what ran of them.
+func fullSwipeRow(s *SwipeState, o SwipeOptions) (*ui.Tester, *[]string) {
+	ran := &[]string{}
+	action := func(label string) SwipeAction {
+		return SwipeAction{Label: label, OnTap: func() { *ran = append(*ran, label) }}
+	}
+	o.Leading = []SwipeAction{action("Pin")}
+	o.Trailing = []SwipeAction{action("Archive"), action("Delete")}
+	return ui.NewTester(func() {
+		SwipeRow(s, o, func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200), ran
+}
+
+// A swipe across the row runs the action at its edge and closes it; one
+// that ends short of it opens the row, as does any without the option.
+func TestSwipeRowFullSwipe(t *testing.T) {
+	both := SwipeOptions{LeadingFullSwipe: true, TrailingFullSwipe: true}
+	for _, tc := range []struct {
+		name     string
+		o        SwipeOptions
+		from, to float32
+		ran      []string
+		open     bool
+	}{
+		{"trailing", both, 290, 30, []string{"Delete"}, false},
+		{"leading", both, 10, 200, []string{"Pin"}, false},
+		{"rounded", SwipeOptions{Rounded: true, TrailingFullSwipe: true}, 290, 30, []string{"Delete"}, false},
+		// Past half the row, but hardly past the two actions.
+		{"short", both, 290, 110, nil, true},
+		{"off", SwipeOptions{}, 290, 30, nil, true},
+		{"other side", SwipeOptions{TrailingFullSwipe: true}, 10, 200, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s SwipeState
+			tt, ran := fullSwipeRow(&s, tc.o)
+			swipe(tt, ui.Point{X: tc.from, Y: 30}, ui.Point{X: tc.to, Y: 30})
+			if !slices.Equal(*ran, tc.ran) || ui.Untrack(s.Open) != tc.open {
+				t.Errorf("ran %v, open %v; want %v, %v", *ran, ui.Untrack(s.Open), tc.ran, tc.open)
+			}
+		})
+	}
+}
+
+// Only a finger lifted past the threshold runs the action: not one that
+// came back, that the system took away, or that flicked the row.
+func TestSwipeRowFullSwipeTakenBack(t *testing.T) {
+	across := func(tt *ui.Tester) {
+		tt.FingerDown(ui.Point{X: 290, Y: 30})
+		for x := float32(260); x >= 30; x -= 23 {
+			tt.FingerMove(ui.Point{X: x, Y: 30})
+			tt.Advance(16 * time.Millisecond)
+		}
+	}
+	for name, end := range map[string]func(*ui.Tester){
+		"back": func(tt *ui.Tester) {
+			across(tt)
+			tt.FingerMove(ui.Point{X: 285, Y: 30})
+			advance(tt, 200*time.Millisecond)
+			tt.FingerUp(ui.Point{X: 285, Y: 30})
+		},
+		"canceled": func(tt *ui.Tester) {
+			across(tt)
+			tt.FingerCancel()
+		},
+		"flick": func(tt *ui.Tester) {
+			tt.FingerDown(ui.Point{X: 290, Y: 30})
+			for _, x := range []float32{250, 200, 150} {
+				tt.Advance(16 * time.Millisecond)
+				tt.FingerMove(ui.Point{X: x, Y: 30})
+			}
+			tt.FingerUp(ui.Point{X: 150, Y: 30})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var s SwipeState
+			tt, ran := fullSwipeRow(&s, SwipeOptions{TrailingFullSwipe: true})
+			end(tt)
+			advance(tt, 2*time.Second)
+			if len(*ran) != 0 {
+				t.Errorf("ran %v", *ran)
+			}
+		})
+	}
+}
+
+// Under the finger the action at the edge fills what the face uncovers, to
+// the face, and covers the other once letting go would run it. Resting
+// open again, both have their widths.
+func TestSwipeRowFullSwipeFills(t *testing.T) {
+	for _, rounded := range []bool{false, true} {
+		var s SwipeState
+		tt, _ := fullSwipeRow(&s, SwipeOptions{Rounded: rounded, TrailingFullSwipe: true})
+		width := func(label string) float32 {
+			r, _ := tt.Find(label)
+			return r.W
+		}
+		tt.FingerDown(ui.Point{X: 295, Y: 30})
+		move := func(x float32) {
+			tt.FingerMove(ui.Point{X: x, Y: 30})
+			tt.Advance(16 * time.Millisecond)
+		}
+		move(200)
+		move(115) // 180 uncovered, under the 200 or so that arm it
+		tile, room := float32(swipeActionWidth), float32(0)
+		if rounded {
+			tile, room = swipeActionWidth-swipeTileInset, swipeTileInset
+		}
+		// What the face uncovers past both actions and the room around them.
+		past := 180 - 2*swipeActionWidth - room
+		if a, d := width("Archive"), width("Delete"); a != tile || abs(d-tile-past) > 1 {
+			t.Errorf("rounded %v, short of a full swipe: Archive %v, Delete %v", rounded, a, d)
+		}
+		move(45) // 250 uncovered
+		if a, d := width("Archive"), width("Delete"); a > 0 || abs(d-(250-2*room)) > 1 {
+			t.Errorf("rounded %v, a full swipe: Archive %v, Delete %v", rounded, a, d)
+		}
+		move(120)
+		advance(tt, 200*time.Millisecond)
+		tt.FingerUp(ui.Point{X: 120, Y: 30})
+		advance(tt, 2*time.Second)
+		if a, d := width("Archive"), width("Delete"); !ui.Untrack(s.Open) || a != tile || d != tile {
+			t.Errorf("rounded %v, open: Archive %v, Delete %v", rounded, a, d)
+		}
+	}
+}
+
+// The face, far to one side, does not uncover the other side's actions.
+func TestSwipeRowShowsOneSide(t *testing.T) {
+	var s SwipeState
+	tt, _ := fullSwipeRow(&s, SwipeOptions{LeadingFullSwipe: true, TrailingFullSwipe: true})
+	shown := func() (leading, trailing bool) {
+		return slices.Contains(tt.Texts(), "Pin"), slices.Contains(tt.Texts(), "Delete")
+	}
+	tt.FingerDown(ui.Point{X: 150, Y: 30})
+	for _, step := range []struct {
+		x                 float32
+		leading, trailing bool
+	}{{20, false, true}, {280, true, false}, {20, false, true}} {
+		tt.FingerMove(ui.Point{X: step.x, Y: 30})
+		advance(tt, time.Second)
+		if l, tr := shown(); l != step.leading || tr != step.trailing {
+			t.Errorf("at %v: leading shown %v, trailing shown %v", step.x, l, tr)
+		}
+	}
+	tt.FingerUp(ui.Point{X: 20, Y: 30})
+}
+
+// A full swipe slides the face off the row, then runs the action, once,
+// and closes the row; a finger on it meanwhile changes nothing.
+func TestSwipeRowFullSwipeOrder(t *testing.T) {
+	var s SwipeState
+	ran, openAsRan := 0, false
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{TrailingFullSwipe: true, Trailing: []SwipeAction{{Label: "Delete", OnTap: func() {
+			ran++
+			openAsRan = ui.Untrack(s.Open)
+		}}}}, func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200)
+	at := func() color.Color {
+		img := tt.Image()
+		return img.At(img.Bounds().Dx()/3, img.Bounds().Dx()/100)
+	}
+	content := at()
+	tt.FingerDown(ui.Point{X: 290, Y: 30})
+	for x := float32(260); x >= 80; x -= 30 {
+		tt.FingerMove(ui.Point{X: x, Y: 30})
+		tt.Advance(16 * time.Millisecond)
+	}
+	tt.FingerUp(ui.Point{X: 80, Y: 30})
+	// On what is left of the face.
+	tt.FingerDown(ui.Point{X: 20, Y: 30})
+	tt.FingerMove(ui.Point{X: 200, Y: 30})
+	if at() == content {
+		t.Error("a finger brought the face back as it left")
+	}
+	tt.FingerUp(ui.Point{X: 200, Y: 30})
+	tt.Advance(closing / 2)
+	if ran != 0 {
+		t.Fatal("the action ran with the face still on the row")
+	}
+	// Nor does a tap on the action, which fills the row by now.
+	tt.FingerDown(ui.Point{X: 280, Y: 30})
+	tt.FingerUp(ui.Point{X: 280, Y: 30})
+	if ran != 0 {
+		t.Error("a tap on the action ran it as the face left")
+	}
+	tt.Advance(closing / 2)
+	if ran != 1 || !openAsRan {
+		t.Errorf("off the row: ran %d times, open as it ran %v", ran, openAsRan)
+	}
+	advance(tt, 2*time.Second)
+	if ran != 1 || ui.Untrack(s.Open) {
+		t.Errorf("settled: ran %d times, open %v", ran, ui.Untrack(s.Open))
+	}
+}
+
+// Crossing where letting go would run the action ticks, both ways, and
+// letting go does not.
+func TestSwipeRowFullSwipeTicks(t *testing.T) {
+	was, ticks := tick, 0
+	tick = func() { ticks++ }
+	defer func() { tick = was }()
+	for _, full := range []bool{true, false} {
+		var s SwipeState
+		tt, _ := fullSwipeRow(&s, SwipeOptions{TrailingFullSwipe: full})
+		ticks = 0
+		tt.FingerDown(ui.Point{X: 290, Y: 30})
+		for i, x := range []float32{200, 60, 40, 200, 40} {
+			tt.FingerMove(ui.Point{X: x, Y: 30})
+			tt.Advance(16 * time.Millisecond)
+			want := []int{0, 1, 1, 2, 3}[i]
+			if !full {
+				want = 0
+			}
+			if ticks != want {
+				t.Errorf("full swipe %v, at %v: %d ticks, want %d", full, x, ticks, want)
+			}
+		}
+		before := ticks
+		tt.FingerUp(ui.Point{X: 40, Y: 30})
+		advance(tt, 2*time.Second)
+		if ticks != before {
+			t.Errorf("full swipe %v: letting go ticked", full)
+		}
+	}
+}
+
 // flick moves a finger from one point to another in a few frames and
 // lifts it at once, throwing what it moved.
 func flick(tt *ui.Tester, from, to ui.Point) {

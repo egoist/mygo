@@ -207,6 +207,8 @@ func (a *app) lists() {
 			mobile.SwipeRow(nil, mobile.SwipeOptions{
 				Leading:  []mobile.SwipeAction{{Label: "Pin"}},
 				Trailing: []mobile.SwipeAction{{Label: "Delete", Destructive: true, OnTap: func() { remove(r) }}},
+				// Swiped all the way across, the row goes at once.
+				TrailingFullSwipe: true,
 			}, func() {
 				mobile.ListRow(mobile.RowOptions{Title: r, Subtitle: "Swipe me"}).ContextMenu(func(m *ui.Menu) {
 					m.Item("Copy").OnClick(func() { c.WriteClipboard(r) })
