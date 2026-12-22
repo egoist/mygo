@@ -91,7 +91,7 @@ func TestRichTextLinksAccess(t *testing.T) {
 			Text("undo").OnClick(func() { undone++ })
 		})
 	}, 300, 100)
-	tree := tt.Access()
+	tree := tt.accessTree()
 	text := accessNode(t, tree, platform.RoleText, "Read the guide or undo")
 	guide := accessNode(t, tree, platform.RoleLink, "the guide")
 	undo := accessNode(t, tree, platform.RoleLink, "undo")
@@ -107,12 +107,38 @@ func TestRichTextLinksAccess(t *testing.T) {
 		t.Fatal("pressing the link did not run its OnClick")
 	}
 	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: guide.ID, Action: platform.AccessFocus})
-	if tree := tt.Access(); tree.Focus != guide.ID {
+	if tree := tt.accessTree(); tree.Focus != guide.ID {
 		t.Fatalf("focus %x, want the link %x", tree.Focus, guide.ID)
 	}
 	tt.Key(0, KeyEnter)
 	if !slices.Equal(tt.OpenedURLs(), []string{"https://example.com/guide"}) {
 		t.Fatalf("opened %q", tt.OpenedURLs())
+	}
+}
+
+// TestRichTextLinkRole: a link of a RichText told it is a button reads as
+// one, as an action among the words that a screen reader should call a
+// button; the others read as links, one given a role with states of its
+// own too, which a link's node does not tell.
+func TestRichTextLinkRole(t *testing.T) {
+	checks := 0
+	tt := NewTester(func() {
+		RichText(func() {
+			Text("Not verified. ")
+			Link("Check again", "").Role(RoleButton).Label("Check again: the claim").OnClick(func() { checks++ })
+			Text(" Read ")
+			Link("the guide", "https://example.com/guide")
+			Text(" ")
+			Link("Wrap", "").Role(RoleCheckBox).OnClick(func() {})
+		})
+	}, 400, 100)
+	tree := tt.accessTree()
+	again := accessNode(t, tree, platform.RoleButton, "Check again: the claim")
+	accessNode(t, tree, platform.RoleLink, "the guide")
+	accessNode(t, tree, platform.RoleLink, "Wrap")
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: again.ID, Action: platform.AccessPress})
+	if checks != 1 {
+		t.Fatalf("pressing the button ran its OnClick %d times", checks)
 	}
 }
 

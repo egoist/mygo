@@ -694,9 +694,10 @@ func (v *view) drawRow(p *ui.Painter, y int, r ui.Rect) {
 		p.Clip(ui.Rect{X: b, Y: r.Y, W: r.X + r.W - b, H: r.H}, 0, func() { text(style.Color{}) })
 	}
 	v.drawImages(p, aboveText, ox, oy, y, band)
-	if h := v.hover; h.on() && y >= h.row && y <= h.last {
-		a, b := h.cells(y, v.cols)
-		v.drawDeco(p, deco{a, b, vt.UnderlineSingle, v.linkColor(line, a, b)}, ox, ry, cw, ch, base)
+	for _, h := range v.hoverSpans {
+		if h.Row == y {
+			v.drawDeco(p, deco{h.Col0, h.Col1, vt.UnderlineSingle, v.linkColor(line, h.Col0, h.Col1)}, ox, ry, cw, ch, base)
+		}
 	}
 	if !curHere {
 		return
@@ -960,11 +961,12 @@ func (v *view) drawPreedit(p *ui.Painter, ox, oy, cw, ch, base float32) {
 
 // drawScrollbar shows where the viewport is in the scrollback, as a
 // scroll container's bar does (ui.Scrollbar), while the pointer is over
-// the terminal or drags the thumb; in the terminal's text color, as its
-// colors are its own.
+// the terminal or drags the thumb, or always where the desktop keeps
+// scroll bars showing (ui.Preferences); in the terminal's text color, as
+// its colors are its own.
 func (v *view) drawScrollbar(p *ui.Painter, r ui.Rect) {
 	v.barStyle = ui.ScrollbarStyle{}.Resolve(p.Theme())
-	if !v.inView && !v.barHeld {
+	if !v.inView && !v.barHeld && !p.Preferences().AlwaysShowScrollbars {
 		return
 	}
 	b := bar(v.scrollbar, r)
