@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // SaveAs writes the document where the dialog says, and the document
@@ -145,18 +147,23 @@ func TestDocumentOnStateChange(t *testing.T) {
 	ds := testDocs(t, DocumentsOptions[string]{Autosave: AutosaveOff})
 	path := writeTemp(t, "a.txt", "one")
 	d, _ := ds.Open(path)
+	// The opening's own notification is still queued, behind the main
+	// thread's work Open waited for, and takes the state before it calls
+	// the listeners: subscribed in between, the listener would get the
+	// state of before the Set below. Let it go first.
+	onMainValue(func() bool { return true })
 	states := make(chan DocumentState, 8)
 	off := d.OnStateChange(func(s DocumentState) { states <- s })
 
 	d.Set("x")
-	s := <-states
+	s := wait.For(t, "the state change", states)
 	if !s.Edited || s.Name != "a.txt" {
 		t.Fatalf("state %v", s)
 	}
 	if err := d.Save(); err != nil {
 		t.Fatal(err)
 	}
-	s = <-states
+	s = wait.For(t, "the saved state", states)
 	if s.Edited {
 		t.Fatalf("state after the save: %v", s)
 	}
@@ -335,7 +342,11 @@ func TestDocumentMenuOpen(t *testing.T) {
 	})
 	before := len(allDocuments())
 	documentRole(RoleOpen, nil)
-	waitFor(t, "the dialog's documents to open", func() bool { return len(allDocuments()) == before+2 })
+	// Each is shown before it is recorded in the recent documents, whose
+	// file goes in the test's PathUserData.
+	waitFor(t, "the dialog's documents to open", func() bool {
+		return len(allDocuments()) == before+2 && slices.Contains(App.RecentDocuments(), b)
+	})
 
 	asked := answer("OK")
 	onMain(func() {
