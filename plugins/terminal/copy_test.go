@@ -22,11 +22,11 @@ func TestCopyModesUseSameSelection(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		mods = ui.Super
 	}
-	for _, raw := range []bool{false, true} {
-		term.SetCopyRawText(raw)
-		want := "1. first\n2. second"
-		if raw {
-			want = "1. **first**\n2. second"
+	for _, visible := range []bool{false, true} {
+		term.SetCopyVisibleOnly(visible)
+		want := "1. **first**\n2. second"
+		if visible {
+			want = "1. first\n2. second"
 		}
 		x0, y0 := cellCenter(term, 0, 0)
 		x1, y1 := cellCenter(term, 8, 1)
@@ -34,12 +34,12 @@ func TestCopyModesUseSameSelection(t *testing.T) {
 		tt.Move(x1+2, y1)
 		tt.Release(x1+2, y1)
 		if got := tt.Clipboard(); got != want {
-			t.Fatalf("automatic copy (raw=%v) = %q, want %q", raw, got, want)
+			t.Fatalf("automatic copy (visible=%v) = %q, want %q", visible, got, want)
 		}
 		tt.SetClipboard("previous")
 		tt.Key(mods, ui.KeyC)
 		if got := tt.Clipboard(); got != want {
-			t.Fatalf("keyboard copy (raw=%v) = %q, want %q", raw, got, want)
+			t.Fatalf("keyboard copy (visible=%v) = %q, want %q", visible, got, want)
 		}
 		tt.SetClipboard("previous")
 		tt.RightClickAt(x0, y0)
@@ -47,11 +47,11 @@ func TestCopyModesUseSameSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := tt.Clipboard(); got != want {
-			t.Fatalf("menu copy (raw=%v) = %q, want %q", raw, got, want)
+			t.Fatalf("menu copy (visible=%v) = %q, want %q", visible, got, want)
 		}
 	}
 	// A selection containing only concealed characters leaves the clipboard.
-	term.SetCopyRawText(false)
+	term.SetCopyVisibleOnly(true)
 	term.Feed([]byte("\x1b[H\x1b[2J\x1b[8mhidden\x1b[0m"))
 	tt.Frame()
 	tt.SetClipboard("keep")

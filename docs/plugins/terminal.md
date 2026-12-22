@@ -239,6 +239,11 @@ term, err := terminal.New(terminal.Options{
   always offered as the PRIMARY selection too, which a middle click
   pastes, as Ghostty's default `copy-on-select = true` does.
   `SetCopyOnSelect` changes it in a running terminal.
+- `CopyVisibleOnly` copies a selection as it shows, leaving out the text
+  programs conceal (SGR 8), such as Markdown markers printed hidden, or a
+  command hidden in a file shown with `cat`. By default every character
+  of the selection is copied, as in Ghostty. `SetCopyVisibleOnly`
+  changes it in a running terminal.
 - `Keybinds` bind keys to actions, over the defaults (see [Keys](#keys)).
 - `RightClick` is what a secondary click does, as Ghostty's
   `right-click-action`: the context menu by default,

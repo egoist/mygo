@@ -1104,13 +1104,13 @@ func TestExternalEditMenu(t *testing.T) {
 		t.Error("Select All from another menu left the terminal unpainted")
 	}
 	choose("Copy")
-	if got := tt.Clipboard(); got != "some text" {
+	if got := tt.Clipboard(); got != "some hiddentext" {
 		t.Errorf("Copy copied %q", got)
 	}
-	term.SetCopyRawText(true)
+	term.SetCopyVisibleOnly(true)
 	choose("Copy")
-	if got := tt.Clipboard(); got != "some hiddentext" {
-		t.Errorf("Copy with CopyRawText copied %q", got)
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Copy with CopyVisibleOnly copied %q", got)
 	}
 	tt.SetClipboard("pasted")
 	choose("Paste")

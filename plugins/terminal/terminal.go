@@ -151,9 +151,12 @@ type Options struct {
 	// OptionAsAlt makes Option on macOS the Alt key of programs (Meta),
 	// rather than the key that types accented letters and symbols.
 	OptionAsAlt bool
-	// CopyRawText retains concealed characters when copying a selection.
-	// The default copies visible text; neither mode interprets Markdown.
-	CopyRawText bool
+	// CopyVisibleOnly copies a selection as it shows, without the text
+	// that programs conceal (SGR 8, hidden), as Markdown markers a
+	// program prints hidden, or a command hidden in a file shown with
+	// cat. By default a selection copies every character in it, as
+	// Ghostty does. SetCopyVisibleOnly changes it.
+	CopyVisibleOnly bool
 	// CopyOnSelect copies what the pointer selects as the selection
 	// ends, and what Select All selects: CopyOnSelectClipboard to the
 	// clipboard, as Ghostty's copy-on-select = clipboard. On Linux the
@@ -1257,10 +1260,11 @@ func (t *Terminal) Text() string {
 	return t.term.Text()
 }
 
-// SetCopyRawText changes selection copying without restarting the session.
-func (t *Terminal) SetCopyRawText(raw bool) {
+// SetCopyVisibleOnly sets whether copying a selection leaves out the
+// text programs conceal (Options.CopyVisibleOnly), in a running terminal.
+func (t *Terminal) SetCopyVisibleOnly(visible bool) {
 	t.mu.Lock()
-	t.opts.CopyRawText = raw
+	t.opts.CopyVisibleOnly = visible
 	t.mu.Unlock()
 }
 
