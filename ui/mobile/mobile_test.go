@@ -467,6 +467,52 @@ func TestZoomableSmaller(t *testing.T) {
 	}
 }
 
+// Zoomed at an edge, a Zoomable's content still covers its box once the
+// phone turns, at once, and a drag goes on from where it shows.
+func TestZoomableResized(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		zoom func(tt *ui.Tester)
+		want ui.Rect
+	}{
+		{"pinched", func(tt *ui.Tester) { tt.Pinch(ui.Point{X: 0, Y: 200}, 4) }, ui.Rect{X: 0, Y: -1200, W: 1600, H: 3200}},
+		{"double tapped", func(tt *ui.Tester) {
+			tt.PressButton(ui.Point{X: 1, Y: 200}, 0, 2)
+			tt.ReleaseButton(ui.Point{X: 1, Y: 200}, 0)
+			tt.Advance(3 * time.Second)
+		}, ui.Rect{X: 0, Y: -400, W: 800, H: 1600}},
+	} {
+		z := ui.NewSignal(Zoom{})
+		tt := ui.NewTester(func() {
+			Zoomable(z, ZoomOptions{}, func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("photo")
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		}, 800, 400)
+		c.zoom(tt)
+		tt.Resize(400, 800)
+		if r, _ := tt.Find("photo"); r != c.want {
+			t.Errorf("%s, then turned, it shows at %v, want %v", c.name, r, c.want)
+		}
+		swipe(tt, ui.Point{X: 200, Y: 400}, ui.Point{X: 150, Y: 400})
+		if r, _ := tt.Find("photo"); r.X != c.want.X-50 {
+			t.Errorf("%s, turned and dragged by -50, it shows at %v", c.name, r)
+		}
+	}
+}
+
+// A double tap zooms around the finger, also where Max stops it before
+// DoubleTap.
+func TestZoomableDoubleTapMax(t *testing.T) {
+	z := ui.NewSignal(Zoom{})
+	tt := ui.NewTester(func() {
+		Zoomable(z, ZoomOptions{Max: 1.5}, func() {}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 200, 200)
+	tt.PressButton(ui.Point{X: 80, Y: 100}, 0, 2)
+	if v := z.Peek(); v != (Zoom{Scale: 1.5, X: 10}) {
+		t.Errorf("double tapped at 80, 100: %+v, want 1.5 and 10 to the right", v)
+	}
+}
+
 // The months a DatePicker shows are named in the window's language.
 func TestDatePickerMonthNames(t *testing.T) {
 	v := ui.NewSignal(time.Date(2024, time.March, 15, 9, 30, 0, 0, time.UTC))
