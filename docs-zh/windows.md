@@ -223,6 +223,26 @@ inner := max(win.CornerRadius()-8, 0) // a card 8 DIPs in from the edges
 
 窗口所属的可聚焦浮出窗口获得键盘焦点时，父窗口仍保持活动状态，在 Windows 上其标题栏和 Mica 材质也保持活动外观。尚未获得过键盘焦点的窗口默认视为活动，以便即将获得焦点的窗口从第一帧起就呈现活动外观；通过 `ShowInactive` 显示的窗口除外。面板和没有父窗口的浮出窗口始终保持活动状态。
 
+## 分享
+
+`Window.Share` 为窗口显示系统的分享面板，列出能接收文本、链接或文件的应用和服务：macOS 上是邮件、信息、隔空投送和备忘录，Windows 上是附近共享、邮件和作为分享目标的应用，手机上是系统自己的分享面板：
+
+```go
+b := shareButton.Bounds()
+err := win.Share(mygo.ShareOptions{
+	Text:  "Our trip",
+	URL:   "https://example.com/trip",
+	Files: []string{photoPath},
+	// 分享按钮，macOS 的选择器和 iPad 的面板会指向它。
+	X: float64(b.X), Y: float64(b.Y), Width: float64(b.W), Height: float64(b.H),
+})
+if errors.Is(err, errors.ErrUnsupported) {
+	// Linux 没有分享面板。
+}
+```
+
+`mygo.Share` 在获得焦点的窗口上做同样的事；在桌面上没有获得焦点的窗口时，返回 `mygo.ErrNoWindow`。在 macOS 上，选择器指向窗口内容区域中的 `X`、`Y`、`Width` 和 `Height`，没有设置时指向内容的中央。Windows 自己摆放分享窗口，并在顶部显示 `Title`，默认是第一个文件的名称、URL 或文本。`Share` 在面板显示后就返回，而不是等用户选好服务或关闭面板。Linux 桌面和浏览器没有分享面板，`Share` 在那里返回满足 `errors.ErrUnsupported` 的错误。`examples/share` 用按钮分享文本、链接和文件。
+
 ## 子窗口和模态窗口
 
 设置 `Parent` 后，子窗口保持在父窗口之上，并随父窗口关闭。在所有平台上，子窗口都可以移到任意显示器，父窗口移动时子窗口不会跟随。在 macOS 上，父窗口每次移到前台，子窗口都会排在其上方；父窗口设为 `AlwaysOnTop` 时也一样，子窗口还会随父窗口进入全屏，在父窗口最小化或隐藏时隐藏。设置 `Modal` 后，子窗口还会像对话框一样阻止用户操作父窗口，直到子窗口关闭：
@@ -557,6 +577,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | 阻止页面加载的内容并隐藏页面一部分的规则，见[阻止内容](#阻止内容) |
 | `BackgroundThrottling` | `ThrottlingOn`（web view 自己的）或 `ThrottlingOff`，后者让页面在其窗口隐藏、最小化或被覆盖时继续运行，见[后台页面](#后台页面) |
 | `Autoplay` | `AutoplayUserGesture`（web view 自己的策略）或 `AutoplayAllow`，后者让页面在用户点击或输入之前播放可听媒体，在隐藏的窗口中也一样，见[自动播放](#自动播放) |
+| `HighRefreshRate` | 允许 WebKit 在 ProMotion 和高刷新率外接显示器上以高于 60 FPS 的帧率渲染，而不是将更新限制在 60 FPS 附近（macOS 通过 WebKit 私有偏好实现，`mygo_appstore` 构建中不包含；Linux 通过 WebKitGTK 2.42+ 特性开关实现；WebView2 默认已跟随显示器刷新率） |
 | `Session` | 页面的 cookie、存储和缓存的存储区，与其他会话的分开，见[会话](app.md#会话)；nil 是默认会话 |
 
 `UserAgentSuffix` 可让网站识别应用，也可用于那些因 web view 默认用户代理未标明浏览器而返回旧版页面的网站：添加 `"Version/17.0 Safari/605.1.15"` 可让网站将其识别为 Safari。
@@ -971,7 +992,7 @@ win.Page().OnFileChooser(func(fc *mygo.FileChooser) {
 })
 ```
 
-监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `mygo.Protocol`，后者会将自定义协议的请求体完整读入内存。
+监听器按注册顺序在主线程上同步运行，一旦某个监听器调用 `SetFiles`、`Cancel` 或 `Default`，就会停止派发给后续监听器。所有监听器返回后仍无人作答时，会打开系统文件对话框。`FileChooser` 一经作答或监听器全部返回即失效，之后无法复用。`SetFiles` 只检查每个路径是否为绝对路径、存在于磁盘上，并满足 `IsMultiple` 和 `AllowsDirectories` 约束，不读取文件内容；webview 会直接从磁盘流式读取文件。大文件上传应发送到真实的 HTTP 端点，不要走 `protocol` 包，后者会将自定义协议的请求体完整读入内存。
 
 平台差异：
 

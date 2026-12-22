@@ -297,7 +297,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	if label == "" {
 		label = "Rich text"
 	}
-	el.Role(ui.RoleTextField).Label(label).Access(ed.access)
+	el.Role(ui.RoleTextField).Label(label).Multiline(true).AccessText(ed.access)
 	// A read-only editor is a client too, which input methods leave
 	// (ReadOnly), for the Edit menu's Copy and Select All.
 	el.TextInputClient(ed)

@@ -177,7 +177,7 @@ func main() {
 	sel := &pendingSelection{}
 
 	// Serve the upload form and POST /upload over a real loopback HTTP server
-	// rather than mygo.Protocol, which buffers request bodies in memory.
+	// rather than package protocol, which buffers request bodies in memory.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		log.Fatal(err)

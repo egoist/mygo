@@ -54,14 +54,16 @@ func (e *engine) resolveWidthBound(id nodeID, l style.Length, cb float32) (float
 	return 0, false
 }
 
-// minBase returns what the minimum l resolves against: cb, or vis, the
-// size of the scrollport, where l is a percentage on an axis that
-// scrolls. There a size in percent has no length, since what scrolls has
-// no size, but a minimum in percent is of what shows: an element of
+// boundBase returns what the minimum or maximum l resolves against: cb,
+// or vis, the size of the scrollport, where l is a percentage on an axis
+// that scrolls. There a size in percent has no length, since what scrolls
+// has no size, but a bound in percent is of what shows, as CSS's
+// percentages of a scroll container's content box: an element of
 // MinWidth(Fill) in a column that scrolls sideways is at least as wide as
-// the column shows, and wider as its content needs, as CSS's min-width:
-// 100% in a box that scrolls.
-func minBase(l style.Length, cb, vis float32, scrolls bool) float32 {
+// the column shows, and wider as its content needs, and one of
+// MaxHeight(Fill) in a column that scrolls down is at most as high as
+// the column shows.
+func boundBase(l style.Length, cb, vis float32, scrolls bool) float32 {
 	if scrolls {
 		if _, ok := l.Percent(); ok {
 			return vis
@@ -70,19 +72,27 @@ func minBase(l style.Length, cb, vis float32, scrolls bool) float32 {
 	return cb
 }
 
-// scrollMin returns the least size the minimum l asks for on an axis that
-// scrolls, if it is a percentage: of vis, the size of the scrollport.
-func scrollMin(l style.Length, vis float32) float32 {
-	if _, ok := l.Percent(); !ok {
-		return 0
+// scrollClamp bounds v by the minimum mn and the maximum mx where they are
+// percentages on an axis that scrolls: of vis, the size of the
+// scrollport. The minimum wins over the maximum, as clampSize's.
+func scrollClamp(v float32, mn, mx style.Length, vis float32) float32 {
+	if _, ok := mx.Percent(); ok {
+		if m, ok := mx.Resolve(vis); ok {
+			v = min(v, m)
+		}
 	}
-	v, _ := l.Resolve(vis)
+	if _, ok := mn.Percent(); ok {
+		if m, ok := mn.Resolve(vis); ok {
+			v = max(v, m)
+		}
+	}
 	return v
 }
 
-// hasScrollMin reports whether an in-flow child of id has a minimum in
-// percent across its width (w) or its height, which scrollMin resolves.
-func (e *engine) hasScrollMin(id nodeID, w bool) bool {
+// hasScrollBound reports whether an in-flow child of id has a minimum or
+// a maximum in percent across its width (w) or its height, which
+// scrollClamp resolves.
+func (e *engine) hasScrollBound(id nodeID, w bool) bool {
 	flag := lmHasMinMaxH
 	if w {
 		flag = lmHasMinMaxW
@@ -93,15 +103,20 @@ func (e *engine) hasScrollMin(id nodeID, w bool) bool {
 			continue
 		}
 		cs := &e.styles.list[cn.rstyle&styleSlotMask]
-		l := cs.MinHeight
+		mn, mx := cs.MinHeight, cs.MaxHeight
 		if w {
-			l = cs.MinWidth
+			mn, mx = cs.MinWidth, cs.MaxWidth
 		}
-		if _, ok := l.Percent(); ok {
+		if hasPercent(mn) || hasPercent(mx) {
 			return true
 		}
 	}
 	return false
+}
+
+func hasPercent(l style.Length) bool {
+	_, ok := l.Percent()
+	return ok
 }
 
 // clampWFor bounds w by s.MinWidth and s.MaxWidth, resolving intrinsic keywords.
@@ -1092,7 +1107,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 				k.cross = e.fitWidthIn(c, cw-marginCr, cw, ch)
 			}
 			if sx {
-				k.cross = max(k.cross, scrollMin(cs.MinWidth, visW))
+				k.cross = scrollClamp(k.cross, cs.MinWidth, cs.MaxWidth, visW)
 			}
 			k.flags |= kidCrossKnown
 		}
@@ -1127,10 +1142,10 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		// the element asked for itself still wins over the maximum.
 		k.minMain, k.maxMain = 0, inf
 		if row {
-			if v, ok := e.resolveWidthBound(c, cs.MaxWidth, cw); ok {
+			if v, ok := e.resolveWidthBound(c, cs.MaxWidth, boundBase(cs.MaxWidth, cw, visW, sx)); ok {
 				k.maxMain = v
 			}
-			if v, ok := e.resolveWidthBound(c, cs.MinWidth, minBase(cs.MinWidth, cw, visW, sx)); ok {
+			if v, ok := e.resolveWidthBound(c, cs.MinWidth, boundBase(cs.MinWidth, cw, visW, sx)); ok {
 				k.minMain = v
 			} else if !e.clipsContent(c, cs, true) {
 				k.minMain = min(e.intrinsic(c, false), k.maxMain)
@@ -1139,10 +1154,10 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 				}
 			}
 		} else {
-			if v, ok := e.resolveHeightBound(c, cs, cs.MaxHeight, k.cross, ch); ok {
+			if v, ok := e.resolveHeightBound(c, cs, cs.MaxHeight, k.cross, boundBase(cs.MaxHeight, ch, visH, sy)); ok {
 				k.maxMain = v
 			}
-			if v, ok := e.resolveHeightBound(c, cs, cs.MinHeight, k.cross, minBase(cs.MinHeight, ch, visH, sy)); ok {
+			if v, ok := e.resolveHeightBound(c, cs, cs.MinHeight, k.cross, boundBase(cs.MinHeight, ch, visH, sy)); ok {
 				k.minMain = v
 			} else if !e.clipsContent(c, cs, false) && grow == 0 {
 				var mh float32
@@ -1296,7 +1311,8 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 				k.cross = cross
 			}
 			if row && sy {
-				k.cross = max(k.cross, scrollMin(e.style(k.id).MinHeight, visH))
+				ks := e.style(k.id)
+				k.cross = scrollClamp(k.cross, ks.MinHeight, ks.MaxHeight, visH)
 			}
 			lineCross = max(lineCross, k.cross+k.xs+k.xe)
 		}
@@ -2027,13 +2043,13 @@ func (e *engine) layoutStack(id nodeID, s *cstyle, cw, ch float32, commit, sx, s
 			}
 		}
 		if sx {
-			w = max(w, scrollMin(cs.MinWidth, visW))
+			w = scrollClamp(w, cs.MinWidth, cs.MaxWidth, visW)
 		}
 		if !hasH {
 			h = e.heightAt(c, w, ch)
 		}
 		if sy {
-			h = max(h, scrollMin(cs.MinHeight, visH))
+			h = scrollClamp(h, cs.MinHeight, cs.MaxHeight, visH)
 		}
 		usedW = max(usedW, w+ml+mr)
 		usedH = max(usedH, h+mt+mb)

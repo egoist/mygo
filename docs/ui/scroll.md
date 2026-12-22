@@ -56,6 +56,64 @@ ui.ScrollView().Style(s.Grow(1)).Children(func() {
 })
 ```
 
+A maximum in percent is of the scrollport too: `s.MaxHeight(s.Fill)`
+keeps a picture no higher than the view on a page that scrolls down. A
+minimum wins over a maximum, as everywhere. A picture zoomed in a view
+that scrolls both ways, centered while it is smaller than the view and
+scrolling once it is larger, is a child at least as large as the view:
+
+```go
+ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+	ui.Box().Style(s.MinWidth(s.Percent(100)), s.MinHeight(s.Percent(100)),
+		s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+		ui.Image(photo).Style(s.Width(func() float32 { return w * zoom.Get() }),
+			s.Height(func() float32 { return h * zoom.Get() }), s.NoShrink(true))
+	})
+})
+```
+
+
+A picture fitted to the room it is given, or zoomed in it and scrolling,
+needs the room's size to fit it: one Placer on the scroll view's child,
+at least as large as the view (`s.MinWidth(s.Percent(100))`), learns it
+as it lays out, on the first frame and as the room changes, and says the
+scale it shows at in a signal (see [Custom widgets](custom-widgets.md)
+for `Placer`):
+
+```go
+type fit struct {
+	nw, nh, pad float32        // the picture's size, and the room around it
+	zoom        func() float32 // 0: fitted, up to its own size
+	shown       *ui.Signal[float32]
+	pic         *ui.Element
+}
+
+// As large as the zoomed picture; fitted, the view's size.
+func (f fit) ContentSize() (float32, float32) {
+	if z := ui.Untrack(f.zoom); z > 0 {
+		return f.nw*z + 2*f.pad, f.nh*z + 2*f.pad
+	}
+	return 0, 0
+}
+
+func (f fit) Place(w, h float32) {
+	sc := ui.Untrack(f.zoom)
+	if sc == 0 {
+		sc = min(1, (w-2*f.pad)/f.nw, (h-2*f.pad)/f.nh)
+	}
+	pw, ph := f.nw*sc, f.nh*sc
+	f.pic.Place((w-pw)/2, (h-ph)/2, pw, ph)
+	f.shown.Set(sc)
+}
+
+ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+	content := ui.Box().Style(s.MinWidth(s.Percent(100)), s.MinHeight(s.Percent(100)))
+	content.Placer(fit{nw: w, nh: h, pad: 16, zoom: zoom.Get, shown: shown, pic: &pic})
+	content.Children(func() { pic = ui.Image(photo).Style(s.Width(s.Fill), s.Height(s.Fill)) })
+	ui.Watch(zoom.Get, func(_, _ float32) { content.Relayout() })
+})
+```
+
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
 Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
@@ -149,7 +207,8 @@ ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 ```
 
 On a [List](list.md) or a [GridView](grid-view.md), `y` is as far down as
-the heights of its rows known put it, and it glides there too. On a
+the heights of its rows known put it, and it glides there too: `0` shows
+the first row at the top, and the end the last row at the bottom. On a
 [TextArea](text-input.md#scrolling-the-text), it scrolls the text without
 moving the caret.
 
@@ -171,6 +230,21 @@ ui.ScrollView().TrackScroll(feed).Children(posts)
 ui.Show(func() bool { return feed.Y() > 400 }, func() {
 	ui.Button("Back to top").OnClick(func() { feed.ScrollTo(0, 0, ui.Smooth) })
 })
+```
+
+`X()` and `Y()` read where the last frame showed the container. A
+`ScrollTo` on its way, waiting for its container to lay out (as on a page
+not shown) or gliding there, reads back with `Target()`, which returns
+where it goes, as asked, and `ok` until the container is there. An app
+that keeps where each view was, as a Back and Forward history does, saves
+the target of one on its way:
+
+```go
+x, y, ok := feed.Target()
+if !ok {
+	x, y = feed.X(), feed.Y()
+}
+history.save(page, x, y)
 ```
 
 A state outlives its container: bound to another, as a page shown again,

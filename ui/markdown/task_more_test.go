@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,7 +22,9 @@ func clickBox(tt *ui.Tester, a platform.AccessNode) {
 }
 
 // boxFocused reports whether check box a has the keyboard focus.
-func boxFocused(tt *ui.Tester, a platform.AccessNode) bool { return tt.Access().Focus == a.ID }
+func boxFocused(tt *ui.Tester, a platform.AccessNode) bool {
+	return uihook.AccessTree(tt).Focus == a.ID
+}
 
 // lines joins ls with sep, ending the last one too: line k of the
 // result, from 1, is ls[k-1].

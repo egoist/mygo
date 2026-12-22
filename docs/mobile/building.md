@@ -204,7 +204,7 @@ Android 16, as iOS does without an exception in `infoPlist`.
 `android.cleartextLocalhost` allows it to `localhost`, `127.0.0.1` and `::1`
 only, for a server of the app's own on the loopback, as a sidecar's; every
 other host stays https only. For what the app's Go code serves, a
-[`Protocol.Handle`](../frontend.md#custom-protocols) is the better route: same origin, no
+[`protocol.Handle`](../frontend.md#custom-protocols) is the better route: same origin, no
 port. `mygo dev -platform android` builds always allow the loopback and the
 dev server's host, and release builds don't unless the app asks.
 

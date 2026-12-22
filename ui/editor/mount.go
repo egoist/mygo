@@ -85,7 +85,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	// A read-only editor is a client too, which input methods leave
 	// (ReadOnly), for the pointer's cursor (PointerCursor).
 	root.TextInputClient(ed)
-	root.Access(ed.accessibility)
+	root.Multiline(true).AccessText(ed.accessText)
 	if _, diff := opts().decor.(*diffSide); diff {
 		// Its lines in view, each read as what it is.
 		if ed.accessLinesFn == nil {

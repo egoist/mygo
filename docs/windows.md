@@ -374,6 +374,38 @@ the keyboard counts as active, so that the first frame of a window about
 to take it is drawn active; one shown with `ShowInactive` is not. Panels,
 and flyouts without a parent, are always active.
 
+## Sharing
+
+`Window.Share` shows the system's share sheet for the window, which offers
+the apps and services that take text, a link or files: Mail, Messages,
+AirDrop and Notes on macOS, Nearby Share, Mail and the apps that are share
+targets on Windows, and the phones' sheets:
+
+```go
+b := shareButton.Bounds()
+err := win.Share(mygo.ShareOptions{
+	Text:  "Our trip",
+	URL:   "https://example.com/trip",
+	Files: []string{photoPath},
+	// The share button, which macOS's picker and an iPad's sheet point at.
+	X: float64(b.X), Y: float64(b.Y), Width: float64(b.W), Height: float64(b.H),
+})
+if errors.Is(err, errors.ErrUnsupported) {
+	// Linux has no share sheet.
+}
+```
+
+`mygo.Share` does the same over the focused window, and fails with
+`mygo.ErrNoWindow` on a desktop with none focused. On macOS the picker
+points at `X`, `Y`, `Width` and `Height`, in the window's content area,
+or at its middle without them. Windows places its share window itself and
+shows `Title` at its top, which defaults to the first file's name, the URL
+or the text. `Share` returns once the sheet shows, not when the user has
+picked a service or dismissed it. Linux desktops and browsers have no
+share sheet, and `Share` fails there with an error that is
+`errors.ErrUnsupported`. `examples/share` shares text, a link and a file
+from its buttons.
+
 ## Child and modal windows
 
 A window with a `Parent` stays above it and closes with it. It can go to
@@ -888,6 +920,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `ContentRules` | rules that block what the page loads and hide parts of it, see [blocking content](#blocking-content) |
 | `BackgroundThrottling` | `ThrottlingOn` (the web view's own) or `ThrottlingOff`, which keeps the page running while its window is hidden, minimized or covered, see [background pages](#background-pages) |
 | `Autoplay` | `AutoplayUserGesture` (the web view's own policy) or `AutoplayAllow`, which lets the page play audible media before the user clicked or typed in it, in a hidden window too, see [autoplay](#autoplay) |
+| `HighRefreshRate` | lets WebKit render above 60 FPS on ProMotion and high-refresh external displays instead of preferring updates near 60 FPS (macOS via private WebKit preferences, omitted in `mygo_appstore` builds; Linux via WebKitGTK 2.42+ features; WebView2 already follows the display's refresh rate) |
 | `Session` | the store of the page's cookies, storage and caches, apart from other sessions', see [sessions](app.md#sessions); nil is the default session |
 
 `UserAgentSuffix` is for the sites that want to see the app, and for the ones
@@ -1490,7 +1523,7 @@ cannot be reused later. `SetFiles` checks that every path is absolute,
 exists on disk, and satisfies `IsMultiple` and `AllowsDirectories`
 without reading file contents; the web view streams the file directly
 from disk. For large uploads, target a real HTTP endpoint rather than
-`mygo.Protocol`, which buffers custom-scheme request bodies in memory.
+package `protocol`, which buffers custom-scheme request bodies in memory.
 
 Platform differences:
 
