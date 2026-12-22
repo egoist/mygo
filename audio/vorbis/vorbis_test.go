@@ -2,6 +2,7 @@ package vorbis
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"os"
 	"testing"
@@ -9,6 +10,48 @@ import (
 
 	"github.com/egoist/mygo/audio"
 )
+
+// With only Vorbis registered, Ogg Opus should report an unknown format.
+func TestOtherOgg(t *testing.T) {
+	// The first page of a mono stream written by ffmpeg with libopus.
+	b := []byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x9f\x33\x72\xbe\x00\x00\x00\x00" +
+		"\xb4\xd4\xc9\x2c\x01\x13OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00")
+	if _, name, err := audio.NewDecoder(bytes.NewReader(b)); name != "" || !errors.Is(err, audio.ErrFormat) {
+		t.Fatalf("Ogg Opus: got %q, %v", name, err)
+	}
+}
+
+func TestOggPacketBoundary(t *testing.T) {
+	// The signature follows both lacing bytes. In the first case it
+	// straddles two packets, in the second it's a damaged Vorbis header.
+	b := make([]byte, 27)
+	copy(b, "OggS")
+	b[5], b[26] = 2, 2
+	b = append(b, 1, 7)
+	b = append(b, "\x01vorbis!"...)
+	if _, name, err := audio.NewDecoder(bytes.NewReader(b)); name != "" || err != audio.ErrFormat {
+		t.Fatalf("split signature: got %q, %v", name, err)
+	}
+	b[27], b[28] = 7, 1
+	if _, name, err := audio.NewDecoder(bytes.NewReader(b)); name != "vorbis" || err == nil || err == audio.ErrFormat {
+		t.Fatalf("damaged Vorbis: got %q, %v", name, err)
+	}
+}
+
+func TestAfterTag(t *testing.T) {
+	data, err := os.ReadFile("testdata/tone.ogg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := []byte("ID3\x04\x00\x00\x00\x00\x00\x03abc")
+	d, name, err := audio.NewDecoder(bytes.NewReader(append(tag, data...)))
+	if err != nil || name != "vorbis" {
+		t.Fatal(name, err)
+	}
+	if err := d.SetPosition(100); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // tone.ogg is 0.5 s of a 440 Hz sine at 22.05 kHz, in stereo.
 func TestDecode(t *testing.T) {
