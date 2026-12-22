@@ -1123,7 +1123,7 @@ func (v *view) menu(m *ui.Menu, press bool) {
 	}
 	text, selected, alt := "", false, false
 	if t.term != nil && !tracking && action == RightClickContextMenu {
-		text, selected = t.term.SelectionText()
+		text, selected = t.selectionTextLocked()
 		alt = t.term.AltScreen()
 	}
 	t.mu.Unlock()
@@ -1157,7 +1157,7 @@ func (t *Terminal) EditMenu(m *ui.Menu) {
 	t.mu.Lock()
 	text, selected := "", false
 	if t.term != nil {
-		text, selected = t.term.SelectionText()
+		text, selected = t.selectionTextLocked()
 	}
 	t.mu.Unlock()
 	v := &view{t: t, c: ui.Current()}
@@ -1251,10 +1251,7 @@ func (v *view) TextInputState() ui.TextInputState {
 func (v *view) PrimarySelectionText() string {
 	v.t.mu.Lock()
 	defer v.t.mu.Unlock()
-	if v.t.term == nil {
-		return ""
-	}
-	text, _ := v.t.term.SelectionText()
+	text, _ := v.t.selectionTextLocked()
 	return text
 }
 
@@ -1707,7 +1704,7 @@ func (v *view) copy(clear bool) bool {
 	t.mu.Lock()
 	text, ok := "", false
 	if t.term != nil {
-		if text, ok = t.term.SelectionText(); ok && text != "" && clear {
+		if text, ok = t.selectionTextLocked(); ok && text != "" && clear {
 			t.clearSelectionLocked()
 		}
 	}
@@ -1781,7 +1778,7 @@ func (v *view) selectAll() {
 			v.cancelSelectionDrag()
 			t.term.SetSelection(&s)
 			if t.opts.CopyOnSelect == CopyOnSelectClipboard {
-				text, _ = t.term.SelectionText()
+				text, _ = t.selectionTextLocked()
 			}
 		}
 	}
@@ -1929,7 +1926,7 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 			v.gesture.Release(t.term, nil)
 		}
 		if t.opts.CopyOnSelect == CopyOnSelectClipboard {
-			if text, ok := t.term.SelectionText(); ok {
+			if text, ok := t.selectionTextLocked(); ok {
 				v.copying = text
 			}
 		}
@@ -2245,6 +2242,16 @@ func (v *view) autoscroll() {
 	if s, ok := v.gesture.Tick(t.term, col, row, float64(v.pointer[0]*v.scale), float64(v.pointer[1]*v.scale), v.geometry(), false); ok {
 		t.term.SetSelection(&s)
 	}
+}
+
+func (t *Terminal) selectionTextLocked() (string, bool) {
+	if t.term == nil {
+		return "", false
+	}
+	if t.opts.CopyVisibleOnly {
+		return t.term.VisibleSelectionText()
+	}
+	return t.term.SelectionText()
 }
 
 // selectionScrollDirection follows a Shift-click drag past either edge.

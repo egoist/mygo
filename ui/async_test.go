@@ -192,6 +192,75 @@ func TestAsyncSourceDisposed(t *testing.T) {
 	}
 }
 
+// errBanner shows a's error, read with Err, which never fails it.
+func errBanner[T any](a *Async[T]) {
+	Text(func() string {
+		if err := a.Err(); err != nil {
+			return "error " + err.Error()
+		}
+		return "no error"
+	})
+}
+
+// Stale reports a failure beside the value: what reads the value keeps
+// it, no Errored shows, nothing is pending, and Err reports the failure
+// until a value lands. Before a first value there is nothing to keep,
+// and Stale is Reject.
+func TestAsyncSourceStale(t *testing.T) {
+	var source *AsyncSource[string]
+	view := func() {
+		var name *Async[string]
+		name, source = NewAsyncSource[string]()
+		errBanner(name)
+		Errored(func(err error, _ func()) { Text("failed " + err.Error()) }, func() {
+			Loading(func() { Text("loading") }, func() {
+				Text(name)
+				Text("updating").Hidden(func() bool { return !IsPending(func() { name.Get() }) })
+			})
+		})
+	}
+	tt := NewTester(view, 200, 200)
+	defer tt.Close()
+	source.Resolve("Ada")
+	source.SetPending()
+	tt.Frame()
+	wantTexts(t, tt, "no error", "Ada", "updating")
+	source.Stale(errors.New("offline"))
+	tt.Frame()
+	wantTexts(t, tt, "error offline", "Ada")
+	source.Resolve("Grace")
+	tt.Frame()
+	wantTexts(t, tt, "no error", "Grace")
+
+	first := NewTester(view, 200, 200)
+	defer first.Close()
+	source.Stale(errors.New("offline"))
+	first.Frame()
+	wantTexts(t, first, "error offline", "failed offline")
+}
+
+// Err reads a failed fetch's error without failing what reads it, and
+// is nil again once a value lands.
+func TestAsyncErr(t *testing.T) {
+	f := newFetcher()
+	key := NewSignal("a")
+	tt := NewTester(func() {
+		a := NewAsync(key.Get, f.fetch)
+		errBanner(a)
+		Errored(func(err error, _ func()) { Text("failed " + err.Error()) }, func() { Text(a) })
+	}, 200, 200)
+	defer tt.Close()
+	land(t, tt, f.next(t), fetchReply{err: errors.New("boom")})
+	wantTexts(t, tt, "error boom", "failed boom")
+	key.Set("b")
+	tt.Frame()
+	land(t, tt, f.next(t), fetchReply{v: "b"})
+	wantTexts(t, tt, "no error", "b")
+	if err := (*Async[string])(nil).Err(); err != nil {
+		t.Error(err)
+	}
+}
+
 // The first load shows Loading's fallback, with the content made behind
 // it; a fetch for a new key keeps the value shown, which IsPending tells,
 // and never shows the fallback again.

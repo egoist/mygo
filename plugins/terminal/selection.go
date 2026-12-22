@@ -6,7 +6,8 @@ import "github.com/egoist/mygo/ui"
 // The zero value is no selection and no pointer gesture in progress.
 type Selection struct {
 	// Text is the text Copy would use: soft wraps are joined and trailing
-	// spaces trimmed. An empty string is not copyable.
+	// spaces trimmed, and concealed text left out with CopyVisibleOnly. An
+	// empty string is not copyable.
 	Text string
 	SelectionState
 }
@@ -40,7 +41,7 @@ func (t *Terminal) Selection() Selection {
 	defer t.mu.Unlock()
 	out := Selection{SelectionState: t.selectionStateLocked()}
 	if out.Selected {
-		out.Text, _ = t.term.SelectionText()
+		out.Text, _ = t.selectionTextLocked()
 	}
 	return out
 }

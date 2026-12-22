@@ -262,6 +262,10 @@ type DiffState struct {
 	// button), which keeps the change or the line it shows for, as the
 	// pointer left the side for it.
 	pointerPart overPart
+	// pointerIn reports whether the pointer is anywhere over the viewer
+	// (either side, the divider, a separator, an annotation or a bar), so
+	// its shared scroll bars stay visible while the pointer moves across it.
+	pointerIn bool
 	// viewed is the view OnView was last told of: ScrollY,
 	// ViewportHeight and the height of the whole diff.
 	viewed [3]float64

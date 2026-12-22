@@ -81,3 +81,64 @@ func TestProtocolContentLength(t *testing.T) {
 		t.Errorf("unknown length: ContentLength %d", length)
 	}
 }
+
+func TestProtocolReservationRelease(t *testing.T) {
+	if err := protocol.SetBodyLimits(protocol.BodyLimits{MaxInFlightRequestBodyBytes: 1}); err != nil {
+		t.Fatal(err)
+	}
+	defer protocol.SetBodyLimits(protocol.BodyLimits{})
+	_, fw := testWindow(t, WindowOptions{})
+	for _, mode := range []string{"finish", "panic", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			started := make(chan struct{})
+			if err := protocol.HandleFunc("reserved", func(w http.ResponseWriter, r *http.Request) {
+				close(started)
+				switch mode {
+				case "panic":
+					panic("handler failed")
+				case "cancel":
+					<-r.Context().Done()
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			defer protocol.Unhandle("reserved")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			rec := &recorder{finished: make(chan struct{})}
+			req := &platform.SchemeRequest{Context: ctx, Method: "POST", URL: "reserved://localhost/", Body: platform.BytesBody([]byte("x")), Responder: rec}
+			if status := req.BodyReservation.Reserve(1); status != 0 {
+				t.Fatal(status)
+			}
+			onMain(func() { fw.H.SchemeRequest(req) })
+			wait.For(t, "handler entry", started)
+			cancel()
+			wait.For(t, "response completion", rec.finished)
+			var next platform.SchemeBodyReservation
+			defer next.Release()
+			if status := next.Reserve(1); status != 0 {
+				t.Fatalf("after %s: status %d", mode, status)
+			}
+		})
+	}
+}
+
+// A body the backend refused (protocol.SetBodyLimits) is answered with
+// its status, and the handler never runs.
+func TestProtocolRejectedBody(t *testing.T) {
+	called := false
+	if err := protocol.HandleFunc("rejected", func(w http.ResponseWriter, r *http.Request) {
+		called = true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer protocol.Unhandle("rejected")
+	_, fw := testWindow(t, WindowOptions{})
+	rec := &recorder{finished: make(chan struct{})}
+	req := &platform.SchemeRequest{Context: t.Context(), Method: "POST", URL: "rejected://localhost/", RejectStatus: 413, Responder: rec}
+	onMain(func() { fw.H.SchemeRequest(req) })
+	wait.For(t, "response", rec.finished)
+	if rec.status != 413 || called {
+		t.Errorf("status %d, handler called %v", rec.status, called)
+	}
+}

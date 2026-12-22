@@ -74,6 +74,19 @@ protocol.HandleFunc("api", func(w http.ResponseWriter, r *http.Request) {
 
 在创建使用这些协议的窗口之前注册它们。`protocol.FileServer` 为 `fs.FS` 提供 HTTP 服务，支持内容类型和范围请求，并像前端一样回退到 `index.html`。处理 `mygo` 协议会用你的处理器替换前端。自定义协议的页面属于应用自己：它们可以调用 Go 方法，见[信任](#信任)。`protocol` 包独立于 `mygo` 包，这样不处理任何协议的应用就不会链接 `net/http`（约 1 MB）：由 `mygo` 协议提供的前端不需要它。
 
+### 请求体限制
+
+`protocol.SetBodyLimits` 限制 MyGo 为自定义协议在内存中保存的请求体，涵盖 `protocol.Handle` 处理的每个协议和 `mygo` 协议。零表示不设该项限制（默认值）：
+
+```go
+protocol.SetBodyLimits(protocol.BodyLimits{
+	MaxRequestBodyBytes:         64 << 20,  // one upload
+	MaxInFlightRequestBodyBytes: 256 << 20, // all uploads being served
+})
+```
+
+超出限制的请求不经处理器直接应答：请求体本身就超出任一限制时返回 413，因为它永远放不下；会超出正在处理的上传所剩额度时返回 503。在处理器中设限（如 `http.MaxBytesReader`）来不及保护内存：那时后端已经读完了请求体。在桌面上，已知大小的请求体在复制前检查，流式请求体在每块到达时计数。请求体一直计数到处理器返回，因此读完上传后再流式发送长响应的处理器，会一直占用这些字节。没有请求体 API 的 WebKitGTK 版本不向 Go 提供可计数的请求体。手机的宿主会交来完整的请求体，因此限制在那里不起作用；浏览器没有自定义协议。
+
 在 Windows 上，处理器返回或写入达到 1 MB 后，WebView2 才开始接收响应，其余部分随后流式传输；WebView2 读取不及时，处理器的写入就会等待。WebView2 一次只读取一个自定义协议响应，而且似乎读完整个响应后才向页面交付内容。因此，服务器发送事件或长轮询等持续保持响应连接的处理器，只有返回后才能将内容交给页面；写入超过 1 MB 后，还会阻塞应用的其他响应。这类更新请改用[事件](bindings.md#事件)发送。同样，请求文件剩余部分的 `<video>` 或 `<audio>`（`Range: bytes=X-`）一次最多获取 4 MB：处理器收到的范围会缩小为 `bytes=X-(X+4 MB-1)`，并返回该部分内容（206），`protocol.FileServer` 和 `http.ServeFile` 均如此处理。播放时，元素会继续请求后续内容。WebView2 释放响应后，请求上下文会被取消，处理器便可停止写入。
 
 音频和视频是例外：WebKitGTK 的媒体播放器无法播放自定义协议中的媒体，因此在 Linux 上，来自自定义协议的 `<video>` 或 `<audio>` 会以 `MEDIA_ERR_SRC_NOT_SUPPORTED`（`error.code` 4）失败，无论处理器如何作答。改为从环回 HTTP 服务器提供媒体，各平台做法相同，并把它的 URL 交给页面：
@@ -403,7 +416,7 @@ win.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOpt
 
 ## 网页检查器
 
-开发构建带有网页检查器：右键单击页面并选择“检查元素”（Windows 上为“检查”），或调用 `win.Page().OpenDevTools()`。生产构建没有，除非用 `mygo build -debug` 构建，或窗口的页面在 `WindowOptions.Page` 中设置 `DevTools: mygo.DevToolsEnabled`。
+开发构建带有网页检查器：右键单击页面并选择“检查元素”（Windows 上为“检查”），或调用 `win.Page().OpenDevTools()`。生产构建没有，除非用 `mygo build -debug` 构建，或窗口的页面在 `WindowOptions.Page` 中设置 `DevTools: mygo.DevToolsEnabled`。在任何构建中，[`Page.OnConsoleMessage`](windows.md#页面的控制台) 都能接收页面用控制台输出的内容和页面未捕获的错误。
 
 在 Windows 上，应用会像其他 WebView2 应用一样读取 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 和 `WEBVIEW2_USER_DATA_FOLDER`。使用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` 时，另一个进程可以通过 DevTools 协议驱动它的页面，如同测试运行器、Playwright 的 `connectOverCDP` 或智能体所做的那样。这在每个构建中都有效，与 Microsoft 的加载器一样：启动应用的人设置它的环境。
 

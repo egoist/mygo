@@ -559,6 +559,11 @@ type Window struct {
 	contextTarget    *contextTarget
 	shownContextMenu *Menu
 	onContextMenu    listeners[func(*ContextMenuEvent)]
+	// consoleHooked tells that the window's pages get the console script,
+	// while the page has OnConsoleMessage listeners (console.go). Main
+	// thread only.
+	consoleHooked    bool
+	onConsoleMessage listeners[func(ConsoleMessage)]
 	onFileChooser    listeners[func(*FileChooser)]
 	inFileChooser    bool // main thread only: inside handleFileChooser
 	// capture is what the backend last told of the page's capture of

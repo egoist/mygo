@@ -23,7 +23,7 @@ import (
 // would: memos reading it fail too, and the nearest Errored shows its
 // fallback with the error, until it fetches again (a new key, Refresh, or
 // the Errored's reset): what reads it then waits for the answer, as for a
-// first value.
+// first value. Err reads the error without failing.
 //
 // Read outside any binding, memo or effect, as in a handler, Get gives
 // what Peek does: the value as it stands, the zero value before the
@@ -62,6 +62,18 @@ func (s *AsyncSource[T]) Reject(err error) {
 		panic("ui.AsyncSource.Reject called with a nil error")
 	}
 	s.value.a.Reject(err)
+}
+
+// Stale gives Err err while readers keep the value they have, as a list
+// that stays on screen while a refresh fails: IsPending no longer reports
+// an update, no Errored shows, and Err reports err until a value lands.
+// Before a first value, or after Reject, there is no value to keep, and
+// Stale is Reject. Stale panics if err is nil.
+func (s *AsyncSource[T]) Stale(err error) {
+	if err == nil {
+		panic("ui.AsyncSource.Stale called with a nil error")
+	}
+	s.value.a.Stale(err)
 }
 
 // SetPending says a newer value is on its way. A value already shown
@@ -236,6 +248,25 @@ func (a *Async[T]) Peek() T {
 		return zero
 	}
 	return a.a.Peek()
+}
+
+// Err returns the error the last fetch failed with, or that its source
+// gave (AsyncSource.Reject or Stale), nil when none, and subscribes the
+// binding, memo or effect running to it. Reading it never stops what
+// reads it, as Get does after a failure: a banner bound to it shows the
+// error beside, or outside, the Errored that shows the failure.
+//
+//	ui.Text(func() string {
+//		if err := mail.Err(); err != nil {
+//			return "Couldn't refresh: " + err.Error()
+//		}
+//		return ""
+//	})
+func (a *Async[T]) Err() error {
+	if a == nil || a.a == nil {
+		return nil
+	}
+	return a.a.Error()
 }
 
 // Any returns the value as an any, tracked as Get is.

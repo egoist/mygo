@@ -152,9 +152,9 @@ const (
 	dataMouseTracking  = 11
 	dataTitle          = 12
 	dataPwd            = 13
+	dataSelection      = 31
 	dataColorFg        = 18 // then the background, the cursor and the palette
 	dataColorFgDefault = 22 // the same, defaults alone
-	dataSelection      = 31
 	dataViewportActive = 32
 	dataMode           = 37
 	dataMouseShape     = 41

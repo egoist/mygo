@@ -109,6 +109,31 @@ app's own: they may call Go methods, see [trust](#trust). Package
 scheme link no `net/http`, which is about 1 MB: the frontend, which the
 `mygo` scheme serves, needs none of it.
 
+### Request body limits
+
+`protocol.SetBodyLimits` caps the request bodies MyGo holds in memory for
+custom schemes, across every scheme `protocol.Handle` serves and the `mygo`
+scheme. Zero leaves a limit off, the default:
+
+```go
+protocol.SetBodyLimits(protocol.BodyLimits{
+	MaxRequestBodyBytes:         64 << 20,  // one upload
+	MaxInFlightRequestBodyBytes: 256 << 20, // all uploads being served
+})
+```
+
+A request over a limit is answered without the handler: 413 when its body
+alone is too large for either limit, since it could never fit, and 503 when
+it would go over what the uploads being served leave. A limit in the
+handler, such as `http.MaxBytesReader`, comes too late to protect memory:
+the backend has already read the body by then. On desktops a body of a
+known size is checked before it is copied, and a streamed one as each chunk
+arrives. A body counts until its handler returns, so a handler that reads an
+upload and then streams a long response keeps it counted until it ends.
+WebKitGTK builds without the API of request bodies give Go no body to
+count. Phones' hosts hand over whole bodies, so the limits do nothing there,
+and browsers have no custom schemes.
+
 On Windows, WebView2 takes a response once its handler returned, or
 once it wrote 1 MB: the rest then streams, the handler's writes waiting
 while WebView2 is behind. WebView2 reads the responses of custom schemes
@@ -632,7 +657,9 @@ iframes: to tell the page what an iframe found, post it to `window.top`.
 Development builds have the web inspector: right-click a page and choose
 Inspect Element (Inspect on Windows), or call `win.Page().OpenDevTools()`.
 Production builds do not, unless built with `mygo build -debug` or a window's
-page sets `DevTools: mygo.DevToolsEnabled` in `WindowOptions.Page`.
+page sets `DevTools: mygo.DevToolsEnabled` in `WindowOptions.Page`. In every
+build, [`Page.OnConsoleMessage`](windows.md#the-pages-console) hears what a
+page logs with its console and the errors it does not catch.
 
 On Windows, an app takes `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and
 `WEBVIEW2_USER_DATA_FOLDER` as other WebView2 apps do. With
