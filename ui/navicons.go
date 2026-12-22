@@ -176,11 +176,15 @@ func (e *engine) tabStop(g nodeID) nodeID {
 }
 
 // roving returns the members of the group id that take the focus: the
-// elements inside it that do, but those disabled or hidden.
+// elements inside it that do, but those disabled or hidden, and in a
+// radio group, the radio buttons alone: the arrows click the one they
+// move to, which a button beside a choice must not be.
 func (e *engine) roving(id nodeID) []nodeID {
+	x := e.ext[id]
+	radios := x != nil && x.rove == roveChosen
 	var items []nodeID
 	e.eachShown(id, func(n nodeID) {
-		if f := e.n(n).flags; n != id && f&(flagFocusable|flagTextInput) != 0 && f&flagDisabled == 0 {
+		if f := e.n(n).flags; n != id && f&(flagFocusable|flagTextInput) != 0 && f&flagDisabled == 0 && (!radios || e.isRadio(n)) {
 			items = append(items, n)
 		}
 	})
