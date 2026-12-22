@@ -95,7 +95,8 @@ var ct struct {
 	attributedString      func(alloc, str, attrs uintptr) uintptr
 	attributedMutable     func(alloc uintptr, max int, attributed uintptr) uintptr
 	attributedSet         func(attributed uintptr, r cfRange, name, value uintptr)
-	dataCreate            func(alloc uintptr, bytes *byte, n int) uintptr
+	dataNoCopy            func(alloc uintptr, bytes *byte, n int, deallocator uintptr) uintptr
+	allocatorNull         uintptr
 	keyCallbacks          uintptr
 	valueCallbacks        uintptr
 	setCallbacks          uintptr
@@ -251,7 +252,8 @@ func loadCoreText() error {
 	bind(cf, &ct.setCreate, "CFSetCreate")
 	bind(cf, &ct.arrayCreate, "CFArrayCreate")
 	bind(cf, &ct.numberGetValue, "CFNumberGetValue")
-	bind(cf, &ct.dataCreate, "CFDataCreate")
+	bind(cf, &ct.dataNoCopy, "CFDataCreateWithBytesNoCopy")
+	ct.allocatorNull = value(cf, "kCFAllocatorNull")
 	ct.keyCallbacks = addr(cf, "kCFTypeDictionaryKeyCallBacks")
 	ct.valueCallbacks = addr(cf, "kCFTypeDictionaryValueCallBacks")
 	ct.setCallbacks = addr(cf, "kCFTypeSetCallBacks")
@@ -2075,6 +2077,16 @@ func monospacedFamily(family string) bool {
 	return v&ctFontMonoSpaceTrait != 0
 }
 
+// cfFontData returns a CFData, owned, that reads data in place, for Core
+// Text to make the fonts of: a copy took the font's size again outside
+// Go's heap. data stays pinned for the process (pinFontData), as the
+// fonts Core Text makes of it may outlive the engine, in its caches, and
+// the CFData never frees it (kCFAllocatorNull).
+func cfFontData(data []byte) uintptr {
+	pinFontData(data)
+	return ct.dataNoCopy(0, &data[0], len(data), ct.allocatorNull)
+}
+
 func (e *coreText) register(data []byte, family string) error {
 	if ct.descriptorsFromData == nil {
 		return errors.New("mygo: adding fonts needs macOS 10.13 or later")
@@ -2082,7 +2094,7 @@ func (e *coreText) register(data []byte, family string) error {
 	if len(data) == 0 {
 		return errors.New("mygo: no font data")
 	}
-	d := ct.dataCreate(0, &data[0], len(data))
+	d := cfFontData(data)
 	defer ct.release(d)
 	descs := ct.descriptorsFromData(d)
 	if descs == 0 {
@@ -2211,4 +2223,19 @@ func (e *coreText) close() {
 	clear(e.gaveFaces)
 	clear(e.ownFaces)
 	clear(e.registered)
+}
+
+// fontTable returns a copy of f's table tagged tag, nil if it has none
+// (tableReader).
+func (e *coreText) fontTable(f *Font, tag uint32) []byte {
+	t := ct.fontCopyTable(f.native, tag, 0)
+	if t == 0 {
+		return nil
+	}
+	defer ct.release(t)
+	n := ct.dataGetLength(t)
+	if n <= 0 {
+		return nil
+	}
+	return append([]byte(nil), unsafe.Slice(ct.dataGetBytePtr(t), n)...)
 }
