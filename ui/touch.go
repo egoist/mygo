@@ -275,6 +275,8 @@ type stretchLayer struct {
 	theme   *Theme
 	atlases [2]uint64
 	drawn   bool
+	// fleeting is effectState.fleeting.
+	fleeting bool
 	// apart says the container holds what no layer can show (a native
 	// hole or backdrop effect), so stretch falls back to painting flat.
 	apart bool

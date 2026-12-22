@@ -1047,7 +1047,7 @@ func (p *Painter) paintStretchLayer(
 	}
 	n := e.n(id)
 	atlases := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
-	redraw := !sl.drawn || sl.img == nil || sl.atlases != atlases || sl.w != w || sl.h != h ||
+	redraw := !sl.drawn || sl.fleeting || sl.img == nil || sl.atlases != atlases || sl.w != w || sl.h != h ||
 		sl.x0 != x0 || sl.y0 != y0 || sl.scale != s || sl.sx != sx || sl.sy != sy || sl.theme != e.theme ||
 		n.dirty&(dirtyPaint|dirtyPaint<<16) != 0
 	if redraw {
@@ -1065,6 +1065,7 @@ func (p *Painter) paintStretchLayer(
 		}
 		ls.Scale = s
 		ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
+		uses := e.text.TransientUses()
 		sp := &Painter{
 			e:       e,
 			s:       ls,
@@ -1090,6 +1091,7 @@ func (p *Painter) paintStretchLayer(
 			e.forgetPaint(id)
 			return false
 		}
+		sl.fleeting = e.text.TransientUses() != uses
 		sl.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, sl.img)
 		sl.x0, sl.y0, sl.w, sl.h, sl.scale, sl.sx, sl.sy, sl.theme, sl.drawn = x0, y0, w, h, s, sx, sy, e.theme, true
