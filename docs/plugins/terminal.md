@@ -409,6 +409,20 @@ term, err := terminal.New(terminal.Options{
   does without `OpenLink`. An app opens a remote shell's paths in a
   preview of its own this way, rather than the system opening them
   locally.
+- `LinkAt` is asked first for the link under a cell of the viewport, on
+  hover and on Command+click (Control elsewhere), where `col` and `row`
+  count viewport cells, 0 the first shown. It returns a `Link`: `Text` is
+  what `OpenLink` takes and `OnHoverLink` and `HoveredLink` report, `Path`
+  marks a file path, and `Spans` are the cells it covers, one `[Col0, Col1)`
+  range for each viewport `Row`, so a continuation row an app hard-wrapped
+  can keep its indent outside the link. An `ok` of false falls back to the
+  built-in detection (hyperlinks, URLs and printed paths). It runs on the
+  main thread with the terminal's lock held: keep it quick, read the
+  viewport through `LinkScreen` (`Size`, `RowText`, with each rune's cell
+  column, and `Wraps`) rather than the terminal's locking methods, and do
+  not keep the screen after returning. A link with `Path` false opens as a
+  URL, through `OpenLink` first when it is set; a path goes to `OpenLink`
+  alone.
 - `OnPaste` sees a paste of the clipboard, by the keys, a Paste menu item
   or a secondary click, on the main thread, with every format the
   clipboard holds as a `transfer.Data`, and takes it by returning true:

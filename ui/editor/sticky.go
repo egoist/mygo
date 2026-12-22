@@ -248,6 +248,7 @@ func (ed *editor) hashSticky(h *hasher) {
 			h.int(t.End)
 			h.int(int(t.Kind))
 		}
+		v.hashInlayColors(h, l)
 		h.bool(line == cur)
 	}
 }

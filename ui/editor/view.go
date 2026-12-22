@@ -148,6 +148,7 @@ type inlay struct {
 	kind     int  // 0 a hint, 1 a suggestion, inlayNoNewline a diff's mark, inlayTrailing text at a line's end
 	suffix   bool // as Inlay.Suffix
 	ellipsis string
+	color    style.Color // as Inlay.Color; the zero color is the muted default
 }
 
 // inlayNoNewline is the kind of inlay a diff marks the last line of a
@@ -2534,10 +2535,18 @@ func (v *view) colorsOf(l *lineLayout, out *runColors) {
 			out.overlay(l.toDisp(start-l.start, false), l.toDisp(end-l.start, false), v.theme.TokenColor(token.Kind))
 		}
 	}
+	var inlays []inlay
 	for i, sg := range l.segs {
 		switch sg.kind {
 		case segInlay:
-			out.overlay(sg.disp, sg.disp+segLen(l, i), v.theme.LineNumber)
+			if inlays == nil {
+				inlays = v.inlaysIn(l.start, l.start+len(l.text))
+			}
+			color := v.theme.LineNumber
+			if sg.inlay < len(inlays) && inlays[sg.inlay].color.A != 0 {
+				color = inlays[sg.inlay].color
+			}
+			out.overlay(sg.disp, sg.disp+segLen(l, i), color)
 		case segReplace:
 			if n := segLen(l, i); n > 0 && l.reps[sg.rep].Content == nil {
 				c := l.reps[sg.rep].Color

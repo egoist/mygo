@@ -1346,6 +1346,9 @@ func (st *viewState) piece(row *pieceRow) {
 			el = ui.Spans(row.spans)
 		}
 		if row.kind&pieceLink != 0 {
+			if st.th.LinkUnderline {
+				el.Style(style.Underline(true))
+			}
 			st.linkOf(el, row)
 		}
 		return

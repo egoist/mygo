@@ -308,6 +308,17 @@ type Options struct {
 	// or a URL it leaves, or every one when it is nil, opens with the
 	// system (Context.OpenURL), and a path it leaves does nothing.
 	OpenLink func(link string) bool
+	// LinkAt, when set, is asked first for the link under a cell of the
+	// viewport (col and row count viewport cells, 0 the first row shown,
+	// as Viewport counts them), on hover and on Command+click (Control
+	// elsewhere): the link it returns is what hovering underlines,
+	// HoveredLink reports and a click opens, through OpenLink for a path,
+	// or as a URL. A false ok falls back to the built-in detection
+	// (hyperlinks, URLs and printed paths). It runs on the main thread
+	// with the terminal's lock held: it must be quick, read the viewport
+	// through LinkScreen rather than the terminal's methods (which lock),
+	// and must not keep the screen after returning.
+	LinkAt func(screen LinkScreen, col, row int) (Link, bool)
 	// OnPaste sees a paste of the clipboard (ActionPaste's keys, a Paste
 	// menu item, a secondary click with RightClickPaste) before the
 	// program gets it, on the main thread, with every format the
