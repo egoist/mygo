@@ -284,13 +284,17 @@ func (d *Document) parseAfterTableRow(table int, prev int32, row, off int) {
 // longer the end of a streaming document.
 func (d *Document) unheal() {
 	h := d.healedAt
-	if h < 0 || h >= len(d.blocks) || h == d.tail && d.streaming {
+	if h < 0 || h == d.tail && d.streaming {
 		return
 	}
-	if b := &d.blocks[h]; b.healed {
-		b.inlOK, b.inl, b.labels, b.healed = false, nil, nil, false
-		b.rev++
+	if h < len(d.blocks) {
+		if b := &d.blocks[h]; b.healed {
+			b.inlOK, b.inl, b.labels, b.healed = false, nil, nil, false
+			b.rev++
+		}
 	}
+	clear(d.healedInl)
+	d.healedInl = d.healedInl[:0]
 	d.healedAt = -1
 }
 
@@ -441,11 +445,18 @@ func (d *Document) edit(from, to int, text string) {
 		if oldTail >= at+met {
 			d.tail = oldTail + shift
 		}
+		if d.healedAt >= at+met {
+			d.healedAt += shift
+		} else if d.healedAt >= at {
+			d.healedAt = -1
+			clear(d.healedInl)
+			d.healedInl = d.healedInl[:0]
+		}
 		d.cut = oldCut + delta
 	}
 	for m := 0; m < inlLimit; m++ {
 		b := &tail[m]
-		if b.inlOK && b.segB > b.segA {
+		if b.inlOK && !b.healed && b.segB > b.segA && (b.Kind == Paragraph || b.Kind == Heading || b.Kind == TableCell) {
 			segs := oldSegs[int(b.segA)-segBase : int(b.segB)-segBase]
 			sa := int32(len(d.oldInlSegs))
 			d.oldInlSegs = append(d.oldInlSegs, segs...)
@@ -661,10 +672,14 @@ func (d *Document) truncate(at, off int, saveOldInl bool) map[string]linkRef {
 	clear(d.oldInl)
 	d.oldInl = d.oldInl[:0]
 	d.oldInlSegs = d.oldInlSegs[:0]
+	d.lastAlign = nil
 	if saveOldInl {
 		for i := at; i < len(d.blocks); i++ {
 			b := &d.blocks[i]
-			if b.inlOK && b.segB > b.segA {
+			if b.Kind == Table && len(b.Align) > 0 {
+				d.lastAlign = b.Align
+			}
+			if b.inlOK && !b.healed && b.segB > b.segA && (b.Kind == Paragraph || b.Kind == Heading || b.Kind == TableCell) {
 				sa := int32(len(d.oldInlSegs))
 				d.oldInlSegs = append(d.oldInlSegs, d.segsOf(b)...)
 				d.oldInl = append(d.oldInl, oldInline{int(d.segs[b.segA].start), b.rev, b.text, sa, int32(len(d.oldInlSegs)), b.inl, b.labels, b.healed})
@@ -891,6 +906,7 @@ func (p *blockParser) parseLines(off int) bool {
 			for p.current > 0 {
 				p.current = p.finalize(p.current)
 			}
+			d.lastAlign = nil
 			return true
 		}
 		p.processLine(pos, lineEnd)
@@ -917,6 +933,7 @@ func (p *blockParser) parseLines(off int) bool {
 		}
 	}
 	d.blocks[0].Next = len(d.blocks)
+	d.lastAlign = nil
 	return false
 }
 
@@ -1764,7 +1781,8 @@ func (p *blockParser) tableStart(container *int) bool {
 		return false
 	}
 	line := p.ln[p.firstNonspace:]
-	aligns, ok := scanDelimiterRow(line)
+	var alignBuf [16]Align
+	aligns, ok := scanDelimiterRowAppend(line, alignBuf[:0])
 	if !ok {
 		return false
 	}
@@ -1801,7 +1819,12 @@ func (p *blockParser) tableStart(container *int) bool {
 		b.text, b.textS = "", -1
 	}
 	t := &d.blocks[table]
-	t.Align = aligns
+	if len(d.lastAlign) == len(aligns) && slices.Equal(d.lastAlign, aligns) {
+		t.Align = d.lastAlign
+		d.lastAlign = nil
+	} else {
+		t.Align = slices.Clone(aligns)
+	}
 	t.parse.columns = int32(len(aligns))
 	row := p.addChild(table, TableRow, int(h.start))
 	d.blocks[row].Header = true
@@ -2000,7 +2023,12 @@ func (d *Document) contentOf(i int) (string, int) {
 		b.text, b.textS = d.src[segs[0].start:last.end], segs[0].start
 		return b.text, int(b.textS)
 	}
+	total := len(segs) - 1
+	for _, s := range segs {
+		total += int(s.pad) + int(s.end-s.start)
+	}
 	var sb strings.Builder
+	sb.Grow(total)
 	for k, s := range segs {
 		for range s.pad {
 			sb.WriteByte(' ')

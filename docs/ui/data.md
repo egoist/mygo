@@ -268,6 +268,37 @@ func todosView(st *ui.Store[Model]) {
   over `st.Get` shows the items as values, and makes a row anew when its
   item changes.)
 
+### Zero values
+
+A zero `ui.Store` and a zero `ui.Signal` are ready to use, holding the
+zero value, as a `sync.Mutex` is. A model the app keeps by pointer can
+hold them as fields, and a test's struct literal (`&App{}`) gives a
+working model with no constructor and no accessor that makes them on
+first use:
+
+```go
+type App struct {
+	todos ui.Store[[]Todo]
+	hover ui.Signal[bool]
+}
+
+a := &App{}
+ui.ForStore(&a.todos, todoID, todoRow)
+a.todos.Update(func(l *[]Todo) { *l = append(*l, t) })
+a.hover.Set(true)
+```
+
+Every `Set` of a zero `Signal` wakes its readers, as with
+`NewSignalFunc(v, nil)`, an equal one too: a signal whose `Set` of an
+equal value wakes nothing is `NewSignal`'s, which compares with `==`
+(comparing in every signal's `Set` would grow every app). A zero
+`Store` compares its parts as `NewStore`'s do. Reads of a zero store
+write nothing to it; its first `Update` or `Field`, on the UI's
+goroutine as every write is, finds how its type compares. Readers and
+parts link to the address of a store or signal, so neither must be
+copied once used (`go vet` reports a copy of a store, as of a mutex).
+Keep the struct holding them by pointer.
+
 How a part tells that it changed depends on its type. A type holding no
 pointer, slice, map, interface, channel or func, as `Todo` above, is
 compared with `==` (a pointer to one, by what it points to), so that
@@ -331,6 +362,29 @@ the component, and stays when `compute` returns an equal value. Both run
 with the window's `ui.Current()`. For values `==` cannot compare, use
 `ui.WatchFunc(compute, apply, equal)`; with a `nil` `equal`, `apply` runs
 every time `compute` does.
+
+**Following several values at once.** When `apply` only needs to know
+that one of several values changed (start a clock again when the list,
+the hover or the window's focus changes), read them all in `compute`
+and return `struct{}` with a `nil` `equal`, rather than naming a
+comparable struct of their values:
+
+```go
+ui.WatchFunc(func() struct{} {
+	keys.Get()   // a Select of the store
+	hover.Get()  // a signal
+	active.Get() // c.WindowActive()
+	return struct{}{}
+}, func(struct{}, struct{}) { restartClock() }, nil)
+```
+
+`compute` runs again only when something it read changed: signals wake
+nothing for an equal `Set`, and memos and `Select`s nothing when they
+compute the same value, so `apply` runs as often as with the struct,
+once per batch of changes. Read `Select`s or memos of a store there,
+not its `Get`: a store whose type `==` can't compare wakes on every
+`Update`. When `apply` needs the values, return them (a struct, or one
+value) from `compute` and use `ui.Watch`.
 
 `ui.Effect(fn)` reads and acts in one step, every signal it reads
 subscribing it: for work that reads as it goes, as drawing a value to

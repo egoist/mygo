@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -234,6 +235,47 @@ func TestClientCompositionCommittedOnBlur(t *testing.T) {
 		tt.Key(Cmd, KeyZ)
 		if f.value() != "ab" {
 			t.Fatalf("%s: one undo after the commit left %q", f.name, f.value())
+		}
+	}
+}
+
+// An input method asks where it composes as soon as it marked text,
+// before the frame that lays the marked text out. A text area as wide as
+// what it shows answers from the box the marked text gives it, the caret
+// inside: not from the narrower box it had, which the caret is out of,
+// and where the input method put its candidates at the screen's corner.
+// The caret the edit tells the platform at once is the one the frame
+// tells too.
+func TestComposingBoundsBeforeTheFrame(t *testing.T) {
+	v := NewSignal("")
+	composing := NewSignal("")
+	tt := NewTester(func() {
+		c := Current()
+		TextAreaBase(v).Label("note").AutoFocus().
+			ObserveInput(func(ev InputEvent) {
+				if ev.Kind == InputCompose {
+					composing.Set(ev.Text)
+				}
+			}).
+			Style(style.Width(func() float32 {
+				// The text's width, and the caret's.
+				return c.ShapeText(v.Get()+composing.Get(), style.Of(), 1000).Width + 1
+			}))
+	}, 600, 200)
+	tt.Frame()
+	c := tt.TextInputState().Client
+	for _, s := range []string{"n", "ni", "nih", "niha", "nihao"} {
+		caret := platform.TextRange{Start: len(s), End: len(s)}
+		c.SetMarkedText(nil, s, caret)
+		b, _, ok := c.BoundsForRange(caret)
+		told := tt.TextInputState().Caret
+		tt.Frame()
+		want, _, wantOK := c.BoundsForRange(caret)
+		if !wantOK || !ok || b != want {
+			t.Fatalf("composing %q: the caret's bounds before the frame %+v (%v), want %+v (%v) as after it", s, b, ok, want, wantOK)
+		}
+		if after := tt.TextInputState().Caret; told != after {
+			t.Fatalf("composing %q: the caret told before the frame %+v, want %+v as after it", s, told, after)
 		}
 	}
 }

@@ -103,6 +103,7 @@ func (h treeRow[T, K]) toggle() {
 }
 func (h treeRow[T, K]) index() int       { return h.r.index() }
 func (h treeRow[T, K]) selected() bool   { return h.r.selected() }
+func (h treeRow[T, K]) focused() bool    { return h.r.focused() }
 func (h treeRow[T, K]) element() Element { return h.r.element() }
 func (h treeRow[T, K]) arrow() Element   { return h.t.arrowBox(h.r, Box()) }
 
@@ -502,6 +503,20 @@ func (t *TreeElement[T, K]) DragSelect() *TreeElement[T, K] {
 // right-click, as a List's MenuKeepsSelection does.
 func (t *TreeElement[T, K]) MenuKeepsSelection() *TreeElement[T, K] {
 	t.ListElement.MenuKeepsSelection()
+	return t
+}
+
+// Toggles makes a click on an item take it into the choice or out of
+// it, as a List's Toggles does.
+func (t *TreeElement[T, K]) Toggles() *TreeElement[T, K] {
+	t.ListElement.Toggles()
+	return t
+}
+
+// ToggleAt makes a click on an item toggle it only where fn reports true,
+// as a List's ToggleAt does.
+func (t *TreeElement[T, K]) ToggleAt(fn func(item T, at Point) bool) *TreeElement[T, K] {
+	t.ListElement.ToggleAt(func(e treeEntry[T], at Point) bool { return fn(e.item, at) })
 	return t
 }
 
