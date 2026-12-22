@@ -1179,16 +1179,18 @@ func (e *engine) restyle(id nodeID) {
 	if d&(dirtyInherit|dirtyText) != 0 {
 		e.bumpTextStyle()
 	}
+	// A text has none inside it to inherit but the elements in its lines.
+	inherited := n.kind != kindText || n.first != 0
 	if d&dirtyInherit != 0 && d&dirtyText == 0 {
 		// Only colors and lines the texts inside inherit: they paint
 		// again, and lay out nothing.
 		e.recolor(id)
-		if n.kind != kindText {
+		if inherited {
 			e.markTree(id, dirtyPaint)
 			e.mark(id, d&^dirtyInherit)
 			return
 		}
-	} else if d&dirtyInherit != 0 && n.kind != kindText {
+	} else if d&dirtyInherit != 0 && inherited {
 		e.markTree(id, dirtyText|dirtyLayout|dirtyPaint|d&dirtyAccess)
 		return
 	}

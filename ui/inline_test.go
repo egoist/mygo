@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"math"
 	"strings"
 	"testing"
@@ -148,6 +149,52 @@ func TestInlineFollows(t *testing.T) {
 	tt.Frame()
 	if g2, w := box(t, tt, "go"), box(t, tt, "word"); g2.Y < w.Y+w.H-1 {
 		t.Errorf("the button at %v did not wrap below the word at %v", g2, w)
+	}
+}
+
+// The elements in a text follow the text style they inherit from it as it
+// changes: they look as in a text made with it.
+func TestInlineInherits(t *testing.T) {
+	for name, c := range map[string]struct{ from, to style.Attr }{
+		"font size":   {style.FontSize(14), style.FontSize(28)},
+		"line height": {style.LineHeight(1), style.LineHeight(2)},
+		"weight":      {style.FontWeight(400), style.FontWeight(700)},
+		"color":       {style.TextColor(style.RGB(0, 0, 0)), style.TextColor(style.RGB(255, 0, 0))},
+		"invisible":   {style.Invisible(false), style.Invisible(true)},
+	} {
+		on := NewSignal(false)
+		view := func(look func() style.Attr) func() {
+			return func() {
+				Column().Style(style.Align(style.Start)).Children(func() {
+					RichText(func() {
+						Text("words and ")
+						Box().Label("badge").Style(style.Padding(2, 6), style.Background(style.RGB(220, 220, 220))).Children(func() { Text("a badge") })
+					}).Style(style.Dynamic(look))
+					Text("below").Label("below")
+				})
+			}
+		}
+		kept := NewTester(view(func() style.Attr {
+			if on.Get() {
+				return c.to
+			}
+			return c.from
+		}), 400, 200)
+		kept.Frame()
+		on.Set(true)
+		kept.Frame()
+		fresh := NewTester(view(func() style.Attr { return c.to }), 400, 200)
+		fresh.Frame()
+		for _, s := range []string{"badge", "below"} {
+			got, _ := kept.Find(s)
+			want, _ := fresh.Find(s)
+			if got != want {
+				t.Errorf("%s: %s at %v, not %v", name, s, got, want)
+			}
+		}
+		if !bytes.Equal(kept.Image().Pix, fresh.Image().Pix) {
+			t.Errorf("%s: drawn otherwise than in a new text", name)
+		}
 	}
 }
 
