@@ -187,7 +187,7 @@ pay for it.
 | `Sheet`, `ActionSheet` | Panels coming up from the bottom, with detents, which a finger drags away |
 | `Drawer` | A panel sliding in from the side |
 | `PageView`, `PageDots` | Pages a finger swipes between, built as they come near |
-| `SwipeRow` | A row a finger swipes aside to reveal actions |
+| `SwipeRow` | A row a finger swipes aside to reveal actions, each with an optional `Icon` over its label, as rounded tiles with `SwipeOptions.Rounded` |
 | `Wheel`, `DatePicker`, `TimePicker` | Wheels that spin, with a tick as the choice changes; times of 12 hours or 24 as the user's region writes them |
 | `TopBar`, `BottomBar`, `FloatingButton` | Bars drawn by the app, for one window that routes within it |
 | `ListRow`, `Section` | Rows and groups of them, with a press's look |
@@ -203,6 +203,15 @@ Android's do. `Context.SafeArea` reads those insets as a signal, for what
 draws above the view or along an edge: `Sheet` and `Drawer` pad their
 content for them, and `BottomBar` draws its background down under the
 home indicator, hiding while the keyboard shows.
+
+`Context.Reserved` reads, as a signal too, what else the system keeps of
+the window, on iOS 27.1 and later: the iPhone Duo's fold while it is
+half-open (`Divisions`), which a dialog or a bar should keep to one side
+of, the camera in its inner screen (`Occlusions`), for what draws along
+the edge the insets leave out for it, and the edge its bars stand on in a
+column (`VerticalBar`, `ui.SideLeft` or `ui.SideRight`), on its outer
+screen and its inner screen on its side, where a bar of tabs the app draws
+stands too. Other systems and devices report none.
 
 `mobile.SetLook` chooses a design whatever the system. `examples/mobile` shows
 them all.

@@ -77,6 +77,9 @@ func (t *TextAreaElement) Composing() bool { return t.ed.isComposing() }
 // the bounds away.
 func (t *TextAreaElement) Lines(min, max int) *TextAreaElement {
 	ed := t.ed
+	if !ed.alive() {
+		return t
+	}
 	if max <= 0 {
 		min, max = 0, 0
 	}
@@ -128,5 +131,13 @@ func (t *TextAreaElement) ReplaceText(start, end int, s string) *TextAreaElement
 // function, signal or memo giving one.
 func (t *TextAreaElement) ReadOnly[V BoolValue](v V) *TextAreaElement {
 	t.ed.setReadOnly(v)
+	return t
+}
+
+// InputMethod sets whether the system's input methods compose text in
+// the area while on is true, as they do by default, as
+// TextInputElement.InputMethod.
+func (t *TextAreaElement) InputMethod[V BoolValue](on V) *TextAreaElement {
+	t.ed.setInputMethod(on)
 	return t
 }

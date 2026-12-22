@@ -83,7 +83,7 @@ func TestInstallScript(t *testing.T) {
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		if _, err := writeArchive(c, stage, "linux-amd64", names); err != nil {
+		if _, err := writeArchive(c, stage, "linux-amd64", names, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := writeInstallScript(c, stage); err != nil {
@@ -404,7 +404,7 @@ cat "$file"
 	if err := os.WriteFile(filepath.Join(stage, "my-app"), []byte("#!/bin/sh\necho 1.1.0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeArchive(c, stage, "linux-amd64", []string{"my-app"}); err != nil {
+	if _, err := writeArchive(c, stage, "linux-amd64", []string{"my-app"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	script, err := writeInstallScript(c, t.TempDir())
@@ -432,7 +432,7 @@ cat "$file"
 	if out, err := exec.Command("sh", script).CombinedOutput(); err == nil || !strings.Contains(string(out), "no release of My App is published") {
 		t.Errorf("without a release, install.sh printed %v:\n%s", err, out)
 	}
-	page(rel("cli-v2.0.0", false, false), rel("desktop-v1.2.0", true, false), rel("desktop-v1.2.0-beta.1", false, true),
+	page(rel("cli-v2.0.0", false, false), rel("desktop-v-cli-2.0.0", false, false), rel("desktop-v1.2.0", true, false), rel("desktop-v1.2.0-beta.1", false, true),
 		rel("desktop-v1.1.0", false, false), rel("desktop-v1.0.0", false, false))
 	out, err := exec.Command("sh", script).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "Downloading My App 1.1.0") {
@@ -477,7 +477,7 @@ func TestInstallScriptMacOS(t *testing.T) {
 			t.Fatal(err)
 		}
 		os.WriteFile(filepath.Join(app, "Contents", "Resources", "only-"+version), nil, 0o644)
-		if _, err := writeArchive(c, stage, target, []string{"My App.app"}); err != nil {
+		if _, err := writeArchive(c, stage, target, []string{"My App.app"}, ""); err != nil {
 			t.Fatal(err)
 		}
 		for _, name := range []string{"my-app-" + version + "-" + target + ".tar.gz", "update-" + target + ".json"} {
@@ -599,11 +599,18 @@ func TestInstallScriptMacOS(t *testing.T) {
 	settings := filepath.Join(home, "Library", "Application Support", c.Identifier, "settings.json")
 	os.MkdirAll(filepath.Dir(settings), 0o755)
 	os.WriteFile(settings, []byte("{}"), 0o644)
+	// as an update left it before its first start, and one moved aside
+	previous := filepath.Join(filepath.Dir(app), "."+filepath.Base(app)+".previous")
+	os.MkdirAll(filepath.Join(previous, filepath.Base(app), "Contents"), 0o755)
+	os.MkdirAll(previous+".old-1", 0o755)
 	if out, err := run("--uninstall"); err != nil || !strings.Contains(out, "Uninstalled My App. Its settings and data are still in place.") {
 		t.Errorf("install.sh --uninstall: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(app); err == nil {
 		t.Error("the app is still there")
+	}
+	if left, _ := filepath.Glob(previous + "*"); len(left) > 0 {
+		t.Errorf("the previous version is still there: %q", left)
 	}
 	if _, err := os.Stat(settings); err != nil {
 		t.Error(err)
@@ -932,7 +939,7 @@ func TestInstallScriptLinux(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(stage, "my-app"), []byte("#!/bin/sh\necho "+version+"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := writeArchive(c, stage, target, []string{"my-app"}); err != nil {
+			if _, err := writeArchive(c, stage, target, []string{"my-app"}, ""); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"my-app-" + version + "-" + target + ".tar.gz", "update-" + target + ".json"} {

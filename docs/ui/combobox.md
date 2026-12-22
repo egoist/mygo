@@ -56,7 +56,12 @@ should match (what was typed, or `""` while they show for a click or
 Down, which shows them all). The input keeps the focus: typing
 highlights the first option and Up and Down another, which is `Checked`
 for its `Checked` style, and Enter or a click chooses it, which sets `text` to its value and then runs
-its `OnClick`. `Empty` makes what the popup shows while it has no
+its `OnClick`. An option that completes only part of the text, as a
+query's key whose values follow, calls `Suggest` in its `OnClick`: the
+options for the text it set show, filtered as if it were typed, the first
+highlighted. While the options are closed, the input's `OnTextKey` hears
+Up and Down before they show them, as a search field going through its
+history; the keys it leaves show the options. `Empty` makes what the popup shows while it has no
 options, which screen readers read out as it shows.
 
 ```go
@@ -78,3 +83,27 @@ cb.Popup(func(panel ui.Element) {
 change its state. Other widgets that keep the focus in a field while
 the user moves among options, as a command palette, tell assistive
 technology the option highlighted with `Element.ActiveDescendant`.
+
+### Inline options
+
+Use `cb.Inline` in place of `cb.Popup` to keep the options in the layout,
+for example below a search field in a dialog. Use the same `Item`, `Filter`
+and `Empty` calls as above. The panel stays in the layout even when
+there are no matches. Give it a height and let it scroll to keep the
+dialog steady.
+
+```go
+cb.Inline(func(panel ui.Element) {
+	panel.Style(s.Height(240), s.Overflow(s.Scroll))
+	ui.For(func() []string { return match(fonts, cb.Filter()) },
+		func(f string) string { return f }, func(f string) {
+			cb.Item(f).Label(f).Style(optionStyle).Children(func() { ui.Text(f) })
+		})
+	cb.Empty(func() { ui.Text("No fonts match") })
+})
+```
+
+The first available option is highlighted initially and after typing.
+Choosing an option ends filtering. The panel stays open after a choice,
+when the input loses focus and on `Close`. Escape reaches the enclosing
+dialog even while the input has focus.
