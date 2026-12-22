@@ -101,14 +101,19 @@ func TestRichTextRunTurnedInDepth(t *testing.T) {
 	}
 	sameBeside(t, tt, img, flat)
 	// Above and below what shows, where the layout put the words, the
-	// pointer finds none.
-	tt.ClickAt(Point{words.X + words.W/2, was.Y + 2})
-	if clicks != 0 {
-		t.Error("the turned run took a click above where it shows")
+	// pointer finds none: the run takes the pointer in the box of its
+	// words, turned as they are (half as tall about its middle), as an
+	// element does in its box, whatever room the font's glyphs fill in it.
+	top, bottom := words.Y+words.H/4, words.Y+words.H*3/4
+	for _, y := range []float32{top - 2, bottom + 2} {
+		tt.ClickAt(Point{words.X + words.W/2, y})
+		if clicks != 0 {
+			t.Fatalf("the turned run took a click at %v, outside where its box %v shows, from %v to %v", y, words, top, bottom)
+		}
 	}
 	tt.ClickAt(Point{words.X + words.W/2, got.Y + got.H/2})
 	if clicks != 1 {
-		t.Errorf("the turned run took %d clicks where it shows", clicks)
+		t.Errorf("the turned run took %d clicks at %v, the middle of its words %v showing", clicks, got.Y+got.H/2, got)
 	}
 }
 

@@ -321,6 +321,9 @@ type movingRef struct {
 // tracks show of it while they move, or with its paint-time values
 // (live.go).
 func (e *engine) paintStyle(id nodeID) *cstyle {
+	if id == e.looked && id != 0 {
+		return e.look
+	}
 	if n := e.n(id); n.flags&flagMoving != 0 || n.live {
 		return &e.ext[id].motion.style
 	}
@@ -745,6 +748,7 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			oklab = t.oklab
 		}
 		to := e.values(prop, b, &tbuf, oklab)
+		fresh := t == nil
 		if t == nil {
 			if a == nil {
 				continue
@@ -776,6 +780,9 @@ func (e *engine) animateWith(id nodeID, a, b *cstyle, tr *Transition, anim Anima
 			t.jump(to, now)
 		} else {
 			t.to(to, anim, now)
+			if fresh && !e.inFrame {
+				t.latchStart(e.frameInterval())
+			}
 		}
 		started = true
 	}
@@ -845,6 +852,9 @@ func (e *engine) animateShadows(id nodeID, mp **motionState, a, b *cstyle, anim 
 	t.jump([]float64{0}, now)
 	m.tracks[propShadows] = t
 	t.to([]float64{1}, anim, now)
+	if !e.inFrame {
+		t.latchStart(e.frameInterval())
+	}
 	return true
 }
 
@@ -1564,18 +1574,10 @@ func (e *engine) finishExit(id nodeID) {
 		return
 	}
 	parent := n.parent
-	if parent == 0 && n.kind != kindGroup {
-		// A layer's root whose Exit ended takes along what it held
-		// that had no Exit of its own (leaveLayer).
-		for c := n.first; c != 0; {
-			next := e.n(c).next
-			if e.n(c).flags&flagExiting == 0 {
-				e.remove(c)
-			}
-			c = next
-		}
+	if n.kind == kindGroup && n.first != 0 {
+		return
 	}
-	if (n.kind == kindGroup || parent == 0) && n.first != 0 {
+	if parent == 0 && e.hasExitingChild(id) {
 		return
 	}
 	if parent == 0 {
@@ -1583,8 +1585,35 @@ func (e *engine) finishExit(id nodeID) {
 		return
 	}
 	e.remove(id)
-	if e.n(parent).flags&flagExiting != 0 {
-		e.finishExit(parent)
+	for p := parent; p != 0; p = e.n(p).parent {
+		if e.n(p).flags&flagExiting != 0 {
+			e.finishExit(p)
+			break
+		}
+	}
+}
+
+func (e *engine) hasExitingChild(id nodeID) bool {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		if e.n(c).flags&flagExiting != 0 || e.hasExitingChild(c) {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *engine) startExitingChildren(id nodeID) {
+	for c := e.n(id).first; c != 0; {
+		next := e.n(c).next
+		n := e.n(c)
+		if n.flags&flagExiting == 0 {
+			if n.kind == kindGroup {
+				e.startExitingChildren(c)
+			} else if e.wouldExit(c) {
+				e.startExit(c)
+			}
+		}
+		c = next
 	}
 }
 
@@ -1596,21 +1625,15 @@ func (e *engine) leaveLayer(l *layer) bool {
 		return false
 	}
 	root := l.root
-	stays := e.startExit(root)
-	if stays {
-		// The root takes along what it holds, as an element leaving in
-		// the view does; a child with an Exit of its own goes to it.
-		for c := e.n(root).first; c != 0; {
-			next := e.n(c).next
-			if n := e.n(c); n.kind != kindGroup && n.flags&flagExiting == 0 && e.style(c).Exit != nil {
-				e.leave(c)
-			}
-			c = next
-		}
-	} else {
-		stays = e.leaveChildren(root)
+	if e.startExit(root) {
+		// Keep ordinary children attached while the root panel exits so menus
+		// and popovers fade out with their text intact instead of turning blank.
+		e.startExitingChildren(root)
+		e.n(root).flags |= flagExiting
+		e.gone(root)
+		return true
 	}
-	if !stays {
+	if !e.leaveChildren(root) {
 		return false
 	}
 	e.n(root).flags |= flagExiting
