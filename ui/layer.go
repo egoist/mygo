@@ -132,14 +132,17 @@ const (
 // MatchWidth makes the panel as wide as its anchor, as it follows it: the
 // list of a field's suggestions, a menu under a toolbar's full-width
 // button.
+//
+// SwallowOutside takes the press outside the panel that dismisses it, as
+// the system's pop-up menus do: it goes no further, to the button under
+// it or to the dialog the panel opened in, which stays open. A popover
+// lets it through by default, as a web page's does.
 type Placement struct {
 	Side           Side
 	Align          style.Alignment
 	Offset         float32
 	EdgeMargin     float32
 	MatchWidth     bool
-	// SwallowOutside consumes the outside press that dismisses a popover so it
-	// does not click through to controls or dismiss an underlying modal dialog.
 	SwallowOutside bool
 }
 
@@ -684,7 +687,7 @@ func (e *engine) pressOutside(p Point) bool {
 			dismissed = true
 			e.handle(l.dismiss)
 		}
-		if l.flags&(layerModal|layerSwallow) != 0 {
+		if l.flags&(layerModal|layerSwallow) != 0 || l.flags&layerOutside != 0 && l.place.SwallowOutside {
 			return true
 		}
 	}
