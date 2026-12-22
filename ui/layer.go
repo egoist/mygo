@@ -545,7 +545,15 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 			l.gone = true
 			if l.dismiss != nil {
 				dismiss := l.dismiss
-				e.host.post(func() { e.handle(dismiss) })
+				e.host.post(func() {
+					if l.open && !l.gone {
+						// It closed meanwhile and opened again, by another
+						// anchor, as the tip of the row a list scrolled
+						// under the pointer.
+						return
+					}
+					e.handle(dismiss)
+				})
 			}
 		}
 	}
