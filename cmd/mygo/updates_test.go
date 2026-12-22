@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -24,6 +26,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/update"
+	"github.com/egoist/mygo/internal/update/pq"
 )
 
 type updateRoundTripper func(*http.Request) (*http.Response, error)
@@ -213,10 +216,58 @@ func TestUpdatesConfig(t *testing.T) {
 		`{"publicKey": "` + key + `", "url": "https://dl.example.com", "s3": {}}`,
 		`{"publicKey": "` + key + `", "url": "https://dl.example.com", "s3": {"bucket": "downloads", "endpoint": "acc.r2.cloudflarestorage.com"}}`,
 		`{"publicKey": "` + key + `", "url": "https://dl.example.com", "s3": {"bucket": "downloads", "endpoint": "https://acc.r2.cloudflarestorage.com/downloads"}}`,
+		`{"publicKey": "` + key + `", "github": "me/my-app", "publicKeys": {"ml-dsa-66": "` + key + `"}}`,
+		`{"publicKey": "` + key + `", "github": "me/my-app", "publicKeys": {"ml-dsa-65": "` + key + `"}}`,
+		`{"publicKey": "` + key + `", "github": "me/my-app", "privateKeys": {"ml-dsa-65": "mygo-update-ml-dsa-65.key"}}`,
 	} {
 		if _, err := load(bad); err == nil {
 			t.Errorf("accepted updates %s", bad)
 		}
+	}
+}
+
+// Post-quantum keys are linked into the app with the tag that checks them,
+// and sign updates with Ed25519's, from the environment or files; a build
+// that has Ed25519's but not one of them signs nothing.
+func TestPostQuantumUpdateKeys(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	mlPub, mlPriv, _ := pq.GenerateKey("ml-dsa-44")
+	slhPub, slhPriv, _ := pq.GenerateKey("slh-dsa-sha2-128f")
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "slh.key"), []byte(slhPriv+"\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "mygo.json"), []byte(`{"name": "My App", "version": "1.2.0", "updates": {"publicKey": "`+base64.StdEncoding.EncodeToString(pub)+`", "github": "me/my-app", "publicKeys": {"slh-dsa-sha2-128f": "`+slhPub+`", "ml-dsa-44": "`+mlPub+`"}, "privateKeys": {"slh-dsa-sha2-128f": "slh.key"}}}`), 0o644)
+	c, err := loadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := updateTags(c); !slices.Equal(got, []string{updatesTag, updatesPQTag}) {
+		t.Errorf("tags = %v", got)
+	}
+	if flags := updateFlags(c, "linux-amd64"); !strings.Contains(flags, "mygo.packageUpdateKeys=ml-dsa-44:"+mlPub+",slh-dsa-sha2-128f:"+slhPub) {
+		t.Errorf("flags = %s", flags)
+	}
+
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY", base64.StdEncoding.EncodeToString(priv))
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY_ML_DSA_44", "")
+	if _, err := c.signingKeys(); err == nil || !strings.Contains(err.Error(), "MYGO_UPDATER_PRIVATE_KEY_ML_DSA_44") {
+		t.Errorf("without the ML-DSA key: %v", err)
+	}
+	_, otherPriv, _ := pq.GenerateKey("ml-dsa-44")
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY_ML_DSA_44", otherPriv)
+	if _, err := c.signingKeys(); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Errorf("with another ML-DSA key: %v", err)
+	}
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY_ML_DSA_44", mlPriv)
+	keys, err := c.signingKeys()
+	if err != nil || len(keys.pq) != 2 || keys.pq[0].Algorithm != "ml-dsa-44" || keys.pq[1].Algorithm != "slh-dsa-sha2-128f" {
+		t.Fatalf("signingKeys = %+v, %v", keys, err)
+	}
+
+	// Without post-quantum keys, an app with updates links none of their
+	// code.
+	c.Updates.PublicKeys, c.Updates.PrivateKeys = nil, nil
+	if got := updateTags(c); !slices.Equal(got, []string{updatesTag}) || strings.Contains(updateFlags(c, "linux-amd64"), "packageUpdateKeys") {
+		t.Errorf("without post-quantum keys: tags %v, flags %s", got, updateFlags(c, "linux-amd64"))
 	}
 }
 
@@ -241,6 +292,24 @@ func TestKeygen(t *testing.T) {
 	}
 	if err := runKeygen([]string{"-o", dir}); err == nil {
 		t.Error("keygen replaced existing keys without -force")
+	}
+	// Post-quantum pairs go beside it, one per algorithm.
+	if err := runKeygen([]string{"-o", dir, "-algorithm", "ml-dsa-87", "-algorithm", "slh-dsa-shake-128f"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ml-dsa-87", "slh-dsa-shake-128f"} {
+		priv, _ := os.ReadFile(filepath.Join(dir, "mygo-update-"+name+".key"))
+		pub, _ := os.ReadFile(filepath.Join(dir, "mygo-update-"+name+".pub"))
+		sk, err := pq.ParsePrivateKey(name, string(priv))
+		if err != nil || sk.Public != strings.TrimSpace(string(pub)) {
+			t.Errorf("%s: the keys are not a pair: %v", name, err)
+		}
+	}
+	if err := runKeygen([]string{"-o", dir, "-algorithm", "ml-dsa-87"}); err == nil {
+		t.Error("keygen replaced existing ML-DSA keys without -force")
+	}
+	if err := runKeygen([]string{"-o", dir, "-algorithm", "rsa"}); err == nil {
+		t.Error("keygen made keys of an unknown algorithm")
 	}
 }
 
@@ -284,6 +353,11 @@ func main() {
 	})
 	pub, priv, _ := ed25519.GenerateKey(nil)
 	t.Setenv("MYGO_UPDATER_PRIVATE_KEY", base64.StdEncoding.EncodeToString(priv))
+	// The app is built with a post-quantum key too, which checks each update
+	// it installs (updater_pq.go).
+	mlPub, mlPriv, _ := pq.GenerateKey("ml-dsa-44")
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY_ML_DSA_44", mlPriv)
+	mlKey, _ := pq.ParsePublicKey("ml-dsa-44", mlPub)
 	serve := t.TempDir()
 	var mu sync.Mutex
 	var requests []string
@@ -305,7 +379,7 @@ func main() {
 			t.Fatal(err)
 		}
 		c.Name, c.Version, c.Out = "Update Test", version, out
-		c.Updates = &Updates{PublicKey: base64.StdEncoding.EncodeToString(pub), URL: srv.URL, TagPrefix: "v"}
+		c.Updates = &Updates{PublicKey: base64.StdEncoding.EncodeToString(pub), URL: srv.URL, TagPrefix: "v", PublicKeys: map[string]string{"ml-dsa-44": mlPub}}
 		opts := buildOptions{sign: "-", skipDMG: true, work: t.TempDir()}
 		if opts.pkg, err = packageDir(c); err != nil {
 			t.Fatal(err)
@@ -360,14 +434,20 @@ func main() {
 	if d := m.Deltas[0]; d.Size > m.Size/5 {
 		t.Errorf("the delta update takes %d bytes, the archive %d", d.Size, m.Size)
 	}
-	// Each file is signed as what it is: the archive of 1.1.0 for target,
-	// the delta from 1.0.0 to it.
+	// Each file is signed as what it is: the archive of 1.1.0 of this app
+	// for target, the delta from 1.0.0 to it, and as nothing else.
+	c, err := loadConfig(dir)
+	if err != nil || c.Identifier == "" {
+		t.Fatalf("the app's identifier: %q, %v", c.Identifier, err)
+	}
+	app := c.Identifier
 	for _, f := range []struct {
 		url, sig string
+		sigs     []update.Signature
 		file     update.File
 	}{
-		{m.URL, m.Signature2, update.File{Kind: "archive", Target: target, Version: "1.1.0"}},
-		{m.Deltas[0].URL, m.Deltas[0].Signature2, update.File{Kind: "delta", Target: target, Version: "1.1.0", From: "1.0.0"}},
+		{m.URL, m.Signature2, m.Signatures, update.File{App: app, Kind: "archive", Target: target, Version: "1.1.0"}},
+		{m.Deltas[0].URL, m.Deltas[0].Signature2, m.Deltas[0].Signatures, update.File{App: app, Kind: "delta", Target: target, Version: "1.1.0", From: "1.0.0"}},
 	} {
 		b, err := os.ReadFile(filepath.Join(serve, filepath.Base(f.url)))
 		if err != nil {
@@ -376,6 +456,17 @@ func main() {
 		sum := sha256.Sum256(b)
 		if err := update.VerifyFile(pub, f.file, sum[:], f.sig); err != nil {
 			t.Errorf("%s: %v", filepath.Base(f.url), err)
+		}
+		if err := pq.VerifyFile([]pq.PublicKey{mlKey}, f.file, sum[:], f.sigs); err != nil {
+			t.Errorf("%s: %v", filepath.Base(f.url), err)
+		}
+		other := f.file
+		other.App = "com.example.other"
+		if update.VerifyFile(pub, other, sum[:], f.sig) == nil {
+			t.Errorf("%s is signed for another app too", filepath.Base(f.url))
+		}
+		if pq.VerifyFile([]pq.PublicKey{mlKey}, other, sum[:], f.sigs) == nil {
+			t.Errorf("%s is signed with ML-DSA for another app too", filepath.Base(f.url))
 		}
 	}
 
@@ -519,7 +610,7 @@ func TestUnsignedUpdateWarning(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(stage, "My App.app", "Contents"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := writeArchive(c, stage, tc.target, []string{"My App.app"}); err != nil {
+		if _, err := writeArchive(c, stage, tc.target, []string{"My App.app"}, ""); err != nil {
 			t.Fatal(err)
 		}
 		out := output()
@@ -618,7 +709,7 @@ func TestWriteDeltas(t *testing.T) {
 	// app writes the app of a version into dir.
 	app := func(dir, version string) []string {
 		os.MkdirAll(dir, 0o755)
-		os.WriteFile(filepath.Join(dir, "app"), append(slices.Clone(code), version...), 0o755)
+		os.WriteFile(filepath.Join(dir, "app"), append(slices.Clone(code), version...), 0o644)
 		os.WriteFile(filepath.Join(dir, "LICENSE"), []byte("MIT"), 0o644)
 		return []string{"LICENSE", "app"}
 	}
@@ -634,9 +725,9 @@ func TestWriteDeltas(t *testing.T) {
 	}))
 	defer srv.Close()
 	// Published: 1.1.0, and before it 1.0.0, a 2.0.0 that cannot be, and
-	// 0.9.0, whose archive is signed with another key.
+	// 0.9.0, whose archive is signed with another key, then two more.
 	published := update.Manifest{Version: "1.1.0"}
-	for _, v := range []string{"1.1.0", "1.0.0", "2.0.0", "0.9.0"} {
+	for _, v := range []string{"1.1.0", "1.0.0", "2.0.0", "0.9.0", "0.8.0", "0.7.0"} {
 		dir := filepath.Join(t.TempDir(), v)
 		entries := app(dir, v)
 		var archive bytes.Buffer
@@ -657,6 +748,19 @@ func TestWriteDeltas(t *testing.T) {
 			published.Previous = append(published.Previous, a)
 		}
 	}
+	// After 1.0.0, a version that is not one: the manifest is not signed,
+	// so it can name 1.0.0's signed archive with a version whose delta
+	// file would be ../../victim-to-1.2.0-linux-amd64.delta from the
+	// stage, the test's temporary directory beside it. It is skipped,
+	// before it takes the third delta, and the file there stays.
+	evil := published.Previous[0]
+	evil.Version = "0.0-../../victim"
+	published.Previous = slices.Insert(published.Previous, 1, evil)
+	victim := filepath.Join(filepath.Dir(t.TempDir()), "victim-to-1.2.0-linux-amd64.delta")
+	if err := os.WriteFile(victim, []byte("victim"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	data, _ := json.Marshal(published)
 	os.WriteFile(filepath.Join(serve, update.ManifestName("linux-amd64")), data, 0o644)
 
@@ -668,9 +772,12 @@ func TestWriteDeltas(t *testing.T) {
 		mu.Lock()
 		requests = nil
 		mu.Unlock()
-		written, err := writeArchive(c, stage, "linux-amd64", entries)
+		written, err := writeArchive(c, stage, "linux-amd64", entries, "")
 		if err != nil {
 			t.Fatal(err)
+		}
+		if left, err := filepath.Glob(filepath.Join(stage, ".delta-*")); err != nil || len(left) != 0 {
+			t.Errorf("temporary archive directories left in stage: %v, %v", left, err)
 		}
 		var m update.Manifest
 		data, _ := os.ReadFile(written[len(written)-1])
@@ -694,6 +801,11 @@ func TestWriteDeltas(t *testing.T) {
 			if b, _ := os.ReadFile(filepath.Join(out, "app")); !bytes.Equal(b, append(slices.Clone(code), "1.2.0"...)) {
 				t.Errorf("the delta from %s made another app", d.From)
 			}
+			if runtime.GOOS != "windows" {
+				if info, err := os.Stat(filepath.Join(out, "app")); err != nil || info.Mode().Perm() != 0o755 {
+					t.Errorf("the delta from %s app mode = %v, %v; want 755", d.From, info, err)
+				}
+			}
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -709,12 +821,24 @@ func TestWriteDeltas(t *testing.T) {
 		return deltas, previous
 	}
 
+	output := consoleOutput(t)
 	m, _ := build(3)
 	if deltas, previous := versions(m); !slices.Equal(deltas, []string{"1.1.0", "1.0.0"}) || !slices.Equal(previous, []string{"1.1.0", "1.0.0"}) {
 		t.Errorf("3 deltas: from %v, previous %v", deltas, previous)
 	}
+	if out := output(); !strings.Contains(out, `Skipping the delta base "0.0-../../victim"`) || !strings.Contains(out, "from 0.9.0") {
+		t.Errorf("the version that is not one took a delta:\n%s", out)
+	}
+	if b, err := os.ReadFile(victim); string(b) != "victim" {
+		t.Errorf("a delta escaped the stage: %s holds %q, %v", victim, b, err)
+	}
 	if d := m.Deltas[0]; d.URL != srv.URL+"/app-1.1.0-to-1.2.0-linux-amd64.delta" || d.Size > m.Size/4 {
 		t.Errorf("delta %+v, archive of %d bytes", d, m.Size)
+	}
+	// More versions than concurrent downloads, with a failed one in the middle.
+	m, _ = build(5)
+	if deltas, _ := versions(m); !slices.Equal(deltas, []string{"1.1.0", "1.0.0", "0.8.0", "0.7.0"}) {
+		t.Errorf("5 bases: got deltas from %v", deltas)
 	}
 	m, _ = build(1)
 	if deltas, previous := versions(m); !slices.Equal(deltas, []string{"1.1.0"}) || previous != nil {
@@ -860,4 +984,128 @@ func TestFetchSignedRetry(t *testing.T) {
 			t.Errorf("%v: waited %d times, want %d", tc.responses, waits, tc.requests-1)
 		}
 	}
+}
+
+func TestVersionBad(t *testing.T) {
+	for _, tc := range []struct {
+		v   string
+		bad bool
+	}{
+		{"1.2.3", false},
+		{"0.0-../../../../tmp/pwn", true},
+		{`a\b`, true},
+		{"a b", true},
+		{"a\tb", true},
+		{"a\x00b", true},
+		{"", false},
+	} {
+		if got := versionBad(tc.v); got != tc.bad {
+			t.Errorf("versionBad(%q) = %v, want %v", tc.v, got, tc.bad)
+		}
+	}
+}
+
+func TestDeltaPath(t *testing.T) {
+	stage := filepath.Join(t.TempDir(), "stage")
+	for _, tc := range []struct {
+		name   string
+		inside bool
+	}{
+		{"app-0.1.0-to-0.2.0-linux-amd64.delta", true},
+		{"app-0.0-../../../../tmp/pwn-to-0.2.0-linux-amd64.delta", false},
+		{"..", false},
+		{".", false},
+		{"..foo", true},
+		{"sub/../x.delta", true},
+	} {
+		path, ok := deltaPath(stage, tc.name)
+		if ok != tc.inside {
+			t.Errorf("deltaPath(%q): inside=%v path=%q, want %v", tc.name, ok, path, tc.inside)
+		}
+		if ok && !strings.HasPrefix(path, stage+string(filepath.Separator)) {
+			t.Errorf("deltaPath(%q) = %q, want under %q", tc.name, path, stage)
+		}
+	}
+}
+
+func TestArchivePermissionsByTarget(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	t.Setenv("MYGO_UPDATER_PRIVATE_KEY", base64.StdEncoding.EncodeToString(priv))
+	deltas := 0
+	c := &Config{
+		root:    t.TempDir(),
+		Name:    "My App",
+		Version: "1.0.0",
+		Updates: &Updates{PublicKey: base64.StdEncoding.EncodeToString(pub), URL: "https://example.com", Deltas: &deltas},
+	}
+	readModes := func(t *testing.T, archive string) map[string]int64 {
+		t.Helper()
+		f, err := os.Open(archive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gz.Close()
+		modes := map[string]int64{}
+		tr := tar.NewReader(gz)
+		for {
+			hdr, err := tr.Next()
+			if err == io.EOF {
+				return modes
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			modes[hdr.Name] = hdr.Mode
+		}
+	}
+
+	t.Run("darwin", func(t *testing.T) {
+		stage := t.TempDir()
+		exe := filepath.Join(stage, "My App.app", "Contents", "MacOS", "My App")
+		plist := filepath.Join(stage, "My App.app", "Contents", "Info.plist")
+		for _, p := range []string{exe, plist} {
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		written, err := writeArchive(c, stage, "darwin-arm64", []string{"My App.app"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		modes := readModes(t, written[0])
+		if modes["My App.app/Contents/MacOS/My App"] != 0o755 {
+			t.Errorf("darwin app mode = %o, want 755", modes["My App.app/Contents/MacOS/My App"])
+		}
+		if modes["My App.app/Contents/Info.plist"] != 0o644 {
+			t.Errorf("darwin plist mode = %o, want 644", modes["My App.app/Contents/Info.plist"])
+		}
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Unix permission bits")
+		}
+		stage := t.TempDir()
+		for _, name := range []string{"My App.exe", "my-app"} {
+			if err := os.WriteFile(filepath.Join(stage, name), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		written, err := writeArchive(c, stage, "windows-amd64", []string{"My App.exe", "my-app"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		modes := readModes(t, written[0])
+		if modes["my-app"] != 0o644 {
+			t.Errorf("windows resource named like slug got mode %o, want 644", modes["my-app"])
+		}
+	})
 }
