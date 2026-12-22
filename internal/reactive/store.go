@@ -6,6 +6,13 @@ import (
 	"unsafe"
 )
 
+// noCopy has go vet's copylocks check report a copy of a store: a node
+// of the graph, whose readers and parts link to its address, so that a
+// copy would share its links. Of no size, it adds nothing to the struct,
+// nor methods to the program. (A Signal has none: every app has signals,
+// and the field would add to each one's type.)
+type noCopy = [0]sync.Mutex
+
 // Store holds a plain Go value, a struct, a slice of records or a
 // server's reply, that readers follow part by part, as Solid 2's stores:
 // a store is a tree of nodes, the root and the parts of its value that
@@ -22,7 +29,14 @@ import (
 // nothing shared (flat), by == of the value pointed to for a pointer to
 // one, and otherwise on every Update that reaches it, its Selects
 // cutting off.
+//
+// The zero Store is ready to use, holding the zero value, as a field of a
+// struct the app keeps by pointer, as a sync.Mutex is: reads of it write
+// nothing, and its first Update or Field, on the UI's goroutine as every
+// write is, finds how its type compares. Readers and parts link to its
+// address, so it must not be copied once used (go vet reports a copy).
 type Store[T any] struct {
+	_ noCopy
 	n node
 	// value is a root's value, or the item of a row of ui.ForStore over a
 	// plain list, or a part that went (detach), frozen.
@@ -34,6 +48,7 @@ type Store[T any] struct {
 	// buf holds a copy of what a pointer pointed to.
 	snap T
 	buf  unsafe.Pointer
+	// kind is nil only in a zero Store not yet written (ready).
 	kind *StoreKind
 	// same tells an item from the last, for items of a deep type.
 	same func(a, b T) bool
@@ -92,7 +107,7 @@ type storeParent interface {
 // out, and nothing was told. ui sets it in development builds and Tester.
 var StoreWrittenOutside func()
 
-// NewStore returns a store holding v.
+// NewStore returns a store holding v. A zero Store holds the zero value.
 func NewStore[T any](v T) *Store[T] {
 	s := &Store[T]{value: v, kind: kindOf[T]()}
 	s.n.kind = kindSignal
@@ -199,6 +214,7 @@ func (s *Store[T]) Update(fn func(v *T)) {
 	if s.flags&storeReadOnly != 0 {
 		panic("ui: Update of the item of a ForStore over a list that is not a store: change the list")
 	}
+	s.ready()
 	if StoreWrittenOutside != nil && s.stale() {
 		StoreWrittenOutside()
 	}
@@ -227,6 +243,7 @@ func (s *Store[T]) Set(v T) { s.Update(func(p *T) { *p = v }) }
 // it must only find it. The node lasts as long as the component, branch
 // or row making it.
 func (s *Store[T]) Field[E any](fn func(v *T) *E) *Store[E] {
+	s.ready()
 	f := &Store[E]{kind: kindOf[E](), parent: s}
 	f.n.kind = kindSignal
 	f.at = func() *E { return fn(s.ptr()) }
@@ -254,6 +271,16 @@ func (s *Store[T]) SelectFunc[V any](fn func(v *T) V, equal func(a, b V) bool) *
 		track(&s.n)
 		return fn(s.ptr())
 	}, equal)
+}
+
+// ready readies a zero Store for a write or a part: it finds how its
+// type compares, and takes its value, the zero value, as told. Reads
+// need nothing of it, and write nothing.
+func (s *Store[T]) ready() {
+	if s.kind == nil {
+		s.kind = kindOf[T]()
+		s.remember()
+	}
 }
 
 // ptr returns where the value is now. A part not there, a nil pointer
@@ -451,6 +478,7 @@ type View struct {
 // AddView registers v under s, a store of a slice, until the current owner
 // goes, and returns what its rows' nodes are under.
 func AddView[T any](s *Store[T], v StoreView) *View {
+	s.ready()
 	w := &View{v: v, parent: s}
 	s.addKid(w)
 	OnCleanup(func() { s.removeKid(w) })
