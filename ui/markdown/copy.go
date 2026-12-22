@@ -422,8 +422,9 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 		atEnd = li.line+chunkLines >= d.LineCount(li.block)
 	}
 	// From a block's start, or to its end, its syntax too: a heading's #,
-	// a list's marker, a quote's >, a table row's pipes, a code block's
-	// fences when it is selected whole.
+	// a list's marker, a quote's >, a table row's pipes, the fences of
+	// a code block or math when it is selected whole, or with other blocks.
+	across := fi.block != li.block
 	switch {
 	case !atStart:
 	case fb.Kind == parser.TableCell:
@@ -432,8 +433,8 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 			a = lineStartOf(d.Source(), fb.Start)
 		}
 	case fb.Kind == parser.Frontmatter:
-	case fb.Kind == parser.CodeBlock:
-		if fb.Fenced && atEnd && fi.block == li.block {
+	case fb.Kind == parser.CodeBlock, fb.Kind == parser.MathBlock:
+		if across || atEnd && fenced(fb) {
 			a = lineStartOf(d.Source(), fb.Start)
 		}
 	default:
@@ -446,8 +447,8 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 			b = lineEndOf(d.Source(), lb.End)
 		}
 	case lb.Kind == parser.Frontmatter:
-	case lb.Kind == parser.CodeBlock:
-		if lb.Fenced && !lb.Open && atStart && fi.block == li.block {
+	case lb.Kind == parser.CodeBlock, lb.Kind == parser.MathBlock:
+		if fenced(lb) && !lb.Open && (across || atStart) {
 			b = lb.End
 		}
 	default:
@@ -459,6 +460,14 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 	body := st.hardBreaks(d.Source(), a, b)
 	prefix := st.openAt(fi.block, a)
 	suffix := st.closeAt(li.block, b)
+	if across {
+		if (fb.Kind == parser.CodeBlock || fb.Kind == parser.MathBlock) && !atStart {
+			prefix = st.openCode(fi.block, a)
+		}
+		if fenced(lb) && !atEnd {
+			suffix = st.closeCode(li.block)
+		}
+	}
 	// Emphasis's delimiters open and close nothing next to whitespace,
 	// as **bold **: what the selection has at its ends goes outside them.
 	var lead, trail string
@@ -495,6 +504,49 @@ func (st *viewState) inEmphasis(i, at int) bool {
 		return true
 	}
 	return false
+}
+
+// fenced reports whether b is between fences: a fenced code block, or
+// math, between its $$ or \[ \].
+func fenced(b *parser.Block) bool {
+	return b.Kind == parser.CodeBlock && b.Fenced || b.Kind == parser.MathBlock
+}
+
+// openCode returns what goes before the code or math of block i copied
+// from offset at, inside it, with the blocks after it: its opening fence,
+// and what its line has before its code, as a quote's >; without a fence
+// on a line of its own, what its first line has before its code, as the
+// indentation that makes it code, or the $$ of math.
+func (st *viewState) openCode(i, at int) string {
+	d := st.doc
+	src, b := d.Source(), d.Block(i)
+	open, start := lineStartOf(src, b.Start), lineStartOf(src, at)
+	lead := ""
+	for k := range d.LineCount(i) {
+		_, off := d.Line(i, k)
+		if k == 0 && lineStartOf(src, off) == open {
+			return src[open:off]
+		}
+		if lineStartOf(src, off) == start {
+			lead = src[start:off]
+			break
+		}
+	}
+	return src[open:lineEndOf(src, b.Start)] + "\n" + lead
+}
+
+// closeCode returns what goes after the code or math of block i, which is
+// fenced, copied to inside it, with the blocks before it: what follows
+// its last line, its closing fence if it has one.
+func (st *viewState) closeCode(i int) string {
+	d := st.doc
+	src, b := d.Source(), d.Block(i)
+	n := d.LineCount(i)
+	if b.Open || n == 0 {
+		return ""
+	}
+	line, off := d.Line(i, n-1)
+	return src[min(off+len(line)-linePad(src, line, off), b.End):b.End]
 }
 
 func lineEndOf(src string, off int) int {
