@@ -314,7 +314,7 @@ func (a *Application) endSession() {
 	fire1(&a.onBeforeQuit, &QuitEvent{SessionEnding: true})
 	for _, w := range Windows() {
 		if w.native != nil {
-			fire1(&w.onClose, &CloseEvent{Window: w})
+			fire1(&w.onClose, &CloseEvent{Window: w, Quitting: true})
 			w.destroy()
 		}
 	}
@@ -589,7 +589,7 @@ func (a *Application) OnWindowAllClosed(fn func()) (off func()) {
 // e.PreventDefault cancels the quit.
 //
 // When the OS ends the session (logout, restart, shutdown), on Windows
-// (WM_ENDSESSION) and macOS (applicationWillTerminate:), OnBeforeQuit,
+// (WM_ENDSESSION) and macOS (the quit Apple Event's reason), OnBeforeQuit,
 // the windows' OnClose and OnWillQuit listeners are called too, with
 // e.SessionEnding set: the quit cannot be canceled, and the process may
 // be ended as soon as the listeners and OnQuit return, so they must do

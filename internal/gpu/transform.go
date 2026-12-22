@@ -96,6 +96,9 @@ func (b *Builder) prepare(in *Instance, m scene.Affine, c *clip) bool {
 			return true
 		}
 	}
+	if c.masks && b.prepareLinearClip(in, m, c) {
+		return true
+	}
 	b.preparedMask = b.clipTexture(c, b.clipShapes)
 	if b.preparedMask == 0 {
 		return false
@@ -360,8 +363,14 @@ func (b *Builder) clipTexture(c *clip, shapes []scene.ClipShape) uintptr {
 				break
 			}
 		}
-		if reuse < 0 && m.frame == b.frame-1 && m.slot == c.maskSlot {
-			reuse = i
+		if reuse < 0 {
+			if b.sharedMasks {
+				if m.frame+1 < b.frame {
+					reuse = i
+				}
+			} else if m.frame == b.frame-1 && m.slot == c.maskSlot {
+				reuse = i
+			}
 		}
 	}
 	if found < 0 {
@@ -393,13 +402,15 @@ func (b *Builder) clipTexture(c *clip, shapes []scene.ClipShape) uintptr {
 // out of a cover to fill the window allocated 190 MB in 40 frames
 // (egoist/mygo-music#55). A side that outgrows it doubles, up to the
 // frame's size, and a clip that shrinks to less than a quarter of it
-// takes its own size.
+// takes its own size, as one a pixel across does where had is wider: a
+// gradient's strip (linearClipTexture) covers nothing past that pixel,
+// and the shader samples the mask's whole width.
 func maskArea(area image.Rectangle, had *scene.Image, frame Scissor) image.Rectangle {
 	if had == nil || had.W <= 0 || had.H <= 0 {
 		return area
 	}
 	w, h := area.Dx(), area.Dy()
-	if 4*w*h < had.W*had.H {
+	if 4*w*h < had.W*had.H || w == 1 && had.W > 1 || h == 1 && had.H > 1 {
 		return area
 	}
 	grow := func(n, was, most int) int {
