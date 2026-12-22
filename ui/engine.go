@@ -778,6 +778,13 @@ type backSwiper interface {
 // touch screens (enableTouch): nil elsewhere.
 var newTouch func(e *engine) toucher
 
+// touchOnDemand has a window follow fingers once the first one lands, on
+// desktops whose backend sends fingers as Touch: true pointer events
+// (Windows, touch_windows.go): mice there keep the desktop's ways until a
+// finger comes. Nil elsewhere, so that the desktops without it link none
+// of touch.go.
+var touchOnDemand func(e *engine)
+
 // host is what the engine draws on: a window's surface, or a Tester's.
 type host interface {
 	requestFrame()
@@ -1997,6 +2004,27 @@ func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
 func (el Element) OnFocus(fn func(bool)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).onFocus = fn
+	}
+	return el
+}
+
+// Baseline puts the element's baseline y DIPs below its top, where a row
+// aligned by its baselines (s.Align(s.Baseline)) lines it up, in place of
+// that of its first line of text or its first child: an icon beside text
+// declares where the text's baseline goes through it, as SF Symbols do.
+//
+//	ui.Box().Style(s.Width(13), s.Height(13)).Baseline(11.1)
+func (el Element) Baseline(y float32) Element {
+	if id := el.node(); id != 0 {
+		e := el.c.e
+		x := e.x(id)
+		if x.hasBaseline && x.ownBaseline == y {
+			return el
+		}
+		x.ownBaseline, x.hasBaseline = y, true
+		if p := e.n(id).parent; p != 0 {
+			e.relayout(p)
+		}
 	}
 	return el
 }

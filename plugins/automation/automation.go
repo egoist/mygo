@@ -27,11 +27,15 @@ func init() {
 	a := newApp()
 	surface.Automate = a.attached
 	mygo.App.WhenReady(func() {
-		// Read the address after main's checks. Android's host also sets
-		// the environment only after the library loads.
-		if path := os.Getenv("MYGO_AUTOMATION"); path != "" || desktop {
-			a.listen(path)
-		}
+		// Listen on the next turn so the app's own WhenReady callbacks
+		// finish creating initial windows before clients can connect.
+		mygo.App.WhenReady(func() {
+			// Read the address after main's checks. Android's host also
+			// sets the environment only after the library loads.
+			if path := os.Getenv("MYGO_AUTOMATION"); path != "" || desktop {
+				a.listen(path)
+			}
+		})
 	})
 }
 
@@ -188,10 +192,13 @@ func (a *app) tree(id int) (window int, tree *platform.AccessTree, keys map[uint
 // act gives the content an action of assistive technology, as the
 // backend gives it those of the system's. In a window out of sight, the
 // frame that takes it builds at once (Automated.Settle).
-func (a *app) act(id int, ev platform.SurfaceEvent) error {
+func (a *app) act(id int, ev platform.SurfaceEvent, key []byte) error {
 	return a.content(id, func(w *mygo.Window, t target) error {
 		t.content.Settle()
-		tree, _ := t.content.AutomationTree()
+		tree, keys := t.content.AutomationTree()
+		if err := resolveAction(&ev, key, tree, keys); err != nil {
+			return err
+		}
 		for _, n := range tree.Nodes {
 			if n.ID == ev.ID {
 				t.conn.Event(ev)

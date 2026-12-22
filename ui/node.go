@@ -400,6 +400,10 @@ type nodeExt struct {
 	// baseline says the node's baseline is its parent's, whatever its
 	// parent aligns by: a check box's label, beside its box.
 	baseline bool
+	// ownBaseline, when hasBaseline, is where the element's baseline is
+	// below its top (Element.Baseline).
+	ownBaseline float32
+	hasBaseline bool
 	// setPlaceholder shows a placeholder in a field of MyGo's own whose
 	// element is not the text input itself (Element.Placeholder): a
 	// TokenField, a MultiSelect, a ShortcutRecorder.
