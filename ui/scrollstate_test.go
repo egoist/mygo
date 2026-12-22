@@ -132,6 +132,42 @@ func TestTrackScrollRightToLeft(t *testing.T) {
 	}
 }
 
+// Right to left, a container that narrows or widens keeps as far from its
+// start at the right, as one that narrows left to right keeps its left.
+func TestResizeKeepsScrollRightToLeft(t *testing.T) {
+	for _, c := range []struct{ from, to, at, want float32 }{
+		{200, 150, 0, 0},
+		{200, 150, 100, 100},
+		{150, 200, 0, 0},
+		{150, 200, 100, 100},
+		{150, 200, 450, 400}, // At its end, there is less to scroll.
+		{700, 200, 0, 0},     // All of it showed.
+		{200, 700, 100, 0},
+	} {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			Row().TrackScroll(s).Style(style.Height(50), style.Overflow(style.ScrollX)).Children(func() {
+				for range 10 {
+					Box().Style(style.Width(60), style.Height(50), style.NoShrink(true))
+				}
+			})
+		}, c.from, 50)
+		tt.SetDirection(RightToLeft)
+		tt.Frame()
+		s.ScrollTo(c.at, 0)
+		tt.Frame()
+		if s.X() != c.at {
+			t.Fatalf("%v wide: scrolled to %v, want %v", c.from, s.X(), c.at)
+		}
+		tt.Resize(c.to, 50)
+		tt.Frame()
+		if s.X() != c.want {
+			t.Errorf("from %v wide to %v, scrolled by %v: at %v, want %v", c.from, c.to, c.at, s.X(), c.want)
+		}
+		tt.Close()
+	}
+}
+
 // A List scrolls smoothly, with a ScrollState or to a row, and lands its
 // row in place.
 func TestListScrollAnimates(t *testing.T) {

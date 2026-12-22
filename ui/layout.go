@@ -548,19 +548,19 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	if sx || sy {
 		x := e.x(id)
 		x.scrollsX, x.scrollsY = sx, sy
-		was := x.contentW
 		x.contentW, x.contentH = extentW+l+r, extentH+t+b
 		switch {
 		case rtl && sx:
 			// Right to left, scrolling sideways starts at the right, and
-			// keeps the right where it is as what it holds grows.
+			// keeps as far from there as what it holds grows or it narrows.
 			x.contentW = max(x.contentW, span+l+r)
-			if was == 0 || !x.scrollRTL {
-				x.scrollX = x.contentW - w
+			end := max(x.contentW-w, 0)
+			if x.scrollRTL {
+				x.scrollX += end - x.endX
 			} else {
-				x.scrollX += x.contentW - was
+				x.scrollX = end
 			}
-			x.scrollRTL = true
+			x.scrollRTL, x.endX = true, end
 		case x.scrollRTL:
 			x.scrollX, x.scrollRTL = 0, false
 		}

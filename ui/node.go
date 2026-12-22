@@ -232,8 +232,9 @@ type nodeExt struct {
 	// scrollsX and scrollsY say which ways it scrolled as laid out last.
 	scrollsX, scrollsY bool
 	// scrollRTL says it scrolls sideways from the right, as laid out
-	// right to left last.
+	// right to left last; endX is as far as it scrolled then, its start.
 	scrollRTL bool
+	endX      float32
 	// followEnd says it keeps its end in view as what it holds grows or
 	// it shrinks, while it shows its end (Element.FollowEnd); endY is as
 	// far as it scrolled down as last laid out, its end then.
