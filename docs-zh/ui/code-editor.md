@@ -22,7 +22,7 @@ editor.View(st).Style(s.Grow(1), s.Width(s.Fill)).Focus()
 
 `State` 保存编辑器的缓冲区、选项和状态（选区、折叠、滚动位置）。选项字段的零值就是默认值，即 Zed 的默认值。`View(st)` 创建一个保留式的编辑器元素：用 `Style` 设置它的样式，调用 `Focus()` 即可立刻在其中键入。
 
-由于 `View` 是保留式的，挂载之后修改 `st` 上的选项字段，要在调用 `st.Refresh()` 时才会生效（`State` 上的方法会自动刷新）。读取 `st.Version()`、`st.Selections()`、`st.Selection()`、`st.Cursor()`、`st.CursorPos()` 或 `st.SelectedText()` 的绑定会自动跟随编辑和光标移动，例如状态栏：
+由于 `View` 是保留式的，挂载之后修改 `st` 上的选项字段，要在调用 `st.Refresh()` 时才会生效（`State` 上会改变它的方法会自动刷新，只读取的方法不会）。读取 `st.Version()`、`st.Selections()`、`st.Selection()`、`st.Cursor()`、`st.CursorPos()` 或 `st.SelectedText()` 的绑定会自动跟随编辑和光标移动，例如状态栏：
 
 ```go
 ui.Text(func() string {
