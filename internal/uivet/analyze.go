@@ -1018,12 +1018,12 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 			case roleInit:
 				a.report(call.Pos(), "ui.Current called outside a window panics: call it while a view is made or while the window's handlers and effects run")
 			}
-		case "Refresh":
+		case "Refresh", "RefreshCoalesced":
 			switch r := a.context(call, false); r {
 			case roleBuild, roleTracked, roleDynamic, roleEffect:
-				a.report(call.Pos(), "ui.Refresh in %s fetches again where writes are reported: call it in a handler, as a Reload button's", r)
+				a.report(call.Pos(), "ui.%s in %s fetches again where writes are reported: call it in a handler, as a Reload button's", fn.Name(), r)
 			case roleGoroutine:
-				a.report(call.Pos(), "ui.Refresh in a goroutine: an async value belongs to the main thread; take c := ui.Current() before the goroutine starts and refresh it in c.Post")
+				a.report(call.Pos(), "ui.%s in a goroutine: an async value belongs to the main thread; take c := ui.Current() before the goroutine starts and refresh it in c.Post", fn.Name())
 			}
 		case "Watch", "WatchFunc", "Effect":
 			if len(call.Args) > 0 {

@@ -145,6 +145,10 @@ func TestAsyncSourceRetry(t *testing.T) {
 	if tries != 2 || IsPending(func() { name.Get() }) {
 		t.Error("Refresh should ask again quietly")
 	}
+	RefreshCoalesced(name)
+	if tries != 3 {
+		t.Errorf("RefreshCoalesced asked %d times in all, want 3: it is Refresh for a source", tries)
+	}
 }
 
 func TestAsyncSourceRetryFlush(t *testing.T) {
@@ -359,6 +363,44 @@ func TestAsyncRefreshQuiet(t *testing.T) {
 	}
 	if len(tt.OwnedWrites()) != 0 {
 		t.Errorf("Refresh in a handler reported: %q", tt.OwnedWrites())
+	}
+}
+
+// RefreshCoalesced fetches at once with no fetch in flight; with one, it
+// lets it land, however many requests come meanwhile, and then fetches
+// once more, where Refresh would cancel it on each request and no value
+// would land while they keep coming.
+func TestAsyncRefreshCoalesced(t *testing.T) {
+	f := newFetcher()
+	f.deaf = true
+	var a *Async[string]
+	tt := NewTester(func() {
+		a = NewAsync(func() string { return "k" }, f.fetch)
+		Text(func() string { return "v " + a.Get() })
+		Button("reload").OnClick(func() { RefreshCoalesced(a) })
+	}, 200, 200)
+	defer tt.Close()
+	land(t, tt, f.next(t), fetchReply{v: "1"})
+	tt.Click("reload")
+	tt.Frame()
+	slow := f.next(t)
+	for range 3 {
+		tt.Click("reload")
+		tt.Frame()
+	}
+	f.none(t)
+	land(t, tt, slow, fetchReply{v: "2"})
+	if !tt.HasText("v 2") {
+		t.Fatalf("texts %q, want the fetch in flight landed", tt.Texts())
+	}
+	again := f.next(t)
+	land(t, tt, again, fetchReply{v: "3"})
+	if !tt.HasText("v 3") {
+		t.Fatalf("texts %q, want the fetch after it landed", tt.Texts())
+	}
+	f.none(t)
+	if len(tt.OwnedWrites()) != 0 {
+		t.Errorf("RefreshCoalesced in a handler reported: %q", tt.OwnedWrites())
 	}
 }
 

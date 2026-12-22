@@ -16,7 +16,7 @@ import (
 
 	"github.com/ebitengine/purego"
 
-	"github.com/egoist/mygo/internal/media"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -119,7 +119,7 @@ func TestStaleDownloadBuffering(t *testing.T) {
 		buffering := e.buffering
 		e.mu.Unlock()
 		busy, ok := downloadBufferingOf(dl)
-		return st == media.Ready && !buffering && ok && !busy
+		return st == ui.VideoReady && !buffering && ok && !busy
 	})
 	var newBuffering func(src uintptr, percent int32) uintptr
 	var setStats func(msg uintptr, mode, avgIn, avgOut int32, left int64)
@@ -137,7 +137,7 @@ func TestStaleDownloadBuffering(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return st == media.Ended
+		return st == ui.VideoEnded
 	})
 }
 
@@ -156,7 +156,7 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return st == media.Ready
+		return st == ui.VideoReady
 	})
 	var newEOS func(src uintptr) uintptr
 	var post func(el, msg uintptr) bool
@@ -175,7 +175,7 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 		defer e.mu.Unlock()
 		return !e.seeking && !e.seekSet
 	})
-	if st, _ := e.State(); st == media.Ended {
+	if st, _ := e.State(); st == ui.VideoEnded {
 		t.Fatal("an end said before the seek ended it")
 	}
 }
@@ -295,7 +295,7 @@ func TestDMABUFFrames(t *testing.T) {
 	if len(nv12Modifiers()) == 0 {
 		t.Skip("the GPU imports no NV12 in DMA-BUFs")
 	}
-	first := func(t *testing.T) (*gstEngine, media.Picture) {
+	first := func(t *testing.T) (*gstEngine, shownFrame) {
 		t.Helper()
 		eng, err := newEngine(source{data: rgbWebM})
 		if err != nil {
@@ -303,16 +303,14 @@ func TestDMABUFFrames(t *testing.T) {
 		}
 		t.Cleanup(func() { eng.Close() })
 		e := eng.(*gstEngine)
-		var pic media.Picture
 		wait.Until(t, "the first picture", func() bool {
 			if _, err := e.State(); err != nil {
 				t.Fatal(err)
 			}
-			p, _, ok := e.Frame(time.Now())
-			pic = p
+			_, _, ok := e.Frame(time.Now())
 			return ok
 		})
-		return e, pic
+		return e, e.shownFrame()
 	}
 	e, pic := first(t)
 	if pic.Surface.DMABUF == nil {
@@ -350,3 +348,23 @@ func TestDMABUFFrames(t *testing.T) {
 }
 
 func abs(v int) int { return max(v, -v) }
+
+// shownFrame is the frame the engine's Frame last returned a picture of,
+// with the conversion that picture reads its pixels with.
+type shownFrame struct {
+	Surface *scene.Surface
+	W, H    int
+	RGBA    func(dst []byte) []byte
+}
+
+func (e *gstEngine) shownFrame() shownFrame {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	f := &e.ring[e.shown]
+	s, w, h := &f.surface, f.w, f.h
+	rgba := func(dst []byte) []byte { return s.RGBA(dst, w, h) }
+	if s.DMABUF != nil {
+		rgba = func(dst []byte) []byte { return e.readBack(s, w, h, dst) }
+	}
+	return shownFrame{s, w, h, rgba}
+}

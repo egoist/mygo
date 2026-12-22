@@ -473,6 +473,13 @@ term, err := terminal.New(terminal.Options{
   wheel is three rows, or on Windows as many as its "lines to scroll"
   setting asks (3 unless changed), as in Windows Terminal; a touchpad
   scrolls by the distance it moves.
+- `OnNearTop` is called on the main thread, as a frame builds, when the
+  view, scrolled into the scrollback, comes within a screen of its top,
+  and again at each row it moves to there. A `Conn` whose server sent only
+  its last rows fetches older ones then and adds them with
+  `PrependHistory` (see "A server's terminal, shown elsewhere"). It is not
+  called again once the scrollback is at its limit (`Scrollback`). It must
+  not block.
 - `OnZoom` sees a zoom on the main thread: the wheel with Control held
   (Command on macOS), which zooms before `OnScroll` and a program that
   takes the mouse see it, or a key bound to a font size action. Its
@@ -869,6 +876,34 @@ over after its program ended, as after the server restarted: fed to it, the
 cursor is left under what it shows, for the next program to start below it
 rather than over it. A full-screen program's screen has none.
 
+A window sent only the last rows of a long session, to attach fast, adds
+older rows above its scrollback as the user scrolls up to them:
+`OnNearTop` asks for them, and `PrependHistory` adds them, rows as
+`History` returns them, and returns how many rows the scrollback grew by.
+What the view shows stays where it is, and so do the screen, the cursor,
+the modes, the title, the working directory (OSC 7), the colors programs
+set (OSC 4, 10, 11, 12) and the marks of the shell's prompt on the screen
+(OSC 133). The terminal is built again around the rows, which costs as
+much as writing its scrollback again: it is built while output and frames
+go on, which wait only for its snapshot and for the swap. Images programs
+placed go, a selection ends, and a search starts over. While a full-screen
+program's screen shows, it returns `terminal.ErrFullScreen` and adds
+nothing: ask again once the program ends. Once the scrollback holds as much
+as `Scrollback` lets it, the oldest rows go: a `PrependHistory` then adds
+fewer rows than it was given, and `OnNearTop` is not called again, as older
+rows would not get past the limit either.
+
+```go
+OnNearTop: func() {
+	go func() {
+		rows := stream.Older() // however the app asks its server
+		if _, err := term.PrependHistory(rows); err != nil {
+			return // a full-screen program shows: ask again later
+		}
+	}()
+},
+```
+
 ## The library
 
 libghostty-vt is a native library of Ghostty, built for each platform from
@@ -903,8 +938,22 @@ report a missing library before showing a window.
 
 The library runs on macOS 13 or later, as Ghostty does, so apps with a
 terminal set `minimumSystemVersion` to 13.0 or later; on Linux with glibc
-2.28 or later (Debian 10, Ubuntu 20.04), on x64 and arm64; and on Windows
-10 1809 or later, whose ConPTY runs the program, on x64 and arm64.
+2.28 or later (Debian 10, Ubuntu 20.04), on x64 and arm64; on Windows
+10 1809 or later, whose ConPTY runs the program, on x64 and arm64; and on
+Android (arm64, x86_64) and iOS (arm64 device and simulator).
+
+## Mobile (Android and iOS)
+
+Android and iOS do not run a local pseudo-terminal: pass `Options.Conn` to
+connect the terminal to a remote stream (such as SSH or a remote PTY). Calling
+`New` with `Conn == nil` on Android or iOS returns an error.
+
+`mygo build` and `mygo dev` bundle `libghostty-vt` automatically:
+- **Android**: staged into `jniLibs/<abi>/libghostty-vt.so` and loaded by
+  soname through the dynamic linker.
+- **iOS**: wrapped as `Frameworks/libghostty-vt.framework` (with `Info.plist`
+  and `MinimumOSVersion`), signed with the app, and loaded from the bundle's
+  `Frameworks` directory.
 
 ## Testing
 

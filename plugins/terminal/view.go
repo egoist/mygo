@@ -432,6 +432,9 @@ type view struct {
 	matches  []matchSpan
 	matchBuf []vt.Selection
 
+	// toldTop says OnNearTop was called for the view's top row toldAt.
+	toldTop bool
+	toldAt  uint64
 	// built and painted count the rows made from the screen's cells and
 	// the rows painted, for the tests' budgets.
 	built, painted int
@@ -612,12 +615,16 @@ func (v *view) refresh() {
 	term := t.term
 	searching := term != nil && t.find.drive(term)
 	searched := t.find.status
+	nearTop := term != nil && v.nearTop(t)
 	t.mu.Unlock()
 	if searched != v.searched {
 		v.searched = searched
 		if t.opts.OnSearch != nil {
 			t.opts.OnSearch(searched)
 		}
+	}
+	if nearTop {
+		t.opts.OnNearTop()
 	}
 	if searching {
 		// The rest of the scrollback, in the frames to come.
@@ -690,6 +697,12 @@ func (v *view) update(now time.Time, all bool) {
 	onResize := t.viewResize(size)
 	t.selectionGrid = v.selectionLayout()
 	v.cancelSelectionDrag()
+	if t.rebuilt {
+		// PrependHistory swapped in another emulator: no row of the last
+		// refresh is of its pages.
+		t.rebuilt = false
+		all = true
+	}
 	if v.ticking && v.gesture != nil {
 		v.autoscroll()
 	}
@@ -718,6 +731,7 @@ func (v *view) update(now time.Time, all bool) {
 		v.after(&v.holdTimer, time.Second)
 	} else if now.Sub(v.heldAt) >= time.Second {
 		t.term.SetMode(vt.ModeSyncOutput, false)
+		t.logPrepend([]byte("\x1b[?2026l"), nil)
 		t.held = false
 		v.heldAt = time.Time{}
 	}

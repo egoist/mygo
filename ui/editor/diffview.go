@@ -727,7 +727,7 @@ func (d *DiffState) deletedTop(line int) float64 {
 func (d *DiffState) Run(cmd Command) bool {
 	defer d.update()
 	ed := d.editorOf(d.ActiveSide())
-	return ed.retry(func() bool { return ed.run(cmd) })
+	return ed.runRetried(cmd)
 }
 
 // BarOpen reports whether a find or go-to-line bar shows over the view,

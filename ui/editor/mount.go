@@ -1208,7 +1208,7 @@ func (ed *editor) menu(m *ui.Menu) {
 	ro := ed.o.readOnly
 	run := func(cmd Command) func() {
 		return func() {
-			ed.retry(func() bool { return ed.run(cmd) })
+			ed.runRetried(cmd)
 			ed.afterInput()
 		}
 	}
