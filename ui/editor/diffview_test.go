@@ -126,7 +126,7 @@ func TestCodeDiffRevertAcceptEmptyTarget(t *testing.T) {
 	for _, src := range []string{"a\nb", "a\nb\n", "a\n", "\n", "origo"} {
 		old, nw := NewBuffer(src), NewBuffer("")
 		var d diffModel
-		d.set(old, nw, false)
+		d.set(old, nw, false, false)
 		d.update()
 		d.revert(0)
 		d.update()
@@ -136,7 +136,7 @@ func TestCodeDiffRevertAcceptEmptyTarget(t *testing.T) {
 
 		old, nw = NewBuffer(""), NewBuffer(src)
 		d = diffModel{}
-		d.set(old, nw, false)
+		d.set(old, nw, false, false)
 		d.update()
 		d.accept(0)
 		d.update()
@@ -147,7 +147,7 @@ func TestCodeDiffRevertAcceptEmptyTarget(t *testing.T) {
 	// A buffer ending with a newline is not empty: keep its preceding lines.
 	old, nw := NewBuffer("a\nb\n"), NewBuffer("a\n")
 	var d diffModel
-	d.set(old, nw, false)
+	d.set(old, nw, false, false)
 	d.update()
 	d.revert(0)
 	d.update()
