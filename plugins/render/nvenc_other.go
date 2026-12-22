@@ -2,6 +2,6 @@
 
 package render
 
-// HasDirectNVENC reports whether direct zero-copy GPU->NVENC encoding is
+// hasDirectNVENC reports whether direct zero-copy GPU->NVENC encoding is
 // available on the current platform.
-func HasDirectNVENC(ffmpegBin string) bool { return false }
+func hasDirectNVENC(ffmpegBin string) bool { return false }

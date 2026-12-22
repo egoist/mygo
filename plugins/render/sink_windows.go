@@ -3,9 +3,9 @@
 package render
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -205,12 +205,7 @@ type mfSink struct {
 	hasSound     bool
 }
 
-func newVideoSink(spec videoSpec, d drawer) (sink, error) {
-	if os.Getenv("MYGO_DISABLE_NVENC") != "1" {
-		if nv, err := newNVEncSink(spec, d); err == nil {
-			return nv, nil
-		}
-	}
+func newVideoSink(_ context.Context, spec videoSpec, _ drawer) (sink, error) {
 	if spec.container != mp4 {
 		return nil, fmt.Errorf("render: %w: Media Foundation writes MP4 alone: encode a .mov or .webm with Options{Encoder: render.FFmpeg}", errors.ErrUnsupported)
 	}

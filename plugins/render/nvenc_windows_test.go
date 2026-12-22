@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestNVEncDirectVideo(t *testing.T) {
-	if !HasDirectNVENC("") {
+	if !hasDirectNVENC("") {
 		t.Skip("direct D3D11->NVENC unavailable on this host")
 	}
 
@@ -23,11 +24,13 @@ func TestNVEncDirectVideo(t *testing.T) {
 		Height: 180,
 		FPS:    30,
 		Frames: 24,
-		View: func(c *ui.Context, f Frame) {
+		View: func(f Frame) {
 			// Exercise both changing frames (0..15) and static held frames (16..23)
 			// to verify ring pipelining and CopyTarget hold() path.
-			step := min(f.Index, 15)
-			ui.Box(c).Background(ui.RGB(uint8(30+step*10), 120, 220)).Size(320, 180)
+			ui.Box().Style(style.Dynamic(func() style.Attr {
+				step := min(f.Index(), 15)
+				return style.Of(style.Width(320), style.Height(180), style.Background(style.RGB(uint8(30+step*10), 120, 220)))
+			}))
 		},
 	}
 
@@ -43,6 +46,7 @@ func TestNVEncDirectVideo(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "out-"+tc.wantCodec+".mp4")
 			if err := Video(context.Background(), comp, out, Options{
 				Renderer: GPU,
+				Encoder:  FFmpeg,
 				Codec:    tc.codec,
 			}); err != nil {
 				t.Fatalf("Video(%s): %v", tc.name, err)
@@ -70,25 +74,20 @@ func TestNVEncDirectVideo(t *testing.T) {
 	}
 }
 
-func TestNVEncDisableEnvFallback(t *testing.T) {
-	t.Setenv("MYGO_DISABLE_NVENC", "1")
-	if HasDirectNVENC("") {
-		t.Fatal("HasDirectNVENC should be false when MYGO_DISABLE_NVENC=1")
-	}
+// The default encoder, Media Foundation, never reaches for ffmpeg: NVENC
+// encodes only for the FFmpeg encoder.
+func TestNVEncOnlyForFFmpegEncoder(t *testing.T) {
 	comp := Composition{
-		Width:  320,
-		Height: 180,
-		FPS:    30,
-		Frames: 6,
-		View: func(c *ui.Context, f Frame) {
-			ui.Box(c).Background(ui.RGB(40, 140, 200)).Size(320, 180)
+		Width: 320, Height: 180, FPS: 30, Frames: 6,
+		View: func(Frame) {
+			ui.Box().Style(style.Width(320), style.Height(180), style.Background(style.RGB(40, 140, 200)))
 		},
 	}
-	out := filepath.Join(t.TempDir(), "fallback-mf.mp4")
-	if err := Video(context.Background(), comp, out, Options{Renderer: GPU}); err != nil {
-		t.Fatalf("Video fallback to Media Foundation failed: %v", err)
+	out := filepath.Join(t.TempDir(), "mf.mp4")
+	if err := Video(context.Background(), comp, out, Options{Renderer: GPU, FFmpeg: filepath.Join(t.TempDir(), "no-ffmpeg.exe")}); err != nil {
+		t.Fatalf("Media Foundation: %v", err)
 	}
 	if fi, err := os.Stat(out); err != nil || fi.Size() < 512 {
-		t.Fatalf("unexpected fallback output: fi=%v err=%v", fi, err)
+		t.Fatalf("unexpected output: fi=%v err=%v", fi, err)
 	}
 }

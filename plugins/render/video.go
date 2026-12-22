@@ -94,6 +94,10 @@ type videoSpec struct {
 	explicitBitrate bool
 }
 
+// newGPUFFmpegSink, where set, encodes on the GPU frames drawn on it, for
+// ffmpeg to mux (nvenc_windows.go), and fails where it can't.
+var newGPUFFmpegSink func(spec videoSpec, d drawer) (sink, error)
+
 // Video renders the composition into a video file at path: an MP4 (.mp4,
 // .m4v), a QuickTime movie (.mov), or a WebM (.webm), with the sound its
 // frames play (Frame.Audio) in AAC, or Opus in WebM. The file appears
@@ -164,9 +168,14 @@ func Video(ctx context.Context, comp Composition, path string, o Options) error 
 	spec.path = tmp
 	err = run(ctx, comp, o, func(s *session, d drawer) (sink, error) {
 		if o.Encoder == FFmpeg {
+			if newGPUFFmpegSink != nil {
+				if s, err := newGPUFFmpegSink(spec, d); err == nil {
+					return s, nil
+				}
+			}
 			return newFFmpegSink(ctx, spec)
 		}
-		return newVideoSink(spec, d)
+		return newVideoSink(ctx, spec, d)
 	})
 	if err != nil {
 		os.Remove(tmp)

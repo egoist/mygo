@@ -465,13 +465,10 @@ func loadNVEnc() error {
 	return nvencErr
 }
 
-// HasDirectNVENC reports whether direct zero-copy D3D11->NVENC encoding is
+// hasDirectNVENC reports whether direct zero-copy D3D11->NVENC encoding is
 // available on this Windows host (nvEncodeAPI64.dll loaded and ffmpeg muxer
 // reachable in PATH).
-func HasDirectNVENC(ffmpegBin string) bool {
-	if os.Getenv("MYGO_DISABLE_NVENC") == "1" {
-		return false
-	}
+func hasDirectNVENC(ffmpegBin string) bool {
 	if err := loadNVEnc(); err != nil {
 		return false
 	}
@@ -511,24 +508,12 @@ type nvencSink struct {
 	sound string
 }
 
-func nvencPresetGUID() guid {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("MYGO_NVENC_PRESET"))) {
-	case "p1":
-		return nvencPresetP1GUID
-	case "p2":
-		return nvencPresetP2GUID
-	case "p3":
-		return nvencPresetP3GUID
-	case "p5":
-		return nvencPresetP5GUID
-	case "p6":
-		return nvencPresetP6GUID
-	case "p7":
-		return nvencPresetP7GUID
-	default:
-		return nvencPresetP4GUID
-	}
-}
+// nvencPresetGUID is NVENC's P4, its balance of speed and quality.
+func nvencPresetGUID() guid { return nvencPresetP4GUID }
+
+// The FFmpeg encoder encodes on an NVIDIA GPU where it can, the frames
+// staying in its memory, and has ffmpeg mux what it encodes.
+func init() { newGPUFFmpegSink = newNVEncSink }
 
 func newNVEncSink(spec videoSpec, d drawer) (sink, error) {
 	if spec.container != mp4 && spec.container != mov {

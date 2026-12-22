@@ -95,7 +95,8 @@ var ct struct {
 	attributedString      func(alloc, str, attrs uintptr) uintptr
 	attributedMutable     func(alloc uintptr, max int, attributed uintptr) uintptr
 	attributedSet         func(attributed uintptr, r cfRange, name, value uintptr)
-	dataCreate            func(alloc uintptr, bytes *byte, n int) uintptr
+	dataNoCopy            func(alloc uintptr, bytes *byte, n int, deallocator uintptr) uintptr
+	allocatorNull         uintptr
 	keyCallbacks          uintptr
 	valueCallbacks        uintptr
 	setCallbacks          uintptr
@@ -132,6 +133,7 @@ var ct struct {
 	fontGetUnderlinePos   func(font uintptr) float64
 	fontGetUnderlineThick func(font uintptr) float64
 	fontGetXHeight        func(font uintptr) float64
+	fontGetCapHeight      func(font uintptr) float64
 	fontGetUnitsPerEm     func(font uintptr) uint32
 	fontCopyTable         func(font uintptr, tag uint32, options uint32) uintptr
 	fontCreatePath        func(font uintptr, glyph uint16, matrix uintptr) uintptr
@@ -238,6 +240,7 @@ func loadCoreText() error {
 	bind(text, &ct.fontGetUnderlinePos, "CTFontGetUnderlinePosition")
 	bind(text, &ct.fontGetUnderlineThick, "CTFontGetUnderlineThickness")
 	bind(text, &ct.fontGetXHeight, "CTFontGetXHeight")
+	bind(text, &ct.fontGetCapHeight, "CTFontGetCapHeight")
 	bind(text, &ct.fontGetUnitsPerEm, "CTFontGetUnitsPerEm")
 	bind(text, &ct.fontCopyTable, "CTFontCopyTable")
 	bind(text, &ct.fontCreatePath, "CTFontCreatePathForGlyph")
@@ -249,7 +252,8 @@ func loadCoreText() error {
 	bind(cf, &ct.setCreate, "CFSetCreate")
 	bind(cf, &ct.arrayCreate, "CFArrayCreate")
 	bind(cf, &ct.numberGetValue, "CFNumberGetValue")
-	bind(cf, &ct.dataCreate, "CFDataCreate")
+	bind(cf, &ct.dataNoCopy, "CFDataCreateWithBytesNoCopy")
+	ct.allocatorNull = value(cf, "kCFAllocatorNull")
 	ct.keyCallbacks = addr(cf, "kCFTypeDictionaryKeyCallBacks")
 	ct.valueCallbacks = addr(cf, "kCFTypeDictionaryValueCallBacks")
 	ct.setCallbacks = addr(cf, "kCFTypeSetCallBacks")
@@ -443,11 +447,12 @@ type coreText struct {
 	oblique map[*Font]*Font
 	// delegates size the inline objects of the text being laid out.
 	delegates delegates
-	// italic names an attribute that marks the runes of italic spans in a
-	// text that is not italic, owned, so that Core Text ends a run where
-	// italics start or stop even when both sides are in one font, as a
-	// CJK font without an italic face. Any value marks them; it is its
-	// own.
+	// italic names an attribute that marks the runes of spans whose
+	// italics are not the text's, italic spans in an upright text and
+	// upright ones in an italic text, owned, so that Core Text ends a run
+	// where italics start or stop even when both sides are in one font,
+	// as a CJK font without an italic face, which is slanted only where
+	// italic. Any value marks them; it is its own.
 	italic uintptr
 	// attrs are the attributes of strings in a font of primary, in each
 	// direction, without tracking or kerning, owned.
@@ -457,8 +462,8 @@ type coreText struct {
 	typesetters map[typesetterKey]*keptTypesetter
 	// textSeed seeds the hashes of their keys.
 	textSeed maphash.Seed
-	// numbers holds what fonts shape numbers into (shapeNumber).
-	numbers map[numberKey]*numberFont
+	// ascii holds what fonts shape short printable ASCII strings into (shapeASCII).
+	ascii map[numberKey]*asciiFont
 	// wrapFonts holds what wrapping keeps for fonts (wrapKept).
 	wrapFonts map[uintptr]*wrapFont
 	frame     uint64
@@ -524,7 +529,7 @@ func newCoreText() (*coreText, error) {
 		attrs:       map[attrsKey]uintptr{},
 		typesetters: map[typesetterKey]*keptTypesetter{},
 		textSeed:    maphash.MakeSeed(),
-		numbers:     map[numberKey]*numberFont{},
+		ascii:       map[numberKey]*asciiFont{},
 		wrapFonts:   map[uintptr]*wrapFont{},
 		tabStyles:   map[tabStyleKey]uintptr{},
 		registered:  map[string][]registeredFace{},
@@ -889,7 +894,7 @@ func (e *coreText) styleSpans(attributed uintptr, style Style, spans []Span, tex
 		if font := e.ctFont(s); font != 0 {
 			ct.attributedSet(styled, r, ct.fontAttributeName, font)
 		}
-		if s.Italic && !style.Italic {
+		if s.Italic != style.Italic {
 			ct.attributedSet(styled, r, e.italic, e.italic)
 		}
 		if s.LetterSpacing != style.LetterSpacing && ct.trackingName != 0 {
@@ -1047,8 +1052,12 @@ func (e *coreText) fontOf(font uintptr) *Font {
 		Ascent:  float32(ct.fontGetAscent(font)),
 		Descent: float32(ct.fontGetDescent(font)),
 		LineGap: float32(ct.fontGetLeading(font)),
-		native:  font,
-		shaded:  e.smooth && !color,
+		// Core Text gives a font's heights, from its OS/2 table or else
+		// its glyphs.
+		CapHeight: float32(ct.fontGetCapHeight(font)),
+		XHeight:   float32(ct.fontGetXHeight(font)),
+		native:    font,
+		shaded:    e.smooth && !color,
 		// Smoothing thickens glyphs, whatever the user's setting.
 		thickens: !color,
 		color:    color,
@@ -1060,7 +1069,7 @@ func (e *coreText) fontOf(font uintptr) *Font {
 }
 
 func (e *coreText) shape(text []rune, style Style, spans []Span, width float32, rtl, wholeWords bool) []shapedLine {
-	if lines := e.shapeNumber(text, style, spans, width, rtl); lines != nil {
+	if lines := e.shapeASCII(text, style, spans, width, rtl); lines != nil {
 		return lines
 	}
 	return e.shapeText(text, style, spans, width, rtl, wholeWords)
@@ -1448,37 +1457,42 @@ func (e *coreText) newTypesetter(font uintptr, u16 []uint16, text []rune, style 
 	}
 	key := attrsKey{font, rtl, lang}
 	attrs, cached := e.attrs[key]
-	keys, values := append(e.keys[:0], ct.fontAttributeName, ct.paragraphStyleName), append(e.values[:0], font, paragraph)
-	base := 2
-	if lang != "" {
-		// The language picks the glyphs of a font that has several, as
-		// Han characters in Chinese and Japanese, and the fonts Core Text
-		// falls back to.
-		tag := cfString(lang)
-		defer ct.release(tag)
-		keys, values = append(keys, ct.languageName), append(values, tag)
-		base++
-	}
-	if style.LetterSpacing != 0 && ct.trackingName != 0 {
-		// Tracking, in points as DIPs, keeps the font's kerning.
-		tracking := cfFloat(float64(style.LetterSpacing))
-		defer ct.release(tracking)
-		keys, values = append(keys, ct.trackingName), append(values, tracking)
-	}
-	if noKerning(style.Features) && ct.kernName != 0 {
-		zero := cfFloat(0)
-		defer ct.release(zero)
-		keys, values = append(keys, ct.kernName), append(values, zero)
-	}
-	e.keys, e.values = keys, values
-	switch {
-	case len(keys) > base || tabbed:
+	tracking := style.LetterSpacing != 0 && ct.trackingName != 0
+	kern := noKerning(style.Features) && ct.kernName != 0
+	// Tracking, kerning and a tab stop make a dictionary for this call only.
+	// Otherwise the dictionary retains its language and paragraph style, and
+	// a cache hit needs neither new attribute values nor temporary native
+	// objects.
+	if temporary := tracking || kern || tabbed; !cached || temporary {
+		keys := append(e.keys[:0], ct.fontAttributeName, ct.paragraphStyleName)
+		values := append(e.values[:0], font, paragraph)
+		if lang != "" {
+			// The language picks the glyphs of a font that has several, as
+			// Han characters in Chinese and Japanese, and the fonts Core Text
+			// falls back to.
+			tag := cfString(lang)
+			defer ct.release(tag)
+			keys, values = append(keys, ct.languageName), append(values, tag)
+		}
+		if tracking {
+			// Tracking, in points as DIPs, keeps the font's kerning.
+			value := cfFloat(float64(style.LetterSpacing))
+			defer ct.release(value)
+			keys, values = append(keys, ct.trackingName), append(values, value)
+		}
+		if kern {
+			zero := cfFloat(0)
+			defer ct.release(zero)
+			keys, values = append(keys, ct.kernName), append(values, zero)
+		}
+		e.keys, e.values = keys, values
 		attrs = cfDictionary(keys, values)
-		defer ct.release(attrs)
-	case !cached:
-		// The font of a style lives in primary, with its attributes.
-		attrs = cfDictionary(keys, values)
-		e.attrs[key] = attrs
+		if temporary {
+			defer ct.release(attrs)
+		} else {
+			// The font of a style lives in primary, with its attributes.
+			e.attrs[key] = attrs
+		}
 	}
 	attributed := ct.attributedString(0, str, attrs)
 	defer ct.release(attributed)
@@ -1587,8 +1601,8 @@ func (e *coreText) tabStyle(rtl bool, interval float32) uintptr {
 	return p
 }
 
-// line reads the runs of a line of a text that italic says is italic, or
-// whose runs styleSpans marked as such.
+// line reads the runs of a line of a text that italic says is italic,
+// but for the runs styleSpans marked as not the text's.
 func (e *coreText) line(line uintptr, index []int, n int, italic bool) shapedLine {
 	at := func(i int) int { return index[max(0, min(i, n))] }
 	r := ct.lineGetStringRange(line)
@@ -1599,7 +1613,7 @@ func (e *coreText) line(line uintptr, index []int, n int, italic bool) shapedLin
 		run := ct.arrayGetValueAtIndex(runs, i)
 		rr := ct.runGetStringRange(run)
 		attrs := ct.runGetAttributes(run)
-		f := e.runFont(ct.dictionaryGetValue(attrs, ct.fontAttributeName), italic || ct.dictionaryGetValue(attrs, e.italic) != 0)
+		f := e.runFont(ct.dictionaryGetValue(attrs, ct.fontAttributeName), italic != (ct.dictionaryGetValue(attrs, e.italic) != 0))
 		sr := shapedRun{font: f, start: at(rr.location), end: at(rr.location + rr.length)}
 		if count := ct.runGetGlyphCount(run); count > 0 {
 			e.runIDs = slices.Grow(e.runIDs[:0], count)[:count]
@@ -2063,6 +2077,16 @@ func monospacedFamily(family string) bool {
 	return v&ctFontMonoSpaceTrait != 0
 }
 
+// cfFontData returns a CFData, owned, that reads data in place, for Core
+// Text to make the fonts of: a copy took the font's size again outside
+// Go's heap. data stays pinned for the process (pinFontData), as the
+// fonts Core Text makes of it may outlive the engine, in its caches, and
+// the CFData never frees it (kCFAllocatorNull).
+func cfFontData(data []byte) uintptr {
+	pinFontData(data)
+	return ct.dataNoCopy(0, &data[0], len(data), ct.allocatorNull)
+}
+
 func (e *coreText) register(data []byte, family string) error {
 	if ct.descriptorsFromData == nil {
 		return errors.New("mygo: adding fonts needs macOS 10.13 or later")
@@ -2070,7 +2094,7 @@ func (e *coreText) register(data []byte, family string) error {
 	if len(data) == 0 {
 		return errors.New("mygo: no font data")
 	}
-	d := ct.dataCreate(0, &data[0], len(data))
+	d := cfFontData(data)
 	defer ct.release(d)
 	descs := ct.descriptorsFromData(d)
 	if descs == 0 {
@@ -2136,7 +2160,7 @@ func (e *coreText) forgetPrimary() {
 	}
 	clear(e.attrs)
 	e.releaseShaping()
-	clear(e.numbers)
+	clear(e.ascii)
 	clear(e.wrapFonts)
 }
 
@@ -2156,7 +2180,7 @@ func (e *coreText) forgetFonts() {
 	clear(e.native)
 	clear(e.oblique)
 	clear(e.bands)
-	clear(e.numbers)
+	clear(e.ascii)
 	clear(e.wrapFonts)
 	e.dropScratch()
 }
@@ -2199,4 +2223,19 @@ func (e *coreText) close() {
 	clear(e.gaveFaces)
 	clear(e.ownFaces)
 	clear(e.registered)
+}
+
+// fontTable returns a copy of f's table tagged tag, nil if it has none
+// (tableReader).
+func (e *coreText) fontTable(f *Font, tag uint32) []byte {
+	t := ct.fontCopyTable(f.native, tag, 0)
+	if t == 0 {
+		return nil
+	}
+	defer ct.release(t)
+	n := ct.dataGetLength(t)
+	if n <= 0 {
+		return nil
+	}
+	return append([]byte(nil), unsafe.Slice(ct.dataGetBytePtr(t), n)...)
 }

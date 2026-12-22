@@ -5,7 +5,7 @@
 //
 //	cam, err := camera.New(win, camera.Options{})
 //	...
-//	ui.WebView(c, cam).Fill() // in the view; what it draws after shows over the preview
+//	ui.WebView(cam).Style(s.Width(s.Fill), s.Height(s.Fill)) // in the view; what it draws after shows over the preview
 //	path, err := cam.TakePhoto(ctx)
 //
 // To scan a QR code, as an app imports a link or a key shown on another screen:
@@ -15,8 +15,14 @@
 //		win.Update(func() {})
 //	}})
 //
+// To read the QR codes in an image, a screenshot, a photo the user picked or
+// one pasted, on phones and on macOS, with no camera:
+//
+//	codes, err := camera.ReadCodes(ctx, png)
+//
 // The preview shows under the content, as a web view does. On desktops and in
-// browsers New reports errors.ErrUnsupported.
+// browsers New reports errors.ErrUnsupported; so does ReadCodes on Windows,
+// Linux and in browsers.
 package camera
 
 import (
@@ -41,7 +47,7 @@ type Options struct {
 	OnCode func(Code)
 }
 
-// Code is a QR code the camera saw.
+// Code is a QR code the camera saw, or ReadCodes read.
 type Code struct {
 	// Text is what the code holds.
 	Text string
