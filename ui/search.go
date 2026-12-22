@@ -182,6 +182,15 @@ func (t *TokenFieldElement) Label(s string) *TokenFieldElement {
 	return t
 }
 
+// Tooltip shows v by the field, as Element.Tooltip does, and describes
+// its input with it to assistive technology: the field's box is no node
+// of its own.
+func (t *TokenFieldElement) Tooltip[V StringValue](v V) *TokenFieldElement {
+	t.Element.Tooltip(v)
+	t.input.Description(v)
+	return t
+}
+
 // Placeholder shows v in the input while it is empty, following it as
 // TextInputElement.Placeholder does.
 func (t *TokenFieldElement) Placeholder[V StringValue](v V) *TokenFieldElement {
@@ -308,6 +317,7 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	})
 	t.input = input
 	ed := input.ed
+	e.x(field.id).setPlaceholder = ed.setPlaceholder
 	if list, ok := any(suggestions).([]string); !ok || len(list) > 0 {
 		input.Role(RoleComboBox)
 		input.AutoComplete(AutoCompleteList)
@@ -381,6 +391,9 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 		}
 	})
 	field.OnClick(func() { e.setFocus(input.id, false) })
+	// The press only focuses the input, which assistive technology
+	// reaches itself: the box is no group of its own, with no name.
+	field.Role(RoleNone)
 	e.x(field.id).keepFocus = true
 	return t
 }
