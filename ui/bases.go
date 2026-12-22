@@ -117,7 +117,7 @@ func SwitchBase(on *Signal[bool]) Element {
 //
 //	sl := ui.SliderBase(volume, 0, 1).Style(s.Height(20), s.Width(160))
 //	sl.Draw(func(p *ui.Painter, r ui.Rect) { app.drawTrack(p, r, volume.Peek()) })
-//	ui.Effect(func() { volume.Get(); sl.Repaint() })
+//	ui.Effect(func() { volume.Get(); sl.InvalidateContent() })
 //
 // options, at most one, make it vertical and give it steps:
 //

@@ -19,21 +19,35 @@ ui.Box().Style(s.Height(120)).Draw(func(p *ui.Painter, r ui.Rect) {
 })
 ```
 
-A `Draw` function runs during paint, not in a reactive tracking scope, so
-it does not subscribe to signals. Read signals with `Peek` inside `Draw`
-and call `el.Repaint()` when what it draws changes, for example from a
-`ui.Effect` or an event handler:
+## Refreshing a drawing
+
+A `Draw` callback runs during paint. To follow a signal, read its current
+value with `Peek` in the callback and subscribe in an effect. Call
+`InvalidateContent` on the element when the data changes.
 
 ```go
+level := ui.NewSignal(0.5)
 var box ui.Element
 ui.Box().Ref(&box).Style(s.Height(40)).Draw(func(p *ui.Painter, r ui.Rect) {
 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * float32(level.Peek()), H: r.H}, s.Palette.Accent, 4)
 })
 ui.Effect(func() {
 	level.Get()
-	box.Repaint()
+	box.InvalidateContent()
 })
 ```
+
+`InvalidateContent()` asks the next frame to draw fresh content, including
+the element's own cached layer. It keeps the drawing callbacks and
+material in place and requires no layout. A frozen outgoing page
+continues to show its snapshot.
+
+Use `Repaint()` to reuse a layer's contents, for example after changing a
+[shader uniform](shaders.md). MyGo can also create a layer automatically
+when a partially transparent element overlaps its children. In that
+case, `Repaint()` alone can display the old drawing again.
+
+## Colors and overlays
 
 Colors passed to `Painter` methods may be `s.Palette` tokens or
 `s.LightDark` pairs; the painter resolves them against the window's theme
@@ -436,7 +450,7 @@ ui.Box().Draw(func(p *ui.Painter, r ui.Rect) {
 For
 simulations and drawings that step state every frame, use a frame loop
 (`ui.OnFrame`, see [Motion](motion.md#frame-loops)) that calls
-`Repaint`.
+`InvalidateContent` after updating the drawing data.
 
 For custom materials and GPU shaders, see [`Element.Material`](styling.md#materials-and-effects),
 [Shaders](shaders.md), and [Liquid Glass](../plugins/glass.md). For
@@ -456,6 +470,6 @@ pixels, its content draws into the top left part, and a layer that grows
 or shrinks by a few pixels, as an animation of its size does, keeps its
 canvas and its texture; only a canvas it outgrows, or two steps too large,
 is made anew in place. The cache went: the retained engine knows from
-what changed (a style, a child, a size, a `Repaint`) whether what a
+what changed (a style, a child, a size, an `InvalidateContent` call) whether what a
 subtree paints changed, so a layer draws again only then, with nothing to
 compare.

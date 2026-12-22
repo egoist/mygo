@@ -2069,7 +2069,7 @@ func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
 
 // Draw paints the element with fn, after its background and before its
 // children, in the element's box. fn runs as the element paints: after
-// what it read changes, call Repaint.
+// what it read changes, call InvalidateContent.
 func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).draw = fn
@@ -2078,11 +2078,23 @@ func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 	return el
 }
 
-// Repaint paints the element again in the next frame, as a drawing whose
-// data changed.
+// Repaint paints the element again in the next frame, reusing the
+// contents of its layer, if any. A layer may be automatic, as when the
+// element and a child overlap at partial opacity. If the data its Draw
+// or Material paints changed, use InvalidateContent.
 func (el Element) Repaint() {
 	if id := el.node(); id != 0 {
 		el.c.e.mark(id, dirtyRedraw)
+	}
+}
+
+// InvalidateContent asks for a fresh drawing of the element in the next
+// frame, including the contents of its own layer (Cache, Blur, Effect or
+// a group at partial opacity). It keeps the drawing callbacks and material
+// and does not request layout. A frozen outgoing page keeps its snapshot.
+func (el Element) InvalidateContent() {
+	if id := el.node(); id != 0 {
+		el.c.e.mark(id, dirtyPaint)
 	}
 }
 

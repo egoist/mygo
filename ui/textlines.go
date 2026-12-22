@@ -42,7 +42,7 @@ type TextLines struct {
 //			p.Text(p.ShapeText(strconv.Itoa(i+1), numbers, 0), r.X+4, y, s.Palette.TextMuted)
 //		}
 //	})
-//	ui.Effect(func() { lines.Get(); gutter.Repaint() })
+//	ui.Effect(func() { lines.Get(); gutter.InvalidateContent() })
 func (t *TextAreaElement) TrackLines() Reader[TextLines] {
 	ed := t.ed
 	if ed.tracked != nil {

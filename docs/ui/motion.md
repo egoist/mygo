@@ -458,7 +458,7 @@ animation)` follows a function of signals:
 ```go
 ink := ui.NewAnimatedColor(s.Palette.Text, ui.Animation{Duration: 200 * time.Millisecond})
 chart := ui.Box().Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, ink.Peek(), 4) })
-ui.Watch(ink.Get, func(_, _ s.Color) { chart.Repaint() })
+ui.Watch(ink.Get, func(_, _ s.Color) { chart.InvalidateContent() })
 ui.Button("Alert").OnClick(func() { ink.Set(s.Palette.Danger) })
 ```
 
@@ -486,7 +486,7 @@ var dial ui.Element
 angle := 0.0
 spin := ui.OnFrame(func(f ui.Frame) bool {
 	angle += 90 * f.Delta.Seconds()
-	dial.Repaint()
+	dial.InvalidateContent()
 	return true
 })
 dial = ui.Box().Style(s.Width(80), s.Height(80)).Draw(func(p *ui.Painter, r ui.Rect) {

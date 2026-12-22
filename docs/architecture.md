@@ -4323,6 +4323,10 @@ closed window is retained.
   gradients, effects, or holes (such as scrolling rows in a `List` or
   `ui/editor`), `Painter.copyMoved` copies its ops and shifts their
   rectangles, shadow casts, and glyph coordinates in place (`Stats.Moved`).
+  For an element with its own layer, `Repaint` marks `dirtyRedraw`
+  and lets the layer reuse its content. `InvalidateContent` marks
+  `dirtyPaint` so the layer records the drawing again. This applies to
+  automatic opacity groups too. Frozen outgoing slides keep their snapshot.
   Overlays (`ui/layer.go`: popovers, dialogs, drawn menus, tooltips, toasts,
   and the inspector) are separate root trees in `engine.layers`, laid out and
   painted after the view so opening or updating an overlay reuses the view's

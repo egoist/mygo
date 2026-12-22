@@ -220,6 +220,8 @@ ui.ScrollView().Mask(ui.Mask{Image: fadeOut})
   (`s.Background`) or a child's, not over what lies under it in the
   window: give a cached element over an opaque background that
   background too, or its text is smoothed in grayscale.
+  Call [InvalidateContent](drawing.md#refreshing-a-drawing) when the
+  cached element's own drawing data changes.
 - `Element.Blur(sigma)` blurs the element and its children by `sigma`
   DIPs, as CSS's `filter: blur()`, from a bitmap of them as `Cache` keeps:
   a blur a signal or a transition moves blurs that bitmap again, without

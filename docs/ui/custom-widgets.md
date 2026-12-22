@@ -82,7 +82,7 @@ func Feed(url string) ui.Element {
 Paint directly into an element's box with `Element.Draw(func(p *ui.Painter,
 r ui.Rect))`. Because `Draw` runs during the paint pass rather than a
 reactive tracking scope, it does not subscribe to signals: read signals
-with `Peek` inside `Draw` and call `el.Repaint()` from a `ui.Effect` or
+with `Peek` inside `Draw` and call `el.InvalidateContent()` from a `ui.Effect` or
 handler whenever what it paints changes:
 
 ```go
@@ -96,7 +96,7 @@ func ProgressRing(progress *ui.Signal[float64]) ui.Element {
 	})
 	ui.Effect(func() {
 		progress.Get()
-		el.Repaint()
+		el.InvalidateContent()
 	})
 	return el
 }

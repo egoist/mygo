@@ -25,7 +25,7 @@ changed signals update, lay out and paint.
 | `ui.Local` + `io.Closer` / `OnUnmount` | `ui.Effect` and `ui.OnCleanup` |
 | `c.Services()` / `win.Update(...)` from goroutines | Capture `c := ui.Current()` before starting the goroutine, then `c.Post(func() { ... })` (or `win.Update`) |
 | `ui.Text(c, fmt.Sprintf("%d items", app.n))` | `ui.Textf("%d items", count)` or `ui.Text(func() string { ... })` |
-| `Draw` ran on every frame rebuild | `Draw` does not track signals; read with `Peek` and call `el.Repaint()` from an `Effect` or handler |
+| `Draw` ran on every frame rebuild | `Draw` does not track signals; read with `Peek` and call `el.InvalidateContent()` from an `Effect` or handler |
 
 ## Silent changes
 
@@ -327,7 +327,7 @@ finding has a file and a line:
   function (a property's, `Effect`'s) it is made again on every change.
   Change a signal and let `Show`, `For` or `Dynamic` make it.
 - **`Draw` reading signals.** `Draw` does not track: `Peek`, and call
-  `el.Repaint()` from an `Effect`.
+  `el.InvalidateContent()` from an `Effect`.
 - **`ui.Current()` in a goroutine or `init`.** It panics outside the
   window's thread: take it in the view, before starting the goroutine,
   and `Post` back.
@@ -466,7 +466,7 @@ text changes; a text area's `TrackLines()` returns a
 `ui.Reader[ui.TextLines]`, with the same `Count`, `Top`, `Height`, `At`
 and `Rows` and the area's `Origin` and `ScrollY`: read it in a `Draw`
 and repaint as it changes (`ui.Effect(func() { lines.Get();
-gutter.Repaint() })`); `PlaceholderColor`
+gutter.InvalidateContent() })`); `PlaceholderColor`
 and `CaretWidth` are style attributes; `CheckboxState`,
 `SelectBaseOpen` (with a `*ui.Signal[bool]`), `el.Selected(v)` (the
 accent look, which also follows a function, signal or memo),

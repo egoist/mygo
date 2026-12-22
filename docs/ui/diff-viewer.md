@@ -224,7 +224,7 @@ resizes, or changes height so a custom minimap repaints only when needed:
 var scale float64
 var mini ui.Element
 
-diff.OnView = func() { mini.Repaint() }
+diff.OnView = func() { mini.InvalidateContent() }
 
 ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 	editor.DiffView(diff).Style(s.Grow(1), s.Height(s.Fill))

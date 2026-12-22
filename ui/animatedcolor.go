@@ -13,7 +13,7 @@ import (
 //
 //	ink := ui.NewAnimatedColor(s.Palette.Text, ui.Animation{Duration: 200 * time.Millisecond})
 //	chart := ui.Box().Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, ink.Peek(), 4) })
-//	ui.Watch(ink.Get, func(_, _ s.Color) { chart.Repaint() })
+//	ui.Watch(ink.Get, func(_, _ s.Color) { chart.InvalidateContent() })
 //	ui.Button("Alert").OnClick(func() { ink.Set(s.Palette.Danger) })
 //
 // As changing a color moves nothing, it still changes smoothly while the

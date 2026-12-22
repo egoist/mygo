@@ -127,7 +127,7 @@ gutter.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Text(p.ShapeText(strconv.Itoa(i+1), s.FontSize(11), 0), r.X+4, y, s.Palette.TextMuted)
 	}
 })
-ui.Effect(func() { lines.Get(); gutter.Repaint() })
+ui.Effect(func() { lines.Get(); gutter.InvalidateContent() })
 ```
 
 The area lays out the lines in view and those around them; the heights

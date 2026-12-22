@@ -316,12 +316,12 @@ area.Draw(func(p *ui.Painter, r ui.Rect) {
 // Repaint only the plot area as new samples arrive:
 ui.Effect(func() {
 	samples.Get()
-	area.Repaint()
+	area.InvalidateContent()
 })
 ```
 
 For periodic streaming updates, schedule a tick with `c.After` that updates
-the samples and calls `area.Repaint()`, leaving the axes and surrounding UI
+the samples and calls `area.InvalidateContent()`, leaving the axes and surrounding UI
 untouched. [`examples/chart-streaming`](../../examples/chart-streaming)
 scrolls three waveforms of 15,000 samples at 1,000 samples a second each;
 `-mode path`, `-mode raw`, and `-mode index` compare drawing strategies.
@@ -382,7 +382,7 @@ ring = ui.Box().Style(s.Width(160), s.Height(160)).Label("Users by platform").
 	})
 ui.Effect(func() {
 	hovered.Get()
-	ring.Repaint()
+	ring.InvalidateContent()
 })
 ```
 
