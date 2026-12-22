@@ -13,13 +13,14 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/protocol"
 )
 
 func TestSchemeBodyLimits(t *testing.T) {
-	if err := mygo.Protocol.SetBodyLimits(mygo.SchemeBodyLimits{MaxRequestBodyBytes: 8, MaxInFlightRequestBodyBytes: 8}); err != nil {
+	if err := protocol.SetBodyLimits(protocol.BodyLimits{MaxRequestBodyBytes: 8, MaxInFlightRequestBodyBytes: 8}); err != nil {
 		t.Fatal(err)
 	}
-	defer mygo.Protocol.SetBodyLimits(mygo.SchemeBodyLimits{})
+	defer protocol.SetBodyLimits(protocol.BodyLimits{})
 	started, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -44,10 +45,10 @@ func TestSchemeBodyLimits(t *testing.T) {
 		}
 		fmt.Fprintf(w, "%d/%d", n, r.ContentLength)
 	})
-	if err := mygo.Protocol.Handle("uploadtest", mux); err != nil {
+	if err := protocol.Handle("uploadtest", mux); err != nil {
 		t.Fatal(err)
 	}
-	defer mygo.Protocol.Unhandle("uploadtest")
+	defer protocol.Unhandle("uploadtest")
 	target := "uploadtest://localhost"
 	if runtime.GOOS == "windows" {
 		target = "http://uploadtest.localhost"
@@ -75,7 +76,7 @@ func TestSchemeBodyLimits(t *testing.T) {
 	unblock()
 	eval(`return await window.held`, "200:8/8")
 	eval(`return await upload("ok",8)`, "200:8/8")
-	if err := mygo.Protocol.SetBodyLimits(mygo.SchemeBodyLimits{MaxInFlightRequestBodyBytes: 8}); err != nil {
+	if err := protocol.SetBodyLimits(protocol.BodyLimits{MaxInFlightRequestBodyBytes: 8}); err != nil {
 		t.Fatal(err)
 	}
 	eval(`return await upload("reject",9)`, "413:")
